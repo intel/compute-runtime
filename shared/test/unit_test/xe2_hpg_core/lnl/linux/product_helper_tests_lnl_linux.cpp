@@ -85,7 +85,7 @@ LNLTEST_F(LnlProductHelperLinux, givenProductHelperWhenAskedGetSharedSystemPatIn
 }
 
 LNLTEST_F(LnlProductHelperLinux, givenProductHelperWhenAskedUseSharedSystemUsmThenReturnCorrectValue) {
-    EXPECT_FALSE(productHelper->useSharedSystemUsm());
+    EXPECT_TRUE(productHelper->useSharedSystemUsm());
 }
 
 LNLTEST_F(LnlProductHelperLinux, givenProductHelperWhenAskedIfIsTlbFlushRequiredThenFalseIsReturned) {
