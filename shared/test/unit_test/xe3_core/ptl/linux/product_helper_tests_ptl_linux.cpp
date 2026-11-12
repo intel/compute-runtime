@@ -30,7 +30,7 @@ PTLTEST_F(PtlProductHelperLinux, givenProductHelperWhenAskedGetSharedSystemPatIn
 }
 
 PTLTEST_F(PtlProductHelperLinux, givenProductHelperWhenAskedUseSharedSystemUsmThenReturnCorrectValue) {
-    EXPECT_FALSE(productHelper->useSharedSystemUsm());
+    EXPECT_TRUE(productHelper->useSharedSystemUsm());
 }
 
 using PtlHwInfoLinux = ::testing::Test;

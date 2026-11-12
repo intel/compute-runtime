@@ -39,6 +39,11 @@ uint64_t ProductHelperHw<gfxProduct>::getSharedSystemPatIndex() const {
     return 1;
 }
 
+template <>
+bool ProductHelperHw<gfxProduct>::useSharedSystemUsm() const {
+    return true;
+}
+
 template class ProductHelperHw<gfxProduct>;
 template struct EnableProductHelper<gfxProduct>;
 } // namespace NEO
