@@ -781,6 +781,11 @@ bool DriverHandle::isRemoteResourceNeeded(const NEO::SvmAllocationData &allocDat
     return this->getMemoryManager()->isRemoteResourceNeeded(allocData, device->getNEODevice());
 }
 
+bool DriverHandle::isRemoteSharedSystemBackedAllocation(const NEO::SvmAllocationData &allocData, Device *device) {
+    return isRemoteResourceNeeded(allocData, device) &&
+           this->getMemoryManager()->isSharedSystemBackedAllocation(*allocData.gpuAllocations.getDefaultGraphicsAllocation());
+}
+
 void *DriverHandle::importFdHandle(NEO::Device *neoDevice,
                                    ze_ipc_memory_flags_t flags,
                                    uint64_t handle,

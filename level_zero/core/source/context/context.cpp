@@ -834,6 +834,10 @@ ze_result_t Context::makeMemoryResident(ze_device_handle_t hDevice, void *ptr, s
     NEO::Device *neoDevice = device->getNEODevice();
     auto allocData = device->getDriverHandle()->getSvmAllocsManager()->getSVMAlloc(ptr);
     if (allocData) {
+        if (device->getDriverHandle()->isRemoteSharedSystemBackedAllocation(*allocData, device)) {
+            // pages are migrated by KMD on GPU page fault, nothing to make resident on the peer device
+            return ZE_RESULT_SUCCESS;
+        }
         if (auto poolLookup = getUsmPoolOwningPtr(ptr, allocData); poolLookup.pool) {
             if (false == poolLookup.isAllocatedInPool()) {
                 return ZE_RESULT_ERROR_INVALID_ARGUMENT;
@@ -875,6 +879,9 @@ ze_result_t Context::evictMemory(ze_device_handle_t hDevice, void *ptr, size_t s
     Device *device = L0::Device::fromHandle(hDevice);
     NEO::Device *neoDevice = device->getNEODevice();
     if (auto allocData = device->getDriverHandle()->getSvmAllocsManager()->getSVMAlloc(ptr); allocData) {
+        if (device->getDriverHandle()->isRemoteSharedSystemBackedAllocation(*allocData, device)) {
+            return ZE_RESULT_SUCCESS;
+        }
         if (auto poolLookup = getUsmPoolOwningPtr(ptr, allocData); poolLookup.pool) {
             auto result = poolLookup.pool->evictChunk(ptr, neoDevice);
             return changeMemoryOperationStatusToL0ResultType(result);
@@ -1194,6 +1201,11 @@ ze_result_t Context::getIpcMemHandlesImpl(const void *ptr,
         allocationBaseAddress = usmPool ? castToUint64(poolLookup.pooledAllocationBasePtr) : alloc->getGpuAddress();
         fabricAccessibleHandle = allocData->ipcHandleTypeFlags & ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE;
         allocSupportsIpc = allocData->ipcHandleTypeFlags != 0;
+    }
+
+    if (this->driverHandle->getMemoryManager()->isSharedSystemBackedAllocation(*alloc)) {
+        // there is no buffer object to export, a peer device accesses the memory through its CPU address
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
     }
 
     if (!allocSupportsIpc && !settings.enableIpcHandleSharingByDefault) {
@@ -2195,6 +2207,9 @@ ze_result_t Context::setAtomicAccessAttribute(ze_device_handle_t hDevice, const 
     } else {
         auto memoryManager = device->getDriverHandle()->getMemoryManager();
         auto alloc = allocData->gpuAllocations.getGraphicsAllocation(device->getRootDeviceIndex());
+        if (alloc == nullptr) {
+            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+        }
         // set even if the call fails, since the KMD may already have changed the mode
         allocData->isAtomicAccessSet = true;
         if (!memoryManager->setAtomicAccess(alloc, size, mode, device->getRootDeviceIndex())) {

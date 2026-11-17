@@ -106,6 +106,12 @@ uint32_t madviseCollapseFuncCalled = 0u;
 bool failMunmap = false;
 uint32_t mremapFixedFuncCalled = 0u;
 uint32_t mmapFixedNoReplaceFuncCalled = 0u;
+uint32_t madviseHugePageFuncCalled = 0u;
+void *madviseHugePageAddrPassed = nullptr;
+size_t madviseHugePageSizePassed = 0u;
+uint32_t madvisePopulateWriteFuncCalled = 0u;
+void *madvisePopulateWriteAddrPassed = nullptr;
+size_t madvisePopulateWriteSizePassed = 0u;
 
 int (*sysCallsOpen)(const char *pathname, int flags) = nullptr;
 int (*sysCallsClose)(int fileDescriptor) = nullptr;
@@ -460,6 +466,20 @@ void *mmapFixedNoReplace(void *address, size_t size) noexcept {
         return sysCallsMmapFixedNoReplace(address, size);
     }
     return address;
+}
+
+int madviseHugePage(void *addr, size_t size) noexcept {
+    madviseHugePageFuncCalled++;
+    madviseHugePageAddrPassed = addr;
+    madviseHugePageSizePassed = size;
+    return 0;
+}
+
+int madvisePopulateWrite(void *addr, size_t size) noexcept {
+    madvisePopulateWriteFuncCalled++;
+    madvisePopulateWriteAddrPassed = addr;
+    madvisePopulateWriteSizePassed = size;
+    return 0;
 }
 
 int munmap(void *addr, size_t size) noexcept {

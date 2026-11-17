@@ -900,6 +900,16 @@ TEST(SysCalls, WhenSysCallsGetNumThreadsCalledThenCallIsRedirectedToOs) {
     EXPECT_GT(result, 0u);
 }
 
+TEST(SysCalls, givenUnalignedAddressWhenSysCallsMadviseHugePageCalledThenCallIsRedirectedToOsAndErrorIsReturned) {
+    auto result = NEO::SysCalls::madviseHugePage(reinterpret_cast<void *>(1), 1);
+    EXPECT_EQ(-1, result);
+}
+
+TEST(SysCalls, givenUnalignedAddressWhenSysCallsMadvisePopulateWriteCalledThenCallIsRedirectedToOsAndErrorIsReturned) {
+    auto result = NEO::SysCalls::madvisePopulateWrite(reinterpret_cast<void *>(1), 1);
+    EXPECT_EQ(-1, result);
+}
+
 bool enableAlarm = true;
 int main(int argc, char **argv) {
     ::testing::InitGoogleTest(&argc, argv);

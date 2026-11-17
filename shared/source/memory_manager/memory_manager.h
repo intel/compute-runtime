@@ -395,6 +395,7 @@ class MemoryManager {
         gfxAllocation->setMemAdviseFlags(flags);
         return true;
     }
+    virtual bool isSharedSystemBackedAllocation(const GraphicsAllocation &allocation) { return false; }
     virtual bool setSharedSystemMemAdvise(const void *ptr, const size_t size, MemAdvise memAdviseOp, Device &callingDevice, Device &targetDevice) { return true; }
     virtual bool setMemPrefetch(GraphicsAllocation *gfxAllocation, SubDeviceIdsVec &subDeviceIds, uint32_t rootDeviceIndex) { return true; }
     virtual bool prefetchSharedSystemAlloc(const void *ptr, const size_t size, SubDeviceIdsVec &subDeviceIds, uint32_t rootDeviceIndex) { return true; }

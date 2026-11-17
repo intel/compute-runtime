@@ -9,6 +9,7 @@
 
 #include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/memory_manager/graphics_allocation.h"
+#include "shared/source/memory_manager/memory_manager.h"
 #include "shared/source/memory_manager/unified_memory_manager.h"
 
 #include "level_zero/core/source/device/device.h"
@@ -24,7 +25,9 @@ ze_result_t getBufferGpuAddress(void *buffer, L0::Device *device, NEO::GraphicsA
         bufferAlloc = allocData->gpuAllocations.getGraphicsAllocation(device->getRootDeviceIndex());
         // buffer can be offset SVM value
         gpuAddress = reinterpret_cast<GpuAddress>(buffer);
-        if (driverHandle->isRemoteResourceNeeded(*allocData, device)) {
+        // a shared system backed allocation is accessed through its CPU address on every device
+        if (driverHandle->isRemoteResourceNeeded(*allocData, device) &&
+            !driverHandle->getMemoryManager()->isSharedSystemBackedAllocation(*allocData->gpuAllocations.getDefaultGraphicsAllocation())) {
             // get GPU base value of the source allocation
             uint64_t pbase = allocData->gpuAllocations.getDefaultGraphicsAllocation()->getGpuAddress();
             // calculate possible offset from the source allocation base

@@ -333,6 +333,33 @@ bool DrmMemoryManager::isKmdMigrationAvailable(uint32_t rootDeviceIndex) {
     return drm.hasKmdMigrationSupport();
 }
 
+static SubDeviceIdsVec getSubDeviceIdsFromBitfield(const DeviceBitfield &subDeviceBitfield) {
+    SubDeviceIdsVec subDeviceIds;
+    for (auto subDeviceId = 0u; subDeviceId < subDeviceBitfield.size(); subDeviceId++) {
+        if (subDeviceBitfield.test(subDeviceId)) {
+            subDeviceIds.push_back(subDeviceId);
+        }
+    }
+    return subDeviceIds;
+}
+
+bool DrmMemoryManager::isSharedSystemAllocEnabledOnAllRootDevices() {
+    for (auto rootDeviceIndex = 0u; rootDeviceIndex < executionEnvironment.rootDeviceEnvironments.size(); rootDeviceIndex++) {
+        if (!this->getDrm(rootDeviceIndex).isSharedSystemAllocEnabled()) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool DrmMemoryManager::isSharedSystemBackedAllocation(const GraphicsAllocation &allocation) {
+    const auto &drmAllocation = static_cast<const DrmAllocation &>(allocation);
+    const auto &bos = drmAllocation.getBOs();
+    return (drmAllocation.getBO() == nullptr) &&
+           std::all_of(bos.begin(), bos.end(), [](const BufferObject *bo) { return bo == nullptr; }) &&
+           this->getDrm(allocation.getRootDeviceIndex()).isSharedSystemAllocEnabled();
+}
+
 bool DrmMemoryManager::setMemAdvise(GraphicsAllocation *gfxAllocation, MemAdviseFlags flags, uint32_t rootDeviceIndex) {
     auto drmAllocation = static_cast<DrmAllocation *>(gfxAllocation);
 
@@ -397,6 +424,12 @@ AtomicAccessMode DrmMemoryManager::getSharedSystemAtomicAccess(const void *ptr, 
 
 bool DrmMemoryManager::setAtomicAccess(GraphicsAllocation *gfxAllocation, size_t size, AtomicAccessMode mode, uint32_t rootDeviceIndex) {
     auto drmAllocation = static_cast<DrmAllocation *>(gfxAllocation);
+    if (isSharedSystemBackedAllocation(*drmAllocation)) {
+        auto subDeviceIds = getSubDeviceIdsFromBitfield(drmAllocation->storageInfo.subDeviceBitfield);
+        // host atomics do not forbid device atomics, and the KMD CPU mode faults them, so use the global mode as the BO backed path does
+        auto kmdMode = (mode == AtomicAccessMode::host) ? AtomicAccessMode::system : mode;
+        return setSharedSystemAtomicAccess(drmAllocation->getUnderlyingBuffer(), drmAllocation->getUnderlyingBufferSize(), kmdMode, subDeviceIds, rootDeviceIndex);
+    }
     auto &drm = this->getDrm(rootDeviceIndex);
     auto ioctlHelper = drm.getIoctlHelper();
 
@@ -435,6 +468,10 @@ bool DrmMemoryManager::prefetchSharedSystemAlloc(const void *ptr, const size_t s
 
 bool DrmMemoryManager::setMemPrefetch(GraphicsAllocation *gfxAllocation, SubDeviceIdsVec &subDeviceIds, uint32_t rootDeviceIndex) {
     auto drmAllocation = static_cast<DrmAllocation *>(gfxAllocation);
+    if (isSharedSystemBackedAllocation(*drmAllocation)) {
+        return prefetchSharedSystemAlloc(gfxAllocation->getUnderlyingBuffer(), gfxAllocation->getUnderlyingBufferSize(), subDeviceIds, rootDeviceIndex);
+    }
+
     auto osContextLinux = getDefaultOsContext(rootDeviceIndex);
 
     for (auto subDeviceId : subDeviceIds) {
@@ -2908,8 +2945,10 @@ bool DrmMemoryManager::setDomainCpu(GraphicsAllocation &graphicsAllocation, bool
 void *DrmMemoryManager::lockResourceImpl(GraphicsAllocation &graphicsAllocation) {
     auto cpuPtr = graphicsAllocation.getUnderlyingBuffer();
     if (cpuPtr != nullptr) {
-        [[maybe_unused]] auto success = setDomainCpu(graphicsAllocation, false);
-        DEBUG_BREAK_IF(!success);
+        if (!isSharedSystemBackedAllocation(graphicsAllocation)) {
+            [[maybe_unused]] auto success = setDomainCpu(graphicsAllocation, false);
+            DEBUG_BREAK_IF(!success);
+        }
         return cpuPtr;
     }
 
@@ -3242,6 +3281,9 @@ bool DrmMemoryManager::registerSysMemAllocIfConsumed(std::unique_ptr<DrmAllocati
 }
 
 AllocationStatus DrmMemoryManager::registerLocalMemAlloc(GraphicsAllocation *allocation, uint32_t rootDeviceIndex) {
+    if (isSharedSystemBackedAllocation(*allocation)) {
+        return registerSysMemAlloc(allocation);
+    }
     if (!makeAllocationResident(allocation)) {
         return AllocationStatus::Error;
     }
@@ -4207,8 +4249,43 @@ MemRegionsVec createMemoryRegionsForSharedAllocation(const HardwareInfo &hwInfo,
     return memRegions;
 }
 
+GraphicsAllocation *DrmMemoryManager::createSharedSystemBackedUnifiedMemoryAllocation(const AllocationData &allocationData) {
+    const auto alignment = std::max(allocationData.alignment, MemoryConstants::pageSize2M);
+    const auto alignedSize = alignUp(allocationData.size, MemoryConstants::pageSize2M);
+    const auto mmapSize = alignedSize + alignment;
+
+    auto ioctlHelper = this->getDrm(allocationData.rootDeviceIndex).getIoctlHelper();
+    auto mmapPointer = ioctlHelper->mmapFunction(*this, nullptr, mmapSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (mmapPointer == MAP_FAILED) {
+        return nullptr;
+    }
+    auto cpuPointer = alignUp(mmapPointer, alignment);
+    SysCalls::madviseHugePage(cpuPointer, alignedSize);
+
+    // The CPU address mirror maps the range 1:1, and SVMAllocsManager inserts it under the CPU pointer but removes it under the GPU address.
+    const auto gpuAddress = castToUint64(cpuPointer);
+    auto allocation = new DrmAllocation(allocationData.rootDeviceIndex, 1u /*num gmms*/, allocationData.type, nullptr, cpuPointer, gpuAddress, allocationData.size, MemoryPool::system4KBPages);
+    allocation->setMmapPtr(mmapPointer);
+    allocation->setMmapSize(mmapSize);
+    allocation->storageInfo = allocationData.storageInfo;
+
+    if (allocationData.usmInitialPlacement == GraphicsAllocation::UsmInitialPlacement::GPU) {
+        auto subDeviceIds = getSubDeviceIdsFromBitfield(allocationData.storageInfo.subDeviceBitfield);
+        [[maybe_unused]] auto success = prefetchSharedSystemAlloc(cpuPointer, alignedSize, subDeviceIds, allocationData.rootDeviceIndex);
+        DEBUG_BREAK_IF(!success);
+    } else if (allocationData.usmInitialPlacement == GraphicsAllocation::UsmInitialPlacement::CPU) {
+        SysCalls::madvisePopulateWrite(cpuPointer, alignedSize);
+    }
+    return allocation;
+}
+
 GraphicsAllocation *DrmMemoryManager::createSharedUnifiedMemoryAllocation(const AllocationData &allocationData) {
     auto &drm = this->getDrm(allocationData.rootDeviceIndex);
+    // a peer device accesses a shared system backed allocation through its CPU address, so every root device must support it
+    if (isSharedSystemAllocEnabledOnAllRootDevices()) {
+        return createSharedSystemBackedUnifiedMemoryAllocation(allocationData);
+    }
+
     auto ioctlHelper = drm.getIoctlHelper();
 
     const auto vmAdviseAttribute = ioctlHelper->getVmAdviseAtomicAttribute();
@@ -4376,16 +4453,7 @@ GraphicsAllocation *DrmMemoryManager::createSharedUnifiedMemoryAllocation(const 
     DEBUG_BREAK_IF(!success);
 
     if (allocationData.usmInitialPlacement == GraphicsAllocation::UsmInitialPlacement::GPU) {
-        auto getSubDeviceIds = [](const DeviceBitfield &subDeviceBitfield) {
-            SubDeviceIdsVec subDeviceIds;
-            for (auto subDeviceId = 0u; subDeviceId < subDeviceBitfield.size(); subDeviceId++) {
-                if (subDeviceBitfield.test(subDeviceId)) {
-                    subDeviceIds.push_back(subDeviceId);
-                }
-            }
-            return subDeviceIds;
-        };
-        auto subDeviceIds = getSubDeviceIds(allocationData.storageInfo.subDeviceBitfield);
+        auto subDeviceIds = getSubDeviceIdsFromBitfield(allocationData.storageInfo.subDeviceBitfield);
         success = setMemPrefetch(allocation.get(), subDeviceIds, allocationData.rootDeviceIndex);
         DEBUG_BREAK_IF(!success);
     }

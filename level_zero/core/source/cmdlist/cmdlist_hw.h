@@ -61,6 +61,7 @@ struct AlignedAllocationData {
     size_t offset = 0u;
     NEO::GraphicsAllocation *alloc = nullptr;
     bool needsFlush = false;
+    bool sharedSystemBacked = false;
 
     static AlignedAllocationData invalid() {
         return {};
@@ -68,6 +69,14 @@ struct AlignedAllocationData {
 
     static AlignedAllocationData forSystemPointer(uintptr_t alignPtr, size_t offset) {
         return {nullptr, alignPtr, offset, nullptr, true};
+    }
+
+    static AlignedAllocationData forSharedSystemBackedPointer(uintptr_t alignPtr, size_t offset) {
+        return {nullptr, alignPtr, offset, nullptr, true, true};
+    }
+
+    bool isMissingAllocation() const {
+        return (alloc == nullptr) && !sharedSystemBacked;
     }
 
     static AlignedAllocationData fromAllocation(NEO::SvmAllocationData *svmAllocData, uintptr_t alignedAllocationPtr, size_t offset, NEO::GraphicsAllocation *alloc, bool needsFlush) {

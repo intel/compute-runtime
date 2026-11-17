@@ -1585,6 +1585,12 @@ void SVMAllocsManager::prefetchMemory(Device &device, CommandStreamReceiver &com
          (svmData->memoryType == InternalMemoryType::sharedUnifiedMemory))) {
         auto gfxAllocation = svmData->gpuAllocations.getGraphicsAllocation(device.getRootDeviceIndex());
         auto subDeviceIds = commandStreamReceiver.getActivePartitions() > 1 ? getSubDeviceIds(commandStreamReceiver) : SubDeviceIdsVec{getSubDeviceId(device)};
+        if (gfxAllocation == nullptr) {
+            if (memoryManager->isSharedSystemBackedAllocation(*svmData->gpuAllocations.getDefaultGraphicsAllocation())) {
+                memoryManager->prefetchSharedSystemAlloc(ptr, size, subDeviceIds, device.getRootDeviceIndex());
+            }
+            return;
+        }
         memoryManager->setMemPrefetch(gfxAllocation, subDeviceIds, device.getRootDeviceIndex());
     }
 }
@@ -1599,6 +1605,9 @@ void SVMAllocsManager::prefetchSVMAllocs(Device &device, CommandStreamReceiver &
 
             if (svmData.memoryType == InternalMemoryType::sharedUnifiedMemory) {
                 auto gfxAllocation = svmData.gpuAllocations.getGraphicsAllocation(device.getRootDeviceIndex());
+                if (gfxAllocation == nullptr) {
+                    continue;
+                }
                 memoryManager->setMemPrefetch(gfxAllocation, subDeviceIds, device.getRootDeviceIndex());
             }
         }
