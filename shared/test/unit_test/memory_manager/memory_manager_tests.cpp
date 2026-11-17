@@ -112,6 +112,14 @@ TEST(MemoryManagerTest, givenMemAdviseFlagsWhenCallingSetMemAdviseThenFlagsAreSt
     EXPECT_EQ(flags.allFlags, allocation.getMemAdviseFlags().allFlags);
 }
 
+TEST(MemoryManagerTest, givenOsAgnosticMemoryManagerWhenCheckingIfAllocationIsSharedSystemBackedThenFalseIsReturned) {
+    MockExecutionEnvironment executionEnvironment(defaultHwInfo.get());
+    OsAgnosticMemoryManager memoryManager(executionEnvironment);
+    MockGraphicsAllocation allocation{nullptr, MemoryConstants::pageSize};
+
+    EXPECT_FALSE(memoryManager.isSharedSystemBackedAllocation(allocation));
+}
+
 TEST(MemoryManagerTest, WhenCallingGetSharedSystemAtomicAccessThenReturnTrue) {
     MockExecutionEnvironment executionEnvironment(defaultHwInfo.get());
     OsAgnosticMemoryManager memoryManager(executionEnvironment);

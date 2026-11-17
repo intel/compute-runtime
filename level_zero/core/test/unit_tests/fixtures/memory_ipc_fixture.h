@@ -346,6 +346,17 @@ class MemoryManagerOpenIpcMock : public MemoryManagerIpcMock {
         delete gfxAllocation;
     }
 
+    bool isSharedSystemBackedAllocation(const GraphicsAllocation &allocation) override {
+        return isSharedSystemBackedAllocationResult;
+    }
+
+    bool setSharedSystemMemAdvise(const void *ptr, const size_t size, MemAdvise memAdviseOp, NEO::Device &callingDevice, NEO::Device &targetDevice) override {
+        setSharedSystemMemAdviseCalledCount++;
+        return true;
+    }
+
+    bool isSharedSystemBackedAllocationResult = false;
+    uint32_t setSharedSystemMemAdviseCalledCount = 0u;
     uint64_t sharedHandleAddress = 0x1234;
 
     bool failOnCreateGraphicsAllocationFromSharedHandle = false;

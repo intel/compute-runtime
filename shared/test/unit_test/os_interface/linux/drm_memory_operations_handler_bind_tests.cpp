@@ -678,6 +678,18 @@ TEST_F(DrmMemoryOperationsHandlerBindTest, givenExplicitlyResidentAllocationWhen
     memoryManager->freeGraphicsMemory(allocation);
 }
 
+TEST_F(DrmMemoryOperationsHandlerBindTest, givenAllocationWithoutBufferObjectWhenMakeResidentAndEvictWithinOsContextThenSuccessIsReturned) {
+    MockDrmAllocation allocation(device->getRootDeviceIndex(), AllocationType::unifiedSharedMemory, MemoryPool::system4KBPages);
+    GraphicsAllocation *allocationPtr = &allocation;
+    auto osContext = device->getDefaultEngine().osContext;
+
+    EXPECT_EQ(MemoryOperationsStatus::success, operationHandler->makeResidentWithinOsContext(osContext, ArrayRef<GraphicsAllocation *>(&allocationPtr, 1), false, false, true));
+    EXPECT_TRUE(allocation.isAlwaysResident(osContext->getContextId()));
+
+    EXPECT_EQ(MemoryOperationsStatus::success, operationHandler->evictWithinOsContext(osContext, allocation));
+    EXPECT_FALSE(allocation.isAlwaysResident(osContext->getContextId()));
+}
+
 TEST_F(DrmMemoryOperationsHandlerBindTest, givenDrmMemoryOperationBindWhenMakeResidentWithChunkingWithinOsContextEvictableAllocationThenAllocationIsNotMarkedAsAlwaysResident) {
     auto allocation = memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{device->getRootDeviceIndex(), MemoryConstants::pageSize});
     allocation->storageInfo.isChunked = true;

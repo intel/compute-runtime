@@ -850,6 +850,9 @@ ze_result_t KernelImp::setArgBuffer(uint32_t argIndex, size_t argSize, const voi
 
     NEO::SvmAllocationData *peerAllocData = nullptr;
     if (allocData && driverHandle->isRemoteResourceNeeded(*allocData, device)) {
+        if (driverHandle->getMemoryManager()->isSharedSystemBackedAllocation(*allocData->gpuAllocations.getDefaultGraphicsAllocation())) {
+            return setArgSystemPointer(argIndex, requestedAddress, allocData->getAllocId(), allocationsCounter);
+        }
         uint64_t pbase = allocData->gpuAllocations.getDefaultGraphicsAllocation()->getGpuAddress();
         uint64_t offset = castToUint64(requestedAddress) - pbase;
         alloc = driverHandle->getPeerAllocation(device, allocData, reinterpret_cast<void *>(pbase), &gpuAddress, &peerAllocData, true);

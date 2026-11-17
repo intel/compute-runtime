@@ -31,6 +31,7 @@
 #include "shared/test/common/mocks/linux/mock_drm_command_stream_receiver.h"
 #include "shared/test/common/mocks/linux/mock_drm_memory_manager.h"
 #include "shared/test/common/mocks/linux/mock_ioctl_helper.h"
+#include "shared/test/common/mocks/linux/mock_ioctl_helper_with_capture.h"
 #include "shared/test/common/mocks/linux/mock_os_context_linux.h"
 #include "shared/test/common/mocks/mock_allocation_properties.h"
 #include "shared/test/common/mocks/mock_execution_environment.h"
@@ -597,6 +598,117 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenPrefetchSharedSystemAllocIsCalledT
     auto subDeviceIds = NEO::SubDeviceIdsVec{0};
     EXPECT_FALSE(memoryManager->prefetchSharedSystemAlloc(&data, sizeof(data), subDeviceIds, mockRootDeviceIndex));
     EXPECT_EQ(1u, mockIoctlHelper->setVmSharedSystemMemPrefetchCalled);
+}
+
+HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenAllocationWithoutBufferObjectWhenSetMemPrefetchIsCalledThenSharedSystemPrefetchIsUsedForAllocationRange) {
+    auto mockIoctlHelper = new MockIoctlHelperWithCapture(*mock);
+
+    auto &drm = static_cast<DrmMockCustom &>(memoryManager->getDrm(mockRootDeviceIndex));
+    drm.ioctlHelper.reset(mockIoctlHelper);
+    drm.setSharedSystemAllocEnable(true);
+
+    uint8_t data[64]{};
+    MockDrmAllocation drmAllocation(mockRootDeviceIndex, AllocationType::unifiedSharedMemory, MemoryPool::system4KBPages);
+    drmAllocation.setCpuPtrAndGpuAddress(data, castToUint64(data));
+    drmAllocation.setSize(sizeof(data));
+
+    auto subDeviceIds = NEO::SubDeviceIdsVec{0};
+    EXPECT_TRUE(memoryManager->setMemPrefetch(&drmAllocation, subDeviceIds, mockRootDeviceIndex));
+    ASSERT_EQ(1u, mockIoctlHelper->vmSharedSystemMemPrefetchCalls.size());
+    EXPECT_EQ(castToUint64(data), mockIoctlHelper->vmSharedSystemMemPrefetchCalls[0].start);
+    EXPECT_EQ(sizeof(data), mockIoctlHelper->vmSharedSystemMemPrefetchCalls[0].length);
+    EXPECT_FALSE(drmAllocation.bindBOsCalled);
+}
+
+class DrmMemoryManagerSharedSystemBackedAllocationFixture : public DrmMemoryManagerFixture {
+  public:
+    template <typename GfxFamily>
+    void setUpT() {
+        DrmMemoryManagerFixture::setUpT<GfxFamily>();
+        mockIoctlHelper = new MockIoctlHelperWithCapture(*mock);
+        mockIoctlHelper->atomicAdviseToReturn = atomicAdvise;
+        auto &drm = static_cast<DrmMockCustom &>(memoryManager->getDrm(mockRootDeviceIndex));
+        drm.ioctlHelper.reset(mockIoctlHelper);
+        std::vector<MemoryRegion> regionInfo(2);
+        regionInfo[0].region = {static_cast<uint16_t>(mockIoctlHelper->getDrmParamValue(DrmParam::memoryClassSystem)), 0};
+        regionInfo[1].region = {static_cast<uint16_t>(mockIoctlHelper->getDrmParamValue(DrmParam::memoryClassDevice)), 0};
+        drm.memoryInfo.reset(new MemoryInfo(regionInfo, drm));
+        drm.ioctlExpected.total = -1;
+        drm.setSharedSystemAllocEnable(true);
+
+        drmAllocation = std::make_unique<MockDrmAllocation>(mockRootDeviceIndex, AllocationType::unifiedSharedMemory, MemoryPool::system4KBPages);
+        drmAllocation->setCpuPtrAndGpuAddress(data, castToUint64(data));
+        drmAllocation->setSize(sizeof(data));
+        drmAllocation->storageInfo.subDeviceBitfield = 0b1;
+    }
+    template <typename GfxFamily>
+    void tearDownT() {
+        drmAllocation.reset();
+        DrmMemoryManagerFixture::tearDownT<GfxFamily>();
+    }
+
+    static constexpr uint32_t atomicAdvise = 0x20u;
+    MockIoctlHelperWithCapture *mockIoctlHelper = nullptr;
+    std::unique_ptr<MockDrmAllocation> drmAllocation;
+    uint8_t data[64]{};
+};
+
+using DrmMemoryManagerSharedSystemBackedAllocationTest = Test<DrmMemoryManagerSharedSystemBackedAllocationFixture>;
+
+HWTEST_TEMPLATED_F(DrmMemoryManagerSharedSystemBackedAllocationTest, givenAllocationWithoutBufferObjectWhenSetAtomicAccessIsCalledForPartOfAllocationThenSharedSystemAtomicAdviseIsUsedForWholeAllocationRange) {
+    EXPECT_TRUE(memoryManager->setAtomicAccess(drmAllocation.get(), sizeof(data) / 2, AtomicAccessMode::device, mockRootDeviceIndex));
+    ASSERT_EQ(1u, mockIoctlHelper->vmSharedSystemMemAdviseCalls.size());
+    EXPECT_EQ(castToUint64(data), mockIoctlHelper->vmSharedSystemMemAdviseCalls[0].handle);
+    EXPECT_EQ(sizeof(data), mockIoctlHelper->vmSharedSystemMemAdviseCalls[0].size);
+    EXPECT_EQ(atomicAdvise, mockIoctlHelper->vmSharedSystemMemAdviseCalls[0].attribute);
+    EXPECT_EQ(1u, mockIoctlHelper->vmSharedSystemMemAdviseCalls[0].vmIds.size());
+}
+
+HWTEST_TEMPLATED_F(DrmMemoryManagerSharedSystemBackedAllocationTest, givenAllocationWithoutBufferObjectWhenSetAtomicAccessIsCalledThenHostModeUsesGlobalModeAndOtherModesArePassedThrough) {
+    const std::pair<AtomicAccessMode, AtomicAccessMode> modes[] = {
+        {AtomicAccessMode::none, AtomicAccessMode::none},
+        {AtomicAccessMode::host, AtomicAccessMode::system},
+        {AtomicAccessMode::device, AtomicAccessMode::device},
+        {AtomicAccessMode::system, AtomicAccessMode::system},
+    };
+    for (const auto &[requested, expected] : modes) {
+        mockIoctlHelper->vmSharedSystemMemAdviseCalls.clear();
+        EXPECT_TRUE(memoryManager->setAtomicAccess(drmAllocation.get(), sizeof(data), requested, mockRootDeviceIndex));
+        ASSERT_EQ(1u, mockIoctlHelper->vmSharedSystemMemAdviseCalls.size());
+        EXPECT_EQ(mockIoctlHelper->getAtomicAccess(expected), mockIoctlHelper->vmSharedSystemMemAdviseCalls[0].param);
+    }
+}
+
+HWTEST_TEMPLATED_F(DrmMemoryManagerSharedSystemBackedAllocationTest, givenAllocationWithBufferObjectOnlyInNonZeroSlotWhenSetAtomicAccessIsCalledThenSharedSystemAtomicAdviseIsNotUsed) {
+    auto &drm = static_cast<DrmMockCustom &>(memoryManager->getDrm(mockRootDeviceIndex));
+    BufferObject bo(mockRootDeviceIndex, &drm, 3, 1, 0, 1);
+    drmAllocation->getBufferObjectToModify(1) = &bo;
+
+    EXPECT_TRUE(memoryManager->setAtomicAccess(drmAllocation.get(), sizeof(data), AtomicAccessMode::host, mockRootDeviceIndex));
+    EXPECT_EQ(0u, mockIoctlHelper->vmSharedSystemMemAdviseCalls.size());
+
+    drmAllocation->getBufferObjectToModify(1) = nullptr;
+}
+
+HWTEST_TEMPLATED_F(DrmMemoryManagerSharedSystemBackedAllocationTest, givenAllocationWithoutBufferObjectAndSharedSystemAllocDisabledWhenSetAtomicAccessIsCalledThenSharedSystemIoctlsAreNotUsed) {
+    memoryManager->getDrm(mockRootDeviceIndex).setSharedSystemAllocEnable(false);
+
+    EXPECT_TRUE(memoryManager->setAtomicAccess(drmAllocation.get(), sizeof(data), AtomicAccessMode::device, mockRootDeviceIndex));
+    EXPECT_EQ(0u, mockIoctlHelper->vmSharedSystemMemAdviseCalls.size());
+}
+
+HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenSharedSystemAllocEnabledOnSomeRootDevicesWhenCheckingAllRootDevicesThenTrueIsReturnedOnlyWhenEveryRootDeviceHasItEnabled) {
+    for (auto rootDeviceIndex = 0u; rootDeviceIndex < numRootDevices; rootDeviceIndex++) {
+        memoryManager->getDrm(rootDeviceIndex).setSharedSystemAllocEnable(true);
+    }
+    EXPECT_TRUE(memoryManager->isSharedSystemAllocEnabledOnAllRootDevices());
+
+    memoryManager->getDrm(0u).setSharedSystemAllocEnable(false);
+    EXPECT_FALSE(memoryManager->isSharedSystemAllocEnabledOnAllRootDevices());
+
+    for (auto rootDeviceIndex = 0u; rootDeviceIndex < numRootDevices; rootDeviceIndex++) {
+        memoryManager->getDrm(rootDeviceIndex).setSharedSystemAllocEnable(false);
+    }
 }
 
 HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenPageFaultIsUnSupportedWhenCallingBindBoOnBufferAllocationThenAllocationShouldNotPageFaultAndExplicitResidencyIsNotRequired) {
