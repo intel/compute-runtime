@@ -116,15 +116,18 @@ struct MockFirmwareFsAccess : public L0::Sysman::FsAccessInterface {
 
     // Shapes of /proc/mtd which the flash flow has to handle
     enum class MtdMode {
-        dataDevice,         // This device's DATA device only
-        noMtdDevices,       // Header line only
-        emptyMtdFile,       // No lines at all
-        otherDeviceOnly,    // Another PCI device's DATA device only
-        multipleDevices,    // This device's DATA device second, with a different size
-        noDataDevice,       // Other regions of this device, but no DATA one
-        mismatchedQuotes,   // DATA device names with mismatched quotes
-        malformedMtdLine,   // Entry with missing fields
-        malformedDeviceSize // DATA device entry with a non hexadecimal size
+        dataDevice,          // This device's DATA device only
+        noMtdDevices,        // Header line only
+        emptyMtdFile,        // No lines at all
+        otherDeviceOnly,     // Another PCI device's DATA device only
+        multipleDevices,     // This device's DATA device second, with a different size
+        noDataDevice,        // Other regions of this device, but no DATA one
+        mismatchedQuotes,    // DATA device names with mismatched quotes
+        malformedMtdLine,    // Entry with missing fields
+        malformedDeviceSize, // DATA device entry with a non hexadecimal size
+        malformedEraseSize,  // DATA device entry with a non hexadecimal erase size
+        zeroEraseSize,       // DATA device entry with an erase size of zero
+        unalignedDeviceSize  // DATA device entry with a size which is not a multiple of the erase size
     };
 
     MtdMode mtdMode = MtdMode::dataDevice;
@@ -132,6 +135,8 @@ struct MockFirmwareFsAccess : public L0::Sysman::FsAccessInterface {
 
     static constexpr uint32_t mockMtdDataDeviceSize = 0x800000;
     static constexpr uint32_t mockMtdSecondDataDeviceSize = 0x400000;
+    static constexpr uint32_t mockMtdEraseSize = 0x1000;
+    static constexpr uint32_t mockFdoFlashRegionSize = 0x4EA000;
 
     ze_result_t read(const std::string file, std::vector<std::string> &val) override {
         if (readResult != ZE_RESULT_SUCCESS) {
@@ -180,6 +185,21 @@ struct MockFirmwareFsAccess : public L0::Sysman::FsAccessInterface {
             case MtdMode::malformedDeviceSize:
                 val.push_back("dev: size erasesize name");
                 val.push_back("mtd1: notasize 00001000 \"" + dataDeviceName + "\"");
+                return ZE_RESULT_SUCCESS;
+
+            case MtdMode::malformedEraseSize:
+                val.push_back("dev: size erasesize name");
+                val.push_back("mtd1: 00800000 noterase \"" + dataDeviceName + "\"");
+                return ZE_RESULT_SUCCESS;
+
+            case MtdMode::zeroEraseSize:
+                val.push_back("dev: size erasesize name");
+                val.push_back("mtd1: 00800000 00000000 \"" + dataDeviceName + "\"");
+                return ZE_RESULT_SUCCESS;
+
+            case MtdMode::unalignedDeviceSize:
+                val.push_back("dev: size erasesize name");
+                val.push_back("mtd1: 00800800 00001000 \"" + dataDeviceName + "\"");
                 return ZE_RESULT_SUCCESS;
 
             case MtdMode::dataDevice:

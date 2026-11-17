@@ -334,7 +334,7 @@ TEST_F(SysmanFirmwareFdoFixtureXe, GivenDeviceInFdoModeWhenGettingFirmwareProper
     EXPECT_STREQ(mockUnknownVersion.c_str(), properties.version);
 }
 
-TEST_F(SysmanFirmwareFdoFixtureXe, GivenValidParametersWhenFlashingExtendedFirmwareThenWholeDataDeviceIsErasedAndImageIsWritten) {
+TEST_F(SysmanFirmwareFdoFixtureXe, GivenImageLargerThanFlashRegionWhenFlashingExtendedFirmwareThenOnlyFlashRegionIsErasedAndWritten) {
     pMockFsAccess->mockFdoValue = "enabled";
     initFirmware();
     auto handles = getFirmwareHandles(mockFwHandlesCountFdo);
@@ -351,16 +351,16 @@ TEST_F(SysmanFirmwareFdoFixtureXe, GivenValidParametersWhenFlashingExtendedFirmw
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
 
     EXPECT_EQ(mockMtdDevicePath, mockMtdSysCalls.openedPath);
-    EXPECT_EQ(2u, mockMtdSysCalls.openCount); // One open for the erase and one for the write
+    EXPECT_EQ(2u, mockMtdSysCalls.openCount);
     EXPECT_EQ(0u, mockMtdSysCalls.eraseStart);
-    EXPECT_EQ(MockFirmwareFsAccess::mockMtdDataDeviceSize, mockMtdSysCalls.eraseLength);
+    EXPECT_EQ(MockFirmwareFsAccess::mockFdoFlashRegionSize, mockMtdSysCalls.eraseLength);
     EXPECT_EQ(0, mockMtdSysCalls.writeOffset);
     EXPECT_EQ(static_cast<const void *>(firmwareData.data()), mockMtdSysCalls.writeData);
-    EXPECT_EQ(firmwareData.size(), mockMtdSysCalls.writeCount);
+    EXPECT_EQ(MockFirmwareFsAccess::mockFdoFlashRegionSize, mockMtdSysCalls.writeCount);
     EXPECT_EQ(1, NEO::SysCalls::syncCalled);
 }
 
-TEST_F(SysmanFirmwareFdoFixtureXe, GivenImageSmallerThanDataDeviceWhenFlashingExtendedFirmwareThenWholeDataDeviceIsErasedAndImageIsWritten) {
+TEST_F(SysmanFirmwareFdoFixtureXe, GivenImageOfFlashRegionSizeWhenFlashingExtendedFirmwareThenWholeImageIsErasedAndWritten) {
     pMockFsAccess->mockFdoValue = "enabled";
     initFirmware();
     auto handles = getFirmwareHandles(mockFwHandlesCountFdo);
@@ -370,13 +370,55 @@ TEST_F(SysmanFirmwareFdoFixtureXe, GivenImageSmallerThanDataDeviceWhenFlashingEx
 
     MockMtdSysCallsBackup mtdSysCallsBackup;
 
-    std::vector<uint8_t> firmwareData(0x1000, 0xAA);
+    std::vector<uint8_t> firmwareData(MockFirmwareFsAccess::mockFdoFlashRegionSize, 0xAA);
 
     ze_result_t result = zesFirmwareFlash(handles[0], firmwareData.data(), static_cast<uint32_t>(firmwareData.size()));
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
 
-    EXPECT_EQ(MockFirmwareFsAccess::mockMtdDataDeviceSize, mockMtdSysCalls.eraseLength);
+    EXPECT_EQ(0u, mockMtdSysCalls.eraseStart);
+    EXPECT_EQ(firmwareData.size(), mockMtdSysCalls.eraseLength);
     EXPECT_EQ(0, mockMtdSysCalls.writeOffset);
+    EXPECT_EQ(firmwareData.size(), mockMtdSysCalls.writeCount);
+}
+
+TEST_F(SysmanFirmwareFdoFixtureXe, GivenImageSmallerThanFlashRegionWhenFlashingExtendedFirmwareThenOnlyImageIsErasedAndWritten) {
+    pMockFsAccess->mockFdoValue = "enabled";
+    initFirmware();
+    auto handles = getFirmwareHandles(mockFwHandlesCountFdo);
+    ASSERT_NE(nullptr, handles[0]);
+
+    setDevicePciBdfInfo(mockPciDomain, mockPciBus, mockPciDevice, mockPciFunction);
+
+    MockMtdSysCallsBackup mtdSysCallsBackup;
+
+    std::vector<uint8_t> firmwareData(MockFirmwareFsAccess::mockMtdEraseSize * 2, 0xAA);
+
+    ze_result_t result = zesFirmwareFlash(handles[0], firmwareData.data(), static_cast<uint32_t>(firmwareData.size()));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    EXPECT_EQ(0u, mockMtdSysCalls.eraseStart);
+    EXPECT_EQ(firmwareData.size(), mockMtdSysCalls.eraseLength);
+    EXPECT_EQ(0, mockMtdSysCalls.writeOffset);
+    EXPECT_EQ(firmwareData.size(), mockMtdSysCalls.writeCount);
+}
+
+TEST_F(SysmanFirmwareFdoFixtureXe, GivenImageNotAlignedToEraseSizeWhenFlashingExtendedFirmwareThenEraseIsAlignedUpToEraseSize) {
+    pMockFsAccess->mockFdoValue = "enabled";
+    initFirmware();
+    auto handles = getFirmwareHandles(mockFwHandlesCountFdo);
+    ASSERT_NE(nullptr, handles[0]);
+
+    setDevicePciBdfInfo(mockPciDomain, mockPciBus, mockPciDevice, mockPciFunction);
+
+    MockMtdSysCallsBackup mtdSysCallsBackup;
+
+    std::vector<uint8_t> firmwareData(MockFirmwareFsAccess::mockMtdEraseSize + 1, 0xAA);
+
+    ze_result_t result = zesFirmwareFlash(handles[0], firmwareData.data(), static_cast<uint32_t>(firmwareData.size()));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    EXPECT_EQ(0u, mockMtdSysCalls.eraseStart);
+    EXPECT_EQ(MockFirmwareFsAccess::mockMtdEraseSize * 2, mockMtdSysCalls.eraseLength);
     EXPECT_EQ(firmwareData.size(), mockMtdSysCalls.writeCount);
 }
 
@@ -397,7 +439,7 @@ TEST_F(SysmanFirmwareFdoFixtureXe, GivenMtdDevicesOfMultiplePciDevicesWhenFlashi
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
 
     EXPECT_EQ(mockMtdSecondDevicePath, mockMtdSysCalls.openedPath);
-    EXPECT_EQ(MockFirmwareFsAccess::mockMtdSecondDataDeviceSize, mockMtdSysCalls.eraseLength);
+    EXPECT_EQ(firmwareData.size(), mockMtdSysCalls.eraseLength);
     EXPECT_EQ(firmwareData.size(), mockMtdSysCalls.writeCount);
 }
 
@@ -578,6 +620,76 @@ TEST_F(SysmanFirmwareFdoFixtureXe, GivenMalformedMtdEntryWhenFlashingExtendedFir
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, result);
 }
 
+TEST_F(SysmanFirmwareFdoFixtureXe, GivenMalformedEraseSizeWhenFlashingExtendedFirmwareThenErrorIsReturned) {
+    pMockFsAccess->mockFdoValue = "enabled";
+    initFirmware();
+    auto handles = getFirmwareHandles(mockFwHandlesCountFdo);
+    ASSERT_NE(nullptr, handles[0]);
+
+    pMockFsAccess->mtdMode = MockFirmwareFsAccess::MtdMode::malformedEraseSize;
+    setDevicePciBdfInfo(mockPciDomain, mockPciBus, mockPciDevice, mockPciFunction);
+
+    MockMtdSysCallsBackup mtdSysCallsBackup;
+
+    std::vector<uint8_t> firmwareData(1024, 0xAA);
+    ze_result_t result = zesFirmwareFlash(handles[0], firmwareData.data(), static_cast<uint32_t>(firmwareData.size()));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, result);
+    EXPECT_EQ(0u, mockMtdSysCalls.openCount);
+}
+
+TEST_F(SysmanFirmwareFdoFixtureXe, GivenZeroEraseSizeWhenFlashingExtendedFirmwareThenErrorIsReturned) {
+    pMockFsAccess->mockFdoValue = "enabled";
+    initFirmware();
+    auto handles = getFirmwareHandles(mockFwHandlesCountFdo);
+    ASSERT_NE(nullptr, handles[0]);
+
+    pMockFsAccess->mtdMode = MockFirmwareFsAccess::MtdMode::zeroEraseSize;
+    setDevicePciBdfInfo(mockPciDomain, mockPciBus, mockPciDevice, mockPciFunction);
+
+    MockMtdSysCallsBackup mtdSysCallsBackup;
+
+    std::vector<uint8_t> firmwareData(1024, 0xAA);
+    ze_result_t result = zesFirmwareFlash(handles[0], firmwareData.data(), static_cast<uint32_t>(firmwareData.size()));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, result);
+    EXPECT_EQ(0u, mockMtdSysCalls.openCount);
+}
+
+TEST_F(SysmanFirmwareFdoFixtureXe, GivenDataDeviceSizeNotMultipleOfEraseSizeWhenFlashingExtendedFirmwareThenErrorIsReturned) {
+    pMockFsAccess->mockFdoValue = "enabled";
+    initFirmware();
+    auto handles = getFirmwareHandles(mockFwHandlesCountFdo);
+    ASSERT_NE(nullptr, handles[0]);
+
+    pMockFsAccess->mtdMode = MockFirmwareFsAccess::MtdMode::unalignedDeviceSize;
+    setDevicePciBdfInfo(mockPciDomain, mockPciBus, mockPciDevice, mockPciFunction);
+
+    MockMtdSysCallsBackup mtdSysCallsBackup;
+
+    std::vector<uint8_t> firmwareData(1024, 0xAA);
+    ze_result_t result = zesFirmwareFlash(handles[0], firmwareData.data(), static_cast<uint32_t>(firmwareData.size()));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, result);
+    EXPECT_EQ(0u, mockMtdSysCalls.openCount);
+}
+
+TEST_F(SysmanFirmwareFdoFixtureXe, GivenDataDeviceSmallerThanFlashRegionAndImageLargerThanDataDeviceWhenFlashingExtendedFirmwareThenInvalidSizeErrorIsReturned) {
+    pMockFsAccess->mockFdoValue = "enabled";
+    initFirmware();
+    auto handles = getFirmwareHandles(mockFwHandlesCountFdo);
+    ASSERT_NE(nullptr, handles[0]);
+
+    pMockFsAccess->mtdMode = MockFirmwareFsAccess::MtdMode::multipleDevices;
+    setDevicePciBdfInfo(mockPciDomain, mockPciBus, mockPciDevice, mockPciFunction);
+
+    MockMtdSysCallsBackup mtdSysCallsBackup;
+
+    std::vector<uint8_t> firmwareData(MockFirmwareFsAccess::mockMtdSecondDataDeviceSize + MockFirmwareFsAccess::mockMtdEraseSize, 0xAA);
+
+    ze_result_t result = zesFirmwareFlash(handles[0], firmwareData.data(), static_cast<uint32_t>(firmwareData.size()));
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_SIZE, result);
+
+    EXPECT_EQ(0u, mockMtdSysCalls.openCount);
+}
+
 TEST_F(SysmanFirmwareFdoFixtureXe, GivenImageLargerThanDataDeviceWhenFlashingExtendedFirmwareThenInvalidSizeErrorIsReturned) {
     pMockFsAccess->mockFdoValue = "enabled";
     initFirmware();
@@ -588,7 +700,7 @@ TEST_F(SysmanFirmwareFdoFixtureXe, GivenImageLargerThanDataDeviceWhenFlashingExt
 
     MockMtdSysCallsBackup mtdSysCallsBackup;
 
-    std::vector<uint8_t> firmwareData(MockFirmwareFsAccess::mockMtdDataDeviceSize + 0x1000, 0xAA);
+    std::vector<uint8_t> firmwareData(MockFirmwareFsAccess::mockMtdDataDeviceSize + MockFirmwareFsAccess::mockMtdEraseSize, 0xAA);
 
     ze_result_t result = zesFirmwareFlash(handles[0], firmwareData.data(), static_cast<uint32_t>(firmwareData.size()));
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_SIZE, result);
