@@ -1845,6 +1845,38 @@ HWTEST_F(StagingBuffersFixture, givenAppendMemoryCopyWithStagingThenDontImportAl
     }
 }
 
+HWTEST_F(StagingBuffersFixture, givenMappedTimestampEventWhenAppendMemoryCopyWithStagingThenReferenceTimestampIsStored) {
+    ze_event_pool_desc_t eventPoolDesc = {};
+    eventPoolDesc.flags = ZE_EVENT_POOL_FLAG_HOST_VISIBLE | ZE_EVENT_POOL_FLAG_KERNEL_MAPPED_TIMESTAMP;
+    eventPoolDesc.count = 1;
+
+    ze_event_desc_t eventDesc = {};
+    eventDesc.index = 0;
+    eventDesc.signal = 0;
+    eventDesc.wait = 0;
+
+    ze_result_t result = ZE_RESULT_SUCCESS;
+    auto eventPool = std::unique_ptr<L0::EventPool>(L0::EventPool::create(driverHandle.get(), context, 0, nullptr, &eventPoolDesc, result));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    auto event = std::unique_ptr<L0::Event>(L0::Event::create<typename FamilyType::TimestampPacketType>(eventPool.get(), &eventDesc, device, result));
+    ASSERT_NE(nullptr, event);
+
+    auto referenceTs = event->peekReferenceTs();
+    referenceTs->cpuTimeinNS = 0;
+    referenceTs->gpuTimeStamp = 0;
+
+    MockCommandListImmediateHw<FamilyType::gfxCoreFamily> cmdList;
+    cmdList.callBaseExecute = true;
+    cmdList.cmdQImmediate = queue.get();
+    cmdList.initialize(device, NEO::EngineGroupType::compute, 0u);
+
+    size_t src[size] = {};
+    auto res = cmdList.appendMemoryCopy(usmDevice, &src, size, event->toHandle(), 0, nullptr, copyParams);
+    ASSERT_EQ(ZE_RESULT_SUCCESS, res);
+    EXPECT_EQ(1u, cmdList.appendStagingMemoryCopyCalledCount);
+    EXPECT_NE(0u, referenceTs->cpuTimeinNS);
+}
+
 HWTEST_F(StagingBuffersFixture, givenSharedSystemAllowedAndInOrderCmdListWithPendingWorkWhenAppendMemoryCopyThenStagingUsed) {
     debugManager.flags.EnableSharedSystemUsmSupport.set(1);
     auto &hwInfo = *device->getNEODevice()->getRootDeviceEnvironment().getMutableHardwareInfo();

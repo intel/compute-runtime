@@ -1076,6 +1076,8 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendMemoryCopy(
         }
     }
 
+    this->addToMappedEventList(Event::fromHandle(hSignalEvent));
+
     NEO::TransferDirection direction;
     auto isSplitNeeded = !hasExplicitAllocs && this->isAppendSplitNeeded(dstptr, srcptr, size, direction);
     if (isSplitNeeded) {
