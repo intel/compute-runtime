@@ -1060,6 +1060,126 @@ TEST_F(InternalsEventTest, GivenProfilingWHENMapOperationTHENTimesSet) {
     delete pCmdQ;
 }
 
+struct EventProfilingTimelineTest : public InternalsEventTest,
+                                    public ::testing::WithParamInterface<bool> {
+    void SetUp() override {
+        InternalsEventTest::SetUp();
+        debugManager.flags.EnableDeviceBasedTimestamps.set(GetParam());
+        debugManager.flags.EnableReusingGpuTimestamps.set(0);
+        osTime = static_cast<MockOSTime *>(pClDevice->getDevice().getOSTime());
+        deviceTime = static_cast<MockDeviceTime *>(osTime->deviceTime.get());
+    }
+
+    void setClocks(uint64_t cpuTimeInNs, uint64_t deviceTimeStamp) {
+        osTime->cpuTimeResult = cpuTimeInNs;
+        deviceTime->cpuTimeResult = cpuTimeInNs;
+        deviceTime->gpuTimeStampResult = deviceTimeStamp;
+    }
+
+    uint64_t getProfilingInfo(Event &event, cl_profiling_info paramName) {
+        uint64_t value = 0;
+        EXPECT_EQ(CL_SUCCESS, event.getEventProfilingInfo(paramName, sizeof(value), &value, nullptr));
+        return value;
+    }
+
+    MockOSTime *osTime = nullptr;
+    MockDeviceTime *deviceTime = nullptr;
+};
+
+INSTANTIATE_TEST_SUITE_P(,
+                         EventProfilingTimelineTest,
+                         ::testing::Bool());
+
+TEST_P(EventProfilingTimelineTest, givenKernelAndCpuPathMapEventsWhenGettingProfilingInfoThenMapEventFollowsKernelEvent) {
+    const cl_queue_properties props[3] = {CL_QUEUE_PROPERTIES, CL_QUEUE_PROFILING_ENABLE, 0};
+    MockCommandQueue cmdQ(mockContext, pClDevice, props, false);
+    auto resolution = pClDevice->getDevice().getDeviceInfo().profilingTimerResolution;
+
+    constexpr uint64_t cpuClockInNs = 69'000'000;
+    constexpr uint64_t gapInNs = 1'000'000;
+    constexpr uint64_t kernelStartOffsetInTicks = 100;
+    constexpr uint64_t kernelDurationInTicks = 100;
+    constexpr uint64_t mapStartDeltaInNs = 1000;
+    constexpr uint64_t mapEndDeltaInNs = 3000;
+    const uint64_t deviceClockInTicks = static_cast<uint64_t>(107'000'000 / resolution);
+
+    setClocks(cpuClockInNs, deviceClockInTicks);
+    MockEvent<Event> kernelEvent(&cmdQ, CL_COMMAND_NDRANGE_KERNEL, 0, 0);
+    kernelEvent.setQueueTimeStamp();
+    kernelEvent.setSubmitTimeStamp();
+
+    HwTimeStamps kernelTimestamps{};
+    kernelTimestamps.globalStartTS = deviceClockInTicks + kernelStartOffsetInTicks;
+    kernelTimestamps.contextStartTS = kernelTimestamps.globalStartTS;
+    kernelTimestamps.globalEndTS = kernelTimestamps.globalStartTS + kernelDurationInTicks;
+    kernelTimestamps.contextEndTS = kernelTimestamps.globalEndTS;
+    TagNode<HwTimeStamps> kernelNode{};
+    kernelNode.tagForCpuAccess = &kernelTimestamps;
+    kernelEvent.timeStampNode = &kernelNode;
+
+    setClocks(cpuClockInNs + gapInNs, deviceClockInTicks + static_cast<uint64_t>(gapInNs / resolution));
+    MockEvent<Event> mapEvent(&cmdQ, CL_COMMAND_MAP_BUFFER, 0, 0);
+    EXPECT_TRUE(mapEvent.isCPUProfilingPath());
+    mapEvent.setQueueTimeStamp();
+    mapEvent.setSubmitTimeStamp();
+    osTime->cpuTimeResult = cpuClockInNs + gapInNs + mapStartDeltaInNs;
+    mapEvent.setStartTimeStamp();
+    osTime->cpuTimeResult = cpuClockInNs + gapInNs + mapEndDeltaInNs;
+    mapEvent.setEndTimeStamp();
+
+    auto kernelQueued = getProfilingInfo(kernelEvent, CL_PROFILING_COMMAND_QUEUED);
+    auto kernelStart = getProfilingInfo(kernelEvent, CL_PROFILING_COMMAND_START);
+    auto kernelEnd = getProfilingInfo(kernelEvent, CL_PROFILING_COMMAND_END);
+    auto mapQueued = getProfilingInfo(mapEvent, CL_PROFILING_COMMAND_QUEUED);
+    auto mapSubmit = getProfilingInfo(mapEvent, CL_PROFILING_COMMAND_SUBMIT);
+    auto mapStart = getProfilingInfo(mapEvent, CL_PROFILING_COMMAND_START);
+    auto mapEnd = getProfilingInfo(mapEvent, CL_PROFILING_COMMAND_END);
+
+    EXPECT_LT(kernelStart, kernelEnd);
+    EXPECT_GE(mapQueued, kernelQueued);
+    EXPECT_GE(mapQueued, kernelEnd);
+    EXPECT_LE(mapQueued, mapSubmit);
+    EXPECT_EQ(mapSubmit + mapStartDeltaInNs, mapStart);
+    EXPECT_EQ(mapSubmit + mapEndDeltaInNs, mapEnd);
+
+    kernelEvent.timeStampNode = nullptr;
+}
+
+TEST_P(EventProfilingTimelineTest, givenCpuPathEventWhenGettingProfilingInfoThenAllTimestampsAreRelativeToSubmit) {
+    const cl_queue_properties props[3] = {CL_QUEUE_PROPERTIES, CL_QUEUE_PROFILING_ENABLE, 0};
+    MockCommandQueue cmdQ(mockContext, pClDevice, props, false);
+    auto resolution = pClDevice->getDevice().getDeviceInfo().profilingTimerResolution;
+
+    constexpr uint64_t submitCpuTimeInNs = 69'000'000;
+    constexpr uint64_t queueDeltaInNs = 500;
+    constexpr uint64_t startDeltaInNs = 1000;
+    constexpr uint64_t endDeltaInNs = 3000;
+    const uint64_t submitGpuTimeStamp = static_cast<uint64_t>(107'000'000 / resolution);
+
+    MockEvent<Event> event(&cmdQ, CL_COMMAND_MAP_BUFFER, 0, 0);
+    ASSERT_TRUE(event.isCPUProfilingPath());
+
+    osTime->cpuTimeResult = submitCpuTimeInNs - queueDeltaInNs;
+    event.setQueueTimeStamp();
+    setClocks(submitCpuTimeInNs, submitGpuTimeStamp);
+    event.setSubmitTimeStamp();
+    osTime->cpuTimeResult = submitCpuTimeInNs + startDeltaInNs;
+    event.setStartTimeStamp();
+    osTime->cpuTimeResult = submitCpuTimeInNs + endDeltaInNs;
+    event.setEndTimeStamp();
+
+    const bool deviceBasedTimestamps = GetParam();
+    const uint64_t submitTime = deviceBasedTimestamps
+                                    ? pClDevice->getGfxCoreHelper().getGpuTimeStampInNS(submitGpuTimeStamp, resolution)
+                                    : submitCpuTimeInNs;
+
+    EXPECT_EQ(submitTime - queueDeltaInNs, getProfilingInfo(event, CL_PROFILING_COMMAND_QUEUED));
+    EXPECT_EQ(submitTime, getProfilingInfo(event, CL_PROFILING_COMMAND_SUBMIT));
+    EXPECT_EQ(submitTime + startDeltaInNs, getProfilingInfo(event, CL_PROFILING_COMMAND_START));
+    EXPECT_EQ(submitTime + endDeltaInNs, getProfilingInfo(event, CL_PROFILING_COMMAND_END));
+    EXPECT_EQ(submitTime + endDeltaInNs, getProfilingInfo(event, CL_PROFILING_COMMAND_COMPLETE));
+}
+
 TEST_F(InternalsEventTest, GivenUnMapOperationWhenSubmittingCommandsThenTaskLevelIsIncremented) {
     const cl_queue_properties props[3] = {CL_QUEUE_PROPERTIES, 0, 0};
     auto pCmdQ = makeReleaseable<MockCommandQueue>(mockContext, pClDevice, props, false);
@@ -1403,18 +1523,33 @@ TEST_F(EventTest, WhenSettingCpuTimeStampThenCorrectTimeIsSet) {
 
     ev.setProfilingEnabled(true);
 
-    ev.setStartTimeStamp();
-    EXPECT_NE(0ULL, ev.startTimeStamp.cpuTimeInNs);
-    EXPECT_NE(0ULL, ev.startTimeStamp.gpuTimeInNs);
-    EXPECT_NE(0ULL, ev.startTimeStamp.gpuTimeStamp);
+    constexpr uint64_t submitCpuTimeInNs = 100000;
+    constexpr uint64_t submitGpuTimeStamp = 5000;
+    constexpr uint64_t startDeltaInNs = 4000;
+    constexpr uint64_t endDeltaInNs = 9000;
 
+    auto resolution = pDevice->getDeviceInfo().profilingTimerResolution;
+    auto osTime = static_cast<MockOSTime *>(pDevice->getOSTime());
+    auto deviceTime = static_cast<MockDeviceTime *>(osTime->deviceTime.get());
+    osTime->cpuTimeResult = submitCpuTimeInNs;
+    deviceTime->cpuTimeResult = submitCpuTimeInNs;
+    deviceTime->gpuTimeStampResult = submitGpuTimeStamp;
+    ev.setSubmitTimeStamp();
+
+    auto verifyTimestamp = [&](const Event::ProfilingInfo &timestamp, uint64_t deltaInNs) {
+        EXPECT_EQ(submitCpuTimeInNs + deltaInNs, timestamp.cpuTimeInNs);
+        EXPECT_EQ(ev.submitTimeStamp.gpuTimeInNs + deltaInNs, timestamp.gpuTimeInNs);
+        EXPECT_EQ(submitGpuTimeStamp + static_cast<uint64_t>(deltaInNs / resolution), timestamp.gpuTimeStamp);
+    };
+
+    osTime->cpuTimeResult = submitCpuTimeInNs + startDeltaInNs;
+    ev.setStartTimeStamp();
+    verifyTimestamp(ev.startTimeStamp, startDeltaInNs);
+
+    osTime->cpuTimeResult = submitCpuTimeInNs + endDeltaInNs;
     ev.setEndTimeStamp();
-    EXPECT_NE(0ULL, ev.endTimeStamp.cpuTimeInNs);
-    EXPECT_NE(0ULL, ev.endTimeStamp.gpuTimeInNs);
-    EXPECT_NE(0ULL, ev.endTimeStamp.gpuTimeStamp);
-    EXPECT_NE(0ULL, ev.completeTimeStamp.cpuTimeInNs);
-    EXPECT_NE(0ULL, ev.completeTimeStamp.gpuTimeInNs);
-    EXPECT_NE(0ULL, ev.completeTimeStamp.gpuTimeStamp);
+    verifyTimestamp(ev.endTimeStamp, endDeltaInNs);
+    verifyTimestamp(ev.completeTimeStamp, endDeltaInNs);
 }
 
 TEST_F(EventTest, whenSettingQueueTimestampThenOnlyCpuTimeIsSet) {
