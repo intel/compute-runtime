@@ -90,6 +90,10 @@ CRITEST_F(CriProductHelper, givenProductHelperWhenGettingMinMiddleSizeForBuiltin
     EXPECT_EQ(32 * MemoryConstants::megaByte, productHelper->getMinMiddleSizeForBuiltinBufferCopyWith8ByteAccess());
 }
 
+CRITEST_F(CriProductHelper, givenProductHelperWhenGettingMinMiddleSizeForBuiltinBufferCopyWithMaxGroupSizeThen40MegaBytesIsReturned) {
+    EXPECT_EQ(40 * MemoryConstants::megaByte, productHelper->getMinMiddleSizeForBuiltinBufferCopyWithMaxGroupSize());
+}
+
 CRITEST_F(CriProductHelper, givenProductHelperWhenAdjustingEnginesGroupThenChangeEngineGroupToCopyFromLinkedCopyOnly) {
     for (uint32_t engineGroupIt = static_cast<uint32_t>(EngineGroupType::compute); engineGroupIt < static_cast<uint32_t>(EngineGroupType::maxEngineGroups); engineGroupIt++) {
         auto engineGroupType = static_cast<EngineGroupType>(engineGroupIt);

@@ -257,6 +257,74 @@ HWTEST_F(AppendMemoryCopyWith8ByteAccessTests, givenMinMiddleSizeForBuiltinBuffe
     EXPECT_EQ(1u, commandList.recordedCopyKernels[2].elementSize);
 }
 
+template <GFXCORE_FAMILY gfxCoreFamily>
+struct MockCommandListRecordingCopyDispatch : public MockCommandListForAppendLaunchKernel<gfxCoreFamily> {
+    using BaseClass = MockCommandListForAppendLaunchKernel<gfxCoreFamily>;
+    using BaseClass::minMiddleSizeForBuiltinBufferCopyWith8ByteAccess;
+    using BaseClass::minMiddleSizeForBuiltinBufferCopyWithMaxGroupSize;
+};
+
+HWTEST_F(AppendMemoryCopyWith8ByteAccessTests, givenMiddleKernelWith8ByteElementsAndMinMiddleSizeForMaxGroupSizeWhenAppendingMemoryCopyOfThatSizeThenMaxGroupSizeOfKernelIsDispatched) {
+    MockCommandListRecordingCopyDispatch<FamilyType::gfxCoreFamily> commandList;
+    commandList.initialize(device, NEO::EngineGroupType::renderCompute, 0u);
+    commandList.minMiddleSizeForBuiltinBufferCopyWith8ByteAccess = minMiddleSize;
+    commandList.minMiddleSizeForBuiltinBufferCopyWithMaxGroupSize = bufferSize;
+
+    auto builtinKernel = device->getBuiltinFunctionsLib()->getFunction(BufferBuiltIn::copyBufferToBufferMiddle8Bytes, commandList.defaultBuiltInMode);
+    const auto &kernelDescriptor = builtinKernel->getImmutableData()->getDescriptor();
+    const uint32_t maxGroupSize = builtinKernel->getModule()->getMaxGroupSize(kernelDescriptor);
+    ASSERT_NE(kernelDescriptor.kernelAttributes.simdSize, maxGroupSize);
+
+    constexpr size_t size = bufferSize;
+    auto result = commandList.appendMemoryCopy(deviceDst, deviceSrc, size, nullptr, 0, nullptr, copyParams);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    ASSERT_NE(nullptr, commandList.cmdListHelper.groupSize);
+    EXPECT_EQ(maxGroupSize, commandList.cmdListHelper.groupSize[0]);
+    EXPECT_EQ(1u, commandList.cmdListHelper.groupSize[1]);
+    EXPECT_EQ(1u, commandList.cmdListHelper.groupSize[2]);
+    const uint64_t bytesPerGroup = static_cast<uint64_t>(maxGroupSize) * sizeof(uint64_t);
+    EXPECT_EQ(static_cast<uint32_t>((size + bytesPerGroup - 1) / bytesPerGroup), commandList.cmdListHelper.threadGroupDimensions.groupCountX);
+}
+
+HWTEST_F(AppendMemoryCopyWith8ByteAccessTests, givenMiddleKernelWith8ByteElementsAndMinMiddleSizeForMaxGroupSizeWhenAppendingMemoryCopyBelowItThenSimdSizeIsDispatchedAsGroupSize) {
+    MockCommandListRecordingCopyDispatch<FamilyType::gfxCoreFamily> commandList;
+    commandList.initialize(device, NEO::EngineGroupType::renderCompute, 0u);
+    commandList.minMiddleSizeForBuiltinBufferCopyWith8ByteAccess = minMiddleSize;
+    commandList.minMiddleSizeForBuiltinBufferCopyWithMaxGroupSize = bufferSize + 1;
+
+    auto builtinKernel = device->getBuiltinFunctionsLib()->getFunction(BufferBuiltIn::copyBufferToBufferMiddle8Bytes, commandList.defaultBuiltInMode);
+    const uint32_t simdSize = builtinKernel->getImmutableData()->getDescriptor().kernelAttributes.simdSize;
+
+    constexpr size_t size = bufferSize;
+    auto result = commandList.appendMemoryCopy(deviceDst, deviceSrc, size, nullptr, 0, nullptr, copyParams);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    ASSERT_NE(nullptr, commandList.cmdListHelper.groupSize);
+    EXPECT_EQ(simdSize, commandList.cmdListHelper.groupSize[0]);
+    const uint64_t bytesPerGroup = static_cast<uint64_t>(simdSize) * sizeof(uint64_t);
+    EXPECT_EQ(static_cast<uint32_t>((size + bytesPerGroup - 1) / bytesPerGroup), commandList.cmdListHelper.threadGroupDimensions.groupCountX);
+}
+
+HWTEST_F(AppendMemoryCopyWith8ByteAccessTests, givenMiddleKernelWith16ByteElementsWhenAppendingMemoryCopyThenSimdSizeIsDispatchedAsGroupSize) {
+    MockCommandListRecordingCopyDispatch<FamilyType::gfxCoreFamily> commandList;
+    commandList.initialize(device, NEO::EngineGroupType::renderCompute, 0u);
+    commandList.minMiddleSizeForBuiltinBufferCopyWith8ByteAccess = std::numeric_limits<size_t>::max();
+    commandList.minMiddleSizeForBuiltinBufferCopyWithMaxGroupSize = bufferSize;
+
+    auto builtinKernel = device->getBuiltinFunctionsLib()->getFunction(BufferBuiltIn::copyBufferToBufferMiddle, commandList.defaultBuiltInMode);
+    const uint32_t simdSize = builtinKernel->getImmutableData()->getDescriptor().kernelAttributes.simdSize;
+
+    constexpr size_t size = bufferSize;
+    auto result = commandList.appendMemoryCopy(deviceDst, deviceSrc, size, nullptr, 0, nullptr, copyParams);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    ASSERT_NE(nullptr, commandList.cmdListHelper.groupSize);
+    EXPECT_EQ(simdSize, commandList.cmdListHelper.groupSize[0]);
+    const uint64_t bytesPerGroup = static_cast<uint64_t>(simdSize) * 4 * sizeof(uint32_t);
+    EXPECT_EQ(static_cast<uint32_t>((size + bytesPerGroup - 1) / bytesPerGroup), commandList.cmdListHelper.threadGroupDimensions.groupCountX);
+}
+
 HWTEST_F(AppendMemoryCopyTests, givenCommandListAndHostPointersWhenMemoryCopyRegionCalledThenTwoNewAllocationAreAddedToHostMapPtr) {
     MockCommandListCoreFamily<FamilyType::gfxCoreFamily> cmdList;
     cmdList.initialize(device, NEO::EngineGroupType::renderCompute, 0u);
