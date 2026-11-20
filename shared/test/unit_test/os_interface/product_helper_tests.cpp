@@ -1319,6 +1319,10 @@ HWTEST2_F(ProductHelperTest, givenProductHelperWhenGettingMinMiddleSizeForBuilti
     EXPECT_EQ(std::numeric_limits<size_t>::max(), productHelper->getMinMiddleSizeForBuiltinBufferCopyWith8ByteAccess());
 }
 
+HWTEST2_F(ProductHelperTest, givenProductHelperWhenGettingMinMiddleSizeForBuiltinBufferCopyWithMaxGroupSizeThenMaxSizeIsReturned, IsNotCRI) {
+    EXPECT_EQ(std::numeric_limits<size_t>::max(), productHelper->getMinMiddleSizeForBuiltinBufferCopyWithMaxGroupSize());
+}
+
 HWTEST_F(ProductHelperTest, givenProductHelperWhenAskedIsDeviceCapsReaderSupportedThenReturnFalse) {
     EXPECT_FALSE(productHelper->isDeviceCapsReaderSupported());
 }

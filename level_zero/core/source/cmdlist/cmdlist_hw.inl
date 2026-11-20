@@ -352,6 +352,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::initialize(Device *device, NEO
     this->compactL3FlushEventPacket = L0GfxCoreHelper::useCompactL3FlushEventPacket(hwInfo, this->l3FlushAfterPostSyncEnabled);
     this->useAdditionalBlitProperties = productHelper.useAdditionalBlitProperties();
     this->minMiddleSizeForBuiltinBufferCopyWith8ByteAccess = productHelper.getMinMiddleSizeForBuiltinBufferCopyWith8ByteAccess();
+    this->minMiddleSizeForBuiltinBufferCopyWithMaxGroupSize = productHelper.getMinMiddleSizeForBuiltinBufferCopyWithMaxGroupSize();
     this->isPostImageWriteFlushRequired = hwInfo.caps.postImageWriteFlushRequired;
     this->isPreImageReadFlushRequired = hwInfo.caps.preImageReadFlushRequired;
     this->shouldRegisterEnqueuedWalkerWithProfiling = hwInfo.caps.goSyncWithWalkerPostSyncRequired;
@@ -1952,9 +1953,11 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopyKernelWithGA(u
 
     builtinKernel = device->getBuiltinFunctionsLib()->getFunction(builtin, builtInMode);
 
-    uint32_t groupSizeX = builtinKernel->getImmutableData()
-                              ->getDescriptor()
-                              .kernelAttributes.simdSize;
+    const auto &kernelDescriptor = builtinKernel->getImmutableData()->getDescriptor();
+    uint32_t groupSizeX = kernelDescriptor.kernelAttributes.simdSize;
+    if (builtin == BufferBuiltIn::copyBufferToBufferMiddle8Bytes && size >= this->minMiddleSizeForBuiltinBufferCopyWithMaxGroupSize) {
+        groupSizeX = builtinKernel->getModule()->getMaxGroupSize(kernelDescriptor);
+    }
     uint32_t groupSizeY = 1u;
     uint32_t groupSizeZ = 1u;
 

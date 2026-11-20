@@ -117,6 +117,7 @@ class ProductHelperHw : public ProductHelper {
     bool is2MBLocalMemAlignmentEnabled() const override;
     bool isPackedCopyFormatSupported() const override;
     size_t getMinMiddleSizeForBuiltinBufferCopyWith8ByteAccess() const override;
+    size_t getMinMiddleSizeForBuiltinBufferCopyWithMaxGroupSize() const override;
 
     bool getFrontEndPropertyComputeDispatchAllWalkerSupport() const override;
     bool getFrontEndPropertyDisableEuFusionSupport() const override;
