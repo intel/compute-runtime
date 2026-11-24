@@ -73,9 +73,12 @@ satisfies it.
 
 A command buffer may be enqueued again while an earlier enqueue of it is still
 executing, as long as the new enqueue depends on the earlier one, for example
-through an in-order queue, an event or a barrier. An in-order recorded list
-uses the patch preamble, so each execution initializes its in-order counter on
-the GPU, in submission order.
+through an in-order queue, an event or a barrier. Every recorded list uses the
+patch preamble, so each execution programs the return jump at the end of the
+recorded list, and on an in-order list also initializes its in-order counter,
+on the GPU, in submission order. Without it the host would patch the return
+jump of a replay that is still executing, and that replay would skip the
+commands enqueued after it.
 
 A command buffer holds a reference to every kernel and memory object it
 records, so it stays valid after the application releases them. As the

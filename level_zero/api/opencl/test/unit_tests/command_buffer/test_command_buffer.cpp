@@ -240,7 +240,7 @@ TEST_F(LeoCommandBufferTest, givenInOrderQueueWhenCreatingCommandBufferThenRecor
     EXPECT_EQ(CL_SUCCESS, clReleaseCommandBufferKHR(commandBuffer));
 }
 
-TEST_F(LeoCommandBufferTest, givenOutOfOrderQueueWhenCreatingCommandBufferThenRecordedListIsOutOfOrderWithoutPatchPreamble) {
+TEST_F(LeoCommandBufferTest, givenOutOfOrderQueueWhenCreatingCommandBufferThenRecordedListIsOutOfOrderWithPatchPreamble) {
     cl_int errcode = CL_SUCCESS;
     cl_queue_properties properties[] = {CL_QUEUE_PROPERTIES, CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE, 0};
     auto oooQueue = clCreateCommandQueueWithProperties(clContext, clDeviceId, properties, &errcode);
@@ -253,7 +253,7 @@ TEST_F(LeoCommandBufferTest, givenOutOfOrderQueueWhenCreatingCommandBufferThenRe
 
     auto pCommandBuffer = castToObject<CommandBuffer>(commandBuffer);
     EXPECT_FALSE(L0::CommandList::fromHandle(pCommandBuffer->getL0Handle())->isInOrderExecutionEnabled());
-    EXPECT_FALSE(L0::CommandList::fromHandle(pCommandBuffer->getL0Handle())->isPatchPreambleEnabled());
+    EXPECT_TRUE(L0::CommandList::fromHandle(pCommandBuffer->getL0Handle())->isPatchPreambleEnabled());
 
     EXPECT_EQ(CL_SUCCESS, clReleaseCommandBufferKHR(commandBuffer));
     EXPECT_EQ(CL_SUCCESS, clReleaseCommandQueue(oooQueue));
@@ -645,7 +645,7 @@ TEST_F(LeoCommandBufferCaptureTest, givenQueueOrdinalWhenCreatingCommandBufferTh
     EXPECT_EQ(CL_SUCCESS, clReleaseCommandBufferKHR(commandBuffer));
 }
 
-TEST_F(LeoCommandBufferCaptureTest, givenOutOfOrderQueueWhenCreatingCommandBufferThenRecordedListIsNotInOrder) {
+TEST_F(LeoCommandBufferCaptureTest, givenOutOfOrderQueueWhenCreatingCommandBufferThenRecordedListIsNotInOrderAndUsesPatchPreamble) {
     CommandListCreateHook createHook{};
     CapturingCommandList recordedCmdList{};
     createHook.cmdListToReturn = recordedCmdList.toHandle();
@@ -659,7 +659,7 @@ TEST_F(LeoCommandBufferCaptureTest, givenOutOfOrderQueueWhenCreatingCommandBuffe
 
     ASSERT_EQ(1u, createHook.requestedDescs.size());
     EXPECT_EQ(static_cast<ze_command_list_flags_t>(ZE_COMMAND_LIST_FLAG_COPY_OFFLOAD_HINT), createHook.requestedDescs[0].flags);
-    EXPECT_FALSE(recordedCmdList.isPatchPreambleEnabled());
+    EXPECT_TRUE(recordedCmdList.isPatchPreambleEnabled());
 
     EXPECT_EQ(CL_SUCCESS, clReleaseCommandBufferKHR(commandBuffer));
 }
@@ -803,6 +803,7 @@ struct LeoCommandBufferRecordTest : public LeoCommandBufferCaptureTest {
     }
 
     void TearDown() override {
+        EXPECT_FALSE(recordedCmdList.anyAppendUsedEvents());
         releaseCommandBuffer();
         LeoCommandBufferCaptureTest::TearDown();
     }
@@ -1227,8 +1228,8 @@ struct LeoCommandBufferImageTest : public LeoCommandBufferRecordTest {
     }
 
     size_t countImageAppends() const {
-        return recordedCmdList.appendImageCopyRegionCalled + recordedCmdList.appendImageCopyToMemoryCalled +
-               recordedCmdList.appendImageCopyFromMemoryCalled + recordedCmdList.appendLaunchKernelArgs.count();
+        return recordedCmdList.appendImageCopyRegionArgs.count() + recordedCmdList.appendImageCopyToMemoryArgs.count() +
+               recordedCmdList.appendImageCopyFromMemoryArgs.count() + recordedCmdList.appendLaunchKernelArgs.count();
     }
 
     static constexpr size_t imageWidth = 8u;
@@ -1258,7 +1259,7 @@ TEST_F(LeoCommandBufferImageTest, givenImagesWhenRecordingCopyImageThenImageCopy
     cl_sync_point_khr syncPoint = 7u;
     EXPECT_EQ(CL_SUCCESS, clCommandCopyImageKHR(commandBuffer, nullptr, nullptr, srcImage, dstImage, origin, origin, region, 0u, nullptr, &syncPoint, nullptr));
     EXPECT_EQ(0u, syncPoint);
-    EXPECT_EQ(1u, recordedCmdList.appendImageCopyRegionCalled);
+    EXPECT_EQ(1u, recordedCmdList.appendImageCopyRegionArgs.count());
     EXPECT_EQ(srcRefCount + 1, pSrcImage->getRefInternalCount());
     EXPECT_EQ(dstRefCount + 1, pDstImage->getRefInternalCount());
 
@@ -1281,8 +1282,8 @@ TEST_F(LeoCommandBufferImageTest, givenImageAndBufferWhenRecordingCopiesBetweenT
     EXPECT_EQ(0u, syncPoints[0]);
     EXPECT_EQ(1u, syncPoints[1]);
 
-    EXPECT_EQ(1u, recordedCmdList.appendImageCopyToMemoryCalled);
-    EXPECT_EQ(1u, recordedCmdList.appendImageCopyFromMemoryCalled);
+    EXPECT_EQ(1u, recordedCmdList.appendImageCopyToMemoryArgs.count());
+    EXPECT_EQ(1u, recordedCmdList.appendImageCopyFromMemoryArgs.count());
     EXPECT_EQ((std::vector<bool>{false, false}), recordedCmdList.imageCopyOffloadAllowedAtImageCopy);
     EXPECT_EQ(srcRefCount + 1, pSrcImage->getRefInternalCount());
     EXPECT_EQ(dstRefCount + 1, pDstImage->getRefInternalCount());

@@ -14,6 +14,7 @@
 #include "level_zero/core/source/event/event.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_cmdlist.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <utility>
 #include <vector>
@@ -28,6 +29,9 @@ namespace ult {
     MACRO(appendMemoryFill, AppendMemoryFillArgs)                         \
     MACRO(appendImageCopyFromMemoryExt, AppendImageCopyFromMemoryExtArgs) \
     MACRO(appendImageCopyToMemoryExt, AppendImageCopyToMemoryExtArgs)     \
+    MACRO(appendImageCopyRegion, AppendImageCopyRegionArgs)               \
+    MACRO(appendImageCopyFromMemory, AppendImageCopyFromMemoryArgs)       \
+    MACRO(appendImageCopyToMemory, AppendImageCopyToMemoryArgs)           \
     MACRO(appendLaunchKernel, AppendLaunchKernelArgs)                     \
     MACRO(appendLaunchKernelNonUniform, AppendLaunchKernelNonUniformArgs) \
     MACRO(appendBarrier, AppendBarrierArgs)                               \
@@ -49,6 +53,14 @@ struct CapturingCommandList : public L0::ult::Mock<L0::ult::CommandList> {
     CapturingCommandList() : BaseClass(nullptr) {}
 
     size_t totalCalls() const { return sequence.size(); }
+
+    bool anyAppendUsedEvents() const {
+        bool usedEvents = false;
+#define LEO_CAPTURED_API_USED_EVENTS(name, argsType) usedEvents |= usesEvents(name##Args);
+        LEO_CAPTURED_APIS(LEO_CAPTURED_API_USED_EVENTS)
+#undef LEO_CAPTURED_API_USED_EVENTS
+        return usedEvents;
+    }
 
     void clearCaptures() {
         stagingCopiesAllowedAtMemoryCopy.clear();
@@ -132,14 +144,27 @@ struct CapturingCommandList : public L0::ult::Mock<L0::ult::CommandList> {
                                           ze_event_handle_t hEvent, uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents,
                                           L0::CmdListMemoryCopyParams &memoryCopyParams) override {
         imageCopyOffloadAllowedAtImageCopy.push_back(this->imageCopyOffloadAllowed);
-        return BaseClass::appendImageCopyFromMemory(hDstImage, srcptr, pDstRegion, hEvent, numWaitEvents, phWaitEvents, memoryCopyParams);
+        auto result = BaseClass::appendImageCopyFromMemory(hDstImage, srcptr, pDstRegion, hEvent, numWaitEvents, phWaitEvents, memoryCopyParams);
+        return record(this->appendImageCopyFromMemoryArgs, ApiId::appendImageCopyFromMemory,
+                      AppendImageCopyFromMemoryArgs{hDstImage, srcptr, hEvent, numWaitEvents, phWaitEvents}, result);
     }
 
     ze_result_t appendImageCopyToMemory(void *dstptr, ze_image_handle_t hSrcImage, const ze_image_region_t *pSrcRegion,
                                         ze_event_handle_t hEvent, uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents,
                                         L0::CmdListMemoryCopyParams &memoryCopyParams) override {
         imageCopyOffloadAllowedAtImageCopy.push_back(this->imageCopyOffloadAllowed);
-        return BaseClass::appendImageCopyToMemory(dstptr, hSrcImage, pSrcRegion, hEvent, numWaitEvents, phWaitEvents, memoryCopyParams);
+        auto result = BaseClass::appendImageCopyToMemory(dstptr, hSrcImage, pSrcRegion, hEvent, numWaitEvents, phWaitEvents, memoryCopyParams);
+        return record(this->appendImageCopyToMemoryArgs, ApiId::appendImageCopyToMemory,
+                      AppendImageCopyToMemoryArgs{dstptr, hSrcImage, hEvent, numWaitEvents, phWaitEvents}, result);
+    }
+
+    ze_result_t appendImageCopyRegion(ze_image_handle_t hDstImage, ze_image_handle_t hSrcImage,
+                                      const ze_image_region_t *pDstRegion, const ze_image_region_t *pSrcRegion,
+                                      ze_event_handle_t hSignalEvent, uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents,
+                                      L0::CmdListMemoryCopyParams &memoryCopyParams) override {
+        auto result = BaseClass::appendImageCopyRegion(hDstImage, hSrcImage, pDstRegion, pSrcRegion, hSignalEvent, numWaitEvents, phWaitEvents, memoryCopyParams);
+        return record(this->appendImageCopyRegionArgs, ApiId::appendImageCopyRegion,
+                      AppendImageCopyRegionArgs{hDstImage, hSrcImage, hSignalEvent, numWaitEvents, phWaitEvents}, result);
     }
 
     ze_result_t appendLaunchKernel(ze_kernel_handle_t kernelHandle, const ze_group_count_t &threadGroupDimensions,
@@ -193,6 +218,15 @@ struct CapturingCommandList : public L0::ult::Mock<L0::ult::CommandList> {
     }
 
   protected:
+    template <typename Args>
+    static bool usesEvents(const CapturedApi<Args> &api) {
+        return std::any_of(api.records.begin(), api.records.end(), [](const Args &args) {
+            return (args.signalEvent != nullptr) || (args.waitEvents.empty() == false);
+        });
+    }
+
+    static bool usesEvents(const CapturedApi<HostSynchronizeArgs> &) { return false; }
+
     template <typename Args>
     ze_result_t record(CapturedApi<Args> &api, ApiId id, Args args, ze_result_t baseResult) {
         api.records.push_back(std::move(args));

@@ -133,11 +133,9 @@ CL_API_ENTRY cl_command_buffer_khr CL_API_CALL clCreateCommandBufferKHR(
         return nullptr;
     }
 
-    // A command buffer may be enqueued again while an earlier replay is still executing. Without the
-    // patch preamble each execution resets the in-order counter from the host, under the running replay.
-    if (false == pCommandQueue->isOutOfOrder()) {
-        L0::CommandList::fromHandle(cmdListHandle)->setupPatchPreambleEnabled(true);
-    }
+    // A replay may be enqueued while an earlier one still executes; the patch preamble lets the GPU,
+    // not the host, program the return jump (and in-order counter) after the replay's dependencies.
+    L0::CommandList::fromHandle(cmdListHandle)->setupPatchPreambleEnabled(true);
     L0::CommandList::fromHandle(cmdListHandle)->setImageCopyOffloadAllowed(false);
 
     return new NEO::LEO::CommandBuffer(pCommandQueue->getContext(), pCommandQueue, cmdListHandle, properties);

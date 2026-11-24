@@ -171,6 +171,39 @@ struct AppendImageCopyToMemoryExtArgs {
           destSlicePitch(destSlicePitch), signalEvent(signalEvent), waitEvents(copyWaitEvents(numWaitEvents, phWaitEvents)) {}
 };
 
+struct AppendImageCopyRegionArgs {
+    ze_image_handle_t dstImage;
+    ze_image_handle_t srcImage;
+    ze_event_handle_t signalEvent;
+    EventHandles waitEvents;
+
+    AppendImageCopyRegionArgs(ze_image_handle_t dstImage, ze_image_handle_t srcImage, ze_event_handle_t signalEvent,
+                              uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents)
+        : dstImage(dstImage), srcImage(srcImage), signalEvent(signalEvent), waitEvents(copyWaitEvents(numWaitEvents, phWaitEvents)) {}
+};
+
+struct AppendImageCopyFromMemoryArgs {
+    ze_image_handle_t dstImage;
+    const void *srcptr;
+    ze_event_handle_t signalEvent;
+    EventHandles waitEvents;
+
+    AppendImageCopyFromMemoryArgs(ze_image_handle_t dstImage, const void *srcptr, ze_event_handle_t signalEvent,
+                                  uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents)
+        : dstImage(dstImage), srcptr(srcptr), signalEvent(signalEvent), waitEvents(copyWaitEvents(numWaitEvents, phWaitEvents)) {}
+};
+
+struct AppendImageCopyToMemoryArgs {
+    void *dstptr;
+    ze_image_handle_t srcImage;
+    ze_event_handle_t signalEvent;
+    EventHandles waitEvents;
+
+    AppendImageCopyToMemoryArgs(void *dstptr, ze_image_handle_t srcImage, ze_event_handle_t signalEvent,
+                                uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents)
+        : dstptr(dstptr), srcImage(srcImage), signalEvent(signalEvent), waitEvents(copyWaitEvents(numWaitEvents, phWaitEvents)) {}
+};
+
 struct AppendHostFunctionArgs {
     ze_host_function_callback_t hostFunction;
     void *userData;
