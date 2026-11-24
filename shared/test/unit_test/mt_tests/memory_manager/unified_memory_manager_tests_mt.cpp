@@ -8,6 +8,7 @@
 #include "shared/source/helpers/constants.h"
 #include "shared/source/helpers/ptr_math.h"
 #include "shared/source/memory_manager/svm_allocation_cache.h"
+#include "shared/test/common/mocks/mock_command_stream_receiver.h"
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/mocks/mock_graphics_allocation.h"
 #include "shared/test/common/mocks/mock_memory_manager.h"
@@ -325,4 +326,42 @@ TEST_F(SvmAllocationCacheLockTest, givenTrimFreeingCachedAllocationWhenAnotherTh
 
     EXPECT_TRUE(freeCompletedWhenSecondTrimReturned);
     EXPECT_EQ(0u, allocationCache.allocations.size());
+}
+
+TEST(SvmImportResidencyTest, givenImportWaitingToInsertWhenAnotherThreadScansIndirectAllocationsThenNextScanMakesImportResident) {
+    auto deviceFactory = std::make_unique<UltDeviceFactory>(1, 1);
+    auto device = deviceFactory->rootDevices[0];
+    auto svmManager = std::make_unique<MockSVMAllocsManager>(device->getMemoryManager());
+    MockCommandStreamReceiver csr(*device->getExecutionEnvironment(), device->getRootDeviceIndex(), device->getDeviceBitfield());
+    csr.setupContext(*device->getDefaultEngine().osContext);
+    const auto contextId = csr.getOsContext().getContextId();
+
+    MockGraphicsAllocation importedAlloc(0u, reinterpret_cast<void *>(0x10000), MemoryConstants::pageSize);
+    SvmAllocationData imported(0u);
+    imported.gpuAllocations.addAllocation(&importedAlloc);
+    imported.memoryType = InternalMemoryType::deviceUnifiedMemory;
+    imported.isImportedAllocation = true;
+
+    std::promise<void> idTaken;
+    std::promise<void> scanDone;
+    auto scanDoneFuture = scanDone.get_future().share();
+    svmManager->beforeInsertCallback = [&]() {
+        idTaken.set_value();
+        scanDoneFuture.wait();
+    };
+
+    std::thread importer([&]() {
+        imported.setAllocId(++svmManager->allocationsCounter);
+        svmManager->insertSVMAllocAfterImport(imported);
+    });
+    idTaken.get_future().wait();
+    svmManager->makeIndirectAllocationsResident(csr, 1u);
+    scanDone.set_value();
+    importer.join();
+    EXPECT_FALSE(importedAlloc.isResident(contextId));
+
+    svmManager->makeIndirectAllocationsResident(csr, 2u);
+    EXPECT_TRUE(importedAlloc.isResident(contextId));
+
+    svmManager->removeSVMAlloc(imported);
 }

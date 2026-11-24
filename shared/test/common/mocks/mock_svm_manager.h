@@ -66,6 +66,15 @@ struct MockSVMAllocsManager : public SVMAllocsManager {
     std::atomic<void *> freeSVMAllocImplLastPtr{nullptr};
     std::atomic<FreePolicyType> freeSVMAllocImplLastFreePolicy{FreePolicyType::none};
 
+    void insertSVMAllocAfterImport(SvmAllocationData &svmData) override {
+        if (beforeInsertCallback) {
+            beforeInsertCallback();
+        }
+        SVMAllocsManager::insertSVMAllocAfterImport(svmData);
+    }
+
+    std::function<void()> beforeInsertCallback{};
+
     void trimUSMAllocCaches() override {
         trimUSMAllocCachesCalled++;
         SVMAllocsManager::trimUSMAllocCaches();

@@ -889,6 +889,14 @@ void SVMAllocsManager::insertSVMAlloc(const SvmAllocationData &svmAllocData) {
     insertSVMAlloc(reinterpret_cast<void *>(svmAllocData.gpuAllocations.getDefaultGraphicsAllocation()->getGpuAddressWithoutOffset()), svmAllocData);
 }
 
+void SVMAllocsManager::insertSVMAllocAfterImport(SvmAllocationData &svmAllocData) {
+    ContainerReadWriteLockType lock(mtx);
+    if (isAllocIdScannedForIndirectAccess(svmAllocData.getAllocId())) {
+        svmAllocData.setAllocId(++this->allocationsCounter);
+    }
+    insertSVMAllocLocked(reinterpret_cast<void *>(svmAllocData.gpuAllocations.getDefaultGraphicsAllocation()->getGpuAddressWithoutOffset()), svmAllocData);
+}
+
 void SVMAllocsManager::removeFromSvmAllocs(const SvmAllocationData &svmAllocData) {
     auto graphicsAllocation = svmAllocData.gpuAllocations.getDefaultGraphicsAllocation();
     const auto removed = svmAllocs.remove(reinterpret_cast<void *>(graphicsAllocation->getGpuAddressWithoutOffset()));
@@ -1606,6 +1614,10 @@ SVMAllocsManager::ContainerReadLockType SVMAllocsManager::obtainReadContainerLoc
 
 void SVMAllocsManager::insertSVMAlloc(void *svmPtr, const SvmAllocationData &allocData) {
     ContainerReadWriteLockType lock(mtx);
+    insertSVMAllocLocked(svmPtr, allocData);
+}
+
+void SVMAllocsManager::insertSVMAllocLocked(void *svmPtr, const SvmAllocationData &allocData) {
     this->svmAllocs.insert(svmPtr, allocData);
     UNRECOVERABLE_IF(internalAllocationsMap.contains(allocData.getAllocId()));
     for (auto alloc : allocData.gpuAllocations.getGraphicsAllocations()) {
