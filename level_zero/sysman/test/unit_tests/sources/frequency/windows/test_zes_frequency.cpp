@@ -5,6 +5,7 @@
  *
  */
 
+#include "level_zero/sysman/source/api/frequency/sysman_frequency_imp.h"
 #include "level_zero/sysman/source/api/frequency/windows/sysman_os_frequency_imp.h"
 #include "level_zero/sysman/source/sysman_const.h"
 #include "level_zero/sysman/test/unit_tests/sources/frequency/windows/mock_frequency.h"
@@ -572,6 +573,29 @@ TEST_F(SysmanDeviceFrequencyFixture, GivenValidFrequencyHandlesWhenCallingReInit
     for (auto pFrequency : pSysmanDeviceImp->pFrequencyHandleContext->handleList) {
         EXPECT_NE(nullptr, pFrequency);
     }
+}
+
+class WddmFrequencyImpWithoutClockRange : public WddmFrequencyImp {
+  public:
+    using WddmFrequencyImp::WddmFrequencyImp;
+    bool isClockRangeAvailable() const override { return false; }
+};
+
+TEST_F(SysmanDeviceFrequencyFixture, GivenOsFrequencyWithoutClockRangeWhenInitializingFrequencyImpThenOnlyMaxFrequencyIsAvailable) {
+    L0::Sysman::FrequencyImp frequencyImp;
+    frequencyImp.pOsFrequency = new WddmFrequencyImpWithoutClockRange(pOsSysman, false, 0, ZES_FREQ_DOMAIN_GPU);
+    frequencyImp.init();
+
+    zes_freq_properties_t properties = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, frequencyImp.frequencyGetProperties(&properties));
+    EXPECT_LT(properties.min, properties.max);
+
+    uint32_t count = 0;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, frequencyImp.frequencyGetAvailableClocks(&count, nullptr));
+    EXPECT_EQ(1u, count);
+    double clock = 0;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, frequencyImp.frequencyGetAvailableClocks(&count, &clock));
+    EXPECT_DOUBLE_EQ(properties.max, clock);
 }
 
 } // namespace ult

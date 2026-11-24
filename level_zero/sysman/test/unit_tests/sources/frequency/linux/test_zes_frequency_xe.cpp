@@ -14,6 +14,16 @@ namespace L0 {
 namespace Sysman {
 namespace ult {
 
+static void expectSingleAvailableClock(OsSysman *pOsSysman, zes_freq_domain_t frequencyDomain, double expectedClock) {
+    auto pFrequencyImp = std::make_unique<L0::Sysman::FrequencyImp>(pOsSysman, false, 0, frequencyDomain);
+    uint32_t count = 0;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pFrequencyImp->frequencyGetAvailableClocks(&count, nullptr));
+    EXPECT_EQ(1u, count);
+    double clock = -1.0;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pFrequencyImp->frequencyGetAvailableClocks(&count, &clock));
+    EXPECT_DOUBLE_EQ(expectedClock, clock);
+}
+
 TEST_F(SysmanDeviceFrequencyFixtureXe, GivenSysmanKmdInterfaceInstanceWhenCheckingAvailabilityOfFrequencyFilesThenFalseValueIsReturned) {
     auto pSysmanKmdInterface = pLinuxSysmanImp->pSysmanKmdInterface.get();
     EXPECT_FALSE(pSysmanKmdInterface->isDefaultFrequencyAvailable());
@@ -237,6 +247,24 @@ TEST_F(SysmanDeviceFrequencyFixtureXe, GivengetMaxValFunctionReturnsErrorWhenVal
     sysfsAccess->mockReadMaxValResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
     EXPECT_EQ(ZE_RESULT_SUCCESS, linuxFrequencyImp.osFrequencyGetProperties(properties));
     EXPECT_EQ(0, properties.canControl);
+    EXPECT_DOUBLE_EQ(0.0, properties.min);
+    EXPECT_DOUBLE_EQ(0.0, properties.max);
+}
+
+TEST_F(SysmanDeviceFrequencyFixtureXe, GivenMinValReadSucceedsAndMaxValReadFailsWhenCreatingFrequencyHandleThenSingleZeroClockIsAvailable) {
+    sysfsAccess->mockReadMaxValResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
+    expectSingleAvailableClock(pOsSysman, ZES_FREQ_DOMAIN_GPU, 0.0);
+}
+
+TEST_F(SysmanDeviceFrequencyFixtureXe, GivenMemoryDomainWhenCheckingClockRangeAvailabilityThenLinuxOverrideReturnsFalseAndOsFrequencyDefaultReturnsTrue) {
+    PublicLinuxFrequencyImp linuxFrequencyImp(pOsSysman, 0, 0, ZES_FREQ_DOMAIN_MEMORY);
+    EXPECT_FALSE(linuxFrequencyImp.isClockRangeAvailable());
+    EXPECT_TRUE(linuxFrequencyImp.OsFrequency::isClockRangeAvailable());
+}
+
+TEST_F(SysmanDeviceFrequencyFixtureXe, GivenFrequencyBaseDirectoryDoesNotExistWhenCreatingFrequencyHandleThenSingleZeroClockIsAvailable) {
+    sysfsAccess->mockDirectoryExists = false;
+    expectSingleAvailableClock(pOsSysman, ZES_FREQ_DOMAIN_GPU, 0.0);
 }
 
 TEST_F(SysmanDeviceFrequencyFixtureXe, GivengetMinValFunctionReturnsErrorWhenValidatingosFrequencyGetPropertiesThenAPIBehavesAsExpected) {
@@ -245,6 +273,40 @@ TEST_F(SysmanDeviceFrequencyFixtureXe, GivengetMinValFunctionReturnsErrorWhenVal
     sysfsAccess->mockReadMinValResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
     EXPECT_EQ(ZE_RESULT_SUCCESS, linuxFrequencyImp.osFrequencyGetProperties(properties));
     EXPECT_EQ(0, properties.canControl);
+    EXPECT_DOUBLE_EQ(0.0, properties.min);
+    EXPECT_DOUBLE_EQ(0.0, properties.max);
+}
+
+TEST_F(SysmanDeviceFrequencyFixtureXe, GivenMaxValReadSucceedsAndMinValReadFailsWhenCreatingFrequencyHandleThenSingleZeroClockIsAvailable) {
+    sysfsAccess->mockReadMinValResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
+    expectSingleAvailableClock(pOsSysman, ZES_FREQ_DOMAIN_GPU, 0.0);
+}
+
+TEST_F(SysmanDeviceFrequencyFixtureXe, GivenMemoryDomainWhenCallingOsFrequencyGetPropertiesThenMaxValueIsReadFromMemoryMaxFrequencyFile) {
+    constexpr double memoryMaxFreq = 2400.0;
+    sysfsAccess->mockMaxVal = memoryMaxFreq;
+    zes_freq_properties_t properties = {};
+    PublicLinuxFrequencyImp linuxFrequencyImp(pOsSysman, 0, 0, ZES_FREQ_DOMAIN_MEMORY);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, linuxFrequencyImp.osFrequencyGetProperties(properties));
+    EXPECT_EQ(ZES_FREQ_DOMAIN_MEMORY, properties.type);
+    EXPECT_FALSE(properties.canControl);
+    EXPECT_DOUBLE_EQ(0.0, properties.min);
+    EXPECT_DOUBLE_EQ(memoryMaxFreq, properties.max);
+}
+
+TEST_F(SysmanDeviceFrequencyFixtureXe, GivenMemoryDomainWhenCallingFrequencyGetAvailableClocksThenOnlyMaxFrequencyIsReturned) {
+    constexpr double memoryMaxFreq = 2400.0;
+    sysfsAccess->mockMaxVal = memoryMaxFreq;
+    expectSingleAvailableClock(pOsSysman, ZES_FREQ_DOMAIN_MEMORY, memoryMaxFreq);
+}
+
+TEST_F(SysmanDeviceFrequencyFixtureXe, GivenMemoryDomainAndMemoryMaxFrequencyFileReadFailsWhenCallingOsFrequencyGetPropertiesThenMaxIsZero) {
+    sysfsAccess->mockReadMaxValResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
+    zes_freq_properties_t properties = {};
+    PublicLinuxFrequencyImp linuxFrequencyImp(pOsSysman, 0, 0, ZES_FREQ_DOMAIN_MEMORY);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, linuxFrequencyImp.osFrequencyGetProperties(properties));
+    EXPECT_FALSE(properties.canControl);
+    EXPECT_DOUBLE_EQ(0.0, properties.max);
 }
 
 TEST_F(SysmanDeviceFrequencyFixtureXe, GivenOnSubdeviceSetWhenValidatingAnyFrequencyAPIThenSuccessIsReturned) {

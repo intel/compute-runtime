@@ -217,6 +217,18 @@ TEST_F(SysmanFixtureDeviceXe, GivenSysmanKmdInterfaceInstanceWhenCheckingAvailab
     EXPECT_FALSE(pSysmanKmdInterface->isBoostFrequencyAvailable());
 }
 
+TEST_F(SysmanFixtureDeviceXe, GivenSysmanKmdInterfaceWhenCheckingSysfsNameAvailabilityThenOnlyMappedNamesAreAvailable) {
+    auto pSysmanKmdInterface = pLinuxSysmanImp->pSysmanKmdInterface.get();
+    EXPECT_TRUE(pSysmanKmdInterface->isSysfsNameAvailable(SysfsName::sysfsNameMemoryDomainMaxFrequency));
+    EXPECT_FALSE(pSysmanKmdInterface->isSysfsNameAvailable(SysfsName::sysfsNameMinDefaultFrequency));
+}
+
+TEST_F(SysmanFixtureDeviceXe, GivenSysmanKmdInterfaceWhenGettingMaxFrequencyPathForMemoryDomainThenTilePathIsReturned) {
+    auto pSysmanKmdInterface = pLinuxSysmanImp->pSysmanKmdInterface.get();
+    EXPECT_STREQ("device/tile0/memory/max_freq", pSysmanKmdInterface->getSysfsPathForFreqDomain(SysfsName::sysfsNameMemoryDomainMaxFrequency, 0, true, ZES_FREQ_DOMAIN_MEMORY).c_str());
+    EXPECT_STREQ("device/tile1/memory/max_freq", pSysmanKmdInterface->getSysfsPathForFreqDomain(SysfsName::sysfsNameMemoryDomainMaxFrequency, 1, true, ZES_FREQ_DOMAIN_MEMORY).c_str());
+}
+
 TEST_F(SysmanFixtureDeviceXe, GivenSysmanKmdInterfaceInstanceWhenCallingGetNativeUnitWithProperSysfsNameThenValidValuesAreReturned) {
     auto pSysmanKmdInterface = pLinuxSysmanImp->getSysmanKmdInterface();
     EXPECT_EQ(SysfsValueUnit::micro, pSysmanKmdInterface->getNativeUnit(SysfsName::sysfsNameSchedulerTimeout));

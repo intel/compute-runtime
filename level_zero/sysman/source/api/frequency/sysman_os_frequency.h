@@ -16,6 +16,7 @@ class OsFrequency {
   public:
     virtual ze_result_t osFrequencyGetProperties(zes_freq_properties_t &properties) = 0;
     virtual double osFrequencyGetStepSize() = 0;
+    virtual bool isClockRangeAvailable() const { return true; }
     virtual ze_result_t osFrequencyGetRange(zes_freq_range_t *pLimits) = 0;
     virtual ze_result_t osFrequencySetRange(const zes_freq_range_t *pLimits) = 0;
     virtual ze_result_t osFrequencyGetState(zes_freq_state_t *pState) = 0;

@@ -43,18 +43,22 @@ SysmanKmdInterfaceXe::SysmanKmdInterfaceXe(SysmanProductHelper *pSysmanProductHe
 
 SysmanKmdInterfaceXe::~SysmanKmdInterfaceXe() = default;
 
+std::string SysmanKmdInterfaceXe::getTileBasePath(uint32_t subDeviceId) const {
+    return "device/tile" + std::to_string(subDeviceId) + "/";
+}
+
 std::string SysmanKmdInterfaceXe::getBasePath(uint32_t subDeviceId) const {
-    return "device/tile" + std::to_string(subDeviceId) + "/gt" + std::to_string(subDeviceId) + "/";
+    return getTileBasePath(subDeviceId) + "gt" + std::to_string(subDeviceId) + "/";
 }
 
 std::string SysmanKmdInterfaceXe::getBasePathForFreqDomain(uint32_t subDeviceId, zes_freq_domain_t frequencyDomainNumber) const {
-    std::string basePath = "";
     if (frequencyDomainNumber == ZES_FREQ_DOMAIN_MEDIA) {
-        basePath = "device/tile" + std::to_string(subDeviceId) + "/gt" + std::string(mediaDirSuffix) + "/";
-    } else {
-        basePath = getBasePath(subDeviceId);
+        return getTileBasePath(subDeviceId) + "gt" + std::string(mediaDirSuffix) + "/";
     }
-    return basePath;
+    if (frequencyDomainNumber == ZES_FREQ_DOMAIN_MEMORY) {
+        return getTileBasePath(subDeviceId);
+    }
+    return getBasePath(subDeviceId);
 }
 
 /*
@@ -108,6 +112,7 @@ void SysmanKmdInterfaceXe::initSysfsNameToFileMap(SysmanProductHelper *pSysmanPr
     sysfsNameToFileMap[SysfsName::sysfsNameMemoryAddressRange] = std::make_pair("physical_vram_size_bytes", "");
     sysfsNameToFileMap[SysfsName::sysfsNameMaxMemoryFrequency] = std::make_pair("freq_vram_rp0", "");
     sysfsNameToFileMap[SysfsName::sysfsNameMinMemoryFrequency] = std::make_pair("freq_vram_rpn", "");
+    sysfsNameToFileMap[SysfsName::sysfsNameMemoryDomainMaxFrequency] = std::make_pair("memory/max_freq", "");
     sysfsNameToFileMap[SysfsName::sysfsNameSchedulerTimeout] = std::make_pair("", "preempt_timeout_us");
     sysfsNameToFileMap[SysfsName::sysfsNameSchedulerTimeslice] = std::make_pair("", "timeslice_duration_us");
     sysfsNameToFileMap[SysfsName::sysfsNameSchedulerWatchDogTimeout] = std::make_pair("", "job_timeout_ms");
@@ -170,13 +175,7 @@ std::string SysmanKmdInterfaceXe::getNodeFileName(NodeName nodeName) {
 std::string SysmanKmdInterfaceXe::getSysfsPathForFreqDomain(SysfsName sysfsName, uint32_t subDeviceId, bool prefixBaseDirectory,
                                                             zes_freq_domain_t frequencyDomainNumber) {
     if (auto it = sysfsNameToFileMap.find(sysfsName); it != sysfsNameToFileMap.end()) {
-        if (frequencyDomainNumber == ZES_FREQ_DOMAIN_MEDIA) {
-            std::string filePath = prefixBaseDirectory ? getBasePathForFreqDomain(subDeviceId, frequencyDomainNumber) + it->second.first : it->second.second;
-            return filePath;
-        } else {
-            std::string filePath = getSysfsFilePath(sysfsName, subDeviceId, prefixBaseDirectory);
-            return filePath;
-        }
+        return prefixBaseDirectory ? getBasePathForFreqDomain(subDeviceId, frequencyDomainNumber) + it->second.first : it->second.second;
     }
     // All sysfs accesses are expected to be covered
     DEBUG_BREAK_IF(1);
@@ -188,9 +187,7 @@ std::vector<zes_power_domain_t> SysmanKmdInterfaceXe::getPowerDomains() const {
 }
 
 std::string SysmanKmdInterfaceXe::getSysfsFilePathForPhysicalMemorySize(uint32_t subDeviceId) {
-    std::string filePathPhysicalMemorySize = "device/tile" + std::to_string(subDeviceId) + "/" +
-                                             sysfsNameToFileMap[SysfsName::sysfsNameMemoryAddressRange].first;
-    return filePathPhysicalMemorySize;
+    return getTileBasePath(subDeviceId) + sysfsNameToFileMap[SysfsName::sysfsNameMemoryAddressRange].first;
 }
 
 ze_result_t SysmanKmdInterfaceXe::getPhysicalMemorySize(uint64_t &physicalMemSize, bool isSubdevice, uint32_t subDeviceId, LinuxSysmanImp *pLinuxSysmanImp) {

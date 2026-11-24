@@ -110,6 +110,12 @@ ze_result_t FrequencyImp::frequencyOcSetTjMax(double ocTjMax) {
 
 void FrequencyImp::init() {
     pOsFrequency->osFrequencyGetProperties(zesFrequencyProperties);
+    if (!pOsFrequency->isClockRangeAvailable()) {
+        numClocks = 1;
+        pClocks = new double[numClocks];
+        pClocks[0] = zesFrequencyProperties.max;
+        return;
+    }
     double step = pOsFrequency->osFrequencyGetStepSize();
     double freqRange = zesFrequencyProperties.max - zesFrequencyProperties.min;
     numClocks = static_cast<uint32_t>(round(freqRange / step)) + 1;

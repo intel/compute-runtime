@@ -175,6 +175,10 @@ SysfsValueUnit SysmanKmdInterface::getNativeUnit(const SysfsName sysfsName) {
     return SysfsValueUnit::unAvailable;
 }
 
+bool SysmanKmdInterface::isSysfsNameAvailable(const SysfsName sysfsName) const {
+    return this->sysfsNameToFileMap.contains(sysfsName);
+}
+
 void SysmanKmdInterface::convertSysfsValueUnit(const SysfsValueUnit dstUnit, const SysfsValueUnit srcUnit, const uint64_t srcValue, uint64_t &dstValue) const {
     dstValue = srcValue;
 

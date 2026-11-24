@@ -102,6 +102,7 @@ enum class SysfsName {
     sysfsNameMemoryAddressRange,
     sysfsNameMaxMemoryFrequency,
     sysfsNameMinMemoryFrequency,
+    sysfsNameMemoryDomainMaxFrequency,
     sysfsNameSchedulerTimeout,
     sysfsNameSchedulerTimeslice,
     sysfsNameSchedulerWatchDogTimeout,
@@ -186,6 +187,7 @@ class SysmanKmdInterface {
                                                           NEO::Drm *pDrm,
                                                           uint32_t subdeviceId);
     SysfsValueUnit getNativeUnit(const SysfsName sysfsName);
+    bool isSysfsNameAvailable(const SysfsName sysfsName) const;
     void convertSysfsValueUnit(const SysfsValueUnit dstUnit, const SysfsValueUnit srcUnit,
                                const uint64_t srcValue, uint64_t &dstValue) const;
     virtual std::optional<std::string> getEngineClassString(uint16_t engineClass) = 0;
@@ -233,6 +235,7 @@ class SysmanKmdInterface {
     std::unique_ptr<SysFsAccessInterface> pSysfsAccess;
     std::string sysmanDeviceDirName = "";
     virtual const std::map<SysfsName, SysfsValueUnit> &getSysfsNameToNativeUnitMap() = 0;
+    std::map<SysfsName, valuePair> sysfsNameToFileMap;
     void getWedgedStatusImpl(LinuxSysmanImp *pLinuxSysmanImp, zes_device_state_t *pState);
     void updateSysmanDeviceDirName(std::string &dirName);
 };
@@ -312,7 +315,6 @@ class SysmanKmdInterfaceI915Upstream : public SysmanKmdInterface, SysmanKmdInter
     ze_result_t getVfLocalMemoryQuota(uint64_t &lMemQuota, const uint32_t vfId) override;
 
   protected:
-    std::map<SysfsName, valuePair> sysfsNameToFileMap;
     std::map<SysfsName, SysfsValueUnit> sysfsNameToNativeUnitMap;
     void initSysfsNameToFileMap(SysmanProductHelper *pSysmanProductHelper);
     void initSysfsNameToNativeUnitMap(SysmanProductHelper *pSysmanProductHelper);
@@ -383,7 +385,6 @@ class SysmanKmdInterfaceI915Prelim : public SysmanKmdInterface, SysmanKmdInterfa
     ze_result_t getVfLocalMemoryQuota(uint64_t &lMemQuota, const uint32_t vfId) override;
 
   protected:
-    std::map<SysfsName, valuePair> sysfsNameToFileMap;
     std::map<SysfsName, SysfsValueUnit> sysfsNameToNativeUnitMap;
     void initSysfsNameToFileMap(SysmanProductHelper *pSysmanProductHelper);
     void initSysfsNameToNativeUnitMap(SysmanProductHelper *pSysmanProductHelper);
@@ -468,7 +469,6 @@ class SysmanKmdInterfaceXe : public SysmanKmdInterface {
     std::string getPwmAutoPointPwmNode(const std::string &hwmonDir, uint32_t channel, uint32_t point) override;
 
   protected:
-    std::map<SysfsName, valuePair> sysfsNameToFileMap;
     std::map<NodeName, std::string> nodeNameToFileMap;
     std::map<SysfsName, SysfsValueUnit> sysfsNameToNativeUnitMap;
     void initSysfsNameToFileMap(SysmanProductHelper *pSysmanProductHelper);
@@ -477,6 +477,7 @@ class SysmanKmdInterfaceXe : public SysmanKmdInterface {
     const std::map<SysfsName, SysfsValueUnit> &getSysfsNameToNativeUnitMap() override {
         return sysfsNameToNativeUnitMap;
     }
+    std::string getTileBasePath(uint32_t subDeviceId) const;
     static uint64_t getPmuEngineConfig(zes_engine_group_t engineGroup, uint32_t engineInstance, uint32_t subDeviceId);
 };
 

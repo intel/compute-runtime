@@ -53,6 +53,7 @@ const std::string detailedThrottleReasonFastVMode("device/tile0/gt0/freq0/thrott
 const std::string detailedThrottleReasonMemoryThermalFile("device/tile0/gt0/freq0/throttle/reason_mem_thermal");
 const std::string detailedThrottleReasonVoltageP0File("device/tile0/gt0/freq0/throttle/reason_p0_freq");
 const std::string pwrbrkReasonFile("device/tile0/gt0/freq0/throttle/reason_pwrbrk");
+const std::string memoryMaxFreqFile("device/tile0/memory/max_freq");
 
 struct MockXeFrequencySysfsAccess : public L0::Sysman::SysFsAccessInterface {
     std::string throttleReason = {};
@@ -156,7 +157,7 @@ struct MockXeFrequencySysfsAccess : public L0::Sysman::SysFsAccessInterface {
                 return mockReadEfficientResult;
             }
             val = mockEfficient;
-        } else if ((file.compare(maxValFreqFile) == 0) || (file.compare(maxValFreqFileMedia) == 0)) {
+        } else if ((file.compare(maxValFreqFile) == 0) || (file.compare(maxValFreqFileMedia) == 0) || (file.compare(memoryMaxFreqFile) == 0)) {
             if (mockReadMaxValResult != ZE_RESULT_SUCCESS) {
                 return mockReadMaxValResult;
             }

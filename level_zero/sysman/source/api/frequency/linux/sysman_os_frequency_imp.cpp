@@ -25,7 +25,11 @@ ze_result_t LinuxFrequencyImp::osFrequencyGetProperties(zes_freq_properties_t &p
     properties.pNext = nullptr;
     properties.canControl = canControl;
     properties.type = frequencyDomainNumber;
-    ze_result_t result1 = getMinVal(properties.min);
+    ze_result_t result1 = ZE_RESULT_SUCCESS;
+    properties.min = 0.0;
+    if (this->isClockRangeAvailable()) {
+        result1 = getMinVal(properties.min);
+    }
     ze_result_t result2 = getMaxVal(properties.max);
     // If can't figure out the valid range, then can't control it.
     if (ZE_RESULT_SUCCESS != result1 || ZE_RESULT_SUCCESS != result2) {
@@ -45,6 +49,10 @@ double LinuxFrequencyImp::osFrequencyGetStepSize() {
     double stepSize;
     pSysmanProductHelper->getFrequencyStepSize(&stepSize);
     return stepSize;
+}
+
+bool LinuxFrequencyImp::isClockRangeAvailable() const {
+    return !this->minValFreqFile.empty();
 }
 
 ze_result_t LinuxFrequencyImp::osFrequencyGetRange(zes_freq_range_t *pLimits) {
@@ -361,7 +369,7 @@ ze_result_t LinuxFrequencyImp::getEfficient(double &efficient) {
 }
 
 ze_result_t LinuxFrequencyImp::getMaxVal(double &maxVal) {
-    if (frequencyDomainNumber == ZES_FREQ_DOMAIN_MEMORY) {
+    if (maxValFreqFile.empty()) {
         return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
     }
 
@@ -381,10 +389,6 @@ ze_result_t LinuxFrequencyImp::getMaxVal(double &maxVal) {
 }
 
 ze_result_t LinuxFrequencyImp::getMinVal(double &minVal) {
-    if (frequencyDomainNumber == ZES_FREQ_DOMAIN_MEMORY) {
-        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
-    }
-
     double freqVal = 0;
 
     ze_result_t result = pSysfsAccess->read(minValFreqFile, freqVal);
@@ -427,6 +431,9 @@ void LinuxFrequencyImp::reInit() {
 void LinuxFrequencyImp::init() {
     if (frequencyDomainNumber == ZES_FREQ_DOMAIN_MEMORY) {
         canControl = false;
+        if (pSysmanKmdInterface->isSysfsNameAvailable(SysfsName::sysfsNameMemoryDomainMaxFrequency)) {
+            maxValFreqFile = pSysmanKmdInterface->getSysfsPathForFreqDomain(SysfsName::sysfsNameMemoryDomainMaxFrequency, subdeviceId, true, frequencyDomainNumber);
+        }
         return;
     }
 
