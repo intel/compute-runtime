@@ -191,13 +191,33 @@ XE2_HPG_CORETEST_F(L0GfxCoreHelperTestXe2Hpg, GivenXe2HpgWhenL0HelperCanAddIPsFr
         0x0000000000000008};
     uint8_t *data = reinterpret_cast<uint8_t *>(ipData.data());
     // Call for new IP
-    l0GfxCoreHelper.stallIpDataMapUpdateFromData(data, stallSumIpDataMap);
+    l0GfxCoreHelper.stallIpDataMapUpdateFromData(data, stallSumIpDataMap, false);
     // Call for repeated IP
-    l0GfxCoreHelper.stallIpDataMapUpdateFromData(data, stallSumIpDataMap);
+    l0GfxCoreHelper.stallIpDataMapUpdateFromData(data, stallSumIpDataMap, false);
 
     // Delete the sumData
     l0GfxCoreHelper.stallIpDataMapDeleteSumData(stallSumIpDataMap);
     stallSumIpDataMap.clear();
+}
+
+XE2_HPG_CORETEST_F(L0GfxCoreHelperTestXe2Hpg, GivenXe2HpgWhenUpdatingStallIpDataMapFromDataThenMaskedIpIsShiftedOnlyWhenRequested) {
+    constexpr uint64_t rawIp = 0x00000000f0000001ull;
+    constexpr uint64_t maskedIp = 0x10000001ull;
+    constexpr uint64_t maskedAndShiftedIp = 0x80000008ull;
+
+    auto &l0GfxCoreHelper = getHelper<L0GfxCoreHelper>();
+    std::map<uint64_t, void *> stallSumIpDataMap;
+    std::array<uint64_t, 8> ipData = {rawIp, 0, 0, 0, 0, 0, 0, 0};
+    const uint8_t *data = reinterpret_cast<const uint8_t *>(ipData.data());
+
+    l0GfxCoreHelper.stallIpDataMapUpdateFromData(data, stallSumIpDataMap, false);
+    l0GfxCoreHelper.stallIpDataMapUpdateFromData(data, stallSumIpDataMap, true);
+
+    EXPECT_EQ(2u, stallSumIpDataMap.size());
+    EXPECT_TRUE(stallSumIpDataMap.contains(maskedIp));
+    EXPECT_TRUE(stallSumIpDataMap.contains(maskedAndShiftedIp));
+
+    l0GfxCoreHelper.stallIpDataMapDeleteSumData(stallSumIpDataMap);
 }
 
 XE2_HPG_CORETEST_F(L0GfxCoreHelperTestXe2Hpg, GivenXe2HpgWhenL0HelperCanAddIPsFromMapThenSuccess) {
@@ -224,6 +244,11 @@ XE2_HPG_CORETEST_F(L0GfxCoreHelperTestXe2Hpg, GivenXe2HpgWhenL0HelperCanAddIPsFr
 XE2_HPG_CORETEST_F(L0GfxCoreHelperTestXe2Hpg, GivenXe2HpgWhenCheckingL0HelperForGetIpSamplingIpMaskThenCorrectValueIsReturned) {
     auto &l0GfxCoreHelper = getHelper<L0GfxCoreHelper>();
     EXPECT_EQ(0x1fffffffull, l0GfxCoreHelper.getIpSamplingIpMask());
+}
+
+XE2_HPG_CORETEST_F(L0GfxCoreHelperTestXe2Hpg, GivenXe2HpgWhenCheckingL0HelperForGetIpSamplingIpBitShiftThenCorrectValueIsReturned) {
+    auto &l0GfxCoreHelper = getHelper<L0GfxCoreHelper>();
+    EXPECT_EQ(3u, l0GfxCoreHelper.getIpSamplingIpBitShift());
 }
 
 XE2_HPG_CORETEST_F(L0GfxCoreHelperTestXe2Hpg, GivenXe2HpgWhenCheckingL0HelperForGetOaTimestampValidBitsThenCorrectValueIsReturned) {

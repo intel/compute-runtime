@@ -285,6 +285,51 @@ typedef struct _zet_intel_metric_hw_buffer_size_exp_desc_t {
                                     ///< The actual size used by the HW will be updated in "sizeInBytes" member by the implementation.
 } zet_intel_metric_hw_buffer_size_exp_desc_t;
 
+#ifndef ZET_INTEL_METRIC_TYPE_IP_BITS_EXP_NAME
+/// @brief Extension name to query the valid bits in metrics type IP
+#define ZET_INTEL_METRIC_TYPE_IP_BITS_EXP_NAME "ZET_intel_metric_type_ip_bits"
+#endif // ZET_INTEL_METRIC_TYPE_IP_BITS_EXP_NAME
+
+////////////////////////////////////////////////////////////////////////////////
+/// @brief Metric Type IP Valid Bits extension Version(s)
+typedef enum _zet_intel_metric_type_ip_bits_exp_version_t {
+    ZET_INTEL_METRIC_TYPE_IP_BITS_EXP_VERSION_1_0 = ZE_MAKE_VERSION(1, 0),                             ///< version 1.0
+    ZET_INTEL_METRIC_TYPE_IP_BITS_EXP_VERSION_CURRENT = ZET_INTEL_METRIC_TYPE_IP_BITS_EXP_VERSION_1_0, ///< latest known version
+    ZET_INTEL_METRIC_TYPE_IP_BITS_EXP_VERSION_FORCE_UINT32 = 0x7fffffff
+} zet_intel_metric_type_ip_bits_exp_version_t;
+
+/////////////////////////////////////////////////////////////////////////////
+
+#ifndef ZET_INTEL_MAX_CALCULATION_API_NAME_EXP
+/// @brief Maximum calculation API name string size
+#define ZET_INTEL_MAX_CALCULATION_API_NAME_EXP 256
+#endif // ZET_INTEL_MAX_CALCULATION_API_NAME_EXP
+
+/////////////////////////////////////////////////////////////////////////////
+/// @brief Metrics type IP valid bits descriptor
+/// Structure describing the valid bits and alignment requirements for the IP metric type address calculation.
+
+typedef struct _zet_intel_metric_type_ip_bits_exp_t {
+    uint32_t ipValidBits;                                            ///< [out] number of valid bits in metric type ZET_METRIC_TYPE_IP, before shifting left.
+                                                                     ///< If the metric type ZET_METRIC_TYPE_IP is not supported in the queried metric group,
+                                                                     ///< this value will be 0.
+    uint32_t ipShiftLeftBitCount;                                    ///< [out] number of bits the IP address must be shifted left for alignment applicable to the
+                                                                     ///< API listed in calculationApiName.
+    char calculationApiName[ZET_INTEL_MAX_CALCULATION_API_NAME_EXP]; ///< [out] name of the Calculation API for the metric type.
+    uint64_t reserved;                                               ///< [out] reserved for future use, must be zero.
+} zet_intel_metric_type_ip_bits_exp_t;
+
+///////////////////////////////////////////////////////////////////////////////
+/// @brief This API is used to query metric type IP valid bits and alignment requirements for each supported Calculation API.
+ze_result_t ZE_APICALL zetIntelMetricTypeIpBitsExp(zet_metric_group_handle_t metricGroup,                      ///< [in] handle of the metric group
+                                                   uint32_t *apiCount,                                         ///< [in,out] pointer to the number of API entries.
+                                                                                                               ///< If count is zero, then the driver shall update the value with the
+                                                                                                               ///< the number of APIs that support calculating the metric type IP.
+                                                                                                               ///< If the metric type ZET_METRIC_TYPE_IP is not supported in the queried metric group,
+                                                                                                               ///< this value will be 0.
+                                                   zet_intel_metric_type_ip_bits_exp_t *pMetricTypeIpBitsExp); ///< [in,out][optional][range(0, *apiCount)] pointer to the array of structures describing
+                                                                                                               ///< the bits for each API entry.
+
 #if defined(__cplusplus)
 } // extern "C"
 #endif

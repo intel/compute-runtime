@@ -67,8 +67,13 @@ class MetricIpSamplingCalculateBaseFixture {
   public:
     std::vector<std::array<uint64_t, 8>> rawReports = {};
     size_t rawReportsBytesSize = 0;
+    uint32_t metricsPerScopeCount = 0;
+    uint32_t ipBitShift = 0;
 
     void initRawReports(IpSamplingTestProductHelper *ipSamplingTestProductHelper, PRODUCT_FAMILY productFamily);
+    void initExpectedIpShift(IpSamplingTestProductHelper *ipSamplingTestProductHelper, PRODUCT_FAMILY productFamily, L0::Device *device);
+    void shiftExpectedIps(std::vector<uint64_t> &expectedMetricValues) const;
+    void shiftExpectedIps(std::vector<zet_intel_metric_result_exp_t> &expectedMetricResults) const;
 };
 
 // Fixture used for zetMetricGroupCalculateMultipleMetricValuesExp() and zetMetricGroupCalculateMetricValues()

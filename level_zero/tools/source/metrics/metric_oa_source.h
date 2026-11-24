@@ -78,6 +78,10 @@ class OaMetricSourceImp : public MetricSource {
                                     zet_intel_metric_calculation_operation_exp_handle_t *phCalculationOperation) override {
         return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
     }
+    ze_result_t getMetricTypeIpBits(uint32_t *pApiCount, zet_intel_metric_type_ip_bits_exp_t *pMetricTypeIpBits) override {
+        *pApiCount = 0;
+        return ZE_RESULT_SUCCESS;
+    }
     bool canDisable() override;
     ze_result_t initMetricScopes(MetricDeviceContext &metricDeviceContext) override;
     ze_result_t getTimerResolution(uint64_t &resolution);

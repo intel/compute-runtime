@@ -65,6 +65,7 @@ class IpSamplingMetricSourceImp : public MetricSource {
     uint32_t metricCount = 0;
     bool canDisable() override;
     ze_result_t initMetricScopes(MetricDeviceContext &metricDeviceContext) override;
+    ze_result_t getMetricTypeIpBits(uint32_t *pApiCount, zet_intel_metric_type_ip_bits_exp_t *pMetricTypeIpBits) override;
 
     std::unique_ptr<IpSamplingCalculation> ipSamplingCalculation = nullptr;
 
@@ -76,6 +77,7 @@ class IpSamplingMetricSourceImp : public MetricSource {
     std::unique_ptr<MetricIpSamplingOsInterface> metricIPSamplingOsInterface = nullptr;
     std::unique_ptr<MetricGroup> cachedMetricGroup = nullptr;
     std::unique_ptr<MultiDomainDeferredActivationTracker> activationTracker{};
+    std::vector<zet_intel_metric_type_ip_bits_exp_t> metricTypeIpBits{};
     ze_result_t getTimerResolution(uint64_t &resolution);
     ze_result_t getTimestampValidBits(uint64_t &validBits);
 };
@@ -209,16 +211,16 @@ struct IpSamplingCalculation {
                                                uint32_t &metricValueCount, const uint32_t setIndex);
     ze_result_t calculateMetricValues(const zet_metric_group_calculation_type_t type, const size_t rawDataSize,
                                       const uint8_t *pRawData, uint32_t &metricValueCount,
-                                      zet_typed_value_t *pCalculatedData);
+                                      zet_typed_value_t *pCalculatedData, bool shiftIP);
     ze_result_t calculateMetricValuesSubDevIndex(const zet_metric_group_calculation_type_t type, const size_t rawDataSize,
                                                  const uint8_t *pMultiMetricData, uint32_t &metricValueCount,
                                                  zet_typed_value_t *pCalculatedData, const uint32_t setIndex);
     ze_result_t calculateMetricForSubdevice(const zet_metric_group_calculation_type_t type, size_t rawDataSize,
                                             const uint8_t *pRawData, uint32_t *pMetricValueCount,
-                                            zet_typed_value_t *pMetricValues);
+                                            zet_typed_value_t *pMetricValues, bool shiftIP);
     ze_result_t updateStallDataMapFromData(const size_t rawDataSize, const uint8_t *pRawData,
                                            std::map<uint64_t, void *> &stallReportDataMap,
-                                           bool *dataOverflow);
+                                           bool *dataOverflow, bool shiftIP);
     void stallDataMapToMetricResults(std::map<uint64_t, void *> &stallReportDataMap,
                                      uint32_t metricReportCount,
                                      const std::vector<uint32_t> &includedMetricIndexes,

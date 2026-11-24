@@ -64,6 +64,10 @@ ze_result_t ZE_APICALL zetIntelMetricSupportedScopesGetExp(zet_metric_handle_t h
     return L0::getMetricSupportedScopes(hMetric, pCount, phScopes);
 }
 
+ze_result_t ZE_APICALL zetIntelMetricTypeIpBitsExp(zet_metric_group_handle_t hMetricGroup, uint32_t *pApiCount, zet_intel_metric_type_ip_bits_exp_t *pMetricTypeIpBits) {
+    return L0::metricTypeIpBitsGet(hMetricGroup, pApiCount, pMetricTypeIpBits);
+}
+
 } // namespace L0
 
 extern "C" {
@@ -125,6 +129,10 @@ ze_result_t ZE_APICALL zetIntelMetricScopeGetPropertiesExp(zet_intel_metric_scop
 
 ze_result_t ZE_APICALL zetIntelMetricSupportedScopesGetExp(zet_metric_handle_t hMetric, uint32_t *pCount, zet_intel_metric_scope_exp_handle_t *phScopes) {
     return L0::getMetricSupportedScopes(hMetric, pCount, phScopes);
+}
+
+ze_result_t ZE_APICALL zetIntelMetricTypeIpBitsExp(zet_metric_group_handle_t hMetricGroup, uint32_t *pApiCount, zet_intel_metric_type_ip_bits_exp_t *pMetricTypeIpBits) {
+    return L0::zetIntelMetricTypeIpBitsExp(hMetricGroup, pApiCount, pMetricTypeIpBits);
 }
 
 } // extern "C"

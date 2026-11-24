@@ -12,6 +12,7 @@
 
 #include "level_zero/core/source/context/context.h"
 #include "level_zero/core/source/device/device.h"
+#include "level_zero/core/source/gfx_core_helpers/l0_gfx_core_helper.h"
 #include "level_zero/core/test/unit_tests/fixtures/device_fixture_extended.h"
 #include "level_zero/tools/source/metrics/metric_ip_sampling_source.h"
 #include "level_zero/tools/source/metrics/metric_oa_source.h"
@@ -120,6 +121,23 @@ void MetricIpSamplingCalculateBaseFixture::initRawReports(IpSamplingTestProductH
     rawReportsBytesSize = sizeof(rawReports[0][0]) * rawReports[0].size() * rawReports.size();
 }
 
+void MetricIpSamplingCalculateBaseFixture::initExpectedIpShift(IpSamplingTestProductHelper *ipSamplingTestProductHelper, PRODUCT_FAMILY productFamily, L0::Device *device) {
+    ipSamplingTestProductHelper->getExpectedMetricCount(productFamily, metricsPerScopeCount);
+    ipBitShift = device->getNEODevice()->getRootDeviceEnvironment().getHelper<L0GfxCoreHelper>().getIpSamplingIpBitShift();
+}
+
+void MetricIpSamplingCalculateBaseFixture::shiftExpectedIps(std::vector<uint64_t> &expectedMetricValues) const {
+    for (size_t ipIndex = 0; ipIndex < expectedMetricValues.size(); ipIndex += metricsPerScopeCount) {
+        expectedMetricValues[ipIndex] <<= ipBitShift;
+    }
+}
+
+void MetricIpSamplingCalculateBaseFixture::shiftExpectedIps(std::vector<zet_intel_metric_result_exp_t> &expectedMetricResults) const {
+    for (size_t ipIndex = 0; ipIndex < expectedMetricResults.size(); ipIndex += metricsPerScopeCount) {
+        expectedMetricResults[ipIndex].value.ui64 <<= ipBitShift;
+    }
+}
+
 void MetricIpSamplingCalculateOperationFixture::initCalcDescHandles(L0::Context *context,
                                                                     L0::Device *device) {
 
@@ -161,6 +179,7 @@ void MetricIpSamplingCalculateMetricGroupFixture::SetUp() {
 
     rootDevice = testDevices[0];
     initRawReports(ipSamplingTestProductHelper, productFamily);
+    initExpectedIpShift(ipSamplingTestProductHelper, productFamily, rootDevice);
 }
 
 void MetricIpSamplingCalculateMetricGroupFixture::TearDown() {
@@ -179,6 +198,7 @@ void MetricIpSamplingCalculateOperationFixture::SetUp() {
     rootDevice = testDevices[0];
     subDevice = testDevices[1];
     initRawReports(ipSamplingTestProductHelper, productFamily);
+    initExpectedIpShift(ipSamplingTestProductHelper, productFamily, subDevice);
 }
 
 void MetricIpSamplingCalculateOperationFixture::TearDown() {
@@ -205,6 +225,18 @@ void MetricIpSamplingMetricsAggregationMultiDevFixture::SetUp() {
 
     rootDevice = testDevices[0];
     EXPECT_EQ(ZE_RESULT_SUCCESS, rootDevice->getMetricDeviceContext().enableMetricApi());
+
+    initExpectedIpShift(ipSamplingTestProductHelper, productFamily, rootDevice);
+    shiftExpectedIps(expectedMetricValues2Xe2AndLater);
+    shiftExpectedIps(expectedMetricValuesCalcOpAllCompScopesXe2AndLater);
+    shiftExpectedIps(expectedMetricValuesCalcOpAggScopeXe2AndLater);
+    shiftExpectedIps(expectedMetricValuesCalcOpAllScopesXe2AndLater);
+    shiftExpectedIps(expectedMetricValuesIP3Xe2AndLater);
+    shiftExpectedIps(expectedMetricValuesIP10IP100AppendToRawReportsXe2AndLater);
+    shiftExpectedIps(expectedMetricValuesIP100AppendToRawReportsXe2AndLater);
+    shiftExpectedIps(expectedMetricValuesAppendToAllComputeScopesXe2AndLater);
+    shiftExpectedIps(expectedMetricValuesAppendToAggregatedScopeXe2AndLater);
+    shiftExpectedIps(expectedMetricResultsAfterAppendForAllScopesXe2AndLater);
 
     uint32_t metricGroupCount = 1;
     EXPECT_EQ(ZE_RESULT_SUCCESS, zetMetricGroupGet(rootDevice->toHandle(), &metricGroupCount, &rootDevMetricGroupHandle));

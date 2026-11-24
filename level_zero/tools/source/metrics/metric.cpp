@@ -1345,6 +1345,15 @@ ze_result_t getMetricSupportedScopes(
     return metricImp->getScopes(pScopesCount, phMetricScopes);
 }
 
+ze_result_t metricTypeIpBitsGet(
+    zet_metric_group_handle_t hMetricGroup,
+    uint32_t *pApiCount,
+    zet_intel_metric_type_ip_bits_exp_t *pMetricTypeIpBits) {
+
+    auto metricGroupImp = static_cast<MetricGroupImp *>(L0::MetricGroup::fromHandle(hMetricGroup));
+    return metricGroupImp->getMetricSource().getMetricTypeIpBits(pApiCount, pMetricTypeIpBits);
+}
+
 MetricGroupDescription::MetricGroupDescription(const char inMetricGroupNamePrefix[ZET_INTEL_MAX_METRIC_GROUP_NAME_PREFIX_EXP], const char inDescription[ZET_MAX_METRIC_GROUP_DESCRIPTION]) {
     strncpy_s(namePrefix, ZET_INTEL_MAX_METRIC_GROUP_NAME_PREFIX_EXP, inMetricGroupNamePrefix, ZET_INTEL_MAX_METRIC_GROUP_NAME_PREFIX_EXP);
     strncpy_s(description, ZET_MAX_METRIC_GROUP_DESCRIPTION, inDescription, ZET_MAX_METRIC_GROUP_DESCRIPTION);
