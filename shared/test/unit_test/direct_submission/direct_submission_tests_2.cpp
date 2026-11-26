@@ -548,6 +548,18 @@ HWTEST_F(DirectSubmissionDispatchBufferTest, givenCopyCommandBufferIntoRingAndTa
     EXPECT_LE(sizeUsed + taskStreamBuffer.size(), directSubmission.ringCommandStream.getUsed());
 }
 
+HWTEST_F(DirectSubmissionDispatchBufferTest, givenDirectSubmissionWhenDispatchCommandBufferThenCopyIntoRingIsDecidedOnce) {
+    using Dispatcher = RenderDispatcher<FamilyType>;
+
+    FlushStampTracker flushStamp(true);
+    MockDirectSubmissionHw<FamilyType, Dispatcher> directSubmission(*pDevice->getDefaultEngine().commandStreamReceiver);
+    EXPECT_TRUE(directSubmission.initialize(true));
+    directSubmission.copyCommandBufferIntoRingCalled = 0;
+
+    EXPECT_TRUE(directSubmission.dispatchCommandBuffer(batchBuffer, flushStamp));
+    EXPECT_EQ(1u, directSubmission.copyCommandBufferIntoRingCalled);
+}
+
 HWTEST_F(DirectSubmissionDispatchBufferTest, givenDefaultDirectSubmissionFlatRingBufferAndSingleTileDirectSubmissionWhenSubmitSystemMemNotChainedBatchBufferWithoutRelaxingDependenciesThenCopyIntoRing) {
     using Dispatcher = RenderDispatcher<FamilyType>;
 
@@ -2283,7 +2295,7 @@ HWTEST2_F(DirectSubmissionRelaxedOrderingTests, whenDispatchingWorkloadSectionTh
     auto originalBbStart = *reinterpret_cast<MI_BATCH_BUFFER_START *>(batchBuffer.endCmdPtr);
 
     batchBuffer.hasRelaxedOrderingDependencies = true;
-    directSubmission.dispatchWorkloadSection(batchBuffer, directSubmission.dispatchMonitorFenceRequired(batchBuffer.dispatchMonitorFence));
+    directSubmission.dispatchWorkloadSection(batchBuffer, directSubmission.dispatchMonitorFenceRequired(batchBuffer.dispatchMonitorFence), directSubmission.copyCommandBufferIntoRing(batchBuffer));
 
     uint64_t returnPtr = directSubmission.ringCommandStream.getGpuBase() + offset + (4 * sizeof(MI_LOAD_REGISTER_IMM)) + directSubmission.getSizeStartSection();
 
@@ -2307,7 +2319,7 @@ HWTEST2_F(DirectSubmissionRelaxedOrderingTests, givenBbWithoutRelaxedOrderingDep
     auto offset = directSubmission.ringCommandStream.getUsed();
 
     batchBuffer.hasRelaxedOrderingDependencies = false;
-    directSubmission.dispatchWorkloadSection(batchBuffer, directSubmission.dispatchMonitorFenceRequired(batchBuffer.dispatchMonitorFence));
+    directSubmission.dispatchWorkloadSection(batchBuffer, directSubmission.dispatchMonitorFenceRequired(batchBuffer.dispatchMonitorFence), directSubmission.copyCommandBufferIntoRing(batchBuffer));
 
     auto lriCmd = genCmdCast<MI_LOAD_REGISTER_IMM *>(ptrOffset(directSubmission.ringCommandStream.getCpuBase(), offset));
     EXPECT_EQ(nullptr, lriCmd);
@@ -2818,7 +2830,7 @@ HWTEST_F(DirectSubmissionDispatchBufferTest, givenCopyCommandBufferIntoRingWhenD
 
     EXPECT_EQ(0x40u, batchBuffer.stream->getUsed());
 
-    directSubmission.dispatchWorkloadSection(batchBuffer, false);
+    directSubmission.dispatchWorkloadSection(batchBuffer, false, directSubmission.copyCommandBufferIntoRing(batchBuffer));
 
     EXPECT_EQ(batchBuffer.startOffset, batchBuffer.stream->getUsed());
 }

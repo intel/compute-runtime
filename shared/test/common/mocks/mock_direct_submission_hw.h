@@ -18,7 +18,6 @@ struct MockDirectSubmissionHw : public DirectSubmissionHw<GfxFamily, Dispatcher>
     using BaseClass::allocateResources;
     using BaseClass::asyncNewRingBufferAllocation;
     using BaseClass::completionFenceAllocation;
-    using BaseClass::copyCommandBufferIntoRing;
     using BaseClass::currentQueueWorkCount;
     using BaseClass::currentRelaxedOrderingQueueSize;
     using BaseClass::currentRingBuffer;
@@ -97,6 +96,11 @@ struct MockDirectSubmissionHw : public DirectSubmissionHw<GfxFamily, Dispatcher>
 
     bool allocateOsResources() override {
         return allocateOsResourcesReturn;
+    }
+
+    bool copyCommandBufferIntoRing(BatchBuffer &batchBuffer) override {
+        copyCommandBufferIntoRingCalled++;
+        return BaseClass::copyCommandBufferIntoRing(batchBuffer);
     }
 
     void preinitializeRelaxedOrderingSections() override {
@@ -188,6 +192,7 @@ struct MockDirectSubmissionHw : public DirectSubmissionHw<GfxFamily, Dispatcher>
     size_t submitSize = 0u;
     uint32_t submitCount = 0u;
     uint32_t handleResidencyCount = 0u;
+    uint32_t copyCommandBufferIntoRingCalled = 0;
     uint32_t preinitializeRelaxedOrderingSectionsCalled = 0;
     uint32_t dispatchStaticRelaxedOrderingSchedulerCalled = 0;
     uint32_t dispatchRelaxedOrderingSchedulerSectionCalled = 0;

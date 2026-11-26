@@ -412,9 +412,8 @@ inline size_t DirectSubmissionHw<GfxFamily, Dispatcher>::getSizeDispatch(bool re
 }
 
 template <typename GfxFamily, typename Dispatcher>
-void *DirectSubmissionHw<GfxFamily, Dispatcher>::dispatchWorkloadSection(BatchBuffer &batchBuffer, bool dispatchMonitorFence) {
+void *DirectSubmissionHw<GfxFamily, Dispatcher>::dispatchWorkloadSection(BatchBuffer &batchBuffer, bool dispatchMonitorFence, bool copyCmdBuffer) {
     void *currentPosition = ringCommandStream.getSpace(0);
-    auto copyCmdBuffer = this->copyCommandBufferIntoRing(batchBuffer);
 
     if (debugManager.flags.DirectSubmissionPrintBuffers.get()) {
         std::ostringstream ss;
@@ -638,13 +637,15 @@ bool DirectSubmissionHw<GfxFamily, Dispatcher>::dispatchCommandBuffer(BatchBuffe
         requiredMinimalSize = alignUp(dispatchSize + Dispatcher::getSizeStopCommandBuffer(), MemoryConstants::cacheLineSize);
     }
 
-    if (this->copyCommandBufferIntoRing(batchBuffer)) {
+    bool copyCmdBuffer = this->copyCommandBufferIntoRing(batchBuffer);
+    if (copyCmdBuffer) {
         const auto copiedCommandBufferSize = (batchBuffer.stream->getUsed() - batchBuffer.startOffset) - 2 * getSizeStartSection();
         const auto isRingSpaceSufficient = (requiredMinimalSize + copiedCommandBufferSize) <= ringCommandStream.getMaxAvailableSpace();
         if (isRingSpaceSufficient) {
             requiredMinimalSize += copiedCommandBufferSize;
         } else {
             batchBuffer.disableFlatRingBuffer = true;
+            copyCmdBuffer = false;
         }
     }
 
@@ -664,7 +665,7 @@ bool DirectSubmissionHw<GfxFamily, Dispatcher>::dispatchCommandBuffer(BatchBuffe
 
     handleNewResourcesSubmission();
 
-    dispatchWorkloadSection(batchBuffer, dispatchMonitorFence);
+    dispatchWorkloadSection(batchBuffer, dispatchMonitorFence, copyCmdBuffer);
 
     auto requiresBlockingResidencyHandling = batchBuffer.pagingFenceSemInfo.requiresBlockingResidencyHandling;
     if (!this->submitCommandBufferToGpu(needStart, startVA, requiredMinimalSize, requiresBlockingResidencyHandling, batchBuffer.allocationsForResidency)) {

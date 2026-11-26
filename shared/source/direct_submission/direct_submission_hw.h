@@ -147,7 +147,7 @@ class DirectSubmissionHw {
     virtual void unblockGpu();
     bool submitCommandBufferToGpu(bool needStart, uint64_t gpuAddress, size_t size, bool needWait, const ResidencyContainer *allocationsForResidency);
     bool isAubWritingDirectSubmission() const;
-    bool copyCommandBufferIntoRing(BatchBuffer &batchBuffer);
+    MOCKABLE_VIRTUAL bool copyCommandBufferIntoRing(BatchBuffer &batchBuffer);
 
     void dispatchSemaphoreSection(uint32_t value);
     size_t getSizeSemaphoreSection(bool relaxedOrderingSchedulerRequired);
@@ -178,7 +178,7 @@ class DirectSubmissionHw {
 
     void setReturnAddress(void *returnCmd, uint64_t returnAddress);
 
-    void *dispatchWorkloadSection(BatchBuffer &batchBuffer, bool dispatchMonitorFence);
+    void *dispatchWorkloadSection(BatchBuffer &batchBuffer, bool dispatchMonitorFence, bool copyCmdBuffer);
     size_t getSizeDispatch(bool relaxedOrderingSchedulerRequired, bool returnPtrsRequired, bool dispatchMonitorFence);
 
     void dispatchPrefetchMitigation();
