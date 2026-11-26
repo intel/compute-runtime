@@ -60,7 +60,6 @@ inline constexpr uint32_t microSecondsToNanoSeconds = 1000u;
 inline constexpr uint64_t convertJouleToMicroJoule = 1000000u;
 inline constexpr uint64_t minTimeoutModeHeartbeat = 5000u;
 inline constexpr uint64_t minTimeoutInMicroSeconds = 1000u;
-inline constexpr uint16_t milliSecsToMicroSecs = 1000;
 inline constexpr uint32_t milliFactor = 1000u;
 inline constexpr uint32_t microFactor = milliFactor * milliFactor;
 inline constexpr uint64_t gigaUnitTransferToUnitTransfer = 1000 * 1000 * 1000;

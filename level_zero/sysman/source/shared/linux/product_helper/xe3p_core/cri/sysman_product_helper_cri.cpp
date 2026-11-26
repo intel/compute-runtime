@@ -697,7 +697,9 @@ static ze_result_t getPciStatsValues(zes_pci_stats_t *pStats, std::map<std::stri
     pStats->rxCounter = rxCounter;
     pStats->txCounter = txCounter;
     pStats->packetCounter = rxPacketCounter + txPacketCounter;
-    pStats->timestamp = timeStamp * milliSecsToMicroSecs;
+    // on CRI LPDDR_TELEM_CAPTURE_TIMESTAMP ticks at ~10 kHz, i.e. one tick is 100 us.
+    constexpr uint64_t lpddrTelemCaptureTimestampTickToMicroSecs = 100;
+    pStats->timestamp = timeStamp * lpddrTelemCaptureTimestampTickToMicroSecs;
 
     return ZE_RESULT_SUCCESS;
 }

@@ -487,7 +487,8 @@ HWTEST2_F(SysmanProductHelperPciTest, GivenValidSysmanDeviceHandleWhenDeviceGetP
     uint64_t mockTxPacketCounter = packInto64Bit(mockTxPacketCounterMsb, mockTxPacketCounterLsb);
     EXPECT_EQ(mockRxPacketCounter + mockTxPacketCounter, stats.packetCounter);
 
-    uint64_t mockFinalTimestamp = mockTimestamp * milliSecsToMicroSecs;
+    constexpr uint64_t lpddrTelemCaptureTimestampTickToMicroSecs = 100;
+    uint64_t mockFinalTimestamp = mockTimestamp * lpddrTelemCaptureTimestampTickToMicroSecs;
     EXPECT_EQ(mockFinalTimestamp, stats.timestamp);
 }
 
