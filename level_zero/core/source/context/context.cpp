@@ -407,8 +407,9 @@ ze_result_t Context::allocDeviceMem(ze_device_handle_t hDevice,
     }
 
     unifiedMemoryProperties.ipcHandleTypeFlags = lookupTable.ipcHandleTypeFlags;
+    unifiedMemoryProperties.makeDeviceBufferLockable = lookupTable.uncompressedHint && !unifiedMemoryProperties.allocationFlags.flags.shareable && isLockableMemoryRequiredForHostMapping(neoDevice);
 
-    if (false == lookupTable.exportMemory) {
+    if (false == lookupTable.exportMemory && false == unifiedMemoryProperties.makeDeviceBufferLockable) {
         if (size <= NEO::PoolInfo::getMaxPoolableSize(neoDevice->getGfxCoreHelper())) {
             this->driverHandle->initDeviceUsmAllocPoolOnce();
             if (auto usmPtrFromPool = neoDevice->getDeviceUsmMemAllocPoolFacade().createUnifiedMemoryAllocation(size, unifiedMemoryProperties)) {

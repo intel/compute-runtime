@@ -1099,6 +1099,9 @@ void WddmMemoryManager::removeAllocationFromHostPtrManager(GraphicsAllocation *g
 
 void *WddmMemoryManager::lockResourceImpl(GraphicsAllocation &graphicsAllocation) {
     auto &wddmAllocation = static_cast<WddmAllocation &>(graphicsAllocation);
+    if (wddmAllocation.getMemoryPool() == MemoryPool::localMemory && wddmAllocation.getNumGmms() > 1 && wddmAllocation.storageInfo.multiStorage) {
+        return nullptr;
+    }
     auto makeResidentPriorToLockRequired = this->peekExecutionEnvironment().rootDeviceEnvironments[wddmAllocation.getRootDeviceIndex()]->getHelper<GfxCoreHelper>().makeResidentBeforeLockNeeded(wddmAllocation.needsMakeResidentBeforeLock());
     if (makeResidentPriorToLockRequired) {
         wddmAllocation.setMakeResidentBeforeLockRequired(true);
@@ -1947,7 +1950,8 @@ GraphicsAllocation *WddmMemoryManager::allocateGraphicsMemoryInDevicePool(const 
         }
     }
 
-    const auto chunkSize = alignDown(getHugeGfxMemoryChunkSize(GfxMemoryAllocationMethod::allocateByKmd, true), alignment);
+    const bool useLocalMemoryChunkSize = !allocationData.storageInfo.isLockable;
+    const auto chunkSize = alignDown(getHugeGfxMemoryChunkSize(GfxMemoryAllocationMethod::allocateByKmd, useLocalMemoryChunkSize), alignment);
     const size_t numGmms = isSplitAllowed ? static_cast<size_t>((static_cast<uint64_t>(sizeAligned) + chunkSize - 1) / chunkSize) : 1;
 
     auto wddmAllocation = std::make_unique<WddmAllocation>(allocationData.rootDeviceIndex, singleBankAllocation ? numGmms : numBanks,

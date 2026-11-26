@@ -5115,6 +5115,121 @@ TEST_F(WddmMemoryManagerSimpleTest, givenLocalMemoryAllocationAndRequestedSizeIs
     givenLocalMemoryAllocationAndRequestedSizeIsHugeThenResultAllocationIsSplit<is32bit>();
 }
 
+TEST_F(WddmMemoryManagerSimpleTest, givenLockableLocalMemoryAllocationSplitIntoManyGmmsWhenLockingItThenNullptrIsReturnedAndNoHandleIsLocked) {
+    wddm->init();
+    wddm->mapGpuVaStatus = true;
+    VariableBackup<bool> restorer{&wddm->callBaseMapGpuVa, false};
+
+    memoryManager = std::make_unique<MockWddmMemoryManager>(false, true, executionEnvironment);
+    memoryManager->hugeGfxMemoryChunkSize = MemoryConstants::pageSize64k;
+    AllocationData allocData;
+    allocData.allFlags = 0;
+    allocData.size = 2 * MemoryConstants::pageSize64k;
+    allocData.flags.allocateMemory = true;
+    allocData.storageInfo.isLockable = true;
+
+    MemoryManager::AllocationStatus status = MemoryManager::AllocationStatus::Error;
+    auto allocation = memoryManager->allocateGraphicsMemoryInDevicePool(allocData, status);
+    ASSERT_NE(nullptr, allocation);
+    EXPECT_EQ(MemoryManager::AllocationStatus::Success, status);
+    EXPECT_EQ(MemoryPool::localMemory, allocation->getMemoryPool());
+    EXPECT_EQ(2u, allocation->getNumGmms());
+    EXPECT_EQ(1u, allocation->storageInfo.getNumBanks());
+
+    auto lockCallsBefore = wddm->lockResult.called;
+    EXPECT_EQ(nullptr, memoryManager->lockResource(allocation));
+    EXPECT_EQ(lockCallsBefore, wddm->lockResult.called);
+    EXPECT_FALSE(allocation->isLocked());
+
+    memoryManager->freeGraphicsMemory(allocation);
+}
+
+TEST_F(WddmMemoryManagerSimpleTest, givenLocalMemoryAllocationColouredAcrossBanksWhenLockingItThenNullptrIsReturnedAndNoHandleIsLocked) {
+    MockWddmAllocation allocation(rootDeviceEnvironment->getGmmHelper(), 2u);
+    allocation.memoryPool = MemoryPool::localMemory;
+    allocation.storageInfo.memoryBanks = 0b11;
+    allocation.storageInfo.multiStorage = true;
+    allocation.storageInfo.isLockable = true;
+
+    auto lockCallsBefore = wddm->lockResult.called;
+    EXPECT_EQ(nullptr, memoryManager->lockResource(&allocation));
+    EXPECT_EQ(lockCallsBefore, wddm->lockResult.called);
+    EXPECT_FALSE(allocation.isLocked());
+}
+
+TEST_F(WddmMemoryManagerSimpleTest, givenLocalMemoryAllocationReplicatedAcrossBanksWhenLockingItThenWddmLockIsCalled) {
+    MockWddmAllocation allocation(rootDeviceEnvironment->getGmmHelper(), 2u);
+    allocation.memoryPool = MemoryPool::localMemory;
+    allocation.storageInfo.memoryBanks = 0b11;
+    allocation.storageInfo.multiStorage = false;
+    allocation.storageInfo.isLockable = true;
+
+    auto lockCallsBefore = wddm->lockResult.called;
+    memoryManager->lockResource(&allocation);
+    EXPECT_EQ(lockCallsBefore + 1, wddm->lockResult.called);
+}
+
+TEST_F(WddmMemoryManagerSimpleTest, givenLockableLocalMemoryAllocationOfOneGigabyteWhenAllocatingInDevicePoolThenItIsNotSplit) {
+    if (is32bit) {
+        GTEST_SKIP();
+    }
+    wddm->init();
+    wddm->mapGpuVaStatus = true;
+    VariableBackup<bool> restorer{&wddm->callBaseMapGpuVa, false};
+
+    memoryManager = std::make_unique<MockWddmMemoryManager>(false, true, executionEnvironment);
+    memoryManager->callBaseGetHugeGfxMemoryChunkSize = true;
+    AllocationData allocData;
+    allocData.allFlags = 0;
+    allocData.size = static_cast<size_t>(MemoryConstants::gigaByte);
+    allocData.flags.allocateMemory = true;
+    allocData.storageInfo.isLockable = true;
+
+    MemoryManager::AllocationStatus status = MemoryManager::AllocationStatus::Error;
+    auto allocation = memoryManager->allocateGraphicsMemoryInDevicePool(allocData, status);
+    ASSERT_NE(nullptr, allocation);
+    EXPECT_EQ(MemoryManager::AllocationStatus::Success, status);
+    EXPECT_EQ(MemoryPool::localMemory, allocation->getMemoryPool());
+    EXPECT_EQ(1u, allocation->getNumGmms());
+
+    memoryManager->freeGraphicsMemory(allocation);
+}
+
+TEST_F(WddmMemoryManagerSimpleTest, givenLockableLocalMemoryAllocationAboveSystemMemoryChunkSizeWhenAllocatingInDevicePoolThenItIsSplitAtSystemMemoryChunkSize) {
+    if (is32bit) {
+        GTEST_SKIP();
+    }
+    wddm->init();
+    wddm->mapGpuVaStatus = true;
+    VariableBackup<bool> restorer{&wddm->callBaseMapGpuVa, false};
+
+    memoryManager = std::make_unique<MockWddmMemoryManager>(false, true, executionEnvironment);
+    memoryManager->callBaseGetHugeGfxMemoryChunkSize = true;
+    AllocationData allocData;
+    allocData.allFlags = 0;
+    allocData.size = static_cast<size_t>(MemoryConstants::gigaByte * 13);
+    allocData.flags.allocateMemory = true;
+    allocData.storageInfo.isLockable = true;
+
+    MemoryManager::AllocationStatus status = MemoryManager::AllocationStatus::Error;
+    auto allocation = memoryManager->allocateGraphicsMemoryInDevicePool(allocData, status);
+    ASSERT_NE(nullptr, allocation);
+    EXPECT_EQ(MemoryManager::AllocationStatus::Success, status);
+    EXPECT_EQ(MemoryPool::localMemory, allocation->getMemoryPool());
+    EXPECT_EQ(4u, allocation->getNumGmms());
+
+    const auto maxChunkSize = memoryManager->getHugeGfxMemoryChunkSize(GfxMemoryAllocationMethod::allocateByKmd, false);
+    uint64_t totalSizeFromGmms = 0u;
+    for (uint32_t gmmId = 0u; gmmId < allocation->getNumGmms(); ++gmmId) {
+        auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation->getGmm(gmmId)->resourceParamsData.data());
+        EXPECT_LE(gmmResourceParams->BaseWidth64, maxChunkSize);
+        totalSizeFromGmms += gmmResourceParams->BaseWidth64;
+    }
+    EXPECT_EQ(static_cast<uint64_t>(allocData.size), totalSizeFromGmms);
+
+    memoryManager->freeGraphicsMemory(allocation);
+}
+
 TEST_F(WddmMemoryManagerSimpleTest, givenImageAllocationAndRequestedSizeIsHugeThenResultAllocationIsNotSplit) {
     givenImageAllocationAndRequestedSizeIsHugeThenResultAllocationIsNotSplit<is32bit>();
 }

@@ -344,6 +344,7 @@ struct Context : _ze_context_handle_t, NEO::NonCopyableAndNonMovableClass {
         size_t *rowPitch);
 
     MOCKABLE_VIRTUAL bool isShareableMemory(const void *exportDesc, bool exportableMemory, NEO::Device *neoDevice, bool ipcSupportedAllocationByDefault);
+    MOCKABLE_VIRTUAL bool isLockableMemoryRequiredForHostMapping(NEO::Device *neoDevice);
     MOCKABLE_VIRTUAL std::pair<NEO::GraphicsAllocation *, void *> getMemHandlePtr(ze_device_handle_t hDevice, uint64_t handle, NEO::AllocationType allocationType, bool isHostIpcAllocation, unsigned int processId, ze_ipc_memory_flags_t flags, void *reservedHandleData, bool compressedMemory, bool isOpaqueHandle, uint64_t physicalOffset);
     MOCKABLE_VIRTUAL std::pair<NEO::GraphicsAllocation *, void *> importMemHandle(ze_device_handle_t hDevice, uint64_t handle, NEO::AllocationType allocationType, bool isHostIpcAllocation, unsigned int processId, ze_ipc_memory_flags_t flags, void *reservedHandleData, bool compressedMemory, bool isOpaqueHandle, uint64_t physicalOffset, NEO::SvmAllocationData &importedAllocData);
     MOCKABLE_VIRTUAL void closeExternalHandle(uint64_t handle);

@@ -37,6 +37,7 @@ struct UnifiedMemoryProperties {
     AllocationType requestedAllocationType = AllocationType::unknown;
     bool isInternalAllocation = false;
     bool isExternalMemmapAllocation = false;
+    bool makeDeviceBufferLockable = false;
     uint32_t ipcHandleTypeFlags = 0;
 };
 

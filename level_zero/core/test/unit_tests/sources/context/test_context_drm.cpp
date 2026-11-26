@@ -7,6 +7,7 @@
 
 #include "shared/source/built_ins/sip.h"
 #include "shared/source/os_interface/linux/sys_calls.h"
+#include "shared/test/common/helpers/raii_product_helper.h"
 #include "shared/test/common/libult/linux/drm_mock.h"
 #include "shared/test/common/mocks/linux/mock_ioctl_helper.h"
 #include "shared/test/common/mocks/mock_command_stream_receiver.h"
@@ -15,6 +16,7 @@
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/mocks/mock_graphics_allocation.h"
 #include "shared/test/common/mocks/mock_memory_manager.h"
+#include "shared/test/common/mocks/mock_product_helper.h"
 #include "shared/test/common/mocks/mock_svm_manager.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
 #include "shared/test/common/test_macros/test.h"
@@ -273,5 +275,14 @@ TEST_F(ContextIsShareable, givenDriverHandleWhenCallingStaticIsIPCHandleSharingS
     res = contextImp->destroy();
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
+using ContextLockableMemoryForHostMapping = Test<DeviceFixture>;
+TEST_F(ContextLockableMemoryForHostMapping, whenCallingIsLockableMemoryRequiredForHostMappingThenL3FlushAfterPostSyncSupportIsReturned) {
+    RAIIProductHelperFactory<MockProductHelper> raii(*neoDevice->executionEnvironment->rootDeviceEnvironments[neoDevice->getRootDeviceIndex()]);
+    raii.mockProductHelper->isL3FlushAfterPostSyncSupportedResult = false;
+    EXPECT_FALSE(context->isLockableMemoryRequiredForHostMapping(neoDevice));
+    raii.mockProductHelper->isL3FlushAfterPostSyncSupportedResult = true;
+    EXPECT_TRUE(context->isLockableMemoryRequiredForHostMapping(neoDevice));
+}
+
 } // namespace ult
 } // namespace L0

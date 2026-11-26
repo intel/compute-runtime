@@ -10,6 +10,7 @@
 #include "shared/test/common/test_macros/mock_method_macros.h"
 
 #include "level_zero/core/source/context/context.h"
+#include "level_zero/core/source/device/device.h"
 #include "level_zero/core/test/unit_tests/mock.h"
 #include "level_zero/core/test/unit_tests/white_box.h"
 
@@ -165,6 +166,20 @@ struct ContextShareableMock : public L0::Context {
     bool isShareableMemory(const void *pNext, bool exportableMemory, NEO::Device *neoDevice, bool ipcSupportedAllocationByDefault) override {
         return true;
     }
+};
+
+struct ContextLockableMemoryForHostMappingMock : public L0::Context {
+    ContextLockableMemoryForHostMappingMock(L0::DriverHandle *driverHandle, L0::Device *device, bool lockableMemoryRequired)
+        : L0::Context(driverHandle), lockableMemoryRequired(lockableMemoryRequired) {
+        auto neoDevice = device->getNEODevice();
+        getDevices().emplace(neoDevice->getRootDeviceIndex(), device->toHandle());
+        rootDeviceIndices.pushUnique(neoDevice->getRootDeviceIndex());
+        deviceBitfields.emplace(neoDevice->getRootDeviceIndex(), neoDevice->getDeviceBitfield());
+    }
+    bool isLockableMemoryRequiredForHostMapping(NEO::Device *neoDevice) override {
+        return lockableMemoryRequired;
+    }
+    bool lockableMemoryRequired;
 };
 } // namespace ult
 } // namespace L0

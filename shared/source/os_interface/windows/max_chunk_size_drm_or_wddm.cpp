@@ -12,11 +12,11 @@ namespace NEO {
 
 const GfxMemoryAllocationMethod preferredAllocationMethod = GfxMemoryAllocationMethod::allocateByKmd;
 
-size_t WddmMemoryManager::getHugeGfxMemoryChunkSize(GfxMemoryAllocationMethod allocationMethod, bool isLocalMemory) const {
+size_t WddmMemoryManager::getHugeGfxMemoryChunkSize(GfxMemoryAllocationMethod allocationMethod, bool useLocalMemoryChunkSize) const {
     if (NEO::debugManager.flags.ForceWddmHugeChunkSizeMB.get() != -1) {
         return NEO::debugManager.flags.ForceWddmHugeChunkSizeMB.get() * MemoryConstants::megaByte;
     }
-    if (isLocalMemory) {
+    if (useLocalMemoryChunkSize) {
         return 256 * MemoryConstants::megaByte;
     }
     if (GfxMemoryAllocationMethod::allocateByKmd == allocationMethod) {

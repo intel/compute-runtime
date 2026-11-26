@@ -765,6 +765,30 @@ TEST_F(AllocUsmDeviceEnabledSinglePoolNoInitMemoryTest, givenUsmCompressionDisab
     context->destroy();
 }
 
+TEST_F(AllocUsmDeviceEnabledSinglePoolNoInitMemoryTest, givenUncompressedDeviceUsmPoolWhenAllocatingDeviceMemWithUncompressedHintThenAllocationIsPooledOnlyWhenLockableMemoryIsNotRequiredForHostMapping) {
+    NEO::debugManager.flags.RenderCompressedBuffersEnabled.set(1);
+    NEO::debugManager.flags.EnableUsmCompression.set(0);
+    initDriverImp();
+
+    auto devicePool = l0Devices[0]->getNEODevice()->getDeviceUsmMemAllocPoolFacade().getPool();
+    ASSERT_NE(nullptr, devicePool);
+    ASSERT_FALSE(devicePool->isCompressed().value_or(true));
+
+    ze_memory_compression_hints_ext_desc_t compressionHint = {ZE_STRUCTURE_TYPE_MEMORY_COMPRESSION_HINTS_EXT_DESC, nullptr, ZE_MEMORY_COMPRESSION_HINTS_EXT_FLAG_UNCOMPRESSED};
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    deviceDesc.pNext = &compressionHint;
+    for (const bool lockableMemoryRequired : {true, false}) {
+        ContextLockableMemoryForHostMappingMock lockableContext(driverHandle.get(), l0Devices[0], lockableMemoryRequired);
+        void *ptr = nullptr;
+        EXPECT_EQ(ZE_RESULT_SUCCESS, lockableContext.allocDeviceMem(l0Devices[0], &deviceDesc, 1u, 0u, &ptr));
+        EXPECT_NE(nullptr, ptr);
+        EXPECT_EQ(!lockableMemoryRequired, devicePool->isInPoolRange(ptr));
+        EXPECT_EQ(ZE_RESULT_SUCCESS, lockableContext.freeMem(ptr));
+    }
+
+    context->destroy();
+}
+
 TEST_F(AllocUsmDeviceEnabledSinglePoolMemoryTest, givenDeviceWhenCallingAllocDeviceMemWithVariousParametersThenUsePoolIfAllowed) {
     auto mockDeviceMemAllocPool = reinterpret_cast<MockUsmMemAllocPool *>(l0Devices[0]->getNEODevice()->getDeviceUsmMemAllocPoolFacade().getPool());
     ASSERT_NE(nullptr, mockDeviceMemAllocPool);
@@ -825,21 +849,21 @@ TEST_F(AllocUsmDeviceEnabledSinglePoolMemoryTest, givenDeviceWhenCallingAllocDev
     }
 
     {
-        void *ptrCompressedHint = nullptr;
+        void *ptrUncompressedHint = nullptr;
         ze_device_mem_alloc_desc_t deviceDesc = {};
         ze_memory_compression_hints_ext_desc_t externalMemoryDesc{};
         externalMemoryDesc.stype = ZE_STRUCTURE_TYPE_MEMORY_COMPRESSION_HINTS_EXT_DESC;
         externalMemoryDesc.flags = ZE_MEMORY_COMPRESSION_HINTS_EXT_FLAG_UNCOMPRESSED;
         deviceDesc.pNext = &externalMemoryDesc;
-        ze_result_t result = context->allocDeviceMem(l0Devices[0], &deviceDesc, 1u, 0u, &ptrCompressedHint);
+        ze_result_t result = context->allocDeviceMem(l0Devices[0], &deviceDesc, 1u, 0u, &ptrUncompressedHint);
         EXPECT_TRUE(mockDeviceMemAllocPool->isInitialized());
         EXPECT_EQ(ZE_RESULT_SUCCESS, result);
-        EXPECT_NE(nullptr, ptrCompressedHint);
-        const bool pooled = !mockDeviceMemAllocPool->isCompressed().value_or(false);
-        EXPECT_EQ(pooled, mockDeviceMemAllocPool->isInPoolRange(ptrCompressedHint));
+        EXPECT_NE(nullptr, ptrUncompressedHint);
+        const bool pooled = !context->isLockableMemoryRequiredForHostMapping(l0Devices[0]->getNEODevice()) && !mockDeviceMemAllocPool->isCompressed().value_or(false);
+        EXPECT_EQ(pooled, mockDeviceMemAllocPool->isInPoolRange(ptrUncompressedHint));
         EXPECT_EQ(pooled ? 1u : 0u, mockDeviceMemAllocPool->allocations.getNumAllocs());
-        EXPECT_EQ(pooled, poolAllocationData == driverHandle->svmAllocsManager->getSVMAlloc(ptrCompressedHint));
-        result = context->freeMem(ptrCompressedHint);
+        EXPECT_EQ(pooled, poolAllocationData == driverHandle->svmAllocsManager->getSVMAlloc(ptrUncompressedHint));
+        result = context->freeMem(ptrUncompressedHint);
         EXPECT_EQ(ZE_RESULT_SUCCESS, result);
         EXPECT_EQ(0u, mockDeviceMemAllocPool->allocations.getNumAllocs());
     }

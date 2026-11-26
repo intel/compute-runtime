@@ -8,6 +8,7 @@
 #include "shared/source/os_interface/linux/ipc_socket_server.h"
 #include "shared/source/os_interface/linux/sys_calls.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
+#include "shared/test/common/helpers/raii_product_helper.h"
 #include "shared/test/common/helpers/stream_capture.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/libult/linux/drm_mock.h"
@@ -16,6 +17,7 @@
 #include "shared/test/common/mocks/mock_driver_model.h"
 #include "shared/test/common/mocks/mock_graphics_allocation.h"
 #include "shared/test/common/mocks/mock_memory_manager.h"
+#include "shared/test/common/mocks/mock_product_helper.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
 #include "shared/test/common/test_macros/test.h"
 
@@ -2021,6 +2023,28 @@ TEST_F(GetMemHandlePtrTest, givenValidImportHandleFromReservedDataThenPidfdPathI
     EXPECT_EQ(1, static_cast<int>(NEO::SysCalls::pidfdopenCalled));
     EXPECT_EQ(reservedHandleData, reservedMock->lastReservedHandleData);
     EXPECT_EQ(device->getNEODevice()->getRootDeviceIndex(), reservedMock->lastRootDeviceIndex);
+}
+
+using ContextLockableMemoryForHostMapping = Test<DeviceFixture>;
+TEST_F(ContextLockableMemoryForHostMapping, whenCallingIsLockableMemoryRequiredForHostMappingThenTrueIsReturnedForWddmAndL3FlushAfterPostSyncSupportOtherwise) {
+    auto &rootDeviceEnvironment = *neoDevice->executionEnvironment->rootDeviceEnvironments[neoDevice->getRootDeviceIndex()];
+    RAIIProductHelperFactory<MockProductHelper> raii(rootDeviceEnvironment);
+    rootDeviceEnvironment.osInterface.reset();
+    raii.mockProductHelper->isL3FlushAfterPostSyncSupportedResult = false;
+    EXPECT_FALSE(context->isLockableMemoryRequiredForHostMapping(neoDevice));
+    raii.mockProductHelper->isL3FlushAfterPostSyncSupportedResult = true;
+    EXPECT_TRUE(context->isLockableMemoryRequiredForHostMapping(neoDevice));
+
+    rootDeviceEnvironment.osInterface.reset(new NEO::OSInterface());
+    rootDeviceEnvironment.osInterface->setDriverModel(std::make_unique<NEO::MockDriverModelDRM>());
+    raii.mockProductHelper->isL3FlushAfterPostSyncSupportedResult = false;
+    EXPECT_FALSE(context->isLockableMemoryRequiredForHostMapping(neoDevice));
+    raii.mockProductHelper->isL3FlushAfterPostSyncSupportedResult = true;
+    EXPECT_TRUE(context->isLockableMemoryRequiredForHostMapping(neoDevice));
+
+    rootDeviceEnvironment.osInterface->setDriverModel(std::make_unique<NEO::MockDriverModelWDDM>());
+    raii.mockProductHelper->isL3FlushAfterPostSyncSupportedResult = false;
+    EXPECT_TRUE(context->isLockableMemoryRequiredForHostMapping(neoDevice));
 }
 
 } // namespace ult

@@ -67,9 +67,9 @@ class MockWddmMemoryManager : public MemoryManagerCreate<WddmMemoryManager> {
     }
 
     size_t hugeGfxMemoryChunkSize = BaseClass::getHugeGfxMemoryChunkSize(preferredAllocationMethod, false);
-    size_t getHugeGfxMemoryChunkSize(GfxMemoryAllocationMethod allocationMethod, bool isLocalMemory) const override {
+    size_t getHugeGfxMemoryChunkSize(GfxMemoryAllocationMethod allocationMethod, bool useLocalMemoryChunkSize) const override {
         if (callBaseGetHugeGfxMemoryChunkSize) {
-            return BaseClass::getHugeGfxMemoryChunkSize(preferredAllocationMethod, isLocalMemory);
+            return BaseClass::getHugeGfxMemoryChunkSize(preferredAllocationMethod, useLocalMemoryChunkSize);
         }
         return hugeGfxMemoryChunkSize;
     }

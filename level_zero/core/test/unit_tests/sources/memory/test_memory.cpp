@@ -7923,6 +7923,105 @@ TEST_F(MemoryTest, givenDeviceMemoryAndFailedLockWhenCallingMapDeviceMemToHostTh
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
 }
 
+TEST_F(MemoryTest, givenNoCompressionHintWhenAllocatingDeviceMemThenDeviceBufferIsNotMadeLockable) {
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+
+    uint32_t validatedCount = 0u;
+    auto memoryManager = static_cast<MockMemoryManager *>(neoDevice->getMemoryManager());
+    memoryManager->validateAllocateProperties = [&validatedCount](const AllocationProperties &properties) -> void {
+        EXPECT_FALSE(properties.makeDeviceBufferLockable);
+        validatedCount++;
+    };
+
+    void *ptr = nullptr;
+    ze_result_t result = context->allocDeviceMem(device->toHandle(), &deviceDesc, MemoryConstants::pageSize, 1u, &ptr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_NE(nullptr, ptr);
+    EXPECT_EQ(1u, validatedCount);
+
+    memoryManager->validateAllocateProperties = [](const AllocationProperties &) -> void {};
+    context->freeMem(ptr);
+}
+
+TEST_F(MemoryTest, givenUncompressedHintAndLockableMemoryRequiredForHostMappingWhenAllocatingDeviceMemThenDeviceBufferIsMadeLockable) {
+    ContextLockableMemoryForHostMappingMock lockableContext(driverHandle.get(), device, true);
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    ze_memory_compression_hints_ext_desc_t compressionHint = {};
+    compressionHint.stype = ZE_STRUCTURE_TYPE_MEMORY_COMPRESSION_HINTS_EXT_DESC;
+    compressionHint.flags = ZE_MEMORY_COMPRESSION_HINTS_EXT_FLAG_UNCOMPRESSED;
+    deviceDesc.pNext = &compressionHint;
+
+    uint32_t validatedCount = 0u;
+    auto memoryManager = static_cast<MockMemoryManager *>(neoDevice->getMemoryManager());
+    memoryManager->validateAllocateProperties = [&validatedCount](const AllocationProperties &properties) -> void {
+        EXPECT_TRUE(properties.makeDeviceBufferLockable);
+        validatedCount++;
+    };
+
+    void *ptr = nullptr;
+    ze_result_t result = lockableContext.allocDeviceMem(device->toHandle(), &deviceDesc, MemoryConstants::pageSize, 1u, &ptr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_NE(nullptr, ptr);
+    EXPECT_EQ(1u, validatedCount);
+
+    memoryManager->validateAllocateProperties = [](const AllocationProperties &) -> void {};
+    lockableContext.freeMem(ptr);
+}
+
+TEST_F(MemoryTest, givenUncompressedHintAndLockableMemoryNotRequiredForHostMappingWhenAllocatingDeviceMemThenDeviceBufferIsNotMadeLockable) {
+    ContextLockableMemoryForHostMappingMock lockableContext(driverHandle.get(), device, false);
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    ze_memory_compression_hints_ext_desc_t compressionHint = {};
+    compressionHint.stype = ZE_STRUCTURE_TYPE_MEMORY_COMPRESSION_HINTS_EXT_DESC;
+    compressionHint.flags = ZE_MEMORY_COMPRESSION_HINTS_EXT_FLAG_UNCOMPRESSED;
+    deviceDesc.pNext = &compressionHint;
+
+    uint32_t validatedCount = 0u;
+    auto memoryManager = static_cast<MockMemoryManager *>(neoDevice->getMemoryManager());
+    memoryManager->validateAllocateProperties = [&validatedCount](const AllocationProperties &properties) -> void {
+        EXPECT_FALSE(properties.makeDeviceBufferLockable);
+        validatedCount++;
+    };
+
+    void *ptr = nullptr;
+    ze_result_t result = lockableContext.allocDeviceMem(device->toHandle(), &deviceDesc, MemoryConstants::pageSize, 1u, &ptr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_NE(nullptr, ptr);
+    EXPECT_EQ(1u, validatedCount);
+
+    memoryManager->validateAllocateProperties = [](const AllocationProperties &) -> void {};
+    lockableContext.freeMem(ptr);
+}
+
+TEST_F(MemoryTest, givenUncompressedHintAndExportDescriptorWhenAllocatingDeviceMemThenDeviceBufferIsNotMadeLockable) {
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    ze_memory_compression_hints_ext_desc_t compressionHint = {};
+    compressionHint.stype = ZE_STRUCTURE_TYPE_MEMORY_COMPRESSION_HINTS_EXT_DESC;
+    compressionHint.flags = ZE_MEMORY_COMPRESSION_HINTS_EXT_FLAG_UNCOMPRESSED;
+    ze_external_memory_export_desc_t exportDesc = {};
+    exportDesc.stype = ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_EXPORT_DESC;
+    exportDesc.flags = ZE_EXTERNAL_MEMORY_TYPE_FLAG_DMA_BUF;
+    exportDesc.pNext = &compressionHint;
+    deviceDesc.pNext = &exportDesc;
+
+    uint32_t validatedCount = 0u;
+    auto memoryManager = static_cast<MockMemoryManager *>(neoDevice->getMemoryManager());
+    memoryManager->validateAllocateProperties = [&validatedCount](const AllocationProperties &properties) -> void {
+        EXPECT_FALSE(properties.makeDeviceBufferLockable);
+        EXPECT_TRUE(properties.flags.shareable);
+        validatedCount++;
+    };
+
+    void *ptr = nullptr;
+    ze_result_t result = context->allocDeviceMem(device->toHandle(), &deviceDesc, MemoryConstants::pageSize, 1u, &ptr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_NE(nullptr, ptr);
+    EXPECT_EQ(1u, validatedCount);
+
+    memoryManager->validateAllocateProperties = [](const AllocationProperties &) -> void {};
+    context->freeMem(ptr);
+}
+
 struct AllocUsmPoolMemoryTest : public MemoryTest {
     void SetUp() override {
         NEO::debugManager.flags.EnableDeviceUsmAllocationPool.set(1);

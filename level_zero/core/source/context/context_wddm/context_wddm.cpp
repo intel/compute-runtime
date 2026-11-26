@@ -37,6 +37,10 @@ bool Context::isShareableMemory(const void *exportDesc, bool exportableMemory, N
     return false;
 }
 
+bool Context::isLockableMemoryRequiredForHostMapping(NEO::Device *neoDevice) {
+    return true;
+}
+
 void Context::closeExternalHandle(uint64_t) {
 }
 

@@ -735,6 +735,63 @@ TEST_F(SvmDeviceAllocationCacheTest, givenAllocationCacheEnabledWhenFreeingDevic
     EXPECT_EQ(nullptr, svmManager->usmDeviceAllocationsCache);
 }
 
+TEST_F(SvmDeviceAllocationCacheTest, givenNotLockableAllocationInCacheWhenLockableDeviceAllocationIsRequestedThenCachedAllocationIsNotReused) {
+    auto deviceFactory = std::make_unique<UltDeviceFactory>(1, 1);
+    DebugManagerStateRestore restore;
+    debugManager.flags.ExperimentalEnableDeviceAllocationCache.set(1);
+    auto device = deviceFactory->rootDevices[0];
+    auto svmManager = std::make_unique<MockSVMAllocsManager>(device->getMemoryManager());
+    device->usmReuseInfo.init(1 * MemoryConstants::gigaByte, UsmReuseInfo::notLimited);
+    svmManager->initUsmAllocationsCaches(*device);
+    ASSERT_NE(nullptr, svmManager->usmDeviceAllocationsCache);
+
+    auto unifiedMemoryProperties = createMemoryProperties(InternalMemoryType::deviceUnifiedMemory, device);
+    auto cachedAllocation = svmManager->createUnifiedMemoryAllocation(allocationSizeBasis, unifiedMemoryProperties);
+    ASSERT_NE(nullptr, cachedAllocation);
+    EXPECT_FALSE(svmManager->getSVMAlloc(cachedAllocation)->gpuAllocations.getDefaultGraphicsAllocation()->storageInfo.isLockable);
+    svmManager->freeSVMAlloc(cachedAllocation);
+    ASSERT_EQ(1u, svmManager->usmDeviceAllocationsCache->allocations.size());
+
+    unifiedMemoryProperties.makeDeviceBufferLockable = true;
+    auto lockableAllocation = svmManager->createUnifiedMemoryAllocation(allocationSizeBasis, unifiedMemoryProperties);
+    ASSERT_NE(nullptr, lockableAllocation);
+    EXPECT_NE(cachedAllocation, lockableAllocation);
+    EXPECT_EQ(1u, svmManager->usmDeviceAllocationsCache->allocations.size());
+
+    unifiedMemoryProperties.makeDeviceBufferLockable = false;
+    EXPECT_EQ(cachedAllocation, svmManager->createUnifiedMemoryAllocation(allocationSizeBasis, unifiedMemoryProperties));
+    EXPECT_EQ(0u, svmManager->usmDeviceAllocationsCache->allocations.size());
+
+    svmManager->freeSVMAlloc(lockableAllocation);
+    svmManager->freeSVMAlloc(cachedAllocation);
+    svmManager->cleanupUSMAllocCaches();
+}
+
+TEST_F(SvmDeviceAllocationCacheTest, givenLockableAllocationInCacheWhenLockableDeviceAllocationIsRequestedThenCachedAllocationIsReused) {
+    auto deviceFactory = std::make_unique<UltDeviceFactory>(1, 1);
+    DebugManagerStateRestore restore;
+    debugManager.flags.ExperimentalEnableDeviceAllocationCache.set(1);
+    auto device = deviceFactory->rootDevices[0];
+    auto svmManager = std::make_unique<MockSVMAllocsManager>(device->getMemoryManager());
+    device->usmReuseInfo.init(1 * MemoryConstants::gigaByte, UsmReuseInfo::notLimited);
+    svmManager->initUsmAllocationsCaches(*device);
+    ASSERT_NE(nullptr, svmManager->usmDeviceAllocationsCache);
+
+    auto unifiedMemoryProperties = createMemoryProperties(InternalMemoryType::deviceUnifiedMemory, device);
+    unifiedMemoryProperties.makeDeviceBufferLockable = true;
+    auto cachedAllocation = svmManager->createUnifiedMemoryAllocation(allocationSizeBasis, unifiedMemoryProperties);
+    ASSERT_NE(nullptr, cachedAllocation);
+    svmManager->getSVMAlloc(cachedAllocation)->gpuAllocations.getDefaultGraphicsAllocation()->storageInfo.isLockable = true;
+    svmManager->freeSVMAlloc(cachedAllocation);
+    ASSERT_EQ(1u, svmManager->usmDeviceAllocationsCache->allocations.size());
+
+    EXPECT_EQ(cachedAllocation, svmManager->createUnifiedMemoryAllocation(allocationSizeBasis, unifiedMemoryProperties));
+    EXPECT_EQ(0u, svmManager->usmDeviceAllocationsCache->allocations.size());
+
+    svmManager->freeSVMAlloc(cachedAllocation);
+    svmManager->cleanupUSMAllocCaches();
+}
+
 TEST_F(SvmDeviceAllocationCacheTest, givenAllocationCacheEnabledWhenFreeingSamePtrMultipleTimesThenNoError) {
     auto deviceFactory = std::make_unique<UltDeviceFactory>(1, 1);
     DebugManagerStateRestore restore;

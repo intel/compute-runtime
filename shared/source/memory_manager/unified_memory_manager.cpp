@@ -214,12 +214,17 @@ void *SVMAllocsManager::SvmAllocationCache::get(size_t size, const UnifiedMemory
             return !storageOwnerRootDeviceIndex ||
                    allocationIter->svmData->gpuAllocations.getDefaultGraphicsAllocation()->getRootDeviceIndex() == *storageOwnerRootDeviceIndex;
         };
+        auto isLockableWhenRequired = [&]() {
+            return !unifiedMemoryProperties.makeDeviceBufferLockable ||
+                   allocationIter->svmData->gpuAllocations.getDefaultGraphicsAllocation()->storageInfo.isLockable;
+        };
         if (allocationIter->svmData->device == unifiedMemoryProperties.device &&
             allocationIter->svmData->allocationFlagsProperty.allFlags == unifiedMemoryProperties.allocationFlags.allFlags &&
             allocationIter->svmData->allocationFlagsProperty.allAllocFlags == unifiedMemoryProperties.allocationFlags.allAllocFlags &&
             alignmentAllows(allocationIter->allocation, unifiedMemoryProperties.alignment) &&
             hasAllRootDeviceMappings() &&
             hasStorageOwner() &&
+            isLockableWhenRequired() &&
             false == isInUse(*allocationIter)) {
             {
                 auto &usmReuseInfo = getUsmReuseInfo(*allocationIter->svmData);
@@ -655,6 +660,7 @@ void *SVMAllocsManager::createUnifiedMemoryAllocation(size_t size,
     unifiedMemoryProperties.flags.resource48Bit = memoryProperties.allocationFlags.flags.resource48Bit;
     unifiedMemoryProperties.flags.readOnly = memoryProperties.allocationFlags.flags.readOnly;
     unifiedMemoryProperties.ipcHandleTypeFlags = memoryProperties.ipcHandleTypeFlags;
+    unifiedMemoryProperties.makeDeviceBufferLockable = memoryProperties.makeDeviceBufferLockable;
 
     if (memoryProperties.memoryType == InternalMemoryType::deviceUnifiedMemory) {
         unifiedMemoryProperties.flags.isHostInaccessibleAllocation = true;

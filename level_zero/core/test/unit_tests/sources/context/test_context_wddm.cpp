@@ -106,5 +106,10 @@ TEST_F(ContextStaticIpcTest, givenDriverHandleWhenCallingStaticIsIPCHandleSharin
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
+using ContextLockableMemoryForHostMapping = Test<DeviceFixture>;
+TEST_F(ContextLockableMemoryForHostMapping, whenCallingIsLockableMemoryRequiredForHostMappingThenTrueIsReturned) {
+    EXPECT_TRUE(context->isLockableMemoryRequiredForHostMapping(neoDevice));
+}
+
 } // namespace ult
 } // namespace L0

@@ -678,6 +678,32 @@ TEST_F(SVMLocalMemoryAllocatorTest, givenNonShareableHostUnifiedMemoryProperties
     svmManager->freeSVMAlloc(ptr);
 }
 
+TEST_F(SVMLocalMemoryAllocatorTest, givenMakeDeviceBufferLockableWhenCreatingDeviceUnifiedMemoryAllocationThenItIsPassedToAllocationProperties) {
+    std::unique_ptr<UltDeviceFactory> deviceFactory(new UltDeviceFactory(1, 2));
+    auto device = deviceFactory->rootDevices[0];
+    auto memoryManager = static_cast<MockMemoryManager *>(device->getMemoryManager());
+    auto svmManager = std::make_unique<MockSVMAllocsManager>(memoryManager);
+
+    for (const bool makeDeviceBufferLockable : {false, true}) {
+        UnifiedMemoryProperties unifiedMemoryProperties(InternalMemoryType::deviceUnifiedMemory, 1, rootDeviceIndices, deviceBitfields);
+        unifiedMemoryProperties.device = device;
+        unifiedMemoryProperties.makeDeviceBufferLockable = makeDeviceBufferLockable;
+
+        uint32_t validatedCount = 0u;
+        memoryManager->validateAllocateProperties = [&validatedCount, makeDeviceBufferLockable](const AllocationProperties &properties) {
+            EXPECT_EQ(makeDeviceBufferLockable, properties.makeDeviceBufferLockable);
+            validatedCount++;
+        };
+
+        auto ptr = svmManager->createUnifiedMemoryAllocation(MemoryConstants::pageSize, unifiedMemoryProperties);
+        ASSERT_NE(nullptr, ptr);
+        EXPECT_EQ(1u, validatedCount);
+
+        memoryManager->validateAllocateProperties = [](const AllocationProperties &) -> void {};
+        svmManager->freeSVMAlloc(ptr);
+    }
+}
+
 TEST_F(SVMLocalMemoryAllocatorTest, givenUncachedHostAllocationThenSetAllocationAsUncached) {
     std::unique_ptr<UltDeviceFactory> deviceFactory(new UltDeviceFactory(1, 2));
     auto device = deviceFactory->rootDevices[0];
