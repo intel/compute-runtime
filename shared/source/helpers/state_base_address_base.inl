@@ -100,6 +100,11 @@ void StateBaseAddressHelper<GfxFamily>::programStateBaseAddress(
         auto resourceUsage = CacheSettingsHelper::getGmmUsageType(AllocationType::internalHeap, debugManager.flags.DisableCachingForHeaps.get(), productHelper, *args.gmmHelper->getHardwareInfo());
 
         args.stateBaseAddressCmd->setInstructionMemoryObjectControlState(args.gmmHelper->getMOCS(resourceUsage));
+    } else if (args.heaplessModeEnabled) {
+        constexpr uint32_t mocsIndexUsingPageTableCachePolicy = 0u;
+        const auto instructionMocsIndex = debugManager.flags.OverrideHeaplessInstructionMocsIndex.getIfNotDefault(mocsIndexUsingPageTableCachePolicy);
+        args.stateBaseAddressCmd->setInstructionBaseAddressModifyEnable(true);
+        args.stateBaseAddressCmd->setInstructionMemoryObjectControlState(instructionMocsIndex << 1);
     }
 
     if (args.setGeneralStateBaseAddress) {
