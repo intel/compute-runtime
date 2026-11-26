@@ -22,7 +22,6 @@ OSTimeLinux::OSTimeLinux(OSInterface &osInterface, std::unique_ptr<DeviceTime> d
         this->maxGpuTimeStamp = 1ull << hwInfo->capabilityTable.timestampValidBits;
     }
 
-    resolutionFunc = &clock_getres;
     getTimeFunc = &clock_gettime;
     this->deviceTime = std::move(deviceTime);
 }
@@ -48,12 +47,14 @@ bool OSTime::getCpuTimeHost(uint64_t *timestamp) {
     return ret;
 }
 
-double OSTimeLinux::getHostTimerResolution() const {
+double OSTime::getCpuTimeHostResolution() {
     struct timespec ts{};
-    if (resolutionFunc(CLOCK_MONOTONIC_RAW, &ts)) {
-        return 0;
-    }
+    clock_getres(CLOCK_MONOTONIC_RAW, &ts);
     return static_cast<double>(ts.tv_nsec + ts.tv_sec * NSEC_PER_SEC);
+}
+
+double OSTimeLinux::getHostTimerResolution() const {
+    return getCpuTimeHostResolution();
 }
 
 uint64_t OSTimeLinux::getCpuRawTimestamp() {

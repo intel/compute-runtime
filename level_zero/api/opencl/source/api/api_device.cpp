@@ -151,6 +151,10 @@ cl_int CL_API_CALL clGetDeviceAndHostTimer(cl_device_id device,
         return tracingScope.exit(CL_OUT_OF_RESOURCES);
     }
 
+    if (*hostTimestamp == 0u) [[unlikely]] {
+        return tracingScope.exit(CL_INVALID_OPERATION);
+    }
+
     return tracingScope.exit(CL_SUCCESS);
 }
 
@@ -164,6 +168,10 @@ cl_int CL_API_CALL clGetHostTimer(cl_device_id device,
 
     if (!pDevice->getHostTimer(static_cast<uint64_t *>(hostTimestamp))) [[unlikely]] {
         return tracingScope.exit(CL_OUT_OF_RESOURCES);
+    }
+
+    if (*hostTimestamp == 0u) [[unlikely]] {
+        return tracingScope.exit(CL_INVALID_OPERATION);
     }
 
     return tracingScope.exit(CL_SUCCESS);

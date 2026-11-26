@@ -5,6 +5,8 @@
  *
  */
 
+#include "shared/test/common/mocks/mock_device.h"
+#include "shared/test/common/mocks/mock_ostime.h"
 #include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/api/opencl/source/cl_device/leo_cl_device.h"
@@ -167,6 +169,29 @@ TEST(GetHostTimerTests, givenNullDeviceWhenGetHostTimerThenReturnsCLInvalidDevic
 TEST(GetHostTimerTests, givenNullTimestampWhenGetHostTimerThenReturnsCLInvalidValue) {
     auto retVal = clGetHostTimer(nullptr, nullptr);
     EXPECT_EQ(CL_INVALID_VALUE, retVal);
+}
+
+using HostTimerTests = Test<OclFixture>;
+
+TEST_F(HostTimerTests, givenZeroHostTimestampWhenGettingTimersThenReturnsCLInvalidOperation) {
+    auto osTime = new MockOSTime();
+    osTime->cpuTimeResult = 0u;
+    static_cast<MockDeviceTime *>(osTime->deviceTime.get())->cpuTimeResult = 0u;
+    neoDevice->setOSTime(osTime);
+    cl_device_id device = platform->getDevices()[0].get();
+    cl_ulong deviceTs = 0;
+    cl_ulong hostTs = 0;
+    EXPECT_EQ(CL_INVALID_OPERATION, clGetDeviceAndHostTimer(device, &deviceTs, &hostTs));
+    EXPECT_EQ(CL_INVALID_OPERATION, clGetHostTimer(device, &hostTs));
+}
+
+TEST_F(HostTimerTests, givenNonZeroHostTimestampWhenGettingTimersThenReturnsCLSuccess) {
+    neoDevice->setOSTime(new MockOSTime());
+    cl_device_id device = platform->getDevices()[0].get();
+    cl_ulong deviceTs = 0;
+    cl_ulong hostTs = 0;
+    EXPECT_EQ(CL_SUCCESS, clGetDeviceAndHostTimer(device, &deviceTs, &hostTs));
+    EXPECT_EQ(CL_SUCCESS, clGetHostTimer(device, &hostTs));
 }
 
 } // namespace ult

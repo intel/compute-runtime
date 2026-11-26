@@ -86,6 +86,12 @@ TEST_F(OSTimeTbxTest, whenGettingCpuTimeThenHostTimeIsReturned) {
     EXPECT_NE(0u, cpuTime);
 }
 
+TEST_F(OSTimeTbxTest, whenGettingHostTimerResolutionThenNonZeroValueIsReturned) {
+    OSTimeTbx osTime(std::make_unique<DeviceTime>());
+
+    EXPECT_NE(0.0, osTime.getHostTimerResolution());
+}
+
 TEST_F(OSTimeTbxTest, whenGettingGpuCpuTimeThenGpuTimestampIsComposedFromLowAndHighDwordAndCpuTimeIsTakenFromOsTime) {
     DeviceTimeTbx deviceTime(aubManager, timestampMmioOffset);
     MockOSTimeWithCpuTime osTime(std::make_unique<DeviceTime>());

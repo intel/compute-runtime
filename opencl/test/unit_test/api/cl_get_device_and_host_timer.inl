@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2018-2024 Intel Corporation
+ * Copyright (C) 2018-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -109,6 +109,23 @@ TEST_F(ClGetDeviceAndHostTimerTest, GivenInvalidOSTimeWhenGettingDeviceAndHostTi
     delete mDev;
 }
 
+TEST_F(ClGetDeviceAndHostTimerTest, GivenZeroHostTimestampWhenGettingDeviceAndHostTimerThenInvalidOperationErrorIsReturned) {
+    cl_ulong deviceTimestamp = 0;
+    cl_ulong hostTimestamp = 0;
+
+    auto mDev = std::make_unique<MockClDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(nullptr));
+    auto osTime = new MockOSTime();
+    static_cast<MockDeviceTime *>(osTime->deviceTime.get())->cpuTimeResult = 0u;
+    mDev->setOSTime(osTime);
+
+    retVal = clGetDeviceAndHostTimer(
+        mDev.get(),
+        &deviceTimestamp,
+        &hostTimestamp);
+
+    EXPECT_EQ(CL_INVALID_OPERATION, retVal);
+}
+
 TEST_F(ClGetHostTimerTest, GivenNullDeviceWhenGettingHostTimerThenInvalidDeviceErrorIsReturned) {
     cl_ulong hostTimestamp = 0;
 
@@ -171,6 +188,21 @@ TEST_F(ClGetHostTimerTest, GivenInvalidOSTimeWhenGettingHostTimerThenOutOfResour
     EXPECT_EQ(retVal, CL_OUT_OF_RESOURCES);
 
     delete mDev;
+}
+
+TEST_F(ClGetHostTimerTest, GivenZeroHostTimestampWhenGettingHostTimerThenInvalidOperationErrorIsReturned) {
+    cl_ulong hostTimestamp = 0;
+
+    auto mDev = std::make_unique<MockClDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(nullptr));
+    auto osTime = new MockOSTime();
+    osTime->cpuTimeResult = 0u;
+    mDev->setOSTime(osTime);
+
+    retVal = clGetHostTimer(
+        mDev.get(),
+        &hostTimestamp);
+
+    EXPECT_EQ(CL_INVALID_OPERATION, retVal);
 }
 
 } // namespace ULT

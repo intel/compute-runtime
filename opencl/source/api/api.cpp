@@ -5798,6 +5798,10 @@ cl_int CL_API_CALL clGetDeviceAndHostTimer(cl_device_id device,
             retVal = CL_OUT_OF_RESOURCES;
             break;
         }
+        if (*hostTimestamp == 0u) {
+            retVal = CL_INVALID_OPERATION;
+            break;
+        }
     } while (false);
 
     TRACING_EXIT(ClGetDeviceAndHostTimer, &retVal);
@@ -5824,6 +5828,10 @@ cl_int CL_API_CALL clGetHostTimer(cl_device_id device,
         }
         if (!pDevice->getHostTimer(static_cast<uint64_t *>(hostTimestamp))) {
             retVal = CL_OUT_OF_RESOURCES;
+            break;
+        }
+        if (*hostTimestamp == 0u) {
+            retVal = CL_INVALID_OPERATION;
             break;
         }
     } while (false);

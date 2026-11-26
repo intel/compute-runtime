@@ -62,4 +62,8 @@ bool OSTimeTbx::getCpuTime(uint64_t *timeStamp) {
     return !getCpuTimeHost(timeStamp);
 }
 
+double OSTimeTbx::getHostTimerResolution() const {
+    return getCpuTimeHostResolution();
+}
+
 } // namespace NEO

@@ -33,15 +33,6 @@ int getTimeFuncTrue(clockid_t clkId, struct timespec *tp) throw() {
     return 0;
 }
 
-int resolutionFuncFalse(clockid_t clkId, struct timespec *res) throw() {
-    return -1;
-}
-int resolutionFuncTrue(clockid_t clkId, struct timespec *res) throw() {
-    res->tv_sec = 0;
-    res->tv_nsec = 5;
-    return 0;
-}
-
 using namespace NEO;
 struct DrmTimeTest : public ::testing::Test {
   public:
@@ -50,7 +41,6 @@ struct DrmTimeTest : public ::testing::Test {
         rootDeviceEnvironment.osInterface = std::make_unique<OSInterface>();
         rootDeviceEnvironment.osInterface->setDriverModel(std::make_unique<DrmMockTime>(mockFd, rootDeviceEnvironment));
         osTime = MockOSTimeLinux::create(*rootDeviceEnvironment.osInterface);
-        osTime->setResolutionFunc(resolutionFuncTrue);
         osTime->setGetTimeFunc(getTimeFuncTrue);
         osTime->setDeviceTimerResolution();
         deviceTime = osTime->getDeviceTime();
@@ -290,20 +280,16 @@ TEST_F(DrmTimeTest, givenGpuTimestampResolutionQueryWhenIoctlSuccedsThenCorrectR
     EXPECT_DOUBLE_EQ(result, 52.08333333333333);
 }
 
-TEST_F(DrmTimeTest, givenAlwaysFailingResolutionFuncWhenGetHostTimerResolutionIsCalledThenReturnsZero) {
-    osTime->setResolutionFunc(resolutionFuncFalse);
+TEST_F(DrmTimeTest, whenGetHostTimerResolutionIsCalledThenMonotonicRawClockResolutionIsReturned) {
+    struct timespec ts{};
+    ASSERT_EQ(0, clock_getres(CLOCK_MONOTONIC_RAW, &ts));
     auto retVal = osTime->getHostTimerResolution();
-    EXPECT_EQ(0, retVal);
+    EXPECT_EQ(static_cast<double>(ts.tv_nsec + ts.tv_sec * NSEC_PER_SEC), retVal);
 }
 
-TEST_F(DrmTimeTest, givenAlwaysPassingResolutionFuncWhenGetHostTimerResolutionIsCalledThenReturnsNonzero) {
-    osTime->setResolutionFunc(resolutionFuncTrue);
-    auto retVal = osTime->getHostTimerResolution();
-    EXPECT_EQ(5, retVal);
-}
-
-TEST_F(DrmTimeTest, givenAlwaysFailingResolutionFuncWhenGetCpuRawTimestampIsCalledThenReturnsZero) {
-    osTime->setResolutionFunc(resolutionFuncFalse);
+TEST_F(DrmTimeTest, givenZeroHostTimerResolutionWhenGetCpuRawTimestampIsCalledThenReturnsZero) {
+    osTime->callBaseGetHostTimerResolution = false;
+    osTime->hostTimerResolutionValue = 0.0;
     auto retVal = osTime->getCpuRawTimestamp();
     EXPECT_EQ(0ull, retVal);
 }
@@ -314,7 +300,9 @@ TEST_F(DrmTimeTest, givenAlwaysFailingGetTimeFuncWhenGetCpuRawTimestampIsCalledT
     EXPECT_EQ(0ull, retVal);
 }
 
-TEST_F(DrmTimeTest, givenAlwaysPassingResolutionFuncWhenGetCpuRawTimestampIsCalledThenReturnsNonzero) {
+TEST_F(DrmTimeTest, givenNonZeroHostTimerResolutionWhenGetCpuRawTimestampIsCalledThenReturnsNonzero) {
+    osTime->callBaseGetHostTimerResolution = false;
+    osTime->hostTimerResolutionValue = 5.0;
     actualTime = 4;
     auto retVal = osTime->getCpuRawTimestamp();
     EXPECT_EQ(1ull, retVal);
@@ -336,7 +324,6 @@ TEST_F(DrmTimeTest, whenGettingGpuTimeStampValueWithinIntervalThenReuseFromPrevi
     // Recreate mock to apply debug flag
     auto &rootDeviceEnvironment = *executionEnvironment.rootDeviceEnvironments[0];
     osTime = MockOSTimeLinux::create(*rootDeviceEnvironment.osInterface);
-    osTime->setResolutionFunc(resolutionFuncTrue);
     osTime->setGetTimeFunc(getTimeFuncTrue);
     osTime->setDeviceTimerResolution();
     auto deviceTime = osTime->getDeviceTime();
@@ -368,7 +355,6 @@ TEST_F(DrmTimeTest, whenGettingGpuTimeStampValueAfterIntervalThenCallToKmdAndAda
     // Recreate mock to apply debug flag
     auto &rootDeviceEnvironment = *executionEnvironment.rootDeviceEnvironments[0];
     osTime = MockOSTimeLinux::create(*rootDeviceEnvironment.osInterface);
-    osTime->setResolutionFunc(resolutionFuncTrue);
     osTime->setGetTimeFunc(getTimeFuncTrue);
     osTime->setDeviceTimerResolution();
     auto deviceTime = osTime->getDeviceTime();
@@ -444,7 +430,6 @@ TEST_F(DrmTimeTest, givenReusingTimestampsDisabledWhenGetGpuCpuTimeThenAlwaysCal
     // Recreate mock to apply debug flag
     auto &rootDeviceEnvironment = *executionEnvironment.rootDeviceEnvironments[0];
     osTime = MockOSTimeLinux::create(*rootDeviceEnvironment.osInterface);
-    osTime->setResolutionFunc(resolutionFuncTrue);
     osTime->setGetTimeFunc(getTimeFuncTrue);
     auto deviceTime = osTime->getDeviceTime();
     TimeStampData gpuCpuTime;

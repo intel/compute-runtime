@@ -35,6 +35,12 @@ bool OSTime::getCpuTimeHost(uint64_t *timeStamp) {
     return false;
 };
 
+double OSTime::getCpuTimeHostResolution() {
+    LARGE_INTEGER frequency;
+    QueryPerformanceFrequency(&frequency);
+    return static_cast<double>(NSEC_PER_SEC) / frequency.QuadPart;
+}
+
 std::unique_ptr<OSTime> OSTimeWin::create(OSInterface &osInterface) {
     return std::make_unique<OSTimeWin>(osInterface);
 }
@@ -51,11 +57,7 @@ OSTimeWin::OSTimeWin(OSInterface &osInterface) {
 }
 
 double OSTimeWin::getHostTimerResolution() const {
-    double retValue = 0;
-    if (frequency.QuadPart) {
-        retValue = 1e9 / frequency.QuadPart;
-    }
-    return retValue;
+    return getCpuTimeHostResolution();
 }
 
 uint64_t OSTimeWin::getCpuRawTimestamp() {

@@ -110,6 +110,7 @@ class OSTime {
     virtual uint64_t getCpuRawTimestamp();
 
     static double getDeviceTimerResolution();
+    static double getCpuTimeHostResolution();
 
     TimeQueryStatus getGpuCpuTime(TimeStampData *gpuCpuTime, bool forceKmdCall) {
         return deviceTime->getGpuCpuTime(gpuCpuTime, this, forceKmdCall);

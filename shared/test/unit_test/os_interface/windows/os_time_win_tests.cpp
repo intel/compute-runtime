@@ -147,20 +147,11 @@ TEST_F(OSTimeWinTest, given64BitGpuTimeStampWhenGpuTimeStampOverflowThenOverflow
     EXPECT_EQ(70ull, gpuCpuTime.gpuTimeStamp);
 }
 
-TEST_F(OSTimeWinTest, givenZeroFrequencyWhenGetHostTimerFuncIsCalledThenReturnsZero) {
-    LARGE_INTEGER frequency;
-    frequency.QuadPart = 0;
-    osTime->setFrequency(frequency);
+TEST_F(OSTimeWinTest, whenGetHostTimerFuncIsCalledThenPerformanceCounterResolutionIsReturned) {
+    LARGE_INTEGER frequency{};
+    QueryPerformanceFrequency(&frequency);
     auto retVal = osTime->getHostTimerResolution();
-    EXPECT_EQ(0, retVal);
-}
-
-TEST_F(OSTimeWinTest, givenNonZeroFrequencyWhenGetHostTimerFuncIsCalledThenReturnsNonZero) {
-    LARGE_INTEGER frequency;
-    frequency.QuadPart = NSEC_PER_SEC;
-    osTime->setFrequency(frequency);
-    auto retVal = osTime->getHostTimerResolution();
-    EXPECT_EQ(1.0, retVal);
+    EXPECT_EQ(static_cast<double>(NSEC_PER_SEC) / frequency.QuadPart, retVal);
 }
 
 TEST_F(OSTimeWinTest, givenOsTimeWinWhenGetCpuRawTimestampIsCalledThenReturnsNonZero) {

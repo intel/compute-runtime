@@ -36,6 +36,7 @@ class OSTimeTbx : public OSTime {
 
     using OSTime::OSTime;
     bool getCpuTime(uint64_t *timeStamp) override;
+    double getHostTimerResolution() const override;
 };
 
 } // namespace NEO
