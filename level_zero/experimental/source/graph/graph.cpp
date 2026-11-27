@@ -2088,7 +2088,7 @@ void ExecGraphBuilder::finalize(const GraphInstatiateSettings &settings) {
 
 ze_result_t ExecutableGraph::instantiateFrom(Graph &rootSrc, const GraphInstatiateSettings &settings) {
     this->src = &rootSrc;
-    this->patchPreambleBarrierSupported = L0::Device::fromHandle(rootSrc.getCaptureTargetDesc().hDevice)->getProductHelper().isGraphPatchPreambleBarrierSupported();
+    this->patchPreambleBarrierSupported = L0::Device::fromHandle(rootSrc.getCaptureTargetDesc().hDevice)->getL0GfxCoreHelper().isGraphPatchPreambleBarrierSupported(rootSrc.getPatchPreambleCrossSync());
     rootSrc.getInternalEvents().unbindInternalEvents();
     ExecGraphBuilder builder{rootSrc, *this};
     this->nodeCommands->resize(rootSrc.getGraphNodes().size());

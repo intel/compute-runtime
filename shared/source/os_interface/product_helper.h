@@ -241,7 +241,6 @@ class ProductHelper {
     virtual bool useAdditionalBlitProperties() const = 0;
     virtual bool isPostSyncRequiredForAllWalkers() const = 0;
     virtual bool isDualStreamCopyOffloadForRegularCmdListSupported() const = 0;
-    virtual bool isGraphPatchPreambleBarrierSupported() const = 0;
     virtual bool useAdditionalBlitProperties(const BlitProperties &blitProperties) const = 0;
     virtual bool isFlushBetweenBlitsRequired() const = 0;
     virtual bool isWriteSplitRequired(bool isDstSystemOrRemoteMemory) const = 0;

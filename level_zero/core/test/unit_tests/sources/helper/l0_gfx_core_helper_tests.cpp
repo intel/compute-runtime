@@ -67,6 +67,22 @@ HWTEST_F(L0GfxCoreHelperTest, givenL0GfxCoreHelperWhenAskingForCmdListWaitOnMemD
     EXPECT_EQ(expectedSize, l0GfxCoreHelper.getCmdListWaitOnMemoryDataSize());
 }
 
+HWTEST_F(L0GfxCoreHelperTest, givenPatchPreambleCrossSyncAndDebugFlagWhenAskingForGraphPatchPreambleBarrierSupportThenSupportedOnlyWithQwordInOrderCounterAndCrossSyncOrWhenForced) {
+    DebugManagerStateRestore restore;
+
+    MockExecutionEnvironment executionEnvironment;
+    auto &l0GfxCoreHelper = executionEnvironment.rootDeviceEnvironments[0]->getHelper<L0GfxCoreHelper>();
+
+    EXPECT_FALSE(l0GfxCoreHelper.isGraphPatchPreambleBarrierSupported(false));
+    EXPECT_EQ(FamilyType::isQwordInOrderCounter, l0GfxCoreHelper.isGraphPatchPreambleBarrierSupported(true));
+
+    NEO::debugManager.flags.OverrideGraphPatchPreambleBarrierSupport.set(0);
+    EXPECT_FALSE(l0GfxCoreHelper.isGraphPatchPreambleBarrierSupported(true));
+
+    NEO::debugManager.flags.OverrideGraphPatchPreambleBarrierSupport.set(1);
+    EXPECT_EQ(FamilyType::isQwordInOrderCounter, l0GfxCoreHelper.isGraphPatchPreambleBarrierSupported(false));
+}
+
 HWTEST2_F(L0GfxCoreHelperTest, givenL0GfxCoreHelperWhenAskingForUsmCompressionSupportThenReturnFalse, IsAtMostXeCore) {
     DebugManagerStateRestore restore;
 

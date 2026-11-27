@@ -108,6 +108,7 @@ class L0GfxCoreHelper : public NEO::ApiGfxCoreHelper {
     virtual ze_mutable_command_ext_flags_t getPlatformCmdListUpdateCapabilities() const = 0;
     virtual ze_record_replay_graph_ext_flags_t getPlatformRecordReplayGraphCapabilities() const = 0;
     virtual ze_mutable_graph_node_exp_flags_t getPlatformMutableGraphCapabilities() const = 0;
+    virtual bool isGraphPatchPreambleBarrierSupported(bool patchPreambleCrossSync) const = 0;
     virtual std::vector<std::pair<const char *, const char *>> getStallSamplingReportMetrics() const = 0;
     virtual void stallSumIpDataToTypedValues(uint64_t ip, void *sumIpData, std::vector<zet_typed_value_t> &ipDataValues) = 0;
     virtual bool stallIpDataMapUpdateFromData(const uint8_t *pRawIpData, std::map<uint64_t, void *> &stallSumIpDataMap) = 0;
@@ -171,6 +172,7 @@ class L0GfxCoreHelperHw : public L0GfxCoreHelper {
     ze_mutable_command_ext_flags_t getPlatformCmdListUpdateCapabilities() const override;
     ze_record_replay_graph_ext_flags_t getPlatformRecordReplayGraphCapabilities() const override;
     ze_mutable_graph_node_exp_flags_t getPlatformMutableGraphCapabilities() const override;
+    bool isGraphPatchPreambleBarrierSupported(bool patchPreambleCrossSync) const override;
     std::vector<std::pair<const char *, const char *>> getStallSamplingReportMetrics() const override;
     void stallSumIpDataToTypedValues(uint64_t ip, void *sumIpData, std::vector<zet_typed_value_t> &ipDataValues) override;
     bool stallIpDataMapUpdateFromData(const uint8_t *pRawIpData, std::map<uint64_t, void *> &stallSumIpDataMap) override;
