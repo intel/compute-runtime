@@ -16,6 +16,7 @@
 #include "gtest/gtest.h"
 
 #include <csignal>
+#include <setjmp.h>
 #include <sys/mman.h>
 
 using namespace NEO;
@@ -75,6 +76,11 @@ class MockFailPageFaultManager : public PageFaultManagerLinux {
         pageFaultHandlerWrapper(signal, info, context);
     }
 
+    static void jumpingPageFaultHandler(int signal, siginfo_t *info, void *context) {
+        jumpingHandlerCalls++;
+        siglongjmp(jumpingHandlerTarget, 1);
+    }
+
     static void mockPageFaultSimpleHandler(int signal) {
         simpleMockCalled = true;
     }
@@ -89,6 +95,7 @@ class MockFailPageFaultManager : public PageFaultManagerLinux {
         simpleMockCalled = false;
         simpleMockCalled2 = false;
         staticVerifyCalled = false;
+        jumpingHandlerCalls = 0;
     }
 
     static bool mockCalled;
@@ -96,6 +103,8 @@ class MockFailPageFaultManager : public PageFaultManagerLinux {
     static bool simpleMockCalled;
     static bool simpleMockCalled2;
     static bool staticVerifyCalled;
+    static int jumpingHandlerCalls;
+    static sigjmp_buf jumpingHandlerTarget;
     bool verifyCalled = false;
     int numPageFaultHandled = 0;
 };
@@ -105,6 +114,8 @@ bool MockFailPageFaultManager::mockCalled2 = false;
 bool MockFailPageFaultManager::simpleMockCalled = false;
 bool MockFailPageFaultManager::simpleMockCalled2 = false;
 bool MockFailPageFaultManager::staticVerifyCalled = false;
+int MockFailPageFaultManager::jumpingHandlerCalls = 0;
+sigjmp_buf MockFailPageFaultManager::jumpingHandlerTarget;
 
 TEST_F(PageFaultManagerLinuxTest, givenPageFaultThatNEOShouldNotHandleAndSigInfoFlagSetThenSaSigactionIsCalled) {
     struct sigaction previousHandler = {};
@@ -512,6 +523,44 @@ TEST_F(PageFaultManagerLinuxTest, givenPageFaultThatNEOShouldNotHandleWhenRegist
     EXPECT_TRUE(MockFailPageFaultManager::simpleMockCalled);
     EXPECT_FALSE(MockFailPageFaultManager::simpleMockCalled2);
     EXPECT_EQ(2ul, mockPageFaultManager->previousPageFaultHandlers.size());
+
+    mockPageFaultManager.reset();
+    sigaction(SIGSEGV, &previousHandler, nullptr);
+}
+
+TEST_F(PageFaultManagerLinuxTest, givenWrapperAsOnlyPreviousHandlerWhenCallingPreviousHandlerThenAbortIsCalled) {
+    struct sigaction previousHandler = {};
+    auto retVal = sigaction(SIGSEGV, nullptr, &previousHandler);
+    EXPECT_EQ(retVal, 0);
+
+    auto firstPageFaultManager = std::make_unique<MockFailPageFaultManager>();
+    auto secondPageFaultManager = std::make_unique<MockFailPageFaultManager>();
+
+    EXPECT_THROW(secondPageFaultManager->callPreviousHandler(SIGSEGV, nullptr, nullptr), std::exception);
+
+    secondPageFaultManager.reset();
+    firstPageFaultManager.reset();
+    sigaction(SIGSEGV, &previousHandler, nullptr);
+}
+
+TEST_F(PageFaultManagerLinuxTest, givenPreviousHandlerThatJumpsOutOfSignalHandlerWhenPageFaultIsRaisedTwiceThenPreviousHandlerIsCalledBothTimes) {
+    struct sigaction previousHandler = {};
+    struct sigaction mockHandler = {};
+    mockHandler.sa_flags = SA_SIGINFO;
+    mockHandler.sa_sigaction = MockFailPageFaultManager::jumpingPageFaultHandler;
+    auto retVal = sigaction(SIGSEGV, &mockHandler, &previousHandler);
+    EXPECT_EQ(retVal, 0);
+
+    auto mockPageFaultManager = std::make_unique<MockFailPageFaultManager>();
+
+    for (int i = 0; i < 2; i++) {
+        if (sigsetjmp(MockFailPageFaultManager::jumpingHandlerTarget, 1) == 0) {
+            std::raise(SIGSEGV);
+        }
+    }
+
+    EXPECT_EQ(2, MockFailPageFaultManager::jumpingHandlerCalls);
+    EXPECT_EQ(2, mockPageFaultManager->numPageFaultHandled);
 
     mockPageFaultManager.reset();
     sigaction(SIGSEGV, &previousHandler, nullptr);

@@ -17,6 +17,15 @@
 #include <sys/mman.h>
 
 namespace NEO {
+namespace {
+// Read only with more than one previous handler: the first access in a thread can allocate memory, which is not safe in a signal handler.
+constinit thread_local int handlerIndex = 0;
+
+bool isPageFaultHandlerWrapper(const struct sigaction &handler) {
+    return (handler.sa_flags & SA_SIGINFO) && handler.sa_sigaction == PageFaultManagerLinux::pageFaultHandlerWrapper;
+}
+} // namespace
+
 std::unique_ptr<CpuPageFaultManager> CpuPageFaultManager::create() {
     auto pageFaultManager = [&]() -> std::unique_ptr<CpuPageFaultManager> {
         if (debugManager.isTbxPageFaultManagerEnabled()) {
@@ -42,13 +51,10 @@ PageFaultManagerLinux::~PageFaultManagerLinux() {
     if (wasActivePageFaultManager && !previousHandlerRestored) {
         auto &previousPageFaultHandler = previousPageFaultHandlers[0];
 
-        auto previousHandlerIsWrapper = (previousPageFaultHandler.sa_flags & SA_SIGINFO) &&
-                                        previousPageFaultHandler.sa_sigaction == pageFaultHandlerWrapper;
-
         struct sigaction defaultPageFaultHandler = {};
         defaultPageFaultHandler.sa_handler = SIG_DFL;
 
-        auto retVal = sigaction(SIGSEGV, previousHandlerIsWrapper ? &defaultPageFaultHandler : &previousPageFaultHandler, nullptr);
+        auto retVal = sigaction(SIGSEGV, isPageFaultHandlerWrapper(previousPageFaultHandler) ? &defaultPageFaultHandler : &previousPageFaultHandler, nullptr);
         UNRECOVERABLE_IF(retVal != 0);
         previousPageFaultHandlers.clear();
     }
@@ -92,7 +98,8 @@ void PageFaultManagerLinux::pageFaultHandlerWrapper(int signal, siginfo_t *info,
         return;
     }
 
-    if (!pageFaultManager->verifyAndHandlePageFault(info->si_addr, pageFaultManager->handlerIndex == 0)) {
+    auto handlePageFault = pageFaultManager->previousPageFaultHandlers.size() == 1 || handlerIndex == 0;
+    if (!pageFaultManager->verifyAndHandlePageFault(info->si_addr, handlePageFault)) {
         pageFaultManager->callPreviousHandler(signal, info, context);
     }
 }
@@ -113,22 +120,30 @@ void PageFaultManagerLinux::protectCpuMemoryFromWrites(void *ptr, size_t size) {
 }
 
 void PageFaultManagerLinux::callPreviousHandler(int signal, siginfo_t *info, void *context) {
+    const auto handlersCount = static_cast<int>(previousPageFaultHandlers.size());
+    if (handlersCount == 1) {
+        UNRECOVERABLE_IF(isPageFaultHandlerWrapper(previousPageFaultHandlers[0]));
+        invokePreviousHandler(previousPageFaultHandlers[0], signal, info, context);
+        return;
+    }
+
     handlerIndex++;
-    UNRECOVERABLE_IF(handlerIndex <= 0 || handlerIndex > static_cast<int>(previousPageFaultHandlers.size()));
-    auto previousPageFaultHandler = previousPageFaultHandlers[previousPageFaultHandlers.size() - handlerIndex];
+    UNRECOVERABLE_IF(handlerIndex <= 0 || handlerIndex > handlersCount);
+    invokePreviousHandler(previousPageFaultHandlers[handlersCount - handlerIndex], signal, info, context);
+    handlerIndex--;
+}
+
+void PageFaultManagerLinux::invokePreviousHandler(struct sigaction previousPageFaultHandler, int signal, siginfo_t *info, void *context) {
     if (previousPageFaultHandler.sa_flags & SA_SIGINFO) {
         previousPageFaultHandler.sa_sigaction(signal, info, context);
-    } else {
-        if (previousPageFaultHandler.sa_handler == SIG_DFL) {
-            auto retVal = sigaction(SIGSEGV, &previousPageFaultHandler, nullptr);
-            UNRECOVERABLE_IF(retVal != 0);
-            previousHandlerRestored = true;
-            previousPageFaultHandlers.clear();
-        } else if (previousPageFaultHandler.sa_handler != SIG_IGN) {
-            previousPageFaultHandler.sa_handler(signal);
-        }
+    } else if (previousPageFaultHandler.sa_handler == SIG_DFL) {
+        auto retVal = sigaction(SIGSEGV, &previousPageFaultHandler, nullptr);
+        UNRECOVERABLE_IF(retVal != 0);
+        previousHandlerRestored = true;
+        previousPageFaultHandlers.clear();
+    } else if (previousPageFaultHandler.sa_handler != SIG_IGN) {
+        previousPageFaultHandler.sa_handler(signal);
     }
-    handlerIndex--;
 }
 
 void PageFaultManagerLinux::allowCPUMemoryEvictionImpl(bool evict, void *ptr, CommandStreamReceiver &csr, OSInterface *osInterface) {}
