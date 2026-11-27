@@ -98,11 +98,10 @@ TEST_F(HostPointerManagerTest, givenPointerRegisteredWhenSvmAllocationExistsThen
     void *testPtr = heapPointer;
 
     size_t usmSize = MemoryConstants::pageSize;
-    void *usmBuffer = hostDriverHandle->getMemoryManager()->allocateSystemMemory(usmSize, usmSize);
     NEO::GraphicsAllocation *usmAllocation = hostDriverHandle->getMemoryManager()->allocateGraphicsMemoryWithProperties(
-        {device->getRootDeviceIndex(), false, usmSize, NEO::AllocationType::bufferHostMemory, false, neoDevice->getDeviceBitfield()},
-        usmBuffer);
+        {device->getRootDeviceIndex(), true, usmSize, NEO::AllocationType::bufferHostMemory, false, neoDevice->getDeviceBitfield()});
     ASSERT_NE(nullptr, usmAllocation);
+    void *usmBuffer = usmAllocation->getUnderlyingBuffer();
 
     NEO::SvmAllocationData allocData(device->getRootDeviceIndex());
     allocData.gpuAllocations.addAllocation(usmAllocation);
@@ -123,16 +122,14 @@ TEST_F(HostPointerManagerTest, givenPointerRegisteredWhenSvmAllocationExistsThen
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
 
     hostDriverHandle->getMemoryManager()->freeGraphicsMemory(usmAllocation);
-    hostDriverHandle->getMemoryManager()->freeSystemMemory(usmBuffer);
 }
 
 TEST_F(HostPointerManagerTest, givenSvmAllocationExistsWhenGettingExistingAllocationThenRetrieveProperGpuAddress) {
     size_t usmSize = MemoryConstants::pageSize;
-    void *usmBuffer = hostDriverHandle->getMemoryManager()->allocateSystemMemory(usmSize, usmSize);
     NEO::GraphicsAllocation *usmAllocation = hostDriverHandle->getMemoryManager()->allocateGraphicsMemoryWithProperties(
-        {device->getRootDeviceIndex(), false, usmSize, NEO::AllocationType::bufferHostMemory, false, neoDevice->getDeviceBitfield()},
-        usmBuffer);
+        {device->getRootDeviceIndex(), true, usmSize, NEO::AllocationType::bufferHostMemory, false, neoDevice->getDeviceBitfield()});
     ASSERT_NE(nullptr, usmAllocation);
+    void *usmBuffer = usmAllocation->getUnderlyingBuffer();
 
     NEO::SvmAllocationData allocData(device->getRootDeviceIndex());
     allocData.gpuAllocations.addAllocation(usmAllocation);
@@ -162,7 +159,6 @@ TEST_F(HostPointerManagerTest, givenSvmAllocationExistsWhenGettingExistingAlloca
     EXPECT_EQ(reinterpret_cast<uintptr_t>(offsetUsmBuffer), gpuAddress);
 
     hostDriverHandle->getMemoryManager()->freeGraphicsMemory(usmAllocation);
-    hostDriverHandle->getMemoryManager()->freeSystemMemory(usmBuffer);
 }
 
 TEST_F(HostPointerManagerTest, WhenSizeIsZeroThenExpectInvalidArgument) {

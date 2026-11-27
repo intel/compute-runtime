@@ -115,6 +115,8 @@ HWTEST_F(CommandListCreateTests, givenCommandListWhenAppendWriteGlobalTimestampC
         .dualStreamCopyOffloadOperation = false,
     };
     commandList->appendWriteGlobalTimestamp(dstptr, nullptr, 0, nullptr, waitEventsParameters);
+    auto timestampAllocation = CommandList::whiteboxCast(commandList.get())->getAllocationFromHostPtrMap(dstptr, sizeof(uint64_t), false);
+    ASSERT_NE(nullptr, timestampAllocation);
 
     GenCmdList cmdList;
     ASSERT_TRUE(FamilyType::Parse::parseCommandBuffer(
@@ -130,7 +132,7 @@ HWTEST_F(CommandListCreateTests, givenCommandListWhenAppendWriteGlobalTimestampC
         if (cmd->getPostSyncOperation() == POST_SYNC_OPERATION::POST_SYNC_OPERATION_WRITE_TIMESTAMP) {
             EXPECT_TRUE(cmd->getCommandStreamerStallEnable());
             EXPECT_FALSE(cmd->getDcFlushEnable());
-            EXPECT_EQ(timestampAddress, NEO::UnitTestHelper<FamilyType>::getPipeControlPostSyncAddress(*cmd));
+            EXPECT_EQ(timestampAllocation->getGpuAddress(), NEO::UnitTestHelper<FamilyType>::getPipeControlPostSyncAddress(*cmd));
             foundTimestampPipeControl = true;
         }
     }
@@ -146,7 +148,6 @@ HWTEST_F(CommandListCreateTests, givenMovedDstptrWhenAppendWriteGlobalTimestampC
 
     uint64_t timestampAddress = 0x123456785500;
     uint64_t *dstptr = reinterpret_cast<uint64_t *>(timestampAddress) + 1;
-    uint64_t expectedTimestampAddress = timestampAddress + sizeof(uint64_t);
     const auto commandStreamOffset = commandContainer.getCommandStream()->getUsed();
     CmdListWaitEventParameters waitEventsParameters = {
         .outWaitCmds = nullptr,
@@ -157,6 +158,8 @@ HWTEST_F(CommandListCreateTests, givenMovedDstptrWhenAppendWriteGlobalTimestampC
         .dualStreamCopyOffloadOperation = false,
     };
     commandList->appendWriteGlobalTimestamp(dstptr, nullptr, 0, nullptr, waitEventsParameters);
+    auto timestampAllocation = CommandList::whiteboxCast(commandList.get())->getAllocationFromHostPtrMap(dstptr, sizeof(uint64_t), false);
+    ASSERT_NE(nullptr, timestampAllocation);
 
     GenCmdList cmdList;
     ASSERT_TRUE(FamilyType::Parse::parseCommandBuffer(
@@ -172,7 +175,7 @@ HWTEST_F(CommandListCreateTests, givenMovedDstptrWhenAppendWriteGlobalTimestampC
         if (cmd->getPostSyncOperation() == POST_SYNC_OPERATION::POST_SYNC_OPERATION_WRITE_TIMESTAMP) {
             EXPECT_TRUE(cmd->getCommandStreamerStallEnable());
             EXPECT_FALSE(cmd->getDcFlushEnable());
-            EXPECT_EQ(expectedTimestampAddress, NEO::UnitTestHelper<FamilyType>::getPipeControlPostSyncAddress(*cmd));
+            EXPECT_EQ(timestampAllocation->getGpuAddress(), NEO::UnitTestHelper<FamilyType>::getPipeControlPostSyncAddress(*cmd));
             foundTimestampPipeControl = true;
         }
     }
@@ -193,11 +196,13 @@ HWTEST_F(CommandListCreateTests, givenCommandListWhenAppendWriteGlobalTimestampC
         .dualStreamCopyOffloadOperation = false,
     };
     commandList->appendWriteGlobalTimestamp(dstptr, nullptr, 0, nullptr, waitEventsParameters);
+    auto timestampAllocation = CommandList::whiteboxCast(commandList.get())->getAllocationFromHostPtrMap(dstptr, sizeof(uint64_t), false);
+    ASSERT_NE(nullptr, timestampAllocation);
 
     auto &commandContainer = commandList->getCmdContainer();
     auto &residencyContainer = commandContainer.getResidencyContainer();
-    const bool addressIsInContainer = std::any_of(residencyContainer.begin(), residencyContainer.end(), [timestampAddress](NEO::GraphicsAllocation *alloc) {
-        return alloc->getGpuAddress() == timestampAddress;
+    const bool addressIsInContainer = std::any_of(residencyContainer.begin(), residencyContainer.end(), [timestampAllocation](NEO::GraphicsAllocation *alloc) {
+        return alloc == timestampAllocation;
     });
     EXPECT_TRUE(addressIsInContainer);
 }

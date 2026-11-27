@@ -518,13 +518,13 @@ HWTEST_F(EnqueueSvmTest, givenSrcHostPtrWhenEnqueueSVMMemcpyThenEnqueuWriteBuffe
 
     auto tempAlloc = MockAllocationsList::whiteboxCast(myCmdQ.getGpgpuCommandStreamReceiver().getTemporaryAllocations()).peekFront();
     EXPECT_EQ(1u, MockAllocationsList::whiteboxCast(myCmdQ.getGpgpuCommandStreamReceiver().getTemporaryAllocations()).peekSize());
-    EXPECT_EQ(pSrcSVM, reinterpret_cast<void *>(tempAlloc->getGpuAddress()));
+    EXPECT_EQ(pSrcSVM, tempAlloc->getUnderlyingBuffer());
 
     auto srcAddress = myCmdQ.kernelParams.srcPtr;
     auto srcOffset = myCmdQ.kernelParams.srcOffset.x;
     auto dstAddress = myCmdQ.kernelParams.dstPtr;
     auto dstOffset = myCmdQ.kernelParams.dstOffset.x;
-    EXPECT_EQ(alignDown(pSrcSVM, 4), srcAddress);
+    EXPECT_EQ(alignDown(reinterpret_cast<void *>(tempAlloc->getGpuAddress()), 4), srcAddress);
     EXPECT_EQ(ptrDiff(pSrcSVM, alignDown(pSrcSVM, 4)), srcOffset);
     EXPECT_EQ(alignDown(pDstSVM, 4), dstAddress);
     EXPECT_EQ(ptrDiff(pDstSVM, alignDown(pDstSVM, 4)), dstOffset);
@@ -553,7 +553,7 @@ HWTEST_F(EnqueueSvmTest, givenDstHostPtrWhenEnqueueSVMMemcpyThenEnqueuReadBuffer
     auto tempAlloc = MockAllocationsList::whiteboxCast(myCmdQ.getGpgpuCommandStreamReceiver().getTemporaryAllocations()).peekFront();
 
     EXPECT_EQ(1u, MockAllocationsList::whiteboxCast(myCmdQ.getGpgpuCommandStreamReceiver().getTemporaryAllocations()).peekSize());
-    EXPECT_EQ(pDstSVM, reinterpret_cast<void *>(tempAlloc->getGpuAddress()));
+    EXPECT_EQ(pDstSVM, tempAlloc->getUnderlyingBuffer());
 
     auto srcAddress = myCmdQ.kernelParams.srcPtr;
     auto srcOffset = myCmdQ.kernelParams.srcOffset.x;
@@ -561,7 +561,7 @@ HWTEST_F(EnqueueSvmTest, givenDstHostPtrWhenEnqueueSVMMemcpyThenEnqueuReadBuffer
     auto dstOffset = myCmdQ.kernelParams.dstOffset.x;
     EXPECT_EQ(alignDown(pSrcSVM, 4), srcAddress);
     EXPECT_EQ(ptrDiff(pSrcSVM, alignDown(pSrcSVM, 4)), srcOffset);
-    EXPECT_EQ(alignDown(pDstSVM, 4), dstAddress);
+    EXPECT_EQ(alignDown(reinterpret_cast<void *>(tempAlloc->getGpuAddress()), 4), dstAddress);
     EXPECT_EQ(ptrDiff(pDstSVM, alignDown(pDstSVM, 4)), dstOffset);
 }
 
@@ -634,16 +634,16 @@ HWTEST_F(EnqueueSvmTest, givenDstHostPtrAndSrcHostPtrWhenEnqueueNonBlockingSVMMe
 
     auto tempAlloc = MockAllocationsList::whiteboxCast(myCmdQ.getGpgpuCommandStreamReceiver().getTemporaryAllocations()).peekFront();
     EXPECT_EQ(2u, MockAllocationsList::whiteboxCast(myCmdQ.getGpgpuCommandStreamReceiver().getTemporaryAllocations()).peekSize());
-    EXPECT_EQ(pSrcSVM, reinterpret_cast<void *>(tempAlloc->getGpuAddress()));
-    EXPECT_EQ(pDstSVM, reinterpret_cast<void *>(MockAllocationsList::whiteboxCast(myCmdQ.getGpgpuCommandStreamReceiver().getTemporaryAllocations()).peekAt(1)->getGpuAddress()));
+    EXPECT_EQ(pSrcSVM, tempAlloc->getUnderlyingBuffer());
+    EXPECT_EQ(pDstSVM, MockAllocationsList::whiteboxCast(myCmdQ.getGpgpuCommandStreamReceiver().getTemporaryAllocations()).peekAt(1)->getUnderlyingBuffer());
 
     auto srcAddress = myCmdQ.kernelParams.srcPtr;
     auto srcOffset = myCmdQ.kernelParams.srcOffset.x;
     auto dstAddress = myCmdQ.kernelParams.dstPtr;
     auto dstOffset = myCmdQ.kernelParams.dstOffset.x;
-    EXPECT_EQ(alignDown(pSrcSVM, 4), srcAddress);
+    EXPECT_EQ(alignDown(reinterpret_cast<void *>(tempAlloc->getGpuAddress()), 4), srcAddress);
     EXPECT_EQ(ptrDiff(pSrcSVM, alignDown(pSrcSVM, 4)), srcOffset);
-    EXPECT_EQ(alignDown(pDstSVM, 4), dstAddress);
+    EXPECT_EQ(alignDown(reinterpret_cast<void *>(MockAllocationsList::whiteboxCast(myCmdQ.getGpgpuCommandStreamReceiver().getTemporaryAllocations()).peekAt(1)->getGpuAddress()), 4), dstAddress);
     EXPECT_EQ(ptrDiff(pDstSVM, alignDown(pDstSVM, 4)), dstOffset);
 }
 
@@ -673,9 +673,11 @@ HWTEST_F(EnqueueSvmTest, givenDstHostPtrAndSrcHostPtrWhenEnqueueBlockingSVMMemcp
     auto srcOffset = myCmdQ.kernelParams.srcOffset.x;
     auto dstAddress = myCmdQ.kernelParams.dstPtr;
     auto dstOffset = myCmdQ.kernelParams.dstOffset.x;
-    EXPECT_EQ(alignDown(pSrcSVM, 4), srcAddress);
+    EXPECT_NE(0u, myCmdQ.srcSvmAllocationGpuAddressAtEnqueue);
+    EXPECT_NE(0u, myCmdQ.dstSvmAllocationGpuAddressAtEnqueue);
+    EXPECT_EQ(alignDown(reinterpret_cast<void *>(myCmdQ.srcSvmAllocationGpuAddressAtEnqueue), 4), srcAddress);
     EXPECT_EQ(ptrDiff(pSrcSVM, alignDown(pSrcSVM, 4)), srcOffset);
-    EXPECT_EQ(alignDown(pDstSVM, 4), dstAddress);
+    EXPECT_EQ(alignDown(reinterpret_cast<void *>(myCmdQ.dstSvmAllocationGpuAddressAtEnqueue), 4), dstAddress);
     EXPECT_EQ(ptrDiff(pDstSVM, alignDown(pDstSVM, 4)), dstOffset);
 }
 
@@ -3082,7 +3084,7 @@ HWTEST_F(EnqueueSvmTest, givenSrcSystemPtrAndSharedSystemNotEnabledWhenEnqueueSV
 
     auto tempAlloc = MockAllocationsList::whiteboxCast(myCmdQ.getGpgpuCommandStreamReceiver().getTemporaryAllocations()).peekFront();
     EXPECT_NE(nullptr, tempAlloc);
-    EXPECT_EQ(pSrcSVM, reinterpret_cast<void *>(tempAlloc->getGpuAddress()));
+    EXPECT_EQ(pSrcSVM, tempAlloc->getUnderlyingBuffer());
 }
 
 HWTEST_F(EnqueueSvmTest, givenSrcSystemPtrWithSharedSystemEnabledWhenEnqueueSVMMemcpyThenEventCommandTypeIsCorrect) {

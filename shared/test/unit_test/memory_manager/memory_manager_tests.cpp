@@ -2001,6 +2001,68 @@ TEST(OsAgnosticMemoryManager, givenDefaultMemoryManagerWhenItIsCreatedAndGfxPart
     EXPECT_FALSE(memoryManager.isInitialized());
 }
 
+class GfxPartitionRecordingReservationSizes : public MockGfxPartition {
+  public:
+    bool init(uint64_t gpuAddressSpace, size_t cpuAddressRangeSizeToReserve, uint32_t rootDeviceIndex, size_t numRootDevices, bool useExternalFrontWindowPool, uint64_t systemMemorySize, uint64_t gfxTop, const ProductHelper *productHelper) override {
+        requestedReservationSizes.push_back(cpuAddressRangeSizeToReserve);
+        return static_cast<uint64_t>(cpuAddressRangeSizeToReserve) <= maxReservationSizeToSucceed;
+    }
+
+    std::vector<size_t> requestedReservationSizes;
+    uint64_t maxReservationSizeToSucceed = std::numeric_limits<uint64_t>::max();
+};
+
+TEST(OsAgnosticMemoryManager, givenLargeCpuAddressRangeReservationSucceedsWhenInitializingThenOnlyLargeReservationIsRequested) {
+    if (is32bit) {
+        GTEST_SKIP();
+    }
+    MockExecutionEnvironment executionEnvironment(defaultHwInfo.get());
+    MockMemoryManager memoryManager(executionEnvironment);
+    auto gfxPartition = new GfxPartitionRecordingReservationSizes();
+    memoryManager.gfxPartitions[0].reset(gfxPartition);
+
+    memoryManager.initialize(false);
+
+    EXPECT_TRUE(memoryManager.isInitialized());
+    ASSERT_EQ(1u, gfxPartition->requestedReservationSizes.size());
+    EXPECT_EQ(OsAgnosticMemoryManager::heap32ReservationSize + OsAgnosticMemoryManager::standardHeapsCount * OsAgnosticMemoryManager::extendedStandardHeapReservationSize, gfxPartition->requestedReservationSizes[0]);
+}
+
+TEST(OsAgnosticMemoryManager, givenLargeCpuAddressRangeReservationFailsWhenInitializingThenDefaultReservationIsUsed) {
+    if (is32bit) {
+        GTEST_SKIP();
+    }
+    MockExecutionEnvironment executionEnvironment(defaultHwInfo.get());
+    MockMemoryManager memoryManager(executionEnvironment);
+
+    for (auto aubUsage : {false, true}) {
+        auto gfxPartition = new GfxPartitionRecordingReservationSizes();
+        gfxPartition->maxReservationSizeToSucceed = 100 * MemoryConstants::gigaByte;
+        memoryManager.gfxPartitions[0].reset(gfxPartition);
+
+        memoryManager.initialize(aubUsage);
+
+        EXPECT_TRUE(memoryManager.isInitialized());
+        ASSERT_EQ(2u, gfxPartition->requestedReservationSizes.size());
+        EXPECT_EQ(OsAgnosticMemoryManager::heap32ReservationSize + OsAgnosticMemoryManager::standardHeapsCount * OsAgnosticMemoryManager::extendedStandardHeapReservationSize, gfxPartition->requestedReservationSizes[0]);
+        auto fallbackStandardHeapReservationSize = aubUsage ? OsAgnosticMemoryManager::aubStandardHeapReservationSize : OsAgnosticMemoryManager::defaultStandardHeapReservationSize;
+        EXPECT_EQ(OsAgnosticMemoryManager::heap32ReservationSize + OsAgnosticMemoryManager::defaultReservedStandardHeapsCount * fallbackStandardHeapReservationSize, gfxPartition->requestedReservationSizes[1]);
+    }
+}
+
+TEST(OsAgnosticMemoryManager, givenAllCpuAddressRangeReservationsFailWhenInitializingThenBothSizesAreTriedAndManagerIsNotInitialized) {
+    MockExecutionEnvironment executionEnvironment(defaultHwInfo.get());
+    MockMemoryManager memoryManager(executionEnvironment);
+    auto gfxPartition = new GfxPartitionRecordingReservationSizes();
+    gfxPartition->maxReservationSizeToSucceed = 0;
+    memoryManager.gfxPartitions[0].reset(gfxPartition);
+
+    memoryManager.initialize(false);
+
+    EXPECT_FALSE(memoryManager.isInitialized());
+    EXPECT_EQ(2u, gfxPartition->requestedReservationSizes.size());
+}
+
 TEST(OsAgnosticMemoryManager, givenMultipleRootDevicesWhenUpdateLatestContextIdForRootDeviceThenRootDeviceIndexToContextIdUpdateProperly) {
     class TestedOsAgnosticMemoryManager : public OsAgnosticMemoryManager {
       public:
@@ -2745,9 +2807,102 @@ TEST(OsAgnosticMemoryManager, givenOsAgnosticMemoryManagerWhenAllocateGraphicsMe
     EXPECT_NE(nullptr, allocation);
     EXPECT_EQ(13u, allocation->getUnderlyingBufferSize());
     EXPECT_EQ(1u, allocation->getAllocationOffset());
+    EXPECT_EQ(allocationData.hostPtr, allocation->getUnderlyingBuffer());
+    EXPECT_EQ(castToUint64(allocationData.hostPtr), executionEnvironment.rootDeviceEnvironments[0]->getGmmHelper()->decanonize(allocation->getGpuAddress()));
+    EXPECT_EQ(0u, static_cast<MemoryAllocation *>(allocation)->sizeToFree);
 
     memoryManager.freeGraphicsMemory(allocation);
 }
+
+TEST(OsAgnosticMemoryManager, givenAllocationMemorySharedWithSimulatorWhenAllocateGraphicsMemoryForNonSvmHostPtrIsCalledThenPrivateGpuRangeFromStandardHeapIsUsedAsGpuAddress) {
+    MockExecutionEnvironment executionEnvironment(defaultHwInfo.get());
+    MockMemoryManager memoryManager(executionEnvironment);
+    auto mockAubCenter = new MockAubCenter(*executionEnvironment.rootDeviceEnvironments[0], false, "", CommandStreamReceiverType::tbx);
+    mockAubCenter->aubStreamMode = aub_stream::mode::tbxShm4;
+    executionEnvironment.rootDeviceEnvironments[0]->aubCenter.reset(mockAubCenter);
+    auto gmmHelper = executionEnvironment.rootDeviceEnvironments[0]->getGmmHelper();
+    auto gfxPartition = memoryManager.getGfxPartition(0);
+    AllocationData allocationData;
+    allocationData.size = MemoryConstants::pageSize;
+    allocationData.hostPtr = reinterpret_cast<const void *>(0x5001);
+
+    auto allocation = static_cast<MemoryAllocation *>(memoryManager.allocateGraphicsMemoryForNonSvmHostPtr(allocationData));
+    ASSERT_NE(nullptr, allocation);
+
+    auto gpuRangeStart = gmmHelper->decanonize(allocation->getGpuAddressWithoutOffset());
+    EXPECT_NE(reinterpret_cast<uint64_t>(alignDown(allocationData.hostPtr, MemoryConstants::pageSize)), gpuRangeStart);
+    EXPECT_LE(gfxPartition->getHeapBase(HeapIndex::heapStandard), gpuRangeStart);
+    EXPECT_GT(gfxPartition->getHeapLimit(HeapIndex::heapStandard), gpuRangeStart);
+    EXPECT_LE(2 * MemoryConstants::pageSize, allocation->sizeToFree);
+    EXPECT_EQ(allocationData.hostPtr, allocation->getUnderlyingBuffer());
+    EXPECT_EQ(gpuRangeStart + 1u, gmmHelper->decanonize(allocation->getGpuAddress()));
+
+    memoryManager.freeGraphicsMemory(allocation);
+}
+
+TEST(OsAgnosticMemoryManager, givenAllocationMemorySharedWithSimulatorAndTwoHostPtrsSharingPageWhenAllocateGraphicsMemoryForNonSvmHostPtrIsCalledThenGpuRangesDoNotOverlap) {
+    MockExecutionEnvironment executionEnvironment(defaultHwInfo.get());
+    MockMemoryManager memoryManager(executionEnvironment);
+    auto mockAubCenter = new MockAubCenter(*executionEnvironment.rootDeviceEnvironments[0], false, "", CommandStreamReceiverType::tbx);
+    mockAubCenter->aubStreamMode = aub_stream::mode::tbxShm4;
+    executionEnvironment.rootDeviceEnvironments[0]->aubCenter.reset(mockAubCenter);
+    AllocationData firstAllocationData;
+    firstAllocationData.size = 16;
+    firstAllocationData.hostPtr = reinterpret_cast<const void *>(0x5000);
+    AllocationData secondAllocationData;
+    secondAllocationData.size = 16;
+    secondAllocationData.hostPtr = reinterpret_cast<const void *>(0x5010);
+
+    auto firstAllocation = static_cast<MemoryAllocation *>(memoryManager.allocateGraphicsMemoryForNonSvmHostPtr(firstAllocationData));
+    auto secondAllocation = static_cast<MemoryAllocation *>(memoryManager.allocateGraphicsMemoryForNonSvmHostPtr(secondAllocationData));
+    ASSERT_NE(nullptr, firstAllocation);
+    ASSERT_NE(nullptr, secondAllocation);
+
+    auto firstGpuRangeStart = firstAllocation->getGpuAddressWithoutOffset();
+    auto secondGpuRangeStart = secondAllocation->getGpuAddressWithoutOffset();
+    EXPECT_TRUE(firstGpuRangeStart + firstAllocation->sizeToFree <= secondGpuRangeStart ||
+                secondGpuRangeStart + secondAllocation->sizeToFree <= firstGpuRangeStart);
+
+    memoryManager.freeGraphicsMemory(firstAllocation);
+    memoryManager.freeGraphicsMemory(secondAllocation);
+}
+
+TEST(OsAgnosticMemoryManager, givenAllocationMemorySharedWithSimulatorAndNonSvmHostPtrAllocationWhenFreeingThenPrivateGpuRangeIsReleased) {
+    MockExecutionEnvironment executionEnvironment(defaultHwInfo.get());
+    MockMemoryManager memoryManager(executionEnvironment);
+    auto mockAubCenter = new MockAubCenter(*executionEnvironment.rootDeviceEnvironments[0], false, "", CommandStreamReceiverType::tbx);
+    mockAubCenter->aubStreamMode = aub_stream::mode::tbxShm4;
+    executionEnvironment.rootDeviceEnvironments[0]->aubCenter.reset(mockAubCenter);
+    AllocationData allocationData;
+    allocationData.size = 13;
+    allocationData.hostPtr = reinterpret_cast<const void *>(0x5001);
+
+    auto allocation = memoryManager.allocateGraphicsMemoryForNonSvmHostPtr(allocationData);
+    ASSERT_NE(nullptr, allocation);
+
+    auto gfxPartition = new MockGfxPartition();
+    NonCopyableVariableBackup<std::unique_ptr<GfxPartition>> gfxPartitionBackup(&memoryManager.gfxPartitions[0], std::unique_ptr<GfxPartition>(gfxPartition));
+
+    memoryManager.freeGraphicsMemory(allocation);
+    EXPECT_EQ(1u, gfxPartition->freeGpuAddressRangeCalled);
+}
+
+TEST(OsAgnosticMemoryManager, givenAllocationMemorySharedWithSimulatorAndStandardHeapExhaustedWhenAllocateGraphicsMemoryForNonSvmHostPtrIsCalledThenNullptrIsReturned) {
+    MockExecutionEnvironment executionEnvironment(defaultHwInfo.get());
+    MockMemoryManager memoryManager(executionEnvironment);
+    auto mockAubCenter = new MockAubCenter(*executionEnvironment.rootDeviceEnvironments[0], false, "", CommandStreamReceiverType::tbx);
+    mockAubCenter->aubStreamMode = aub_stream::mode::tbxShm4;
+    executionEnvironment.rootDeviceEnvironments[0]->aubCenter.reset(mockAubCenter);
+    auto gfxPartition = new MockGfxPartition();
+    gfxPartition->initHeap(HeapIndex::heapStandard, MemoryConstants::pageSize64k, MemoryConstants::pageSize, MemoryConstants::pageSize);
+    memoryManager.gfxPartitions[0].reset(gfxPartition);
+    AllocationData allocationData;
+    allocationData.size = MemoryConstants::pageSize;
+    allocationData.hostPtr = reinterpret_cast<const void *>(0x5001);
+
+    EXPECT_EQ(nullptr, memoryManager.allocateGraphicsMemoryForNonSvmHostPtr(allocationData));
+}
+
 TEST(OsAgnosticMemoryManager, givenDisabledHostPtrTrackingWhenAllocateGraphicsMemoryForHostPtrIsCalledThenAllocationWithoutFragmentsIsCreated) {
     if (is32bit) {
         GTEST_SKIP();
@@ -2767,7 +2922,7 @@ TEST(OsAgnosticMemoryManager, givenDisabledHostPtrTrackingWhenAllocateGraphicsMe
     memoryManager.freeGraphicsMemory(allocation);
 }
 
-TEST(OsAgnosticMemoryManager, givenFreeMemoryEnabledAndNonExternalHostPtrAllocationWhenGraphicsAllocationIsDestroyedThenFreeMemoryOnAubManagerShouldBeCalled) {
+TEST(OsAgnosticMemoryManager, givenFreeMemoryEnabledWhenGraphicsAllocationIsDestroyedThenFreeMemoryOnAubManagerIsCalledUnlessExternalHostPtrSharesHostGpuVa) {
     DebugManagerStateRestore dbgRestore;
     debugManager.flags.EnableFreeMemory.set(true);
     MockExecutionEnvironment executionEnvironment;
@@ -2806,6 +2961,22 @@ TEST(OsAgnosticMemoryManager, givenFreeMemoryEnabledAndNonExternalHostPtrAllocat
         memoryManager.freeGraphicsMemory(gfxAllocation);
         EXPECT_FALSE(mockManager->freeMemoryCalled);
         EXPECT_EQ(0u, mockManager->freedGfxAddress);
+    }
+
+    mockAubCenter->aubStreamMode = aub_stream::mode::tbxShm4;
+    memoryManager.setForceNonSvmForExternalHostPtr(true);
+
+    {
+        MockAllocationProperties properties{0, MemoryConstants::pageSize};
+        properties.allocationType = AllocationType::externalHostPtr;
+
+        auto gfxAllocation = memoryManager.allocateGraphicsMemoryWithProperties(properties);
+        EXPECT_FALSE(mockManager->freeMemoryCalled);
+        auto decanonizedGpuAddress = gmmHelper->decanonize(gfxAllocation->getGpuAddress());
+
+        memoryManager.freeGraphicsMemory(gfxAllocation);
+        EXPECT_TRUE(mockManager->freeMemoryCalled);
+        EXPECT_EQ(decanonizedGpuAddress, mockManager->freedGfxAddress);
     }
 }
 

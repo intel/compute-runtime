@@ -30,6 +30,11 @@
 #include "shared/source/memory_manager/residency.h"
 #include "shared/source/os_interface/os_context.h"
 #include "shared/source/os_interface/product_helper.h"
+
+#include <algorithm>
+#include <array>
+#include <limits>
+
 namespace NEO {
 struct OsHandleOsAgnostic : OsHandle {
 };
@@ -50,8 +55,10 @@ OsAgnosticMemoryManager::OsAgnosticMemoryManager(bool aubUsage, ExecutionEnviron
 }
 
 void OsAgnosticMemoryManager::initialize(bool aubUsage) {
-    // 4 x sizeof(Heap32) + 2 x sizeof(Standard/Standard64k)
-    size_t reservedCpuAddressRangeSize = (4 * 4 + 2 * (aubUsage ? 32 : 4)) * MemoryConstants::gigaByte;
+    const auto fallbackStandardHeapReservationSize = aubUsage ? aubStandardHeapReservationSize : defaultStandardHeapReservationSize;
+    const std::array<uint64_t, 2> reservedCpuAddressRangeSizes = {
+        heap32ReservationSize + standardHeapsCount * extendedStandardHeapReservationSize,
+        heap32ReservationSize + defaultReservedStandardHeapsCount * fallbackStandardHeapReservationSize};
 
     for (uint32_t rootDeviceIndex = 0; rootDeviceIndex < gfxPartitions.size(); ++rootDeviceIndex) {
         auto hwInfo = executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->getHardwareInfo();
@@ -61,7 +68,11 @@ void OsAgnosticMemoryManager::initialize(bool aubUsage) {
         this->localMemorySupported.push_back(gfxCoreHelper.getEnableLocalMemory(*hwInfo));
         auto gpuAddressSpace = executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->getHardwareInfo()->capabilityTable.gpuAddressSpace;
         auto gfxTop = gpuAddressSpace + 1;
-        if (!getGfxPartition(rootDeviceIndex)->init(gpuAddressSpace, reservedCpuAddressRangeSize, rootDeviceIndex, gfxPartitions.size(), heapAssigners[rootDeviceIndex]->apiAllowExternalHeapForSshAndDsh, OsAgnosticMemoryManager::getSystemSharedMemory(rootDeviceIndex), gfxTop, &productHelper)) {
+        auto partitionInitialized = std::any_of(reservedCpuAddressRangeSizes.begin(), reservedCpuAddressRangeSizes.end(), [&](uint64_t reservedCpuAddressRangeSize) {
+            auto sizeToReserve = static_cast<size_t>(std::min<uint64_t>(reservedCpuAddressRangeSize, std::numeric_limits<size_t>::max()));
+            return getGfxPartition(rootDeviceIndex)->init(gpuAddressSpace, sizeToReserve, rootDeviceIndex, gfxPartitions.size(), heapAssigners[rootDeviceIndex]->apiAllowExternalHeapForSshAndDsh, OsAgnosticMemoryManager::getSystemSharedMemory(rootDeviceIndex), gfxTop, &productHelper);
+        });
+        if (!partitionInitialized) {
             initialized = false;
             return;
         }
@@ -197,10 +208,21 @@ GraphicsAllocation *OsAgnosticMemoryManager::allocateGraphicsMemoryForNonSvmHost
     auto alignedPtr = alignDown(allocationData.hostPtr, MemoryConstants::pageSize);
     auto offsetInPage = ptrDiff(allocationData.hostPtr, alignedPtr);
 
+    uint64_t gpuAddress = reinterpret_cast<uint64_t>(alignedPtr);
+    size_t gpuRangeSize = 0u;
+    if (isAllocationMemorySharedWithSimulator(allocationData.rootDeviceIndex)) {
+        gpuRangeSize = alignSizeWholePage(allocationData.hostPtr, allocationData.size);
+        gpuAddress = getGfxPartition(allocationData.rootDeviceIndex)->heapAllocate(HeapIndex::heapStandard, gpuRangeSize);
+        if (!gpuAddress) {
+            return nullptr;
+        }
+    }
+
     auto memoryAllocation = createMemoryAllocation(allocationData.type, nullptr, const_cast<void *>(allocationData.hostPtr),
-                                                   reinterpret_cast<uint64_t>(alignedPtr), allocationData.size, counter.fetch_add(1),
+                                                   gpuAddress, allocationData.size, counter.fetch_add(1),
                                                    MemoryPool::system4KBPages, allocationData.rootDeviceIndex, false);
 
+    memoryAllocation->sizeToFree = gpuRangeSize;
     memoryAllocation->setAllocationOffset(offsetInPage);
     const auto &rootDeviceEnvironment = *this->executionEnvironment.rootDeviceEnvironments[allocationData.rootDeviceIndex];
     const auto usageType = CacheSettingsHelper::getGmmUsageTypeForUserPtr(allocationData.flags.flushL3, allocationData.hostPtr, allocationData.size, *rootDeviceEnvironment.getHardwareInfo(), rootDeviceEnvironment.getReleaseHelper());
@@ -386,7 +408,8 @@ void OsAgnosticMemoryManager::freeGraphicsMemoryImpl(GraphicsAllocation *gfxAllo
 
     if (executionEnvironment.rootDeviceEnvironments.size() > rootDeviceIndex) {
         auto aubCenter = executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->aubCenter.get();
-        if (aubCenter && aubCenter->getAubManager() && debugManager.flags.EnableFreeMemory.get() && gfxAllocation->getAllocationType() != AllocationType::externalHostPtr) {
+        const bool sharesGpuVaWithOtherHostPtrAllocations = gfxAllocation->getAllocationType() == AllocationType::externalHostPtr && sizeToFree == 0u;
+        if (aubCenter && aubCenter->getAubManager() && debugManager.flags.EnableFreeMemory.get() && !sharesGpuVaWithOtherHostPtrAllocations) {
             freeMemoryInAubManager(*aubCenter, rootDeviceIndex, getGmmHelper(rootDeviceIndex)->decanonize(gfxAllocation->getGpuAddress()), gfxAllocation->getUnderlyingBufferSize());
         }
     }
@@ -449,9 +472,13 @@ void OsAgnosticMemoryManager::freeMemoryInAubManager(AubCenter &aubCenter, uint3
     setNewResourceBoundOnRegisteredEngines(rootDeviceIndex);
 }
 
-size_t OsAgnosticMemoryManager::getMinimalSystemMemoryAlignment(uint32_t rootDeviceIndex) const {
+bool OsAgnosticMemoryManager::isAllocationMemorySharedWithSimulator(uint32_t rootDeviceIndex) const {
     auto aubCenter = executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->aubCenter.get();
-    if (aubCenter && aubCenter->isAllocationMemorySharedWithSimulator()) {
+    return aubCenter && aubCenter->isAllocationMemorySharedWithSimulator();
+}
+
+size_t OsAgnosticMemoryManager::getMinimalSystemMemoryAlignment(uint32_t rootDeviceIndex) const {
+    if (isAllocationMemorySharedWithSimulator(rootDeviceIndex)) {
         return MemoryConstants::pageSize64k;
     }
     return MemoryConstants::pageSize;

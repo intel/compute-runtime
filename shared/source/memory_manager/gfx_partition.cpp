@@ -279,7 +279,7 @@ bool GfxPartition::init(uint64_t gpuAddressSpace, size_t cpuAddressRangeSizeToRe
                 }
             }
             gfxBase = reinterpret_cast<uint64_t>(reservedCpuAddressRangeForNonSvmHeaps.alignedPtr);
-            gfxTop = gfxBase + cpuAddressRangeSizeToReserve;
+            gfxTop = gfxBase + reservedCpuAddressRangeForNonSvmHeaps.sizeToReserve;
             heapInit(HeapIndex::heapSvm, 0ull, gpuAddressSpace + 1);
         } else {
             if (!initAdditionalRange(cpuVirtualAddressSize, gpuAddressSpace, gfxBase, gfxTop, rootDeviceIndex, systemMemorySize, numRootDevices, productHelper)) {

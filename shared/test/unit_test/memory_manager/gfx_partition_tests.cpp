@@ -292,6 +292,28 @@ TEST(GfxPartitionTest, given47bitGpuAddressSpaceWhenInitializingMultipleGfxParti
     EXPECT_EQ(1u, static_cast<MockOsMemory *>(gfxPartitions[0]->osMemory.get())->getReserveCount());
 }
 
+TEST(GfxPartitionTest, given47bitGpuAddressSpaceAndSharedReservationWhenNextPartitionRequestsLargerSizeThenHeapsStayInsideReservedRange) {
+    if (is32bit) {
+        GTEST_SKIP();
+    }
+
+    uint64_t gfxTop = maxNBitValue(47) + 1;
+    OSMemory::ReservedCpuAddressRange reservedCpuAddressRange;
+    MockGfxPartition firstGfxPartition(reservedCpuAddressRange);
+    firstGfxPartition.osMemory.reset(new MockOsMemory);
+    ASSERT_TRUE(firstGfxPartition.init(maxNBitValue(47), reservedCpuAddressRangeSize, 0, 2, false, 0u, gfxTop, nullptr));
+
+    MockGfxPartition secondGfxPartition(reservedCpuAddressRange);
+    secondGfxPartition.osMemory.reset(new MockOsMemory);
+    ASSERT_TRUE(secondGfxPartition.init(maxNBitValue(47), 4 * reservedCpuAddressRangeSize, 1, 2, false, 0u, gfxTop, nullptr));
+
+    auto reservedRangeEnd = castToUint64(reservedCpuAddressRange.alignedPtr) + reservedCpuAddressRange.sizeToReserve;
+    EXPECT_EQ(reservedCpuAddressRangeSize, reservedCpuAddressRange.sizeToReserve);
+    EXPECT_GE(reservedRangeEnd, secondGfxPartition.getHeapLimit(HeapIndex::heapStandard) + 1);
+    EXPECT_GE(reservedRangeEnd, secondGfxPartition.getHeapLimit(HeapIndex::heapStandard64KB) + 1);
+    EXPECT_GE(reservedRangeEnd, secondGfxPartition.getHeapLimit(HeapIndex::heapStandard2MB) + 1);
+}
+
 TEST(GfxPartitionTest, GivenFullRange47BitSvmAndReservedCpuRangeSizeIsZeroThenGfxPartitionIsNotInitialized) {
     if (is32bit) {
         GTEST_SKIP();

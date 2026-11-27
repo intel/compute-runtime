@@ -1332,7 +1332,7 @@ HWTEST2_PRODUCT_F(AppendMemoryCopyTests, givenCopyCommandListImmediateWithDummyB
     cmdList.cmdQImmediate = queue.get();
     cmdList.initialize(device, NEO::EngineGroupType::copy, 0u);
 
-    constexpr size_t allocSize = 4096;
+    constexpr size_t allocSize = MemoryConstants::pageSize64k;
     void *buffer = nullptr;
     ze_host_mem_alloc_desc_t hostDesc = {};
     auto result = context->allocHostMem(&hostDesc, allocSize, allocSize, &buffer);
@@ -1391,7 +1391,7 @@ HWTEST2_PRODUCT_F(AppendMemoryCopyTests, givenCopyCommandListWithDummyBlitWaWhen
     MockCommandListCoreFamily<FamilyType::gfxCoreFamily> cmdList;
     cmdList.initialize(device, NEO::EngineGroupType::copy, 0u);
 
-    constexpr size_t allocSize = 4096;
+    constexpr size_t allocSize = MemoryConstants::pageSize64k;
     void *buffer = nullptr;
     ze_host_mem_alloc_desc_t hostDesc = {};
     auto result = context->allocHostMem(&hostDesc, allocSize, allocSize, &buffer);

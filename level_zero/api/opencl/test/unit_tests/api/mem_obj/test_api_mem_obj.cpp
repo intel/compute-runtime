@@ -1333,12 +1333,12 @@ TEST_F(LeoZeroCopyUseHostPtrTest, givenHostBufferMemoryAndAlignedHostPtrWhenCrea
     auto buffer = createBufferFromHostPtr(hostPtr, bufferSize);
     ASSERT_NE(nullptr, buffer);
 
-    EXPECT_EQ(hostPtr, buffer->getUsmPtr());
+    EXPECT_EQ(hostPtr, svmManager->getSVMAlloc(buffer->getUsmPtr())->gpuAllocations.getDefaultGraphicsAllocation()->getUnderlyingBuffer());
     EXPECT_EQ(hostPtr, buffer->getCpuPtr());
     EXPECT_FALSE(buffer->getUsesSvm());
     EXPECT_FALSE(capturingCmdList.appendMemoryCopyArgs.wasCalled());
 
-    auto allocData = svmManager->getSVMAlloc(hostPtr);
+    auto allocData = svmManager->getSVMAlloc(buffer->getUsmPtr());
     ASSERT_NE(nullptr, allocData);
     EXPECT_EQ(reinterpret_cast<uintptr_t>(hostPtr), allocData->allocationFlagsProperty.hostptr);
 
@@ -1351,7 +1351,7 @@ TEST_F(LeoZeroCopyUseHostPtrTest, givenForceHostMemoryOnDiscreteDeviceWhenCreati
     auto buffer = createBufferFromHostPtr(hostPtr, bufferSize, CL_MEM_FORCE_HOST_MEMORY_INTEL);
     ASSERT_NE(nullptr, buffer);
 
-    EXPECT_EQ(hostPtr, buffer->getUsmPtr());
+    EXPECT_EQ(hostPtr, svmManager->getSVMAlloc(buffer->getUsmPtr())->gpuAllocations.getDefaultGraphicsAllocation()->getUnderlyingBuffer());
     EXPECT_FALSE(capturingCmdList.appendMemoryCopyArgs.wasCalled());
 
     EXPECT_EQ(CL_SUCCESS, clReleaseMemObject(buffer));
@@ -1520,12 +1520,12 @@ TEST_F(LeoBufferMemoryTest, givenIntegratedDeviceAndDefaultLeoBufferMemoryAndAli
     auto buffer = createBufferFromHostPtr(hostPtr, bufferSize);
     ASSERT_NE(nullptr, buffer);
 
-    EXPECT_EQ(hostPtr, buffer->getUsmPtr());
+    EXPECT_EQ(hostPtr, svmManager->getSVMAlloc(buffer->getUsmPtr())->gpuAllocations.getDefaultGraphicsAllocation()->getUnderlyingBuffer());
     EXPECT_EQ(hostPtr, buffer->getCpuPtr());
     EXPECT_FALSE(buffer->getUsesSvm());
     EXPECT_FALSE(capturingCmdList.appendMemoryCopyArgs.wasCalled());
 
-    auto allocData = svmManager->getSVMAlloc(hostPtr);
+    auto allocData = svmManager->getSVMAlloc(buffer->getUsmPtr());
     ASSERT_NE(nullptr, allocData);
     EXPECT_EQ(InternalMemoryType::hostUnifiedMemory, allocData->memoryType);
     EXPECT_EQ(reinterpret_cast<uintptr_t>(hostPtr), allocData->allocationFlagsProperty.hostptr);

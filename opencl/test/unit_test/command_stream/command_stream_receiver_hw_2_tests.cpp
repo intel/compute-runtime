@@ -1185,7 +1185,7 @@ HWTEST_F(BcsTests, givenBufferWhenBlitOperationCalledThenProgramCorrectGpuAddres
 
             auto bltCmd = genCmdCast<typename FamilyType::XY_COPY_BLT *>(*cmdIterator);
             ASSERT_NE(nullptr, bltCmd);
-            EXPECT_EQ(reinterpret_cast<uint64_t>(ptrOffset(hostPtr, hostPtrOffset)), bltCmd->getSourceBaseAddress());
+            EXPECT_EQ(ptrOffset(blitProperties.srcGpuAddress, hostPtrOffset), bltCmd->getSourceBaseAddress());
             EXPECT_EQ(graphicsAllocation1->getGpuAddress() + subBuffer1Offset, bltCmd->getDestinationBaseAddress());
         }
         {
@@ -1208,7 +1208,7 @@ HWTEST_F(BcsTests, givenBufferWhenBlitOperationCalledThenProgramCorrectGpuAddres
 
             auto bltCmd = genCmdCast<typename FamilyType::XY_COPY_BLT *>(*cmdIterator);
             ASSERT_NE(nullptr, bltCmd);
-            EXPECT_EQ(reinterpret_cast<uint64_t>(ptrOffset(hostPtr, hostPtrOffset)), bltCmd->getDestinationBaseAddress());
+            EXPECT_EQ(ptrOffset(blitProperties.dstGpuAddress, hostPtrOffset), bltCmd->getDestinationBaseAddress());
             EXPECT_EQ(graphicsAllocation1->getGpuAddress() + subBuffer1Offset, bltCmd->getSourceBaseAddress());
         }
 
@@ -1637,7 +1637,7 @@ HWTEST_F(BcsTests, givenBufferWithOffsetWhenBlitOperationCalledThenProgramCorrec
 
                 auto bltCmd = genCmdCast<typename FamilyType::XY_COPY_BLT *>(*cmdIterator);
                 EXPECT_NE(nullptr, bltCmd);
-                EXPECT_EQ(reinterpret_cast<uint64_t>(hostPtr), bltCmd->getSourceBaseAddress());
+                EXPECT_EQ(blitProperties.srcGpuAddress, bltCmd->getSourceBaseAddress());
                 EXPECT_EQ(ptrOffset(graphicsAllocation1->getGpuAddress(), buffer1Offset), bltCmd->getDestinationBaseAddress());
             }
             {
@@ -1659,7 +1659,7 @@ HWTEST_F(BcsTests, givenBufferWithOffsetWhenBlitOperationCalledThenProgramCorrec
 
                 auto bltCmd = genCmdCast<typename FamilyType::XY_COPY_BLT *>(*cmdIterator);
                 EXPECT_NE(nullptr, bltCmd);
-                EXPECT_EQ(reinterpret_cast<uint64_t>(hostPtr), bltCmd->getDestinationBaseAddress());
+                EXPECT_EQ(blitProperties.dstGpuAddress, bltCmd->getDestinationBaseAddress());
                 EXPECT_EQ(ptrOffset(graphicsAllocation1->getGpuAddress(), buffer1Offset), bltCmd->getSourceBaseAddress());
             }
             for (auto buffer2Offset : addressOffsets) {

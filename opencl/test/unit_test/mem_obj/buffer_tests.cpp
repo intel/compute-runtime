@@ -1649,7 +1649,7 @@ TEST_F(ValidHostPtr, GivenUsmHostPtrWhenCreatingBufferThenBufferIsCreatedCorrect
 
             auto mapAllocation = buf->getMapAllocation(pDevice->getRootDeviceIndex());
             ASSERT_NE(nullptr, mapAllocation);
-            EXPECT_EQ(reinterpret_cast<void *>(mapAllocation->getGpuAddress()), ptr);
+            EXPECT_EQ(ptr, mapAllocation->getUnderlyingBuffer());
 
             buf.reset();
             context->getSVMAllocsManager()->freeSVMAlloc(ptr);
@@ -1957,8 +1957,9 @@ HWTEST_F(BufferSetSurfaceTests, givenBufferWithOffsetWhenSetArgStatefulIsCalledT
 
     subBuffer->setArgStateful(&surfaceState, false, false, false, false, context.getDevice(0)->getDevice(), false);
 
-    auto surfBaseAddress = surfaceState.getSurfaceBaseAddress();
-    auto bufferAddress = buffer->getGraphicsAllocation(rootDeviceIndex)->getGpuAddress();
+    auto gmmHelper = context.getDevice(0)->getDevice().getGmmHelper();
+    auto surfBaseAddress = gmmHelper->decanonize(surfaceState.getSurfaceBaseAddress());
+    auto bufferAddress = gmmHelper->decanonize(buffer->getGraphicsAllocation(rootDeviceIndex)->getGpuAddress());
     EXPECT_EQ(bufferAddress + region.origin, surfBaseAddress);
 }
 

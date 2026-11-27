@@ -320,7 +320,6 @@ HWTEST_TEMPLATED_F(BcsBufferTests, givenDebugFlagSetWhenDispatchingBlitCommandsT
     uint32_t copySize = maxBlitWidth + 5;
 
     auto myHostPtr = std::make_unique<uint8_t[]>(copySize);
-    uint64_t hostPtrAddr = castToUint64(myHostPtr.get());
 
     auto bufferForBlt = clUniquePtr(Buffer::create(bcsMockContext.get(), CL_MEM_READ_WRITE, copySize, nullptr, retVal));
     bufferForBlt->forceDisallowCPUCopy = true;
@@ -330,10 +329,14 @@ HWTEST_TEMPLATED_F(BcsBufferTests, givenDebugFlagSetWhenDispatchingBlitCommandsT
     StreamCapture capture;
     capture.captureStdout();
 
-    commandQueue->enqueueWriteBuffer(bufferForBlt.get(), CL_TRUE, 0, copySize, myHostPtr.get(), nullptr, 0, nullptr, nullptr);
+    commandQueue->enqueueWriteBuffer(bufferForBlt.get(), CL_FALSE, 0, copySize, myHostPtr.get(), nullptr, 0, nullptr, nullptr);
 
     std::string output = capture.getCapturedStdout();
     EXPECT_NE(0u, output.size());
+
+    auto &temporaryAllocations = MockAllocationsList::whiteboxCast(device->getMemoryManager()->getTemporaryAllocationsList());
+    ASSERT_EQ(1u, temporaryAllocations.peekSize());
+    uint64_t hostPtrAddr = temporaryAllocations.peekFront()->getGpuAddress();
 
     char expectedStr[512] = {};
     snprintf(expectedStr, 512, "\nBlit dispatch with AuxTranslationDirection %u \
@@ -466,7 +469,9 @@ HWTEST_TEMPLATED_F(BcsBufferTests, givenDstHostPtrWhenEnqueueSVMMemcpyThenEnqueu
     auto pDstSVM = std::make_unique<char[]>(1);
     auto pSrcSVM = bcsMockContext->getSVMAllocsManager()->createSVMAlloc(1, {}, bcsMockContext->getRootDeviceIndices(), bcsMockContext->getDeviceBitfields());
 
-    cmdQ->enqueueSVMMemcpy(true, pDstSVM.get(), pSrcSVM, 1, 0, nullptr, nullptr, nullptr);
+    cmdQ->enqueueSVMMemcpy(false, pDstSVM.get(), pSrcSVM, 1, 0, nullptr, nullptr, nullptr);
+    auto &temporaryAllocations = MockAllocationsList::whiteboxCast(device->getMemoryManager()->getTemporaryAllocationsList());
+    ASSERT_EQ(1u, temporaryAllocations.peekSize());
 
     HardwareParse hwParser;
     hwParser.parseCommands<FamilyType>(bcsCsr->getCS(0));
@@ -475,7 +480,8 @@ HWTEST_TEMPLATED_F(BcsBufferTests, givenDstHostPtrWhenEnqueueSVMMemcpyThenEnqueu
     auto copyBltCmd = genCmdCast<XY_COPY_BLT *>(*commandItor);
 
     EXPECT_EQ(pSrcSVM, reinterpret_cast<void *>(copyBltCmd->getSourceBaseAddress()));
-    EXPECT_EQ(pDstSVM.get(), reinterpret_cast<void *>(copyBltCmd->getDestinationBaseAddress()));
+    EXPECT_EQ(pDstSVM.get(), temporaryAllocations.peekFront()->getUnderlyingBuffer());
+    EXPECT_EQ(temporaryAllocations.peekFront()->getGpuAddress(), copyBltCmd->getDestinationBaseAddress());
 
     bcsMockContext->getSVMAllocsManager()->freeSVMAlloc(pSrcSVM);
 }
@@ -492,7 +498,9 @@ HWTEST_TEMPLATED_F(BcsBufferTests, givenSrcHostPtrWhenEnqueueSVMMemcpyThenEnqueu
     auto pSrcSVM = std::make_unique<char[]>(1);
     auto pDstSVM = bcsMockContext->getSVMAllocsManager()->createSVMAlloc(1, {}, bcsMockContext->getRootDeviceIndices(), bcsMockContext->getDeviceBitfields());
 
-    cmdQ->enqueueSVMMemcpy(true, pDstSVM, pSrcSVM.get(), 1, 0, nullptr, nullptr, nullptr);
+    cmdQ->enqueueSVMMemcpy(false, pDstSVM, pSrcSVM.get(), 1, 0, nullptr, nullptr, nullptr);
+    auto &temporaryAllocations = MockAllocationsList::whiteboxCast(device->getMemoryManager()->getTemporaryAllocationsList());
+    ASSERT_EQ(1u, temporaryAllocations.peekSize());
 
     HardwareParse hwParser;
     hwParser.parseCommands<FamilyType>(bcsCsr->getCS(0));
@@ -500,7 +508,8 @@ HWTEST_TEMPLATED_F(BcsBufferTests, givenSrcHostPtrWhenEnqueueSVMMemcpyThenEnqueu
     EXPECT_NE(hwParser.cmdList.end(), commandItor);
     auto copyBltCmd = genCmdCast<XY_COPY_BLT *>(*commandItor);
 
-    EXPECT_EQ(pSrcSVM.get(), reinterpret_cast<void *>(copyBltCmd->getSourceBaseAddress()));
+    EXPECT_EQ(pSrcSVM.get(), temporaryAllocations.peekFront()->getUnderlyingBuffer());
+    EXPECT_EQ(temporaryAllocations.peekFront()->getGpuAddress(), copyBltCmd->getSourceBaseAddress());
     EXPECT_EQ(pDstSVM, reinterpret_cast<void *>(copyBltCmd->getDestinationBaseAddress()));
 
     bcsMockContext->getSVMAllocsManager()->freeSVMAlloc(pDstSVM);
@@ -1336,7 +1345,7 @@ HWTEST_TEMPLATED_F(BcsBufferTests, givenBlockingSVMMemcpyAndEnqueuReadBufferIsCa
     auto tempAlloc = MockAllocationsList::whiteboxCast(myMockCsr->getTemporaryAllocations()).peekFront();
 
     EXPECT_EQ(1u, MockAllocationsList::whiteboxCast(myMockCsr->getTemporaryAllocations()).peekSize());
-    EXPECT_EQ(pDstSVM.get(), reinterpret_cast<void *>(tempAlloc->getGpuAddress()));
+    EXPECT_EQ(pDstSVM.get(), tempAlloc->getUnderlyingBuffer());
 
     cmdQ->enqueueSVMMemcpy(true, pDstSVM.get(), pSrcSVM, 256, 0, nullptr, nullptr, nullptr);
     EXPECT_EQ(1u, myMockCsr->waitForTaskCountAndCleanAllocationListCalled);
@@ -1373,7 +1382,7 @@ HWTEST_TEMPLATED_F(BcsBufferTests, givenSrcHostPtrBlockingEnqueueSVMMemcpyAndEnq
     auto tempAlloc = MockAllocationsList::whiteboxCast(myMockCsr->getTemporaryAllocations()).peekFront();
 
     EXPECT_EQ(1u, MockAllocationsList::whiteboxCast(myMockCsr->getTemporaryAllocations()).peekSize());
-    EXPECT_EQ(pSrcSVM.get(), reinterpret_cast<void *>(tempAlloc->getGpuAddress()));
+    EXPECT_EQ(pSrcSVM.get(), tempAlloc->getUnderlyingBuffer());
 
     cmdQ->enqueueSVMMemcpy(true, pDstSVM, pSrcSVM.get(), 256, 0, nullptr, nullptr, nullptr);
     EXPECT_EQ(1u, myMockCsr->waitForTaskCountAndCleanAllocationListCalled);
@@ -1410,8 +1419,8 @@ HWTEST_TEMPLATED_F(BcsBufferTests, givenDstHostPtrAndSrcHostPtrBlockingEnqueueSV
     auto tempAlloc = MockAllocationsList::whiteboxCast(myMockCsr->getTemporaryAllocations()).peekFront();
 
     EXPECT_EQ(2u, MockAllocationsList::whiteboxCast(myMockCsr->getTemporaryAllocations()).peekSize());
-    EXPECT_EQ(pSrcSVM.get(), reinterpret_cast<void *>(tempAlloc->getGpuAddress()));
-    EXPECT_EQ(pDstSVM.get(), reinterpret_cast<void *>(MockAllocationsList::whiteboxCast(myMockCsr->getTemporaryAllocations()).peekAt(1)->getGpuAddress()));
+    EXPECT_EQ(pSrcSVM.get(), tempAlloc->getUnderlyingBuffer());
+    EXPECT_EQ(pDstSVM.get(), MockAllocationsList::whiteboxCast(myMockCsr->getTemporaryAllocations()).peekAt(1)->getUnderlyingBuffer());
 
     cmdQ->enqueueSVMMemcpy(true, pDstSVM.get(), pSrcSVM.get(), 256, 0, nullptr, nullptr, nullptr);
     EXPECT_EQ(1u, myMockCsr->waitForTaskCountAndCleanAllocationListCalled);

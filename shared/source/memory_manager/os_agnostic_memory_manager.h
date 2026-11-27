@@ -20,6 +20,13 @@ class OsAgnosticMemoryManager : public MemoryManager {
     using MemoryManager::allocateGraphicsMemory;
     using MemoryManager::heapAssigners;
 
+    static constexpr uint64_t heap32ReservationSize = 4 * 4 * MemoryConstants::gigaByte;
+    static constexpr uint64_t standardHeapsCount = 3;
+    static constexpr uint64_t extendedStandardHeapReservationSize = 256 * MemoryConstants::gigaByte;
+    static constexpr uint64_t defaultStandardHeapReservationSize = 4 * MemoryConstants::gigaByte;
+    static constexpr uint64_t aubStandardHeapReservationSize = 32 * MemoryConstants::gigaByte;
+    static constexpr uint64_t defaultReservedStandardHeapsCount = 2;
+
     OsAgnosticMemoryManager(ExecutionEnvironment &executionEnvironment) : OsAgnosticMemoryManager(false, executionEnvironment) {}
     OsAgnosticMemoryManager(bool aubUsage, ExecutionEnvironment &executionEnvironment);
     void initialize(bool aubUsage);
@@ -83,6 +90,7 @@ class OsAgnosticMemoryManager : public MemoryManager {
     void removeAllocationFromDownloadAllocationsInCsr(GraphicsAllocation *alloc) override;
     void freeMemoryInAubManager(AubCenter &aubCenter, uint32_t rootDeviceIndex, uint64_t gpuAddress, size_t size);
     size_t getMinimalSystemMemoryAlignment(uint32_t rootDeviceIndex) const;
+    bool isAllocationMemorySharedWithSimulator(uint32_t rootDeviceIndex) const;
     bool fakeBigAllocations = false;
 
   private:
