@@ -81,6 +81,18 @@ void setAnonymousMmapFunctions(TestedDrmMemoryManager &memoryManager) {
         return NEO::SysCalls::munmap(addr, len);
     };
 }
+
+class ValidatingPinBufferObject : public BufferObject {
+  public:
+    ValidatingPinBufferObject(uint32_t rootDeviceIndex, Drm *drm) : BufferObject(rootDeviceIndex, drm, 3, 1, 0, 1) {}
+
+    int validateHostPtr(BufferObject *const boToPin[], size_t numberOfBos, OsContext *osContext, uint32_t vmHandleId, uint32_t drmContextId) override {
+        numberOfBosValidated += numberOfBos;
+        return validateHostPtrResult;
+    }
+    int validateHostPtrResult = 0;
+    size_t numberOfBosValidated = 0u;
+};
 } // namespace
 
 HWTEST_TEMPLATED_F(DrmMemoryManagerUSMHostAllocationTests, givenMmapPtrWhenFreeGraphicsMemoryImplThenPtrIsDeallocated) {
@@ -768,17 +780,6 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenUsmHostPtrFragmentsEnabledAndForce
 }
 
 TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenUsmHostPtrFragmentsAndHostMemoryValidationEnabledWhenAllocatingUnalignedUsmHostAllocationAboveForcePinThresholdThenFragmentsArePinnedAfterValidationOnlyWithVmBind) {
-    class ValidatingPinBufferObject : public BufferObject {
-      public:
-        ValidatingPinBufferObject(uint32_t rootDeviceIndex, Drm *drm) : BufferObject(rootDeviceIndex, drm, 3, 1, 0, 1) {}
-
-        int validateHostPtr(BufferObject *const boToPin[], size_t numberOfBos, OsContext *osContext, uint32_t vmHandleId, uint32_t drmContextId) override {
-            numberOfBosValidated += numberOfBos;
-            return 0;
-        }
-        size_t numberOfBosValidated = 0u;
-    };
-
     DebugManagerStateRestore restorer;
     debugManager.flags.EnableUsmHostPtrFragments.set(1);
     mock->isVmBindAvailableCall.callParent = false;
@@ -809,6 +810,135 @@ TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenUsmHostPtrFragmentsAnd
         EXPECT_EQ(vmBindAvailable ? 3u : 0u, memoryManager->emitPinningRequestForBoContainerCalled);
 
         memoryManager->freeGraphicsMemoryImpl(alloc);
+    }
+}
+
+TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenHostMemoryValidationEnabledWhenAllocatingPageAlignedUsmHostAllocationFromHostPtrThenUserptrIsValidatedAndRejectedWhenValidationFails) {
+    mock->isVmBindAvailableCall.callParent = false;
+
+    for (const bool vmBindAvailable : {false, true}) {
+        mock->isVmBindAvailableCall.returnValue = vmBindAvailable;
+        for (const bool validateHostPtrMemory : {false, true}) {
+            auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, true, validateHostPtrMemory, *executionEnvironment);
+            memoryManager->allRegisteredEngines[this->device->getRootDeviceIndex()] = EngineControlContainer{this->device->allEngines};
+            for (auto &engine : memoryManager->getRegisteredEngines(this->device->getRootDeviceIndex())) {
+                engine.osContext->incRefInternal();
+            }
+            auto pinBB = new ValidatingPinBufferObject(rootDeviceIndex, this->mock);
+            memoryManager->injectPinBB(pinBB, rootDeviceIndex);
+            memoryManager->emitPinningRequestForBoContainerCallBase = false;
+            memoryManager->unbindBufferObjectFromDefaultOsContextCallBase = false;
+
+            AllocationData allocationData;
+            allocationData.size = MemoryConstants::pageSize;
+            allocationData.rootDeviceIndex = rootDeviceIndex;
+            allocationData.hostPtr = reinterpret_cast<void *>(0x100000);
+            allocationData.flags.isUSMHostAllocation = true;
+
+            for (const auto type : {AllocationType::bufferHostMemory, AllocationType::svmCpu}) {
+                allocationData.type = type;
+                memoryManager->emitPinningRequestForBoContainerResult = SubmissionStatus::success;
+                pinBB->validateHostPtrResult = 0;
+                auto alloc = memoryManager->allocateGraphicsMemory(allocationData);
+                ASSERT_NE(nullptr, alloc);
+                memoryManager->freeGraphicsMemoryImpl(alloc);
+
+                memoryManager->emitPinningRequestForBoContainerResult = SubmissionStatus::outOfMemory;
+                pinBB->validateHostPtrResult = EFAULT;
+                const auto releaseGpuRangeCalledBefore = memoryManager->releaseGpuRangeCalled;
+                alloc = memoryManager->allocateGraphicsMemory(allocationData);
+                EXPECT_EQ(validateHostPtrMemory, nullptr == alloc);
+                if (alloc) {
+                    memoryManager->freeGraphicsMemoryImpl(alloc);
+                } else {
+                    EXPECT_EQ(type == AllocationType::svmCpu ? 1u : 0u, memoryManager->releaseGpuRangeCalled - releaseGpuRangeCalledBefore);
+                }
+            }
+            EXPECT_EQ(validateHostPtrMemory && vmBindAvailable ? 4u : 0u, memoryManager->emitPinningRequestForBoContainerCalled);
+            EXPECT_EQ(validateHostPtrMemory && !vmBindAvailable ? 4u : 0u, pinBB->numberOfBosValidated);
+            EXPECT_EQ(validateHostPtrMemory && vmBindAvailable ? 2u : 0u, memoryManager->unbindBufferObjectFromDefaultOsContextCalled);
+        }
+    }
+}
+
+TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenVmBindAvailableWhenPinningUsmHostAllocationFromHostPtrFailsThenGpuRangeIsReleasedOnlyWhenBufferObjectIsUnbound) {
+    mock->isVmBindAvailableCall.callParent = false;
+    mock->isVmBindAvailableCall.returnValue = true;
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, true, true, *executionEnvironment);
+    memoryManager->emitPinningRequestForBoContainerCallBase = false;
+    memoryManager->emitPinningRequestForBoContainerResult = SubmissionStatus::outOfMemory;
+    memoryManager->unbindBufferObjectFromDefaultOsContextCallBase = false;
+
+    AllocationData allocationData;
+    allocationData.size = MemoryConstants::pageSize;
+    allocationData.rootDeviceIndex = rootDeviceIndex;
+    allocationData.hostPtr = reinterpret_cast<void *>(0x100000);
+    allocationData.type = AllocationType::svmCpu;
+    allocationData.flags.isUSMHostAllocation = true;
+
+    for (const bool unbound : {true, false}) {
+        memoryManager->unbindBufferObjectFromDefaultOsContextResult = unbound;
+        const auto releaseGpuRangeCalledBefore = memoryManager->releaseGpuRangeCalled;
+        EXPECT_EQ(nullptr, memoryManager->allocateGraphicsMemory(allocationData));
+        EXPECT_EQ(unbound ? 1u : 0u, memoryManager->releaseGpuRangeCalled - releaseGpuRangeCalledBefore);
+    }
+    EXPECT_EQ(2u, memoryManager->unbindBufferObjectFromDefaultOsContextCalled);
+}
+
+TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenDefaultOsContextWithTwoVmsWhenUnbindingBufferObjectFromDefaultOsContextThenEveryVmIsUnboundAndFailureIsReported) {
+    class UnbindTrackingBufferObject : public BufferObject {
+      public:
+        using BufferObject::BufferObject;
+
+        int unbind(OsContext *osContext, uint32_t vmHandleId) override {
+            unboundVmHandleIds.push_back(vmHandleId);
+            return vmHandleId == failingVmHandleId ? -1 : 0;
+        }
+        std::vector<uint32_t> unboundVmHandleIds;
+        uint32_t failingVmHandleId = std::numeric_limits<uint32_t>::max();
+    };
+
+    MockOsContextLinux osContext(*mock, rootDeviceIndex, 0u, EngineDescriptorHelper::getDefaultDescriptor(DeviceBitfield{0b11}));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, *executionEnvironment);
+    memoryManager->allRegisteredEngines[rootDeviceIndex] = EngineControlContainer{EngineControl{nullptr, &osContext}};
+    memoryManager->setDefaultEngineIndex(rootDeviceIndex, 0u);
+
+    UnbindTrackingBufferObject bo(rootDeviceIndex, mock, 3, 0, 0, 1);
+    EXPECT_TRUE(memoryManager->unbindBufferObjectFromDefaultOsContext(&bo, rootDeviceIndex));
+    EXPECT_EQ((std::vector<uint32_t>{0u, 1u}), bo.unboundVmHandleIds);
+
+    bo.unboundVmHandleIds.clear();
+    bo.failingVmHandleId = 0u;
+    EXPECT_FALSE(memoryManager->unbindBufferObjectFromDefaultOsContext(&bo, rootDeviceIndex));
+    EXPECT_EQ((std::vector<uint32_t>{0u, 1u}), bo.unboundVmHandleIds);
+
+    memoryManager->allRegisteredEngines[rootDeviceIndex].clear();
+}
+
+TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenReadOnlyUsmHostAllocationAboveForcePinThresholdFromHostPtrWhenAllocatingThenBufferObjectIsReadOnlyRegardlessOfHostMemoryValidation) {
+    mock->isVmBindAvailableCall.callParent = false;
+    mock->isVmBindAvailableCall.returnValue = true;
+
+    for (const bool validateHostPtrMemory : {false, true}) {
+        auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, true, validateHostPtrMemory, *executionEnvironment);
+        memoryManager->emitPinningRequestForBoContainerCallBase = false;
+
+        AllocationData allocationData;
+        allocationData.size = 16 * MemoryConstants::megaByte;
+        allocationData.flags.forcePin = true;
+        allocationData.rootDeviceIndex = rootDeviceIndex;
+        allocationData.hostPtr = reinterpret_cast<void *>(0x100000);
+        allocationData.type = AllocationType::bufferHostMemory;
+        allocationData.flags.isUSMHostAllocation = true;
+
+        for (const bool readOnly : {false, true}) {
+            allocationData.flags.readOnly = readOnly;
+            auto alloc = memoryManager->allocateGraphicsMemory(allocationData);
+            ASSERT_NE(nullptr, alloc);
+            EXPECT_EQ(readOnly, static_cast<DrmAllocation *>(alloc)->getBO()->isReadOnlyGpuResource());
+            memoryManager->freeGraphicsMemoryImpl(alloc);
+        }
+        EXPECT_EQ(2u, memoryManager->emitPinningRequestForBoContainerCalled);
     }
 }
 

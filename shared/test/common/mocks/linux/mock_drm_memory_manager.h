@@ -122,10 +122,21 @@ class TestedDrmMemoryManager : public MemoryManagerCreate<DrmMemoryManager> {
         if (emitPinningRequestForBoContainerCallBase) {
             return BaseClass::emitPinningRequestForBoContainer(bo, boCount, rootDeviceIndex);
         }
-        return SubmissionStatus::success;
+        return emitPinningRequestForBoContainerResult;
     }
+    SubmissionStatus emitPinningRequestForBoContainerResult = SubmissionStatus::success;
     bool emitPinningRequestForBoContainerCallBase = true;
     mutable uint32_t emitPinningRequestForBoContainerCalled = 0u;
+    bool unbindBufferObjectFromDefaultOsContext(BufferObject *bo, uint32_t rootDeviceIndex) override {
+        unbindBufferObjectFromDefaultOsContextCalled++;
+        if (unbindBufferObjectFromDefaultOsContextCallBase) {
+            return BaseClass::unbindBufferObjectFromDefaultOsContext(bo, rootDeviceIndex);
+        }
+        return unbindBufferObjectFromDefaultOsContextResult;
+    }
+    bool unbindBufferObjectFromDefaultOsContextResult = true;
+    bool unbindBufferObjectFromDefaultOsContextCallBase = true;
+    uint32_t unbindBufferObjectFromDefaultOsContextCalled = 0u;
 
     DrmGemCloseWorker *getgemCloseWorker();
     void reinitGfxPartition(uint64_t gpuAddressSpace);

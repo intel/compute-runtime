@@ -123,7 +123,8 @@ struct AllocationData {
             uint32_t cantBeReadOnly : 1;
             uint32_t ipcSupportedAllocationByDefault : 1;
             uint32_t isImportedHostPtr : 1;
-            uint32_t reserved : 13;
+            uint32_t readOnly : 1;
+            uint32_t reserved : 12;
         } flags;
         uint32_t allFlags = 0;
     };

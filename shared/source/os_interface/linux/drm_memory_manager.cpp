@@ -501,6 +501,18 @@ SubmissionStatus DrmMemoryManager::emitPinningRequestForBoContainer(BufferObject
     return ret == 0 ? SubmissionStatus::success : SubmissionStatus::outOfMemory;
 }
 
+bool DrmMemoryManager::unbindBufferObjectFromDefaultOsContext(BufferObject *bo, uint32_t rootDeviceIndex) {
+    auto osContext = getDefaultOsContext(rootDeviceIndex);
+    const auto &deviceBitfield = osContext->getDeviceBitfield();
+    bool unbound = true;
+    for (auto vmHandleId = 0u; vmHandleId < deviceBitfield.size(); vmHandleId++) {
+        if (deviceBitfield.test(vmHandleId) && bo->unbind(osContext, vmHandleId) != 0) {
+            unbound = false;
+        }
+    }
+    return unbound;
+}
+
 StorageInfo DrmMemoryManager::createStorageInfoFromProperties(const AllocationProperties &properties) {
 
     auto storageInfo{MemoryManager::createStorageInfoFromProperties(properties)};
@@ -740,7 +752,29 @@ GraphicsAllocation *DrmMemoryManager::allocateUSMHostGraphicsMemory(const Alloca
         bo->setAddress(gpuAddress);
     }
 
-    emitPinningRequest(bo.get(), allocationData);
+    const auto rootDeviceIndex = allocationData.rootDeviceIndex;
+    bo->setAsReadOnly(allocationData.flags.readOnly);
+    bool hostPtrValid = true;
+    bool gpuRangeUnmapped = true;
+    if (validateHostPtrMemory) {
+        auto boPtr = bo.get();
+        if (getDrm(rootDeviceIndex).isVmBindAvailable()) {
+            hostPtrValid = emitPinningRequestForBoContainer(&boPtr, 1, rootDeviceIndex) == SubmissionStatus::success;
+            if (!hostPtrValid) {
+                gpuRangeUnmapped = unbindBufferObjectFromDefaultOsContext(boPtr, rootDeviceIndex);
+            }
+        } else {
+            hostPtrValid = pinBBs.at(rootDeviceIndex)->validateHostPtr(&boPtr, 1, getDefaultOsContext(rootDeviceIndex), 0, getDefaultDrmContextId(rootDeviceIndex)) == 0;
+        }
+    } else {
+        emitPinningRequest(bo.get(), allocationData);
+    }
+    if (!hostPtrValid) {
+        if (gpuAddress && gpuRangeUnmapped) {
+            releaseGpuRange(reinterpret_cast<void *>(gpuAddress), cSize, rootDeviceIndex);
+        }
+        return nullptr;
+    }
 
     auto allocation = new DrmAllocation(allocationData.rootDeviceIndex,
                                         1u /*num gmms*/,
