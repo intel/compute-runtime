@@ -14,13 +14,11 @@
 #include "shared/source/helpers/flush_stamp.h"
 #include "shared/source/helpers/in_order_cmd_helpers.h"
 #include "shared/source/helpers/simd_helper.h"
-#include "shared/source/os_interface/product_helper_hw.h"
 #include "shared/source/xe3p_core/hw_cmds_base.h"
 #include "shared/source/xe3p_core/hw_info_xe3p_core.h"
 #include "shared/test/common/cmd_parse/gen_cmd_parse.h"
 #include "shared/test/common/cmd_parse/hw_parse.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
-#include "shared/test/common/helpers/raii_product_helper.h"
 #include "shared/test/common/libult/ult_command_stream_receiver.h"
 #include "shared/test/common/mocks/mock_direct_submission_hw.h"
 #include "shared/test/common/mocks/mock_execution_environment.h"
@@ -32,136 +30,10 @@
 #include "shared/test/unit_test/encoders/test_encode_slm_xe2_and_later.h"
 #include "shared/test/unit_test/fixtures/command_container_fixture.h"
 #include "shared/test/unit_test/fixtures/direct_submission_fixture.h"
-#include "shared/test/unit_test/mocks/mock_dispatch_kernel_encoder_interface.h"
 
 #include "per_product_test_definitions.h"
 
 using namespace NEO;
-
-using Xe3pCoreCommandEncoderTest = ::testing::Test;
-
-using REGISTERS_PER_THREAD = typename Xe3pCoreFamily::INTERFACE_DESCRIPTOR_DATA_2::REGISTERS_PER_THREAD;
-struct NumGrfsForIddXe3p {
-    bool operator==(uint32_t numGrf) const { return this->numGrf == numGrf; }
-    uint32_t numGrf;
-    REGISTERS_PER_THREAD valueForIdd;
-};
-
-constexpr std::array<NumGrfsForIddXe3p, 10> validNumGrfsForIdd{{{32u, REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_32},
-                                                                {64u, REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_64},
-                                                                {96u, REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_96},
-                                                                {128u, REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_128},
-                                                                {160u, REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_160},
-                                                                {192u, REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_192},
-                                                                {256u, REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_256},
-                                                                {320u, REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_320},
-                                                                {448u, REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_448},
-                                                                {512u, REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_512}}};
-
-static std::vector<NumGrfsForIddXe3p> getSupportedNumGrfsForIdd(const RootDeviceEnvironment &rootDeviceEnvironment) {
-    const auto &productHelper = rootDeviceEnvironment.template getHelper<ProductHelper>();
-    const auto supportedNumGrfs = productHelper.getSupportedNumGrfs(rootDeviceEnvironment.getReleaseHelper());
-
-    std::vector<NumGrfsForIddXe3p> supportedNumGrfsForIdd;
-    for (const auto &supportedNumGrf : supportedNumGrfs) {
-        auto value = std::find(validNumGrfsForIdd.begin(), validNumGrfsForIdd.end(), supportedNumGrf);
-        EXPECT_NE(validNumGrfsForIdd.end(), value) << supportedNumGrf;
-        if (value != validNumGrfsForIdd.end()) {
-            supportedNumGrfsForIdd.push_back(*value);
-        }
-    }
-
-    return supportedNumGrfsForIdd;
-}
-
-XE3P_CORETEST_F(Xe3pCoreCommandEncoderTest, givenGrfSizeWhenProgrammingIddThenSetCorrectNumRegistersPerThread) {
-    using INTERFACE_DESCRIPTOR_DATA_2 = typename FamilyType::INTERFACE_DESCRIPTOR_DATA_2;
-
-    MockExecutionEnvironment mockExecutionEnvironment{};
-    const auto &rootDeviceEnvironment = *mockExecutionEnvironment.rootDeviceEnvironments[0].get();
-
-    INTERFACE_DESCRIPTOR_DATA_2 idd = FamilyType::cmdInitInterfaceDescriptorData2;
-    size_t emptyValue = 0;
-
-    std::vector<NumGrfsForIddXe3p> supportedNumGrfsForIdd = getSupportedNumGrfsForIdd(rootDeviceEnvironment);
-
-    for (auto &value : supportedNumGrfsForIdd) {
-        EncodeDispatchKernel<FamilyType>::setGrfInfo(&idd, value.numGrf, emptyValue, emptyValue, rootDeviceEnvironment);
-
-        EXPECT_EQ(value.valueForIdd, idd.getRegistersPerThread());
-    }
-
-    EXPECT_THROW(EncodeDispatchKernel<FamilyType>::setGrfInfo(&idd, 1024, emptyValue, emptyValue, rootDeviceEnvironment),
-                 std::exception);
-}
-
-XE3P_CORETEST_F(Xe3pCoreCommandEncoderTest, givenSupported320And448GrfsWhenProgrammingIddThenSetRegistersPerThread320And448) {
-    struct ProductHelperWith320And448Grfs : public NEO::ProductHelperHw<IGFX_UNKNOWN> {
-        const SupportedNumGrfs getSupportedNumGrfs(const NEO::ReleaseHelper &releaseHelper) const override {
-            return {32u, 64u, 96u, 128u, 160u, 192u, 256u, 320u, 448u, 512u};
-        }
-    };
-
-    using INTERFACE_DESCRIPTOR_DATA_2 = typename FamilyType::INTERFACE_DESCRIPTOR_DATA_2;
-
-    MockExecutionEnvironment mockExecutionEnvironment{};
-    RAIIProductHelperFactory<ProductHelperWith320And448Grfs> productHelperBackup{*mockExecutionEnvironment.rootDeviceEnvironments[0]};
-    const auto &rootDeviceEnvironment = *mockExecutionEnvironment.rootDeviceEnvironments[0].get();
-
-    INTERFACE_DESCRIPTOR_DATA_2 idd = FamilyType::cmdInitInterfaceDescriptorData2;
-    size_t emptyValue = 0;
-
-    const std::array<NumGrfsForIddXe3p, 6> expectedValues{{{257u, REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_320},
-                                                           {320u, REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_320},
-                                                           {321u, REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_448},
-                                                           {448u, REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_448},
-                                                           {449u, REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_512},
-                                                           {512u, REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_512}}};
-
-    for (const auto &value : expectedValues) {
-        EncodeDispatchKernel<FamilyType>::setGrfInfo(&idd, value.numGrf, emptyValue, emptyValue, rootDeviceEnvironment);
-
-        EXPECT_EQ(value.valueForIdd, idd.getRegistersPerThread());
-    }
-}
-
-using Xe3pCoreCommandEncoderTests = Test<CommandEncodeStatesFixture>;
-
-XE3P_CORETEST_F(Xe3pCoreCommandEncoderTests, whenEncodeDispatchKernelThenCorrectGrfInfoIsProgrammedInInterfaceDescriptorData) {
-    using DefaultWalkerType = typename FamilyType::DefaultWalkerType;
-
-    constexpr uint32_t dims[] = {1, 1, 1};
-    constexpr bool requiresUncachedMocs = false;
-
-    MockExecutionEnvironment mockExecutionEnvironment{};
-    const auto &rootDeviceEnvironment = *mockExecutionEnvironment.rootDeviceEnvironments[0].get();
-
-    std::vector<NumGrfsForIddXe3p> supportedNumGrfsForIdd = getSupportedNumGrfsForIdd(rootDeviceEnvironment);
-
-    for (auto &value : supportedNumGrfsForIdd) {
-
-        std::unique_ptr<MockDispatchKernelEncoder> dispatchInterface(new MockDispatchKernelEncoder());
-        dispatchInterface->kernelDescriptor.kernelAttributes.numGrfRequired = value.numGrf;
-
-        EncodeDispatchKernelArgs dispatchArgs = createDefaultDispatchKernelArgs(pDevice, dispatchInterface.get(), dims, requiresUncachedMocs);
-
-        EncodeDispatchKernel<FamilyType>::template encode<DefaultWalkerType>(*cmdContainer.get(), dispatchArgs);
-
-        GenCmdList commands;
-        auto commandStream = cmdContainer->getCommandStream();
-        CmdParse<FamilyType>::parseCommandBuffer(commands, commandStream->getCpuBase(), commandStream->getUsed());
-
-        auto itor = find<DefaultWalkerType *>(commands.begin(), commands.end());
-        ASSERT_NE(itor, commands.end());
-
-        auto walkerCmd = genCmdCast<DefaultWalkerType *>(*itor);
-        auto &idd = walkerCmd->getInterfaceDescriptor();
-        EXPECT_EQ(value.valueForIdd, idd.getRegistersPerThread());
-
-        memset(commandStream->getCpuBase(), 0u, commandStream->getUsed());
-        commandStream->replaceBuffer(commandStream->getCpuBase(), commandStream->getMaxAvailableSpace());
-    }
-}
 
 using WalkerDispatchTestsXe3pCore = ::testing::Test;
 

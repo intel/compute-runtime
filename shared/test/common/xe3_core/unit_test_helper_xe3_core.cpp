@@ -20,24 +20,22 @@ namespace NEO {
 #include "shared/test/common/helpers/unit_test_helper_xe3_and_later.inl"
 
 template <>
-uint32_t UnitTestHelper<Family>::getProgrammedGrfValue(CommandStreamReceiver &csr, LinearStream &linearStream) {
-    using INTERFACE_DESCRIPTOR_DATA = typename Family::INTERFACE_DESCRIPTOR_DATA;
-    using REGISTERS_PER_THREAD = typename INTERFACE_DESCRIPTOR_DATA::REGISTERS_PER_THREAD;
+std::map<uint32_t, uint32_t> UnitTestHelper<Family>::getIddRegistersPerThreadForNumGrfs() {
+    using REGISTERS_PER_THREAD = typename Family::INTERFACE_DESCRIPTOR_DATA::REGISTERS_PER_THREAD;
 
-    HardwareParse hwParser;
-    hwParser.parseCommands<Family>(csr, linearStream);
+    return {{32u, REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_32},
+            {64u, REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_64},
+            {96u, REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_96},
+            {128u, REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_128},
+            {160u, REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_160},
+            {192u, REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_192},
+            {256u, REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_256},
+            {512u, REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_512}};
+}
 
-    auto &idd = *(INTERFACE_DESCRIPTOR_DATA *)hwParser.cmdInterfaceDescriptorData;
-    const auto registersPerThread = idd.getRegistersPerThread();
-    std::unordered_map<REGISTERS_PER_THREAD, uint32_t> values = {{{REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_32, 32u},
-                                                                  {REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_64, 64u},
-                                                                  {REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_96, 96u},
-                                                                  {REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_128, 128u},
-                                                                  {REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_160, 160u},
-                                                                  {REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_192, 192u},
-                                                                  {REGISTERS_PER_THREAD::REGISTERS_PER_THREAD_REGISTERS_256, 256u}}};
-
-    return values[registersPerThread];
+template <>
+std::map<uint32_t, uint32_t> UnitTestHelper<Family>::getMaxThreadsPerEuForNumGrfs() {
+    return {{32u, 10u}, {64u, 10u}, {96u, 10u}, {128u, 8u}, {160u, 6u}, {192u, 5u}, {256u, 4u}, {320u, 2u}, {448u, 2u}, {512u, 2u}};
 }
 
 template struct UnitTestHelper<Family>;

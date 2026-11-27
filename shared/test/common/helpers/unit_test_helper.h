@@ -10,6 +10,7 @@
 #include "shared/test/common/cmd_parse/gen_cmd_parse.h"
 
 #include <cstddef>
+#include <map>
 #include <vector>
 
 namespace WalkerPartition {
@@ -104,6 +105,10 @@ struct UnitTestHelper : public UnitTestHelperBase<GfxFamily> {
     static std::vector<bool> getProgrammedLargeGrfValues(LinearStream &linearStream);
 
     static uint32_t getProgrammedGrfValue(CommandStreamReceiver &csr, LinearStream &linearStream);
+
+    static std::map<uint32_t, uint32_t> getIddRegistersPerThreadForNumGrfs();
+
+    static std::map<uint32_t, uint32_t> getMaxThreadsPerEuForNumGrfs();
 
     static bool getWorkloadPartitionForStoreRegisterMemCmd(typename GfxFamily::MI_STORE_REGISTER_MEM &storeRegisterMem);
 

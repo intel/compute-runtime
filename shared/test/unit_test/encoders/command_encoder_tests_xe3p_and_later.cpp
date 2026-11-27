@@ -13,10 +13,8 @@
 #include "shared/source/helpers/in_order_cmd_helpers.h"
 #include "shared/source/helpers/pipe_control_args.h"
 #include "shared/source/memory_manager/allocation_properties.h"
-#include "shared/source/os_interface/product_helper_hw.h"
 #include "shared/test/common/cmd_parse/hw_parse.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
-#include "shared/test/common/helpers/raii_product_helper.h"
 #include "shared/test/common/libult/ult_command_stream_receiver.h"
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/mocks/mock_direct_submission_hw.h"
@@ -1364,31 +1362,6 @@ HWTEST2_F(CommandEncodeStatesTestXe3pAndLater, givenThreadGroupPreemptionAndHost
     auto walkerCmd = reinterpret_cast<WalkerType *>(dispatchArgs.outWalkerPtr);
     ASSERT_NE(nullptr, walkerCmd);
     EXPECT_FALSE(walkerCmd->getInterfaceDescriptor().getThreadPreemption());
-}
-
-HWTEST2_F(CommandEncoderTestXe3pAndLater, givenProductHelperWithInvalidGrfNumbersWhenProgrammingIddThenErrorIsThrown, IsAtLeastXe3pCore) {
-    struct ProductHelperWithInvalidGrfNumbers : public NEO::ProductHelperHw<IGFX_UNKNOWN> {
-        const SupportedNumGrfs getSupportedNumGrfs(const NEO::ReleaseHelper &releaseHelper) const override {
-            return invalidGrfs;
-        }
-        SupportedNumGrfs invalidGrfs = {127u, 255u};
-    };
-
-    using INTERFACE_DESCRIPTOR_DATA_2 = typename FamilyType::INTERFACE_DESCRIPTOR_DATA_2;
-
-    MockExecutionEnvironment mockExecutionEnvironment{};
-    RAIIProductHelperFactory<ProductHelperWithInvalidGrfNumbers> productHelperBackup{*mockExecutionEnvironment.rootDeviceEnvironments[0]};
-    const auto &rootDeviceEnvironment = *mockExecutionEnvironment.rootDeviceEnvironments[0].get();
-
-    INTERFACE_DESCRIPTOR_DATA_2 idd = FamilyType::cmdInitInterfaceDescriptorData2;
-    size_t emptyValue = 0;
-
-    std::vector<uint32_t> supportedNumGrfs = {128, 256};
-
-    for (auto &numGrf : supportedNumGrfs) {
-        EXPECT_THROW(EncodeDispatchKernel<FamilyType>::setGrfInfo(&idd, numGrf, emptyValue, emptyValue, rootDeviceEnvironment),
-                     std::exception);
-    }
 }
 
 HWTEST2_F(CommandEncoderTestXe3pAndLater, given57bitVaForDestinationAddressWhenProgrammingMiFlushDwThenVerifyAll57bitsAreUsed, IsAtLeastXe3pCore) {

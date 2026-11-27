@@ -1464,7 +1464,7 @@ HWTEST_F(GfxCoreHelperTest, GivenDebugTogglesInfluencingMaxWorkGroupCountSetWhen
     }
 }
 
-HWTEST_F(GfxCoreHelperTest, givenNumGrfAndSimdSizeWhenAdjustingMaxWorkGroupSizeThenAlwaysReturnDeviceDefault) {
+HWTEST2_F(GfxCoreHelperTest, givenNumGrfAndSimdSizeWhenAdjustingMaxWorkGroupSizeThenAlwaysReturnDeviceDefault, IsAtMostXeCore) {
     const auto &gfxCoreHelper = getHelper<GfxCoreHelper>();
     const auto &rootDeviceEnvironment = pDevice->getRootDeviceEnvironment();
     constexpr auto defaultMaxGroupSize = 1024u;

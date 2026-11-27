@@ -121,6 +121,16 @@ uint32_t UnitTestHelper<GfxFamily>::getProgrammedGrfValue(CommandStreamReceiver 
 }
 
 template <typename GfxFamily>
+std::map<uint32_t, uint32_t> UnitTestHelper<GfxFamily>::getIddRegistersPerThreadForNumGrfs() {
+    return {};
+}
+
+template <typename GfxFamily>
+std::map<uint32_t, uint32_t> UnitTestHelper<GfxFamily>::getMaxThreadsPerEuForNumGrfs() {
+    return {};
+}
+
+template <typename GfxFamily>
 uint32_t UnitTestHelper<GfxFamily>::getMiLoadRegisterImmProgrammedCmdsCount(bool debuggingEnabled) {
     return (debuggingEnabled ? 2u : 0u);
 }
