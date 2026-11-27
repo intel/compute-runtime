@@ -13,12 +13,6 @@
 
 namespace NEO {
 
-namespace SysCalls {
-bool isShutdownInProgress() {
-    return false;
-}
-} // namespace SysCalls
-
 unsigned int readEnablePreemptionRegKey() {
     return 1;
 }
