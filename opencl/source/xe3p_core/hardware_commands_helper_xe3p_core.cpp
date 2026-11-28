@@ -22,5 +22,3 @@ template struct NEO::HardwareCommandsHelper<NEO::FamilyType>;
 template struct NEO::HardwareCommandsHelperNoHeap<NEO::FamilyType>;
 
 #include "opencl/source/helpers/hardware_commands_helper_xe3p_and_later.inl"
-
-#include "enable_hardware_commands_helper_xe3p.inl"
