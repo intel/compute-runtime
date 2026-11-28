@@ -9,7 +9,6 @@
 
 #include "shared/source/memory_manager/deferrable_deletion.h"
 #include "shared/source/os_interface/os_thread.h"
-#include "shared/source/os_interface/sys_calls_common.h"
 
 #include <algorithm>
 #include <iterator>
@@ -20,28 +19,26 @@ DeferredDeleter::DeferredDeleter() = default;
 void DeferredDeleter::stop() {
     // Called with threadMutex acquired
     if (worker != nullptr) {
-        if (!SysCalls::isShutdownInProgress()) {
-            // Working thread was created so we can safely stop it
-            std::unique_lock<std::mutex> lock(queueMutex);
-            // Make sure that working thread really started
-            while (!doWorkInBackground) {
-                lock.unlock();
-                lock.lock();
-            }
-            // Signal working thread to finish its job
-            doWorkInBackground = false;
+        // Working thread was created so we can safely stop it
+        std::unique_lock<std::mutex> lock(queueMutex);
+        // Make sure that working thread really started
+        while (!doWorkInBackground) {
             lock.unlock();
-            condition.notify_one();
-            // Wait for the working job to exit main loop
-            while (!exitedMainLoop) {
-                std::this_thread::yield();
-            }
+            lock.lock();
         }
+        // Signal working thread to finish its job
+        doWorkInBackground = false;
+        lock.unlock();
+        condition.notify_one();
         worker->detach();
+        // Wait for the working job to exit main loop
+        while (!exitedMainLoop) {
+            std::this_thread::yield();
+        }
         // Delete working thread
         worker.reset();
     }
-    DeferredDeleter::drain(false, false);
+    drain(false, false);
 }
 
 void DeferredDeleter::safeStop() {
@@ -79,18 +76,9 @@ void DeferredDeleter::addClient() {
 void DeferredDeleter::removeClient() {
     std::lock_guard<std::mutex> lock(threadMutex);
     --numClients;
-    if (numClients == 0 && !SysCalls::isShutdownInProgress()) {
-        this->drain(true, false);
+    if (numClients == 0) {
+        stop();
     }
-}
-
-bool DeferredDeleter::deferDeletionIfHasClients(std::unique_ptr<DeferrableDeletion> &deletion) {
-    std::lock_guard<std::mutex> lock(this->threadMutex);
-    if (this->numClients == 0) {
-        return false;
-    }
-    this->deferDeletion(deletion.release());
-    return true;
 }
 
 void DeferredDeleter::ensureThread() {
@@ -137,9 +125,9 @@ void *DeferredDeleter::run(void *arg) {
 
 void DeferredDeleter::drain(bool blocking, bool hostptrsOnly) {
     clearQueue(hostptrsOnly);
-    if (blocking && !areElementsReleased(hostptrsOnly) && !SysCalls::isShutdownInProgress()) {
+    if (blocking) {
         while (!areElementsReleased(hostptrsOnly)) {
-            std::this_thread::yield();
+            ;
         }
     }
 }
