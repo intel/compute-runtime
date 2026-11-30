@@ -25,6 +25,7 @@
 #include "shared/source/memory_manager/memory_manager.h"
 #include "shared/source/memory_manager/prefetch_manager.h"
 #include "shared/source/os_interface/os_context.h"
+#include "shared/source/os_interface/os_interface.h"
 #include "shared/source/os_interface/os_time.h"
 #include "shared/source/page_fault_manager/cpu_page_fault_manager.h"
 #include "shared/source/utilities/pool_allocators.h"
@@ -41,12 +42,43 @@
 #include "level_zero/core/source/kernel/kernel.h"
 #include "level_zero/core/source/kernel/kernel_imp.h"
 #include "level_zero/core/source/module/module_imp.h"
+#include "level_zero/core/source/semaphore/external_semaphore_imp.h"
 #include "level_zero/experimental/source/graph/graph.h"
 #include "level_zero/tools/source/metrics/metric.h"
 
 #include <algorithm>
 
 namespace L0 {
+
+void NEO_HOST_FUNCTION_CALLBACK CommandList::semaphoreWaitHostFunction(void *data) {
+    DEBUG_BREAK_IF(data == nullptr);
+    auto extSemaphoreHostFnData = static_cast<ExternalSemaphoreHostFunctionData *>(data);
+    auto &cmdList = extSemaphoreHostFnData->cmdList;
+    auto osInterface = cmdList.device->getOsInterface();
+    DEBUG_BREAK_IF(osInterface == nullptr);
+
+    ExternalSemaphoreImp::semaphoreWait(*osInterface->getDriverModel(), extSemaphoreHostFnData->operationData);
+
+    if (cmdList.isImmediateType()) {
+        std::lock_guard<std::mutex> lock(cmdList.externalSemaphoreHostFunctionDataMutex);
+        cmdList.externalSemaphoreHostFunctionData.erase(extSemaphoreHostFnData->self);
+    }
+}
+
+void NEO_HOST_FUNCTION_CALLBACK CommandList::semaphoreSignalHostFunction(void *data) {
+    DEBUG_BREAK_IF(data == nullptr);
+    auto extSemaphoreHostFnData = static_cast<ExternalSemaphoreHostFunctionData *>(data);
+    auto &cmdList = extSemaphoreHostFnData->cmdList;
+    auto osInterface = cmdList.device->getOsInterface();
+    DEBUG_BREAK_IF(osInterface == nullptr);
+
+    ExternalSemaphoreImp::semaphoreSignal(*osInterface->getDriverModel(), extSemaphoreHostFnData->operationData);
+
+    if (cmdList.isImmediateType()) {
+        std::lock_guard<std::mutex> lock(cmdList.externalSemaphoreHostFunctionDataMutex);
+        cmdList.externalSemaphoreHostFunctionData.erase(extSemaphoreHostFnData->self);
+    }
+}
 
 CmdListNonUniformLaunch::CmdListNonUniformLaunch(const CmdListNonUniformLaunchArgs &launchArgs) : args(launchArgs) {
     struct DimensionSegment {

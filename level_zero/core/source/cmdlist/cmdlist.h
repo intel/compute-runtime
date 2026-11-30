@@ -22,7 +22,6 @@
 #include "shared/source/host_function/host_function.h"
 #include "shared/source/memory_manager/graphics_allocation.h"
 #include "shared/source/memory_manager/prefetch_manager.h"
-#include "shared/source/os_interface/os_interface.h"
 #include "shared/source/unified_memory/unified_memory.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 #include "shared/source/utilities/software_tags.h"
@@ -33,7 +32,7 @@
 #include "level_zero/core/source/cmdlist/command_to_patch.h"
 #include "level_zero/core/source/device/bcs_split_params.h"
 #include "level_zero/core/source/helpers/api_handle_helper.h"
-#include "level_zero/core/source/semaphore/external_semaphore_imp.h"
+#include "level_zero/core/source/semaphore/external_semaphore_operation_data.h"
 #include "level_zero/include/level_zero/driver_experimental/zex_cmdlist.h"
 #include "level_zero/include/level_zero/driver_experimental/zex_visit.h"
 #include "level_zero/include/level_zero/ze_intel_gpu.h"
@@ -831,34 +830,8 @@ struct CommandList : _ze_command_list_handle_t {
 
     virtual void addHostFunctionToPatchCommands(const NEO::HostFunction &hostFunction, bool memorySynchronizationRequired) = 0;
 
-    static void NEO_HOST_FUNCTION_CALLBACK semaphoreWaitHostFunction(void *data) {
-        DEBUG_BREAK_IF(data == nullptr);
-        auto extSemaphoreHostFnData = static_cast<ExternalSemaphoreHostFunctionData *>(data);
-        auto &cmdList = extSemaphoreHostFnData->cmdList;
-        auto osInterface = cmdList.device->getOsInterface();
-        DEBUG_BREAK_IF(osInterface == nullptr);
-
-        ExternalSemaphoreImp::semaphoreWait(*osInterface->getDriverModel(), extSemaphoreHostFnData->operationData);
-
-        if (cmdList.isImmediateType()) {
-            std::lock_guard<std::mutex> lock(cmdList.externalSemaphoreHostFunctionDataMutex);
-            cmdList.externalSemaphoreHostFunctionData.erase(extSemaphoreHostFnData->self);
-        }
-    };
-    static void NEO_HOST_FUNCTION_CALLBACK semaphoreSignalHostFunction(void *data) {
-        DEBUG_BREAK_IF(data == nullptr);
-        auto extSemaphoreHostFnData = static_cast<ExternalSemaphoreHostFunctionData *>(data);
-        auto &cmdList = extSemaphoreHostFnData->cmdList;
-        auto osInterface = cmdList.device->getOsInterface();
-        DEBUG_BREAK_IF(osInterface == nullptr);
-
-        ExternalSemaphoreImp::semaphoreSignal(*osInterface->getDriverModel(), extSemaphoreHostFnData->operationData);
-
-        if (cmdList.isImmediateType()) {
-            std::lock_guard<std::mutex> lock(cmdList.externalSemaphoreHostFunctionDataMutex);
-            cmdList.externalSemaphoreHostFunctionData.erase(extSemaphoreHostFnData->self);
-        }
-    };
+    static void NEO_HOST_FUNCTION_CALLBACK semaphoreWaitHostFunction(void *data);
+    static void NEO_HOST_FUNCTION_CALLBACK semaphoreSignalHostFunction(void *data);
 
     NEO::GraphicsAllocation *getAllocationFromHostPtrMap(const void *buffer, uint64_t bufferSize, bool copyOffload);
     NEO::GraphicsAllocation *getAllocationFromHostPtrMap(const void *buffer, uint64_t bufferSize, bool copyOffload, bool *nonUsmHostPtrPartialOverlapFound);

@@ -72,6 +72,7 @@
 #include "level_zero/core/source/memory/cpu_page_fault_memory_manager.h"
 #include "level_zero/core/source/module/module.h"
 #include "level_zero/core/source/module/module_imp.h"
+#include "level_zero/core/source/semaphore/external_semaphore_imp.h"
 #include "level_zero/driver_experimental/zex_api.h"
 
 #include "CL/cl_platform.h"

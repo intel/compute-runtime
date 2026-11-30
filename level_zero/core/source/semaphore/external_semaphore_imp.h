@@ -8,19 +8,21 @@
 #pragma once
 
 #include "shared/source/os_interface/external_semaphore.h"
-#include "shared/source/utilities/stackvec.h"
 
 #include "level_zero/core/source/device/device.h"
 #include "level_zero/core/source/semaphore/external_semaphore.h"
+#include "level_zero/core/source/semaphore/external_semaphore_operation_data.h"
 #include <level_zero/ze_api.h>
 #include <level_zero/zet_api.h>
 
 #include <memory>
 
+namespace NEO {
+class DriverModel;
+} // namespace NEO
+
 namespace L0 {
 struct Device;
-
-struct ExternalSemaphoreOperationData;
 
 class ExternalSemaphoreImp : public ExternalSemaphore {
   public:
@@ -37,12 +39,6 @@ class ExternalSemaphoreImp : public ExternalSemaphore {
 
   protected:
     Device *device = nullptr;
-};
-
-struct ExternalSemaphoreOperationData {
-    void add(const ExternalSemaphoreImp &semaphore, uint64_t fenceValue);
-
-    StackVec<NEO::ExternalSemaphoreOperation, 4> operations;
 };
 
 } // namespace L0
