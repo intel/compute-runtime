@@ -976,10 +976,10 @@ void CommandList::enableBcsSplit() {
         if (copyOffloadOnly && !isCopyOffloadEnabled()) {
             return;
         }
-
+        auto isAggregatedModeEnabled = NEO::debugManager.flags.SplitBcsAggregatedEventsMode.getIfNotDefault(device->getHwInfo().caps.bcsSplitAggregatedModeEnabled);
         if (isImmediateType()) {
             this->bcsSplitMode = getDevice()->bcsSplit->setupDevice(getCsr(false), isCopyOffloadEnabled(), this->immediateQueuePriority == ZE_COMMAND_QUEUE_PRIORITY_PRIORITY_HIGH) ? BcsSplitParams::BcsSplitMode::immediate : BcsSplitParams::BcsSplitMode::disabled;
-        } else if (isInOrderExecutionEnabled() && device->getProductHelper().useAdditionalBlitProperties() && (NEO::debugManager.flags.SplitBcsForRegularCmdList.get() != 0)) {
+        } else if (isInOrderExecutionEnabled() && isAggregatedModeEnabled && (NEO::debugManager.flags.SplitBcsForRegularCmdList.get() != 0)) {
             auto csr = getDevice()->getNEODevice()->getDefaultEngine().commandStreamReceiver;
             auto isCopyEnabled = isCopyOnly(true);
             bcsSplitMode = getDevice()->bcsSplit->setupDevice(csr, isCopyEnabled, false) ? BcsSplitParams::BcsSplitMode::recorded : BcsSplitParams::BcsSplitMode::disabled;
