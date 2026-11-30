@@ -129,7 +129,7 @@ class MetricEnumerationTestOaMConcurrentGroups : public MetricEnumerationTest,
     ~MetricEnumerationTestOaMConcurrentGroups() override {}
 };
 
-TEST_P(MetricEnumerationTestOaMConcurrentGroups, givenOaMConcurrentGroupWhenZetGetMetricGroupIsCalledThenMetricSetsAndTheirMetricsAreEnumerated) {
+TEST_P(MetricEnumerationTestOaMConcurrentGroups, givenOaMConcurrentGroupWhenZetGetMetricGroupIsCalledThenOnlyTimeBasedMetricSetsAndTheirMetricsAreEnumerated) {
 
     // Names of the metric sets and their metrics are prefixed with the concurrent group symbol name.
     const std::string groupSymbolName = concurrentGroupSymbolName;
@@ -195,51 +195,41 @@ TEST_P(MetricEnumerationTestOaMConcurrentGroups, givenOaMConcurrentGroupWhenZetG
     timeBasedMetric.GetParamsResult = &timeBasedMetricParams;
     eventBasedMetric.GetParamsResult = &eventBasedMetricParams;
 
-    // Both metric sets of the OAM* concurrent group are enumerated as metric groups.
+    // Event based metric groups are created only for the OA concurrent group,
+    // so only the time based metric set of the OAM* concurrent group is enumerated.
     uint32_t metricGroupCount = 0;
     EXPECT_EQ(zetMetricGroupGet(device->toHandle(), &metricGroupCount, nullptr), ZE_RESULT_SUCCESS);
-    ASSERT_EQ(metricGroupCount, 2u);
+    ASSERT_EQ(metricGroupCount, 1u);
 
-    std::vector<zet_metric_group_handle_t> metricGroups;
-    metricGroups.resize(metricGroupCount);
-    EXPECT_EQ(zetMetricGroupGet(device->toHandle(), &metricGroupCount, metricGroups.data()), ZE_RESULT_SUCCESS);
-    ASSERT_EQ(metricGroupCount, 2u);
-    EXPECT_NE(metricGroups[0], nullptr);
-    EXPECT_NE(metricGroups[1], nullptr);
+    zet_metric_group_handle_t metricGroupHandle = {};
+    EXPECT_EQ(zetMetricGroupGet(device->toHandle(), &metricGroupCount, &metricGroupHandle), ZE_RESULT_SUCCESS);
+    ASSERT_EQ(metricGroupCount, 1u);
+    EXPECT_NE(metricGroupHandle, nullptr);
 
-    MetricsDiscovery::TMetricSetParams_1_11 *expectedMetricSetParams[] = {&metricsSetTimeBasedParams, &metricsSetEventBasedParams};
-    TMetricParams_1_13 *expectedMetricParams[] = {&timeBasedMetricParams, &eventBasedMetricParams};
-    zet_metric_group_sampling_type_flag_t expectedSamplingTypes[] = {ZET_METRIC_GROUP_SAMPLING_TYPE_FLAG_TIME_BASED, ZET_METRIC_GROUP_SAMPLING_TYPE_FLAG_EVENT_BASED};
-    zet_metric_type_t expectedMetricTypes[] = {ZET_METRIC_TYPE_EVENT, ZET_METRIC_TYPE_RATIO};
-    zet_value_type_t expectedResultTypes[] = {ZET_VALUE_TYPE_UINT64, ZET_VALUE_TYPE_FLOAT32};
+    // Metric group properties are taken from the time based metric set.
+    zet_metric_group_properties_t metricGroupProperties = {ZET_STRUCTURE_TYPE_METRIC_GROUP_PROPERTIES, nullptr};
+    EXPECT_EQ(zetMetricGroupGetProperties(metricGroupHandle, &metricGroupProperties), ZE_RESULT_SUCCESS);
+    EXPECT_EQ(metricGroupProperties.domain, 0u);
+    EXPECT_EQ(metricGroupProperties.samplingType, ZET_METRIC_GROUP_SAMPLING_TYPE_FLAG_TIME_BASED);
+    EXPECT_EQ(metricGroupProperties.metricCount, 1u);
+    EXPECT_STREQ(metricGroupProperties.name, metricsSetTimeBasedParams.SymbolName);
+    EXPECT_STREQ(metricGroupProperties.description, metricsSetTimeBasedParams.ShortName);
 
-    for (uint32_t index = 0; index < metricGroupCount; index++) {
+    // Metrics of the time based metric set are enumerated.
+    uint32_t metricCount = 0;
+    EXPECT_EQ(zetMetricGet(metricGroupHandle, &metricCount, nullptr), ZE_RESULT_SUCCESS);
+    ASSERT_EQ(metricCount, 1u);
 
-        // Metric group properties are taken from the corresponding metric set.
-        zet_metric_group_properties_t metricGroupProperties = {ZET_STRUCTURE_TYPE_METRIC_GROUP_PROPERTIES, nullptr};
-        EXPECT_EQ(zetMetricGroupGetProperties(metricGroups[index], &metricGroupProperties), ZE_RESULT_SUCCESS);
-        EXPECT_EQ(metricGroupProperties.domain, 0u);
-        EXPECT_EQ(metricGroupProperties.samplingType, expectedSamplingTypes[index]);
-        EXPECT_EQ(metricGroupProperties.metricCount, 1u);
-        EXPECT_EQ(strcmp(metricGroupProperties.name, expectedMetricSetParams[index]->SymbolName), 0);
-        EXPECT_EQ(strcmp(metricGroupProperties.description, expectedMetricSetParams[index]->ShortName), 0);
+    zet_metric_handle_t metricHandle = {};
+    EXPECT_EQ(zetMetricGet(metricGroupHandle, &metricCount, &metricHandle), ZE_RESULT_SUCCESS);
+    EXPECT_NE(metricHandle, nullptr);
 
-        // Metrics of each metric set are enumerated.
-        uint32_t metricCount = 0;
-        EXPECT_EQ(zetMetricGet(metricGroups[index], &metricCount, nullptr), ZE_RESULT_SUCCESS);
-        ASSERT_EQ(metricCount, 1u);
-
-        zet_metric_handle_t metricHandle = {};
-        EXPECT_EQ(zetMetricGet(metricGroups[index], &metricCount, &metricHandle), ZE_RESULT_SUCCESS);
-        EXPECT_NE(metricHandle, nullptr);
-
-        zet_metric_properties_t metricProperties = {};
-        EXPECT_EQ(zetMetricGetProperties(metricHandle, &metricProperties), ZE_RESULT_SUCCESS);
-        EXPECT_EQ(strcmp(metricProperties.name, expectedMetricParams[index]->SymbolName), 0);
-        EXPECT_EQ(strcmp(metricProperties.description, expectedMetricParams[index]->LongName), 0);
-        EXPECT_EQ(metricProperties.metricType, expectedMetricTypes[index]);
-        EXPECT_EQ(metricProperties.resultType, expectedResultTypes[index]);
-    }
+    zet_metric_properties_t metricProperties = {};
+    EXPECT_EQ(zetMetricGetProperties(metricHandle, &metricProperties), ZE_RESULT_SUCCESS);
+    EXPECT_EQ(strcmp(metricProperties.name, timeBasedMetricParams.SymbolName), 0);
+    EXPECT_EQ(strcmp(metricProperties.description, timeBasedMetricParams.LongName), 0);
+    EXPECT_EQ(metricProperties.metricType, ZET_METRIC_TYPE_EVENT);
+    EXPECT_EQ(metricProperties.resultType, ZET_VALUE_TYPE_UINT64);
 }
 
 INSTANTIATE_TEST_SUITE_P(parameterizedMetricEnumerationTestOaMConcurrentGroups, MetricEnumerationTestOaMConcurrentGroups,

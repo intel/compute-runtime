@@ -124,14 +124,16 @@ ze_result_t OaMetricStreamerImp::close() {
             auto &metricSource = device->getMetricDeviceContext().getMetricSource<OaMetricSourceImp>();
             auto &metricsLibrary = metricSource.getMetricsLibrary();
 
-            // Clear metric streamer reference in context.
-            // Another metric streamer instance or query can be used.
-            metricSource.setMetricStreamer(nullptr);
+            const uint32_t domain = static_cast<OaMetricGroupImp *>(MetricGroup::fromHandle(hMetricGroup))->getConcurrentGroupIndex();
+            metricSource.setMetricStreamer(domain, nullptr);
 
-            // Close metrics library (if was used to generate streamer's marker gpu commands).
-            // It will allow metric query to use Linux Tbs stream exclusively
-            // (to activate metric sets and to read context switch reports).
-            metricsLibrary.release();
+            // Close metrics library (if was used to generate streamer's marker gpu commands)
+            // once the last streamer is closed. It will allow metric query to use Linux Tbs
+            // stream exclusively (to activate metric sets and to read context switch reports).
+            // Keep it if queries are active (OAM* streamers may coexist with queries).
+            if (!metricSource.isOaOrOaMertMetricStreamerOpen() && metricsLibrary.getMetricQueryCount() == 0) {
+                metricsLibrary.release();
+            }
 
             detachEvent();
 
@@ -250,21 +252,23 @@ ze_result_t OaMetricGroupImp::openForDevice(Device *pDevice, zet_metric_streamer
 
     *phMetricStreamer = nullptr;
 
-    // Check whether metric streamer is already open.
-    if (metricSource.getMetricStreamer() != nullptr) {
+    const uint32_t domain = getConcurrentGroupIndex();
+    if (metricSource.getMetricStreamer(domain) != nullptr) {
+        METRICS_LOG_ERR("Metric streamer is already open for domain: %u", domain);
         return ZE_RESULT_ERROR_HANDLE_OBJECT_IN_USE;
     }
 
-    // metric streamer cannot be used with query simultaneously
-    // (oa buffer cannot be shared).
-    if (metricSource.getMetricsLibrary().getMetricQueryCount() > 0) {
-        return ZE_RESULT_ERROR_NOT_AVAILABLE;
+    // metric streamer cannot be used with query simultaneously for metric groups
+    // from OA and OAMERT concurrent groups (oa buffer cannot be shared).
+    // Streamers for metric groups from other OAM* concurrent groups are allowed.
+    const bool isQueryActive = metricSource.getMetricsLibrary().getMetricQueryCount() > 0;
+    if (isQueryActive && isOaOrOaMertConcurrentGroup()) {
+        METRICS_LOG_ERR("Metric streamer cannot be used with query simultaneously for parent group: %s", pReferenceConcurrentGroup->GetParams()->SymbolName);
+        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
     // Unload metrics library if there are no active queries.
-    // It will allow to open metric streamer. Query and streamer cannot be used
-    // simultaneously since they use the same exclusive resource (oa buffer).
-    if (metricSource.getMetricsLibrary().getInitializationState() == ZE_RESULT_SUCCESS) {
+    if (!isQueryActive && metricSource.getMetricsLibrary().getInitializationState() == ZE_RESULT_SUCCESS) {
         metricSource.getMetricsLibrary().release();
     }
 
@@ -272,11 +276,13 @@ ze_result_t OaMetricGroupImp::openForDevice(Device *pDevice, zet_metric_streamer
     zet_metric_group_properties_t metricGroupProperties = {ZET_STRUCTURE_TYPE_METRIC_GROUP_PROPERTIES, nullptr};
     getProperties(&metricGroupProperties);
     if ((metricGroupProperties.samplingType & ZET_METRIC_GROUP_SAMPLING_TYPE_FLAG_TIME_BASED) != ZET_METRIC_GROUP_SAMPLING_TYPE_FLAG_TIME_BASED) {
+        METRICS_LOG_ERR("%s", "Metric group handle passed for streamer creation sampling type is not time-based");
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
     // Check whether metric group is activated.
     if (!metricSource.isMetricGroupActivated(toHandle())) {
+        METRICS_LOG_ERR("%s", "Metric group is not activated");
         return ZE_RESULT_NOT_READY;
     }
 
@@ -286,10 +292,11 @@ ze_result_t OaMetricGroupImp::openForDevice(Device *pDevice, zet_metric_streamer
 
     const ze_result_t result = pMetricStreamer->updateStreamerDescriptionAndStartMeasurements(desc, isNotificationEnabled);
     if (result == ZE_RESULT_SUCCESS) {
-        metricSource.setMetricStreamer(pMetricStreamer);
+        metricSource.setMetricStreamer(domain, pMetricStreamer);
     } else {
         delete pMetricStreamer;
         pMetricStreamer = nullptr;
+        METRICS_LOG_ERR("%s", "Failed to update streamer description and start measurements");
         return ZE_RESULT_ERROR_UNKNOWN;
     }
 
@@ -332,7 +339,7 @@ ze_result_t OaMetricGroupImp::streamerOpen(
             if (result != ZE_RESULT_SUCCESS) {
                 for (uint32_t j = 0; j < i; j++) {
                     auto metricStreamerSubDevice = MetricStreamer::fromHandle(metricStreamers[j]);
-                    delete metricStreamerSubDevice;
+                    metricStreamerSubDevice->close();
                 }
                 delete pMetricStreamer;
                 return result;

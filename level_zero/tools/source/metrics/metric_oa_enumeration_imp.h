@@ -149,6 +149,7 @@ struct MetricEnumeration {
     static const uint32_t requiredMetricsDiscoveryMinorVersion = 13;
     static const char *oaConcurrentGroupName;
     static const char *oaMConcurrentGroupPrefix;
+    static const char *oaMertConcurrentGroupName;
 };
 
 struct OaMetricGroupImp : public MetricGroupImp {
@@ -226,6 +227,7 @@ struct OaMetricGroupImp : public MetricGroupImp {
                                MetricSource &metricSource);
     OaMetricSourceImp *getMetricSource() const { return static_cast<OaMetricSourceImp *>(&metricSource); }
     uint32_t getConcurrentGroupIndex() const { return concurrentGroupIndex; }
+    bool isOaOrOaMertConcurrentGroup() const;
     static ze_result_t getProperties(const zet_metric_group_handle_t handle, zet_metric_group_properties_t *pProperties);
     uint32_t getRawReportSize();
     const MetricEnumeration &getMetricEnumeration() const;

@@ -17,6 +17,8 @@
 #include "level_zero/tools/source/metrics/metric_oa_query_imp.h"
 #include "level_zero/tools/test/unit_tests/sources/metrics/mock_metric_oa_enumeration.h"
 
+#include <optional>
+
 namespace L0 {
 namespace ult {
 
@@ -77,6 +79,12 @@ struct MockMetricsLibraryApi {
     static StatusCode ML_STDCALL getData(GetReportData_1_0 *data);
 
     StatusCode contextCreateImpl(ClientType_1_0 clientType, ContextCreateData_1_0 *createData, ContextHandle_1_0 *handle) {
+        const auto &clientData = *createData->ClientData;
+        for (uint32_t i = 0; i < clientData.ClientOptionsCount; i++) {
+            if (clientData.ClientOptions[i].Type == MetricsLibraryApi::ClientOptionsType::Tbs) {
+                contextCreateTbsEnabled = clientData.ClientOptions[i].Tbs.Enabled;
+            }
+        }
         *handle = contextCreateOutHandle;
 
         return contextCreateResult;
@@ -151,6 +159,7 @@ struct MockMetricsLibraryApi {
     TypedValue_1_0 getParameterOutValue{};
     CommandBufferSize_1_0 commandBufferGetSizeOutSize{};
     GetReportData_1_0 *getDataExpectedData = nullptr;
+    std::optional<bool> contextCreateTbsEnabled{};
     std::vector<StatusCode> queryCreateResults;
     std::vector<StatusCode> getDataResults;
     StatusCode contextCreateResult = StatusCode::Success;

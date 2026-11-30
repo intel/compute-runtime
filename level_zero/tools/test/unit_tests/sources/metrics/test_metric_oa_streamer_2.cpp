@@ -177,7 +177,7 @@ TEST_F(MetricStreamerMultiDeviceTest, givenEnableWalkerPartitionIsOnWhenZetMetri
     EXPECT_EQ(zetMetricStreamerClose(streamerHandle), ZE_RESULT_SUCCESS);
 }
 
-TEST_F(MetricStreamerMultiDeviceTest, givenValidArgumentsWhenZetMetricStreamerOpenIsCalledAndOpenIoStreamFailsThenReturnsFail) {
+TEST_F(MetricStreamerMultiDeviceTest, givenOpenIoStreamFailsOnSecondSubDeviceWhenZetMetricStreamerOpenIsCalledThenReturnsFailAndStreamerOfFirstSubDeviceIsClosed) {
 
     zet_device_handle_t metricDeviceHandle = devices[0]->toHandle();
 
@@ -215,6 +215,16 @@ TEST_F(MetricStreamerMultiDeviceTest, givenValidArgumentsWhenZetMetricStreamerOp
 
     EXPECT_EQ(zetMetricStreamerOpen(context->toHandle(), metricDeviceHandle, metricGroupHandle, &streamerDesc, eventHandle, &streamerHandle), ZE_RESULT_ERROR_UNKNOWN);
     EXPECT_EQ(streamerHandle, nullptr);
+
+    auto &l0Device = *static_cast<Device *>(devices[0]);
+    auto &subDeviceMetricSource = l0Device.subDevices[0]->getMetricDeviceContext().getMetricSource<OaMetricSourceImp>();
+    EXPECT_EQ(oaConcurrentGroup.concurrentGroup.CloseIoStreamCalled, 1u);
+    EXPECT_EQ(subDeviceMetricSource.getMetricStreamer(0), nullptr);
+
+    oaConcurrentGroup.concurrentGroup.openIoStreamResult = TCompletionCode::CC_OK;
+    EXPECT_EQ(zetMetricStreamerOpen(context->toHandle(), metricDeviceHandle, metricGroupHandle, &streamerDesc, eventHandle, &streamerHandle), ZE_RESULT_SUCCESS);
+    EXPECT_NE(streamerHandle, nullptr);
+    EXPECT_EQ(zetMetricStreamerClose(streamerHandle), ZE_RESULT_SUCCESS);
 }
 
 TEST_F(MetricStreamerMultiDeviceTest, GivenSubDeviceMetricHandleWhenCallingZetContextActivateMetricGroupsWithRootDeviceMetricGroupsThenCallFails) {

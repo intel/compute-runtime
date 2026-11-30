@@ -19,7 +19,10 @@
 #include "level_zero/tools/source/metrics/metric_oa_enumeration_imp.h"
 #include "level_zero/tools/source/metrics/metric_oa_programmable_imp.h"
 #include "level_zero/tools/source/metrics/metric_oa_query_imp.h"
+#include "level_zero/tools/source/metrics/metric_oa_streamer_imp.h"
 #include "level_zero/zet_intel_gpu_metric.h"
+
+#include <algorithm>
 
 namespace L0 {
 std::unique_ptr<OaMetricSourceImp> OaMetricSourceImp::create(const MetricDeviceContext &metricDeviceContext) {
@@ -125,12 +128,24 @@ MetricsLibrary &OaMetricSourceImp::getMetricsLibrary() {
 MetricEnumeration &OaMetricSourceImp::getMetricEnumeration() {
     return *metricEnumeration;
 }
-MetricStreamer *OaMetricSourceImp::getMetricStreamer() {
-    return pMetricStreamer;
+MetricStreamer *OaMetricSourceImp::getMetricStreamer(const uint32_t domain) const {
+    auto entry = metricStreamers.find(domain);
+    return (entry != metricStreamers.end()) ? entry->second : nullptr;
 }
 
-void OaMetricSourceImp::setMetricStreamer(MetricStreamer *pMetricStreamer) {
-    this->pMetricStreamer = pMetricStreamer;
+void OaMetricSourceImp::setMetricStreamer(const uint32_t domain, MetricStreamer *pMetricStreamer) {
+    if (pMetricStreamer == nullptr) {
+        metricStreamers.erase(domain);
+    } else {
+        metricStreamers[domain] = pMetricStreamer;
+    }
+}
+
+bool OaMetricSourceImp::isOaOrOaMertMetricStreamerOpen() const {
+    return std::any_of(metricStreamers.begin(), metricStreamers.end(), [](const auto &entry) {
+        auto hMetricGroup = static_cast<OaMetricStreamerImp *>(entry.second)->getMetricGroup();
+        return static_cast<OaMetricGroupImp *>(MetricGroup::fromHandle(hMetricGroup))->isOaOrOaMertConcurrentGroup();
+    });
 }
 
 void OaMetricSourceImp::setUseCompute(const bool useCompute) {
@@ -180,15 +195,54 @@ ze_result_t OaMetricSourceImp::getConcurrentMetricGroups(std::vector<zet_metric_
                                                          uint32_t *pConcurrentGroupCount,
                                                          uint32_t *pCountPerConcurrentGroup) {
 
+    // Query and streamer cannot be used simultaneously for OA and OAMERT concurrent groups (oa buffer cannot be shared),
+    // so an event based (query) metric group cannot be placed with any other metric group from them.
+    struct ConcurrentGroupState {
+        std::vector<zet_metric_group_handle_t> metricGroups{};
+        std::vector<uint32_t> domains{};
+        bool hasQueryMetricGroup = false;
+        bool hasOaOrOaMertMetricGroup = false;
+    };
+
+    std::vector<ConcurrentGroupState> concurrentGroups{};
+    for (const auto &hMetricGroup : hMetricGroups) {
+        // Root device metric groups do not hold a domain, so use the sub-device one
+        const auto hSubDeviceMetricGroup = MetricGroup::fromHandle(hMetricGroup)->getMetricGroupForSubDevice(0);
+        auto subDeviceMetricGroup = static_cast<OaMetricGroupImp *>(MetricGroup::fromHandle(hSubDeviceMetricGroup));
+        const uint32_t domain = subDeviceMetricGroup->getConcurrentGroupIndex();
+        const bool isOaOrOaMert = subDeviceMetricGroup->isOaOrOaMertConcurrentGroup();
+        zet_metric_group_properties_t properties = {ZET_STRUCTURE_TYPE_METRIC_GROUP_PROPERTIES, nullptr};
+        subDeviceMetricGroup->getProperties(&properties);
+        const bool isQuery = (properties.samplingType & ZET_METRIC_GROUP_SAMPLING_TYPE_FLAG_EVENT_BASED) == ZET_METRIC_GROUP_SAMPLING_TYPE_FLAG_EVENT_BASED;
+
+        auto concurrentGroup = std::find_if(concurrentGroups.begin(), concurrentGroups.end(), [&](const ConcurrentGroupState &group) {
+            return std::find(group.domains.begin(), group.domains.end(), domain) == group.domains.end() &&
+                   !(isQuery && group.hasOaOrOaMertMetricGroup) &&
+                   !(isOaOrOaMert && group.hasQueryMetricGroup);
+        });
+        if (concurrentGroup == concurrentGroups.end()) {
+            concurrentGroup = concurrentGroups.emplace(concurrentGroups.end());
+        }
+        concurrentGroup->metricGroups.push_back(hMetricGroup);
+        concurrentGroup->domains.push_back(domain);
+        concurrentGroup->hasQueryMetricGroup |= isQuery;
+        concurrentGroup->hasOaOrOaMertMetricGroup |= isOaOrOaMert;
+    }
+
     if (*pConcurrentGroupCount == 0) {
-        *pConcurrentGroupCount = static_cast<uint32_t>(hMetricGroups.size());
+        *pConcurrentGroupCount = static_cast<uint32_t>(concurrentGroups.size());
         return ZE_RESULT_SUCCESS;
     }
 
-    *pConcurrentGroupCount = std::min(*pConcurrentGroupCount, static_cast<uint32_t>(hMetricGroups.size()));
-    // Each metric group is in unique container
+    *pConcurrentGroupCount = std::min(*pConcurrentGroupCount, static_cast<uint32_t>(concurrentGroups.size()));
     for (uint32_t index = 0; index < *pConcurrentGroupCount; index++) {
-        pCountPerConcurrentGroup[index] = 1;
+        pCountPerConcurrentGroup[index] = static_cast<uint32_t>(concurrentGroups[index].metricGroups.size());
+    }
+
+    // Caller takes each concurrent group as a contiguous range of hMetricGroups
+    hMetricGroups.clear();
+    for (const auto &concurrentGroup : concurrentGroups) {
+        hMetricGroups.insert(hMetricGroups.end(), concurrentGroup.metricGroups.begin(), concurrentGroup.metricGroups.end());
     }
 
     return ZE_RESULT_SUCCESS;

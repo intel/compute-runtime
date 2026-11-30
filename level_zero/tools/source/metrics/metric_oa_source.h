@@ -39,8 +39,9 @@ class OaMetricSourceImp : public MetricSource {
     Device &getDevice();
     MetricsLibrary &getMetricsLibrary();
     MetricEnumeration &getMetricEnumeration();
-    MetricStreamer *getMetricStreamer();
-    void setMetricStreamer(MetricStreamer *pMetricStreamer);
+    MetricStreamer *getMetricStreamer(const uint32_t domain) const;
+    void setMetricStreamer(const uint32_t domain, MetricStreamer *pMetricStreamer);
+    bool isOaOrOaMertMetricStreamerOpen() const;
     std::unique_ptr<MetricsLibrary> &getMetricsLibraryObject() { return metricsLibrary; }
     std::unique_ptr<MetricEnumeration> &getMetricEnumerationObject() { return metricEnumeration; }
 
@@ -90,7 +91,7 @@ class OaMetricSourceImp : public MetricSource {
     const MetricDeviceContext &metricDeviceContext;
     std::unique_ptr<MetricEnumeration> metricEnumeration;
     std::unique_ptr<MetricsLibrary> metricsLibrary;
-    MetricStreamer *pMetricStreamer = nullptr;
+    std::map<uint32_t, MetricStreamer *> metricStreamers{};
     bool useCompute = false;
     std::unique_ptr<MultiDomainDeferredActivationTracker> activationTracker{};
     void getTimestampValidBits(uint64_t &validBits);

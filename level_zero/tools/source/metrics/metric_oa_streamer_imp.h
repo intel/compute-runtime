@@ -23,6 +23,7 @@ struct OaMetricStreamerImp : MetricStreamer {
 
     ze_result_t appendStreamerMarker(CommandList &commandList, uint32_t value) override;
     std::vector<zet_metric_streamer_handle_t> &getMetricStreamers();
+    zet_metric_group_handle_t getMetricGroup() const { return hMetricGroup; }
 
   protected:
     ze_result_t stopMeasurements();

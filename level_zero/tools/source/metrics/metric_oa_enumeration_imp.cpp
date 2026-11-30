@@ -24,6 +24,7 @@ namespace L0 {
 
 const char *MetricEnumeration::oaConcurrentGroupName = "OA";
 const char *MetricEnumeration::oaMConcurrentGroupPrefix = "OAM";
+const char *MetricEnumeration::oaMertConcurrentGroupName = "OAMERT";
 
 MetricEnumeration::MetricEnumeration(OaMetricSourceImp &metricSourceInput)
     : metricSource(metricSourceInput) {}
@@ -324,7 +325,9 @@ ze_result_t MetricEnumeration::cacheMetricInformation() {
         DEBUG_BREAK_IF(pConcurrentGroupParams == nullptr);
         DEBUG_BREAK_IF(pConcurrentGroupParams->SymbolName == nullptr);
 
-        if (strcmp(pConcurrentGroupParams->SymbolName, oaConcurrentGroupName) == 0 ||
+        const bool isOaConcurrentGroup = strcmp(pConcurrentGroupParams->SymbolName, oaConcurrentGroupName) == 0;
+
+        if (isOaConcurrentGroup ||
             strncmp(pConcurrentGroupParams->SymbolName, oaMConcurrentGroupPrefix, strlen(oaMConcurrentGroupPrefix)) == 0) {
 
             // Find the oaBufferOverflowInformation of this concurrent group and store it under its mdapi index.
@@ -355,8 +358,11 @@ ze_result_t MetricEnumeration::cacheMetricInformation() {
 
                 cacheMetricGroup(*pMetricSet, *pConcurrentGroup, mdapiCGIndex,
                                  ZET_METRIC_GROUP_SAMPLING_TYPE_FLAG_TIME_BASED);
-                cacheMetricGroup(*pMetricSet, *pConcurrentGroup, mdapiCGIndex,
-                                 ZET_METRIC_GROUP_SAMPLING_TYPE_FLAG_EVENT_BASED);
+
+                if (isOaConcurrentGroup) {
+                    cacheMetricGroup(*pMetricSet, *pConcurrentGroup, mdapiCGIndex,
+                                     ZET_METRIC_GROUP_SAMPLING_TYPE_FLAG_EVENT_BASED);
+                }
             }
             cacheExtendedMetricInformation(*pConcurrentGroup, mdapiCGIndex);
         }
@@ -379,12 +385,11 @@ MetricEnumeration::cacheMetricGroup(MetricsDiscovery::IMetricSet_1_5 &metricSet,
     if (pMetricSetParams->ApiMask & sourceApiMask) {
         metricSet.SetApiFiltering(sourceApiMask);
 
-        // Obtain params once again - updated after SetApiFiltering
         pMetricSetParams = metricSet.GetParams();
 
         zet_metric_group_properties_t properties = {ZET_STRUCTURE_TYPE_METRIC_GROUP_PROPERTIES, nullptr};
         snprintf(properties.name, sizeof(properties.name), "%s",
-                 pMetricSetParams->SymbolName); // To always have null-terminated string
+                 pMetricSetParams->SymbolName);
         snprintf(properties.description, sizeof(properties.description), "%s",
                  pMetricSetParams->ShortName);
         properties.samplingType = samplingType;
@@ -827,7 +832,11 @@ zet_metric_group_handle_t OaMetricGroupImp::getMetricGroupForSubDevice(const uin
 ze_result_t OaMetricGroupImp::openIoStream(uint32_t &timerPeriodNs, uint32_t &oaBufferSize) {
     const auto openResult = pReferenceConcurrentGroup->OpenIoStream(pReferenceMetricSet, 0,
                                                                     &timerPeriodNs, &oaBufferSize);
-    return (openResult == MetricsDiscovery::CC_OK) ? ZE_RESULT_SUCCESS : ZE_RESULT_ERROR_UNKNOWN;
+    if (openResult != MetricsDiscovery::CC_OK) {
+        METRICS_LOG_ERR("MDAPI OpenIoStream failed with status code: %d", static_cast<int>(openResult));
+        return ZE_RESULT_ERROR_UNKNOWN;
+    }
+    return ZE_RESULT_SUCCESS;
 }
 
 ze_result_t OaMetricGroupImp::waitForReports(const uint32_t timeoutMs) {
@@ -858,13 +867,18 @@ ze_result_t OaMetricGroupImp::readIoStream(uint32_t &reportCount, uint8_t &repor
     }
 
     default:
+        METRICS_LOG_ERR("Call to MDAPI ReadIoStream failed with result: %d", readResult);
         return ZE_RESULT_ERROR_UNKNOWN;
     }
 }
 
 ze_result_t OaMetricGroupImp::closeIoStream() {
     const auto closeResult = pReferenceConcurrentGroup->CloseIoStream();
-    return (closeResult == MetricsDiscovery::CC_OK) ? ZE_RESULT_SUCCESS : ZE_RESULT_ERROR_UNKNOWN;
+    if (closeResult != MetricsDiscovery::CC_OK) {
+        METRICS_LOG_ERR("MDAPI CloseIoStream failed with status code: %d", static_cast<int>(closeResult));
+        return ZE_RESULT_ERROR_UNKNOWN;
+    }
+    return ZE_RESULT_SUCCESS;
 }
 
 ze_result_t OaMetricGroupImp::calculateMetricValues(const zet_metric_group_calculation_type_t type, size_t rawDataSize,
@@ -1141,6 +1155,12 @@ uint32_t OaMetricGroupImp::getRawReportSize() {
     return ((properties.samplingType & ZET_METRIC_GROUP_SAMPLING_TYPE_FLAG_TIME_BASED) == ZET_METRIC_GROUP_SAMPLING_TYPE_FLAG_TIME_BASED)
                ? pMetricSetParams->RawReportSize
                : pMetricSetParams->QueryReportSize;
+}
+
+bool OaMetricGroupImp::isOaOrOaMertConcurrentGroup() const {
+    const char *concurrentGroupName = pReferenceConcurrentGroup->GetParams()->SymbolName;
+    return strcmp(concurrentGroupName, MetricEnumeration::oaConcurrentGroupName) == 0 ||
+           strcmp(concurrentGroupName, MetricEnumeration::oaMertConcurrentGroupName) == 0;
 }
 
 std::vector<MetricGroupImp *> &OaMetricGroupImp::getMetricGroups() {

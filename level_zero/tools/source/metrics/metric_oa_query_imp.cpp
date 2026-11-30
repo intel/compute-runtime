@@ -301,7 +301,7 @@ bool MetricsLibrary::createContext() {
     clientOptions[0].Compute.Asynchronous = asyncComputeEngine != asyncComputeEngines.end();
 
     clientOptions[1].Type = ClientOptionsType::Tbs;
-    clientOptions[1].Tbs.Enabled = metricSource.getMetricStreamer() != nullptr;
+    clientOptions[1].Tbs.Enabled = metricSource.isOaOrOaMertMetricStreamerOpen();
 
     // Sub device client options #2
     getSubDeviceClientOptions(clientOptions[2], clientOptions[3], clientOptions[4], clientOptions[5]);
@@ -465,11 +465,21 @@ ze_result_t OaMetricQueryPoolImp::metricQueryPoolCreate(zet_context_handle_t hCo
     auto device = Device::fromHandle(hDevice);
     auto &metricSource = device->getMetricDeviceContext().getMetricSource<OaMetricSourceImp>();
 
-    // Metric query cannot be used with streamer simultaneously
-    // (due to oa buffer usage constraints).
+    // Metric query cannot be used simultaneously with streamer for metric groups
+    // from OA and OAMERT concurrent groups (oa buffer cannot be shared).
+    // Streamers for metric groups from other OAM* concurrent groups are allowed.
+    // With implicit scaling, root device streamers are tracked by the sub-device metric sources.
+    bool isOaOrOaMertMetricStreamerOpen = metricSource.isOaOrOaMertMetricStreamerOpen();
+    if (metricSource.isImplicitScalingCapable()) {
+        for (size_t i = 0; i < device->numSubDevices && !isOaOrOaMertMetricStreamerOpen; ++i) {
+            auto &subDeviceMetricSource = device->subDevices[i]->getMetricDeviceContext().getMetricSource<OaMetricSourceImp>();
+            isOaOrOaMertMetricStreamerOpen = subDeviceMetricSource.isOaOrOaMertMetricStreamerOpen();
+        }
+    }
 
-    if (metricSource.getMetricStreamer() != nullptr) {
-        return ZE_RESULT_ERROR_NOT_AVAILABLE;
+    if (isOaOrOaMertMetricStreamerOpen) {
+        METRICS_LOG_ERR("%s", "Metric query cannot be used with streamer simultaneously for OA and OAMERT parent groups");
+        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
     auto metricPoolImp = new OaMetricQueryPoolImp(metricSource, hMetricGroup, *pDesc);
