@@ -1483,7 +1483,7 @@ HWTEST2_F(AggregatedBcsSplitTests, givenLimitedEnginesCountWhenCreatingBcsSplitT
 
     EXPECT_EQ(expectedEnginesCount, bcsSplit.cmdLists.size());
 
-    bcsSplit.releaseResources();
+    bcsSplit.releaseResources(false);
 }
 
 HWTEST2_F(AggregatedBcsSplitTests, givenMaxCopySizePerEngineSetToOneWhenSelectingQueueThenReturnAllQueues, IsAtLeastXeHpcCore) {
@@ -1503,7 +1503,7 @@ HWTEST2_F(AggregatedBcsSplitTests, givenMaxCopySizePerEngineSetToOneWhenSelectin
         EXPECT_EQ(numQueues, queues.size());
     }
 
-    bcsSplit.releaseResources();
+    bcsSplit.releaseResources(false);
 }
 
 HWTEST2_F(AggregatedBcsSplitTests, givenMaxCopySizePerEngineGreaterThanOneWhenSelectingQueueThenReturnAllQueues, IsAtLeastXeHpcCore) {
@@ -1546,12 +1546,12 @@ HWTEST2_F(AggregatedBcsSplitTests, givenMaxCopySizePerEngineGreaterThanOneWhenSe
         EXPECT_EQ(numQueues, queues.size());
     }
 
-    bcsSplit.releaseResources();
+    bcsSplit.releaseResources(false);
 }
 
 HWTEST2_F(AggregatedBcsSplitTests, givenUninitializedBcsSplitCallingZeDeviceGetAggregatedCopyOffloadIncrementValueThenInitialize, IsAtLeastXeHpcCore) {
     uint32_t incValue = 0;
-    bcsSplit->releaseResources();
+    bcsSplit->releaseResources(false);
     EXPECT_TRUE(bcsSplit->cmdLists.empty());
 
     auto deviceIncValue = device->getAggregatedCopyOffloadIncrementValue();
@@ -1839,7 +1839,7 @@ HWTEST2_F(AggregatedBcsSplitTests, givenAggregatedSplitModeCapWhenInitializingTh
 
         EXPECT_EQ(aggregatedModeEnabled, bcsSplit.events.isAggregatedEventMode());
 
-        bcsSplit.releaseResources();
+        bcsSplit.releaseResources(false);
     }
 }
 
@@ -2125,8 +2125,28 @@ HWTEST2_F(AggregatedBcsSplitTests, givenNoHighPrioritySecondaryEnginesWhenSetupD
     EXPECT_EQ(1u, testedBcsSplit.clientCount);
     EXPECT_EQ(expectedEnginesCount, testedBcsSplit.cmdLists.size());
 
-    testedBcsSplit.releaseResources();
+    testedBcsSplit.releaseResources(false);
     EXPECT_TRUE(testedBcsSplit.cmdLists.empty());
+}
+
+HWTEST2_F(AggregatedBcsSplitTests, givenMultipleBcsSplitClientsNotDestroyedWhenDeviceBcsSplitResourcesAreReleasedThenAllResourcesAreReleasedAndFurtherReleasesAreIgnored, IsAtLeastXeHpcCore) {
+    auto testedBcsSplit = static_cast<BcsSplitTestable *>(bcsSplit);
+    auto &eventResources = testedBcsSplit->events.getEventResources();
+
+    auto cmdList2 = createCmdList(true);
+    EXPECT_EQ(2u, testedBcsSplit->clientCount);
+
+    ASSERT_NE(nullptr, testedBcsSplit->events.obtainForImmediateSplit(context, 123));
+    EXPECT_EQ(1u, eventResources.allocsForAggregatedEvents.size());
+
+    device->bcsSplitReleaseResources();
+    EXPECT_EQ(0u, testedBcsSplit->clientCount);
+    EXPECT_TRUE(testedBcsSplit->cmdLists.empty());
+    EXPECT_TRUE(eventResources.packages.empty());
+    EXPECT_TRUE(eventResources.allocsForAggregatedEvents.empty());
+
+    cmdList2.reset();
+    EXPECT_EQ(0u, testedBcsSplit->clientCount);
 }
 
 HWTEST2_F(AggregatedBcsSplitTests, givenHighPriorityQueuesNotSupportedWhenSetupDeviceWithHighPriorityThenOnlyRegularSplitCmdListsAreCreatedAndSelected, IsXeHpcCore) {
@@ -2139,7 +2159,7 @@ HWTEST2_F(AggregatedBcsSplitTests, givenHighPriorityQueuesNotSupportedWhenSetupD
     const size_t size = expectedEnginesCount * MemoryConstants::gigaByte;
     EXPECT_EQ(testedBcsSplit.cmdLists.size(), testedBcsSplit.getCmdListsForSplit(TransferDirection::hostToHost, size, true).size());
 
-    testedBcsSplit.releaseResources();
+    testedBcsSplit.releaseResources(false);
 }
 
 struct HighPriorityBcsSplitTests : public AggregatedBcsSplitTests {
@@ -2217,13 +2237,13 @@ HWTEST2_F(HighPriorityBcsSplitTests, givenHighPriorityRequestedWhenSetupDeviceTh
     EXPECT_EQ(2u, testedBcsSplit.clientCount);
     EXPECT_EQ(expectedEnginesCount, testedBcsSplit.hpCmdLists.size());
 
-    testedBcsSplit.releaseResources();
+    testedBcsSplit.releaseResources(false);
     EXPECT_EQ(expectedEnginesCount, testedBcsSplit.hpCmdLists.size());
     for (auto hpCsr : hpCsrs) {
         EXPECT_EQ(1u, hpCsr->getOwningQueueCount());
     }
 
-    testedBcsSplit.releaseResources();
+    testedBcsSplit.releaseResources(false);
     EXPECT_TRUE(testedBcsSplit.cmdLists.empty());
     EXPECT_TRUE(testedBcsSplit.hpCmdLists.empty());
     EXPECT_TRUE(testedBcsSplit.hpH2dCmdLists.empty());
@@ -2252,8 +2272,8 @@ HWTEST2_F(HighPriorityBcsSplitTests, givenFewerHighPrioritySecondaryEnginesThanR
         EXPECT_EQ(1u, hpCmdList->getCsr(false)->getOwningQueueCount());
     }
 
-    testedBcsSplit.releaseResources();
-    testedBcsSplit.releaseResources();
+    testedBcsSplit.releaseResources(false);
+    testedBcsSplit.releaseResources(false);
 }
 
 HWTEST2_F(HighPriorityBcsSplitTests, givenHighPrioritySplitWhenGettingCmdListsForSplitThenHighPriorityCmdListsAreSelectedOnlyForHighPriority, IsAtLeastXe2HpgCore) {
@@ -2287,7 +2307,7 @@ HWTEST2_F(HighPriorityBcsSplitTests, givenHighPrioritySplitWhenGettingCmdListsFo
         EXPECT_TRUE(contains(testedBcsSplit.cmdLists, queue));
     }
 
-    testedBcsSplit.releaseResources();
+    testedBcsSplit.releaseResources(false);
 }
 
 HWTEST2_F(HighPriorityBcsSplitTests, givenHighPriorityImmediateCmdListWithBcsSplitWhenAppendingCopyThenHighPrioritySplitCmdListsAreUsed, IsAtLeastXe2HpgCore) {
@@ -2632,7 +2652,7 @@ HWTEST2_F(MultiTileAggregatedBcsSplitTests, givenMuliTileBcsSplitWhenOffloadEnab
 HWTEST2_F(MultiTileAggregatedBcsSplitTests, givenIncorrectNumberOfTilesWhenCreatingBcsSplitThenDontCreate, IsAtLeastXeHpcCore) {
     debugManager.flags.SplitBcsRequiredTileCount.set(expectedTileCount + 1);
     cmdList.reset();
-    bcsSplit->releaseResources();
+    bcsSplit->releaseResources(false);
     EXPECT_EQ(0u, bcsSplit->cmdLists.size());
 
     cmdList = createCmdList(true);

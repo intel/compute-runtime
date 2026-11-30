@@ -573,7 +573,7 @@ CommandListAllocatorFn commandListFactoryImmediate[NEO::maxCoreEnumValue] = {};
 ze_result_t CommandList::destroy() {
     if (this->isBcsSplitEnabled()) {
         destroyRecordedBcsSplitResources();
-        this->device->bcsSplit->releaseResources();
+        this->device->bcsSplit->releaseResources(false);
     }
     if (isImmediateType() && !this->cmdQImmediate) {
         if (NEO::Debugger::isDebugEnabled(internalUsage) && device->getL0Debugger() && this->debuggerQueueNotified) {

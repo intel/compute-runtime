@@ -195,9 +195,12 @@ void BcsSplit::setupEnginesMask() {
     NEO::debugManager.flags.SplitBcsRequiredEnginesCount.assignIfNotDefault(splitSettings.minRequiredTotalCsrCount);
 }
 
-void BcsSplit::releaseResources() {
+void BcsSplit::releaseResources(bool forceRelease) {
     std::lock_guard<std::mutex> lock(this->mtx);
-    this->clientCount--;
+    if (this->clientCount == 0u) {
+        return;
+    }
+    this->clientCount = forceRelease ? 0u : this->clientCount - 1;
 
     if (this->clientCount == 0u) {
         for (auto cmdList : cmdLists) {

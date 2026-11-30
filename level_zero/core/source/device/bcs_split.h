@@ -106,7 +106,7 @@ class BcsSplit {
     std::vector<CommandList *> &getCmdListsForRecordedSplit(bool highPriority);
 
     bool setupDevice(NEO::CommandStreamReceiver *csr, bool copyOffloadEnabled, bool highPriority);
-    void releaseResources();
+    void releaseResources(bool forceRelease);
     Device &getDevice() const { return device; }
 
     BcsSplitParams::CmdListsForSplitContainer getCmdListsForSplit(NEO::TransferDirection direction, size_t totalTransferSize, bool highPriority);

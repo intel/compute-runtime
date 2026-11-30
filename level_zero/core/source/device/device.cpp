@@ -93,7 +93,7 @@ Device::Device() {
 };
 
 void Device::bcsSplitReleaseResources() {
-    bcsSplit->releaseResources();
+    bcsSplit->releaseResources(true);
 }
 
 void Device::setDriverHandle(DriverHandle *driverHandle) {
@@ -1708,7 +1708,7 @@ void Device::releaseResources() {
 
     getNEODevice()->getMemoryManager()->freeGraphicsMemory(syncDispatchTokenAllocation);
 
-    this->bcsSplit->releaseResources();
+    this->bcsSplit->releaseResources(false);
 
     if (neoDevice->getExecutionEnvironment()->rootDeviceEnvironments[neoDevice->getRootDeviceIndex()]->debugger.get()) {
         neoDevice->getExecutionEnvironment()->rootDeviceEnvironments[neoDevice->getRootDeviceIndex()]->debugger.reset(nullptr);
