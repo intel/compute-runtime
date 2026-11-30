@@ -11,7 +11,7 @@
 #include "shared/source/helpers/surface_format_info.h"
 
 #include "level_zero/core/source/image/image.h"
-#include "level_zero/core/source/image/image_allocation_cache.h"
+#include "level_zero/core/source/image/image_allocation_cache_types.h"
 
 #include <initializer_list>
 #include <memory>
