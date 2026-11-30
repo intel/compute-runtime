@@ -5,13 +5,20 @@
  *
  */
 
+#include "shared/source/command_stream/linear_stream.h"
+#include "shared/source/gmm_helper/gmm.h"
+#include "shared/source/helpers/blit_commands_helper.h"
+#include "shared/source/helpers/blit_properties.h"
+#include "shared/source/memory_manager/memory_pool.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/engine_descriptor_helper.h"
 #include "shared/test/common/libult/ult_command_stream_receiver.h"
+#include "shared/test/common/mocks/mock_graphics_allocation.h"
 #include "shared/test/common/mocks/mock_timestamp_container.h"
 #include "shared/test/common/test_macros/hw_test.h"
 #include "shared/test/common/utilities/base_object_utils.h"
 
+#include "opencl/extensions/public/cl_ext_private.h"
 #include "opencl/source/mem_obj/buffer.h"
 #include "opencl/test/unit_test/fixtures/ult_command_stream_receiver_fixture.h"
 #include "opencl/test/unit_test/mocks/mock_cl_device.h"
@@ -142,4 +149,387 @@ HWTEST2_F(CommandStreamReceiverXe2AndLater, givenLastSystolicPipelineSelectModeW
 
     flushTask(commandStreamReceiver);
     EXPECT_FALSE(commandStreamReceiver.lastSystolicPipelineSelectMode);
+}
+
+using BcsTestsXe2AndLater = UltCommandStreamReceiverBcsTest;
+
+HWTEST2_F(BcsTestsXe2AndLater, givenBufferInDeviceMemoryWhenStatelessCompressionIsEnabledThenBlitterForBufferUsesStatelessCompressedSettings, IsWithinXe2HpgCoreAndXe3pCore) {
+    using MEM_COPY = typename FamilyType::MEM_COPY;
+
+    debugManager.flags.BcsCompressionFormatForXe2Plus.set(0x1);
+
+    char buff[1024] = {0};
+    LinearStream stream(buff, 1024);
+    MockGraphicsAllocation clearColorAlloc;
+
+    auto buffer = clUniquePtr<Buffer>(Buffer::create(context.get(), {}, MemoryConstants::pageSize64k, nullptr, retVal));
+    EXPECT_EQ(CL_SUCCESS, retVal);
+
+    auto allocation = buffer->getGraphicsAllocation(pClDevice->getRootDeviceIndex());
+    EXPECT_TRUE(!MemoryPoolHelper::isSystemMemoryPool(allocation->getMemoryPool()));
+
+    auto blitProperties = BlitProperties::constructPropertiesForCopy(
+        allocation, 0,
+        allocation, 0,
+        0, 0, {BlitterConstants::maxBlitWidth - 1, 1, 1}, 0, 0, 0, 0, &clearColorAlloc, false);
+    auto bltCmd = stream.getSpaceForCmd<MEM_COPY>();
+    *bltCmd = FamilyType::cmdInitXyCopyBlt;
+
+    BlitCommandsHelper<FamilyType>::template appendBlitCommandsForBuffer<MEM_COPY>(blitProperties, *bltCmd, context->getDevice(0)->getRootDeviceEnvironment());
+
+    EXPECT_EQ(static_cast<uint32_t>(debugManager.flags.BcsCompressionFormatForXe2Plus.get()), bltCmd->getCompressionFormat());
+}
+
+HWTEST2_F(BcsTestsXe2AndLater, givenDstBufferInDeviceAndSrcInSystemMemoryWhenStatelessCompressionIsEnabledThenBlitterForBufferUsesStatelessCompressedSettings, IsWithinXe2HpgCoreAndXe3pCore) {
+    using MEM_COPY = typename FamilyType::MEM_COPY;
+
+    debugManager.flags.BcsCompressionFormatForXe2Plus.set(0x1);
+
+    char buff[1024] = {0};
+    LinearStream stream(buff, 1024);
+    MockGraphicsAllocation clearColorAlloc;
+
+    auto bufferDst = clUniquePtr<Buffer>(Buffer::create(context.get(), {}, MemoryConstants::pageSize64k, nullptr, retVal));
+    auto bufferSrc = clUniquePtr<Buffer>(Buffer::create(context.get(), CL_MEM_FORCE_HOST_MEMORY_INTEL, MemoryConstants::pageSize64k, nullptr, retVal));
+    EXPECT_EQ(CL_SUCCESS, retVal);
+
+    auto allocationDst = bufferDst->getGraphicsAllocation(pClDevice->getRootDeviceIndex());
+    auto allocationSrc = bufferSrc->getGraphicsAllocation(pClDevice->getRootDeviceIndex());
+    EXPECT_FALSE(MemoryPoolHelper::isSystemMemoryPool(allocationDst->getMemoryPool()));
+    EXPECT_TRUE(MemoryPoolHelper::isSystemMemoryPool(allocationSrc->getMemoryPool()));
+
+    auto blitProperties = BlitProperties::constructPropertiesForCopy(
+        allocationDst, 0,
+        allocationSrc, 0,
+        0, 0, {BlitterConstants::maxBlitWidth - 1, 1, 1}, 0, 0, 0, 0, &clearColorAlloc, false);
+    auto bltCmd = stream.getSpaceForCmd<MEM_COPY>();
+    *bltCmd = FamilyType::cmdInitXyCopyBlt;
+
+    BlitCommandsHelper<FamilyType>::appendBlitCommandsForBuffer(blitProperties, *bltCmd, context->getDevice(0)->getRootDeviceEnvironment());
+
+    EXPECT_EQ(static_cast<uint32_t>(debugManager.flags.BcsCompressionFormatForXe2Plus.get()), bltCmd->getCompressionFormat());
+}
+
+HWTEST2_F(BcsTestsXe2AndLater, givenCompressibleDstBuffersWhenAppendBlitCommandsForBufferCalledThenSetCompressionFormat, IsWithinXe2HpgCoreAndXe3Core) {
+    debugManager.flags.RenderCompressedBuffersEnabled.set(1);
+
+    using MEM_COPY = typename FamilyType::MEM_COPY;
+    char buff[1024] = {0};
+    LinearStream stream(buff, 1024);
+    MockGraphicsAllocation clearColorAlloc;
+
+    auto srcBuffer = clUniquePtr<Buffer>(Buffer::create(context.get(), {}, MemoryConstants::pageSize64k, nullptr, retVal));
+    EXPECT_EQ(CL_SUCCESS, retVal);
+
+    auto dstBuffer = clUniquePtr<Buffer>(Buffer::create(context.get(), {}, MemoryConstants::pageSize64k, nullptr, retVal));
+    EXPECT_EQ(CL_SUCCESS, retVal);
+
+    auto srcAllocation = srcBuffer->getGraphicsAllocation(pClDevice->getRootDeviceIndex());
+    srcAllocation->getDefaultGmm()->setCompressionEnabled(false);
+
+    auto dstAllocation = dstBuffer->getGraphicsAllocation(pClDevice->getRootDeviceIndex());
+    EXPECT_TRUE(dstAllocation->getDefaultGmm()->isCompressionEnabled());
+
+    auto blitProperties = BlitProperties::constructPropertiesForCopy(
+        dstAllocation, 0,
+        srcAllocation, 0,
+        0, 0, {BlitterConstants::maxBlitWidth - 1, 1, 1}, 0, 0, 0, 0, &clearColorAlloc, false);
+    auto bltCmd = stream.getSpaceForCmd<MEM_COPY>();
+    *bltCmd = FamilyType::cmdInitXyCopyBlt;
+
+    const auto &rootDeviceEnvironment = context->getDevice(0)->getRootDeviceEnvironment();
+    BlitCommandsHelper<FamilyType>::appendBlitCommandsForBuffer(blitProperties, *bltCmd, rootDeviceEnvironment);
+
+    auto compressionFormat = 2;
+
+    EXPECT_EQ(compressionFormat, bltCmd->getCompressionFormat());
+}
+
+HWTEST2_F(BcsTestsXe2AndLater, givenCompressibleSrcBuffersWhenAppendBlitCommandsForBufferCalledThenSetCompressionFormat, IsWithinXe2HpgCoreAndXe3Core) {
+    debugManager.flags.RenderCompressedBuffersEnabled.set(1);
+
+    using MEM_COPY = typename FamilyType::MEM_COPY;
+    char buff[1024] = {0};
+    LinearStream stream(buff, 1024);
+    MockGraphicsAllocation clearColorAlloc;
+
+    auto srcBuffer = clUniquePtr<Buffer>(Buffer::create(context.get(), {}, MemoryConstants::pageSize64k, nullptr, retVal));
+    EXPECT_EQ(CL_SUCCESS, retVal);
+
+    auto dstBuffer = clUniquePtr<Buffer>(Buffer::create(context.get(), {}, MemoryConstants::pageSize64k, nullptr, retVal));
+    EXPECT_EQ(CL_SUCCESS, retVal);
+
+    auto srcAllocation = srcBuffer->getGraphicsAllocation(pClDevice->getRootDeviceIndex());
+    EXPECT_TRUE(srcAllocation->getDefaultGmm()->isCompressionEnabled());
+
+    auto dstAllocation = dstBuffer->getGraphicsAllocation(pClDevice->getRootDeviceIndex());
+    dstAllocation->getDefaultGmm()->setCompressionEnabled(false);
+
+    auto blitProperties = BlitProperties::constructPropertiesForCopy(
+        dstAllocation, 0,
+        srcAllocation, 0,
+        0, 0, {BlitterConstants::maxBlitWidth - 1, 1, 1}, 0, 0, 0, 0, &clearColorAlloc, false);
+    auto bltCmd = stream.getSpaceForCmd<MEM_COPY>();
+    *bltCmd = FamilyType::cmdInitXyCopyBlt;
+
+    const auto &rootDeviceEnvironment = context->getDevice(0)->getRootDeviceEnvironment();
+    BlitCommandsHelper<FamilyType>::appendBlitCommandsForBuffer(blitProperties, *bltCmd, rootDeviceEnvironment);
+
+    auto compressionFormat = 2;
+
+    EXPECT_EQ(compressionFormat, bltCmd->getCompressionFormat());
+}
+
+HWTEST2_F(BcsTestsXe2AndLater, givenCompressibleSrcBuffersWhenAppendBlitCommandsBlockCopyIsCalledThenSetCompressionFormat, IsWithinXe2HpgCoreAndXe3Core) {
+    debugManager.flags.RenderCompressedBuffersEnabled.set(1);
+
+    using XY_BLOCK_COPY_BLT = typename FamilyType::XY_BLOCK_COPY_BLT;
+    char buff[1024] = {0};
+    LinearStream stream(buff, 1024);
+    MockGraphicsAllocation clearColorAlloc;
+
+    auto srcBuffer = clUniquePtr<Buffer>(Buffer::create(context.get(), {}, MemoryConstants::pageSize64k, nullptr, retVal));
+    EXPECT_EQ(CL_SUCCESS, retVal);
+
+    auto dstBuffer = clUniquePtr<Buffer>(Buffer::create(context.get(), {}, MemoryConstants::pageSize64k, nullptr, retVal));
+    EXPECT_EQ(CL_SUCCESS, retVal);
+
+    auto srcAllocation = srcBuffer->getGraphicsAllocation(pClDevice->getRootDeviceIndex());
+    EXPECT_TRUE(srcAllocation->getDefaultGmm()->isCompressionEnabled());
+
+    auto dstAllocation = dstBuffer->getGraphicsAllocation(pClDevice->getRootDeviceIndex());
+    dstAllocation->getDefaultGmm()->setCompressionEnabled(false);
+
+    auto blitProperties = BlitProperties::constructPropertiesForCopy(
+        dstAllocation, 0,
+        srcAllocation, 0,
+        0, 0, {BlitterConstants::maxBlitWidth - 1, 1, 1}, 0, 0, 0, 0, &clearColorAlloc, false);
+    auto bltCmd = stream.getSpaceForCmd<XY_BLOCK_COPY_BLT>();
+    *bltCmd = FamilyType::cmdInitXyBlockCopyBlt;
+    bltCmd->setDestinationX2CoordinateRight(1);
+    bltCmd->setDestinationY2CoordinateBottom(1);
+
+    const auto &rootDeviceEnvironment = context->getDevice(0)->getRootDeviceEnvironment();
+    BlitCommandsHelper<FamilyType>::appendBlitCommandsBlockCopy(blitProperties, *bltCmd, rootDeviceEnvironment);
+
+    EXPECT_EQ(0x2u, bltCmd->getSourceCompressionFormat());
+}
+
+HWTEST2_F(BcsTestsXe2AndLater, givenCompressibleDstBuffersWhenAppendBlitCommandsBlockCopyIsCalledThenSetCompressionFormat, IsWithinXe2HpgCoreAndXe3Core) {
+    debugManager.flags.RenderCompressedBuffersEnabled.set(1);
+
+    using XY_BLOCK_COPY_BLT = typename FamilyType::XY_BLOCK_COPY_BLT;
+    char buff[1024] = {0};
+    LinearStream stream(buff, 1024);
+    MockGraphicsAllocation clearColorAlloc;
+
+    auto srcBuffer = clUniquePtr<Buffer>(Buffer::create(context.get(), {}, MemoryConstants::pageSize64k, nullptr, retVal));
+    EXPECT_EQ(CL_SUCCESS, retVal);
+
+    auto dstBuffer = clUniquePtr<Buffer>(Buffer::create(context.get(), {}, MemoryConstants::pageSize64k, nullptr, retVal));
+    EXPECT_EQ(CL_SUCCESS, retVal);
+
+    auto srcAllocation = srcBuffer->getGraphicsAllocation(pClDevice->getRootDeviceIndex());
+    srcAllocation->getDefaultGmm()->setCompressionEnabled(false);
+
+    auto dstAllocation = dstBuffer->getGraphicsAllocation(pClDevice->getRootDeviceIndex());
+    EXPECT_TRUE(dstAllocation->getDefaultGmm()->isCompressionEnabled());
+
+    auto blitProperties = BlitProperties::constructPropertiesForCopy(
+        dstAllocation, 0,
+        srcAllocation, 0,
+        0, 0, {BlitterConstants::maxBlitWidth - 1, 1, 1}, 0, 0, 0, 0, &clearColorAlloc, false);
+    auto bltCmd = stream.getSpaceForCmd<XY_BLOCK_COPY_BLT>();
+    *bltCmd = FamilyType::cmdInitXyBlockCopyBlt;
+    bltCmd->setDestinationX2CoordinateRight(1);
+    bltCmd->setDestinationY2CoordinateBottom(1);
+
+    const auto &rootDeviceEnvironment = context->getDevice(0)->getRootDeviceEnvironment();
+    BlitCommandsHelper<FamilyType>::appendBlitCommandsBlockCopy(blitProperties, *bltCmd, rootDeviceEnvironment);
+
+    EXPECT_EQ(0x2u, bltCmd->getDestinationCompressionFormat());
+}
+
+HWTEST2_F(BcsTestsXe2AndLater, givenCompressibleBuffersWhenBufferCompressionFormatIsForcedThenCompressionFormatIsSet, IsWithinXe2HpgCoreAndXe3pCore) {
+    debugManager.flags.RenderCompressedBuffersEnabled.set(1);
+
+    using XY_BLOCK_COPY_BLT = typename FamilyType::XY_BLOCK_COPY_BLT;
+    char buff[1024] = {0};
+    LinearStream stream(buff, 1024);
+    MockGraphicsAllocation clearColorAlloc;
+
+    auto buffer = clUniquePtr<Buffer>(Buffer::create(context.get(), {}, MemoryConstants::pageSize64k, nullptr, retVal));
+    EXPECT_EQ(CL_SUCCESS, retVal);
+
+    auto allocation = buffer->getGraphicsAllocation(pClDevice->getRootDeviceIndex());
+    EXPECT_TRUE(allocation->getDefaultGmm()->isCompressionEnabled());
+
+    auto blitProperties = BlitProperties::constructPropertiesForCopy(
+        allocation, 0,
+        allocation, 0,
+        0, 0, {BlitterConstants::maxBlitWidth - 1, 1, 1}, 0, 0, 0, 0, &clearColorAlloc, false);
+    auto bltCmd = stream.getSpaceForCmd<XY_BLOCK_COPY_BLT>();
+    *bltCmd = FamilyType::cmdInitXyBlockCopyBlt;
+    bltCmd->setDestinationX2CoordinateRight(1);
+    bltCmd->setDestinationY2CoordinateBottom(1);
+
+    uint32_t forcedCompressionFormat = 1;
+    debugManager.flags.ForceBufferCompressionFormat.set(static_cast<int32_t>(forcedCompressionFormat));
+
+    const auto &rootDeviceEnvironment = context->getDevice(0)->getRootDeviceEnvironment();
+    BlitCommandsHelper<FamilyType>::appendBlitCommandsBlockCopy(blitProperties, *bltCmd, rootDeviceEnvironment);
+
+    EXPECT_EQ(forcedCompressionFormat, bltCmd->getDestinationCompressionFormat());
+    EXPECT_EQ(forcedCompressionFormat, bltCmd->getSourceCompressionFormat());
+}
+
+HWTEST2_F(BcsTestsXe2AndLater, givenNotCompressibleBuffersWhenBufferCompressionFormatIsForcedThenCompressionFormatIsNotSet, IsWithinXe2HpgCoreAndXe3pCore) {
+    debugManager.flags.RenderCompressedBuffersEnabled.set(1);
+
+    using XY_BLOCK_COPY_BLT = typename FamilyType::XY_BLOCK_COPY_BLT;
+    char buff[1024] = {0};
+    LinearStream stream(buff, 1024);
+    MockGraphicsAllocation clearColorAlloc;
+
+    auto buffer = clUniquePtr<Buffer>(Buffer::create(context.get(), {}, MemoryConstants::pageSize64k, nullptr, retVal));
+    EXPECT_EQ(CL_SUCCESS, retVal);
+
+    auto allocation = buffer->getGraphicsAllocation(pClDevice->getRootDeviceIndex());
+    allocation->getDefaultGmm()->setCompressionEnabled(false);
+
+    auto blitProperties = BlitProperties::constructPropertiesForCopy(
+        allocation, 0,
+        allocation, 0,
+        0, 0, {BlitterConstants::maxBlitWidth - 1, 1, 1}, 0, 0, 0, 0, &clearColorAlloc, false);
+    auto bltCmd = stream.getSpaceForCmd<XY_BLOCK_COPY_BLT>();
+    *bltCmd = FamilyType::cmdInitXyBlockCopyBlt;
+    bltCmd->setDestinationX2CoordinateRight(1);
+    bltCmd->setDestinationY2CoordinateBottom(1);
+
+    uint32_t forcedCompressionFormat = 1;
+    debugManager.flags.ForceBufferCompressionFormat.set(static_cast<int32_t>(forcedCompressionFormat));
+
+    const auto &rootDeviceEnvironment = context->getDevice(0)->getRootDeviceEnvironment();
+    BlitCommandsHelper<FamilyType>::appendBlitCommandsBlockCopy(blitProperties, *bltCmd, rootDeviceEnvironment);
+
+    EXPECT_EQ(0u, bltCmd->getDestinationCompressionFormat());
+    EXPECT_EQ(0u, bltCmd->getSourceCompressionFormat());
+}
+
+HWTEST2_F(BcsTestsXe2AndLater, givenOverriddenBlitterTargetToZeroWhenAppendBlitCommandsBlockCopyThenUseSystemMem, IsWithinXe2HpgCoreAndXe3pCore) {
+    debugManager.flags.OverrideBlitterTargetMemory.set(0);
+
+    using XY_BLOCK_COPY_BLT = typename FamilyType::XY_BLOCK_COPY_BLT;
+    char buff[1024] = {0};
+    LinearStream stream(buff, 1024);
+    MockGraphicsAllocation clearColorAlloc;
+
+    auto buffer = clUniquePtr<Buffer>(Buffer::create(context.get(), {}, MemoryConstants::pageSize64k, nullptr, retVal));
+    EXPECT_EQ(CL_SUCCESS, retVal);
+
+    auto allocation = buffer->getGraphicsAllocation(pClDevice->getRootDeviceIndex());
+
+    auto blitProperties = BlitProperties::constructPropertiesForCopy(
+        allocation, 0,
+        allocation, 0,
+        0, 0, {BlitterConstants::maxBlitWidth - 1, 1, 1}, 0, 0, 0, 0, &clearColorAlloc, false);
+    auto bltCmd = stream.getSpaceForCmd<XY_BLOCK_COPY_BLT>();
+    *bltCmd = FamilyType::cmdInitXyBlockCopyBlt;
+    bltCmd->setDestinationX2CoordinateRight(1);
+    bltCmd->setDestinationY2CoordinateBottom(1);
+
+    const auto &rootDeviceEnvironment = context->getDevice(0)->getRootDeviceEnvironment();
+    BlitCommandsHelper<FamilyType>::appendBlitCommandsBlockCopy(blitProperties, *bltCmd, rootDeviceEnvironment);
+
+    EXPECT_EQ(bltCmd->getDestinationTargetMemory(), XY_BLOCK_COPY_BLT::TARGET_MEMORY::TARGET_MEMORY_SYSTEM_MEM);
+    EXPECT_EQ(bltCmd->getSourceTargetMemory(), XY_BLOCK_COPY_BLT::TARGET_MEMORY::TARGET_MEMORY_SYSTEM_MEM);
+}
+
+HWTEST2_F(BcsTestsXe2AndLater, givenOverriddenBlitterTargetToOneWhenAppendBlitCommandsBlockCopyThenUseLocalMem, IsWithinXe2HpgCoreAndXe3pCore) {
+    debugManager.flags.OverrideBlitterTargetMemory.set(1);
+
+    using XY_BLOCK_COPY_BLT = typename FamilyType::XY_BLOCK_COPY_BLT;
+    char buff[1024] = {0};
+    LinearStream stream(buff, 1024);
+    MockGraphicsAllocation clearColorAlloc;
+
+    auto buffer = clUniquePtr<Buffer>(Buffer::create(context.get(), {}, MemoryConstants::pageSize64k, nullptr, retVal));
+    EXPECT_EQ(CL_SUCCESS, retVal);
+
+    auto allocation = buffer->getGraphicsAllocation(pClDevice->getRootDeviceIndex());
+
+    auto blitProperties = BlitProperties::constructPropertiesForCopy(
+        allocation, 0,
+        allocation, 0,
+        0, 0, {BlitterConstants::maxBlitWidth - 1, 1, 1}, 0, 0, 0, 0, &clearColorAlloc, false);
+    auto bltCmd = stream.getSpaceForCmd<XY_BLOCK_COPY_BLT>();
+    *bltCmd = FamilyType::cmdInitXyBlockCopyBlt;
+    bltCmd->setDestinationX2CoordinateRight(1);
+    bltCmd->setDestinationY2CoordinateBottom(1);
+
+    const auto &rootDeviceEnvironment = context->getDevice(0)->getRootDeviceEnvironment();
+    BlitCommandsHelper<FamilyType>::appendBlitCommandsBlockCopy(blitProperties, *bltCmd, rootDeviceEnvironment);
+
+    EXPECT_EQ(bltCmd->getDestinationTargetMemory(), XY_BLOCK_COPY_BLT::TARGET_MEMORY::TARGET_MEMORY_LOCAL_MEM);
+    EXPECT_EQ(bltCmd->getSourceTargetMemory(), XY_BLOCK_COPY_BLT::TARGET_MEMORY::TARGET_MEMORY_LOCAL_MEM);
+}
+
+HWTEST2_F(BcsTestsXe2AndLater, givenOverriddenBlitterTargetToTwoWhenAppendBlitCommandsBlockCopyThenUseDefaultMem, IsWithinXe2HpgCoreAndXe3pCore) {
+    debugManager.flags.OverrideBlitterTargetMemory.set(2);
+
+    using XY_BLOCK_COPY_BLT = typename FamilyType::XY_BLOCK_COPY_BLT;
+    char buff[1024] = {0};
+    LinearStream stream(buff, 1024);
+    MockGraphicsAllocation clearColorAlloc;
+
+    auto buffer = clUniquePtr<Buffer>(Buffer::create(context.get(), {}, MemoryConstants::pageSize64k, nullptr, retVal));
+    EXPECT_EQ(CL_SUCCESS, retVal);
+
+    auto allocation = buffer->getGraphicsAllocation(pClDevice->getRootDeviceIndex());
+
+    auto blitProperties = BlitProperties::constructPropertiesForCopy(
+        allocation, 0,
+        allocation, 0,
+        0, 0, {BlitterConstants::maxBlitWidth - 1, 1, 1}, 0, 0, 0, 0, &clearColorAlloc, false);
+    auto bltCmd = stream.getSpaceForCmd<XY_BLOCK_COPY_BLT>();
+    *bltCmd = FamilyType::cmdInitXyBlockCopyBlt;
+    bltCmd->setDestinationX2CoordinateRight(1);
+    bltCmd->setDestinationY2CoordinateBottom(1);
+
+    const auto &rootDeviceEnvironment = context->getDevice(0)->getRootDeviceEnvironment();
+    BlitCommandsHelper<FamilyType>::appendBlitCommandsBlockCopy(blitProperties, *bltCmd, rootDeviceEnvironment);
+
+    EXPECT_EQ(bltCmd->getDestinationTargetMemory(), XY_BLOCK_COPY_BLT::TARGET_MEMORY::TARGET_MEMORY_LOCAL_MEM);
+    EXPECT_EQ(bltCmd->getSourceTargetMemory(), XY_BLOCK_COPY_BLT::TARGET_MEMORY::TARGET_MEMORY_LOCAL_MEM);
+}
+
+HWTEST2_F(BcsTestsXe2AndLater, givenOverriddenMocsValueWhenAppendBlitCommandsBlockCopyThenMocsValueIsSet, IsWithinXe2HpgCoreAndXe3pCore) {
+    using XY_BLOCK_COPY_BLT = typename FamilyType::XY_BLOCK_COPY_BLT;
+    char buff[1024] = {0};
+    LinearStream stream(buff, 1024);
+    MockGraphicsAllocation clearColorAlloc;
+
+    auto buffer = clUniquePtr<Buffer>(Buffer::create(context.get(), {}, MemoryConstants::pageSize64k, nullptr, retVal));
+    EXPECT_EQ(CL_SUCCESS, retVal);
+
+    auto allocation = buffer->getGraphicsAllocation(pClDevice->getRootDeviceIndex());
+
+    auto blitProperties = BlitProperties::constructPropertiesForCopy(
+        allocation, 0,
+        allocation, 0,
+        0, 0, {BlitterConstants::maxBlitWidth - 1, 1, 1}, 0, 0, 0, 0, &clearColorAlloc, false);
+    auto bltCmd = stream.getSpaceForCmd<XY_BLOCK_COPY_BLT>();
+    *bltCmd = FamilyType::cmdInitXyBlockCopyBlt;
+    bltCmd->setDestinationX2CoordinateRight(1);
+    bltCmd->setDestinationY2CoordinateBottom(1);
+
+    uint32_t mockValue = context->getDevice(0)->getGmmHelper()->getL3EnabledMOCS();
+    uint32_t newValue = mockValue + 1;
+    debugManager.flags.OverrideBlitterMocs.set(newValue);
+
+    const auto &rootDeviceEnvironment = context->getDevice(0)->getRootDeviceEnvironment();
+    BlitCommandsHelper<FamilyType>::appendBlitCommandsBlockCopy(blitProperties, *bltCmd, rootDeviceEnvironment);
+
+    EXPECT_EQ(bltCmd->getDestinationMOCS(), newValue);
+    EXPECT_EQ(bltCmd->getSourceMOCS(), newValue);
 }

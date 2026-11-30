@@ -211,22 +211,7 @@ HWTEST2_F(MidThreadCommandStreamReceiverTestXe3pAndLater, givenMidThreadPreempti
     EXPECT_EQ(0u, expectedMask & addressValue);
 }
 
-struct BcsTestsXe3pAndLater : public UltCommandStreamReceiverTest {
-    void SetUp() override {
-        debugManager.flags.EnableLocalMemory.set(true);
-        UltCommandStreamReceiverTest::SetUp();
-        context = std::make_unique<MockContext>(pClDevice);
-    }
-
-    void TearDown() override {
-        context.reset();
-        UltCommandStreamReceiverTest::TearDown();
-    }
-
-    DebugManagerStateRestore restore;
-    std::unique_ptr<MockContext> context;
-    cl_int retVal = CL_SUCCESS;
-};
+using BcsTestsXe3pAndLater = UltCommandStreamReceiverBcsTest;
 
 HWTEST2_F(BcsTestsXe3pAndLater, givenCompressibleSrcBuffersWhenAppendBlitCommandsBlockCopyIsCalledThenSetCompressionFormat, IsAtLeastXe3pCore) {
     debugManager.flags.RenderCompressedBuffersEnabled.set(1);

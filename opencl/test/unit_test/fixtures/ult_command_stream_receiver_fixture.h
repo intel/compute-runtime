@@ -24,6 +24,8 @@
 
 #include "opencl/test/unit_test/fixtures/cl_device_fixture.h"
 #include "opencl/test/unit_test/helpers/cl_hw_parse.h"
+#include "opencl/test/unit_test/mocks/mock_cl_device.h"
+#include "opencl/test/unit_test/mocks/mock_context.h"
 
 namespace NEO {
 
@@ -237,5 +239,22 @@ struct UltCommandStreamReceiverTestWithCsrT
   private:
     int32_t beforeDefStateFlag;
     DebugManagerStateRestore stateRestore;
+};
+
+struct UltCommandStreamReceiverBcsTest : public UltCommandStreamReceiverTest {
+    void SetUp() override {
+        debugManager.flags.EnableLocalMemory.set(true);
+        UltCommandStreamReceiverTest::SetUp();
+        context = std::make_unique<MockContext>(pClDevice);
+    }
+
+    void TearDown() override {
+        context.reset();
+        UltCommandStreamReceiverTest::TearDown();
+    }
+
+    DebugManagerStateRestore restore;
+    std::unique_ptr<MockContext> context;
+    cl_int retVal = CL_SUCCESS;
 };
 } // namespace NEO
