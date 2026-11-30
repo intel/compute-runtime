@@ -132,7 +132,11 @@ values at runtime on each SKU rather than hardcoding constants.
   (`ZE_STRUCTURE_TYPE_DEVICE_USABLEMEM_SIZE_EXT_PROPERTIES`) onto the `pNext` of
   `ze_device_properties_t` and read `currUsableMemSize` after `zeDeviceGetProperties`. This
   value reflects memory used across the whole device (not just the calling process), which
-  is what is needed for capacity planning on a shared device. Confirm the extension is
+  is what is needed for capacity planning on a shared device. It also counts, as usable,
+  device memory that the driver of the calling process holds for reuse (freed allocations
+  kept for reuse, deferred frees and empty USM pools), because a failing device allocation
+  releases that memory before it retries. It can therefore be larger than
+  `zesMemoryGetState().free`. Confirm the extension is
   supported first by looking for `ZE_DEVICE_USABLEMEM_SIZE_PROPERTIES_EXT_NAME` in
   `zeDriverGetExtensionProperties`.
 

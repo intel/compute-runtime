@@ -15,6 +15,7 @@
 #include "shared/source/helpers/debug_helpers.h"
 #include "shared/source/helpers/driver_model_type.h"
 #include "shared/source/helpers/hw_info.h"
+#include "shared/source/helpers/sleep.h"
 #include "shared/source/memory_manager/allocation_properties.h"
 #include "shared/source/memory_manager/memory_manager.h"
 #include "shared/source/memory_manager/unified_memory_manager.h"
@@ -42,7 +43,9 @@
 #include "driver_version.h"
 
 #include <algorithm>
+#include <chrono>
 #include <optional>
+#include <thread>
 #include <vector>
 
 namespace L0 {
@@ -456,6 +459,46 @@ NEO::PeerAllocationsFn DriverHandle::getPeerAllocationsFn() {
         }
         return peerAllocations;
     };
+}
+
+uint64_t DriverHandle::getRecycledDeviceMemorySize(NEO::Device &device) {
+    return this->svmAllocsManager->getRecycledDeviceMemorySize(device) + device.getDeviceUsmMemAllocPoolFacade().getEmptyPoolsSize();
+}
+
+static std::chrono::milliseconds getRecycledDeviceMemoryReleaseTimeout() {
+    constexpr std::chrono::milliseconds defaultTimeout{100};
+    const auto timeoutMs = NEO::debugManager.flags.RecycledDeviceMemoryReleaseTimeoutMs.get();
+    return timeoutMs >= 0 ? std::chrono::milliseconds{timeoutMs} : defaultTimeout;
+}
+
+bool DriverHandle::releaseRecycledDeviceMemory(NEO::Device &device) {
+    auto &rootDevice = *device.getRootDevice();
+    const bool imagesCached = this->imageAllocationCache && !this->imageAllocationCache->isEmpty();
+    if (this->getRecycledDeviceMemorySize(rootDevice) == 0u && this->svmAllocsManager->getNumDeferFreeAllocs() == 0u && !imagesCached) {
+        return false;
+    }
+    auto &poolsFacade = rootDevice.getDeviceUsmMemAllocPoolFacade();
+    constexpr uint32_t yieldsBeforeSleeping = 64u;
+    constexpr auto sleepDuration = std::chrono::microseconds(100);
+    const auto releaseDeadline = std::chrono::steady_clock::now() + getRecycledDeviceMemoryReleaseTimeout();
+    for (uint32_t attempt = 0u;; attempt++) {
+        poolsFacade.trimAllEmptyPools();
+        this->svmAllocsManager->trimUSMDeviceAllocCacheOfRootDevice(rootDevice.getRootDeviceIndex());
+        this->svmAllocsManager->freeSVMAllocDeferImpl();
+        const bool released = this->getRecycledDeviceMemorySize(rootDevice) == 0u && this->svmAllocsManager->getNumInFlightDeferFreeAllocs() == 0u;
+        if (released || std::chrono::steady_clock::now() >= releaseDeadline) {
+            break;
+        }
+        if (attempt < yieldsBeforeSleeping) {
+            std::this_thread::yield();
+        } else {
+            NEO::sleep(sleepDuration);
+        }
+    }
+    if (imagesCached) {
+        this->imageAllocationCache->trim();
+    }
+    return true;
 }
 
 void DriverHandle::initDeviceUsmAllocPoolOnce() {

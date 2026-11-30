@@ -157,6 +157,8 @@ class DriverHandle : public BaseDriver, public NEO::NonCopyableAndNonMovableClas
     void initDeviceUsmAllocPool(NEO::Device &device, bool multiDevice);
     void initDeviceUsmAllocPoolOnce();
     void initUsmPooling();
+    uint64_t getRecycledDeviceMemorySize(NEO::Device &device);
+    bool releaseRecycledDeviceMemory(NEO::Device &device);
     NEO::UsmMemAllocPoolsFacade::CustomCleanupFn getPoolCleanupFn();
     NEO::PeerAllocationsFn getPeerAllocationsFn();
     NEO::UsmPoolLookupResult getHostUsmPoolOwningPtr(const void *ptr);

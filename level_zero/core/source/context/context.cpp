@@ -421,20 +421,9 @@ ze_result_t Context::allocDeviceMem(ze_device_handle_t hDevice,
 
     void *usmPtr =
         this->driverHandle->svmAllocsManager->createUnifiedMemoryAllocation(size, unifiedMemoryProperties);
-    if (usmPtr == nullptr) {
-        if (driverHandle->svmAllocsManager->getNumClaimableDeferFreeAllocs() > 0) {
-            this->driverHandle->svmAllocsManager->freeSVMAllocDeferImpl();
-            usmPtr =
-                this->driverHandle->svmAllocsManager->createUnifiedMemoryAllocation(size, unifiedMemoryProperties);
-        }
-    }
-    if (usmPtr == nullptr) {
-        auto imageAllocationCache = this->driverHandle->getImageAllocationCache();
-        if (imageAllocationCache && !imageAllocationCache->isEmpty()) {
-            imageAllocationCache->trim();
-            usmPtr =
-                this->driverHandle->svmAllocsManager->createUnifiedMemoryAllocation(size, unifiedMemoryProperties);
-        }
+    if (usmPtr == nullptr && this->driverHandle->releaseRecycledDeviceMemory(*neoDevice)) {
+        usmPtr =
+            this->driverHandle->svmAllocsManager->createUnifiedMemoryAllocation(size, unifiedMemoryProperties);
     }
     if (usmPtr == nullptr) {
         return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;

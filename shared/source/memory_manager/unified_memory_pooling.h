@@ -83,6 +83,7 @@ class UsmMemAllocPool : NEO::NonCopyableAndNonMovableClass {
     MOCKABLE_VIRTUAL void *createUnifiedMemoryAllocation(size_t size, const UnifiedMemoryProperties &memoryProperties);
     bool isInPoolRange(const void *ptr) const;
     bool isEmpty() const;
+    bool isMemoryBackingGuaranteed() const;
     std::optional<bool> isCompressed() const;
     MOCKABLE_VIRTUAL UsmPoolFreeResult freeSVMAlloc(const void *ptr, FreePolicyType policy);
     void reclaimDeferredFreeChunks();
@@ -148,6 +149,7 @@ class UsmMemAllocPoolsManager : NEO::NonCopyableAndNonMovableClass {
     using CustomCleanupFn = UsmMemAllocPool::CustomCleanupFn;
     using PeerAllocationsFn = UsmMemAllocPool::PeerAllocationsFn;
     static constexpr size_t maxEmptyPoolsPerBucket = 1u;
+    static constexpr size_t noEmptyPoolsKept = 0u;
 
     UsmMemAllocPoolsManager(InternalMemoryType memoryType,
                             const RootDeviceIndicesContainer &rootDeviceIndices,
@@ -163,7 +165,9 @@ class UsmMemAllocPoolsManager : NEO::NonCopyableAndNonMovableClass {
     const std::array<const PoolInfo, 3> getPoolInfos();
     size_t getMaxPoolableSize();
     MOCKABLE_VIRTUAL bool canAddPool(PoolInfo poolInfo);
-    void trimEmptyPools(PoolInfo poolInfo);
+    void trimEmptyPools(PoolInfo poolInfo, size_t maxEmptyPools);
+    void trimAllEmptyPools();
+    size_t getEmptyPoolsSize();
     bool freeSVMAlloc(const void *ptr, FreePolicyType policy);
     UsmPoolLookupResult getPoolContainingAlloc(const void *ptr);
     void enableResidencyTracking() { this->trackResidency = true; }

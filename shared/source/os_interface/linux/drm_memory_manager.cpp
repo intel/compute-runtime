@@ -2566,6 +2566,20 @@ uint64_t DrmMemoryManager::getCurrentUsedLocalMemorySize(uint32_t rootDeviceInde
     return usedMemory;
 }
 
+static uint64_t getDeferBackedSize(const GraphicsAllocation *allocation) {
+    uint64_t deferBackedSize = 0u;
+    for (const auto *bo : static_cast<const DrmAllocation *>(allocation)->getBOs()) {
+        if (bo != nullptr && bo->isDeferBackingUsed()) {
+            deferBackedSize += bo->peekSize();
+        }
+    }
+    return deferBackedSize;
+}
+
+bool DrmMemoryManager::isMemoryBackingGuaranteed(const GraphicsAllocation &graphicsAllocation) const {
+    return getDeferBackedSize(&graphicsAllocation) == 0u;
+}
+
 uint64_t DrmMemoryManager::getCurrentUsedSystemSharedMemorySize(uint32_t rootDeviceIndex) {
     uint64_t totalBytes = 0;
     uint64_t freeBytes = 0;
@@ -3093,16 +3107,6 @@ bool DrmMemoryManager::registerSysMemAllocIfConsumed(std::unique_ptr<DrmAllocati
         }
     }
     return true;
-}
-
-static uint64_t getDeferBackedSize(GraphicsAllocation *allocation) {
-    uint64_t deferBackedSize = 0u;
-    for (const auto *bo : static_cast<DrmAllocation *>(allocation)->getBOs()) {
-        if (bo != nullptr && bo->isDeferBackingUsed()) {
-            deferBackedSize += bo->peekSize();
-        }
-    }
-    return deferBackedSize;
 }
 
 AllocationStatus DrmMemoryManager::registerLocalMemAlloc(GraphicsAllocation *allocation, uint32_t rootDeviceIndex) {

@@ -1160,7 +1160,7 @@ ze_result_t Device::getProperties(ze_device_properties_t *pDeviceProperties) {
                 getIntelXeDeviceProperties(extendedProperties);
             } else if (extendedProperties->stype == ZE_STRUCTURE_TYPE_DEVICE_USABLEMEM_SIZE_EXT_PROPERTIES) {
                 ze_device_usablemem_size_ext_properties_t *usableMemProperties = reinterpret_cast<ze_device_usablemem_size_ext_properties_t *>(extendedProperties);
-                usableMemProperties->currUsableMemSize = this->neoDevice->getUsableMemorySize();
+                usableMemProperties->currUsableMemSize = this->neoDevice->getUsableMemorySize(this->getDriverHandle()->getRecycledDeviceMemorySize(*this->neoDevice));
             } else if (static_cast<uint32_t>(extendedProperties->stype) == ZE_STRUCTURE_TYPE_DEVICE_READONLY_MEMORY_EXT_PROPERTIES) {
                 getReadonlyMemoryExtProperties(extendedProperties);
             }

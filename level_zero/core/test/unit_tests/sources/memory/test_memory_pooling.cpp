@@ -1583,6 +1583,42 @@ TEST_F(AllocUsmDeviceEnabledMemoryNewVersionTest, givenDeviceUsmPoolManagerWhenI
     EXPECT_TRUE(reinterpret_cast<MockUsmMemAllocPoolsManager *>(neoDevice->getDeviceUsmMemAllocPoolFacade().getPoolManager())->trackResidency);
 }
 
+TEST_F(AllocUsmDeviceEnabledMemoryNewVersionTest, givenEmptyDevicePoolWhenRecycledDeviceMemoryIsReleasedThenItIsCountedAsRecycledUntilItIsReleased) {
+    auto neoDevice = driverHandle->devices[0]->getNEODevice();
+    auto usmMemAllocPoolsManager = neoDevice->getDeviceUsmMemAllocPoolFacade().getPoolManager();
+    ASSERT_NE(nullptr, usmMemAllocPoolsManager);
+    ze_device_mem_alloc_desc_t deviceAllocDesc{};
+    void *allocation = nullptr;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocDeviceMem(driverHandle->devices[0]->toHandle(), &deviceAllocDesc, 1u, 0u, &allocation));
+    const auto poolSize = usmMemAllocPoolsManager->getPoolContainingAlloc(allocation).pool->getPoolSize();
+    EXPECT_EQ(0u, driverHandle->getRecycledDeviceMemorySize(*neoDevice));
+
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->freeMem(allocation));
+    EXPECT_EQ(poolSize, driverHandle->getRecycledDeviceMemorySize(*neoDevice));
+
+    EXPECT_TRUE(driverHandle->releaseRecycledDeviceMemory(*neoDevice));
+    EXPECT_EQ(0u, usmMemAllocPoolsManager->getEmptyPoolsSize());
+    EXPECT_EQ(0u, driverHandle->getRecycledDeviceMemorySize(*neoDevice));
+}
+
+TEST_F(AllocUsmDeviceEnabledMemoryNewVersionTest, givenEmptyDevicePoolAndDeviceAllocationCacheWhenRecycledDeviceMemoryIsReleasedThenPoolBackingSavedForReuseIsReleasedToo) {
+    DebugManagerStateRestore restorer;
+    NEO::debugManager.flags.ExperimentalEnableDeviceAllocationCache.set(1);
+    NEO::debugManager.flags.RecycledDeviceMemoryReleaseTimeoutMs.set(0);
+    auto neoDevice = driverHandle->devices[0]->getNEODevice();
+    neoDevice->usmReuseInfo.init(MemoryConstants::gigaByte, NEO::UsmReuseInfo::notLimited);
+    driverHandle->svmAllocsManager->initUsmAllocationsCaches(*neoDevice);
+    ze_device_mem_alloc_desc_t deviceAllocDesc{};
+    void *allocation = nullptr;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocDeviceMem(driverHandle->devices[0]->toHandle(), &deviceAllocDesc, 1u, 0u, &allocation));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->freeMem(allocation));
+    ASSERT_NE(0u, driverHandle->getRecycledDeviceMemorySize(*neoDevice));
+
+    EXPECT_TRUE(driverHandle->releaseRecycledDeviceMemory(*neoDevice));
+
+    EXPECT_EQ(0u, driverHandle->getRecycledDeviceMemorySize(*neoDevice));
+}
+
 TEST_F(AllocUsmDeviceEnabledMemoryNewVersionTest, givenContextWhenAllocatingAndFreeingDeviceUsmThenPoolingIsUsed) {
     executionEnvironment->rootDeviceEnvironments[0]->osInterface.reset(new NEO::OSInterface());
     executionEnvironment->rootDeviceEnvironments[0]->osInterface->setDriverModel(std::make_unique<NEO::MockDriverModelDRM>());

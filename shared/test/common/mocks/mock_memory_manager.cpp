@@ -103,6 +103,9 @@ GraphicsAllocation *MockMemoryManager::allocateGraphicsMemoryWithProperties(cons
 GraphicsAllocation *MockMemoryManager::allocateGraphicsMemoryWithProperties(const AllocationProperties &properties, const void *ptr) {
     validateAllocateProperties(properties);
     lastAllocationProperties.reset(new AllocationProperties(properties));
+    if (failAllocateGraphicsMemoryWithProperties) {
+        return nullptr;
+    }
     if (returnFakeAllocation) {
         auto *allocation{new GraphicsAllocation(properties.rootDeviceIndex, 1u /*num gmms*/, properties.allocationType, const_cast<void *>(ptr), dummyAddress, properties.size, 0, MemoryPool::system4KBPages, maxOsContextCount)};
 
@@ -377,6 +380,9 @@ OsContext *MockMemoryManagerWithDebuggableOsContext::createAndRegisterOsContext(
 
 void MockMemoryManager::freeGraphicsMemoryImpl(GraphicsAllocation *gfxAllocation) {
     freeGraphicsMemoryCalled++;
+    if (stopFailingAllocateGraphicsMemoryWithPropertiesOnFree) {
+        failAllocateGraphicsMemoryWithProperties = false;
+    }
     OsAgnosticMemoryManager::freeGraphicsMemoryImpl(gfxAllocation);
 }
 

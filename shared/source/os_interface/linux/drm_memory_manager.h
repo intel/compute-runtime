@@ -59,6 +59,7 @@ class DrmMemoryManager : public MemoryManager {
 
     uint64_t getCurrentUsedLocalMemorySize(uint32_t rootDeviceIndex, uint32_t deviceBitfield) override;
     uint64_t getCurrentUsedSystemSharedMemorySize(uint32_t rootDeviceIndex) override;
+    bool isMemoryBackingGuaranteed(const GraphicsAllocation &graphicsAllocation) const override;
     bool isDeferBackingMemoryPressureReached(uint32_t rootDeviceIndex, size_t allocationSize, int32_t thresholdPercent);
     bool isDeferBackingHostMemoryPressureReached(size_t allocationSize, int32_t thresholdPercent);
     uint32_t getRootDeviceIndex(const Drm *drm);

@@ -20,6 +20,7 @@ namespace NEO {
 struct MockSVMAllocsManager : public SVMAllocsManager {
   public:
     using SVMAllocsManager::containerLockedById;
+    using SVMAllocsManager::deferFreeInFlight;
     using SVMAllocsManager::freeSVMData;
     using SVMAllocsManager::initUsmHostAllocationsCache;
     using SVMAllocsManager::initUsmSharedAllocationsCache;
@@ -29,6 +30,7 @@ struct MockSVMAllocsManager : public SVMAllocsManager {
     using SVMAllocsManager::mtxForIndirectAccess;
     using SVMAllocsManager::svmAllocs;
     using SVMAllocsManager::SVMAllocsManager;
+    using SVMAllocsManager::svmDeferFreeAllocs;
     using SVMAllocsManager::svmMapOperations;
     using SVMAllocsManager::usmDeviceAllocationsCache;
     using SVMAllocsManager::usmHostAllocationsCache;

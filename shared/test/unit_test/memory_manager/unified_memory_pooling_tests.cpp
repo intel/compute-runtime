@@ -1654,8 +1654,53 @@ TEST_F(DeferredFreeUnifiedMemoryPoolingManagerTest, givenPoolWithDeferFreedChunk
 
     // once the work retires, trimming reclaims the chunk and the pool becomes trimmable
     signalCompletion(completedTaskCount + 1);
-    usmMemAllocPoolsManager->trimEmptyPools(poolInfo);
+    usmMemAllocPoolsManager->trimEmptyPools(poolInfo, UsmMemAllocPoolsManager::maxEmptyPoolsPerBucket);
     EXPECT_EQ(UsmMemAllocPoolsManager::maxEmptyPoolsPerBucket, usmMemAllocPoolsManager->pools[poolInfo].size());
+}
+
+TEST_F(DeferredFreeUnifiedMemoryPoolingManagerTest, givenEmptyAndUsedPoolsWhenGettingEmptyPoolsSizeThenOnlyEmptyPoolsAreCounted) {
+    auto memoryProperties = makeHostProperties();
+    auto pooledPtr = usmMemAllocPoolsManager->createUnifiedMemoryAllocation(chunkSize, memoryProperties);
+    ASSERT_NE(nullptr, pooledPtr);
+    const auto poolInfo = usmMemAllocPoolsManager->getPoolContainingAlloc(pooledPtr).poolInfo;
+    ASSERT_NE(nullptr, usmMemAllocPoolsManager->tryAddPool(poolInfo));
+
+    EXPECT_EQ(poolInfo.poolSize, usmMemAllocPoolsManager->getEmptyPoolsSize());
+
+    EXPECT_TRUE(usmMemAllocPoolsManager->freeSVMAlloc(pooledPtr, FreePolicyType::none));
+    EXPECT_EQ(UsmMemAllocPoolsManager::maxEmptyPoolsPerBucket * poolInfo.poolSize, usmMemAllocPoolsManager->getEmptyPoolsSize());
+}
+
+TEST_F(DeferredFreeUnifiedMemoryPoolingManagerTest, givenPoolWithDeferFreedLastChunkWhenGettingEmptyPoolsSizeThenPoolIsCountedOnceChunkRetires) {
+    auto memoryProperties = makeHostProperties();
+    auto deferFreedPtr = usmMemAllocPoolsManager->createUnifiedMemoryAllocation(chunkSize, memoryProperties);
+    ASSERT_NE(nullptr, deferFreedPtr);
+    auto pool = usmMemAllocPoolsManager->getPoolContainingAlloc(deferFreedPtr).pool;
+    ASSERT_NE(nullptr, pool);
+    markUsedByGpu(getPoolAllocation(pool), completedTaskCount + 1);
+    EXPECT_TRUE(usmMemAllocPoolsManager->freeSVMAlloc(deferFreedPtr, FreePolicyType::defer));
+
+    EXPECT_EQ(0u, usmMemAllocPoolsManager->getEmptyPoolsSize());
+
+    signalCompletion(completedTaskCount + 1);
+    EXPECT_EQ(pool->getPoolSize(), usmMemAllocPoolsManager->getEmptyPoolsSize());
+}
+
+TEST_F(DeferredFreeUnifiedMemoryPoolingManagerTest, givenEmptyAndUsedPoolsWhenTrimmingAllEmptyPoolsThenAllEmptyPoolsAreReleasedAndUsedPoolIsKept) {
+    auto memoryProperties = makeHostProperties();
+    auto pooledPtr = usmMemAllocPoolsManager->createUnifiedMemoryAllocation(chunkSize, memoryProperties);
+    ASSERT_NE(nullptr, pooledPtr);
+    const auto lookupResult = usmMemAllocPoolsManager->getPoolContainingAlloc(pooledPtr);
+    ASSERT_NE(nullptr, usmMemAllocPoolsManager->tryAddPool(lookupResult.poolInfo));
+
+    usmMemAllocPoolsManager->trimAllEmptyPools();
+    ASSERT_EQ(1u, usmMemAllocPoolsManager->pools[lookupResult.poolInfo].size());
+    EXPECT_EQ(lookupResult.pool, usmMemAllocPoolsManager->pools[lookupResult.poolInfo][0].get());
+
+    EXPECT_TRUE(usmMemAllocPoolsManager->freeSVMAlloc(pooledPtr, FreePolicyType::none));
+    usmMemAllocPoolsManager->trimAllEmptyPools();
+    EXPECT_TRUE(usmMemAllocPoolsManager->pools[lookupResult.poolInfo].empty());
+    EXPECT_EQ(0u, usmMemAllocPoolsManager->getEmptyPoolsSize());
 }
 
 TEST_F(DeferredFreeUnifiedMemoryPoolingManagerTest, givenTrimmedPoolWhenCleaningItUpThenItIsAlreadyRemovedFromTheBucket) {
@@ -2192,6 +2237,37 @@ TEST_P(UnifiedMemoryPoolingFacadeTest, givenVariousConfigurationsWhenAllocatingT
     EXPECT_EQ(allocationSize, mockUsmMemAllocPoolsFacade.getPooledAllocationSize(allocation));
     EXPECT_EQ(allocation, mockUsmMemAllocPoolsFacade.getPooledAllocationBasePtr(ptrOffset(allocation, 20)));
     EXPECT_TRUE(mockUsmMemAllocPoolsFacade.freeSVMAlloc(allocation, FreePolicyType::blocking));
+}
+
+TEST_P(UnifiedMemoryPoolingFacadeTest, givenEmptyPoolWithoutGuaranteedBackingWhenGettingEmptyPoolsSizeThenDevicePoolIsNotCounted) {
+    if (!isPoolManagerEnabled) {
+        GTEST_SKIP();
+    }
+    void *allocation = mockUsmMemAllocPoolsFacade.createUnifiedMemoryAllocation(MemoryConstants::kiloByte, *poolMemoryProperties.get());
+    ASSERT_NE(nullptr, allocation);
+    EXPECT_TRUE(mockUsmMemAllocPoolsFacade.freeSVMAlloc(allocation, FreePolicyType::blocking));
+    const auto emptyPoolsSize = mockUsmMemAllocPoolsFacade.getEmptyPoolsSize();
+    ASSERT_NE(0u, emptyPoolsSize);
+
+    mockMemoryManager->memoryBackingGuaranteed = false;
+    const auto expectedSize = poolMemoryType == InternalMemoryType::deviceUnifiedMemory ? 0u : emptyPoolsSize;
+    EXPECT_EQ(expectedSize, mockUsmMemAllocPoolsFacade.getEmptyPoolsSize());
+}
+
+TEST_P(UnifiedMemoryPoolingFacadeTest, givenFreedPooledAllocationWhenTrimmingAllEmptyPoolsThenOnlyPoolManagerReleasesItsEmptyPools) {
+    void *allocation = mockUsmMemAllocPoolsFacade.createUnifiedMemoryAllocation(MemoryConstants::kiloByte, *poolMemoryProperties.get());
+    ASSERT_NE(nullptr, allocation);
+    EXPECT_TRUE(mockUsmMemAllocPoolsFacade.freeSVMAlloc(allocation, FreePolicyType::blocking));
+
+    if (isPoolManagerEnabled) {
+        EXPECT_NE(0u, mockUsmMemAllocPoolsFacade.getEmptyPoolsSize());
+    } else {
+        EXPECT_EQ(0u, mockUsmMemAllocPoolsFacade.getEmptyPoolsSize());
+    }
+
+    mockUsmMemAllocPoolsFacade.trimAllEmptyPools();
+    EXPECT_EQ(0u, mockUsmMemAllocPoolsFacade.getEmptyPoolsSize());
+    EXPECT_TRUE(mockUsmMemAllocPoolsFacade.isInitialized());
 }
 
 TEST_P(UnifiedMemoryPoolingFacadeTest, givenInvalidAllocationWhenUsingPoolsFacadeThenCorrectValuesAreReturned) {

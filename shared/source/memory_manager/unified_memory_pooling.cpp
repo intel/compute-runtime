@@ -215,6 +215,10 @@ bool UsmMemAllocPool::isEmpty() const {
     return this->isEmptyImpl();
 }
 
+bool UsmMemAllocPool::isMemoryBackingGuaranteed() const {
+    return nullptr == this->allocation || this->device->getMemoryManager()->isMemoryBackingGuaranteed(*this->allocation);
+}
+
 bool UsmMemAllocPool::isEmptyImpl() const {
     return 0u == this->allocations.getNumAllocs() && this->deferredFreeChunks.empty();
 }
@@ -553,7 +557,7 @@ bool UsmMemAllocPoolsManager::canBePooled(size_t size, const UnifiedMemoryProper
            UsmMemAllocPool::flagsAreAllowed(memoryProperties);
 }
 
-void UsmMemAllocPoolsManager::trimEmptyPools(PoolInfo poolInfo) {
+void UsmMemAllocPoolsManager::trimEmptyPools(PoolInfo poolInfo, size_t maxEmptyPools) {
     std::vector<std::unique_ptr<UsmMemAllocPool>> poolsToCleanup;
     {
         std::lock_guard lock(mtx);
@@ -568,8 +572,8 @@ void UsmMemAllocPoolsManager::trimEmptyPools(PoolInfo poolInfo) {
             return !pool->isEmpty();
         });
         const auto emptyPoolsCount = static_cast<size_t>(std::distance(firstEmptyPoolIt, bucket.end()));
-        if (emptyPoolsCount > maxEmptyPoolsPerBucket) {
-            std::advance(firstEmptyPoolIt, maxEmptyPoolsPerBucket);
+        if (emptyPoolsCount > maxEmptyPools) {
+            std::advance(firstEmptyPoolIt, maxEmptyPools);
             poolsToCleanup.reserve(std::distance(firstEmptyPoolIt, bucket.end()));
             for (auto it = firstEmptyPoolIt; it != bucket.end(); ++it) {
                 poolsToCleanup.push_back(std::move(*it));
@@ -590,9 +594,29 @@ bool UsmMemAllocPoolsManager::freeSVMAlloc(const void *ptr, FreePolicyType polic
     }
     const auto freeResult = lookupResult.pool->freeSVMAlloc(ptr, policy);
     if (freeResult.poolNowEmpty) {
-        trimEmptyPools(lookupResult.poolInfo);
+        trimEmptyPools(lookupResult.poolInfo, maxEmptyPoolsPerBucket);
     }
     return freeResult.freeSucceeded;
+}
+
+void UsmMemAllocPoolsManager::trimAllEmptyPools() {
+    for (const auto &poolInfo : getPoolInfos()) {
+        trimEmptyPools(poolInfo, noEmptyPoolsKept);
+    }
+}
+
+size_t UsmMemAllocPoolsManager::getEmptyPoolsSize() {
+    std::lock_guard lock(mtx);
+    size_t emptyPoolsSize = 0u;
+    for (const auto &[_, bucket] : this->pools) {
+        for (const auto &pool : bucket) {
+            pool->reclaimDeferredFreeChunks();
+            if (pool->isEmpty() && pool->isMemoryBackingGuaranteed()) {
+                emptyPoolsSize += pool->getPoolSize();
+            }
+        }
+    }
+    return emptyPoolsSize;
 }
 
 UsmPoolLookupResult UsmMemAllocPoolsManager::getPoolContainingAlloc(const void *ptr) {
@@ -693,6 +717,16 @@ bool UsmMemAllocPoolsFacade::freeSVMAlloc(const void *ptr, FreePolicyType policy
         return this->pool->freeSVMAlloc(ptr, policy).freeSucceeded;
     }
     return false;
+}
+
+void UsmMemAllocPoolsFacade::trimAllEmptyPools() {
+    if (this->poolManager) {
+        this->poolManager->trimAllEmptyPools();
+    }
+}
+
+size_t UsmMemAllocPoolsFacade::getEmptyPoolsSize() {
+    return this->poolManager ? this->poolManager->getEmptyPoolsSize() : 0u;
 }
 
 size_t UsmMemAllocPoolsFacade::getPooledAllocationSize(const void *ptr) {

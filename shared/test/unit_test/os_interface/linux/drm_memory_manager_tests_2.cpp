@@ -1046,6 +1046,22 @@ TEST_F(DrmMemoryManagerBasic, givenLocalMemoryAllocationWhenRegisteredAndUnregis
     memoryManager.commonCleanup();
 }
 
+TEST_F(DrmMemoryManagerBasic, givenAllocationWithDeferBackedBufferObjectWhenCheckingIfMemoryBackingIsGuaranteedThenFalseIsReturned) {
+    TestedDrmMemoryManager memoryManager(false, false, false, executionEnvironment);
+    auto drm = executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->osInterface->getDriverModel()->as<Drm>();
+    MockBufferObject backedBo(rootDeviceIndex, drm, 3, 0, 500u, 1);
+    MockBufferObject deferredBo(rootDeviceIndex, drm, 3, 0, 500u, 1);
+    deferredBo.setDeferBackingUsed(true);
+    MockDrmAllocation allocation(rootDeviceIndex, AllocationType::buffer, MemoryPool::localMemory);
+    allocation.bufferObjects[0] = &backedBo;
+    allocation.bufferObjects.push_back(nullptr);
+
+    EXPECT_TRUE(memoryManager.isMemoryBackingGuaranteed(allocation));
+
+    allocation.bufferObjects.push_back(&deferredBo);
+    EXPECT_FALSE(memoryManager.isMemoryBackingGuaranteed(allocation));
+}
+
 TEST_F(DrmMemoryManagerBasic, givenMultiBankLocalMemoryAllocationWhenRegisteredAndUnregisteredThenSizesOfAllDeferBackedBufferObjectsAreTracked) {
     DeferBackingPressureDrmMemoryManager memoryManager(GemCloseWorkerMode::gemCloseWorkerInactive, false, false, executionEnvironment);
     auto drm = executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->osInterface->getDriverModel()->as<Drm>();

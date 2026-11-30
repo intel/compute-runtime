@@ -214,7 +214,7 @@ class Device : public ReferenceTrackedObject<Device>, NEO::NonCopyableAndNonMova
     void allocateRTDispatchGlobals(uint32_t maxBvhLevels);
 
     MOCKABLE_VIRTUAL uint64_t getGlobalMemorySize(uint32_t deviceBitfield) const;
-    uint64_t getUsableMemorySize() const;
+    uint64_t getUsableMemorySize(uint64_t recycledMemorySize) const;
     const std::vector<SubDevice *> &getSubDevices() const { return subdevices; }
     bool getUuid(std::array<uint8_t, CommonConstants::uuidSize> &uuid);
     void generateUuid(std::array<uint8_t, CommonConstants::uuidSize> &uuid);

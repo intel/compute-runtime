@@ -229,6 +229,7 @@ class SVMAllocsManager {
     void cleanupUSMAllocCaches();
     MOCKABLE_VIRTUAL void trimUSMAllocCaches();
     void trimUSMDeviceAllocCache();
+    void trimUSMDeviceAllocCacheOfRootDevice(uint32_t rootDeviceIndex);
     void trimUSMHostAllocCache();
     void trimUSMSharedAllocCache();
     void insertSVMAlloc(const SvmAllocationData &svmData);
@@ -239,6 +240,8 @@ class SVMAllocsManager {
     size_t getNumAllocs() const { return svmAllocs.getNumAllocs(); }
     size_t getNumClaimableDeferFreeAllocs() { return this->getDeferFreeAllocCounts().claimable; }
     MOCKABLE_VIRTUAL size_t getNumDeferFreeAllocs() { return this->getDeferFreeAllocCounts().outstanding(); }
+    size_t getNumInFlightDeferFreeAllocs() const { return deferFreeInFlight.load(); }
+    size_t getRecycledDeviceMemorySize(const Device &device);
     SortedVectorBasedAllocationTracker *getSVMAllocs() { return &svmAllocs; }
 
     MOCKABLE_VIRTUAL void insertSvmMapOperation(void *regionSvmPtr, size_t regionSize, void *baseSvmPtr, size_t offset, bool readOnlyMap);

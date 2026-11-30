@@ -136,6 +136,15 @@ class MockMemoryManager : public MemoryManagerCreate<OsAgnosticMemoryManager> {
     bool isCpuMappingCoherent(const GraphicsAllocation &graphicsAllocation) const override { return cpuMappingCoherent; }
 
     bool allocInUse(GraphicsAllocation &graphicsAllocation) override;
+    uint64_t getCurrentUsedLocalMemorySize(uint32_t rootDeviceIndex, uint32_t deviceBitfield) override {
+        return currentUsedMemorySize;
+    }
+    uint64_t getCurrentUsedSystemSharedMemorySize(uint32_t rootDeviceIndex) override {
+        return currentUsedMemorySize;
+    }
+    bool isMemoryBackingGuaranteed(const GraphicsAllocation &graphicsAllocation) const override {
+        return memoryBackingGuaranteed;
+    }
 
     void waitForEnginesCompletion(GraphicsAllocation &graphicsAllocation) override;
 
@@ -256,6 +265,7 @@ class MockMemoryManager : public MemoryManagerCreate<OsAgnosticMemoryManager> {
     std::vector<void *> lockResourcePointers;
     std::map<uint64_t, GraphicsAllocation *> storedIpcAllocations;
     std::atomic<uint32_t> handleFenceCompletionCalled{0u};
+    uint64_t currentUsedMemorySize = 0u;
     uint32_t waitForEnginesCompletionCalled = 0u;
     std::function<void()> waitForEnginesCompletionCallback{};
     std::atomic<uint32_t> allocateGraphicsMemoryWithPropertiesCount{0};
@@ -285,6 +295,9 @@ class MockMemoryManager : public MemoryManagerCreate<OsAgnosticMemoryManager> {
     bool failReserveAddress = false;
     bool failReserveGpuAddressOnHeap = false;
     bool failAllocateSystemMemory = false;
+    bool failAllocateGraphicsMemoryWithProperties = false;
+    bool stopFailingAllocateGraphicsMemoryWithPropertiesOnFree = false;
+    bool memoryBackingGuaranteed = true;
     bool failAllocate32Bit = false;
     bool failLockResource = false;
     bool cpuMappingCoherent = true;

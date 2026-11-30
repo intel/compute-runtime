@@ -1892,6 +1892,90 @@ TEST_F(SvmDeviceAllocationCachePendingPeerWorkTest, givenDeferFreedCachedAllocat
     EXPECT_EQ(ptr, releasedPeerOwnerPtrs[0]);
 }
 
+TEST_F(SvmDeviceAllocationCachePendingPeerWorkTest, givenCachedAllocationWithPendingPeerWorkWhenDeviceAllocCacheOfRootDeviceIsTrimmedThenItIsDeferredWithoutWaiting) {
+    svmManager->freeSVMAllocDefer(ptr);
+    ASSERT_EQ(1u, svmManager->usmDeviceAllocationsCache->allocations.size());
+    const auto waitsBefore = memoryManager->waitForEnginesCompletionCalled;
+
+    svmManager->trimUSMDeviceAllocCacheOfRootDevice(device->getRootDeviceIndex());
+
+    EXPECT_TRUE(svmManager->usmDeviceAllocationsCache->allocations.empty());
+    EXPECT_EQ(1u, svmManager->getNumDeferFreeAllocs());
+    EXPECT_EQ(waitsBefore, memoryManager->waitForEnginesCompletionCalled);
+    EXPECT_TRUE(releasedPeerOwnerPtrs.empty());
+
+    completePeerWork();
+    svmManager->freeSVMAllocDeferImpl();
+    EXPECT_EQ(0u, svmManager->getNumDeferFreeAllocs());
+}
+
+TEST_F(SvmDeviceAllocationCachePeerTest, givenCachedAndDeferFreedDeviceAllocationsWhenGettingRecycledDeviceMemorySizeThenOnlyDeviceMemoryOfThisDeviceIsCounted) {
+    EXPECT_EQ(0u, svmManager->getRecycledDeviceMemorySize(*device));
+    svmManager->freeSVMAlloc(ptr);
+    ASSERT_EQ(1u, svmManager->usmDeviceAllocationsCache->allocations.size());
+    EXPECT_EQ(allocationSize, svmManager->getRecycledDeviceMemorySize(*device));
+
+    MockGraphicsAllocation deviceGraphicsAllocation(device->getRootDeviceIndex(), nullptr, 3 * allocationSize);
+    SvmAllocationData deferFreedDeviceAllocation(device->getRootDeviceIndex());
+    deferFreedDeviceAllocation.device = device;
+    deferFreedDeviceAllocation.memoryType = InternalMemoryType::deviceUnifiedMemory;
+    deferFreedDeviceAllocation.gpuAllocations.addAllocation(&deviceGraphicsAllocation);
+    MockGraphicsAllocation hostGraphicsAllocation(device->getRootDeviceIndex(), nullptr, 5 * allocationSize);
+    SvmAllocationData deferFreedHostAllocation(device->getRootDeviceIndex());
+    deferFreedHostAllocation.device = device;
+    deferFreedHostAllocation.memoryType = InternalMemoryType::hostUnifiedMemory;
+    deferFreedHostAllocation.gpuAllocations.addAllocation(&hostGraphicsAllocation);
+    auto &deferFreeAllocs = svmManager->svmDeferFreeAllocs.allocations;
+    deferFreeAllocs.emplace(reinterpret_cast<const void *>(0x1000), deferFreedDeviceAllocation);
+    deferFreeAllocs.emplace(reinterpret_cast<const void *>(0x2000), deferFreedHostAllocation);
+
+    EXPECT_EQ(4 * allocationSize, svmManager->getRecycledDeviceMemorySize(*device));
+
+    SvmAllocationData importedDeviceAllocation(deferFreedDeviceAllocation);
+    importedDeviceAllocation.isImportedAllocation = true;
+    deferFreeAllocs.emplace(reinterpret_cast<const void *>(0x3000), importedDeviceAllocation);
+    EXPECT_EQ(4 * allocationSize, svmManager->getRecycledDeviceMemorySize(*device));
+
+    memoryManager->memoryBackingGuaranteed = false;
+    EXPECT_EQ(0u, svmManager->getRecycledDeviceMemorySize(*device));
+    memoryManager->memoryBackingGuaranteed = true;
+    deferFreeAllocs.clear();
+
+    UltDeviceFactory otherDeviceFactory{1, 0};
+    EXPECT_EQ(0u, svmManager->getRecycledDeviceMemorySize(*otherDeviceFactory.rootDevices[0]));
+}
+
+TEST(SvmRecycledDeviceMemoryTest, givenDeferFreedAllocationOfSubDeviceWhenGettingRecycledDeviceMemorySizeThenOnlyThatSubDeviceAndItsRootDeviceCountIt) {
+    UltDeviceFactory deviceFactory{2, 2};
+    MockSVMAllocsManager svmManager(deviceFactory.rootDevices[0]->getMemoryManager());
+    MockGraphicsAllocation graphicsAllocation(0u, nullptr, MemoryConstants::pageSize64k);
+    SvmAllocationData subDeviceAllocation(1u);
+    subDeviceAllocation.device = deviceFactory.subDevices[0];
+    subDeviceAllocation.memoryType = InternalMemoryType::deviceUnifiedMemory;
+    subDeviceAllocation.gpuAllocations.addAllocation(&graphicsAllocation);
+    SvmAllocationData allocationWithoutDevice(1u);
+    allocationWithoutDevice.memoryType = InternalMemoryType::deviceUnifiedMemory;
+    allocationWithoutDevice.gpuAllocations.addAllocation(&graphicsAllocation);
+    auto &deferFreeAllocs = svmManager.svmDeferFreeAllocs.allocations;
+    deferFreeAllocs.emplace(reinterpret_cast<const void *>(0x1000), subDeviceAllocation);
+    deferFreeAllocs.emplace(reinterpret_cast<const void *>(0x2000), allocationWithoutDevice);
+
+    EXPECT_EQ(MemoryConstants::pageSize64k, svmManager.getRecycledDeviceMemorySize(*deviceFactory.rootDevices[0]));
+    EXPECT_EQ(MemoryConstants::pageSize64k, svmManager.getRecycledDeviceMemorySize(*deviceFactory.subDevices[0]));
+    EXPECT_EQ(0u, svmManager.getRecycledDeviceMemorySize(*deviceFactory.subDevices[1]));
+    EXPECT_EQ(0u, svmManager.getRecycledDeviceMemorySize(*deviceFactory.rootDevices[1]));
+    deferFreeAllocs.clear();
+}
+
+TEST(SvmAllocationCacheReleaseTest, givenDeviceAllocationCacheNotInitializedWhenDeviceAllocCacheOfRootDeviceIsTrimmedThenNothingHappens) {
+    MockMemoryManager memoryManager;
+    MockSVMAllocsManager svmManager(&memoryManager);
+
+    svmManager.trimUSMDeviceAllocCacheOfRootDevice(0u);
+
+    EXPECT_EQ(nullptr, svmManager.usmDeviceAllocationsCache);
+}
+
 TEST_F(SvmDeviceAllocationCachePendingPeerWorkTest, givenCachedAllocationWithPendingPeerWorkWhenOldAllocationsAreTrimmedThenItIsDeferredWithItsPeerAllocationsUntilPeerWorkCompletes) {
     svmManager->freeSVMAllocDefer(ptr);
     ASSERT_EQ(1u, svmManager->usmDeviceAllocationsCache->allocations.size());

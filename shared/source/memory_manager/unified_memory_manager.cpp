@@ -38,6 +38,14 @@
 
 namespace NEO {
 
+static bool isAllocatedOnDevice(const SvmAllocationData &svmData, const Device &device) {
+    return svmData.device == &device || (svmData.device != nullptr && svmData.device->getRootDevice() == &device);
+}
+
+static size_t getRecyclableSize(const MemoryManager &memoryManager, const GraphicsAllocation &graphicsAllocation, size_t size) {
+    return memoryManager.isMemoryBackingGuaranteed(graphicsAllocation) ? size : 0u;
+}
+
 static bool isUsmCompressionSupported(const Device &device) {
     return CompressionSelector::isUsmCompressionAllowed() &&
            device.getGfxCoreHelper().usmCompressionSupported(device.getHardwareInfo());
@@ -304,6 +312,17 @@ void SVMAllocsManager::SvmAllocationCache::trim(bool keepAllocationsWithPeerWork
     for (auto &cachedAllocationInfo : allocationsToFree) {
         svmAllocsManager->freeSVMAllocImpl(cachedAllocationInfo.allocation, FreePolicyType::blocking, cachedAllocationInfo.svmData);
     }
+}
+
+size_t SVMAllocsManager::SvmAllocationCache::getSavedSize(const Device &device) {
+    std::lock_guard<std::mutex> lock(this->mtx);
+    size_t savedSize = 0u;
+    for (const auto &cachedAllocationInfo : this->allocations) {
+        if (isAllocatedOnDevice(*cachedAllocationInfo.svmData, device)) {
+            savedSize += getRecyclableSize(*this->memoryManager, *cachedAllocationInfo.svmData->gpuAllocations.getDefaultGraphicsAllocation(), cachedAllocationInfo.allocationSize);
+        }
+    }
+    return savedSize;
 }
 
 void SVMAllocsManager::SvmAllocationCache::cleanup() {
@@ -1164,6 +1183,24 @@ void SVMAllocsManager::trimUSMAllocCaches() {
 
 void SVMAllocsManager::trimUSMDeviceAllocCache() {
     this->usmDeviceAllocationsCache->trim();
+}
+
+void SVMAllocsManager::trimUSMDeviceAllocCacheOfRootDevice(uint32_t rootDeviceIndex) {
+    if (this->usmDeviceAllocationsCache) {
+        this->usmDeviceAllocationsCache->trimAllocsOfRootDevice(rootDeviceIndex);
+    }
+}
+
+size_t SVMAllocsManager::getRecycledDeviceMemorySize(const Device &device) {
+    size_t recycledSize = this->usmDeviceAllocationsCache ? this->usmDeviceAllocationsCache->getSavedSize(device) : 0u;
+    ContainerReadLockType lock(mtx);
+    for (const auto &[_, svmData] : svmDeferFreeAllocs.allocations) {
+        if (svmData.memoryType == InternalMemoryType::deviceUnifiedMemory && !svmData.isImportedAllocation && isAllocatedOnDevice(svmData, device)) {
+            const auto &graphicsAllocation = *svmData.gpuAllocations.getDefaultGraphicsAllocation();
+            recycledSize += getRecyclableSize(*this->memoryManager, graphicsAllocation, graphicsAllocation.getUnderlyingBufferSize());
+        }
+    }
+    return recycledSize;
 }
 
 void SVMAllocsManager::trimUSMHostAllocCache() {

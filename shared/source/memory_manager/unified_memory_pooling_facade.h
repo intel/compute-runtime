@@ -58,6 +58,8 @@ class UsmMemAllocPoolsFacade : NEO::NonCopyableAndNonMovableClass {
     void cleanup();
     void *createUnifiedMemoryAllocation(size_t size, const UnifiedMemoryProperties &memoryProperties);
     bool freeSVMAlloc(const void *ptr, FreePolicyType policy);
+    void trimAllEmptyPools();
+    size_t getEmptyPoolsSize();
     size_t getPooledAllocationSize(const void *ptr);
     void *getPooledAllocationBasePtr(const void *ptr);
     UsmPoolLookupResult getPoolContainingAlloc(const void *ptr);

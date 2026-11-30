@@ -991,11 +991,12 @@ uint64_t Device::getGlobalMemorySize(uint32_t deviceBitfield) const {
     return globalMemorySize;
 }
 
-uint64_t Device::getUsableMemorySize() const {
+uint64_t Device::getUsableMemorySize(uint64_t recycledMemorySize) const {
     const auto totalMemorySize = getDeviceInfo().globalMemSize;
-    const auto usedMemorySize = getMemoryManager()->isLocalMemorySupported(this->getRootDeviceIndex())
-                                    ? getMemoryManager()->getCurrentUsedLocalMemorySize(this->getRootDeviceIndex(), static_cast<uint32_t>(getDeviceBitfield().to_ulong()))
-                                    : getMemoryManager()->getCurrentUsedSystemSharedMemorySize(this->getRootDeviceIndex());
+    const auto kmdUsedMemorySize = getMemoryManager()->isLocalMemorySupported(this->getRootDeviceIndex())
+                                       ? getMemoryManager()->getCurrentUsedLocalMemorySize(this->getRootDeviceIndex(), static_cast<uint32_t>(getDeviceBitfield().to_ulong()))
+                                       : getMemoryManager()->getCurrentUsedSystemSharedMemorySize(this->getRootDeviceIndex());
+    const auto usedMemorySize = kmdUsedMemorySize - std::min(kmdUsedMemorySize, recycledMemorySize);
 
     if (usedMemorySize > totalMemorySize) {
         return 0;

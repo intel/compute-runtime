@@ -4966,7 +4966,7 @@ TEST_F(DeviceTest, givenDeviceWithSharedSystemMemoryWhenQueryingUsableMemorySize
 
     device->deviceInfo.globalMemSize = 16 * MemoryConstants::gigaByte;
     const uint64_t expectedUsableMemSize = device->deviceInfo.globalMemSize - MockMemoryManagerWithUsage::systemMemUsedSize;
-    auto usableMemSize = device->getUsableMemorySize();
+    auto usableMemSize = device->getUsableMemorySize(0u);
 
     EXPECT_EQ(expectedUsableMemSize, usableMemSize);
 
@@ -4981,7 +4981,7 @@ TEST_F(DeviceTest, givenDeviceWithLocalMemoryEnabledWhenQueryingUsableMemorySize
 
     device->deviceInfo.globalMemSize = 16 * MemoryConstants::gigaByte;
     const uint64_t expectedUsableMemSize = device->deviceInfo.globalMemSize - MockMemoryManagerWithUsage::localMemUsedSize;
-    auto usableMemSize = device->getUsableMemorySize();
+    auto usableMemSize = device->getUsableMemorySize(0u);
 
     EXPECT_EQ(expectedUsableMemSize, usableMemSize);
 
@@ -4994,8 +4994,22 @@ TEST_F(DeviceTest, givenUsedMemoryExceedsTotalMemoryWhenQueryingUsableMemorySize
         new MockMemoryManagerWithUsage(*pDevice->getExecutionEnvironment(), false));
 
     pDevice->deviceInfo.globalMemSize = MockMemoryManagerWithUsage::systemMemUsedSize - 1;
-    auto usableMemSize = pDevice->getUsableMemorySize();
+    auto usableMemSize = pDevice->getUsableMemorySize(0u);
     EXPECT_EQ(0u, usableMemSize);
+
+    pDevice->getExecutionEnvironment()->memoryManager.reset(originalMemoryManager);
+}
+
+TEST_F(DeviceTest, givenUsedMemoryExceedsTotalMemoryWhenQueryingUsableMemorySizeWithRecycledMemoryThenRecycledMemoryIsSubtractedFromUsedMemoryFirst) {
+    auto originalMemoryManager = pDevice->getExecutionEnvironment()->memoryManager.release();
+    pDevice->getExecutionEnvironment()->memoryManager.reset(
+        new MockMemoryManagerWithUsage(*pDevice->getExecutionEnvironment(), false));
+    const auto usedSize = MockMemoryManagerWithUsage::systemMemUsedSize;
+    pDevice->deviceInfo.globalMemSize = usedSize - MemoryConstants::megaByte;
+
+    EXPECT_EQ(0u, pDevice->getUsableMemorySize(MemoryConstants::megaByte / 2));
+    EXPECT_EQ(MemoryConstants::megaByte, pDevice->getUsableMemorySize(2 * MemoryConstants::megaByte));
+    EXPECT_EQ(pDevice->deviceInfo.globalMemSize, pDevice->getUsableMemorySize(2 * usedSize));
 
     pDevice->getExecutionEnvironment()->memoryManager.reset(originalMemoryManager);
 }
