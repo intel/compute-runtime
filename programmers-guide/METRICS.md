@@ -1,6 +1,6 @@
 <!---
 
-Copyright (C) 2023 Intel Corporation
+Copyright (C) 2023-2026 Intel Corporation
 
 SPDX-License-Identifier: MIT
 
@@ -100,34 +100,29 @@ Using Level-Zero Loader Tracing Layer register epilog callbacks for L0 APIs. See
 2.	Store the disassembled GPU kernel code. 
 
 ### Metrics collection:
-1.	Enumerate available metric groups and query properties for metrics in each group. Match the metric group named "EU stall sampling", which contains the metric type ZET_METRIC_TYPE_IP. See high level generic steps at https://oneapi-src.github.io/level-zero-spec/level-zero/latest/tools/PROG.html#enumeration
-2.	Open a streamer to collect metrics in "EU stall sampling" metric group.   See high level generic steps at  https://oneapi-src.github.io/level-zero-spec/level-zero/latest/tools/PROG.html#metric-streamer 
+1.	Enumerate available metric groups and query properties for metrics in each group. Match the metric group named "EuStallSampling", which contains the metric "IP" (type ZET_METRIC_TYPE_IP). See high level generic steps at https://oneapi-src.github.io/level-zero-spec/level-zero/latest/tools/PROG.html#enumeration
+2.	Open a streamer to collect metrics in "EuStallSampling" metric group.   See high level generic steps at  https://oneapi-src.github.io/level-zero-spec/level-zero/latest/tools/PROG.html#metric-streamer 
 3.	Run workload using Level-Zero Core APIs. 
 4.	Read metrics data (zetMetricStreamerReadData()) and calculate metrics values  (zetMetricGroupCalculateMultipleMetricValuesExp()).
 
 ### Mapping instructions:
-1.	Address shift: Given that the address returned by zexKernelGetBaseAddress() (base address) has 32 bit of resolution and the instruction pointer returned in metric type ZET_METRIC_TYPE_IP (instruction address) has 29 bits of resolution, it is necessary to shift left 3 bits the first address. So, the comparison is done on 29 bits. 
-2.	The difference between the instruction address (returned by ZET_METRIC_TYPE_IP) and the base address can be used as the offset into the dissembled binary to find the instruction producing the stall. 
+1.	Virtual address shift provided in metric "IP": 
+Due to changes in behavior in different platforms, different calculation APIs have different behaviors:
+    - zetMetricGroupCalculateMetricValues() will require shifting bits to the left, to match the size 
+    provided by zexKernelGetBaseAddress().
+    - zetMetricGroupCalculateMultipleMetricValuesExp():
+        - Version 1.0 requires shifting left 
+        - Version 1.1 does not require shifting bits to the left. 
+NOTE: zetIntelMetricTypeIpBitsExp() returns zet_intel_metric_type_ip_bits_exp_t that provides the above information.
+2.	The difference between the instruction virtual address (returned by metric IP) and the base address can be used as the offset into the disassembled binary to find the instruction producing the stall. 
 3.	Having the GPU kernel instruction identified it is possible to map it to the source code using readelf utility to dump the debug data: ``` readelf --debug-dump=decodedline <path/to/binary> ```
 
 ### Stall reasons
-The metric type ZET_METRIC_TYPE_IP has a structure with all the possible stall reasons and a count of each reason. These can be queried at runtime using zetMetricGetProperties(). Counter reasons are:
-
-- ACTIVE - Actively executing in at least one pipeline
-- INST_FETCH - Stalled due to an instruction fetch operation
-- SYNC - Stalled due to sync operation 
-- SCOREBOARD ID - Stalled due to memory dependency or internal XVE pipeline dependency
-- DIST or ACC - Stalled due to internal pipeline dependency
-- SEND - Stalled due to memory dependency or internal pipeline dependency for send
-- PIPESTALL - Stalled due to XVE pipeline
-- CONTROL - Stalled due to branch
-- OTHER - Stalled due to any other reason
-
+Metric group named "EuStallSampling" includes one metric named "IP" (type ZET_METRIC_TYPE_IP) which contains the VA of the instruction being executed by the EU. Additionally, the metric groups includes the list of possible reasons in which the EU is at the moment of being scanned. Which, include ACTIVE (Actively executing in at least one pipeline) and different stall reasons that may vary according to the platform being used. Details of each stall reason can be seen by retrieving the list of metrics in the group (zetMetricGet()) and querying the metric properties of each (zetMetricGetProperties()).
 
 # Limitations
 
 ## EU Stall Sampling 
-* Only supported on Linux
 * Does not support streamer markers
 * The inherent nature of the samples only make sense for Time-based sampling. Therefore, Event-based sampling is not supported. 
 

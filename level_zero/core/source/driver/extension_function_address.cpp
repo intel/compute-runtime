@@ -147,6 +147,7 @@ void *ExtensionFunctionAddressHelper::getExperimentalExtensionFunctionAddress(co
     RETURN_FUNC_PTR_IF_EXIST(zetIntelMetricScopesGetExp);
     RETURN_FUNC_PTR_IF_EXIST(zetIntelMetricScopeGetPropertiesExp);
     RETURN_FUNC_PTR_IF_EXIST(zetIntelMetricSupportedScopesGetExp);
+    RETURN_FUNC_PTR_IF_EXIST(zetIntelMetricTypeIpBitsExp);
 
     return ExtensionFunctionAddressHelper::getAdditionalExtensionFunctionAddress(functionName);
 }

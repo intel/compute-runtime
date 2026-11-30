@@ -903,6 +903,72 @@ HWTEST2_F(MetricIpSamplingMultiDevCalcOpTest, GivenMetricGroupThenConfirmTimeCal
     }
 }
 
+HWTEST2_F(MetricIpSamplingMultiDevCalcOpTest, GivenIpSamplingMetricGroupWhenQueryingIpBitsThenIpWidthAndShiftPerCalculationApiAreReturned, IsWithinXeHpcCoreAndXe3Core) {
+
+    for (auto device : rootOneSubDev) {
+        uint32_t apiCount = 0;
+        EXPECT_EQ(zetIntelMetricTypeIpBitsExp(metricGroupHandlePerDevice[device], &apiCount, nullptr), ZE_RESULT_SUCCESS);
+        EXPECT_EQ(apiCount, 2u);
+
+        std::vector<zet_intel_metric_type_ip_bits_exp_t> ipBits(apiCount);
+        EXPECT_EQ(zetIntelMetricTypeIpBitsExp(metricGroupHandlePerDevice[device], &apiCount, ipBits.data()), ZE_RESULT_SUCCESS);
+        EXPECT_EQ(apiCount, 2u);
+
+        EXPECT_EQ(strcmp(ipBits[0].calculationApiName, "zetMetricGroupCalculateMetricValues"), 0);
+        EXPECT_EQ(ipBits[0].ipValidBits, 29u);
+        EXPECT_EQ(ipBits[0].ipShiftLeftBitCount, 3u);
+
+        EXPECT_EQ(strcmp(ipBits[1].calculationApiName, "zetMetricGroupCalculateMultipleMetricValuesExp"), 0);
+        EXPECT_EQ(ipBits[1].ipValidBits, 32u);
+        EXPECT_EQ(ipBits[1].ipShiftLeftBitCount, 0u);
+    }
+}
+
+HWTEST2_F(MetricIpSamplingMultiDevCalcOpTest, GivenIpSamplingMetricGroupWhenQueryingIpBitsThenIpWidthAndShiftPerCalculationApiAreReturned, IsAtLeastXe3pCore) {
+
+    for (auto device : rootOneSubDev) {
+        uint32_t apiCount = 0;
+        EXPECT_EQ(zetIntelMetricTypeIpBitsExp(metricGroupHandlePerDevice[device], &apiCount, nullptr), ZE_RESULT_SUCCESS);
+        EXPECT_EQ(apiCount, 2u);
+
+        std::vector<zet_intel_metric_type_ip_bits_exp_t> ipBits(apiCount);
+        EXPECT_EQ(zetIntelMetricTypeIpBitsExp(metricGroupHandlePerDevice[device], &apiCount, ipBits.data()), ZE_RESULT_SUCCESS);
+        EXPECT_EQ(apiCount, 2u);
+
+        EXPECT_EQ(strcmp(ipBits[0].calculationApiName, "zetMetricGroupCalculateMetricValues"), 0);
+        EXPECT_EQ(ipBits[0].ipValidBits, 61u);
+        EXPECT_EQ(ipBits[0].ipShiftLeftBitCount, 3u);
+
+        EXPECT_EQ(strcmp(ipBits[1].calculationApiName, "zetMetricGroupCalculateMultipleMetricValuesExp"), 0);
+        EXPECT_EQ(ipBits[1].ipValidBits, 64u);
+        EXPECT_EQ(ipBits[1].ipShiftLeftBitCount, 0u);
+    }
+}
+
+HWTEST2_F(MetricIpSamplingMultiDevCalcOpTest, GivenIpSamplingMetricGroupWhenQueryingIpBitsWithCountAboveAvailableThenCountIsCappedToAvailable, HasIPSamplingSupport) {
+
+    for (auto device : rootOneSubDev) {
+        uint32_t apiCount = 5;
+        std::vector<zet_intel_metric_type_ip_bits_exp_t> ipBits(apiCount);
+        EXPECT_EQ(zetIntelMetricTypeIpBitsExp(metricGroupHandlePerDevice[device], &apiCount, ipBits.data()), ZE_RESULT_SUCCESS);
+        EXPECT_EQ(apiCount, 2u);
+        EXPECT_EQ(strcmp(ipBits[0].calculationApiName, "zetMetricGroupCalculateMetricValues"), 0);
+        EXPECT_EQ(strcmp(ipBits[1].calculationApiName, "zetMetricGroupCalculateMultipleMetricValuesExp"), 0);
+    }
+}
+
+HWTEST2_F(MetricIpSamplingMultiDevCalcOpTest, GivenIpSamplingMetricGroupWhenQueryingIpBitsWithCountBelowAvailableThenOnlyRequestedEntriesAreReturned, HasIPSamplingSupport) {
+
+    for (auto device : rootOneSubDev) {
+        uint32_t apiCount = 1;
+        std::vector<zet_intel_metric_type_ip_bits_exp_t> ipBits(2);
+        EXPECT_EQ(zetIntelMetricTypeIpBitsExp(metricGroupHandlePerDevice[device], &apiCount, ipBits.data()), ZE_RESULT_SUCCESS);
+        EXPECT_EQ(apiCount, 1u);
+        EXPECT_EQ(strcmp(ipBits[0].calculationApiName, "zetMetricGroupCalculateMetricValues"), 0);
+        EXPECT_EQ(strcmp(ipBits[1].calculationApiName, ""), 0);
+    }
+}
+
 HWTEST2_F(MetricIpSamplingMultiDevCalcOpTest, GivenNoMetricSupportsTheRequestedScopeWhenCreatingCalcOpThenInvalidArgumentIsReturned, HasIPSamplingSupport) {
 
     zet_intel_metric_scope_properties_exp_t scopeProperties{};

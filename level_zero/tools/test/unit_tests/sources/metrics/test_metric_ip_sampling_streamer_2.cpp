@@ -52,6 +52,7 @@ HWTEST2_PRODUCT_F(MetricIpSamplingCalcOpSingleDeviceTest, GivenIpSamplingCalcOpC
 
     std::vector<uint64_t> expectedMetricCalculateValues = {};
     ipSamplingTestProductHelper->getExpectedCalculateResults(productFamily, IpSamplingTestProductHelper::CalculationResultType::CompleteResults, expectedMetricCalculateValues);
+    shiftExpectedIps(expectedMetricCalculateValues);
 
     for (uint32_t i = 0; i < totalMetricReportCount; i++) {
         for (uint32_t j = 0; j < metricsInReportCount; j++) {
@@ -164,6 +165,7 @@ HWTEST2_PRODUCT_F(MetricIpSamplingCalcOpSingleDeviceTest, GivenIpSamplingCalcOpO
     // Report format is sorted by IP and the first call calculated the report of the first IP, so the two
     // reports drained here are the ones of the second and third IPs of the raw data.
     ipSamplingTestProductHelper->getExpectedCalculateResults(productFamily, IpSamplingTestProductHelper::CalculationResultType::CompleteResults, expectedMetricCalculateValues);
+    shiftExpectedIps(expectedMetricCalculateValues);
     for (uint32_t i = 0; i < 2 * metricsInReportCount; i++) {
         EXPECT_EQ(metricResults[i].value.ui64, expectedMetricCalculateValues[metricsInReportCount + i]);
         EXPECT_EQ(metricResults[i].resultStatus, ZET_INTEL_METRIC_CALCULATION_EXP_RESULT_VALID);
@@ -205,6 +207,7 @@ HWTEST2_PRODUCT_F(MetricIpSamplingCalcOpSingleDeviceTest, GivenIpSamplingCalcOpO
 
     std::vector<uint64_t> expectedMetricCalculateValues = {};
     ipSamplingTestProductHelper->getExpectedCalculateResults(productFamily, IpSamplingTestProductHelper::CalculationResultType::CompleteResults, expectedMetricCalculateValues);
+    shiftExpectedIps(expectedMetricCalculateValues);
     for (uint32_t i = 0; i < totalMetricReportCount * metricsInReportCount; i++) {
         EXPECT_EQ(metricResults[i].value.ui64, expectedMetricCalculateValues[i]);
         EXPECT_EQ(metricResults[i].resultStatus, ZET_INTEL_METRIC_CALCULATION_EXP_RESULT_VALID);
@@ -366,6 +369,7 @@ HWTEST2_PRODUCT_F(MetricIpSamplingCalcOpSingleDeviceTest, GivenIpSamplingCalling
     std::vector<uint64_t> expectedMetricCalculateValues = {};
     // Report format will be sorted by IP, so expect IP1 to be in the output first
     ipSamplingTestProductHelper->getExpectedCalculateResults(productFamily, IpSamplingTestProductHelper::CalculationResultType::CompleteResults, expectedMetricCalculateValues);
+    shiftExpectedIps(expectedMetricCalculateValues);
 
     for (uint32_t j = 0; j < metricResults.size(); j++) {
         EXPECT_EQ(metricResults[j].value.ui64, expectedMetricCalculateValues[j]);
@@ -442,6 +446,7 @@ HWTEST2_PRODUCT_F(MetricIpSamplingCalcOpSingleDeviceTest, GivenIpSamplingCalling
     std::vector<uint64_t> expectedMetricCalculateValues = {};
     // Report format will be sorted by IP, so expect IP1 to be in the output first
     ipSamplingTestProductHelper->getExpectedCalculateResults(productFamily, IpSamplingTestProductHelper::CalculationResultType::CompleteResults, expectedMetricCalculateValues);
+    shiftExpectedIps(expectedMetricCalculateValues);
 
     for (uint32_t j = 0; j < metricResults.size(); j++) {
         EXPECT_EQ(metricResults[j].value.ui64, expectedMetricCalculateValues[j]);
@@ -488,6 +493,7 @@ HWTEST2_PRODUCT_F(MetricIpSamplingCalcOpSingleDeviceTest, GivenIpSamplingCalling
     // Expect IP1 only from the first report
     std::vector<uint64_t> expectedMetricCalculateValues = {};
     ipSamplingTestProductHelper->getExpectedCalculateResults(productFamily, IpSamplingTestProductHelper::CalculationResultType::FirstRawReportOnly, expectedMetricCalculateValues);
+    shiftExpectedIps(expectedMetricCalculateValues);
 
     for (uint32_t j = 0; j < metricResults.size(); j++) {
         EXPECT_EQ(metricResults[j].value.ui64, expectedMetricCalculateValues[j]);
@@ -508,6 +514,7 @@ HWTEST2_PRODUCT_F(MetricIpSamplingCalcOpSingleDeviceTest, GivenIpSamplingCalling
 
     // Once again expect to find results for IP1, but this time from the third raw report.
     ipSamplingTestProductHelper->getExpectedCalculateResults(productFamily, IpSamplingTestProductHelper::CalculationResultType::ThirdRawReportOnly, expectedMetricCalculateValues);
+    shiftExpectedIps(expectedMetricCalculateValues);
     for (uint32_t j = 0; j < metricResults.size(); j++) {
         EXPECT_EQ(metricResults[j].value.ui64, expectedMetricCalculateValues[j]);
     }
@@ -528,6 +535,7 @@ HWTEST2_PRODUCT_F(MetricIpSamplingCalcOpSingleDeviceTest, GivenIpSamplingCalling
 
     // Results from IP 10 should be the sum of the values cached plus new data found
     ipSamplingTestProductHelper->getExpectedCalculateResults(productFamily, IpSamplingTestProductHelper::CalculationResultType::CompleteResults, expectedMetricCalculateValues);
+    shiftExpectedIps(expectedMetricCalculateValues);
     for (uint32_t j = 0; j < metricResults.size(); j++) {
         EXPECT_EQ(metricResults[j].value.ui64, expectedMetricCalculateValues[expectedMetricsInGroup + j]);
     }
@@ -548,6 +556,7 @@ HWTEST2_PRODUCT_F(MetricIpSamplingCalcOpSingleDeviceTest, GivenIpSamplingCalling
 
     // Results from IP 100 should be the sum of the values cached plus new data found
     ipSamplingTestProductHelper->getExpectedCalculateResults(productFamily, IpSamplingTestProductHelper::CalculationResultType::CompleteResults, expectedMetricCalculateValues);
+    shiftExpectedIps(expectedMetricCalculateValues);
     for (uint32_t j = 0; j < metricResults.size(); j++) {
         EXPECT_EQ(metricResults[j].value.ui64, expectedMetricCalculateValues[expectedMetricsInGroup * 2 + j]);
     }
@@ -697,6 +706,7 @@ HWTEST2_PRODUCT_F(MetricIpSamplingCalcAggregationTest, GivenIpSamplingCalcOpOnRo
 
         std::vector<uint64_t> expectedMetricCalculateValues = {};
         ipSamplingTestProductHelper->getExpectedCalculateResults(productFamily, IpSamplingTestProductHelper::CalculationResultType::CompleteResults, expectedMetricCalculateValues);
+        shiftExpectedIps(expectedMetricCalculateValues);
         for (uint32_t i = 0; i < totalMetricReportCount; i++) {
             for (uint32_t j = 0; j < metricsInReportCount; j++) {
                 uint32_t resultIndex = i * metricsInReportCount + j;
@@ -932,6 +942,7 @@ HWTEST2_PRODUCT_F(MetricIpSamplingCalcAggregationTest, GivenIpSamplingCalcOpOnRo
 
         std::vector<uint64_t> expectedMetricCalculateValues = {};
         ipSamplingTestProductHelper->getExpectedCalculateResults(productFamily, IpSamplingTestProductHelper::CalculationResultType::CompleteResults, expectedMetricCalculateValues);
+        shiftExpectedIps(expectedMetricCalculateValues);
         for (uint32_t j = 0; j < metricsInReportCount; j++) {
             if (calcOp == hCalcOpCompScope1) {
                 // Data for sub dev 0 is from rawReports so expected results are from expectedMetricValues for IP1
@@ -1165,6 +1176,7 @@ HWTEST2_PRODUCT_F(MetricIpSamplingCalcAggregationTest, GivenIpSamplingCalcOpOnRo
 
         std::vector<uint64_t> expectedMetricCalculateValues = {};
         ipSamplingTestProductHelper->getExpectedCalculateResults(productFamily, IpSamplingTestProductHelper::CalculationResultType::CompleteResults, expectedMetricCalculateValues);
+        shiftExpectedIps(expectedMetricCalculateValues);
         for (uint32_t j = 0; j < metricsInReportCount; j++) {
             if (calcOp == hCalcOpCompScope1) {
                 // Data for sub dev 0 is from rawReports so expected results are from expectedMetricValues for IP1
