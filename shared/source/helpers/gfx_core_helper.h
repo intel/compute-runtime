@@ -145,7 +145,7 @@ class GfxCoreHelper {
     virtual void encodeImageSurfaceState(void *outMemory, const ImageSurfaceStateInputs &inputs) const = 0;
     virtual void applyImageSurfaceStateMipAndMediaBlock(void *outMemory,
                                                         const ImageInfo &imageInfo,
-                                                        Gmm *gmm,
+                                                        const Gmm &gmm,
                                                         uint32_t mipLevel,
                                                         bool isMediaBlockImage,
                                                         const RootDeviceEnvironment &rootDeviceEnvironment) const = 0;
@@ -383,7 +383,7 @@ class GfxCoreHelperHw : public GfxCoreHelper {
     void encodeImageSurfaceState(void *outMemory, const ImageSurfaceStateInputs &inputs) const override;
     void applyImageSurfaceStateMipAndMediaBlock(void *outMemory,
                                                 const ImageInfo &imageInfo,
-                                                Gmm *gmm,
+                                                const Gmm &gmm,
                                                 uint32_t mipLevel,
                                                 bool isMediaBlockImage,
                                                 const RootDeviceEnvironment &rootDeviceEnvironment) const override;

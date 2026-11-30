@@ -12,10 +12,7 @@
 
 namespace NEO {
 template <>
-void ImageHw<Family>::appendSurfaceStateDepthParams(RENDER_SURFACE_STATE *surfaceState, Gmm *gmm) {
-    if (gmm) {
-        const bool isDepthResource = gmm->gmmResourceInfo->isDepthResource();
-        surfaceState->setDepthStencilResource(isDepthResource);
-    }
+void ImageHw<Family>::appendSurfaceStateDepthParams(RENDER_SURFACE_STATE *surfaceState, const Gmm &gmm) {
+    surfaceState->setDepthStencilResource(gmm.gmmResourceInfo->isDepthResource());
 }
 } // namespace NEO

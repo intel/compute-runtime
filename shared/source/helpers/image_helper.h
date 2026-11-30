@@ -25,7 +25,7 @@ struct ReducedMultisampleSurfaceLayout {
 struct ImageHelper {
     static bool areImagesCompatibleWithPackedFormat(const RootDeviceEnvironment &rootDeviceEnvironment, const ImageInfo &srcImageInfo, const ImageInfo &dstImageInfo, const GraphicsAllocation *srcAllocation, const GraphicsAllocation *dstAllocation, size_t copyWidth);
     static uint64_t getMultisampleControlSurfaceAddress(const GraphicsAllocation &imageAllocation, const GraphicsAllocation *mcsAllocation, bool isUnifiedMcsSurface);
-    static bool getReducedMultisampleSurfaceLayout(const Gmm *gmm, uint64_t surfaceAddress, uint64_t mcsSurfaceAddress, ReducedMultisampleSurfaceLayout &layout);
+    static bool getReducedMultisampleSurfaceLayout(const Gmm &gmm, uint64_t surfaceAddress, uint64_t mcsSurfaceAddress, ReducedMultisampleSurfaceLayout &layout);
     static bool isMultisampleControlSurfaceLayoutSupported(const GraphicsAllocation &imageAllocation, const GraphicsAllocation *mcsAllocation, bool isUnifiedMcsSurface, uint64_t surfaceOffset);
 
     static uint32_t getVolumeDepthForMipView(uint32_t maxDepth, uint32_t viewDepth, uint32_t mipLevel) {

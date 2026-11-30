@@ -17,7 +17,7 @@
 namespace NEO {
 
 template <typename GfxFamily>
-void ImageSurfaceStateHelper<GfxFamily>::setImageSurfaceState(RENDER_SURFACE_STATE *surfaceState, const ImageInfo &imageInfo, Gmm *gmm, GmmHelper &gmmHelper, uint32_t cubeFaceIndex, uint64_t gpuAddress, const SurfaceOffsets &surfaceOffsets, bool isNV12Format, uint32_t &minimumArrayElement, uint32_t &renderTargetViewExtent) {
+void ImageSurfaceStateHelper<GfxFamily>::setImageSurfaceState(RENDER_SURFACE_STATE *surfaceState, const ImageInfo &imageInfo, const Gmm &gmm, GmmHelper &gmmHelper, uint32_t cubeFaceIndex, uint64_t gpuAddress, const SurfaceOffsets &surfaceOffsets, bool isNV12Format, uint32_t &minimumArrayElement, uint32_t &renderTargetViewExtent) {
 
     using SURFACE_FORMAT = typename RENDER_SURFACE_STATE::SURFACE_FORMAT;
     using AUXILIARY_SURFACE_MODE = typename RENDER_SURFACE_STATE::AUXILIARY_SURFACE_MODE;
@@ -38,14 +38,6 @@ void ImageSurfaceStateHelper<GfxFamily>::setImageSurfaceState(RENDER_SURFACE_STA
 
     renderTargetViewExtent = static_cast<uint32_t>(imageCount);
     minimumArrayElement = 0;
-    auto hAlign = RENDER_SURFACE_STATE::SURFACE_HORIZONTAL_ALIGNMENT_HALIGN_DEFAULT;
-    auto vAlign = RENDER_SURFACE_STATE::SURFACE_VERTICAL_ALIGNMENT_VALIGN_4;
-
-    if (gmm) {
-        hAlign = static_cast<typename RENDER_SURFACE_STATE::SURFACE_HORIZONTAL_ALIGNMENT>(gmm->getHAlignSurfaceState());
-        vAlign = static_cast<typename RENDER_SURFACE_STATE::SURFACE_VERTICAL_ALIGNMENT>(gmm->getVAlignSurfaceState());
-    }
-
     if (cubeFaceIndex != gmmNoCubeMap) {
         isImageArray = true;
         renderTargetViewExtent = 1;
@@ -64,15 +56,12 @@ void ImageSurfaceStateHelper<GfxFamily>::setImageSurfaceState(RENDER_SURFACE_STA
 
     surfaceState->setSurfaceArray(isImageArray);
 
-    surfaceState->setSurfaceHorizontalAlignment(hAlign);
-    surfaceState->setSurfaceVerticalAlignment(vAlign);
+    surfaceState->setSurfaceHorizontalAlignment(static_cast<typename RENDER_SURFACE_STATE::SURFACE_HORIZONTAL_ALIGNMENT>(gmm.getHAlignSurfaceState()));
+    surfaceState->setSurfaceVerticalAlignment(static_cast<typename RENDER_SURFACE_STATE::SURFACE_VERTICAL_ALIGNMENT>(gmm.getVAlignSurfaceState()));
 
-    uint32_t tileMode = gmm ? gmm->getTileModeSurfaceState()
-                            : static_cast<uint32_t>(RENDER_SURFACE_STATE::TILE_MODE_LINEAR);
+    surfaceState->setTileMode(static_cast<typename RENDER_SURFACE_STATE::TILE_MODE>(gmm.getTileModeSurfaceState()));
 
-    surfaceState->setTileMode(static_cast<typename RENDER_SURFACE_STATE::TILE_MODE>(tileMode));
-
-    surfaceState->setMemoryObjectControlState(gmmHelper.getMOCS(gmm, CacheSettingsHelper::getGmmUsageTypeForImage()));
+    surfaceState->setMemoryObjectControlState(gmmHelper.getMOCS(&gmm, CacheSettingsHelper::getGmmUsageTypeForImage()));
 
     EncodeSurfaceState<GfxFamily>::setCoherencyType(surfaceState, false);
 
@@ -158,12 +147,8 @@ void ImageSurfaceStateHelper<GfxFamily>::setXOffsetForUOrUvPlane(RENDER_SURFACE_
 }
 
 template <typename GfxFamily>
-void ImageSurfaceStateHelper<GfxFamily>::setMipTailStartLOD(RENDER_SURFACE_STATE *surfaceState, Gmm *gmm) {
-    surfaceState->setMipTailStartLOD(0);
-
-    if (gmm != nullptr) {
-        surfaceState->setMipTailStartLOD(gmm->getMipTailStartLODSurfaceState());
-    }
+void ImageSurfaceStateHelper<GfxFamily>::setMipTailStartLOD(RENDER_SURFACE_STATE *surfaceState, const Gmm &gmm) {
+    surfaceState->setMipTailStartLOD(gmm.getMipTailStartLODSurfaceState());
 }
 
 } // namespace NEO

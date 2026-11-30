@@ -633,7 +633,7 @@ void GfxCoreHelperHw<GfxFamily>::encodeImageSurfaceState(void *outMemory, const 
 template <typename GfxFamily>
 void GfxCoreHelperHw<GfxFamily>::applyImageSurfaceStateMipAndMediaBlock(void *outMemory,
                                                                         const ImageInfo &imageInfo,
-                                                                        Gmm *gmm,
+                                                                        const Gmm &gmm,
                                                                         uint32_t mipLevel,
                                                                         bool isMediaBlockImage,
                                                                         const RootDeviceEnvironment &rootDeviceEnvironment) const {
@@ -645,9 +645,7 @@ void GfxCoreHelperHw<GfxFamily>::applyImageSurfaceStateMipAndMediaBlock(void *ou
         const uint32_t clampedMip = std::min(mipLevel, mipCountLod);
         surfaceState->setSurfaceMinLOD(clampedMip);
         surfaceState->setMIPCountLOD(mipCountLod);
-        if (gmm != nullptr) {
-            ImageSurfaceStateHelper<GfxFamily>::setMipTailStartLOD(surfaceState, gmm);
-        }
+        ImageSurfaceStateHelper<GfxFamily>::setMipTailStartLOD(surfaceState, gmm);
     }
 
     if (isMediaBlockImage) {

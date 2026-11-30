@@ -329,7 +329,7 @@ ze_result_t ImageCoreFamily<gfxCoreFamily>::initialize(Device *device, const ze_
     auto gmm = this->allocation->getDefaultGmm();
     auto gmmHelper = static_cast<const NEO::RootDeviceEnvironment &>(rootDeviceEnvironment).getGmmHelper();
 
-    if (!this->imageFromBuffer && gmm != nullptr) {
+    if (!this->imageFromBuffer) {
         NEO::ImagePlane yuvPlaneType = NEO::ImagePlane::noPlane;
         if (isImageView() && isTwoPlaneYuv420Format(sourceImageFormatDesc->format.layout)) {
             yuvPlaneType = NEO::ImagePlane::planeY;
@@ -578,8 +578,7 @@ void ImageCoreFamily<gfxCoreFamily>::encodeSurfaceStateReduced(const SurfaceStat
             inputs.shaderChannelSelectAlpha = RENDER_SURFACE_STATE::SHADER_CHANNEL_SELECT_ONE;
         }
 
-        inputs.isDepthStencilResource =
-            (gmm != nullptr) && (this->depthStencilImage || gmm->gmmResourceInfo->isDepthResource());
+        inputs.isDepthStencilResource = this->depthStencilImage || gmm->gmmResourceInfo->isDepthResource();
         return inputs;
     };
 
@@ -604,7 +603,7 @@ void ImageCoreFamily<gfxCoreFamily>::encodeSurfaceStateReduced(const SurfaceStat
                                               ? RENDER_SURFACE_STATE::SHADER_CHANNEL_SELECT_ONE
                                               : RENDER_SURFACE_STATE::SHADER_CHANNEL_SELECT_ALPHA;
 
-        inputs.isDepthStencilResource = (gmm != nullptr) && gmm->gmmResourceInfo->isDepthResource();
+        inputs.isDepthStencilResource = gmm->gmmResourceInfo->isDepthResource();
         return inputs;
     };
 
@@ -679,7 +678,7 @@ void ImageCoreFamily<gfxCoreFamily>::encodeSurfaceStateFull(const SurfaceStateSl
             NEO::ImageSurfaceStateHelper<GfxFamily>::setUnifiedAuxBaseAddress(surfaceState, mcsGmm);
         } else {
             using SURFACE_FORMAT = typename RENDER_SURFACE_STATE::SURFACE_FORMAT;
-            const bool isDepthResource = this->depthStencilImage || (gmm && gmm->gmmResourceInfo->isDepthResource());
+            const bool isDepthResource = this->depthStencilImage || gmm->gmmResourceInfo->isDepthResource();
             if (isDepthResource && surfaceState->getSurfaceFormat() != SURFACE_FORMAT::SURFACE_FORMAT_R32_FLOAT_X8X24_TYPELESS) {
                 surfaceState->setMultisampledSurfaceStorageFormat(
                     RENDER_SURFACE_STATE::MULTISAMPLED_SURFACE_STORAGE_FORMAT::MULTISAMPLED_SURFACE_STORAGE_FORMAT_DEPTH_STENCIL);
@@ -692,14 +691,14 @@ void ImageCoreFamily<gfxCoreFamily>::encodeSurfaceStateFull(const SurfaceStateSl
 
     auto buildFullImageSurfaceState = [&](RENDER_SURFACE_STATE &dst) {
         uint32_t minArrayElement, renderTargetViewExtent, depth;
-        NEO::ImageSurfaceStateHelper<GfxFamily>::setImageSurfaceState(&dst, imgInfo, gmm, *gmmHelper, cubeFaceIndex,
+        NEO::ImageSurfaceStateHelper<GfxFamily>::setImageSurfaceState(&dst, imgInfo, *gmm, *gmmHelper, cubeFaceIndex,
                                                                       this->allocation->getGpuAddress(), surfaceOffsets,
                                                                       isMediaFormatLayout, minArrayElement, renderTargetViewExtent);
 
         NEO::ImageSurfaceStateHelper<GfxFamily>::setImageSurfaceStateDimensions(&dst, imgInfo, cubeFaceIndex, surfaceType, depth);
         dst.setSurfaceMinLOD(0u);
         dst.setMIPCountLOD(0u);
-        NEO::ImageSurfaceStateHelper<GfxFamily>::setMipTailStartLOD(&dst, gmm);
+        NEO::ImageSurfaceStateHelper<GfxFamily>::setMipTailStartLOD(&dst, *gmm);
 
         if (!hasFixedChannelSelect) {
             dst.setShaderChannelSelectRed(
@@ -728,22 +727,19 @@ void ImageCoreFamily<gfxCoreFamily>::encodeSurfaceStateFull(const SurfaceStateSl
             NEO::EncodeSurfaceState<GfxFamily>::appendImageCompressionParams(&dst, allocation, gmmHelper, this->imageFromBuffer, imgInfo.plane);
         }
 
-        if (gmm) {
-            const bool isDepthResource = this->depthStencilImage || gmm->gmmResourceInfo->isDepthResource();
-            dst.setDepthStencilResource(isDepthResource);
-        }
+        dst.setDepthStencilResource(this->depthStencilImage || gmm->gmmResourceInfo->isDepthResource());
     };
 
     auto buildFullRedescribedSurfaceState = [&](RENDER_SURFACE_STATE &dst) {
         uint32_t minArrayElement, renderTargetViewExtent, depth;
-        NEO::ImageSurfaceStateHelper<GfxFamily>::setImageSurfaceState(&dst, imgInfoRedescirebed, gmm, *gmmHelper,
+        NEO::ImageSurfaceStateHelper<GfxFamily>::setImageSurfaceState(&dst, imgInfoRedescirebed, *gmm, *gmmHelper,
                                                                       cubeFaceIndex, this->allocation->getGpuAddress(), surfaceOffsets,
                                                                       redescribedIsNV12, minArrayElement, renderTargetViewExtent);
 
         NEO::ImageSurfaceStateHelper<GfxFamily>::setImageSurfaceStateDimensions(&dst, imgInfoRedescirebed, cubeFaceIndex, surfaceType, depth);
         dst.setSurfaceMinLOD(0u);
         dst.setMIPCountLOD(0u);
-        NEO::ImageSurfaceStateHelper<GfxFamily>::setMipTailStartLOD(&dst, gmm);
+        NEO::ImageSurfaceStateHelper<GfxFamily>::setMipTailStartLOD(&dst, *gmm);
 
         if (imgInfoRedescirebed.surfaceFormat->gmmSurfaceFormat == GMM_FORMAT_R8_UINT_TYPE ||
             imgInfoRedescirebed.surfaceFormat->gmmSurfaceFormat == GMM_FORMAT_R16_UINT_TYPE ||
@@ -768,10 +764,7 @@ void ImageCoreFamily<gfxCoreFamily>::encodeSurfaceStateFull(const SurfaceStateSl
             NEO::EncodeSurfaceState<GfxFamily>::appendImageCompressionParams(&dst, allocation, gmmHelper, this->imageFromBuffer, imgInfo.plane);
         }
 
-        if (gmm) {
-            const bool isDepthResource = gmm->gmmResourceInfo->isDepthResource();
-            dst.setDepthStencilResource(isDepthResource);
-        }
+        dst.setDepthStencilResource(gmm->gmmResourceInfo->isDepthResource());
     };
 
     auto &surfaceState = this->getSurfaceState();
@@ -827,8 +820,7 @@ void ImageCoreFamily<gfxCoreFamily>::copySurfaceStateToSSH(void *surfaceStateHea
         return;
     }
 
-    auto *gmm = (this->allocation != nullptr) ? this->allocation->getDefaultGmm() : nullptr;
-    gfxCoreHelper.applyImageSurfaceStateMipAndMediaBlock(dst, imgInfo, gmm, mipLevel, isMediaBlockArg, rootDeviceEnvironment);
+    gfxCoreHelper.applyImageSurfaceStateMipAndMediaBlock(dst, imgInfo, *this->allocation->getDefaultGmm(), mipLevel, isMediaBlockArg, rootDeviceEnvironment);
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>

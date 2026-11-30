@@ -19,3 +19,5 @@ target_sources(neo_shared_tests PRIVATE
 if(WIN32)
   target_sources(neo_shared_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/windows/mock_wddm_direct_submission.h)
 endif()
+
+add_subdirectories()

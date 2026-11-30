@@ -210,12 +210,6 @@ HWTEST_F(ImageSetArgTest, givenMippedImageWhenSettingMipTailStartLodThenProgramV
 
     srcImage->setImageArg(&surfaceState, false, 0, pClDevice->getRootDeviceIndex());
     EXPECT_EQ(mipTailStartLod, surfaceState.getMipTailStartLOD());
-
-    // default value
-    srcAllocation->setDefaultGmm(std::unique_ptr<Gmm>{});
-
-    srcImage->setImageArg(&surfaceState, false, 0, pClDevice->getRootDeviceIndex());
-    EXPECT_EQ(0u, surfaceState.getMipTailStartLOD());
 }
 
 HWTEST_F(ImageSetArgTest, givenCubeMapIndexWhenSetKernelArgImageIsCalledThenModifySurfaceState) {

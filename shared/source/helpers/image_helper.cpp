@@ -17,7 +17,7 @@ uint64_t ImageHelper::getMultisampleControlSurfaceAddress(const GraphicsAllocati
     return 0u;
 }
 
-bool ImageHelper::getReducedMultisampleSurfaceLayout(const Gmm *gmm, uint64_t surfaceAddress, uint64_t mcsSurfaceAddress, ReducedMultisampleSurfaceLayout &layout) {
+bool ImageHelper::getReducedMultisampleSurfaceLayout(const Gmm &gmm, uint64_t surfaceAddress, uint64_t mcsSurfaceAddress, ReducedMultisampleSurfaceLayout &layout) {
     return false;
 }
 
