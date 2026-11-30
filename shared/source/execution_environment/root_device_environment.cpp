@@ -56,6 +56,10 @@ RootDeviceEnvironment::RootDeviceEnvironment(ExecutionEnvironment &executionEnvi
 
 RootDeviceEnvironment::~RootDeviceEnvironment() = default;
 
+void RootDeviceEnvironment::DummyAllocationDeleter::operator()(GraphicsAllocation *allocation) const {
+    executionEnvironment.memoryManager->freeGraphicsMemory(allocation);
+}
+
 uint32_t RootDeviceEnvironment::getRootDeviceIndex() const {
     return this->index;
 }
@@ -325,12 +329,8 @@ uint32_t RootDeviceEnvironment::getNumberOfCcsExposedByKmd() const {
 
 void RootDeviceEnvironment::initDummyAllocation() {
     std::call_once(isDummyAllocationInitialized, [this]() {
-        auto customDeleter = [this](GraphicsAllocation *dummyAllocation) {
-            this->executionEnvironment.memoryManager->freeGraphicsMemory(dummyAllocation);
-        };
-        auto dummyBlitAllocation = this->executionEnvironment.memoryManager->allocateGraphicsMemoryWithProperties(
-            *this->dummyBlitProperties.get());
-        this->dummyAllocation = GraphicsAllocationUniquePtrType(dummyBlitAllocation, customDeleter);
+        this->dummyAllocation.reset(this->executionEnvironment.memoryManager->allocateGraphicsMemoryWithProperties(
+            *this->dummyBlitProperties.get()));
     });
 }
 

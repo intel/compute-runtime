@@ -12,7 +12,6 @@
 #include "shared/source/helpers/options.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 
-#include <functional>
 #include <memory>
 #include <mutex>
 
@@ -152,8 +151,11 @@ struct RootDeviceEnvironment : NonCopyableClass {
     AffinityMaskHelper deviceAffinityMask{true};
 
   protected:
-    using GraphicsAllocationUniquePtrType = std::unique_ptr<GraphicsAllocation, std::function<void(GraphicsAllocation *)>>;
-    GraphicsAllocationUniquePtrType dummyAllocation = nullptr;
+    struct DummyAllocationDeleter {
+        void operator()(GraphicsAllocation *allocation) const;
+        ExecutionEnvironment &executionEnvironment;
+    };
+    std::unique_ptr<GraphicsAllocation, DummyAllocationDeleter> dummyAllocation{nullptr, DummyAllocationDeleter{executionEnvironment}};
 
     uint32_t numberOfCcsExposedByKmd = 0;
     bool limitedNumberOfCcs = false;
