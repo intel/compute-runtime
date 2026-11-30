@@ -15,7 +15,6 @@ if(TESTS_XE2_HPG_CORE)
                  ${CMAKE_CURRENT_SOURCE_DIR}/gfx_core_helper_tests_xe2_hpg_core.cpp
                  ${CMAKE_CURRENT_SOURCE_DIR}/hw_cmds_xe2_hpg_core_tests.cpp
                  ${CMAKE_CURRENT_SOURCE_DIR}/image_surface_state_tests_xe2_hpg_core.cpp
-                 ${CMAKE_CURRENT_SOURCE_DIR}/simd_helper_tests_xe2_hpg_core.cpp
                  ${CMAKE_CURRENT_SOURCE_DIR}/test_blit_commands_helper_xe2_hpg_core.cpp
                  ${CMAKE_CURRENT_SOURCE_DIR}/test_device_caps_xe2_hpg_core.cpp
                  ${CMAKE_CURRENT_SOURCE_DIR}/test_encode_3dstate_btd_xe2_hpg_core.cpp

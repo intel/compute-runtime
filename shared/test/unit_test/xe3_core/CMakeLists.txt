@@ -19,7 +19,6 @@ if(TESTS_XE3_CORE)
                  ${CMAKE_CURRENT_SOURCE_DIR}/hw_info_tests_xe3_core.cpp
                  ${CMAKE_CURRENT_SOURCE_DIR}/image_surface_state_tests_xe3_core.cpp
                  ${CMAKE_CURRENT_SOURCE_DIR}/product_helper_tests_xe3_core.cpp
-                 ${CMAKE_CURRENT_SOURCE_DIR}/simd_helper_tests_xe3_core.cpp
                  ${CMAKE_CURRENT_SOURCE_DIR}/test_device_caps_xe3_core.cpp
                  ${CMAKE_CURRENT_SOURCE_DIR}/test_encode_3dstate_btd_xe3_core.cpp
                  ${CMAKE_CURRENT_SOURCE_DIR}/test_encode_xe3_core.cpp

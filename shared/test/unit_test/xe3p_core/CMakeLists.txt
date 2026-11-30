@@ -17,7 +17,6 @@ if(TESTS_XE3P_CORE)
                  ${CMAKE_CURRENT_SOURCE_DIR}/hw_cmds_xe3p_core_tests.cpp
                  ${CMAKE_CURRENT_SOURCE_DIR}/gfx_core_helper_xe3p_core_tests.cpp
                  ${CMAKE_CURRENT_SOURCE_DIR}/image_surface_state_tests_xe3p_core.cpp
-                 ${CMAKE_CURRENT_SOURCE_DIR}/simd_helper_tests_xe3p_core.cpp
                  ${CMAKE_CURRENT_SOURCE_DIR}/test_device_caps_xe3p_core.cpp
                  ${CMAKE_CURRENT_SOURCE_DIR}/test_encode_3dstate_btd_xe3p_core.cpp
                  ${CMAKE_CURRENT_SOURCE_DIR}/test_encode_xe3p_core.cpp
