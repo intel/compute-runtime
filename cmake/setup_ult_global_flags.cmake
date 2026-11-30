@@ -4,6 +4,8 @@
 # SPDX-License-Identifier: MIT
 #
 
+add_compile_definitions(${TESTED_CORE_FLAGS_DEFINITONS})
+
 # disable optimizations for ults
 if(NOT ULTS_ENABLE_OPTIMIZATIONS)
   if(MSVC)
