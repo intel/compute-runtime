@@ -9,9 +9,11 @@
 #include "shared/source/helpers/non_copyable_or_moveable.h"
 #include "shared/source/utilities/stackvec.h"
 
-#include <functional>
+#include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <mutex>
+#include <utility>
 #include <vector>
 
 namespace NEO {
@@ -40,10 +42,9 @@ struct AbstractBuffersPool : public NonCopyableClass {
     // a BufferType-dependent function reserving chunks within `mainStorage`.
     // Example: see `NEO::Context::BufferPool::allocate()`
     using AllocsVecCRef = const StackVec<NEO::GraphicsAllocation *, 1> &;
-    using OnChunkFreeCallback = std::function<void(PoolT *self, uint64_t offset, size_t size)>;
 
-    AbstractBuffersPool(MemoryManager *memoryManager, OnChunkFreeCallback onChunkFreeCallback);
-    AbstractBuffersPool(MemoryManager *memoryManager, OnChunkFreeCallback onChunkFreeCallback, const SmallBuffersParams &params);
+    explicit AbstractBuffersPool(MemoryManager *memoryManager);
+    AbstractBuffersPool(MemoryManager *memoryManager, const SmallBuffersParams &params);
     AbstractBuffersPool(AbstractBuffersPool &&bufferPool) noexcept = default;
     AbstractBuffersPool &operator=(AbstractBuffersPool &&other) noexcept = delete;
     virtual ~AbstractBuffersPool() = default;
@@ -62,7 +63,6 @@ struct AbstractBuffersPool : public NonCopyableClass {
     std::unique_ptr<BufferType> mainStorage;
     std::unique_ptr<HeapAllocator> chunkAllocator;
     std::vector<std::pair<uint64_t, size_t>> chunksToFree;
-    OnChunkFreeCallback onChunkFreeCallback = nullptr;
     SmallBuffersParams params;
 };
 

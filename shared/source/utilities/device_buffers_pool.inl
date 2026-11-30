@@ -16,8 +16,8 @@
 namespace NEO {
 
 template <typename PoolT>
-DeviceBuffersPool<PoolT>::DeviceBuffersPool(Device *device, OnChunkFreeCallback onChunkFreeCallback)
-    : BaseType(device->getMemoryManager(), std::move(onChunkFreeCallback)), device(device) {}
+DeviceBuffersPool<PoolT>::DeviceBuffersPool(Device *device)
+    : BaseType(device->getMemoryManager()), device(device) {}
 
 template <typename PoolT>
 DeviceBuffersPool<PoolT>::~DeviceBuffersPool() {

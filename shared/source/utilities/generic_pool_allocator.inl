@@ -25,7 +25,7 @@ namespace NEO {
 
 template <PoolTraits Traits>
 GenericPool<Traits>::GenericPool(Device *device, size_t poolSize)
-    : BaseType(device, nullptr) {
+    : BaseType(device) {
     DEBUG_BREAK_IF(device->getProductHelper().is2MBLocalMemAlignmentEnabled() &&
                    !isAligned(poolSize, MemoryConstants::pageSize2M));
 
@@ -92,7 +92,7 @@ size_t GenericPoolAllocator<Traits>::alignToPoolSize(size_t size) const {
 
 template <PoolTraits Traits>
 GenericViewPool<Traits>::GenericViewPool(Device *device, size_t poolSize)
-    : BaseType(device, nullptr) {
+    : BaseType(device) {
     DEBUG_BREAK_IF(device->getProductHelper().is2MBLocalMemAlignmentEnabled() &&
                    !isAligned(poolSize, MemoryConstants::pageSize2M));
 

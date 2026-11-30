@@ -24,9 +24,8 @@ class GraphicsAllocation;
 template <typename PoolT>
 struct DeviceBuffersPool : public AbstractBuffersPool<PoolT, GraphicsAllocation> {
     using BaseType = AbstractBuffersPool<PoolT, GraphicsAllocation>;
-    using OnChunkFreeCallback = typename BaseType::OnChunkFreeCallback;
 
-    DeviceBuffersPool(Device *device, OnChunkFreeCallback onChunkFreeCallback);
+    explicit DeviceBuffersPool(Device *device);
     DeviceBuffersPool(DeviceBuffersPool &&pool) noexcept = default;
     DeviceBuffersPool &operator=(DeviceBuffersPool &&other) = delete;
     ~DeviceBuffersPool() override;

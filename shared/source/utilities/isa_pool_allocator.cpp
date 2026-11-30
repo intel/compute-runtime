@@ -16,7 +16,7 @@
 namespace NEO {
 
 ISAPool::ISAPool(Device *device, bool isBuiltin, size_t storageSize)
-    : BaseType(device, nullptr), isBuiltin(isBuiltin) {
+    : BaseType(device), isBuiltin(isBuiltin) {
     DEBUG_BREAK_IF(device->getProductHelper().is2MBLocalMemAlignmentEnabled() &&
                    !isAligned(storageSize, MemoryConstants::pageSize2M));
 
