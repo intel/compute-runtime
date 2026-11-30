@@ -132,23 +132,28 @@ ze_result_t IpSamplingMetricSourceImp::cacheMetricGroup() {
         cachedMetricGroup = MultiDeviceIpSamplingMetricGroupImp::create(*this, subDeviceMetricGroup, metrics);
         return ZE_RESULT_SUCCESS;
     }
-    // Confirm whether sample collection is possible
-    uint32_t notifyEveryNReports = 100;
-    uint32_t samplingPeriodNs = 100;
-    if (ZE_RESULT_SUCCESS == getMetricOsInterface()->startMeasurement(notifyEveryNReports, samplingPeriodNs)) {
-        if (ZE_RESULT_SUCCESS != getMetricOsInterface()->stopMeasurement()) {
-            METRICS_LOG_ERR("%s", "Failed to stop measurement for IP Sampling");
+
+    auto &l0GfxCoreHelper = device->getNEODevice()->getRootDeviceEnvironment().getHelper<L0GfxCoreHelper>();
+    metricCount = l0GfxCoreHelper.getIpSamplingMetricCount();
+
+    // Platforms not supporting IP sampling (metricCount == 0) are identified during enable stage.
+    if (metricCount == ipSamplingMetricCountXe) {
+        uint32_t notifyEveryNReports = 100;
+        uint32_t samplingPeriodNs = 100;
+        if (ZE_RESULT_SUCCESS == getMetricOsInterface()->startMeasurement(notifyEveryNReports, samplingPeriodNs)) {
+            if (ZE_RESULT_SUCCESS != getMetricOsInterface()->stopMeasurement()) {
+                METRICS_LOG_ERR("%s", "Failed to stop measurement for IP Sampling");
+                return ZE_RESULT_ERROR_DEPENDENCY_UNAVAILABLE;
+            }
+        } else {
+            METRICS_LOG_ERR("%s", "Cannot start measurement for IP Sampling");
             return ZE_RESULT_ERROR_DEPENDENCY_UNAVAILABLE;
         }
-    } else {
-        METRICS_LOG_ERR("%s", "Cannot start measurement for IP Sampling");
-        return ZE_RESULT_ERROR_DEPENDENCY_UNAVAILABLE;
     }
 
     std::vector<IpSamplingMetricImp> metrics = {};
-    auto &l0GfxCoreHelper = device->getNEODevice()->getRootDeviceEnvironment().getHelper<L0GfxCoreHelper>();
-    metrics.reserve(l0GfxCoreHelper.getIpSamplingMetricCount());
-    metricCount = l0GfxCoreHelper.getIpSamplingMetricCount();
+
+    metrics.reserve(metricCount);
     zet_metric_properties_t metricProperties = {};
 
     metricProperties.stype = ZET_STRUCTURE_TYPE_METRIC_PROPERTIES;

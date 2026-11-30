@@ -18,6 +18,7 @@ struct IpSamplingMetricGroupImp;
 struct IpSamplingMetricStreamerImp;
 struct IpSamplingCalculation;
 
+constexpr uint32_t ipSamplingMetricCountXe = 10u;
 class IpSamplingMetricSourceImp : public MetricSource {
 
   public:

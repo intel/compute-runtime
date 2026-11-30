@@ -7,7 +7,9 @@
 
 #include "shared/source/os_interface/linux/os_context_linux.h"
 #include "shared/source/os_interface/linux/sys_calls.h"
+#include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/engine_descriptor_helper.h"
+#include "shared/test/common/helpers/stream_capture.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/mocks/linux/mock_drm_memory_manager.h"
 #include "shared/test/common/mocks/linux/mock_os_context_linux.h"
@@ -142,6 +144,47 @@ TEST_F(IoctlHelperXeTest, givenXeHelperWhenCallingPerfOpenEuStallStreamAndQueryS
     EXPECT_FALSE(xeIoctlHelper->perfOpenEuStallStream(0u, samplingPeridNs, 1, 20u, 10000u, &validFd));
 }
 
+TEST_F(IoctlHelperXeTest, givenXeHelperWhenCallingPerfOpenEuStallStreamAndQuerySizeIsSmallerThanQueryHeaderThenFailureReturnedWithoutQueryingData) {
+    DebugManagerStateRestore restorer;
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    auto drm = DrmMockXePerf::create(*executionEnvironment->rootDeviceEnvironments[0]);
+    auto xeIoctlHelper = static_cast<MockIoctlHelperXe *>(drm->getIoctlHelper());
+
+    xeIoctlHelper->initialize();
+    debugManager.flags.PrintDebugMessages.set(true);
+    int32_t validFd = -1;
+    uint32_t samplingPeridNs = 10000u;
+    drm->querySizeUndersized = true;
+
+    StreamCapture capture;
+    capture.captureStderr();
+    EXPECT_FALSE(xeIoctlHelper->perfOpenEuStallStream(0u, samplingPeridNs, 1, 20u, 10000u, &validFd));
+    std::string output = capture.getCapturedStderr();
+    EXPECT_TRUE(output.empty()) << output;
+    EXPECT_EQ(1u, drm->perfQueryCallCount);
+    EXPECT_EQ(-1, validFd);
+}
+
+TEST_F(IoctlHelperXeTest, givenPrintDebugMessagesEnabledWhenCallingPerfOpenEuStallStreamAndQuerySizeIoctlFailsThenFailureReturnedAndErrorIsPrinted) {
+    DebugManagerStateRestore restorer;
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    auto drm = DrmMockXePerf::create(*executionEnvironment->rootDeviceEnvironments[0]);
+    auto xeIoctlHelper = static_cast<MockIoctlHelperXe *>(drm->getIoctlHelper());
+
+    xeIoctlHelper->initialize();
+    debugManager.flags.PrintDebugMessages.set(true);
+    int32_t validFd = -1;
+    uint32_t samplingPeridNs = 10000u;
+    drm->failPerfQueryOnCall = 1;
+
+    StreamCapture capture;
+    capture.captureStderr();
+    EXPECT_FALSE(xeIoctlHelper->perfOpenEuStallStream(0u, samplingPeridNs, 1, 20u, 10000u, &validFd));
+    std::string output = capture.getCapturedStderr();
+    EXPECT_NE(std::string::npos, output.find("DRM_IOCTL_XE_DEVICE_QUERY failed errno = ")) << output;
+    EXPECT_EQ(1u, drm->perfQueryCallCount);
+}
+
 TEST_F(IoctlHelperXeTest, givenXeHelperWhenCallingPerfOpenEuStallStreamAndNumSamplingRatesIsZeroThenFailureReturned) {
     auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
     auto drm = DrmMockXePerf::create(*executionEnvironment->rootDeviceEnvironments[0]);
@@ -228,12 +271,94 @@ TEST_F(IoctlHelperXeTest, givenCalltoPerfOpenEuStallStreamWithValidStreamButFcnt
     SysCalls::failFcntl1 = false;
 }
 
-TEST_F(IoctlHelperXeTest, whenCallingIsEuStallSupportedThenTrueIsReturned) {
+TEST_F(IoctlHelperXeTest, givenEuStallQueryReturnsValidSizeWhenCallingIsEuStallSupportedThenTrueIsReturnedAndOnlySizeIsQueried) {
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    auto drm = DrmMockXePerf::create(*executionEnvironment->rootDeviceEnvironments[0]);
+    auto xeIoctlHelper = static_cast<MockIoctlHelperXe *>(drm->getIoctlHelper());
+    xeIoctlHelper->initialize();
+
+    EXPECT_TRUE(xeIoctlHelper->isEuStallSupported());
+    EXPECT_EQ(1u, drm->perfQueryCallCount);
+}
+
+TEST_F(IoctlHelperXeTest, givenKmdWithoutEuStallQuerySupportWhenCallingIsEuStallSupportedThenFalseIsReturned) {
     auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
     auto drm = DrmMockXe::create(*executionEnvironment->rootDeviceEnvironments[0]);
     auto xeIoctlHelper = std::make_unique<IoctlHelperXe>(*drm);
     EXPECT_NE(nullptr, xeIoctlHelper);
-    EXPECT_TRUE(xeIoctlHelper.get()->isEuStallSupported());
+    EXPECT_FALSE(xeIoctlHelper.get()->isEuStallSupported());
+}
+
+TEST_F(IoctlHelperXeTest, givenEuStallQueryIoctlFailsAndPrintDebugMessagesDisabledWhenCallingIsEuStallSupportedThenFalseIsReturnedAndNothingIsPrinted) {
+    DebugManagerStateRestore restorer;
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    auto drm = DrmMockXePerf::create(*executionEnvironment->rootDeviceEnvironments[0]);
+    auto xeIoctlHelper = static_cast<MockIoctlHelperXe *>(drm->getIoctlHelper());
+    xeIoctlHelper->initialize();
+
+    debugManager.flags.PrintDebugMessages.set(false);
+    drm->failPerfQueryOnCall = 1;
+
+    StreamCapture capture;
+    capture.captureStderr();
+    EXPECT_FALSE(xeIoctlHelper->isEuStallSupported());
+    std::string output = capture.getCapturedStderr();
+    EXPECT_TRUE(output.empty()) << output;
+    EXPECT_EQ(1u, drm->perfQueryCallCount);
+}
+
+TEST_F(IoctlHelperXeTest, givenEuStallQueryIoctlFailsAndPrintDebugMessagesEnabledWhenCallingIsEuStallSupportedThenFalseIsReturnedAndErrorIsPrinted) {
+    DebugManagerStateRestore restorer;
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    auto drm = DrmMockXePerf::create(*executionEnvironment->rootDeviceEnvironments[0]);
+    auto xeIoctlHelper = static_cast<MockIoctlHelperXe *>(drm->getIoctlHelper());
+    xeIoctlHelper->initialize();
+
+    debugManager.flags.PrintDebugMessages.set(true);
+    xeIoctlHelper->failPerfQuery = true;
+
+    StreamCapture capture;
+    capture.captureStderr();
+    EXPECT_FALSE(xeIoctlHelper->isEuStallSupported());
+    std::string output = capture.getCapturedStderr();
+    EXPECT_NE(std::string::npos, output.find("DRM_IOCTL_XE_DEVICE_QUERY failed errno = ")) << output;
+    EXPECT_NE(std::string::npos, output.find("ret = -1")) << output;
+}
+
+TEST_F(IoctlHelperXeTest, givenEuStallQueryReturnsZeroSizeWhenCallingIsEuStallSupportedThenFalseIsReturnedAndNothingIsPrinted) {
+    DebugManagerStateRestore restorer;
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    auto drm = DrmMockXePerf::create(*executionEnvironment->rootDeviceEnvironments[0]);
+    auto xeIoctlHelper = static_cast<MockIoctlHelperXe *>(drm->getIoctlHelper());
+    xeIoctlHelper->initialize();
+
+    debugManager.flags.PrintDebugMessages.set(true);
+    drm->querySizeZero = true;
+
+    StreamCapture capture;
+    capture.captureStderr();
+    EXPECT_FALSE(xeIoctlHelper->isEuStallSupported());
+    std::string output = capture.getCapturedStderr();
+    EXPECT_TRUE(output.empty()) << output;
+    EXPECT_EQ(1u, drm->perfQueryCallCount);
+}
+
+TEST_F(IoctlHelperXeTest, givenEuStallQueryReturnsSizeSmallerThanQueryHeaderWhenCallingIsEuStallSupportedThenFalseIsReturnedAndNothingIsPrinted) {
+    DebugManagerStateRestore restorer;
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    auto drm = DrmMockXePerf::create(*executionEnvironment->rootDeviceEnvironments[0]);
+    auto xeIoctlHelper = static_cast<MockIoctlHelperXe *>(drm->getIoctlHelper());
+    xeIoctlHelper->initialize();
+
+    debugManager.flags.PrintDebugMessages.set(true);
+    drm->querySizeUndersized = true;
+
+    StreamCapture capture;
+    capture.captureStderr();
+    EXPECT_FALSE(xeIoctlHelper->isEuStallSupported());
+    std::string output = capture.getCapturedStderr();
+    EXPECT_TRUE(output.empty()) << output;
+    EXPECT_EQ(1u, drm->perfQueryCallCount);
 }
 
 TEST_F(IoctlHelperXeTest, whenCallingPerfOpenEuStallStreamWithNoIoctlSupportThenFailueIsReturned) {

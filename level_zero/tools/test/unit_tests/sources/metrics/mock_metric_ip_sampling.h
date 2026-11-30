@@ -26,12 +26,16 @@ class MockMetricIpSamplingOsInterface : public MetricIpSamplingOsInterface {
     bool isfillDataEnabled = false;
     uint8_t fillData = 1;
     size_t fillDataSize = 0;
+    uint32_t startMeasurementCallCount = 0;
+    uint32_t stopMeasurementCallCount = 0;
 
     ~MockMetricIpSamplingOsInterface() override = default;
     ze_result_t startMeasurement(uint32_t &notifyEveryNReports, uint32_t &samplingPeriodNs) override {
+        startMeasurementCallCount++;
         return startMeasurementReturn;
     }
     ze_result_t stopMeasurement() override {
+        stopMeasurementCallCount++;
         return stopMeasurementReturn;
     }
     ze_result_t readData(uint8_t *pRawData, size_t *pRawDataSize) override {

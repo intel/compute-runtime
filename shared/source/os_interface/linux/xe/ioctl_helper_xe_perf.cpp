@@ -56,7 +56,7 @@ bool IoctlHelperXe::perfOpenEuStallStream(uint32_t euStallFdParameter, uint32_t 
     euStallDeviceQuery.data = 0;
 
     int ret = ioctl(DrmIoctl::perfQuery, &euStallDeviceQuery);
-    if (ret != 0 || euStallDeviceQuery.size == 0) {
+    if (ret != 0 || euStallDeviceQuery.size < sizeof(drm_xe_query_eu_stall)) {
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get() && (ret != 0), stderr,
                      "%s failed errno = %d | ret = %d \n", "DRM_IOCTL_XE_DEVICE_QUERY", errno, ret);
         return false;
@@ -208,6 +208,19 @@ int IoctlHelperXe::perfOpenIoctl(DrmIoctl request, void *arg) {
 }
 
 bool IoctlHelperXe::isEuStallSupported() {
+    drm_xe_device_query euStallDeviceQuery = {};
+    euStallDeviceQuery.extensions = 0;
+    euStallDeviceQuery.query = DRM_XE_DEVICE_QUERY_EU_STALL;
+    euStallDeviceQuery.size = 0;
+    euStallDeviceQuery.data = 0;
+
+    int ret = ioctl(DrmIoctl::perfQuery, &euStallDeviceQuery);
+    if (ret != 0 || euStallDeviceQuery.size < sizeof(drm_xe_query_eu_stall)) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get() && (ret != 0), stderr,
+                     "%s failed errno = %d | ret = %d \n", "DRM_IOCTL_XE_DEVICE_QUERY", errno, ret);
+        return false;
+    }
+
     return true;
 }
 

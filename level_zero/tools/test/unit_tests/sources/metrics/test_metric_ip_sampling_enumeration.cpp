@@ -106,7 +106,8 @@ HWTEST2_F(MetricIpSamplingEnumerationTest, GivenDependenciesAvailableWhenMetricG
     }
 }
 
-HWTEST2_F(MetricIpSamplingEnumerationTest, GivenDependenciesNotAvailableWhenMetricGroupGetIsCalledThenNoMetricGroupIsReturned, HasIPSamplingSupport) {
+// Sample collection is confirmed with start/stop measurement only on platforms with 10 IP sampling metrics (PVC)
+HWTEST2_F(MetricIpSamplingEnumerationTest, GivenDependenciesNotAvailableWhenMetricGroupGetIsCalledThenNoMetricGroupIsReturned, IsPVC) {
 
     for (auto &osInterface : osInterfaceVector) {
         osInterface->startMeasurementReturn = ZE_RESULT_ERROR_DEPENDENCY_UNAVAILABLE;
@@ -120,7 +121,7 @@ HWTEST2_F(MetricIpSamplingEnumerationTest, GivenDependenciesNotAvailableWhenMetr
     }
 }
 
-HWTEST2_F(MetricIpSamplingEnumerationTest, GivenStopMeasurementFailsWhenMetricGroupGetIsCalledThenDependencyUnavailableIsReturned, HasIPSamplingSupport) {
+HWTEST2_F(MetricIpSamplingEnumerationTest, GivenStopMeasurementFailsWhenMetricGroupGetIsCalledThenDependencyUnavailableIsReturned, IsPVC) {
 
     for (auto &osInterface : osInterfaceVector) {
         osInterface->startMeasurementReturn = ZE_RESULT_SUCCESS;
@@ -132,6 +133,24 @@ HWTEST2_F(MetricIpSamplingEnumerationTest, GivenStopMeasurementFailsWhenMetricGr
         auto result = zetMetricGroupGet(device->toHandle(), &metricGroupCount, nullptr);
         EXPECT_TRUE(result == ZE_RESULT_ERROR_UNKNOWN || result == ZE_RESULT_ERROR_DEPENDENCY_UNAVAILABLE);
         EXPECT_EQ(metricGroupCount, 0u);
+    }
+}
+
+HWTEST2_F(MetricIpSamplingEnumerationTest, GivenIpSamplingSupportedWhenMetricGroupGetIsCalledThenMeasurementIsNotStartedAndValidMetricGroupIsReturned, IsAtLeastXe2HpgCore) {
+
+    for (auto device : rootOneSubDev) {
+        uint32_t metricGroupCount = 0;
+        EXPECT_EQ(zetMetricGroupGet(device->toHandle(), &metricGroupCount, nullptr), ZE_RESULT_SUCCESS);
+        EXPECT_EQ(metricGroupCount, 1u);
+
+        zet_metric_group_handle_t hMetricGroup = nullptr;
+        EXPECT_EQ(zetMetricGroupGet(device->toHandle(), &metricGroupCount, &hMetricGroup), ZE_RESULT_SUCCESS);
+        EXPECT_NE(hMetricGroup, nullptr);
+    }
+
+    for (auto &osInterface : osInterfaceVector) {
+        EXPECT_EQ(0u, osInterface->startMeasurementCallCount);
+        EXPECT_EQ(0u, osInterface->stopMeasurementCallCount);
     }
 }
 
