@@ -8,6 +8,7 @@ list(APPEND l0_include_dirs
      ${NEO_IGSC_HEADERS_DIR}
      ${CMAKE_CURRENT_SOURCE_DIR}/include
      ${CMAKE_CURRENT_SOURCE_DIR}/core/source/cmdlist/definitions${BRANCH_DIR_SUFFIX}
+     ${CMAKE_CURRENT_SOURCE_DIR}/core/test/black_box_tests/common
      ${NEO_SOURCE_DIR}/third_party/opengl_headers
 )
 
