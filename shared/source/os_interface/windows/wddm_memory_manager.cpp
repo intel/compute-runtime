@@ -69,9 +69,6 @@ void freeGpuVirtualAddressMappings(Wddm &wddm, const WddmAllocation &allocation,
     auto gpuAddress = allocation.getGpuAddressWithoutOffset();
     for (auto handleId = 0u; handleId < mappedGmmCount; handleId++) {
         auto gmm = allocation.getGmm(handleId);
-        if (gmm == nullptr) {
-            return;
-        }
         const auto mappedSize = gmm->gmmResourceInfo->getSizeAllocation();
         wddm.freeGmmGpuVirtualAddress(gmm, gpuAddress, mappedSize, explicitFreeRequired);
         gpuAddress += mappedSize;
@@ -1149,7 +1146,10 @@ void WddmMemoryManager::freeGraphicsMemoryImpl(GraphicsAllocation *gfxAllocation
     removeAllocationFromResidencyControllers(*gfxAllocation);
 
     auto &registeredEngines = getRegisteredEngines(gfxAllocation->getRootDeviceIndex());
-    const bool hasGpuVirtualAddress = input->getGpuAddress() != 0u;
+    const bool isCreatedFromHostPtrFragments = input->peekSharedHandle() == false &&
+                                               input->getDriverAllocatedCpuPtr() == nullptr &&
+                                               input->getFragmentCount() > 0;
+    const bool hasGpuVirtualAddress = input->getGpuAddress() != 0u && !isCreatedFromHostPtrFragments;
     auto defaultGmm = gfxAllocation->getDefaultGmm();
     auto hwInfo = executionEnvironment.rootDeviceEnvironments[gfxAllocation->getRootDeviceIndex()]->getHardwareInfo();
     auto &productHelper = executionEnvironment.rootDeviceEnvironments[gfxAllocation->getRootDeviceIndex()]->getHelper<ProductHelper>();
@@ -1172,9 +1172,7 @@ void WddmMemoryManager::freeGraphicsMemoryImpl(GraphicsAllocation *gfxAllocation
         closeInternalHandle(handle, 0u, input);
     }
 
-    if (input->peekSharedHandle() == false &&
-        input->getDriverAllocatedCpuPtr() == nullptr &&
-        input->getFragmentCount() > 0) {
+    if (isCreatedFromHostPtrFragments) {
         cleanGraphicsMemoryCreatedFromHostPtr(gfxAllocation);
     } else {
         if (input->getResourceHandle() != 0) {
@@ -1338,6 +1336,9 @@ GraphicsAllocation *WddmMemoryManager::createGraphicsAllocation(OsHandleStorage 
                                          allocationData.size, nullptr, MemoryPool::system4KBPages,
                                          0u, // shareable
                                          maxOsContextCount);
+    constexpr bool forceUncached = false;
+    constexpr bool isSystemMemory = true;
+    allocation->setDefaultGmm(gmmHelper->createBufferGmm(allocationData.type, forceUncached, isSystemMemory, allocationData.size));
     allocation->fragmentsStorage = std::make_unique<OsHandleStorage>(handleStorage);
     return allocation;
 }

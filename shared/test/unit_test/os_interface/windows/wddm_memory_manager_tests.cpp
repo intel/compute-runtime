@@ -1595,6 +1595,46 @@ TEST_F(WddmMemoryManagerSimpleTest, GivenHostUsmWithHostPtrWhenAllocatingGraphic
     alignedFree(memory);
 }
 
+TEST_F(WddmMemoryManagerSimpleTest, givenHostPtrFragmentsWhenAllocatingGraphicsMemoryWithHostPtrThenAllocationHasBufferGmm) {
+    AllocationData allocationData;
+    allocationData.size = MemoryConstants::pageSize;
+    allocationData.type = AllocationType::bufferHostMemory;
+    auto memory = alignedMalloc(allocationData.size, MemoryConstants::pageSize);
+    allocationData.hostPtr = memory;
+
+    auto allocation = memoryManager->allocateGraphicsMemoryWithHostPtr(allocationData);
+    ASSERT_NE(nullptr, allocation);
+    EXPECT_NE(0u, allocation->getFragmentCount());
+    auto gmm = allocation->getDefaultGmm();
+    ASSERT_NE(nullptr, gmm);
+    const auto expectedUsage = CacheSettingsHelper::getGmmUsageType(allocationData.type, false, rootDeviceEnvironment->getProductHelper(), *rootDeviceEnvironment->getHardwareInfo());
+    EXPECT_EQ(expectedUsage, gmm->getResourceUsageType());
+    auto resourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
+    EXPECT_EQ(allocationData.size, resourceParams->BaseWidth64);
+
+    memoryManager->freeGraphicsMemory(allocation);
+    alignedFree(memory);
+}
+
+TEST_F(WddmMemoryManagerSimpleTest, givenHostPtrFragmentsAllocationWhenFreeingThenGpuVirtualAddressIsNotFreedThroughAllocationGmm) {
+    AllocationData allocationData;
+    allocationData.size = MemoryConstants::pageSize;
+    allocationData.type = AllocationType::bufferHostMemory;
+    auto memory = alignedMalloc(allocationData.size, MemoryConstants::pageSize);
+    allocationData.hostPtr = memory;
+
+    auto allocation = memoryManager->allocateGraphicsMemoryWithHostPtr(allocationData);
+    ASSERT_NE(nullptr, allocation);
+    EXPECT_NE(0u, allocation->getFragmentCount());
+    ASSERT_NE(nullptr, allocation->getDefaultGmm());
+    auto gmmClientContext = static_cast<MockGmmClientContextBase *>(rootDeviceEnvironment->getGmmHelper()->getClientContext());
+    const auto gmmFreeCalledBefore = gmmClientContext->freeGpuVirtualAddressCalled;
+
+    memoryManager->freeGraphicsMemory(allocation);
+    EXPECT_EQ(gmmFreeCalledBefore, gmmClientContext->freeGpuVirtualAddressCalled);
+    alignedFree(memory);
+}
+
 TEST_F(WddmMemoryManagerSimpleTest, givenHostUsmWithHostPtrOverlappingAndBiggerThanStoredFragmentWhenAllocatingUsmHostGraphicsMemoryThenNullptrIsReturned) {
     memoryManager.reset(new MockWddmMemoryManager(false, false, executionEnvironment));
     constexpr size_t biggerRangeSize = 4 * MemoryConstants::pageSize;
