@@ -26,6 +26,7 @@
 #include "level_zero/core/source/context/context.h"
 #include "level_zero/core/source/event/event.h"
 #include "level_zero/core/test/unit_tests/fixtures/cmdlist_fixture.h"
+#include "level_zero/core/test/unit_tests/fixtures/local_memory_module_fixture.h"
 #include "level_zero/core/test/unit_tests/fixtures/module_fixture.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_cmdlist.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_module.h"
@@ -150,14 +151,6 @@ HWTEST2_F(CommandListAppendSignalEventXeHpcCore, givenInOrderImmediateCmdListWhe
     auto itorResolveCmd = find<MI_SEMAPHORE_WAIT *>(cmdList.begin(), itorBbStart);
     ASSERT_NE(itorBbStart, itorResolveCmd);
 }
-
-struct LocalMemoryModuleFixture : public ModuleFixture {
-    void setUp() {
-        debugManager.flags.EnableLocalMemory.set(1);
-        ModuleFixture::setUp();
-    }
-    DebugManagerStateRestore restore;
-};
 
 using CommandListAppendLaunchKernelXeHpcCore = Test<LocalMemoryModuleFixture>;
 HWTEST2_F(CommandListAppendLaunchKernelXeHpcCore, givenKernelUsingSyncBufferWhenAppendLaunchCooperativeKernelIsCalledThenCorrectValueIsReturned, IsXeHpcCore) {

@@ -37,6 +37,20 @@ namespace L0 {
 
 namespace ult {
 
+static NEO::MockGraphicsAllocation createHostMockAllocation(L0::Device *device, size_t size) {
+    auto ptr = reinterpret_cast<void *>(0x1234);
+    auto canonizedGpuAddress = device->getNEODevice()->getGmmHelper()->canonize(castToUint64(ptr));
+    return NEO::MockGraphicsAllocation(0,
+                                       1u /*num gmms*/,
+                                       AllocationType::internalHostMemory,
+                                       ptr,
+                                       size,
+                                       0u,
+                                       MemoryPool::system4KBPages,
+                                       MemoryManager::maxOsContextCount,
+                                       canonizedGpuAddress);
+}
+
 struct CommandListAppend : Test<CommandListFixture> {
     CmdListMemoryCopyParams copyParams = {};
 };
@@ -557,27 +571,8 @@ HWTEST_F(CommandListCreateTests, givenCommandListWhenPageFaultCopyCalledThenappe
     MockCommandListHw<FamilyType::gfxCoreFamily> cmdList;
     size_t size = (sizeof(uint32_t) * 4);
     cmdList.initialize(device, NEO::EngineGroupType::renderCompute, 0u);
-    auto ptr = reinterpret_cast<void *>(0x1234);
-    auto gmmHelper = device->getNEODevice()->getGmmHelper();
-    auto canonizedGpuAddress = gmmHelper->canonize(castToUint64(ptr));
-    NEO::MockGraphicsAllocation mockAllocationSrc(0,
-                                                  1u /*num gmms*/,
-                                                  AllocationType::internalHostMemory,
-                                                  ptr,
-                                                  size,
-                                                  0u,
-                                                  MemoryPool::system4KBPages,
-                                                  MemoryManager::maxOsContextCount,
-                                                  canonizedGpuAddress);
-    NEO::MockGraphicsAllocation mockAllocationDst(0,
-                                                  1u /*num gmms*/,
-                                                  AllocationType::internalHostMemory,
-                                                  ptr,
-                                                  size,
-                                                  0u,
-                                                  MemoryPool::system4KBPages,
-                                                  MemoryManager::maxOsContextCount,
-                                                  canonizedGpuAddress);
+    auto mockAllocationSrc = createHostMockAllocation(device, size);
+    auto mockAllocationDst = createHostMockAllocation(device, size);
     cmdList.appendPageFaultCopy(&mockAllocationDst, &mockAllocationSrc, size, false, 0);
 
     EXPECT_EQ(cmdList.appendMemoryCopyKernelWithGACalledTimes, 1u);
@@ -591,27 +586,8 @@ HWTEST_F(CommandListAppend, givenCommandListWhenPageFaultCopyCalledWithCopyEngin
     MockCommandListHw<FamilyType::gfxCoreFamily> cmdList;
     size_t size = (sizeof(uint32_t) * 4);
     cmdList.initialize(device, NEO::EngineGroupType::copy, 0u);
-    auto ptr = reinterpret_cast<void *>(0x1234);
-    auto gmmHelper = device->getNEODevice()->getGmmHelper();
-    auto canonizedGpuAddress = gmmHelper->canonize(castToUint64(ptr));
-    NEO::MockGraphicsAllocation mockAllocationSrc(0,
-                                                  1u /*num gmms*/,
-                                                  AllocationType::internalHostMemory,
-                                                  ptr,
-                                                  size,
-                                                  0u,
-                                                  MemoryPool::system4KBPages,
-                                                  MemoryManager::maxOsContextCount,
-                                                  canonizedGpuAddress);
-    NEO::MockGraphicsAllocation mockAllocationDst(0,
-                                                  1u /*num gmms*/,
-                                                  AllocationType::internalHostMemory,
-                                                  ptr,
-                                                  size,
-                                                  0u,
-                                                  MemoryPool::system4KBPages,
-                                                  MemoryManager::maxOsContextCount,
-                                                  canonizedGpuAddress);
+    auto mockAllocationSrc = createHostMockAllocation(device, size);
+    auto mockAllocationDst = createHostMockAllocation(device, size);
     cmdList.appendPageFaultCopy(&mockAllocationDst, &mockAllocationSrc, size, false, 0);
     EXPECT_EQ(cmdList.appendMemoryCopyBlitCalledTimes, 1u);
 }
@@ -623,27 +599,8 @@ HWTEST_F(CommandListAppend, givenCommandListWhenPageFaultCopyCalledThenappendPag
     MockCommandListHw<FamilyType::gfxCoreFamily> cmdList;
     size_t size = ((sizeof(uint32_t) * 4) + 1);
     cmdList.initialize(device, NEO::EngineGroupType::renderCompute, 0u);
-    auto ptr = reinterpret_cast<void *>(0x1234);
-    auto gmmHelper = device->getNEODevice()->getGmmHelper();
-    auto canonizedGpuAddress = gmmHelper->canonize(castToUint64(ptr));
-    NEO::MockGraphicsAllocation mockAllocationSrc(0,
-                                                  1u /*num gmms*/,
-                                                  AllocationType::internalHostMemory,
-                                                  ptr,
-                                                  size,
-                                                  0u,
-                                                  MemoryPool::system4KBPages,
-                                                  MemoryManager::maxOsContextCount,
-                                                  canonizedGpuAddress);
-    NEO::MockGraphicsAllocation mockAllocationDst(0,
-                                                  1u /*num gmms*/,
-                                                  AllocationType::internalHostMemory,
-                                                  ptr,
-                                                  size,
-                                                  0u,
-                                                  MemoryPool::system4KBPages,
-                                                  MemoryManager::maxOsContextCount,
-                                                  canonizedGpuAddress);
+    auto mockAllocationSrc = createHostMockAllocation(device, size);
+    auto mockAllocationDst = createHostMockAllocation(device, size);
     cmdList.appendPageFaultCopy(&mockAllocationDst, &mockAllocationSrc, size, false, 0);
     EXPECT_EQ(cmdList.appendMemoryCopyKernelWithGACalledTimes, 2u);
     EXPECT_EQ(cmdList.appendMemoryCopyKernelWithGAStatelessCalledTimes, device->getNEODevice()->getCompilerProductHelper().isForceToStatelessRequired() ? 2u : 0u);
@@ -656,27 +613,8 @@ HWTEST_F(CommandListAppend, givenCommandListWhenPageFaultCopyCalledAndErrorOnMid
     MockCommandListHw<FamilyType::gfxCoreFamily> cmdList(true);
     size_t size = ((sizeof(uint32_t) * 4) + 1);
     cmdList.initialize(device, NEO::EngineGroupType::renderCompute, 0u);
-    auto ptr = reinterpret_cast<void *>(0x1234);
-    auto gmmHelper = device->getNEODevice()->getGmmHelper();
-    auto canonizedGpuAddress = gmmHelper->canonize(castToUint64(ptr));
-    NEO::MockGraphicsAllocation mockAllocationSrc(0,
-                                                  1u /*num gmms*/,
-                                                  AllocationType::internalHostMemory,
-                                                  ptr,
-                                                  size,
-                                                  0u,
-                                                  MemoryPool::system4KBPages,
-                                                  MemoryManager::maxOsContextCount,
-                                                  canonizedGpuAddress);
-    NEO::MockGraphicsAllocation mockAllocationDst(0,
-                                                  1u /*num gmms*/,
-                                                  AllocationType::internalHostMemory,
-                                                  ptr,
-                                                  size,
-                                                  0u,
-                                                  MemoryPool::system4KBPages,
-                                                  MemoryManager::maxOsContextCount,
-                                                  canonizedGpuAddress);
+    auto mockAllocationSrc = createHostMockAllocation(device, size);
+    auto mockAllocationDst = createHostMockAllocation(device, size);
     cmdList.appendPageFaultCopy(&mockAllocationDst, &mockAllocationSrc, size, false, 0);
     EXPECT_EQ(cmdList.appendMemoryCopyKernelWithGACalledTimes, 1u);
     EXPECT_EQ(cmdList.appendMemoryCopyKernelWithGAStatelessCalledTimes, device->getNEODevice()->getCompilerProductHelper().isForceToStatelessRequired() ? 1u : 0u);
@@ -686,27 +624,8 @@ HWTEST_F(CommandListAppend, givenCommandListWhenPageFaultCopyCalledWithCopyEngin
     MockCommandListHw<FamilyType::gfxCoreFamily> cmdList;
     size_t size = ((sizeof(uint32_t) * 4) + 1);
     cmdList.initialize(device, NEO::EngineGroupType::copy, 0u);
-    auto ptr = reinterpret_cast<void *>(0x1234);
-    auto gmmHelper = device->getNEODevice()->getGmmHelper();
-    auto canonizedGpuAddress = gmmHelper->canonize(castToUint64(ptr));
-    NEO::MockGraphicsAllocation mockAllocationSrc(0,
-                                                  1u /*num gmms*/,
-                                                  AllocationType::internalHostMemory,
-                                                  ptr,
-                                                  size,
-                                                  0u,
-                                                  MemoryPool::system4KBPages,
-                                                  MemoryManager::maxOsContextCount,
-                                                  canonizedGpuAddress);
-    NEO::MockGraphicsAllocation mockAllocationDst(0,
-                                                  1u /*num gmms*/,
-                                                  AllocationType::internalHostMemory,
-                                                  ptr,
-                                                  size,
-                                                  0u,
-                                                  MemoryPool::system4KBPages,
-                                                  MemoryManager::maxOsContextCount,
-                                                  canonizedGpuAddress);
+    auto mockAllocationSrc = createHostMockAllocation(device, size);
+    auto mockAllocationDst = createHostMockAllocation(device, size);
     cmdList.appendPageFaultCopy(&mockAllocationDst, &mockAllocationSrc, size, false, 0);
     EXPECT_EQ(cmdList.appendMemoryCopyBlitCalledTimes, 1u);
 }
@@ -715,27 +634,8 @@ HWTEST_F(CommandListAppend, givenCommandListWhenPageFaultCopyCalledWithCopyEngin
     MockCommandListHw<FamilyType::gfxCoreFamily> cmdList(true);
     size_t size = ((sizeof(uint32_t) * 4) + 1);
     cmdList.initialize(device, NEO::EngineGroupType::copy, 0u);
-    auto ptr = reinterpret_cast<void *>(0x1234);
-    auto gmmHelper = device->getNEODevice()->getGmmHelper();
-    auto canonizedGpuAddress = gmmHelper->canonize(castToUint64(ptr));
-    NEO::MockGraphicsAllocation mockAllocationSrc(0,
-                                                  1u /*num gmms*/,
-                                                  AllocationType::internalHostMemory,
-                                                  ptr,
-                                                  size,
-                                                  0u,
-                                                  MemoryPool::system4KBPages,
-                                                  MemoryManager::maxOsContextCount,
-                                                  canonizedGpuAddress);
-    NEO::MockGraphicsAllocation mockAllocationDst(0,
-                                                  1u /*num gmms*/,
-                                                  AllocationType::internalHostMemory,
-                                                  ptr,
-                                                  size,
-                                                  0u,
-                                                  MemoryPool::system4KBPages,
-                                                  MemoryManager::maxOsContextCount,
-                                                  canonizedGpuAddress);
+    auto mockAllocationSrc = createHostMockAllocation(device, size);
+    auto mockAllocationDst = createHostMockAllocation(device, size);
     cmdList.appendPageFaultCopy(&mockAllocationDst, &mockAllocationSrc, size, false, 0);
     EXPECT_EQ(cmdList.appendMemoryCopyBlitCalledTimes, 1u);
 }
@@ -744,27 +644,8 @@ HWTEST_F(CommandListAppend, givenCommandListWhen4GBytePageFaultCopyCalledThenPag
     MockCommandListHw<FamilyType::gfxCoreFamily> cmdList;
     size_t size = 0x100000000;
     cmdList.initialize(device, NEO::EngineGroupType::renderCompute, 0u);
-    auto ptr = reinterpret_cast<void *>(0x1234);
-    auto gmmHelper = device->getNEODevice()->getGmmHelper();
-    auto canonizedGpuAddress = gmmHelper->canonize(castToUint64(ptr));
-    NEO::MockGraphicsAllocation mockAllocationSrc(0,
-                                                  1u /*num gmms*/,
-                                                  AllocationType::internalHostMemory,
-                                                  ptr,
-                                                  size,
-                                                  0u,
-                                                  MemoryPool::system4KBPages,
-                                                  MemoryManager::maxOsContextCount,
-                                                  canonizedGpuAddress);
-    NEO::MockGraphicsAllocation mockAllocationDst(0,
-                                                  1u /*num gmms*/,
-                                                  AllocationType::internalHostMemory,
-                                                  ptr,
-                                                  size,
-                                                  0u,
-                                                  MemoryPool::system4KBPages,
-                                                  MemoryManager::maxOsContextCount,
-                                                  canonizedGpuAddress);
+    auto mockAllocationSrc = createHostMockAllocation(device, size);
+    auto mockAllocationDst = createHostMockAllocation(device, size);
     cmdList.appendPageFaultCopy(&mockAllocationDst, &mockAllocationSrc, size, false, 0);
     EXPECT_EQ(cmdList.appendMemoryCopyKernelWithGACalledTimes, 1u);
     EXPECT_EQ(cmdList.appendMemoryCopyKernelWithGAStatelessCalledTimes, 1u);
@@ -774,27 +655,8 @@ HWTEST_F(CommandListAppend, givenCommandListWhen4GBytePageFaultCopyCalledThenPag
     MockCommandListHw<FamilyType::gfxCoreFamily> cmdList;
     size_t size = 0x100000001;
     cmdList.initialize(device, NEO::EngineGroupType::renderCompute, 0u);
-    auto ptr = reinterpret_cast<void *>(0x1234);
-    auto gmmHelper = device->getNEODevice()->getGmmHelper();
-    auto canonizedGpuAddress = gmmHelper->canonize(castToUint64(ptr));
-    NEO::MockGraphicsAllocation mockAllocationSrc(0,
-                                                  1u /*num gmms*/,
-                                                  AllocationType::internalHostMemory,
-                                                  ptr,
-                                                  size,
-                                                  0u,
-                                                  MemoryPool::system4KBPages,
-                                                  MemoryManager::maxOsContextCount,
-                                                  canonizedGpuAddress);
-    NEO::MockGraphicsAllocation mockAllocationDst(0,
-                                                  1u /*num gmms*/,
-                                                  AllocationType::internalHostMemory,
-                                                  ptr,
-                                                  size,
-                                                  0u,
-                                                  MemoryPool::system4KBPages,
-                                                  MemoryManager::maxOsContextCount,
-                                                  canonizedGpuAddress);
+    auto mockAllocationSrc = createHostMockAllocation(device, size);
+    auto mockAllocationDst = createHostMockAllocation(device, size);
     cmdList.appendPageFaultCopy(&mockAllocationDst, &mockAllocationSrc, size, false, 0);
     EXPECT_EQ(cmdList.appendMemoryCopyKernelWithGACalledTimes, 2u);
     EXPECT_EQ(cmdList.appendMemoryCopyKernelWithGAStatelessCalledTimes, 2u);
@@ -1963,27 +1825,8 @@ HWTEST2_F(CommandListCreateTests, givenCopyCommandListWhenCopyRegionWithinMaxBli
     Vec3<size_t> srcSize = {0x1000, 0x100, 1};
     Vec3<size_t> dstSize = {0x100, 0x100, 1};
     auto size = 0x1000;
-    auto ptr = reinterpret_cast<void *>(0x1234);
-    auto gmmHelper = device->getNEODevice()->getGmmHelper();
-    auto canonizedGpuAddress = gmmHelper->canonize(castToUint64(ptr));
-    NEO::MockGraphicsAllocation mockAllocationSrc(0,
-                                                  1u /*num gmms*/,
-                                                  AllocationType::internalHostMemory,
-                                                  ptr,
-                                                  size,
-                                                  0u,
-                                                  MemoryPool::system4KBPages,
-                                                  MemoryManager::maxOsContextCount,
-                                                  canonizedGpuAddress);
-    NEO::MockGraphicsAllocation mockAllocationDst(0,
-                                                  1u /*num gmms*/,
-                                                  AllocationType::internalHostMemory,
-                                                  ptr,
-                                                  size,
-                                                  0u,
-                                                  MemoryPool::system4KBPages,
-                                                  MemoryManager::maxOsContextCount,
-                                                  canonizedGpuAddress);
+    auto mockAllocationSrc = createHostMockAllocation(device, size);
+    auto mockAllocationDst = createHostMockAllocation(device, size);
     AlignedAllocationData srcAllocationData = {nullptr, mockAllocationSrc.gpuAddress, 0, &mockAllocationSrc, false};
     AlignedAllocationData dstAllocationData = {nullptr, mockAllocationDst.gpuAddress, 0, &mockAllocationDst, false};
     size_t rowPitch = copySize.x;
@@ -2014,27 +1857,8 @@ HWTEST2_F(CommandListCreateTests, givenCopyCommandListWhenCopyRegionWithinMaxBli
     Vec3<size_t> srcSize = {0x1000, 0x100, 1};
     Vec3<size_t> dstSize = {0x100, 0x100, 1};
     auto size = 0x1000;
-    auto ptr = reinterpret_cast<void *>(0x1234);
-    auto gmmHelper = device->getNEODevice()->getGmmHelper();
-    auto canonizedGpuAddress = gmmHelper->canonize(castToUint64(ptr));
-    NEO::MockGraphicsAllocation mockAllocationSrc(0,
-                                                  1u /*num gmms*/,
-                                                  AllocationType::internalHostMemory,
-                                                  ptr,
-                                                  size,
-                                                  0u,
-                                                  MemoryPool::system4KBPages,
-                                                  MemoryManager::maxOsContextCount,
-                                                  canonizedGpuAddress);
-    NEO::MockGraphicsAllocation mockAllocationDst(0,
-                                                  1u /*num gmms*/,
-                                                  AllocationType::internalHostMemory,
-                                                  ptr,
-                                                  size,
-                                                  0u,
-                                                  MemoryPool::system4KBPages,
-                                                  MemoryManager::maxOsContextCount,
-                                                  canonizedGpuAddress);
+    auto mockAllocationSrc = createHostMockAllocation(device, size);
+    auto mockAllocationDst = createHostMockAllocation(device, size);
     AlignedAllocationData srcAllocationData = {nullptr, mockAllocationSrc.gpuAddress, 0, &mockAllocationSrc, false};
     AlignedAllocationData dstAllocationData = {nullptr, mockAllocationDst.gpuAddress, 0, &mockAllocationDst, false};
     size_t rowPitch = copySize.x;
@@ -2064,27 +1888,8 @@ HWTEST2_F(CommandListCreateTests, givenCopyCommandListWhenCopyRegionGreaterThanM
     Vec3<size_t> srcSize = {2 * BlitterConstants::maxBlitWidth, 2 * BlitterConstants::maxBlitHeight, 1};
     Vec3<size_t> dstSize = srcSize;
     auto size = 0x1000;
-    auto ptr = reinterpret_cast<void *>(0x1234);
-    auto gmmHelper = device->getNEODevice()->getGmmHelper();
-    auto canonizedGpuAddress = gmmHelper->canonize(castToUint64(ptr));
-    NEO::MockGraphicsAllocation mockAllocationSrc(0,
-                                                  1u /*num gmms*/,
-                                                  AllocationType::internalHostMemory,
-                                                  ptr,
-                                                  size,
-                                                  0u,
-                                                  MemoryPool::system4KBPages,
-                                                  MemoryManager::maxOsContextCount,
-                                                  canonizedGpuAddress);
-    NEO::MockGraphicsAllocation mockAllocationDst(0,
-                                                  1u /*num gmms*/,
-                                                  AllocationType::internalHostMemory,
-                                                  ptr,
-                                                  size,
-                                                  0u,
-                                                  MemoryPool::system4KBPages,
-                                                  MemoryManager::maxOsContextCount,
-                                                  canonizedGpuAddress);
+    auto mockAllocationSrc = createHostMockAllocation(device, size);
+    auto mockAllocationDst = createHostMockAllocation(device, size);
     AlignedAllocationData srcAllocationData = {nullptr, mockAllocationSrc.gpuAddress, 0, &mockAllocationSrc, false};
     AlignedAllocationData dstAllocationData = {nullptr, mockAllocationDst.gpuAddress, 0, &mockAllocationDst, false};
     size_t rowPitch = copySize.x;
@@ -2199,28 +2004,9 @@ HWTEST_F(CommandListAppendMemoryCopyBlit, whenAppendMemoryCopyBlitIsAppendedAndN
     useSize -= sizeof(MI_BATCH_BUFFER_END);
     commandList->getCmdContainer().getCommandStream()->getSpace(useSize);
 
-    auto ptr = reinterpret_cast<void *>(0x1234);
-    auto gmmHelper = device->getNEODevice()->getGmmHelper();
-    auto canonizedGpuAddress = gmmHelper->canonize(castToUint64(ptr));
-    NEO::MockGraphicsAllocation mockAllocationSrc(0,
-                                                  1u /*num gmms*/,
-                                                  AllocationType::internalHostMemory,
-                                                  ptr,
-                                                  size,
-                                                  0u,
-                                                  MemoryPool::system4KBPages,
-                                                  MemoryManager::maxOsContextCount,
-                                                  canonizedGpuAddress);
+    auto mockAllocationSrc = createHostMockAllocation(device, size);
     void *srcPtr = reinterpret_cast<void *>(mockAllocationSrc.getGpuAddress());
-    NEO::MockGraphicsAllocation mockAllocationDst(0,
-                                                  1u /*num gmms*/,
-                                                  AllocationType::internalHostMemory,
-                                                  ptr,
-                                                  size,
-                                                  0u,
-                                                  MemoryPool::system4KBPages,
-                                                  MemoryManager::maxOsContextCount,
-                                                  canonizedGpuAddress);
+    auto mockAllocationDst = createHostMockAllocation(device, size);
     void *dstPtr = reinterpret_cast<void *>(mockAllocationDst.getGpuAddress());
     CmdListMemoryCopyParams copyParams = {};
     auto result = commandList->appendMemoryCopy(dstPtr,
