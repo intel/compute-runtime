@@ -2824,6 +2824,7 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendStagingImageTra
     bool hasStallingCmds = hasStallingCmdsForRelaxedOrdering(0, relaxedOrdering);
 
     Event *event = Event::fromHandle(hSignalEvent);
+    this->addToMappedEventList(event);
 
     auto image = Image::fromHandle(hImage);
     const auto &imgInfo = image->getImageInfo();

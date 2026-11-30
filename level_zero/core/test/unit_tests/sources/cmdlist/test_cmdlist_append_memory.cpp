@@ -3142,6 +3142,51 @@ HWTEST2_F(StagingImageBuffersFixture, givenAppendImageCopyFromMemoryWithUsmPtrTh
 
 using ImageStagingBaseSupport = IsNotAnyGfxCores<IGFX_GEN12LP_CORE, IGFX_XE_HPC_CORE>;
 
+HWTEST2_F(StagingImageBuffersFixture, givenMappedTimestampEventWhenMultiChunkStagingImageTransferThenReferenceTimestampIsStored, ImageStagingBaseSupport) {
+    ze_event_pool_desc_t eventPoolDesc = {};
+    eventPoolDesc.flags = ZE_EVENT_POOL_FLAG_HOST_VISIBLE | ZE_EVENT_POOL_FLAG_KERNEL_MAPPED_TIMESTAMP;
+    eventPoolDesc.count = 1;
+
+    ze_event_desc_t eventDesc = {};
+    eventDesc.index = 0;
+    eventDesc.signal = 0;
+    eventDesc.wait = 0;
+
+    ze_result_t result = ZE_RESULT_SUCCESS;
+    auto eventPool = std::unique_ptr<L0::EventPool>(L0::EventPool::create(driverHandle.get(), context, 0, nullptr, &eventPoolDesc, result));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, result);
+    auto event = std::unique_ptr<L0::Event>(L0::Event::create<typename FamilyType::TimestampPacketType>(eventPool.get(), &eventDesc, device, result));
+    ASSERT_NE(nullptr, event);
+
+    auto referenceTs = event->peekReferenceTs();
+    referenceTs->cpuTimeinNS = 0;
+    referenceTs->gpuTimeStamp = 0;
+
+    MockCommandListImmediateHw<FamilyType::gfxCoreFamily> cmdList;
+    cmdList.callBaseExecute = true;
+    cmdList.cmdQImmediate = queue.get();
+    cmdList.initialize(device, NEO::EngineGroupType::compute, 0u);
+
+    ze_image_desc_t imgDesc = {};
+    imgDesc.stype = ZE_STRUCTURE_TYPE_IMAGE_DESC;
+    imgDesc.type = ZE_IMAGE_TYPE_3D;
+    imgDesc.width = 256;
+    imgDesc.height = 16;
+    imgDesc.depth = 2;
+    auto imageHw = std::make_unique<WhiteBox<::L0::ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
+    imageHw->initialize(device, &imgDesc);
+
+    ze_image_region_t region = {0, 0, 0, 256, 16, 2};
+    constexpr size_t hostBufSize = 256 * 16 * 2 * 4;
+    auto hostBufStorage = allocateAlignedMemory(hostBufSize, MemoryConstants::cacheLineSize);
+    auto hostBuf = hostBufStorage.get();
+
+    auto res = cmdList.appendImageCopyFromMemory(imageHw->toHandle(), hostBuf, &region, event->toHandle(), 0, nullptr, copyParams);
+    ASSERT_EQ(ZE_RESULT_SUCCESS, res);
+    EXPECT_EQ(1u, cmdList.appendStagingImageTransferCalledCount);
+    EXPECT_NE(0u, referenceTs->cpuTimeinNS);
+}
+
 HWTEST2_F(StagingImageBuffersFixture, givenInterruptModeEventAndMultiChunkStagingImageTransferThenEncodeUserInterruptIsProgrammed, ImageStagingBaseSupport) {
     using MI_USER_INTERRUPT = typename FamilyType::MI_USER_INTERRUPT;
 
