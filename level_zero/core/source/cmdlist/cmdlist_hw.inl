@@ -511,12 +511,15 @@ void CommandListCoreFamily<gfxCoreFamily>::prefetchKernelMemory(NEO::LinearStrea
     auto currentCmdStreamPtr = cmdStream.getSpace(0);
     auto cmdStreamOffset = cmdStream.getUsed();
 
-    NEO::EncodeMemoryPrefetch<GfxFamily>::programAdditionalMemoryPrefetch(cmdStream, *iohAllocation, kernel.getIndirectSize(), iohOffset, rootExecEnv);
-    NEO::EncodeMemoryPrefetch<GfxFamily>::programMemoryPrefetch(cmdStream, *iohAllocation, kernel.getIndirectSize(), iohOffset, rootExecEnv);
+    const auto indirectSize = kernel.getIndirectSize();
+    NEO::EncodeMemoryPrefetch<GfxFamily>::programAdditionalMemoryPrefetch(cmdStream, *iohAllocation, indirectSize, iohOffset, rootExecEnv);
+    NEO::EncodeMemoryPrefetch<GfxFamily>::programMemoryPrefetch(cmdStream, *iohAllocation, indirectSize, iohOffset, rootExecEnv);
 
     auto isaSizeToPrefetch = rootExecEnv.getHelper<NEO::ProductHelper>().getIsaPrefetchSize(kernel.getImmutableData()->getIsaSizeWithoutPadding());
-    NEO::EncodeMemoryPrefetch<GfxFamily>::programAdditionalMemoryPrefetch(cmdStream, *kernel.getIsaAllocation(), isaSizeToPrefetch, kernel.getIsaOffsetInParentAllocation(), rootExecEnv);
-    NEO::EncodeMemoryPrefetch<GfxFamily>::programMemoryPrefetch(cmdStream, *kernel.getIsaAllocation(), isaSizeToPrefetch, kernel.getIsaOffsetInParentAllocation(), rootExecEnv);
+    const auto &isaAllocation = *kernel.getIsaAllocation();
+    const auto isaOffset = kernel.getIsaOffsetInParentAllocation();
+    NEO::EncodeMemoryPrefetch<GfxFamily>::programAdditionalMemoryPrefetch(cmdStream, isaAllocation, isaSizeToPrefetch, isaOffset, rootExecEnv);
+    NEO::EncodeMemoryPrefetch<GfxFamily>::programMemoryPrefetch(cmdStream, isaAllocation, isaSizeToPrefetch, isaOffset, rootExecEnv);
 
     auto cmdStreamSizeConsumed = cmdStream.getUsed() - cmdStreamOffset;
     if (estimateSizeForPrefetch > cmdStreamSizeConsumed) {
