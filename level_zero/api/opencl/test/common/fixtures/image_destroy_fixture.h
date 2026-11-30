@@ -19,6 +19,7 @@
 #include "level_zero/api/opencl/source/mem_obj/leo_image.h"
 #include "level_zero/api/opencl/test/common/fixtures/capturing_context.h"
 #include "level_zero/api/opencl/test/common/fixtures/ocl_fixture.h"
+#include "level_zero/core/source/image/image_imp.h"
 
 #include "CL/cl.h"
 

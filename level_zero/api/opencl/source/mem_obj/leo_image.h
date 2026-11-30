@@ -7,11 +7,15 @@
 
 #pragma once
 #include "level_zero/api/opencl/source/mem_obj/leo_mem_obj.h"
-#include "level_zero/core/source/image/image_imp.h"
 
 #include <array>
 #include <map>
 #include <vector>
+
+namespace L0 {
+struct Device;
+struct ImageImp;
+} // namespace L0
 
 namespace NEO {
 namespace LEO {
@@ -71,8 +75,8 @@ class Image : public MemObj {
     }
     void addPerDeviceHandle(uint32_t rootDeviceIndex, ze_image_handle_t handle) { this->perDeviceImageHandles[rootDeviceIndex] = handle; }
     std::vector<ze_image_handle_t> getL0Handles() const;
-    L0::ImageImp *getL0Object() const { return static_cast<L0::ImageImp *>(L0::Image::fromHandle(this->imageHandle)); }
-    L0::ImageImp *getL0Object(uint32_t rootDeviceIndex) const { return static_cast<L0::ImageImp *>(L0::Image::fromHandle(this->getL0Handle(rootDeviceIndex))); }
+    L0::ImageImp *getL0Object() const;
+    L0::ImageImp *getL0Object(uint32_t rootDeviceIndex) const;
     cl_image_format getOriginalFormat() const { return this->originalFormat; }
 
     bool isMultiDevice() const { return !this->perDeviceImageHandles.empty(); }

@@ -9,6 +9,7 @@
 
 #include "level_zero/api/opencl/source/helpers/leo_cl_validators.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_image.h"
+#include "level_zero/core/source/image/image_imp.h"
 #include "level_zero/core/source/image/internal_core_image_ext.h"
 
 #include "CL/cl.h"

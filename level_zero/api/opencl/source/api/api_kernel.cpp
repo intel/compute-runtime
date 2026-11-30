@@ -26,6 +26,7 @@
 #include "level_zero/api/opencl/source/tracing/leo_tracing_notify.h"
 #include "level_zero/core/source/context/context.h"
 #include "level_zero/core/source/driver/driver_handle.h"
+#include "level_zero/core/source/image/image_imp.h"
 #include <level_zero/ze_api.h>
 
 #include "CL/cl.h"

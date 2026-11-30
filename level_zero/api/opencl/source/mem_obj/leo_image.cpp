@@ -22,6 +22,7 @@
 #include "level_zero/core/source/builtin/builtin_functions_lib.h"
 #include "level_zero/core/source/device/device.h"
 #include "level_zero/core/source/image/image_format_desc_helper.h"
+#include "level_zero/core/source/image/image_imp.h"
 #include "level_zero/core/source/image/internal_core_image_ext.h"
 #include "level_zero/core/source/kernel/kernel.h"
 #include <level_zero/ze_api.h>
@@ -609,6 +610,14 @@ bool Image::isCompressionEnabled() {
 }
 
 GraphicsAllocation *Image::getGraphicsAllocation(uint32_t rootDeviceIndex) { return static_cast<GraphicsAllocation *>(getL0Object(rootDeviceIndex)->getAllocation()); };
+
+L0::ImageImp *Image::getL0Object() const {
+    return static_cast<L0::ImageImp *>(L0::Image::fromHandle(this->imageHandle));
+}
+
+L0::ImageImp *Image::getL0Object(uint32_t rootDeviceIndex) const {
+    return static_cast<L0::ImageImp *>(L0::Image::fromHandle(this->getL0Handle(rootDeviceIndex)));
+}
 
 std::vector<ze_image_handle_t> Image::getL0Handles() const {
     const auto &rootDeviceIndices = this->context->getRootDeviceIndices();
