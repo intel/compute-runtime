@@ -19,6 +19,7 @@
 #include "level_zero/core/source/gfx_core_helpers/l0_gfx_core_helper.h"
 #include "level_zero/tools/source/debug/linux/drm_helper.h"
 
+#include <algorithm>
 #include <cinttypes>
 
 namespace L0 {

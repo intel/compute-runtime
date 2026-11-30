@@ -9,7 +9,6 @@
 #include "shared/source/helpers/constants.h"
 #include "shared/source/helpers/debug_helpers.h"
 
-#include <algorithm>
 #include <limits>
 #include <memory>
 #include <utility>
@@ -38,7 +37,9 @@ class BaseSortedPointerWithValueVector {
         allocations.push_back(std::make_pair(ptr, std::make_unique<ValueType>(value)));
         for (size_t i = allocations.size() - 1; i > 0; --i) {
             if (allocations[i].first < allocations[i - 1].first) {
-                std::iter_swap(allocations.begin() + i, allocations.begin() + i - 1);
+                const auto current = allocations.begin() + i;
+                using std::swap;
+                swap(*current, *(current - 1));
             } else {
                 break;
             }

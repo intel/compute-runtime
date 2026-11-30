@@ -14,6 +14,8 @@
 
 #include "level_zero/core/source/device/device.h"
 
+#include <algorithm>
+
 namespace L0 {
 
 void HostPointerManager::MapBasedAllocationTracker::insert(const HostPointerData &allocationsData) {

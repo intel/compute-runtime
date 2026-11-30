@@ -36,6 +36,7 @@
 
 #include "drm.h"
 
+#include <algorithm>
 #include <string_view>
 
 namespace NEO {

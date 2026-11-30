@@ -21,6 +21,8 @@
 #include "level_zero/api/opencl/source/helpers/leo_get_info_status_mapper.h"
 #include "level_zero/api/opencl/source/platform/leo_platform.h"
 
+#include <algorithm>
+
 namespace NEO {
 namespace LEO {
 

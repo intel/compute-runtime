@@ -15,6 +15,8 @@
 #include "level_zero/core/source/driver/driver_handle.h"
 #include "level_zero/core/source/fabric/fabric_device_interface.h"
 
+#include <algorithm>
+
 namespace L0 {
 
 FabricVertex::~FabricVertex() {

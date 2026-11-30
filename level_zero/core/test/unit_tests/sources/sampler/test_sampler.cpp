@@ -17,6 +17,8 @@
 #include "level_zero/core/test/unit_tests/fixtures/device_fixture.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_sampler.h"
 
+#include <algorithm>
+
 using namespace NEO;
 
 namespace L0 {

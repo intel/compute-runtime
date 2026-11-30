@@ -14,6 +14,7 @@
 #include "level_zero/core/source/driver/driver_handle.h"
 #include "level_zero/core/test/unit_tests/fixtures/device_fixture.h"
 
+#include <algorithm>
 #include <fcntl.h>
 #include <limits>
 #include <sys/resource.h>

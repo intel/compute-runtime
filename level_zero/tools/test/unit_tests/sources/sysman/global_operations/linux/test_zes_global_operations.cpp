@@ -12,6 +12,8 @@
 
 #include "mock_global_operations.h"
 
+#include <algorithm>
+
 extern bool sysmanUltsEnable;
 
 namespace L0 {

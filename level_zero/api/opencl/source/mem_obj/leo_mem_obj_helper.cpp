@@ -15,6 +15,8 @@
 #include "level_zero/api/opencl/source/context/leo_context.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_mem_obj.h"
 
+#include <algorithm>
+
 namespace NEO {
 
 bool MemObjHelper::validateMemoryPropertiesForBuffer(const MemoryProperties &memoryProperties, cl_mem_flags flags,

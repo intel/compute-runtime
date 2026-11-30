@@ -22,6 +22,7 @@
 
 #include "CL/cl.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace NEO {

@@ -19,6 +19,8 @@
 
 #include "StateSaveAreaHeaderWrapper.h"
 
+#include <algorithm>
+
 namespace L0 {
 
 DebugSession *createDebugSessionHelper(const zet_debug_config_t &config, Device *device, int debugFd, void *params);

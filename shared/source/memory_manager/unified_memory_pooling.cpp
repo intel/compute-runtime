@@ -20,6 +20,7 @@
 #include "shared/source/memory_manager/usm_pool_params.h"
 #include "shared/source/utilities/heap_allocator.h"
 
+#include <algorithm>
 #include <optional>
 
 namespace NEO {

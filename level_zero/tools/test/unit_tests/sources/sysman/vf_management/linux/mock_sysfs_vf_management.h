@@ -18,6 +18,8 @@
 #include "level_zero/tools/source/sysman/vf_management/linux/os_vf_imp.h"
 #include "level_zero/tools/test/unit_tests/sources/sysman/linux/pmu/mock_pmu.h"
 
+#include <algorithm>
+
 namespace L0 {
 namespace ult {
 

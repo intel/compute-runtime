@@ -20,6 +20,7 @@
 #include "opencl/source/helpers/destructor_callbacks.h"
 #include "opencl/source/mem_obj/map_operations_handler.h"
 
+#include <algorithm>
 #include <map>
 #include <type_traits>
 #include <utility>

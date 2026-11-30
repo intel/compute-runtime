@@ -12,6 +12,8 @@
 
 #include "level_zero/core/source/device/device.h"
 
+#include <algorithm>
+
 namespace L0 {
 
 static bool hasWddmDriverModel(NEO::Device *device) {
