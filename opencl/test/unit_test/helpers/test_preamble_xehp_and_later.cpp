@@ -10,6 +10,7 @@
 #include "shared/source/gen_common/reg_configs_common.h"
 #include "shared/source/gmm_helper/client_context/gmm_client_context.h"
 #include "shared/source/helpers/gfx_core_helper.h"
+#include "shared/source/helpers/pipe_control_traits.h"
 #include "shared/source/helpers/state_base_address.h"
 #include "shared/source/memory_manager/allocation_properties.h"
 #include "shared/source/memory_manager/memory_manager.h"

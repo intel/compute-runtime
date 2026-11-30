@@ -9,6 +9,7 @@
 #include "shared/source/compiler_interface/compiler_options.h"
 #include "shared/source/helpers/compiler_product_helper.h"
 #include "shared/source/helpers/file_io.h"
+#include "shared/source/helpers/pipe_control_traits.h"
 #include "shared/source/helpers/timestamp_packet.h"
 #include "shared/source/utilities/wait_util.h"
 #include "shared/test/common/helpers/variable_backup.h"
