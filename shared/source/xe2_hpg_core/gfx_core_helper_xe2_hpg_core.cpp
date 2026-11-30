@@ -8,6 +8,8 @@
 #include "shared/source/helpers/populate_factory.h"
 #include "shared/source/xe2_hpg_core/hw_cmds.h"
 
+#include "metrics_library_api_1_0.h"
+
 using Family = NEO::Xe2HpgCoreFamily;
 
 #include "shared/source/debug_settings/debug_settings_manager.h"

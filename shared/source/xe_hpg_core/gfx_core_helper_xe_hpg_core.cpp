@@ -9,6 +9,8 @@
 #include "shared/source/helpers/populate_factory.h"
 #include "shared/source/xe_hpg_core/hw_cmds_xe_hpg_core_base.h"
 
+#include "metrics_library_api_1_0.h"
+
 using Family = NEO::XeHpgCoreFamily;
 
 #include "shared/source/helpers/flat_batch_buffer_helper_hw.inl"

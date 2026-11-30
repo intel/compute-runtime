@@ -8,6 +8,8 @@
 #include "shared/source/gen12lp/hw_cmds_base.h"
 #include "shared/source/helpers/populate_factory.h"
 
+#include "metrics_library_api_1_0.h"
+
 using Family = NEO::Gen12LpFamily;
 
 #include "shared/source/helpers/engine_node_helper.h"

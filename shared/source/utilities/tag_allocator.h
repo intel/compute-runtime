@@ -12,8 +12,6 @@
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 #include "shared/source/utilities/spinlock.h"
 
-#include "metrics_library_api_1_0.h"
-
 #include <atomic>
 #include <cstdint>
 #include <functional>
@@ -22,6 +20,10 @@
 #include <type_traits>
 #include <utility>
 #include <vector>
+
+namespace MetricsLibraryApi {
+struct QueryHandle_1_0;
+} // namespace MetricsLibraryApi
 
 namespace NEO {
 class MemoryManager;

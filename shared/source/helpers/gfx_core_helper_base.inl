@@ -34,6 +34,7 @@
 #include "shared/source/utilities/tag_allocator.h"
 
 #include "encode_surface_state_args.h"
+#include "metrics_library_api_1_0.h"
 
 namespace NEO {
 
