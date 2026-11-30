@@ -50,6 +50,13 @@ struct CommandListCoreFamily;
 
 namespace ult {
 
+static Context *createTestContext(L0::DriverHandle *driverHandle) {
+    ze_context_handle_t hContext = nullptr;
+    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, driverHandle->createContext(&desc, 0u, nullptr, &hContext));
+    return Context::fromHandle(hContext);
+}
+
 using MultiDeviceContextTests = Test<MultiDeviceWithFabricFixture>;
 
 struct MultiDeviceWithFabricWithoutDeviceUsmReuseFixture : public MultiDeviceWithFabricFixture {
@@ -213,24 +220,18 @@ TEST_F(MultiDeviceContextTests,
 
 TEST_F(MultiDeviceContextTests,
        whenPeerAllocationForReservedAllocationIsRequestedThenPeerAllocationIsAddedToDeviceMapAndRemovedWhenAllocationIsFreed) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     driverHandle->devices[0]->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
     driverHandle->devices[1]->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[1]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(driverHandle->devices[0], size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(driverHandle->devices[0], size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -281,27 +282,21 @@ TEST_F(MultiDeviceContextTests,
 
 TEST_F(MultiDeviceContextTests,
        GivenDeviceMemoryWhenMakeResidentCalledOnPeerDeviceThenSuccessReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     driverHandle->devices[0]->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
     driverHandle->devices[1]->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[1]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-
     const size_t size = 4096;
     void *ptr = nullptr;
     ze_device_mem_alloc_desc_t deviceDesc = {};
-    res = context->allocDeviceMem(driverHandle->devices[0],
-                                  &deviceDesc,
-                                  size,
-                                  0,
-                                  &ptr);
+    ze_result_t res = context->allocDeviceMem(driverHandle->devices[0],
+                                              &deviceDesc,
+                                              size,
+                                              0,
+                                              &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     res = contextImp->makeMemoryResident(driverHandle->devices[1], ptr, size);
@@ -513,23 +508,17 @@ TEST_F(MultiDeviceContextTests,
 
 TEST_F(MultiDeviceContextTests,
        GivenDeviceMemoryMadeResidentOnPeerDeviceWhenEvictMemoryCalledThenSuccessReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     driverHandle->devices[0]->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
     driverHandle->devices[1]->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[1]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-
     const size_t size = 4096;
     void *ptr = nullptr;
     ze_device_mem_alloc_desc_t deviceDesc = {};
-    res = context->allocDeviceMem(driverHandle->devices[0], &deviceDesc, size, 0, &ptr);
+    ze_result_t res = context->allocDeviceMem(driverHandle->devices[0], &deviceDesc, size, 0, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     res = contextImp->makeMemoryResident(driverHandle->devices[1], ptr, size);
@@ -557,23 +546,17 @@ TEST_F(MultiDeviceContextTests,
 
 TEST_F(MultiDeviceContextTests,
        GivenPeerAllocationCachedByMakeMemoryResidentWhenFindPeerAllocationCalledThenCachedAllocationReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     driverHandle->devices[0]->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
     driverHandle->devices[1]->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[1]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-
     const size_t size = 4096;
     void *ptr = nullptr;
     ze_device_mem_alloc_desc_t deviceDesc = {};
-    res = context->allocDeviceMem(driverHandle->devices[0], &deviceDesc, size, 0, &ptr);
+    ze_result_t res = context->allocDeviceMem(driverHandle->devices[0], &deviceDesc, size, 0, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     Device *l0Device1 = static_cast<Device *>(driverHandle->devices[1]);
@@ -601,23 +584,17 @@ TEST_F(MultiDeviceContextTests,
 
 TEST_F(MultiDeviceContextTests,
        GivenUnknownPointerWhenEvictMemoryCalledOnPeerDeviceThenInvalidArgumentReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     driverHandle->devices[0]->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
     driverHandle->devices[1]->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[1]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-
     const size_t size = 4096;
     void *ptr = reinterpret_cast<void *>(0x1234);
 
-    res = contextImp->evictMemory(driverHandle->devices[1], ptr, size);
+    ze_result_t res = contextImp->evictMemory(driverHandle->devices[1], ptr, size);
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, res);
 
     res = contextImp->destroy();
@@ -626,18 +603,12 @@ TEST_F(MultiDeviceContextTests,
 
 TEST_F(MultiDeviceContextTests,
        GivenPeerAllocationEntryWithNullGraphicsAllocationWhenEvictMemoryCalledThenInvalidArgumentReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     driverHandle->devices[0]->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
     driverHandle->devices[1]->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[1]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
 
     const size_t size = 4096;
     void *ptr = reinterpret_cast<void *>(0x1234);
@@ -651,7 +622,7 @@ TEST_F(MultiDeviceContextTests,
         ASSERT_EQ(nullptr, iter->second.gpuAllocations.getDefaultGraphicsAllocation());
     }
 
-    res = contextImp->evictMemory(driverHandle->devices[1], ptr, size);
+    ze_result_t res = contextImp->evictMemory(driverHandle->devices[1], ptr, size);
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, res);
 
     res = contextImp->destroy();
@@ -659,23 +630,17 @@ TEST_F(MultiDeviceContextTests,
 }
 TEST_F(MultiDeviceContextTests,
        GivenInvalidDeviceMemoryWhenMakeResidentCalledOnPeerDeviceThenSuccessReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     driverHandle->devices[0]->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
     driverHandle->devices[1]->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[1]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-
     const size_t size = 4096;
     void *ptr = reinterpret_cast<void *>(0x1234);
 
-    res = contextImp->makeMemoryResident(driverHandle->devices[1], ptr, size);
+    ze_result_t res = contextImp->makeMemoryResident(driverHandle->devices[1], ptr, size);
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, res);
 
     res = contextImp->destroy();
@@ -684,24 +649,18 @@ TEST_F(MultiDeviceContextTests,
 
 TEST_F(MultiDeviceContextTests,
        whenMappingReservedMemoryOnPhysicalMemoryOnMultiDeviceThenSuccessReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     driverHandle->devices[0]->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
     driverHandle->devices[1]->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[1]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(driverHandle->devices[0], size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(driverHandle->devices[0], size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize * 2, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -1810,48 +1769,32 @@ HWTEST_F(ContextMakeMemoryResidentAndMigrationTests,
 }
 
 TEST_F(ContextTest, whenGettingDriverThenDriverIsRetrievedSuccessfully) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
+    Context *contextImp = createTestContext(driverHandle.get());
 
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
     L0::DriverHandle *driverHandleFromContext = contextImp->getDriverHandle();
     EXPECT_EQ(driverHandleFromContext, driverHandle.get());
 
-    res = contextImp->destroy();
+    ze_result_t res = contextImp->destroy();
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
 HWTEST2_F(ContextTest, whenCreatingContextWithSvmHeapReservationTrueThenContextSettingsSetCorrectly, IsNotMTL) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
+    Context *contextImp = createTestContext(driverHandle.get());
 
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
     EXPECT_TRUE(contextImp->settings.enableSvmHeapReservation);
 
-    res = contextImp->destroy();
+    ze_result_t res = contextImp->destroy();
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
 TEST_F(ContextTest, whenCallingVirtualMemInterfacesThenSuccessIsReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -1865,17 +1808,11 @@ TEST_F(ContextTest, whenCallingVirtualMemInterfacesThenSuccessIsReturned) {
 }
 
 TEST_F(ContextTest, whenCallingQueryVirtualMemPageSizeCorrectAlignmentIsReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     size_t size = 1024;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     EXPECT_EQ(pagesize, MemoryConstants::pageSize64k);
 
@@ -1896,13 +1833,7 @@ TEST_F(ContextTest, whenCallingQueryVirtualMemPageSizeCorrectAlignmentIsReturned
 }
 
 TEST_F(ContextTest, whenCallingQueryVirtualMemPageSizeWithStartAddressThenCorrectAlignmentIsReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     size_t size = 1024;
     size_t pagesize = 0u;
@@ -1921,12 +1852,12 @@ TEST_F(ContextTest, whenCallingQueryVirtualMemPageSizeWithStartAddressThenCorrec
         }
         void *pStart = reinterpret_cast<void *>(heapBase + offset);
 
-        res = contextImp->queryVirtualMemPageSizeWithStartAddress(device, pStart, size, &pagesize);
+        ze_result_t res = contextImp->queryVirtualMemPageSizeWithStartAddress(device, pStart, size, &pagesize);
         EXPECT_EQ(ZE_RESULT_SUCCESS, res);
         EXPECT_EQ(pagesize, heapAlignment);
     }
 
-    res = contextImp->destroy();
+    ze_result_t res = contextImp->destroy();
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
@@ -1965,17 +1896,11 @@ TEST_F(ContextTest, whenCallingQueryVirtualMemPageSizeWithInvalidStartAddressThe
 }
 
 TEST_F(ContextTest, whenCallingPhysicalMemInterfacesThenSuccessIsReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     size_t size = 1024;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     ze_physical_mem_desc_t descMem = {ZE_STRUCTURE_TYPE_PHYSICAL_MEM_DESC, nullptr, 0, pagesize};
@@ -1991,17 +1916,11 @@ TEST_F(ContextTest, whenCallingPhysicalMemInterfacesThenSuccessIsReturned) {
 }
 
 TEST_F(ContextTest, whenCallingPhysicalMemCreateWithInvalidSizeThenUnsupportedSizeReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     size_t size = 1024;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     ze_physical_mem_desc_t descMem = {ZE_STRUCTURE_TYPE_PHYSICAL_MEM_DESC, nullptr, ZE_PHYSICAL_MEM_FLAG_ALLOCATE_ON_DEVICE, 10};
@@ -2018,17 +1937,11 @@ TEST_F(ContextTest, whenCallingPhysicalMemCreateWithInvalidSizeThenUnsupportedSi
 }
 
 TEST_F(ContextTest, whenCallingDestroyPhysicalMemWithIncorrectPointerThenMemoryNotFreed) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     size_t size = 1024;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     ze_physical_mem_desc_t descMem = {ZE_STRUCTURE_TYPE_PHYSICAL_MEM_DESC, nullptr, 0, pagesize};
@@ -2050,17 +1963,11 @@ TEST_F(ContextTest, whenCallingDestroyPhysicalMemWithIncorrectPointerThenMemoryN
 }
 
 TEST_F(ContextTest, givenUnsupportedStypeWhenCallingCreatePhysicalMemThenUnsupportedEnumerationReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     size_t size = 1024;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     ze_base_desc_t unsupportedDesc = {};
@@ -2076,17 +1983,11 @@ TEST_F(ContextTest, givenUnsupportedStypeWhenCallingCreatePhysicalMemThenUnsuppo
 }
 
 TEST_F(ContextTest, givenUnsupportedExportFlagsWhenCallingCreatePhysicalMemThenUnsupportedEnumerationReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     size_t size = 1024;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     ze_external_memory_export_desc_t exportDesc = {ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_EXPORT_DESC};
@@ -2102,17 +2003,11 @@ TEST_F(ContextTest, givenUnsupportedExportFlagsWhenCallingCreatePhysicalMemThenU
 }
 
 TEST_F(ContextTest, givenDmaBufExportFlagWhenCallingCreatePhysicalMemThenSuccessReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     size_t size = 1024;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     ze_external_memory_export_desc_t exportDesc = {ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_EXPORT_DESC};
@@ -2131,17 +2026,11 @@ TEST_F(ContextTest, givenDmaBufExportFlagWhenCallingCreatePhysicalMemThenSuccess
 }
 
 TEST_F(ContextTest, givenOpaqueFdExportFlagWhenCallingCreatePhysicalMemThenSuccessReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     size_t size = 1024;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     ze_external_memory_export_desc_t exportDesc = {ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_EXPORT_DESC};
@@ -2160,17 +2049,11 @@ TEST_F(ContextTest, givenOpaqueFdExportFlagWhenCallingCreatePhysicalMemThenSucce
 }
 
 TEST_F(ContextTest, givenValidPNextStypeNotHandledByCreatePhysicalMemWhenCallingCreatePhysicalMemThenUnsupportedEnumerationReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     size_t size = 1024;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     ze_memory_compression_hints_ext_desc_t compressionHints = {};
@@ -2188,17 +2071,11 @@ TEST_F(ContextTest, givenValidPNextStypeNotHandledByCreatePhysicalMemWhenCalling
 }
 
 TEST_F(ContextTest, givenUnsupportedImportFlagsWhenCallingCreatePhysicalMemThenUnsupportedEnumerationReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     size_t size = 1024;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     ze_external_memory_import_fd_t importDesc = {ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMPORT_FD};
@@ -2215,16 +2092,10 @@ TEST_F(ContextTest, givenUnsupportedImportFlagsWhenCallingCreatePhysicalMemThenU
 }
 
 TEST_F(ContextTest, givenInvalidHandleWhenCallingGetPhysicalMemPropertiesThenInvalidArgumentReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     ze_physical_mem_properties_t memProperties = {ZE_STRUCTURE_TYPE_PHYSICAL_MEM_PROPERTIES};
-    res = contextImp->getPhysicalMemProperties(nullptr, &memProperties);
+    ze_result_t res = contextImp->getPhysicalMemProperties(nullptr, &memProperties);
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, res);
 
     res = contextImp->destroy();
@@ -2232,17 +2103,11 @@ TEST_F(ContextTest, givenInvalidHandleWhenCallingGetPhysicalMemPropertiesThenInv
 }
 
 TEST_F(ContextTest, givenValidHandleAndUnsupportedExtensionWhenCallingGetPhysicalMemPropertiesThenUnsupportedEnumerationReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     size_t size = 1024;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     ze_physical_mem_desc_t descMem = {ZE_STRUCTURE_TYPE_PHYSICAL_MEM_DESC, nullptr, 0, pagesize};
@@ -2267,17 +2132,11 @@ TEST_F(ContextTest, givenValidHandleAndUnsupportedExtensionWhenCallingGetPhysica
 }
 
 TEST_F(ContextTest, givenValidHandleAndNoExtensionWhenCallingGetPhysicalMemPropertiesThenSizeIsPopulated) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     size_t size = 1024;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     ze_physical_mem_desc_t descMem = {ZE_STRUCTURE_TYPE_PHYSICAL_MEM_DESC, nullptr, 0, pagesize};
@@ -2300,22 +2159,16 @@ TEST_F(ContextTest, givenValidHandleAndNoExtensionWhenCallingGetPhysicalMemPrope
 }
 
 TEST_F(ContextTest, whenCallingMappingVirtualInterfacesOnPhysicalDeviceMemoryThenSuccessIsReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
 
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -2366,11 +2219,7 @@ TEST_F(ContextTest, whenCallingMappingVirtualInterfacesOnPhysicalDeviceMemoryThe
 }
 
 TEST_F(ContextTest, givenBindlessSlotAllocatedWhenPhysicalDeviceMemoryIsUnmappedAndMappedAgainThenSameMappingAllocationKeepsSlotUntilReservationIsFreed) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     auto neoDevice = device->getNEODevice();
     auto &rootDeviceEnvironment = *neoDevice->getExecutionEnvironment()->rootDeviceEnvironments[neoDevice->getRootDeviceIndex()];
@@ -2380,11 +2229,9 @@ TEST_F(ContextTest, givenBindlessSlotAllocatedWhenPhysicalDeviceMemoryIsUnmapped
     auto bindlessHeapsHelperPtr = bindlessHeapsHelper.get();
     rootDeviceEnvironment.bindlessHeapsHelper.reset(bindlessHeapsHelper.release());
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, 4096u, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, 4096u, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(nullptr, pagesize, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -2441,20 +2288,14 @@ TEST_F(ContextTest, givenBindlessSlotAllocatedWhenPhysicalDeviceMemoryIsUnmapped
 }
 
 TEST_F(ContextTest, givenPhysicalDeviceMemoryDestroyedWhileMappedWhenFreeingReservationHoldingItsParkedMappingThenParkedMappingIsReleased) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     auto neoDevice = device->getNEODevice();
     auto &rootDeviceEnvironment = *neoDevice->getExecutionEnvironment()->rootDeviceEnvironments[neoDevice->getRootDeviceIndex()];
     rootDeviceEnvironment.memoryOperationsInterface = std::make_unique<NEO::MockMemoryOperations>();
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, 4096u, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, 4096u, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     void *livePtr = nullptr;
     void *parkedPtr = nullptr;
@@ -2494,21 +2335,15 @@ TEST_F(ContextTest, givenPhysicalDeviceMemoryDestroyedWhileMappedWhenFreeingRese
 }
 
 TEST_F(ContextTest, givenUnmappedPhysicalDeviceMemoryWhenMappedAtAnotherVirtualAddressThenParkedMappingAllocationIsReusedAndReleasedWithPhysicalMemory) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     auto neoDevice = device->getNEODevice();
     auto &rootDeviceEnvironment = *neoDevice->getExecutionEnvironment()->rootDeviceEnvironments[neoDevice->getRootDeviceIndex()];
     rootDeviceEnvironment.memoryOperationsInterface = std::make_unique<NEO::MockMemoryOperations>();
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, 4096u, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, 4096u, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(nullptr, 2 * pagesize, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -2554,22 +2389,16 @@ TEST_F(ContextTest, givenUnmappedPhysicalDeviceMemoryWhenMappedAtAnotherVirtualA
 }
 
 TEST_F(ContextTest, givenNoBindlessHeapsHelperWhenUnMappingPhysicalDeviceMemoryThenSuccessIsReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     auto neoDevice = device->getNEODevice();
     auto &rootDeviceEnvironment = *neoDevice->getExecutionEnvironment()->rootDeviceEnvironments[neoDevice->getRootDeviceIndex()];
     rootDeviceEnvironment.memoryOperationsInterface = std::make_unique<NEO::MockMemoryOperations>();
     rootDeviceEnvironment.bindlessHeapsHelper.reset();
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, 4096u, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, 4096u, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(nullptr, pagesize, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -2666,16 +2495,10 @@ class MultiMappingDeviceMemoryManagerMock : public MockMemoryManager {
 };
 
 TEST_F(ContextTest, whenMappingSamePhysicalDeviceMemoryToMoreThanOneVirtualAddressThenBothMappingsSucceedAndCoexist) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
 
     auto originalMemoryManager = driverHandle->getMemoryManager();
     auto multiMappingMemoryManager = std::make_unique<MultiMappingDeviceMemoryManagerMock>(*device->getNEODevice()->getExecutionEnvironment());
@@ -2685,7 +2508,7 @@ TEST_F(ContextTest, whenMappingSamePhysicalDeviceMemoryToMoreThanOneVirtualAddre
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     res = contextImp->reserveVirtualMem(pStart, pagesize * 2, &ptr);
@@ -2735,16 +2558,10 @@ TEST_F(ContextTest, whenMappingSamePhysicalDeviceMemoryToMoreThanOneVirtualAddre
 }
 
 TEST_F(ContextTest, whenMappingSamePhysicalDeviceMemoryToMoreThanOneVirtualAddressWithoutMultiMappingSupportThenSecondMapReturnsUnsupportedAndSingleMappingStillAllowed) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
 
     auto originalMemoryManager = driverHandle->getMemoryManager();
     auto multiMappingMemoryManager = std::make_unique<MultiMappingDeviceMemoryManagerMock>(*device->getNEODevice()->getExecutionEnvironment());
@@ -2755,7 +2572,7 @@ TEST_F(ContextTest, whenMappingSamePhysicalDeviceMemoryToMoreThanOneVirtualAddre
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     res = contextImp->reserveVirtualMem(pStart, pagesize * 2, &ptr);
@@ -2802,16 +2619,10 @@ TEST_F(ContextTest, whenMappingSamePhysicalDeviceMemoryToMoreThanOneVirtualAddre
 }
 
 TEST_F(ContextTest, whenMappingPhysicalDeviceMemoryToVirtualMemoryThenSvmAllocationTracksDedicatedMappedAllocationDistinctFromPhysical) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
 
     auto originalMemoryManager = driverHandle->getMemoryManager();
     auto multiMappingMemoryManager = std::make_unique<MultiMappingDeviceMemoryManagerMock>(*device->getNEODevice()->getExecutionEnvironment());
@@ -2821,7 +2632,7 @@ TEST_F(ContextTest, whenMappingPhysicalDeviceMemoryToVirtualMemoryThenSvmAllocat
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -2895,16 +2706,10 @@ TEST_F(ContextMultiSubDeviceTest, givenPhysicalDeviceMemoryCreatedOnSubDeviceWhe
 }
 
 TEST_F(ContextTest, whenFreeingVirtualMemoryWithStillMappedAllocationsThenMappingsAreCleanedUpAndSuccessIsReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
 
     auto originalMemoryManager = driverHandle->getMemoryManager();
     auto multiMappingMemoryManager = std::make_unique<MultiMappingDeviceMemoryManagerMock>(*device->getNEODevice()->getExecutionEnvironment());
@@ -2914,7 +2719,7 @@ TEST_F(ContextTest, whenFreeingVirtualMemoryWithStillMappedAllocationsThenMappin
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -2945,16 +2750,10 @@ TEST_F(ContextTest, whenFreeingVirtualMemoryWithStillMappedAllocationsThenMappin
 }
 
 TEST_F(ContextTest, whenFreeingVirtualMemoryWithStillMappedAllocationsAndCleanupUnmapFailsThenErrorIsReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
 
     auto originalMemoryManager = driverHandle->getMemoryManager();
     auto multiMappingMemoryManager = std::make_unique<MultiMappingDeviceMemoryManagerMock>(*device->getNEODevice()->getExecutionEnvironment());
@@ -2964,7 +2763,7 @@ TEST_F(ContextTest, whenFreeingVirtualMemoryWithStillMappedAllocationsAndCleanup
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -2998,24 +2797,18 @@ TEST_F(ContextTest, whenFreeingVirtualMemoryWithStillMappedAllocationsAndCleanup
 }
 
 TEST_F(ContextTest, givenReservationOnOtherRootDeviceWhenMakingMappingResidentFailsThenMappingIsUnmappedWithReservationRootDeviceIndex) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     auto mockMemoryOperations = new NEO::MockMemoryOperations();
     mockMemoryOperations->makeResidentResult = NEO::MemoryOperationsStatus::outOfMemory;
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface.reset(mockMemoryOperations);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
 
     auto originalMemoryManager = driverHandle->getMemoryManager();
     auto multiMappingMemoryManager = std::make_unique<MultiMappingDeviceMemoryManagerMock>(*device->getNEODevice()->getExecutionEnvironment());
     driverHandle->setMemoryManager(multiMappingMemoryManager.get());
 
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, 4096u, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, 4096u, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     void *ptr = nullptr;
     res = contextImp->reserveVirtualMem(nullptr, pagesize, &ptr);
@@ -3210,11 +3003,7 @@ TEST_F(ContextTest, whenFreeingVirtualMemoryHoldingMultipleMappingsThenAllMappin
 }
 
 TEST_F(ContextTest, whenCallingMappingVirtualInterfacesOnPhysicalDeviceMemoryThenMakeResidentIsCalledWithForcePagingFenceTrue) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
@@ -3222,13 +3011,11 @@ TEST_F(ContextTest, whenCallingMappingVirtualInterfacesOnPhysicalDeviceMemoryThe
     NEO::MockMemoryOperations *mockMemoryInterface = static_cast<NEO::MockMemoryOperations *>(
         device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface.get());
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -3267,11 +3054,7 @@ TEST_F(ContextTest, whenCallingMappingVirtualInterfacesOnPhysicalDeviceMemoryThe
 }
 
 TEST_F(ContextTest, whenCallingMappingVirtualInterfacesOnPhysicalDeviceMemoryThenMakeResidentIsCalledOnMappedAllocationNotPhysical) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
@@ -3284,13 +3067,11 @@ TEST_F(ContextTest, whenCallingMappingVirtualInterfacesOnPhysicalDeviceMemoryThe
     auto multiMappingMemoryManager = std::make_unique<MultiMappingDeviceMemoryManagerMock>(*device->getNEODevice()->getExecutionEnvironment());
     driverHandle->setMemoryManager(multiMappingMemoryManager.get());
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -3326,11 +3107,7 @@ TEST_F(ContextTest, whenCallingMappingVirtualInterfacesOnPhysicalDeviceMemoryThe
 }
 
 TEST_F(ContextTest, whenMappingPhysicalDeviceMemoryOnNonVmBindPlatformThenMakeResidentIsCalledOnMappedAllocationForSingleMapping) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
@@ -3344,13 +3121,11 @@ TEST_F(ContextTest, whenMappingPhysicalDeviceMemoryOnNonVmBindPlatformThenMakeRe
     multiMappingMemoryManager->mockSupportsPhysicalDeviceMemoryMultiMapping = false;
     driverHandle->setMemoryManager(multiMappingMemoryManager.get());
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -3385,11 +3160,7 @@ TEST_F(ContextTest, whenMappingPhysicalDeviceMemoryOnNonVmBindPlatformThenMakeRe
 }
 
 TEST_F(ContextTest, givenIpcHandleExportedFromMappedVirtualMemoryWhenUnmappingBeforePutThenHandleIsClosedOnceWhileMappingIsAlive) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
@@ -3398,12 +3169,11 @@ TEST_F(ContextTest, givenIpcHandleExportedFromMappedVirtualMemoryWhenUnmappingBe
     auto multiMappingMemoryManager = std::make_unique<MultiMappingDeviceMemoryManagerMock>(*device->getNEODevice()->getExecutionEnvironment());
     driverHandle->setMemoryManager(multiMappingMemoryManager.get());
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
     contextImp->settings.enableIpcHandleSharingByDefault = true;
     contextImp->settings.useOpaqueHandle = OpaqueHandlingType::none;
 
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, 4096u, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, 4096u, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     void *ptr = nullptr;
     res = contextImp->reserveVirtualMem(nullptr, pagesize, &ptr);
@@ -3446,13 +3216,8 @@ TEST_F(ContextTest, givenIpcHandleExportedFromMappedVirtualMemoryWhenUnmappingBe
 }
 
 TEST_F(ContextTest, givenRangeIpcHandleExportedFromMappedVirtualMemoryWhenUnmappingBeforeFreeingReservationThenChunkHandlesAreClosedOnceWhileMappingsAreAlive) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
+    Context *contextImp = createTestContext(driverHandle.get());
 
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
     if (contextImp->getMaxIpcRangeHandleCount() == 0u) {
         contextImp->destroy();
         GTEST_SKIP();
@@ -3470,7 +3235,7 @@ TEST_F(ContextTest, givenRangeIpcHandleExportedFromMappedVirtualMemoryWhenUnmapp
     contextImp->settings.handleType = IpcHandleType::fdHandle;
 
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, 4096u, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, 4096u, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     void *ptr = nullptr;
     res = contextImp->reserveVirtualMem(nullptr, pagesize * 2, &ptr);
@@ -3511,13 +3276,8 @@ TEST_F(ContextTest, givenRangeIpcHandleExportedFromMappedVirtualMemoryWhenUnmapp
 }
 
 TEST_F(ContextTest, givenRangeIpcHandleWhoseMappingsWereUnmappedWhenPuttingItAfterHandleValueIsReusedThenNewExportIsKept) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
+    Context *contextImp = createTestContext(driverHandle.get());
 
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
     if (contextImp->getMaxIpcRangeHandleCount() == 0u) {
         contextImp->destroy();
         GTEST_SKIP();
@@ -3535,7 +3295,7 @@ TEST_F(ContextTest, givenRangeIpcHandleWhoseMappingsWereUnmappedWhenPuttingItAft
     contextImp->settings.handleType = IpcHandleType::fdHandle;
 
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, 4096u, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, 4096u, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     void *ptr = nullptr;
     res = contextImp->reserveVirtualMem(nullptr, pagesize, &ptr);
@@ -3595,22 +3355,16 @@ TEST_F(ContextTest, givenRangeIpcHandleWhoseMappingsWereUnmappedWhenPuttingItAft
 }
 
 TEST_F(ContextTest, whenCallingMappingVirtualInterfacesOnPhysicalHostMemoryThenSuccessIsReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
 
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -3661,19 +3415,13 @@ TEST_F(ContextTest, whenCallingMappingVirtualInterfacesOnPhysicalHostMemoryThenS
 }
 
 TEST_F(ContextTest, whenCallingVirtualMemorySetAttributeWithValidEnumerationsThenSuccessisReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     void *pStart = 0x0;
     size_t size = 4096;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -3708,19 +3456,13 @@ TEST_F(ContextTest, whenCallingVirtualMemorySetAttributeWithValidEnumerationsThe
 }
 
 TEST_F(ContextTest, whenCallingVirtualMemorySetAttributeWithInvalidValuesThenFailureReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -3741,19 +3483,13 @@ TEST_F(ContextTest, whenCallingVirtualMemorySetAttributeWithInvalidValuesThenFai
 }
 
 TEST_F(ContextTest, whenCallingVirtualMemoryGetAttributeWithInvalidValuesThenFailureReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -3772,20 +3508,14 @@ TEST_F(ContextTest, whenCallingVirtualMemoryGetAttributeWithInvalidValuesThenFai
 }
 
 TEST_F(ContextTest, whenCallingVirtualMemoryFreeWithInvalidValuesThenFailuresReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     void *pStart = 0x0;
     size_t size = 4096u;
     size_t invalidSize = 10u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -4377,17 +4107,11 @@ TEST_F(ContextFoldPrefixTest, givenWindowRelocationSupportedWhenMappingHostPhysi
 }
 
 TEST_F(ContextTest, givenValidHandleAndExportFdExtensionWhenCallingGetPhysicalMemPropertiesThenFdIsPopulated) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     size_t size = 1024;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     auto reserveMemoryManager = std::make_unique<ReserveMemoryManagerMock>(*neoDevice->executionEnvironment);
@@ -4423,17 +4147,11 @@ TEST_F(ContextTest, givenValidHandleAndExportFdExtensionWhenCallingGetPhysicalMe
 }
 
 TEST_F(ContextTest, givenPeekInternalHandleFailsWhenCallingGetPhysicalMemPropertiesWithExportFdThenOutOfHostMemoryReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     size_t size = 1024;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     auto reserveMemoryManager = std::make_unique<ReserveMemoryManagerMock>(*neoDevice->executionEnvironment);
@@ -4466,20 +4184,14 @@ TEST_F(ContextTest, givenPeekInternalHandleFailsWhenCallingGetPhysicalMemPropert
 }
 
 HWTEST2_F(ContextTest, whenCallingVirtualMemReserveWithPStartInSvmRangeWithSuccessfulAllocationThenSuccessReturned, IsNotMTL) {
-    ze_context_handle_t hContext{};
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     void *pStart = reinterpret_cast<void *>(0x1234);
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
 
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     auto reserveMemoryManager = std::make_unique<ReserveMemoryManagerMock>(*neoDevice->executionEnvironment);
     auto memoryManager = driverHandle->getMemoryManager();
@@ -4531,20 +4243,14 @@ TEST_F(ContextTest, givenReservationPageSizeLargerThanHeapGranularityWhenReservi
     DebugManagerStateRestore restorer;
     NEO::debugManager.flags.EnableReservingInSvmRange.set(false);
 
-    ze_context_handle_t hContext{};
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     auto memoryManagerMock = std::make_unique<MisalignedBaseReservationMemoryManagerMock>(*neoDevice->executionEnvironment);
     auto *savedMemoryManager = driverHandle->getMemoryManager();
     driverHandle->setMemoryManager(memoryManagerMock.get());
 
     void *ptr = nullptr;
-    res = contextImp->reserveVirtualMem(nullptr, MemoryConstants::pageSize2M, &ptr);
+    ze_result_t res = contextImp->reserveVirtualMem(nullptr, MemoryConstants::pageSize2M, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     EXPECT_EQ(0u, reinterpret_cast<uintptr_t>(ptr) % MemoryConstants::pageSize2M);
@@ -4566,13 +4272,7 @@ TEST_F(ContextTest, givenStartAddressHintHonouredByOsWhenReservingVirtualMemThen
     DebugManagerStateRestore restorer;
     NEO::debugManager.flags.EnableReservingInSvmRange.set(false);
 
-    ze_context_handle_t hContext{};
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     auto memoryManagerMock = std::make_unique<MisalignedBaseReservationMemoryManagerMock>(*neoDevice->executionEnvironment);
     auto *savedMemoryManager = driverHandle->getMemoryManager();
@@ -4580,7 +4280,7 @@ TEST_F(ContextTest, givenStartAddressHintHonouredByOsWhenReservingVirtualMemThen
 
     void *pStart = reinterpret_cast<void *>(MemoryConstants::pageSize2M * 4);
     void *ptr = nullptr;
-    res = contextImp->reserveVirtualMem(pStart, MemoryConstants::pageSize2M, &ptr);
+    ze_result_t res = contextImp->reserveVirtualMem(pStart, MemoryConstants::pageSize2M, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     EXPECT_EQ(pStart, ptr);
@@ -4599,13 +4299,7 @@ TEST_F(ContextTest, givenStartAddressHintNotHonouredByOsWhenReservingVirtualMemT
     DebugManagerStateRestore restorer;
     NEO::debugManager.flags.EnableReservingInSvmRange.set(false);
 
-    ze_context_handle_t hContext{};
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     auto memoryManagerMock = std::make_unique<MisalignedBaseReservationMemoryManagerMock>(*neoDevice->executionEnvironment);
     memoryManagerMock->ignoreStartAddressHint = true;
@@ -4614,7 +4308,7 @@ TEST_F(ContextTest, givenStartAddressHintNotHonouredByOsWhenReservingVirtualMemT
 
     void *pStart = reinterpret_cast<void *>(MemoryConstants::pageSize2M * 4);
     void *ptr = nullptr;
-    res = contextImp->reserveVirtualMem(pStart, MemoryConstants::pageSize2M, &ptr);
+    ze_result_t res = contextImp->reserveVirtualMem(pStart, MemoryConstants::pageSize2M, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     EXPECT_EQ(0u, reinterpret_cast<uintptr_t>(ptr) % MemoryConstants::pageSize2M);
@@ -4636,13 +4330,7 @@ TEST_F(ContextTest, givenSizeThatWouldOverflowWhenAddingReservationPageSizeWhenR
     DebugManagerStateRestore restorer;
     NEO::debugManager.flags.EnableReservingInSvmRange.set(false);
 
-    ze_context_handle_t hContext{};
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     auto memoryManagerMock = std::make_unique<MisalignedBaseReservationMemoryManagerMock>(*neoDevice->executionEnvironment);
     auto *savedMemoryManager = driverHandle->getMemoryManager();
@@ -4650,7 +4338,7 @@ TEST_F(ContextTest, givenSizeThatWouldOverflowWhenAddingReservationPageSizeWhenR
 
     const size_t size = std::numeric_limits<size_t>::max() - MemoryConstants::pageSize2M + 1;
     void *ptr = nullptr;
-    res = contextImp->reserveVirtualMem(nullptr, size, &ptr);
+    ze_result_t res = contextImp->reserveVirtualMem(nullptr, size, &ptr);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_SIZE, res);
 
     EXPECT_EQ(nullptr, ptr);
@@ -4663,13 +4351,8 @@ TEST_F(ContextTest, givenSizeThatWouldOverflowWhenAddingReservationPageSizeWhenR
 }
 
 TEST_F(ContextTest, whenCallingVirtualMemReserveWithPStartAboveSvmRangeWithSuccessfulAllocationThenSuccessReturned) {
-    ze_context_handle_t hContext{};
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
+    Context *contextImp = createTestContext(driverHandle.get());
 
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
     auto reserveMemoryManager = std::make_unique<ReserveMemoryManagerMock>(*neoDevice->executionEnvironment);
     auto memoryManager = driverHandle->getMemoryManager();
     reserveMemoryManager->failReserveGpuAddress = false;
@@ -4680,7 +4363,7 @@ TEST_F(ContextTest, whenCallingVirtualMemReserveWithPStartAboveSvmRangeWithSucce
     size_t size = 4096u;
     void *ptr = nullptr;
 
-    res = contextImp->reserveVirtualMem(pStart, size, &ptr);
+    ze_result_t res = contextImp->reserveVirtualMem(pStart, size, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     EXPECT_GT(reserveMemoryManager->getVirtualMemoryReservationMap().size(), 0u);
     res = contextImp->freeVirtualMem(ptr, size);
@@ -4692,22 +4375,16 @@ TEST_F(ContextTest, whenCallingVirtualMemReserveWithPStartAboveSvmRangeWithSucce
 }
 
 TEST_F(ContextTest, whenUsingOffsetsIntoReservedVirtualMemoryThenMappingIsSuccessful) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
 
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize * 2, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -4754,22 +4431,16 @@ TEST_F(ContextTest, whenUsingOffsetsIntoReservedVirtualMemoryThenMappingIsSucces
 }
 
 TEST_F(ContextTest, givenMultipleMappingsInOneReservationWhenSettingAccessAttributeOnOneThenSiblingMappingIsUnchanged) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
 
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize * 2, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -4820,19 +4491,13 @@ TEST_F(ContextTest, givenMultipleMappingsInOneReservationWhenSettingAccessAttrib
 }
 
 TEST_F(ContextTest, givenRangeWithUnchangedMappingAndUnmappedGapWhenSettingAccessAttributeThenGapReportsNewAttribute) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, 4096u, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, 4096u, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     void *ptr = nullptr;
     res = contextImp->reserveVirtualMem(nullptr, pagesize * 3, &ptr);
@@ -4892,22 +4557,16 @@ TEST_F(ContextTest, givenRangeWithUnchangedMappingAndUnmappedGapWhenSettingAcces
 }
 
 TEST_F(ContextTest, givenAddressInsideMappingWhenGettingAccessAttributeThenContainingMappingIsReported) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
 
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize * 4, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -5016,23 +4675,17 @@ TEST_F(ContextFoldPrefixTest, givenMultipleMappingsInOneReservationWhenSettingAc
 }
 
 TEST_F(ContextTest, givenMappingLargerThanRequestedSizeAndAppliedAccessFlagsWhenSettingAccessAttributeThenInvalidArgumentIsReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
     static_cast<NEO::MockMemoryManager *>(driverHandle->getMemoryManager())->appliesVirtualMemoryAccessFlagsResult = true;
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize * 2, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -5065,23 +4718,17 @@ TEST_F(ContextTest, givenMappingLargerThanRequestedSizeAndAppliedAccessFlagsWhen
 }
 
 TEST_F(ContextTest, givenMappingLargerThanRequestedSizeAndAppliedAccessFlagsWhenSettingUnchangedAccessAttributeOverPartOfItThenSuccessIsReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
     static_cast<NEO::MockMemoryManager *>(driverHandle->getMemoryManager())->appliesVirtualMemoryAccessFlagsResult = true;
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize * 2, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -5114,21 +4761,15 @@ TEST_F(ContextTest, givenMappingLargerThanRequestedSizeAndAppliedAccessFlagsWhen
 }
 
 TEST_F(ContextTest, givenMappingLargerThanRequestedSizeAndAccessFlagsNotAppliedWhenSettingAccessAttributeThenSuccessIsReturnedAndMappingReportsNewAttribute) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
     static_cast<NEO::MockMemoryManager *>(driverHandle->getMemoryManager())->appliesVirtualMemoryAccessFlagsResult = false;
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, 4096u, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, 4096u, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(nullptr, pagesize * 2, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -5161,22 +4802,16 @@ TEST_F(ContextTest, givenMappingLargerThanRequestedSizeAndAccessFlagsNotAppliedW
 }
 
 TEST_F(ContextTest, whenUsingOffsetsIntoReservedVirtualMemoryWithMultiplePhysicalMemoryThenMappingIsSuccessful) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
 
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize * 2, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -5238,20 +4873,14 @@ TEST_F(ContextTest, whenUsingOffsetsIntoReservedVirtualMemoryWithMultiplePhysica
 }
 
 HWTEST2_F(ContextTest, whenCallingVirtualMemoryReservationWhenOutOfMemoryThenOutOfMemoryReturned, IsNotMTL) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     void *pStart = 0x0;
     size_t size = 0u;
     void *ptr = nullptr;
     size_t pageSize = 0u;
 
-    res = contextImp->queryVirtualMemPageSize(device, size, &pageSize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pageSize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     NEO::MemoryManager *failingReserveMemoryManager = new ReserveMemoryManagerMock(*neoDevice->executionEnvironment);
     auto memoryManager = driverHandle->getMemoryManager();
@@ -5276,20 +4905,14 @@ HWTEST2_F(ContextTest, whenCallingVirtualMemoryReservationWhenOutOfMemoryThenOut
 }
 
 TEST_F(ContextTest, whenCallingVirtualMemoryReservationWithInvalidArgumentsThenUnsupportedSizeReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     void *pStart = 0x0;
     size_t size = 64u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
 
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     NEO::MemoryManager *failingReserveMemoryManager = new ReserveMemoryManagerMock(*neoDevice->executionEnvironment);
@@ -5306,20 +4929,14 @@ TEST_F(ContextTest, whenCallingVirtualMemoryReservationWithInvalidArgumentsThenU
 }
 
 TEST_F(ContextTest, whenCallingVirtualMemoryReservationWithInvalidMultiPageSizeInArgumentsThenUnsupportedSizeReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     void *pStart = 0x0;
     size_t size = 64u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
 
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     NEO::MemoryManager *failingReserveMemoryManager = new ReserveMemoryManagerMock(*neoDevice->executionEnvironment);
@@ -5346,20 +4963,14 @@ TEST_F(ContextTest, whenCallingVirtualMemoryReservationOnNonSvmHeapWithUnAligned
     DebugManagerStateRestore restore;
     NEO::debugManager.flags.EnableReservingInSvmRange.set(0);
 
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     void *pStart = 0x0;
     size_t size = 64u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
 
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     NEO::MemoryManager *failingReserveMemoryManager = new ReserveMemoryManagerMock(*neoDevice->executionEnvironment);
@@ -5382,13 +4993,7 @@ TEST_F(ContextTest, whenCallingVirtualMemoryReservationOnNonSvmHeapUsingPstartWi
     DebugManagerStateRestore restore;
     NEO::debugManager.flags.EnableReservingInSvmRange.set(0);
 
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     auto heapIndex = HeapIndex::heapStandard64KB;
     const auto &gfxPartition = driverHandle->getMemoryManager()->getGfxPartition(neoDevice->getRootDeviceIndex());
@@ -5405,7 +5010,7 @@ TEST_F(ContextTest, whenCallingVirtualMemoryReservationOnNonSvmHeapUsingPstartWi
     void *ptr = nullptr;
     size_t pagesize = 0u;
 
-    res = contextImp->queryVirtualMemPageSizeWithStartAddress(device, pStart, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSizeWithStartAddress(device, pStart, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     EXPECT_EQ(pagesize, heapAlignment);
 
@@ -5425,13 +5030,7 @@ TEST_F(ContextTest, whenCallingVirtualMemoryReservationOnNonSvmHeapUsingPstartWi
     DebugManagerStateRestore restore;
     NEO::debugManager.flags.EnableReservingInSvmRange.set(0);
 
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     auto heapIndex = HeapIndex::heapStandard;
     const auto &gfxPartition = driverHandle->getMemoryManager()->getGfxPartition(neoDevice->getRootDeviceIndex());
@@ -5444,7 +5043,7 @@ TEST_F(ContextTest, whenCallingVirtualMemoryReservationOnNonSvmHeapUsingPstartWi
     void *ptr = nullptr;
     size_t pagesize = 0u;
 
-    res = contextImp->queryVirtualMemPageSizeWithStartAddress(device, pStart, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSizeWithStartAddress(device, pStart, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     EXPECT_EQ(pagesize, heapAlignment);
 
@@ -5464,20 +5063,14 @@ TEST_F(ContextTest, whenCallingVirtualMemoryReservationOnNonSvmHeapWithAlignedSi
     DebugManagerStateRestore restore;
     NEO::debugManager.flags.EnableReservingInSvmRange.set(0);
 
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     void *pStart = 0x0;
     size_t size = 64u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
 
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     size = pagesize;
@@ -5492,20 +5085,14 @@ TEST_F(ContextTest, whenCallingVirtualMemoryReservationOnNonSvmHeapWithAlignedSi
 }
 
 TEST_F(ContextTest, whenCallingVirtualMemoryReservationWithValidMultiPageSizeInArgumentsThenSuccessReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     void *pStart = 0x0;
     size_t size = 64u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
 
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
 
     size = pagesize * 3;
 
@@ -5520,20 +5107,14 @@ TEST_F(ContextTest, whenCallingVirtualMemoryReservationWithValidMultiPageSizeInA
 }
 
 TEST_F(ContextTest, whenCallingVirtualMemoryReservationWithOverlappingReservationRangeThenSuccessReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     void *pStart = 0x0;
     size_t size = 0;
     void *ptr = nullptr;
     size_t pagesize = 0u;
 
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     size = 16 * pagesize;
 
@@ -5586,13 +5167,7 @@ class MockCpuInfoOverrideVirtualAddressSize {
 HWTEST2_F(ContextTest, Given48BitCpuAddressWidthWhenCallingVirtualMemoryReservationCorrectAllocationMethodIsSelected, IsNotMTL) {
     MockCpuInfoOverrideVirtualAddressSize overrideCpuInfo(48);
 
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     void *pStart = addrToPtr(0x1234);
     size_t size = MemoryConstants::pageSize2M;
@@ -5602,7 +5177,7 @@ HWTEST2_F(ContextTest, Given48BitCpuAddressWidthWhenCallingVirtualMemoryReservat
     auto memoryManager = driverHandle->getMemoryManager();
     driverHandle->setMemoryManager(reserveMemoryManager);
 
-    res = contextImp->reserveVirtualMem(pStart, size, &ptr);
+    ze_result_t res = contextImp->reserveVirtualMem(pStart, size, &ptr);
     EXPECT_EQ(ZE_RESULT_ERROR_OUT_OF_HOST_MEMORY, res);
     reserveMemoryManager->failReserveCpuAddress = false;
     res = contextImp->reserveVirtualMem(pStart, size, &ptr);
@@ -5631,13 +5206,7 @@ HWTEST2_F(ContextTest, Given57BitCpuAddressWidthWhenCallingVirtualMemoryReservat
 
     MockCpuInfoOverrideVirtualAddressSize overrideCpuInfo(57, true);
 
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     void *pStart = addrToPtr(0x1234);
     size_t size = MemoryConstants::pageSize2M;
@@ -5647,7 +5216,7 @@ HWTEST2_F(ContextTest, Given57BitCpuAddressWidthWhenCallingVirtualMemoryReservat
     auto memoryManager = driverHandle->getMemoryManager();
     driverHandle->setMemoryManager(reserveMemoryManager);
 
-    res = contextImp->reserveVirtualMem(pStart, size, &ptr);
+    ze_result_t res = contextImp->reserveVirtualMem(pStart, size, &ptr);
     EXPECT_EQ(ZE_RESULT_ERROR_OUT_OF_HOST_MEMORY, res);
     reserveMemoryManager->failReserveCpuAddress = false;
     res = contextImp->reserveVirtualMem(pStart, size, &ptr);
@@ -5676,13 +5245,7 @@ HWTEST2_F(ContextTest, Given57BitCpuAddressWidthWhenCallingVirtualMemoryReservat
 }
 
 TEST_F(ContextTest, whenCallingVirtualMemoryReservationWithUnAlignedPstartThenNearbyAlignedPstartIsReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     auto reserveMemoryManager = new ReserveMemoryManagerMock(*neoDevice->executionEnvironment);
     auto memoryManager = driverHandle->getMemoryManager();
@@ -5696,7 +5259,7 @@ TEST_F(ContextTest, whenCallingVirtualMemoryReservationWithUnAlignedPstartThenNe
     void *pStart = reinterpret_cast<void *>(maxCpuVa + 0x1234);
 
     // pStart is not aligned to any pagesize. The reserveVirtualMem will properly align it.
-    res = contextImp->reserveVirtualMem(pStart, size, &ptr);
+    ze_result_t res = contextImp->reserveVirtualMem(pStart, size, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     EXPECT_NE(ptr, nullptr);
     EXPECT_NE(ptr, pStart);
@@ -5711,18 +5274,12 @@ TEST_F(ContextTest, whenCallingVirtualMemoryReservationWithUnAlignedPstartThenNe
 }
 
 TEST_F(ContextTest, whenCallingPhysicalMemoryAllocateWhenOutOfMemoryThenOutofMemoryReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     size_t size = 0u;
     size_t pagesize = 0u;
 
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     NEO::MemoryManager *failingReserveMemoryManager = new ReserveMemoryManagerMock(*neoDevice->executionEnvironment);
     auto memoryManager = driverHandle->getMemoryManager();
@@ -5739,17 +5296,11 @@ TEST_F(ContextTest, whenCallingPhysicalMemoryAllocateWhenOutOfMemoryThenOutofMem
 }
 
 TEST_F(ContextTest, givenDmaBufImportFdWhenCallingCreatePhysicalMemThenSuccessReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     size_t size = 1024;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     auto reserveMemoryManager = std::make_unique<ReserveMemoryManagerMock>(*neoDevice->executionEnvironment);
@@ -5775,17 +5326,11 @@ TEST_F(ContextTest, givenDmaBufImportFdWhenCallingCreatePhysicalMemThenSuccessRe
 }
 
 TEST_F(ContextTest, givenOpaqueFdImportFdWhenCallingCreatePhysicalMemThenSuccessReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     size_t size = 1024;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     auto reserveMemoryManager = std::make_unique<ReserveMemoryManagerMock>(*neoDevice->executionEnvironment);
@@ -5811,17 +5356,11 @@ TEST_F(ContextTest, givenOpaqueFdImportFdWhenCallingCreatePhysicalMemThenSuccess
 }
 
 TEST_F(ContextTest, givenUnsupportedImportFdFlagsWhenCallingCreatePhysicalMemThenUnsupportedEnumerationReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     size_t size = 1024;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     ze_external_memory_import_fd_t importDesc = {ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMPORT_FD};
@@ -5838,17 +5377,11 @@ TEST_F(ContextTest, givenUnsupportedImportFdFlagsWhenCallingCreatePhysicalMemThe
 }
 
 TEST_F(ContextTest, givenImportFdWhenAllocationFailsThenOutOfDeviceMemoryReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     size_t size = 1024;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     auto reserveMemoryManager = std::make_unique<ReserveMemoryManagerMock>(*neoDevice->executionEnvironment);
@@ -5869,17 +5402,11 @@ TEST_F(ContextTest, givenImportFdWhenAllocationFailsThenOutOfDeviceMemoryReturne
 }
 
 TEST_F(ContextTest, whenCallingMapVirtualDeviceMemoryWithFailedMapThenOutOfMemoryreturned) {
-    ze_context_handle_t hContext;
     std::unique_ptr<MockMemoryManager> mockMemoryManager;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
 
     mockMemoryManager = std::make_unique<MockMemoryManager>();
 
@@ -5890,7 +5417,7 @@ TEST_F(ContextTest, whenCallingMapVirtualDeviceMemoryWithFailedMapThenOutOfMemor
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -5921,17 +5448,11 @@ TEST_F(ContextTest, whenCallingMapVirtualDeviceMemoryWithFailedMapThenOutOfMemor
 }
 
 TEST_F(ContextTest, whenCallingMapVirtualHostMemoryWithFailedMapThenOutOfMemoryreturned) {
-    ze_context_handle_t hContext;
     std::unique_ptr<MockMemoryManager> mockMemoryManager;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
 
     mockMemoryManager = std::make_unique<MockMemoryManager>();
 
@@ -5942,7 +5463,7 @@ TEST_F(ContextTest, whenCallingMapVirtualHostMemoryWithFailedMapThenOutOfMemoryr
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -5973,22 +5494,16 @@ TEST_F(ContextTest, whenCallingMapVirtualHostMemoryWithFailedMapThenOutOfMemoryr
 }
 
 TEST_F(ContextTest, whenCallingMapVirtualMemWithNonZeroMisalignedOffsetThenUnsupportedAlignmentReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
 
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -6015,22 +5530,16 @@ TEST_F(ContextTest, whenCallingMapVirtualMemWithNonZeroMisalignedOffsetThenUnsup
 }
 
 TEST_F(ContextTest, whenCallingMapVirtualMemWithNonZeroPageAlignedOffsetThenSuccessReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
 
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     // Reserve 2 pages of virtual memory
     res = contextImp->reserveVirtualMem(pStart, pagesize * 2, &ptr);
@@ -6064,22 +5573,16 @@ TEST_F(ContextTest, whenCallingMapVirtualMemWithNonZeroPageAlignedOffsetThenSucc
 }
 
 TEST_F(ContextTest, whenCallingMapVirtualMemWithOffsetGreaterThanPhysicalSizeThenInvalidArgumentReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
 
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -6108,22 +5611,16 @@ TEST_F(ContextTest, whenCallingMapVirtualMemWithOffsetGreaterThanPhysicalSizeThe
 }
 
 TEST_F(ContextTest, whenCallingMapVirtualMemWithOffsetPlusSizeExceedingPhysicalSizeThenInvalidArgumentReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
 
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     // Reserve 2 pages so the mapping size is valid against the reservation.
     res = contextImp->reserveVirtualMem(pStart, pagesize * 2, &ptr);
@@ -6154,22 +5651,16 @@ TEST_F(ContextTest, whenCallingMapVirtualMemWithOffsetPlusSizeExceedingPhysicalS
 }
 
 TEST_F(ContextTest, whenCallingMapVirtualMemoryWithInvalidValuesThenFailureReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
 
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize * 2, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -6243,17 +5734,11 @@ TEST_F(ContextTest, whenCallingMapVirtualMemoryWithInvalidValuesThenFailureRetur
 }
 
 TEST_F(ContextTest, whenCallingUnmapVirtualMemoryWithFailedUnmapThenUnknownErrorReturned) {
-    ze_context_handle_t hContext;
     std::unique_ptr<MockMemoryManager> mockMemManager;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
 
     // Use a mock memory manager that returns a failure for unmapVirtualMem.
     auto memManager = driverHandle->getMemoryManager();
@@ -6266,7 +5751,7 @@ TEST_F(ContextTest, whenCallingUnmapVirtualMemoryWithFailedUnmapThenUnknownError
     void *ptr = nullptr;
     size_t pagesize = 0u;
 
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     res = contextImp->reserveVirtualMem(pStart, pagesize, &ptr);
@@ -6308,18 +5793,13 @@ TEST_F(ContextTest, whenCallingUnmapVirtualMemoryWithFailedUnmapThenUnknownError
 using IsAtMostProductDG1 = IsAtMostProduct<IGFX_DG1>;
 
 HWTEST2_F(ContextTest, WhenCreatingImageThenSuccessIsReturned, IsAtMostProductDG1) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     ze_image_handle_t image = {};
     ze_image_desc_t imageDesc = {};
     imageDesc.stype = ZE_STRUCTURE_TYPE_IMAGE_DESC;
 
-    res = contextImp->createImage(device, &imageDesc, &image);
+    ze_result_t res = contextImp->createImage(device, &imageDesc, &image);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     EXPECT_NE(nullptr, image);
 
@@ -6340,22 +5820,17 @@ HWTEST_F(ContextTest, givenBindlessModeDisabledWhenMakeImageResidentAndEvictThen
     auto rootDeviceIndex = device->getNEODevice()->getRootDeviceIndex();
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[rootDeviceIndex]->bindlessHeapsHelper.reset();
 
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     auto mockMemoryOperationsInterface = new NEO::MockMemoryOperations();
     mockMemoryOperationsInterface->captureGfxAllocationsForMakeResident = true;
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface.reset(mockMemoryOperationsInterface);
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-
     ze_image_handle_t image = {};
     ze_image_desc_t imageDesc = {};
     imageDesc.stype = ZE_STRUCTURE_TYPE_IMAGE_DESC;
 
-    res = contextImp->createImage(device, &imageDesc, &image);
+    ze_result_t res = contextImp->createImage(device, &imageDesc, &image);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     EXPECT_NE(nullptr, image);
 
@@ -6391,10 +5866,7 @@ HWTEST_F(ContextTest, givenBindlessImageWhenMakeImageResidentAndEvictThenImageIm
     DebugManagerStateRestore restore;
     NEO::debugManager.flags.UseBindlessMode.set(1);
 
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     auto mockMemoryOperationsInterface = new NEO::MockMemoryOperations();
     mockMemoryOperationsInterface->captureGfxAllocationsForMakeResident = true;
@@ -6404,8 +5876,6 @@ HWTEST_F(ContextTest, givenBindlessImageWhenMakeImageResidentAndEvictThenImageIm
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[device->getNEODevice()->getRootDeviceIndex()]->bindlessHeapsHelper.reset(bindlessHelper);
     bindlessHelper->getHeap(NEO::BindlessHeapsHelper::globalSsh);
     mockMemoryOperationsInterface->makeResidentCalledCount = 0;
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
 
     ze_image_handle_t image = {};
     ze_image_bindless_exp_desc_t bindlessExtDesc = {};
@@ -6417,7 +5887,7 @@ HWTEST_F(ContextTest, givenBindlessImageWhenMakeImageResidentAndEvictThenImageIm
     imageDesc.stype = ZE_STRUCTURE_TYPE_IMAGE_DESC;
     imageDesc.pNext = &bindlessExtDesc;
 
-    res = contextImp->createImage(device, &imageDesc, &image);
+    ze_result_t res = contextImp->createImage(device, &imageDesc, &image);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     EXPECT_NE(nullptr, image);
 
@@ -6450,22 +5920,18 @@ TEST_F(ContextTest, givenImageWhenEvictImageWithoutMakeResidentThenSuccessReturn
         GTEST_SKIP();
     }
 
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     auto mockMemoryOperationsInterface = new NEO::MockMemoryOperations();
     mockMemoryOperationsInterface->captureGfxAllocationsForMakeResident = true;
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface.reset(mockMemoryOperationsInterface);
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
 
     ze_image_handle_t image = {};
 
     ze_image_desc_t imageDesc = {};
     imageDesc.stype = ZE_STRUCTURE_TYPE_IMAGE_DESC;
 
-    res = contextImp->createImage(device, &imageDesc, &image);
+    ze_result_t res = contextImp->createImage(device, &imageDesc, &image);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     EXPECT_NE(nullptr, image);
 
@@ -6481,10 +5947,7 @@ HWTEST_F(ContextTest, givenMakeImageResidentThenMakeImageResidentIsCalledWithFor
         GTEST_SKIP();
     }
 
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     class MockMemoryOperationsForcePagingFenceCheck : public NEO::MockMemoryOperations {
       public:
@@ -6502,13 +5965,11 @@ HWTEST_F(ContextTest, givenMakeImageResidentThenMakeImageResidentIsCalledWithFor
     mockMemoryOperationsInterface->captureGfxAllocationsForMakeResident = true;
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface.reset(mockMemoryOperationsInterface);
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-
     ze_image_handle_t image = {};
     ze_image_desc_t imageDesc = {};
     imageDesc.stype = ZE_STRUCTURE_TYPE_IMAGE_DESC;
 
-    res = contextImp->createImage(device, &imageDesc, &image);
+    ze_result_t res = contextImp->createImage(device, &imageDesc, &image);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     EXPECT_NE(nullptr, image);
 
@@ -6545,11 +6006,7 @@ class ContextIpcSocketTest : public Test<DeviceFixture> {
 };
 
 TEST_F(ContextTest, whenCallingSetIPCHandleDataWithIpcMemoryDataTypeThenIpcDataIsSetInHandleTracking) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     ContextWhiteboxForIpcTesting contextWhitebox(driverHandle.get());
 
@@ -6600,8 +6057,7 @@ TEST_F(ContextTest, whenCallingSetIPCHandleDataWithIpcMemoryDataTypeThenIpcDataI
     delete handleTracking;
     driverHandle->getIPCHandleMap().clear();
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-    res = contextImp->destroy();
+    ze_result_t res = contextImp->destroy();
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
@@ -6643,11 +6099,7 @@ TEST_F(ContextTest, givenReservedHandleDataWhenCallingSetIPCHandleDataWithIpcMem
 }
 
 TEST_F(ContextTest, whenCallingSetIPCHandleDataWithIpcOpaqueMemoryDataTypeThenIpcDataIsNotSetInHandleTracking) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     ContextWhiteboxForIpcTesting contextWhitebox(driverHandle.get());
 
@@ -6712,17 +6164,12 @@ TEST_F(ContextTest, whenCallingSetIPCHandleDataWithIpcOpaqueMemoryDataTypeThenIp
     delete handleTracking;
     driverHandle->getIPCHandleMap().clear();
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-    res = contextImp->destroy();
+    ze_result_t res = contextImp->destroy();
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
 TEST_F(ContextTest, whenCallingSetIPCHandleDataWithInvalidIpcHandleTypeThenHandleUnionIsNotSet) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     ContextWhiteboxForIpcTesting contextWhitebox(driverHandle.get());
 
@@ -6782,17 +6229,12 @@ TEST_F(ContextTest, whenCallingSetIPCHandleDataWithInvalidIpcHandleTypeThenHandl
     delete handleIterator->second;
     driverHandle->getIPCHandleMap().clear();
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-    res = contextImp->destroy();
+    ze_result_t res = contextImp->destroy();
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
 TEST_F(ContextTest, whenCallingSetIPCHandleDataWithNtHandleTypeThenHandleUnionIsSetCorrectly) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     ContextWhiteboxForIpcTesting contextWhitebox(driverHandle.get());
 
@@ -6873,17 +6315,12 @@ TEST_F(ContextTest, whenCallingSetIPCHandleDataWithNtHandleTypeThenHandleUnionIs
     delete handleTracking;
     driverHandle->getIPCHandleMap().clear();
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-    res = contextImp->destroy();
+    ze_result_t res = contextImp->destroy();
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
 TEST_F(ContextTest, whenCallingGetFdFromIpcHandleWithOpaqueFdHandleThenCorrectHandleIsReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     ::L0::Context contextWhitebox{driverHandle.get()};
 
@@ -6912,7 +6349,7 @@ TEST_F(ContextTest, whenCallingGetFdFromIpcHandleWithOpaqueFdHandleThenCorrectHa
 
     // Call getFdFromIpcHandle
     uint64_t returnedHandle = 0;
-    res = contextWhitebox.getFdFromIpcHandle(ipcHandle, &returnedHandle);
+    ze_result_t res = contextWhitebox.getFdFromIpcHandle(ipcHandle, &returnedHandle);
 
     // Verify success and correct handle returned (should return the key, which is testFd)
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -6921,17 +6358,12 @@ TEST_F(ContextTest, whenCallingGetFdFromIpcHandleWithOpaqueFdHandleThenCorrectHa
     delete handleTracking;
     driverHandle->getIPCHandleMap().clear();
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
     res = contextImp->destroy();
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
 TEST_F(ContextTest, whenCallingGetFdFromIpcHandleWithNonOpaqueHandleThenCorrectFdIsReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     ::L0::Context contextWhitebox(driverHandle.get());
 
@@ -6959,7 +6391,7 @@ TEST_F(ContextTest, whenCallingGetFdFromIpcHandleWithNonOpaqueHandleThenCorrectF
 
     // Call getFdFromIpcHandle
     uint64_t returnedHandle = 0;
-    res = contextWhitebox.getFdFromIpcHandle(ipcHandle, &returnedHandle);
+    ze_result_t res = contextWhitebox.getFdFromIpcHandle(ipcHandle, &returnedHandle);
 
     // Verify success and correct handle returned
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -6968,17 +6400,12 @@ TEST_F(ContextTest, whenCallingGetFdFromIpcHandleWithNonOpaqueHandleThenCorrectF
     delete handleTracking;
     driverHandle->getIPCHandleMap().clear();
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
     res = contextImp->destroy();
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
 TEST_F(ContextTest, whenCallingGetFdFromIpcHandleWithOpaqueNtHandleThenErrorIsReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     ::L0::Context contextWhitebox(driverHandle.get());
 
@@ -6993,22 +6420,17 @@ TEST_F(ContextTest, whenCallingGetFdFromIpcHandleWithOpaqueNtHandleThenErrorIsRe
 
     // Call getFdFromIpcHandle
     uint64_t returnedHandle = 0;
-    res = contextWhitebox.getFdFromIpcHandle(ipcHandle, &returnedHandle);
+    ze_result_t res = contextWhitebox.getFdFromIpcHandle(ipcHandle, &returnedHandle);
 
     // Should return error since NT handle is not supported for fd extraction
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, res);
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
     res = contextImp->destroy();
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
 TEST_F(ContextTest, whenCallingGetFdFromIpcHandleWithInvalidHandleNotInMapThenErrorIsReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     ::L0::Context contextWhitebox(driverHandle.get());
 
@@ -7023,22 +6445,17 @@ TEST_F(ContextTest, whenCallingGetFdFromIpcHandleWithInvalidHandleNotInMapThenEr
 
     // Call getFdFromIpcHandle
     uint64_t returnedHandle = 0;
-    res = contextWhitebox.getFdFromIpcHandle(ipcHandle, &returnedHandle);
+    ze_result_t res = contextWhitebox.getFdFromIpcHandle(ipcHandle, &returnedHandle);
 
     // Should return error since handle is not found in map
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, res);
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
     res = contextImp->destroy();
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
 TEST_F(ContextTest, whenCallingGetFdFromIpcHandleWithNonOpaqueHandleNotInMapThenErrorIsReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     ::L0::Context contextWhitebox(driverHandle.get());
 
@@ -7053,24 +6470,17 @@ TEST_F(ContextTest, whenCallingGetFdFromIpcHandleWithNonOpaqueHandleNotInMapThen
 
     // Call getFdFromIpcHandle
     uint64_t returnedHandle = 0;
-    res = contextWhitebox.getFdFromIpcHandle(ipcHandle, &returnedHandle);
+    ze_result_t res = contextWhitebox.getFdFromIpcHandle(ipcHandle, &returnedHandle);
 
     // Should return error since handle is not found in map
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, res);
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
     res = contextImp->destroy();
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
 TEST_F(ContextTest, whenCallingPutIpcMemHandleWithOpaqueIpcHandleThenUnregisterIpcHandleWithServerIsCalled) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     contextImp->settings.useOpaqueHandle = OpaqueHandlingType::pidfd | OpaqueHandlingType::sockets | OpaqueHandlingType::nthandle;
     contextImp->settings.handleType = IpcHandleType::fdHandle;
@@ -7092,7 +6502,7 @@ TEST_F(ContextTest, whenCallingPutIpcMemHandleWithOpaqueIpcHandleThenUnregisterI
     L0::IpcMemoryData *ipcData = reinterpret_cast<L0::IpcMemoryData *>(ipcHandle.data);
     ipcData->handle = testHandle;
 
-    res = contextImp->putIpcMemHandle(ipcHandle);
+    ze_result_t res = contextImp->putIpcMemHandle(ipcHandle);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     {
@@ -7105,13 +6515,7 @@ TEST_F(ContextTest, whenCallingPutIpcMemHandleWithOpaqueIpcHandleThenUnregisterI
 }
 
 TEST_F(ContextTest, whenCallingPutIpcMemHandleWithNonOpaqueIpcHandleThenUnregisterIpcHandleWithServerIsNotCalled) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     contextImp->settings.useOpaqueHandle = OpaqueHandlingType::none;
 
@@ -7132,7 +6536,7 @@ TEST_F(ContextTest, whenCallingPutIpcMemHandleWithNonOpaqueIpcHandleThenUnregist
     L0::IpcMemoryData *ipcData = reinterpret_cast<L0::IpcMemoryData *>(ipcHandle.data);
     ipcData->handle = testHandle;
 
-    res = contextImp->putIpcMemHandle(ipcHandle);
+    ze_result_t res = contextImp->putIpcMemHandle(ipcHandle);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     {
@@ -7145,13 +6549,7 @@ TEST_F(ContextTest, whenCallingPutIpcMemHandleWithNonOpaqueIpcHandleThenUnregist
 }
 
 TEST_F(ContextTest, givenSocketHandleSharingSupportedWhenUnregisterIpcHandleWithServerCalledThenDriverHandleMethodIsCalled) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     contextImp->settings.useOpaqueHandle = OpaqueHandlingType::sockets;
     contextImp->settings.handleType = IpcHandleType::fdHandle;
@@ -7160,18 +6558,12 @@ TEST_F(ContextTest, givenSocketHandleSharingSupportedWhenUnregisterIpcHandleWith
 
     contextImp->unregisterIpcHandleWithServer(12345);
 
-    res = contextImp->destroy();
+    ze_result_t res = contextImp->destroy();
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
 TEST_F(ContextTest, givenSocketHandleSharingNotSupportedWhenUnregisterIpcHandleWithServerCalledThenReturnsImmediately) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     contextImp->settings.useOpaqueHandle = OpaqueHandlingType::none;
 
@@ -7179,18 +6571,12 @@ TEST_F(ContextTest, givenSocketHandleSharingNotSupportedWhenUnregisterIpcHandleW
 
     contextImp->unregisterIpcHandleWithServer(12345);
 
-    res = contextImp->destroy();
+    ze_result_t res = contextImp->destroy();
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
 TEST_F(ContextTest, whenCallingPutIpcMemHandleWithMultipleRefCountThenHandleNotRemovedUntilLastRef) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     contextImp->settings.useOpaqueHandle = OpaqueHandlingType::pidfd | OpaqueHandlingType::sockets | OpaqueHandlingType::nthandle;
     contextImp->settings.handleType = IpcHandleType::fdHandle;
@@ -7212,7 +6598,7 @@ TEST_F(ContextTest, whenCallingPutIpcMemHandleWithMultipleRefCountThenHandleNotR
     L0::IpcMemoryData *ipcData = reinterpret_cast<L0::IpcMemoryData *>(ipcHandle.data);
     ipcData->handle = testHandle;
 
-    res = contextImp->putIpcMemHandle(ipcHandle);
+    ze_result_t res = contextImp->putIpcMemHandle(ipcHandle);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     {
@@ -7751,19 +7137,14 @@ TEST_F(ZexMemFreeRegisterCallbackExtPooledTests, givenPooledAllocationWithCallba
 }
 
 TEST_F(ContextTest, whenSettingVirtualMemAccessAttributeWithChangedFlagsAndMappedAllocationsThenAttributeIsAppliedToMapping) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     // Reserve virtual memory
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -8076,23 +7457,17 @@ TEST_F(ContextTest, givenContextWhenChangingVirtualMemAccessAttributeAndPtrNotIn
 }
 
 TEST_F(ContextTest, givenMappingStartingBeforeRequestedRangeAndAppliedAccessFlagsWhenSettingAccessAttributeThenInvalidArgumentIsReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
     static_cast<NEO::MockMemoryManager *>(driverHandle->getMemoryManager())->appliesVirtualMemoryAccessFlagsResult = true;
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize * 2, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -8173,13 +7548,7 @@ TEST_F(ContextTest, givenInvalidAccessAttributeAndMappedAllocationWhenSettingVir
 }
 
 TEST_F(ContextTest, givenExportedAllocationWithOpaqueIpcHandleWhenCallingFreeMemThenUnregisterIpcHandleWithServerIsCalled) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     contextImp->settings.useOpaqueHandle = OpaqueHandlingType::pidfd | OpaqueHandlingType::sockets | OpaqueHandlingType::nthandle;
     contextImp->settings.handleType = IpcHandleType::fdHandle;
@@ -8190,7 +7559,7 @@ TEST_F(ContextTest, givenExportedAllocationWithOpaqueIpcHandleWhenCallingFreeMem
 
     ze_device_mem_alloc_desc_t deviceDesc = {};
     deviceDesc.stype = ZE_STRUCTURE_TYPE_DEVICE_MEM_ALLOC_DESC;
-    res = contextImp->allocDeviceMem(device->toHandle(), &deviceDesc, size, alignment, &ptr);
+    ze_result_t res = contextImp->allocDeviceMem(device->toHandle(), &deviceDesc, size, alignment, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     EXPECT_NE(nullptr, ptr);
 
@@ -8219,13 +7588,7 @@ TEST_F(ContextTest, givenExportedAllocationWithOpaqueIpcHandleWhenCallingFreeMem
 }
 
 TEST_F(ContextTest, givenExportedAllocationWithNonOpaqueIpcHandleWhenCallingFreeMemThenUnregisterIpcHandleWithServerIsNotCalled) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     contextImp->settings.useOpaqueHandle = OpaqueHandlingType::none;
     contextImp->settings.handleType = IpcHandleType::maxHandle;
@@ -8236,7 +7599,7 @@ TEST_F(ContextTest, givenExportedAllocationWithNonOpaqueIpcHandleWhenCallingFree
 
     ze_device_mem_alloc_desc_t deviceDesc = {};
     deviceDesc.stype = ZE_STRUCTURE_TYPE_DEVICE_MEM_ALLOC_DESC;
-    res = contextImp->allocDeviceMem(device->toHandle(), &deviceDesc, size, alignment, &ptr);
+    ze_result_t res = contextImp->allocDeviceMem(device->toHandle(), &deviceDesc, size, alignment, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     EXPECT_NE(nullptr, ptr);
 
@@ -8265,13 +7628,7 @@ TEST_F(ContextTest, givenExportedAllocationWithNonOpaqueIpcHandleWhenCallingFree
 }
 
 TEST_F(ContextTest, givenExportedAllocationWithOpaqueNtHandleWhenCallingFreeMemThenUnregisterIpcHandleWithServerIsNotCalled) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     contextImp->settings.useOpaqueHandle = OpaqueHandlingType::pidfd | OpaqueHandlingType::sockets | OpaqueHandlingType::nthandle;
     contextImp->settings.handleType = IpcHandleType::ntHandle;
@@ -8282,7 +7639,7 @@ TEST_F(ContextTest, givenExportedAllocationWithOpaqueNtHandleWhenCallingFreeMemT
 
     ze_device_mem_alloc_desc_t deviceDesc = {};
     deviceDesc.stype = ZE_STRUCTURE_TYPE_DEVICE_MEM_ALLOC_DESC;
-    res = contextImp->allocDeviceMem(device->toHandle(), &deviceDesc, size, alignment, &ptr);
+    ze_result_t res = contextImp->allocDeviceMem(device->toHandle(), &deviceDesc, size, alignment, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     EXPECT_NE(nullptr, ptr);
 
@@ -8354,13 +7711,7 @@ TEST_F(ContextTest, whenCallingNormalizeIPCHandleWithNtHandleTypeThenReturnsRese
 }
 
 TEST_F(ContextTest, givenExportedAllocationWithIpcHandleAndNullUsmPoolWhenCallingFreeMemThenHandleIsRemovedFromMap) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     contextImp->settings.useOpaqueHandle = OpaqueHandlingType::pidfd | OpaqueHandlingType::sockets | OpaqueHandlingType::nthandle;
     contextImp->settings.handleType = IpcHandleType::fdHandle;
@@ -8371,7 +7722,7 @@ TEST_F(ContextTest, givenExportedAllocationWithIpcHandleAndNullUsmPoolWhenCallin
 
     ze_device_mem_alloc_desc_t deviceDesc = {};
     deviceDesc.stype = ZE_STRUCTURE_TYPE_DEVICE_MEM_ALLOC_DESC;
-    res = contextImp->allocDeviceMem(device->toHandle(), &deviceDesc, size, alignment, &ptr);
+    ze_result_t res = contextImp->allocDeviceMem(device->toHandle(), &deviceDesc, size, alignment, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     EXPECT_NE(nullptr, ptr);
 
@@ -8403,13 +7754,7 @@ TEST_F(ContextTest, givenExportedAllocationWithIpcHandleAndNullUsmPoolWhenCallin
 }
 
 TEST_F(ContextTest, whenCallingPutIpcMemHandleWithNonSocketsOpaqueHandleThenUnregisterIsNotCalled) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     // Set to use pidfd instead of sockets
     contextImp->settings.useOpaqueHandle = OpaqueHandlingType::pidfd;
@@ -8432,7 +7777,7 @@ TEST_F(ContextTest, whenCallingPutIpcMemHandleWithNonSocketsOpaqueHandleThenUnre
     L0::IpcMemoryData *ipcData = reinterpret_cast<L0::IpcMemoryData *>(ipcHandle.data);
     ipcData->handle = testHandle;
 
-    res = contextImp->putIpcMemHandle(ipcHandle);
+    ze_result_t res = contextImp->putIpcMemHandle(ipcHandle);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     // Verify the handle was removed from the map (refcnt was 1, so it should be deleted)
@@ -8446,11 +7791,7 @@ TEST_F(ContextTest, whenCallingPutIpcMemHandleWithNonSocketsOpaqueHandleThenUnre
 }
 
 TEST_F(ContextTest, whenCallingSetIPCHandleDataWithUsmPoolThenPoolOffsetIsSet) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     ContextWhiteboxForIpcTesting contextWhitebox(driverHandle.get());
 
@@ -8493,17 +7834,12 @@ TEST_F(ContextTest, whenCallingSetIPCHandleDataWithUsmPoolThenPoolOffsetIsSet) {
     }
     driverHandle->getIPCHandleMap().clear();
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-    res = contextImp->destroy();
+    ze_result_t res = contextImp->destroy();
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
 TEST_F(ContextTest, whenCallingSetIPCHandleDataWithExistingHandleInMapThenRefCountIsIncremented) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     ContextWhiteboxForIpcTesting contextWhitebox(driverHandle.get());
 
@@ -8548,8 +7884,7 @@ TEST_F(ContextTest, whenCallingSetIPCHandleDataWithExistingHandleInMapThenRefCou
         ipcHandleMap.clear();
     }
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-    res = contextImp->destroy();
+    ze_result_t res = contextImp->destroy();
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
@@ -8598,17 +7933,11 @@ TEST_F(ContextTest, givenIpcHandleTrackingOfPooledAllocationWhenCallingFreeMemTh
     debugManager.flags.EnableDeviceUsmAllocationPool.set(1);
     debugManager.flags.EnableUsmAllocationPoolManager.set(1);
 
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     void *ptr = nullptr;
     ze_device_mem_alloc_desc_t deviceDesc = {ZE_STRUCTURE_TYPE_DEVICE_MEM_ALLOC_DESC};
-    res = contextImp->allocDeviceMem(device->toHandle(), &deviceDesc, 4096u, 4096u, &ptr);
+    ze_result_t res = contextImp->allocDeviceMem(device->toHandle(), &deviceDesc, 4096u, 4096u, &ptr);
     ASSERT_EQ(ZE_RESULT_SUCCESS, res);
 
     auto allocData = driverHandle->getSvmAllocsManager()->getSVMAlloc(ptr);
@@ -8638,13 +7967,7 @@ TEST_F(ContextTest, givenIpcHandleTrackingOfPooledAllocationWhenCallingFreeMemTh
 }
 
 TEST_F(ContextTest, whenCallingPutIpcMemHandleWithNtHandleTypeThenUnregisterIsNotCalled) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     // Set to use sockets but with ntHandle type (not fdHandle)
     contextImp->settings.useOpaqueHandle = OpaqueHandlingType::sockets;
@@ -8667,7 +7990,7 @@ TEST_F(ContextTest, whenCallingPutIpcMemHandleWithNtHandleTypeThenUnregisterIsNo
     L0::IpcMemoryData *ipcData = reinterpret_cast<L0::IpcMemoryData *>(ipcHandle.data);
     ipcData->handle = testHandle;
 
-    res = contextImp->putIpcMemHandle(ipcHandle);
+    ze_result_t res = contextImp->putIpcMemHandle(ipcHandle);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     // Verify the handle was removed from the map (refcnt was 1)
@@ -8681,13 +8004,7 @@ TEST_F(ContextTest, whenCallingPutIpcMemHandleWithNtHandleTypeThenUnregisterIsNo
 }
 
 TEST_F(ContextIpcSocketTest, givenExportedAllocationWithIpcHandleAndSocketsAndFdHandleWhenCallingFreeMemThenUnregisterIsCalled) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     contextImp->settings.useOpaqueHandle = OpaqueHandlingType::sockets;
     contextImp->settings.handleType = IpcHandleType::fdHandle;
@@ -8698,7 +8015,7 @@ TEST_F(ContextIpcSocketTest, givenExportedAllocationWithIpcHandleAndSocketsAndFd
 
     ze_device_mem_alloc_desc_t deviceDesc = {};
     deviceDesc.stype = ZE_STRUCTURE_TYPE_DEVICE_MEM_ALLOC_DESC;
-    res = contextImp->allocDeviceMem(device->toHandle(), &deviceDesc, size, alignment, &ptr);
+    ze_result_t res = contextImp->allocDeviceMem(device->toHandle(), &deviceDesc, size, alignment, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     EXPECT_NE(nullptr, ptr);
 
@@ -8733,13 +8050,7 @@ TEST_F(ContextIpcSocketTest, givenExportedAllocationWithIpcHandleAndSocketsAndFd
 }
 
 TEST_F(ContextIpcSocketTest, whenCallingPutIpcMemHandleWithExactlySocketsOpaqueHandleAndFdTypeThenUnregisterIsCalled) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     contextImp->settings.useOpaqueHandle = OpaqueHandlingType::sockets;
     contextImp->settings.handleType = IpcHandleType::fdHandle;
@@ -8765,7 +8076,7 @@ TEST_F(ContextIpcSocketTest, whenCallingPutIpcMemHandleWithExactlySocketsOpaqueH
     L0::IpcMemoryData *ipcData = reinterpret_cast<L0::IpcMemoryData *>(ipcHandle.data);
     ipcData->handle = testHandle;
 
-    res = contextImp->putIpcMemHandle(ipcHandle);
+    ze_result_t res = contextImp->putIpcMemHandle(ipcHandle);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     {
@@ -8780,13 +8091,7 @@ TEST_F(ContextIpcSocketTest, whenCallingPutIpcMemHandleWithExactlySocketsOpaqueH
 }
 
 TEST_F(ContextIpcSocketTest, whenCallingSetIPCHandleDataWithSocketsAndFdHandleThenServerRegistrationIsAttempted) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     contextImp->settings.useOpaqueHandle = OpaqueHandlingType::sockets;
     contextImp->settings.handleType = IpcHandleType::fdHandle;
@@ -8805,7 +8110,7 @@ TEST_F(ContextIpcSocketTest, whenCallingSetIPCHandleDataWithSocketsAndFdHandleTh
 
     driverHandle->initializeIpcSocketServer();
 
-    res = contextImp->allocDeviceMem(device->toHandle(), &deviceDesc, size, alignment, &ptr);
+    ze_result_t res = contextImp->allocDeviceMem(device->toHandle(), &deviceDesc, size, alignment, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     EXPECT_NE(nullptr, ptr);
 
@@ -8823,13 +8128,7 @@ TEST_F(ContextIpcSocketTest, whenCallingSetIPCHandleDataWithSocketsAndFdHandleTh
 }
 
 TEST_F(ContextTest, whenCallingSetIPCHandleDataWithSocketsButNtHandleThenServerRegistrationIsNotAttempted) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     // Set conditions to make line 300 condition FALSE (sockets but not fdHandle)
     contextImp->settings.useOpaqueHandle = OpaqueHandlingType::sockets;
@@ -8848,7 +8147,7 @@ TEST_F(ContextTest, whenCallingSetIPCHandleDataWithSocketsButNtHandleThenServerR
     deviceDesc.stype = ZE_STRUCTURE_TYPE_DEVICE_MEM_ALLOC_DESC;
     deviceDesc.pNext = &externalMemoryExportDesc;
 
-    res = contextImp->allocDeviceMem(device->toHandle(), &deviceDesc, size, alignment, &ptr);
+    ze_result_t res = contextImp->allocDeviceMem(device->toHandle(), &deviceDesc, size, alignment, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     EXPECT_NE(nullptr, ptr);
 
@@ -8866,13 +8165,7 @@ TEST_F(ContextTest, whenCallingSetIPCHandleDataWithSocketsButNtHandleThenServerR
 }
 
 TEST_F(ContextTest, givenExportedAllocationWithSocketsOpaqueHandleButNtHandleTypeWhenCallingFreeMemThenUnregisterIsNotCalled) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     // Set sockets but with ntHandle (not fdHandle) - this makes second part of condition false
     contextImp->settings.useOpaqueHandle = OpaqueHandlingType::sockets;
@@ -8884,7 +8177,7 @@ TEST_F(ContextTest, givenExportedAllocationWithSocketsOpaqueHandleButNtHandleTyp
 
     ze_device_mem_alloc_desc_t deviceDesc = {};
     deviceDesc.stype = ZE_STRUCTURE_TYPE_DEVICE_MEM_ALLOC_DESC;
-    res = contextImp->allocDeviceMem(device->toHandle(), &deviceDesc, size, alignment, &ptr);
+    ze_result_t res = contextImp->allocDeviceMem(device->toHandle(), &deviceDesc, size, alignment, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     EXPECT_NE(nullptr, ptr);
 
@@ -8916,11 +8209,7 @@ TEST_F(ContextTest, givenExportedAllocationWithSocketsOpaqueHandleButNtHandleTyp
 }
 
 TEST_F(ContextIpcSocketTest, whenCallingSetIPCHandleDataWithOpaqueSocketHandleThenSocketServerIsInitializedAndHandleIsRegistered) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     ContextWhiteboxForIpcTesting contextWhitebox(driverHandle.get());
     // Enable socket-based opaque handles
@@ -8954,17 +8243,12 @@ TEST_F(ContextIpcSocketTest, whenCallingSetIPCHandleDataWithOpaqueSocketHandleTh
     }
     driverHandle->getIPCHandleMap().clear();
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-    res = contextImp->destroy();
+    ze_result_t res = contextImp->destroy();
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
 TEST_F(ContextTest, whenCallingSetIPCHandleDataWithOpaqueSocketHandleDisabledThenSocketServerIsNotInitialized) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     ContextWhiteboxForIpcTesting contextWhitebox(driverHandle.get());
     // Disable opaque handles - this should skip the socket server initialization
@@ -8998,17 +8282,12 @@ TEST_F(ContextTest, whenCallingSetIPCHandleDataWithOpaqueSocketHandleDisabledThe
     }
     driverHandle->getIPCHandleMap().clear();
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-    res = contextImp->destroy();
+    ze_result_t res = contextImp->destroy();
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
 TEST_F(ContextIpcSocketTest, whenCallingSetIPCHandleDataWithOpaqueNtHandleThenSocketServerIsNotInitialized) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     ContextWhiteboxForIpcTesting contextWhitebox(driverHandle.get());
     // Enable socket-based opaque handles
@@ -9042,17 +8321,12 @@ TEST_F(ContextIpcSocketTest, whenCallingSetIPCHandleDataWithOpaqueNtHandleThenSo
     }
     driverHandle->getIPCHandleMap().clear();
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-    res = contextImp->destroy();
+    ze_result_t res = contextImp->destroy();
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
 TEST_F(ContextIpcSocketTest, whenCallingSetIPCHandleDataWithOpaqueHandleAndSocketsEnabledThenSocketCodePathIsTriggered) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     ContextWhiteboxForIpcTesting contextWhitebox(driverHandle.get());
 
@@ -9081,19 +8355,12 @@ TEST_F(ContextIpcSocketTest, whenCallingSetIPCHandleDataWithOpaqueHandleAndSocke
     delete handleIterator->second;
     driverHandle->getIPCHandleMap().clear();
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-    res = contextImp->destroy();
+    ze_result_t res = contextImp->destroy();
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
 TEST_F(ContextTest, whenCallingPutIpcMemHandleWithReservedHandleDataThenCloseInternalHandleWithReservedDataIsCalled) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     contextImp->settings.useOpaqueHandle = OpaqueHandlingType::none;
     contextImp->settings.handleType = IpcHandleType::fdHandle;
@@ -9120,7 +8387,7 @@ TEST_F(ContextTest, whenCallingPutIpcMemHandleWithReservedHandleDataThenCloseInt
     L0::IpcMemoryData *ipcData = reinterpret_cast<L0::IpcMemoryData *>(ipcHandle.data);
     ipcData->handle = testHandle;
 
-    res = contextImp->putIpcMemHandle(ipcHandle);
+    ze_result_t res = contextImp->putIpcMemHandle(ipcHandle);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     {
@@ -9133,13 +8400,7 @@ TEST_F(ContextTest, whenCallingPutIpcMemHandleWithReservedHandleDataThenCloseInt
 }
 
 TEST_F(ContextTest, whenCallingPutIpcMemHandleWithReservedHandleDataAndMultipleRefCountsThenReservedDataOnlyUsedOnLastRef) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     contextImp->settings.useOpaqueHandle = OpaqueHandlingType::none;
     contextImp->settings.handleType = IpcHandleType::fdHandle;
@@ -9167,7 +8428,7 @@ TEST_F(ContextTest, whenCallingPutIpcMemHandleWithReservedHandleDataAndMultipleR
     ipcData->handle = testHandle;
 
     // First putIpcMemHandle - should decrement refcount but not close handle
-    res = contextImp->putIpcMemHandle(ipcHandle);
+    ze_result_t res = contextImp->putIpcMemHandle(ipcHandle);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     {
@@ -9192,13 +8453,7 @@ TEST_F(ContextTest, whenCallingPutIpcMemHandleWithReservedHandleDataAndMultipleR
 }
 
 TEST_F(ContextTest, whenCallingSetIPCHandleDataWithHasReservedDataTrueThenHandleTrackingHasReservedDataIsSet) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     contextImp->settings.useOpaqueHandle = OpaqueHandlingType::pidfd;
     contextImp->settings.handleType = IpcHandleType::fdHandle;
@@ -9227,18 +8482,12 @@ TEST_F(ContextTest, whenCallingSetIPCHandleDataWithHasReservedDataTrueThenHandle
     delete handleIterator->second;
     driverHandle->getIPCHandleMap().clear();
 
-    res = contextImp->destroy();
+    ze_result_t res = contextImp->destroy();
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
 TEST_F(ContextTest, whenCallingSetIPCHandleDataWithHasReservedDataFalseThenHandleTrackingHasReservedDataIsNotSet) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     contextImp->settings.useOpaqueHandle = OpaqueHandlingType::none;
     contextImp->settings.handleType = IpcHandleType::fdHandle;
@@ -9266,18 +8515,12 @@ TEST_F(ContextTest, whenCallingSetIPCHandleDataWithHasReservedDataFalseThenHandl
     delete handleIterator->second;
     driverHandle->getIPCHandleMap().clear();
 
-    res = contextImp->destroy();
+    ze_result_t res = contextImp->destroy();
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
 TEST_F(ContextTest, whenCallingPutIpcMemHandleWithReservedHandleDataThenHandleTrackingContainsReservedDataAndIsCleared) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     contextImp->settings.useOpaqueHandle = OpaqueHandlingType::none;
     contextImp->settings.handleType = IpcHandleType::fdHandle;
@@ -9315,7 +8558,7 @@ TEST_F(ContextTest, whenCallingPutIpcMemHandleWithReservedHandleDataThenHandleTr
     L0::IpcMemoryData *ipcData = reinterpret_cast<L0::IpcMemoryData *>(ipcHandle.data);
     ipcData->handle = testHandle;
 
-    res = contextImp->putIpcMemHandle(ipcHandle);
+    ze_result_t res = contextImp->putIpcMemHandle(ipcHandle);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     // Verify that closeInternalHandleWithReservedData was called and handle was removed from map
@@ -9329,13 +8572,7 @@ TEST_F(ContextTest, whenCallingPutIpcMemHandleWithReservedHandleDataThenHandleTr
 }
 
 TEST_F(ContextTest, whenCallingPutIpcMemHandleWithoutReservedHandleDataThenHandleTrackingReflectsNoReservedData) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     contextImp->settings.useOpaqueHandle = OpaqueHandlingType::none;
     contextImp->settings.handleType = IpcHandleType::fdHandle;
@@ -9367,7 +8604,7 @@ TEST_F(ContextTest, whenCallingPutIpcMemHandleWithoutReservedHandleDataThenHandl
     L0::IpcMemoryData *ipcData = reinterpret_cast<L0::IpcMemoryData *>(ipcHandle.data);
     ipcData->handle = testHandle;
 
-    res = contextImp->putIpcMemHandle(ipcHandle);
+    ze_result_t res = contextImp->putIpcMemHandle(ipcHandle);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     // Verify that closeInternalHandleWithReservedData was called (with nullptr) and handle was removed from map
@@ -9437,15 +8674,12 @@ TEST_F(ContextTest, givenFabricAccessibleIpcHandleTypeInDeviceMemAllocDescWhenGe
 }
 
 TEST_F(ContextTest, givenFabricAccessibleIpcHandleTypeInPhysicalMemDescWhenMappedAndGettingIpcHandleWithNullpNextThenFabricFlagPropagatedAndSuccessReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t contextDesc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-    ze_result_t res = driverHandle->createContext(&contextDesc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
+
     contextImp->settings.enableIpcHandleSharingByDefault = true;
 
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, 4096u, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, 4096u, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     void *ptr = nullptr;
@@ -9496,20 +8730,14 @@ TEST_F(ContextTest, givenFabricAccessibleIpcHandleTypeInPhysicalMemDescWhenMappe
 }
 
 TEST_F(ContextTest, whenCallingGetIpcMemHandleWithDevicePhysicalMemoryHandleThenSuccessIsReturnedAndAllocationIsUsed) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     contextImp->settings.enableIpcHandleSharingByDefault = true;
     contextImp->settings.useOpaqueHandle = OpaqueHandlingType::none;
 
     size_t size = 1024;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     auto reserveMemoryManager = std::make_unique<ReserveMemoryManagerMock>(*neoDevice->executionEnvironment);
@@ -9544,20 +8772,14 @@ TEST_F(ContextTest, whenCallingGetIpcMemHandleWithDevicePhysicalMemoryHandleThen
 }
 
 TEST_F(ContextTest, whenCallingGetIpcMemHandleWithHostPhysicalMemoryHandleThenSuccessIsReturnedAndAllocationIsUsed) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    Context *contextImp = createTestContext(driverHandle.get());
 
     contextImp->settings.enableIpcHandleSharingByDefault = true;
     contextImp->settings.useOpaqueHandle = OpaqueHandlingType::none;
 
     size_t size = 1024;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     auto reserveMemoryManager = std::make_unique<ReserveMemoryManagerMock>(*neoDevice->executionEnvironment);
@@ -9668,11 +8890,7 @@ TEST_F(ContextTest, whenGettingIpcHandleForReservedHostMemoryWithPhysicalOffsetT
 }
 
 TEST_F(ContextTest, whenCallingSetIPCHandleDataWithPhysicalOffsetAndNoPoolThenPoolOffsetIsSetToPhysicalOffset) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     ContextWhiteboxForIpcTesting contextWhitebox(driverHandle.get());
 
@@ -9702,24 +8920,20 @@ TEST_F(ContextTest, whenCallingSetIPCHandleDataWithPhysicalOffsetAndNoPoolThenPo
     delete handleIterator->second;
     driverHandle->getIPCHandleMap().clear();
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-    res = contextImp->destroy();
+    ze_result_t res = contextImp->destroy();
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
 TEST_F(ContextTest, givenMultipleContiguousMappingsWhenUnmapFullRangeThenAllUnmappedAndSuccess) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
+
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize * 3, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -9762,18 +8976,15 @@ TEST_F(ContextTest, givenMultipleContiguousMappingsWhenUnmapFullRangeThenAllUnma
 }
 
 TEST_F(ContextTest, givenHoleAmidMappingsWhenUnmapRangeThenContainedExtentsRemovedAndSuccess) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
+
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize * 3, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -9808,18 +9019,15 @@ TEST_F(ContextTest, givenHoleAmidMappingsWhenUnmapRangeThenContainedExtentsRemov
 }
 
 TEST_F(ContextTest, givenEndBoundaryCutWhenUnmapPartialExtentThenStraddlerSkippedAndSuccess) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
+
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize * 2, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -9851,18 +9059,15 @@ TEST_F(ContextTest, givenEndBoundaryCutWhenUnmapPartialExtentThenStraddlerSkippe
 }
 
 TEST_F(ContextTest, givenStartBoundaryCutWhenUnmapInteriorThenStraddlerSkippedAndSuccess) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
+
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize * 2, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -9892,18 +9097,15 @@ TEST_F(ContextTest, givenStartBoundaryCutWhenUnmapInteriorThenStraddlerSkippedAn
 }
 
 TEST_F(ContextTest, givenRangeWithNoMappingsWhenUnmapThenNoOpSuccess) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
+
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize * 2, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -9916,18 +9118,15 @@ TEST_F(ContextTest, givenRangeWithNoMappingsWhenUnmapThenNoOpSuccess) {
 }
 
 TEST_F(ContextTest, givenMisalignedPtrWhenUnmapThenUnsupportedAlignmentReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
+
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -9953,18 +9152,15 @@ TEST_F(ContextTest, givenMisalignedPtrWhenUnmapThenUnsupportedAlignmentReturned)
 }
 
 TEST_F(ContextTest, givenZeroSizeWhenUnmapThenUnsupportedSizeReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
+
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -9977,18 +9173,15 @@ TEST_F(ContextTest, givenZeroSizeWhenUnmapThenUnsupportedSizeReturned) {
 }
 
 TEST_F(ContextTest, givenMisalignedPtrWhenMapThenUnsupportedAlignmentReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
+
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -10010,18 +9203,15 @@ TEST_F(ContextTest, givenMisalignedPtrWhenMapThenUnsupportedAlignmentReturned) {
 }
 
 TEST_F(ContextTest, givenZeroSizeWhenMapThenUnsupportedSizeReturned) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
+
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
     void *pStart = 0x0;
     size_t size = 4096u;
     void *ptr = nullptr;
     size_t pagesize = 0u;
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->reserveVirtualMem(pStart, pagesize, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
@@ -10042,17 +9232,11 @@ TEST_F(ContextTest, givenZeroSizeWhenMapThenUnsupportedSizeReturned) {
 }
 
 TEST_F(ContextTest, givenMultipleMappingsWhenIoctlFailsThenAllTeardownsAttemptedAndUnknownReturned) {
-    ze_context_handle_t hContext;
     std::unique_ptr<MockMemoryManager> mockMemManager;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
-
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
 
     auto memManager = driverHandle->getMemoryManager();
     mockMemManager = std::make_unique<MockMemoryManager>();
@@ -10063,7 +9247,7 @@ TEST_F(ContextTest, givenMultipleMappingsWhenIoctlFailsThenAllTeardownsAttempted
     void *ptr = nullptr;
     size_t pagesize = 0u;
 
-    res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     res = contextImp->reserveVirtualMem(pStart, pagesize * 2, &ptr);
@@ -10113,20 +9297,14 @@ TEST_F(ContextTest, givenMultipleMappingsWhenIoctlFailsThenAllTeardownsAttempted
 }
 
 TEST_F(ContextTest, givenTwoContiguousReservationsWithMappingEachWhenUnmapFullSpanThenBothClearedAndSuccess) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-
     size_t pagesize = 0u;
 
-    res = contextImp->queryVirtualMemPageSize(device, 4096u, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, 4096u, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     ze_physical_mem_desc_t descMem = {ZE_STRUCTURE_TYPE_PHYSICAL_MEM_DESC, nullptr, ZE_PHYSICAL_MEM_FLAG_ALLOCATE_ON_DEVICE, pagesize};
@@ -10237,20 +9415,14 @@ TEST_F(ContextTest, givenTwoContiguousReservationsWithMappingEachWhenUnmapFullSp
 }
 
 TEST_F(ContextTest, givenPrecedingNonOverlappingReservationWhenUnmapThenContainingReservationUnmappedAndSuccess) {
-    ze_context_handle_t hContext;
-    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
-
-    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    Context *contextImp = createTestContext(driverHandle.get());
 
     device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
         std::make_unique<NEO::MockMemoryOperations>();
 
-    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
-
     size_t pagesize = 0u;
 
-    res = contextImp->queryVirtualMemPageSize(device, 4096u, &pagesize);
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, 4096u, &pagesize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     ze_physical_mem_desc_t descMem = {ZE_STRUCTURE_TYPE_PHYSICAL_MEM_DESC, nullptr, ZE_PHYSICAL_MEM_FLAG_ALLOCATE_ON_DEVICE, pagesize};
