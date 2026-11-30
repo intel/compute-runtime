@@ -1328,16 +1328,11 @@ void SVMAllocsManager::initUsmSharedAllocationsCache(Device &device) {
 }
 
 void SVMAllocsManager::initUsmAllocationsCaches(Device &device) {
-    this->initUsmAllocationsCaches(device, true);
-}
-
-void SVMAllocsManager::initUsmAllocationsCaches(Device &device, bool enabledByDefault) {
     const auto &hwInfo = device.getHardwareInfo();
     const bool debuggerEnabled = nullptr != device.getDebugger();
     const bool isHwModeSelected = NEO::DeviceFactory::isHwModeSelected();
     const bool requireUpdatingAllocsForIndirectAccess = debugManager.flags.SetCommandStreamReceiver.get() > 0;
-    bool usmDeviceAllocationsCacheEnabled = enabledByDefault &&
-                                            NEO::ApiSpecificConfig::isDeviceAllocationCacheEnabled() &&
+    bool usmDeviceAllocationsCacheEnabled = NEO::ApiSpecificConfig::isDeviceAllocationCacheEnabled() &&
                                             device.getProductHelper().isDeviceUsmAllocationReuseSupported() &&
                                             !debuggerEnabled &&
                                             isHwModeSelected;
@@ -1350,8 +1345,7 @@ void SVMAllocsManager::initUsmAllocationsCaches(Device &device, bool enabledByDe
         this->usmDeviceAllocationsCache->requireUpdatingAllocsForIndirectAccess = requireUpdatingAllocsForIndirectAccess;
     }
 
-    bool usmHostAllocationsCacheEnabled = enabledByDefault &&
-                                          NEO::ApiSpecificConfig::isHostAllocationCacheEnabled() &&
+    bool usmHostAllocationsCacheEnabled = NEO::ApiSpecificConfig::isHostAllocationCacheEnabled() &&
                                           device.getProductHelper().isHostUsmAllocationReuseSupported() &&
                                           !debuggerEnabled &&
                                           isHwModeSelected;
@@ -1364,8 +1358,7 @@ void SVMAllocsManager::initUsmAllocationsCaches(Device &device, bool enabledByDe
         this->usmHostAllocationsCache->requireUpdatingAllocsForIndirectAccess = requireUpdatingAllocsForIndirectAccess;
     }
 
-    bool usmSharedAllocationsCacheEnabled = enabledByDefault &&
-                                            hwInfo.caps.sharedUsmAllocationReuseSupported &&
+    bool usmSharedAllocationsCacheEnabled = hwInfo.caps.sharedUsmAllocationReuseSupported &&
                                             !debuggerEnabled &&
                                             isHwModeSelected;
     if (debugManager.flags.ExperimentalEnableSharedAllocationCache.get() != -1) {

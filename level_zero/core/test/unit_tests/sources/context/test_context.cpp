@@ -52,6 +52,15 @@ namespace ult {
 
 using MultiDeviceContextTests = Test<MultiDeviceWithFabricFixture>;
 
+struct MultiDeviceWithFabricWithoutDeviceUsmReuseFixture : public MultiDeviceWithFabricFixture {
+    void setUp() {
+        NEO::debugManager.flags.ExperimentalEnableDeviceAllocationCache.set(0);
+        MultiDeviceWithFabricFixture::setUp();
+    }
+};
+
+using MultiDeviceContextWithoutDeviceUsmReuseTests = Test<MultiDeviceWithFabricWithoutDeviceUsmReuseFixture>;
+
 TEST_F(MultiDeviceContextTests, givenIpcHandleTrackedOnGpuAllocationOfOtherRootDeviceWhenUnmappingPhysicalHostMemoryThenTrackingIsReleased) {
     ze_context_handle_t hContext;
     ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
@@ -336,7 +345,7 @@ TEST_F(MultiDeviceContextTests,
     EXPECT_EQ(0u, driverHandle->sharedMakeResidentAllocations.count(ptr));
 }
 
-TEST_F(MultiDeviceContextTests,
+TEST_F(MultiDeviceContextWithoutDeviceUsmReuseTests,
        givenDeviceMemoryOfRootDeviceWhenMakeMemoryResidentCalledOnPeerRootDeviceAndThenOnItsSubDeviceThenSubDeviceReusesPeerAllocationOfItsRootDevice) {
     DebugManagerStateRestore restorer;
     NEO::debugManager.flags.EnableDeviceUsmAllocationPool.set(0);
@@ -381,7 +390,7 @@ TEST_F(MultiDeviceContextTests,
     EXPECT_EQ(0u, peerSubDevice->peerAllocations.allocations.count(ptr));
 }
 
-TEST_F(MultiDeviceContextTests,
+TEST_F(MultiDeviceContextWithoutDeviceUsmReuseTests,
        givenInteriorPointerOfDeviceMemoryWhenMakeMemoryResidentCalledOnPeerRootDeviceThenOnePeerAllocationIsImportedAtAllocationBase) {
     DebugManagerStateRestore restorer;
     NEO::debugManager.flags.EnableDeviceUsmAllocationPool.set(0);
@@ -437,7 +446,7 @@ TEST_F(MultiDeviceContextTests,
     EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
 }
 
-TEST_F(MultiDeviceContextTests,
+TEST_F(MultiDeviceContextWithoutDeviceUsmReuseTests,
        givenDeviceMemoryOfRootDeviceWhenMakeMemoryResidentCalledOnSubDevicesOfPeerRootDeviceBeforePeerRootDeviceThenAllShareOneImport) {
     DebugManagerStateRestore restorer;
     NEO::debugManager.flags.EnableDeviceUsmAllocationPool.set(0);

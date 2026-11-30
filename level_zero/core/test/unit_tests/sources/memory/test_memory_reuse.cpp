@@ -86,10 +86,10 @@ TEST_F(MultiDeviceReuseTest, givenUsmReuseForcedByDebugKeysWhenInitializingMulti
 
 using MultiDeviceDefaultReuseTest = UsmReuseMemoryTest<-1, -1, 2, true>;
 
-TEST_F(MultiDeviceDefaultReuseTest, givenUsmReuseSupportedAndDebugKeysNotSetWhenInitializingMultiDeviceDriverHandleThenDoNotInitializeUsmReuse) {
-    EXPECT_EQ(nullptr, svmAllocsManager->usmHostAllocationsCache.get());
-    EXPECT_EQ(nullptr, svmAllocsManager->usmDeviceAllocationsCache.get());
-    EXPECT_EQ(nullptr, svmAllocsManager->usmSharedAllocationsCache.get());
+TEST_F(MultiDeviceDefaultReuseTest, givenUsmReuseSupportedAndDebugKeysNotSetWhenInitializingMultiDeviceDriverHandleThenInitializeUsmReuse) {
+    EXPECT_NE(nullptr, svmAllocsManager->usmHostAllocationsCache.get());
+    EXPECT_NE(nullptr, svmAllocsManager->usmDeviceAllocationsCache.get());
+    EXPECT_NE(nullptr, svmAllocsManager->usmSharedAllocationsCache.get());
 }
 
 using SingleDeviceDefaultReuseTest = UsmReuseMemoryTest<-1, -1, 1, true>;

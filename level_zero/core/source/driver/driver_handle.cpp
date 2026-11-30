@@ -360,7 +360,7 @@ ze_result_t DriverHandle::initialize(std::vector<std::unique_ptr<NEO::Device>> n
         return ZE_RESULT_ERROR_UNINITIALIZED;
     }
 
-    this->svmAllocsManager->initUsmAllocationsCaches(*this->devices[0]->getNEODevice(), this->numDevices == 1);
+    this->svmAllocsManager->initUsmAllocationsCaches(*this->devices[0]->getNEODevice());
     if (this->numDevices == 1) {
         this->imageAllocationCache = ImageAllocationCache::create(*this->devices[0]->getNEODevice());
     } else {

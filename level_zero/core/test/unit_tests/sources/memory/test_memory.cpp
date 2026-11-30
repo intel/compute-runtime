@@ -6777,6 +6777,7 @@ TEST(MemoryBitfieldTests, givenDeviceWithValidBitfieldWhenAllocatingSharedMemory
 
 struct AllocHostMemoryTest : public ::testing::Test {
     void SetUp() override {
+        NEO::debugManager.flags.ExperimentalEnableHostAllocationCache.set(0);
         std::vector<std::unique_ptr<NEO::Device>> devices;
         NEO::ExecutionEnvironment *executionEnvironment = new NEO::ExecutionEnvironment();
         executionEnvironment->prepareRootDeviceEnvironments(numRootDevices);
@@ -6804,6 +6805,7 @@ struct AllocHostMemoryTest : public ::testing::Test {
         context->destroy();
     }
 
+    DebugManagerStateRestore restorer;
     std::unique_ptr<Mock<L0::DriverHandle>> driverHandle;
     const uint32_t numRootDevices = 2u;
     L0::Context *context = nullptr;

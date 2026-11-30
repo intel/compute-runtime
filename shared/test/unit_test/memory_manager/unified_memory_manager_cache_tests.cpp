@@ -636,46 +636,6 @@ HWTEST_F(SvmDeviceAllocationCacheTest, givenOclApiSpecificConfigAndProductHelper
     }
 }
 
-HWTEST_F(SvmDeviceAllocationCacheTest, givenUsmReuseSupportedWhenInitializingCachesNotEnabledByDefaultThenNoCacheIsCreated) {
-    auto deviceFactory = std::make_unique<UltDeviceFactory>(1, 1);
-    MockDevice *device = deviceFactory->rootDevices[0];
-    RAIIProductHelperFactory<MockProductHelper> raii(*device->getExecutionEnvironment()->rootDeviceEnvironments[0]);
-    auto &hwInfo = *device->getRootDeviceEnvironmentRef().getMutableHardwareInfo();
-    raii.mockProductHelper->isDeviceUsmAllocationReuseSupportedResult = true;
-    raii.mockProductHelper->isHostUsmAllocationReuseSupportedResult = true;
-    hwInfo.caps.sharedUsmAllocationReuseSupported = true;
-    device->initUsmReuseLimits();
-    device->getMemoryManager()->initUsmReuseLimits();
-
-    auto enabledByDefaultSvmManager = std::make_unique<MockSVMAllocsManager>(device->getMemoryManager());
-    enabledByDefaultSvmManager->initUsmAllocationsCaches(*device, true);
-    EXPECT_NE(nullptr, enabledByDefaultSvmManager->usmDeviceAllocationsCache);
-    EXPECT_NE(nullptr, enabledByDefaultSvmManager->usmHostAllocationsCache);
-    EXPECT_NE(nullptr, enabledByDefaultSvmManager->usmSharedAllocationsCache);
-
-    auto svmManager = std::make_unique<MockSVMAllocsManager>(device->getMemoryManager());
-    svmManager->initUsmAllocationsCaches(*device, false);
-    EXPECT_EQ(nullptr, svmManager->usmDeviceAllocationsCache);
-    EXPECT_EQ(nullptr, svmManager->usmHostAllocationsCache);
-    EXPECT_EQ(nullptr, svmManager->usmSharedAllocationsCache);
-}
-
-TEST_F(SvmDeviceAllocationCacheTest, givenDebugKeysSetWhenInitializingCachesNotEnabledByDefaultThenCachesAreCreated) {
-    DebugManagerStateRestore restorer;
-    debugManager.flags.ExperimentalEnableDeviceAllocationCache.set(8);
-    debugManager.flags.ExperimentalEnableHostAllocationCache.set(2);
-    debugManager.flags.ExperimentalEnableSharedAllocationCache.set(8);
-    auto deviceFactory = std::make_unique<UltDeviceFactory>(1, 1);
-    MockDevice *device = deviceFactory->rootDevices[0];
-    device->initUsmReuseLimits();
-    device->getMemoryManager()->initUsmReuseLimits();
-    auto svmManager = std::make_unique<MockSVMAllocsManager>(device->getMemoryManager());
-    svmManager->initUsmAllocationsCaches(*device, false);
-    EXPECT_NE(nullptr, svmManager->usmDeviceAllocationsCache);
-    EXPECT_NE(nullptr, svmManager->usmHostAllocationsCache);
-    EXPECT_NE(nullptr, svmManager->usmSharedAllocationsCache);
-}
-
 TEST_F(SvmDeviceAllocationCacheTest, givenAllocationCacheEnabledWhenDirectSubmissionLightActiveThenCleanerDisabled) {
     auto deviceFactory = std::make_unique<UltDeviceFactory>(1, 1);
     DebugManagerStateRestore restore;

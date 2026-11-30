@@ -271,7 +271,6 @@ class SVMAllocsManager {
     NonGpuDomainAllocsContainer nonGpuDomainAllocs;
 
     void initUsmAllocationsCaches(Device &device);
-    void initUsmAllocationsCaches(Device &device, bool enabledByDefault);
 
     bool submitIndirectAllocationsAsPack(CommandStreamReceiver &csr);
 
