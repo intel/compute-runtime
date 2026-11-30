@@ -12,6 +12,7 @@
 #include "shared/source/compiler_interface/compiler_interface.h"
 #include "shared/source/debugger/debugger.h"
 #include "shared/source/device/device.h"
+#include "shared/source/device/device_group_sort_key.h"
 #include "shared/source/direct_submission/direct_submission_controller.h"
 #include "shared/source/execution_environment/execution_environment.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
@@ -370,7 +371,6 @@ TEST(ExecutionEnvironment, givenLeoPlatformKeyAddedTwiceForSameProductFamilyThen
     executionEnvironment.addLeoPlatformKey(hwInfo);
 
     EXPECT_EQ(1u, executionEnvironment.getLeoPlatformKeys().size());
-    EXPECT_TRUE(executionEnvironment.isLeoRootDeviceDetected());
 }
 
 TEST(ExecutionEnvironment, givenExecutionEnvironmentWhenInitializeMemoryManagerIsCalledThenItIsInitialized) {

@@ -7,7 +7,6 @@
 
 #pragma once
 #include "shared/source/debugger/debugger.h"
-#include "shared/source/device/device_group_sort_key.h"
 #include "shared/source/helpers/device_hierarchy_mode.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 #include "shared/source/utilities/reference_tracked_object.h"
@@ -25,6 +24,7 @@ class UnifiedMemoryReuseCleaner;
 class UsmReusePerfLogger;
 class GfxCoreHelper;
 class MemoryManager;
+struct DeviceGroupSortKey;
 struct HardwareInfo;
 struct OsEnvironment;
 struct RootDeviceEnvironment;
@@ -70,7 +70,6 @@ class ExecutionEnvironment : public ReferenceTrackedObject<ExecutionEnvironment>
     bool isDevicePermissionError() const { return devicePermissionError; }
     void addLeoPlatformKey(const HardwareInfo &hwInfo);
     const std::vector<DeviceGroupSortKey> &getLeoPlatformKeys() const { return leoPlatformKeys; }
-    bool isLeoRootDeviceDetected() const { return !leoPlatformKeys.empty(); }
     bool isResourceDecompressionEnabled() const { return resourceDecompressionEnabled.value_or(false); };
     bool isResourceDecompressionSupportQueried() const { return resourceDecompressionEnabled.has_value(); }
     void setResourceDecompressionEnabled(bool value) { resourceDecompressionEnabled = value; };
