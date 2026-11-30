@@ -1,5 +1,5 @@
 #
-# Copyright (C) 2024-2025 Intel Corporation
+# Copyright (C) 2024-2026 Intel Corporation
 #
 # SPDX-License-Identifier: MIT
 #
@@ -10,6 +10,7 @@ set(L0_API_INCLUDE_FILES
     ${CMAKE_CURRENT_SOURCE_DIR}/ze_stypes.h
     ${CMAKE_CURRENT_SOURCE_DIR}/zet_intel_gpu_debug.h
     ${CMAKE_CURRENT_SOURCE_DIR}/zes_intel_gpu_sysman.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/zes_stypes.h
     ${CMAKE_CURRENT_SOURCE_DIR}/zet_intel_gpu_metric.h
 )
 

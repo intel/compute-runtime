@@ -13,13 +13,11 @@
 #define _ZE_STYPES_H
 
 #include <level_zero/ze_api.h>
-#include <level_zero/zes_api.h>
 #include <level_zero/zet_api.h>
 
 #include <cstdint>
 using ze_structure_type_ext_t = uint32_t;
 using zet_structure_type_ext_t = uint32_t;
-using zes_structure_type_ext_t = uint32_t;
 
 #define ZE_STRUCTURE_TYPE_SYNCHRONIZED_DISPATCH_EXP_DESC static_cast<ze_structure_type_ext_t>(0x00020020)
 #define ZEX_STRUCTURE_TYPE_LABEL_DESCRIPTOR static_cast<ze_structure_type_ext_t>(0x00030002)
@@ -106,25 +104,5 @@ typedef struct _ze_device_readonly_memory_ext_properties_t {
 #define ZET_INTEL_STRUCTURE_TYPE_METRIC_HW_BUFFER_SIZE_EXP_DESC static_cast<zet_structure_type_ext_t>(0x00010007)
 #define ZET_INTEL_STRUCTURE_TYPE_METRIC_GROUP_CALCULATION_EXP_PROPERTIES static_cast<zet_structure_type_ext_t>(0x00010008)
 #define ZET_INTEL_STRUCTURE_TYPE_METRIC_CALCULATION_DESC_EXP static_cast<zet_structure_type_ext_t>(0x00010009)
-
-// Sysman structure types
-#define ZES_INTEL_PCI_LINK_SPEED_DOWNGRADE_EXP_STATE static_cast<zes_structure_type_ext_t>(0x00040001)
-#define ZES_INTEL_PCI_LINK_SPEED_DOWNGRADE_EXP_PROPERTIES static_cast<zes_structure_type_ext_t>(0x00040002)
-#define ZES_INTEL_DRIVER_NAME_EXP_PROPERTIES static_cast<zes_structure_type_ext_t>(0x00040003)
-#define ZES_INTEL_STRUCTURE_TYPE_FREQUENCY_THROTTLE_DETAILED_REASON_EXP static_cast<zes_structure_type_ext_t>(0x00040004)
-#define ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_INFO_EXP static_cast<zes_structure_type_ext_t>(0x00040007)
-#define ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_OFFLINE_PROPERTIES_EXP static_cast<zes_structure_type_ext_t>(0x00040008)
-#define ZES_INTEL_STRUCTURE_TYPE_DEVICE_STATE_PENDING_ACTION_EXP static_cast<zes_structure_type_ext_t>(0x00040009)
-#define ZES_INTEL_STRUCTURE_TYPE_INFO_LOG_PROPERTIES_EXP static_cast<zes_structure_type_ext_t>(0x0004000D)
-#define ZES_INTEL_STRUCTURE_TYPE_INFO_LOG_METADATA_EXP static_cast<zes_structure_type_ext_t>(0x0004000F)
-#define ZES_INTEL_STRUCTURE_TYPE_INFO_LOG_INSTANCE_EXP_DESC static_cast<zes_structure_type_ext_t>(0x00040010)
-#define ZES_INTEL_STRUCTURE_TYPE_INFO_LOG_READ_STATUS_EXP static_cast<zes_structure_type_ext_t>(0x00040011)
-#define ZES_INTEL_STRUCTURE_TYPE_DEVICE_POWER_OFF_REASON_EXP static_cast<zes_structure_type_ext_t>(0x00040013)
-#define ZES_INTEL_STRUCTURE_TYPE_PCI_CONFIG_EXP_STATE static_cast<zes_structure_type_ext_t>(0x0004001B)
-#define ZES_INTEL_STRUCTURE_TYPE_INFO_LOG_DECODABLE_FIELD_INFO_EXP static_cast<zes_structure_type_ext_t>(0x0004001C)
-#define ZES_INTEL_STRUCTURE_TYPE_MEMORY_CPU_VISIBLE_EXP_STATE static_cast<zes_structure_type_ext_t>(0x0004001D)
-#define ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_PROPERTIES_EXP static_cast<zes_structure_type_ext_t>(0x0004001E)
-#define ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_EXP static_cast<zes_structure_type_ext_t>(0x0004001F)
-#define ZES_INTEL_STRUCTURE_TYPE_TEMP_CRITICAL_EXP_PROPERTIES static_cast<zes_structure_type_ext_t>(0x00040020)
 
 #endif

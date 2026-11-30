@@ -1,5 +1,5 @@
 #
-# Copyright (C) 2020-2023 Intel Corporation
+# Copyright (C) 2020-2026 Intel Corporation
 #
 # SPDX-License-Identifier: MIT
 #
@@ -11,4 +11,5 @@ target_sources(${L0_STATIC_LIB_NAME}
                ${CMAKE_CURRENT_SOURCE_DIR}/zes_sysman_api_entrypoints.h
                ${CMAKE_CURRENT_SOURCE_DIR}/zes_sysman_all_api_entrypoints.h
                ${CMAKE_CURRENT_SOURCE_DIR}/zes_handles_struct.h
+               ${CMAKE_CURRENT_SOURCE_DIR}/zex_sysman.cpp
 )
