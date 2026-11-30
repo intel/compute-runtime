@@ -20,7 +20,7 @@ using namespace NEO;
 
 using CommandEncodeThreadGroupDispatchTestBmg = Test<CommandEncodeStatesFixture>;
 
-BMGTEST_F(CommandEncodeThreadGroupDispatchTestBmg, givenDispatchAllRequiredWhenEncodeThreadGroupDispatchIsCalledThenThreadGroupDispatchSizeOneIsSelectedForDispatchBelowMaxFrontEndThreads) {
+BMGTEST_F(CommandEncodeThreadGroupDispatchTestBmg, givenDispatchAllRequiredWhenEncodeThreadGroupDispatchIsCalledThenThreadGroupDispatchSizeOneIsSelectedForSlmDispatchBelowMaxFrontEndThreads) {
     using DefaultWalkerType = typename FamilyType::DefaultWalkerType;
     using InterfaceDescriptorType = typename DefaultWalkerType::InterfaceDescriptorType;
 
@@ -36,20 +36,22 @@ BMGTEST_F(CommandEncodeThreadGroupDispatchTestBmg, givenDispatchAllRequiredWhenE
     hwInfo.gtSystemInfo.ThreadCount = 1280;
 
     DefaultWalkerType walkerCmd{};
-    auto encodeThreadGroupDispatch = [&](uint32_t threadGroupCount, uint32_t requiredThreadGroupDispatchSize) {
+    auto encodeThreadGroupDispatch = [&](uint32_t threadGroupCount, uint32_t requiredThreadGroupDispatchSize, bool usesSlm) {
         auto idd = FamilyType::template getInitInterfaceDescriptor<InterfaceDescriptorType>();
         uint32_t threadGroups[] = {threadGroupCount, 1, 1};
-        EncodeDispatchKernel<FamilyType>::encodeThreadGroupDispatch(idd, *pDevice, hwInfo, threadGroups, threadGroupCount, requiredThreadGroupDispatchSize, GrfConfig::defaultGrfNumber, 2u, walkerCmd);
+        EncodeDispatchKernel<FamilyType>::encodeThreadGroupDispatch(idd, *pDevice, hwInfo, threadGroups, threadGroupCount, requiredThreadGroupDispatchSize, GrfConfig::defaultGrfNumber, 2u, usesSlm, walkerCmd);
         return idd.getThreadGroupDispatchSize();
     };
 
-    EXPECT_EQ(InterfaceDescriptorType::THREAD_GROUP_DISPATCH_SIZE_TG_SIZE_1, encodeThreadGroupDispatch(128u, 0u));
-    EXPECT_EQ(InterfaceDescriptorType::THREAD_GROUP_DISPATCH_SIZE_TG_SIZE_1, encodeThreadGroupDispatch(639u, 0u));
-    EXPECT_EQ(InterfaceDescriptorType::THREAD_GROUP_DISPATCH_SIZE_TG_SIZE_8, encodeThreadGroupDispatch(640u, 0u));
-    EXPECT_EQ(InterfaceDescriptorType::THREAD_GROUP_DISPATCH_SIZE_TG_SIZE_2, encodeThreadGroupDispatch(128u, InterfaceDescriptorType::THREAD_GROUP_DISPATCH_SIZE_TG_SIZE_2));
+    EXPECT_EQ(InterfaceDescriptorType::THREAD_GROUP_DISPATCH_SIZE_TG_SIZE_1, encodeThreadGroupDispatch(128u, 0u, true));
+    EXPECT_EQ(InterfaceDescriptorType::THREAD_GROUP_DISPATCH_SIZE_TG_SIZE_1, encodeThreadGroupDispatch(639u, 0u, true));
+    EXPECT_EQ(InterfaceDescriptorType::THREAD_GROUP_DISPATCH_SIZE_TG_SIZE_8, encodeThreadGroupDispatch(640u, 0u, true));
+    EXPECT_EQ(InterfaceDescriptorType::THREAD_GROUP_DISPATCH_SIZE_TG_SIZE_2, encodeThreadGroupDispatch(128u, InterfaceDescriptorType::THREAD_GROUP_DISPATCH_SIZE_TG_SIZE_2, true));
+    EXPECT_EQ(InterfaceDescriptorType::THREAD_GROUP_DISPATCH_SIZE_TG_SIZE_4, encodeThreadGroupDispatch(128u, 0u, false));
+    EXPECT_EQ(InterfaceDescriptorType::THREAD_GROUP_DISPATCH_SIZE_TG_SIZE_8, encodeThreadGroupDispatch(639u, 0u, false));
 
     rootDeviceEnvironment.setNumberOfCcsExposedByKmd(2u);
     ASSERT_FALSE(pDevice->getProductHelper().adjustDispatchAllRequired(rootDeviceEnvironment));
-    EXPECT_EQ(InterfaceDescriptorType::THREAD_GROUP_DISPATCH_SIZE_TG_SIZE_4, encodeThreadGroupDispatch(128u, 0u));
-    EXPECT_EQ(InterfaceDescriptorType::THREAD_GROUP_DISPATCH_SIZE_TG_SIZE_8, encodeThreadGroupDispatch(639u, 0u));
+    EXPECT_EQ(InterfaceDescriptorType::THREAD_GROUP_DISPATCH_SIZE_TG_SIZE_4, encodeThreadGroupDispatch(128u, 0u, true));
+    EXPECT_EQ(InterfaceDescriptorType::THREAD_GROUP_DISPATCH_SIZE_TG_SIZE_8, encodeThreadGroupDispatch(639u, 0u, true));
 }

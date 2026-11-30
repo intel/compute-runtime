@@ -483,7 +483,7 @@ HWTEST2_F(MutableHwCommandTest,
     NEO::EncodeDispatchKernel<FamilyType>::encodeThreadGroupDispatch(controlIdd, *neoDevice, neoDevice->getHardwareInfo(),
                                                                      walkerArgs.threadGroupDimensions, walkerArgs.threadGroupCount,
                                                                      walkerArgs.requiredThreadGroupDispatchSize, walkerArgs.grfCount,
-                                                                     walkerArgs.threadsPerThreadGroup, *controlWalker);
+                                                                     walkerArgs.threadsPerThreadGroup, walkerArgs.slmTotalSizePerThreadGroup > 0, *controlWalker);
     NEO::EncodeWalkerArgs encodeWalkerArgs{
         .kernelExecutionType = NEO::KernelExecutionType::defaultType,
         .requiredDispatchWalkOrder = NEO::RequiredDispatchWalkOrder::none,

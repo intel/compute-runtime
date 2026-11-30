@@ -195,7 +195,7 @@ void MutableComputeWalkerHw<GfxFamily>::updateSpecificFields(const NEO::Device &
     if (args.updateGroupCount || args.updateGroupSize) {
         NEO::EncodeDispatchKernel<GfxFamily>::encodeThreadGroupDispatch(idd, device, device.getHardwareInfo(),
                                                                         args.threadGroupDimensions, args.threadGroupCount, args.requiredThreadGroupDispatchSize,
-                                                                        args.grfCount, args.threadsPerThreadGroup, *cpuBufferWalker);
+                                                                        args.grfCount, args.threadsPerThreadGroup, args.slmTotalSizePerThreadGroup > 0, *cpuBufferWalker);
         auto kernelExecutionType = args.cooperativeKernel ? NEO::KernelExecutionType::concurrent : NEO::KernelExecutionType::defaultType;
 
         NEO::EncodeWalkerArgs encodeWalkerArgs{

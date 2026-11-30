@@ -5,7 +5,10 @@
  *
  */
 
+#include "shared/source/os_interface/product_helper.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
+#include "shared/test/common/helpers/variable_backup.h"
+#include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/core/source/mutable_cmdlist/mutable_command_walker_hw.h"
@@ -183,6 +186,53 @@ HWTEST2_F(MutableHwCommandTestXeCore, givenMutableComputeWalkerWhenUpdateL3Flush
 
     EXPECT_EQ(0, memcmp(this->cmdBufferCpuPtr, &walkerTemplate, this->walkerCmdSize));
     EXPECT_EQ(0, memcmp(this->cmdBufferGpuPtr, &walkerTemplate, this->walkerCmdSize));
+}
+
+HWTEST2_F(MutableHwCommandTestXeCore, givenBmgWalkerBelowMaxFrontEndThreadsWhenOnlySlmSizeIsMutatedThenThreadGroupDispatchSizeAndDispatchAllAreReselected, IsBMG) {
+    using WalkerType = typename FamilyType::PorWalkerType;
+    using InterfaceDescriptorType = typename WalkerType::InterfaceDescriptorType;
+
+    auto &rootDeviceEnvironment = neoDevice->getRootDeviceEnvironmentRef();
+    auto &gtSystemInfo = rootDeviceEnvironment.getMutableHardwareInfo()->gtSystemInfo;
+    VariableBackup<uint32_t> sliceCountBackup(&gtSystemInfo.SliceCount, 5u);
+    VariableBackup<uint32_t> subSliceCountBackup(&gtSystemInfo.SubSliceCount, 20u);
+    VariableBackup<uint32_t> maxSubSlicesBackup(&gtSystemInfo.MaxSubSlicesSupported, 20u);
+    VariableBackup<uint32_t> threadCountBackup(&gtSystemInfo.ThreadCount, 1280u);
+    VariableBackup<uint32_t> maxFrontEndThreadsBackup(&neoDevice->deviceInfo.maxFrontEndThreads, 1280u);
+    rootDeviceEnvironment.setNumberOfCcsExposedByKmd(1u);
+    ASSERT_TRUE(neoDevice->getProductHelper().adjustDispatchAllRequired(rootDeviceEnvironment));
+
+    this->groupCountDimensions[0] = 128;
+    this->groupCountDimensions[1] = 1;
+    this->groupCountDimensions[2] = 1;
+
+    auto walkerTemplate = FamilyType::template getInitGpuWalker<WalkerType>();
+    this->stageCommit = false;
+    createDefaultMutableWalker<FamilyType, WalkerType>(&walkerTemplate, true, true);
+    fillWalkerFields<WalkerType>(this->cmdBufferCpuPtr);
+
+    auto walkerArgs = createMutableWalkerSpecificFieldsArguments();
+    walkerArgs.isSlmKernel = true;
+    walkerArgs.updateGroupCount = true;
+    mutableWalker->updateSpecificFields(*neoDevice, walkerArgs);
+
+    auto walkerCmdGpu = reinterpret_cast<WalkerType *>(this->cmdBufferGpuPtr);
+    EXPECT_EQ(InterfaceDescriptorType::THREAD_GROUP_DISPATCH_SIZE_TG_SIZE_4, walkerCmdGpu->getInterfaceDescriptor().getThreadGroupDispatchSize());
+    EXPECT_FALSE(walkerCmdGpu->getComputeDispatchAllWalkerEnable());
+
+    walkerArgs.updateGroupCount = false;
+    walkerArgs.updateSlm = true;
+    walkerArgs.slmTotalSizePerThreadGroup = 4 * MemoryConstants::kiloByte;
+    mutableWalker->updateSpecificFields(*neoDevice, walkerArgs);
+
+    EXPECT_EQ(InterfaceDescriptorType::THREAD_GROUP_DISPATCH_SIZE_TG_SIZE_1, walkerCmdGpu->getInterfaceDescriptor().getThreadGroupDispatchSize());
+    EXPECT_TRUE(walkerCmdGpu->getComputeDispatchAllWalkerEnable());
+
+    walkerArgs.slmTotalSizePerThreadGroup = 0;
+    mutableWalker->updateSpecificFields(*neoDevice, walkerArgs);
+
+    EXPECT_EQ(InterfaceDescriptorType::THREAD_GROUP_DISPATCH_SIZE_TG_SIZE_4, walkerCmdGpu->getInterfaceDescriptor().getThreadGroupDispatchSize());
+    EXPECT_FALSE(walkerCmdGpu->getComputeDispatchAllWalkerEnable());
 }
 
 } // namespace ult
