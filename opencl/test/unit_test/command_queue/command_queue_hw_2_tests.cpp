@@ -456,6 +456,30 @@ void *BcsSplitBufferTraits::hostPtr = static_cast<void *>(&hostPtr);
 size_t BcsSplitBufferTraits::sizeInBytes = 16 * MemoryConstants::megaByte;
 Context *BcsSplitBufferTraits::context = nullptr;
 
+static auto createBcsSplitBuffer(Context *context, MemoryPool memoryPool) {
+    BcsSplitBufferTraits::context = context;
+    auto buffer = clUniquePtr(BufferHelper<BcsSplitBufferTraits>::create());
+    static_cast<MockGraphicsAllocation *>(buffer->getGraphicsAllocation(0u))->memoryPool = memoryPool;
+    return buffer;
+}
+
+template <typename FamilyType>
+struct BcsSplitEngine {
+    BcsSplitEngine(MockDevice &device, aub_stream::EngineType engineType)
+        : osContext(OsContext::create(device.getExecutionEnvironment()->rootDeviceEnvironments[0]->osInterface.get(), device.getRootDeviceIndex(), 0,
+                                      EngineDescriptorHelper::getDefaultDescriptor({engineType, EngineUsage::regular},
+                                                                                   PreemptionMode::ThreadGroup, device.getDeviceBitfield()))),
+          csr(std::make_unique<CommandStreamReceiverHw<FamilyType>>(*device.executionEnvironment, device.getRootDeviceIndex(), device.getDeviceBitfield())),
+          control(this->csr.get(), this->osContext.get()) {
+        this->csr->setupContext(*this->osContext);
+        this->csr->initializeTagAllocation();
+    }
+
+    std::unique_ptr<OsContext> osContext;
+    std::unique_ptr<CommandStreamReceiverHw<FamilyType>> csr;
+    EngineControl control;
+};
+
 HWTEST_F(IoqCommandQueueHwBlitTest, givenSplitBcsCopyWhenEnqueueReadThenEnqueueBlitSplit) {
     DebugManagerStateRestore restorer;
     debugManager.flags.SplitBcsCopy.set(1);
@@ -466,44 +490,29 @@ HWTEST_F(IoqCommandQueueHwBlitTest, givenSplitBcsCopyWhenEnqueueReadThenEnqueueB
     auto memoryManager = static_cast<MockMemoryManager *>(pDevice->getMemoryManager());
     memoryManager->returnFakeAllocation = true;
 
-    std::unique_ptr<OsContext> osContext1(OsContext::create(pDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]->osInterface.get(), pDevice->getRootDeviceIndex(), 0,
-                                                            EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_BCS1, EngineUsage::regular},
-                                                                                                         PreemptionMode::ThreadGroup, pDevice->getDeviceBitfield())));
-
-    auto csr1 = std::make_unique<CommandStreamReceiverHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
-    csr1->setupContext(*osContext1);
-    csr1->initializeTagAllocation();
-    EngineControl control1(csr1.get(), osContext1.get());
-    std::unique_ptr<OsContext> osContext2(OsContext::create(pDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]->osInterface.get(), pDevice->getRootDeviceIndex(), 0,
-                                                            EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_BCS3, EngineUsage::regular},
-                                                                                                         PreemptionMode::ThreadGroup, pDevice->getDeviceBitfield())));
-    auto csr2 = std::make_unique<CommandStreamReceiverHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
-    csr2->setupContext(*osContext2);
-    csr2->initializeTagAllocation();
-    EngineControl control2(csr2.get(), osContext2.get());
+    BcsSplitEngine<FamilyType> bcs1(*pDevice, aub_stream::ENGINE_BCS1);
+    BcsSplitEngine<FamilyType> bcs3(*pDevice, aub_stream::ENGINE_BCS3);
 
     auto cmdQHw = std::make_unique<MockCommandQueueHw<FamilyType>>(context, pClDevice, nullptr);
 
-    cmdQHw->bcsEngines[1] = &control1;
-    cmdQHw->bcsEngines[3] = &control2;
+    cmdQHw->bcsEngines[1] = &bcs1.control;
+    cmdQHw->bcsEngines[3] = &bcs3.control;
 
     const auto gpgpuTaskCountBefore = cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount();
     const auto bcsTaskCountBefore = cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount();
 
-    BcsSplitBufferTraits::context = context;
-    auto buffer = clUniquePtr(BufferHelper<BcsSplitBufferTraits>::create());
-    static_cast<MockGraphicsAllocation *>(buffer->getGraphicsAllocation(0u))->memoryPool = MemoryPool::localMemory;
+    auto buffer = createBcsSplitBuffer(context, MemoryPool::localMemory);
     char ptr[1] = {};
 
-    EXPECT_EQ(csr1->peekTaskCount(), 0u);
-    EXPECT_EQ(csr2->peekTaskCount(), 0u);
+    EXPECT_EQ(bcs1.csr->peekTaskCount(), 0u);
+    EXPECT_EQ(bcs3.csr->peekTaskCount(), 0u);
     EXPECT_EQ(cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount(), gpgpuTaskCountBefore);
     EXPECT_EQ(cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount(), bcsTaskCountBefore);
 
     EXPECT_EQ(CL_SUCCESS, cmdQHw->enqueueReadBuffer(buffer.get(), CL_FALSE, 0, 16 * MemoryConstants::megaByte, ptr, nullptr, 0, nullptr, nullptr));
 
-    EXPECT_EQ(csr1->peekTaskCount(), 1u);
-    EXPECT_EQ(csr2->peekTaskCount(), 1u);
+    EXPECT_EQ(bcs1.csr->peekTaskCount(), 1u);
+    EXPECT_EQ(bcs3.csr->peekTaskCount(), 1u);
     EXPECT_EQ(cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount(), gpgpuTaskCountBefore);
     EXPECT_EQ(cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount(), bcsTaskCountBefore);
 
@@ -542,46 +551,31 @@ HWTEST_F(IoqCommandQueueHwBlitTest, givenSplitBcsCopyWithEventWhenEnqueueReadThe
     auto memoryManager = static_cast<MockMemoryManager *>(pDevice->getMemoryManager());
     memoryManager->returnFakeAllocation = true;
 
-    std::unique_ptr<OsContext> osContext1(OsContext::create(pDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]->osInterface.get(), pDevice->getRootDeviceIndex(), 0,
-                                                            EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_BCS1, EngineUsage::regular},
-                                                                                                         PreemptionMode::ThreadGroup, pDevice->getDeviceBitfield())));
-
-    auto csr1 = std::make_unique<CommandStreamReceiverHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
-    csr1->setupContext(*osContext1);
-    csr1->initializeTagAllocation();
-    EngineControl control1(csr1.get(), osContext1.get());
-    std::unique_ptr<OsContext> osContext2(OsContext::create(pDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]->osInterface.get(), pDevice->getRootDeviceIndex(), 0,
-                                                            EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_BCS3, EngineUsage::regular},
-                                                                                                         PreemptionMode::ThreadGroup, pDevice->getDeviceBitfield())));
-    auto csr2 = std::make_unique<CommandStreamReceiverHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
-    csr2->setupContext(*osContext2);
-    csr2->initializeTagAllocation();
-    EngineControl control2(csr2.get(), osContext2.get());
+    BcsSplitEngine<FamilyType> bcs1(*pDevice, aub_stream::ENGINE_BCS1);
+    BcsSplitEngine<FamilyType> bcs3(*pDevice, aub_stream::ENGINE_BCS3);
 
     auto cmdQHw = std::make_unique<MyCmdQueue>(context, pClDevice, nullptr);
     cmdQHw->setProfilingEnabled();
 
-    cmdQHw->bcsEngines[1] = &control1;
-    cmdQHw->bcsEngines[3] = &control2;
+    cmdQHw->bcsEngines[1] = &bcs1.control;
+    cmdQHw->bcsEngines[3] = &bcs3.control;
 
     const auto gpgpuTaskCountBefore = cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount();
     const auto bcsTaskCountBefore = cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount();
 
-    BcsSplitBufferTraits::context = context;
-    auto buffer = clUniquePtr(BufferHelper<BcsSplitBufferTraits>::create());
-    static_cast<MockGraphicsAllocation *>(buffer->getGraphicsAllocation(0u))->memoryPool = MemoryPool::localMemory;
+    auto buffer = createBcsSplitBuffer(context, MemoryPool::localMemory);
     char ptr[1] = {};
 
-    EXPECT_EQ(csr1->peekTaskCount(), 0u);
-    EXPECT_EQ(csr2->peekTaskCount(), 0u);
+    EXPECT_EQ(bcs1.csr->peekTaskCount(), 0u);
+    EXPECT_EQ(bcs3.csr->peekTaskCount(), 0u);
     EXPECT_EQ(cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount(), gpgpuTaskCountBefore);
     EXPECT_EQ(cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount(), bcsTaskCountBefore);
 
     cl_event event = nullptr;
     EXPECT_EQ(CL_SUCCESS, cmdQHw->enqueueReadBuffer(buffer.get(), CL_FALSE, 0, 16 * MemoryConstants::megaByte, ptr, nullptr, 0, nullptr, &event));
 
-    EXPECT_EQ(csr1->peekTaskCount(), 1u);
-    EXPECT_EQ(csr2->peekTaskCount(), 1u);
+    EXPECT_EQ(bcs1.csr->peekTaskCount(), 1u);
+    EXPECT_EQ(bcs3.csr->peekTaskCount(), 1u);
 
     EXPECT_TRUE(cmdQHw->profilingDispatch);
 
@@ -600,44 +594,29 @@ HWTEST_F(IoqCommandQueueHwBlitTest, givenSplitBcsCopyAndD2HMaskWhenEnqueueReadTh
     auto memoryManager = static_cast<MockMemoryManager *>(pDevice->getMemoryManager());
     memoryManager->returnFakeAllocation = true;
 
-    std::unique_ptr<OsContext> osContext1(OsContext::create(pDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]->osInterface.get(), pDevice->getRootDeviceIndex(), 0,
-                                                            EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_BCS1, EngineUsage::regular},
-                                                                                                         PreemptionMode::ThreadGroup, pDevice->getDeviceBitfield())));
-
-    auto csr1 = std::make_unique<CommandStreamReceiverHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
-    csr1->setupContext(*osContext1);
-    csr1->initializeTagAllocation();
-    EngineControl control1(csr1.get(), osContext1.get());
-    std::unique_ptr<OsContext> osContext2(OsContext::create(pDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]->osInterface.get(), pDevice->getRootDeviceIndex(), 0,
-                                                            EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_BCS3, EngineUsage::regular},
-                                                                                                         PreemptionMode::ThreadGroup, pDevice->getDeviceBitfield())));
-    auto csr2 = std::make_unique<CommandStreamReceiverHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
-    csr2->setupContext(*osContext2);
-    csr2->initializeTagAllocation();
-    EngineControl control2(csr2.get(), osContext2.get());
+    BcsSplitEngine<FamilyType> bcs1(*pDevice, aub_stream::ENGINE_BCS1);
+    BcsSplitEngine<FamilyType> bcs3(*pDevice, aub_stream::ENGINE_BCS3);
 
     auto cmdQHw = std::make_unique<MockCommandQueueHw<FamilyType>>(context, pClDevice, nullptr);
 
-    cmdQHw->bcsEngines[1] = &control1;
-    cmdQHw->bcsEngines[3] = &control2;
+    cmdQHw->bcsEngines[1] = &bcs1.control;
+    cmdQHw->bcsEngines[3] = &bcs3.control;
 
     const auto gpgpuTaskCountBefore = cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount();
     const auto bcsTaskCountBefore = cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount();
 
-    BcsSplitBufferTraits::context = context;
-    auto buffer = clUniquePtr(BufferHelper<BcsSplitBufferTraits>::create());
-    static_cast<MockGraphicsAllocation *>(buffer->getGraphicsAllocation(0u))->memoryPool = MemoryPool::localMemory;
+    auto buffer = createBcsSplitBuffer(context, MemoryPool::localMemory);
     char ptr[1] = {};
 
-    EXPECT_EQ(csr1->peekTaskCount(), 0u);
-    EXPECT_EQ(csr2->peekTaskCount(), 0u);
+    EXPECT_EQ(bcs1.csr->peekTaskCount(), 0u);
+    EXPECT_EQ(bcs3.csr->peekTaskCount(), 0u);
     EXPECT_EQ(cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount(), gpgpuTaskCountBefore);
     EXPECT_EQ(cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount(), bcsTaskCountBefore);
 
     EXPECT_EQ(CL_SUCCESS, cmdQHw->enqueueReadBuffer(buffer.get(), CL_FALSE, 0, 16 * MemoryConstants::megaByte, ptr, nullptr, 0, nullptr, nullptr));
 
-    EXPECT_EQ(csr1->peekTaskCount(), 1u);
-    EXPECT_EQ(csr2->peekTaskCount(), 0u);
+    EXPECT_EQ(bcs1.csr->peekTaskCount(), 1u);
+    EXPECT_EQ(bcs3.csr->peekTaskCount(), 0u);
     EXPECT_EQ(cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount(), gpgpuTaskCountBefore);
     EXPECT_EQ(cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount(), bcsTaskCountBefore);
 
@@ -656,44 +635,29 @@ HWTEST_F(IoqCommandQueueHwBlitTest, givenSplitBcsCopyAndD2HMaskGreaterThanAvaila
     auto memoryManager = static_cast<MockMemoryManager *>(pDevice->getMemoryManager());
     memoryManager->returnFakeAllocation = true;
 
-    std::unique_ptr<OsContext> osContext1(OsContext::create(pDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]->osInterface.get(), pDevice->getRootDeviceIndex(), 0,
-                                                            EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_BCS1, EngineUsage::regular},
-                                                                                                         PreemptionMode::ThreadGroup, pDevice->getDeviceBitfield())));
-
-    auto csr1 = std::make_unique<CommandStreamReceiverHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
-    csr1->setupContext(*osContext1);
-    csr1->initializeTagAllocation();
-    EngineControl control1(csr1.get(), osContext1.get());
-    std::unique_ptr<OsContext> osContext2(OsContext::create(pDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]->osInterface.get(), pDevice->getRootDeviceIndex(), 0,
-                                                            EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_BCS3, EngineUsage::regular},
-                                                                                                         PreemptionMode::ThreadGroup, pDevice->getDeviceBitfield())));
-    auto csr2 = std::make_unique<CommandStreamReceiverHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
-    csr2->setupContext(*osContext2);
-    csr2->initializeTagAllocation();
-    EngineControl control2(csr2.get(), osContext2.get());
+    BcsSplitEngine<FamilyType> bcs1(*pDevice, aub_stream::ENGINE_BCS1);
+    BcsSplitEngine<FamilyType> bcs3(*pDevice, aub_stream::ENGINE_BCS3);
 
     auto cmdQHw = std::make_unique<MockCommandQueueHw<FamilyType>>(context, pClDevice, nullptr);
 
-    cmdQHw->bcsEngines[1] = &control1;
-    cmdQHw->bcsEngines[3] = &control2;
+    cmdQHw->bcsEngines[1] = &bcs1.control;
+    cmdQHw->bcsEngines[3] = &bcs3.control;
 
     const auto gpgpuTaskCountBefore = cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount();
     const auto bcsTaskCountBefore = cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount();
 
-    BcsSplitBufferTraits::context = context;
-    auto buffer = clUniquePtr(BufferHelper<BcsSplitBufferTraits>::create());
-    static_cast<MockGraphicsAllocation *>(buffer->getGraphicsAllocation(0u))->memoryPool = MemoryPool::localMemory;
+    auto buffer = createBcsSplitBuffer(context, MemoryPool::localMemory);
     char ptr[1] = {};
 
-    EXPECT_EQ(csr1->peekTaskCount(), 0u);
-    EXPECT_EQ(csr2->peekTaskCount(), 0u);
+    EXPECT_EQ(bcs1.csr->peekTaskCount(), 0u);
+    EXPECT_EQ(bcs3.csr->peekTaskCount(), 0u);
     EXPECT_EQ(cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount(), gpgpuTaskCountBefore);
     EXPECT_EQ(cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount(), bcsTaskCountBefore);
 
     EXPECT_EQ(CL_SUCCESS, cmdQHw->enqueueReadBuffer(buffer.get(), CL_FALSE, 0, 16 * MemoryConstants::megaByte, ptr, nullptr, 0, nullptr, nullptr));
 
-    EXPECT_EQ(csr1->peekTaskCount(), 1u);
-    EXPECT_EQ(csr2->peekTaskCount(), 1u);
+    EXPECT_EQ(bcs1.csr->peekTaskCount(), 1u);
+    EXPECT_EQ(bcs3.csr->peekTaskCount(), 1u);
     EXPECT_EQ(cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount(), gpgpuTaskCountBefore);
     EXPECT_EQ(cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount(), bcsTaskCountBefore);
 
@@ -711,44 +675,29 @@ HWTEST_F(IoqCommandQueueHwBlitTest, givenSplitBcsCopyWhenEnqueueWriteThenEnqueue
     auto memoryManager = static_cast<MockMemoryManager *>(pDevice->getMemoryManager());
     memoryManager->returnFakeAllocation = true;
 
-    std::unique_ptr<OsContext> osContext1(OsContext::create(pDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]->osInterface.get(), pDevice->getRootDeviceIndex(), 0,
-                                                            EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_BCS1, EngineUsage::regular},
-                                                                                                         PreemptionMode::ThreadGroup, pDevice->getDeviceBitfield())));
-
-    auto csr1 = std::make_unique<CommandStreamReceiverHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
-    csr1->setupContext(*osContext1);
-    csr1->initializeTagAllocation();
-    EngineControl control1(csr1.get(), osContext1.get());
-    std::unique_ptr<OsContext> osContext2(OsContext::create(pDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]->osInterface.get(), pDevice->getRootDeviceIndex(), 0,
-                                                            EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_BCS3, EngineUsage::regular},
-                                                                                                         PreemptionMode::ThreadGroup, pDevice->getDeviceBitfield())));
-    auto csr2 = std::make_unique<CommandStreamReceiverHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
-    csr2->setupContext(*osContext2);
-    csr2->initializeTagAllocation();
-    EngineControl control2(csr2.get(), osContext2.get());
+    BcsSplitEngine<FamilyType> bcs1(*pDevice, aub_stream::ENGINE_BCS1);
+    BcsSplitEngine<FamilyType> bcs3(*pDevice, aub_stream::ENGINE_BCS3);
 
     auto cmdQHw = std::make_unique<MockCommandQueueHw<FamilyType>>(context, pClDevice, nullptr);
 
-    cmdQHw->bcsEngines[1] = &control1;
-    cmdQHw->bcsEngines[3] = &control2;
+    cmdQHw->bcsEngines[1] = &bcs1.control;
+    cmdQHw->bcsEngines[3] = &bcs3.control;
 
     const auto gpgpuTaskCountBefore = cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount();
     const auto bcsTaskCountBefore = cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount();
 
-    BcsSplitBufferTraits::context = context;
-    auto buffer = clUniquePtr(BufferHelper<BcsSplitBufferTraits>::create());
-    static_cast<MockGraphicsAllocation *>(buffer->getGraphicsAllocation(0u))->memoryPool = MemoryPool::localMemory;
+    auto buffer = createBcsSplitBuffer(context, MemoryPool::localMemory);
     char ptr[1] = {};
 
-    EXPECT_EQ(csr1->peekTaskCount(), 0u);
-    EXPECT_EQ(csr2->peekTaskCount(), 0u);
+    EXPECT_EQ(bcs1.csr->peekTaskCount(), 0u);
+    EXPECT_EQ(bcs3.csr->peekTaskCount(), 0u);
     EXPECT_EQ(cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount(), gpgpuTaskCountBefore);
     EXPECT_EQ(cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount(), bcsTaskCountBefore);
 
     EXPECT_EQ(CL_SUCCESS, cmdQHw->enqueueWriteBuffer(buffer.get(), CL_FALSE, 0, 16 * MemoryConstants::megaByte, ptr, nullptr, 0, nullptr, nullptr));
 
-    EXPECT_EQ(csr1->peekTaskCount(), 1u);
-    EXPECT_EQ(csr2->peekTaskCount(), 1u);
+    EXPECT_EQ(bcs1.csr->peekTaskCount(), 1u);
+    EXPECT_EQ(bcs3.csr->peekTaskCount(), 1u);
     EXPECT_EQ(cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount(), gpgpuTaskCountBefore);
     EXPECT_EQ(cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount(), bcsTaskCountBefore);
 
@@ -765,44 +714,29 @@ HWTEST_F(IoqCommandQueueHwBlitTest, givenSplitBcsCopyWhenEnqueueWriteH2HThenEnqu
     auto memoryManager = static_cast<MockMemoryManager *>(pDevice->getMemoryManager());
     memoryManager->returnFakeAllocation = true;
 
-    std::unique_ptr<OsContext> osContext1(OsContext::create(pDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]->osInterface.get(), pDevice->getRootDeviceIndex(), 0,
-                                                            EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_BCS1, EngineUsage::regular},
-                                                                                                         PreemptionMode::ThreadGroup, pDevice->getDeviceBitfield())));
-
-    auto csr1 = std::make_unique<CommandStreamReceiverHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
-    csr1->setupContext(*osContext1);
-    csr1->initializeTagAllocation();
-    EngineControl control1(csr1.get(), osContext1.get());
-    std::unique_ptr<OsContext> osContext2(OsContext::create(pDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]->osInterface.get(), pDevice->getRootDeviceIndex(), 0,
-                                                            EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_BCS3, EngineUsage::regular},
-                                                                                                         PreemptionMode::ThreadGroup, pDevice->getDeviceBitfield())));
-    auto csr2 = std::make_unique<CommandStreamReceiverHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
-    csr2->setupContext(*osContext2);
-    csr2->initializeTagAllocation();
-    EngineControl control2(csr2.get(), osContext2.get());
+    BcsSplitEngine<FamilyType> bcs1(*pDevice, aub_stream::ENGINE_BCS1);
+    BcsSplitEngine<FamilyType> bcs3(*pDevice, aub_stream::ENGINE_BCS3);
 
     auto cmdQHw = std::make_unique<MockCommandQueueHw<FamilyType>>(context, pClDevice, nullptr);
 
-    cmdQHw->bcsEngines[1] = &control1;
-    cmdQHw->bcsEngines[3] = &control2;
+    cmdQHw->bcsEngines[1] = &bcs1.control;
+    cmdQHw->bcsEngines[3] = &bcs3.control;
 
     const auto gpgpuTaskCountBefore = cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount();
     const auto bcsTaskCountBefore = cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount();
 
-    BcsSplitBufferTraits::context = context;
-    auto buffer = clUniquePtr(BufferHelper<BcsSplitBufferTraits>::create());
-    static_cast<MockGraphicsAllocation *>(buffer->getGraphicsAllocation(0u))->memoryPool = MemoryPool::system64KBPages;
+    auto buffer = createBcsSplitBuffer(context, MemoryPool::system64KBPages);
     char ptr[1] = {};
 
-    EXPECT_EQ(csr1->peekTaskCount(), 0u);
-    EXPECT_EQ(csr2->peekTaskCount(), 0u);
+    EXPECT_EQ(bcs1.csr->peekTaskCount(), 0u);
+    EXPECT_EQ(bcs3.csr->peekTaskCount(), 0u);
     EXPECT_EQ(cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount(), gpgpuTaskCountBefore);
     EXPECT_EQ(cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount(), bcsTaskCountBefore);
 
     EXPECT_EQ(CL_SUCCESS, cmdQHw->enqueueWriteBuffer(buffer.get(), CL_FALSE, 0, 16 * MemoryConstants::megaByte, ptr, nullptr, 0, nullptr, nullptr));
 
-    EXPECT_EQ(csr1->peekTaskCount(), 1u);
-    EXPECT_EQ(csr2->peekTaskCount(), 1u);
+    EXPECT_EQ(bcs1.csr->peekTaskCount(), 1u);
+    EXPECT_EQ(bcs3.csr->peekTaskCount(), 1u);
     EXPECT_EQ(cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount(), gpgpuTaskCountBefore);
     EXPECT_EQ(cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount(), bcsTaskCountBefore);
 
@@ -824,42 +758,27 @@ HWTEST_F(OoqCommandQueueHwBlitTest, givenSplitBcsCopyWhenEnqueueReadWithRequeste
     cmdQHw->splitBarrierRequired = true;
     cmdQHw->bcsEngineCount = bcsInfoMaskSize;
 
-    std::unique_ptr<OsContext> osContext1(OsContext::create(pDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]->osInterface.get(), pDevice->getRootDeviceIndex(), 0,
-                                                            EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_BCS1, EngineUsage::regular},
-                                                                                                         PreemptionMode::ThreadGroup, pDevice->getDeviceBitfield())));
-    auto csr1 = std::make_unique<CommandStreamReceiverHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
-    csr1->setupContext(*osContext1);
-    csr1->initializeTagAllocation();
-    EngineControl control1(csr1.get(), osContext1.get());
+    BcsSplitEngine<FamilyType> bcs1(*pDevice, aub_stream::ENGINE_BCS1);
+    BcsSplitEngine<FamilyType> bcs3(*pDevice, aub_stream::ENGINE_BCS3);
 
-    std::unique_ptr<OsContext> osContext2(OsContext::create(pDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]->osInterface.get(), pDevice->getRootDeviceIndex(), 0,
-                                                            EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_BCS3, EngineUsage::regular},
-                                                                                                         PreemptionMode::ThreadGroup, pDevice->getDeviceBitfield())));
-    auto csr2 = std::make_unique<CommandStreamReceiverHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
-    csr2->setupContext(*osContext2);
-    csr2->initializeTagAllocation();
-    EngineControl control2(csr2.get(), osContext2.get());
-
-    cmdQHw->bcsEngines[1] = &control1;
-    cmdQHw->bcsEngines[3] = &control2;
+    cmdQHw->bcsEngines[1] = &bcs1.control;
+    cmdQHw->bcsEngines[3] = &bcs3.control;
 
     const auto gpgpuTaskCountBefore = cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount();
     const auto bcsTaskCountBefore = cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount();
 
-    BcsSplitBufferTraits::context = context;
-    auto buffer = clUniquePtr(BufferHelper<BcsSplitBufferTraits>::create());
-    static_cast<MockGraphicsAllocation *>(buffer->getGraphicsAllocation(0u))->memoryPool = MemoryPool::localMemory;
+    auto buffer = createBcsSplitBuffer(context, MemoryPool::localMemory);
     char ptr[1] = {};
 
-    EXPECT_EQ(csr1->peekTaskCount(), 0u);
-    EXPECT_EQ(csr2->peekTaskCount(), 0u);
+    EXPECT_EQ(bcs1.csr->peekTaskCount(), 0u);
+    EXPECT_EQ(bcs3.csr->peekTaskCount(), 0u);
     EXPECT_EQ(cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount(), gpgpuTaskCountBefore);
     EXPECT_EQ(cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount(), bcsTaskCountBefore);
 
     EXPECT_EQ(CL_SUCCESS, cmdQHw->enqueueReadBuffer(buffer.get(), CL_TRUE, 0, 16 * MemoryConstants::megaByte, ptr, nullptr, 0, nullptr, nullptr));
 
-    EXPECT_EQ(csr1->peekTaskCount(), 2u);
-    EXPECT_EQ(csr2->peekTaskCount(), 2u);
+    EXPECT_EQ(bcs1.csr->peekTaskCount(), 2u);
+    EXPECT_EQ(bcs3.csr->peekTaskCount(), 2u);
     EXPECT_EQ(cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount(), gpgpuTaskCountBefore + 4u);
     EXPECT_EQ(cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount(), bcsTaskCountBefore);
     EXPECT_FALSE(cmdQHw->splitBarrierRequired);
@@ -880,42 +799,27 @@ HWTEST_F(OoqCommandQueueHwBlitTest, givenSplitBcsCopyWhenEnqueueBarrierNonSplitC
     cmdQHw->setStallingCommandsOnNextFlush(true);
     cmdQHw->splitBarrierRequired = true;
 
-    std::unique_ptr<OsContext> osContext1(OsContext::create(pDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]->osInterface.get(), pDevice->getRootDeviceIndex(), 0,
-                                                            EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_BCS1, EngineUsage::regular},
-                                                                                                         PreemptionMode::ThreadGroup, pDevice->getDeviceBitfield())));
-    auto csr1 = std::make_unique<CommandStreamReceiverHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
-    csr1->setupContext(*osContext1);
-    csr1->initializeTagAllocation();
-    EngineControl control1(csr1.get(), osContext1.get());
+    BcsSplitEngine<FamilyType> bcs1(*pDevice, aub_stream::ENGINE_BCS1);
+    BcsSplitEngine<FamilyType> bcs3(*pDevice, aub_stream::ENGINE_BCS3);
 
-    std::unique_ptr<OsContext> osContext2(OsContext::create(pDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]->osInterface.get(), pDevice->getRootDeviceIndex(), 0,
-                                                            EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_BCS3, EngineUsage::regular},
-                                                                                                         PreemptionMode::ThreadGroup, pDevice->getDeviceBitfield())));
-    auto csr2 = std::make_unique<CommandStreamReceiverHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
-    csr2->setupContext(*osContext2);
-    csr2->initializeTagAllocation();
-    EngineControl control2(csr2.get(), osContext2.get());
-
-    cmdQHw->bcsEngines[1] = &control1;
-    cmdQHw->bcsEngines[3] = &control2;
+    cmdQHw->bcsEngines[1] = &bcs1.control;
+    cmdQHw->bcsEngines[3] = &bcs3.control;
 
     const auto gpgpuTaskCountBefore = cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount();
     const auto bcsTaskCountBefore = cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount();
 
-    BcsSplitBufferTraits::context = context;
-    auto buffer = clUniquePtr(BufferHelper<BcsSplitBufferTraits>::create());
-    static_cast<MockGraphicsAllocation *>(buffer->getGraphicsAllocation(0u))->memoryPool = MemoryPool::localMemory;
+    auto buffer = createBcsSplitBuffer(context, MemoryPool::localMemory);
     char ptr[1] = {};
 
-    EXPECT_EQ(csr1->peekTaskCount(), 0u);
-    EXPECT_EQ(csr2->peekTaskCount(), 0u);
+    EXPECT_EQ(bcs1.csr->peekTaskCount(), 0u);
+    EXPECT_EQ(bcs3.csr->peekTaskCount(), 0u);
     EXPECT_EQ(cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount(), gpgpuTaskCountBefore);
     EXPECT_EQ(cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount(), bcsTaskCountBefore);
 
     EXPECT_EQ(CL_SUCCESS, cmdQHw->enqueueReadBuffer(buffer.get(), CL_TRUE, 0, 16 * MemoryConstants::megaByte, ptr, nullptr, 0, nullptr, nullptr));
 
-    EXPECT_EQ(csr1->peekTaskCount(), 0u);
-    EXPECT_EQ(csr2->peekTaskCount(), 0u);
+    EXPECT_EQ(bcs1.csr->peekTaskCount(), 0u);
+    EXPECT_EQ(bcs3.csr->peekTaskCount(), 0u);
     EXPECT_EQ(cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount(), gpgpuTaskCountBefore);
     EXPECT_EQ(cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount(), bcsTaskCountBefore + 2u);
     EXPECT_TRUE(cmdQHw->splitBarrierRequired);
@@ -924,8 +828,8 @@ HWTEST_F(OoqCommandQueueHwBlitTest, givenSplitBcsCopyWhenEnqueueBarrierNonSplitC
 
     EXPECT_EQ(CL_SUCCESS, cmdQHw->enqueueReadBuffer(buffer.get(), CL_TRUE, 0, 16 * MemoryConstants::megaByte, ptr, nullptr, 0, nullptr, nullptr));
 
-    EXPECT_EQ(csr1->peekTaskCount(), 2u);
-    EXPECT_EQ(csr2->peekTaskCount(), 2u);
+    EXPECT_EQ(bcs1.csr->peekTaskCount(), 2u);
+    EXPECT_EQ(bcs3.csr->peekTaskCount(), 2u);
     EXPECT_EQ(cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount(), gpgpuTaskCountBefore + 4u);
     EXPECT_EQ(cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount(), bcsTaskCountBefore + 2u);
     EXPECT_FALSE(cmdQHw->splitBarrierRequired);
@@ -945,42 +849,27 @@ HWTEST_F(OoqCommandQueueHwBlitTest, givenSplitBcsCopyWhenEnqueueReadThenDoNotEnq
     auto cmdQHw = static_cast<MockCommandQueueHw<FamilyType> *>(this->pCmdQ);
     cmdQHw->bcsEngineCount = bcsInfoMaskSize;
 
-    std::unique_ptr<OsContext> osContext1(OsContext::create(pDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]->osInterface.get(), pDevice->getRootDeviceIndex(), 0,
-                                                            EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_BCS1, EngineUsage::regular},
-                                                                                                         PreemptionMode::ThreadGroup, pDevice->getDeviceBitfield())));
-    auto csr1 = std::make_unique<CommandStreamReceiverHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
-    csr1->setupContext(*osContext1);
-    csr1->initializeTagAllocation();
-    EngineControl control1(csr1.get(), osContext1.get());
+    BcsSplitEngine<FamilyType> bcs1(*pDevice, aub_stream::ENGINE_BCS1);
+    BcsSplitEngine<FamilyType> bcs3(*pDevice, aub_stream::ENGINE_BCS3);
 
-    std::unique_ptr<OsContext> osContext2(OsContext::create(pDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]->osInterface.get(), pDevice->getRootDeviceIndex(), 0,
-                                                            EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_BCS3, EngineUsage::regular},
-                                                                                                         PreemptionMode::ThreadGroup, pDevice->getDeviceBitfield())));
-    auto csr2 = std::make_unique<CommandStreamReceiverHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
-    csr2->setupContext(*osContext2);
-    csr2->initializeTagAllocation();
-    EngineControl control2(csr2.get(), osContext2.get());
-
-    cmdQHw->bcsEngines[1] = &control1;
-    cmdQHw->bcsEngines[3] = &control2;
+    cmdQHw->bcsEngines[1] = &bcs1.control;
+    cmdQHw->bcsEngines[3] = &bcs3.control;
 
     const auto gpgpuTaskCountBefore = cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount();
     const auto bcsTaskCountBefore = cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount();
 
-    BcsSplitBufferTraits::context = context;
-    auto buffer = clUniquePtr(BufferHelper<BcsSplitBufferTraits>::create());
-    static_cast<MockGraphicsAllocation *>(buffer->getGraphicsAllocation(0u))->memoryPool = MemoryPool::localMemory;
+    auto buffer = createBcsSplitBuffer(context, MemoryPool::localMemory);
     char ptr[1] = {};
 
-    EXPECT_EQ(csr1->peekTaskCount(), 0u);
-    EXPECT_EQ(csr2->peekTaskCount(), 0u);
+    EXPECT_EQ(bcs1.csr->peekTaskCount(), 0u);
+    EXPECT_EQ(bcs3.csr->peekTaskCount(), 0u);
     EXPECT_EQ(cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount(), gpgpuTaskCountBefore);
     EXPECT_EQ(cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount(), bcsTaskCountBefore);
 
     EXPECT_EQ(CL_SUCCESS, cmdQHw->enqueueReadBuffer(buffer.get(), CL_TRUE, 0, 16 * MemoryConstants::megaByte, ptr, nullptr, 0, nullptr, nullptr));
 
-    EXPECT_EQ(csr1->peekTaskCount(), 2u);
-    EXPECT_EQ(csr2->peekTaskCount(), 2u);
+    EXPECT_EQ(bcs1.csr->peekTaskCount(), 2u);
+    EXPECT_EQ(bcs3.csr->peekTaskCount(), 2u);
     EXPECT_EQ(cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount(), gpgpuTaskCountBefore);
     EXPECT_EQ(cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount(), bcsTaskCountBefore);
 
@@ -1002,42 +891,27 @@ HWTEST_F(IoqCommandQueueHwBlitTest, givenSplitBcsCopyWhenEnqueueReadWithRequeste
     cmdQHw->splitBarrierRequired = true;
     cmdQHw->bcsEngineCount = bcsInfoMaskSize;
 
-    std::unique_ptr<OsContext> osContext1(OsContext::create(pDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]->osInterface.get(), pDevice->getRootDeviceIndex(), 0,
-                                                            EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_BCS1, EngineUsage::regular},
-                                                                                                         PreemptionMode::ThreadGroup, pDevice->getDeviceBitfield())));
-    auto csr1 = std::make_unique<CommandStreamReceiverHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
-    csr1->setupContext(*osContext1);
-    csr1->initializeTagAllocation();
-    EngineControl control1(csr1.get(), osContext1.get());
+    BcsSplitEngine<FamilyType> bcs1(*pDevice, aub_stream::ENGINE_BCS1);
+    BcsSplitEngine<FamilyType> bcs3(*pDevice, aub_stream::ENGINE_BCS3);
 
-    std::unique_ptr<OsContext> osContext2(OsContext::create(pDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]->osInterface.get(), pDevice->getRootDeviceIndex(), 0,
-                                                            EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_BCS3, EngineUsage::regular},
-                                                                                                         PreemptionMode::ThreadGroup, pDevice->getDeviceBitfield())));
-    auto csr2 = std::make_unique<CommandStreamReceiverHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
-    csr2->setupContext(*osContext2);
-    csr2->initializeTagAllocation();
-    EngineControl control2(csr2.get(), osContext2.get());
-
-    cmdQHw->bcsEngines[1] = &control1;
-    cmdQHw->bcsEngines[3] = &control2;
+    cmdQHw->bcsEngines[1] = &bcs1.control;
+    cmdQHw->bcsEngines[3] = &bcs3.control;
 
     const auto gpgpuTaskCountBefore = cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount();
     const auto bcsTaskCountBefore = cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount();
 
-    BcsSplitBufferTraits::context = context;
-    auto buffer = clUniquePtr(BufferHelper<BcsSplitBufferTraits>::create());
-    static_cast<MockGraphicsAllocation *>(buffer->getGraphicsAllocation(0u))->memoryPool = MemoryPool::localMemory;
+    auto buffer = createBcsSplitBuffer(context, MemoryPool::localMemory);
     char ptr[1] = {};
 
-    EXPECT_EQ(csr1->peekTaskCount(), 0u);
-    EXPECT_EQ(csr2->peekTaskCount(), 0u);
+    EXPECT_EQ(bcs1.csr->peekTaskCount(), 0u);
+    EXPECT_EQ(bcs3.csr->peekTaskCount(), 0u);
     EXPECT_EQ(cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount(), gpgpuTaskCountBefore);
     EXPECT_EQ(cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount(), bcsTaskCountBefore);
 
     EXPECT_EQ(CL_SUCCESS, cmdQHw->enqueueReadBuffer(buffer.get(), CL_TRUE, 0, 16 * MemoryConstants::megaByte, ptr, nullptr, 0, nullptr, nullptr));
 
-    EXPECT_EQ(csr1->peekTaskCount(), 2u);
-    EXPECT_EQ(csr2->peekTaskCount(), 2u);
+    EXPECT_EQ(bcs1.csr->peekTaskCount(), 2u);
+    EXPECT_EQ(bcs3.csr->peekTaskCount(), 2u);
     EXPECT_EQ(cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount(), gpgpuTaskCountBefore + 2u);
     EXPECT_EQ(cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount(), bcsTaskCountBefore);
     EXPECT_FALSE(cmdQHw->splitBarrierRequired);
@@ -1059,42 +933,27 @@ HWTEST_F(OoqCommandQueueHwBlitTest, givenSplitBcsCopyWhenEnqueueReadWithNoReques
     cmdQHw->splitBarrierRequired = true;
     cmdQHw->bcsEngineCount = bcsInfoMaskSize;
 
-    std::unique_ptr<OsContext> osContext1(OsContext::create(pDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]->osInterface.get(), pDevice->getRootDeviceIndex(), 0,
-                                                            EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_BCS1, EngineUsage::regular},
-                                                                                                         PreemptionMode::ThreadGroup, pDevice->getDeviceBitfield())));
-    auto csr1 = std::make_unique<CommandStreamReceiverHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
-    csr1->setupContext(*osContext1);
-    csr1->initializeTagAllocation();
-    EngineControl control1(csr1.get(), osContext1.get());
+    BcsSplitEngine<FamilyType> bcs1(*pDevice, aub_stream::ENGINE_BCS1);
+    BcsSplitEngine<FamilyType> bcs3(*pDevice, aub_stream::ENGINE_BCS3);
 
-    std::unique_ptr<OsContext> osContext2(OsContext::create(pDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]->osInterface.get(), pDevice->getRootDeviceIndex(), 0,
-                                                            EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_BCS3, EngineUsage::regular},
-                                                                                                         PreemptionMode::ThreadGroup, pDevice->getDeviceBitfield())));
-    auto csr2 = std::make_unique<CommandStreamReceiverHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
-    csr2->setupContext(*osContext2);
-    csr2->initializeTagAllocation();
-    EngineControl control2(csr2.get(), osContext2.get());
-
-    cmdQHw->bcsEngines[1] = &control1;
-    cmdQHw->bcsEngines[3] = &control2;
+    cmdQHw->bcsEngines[1] = &bcs1.control;
+    cmdQHw->bcsEngines[3] = &bcs3.control;
 
     const auto gpgpuTaskCountBefore = cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount();
     const auto bcsTaskCountBefore = cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount();
 
-    BcsSplitBufferTraits::context = context;
-    auto buffer = clUniquePtr(BufferHelper<BcsSplitBufferTraits>::create());
-    static_cast<MockGraphicsAllocation *>(buffer->getGraphicsAllocation(0u))->memoryPool = MemoryPool::localMemory;
+    auto buffer = createBcsSplitBuffer(context, MemoryPool::localMemory);
     char ptr[1] = {};
 
-    EXPECT_EQ(csr1->peekTaskCount(), 0u);
-    EXPECT_EQ(csr2->peekTaskCount(), 0u);
+    EXPECT_EQ(bcs1.csr->peekTaskCount(), 0u);
+    EXPECT_EQ(bcs3.csr->peekTaskCount(), 0u);
     EXPECT_EQ(cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount(), gpgpuTaskCountBefore);
     EXPECT_EQ(cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount(), bcsTaskCountBefore);
 
     EXPECT_EQ(CL_SUCCESS, cmdQHw->enqueueReadBuffer(buffer.get(), CL_TRUE, 0, 16 * MemoryConstants::megaByte, ptr, nullptr, 0, nullptr, nullptr));
 
-    EXPECT_EQ(csr1->peekTaskCount(), 2u);
-    EXPECT_EQ(csr2->peekTaskCount(), 2u);
+    EXPECT_EQ(bcs1.csr->peekTaskCount(), 2u);
+    EXPECT_EQ(bcs3.csr->peekTaskCount(), 2u);
     EXPECT_EQ(cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount(), gpgpuTaskCountBefore + 4u);
     EXPECT_EQ(cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount(), bcsTaskCountBefore);
     EXPECT_FALSE(cmdQHw->splitBarrierRequired);
@@ -1114,42 +973,27 @@ HWTEST_F(IoqCommandQueueHwBlitTest, givenSplitBcsCopyWhenEnqueueBlockingReadThen
     auto cmdQHw = static_cast<MockCommandQueueHw<FamilyType> *>(this->pCmdQ);
     cmdQHw->bcsEngineCount = bcsInfoMaskSize;
 
-    std::unique_ptr<OsContext> osContext1(OsContext::create(pDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]->osInterface.get(), pDevice->getRootDeviceIndex(), 0,
-                                                            EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_BCS1, EngineUsage::regular},
-                                                                                                         PreemptionMode::ThreadGroup, pDevice->getDeviceBitfield())));
-    auto csr1 = std::make_unique<CommandStreamReceiverHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
-    csr1->setupContext(*osContext1);
-    csr1->initializeTagAllocation();
-    EngineControl control1(csr1.get(), osContext1.get());
+    BcsSplitEngine<FamilyType> bcs1(*pDevice, aub_stream::ENGINE_BCS1);
+    BcsSplitEngine<FamilyType> bcs3(*pDevice, aub_stream::ENGINE_BCS3);
 
-    std::unique_ptr<OsContext> osContext2(OsContext::create(pDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]->osInterface.get(), pDevice->getRootDeviceIndex(), 0,
-                                                            EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_BCS3, EngineUsage::regular},
-                                                                                                         PreemptionMode::ThreadGroup, pDevice->getDeviceBitfield())));
-    auto csr2 = std::make_unique<CommandStreamReceiverHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
-    csr2->setupContext(*osContext2);
-    csr2->initializeTagAllocation();
-    EngineControl control2(csr2.get(), osContext2.get());
-
-    cmdQHw->bcsEngines[1] = &control1;
-    cmdQHw->bcsEngines[3] = &control2;
+    cmdQHw->bcsEngines[1] = &bcs1.control;
+    cmdQHw->bcsEngines[3] = &bcs3.control;
 
     const auto gpgpuTaskCountBefore = cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount();
     const auto bcsTaskCountBefore = cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount();
 
-    BcsSplitBufferTraits::context = context;
-    auto buffer = clUniquePtr(BufferHelper<BcsSplitBufferTraits>::create());
-    static_cast<MockGraphicsAllocation *>(buffer->getGraphicsAllocation(0u))->memoryPool = MemoryPool::localMemory;
+    auto buffer = createBcsSplitBuffer(context, MemoryPool::localMemory);
     char ptr[1] = {};
 
-    EXPECT_EQ(csr1->peekTaskCount(), 0u);
-    EXPECT_EQ(csr2->peekTaskCount(), 0u);
+    EXPECT_EQ(bcs1.csr->peekTaskCount(), 0u);
+    EXPECT_EQ(bcs3.csr->peekTaskCount(), 0u);
     EXPECT_EQ(cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount(), gpgpuTaskCountBefore);
     EXPECT_EQ(cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount(), bcsTaskCountBefore);
 
     EXPECT_EQ(CL_SUCCESS, cmdQHw->enqueueReadBuffer(buffer.get(), CL_TRUE, 0, 16 * MemoryConstants::megaByte, ptr, nullptr, 0, nullptr, nullptr));
 
-    EXPECT_EQ(csr1->peekTaskCount(), 2u);
-    EXPECT_EQ(csr2->peekTaskCount(), 2u);
+    EXPECT_EQ(bcs1.csr->peekTaskCount(), 2u);
+    EXPECT_EQ(bcs3.csr->peekTaskCount(), 2u);
     EXPECT_EQ(cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount(), gpgpuTaskCountBefore);
     EXPECT_EQ(cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount(), bcsTaskCountBefore);
 
@@ -1168,43 +1012,28 @@ HWTEST_F(IoqCommandQueueHwBlitTest, givenSplitBcsCopyWhenEnqueueReadWithEventThe
     memoryManager->returnFakeAllocation = true;
     auto cmdQHw = static_cast<MockCommandQueueHw<FamilyType> *>(this->pCmdQ);
 
-    std::unique_ptr<OsContext> osContext1(OsContext::create(pDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]->osInterface.get(), pDevice->getRootDeviceIndex(), 0,
-                                                            EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_BCS1, EngineUsage::regular},
-                                                                                                         PreemptionMode::ThreadGroup, pDevice->getDeviceBitfield())));
-    auto csr1 = std::make_unique<CommandStreamReceiverHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
-    csr1->setupContext(*osContext1);
-    csr1->initializeTagAllocation();
-    EngineControl control1(csr1.get(), osContext1.get());
+    BcsSplitEngine<FamilyType> bcs1(*pDevice, aub_stream::ENGINE_BCS1);
+    BcsSplitEngine<FamilyType> bcs3(*pDevice, aub_stream::ENGINE_BCS3);
 
-    std::unique_ptr<OsContext> osContext2(OsContext::create(pDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]->osInterface.get(), pDevice->getRootDeviceIndex(), 0,
-                                                            EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_BCS3, EngineUsage::regular},
-                                                                                                         PreemptionMode::ThreadGroup, pDevice->getDeviceBitfield())));
-    auto csr2 = std::make_unique<CommandStreamReceiverHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
-    csr2->setupContext(*osContext2);
-    csr2->initializeTagAllocation();
-    EngineControl control2(csr2.get(), osContext2.get());
-
-    cmdQHw->bcsEngines[1] = &control1;
-    cmdQHw->bcsEngines[3] = &control2;
+    cmdQHw->bcsEngines[1] = &bcs1.control;
+    cmdQHw->bcsEngines[3] = &bcs3.control;
 
     const auto gpgpuTaskCountBefore = cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount();
     const auto bcsTaskCountBefore = cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount();
 
-    BcsSplitBufferTraits::context = context;
-    auto buffer = clUniquePtr(BufferHelper<BcsSplitBufferTraits>::create());
-    static_cast<MockGraphicsAllocation *>(buffer->getGraphicsAllocation(0u))->memoryPool = MemoryPool::localMemory;
+    auto buffer = createBcsSplitBuffer(context, MemoryPool::localMemory);
     char ptr[1] = {};
 
-    EXPECT_EQ(csr1->peekTaskCount(), 0u);
-    EXPECT_EQ(csr2->peekTaskCount(), 0u);
+    EXPECT_EQ(bcs1.csr->peekTaskCount(), 0u);
+    EXPECT_EQ(bcs3.csr->peekTaskCount(), 0u);
     EXPECT_EQ(cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount(), gpgpuTaskCountBefore);
     EXPECT_EQ(cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount(), bcsTaskCountBefore);
 
     cl_event event;
     EXPECT_EQ(CL_SUCCESS, cmdQHw->enqueueReadBuffer(buffer.get(), CL_FALSE, 0, 16 * MemoryConstants::megaByte, ptr, nullptr, 0, nullptr, &event));
 
-    EXPECT_EQ(csr1->peekTaskCount(), 1u);
-    EXPECT_EQ(csr2->peekTaskCount(), 1u);
+    EXPECT_EQ(bcs1.csr->peekTaskCount(), 1u);
+    EXPECT_EQ(bcs3.csr->peekTaskCount(), 1u);
     EXPECT_EQ(cmdQHw->getGpgpuCommandStreamReceiver().peekTaskCount(), gpgpuTaskCountBefore);
     EXPECT_EQ(cmdQHw->getBcsCommandStreamReceiver(aub_stream::EngineType::ENGINE_BCS)->peekTaskCount(), bcsTaskCountBefore);
 
