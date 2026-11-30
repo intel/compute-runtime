@@ -38,5 +38,11 @@ struct DrmErrorThreshold {
     uint32_t threshold = 0;
 };
 
+struct DrmRetiredPage {
+    uint64_t address = 0;
+    uint64_t size = 0;
+    uint32_t status = 0;
+};
+
 } // namespace Sysman
 } // namespace L0

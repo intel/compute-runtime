@@ -29,6 +29,11 @@ static int globalDrmHandleAck(struct nl_msg *msg, void *arg) {
     return pDrmNlApi->handleAck(msg);
 }
 
+static int globalDrmHandleFinish(struct nl_msg *msg, void *arg) {
+    DrmNlApi *pDrmNlApi = reinterpret_cast<DrmNlApi *>(arg);
+    return pDrmNlApi->handleFinish(msg);
+}
+
 static int globalDrmHandleEventMsg(struct nl_msg *msg, void *arg) {
     DrmNlApi *pDrmNlApi = reinterpret_cast<DrmNlApi *>(arg);
     return pDrmNlApi->handleEventMsg(msg);
@@ -49,6 +54,18 @@ static int drmNlOperationListNodes(struct nl_cache_ops *ops, struct genl_cmd *cm
 static int drmNlOperationGetThreshold(struct nl_cache_ops *ops, struct genl_cmd *cmd, struct genl_info *info, void *arg) {
     DrmNlApi *drmNlApi = reinterpret_cast<DrmNlApi *>(arg);
     drmNlApi->getErrorThresholdRsp(ops, cmd, info);
+    return NL_OK;
+}
+
+static int drmNlOperationGetRetiredPages(struct nl_cache_ops *ops, struct genl_cmd *cmd, struct genl_info *info, void *arg) {
+    DrmNlApi *drmNlApi = reinterpret_cast<DrmNlApi *>(arg);
+    drmNlApi->getRetiredPagesRsp(ops, cmd, info);
+    return NL_OK;
+}
+
+static int drmNlOperationGetRetiredPagesInfo(struct nl_cache_ops *ops, struct genl_cmd *cmd, struct genl_info *info, void *arg) {
+    DrmNlApi *drmNlApi = reinterpret_cast<DrmNlApi *>(arg);
+    drmNlApi->getRetiredPagesInfoRsp(ops, cmd, info);
     return NL_OK;
 }
 }
@@ -95,6 +112,14 @@ ze_result_t DrmNlApi::getErrorThreshold(const uint32_t &nodeId,
 
 ze_result_t DrmNlApi::clearErrorCounter(const uint32_t &nodeId, const uint32_t &errorId) {
     return issueRequestClearErrorCounter(nodeId, errorId);
+}
+
+ze_result_t DrmNlApi::getRetiredPages(const uint32_t &nodeId, std::vector<DrmRetiredPage> &pageList) {
+    return issueRequestRetiredPages(DRM_RAS_CMD_GET_RETIRED_PAGES, nodeId, reinterpret_cast<void *>(&pageList));
+}
+
+ze_result_t DrmNlApi::getRetiredPagesInfo(const uint32_t &nodeId, uint64_t &maxPages) {
+    return issueRequestRetiredPages(DRM_RAS_CMD_GET_RETIRED_PAGES_INFO, nodeId, reinterpret_cast<void *>(&maxPages));
 }
 
 int DrmNlApi::handleMsg(struct nl_msg *msg) {
@@ -156,6 +181,14 @@ int DrmNlApi::handleAck(struct nl_msg *msg) {
             }
             currentOperation->done = true;
         }
+    }
+    return NL_STOP;
+}
+
+int DrmNlApi::handleFinish(struct nl_msg *msg) {
+    // NLMSG_DONE ends a dump, which may carry no entries at all
+    if (currentOperation) {
+        currentOperation->done = true;
     }
     return NL_STOP;
 }
@@ -301,6 +334,45 @@ ze_result_t DrmNlApi::getErrorThresholdRsp(struct nl_cache_ops *ops, struct genl
     return ZE_RESULT_SUCCESS;
 }
 
+// The uint attributes are sent as 32 or 64 bits, depending on the value
+static uint64_t nlaGetUint(NlApi *pNlApi, const struct nlattr *nla) {
+    if (pNlApi->nlaLen(nla) == sizeof(uint32_t)) {
+        return pNlApi->nlaGetU32(nla);
+    }
+    return pNlApi->nlaGetU64(nla);
+}
+
+ze_result_t DrmNlApi::getRetiredPagesRsp(struct nl_cache_ops *ops, struct genl_cmd *cmd, struct genl_info *info) {
+    std::vector<DrmRetiredPage> *pageList = reinterpret_cast<std::vector<DrmRetiredPage> *>(currentOperation->pOutput);
+    UNRECOVERABLE_IF(pageList == nullptr);
+
+    DrmRetiredPage page = {};
+    if (info->attrs[DRM_RAS_A_RETIRED_PAGE_ATTRS_ADDRESS]) {
+        page.address = nlaGetUint(pNlApi.get(), info->attrs[DRM_RAS_A_RETIRED_PAGE_ATTRS_ADDRESS]);
+    }
+    if (info->attrs[DRM_RAS_A_RETIRED_PAGE_ATTRS_SIZE]) {
+        page.size = nlaGetUint(pNlApi.get(), info->attrs[DRM_RAS_A_RETIRED_PAGE_ATTRS_SIZE]);
+    }
+    if (info->attrs[DRM_RAS_A_RETIRED_PAGE_ATTRS_STATUS]) {
+        page.status = pNlApi->nlaGetU32(info->attrs[DRM_RAS_A_RETIRED_PAGE_ATTRS_STATUS]);
+    }
+    pageList->push_back(page);
+
+    return ZE_RESULT_SUCCESS;
+}
+
+ze_result_t DrmNlApi::getRetiredPagesInfoRsp(struct nl_cache_ops *ops, struct genl_cmd *cmd, struct genl_info *info) {
+    uint64_t *maxPages = reinterpret_cast<uint64_t *>(currentOperation->pOutput);
+    UNRECOVERABLE_IF(maxPages == nullptr);
+
+    if (info->attrs[DRM_RAS_A_RETIRED_PAGE_ATTRS_MAX_PAGES]) {
+        *maxPages = nlaGetUint(pNlApi.get(), info->attrs[DRM_RAS_A_RETIRED_PAGE_ATTRS_MAX_PAGES]);
+    }
+
+    currentOperation->done = true;
+    return ZE_RESULT_SUCCESS;
+}
+
 ze_result_t DrmNlApi::initSocketBase(struct nl_sock *&sock, int &resolvedFamilyId) {
     sock = pNlApi->nlSocketAlloc();
     if (nullptr == sock) {
@@ -366,6 +438,13 @@ ze_result_t DrmNlApi::initConnection() {
 
     retval = pNlApi->nlSocketModifyCb(nlSock, NL_CB_ACK, NL_CB_CUSTOM,
                                       globalDrmHandleAck, reinterpret_cast<void *>(this));
+    if (retval < 0) {
+        cleanupConnection();
+        return ZE_RESULT_ERROR_UNKNOWN;
+    }
+
+    retval = pNlApi->nlSocketModifyCb(nlSock, NL_CB_FINISH, NL_CB_CUSTOM,
+                                      globalDrmHandleFinish, reinterpret_cast<void *>(this));
     if (retval < 0) {
         cleanupConnection();
         return ZE_RESULT_ERROR_UNKNOWN;
@@ -525,6 +604,23 @@ ze_result_t DrmNlApi::issueRequestClearErrorCounter(const uint32_t &nodeId, cons
     return result;
 }
 
+ze_result_t DrmNlApi::issueRequestRetiredPages(const uint16_t cmdOp, const uint32_t &nodeId, void *pOutput) {
+    ze_result_t result = initConnection();
+    if (ZE_RESULT_SUCCESS != result) {
+        return result;
+    }
+
+    struct nl_msg *msg;
+    result = allocMsg(cmdOp, cmdOp == DRM_RAS_CMD_GET_RETIRED_PAGES, msg);
+    if (ZE_RESULT_SUCCESS == result) {
+        pNlApi->nlaPutU32(msg, DRM_RAS_A_RETIRED_PAGE_ATTRS_NODE_ID, nodeId);
+        result = performTransaction(cmdOp, msg, pOutput, false);
+    }
+
+    cleanupConnection();
+    return result;
+}
+
 void DrmNlApi::setupNlOperations() {
     // Setup node attribute policy
     memset(nodePolicy, 0, sizeof(nla_policy) * (DRM_RAS_A_NODE_ATTRS_MAX + 1));
@@ -550,8 +646,13 @@ void DrmNlApi::setupNlOperations() {
     eventPolicy[DRM_RAS_A_ERROR_EVENT_ATTRS_ERROR_NAME].type = NLA_NUL_STRING;
     eventPolicy[DRM_RAS_A_ERROR_EVENT_ATTRS_ERROR_VALUE].type = NLA_U32;
 
+    // Setup retired page attribute policy, shared by the retired pages and the retired pages info commands
+    memset(retiredPagePolicy, 0, sizeof(nla_policy) * (DRM_RAS_A_RETIRED_PAGE_ATTRS_MAX + 1));
+    retiredPagePolicy[DRM_RAS_A_RETIRED_PAGE_ATTRS_NODE_ID].type = NLA_U32;
+    retiredPagePolicy[DRM_RAS_A_RETIRED_PAGE_ATTRS_STATUS].type = NLA_U32;
+
     // Setup commands
-    memset(newCmds, 0, sizeof(genl_cmd) * DRM_RAS_CMD_MAX);
+    memset(newCmds, 0, sizeof(newCmds));
 
     newCmds[0].c_id = DRM_RAS_CMD_LIST_NODES;
     newCmds[0].c_name = const_cast<char *>("LIST_NODES");
@@ -589,10 +690,22 @@ void DrmNlApi::setupNlOperations() {
     newCmds[5].c_attr_policy = errorPolicy;
     newCmds[5].c_msg_parser = nullptr; // SET has no reply payload; ACK is handled by NL_CB_ACK
 
+    newCmds[6].c_id = DRM_RAS_CMD_GET_RETIRED_PAGES;
+    newCmds[6].c_name = const_cast<char *>("GET_RETIRED_PAGES");
+    newCmds[6].c_maxattr = DRM_RAS_A_RETIRED_PAGE_ATTRS_MAX;
+    newCmds[6].c_attr_policy = retiredPagePolicy;
+    newCmds[6].c_msg_parser = &drmNlOperationGetRetiredPages;
+
+    newCmds[7].c_id = DRM_RAS_CMD_GET_RETIRED_PAGES_INFO;
+    newCmds[7].c_name = const_cast<char *>("GET_RETIRED_PAGES_INFO");
+    newCmds[7].c_maxattr = DRM_RAS_A_RETIRED_PAGE_ATTRS_MAX;
+    newCmds[7].c_attr_policy = retiredPagePolicy;
+    newCmds[7].c_msg_parser = &drmNlOperationGetRetiredPagesInfo;
+
     ops.o_name = const_cast<char *>(DRM_RAS_FAMILY_NAME);
     ops.o_hdrsize = 0U;
     ops.o_cmds = newCmds;
-    ops.o_ncmds = DRM_RAS_CMD_MAX;
+    ops.o_ncmds = numNlCmds;
 }
 
 ze_result_t DrmNlApi::subscribeToEvents() {

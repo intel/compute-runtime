@@ -33,6 +33,8 @@ class DrmNlApi {
     MOCKABLE_VIRTUAL ze_result_t setErrorThreshold(const uint32_t &nodeId, const uint32_t &errorId, const uint32_t &threshold);
     MOCKABLE_VIRTUAL ze_result_t getErrorThreshold(const uint32_t &nodeId, const uint32_t &errorId, DrmErrorThreshold &threshold);
     MOCKABLE_VIRTUAL ze_result_t clearErrorCounter(const uint32_t &nodeId, const uint32_t &errorId);
+    MOCKABLE_VIRTUAL ze_result_t getRetiredPages(const uint32_t &nodeId, std::vector<DrmRetiredPage> &pageList);
+    MOCKABLE_VIRTUAL ze_result_t getRetiredPagesInfo(const uint32_t &nodeId, uint64_t &maxPages);
 
     MOCKABLE_VIRTUAL ze_result_t subscribeToEvents();
     MOCKABLE_VIRTUAL ze_result_t unsubscribeFromEvents();
@@ -42,11 +44,14 @@ class DrmNlApi {
 
     int handleMsg(struct nl_msg *msg);
     int handleAck(struct nl_msg *msg);
+    int handleFinish(struct nl_msg *msg);
     int handleEventMsg(struct nl_msg *msg);
     ze_result_t listNodesRsp(struct nl_cache_ops *ops, struct genl_cmd *cmd, struct genl_info *info);
     ze_result_t getErrorListRsp(struct nl_cache_ops *ops, struct genl_cmd *cmd, struct genl_info *info);
     ze_result_t getSingleErrorCounterRsp(struct nl_cache_ops *ops, struct genl_cmd *cmd, struct genl_info *info);
     ze_result_t getErrorThresholdRsp(struct nl_cache_ops *ops, struct genl_cmd *cmd, struct genl_info *info);
+    ze_result_t getRetiredPagesRsp(struct nl_cache_ops *ops, struct genl_cmd *cmd, struct genl_info *info);
+    ze_result_t getRetiredPagesInfoRsp(struct nl_cache_ops *ops, struct genl_cmd *cmd, struct genl_info *info);
 
   protected:
     struct Operation {
@@ -85,12 +90,15 @@ class DrmNlApi {
     ze_result_t performTransaction(const uint16_t &cmdOp, struct nl_msg *msg, void *pOutput, const bool parseSingleErrorCounter);
     ze_result_t issueRequestListNodes(void *pOutput);
     ze_result_t issueRequestClearErrorCounter(const uint32_t &nodeId, const uint32_t &errorId);
+    ze_result_t issueRequestRetiredPages(const uint16_t cmdOp, const uint32_t &nodeId, void *pOutput);
     void setupNlOperations();
 
-    struct genl_cmd newCmds[DRM_RAS_CMD_MAX] = {};
+    static constexpr int numNlCmds = 8;
+    struct genl_cmd newCmds[numNlCmds] = {};
     struct nla_policy nodePolicy[DRM_RAS_A_NODE_ATTRS_MAX + 1] = {};
     struct nla_policy errorPolicy[DRM_RAS_A_ERROR_COUNTER_ATTRS_MAX + 1] = {};
     struct nla_policy eventPolicy[DRM_RAS_A_ERROR_EVENT_ATTRS_MAX + 1] = {};
+    struct nla_policy retiredPagePolicy[DRM_RAS_A_RETIRED_PAGE_ATTRS_MAX + 1] = {};
     struct genl_ops ops = {};
     std::string deviceName = {};
     DrmRasEvent pendingEvent = {};
