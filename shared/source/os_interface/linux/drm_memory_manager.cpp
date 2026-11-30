@@ -4256,11 +4256,11 @@ DrmAllocation *DrmMemoryManager::createUSMHostAllocationFromSharedHandle(osHandl
     auto memoryPool = MemoryPool::systemCpuInaccessible;
 
     auto &drm = this->getDrm(properties.rootDeviceIndex);
-    auto createGmm = [&](MemoryPool pool, size_t size) {
-        return drm.createBufferGmm(properties.allocationType, CachePolicy::writeBack, MemoryPoolHelper::isSystemMemoryPool(pool), size);
+    auto createGmm = [&](size_t size) {
+        return drm.createBufferGmm(properties.allocationType, CachePolicy::writeBack, true /*isSystemMemory*/, size);
     };
-    auto queryPatIndex = [&](Gmm *gmm, MemoryPool pool) {
-        return drm.getPatIndex(gmm, properties.allocationType, CacheRegion::defaultRegion, CachePolicy::writeBack, false, MemoryPoolHelper::isSystemMemoryPool(pool), false);
+    auto queryPatIndex = [&](Gmm *gmm) {
+        return drm.getPatIndex(gmm, properties.allocationType, CacheRegion::defaultRegion, CachePolicy::writeBack, false, true /*isSystemMemory*/, false);
     };
     auto ioctlHelper = drm.getIoctlHelper();
 
@@ -4284,8 +4284,8 @@ DrmAllocation *DrmMemoryManager::createUSMHostAllocationFromSharedHandle(osHandl
         if (consumeFd) {
             SysCalls::close(handle);
         }
-        auto gmm = createGmm(memoryPool, properties.size);
-        auto bo = new BufferObject(properties.rootDeviceIndex, &drm, queryPatIndex(gmm.get(), memoryPool), openFd.handle, properties.size, maxOsContextCount);
+        auto gmm = createGmm(properties.size);
+        auto bo = new BufferObject(properties.rootDeviceIndex, &drm, queryPatIndex(gmm.get()), openFd.handle, properties.size, maxOsContextCount);
         bo->setAddress(properties.gpuAddress);
         bo->setAsReadOnly(properties.flags.readOnly);
 
@@ -4313,8 +4313,8 @@ DrmAllocation *DrmMemoryManager::createUSMHostAllocationFromSharedHandle(osHandl
         if (consumeFd) {
             SysCalls::close(handle);
         }
-        auto gmm = createGmm(memoryPool, properties.size);
-        auto bo = new BufferObject(properties.rootDeviceIndex, &drm, queryPatIndex(gmm.get(), memoryPool), std::move(boHandleWrapper), properties.size, maxOsContextCount);
+        auto gmm = createGmm(properties.size);
+        auto bo = new BufferObject(properties.rootDeviceIndex, &drm, queryPatIndex(gmm.get()), std::move(boHandleWrapper), properties.size, maxOsContextCount);
         bo->setAddress(properties.gpuAddress);
 
         auto gmmHelper = getGmmHelper(properties.rootDeviceIndex);
@@ -4354,8 +4354,8 @@ DrmAllocation *DrmMemoryManager::createUSMHostAllocationFromSharedHandle(osHandl
         UNRECOVERABLE_IF(size == std::numeric_limits<size_t>::max());
 
         memoryPool = MemoryPool::system4KBPages;
-        auto gmm = createGmm(memoryPool, size);
-        bo = new BufferObject(properties.rootDeviceIndex, &drm, queryPatIndex(gmm.get(), memoryPool), std::move(boHandleWrapper), size, maxOsContextCount);
+        auto gmm = createGmm(size);
+        bo = new BufferObject(properties.rootDeviceIndex, &drm, queryPatIndex(gmm.get()), std::move(boHandleWrapper), size, maxOsContextCount);
 
         if (properties.allocationType == AllocationType::gpuTimestampDeviceBuffer) {
             cpuPointer = this->mmapFunction(0, size + MemoryConstants::pageSize64k, PROT_NONE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
@@ -4435,7 +4435,7 @@ DrmAllocation *DrmMemoryManager::createUSMHostAllocationFromSharedHandle(osHandl
     auto canonizedGpuAddress = gmmHelper->canonize(castToUint64(reinterpret_cast<void *>(bo->peekAddress())));
     auto allocation = std::make_unique<DrmAllocation>(properties.rootDeviceIndex, 1u /*num gmms*/, properties.allocationType, bo, reinterpret_cast<void *>(bo->peekAddress()), bo->peekSize(),
                                                       consumeFd ? Sharing::nonSharedResource : handle, memoryPool, canonizedGpuAddress);
-    allocation->setDefaultGmm(createGmm(memoryPool, bo->peekSize()));
+    allocation->setDefaultGmm(createGmm(bo->peekSize()));
     if (!registerSysMemAllocIfConsumed(allocation, consumeFd)) {
         return nullptr;
     }

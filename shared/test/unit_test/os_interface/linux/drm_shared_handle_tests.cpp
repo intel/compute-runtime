@@ -18,6 +18,8 @@
 #include "shared/test/common/libult/linux/drm_mock_helper.h"
 #include "shared/test/common/mocks/mock_gfx_partition.h"
 #include "shared/test/common/mocks/mock_gmm_client_context.h"
+#include "shared/test/common/mocks/mock_product_helper.h"
+#include "shared/test/common/mocks/mock_release_helper.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
 #include "shared/test/common/test_macros/hw_test.h"
 #include "shared/test/unit_test/os_interface/linux/drm_memory_manager_local_memory_fixture.h"
@@ -888,11 +890,10 @@ class DrmMemoryManagerUsmHostImportGmmTest : public DrmMemoryManagerUsmSharedHan
 
     VariableBackup<off_t> lseekBackup{&SysCalls::lseekReturn, 2 * MemoryConstants::pageSize};
     MockGmmClientContextBase *mockClientContext = nullptr;
+    const std::pair<void *, bool> importCases[3] = {{reinterpret_cast<void *>(0x12345000), true}, {nullptr, false}, {nullptr, true}};
 };
 
 TEST_F(DrmMemoryManagerUsmHostImportGmmTest, givenPatIndexProgrammingSupportedWhenCreateUSMHostAllocationFromSharedHandleCreatesBoThenPatIndexIsQueriedWithGmmOfAllocation) {
-    const std::pair<void *, bool> importCases[] = {{reinterpret_cast<void *>(0x12345000), true}, {nullptr, false}, {nullptr, true}};
-
     for (const auto &[mappedPtr, useMmapObject] : importCases) {
         mockClientContext->getPatIndexQueryCalled = 0u;
         AllocationProperties properties(rootDeviceIndex, MemoryConstants::pageSize, AllocationType::buffer, 1);
@@ -910,7 +911,46 @@ TEST_F(DrmMemoryManagerUsmHostImportGmmTest, givenPatIndexProgrammingSupportedWh
     }
 }
 
+TEST_F(DrmMemoryManagerUsmHostImportGmmTest, givenL3FlushAfterPostSyncSupportedWhenCreateUSMHostAllocationFromSharedHandleCreatesBoThenCoherentSystemMemoryPatIndexIsUsed) {
+    auto &rootDeviceEnvironment = *executionEnvironment->rootDeviceEnvironments[rootDeviceIndex];
+    auto mockProductHelper = std::make_unique<MockProductHelper>();
+    mockProductHelper->isL3FlushAfterPostSyncSupportedResult = true;
+    rootDeviceEnvironment.productHelper = std::move(mockProductHelper);
+    auto mockReleaseHelper = std::make_unique<MockReleaseHelper>();
+    mockReleaseHelper->isAppTransientCoherentPatRequiredResult = false;
+    rootDeviceEnvironment.releaseHelper = std::move(mockReleaseHelper);
+
+    for (const auto &[mappedPtr, useMmapObject] : importCases) {
+        AllocationProperties properties(rootDeviceIndex, MemoryConstants::pageSize, AllocationType::buffer, 1);
+        properties.useMmapObject = useMmapObject;
+        properties.gpuAddress = 0x1000;
+
+        auto allocation = memoryManager->createUSMHostAllocationFromSharedHandle(123, properties, mappedPtr, false, false);
+        auto allocationGuard = makeUniqueGraphicsAllocation(memoryManager, allocation);
+        ASSERT_NE(nullptr, allocation);
+        EXPECT_EQ(MockGmmClientContextBase::MockPatIndex::twoWayCoherent, allocation->getBO()->peekPatIndex());
+    }
+}
+
+TEST_F(DrmMemoryManagerUsmHostImportGmmTest, givenLocalMemorySupportedWhenCreateUSMHostAllocationFromSharedHandleThenGmmIsPlacedInSystemMemory) {
+    mock->getRootDeviceEnvironment().getMutableHardwareInfo()->featureTable.flags.ftrLocalMemory = true;
+    for (const auto &[mappedPtr, useMmapObject] : importCases) {
+        AllocationProperties properties(rootDeviceIndex, MemoryConstants::pageSize, AllocationType::timestampPacketTagBuffer, 1);
+        properties.useMmapObject = useMmapObject;
+        properties.gpuAddress = 0x1000;
+
+        auto allocation = memoryManager->createUSMHostAllocationFromSharedHandle(123, properties, mappedPtr, false, false);
+        auto allocationGuard = makeUniqueGraphicsAllocation(memoryManager, allocation);
+        ASSERT_NE(nullptr, allocation);
+        auto gmm = allocation->getDefaultGmm();
+        ASSERT_NE(nullptr, gmm);
+        auto resourceParams = reinterpret_cast<const GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
+        EXPECT_EQ(1u, resourceParams->Flags.Info.NonLocalOnly);
+    }
+}
+
 TEST_F(DrmMemoryManagerUsmHostImportGmmTest, givenReusedBoWhenCreateUSMHostAllocationFromSharedHandleThenGmmIsAttachedAndPatIndexIsNotQueried) {
+    mock->getRootDeviceEnvironment().getMutableHardwareInfo()->featureTable.flags.ftrLocalMemory = true;
     AllocationProperties properties(rootDeviceIndex, MemoryConstants::pageSize, AllocationType::buffer, 1);
 
     auto allocation = memoryManager->createUSMHostAllocationFromSharedHandle(123, properties, nullptr, false, false);
@@ -927,6 +967,8 @@ TEST_F(DrmMemoryManagerUsmHostImportGmmTest, givenReusedBoWhenCreateUSMHostAlloc
     ASSERT_NE(nullptr, gmm);
     EXPECT_NE(allocation->getDefaultGmm(), gmm);
     expectNotCompressedBufferGmm(*gmm, reusedAllocation->getBO()->peekSize());
+    auto resourceParams = reinterpret_cast<const GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
+    EXPECT_EQ(1u, resourceParams->Flags.Info.NonLocalOnly);
     EXPECT_EQ(0u, mockClientContext->getPatIndexQueryCalled);
     EXPECT_EQ(0x1234u, reusedAllocation->getBO()->peekPatIndex());
 }
