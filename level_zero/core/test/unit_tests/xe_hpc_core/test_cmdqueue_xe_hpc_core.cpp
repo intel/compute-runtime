@@ -36,6 +36,30 @@ namespace L0 {
 namespace ult {
 
 struct CommandQueueCommandsXeHpc : Test<DeviceFixture> {
+    std::unique_ptr<L0::Device> createDeviceWithCopyEngines() {
+        return this->createDeviceWithCopyEngines(0b111111111);
+    }
+
+    std::unique_ptr<L0::Device> createDeviceWithCopyEngines(const NEO::BcsInfoMask &bcsInfo) {
+        auto hwInfo = *NEO::defaultHwInfo;
+        hwInfo.featureTable.ftrBcsInfo = bcsInfo;
+        hwInfo.capabilityTable.blitterOperationsSupported = true;
+        auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
+        ze_result_t returnValue = ZE_RESULT_SUCCESS;
+        return std::unique_ptr<L0::Device>(L0::Device::create(this->driverHandle.get(), testNeoDevice, false, &returnValue));
+    }
+
+    static std::unique_ptr<L0::CommandList> createImmediateCopyCommandList(L0::Device *testDevice) {
+        ze_command_queue_desc_t desc = {};
+        desc.ordinal = static_cast<uint32_t>(testDevice->getNEODevice()->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::copy));
+        ze_result_t returnValue = ZE_RESULT_SUCCESS;
+        return std::unique_ptr<L0::CommandList>(CommandList::createImmediate(testDevice, &desc, false, NEO::EngineGroupType::copy, returnValue));
+    }
+
+    static WhiteBox<L0::CommandList> *getSplitCmdList(L0::Device *testDevice, size_t index) {
+        return CommandList::whiteboxCast(testDevice->bcsSplit->cmdLists[index]);
+    }
+
     CmdListMemoryCopyParams copyParams = {};
 };
 
@@ -132,14 +156,8 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenDebugFlagWithLinkedEngineSetWhenCreati
     DebugManagerStateRestore restore;
     const uint32_t newIndex = 2;
     debugManager.flags.ForceBcsEngineIndex.set(newIndex);
-    ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
+    auto testNeoDevice = testL0Device->getNEODevice();
 
     auto &engineGroups = testNeoDevice->getRegularEngineGroups();
 
@@ -190,14 +208,8 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenDebugFlagWithInvalidIndexSetWhenCreati
     DebugManagerStateRestore restore;
     const uint32_t newIndex = 999;
     debugManager.flags.ForceBcsEngineIndex.set(newIndex);
-    ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
+    auto testNeoDevice = testL0Device->getNEODevice();
 
     auto &engineGroups = testNeoDevice->getRegularEngineGroups();
 
@@ -224,14 +236,8 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenDebugFlagWithNonExistingIndexSetWhenCr
     DebugManagerStateRestore restore;
     const uint32_t newIndex = 1;
     debugManager.flags.ForceBcsEngineIndex.set(newIndex);
-    ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 1;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines(1);
+    auto testNeoDevice = testL0Device->getNEODevice();
 
     auto &engineGroups = testNeoDevice->getRegularEngineGroups();
 
@@ -258,14 +264,8 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenDebugFlagWithMainEngineSetWhenCreating
     DebugManagerStateRestore restore;
     const uint32_t newIndex = 0;
     debugManager.flags.ForceBcsEngineIndex.set(newIndex);
-    ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
+    auto testNeoDevice = testL0Device->getNEODevice();
 
     auto &engineGroups = testNeoDevice->getRegularEngineGroups();
 
@@ -348,21 +348,13 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyWhenCreateImmediateThenSpl
     DebugManagerStateRestore restorer;
     debugManager.flags.SplitBcsCopy.set(1);
 
-    ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
 
-    ze_command_queue_desc_t cmdQueueDesc = {};
-    cmdQueueDesc.ordinal = static_cast<uint32_t>(testNeoDevice->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::copy));
-
-    std::unique_ptr<L0::CommandList> commandList(CommandList::createImmediate(testL0Device.get(), &cmdQueueDesc, false, NEO::EngineGroupType::copy, returnValue));
+    auto commandList = createImmediateCopyCommandList(testL0Device.get());
     ASSERT_NE(nullptr, commandList);
     ASSERT_NE(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists.size(), 0u);
 
-    std::unique_ptr<L0::CommandList> commandList2(CommandList::createImmediate(testL0Device.get(), &cmdQueueDesc, false, NEO::EngineGroupType::copy, returnValue));
+    auto commandList2 = createImmediateCopyCommandList(testL0Device.get());
     ASSERT_NE(nullptr, commandList2);
     EXPECT_NE(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists.size(), 0u);
 
@@ -379,17 +371,9 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenNotAllBlittersAvailableWhenCreateImmed
     DebugManagerStateRestore restorer;
     debugManager.flags.SplitBcsCopy.set(1);
 
-    ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b110001001;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines(0b110001001);
 
-    ze_command_queue_desc_t cmdQueueDesc = {};
-    cmdQueueDesc.ordinal = static_cast<uint32_t>(testNeoDevice->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::copy));
-
-    std::unique_ptr<L0::CommandList> commandList(CommandList::createImmediate(testL0Device.get(), &cmdQueueDesc, false, NEO::EngineGroupType::copy, returnValue));
+    auto commandList = createImmediateCopyCommandList(testL0Device.get());
     ASSERT_NE(nullptr, commandList);
     EXPECT_EQ(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists.size(), 0u);
 
@@ -404,17 +388,9 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenNotAllBlittersAvailableAndSplitBcsMask
     debugManager.flags.SplitBcsMask.set(0b010001000);
     debugManager.flags.SplitBcsRequiredEnginesCount.set(2);
 
-    ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b110101001;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines(0b110101001);
 
-    ze_command_queue_desc_t cmdQueueDesc = {};
-    cmdQueueDesc.ordinal = static_cast<uint32_t>(testNeoDevice->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::copy));
-
-    std::unique_ptr<L0::CommandList> commandList(CommandList::createImmediate(testL0Device.get(), &cmdQueueDesc, false, NEO::EngineGroupType::copy, returnValue));
+    auto commandList = createImmediateCopyCommandList(testL0Device.get());
     ASSERT_NE(nullptr, commandList);
     EXPECT_EQ(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists.size(), 2u);
 
@@ -429,17 +405,9 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyAndSplitBcsMaskWhenCreateI
     debugManager.flags.SplitBcsMask.set(0b11001);
     debugManager.flags.SplitBcsRequiredEnginesCount.set(3);
 
-    ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
 
-    ze_command_queue_desc_t cmdQueueDesc = {};
-    cmdQueueDesc.ordinal = static_cast<uint32_t>(testNeoDevice->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::copy));
-
-    std::unique_ptr<L0::CommandList> commandList(CommandList::createImmediate(testL0Device.get(), &cmdQueueDesc, false, NEO::EngineGroupType::copy, returnValue));
+    auto commandList = createImmediateCopyCommandList(testL0Device.get());
     ASSERT_NE(nullptr, commandList);
     EXPECT_EQ(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists.size(), 3u);
 }
@@ -448,25 +416,17 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyWhenCreateImmediateThenIni
     DebugManagerStateRestore restorer;
     debugManager.flags.SplitBcsCopy.set(1);
 
-    ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
-
-    ze_command_queue_desc_t cmdQueueDesc = {};
-    cmdQueueDesc.ordinal = static_cast<uint32_t>(testNeoDevice->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::copy));
+    auto testL0Device = createDeviceWithCopyEngines();
 
     debugManager.flags.SplitBcsMask.set(0b11001);
     debugManager.flags.SplitBcsRequiredEnginesCount.set(3);
-    std::unique_ptr<L0::CommandList> commandList(CommandList::createImmediate(testL0Device.get(), &cmdQueueDesc, false, NEO::EngineGroupType::copy, returnValue));
+    auto commandList = createImmediateCopyCommandList(testL0Device.get());
     ASSERT_NE(nullptr, commandList);
     EXPECT_EQ(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists.size(), 3u);
 
     debugManager.flags.SplitBcsMask.set(0b110);
     debugManager.flags.SplitBcsRequiredEnginesCount.set(2);
-    std::unique_ptr<L0::CommandList> commandList2(CommandList::createImmediate(testL0Device.get(), &cmdQueueDesc, false, NEO::EngineGroupType::copy, returnValue));
+    auto commandList2 = createImmediateCopyCommandList(testL0Device.get());
     ASSERT_NE(nullptr, commandList2);
     EXPECT_EQ(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists.size(), 3u);
 
@@ -481,11 +441,8 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyWhenCreateImmediateInterna
     debugManager.flags.SplitBcsCopy.set(1);
 
     ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
+    auto testNeoDevice = testL0Device->getNEODevice();
 
     ze_command_queue_desc_t cmdQueueDesc = {};
     cmdQueueDesc.ordinal = static_cast<uint32_t>(testNeoDevice->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::copy));
@@ -500,11 +457,8 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyWhenCreateImmediateLinkedT
     debugManager.flags.SplitBcsCopy.set(1);
 
     ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
+    auto testNeoDevice = testL0Device->getNEODevice();
 
     ze_command_queue_desc_t cmdQueueDesc = {};
     cmdQueueDesc.ordinal = static_cast<uint32_t>(testNeoDevice->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::linkedCopy));
@@ -518,17 +472,9 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopySetZeroWhenCreateImmediate
     DebugManagerStateRestore restorer;
     debugManager.flags.SplitBcsCopy.set(0);
 
-    ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
 
-    ze_command_queue_desc_t cmdQueueDesc = {};
-    cmdQueueDesc.ordinal = static_cast<uint32_t>(testNeoDevice->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::copy));
-
-    std::unique_ptr<L0::CommandList> commandList(CommandList::createImmediate(testL0Device.get(), &cmdQueueDesc, false, NEO::EngineGroupType::copy, returnValue));
+    auto commandList = createImmediateCopyCommandList(testL0Device.get());
     ASSERT_NE(nullptr, commandList);
     EXPECT_EQ(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists.size(), 0u);
 }
@@ -537,27 +483,15 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyAndImmediateCommandListWhe
     DebugManagerStateRestore restorer;
     debugManager.flags.SplitBcsCopy.set(1);
 
-    ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
 
-    ze_command_queue_desc_t desc = {};
-    desc.ordinal = static_cast<uint32_t>(testNeoDevice->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::copy));
-
-    std::unique_ptr<L0::CommandList> commandList0(CommandList::createImmediate(testL0Device.get(),
-                                                                               &desc,
-                                                                               false,
-                                                                               NEO::EngineGroupType::copy,
-                                                                               returnValue));
+    auto commandList0 = createImmediateCopyCommandList(testL0Device.get());
     ASSERT_NE(nullptr, commandList0);
     EXPECT_EQ(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists.size(), 4u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 0u);
 
     constexpr size_t alignment = 4096u;
     constexpr size_t size = 4 * MemoryConstants::megaByte - 1;
@@ -572,10 +506,10 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyAndImmediateCommandListWhe
 
     auto result = commandList0->appendMemoryCopy(dstPtr, srcPtr, size, nullptr, 0, nullptr, copyParams);
     ASSERT_EQ(ZE_RESULT_SUCCESS, result);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 0u);
 
     context->freeMem(srcPtr);
     context->freeMem(dstPtr);
@@ -585,27 +519,15 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyAndImmediateCommandListWhe
     DebugManagerStateRestore restorer;
     debugManager.flags.SplitBcsCopy.set(1);
 
-    ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
 
-    ze_command_queue_desc_t desc = {};
-    desc.ordinal = static_cast<uint32_t>(testNeoDevice->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::copy));
-
-    std::unique_ptr<L0::CommandList> commandList0(CommandList::createImmediate(testL0Device.get(),
-                                                                               &desc,
-                                                                               false,
-                                                                               NEO::EngineGroupType::copy,
-                                                                               returnValue));
+    auto commandList0 = createImmediateCopyCommandList(testL0Device.get());
     ASSERT_NE(nullptr, commandList0);
     EXPECT_EQ(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists.size(), 4u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 0u);
 
     constexpr size_t alignment = 4096u;
     constexpr size_t size = 8 * MemoryConstants::megaByte;
@@ -618,10 +540,10 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyAndImmediateCommandListWhe
 
     auto result = commandList0->appendMemoryCopy(dstPtr, srcPtr, size, nullptr, 0, nullptr, copyParams);
     ASSERT_EQ(ZE_RESULT_SUCCESS, result);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 1u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 1u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 1u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 1u);
 
     context->freeMem(srcPtr);
     context->freeMem(dstPtr);
@@ -632,27 +554,15 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyHostptrDisabledAndImmediat
     debugManager.flags.SplitBcsCopy.set(1);
     debugManager.flags.SplitBcsCopyHostptr.set(0);
 
-    ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
 
-    ze_command_queue_desc_t desc = {};
-    desc.ordinal = static_cast<uint32_t>(testNeoDevice->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::copy));
-
-    std::unique_ptr<L0::CommandList> commandList0(CommandList::createImmediate(testL0Device.get(),
-                                                                               &desc,
-                                                                               false,
-                                                                               NEO::EngineGroupType::copy,
-                                                                               returnValue));
+    auto commandList0 = createImmediateCopyCommandList(testL0Device.get());
     ASSERT_NE(nullptr, commandList0);
     EXPECT_EQ(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists.size(), 4u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 0u);
 
     constexpr size_t alignment = 4096u;
     constexpr size_t size = 8 * MemoryConstants::megaByte;
@@ -663,10 +573,10 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyHostptrDisabledAndImmediat
 
     auto result = commandList0->appendMemoryCopy(dstPtr, srcPtr, size, nullptr, 0, nullptr, copyParams);
     ASSERT_EQ(ZE_RESULT_SUCCESS, result);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 0u);
 
     context->freeMem(dstPtr);
 }
@@ -676,27 +586,15 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyHostptrDisabledAndImmediat
     debugManager.flags.SplitBcsCopy.set(1);
     debugManager.flags.SplitBcsCopyHostptr.set(0);
 
-    ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
 
-    ze_command_queue_desc_t desc = {};
-    desc.ordinal = static_cast<uint32_t>(testNeoDevice->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::copy));
-
-    std::unique_ptr<L0::CommandList> commandList0(CommandList::createImmediate(testL0Device.get(),
-                                                                               &desc,
-                                                                               false,
-                                                                               NEO::EngineGroupType::copy,
-                                                                               returnValue));
+    auto commandList0 = createImmediateCopyCommandList(testL0Device.get());
     ASSERT_NE(nullptr, commandList0);
     EXPECT_EQ(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists.size(), 4u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 0u);
 
     constexpr size_t alignment = 4096u;
     constexpr size_t size = 8 * MemoryConstants::megaByte;
@@ -707,10 +605,10 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyHostptrDisabledAndImmediat
 
     auto result = commandList0->appendMemoryCopy(dstPtr, srcPtr, size, nullptr, 0, nullptr, copyParams);
     ASSERT_EQ(ZE_RESULT_SUCCESS, result);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 0u);
 
     context->freeMem(srcPtr);
 }
@@ -719,27 +617,15 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyAndImmediateCommandListWhe
     DebugManagerStateRestore restorer;
     debugManager.flags.SplitBcsCopy.set(1);
 
-    ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
 
-    ze_command_queue_desc_t desc = {};
-    desc.ordinal = static_cast<uint32_t>(testNeoDevice->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::copy));
-
-    std::unique_ptr<L0::CommandList> commandList0(CommandList::createImmediate(testL0Device.get(),
-                                                                               &desc,
-                                                                               false,
-                                                                               NEO::EngineGroupType::copy,
-                                                                               returnValue));
+    auto commandList0 = createImmediateCopyCommandList(testL0Device.get());
     ASSERT_NE(nullptr, commandList0);
     EXPECT_EQ(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists.size(), 4u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 0u);
 
     constexpr size_t alignment = 4096u;
     constexpr size_t size = 8 * MemoryConstants::megaByte;
@@ -750,10 +636,10 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyAndImmediateCommandListWhe
 
     auto result = commandList0->appendMemoryCopy(dstPtr, srcPtr, size, nullptr, 0, nullptr, copyParams);
     ASSERT_EQ(ZE_RESULT_SUCCESS, result);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 1u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 1u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 1u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 1u);
 
     context->freeMem(dstPtr);
 }
@@ -762,27 +648,15 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyAndImmediateCommandListWhe
     DebugManagerStateRestore restorer;
     debugManager.flags.SplitBcsCopy.set(1);
 
-    ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
 
-    ze_command_queue_desc_t desc = {};
-    desc.ordinal = static_cast<uint32_t>(testNeoDevice->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::copy));
-
-    std::unique_ptr<L0::CommandList> commandList0(CommandList::createImmediate(testL0Device.get(),
-                                                                               &desc,
-                                                                               false,
-                                                                               NEO::EngineGroupType::copy,
-                                                                               returnValue));
+    auto commandList0 = createImmediateCopyCommandList(testL0Device.get());
     ASSERT_NE(nullptr, commandList0);
     EXPECT_EQ(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists.size(), 4u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 0u);
 
     constexpr size_t alignment = 4096u;
     constexpr size_t size = 8 * MemoryConstants::megaByte;
@@ -793,10 +667,10 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyAndImmediateCommandListWhe
 
     auto result = commandList0->appendMemoryCopy(dstPtr, srcPtr, size, nullptr, 0, nullptr, copyParams);
     ASSERT_EQ(ZE_RESULT_SUCCESS, result);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 1u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 1u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 1u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 1u);
 
     context->freeMem(srcPtr);
 }
@@ -805,27 +679,15 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyAndImmediateCommandListWhe
     DebugManagerStateRestore restorer;
     debugManager.flags.SplitBcsCopy.set(1);
 
-    ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
 
-    ze_command_queue_desc_t desc = {};
-    desc.ordinal = static_cast<uint32_t>(testNeoDevice->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::copy));
-
-    std::unique_ptr<L0::CommandList> commandList0(CommandList::createImmediate(testL0Device.get(),
-                                                                               &desc,
-                                                                               false,
-                                                                               NEO::EngineGroupType::copy,
-                                                                               returnValue));
+    auto commandList0 = createImmediateCopyCommandList(testL0Device.get());
     ASSERT_NE(nullptr, commandList0);
     EXPECT_EQ(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists.size(), 4u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 0u);
 
     constexpr size_t alignment = 4096u;
     constexpr size_t size = 8 * MemoryConstants::megaByte;
@@ -841,10 +703,10 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyAndImmediateCommandListWhe
 
     auto result = commandList0->appendMemoryCopy(dstPtr, srcPtr, size, nullptr, 0, nullptr, copyParams);
     ASSERT_EQ(ZE_RESULT_SUCCESS, result);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 0u);
 
     context->freeMem(srcPtr);
     context->freeMem(dstPtr);
@@ -854,29 +716,17 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenFlushTaskSubmissionEnabledAndSplitBcsC
     DebugManagerStateRestore restorer;
     debugManager.flags.SplitBcsCopy.set(1);
 
-    ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
 
-    ze_command_queue_desc_t desc = {};
-    desc.ordinal = static_cast<uint32_t>(testNeoDevice->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::copy));
-
-    std::unique_ptr<L0::CommandList> commandList0(CommandList::createImmediate(testL0Device.get(),
-                                                                               &desc,
-                                                                               false,
-                                                                               NEO::EngineGroupType::copy,
-                                                                               returnValue));
+    auto commandList0 = createImmediateCopyCommandList(testL0Device.get());
     ASSERT_NE(nullptr, commandList0);
     auto whiteBoxCmdList = CommandList::whiteboxCast(commandList0.get());
 
     EXPECT_EQ(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists.size(), 4u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 0u);
 
     constexpr size_t alignment = 4096u;
     constexpr size_t size = 8 * MemoryConstants::megaByte;
@@ -895,14 +745,14 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenFlushTaskSubmissionEnabledAndSplitBcsC
 
     auto result = commandList0->appendMemoryCopy(dstPtr, srcPtr, size, nullptr, 0, nullptr, copyParams);
     ASSERT_EQ(ZE_RESULT_SUCCESS, result);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 1u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 1u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->getCsr(false)->peekTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->getCsr(false)->peekTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->getCsr(false)->peekTaskCount(), 1u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->getCsr(false)->peekTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->getCsr(false)->peekTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->getCsr(false)->peekTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->getCsr(false)->peekTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->getCsr(false)->peekTaskCount(), 1u);
     EXPECT_FALSE(ultCsr->latestFlushedBatchBuffer.hasRelaxedOrderingDependencies);
 
     context->freeMem(srcPtr);
@@ -915,29 +765,17 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenFlushTaskSubmissionEnabledAndSplitBcsC
 
     using MI_FLUSH_DW = typename FamilyType::MI_FLUSH_DW;
 
-    ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
 
-    ze_command_queue_desc_t desc = {};
-    desc.ordinal = static_cast<uint32_t>(testNeoDevice->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::copy));
-
-    std::unique_ptr<L0::CommandList> commandList0(CommandList::createImmediate(testL0Device.get(),
-                                                                               &desc,
-                                                                               false,
-                                                                               NEO::EngineGroupType::copy,
-                                                                               returnValue));
+    auto commandList0 = createImmediateCopyCommandList(testL0Device.get());
     ASSERT_NE(nullptr, commandList0);
     auto whiteBoxCmdList = CommandList::whiteboxCast(commandList0.get());
 
     EXPECT_EQ(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists.size(), 4u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 0u);
 
     constexpr size_t alignment = 4096u;
     constexpr size_t size = 8 * MemoryConstants::megaByte;
@@ -957,11 +795,11 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenFlushTaskSubmissionEnabledAndSplitBcsC
     auto cmdStream0 = commandList0->getCmdContainer().getCommandStream();
     auto offset0 = cmdStream0->getUsed();
 
-    auto cmdList2 = static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2]);
+    auto cmdList2 = getSplitCmdList(testL0Device.get(), 2);
     auto cmdStream2 = cmdList2->getCmdContainer().getCommandStream();
     auto offset2 = cmdStream2->getUsed();
 
-    auto cmdList3 = static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3]);
+    auto cmdList3 = getSplitCmdList(testL0Device.get(), 3);
     auto cmdStream3 = cmdList3->getCmdContainer().getCommandStream();
     auto offset3 = cmdStream3->getUsed();
 
@@ -972,8 +810,8 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenFlushTaskSubmissionEnabledAndSplitBcsC
     auto csr2 = cmdList2->getCsr(false);
     auto csr3 = cmdList3->getCsr(false);
 
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->getCsr(false)->peekTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->getCsr(false)->peekTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->getCsr(false)->peekTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->getCsr(false)->peekTaskCount(), 0u);
     EXPECT_EQ(csr2->peekTaskCount(), 1u);
     EXPECT_EQ(csr3->peekTaskCount(), 1u);
 
@@ -1009,11 +847,8 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSyncCmdListAndSplitBcsCopyAndImmediate
     debugManager.flags.SplitBcsCopy.set(1);
 
     ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
+    auto testNeoDevice = testL0Device->getNEODevice();
 
     ze_command_queue_desc_t desc = {};
     desc.mode = ZE_COMMAND_QUEUE_MODE_SYNCHRONOUS;
@@ -1028,10 +863,10 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSyncCmdListAndSplitBcsCopyAndImmediate
     auto whiteBoxCmdList = CommandList::whiteboxCast(commandList0.get());
 
     EXPECT_EQ(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists.size(), 4u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 0u);
 
     constexpr size_t alignment = 4096u;
     constexpr size_t size = 8 * MemoryConstants::megaByte;
@@ -1050,14 +885,14 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSyncCmdListAndSplitBcsCopyAndImmediate
 
     auto result = commandList0->appendMemoryCopy(dstPtr, srcPtr, size, nullptr, 0, nullptr, copyParams);
     ASSERT_EQ(ZE_RESULT_SUCCESS, result);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 1u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 1u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->getCsr(false)->peekTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->getCsr(false)->peekTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->getCsr(false)->peekTaskCount(), 1u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->getCsr(false)->peekTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->getCsr(false)->peekTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->getCsr(false)->peekTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->getCsr(false)->peekTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->getCsr(false)->peekTaskCount(), 1u);
     EXPECT_FALSE(ultCsr->latestFlushedBatchBuffer.hasRelaxedOrderingDependencies);
     EXPECT_EQ(ultCsr->waitForCompletionWithTimeoutTaskCountCalled, 1u);
 
@@ -1072,29 +907,17 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenFlushTaskSubmissionEnabledAndSplitBcsC
     debugManager.flags.DirectSubmissionRelaxedOrderingForBcs.set(1);
     debugManager.flags.DirectSubmissionRelaxedOrderingCounterHeuristic.set(0);
 
-    ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
 
-    ze_command_queue_desc_t desc = {};
-    desc.ordinal = static_cast<uint32_t>(testNeoDevice->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::copy));
-
-    std::unique_ptr<L0::CommandList> commandList0(CommandList::createImmediate(testL0Device.get(),
-                                                                               &desc,
-                                                                               false,
-                                                                               NEO::EngineGroupType::copy,
-                                                                               returnValue));
+    auto commandList0 = createImmediateCopyCommandList(testL0Device.get());
     ASSERT_NE(nullptr, commandList0);
     auto whiteBoxCmdList = CommandList::whiteboxCast(commandList0.get());
 
     EXPECT_EQ(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists.size(), 4u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 0u);
 
     constexpr size_t alignment = 4096u;
     constexpr size_t size = 8 * MemoryConstants::megaByte;
@@ -1117,14 +940,14 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenFlushTaskSubmissionEnabledAndSplitBcsC
 
     auto result = commandList0->appendMemoryCopy(dstPtr, srcPtr, size, nullptr, 0, nullptr, copyParams);
     ASSERT_EQ(ZE_RESULT_SUCCESS, result);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 1u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 1u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->getCsr(false)->peekTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->getCsr(false)->peekTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->getCsr(false)->peekTaskCount(), 1u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->getCsr(false)->peekTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->getCsr(false)->peekTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->getCsr(false)->peekTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->getCsr(false)->peekTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->getCsr(false)->peekTaskCount(), 1u);
     EXPECT_TRUE(ultCsr->latestFlushedBatchBuffer.hasRelaxedOrderingDependencies);
 
     commandList0->appendMemoryCopy(dstPtr, srcPtr, size, nullptr, 0, nullptr, copyParams);
@@ -1146,21 +969,9 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenRelaxedOrderingNotAllowedWhenDispatchS
     DebugManagerStateRestore restorer;
     debugManager.flags.SplitBcsCopy.set(1);
 
-    ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
 
-    ze_command_queue_desc_t desc = {};
-    desc.ordinal = static_cast<uint32_t>(testNeoDevice->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::copy));
-
-    std::unique_ptr<L0::CommandList> commandList0(CommandList::createImmediate(testL0Device.get(),
-                                                                               &desc,
-                                                                               false,
-                                                                               NEO::EngineGroupType::copy,
-                                                                               returnValue));
+    auto commandList0 = createImmediateCopyCommandList(testL0Device.get());
     ASSERT_NE(nullptr, commandList0);
     auto whiteBoxCmdList = CommandList::whiteboxCast(commandList0.get());
 
@@ -1184,14 +995,14 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenRelaxedOrderingNotAllowedWhenDispatchS
     auto result = commandList0->appendMemoryCopy(dstPtr, srcPtr, size, nullptr, 0, nullptr, copyParams);
     EXPECT_EQ(1u, ultCsr->getNumClients());
     ASSERT_EQ(ZE_RESULT_SUCCESS, result);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 1u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 1u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->getCsr(false)->peekTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->getCsr(false)->peekTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->getCsr(false)->peekTaskCount(), 1u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->getCsr(false)->peekTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->getCsr(false)->peekTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->getCsr(false)->peekTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->getCsr(false)->peekTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->getCsr(false)->peekTaskCount(), 1u);
     EXPECT_FALSE(ultCsr->latestFlushedBatchBuffer.hasRelaxedOrderingDependencies);
 
     uint32_t semaphoresFound = 0;
@@ -1214,27 +1025,15 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyAndImmediateCommandListWhe
     DebugManagerStateRestore restorer;
     debugManager.flags.SplitBcsCopy.set(1);
 
-    ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
 
-    ze_command_queue_desc_t desc = {};
-    desc.ordinal = static_cast<uint32_t>(testNeoDevice->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::copy));
-
-    std::unique_ptr<L0::CommandList> commandList0(CommandList::createImmediate(testL0Device.get(),
-                                                                               &desc,
-                                                                               false,
-                                                                               NEO::EngineGroupType::copy,
-                                                                               returnValue));
+    auto commandList0 = createImmediateCopyCommandList(testL0Device.get());
     ASSERT_NE(nullptr, commandList0);
     EXPECT_EQ(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists.size(), 4u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 0u);
 
     constexpr size_t alignment = 4096u;
     constexpr size_t size = 8 * MemoryConstants::megaByte;
@@ -1249,10 +1048,10 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyAndImmediateCommandListWhe
 
     auto result = commandList0->appendMemoryCopy(dstPtr, srcPtr, size, nullptr, 0, nullptr, copyParams);
     ASSERT_EQ(ZE_RESULT_SUCCESS, result);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 1u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 1u);
 
     context->freeMem(srcPtr);
     context->freeMem(dstPtr);
@@ -1262,27 +1061,15 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyAndImmediateCommandListWhe
     DebugManagerStateRestore restorer;
     debugManager.flags.SplitBcsCopy.set(1);
 
-    ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
 
-    ze_command_queue_desc_t desc = {};
-    desc.ordinal = static_cast<uint32_t>(testNeoDevice->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::copy));
-
-    std::unique_ptr<L0::CommandList> commandList0(CommandList::createImmediate(testL0Device.get(),
-                                                                               &desc,
-                                                                               false,
-                                                                               NEO::EngineGroupType::copy,
-                                                                               returnValue));
+    auto commandList0 = createImmediateCopyCommandList(testL0Device.get());
     ASSERT_NE(nullptr, commandList0);
     EXPECT_EQ(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists.size(), 4u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 0u);
 
     constexpr size_t alignment = 4096u;
     constexpr size_t size = 8 * MemoryConstants::megaByte;
@@ -1297,10 +1084,10 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyAndImmediateCommandListWhe
 
     auto result = commandList0->appendMemoryCopy(dstPtr, srcPtr, size, nullptr, 0, nullptr, copyParams);
     ASSERT_EQ(ZE_RESULT_SUCCESS, result);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 1u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 1u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 0u);
 
     context->freeMem(srcPtr);
     context->freeMem(dstPtr);
@@ -1310,27 +1097,15 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyAndImmediateCommandListWhe
     DebugManagerStateRestore restorer;
     debugManager.flags.SplitBcsCopy.set(1);
 
-    ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
 
-    ze_command_queue_desc_t desc = {};
-    desc.ordinal = static_cast<uint32_t>(testNeoDevice->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::copy));
-
-    std::unique_ptr<L0::CommandList> commandList0(CommandList::createImmediate(testL0Device.get(),
-                                                                               &desc,
-                                                                               false,
-                                                                               NEO::EngineGroupType::copy,
-                                                                               returnValue));
+    auto commandList0 = createImmediateCopyCommandList(testL0Device.get());
     ASSERT_NE(nullptr, commandList0);
     EXPECT_EQ(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists.size(), 4u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 0u);
 
     constexpr size_t alignment = 4096u;
     constexpr size_t size = 8 * MemoryConstants::megaByte;
@@ -1346,10 +1121,10 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyAndImmediateCommandListWhe
 
     auto result = commandList0->appendMemoryCopyRegion(dstPtr, &region, 0, 0, srcPtr, &region, 0, 0, nullptr, 0, nullptr, copyParams);
     ASSERT_EQ(ZE_RESULT_SUCCESS, result);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 1u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 1u);
 
     context->freeMem(srcPtr);
     context->freeMem(dstPtr);
@@ -1362,26 +1137,15 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyAndImmediateCommandListWhe
     debugManager.flags.SplitBcsCopy.set(1);
 
     ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
 
-    ze_command_queue_desc_t desc = {};
-    desc.ordinal = static_cast<uint32_t>(testNeoDevice->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::copy));
-
-    std::unique_ptr<L0::CommandList> commandList0(CommandList::createImmediate(testL0Device.get(),
-                                                                               &desc,
-                                                                               false,
-                                                                               NEO::EngineGroupType::copy,
-                                                                               returnValue));
+    auto commandList0 = createImmediateCopyCommandList(testL0Device.get());
     ASSERT_NE(nullptr, commandList0);
     EXPECT_EQ(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists.size(), 4u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 0u);
 
     ze_event_pool_desc_t eventPoolDesc = {};
     eventPoolDesc.flags = ZE_EVENT_POOL_FLAG_HOST_VISIBLE;
@@ -1408,10 +1172,10 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyAndImmediateCommandListWhe
 
     auto result = commandList0->appendMemoryCopy(dstPtr, srcPtr, size, event->toHandle(), 0, nullptr, copyParams);
     ASSERT_EQ(ZE_RESULT_SUCCESS, result);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 1u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 1u);
 
     GenCmdList cmdList;
     ASSERT_TRUE(FamilyType::Parse::parseCommandBuffer(cmdList, commandList0->getCmdContainer().getCommandStream()->getCpuBase(), commandList0->getCmdContainer().getCommandStream()->getUsed()));
@@ -1429,29 +1193,17 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyAndImmediateCommandListWhe
     DebugManagerStateRestore restorer;
     debugManager.flags.SplitBcsCopy.set(1);
 
-    ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
 
-    ze_command_queue_desc_t desc = {};
-    desc.ordinal = static_cast<uint32_t>(testNeoDevice->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::copy));
-
-    std::unique_ptr<L0::CommandList> commandList0(CommandList::createImmediate(testL0Device.get(),
-                                                                               &desc,
-                                                                               false,
-                                                                               NEO::EngineGroupType::copy,
-                                                                               returnValue));
+    auto commandList0 = createImmediateCopyCommandList(testL0Device.get());
     ASSERT_NE(nullptr, commandList0);
     auto whiteBoxCmdList = CommandList::whiteboxCast(commandList0.get());
 
     EXPECT_EQ(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists.size(), 4u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 0u);
 
     constexpr size_t alignment = 4096u;
     constexpr size_t size = 8 * MemoryConstants::megaByte;
@@ -1468,10 +1220,10 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyAndImmediateCommandListWhe
 
     auto result = commandList0->appendMemoryCopy(dstPtr, srcPtr, size, nullptr, 0, nullptr, copyParams);
     ASSERT_EQ(ZE_RESULT_SUCCESS, result);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 1u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 1u);
 
     GenCmdList cmdList;
     ASSERT_TRUE(FamilyType::Parse::parseCommandBuffer(cmdList, commandList0->getCmdContainer().getCommandStream()->getCpuBase(), commandList0->getCmdContainer().getCommandStream()->getUsed()));
@@ -1494,26 +1246,15 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyAndImmediateCommandListWhe
     debugManager.flags.SplitBcsCopy.set(1);
 
     ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
 
-    ze_command_queue_desc_t desc = {};
-    desc.ordinal = static_cast<uint32_t>(testNeoDevice->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::copy));
-
-    std::unique_ptr<L0::CommandList> commandList0(CommandList::createImmediate(testL0Device.get(),
-                                                                               &desc,
-                                                                               false,
-                                                                               NEO::EngineGroupType::copy,
-                                                                               returnValue));
+    auto commandList0 = createImmediateCopyCommandList(testL0Device.get());
     ASSERT_NE(nullptr, commandList0);
     EXPECT_EQ(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists.size(), 4u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 0u);
 
     constexpr size_t alignment = 4096u;
     constexpr size_t size = 8 * MemoryConstants::megaByte;
@@ -1540,10 +1281,10 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyAndImmediateCommandListWhe
 
     auto result = commandList0->appendMemoryCopy(dstPtr, srcPtr, size, event->toHandle(), 0, nullptr, copyParams);
     ASSERT_EQ(ZE_RESULT_SUCCESS, result);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 1u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 1u);
 
     GenCmdList cmdList;
     ASSERT_TRUE(FamilyType::Parse::parseCommandBuffer(cmdList, commandList0->getCmdContainer().getCommandStream()->getCpuBase(), commandList0->getCmdContainer().getCommandStream()->getUsed()));
@@ -1562,27 +1303,15 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyAndImmediateCommandListWhe
     DebugManagerStateRestore restorer;
     debugManager.flags.SplitBcsCopy.set(1);
 
-    ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
 
-    ze_command_queue_desc_t desc = {};
-    desc.ordinal = static_cast<uint32_t>(testNeoDevice->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::copy));
-
-    std::unique_ptr<L0::CommandList> commandList0(CommandList::createImmediate(testL0Device.get(),
-                                                                               &desc,
-                                                                               false,
-                                                                               NEO::EngineGroupType::copy,
-                                                                               returnValue));
+    auto commandList0 = createImmediateCopyCommandList(testL0Device.get());
     ASSERT_NE(nullptr, commandList0);
     EXPECT_EQ(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists.size(), 4u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 0u);
 
     auto &bcsSplitEvents = static_cast<Device *>(testL0Device.get())->bcsSplit->events;
     auto &eventResources = bcsSplitEvents.getEventResources();
@@ -1618,27 +1347,15 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyAndImmediateCommandListWhe
     DebugManagerStateRestore restorer;
     debugManager.flags.SplitBcsCopy.set(1);
 
-    ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
 
-    ze_command_queue_desc_t desc = {};
-    desc.ordinal = static_cast<uint32_t>(testNeoDevice->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::copy));
-
-    std::unique_ptr<L0::CommandList> commandList0(CommandList::createImmediate(testL0Device.get(),
-                                                                               &desc,
-                                                                               false,
-                                                                               NEO::EngineGroupType::copy,
-                                                                               returnValue));
+    auto commandList0 = createImmediateCopyCommandList(testL0Device.get());
     ASSERT_NE(nullptr, commandList0);
     EXPECT_EQ(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists.size(), 4u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 0u);
 
     auto &bcsSplitEvents = static_cast<Device *>(testL0Device.get())->bcsSplit->events;
     auto &eventResources = bcsSplitEvents.getEventResources();
@@ -1690,27 +1407,15 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyAndImmediateCommandListWhe
     DebugManagerStateRestore restorer;
     debugManager.flags.SplitBcsCopy.set(1);
 
-    ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
 
-    ze_command_queue_desc_t desc = {};
-    desc.ordinal = static_cast<uint32_t>(testNeoDevice->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::copy));
-
-    std::unique_ptr<L0::CommandList> commandList0(CommandList::createImmediate(testL0Device.get(),
-                                                                               &desc,
-                                                                               false,
-                                                                               NEO::EngineGroupType::copy,
-                                                                               returnValue));
+    auto commandList0 = createImmediateCopyCommandList(testL0Device.get());
     ASSERT_NE(nullptr, commandList0);
     EXPECT_EQ(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists.size(), 4u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 0u);
 
     auto &bcsSplitEvents = static_cast<Device *>(testL0Device.get())->bcsSplit->events;
     auto &eventResources = bcsSplitEvents.getEventResources();
@@ -1739,27 +1444,15 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyAndImmediateCommandListWhe
     DebugManagerStateRestore restorer;
     debugManager.flags.SplitBcsCopy.set(1);
 
-    ze_result_t returnValue;
-    auto hwInfo = *NEO::defaultHwInfo;
-    hwInfo.featureTable.ftrBcsInfo = 0b111111111;
-    hwInfo.capabilityTable.blitterOperationsSupported = true;
-    auto testNeoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
-    auto testL0Device = std::unique_ptr<L0::Device>(L0::Device::create(driverHandle.get(), testNeoDevice, false, &returnValue));
+    auto testL0Device = createDeviceWithCopyEngines();
 
-    ze_command_queue_desc_t desc = {};
-    desc.ordinal = static_cast<uint32_t>(testNeoDevice->getEngineGroupIndexFromEngineGroupType(NEO::EngineGroupType::copy));
-
-    std::unique_ptr<L0::CommandList> commandList0(CommandList::createImmediate(testL0Device.get(),
-                                                                               &desc,
-                                                                               false,
-                                                                               NEO::EngineGroupType::copy,
-                                                                               returnValue));
+    auto commandList0 = createImmediateCopyCommandList(testL0Device.get());
     ASSERT_NE(nullptr, commandList0);
     EXPECT_EQ(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists.size(), 4u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 0u);
 
     constexpr size_t alignment = 4096u;
     constexpr size_t size = 8 * MemoryConstants::megaByte;
@@ -1777,10 +1470,10 @@ HWTEST2_F(CommandQueueCommandsXeHpc, givenSplitBcsCopyAndImmediateCommandListWhe
                                                     size,
                                                     false, 0);
     ASSERT_EQ(ZE_RESULT_SUCCESS, result);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[0])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[1])->cmdQImmediate->getTaskCount(), 0u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[2])->cmdQImmediate->getTaskCount(), 1u);
-    EXPECT_EQ(static_cast<WhiteBox<CommandList> *>(static_cast<Device *>(testL0Device.get())->bcsSplit->cmdLists[3])->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 0)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 1)->cmdQImmediate->getTaskCount(), 0u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 2)->cmdQImmediate->getTaskCount(), 1u);
+    EXPECT_EQ(getSplitCmdList(testL0Device.get(), 3)->cmdQImmediate->getTaskCount(), 1u);
 
     context->freeMem(srcPtr);
     context->freeMem(dstPtr);
