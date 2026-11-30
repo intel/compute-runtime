@@ -69,7 +69,7 @@ struct BlitProperties {
         const Vec3<size_t> &dstOffset, const Vec3<size_t> &srcOffset, Vec3<size_t> copySize,
         size_t srcRowPitch, size_t srcSlicePitch,
         size_t dstRowPitch, size_t dstSlicePitch,
-        GraphicsAllocation *clearColorAllocation, bool isDstSystemOrRemote);
+        GraphicsAllocation *clearColorAllocation, bool isDstRemote);
 
     static BlitProperties constructPropertiesForAuxTranslation(AuxTranslationDirection auxTranslationDirection,
                                                                GraphicsAllocation *allocation, GraphicsAllocation *clearColorAllocation);
@@ -115,7 +115,7 @@ struct BlitProperties {
     ImagePlane dstPlane = ImagePlane::noPlane;
     ImagePlane srcPlane = ImagePlane::noPlane;
     bool isSystemMemoryPoolUsed = false;
-    bool isDstSystemOrRemoteMemory = false;
+    bool isDstRemoteMemory = false;
     bool highPriority = false;
 
     BlitPropertiesExt propertiesExt{};

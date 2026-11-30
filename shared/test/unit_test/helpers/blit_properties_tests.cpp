@@ -43,7 +43,7 @@ TEST(BlitPropertiesTest, givenBlitParamsToConstructWhenSrcAndDstPtrPassedThenAll
     EXPECT_EQ(0x1000u, props.dstGpuAddress);
 }
 
-TEST(BlitPropertiesTest, givenDstInLocalMemoryAndNotRemoteWhenConstructingPropertiesForCopyThenDstIsNotSystemOrRemoteMemory) {
+TEST(BlitPropertiesTest, givenDstInLocalMemoryAndNotRemoteWhenConstructingPropertiesForCopyThenDstIsNotRemoteMemory) {
     NEO::MockGraphicsAllocation srcAlloc;
     srcAlloc.overrideMemoryPool(MemoryPool::system4KBPages);
     NEO::MockGraphicsAllocation dstAlloc;
@@ -51,10 +51,10 @@ TEST(BlitPropertiesTest, givenDstInLocalMemoryAndNotRemoteWhenConstructingProper
 
     auto props = BlitProperties::constructPropertiesForCopy(&dstAlloc, 0x1000, &srcAlloc, 0x2000,
                                                             {0, 0, 0}, {0, 0, 0}, {64, 1, 1}, 0, 0, 0, 0, nullptr, false);
-    EXPECT_FALSE(props.isDstSystemOrRemoteMemory);
+    EXPECT_FALSE(props.isDstRemoteMemory);
 }
 
-TEST(BlitPropertiesTest, givenDstInLocalMemoryAndRemoteWhenConstructingPropertiesForCopyThenDstIsSystemOrRemoteMemory) {
+TEST(BlitPropertiesTest, givenDstInLocalMemoryAndRemoteWhenConstructingPropertiesForCopyThenDstIsRemoteMemory) {
     NEO::MockGraphicsAllocation srcAlloc;
     srcAlloc.overrideMemoryPool(MemoryPool::localMemory);
     NEO::MockGraphicsAllocation dstAlloc;
@@ -62,10 +62,10 @@ TEST(BlitPropertiesTest, givenDstInLocalMemoryAndRemoteWhenConstructingPropertie
 
     auto props = BlitProperties::constructPropertiesForCopy(&dstAlloc, 0x1000, &srcAlloc, 0x2000,
                                                             {0, 0, 0}, {0, 0, 0}, {64, 1, 1}, 0, 0, 0, 0, nullptr, true);
-    EXPECT_TRUE(props.isDstSystemOrRemoteMemory);
+    EXPECT_TRUE(props.isDstRemoteMemory);
 }
 
-TEST(BlitPropertiesTest, givenDstInSystemMemoryWhenConstructingPropertiesForCopyThenDstIsSystemOrRemoteMemory) {
+TEST(BlitPropertiesTest, givenDstInSystemMemoryAndNotRemoteWhenConstructingPropertiesForCopyThenDstIsNotRemoteMemory) {
     NEO::MockGraphicsAllocation srcAlloc;
     srcAlloc.overrideMemoryPool(MemoryPool::localMemory);
     for (auto pool : {MemoryPool::system4KBPages, MemoryPool::system64KBPages, MemoryPool::system4KBPagesWith32BitGpuAddressing, MemoryPool::system64KBPagesWith32BitGpuAddressing}) {
@@ -74,26 +74,26 @@ TEST(BlitPropertiesTest, givenDstInSystemMemoryWhenConstructingPropertiesForCopy
 
         auto props = BlitProperties::constructPropertiesForCopy(&dstAlloc, 0x1000, &srcAlloc, 0x2000,
                                                                 {0, 0, 0}, {0, 0, 0}, {64, 1, 1}, 0, 0, 0, 0, nullptr, false);
-        EXPECT_TRUE(props.isDstSystemOrRemoteMemory);
+        EXPECT_FALSE(props.isDstRemoteMemory);
         EXPECT_FALSE(props.isSystemMemoryPoolUsed);
     }
 }
 
-TEST(BlitPropertiesTest, givenNoDstAllocationWhenConstructingPropertiesForCopyThenDstIsSystemOrRemoteMemory) {
+TEST(BlitPropertiesTest, givenNoDstAllocationWhenConstructingPropertiesForCopyAndNotRemoteThenDstIsNotRemoteMemory) {
     NEO::MockGraphicsAllocation srcAlloc;
     srcAlloc.overrideMemoryPool(MemoryPool::localMemory);
 
     auto props = BlitProperties::constructPropertiesForCopy(nullptr, 0x1000, &srcAlloc, 0x2000,
                                                             {0, 0, 0}, {0, 0, 0}, {64, 1, 1}, 0, 0, 0, 0, nullptr, false);
-    EXPECT_TRUE(props.isDstSystemOrRemoteMemory);
+    EXPECT_FALSE(props.isDstRemoteMemory);
 }
 
-TEST(BlitPropertiesTest, givenDstInLocalMemoryAndSrcInSystemMemoryWhenConstructingPropertiesForCopyThenDstIsNotSystemOrRemoteMemory) {
+TEST(BlitPropertiesTest, givenDstInLocalMemoryAndSrcInSystemMemoryWhenConstructingPropertiesForCopyThenDstIsNotRemoteMemory) {
     NEO::MockGraphicsAllocation dstAlloc;
     dstAlloc.overrideMemoryPool(MemoryPool::localMemory);
 
     auto props = BlitProperties::constructPropertiesForCopy(&dstAlloc, 0x1000, nullptr, 0x2000,
                                                             {0, 0, 0}, {0, 0, 0}, {64, 1, 1}, 0, 0, 0, 0, nullptr, false);
     EXPECT_TRUE(props.isSystemMemoryPoolUsed);
-    EXPECT_FALSE(props.isDstSystemOrRemoteMemory);
+    EXPECT_FALSE(props.isDstRemoteMemory);
 }

@@ -76,7 +76,7 @@ TEST(BlitCommandsHelperTest, GivenBufferParamsWhenConstructingPropertiesForReadW
     EXPECT_EQ(blitProperties.dstSlicePitch, dstSlicePitch);
     EXPECT_EQ(blitProperties.srcRowPitch, srcRowPitch);
     EXPECT_EQ(blitProperties.srcSlicePitch, srcSlicePitch);
-    EXPECT_TRUE(blitProperties.isDstSystemOrRemoteMemory);
+    EXPECT_FALSE(blitProperties.isDstRemoteMemory);
 
     EXPECT_EQ(1u, blitProperties.dstAllocation->getHostPtrTaskCountAssignment());
     blitProperties.dstAllocation->decrementHostPtrTaskCountAssignment();
@@ -119,7 +119,7 @@ TEST(BlitCommandsHelperTest, GivenSourceGraphicAllocationAndDestinationIsSystemA
     EXPECT_EQ(blitProperties.srcRowPitch, srcRowPitch);
     EXPECT_EQ(blitProperties.srcSlicePitch, srcSlicePitch);
     EXPECT_TRUE(blitProperties.isSystemMemoryPoolUsed);
-    EXPECT_TRUE(blitProperties.isDstSystemOrRemoteMemory);
+    EXPECT_FALSE(blitProperties.isDstRemoteMemory);
 }
 
 TEST(BlitCommandsHelperTest, GivenDestinationGraphicAllocationAndSrcIsSystemAllocatedConstructPropertiesForCopyCreatedCorrectly) {
@@ -512,13 +512,13 @@ HWTEST_F(BlitTests, givenWriteSplitNotRequiredWhenCheckingFlushBetweenBlitsThenO
 
     for (bool isFlushBetweenBlitsRequired : {false, true}) {
         raii.mockProductHelper->isFlushBetweenBlitsRequiredResult = isFlushBetweenBlitsRequired;
-        for (bool isDstSystemOrRemoteMemory : {false, true}) {
-            EXPECT_EQ(isFlushBetweenBlitsRequired, BlitCommandsHelper<FamilyType>::isFlushBetweenBlitsRequired(rootDeviceEnvironment, isDstSystemOrRemoteMemory));
+        for (bool isDstRemoteMemory : {false, true}) {
+            EXPECT_EQ(isFlushBetweenBlitsRequired, BlitCommandsHelper<FamilyType>::isFlushBetweenBlitsRequired(rootDeviceEnvironment, isDstRemoteMemory));
         }
     }
 }
 
-HWTEST_F(BlitTests, givenWriteSplitRequiredWhenCheckingFlushBetweenBlitsThenTrueReturnedOnlyForDstInSystemOrRemoteMemory) {
+HWTEST_F(BlitTests, givenWriteSplitRequiredWhenCheckingFlushBetweenBlitsThenTrueReturnedOnlyForDstInRemoteMemory) {
     DebugManagerStateRestore restorer;
     RAIIProductHelperFactory<MockProductHelper> raii(*pDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]);
     debugManager.flags.OverrideBcsWriteSplit.set(1);
@@ -586,7 +586,7 @@ void verifyEachBlitIsFollowedByFlush(LinearStream &stream, size_t expectedBlitsC
     EXPECT_EQ(std::vector<bool>(expectedBlitsCount, true), getFlushesAfterBlits<FamilyType>(stream));
 }
 
-HWTEST_F(BlitTests, givenWriteSplitRequiredAndDstInSystemMemoryWhenDispatchBlitCommandsForBufferPerRowThenCopyIsSplitInto2MBChunksEachFollowedByFlush) {
+HWTEST_F(BlitTests, givenWriteSplitRequiredAndDstInRemoteMemoryWhenDispatchBlitCommandsForBufferPerRowThenCopyIsSplitInto2MBChunksEachFollowedByFlush) {
     using XY_COPY_BLT = typename FamilyType::XY_COPY_BLT;
     DebugManagerStateRestore restorer;
     debugManager.flags.PostBlitCommand.set(-1);
@@ -600,12 +600,12 @@ HWTEST_F(BlitTests, givenWriteSplitRequiredAndDstInSystemMemoryWhenDispatchBlitC
     MockGraphicsAllocation srcAlloc(nullptr, 0x100000, 0);
     srcAlloc.overrideMemoryPool(MemoryPool::localMemory);
     MockGraphicsAllocation dstAlloc(nullptr, 0x40000000, 0);
-    dstAlloc.overrideMemoryPool(MemoryPool::system4KBPages);
+    dstAlloc.overrideMemoryPool(MemoryPool::localMemory);
 
     const size_t copySize = 2 * BlitterConstants::writeSplitChunkSize + 1;
     auto blitProperties = BlitProperties::constructPropertiesForCopy(&dstAlloc, 0, &srcAlloc, 0,
-                                                                     0, 0, {copySize, 1, 1}, 0, 0, 0, 0, nullptr, false);
-    ASSERT_TRUE(blitProperties.isDstSystemOrRemoteMemory);
+                                                                     0, 0, {copySize, 1, 1}, 0, 0, 0, 0, nullptr, true);
+    ASSERT_TRUE(blitProperties.isDstRemoteMemory);
 
     uint32_t streamBuffer[400] = {};
     LinearStream stream(streamBuffer, sizeof(streamBuffer));
@@ -629,11 +629,11 @@ HWTEST_F(BlitTests, givenWriteSplitRequiredAndDstInSystemMemoryWhenDispatchBlitC
 
     auto estimatedSize = BlitCommandsHelper<FamilyType>::estimateBlitCommandSize(blitProperties.copySize, blitProperties.csrDependencies, false, false, false,
                                                                                  rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, false, true,
-                                                                                 blitProperties.isDstSystemOrRemoteMemory, false);
+                                                                                 blitProperties.isDstRemoteMemory, false);
     EXPECT_GE(estimatedSize, stream.getUsed());
 }
 
-HWTEST_F(BlitTests, givenWriteSplitRequiredAndDstInSystemOrRemoteMemoryWhenDispatchHighPriorityBlitCommandsForBufferPerRowThenCopyIsSplitInto2MBChunksEachFollowedByFlush) {
+HWTEST_F(BlitTests, givenWriteSplitRequiredAndDstInRemoteMemoryWhenDispatchHighPriorityBlitCommandsForBufferPerRowThenCopyIsSplitInto2MBChunksEachFollowedByFlush) {
     using XY_COPY_BLT = typename FamilyType::XY_COPY_BLT;
     DebugManagerStateRestore restorer;
     debugManager.flags.PostBlitCommand.set(-1);
@@ -653,7 +653,7 @@ HWTEST_F(BlitTests, givenWriteSplitRequiredAndDstInSystemOrRemoteMemoryWhenDispa
     auto blitProperties = BlitProperties::constructPropertiesForCopy(&dstAlloc, 0, &srcAlloc, 0,
                                                                      0, 0, {copySize, 1, 1}, 0, 0, 0, 0, nullptr, true);
     blitProperties.highPriority = true;
-    ASSERT_TRUE(blitProperties.isDstSystemOrRemoteMemory);
+    ASSERT_TRUE(blitProperties.isDstRemoteMemory);
 
     uint32_t streamBuffer[400] = {};
     LinearStream stream(streamBuffer, sizeof(streamBuffer));
@@ -677,11 +677,39 @@ HWTEST_F(BlitTests, givenWriteSplitRequiredAndDstInSystemOrRemoteMemoryWhenDispa
 
     auto estimatedSize = BlitCommandsHelper<FamilyType>::estimateBlitCommandSize(blitProperties.copySize, blitProperties.csrDependencies, false, false, false,
                                                                                  rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, false, true,
-                                                                                 blitProperties.isDstSystemOrRemoteMemory, blitProperties.highPriority);
+                                                                                 blitProperties.isDstRemoteMemory, blitProperties.highPriority);
     EXPECT_GE(estimatedSize, stream.getUsed());
 }
 
-HWTEST_F(BlitTests, givenCopyChunkSizeAndWriteSplitRequiredWhenDispatchBlitCommandsForBufferPerRowToSystemOrRemoteMemoryThenFlushIsProgrammedAfterEach2MBAndAfterLastBlit) {
+HWTEST_F(BlitTests, givenWriteSplitRequiredAndDstInSystemMemoryAndNotRemoteWhenDispatchHighPriorityBlitCommandsForBufferPerRowThenCopyIsNotSplitInto2MBChunks) {
+    using XY_COPY_BLT = typename FamilyType::XY_COPY_BLT;
+    DebugManagerStateRestore restorer;
+    debugManager.flags.PostBlitCommand.set(-1);
+    debugManager.flags.OverrideBcsWriteSplit.set(1);
+
+    RAIIProductHelperFactory<MockProductHelper> raii(*pDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]);
+    raii.mockProductHelper->isFlushBetweenBlitsRequiredResult = false;
+
+    MockGraphicsAllocation srcAlloc(nullptr, 0x100000, 0);
+    srcAlloc.overrideMemoryPool(MemoryPool::localMemory);
+    MockGraphicsAllocation dstAlloc(nullptr, 0x40000000, 0);
+    dstAlloc.overrideMemoryPool(MemoryPool::system4KBPages);
+
+    auto blitProperties = BlitProperties::constructPropertiesForCopy(&dstAlloc, 0, &srcAlloc, 0,
+                                                                     0, 0, {2 * BlitterConstants::writeSplitChunkSize, 1, 1}, 0, 0, 0, 0, nullptr, false);
+    blitProperties.highPriority = true;
+    ASSERT_FALSE(blitProperties.isDstRemoteMemory);
+
+    uint32_t streamBuffer[400] = {};
+    LinearStream stream(streamBuffer, sizeof(streamBuffer));
+    BlitCommandsHelper<FamilyType>::dispatchBlitCommandsForBufferPerRow(blitProperties, stream, pDevice->getRootDeviceEnvironmentRef());
+
+    HardwareParse hwParser;
+    hwParser.parseCommands<FamilyType>(stream, 0);
+    EXPECT_EQ(1u, hwParser.getCommandCount<XY_COPY_BLT>());
+}
+
+HWTEST_F(BlitTests, givenCopyChunkSizeAndWriteSplitRequiredWhenDispatchBlitCommandsForBufferPerRowToRemoteMemoryThenFlushIsProgrammedAfterEach2MBAndAfterLastBlit) {
     using XY_COPY_BLT = typename FamilyType::XY_COPY_BLT;
     DebugManagerStateRestore restorer;
     constexpr size_t copyChunkSize = 512 * MemoryConstants::kiloByte;
@@ -717,11 +745,11 @@ HWTEST_F(BlitTests, givenCopyChunkSizeAndWriteSplitRequiredWhenDispatchBlitComma
 
     auto estimatedSize = BlitCommandsHelper<FamilyType>::estimateBlitCommandSize(blitProperties.copySize, blitProperties.csrDependencies, false, false, false,
                                                                                  rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, false, true,
-                                                                                 blitProperties.isDstSystemOrRemoteMemory, blitProperties.highPriority);
+                                                                                 blitProperties.isDstRemoteMemory, blitProperties.highPriority);
     EXPECT_GE(estimatedSize, stream.getUsed());
 }
 
-HWTEST_F(BlitTests, givenCopyChunkSizeAndWriteSplitRequiredWhenDispatchBlitCommandsForBufferRegionToSystemOrRemoteMemoryThenFlushIsProgrammedAfterEach2MBAndAfterLastBlit) {
+HWTEST_F(BlitTests, givenCopyChunkSizeAndWriteSplitRequiredWhenDispatchBlitCommandsForBufferRegionToRemoteMemoryThenFlushIsProgrammedAfterEach2MBAndAfterLastBlit) {
     using XY_COPY_BLT = typename FamilyType::XY_COPY_BLT;
     DebugManagerStateRestore restorer;
     constexpr size_t copyChunkSize = 512 * MemoryConstants::kiloByte;
@@ -836,17 +864,17 @@ HWTEST_F(BlitTests, givenWriteSplitAndCopyChunkNotRequiredWhenGettingMaxBlitHeig
 
     for (bool isSystemMemoryPoolUsed : {false, true}) {
         const auto defaultHeight = BlitCommandsHelper<FamilyType>::getMaxBlitHeight(rootDeviceEnvironment, isSystemMemoryPoolUsed);
-        for (bool isDstSystemOrRemoteMemory : {false, true}) {
+        for (bool isDstRemoteMemory : {false, true}) {
             for (bool highPriority : {false, true}) {
                 for (uint64_t blitWidth : {1u, 256u, 16384u}) {
-                    EXPECT_EQ(defaultHeight, BlitCommandsHelper<FamilyType>::getMaxBlitHeightForCopy(rootDeviceEnvironment, isSystemMemoryPoolUsed, isDstSystemOrRemoteMemory, highPriority, blitWidth));
+                    EXPECT_EQ(defaultHeight, BlitCommandsHelper<FamilyType>::getMaxBlitHeightForCopy(rootDeviceEnvironment, isSystemMemoryPoolUsed, isDstRemoteMemory, highPriority, blitWidth));
                 }
             }
         }
     }
 }
 
-HWTEST_F(BlitTests, givenWriteSplitRequiredWhenGettingMaxBlitHeightForCopyThenHeightLimitsBlitTo2MBOnlyForDstInSystemOrRemoteMemory) {
+HWTEST_F(BlitTests, givenWriteSplitRequiredWhenGettingMaxBlitHeightForCopyThenHeightLimitsBlitTo2MBOnlyForDstInRemoteMemory) {
     DebugManagerStateRestore restorer;
     auto &rootDeviceEnvironment = pDevice->getRootDeviceEnvironmentRef();
     debugManager.flags.OverrideBcsWriteSplit.set(1);
@@ -904,7 +932,7 @@ HWTEST_F(BlitTests, givenCopyChunkSizeWhenGettingMaxBlitHeightForCopyThenNonHigh
     EXPECT_EQ(2 * writeSplitHeight, BlitCommandsHelper<FamilyType>::getMaxBlitHeightForCopy(rootDeviceEnvironment, false, false, false, maxWidth));
 }
 
-HWTEST_F(BlitTests, givenWriteSplitRequiredAndDstInSystemMemoryWhenDispatchBlitCommandsForBufferRegionWithFullWidthRowsThenEachBlitIs2MBAndIsFollowedByFlush) {
+HWTEST_F(BlitTests, givenWriteSplitRequiredAndDstInRemoteMemoryWhenDispatchBlitCommandsForBufferRegionWithFullWidthRowsThenEachBlitIs2MBAndIsFollowedByFlush) {
     using XY_COPY_BLT = typename FamilyType::XY_COPY_BLT;
     DebugManagerStateRestore restorer;
     debugManager.flags.PostBlitCommand.set(-1);
@@ -917,14 +945,14 @@ HWTEST_F(BlitTests, givenWriteSplitRequiredAndDstInSystemMemoryWhenDispatchBlitC
     MockGraphicsAllocation srcAlloc(nullptr, 0x100000, 0);
     srcAlloc.overrideMemoryPool(MemoryPool::localMemory);
     MockGraphicsAllocation dstAlloc(nullptr, 0x40000000, 0);
-    dstAlloc.overrideMemoryPool(MemoryPool::system4KBPages);
+    dstAlloc.overrideMemoryPool(MemoryPool::localMemory);
 
     const size_t width = static_cast<size_t>(BlitCommandsHelper<FamilyType>::getMaxBlitWidth(rootDeviceEnvironment));
     const size_t expectedMaxHeight = static_cast<size_t>(std::min<uint64_t>(BlitterConstants::writeSplitChunkSize / width, BlitCommandsHelper<FamilyType>::getMaxBlitHeight(rootDeviceEnvironment, false)));
     const size_t height = 2 * expectedMaxHeight + 44;
     auto blitProperties = BlitProperties::constructPropertiesForCopy(&dstAlloc, 0, &srcAlloc, 0,
-                                                                     0, 0, {width, height, 1}, width, width * height, width, width * height, nullptr, false);
-    ASSERT_TRUE(blitProperties.isDstSystemOrRemoteMemory);
+                                                                     0, 0, {width, height, 1}, width, width * height, width, width * height, nullptr, true);
+    ASSERT_TRUE(blitProperties.isDstRemoteMemory);
 
     EXPECT_EQ(3u, BlitCommandsHelper<FamilyType>::getNumberOfBlitsForCopyRegion(blitProperties.copySize, rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, true, false));
 
@@ -943,7 +971,7 @@ HWTEST_F(BlitTests, givenWriteSplitRequiredAndDstInSystemMemoryWhenDispatchBlitC
     EXPECT_EQ(44u, genCmdCast<XY_COPY_BLT *>(*blits[2])->getDestinationY2CoordinateBottom());
 }
 
-HWTEST_F(BlitTests, givenWriteSplitRequiredAndDstInSystemMemoryWhenDispatchBlitCommandsForBufferRegionWithNarrowRowsThenBlitHeightIsAdjustedToWriteAtMost2MBPerBlit) {
+HWTEST_F(BlitTests, givenWriteSplitRequiredAndDstInRemoteMemoryWhenDispatchBlitCommandsForBufferRegionWithNarrowRowsThenBlitHeightIsAdjustedToWriteAtMost2MBPerBlit) {
     using XY_COPY_BLT = typename FamilyType::XY_COPY_BLT;
     DebugManagerStateRestore restorer;
     debugManager.flags.PostBlitCommand.set(-1);
@@ -956,7 +984,7 @@ HWTEST_F(BlitTests, givenWriteSplitRequiredAndDstInSystemMemoryWhenDispatchBlitC
     MockGraphicsAllocation srcAlloc(nullptr, 0x100000, 0);
     srcAlloc.overrideMemoryPool(MemoryPool::localMemory);
     MockGraphicsAllocation dstAlloc(nullptr, 0x40000000, 0);
-    dstAlloc.overrideMemoryPool(MemoryPool::system4KBPages);
+    dstAlloc.overrideMemoryPool(MemoryPool::localMemory);
 
     const size_t width = 4096;
     const size_t rowPitch = 8192;
@@ -964,7 +992,7 @@ HWTEST_F(BlitTests, givenWriteSplitRequiredAndDstInSystemMemoryWhenDispatchBlitC
     ASSERT_GT(expectedMaxHeight, 128u);
     const size_t height = 2 * expectedMaxHeight + 5;
     auto blitProperties = BlitProperties::constructPropertiesForCopy(&dstAlloc, 0, &srcAlloc, 0,
-                                                                     0, 0, {width, height, 1}, rowPitch, rowPitch * height, rowPitch, rowPitch * height, nullptr, false);
+                                                                     0, 0, {width, height, 1}, rowPitch, rowPitch * height, rowPitch, rowPitch * height, nullptr, true);
 
     EXPECT_EQ(3u, BlitCommandsHelper<FamilyType>::getNumberOfBlitsForCopyRegion(blitProperties.copySize, rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, true, false));
 
@@ -988,7 +1016,7 @@ HWTEST_F(BlitTests, givenWriteSplitRequiredAndDstInSystemMemoryWhenDispatchBlitC
 
     auto estimatedSize = BlitCommandsHelper<FamilyType>::estimateBlitCommandSize(blitProperties.copySize, blitProperties.csrDependencies, false, false, false,
                                                                                  rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, false, true,
-                                                                                 blitProperties.isDstSystemOrRemoteMemory, false);
+                                                                                 blitProperties.isDstRemoteMemory, false);
     EXPECT_GE(estimatedSize, stream.getUsed());
 }
 
@@ -1003,10 +1031,10 @@ HWTEST_F(BlitTests, givenWriteSplitRequiredWhenEstimatingBlitCommandsSizeThenEst
     MockGraphicsAllocation srcAlloc(nullptr, 0x100000, 0);
     srcAlloc.overrideMemoryPool(MemoryPool::localMemory);
     MockGraphicsAllocation dstAlloc(nullptr, 0x40000000, 0);
-    dstAlloc.overrideMemoryPool(MemoryPool::system4KBPages);
+    dstAlloc.overrideMemoryPool(MemoryPool::localMemory);
 
     auto blitProperties = BlitProperties::constructPropertiesForCopy(&dstAlloc, 0, &srcAlloc, 0,
-                                                                     0, 0, {4 * BlitterConstants::writeSplitChunkSize, 1, 1}, 0, 0, 0, 0, nullptr, false);
+                                                                     0, 0, {4 * BlitterConstants::writeSplitChunkSize, 1, 1}, 0, 0, 0, 0, nullptr, true);
     BlitPropertiesContainer container;
     container.push_back(blitProperties);
 
@@ -2554,7 +2582,7 @@ TEST(BlitPropertiesTest, givenPreallocatedHostAllocationWhenConstructingProperti
     EXPECT_EQ(&memObjAllocation, blitProperties.dstAllocation);
     EXPECT_EQ(hostAllocGpuVa, blitProperties.srcGpuAddress);
     EXPECT_EQ(memObjGpuVa, blitProperties.dstGpuAddress);
-    EXPECT_FALSE(blitProperties.isDstSystemOrRemoteMemory);
+    EXPECT_FALSE(blitProperties.isDstRemoteMemory);
 }
 
 TEST(BlitPropertiesTest, givenNoMemObjAllocationAndNoPreallocatedHostAllocationWhenConstructingPropertiesForReadWriteThenNoTemporaryAllocationCreated) {
@@ -2901,7 +2929,7 @@ HWTEST2_F(BlitTests, givenQueueSwitchPointAfterBlitRequiredWhenDispatchingMultiB
 
         auto blitProperties = BlitProperties::constructPropertiesForCopy(&dstAllocation, 0, &srcAllocation, 0, 0, 0, {copySize, 1, 1}, 0, 0, 0, 0, nullptr, false);
         blitProperties.highPriority = highPriority;
-        const auto numberOfBlits = BlitCommandsHelper<FamilyType>::getNumberOfBlitsForCopyPerRow(blitProperties.copySize, rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, blitProperties.isDstSystemOrRemoteMemory, false);
+        const auto numberOfBlits = BlitCommandsHelper<FamilyType>::getNumberOfBlitsForCopyPerRow(blitProperties.copySize, rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, blitProperties.isDstRemoteMemory, false);
         ASSERT_LT(1u, numberOfBlits);
 
         BlitCommandsHelper<FamilyType>::dispatchBlitCommandsForBufferPerRow(blitProperties, stream, rootDeviceEnvironment);

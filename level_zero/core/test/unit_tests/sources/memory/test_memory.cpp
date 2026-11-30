@@ -5244,7 +5244,7 @@ HWTEST2_F(MultipleDevicePeerAllocationTest, givenWriteSplitEnabledByDebugFlagAnd
 
         CmdListMemoryCopyParams copyParams = {};
         ASSERT_EQ(ZE_RESULT_SUCCESS, commandList->appendMemoryCopy(dstPtr, srcPtr, size, nullptr, 0, nullptr, copyParams));
-        EXPECT_EQ(isImportedAllocation, copyParams.isDstSystemOrRemote);
+        EXPECT_EQ(isImportedAllocation, copyParams.isDstRemote);
 
         auto cmdStream = commandList->getCmdContainer().getCommandStream();
         GenCmdList cmdList;
@@ -5264,13 +5264,12 @@ HWTEST2_F(MultipleDevicePeerAllocationTest, givenWriteSplitEnabledByDebugFlagAnd
     context->freeMem(dstPtr);
 }
 
-HWTEST2_F(MultipleDevicePeerAllocationTest, givenWriteSplitEnabledAndHostUsmDstWithCpuInaccessiblePoolOnSecondRootWhenAppendingMemoryCopyThenCopyIsSplitInto2MBChunksEachFollowedByFlush, IsCRI) {
+HWTEST2_F(MultipleDevicePeerAllocationTest, givenWriteSplitEnabledAndHostUsmDstWithCpuInaccessiblePoolOnSecondRootWhenAppendingMemoryCopyThenCopyIsNotSplitInto2MBChunks, IsCRI) {
     DebugManagerStateRestore restorer;
     debugManager.flags.OverrideBcsWriteSplit.set(1);
     debugManager.flags.OverrideBcsCopyChunkSize.set(0);
 
     using XY_COPY_BLT = typename FamilyType::XY_COPY_BLT;
-    using MI_FLUSH_DW = typename FamilyType::MI_FLUSH_DW;
 
     L0::Device *device1 = driverHandle->devices[1];
     auto svmManager = driverHandle->getSvmAllocsManager();
@@ -5299,30 +5298,25 @@ HWTEST2_F(MultipleDevicePeerAllocationTest, givenWriteSplitEnabledAndHostUsmDstW
 
     CmdListMemoryCopyParams copyParams = {};
     ASSERT_EQ(ZE_RESULT_SUCCESS, commandList->appendMemoryCopy(dstPtr, srcPtr, size, nullptr, 0, nullptr, copyParams));
-    EXPECT_TRUE(copyParams.isDstSystemOrRemote);
+    EXPECT_FALSE(copyParams.isDstRemote);
 
     auto cmdStream = commandList->getCmdContainer().getCommandStream();
     GenCmdList cmdList;
     ASSERT_TRUE(FamilyType::Parse::parseCommandBuffer(cmdList, cmdStream->getCpuBase(), cmdStream->getUsed()));
     auto blits = findAll<XY_COPY_BLT *>(cmdList.begin(), cmdList.end());
-    ASSERT_EQ(numChunks, blits.size());
-    for (size_t i = 0; i < blits.size(); i++) {
-        EXPECT_EQ(128u, genCmdCast<XY_COPY_BLT *>(*blits[i])->getDestinationY2CoordinateBottom());
-        auto nextBlit = (i + 1 < blits.size()) ? blits[i + 1] : cmdList.end();
-        EXPECT_NE(nextBlit, find<MI_FLUSH_DW *>(blits[i], nextBlit));
-    }
+    ASSERT_EQ(1u, blits.size());
+    EXPECT_LT(128u, genCmdCast<XY_COPY_BLT *>(*blits[0])->getDestinationY2CoordinateBottom());
 
     context->freeMem(srcPtr);
     context->freeMem(dstPtr);
 }
 
-HWTEST2_F(MultipleDevicePeerAllocationTest, givenWriteSplitEnabledAndHostUsmDstWithCpuInaccessiblePoolOnSecondRootWhenAppendingMemoryCopyRegionThenEachBlitIsFollowedByFlush, IsCRI) {
+HWTEST2_F(MultipleDevicePeerAllocationTest, givenWriteSplitEnabledAndHostUsmDstWithCpuInaccessiblePoolOnSecondRootWhenAppendingMemoryCopyRegionThenCopyIsNotSplit, IsCRI) {
     DebugManagerStateRestore restorer;
     debugManager.flags.OverrideBcsWriteSplit.set(1);
     debugManager.flags.OverrideBcsCopyChunkSize.set(0);
 
     using XY_COPY_BLT = typename FamilyType::XY_COPY_BLT;
-    using MI_FLUSH_DW = typename FamilyType::MI_FLUSH_DW;
 
     L0::Device *device1 = driverHandle->devices[1];
     auto svmManager = driverHandle->getSvmAllocsManager();
@@ -5356,11 +5350,7 @@ HWTEST2_F(MultipleDevicePeerAllocationTest, givenWriteSplitEnabledAndHostUsmDstW
     GenCmdList cmdList;
     ASSERT_TRUE(FamilyType::Parse::parseCommandBuffer(cmdList, cmdStream->getCpuBase(), cmdStream->getUsed()));
     auto blits = findAll<XY_COPY_BLT *>(cmdList.begin(), cmdList.end());
-    ASSERT_LT(1u, blits.size());
-    for (size_t i = 0; i < blits.size(); i++) {
-        auto nextBlit = (i + 1 < blits.size()) ? blits[i + 1] : cmdList.end();
-        EXPECT_NE(nextBlit, find<MI_FLUSH_DW *>(blits[i], nextBlit));
-    }
+    EXPECT_EQ(1u, blits.size());
 
     context->freeMem(srcPtr);
     context->freeMem(dstPtr);

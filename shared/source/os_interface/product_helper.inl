@@ -961,10 +961,10 @@ bool ProductHelperHw<gfxProduct>::isFlushBetweenBlitsRequired() const {
 }
 
 template <PRODUCT_FAMILY gfxProduct>
-bool ProductHelperHw<gfxProduct>::isWriteSplitRequired(bool isDstSystemOrRemoteMemory) const {
+bool ProductHelperHw<gfxProduct>::isWriteSplitRequired(bool isDstRemoteMemory) const {
     switch (debugManager.flags.OverrideBcsWriteSplit.get()) {
     case 1:
-        return isDstSystemOrRemoteMemory;
+        return isDstRemoteMemory;
     case 2:
         return true;
     default:
