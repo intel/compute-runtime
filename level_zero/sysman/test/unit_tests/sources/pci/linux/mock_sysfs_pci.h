@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include "shared/test/common/test_macros/mock_method_macros.h"
+
 #include "level_zero/sysman/source/api/pci/linux/sysman_os_pci_imp.h"
 #include "level_zero/sysman/source/api/pci/sysman_pci_imp.h"
 #include "level_zero/sysman/source/shared/firmware_util/sysman_firmware_util.h"

@@ -9,6 +9,7 @@
 #include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/sysman/source/api/info_log/linux/sysman_os_info_log_imp.h"
+#include "level_zero/sysman/source/driver/sysman_driver_handle_imp.h"
 #include "level_zero/sysman/test/unit_tests/sources/events/linux/mock_events.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/shared/linux/kmd_interface/mock_sysman_kmd_interface_xe.h"

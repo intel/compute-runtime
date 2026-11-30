@@ -12,6 +12,7 @@
 #include "level_zero/sysman/source/api/info_log/linux/sysman_os_info_log_imp.h"
 #include "level_zero/sysman/source/api/info_log/linux/sysman_os_info_log_instance_imp.h"
 #include "level_zero/sysman/source/api/info_log/sysman_info_log_imp.h"
+#include "level_zero/sysman/source/driver/sysman_driver_handle_imp.h"
 #include "level_zero/sysman/test/unit_tests/sources/info_log/linux/mock_cper_record.h"
 #include "level_zero/sysman/test/unit_tests/sources/info_log/linux/mock_sysman_info_log.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
