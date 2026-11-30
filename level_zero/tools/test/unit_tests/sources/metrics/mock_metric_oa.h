@@ -268,6 +268,7 @@ class MetricContextFixture : public DeviceFixture {
     MetricsDiscovery::TMetricsDeviceParams_1_2 metricsDeviceParams = {};
     MetricsDiscovery::TTypedValue_1_0 defaultMaximumOaBufferSize = {};
     void setupDefaultMocksForMetricDevice(Mock<IMetricsDevice_1_13> &metricDevice);
+    void addConcurrentGroup(MockOaConcurrentGroup &oaConcurrentGroup);
     MockIpSamplingOsInterface *mockIpSamplingOsInterface;
 };
 
@@ -303,6 +304,7 @@ class MetricMultiDeviceFixture : public MultiDeviceFixture {
     MetricsDiscovery::TMetricsDeviceParams_1_2 metricsDeviceParams = {};
     //    MetricsDiscovery::TTypedValue_1_0 defaultMaximumOaBufferSize = {};
     void setupDefaultMocksForMetricDevice(Mock<IMetricsDevice_1_13> &metricDevice);
+    void addConcurrentGroup(MockOaConcurrentGroup &oaConcurrentGroup);
 };
 
 class MetricStreamerMultiDeviceFixture : public MetricMultiDeviceFixture {

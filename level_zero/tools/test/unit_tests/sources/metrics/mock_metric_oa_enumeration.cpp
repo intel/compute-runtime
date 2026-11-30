@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2020-2024 Intel Corporation
+ * Copyright (C) 2020-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -13,6 +13,34 @@ namespace L0 {
 namespace ult {
 
 Mock<MetricEnumeration>::Mock(::L0::OaMetricSourceImp &metricSource) : MetricEnumeration(metricSource) {
+}
+
+MockOaConcurrentGroup::MockOaConcurrentGroup() {
+    this->concurrentGroupParams.SymbolName = "OA";
+    this->concurrentGroupParams.Description = "OA description";
+    this->concurrentGroupParams.MetricSetsCount = 1;
+    this->concurrentGroupParams.IoMeasurementInformationCount = 1;
+    this->concurrentGroup.GetParamsResult = &this->concurrentGroupParams;
+    this->concurrentGroup.GetIoMeasurementInformationResult = &this->ioMeasurement;
+    this->concurrentGroup.getMetricSetResult = &this->metricSet;
+
+    this->ioEquationElement.Type = MetricsDiscovery::EQUATION_ELEM_IMM_UINT64;
+    this->ioEquationElement.ImmediateUInt64 = 0;
+    this->ioReadEquation.getEquationElement.push_back(&this->ioEquationElement);
+
+    this->ioMeasurementParams.SymbolName = "BufferOverflow";
+    this->ioMeasurementParams.IoReadEquation = &this->ioReadEquation;
+    this->ioMeasurement.GetParamsResult = &this->ioMeasurementParams;
+
+    this->metricSetParams.SymbolName = "Metric set name";
+    this->metricSetParams.ShortName = "Metric set description";
+    this->metricSet.GetParamsResult = &this->metricSetParams;
+    this->metricSet.GetMetricResult = &this->metric;
+
+    this->metricParams.SymbolName = "Metric symbol name";
+    this->metricParams.ShortName = "Metric short name";
+    this->metricParams.LongName = "Metric long name";
+    this->metric.GetParamsResult = &this->metricParams;
 }
 
 MockMetricsDiscoveryApi *Mock<MetricEnumeration>::globalMockApi = nullptr;

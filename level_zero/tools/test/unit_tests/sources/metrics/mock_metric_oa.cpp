@@ -86,6 +86,11 @@ void MetricContextFixture::setupDefaultMocksForMetricDevice(Mock<IMetricsDevice_
     metricDevice.GetParamsResult = &metricsDeviceParams;
 }
 
+void MetricContextFixture::addConcurrentGroup(MockOaConcurrentGroup &oaConcurrentGroup) {
+    this->metricsDevice.getConcurrentGroupResults.push_back(&oaConcurrentGroup.concurrentGroup);
+    this->metricsDeviceParams.ConcurrentGroupsCount = static_cast<uint32_t>(this->metricsDevice.getConcurrentGroupResults.size());
+}
+
 void MetricMultiDeviceFixture::setUp() {
     debugManager.flags.DisableProgrammableMetricsSupport.set(1);
     debugManager.flags.EnableImplicitScaling.set(1);
@@ -200,6 +205,11 @@ void MetricMultiDeviceFixture::openMetricsAdapterGroup() {
 
 void MetricMultiDeviceFixture::setupDefaultMocksForMetricDevice(Mock<IMetricsDevice_1_13> &metricDevice) {
     metricDevice.GetParamsResult = &metricsDeviceParams;
+}
+
+void MetricMultiDeviceFixture::addConcurrentGroup(MockOaConcurrentGroup &oaConcurrentGroup) {
+    this->metricsDevice.getConcurrentGroupResults.push_back(&oaConcurrentGroup.concurrentGroup);
+    this->metricsDeviceParams.ConcurrentGroupsCount = static_cast<uint32_t>(this->metricsDevice.getConcurrentGroupResults.size());
 }
 
 void MetricStreamerMultiDeviceFixture::cleanup(zet_device_handle_t &hDevice, zet_metric_streamer_handle_t &hStreamer) {

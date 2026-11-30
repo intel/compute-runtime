@@ -286,6 +286,24 @@ class Mock<IInformation_1_0> : public IInformation_1_0 {
     ADDMETHOD_NOBASE(GetParams, MetricsDiscovery::TInformationParams_1_0 *, nullptr, ());
 };
 
+// metricSetParams.ApiMask stays zero, so no metric group is enumerated until the test sets it.
+struct MockOaConcurrentGroup {
+    MockOaConcurrentGroup();
+    MockOaConcurrentGroup(const MockOaConcurrentGroup &) = delete;
+    MockOaConcurrentGroup &operator=(const MockOaConcurrentGroup &) = delete;
+
+    Mock<IConcurrentGroup_1_13> concurrentGroup;
+    TConcurrentGroupParams_1_13 concurrentGroupParams = {};
+    Mock<IEquation_1_0> ioReadEquation;
+    TEquationElement_1_0 ioEquationElement = {};
+    Mock<IInformation_1_0> ioMeasurement;
+    MetricsDiscovery::TInformationParams_1_0 ioMeasurementParams = {};
+    Mock<IMetricSet_1_13> metricSet;
+    TMetricSetParams_1_11 metricSetParams = {};
+    Mock<IMetric_1_13> metric;
+    TMetricParams_1_13 metricParams = {};
+};
+
 template <>
 struct Mock<MetricEnumeration> : public MetricEnumeration {
     Mock(::L0::OaMetricSourceImp &metricSource);
