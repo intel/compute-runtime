@@ -532,7 +532,7 @@ struct LocalIdsLayoutForImagesTest : ::testing::TestWithParam<std::tuple<uint16_
     std::array<uint8_t, 3> dimensionsOrder = {{0u, 1u, 2u}};
     uint32_t elemsInBuffer;
     uint32_t size;
-    std::unique_ptr<void, std::function<decltype(alignedFree)>> memory;
+    decltype(allocateAlignedMemory(0u, 0u)) memory;
     uint16_t *buffer;
 };
 
