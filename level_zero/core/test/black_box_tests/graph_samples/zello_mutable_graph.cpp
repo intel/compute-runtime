@@ -81,6 +81,8 @@ constexpr uint32_t capturedNodesCount = 2U;
 constexpr ze_mutable_graph_node_exp_flags_t kernelArgumentsAndDispatchShapesFlags = ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT |
                                                                                     ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT |
                                                                                     ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_SIZE;
+constexpr ze_mutable_graph_node_exp_flags_t kernelArgumentsAndGlobalOffsetFlags = ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT |
+                                                                                  ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GLOBAL_OFFSET;
 
 using NodeHandles = std::array<ze_graph_node_handle_t, capturedNodesCount>;
 using NodeUpdateDescriptors = std::array<const void *, capturedNodesCount>;
@@ -611,6 +613,226 @@ bool testMutateKernelArgumentsAndDispatchShapes(const MutableGraphApi &api,
     return validRet;
 }
 
+bool testMutateSingleElementGlobalOffset(const MutableGraphApi &api,
+                                         ze_context_handle_t context,
+                                         ze_device_handle_t device,
+                                         const MutableGraphKernels &kernels,
+                                         UpdateDescriptorKind descriptorKind,
+                                         MutationMode mutationMode,
+                                         bool aubMode,
+                                         const GraphTests::GraphDumpSettings &dumpSettings,
+                                         const std::string &testName) {
+    constexpr int32_t initialValue = 3;
+    constexpr int32_t addValue = 5;
+    constexpr int32_t mulValue = 2;
+
+    ze_command_list_handle_t cmdList = nullptr;
+    LevelZeroBlackBoxTests::createImmediateCmdlistWithMode(context, device, ZE_COMMAND_QUEUE_FLAG_IN_ORDER, false, false, cmdList);
+    auto addBuffer = allocateHostBuffer(context, initialValue);
+    auto mulBuffer = allocateHostBuffer(context, initialValue);
+
+    const KernelArguments addArguments = {addBuffer, addBuffer, addValue};
+    KernelArguments mulArguments = {mulBuffer, mulBuffer, mulValue};
+
+    ze_mutable_graph_exp_desc_t mutableGraphDesc = {ZE_STRUCTURE_TYPE_MUTABLE_GRAPH_EXP_DESC};
+    ze_graph_handle_t graph = nullptr;
+    SUCCESS_OR_TERMINATE(zeGraphCreateExt(context, &mutableGraphDesc, &graph));
+
+    NodeHandles nodes = {};
+    ze_graph_node_exp_desc_t addNodeDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_EXP_DESC};
+    addNodeDesc.flags = ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GLOBAL_OFFSET;
+    addNodeDesc.phNodeHandle = &nodes[addNodeIndex];
+    ze_graph_node_exp_desc_t mulNodeDesc = addNodeDesc;
+    mulNodeDesc.phNodeHandle = &nodes[mulNodeIndex];
+
+    SUCCESS_OR_TERMINATE(zeCommandListBeginCaptureIntoGraphExt(cmdList, graph, nullptr));
+    SUCCESS_OR_TERMINATE(zeKernelSetGroupSize(kernels.add, fullGroupSizeShape.groupSizeX, fullGroupSizeShape.groupSizeY, fullGroupSizeShape.groupSizeZ));
+    SUCCESS_OR_TERMINATE(zeKernelSetArgumentValue(kernels.add, sourceArgumentIndex, sizeof(addArguments.source), &addArguments.source));
+    SUCCESS_OR_TERMINATE(zeKernelSetArgumentValue(kernels.add, destinationArgumentIndex, sizeof(addArguments.destination), &addArguments.destination));
+    SUCCESS_OR_TERMINATE(zeKernelSetArgumentValue(kernels.add, valueArgumentIndex, sizeof(addArguments.value), &addArguments.value));
+    SUCCESS_OR_TERMINATE(zeCommandListAppendLaunchKernelWithParameters(cmdList, kernels.add, &halfGroupCountShape, &addNodeDesc, nullptr, 0U, nullptr));
+    std::array<void *, kernelArgumentsCount> mulArgumentValues = {&mulArguments.source, &mulArguments.destination, &mulArguments.value};
+    SUCCESS_OR_TERMINATE(zeCommandListAppendLaunchKernelWithArguments(cmdList, kernels.mul, halfGroupCountShape, fullGroupSizeShape, mulArgumentValues.data(), &mulNodeDesc, nullptr, 0U, nullptr));
+    SUCCESS_OR_TERMINATE(zeCommandListEndGraphCaptureExt(cmdList, nullptr, nullptr));
+
+    bool validRet = logValidation("graph nodes", verifyGraphNodes(api, graph, nodes));
+
+    ze_graph_node_update_global_offset_exp_desc_t globalOffsetDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_GLOBAL_OFFSET_EXP_DESC};
+    globalOffsetDesc.offsetX = halfElementCount;
+
+    NodeUpdateDescriptors updateDescs = {&globalOffsetDesc, &globalOffsetDesc};
+
+    ze_executable_graph_handle_t executableGraph = nullptr;
+    SUCCESS_OR_TERMINATE(zeGraphInstantiateExt(graph, nullptr, &executableGraph));
+    SUCCESS_OR_TERMINATE(zeCommandListAppendGraphExt(cmdList, executableGraph, nullptr, nullptr, 0U, nullptr));
+
+    ze_executable_graph_handle_t mutatedExecutableGraph = executableGraph;
+    switch (mutationMode) {
+    case MutationMode::mutateGraphInstantiateNewExecutableGraph:
+        SUCCESS_OR_TERMINATE(api.graphNodesUpdate(graph, capturedNodesCount, nodes.data(), updateDescs.data(), nullptr));
+        SUCCESS_OR_TERMINATE(zeGraphInstantiateExt(graph, nullptr, &mutatedExecutableGraph));
+        break;
+    case MutationMode::mutateGraphUpdateExecutableGraph:
+        SUCCESS_OR_TERMINATE(api.graphNodesUpdate(graph, capturedNodesCount, nodes.data(), updateDescs.data(), nullptr));
+        SUCCESS_OR_TERMINATE(api.executableGraphUpdate(executableGraph, graph, nullptr));
+        break;
+    case MutationMode::mutateExecutableGraph:
+        SUCCESS_OR_TERMINATE(api.executableGraphNodesUpdate(executableGraph, capturedNodesCount, nodes.data(), updateDescs.data(), nullptr));
+        break;
+    }
+    SUCCESS_OR_TERMINATE(zeCommandListAppendGraphExt(cmdList, mutatedExecutableGraph, nullptr, nullptr, 0U, nullptr));
+    SUCCESS_OR_TERMINATE(zeCommandListHostSynchronize(cmdList, std::numeric_limits<uint64_t>::max()));
+
+    if (mutatedExecutableGraph != executableGraph) {
+        SUCCESS_OR_TERMINATE(zeExecutableGraphDestroyExt(mutatedExecutableGraph));
+    }
+    SUCCESS_OR_TERMINATE(zeExecutableGraphDestroyExt(executableGraph));
+
+    if (false == aubMode) {
+        validRet &= logValidation("add node buffer", LevelZeroBlackBoxTests::validateToValue(initialValue + addValue, addBuffer, elementCount));
+        validRet &= logValidation("mul node buffer", LevelZeroBlackBoxTests::validateToValue(initialValue * mulValue, mulBuffer, elementCount));
+    }
+    GraphTests::dumpGraphToDotIfEnabled(graph, testName, dumpSettings);
+
+    SUCCESS_OR_TERMINATE(zeGraphDestroyExt(graph));
+    freeHostBuffers(context, {addBuffer, mulBuffer});
+    SUCCESS_OR_TERMINATE(zeCommandListDestroy(cmdList));
+    return validRet;
+}
+
+bool testMutateKernelArgumentsAndGlobalOffset(const MutableGraphApi &api,
+                                              ze_context_handle_t context,
+                                              ze_device_handle_t device,
+                                              const MutableGraphKernels &kernels,
+                                              UpdateDescriptorKind descriptorKind,
+                                              MutationMode mutationMode,
+                                              bool aubMode,
+                                              const GraphTests::GraphDumpSettings &dumpSettings,
+                                              const std::string &testName) {
+    constexpr int32_t initialSourceValue = 3;
+    constexpr int32_t mutatedSourceValue = 7;
+    constexpr int32_t initialAddValue = 5;
+    constexpr int32_t mutatedAddValue = 11;
+    constexpr int32_t initialMulValue = 2;
+    constexpr int32_t mutatedMulValue = 4;
+    constexpr int32_t clearedValue = 0;
+
+    ze_command_list_handle_t cmdList = nullptr;
+    LevelZeroBlackBoxTests::createImmediateCmdlistWithMode(context, device, ZE_COMMAND_QUEUE_FLAG_IN_ORDER, false, false, cmdList);
+    auto initialSource = allocateHostBuffer(context, initialSourceValue);
+    auto mutatedSource = allocateHostBuffer(context, mutatedSourceValue);
+    auto initialAddDestination = allocateHostBuffer(context, clearedValue);
+    auto mutatedAddDestination = allocateHostBuffer(context, clearedValue);
+    auto initialMulDestination = allocateHostBuffer(context, clearedValue);
+    auto mutatedMulDestination = allocateHostBuffer(context, clearedValue);
+
+    const KernelArguments initialAddArguments = {initialSource, initialAddDestination, initialAddValue};
+    KernelArguments initialMulArguments = {initialSource, initialMulDestination, initialMulValue};
+    const KernelArguments mutatedAddArguments = {mutatedSource, mutatedAddDestination, mutatedAddValue};
+    const KernelArguments mutatedMulArguments = {mutatedSource, mutatedMulDestination, mutatedMulValue};
+
+    ze_mutable_graph_exp_desc_t mutableGraphDesc = {ZE_STRUCTURE_TYPE_MUTABLE_GRAPH_EXP_DESC};
+    ze_graph_handle_t graph = nullptr;
+    SUCCESS_OR_TERMINATE(zeGraphCreateExt(context, &mutableGraphDesc, &graph));
+
+    NodeHandles nodes = {};
+    ze_graph_node_exp_desc_t addNodeDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_EXP_DESC};
+    addNodeDesc.flags = kernelArgumentsAndGlobalOffsetFlags;
+    addNodeDesc.phNodeHandle = &nodes[addNodeIndex];
+    ze_graph_node_exp_desc_t mulNodeDesc = addNodeDesc;
+    mulNodeDesc.phNodeHandle = &nodes[mulNodeIndex];
+
+    SUCCESS_OR_TERMINATE(zeCommandListBeginCaptureIntoGraphExt(cmdList, graph, nullptr));
+    SUCCESS_OR_TERMINATE(zeKernelSetGroupSize(kernels.add, fullGroupSizeShape.groupSizeX, fullGroupSizeShape.groupSizeY, fullGroupSizeShape.groupSizeZ));
+    SUCCESS_OR_TERMINATE(zeKernelSetArgumentValue(kernels.add, sourceArgumentIndex, sizeof(initialAddArguments.source), &initialAddArguments.source));
+    SUCCESS_OR_TERMINATE(zeKernelSetArgumentValue(kernels.add, destinationArgumentIndex, sizeof(initialAddArguments.destination), &initialAddArguments.destination));
+    SUCCESS_OR_TERMINATE(zeKernelSetArgumentValue(kernels.add, valueArgumentIndex, sizeof(initialAddArguments.value), &initialAddArguments.value));
+    SUCCESS_OR_TERMINATE(zeCommandListAppendLaunchKernelWithParameters(cmdList, kernels.add, &halfGroupCountShape, &addNodeDesc, nullptr, 0U, nullptr));
+    std::array<void *, kernelArgumentsCount> initialMulArgumentValues = {&initialMulArguments.source, &initialMulArguments.destination, &initialMulArguments.value};
+    SUCCESS_OR_TERMINATE(zeCommandListAppendLaunchKernelWithArguments(cmdList, kernels.mul, halfGroupCountShape, fullGroupSizeShape, initialMulArgumentValues.data(), &mulNodeDesc, nullptr, 0U, nullptr));
+    SUCCESS_OR_TERMINATE(zeCommandListEndGraphCaptureExt(cmdList, nullptr, nullptr));
+
+    bool validRet = logValidation("graph nodes", verifyGraphNodes(api, graph, nodes));
+
+    std::array<const void *, kernelArgumentsCount> mutatedAddArgumentValues = {&mutatedAddArguments.source, &mutatedAddArguments.destination, &mutatedAddArguments.value};
+    std::array<const void *, kernelArgumentsCount> mutatedMulArgumentValues = {&mutatedMulArguments.source, &mutatedMulArguments.destination, &mutatedMulArguments.value};
+
+    ze_graph_node_update_global_offset_exp_desc_t globalOffsetDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_GLOBAL_OFFSET_EXP_DESC};
+    globalOffsetDesc.offsetX = halfElementCount;
+
+    std::array<ze_graph_node_update_kernel_argument_exp_desc_t, kernelArgumentsCount> addArgumentDescs = {};
+    std::array<ze_graph_node_update_kernel_argument_exp_desc_t, kernelArgumentsCount> mulArgumentDescs = {};
+    for (uint32_t argIndex = 0U; argIndex < kernelArgumentsCount; ++argIndex) {
+        addArgumentDescs[argIndex].stype = ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_KERNEL_ARGUMENT_EXP_DESC;
+        addArgumentDescs[argIndex].argIndex = argIndex;
+        addArgumentDescs[argIndex].argSize = kernelArgumentSizes[argIndex];
+        addArgumentDescs[argIndex].pArgValue = mutatedAddArgumentValues[argIndex];
+        mulArgumentDescs[argIndex].stype = ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_KERNEL_ARGUMENT_EXP_DESC;
+        mulArgumentDescs[argIndex].argIndex = argIndex;
+        mulArgumentDescs[argIndex].argSize = kernelArgumentSizes[argIndex];
+        mulArgumentDescs[argIndex].pArgValue = mutatedMulArgumentValues[argIndex];
+    }
+    addArgumentDescs[sourceArgumentIndex].pNext = &addArgumentDescs[destinationArgumentIndex];
+    addArgumentDescs[destinationArgumentIndex].pNext = &addArgumentDescs[valueArgumentIndex];
+    addArgumentDescs[valueArgumentIndex].pNext = &globalOffsetDesc;
+    mulArgumentDescs[sourceArgumentIndex].pNext = &mulArgumentDescs[destinationArgumentIndex];
+    mulArgumentDescs[destinationArgumentIndex].pNext = &mulArgumentDescs[valueArgumentIndex];
+    mulArgumentDescs[valueArgumentIndex].pNext = &globalOffsetDesc;
+
+    ze_graph_node_update_launch_kernel_exp_desc_t addLaunchKernelDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_LAUNCH_KERNEL_EXP_DESC};
+    addLaunchKernelDesc.pNext = &globalOffsetDesc;
+    addLaunchKernelDesc.pArgSizes = kernelArgumentSizes.data();
+    addLaunchKernelDesc.pArgValues = mutatedAddArgumentValues.data();
+    ze_graph_node_update_launch_kernel_exp_desc_t mulLaunchKernelDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_LAUNCH_KERNEL_EXP_DESC};
+    mulLaunchKernelDesc.pNext = &globalOffsetDesc;
+    mulLaunchKernelDesc.pArgSizes = kernelArgumentSizes.data();
+    mulLaunchKernelDesc.pArgValues = mutatedMulArgumentValues.data();
+
+    NodeUpdateDescriptors updateDescs = {addArgumentDescs.data(), mulArgumentDescs.data()};
+    if (UpdateDescriptorKind::aggregate == descriptorKind) {
+        updateDescs = {&addLaunchKernelDesc, &mulLaunchKernelDesc};
+    }
+
+    ze_executable_graph_handle_t executableGraph = nullptr;
+    SUCCESS_OR_TERMINATE(zeGraphInstantiateExt(graph, nullptr, &executableGraph));
+    SUCCESS_OR_TERMINATE(zeCommandListAppendGraphExt(cmdList, executableGraph, nullptr, nullptr, 0U, nullptr));
+
+    ze_executable_graph_handle_t mutatedExecutableGraph = executableGraph;
+    switch (mutationMode) {
+    case MutationMode::mutateGraphInstantiateNewExecutableGraph:
+        SUCCESS_OR_TERMINATE(api.graphNodesUpdate(graph, capturedNodesCount, nodes.data(), updateDescs.data(), nullptr));
+        SUCCESS_OR_TERMINATE(zeGraphInstantiateExt(graph, nullptr, &mutatedExecutableGraph));
+        break;
+    case MutationMode::mutateGraphUpdateExecutableGraph:
+        SUCCESS_OR_TERMINATE(api.graphNodesUpdate(graph, capturedNodesCount, nodes.data(), updateDescs.data(), nullptr));
+        SUCCESS_OR_TERMINATE(api.executableGraphUpdate(executableGraph, graph, nullptr));
+        break;
+    case MutationMode::mutateExecutableGraph:
+        SUCCESS_OR_TERMINATE(api.executableGraphNodesUpdate(executableGraph, capturedNodesCount, nodes.data(), updateDescs.data(), nullptr));
+        break;
+    }
+    SUCCESS_OR_TERMINATE(zeCommandListAppendGraphExt(cmdList, mutatedExecutableGraph, nullptr, nullptr, 0U, nullptr));
+    SUCCESS_OR_TERMINATE(zeCommandListHostSynchronize(cmdList, std::numeric_limits<uint64_t>::max()));
+
+    if (mutatedExecutableGraph != executableGraph) {
+        SUCCESS_OR_TERMINATE(zeExecutableGraphDestroyExt(mutatedExecutableGraph));
+    }
+    SUCCESS_OR_TERMINATE(zeExecutableGraphDestroyExt(executableGraph));
+
+    if (false == aubMode) {
+        validRet &= logValidation("add node initial destination", validateBufferSplit(initialAddDestination, halfElementCount, initialSourceValue + initialAddValue, clearedValue));
+        validRet &= logValidation("mul node initial destination", validateBufferSplit(initialMulDestination, halfElementCount, initialSourceValue * initialMulValue, clearedValue));
+        validRet &= logValidation("add node mutated destination", validateBufferSplit(mutatedAddDestination, halfElementCount, clearedValue, mutatedSourceValue + mutatedAddValue));
+        validRet &= logValidation("mul node mutated destination", validateBufferSplit(mutatedMulDestination, halfElementCount, clearedValue, mutatedSourceValue * mutatedMulValue));
+    }
+    GraphTests::dumpGraphToDotIfEnabled(graph, testName, dumpSettings);
+
+    SUCCESS_OR_TERMINATE(zeGraphDestroyExt(graph));
+    freeHostBuffers(context, {initialSource, mutatedSource, initialAddDestination, mutatedAddDestination, initialMulDestination, mutatedMulDestination});
+    SUCCESS_OR_TERMINATE(zeCommandListDestroy(cmdList));
+    return validRet;
+}
+
 } // namespace
 
 int main(int argc, char *argv[]) {
@@ -618,6 +840,8 @@ int main(int argc, char *argv[]) {
     constexpr uint32_t bitNumberTestMutateGroupCount = 1U;
     constexpr uint32_t bitNumberTestMutateGroupSize = 2U;
     constexpr uint32_t bitNumberTestMutateKernelArgumentsAndDispatchShapes = 3U;
+    constexpr uint32_t bitNumberTestMutateGlobalOffset = 4U;
+    constexpr uint32_t bitNumberTestMutateKernelArgumentsAndGlobalOffset = 5U;
 
     LevelZeroBlackBoxTests::TestDuration testDuration = LevelZeroBlackBoxTests::TestDuration(argc, argv);
 
@@ -776,6 +1000,49 @@ int main(int argc, char *argv[]) {
             }
             if (testSubMask.test(5)) {
                 runCase(testTitle, testMutateKernelArgumentsAndDispatchShapes, UpdateDescriptorKind::aggregate, MutationMode::mutateExecutableGraph, bitNumberTestMutateKernelArgumentsAndDispatchShapes, 5);
+            }
+        }
+    }
+
+    if (testMask.test(bitNumberTestMutateGlobalOffset)) {
+        const char *testTitle = "Mutate global offset";
+        if (0U == (mutableGraphProperties.flags & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GLOBAL_OFFSET)) {
+            std::cout << testTitle << ": mutable graph node global offset not supported, skipping test" << std::endl;
+        } else {
+            if (testSubMask.test(0)) {
+                runCase(testTitle, testMutateSingleElementGlobalOffset, UpdateDescriptorKind::fineGrain, MutationMode::mutateGraphInstantiateNewExecutableGraph, bitNumberTestMutateGlobalOffset, 0);
+            }
+            if (testSubMask.test(1)) {
+                runCase(testTitle, testMutateSingleElementGlobalOffset, UpdateDescriptorKind::fineGrain, MutationMode::mutateGraphUpdateExecutableGraph, bitNumberTestMutateGlobalOffset, 1);
+            }
+            if (testSubMask.test(2)) {
+                runCase(testTitle, testMutateSingleElementGlobalOffset, UpdateDescriptorKind::fineGrain, MutationMode::mutateExecutableGraph, bitNumberTestMutateGlobalOffset, 2);
+            }
+        }
+    }
+
+    if (testMask.test(bitNumberTestMutateKernelArgumentsAndGlobalOffset)) {
+        const char *testTitle = "Mutate kernel arguments and global offset";
+        if (kernelArgumentsAndGlobalOffsetFlags != (mutableGraphProperties.flags & kernelArgumentsAndGlobalOffsetFlags)) {
+            std::cout << testTitle << ": mutable graph node kernel arguments or global offset not supported, skipping test" << std::endl;
+        } else {
+            if (testSubMask.test(0)) {
+                runCase(testTitle, testMutateKernelArgumentsAndGlobalOffset, UpdateDescriptorKind::fineGrain, MutationMode::mutateGraphInstantiateNewExecutableGraph, bitNumberTestMutateKernelArgumentsAndGlobalOffset, 0);
+            }
+            if (testSubMask.test(1)) {
+                runCase(testTitle, testMutateKernelArgumentsAndGlobalOffset, UpdateDescriptorKind::fineGrain, MutationMode::mutateGraphUpdateExecutableGraph, bitNumberTestMutateKernelArgumentsAndGlobalOffset, 1);
+            }
+            if (testSubMask.test(2)) {
+                runCase(testTitle, testMutateKernelArgumentsAndGlobalOffset, UpdateDescriptorKind::fineGrain, MutationMode::mutateExecutableGraph, bitNumberTestMutateKernelArgumentsAndGlobalOffset, 2);
+            }
+            if (testSubMask.test(3)) {
+                runCase(testTitle, testMutateKernelArgumentsAndGlobalOffset, UpdateDescriptorKind::aggregate, MutationMode::mutateGraphInstantiateNewExecutableGraph, bitNumberTestMutateKernelArgumentsAndGlobalOffset, 3);
+            }
+            if (testSubMask.test(4)) {
+                runCase(testTitle, testMutateKernelArgumentsAndGlobalOffset, UpdateDescriptorKind::aggregate, MutationMode::mutateGraphUpdateExecutableGraph, bitNumberTestMutateKernelArgumentsAndGlobalOffset, 4);
+            }
+            if (testSubMask.test(5)) {
+                runCase(testTitle, testMutateKernelArgumentsAndGlobalOffset, UpdateDescriptorKind::aggregate, MutationMode::mutateExecutableGraph, bitNumberTestMutateKernelArgumentsAndGlobalOffset, 5);
             }
         }
     }
