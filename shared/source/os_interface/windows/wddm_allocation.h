@@ -138,6 +138,8 @@ class WddmAllocation : public GraphicsAllocation {
     void setSectionHandle(HANDLE sectionHandle) { this->sectionHandle = sectionHandle; }
     bool isPlaceholderViewMapped() const { return placeholderViewMapped; }
     void setPlaceholderViewMapped(bool placeholderViewMapped) { this->placeholderViewMapped = placeholderViewMapped; }
+    bool isMemoryUsageRegistered() const { return memoryUsageRegistered; }
+    void setMemoryUsageRegistered() { this->memoryUsageRegistered = true; }
 
     ResidencyData &getResidencyData() {
         if (parentAllocation) {
@@ -164,6 +166,7 @@ class WddmAllocation : public GraphicsAllocation {
     bool physicalMemoryReservation = false;
     bool mappedPhysicalMemoryReservation = false;
     bool placeholderViewMapped = false;
+    bool memoryUsageRegistered = false;
     bool makeResidentBeforeLockRequired = false;
     bool ipcSupportedAllocationByDefault = false;
     bool inEvictionAllocations = false;

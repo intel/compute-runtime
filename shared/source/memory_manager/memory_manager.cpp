@@ -232,14 +232,14 @@ HeapIndex MemoryManager::selectExternalHeap(bool useLocalMemory) {
     return useLocalMemory ? HeapIndex::heapExternalDeviceMemory : HeapIndex::heapExternal;
 }
 
-inline MemoryManager::AllocationStatus MemoryManager::registerSysMemAlloc(GraphicsAllocation *allocation) {
+MemoryManager::AllocationStatus MemoryManager::registerSysMemAlloc(GraphicsAllocation *allocation) {
     if (!allocation->isSharedPhysicalMemoryMapping()) {
         this->sysMemAllocsSize += allocation->getUnderlyingBufferSize();
     }
     return AllocationStatus::Success;
 }
 
-inline MemoryManager::AllocationStatus MemoryManager::registerLocalMemAlloc(GraphicsAllocation *allocation, uint32_t rootDeviceIndex) {
+MemoryManager::AllocationStatus MemoryManager::registerLocalMemAlloc(GraphicsAllocation *allocation, uint32_t rootDeviceIndex) {
     this->localMemAllocsSize[rootDeviceIndex] += allocation->getUnderlyingBufferSize();
     return AllocationStatus::Success;
 }

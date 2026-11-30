@@ -11,6 +11,7 @@
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/array_count.h"
 #include "shared/source/memory_manager/gfx_partition.h"
+#include "shared/source/memory_manager/local_memory_usage.h"
 #include "shared/source/os_interface/product_helper.h"
 #include "shared/source/os_interface/windows/dxgi_wrapper.h"
 #include "shared/source/os_interface/windows/wddm/um_km_data_translator.h"
@@ -5035,13 +5036,20 @@ TEST_F(WddmMemoryManagerSimpleTest, givenSetAllocationPriorityFailureWhenMemoryI
     allocData.allFlags = 0;
     allocData.size = MemoryConstants::pageSize;
     allocData.flags.allocateMemory = true;
+    allocData.storageInfo.memoryBanks = 1u;
 
     wddm->callBaseSetAllocationPriority = false;
     wddm->setAllocationPriorityResult.success = false;
 
+    auto *const bankSelector = memoryManager->getLocalMemoryUsageBankSelector(allocData.type, mockRootDeviceIndex);
+    const auto usedLocalMemoryBefore = memoryManager->getUsedLocalMemorySize(mockRootDeviceIndex);
+    const auto occupiedBankMemoryBefore = bankSelector->getOccupiedMemorySizeForBank(0u);
+
     auto allocation = static_cast<WddmAllocation *>(memoryManager->allocateGraphicsMemoryInDevicePool(allocData, status));
     EXPECT_EQ(nullptr, allocation);
     EXPECT_EQ(MemoryManager::AllocationStatus::Error, status);
+    EXPECT_EQ(usedLocalMemoryBefore, memoryManager->getUsedLocalMemorySize(mockRootDeviceIndex));
+    EXPECT_EQ(occupiedBankMemoryBefore, bankSelector->getOccupiedMemorySizeForBank(0u));
 }
 
 TEST_F(WddmMemoryManagerSimpleTest, givenSetAllocationPriorityFailureWhenMemoryIsAllocatedInLocalPhysicalMemoryThenNullptrIsReturned) {
@@ -5053,13 +5061,20 @@ TEST_F(WddmMemoryManagerSimpleTest, givenSetAllocationPriorityFailureWhenMemoryI
     allocData.allFlags = 0;
     allocData.size = MemoryConstants::pageSize;
     allocData.flags.allocateMemory = true;
+    allocData.storageInfo.memoryBanks = 1u;
 
     wddm->callBaseSetAllocationPriority = false;
     wddm->setAllocationPriorityResult.success = false;
 
+    auto *const bankSelector = memoryManager->getLocalMemoryUsageBankSelector(allocData.type, mockRootDeviceIndex);
+    const auto usedLocalMemoryBefore = memoryManager->getUsedLocalMemorySize(mockRootDeviceIndex);
+    const auto occupiedBankMemoryBefore = bankSelector->getOccupiedMemorySizeForBank(0u);
+
     auto allocation = static_cast<WddmAllocation *>(memoryManager->allocatePhysicalLocalDeviceMemory(allocData, status));
     EXPECT_EQ(nullptr, allocation);
     EXPECT_EQ(MemoryManager::AllocationStatus::Error, status);
+    EXPECT_EQ(usedLocalMemoryBefore, memoryManager->getUsedLocalMemorySize(mockRootDeviceIndex));
+    EXPECT_EQ(occupiedBankMemoryBefore, bankSelector->getOccupiedMemorySizeForBank(0u));
 }
 
 TEST_F(WddmMemoryManagerSimpleTest, givenSvmGpuAllocationWhenHostPtrProvidedThenUseHostPtrAsGpuVa) {
@@ -6165,6 +6180,18 @@ TEST_F(WddmMemoryManagerTest, givenWddmMemoryManagerWhenCpuMemNotMeetRestriction
     ASSERT_NE(nullptr, allocation);
     EXPECT_EQ(expectReserve, allocation->getReservedAddressPtr());
     memoryManager->freeGraphicsMemory(allocation);
+}
+
+TEST_F(WddmMemoryManagerTest, givenCpuMemNotMeetingRestrictionsWhenCreatingAllocationFailsThenUsedSystemMemoryIsUnchanged) {
+    void *const cpuPtr = reinterpret_cast<void *>(memoryManager->getAlignedMallocRestrictions()->minAddress - 0x1000);
+    const size_t size = 0x1000;
+    const auto usedSystemMemoryBefore = memoryManager->getUsedSystemMemorySize();
+    wddm->failCreateAllocation = true;
+
+    auto allocation = memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{0, false, size}, cpuPtr);
+
+    EXPECT_EQ(nullptr, allocation);
+    EXPECT_EQ(usedSystemMemoryBefore, memoryManager->getUsedSystemMemorySize());
 }
 
 TEST_F(WddmMemoryManagerTest, givenManagerWithDisabledDeferredDeleterWhenMapGpuVaFailThenFailToCreateAllocation) {

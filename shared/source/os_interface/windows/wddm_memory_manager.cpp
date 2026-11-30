@@ -827,7 +827,7 @@ GraphicsAllocation *WddmMemoryManager::allocateGraphicsMemoryWithHostPtr(const A
         if (createWddmAllocation(allocation, reserve)) {
             return allocation;
         }
-        freeGraphicsMemory(allocation);
+        freeGraphicsMemoryImpl(allocation);
         return nullptr;
     }
     return MemoryManager::allocateGraphicsMemoryWithHostPtr(allocationData);
@@ -1202,12 +1202,14 @@ void WddmMemoryManager::freeGraphicsMemoryImpl(GraphicsAllocation *gfxAllocation
         gfxPartition->heapFree(heapIndex, input->getGpuAddress(), alignedSize);
     }
 
-    if (gfxAllocation->isAllocatedInLocalMemoryPool()) {
-        DEBUG_BREAK_IF(gfxAllocation->getUnderlyingBufferSize() > localMemAllocsSize[gfxAllocation->getRootDeviceIndex()]);
-        localMemAllocsSize[gfxAllocation->getRootDeviceIndex()] -= gfxAllocation->getUnderlyingBufferSize();
-    } else if (MemoryPool::memoryNull != gfxAllocation->getMemoryPool()) {
-        DEBUG_BREAK_IF(gfxAllocation->getUnderlyingBufferSize() > sysMemAllocsSize);
-        sysMemAllocsSize -= gfxAllocation->getUnderlyingBufferSize();
+    if (input->isMemoryUsageRegistered()) {
+        if (gfxAllocation->isAllocatedInLocalMemoryPool()) {
+            DEBUG_BREAK_IF(gfxAllocation->getUnderlyingBufferSize() > localMemAllocsSize[gfxAllocation->getRootDeviceIndex()]);
+            localMemAllocsSize[gfxAllocation->getRootDeviceIndex()] -= gfxAllocation->getUnderlyingBufferSize();
+        } else if (MemoryPool::memoryNull != gfxAllocation->getMemoryPool()) {
+            DEBUG_BREAK_IF(gfxAllocation->getUnderlyingBufferSize() > sysMemAllocsSize);
+            sysMemAllocsSize -= gfxAllocation->getUnderlyingBufferSize();
+        }
     }
 
     if (input->getSectionView()) {
@@ -1219,6 +1221,16 @@ void WddmMemoryManager::freeGraphicsMemoryImpl(GraphicsAllocation *gfxAllocation
     }
 
     delete gfxAllocation;
+}
+
+MemoryManager::AllocationStatus WddmMemoryManager::registerSysMemAlloc(GraphicsAllocation *allocation) {
+    static_cast<WddmAllocation *>(allocation)->setMemoryUsageRegistered();
+    return MemoryManager::registerSysMemAlloc(allocation);
+}
+
+MemoryManager::AllocationStatus WddmMemoryManager::registerLocalMemAlloc(GraphicsAllocation *allocation, uint32_t rootDeviceIndex) {
+    static_cast<WddmAllocation *>(allocation)->setMemoryUsageRegistered();
+    return MemoryManager::registerLocalMemAlloc(allocation, rootDeviceIndex);
 }
 
 void WddmMemoryManager::handleFenceCompletion(GraphicsAllocation *allocation) {
@@ -1861,7 +1873,7 @@ GraphicsAllocation *WddmMemoryManager::allocatePhysicalLocalDeviceMemory(const A
     auto handles = wddmAllocation->getHandles();
 
     if (!wddm.setAllocationPriority(handles.data(), static_cast<UINT>(handles.size()), getPriorityForAllocation(allocationData.type))) {
-        freeGraphicsMemory(wddmAllocation.release());
+        freeGraphicsMemoryImpl(wddmAllocation.release());
         status = AllocationStatus::Error;
         return nullptr;
     }
@@ -1996,7 +2008,7 @@ GraphicsAllocation *WddmMemoryManager::allocateGraphicsMemoryInDevicePool(const 
     auto handles = wddmAllocation->getHandles();
 
     if (!wddm.setAllocationPriority(handles.data(), static_cast<UINT>(handles.size()), getPriorityForAllocation(allocationData.type))) {
-        freeGraphicsMemory(wddmAllocation.release());
+        freeGraphicsMemoryImpl(wddmAllocation.release());
         status = AllocationStatus::Error;
         return nullptr;
     }
