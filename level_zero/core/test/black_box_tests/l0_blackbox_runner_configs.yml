@@ -196,10 +196,6 @@ zello_scratch:
   dg2:
   pvc.b0:
 
-zello_sysman:
-  dg2:
-  pvc.b0:
-
 zello_visit:
   dg2:
   pvc.b0:
