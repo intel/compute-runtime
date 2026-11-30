@@ -150,21 +150,11 @@ cl_int MemObj::getMemObjectInfo(cl_mem_info paramName,
 
 void MemObj::storeProperties(const cl_mem_properties *properties) {
     if (properties) {
-        size_t i = 0;
-        while (properties[i] != 0) {
-            if (isHandleListProperty(properties[i])) {
-                const auto listEnd = getHandleListEnd(properties, i);
-                for (size_t entry = i; entry <= listEnd; ++entry) {
-                    propertiesVector.push_back(properties[entry]);
-                }
-                i = listEnd + 1;
-            } else {
-                propertiesVector.push_back(properties[i]);
-                propertiesVector.push_back(properties[i + 1]);
-                i += 2;
-            }
+        size_t terminatorIndex = 0;
+        while (properties[terminatorIndex] != 0) {
+            terminatorIndex = isHandleListProperty(properties[terminatorIndex]) ? getHandleListEnd(properties, terminatorIndex) + 1 : terminatorIndex + 2;
         }
-        propertiesVector.push_back(0);
+        this->propertiesVector.insert(this->propertiesVector.end(), properties, properties + terminatorIndex + 1);
     }
 }
 

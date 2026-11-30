@@ -136,7 +136,7 @@ CL_API_ENTRY void *CL_API_CALL clHostMemAllocINTEL(
     cl_mem_alloc_flags_intel allocflags = 0;
     if (!NEO::LEO::ClMemoryPropertiesHelper::parseMemoryProperties(properties, memoryProperties, flags, flagsIntel, allocflags,
                                                                    NEO::LEO::ClMemoryPropertiesHelper::ObjType::unknown,
-                                                                   *NEO::LEO::castToObject<NEO::LEO::Context>(context))) {
+                                                                   *pContext)) {
         err.set(CL_INVALID_VALUE);
         return tracingScope.exit(nullptr);
     }
@@ -181,7 +181,7 @@ CL_API_ENTRY void *CL_API_CALL clDeviceMemAllocINTEL(
     cl_mem_alloc_flags_intel allocflags = 0;
     if (!NEO::LEO::ClMemoryPropertiesHelper::parseMemoryProperties(properties, memoryProperties, flags, flagsIntel, allocflags,
                                                                    NEO::LEO::ClMemoryPropertiesHelper::ObjType::unknown,
-                                                                   *NEO::LEO::castToObject<NEO::LEO::Context>(context))) {
+                                                                   *pContext)) {
         err.set(CL_INVALID_VALUE);
         return tracingScope.exit(nullptr);
     }
@@ -221,7 +221,7 @@ CL_API_ENTRY void *CL_API_CALL clSharedMemAllocINTEL(
     cl_mem_alloc_flags_intel allocflags = 0;
     if (!NEO::LEO::ClMemoryPropertiesHelper::parseMemoryProperties(properties, memoryProperties, flags, flagsIntel, allocflags,
                                                                    NEO::LEO::ClMemoryPropertiesHelper::ObjType::unknown,
-                                                                   *NEO::LEO::castToObject<NEO::LEO::Context>(context))) {
+                                                                   *pContext)) {
         err.set(CL_INVALID_VALUE);
         return tracingScope.exit(nullptr);
     }

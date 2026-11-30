@@ -7,9 +7,8 @@
 set(LEO_HELPERS_SRCS
     ${CMAKE_CURRENT_SOURCE_DIR}/CMakeLists.txt
     ${CMAKE_CURRENT_SOURCE_DIR}/leo_base_object.h
-    ${CMAKE_CURRENT_SOURCE_DIR}${BRANCH_DIR_SUFFIX}leo_cl_memory_properties_helpers.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/leo_cl_memory_properties_helpers.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/leo_cl_memory_properties_helpers.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/leo_cl_memory_properties_helpers_base.inl
     ${CMAKE_CURRENT_SOURCE_DIR}/cl_to_l0_handles.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/cl_to_l0_handles.h
     ${CMAKE_CURRENT_SOURCE_DIR}/leo_cl_validators.cpp

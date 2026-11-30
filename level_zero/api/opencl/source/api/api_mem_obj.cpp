@@ -62,17 +62,9 @@ cl_mem CL_API_CALL clCreateBufferWithProperties(cl_context context,
     NEO::LEO::MemoryProperties memoryProperties{};
     cl_mem_flags_intel flagsIntel = 0;
     cl_mem_alloc_flags_intel allocflags = 0;
-    cl_mem_flags_intel emptyFlagsIntel = 0;
-    if ((false == NEO::LEO::ClMemoryPropertiesHelper::parseMemoryProperties(nullptr, memoryProperties, flags, emptyFlagsIntel, allocflags,
-                                                                            NEO::LEO::ClMemoryPropertiesHelper::ObjType::buffer, *NEO::LEO::castToObject<NEO::LEO::Context>(context)))) {
-        if (errcodeRet) {
-            *errcodeRet = CL_INVALID_VALUE;
-        }
-        return tracingScope.exit(nullptr);
-    }
-
+    auto pContext = NEO::LEO::castToObject<NEO::LEO::Context>(context);
     if ((false == NEO::LEO::ClMemoryPropertiesHelper::parseMemoryProperties(properties, memoryProperties, flags, flagsIntel, allocflags,
-                                                                            NEO::LEO::ClMemoryPropertiesHelper::ObjType::buffer, *NEO::LEO::castToObject<NEO::LEO::Context>(context)))) {
+                                                                            NEO::LEO::ClMemoryPropertiesHelper::ObjType::buffer, *pContext))) {
         if (errcodeRet) {
             *errcodeRet = CL_INVALID_VALUE;
         }
@@ -86,7 +78,6 @@ cl_mem CL_API_CALL clCreateBufferWithProperties(cl_context context,
         cl_int retVal = CL_INVALID_PROPERTY;
         cl_mem tracingRetVal = nullptr;
         NEO::LEO::UnifiedSharingMemoryDescription extMem{};
-        auto pContext = NEO::LEO::castToObject<NEO::LEO::Context>(context);
         const auto &clDevices = pContext->getClDevices();
         const bool sizeAboveEveryDeviceLimit = std::all_of(clDevices.begin(), clDevices.end(), [size](const auto *clDevice) {
             return size > clDevice->getSharedDeviceInfo().maxMemAllocSize;
@@ -129,7 +120,6 @@ cl_mem CL_API_CALL clCreateBufferWithProperties(cl_context context,
     if (inputMemObjFound) {
         ptr = reinterpret_cast<void *>(inputMemObjHandle);
     } else {
-        auto pCtx = NEO::LEO::castToObject<NEO::LEO::Context>(context);
         ze_memory_compression_hints_ext_desc_t compressionHints{ZE_STRUCTURE_TYPE_MEMORY_COMPRESSION_HINTS_EXT_DESC, nullptr};
         if (memoryProperties.flags.compressedHint) {
             compressionHints.flags = ZE_MEMORY_COMPRESSION_HINTS_EXT_FLAG_COMPRESSED;
@@ -139,13 +129,13 @@ cl_mem CL_API_CALL clCreateBufferWithProperties(cl_context context,
 
         const bool preferHostMemory = memoryProperties.flags.forceHostMemory ||
                                       (debugManager.flags.LeoBufferMemory.get() == 1);
-        const bool isDiscrete = pCtx->getL0Object()->getDriverHandle()->getMemoryManager()->isLocalMemorySupported(pCtx->getClDevice()->getRootDeviceIndex());
+        const bool isDiscrete = pContext->getL0Object()->getDriverHandle()->getMemoryManager()->isLocalMemorySupported(pContext->getClDevice()->getRootDeviceIndex());
         const bool useHostMemory = preferHostMemory ||
                                    (memoryProperties.flags.useHostPtr && !isDiscrete && debugManager.flags.LeoBufferMemory.get() != 0);
 
-        auto allocData = pCtx->getL0Object()->getDriverHandle()->getSvmAllocsManager()->getSVMAlloc(hostPtr);
+        auto allocData = pContext->getL0Object()->getDriverHandle()->getSvmAllocsManager()->getSVMAlloc(hostPtr);
         if (memoryProperties.flags.useHostPtr && allocData) {
-            auto rootDeviceIndex = pCtx->getClDevice()->getRootDeviceIndex();
+            auto rootDeviceIndex = pContext->getClDevice()->getRootDeviceIndex();
             auto allocationEndAddress = allocData->gpuAllocations.getGraphicsAllocation(rootDeviceIndex)->getGpuAddress() + allocData->size;
             auto bufferEndAddress = castToUint64(hostPtr) + size;
 
@@ -157,7 +147,7 @@ cl_mem CL_API_CALL clCreateBufferWithProperties(cl_context context,
                 copyFromHostPtr = false;
             }
         } else {
-            ptr = NEO::LEO::Buffer::tryImportUserPtr(pCtx, hostPtr, size, memoryProperties, useHostMemory);
+            ptr = NEO::LEO::Buffer::tryImportUserPtr(pContext, hostPtr, size, memoryProperties, useHostMemory);
             if (nullptr != ptr) {
                 copyFromHostPtr = false;
                 zeroCopy = true;
@@ -165,15 +155,15 @@ cl_mem CL_API_CALL clCreateBufferWithProperties(cl_context context,
                 hostMemoryAllocated = useHostMemory;
                 if (hostMemoryAllocated) {
                     ze_host_mem_alloc_desc_t hostAllocDesc{ZE_STRUCTURE_TYPE_HOST_MEM_ALLOC_DESC, nullptr, 0};
-                    ret = zeMemAllocHost(pCtx->getL0ContextHandle(), &hostAllocDesc, size, 0, &ptr);
+                    ret = zeMemAllocHost(pContext->getL0ContextHandle(), &hostAllocDesc, size, 0, &ptr);
                     cpuPtr = ptr;
                 } else {
                     ze_device_mem_alloc_desc_t deviceAllocDesc{ZE_STRUCTURE_TYPE_DEVICE_MEM_ALLOC_DESC, compressionHints.flags ? &compressionHints : nullptr, 0, 0};
-                    if (pCtx->isSingleDeviceContext()) {
-                        ret = zeMemAllocDevice(pCtx->getL0ContextHandle(), &deviceAllocDesc, size, 0, pCtx->getL0Object()->getDevices().begin()->second, &ptr);
+                    if (pContext->isSingleDeviceContext()) {
+                        ret = zeMemAllocDevice(pContext->getL0ContextHandle(), &deviceAllocDesc, size, 0, pContext->getL0Object()->getDevices().begin()->second, &ptr);
                     } else {
                         ze_host_mem_alloc_desc_t sharedHostDesc{ZE_STRUCTURE_TYPE_HOST_MEM_ALLOC_DESC, nullptr, 0};
-                        ret = zeMemAllocShared(pCtx->getL0ContextHandle(), &deviceAllocDesc, &sharedHostDesc, size, 0, nullptr, &ptr);
+                        ret = zeMemAllocShared(pContext->getL0ContextHandle(), &deviceAllocDesc, &sharedHostDesc, size, 0, nullptr, &ptr);
                     }
                 }
             }
@@ -195,7 +185,6 @@ cl_mem CL_API_CALL clCreateBufferWithProperties(cl_context context,
     if (copyFromHostPtr && hostMemoryAllocated) {
         memcpy_s(ptr, size, hostPtr, size);
     } else if (copyFromHostPtr) {
-        auto pContext = NEO::LEO::castToObject<NEO::LEO::Context>(context);
         {
             auto lock = pContext->lockInternalCopy();
             zeCommandListAppendMemoryCopy(pContext->getInternalCopyCmdList(),
@@ -208,7 +197,7 @@ cl_mem CL_API_CALL clCreateBufferWithProperties(cl_context context,
         }
         zeCommandListHostSynchronize(pContext->getInternalCopyCmdList(), std::numeric_limits<uint64_t>::max());
     }
-    auto buffer = new NEO::LEO::Buffer(NEO::LEO::castToObject<NEO::LEO::Context>(context), memoryProperties, flags, ptr, cpuPtr, size, inputMemObjFound);
+    auto buffer = new NEO::LEO::Buffer(pContext, memoryProperties, flags, ptr, cpuPtr, size, inputMemObjFound);
     buffer->storeProperties(properties);
     buffer->setUsesSvm(usesSvm);
     buffer->setZeroCopy(zeroCopy);
