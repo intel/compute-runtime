@@ -14,6 +14,7 @@
 
 #include <cstring>
 #include <string>
+#include <tuple>
 
 constexpr std::string_view blackBoxName = "Zello OpenCL Interop";
 

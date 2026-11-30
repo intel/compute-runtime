@@ -14,10 +14,8 @@
 #include <level_zero/zer_api.h>
 
 #include <bitset>
-#include <fstream>
 #include <iostream>
 #include <limits>
-#include <memory>
 #include <string>
 #include <vector>
 
@@ -263,60 +261,7 @@ void printKernelProperties(const ze_kernel_properties_t &props, const char *kern
 
 void printCommandQueueGroupsProperties(ze_device_handle_t &device);
 
-const std::vector<const char *> &getResourcesSearchLocations();
-
 void setEnvironmentVariable(const char *variableName, const char *variableValue);
-
-// read binary file into a non-NULL-terminated string
-template <typename SizeT>
-inline std::unique_ptr<char[]> readBinaryFile(const std::string &name, SizeT &outSize) {
-    for (const char *base : getResourcesSearchLocations()) {
-        std::string s(base);
-        std::ifstream file(s + name, std::ios_base::in | std::ios_base::binary);
-        if (false == file.good()) {
-            continue;
-        }
-
-        size_t length;
-        file.seekg(0, file.end);
-        length = static_cast<size_t>(file.tellg());
-        file.seekg(0, file.beg);
-
-        auto storage = std::make_unique<char[]>(length);
-        file.read(storage.get(), length);
-
-        outSize = static_cast<SizeT>(length);
-        return storage;
-    }
-    outSize = 0;
-    return nullptr;
-}
-
-// read text file into a NULL-terminated string
-template <typename SizeT>
-inline std::unique_ptr<char[]> readTextFile(const std::string &name, SizeT &outSize) {
-    for (const char *base : getResourcesSearchLocations()) {
-        std::string s(base);
-        std::ifstream file(s + name, std::ios_base::in);
-        if (false == file.good()) {
-            continue;
-        }
-
-        size_t length;
-        file.seekg(0, file.end);
-        length = static_cast<size_t>(file.tellg());
-        file.seekg(0, file.beg);
-
-        auto storage = std::make_unique<char[]>(length + 1);
-        file.read(storage.get(), length);
-        storage[length] = '\0';
-
-        outSize = static_cast<SizeT>(length);
-        return storage;
-    }
-    outSize = 0;
-    return nullptr;
-}
 
 template <typename T = uint8_t>
 inline bool validate(const void *expected, const void *tested, size_t len) {

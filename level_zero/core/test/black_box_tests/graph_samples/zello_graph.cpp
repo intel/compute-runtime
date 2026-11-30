@@ -14,6 +14,7 @@
 #include <cstring>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <sstream>
 
 using TestKernelsContainer = std::map<std::string, ze_kernel_handle_t>;

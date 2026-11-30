@@ -12,6 +12,7 @@
 
 #include <cstring>
 #include <fstream>
+#include <memory>
 #include <sstream>
 
 template <typename T, typename TNoRef = typename std::remove_reference<T>::type>

@@ -682,22 +682,6 @@ void printCommandQueueGroupsProperties(ze_device_handle_t &device) {
     }
 }
 
-const std::vector<const char *> &getResourcesSearchLocations() {
-    static std::vector<const char *> locations{
-        "test_files/spv_modules/",
-#if defined(OS_DATADIR)
-#define QTR(a) #a
-#define TOSTR(b) QTR(b)
-
-        TOSTR(OS_DATADIR),
-
-#undef QTR
-#undef TOSTR
-#endif
-    };
-    return locations;
-}
-
 void setEnvironmentVariable(const char *variableName, const char *variableValue) {
 #ifdef _WIN64
     SetEnvironmentVariableA(variableName, variableValue);
