@@ -47,6 +47,14 @@ TEST_F(IntelTracingTest, GivenInvalidDeviceWhenCreatingTracingHandleThenInvalidV
     EXPECT_EQ(CL_INVALID_VALUE, status);
 }
 
+TEST_F(IntelTracingTest, GivenDeviceNotOwnedByPlatformWhenCreatingTracingHandleThenInvalidDeviceErrorIsReturned) {
+    uint64_t foreignDeviceStorage[64] = {};
+    auto foreignDevice = reinterpret_cast<cl_device_id>(foreignDeviceStorage);
+    status = clCreateTracingHandleINTEL(foreignDevice, callback, nullptr, &handle);
+    EXPECT_EQ(static_cast<cl_tracing_handle>(nullptr), handle);
+    EXPECT_EQ(CL_INVALID_DEVICE, status);
+}
+
 TEST_F(IntelTracingTest, GivenInvalidCallbackExpectFailWhenCreatingTracingHandleThenInvalidValueErrorIsReturned) {
     status = clCreateTracingHandleINTEL(testedClDevice, nullptr, nullptr, &handle);
     EXPECT_EQ(static_cast<cl_tracing_handle>(nullptr), handle);

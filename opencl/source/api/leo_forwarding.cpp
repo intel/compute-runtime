@@ -125,13 +125,6 @@ cl_int forwardClGetPlatformInfo(cl_platform_id platform, cl_platform_info paramN
     return CL_INVALID_PLATFORM;
 }
 
-void *forwardClGetExtensionFunctionAddress(const char *funcName) {
-    if (l0ForwardingState && l0ForwardingState->clGetExtensionFunctionAddressFunc) [[likely]] {
-        return l0ForwardingState->clGetExtensionFunctionAddressFunc(funcName);
-    }
-    return nullptr;
-}
-
 cl_int forwardClEnqueueMarkerWithSyncObjectINTEL(cl_command_queue commandQueue, cl_event *event, cl_context *context) {
     if (l0ForwardingState && l0ForwardingState->clEnqueueMarkerWithSyncObjectINTELFunc) [[likely]] {
         return l0ForwardingState->clEnqueueMarkerWithSyncObjectINTELFunc(commandQueue, event, context);

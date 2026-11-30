@@ -11,7 +11,6 @@
 
 #include "opencl/source/api/api.h"
 #include "opencl/source/api/api_enter.h"
-#include "opencl/source/api/leo_forwarding.h"
 #include "opencl/source/cl_device/cl_device.h"
 #include "opencl/source/command_queue/command_queue.h"
 #include "opencl/source/context/context.h"
@@ -396,8 +395,6 @@ cl_int CL_API_CALL clGetSupportedGLTextureFormatsINTEL(
     cl_uint numEntries,
     cl_GLenum *glFormats,
     cl_uint *numTextureFormats) {
-    FORWARD_TO_LEO_IF_FOREIGN(NEO::Context, context, clGetSupportedGLTextureFormatsINTEL, context, flags, imageType, numEntries, glFormats, numTextureFormats);
-
     if (numTextureFormats) {
         *numTextureFormats = 0;
     }

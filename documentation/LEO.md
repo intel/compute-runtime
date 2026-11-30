@@ -10,7 +10,7 @@ SPDX-License-Identifier: MIT
 
 ## Overview
 
-LEO is an experimental project within the Intel(R) Graphics Compute Runtime that re-implements the entire OpenCL(TM) API from scratch on top of [Level Zero (L0)](https://oneapi-src.github.io/level-zero-spec/level-zero/latest/index.html). The design exports all OpenCL entry points directly from the `ze_intel_gpu` library and ultimately registers it as an OpenCL ICD (Installable Client Driver) implementation. Currently `igdrcl` will forward api entries to `ze_intel_gpu` if LEO enabled.
+LEO is an experimental project within the Intel(R) Graphics Compute Runtime that re-implements the entire OpenCL(TM) API from scratch on top of [Level Zero (L0)](https://oneapi-src.github.io/level-zero-spec/level-zero/latest/index.html). The design exports all OpenCL entry points directly from the `ze_intel_gpu` library and ultimately registers it as an OpenCL ICD (Installable Client Driver) implementation. Currently `igdrcl` forwards the OpenCL entry points that it exports to `ze_intel_gpu` if LEO is enabled.
 
 Rather than maintaining two parallel driver stacks, LEO maps every OpenCL API call onto Level Zero primitives -- allowing applications that target OpenCL to run through the same command-submission and memory-management infrastructure used by native Level Zero workloads.
 

@@ -35,13 +35,11 @@ namespace NEO {
 // libze_intel_gpu directly, keeping clGetDeviceInfo(dev, CL_DEVICE_PLATFORM)
 // equal to the handle the application was given.
 //
-// Two things the loader cannot route still reach this driver. The entry points
-// igdrcl exports directly, which an application can call without the loader; and
-// everything handed out by clGetExtensionFunctionAddress, which takes no platform
-// and so cannot know which backend the caller meant. Both route per call on the
-// object they are given: one this driver cannot cast is not ours, and belongs to
-// libze_intel_gpu whenever it reported a platform here. The forward* helpers
-// below carry those calls across.
+// A few entry points igdrcl exports directly, which can be called without the
+// loader, still reach this driver. They route per call on the object they are
+// given: one this driver cannot cast is not ours, and belongs to libze_intel_gpu
+// whenever it reported a platform here. The forward* helpers below carry those
+// calls across.
 //
 // EnableLEO overrides the per-platform choice: 0 keeps every product native and
 // never loads the Level Zero backend, 1 forces LEO for every platform.
@@ -57,7 +55,6 @@ bool hasLeoPlatforms();
 
 cl_int forwardClGetPlatformIDs(cl_uint numEntries, cl_platform_id *platforms, cl_uint *numPlatforms);
 cl_int forwardClGetPlatformInfo(cl_platform_id platform, cl_platform_info paramName, size_t paramValueSize, void *paramValue, size_t *paramValueSizeRet);
-void *forwardClGetExtensionFunctionAddress(const char *funcName);
 cl_int forwardClEnqueueMarkerWithSyncObjectINTEL(cl_command_queue commandQueue, cl_event *event, cl_context *context);
 cl_int forwardClGetCLObjectInfoINTEL(cl_mem memObj, void *pResourceInfo);
 cl_int forwardClGetCLEventInfoINTEL(cl_event event, void **pSyncInfoHandleRet, cl_context *pClContextRet);
@@ -90,14 +87,3 @@ void leoSetup();
 void leoTeardown();
 
 } // namespace NEO
-
-// Forwards the enclosing entry point to libze_intel_gpu when object is not one of
-// ours and a Level Zero backed platform exists. Expanded at the call site, which
-// has to see castToObject for castType.
-#define FORWARD_TO_LEO_IF_FOREIGN(castType, object, name, ...)                      \
-    if (nullptr == NEO::castToObject<castType>(object) && NEO::hasLeoPlatforms()) { \
-        if (auto leoFunc = reinterpret_cast<decltype(&name)>(                       \
-                NEO::forwardClGetExtensionFunctionAddress(#name))) {                \
-            return leoFunc(__VA_ARGS__);                                            \
-        }                                                                           \
-    }
