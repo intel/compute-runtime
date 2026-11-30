@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/source/helpers/image_plane.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/mocks/mock_gmm.h"
 #include "shared/test/common/mocks/mock_gmm_resource_info.h"

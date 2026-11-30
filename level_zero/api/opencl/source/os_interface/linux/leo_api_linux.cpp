@@ -5,6 +5,8 @@
  *
  */
 
+#include "shared/source/helpers/image_plane.h"
+
 #include "level_zero/api/opencl/source/context/leo_context.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_image.h"
 #include "level_zero/api/opencl/source/sharings/leo_sharing.h"

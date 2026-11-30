@@ -6,6 +6,7 @@
  */
 
 #pragma once
+#include "shared/source/helpers/image_plane.h"
 #include "shared/source/memory_manager/graphics_allocation.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 

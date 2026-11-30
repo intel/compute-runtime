@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/source/helpers/image_plane.h"
 #include "shared/source/os_interface/os_interface.h"
 #include "shared/source/utilities/arrayref.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"

@@ -9,6 +9,7 @@
 #include "shared/source/execution_environment/root_device_environment.h"
 #include "shared/source/gmm_helper/gmm.h"
 #include "shared/source/gmm_helper/resource_info.h"
+#include "shared/source/helpers/image_plane.h"
 #include "shared/source/helpers/surface_format_info.h"
 
 #include "opencl/source/cl_device/cl_device.h"

@@ -6,6 +6,7 @@
  */
 
 #include "shared/source/gmm_helper/resource_info.h"
+#include "shared/source/helpers/image_plane.h"
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/mocks/mock_gmm.h"
 #include "shared/test/common/mocks/mock_gmm_resource_info.h"

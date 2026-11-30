@@ -6,6 +6,7 @@
  */
 
 #include "shared/source/gmm_helper/gmm_lib.h"
+#include "shared/source/helpers/image_plane.h"
 #include "shared/source/helpers/surface_format_info.h"
 #include "shared/test/common/mocks/mock_graphics_allocation.h"
 #include "shared/test/common/test_macros/test.h"

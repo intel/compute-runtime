@@ -8,6 +8,7 @@
 #include "shared/source/gen12lp/hw_cmds.h"
 #include "shared/source/gen12lp/hw_cmds_base.h"
 #include "shared/source/gmm_helper/resource_info.h"
+#include "shared/source/helpers/surface_format_info.h"
 
 using Family = NEO::Gen12LpFamily;
 

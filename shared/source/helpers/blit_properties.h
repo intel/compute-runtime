@@ -11,7 +11,7 @@
 #include "shared/source/helpers/aux_translation.h"
 #include "shared/source/helpers/blit_properties_container.h"
 #include "shared/source/helpers/constants.h"
-#include "shared/source/helpers/surface_format_info.h"
+#include "shared/source/helpers/image_plane.h"
 #include "shared/source/helpers/vec.h"
 
 #include "blit_properties_ext.h"

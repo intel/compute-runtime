@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/source/helpers/image_plane.h"
 #include "shared/test/common/test_macros/mock_method_macros.h"
 #include "shared/test/common/test_macros/test.h"
 

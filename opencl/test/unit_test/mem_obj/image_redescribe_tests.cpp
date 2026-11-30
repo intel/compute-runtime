@@ -6,6 +6,7 @@
  */
 
 #include "shared/source/gmm_helper/gmm_lib.h"
+#include "shared/source/helpers/image_plane.h"
 #include "shared/source/memory_manager/os_agnostic_memory_manager.h"
 #include "shared/test/common/mocks/mock_device.h"
 

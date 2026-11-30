@@ -6,6 +6,7 @@
  */
 
 #include "shared/source/gmm_helper/gmm.h"
+#include "shared/source/helpers/image_plane.h"
 #include "shared/source/image/image_surface_state.h"
 #include "shared/source/indirect_heap/indirect_heap_type.h"
 #include "shared/test/common/mocks/mock_gmm_resource_info.h"

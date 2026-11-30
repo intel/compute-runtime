@@ -6,6 +6,7 @@
  */
 
 #include "shared/source/helpers/array_count.h"
+#include "shared/source/helpers/image_plane.h"
 
 #include "level_zero/api/opencl/source/sharings/d3d/leo_d3d_sharing.h"
 #include "level_zero/api/opencl/source/sharings/d3d/leo_d3d_texture.h"

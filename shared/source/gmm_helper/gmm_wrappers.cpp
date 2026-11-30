@@ -8,6 +8,7 @@
 #include "shared/source/gmm_helper/adapter_bdf.h"
 #include "shared/source/gmm_helper/gmm_lib.h"
 #include "shared/source/gmm_helper/gmm_resource_usage_type.h"
+#include "shared/source/helpers/image_plane.h"
 #include "shared/source/helpers/surface_format_info.h"
 
 #include <type_traits>

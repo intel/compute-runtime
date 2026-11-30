@@ -14,6 +14,8 @@
 #include <cstdio>
 
 namespace NEO {
+enum class ImagePlane;
+
 enum SurfaceFormat : unsigned short {
     GFX3DSTATE_SURFACEFORMAT_R32G32B32A32_FLOAT = 0x000,
     GFX3DSTATE_SURFACEFORMAT_R32G32B32A32_SINT = 0x001,
@@ -191,14 +193,6 @@ enum SurfaceFormat : unsigned short {
     GFX3DSTATE_SURFACEFORMAT_R8G8B8_SINT = 0x1c9,
     GFX3DSTATE_SURFACEFORMAT_RAW = 0x1FF,
     NUM_GFX3DSTATE_SURFACEFORMATS
-};
-
-enum class ImagePlane {
-    noPlane = 0,
-    planeY,
-    planeU,
-    planeV,
-    planeUV
 };
 
 using GmmResourceFormat = int32_t;
