@@ -15,6 +15,9 @@
 #include "shared/source/memory_manager/memory_manager.h"
 #include "shared/source/os_interface/os_context.h"
 
+#include <algorithm>
+#include <iterator>
+
 namespace {
 struct ReusableAllocationRequirements {
     ReusableAllocationRequirements() = delete;
@@ -63,14 +66,9 @@ bool checkTagAddressReady(ReusableAllocationRequirements *requirements, NEO::Gra
     return checkTagAddressReady(requirements, gfxAllocation, requirements->csrTagAddress);
 }
 
-std::unique_ptr<NEO::GraphicsAllocation> detachAt(std::vector<std::unique_ptr<NEO::GraphicsAllocation>> &allocations, std::vector<std::unique_ptr<NEO::GraphicsAllocation>>::iterator position) {
-    auto allocation = std::move(*position);
-    allocations.erase(position);
-    return allocation;
-}
-
-std::unique_ptr<NEO::GraphicsAllocation> detachMatchingAllocation(std::vector<std::unique_ptr<NEO::GraphicsAllocation>> &allocations, NEO::AllocationUsage allocationUsage, ReusableAllocationRequirements *req) {
-    for (auto it = allocations.begin(); it != allocations.end(); ++it) {
+template <typename IteratorT>
+IteratorT findMatchingAllocation(IteratorT first, IteratorT last, NEO::AllocationUsage allocationUsage, ReusableAllocationRequirements *req) {
+    for (auto it = first; it != last; ++it) {
         auto *curr = it->get();
         const bool typeMatch = (req->allocationType == curr->getAllocationType());
         const bool sizeMatch = (curr->getUnderlyingBufferSize() >= req->requiredMinimalSize);
@@ -80,7 +78,7 @@ std::unique_ptr<NEO::GraphicsAllocation> detachMatchingAllocation(std::vector<st
             if (sizeMatch) {
                 const bool checkCommandBufferCompletion = req->device && req->allocationType == NEO::AllocationType::commandBuffer;
                 if (!checkCommandBufferCompletion && req->csrTagAddress == nullptr) {
-                    return detachAt(allocations, it);
+                    return it;
                 }
 
                 const bool ptrMatch = (req->requiredPtr == nullptr || req->requiredPtr == curr->getUnderlyingBuffer());
@@ -92,7 +90,7 @@ std::unique_ptr<NEO::GraphicsAllocation> detachMatchingAllocation(std::vector<st
 
                 if (checkCommandBufferCompletion) {
                     if (NEO::isCommandBufferReady(*curr, req->csr, *req->device->getMemoryManager())) {
-                        return detachAt(allocations, it);
+                        return it;
                     }
                     continue;
                 }
@@ -103,7 +101,7 @@ std::unique_ptr<NEO::GraphicsAllocation> detachMatchingAllocation(std::vector<st
                         // We may not have proper task count yet, so set notReady to avoid releasing in a different thread
                         curr->updateTaskCount(NEO::CompletionStamp::notReady, req->contextId);
                     }
-                    return detachAt(allocations, it);
+                    return it;
                 }
             } else {
                 const bool detectPartialOverlap = (req->nonUsmHostPtrPartialOverlapFound != nullptr && curr->getAllocationType() == NEO::AllocationType::externalHostPtr && allocationUsage == NEO::TEMPORARY_ALLOCATION);
@@ -120,13 +118,48 @@ std::unique_ptr<NEO::GraphicsAllocation> detachMatchingAllocation(std::vector<st
             }
         }
     }
-    return nullptr;
+    return last;
 }
 } // namespace
 
 namespace NEO {
 AllocationsList::AllocationsList(AllocationUsage allocationUsage)
     : allocationUsage(allocationUsage) {}
+
+AllocationsList::AllocationsList(ReuseOrder reuseOrder)
+    : reuseOrder(reuseOrder) {}
+
+template <typename FindMatchingFuncT>
+std::unique_ptr<GraphicsAllocation> AllocationsList::detachFirstMatching(const FindMatchingFuncT &findMatching) {
+    const auto oldestAllocation = this->allocations.begin() + this->oldestAllocationIndex;
+
+    if (this->reuseOrder == ReuseOrder::newestFirst) {
+        const auto pastOldestAllocation = std::make_reverse_iterator(oldestAllocation);
+        const auto match = findMatching(this->allocations.rbegin(), pastOldestAllocation);
+        if (match == pastOldestAllocation) {
+            return nullptr;
+        }
+        const auto position = std::prev(match.base());
+        auto allocation = std::move(*position);
+        this->allocations.erase(position);
+        return allocation;
+    }
+
+    const auto match = findMatching(oldestAllocation, this->allocations.end());
+    if (match == this->allocations.end()) {
+        return nullptr;
+    }
+    auto allocation = std::move(*match);
+    std::move_backward(oldestAllocation, match, std::next(match));
+    ++this->oldestAllocationIndex;
+
+    const auto remainingAllocations = this->allocations.size() - this->oldestAllocationIndex;
+    if (this->oldestAllocationIndex >= remainingAllocations) {
+        this->allocations.erase(this->allocations.begin(), this->allocations.begin() + this->oldestAllocationIndex);
+        this->oldestAllocationIndex = 0;
+    }
+    return allocation;
+}
 
 std::unique_ptr<GraphicsAllocation> AllocationsList::detachAllocation(size_t requiredMinimalSize, const void *requiredPtr, CommandStreamReceiver *commandStreamReceiver, AllocationType allocationType) {
     return this->detachAllocation(requiredMinimalSize, requiredPtr, false, commandStreamReceiver, allocationType);
@@ -144,7 +177,7 @@ std::unique_ptr<GraphicsAllocation> AllocationsList::detachAllocation(size_t req
     ReusableAllocationRequirements req(commandStreamReceiver, requiredPtr, requiredMinimalSize, allocationType, forceSystemMemoryFlag, nonUsmHostPtrPartialOverlapFound);
 
     std::lock_guard<std::mutex> lock(this->allocationsMutex);
-    return detachMatchingAllocation(this->allocations, this->allocationUsage, &req);
+    return this->detachFirstMatching([&](auto first, auto last) { return findMatchingAllocation(first, last, this->allocationUsage, &req); });
 }
 
 std::unique_ptr<GraphicsAllocation> AllocationsList::detachAllocation(size_t requiredMinimalSize, const void *requiredPtr, bool forceSystemMemoryFlag, CommandStreamReceiver *commandStreamReceiver, AllocationType allocationType, Device &device) {
@@ -156,7 +189,7 @@ std::unique_ptr<GraphicsAllocation> AllocationsList::detachAllocation(size_t req
     }
 
     std::lock_guard<std::mutex> lock(this->allocationsMutex);
-    return detachMatchingAllocation(this->allocations, this->allocationUsage, &req);
+    return this->detachFirstMatching([&](auto first, auto last) { return findMatchingAllocation(first, last, this->allocationUsage, &req); });
 }
 
 void AllocationsList::freeAllGraphicsAllocations(Device *neoDevice) {
@@ -183,6 +216,8 @@ AllocationsList::AllocationsContainer AllocationsList::detachAll() {
     AllocationsContainer detachedAllocations;
     std::lock_guard<std::mutex> lock(this->allocationsMutex);
     detachedAllocations.swap(this->allocations);
+    detachedAllocations.erase(detachedAllocations.begin(), detachedAllocations.begin() + this->oldestAllocationIndex);
+    this->oldestAllocationIndex = 0;
     return detachedAllocations;
 }
 

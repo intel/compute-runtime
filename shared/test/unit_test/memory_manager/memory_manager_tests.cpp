@@ -4626,6 +4626,133 @@ TEST(AllocationListTest, givenAllocationInListWhenFreeAllGraphicsAllocationsCall
     EXPECT_TRUE(allocList.peekIsEmpty());
 }
 
+namespace {
+GraphicsAllocation *pushAllocationOfType(MockAllocationsList &allocList, AllocationType allocationType) {
+    auto allocation = new MockGraphicsAllocation();
+    allocation->setAllocationType(allocationType);
+    allocList.pushTailOne(*allocation);
+    return allocation;
+}
+
+std::unique_ptr<GraphicsAllocation> detachAllocationOfType(MockAllocationsList &allocList, AllocationType allocationType) {
+    return allocList.detachAllocation(0u, nullptr, nullptr, allocationType);
+}
+} // namespace
+
+TEST(AllocationListTest, givenDefaultListWhenDetachingAllocationsThenOldestAllocationIsReturnedFirst) {
+    MockAllocationsList allocList;
+    auto first = pushAllocationOfType(allocList, AllocationType::commandBuffer);
+    auto second = pushAllocationOfType(allocList, AllocationType::commandBuffer);
+    auto third = pushAllocationOfType(allocList, AllocationType::commandBuffer);
+
+    EXPECT_EQ(first, detachAllocationOfType(allocList, AllocationType::commandBuffer).get());
+    EXPECT_EQ(second, detachAllocationOfType(allocList, AllocationType::commandBuffer).get());
+    EXPECT_EQ(third, detachAllocationOfType(allocList, AllocationType::commandBuffer).get());
+    EXPECT_EQ(nullptr, detachAllocationOfType(allocList, AllocationType::commandBuffer));
+    EXPECT_TRUE(allocList.peekIsEmpty());
+    EXPECT_TRUE(allocList.allocations.empty());
+    EXPECT_EQ(0u, allocList.oldestAllocationIndex);
+}
+
+TEST(AllocationListTest, givenNewestFirstListWhenDetachingAllocationsThenNewestAllocationIsReturnedFirst) {
+    MockAllocationsList allocList(AllocationsList::ReuseOrder::newestFirst);
+    auto first = pushAllocationOfType(allocList, AllocationType::commandBuffer);
+    auto second = pushAllocationOfType(allocList, AllocationType::commandBuffer);
+    auto third = pushAllocationOfType(allocList, AllocationType::commandBuffer);
+
+    EXPECT_EQ(third, detachAllocationOfType(allocList, AllocationType::commandBuffer).get());
+    EXPECT_EQ(second, detachAllocationOfType(allocList, AllocationType::commandBuffer).get());
+    EXPECT_EQ(first, detachAllocationOfType(allocList, AllocationType::commandBuffer).get());
+    EXPECT_EQ(nullptr, detachAllocationOfType(allocList, AllocationType::commandBuffer));
+    EXPECT_TRUE(allocList.peekIsEmpty());
+}
+
+TEST(AllocationListTest, givenDefaultListWhenMatchingAllocationIsNotOldestThenOrderOfRemainingAllocationsIsKept) {
+    MockAllocationsList allocList;
+    auto first = pushAllocationOfType(allocList, AllocationType::buffer);
+    auto second = pushAllocationOfType(allocList, AllocationType::buffer);
+    auto matching = pushAllocationOfType(allocList, AllocationType::commandBuffer);
+    auto last = pushAllocationOfType(allocList, AllocationType::buffer);
+
+    EXPECT_EQ(matching, detachAllocationOfType(allocList, AllocationType::commandBuffer).get());
+    ASSERT_EQ(3u, allocList.peekSize());
+    EXPECT_EQ(first, allocList.peekAt(0));
+    EXPECT_EQ(second, allocList.peekAt(1));
+    EXPECT_EQ(last, allocList.peekAt(2));
+
+    EXPECT_EQ(first, detachAllocationOfType(allocList, AllocationType::buffer).get());
+    EXPECT_EQ(second, detachAllocationOfType(allocList, AllocationType::buffer).get());
+    EXPECT_EQ(last, detachAllocationOfType(allocList, AllocationType::buffer).get());
+    EXPECT_TRUE(allocList.peekIsEmpty());
+}
+
+TEST(AllocationListTest, givenNewestFirstListWhenMatchingAllocationIsNotNewestThenOrderOfRemainingAllocationsIsKept) {
+    MockAllocationsList allocList(AllocationsList::ReuseOrder::newestFirst);
+    auto first = pushAllocationOfType(allocList, AllocationType::buffer);
+    auto matching = pushAllocationOfType(allocList, AllocationType::commandBuffer);
+    auto third = pushAllocationOfType(allocList, AllocationType::buffer);
+    auto last = pushAllocationOfType(allocList, AllocationType::buffer);
+
+    EXPECT_EQ(matching, detachAllocationOfType(allocList, AllocationType::commandBuffer).get());
+    ASSERT_EQ(3u, allocList.peekSize());
+    EXPECT_EQ(first, allocList.peekAt(0));
+    EXPECT_EQ(third, allocList.peekAt(1));
+    EXPECT_EQ(last, allocList.peekAt(2));
+}
+
+TEST(AllocationListTest, givenDefaultListWhenNoAllocationMatchesThenNothingIsDetached) {
+    MockAllocationsList allocList;
+    pushAllocationOfType(allocList, AllocationType::buffer);
+    pushAllocationOfType(allocList, AllocationType::buffer);
+
+    EXPECT_EQ(nullptr, detachAllocationOfType(allocList, AllocationType::commandBuffer));
+    EXPECT_EQ(2u, allocList.peekSize());
+    EXPECT_EQ(0u, allocList.oldestAllocationIndex);
+}
+
+TEST(AllocationListTest, givenDefaultListWhenOldestAllocationsAreDetachedThenStorageIsCompactedOnceDetachedSlotsOutnumberRemainingAllocations) {
+    MockAllocationsList allocList;
+    std::vector<GraphicsAllocation *> pushedAllocations;
+    for (auto i = 0u; i < 5u; i++) {
+        pushedAllocations.push_back(pushAllocationOfType(allocList, AllocationType::commandBuffer));
+    }
+
+    EXPECT_EQ(pushedAllocations[0], detachAllocationOfType(allocList, AllocationType::commandBuffer).get());
+    EXPECT_EQ(pushedAllocations[1], detachAllocationOfType(allocList, AllocationType::commandBuffer).get());
+    EXPECT_EQ(2u, allocList.oldestAllocationIndex);
+    EXPECT_EQ(5u, allocList.allocations.size());
+
+    EXPECT_EQ(pushedAllocations[2], detachAllocationOfType(allocList, AllocationType::commandBuffer).get());
+    EXPECT_EQ(0u, allocList.oldestAllocationIndex);
+    ASSERT_EQ(2u, allocList.allocations.size());
+    EXPECT_EQ(pushedAllocations[3], allocList.peekFront());
+    EXPECT_EQ(pushedAllocations[4], allocList.peekBack());
+}
+
+TEST(AllocationListTest, givenDefaultListWithDetachedOldestAllocationWhenAllocationsAreAddedAndKeptThenOnlyRemainingAllocationsAreKeptInOrder) {
+    MockAllocationsList allocList;
+    pushAllocationOfType(allocList, AllocationType::commandBuffer);
+    auto second = pushAllocationOfType(allocList, AllocationType::commandBuffer);
+    auto third = pushAllocationOfType(allocList, AllocationType::commandBuffer);
+    auto fourth = pushAllocationOfType(allocList, AllocationType::commandBuffer);
+    detachAllocationOfType(allocList, AllocationType::commandBuffer);
+    EXPECT_EQ(1u, allocList.oldestAllocationIndex);
+
+    MockAllocationsList otherList;
+    auto spliced = pushAllocationOfType(otherList, AllocationType::commandBuffer);
+    allocList.spliceFrom(otherList);
+    EXPECT_TRUE(otherList.peekIsEmpty());
+
+    allocList.freeOrKeepAllocations([](GraphicsAllocation &) { return false; }, [](GraphicsAllocation *) {});
+
+    EXPECT_EQ(0u, allocList.oldestAllocationIndex);
+    ASSERT_EQ(4u, allocList.allocations.size());
+    EXPECT_EQ(second, allocList.peekAt(0));
+    EXPECT_EQ(third, allocList.peekAt(1));
+    EXPECT_EQ(fourth, allocList.peekAt(2));
+    EXPECT_EQ(spliced, allocList.peekAt(3));
+}
+
 TEST(MemoryManagerTest, givenIsCompressionSupportedForShareableThenReturnTrue) {
     MockMemoryManager memoryManager;
     EXPECT_TRUE(memoryManager.isCompressionSupportedForShareable(true));

@@ -15,6 +15,7 @@ class MockAllocationsList : public AllocationsList {
   public:
     using AllocationsList::allocations;
     using AllocationsList::AllocationsList;
+    using AllocationsList::oldestAllocationIndex;
 
     static MockAllocationsList &whiteboxCast(AllocationsList &list) {
         return static_cast<MockAllocationsList &>(list);
@@ -22,17 +23,18 @@ class MockAllocationsList : public AllocationsList {
 
     size_t peekSize() {
         std::lock_guard<std::mutex> lock(this->allocationsMutex);
-        return this->allocations.size();
+        return this->allocations.size() - this->oldestAllocationIndex;
     }
 
     GraphicsAllocation *peekAt(size_t index) {
         std::lock_guard<std::mutex> lock(this->allocationsMutex);
-        return index < this->allocations.size() ? this->allocations[index].get() : nullptr;
+        const auto position = this->oldestAllocationIndex + index;
+        return position < this->allocations.size() ? this->allocations[position].get() : nullptr;
     }
 
     GraphicsAllocation *peekFront() {
         std::lock_guard<std::mutex> lock(this->allocationsMutex);
-        return this->allocations.empty() ? nullptr : this->allocations.front().get();
+        return this->allocations.empty() ? nullptr : this->allocations[this->oldestAllocationIndex].get();
     }
 
     GraphicsAllocation *peekBack() {
@@ -53,12 +55,16 @@ class MockAllocationsList : public AllocationsList {
         }
         auto removedAllocation = std::move(*position);
         this->allocations.erase(position);
+        if (this->allocations.size() == this->oldestAllocationIndex) {
+            this->allocations.clear();
+            this->oldestAllocationIndex = 0;
+        }
         return removedAllocation;
     }
 
   protected:
     AllocationsContainer::iterator findAllocation(const GraphicsAllocation &allocation) {
-        return std::find_if(this->allocations.begin(), this->allocations.end(), [&allocation](const auto &storedAllocation) { return storedAllocation.get() == &allocation; });
+        return std::find_if(this->allocations.begin() + this->oldestAllocationIndex, this->allocations.end(), [&allocation](const auto &storedAllocation) { return storedAllocation.get() == &allocation; });
     }
 };
 } // namespace NEO

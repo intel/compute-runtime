@@ -20,8 +20,14 @@ class Device;
 
 class AllocationsList : NEO::NonCopyableAndNonMovableClass {
   public:
+    enum class ReuseOrder : uint8_t {
+        oldestFirst,
+        newestFirst
+    };
+
     AllocationsList() = default;
     AllocationsList(AllocationUsage allocationUsage);
+    AllocationsList(ReuseOrder reuseOrder);
 
     void pushTailOne(GraphicsAllocation &allocation);
     void spliceFrom(AllocationsList &otherList);
@@ -43,9 +49,14 @@ class AllocationsList : NEO::NonCopyableAndNonMovableClass {
     AllocationsContainer detachAll();
     void appendAll(AllocationsContainer &&otherAllocations);
 
+    template <typename FindMatchingFuncT>
+    std::unique_ptr<GraphicsAllocation> detachFirstMatching(const FindMatchingFuncT &findMatching);
+
     AllocationsContainer allocations;
+    size_t oldestAllocationIndex = 0;
     std::mutex allocationsMutex;
     const AllocationUsage allocationUsage{REUSABLE_ALLOCATION};
+    const ReuseOrder reuseOrder{ReuseOrder::oldestFirst};
 };
 
 template <typename ShouldFreeFuncT, typename FreeFuncT>

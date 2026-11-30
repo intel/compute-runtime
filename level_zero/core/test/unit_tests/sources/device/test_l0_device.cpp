@@ -941,6 +941,24 @@ TEST_F(DeviceTest, givenNonEmptyAllocationsListWhenRequestingAllocationSmallerOr
     neoDevice->getMemoryManager()->freeGraphicsMemory(allocation);
 }
 
+TEST_F(DeviceTest, givenTwoStoredReusableAllocationsWhenRequestingAllocationsThenMostRecentlyStoredAllocationIsReturnedFirst) {
+    constexpr size_t allocationSize = MemoryConstants::pageSize;
+    auto memoryManager = neoDevice->getMemoryManager();
+    const NEO::AllocationProperties properties{neoDevice->getRootDeviceIndex(), allocationSize, NEO::AllocationType::fillPattern, neoDevice->getDeviceBitfield()};
+
+    auto olderAllocation = memoryManager->allocateGraphicsMemoryWithProperties(properties);
+    auto newerAllocation = memoryManager->allocateGraphicsMemoryWithProperties(properties);
+    device->storeReusableAllocation(*olderAllocation);
+    device->storeReusableAllocation(*newerAllocation);
+
+    EXPECT_EQ(newerAllocation, device->obtainReusableAllocation(allocationSize, NEO::AllocationType::fillPattern));
+    EXPECT_EQ(olderAllocation, device->obtainReusableAllocation(allocationSize, NEO::AllocationType::fillPattern));
+    EXPECT_TRUE(device->allocationsForReuse->peekIsEmpty());
+
+    memoryManager->freeGraphicsMemory(olderAllocation);
+    memoryManager->freeGraphicsMemory(newerAllocation);
+}
+
 TEST_F(DeviceTest, givenNonEmptyAllocationsListWhenRequestingAllocationBiggerInSizeThenNullptrIsReturned) {
     constexpr auto dataSize = 1024u;
     auto data = std::make_unique<int[]>(dataSize);
