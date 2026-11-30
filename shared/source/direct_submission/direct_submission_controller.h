@@ -66,6 +66,7 @@ class DirectSubmissionController {
             isActive = other.isActive.load();
             isStopped = other.isStopped.load();
             taskCount = other.taskCount.load();
+            sampledTaskCount = other.sampledTaskCount;
         }
         DirectSubmissionState &operator=(const DirectSubmissionState &other) {
             if (this == &other) {
@@ -74,6 +75,7 @@ class DirectSubmissionController {
             this->isActive = other.isActive.load();
             this->isStopped = other.isStopped.load();
             this->taskCount = other.taskCount.load();
+            this->sampledTaskCount = other.sampledTaskCount;
             return *this;
         }
 
@@ -86,6 +88,7 @@ class DirectSubmissionController {
         std::atomic_bool isActive{false};
         std::atomic_bool isStopped{true};
         std::atomic<TaskCountType> taskCount{0};
+        TaskCountType sampledTaskCount = 0;
     };
 
     struct ContextGroupProgress {

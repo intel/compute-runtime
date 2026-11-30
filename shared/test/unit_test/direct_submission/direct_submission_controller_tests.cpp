@@ -1172,6 +1172,7 @@ TEST_F(DirectSubmissionIdleDetectionWithContextGroupTests, givenTaskCountAdvance
 
     controller->cpuTimestamp += controller->contextGroupTimeout - std::chrono::microseconds{1};
     csr2->taskCount.store(2u);
+    controller->directSubmissions[csr2.get()].taskCount.store(2u);
     controller->checkNewSubmissions();
 
     EXPECT_EQ(controller->cpuTimestamp, controller->groupLastActivityTime.at(123u));
@@ -1182,6 +1183,44 @@ TEST_F(DirectSubmissionIdleDetectionWithContextGroupTests, givenTaskCountAdvance
     EXPECT_FALSE(controller->directSubmissions[csr1.get()].isStopped);
     EXPECT_FALSE(controller->directSubmissions[csr2.get()].isStopped);
     EXPECT_EQ(0u, csr1->stopDirectSubmissionCalledTimes);
+    EXPECT_EQ(0u, csr2->stopDirectSubmissionCalledTimes);
+}
+
+TEST_F(DirectSubmissionIdleDetectionWithContextGroupTests, givenContextGroupProgressObservedOnlyByEarlierBcsOnlyCheckWhenFullCheckRunsAfterContextGroupTimeoutThenGroupActivityTimeIsNotRefreshedAndIdleGroupMemberIsStopped) {
+    auto csr1 = createAndRegisterCsr(123, false);
+    auto csr2 = createAndRegisterCsr(123, false);
+    csr1->taskCount.store(1u);
+    csr1->latestFlushedTaskCount.store(1u);
+    csr2->taskCount.store(1u);
+    csr2->latestFlushedTaskCount.store(1u);
+
+    controller->contextGroupTimeout = std::chrono::microseconds{1'000};
+    controller->cpuTimestamp = SteadyClock::time_point{};
+    controller->notifyNewSubmission(csr1.get());
+    controller->notifyNewSubmission(csr2.get());
+    controller->timeoutElapsedReturnValue.store(TimeoutElapsedMode::fullyElapsed);
+    controller->checkNewSubmissions();
+
+    controller->timeoutElapsedReturnValue.store(TimeoutElapsedMode::bcsOnly);
+    controller->cpuTimestamp += std::chrono::seconds{6};
+    csr2->taskCount.store(2u);
+    csr2->latestFlushedTaskCount.store(2u);
+    controller->checkNewSubmissions();
+    const auto groupActivityTime = controller->groupLastActivityTime.at(123u);
+    EXPECT_EQ(controller->cpuTimestamp, groupActivityTime);
+
+    controller->cpuTimestamp += std::chrono::seconds{6};
+    controller->checkNewSubmissions();
+    EXPECT_EQ(groupActivityTime, controller->groupLastActivityTime.at(123u));
+
+    controller->timeoutElapsedReturnValue.store(TimeoutElapsedMode::fullyElapsed);
+    controller->cpuTimestamp += std::chrono::seconds{48};
+    controller->checkNewSubmissions();
+
+    EXPECT_EQ(groupActivityTime, controller->groupLastActivityTime.at(123u));
+    EXPECT_TRUE(controller->directSubmissions[csr1.get()].isStopped);
+    EXPECT_EQ(1u, csr1->stopDirectSubmissionCalledTimes);
+    EXPECT_FALSE(controller->directSubmissions[csr2.get()].isStopped);
     EXPECT_EQ(0u, csr2->stopDirectSubmissionCalledTimes);
 }
 
@@ -1294,6 +1333,31 @@ TEST_F(DirectSubmissionIdleDetectionWithContextGroupTests, givenTaskCountAdvance
     EXPECT_FALSE(controller->directSubmissions[activeCsr.get()].isStopped);
     EXPECT_EQ(0u, activeCsr->obtainUniqueOwnershipCalledTimes);
     EXPECT_FALSE(controller->directSubmissions[inactiveCsr.get()].isActive);
+}
+
+TEST_F(DirectSubmissionIdleDetectionWithContextGroupTests, givenTaskCountAdvancedWhileContextGroupMemberWasInactiveWhenItsRingStartsWithoutFurtherAdvanceThenGroupActivityTimeIsRefreshedAndIdlePeerIsNotStopped) {
+    auto activeCsr = createAndRegisterCsr(5, false);
+    auto batchedCsr = createAndRegisterCsr(5, false);
+    activeCsr->taskCount.store(1u);
+    activeCsr->latestFlushedTaskCount.store(1u);
+
+    controller->timeoutElapsedReturnValue.store(TimeoutElapsedMode::fullyElapsed);
+    controller->contextGroupTimeout = std::chrono::microseconds{20'000};
+    controller->cpuTimestamp = SteadyClock::time_point{};
+    controller->notifyNewSubmission(activeCsr.get());
+    controller->checkNewSubmissions();
+
+    controller->cpuTimestamp += std::chrono::microseconds{1'000};
+    batchedCsr->taskCount.store(1u);
+    controller->checkNewSubmissions();
+
+    controller->notifyNewSubmission(batchedCsr.get());
+    controller->cpuTimestamp += std::chrono::microseconds{24'000};
+    controller->checkNewSubmissions();
+
+    EXPECT_EQ(controller->cpuTimestamp, controller->groupLastActivityTime.at(5u));
+    EXPECT_FALSE(controller->directSubmissions[activeCsr.get()].isStopped);
+    EXPECT_EQ(0u, activeCsr->stopDirectSubmissionCalledTimes);
 }
 
 TEST_F(DirectSubmissionIdleDetectionWithContextGroupTests, givenNonContextGroupCsrWhenGlobalTimeoutExpiresThenDirectSubmissionIsStoppedWithoutWaitingForContextGroupTimeout) {

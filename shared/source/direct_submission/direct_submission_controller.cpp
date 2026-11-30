@@ -122,9 +122,8 @@ void DirectSubmissionController::checkNewSubmissions() {
     std::lock_guard<std::mutex> lock(this->directSubmissionsMutex);
     std::optional<TaskCountType> bcsTaskCount{};
 
-    const auto now = getCpuTimestamp();
     if (isCsrsContextGroupIdleDetectionEnabled) {
-        updateContextGroupsProgress(now);
+        updateContextGroupsProgress(getCpuTimestamp());
     }
 
     for (auto &[csr, state] : directSubmissions) {
@@ -160,10 +159,6 @@ void DirectSubmissionController::checkNewSubmissions() {
             }
             state.taskCount = csr->peekTaskCount();
         } else {
-            if (isCsrsContextGroupIdleDetectionEnabled && csr->getOsContext().isPartOfContextGroup()) {
-                groupLastActivityTime[csr->getContextGroupId()] = now;
-            }
-
             state.isStopped = false;
             state.taskCount = taskCount;
         }
@@ -183,9 +178,13 @@ void DirectSubmissionController::updateContextGroupsProgress(SteadyClock::time_p
         }
         const auto taskCount = csr->peekTaskCount();
         this->contextGroupsProgress[csr->getContextGroupId()].currentTaskCountsSum += taskCount;
-        if (state.isActive && taskCount != state.taskCount) {
+        if (!state.isActive) {
+            continue;
+        }
+        if (taskCount != state.sampledTaskCount) {
             this->groupLastActivityTime[csr->getContextGroupId()] = now;
         }
+        state.sampledTaskCount = taskCount;
     }
     for (auto &[contextGroupId, progress] : this->contextGroupsProgress) {
         progress.hasProgressed = progress.currentTaskCountsSum != progress.taskCountsSum;
