@@ -1948,6 +1948,23 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
     EXPECT_EQ(expectedReturnAddress, chainBackBbStartCmd->getBatchBufferStartAddress());
 }
 
+HWCMDTEST_F(IGFX_XE_HP_CORE,
+            ImmediateCommandListTest,
+            givenImmediateQueueNotPatchingPreambleWhenEstimatingAppendOfRegularCommandListWithPatchPreambleEnabledThenPatchPreambleSizeIsAdded) {
+    ASSERT_EQ(ZE_RESULT_SUCCESS, commandList->close());
+    auto immediateCmdList = static_cast<WhiteBox<L0::CommandListCoreFamilyImmediate<FamilyType::gfxCoreFamily>> *>(static_cast<L0::CommandList *>(commandListImmediate.get()));
+    ASSERT_FALSE(immediateCmdList->cmdQImmediate->getPatchingPreamble());
+
+    auto commandListHandle = commandList->toHandle();
+    CommandListExecutionInternalOptions internalOptions = {};
+
+    commandList->setupPatchPreambleEnabled(false);
+    EXPECT_EQ(0u, immediateCmdList->estimateAdditionalSizeAppendRegularCommandLists(1, &commandListHandle, internalOptions));
+
+    commandList->setupPatchPreambleEnabled(true);
+    EXPECT_NE(0u, immediateCmdList->estimateAdditionalSizeAppendRegularCommandLists(1, &commandListHandle, internalOptions));
+}
+
 HWTEST_F(CommandListCreateTests, givenRegularOutOfOrderCommandListWhenGettingInOrderPropertiesThenReturnZeros) {
     ze_result_t returnValue;
     std::unique_ptr<L0::CommandList> commandList(CommandList::create(device, NEO::EngineGroupType::compute, 0u, returnValue, false));

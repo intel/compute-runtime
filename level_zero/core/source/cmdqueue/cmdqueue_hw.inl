@@ -47,6 +47,7 @@
 #include "level_zero/core/source/device/device.h"
 #include "level_zero/core/source/driver/driver_handle.h"
 #include "level_zero/core/source/driver/kernel_dispatch_stats_reporter.h"
+#include "level_zero/core/source/event/event.h"
 #include "level_zero/core/source/fence/fence.h"
 #include "level_zero/core/source/gfx_core_helpers/l0_gfx_core_helper.h"
 #include "level_zero/core/source/helpers/error_code_helper_l0.h"
@@ -766,18 +767,21 @@ ze_result_t CommandQueueHw<gfxCoreFamily>::setupCmdListsAndContextParams(
         }
     }
 
-    this->ensurePatchPreambleCounterForCopyOffload(ctx, phCommandLists, numCommandLists);
+    this->ensurePatchPreambleCounterForSubCmdLists(ctx, phCommandLists, numCommandLists);
 
     this->getCsr()->getResidencyAllocations().reserve(ctx.spaceForResidency);
 
     for (auto i = 0u; i < numCommandLists; ++i) {
         auto commandList = CommandList::fromHandle(phCommandLists[i]);
         makeResidentAndMigrate(ctx.isMigrationRequested, commandList->getCmdContainer().getResidencyContainer());
-        commandList->dispatchRecordedBcsSplit(this->csr->getOsContext().isHighPriority());
-
-        auto copyOffloadDispatchResult = this->dispatchCopyOffloadCmdList(commandList, ctx);
-        if (copyOffloadDispatchResult != ZE_RESULT_SUCCESS) {
-            return copyOffloadDispatchResult;
+        auto subCmdListsDispatchResult = this->dispatchRecordedBcsSplit(commandList, ctx);
+        if (subCmdListsDispatchResult == ZE_RESULT_SUCCESS) {
+            subCmdListsDispatchResult = this->dispatchCopyOffloadCmdList(commandList, ctx);
+        }
+        if (subCmdListsDispatchResult != ZE_RESULT_SUCCESS) {
+            this->csr->makeSurfacePackNonResident(this->csr->getResidencyAllocations(), true);
+            this->heapContainer.clear();
+            return subCmdListsDispatchResult;
         }
     }
 
@@ -1181,17 +1185,22 @@ void CommandQueueHw<gfxCoreFamily>::dispatchPatchPreambleInOrderNoop(CommandList
                 NEO::EncodeDataMemory<GfxFamily>::programNoop(ctx.currentPatchPreambleBuffer, hostNodeGpuAddress, commandList->getInOrderExecHostSlotRequiredSize());
             }
         }
+
+        for (auto bcsSplitEventPackage : commandList->getEventsForRecordedBcsSplit()) {
+            NEO::EncodeDataMemory<GfxFamily>::programNoop(ctx.currentPatchPreambleBuffer, bcsSplitEventPackage->subcopyEvents[0]->getInOrderExecEventHelper().getBaseDeviceAddress(), sizeof(uint64_t));
+        }
     }
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
-void CommandQueueHw<gfxCoreFamily>::ensurePatchPreambleCounterForCopyOffload(CommandListExecutionContext &ctx, ze_command_list_handle_t *phCommandLists, uint32_t numCommandLists) {
+void CommandQueueHw<gfxCoreFamily>::ensurePatchPreambleCounterForSubCmdLists(CommandListExecutionContext &ctx, ze_command_list_handle_t *phCommandLists, uint32_t numCommandLists) {
     if (!ctx.patchPreambleEnabled || ctx.patchPreambleRequiredCounter > 0) {
         return;
     }
     for (auto i = 0u; i < numCommandLists; i++) {
-        if (CommandList::fromHandle(phCommandLists[i])->isCopyOffloadStreamUsed()) {
-            // In-order counters are reset in patch preamble, so copy offload stream has to wait for patch preamble counter signaled after the reset.
+        auto commandList = CommandList::fromHandle(phCommandLists[i]);
+        if (commandList->isCopyOffloadStreamUsed() || !commandList->getSubCmdListsForRecordedBcsSplit().empty()) {
+            // In-order counters are reset in patch preamble, so sub cmd lists submitted to other engines have to wait for patch preamble counter signaled after the reset.
             // Counter is not required by upper layers, so queue acquires it on its own.
             uint64_t *hostAddress = nullptr;
             uint64_t hostGpuAddress = 0;

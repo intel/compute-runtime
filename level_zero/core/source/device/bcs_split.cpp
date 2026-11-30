@@ -13,7 +13,6 @@
 #include "shared/source/os_interface/os_context.h"
 
 #include "level_zero/api/internal/l0_event.h"
-#include "level_zero/core/source/cmdqueue/cmdqueue_cmdlist_execution_internal_options.h"
 #include "level_zero/core/source/device/device.h"
 #include "level_zero/core/source/driver/driver_handle.h"
 
@@ -265,17 +264,9 @@ uint64_t BcsSplit::getAggregatedEventIncrementValForSplit(const Event *signalEve
     return retVal;
 }
 
-void BcsSplit::dispatchRecordedCmdLists(const std::vector<CommandList *> &recordedSubCmdLists, bool highPriority) {
+std::vector<CommandList *> &BcsSplit::getCmdListsForRecordedSplit(bool highPriority) {
     const bool useHighPriorityQueues = highPriority && splitSettings.highPriorityQueuesSupported && ensureHighPriorityQueues() && (this->hpCmdLists.size() == this->cmdLists.size());
-    auto &splitCmdLists = useHighPriorityQueues ? this->hpCmdLists : this->cmdLists;
-
-    CommandListExecutionInternalOptions internalOptions = {};
-    for (auto i = 0u; i < recordedSubCmdLists.size(); i++) {
-        auto splitImmCmdList = splitCmdLists[i];
-        auto recordedCmdListHandle = recordedSubCmdLists[i]->toHandle();
-
-        splitImmCmdList->appendCommandLists(1, &recordedCmdListHandle, nullptr, 0, nullptr, internalOptions);
-    }
+    return useHighPriorityQueues ? this->hpCmdLists : this->cmdLists;
 }
 
 BcsSplitParams::SplitEventPackage *BcsSplitEvents::acquireAggregatedPackage(Context *context, bool reserveForRecordedCmdList) {
@@ -484,17 +475,25 @@ void BcsSplitEvents::resetPoolPackage(BcsSplitParams::SplitEventPackage &package
     }
 }
 
-void BcsSplitEvents::resetAggregatedEventsStateForRecordedSubmission(const std::vector<BcsSplitParams::SplitEventPackage *> &packages, bool keepRecordedCmdListReservation) {
+void BcsSplitEvents::resetAggregatedEventsStateForRecordedSubmission(const std::vector<BcsSplitParams::SplitEventPackage *> &packages, bool keepRecordedCmdListReservation, bool resetCounterStorage) {
     auto lock = obtainLock();
 
     for (auto package : packages) {
-        resetAggregatedEventState(*package, false, keepRecordedCmdListReservation);
+        if (resetCounterStorage) {
+            resetAggregatedEventState(*package, false, keepRecordedCmdListReservation);
+        } else {
+            resetAggregatedEventMarkerState(*package, false, keepRecordedCmdListReservation);
+        }
     }
 }
 
 void BcsSplitEvents::resetAggregatedEventState(BcsSplitParams::SplitEventPackage &package, bool markerCompleted, bool keepRecordedCmdListReservation) {
     *package.subcopyEvents[0]->getInOrderExecEventHelper().getBaseHostCpuAddress() = 0;
 
+    resetAggregatedEventMarkerState(package, markerCompleted, keepRecordedCmdListReservation);
+}
+
+void BcsSplitEvents::resetAggregatedEventMarkerState(BcsSplitParams::SplitEventPackage &package, bool markerCompleted, bool keepRecordedCmdListReservation) {
     package.marker->resetCompletionStatus();
     if (!keepRecordedCmdListReservation) {
         package.marker->unsetInOrderExecInfo();

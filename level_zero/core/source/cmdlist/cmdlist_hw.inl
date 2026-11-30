@@ -6256,6 +6256,7 @@ void CommandListCoreFamily<gfxCoreFamily>::calculateTotalNoopSpacePatchSize() {
     if (currentNoopSpace > 0) {
         encodeSize = NEO::EncodeDataMemory<GfxFamily>::getCommandSizeForEncode(currentNoopSpace);
     }
+    encodeSize += this->eventsForRecordedBcsSplit.size() * NEO::EncodeDataMemory<GfxFamily>::getCommandSizeForEncode(sizeof(uint64_t));
     totalNoopSpacePatchSize = encodeSize;
 }
 

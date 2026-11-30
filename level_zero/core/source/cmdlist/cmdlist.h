@@ -757,7 +757,8 @@ struct CommandList : _ze_command_list_handle_t {
     void enableBcsSplit();
     void storeEventsForBcsSplit(BcsSplitParams::SplitEventPackage *package);
     BcsSplitParams::CmdListsForSplitContainer getRegularCmdListsForSplit(size_t totalTransferSize, size_t perEngineMaxSize, size_t splitQueuesCount);
-    void dispatchRecordedBcsSplit(bool highPriority);
+    const std::vector<CommandList *> &getSubCmdListsForRecordedBcsSplit() const { return subCmdListsForRecordedBcsSplit; }
+    const std::vector<BcsSplitParams::SplitEventPackage *> &getEventsForRecordedBcsSplit() const { return eventsForRecordedBcsSplit; }
 
     void disableFlatCapture();
 
@@ -875,7 +876,6 @@ struct CommandList : _ze_command_list_handle_t {
         return (this->cmdListHeapAddressModel == NEO::HeapAddressModel::globalStateless) || this->isStatelessBuiltinsEnabled() || size >= 4ull * MemoryConstants::gigaByte;
     }
 
-    void resetBcsSplitEvents(bool release);
     void ensureSubCmdLists(size_t count);
     void destroyRecordedBcsSplitResources();
     virtual void ensureCopyOffloadSubCmdList(size_t queueIndex);

@@ -33,6 +33,7 @@
 #include "level_zero/core/source/cmdqueue/cmdqueue_cmdlist_execution_internal_options.h"
 #include "level_zero/core/source/cmdqueue/counters_cross_sync_definitions.h"
 #include "level_zero/core/source/cmdqueue/internal_queue_throttle_ext.h"
+#include "level_zero/core/source/device/bcs_split.h"
 #include "level_zero/core/source/device/device.h"
 #include "level_zero/core/source/driver/driver_handle.h"
 #include "level_zero/core/source/gfx_core_helpers/l0_gfx_core_helper.h"
@@ -283,38 +284,72 @@ ze_result_t CommandQueue::dispatchCopyOffloadStream(CommandList *commandList, Co
     internalOptions.performMigration = ctx.isMigrationRequested;
 
     copyOffloadCmdList->setupPatchPreambleEnabled(ctx.patchPreambleEnabled);
-    if (ctx.patchPreambleEnabled) {
-        this->copyOffloadPatchPreambleCounterSync.patchPreambleCrossSyncList.clear();
-        // In-order counter is reset by compute stream patch preamble, so copy offload stream could observe values from previous execution.
-        // Copy offload stream starts after compute stream patch preamble signals patch preamble counter for current execution.
-        UNRECOVERABLE_IF(ctx.patchPreambleRequiredCounter == 0 || ctx.patchPreambleRequiredDevicePostSyncGpuAddress == 0);
-        NEO::GraphicsAllocation *counterHostAllocation = nullptr;
-        uint64_t counterHostGpuAddress = 0;
-        NEO::GraphicsAllocation *counterDeviceAllocation = nullptr;
-        uint64_t counterDeviceGpuAddress = 0;
-        patchPreambleCounter.getPatchPreambleNodeData(counterHostAllocation, counterHostGpuAddress, counterDeviceAllocation, counterDeviceGpuAddress);
-        UNRECOVERABLE_IF(counterDeviceAllocation == nullptr);
-
-        this->copyOffloadPatchPreambleCounterSync.patchPreambleCrossSyncList.push_back({.counter = ctx.patchPreambleRequiredCounter,
-                                                                                        .deviceGpuAddress = ctx.patchPreambleRequiredDevicePostSyncGpuAddress,
-                                                                                        .deviceGraphicsAllocation = counterDeviceAllocation,
-                                                                                        .appendedCommandListToSyncBefore = copyOffloadCmdList});
-        if (ctx.countersCrossSyncContainer) {
-            for (const auto &crossSync : ctx.countersCrossSyncContainer->patchPreambleCrossSyncList) {
-                if (crossSync.appendedCommandListToSyncBefore != commandList) {
-                    continue;
-                }
-                this->copyOffloadPatchPreambleCounterSync.patchPreambleCrossSyncList.push_back({.counter = crossSync.counter,
-                                                                                                .deviceGpuAddress = crossSync.deviceGpuAddress,
-                                                                                                .deviceGraphicsAllocation = crossSync.deviceGraphicsAllocation,
-                                                                                                .appendedCommandListToSyncBefore = copyOffloadCmdList});
-            }
-        }
-        internalOptions.countersCrossSyncContainer = &this->copyOffloadPatchPreambleCounterSync;
-    }
+    internalOptions.countersCrossSyncContainer = preparePatchPreambleCrossSyncForSubCmdList(commandList, copyOffloadCmdList, ctx);
 
     auto copyOffloadCmdListHandle = copyOffloadCmdList->toHandle();
     return copyQueue->executeCommandLists(1, &copyOffloadCmdListHandle, nullptr, internalOptions);
+}
+
+ze_result_t CommandQueue::dispatchRecordedBcsSplit(CommandList *commandList, const CommandListExecutionContext &ctx) {
+    const auto &subCmdLists = commandList->getSubCmdListsForRecordedBcsSplit();
+    if (subCmdLists.empty()) {
+        return ZE_RESULT_SUCCESS;
+    }
+
+    const bool resetCounterStorageOnHost = !ctx.patchPreambleEnabled;
+    auto bcsSplit = this->device->bcsSplit.get();
+    bcsSplit->events.resetAggregatedEventsStateForRecordedSubmission(commandList->getEventsForRecordedBcsSplit(), true, resetCounterStorageOnHost);
+
+    auto &splitCmdLists = bcsSplit->getCmdListsForRecordedSplit(this->csr->getOsContext().isHighPriority());
+
+    for (size_t engineIndex = 0; engineIndex < subCmdLists.size(); engineIndex++) {
+        auto subCmdList = subCmdLists[engineIndex];
+
+        CommandListExecutionInternalOptions internalOptions = {};
+        subCmdList->setupPatchPreambleEnabled(ctx.patchPreambleEnabled);
+        internalOptions.countersCrossSyncContainer = preparePatchPreambleCrossSyncForSubCmdList(commandList, subCmdList, ctx);
+
+        auto subCmdListHandle = subCmdList->toHandle();
+        auto result = splitCmdLists[engineIndex]->appendCommandLists(1, &subCmdListHandle, nullptr, 0, nullptr, internalOptions);
+        if (result != ZE_RESULT_SUCCESS) {
+            return result;
+        }
+    }
+    return ZE_RESULT_SUCCESS;
+}
+
+CountersCrossSyncContainer *CommandQueue::preparePatchPreambleCrossSyncForSubCmdList(CommandList *commandList, CommandList *subCmdList, const CommandListExecutionContext &ctx) {
+    if (!ctx.patchPreambleEnabled) {
+        return nullptr;
+    }
+
+    this->subCmdListPatchPreambleCounterSync.patchPreambleCrossSyncList.clear();
+    // In-order counter is reset by compute stream patch preamble, so sub cmd list submitted to other engine could observe values from previous execution.
+    // Sub cmd list starts after compute stream patch preamble signals patch preamble counter for current execution.
+    UNRECOVERABLE_IF(ctx.patchPreambleRequiredCounter == 0 || ctx.patchPreambleRequiredDevicePostSyncGpuAddress == 0);
+    NEO::GraphicsAllocation *counterHostAllocation = nullptr;
+    uint64_t counterHostGpuAddress = 0;
+    NEO::GraphicsAllocation *counterDeviceAllocation = nullptr;
+    uint64_t counterDeviceGpuAddress = 0;
+    patchPreambleCounter.getPatchPreambleNodeData(counterHostAllocation, counterHostGpuAddress, counterDeviceAllocation, counterDeviceGpuAddress);
+    UNRECOVERABLE_IF(counterDeviceAllocation == nullptr);
+
+    this->subCmdListPatchPreambleCounterSync.patchPreambleCrossSyncList.push_back({.counter = ctx.patchPreambleRequiredCounter,
+                                                                                   .deviceGpuAddress = ctx.patchPreambleRequiredDevicePostSyncGpuAddress,
+                                                                                   .deviceGraphicsAllocation = counterDeviceAllocation,
+                                                                                   .appendedCommandListToSyncBefore = subCmdList});
+    if (ctx.countersCrossSyncContainer) {
+        for (const auto &crossSync : ctx.countersCrossSyncContainer->patchPreambleCrossSyncList) {
+            if (crossSync.appendedCommandListToSyncBefore != commandList) {
+                continue;
+            }
+            this->subCmdListPatchPreambleCounterSync.patchPreambleCrossSyncList.push_back({.counter = crossSync.counter,
+                                                                                           .deviceGpuAddress = crossSync.deviceGpuAddress,
+                                                                                           .deviceGraphicsAllocation = crossSync.deviceGraphicsAllocation,
+                                                                                           .appendedCommandListToSyncBefore = subCmdList});
+        }
+    }
+    return &this->subCmdListPatchPreambleCounterSync;
 }
 
 void CommandQueue::downloadAllocations() {

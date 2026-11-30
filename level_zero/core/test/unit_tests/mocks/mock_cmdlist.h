@@ -158,7 +158,6 @@ struct WhiteBox<::L0::CommandListCoreFamily<gfxCoreFamily>>
     using BaseClass::queryKernelTimestampsHostData;
     using BaseClass::requiredStreamState;
     using BaseClass::requiresQueueUncachedMocs;
-    using BaseClass::resetBcsSplitEvents;
     using BaseClass::resolveAlignedAllocation;
     using BaseClass::resolveImagePitchesAndBufferSize;
     using BaseClass::scratchAddressPatchingEnabled;
@@ -274,6 +273,7 @@ struct WhiteBox<L0::CommandListCoreFamilyImmediate<gfxCoreFamily>>
     using BaseClass::dummyBlitWa;
     using BaseClass::duplicatedInOrderCounterStorageEnabled;
     using BaseClass::engineGroupType;
+    using BaseClass::estimateAdditionalSizeAppendRegularCommandLists;
     using BaseClass::estimateCommandSizeForImageCopyBlit;
     using BaseClass::estimateCommandSizeForImageToImageCopyBlit;
     using BaseClass::eventSignalPipeControl;

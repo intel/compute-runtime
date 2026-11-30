@@ -971,7 +971,7 @@ ze_result_t CommandList::initializeImmediateResources() {
 }
 
 void CommandList::enableBcsSplit() {
-    if (device->getNEODevice()->isBcsSplitSupported() && !internalUsage && !isBcsSplitEnabled()) {
+    if (device->getNEODevice()->isBcsSplitSupported() && !internalUsage && asMutable() == nullptr && !isBcsSplitEnabled()) {
         const bool copyOffloadOnly = NEO::debugManager.flags.SplitBcsCopyOffloadOnly.getIfNotDefault(device->getProductHelper().getBcsSplitSettings(device->getHwInfo()).copyOffloadOnly);
         if (copyOffloadOnly && !isCopyOffloadEnabled()) {
             return;
@@ -1232,24 +1232,6 @@ void CommandList::setForSubCopyBcsSplit() {
     bcsSplitMode = BcsSplitParams::BcsSplitMode::disabled;
 }
 
-void CommandList::resetBcsSplitEvents(bool release) {
-    device->bcsSplit->events.resetAggregatedEventsStateForRecordedSubmission(this->eventsForRecordedBcsSplit, !release);
-
-    if (release) {
-        this->eventsForRecordedBcsSplit.clear();
-    }
-}
-
-void CommandList::dispatchRecordedBcsSplit(bool highPriority) {
-    if (this->bcsSplitMode != BcsSplitParams::BcsSplitMode::recorded) {
-        return;
-    }
-
-    resetBcsSplitEvents(false);
-
-    device->bcsSplit->dispatchRecordedCmdLists(this->subCmdListsForRecordedBcsSplit, highPriority);
-}
-
 BcsSplitParams::CmdListsForSplitContainer CommandList::getRegularCmdListsForSplit(size_t totalTransferSize, size_t perEngineMaxSize, size_t splitQueuesCount) {
     const size_t maxEnginesToUse = std::max(totalTransferSize / perEngineMaxSize, size_t(1));
     const auto engineCount = std::min(splitQueuesCount, maxEnginesToUse);
@@ -1303,7 +1285,8 @@ void CommandList::destroyRecordedBcsSplitResources() {
         subCmdList->destroy();
     }
     this->subCmdListsForRecordedBcsSplit.clear();
-    resetBcsSplitEvents(true);
+    device->bcsSplit->events.resetAggregatedEventsStateForRecordedSubmission(this->eventsForRecordedBcsSplit, false, true);
+    this->eventsForRecordedBcsSplit.clear();
 }
 
 void CommandList::getPatchPreambleFullData(uint64_t &outCounterValue,

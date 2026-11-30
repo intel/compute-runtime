@@ -13,6 +13,7 @@
 #include "level_zero/core/source/cmdqueue/cmdqueue_cmdlist_execution_internal_options.h"
 #include "level_zero/core/source/context/context.h"
 #include "level_zero/core/source/device/bcs_split.h"
+#include "level_zero/core/source/mutable_cmdlist/mutable_cmdlist.h"
 #include "level_zero/core/test/unit_tests/fixtures/in_order_cmd_list_fixture.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_cmdlist.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_cmdqueue.h"
@@ -406,12 +407,7 @@ HWTEST2_F(RegularCmdListBcsSplitTests, givenBcsSplitEventsWhenObtainForRecordedS
     EXPECT_TRUE(markerEvent1->reservedForRecordedCmdList);
     EXPECT_TRUE(markerEvent2->reservedForRecordedCmdList);
 
-    cmdList->resetBcsSplitEvents(false);
-
-    EXPECT_EQ(1u, cmdList->eventsForRecordedBcsSplit.size());
-    EXPECT_TRUE(markerEvent1->reservedForRecordedCmdList);
-
-    cmdList->resetBcsSplitEvents(true);
+    cmdList->reset();
 
     EXPECT_TRUE(cmdList->eventsForRecordedBcsSplit.empty());
     EXPECT_FALSE(markerEvent1->reservedForRecordedCmdList);
@@ -484,7 +480,17 @@ HWTEST2_F(RegularCmdListBcsSplitTests, givenRegularCmdListWhenDispatchRecordedBc
     cmdList->appendMemoryCopy(dstPtr, srcPtr, copySize, nullptr, 0, nullptr, memoryCopyParams);
     cmdList->close();
 
-    cmdList->dispatchRecordedBcsSplit(false);
+    ze_command_queue_desc_t desc = {};
+    desc.flags = ZE_COMMAND_QUEUE_FLAG_IN_ORDER;
+
+    auto csr = device->getNEODevice()->getDefaultEngine().commandStreamReceiver;
+
+    auto mockCmdQ = makeZeUniquePtr<MockCommandQueueHw<FamilyType::gfxCoreFamily>>(device, csr, &desc);
+    mockCmdQ->initialize(false, false, false);
+
+    auto handle = cmdList->toHandle();
+    CommandListExecutionInternalOptions internalOptions = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, mockCmdQ->executeCommandLists(1, &handle, nullptr, internalOptions));
 
     EXPECT_TRUE(markerEvent->reservedForRecordedCmdList);
     EXPECT_FALSE(cmdList->eventsForRecordedBcsSplit.empty());
@@ -553,6 +559,18 @@ HWTEST2_F(RegularCmdListBcsSplitTests, givenRegularCmdListWhenAppendMemoryCopyCa
 
     context->freeMem(srcPtr);
     context->freeMem(dstPtr);
+}
+
+HWTEST2_F(RegularCmdListBcsSplitTests, givenMutableCmdListWhenCreatedThenBcsSplitIsDisabled, IsAtLeastXeHpcCore) {
+    ze_result_t returnValue = ZE_RESULT_SUCCESS;
+    auto mutableCmdList = L0::MCL::MutableCommandList::create(device, NEO::EngineGroupType::copy, ZE_COMMAND_LIST_FLAG_IN_ORDER, returnValue, false);
+    ASSERT_NE(nullptr, mutableCmdList);
+
+    mutableCmdList->enableBcsSplit();
+
+    EXPECT_FALSE(mutableCmdList->isBcsSplitEnabled());
+
+    mutableCmdList->destroy();
 }
 
 HWTEST2_F(RegularCmdListBcsSplitTests, givenRegularComputeCmdListWhenCreatingWithCopyOffloadHintThenRecordedSplitIsEnabled, IsAtLeastXeHpcCore) {

@@ -2904,7 +2904,10 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendStagingImageTra
 template <GFXCORE_FAMILY gfxCoreFamily>
 size_t CommandListCoreFamilyImmediate<gfxCoreFamily>::estimateAdditionalSizeAppendRegularCommandLists(uint32_t numCommandLists, ze_command_list_handle_t *phCommandLists, CommandListExecutionInternalOptions &internalOptions) {
     size_t additionalSize = 0;
-    if (this->cmdQImmediate && this->cmdQImmediate->getPatchingPreamble()) {
+    const bool patchPreambleEnabled = this->cmdQImmediate &&
+                                      (this->cmdQImmediate->getPatchingPreamble() ||
+                                       std::any_of(phCommandLists, phCommandLists + numCommandLists, [](ze_command_list_handle_t hCmdList) { return CommandList::fromHandle(hCmdList)->isPatchPreambleEnabled(); }));
+    if (patchPreambleEnabled) {
         constexpr size_t bbStartSize = NEO::EncodeBatchBufferStartOrEnd<GfxFamily>::getBatchBufferStartSize();
         size_t singleBbStartEncodeSize = NEO::EncodeDataMemory<GfxFamily>::getCommandSizeForEncode(bbStartSize);
         additionalSize = singleBbStartEncodeSize * numCommandLists;

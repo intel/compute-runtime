@@ -173,6 +173,7 @@ struct CommandQueue : _ze_command_queue_handle_t {
     }
     void makeResidentForResidencyContainer(const NEO::ResidencyContainer &residencyContainer);
     ze_result_t dispatchCopyOffloadCmdList(CommandList *commandList, const CommandListExecutionContext &ctx);
+    ze_result_t dispatchRecordedBcsSplit(CommandList *commandList, const CommandListExecutionContext &ctx);
     ze_result_t ensureCopyOffloadQueue(uint32_t numCommandLists, ze_command_list_handle_t *phCommandLists);
 
     void getPatchPreambleFullData(uint64_t &outCounterValue,
@@ -198,6 +199,7 @@ struct CommandQueue : _ze_command_queue_handle_t {
     ze_result_t createCopyOffloadQueues(const std::array<bool, DualStreamCopyOffload::numCopyOffloadQueues> &queuesRequired);
     static void addRequiredCopyOffloadQueues(const CommandList &commandList, std::array<bool, DualStreamCopyOffload::numCopyOffloadQueues> &queuesRequired);
     ze_result_t dispatchCopyOffloadStream(CommandList *commandList, CommandList *copyOffloadCmdList, CommandQueue *copyQueue, const CommandListExecutionContext &ctx);
+    CountersCrossSyncContainer *preparePatchPreambleCrossSyncForSubCmdList(CommandList *commandList, CommandList *subCmdList, const CommandListExecutionContext &ctx);
 
     CommandListStateChangeList stateChanges;
     CommandBufferManager buffers;
@@ -207,7 +209,7 @@ struct CommandQueue : _ze_command_queue_handle_t {
     NEO::HeapContainer heapContainer;
     ze_command_queue_desc_t desc;
     std::vector<std::weak_ptr<Kernel>> printfKernelContainer;
-    CountersCrossSyncContainer copyOffloadPatchPreambleCounterSync;
+    CountersCrossSyncContainer subCmdListPatchPreambleCounterSync;
 
     Device *device = nullptr;
     NEO::CommandStreamReceiver *csr = nullptr;

@@ -1458,6 +1458,7 @@ HWTEST2_F(RegularCmdListCopyOffloadTests, givenCopyOffloadCmdListDispatchFailure
     EXPECT_EQ(1u, failingCopyQueue->executeCommandListsCalled);
     EXPECT_EQ(failingCopyQueue, cmdQueue->copyOffloadQueues[DualStreamCopyOffload::copyOffloadReadIndex]);
     EXPECT_EQ(0u, cmdQueue->getTaskCount());
+    EXPECT_TRUE(cmdQueue->getCsr()->getResidencyAllocations().empty());
 }
 
 struct RegularCmdListCopyOffloadContextGroupTests : public RegularCmdListCopyOffloadTests {
@@ -2189,6 +2190,158 @@ HWTEST2_F(RegularCmdListCopyOffloadWriteStreamSingleCopyEngineTests, givenSingle
 
     EXPECT_EQ(CopyOffloadModes::dualStream, cmdList->copyOffloadMode);
     EXPECT_FALSE(cmdList->copyOffloadWriteStreamAllowed);
+}
+
+struct RegularCmdListCopyOffloadBcsSplitTests : public RegularCmdListCopyOffloadTests {
+    void SetUp() override {
+        NEO::debugManager.flags.SplitBcsCopy.set(1);
+        NEO::debugManager.flags.SplitBcsAggregatedEventsMode.set(1);
+        NEO::debugManager.flags.SplitBcsRequiredTileCount.set(1);
+        NEO::debugManager.flags.SplitBcsRequiredEnginesCount.set(2);
+        NEO::debugManager.flags.SplitBcsMask.set(0b110);
+        NEO::debugManager.flags.SplitBcsTransferDirectionMask.set(~(1 << static_cast<int32_t>(NEO::TransferDirection::localToLocal)));
+        NEO::debugManager.flags.InOrderDuplicatedCounterStorageEnabled.set(0);
+
+        RegularCmdListCopyOffloadTests::SetUp();
+    }
+
+    template <GFXCORE_FAMILY gfxCoreFamily>
+    DestroyableZeUniquePtr<RegularCmdList<gfxCoreFamily>> createClosedCmdListWithSplitCopy() {
+        auto cmdList = createRegularCmdList<gfxCoreFamily>(false);
+        auto csr = device->getNEODevice()->getDefaultEngine().commandStreamReceiver;
+        const bool splitSetUp = static_cast<Device *>(device)->bcsSplit->setupDevice(csr, cmdList->isCopyOnly(true), false);
+        cmdList->bcsSplitMode = splitSetUp ? BcsSplitParams::BcsSplitMode::recorded : BcsSplitParams::BcsSplitMode::disabled;
+        EXPECT_EQ(BcsSplitParams::BcsSplitMode::recorded, cmdList->bcsSplitMode);
+
+        auto dstPtr = allocDeviceMem(splitCopySize);
+        auto srcPtr = allocHostMem(splitCopySize);
+        usmAllocations.push_back(dstPtr);
+        usmAllocations.push_back(srcPtr);
+
+        CmdListMemoryCopyParams copyParams = {};
+        EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList->appendMemoryCopy(dstPtr, srcPtr, splitCopySize, nullptr, 0, nullptr, copyParams));
+        EXPECT_FALSE(cmdList->subCmdListsForRecordedBcsSplit.empty());
+        EXPECT_EQ(1u, cmdList->eventsForRecordedBcsSplit.size());
+        EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList->close());
+
+        return cmdList;
+    }
+
+    NEO::LinearStream &getSplitCmdListStream(size_t engineIndex) {
+        return *static_cast<Device *>(device)->bcsSplit->cmdLists[engineIndex]->getCmdContainer().getCommandStream();
+    }
+
+    const size_t splitCopySize = 32 * MemoryConstants::megaByte;
+};
+
+HWTEST2_F(RegularCmdListCopyOffloadBcsSplitTests, givenPatchPreambleWhenExecutingCmdListWithRecordedBcsSplitThenSplitEventIsResetInPatchPreambleAndSubCmdListsWaitForPatchPreambleCounter, IsAtLeastXeHpcCore) {
+    auto cmdList = createClosedCmdListWithSplitCopy<FamilyType::gfxCoreFamily>();
+    const auto &subCmdLists = cmdList->subCmdListsForRecordedBcsSplit;
+
+    auto &splitEventHelper = cmdList->eventsForRecordedBcsSplit[0]->subcopyEvents[0]->getInOrderExecEventHelper();
+    const auto splitEventStorageAddress = splitEventHelper.getBaseDeviceAddress();
+    auto splitEventHostStorage = splitEventHelper.getBaseHostCpuAddress();
+
+    auto cmdQueue = createComputeQueue<FamilyType::gfxCoreFamily>();
+    cmdQueue->setPatchingPreamble(true);
+
+    auto cmdListHandle = cmdList->toHandle();
+    constexpr uint64_t notResetStorageValue = 7;
+
+    for (uint64_t execution = 1; execution <= 2; execution++) {
+        const auto computeQueueOffset = cmdQueue->commandStream.getUsed();
+        std::vector<size_t> splitStreamOffsets;
+        for (size_t engineIndex = 0; engineIndex < subCmdLists.size(); engineIndex++) {
+            splitStreamOffsets.push_back(getSplitCmdListStream(engineIndex).getUsed());
+        }
+
+        *splitEventHostStorage = notResetStorageValue;
+
+        CommandListExecutionInternalOptions internalOptions = {};
+        ASSERT_EQ(ZE_RESULT_SUCCESS, cmdQueue->executeCommandLists(1, &cmdListHandle, nullptr, internalOptions));
+
+        EXPECT_EQ(notResetStorageValue, *splitEventHostStorage);
+        EXPECT_EQ(execution, cmdQueue->patchPreambleCounter.counter);
+        const auto patchPreambleCounterAddress = getPatchPreambleCounterDeviceAddress(*cmdQueue);
+
+        auto computeCmds = parseStream<FamilyType>(cmdQueue->commandStream, computeQueueOffset);
+        auto splitEventResets = getStoresToAddress<FamilyType>(computeCmds, splitEventStorageAddress);
+        ASSERT_EQ(1u, splitEventResets.size());
+        EXPECT_EQ(0u, splitEventResets[0]->getDataDword0());
+        auto splitEventResetItor = std::find(computeCmds.begin(), computeCmds.end(), splitEventResets[0]);
+        ASSERT_NE(computeCmds.end(), splitEventResetItor);
+
+        auto postSyncItor = findPostSyncWrite<FamilyType>(computeCmds, patchPreambleCounterAddress, execution);
+        ASSERT_NE(computeCmds.end(), postSyncItor);
+        EXPECT_NE(computeCmds.end(), std::find(std::next(splitEventResetItor), computeCmds.end(), *postSyncItor));
+
+        for (size_t engineIndex = 0; engineIndex < subCmdLists.size(); engineIndex++) {
+            EXPECT_TRUE(subCmdLists[engineIndex]->isPatchPreambleEnabled());
+
+            auto splitCmds = parseStream<FamilyType>(getSplitCmdListStream(engineIndex), splitStreamOffsets[engineIndex]);
+            auto patchPreambleCounterWaits = getSemaphoreWaitValues<FamilyType>(splitCmds, patchPreambleCounterAddress);
+            ASSERT_EQ(1u, patchPreambleCounterWaits.size());
+            EXPECT_EQ(execution, patchPreambleCounterWaits[0]);
+        }
+    }
+}
+
+HWTEST2_F(RegularCmdListCopyOffloadBcsSplitTests, givenPatchPreambleDisabledWhenExecutingCmdListWithRecordedBcsSplitThenSplitEventIsResetByHost, IsAtLeastXeHpcCore) {
+    auto cmdList = createClosedCmdListWithSplitCopy<FamilyType::gfxCoreFamily>();
+
+    auto &splitEventHelper = cmdList->eventsForRecordedBcsSplit[0]->subcopyEvents[0]->getInOrderExecEventHelper();
+    const auto splitEventStorageAddress = splitEventHelper.getBaseDeviceAddress();
+    auto splitEventHostStorage = splitEventHelper.getBaseHostCpuAddress();
+    *splitEventHostStorage = 7;
+
+    auto cmdQueue = createComputeQueue<FamilyType::gfxCoreFamily>();
+    const auto computeQueueOffset = cmdQueue->commandStream.getUsed();
+
+    auto cmdListHandle = cmdList->toHandle();
+    CommandListExecutionInternalOptions internalOptions = {};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, cmdQueue->executeCommandLists(1, &cmdListHandle, nullptr, internalOptions));
+
+    EXPECT_EQ(0u, *splitEventHostStorage);
+
+    auto computeCmds = parseStream<FamilyType>(cmdQueue->commandStream, computeQueueOffset);
+    EXPECT_TRUE(getStoresToAddress<FamilyType>(computeCmds, splitEventStorageAddress).empty());
+
+    for (auto subCmdList : cmdList->subCmdListsForRecordedBcsSplit) {
+        EXPECT_FALSE(subCmdList->isPatchPreambleEnabled());
+    }
+}
+
+HWTEST2_F(RegularCmdListCopyOffloadBcsSplitTests, givenRecordedBcsSplitWhenClosingCmdListThenNoopSpacePatchSizeIncludesSplitEventReset, IsAtLeastXeHpcCore) {
+    auto cmdList = createClosedCmdListWithSplitCopy<FamilyType::gfxCoreFamily>();
+
+    const auto noopSpacePatchSize = NEO::EncodeDataMemory<FamilyType>::getCommandSizeForEncode(cmdList->getTotalNoopSpace());
+    const auto splitEventResetPatchSize = cmdList->eventsForRecordedBcsSplit.size() * NEO::EncodeDataMemory<FamilyType>::getCommandSizeForEncode(sizeof(uint64_t));
+
+    EXPECT_EQ(noopSpacePatchSize + splitEventResetPatchSize, cmdList->getTotalNoopSpacePatchSize());
+}
+
+HWTEST2_F(RegularCmdListCopyOffloadBcsSplitTests, givenSplitCmdListFailingExecutionWhenExecutingCmdListWithRecordedBcsSplitThenErrorIsReturnedAndRemainingSubCmdListsAreNotDispatched, IsAtLeastXeHpcCore) {
+    auto cmdList = createClosedCmdListWithSplitCopy<FamilyType::gfxCoreFamily>();
+    ASSERT_EQ(2u, cmdList->subCmdListsForRecordedBcsSplit.size());
+
+    auto firstSplitCmdList = static_cast<WhiteBox<L0::CommandList> *>(static_cast<Device *>(device)->bcsSplit->cmdLists[0]);
+    ze_command_queue_desc_t desc = {ZE_STRUCTURE_TYPE_COMMAND_QUEUE_DESC};
+    auto failingQueue = makeZeUniquePtr<FailingExecuteCommandQueueHw<FamilyType::gfxCoreFamily>>(device, firstSplitCmdList->cmdQImmediate->getCsr(), &desc);
+    failingQueue->initialize(true, false, true);
+    L0::CommandQueue *failingQueuePtr = failingQueue.get();
+    VariableBackup<L0::CommandQueue *> splitQueueBackup(&firstSplitCmdList->cmdQImmediate, failingQueuePtr);
+
+    const auto secondSplitStreamUsed = getSplitCmdListStream(1).getUsed();
+
+    auto cmdQueue = createComputeQueue<FamilyType::gfxCoreFamily>();
+
+    auto cmdListHandle = cmdList->toHandle();
+    CommandListExecutionInternalOptions internalOptions = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_DEVICE_LOST, cmdQueue->executeCommandLists(1, &cmdListHandle, nullptr, internalOptions));
+
+    EXPECT_EQ(1u, failingQueue->executeCommandListsCalled);
+    EXPECT_EQ(secondSplitStreamUsed, getSplitCmdListStream(1).getUsed());
+    EXPECT_TRUE(cmdQueue->getCsr()->getResidencyAllocations().empty());
 }
 
 } // namespace ult

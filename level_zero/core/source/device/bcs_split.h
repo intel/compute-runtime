@@ -42,9 +42,10 @@ class BcsSplitEvents {
     std::lock_guard<std::mutex> obtainLock() { return std::lock_guard<std::mutex>(mtx); }
     void resetAggregatedEventState(BcsSplitParams::SplitEventPackage &package, bool markerCompleted, bool keepRecordedCmdListReservation);
     const BcsSplitParams::EventsResources &getEventResources() const { return eventResources; }
-    void resetAggregatedEventsStateForRecordedSubmission(const std::vector<BcsSplitParams::SplitEventPackage *> &packages, bool keepRecordedCmdListReservation);
+    void resetAggregatedEventsStateForRecordedSubmission(const std::vector<BcsSplitParams::SplitEventPackage *> &packages, bool keepRecordedCmdListReservation, bool resetCounterStorage);
 
   protected:
+    void resetAggregatedEventMarkerState(BcsSplitParams::SplitEventPackage &package, bool markerCompleted, bool keepRecordedCmdListReservation);
     BcsSplitParams::SplitEventPackage *acquireAggregatedPackage(Context *context, bool reserveForRecordedCmdList);
     BcsSplitParams::SplitEventPackage *tryRecyclePoolPackage();
     BcsSplitParams::SplitEventPackage &acquireOldestPackageBlocking();
@@ -102,7 +103,7 @@ class BcsSplit {
                                                ze_event_handle_t *phWaitEvents,
                                                AppendCallFuncT<gfxCoreFamily> appendCall);
 
-    void dispatchRecordedCmdLists(const std::vector<CommandList *> &recordedSubCmdLists, bool highPriority);
+    std::vector<CommandList *> &getCmdListsForRecordedSplit(bool highPriority);
 
     bool setupDevice(NEO::CommandStreamReceiver *csr, bool copyOffloadEnabled, bool highPriority);
     void releaseResources();
