@@ -130,6 +130,7 @@ struct SkuInfoBaseReference {
         refFtrTable.flags.ftrL3TransientDataFlush = true;
         refFtrTable.flags.ftrHeaplessMode = true;
         refFtrTable.flags.ftrHwSemaphore64 = true;
+        refFtrTable.flags.ftrAppTransientCaching = true;
     }
 
     static void fillReferenceWaToReceive(WorkaroundTable &refWaTable) {

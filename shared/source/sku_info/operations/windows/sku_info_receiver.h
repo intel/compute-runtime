@@ -77,6 +77,7 @@ class SkuInfoReceiver {
         RECEIVE_FTR(Pml5Support);
         RECEIVE_FTR(L3TransientDataFlush);
         RECEIVE_FTR(HwSemaphore64);
+        RECEIVE_FTR(AppTransientCaching);
 
 #undef RECEIVE_FTR
     }

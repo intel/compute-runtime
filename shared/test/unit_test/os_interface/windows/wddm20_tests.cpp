@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/source/gmm_helper/cache_settings_helper.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/compiler_product_helper.h"
@@ -2278,4 +2279,122 @@ TEST_F(Wddm20WithMockGdiDllTests, givenKmdWaitFailureWhenWaitingForSyncObjectsFr
     D3DKMT_HANDLE handle = 0x10;
     uint64_t fenceValue = 3u;
     EXPECT_FALSE(wddm->getWddmInterface()->waitForSyncObjectsFromGpu(*osContext, 1u, &handle, &fenceValue));
+}
+
+TEST_F(WddmTestWithMockGdiDll, givenNoPatIndexOverrideWhenMapGpuVirtualAddressThenDriverProtectionIsTakenFromGmm) {
+    init();
+    WddmAllocation allocation(0, 1u, AllocationType::unknown, nullptr, 0, MemoryConstants::pageSize, nullptr, MemoryPool::memoryNull, true, 1u);
+    GmmRequirements gmmRequirements{};
+    gmmRequirements.allowLargePages = true;
+    gmmRequirements.preferCompressed = false;
+    allocation.setDefaultGmm(std::make_unique<Gmm>(getGmmHelper(), nullptr, 1, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements));
+    auto status = wddm->createAllocation(&allocation);
+    EXPECT_EQ(STATUS_SUCCESS, status);
+
+    bool ret = wddm->mapGpuVirtualAddress(&allocation);
+    EXPECT_TRUE(ret);
+    auto lastCallMapGpuVa = getLastCallMapGpuVaArgFcn();
+    auto gmmResourceInfo = allocation.getDefaultGmm()->gmmResourceInfo.get();
+    GMM_DRIVERPROTECTION expectedDriverProtection = {};
+    expectedDriverProtection.Value = gmmResourceInfo->getDriverProtectionBits();
+    auto &productHelper = wddm->rootDeviceEnvironment.getHelper<ProductHelper>();
+    expectedDriverProtection.PATIndex = productHelper.overridePatIndex(CacheSettingsHelper::isUncachedType(gmmResourceInfo->getCachePolicyUsage()), expectedDriverProtection.PATIndex, AllocationType::unknown);
+    EXPECT_EQ(expectedDriverProtection.Value, lastCallMapGpuVa->DriverProtection);
+    wddm->destroyAllocation(&allocation, nullptr);
+}
+
+constexpr uint64_t patIndexMask = 0x1F;
+constexpr uint32_t mockPatIndex = 27;
+
+TEST_F(WddmTestWithMockGdiDll, givenOverridePatIndexFlagWhenMapGpuVirtualAddressThenSetCorrectPatIndex) {
+    init();
+    DebugManagerStateRestore restorer;
+
+    debugManager.flags.OverridePatIndex.set(mockPatIndex);
+
+    WddmAllocation allocation(0, 1u, AllocationType::unknown, nullptr, 0, MemoryConstants::pageSize, nullptr, MemoryPool::memoryNull, true, 1u);
+    GmmRequirements gmmRequirements{};
+    gmmRequirements.allowLargePages = true;
+    gmmRequirements.preferCompressed = false;
+    allocation.setDefaultGmm(std::make_unique<Gmm>(getGmmHelper(), nullptr, 1, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements));
+    auto status = wddm->createAllocation(&allocation);
+    EXPECT_EQ(STATUS_SUCCESS, status);
+
+    bool ret = wddm->mapGpuVirtualAddress(&allocation);
+    EXPECT_TRUE(ret);
+
+    auto lastCallMapGpuVa = getLastCallMapGpuVaArgFcn();
+    EXPECT_EQ(lastCallMapGpuVa->DriverProtection & patIndexMask, mockPatIndex);
+    wddm->destroyAllocation(&allocation, nullptr);
+}
+
+TEST_F(WddmTestWithMockGdiDll, givenOverridePatIndexForAllocationsFlagMatchingAllocationTypeWhenMapGpuVirtualAddressThenSetOverridePatIndex) {
+    init();
+    DebugManagerStateRestore restorer;
+
+    debugManager.flags.OverridePatIndex.set(mockPatIndex);
+    debugManager.flags.OverridePatIndexForAllocations.set(1 << static_cast<int32_t>(AllocationType::buffer));
+
+    WddmAllocation allocation(0, 1u, AllocationType::buffer, nullptr, 0, MemoryConstants::pageSize, nullptr, MemoryPool::memoryNull, true, 1u);
+    GmmRequirements gmmRequirements{};
+    gmmRequirements.allowLargePages = true;
+    gmmRequirements.preferCompressed = false;
+    allocation.setDefaultGmm(std::make_unique<Gmm>(getGmmHelper(), nullptr, 1, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements));
+    auto status = wddm->createAllocation(&allocation);
+    EXPECT_EQ(STATUS_SUCCESS, status);
+
+    bool ret = wddm->mapGpuVirtualAddress(&allocation);
+    EXPECT_TRUE(ret);
+
+    auto lastCallMapGpuVa = getLastCallMapGpuVaArgFcn();
+    EXPECT_EQ(lastCallMapGpuVa->DriverProtection & patIndexMask, mockPatIndex);
+    wddm->destroyAllocation(&allocation, nullptr);
+}
+
+TEST_F(WddmTestWithMockGdiDll, givenOverridePatIndexForAllocationsFlagNotMatchingAllocationTypeWhenMapGpuVirtualAddressThenDoNotSetOverridePatIndex) {
+    init();
+    DebugManagerStateRestore restorer;
+
+    debugManager.flags.OverridePatIndex.set(mockPatIndex);
+    debugManager.flags.OverridePatIndexForAllocations.set(1 << static_cast<int32_t>(AllocationType::bufferHostMemory));
+
+    WddmAllocation allocation(0, 1u, AllocationType::buffer, nullptr, 0, MemoryConstants::pageSize, nullptr, MemoryPool::memoryNull, true, 1u);
+    GmmRequirements gmmRequirements{};
+    gmmRequirements.allowLargePages = true;
+    gmmRequirements.preferCompressed = false;
+    allocation.setDefaultGmm(std::make_unique<Gmm>(getGmmHelper(), nullptr, 1, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements));
+    auto status = wddm->createAllocation(&allocation);
+    EXPECT_EQ(STATUS_SUCCESS, status);
+
+    bool ret = wddm->mapGpuVirtualAddress(&allocation);
+    EXPECT_TRUE(ret);
+
+    auto lastCallMapGpuVa = getLastCallMapGpuVaArgFcn();
+    EXPECT_NE(lastCallMapGpuVa->DriverProtection & patIndexMask, mockPatIndex);
+    wddm->destroyAllocation(&allocation, nullptr);
+}
+
+TEST_F(WddmTestWithMockGdiDll, givenUncachedUsageWhenMapGpuVirtualAddressThenDriverProtectionIsSetCorrectly) {
+    init();
+
+    WddmAllocation allocation(0, 1u, AllocationType::unknown, nullptr, 0, MemoryConstants::pageSize, nullptr, MemoryPool::memoryNull, true, 1u);
+    GmmRequirements gmmRequirements{};
+    gmmRequirements.allowLargePages = true;
+    gmmRequirements.preferCompressed = false;
+    auto gmm = std::unique_ptr<Gmm>(new Gmm(getGmmHelper(), nullptr, 1, 0, GMM_RESOURCE_USAGE_OCL_BUFFER_CACHELINE_MISALIGNED, {}, gmmRequirements));
+    auto mockGmmResourceInfo = reinterpret_cast<MockGmmResourceInfo *>(gmm->gmmResourceInfo.get());
+    mockGmmResourceInfo->usageType = GMM_RESOURCE_USAGE_OCL_BUFFER_CACHELINE_MISALIGNED;
+
+    allocation.setDefaultGmm(std::move(gmm));
+    auto status = wddm->createAllocation(&allocation);
+    EXPECT_EQ(STATUS_SUCCESS, status);
+
+    bool ret = wddm->mapGpuVirtualAddress(&allocation);
+    EXPECT_TRUE(ret);
+
+    auto lastCallMapGpuVa = getLastCallMapGpuVaArgFcn();
+    auto &producthelper = wddm->rootDeviceEnvironment.getHelper<ProductHelper>();
+    auto patIndex = producthelper.overridePatIndex(true, lastCallMapGpuVa->DriverProtection, AllocationType::unknown);
+    EXPECT_EQ(patIndex, lastCallMapGpuVa->DriverProtection);
+    wddm->destroyAllocation(&allocation, nullptr);
 }

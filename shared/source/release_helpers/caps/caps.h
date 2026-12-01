@@ -35,6 +35,8 @@ struct Caps {
     uint32_t systolicDotProductOutputTypes = 0u;
     uint32_t systolicDotProductSimdLaneCount = 0u;
 
+    uint64_t additionalDriverProtectionBitsForWSL = 0u;
+
     size_t max3dImageWidthOrHeight = 0u;
     size_t svmCpuAlignment = 0u;
 

@@ -109,6 +109,7 @@ inline void marshall(TOKSTR__ADAPTER_INFO &dst, const _ADAPTER_INFOT &src) {
     dst.SkuTable.FtrAssignedGpuTile.setValue(src.SkuTable.FtrAssignedGpuTile);
     dst.SkuTable.FtrEfficient64BitAddressing.setValue(src.SkuTable.FtrEfficient64BitAddressing);
     dst.SkuTable.FtrHwSemaphore64.setValue(src.SkuTable.FtrHwSemaphore64);
+    dst.SkuTable.FtrAppTransientCaching.setValue(src.SkuTable.FtrAppTransientCaching);
     dst.WaTable.WaAlignIndexBuffer.setValue(src.WaTable.WaAlignIndexBuffer);
     dst.WaTable.WaSendMIFLUSHBeforeVFE.setValue(src.WaTable.WaSendMIFLUSHBeforeVFE);
     dst.WaTable.WaDisablePerCtxtPreemptionGranularityControl.setValue(src.WaTable.WaDisablePerCtxtPreemptionGranularityControl);

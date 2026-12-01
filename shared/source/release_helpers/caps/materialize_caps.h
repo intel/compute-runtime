@@ -37,6 +37,8 @@ namespace NEO {
     NEO_COPY_CAP_FUNC(systolicDotProductOutputTypes)                             \
     NEO_COPY_CAP_FUNC(systolicDotProductSimdLaneCount)                           \
                                                                                  \
+    NEO_COPY_CAP_FUNC(additionalDriverProtectionBitsForWSL)                      \
+                                                                                 \
     NEO_COPY_CAP_FUNC(max3dImageWidthOrHeight)                                   \
     NEO_COPY_CAP_FUNC(svmCpuAlignment)                                           \
                                                                                  \

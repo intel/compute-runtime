@@ -570,6 +570,9 @@ struct Demarshaller<TOK_S_ADAPTER_INFO> {
                             case TOK_FBD_SKU_FEATURE_TABLE__FTR_HW_SEMAPHORE64:
                                 dst.SkuTable.FtrHwSemaphore64 = readTokValue<decltype(dst.SkuTable.FtrHwSemaphore64)>(*tokSkuTable);
                                 break;
+                            case TOK_FBD_SKU_FEATURE_TABLE__FTR_APP_TRANSIENT_CACHING:
+                                dst.SkuTable.FtrAppTransientCaching = readTokValue<decltype(dst.SkuTable.FtrAppTransientCaching)>(*tokSkuTable);
+                                break;
                             };
                             tokSkuTable = tokSkuTable + 1 + tokSkuTable->valueDwordCount;
                         } else {
@@ -2593,6 +2596,9 @@ struct Demarshaller<TOK_S_GMM_RESOURCE_INFO_WIN_STRUCT> {
                                                                 } break;
                                                                 case TOK_FBD_GMM_RESOURCE_FLAG_REC__ANONYMOUS6797____PRE_WDDM2SVM: {
                                                                     dst.GmmResourceInfoCommon.Surf.Flags.Info.__PreWddm2SVM = readTokValue<decltype(dst.GmmResourceInfoCommon.Surf.Flags.Info.__PreWddm2SVM)>(*tokInfo);
+                                                                } break;
+                                                                case TOK_FBD_GMM_RESOURCE_FLAG_REC__ANONYMOUS6797__NOT_COMPRESSED: {
+                                                                    dst.GmmResourceInfoCommon.Surf.Flags.Info.NotCompressed = readTokValue<decltype(dst.GmmResourceInfoCommon.Surf.Flags.Info.NotCompressed)>(*tokInfo);
                                                                 } break;
                                                                 };
                                                                 tokInfo = tokInfo + 1 + tokInfo->valueDwordCount;

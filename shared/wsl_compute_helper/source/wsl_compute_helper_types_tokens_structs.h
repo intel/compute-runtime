@@ -398,7 +398,7 @@ struct TOKSTR__SKU_FEATURE_TABLE {
     TokenVariableLength base;
 
     TOKSTR__SKU_FEATURE_TABLE(uint16_t tokenId, uint32_t elementId = 0)
-        : base(tokenId, elementId, offsetof(TOKSTR__SKU_FEATURE_TABLE, FtrHwSemaphore64) + sizeof(FtrHwSemaphore64) - offsetof(TOKSTR__SKU_FEATURE_TABLE, FtrBlitterRing), (sizeof(*this) - sizeof(base)) / sizeof(uint32_t)) {}
+        : base(tokenId, elementId, offsetof(TOKSTR__SKU_FEATURE_TABLE, FtrAppTransientCaching) + sizeof(FtrAppTransientCaching) - offsetof(TOKSTR__SKU_FEATURE_TABLE, FtrBlitterRing), (sizeof(*this) - sizeof(base)) / sizeof(uint32_t)) {}
 
     TOKSTR__SKU_FEATURE_TABLE()
         : base(TOK_S_SKU_FEATURE_TABLE, 0, sizeof(*this) - sizeof(base)) {}
@@ -625,6 +625,7 @@ struct TOKSTR__SKU_FEATURE_TABLE {
     TokenDword FtrAssignedGpuTile = {TOK_FBD_SKU_FEATURE_TABLE__ANONYMOUS91822__FTR_ASSIGNED_GPU_TILE};                              // Indirect field from anonymous struct
     TokenDword FtrEfficient64BitAddressing = {TOK_FBD_SKU_FEATURE_TABLE__FTR_EFFICIENT64_BIT_ADDRESSING};
     TokenDword FtrHwSemaphore64 = {TOK_FBD_SKU_FEATURE_TABLE__FTR_HW_SEMAPHORE64};
+    TokenDword FtrAppTransientCaching = {TOK_FBD_SKU_FEATURE_TABLE__FTR_APP_TRANSIENT_CACHING};
 };
 static_assert(std::is_standard_layout_v<TOKSTR__SKU_FEATURE_TABLE>, "");
 static_assert(sizeof(TOKSTR__SKU_FEATURE_TABLE) % sizeof(uint32_t) == 0, "");

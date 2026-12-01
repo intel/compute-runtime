@@ -151,6 +151,7 @@ EXPORT bool CCONV structToTokens(TOK structId, TokenHeader *dst, size_t dstSizeI
     case TOK_S_GMM_RESOURCE_INFO_WIN_STRUCT: {
         auto gmmResourceInfo = new (dst) TOKSTR_GmmResourceInfoWinStruct{};
         gmmResourceInfo->GmmResourceInfoCommon.pPrivateData.setValue(mockStrToTokDriverBuildNumber);
+        gmmResourceInfo->GmmResourceInfoCommon.Surf.Flags.Info.NotCompressed.setValue(1u);
         return true;
     } break;
     case TOK_S_GMM_GFX_PARTITIONING: {
@@ -331,6 +332,7 @@ TEST(WslUmKmDataTranslator, whenOpeningExistingHandleThenResourceInfoIsCopiedBas
     UmKmDataTempStorage<GMM_RESOURCE_INFO> gmmResInfoDst(handleSize);
     gmmHandleAllocator->openHandle(gmmResourceInfoHandle, reinterpret_cast<GMM_RESOURCE_INFO *>(gmmResInfoDst.data()), handleSize);
     EXPECT_EQ(mockStrToTokDriverBuildNumber, reinterpret_cast<uint64_t>(reinterpret_cast<GMM_RESOURCE_INFO *>(gmmResInfoDst.data())->GetPrivateData()));
+    EXPECT_EQ(1u, reinterpret_cast<GMM_RESOURCE_INFO *>(gmmResInfoDst.data())->GetResFlags().Info.NotCompressed);
 
     UmKmDataTempStorage<GMM_RESOURCE_INFO> gmmResInfoDst2(handleSize);
     gmmHandleAllocator->openHandle(gmmResourceInfoHandle, reinterpret_cast<GMM_RESOURCE_INFO *>(gmmResInfoDst2.data()), sizeof(TOK_S_GMM_RESOURCE_INFO_WIN_STRUCT) + 4);
