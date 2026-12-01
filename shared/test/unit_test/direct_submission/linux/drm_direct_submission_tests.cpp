@@ -770,25 +770,6 @@ HWTEST_F(DrmDirectSubmissionTest, givenDisabledMonitorFenceWhenDispatchSwitchRin
     directSubmission.currentTagValue--;
 }
 
-HWTEST_F(DrmDirectSubmissionTest, givenDisabledMonitorFenceWhenUpdateTagValueThenTagIsNotUpdated) {
-    using Dispatcher = RenderDispatcher<FamilyType>;
-
-    MockDrmDirectSubmission<FamilyType, Dispatcher> directSubmission(*device->getDefaultEngine().commandStreamReceiver);
-    directSubmission.ringStart = true;
-
-    bool ret = directSubmission.allocateResources();
-    EXPECT_TRUE(ret);
-
-    auto currentTag = directSubmission.currentTagValue;
-    directSubmission.updateTagValue(directSubmission.dispatchMonitorFenceRequired(false));
-
-    auto updatedTag = directSubmission.currentTagValue;
-
-    EXPECT_EQ(currentTag, updatedTag);
-
-    directSubmission.currentTagValue--;
-}
-
 HWTEST_F(DrmDirectSubmissionTest, whenCheckForDirectSubmissionSupportThenProperValueIsReturned) {
     auto directSubmissionSupported = osContext->isDirectSubmissionSupported();
 

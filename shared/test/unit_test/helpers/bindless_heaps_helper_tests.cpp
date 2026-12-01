@@ -816,7 +816,7 @@ TEST_F(BindlessHeapsHelperTests, givenSlotReusedFromPoolWhenMarkingStateDirtyAft
     EXPECT_FALSE(surfaceStateInfo.reusedFromPool);
     EXPECT_TRUE(std::all_of(bindlessHeapHelper->stateCacheDirtyForContext.begin(), bindlessHeapHelper->stateCacheDirtyForContext.end(), [](const auto &dirty) { return dirty.load(); }));
 
-    bindlessHeapHelper->stateCacheDirtyForContext = std::vector<std::atomic<bool>>(4);
+    std::fill(bindlessHeapHelper->stateCacheDirtyForContext.begin(), bindlessHeapHelper->stateCacheDirtyForContext.end(), false);
     bindlessHeapHelper->markStateDirtyAfterReusedSlotWrite(surfaceStateInfo);
     EXPECT_TRUE(std::none_of(bindlessHeapHelper->stateCacheDirtyForContext.begin(), bindlessHeapHelper->stateCacheDirtyForContext.end(), [](const auto &dirty) { return dirty.load(); }));
 }
@@ -834,14 +834,15 @@ TEST_F(BindlessHeapsHelperTests, givenAllocationWithSlotReusedFromPoolWhenMarkin
     EXPECT_FALSE(allocation.getBindlessInfo().reusedFromPool);
     EXPECT_TRUE(std::all_of(bindlessHeapHelper->stateCacheDirtyForContext.begin(), bindlessHeapHelper->stateCacheDirtyForContext.end(), [](const auto &dirty) { return dirty.load(); }));
 
-    bindlessHeapHelper->stateCacheDirtyForContext = std::vector<std::atomic<bool>>(4);
+    std::fill(bindlessHeapHelper->stateCacheDirtyForContext.begin(), bindlessHeapHelper->stateCacheDirtyForContext.end(), false);
     bindlessHeapHelper->markStateDirtyAfterReusedSlotWrite(allocation);
     EXPECT_TRUE(std::none_of(bindlessHeapHelper->stateCacheDirtyForContext.begin(), bindlessHeapHelper->stateCacheDirtyForContext.end(), [](const auto &dirty) { return dirty.load(); }));
 }
 
-TEST_F(BindlessHeapsHelperTests, givenBindlessHelperWhenGettingAndClearingDirtyStateForContextThenCorrectFlagIsReturnedAndCleared) {
+TEST_F(BindlessHeapsHelperTests, givenBindlessHelperWhenGettingClearingAndMarkingDirtyStateForContextsThenFlagsAreUpdatedWithoutOwnership) {
     auto bindlessHeapHelper = std::make_unique<MockBindlesHeapsHelper>(getDevice(), false);
     bindlessHeapHelper->stateCacheDirtyForContext = std::vector<std::atomic<bool>>(4);
+    auto ownershipTaken = bindlessHeapHelper->obtainUniqueOwnershipCalled.load();
 
     EXPECT_FALSE(bindlessHeapHelper->getStateDirtyForContext(1));
     bindlessHeapHelper->stateCacheDirtyForContext.at(3) = true;
@@ -849,17 +850,9 @@ TEST_F(BindlessHeapsHelperTests, givenBindlessHelperWhenGettingAndClearingDirtyS
 
     bindlessHeapHelper->clearStateDirtyForContext(3);
     EXPECT_FALSE(bindlessHeapHelper->getStateDirtyForContext(3));
-}
 
-TEST_F(BindlessHeapsHelperTests, givenBindlessHelperWhenGettingAndClearingDirtyStateForContextThenOwnershipIsNotTaken) {
-    auto bindlessHeapHelper = std::make_unique<MockBindlesHeapsHelper>(getDevice(), false);
-    bindlessHeapHelper->stateCacheDirtyForContext = std::vector<std::atomic<bool>>(4);
-    bindlessHeapHelper->stateCacheDirtyForContext.at(2) = true;
-    auto ownershipTaken = bindlessHeapHelper->obtainUniqueOwnershipCalled.load();
-
-    EXPECT_TRUE(bindlessHeapHelper->getStateDirtyForContext(2));
-    bindlessHeapHelper->clearStateDirtyForContext(2);
-    EXPECT_FALSE(bindlessHeapHelper->getStateDirtyForContext(2));
+    bindlessHeapHelper->markStateDirtyForAllContexts();
+    EXPECT_TRUE(bindlessHeapHelper->getStateDirtyForContext(1));
 
     EXPECT_EQ(ownershipTaken, bindlessHeapHelper->obtainUniqueOwnershipCalled.load());
 }

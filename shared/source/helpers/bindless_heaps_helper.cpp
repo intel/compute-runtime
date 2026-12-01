@@ -50,13 +50,12 @@ using BindlesHeapType = BindlessHeapsHelper::BindlesHeapType;
 
 BindlessHeapsHelper::BindlessHeapsHelper(Device *rootDevice, bool isMultiOsContextCapable) : rootDevice(rootDevice),
                                                                                              memManager(rootDevice->getMemoryManager()),
+                                                                                             stateCacheDirtyForContext(memManager->getRegisteredEngines(rootDevice->getRootDeviceIndex()).size()),
                                                                                              deviceBitfield(rootDevice->getDeviceBitfield()),
                                                                                              surfaceStateSize(rootDevice->getRootDeviceEnvironment().getHelper<GfxCoreHelper>().getRenderSurfaceStateSize(rootDevice->getRootDeviceEnvironment())),
                                                                                              rootDeviceIndex(rootDevice->getRootDeviceIndex()),
+                                                                                             firstContextId(memManager->getFirstContextIdForRootDevice(rootDeviceIndex)),
                                                                                              isMultiOsContextCapable(isMultiOsContextCapable) {
-
-    stateCacheDirtyForContext = std::vector<std::atomic<bool>>(memManager->getRegisteredEngines(rootDeviceIndex).size());
-    firstContextId = memManager->getFirstContextIdForRootDevice(rootDeviceIndex);
 
     if (isReservedMemoryModeAvailable() &&
         !tryReservingMemoryForSpecialSsh(MemoryConstants::pageSize64k, MemoryConstants::pageSize64k)) {
@@ -171,7 +170,6 @@ void BindlessHeapsHelper::clearStateDirtyForContext(uint32_t osContextId) {
 }
 
 void BindlessHeapsHelper::markStateDirtyForAllContexts() {
-    auto lock = this->obtainUniqueOwnership();
     std::fill(stateCacheDirtyForContext.begin(), stateCacheDirtyForContext.end(), true);
 }
 

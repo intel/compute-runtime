@@ -160,7 +160,6 @@ class CommandEncodeStatesSlmTestXe2AndLater : public ::testing::Test {
         }
     }
 
-  private:
     template <typename FamilyType>
     uint32_t encodePreferredSlm(const RootDeviceEnvironment &rootDeviceEnvironment, const NEO::EncodeSlmSizePerSubSliceArgs &slmArgs) {
         using DefaultWalkerType = typename FamilyType::DefaultWalkerType;
@@ -171,6 +170,7 @@ class CommandEncodeStatesSlmTestXe2AndLater : public ::testing::Test {
         return static_cast<uint32_t>(idd.getPreferredSlmAllocationSize());
     }
 
+  private:
     size_t getPreferredSlmValueRangeCount(const NEO::SizeToPreferredSlmValueArray &preferredSlmValueRanges) {
         for (size_t index = 0; index < preferredSlmValueRanges.size(); index++) {
             if (preferredSlmValueRanges[index].upperLimit == std::numeric_limits<uint32_t>::max()) {

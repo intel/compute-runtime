@@ -108,7 +108,7 @@ class BindlessHeapsHelper : NEO::NonCopyableAndNonMovableClass {
     const uint32_t rootDeviceIndex;
     uint32_t allocatePoolIndex = 0;
     uint32_t releasePoolIndex = 0;
-    uint32_t firstContextId = 0;
+    const uint32_t firstContextId;
 
     bool allocateFromReusePool = false;
     bool globalBindlessDsh = false;
