@@ -764,7 +764,8 @@ NTSTATUS Wddm::reserveGpuVirtualAddress(D3DGPU_VIRTUAL_ADDRESS baseAddress,
     reserveGpuVirtualAddress.hPagingQueue = this->pagingQueue;
     reserveGpuVirtualAddress.Size = size;
 
-    NTSTATUS status = getGdi()->reserveGpuVirtualAddress(&reserveGpuVirtualAddress);
+    ReserveGpuVirtualAddressGmm reserveGpuVa = {&reserveGpuVirtualAddress, getGdi()};
+    const auto status = static_cast<NTSTATUS>(rootDeviceEnvironment.getGmmClientContext()->reserveGpuVirtualAddress(&reserveGpuVa));
     *reservedAddress = reserveGpuVirtualAddress.VirtualAddress;
     return status;
 }
@@ -775,12 +776,12 @@ uint64_t Wddm::freeGmmGpuVirtualAddress(Gmm *gmm, D3DGPU_VIRTUAL_ADDRESS gpuPtr,
 }
 
 bool Wddm::freeGpuVirtualAddress(D3DGPU_VIRTUAL_ADDRESS &gpuPtr, uint64_t size) {
-    NTSTATUS status = STATUS_SUCCESS;
     D3DKMT_FREEGPUVIRTUALADDRESS freeGpuva = {};
     freeGpuva.hAdapter = getAdapter();
     freeGpuva.BaseAddress = rootDeviceEnvironment.getGmmHelper()->decanonize(gpuPtr);
     freeGpuva.Size = size;
-    status = getGdi()->freeGpuVirtualAddress(&freeGpuva);
+    FreeReservedGpuVirtualAddressGmm freeReservedGpuVa = {&freeGpuva, getGdi()};
+    const auto status = static_cast<NTSTATUS>(rootDeviceEnvironment.getGmmClientContext()->freeReservedGpuVirtualAddress(&freeReservedGpuVa));
     gpuPtr = static_cast<D3DGPU_VIRTUAL_ADDRESS>(0);
 
     return status == STATUS_SUCCESS;

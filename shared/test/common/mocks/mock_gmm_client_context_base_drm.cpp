@@ -16,6 +16,12 @@ uint64_t MockGmmClientContextBase::freeGpuVirtualAddress(FreeGpuVirtualAddressGm
     freeGpuVirtualAddressCalled++;
     return freeGpuVirtualAddressStatusToReturn;
 }
+uint64_t MockGmmClientContextBase::reserveGpuVirtualAddress(ReserveGpuVirtualAddressGmm *pReserveGpuVa) {
+    return 0;
+}
+uint64_t MockGmmClientContextBase::freeReservedGpuVirtualAddress(FreeReservedGpuVirtualAddressGmm *pFreeReservedGpuVa) {
+    return 0;
+}
 long MockGmmClientContextBase::deallocate2(DeallocateGmm *deallocateGmm) {
     return 0;
 }

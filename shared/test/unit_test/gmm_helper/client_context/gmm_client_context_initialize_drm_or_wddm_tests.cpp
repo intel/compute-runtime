@@ -24,6 +24,16 @@ NTSTATUS __stdcall freeGpuVirtualAddressMock(const D3DKMT_FREEGPUVIRTUALADDRESS 
     passedFreeGpuVirtualAddress = *freeGpuVirtualAddress;
     return STATUS_SUCCESS;
 }
+
+uint32_t reserveGpuVirtualAddressCalled = 0u;
+D3DDDI_RESERVEGPUVIRTUALADDRESS passedReserveGpuVirtualAddress = {};
+constexpr D3DGPU_VIRTUAL_ADDRESS gdiReservedAddress = 0x180000u;
+NTSTATUS __stdcall reserveGpuVirtualAddressMock(D3DDDI_RESERVEGPUVIRTUALADDRESS *reserveGpuVirtualAddress) {
+    reserveGpuVirtualAddressCalled++;
+    passedReserveGpuVirtualAddress = *reserveGpuVirtualAddress;
+    reserveGpuVirtualAddress->VirtualAddress = gdiReservedAddress;
+    return STATUS_SUCCESS;
+}
 } // namespace
 
 TEST(GmmDrmOrWddmClientContextTest, givenExplicitFreeRequiredWhenFreeingGpuVirtualAddressThenGdiFreesIt) {
@@ -51,4 +61,34 @@ TEST(GmmDrmOrWddmClientContextTest, givenExplicitFreeNotRequiredWhenFreeingGpuVi
 
     EXPECT_EQ(static_cast<uint64_t>(STATUS_SUCCESS), clientContext.freeGpuVirtualAddress(&freeGpuVa));
     EXPECT_EQ(0u, freeGpuVirtualAddressCalled);
+}
+
+TEST(GmmDrmOrWddmClientContextTest, whenReservingAndFreeingReservedGpuVirtualAddressThenGdiReservesAndFreesIt) {
+    constexpr D3DKMT_HANDLE adapter = 0x1234;
+    OsEnvironmentWin osEnvironment;
+    osEnvironment.gdi->reserveGpuVirtualAddress = reserveGpuVirtualAddressMock;
+    osEnvironment.gdi->freeGpuVirtualAddress = freeGpuVirtualAddressMock;
+    VariableBackup<uint32_t> reserveGpuVirtualAddressCalledBackup(&reserveGpuVirtualAddressCalled, 0u);
+    VariableBackup<D3DDDI_RESERVEGPUVIRTUALADDRESS> passedReserveGpuVirtualAddressBackup(&passedReserveGpuVirtualAddress);
+    VariableBackup<uint32_t> freeGpuVirtualAddressCalledBackup(&freeGpuVirtualAddressCalled, 0u);
+    VariableBackup<D3DKMT_FREEGPUVIRTUALADDRESS> passedFreeGpuVirtualAddressBackup(&passedFreeGpuVirtualAddress);
+    GmmClientContext clientContext{};
+
+    D3DDDI_RESERVEGPUVIRTUALADDRESS reserveParams = {};
+    reserveParams.MinimumAddress = MemoryConstants::megaByte;
+    reserveParams.Size = MemoryConstants::pageSize64k;
+    ReserveGpuVirtualAddressGmm reserveGpuVa{&reserveParams, osEnvironment.gdi.get()};
+    EXPECT_EQ(static_cast<uint64_t>(STATUS_SUCCESS), clientContext.reserveGpuVirtualAddress(&reserveGpuVa));
+    EXPECT_EQ(1u, reserveGpuVirtualAddressCalled);
+    EXPECT_EQ(MemoryConstants::megaByte, passedReserveGpuVirtualAddress.MinimumAddress);
+    EXPECT_EQ(MemoryConstants::pageSize64k, passedReserveGpuVirtualAddress.Size);
+    EXPECT_EQ(gdiReservedAddress, reserveParams.VirtualAddress);
+
+    const D3DKMT_FREEGPUVIRTUALADDRESS freeParams = {adapter, gdiReservedAddress, MemoryConstants::pageSize64k};
+    FreeReservedGpuVirtualAddressGmm freeReservedGpuVa{&freeParams, osEnvironment.gdi.get()};
+    EXPECT_EQ(static_cast<uint64_t>(STATUS_SUCCESS), clientContext.freeReservedGpuVirtualAddress(&freeReservedGpuVa));
+    EXPECT_EQ(1u, freeGpuVirtualAddressCalled);
+    EXPECT_EQ(adapter, passedFreeGpuVirtualAddress.hAdapter);
+    EXPECT_EQ(gdiReservedAddress, passedFreeGpuVirtualAddress.BaseAddress);
+    EXPECT_EQ(MemoryConstants::pageSize64k, passedFreeGpuVirtualAddress.Size);
 }

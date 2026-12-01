@@ -21,6 +21,8 @@ struct RootDeviceEnvironment;
 class GmmHandleAllocator;
 class MapGpuVirtualAddressGmm;
 class FreeGpuVirtualAddressGmm;
+class ReserveGpuVirtualAddressGmm;
+class FreeReservedGpuVirtualAddressGmm;
 class DeallocateGmm;
 
 class GmmClientContext : public NonCopyableClass {
@@ -40,6 +42,8 @@ class GmmClientContext : public NonCopyableClass {
     MOCKABLE_VIRTUAL long deallocate2(DeallocateGmm *deallocateGmm);
     MOCKABLE_VIRTUAL uint64_t mapGpuVirtualAddress(MapGpuVirtualAddressGmm *pMapGpuVa);
     MOCKABLE_VIRTUAL uint64_t freeGpuVirtualAddress(FreeGpuVirtualAddressGmm *pFreeGpuVa);
+    MOCKABLE_VIRTUAL uint64_t reserveGpuVirtualAddress(ReserveGpuVirtualAddressGmm *pReserveGpuVa);
+    MOCKABLE_VIRTUAL uint64_t freeReservedGpuVirtualAddress(FreeReservedGpuVirtualAddressGmm *pFreeReservedGpuVa);
     GMM_CLIENT_CONTEXT *getHandle() const;
     template <typename T>
     static std::unique_ptr<GmmClientContext> create(const RootDeviceEnvironment &rootDeviceEnvironment) {

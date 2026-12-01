@@ -18,6 +18,7 @@
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/mocks/mock_gfx_partition.h"
+#include "shared/test/common/mocks/mock_gmm_client_context.h"
 #include "shared/test/common/mocks/mock_gmm_resource_info.h"
 #include "shared/test/common/mocks/mock_io_functions.h"
 #include "shared/test/common/mocks/mock_memory_manager.h"
@@ -424,6 +425,24 @@ TEST_F(Wddm20WithMockGdiDllTests, givenReserveCallWhenItIsCalledWithAttemptBaseA
     auto pagingQueue = wddm->getPagingQueue();
     EXPECT_NE(0llu, pagingQueue);
     EXPECT_EQ(pagingQueue, programmedReserved->hPagingQueue);
+}
+
+TEST_F(Wddm20WithMockGdiDllTests, givenGpuVirtualAddressReservationWhenReservingAndFreeingItThenGmmClientContextReservesAndFreesIt) {
+    auto gmmClientContext = static_cast<MockGmmClientContext *>(rootDeviceEnvironment->getGmmClientContext());
+    const auto reserveCalledBefore = gmmClientContext->reserveGpuVirtualAddressCalled;
+    const auto freeReservedCalledBefore = gmmClientContext->freeReservedGpuVirtualAddressCalled;
+    const auto freeCalledBefore = gmmClientContext->freeGpuVirtualAddressCalled;
+
+    D3DGPU_VIRTUAL_ADDRESS reservationAddress = 0u;
+    EXPECT_EQ(STATUS_SUCCESS, wddm->reserveGpuVirtualAddress(0ull, wddm->getGfxPartition().Heap32[0].Base, wddm->getGfxPartition().Heap32[0].Limit,
+                                                             MemoryConstants::pageSize64k, &reservationAddress));
+    EXPECT_EQ(reserveCalledBefore + 1u, gmmClientContext->reserveGpuVirtualAddressCalled);
+    EXPECT_NE(0u, reservationAddress);
+
+    EXPECT_TRUE(wddm->freeGpuVirtualAddress(reservationAddress, MemoryConstants::pageSize64k));
+    EXPECT_EQ(freeReservedCalledBefore + 1u, gmmClientContext->freeReservedGpuVirtualAddressCalled);
+    EXPECT_EQ(freeCalledBefore, gmmClientContext->freeGpuVirtualAddressCalled);
+    EXPECT_EQ(0u, reservationAddress);
 }
 
 TEST_F(Wddm20WithMockGdiDllTests, givenWddmAllocationWhenMappingGpuVaThenUseGmmSize) {

@@ -21,6 +21,20 @@ class MapGpuVirtualAddressGmm {
     Gdi *gdi;
 };
 
+class ReserveGpuVirtualAddressGmm {
+  public:
+    ReserveGpuVirtualAddressGmm(D3DDDI_RESERVEGPUVIRTUALADDRESS *reserveGpuVirtualAddressParams, Gdi *gdi) : reserveGpuVirtualAddressParams(reserveGpuVirtualAddressParams), gdi(gdi) {}
+    D3DDDI_RESERVEGPUVIRTUALADDRESS *reserveGpuVirtualAddressParams;
+    Gdi *gdi;
+};
+
+class FreeReservedGpuVirtualAddressGmm {
+  public:
+    FreeReservedGpuVirtualAddressGmm(const D3DKMT_FREEGPUVIRTUALADDRESS *freeGpuVirtualAddressParams, Gdi *gdi) : freeGpuVirtualAddressParams(freeGpuVirtualAddressParams), gdi(gdi) {}
+    const D3DKMT_FREEGPUVIRTUALADDRESS *freeGpuVirtualAddressParams;
+    Gdi *gdi;
+};
+
 class FreeGpuVirtualAddressGmm {
   public:
     FreeGpuVirtualAddressGmm(D3DKMT_HANDLE hAdapter, D3DGPU_VIRTUAL_ADDRESS baseAddress, D3DGPU_SIZE_T size, GmmResourceInfo *resourceInfoHandle, Gdi *gdi, bool explicitFreeRequired) : hAdapter(hAdapter), baseAddress(baseAddress), size(size), resourceInfoHandle(resourceInfoHandle), gdi(gdi), explicitFreeRequired(explicitFreeRequired) {}
