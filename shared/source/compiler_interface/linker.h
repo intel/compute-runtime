@@ -6,10 +6,11 @@
  */
 
 #pragma once
-#include "shared/source/device_binary_format/elf/elf_decoder.h"
 #include "shared/source/helpers/non_copyable_or_moveable.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
+#include "shared/source/utilities/stackvec.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <optional>
@@ -17,9 +18,18 @@
 #include <string_view>
 #include <type_traits>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace NEO {
+
+class ConstStringRef;
+
+namespace Elf {
+enum ElfIdentifierClass : uint8_t;
+template <ElfIdentifierClass numBits>
+struct Elf;
+} // namespace Elf
 
 inline constexpr std::string_view implicitArgsRelocationSymbolName = "__INTEL_PATCH_CROSS_THREAD_OFFSET_OFF_R0";
 inline constexpr std::string_view surfaceStateSizeRelocationSymbolName = "__INTEL_SURFACE_STATE_SIZE";

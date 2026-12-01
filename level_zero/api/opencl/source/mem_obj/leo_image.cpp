@@ -7,6 +7,7 @@
 
 #include "level_zero/api/opencl/source/mem_obj/leo_image.h"
 
+#include "shared/source/built_ins/built_in_ops_base.h"
 #include "shared/source/helpers/api_specific_config.h"
 #include "shared/source/helpers/compiler_product_helper.h"
 #include "shared/source/helpers/get_info.h"

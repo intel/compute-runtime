@@ -7,13 +7,14 @@
 
 #pragma once
 
-#include "shared/test/common/test_macros/hw_test.h"
+#include "shared/test/common/test_macros/test.h"
 
 #include "opencl/test/unit_test/fixtures/cl_device_fixture.h"
 
 #include <CL/cl_platform.h>
 
 #include <cstdint>
+#include <memory>
 
 namespace NEO {
 class MockContext;

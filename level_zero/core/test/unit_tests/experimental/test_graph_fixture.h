@@ -8,6 +8,7 @@
 #pragma once
 
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
+#include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/core/test/unit_tests/experimental/test_graph.h"
 #include "level_zero/core/test/unit_tests/fixtures/device_fixture.h"

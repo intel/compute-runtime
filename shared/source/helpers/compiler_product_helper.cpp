@@ -7,6 +7,7 @@
 
 #include "shared/source/helpers/compiler_product_helper.h"
 
+#include "shared/source/built_ins/built_in_ops_base.h"
 #include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/kernel/kernel_properties.h"

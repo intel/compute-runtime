@@ -7,8 +7,6 @@
 
 #pragma once
 
-#include "shared/test/common/test_macros/hw_test.h"
-
 #include "level_zero/api/internal/l0_event.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_cmdlist.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_context.h"
@@ -19,6 +17,8 @@
 #include "level_zero/core/test/unit_tests/sources/mutable_cmdlist/mocks/mock_mutable_cmdlist.h"
 #include "level_zero/experimental/source/graph/graph.h"
 #include "level_zero/ze_api.h"
+
+#include "gtest/gtest.h"
 
 #include <vector>
 

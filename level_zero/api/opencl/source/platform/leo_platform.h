@@ -11,18 +11,20 @@
 #include "shared/source/utilities/stackvec.h"
 
 #include "level_zero/api/opencl/source/api/leo_cl_types.h"
-#include "level_zero/api/opencl/source/cl_device/leo_cl_device.h"
 #include "level_zero/api/opencl/source/event/leo_async_events_handler.h"
 #include "level_zero/api/opencl/source/helpers/leo_base_object.h"
 #include "level_zero/api/opencl/source/platform/leo_platform_info.h"
 #include "level_zero/core/source/driver/driver_handle.h"
 
 #include <map>
+#include <memory>
 #include <mutex>
 #include <vector>
 
 namespace NEO {
 namespace LEO {
+
+class ClDevice;
 
 template <>
 struct OpenCLObjectMapper<_cl_platform_id> {
@@ -60,7 +62,7 @@ class Platform : public BaseObject<_cl_platform_id> {
     std::once_flag initializeExtensionsWithVersionOnce;
     std::once_flag oclInitGtpinOnce;
 
-    std::vector<std::unique_ptr<ClDevice>> clDevices{};
+    std::vector<std::unique_ptr<ClDevice>> clDevices;
 
     RootDeviceIndicesContainer rootDeviceIndices{};
     std::map<uint32_t, DeviceBitfield> deviceBitfields{};

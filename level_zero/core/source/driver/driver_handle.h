@@ -22,8 +22,6 @@
 #include <memory>
 #include <mutex>
 #include <string>
-#include <thread>
-#include <unordered_map>
 #include <vector>
 
 static_assert(IsCompliantWithDdiHandlesExt<_ze_driver_handle_t>);
@@ -224,11 +222,6 @@ class DriverHandle : public BaseDriver, public NEO::NonCopyableAndNonMovableClas
     bool enableIpcHandleSharingByDefault = true;
     std::once_flag hostUsmPoolOnceFlag;
     std::once_flag deviceUsmPoolOnceFlag;
-
-    // Error messages per thread, variable initialized / destroyed per thread,
-    // not based on the lifetime of the object of a class.
-    std::unordered_map<std::thread::id, std::string> errorDescs;
-    std::mutex errorDescsMutex;
 
     ze_context_handle_t getDefaultContext() const {
         return defaultContext;

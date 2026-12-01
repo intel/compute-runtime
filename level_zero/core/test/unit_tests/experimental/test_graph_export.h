@@ -8,6 +8,7 @@
 #pragma once
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/mocks/mock_io_functions.h"
+#include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/core/test/unit_tests/experimental/test_graph.h"
 #include "level_zero/core/test/unit_tests/fixtures/device_fixture.h"

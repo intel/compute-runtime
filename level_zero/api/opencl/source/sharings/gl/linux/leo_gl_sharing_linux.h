@@ -9,10 +9,10 @@
 
 #include "shared/source/os_interface/gl_wrapper.h"
 
-#include "level_zero/api/opencl/extensions/public/cl_gl_private_intel.h"
 #include "level_zero/api/opencl/source/sharings/gl/leo_gl_sharing.h"
 #include "level_zero/api/opencl/source/sharings/gl/linux/include/leo_gl_types.h"
 
+#include "CL/cl_gl.h"
 #include "third_party/opengl_headers/GL/mesa_glinterop.h"
 
 #include <EGL/eglext.h>

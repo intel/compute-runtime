@@ -7,6 +7,7 @@
 
 #include "shared/test/common/libult/ult_command_stream_receiver.h"
 #include "shared/test/common/mocks/mock_device.h"
+#include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/api/internal/l0_graph.h"
 #include "level_zero/core/test/unit_tests/experimental/test_graph.h"

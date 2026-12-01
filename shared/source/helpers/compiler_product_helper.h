@@ -7,7 +7,6 @@
 
 #pragma once
 
-#include "shared/source/built_ins/built_in_ops_base.h"
 #include "shared/source/helpers/hw_ip_version.h"
 #include "shared/source/helpers/hw_mapper.h"
 #include "shared/source/utilities/stackvec.h"
@@ -16,8 +15,13 @@
 #include "ocl_igc_interface/code_type.h"
 
 #include <memory>
+#include <string>
 
 namespace NEO {
+
+namespace BuiltIn {
+struct AddressingMode;
+}
 
 class CompilerProductHelper;
 struct HardwareInfo;
