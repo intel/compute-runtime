@@ -41,13 +41,11 @@ namespace NEO {
 // whenever it reported a platform here. The forward* helpers below carry those
 // calls across.
 //
-// EnableLEO overrides the per-platform choice: 0 keeps every product native and
-// never loads the Level Zero backend, 1 forces LEO for every platform.
+// EnableLEO=1 forces LEO for every platform; 0 behaves as the default.
 
 class OsLibrary;
 
 bool isLeoForcedOn();
-bool isLeoForcedOff();
 bool ensureLeoLibraryLoaded();
 std::vector<cl_platform_id> getLeoPlatforms();
 bool isLeoPlatformHandle(cl_platform_id platform);

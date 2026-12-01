@@ -371,11 +371,6 @@ bool isLeoRootDevice(const RootDeviceEnvironment &rootDeviceEnvironment) {
         return false;
     }
 
-    const auto enableLeoFlag = debugManager.flags.EnableLEO.get();
-    if (enableLeoFlag == 0 || enableLeoFlag == 1) {
-        return false;
-    }
-
     return rootDeviceEnvironment.getHardwareInfo()->caps.leoSupported;
 }
 

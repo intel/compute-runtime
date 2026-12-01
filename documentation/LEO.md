@@ -73,8 +73,10 @@ Forwarding is controlled by the `EnableLEO` release variable.
 | Value | Meaning |
 |-------|---------|
 | `-1` | Default -- auto-detect: forwards when the product sets `HardwareInfo::caps.leoSupported`, otherwise OpenCL is serviced natively |
-| `0` | Disabled -- `igdrcl` services the OpenCL API directly (native NEO) and no calls are forwarded to `ze_intel_gpu` |
+| `0` | Same as the default |
 | `1` | Enabled -- OpenCL entry points are forwarded to the Level Zero backend regardless of product support |
+
+`igdrcl` contains no OpenCL-specific code for the products that set `HardwareInfo::caps.leoSupported`, so it always forwards them to `ze_intel_gpu`. It still links their shared code, which it needs to detect them. The products that `cmake/setup_platform_flags.cmake` adds to `SUPPORTED_LEO` are removed from the product lists of the `opencl` directory, so `igdrcl` and its unit tests are built without them, and a core whose products all support LEO is not built into `igdrcl` at all. The `ocloc` unit tests keep every product. A build with only products that support LEO configures no OpenCL unit tests, the `ocloc` ones included.
 
 ### Where to place the debug variables
 

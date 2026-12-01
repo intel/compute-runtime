@@ -43,7 +43,6 @@ TEST(AdditionalExtension, whenCheckIsLEOEnabledWithFlagSetTo1ThenReturnTrue) {
 
     debugManager.flags.EnableLEO.set(1);
     EXPECT_TRUE(isLeoForcedOn());
-    EXPECT_FALSE(isLeoForcedOff());
 
     leoTeardown();
 }
@@ -54,7 +53,6 @@ TEST(AdditionalExtension, whenCheckIsLEOEnabledWithFlagSetTo0ThenReturnFalse) {
     resetL0Library();
 
     debugManager.flags.EnableLEO.set(0);
-    EXPECT_TRUE(isLeoForcedOff());
     EXPECT_FALSE(isLeoForcedOn());
 
     leoTeardown();
@@ -328,15 +326,6 @@ TEST_F(L0LibraryLoadTest, givenDefaultFlagWhenGettingLeoPlatformsThenLibraryIsLo
     EXPECT_EQ(42u, leoPlatforms.size());
 
     OsLibrary::loadFunc = savedLoadFunc;
-}
-
-TEST_F(L0LibraryLoadTest, givenFlagZeroThenLeoIsForcedOffAndNoPlatformsAreReported) {
-    debugManager.flags.EnableLEO.set(0);
-    VariableBackup<decltype(OsLibrary::loadFunc)> loadFuncBackup{&OsLibrary::loadFunc, mockCapturingLoad};
-
-    EXPECT_TRUE(isLeoForcedOff());
-    EXPECT_FALSE(isLeoForcedOn());
-    EXPECT_FALSE(hasLeoPlatforms());
 }
 
 TEST_F(L0LibraryLoadTest, givenLoadedLibraryWhenLeoIsResetThenLibraryIsUnloadedAgain) {

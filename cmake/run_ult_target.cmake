@@ -25,6 +25,11 @@ endif()
 
 math(EXPR skip_shared "${test_mask} & 1" OUTPUT_FORMAT DECIMAL)
 math(EXPR skip_ocl "${test_mask} & 2" OUTPUT_FORMAT DECIMAL)
+string(TOUPPER ${product} product_upper)
+string(REPLACE "," ";" leo_platforms "${ALL_SUPPORTED_LEO_PLATFORMS}")
+if(product_upper IN_LIST leo_platforms)
+  set(skip_ocl 1)
+endif()
 math(EXPR skip_l0 "${test_mask} & 4" OUTPUT_FORMAT DECIMAL)
 
 if(NOT NEO_SKIP_SHARED_UNIT_TESTS)

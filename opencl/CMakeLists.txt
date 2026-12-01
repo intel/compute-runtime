@@ -4,6 +4,8 @@
 # SPDX-License-Identifier: MIT
 #
 
+EXCLUDE_LEO_PLATFORMS()
+
 macro(generate_runtime_lib LIB_NAME MOCKABLE GENERATE_EXEC)
   set(NEO_STATIC_LIB_NAME ${LIB_NAME})
   set(SHARINGS_ENABLE_LIB_NAME "${LIB_NAME}_sharings_enable")

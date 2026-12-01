@@ -1,5 +1,5 @@
 #
-# Copyright (C) 2018-2025 Intel Corporation
+# Copyright (C) 2018-2026 Intel Corporation
 #
 # SPDX-License-Identifier: MIT
 #
@@ -58,12 +58,6 @@ if(SUPPORT_XEHP_AND_LATER)
 endif()
 if(SUPPORT_PVC_AND_LATER)
   list(APPEND RUNTIME_SRCS_HELPERS_BASE ${CMAKE_CURRENT_SOURCE_DIR}/cl_gfx_core_helper_pvc_and_later.inl)
-endif()
-
-if(SUPPORT_XE3P_AND_LATER)
-  list(APPEND RUNTIME_SRCS_HELPERS_BASE
-       ${CMAKE_CURRENT_SOURCE_DIR}/hardware_commands_helper_xe3p_and_later.inl
-  )
 endif()
 
 target_sources(${NEO_STATIC_LIB_NAME} PRIVATE ${RUNTIME_SRCS_HELPERS_BASE})

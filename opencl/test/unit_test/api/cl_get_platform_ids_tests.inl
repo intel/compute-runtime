@@ -396,6 +396,23 @@ TEST_F(ClGetPlatformIDsLeoTest, givenAutoEnableLeoWhenProductSupportsLeoThenPlat
     EXPECT_TRUE(isLeoPlatformHandle(platform));
 }
 
+TEST_F(ClGetPlatformIDsLeoTest, givenLeoForcedOffWhenProductSupportsLeoThenPlatformStillComesFromLevelZeroAndNoNativePlatformIsBuilt) {
+    debugManager.flags.EnableLEO.set(0);
+    ultHwConfig.leoDetectionEnabled = true;
+
+    VariableBackup<bool> leoSupportedBackup{&defaultHwInfo->caps.leoSupported, true};
+
+    cl_platform_id platform = nullptr;
+    cl_uint numPlatforms = 0u;
+    auto retVal = clGetPlatformIDs(1, &platform, &numPlatforms);
+
+    EXPECT_EQ(CL_SUCCESS, retVal);
+    EXPECT_EQ(1u, numPlatforms);
+    EXPECT_EQ(fakeLeoPlatform0, platform);
+    EXPECT_TRUE(platformsImpl->empty());
+    EXPECT_TRUE(isLeoPlatformHandle(platform));
+}
+
 TEST_F(ClGetPlatformIDsLeoTest, givenLeoForcedOnThenAllPlatformsComeFromLevelZeroWithoutNativeInit) {
     debugManager.flags.EnableLEO.set(1);
 
@@ -409,21 +426,7 @@ TEST_F(ClGetPlatformIDsLeoTest, givenLeoForcedOnThenAllPlatformsComeFromLevelZer
     EXPECT_TRUE(platformsImpl->empty());
 }
 
-TEST_F(ClGetPlatformIDsLeoTest, givenLeoForcedOffThenNoLevelZeroPlatformIsReported) {
-    debugManager.flags.EnableLEO.set(0);
-    ultHwConfig.leoDetectionEnabled = true;
-
-    VariableBackup<bool> leoSupportedBackup{&defaultHwInfo->caps.leoSupported, true};
-
-    cl_uint numPlatforms = 0u;
-    auto retVal = clGetPlatformIDs(0, nullptr, &numPlatforms);
-
-    EXPECT_EQ(CL_SUCCESS, retVal);
-    EXPECT_FALSE(platformsImpl->empty());
-}
-
 TEST_F(ClGetPlatformIDsLeoTest, givenTwoLevelZeroPlatformsAndANativeOneThenAllThreeAreMergedInDeviceGroupOrder) {
-    debugManager.flags.EnableLEO.set(0);
     cl_uint numNativePlatforms = 0u;
     ASSERT_EQ(CL_SUCCESS, clGetPlatformIDs(0, nullptr, &numNativePlatforms));
     ASSERT_EQ(1u, numNativePlatforms);

@@ -6,6 +6,8 @@
 
 project(ocloc_tests)
 
+RESTORE_LEO_PLATFORMS()
+
 set(IGDRCL_SRCS_cloc
     ${OCLOC_DIRECTORY}/source/offline_compiler.cpp
     ${OCLOC_DIRECTORY}/source/offline_linker.cpp

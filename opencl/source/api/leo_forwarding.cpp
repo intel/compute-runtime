@@ -22,10 +22,6 @@ bool isLeoForcedOn() {
     return debugManager.flags.EnableLEO.get() == 1;
 }
 
-bool isLeoForcedOff() {
-    return debugManager.flags.EnableLEO.get() == 0;
-}
-
 bool ensureLeoLibraryLoaded() {
     if (!l0ForwardingState) {
         return false;
