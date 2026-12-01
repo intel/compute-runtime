@@ -200,5 +200,55 @@ TEST_F(MemoryIpcHandleErrorPathTest,
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
 }
 
+struct MemoryIpcFabricHandleErrorPathTest : public MemoryIpcHandleErrorPathTest {
+    ze_result_t getFabricIpcHandleWithFailingExport(bool reservedHandleDataExportUnsupported) {
+        static_cast<NEO::MockMemoryManager *>(driverHandle->getMemoryManager())->isReservedHandleDataExportUnsupportedResult = reservedHandleDataExportUnsupported;
+        context->settings.useOpaqueHandle = OpaqueHandlingType::pidfd;
+
+        size_t size = 10;
+        size_t alignment = 1u;
+        void *ptr = nullptr;
+        ze_device_mem_alloc_desc_t deviceDesc = {};
+        EXPECT_EQ(ZE_RESULT_SUCCESS, context->allocDeviceMem(device->toHandle(), &deviceDesc, size, alignment, &ptr));
+        EXPECT_NE(nullptr, ptr);
+
+        NEO::SvmAllocationData *allocData = driverHandle->getSvmAllocsManager()->getSVMAlloc(ptr);
+        EXPECT_NE(nullptr, allocData);
+        if (allocData == nullptr) {
+            return ZE_RESULT_ERROR_UNKNOWN;
+        }
+
+        auto originalAllocation = allocData->gpuAllocations.getDefaultGraphicsAllocation();
+        auto originalRootDeviceIndex = originalAllocation->getRootDeviceIndex();
+        MockFailingGraphicsAllocation mockAllocation(originalRootDeviceIndex, nullptr, size);
+        mockAllocation.setGpuBaseAddress(originalAllocation->getGpuBaseAddress());
+        allocData->gpuAllocations.removeAllocation(originalRootDeviceIndex);
+        allocData->gpuAllocations.addAllocation(&mockAllocation);
+
+        ze_ipc_mem_handle_type_ext_desc_t handleTypeDesc = {};
+        handleTypeDesc.stype = ZE_STRUCTURE_TYPE_IPC_MEM_HANDLE_TYPE_EXT_DESC;
+        handleTypeDesc.typeFlags = ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE;
+
+        ze_ipc_mem_handle_t ipcHandle = {};
+        auto result = context->getIpcMemHandle(ptr, &handleTypeDesc, &ipcHandle);
+        EXPECT_TRUE(mockAllocation.createInternalHandleCalled);
+
+        allocData->gpuAllocations.removeAllocation(originalRootDeviceIndex);
+        allocData->gpuAllocations.addAllocation(originalAllocation);
+        EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
+        return result;
+    }
+};
+
+TEST_F(MemoryIpcFabricHandleErrorPathTest,
+       givenReservedHandleDataExportUnsupportedWhenGettingFabricAccessibleIpcMemHandleFailsThenUnsupportedFeatureIsReturned) {
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, getFabricIpcHandleWithFailingExport(true));
+}
+
+TEST_F(MemoryIpcFabricHandleErrorPathTest,
+       givenReservedHandleDataExportSupportedWhenGettingFabricAccessibleIpcMemHandleFailsThenOutOfHostMemoryIsReturned) {
+    EXPECT_EQ(ZE_RESULT_ERROR_OUT_OF_HOST_MEMORY, getFabricIpcHandleWithFailingExport(false));
+}
+
 } // namespace ult
 } // namespace L0

@@ -206,6 +206,13 @@ TEST(MemoryManagerTest, whenCallingGetImportHandleFromReservedHandleDataThenDefa
     EXPECT_EQ(-1, result);
 }
 
+TEST(MemoryManagerTest, whenCheckingIsReservedHandleDataExportUnsupportedThenDefaultImplementationReturnsFalse) {
+    MockExecutionEnvironment executionEnvironment(defaultHwInfo.get());
+    OsAgnosticMemoryManager memoryManager(executionEnvironment);
+
+    EXPECT_FALSE(memoryManager.isReservedHandleDataExportUnsupported(0u));
+}
+
 TEST(MemoryManagerTest, whenObtainingDmaBufFdThenDefaultImplementationReturnsFailure) {
     MockExecutionEnvironment executionEnvironment(defaultHwInfo.get());
     OsAgnosticMemoryManager memoryManager(executionEnvironment);

@@ -5900,6 +5900,30 @@ TEST(DrmMemoryManagerReservedHandleDataTest, givenAvailableFabricWhenObtainReser
     EXPECT_EQ(456u, mockFabric->lastBoHandle);
 }
 
+TEST(DrmMemoryManagerReservedHandleDataTest, givenFabricNotAvailableWhenCheckingIsReservedHandleDataExportUnsupportedThenTrueIsReturned) {
+    MockExecutionEnvironment executionEnvironment;
+    executionEnvironment.rootDeviceEnvironments[0]->osInterface = std::make_unique<OSInterface>();
+    auto drm = new DrmMock(*executionEnvironment.rootDeviceEnvironments[0]);
+    executionEnvironment.rootDeviceEnvironments[0]->osInterface->setDriverModel(std::unique_ptr<DriverModel>(drm));
+    drm->drmFabric = std::make_unique<DrmFabricStub>();
+
+    TestedDrmMemoryManager memoryManager(executionEnvironment);
+
+    EXPECT_TRUE(memoryManager.isReservedHandleDataExportUnsupported(0u));
+}
+
+TEST(DrmMemoryManagerReservedHandleDataTest, givenAvailableFabricWhenCheckingIsReservedHandleDataExportUnsupportedThenFalseIsReturned) {
+    MockExecutionEnvironment executionEnvironment;
+    executionEnvironment.rootDeviceEnvironments[0]->osInterface = std::make_unique<OSInterface>();
+    auto drm = new DrmMock(*executionEnvironment.rootDeviceEnvironments[0]);
+    executionEnvironment.rootDeviceEnvironments[0]->osInterface->setDriverModel(std::unique_ptr<DriverModel>(drm));
+    drm->drmFabric.reset(new MockDrmFabric());
+
+    TestedDrmMemoryManager memoryManager(executionEnvironment);
+
+    EXPECT_FALSE(memoryManager.isReservedHandleDataExportUnsupported(0u));
+}
+
 TEST(DrmMemoryManagerReservedHandleDataTest, givenNullReservedHandleDataWhenCloseInternalHandleWithReservedDataThenClosesInternalHandleButNotFabricHandle) {
     MockExecutionEnvironment executionEnvironment;
     executionEnvironment.rootDeviceEnvironments[0]->osInterface = std::make_unique<OSInterface>();

@@ -27,6 +27,10 @@ void DrmMemoryManager::closeInternalHandleWithReservedData(uint64_t &handle, uin
     }
 }
 
+bool DrmMemoryManager::isReservedHandleDataExportUnsupported(uint32_t rootDeviceIndex) const {
+    return !getDrm(rootDeviceIndex).getDrmFabric()->isAvailable();
+}
+
 int DrmMemoryManager::getImportHandleFromReservedHandleData(void *reservedHandleData, uint32_t rootDeviceIndex) {
     if (!reservedHandleData) {
         return -1;

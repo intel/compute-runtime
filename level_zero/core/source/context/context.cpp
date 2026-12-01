@@ -1391,6 +1391,11 @@ ze_result_t Context::exportIpcHandle(IpcHandleExportData exportData, NEO::SvmAll
     // and setIPCHandleData stores it in the handle so it can be imported on another OS.
     int ret = exportData.alloc->createInternalHandle(this->driverHandle->getMemoryManager(), exportData.handleId, exportData.handle, exportData.reservedHandleData);
     if (ret < 0) {
+        if (exportData.reservedHandleData && this->driverHandle->getMemoryManager()->isReservedHandleDataExportUnsupported(exportData.alloc->getRootDeviceIndex())) {
+            PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr,
+                         "zeMemGetIpcHandleWithProperties: ZE_RESULT_ERROR_UNSUPPORTED_FEATURE - fabric accessible IPC handle requested but fabric access is not supported\n");
+            return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+        }
         return ZE_RESULT_ERROR_OUT_OF_HOST_MEMORY;
     }
     this->markAllocationIpcExported(exportData.alloc, allocData);

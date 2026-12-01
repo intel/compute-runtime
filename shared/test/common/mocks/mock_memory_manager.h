@@ -88,6 +88,7 @@ class MockMemoryManager : public MemoryManagerCreate<OsAgnosticMemoryManager> {
     }
     ADDMETHOD_NOBASE(registerLocalMemAlloc, AllocationStatus, AllocationStatus::Success, (GraphicsAllocation * allocation, uint32_t rootDeviceIndex));
     ADDMETHOD_NOBASE(obtainDmaBufFd, int, -1, (GraphicsAllocation & graphicsAllocation));
+    ADDMETHOD_CONST_NOBASE(isReservedHandleDataExportUnsupported, bool, false, (uint32_t rootDeviceIndex));
 
     GraphicsAllocation *allocateGraphicsMemory64kb(const AllocationData &allocationData) override;
     void setDeferredDeleter(DeferredDeleter *deleter);
