@@ -1031,6 +1031,7 @@ void CommandList::enableCopyOperationOffload() {
         if (!isInOrderExecutionEnabled()) {
             this->copyOffloadMode = CopyOffloadModes::disabled;
         }
+        this->copyOffloadWriteStreamAllowed = isCopyOffloadWriteEngineAllowed(device->getCopyEngineOrdinal());
         return;
     }
 
@@ -1076,10 +1077,6 @@ void CommandList::enableCopyOperationOffload() {
             writeCopyCsr->releaseQueueOwnership();
         }
     }
-}
-
-void CommandList::enableCopyOffloadWriteStream() {
-    this->copyOffloadWriteStreamAllowed = isRegularDualStreamCopyOffloadOperation(true) && isCopyOffloadWriteEngineAllowed(device->getCopyEngineOrdinal());
 }
 
 bool CommandList::isCopyOffloadCmdQImmediate(const CommandQueue *cmdQ) const {

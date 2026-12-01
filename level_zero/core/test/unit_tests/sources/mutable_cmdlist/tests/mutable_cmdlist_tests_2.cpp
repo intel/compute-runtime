@@ -3033,7 +3033,6 @@ struct MutableCommandListDualStreamCopyOffloadWriteStreamFixture : public Mutabl
 
         this->createCopyOffload = true;
         this->mutableCommandList = createMutableCmdList();
-        this->mutableCommandList->getBase()->enableCopyOffloadWriteStream();
     }
 
     void *allocateHostUsm(size_t size) {

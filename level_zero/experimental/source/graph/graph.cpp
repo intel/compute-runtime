@@ -1961,7 +1961,6 @@ L0::CommandList *ExecutableGraph::allocateAndAddCommandListSubmissionNode(uint32
     newCmdList->disableFlatCapture();
     newCmdList->setIsGraphInstantiationTarget(true);
     newCmdList->setupPatchPreambleEnabled(this->usePatchingPreamble);
-    newCmdList->enableCopyOffloadWriteStream();
     this->myCommandLists.emplace_back(newCmdList);
     return newCmdList;
 }

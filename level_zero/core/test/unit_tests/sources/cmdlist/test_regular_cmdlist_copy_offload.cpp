@@ -1595,52 +1595,41 @@ struct RegularCmdListCopyOffloadWriteStreamTests : public RegularCmdListCopyOffl
         return result;
     }
 
-    template <GFXCORE_FAMILY gfxCoreFamily>
-    DestroyableZeUniquePtr<RegularCmdList<gfxCoreFamily>> createGraphCmdList() {
-        auto cmdList = createRegularCmdList<gfxCoreFamily>(false);
-        cmdList->enableCopyOffloadWriteStream();
-        return cmdList;
-    }
-
     const NEO::EnginesT &getCopyEngines() {
         return device->getNEODevice()->getRegularEngineGroups()[device->getCopyEngineOrdinal()].engines;
     }
 };
 
-HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenCopyOffloadWriteEngineEnabledWhenEnablingWriteStreamThenWriteStreamIsAllowedOnlyAfterEnabling, IsCRI) {
+HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenCopyOffloadWriteEngineEnabledWhenCreatingRegularCmdListThenWriteStreamIsAllowedButNotCreated, IsCRI) {
     auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
 
     EXPECT_EQ(CopyOffloadModes::dualStream, cmdList->copyOffloadMode);
-    EXPECT_FALSE(cmdList->copyOffloadWriteStreamAllowed);
-
-    cmdList->enableCopyOffloadWriteStream();
     EXPECT_TRUE(cmdList->copyOffloadWriteStreamAllowed);
     EXPECT_EQ(nullptr, cmdList->copyOffloadSubCmdLists[DualStreamCopyOffload::copyOffloadWriteIndex]);
     EXPECT_EQ(nullptr, cmdList->getCopyOffloadSubCmdList(DualStreamCopyOffload::copyOffloadWriteIndex));
 }
 
-HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenCopyOffloadWriteEngineDebugKeyNotSetWhenEnablingWriteStreamThenWriteStreamIsAllowed, IsCRI) {
+HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenCopyOffloadWriteEngineDebugKeyNotSetWhenCreatingRegularCmdListThenWriteStreamIsAllowed, IsCRI) {
     NEO::debugManager.flags.CopyOffloadWriteEngine.set(-1);
 
-    auto cmdList = createGraphCmdList<FamilyType::gfxCoreFamily>();
+    auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
 
     EXPECT_EQ(CopyOffloadModes::dualStream, cmdList->copyOffloadMode);
     EXPECT_TRUE(cmdList->copyOffloadWriteStreamAllowed);
 }
 
-HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenCopyOffloadWriteEngineDisabledByDebugKeyWhenEnablingWriteStreamThenWriteStreamIsNotAllowed, IsCRI) {
+HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenCopyOffloadWriteEngineDisabledByDebugKeyWhenCreatingRegularCmdListThenWriteStreamIsNotAllowed, IsCRI) {
     NEO::debugManager.flags.CopyOffloadWriteEngine.set(0);
 
-    auto cmdList = createGraphCmdList<FamilyType::gfxCoreFamily>();
+    auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
 
     EXPECT_EQ(CopyOffloadModes::dualStream, cmdList->copyOffloadMode);
     EXPECT_FALSE(cmdList->copyOffloadWriteStreamAllowed);
 }
 
-HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenOutOfOrderRegularCmdListWhenEnablingWriteStreamThenWriteStreamIsNotAllowed, IsCRI) {
+HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenOutOfOrderRegularCmdListWhenCreatingRegularCmdListThenWriteStreamIsNotAllowed, IsCRI) {
     auto cmdList = makeZeUniquePtr<RegularCmdList<FamilyType::gfxCoreFamily>>();
     ASSERT_EQ(ZE_RESULT_SUCCESS, cmdList->initialize(device, NEO::EngineGroupType::renderCompute, 0));
-    cmdList->enableCopyOffloadWriteStream();
 
     EXPECT_FALSE(cmdList->copyOffloadWriteStreamAllowed);
 }
@@ -1648,7 +1637,7 @@ HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenOutOfOrderRegularCmdLi
 HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenCopyToHostUsmWhenAppendingThenCopyIsRecordedIntoWriteStream, IsCRI) {
     using XY_COPY_BLT = typename std::remove_const<decltype(FamilyType::cmdInitXyCopyBlt)>::type;
 
-    auto cmdList = createGraphCmdList<FamilyType::gfxCoreFamily>();
+    auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
     auto mainStream = cmdList->getCmdContainer().getCommandStream();
     const auto mainStreamOffset = mainStream->getUsed();
     const auto counterAddress = getCounterGpuAddress(*cmdList->inOrderExecInfo);
@@ -1685,7 +1674,7 @@ HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenCopyToHostUsmWhenAppen
 }
 
 HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenCopyToNonUsmHostPtrWhenAppendingThenCopyIsRecordedIntoWriteStream, IsCRI) {
-    auto cmdList = createGraphCmdList<FamilyType::gfxCoreFamily>();
+    auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
 
     std::vector<uint8_t> hostBuffer(copySize);
     CmdListMemoryCopyParams copyParams = {};
@@ -1699,7 +1688,7 @@ HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenCopyToNonUsmHostPtrWhe
 }
 
 HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenCopyToDeviceUsmWhenAppendingThenCopyIsRecordedIntoReadStream, IsCRI) {
-    auto cmdList = createGraphCmdList<FamilyType::gfxCoreFamily>();
+    auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
 
     ASSERT_EQ(ZE_RESULT_SUCCESS, appendCopy(*cmdList, nullptr));
     CmdListMemoryCopyParams copyParams = {};
@@ -1714,7 +1703,7 @@ HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenCopyToDeviceUsmWhenApp
 HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenCopyRegionToHostUsmWhenAppendingThenCopyIsRecordedIntoWriteStream, IsCRI) {
     using XY_COPY_BLT = typename std::remove_const<decltype(FamilyType::cmdInitXyCopyBlt)>::type;
 
-    auto cmdList = createGraphCmdList<FamilyType::gfxCoreFamily>();
+    auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
 
     const uint32_t width = 16;
     const uint32_t height = static_cast<uint32_t>(copySize) / width;
@@ -1732,7 +1721,7 @@ HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenCopyRegionToHostUsmWhe
 }
 
 HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenWriteStreamNotAllowedWhenAppendingCopyToHostUsmThenCopyIsRecordedIntoReadStream, IsCRI) {
-    auto cmdList = createGraphCmdList<FamilyType::gfxCoreFamily>();
+    auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
     cmdList->copyOffloadWriteStreamAllowed = false;
 
     ASSERT_EQ(ZE_RESULT_SUCCESS, appendWriteCopy(*cmdList, nullptr));
@@ -1742,7 +1731,7 @@ HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenWriteStreamNotAllowedW
 }
 
 HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenExplicitAllocationsToHostWhenAppendingCopyThenCopyIsRecordedIntoWriteStream, IsCRI) {
-    auto cmdList = createGraphCmdList<FamilyType::gfxCoreFamily>();
+    auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
 
     auto dst = allocHostUsm();
     auto src = allocDeviceUsm();
@@ -1759,7 +1748,7 @@ HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenExplicitAllocationsToH
 }
 
 HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenExplicitAllocationsToDeviceWhenAppendingCopyThenCopyIsRecordedIntoReadStream, IsCRI) {
-    auto cmdList = createGraphCmdList<FamilyType::gfxCoreFamily>();
+    auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
 
     auto dst = allocDeviceUsm();
     auto src = allocHostUsm();
@@ -1776,7 +1765,7 @@ HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenExplicitAllocationsToD
 }
 
 HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenReadAndWriteCopiesWhenAppendingThenEachCopyWaitsForCounterSignaledByPreviousCopy, IsCRI) {
-    auto cmdList = createGraphCmdList<FamilyType::gfxCoreFamily>();
+    auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
     const auto counterAddress = getCounterGpuAddress(*cmdList->inOrderExecInfo);
     const auto incrementValue = cmdList->getInOrderIncrementValue();
 
@@ -1800,7 +1789,7 @@ HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenReadAndWriteCopiesWhen
 HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenDuplicatedCounterStorageWhenRecordingReadAndWriteCopiesThenEachStreamSignalsItsOwnHostCounterSlot, IsCRI) {
     using MI_STORE_DATA_IMM = typename FamilyType::MI_STORE_DATA_IMM;
 
-    auto cmdList = createGraphCmdList<FamilyType::gfxCoreFamily>();
+    auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
     auto &inOrderExecInfo = cmdList->inOrderExecInfo;
     ASSERT_TRUE(inOrderExecInfo->isHostStorageDuplicated());
 
@@ -1855,7 +1844,7 @@ HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenDuplicatedCounterStora
 }
 
 HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenWriteCopyAsLastOperationWhenClosingThenComputeStreamWaitsForCompletionAndBothStreamsAreClosed, IsCRI) {
-    auto cmdList = createGraphCmdList<FamilyType::gfxCoreFamily>();
+    auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
     auto mainStream = cmdList->getCmdContainer().getCommandStream();
     const auto counterAddress = getCounterGpuAddress(*cmdList->inOrderExecInfo);
 
@@ -1881,7 +1870,7 @@ HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenWriteCopyAsLastOperati
 }
 
 HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenRecordedWriteStreamWhenResettingCmdListThenWriteStreamIsReset, IsCRI) {
-    auto cmdList = createGraphCmdList<FamilyType::gfxCoreFamily>();
+    auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
     ASSERT_EQ(ZE_RESULT_SUCCESS, appendWriteCopy(*cmdList, nullptr));
     ASSERT_EQ(ZE_RESULT_SUCCESS, cmdList->close());
 
@@ -1905,7 +1894,7 @@ HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenEventWithKmdWaitSignal
     events[0]->enableKmdWaitMode();
     events[1]->enableKmdWaitMode();
 
-    auto cmdList = createGraphCmdList<FamilyType::gfxCoreFamily>();
+    auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
     ASSERT_EQ(ZE_RESULT_SUCCESS, appendWriteCopy(*cmdList, events[0]->toHandle()));
     ASSERT_EQ(ZE_RESULT_SUCCESS, appendCopy(*cmdList, events[1]->toHandle()));
     ASSERT_EQ(ZE_RESULT_SUCCESS, cmdList->close());
@@ -1934,7 +1923,7 @@ HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenWriteStreamWhenExecuti
     const auto &copyEngines = getCopyEngines();
     ASSERT_LE(2u, copyEngines.size());
 
-    auto cmdList = createGraphCmdList<FamilyType::gfxCoreFamily>();
+    auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
     ASSERT_EQ(ZE_RESULT_SUCCESS, appendCopy(*cmdList, nullptr));
     ASSERT_EQ(ZE_RESULT_SUCCESS, appendWriteCopy(*cmdList, nullptr));
     ASSERT_EQ(ZE_RESULT_SUCCESS, cmdList->close());
@@ -1964,7 +1953,7 @@ HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenWriteStreamWhenExecuti
 }
 
 HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenOnlyWriteStreamWhenExecutingCmdListThenReadQueueIsCreatedWithoutSubmission, IsCRI) {
-    auto cmdList = createGraphCmdList<FamilyType::gfxCoreFamily>();
+    auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
     ASSERT_EQ(ZE_RESULT_SUCCESS, appendWriteCopy(*cmdList, nullptr));
     ASSERT_EQ(ZE_RESULT_SUCCESS, cmdList->close());
 
@@ -1980,7 +1969,7 @@ HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenOnlyWriteStreamWhenExe
 }
 
 HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenOnlyReadStreamWhenExecutingCmdListThenWriteQueueIsNotCreated, IsCRI) {
-    auto cmdList = createGraphCmdList<FamilyType::gfxCoreFamily>();
+    auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
     ASSERT_EQ(ZE_RESULT_SUCCESS, appendCopy(*cmdList, nullptr));
     ASSERT_EQ(ZE_RESULT_SUCCESS, cmdList->close());
 
@@ -1992,7 +1981,7 @@ HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenOnlyReadStreamWhenExec
     EXPECT_NE(nullptr, cmdQueue->copyOffloadQueues[DualStreamCopyOffload::copyOffloadReadIndex]);
     EXPECT_EQ(nullptr, cmdQueue->copyOffloadQueues[DualStreamCopyOffload::copyOffloadWriteIndex]);
 
-    auto writeCmdList = createGraphCmdList<FamilyType::gfxCoreFamily>();
+    auto writeCmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
     ASSERT_EQ(ZE_RESULT_SUCCESS, appendWriteCopy(*writeCmdList, nullptr));
     ASSERT_EQ(ZE_RESULT_SUCCESS, writeCmdList->close());
     auto writeCmdListHandle = writeCmdList->toHandle();
@@ -2010,7 +1999,7 @@ HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenCopyCsrNotAvailableWhe
 }
 
 HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenNoCopyQueuesWhenDispatchingCmdListWithWriteStreamThenBothQueuesAreCreated, IsCRI) {
-    auto cmdList = createGraphCmdList<FamilyType::gfxCoreFamily>();
+    auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
     ASSERT_EQ(ZE_RESULT_SUCCESS, appendWriteCopy(*cmdList, nullptr));
     ASSERT_EQ(ZE_RESULT_SUCCESS, cmdList->close());
 
@@ -2032,7 +2021,7 @@ HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenNoCopyQueuesWhenDispat
 }
 
 HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenNoWriteQueueWhenDispatchingCmdListWithWriteStreamAndWriteQueueCreationFailsThenErrorIsReturned, IsCRI) {
-    auto cmdList = createGraphCmdList<FamilyType::gfxCoreFamily>();
+    auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
     ASSERT_EQ(ZE_RESULT_SUCCESS, appendWriteCopy(*cmdList, nullptr));
     ASSERT_EQ(ZE_RESULT_SUCCESS, cmdList->close());
 
@@ -2047,7 +2036,7 @@ HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenNoWriteQueueWhenDispat
 }
 
 HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenReadStreamSubmissionFailureWhenDispatchingCmdListThenWriteStreamIsNotSubmitted, IsCRI) {
-    auto cmdList = createGraphCmdList<FamilyType::gfxCoreFamily>();
+    auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
     ASSERT_EQ(ZE_RESULT_SUCCESS, appendCopy(*cmdList, nullptr));
     ASSERT_EQ(ZE_RESULT_SUCCESS, appendWriteCopy(*cmdList, nullptr));
     ASSERT_EQ(ZE_RESULT_SUCCESS, cmdList->close());
@@ -2068,7 +2057,7 @@ HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenReadStreamSubmissionFa
 }
 
 HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenSubmittedWriteStreamWhenDestroyingComputeQueueThenWaitForWriteQueueTaskCount, IsCRI) {
-    auto cmdList = createGraphCmdList<FamilyType::gfxCoreFamily>();
+    auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
     ASSERT_EQ(ZE_RESULT_SUCCESS, appendWriteCopy(*cmdList, nullptr));
     ASSERT_EQ(ZE_RESULT_SUCCESS, cmdList->close());
 
@@ -2090,7 +2079,7 @@ HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenSubmittedWriteStreamWh
 }
 
 HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenWriteQueueWhenDownloadingAllocationsThenAllocationsAreDownloadedOnWriteQueueCsr, IsCRI) {
-    auto cmdList = createGraphCmdList<FamilyType::gfxCoreFamily>();
+    auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
     ASSERT_EQ(ZE_RESULT_SUCCESS, appendWriteCopy(*cmdList, nullptr));
     ASSERT_EQ(ZE_RESULT_SUCCESS, cmdList->close());
 
@@ -2116,7 +2105,7 @@ HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenWriteQueueWhenDownload
 HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenPatchPreambleAndOnlyWriteStreamWhenExecutingCmdListThenQueueAcquiresPatchPreambleCounterAndWriteStreamWaitsForIt, IsCRI) {
     NEO::debugManager.flags.InOrderDuplicatedCounterStorageEnabled.set(0);
 
-    auto cmdList = createGraphCmdList<FamilyType::gfxCoreFamily>();
+    auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
     ASSERT_EQ(ZE_RESULT_SUCCESS, appendWriteCopy(*cmdList, nullptr));
     ASSERT_EQ(ZE_RESULT_SUCCESS, cmdList->close());
 
@@ -2141,7 +2130,7 @@ HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenPatchPreambleAndOnlyWr
 HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenPatchPreambleAndHostCounterSlotsWhenExecutingCmdListThenAllHostCounterSlotsAreCleared, IsCRI) {
     using MI_STORE_DATA_IMM = typename FamilyType::MI_STORE_DATA_IMM;
 
-    auto cmdList = createGraphCmdList<FamilyType::gfxCoreFamily>();
+    auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
     auto &inOrderExecInfo = cmdList->inOrderExecInfo;
     ASSERT_TRUE(inOrderExecInfo->isHostStorageDuplicated());
 
@@ -2182,11 +2171,10 @@ struct RegularCmdListCopyOffloadWriteStreamSingleCopyEngineTests : public Regula
     }
 };
 
-HWTEST2_F(RegularCmdListCopyOffloadWriteStreamSingleCopyEngineTests, givenSingleCopyEngineInCopyEngineGroupWhenEnablingWriteStreamThenWriteStreamIsNotAllowed, IsCRI) {
+HWTEST2_F(RegularCmdListCopyOffloadWriteStreamSingleCopyEngineTests, givenSingleCopyEngineInCopyEngineGroupWhenCreatingRegularCmdListThenWriteStreamIsNotAllowed, IsCRI) {
     ASSERT_EQ(1u, device->getNEODevice()->getRegularEngineGroups()[device->getCopyEngineOrdinal()].engines.size());
 
     auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
-    cmdList->enableCopyOffloadWriteStream();
 
     EXPECT_EQ(CopyOffloadModes::dualStream, cmdList->copyOffloadMode);
     EXPECT_FALSE(cmdList->copyOffloadWriteStreamAllowed);

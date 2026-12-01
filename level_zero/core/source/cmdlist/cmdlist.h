@@ -735,7 +735,6 @@ struct CommandList : _ze_command_list_handle_t {
     void enableSynchronizedDispatch(NEO::SynchronizedDispatchMode mode);
     NEO::SynchronizedDispatchMode getSynchronizedDispatchMode() const { return synchronizedDispatchMode; }
     void enableCopyOperationOffload();
-    void enableCopyOffloadWriteStream();
     ze_command_queue_priority_t getImmediateQueuePriority() const { return immediateQueuePriority; }
     bool isCopyOffloadCmdQImmediate(const CommandQueue *cmdQ) const;
     void setInterruptEventsCsr(NEO::CommandStreamReceiver &csr);
