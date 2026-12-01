@@ -8260,6 +8260,36 @@ TEST_F(MemoryTest, givenDeviceMemoryAndFailedLockWhenCallingMapDeviceMemToHostTh
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
 }
 
+TEST_F(MemoryTest, givenDeviceMemoryNotCoherentForCpuMappingWhenCallingMapDeviceMemToHostThenReturnIncompatibleResourceAndDoNotLock) {
+    size_t size = 10u;
+    size_t alignment = 1u;
+    void *ptr = nullptr;
+
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    ze_result_t result = context->allocDeviceMem(device->toHandle(),
+                                                 &deviceDesc,
+                                                 size, alignment, &ptr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_NE(nullptr, ptr);
+    auto mockMemoryManager = static_cast<MockMemoryManager *>(device->getDriverHandle()->getMemoryManager());
+    mockMemoryManager->cpuMappingCoherent = false;
+    auto lockCalls = mockMemoryManager->lockResourceCalled;
+
+    void *cpuPtr = nullptr;
+    result = context->mapDeviceMemToHost(ptr, &cpuPtr, nullptr);
+    EXPECT_EQ(ZE_RESULT_ERROR_INCOMPATIBLE_RESOURCE, result);
+    EXPECT_EQ(nullptr, cpuPtr);
+    EXPECT_EQ(lockCalls, mockMemoryManager->lockResourceCalled);
+
+    mockMemoryManager->cpuMappingCoherent = true;
+    result = context->mapDeviceMemToHost(ptr, &cpuPtr, nullptr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_NE(nullptr, cpuPtr);
+
+    result = context->freeMem(ptr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+}
+
 TEST_F(MemoryTest, givenNoCompressionHintWhenAllocatingDeviceMemThenDeviceBufferIsNotMadeLockable) {
     ze_device_mem_alloc_desc_t deviceDesc = {};
 

@@ -2231,7 +2231,7 @@ ze_result_t Context::mapDeviceMemToHost(const void *ptr, void **pptr, void *pNex
     }
 
     auto gpuAllocation = allocData->gpuAllocations.getDefaultGraphicsAllocation();
-    if (gpuAllocation->isCompressionEnabled()) {
+    if (gpuAllocation->isCompressionEnabled() || !this->driverHandle->memoryManager->isCpuMappingCoherent(*gpuAllocation)) {
         return ZE_RESULT_ERROR_INCOMPATIBLE_RESOURCE;
     }
 

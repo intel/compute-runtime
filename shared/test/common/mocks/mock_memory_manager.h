@@ -131,6 +131,8 @@ class MockMemoryManager : public MemoryManagerCreate<OsAgnosticMemoryManager> {
 
     void unlockResourceImpl(GraphicsAllocation &gfxAllocation) override;
 
+    bool isCpuMappingCoherent(const GraphicsAllocation &graphicsAllocation) const override { return cpuMappingCoherent; }
+
     bool allocInUse(GraphicsAllocation &graphicsAllocation) override;
 
     void waitForEnginesCompletion(GraphicsAllocation &graphicsAllocation) override;
@@ -283,6 +285,7 @@ class MockMemoryManager : public MemoryManagerCreate<OsAgnosticMemoryManager> {
     bool failAllocateSystemMemory = false;
     bool failAllocate32Bit = false;
     bool failLockResource = false;
+    bool cpuMappingCoherent = true;
     bool failSetMemAdvise = false;
     bool failSetAtomicAccess = false;
     bool failSetSharedSystemMemAdvise = false;

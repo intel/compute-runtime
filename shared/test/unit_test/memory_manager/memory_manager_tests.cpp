@@ -99,6 +99,14 @@ TEST(MemoryManagerTest, givenNameWhenCreatingAllocationFromSharedNameThenNullptr
     EXPECT_EQ(MemoryManager::AllocationStatus::InvalidName, status);
 }
 
+TEST(MemoryManagerTest, givenOsAgnosticMemoryManagerWhenCheckingIfCpuMappingIsCoherentThenTrueIsReturned) {
+    MockExecutionEnvironment executionEnvironment(defaultHwInfo.get());
+    OsAgnosticMemoryManager memoryManager(executionEnvironment);
+    MockGraphicsAllocation allocation{nullptr, MemoryConstants::pageSize};
+
+    EXPECT_TRUE(memoryManager.isCpuMappingCoherent(allocation));
+}
+
 TEST(MemoryManagerTest, givenMemAdviseFlagsWhenCallingSetMemAdviseThenFlagsAreStoredOnAllocation) {
     MockExecutionEnvironment executionEnvironment(defaultHwInfo.get());
     OsAgnosticMemoryManager memoryManager(executionEnvironment);

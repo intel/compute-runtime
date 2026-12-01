@@ -2737,6 +2737,82 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenAllocateMemoryByKMDWhenPreferCompr
     memoryManager->freeGraphicsMemory(allocation);
 }
 
+HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenLockableBufferWhenAllocatingMemoryByKmdThenSystemMemoryPatIsUsedOnlyWithL3FlushAfterPostSyncSupport) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.EnableLocalMemory.set(0);
+    debugManager.flags.EnableOverrideToPat19ForSystemMemory.set(1);
+
+    mock->ioctlHelper.reset(new MockIoctlHelper(*mock));
+    mock->queryMemoryInfo();
+    mock->vmBindPatIndexProgrammingSupported = true;
+
+    auto &rootDeviceEnvironment = *executionEnvironment->rootDeviceEnvironments[rootDeviceIndex];
+    std::unique_ptr<ProductHelper> productHelper = std::make_unique<MockProductHelper>();
+    auto mockProductHelper = static_cast<MockProductHelper *>(productHelper.get());
+    std::swap(rootDeviceEnvironment.productHelper, productHelper);
+    if (debugManager.flags.UseGemCreateExtInAllocateMemoryByKMD.get() == 0 ||
+        !mockProductHelper->useGemCreateExtInAllocateMemoryByKMD()) {
+        mock->ioctlExpected.gemCreate = 5;
+    } else {
+        mock->ioctlExpected.gemCreateExt = 5;
+    }
+    mock->ioctlExpected.gemWait = 5;
+    mock->ioctlExpected.gemClose = 5;
+
+    allocationData.size = MemoryConstants::pageSize;
+    allocationData.type = AllocationType::buffer;
+    for (const bool l3FlushAfterPostSyncSupported : {false, true}) {
+        for (const bool lockable : {false, true}) {
+            mockProductHelper->isL3FlushAfterPostSyncSupportedResult = l3FlushAfterPostSyncSupported;
+            allocationData.storageInfo.isLockable = lockable;
+
+            auto allocation = memoryManager->allocateMemoryByKMD(allocationData);
+            ASSERT_NE(nullptr, allocation);
+
+            const bool systemMemoryPat = l3FlushAfterPostSyncSupported && lockable;
+            EXPECT_EQ(systemMemoryPat, GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER == allocation->getDefaultGmm()->getResourceUsageType());
+            EXPECT_EQ(systemMemoryPat, 19u == static_cast<DrmAllocation *>(allocation)->getBO()->peekPatIndex());
+            memoryManager->freeGraphicsMemory(allocation);
+        }
+    }
+
+    debugManager.flags.ForceUncachedGmmUsageType.set(1llu << (static_cast<int64_t>(AllocationType::buffer) - 1));
+    auto allocation = memoryManager->allocateMemoryByKMD(allocationData);
+    ASSERT_NE(nullptr, allocation);
+    EXPECT_TRUE(CacheSettingsHelper::isUncachedType(allocation->getDefaultGmm()->getResourceUsageType()));
+    EXPECT_NE(19u, static_cast<DrmAllocation *>(allocation)->getBO()->peekPatIndex());
+    memoryManager->freeGraphicsMemory(allocation);
+
+    std::swap(rootDeviceEnvironment.productHelper, productHelper);
+}
+
+struct CoherentPat19ProductHelper : MockProductHelper {
+    std::optional<bool> isCoherentAllocation(uint64_t patIndex) const override { return patIndex == 19u; }
+};
+
+HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenL3FlushAfterPostSyncSupportWhenCheckingIfCpuMappingIsCoherentThenPatIndexOfBufferObjectDecides) {
+    auto &rootDeviceEnvironment = *executionEnvironment->rootDeviceEnvironments[rootDeviceIndex];
+    std::unique_ptr<ProductHelper> productHelper = std::make_unique<CoherentPat19ProductHelper>();
+    auto mockProductHelper = static_cast<CoherentPat19ProductHelper *>(productHelper.get());
+    std::swap(rootDeviceEnvironment.productHelper, productHelper);
+
+    BufferObject bo(rootDeviceIndex, mock, 0, 1, 0, 1);
+    DrmAllocation drmAllocation(rootDeviceIndex, 1u, AllocationType::buffer, &bo, nullptr, 0u, static_cast<osHandle>(0u), MemoryPool::systemCpuInaccessible);
+
+    mockProductHelper->isL3FlushAfterPostSyncSupportedResult = false;
+    EXPECT_TRUE(memoryManager->isCpuMappingCoherent(drmAllocation));
+
+    mockProductHelper->isL3FlushAfterPostSyncSupportedResult = true;
+    EXPECT_FALSE(memoryManager->isCpuMappingCoherent(drmAllocation));
+    bo.setPatIndex(19u);
+    EXPECT_TRUE(memoryManager->isCpuMappingCoherent(drmAllocation));
+
+    DrmAllocation allocationWithoutBo(rootDeviceIndex, 1u, AllocationType::buffer, nullptr, nullptr, 0u, static_cast<osHandle>(0u), MemoryPool::systemCpuInaccessible);
+    EXPECT_FALSE(memoryManager->isCpuMappingCoherent(allocationWithoutBo));
+
+    std::swap(rootDeviceEnvironment.productHelper, productHelper);
+}
+
 HWTEST_TEMPLATED_F(DrmMemoryManagerTest, GivenSizeAndAlignmentWhenAskedToCreateGraphicsAllocationThenValidAllocationIsReturnedAndMemoryIsAligned) {
     mock->ioctlHelper.reset(new MockIoctlHelper(*mock));
     mock->queryMemoryInfo();
