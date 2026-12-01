@@ -249,6 +249,111 @@ TEST_F(ClSvmAllocTest, givenUseHostPtrPropertyWhenClSharedMemAllocIntelFailsThen
     alignedFree(hostStorage);
 }
 
+struct ClGetMemAllocInfoTest : public ClSvmAllocTest {
+    void SetUp() override {
+        ClSvmAllocTest::SetUp();
+        cl_int retVal = CL_SUCCESS;
+        hostPtr = clHostMemAllocINTEL(getContext(), nullptr, validSize, 0, &retVal);
+        ASSERT_EQ(CL_SUCCESS, retVal);
+        devicePtr = clDeviceMemAllocINTEL(getContext(), clDevice, nullptr, validSize, 0, &retVal);
+        ASSERT_EQ(CL_SUCCESS, retVal);
+        sharedPtr = clSharedMemAllocINTEL(getContext(), clDevice, nullptr, validSize, 0, &retVal);
+        ASSERT_EQ(CL_SUCCESS, retVal);
+    }
+
+    void TearDown() override {
+        for (auto ptr : {hostPtr, devicePtr, sharedPtr}) {
+            if (ptr) {
+                clMemBlockingFreeINTEL(getContext(), ptr);
+            }
+        }
+        ClSvmAllocTest::TearDown();
+    }
+
+    template <typename T>
+    T queryAllocInfo(const void *ptr, cl_mem_info_intel paramName) {
+        T value{};
+        size_t sizeRet = 0u;
+        EXPECT_EQ(CL_SUCCESS, clGetMemAllocInfoINTEL(getContext(), ptr, paramName, sizeof(value), &value, &sizeRet));
+        EXPECT_EQ(sizeof(T), sizeRet);
+        return value;
+    }
+
+    void *hostPtr = nullptr;
+    void *devicePtr = nullptr;
+    void *sharedPtr = nullptr;
+};
+
+TEST_F(ClGetMemAllocInfoTest, givenUsmAllocationsWhenQueryingAllocTypeThenTypeOfTheAllocatingApiIsReturned) {
+    EXPECT_EQ(CL_MEM_TYPE_HOST_INTEL, queryAllocInfo<cl_int>(hostPtr, CL_MEM_ALLOC_TYPE_INTEL));
+    EXPECT_EQ(CL_MEM_TYPE_DEVICE_INTEL, queryAllocInfo<cl_int>(devicePtr, CL_MEM_ALLOC_TYPE_INTEL));
+    EXPECT_EQ(CL_MEM_TYPE_SHARED_INTEL, queryAllocInfo<cl_int>(sharedPtr, CL_MEM_ALLOC_TYPE_INTEL));
+}
+
+TEST_F(ClGetMemAllocInfoTest, givenPointerInsideUsmAllocationWhenQueryingBasePtrAndSizeThenAllocationStartAndSizeAreReturned) {
+    for (auto ptr : {hostPtr, devicePtr, sharedPtr}) {
+        auto interiorPtr = ptrOffset(ptr, validSize / 2);
+        EXPECT_EQ(ptr, queryAllocInfo<void *>(interiorPtr, CL_MEM_ALLOC_BASE_PTR_INTEL));
+        EXPECT_EQ(validSize, queryAllocInfo<size_t>(interiorPtr, CL_MEM_ALLOC_SIZE_INTEL));
+    }
+}
+
+TEST_F(ClGetMemAllocInfoTest, givenUsmAllocationsWhenQueryingAllocDeviceThenDeviceAllocationsReportTheirDeviceAndHostAllocationsReportNull) {
+    const cl_device_id expectedDevice = clDevice;
+    EXPECT_EQ(expectedDevice, queryAllocInfo<cl_device_id>(devicePtr, CL_MEM_ALLOC_DEVICE_INTEL));
+    EXPECT_EQ(expectedDevice, queryAllocInfo<cl_device_id>(sharedPtr, CL_MEM_ALLOC_DEVICE_INTEL));
+    EXPECT_EQ(nullptr, queryAllocInfo<cl_device_id>(hostPtr, CL_MEM_ALLOC_DEVICE_INTEL));
+}
+
+TEST_F(ClGetMemAllocInfoTest, givenNonUsmPointerWhenQueryingAllocInfoThenUnknownTypeNullBaseZeroSizeNullDeviceAndNoFlagsAreReturned) {
+    uint64_t hostVariable = 0u;
+    for (const void *ptr : {static_cast<const void *>(&hostVariable), static_cast<const void *>(nullptr)}) {
+        EXPECT_EQ(CL_MEM_TYPE_UNKNOWN_INTEL, queryAllocInfo<cl_int>(ptr, CL_MEM_ALLOC_TYPE_INTEL));
+        EXPECT_EQ(nullptr, queryAllocInfo<void *>(ptr, CL_MEM_ALLOC_BASE_PTR_INTEL));
+        EXPECT_EQ(0u, queryAllocInfo<size_t>(ptr, CL_MEM_ALLOC_SIZE_INTEL));
+        EXPECT_EQ(nullptr, queryAllocInfo<cl_device_id>(ptr, CL_MEM_ALLOC_DEVICE_INTEL));
+        EXPECT_EQ(0u, queryAllocInfo<cl_mem_alloc_flags_intel>(ptr, CL_MEM_ALLOC_FLAGS_INTEL));
+    }
+}
+
+TEST_F(ClGetMemAllocInfoTest, givenNoAllocFlagsWhenQueryingAllocFlagsThenNoFlagIsReturned) {
+    for (auto ptr : {hostPtr, devicePtr, sharedPtr}) {
+        EXPECT_EQ(0u, queryAllocInfo<cl_mem_alloc_flags_intel>(ptr, CL_MEM_ALLOC_FLAGS_INTEL));
+    }
+}
+
+TEST_F(ClGetMemAllocInfoTest, givenAllocFlagsPropertyWhenQueryingAllocFlagsThenTheRequestedClFlagsAreReturned) {
+    struct {
+        bool sharedAllocation;
+        cl_mem_alloc_flags_intel allocFlags;
+    } cases[] = {{false, CL_MEM_ALLOC_WRITE_COMBINED_INTEL},
+                 {true, CL_MEM_ALLOC_INITIAL_PLACEMENT_DEVICE_INTEL},
+                 {true, CL_MEM_ALLOC_INITIAL_PLACEMENT_HOST_INTEL}};
+    for (const auto &testCase : cases) {
+        const cl_mem_properties_intel properties[] = {CL_MEM_ALLOC_FLAGS_INTEL, testCase.allocFlags, 0};
+        cl_int retVal = CL_SUCCESS;
+        auto ptr = testCase.sharedAllocation ? clSharedMemAllocINTEL(getContext(), clDevice, properties, validSize, 0, &retVal)
+                                             : clDeviceMemAllocINTEL(getContext(), clDevice, properties, validSize, 0, &retVal);
+        ASSERT_EQ(CL_SUCCESS, retVal);
+        EXPECT_EQ(testCase.allocFlags, queryAllocInfo<cl_mem_alloc_flags_intel>(ptr, CL_MEM_ALLOC_FLAGS_INTEL));
+        EXPECT_EQ(CL_SUCCESS, clMemBlockingFreeINTEL(getContext(), ptr));
+    }
+}
+
+TEST_F(ClGetMemAllocInfoTest, givenInvalidQueryWhenQueryingAllocInfoThenInvalidValueIsReturnedAndSizeIsNotReported) {
+    cl_int tooSmall = 0;
+    size_t sizeRet = 0xABu;
+    EXPECT_EQ(CL_INVALID_VALUE, clGetMemAllocInfoINTEL(getContext(), devicePtr, CL_MEM_ALLOC_SIZE_INTEL, sizeof(tooSmall), &tooSmall, &sizeRet));
+    EXPECT_EQ(0xABu, sizeRet);
+    EXPECT_EQ(CL_INVALID_VALUE, clGetMemAllocInfoINTEL(getContext(), devicePtr, 0xFFFFu, sizeof(tooSmall), &tooSmall, &sizeRet));
+    EXPECT_EQ(0xABu, sizeRet);
+}
+
+TEST_F(ClGetMemAllocInfoTest, givenNullContextWhenQueryingAllocInfoThenInvalidContextIsReturned) {
+    cl_int type = 0;
+    EXPECT_EQ(CL_INVALID_CONTEXT, clGetMemAllocInfoINTEL(nullptr, devicePtr, CL_MEM_ALLOC_TYPE_INTEL, sizeof(type), &type, nullptr));
+}
+
 struct RecordingCommandList : public L0::ult::Mock<L0::ult::CommandList> {
     ze_result_t appendMemoryCopy(void *dstptr, const void *srcptr, size_t size,
                                  ze_event_handle_t hSignalEvent, uint32_t numWaitEvents,

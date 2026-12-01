@@ -342,9 +342,9 @@ cl_int Context::getMemAllocInfo(const void *ptr,
 
     case CL_MEM_ALLOC_BASE_PTR_INTEL:
     case CL_MEM_ALLOC_SIZE_INTEL: {
-        auto status = zeMemGetAddressRange(this->getL0ContextHandle(), ptr, &basePtr, &allocSize);
-        if (ZE_RESULT_SUCCESS != status) {
-            return L0ToClResultMapper(status);
+        if (ZE_RESULT_SUCCESS != zeMemGetAddressRange(this->getL0ContextHandle(), ptr, &basePtr, &allocSize)) {
+            basePtr = nullptr;
+            allocSize = 0u;
         }
     } break;
 
@@ -353,7 +353,10 @@ cl_int Context::getMemAllocInfo(const void *ptr,
         if (svmAllocsManager) {
             auto *allocData = svmAllocsManager->getSVMAlloc(ptr);
             if (allocData) {
-                allocFlags = static_cast<cl_mem_alloc_flags_intel>(allocData->allocationFlagsProperty.allAllocFlags);
+                const auto &storedAllocFlags = allocData->allocationFlagsProperty.allocFlags;
+                allocFlags = (storedAllocFlags.allocWriteCombined ? CL_MEM_ALLOC_WRITE_COMBINED_INTEL : 0u) |
+                             (storedAllocFlags.usmInitialPlacementGpu ? CL_MEM_ALLOC_INITIAL_PLACEMENT_DEVICE_INTEL : 0u) |
+                             (storedAllocFlags.usmInitialPlacementCpu ? CL_MEM_ALLOC_INITIAL_PLACEMENT_HOST_INTEL : 0u);
             }
         }
     } break;

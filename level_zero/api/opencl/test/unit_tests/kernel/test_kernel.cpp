@@ -8,6 +8,7 @@
 #include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/test/common/test_macros/test.h"
 
+#include "level_zero/api/opencl/extensions/public/cl_ext_private.h"
 #include "level_zero/api/opencl/source/cl_device/leo_cl_device.h"
 #include "level_zero/api/opencl/source/context/leo_context.h"
 #include "level_zero/api/opencl/source/helpers/l0_to_cl_return_types_mapper.h"
@@ -22,6 +23,7 @@
 
 #include <CL/cl_ext.h>
 
+#include <cstring>
 #include <limits>
 #include <map>
 #include <memory>
@@ -94,6 +96,22 @@ struct MockL0KernelForLeoKernel : public L0::ult::Mock<L0::KernelImp> {
         return setSchedulingHintExpResult;
     }
 
+    ze_result_t getProperties(ze_kernel_properties_t *pKernelProperties) override {
+        auto pNext = pKernelProperties->pNext;
+        *pKernelProperties = kernelProperties;
+        pKernelProperties->pNext = pNext;
+        while (pNext) {
+            auto extendedProperties = static_cast<ze_base_properties_t *>(pNext);
+            if (extendedProperties->stype == ZE_STRUCTURE_TYPE_KERNEL_MAX_GROUP_SIZE_EXT_PROPERTIES) {
+                static_cast<ze_kernel_max_group_size_properties_ext_t *>(pNext)->maxGroupSize = maxGroupSize;
+            } else if (extendedProperties->stype == ZE_STRUCTURE_TYPE_KERNEL_PREFERRED_GROUP_SIZE_PROPERTIES) {
+                static_cast<ze_kernel_preferred_group_size_properties_t *>(pNext)->preferredMultiple = preferredMultiple;
+            }
+            pNext = extendedProperties->pNext;
+        }
+        return ZE_RESULT_SUCCESS;
+    }
+
     uint32_t destroyCalled = 0u;
     uint32_t setArgumentValueCalled = 0u;
     uint32_t setIndirectAccessCalled = 0u;
@@ -108,6 +126,10 @@ struct MockL0KernelForLeoKernel : public L0::ult::Mock<L0::KernelImp> {
     std::vector<uint8_t> lastArgValue{};
     ze_kernel_indirect_access_flags_t lastIndirectAccessFlags = 0u;
     ze_scheduling_hint_exp_desc_t lastHint{};
+
+    ze_kernel_properties_t kernelProperties{ZE_STRUCTURE_TYPE_KERNEL_PROPERTIES};
+    uint32_t maxGroupSize = 0u;
+    uint32_t preferredMultiple = 0u;
 };
 
 struct LeoKernelFixture : public Test<OclFixture> {
@@ -548,6 +570,336 @@ TEST_F(LeoKernelAttachedToProgramTests, givenClonedKernelWhenSourceKernelIsRelea
 
     clonedKernel.reset();
     EXPECT_EQ(CL_SUCCESS, compileProgram());
+}
+
+struct LeoKernelQueryFixture : public LeoKernelFixture {
+    void SetUp() override {
+        LeoKernelFixture::SetUp();
+        createKernel();
+        l0Kernel = l0Kernels[0].get();
+        l0Kernel->info.kernelDescriptor.kernelAttributes.simdSize = simdSize;
+        l0Kernel->maxGroupSize = maxGroupSize;
+    }
+
+    cl_int getSubGroupInfo(cl_kernel_sub_group_info paramName, size_t inputValueSize, const void *inputValue,
+                           size_t paramValueSize, void *paramValue, size_t *paramValueSizeRet) {
+        return clGetKernelSubGroupInfo(kernel.get(), clDevice, paramName, inputValueSize, inputValue, paramValueSize, paramValue, paramValueSizeRet);
+    }
+
+    static constexpr uint32_t simdSize = 16u;
+    static constexpr uint32_t maxGroupSize = 256u;
+    MockL0KernelForLeoKernel *l0Kernel = nullptr;
+};
+
+TEST_F(LeoKernelQueryFixture, givenL0KernelPropertiesWhenQueryingWorkGroupInfoThenEachQueryReturnsItsL0Value) {
+    l0Kernel->maxGroupSize = 512u;
+    l0Kernel->preferredMultiple = 32u;
+    l0Kernel->kernelProperties.requiredGroupSizeX = 8u;
+    l0Kernel->kernelProperties.requiredGroupSizeY = 4u;
+    l0Kernel->kernelProperties.requiredGroupSizeZ = 2u;
+    l0Kernel->kernelProperties.localMemSize = 1024u;
+    l0Kernel->kernelProperties.privateMemSize = 2048u;
+    l0Kernel->kernelProperties.spillMemSize = 4096u;
+
+    size_t workGroupSize = 0u;
+    size_t sizeRet = 0u;
+    EXPECT_EQ(CL_SUCCESS, clGetKernelWorkGroupInfo(kernel.get(), clDevice, CL_KERNEL_WORK_GROUP_SIZE, sizeof(workGroupSize), &workGroupSize, &sizeRet));
+    EXPECT_EQ(512u, workGroupSize);
+    EXPECT_EQ(sizeof(size_t), sizeRet);
+
+    size_t compileWorkGroupSize[3] = {};
+    EXPECT_EQ(CL_SUCCESS, clGetKernelWorkGroupInfo(kernel.get(), clDevice, CL_KERNEL_COMPILE_WORK_GROUP_SIZE, sizeof(compileWorkGroupSize), compileWorkGroupSize, &sizeRet));
+    EXPECT_EQ(8u, compileWorkGroupSize[0]);
+    EXPECT_EQ(4u, compileWorkGroupSize[1]);
+    EXPECT_EQ(2u, compileWorkGroupSize[2]);
+    EXPECT_EQ(sizeof(compileWorkGroupSize), sizeRet);
+
+    size_t preferredMultiple = 0u;
+    EXPECT_EQ(CL_SUCCESS, clGetKernelWorkGroupInfo(kernel.get(), clDevice, CL_KERNEL_PREFERRED_WORK_GROUP_SIZE_MULTIPLE, sizeof(preferredMultiple), &preferredMultiple, nullptr));
+    EXPECT_EQ(32u, preferredMultiple);
+
+    cl_ulong memSize = 0u;
+    EXPECT_EQ(CL_SUCCESS, clGetKernelWorkGroupInfo(kernel.get(), clDevice, CL_KERNEL_LOCAL_MEM_SIZE, sizeof(memSize), &memSize, &sizeRet));
+    EXPECT_EQ(1024u, memSize);
+    EXPECT_EQ(sizeof(cl_ulong), sizeRet);
+    EXPECT_EQ(CL_SUCCESS, clGetKernelWorkGroupInfo(kernel.get(), clDevice, CL_KERNEL_PRIVATE_MEM_SIZE, sizeof(memSize), &memSize, nullptr));
+    EXPECT_EQ(2048u, memSize);
+    EXPECT_EQ(CL_SUCCESS, clGetKernelWorkGroupInfo(kernel.get(), clDevice, CL_KERNEL_SPILL_MEM_SIZE_INTEL, sizeof(memSize), &memSize, nullptr));
+    EXPECT_EQ(4096u, memSize);
+}
+
+TEST_F(LeoKernelQueryFixture, givenKernelDescriptorWhenQueryingThreadAndRegisterCountThenDescriptorValuesAreReturned) {
+    l0Kernel->info.kernelDescriptor.kernelAttributes.numThreadsRequired = 7u;
+    l0Kernel->info.kernelDescriptor.kernelAttributes.numGrfRequired = 256u;
+
+    uint32_t threadCount = 0u;
+    EXPECT_EQ(CL_SUCCESS, clGetKernelWorkGroupInfo(kernel.get(), clDevice, CL_KERNEL_EU_THREAD_COUNT_INTEL, sizeof(threadCount), &threadCount, nullptr));
+    EXPECT_EQ(7u, threadCount);
+
+    cl_uint registerCount = 0u;
+    EXPECT_EQ(CL_SUCCESS, clGetKernelWorkGroupInfo(kernel.get(), clDevice, CL_KERNEL_REGISTER_COUNT_INTEL, sizeof(registerCount), &registerCount, nullptr));
+    EXPECT_EQ(256u, registerCount);
+}
+
+TEST_F(LeoKernelQueryFixture, givenNullDeviceOnSingleDeviceContextWhenQueryingWorkGroupSizeThenContextDeviceValueIsReturned) {
+    size_t workGroupSize = 0u;
+    EXPECT_EQ(CL_SUCCESS, clGetKernelWorkGroupInfo(kernel.get(), nullptr, CL_KERNEL_WORK_GROUP_SIZE, sizeof(workGroupSize), &workGroupSize, nullptr));
+    EXPECT_EQ(maxGroupSize, workGroupSize);
+}
+
+TEST_F(LeoKernelQueryFixture, givenTooSmallParamValueWhenQueryingWorkGroupInfoThenInvalidValueIsReturnedAndOutputsAreUntouched) {
+    uint32_t tooSmall = 0xCDCDu;
+    size_t sizeRet = 0xABu;
+    EXPECT_EQ(CL_INVALID_VALUE, clGetKernelWorkGroupInfo(kernel.get(), clDevice, CL_KERNEL_WORK_GROUP_SIZE, sizeof(tooSmall), &tooSmall, &sizeRet));
+    EXPECT_EQ(0xCDCDu, tooSmall);
+    EXPECT_EQ(0xABu, sizeRet);
+}
+
+TEST_F(LeoKernelQueryFixture, givenUnknownParamNameWhenQueryingWorkGroupInfoThenInvalidValueIsReturned) {
+    size_t value = 0u;
+    EXPECT_EQ(CL_INVALID_VALUE, clGetKernelWorkGroupInfo(kernel.get(), clDevice, 0xFFFFu, sizeof(value), &value, nullptr));
+}
+
+TEST_F(LeoKernelQueryFixture, givenL0SubGroupPropertiesWhenQueryingSubGroupInfoThenEachQueryReturnsItsL0Value) {
+    l0Kernel->kernelProperties.maxNumSubgroups = 37u;
+    l0Kernel->kernelProperties.requiredNumSubGroups = 3u;
+    l0Kernel->kernelProperties.requiredSubgroupSize = 32u;
+
+    size_t value = 0u;
+    size_t sizeRet = 0u;
+    EXPECT_EQ(CL_SUCCESS, getSubGroupInfo(CL_KERNEL_MAX_NUM_SUB_GROUPS, 0u, nullptr, sizeof(value), &value, &sizeRet));
+    EXPECT_EQ(37u, value);
+    EXPECT_EQ(sizeof(size_t), sizeRet);
+    EXPECT_EQ(CL_SUCCESS, getSubGroupInfo(CL_KERNEL_COMPILE_NUM_SUB_GROUPS, 0u, nullptr, sizeof(value), &value, nullptr));
+    EXPECT_EQ(3u, value);
+    EXPECT_EQ(CL_SUCCESS, getSubGroupInfo(CL_KERNEL_COMPILE_SUB_GROUP_SIZE_INTEL, 0u, nullptr, sizeof(value), &value, nullptr));
+    EXPECT_EQ(32u, value);
+
+    const size_t localSize[1] = {64u};
+    EXPECT_EQ(CL_SUCCESS, getSubGroupInfo(CL_KERNEL_MAX_SUB_GROUP_SIZE_FOR_NDRANGE_KHR, sizeof(localSize), localSize, sizeof(value), &value, nullptr));
+    EXPECT_EQ(simdSize, value);
+}
+
+TEST_F(LeoKernelQueryFixture, givenLocalSizeWhenQueryingSubGroupCountForNdrangeThenPartialSubGroupIsCounted) {
+    struct {
+        std::vector<size_t> localSize;
+        size_t expectedSubGroupCount;
+    } cases[] = {{{8u, 4u, 2u}, 4u}, {{33u}, 3u}, {{3u, 5u}, 1u}};
+    for (const auto &testCase : cases) {
+        size_t subGroupCount = 0u;
+        EXPECT_EQ(CL_SUCCESS, getSubGroupInfo(CL_KERNEL_SUB_GROUP_COUNT_FOR_NDRANGE_KHR, testCase.localSize.size() * sizeof(size_t), testCase.localSize.data(), sizeof(subGroupCount), &subGroupCount, nullptr));
+        EXPECT_EQ(testCase.expectedSubGroupCount, subGroupCount);
+    }
+}
+
+TEST_F(LeoKernelQueryFixture, givenSubGroupCountWhenQueryingLocalSizeForEachDimensionCountThenFirstDimensionHoldsSizeAndOthersAreOne) {
+    const size_t subGroupCount = 4u;
+    for (size_t numDimensions = 1u; numDimensions <= 3u; numDimensions++) {
+        size_t localSize[3] = {0xFFu, 0xFFu, 0xFFu};
+        size_t sizeRet = 0u;
+        EXPECT_EQ(CL_SUCCESS, getSubGroupInfo(CL_KERNEL_LOCAL_SIZE_FOR_SUB_GROUP_COUNT, sizeof(subGroupCount), &subGroupCount, numDimensions * sizeof(size_t), localSize, &sizeRet));
+        EXPECT_EQ(numDimensions * sizeof(size_t), sizeRet);
+        EXPECT_EQ(subGroupCount * simdSize, localSize[0]);
+        for (size_t dim = 1u; dim < 3u; dim++) {
+            EXPECT_EQ(dim < numDimensions ? 1u : 0xFFu, localSize[dim]) << "dimensions: " << numDimensions << " dim: " << dim;
+        }
+    }
+}
+
+TEST_F(LeoKernelQueryFixture, givenSubGroupCountExceedingMaxWorkGroupSizeWhenQueryingLocalSizeThenAllDimensionsAreZero) {
+    const size_t subGroupCount = maxGroupSize / simdSize + 1u;
+    size_t localSize[3] = {0xFFu, 0xFFu, 0xFFu};
+    EXPECT_EQ(CL_SUCCESS, getSubGroupInfo(CL_KERNEL_LOCAL_SIZE_FOR_SUB_GROUP_COUNT, sizeof(subGroupCount), &subGroupCount, sizeof(localSize), localSize, nullptr));
+    EXPECT_EQ(0u, localSize[0]);
+    EXPECT_EQ(0u, localSize[1]);
+    EXPECT_EQ(0u, localSize[2]);
+}
+
+TEST_F(LeoKernelQueryFixture, givenRequiredWorkGroupSizeWhenQueryingLocalSizeForMoreSubGroupsThanItFitsThenZeroIsReturned) {
+    auto &requiredWorkgroupSize = l0Kernel->info.kernelDescriptor.kernelAttributes.requiredWorkgroupSize;
+    requiredWorkgroupSize[0] = 32u;
+    requiredWorkgroupSize[1] = 1u;
+    requiredWorkgroupSize[2] = 1u;
+
+    size_t localSize = 0xFFu;
+    const size_t fittingSubGroupCount = 2u;
+    EXPECT_EQ(CL_SUCCESS, getSubGroupInfo(CL_KERNEL_LOCAL_SIZE_FOR_SUB_GROUP_COUNT, sizeof(fittingSubGroupCount), &fittingSubGroupCount, sizeof(localSize), &localSize, nullptr));
+    EXPECT_EQ(32u, localSize);
+
+    const size_t exceedingSubGroupCount = 3u;
+    EXPECT_EQ(CL_SUCCESS, getSubGroupInfo(CL_KERNEL_LOCAL_SIZE_FOR_SUB_GROUP_COUNT, sizeof(exceedingSubGroupCount), &exceedingSubGroupCount, sizeof(localSize), &localSize, nullptr));
+    EXPECT_EQ(0u, localSize);
+}
+
+TEST_F(LeoKernelQueryFixture, givenNullOrWrongSizeInputValueWhenQueryingLocalSizeForSubGroupCountThenInvalidValueIsReturned) {
+    const size_t subGroupCount = 1u;
+    size_t localSize = 0xFFu;
+    EXPECT_EQ(CL_INVALID_VALUE, getSubGroupInfo(CL_KERNEL_LOCAL_SIZE_FOR_SUB_GROUP_COUNT, sizeof(subGroupCount), nullptr, sizeof(localSize), &localSize, nullptr));
+    EXPECT_EQ(CL_INVALID_VALUE, getSubGroupInfo(CL_KERNEL_LOCAL_SIZE_FOR_SUB_GROUP_COUNT, 0u, &subGroupCount, sizeof(localSize), &localSize, nullptr));
+    EXPECT_EQ(CL_INVALID_VALUE, getSubGroupInfo(CL_KERNEL_LOCAL_SIZE_FOR_SUB_GROUP_COUNT, 2 * sizeof(subGroupCount), &subGroupCount, sizeof(localSize), &localSize, nullptr));
+    EXPECT_EQ(CL_INVALID_VALUE, clGetKernelWorkGroupInfo(kernel.get(), clDevice, CL_KERNEL_LOCAL_SIZE_FOR_SUB_GROUP_COUNT, sizeof(localSize), &localSize, nullptr));
+    EXPECT_EQ(0xFFu, localSize);
+}
+
+TEST_F(LeoKernelQueryFixture, givenInvalidOutputWhenQueryingLocalSizeForSubGroupCountThenInvalidValueIsReturned) {
+    const size_t subGroupCount = 1u;
+    size_t localSize[4] = {};
+    EXPECT_EQ(CL_INVALID_VALUE, getSubGroupInfo(CL_KERNEL_LOCAL_SIZE_FOR_SUB_GROUP_COUNT, sizeof(subGroupCount), &subGroupCount, sizeof(size_t), nullptr, nullptr));
+    EXPECT_EQ(CL_INVALID_VALUE, getSubGroupInfo(CL_KERNEL_LOCAL_SIZE_FOR_SUB_GROUP_COUNT, sizeof(subGroupCount), &subGroupCount, sizeof(size_t) + 1u, localSize, nullptr));
+    EXPECT_EQ(CL_INVALID_VALUE, getSubGroupInfo(CL_KERNEL_LOCAL_SIZE_FOR_SUB_GROUP_COUNT, sizeof(subGroupCount), &subGroupCount, 0u, localSize, nullptr));
+    EXPECT_EQ(CL_INVALID_VALUE, getSubGroupInfo(CL_KERNEL_LOCAL_SIZE_FOR_SUB_GROUP_COUNT, sizeof(subGroupCount), &subGroupCount, sizeof(localSize), localSize, nullptr));
+}
+
+TEST_F(LeoKernelQueryFixture, givenNullDeviceWhenQueryingNdrangeDependentSubGroupInfoThenInvalidDeviceIsReturned) {
+    const size_t localSize[1] = {64u};
+    const size_t subGroupCount = 1u;
+    size_t value = 0u;
+    EXPECT_EQ(CL_INVALID_DEVICE, clGetKernelSubGroupInfo(kernel.get(), nullptr, CL_KERNEL_SUB_GROUP_COUNT_FOR_NDRANGE_KHR, sizeof(localSize), localSize, sizeof(value), &value, nullptr));
+    EXPECT_EQ(CL_INVALID_DEVICE, clGetKernelSubGroupInfo(kernel.get(), nullptr, CL_KERNEL_MAX_SUB_GROUP_SIZE_FOR_NDRANGE_KHR, sizeof(localSize), localSize, sizeof(value), &value, nullptr));
+    EXPECT_EQ(CL_INVALID_DEVICE, clGetKernelSubGroupInfo(kernel.get(), nullptr, CL_KERNEL_LOCAL_SIZE_FOR_SUB_GROUP_COUNT, sizeof(subGroupCount), &subGroupCount, sizeof(value), &value, nullptr));
+}
+
+TEST_F(LeoKernelQueryFixture, givenInvalidLocalSizeInputWhenQueryingNdrangeSubGroupInfoThenInvalidValueIsReturned) {
+    const size_t localSize[4] = {16u, 1u, 1u, 1u};
+    size_t value = 0xFFu;
+    for (auto paramName : {CL_KERNEL_SUB_GROUP_COUNT_FOR_NDRANGE_KHR, CL_KERNEL_MAX_SUB_GROUP_SIZE_FOR_NDRANGE_KHR}) {
+        EXPECT_EQ(CL_INVALID_VALUE, getSubGroupInfo(paramName, sizeof(size_t), nullptr, sizeof(value), &value, nullptr));
+        EXPECT_EQ(CL_INVALID_VALUE, getSubGroupInfo(paramName, sizeof(size_t) + 1u, localSize, sizeof(value), &value, nullptr));
+        EXPECT_EQ(CL_INVALID_VALUE, getSubGroupInfo(paramName, 0u, localSize, sizeof(value), &value, nullptr));
+        EXPECT_EQ(CL_INVALID_VALUE, getSubGroupInfo(paramName, sizeof(localSize), localSize, sizeof(value), &value, nullptr));
+    }
+    EXPECT_EQ(0xFFu, value);
+}
+
+TEST_F(LeoKernelQueryFixture, givenKernelMetadataWhenQueryingKernelInfoThenEachQueryReturnsItsValue) {
+    auto &kernelMetadata = l0Kernel->info.kernelDescriptor.kernelMetadata;
+    kernelMetadata.kernelName = "leoKernel";
+    kernelMetadata.kernelLanguageAttributes = "reqd_work_group_size(8,4,2)";
+    l0Kernel->info.kernelDescriptor.payloadMappings.explicitArgs.resize(5);
+    const uint8_t kernelHeap[] = {0xDE, 0xAD, 0xBE, 0xEF};
+    l0Kernel->info.heapInfo.pKernelHeap = kernelHeap;
+    l0Kernel->info.heapInfo.kernelHeapSize = sizeof(kernelHeap);
+    char name[16] = {};
+    size_t sizeRet = 0u;
+    EXPECT_EQ(CL_SUCCESS, clGetKernelInfo(kernel.get(), CL_KERNEL_FUNCTION_NAME, sizeof(name), name, &sizeRet));
+    EXPECT_STREQ("leoKernel", name);
+    EXPECT_EQ(sizeof("leoKernel"), sizeRet);
+
+    char attributes[32] = {};
+    EXPECT_EQ(CL_SUCCESS, clGetKernelInfo(kernel.get(), CL_KERNEL_ATTRIBUTES, sizeof(attributes), attributes, nullptr));
+    EXPECT_STREQ("reqd_work_group_size(8,4,2)", attributes);
+
+    cl_uint numArgs = 0u;
+    EXPECT_EQ(CL_SUCCESS, clGetKernelInfo(kernel.get(), CL_KERNEL_NUM_ARGS, sizeof(numArgs), &numArgs, nullptr));
+    EXPECT_EQ(5u, numArgs);
+
+    cl_context queriedContext = nullptr;
+    EXPECT_EQ(CL_SUCCESS, clGetKernelInfo(kernel.get(), CL_KERNEL_CONTEXT, sizeof(queriedContext), &queriedContext, nullptr));
+    EXPECT_EQ(static_cast<cl_context>(context.get()), queriedContext);
+
+    cl_program queriedProgram = nullptr;
+    EXPECT_EQ(CL_SUCCESS, clGetKernelInfo(kernel.get(), CL_KERNEL_PROGRAM, sizeof(queriedProgram), &queriedProgram, nullptr));
+    EXPECT_EQ(static_cast<cl_program>(program.get()), queriedProgram);
+
+    uint8_t binary[sizeof(kernelHeap)] = {};
+    EXPECT_EQ(CL_SUCCESS, clGetKernelInfo(kernel.get(), CL_KERNEL_BINARY_PROGRAM_INTEL, sizeof(binary), binary, &sizeRet));
+    EXPECT_EQ(sizeof(kernelHeap), sizeRet);
+    EXPECT_EQ(0, memcmp(kernelHeap, binary, sizeof(kernelHeap)));
+}
+
+TEST_F(LeoKernelQueryFixture, givenRetainedKernelWhenQueryingReferenceCountThenApiReferencesAreCounted) {
+    EXPECT_EQ(CL_SUCCESS, clRetainKernel(kernel.get()));
+
+    cl_uint referenceCount = 0u;
+    EXPECT_EQ(CL_SUCCESS, clGetKernelInfo(kernel.get(), CL_KERNEL_REFERENCE_COUNT, sizeof(referenceCount), &referenceCount, nullptr));
+    EXPECT_EQ(2u, referenceCount);
+
+    EXPECT_EQ(CL_SUCCESS, clReleaseKernel(kernel.get()));
+    EXPECT_EQ(CL_SUCCESS, clGetKernelInfo(kernel.get(), CL_KERNEL_REFERENCE_COUNT, sizeof(referenceCount), &referenceCount, nullptr));
+    EXPECT_EQ(1u, referenceCount);
+}
+
+TEST_F(LeoKernelQueryFixture, givenUnknownParamNameWhenQueryingKernelInfoThenInvalidValueIsReturned) {
+    cl_uint value = 0u;
+    EXPECT_EQ(CL_INVALID_VALUE, clGetKernelInfo(kernel.get(), 0xFFFFu, sizeof(value), &value, nullptr));
+}
+
+struct LeoKernelArgInfoFixture : public LeoKernelQueryFixture {
+    void SetUp() override {
+        LeoKernelQueryFixture::SetUp();
+        l0Module = std::make_unique<L0::ult::Mock<L0::ult::Module>>(clDevice->getL0Object(), nullptr);
+        l0Kernel->setModule(l0Module.get());
+
+        auto &kernelDescriptor = l0Kernel->info.kernelDescriptor;
+        kernelDescriptor.payloadMappings.explicitArgs.resize(2);
+        auto &bufferTraits = kernelDescriptor.payloadMappings.explicitArgs[0].getTraits();
+        bufferTraits.addressQualifier = NEO::KernelArgMetadata::AddrConstant;
+        bufferTraits.accessQualifier = NEO::KernelArgMetadata::AccessNone;
+        bufferTraits.typeQualifiers.constQual = true;
+        bufferTraits.typeQualifiers.restrictQual = true;
+        auto &imageTraits = kernelDescriptor.payloadMappings.explicitArgs[1].getTraits();
+        imageTraits.addressQualifier = NEO::KernelArgMetadata::AddrGlobal;
+        imageTraits.accessQualifier = NEO::KernelArgMetadata::AccessWriteOnly;
+        imageTraits.typeQualifiers.volatileQual = true;
+
+        kernelDescriptor.explicitArgsExtendedMetadata.resize(2);
+        kernelDescriptor.explicitArgsExtendedMetadata[0].argName = "coefficients";
+        kernelDescriptor.explicitArgsExtendedMetadata[0].type = "float4*";
+        kernelDescriptor.explicitArgsExtendedMetadata[1].argName = "output";
+        kernelDescriptor.explicitArgsExtendedMetadata[1].type = "image2d_t";
+    }
+
+    void TearDown() override {
+        kernel.reset();
+        l0Kernels.clear();
+        l0Module.reset();
+        LeoKernelQueryFixture::TearDown();
+    }
+
+    std::unique_ptr<L0::ult::Mock<L0::ult::Module>> l0Module;
+};
+
+TEST_F(LeoKernelArgInfoFixture, givenArgMetadataWhenQueryingArgInfoThenQualifiersAndNamesOfThatArgAreReturned) {
+    struct {
+        cl_kernel_arg_address_qualifier addressQualifier;
+        cl_kernel_arg_access_qualifier accessQualifier;
+        cl_kernel_arg_type_qualifier typeQualifier;
+        const char *name;
+        const char *typeName;
+    } expectedArgs[] = {{CL_KERNEL_ARG_ADDRESS_CONSTANT, CL_KERNEL_ARG_ACCESS_NONE, CL_KERNEL_ARG_TYPE_CONST | CL_KERNEL_ARG_TYPE_RESTRICT, "coefficients", "float4*"},
+                        {CL_KERNEL_ARG_ADDRESS_GLOBAL, CL_KERNEL_ARG_ACCESS_WRITE_ONLY, CL_KERNEL_ARG_TYPE_VOLATILE, "output", "image2d_t"}};
+
+    for (cl_uint argIndex = 0u; argIndex < 2u; argIndex++) {
+        const auto &expected = expectedArgs[argIndex];
+        cl_kernel_arg_address_qualifier addressQualifier = 0u;
+        cl_kernel_arg_access_qualifier accessQualifier = 0u;
+        cl_kernel_arg_type_qualifier typeQualifier = 0u;
+        char text[16] = {};
+        size_t sizeRet = 0u;
+
+        EXPECT_EQ(CL_SUCCESS, clGetKernelArgInfo(kernel.get(), argIndex, CL_KERNEL_ARG_ADDRESS_QUALIFIER, sizeof(addressQualifier), &addressQualifier, &sizeRet));
+        EXPECT_EQ(expected.addressQualifier, addressQualifier);
+        EXPECT_EQ(sizeof(addressQualifier), sizeRet);
+        EXPECT_EQ(CL_SUCCESS, clGetKernelArgInfo(kernel.get(), argIndex, CL_KERNEL_ARG_ACCESS_QUALIFIER, sizeof(accessQualifier), &accessQualifier, nullptr));
+        EXPECT_EQ(expected.accessQualifier, accessQualifier);
+        EXPECT_EQ(CL_SUCCESS, clGetKernelArgInfo(kernel.get(), argIndex, CL_KERNEL_ARG_TYPE_QUALIFIER, sizeof(typeQualifier), &typeQualifier, nullptr));
+        EXPECT_EQ(expected.typeQualifier, typeQualifier);
+        EXPECT_EQ(CL_SUCCESS, clGetKernelArgInfo(kernel.get(), argIndex, CL_KERNEL_ARG_NAME, sizeof(text), text, &sizeRet));
+        EXPECT_STREQ(expected.name, text);
+        EXPECT_EQ(strlen(expected.name) + 1, sizeRet);
+        EXPECT_EQ(CL_SUCCESS, clGetKernelArgInfo(kernel.get(), argIndex, CL_KERNEL_ARG_TYPE_NAME, sizeof(text), text, nullptr));
+        EXPECT_STREQ(expected.typeName, text);
+    }
+}
+
+TEST_F(LeoKernelArgInfoFixture, givenArgIndexBeyondArgCountWhenQueryingArgInfoThenInvalidArgIndexIsReturned) {
+    cl_kernel_arg_address_qualifier addressQualifier = 0u;
+    EXPECT_EQ(CL_INVALID_ARG_INDEX, clGetKernelArgInfo(kernel.get(), 2u, CL_KERNEL_ARG_ADDRESS_QUALIFIER, sizeof(addressQualifier), &addressQualifier, nullptr));
+}
+
+TEST_F(LeoKernelArgInfoFixture, givenUnknownParamNameWhenQueryingArgInfoThenInvalidValueIsReturned) {
+    cl_uint value = 0u;
+    EXPECT_EQ(CL_INVALID_VALUE, clGetKernelArgInfo(kernel.get(), 0u, 0xFFFFu, sizeof(value), &value, nullptr));
 }
 
 } // namespace ult

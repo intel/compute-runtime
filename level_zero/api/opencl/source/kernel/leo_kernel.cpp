@@ -176,6 +176,9 @@ cl_int Kernel::getWorkGroupInfo(cl_device_id device,
     }
 
     if (paramName == CL_KERNEL_LOCAL_SIZE_FOR_SUB_GROUP_COUNT) {
+        if (!inputValue || inputValueSize != sizeof(size_t)) {
+            return CL_INVALID_VALUE;
+        }
         if (!paramValue) {
             return CL_INVALID_VALUE;
         }
