@@ -516,7 +516,6 @@ TEST_F(SharedBufferDeviceAddressTest, givenSubBufferWhenParentAddressChangesThen
     buffer->refreshDeviceAddress(rootDeviceIndex);
 
     EXPECT_EQ(baseAddress + 0x80u + regionOrigin, castToUint64(subBuffer->getUsmPtr()));
-    EXPECT_EQ(baseAddress + 0x80u + regionOrigin, castToUint64(*subBuffer->getUsmPtrRef()));
 
     delete subBuffer;
     delete buffer;
@@ -540,7 +539,6 @@ TEST_F(SharedBufferDeviceAddressTest, givenSubBufferWhenRefreshingItsDeviceAddre
 
     EXPECT_EQ(baseAddress + 0x40u, castToUint64(buffer->getUsmPtr()));
     EXPECT_EQ(baseAddress + 0x40u + regionOrigin, castToUint64(subBuffer->getUsmPtr()));
-    EXPECT_EQ(baseAddress + 0x40u + regionOrigin, castToUint64(*subBuffer->getUsmPtrRef()));
 
     delete subBuffer;
     delete buffer;

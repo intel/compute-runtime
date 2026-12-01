@@ -28,9 +28,7 @@
 #include "level_zero/api/opencl/source/tracing/leo_tracing_notify.h"
 #include "level_zero/core/source/cmdlist/cmdlist.h"
 #include "level_zero/core/source/cmdlist/cmdlist_memory_copy_params.h"
-#include "level_zero/core/source/context/context.h"
 #include "level_zero/core/source/device/device.h"
-#include "level_zero/core/source/driver/driver_handle.h"
 #include "level_zero/core/source/event/event.h"
 #include "level_zero/core/source/image/image_imp.h"
 #include "level_zero/core/source/image/internal_core_image_ext.h"
@@ -821,8 +819,7 @@ cl_int CL_API_CALL clEnqueueUnmapMemObject(cl_command_queue commandQueue,
     }
 
     NEO::LEO::MapInfo mapInfo{};
-    pMemObj->getMapOperationsHandler().find(mappedPtr, mapInfo);
-    pMemObj->getMapOperationsHandler().remove(mappedPtr);
+    pMemObj->getMapOperationsHandler().remove(mappedPtr, mapInfo);
 
     if (pMemObj->isImage()) {
         // Validate and cast to Image type
@@ -1355,7 +1352,7 @@ cl_int CL_API_CALL clEnqueueSVMMap(cl_command_queue commandQueue,
         return tracingScope.exit(retVal);
     }
 
-    auto svmAllocsManager = pCommandQueue->getContext()->getL0Object()->getDriverHandle()->getSvmAllocsManager();
+    auto svmAllocsManager = pCommandQueue->getContext()->getSvmAllocsManager();
     auto svmData = svmAllocsManager->getSVMAlloc(svmPtr);
     const bool deviceStorage = svmData && svmData->cpuAllocation &&
                                (svmData->gpuAllocations.getAllocationType() != NEO::AllocationType::svmZeroCopy);
@@ -1409,7 +1406,7 @@ cl_int CL_API_CALL clEnqueueSVMUnmap(cl_command_queue commandQueue,
         return tracingScope.exit(retVal);
     }
 
-    auto svmAllocsManager = pCommandQueue->getContext()->getL0Object()->getDriverHandle()->getSvmAllocsManager();
+    auto svmAllocsManager = pCommandQueue->getContext()->getSvmAllocsManager();
     auto svmData = svmAllocsManager->getSVMAlloc(svmPtr);
     const bool deviceStorage = svmData && svmData->cpuAllocation &&
                                (svmData->gpuAllocations.getAllocationType() != NEO::AllocationType::svmZeroCopy);

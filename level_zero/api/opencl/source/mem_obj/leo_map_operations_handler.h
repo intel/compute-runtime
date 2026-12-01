@@ -16,15 +16,13 @@ namespace LEO {
 
 class MapOperationsHandler {
   public:
-    virtual ~MapOperationsHandler() = default;
-
-    bool add(void *ptr, size_t ptrLength, cl_map_flags &mapFlags, MemObjSizeArray &size, MemObjOffsetArray &offset, uint32_t mipLevel = 0);
-    void remove(void *mappedPtr);
-    bool find(void *mappedPtr, MapInfo &outMapInfo);
+    bool add(void *ptr, size_t ptrLength, cl_map_flags mapFlags, const MemObjSizeArray &size, const MemObjOffsetArray &offset, uint32_t mipLevel = 0);
+    bool remove(void *mappedPtr, MapInfo &outMapInfo);
+    bool find(void *mappedPtr, MapInfo &outMapInfo) const;
     size_t size() const;
 
   protected:
-    bool isOverlapping(MapInfo &inputMapInfo);
+    bool isOverlapping(const MapInfo &inputMapInfo) const;
     std::vector<MapInfo> mappedPointers;
     mutable std::mutex mtx;
 };

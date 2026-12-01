@@ -133,7 +133,7 @@ cl_mem CL_API_CALL clCreateBufferWithProperties(cl_context context,
         const bool useHostMemory = preferHostMemory ||
                                    (memoryProperties.flags.useHostPtr && !isDiscrete && debugManager.flags.LeoBufferMemory.get() != 0);
 
-        auto allocData = pContext->getL0Object()->getDriverHandle()->getSvmAllocsManager()->getSVMAlloc(hostPtr);
+        auto allocData = pContext->getSvmAllocsManager()->getSVMAlloc(hostPtr);
         if (memoryProperties.flags.useHostPtr && allocData) {
             auto rootDeviceIndex = pContext->getClDevice()->getRootDeviceIndex();
             auto allocationEndAddress = allocData->gpuAllocations.getGraphicsAllocation(rootDeviceIndex)->getGpuAddress() + allocData->size;

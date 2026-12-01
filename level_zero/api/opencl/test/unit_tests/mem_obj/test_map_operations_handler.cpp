@@ -60,7 +60,7 @@ TEST(MapOperationsHandlerTests, givenNonExistentPointerWhenFindThenReturnsFalse)
     EXPECT_FALSE(handler.find(otherPtr, outInfo));
 }
 
-TEST(MapOperationsHandlerTests, givenAddedMappingWhenRemoveThenSizeBecomesZero) {
+TEST(MapOperationsHandlerTests, givenAddedMappingWhenRemoveThenSizeBecomesZeroAndRemovedMappingIsReturned) {
     MapOperationsHandler handler;
     void *ptr = reinterpret_cast<void *>(0x5000);
     cl_map_flags flags = CL_MAP_WRITE;
@@ -69,8 +69,11 @@ TEST(MapOperationsHandlerTests, givenAddedMappingWhenRemoveThenSizeBecomesZero) 
     handler.add(ptr, 16, flags, size, offset);
     EXPECT_EQ(1u, handler.size());
 
-    handler.remove(ptr);
+    MapInfo removedInfo;
+    EXPECT_TRUE(handler.remove(ptr, removedInfo));
     EXPECT_EQ(0u, handler.size());
+    EXPECT_EQ(ptr, removedInfo.ptr);
+    EXPECT_EQ(16u, removedInfo.ptrLength);
 }
 
 TEST(MapOperationsHandlerTests, givenRemoveNonExistentPointerWhenRemoveThenSizeUnchanged) {
@@ -82,7 +85,8 @@ TEST(MapOperationsHandlerTests, givenRemoveNonExistentPointerWhenRemoveThenSizeU
     MemObjOffsetArray offset = {0, 0, 0};
     handler.add(ptr, 16, flags, size, offset);
 
-    handler.remove(otherPtr);
+    MapInfo removedInfo;
+    EXPECT_FALSE(handler.remove(otherPtr, removedInfo));
     EXPECT_EQ(1u, handler.size());
 }
 
@@ -280,7 +284,8 @@ TEST(MapOperationsHandlerTests, givenDuplicatedReadOnlyMappingWhenRemovedOnceThe
     handler.add(ptr, 64, readFlags, size, offset);
     handler.add(ptr, 64, readFlags, size, offset);
 
-    handler.remove(ptr);
+    MapInfo removedInfo;
+    EXPECT_TRUE(handler.remove(ptr, removedInfo));
 
     EXPECT_EQ(1u, handler.size());
     MapInfo outInfo;
@@ -359,7 +364,8 @@ TEST(MapOperationsHandlerTests, givenThreeMappingsWhenRemovingTheMiddleOneThenTh
     handler.add(second, 16, writeFlags, size, offset);
     handler.add(third, 16, writeFlags, size, offset);
 
-    handler.remove(second);
+    MapInfo removedInfo;
+    EXPECT_TRUE(handler.remove(second, removedInfo));
 
     EXPECT_EQ(2u, handler.size());
     MapInfo outInfo;
@@ -380,7 +386,8 @@ TEST(MapOperationsHandlerTests, givenThreeMappingsWhenRemovingTheLastOneThenTheO
     handler.add(second, 16, writeFlags, size, offset);
     handler.add(third, 16, writeFlags, size, offset);
 
-    handler.remove(third);
+    MapInfo removedInfo;
+    EXPECT_TRUE(handler.remove(third, removedInfo));
 
     EXPECT_EQ(2u, handler.size());
     MapInfo outInfo;
@@ -398,7 +405,8 @@ TEST(MapOperationsHandlerTests, givenAllMappingsRemovedWhenAddingAPreviouslyOver
     ASSERT_TRUE(handler.add(ptr, 64, writeFlags, size, offset));
     ASSERT_FALSE(handler.add(ptr, 64, writeFlags, size, offset));
 
-    handler.remove(ptr);
+    MapInfo removedInfo;
+    EXPECT_TRUE(handler.remove(ptr, removedInfo));
 
     EXPECT_TRUE(handler.add(ptr, 64, writeFlags, size, offset));
     EXPECT_EQ(1u, handler.size());
@@ -418,7 +426,8 @@ TEST(MapOperationsHandlerTests, givenMappingWhenRemovedThenItsDataIsNoLongerRetu
     EXPECT_EQ(offset, outInfo.offset);
     EXPECT_EQ(2u, outInfo.mipLevel);
 
-    handler.remove(ptr);
+    MapInfo removedInfo;
+    EXPECT_TRUE(handler.remove(ptr, removedInfo));
     EXPECT_FALSE(handler.find(ptr, outInfo));
 }
 

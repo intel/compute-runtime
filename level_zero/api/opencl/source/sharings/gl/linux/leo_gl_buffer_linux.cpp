@@ -133,7 +133,7 @@ void GlBuffer::synchronizeObject(UpdateData &updateData) {
 }
 
 void GlBuffer::resolveGraphicsAllocationChange(osHandle currentSharedHandle, UpdateData *updateData) {
-    const auto memObject = updateData->memObject;
+    const auto memObject = static_cast<Buffer *>(updateData->memObject);
     if (currentSharedHandle != updateData->sharedHandle) {
         const auto bufferInfo = std::unique_ptr<CL_GL_BUFFER_INFO>(static_cast<CL_GL_BUFFER_INFO *>(updateData->updateData));
 

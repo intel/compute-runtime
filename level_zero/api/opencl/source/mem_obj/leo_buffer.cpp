@@ -26,12 +26,18 @@
 namespace NEO {
 namespace LEO {
 
+void Buffer::registerSvmAllocation(SVMAllocsManager *svmAllocsManager, SvmAllocationData &allocData) {
+    allocData.setAllocId(++svmAllocsManager->allocationsCounter);
+    svmAllocsManager->insertSVMAlloc(allocData);
+}
+
 void Buffer::checkUsageAndReleaseOldAllocation(uint32_t rootDeviceIndex) {
     auto graphicsAllocation = getGraphicsAllocation(rootDeviceIndex);
     if (graphicsAllocation->peekReuseCount() == 0) {
-        context->getL0Object()->getDriverHandle()->getSvmAllocsManager()->removeSVMAlloc(*this->getAllocData());
+        auto driverHandle = this->context->getL0Object()->getDriverHandle();
+        driverHandle->getSvmAllocsManager()->removeSVMAlloc(*this->getAllocData());
         this->allocData = nullptr;
-        context->getL0Object()->getDriverHandle()->memoryManager->checkGpuUsageAndDestroyGraphicsAllocations(graphicsAllocation);
+        driverHandle->memoryManager->checkGpuUsageAndDestroyGraphicsAllocations(graphicsAllocation);
     }
 }
 
@@ -44,8 +50,7 @@ void Buffer::resetGraphicsAllocation(GraphicsAllocation *newGraphicsAllocation) 
     checkUsageAndReleaseOldAllocation(newGraphicsAllocation->getRootDeviceIndex());
 
     newAllocData.gpuAllocations.addAllocation(newGraphicsAllocation);
-    newAllocData.setAllocId(++context->getL0Object()->getDriverHandle()->getSvmAllocsManager()->allocationsCounter);
-    context->getL0Object()->getDriverHandle()->getSvmAllocsManager()->insertSVMAlloc(newAllocData);
+    registerSvmAllocation(this->context->getSvmAllocsManager(), newAllocData);
 
     this->allocData = nullptr;
     this->usmPtr = reinterpret_cast<void *>(newGraphicsAllocation->getGpuAddress());
@@ -88,9 +93,7 @@ Buffer *Buffer::createSharedBuffer(Context *context, cl_mem_flags flags, Sharing
     allocData.size = multiGraphicsAllocation.getDefaultGraphicsAllocation()->getUnderlyingBufferSize();
     allocData.device = &context->getClDevice()->getDevice();
     allocData.isInternalAllocation = true;
-    allocData.setAllocId(++context->getL0Object()->getDriverHandle()->getSvmAllocsManager()->allocationsCounter);
-
-    context->getL0Object()->getDriverHandle()->getSvmAllocsManager()->insertSVMAlloc(allocData);
+    registerSvmAllocation(context->getSvmAllocsManager(), allocData);
 
     auto memoryProperties = ClMemoryPropertiesHelper::createMemoryProperties(flags, 0, 0, &context->getClDevice()->getDevice());
     auto sharedBuffer = new Buffer(context,
@@ -157,8 +160,7 @@ void *Buffer::allocateWithHostPtr(Context *context, void *hostPtr, size_t size, 
     allocData.memoryType = InternalMemoryType::hostUnifiedMemory;
     allocData.allocationFlagsProperty.hostptr = castToUint64(hostPtr);
     allocData.device = nullptr;
-    allocData.setAllocId(++svmAllocsManager->allocationsCounter);
-    svmAllocsManager->insertSVMAlloc(allocData);
+    registerSvmAllocation(svmAllocsManager, allocData);
 
     return reinterpret_cast<void *>(allocation->getGpuAddress());
 }
@@ -184,9 +186,7 @@ Buffer::~Buffer() {
         this->checkUsageAndReleaseOldAllocation(this->getContext()->getClDevice()->getRootDeviceIndex());
     } else {
         if (!externalHandle && !usesSvm) {
-            ze_memory_free_ext_desc_t freeDesc{ZE_STRUCTURE_TYPE_MEMORY_FREE_EXT_DESC, nullptr, this->getFreePolicy()};
-            [[maybe_unused]] auto freeResult = zeMemFreeExt(context->getL0ContextHandle(), &freeDesc, usmPtr);
-            DEBUG_BREAK_IF(ZE_RESULT_SUCCESS != freeResult);
+            this->freeUsmMemory(usmPtr);
             if (usmPtr == cpuPtr) {
                 this->cpuPtr = nullptr;
             }
@@ -194,13 +194,9 @@ Buffer::~Buffer() {
     }
 }
 
-cl_mem_object_type Buffer::getClObjectType() {
-    return CL_MEM_OBJECT_BUFFER;
-}
-
 NEO::SvmAllocationData *Buffer::getAllocData() {
     if (!allocData) {
-        allocData = this->context->getL0Object()->getDriverHandle()->getSvmAllocsManager()->getSVMAlloc(this->getUsmPtr());
+        allocData = this->context->getSvmAllocsManager()->getSVMAlloc(this->getUsmPtr());
     }
     return allocData;
 }
@@ -208,7 +204,7 @@ NEO::SvmAllocationData *Buffer::getAllocData() {
 cl_int Buffer::createMapAllocation() {
     cl_int ret = CL_SUCCESS;
     if (this->isSubBuffer()) {
-        auto parentBuffer = NEO::LEO::castToObject<NEO::LEO::Buffer>(this->associatedMemObject);
+        auto parentBuffer = static_cast<Buffer *>(this->associatedMemObject);
         if (nullptr == parentBuffer->getCpuPtr()) {
             ret = parentBuffer->createMapAllocation();
         }
@@ -229,29 +225,13 @@ cl_int Buffer::createMapAllocation() {
     return ret;
 }
 
-void *Buffer::getUsmPtr() const {
-    if (this->isSubBuffer()) {
-        auto parentPtr = static_cast<const Buffer *>(this->associatedMemObject)->getUsmPtr();
-        return parentPtr ? ptrOffset(parentPtr, this->offset) : nullptr;
-    }
-    return usmPtr;
-}
-
-void **Buffer::getUsmPtrRef() {
-    this->usmPtr = this->getUsmPtr();
-    return &this->usmPtr;
-}
-
-size_t Buffer::getApiSize() const {
-    return this->bufferSize;
+void *Buffer::getSubBufferUsmPtr() const {
+    auto parentPtr = static_cast<const Buffer *>(this->associatedMemObject)->getUsmPtr();
+    return parentPtr ? ptrOffset(parentPtr, this->offset) : nullptr;
 }
 
 bool Buffer::isCompressionEnabled() {
     return getAllocData()->gpuAllocations.getDefaultGraphicsAllocation()->isCompressionEnabled();
-}
-
-bool Buffer::isSubBuffer() const {
-    return nullptr != this->associatedMemObject;
 }
 
 bool Buffer::isValidSubBufferOffset(size_t offset) {
@@ -292,24 +272,21 @@ cl_int Buffer::validateSubBufferRegion(const cl_buffer_region *region) {
 Buffer *Buffer::createSubBuffer(cl_mem_flags flags,
                                 cl_mem_flags_intel flagsIntel,
                                 const cl_buffer_region *region) {
-    flags = NEO::LEO::Buffer::inheritFlags(flags, this->flags);
+    flags = inheritFlags(flags, this->flags);
     cl_mem_flags_intel emptyFlagsIntel = 0;
-    NEO::MemoryProperties memoryProperties =
-        NEO::LEO::ClMemoryPropertiesHelper::createMemoryProperties(flags, emptyFlagsIntel, 0, this->properties.pDevice);
-    auto subBuffer = new NEO::LEO::Buffer(this->context,
-                                          memoryProperties,
-                                          flags,
-                                          this->usmPtr ? ptrOffset(this->usmPtr, region->origin) : nullptr,
-                                          this->cpuPtr ? ptrOffset(this->cpuPtr, region->origin) : nullptr,
-                                          region->size,
-                                          false);
+    auto memoryProperties = ClMemoryPropertiesHelper::createMemoryProperties(flags, emptyFlagsIntel, 0, this->properties.pDevice);
+    auto subBuffer = new Buffer(this->context,
+                                memoryProperties,
+                                flags,
+                                nullptr,
+                                this->cpuPtr ? ptrOffset(this->cpuPtr, region->origin) : nullptr,
+                                region->size,
+                                false);
 
-    this->incRefInternal();
-    subBuffer->associatedMemObject = this;
+    subBuffer->setAssociatedMemObject(this);
     subBuffer->offset = region->origin;
     subBuffer->setUsesSvm(this->usesSvm);
     subBuffer->setZeroCopy(this->zeroCopy);
-    subBuffer->setParentSharingHandler(this->getSharingHandler());
     return subBuffer;
 }
 

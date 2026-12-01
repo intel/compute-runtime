@@ -11,71 +11,62 @@
 
 #include <algorithm>
 
-using namespace NEO::LEO;
-
 namespace NEO {
 namespace LEO {
 
-bool MapOperationsHandler::add(void *ptr, size_t ptrLength, cl_map_flags &mapFlags, MemObjSizeArray &size, MemObjOffsetArray &offset, uint32_t mipLevel) {
-    std::lock_guard<std::mutex> lock(mtx);
+bool MapOperationsHandler::add(void *ptr, size_t ptrLength, cl_map_flags mapFlags, const MemObjSizeArray &size, const MemObjOffsetArray &offset, uint32_t mipLevel) {
+    std::lock_guard<std::mutex> lock(this->mtx);
     MapInfo mapInfo(ptr, ptrLength, size, offset, mipLevel);
     mapInfo.readOnly = (mapFlags == CL_MAP_READ);
 
-    if (isOverlapping(mapInfo)) {
+    if (this->isOverlapping(mapInfo)) {
         return false;
     }
 
-    mappedPointers.push_back(mapInfo);
+    this->mappedPointers.push_back(mapInfo);
     return true;
 }
 
-bool MapOperationsHandler::isOverlapping(MapInfo &inputMapInfo) {
+bool MapOperationsHandler::isOverlapping(const MapInfo &inputMapInfo) const {
     if (inputMapInfo.readOnly) {
         return false;
     }
-    auto inputStartPtr = inputMapInfo.ptr;
-    auto inputEndPtr = ptrOffset(inputStartPtr, inputMapInfo.ptrLength);
+    const auto inputStartPtr = inputMapInfo.ptr;
+    const auto inputEndPtr = ptrOffset(inputStartPtr, inputMapInfo.ptrLength);
 
-    for (auto &mapInfo : mappedPointers) {
-        auto mappedStartPtr = mapInfo.ptr;
-        auto mappedEndPtr = ptrOffset(mappedStartPtr, mapInfo.ptrLength);
-
-        // Both ranges are half open, so touching endpoints are adjacent, not overlapping
-        if (inputStartPtr < mappedEndPtr && inputEndPtr > mappedStartPtr) {
-            return true;
-        }
-    }
-    return false;
+    // Both ranges are half open, so touching endpoints are adjacent, not overlapping
+    return std::ranges::any_of(this->mappedPointers, [inputStartPtr, inputEndPtr](const MapInfo &mapInfo) {
+        return inputStartPtr < ptrOffset(mapInfo.ptr, mapInfo.ptrLength) && inputEndPtr > mapInfo.ptr;
+    });
 }
 
-bool MapOperationsHandler::find(void *mappedPtr, MapInfo &outMapInfo) {
-    std::lock_guard<std::mutex> lock(mtx);
+bool MapOperationsHandler::find(void *mappedPtr, MapInfo &outMapInfo) const {
+    std::lock_guard<std::mutex> lock(this->mtx);
 
-    for (auto &mapInfo : mappedPointers) {
-        if (mapInfo.ptr == mappedPtr) {
-            outMapInfo = mapInfo;
-            return true;
-        }
+    const auto it = std::ranges::find(this->mappedPointers, mappedPtr, &MapInfo::ptr);
+    if (it == this->mappedPointers.end()) {
+        return false;
     }
-    return false;
+    outMapInfo = *it;
+    return true;
 }
 
 size_t MapOperationsHandler::size() const {
-    std::lock_guard<std::mutex> lock(mtx);
-    return mappedPointers.size();
+    std::lock_guard<std::mutex> lock(this->mtx);
+    return this->mappedPointers.size();
 }
 
-void MapOperationsHandler::remove(void *mappedPtr) {
-    std::lock_guard<std::mutex> lock(mtx);
+bool MapOperationsHandler::remove(void *mappedPtr, MapInfo &outMapInfo) {
+    std::lock_guard<std::mutex> lock(this->mtx);
 
-    auto endIter = mappedPointers.end();
-    for (auto it = mappedPointers.begin(); it != endIter; it++) {
-        if (it->ptr == mappedPtr) {
-            std::iter_swap(it, mappedPointers.end() - 1);
-            mappedPointers.pop_back();
-            break;
-        }
+    const auto it = std::ranges::find(this->mappedPointers, mappedPtr, &MapInfo::ptr);
+    if (it == this->mappedPointers.end()) {
+        return false;
     }
+    outMapInfo = *it;
+    *it = this->mappedPointers.back();
+    this->mappedPointers.pop_back();
+    return true;
 }
 
 } // namespace LEO

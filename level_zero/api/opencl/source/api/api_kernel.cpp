@@ -24,8 +24,6 @@
 #include "level_zero/api/opencl/source/program/leo_program.h"
 #include "level_zero/api/opencl/source/sampler/leo_sampler.h"
 #include "level_zero/api/opencl/source/tracing/leo_tracing_notify.h"
-#include "level_zero/core/source/context/context.h"
-#include "level_zero/core/source/driver/driver_handle.h"
 #include "level_zero/core/source/image/image_imp.h"
 #include <level_zero/ze_api.h>
 
@@ -344,7 +342,7 @@ cl_int CL_API_CALL clSetKernelExecInfo(cl_kernel kernel,
         }
 
         auto pContext = pKernel->getContext();
-        auto svmAllocsManager = pContext->getL0Object()->getDriverHandle()->getSvmAllocsManager();
+        auto svmAllocsManager = pContext->getSvmAllocsManager();
         bool sharedSystemSupported = true;
         for (auto clDevice : pContext->getClDevices()) {
             if (!clDevice->getDevice().areSharedSystemAllocationsAllowed()) {

@@ -349,7 +349,7 @@ cl_int Context::getMemAllocInfo(const void *ptr,
     } break;
 
     case CL_MEM_ALLOC_FLAGS_INTEL: {
-        auto *svmAllocsManager = this->getL0Object()->getDriverHandle()->getSvmAllocsManager();
+        auto *svmAllocsManager = this->getSvmAllocsManager();
         if (svmAllocsManager) {
             auto *allocData = svmAllocsManager->getSVMAlloc(ptr);
             if (allocData) {
@@ -501,6 +501,8 @@ void Context::storeProperties(const cl_context_properties *properties) {
 }
 
 L0::Context *Context::getL0Object() const { return L0::Context::fromHandle(this->contextHandle); }
+
+SVMAllocsManager *Context::getSvmAllocsManager() const { return this->getL0Object()->getDriverHandle()->getSvmAllocsManager(); }
 
 } // namespace LEO
 } // namespace NEO

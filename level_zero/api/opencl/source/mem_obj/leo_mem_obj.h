@@ -65,20 +65,22 @@ class MemObj : public BaseObject<_cl_mem> {
         return entryIndex;
     }
 
+    static size_t getNextPropertyIndex(const cl_mem_properties *properties, size_t nameIndex) {
+        return isHandleListProperty(properties[nameIndex]) ? getHandleListEnd(properties, nameIndex) + 1 : nameIndex + 2;
+    }
+
     template <typename ReturnType>
     static ReturnType getMemObjProperties(const cl_mem_properties *properties,
                                           cl_mem_properties propertyName,
                                           bool *foundValue = nullptr) {
         if (properties != nullptr) {
-            size_t i = 0;
-            while (properties[i] != 0) {
+            for (size_t i = 0; properties[i] != 0; i = getNextPropertyIndex(properties, i)) {
                 if (properties[i] == propertyName) {
                     if (foundValue) {
                         *foundValue = true;
                     }
                     return static_cast<ReturnType>(properties[i + 1]);
                 }
-                i = isHandleListProperty(properties[i]) ? getHandleListEnd(properties, i) + 1 : i + 2;
             }
         }
 
@@ -95,25 +97,14 @@ class MemObj : public BaseObject<_cl_mem> {
         bool found = false;
 
         if (properties != nullptr) {
-            size_t i = 0;
-            while (properties[i] != 0) {
-                const auto currentName = properties[i];
-                const bool matches = (currentName == propertyName);
-                found |= matches;
-
-                if (isHandleListProperty(currentName)) {
-                    const auto listEnd = getHandleListEnd(properties, i);
-                    if (matches) {
-                        for (size_t entry = i + 1; entry < listEnd; ++entry) {
-                            handles.push_back(static_cast<uintptr_t>(properties[entry]));
-                        }
-                    }
-                    i = listEnd + 1;
-                } else {
-                    if (matches) {
-                        handles.push_back(static_cast<uintptr_t>(properties[i + 1]));
-                    }
-                    i += 2;
+            for (size_t i = 0; properties[i] != 0; i = getNextPropertyIndex(properties, i)) {
+                if (properties[i] != propertyName) {
+                    continue;
+                }
+                found = true;
+                const auto valuesEnd = isHandleListProperty(propertyName) ? getHandleListEnd(properties, i) : i + 2;
+                for (size_t entry = i + 1; entry < valuesEnd; ++entry) {
+                    handles.push_back(static_cast<uintptr_t>(properties[entry]));
                 }
             }
         }
@@ -145,27 +136,25 @@ class MemObj : public BaseObject<_cl_mem> {
 
     MapOperationsHandler &getMapOperationsHandler() { return this->mapOperationHandler; }
 
-    virtual cl_mem_object_type getClObjectType() = 0;
+    virtual cl_mem_object_type getClObjectType() const = 0;
     virtual size_t getApiSize() const = 0;
     virtual bool isCompressionEnabled() = 0;
 
     virtual GraphicsAllocation *getGraphicsAllocation(uint32_t rootDeviceIndex) = 0;
-    virtual void resetGraphicsAllocation(GraphicsAllocation *newGraphicsAllocation) = 0;
-    virtual void removeGraphicsAllocation(uint32_t rootDeviceIndex) = 0;
-
-    virtual void refreshDeviceAddress(uint32_t rootDeviceIndex) {}
 
     std::shared_ptr<SharingHandler> &getSharingHandler() { return sharingHandler; };
     SharingHandler *peekSharingHandler() const { return sharingHandler.get(); };
     void setSharingHandler(SharingHandler *sharingHandler) { this->sharingHandler.reset(sharingHandler); };
     void setParentSharingHandler(std::shared_ptr<SharingHandler> &handler) { sharingHandler = handler; };
+    bool mapMemObjFlagsInvalid(cl_map_flags mapFlags) const;
+    bool readMemObjFlagsInvalid() const;
+    bool writeMemObjFlagsInvalid() const;
+
     std::atomic<unsigned int> acquireCount{0};
-    bool mapMemObjFlagsInvalid(cl_map_flags mapFlags);
-    bool readMemObjFlagsInvalid();
-    bool writeMemObjFlagsInvalid();
 
   protected:
-    virtual void checkUsageAndReleaseOldAllocation(uint32_t rootDeviceIndex) = 0;
+    void setAssociatedMemObject(MemObj *parent);
+    void freeUsmMemory(void *ptr) const;
 
     ze_driver_memory_free_policy_ext_flags_t getFreePolicy() const {
         const bool waitForGpuCompletion = this->properties.flags.useHostPtr || false == this->callbacks.empty();

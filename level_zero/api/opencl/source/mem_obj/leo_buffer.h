@@ -11,6 +11,7 @@
 
 namespace NEO {
 class MultiGraphicsAllocation;
+class SVMAllocsManager;
 struct SvmAllocationData;
 
 namespace LEO {
@@ -32,14 +33,13 @@ class Buffer : public MemObj {
     static void *tryImportUserPtr(Context *context, void *hostPtr, size_t size, const MemoryProperties &memoryProperties, bool preferHostMemory);
     static bool validateHandleType(const MemoryProperties &memoryProperties, UnifiedSharingMemoryDescription &extMem);
 
-    cl_mem_object_type getClObjectType() final;
-    size_t getApiSize() const final;
+    cl_mem_object_type getClObjectType() const final { return CL_MEM_OBJECT_BUFFER; }
+    size_t getApiSize() const final { return this->bufferSize; }
     bool isCompressionEnabled() final;
     GraphicsAllocation *getGraphicsAllocation(uint32_t rootDeviceIndex) final;
-    void resetGraphicsAllocation(GraphicsAllocation *newGraphicsAllocation) final;
-    void removeGraphicsAllocation(uint32_t rootDeviceIndex) final;
-    void refreshDeviceAddress(uint32_t rootDeviceIndex) final;
-    bool isSubBuffer() const;
+    void resetGraphicsAllocation(GraphicsAllocation *newGraphicsAllocation);
+    void removeGraphicsAllocation(uint32_t rootDeviceIndex);
+    void refreshDeviceAddress(uint32_t rootDeviceIndex);
     bool isValidSubBufferOffset(size_t offset);
     SvmAllocationData *getAllocData();
     cl_int createMapAllocation();
@@ -47,11 +47,13 @@ class Buffer : public MemObj {
     Buffer *createSubBuffer(cl_mem_flags flags,
                             cl_mem_flags_intel flagsIntel,
                             const cl_buffer_region *region);
-    void *getUsmPtr() const;
-    void **getUsmPtrRef();
+    void *getUsmPtr() const { return this->isSubBuffer() ? this->getSubBufferUsmPtr() : this->usmPtr; }
 
   protected:
-    void checkUsageAndReleaseOldAllocation(uint32_t rootDeviceIndex) final;
+    static void registerSvmAllocation(SVMAllocsManager *svmAllocsManager, SvmAllocationData &allocData);
+    void checkUsageAndReleaseOldAllocation(uint32_t rootDeviceIndex);
+    void *getSubBufferUsmPtr() const;
+
     void *usmPtr = nullptr;
     SvmAllocationData *allocData = nullptr;
     size_t bufferSize = 0u;

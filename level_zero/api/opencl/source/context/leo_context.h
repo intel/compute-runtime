@@ -27,6 +27,7 @@ struct Device;
 } // namespace L0
 
 namespace NEO {
+class SVMAllocsManager;
 enum class EngineGroupType : uint32_t;
 
 namespace LEO {
@@ -143,6 +144,7 @@ class Context : public BaseObject<_cl_context> {
 
     ze_context_handle_t getL0ContextHandle() const { return this->contextHandle; };
     L0::Context *getL0Object() const;
+    SVMAllocsManager *getSvmAllocsManager() const;
 
     void destroyImageHandles(std::vector<ze_image_handle_t> &&imageHandles, MemObj *parentMemObj);
     void destroyCompletedImageHandles();

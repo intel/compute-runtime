@@ -22,8 +22,6 @@
 #include "level_zero/api/opencl/source/helpers/leo_cl_validators.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/api/opencl/source/tracing/leo_tracing_notify.h"
-#include "level_zero/core/source/context/context.h"
-#include "level_zero/core/source/driver/driver_handle.h"
 #include "level_zero/core/source/memory/internal_mem_alloc_ext.h"
 #include "level_zero/driver_experimental/zex_memory.h"
 #include <level_zero/ze_api.h>
@@ -92,7 +90,7 @@ void *CL_API_CALL clSVMAlloc(cl_context context,
         }
     }
 
-    auto svmManager = pContext->getL0Object()->getDriverHandle()->getSvmAllocsManager();
+    auto svmManager = pContext->getSvmAllocsManager();
 
     NEO::SVMAllocsManager::SvmAllocationProperties svmProperties{};
     svmProperties.coherent = (flags & CL_MEM_SVM_FINE_GRAIN_BUFFER) != 0;

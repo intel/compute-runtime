@@ -29,14 +29,24 @@ MemObj::MemObj(Context *context, MemoryProperties &properties, cl_mem_flags flag
 
 MemObj::~MemObj() {
     if (cpuPtr && !properties.flags.useHostPtr && !this->isSubBuffer()) {
-        ze_memory_free_ext_desc_t freeDesc{ZE_STRUCTURE_TYPE_MEMORY_FREE_EXT_DESC, nullptr, this->getFreePolicy()};
-        [[maybe_unused]] auto freeResult = zeMemFreeExt(context->getL0ContextHandle(), &freeDesc, cpuPtr);
-        DEBUG_BREAK_IF(ZE_RESULT_SUCCESS != freeResult);
+        this->freeUsmMemory(cpuPtr);
     }
     for (auto callback : std::ranges::reverse_view(callbacks)) {
         callback.first(this, callback.second);
     }
     context->decRefInternal();
+}
+
+void MemObj::freeUsmMemory(void *ptr) const {
+    ze_memory_free_ext_desc_t freeDesc{ZE_STRUCTURE_TYPE_MEMORY_FREE_EXT_DESC, nullptr, this->getFreePolicy()};
+    [[maybe_unused]] auto freeResult = zeMemFreeExt(this->context->getL0ContextHandle(), &freeDesc, ptr);
+    DEBUG_BREAK_IF(ZE_RESULT_SUCCESS != freeResult);
+}
+
+void MemObj::setAssociatedMemObject(MemObj *parent) {
+    this->associatedMemObject = parent;
+    parent->incRefInternal();
+    this->setParentSharingHandler(parent->getSharingHandler());
 }
 
 cl_int MemObj::getMemObjectInfo(cl_mem_info paramName,
@@ -49,17 +59,19 @@ cl_int MemObj::getMemObjectInfo(cl_mem_info paramName,
     size_t clOffset = 0;
     void *srcParam = nullptr;
     void *hostPtr = nullptr;
+    void *l0Handle = nullptr;
     cl_context ctx = nullptr;
     cl_uint refCnt = 0;
     cl_uint mapCnt = 0;
     cl_mem clAssociatedMemObject = static_cast<cl_mem>(this->associatedMemObject);
     cl_bool usesSVMPointer = false;
     cl_bool usesCompression = false;
-    auto memObjectType = this->getClObjectType();
-    auto size = this->getApiSize();
+    cl_mem_object_type memObjectType = 0;
+    size_t size = 0;
 
     switch (paramName) {
     case CL_MEM_TYPE:
+        memObjectType = this->getClObjectType();
         srcParamSize = sizeof(memObjectType);
         srcParam = &memObjectType;
         break;
@@ -70,6 +82,7 @@ cl_int MemObj::getMemObjectInfo(cl_mem_info paramName,
         break;
 
     case CL_MEM_SIZE:
+        size = this->getApiSize();
         srcParamSize = sizeof(size);
         srcParam = &size;
         break;
@@ -131,8 +144,9 @@ cl_int MemObj::getMemObjectInfo(cl_mem_info paramName,
         break;
     case CL_MEM_L0_HANDLE_INTEL: {
         if (this->isBuffer()) {
-            srcParamSize = sizeof(void *);
-            srcParam = castToObject<Buffer>(this)->getUsmPtrRef();
+            l0Handle = static_cast<Buffer *>(this)->getUsmPtr();
+            srcParamSize = sizeof(l0Handle);
+            srcParam = &l0Handle;
         }
         break;
     }
@@ -152,21 +166,21 @@ void MemObj::storeProperties(const cl_mem_properties *properties) {
     if (properties) {
         size_t terminatorIndex = 0;
         while (properties[terminatorIndex] != 0) {
-            terminatorIndex = isHandleListProperty(properties[terminatorIndex]) ? getHandleListEnd(properties, terminatorIndex) + 1 : terminatorIndex + 2;
+            terminatorIndex = getNextPropertyIndex(properties, terminatorIndex);
         }
-        this->propertiesVector.insert(this->propertiesVector.end(), properties, properties + terminatorIndex + 1);
+        this->propertiesVector.assign(properties, properties + terminatorIndex + 1);
     }
 }
 
-bool MemObj::readMemObjFlagsInvalid() {
+bool MemObj::readMemObjFlagsInvalid() const {
     return isValueSet(flags, CL_MEM_HOST_WRITE_ONLY) || isValueSet(flags, CL_MEM_HOST_NO_ACCESS);
 }
 
-bool MemObj::writeMemObjFlagsInvalid() {
+bool MemObj::writeMemObjFlagsInvalid() const {
     return isValueSet(flags, CL_MEM_HOST_READ_ONLY) || isValueSet(flags, CL_MEM_HOST_NO_ACCESS);
 }
 
-bool MemObj::mapMemObjFlagsInvalid(cl_map_flags mapFlags) {
+bool MemObj::mapMemObjFlagsInvalid(cl_map_flags mapFlags) const {
     return (writeMemObjFlagsInvalid() && (isValueSet(mapFlags, CL_MAP_WRITE_INVALIDATE_REGION) || isValueSet(mapFlags, CL_MAP_WRITE))) ||
            (readMemObjFlagsInvalid() && (isValueSet(mapFlags, CL_MAP_READ)));
 }

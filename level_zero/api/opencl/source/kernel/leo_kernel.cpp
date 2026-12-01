@@ -27,9 +27,7 @@
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_buffer.h"
 #include "level_zero/core/source/cmdlist/cmdlist.h"
-#include "level_zero/core/source/context/context.h"
 #include "level_zero/core/source/device/device.h"
-#include "level_zero/core/source/driver/driver_handle.h"
 
 #include <algorithm>
 
@@ -562,7 +560,7 @@ void Kernel::setExecInfoAllocations(cl_kernel_exec_info paramName, void *const *
     auto &execInfoHasSharedSystemPointer = isSvmList ? this->svmExecInfoHasSharedSystemPointer : this->usmExecInfoHasSharedSystemPointer;
     execInfoAllocations.clear();
     execInfoHasSharedSystemPointer = false;
-    auto svmAllocsManager = this->getContext()->getL0Object()->getDriverHandle()->getSvmAllocsManager();
+    auto svmAllocsManager = this->getContext()->getSvmAllocsManager();
     for (const auto &[rootDeviceIndex, kernelHandle] : this->kernelHandles) {
         std::vector<GraphicsAllocation *> rootDeviceAllocations;
         for (size_t i = 0; i < numPointers; i++) {
