@@ -329,6 +329,7 @@ using DrmMemoryOperationsHandlerBindTest = DrmMemoryOperationsHandlerBindFixture
 
 TEST_F(DrmMemoryOperationsHandlerBindTest, givenObjectAlwaysResidentAndNotUsedWhenRunningOutOfMemoryThenUnusedAllocationIsNotUnbound) {
     auto allocation = memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{device->getRootDeviceIndex(), MemoryConstants::pageSize});
+    allocation->setAllocationType(AllocationType::buffer);
 
     for (auto &engine : device->getAllEngines()) {
         *engine.commandStreamReceiver->getTagAddress() = 10;
@@ -395,6 +396,7 @@ HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenMakeEachAllocationResidentWhen
 
 HWTEST_F(DrmMemoryOperationsHandlerBindTest, whenEvictUnusedResourcesWithWaitForCompletionThenWaitCsrMethodIsCalled) {
     auto allocation = memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{device->getRootDeviceIndex(), MemoryConstants::pageSize});
+    allocation->setAllocationType(AllocationType::buffer);
 
     for (auto &engine : device->getAllEngines()) {
         *engine.commandStreamReceiver->getTagAddress() = 10;
@@ -427,6 +429,7 @@ HWTEST_F(DrmMemoryOperationsHandlerBindTest, whenEvictUnusedResourcesWithWaitFor
 
 HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenGpuHangWhenEvictUnusedResourcesWithWaitForCompletionThenGpuHangIsReturned) {
     auto allocation = memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{device->getRootDeviceIndex(), MemoryConstants::pageSize});
+    allocation->setAllocationType(AllocationType::buffer);
 
     auto &csr = device->getUltCommandStreamReceiver<FamilyType>();
     csr.callBaseWaitForCompletionWithTimeout = false;
@@ -440,6 +443,7 @@ HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenGpuHangWhenEvictUnusedResource
 
 TEST_F(DrmMemoryOperationsHandlerBindTest, whenRunningOutOfMemoryThenUnusedAllocationsAreUnbound) {
     auto allocation = memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{device->getRootDeviceIndex(), MemoryConstants::pageSize});
+    allocation->setAllocationType(AllocationType::buffer);
 
     for (auto &engine : device->getAllEngines()) {
         *engine.commandStreamReceiver->getTagAddress() = 10;
@@ -468,8 +472,45 @@ TEST_F(DrmMemoryOperationsHandlerBindTest, whenRunningOutOfMemoryThenUnusedAlloc
     memoryManager->freeGraphicsMemory(allocation);
 }
 
+TEST_F(DrmMemoryOperationsHandlerBindTest, givenUnusedDriverAndKernelAllocationsWhenRunningOutOfMemoryThenTheyAreNotUnbound) {
+    GraphicsAllocation *allocations[] = {
+        memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{device->getRootDeviceIndex(), MemoryConstants::pageSize}),
+        memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{device->getRootDeviceIndex(), MemoryConstants::pageSize}),
+        memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{device->getRootDeviceIndex(), MemoryConstants::pageSize}),
+        memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{device->getRootDeviceIndex(), MemoryConstants::pageSize})};
+    allocations[0]->setAllocationType(AllocationType::preemption);
+    allocations[1]->setAllocationType(AllocationType::kernelIsa);
+    allocations[2]->setAllocationType(AllocationType::globalSurface);
+    allocations[3]->setAllocationType(AllocationType::buffer);
+
+    for (auto &engine : device->getAllEngines()) {
+        *engine.commandStreamReceiver->getTagAddress() = 10;
+        for (auto allocation : allocations) {
+            allocation->updateTaskCount(8u, engine.osContext->getContextId());
+        }
+        EXPECT_EQ(operationHandler->makeResidentWithinOsContext(engine.osContext, ArrayRef<GraphicsAllocation *>(allocations), true, false, true), MemoryOperationsStatus::success);
+    }
+
+    EXPECT_EQ(mock->getMockIoctlHelper()->vmBindCalled, 8u);
+
+    operationHandler->evictUnusedAllocations(false, true);
+
+    EXPECT_EQ(mock->getMockIoctlHelper()->vmUnbindCalled, 2u);
+    for (auto allocation : allocations) {
+        const auto &bindInfo = static_cast<DrmAllocation *>(allocation)->getBO()->getBindInfo()[0u];
+        const bool expectedBound = allocation->getAllocationType() != AllocationType::buffer;
+        EXPECT_EQ(expectedBound, bindInfo[0u]);
+        EXPECT_EQ(expectedBound, bindInfo[1u]);
+    }
+
+    for (auto allocation : allocations) {
+        memoryManager->freeGraphicsMemory(allocation);
+    }
+}
+
 TEST_F(DrmMemoryOperationsHandlerBindTest, givenUsedAllocationInBothSubdevicesWhenEvictUnusedThenNothingIsUnbound) {
     auto allocation = memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{device->getRootDeviceIndex(), MemoryConstants::pageSize});
+    allocation->setAllocationType(AllocationType::buffer);
 
     for (auto &engine : device->getAllEngines()) {
         *engine.commandStreamReceiver->getTagAddress() = 5;
@@ -697,6 +738,7 @@ TEST_F(DrmMemoryOperationsHandlerBindTest, givenViewAllocationWhenMakeResidentWi
 
 TEST_F(DrmMemoryOperationsHandlerBindTest, givenNonEvictableViewAllocationWhenEvictUnusedAllocationsThenParentAllocationIsNotUnbound) {
     auto parentAllocation = memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{device->getRootDeviceIndex(), MemoryConstants::pageSize64k});
+    parentAllocation->setAllocationType(AllocationType::buffer);
     std::unique_ptr<GraphicsAllocation> view(parentAllocation->createView(MemoryConstants::pageSize, MemoryConstants::pageSize));
     auto viewAllocation = view.get();
 
@@ -1594,6 +1636,8 @@ TEST_F(DrmMemoryOperationsHandlerBindTest, givenPreviouslyLockedMemoryWhenCallin
 TEST_F(DrmMemoryOperationsHandlerBindTest, givenLockedAndResidentAllocationsWhenCallingEvictUnusedMemoryThenBothAllocationsAreNotEvicted) {
     auto allocation1 = memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{device->getRootDeviceIndex(), MemoryConstants::pageSize});
     auto allocation2 = memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{device->getRootDeviceIndex(), MemoryConstants::pageSize});
+    allocation1->setAllocationType(AllocationType::buffer);
+    allocation2->setAllocationType(AllocationType::buffer);
 
     EXPECT_EQ(operationHandler->isResident(device, *allocation1), MemoryOperationsStatus::memoryNotFound);
     EXPECT_EQ(operationHandler->isResident(device, *allocation2), MemoryOperationsStatus::memoryNotFound);

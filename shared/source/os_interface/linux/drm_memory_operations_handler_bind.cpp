@@ -245,8 +245,8 @@ MemoryOperationsStatus DrmMemoryOperationsHandlerBind::evictUnusedAllocations(bo
     auto allocLock = memoryManager->acquireAllocLock();
 
     for (const auto status : {
-             this->evictUnusedAllocationsImpl(memoryManager->getSysMemAllocs(), waitForCompletion),
-             this->evictUnusedAllocationsImpl(memoryManager->getLocalMemAllocs(this->rootDeviceIndex), waitForCompletion)}) {
+             this->evictUnusedAllocationsImpl(memoryManager->getSysMemAllocs(), waitForCompletion, true),
+             this->evictUnusedAllocationsImpl(memoryManager->getLocalMemAllocs(this->rootDeviceIndex), waitForCompletion, true)}) {
 
         if (status == MemoryOperationsStatus::gpuHangDetectedDuringOperation) {
             return MemoryOperationsStatus::gpuHangDetectedDuringOperation;
