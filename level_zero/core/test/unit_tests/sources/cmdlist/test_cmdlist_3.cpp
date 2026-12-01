@@ -1615,6 +1615,38 @@ HWTEST_F(CommandListCreateTests, givenExternalMemWithinDifferentAllocWhenResolve
     commandList->hostPtrMap.clear();
 }
 
+HWTEST_F(CommandListCreateTests, givenHostPtrNotAcceptedAsExternalAllocationWhenResolveAlignedAllocationCalledForUnalignedHostPtrThenHostCopyIsUsedFromItsFirstByte) {
+    auto commandList = std::make_unique<WhiteBox<::L0::CommandListCoreFamily<FamilyType::gfxCoreFamily>>>();
+    commandList->initialize(device, NEO::EngineGroupType::copy, 0u);
+
+    auto memoryManager = static_cast<NEO::MockMemoryManager *>(driverHandle->getMemoryManager());
+    memoryManager->isMockHostMemoryManager = true;
+    memoryManager->forceFailureInAllocationWithHostPointer = true;
+
+    constexpr size_t copySize = MemoryConstants::pageSize;
+    auto hostBuffer = std::make_unique<uint32_t[]>(copySize / sizeof(uint32_t) + 1);
+    auto alignedHostPtr = reinterpret_cast<uint8_t *>(hostBuffer.get());
+    for (size_t i = 0; i < copySize + sizeof(uint32_t); i++) {
+        alignedHostPtr[i] = static_cast<uint8_t>(i + 1);
+    }
+
+    for (size_t hostPtrOffset = 1; hostPtrOffset < sizeof(uint32_t); hostPtrOffset++) {
+        auto srcPtr = ptrOffset(alignedHostPtr, hostPtrOffset);
+        auto outData = commandList->resolveAlignedAllocation(device, srcPtr, copySize, nullptr, {.hostCopyAllowed = true});
+        ASSERT_NE(nullptr, outData.alloc);
+        EXPECT_EQ(NEO::AllocationType::internalHostMemory, outData.alloc->getAllocationType());
+        EXPECT_NE(static_cast<void *>(srcPtr), outData.alloc->getUnderlyingBuffer());
+        EXPECT_EQ(0, memcmp(srcPtr, outData.alloc->getUnderlyingBuffer(), copySize));
+
+        EXPECT_EQ(0u, outData.offset);
+        EXPECT_EQ(outData.alloc->getGpuAddress(), outData.alignedAllocationPtr + outData.offset);
+        EXPECT_EQ(0u, commandList->getRegionOffsetForAppendMemoryCopyBlitRegion(&outData));
+    }
+
+    memoryManager->isMockHostMemoryManager = false;
+    memoryManager->forceFailureInAllocationWithHostPointer = false;
+}
+
 struct FrontEndStateTestingAllowed {
     template <PRODUCT_FAMILY productFamily>
     static constexpr bool isMatched() {

@@ -3941,6 +3941,8 @@ AlignedAllocationData CommandListCoreFamily<gfxCoreFamily>::alignCachedHostAlloc
         hostAllocCpuPtr = alignDown(hostAllocCpuPtr, NEO::EncodeSurfaceState<GfxFamily>::getSurfaceBaseAddressAlignment());
         auto allignedPtrOffset = sourcePtr - hostAllocCpuPtr;
         alignedPtr = ptrOffset(alignedPtr, allignedPtrOffset);
+    } else {
+        sshAlignmentOffset = static_cast<size_t>(cachedHostAlloc->getGpuAddress()) - alignedPtr;
     }
     return AlignedAllocationData::fromAllocation(nullptr, alignedPtr, sshAlignmentOffset, cachedHostAlloc, true);
 }
