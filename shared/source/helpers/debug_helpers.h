@@ -51,6 +51,14 @@
 #endif
 #endif
 
+#ifndef HOT_SECTION
+#if defined(__GNUC__) || defined(__clang__)
+#define HOT_SECTION __attribute__((hot))
+#else
+#define HOT_SECTION
+#endif
+#endif
+
 namespace NEO {
 COLD_SECTION void debugBreak(int line, const char *file);
 [[noreturn]] COLD_SECTION void abortUnrecoverable(int line, const char *file);
