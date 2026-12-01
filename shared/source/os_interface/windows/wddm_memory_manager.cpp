@@ -65,12 +65,12 @@ uint32_t getMappedGmmCount(const WddmAllocation &allocation) {
     return isMappedPerHandle(allocation) ? allocation.getNumGmms() : 1u;
 }
 
-void freeGpuVirtualAddressMappings(Wddm &wddm, const WddmAllocation &allocation, uint32_t mappedGmmCount, bool explicitFreeRequired) {
+void freeGpuVirtualAddressMappings(Wddm &wddm, const WddmAllocation &allocation, uint32_t mappedGmmCount) {
     auto gpuAddress = allocation.getGpuAddressWithoutOffset();
     for (auto handleId = 0u; handleId < mappedGmmCount; handleId++) {
         auto gmm = allocation.getGmm(handleId);
         const auto mappedSize = gmm->gmmResourceInfo->getSizeAllocation();
-        wddm.freeGmmGpuVirtualAddress(gmm, gpuAddress, mappedSize, explicitFreeRequired);
+        wddm.freeGmmGpuVirtualAddress(gmm, gpuAddress, mappedSize, false);
         gpuAddress += mappedSize;
     }
 }
@@ -127,15 +127,11 @@ GfxMemoryAllocationMethod WddmMemoryManager::getPreferredAllocationMethod(const 
     return preferredAllocationMethod;
 }
 
-bool WddmMemoryManager::unMapPhysicalDeviceMemoryFromVirtualMemory(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, OsContext *osContext, uint32_t rootDeviceIndex) {
+bool WddmMemoryManager::unMapPhysicalDeviceMemoryFromVirtualMemory(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, OsContext *osContext) {
     auto mappedAllocation = multiGraphicsAllocation.getGraphicsAllocation(physicalAllocation->getRootDeviceIndex());
     if (mappedAllocation == nullptr) {
         return false;
     }
-
-    const auto wddm = static_cast<OsContextWin *>(osContext)->getWddm();
-    const auto &wddmMappedAllocation = static_cast<const WddmAllocation &>(*mappedAllocation);
-    this->freeGpuVaMappingOutsideReservation(*wddm, wddmMappedAllocation, getMappedGmmCount(wddmMappedAllocation), gpuRange, rootDeviceIndex);
 
     const auto mappedRootDeviceIndex = mappedAllocation->getRootDeviceIndex();
     multiGraphicsAllocation.removeAllocation(mappedRootDeviceIndex);
@@ -158,19 +154,6 @@ bool WddmMemoryManager::unMapPhysicalDeviceMemoryFromVirtualMemory(MultiGraphics
     }
 
     return true;
-}
-
-void WddmMemoryManager::freeGpuVaMappingOutsideReservation(Wddm &wddm, const WddmAllocation &mappedAllocation, uint32_t mappedGmmCount, uint64_t gpuRange, uint32_t rootDeviceIndex) {
-    const auto decanonizedAddress = getGmmHelper(rootDeviceIndex)->decanonize(gpuRange);
-    auto gfxPartition = getGfxPartition(rootDeviceIndex);
-    HeapIndex heapIndex = HeapIndex::heapStandard64KB;
-    size_t heapPageSize = 0u;
-    // Inside a GPU VA reservation nothing is freed: freeing a window fails or releases the whole reservation.
-    if (gfxPartition->getHeapIndexAndPageSizeBasedOnAddress(decanonizedAddress, heapIndex, heapPageSize) && heapIndex != HeapIndex::heapSvm) {
-        return;
-    }
-    // In the SVM range the GPU VA mirrors a CPU address reservation. No allocation destroy follows, so the GPU VA is freed explicitly.
-    freeGpuVirtualAddressMappings(wddm, mappedAllocation, mappedGmmCount, true);
 }
 
 void WddmMemoryManager::removeAllocationFromResidencyControllers(GraphicsAllocation &allocation) {
@@ -211,7 +194,7 @@ bool WddmMemoryManager::unMapPhysicalHostMemoryFromVirtualMemory(MultiGraphicsAl
         auto rootDeviceIndex = alloc->getRootDeviceIndex();
         auto &wddm = getWddm(rootDeviceIndex);
 
-        if (!this->destroyPhysicalHostMemoryMapping(multiGraphicsAllocation, *alloc, bufferSize)) {
+        if (!this->destroyPhysicalHostMemoryMapping(multiGraphicsAllocation, *alloc, bufferSize, isSvmReservation)) {
             success = false;
         }
 
@@ -234,15 +217,16 @@ bool WddmMemoryManager::unMapPhysicalHostMemoryFromVirtualMemory(MultiGraphicsAl
     return success;
 }
 
-bool WddmMemoryManager::destroyPhysicalHostMemoryMapping(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation &mappedAllocation, size_t size) {
+bool WddmMemoryManager::destroyPhysicalHostMemoryMapping(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation &mappedAllocation, size_t size, bool isSvmReservation) {
     const auto rootDeviceIndex = mappedAllocation.getRootDeviceIndex();
     this->unmapPhysicalHostMemoryFromCpuAddress(static_cast<WddmAllocation &>(mappedAllocation));
-    const bool isGpuVaFreed = this->getWddm(rootDeviceIndex).freeGmmGpuVirtualAddress(mappedAllocation.getDefaultGmm(), mappedAllocation.getGpuAddress(), size, true) == STATUS_SUCCESS;
+    // KMD frees the SVM range only as a whole, so a mapping inside it is not freed.
+    const bool isGpuVaReleased = isSvmReservation || this->getWddm(rootDeviceIndex).freeGmmGpuVirtualAddress(mappedAllocation.getDefaultGmm(), mappedAllocation.getGpuAddress(), size, true) == STATUS_SUCCESS;
     multiGraphicsAllocation.removeAllocation(rootDeviceIndex);
     this->removeAllocationFromResidencyControllers(mappedAllocation);
     this->unregisterPhysicalMemoryMapping(mappedAllocation);
     delete &mappedAllocation;
-    return isGpuVaFreed;
+    return isGpuVaReleased;
 }
 
 bool WddmMemoryManager::mapPhysicalDeviceMemoryToVirtualMemory(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, const MemoryFlags *memoryflags, size_t offset) {
@@ -304,9 +288,8 @@ bool WddmMemoryManager::appliesVirtualMemoryAccessFlags(const GraphicsAllocation
     return physicalAllocation.getAllocationType() == AllocationType::buffer;
 }
 
-bool WddmMemoryManager::updatePhysicalDeviceMemoryMappingAccess(GraphicsAllocation &mappedAllocation, uint64_t gpuRange, size_t bufferSize, const MemoryFlags *memoryFlags, size_t offset, uint32_t rootDeviceIndex) {
+bool WddmMemoryManager::updatePhysicalDeviceMemoryMappingAccess(GraphicsAllocation &mappedAllocation, uint64_t gpuRange, const MemoryFlags *memoryFlags, size_t offset) {
     auto &wddmMappedAllocation = static_cast<WddmAllocation &>(mappedAllocation);
-    this->freeGpuVaMappingOutsideReservation(this->getWddm(mappedAllocation.getRootDeviceIndex()), wddmMappedAllocation, getMappedGmmCount(wddmMappedAllocation), gpuRange, rootDeviceIndex);
 
     // mapGpuVirtualAddress rather than mapPhysicalMemoryToGpuVa: a failed map must keep the mapping
     // marked as such, or the failure path would destroy the handles it shares with the physical allocation.
@@ -323,7 +306,7 @@ bool WddmMemoryManager::mapPhysicalHostMemoryToVirtualMemory(RootDeviceIndicesCo
     auto cleanupMappedAllocations = [&]() {
         for (auto alloc : multiGraphicsAllocation.getGraphicsAllocations()) {
             if (alloc) {
-                this->destroyPhysicalHostMemoryMapping(multiGraphicsAllocation, *alloc, bufferSize);
+                this->destroyPhysicalHostMemoryMapping(multiGraphicsAllocation, *alloc, bufferSize, isSvmReservation);
             }
         }
     };
@@ -386,8 +369,8 @@ bool WddmMemoryManager::mapPhysicalHostMemoryToVirtualMemory(RootDeviceIndicesCo
         }
 
         if (!wddm.mapGpuVirtualAddressOnPeerAdapters(mapGPUVA, physicalGmm)) {
-            wddm.freeGmmGpuVirtualAddress(physicalGmm, mappedGpuAddress, bufferSize, true);
             if (!isSvmReservation) {
+                wddm.freeGmmGpuVirtualAddress(physicalGmm, mappedGpuAddress, bufferSize, true);
                 uint64_t reservedAddress = 0u;
                 wddm.reserveGpuVirtualAddress(decanonizedAddress, minimumAddress, maximumAddress, bufferSize, &reservedAddress);
             }
@@ -1168,7 +1151,7 @@ void WddmMemoryManager::freeGraphicsMemoryImpl(GraphicsAllocation *gfxAllocation
         }
     }
     if (hasGpuVirtualAddress) {
-        freeGpuVirtualAddressMappings(this->getWddm(gfxAllocation->getRootDeviceIndex()), *input, getMappedGmmCount(*input), false);
+        freeGpuVirtualAddressMappings(this->getWddm(gfxAllocation->getRootDeviceIndex()), *input, getMappedGmmCount(*input));
     }
     uint64_t handle = 0;
     if (input->peekInternalHandle(nullptr, handle, nullptr) == 0) {
@@ -1560,15 +1543,13 @@ bool WddmMemoryManager::mapMultiHandleAllocationWithRetry(WddmAllocation *alloca
         if (!status) {
             const bool handlesSharedWithPhysicalAllocation = allocation->isPhysicalMemoryReservation() || allocation->isMappedPhysicalMemoryReservation();
             if (!handlesSharedWithPhysicalAllocation) {
-                freeGpuVirtualAddressMappings(wddm, *allocation, currentHandle, false);
+                freeGpuVirtualAddressMappings(wddm, *allocation, currentHandle);
             }
             if (allocation->getReservedGpuVirtualAddress()) {
                 wddm.freeGpuVirtualAddress(allocation->getReservedGpuVirtualAddressToModify(), allocation->getReservedSizeForGpuVirtualAddress());
             }
             if (!handlesSharedWithPhysicalAllocation) {
                 destroyAllocationHandles(*allocation);
-            } else if (allocation->isMappedPhysicalMemoryReservation() && currentHandle > 0u) {
-                this->freeGpuVaMappingOutsideReservation(wddm, *allocation, currentHandle, castToUint64(preferredGpuVirtualAddress), allocation->getRootDeviceIndex());
             }
             return false;
         }

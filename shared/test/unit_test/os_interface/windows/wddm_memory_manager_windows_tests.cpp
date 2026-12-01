@@ -467,7 +467,7 @@ TEST_F(WddmMemoryManagerPhysicalHostMemoryTest, givenGpuOnlyReservationWhenMappi
     EXPECT_EQ(0u, SysCalls::unmapViewOfFile2Called);
 }
 
-TEST_F(WddmMemoryManagerPhysicalHostMemoryTest, givenMappingCpuViewFailsWhenMappingPhysicalHostMemoryToSvmReservationThenGpuMappingIsReleasedAndMapFails) {
+TEST_F(WddmMemoryManagerPhysicalHostMemoryTest, givenMappingCpuViewFailsWhenMappingPhysicalHostMemoryToSvmReservationThenGpuMappingIsReleasedWithoutFreeingGpuVaAndMapFails) {
     MemoryManager::AllocationStatus status = MemoryManager::AllocationStatus::Error;
     auto physicalAllocation = allocatePhysicalHostMemory(status);
     ASSERT_NE(nullptr, physicalAllocation);
@@ -478,7 +478,7 @@ TEST_F(WddmMemoryManagerPhysicalHostMemoryTest, givenMappingCpuViewFailsWhenMapp
 
     EXPECT_FALSE(memoryManager->mapPhysicalHostMemoryToVirtualMemory(rootDeviceIndices, multiGraphicsAllocation, physicalAllocation.get(), svmGpuRange, mappingSize, mappingOffset, true));
     EXPECT_EQ(nullptr, multiGraphicsAllocation.getGraphicsAllocation(0u));
-    EXPECT_EQ(gmmFreeCallsBeforeMap + 1, gmmClientContext->freeGpuVirtualAddressCalled);
+    EXPECT_EQ(gmmFreeCallsBeforeMap, gmmClientContext->freeGpuVirtualAddressCalled);
     EXPECT_EQ(0u, SysCalls::unmapViewOfFile2Called);
 }
 

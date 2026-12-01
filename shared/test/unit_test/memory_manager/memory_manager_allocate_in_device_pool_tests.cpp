@@ -492,7 +492,7 @@ TEST(BaseMemoryManagerTest, givenPhysicalMemoryWhenMappingAndUnmappingThenSepara
     EXPECT_EQ(gpuAddress, mappedAllocation->getGpuAddress());
     EXPECT_EQ(physicalGpuAddress, allocationBuffer->getGpuAddress());
 
-    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, allocationBuffer, gpuAddress, size, nullptr, 0u));
+    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, allocationBuffer, gpuAddress, size, nullptr));
     EXPECT_EQ(nullptr, multiGraphicsAllocation.getGraphicsAllocation(allocationBuffer->getRootDeviceIndex()));
     EXPECT_EQ(physicalGpuAddress, allocationBuffer->getGpuAddress());
     memoryManager.freeGraphicsMemory(allocationBuffer);
@@ -510,7 +510,7 @@ TEST(BaseMemoryManagerTest, givenCalltoUnmapWithNoMappedAllocationThenFalseRetur
     ASSERT_NE(nullptr, allocationBuffer);
 
     MultiGraphicsAllocation multiGraphicsAllocation(allocationBuffer->getRootDeviceIndex());
-    EXPECT_FALSE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, allocationBuffer, 0x1234, 4096, nullptr, 0u));
+    EXPECT_FALSE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, allocationBuffer, 0x1234, 4096, nullptr));
 
     memoryManager.freeGraphicsMemory(allocationBuffer);
 }
@@ -548,8 +548,8 @@ TEST(BaseMemoryManagerTest, givenCalltoMapSamePhysicalAllocationTwiceThenEachMap
     EXPECT_EQ(firstGpuAddress, mappedAllocationA->getGpuAddress());
     EXPECT_EQ(secondGpuAddress, mappedAllocationB->getGpuAddress());
 
-    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(firstMapping, allocationBuffer, firstGpuAddress, size, nullptr, 0u));
-    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(secondMapping, allocationBuffer, secondGpuAddress, size, nullptr, 0u));
+    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(firstMapping, allocationBuffer, firstGpuAddress, size, nullptr));
+    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(secondMapping, allocationBuffer, secondGpuAddress, size, nullptr));
 
     memoryManager.freeGraphicsMemory(allocationBuffer);
 }
@@ -577,7 +577,7 @@ TEST(BaseMemoryManagerTest, givenPhysicalDeviceMemoryWhenMappedThenMappingUsesPh
     EXPECT_EQ(allocationBuffer->getUnderlyingBuffer(), mappedAllocation->getUnderlyingBuffer());
     EXPECT_EQ(gpuAddress, mappedAllocation->getGpuAddress());
 
-    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, allocationBuffer, gpuAddress, size, nullptr, 0u));
+    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, allocationBuffer, gpuAddress, size, nullptr));
     memoryManager.freeGraphicsMemory(allocationBuffer);
 }
 
@@ -606,7 +606,7 @@ TEST(BaseMemoryManagerTest, givenPhysicalDeviceMemoryWhenMappedThenMappingShares
     EXPECT_EQ(allocationBuffer->getDefaultGmm(), mappedAllocation->getDefaultGmm());
     EXPECT_EQ(allocationBuffer->storageInfo.memoryBanks, mappedAllocation->storageInfo.memoryBanks);
 
-    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, allocationBuffer, gpuAddress, size, nullptr, 0u));
+    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, allocationBuffer, gpuAddress, size, nullptr));
     memoryManager.freeGraphicsMemory(allocationBuffer);
 }
 
@@ -635,12 +635,12 @@ TEST(BaseMemoryManagerTest, givenMappedPhysicalDeviceMemoryWhenPhysicalAllocatio
     memoryManager.freeGraphicsMemory(allocationBuffer);
     EXPECT_FALSE(memoryManager.wasReleased(allocationBuffer));
 
-    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(firstMapping, allocationBuffer, firstGpuAddress, size, nullptr, 0u));
+    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(firstMapping, allocationBuffer, firstGpuAddress, size, nullptr));
     EXPECT_FALSE(memoryManager.wasReleased(allocationBuffer));
     memset(secondMappedAllocation->getUnderlyingBuffer(), 0xAB, size);
     EXPECT_EQ(0xAB, *static_cast<uint8_t *>(secondMappedAllocation->getUnderlyingBuffer()));
 
-    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(secondMapping, allocationBuffer, secondGpuAddress, size, nullptr, 0u));
+    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(secondMapping, allocationBuffer, secondGpuAddress, size, nullptr));
     EXPECT_TRUE(memoryManager.wasReleased(allocationBuffer));
 }
 
@@ -670,7 +670,7 @@ TEST(BaseMemoryManagerTest, givenMappedPhysicalDeviceMemoryMadeResidentWhenUnmap
     ASSERT_EQ(1u, memoryOperationsInterface->gfxAllocationsForMakeResident.size());
     EXPECT_EQ(mappedAllocation, memoryOperationsInterface->gfxAllocationsForMakeResident[0]);
 
-    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, allocationBuffer, gpuAddress, size, nullptr, 0u));
+    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, allocationBuffer, gpuAddress, size, nullptr));
     EXPECT_TRUE(memoryOperationsInterface->gfxAllocationsForMakeResident.empty());
 
     memoryManager.freeGraphicsMemory(allocationBuffer);
@@ -696,7 +696,7 @@ TEST(BaseMemoryManagerTest, givenParkedPhysicalDeviceMemoryMappingWhenPhysicalAl
     EXPECT_TRUE(memoryManager.mapPhysicalDeviceMemoryToVirtualMemory(multiGraphicsAllocation, allocationBuffer, gpuAddress, size, nullptr, 0u));
     auto mappedAllocation = multiGraphicsAllocation.getGraphicsAllocation(allocationBuffer->getRootDeviceIndex());
     ASSERT_NE(nullptr, mappedAllocation);
-    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, allocationBuffer, gpuAddress, size, nullptr, 0u));
+    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, allocationBuffer, gpuAddress, size, nullptr));
     EXPECT_EQ(1u, allocationBuffer->getPhysicalMappingsInfo().parkedMappings.size());
 
     EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsInterface->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&mappedAllocation, 1), false, false));

@@ -1365,7 +1365,7 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenAllocati
         boAddress += boSize;
     }
     auto osContext = device->getDefaultEngine().osContext;
-    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, gpuAddress, allocData.size, osContext, rootDeviceIndex));
+    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, gpuAddress, allocData.size, osContext));
     EXPECT_EQ(nullptr, multiGraphicsAllocation.getGraphicsAllocation(rootDeviceIndex));
     EXPECT_EQ(0u, allocation->getGpuAddress());
     memoryManager->freeGraphicsMemory(allocation);
@@ -1409,7 +1409,7 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenAllocati
     EXPECT_EQ(0b1011u, storageInfo.memoryBanks.to_ulong());
 
     auto osContext = device->getDefaultEngine().osContext;
-    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, gpuAddress, allocData.size, osContext, rootDeviceIndex));
+    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, gpuAddress, allocData.size, osContext));
     EXPECT_EQ(nullptr, multiGraphicsAllocation.getGraphicsAllocation(rootDeviceIndex));
 
     memoryManager->freeGraphicsMemory(kernelIsaAllocation);
@@ -1477,8 +1477,8 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenPhysical
     EXPECT_EQ(physicalHandle, boB->peekHandle());
 
     auto osContext = device->getDefaultEngine().osContext;
-    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mappingA, mappedA, gpuAddress0, allocData.size, osContext, rootDeviceIndex));
-    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mappingB, mappedB, gpuAddress1, allocData.size, osContext, rootDeviceIndex));
+    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mappingA, mappedA, gpuAddress0, allocData.size, osContext));
+    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mappingB, mappedB, gpuAddress1, allocData.size, osContext));
     EXPECT_EQ(nullptr, mappingA.getGraphicsAllocation(rootDeviceIndex));
     EXPECT_EQ(nullptr, mappingB.getGraphicsAllocation(rootDeviceIndex));
 
@@ -1516,7 +1516,7 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenPhysical
     auto mappingBo = mappedAllocation->getBOs()[0];
     EXPECT_EQ(device->getGmmHelper()->canonize(gpuRange + baseAddress), mappingBo->peekAddress());
 
-    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, gpuRange, allocData.size, osContext, rootDeviceIndex));
+    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, gpuRange, allocData.size, osContext));
     EXPECT_EQ(baseAddress, mappingBo->peekAddress());
     EXPECT_EQ(0u, mappingBo->getVirtualMappingSize());
 
@@ -1525,7 +1525,7 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenPhysical
     EXPECT_EQ(device->getGmmHelper()->canonize(gpuRange + baseAddress), mappingBo->peekAddress());
     EXPECT_EQ(allocData.size, mappingBo->getVirtualMappingSize());
 
-    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, gpuRange, allocData.size, osContext, rootDeviceIndex));
+    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, gpuRange, allocData.size, osContext));
     mock->isVmBindAvailableCall.callParent = true;
     memoryManager->freeGraphicsMemory(allocation);
 }
@@ -1558,7 +1558,7 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenUnmapped
         ASSERT_TRUE(memoryManager->mapPhysicalDeviceMemoryToVirtualMemory(multiGraphicsAllocation, allocation, firstGpuRange, allocData.size, nullptr, 0u));
         auto firstMapping = static_cast<DrmAllocation *>(multiGraphicsAllocation.getGraphicsAllocation(rootDeviceIndex));
         ASSERT_NE(nullptr, firstMapping);
-        EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, firstMapping, firstGpuRange, allocData.size, osContext, rootDeviceIndex));
+        EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, firstMapping, firstGpuRange, allocData.size, osContext));
 
         ASSERT_TRUE(memoryManager->mapPhysicalDeviceMemoryToVirtualMemory(multiGraphicsAllocation, allocation, secondGpuRange, secondMappingSize, nullptr, 0u));
         auto secondMapping = static_cast<DrmAllocation *>(multiGraphicsAllocation.getGraphicsAllocation(rootDeviceIndex));
@@ -1569,7 +1569,7 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenUnmapped
         EXPECT_EQ(secondMappingSize, secondMapping->getUnderlyingBufferSize());
         EXPECT_EQ(gmmHelper->canonize(secondGpuRange + baseAddress), secondMapping->getBOs()[0]->peekAddress());
 
-        EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, secondMapping, secondGpuRange, secondMappingSize, osContext, rootDeviceIndex));
+        EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, secondMapping, secondGpuRange, secondMappingSize, osContext));
         memoryManager->freeGraphicsMemory(allocation);
     }
     mock->isVmBindAvailableCall.callParent = true;
@@ -1601,7 +1601,7 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenRegister
         ASSERT_TRUE(memoryManager->mapPhysicalDeviceMemoryToVirtualMemory(multiGraphicsAllocation, allocation, firstGpuRange, allocData.size, nullptr, 0u));
         auto mappedAllocation = static_cast<DrmAllocation *>(multiGraphicsAllocation.getGraphicsAllocation(rootDeviceIndex));
         ASSERT_NE(nullptr, mappedAllocation);
-        EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, firstGpuRange, allocData.size, osContext, rootDeviceIndex));
+        EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, firstGpuRange, allocData.size, osContext));
 
         memoryManager->failRegisterSysMemAlloc = true;
         EXPECT_FALSE(memoryManager->mapPhysicalDeviceMemoryToVirtualMemory(multiGraphicsAllocation, allocation, secondGpuRange, allocData.size, nullptr, 0u));
@@ -1651,8 +1651,8 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenSeveralP
     ASSERT_NE(nullptr, firstMapping);
     ASSERT_NE(nullptr, secondMapping);
     ASSERT_NE(firstMapping, secondMapping);
-    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(firstMultiGraphicsAllocation, firstMapping, firstGpuRange, allocData.size, osContext, rootDeviceIndex));
-    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(secondMultiGraphicsAllocation, secondMapping, secondGpuRange, allocData.size, osContext, rootDeviceIndex));
+    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(firstMultiGraphicsAllocation, firstMapping, firstGpuRange, allocData.size, osContext));
+    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(secondMultiGraphicsAllocation, secondMapping, secondGpuRange, allocData.size, osContext));
     const auto &parkedMappings = allocation->getPhysicalMappingsInfo().parkedMappings;
     ASSERT_EQ(2u, parkedMappings.size());
 
@@ -1672,8 +1672,8 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenSeveralP
     EXPECT_TRUE(parkedMappings.empty());
     EXPECT_EQ(2u, allocation->getPhysicalMappingsInfo().liveMappingsCount);
 
-    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(secondMultiGraphicsAllocation, secondMapping, secondGpuRange, allocData.size, osContext, rootDeviceIndex));
-    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(thirdMultiGraphicsAllocation, firstMapping, thirdGpuRange, allocData.size, osContext, rootDeviceIndex));
+    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(secondMultiGraphicsAllocation, secondMapping, secondGpuRange, allocData.size, osContext));
+    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(thirdMultiGraphicsAllocation, firstMapping, thirdGpuRange, allocData.size, osContext));
     mock->isVmBindAvailableCall.callParent = true;
     memoryManager->freeGraphicsMemory(allocation);
 }
@@ -1716,7 +1716,7 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenPhysical
             EXPECT_EQ(gmmHelper->canonize(gpuRange + baseAddress), mappingBo->peekAddress());
             EXPECT_TRUE(allocation->getPhysicalMappingsInfo().parkedMappings.empty());
 
-            EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, currentMapping, gpuRange, allocData.size, osContext, rootDeviceIndex));
+            EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, currentMapping, gpuRange, allocData.size, osContext));
             ASSERT_EQ(1u, allocation->getPhysicalMappingsInfo().parkedMappings.size());
             EXPECT_EQ(gpuRange, allocation->getPhysicalMappingsInfo().parkedMappings[0].gpuRange);
         }
@@ -1756,7 +1756,7 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenUnmapped
         auto mappedAllocation = static_cast<DrmAllocation *>(multiGraphicsAllocation.getGraphicsAllocation(rootDeviceIndex));
         ASSERT_NE(nullptr, mappedAllocation);
         auto mappingBo = mappedAllocation->getBOs()[0];
-        EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, firstGpuRange, allocData.size, osContext, rootDeviceIndex));
+        EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, firstGpuRange, allocData.size, osContext));
 
         ASSERT_TRUE(memoryManager->mapPhysicalDeviceMemoryToVirtualMemory(multiGraphicsAllocation, allocation, secondGpuRange, secondMappingSize, nullptr, secondOffset));
         EXPECT_EQ(mappedAllocation, multiGraphicsAllocation.getGraphicsAllocation(rootDeviceIndex));
@@ -1771,7 +1771,7 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenUnmapped
         EXPECT_EQ(0u, physicalBo->getPhysicalMemoryOffset());
         EXPECT_EQ(0u, physicalBo->getVirtualMappingSize());
 
-        EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, secondGpuRange, secondMappingSize, osContext, rootDeviceIndex));
+        EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, secondGpuRange, secondMappingSize, osContext));
         EXPECT_EQ(baseAddress, mappingBo->peekAddress());
         EXPECT_EQ(0u, mappingBo->getPhysicalMemoryOffset());
         EXPECT_EQ(0u, mappingBo->getVirtualMappingSize());
@@ -1813,8 +1813,8 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenPhysical
     EXPECT_TRUE(mappedB->isSharedPhysicalMemoryMapping());
 
     auto osContext = device->getDefaultEngine().osContext;
-    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mappingA, mappedA, 0x100000, allocData.size, osContext, rootDeviceIndex));
-    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mappingB, mappedB, 0x200000, allocData.size, osContext, rootDeviceIndex));
+    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mappingA, mappedA, 0x100000, allocData.size, osContext));
+    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mappingB, mappedB, 0x200000, allocData.size, osContext));
 
     EXPECT_EQ(usedBeforeMap, memoryManager->getUsedLocalMemorySize(rootDeviceIndex));
 
@@ -1845,8 +1845,8 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenPhysical
     ASSERT_NE(nullptr, mappedB);
 
     auto osContext = device->getDefaultEngine().osContext;
-    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mappingA, mappedA, 0x100000, properties.size, osContext, rootDeviceIndex));
-    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mappingB, mappedB, 0x200000, properties.size, osContext, rootDeviceIndex));
+    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mappingA, mappedA, 0x100000, properties.size, osContext));
+    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mappingB, mappedB, 0x200000, properties.size, osContext));
     EXPECT_EQ(usedOnBankBeforeMap, bankSelector->getOccupiedMemorySizeForBank(0u));
 
     mock->isVmBindAvailableCall.callParent = true;
@@ -1880,10 +1880,10 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenMappedPh
     EXPECT_EQ(usedOnBankWithAllocation, bankSelector->getOccupiedMemorySizeForBank(0u));
 
     auto osContext = device->getDefaultEngine().osContext;
-    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mappingA, mappedA, 0x100000, properties.size, osContext, rootDeviceIndex));
+    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mappingA, mappedA, 0x100000, properties.size, osContext));
     EXPECT_EQ(usedOnBankWithAllocation, bankSelector->getOccupiedMemorySizeForBank(0u));
 
-    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mappingB, mappedB, 0x200000, properties.size, osContext, rootDeviceIndex));
+    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mappingB, mappedB, 0x200000, properties.size, osContext));
     EXPECT_EQ(usedOnBankBeforeAllocation, bankSelector->getOccupiedMemorySizeForBank(0u));
 
     mock->isVmBindAvailableCall.callParent = true;
@@ -1919,11 +1919,11 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenMappedPh
     EXPECT_EQ(usedWithPhysical, memoryManager->getUsedLocalMemorySize(rootDeviceIndex));
 
     auto osContext = device->getDefaultEngine().osContext;
-    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mappingA, mappedA, 0x100000, properties.size, osContext, rootDeviceIndex));
+    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mappingA, mappedA, 0x100000, properties.size, osContext));
     EXPECT_EQ(usedWithPhysical, memoryManager->getUsedLocalMemorySize(rootDeviceIndex));
     EXPECT_EQ(physicalGmm, mappedB->getDefaultGmm());
 
-    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mappingB, mappedB, 0x200000, properties.size, osContext, rootDeviceIndex));
+    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mappingB, mappedB, 0x200000, properties.size, osContext));
     EXPECT_EQ(usedWithPhysical - physicalSize, memoryManager->getUsedLocalMemorySize(rootDeviceIndex));
 
     mock->isVmBindAvailableCall.callParent = true;
@@ -1974,7 +1974,7 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenLastMapp
     testedMemoryManager.physicalAllocation = allocation;
 
     auto osContext = device->getDefaultEngine().osContext;
-    EXPECT_TRUE(testedMemoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(mapping, mappedAllocation, 0x100000, properties.size, osContext, rootDeviceIndex));
+    EXPECT_TRUE(testedMemoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(mapping, mappedAllocation, 0x100000, properties.size, osContext));
     EXPECT_TRUE(testedMemoryManager.physicalReleaseDeferredDuringTeardown);
     EXPECT_TRUE(testedMemoryManager.physicalAllocationReleased);
 
@@ -2018,8 +2018,8 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenNonVmBin
     EXPECT_EQ(physicalHandle, mappedB->getBOs()[0]->peekHandle());
 
     auto osContext = device->getDefaultEngine().osContext;
-    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mappingA, mappedA, 0x100000, allocData.size, osContext, rootDeviceIndex));
-    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mappingB, mappedB, 0x200000, allocData.size, osContext, rootDeviceIndex));
+    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mappingA, mappedA, 0x100000, allocData.size, osContext));
+    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mappingB, mappedB, 0x200000, allocData.size, osContext));
 
     mock->isVmBindAvailableCall.callParent = true;
     memoryManager->freeGraphicsMemory(allocation);
@@ -2060,7 +2060,7 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenMappedPh
     EXPECT_NE(mappedAllocation, allocation);
 
     auto osContext = device->getDefaultEngine().osContext;
-    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, gpuAddress, allocData.size, osContext, rootDeviceIndex));
+    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, gpuAddress, allocData.size, osContext));
 
     EXPECT_EQ(0u, allocation->getGpuAddress());
     for (auto handleId = 0u; handleId < EngineLimits::maxHandleCount; handleId++) {
@@ -2114,7 +2114,7 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenVmBindAv
     EXPECT_EQ(0u, physicalBo->getVirtualMappingSize());
 
     auto osContext = device->getDefaultEngine().osContext;
-    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, gpuAddress, allocData.size, osContext, allocation->getRootDeviceIndex()));
+    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, gpuAddress, allocData.size, osContext));
     EXPECT_EQ(nullptr, multiGraphicsAllocation.getGraphicsAllocation(allocation->getRootDeviceIndex()));
 
     EXPECT_EQ(baseAddress, physicalBo->peekAddress());
@@ -2166,7 +2166,7 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenVmBindUn
     EXPECT_EQ(0u, physicalBo->getVirtualMappingSize());
 
     auto osContext = device->getDefaultEngine().osContext;
-    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, gpuAddress, allocData.size, osContext, allocation->getRootDeviceIndex()));
+    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, gpuAddress, allocData.size, osContext));
     EXPECT_EQ(nullptr, multiGraphicsAllocation.getGraphicsAllocation(allocation->getRootDeviceIndex()));
 
     EXPECT_EQ(baseAddress, physicalBo->peekAddress());
@@ -2268,7 +2268,7 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenVmBindAv
     }
 
     auto osContext = device->getDefaultEngine().osContext;
-    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, gpuAddress, allocData.size, osContext, allocation->getRootDeviceIndex()));
+    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, gpuAddress, allocData.size, osContext));
     EXPECT_EQ(nullptr, multiGraphicsAllocation.getGraphicsAllocation(rootDeviceIndex));
 
     for (auto handleId = 0u; handleId < EngineLimits::maxHandleCount; handleId++) {
@@ -2332,7 +2332,7 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenUnmapped
     auto mappedAllocation = multiGraphicsAllocation.getGraphicsAllocation(rootDeviceIndex);
     ASSERT_NE(nullptr, mappedAllocation);
     auto osContext = device->getDefaultEngine().osContext;
-    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, gpuRange, allocData.size, osContext, rootDeviceIndex));
+    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, gpuRange, allocData.size, osContext));
 
     memoryManager->failRegisterSysMemAlloc = true;
     EXPECT_FALSE(memoryManager->mapPhysicalDeviceMemoryToVirtualMemory(multiGraphicsAllocation, allocation, gpuRange, allocData.size, nullptr, 0u));
@@ -2345,7 +2345,7 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenUnmapped
     EXPECT_TRUE(memoryManager->mapPhysicalDeviceMemoryToVirtualMemory(multiGraphicsAllocation, allocation, gpuRange, allocData.size, nullptr, 0u));
     EXPECT_EQ(mappedAllocation, multiGraphicsAllocation.getGraphicsAllocation(rootDeviceIndex));
 
-    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, gpuRange, allocData.size, osContext, rootDeviceIndex));
+    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, gpuRange, allocData.size, osContext));
     memoryManager->freeGraphicsMemory(allocation);
 }
 
@@ -2376,7 +2376,7 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenPhysical
         ASSERT_NE(nullptr, mappedAllocation);
         EXPECT_EQ(usedSystemMemorySizeBefore, memoryManager->getUsedSystemMemorySize());
 
-        EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, gpuAddress, allocData.size, osContext, rootDeviceIndex));
+        EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, gpuAddress, allocData.size, osContext));
         EXPECT_EQ(usedSystemMemorySizeBefore, memoryManager->getUsedSystemMemorySize());
     }
 
@@ -5443,7 +5443,7 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenDrmDeviceVMAllocationBufferObjectU
     gfxAllocs.addAllocation(gfxAlloc);
 
     bo->unbindErrno = EINVAL;
-    EXPECT_FALSE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(gfxAllocs, gfxAlloc, gpuAddr, MemoryConstants::pageSize, osContext, rootDeviceIdx));
+    EXPECT_FALSE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(gfxAllocs, gfxAlloc, gpuAddr, MemoryConstants::pageSize, osContext));
     errno = 0;
 }
 
@@ -5465,7 +5465,7 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenUnmapPhysicalDeviceMemoryWhenAlloc
 
     MultiGraphicsAllocation gfxAllocs{1u};
 
-    EXPECT_FALSE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(gfxAllocs, gfxAlloc, gpuAddr, MemoryConstants::pageSize, osContext, rootDeviceIdx));
+    EXPECT_FALSE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(gfxAllocs, gfxAlloc, gpuAddr, MemoryConstants::pageSize, osContext));
 
     memoryManager->freeGraphicsMemory(allocation);
 }

@@ -2466,7 +2466,7 @@ class MultiMappingDeviceMemoryManagerMock : public MockMemoryManager {
         return true;
     }
 
-    bool unMapPhysicalDeviceMemoryFromVirtualMemory(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *mappedAllocationToRemove, uint64_t gpuRange, size_t bufferSize, OsContext *osContext, uint32_t rootDeviceIndex) override {
+    bool unMapPhysicalDeviceMemoryFromVirtualMemory(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *mappedAllocationToRemove, uint64_t gpuRange, size_t bufferSize, OsContext *osContext) override {
         auto mappedAllocation = multiGraphicsAllocation.getGraphicsAllocation(mappedAllocationToRemove->getRootDeviceIndex());
         if (mappedAllocation == nullptr) {
             return false;
@@ -2479,7 +2479,6 @@ class MultiMappingDeviceMemoryManagerMock : public MockMemoryManager {
         releasedMappedAllocations.insert(mappedAllocation);
         delete mappedAllocation;
         unMapCalledCount++;
-        unMapReservationRootDeviceIndex = rootDeviceIndex;
         return !failUnMapVirtualMemory;
     }
 
@@ -2487,7 +2486,6 @@ class MultiMappingDeviceMemoryManagerMock : public MockMemoryManager {
     bool failUnMapVirtualMemory = false;
     uint32_t mapCalledCount = 0;
     uint32_t unMapCalledCount = 0;
-    uint32_t unMapReservationRootDeviceIndex = std::numeric_limits<uint32_t>::max();
     uint32_t closeInternalHandleCalled = 0;
     uint32_t closeInternalHandleOnReleasedMappingCalled = 0;
     std::vector<NEO::GraphicsAllocation *> mappedAllocations;
@@ -2796,7 +2794,7 @@ TEST_F(ContextTest, whenFreeingVirtualMemoryWithStillMappedAllocationsAndCleanup
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
-TEST_F(ContextTest, givenReservationOnOtherRootDeviceWhenMakingMappingResidentFailsThenMappingIsUnmappedWithReservationRootDeviceIndex) {
+TEST_F(ContextTest, givenMakingMappingResidentFailsWhenMappingVirtualMemThenMappingIsUnmappedAndMapFails) {
     Context *contextImp = createTestContext(driverHandle.get());
 
     auto mockMemoryOperations = new NEO::MockMemoryOperations();
@@ -2814,13 +2812,6 @@ TEST_F(ContextTest, givenReservationOnOtherRootDeviceWhenMakingMappingResidentFa
     res = contextImp->reserveVirtualMem(nullptr, pagesize, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
-    auto reservation = multiMappingMemoryManager->getVirtualMemoryReservationMap()[ptr];
-    ASSERT_NE(nullptr, reservation);
-    const auto originalReservationRootDeviceIndex = reservation->rootDeviceIndex;
-    const uint32_t reservationRootDeviceIndex = 1u;
-    ASSERT_NE(device->getRootDeviceIndex(), reservationRootDeviceIndex);
-    reservation->rootDeviceIndex = reservationRootDeviceIndex;
-
     ze_physical_mem_desc_t descMem = {ZE_STRUCTURE_TYPE_PHYSICAL_MEM_DESC, nullptr, ZE_PHYSICAL_MEM_FLAG_ALLOCATE_ON_DEVICE, pagesize};
     ze_physical_mem_handle_t mem = {};
     res = contextImp->createPhysicalMem(device, &descMem, &mem);
@@ -2829,10 +2820,8 @@ TEST_F(ContextTest, givenReservationOnOtherRootDeviceWhenMakingMappingResidentFa
     res = contextImp->mapVirtualMem(ptr, pagesize, mem, 0, ZE_MEMORY_ACCESS_ATTRIBUTE_READWRITE);
     EXPECT_NE(ZE_RESULT_SUCCESS, res);
     EXPECT_EQ(1u, multiMappingMemoryManager->unMapCalledCount);
-    EXPECT_EQ(reservationRootDeviceIndex, multiMappingMemoryManager->unMapReservationRootDeviceIndex);
     EXPECT_TRUE(multiMappingMemoryManager->mappedAllocations.empty());
 
-    reservation->rootDeviceIndex = originalReservationRootDeviceIndex;
     res = contextImp->destroyPhysicalMem(mem);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->freeVirtualMem(ptr, pagesize);
@@ -3613,7 +3602,7 @@ class ReserveMemoryManagerMock : public NEO::MemoryManager {
     GraphicsAllocation *allocatePhysicalDeviceMemory(const AllocationData &allocationData, AllocationStatus &status) override { return nullptr; };
     GraphicsAllocation *allocatePhysicalLocalDeviceMemory(const AllocationData &allocationData, AllocationStatus &status) override { return nullptr; };
     GraphicsAllocation *allocatePhysicalHostMemory(const AllocationData &allocationData, AllocationStatus &status) override { return nullptr; };
-    bool unMapPhysicalDeviceMemoryFromVirtualMemory(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, OsContext *osContext, uint32_t rootDeviceIndex) override { return false; };
+    bool unMapPhysicalDeviceMemoryFromVirtualMemory(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, OsContext *osContext) override { return false; };
     bool unMapPhysicalHostMemoryFromVirtualMemory(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, bool isSvmReservation) override { return false; };
     bool mapPhysicalDeviceMemoryToVirtualMemory(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, const MemoryFlags *memoryflags, size_t offset) override {
         if (failMapVirtualMemory) {
@@ -3710,7 +3699,7 @@ struct FoldPrefixMemoryManagerMock : public NEO::MockMemoryManager {
         }
         return NEO::MockMemoryManager::mapPhysicalDeviceMemoryToVirtualMemory(multiGraphicsAllocation, physicalAllocation, gpuRange, bufferSize, memoryflags, offset);
     }
-    bool updatePhysicalDeviceMemoryMappingAccess(NEO::GraphicsAllocation &mappedAllocation, uint64_t gpuRange, size_t bufferSize, const NEO::MemoryFlags *memoryFlags, size_t offset, uint32_t rootDeviceIndex) override {
+    bool updatePhysicalDeviceMemoryMappingAccess(NEO::GraphicsAllocation &mappedAllocation, uint64_t gpuRange, const NEO::MemoryFlags *memoryFlags, size_t offset) override {
         const size_t callIndex = updatedMappingAllocations.size();
         updatedMappingAllocations.push_back(&mappedAllocation);
         updatedMappingRanges.push_back(gpuRange);

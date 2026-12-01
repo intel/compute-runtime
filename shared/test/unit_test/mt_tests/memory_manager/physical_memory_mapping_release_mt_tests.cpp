@@ -76,7 +76,7 @@ void releasePhysicalMemoryConcurrentlyWithUnmappingItsMappings(uint32_t mappingC
                     std::this_thread::yield();
                 }
                 auto mappedAllocation = mappings[mappingIndex].getGraphicsAllocation(mockRootDeviceIndex);
-                EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(mappings[mappingIndex], mappedAllocation, firstGpuRange * (mappingIndex + 1), mappingSize, nullptr, 0u));
+                EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(mappings[mappingIndex], mappedAllocation, firstGpuRange * (mappingIndex + 1), mappingSize, nullptr));
             });
         }
         threads.emplace_back([&]() {

@@ -313,7 +313,7 @@ TEST(MemoryManagerTest, givenDeviceGraphicsAllocationWhenMapCalledThenDontResetC
     EXPECT_EQ(&allocationStorage, allocation.getUnderlyingBuffer());
     EXPECT_EQ(0x12300u, mapping->getGpuAddress());
 
-    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, &allocation, 1, 1, nullptr, 0));
+    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, &allocation, 1, 1, nullptr));
     EXPECT_EQ(&allocationStorage, allocation.getUnderlyingBuffer());
     EXPECT_EQ(nullptr, multiGraphicsAllocation.getGraphicsAllocation(allocation.getRootDeviceIndex()));
     memoryManager.releaseParkedPhysicalMemoryMappings(0u, std::numeric_limits<uint64_t>::max());
@@ -330,7 +330,7 @@ TEST(MemoryManagerTest, givenMappingAllocationPassedAsPhysicalAllocationWhenUnMa
     MultiGraphicsAllocation multiGraphicsAllocation(allocation->getRootDeviceIndex());
     multiGraphicsAllocation.addAllocation(allocation);
 
-    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, allocation, 0x40000, 1, nullptr, 0));
+    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, allocation, 0x40000, 1, nullptr));
     EXPECT_EQ(nullptr, multiGraphicsAllocation.getGraphicsAllocation(0));
 }
 
@@ -357,7 +357,7 @@ TEST(MemoryManagerTest, givenPhysicalAllocationWhenItIsFirstMappedThenPhysicalMa
     EXPECT_EQ(1u, physicalMappingsInfo->liveMappingsCount);
     EXPECT_EQ(nullptr, multiGraphicsAllocation.getGraphicsAllocation(rootDeviceIndex)->peekPhysicalMappingsInfo());
 
-    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, &physicalAllocation, gpuRange, mappingSize, nullptr, 0u));
+    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, &physicalAllocation, gpuRange, mappingSize, nullptr));
     memoryManager.releaseParkedPhysicalMemoryMappings(0u, std::numeric_limits<uint64_t>::max());
 }
 
@@ -376,7 +376,7 @@ TEST(MemoryManagerTest, givenUnmappedPhysicalDeviceMemoryMappingWhenSameRangeIsM
     auto mappedAllocation = multiGraphicsAllocation.getGraphicsAllocation(rootDeviceIndex);
     ASSERT_NE(nullptr, mappedAllocation);
 
-    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, &physicalAllocation, gpuRange, mappingSize, nullptr, 0u));
+    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, &physicalAllocation, gpuRange, mappingSize, nullptr));
     EXPECT_EQ(nullptr, multiGraphicsAllocation.getGraphicsAllocation(rootDeviceIndex));
     EXPECT_EQ(0u, physicalAllocation.getPhysicalMappingsInfo().liveMappingsCount);
 
@@ -386,7 +386,7 @@ TEST(MemoryManagerTest, givenUnmappedPhysicalDeviceMemoryMappingWhenSameRangeIsM
     EXPECT_EQ(1u, physicalAllocation.getPhysicalMappingsInfo().liveMappingsCount);
     EXPECT_TRUE(physicalAllocation.getPhysicalMappingsInfo().parkedMappings.empty());
 
-    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, &physicalAllocation, gpuRange, mappingSize, nullptr, 0u));
+    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, &physicalAllocation, gpuRange, mappingSize, nullptr));
     memoryManager.releaseParkedPhysicalMemoryMappings(gpuRange, gpuRange + mappingSize);
 }
 
@@ -407,7 +407,7 @@ TEST(MemoryManagerTest, givenParkedPhysicalDeviceMemoryMappingsWhenReleasingRang
         ASSERT_TRUE(memoryManager.mapPhysicalDeviceMemoryToVirtualMemory(multiGraphicsAllocations[i], &physicalAllocation, gpuRanges[i], mappingSize, nullptr, 0u));
     }
     for (size_t i = 0; i < std::size(gpuRanges); i++) {
-        EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocations[i], &physicalAllocation, gpuRanges[i], mappingSize, nullptr, 0u));
+        EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocations[i], &physicalAllocation, gpuRanges[i], mappingSize, nullptr));
     }
     auto &parkedMappings = physicalAllocation.getPhysicalMappingsInfo().parkedMappings;
     EXPECT_EQ(2u, parkedMappings.size());
@@ -438,7 +438,7 @@ TEST(MemoryManagerTest, givenParkedPhysicalDeviceMemoryMappingsWhenReleasingRang
         ASSERT_TRUE(memoryManager.mapPhysicalDeviceMemoryToVirtualMemory(multiGraphicsAllocations[i], &physicalAllocation, gpuRanges[i], mappingSize, nullptr, 0u));
     }
     for (size_t i = 0; i < std::size(gpuRanges); i++) {
-        EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocations[i], &physicalAllocation, gpuRanges[i], mappingSize, nullptr, 0u));
+        EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocations[i], &physicalAllocation, gpuRanges[i], mappingSize, nullptr));
     }
     auto &parkedMappings = physicalAllocation.getPhysicalMappingsInfo().parkedMappings;
     ASSERT_EQ(3u, parkedMappings.size());
@@ -474,7 +474,7 @@ TEST(MemoryManagerTest, givenParkedMappingsOfSeveralPhysicalAllocationsWhenRelea
         ASSERT_TRUE(memoryManager.mapPhysicalDeviceMemoryToVirtualMemory(multiGraphicsAllocations[i], parkedPlacements[i].physicalAllocation, parkedPlacements[i].gpuRange, mappingSize, nullptr, 0u));
     }
     for (size_t i = 0; i < std::size(parkedPlacements); i++) {
-        EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocations[i], parkedPlacements[i].physicalAllocation, parkedPlacements[i].gpuRange, mappingSize, nullptr, 0u));
+        EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocations[i], parkedPlacements[i].physicalAllocation, parkedPlacements[i].gpuRange, mappingSize, nullptr));
     }
     ASSERT_EQ(2u, secondPhysicalAllocation.getPhysicalMappingsInfo().parkedMappings.size());
 
@@ -501,7 +501,7 @@ TEST(MemoryManagerTest, givenParkedPhysicalDeviceMemoryMappingWhenMappingSameRan
     MultiGraphicsAllocation parkedMultiGraphicsAllocation(rootDeviceIndex);
     ASSERT_TRUE(memoryManager.mapPhysicalDeviceMemoryToVirtualMemory(parkedMultiGraphicsAllocation, &physicalAllocation, parkedGpuRange, parkedMappingSize, nullptr, 0u));
     auto parkedMapping = parkedMultiGraphicsAllocation.getGraphicsAllocation(rootDeviceIndex);
-    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(parkedMultiGraphicsAllocation, &physicalAllocation, parkedGpuRange, parkedMappingSize, nullptr, 0u));
+    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(parkedMultiGraphicsAllocation, &physicalAllocation, parkedGpuRange, parkedMappingSize, nullptr));
 
     struct {
         uint64_t gpuRange;
@@ -518,7 +518,7 @@ TEST(MemoryManagerTest, givenParkedPhysicalDeviceMemoryMappingWhenMappingSameRan
         EXPECT_EQ(nonMatchingMapping.size, parkedMapping->getReservedAddressSize());
         EXPECT_EQ(1u, physicalAllocation.getPhysicalMappingsInfo().liveMappingsCount);
         EXPECT_TRUE(parkedMappings.empty());
-        EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, &physicalAllocation, nonMatchingMapping.gpuRange, nonMatchingMapping.size, nullptr, 0u));
+        EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, &physicalAllocation, nonMatchingMapping.gpuRange, nonMatchingMapping.size, nullptr));
         ASSERT_EQ(1u, parkedMappings.size());
         EXPECT_EQ(nonMatchingMapping.gpuRange, parkedMappings[0].gpuRange);
         EXPECT_EQ(nonMatchingMapping.size, parkedMappings[0].size);
@@ -558,7 +558,7 @@ TEST(MemoryManagerTest, givenSeveralParkedPhysicalDeviceMemoryMappingsWhenMappin
         ASSERT_TRUE(memoryManager.mapPhysicalDeviceMemoryToVirtualMemory(multiGraphicsAllocations[i], &physicalAllocation, gpuRanges[i], mappingSize, nullptr, 0u));
     }
     for (size_t i = 0; i < std::size(gpuRanges); i++) {
-        EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocations[i], &physicalAllocation, gpuRanges[i], mappingSize, nullptr, 0u));
+        EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocations[i], &physicalAllocation, gpuRanges[i], mappingSize, nullptr));
     }
     auto &parkedMappings = physicalAllocation.getPhysicalMappingsInfo().parkedMappings;
     ASSERT_EQ(2u, parkedMappings.size());
@@ -578,7 +578,7 @@ TEST(MemoryManagerTest, givenSeveralParkedPhysicalDeviceMemoryMappingsWhenMappin
     EXPECT_TRUE(parkedMappings.empty());
     EXPECT_TRUE(memoryManager.physicalAllocationsWithParkedMappings.empty());
 
-    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, &physicalAllocation, secondGpuRange, mappingSize, nullptr, 0u));
+    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, &physicalAllocation, secondGpuRange, mappingSize, nullptr));
     memoryManager.releaseParkedPhysicalMemoryMappings(0u, std::numeric_limits<uint64_t>::max());
 }
 
@@ -595,7 +595,7 @@ TEST(MemoryManagerTest, givenPhysicalAllocationWithParkedMappingWhenFreeingItThe
     MultiGraphicsAllocation multiGraphicsAllocation(rootDeviceIndex);
     ASSERT_TRUE(memoryManager.mapPhysicalDeviceMemoryToVirtualMemory(multiGraphicsAllocation, physicalAllocation, gpuRange, mappingSize, nullptr, 0u));
     const auto mappedAllocation = multiGraphicsAllocation.getGraphicsAllocation(rootDeviceIndex);
-    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, physicalAllocation, gpuRange, mappingSize, nullptr, 0u));
+    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, physicalAllocation, gpuRange, mappingSize, nullptr));
     ASSERT_EQ(1u, memoryManager.physicalAllocationsWithParkedMappings.size());
 
     memoryManager.freeGraphicsMemory(physicalAllocation);
@@ -616,7 +616,7 @@ TEST(MemoryManagerTest, givenPhysicalAllocationWhoseParkedMappingsWereReleasedWh
 
     MultiGraphicsAllocation multiGraphicsAllocation(rootDeviceIndex);
     ASSERT_TRUE(memoryManager.mapPhysicalDeviceMemoryToVirtualMemory(multiGraphicsAllocation, physicalAllocation, gpuRange, mappingSize, nullptr, 0u));
-    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, physicalAllocation, gpuRange, mappingSize, nullptr, 0u));
+    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, physicalAllocation, gpuRange, mappingSize, nullptr));
     memoryManager.releaseParkedPhysicalMemoryMappings(0u, std::numeric_limits<uint64_t>::max());
     ASSERT_EQ(1u, memoryManager.destroyedParkedMappings.size());
     ASSERT_NE(nullptr, physicalAllocation->peekPhysicalMappingsInfo());
@@ -644,11 +644,11 @@ TEST(MemoryManagerTest, givenMemoryManagerWithoutVirtualMemoryAccessFlagsWhenUpd
     MemoryFlags readOnlyFlags{};
     readOnlyFlags.readOnly = true;
     EXPECT_FALSE(memoryManager.appliesVirtualMemoryAccessFlags(physicalAllocation));
-    EXPECT_TRUE(memoryManager.updatePhysicalDeviceMemoryMappingAccess(*mappedAllocation, gpuRange, mappingSize, &readOnlyFlags, 0u, rootDeviceIndex));
+    EXPECT_TRUE(memoryManager.updatePhysicalDeviceMemoryMappingAccess(*mappedAllocation, gpuRange, &readOnlyFlags, 0u));
     EXPECT_EQ(mappedAllocation, multiGraphicsAllocation.getGraphicsAllocation(rootDeviceIndex));
     EXPECT_EQ(gpuRange, mappedAllocation->getGpuAddress());
 
-    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, &physicalAllocation, gpuRange, mappingSize, nullptr, 0u));
+    EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, &physicalAllocation, gpuRange, mappingSize, nullptr));
     memoryManager.releaseParkedPhysicalMemoryMappings(0u, std::numeric_limits<uint64_t>::max());
 }
 

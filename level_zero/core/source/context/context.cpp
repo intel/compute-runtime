@@ -2788,7 +2788,7 @@ ze_result_t Context::mapVirtualMem(const void *ptr,
         ze_result_t res = changeMemoryOperationStatusToL0ResultType(success);
         if (res != ZE_RESULT_SUCCESS) {
             NEO::OsContext *osContext = &allocationNode->device->getDefaultEngine().commandStreamReceiver->getOsContext();
-            this->driverHandle->getMemoryManager()->unMapPhysicalDeviceMemoryFromVirtualMemory(allocData.gpuAllocations, mappedAllocation, reinterpret_cast<uint64_t>(ptr), size, osContext, virtualMemoryReservation->rootDeviceIndex);
+            this->driverHandle->getMemoryManager()->unMapPhysicalDeviceMemoryFromVirtualMemory(allocData.gpuAllocations, mappedAllocation, reinterpret_cast<uint64_t>(ptr), size, osContext);
             return res;
         }
         mappedAllocation->setUserManagedResidency(true);
@@ -2942,7 +2942,7 @@ bool Context::unMapPhysicalMemoryMappingsLocked(NEO::VirtualMemoryReservation *v
             svmAllocsManager->removeSVMAlloc(*allocData);
             NEO::OsContext *osContext = &physicalAllocation->device->getDefaultEngine().commandStreamReceiver->getOsContext();
             retVal = memManager->unMapPhysicalDeviceMemoryFromVirtualMemory(
-                gpuAllocations, allocation, mappingVa, mappingSize, osContext, virtualMemoryReservation->rootDeviceIndex);
+                gpuAllocations, allocation, mappingVa, mappingSize, osContext);
         } else {
             NEO::MultiGraphicsAllocation gpuAllocations = allocData->gpuAllocations;
             svmAllocsManager->removeSVMAlloc(*allocData);
@@ -3031,8 +3031,8 @@ ze_result_t Context::setVirtualMemAccessAttribute(const void *ptr,
         if (!mapping.reapplyAccessFlags) {
             return true;
         }
-        return memoryManager->updatePhysicalDeviceMemoryMappingAccess(*mapping.mappedRange->mappedAllocation.allocation, castToUint64(mapping.ptr), mapping.mappedRange->size,
-                                                                      &flags, static_cast<size_t>(mapping.mappedRange->mappedPhysicalOffset), virtualMemoryReservation->rootDeviceIndex);
+        return memoryManager->updatePhysicalDeviceMemoryMappingAccess(*mapping.mappedRange->mappedAllocation.allocation, castToUint64(mapping.ptr),
+                                                                      &flags, static_cast<size_t>(mapping.mappedRange->mappedPhysicalOffset));
     };
     auto restoreMappingAccess = [&](const MappingToUpdate &mapping) {
         if (updateMappingAccess(mapping, mapping.previousFlags)) {

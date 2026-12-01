@@ -256,7 +256,7 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenImportedPhysicalDeviceMemoryFreedB
     EXPECT_TRUE(memoryManager->sharedBoHandles.contains(sharedHandleKey));
 
     auto osContext = device->getDefaultEngine().osContext;
-    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mapping, mappedAllocation, gpuRange, MemoryConstants::pageSize, osContext, rootDeviceIndex));
+    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mapping, mappedAllocation, gpuRange, MemoryConstants::pageSize, osContext));
     EXPECT_EQ(gemClosesBeforeRelease + 1, mock->ioctlCnt.gemClose.load());
     EXPECT_FALSE(memoryManager->sharedBoHandles.contains(sharedHandleKey));
 }
@@ -299,14 +299,14 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenUnmappedPhysicalDeviceMemoryMappin
     auto mappedBufferObject = mappedAllocation->getBO();
 
     auto osContext = device->getDefaultEngine().osContext;
-    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mapping, mappedAllocation, gpuRange, MemoryConstants::pageSize, osContext, rootDeviceIndex));
+    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mapping, mappedAllocation, gpuRange, MemoryConstants::pageSize, osContext));
     EXPECT_EQ(nullptr, mapping.getGraphicsAllocation(rootDeviceIndex));
 
     ASSERT_TRUE(memoryManager->mapPhysicalDeviceMemoryToVirtualMemory(mapping, physicalAllocation, gpuRange, MemoryConstants::pageSize, nullptr, 0u));
     EXPECT_EQ(mappedAllocation, mapping.getGraphicsAllocation(rootDeviceIndex));
     EXPECT_EQ(mappedBufferObject, mappedAllocation->getBO());
 
-    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mapping, mappedAllocation, gpuRange, MemoryConstants::pageSize, osContext, rootDeviceIndex));
+    EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mapping, mappedAllocation, gpuRange, MemoryConstants::pageSize, osContext));
     memoryManager->freeGraphicsMemory(physicalAllocation);
 }
 
