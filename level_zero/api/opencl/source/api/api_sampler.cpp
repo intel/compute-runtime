@@ -21,6 +21,7 @@
 #include "CL/cl.h"
 
 #include <limits>
+#include <set>
 
 namespace NEO {
 namespace LEO {
@@ -57,22 +58,32 @@ cl_sampler CL_API_CALL clCreateSamplerWithProperties(cl_context context,
         return tracingScope.exit(nullptr);
     }
 
-    ze_sampler_desc_t samplerDesc{ZE_STRUCTURE_TYPE_SAMPLER_DESC};
+    ze_sampler_desc_t samplerDesc{ZE_STRUCTURE_TYPE_SAMPLER_DESC, nullptr, ZE_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER, ZE_SAMPLER_FILTER_MODE_NEAREST, true};
 
     L0::ze_sampler_lod_ext_desc_t lodExtDesc{};
     lodExtDesc.lodMax = std::numeric_limits<float>::max();
 
     if (samplerProperties != nullptr) {
         auto samplerPropertiesAddress = samplerProperties;
+        std::set<cl_sampler_properties> parsedProperties{};
 
         while (*samplerPropertiesAddress != 0) {
             auto propertyType = samplerPropertiesAddress[0];
             auto propertyValue = samplerPropertiesAddress[1];
             samplerPropertiesAddress += 2;
 
+            if (!parsedProperties.insert(propertyType).second) {
+                err.set(CL_INVALID_VALUE);
+                return tracingScope.exit(nullptr);
+            }
+
             switch (propertyType) {
             case CL_SAMPLER_NORMALIZED_COORDS:
-                samplerDesc.isNormalized = static_cast<bool>(propertyValue);
+                if (propertyValue != CL_TRUE && propertyValue != CL_FALSE) {
+                    err.set(CL_INVALID_VALUE);
+                    return tracingScope.exit(nullptr);
+                }
+                samplerDesc.isNormalized = (propertyValue == CL_TRUE);
                 break;
             case CL_SAMPLER_ADDRESSING_MODE:
                 switch (propertyValue) {
@@ -92,7 +103,7 @@ cl_sampler CL_API_CALL clCreateSamplerWithProperties(cl_context context,
                     samplerDesc.addressMode = ZE_SAMPLER_ADDRESS_MODE_MIRROR;
                     break;
                 default:
-                    err.set(CL_INVALID_PROPERTY);
+                    err.set(CL_INVALID_VALUE);
                     return tracingScope.exit(nullptr);
                 }
                 break;
@@ -106,7 +117,7 @@ cl_sampler CL_API_CALL clCreateSamplerWithProperties(cl_context context,
                     samplerDesc.filterMode = ZE_SAMPLER_FILTER_MODE_LINEAR;
                     break;
                 default:
-                    err.set(CL_INVALID_PROPERTY);
+                    err.set(CL_INVALID_VALUE);
                     return tracingScope.exit(nullptr);
                 }
                 break;
@@ -120,7 +131,7 @@ cl_sampler CL_API_CALL clCreateSamplerWithProperties(cl_context context,
                     lodExtDesc.mipFilterLinear = true;
                     break;
                 default:
-                    err.set(CL_INVALID_PROPERTY);
+                    err.set(CL_INVALID_VALUE);
                     return tracingScope.exit(nullptr);
                 }
                 break;
@@ -133,7 +144,7 @@ cl_sampler CL_API_CALL clCreateSamplerWithProperties(cl_context context,
                 break;
             }
             default:
-                err.set(CL_INVALID_PROPERTY);
+                err.set(CL_INVALID_VALUE);
                 return tracingScope.exit(nullptr);
             }
         }

@@ -43,12 +43,24 @@ struct MockL0Sampler : public L0::Sampler {
     uint32_t destroyCalled = 0u;
 };
 
+struct SamplerDescCapturingContext : public CapturingContext {
+    using CapturingContext::CapturingContext;
+
+    ze_result_t createSampler(ze_device_handle_t hDevice, const ze_sampler_desc_t *pDesc, ze_sampler_handle_t *phSampler) override {
+        createdSamplers.push_back(std::make_unique<MockL0Sampler>(pDesc->addressMode, pDesc->filterMode, pDesc->isNormalized));
+        *phSampler = createdSamplers.back()->toHandle();
+        return ZE_RESULT_SUCCESS;
+    }
+
+    std::vector<std::unique_ptr<MockL0Sampler>> createdSamplers;
+};
+
 struct SamplerInfoFixture : public Test<OclFixture> {
     void SetUp() override {
         Test<OclFixture>::SetUp();
         clDevice = platform->getDevices()[0].get();
         cl_device_id clDeviceId = clDevice;
-        capturingContext = std::make_unique<CapturingContext>(driverHandle.get(), clDevice->getL0Handle());
+        capturingContext = std::make_unique<SamplerDescCapturingContext>(driverHandle.get(), clDevice->getL0Handle());
         leoContext = std::make_unique<Context>(nullptr, capturingContext->toHandle(), 1, &clDeviceId, true);
     }
 
@@ -78,7 +90,7 @@ struct SamplerInfoFixture : public Test<OclFixture> {
     }
 
     ClDevice *clDevice = nullptr;
-    std::unique_ptr<CapturingContext> capturingContext;
+    std::unique_ptr<SamplerDescCapturingContext> capturingContext;
     std::unique_ptr<Context> leoContext;
     std::vector<std::unique_ptr<MockL0Sampler>> l0Samplers{};
     std::unique_ptr<Sampler> sampler{};
@@ -373,6 +385,76 @@ TEST_F(SamplerInfoFixture, givenSamplerWhenTakingOwnershipTwiceFromTheSameThread
     auto secondLock = sampler->takeOwnership();
     EXPECT_TRUE(firstLock.owns_lock());
     EXPECT_TRUE(secondLock.owns_lock());
+}
+
+struct CreateSamplerWithPropertiesFixture : public SamplerInfoFixture {
+    template <typename T>
+    T querySamplerInfo(cl_sampler sampler, cl_sampler_info paramName) {
+        T value{};
+        EXPECT_EQ(CL_SUCCESS, clGetSamplerInfo(sampler, paramName, sizeof(value), &value, nullptr));
+        return value;
+    }
+};
+
+TEST_F(CreateSamplerWithPropertiesFixture, givenNoPropertiesWhenCreatingSamplerThenSpecDefaultsAreUsed) {
+    const cl_sampler_properties emptyProperties[] = {0};
+    for (auto properties : {static_cast<const cl_sampler_properties *>(nullptr), emptyProperties}) {
+        cl_int errcode = CL_INVALID_VALUE;
+        auto sampler = clCreateSamplerWithProperties(leoContext.get(), properties, &errcode);
+        ASSERT_EQ(CL_SUCCESS, errcode);
+        EXPECT_EQ(static_cast<cl_bool>(CL_TRUE), querySamplerInfo<cl_bool>(sampler, CL_SAMPLER_NORMALIZED_COORDS));
+        EXPECT_EQ(static_cast<cl_addressing_mode>(CL_ADDRESS_CLAMP), querySamplerInfo<cl_addressing_mode>(sampler, CL_SAMPLER_ADDRESSING_MODE));
+        EXPECT_EQ(static_cast<cl_filter_mode>(CL_FILTER_NEAREST), querySamplerInfo<cl_filter_mode>(sampler, CL_SAMPLER_FILTER_MODE));
+        clReleaseSampler(sampler);
+    }
+}
+
+TEST_F(CreateSamplerWithPropertiesFixture, givenOnlyFilterModeWhenCreatingSamplerThenOtherPropertiesKeepSpecDefaults) {
+    const cl_sampler_properties properties[] = {CL_SAMPLER_FILTER_MODE, CL_FILTER_LINEAR, 0};
+    cl_int errcode = CL_INVALID_VALUE;
+    auto sampler = clCreateSamplerWithProperties(leoContext.get(), properties, &errcode);
+    ASSERT_EQ(CL_SUCCESS, errcode);
+    EXPECT_EQ(static_cast<cl_bool>(CL_TRUE), querySamplerInfo<cl_bool>(sampler, CL_SAMPLER_NORMALIZED_COORDS));
+    EXPECT_EQ(static_cast<cl_addressing_mode>(CL_ADDRESS_CLAMP), querySamplerInfo<cl_addressing_mode>(sampler, CL_SAMPLER_ADDRESSING_MODE));
+    EXPECT_EQ(static_cast<cl_filter_mode>(CL_FILTER_LINEAR), querySamplerInfo<cl_filter_mode>(sampler, CL_SAMPLER_FILTER_MODE));
+    clReleaseSampler(sampler);
+}
+
+TEST_F(CreateSamplerWithPropertiesFixture, givenEachAddressingModeWhenCreatingSamplerThenQueryReturnsTheRequestedMode) {
+    for (cl_addressing_mode addressingMode : {CL_ADDRESS_NONE, CL_ADDRESS_CLAMP_TO_EDGE, CL_ADDRESS_CLAMP, CL_ADDRESS_REPEAT, CL_ADDRESS_MIRRORED_REPEAT}) {
+        const cl_sampler_properties properties[] = {CL_SAMPLER_NORMALIZED_COORDS, CL_FALSE, CL_SAMPLER_ADDRESSING_MODE, addressingMode, 0};
+        cl_int errcode = CL_INVALID_VALUE;
+        auto sampler = clCreateSamplerWithProperties(leoContext.get(), properties, &errcode);
+        ASSERT_EQ(CL_SUCCESS, errcode);
+        EXPECT_EQ(addressingMode, querySamplerInfo<cl_addressing_mode>(sampler, CL_SAMPLER_ADDRESSING_MODE));
+        EXPECT_EQ(static_cast<cl_bool>(CL_FALSE), querySamplerInfo<cl_bool>(sampler, CL_SAMPLER_NORMALIZED_COORDS));
+        clReleaseSampler(sampler);
+    }
+}
+
+TEST_F(CreateSamplerWithPropertiesFixture, givenInvalidPropertyOrValueWhenCreatingSamplerThenInvalidValueIsReturnedAndNoL0SamplerIsCreated) {
+    const cl_sampler_properties unknownProperty[] = {CL_SAMPLER_REFERENCE_COUNT, 1, 0};
+    const cl_sampler_properties invalidAddressingMode[] = {CL_SAMPLER_ADDRESSING_MODE, CL_FILTER_LINEAR, 0};
+    const cl_sampler_properties invalidFilterMode[] = {CL_SAMPLER_FILTER_MODE, CL_ADDRESS_REPEAT, 0};
+    const cl_sampler_properties invalidMipFilterMode[] = {CL_SAMPLER_MIP_FILTER_MODE_KHR, CL_ADDRESS_REPEAT, 0};
+    const cl_sampler_properties nonBooleanNormalizedCoords[] = {CL_SAMPLER_NORMALIZED_COORDS, 2, 0};
+    const cl_sampler_properties duplicatedProperty[] = {CL_SAMPLER_FILTER_MODE, CL_FILTER_NEAREST, CL_SAMPLER_NORMALIZED_COORDS, CL_TRUE, CL_SAMPLER_FILTER_MODE, CL_FILTER_LINEAR, 0};
+    for (auto properties : {unknownProperty, invalidAddressingMode, invalidFilterMode, invalidMipFilterMode, nonBooleanNormalizedCoords, duplicatedProperty}) {
+        cl_int errcode = CL_SUCCESS;
+        EXPECT_EQ(nullptr, clCreateSamplerWithProperties(leoContext.get(), properties, &errcode));
+        EXPECT_EQ(CL_INVALID_VALUE, errcode);
+    }
+    EXPECT_TRUE(capturingContext->createdSamplers.empty());
+}
+
+TEST_F(CreateSamplerWithPropertiesFixture, givenExplicitArgumentsWhenCreatingSamplerWithoutPropertiesApiThenTheyOverrideTheDefaults) {
+    cl_int errcode = CL_INVALID_VALUE;
+    auto sampler = clCreateSampler(leoContext.get(), CL_FALSE, CL_ADDRESS_NONE, CL_FILTER_LINEAR, &errcode);
+    ASSERT_EQ(CL_SUCCESS, errcode);
+    EXPECT_EQ(static_cast<cl_bool>(CL_FALSE), querySamplerInfo<cl_bool>(sampler, CL_SAMPLER_NORMALIZED_COORDS));
+    EXPECT_EQ(static_cast<cl_addressing_mode>(CL_ADDRESS_NONE), querySamplerInfo<cl_addressing_mode>(sampler, CL_SAMPLER_ADDRESSING_MODE));
+    EXPECT_EQ(static_cast<cl_filter_mode>(CL_FILTER_LINEAR), querySamplerInfo<cl_filter_mode>(sampler, CL_SAMPLER_FILTER_MODE));
+    clReleaseSampler(sampler);
 }
 
 } // namespace ult
