@@ -91,6 +91,18 @@ cl_command_queue CL_API_CALL clCreateCommandQueueWithProperties(cl_context conte
             err.set(CL_INVALID_QUEUE_PROPERTIES);
             return tracingScope.exit(nullptr);
         }
+
+        bool queueFamilySelected = false;
+        bool queueIndexSelected = false;
+        const auto queueFamily = NEO::LEO::CommandQueue::getCmdQueueProperties<cl_queue_properties>(properties, CL_QUEUE_FAMILY_INTEL, &queueFamilySelected);
+        const auto queueIndex = NEO::LEO::CommandQueue::getCmdQueueProperties<cl_queue_properties>(properties, CL_QUEUE_INDEX_INTEL, &queueIndexSelected);
+        const auto &queueFamilies = pDevice->getDeviceInfo().queueFamilyProperties;
+        if (!inputCmdList &&
+            ((queueFamilySelected != queueIndexSelected) ||
+             (queueFamilySelected && (queueFamily >= queueFamilies.size() || queueIndex >= queueFamilies[queueFamily].count)))) {
+            err.set(CL_INVALID_VALUE);
+            return tracingScope.exit(nullptr);
+        }
     }
 
     bool mdapiPropertySet = false;

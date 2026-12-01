@@ -79,16 +79,8 @@ CommandQueue::CommandQueue(Context *context, ClDevice *device, const cl_queue_pr
         l0CmdListFlags |= ZE_COMMAND_QUEUE_FLAG_IN_ORDER;
     }
 
-    uint32_t l0QueueOrdinal = 0;
-    uint32_t l0QueueIndex = 0;
-    bool foundQueueFamily = false;
-    bool foundQueueIndex = false;
-    const auto queueFamilyIndex = this->getCmdQueueProperties<cl_uint>(properties, CL_QUEUE_FAMILY_INTEL, &foundQueueFamily);
-    const auto queueIndex = this->getCmdQueueProperties<cl_uint>(properties, CL_QUEUE_INDEX_INTEL, &foundQueueIndex);
-    if (foundQueueFamily && foundQueueIndex) {
-        l0QueueOrdinal = queueFamilyIndex;
-        l0QueueIndex = queueIndex;
-    }
+    const uint32_t l0QueueOrdinal = this->getCmdQueueProperties<cl_uint>(properties, CL_QUEUE_FAMILY_INTEL);
+    const uint32_t l0QueueIndex = this->getCmdQueueProperties<cl_uint>(properties, CL_QUEUE_INDEX_INTEL);
 
     ze_command_queue_desc_t cmdListDesc = {ZE_STRUCTURE_TYPE_COMMAND_QUEUE_DESC,
                                            nullptr,
