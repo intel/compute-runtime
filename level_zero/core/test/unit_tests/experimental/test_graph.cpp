@@ -2995,7 +2995,7 @@ TEST_F(GraphTestInstantiationTest, GivenMutableGraphWhenCapturingAppendKernelsWi
     EXPECT_EQ(parametersGroupCount.groupCountZ, parametersNode->getGroupCounts()->groupCountZ);
     EXPECT_EQ(nullptr, parametersNode->getGroupSizes());
     EXPECT_EQ(parametersClosure.indirectArgs.capturedKernel.get(), parametersNode->getKernel());
-    EXPECT_EQ(L0::ClosureExternalStorage::invalidKernelArgumentsId, parametersNode->argumentsId);
+    EXPECT_EQ(L0::ClosureExternalStorage::invalidKernelArgumentsId, parametersNode->getCurrentKernelEntry().argumentsId);
     EXPECT_EQ(nullptr, parametersNode->externalStorage);
 
     auto argumentsNode = static_cast<MockGraphNode *>(L0::GraphNode::fromHandle(graphNodes[1]));
@@ -3009,7 +3009,7 @@ TEST_F(GraphTestInstantiationTest, GivenMutableGraphWhenCapturingAppendKernelsWi
     EXPECT_EQ(groupSize.groupSizeZ, argumentsNode->getGroupSizes()->groupSizeZ);
     EXPECT_EQ(argumentsClosure.indirectArgs.capturedKernel.get(), argumentsNode->getKernel());
     EXPECT_NE(L0::ClosureExternalStorage::invalidKernelArgumentsId, argumentsClosure.indirectArgs.argumentsId);
-    EXPECT_EQ(argumentsClosure.indirectArgs.argumentsId, argumentsNode->argumentsId);
+    EXPECT_EQ(argumentsClosure.indirectArgs.argumentsId, argumentsNode->getCurrentKernelEntry().argumentsId);
     EXPECT_EQ(&srcGraph.recordedApiCommands.externalStorage, argumentsNode->externalStorage);
 }
 

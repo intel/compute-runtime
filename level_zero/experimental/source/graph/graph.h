@@ -240,6 +240,7 @@ struct GraphNode : _ze_graph_node_handle_t {
     GraphNode(ze_graph_node_exp_type_t type, ze_mutable_graph_node_exp_flags_t flags)
         : flags(flags),
           type(type) {
+        this->kernelEntries.emplace_back();
     }
 
     static GraphNode *fromHandle(ze_graph_node_handle_t handle) {
@@ -274,59 +275,63 @@ struct GraphNode : _ze_graph_node_handle_t {
     }
 
     auto setGroupCounts(ze_group_count_t *groupCounts) -> void {
-        this->groupCounts = groupCounts;
+        this->getCurrentKernelEntry().groupCounts = groupCounts;
     }
 
     auto getGroupCounts() const -> ze_group_count_t * {
-        return this->groupCounts;
+        return this->getCurrentKernelEntry().groupCounts;
     }
 
     auto updateGroupCount(const ze_group_count_t &groupCount) -> void {
-        UNRECOVERABLE_IF(nullptr == this->groupCounts);
-        *this->groupCounts = groupCount;
+        const auto &entry = this->getCurrentKernelEntry();
+        UNRECOVERABLE_IF(nullptr == entry.groupCounts);
+        *entry.groupCounts = groupCount;
     }
 
     auto getCurrentGroupCount() const -> ze_group_count_t {
-        UNRECOVERABLE_IF(nullptr == this->groupCounts);
-        return *this->groupCounts;
+        const auto &entry = this->getCurrentKernelEntry();
+        UNRECOVERABLE_IF(nullptr == entry.groupCounts);
+        return *entry.groupCounts;
     }
 
     auto updateGroupSize(const ze_group_size_t &groupSize) -> ze_result_t {
-        if (nullptr != this->groupSizes) {
-            *this->groupSizes = groupSize;
+        const auto &entry = this->getCurrentKernelEntry();
+        if (nullptr != entry.groupSizes) {
+            *entry.groupSizes = groupSize;
             return ZE_RESULT_SUCCESS;
         }
-        UNRECOVERABLE_IF(nullptr == this->kernel);
-        return this->kernel->setGroupSize(groupSize.groupSizeX, groupSize.groupSizeY, groupSize.groupSizeZ);
+        UNRECOVERABLE_IF(nullptr == entry.kernel);
+        return entry.kernel->setGroupSize(groupSize.groupSizeX, groupSize.groupSizeY, groupSize.groupSizeZ);
     }
 
     auto getCurrentGroupSize() const -> ze_group_size_t {
-        if (nullptr != this->groupSizes) {
-            return *this->groupSizes;
+        const auto &entry = this->getCurrentKernelEntry();
+        if (nullptr != entry.groupSizes) {
+            return *entry.groupSizes;
         }
-        UNRECOVERABLE_IF(nullptr == this->kernel);
-        const auto kernelGroupSize = this->kernel->getGroupSize();
+        UNRECOVERABLE_IF(nullptr == entry.kernel);
+        const auto kernelGroupSize = entry.kernel->getGroupSize();
         return {kernelGroupSize[0], kernelGroupSize[1], kernelGroupSize[2]};
     }
 
     auto setGroupSizes(ze_group_size_t *groupSizes) -> void {
-        this->groupSizes = groupSizes;
+        this->getCurrentKernelEntry().groupSizes = groupSizes;
     }
 
     auto getGroupSizes() const -> ze_group_size_t * {
-        return this->groupSizes;
+        return this->getCurrentKernelEntry().groupSizes;
     }
 
     auto setKernel(KernelImp *kernel) -> void {
-        this->kernel = kernel;
+        this->getCurrentKernelEntry().kernel = kernel;
     }
 
     auto getKernel() const -> KernelImp * {
-        return this->kernel;
+        return this->getCurrentKernelEntry().kernel;
     }
 
     auto setArgumentsId(ClosureExternalStorage::KernelArgumentsId argumentsId) -> void {
-        this->argumentsId = argumentsId;
+        this->getCurrentKernelEntry().argumentsId = argumentsId;
     }
 
     auto setExternalStorage(ClosureExternalStorage *externalStorage) -> void {
@@ -336,36 +341,53 @@ struct GraphNode : _ze_graph_node_handle_t {
     auto updateKernelArgument(const ClosureExternalStorage::KernelArguments &storedKernelArguments, const void *argValue, size_t argSize, uint32_t argIndex) -> ze_result_t;
 
     auto getStoredKernelArguments() const -> ClosureExternalStorage::KernelArguments {
-        if (ClosureExternalStorage::invalidKernelArgumentsId == this->argumentsId) {
+        const auto &entry = this->getCurrentKernelEntry();
+        if (ClosureExternalStorage::invalidKernelArgumentsId == entry.argumentsId) {
             return {};
         }
+        UNRECOVERABLE_IF(nullptr == entry.kernel);
         UNRECOVERABLE_IF(nullptr == this->externalStorage);
-        const auto &explicitArgs = this->kernel->getKernelDescriptor().payloadMappings.explicitArgs;
-        return this->externalStorage->getKernelArguments(std::span(explicitArgs.begin(), explicitArgs.end()), this->argumentsId);
+        const auto &explicitArgs = entry.kernel->getKernelDescriptor().payloadMappings.explicitArgs;
+        return this->externalStorage->getKernelArguments(std::span(explicitArgs.begin(), explicitArgs.end()), entry.argumentsId);
     }
 
     auto getCurrentKernelArguments() -> CurrentKernelArguments;
 
     auto updateGlobalOffset(uint32_t offsetX, uint32_t offsetY, uint32_t offsetZ) -> ze_result_t {
-        UNRECOVERABLE_IF(nullptr == this->kernel);
-        return this->kernel->setGlobalOffsetExp(offsetX, offsetY, offsetZ);
+        const auto &entry = this->getCurrentKernelEntry();
+        UNRECOVERABLE_IF(nullptr == entry.kernel);
+        return entry.kernel->setGlobalOffsetExp(offsetX, offsetY, offsetZ);
     }
 
     auto getCurrentGlobalOffset() const -> std::span<const uint32_t, 3> {
-        UNRECOVERABLE_IF(nullptr == this->kernel);
-        return std::span<const uint32_t, 3>{this->kernel->getGlobalOffsets(), 3U};
+        const auto &entry = this->getCurrentKernelEntry();
+        UNRECOVERABLE_IF(nullptr == entry.kernel);
+        return std::span<const uint32_t, 3>{entry.kernel->getGlobalOffsets(), 3U};
     }
 
   protected:
+    struct KernelEntry {
+        KernelImp *kernel = nullptr;
+        ClosureExternalStorage::KernelArgumentsId argumentsId = ClosureExternalStorage::invalidKernelArgumentsId;
+        ze_group_count_t *groupCounts = nullptr;
+        ze_group_size_t *groupSizes = nullptr;
+        std::vector<std::vector<uint8_t>> immediateValueBuffers;
+    };
+
+    auto getCurrentKernelEntry() -> KernelEntry & {
+        return this->kernelEntries[this->currentKernelEntryIndex];
+    }
+
+    auto getCurrentKernelEntry() const -> const KernelEntry & {
+        return this->kernelEntries[this->currentKernelEntryIndex];
+    }
+
     ze_mutable_graph_node_exp_flags_t flags;
     ze_graph_node_exp_type_t type;
     uint32_t index = 0u;
-    ze_group_count_t *groupCounts = nullptr;
-    ze_group_size_t *groupSizes = nullptr;
-    KernelImp *kernel = nullptr;
-    ClosureExternalStorage::KernelArgumentsId argumentsId = ClosureExternalStorage::invalidKernelArgumentsId;
     ClosureExternalStorage *externalStorage = nullptr;
-    std::vector<std::vector<uint8_t>> immediateValueBuffers;
+    std::vector<KernelEntry> kernelEntries;
+    uint32_t currentKernelEntryIndex = 0u;
 };
 
 using GraphNodesContainer = std::vector<std::unique_ptr<GraphNode>>;

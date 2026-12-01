@@ -455,11 +455,12 @@ ze_result_t Graph::resumeCapturing() {
 }
 
 auto GraphNode::updateKernelArgument(const ClosureExternalStorage::KernelArguments &storedKernelArguments, const void *argValue, size_t argSize, uint32_t argIndex) -> ze_result_t {
-    UNRECOVERABLE_IF(nullptr == this->kernel);
-    if (ClosureExternalStorage::invalidKernelArgumentsId == this->argumentsId) {
-        return this->kernel->setArgumentValue(argIndex, argSize, argValue);
+    const auto &entry = this->getCurrentKernelEntry();
+    UNRECOVERABLE_IF(nullptr == entry.kernel);
+    if (ClosureExternalStorage::invalidKernelArgumentsId == entry.argumentsId) {
+        return entry.kernel->setArgumentValue(argIndex, argSize, argValue);
     }
-    const auto &explicitArgs = this->kernel->getKernelDescriptor().payloadMappings.explicitArgs;
+    const auto &explicitArgs = entry.kernel->getKernelDescriptor().payloadMappings.explicitArgs;
     if (argIndex >= explicitArgs.size()) {
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
@@ -467,17 +468,18 @@ auto GraphNode::updateKernelArgument(const ClosureExternalStorage::KernelArgumen
 }
 
 auto GraphNode::getCurrentKernelArguments() -> CurrentKernelArguments {
-    UNRECOVERABLE_IF(nullptr == this->kernel);
-    const auto &explicitArgs = this->kernel->getKernelDescriptor().payloadMappings.explicitArgs;
+    auto &entry = this->getCurrentKernelEntry();
+    UNRECOVERABLE_IF(nullptr == entry.kernel);
+    const auto &explicitArgs = entry.kernel->getKernelDescriptor().payloadMappings.explicitArgs;
     const auto numKernelArguments = static_cast<uint32_t>(explicitArgs.size());
     CurrentKernelArguments currentArguments;
     currentArguments.reserve(numKernelArguments);
-    if (ClosureExternalStorage::invalidKernelArgumentsId == this->argumentsId) {
-        if (this->immediateValueBuffers.empty()) {
-            this->immediateValueBuffers.resize(numKernelArguments);
+    if (ClosureExternalStorage::invalidKernelArgumentsId == entry.argumentsId) {
+        if (entry.immediateValueBuffers.empty()) {
+            entry.immediateValueBuffers.resize(numKernelArguments);
         }
         for (uint32_t argIndex = 0u; argIndex < numKernelArguments; ++argIndex) {
-            currentArguments.push_back(this->kernel->getArgumentValue(argIndex, this->immediateValueBuffers[argIndex]));
+            currentArguments.push_back(entry.kernel->getArgumentValue(argIndex, entry.immediateValueBuffers[argIndex]));
         }
         return currentArguments;
     }
