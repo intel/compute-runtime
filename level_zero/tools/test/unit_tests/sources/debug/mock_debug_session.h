@@ -226,8 +226,9 @@ struct MockDebugSession : public L0::DebugSessionImp {
     using L0::DebugSessionImp::readStateSaveAreaHeader;
     using L0::DebugSessionImp::sipSupportsSlm;
     using L0::DebugSessionImp::SlmAccessProtocol;
-    using L0::DebugSessionImp::slmMemoryAccess;
+    using L0::DebugSessionImp::slmMemoryReadV1;
     using L0::DebugSessionImp::slmMemoryReadV2;
+    using L0::DebugSessionImp::slmMemoryWriteV1;
     using L0::DebugSessionImp::slmMemoryWriteV2;
     using L0::DebugSessionImp::slmSipVersionCheck;
     using L0::DebugSessionImp::tileAttachEnabled;

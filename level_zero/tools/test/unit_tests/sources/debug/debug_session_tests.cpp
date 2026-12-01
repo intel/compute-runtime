@@ -4779,27 +4779,27 @@ TEST(DebugSessionTest, GivenStoppedThreadWhenValidAddressesSizesAndOffsetsThenSl
     sessionMock->sipSupportsSlm = true;
 
     int readSize = 7;
-    auto retVal = sessionMock->slmMemoryAccess<void *, false>(threadId, &desc, readSize, output);
+    auto retVal = sessionMock->slmMemoryReadV1(threadId, &desc, readSize, output);
     EXPECT_EQ(ZE_RESULT_SUCCESS, retVal);
     EXPECT_EQ(memcmp(output, sessionMock->slmMemory, readSize), 0);
     memset(output, 0, readSize);
 
     int offset = 0x05;
     desc.address = 0x10000000 + offset;
-    retVal = sessionMock->slmMemoryAccess<void *, false>(threadId, &desc, readSize, output);
+    retVal = sessionMock->slmMemoryReadV1(threadId, &desc, readSize, output);
     EXPECT_EQ(ZE_RESULT_SUCCESS, retVal);
     EXPECT_EQ(memcmp(output, sessionMock->slmMemory + offset, readSize), 0);
     memset(output, 0, readSize);
 
     offset = 0x0f;
     desc.address = 0x10000000 + offset;
-    retVal = sessionMock->slmMemoryAccess<void *, false>(threadId, &desc, readSize, output);
+    retVal = sessionMock->slmMemoryReadV1(threadId, &desc, readSize, output);
     EXPECT_EQ(ZE_RESULT_SUCCESS, retVal);
     EXPECT_EQ(memcmp(output, sessionMock->slmMemory + offset, readSize), 0);
     memset(output, 0, readSize);
 
     readSize = 132;
-    retVal = sessionMock->slmMemoryAccess<void *, false>(threadId, &desc, readSize, output);
+    retVal = sessionMock->slmMemoryReadV1(threadId, &desc, readSize, output);
     EXPECT_EQ(ZE_RESULT_SUCCESS, retVal);
     EXPECT_EQ(memcmp(output, sessionMock->slmMemory + offset, readSize), 0);
     memset(output, 0, readSize);
@@ -4807,7 +4807,7 @@ TEST(DebugSessionTest, GivenStoppedThreadWhenValidAddressesSizesAndOffsetsThenSl
     readSize = 230;
     offset = 0x0a;
     desc.address = 0x10000000 + offset;
-    retVal = sessionMock->slmMemoryAccess<void *, false>(threadId, &desc, readSize, output);
+    retVal = sessionMock->slmMemoryReadV1(threadId, &desc, readSize, output);
     EXPECT_EQ(ZE_RESULT_SUCCESS, retVal);
     EXPECT_EQ(memcmp(output, sessionMock->slmMemory + offset, readSize), 0);
 
@@ -4844,13 +4844,13 @@ TEST(DebugSessionTest, GivenStoppedThreadWhenUnderInvalidConditionsThenSlmReadFa
 
     sessionMock->sipSupportsSlm = false;
 
-    retVal = sessionMock->slmMemoryAccess<void *, false>(threadId, &desc, readSize, output);
+    retVal = sessionMock->slmMemoryReadV1(threadId, &desc, readSize, output);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_VERSION, retVal);
 
     sessionMock->sipSupportsSlm = true;
 
     sessionMock->resumeImpResult = ZE_RESULT_ERROR_UNKNOWN;
-    retVal = sessionMock->slmMemoryAccess<void *, false>(threadId, &desc, readSize, output);
+    retVal = sessionMock->slmMemoryReadV1(threadId, &desc, readSize, output);
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, retVal);
     sessionMock->resumeImpResult = ZE_RESULT_SUCCESS;
 
@@ -4858,24 +4858,24 @@ TEST(DebugSessionTest, GivenStoppedThreadWhenUnderInvalidConditionsThenSlmReadFa
     sessionMock->slmCmdRegisterCmdvalue = static_cast<uint32_t>(NEO::SipKernel::Command::resume);
 
     sessionMock->forceCmdAccessFail = true;
-    retVal = sessionMock->slmMemoryAccess<void *, false>(threadId, &desc, readSize, output);
+    retVal = sessionMock->slmMemoryReadV1(threadId, &desc, readSize, output);
     EXPECT_EQ(ZE_RESULT_FORCE_UINT32, retVal);
     sessionMock->forceCmdAccessFail = false;
 
     memcpy_s(sessionMock->slmMemory, strlen("FailReadingData"), "FailReadingData", strlen("FailReadingData"));
-    retVal = sessionMock->slmMemoryAccess<void *, false>(threadId, &desc, readSize, output);
+    retVal = sessionMock->slmMemoryReadV1(threadId, &desc, readSize, output);
     EXPECT_EQ(ZE_RESULT_FORCE_UINT32, retVal);
     memcpy_s(sessionMock->slmMemory, strlen("FailReadingData"), sessionMock->originalSlmMemory, strlen("FailReadingData"));
 
     sessionMock->slmCmdRegisterAccessReadyCount = 13;
-    retVal = sessionMock->slmMemoryAccess<void *, false>(threadId, &desc, readSize, output);
+    retVal = sessionMock->slmMemoryReadV1(threadId, &desc, readSize, output);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, retVal);
     sessionMock->slmCmdRegisterAccessReadyCount = 2;
     sessionMock->slmCmdRegisterAccessCount = 0;
     sessionMock->slmCmdRegisterCmdvalue = static_cast<uint32_t>(NEO::SipKernel::Command::resume);
 
     memcpy_s(sessionMock->slmMemory, strlen("FailWaiting"), "FailWaiting", strlen("FailWaiting"));
-    retVal = sessionMock->slmMemoryAccess<void *, false>(threadId, &desc, readSize, output);
+    retVal = sessionMock->slmMemoryReadV1(threadId, &desc, readSize, output);
     EXPECT_EQ(ZE_RESULT_FORCE_UINT32, retVal);
     memcpy_s(sessionMock->slmMemory, strlen("FailWaiting"), sessionMock->originalSlmMemory, strlen("FailWaiting"));
 
@@ -4916,7 +4916,7 @@ TEST(DebugSessionTest, GivenStoppedThreadWhenValidAddressesSizesAndOffsetsThenSl
     int inputSize = 7;
     memset(input1, 0xff, inputSize);
 
-    retVal = sessionMock->slmMemoryAccess<const void *, true>(threadId, &desc, inputSize, input1);
+    retVal = sessionMock->slmMemoryWriteV1(threadId, &desc, inputSize, input1);
     EXPECT_EQ(ZE_RESULT_SUCCESS, retVal);
     EXPECT_EQ(memcmp(sessionMock->slmMemory, input1, inputSize), 0);
     EXPECT_EQ(memcmp(sessionMock->slmMemory + inputSize + 1, sessionMock->originalSlmMemory + inputSize + 1, sessionMock->slmSize - inputSize - 1), 0);
@@ -4924,7 +4924,7 @@ TEST(DebugSessionTest, GivenStoppedThreadWhenValidAddressesSizesAndOffsetsThenSl
     memset(input2, 0xbb, inputSize);
     int offset = 0x05;
     desc.address = 0x10000000 + offset;
-    retVal = sessionMock->slmMemoryAccess<const void *, true>(threadId, &desc, inputSize, input2);
+    retVal = sessionMock->slmMemoryWriteV1(threadId, &desc, inputSize, input2);
     EXPECT_EQ(ZE_RESULT_SUCCESS, retVal);
 
     EXPECT_EQ(memcmp(sessionMock->slmMemory, input1, offset), 0);
@@ -4936,7 +4936,7 @@ TEST(DebugSessionTest, GivenStoppedThreadWhenValidAddressesSizesAndOffsetsThenSl
     desc.address = 0x10000000;
     memset(input1, 0x0a, inputSize);
 
-    retVal = sessionMock->slmMemoryAccess<const void *, true>(threadId, &desc, inputSize, input1);
+    retVal = sessionMock->slmMemoryWriteV1(threadId, &desc, inputSize, input1);
     EXPECT_EQ(ZE_RESULT_SUCCESS, retVal);
 
     EXPECT_EQ(memcmp(sessionMock->slmMemory, input1, inputSize), 0);
@@ -4946,7 +4946,7 @@ TEST(DebugSessionTest, GivenStoppedThreadWhenValidAddressesSizesAndOffsetsThenSl
     offset = 0x07;
     desc.address = 0x10000000 + offset;
 
-    retVal = sessionMock->slmMemoryAccess<const void *, true>(threadId, &desc, inputSize, input2);
+    retVal = sessionMock->slmMemoryWriteV1(threadId, &desc, inputSize, input2);
     EXPECT_EQ(ZE_RESULT_SUCCESS, retVal);
 
     EXPECT_EQ(memcmp(sessionMock->slmMemory, input1, offset), 0);
@@ -4961,7 +4961,7 @@ TEST(DebugSessionTest, GivenStoppedThreadWhenValidAddressesSizesAndOffsetsThenSl
     offset = 0x0f;
     desc.address = 0x10000000 + offset;
 
-    retVal = sessionMock->slmMemoryAccess<const void *, true>(threadId, &desc, inputSize, input1);
+    retVal = sessionMock->slmMemoryWriteV1(threadId, &desc, inputSize, input1);
     EXPECT_EQ(ZE_RESULT_SUCCESS, retVal);
 
     EXPECT_EQ(memcmp(sessionMock->slmMemory, sessionMock->originalSlmMemory, offset), 0);
@@ -4974,7 +4974,7 @@ TEST(DebugSessionTest, GivenStoppedThreadWhenValidAddressesSizesAndOffsetsThenSl
     offset = 0x0a;
     desc.address = 0x10000000 + offset;
 
-    retVal = sessionMock->slmMemoryAccess<const void *, true>(threadId, &desc, inputSize, input2);
+    retVal = sessionMock->slmMemoryWriteV1(threadId, &desc, inputSize, input2);
     EXPECT_EQ(ZE_RESULT_SUCCESS, retVal);
 
     EXPECT_EQ(memcmp(sessionMock->slmMemory, sessionMock->originalSlmMemory, offset), 0);
@@ -5298,33 +5298,33 @@ TEST(DebugSessionTest, GivenStoppedThreadWhenUnderInvalidConditionsThenSlmWriteF
 
     sessionMock->sipSupportsSlm = false;
 
-    retVal = sessionMock->slmMemoryAccess<void *, true>(threadId, &desc, writeSize, input);
+    retVal = sessionMock->slmMemoryWriteV1(threadId, &desc, writeSize, input);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_VERSION, retVal);
 
     sessionMock->sipSupportsSlm = true;
 
     sessionMock->resumeImpResult = ZE_RESULT_ERROR_UNKNOWN;
-    retVal = sessionMock->slmMemoryAccess<const void *, true>(threadId, &desc, writeSize, input);
+    retVal = sessionMock->slmMemoryWriteV1(threadId, &desc, writeSize, input);
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, retVal);
     sessionMock->resumeImpResult = ZE_RESULT_SUCCESS;
 
     sessionMock->forceCmdAccessFail = true;
-    retVal = sessionMock->slmMemoryAccess<const void *, true>(threadId, &desc, writeSize, input);
+    retVal = sessionMock->slmMemoryWriteV1(threadId, &desc, writeSize, input);
     EXPECT_EQ(ZE_RESULT_FORCE_UINT32, retVal);
     sessionMock->forceCmdAccessFail = false;
 
     sessionMock->slmCmdRegisterAccessReadyCount = 13;
-    retVal = sessionMock->slmMemoryAccess<const void *, true>(threadId, &desc, writeSize, input);
+    retVal = sessionMock->slmMemoryWriteV1(threadId, &desc, writeSize, input);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, retVal);
 
     sessionMock->slmCmdRegisterAccessCount = 0;
     sessionMock->slmCmdRegisterCmdvalue = static_cast<uint32_t>(NEO::SipKernel::Command::resume);
 
-    retVal = sessionMock->slmMemoryAccess<const void *, true>(threadId, &desc, writeSize, input);
+    retVal = sessionMock->slmMemoryWriteV1(threadId, &desc, writeSize, input);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, retVal);
 
     desc.address = 0x1000000f; // force a read
-    retVal = sessionMock->slmMemoryAccess<const void *, true>(threadId, &desc, writeSize, input);
+    retVal = sessionMock->slmMemoryWriteV1(threadId, &desc, writeSize, input);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, retVal);
     sessionMock->slmCmdRegisterAccessReadyCount = 2;
     sessionMock->slmCmdRegisterAccessCount = 0;
@@ -5332,7 +5332,7 @@ TEST(DebugSessionTest, GivenStoppedThreadWhenUnderInvalidConditionsThenSlmWriteF
 
     desc.address = 0x10000000;
     memcpy_s(sessionMock->slmMemory, strlen("FailWaiting"), "FailWaiting", strlen("FailWaiting"));
-    retVal = sessionMock->slmMemoryAccess<const void *, true>(threadId, &desc, writeSize, input);
+    retVal = sessionMock->slmMemoryWriteV1(threadId, &desc, writeSize, input);
     EXPECT_EQ(ZE_RESULT_FORCE_UINT32, retVal);
     memcpy_s(sessionMock->slmMemory, strlen("FailWaiting"), sessionMock->originalSlmMemory, strlen("FailWaiting"));
 

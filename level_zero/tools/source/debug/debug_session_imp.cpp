@@ -13,6 +13,7 @@
 #include "shared/source/execution_environment/root_device_environment.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/source/helpers/basic_math.h"
+#include "shared/source/helpers/constants.h"
 #include "shared/source/helpers/file_io.h"
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/hw_info.h"
@@ -29,6 +30,7 @@
 
 #include <algorithm>
 #include <cinttypes>
+#include <cmath>
 
 namespace L0 {
 
@@ -2532,6 +2534,116 @@ ze_result_t DebugSessionImp::readMemViaSipTransaction(NEO::SipKernel::Command co
 
     const uint64_t memoryHandle = allThreads.at(threadId)->getMemoryHandle();
     return readGpuMemory(memoryHandle, static_cast<char *>(buffer), size, addrs.gpuMemOffset);
+}
+
+template <class BufferType, bool write>
+ze_result_t DebugSessionImp::slmMemoryAccess(EuThread::ThreadId threadId, const zet_debug_memory_space_desc_t *desc, size_t size, BufferType buffer) {
+    ze_result_t status;
+
+    if (!sipSupportsSlm) {
+        return ZE_RESULT_ERROR_UNSUPPORTED_VERSION;
+    }
+
+    NEO::SipCommandRegisterValues sipCommand = {{0}};
+
+    uint64_t offset = desc->address & maxNBitValue(slmAddressSpaceTag);
+    // SIP accesses SLM in units of slmSendBytesSize at offset alignment of slmSendBytesSize
+    uint32_t frontPadding = offset % slmSendBytesSize;
+    uint64_t alignedOffset = offset - frontPadding;
+    uint32_t remainingSlmSendUnits = static_cast<uint32_t>(std::ceil(static_cast<float>(size) / slmSendBytesSize));
+
+    if ((size + frontPadding) > (remainingSlmSendUnits * slmSendBytesSize)) {
+        remainingSlmSendUnits++;
+    }
+
+    auto tmpBuffer = std::make_unique<char[]>(remainingSlmSendUnits * slmSendBytesSize);
+
+    if constexpr (write) {
+        size_t tailPadding = (size % slmSendBytesSize) ? slmSendBytesSize - (size % slmSendBytesSize) : 0;
+        if ((frontPadding || tailPadding)) {
+            zet_debug_memory_space_desc_t alignedDesc = *desc;
+            alignedDesc.address = desc->address - frontPadding;
+            size_t alignedSize = remainingSlmSendUnits * slmSendBytesSize;
+
+            status = slmMemoryAccess<void *, false>(threadId, &alignedDesc, alignedSize, tmpBuffer.get());
+            if (status != ZE_RESULT_SUCCESS) {
+                return status;
+            }
+        }
+
+        memcpy_s(tmpBuffer.get() + frontPadding, size, buffer, size);
+    }
+
+    status = waitForCmdReady(threadId, sipRetryCount);
+    if (status != ZE_RESULT_SUCCESS) {
+        return status;
+    }
+
+    uint32_t loops = static_cast<uint32_t>(std::ceil(static_cast<float>(remainingSlmSendUnits) / maxUnitsPerLoop));
+    uint32_t accessUnits = 0;
+    uint32_t countReadyBytes = 0;
+    sipCommand.sip_commandValues.offset = alignedOffset;
+
+    for (uint32_t loop = 0; loop < loops; loop++) {
+
+        if (remainingSlmSendUnits >= maxUnitsPerLoop) {
+            accessUnits = maxUnitsPerLoop;
+        } else {
+            accessUnits = remainingSlmSendUnits;
+        }
+
+        if constexpr (write) {
+            sipCommand.sip_commandValues.command = static_cast<uint32_t>(NEO::SipKernel::Command::slmWrite);
+            sipCommand.sip_commandValues.size = static_cast<uint32_t>(accessUnits);
+            memcpy_s(sipCommand.sip_commandValues.buffer, accessUnits * slmSendBytesSize, tmpBuffer.get() + countReadyBytes, accessUnits * slmSendBytesSize);
+        } else {
+            sipCommand.sip_commandValues.command = static_cast<uint32_t>(NEO::SipKernel::Command::slmRead);
+            sipCommand.sip_commandValues.size = static_cast<uint32_t>(accessUnits);
+        }
+
+        status = cmdRegisterAccessHelper(threadId, sipCommand, true);
+        if (status != ZE_RESULT_SUCCESS) {
+            return status;
+        }
+
+        status = resumeImp(std::vector<EuThread::ThreadId>{threadId}, threadId.tileIndex);
+        if (status != ZE_RESULT_SUCCESS) {
+            return status;
+        }
+
+        status = waitForCmdReady(threadId, sipRetryCount);
+        if (status != ZE_RESULT_SUCCESS) {
+            return status;
+        }
+
+        if constexpr (!write) { // Read need an extra access to retrieve data
+            status = cmdRegisterAccessHelper(threadId, sipCommand, false);
+            if (status != ZE_RESULT_SUCCESS) {
+                return status;
+            }
+
+            memcpy_s(tmpBuffer.get() + countReadyBytes, accessUnits * slmSendBytesSize, sipCommand.sip_commandValues.buffer, accessUnits * slmSendBytesSize);
+        }
+
+        remainingSlmSendUnits -= accessUnits;
+        countReadyBytes += accessUnits * slmSendBytesSize;
+        alignedOffset += accessUnits * slmSendBytesSize;
+        sipCommand.sip_commandValues.offset = alignedOffset;
+    }
+
+    if constexpr (!write) {
+        memcpy_s(buffer, size, tmpBuffer.get() + frontPadding, size);
+    }
+
+    return ZE_RESULT_SUCCESS;
+}
+
+ze_result_t DebugSessionImp::slmMemoryReadV1(EuThread::ThreadId threadId, const zet_debug_memory_space_desc_t *desc, size_t size, void *buffer) {
+    return slmMemoryAccess<void *, false>(threadId, desc, size, buffer);
+}
+
+ze_result_t DebugSessionImp::slmMemoryWriteV1(EuThread::ThreadId threadId, const zet_debug_memory_space_desc_t *desc, size_t size, const void *buffer) {
+    return slmMemoryAccess<const void *, true>(threadId, desc, size, buffer);
 }
 
 ze_result_t DebugSessionImp::slmMemoryReadV2(EuThread::ThreadId threadId, const zet_debug_memory_space_desc_t *desc, size_t size, void *buffer) {

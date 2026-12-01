@@ -493,7 +493,7 @@ ze_result_t DebugSessionLinux::readSlm(EuThread::ThreadId threadId, const zet_de
     if (getSlmAccessProtocol() == SlmAccessProtocol::v2) {
         return slmMemoryReadV2(threadId, desc, size, buffer);
     }
-    return slmMemoryAccess<void *, false>(threadId, desc, size, buffer);
+    return slmMemoryReadV1(threadId, desc, size, buffer);
 }
 
 ze_result_t DebugSessionLinux::readMemory(ze_device_thread_t thread, const zet_debug_memory_space_desc_t *desc, size_t size, void *buffer) {
@@ -542,7 +542,7 @@ ze_result_t DebugSessionLinux::writeSlm(EuThread::ThreadId threadId, const zet_d
     if (getSlmAccessProtocol() == SlmAccessProtocol::v2) {
         return slmMemoryWriteV2(threadId, desc, size, buffer);
     }
-    return slmMemoryAccess<const void *, true>(threadId, desc, size, buffer);
+    return slmMemoryWriteV1(threadId, desc, size, buffer);
 }
 
 ze_result_t DebugSessionLinux::writeMemory(ze_device_thread_t thread, const zet_debug_memory_space_desc_t *desc, size_t size, const void *buffer) {
