@@ -37,8 +37,9 @@ class OclocConcat : NEO::NonCopyableAndNonMovableClass {
 
     static constexpr ConstStringRef commandStr = "concat";
     static constexpr ConstStringRef helpMessage = R"===(
-ocloc concat - concatenates fat binary files
-Usage: ocloc concat <fat binary> <fat binary> ... [-out <concatenated fat binary file name>]
+ocloc concat - concatenates fat binaries, device binaries, SPIR-V and pISA files into a single fat binary
+Usage: ocloc concat <file> <file> ... [-out <concatenated fat binary file name>]
+pISA files are recognized by the .pisa extension.
 )===";
 
   protected:

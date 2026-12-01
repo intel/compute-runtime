@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2020-2022 Intel Corporation
+ * Copyright (C) 2020-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -7,20 +7,27 @@
 
 #include "shared/source/device_binary_format/ar/ar_encoder.h"
 
+#include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/debug_helpers.h"
 #include "shared/source/helpers/string.h"
 
+#include <string>
 #include <vector>
 
 namespace NEO {
 namespace Ar {
 
 ArFileEntryHeader *ArEncoder::appendFileEntry(const ConstStringRef fileName, const ArrayRef<const uint8_t> fileData) {
-    if (fileName.size() > sizeof(ArFileEntryHeader::identifier) - 1) {
-        return nullptr; // encoding long identifiers is not supported
-    }
     if (fileName.empty()) {
         return nullptr;
+    }
+
+    std::string identifier = fileName.str();
+    if (identifier.size() < sizeof(ArFileEntryHeader::identifier)) {
+        identifier += SpecialFileNames::fileNameTerminator;
+    } else {
+        identifier = SpecialFileNames::longFileNamePrefix + std::to_string(this->longFileNames.size());
+        this->longFileNames += fileName.str() + SpecialFileNames::fileNameTerminator + '\n';
     }
 
     auto alignedFileSize = fileData.size() + (fileData.size() & 1U);
@@ -40,8 +47,7 @@ ArFileEntryHeader *ArEncoder::appendFileEntry(const ConstStringRef fileName, con
         this->fileEntries.resize(this->fileEntries.size() + paddingSize, ' ');
     }
 
-    memcpy_s(header.identifier, sizeof(header.identifier), fileName.begin(), fileName.size());
-    header.identifier[fileName.size()] = SpecialFileNames::fileNameTerminator;
+    memcpy_s(header.identifier, sizeof(header.identifier), identifier.c_str(), identifier.size());
     auto sizeString = std::to_string(fileData.size());
     UNRECOVERABLE_IF(sizeString.length() > sizeof(header.fileSizeInBytes));
     memcpy_s(header.fileSizeInBytes, sizeof(header.fileSizeInBytes), sizeString.c_str(), sizeString.size());
@@ -57,6 +63,17 @@ std::vector<uint8_t> ArEncoder::encode() const {
     std::vector<uint8_t> ret;
     ret.reserve(arMagic.size() + 1);
     ret.insert(ret.end(), reinterpret_cast<const uint8_t *>(arMagic.begin()), reinterpret_cast<const uint8_t *>(arMagic.end()));
+    if (false == this->longFileNames.empty()) {
+        // padded so that the entries that follow keep their alignment
+        auto longFileNamesData = this->longFileNames;
+        longFileNamesData.resize(alignUp(sizeof(ArFileEntryHeader) + longFileNamesData.size(), 8U) - sizeof(ArFileEntryHeader), '\n');
+        ArFileEntryHeader header = {};
+        memcpy_s(header.identifier, sizeof(header.identifier), SpecialFileNames::longFileNamesFile.data(), SpecialFileNames::longFileNamesFile.size());
+        auto sizeString = std::to_string(longFileNamesData.size());
+        memcpy_s(header.fileSizeInBytes, sizeof(header.fileSizeInBytes), sizeString.c_str(), sizeString.size());
+        ret.insert(ret.end(), reinterpret_cast<uint8_t *>(&header), reinterpret_cast<uint8_t *>(&header + 1));
+        ret.insert(ret.end(), longFileNamesData.begin(), longFileNamesData.end());
+    }
     ret.insert(ret.end(), this->fileEntries.begin(), this->fileEntries.end());
     return ret;
 }

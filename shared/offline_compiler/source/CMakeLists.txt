@@ -29,6 +29,8 @@ set(CLOC_LIB_SRCS_LIB
     ${NEO_SHARED_DIRECTORY}/compiler_interface/oclc_extensions.h
     ${NEO_SHARED_DIRECTORY}/compiler_interface/igc_platform_helper.h
     ${NEO_SHARED_DIRECTORY}/compiler_interface/igc_platform_helper.cpp
+    ${NEO_SHARED_DIRECTORY}/compiler_interface/intermediate_representations.cpp
+    ${NEO_SHARED_DIRECTORY}/compiler_interface/intermediate_representations.h
     ${NEO_SHARED_DIRECTORY}/compiler_interface/spirv_capabilities_parser.cpp
     ${NEO_SHARED_DIRECTORY}/compiler_interface/spirv_capabilities_parser.h
     ${NEO_SHARED_DIRECTORY}/device_binary_format/ar/ar.h
@@ -373,6 +375,7 @@ set(CLOC_LIB_INCLUDES
     ${CIF_BASE_DIR}
     ${NEO__GMM_INCLUDE_DIR}
     ${KHRONOS_HEADERS_DIR}
+    ${KHRONOS_SPIRV_HEADERS_DIR}
     ${NEO__IGC_INCLUDE_DIR}
 )
 

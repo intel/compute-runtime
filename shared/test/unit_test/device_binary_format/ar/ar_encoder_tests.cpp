@@ -1,11 +1,12 @@
 /*
- * Copyright (C) 2020-2021 Intel Corporation
+ * Copyright (C) 2020-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
  */
 
 #include "shared/source/compiler_interface/intermediate_representations.h"
+#include "shared/source/device_binary_format/ar/ar_decoder.h"
 #include "shared/source/device_binary_format/ar/ar_encoder.h"
 #include "shared/source/helpers/ptr_math.h"
 #include "shared/source/helpers/string.h"
@@ -27,10 +28,39 @@ TEST(ArFileEntryHeader, GivenDefaultArFileEntryHeaderThenSectionAreProperlyPopul
     EXPECT_EQ(ConstStringRef("\x60\x0A", 2), ConstStringRef::fromArray(header.trailingMagic));
 }
 
-TEST(ArEncoder, GivenTooLongIdentifierThenAppendingFileFails) {
-    const uint8_t fileData[] = "2357111317192329";
-    ArEncoder encoder;
-    EXPECT_EQ(nullptr, encoder.appendFileEntry("my_identifier_is_longer_than_16_charters", fileData));
+TEST(ArEncoder, GivenIdentifiersLongerThan15CharactersWhenEncodingThenTheyAreStoredInLongFileNamesEntryAndDataStays8ByteAligned) {
+    const uint8_t data0[3] = {1, 2, 3};
+    const uint8_t data1[5] = {4, 5, 6, 7, 8};
+    const uint8_t data2[8] = {9, 10, 11, 12, 13, 14, 15, 16};
+    ArEncoder encoder(true);
+    ASSERT_NE(nullptr, encoder.appendFileEntry("my_identifier_is_longer_than_16_charters", data0));
+    ASSERT_NE(nullptr, encoder.appendFileEntry("fifteen_chars_n", data1));
+    ASSERT_NE(nullptr, encoder.appendFileEntry("sixteen_chars_na", data2));
+
+    auto arData = encoder.encode();
+    std::string decodeErrors;
+    std::string decodeWarnings;
+    auto ar = decodeAr(arData, decodeErrors, decodeWarnings);
+    EXPECT_TRUE(decodeErrors.empty()) << decodeErrors;
+    EXPECT_TRUE(decodeWarnings.empty()) << decodeWarnings;
+    EXPECT_NE(nullptr, ar.longFileNamesEntry.fullHeader);
+
+    std::vector<ArFileEntryHeaderAndData> files;
+    for (auto &file : ar.files) {
+        if (false == file.fileName.startsWith("pad_")) {
+            files.push_back(file);
+        }
+    }
+    ASSERT_EQ(3U, files.size());
+    EXPECT_EQ("my_identifier_is_longer_than_16_charters", files[0].fileName);
+    EXPECT_EQ(ArrayRef<const uint8_t>(data0), files[0].fileData);
+    EXPECT_EQ("fifteen_chars_n", files[1].fileName);
+    EXPECT_EQ(ArrayRef<const uint8_t>(data1), files[1].fileData);
+    EXPECT_EQ("sixteen_chars_na", files[2].fileName);
+    EXPECT_EQ(ArrayRef<const uint8_t>(data2), files[2].fileData);
+    for (auto &file : files) {
+        EXPECT_EQ(0U, static_cast<size_t>(file.fileData.begin() - arData.data()) % 8U) << file.fileName.str();
+    }
 }
 
 TEST(ArEncoder, GivenEmptyIdentifierThenAppendingFileFails) {

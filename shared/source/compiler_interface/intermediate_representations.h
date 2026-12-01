@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <string>
 
 namespace NEO {
 
@@ -36,5 +37,10 @@ inline bool isLlvmBitcode(ArrayRef<const uint8_t> binary) {
 inline bool isSpirVBitcode(ArrayRef<const uint8_t> binary) {
     return hasSameMagic(spirvMagic, binary) || hasSameMagic(spirvMagicInv, binary);
 }
+
+// Return the IGCA target, e.g. "15ra" or "60c", declared by the NonSemantic.IGCA TargetArchitecture instruction in
+// SPIR-V or by the ".target" directive in pISA, or an empty string when the module declares none.
+std::string getIgcaTargetFromSpirv(ArrayRef<const uint8_t> spirv);
+std::string getIgcaTargetFromPisa(ArrayRef<const uint8_t> pisa);
 
 } // namespace NEO

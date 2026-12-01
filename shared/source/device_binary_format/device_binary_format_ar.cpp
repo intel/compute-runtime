@@ -38,9 +38,8 @@ SingleDeviceBinary unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::archive>(co
         return {};
     }
 
-    ConstStringRef filterGenericIrFileName{"generic_ir"};
     Ar::ArFileEntryHeaderAndData *matchedGenericIr = nullptr;
-    searchForBinary(archiveData, filterGenericIrFileName, matchedGenericIr);
+    searchForBinary(archiveData, Ar::SpecialFileNames::genericIr, matchedGenericIr);
 
     SingleDeviceBinary binaryForRecompilation{};
 
@@ -83,7 +82,7 @@ SingleDeviceBinary unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::archive>(co
                                                                     requestedTargetDevice, irErrors, irWarnings);
                     if (!genericIrResult.intermediateRepresentation.empty()) {
                         unpacked.intermediateRepresentation = genericIrResult.intermediateRepresentation;
-                        unpacked.intermediateRepresentationCodeType = IGC::CodeType::spirV;
+                        unpacked.intermediateRepresentationCodeType = genericIrResult.intermediateRepresentationCodeType;
                     }
                 }
                 unpacked.packedTargetDeviceBinary =
@@ -125,6 +124,8 @@ SingleDeviceBinary unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::archive>(co
         auto genericIrResult = unpackSingleDeviceBinary(matchedGenericIr->fileData, requestedProductAbbreviation,
                                                         requestedTargetDevice, irErrors, irWarnings);
         if (!genericIrResult.intermediateRepresentation.empty()) {
+            // generic_ir holds only IR, even if its ELF passes the target check, e.g. with ForceCompatibilityMode
+            genericIrResult.deviceBinary = {};
             return genericIrResult;
         }
     }

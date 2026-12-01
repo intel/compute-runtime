@@ -68,7 +68,7 @@ Commands:
   validate              Validates Intel Compute GPU device binary.
   query                 Extracts versioning info.
   ids                   Return matching versions <major>.<minor>.<revision>.
-  concat                Concatenates multiple fat binaries.
+  concat                Concatenates fat binaries, device binaries, SPIR-V and pISA files.
   cache                 Manages compiler cache.
 
 Default command (when none provided) is 'compile'.
@@ -95,8 +95,8 @@ Examples:
   Return matching version for an acronym
     ocloc ids dg1
 
-  Concatenate fat binaries
-    ocloc concat <fat binary> <fat binary> ... [-out <concatenated fat binary name>]
+  Concatenate fat binaries, device binaries, SPIR-V and pISA files
+    ocloc concat <file> <file> ... [-out <concatenated fat binary name>]
 
   Print version
     ocloc --version

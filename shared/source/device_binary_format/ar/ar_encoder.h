@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2020-2023 Intel Corporation
+ * Copyright (C) 2020-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -12,6 +12,7 @@
 #include "shared/source/utilities/const_stringref.h"
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace NEO {
@@ -24,6 +25,7 @@ struct ArEncoder {
 
   protected:
     std::vector<uint8_t> fileEntries;
+    std::string longFileNames;
     bool padTo8Bytes = false;
     uint32_t paddingEntry = 0U;
 };
