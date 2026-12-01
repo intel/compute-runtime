@@ -149,6 +149,18 @@ void ExecutionEnvironment::calculateMaxOsContextCount() {
     }
 }
 
+void ExecutionEnvironment::registerDirectSubmission(CommandStreamReceiver &csr) {
+    if (auto controller = initializeDirectSubmissionController()) {
+        controller->registerDirectSubmission(&csr);
+    }
+}
+
+void ExecutionEnvironment::unregisterDirectSubmission(CommandStreamReceiver &csr) {
+    if (directSubmissionController) {
+        directSubmissionController->unregisterDirectSubmission(&csr);
+    }
+}
+
 DirectSubmissionController *ExecutionEnvironment::initializeDirectSubmissionController() {
     std::lock_guard<std::mutex> lockForInit(initializeDirectSubmissionControllerMutex);
     auto initializeDirectSubmissionController = DirectSubmissionController::isSupported();

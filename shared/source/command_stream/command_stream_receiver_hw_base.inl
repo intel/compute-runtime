@@ -18,7 +18,6 @@
 #include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/debugger/debugger_l0.h"
 #include "shared/source/device/device.h"
-#include "shared/source/direct_submission/direct_submission_controller.h"
 #include "shared/source/direct_submission/direct_submission_hw.h"
 #include "shared/source/direct_submission/relaxed_ordering_helper.h"
 #include "shared/source/execution_environment/execution_environment.h"
@@ -1091,10 +1090,7 @@ bool CommandStreamReceiverHw<GfxFamily>::detectInitProgrammingFlagsRequired(cons
 
 template <typename GfxFamily>
 inline void CommandStreamReceiverHw<GfxFamily>::unregisterDirectSubmissionFromController() {
-    auto directSubmissionController = executionEnvironment.directSubmissionController.get();
-    if (directSubmissionController) {
-        directSubmissionController->unregisterDirectSubmission(this);
-    }
+    executionEnvironment.unregisterDirectSubmission(*this);
 }
 
 template <typename GfxFamily>
@@ -1623,10 +1619,7 @@ inline bool CommandStreamReceiverHw<GfxFamily>::initDirectSubmission() {
                     ret = directSubmission->initialize(submitOnInit);
                     completionFenceValuePointer = directSubmission->getCompletionValuePointer();
                 }
-                auto directSubmissionController = executionEnvironment.initializeDirectSubmissionController();
-                if (directSubmissionController) {
-                    directSubmissionController->registerDirectSubmission(this);
-                }
+                executionEnvironment.registerDirectSubmission(*this);
                 if (this->isUpdateTagFromWaitEnabled()) {
                     this->overrideDispatchPolicy(DispatchMode::immediateDispatch);
                 }

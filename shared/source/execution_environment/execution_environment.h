@@ -19,6 +19,7 @@
 #include <vector>
 
 namespace NEO {
+class CommandStreamReceiver;
 class DirectSubmissionController;
 class UnifiedMemoryReuseCleaner;
 class UsmReusePerfLogger;
@@ -76,6 +77,8 @@ class ExecutionEnvironment : public ReferenceTrackedObject<ExecutionEnvironment>
     bool areRootDevicesHiddenByAffinityMask() const { return rootDevicesHiddenByAffinityMask; }
 
     DirectSubmissionController *initializeDirectSubmissionController();
+    void registerDirectSubmission(CommandStreamReceiver &csr);
+    void unregisterDirectSubmission(CommandStreamReceiver &csr);
     void initializeUnifiedMemoryReuseCleaner(bool isAnyDirectSubmissionLightEnabled);
     UsmReusePerfLogger &getUsmReusePerfLogger() const;
 
