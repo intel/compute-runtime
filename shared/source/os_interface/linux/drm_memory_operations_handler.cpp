@@ -17,11 +17,12 @@
 
 namespace NEO {
 
-MemoryOperationsStatus DrmMemoryOperationsHandler::evictUnusedAllocationsImpl(std::vector<GraphicsAllocation *> &allocationsForEviction, bool waitForCompletion) {
-    if (!this->rootDeviceEnvironment.executionEnvironment.memoryManager.get()) {
+MemoryOperationsStatus DrmMemoryOperationsHandler::evictUnusedAllocationsImpl(std::vector<GraphicsAllocation *> &allocationsForEviction, bool waitForCompletion, bool evictApplicationDataOnly) {
+    auto memoryManager = this->rootDeviceEnvironment.executionEnvironment.memoryManager.get();
+    if (!memoryManager) {
         return MemoryOperationsStatus::success;
     }
-    const auto &engines = this->rootDeviceEnvironment.executionEnvironment.memoryManager->getRegisteredEngines(this->rootDeviceIndex);
+    const auto &engines = memoryManager->getRegisteredEngines(this->rootDeviceIndex);
     std::vector<GraphicsAllocation *> evictCandidates;
 
     for (auto subdeviceIndex = 0u; subdeviceIndex < GfxCoreHelper::getSubDevicesCount(rootDeviceEnvironment.getHardwareInfo()); subdeviceIndex++) {
@@ -56,7 +57,7 @@ MemoryOperationsStatus DrmMemoryOperationsHandler::evictUnusedAllocationsImpl(st
                     }
                 }
             }
-            if (evict) {
+            if (evict && (!evictApplicationDataOnly || memoryManager->isExternalAllocation(allocation->getAllocationType()))) {
                 evictCandidates.push_back(allocation);
             }
         }

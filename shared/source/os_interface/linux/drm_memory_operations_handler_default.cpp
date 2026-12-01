@@ -112,7 +112,7 @@ std::unique_lock<std::mutex> DrmMemoryOperationsHandlerDefault::lockHandlerIfUse
 }
 
 MemoryOperationsStatus DrmMemoryOperationsHandlerDefault::evictUnusedAllocations(bool waitForCompletion, bool isLockNeeded) {
-    return this->evictUnusedAllocationsImpl(this->residency, waitForCompletion);
+    return this->evictUnusedAllocationsImpl(this->residency, waitForCompletion, false);
 }
 
 bool DrmMemoryOperationsHandlerDefault::obtainAndResetNewResourcesSinceLastRingSubmit() {

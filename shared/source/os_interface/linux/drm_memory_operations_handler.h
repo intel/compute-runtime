@@ -39,7 +39,7 @@ class DrmMemoryOperationsHandler : public MemoryOperationsHandler {
 
   protected:
     virtual int evictImpl(OsContext *osContext, GraphicsAllocation &gfxAllocation, DeviceBitfield deviceBitfield) = 0;
-    MemoryOperationsStatus evictUnusedAllocationsImpl(std::vector<GraphicsAllocation *> &allocationsForEviction, bool waitForCompletion);
+    MemoryOperationsStatus evictUnusedAllocationsImpl(std::vector<GraphicsAllocation *> &allocationsForEviction, bool waitForCompletion, bool evictApplicationDataOnly);
 
     std::mutex mutex;
     uint32_t rootDeviceIndex = 0;
