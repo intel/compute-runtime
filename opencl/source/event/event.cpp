@@ -280,24 +280,7 @@ cl_ulong Event::getDelta(cl_ulong startTime,
 
 void Event::setupRelativeProfilingInfo(ProfilingInfo &profilingInfo) {
     UNRECOVERABLE_IF(!cmdQueue);
-    auto &device = cmdQueue->getDevice();
-    double resolution = device.getDeviceInfo().profilingTimerResolution;
-    UNRECOVERABLE_IF(resolution == 0.0);
-
-    if (profilingInfo.cpuTimeInNs > submitTimeStamp.cpuTimeInNs) {
-        auto timeDiff = profilingInfo.cpuTimeInNs - submitTimeStamp.cpuTimeInNs;
-        auto gpuTicksDiff = static_cast<uint64_t>(timeDiff / resolution);
-        profilingInfo.gpuTimeInNs = submitTimeStamp.gpuTimeInNs + timeDiff;
-        profilingInfo.gpuTimeStamp = submitTimeStamp.gpuTimeStamp + std::max<uint64_t>(gpuTicksDiff, 1ul);
-    } else if (profilingInfo.cpuTimeInNs < submitTimeStamp.cpuTimeInNs) {
-        auto timeDiff = submitTimeStamp.cpuTimeInNs - profilingInfo.cpuTimeInNs;
-        auto gpuTicksDiff = static_cast<uint64_t>(timeDiff / resolution);
-        profilingInfo.gpuTimeInNs = submitTimeStamp.gpuTimeInNs - timeDiff;
-        profilingInfo.gpuTimeStamp = submitTimeStamp.gpuTimeStamp - std::max<uint64_t>(gpuTicksDiff, 1ul);
-    } else {
-        profilingInfo.gpuTimeInNs = submitTimeStamp.gpuTimeInNs;
-        profilingInfo.gpuTimeStamp = submitTimeStamp.gpuTimeStamp;
-    }
+    NEO::setupRelativeProfilingInfo(profilingInfo, this->submitTimeStamp, cmdQueue->getDevice().getDeviceInfo().profilingTimerResolution);
 }
 
 void Event::setSubmitTimeStamp() {

@@ -13,6 +13,8 @@
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/os_interface/os_time.h"
 
+#include <algorithm>
+
 namespace NEO {
 
 uint64_t restoreHighBitsFromReference(uint64_t rawValue, uint64_t reference, uint32_t globalTimeStampBits) {
@@ -41,6 +43,27 @@ void updateProfilingTimestamp(ProfilingInfo &timestamp, uint64_t newGpuTimeStamp
     timestamp.gpuTimeStamp = newGpuTimeStamp;
     timestamp.gpuTimeInNs = gfxCoreHelper.getGpuTimeStampInNS(timestamp.gpuTimeStamp, resolution);
     timestamp.cpuTimeInNs = timestamp.gpuTimeInNs;
+}
+
+void setupRelativeProfilingInfo(ProfilingInfo &profilingInfo, const ProfilingInfo &submitTimeStamp, double resolution) {
+    UNRECOVERABLE_IF(resolution == 0.0);
+    profilingInfo.gpuTimeInNs = submitTimeStamp.gpuTimeInNs;
+    profilingInfo.gpuTimeStamp = submitTimeStamp.gpuTimeStamp;
+    if (profilingInfo.cpuTimeInNs == submitTimeStamp.cpuTimeInNs) {
+        return;
+    }
+
+    const bool isAfterSubmit = profilingInfo.cpuTimeInNs > submitTimeStamp.cpuTimeInNs;
+    const uint64_t timeDiff = isAfterSubmit ? profilingInfo.cpuTimeInNs - submitTimeStamp.cpuTimeInNs
+                                            : submitTimeStamp.cpuTimeInNs - profilingInfo.cpuTimeInNs;
+    const uint64_t gpuTicksDiff = std::max<uint64_t>(static_cast<uint64_t>(timeDiff / resolution), 1u);
+    if (isAfterSubmit) {
+        profilingInfo.gpuTimeInNs += timeDiff;
+        profilingInfo.gpuTimeStamp += gpuTicksDiff;
+    } else {
+        profilingInfo.gpuTimeInNs -= timeDiff;
+        profilingInfo.gpuTimeStamp -= gpuTicksDiff;
+    }
 }
 
 void calculateProfilingData(const GfxCoreHelper &gfxCoreHelper, OSTime &osTime, double resolution, uint32_t kernelTimestampValidBits,

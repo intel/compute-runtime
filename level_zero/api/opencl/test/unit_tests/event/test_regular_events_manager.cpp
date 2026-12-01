@@ -5,9 +5,11 @@
  *
  */
 
+#include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/api/opencl/source/event/regular_events_manager.h"
+#include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/api/opencl/test/common/fixtures/ocl_fixture.h"
 #include "level_zero/core/source/context/context.h"
 #include "level_zero/core/source/device/device.h"
@@ -260,6 +262,46 @@ TEST_F(RegularEventsManagerTests, givenEventPoolCreationFailsWhenObtainingEventT
     EXPECT_EQ(0u, manager.hostVisiblePoolCount());
 
     EXPECT_EQ(nullptr, manager.obtainEvent(false));
+}
+
+struct FailingEventHostResetHook {
+    static ze_result_t ZE_APICALL failingHostReset(ze_event_handle_t hEvent) {
+        return ZE_RESULT_ERROR_DEVICE_LOST;
+    }
+
+    static ze_result_t ZE_APICALL recordingDestroy(ze_event_handle_t hEvent) {
+        destroyedEvent = hEvent;
+        return ::zeEventDestroy(hEvent);
+    }
+
+    inline static ze_event_handle_t destroyedEvent = nullptr;
+
+    VariableBackup<ze_event_handle_t> destroyedEventBackup{&destroyedEvent, nullptr};
+    VariableBackup<decltype(NEO::LEO::zeEventHostReset)> hostResetBackup{&NEO::LEO::zeEventHostReset, &failingHostReset};
+    VariableBackup<decltype(NEO::LEO::zeEventDestroy)> destroyBackup{&NEO::LEO::zeEventDestroy, &recordingDestroy};
+};
+
+TEST_F(RegularEventsManagerTests, givenFreeEventThatFailsHostResetWhenObtainingEventThenItIsDestroyedAndNewEventIsCreated) {
+    WhiteBoxRegularEventsManager manager(context->toHandle(), {device->toHandle()});
+
+    auto firstEvent = manager.obtainEvent(false);
+    ASSERT_NE(nullptr, firstEvent);
+    zeEventHostSignal(firstEvent);
+    manager.returnEvent(firstEvent, false);
+    ASSERT_EQ(1u, manager.hostVisibleFreeCount());
+
+    ze_event_handle_t secondEvent = nullptr;
+    {
+        FailingEventHostResetHook hook;
+        secondEvent = manager.obtainEvent(false);
+        EXPECT_EQ(firstEvent, FailingEventHostResetHook::destroyedEvent);
+    }
+
+    ASSERT_NE(nullptr, secondEvent);
+    EXPECT_EQ(0u, manager.hostVisibleFreeCount());
+    EXPECT_EQ(1u, manager.hostVisiblePoolCount());
+
+    manager.returnEvent(secondEvent, false);
 }
 
 } // namespace ult

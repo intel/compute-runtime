@@ -41,6 +41,7 @@ class RegularEventsManager {
 
     ze_event_handle_t createEvent(EventPoolGroup &group, bool timestamp);
     ze_event_handle_t takeCompletedPendingEvent(EventPoolGroup &group);
+    ze_event_handle_t reuseFreeEvent(EventPoolGroup &group);
     EventPoolGroup &getGroup(bool timestamp) { return timestamp ? timestampGroup : hostVisibleGroup; }
 
     ze_context_handle_t contextHandle = nullptr;

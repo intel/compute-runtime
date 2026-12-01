@@ -174,3 +174,46 @@ TEST_F(EventProfilingHelpersStartTimestampTest, givenKernelStartNotAboveTwoTicks
     EXPECT_EQ(0u, queue.gpuTimeStamp);
     EXPECT_TRUE(osTime.deviceTime->refreshTimestamps);
 }
+
+TEST(EventProfilingHelpersRelativeTests, givenTimeStampAfterSubmitWhenSettingUpRelativeProfilingInfoThenGpuTimesAreAdvancedFromSubmit) {
+    const ProfilingInfo submit{1000, 5000, 300};
+    ProfilingInfo info{1400, 0, 0};
+
+    setupRelativeProfilingInfo(info, submit, 2.0);
+
+    EXPECT_EQ(5400u, info.gpuTimeInNs);
+    EXPECT_EQ(500u, info.gpuTimeStamp);
+    EXPECT_EQ(1400u, info.cpuTimeInNs);
+}
+
+TEST(EventProfilingHelpersRelativeTests, givenTimeStampBeforeSubmitWhenSettingUpRelativeProfilingInfoThenGpuTimesAreMovedBackFromSubmit) {
+    const ProfilingInfo submit{1000, 5000, 300};
+    ProfilingInfo info{600, 0, 0};
+
+    setupRelativeProfilingInfo(info, submit, 2.0);
+
+    EXPECT_EQ(4600u, info.gpuTimeInNs);
+    EXPECT_EQ(100u, info.gpuTimeStamp);
+}
+
+TEST(EventProfilingHelpersRelativeTests, givenTimeStampEqualToSubmitWhenSettingUpRelativeProfilingInfoThenGpuTimesAreCopiedFromSubmit) {
+    const ProfilingInfo submit{1000, 5000, 300};
+    ProfilingInfo info{1000, 1, 1};
+
+    setupRelativeProfilingInfo(info, submit, 2.0);
+
+    EXPECT_EQ(5000u, info.gpuTimeInNs);
+    EXPECT_EQ(300u, info.gpuTimeStamp);
+}
+
+TEST(EventProfilingHelpersRelativeTests, givenDifferenceBelowOneTickWhenSettingUpRelativeProfilingInfoThenGpuTimeStampDiffersByOneTick) {
+    const ProfilingInfo submit{1000, 5000, 300};
+    ProfilingInfo after{1001, 0, 0};
+    ProfilingInfo before{999, 0, 0};
+
+    setupRelativeProfilingInfo(after, submit, 80.0);
+    setupRelativeProfilingInfo(before, submit, 80.0);
+
+    EXPECT_EQ(301u, after.gpuTimeStamp);
+    EXPECT_EQ(299u, before.gpuTimeStamp);
+}

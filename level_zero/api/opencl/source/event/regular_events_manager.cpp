@@ -36,25 +36,32 @@ ze_event_handle_t RegularEventsManager::obtainEvent(bool timestamp) {
     std::lock_guard<std::mutex> lock(this->mtx);
 
     auto &group = this->getGroup(timestamp);
-    if (!group.freeEvents.empty()) {
-        auto event = group.freeEvents.back();
-        group.freeEvents.pop_back();
-        if (ZE_RESULT_SUCCESS == zeEventHostReset(event)) {
-            return event;
-        }
-        zeEventDestroy(event);
+    if (auto event = this->reuseFreeEvent(group)) {
+        return event;
     }
 
     if (group.createdFromLatestPool < eventCountInPool) {
         return this->createEvent(group, timestamp);
     }
 
-    auto pendingEvent = this->takeCompletedPendingEvent(group);
-    if (pendingEvent != nullptr) {
-        return pendingEvent;
+    if (auto event = this->takeCompletedPendingEvent(group)) {
+        return event;
     }
 
     return this->createEvent(group, timestamp);
+}
+
+ze_event_handle_t RegularEventsManager::reuseFreeEvent(EventPoolGroup &group) {
+    if (group.freeEvents.empty()) {
+        return nullptr;
+    }
+    auto event = group.freeEvents.back();
+    group.freeEvents.pop_back();
+    if (ZE_RESULT_SUCCESS == zeEventHostReset(event)) {
+        return event;
+    }
+    zeEventDestroy(event);
+    return nullptr;
 }
 
 void RegularEventsManager::returnEvent(ze_event_handle_t event, bool timestamp) {
@@ -78,13 +85,7 @@ ze_event_handle_t RegularEventsManager::takeCompletedPendingEvent(EventPoolGroup
     group.freeEvents.insert(group.freeEvents.end(), completedBegin, completedEnd);
     group.pendingEvents.erase(completedBegin, completedEnd);
 
-    auto event = group.freeEvents.back();
-    group.freeEvents.pop_back();
-    if (ZE_RESULT_SUCCESS == zeEventHostReset(event)) {
-        return event;
-    }
-    zeEventDestroy(event);
-    return nullptr;
+    return this->reuseFreeEvent(group);
 }
 
 ze_event_handle_t RegularEventsManager::createEvent(EventPoolGroup &group, bool timestamp) {

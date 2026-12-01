@@ -23,6 +23,8 @@ uint64_t wrapAwareDelta(uint64_t startTime, uint64_t endTime, uint32_t validBits
 
 void updateProfilingTimestamp(ProfilingInfo &timestamp, uint64_t newGpuTimeStamp, const GfxCoreHelper &gfxCoreHelper, double resolution);
 
+void setupRelativeProfilingInfo(ProfilingInfo &profilingInfo, const ProfilingInfo &submitTimeStamp, double resolution);
+
 // Rebases raw kernel start/end onto the submit epoch and fills start/end/complete (cpu ns, gpu ns, gpu ticks).
 void calculateProfilingData(const GfxCoreHelper &gfxCoreHelper, OSTime &osTime, double resolution, uint32_t kernelTimestampValidBits,
                             ProfilingInfo &queueTimeStamp, ProfilingInfo &submitTimeStamp, ProfilingInfo &startTimeStamp,

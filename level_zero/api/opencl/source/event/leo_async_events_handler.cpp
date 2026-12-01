@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <thread>
+#include <utility>
 
 namespace NEO {
 namespace LEO {
@@ -58,9 +59,8 @@ Event *AsyncEventsHandler::processList() {
 }
 
 void *AsyncEventsHandler::asyncProcess(void *arg) {
-    auto self = reinterpret_cast<AsyncEventsHandler *>(arg);
+    auto self = static_cast<AsyncEventsHandler *>(arg);
     std::unique_lock<std::mutex> lock(self->asyncMtx, std::defer_lock);
-    Event *sleepCandidate = nullptr;
 
     while (true) {
         lock.lock();
@@ -74,8 +74,7 @@ void *AsyncEventsHandler::asyncProcess(void *arg) {
         }
         lock.unlock();
 
-        sleepCandidate = self->processList();
-        if (sleepCandidate) {
+        if (auto sleepCandidate = self->processList()) {
             auto result = sleepCandidate->wait(Event::asyncCompletionWaitTimeoutNs);
             if ((result != ZE_RESULT_SUCCESS) && (result != ZE_RESULT_NOT_READY)) {
                 sleepCandidate->abortExecutionDueToGpuHang();
@@ -93,15 +92,15 @@ void AsyncEventsHandler::closeThread() {
         asyncCond.notify_one();
         lock.unlock();
         thread->join();
-        thread.reset(nullptr);
+        thread.reset();
     }
 }
 
 void AsyncEventsHandler::openThread() {
-    if (!thread.get()) {
+    if (!thread) {
         DEBUG_BREAK_IF(allowAsyncProcess);
         allowAsyncProcess = true;
-        thread = Thread::createFunc(asyncProcess, reinterpret_cast<void *>(this));
+        thread = Thread::createFunc(asyncProcess, this);
     }
 }
 
@@ -121,8 +120,7 @@ void AsyncEventsHandler::transferRegisterList() {
 void AsyncEventsHandler::drainAndReleaseEvents(std::unique_lock<std::mutex> &lock) {
     DEBUG_BREAK_IF(!lock.owns_lock());
 
-    auto detachedList = std::move(list);
-    list.clear();
+    auto detachedList = std::exchange(list, {});
     UNRECOVERABLE_IF(!registerList.empty())
 
     lock.unlock();

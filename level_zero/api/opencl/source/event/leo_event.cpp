@@ -30,29 +30,24 @@
 #include "level_zero/core/source/device/device.h"
 #include "level_zero/core/source/event/event.h"
 
+#include <span>
+
 namespace NEO {
 namespace LEO {
 
 EventHandleSpan::EventHandleSpan(cl_uint numEvents, const cl_event *eventWaitList) noexcept {
-    if (eventWaitList && numEvents > 0) {
-        count = numEvents;
-        ze_event_handle_t *ptr;
-        if (numEvents <= maxInlineWaitEvents) {
-            ptr = std::get<InlineStorage>(storage).data();
-        } else {
-            storage = HeapStorage(numEvents);
-            ptr = std::get<HeapStorage>(storage).data();
-        }
-        for (cl_uint i = 0; i < numEvents; ++i) {
-            ptr[i] = NEO::LEO::castToObject<NEO::LEO::Event>(eventWaitList[i])->getL0Handle();
-        }
+    if (eventWaitList == nullptr) {
+        return;
+    }
+    this->handles.reserve(numEvents);
+    for (const auto clEvent : std::span{eventWaitList, numEvents}) {
+        this->handles.push_back(castToObject<Event>(clEvent)->getL0Handle());
     }
 }
 
-Event::Event(cl_command_type commandType, NEO::LEO::CommandQueue *commandQueue) : commandType(commandType), oclObj(commandQueue) {
-    if (!commandQueue) {
-        UNRECOVERABLE_IF(true);
-    }
+Event::Event(cl_command_type commandType, NEO::LEO::CommandQueue *commandQueue) : commandType(commandType), cmdQueue(commandQueue) {
+    UNRECOVERABLE_IF(!commandQueue);
+    this->context = commandQueue->getContext();
     commandQueue->incRefInternal();
 
     const bool profiling = commandQueue->isProfilingEnabled();
@@ -62,7 +57,7 @@ Event::Event(cl_command_type commandType, NEO::LEO::CommandQueue *commandQueue) 
 
     if (commandQueue->isOutOfOrder()) {
         this->backing = profiling ? EventBacking::regularTimestamp : EventBacking::regular;
-        this->eventHandle = commandQueue->getContext()->obtainRegularEvent(profiling);
+        this->eventHandle = this->context->obtainRegularEvent(profiling);
     } else {
         auto l0CmdList = commandQueue->getL0Object();
         auto deviceHandle = l0CmdList->getDevice();
@@ -73,18 +68,14 @@ Event::Event(cl_command_type commandType, NEO::LEO::CommandQueue *commandQueue) 
             eventDesc.flags |= ZE_EVENT_COUNTER_BASED_FLAG_DEVICE_TIMESTAMP;
         }
 
-        ze_event_handle_t hSignalEvent{};
-        zeEventCounterBasedCreate(contextHandle, deviceHandle, &eventDesc, &hSignalEvent);
-        this->eventHandle = hSignalEvent;
+        zeEventCounterBasedCreate(contextHandle, deviceHandle, &eventDesc, &this->eventHandle);
     }
 
     this->perfCountersEnabled = commandQueue->isPerfCountersEnabled();
 }
 
-Event::Event(NEO::LEO::Context *context) : commandType(CL_COMMAND_USER), oclObj(context) {
-    if (!context) {
-        UNRECOVERABLE_IF(true);
-    }
+Event::Event(NEO::LEO::Context *context) : commandType(CL_COMMAND_USER), context(context) {
+    UNRECOVERABLE_IF(!context);
     context->incRefInternal();
     this->backing = EventBacking::regular;
     this->eventHandle = context->obtainRegularEvent(false);
@@ -96,28 +87,31 @@ Event::~Event() {
         lastStatus = executionTerminatedOnDestruction;
         this->eventStatus.store(lastStatus);
     }
-    if (this->peekHasCallbacks()) {
+    if (!this->callbacks.empty()) {
         this->executeCallbacks(lastStatus);
     }
 
-    this->arbEvent.reset(nullptr);
+    this->arbEvent.reset();
 
-    if (perfCounterNode != nullptr) {
-        UNRECOVERABLE_IF(!std::holds_alternative<CommandQueue *>(oclObj));
-        auto cmdQ = std::get<CommandQueue *>(oclObj);
-        cmdQ->getPerfCounters()->deleteQuery(perfCounterNode->getQueryHandleRef());
-        perfCounterNode->getQueryHandleRef() = {};
-        perfCounterNode->returnTag();
-        getL0Object()->setPerfCounterNode(nullptr);
+    if (this->perfCounterNode != nullptr) {
+        UNRECOVERABLE_IF(this->isUserEvent());
+        this->cmdQueue->getPerfCounters()->deleteQuery(this->perfCounterNode->getQueryHandleRef());
+        this->perfCounterNode->getQueryHandleRef() = {};
+        this->perfCounterNode->returnTag();
+        this->getL0Object()->setPerfCounterNode(nullptr);
     }
 
     if (this->backing == EventBacking::counterBased) {
         zeEventDestroy(this->eventHandle);
     } else {
-        this->getContext()->returnRegularEvent(this->eventHandle, this->backing == EventBacking::regularTimestamp);
+        this->context->returnRegularEvent(this->eventHandle, this->backing == EventBacking::regularTimestamp);
     }
 
-    std::visit([](auto &baseObject) { baseObject->decRefInternal(); }, oclObj);
+    if (this->isUserEvent()) {
+        this->context->decRefInternal();
+    } else {
+        this->cmdQueue->decRefInternal();
+    }
 }
 
 cl_int Event::getProfilingInfo(cl_profiling_info paramName, size_t paramValueSize, void *paramValue, size_t *paramValueSizeRet) {
@@ -145,12 +139,11 @@ cl_int Event::getProfilingInfo(cl_profiling_info paramName, size_t paramValueSiz
         anchor = &endTimeStamp;
         break;
     case CL_PROFILING_COMMAND_PERFCOUNTERS_INTEL: {
-        if (!perfCountersEnabled) {
+        if (!this->perfCountersEnabled) {
             return CL_INVALID_VALUE;
         }
-        auto cmdQ = getCommandQueue();
-        if (!cmdQ->getPerfCounters()->getApiReport(perfCounterNode, paramValueSize, paramValue, paramValueSizeRet,
-                                                   queryAndUpdateEventStatus() == CL_COMPLETE)) {
+        if (!this->cmdQueue->getPerfCounters()->getApiReport(this->perfCounterNode, paramValueSize, paramValue, paramValueSizeRet,
+                                                             this->queryAndUpdateEventStatus() == CL_COMPLETE)) {
             return CL_PROFILING_INFO_NOT_AVAILABLE;
         }
         return CL_SUCCESS;
@@ -193,38 +186,26 @@ ze_result_t Event::queryKernelTimestamp(ze_kernel_timestamp_result_t &result) {
 }
 
 cl_int Event::getEventInfo(cl_event_info paramName, size_t paramValueSize, void *paramValue, size_t *paramValueSizeRet) {
-    cl_int retVal = CL_INVALID_VALUE;
     GetInfoHelper info(paramValue, paramValueSize, paramValueSizeRet);
 
-    auto cmdQ = this->isUserEvent() ? nullptr : std::get<CommandQueue *>(oclObj);
-    auto context = this->getContext();
-
     switch (paramName) {
-    default:
-        return retVal;
     case CL_EVENT_L0_HANDLE_INTEL: {
-        auto source = &this->eventHandle;
-        auto sourceSize = sizeof(this->eventHandle);
-        auto getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, source, sourceSize);
-        retVal = changeGetInfoStatusToCLResultType(getInfoStatus);
-        GetInfo::setParamValueReturnSize(paramValueSizeRet, sourceSize, getInfoStatus);
-        return retVal;
+        const auto getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, &this->eventHandle, sizeof(this->eventHandle));
+        GetInfo::setParamValueReturnSize(paramValueSizeRet, sizeof(this->eventHandle), getInfoStatus);
+        return changeGetInfoStatusToCLResultType(getInfoStatus);
     }
     case CL_EVENT_COMMAND_QUEUE:
-        retVal = changeGetInfoStatusToCLResultType(info.set<cl_command_queue>(cmdQ));
-        return retVal;
+        return changeGetInfoStatusToCLResultType(info.set<cl_command_queue>(this->cmdQueue));
     case CL_EVENT_CONTEXT:
-        retVal = changeGetInfoStatusToCLResultType(info.set<cl_context>(context));
-        return retVal;
+        return changeGetInfoStatusToCLResultType(info.set<cl_context>(this->context));
     case CL_EVENT_COMMAND_TYPE:
-        retVal = changeGetInfoStatusToCLResultType(info.set<cl_command_type>(this->commandType));
-        return retVal;
+        return changeGetInfoStatusToCLResultType(info.set<cl_command_type>(this->commandType));
     case CL_EVENT_COMMAND_EXECUTION_STATUS:
-        retVal = changeGetInfoStatusToCLResultType(info.set<cl_int>(this->queryAndUpdateEventStatus()));
-        return retVal;
+        return changeGetInfoStatusToCLResultType(info.set<cl_int>(this->queryAndUpdateEventStatus()));
     case CL_EVENT_REFERENCE_COUNT:
-        retVal = changeGetInfoStatusToCLResultType(info.set<cl_uint>(this->getReference()));
-        return retVal;
+        return changeGetInfoStatusToCLResultType(info.set<cl_uint>(this->getReference()));
+    default:
+        return CL_INVALID_VALUE;
     }
 }
 
@@ -317,10 +298,8 @@ cl_int Event::queryAndUpdateEventStatus() {
     }
 
     if (!this->isUserEvent()) {
-        auto cmdList = this->getCommandQueue()->getL0Object();
-
+        auto cmdList = this->cmdQueue->getL0Object();
         if (!cmdList->getPrintfKernelContainer().empty()) {
-
             auto ret = this->wait();
             cmdList->handlePostSyncPrintfAndAssert(ret != ZE_RESULT_SUCCESS);
         }
@@ -329,40 +308,21 @@ cl_int Event::queryAndUpdateEventStatus() {
 }
 
 void Event::setQueueTimeStamp() {
-    this->getCommandQueue()->getDevice()->getDevice().getOSTime()->getCpuTime(&queueTimeStamp.cpuTimeInNs);
+    this->cmdQueue->getDevice()->getDevice().getOSTime()->getCpuTime(&this->queueTimeStamp.cpuTimeInNs);
 }
 
 void Event::setSubmitTimeStamp() {
-    auto device = getL0Object()->getDevice()->getNEODevice();
-    auto &gfxCoreHelper = device->getGfxCoreHelper();
-    auto resolution = device->getDeviceInfo().profilingTimerResolution;
+    auto device = this->getL0Object()->getDevice()->getNEODevice();
+    const auto resolution = device->getDeviceInfo().profilingTimerResolution;
+    auto osTime = device->getOSTime();
 
-    device->getOSTime()->getCpuTime(&this->submitTimeStamp.cpuTimeInNs);
+    osTime->getCpuTime(&this->submitTimeStamp.cpuTimeInNs);
     TimeStampData submitCpuGpuTime{};
-    device->getOSTime()->getGpuCpuTime(&submitCpuGpuTime);
-    this->submitTimeStamp.gpuTimeInNs = gfxCoreHelper.getGpuTimeStampInNS(submitCpuGpuTime.gpuTimeStamp, resolution);
+    osTime->getGpuCpuTime(&submitCpuGpuTime);
+    this->submitTimeStamp.gpuTimeInNs = device->getGfxCoreHelper().getGpuTimeStampInNS(submitCpuGpuTime.gpuTimeStamp, resolution);
     this->submitTimeStamp.gpuTimeStamp = submitCpuGpuTime.gpuTimeStamp;
 
-    setupRelativeProfilingInfo(queueTimeStamp);
-}
-
-void Event::setupRelativeProfilingInfo(ProfilingInfo &profilingInfo) {
-    auto resolution = getL0Object()->getDevice()->getNEODevice()->getDeviceInfo().profilingTimerResolution;
-
-    if (profilingInfo.cpuTimeInNs > submitTimeStamp.cpuTimeInNs) {
-        auto timeDiff = profilingInfo.cpuTimeInNs - submitTimeStamp.cpuTimeInNs;
-        auto gpuTicksDiff = static_cast<uint64_t>(timeDiff / resolution);
-        profilingInfo.gpuTimeInNs = submitTimeStamp.gpuTimeInNs + timeDiff;
-        profilingInfo.gpuTimeStamp = submitTimeStamp.gpuTimeStamp + std::max<uint64_t>(gpuTicksDiff, 1ul);
-    } else if (profilingInfo.cpuTimeInNs < submitTimeStamp.cpuTimeInNs) {
-        auto timeDiff = submitTimeStamp.cpuTimeInNs - profilingInfo.cpuTimeInNs;
-        auto gpuTicksDiff = static_cast<uint64_t>(timeDiff / resolution);
-        profilingInfo.gpuTimeInNs = submitTimeStamp.gpuTimeInNs - timeDiff;
-        profilingInfo.gpuTimeStamp = submitTimeStamp.gpuTimeStamp - std::max<uint64_t>(gpuTicksDiff, 1ul);
-    } else {
-        profilingInfo.gpuTimeInNs = submitTimeStamp.gpuTimeInNs;
-        profilingInfo.gpuTimeStamp = submitTimeStamp.gpuTimeStamp;
-    }
+    NEO::setupRelativeProfilingInfo(this->queueTimeStamp, this->submitTimeStamp, resolution);
 }
 
 std::pair<EventHandleSpan, ze_event_handle_t> Event::setupEvents(cl_uint numEventsInWaitList, const cl_event *eventWaitList,
@@ -389,18 +349,14 @@ std::pair<EventHandleSpan, ze_event_handle_t> Event::setupEvents(cl_uint numEven
 
 TagNodeBase *Event::getHwPerfCounterNode() {
     auto lock = this->takeOwnership();
-    if (!perfCounterNode) {
-        auto cmdQ = getCommandQueue();
-        auto perfCounters = cmdQ->getPerfCounters();
-        if (perfCounters) {
-            const uint32_t gpuReportSize = HwPerfCounter::getSize(*perfCounters);
-            auto csr = cmdQ->getL0Object()->getCsr(false);
-            if (csr) {
-                perfCounterNode = csr->getEventPerfCountAllocator(gpuReportSize)->getTag();
-            }
+    if (this->perfCounterNode == nullptr) {
+        auto perfCounters = this->cmdQueue->getPerfCounters();
+        auto csr = perfCounters ? this->cmdQueue->getL0Object()->getCsr(false) : nullptr;
+        if (csr) {
+            this->perfCounterNode = csr->getEventPerfCountAllocator(HwPerfCounter::getSize(*perfCounters))->getTag();
         }
     }
-    return perfCounterNode;
+    return this->perfCounterNode;
 }
 
 L0::Event *Event::getL0Object() const { return L0::Event::fromHandle(this->eventHandle); }
