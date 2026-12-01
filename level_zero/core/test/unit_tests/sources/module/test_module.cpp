@@ -1803,7 +1803,7 @@ TEST_F(ModulePropertyTest, givenCallToGetPropertiesWithoutUnresolvedSymbolsThenF
     EXPECT_EQ(expectedFlags, moduleProperties.flags);
 }
 
-TEST_F(ModulePropertyTest, givenModuleIgcaTargetPropertiesInExtensionChainWhenGettingPropertiesThenUnsupportedFeatureIsReturned) {
+TEST_F(ModulePropertyTest, givenIgcaTargetPropertiesDisabledAndModuleIgcaTargetPropertiesInExtensionChainWhenGettingPropertiesThenUnsupportedFeatureIsReturned) {
     ze_module_igca_target_ext_properties_t igcaTargetProperties = {};
     igcaTargetProperties.stype = ZE_STRUCTURE_TYPE_MODULE_IGCA_TARGET_EXT_PROPERTIES;
     igcaTargetProperties.pNext = nullptr;

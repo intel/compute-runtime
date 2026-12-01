@@ -488,6 +488,7 @@ TEST(UnpackSingleDeviceBinaryAr, WhenDeviceBinaryMatchedButHasNoIrAndGenericIrFi
     const auto isSpirvSameAsInGenericIr = std::memcmp(customSprivContent.data(), unpacked.intermediateRepresentation.begin(), customSprivContent.size()) == 0;
     EXPECT_TRUE(isSpirvSameAsInGenericIr);
     EXPECT_EQ(IGC::CodeType::spirV, unpacked.intermediateRepresentationCodeType);
+    EXPECT_TRUE(unpacked.isIntermediateRepresentationFromGenericIr);
 
     EXPECT_FALSE(unpacked.deviceBinary.empty());
 }
@@ -612,6 +613,7 @@ TEST(UnpackSingleDeviceBinaryAr, WhenDeviceBinaryMatchedAlreadyHasIrAndGenericIr
     ASSERT_FALSE(unpacked.intermediateRepresentation.empty());
     ASSERT_EQ(NEO::spirvMagic.size(), unpacked.intermediateRepresentation.size());
     EXPECT_EQ(0, memcmp(NEO::spirvMagic.begin(), unpacked.intermediateRepresentation.begin(), NEO::spirvMagic.size()));
+    EXPECT_FALSE(unpacked.isIntermediateRepresentationFromGenericIr);
 }
 
 TEST(UnpackSingleDeviceBinaryAr, WhenOnlyIrIsAvailableThenUseOneFromBestMatchedBinary) {

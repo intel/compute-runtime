@@ -16,6 +16,7 @@
 #include <map>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace AOT {
@@ -51,6 +52,8 @@ inline constexpr uint32_t exact = 0x4;
 struct IgcaTarget {
     uint32_t target = 0;
     uint32_t featureSets = 0;
+
+    bool operator==(const IgcaTarget &) const = default;
 };
 
 struct ProductConfigHelper {
@@ -80,6 +83,7 @@ struct ProductConfigHelper {
     static std::vector<std::string> getCompatibilityFallbackProductAbbreviations(AOT::PRODUCT_CONFIG requestedConfig);
     static const std::map<AOT::PRODUCT_CONFIG, std::vector<AOT::PRODUCT_CONFIG>> &getInvertedCompatibilityMapping();
     static bool getIgcaTarget(NEO::HardwareIpVersion ipVersion, IgcaTarget &igcaTarget);
+    static IgcaTarget parseIgcaTarget(std::string_view igcaTargetName);
 
     static bool compareConfigs(DeviceAotInfo deviceAotInfo0, DeviceAotInfo deviceAotInfo1);
 

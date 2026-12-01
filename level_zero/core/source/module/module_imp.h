@@ -9,6 +9,7 @@
 
 #include "shared/source/compiler_interface/linker.h"
 #include "shared/source/compiler_interface/spec_const_values_map.h"
+#include "shared/source/helpers/product_config_helper.h"
 #include "shared/source/program/program_info.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 
@@ -121,6 +122,7 @@ struct ModuleTranslationUnit {
     std::unique_ptr<char[]> irBinary;
     size_t irBinarySize = 0U;
     IGC::CodeType::CodeType_t irCodeType = IGC::CodeType::invalid;
+    IgcaTarget igcaTarget;
 
     std::unique_ptr<char[]> unpackedDeviceBinary;
     size_t unpackedDeviceBinarySize = 0U;
@@ -140,8 +142,6 @@ struct ModuleTranslationUnit {
     // programmed when encoding commands for kernels from this module.
     std::optional<uint32_t> l1CachePolicyOverride;
 };
-
-bool isModuleIgcaTargetQueried(const ze_module_properties_t *pModuleProperties);
 
 struct ModuleImp : public Module {
     ModuleImp() = delete;
@@ -388,20 +388,7 @@ struct ModulesPackage : public Module {
         }
     }
 
-    ze_result_t getProperties(ze_module_properties_t *pModuleProperties) override {
-        if (isModuleIgcaTargetQueried(pModuleProperties)) {
-            return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
-        }
-        pModuleProperties->flags = 0;
-        return allModulesUnless<ReturnsFailure>([&](Module &mod) {
-            ze_module_properties_t unitProperties = {ZE_STRUCTURE_TYPE_MODULE_PROPERTIES};
-            auto ret = mod.getProperties(&unitProperties);
-            pModuleProperties->flags |= unitProperties.flags;
-            DEBUG_BREAK_IF((pModuleProperties->flags != 0) && (pModuleProperties->flags != ZE_MODULE_PROPERTY_FLAG_IMPORTS));
-            DEBUG_BREAK_IF(pModuleProperties->pNext);
-            return ret;
-        });
-    }
+    ze_result_t getProperties(ze_module_properties_t *pModuleProperties) override;
 
     ze_result_t performDynamicLink(uint32_t numModules,
                                    ze_module_handle_t *phModules,

@@ -829,6 +829,34 @@ TEST_F(AotDeviceInfoTests, givenUnknownIsaWhenSearchForAnAcronymThenEmptyIsRetur
     EXPECT_TRUE(name.empty());
 }
 
+TEST(ProductConfigHelperIgcaTargetTests, givenIgcaTargetNameWhenParsingThenTargetAndFeatureSetsAreReturnedOrNoneIfNameIsInvalid) {
+    using namespace IgcaFeatureSet;
+    const std::pair<std::string_view, IgcaTarget> testCases[] = {
+        {"60", {60, 0}},
+        {"40r", {40, render}},
+        {"60c", {60, compute}},
+        {"15ra", {15, render | exact}},
+        {"20ca", {20, compute | exact}},
+        {"60rca", {60, render | compute | exact}},
+        {"", {}},
+        {"r", {}},
+        {"0c", {}},
+        {"60a", {}},
+        {"60x", {}},
+        {"60C", {}},
+        {"60cc", {}},
+        {"60ac", {}},
+        {"60caa", {}},
+        {" 60c", {}},
+        {"4294967296c", {}},
+    };
+    for (const auto &[igcaTargetName, expectedIgcaTarget] : testCases) {
+        const auto igcaTarget = ProductConfigHelper::parseIgcaTarget(igcaTargetName);
+        EXPECT_EQ(expectedIgcaTarget.target, igcaTarget.target) << igcaTargetName;
+        EXPECT_EQ(expectedIgcaTarget.featureSets, igcaTarget.featureSets) << igcaTargetName;
+    }
+}
+
 TEST(ProductConfigHelperIgcaTargetTests, givenIgcaProductsWhenGettingIgcaTargetThenDecodedValueIsReturned) {
     for (const auto &[igcaProduct, encodedIgcaTarget] : AOT::igcaProductTargets) {
         IgcaTarget igcaTarget{};

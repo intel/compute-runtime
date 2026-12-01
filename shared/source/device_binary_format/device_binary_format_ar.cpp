@@ -83,6 +83,7 @@ SingleDeviceBinary unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::archive>(co
                     if (!genericIrResult.intermediateRepresentation.empty()) {
                         unpacked.intermediateRepresentation = genericIrResult.intermediateRepresentation;
                         unpacked.intermediateRepresentationCodeType = genericIrResult.intermediateRepresentationCodeType;
+                        unpacked.isIntermediateRepresentationFromGenericIr = true;
                     }
                 }
                 unpacked.packedTargetDeviceBinary =

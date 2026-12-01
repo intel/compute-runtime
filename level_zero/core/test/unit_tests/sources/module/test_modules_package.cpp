@@ -9,6 +9,7 @@
 #include "shared/source/device_binary_format/ar/ar_decoder.h"
 #include "shared/source/device_binary_format/ar/ar_encoder.h"
 #include "shared/source/helpers/gfx_core_helper.h"
+#include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/mocks/mock_command_stream_receiver.h"
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/mocks/mock_modules_zebin.h"
@@ -769,7 +770,7 @@ TEST_F(ModulesPackageForwarding, WhenGetPropertiesIsCalledThenAccumulatesFromEac
     EXPECT_EQ(1U, moduleProperties.flags);
 }
 
-TEST_F(ModulesPackageForwarding, GivenModuleIgcaTargetPropertiesInExtensionChainWhenGetPropertiesIsCalledThenUnsupportedFeatureIsReturned) {
+TEST_F(ModulesPackageForwarding, GivenIgcaTargetPropertiesDisabledAndModuleIgcaTargetPropertiesInExtensionChainWhenGetPropertiesIsCalledThenUnsupportedFeatureIsReturned) {
     MockModulesPackage<> mp{this->device};
 
     ze_module_igca_target_ext_properties_t igcaTargetProperties = {};
@@ -779,6 +780,40 @@ TEST_F(ModulesPackageForwarding, GivenModuleIgcaTargetPropertiesInExtensionChain
     ze_module_properties_t moduleProperties = {ZE_STRUCTURE_TYPE_MODULE_PROPERTIES};
     moduleProperties.pNext = &igcaTargetProperties;
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, mp.getProperties(&moduleProperties));
+}
+
+TEST_F(ModulesPackageForwarding, GivenIgcaTargetPropertiesEnabledWhenGettingIgcaTargetThenItIsReturnedOnlyIfAllModulesHaveTheSameOne) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.EnableIgcaTargetProperties.set(1);
+    constexpr IgcaTarget igcaTarget15ra = {15, IgcaFeatureSet::render | IgcaFeatureSet::exact};
+    constexpr IgcaTarget igcaTarget20ca = {20, IgcaFeatureSet::compute | IgcaFeatureSet::exact};
+    const struct {
+        std::vector<IgcaTarget> moduleIgcaTargets;
+        IgcaTarget expectedIgcaTarget;
+    } testCases[] = {
+        {{}, {}},
+        {{igcaTarget15ra}, igcaTarget15ra},
+        {{igcaTarget15ra, igcaTarget15ra}, igcaTarget15ra},
+        {{igcaTarget15ra, {}}, {}},
+        {{igcaTarget15ra, igcaTarget20ca, igcaTarget15ra}, {}},
+    };
+
+    for (const auto &testCase : testCases) {
+        MockModulesPackage<> mp{this->device};
+        for (const auto &moduleIgcaTarget : testCase.moduleIgcaTargets) {
+            auto module = std::make_unique<MockModule>(this->device, nullptr, L0::ModuleType::user);
+            module->translationUnit->igcaTarget = moduleIgcaTarget;
+            mp.modules.push_back(std::move(module));
+        }
+
+        ze_module_igca_target_ext_properties_t igcaTargetProperties = {ZE_STRUCTURE_TYPE_MODULE_IGCA_TARGET_EXT_PROPERTIES};
+        igcaTargetProperties.target = std::numeric_limits<uint32_t>::max();
+        igcaTargetProperties.featureSets = std::numeric_limits<uint32_t>::max();
+        ze_module_properties_t moduleProperties = {ZE_STRUCTURE_TYPE_MODULE_PROPERTIES, &igcaTargetProperties};
+        EXPECT_EQ(ZE_RESULT_SUCCESS, mp.getProperties(&moduleProperties));
+        EXPECT_EQ(testCase.expectedIgcaTarget.target, igcaTargetProperties.target);
+        EXPECT_EQ(testCase.expectedIgcaTarget.featureSets, igcaTargetProperties.featureSets);
+    }
 }
 
 TEST_F(ModulesPackageForwarding, WhenIsLinkedFullyIsCalledThenReturnsTrueOnlyIfAllModulesAreFullyLinked) {

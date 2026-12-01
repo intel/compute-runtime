@@ -2496,6 +2496,7 @@ bool Device::isIgcaTargetPropertiesEnabled() {
 ze_result_t Device::getIgcaTargetExtProperties(ze_base_desc_t *extendedProperties) const {
     static_assert(ZE_IGCA_FEATURE_SET_EXT_FLAG_COMPUTE == IgcaFeatureSet::compute, "Mismatch between internal and API - specific IGCA feature sets.");
     static_assert(ZE_IGCA_FEATURE_SET_EXT_FLAG_RENDER == IgcaFeatureSet::render, "Mismatch between internal and API - specific IGCA feature sets.");
+    static_assert(ZE_IGCA_FEATURE_SET_EXT_FLAG_EXACT == IgcaFeatureSet::exact, "Mismatch between internal and API - specific IGCA feature sets.");
 
     IgcaTarget igcaTarget{};
     const auto ipVersion = neoDevice->getCompilerProductHelper().getHwIpVersion(neoDevice->getHardwareInfo());

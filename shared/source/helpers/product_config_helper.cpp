@@ -13,6 +13,8 @@
 #include "igca_targets.h"
 #include "platforms.h"
 
+#include <charconv>
+
 ProductConfigHelper::ProductConfigHelper() : deviceAotInfo({
 #define DEVICE_CONFIG(productConfig, productFamily, deviceIds, aotFamily, release) {{AOT::productConfig}, NEO::hardwareInfoTable[productFamily], &NEO::deviceIds, AOT::aotFamily, AOT::release, {}, {}},
 #include "product_config.inl"
@@ -437,4 +439,28 @@ bool ProductConfigHelper::getIgcaTarget(NEO::HardwareIpVersion ipVersion, IgcaTa
     igcaTarget.target = igcaTargetIt->second >> AOT::igcaTargetVersionShift;
     igcaTarget.featureSets = igcaTargetIt->second & AOT::igcaTargetFeatureSetMask;
     return true;
+}
+
+IgcaTarget ProductConfigHelper::parseIgcaTarget(std::string_view igcaTargetName) {
+    IgcaTarget igcaTarget{};
+    const auto igcaTargetNameEnd = igcaTargetName.data() + igcaTargetName.size();
+    auto [featureSet, error] = std::from_chars(igcaTargetName.data(), igcaTargetNameEnd, igcaTarget.target);
+    if ((std::errc() != error) || (0u == igcaTarget.target)) {
+        return {};
+    }
+    for (; featureSet != igcaTargetNameEnd; ++featureSet) {
+        const auto flag = ('c' == *featureSet)   ? IgcaFeatureSet::compute
+                          : ('r' == *featureSet) ? IgcaFeatureSet::render
+                          : ('a' == *featureSet) ? IgcaFeatureSet::exact
+                                                 : 0u;
+        // Each letter at most once, and 'a' only at the end.
+        if ((0u == flag) || (0u != (igcaTarget.featureSets & (flag | IgcaFeatureSet::exact)))) {
+            return {};
+        }
+        igcaTarget.featureSets |= flag;
+    }
+    if (IgcaFeatureSet::exact == igcaTarget.featureSets) {
+        return {};
+    }
+    return igcaTarget;
 }

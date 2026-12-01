@@ -226,6 +226,7 @@ ze_result_t DriverHandle::getExtensionProperties(uint32_t *pCount,
 
     if (Device::isIgcaTargetPropertiesEnabled()) {
         additionalExtensions.emplace_back(ZE_DEVICE_IGCA_TARGET_EXT_NAME, ZE_DEVICE_IGCA_TARGET_EXT_VERSION_1_0);
+        additionalExtensions.emplace_back(ZE_MODULE_IGCA_TARGET_EXT_NAME, ZE_MODULE_IGCA_TARGET_EXT_VERSION_1_0);
     }
 
     ExtensionInjectorHelper::addAdditionalExtensions(additionalExtensions, devices[0]);

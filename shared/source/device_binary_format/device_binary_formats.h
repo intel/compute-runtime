@@ -83,6 +83,7 @@ struct SingleDeviceBinary {
     ArrayRef<const uint8_t> debugData;
     ArrayRef<const uint8_t> intermediateRepresentation;
     IGC::CodeType::CodeType_t intermediateRepresentationCodeType = IGC::CodeType::spirV;
+    bool isIntermediateRepresentationFromGenericIr = false;
     ArrayRef<const uint8_t> packedTargetDeviceBinary;
     ConstStringRef buildOptions;
     ArrayRef<const uint8_t> specConstantsIds;
