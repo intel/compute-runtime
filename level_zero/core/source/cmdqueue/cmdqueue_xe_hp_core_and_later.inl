@@ -229,7 +229,6 @@ inline void CommandQueueHw<gfxCoreFamily>::CommandsToPatchVisitor::operator()(Pa
     }
 
     if (NEO::isValidOffset(patchElem.scratch0SizeAllocatedOffset)) {
-        uint32_t scratch0SizeAllocated = queue.csr->getPerThreadScratchSizeSlot0Allocated();
         if (patchPreambleEnabled) {
             uint64_t gpuAddressToPatch = patchElem.gpuAddress + patchElem.scratch0SizeAllocatedOffset;
             NEO::EncodeDataMemory<GfxFamily>::programDataMemory(*patchPreambleBuffer, gpuAddressToPatch, &scratch0SizeAllocated, sizeof(scratch0SizeAllocated));

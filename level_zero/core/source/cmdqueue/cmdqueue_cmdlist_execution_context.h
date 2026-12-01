@@ -47,6 +47,8 @@ struct CommandListExecutionContext {
 
     NEO::StreamProperties cmdListBeginState{};
     uint64_t scratchGsba = 0;
+    uint64_t scratchPatchAddress = 0;
+    uint32_t scratch0SizeAllocated = 0;
     uint64_t childGpuAddressPositionBeforeDynamicPreamble = 0;
     uint64_t currentGpuAddressForChainedBbStart = 0;
     uint64_t basePatchPreambleGpuAddress = 0;

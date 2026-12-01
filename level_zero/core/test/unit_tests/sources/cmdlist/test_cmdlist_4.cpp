@@ -1450,6 +1450,16 @@ HWTEST2_F(CommandListScratchPatchGlobalStatelessHeapsStateInitTest,
 }
 
 HWTEST2_F(CommandListScratchPatchGlobalStatelessHeapsStateInitTest,
+          givenHeaplessWithScratchPatchEnabledAndPatchPreambleWhenExecutingRegularCmdListWithScratchAlreadyPatchedThenNoPatchPreambleSpaceIsUsedForScratch, IsAtLeastXe3pCore) {
+    testScratchPatchPreambleSpaceOnlyWhenPatching<FamilyType>();
+}
+
+HWTEST2_F(CommandListScratchPatchPrivateHeapsStateInitTest,
+          givenHeaplessWithScratchPatchEnabledAndPatchPreambleWhenExecutingRegularCmdListWithScratchAlreadyPatchedThenNoPatchPreambleSpaceIsUsedForScratch, IsAtLeastXe3pCore) {
+    testScratchPatchPreambleSpaceOnlyWhenPatching<FamilyType>();
+}
+
+HWTEST2_F(CommandListScratchPatchGlobalStatelessHeapsStateInitTest,
           givenHeaplessWithScratchPatchEnabledOnRegularCmdListWhenAppendingAndExecutingKernelWithBiggerScratchSlot1ThenNewCorrectAddressPatched, IsAtLeastXe3pCore) {
     testScratchGrowingPatching<FamilyType>();
 }

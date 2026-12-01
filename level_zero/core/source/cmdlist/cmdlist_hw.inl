@@ -6238,6 +6238,7 @@ void CommandListCoreFamily<gfxCoreFamily>::calculateActiveScratchPatchElemsPatch
         encodeSize += dwordEncodeSize * sizeElemsCount;
     }
     activeScratchPatchElemsPatchSize = encodeSize;
+    patchedScratchAddress = 0;
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>

@@ -402,6 +402,9 @@ struct CommandListScratchPatchFixtureInit : public ModuleMutableCommandListFixtu
     void testScratchSameNotPatching();
 
     template <typename FamilyType>
+    void testScratchPatchPreambleSpaceOnlyWhenPatching();
+
+    template <typename FamilyType>
     void testScratchImmediatePatching();
 
     template <typename FamilyType>

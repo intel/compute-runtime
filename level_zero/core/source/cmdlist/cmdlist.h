@@ -388,6 +388,14 @@ struct CommandList : _ze_command_list_handle_t {
         usedScratchController = scratchController;
     }
 
+    uint64_t getPatchedScratchAddress() const {
+        return patchedScratchAddress;
+    }
+
+    void setPatchedScratchAddress(uint64_t scratchAddress) {
+        patchedScratchAddress = scratchAddress;
+    }
+
     uint32_t getCommandListSLMEnable() const {
         return commandListSLMEnabled;
     }
@@ -904,6 +912,7 @@ struct CommandList : _ze_command_list_handle_t {
     NEO::CommandStreamReceiver *preassignedImmediateCsr = nullptr;
     Device *device = nullptr;
     NEO::ScratchSpaceController *usedScratchController = nullptr;
+    uint64_t patchedScratchAddress = 0;
     Graph *graphCapture = nullptr;                    // immediate cmdlist graph capturing
     std::unique_ptr<RecordedApiCommands> flatCapture; // regular cmdlist capturing
     bool isGraphInstantiationTarget = false;          // regular cmdlist used to replay recorded (immediate) graph commands

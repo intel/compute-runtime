@@ -952,7 +952,9 @@ inline size_t CommandQueueHw<gfxCoreFamily>::estimateCommandListPatchPreambleReq
         encodeSize += commandList->getFrontEndPatchSize();
         encodeSize += commandList->getHostFunctionsPatchSize();
         encodeSize += commandList->getAsyncPatchlistPatchSize();
-        encodeSize += commandList->getActiveScratchPatchElemsPatchSize();
+        if (commandList->getActiveScratchPatchElemsPatchSize() > 0 && isScratchPatchRequired(*commandList, ctx)) {
+            encodeSize += commandList->getActiveScratchPatchElemsPatchSize();
+        }
         encodeSize += commandList->getTotalNoopSpacePatchSize();
 
         ctx.bufferSpaceForPatchPreamble += encodeSize;
@@ -1311,6 +1313,8 @@ ze_result_t CommandQueueHw<gfxCoreFamily>::handleScratchSpaceAndUpdateGSBAStateD
         ctx.pipelineCmdsDispatch |= ctx.gsbaStateDirty;
     }
     ctx.scratchGsba = ctx.scratchSpaceController->calculateNewGSH();
+    ctx.scratchPatchAddress = ctx.scratchSpaceController->getScratchPatchAddress();
+    ctx.scratch0SizeAllocated = this->csr->getPerThreadScratchSizeSlot0Allocated();
     return ZE_RESULT_SUCCESS;
 }
 
@@ -2260,9 +2264,9 @@ size_t CommandQueueHw<gfxCoreFamily>::estimateStateBaseAddressDebugTracking() {
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
-void CommandQueueHw<gfxCoreFamily>::patchCommands(CommandList &commandList, CommandListExecutionContext &ctx) {
-    bool patchNewScratchController = false;
-    uint64_t scratchAddress = ctx.scratchSpaceController->getScratchPatchAddress();
+void CommandQueueHw<gfxCoreFamily>::getScratchPatchParams(CommandList &commandList, CommandListExecutionContext &ctx, uint64_t &scratchAddress, bool &patchNewScratchController) {
+    patchNewScratchController = false;
+    scratchAddress = ctx.scratchPatchAddress;
 
     if (this->heaplessModeEnabled) {
         if (this->cmdListHeapAddressModel == NEO::HeapAddressModel::globalStateless) {
@@ -2273,8 +2277,24 @@ void CommandQueueHw<gfxCoreFamily>::patchCommands(CommandList &commandList, Comm
             patchNewScratchController = true;
         }
     }
+}
 
-    patchCommands(commandList, scratchAddress, patchNewScratchController, ctx.patchPreambleEnabled, &ctx.currentPatchPreambleBuffer);
+template <GFXCORE_FAMILY gfxCoreFamily>
+bool CommandQueueHw<gfxCoreFamily>::isScratchPatchRequired(CommandList &commandList, CommandListExecutionContext &ctx) {
+    uint64_t scratchAddress = 0;
+    bool patchNewScratchController = false;
+    getScratchPatchParams(commandList, ctx, scratchAddress, patchNewScratchController);
+    return patchNewScratchController || (commandList.getPatchedScratchAddress() != scratchAddress);
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
+void CommandQueueHw<gfxCoreFamily>::patchCommands(CommandList &commandList, CommandListExecutionContext &ctx) {
+    bool patchNewScratchController = false;
+    uint64_t scratchAddress = 0;
+    getScratchPatchParams(commandList, ctx, scratchAddress, patchNewScratchController);
+
+    patchCommands(commandList, scratchAddress, ctx.scratch0SizeAllocated, patchNewScratchController, ctx.patchPreambleEnabled, &ctx.currentPatchPreambleBuffer);
+    commandList.setPatchedScratchAddress(scratchAddress);
 
     if (patchNewScratchController) {
         commandList.setCommandListUsedScratchController(ctx.scratchSpaceController);
@@ -2326,6 +2346,15 @@ void CommandQueueHw<gfxCoreFamily>::patchCommands(CommandList &commandList, uint
                                                   bool patchNewScratchController,
                                                   bool patchPreambleEnabled,
                                                   void **patchPreambleBuffer) {
+    patchCommands(commandList, scratchAddress, csr->getPerThreadScratchSizeSlot0Allocated(), patchNewScratchController, patchPreambleEnabled, patchPreambleBuffer);
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
+void CommandQueueHw<gfxCoreFamily>::patchCommands(CommandList &commandList, uint64_t scratchAddress,
+                                                  uint32_t scratch0SizeAllocated,
+                                                  bool patchNewScratchController,
+                                                  bool patchPreambleEnabled,
+                                                  void **patchPreambleBuffer) {
     uint32_t hostFunctionsCounter = 0;
 
     auto commandsToPatch = commandList.getCommandsToPatch();
@@ -2334,6 +2363,7 @@ void CommandQueueHw<gfxCoreFamily>::patchCommands(CommandList &commandList, uint
         std::visit(CommandsToPatchVisitor{*this,
                                           hostFunctionsCounter,
                                           scratchAddress,
+                                          scratch0SizeAllocated,
                                           patchPreambleBuffer,
                                           patchNewScratchController,
                                           patchPreambleEnabled},

@@ -1938,6 +1938,59 @@ void CommandListScratchPatchFixtureInit::testScratchSameNotPatching() {
 }
 
 template <typename FamilyType>
+void CommandListScratchPatchFixtureInit::testScratchPatchPreambleSpaceOnlyWhenPatching() {
+    auto csr = device->getNEODevice()->getDefaultEngine().commandStreamReceiver;
+    auto scratchController = csr->getScratchSpaceController();
+
+    const ze_group_count_t groupCount{1, 1, 1};
+    CmdListKernelLaunchParams launchParams = {};
+
+    auto result = commandList->appendLaunchKernel(kernel->toHandle(), groupCount, nullptr, 0, nullptr, launchParams);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    result = commandList->close();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    const auto scratchPatchSize = commandList->getActiveScratchPatchElemsPatchSize();
+    ASSERT_NE(0u, scratchPatchSize);
+    EXPECT_EQ(0u, commandList->getPatchedScratchAddress());
+
+    commandQueue->setPatchingPreamble(true);
+    auto commandListHandle = commandList->toHandle();
+    CommandListExecutionInternalOptions internalOptions = {};
+
+    auto execute = [&]() {
+        auto usedBefore = commandQueue->commandStream.getUsed();
+        EXPECT_EQ(ZE_RESULT_SUCCESS, commandQueue->executeCommandLists(1, &commandListHandle, nullptr, internalOptions));
+        return commandQueue->commandStream.getUsed() - usedBefore;
+    };
+
+    execute();
+    auto expectedPatchedScratchAddress = getExpectedScratchPatchAddress(scratchController->getScratchPatchAddress());
+    EXPECT_EQ(expectedPatchedScratchAddress, commandList->getPatchedScratchAddress());
+
+    auto usedWithoutScratchPatch = execute();
+
+    commandList->setPatchedScratchAddress(0);
+    auto usedWithScratchPatch = execute();
+    EXPECT_EQ(usedWithoutScratchPatch + scratchPatchSize, usedWithScratchPatch);
+    EXPECT_EQ(expectedPatchedScratchAddress, commandList->getPatchedScratchAddress());
+
+    auto usedScratchController = commandList->getCommandListUsedScratchController();
+    ASSERT_NE(nullptr, usedScratchController);
+    commandList->setCommandListUsedScratchController(nullptr);
+    EXPECT_EQ(usedWithoutScratchPatch + scratchPatchSize, execute());
+    EXPECT_EQ(usedScratchController, commandList->getCommandListUsedScratchController());
+
+    commandList->reset();
+    result = commandList->appendLaunchKernel(kernel->toHandle(), groupCount, nullptr, 0, nullptr, launchParams);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    commandList->setPatchedScratchAddress(expectedPatchedScratchAddress);
+    result = commandList->close();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_EQ(0u, commandList->getPatchedScratchAddress());
+}
+
+template <typename FamilyType>
 void CommandListScratchPatchFixtureInit::testScratchImmediatePatching() {
     auto csr = device->getNEODevice()->getDefaultEngine().commandStreamReceiver;
     auto scratchController = csr->getScratchSpaceController();
