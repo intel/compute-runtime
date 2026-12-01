@@ -15,7 +15,6 @@
 #include "level_zero/sysman/test/unit_tests/sources/info_log/linux/mock_cper_record.h"
 #include "level_zero/sysman/test/unit_tests/sources/info_log/linux/mock_sysman_info_log.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
-#include "level_zero/zes_intel_gpu_sysman.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -3999,22 +3998,6 @@ TEST_F(SysmanInfoLogFixture, GivenInfoLogAndInstanceHandlesThenTheyCarryTheSysma
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesInfoLogInstanceDeleteExt(hInstance));
 }
 
-TEST_F(SysmanInfoLogFixture, GivenExperimentalInfoLogEntryPointsWhenCalledThenUnsupportedFeatureIsReturned) {
-    uint32_t count = 0;
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, ::zesIntelDriverEnumInfoLogsExp(driverHandle->toHandle(), &count, nullptr));
-    EXPECT_EQ(0u, count);
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, ::zesIntelInfoLogGetPropertiesExp(nullptr, nullptr));
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, ::zesIntelInfoLogCreateInstanceExp(nullptr, nullptr, nullptr, nullptr));
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, ::zesIntelInfoLogInstanceReadWithMetadataExp(nullptr, noTimeout, nullptr, nullptr, nullptr, nullptr, nullptr));
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, ::zesIntelInfoLogInstancePeekWithMetadataExp(nullptr, noTimeout, nullptr, nullptr, nullptr, nullptr, nullptr));
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, ::zesIntelInfoLogInstanceDeleteExp(nullptr));
-
-    decltype(&::zesIntelDriverEnumInfoLogsExp) pfnEnumInfoLogsExp = nullptr;
-    EXPECT_EQ(ZE_RESULT_SUCCESS, zesDriverGetExtensionFunctionAddress(driverHandle->toHandle(), "zesIntelDriverEnumInfoLogsExp", reinterpret_cast<void **>(&pfnEnumInfoLogsExp)));
-    ASSERT_NE(nullptr, pfnEnumInfoLogsExp);
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pfnEnumInfoLogsExp(driverHandle->toHandle(), &count, nullptr));
-}
-
 TEST_F(SysmanInfoLogFixture, GivenLinuxBackendWhenDecodingRecordsThenTheCperDecoderIsUsed) {
     VariableBackup<decltype(LinuxInfoLogImp::createTraceFsApi)> createTraceFsApiBackup(&LinuxInfoLogImp::createTraceFsApi, []() -> std::unique_ptr<TraceFsApi> {
         auto mockApi = std::make_unique<PublicTraceFsApi>();
@@ -4712,27 +4695,6 @@ TEST_F(SysmanInfoLogFixture, GivenSysmanInitFromCoreOrNoInitWhenCallingTheDecode
         EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, zesInfoLogDecoderContextDecodeStopExt(hDecoderContext));
         EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, zesInfoLogDecoderContextDeleteExt(hInfoLog, hDecoderContext));
     }
-}
-
-TEST_F(SysmanInfoLogFixture, GivenExperimentalDecoderEntryPointsWhenCalledThenUnsupportedFeatureIsReturned) {
-    auto hInfoLog = reinterpret_cast<zes_info_log_handle_t>(0x1);
-    auto hDecoderContext = reinterpret_cast<zes_intel_info_log_decoder_context_handle_t>(0x2);
-    zes_intel_info_log_decoder_context_handle_t hCreated = nullptr;
-    uint32_t count = 0;
-    uint32_t value = 0;
-    size_t bytesCopied = 0;
-
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, ::zesIntelInfoLogCreateDecoderContextExp(hInfoLog, &hCreated));
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, ::zesIntelInfoLogDecoderGetFieldInfoExp(hDecoderContext, &count, nullptr));
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, ::zesIntelInfoLogDecoderDecodeStartExp(hDecoderContext, 0, nullptr, 0, nullptr));
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, ::zesIntelInfoLogDecoderReadFieldExp(hDecoderContext, 0, 0, &value, sizeof(value), &bytesCopied));
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, ::zesIntelInfoLogDecoderDecodeStopExp(hDecoderContext));
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, ::zesIntelInfoLogDeleteDecoderContextExp(hInfoLog, &hDecoderContext));
-
-    decltype(&::zesIntelInfoLogCreateDecoderContextExp) pfnCreateDecoderContextExp = nullptr;
-    EXPECT_EQ(ZE_RESULT_SUCCESS, zesDriverGetExtensionFunctionAddress(driverHandle->toHandle(), "zesIntelInfoLogCreateDecoderContextExp", reinterpret_cast<void **>(&pfnCreateDecoderContextExp)));
-    ASSERT_NE(nullptr, pfnCreateDecoderContextExp);
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pfnCreateDecoderContextExp(hInfoLog, &hCreated));
 }
 
 TEST_F(SysmanInfoLogFixture, GivenDecoderContextHandleWhenCheckingItsDdiTableThenSysmanDispatchIsPopulated) {

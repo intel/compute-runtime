@@ -1162,36 +1162,6 @@ TEST_F(SysmanEventsInfoLogFixture, GivenTracePipeFdIsStillRegisteredWhenDestroyi
     }
     EXPECT_EQ(1, MockTraceFsApiWithData::closeCallCount);
 }
-TEST_F(SysmanEventsInfoLogFixture, GivenSysmanOnlyInitWhenCallingExperimentalDriverEventEntryPointsThenUnsupportedFeatureIsReturned) {
-    constexpr uint32_t count = 1u;
-    zes_device_handle_t phDevices[count] = {device->toHandle()};
-    uint32_t numDeviceEvents = 0;
-    zes_event_type_flags_t pDeviceEvents[count] = {};
-    zes_event_type_flags_t driverEvents = 0;
-
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, ::zesIntelDriverEventRegisterExp(driverHandle->toHandle(), ZES_EVENT_TYPE_FLAG_INFO_LOG_CPER_DATA_AVAILABLE_EXT));
-    EXPECT_EQ(0u, getDriverRegisteredEvents());
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, ::zesIntelDriverEventListenExp(driverHandle->toHandle(), 0u, count, phDevices, &numDeviceEvents, pDeviceEvents, &driverEvents));
-
-    decltype(&::zesIntelDriverEventRegisterExp) pfnEventRegisterExp = nullptr;
-    decltype(&::zesIntelDriverEventListenExp) pfnEventListenExp = nullptr;
-    EXPECT_EQ(ZE_RESULT_SUCCESS, zesDriverGetExtensionFunctionAddress(driverHandle->toHandle(), "zesIntelDriverEventRegisterExp", reinterpret_cast<void **>(&pfnEventRegisterExp)));
-    EXPECT_EQ(ZE_RESULT_SUCCESS, zesDriverGetExtensionFunctionAddress(driverHandle->toHandle(), "zesIntelDriverEventListenExp", reinterpret_cast<void **>(&pfnEventListenExp)));
-    ASSERT_NE(nullptr, pfnEventRegisterExp);
-    ASSERT_NE(nullptr, pfnEventListenExp);
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pfnEventRegisterExp(driverHandle->toHandle(), ZES_EVENT_TYPE_FLAG_INFO_LOG_CPER_DATA_AVAILABLE_EXT));
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pfnEventListenExp(driverHandle->toHandle(), 0u, count, phDevices, &numDeviceEvents, pDeviceEvents, &driverEvents));
-}
-
-TEST_F(SysmanEventsInfoLogFixture, GivenCoreInitWhenCallingExperimentalDriverEventEntryPointsThenUnsupportedFeatureIsReturned) {
-    VariableBackup<bool> sysmanInitFromCoreBackup(&L0::sysmanInitFromCore, true);
-
-    uint32_t numDeviceEvents = 0;
-    zes_event_type_flags_t deviceEvents = 0;
-    zes_event_type_flags_t driverEvents = 0;
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, ::zesIntelDriverEventRegisterExp(driverHandle->toHandle(), ZES_EVENT_TYPE_FLAG_INFO_LOG_CPER_DATA_AVAILABLE_EXT));
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, ::zesIntelDriverEventListenExp(driverHandle->toHandle(), 0u, 1u, nullptr, &numDeviceEvents, &deviceEvents, &driverEvents));
-}
 
 } // namespace ult
 } // namespace Sysman

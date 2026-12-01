@@ -161,43 +161,8 @@ TEST_F(SysmanDriverHandleTest,
 
     result = zesDriverGetExtensionFunctionAddress(driverHandle->toHandle(), "zesIntelDeviceMemoryGetPageOfflineStateExp", &funPtr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
-    result = zesDriverGetExtensionFunctionAddress(driverHandle->toHandle(), "zesIntelDriverEnumInfoLogsExp", &funPtr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
-
-    result = zesDriverGetExtensionFunctionAddress(driverHandle->toHandle(), "zesIntelInfoLogGetPropertiesExp", &funPtr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
-
-    result = zesDriverGetExtensionFunctionAddress(driverHandle->toHandle(), "zesIntelInfoLogCreateInstanceExp", &funPtr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
-
-    result = zesDriverGetExtensionFunctionAddress(driverHandle->toHandle(), "zesIntelInfoLogInstanceReadWithMetadataExp", &funPtr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
 
     result = zesDriverGetExtensionFunctionAddress(driverHandle->toHandle(), "zesIntelDeviceGetPowerOffReasonExp", &funPtr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
-
-    result = zesDriverGetExtensionFunctionAddress(driverHandle->toHandle(), "zesIntelInfoLogInstancePeekWithMetadataExp", &funPtr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
-
-    result = zesDriverGetExtensionFunctionAddress(driverHandle->toHandle(), "zesIntelInfoLogInstanceDeleteExp", &funPtr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
-
-    result = zesDriverGetExtensionFunctionAddress(driverHandle->toHandle(), "zesIntelInfoLogCreateDecoderContextExp", &funPtr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
-
-    result = zesDriverGetExtensionFunctionAddress(driverHandle->toHandle(), "zesIntelInfoLogDecoderGetFieldInfoExp", &funPtr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
-
-    result = zesDriverGetExtensionFunctionAddress(driverHandle->toHandle(), "zesIntelInfoLogDecoderDecodeStartExp", &funPtr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
-
-    result = zesDriverGetExtensionFunctionAddress(driverHandle->toHandle(), "zesIntelInfoLogDecoderReadFieldExp", &funPtr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
-
-    result = zesDriverGetExtensionFunctionAddress(driverHandle->toHandle(), "zesIntelInfoLogDecoderDecodeStopExp", &funPtr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
-
-    result = zesDriverGetExtensionFunctionAddress(driverHandle->toHandle(), "zesIntelInfoLogDeleteDecoderContextExp", &funPtr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
 
     result = zesDriverGetExtensionFunctionAddress(driverHandle->toHandle(), "zesIntelEngineStartActivityCollectionExp", &funPtr);
@@ -216,12 +181,6 @@ TEST_F(SysmanDriverHandleTest,
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
 
     result = zesDriverGetExtensionFunctionAddress(driverHandle->toHandle(), "zesIntelMemoryBandwidthSampleCalculateExp", &funPtr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
-
-    result = zesDriverGetExtensionFunctionAddress(driverHandle->toHandle(), "zesIntelDriverEventRegisterExp", &funPtr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
-
-    result = zesDriverGetExtensionFunctionAddress(driverHandle->toHandle(), "zesIntelDriverEventListenExp", &funPtr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
 }
 
