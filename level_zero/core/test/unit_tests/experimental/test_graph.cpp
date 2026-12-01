@@ -3036,8 +3036,8 @@ TEST(GraphGetNodesTest, GivenCountLessThanNumberOfNodesWhenGettingNodesThenOnlyR
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
     MockGraph graph{&ctx, true, true};
-    graph.graphNodes->push_back(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, 0U));
-    graph.graphNodes->push_back(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, 0U));
+    graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, 0U));
+    graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, 0U));
     graph.stopCapturing();
 
     uint32_t graphNodesCount = 1U;
@@ -3052,7 +3052,7 @@ TEST(GraphGetNodesTest, GivenCountGreaterThanNumberOfNodesWhenGettingNodesThenCo
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
     MockGraph graph{&ctx, true, true};
-    graph.graphNodes->push_back(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, 0U));
+    graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, 0U));
     graph.stopCapturing();
 
     uint32_t graphNodesCount = 3U;

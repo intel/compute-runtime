@@ -4097,7 +4097,7 @@ TEST(GraphGetNodesTest, GivenMutableGraphWithNodesWhenGettingNodesThroughApiThen
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
     MockGraph graph{&ctx, true, true};
-    graph.graphNodes->push_back(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, 0U));
+    graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, 0U));
     graph.stopCapturing();
 
     uint32_t graphNodesCount = 0U;
@@ -4128,8 +4128,8 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenNodesWithAndWithoutStoredKernelArgume
     MockGraph graph{&ctx, true, true};
     auto &storage = graph.recordedApiCommands.externalStorage;
     auto argumentsId = storage.registerKernelArguments(std::span(argumentsExplicitArgs.begin(), argumentsExplicitArgs.end()), capturedArguments.data());
-    graph.graphNodes->push_back(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT));
-    graph.graphNodes->push_back(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT));
+    graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT));
+    graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT));
     graph.stopCapturing();
 
     auto &argumentsNode = *(*graph.graphNodes)[0];
@@ -4176,8 +4176,8 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenKernelArgumentDescriptorForNodeWithou
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
     MockGraph graph{&ctx, true, true};
-    graph.graphNodes->push_back(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT));
-    graph.graphNodes->push_back(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT));
+    graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT));
+    graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT));
     graph.stopCapturing();
     (*graph.graphNodes)[0]->setKernel(&kernel);
     (*graph.graphNodes)[1]->setKernel(&kernel);
@@ -4210,8 +4210,8 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenLaunchKernelDescriptorWithoutArgument
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
     MockGraph graph{&ctx, true, true};
-    graph.graphNodes->push_back(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT));
-    graph.graphNodes->push_back(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT));
+    graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT));
+    graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT));
     graph.stopCapturing();
     (*graph.graphNodes)[0]->setKernel(&kernelWithArguments);
     (*graph.graphNodes)[1]->setKernel(&kernelWithoutArguments);
@@ -4257,8 +4257,8 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenKernelWithTwoArgumentsOfDifferentSize
     MockGraph graph{&ctx, true, true};
     auto &storage = graph.recordedApiCommands.externalStorage;
     auto argumentsId = storage.registerKernelArguments(std::span(argumentsExplicitArgs.begin(), argumentsExplicitArgs.end()), capturedArguments.data());
-    graph.graphNodes->push_back(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT));
-    graph.graphNodes->push_back(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT));
+    graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT));
+    graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT));
     graph.stopCapturing();
 
     auto &argumentsNode = *(*graph.graphNodes)[0];
@@ -4303,8 +4303,8 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenArgumentValueTooSmallForSecondNodeWhe
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
     MockGraph graph{&ctx, true, true};
-    graph.graphNodes->push_back(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT));
-    graph.graphNodes->push_back(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT));
+    graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT));
+    graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT));
     graph.stopCapturing();
     (*graph.graphNodes)[0]->setKernel(&firstKernel);
     (*graph.graphNodes)[1]->setKernel(&secondKernel);
@@ -4339,7 +4339,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenNodeWithDefaultFlagsWhenUpdatingNodeW
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
     MockGraph graph{&ctx, true, true};
-    graph.graphNodes->push_back(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, 0U));
+    graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, 0U));
     graph.stopCapturing();
     auto &node = *(*graph.graphNodes)[0];
     node.setKernel(&kernel);
@@ -4391,7 +4391,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenKernelArgumentRejectedByKernelWhenUpd
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
     MockGraph graph{&ctx, true, true};
-    graph.graphNodes->push_back(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT));
+    graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT));
     graph.stopCapturing();
     (*graph.graphNodes)[0]->setKernel(&kernel);
 
@@ -4421,7 +4421,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenGlobalOffsetDescriptorForNodeWithoutG
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
     MockGraph graph{&ctx, true, true};
-    graph.graphNodes->push_back(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT));
+    graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT));
     graph.stopCapturing();
     (*graph.graphNodes)[0]->setKernel(&kernel);
 
@@ -4453,7 +4453,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenGlobalOffsetRejectedByKernelWhenUpdat
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
     MockGraph graph{&ctx, true, true};
-    graph.graphNodes->push_back(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GLOBAL_OFFSET));
+    graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GLOBAL_OFFSET));
     graph.stopCapturing();
     (*graph.graphNodes)[0]->setKernel(&kernel);
 
@@ -4471,7 +4471,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenGroupSizeRejectedByKernelWhenUpdating
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
     MockGraph graph{&ctx, true, true};
-    graph.graphNodes->push_back(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_SIZE));
+    graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_SIZE));
     graph.stopCapturing();
     (*graph.graphNodes)[0]->setKernel(&kernel);
 
@@ -4502,8 +4502,8 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenNodesWithAndWithoutGroupSizeReference
         GraphsCleanupGuard graphCleanup;
         ContextStubMock ctx;
         MockGraph graph{&ctx, true, true};
-        graph.graphNodes->push_back(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_SIZE));
-        graph.graphNodes->push_back(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_SIZE));
+        graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_SIZE));
+        graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_SIZE));
         graph.stopCapturing();
 
         parametersKernel.privateState.groupSize[0] = 1U;

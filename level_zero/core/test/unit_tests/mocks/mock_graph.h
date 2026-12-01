@@ -28,6 +28,11 @@ struct MockGraph : Graph {
     using Graph::recordedApiCommands;
     using Graph::recordedSignals;
     using Graph::segments;
+
+    auto addGraphNode(std::unique_ptr<GraphNode> &&graphNode) -> void {
+        this->recordedApiCommands.externalStorage.graphNode = std::move(graphNode);
+        this->storeCreatedGraphNode();
+    }
 };
 
 struct MockExecutableGraph : ExecutableGraph {

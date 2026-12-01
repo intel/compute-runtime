@@ -590,6 +590,24 @@ inline ze_result_t validateGraphNodeUpdateDescriptors(const GraphNode &graphNode
     return ZE_RESULT_SUCCESS;
 }
 
+inline ze_result_t validateGraphNodesUpdate(const GraphNodesContainer &graphNodes, uint32_t numNodes, const ze_graph_node_handle_t *phNodes, const void *const *ppUpdateDescs) {
+    for (uint32_t i = 0U; i < numNodes; ++i) {
+        if (nullptr == phNodes[i]) {
+            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+        }
+        const auto *graphNode = GraphNode::fromHandle(phNodes[i]);
+        const auto nodeIndex = graphNode->getIndex();
+        if ((nodeIndex >= graphNodes.size()) || (graphNodes[nodeIndex].get() != graphNode)) {
+            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+        }
+        const auto result = validateGraphNodeUpdateDescriptors(*graphNode, ppUpdateDescs[i]);
+        if (ZE_RESULT_SUCCESS != result) {
+            return result;
+        }
+    }
+    return ZE_RESULT_SUCCESS;
+}
+
 inline ze_result_t applyGraphNodeUpdateDescriptors(GraphNode &graphNode, const void *pUpdateDesc) {
     const auto nodeFlags = graphNode.getEffectiveFlags();
     const auto storedKernelArguments = graphNode.getStoredKernelArguments();
@@ -650,16 +668,9 @@ auto Graph::updateNodes(uint32_t numNodes, ze_graph_node_handle_t *phNodes, cons
         return ZE_RESULT_NOT_READY;
     }
 
-    for (uint32_t i = 0U; i < numNodes; ++i) {
-        auto graphNode = GraphNode::fromHandle(phNodes[i]);
-        auto ownedNode = std::find_if(this->graphNodes->begin(), this->graphNodes->end(), [graphNode](const auto &node) { return node.get() == graphNode; });
-        if (this->graphNodes->end() == ownedNode) {
-            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-        }
-        auto result = validateGraphNodeUpdateDescriptors(*graphNode, ppUpdateDescs[i]);
-        if (ZE_RESULT_SUCCESS != result) {
-            return result;
-        }
+    const auto validationResult = validateGraphNodesUpdate(this->getGraphNodes(), numNodes, phNodes, ppUpdateDescs);
+    if (ZE_RESULT_SUCCESS != validationResult) {
+        return validationResult;
     }
 
     for (uint32_t i = 0U; i < numNodes; ++i) {
@@ -2175,61 +2186,10 @@ ze_result_t ExecutableGraph::instantiateFrom(const OrderedCommandsSegment &segme
     return ZE_RESULT_SUCCESS;
 }
 
-inline ze_result_t validateExecutableGraphNodeUpdateDescriptors(const GraphNode &graphNode, const void *pUpdateDesc) {
-    if (nullptr == pUpdateDesc) {
-        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-    }
-    const auto nodeFlags = graphNode.getEffectiveFlags();
-    auto desc = static_cast<const ze_base_desc_t *>(pUpdateDesc);
-    while (desc) {
-        if (desc->stype == ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_LAUNCH_KERNEL_EXP_DESC) {
-            if (0u != (nodeFlags & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_INSTRUCTION)) {
-                return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
-            }
-            const auto result = validateLaunchKernelArgumentsUpdate(graphNode, *reinterpret_cast<const ze_graph_node_update_launch_kernel_exp_desc_t *>(desc));
-            if (ZE_RESULT_SUCCESS != result) {
-                return result;
-            }
-        } else if (desc->stype == ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_KERNEL_ARGUMENT_EXP_DESC) {
-            const auto result = validateKernelArgumentUpdate(graphNode, *reinterpret_cast<const ze_graph_node_update_kernel_argument_exp_desc_t *>(desc));
-            if (ZE_RESULT_SUCCESS != result) {
-                return result;
-            }
-        } else if (desc->stype == ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_GROUP_COUNT_EXP_DESC) {
-            if (0u == (nodeFlags & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT)) {
-                return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-            }
-        } else if (desc->stype == ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_GROUP_SIZE_EXP_DESC) {
-            if (0u == (nodeFlags & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_SIZE)) {
-                return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-            }
-        } else if (desc->stype == ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_GLOBAL_OFFSET_EXP_DESC) {
-            if (0u == (nodeFlags & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GLOBAL_OFFSET)) {
-                return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-            }
-        } else {
-            return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
-        }
-        desc = static_cast<const ze_base_desc_t *>(desc->pNext);
-    }
-    return ZE_RESULT_SUCCESS;
-}
-
 auto ExecutableGraph::updateNodes(uint32_t numNodes, ze_graph_node_handle_t *phNodes, const void **ppUpdateDescs) -> ze_result_t {
-    const auto &graphNodes = this->src->getGraphNodes();
-    for (uint32_t i = 0U; i < numNodes; ++i) {
-        if (nullptr == phNodes[i]) {
-            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-        }
-        const auto graphNode = GraphNode::fromHandle(phNodes[i]);
-        const auto nodeIndex = graphNode->getIndex();
-        if ((nodeIndex >= graphNodes.size()) || (graphNodes[nodeIndex].get() != graphNode)) {
-            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-        }
-        auto result = validateExecutableGraphNodeUpdateDescriptors(*graphNode, ppUpdateDescs[i]);
-        if (ZE_RESULT_SUCCESS != result) {
-            return result;
-        }
+    const auto validationResult = validateGraphNodesUpdate(this->src->getGraphNodes(), numNodes, phNodes, ppUpdateDescs);
+    if (ZE_RESULT_SUCCESS != validationResult) {
+        return validationResult;
     }
 
     if (this->implicitSyncMutation) {
