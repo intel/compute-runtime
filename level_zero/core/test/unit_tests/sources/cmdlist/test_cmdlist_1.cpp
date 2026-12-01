@@ -1596,7 +1596,7 @@ HWTEST2_F(CommandListCreateTests, givenDirectSubmissionAndImmCmdListWhenDispatch
     std::unique_ptr<L0::Event> eventObject(L0::Event::fromHandle(event));
 
     std::unique_ptr<L0::ult::Module> mockModule = std::make_unique<L0::ult::Module>(device, nullptr, ModuleType::builtin);
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = mockModule.get();
     ze_group_count_t groupCount{1, 1, 1};
     CmdListKernelLaunchParams launchParams = {};
@@ -1746,7 +1746,7 @@ HWTEST2_F(CommandListCreateTests, givenDirectSubmissionAndImmCmdListWhenDispatch
     std::unique_ptr<L0::Event> eventObject(L0::Event::fromHandle(event));
 
     std::unique_ptr<L0::ult::Module> mockModule = std::make_unique<L0::ult::Module>(device, nullptr, ModuleType::builtin);
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = mockModule.get();
     ze_group_count_t groupCount{1, 1, 1};
     CmdListKernelLaunchParams launchParams = {};
@@ -1866,7 +1866,7 @@ HWTEST2_F(CommandListCreateTests, whenDispatchingThenPassNumCsrClients, IsAtLeas
     auto whiteBoxCmdList = CommandList::whiteboxCast(commandList.get());
 
     std::unique_ptr<L0::ult::Module> mockModule = std::make_unique<L0::ult::Module>(device, nullptr, ModuleType::builtin);
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = mockModule.get();
     ze_group_count_t groupCount{1, 1, 1};
     CmdListKernelLaunchParams launchParams = {};
@@ -1893,7 +1893,7 @@ HWTEST_F(CommandListCreateTests, givenSignalEventWhenCallingSynchronizeThenUnreg
     auto whiteBoxCmdList = CommandList::whiteboxCast(commandList.get());
 
     std::unique_ptr<L0::ult::Module> mockModule = std::make_unique<L0::ult::Module>(device, nullptr, ModuleType::builtin);
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = mockModule.get();
     ze_group_count_t groupCount{1, 1, 1};
     CmdListKernelLaunchParams launchParams = {};
@@ -1964,7 +1964,7 @@ HWTEST_F(CommandListCreateTests, givenDebugFlagSetWhenCallingSynchronizeThenDont
     auto whiteBoxCmdList = CommandList::whiteboxCast(commandList.get());
 
     std::unique_ptr<L0::ult::Module> mockModule = std::make_unique<L0::ult::Module>(device, nullptr, ModuleType::builtin);
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = mockModule.get();
     ze_group_count_t groupCount{1, 1, 1};
     CmdListKernelLaunchParams launchParams = {};
@@ -2025,7 +2025,7 @@ HWTEST2_F(CommandListCreateTests, givenDirectSubmissionAndImmCmdListWhenDispatch
     std::unique_ptr<L0::Event> eventObject(L0::Event::fromHandle(event));
 
     std::unique_ptr<L0::ult::Module> mockModule = std::make_unique<L0::ult::Module>(device, nullptr, ModuleType::builtin);
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = mockModule.get();
     ze_group_count_t groupCount{1, 1, 1};
     CmdListKernelLaunchParams launchParams = {};
@@ -2200,7 +2200,7 @@ HWTEST2_F(CommandListCreateTests, givenInOrderExecutionWhenDispatchingRelaxedOrd
     std::unique_ptr<L0::Event> eventObject(L0::Event::fromHandle(event));
 
     std::unique_ptr<L0::ult::Module> mockModule = std::make_unique<L0::ult::Module>(device, nullptr, ModuleType::builtin);
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = mockModule.get();
     ze_group_count_t groupCount{1, 1, 1};
     CmdListKernelLaunchParams launchParams = {};
@@ -2438,7 +2438,7 @@ HWTEST2_F(CommandListCreateTests, givenInOrderExecutionWhenDispatchingRelaxedOrd
     }
 
     std::unique_ptr<L0::ult::Module> mockModule = std::make_unique<L0::ult::Module>(device, nullptr, ModuleType::builtin);
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = mockModule.get();
     ze_group_count_t groupCount{1, 1, 1};
     CmdListKernelLaunchParams launchParams = {};
@@ -2503,7 +2503,7 @@ HWTEST2_F(CommandListCreateTests, givenDirectSubmissionAndImmCmdListWhenDispatch
     std::unique_ptr<L0::Event> eventObject(L0::Event::fromHandle(event));
 
     std::unique_ptr<L0::ult::Module> mockModule = std::make_unique<L0::ult::Module>(device, nullptr, ModuleType::builtin);
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = mockModule.get();
     ze_group_count_t groupCount{1, 1, 1};
     CmdListKernelLaunchParams launchParams = {};
@@ -2648,7 +2648,7 @@ HWTEST2_F(CommandListCreateTests, givenCmdListWhenDispatchingWalkerWithProfiling
     std::unique_ptr<L0::Event> eventObject(L0::Event::fromHandle(event));
 
     std::unique_ptr<L0::ult::Module> mockModule = std::make_unique<L0::ult::Module>(device, nullptr, ModuleType::builtin);
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = mockModule.get();
     ze_group_count_t groupCount{1, 1, 1};
     CmdListKernelLaunchParams launchParams = {};
@@ -4149,15 +4149,14 @@ TEST_F(CommandListAppendLaunchKernelWithArgumentsTests, givenNullptrInputWhenApp
     kernelInfo.kernelDescriptor.payloadMappings.explicitArgs[0].as<NEO::ArgDescPointer>().bindless = NEO::undefined<NEO::SurfaceStateHeapOffset>;
 
     auto kernelImmutableData = std::make_unique<KernelImmutableData>(device);
-    auto mockIsaAllocation = std::make_unique<MockGraphicsAllocation>(reinterpret_cast<void *>(0x543000), 10);
-    mockIsaAllocation->setAllocationType(NEO::AllocationType::kernelIsa);
+    auto mockIsaAllocation = std::make_unique<MockGraphicsAllocation>(device->getNEODevice()->getGmmHelper(), NEO::AllocationType::kernelIsa, reinterpret_cast<void *>(0x543000), 0x543000, 10, MemoryPool::memoryNull);
     kernelImmutableData->setIsaPerKernelAllocation(mockIsaAllocation.release());
     kernelImmutableData->initialize(&kernelInfo, device, nullptr, nullptr);
 
     std::unique_ptr<L0::ult::Module> mockModule = std::make_unique<L0::ult::Module>(device, nullptr, ModuleType::user);
     mockModule->kernelImmData.push_back(std::move(kernelImmutableData));
 
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = mockModule.get();
     ze_kernel_desc_t desc = {ZE_STRUCTURE_TYPE_KERNEL_DESC};
     desc.pKernelName = kernelInfo.kernelDescriptor.kernelMetadata.kernelName.c_str();
@@ -4178,7 +4177,7 @@ TEST_F(CommandListAppendLaunchKernelWithArgumentsTests, givenIncorrectGroupSizeW
     EXPECT_EQ(ZE_RESULT_SUCCESS, retVal);
 
     std::unique_ptr<L0::ult::Module> mockModule = std::make_unique<L0::ult::Module>(device, nullptr, ModuleType::user);
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = mockModule.get();
 
     void *arguments = nullptr;
@@ -4227,15 +4226,14 @@ TEST_F(CommandListAppendLaunchKernelWithArgumentsTests, whenAppendLaunchKernelWi
     kernelInfo.kernelDescriptor.payloadMappings.explicitArgs[4].as<NEO::ArgDescPointer>().bindless = NEO::undefined<NEO::SurfaceStateHeapOffset>;
 
     auto kernelImmutableData = std::make_unique<KernelImmutableData>(device);
-    auto mockIsaAllocation = std::make_unique<MockGraphicsAllocation>(reinterpret_cast<void *>(0x543000), 10);
-    mockIsaAllocation->setAllocationType(NEO::AllocationType::kernelIsa);
+    auto mockIsaAllocation = std::make_unique<MockGraphicsAllocation>(device->getNEODevice()->getGmmHelper(), NEO::AllocationType::kernelIsa, reinterpret_cast<void *>(0x543000), 0x543000, 10, MemoryPool::memoryNull);
     kernelImmutableData->setIsaPerKernelAllocation(mockIsaAllocation.release());
     kernelImmutableData->initialize(&kernelInfo, device, nullptr, nullptr);
 
     std::unique_ptr<L0::ult::Module> mockModule = std::make_unique<L0::ult::Module>(device, nullptr, ModuleType::user);
     mockModule->kernelImmData.push_back(std::move(kernelImmutableData));
 
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = mockModule.get();
     ze_kernel_desc_t desc = {ZE_STRUCTURE_TYPE_KERNEL_DESC};
     desc.pKernelName = kernelInfo.kernelDescriptor.kernelMetadata.kernelName.c_str();
@@ -4292,15 +4290,14 @@ TEST_F(CommandListAppendLaunchKernelWithArgumentsTests, givenKernelWithoutArgume
     kernelInfo.kernelDescriptor.payloadMappings.explicitArgs.resize(0);
 
     auto kernelImmutableData = std::make_unique<KernelImmutableData>(device);
-    auto mockIsaAllocation = std::make_unique<MockGraphicsAllocation>(reinterpret_cast<void *>(0x543000), 10);
-    mockIsaAllocation->setAllocationType(NEO::AllocationType::kernelIsa);
+    auto mockIsaAllocation = std::make_unique<MockGraphicsAllocation>(device->getNEODevice()->getGmmHelper(), NEO::AllocationType::kernelIsa, reinterpret_cast<void *>(0x543000), 0x543000, 10, MemoryPool::memoryNull);
     kernelImmutableData->setIsaPerKernelAllocation(mockIsaAllocation.release());
     kernelImmutableData->initialize(&kernelInfo, device, nullptr, nullptr);
 
     std::unique_ptr<L0::ult::Module> mockModule = std::make_unique<L0::ult::Module>(device, nullptr, ModuleType::user);
     mockModule->kernelImmData.push_back(std::move(kernelImmutableData));
 
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = mockModule.get();
     ze_kernel_desc_t desc = {ZE_STRUCTURE_TYPE_KERNEL_DESC};
     desc.pKernelName = kernelInfo.kernelDescriptor.kernelMetadata.kernelName.c_str();

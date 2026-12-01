@@ -57,7 +57,7 @@ HWTEST2_F(CommandQueueLinuxTests, givenExecBufferErrorOnXeHpcWhenExecutingComman
     EXPECT_EQ(ZE_RESULT_SUCCESS, returnValue);
     std::unique_ptr<L0::ult::Module> mockModule = std::make_unique<L0::ult::Module>(device, nullptr, ModuleType::builtin);
 
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = mockModule.get();
     kernel.immutableData.isaGraphicsAllocation.reset(neoDevice->getMemoryManager()->allocateGraphicsMemoryWithProperties(
         {device->getRootDeviceIndex(), MemoryConstants::pageSize, NEO::AllocationType::kernelIsa, neoDevice->getDeviceBitfield()}));

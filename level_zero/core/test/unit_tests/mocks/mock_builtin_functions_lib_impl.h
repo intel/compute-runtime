@@ -29,13 +29,7 @@ struct MockBuiltInKernelLibImpl : BuiltInKernelLibImpl {
     using BuiltInKernelLibImpl::imageBuiltins;
     using BuiltInKernelLibImpl::initAsyncComplete;
 
-    MockBuiltInKernelLibImpl(L0::Device *device, NEO::BuiltIns *builtInsLib) : BuiltInKernelLibImpl(device, builtInsLib) {
-
-        dummyKernel = std::unique_ptr<WhiteBox<::L0::KernelImp>>(new Mock<::L0::KernelImp>());
-        dummyModule = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
-        dummyKernel->module = dummyModule.get();
-        mockModule = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
-    }
+    MockBuiltInKernelLibImpl(L0::Device *device, NEO::BuiltIns *builtInsLib);
     void initBuiltinKernel(L0::BufferBuiltIn func, const NEO::BuiltIn::AddressingMode &mode) override {
         auto builtId = toBufferCacheIndex(func, mode);
         if (builtins[builtId].get() == nullptr) {
@@ -64,11 +58,7 @@ struct MockBuiltInKernelLibImpl : BuiltInKernelLibImpl {
         return dummyKernel.get();
     }
 
-    std::unique_ptr<BuiltInKernelData> loadBuiltIn(NEO::BuiltIn::BaseKernel baseKernel, const NEO::BuiltIn::AddressingMode &mode, const char *kernelName) override {
-        std::unique_ptr<Kernel> mockKernel(new Mock<::L0::KernelImp>());
-
-        return std::unique_ptr<BuiltInKernelData>(new BuiltInKernelData{mockModule.get(), std::move(mockKernel)});
-    }
+    std::unique_ptr<BuiltInKernelData> loadBuiltIn(NEO::BuiltIn::BaseKernel baseKernel, const NEO::BuiltIn::AddressingMode &mode, const char *kernelName) override;
 };
 
 struct MockCheckPassedArgumentsBuiltInKernelLibImpl : BuiltInKernelLibImpl {

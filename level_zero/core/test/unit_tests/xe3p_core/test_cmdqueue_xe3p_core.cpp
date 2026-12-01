@@ -504,7 +504,7 @@ XE3P_CORETEST_F(CommandQueueWithAssertXe3p, givenCmdListWithAssertAndStateHeaple
     EXPECT_EQ(ZE_RESULT_SUCCESS, returnValue);
 
     Mock<Module> module(device, nullptr, ModuleType::user);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = &module;
     std::unique_ptr<L0::CommandList> commandList(CommandList::create(device, NEO::EngineGroupType::renderCompute, 0u, returnValue, false));
     ze_group_count_t groupCount{1, 1, 1};

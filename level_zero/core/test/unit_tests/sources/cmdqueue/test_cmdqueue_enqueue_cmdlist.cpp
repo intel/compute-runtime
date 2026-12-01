@@ -676,7 +676,7 @@ HWTEST2_F(CommandQueueExecuteCommandListsImplicitScalingDisabled, givenCommandLi
     auto pCommandQueue = new MockCommandQueueHw<FamilyType::gfxCoreFamily>{&device, pMockCsr, &desc};
     pCommandQueue->initialize(false, false, false);
 
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(pNeoDevice->getGmmHelper());
     auto pMockModule = std::unique_ptr<Module>(new Mock<Module>(&device, nullptr));
     kernel.module = pMockModule.get();
 

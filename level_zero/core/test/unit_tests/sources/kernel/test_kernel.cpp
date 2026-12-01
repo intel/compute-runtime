@@ -26,6 +26,7 @@
 #include "shared/test/common/mocks/mock_bindless_heaps_helper.h"
 #include "shared/test/common/mocks/mock_compiler_interface.h"
 #include "shared/test/common/mocks/mock_device.h"
+#include "shared/test/common/mocks/mock_execution_environment.h"
 #include "shared/test/common/mocks/mock_graphics_allocation.h"
 #include "shared/test/common/mocks/mock_modules_zebin.h"
 #include "shared/test/common/mocks/mock_release_helper.h"
@@ -269,11 +270,14 @@ TEST_F(KernelBaseAddressTests, whenQueryingKernelBaseAddressThenCorrectAddressIs
 }
 
 TEST(KernelArgTest, givenKernelWhenSetArgUnknownCalledThenSuccessRteurned) {
-    Mock<KernelImp> mockKernel;
+    MockExecutionEnvironment executionEnvironment;
+    Mock<KernelImp> mockKernel(executionEnvironment.rootDeviceEnvironments[0]->getGmmHelper());
     EXPECT_EQ(mockKernel.setArgUnknown(0, 0, nullptr), ZE_RESULT_SUCCESS);
 }
 
 struct MockKernelWithCallTracking : Mock<::L0::KernelImp> {
+    using Mock<::L0::KernelImp>::Mock;
+
     using ::L0::KernelImp::privateState;
 
     ze_result_t setArgBufferWithAlloc(uint32_t argIndex, uintptr_t argVal, NEO::GraphicsAllocation *allocation, NEO::SvmAllocationData *allocData) override {
@@ -302,7 +306,7 @@ TEST_F(SetKernelArgCacheTest, givenPooledBufferArgumentWhenChunkIsReallocatedAtS
     NEO::debugManager.flags.EnableUsmAllocationPoolManager.set(0);
     NEO::debugManager.flags.EnableHostUsmAllocationPool.set(1);
 
-    MockKernelWithCallTracking mockKernel;
+    MockKernelWithCallTracking mockKernel(device->getNEODevice()->getGmmHelper());
     mockKernel.setModule(module.get());
     ze_kernel_desc_t desc = {};
     desc.pKernelName = kernelName.c_str();
@@ -330,7 +334,7 @@ TEST_F(SetKernelArgCacheTest, givenPooledBufferArgumentWhenSetAgainAfterAnotherC
     NEO::debugManager.flags.EnableUsmAllocationPoolManager.set(0);
     NEO::debugManager.flags.EnableHostUsmAllocationPool.set(1);
 
-    MockKernelWithCallTracking mockKernel;
+    MockKernelWithCallTracking mockKernel(device->getNEODevice()->getGmmHelper());
     mockKernel.setModule(module.get());
     ze_kernel_desc_t desc = {};
     desc.pKernelName = kernelName.c_str();
@@ -355,7 +359,7 @@ TEST_F(SetKernelArgCacheTest, givenPooledBufferArgumentWhenSetAgainAfterAnotherC
 }
 
 TEST_F(SetKernelArgCacheTest, givenValidBufferArgumentWhenSetMultipleTimesThenSetArgBufferWithAllocOnlyCalledIfNeeded) {
-    MockKernelWithCallTracking mockKernel;
+    MockKernelWithCallTracking mockKernel(device->getNEODevice()->getGmmHelper());
     mockKernel.setModule(module.get());
     ze_kernel_desc_t desc = {};
     desc.pKernelName = kernelName.c_str();
@@ -452,7 +456,7 @@ TEST_F(SetKernelArgCacheTest, givenValidBufferArgumentWhenSetMultipleTimesThenSe
 using KernelImpSetGroupSizeTest = Test<DeviceFixture>;
 
 TEST_F(KernelImpSetGroupSizeTest, givenLocalIdGenerationByRuntimeEnabledWhenSettingGroupSizeThenProperlyGenerateLocalIds) {
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     Mock<Module> mockModule(this->device, nullptr);
     mockKernel.descriptor.kernelAttributes.simdSize = 1;
     mockKernel.privateState.kernelRequiresGenerationOfLocalIdsByRuntime = true; // although it is enabled for SIMD 1, make sure it is enforced
@@ -502,7 +506,7 @@ TEST_F(KernelImpSetGroupSizeTest, givenLocalIdGenerationByRuntimeEnabledWhenSett
 }
 
 TEST_F(KernelImpSetGroupSizeTest, givenLocalIdGenerationByRuntimeDisabledWhenSettingGroupSizeThenLocalIdsAreNotGenerated) {
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     Mock<Module> mockModule(this->device, nullptr);
     mockKernel.descriptor.kernelAttributes.simdSize = 1;
     mockKernel.setModule(&mockModule);
@@ -517,7 +521,7 @@ TEST_F(KernelImpSetGroupSizeTest, givenLocalIdGenerationByRuntimeDisabledWhenSet
 }
 
 TEST_F(KernelImpSetGroupSizeTest, givenIncorrectGroupSizeDimensionWhenSettingGroupSizeThenInvalidGroupSizeDimensionErrorIsReturned) {
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     Mock<Module> mockModule(this->device, nullptr);
     for (auto i = 0u; i < 3u; i++) {
         mockKernel.descriptor.kernelAttributes.requiredWorkgroupSize[i] = 2;
@@ -531,7 +535,7 @@ TEST_F(KernelImpSetGroupSizeTest, givenIncorrectGroupSizeDimensionWhenSettingGro
 }
 
 TEST_F(KernelImpSetGroupSizeTest, givenZeroGroupSizeWhenSettingGroupSizeThenInvalidArgumentErrorIsReturned) {
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     Mock<Module> mockModule(this->device, nullptr);
     for (auto i = 0u; i < 3u; i++) {
         mockKernel.descriptor.kernelAttributes.requiredWorkgroupSize[i] = 2;
@@ -544,7 +548,7 @@ TEST_F(KernelImpSetGroupSizeTest, givenZeroGroupSizeWhenSettingGroupSizeThenInva
 }
 
 TEST_F(KernelImpSetGroupSizeTest, givenValidGroupSizeWhenSetMultipleTimesThenSetGroupSizeIsOnlyExecutedIfNeeded) {
-    MockKernelWithCallTracking mockKernel;
+    MockKernelWithCallTracking mockKernel(device->getNEODevice()->getGmmHelper());
     Mock<Module> mockModule(this->device, nullptr);
     mockKernel.setModule(&mockModule);
 
@@ -775,7 +779,7 @@ HWTEST2_F(SetKernelArg, givenSamplerAndKernelWhenSetArgSamplerThenCrossThreadDat
 using KernelArgumentValueTest = Test<ModuleFixture>;
 
 TEST_F(KernelArgumentValueTest, givenBufferAndSlmArgumentsWhenGettingArgumentValueThenBufferAddressAndSlmSizeAreReturned) {
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(module.get());
     auto &explicitArgs = kernel.descriptor.payloadMappings.explicitArgs;
     explicitArgs.resize(2);
@@ -802,7 +806,7 @@ TEST_F(KernelArgumentValueTest, givenBufferAndSlmArgumentsWhenGettingArgumentVal
 }
 
 TEST_F(KernelArgumentValueTest, givenImmediateArgumentContiguousInCrossThreadDataWhenGettingArgumentValueThenCrossThreadDataIsReturnedDirectly) {
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(module.get());
     auto &explicitArgs = kernel.descriptor.payloadMappings.explicitArgs;
     explicitArgs.resize(1);
@@ -820,7 +824,7 @@ TEST_F(KernelArgumentValueTest, givenImmediateArgumentContiguousInCrossThreadDat
 }
 
 TEST_F(KernelArgumentValueTest, givenImmediateArgumentSplitInCrossThreadDataWhenGettingArgumentValueThenValueIsRebuiltInSourceLayout) {
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(module.get());
     auto &explicitArgs = kernel.descriptor.payloadMappings.explicitArgs;
     explicitArgs.resize(1);
@@ -846,7 +850,7 @@ TEST_F(KernelArgumentValueTest, givenImmediateArgumentSplitInCrossThreadDataWhen
 }
 
 TEST_F(KernelArgumentValueTest, givenImmediateArgumentWithoutElementsWhenGettingArgumentValueThenNullValueWithArgumentSizeIsReturned) {
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(module.get());
     auto &explicitArgs = kernel.descriptor.payloadMappings.explicitArgs;
     explicitArgs.resize(1);
@@ -860,7 +864,7 @@ TEST_F(KernelArgumentValueTest, givenImmediateArgumentWithoutElementsWhenGetting
 }
 
 TEST_F(KernelArgumentValueTest, givenUnknownArgumentWhenGettingArgumentValueThenEmptyValueIsReturned) {
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(module.get());
     auto &explicitArgs = kernel.descriptor.payloadMappings.explicitArgs;
     explicitArgs.resize(1);
@@ -1171,7 +1175,7 @@ TEST_P(KernelIsaCopyingMomentTest, givenInternalModuleWhenKernelIsCreatedThenIsa
     kernelInfo->heapInfo.kernelHeapSize = testKernelHeapSize;
     kernelInfo->heapInfo.pKernelHeap = kernelHeapBuffer.get();
 
-    Mock<::L0::KernelImp> kernelMock;
+    Mock<::L0::KernelImp> kernelMock(device->getNEODevice()->getGmmHelper());
     kernelMock.module = moduleMock.get();
     kernelMock.immutableData.kernelInfo = kernelInfo;
     kernelMock.immutableData.surfaceStateHeapSize = 64;
@@ -2678,7 +2682,7 @@ TEST_F(KernelIsaTests, givenGlobalBuffersWhenCreatingKernelImmutableDataThenBuff
 using KernelImpPatchBindlessTest = Test<ModuleFixture>;
 
 TEST_F(KernelImpPatchBindlessTest, GivenKernelImpWhenPatchBindlessOffsetCalledThenOffsetPatchedCorrectly) {
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     neoDevice->incRefInternal();
     neoDevice->getExecutionEnvironment()->rootDeviceEnvironments[neoDevice->getRootDeviceIndex()]->createBindlessHeapsHelper(neoDevice,
                                                                                                                              neoDevice->getNumGenericSubDevices() > 1);
@@ -3224,6 +3228,8 @@ HWTEST_F(KernelImpL3CachingTests, GivenKernelImpWhenSetSurfaceStateWithUnaligned
 }
 
 struct MyMockKernel : public Mock<KernelImp> {
+    using Mock<KernelImp>::Mock;
+
     void setBufferSurfaceState(uint32_t argIndex, void *address, NEO::GraphicsAllocation *alloc) override {
         setSurfaceStateCalled = true;
     }
@@ -3239,7 +3245,7 @@ struct MyMockKernel : public Mock<KernelImp> {
 TEST_F(KernelImpPatchBindlessTest, GivenValidBindlessOffsetWhenSetArgBufferWithAllocThensetBufferSurfaceStateCalled) {
     ze_kernel_desc_t desc = {};
     desc.pKernelName = kernelName.c_str();
-    MyMockKernel mockKernel;
+    MyMockKernel mockKernel(device->getNEODevice()->getGmmHelper());
 
     mockKernel.setModule(module.get());
     mockKernel.initialize(&desc);
@@ -3258,7 +3264,7 @@ TEST_F(KernelImpPatchBindlessTest, GivenValidBindlessOffsetWhenSetArgBufferWithA
 TEST_F(KernelImpPatchBindlessTest, GivenValidBindfulOffsetWhenSetArgBufferWithAllocThensetBufferSurfaceStateCalled) {
     ze_kernel_desc_t desc = {};
     desc.pKernelName = kernelName.c_str();
-    MyMockKernel mockKernel;
+    MyMockKernel mockKernel(device->getNEODevice()->getGmmHelper());
 
     mockKernel.setModule(module.get());
     mockKernel.initialize(&desc);
@@ -3277,7 +3283,7 @@ TEST_F(KernelImpPatchBindlessTest, GivenValidBindfulOffsetWhenSetArgBufferWithAl
 TEST_F(KernelImpPatchBindlessTest, GivenUndefiedBidfulAndBindlesstOffsetWhenSetArgBufferWithAllocThenSetBufferSurfaceStateIsNotCalled) {
     ze_kernel_desc_t desc = {};
     desc.pKernelName = kernelName.c_str();
-    MyMockKernel mockKernel;
+    MyMockKernel mockKernel(device->getNEODevice()->getGmmHelper());
 
     mockKernel.setModule(module.get());
     mockKernel.initialize(&desc);
@@ -3298,7 +3304,7 @@ using KernelBindlessUncachedMemoryTests = Test<ModuleFixture>;
 TEST_F(KernelBindlessUncachedMemoryTests, givenBindlessKernelAndAllocDataNoTfoundThenKernelRequiresUncachedMocsIsSet) {
     ze_kernel_desc_t desc = {};
     desc.pKernelName = kernelName.c_str();
-    MyMockKernel mockKernel;
+    MyMockKernel mockKernel(device->getNEODevice()->getGmmHelper());
 
     mockKernel.setModule(module.get());
     mockKernel.initialize(&desc);
@@ -3317,7 +3323,7 @@ TEST_F(KernelBindlessUncachedMemoryTests,
        givenNonUncachedAllocationSetAsArgumentFollowedByNonUncachedAllocationThenRequiresUncachedMocsIsCorrectlySet) {
     ze_kernel_desc_t desc = {};
     desc.pKernelName = kernelName.c_str();
-    MyMockKernel mockKernel;
+    MyMockKernel mockKernel(device->getNEODevice()->getGmmHelper());
 
     mockKernel.setModule(module.get());
     mockKernel.initialize(&desc);
@@ -3367,7 +3373,7 @@ TEST_F(KernelBindlessUncachedMemoryTests,
        givenUncachedAllocationSetAsArgumentFollowedByUncachedAllocationThenRequiresUncachedMocsIsCorrectlySet) {
     ze_kernel_desc_t desc = {};
     desc.pKernelName = kernelName.c_str();
-    MyMockKernel mockKernel;
+    MyMockKernel mockKernel(device->getNEODevice()->getGmmHelper());
 
     mockKernel.setModule(module.get());
     mockKernel.initialize(&desc);
@@ -3419,7 +3425,7 @@ TEST_F(KernelBindlessUncachedMemoryTests,
        givenUncachedAllocationSetAsArgumentFollowedByNonUncachedAllocationThenRequiresUncachedMocsIsCorrectlySet) {
     ze_kernel_desc_t desc = {};
     desc.pKernelName = kernelName.c_str();
-    MyMockKernel mockKernel;
+    MyMockKernel mockKernel(device->getNEODevice()->getGmmHelper());
 
     mockKernel.setModule(module.get());
     mockKernel.initialize(&desc);
@@ -3470,7 +3476,7 @@ TEST_F(KernelBindlessUncachedMemoryTests,
        givenUncachedHostAllocationSetAsArgumentFollowedByNonUncachedHostAllocationThenRequiresUncachedMocsIsCorrectlySet) {
     ze_kernel_desc_t desc = {};
     desc.pKernelName = kernelName.c_str();
-    MyMockKernel mockKernel;
+    MyMockKernel mockKernel(device->getNEODevice()->getGmmHelper());
 
     mockKernel.setModule(module.get());
     mockKernel.initialize(&desc);
@@ -4156,7 +4162,7 @@ HWTEST2_F(SetKernelArg, givenImageAndBindlessKernelWhenSetArgRedescribedImageCal
     auto bindlessHeapsHelper = neoDevice->getExecutionEnvironment()->rootDeviceEnvironments[neoDevice->getRootDeviceIndex()]->bindlessHeapsHelper.get();
 
     Mock<Module> mockModule(this->device, nullptr);
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     mockKernel.setModule(&mockModule);
 
     mockKernel.descriptor.kernelAttributes.bufferAddressingMode = NEO::KernelDescriptor::BindlessAndStateless;
@@ -5037,7 +5043,7 @@ using PrintfTest = Test<DeviceFixture>;
 
 TEST_F(PrintfTest, givenKernelWithPrintfThenPrintfBufferIsCreated) {
     Mock<Module> mockModule(this->device, nullptr);
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     mockKernel.descriptor.kernelAttributes.flags.usesPrintf = true;
     mockKernel.setModule(&mockModule);
 
@@ -5049,7 +5055,7 @@ TEST_F(PrintfTest, givenKernelWithPrintfThenPrintfBufferIsCreated) {
 
 TEST_F(PrintfTest, GivenKernelNotUsingPrintfWhenCreatingPrintfBufferThenAllocationIsNotCreated) {
     Mock<Module> mockModule(this->device, nullptr);
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     mockKernel.descriptor.kernelAttributes.flags.usesPrintf = false;
     mockKernel.setModule(&mockModule);
 
@@ -5059,7 +5065,7 @@ TEST_F(PrintfTest, GivenKernelNotUsingPrintfWhenCreatingPrintfBufferThenAllocati
 
 TEST_F(PrintfTest, WhenCreatingPrintfBufferThenAllocationAddedToResidencyContainer) {
     Mock<Module> mockModule(this->device, nullptr);
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     mockKernel.descriptor.kernelAttributes.flags.usesPrintf = true;
     mockKernel.setModule(&mockModule);
 
@@ -5074,7 +5080,7 @@ TEST_F(PrintfTest, WhenCreatingPrintfBufferThenAllocationAddedToResidencyContain
 
 TEST_F(PrintfTest, WhenCreatingPrintfBufferThenCrossThreadDataIsPatched) {
     Mock<Module> mockModule(this->device, nullptr);
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     mockKernel.descriptor.kernelAttributes.flags.usesPrintf = true;
     mockKernel.setModule(&mockModule);
 
@@ -5554,7 +5560,7 @@ using BindlessKernelTest = Test<DeviceFixture>;
 
 HWTEST2_F(BindlessKernelTest, givenBindlessKernelWhenPatchingCrossThreadDataThenCorrectBindlessOffsetsAreWritten, IsHeapfulRequired) {
     Mock<Module> mockModule(this->device, nullptr);
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     mockKernel.setModule(&mockModule);
 
     mockKernel.descriptor.kernelAttributes.bufferAddressingMode = NEO::KernelDescriptor::BindlessAndStateless;
@@ -5621,7 +5627,7 @@ HWTEST2_F(BindlessKernelTest, givenBindlessKernelWhenPatchingCrossThreadDataThen
 
 HWTEST2_F(BindlessKernelTest, givenBindlessKernelWithPatchedBindlessOffsetsWhenPatchingCrossThreadDataThenMemoryIsNotPatched, IsHeapfulRequired) {
     Mock<Module> mockModule(this->device, nullptr);
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     mockKernel.setModule(&mockModule);
 
     mockKernel.descriptor.kernelAttributes.bufferAddressingMode = NEO::KernelDescriptor::BindlessAndStateless;
@@ -5675,7 +5681,7 @@ HWTEST2_F(BindlessKernelTest, givenBindlessKernelWithPatchedBindlessOffsetsWhenP
 
 TEST_F(BindlessKernelTest, givenNoEntryInBindlessOffsetsMapWhenPatchingCrossThreadDataThenMemoryIsNotPatched) {
     Mock<Module> mockModule(this->device, nullptr);
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     mockKernel.setModule(&mockModule);
 
     mockKernel.descriptor.kernelAttributes.bufferAddressingMode = NEO::KernelDescriptor::BindlessAndStateless;
@@ -5703,7 +5709,7 @@ TEST_F(BindlessKernelTest, givenNoEntryInBindlessOffsetsMapWhenPatchingCrossThre
 
 TEST_F(BindlessKernelTest, givenNoStatefulArgsWhenPatchingBindlessOffsetsInCrossThreadDataThenMemoryIsNotPatched) {
     Mock<Module> mockModule(this->device, nullptr);
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     mockKernel.setModule(&mockModule);
 
     mockKernel.descriptor.kernelAttributes.bufferAddressingMode = NEO::KernelDescriptor::BindlessAndStateless;
@@ -5731,7 +5737,7 @@ TEST_F(BindlessKernelTest, givenGlobalBindlessAllocatorAndBindlessKernelWithImpl
                                                                                                                              neoDevice->getNumGenericSubDevices() > 1);
 
     Mock<Module> mockModule(this->device, nullptr);
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     mockKernel.setModule(&mockModule);
 
     mockKernel.descriptor.kernelAttributes.bufferAddressingMode = NEO::KernelDescriptor::BindlessAndStateless;
@@ -5840,7 +5846,7 @@ HWTEST2_F(KernelImmutableDataTests, givenBindlessKernelWithBindlessImageAndBuffe
 
 TEST_F(BindlessKernelTest, givenBindlessKernelWhenPatchingSamplerOffsetsInCrossThreadDataThenCorrectBindlessOffsetsAreWritten) {
     Mock<Module> mockModule(this->device, nullptr);
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     mockKernel.setModule(&mockModule);
 
     mockKernel.descriptor.kernelAttributes.bufferAddressingMode = NEO::KernelDescriptor::BindlessAndStateless;
@@ -5907,7 +5913,7 @@ TEST_F(BindlessKernelTest, givenBindlessKernelWhenPatchingSamplerOffsetsInCrossT
 
 TEST_F(BindlessKernelTest, givenBindlessKernelWithInlineSamplersWhenPatchingSamplerOffsetsInCrossThreadDataThenCorrectBindlessOffsetsAreWritten) {
     Mock<Module> mockModule(this->device, nullptr);
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     mockKernel.setModule(&mockModule);
 
     mockKernel.descriptor.kernelAttributes.bufferAddressingMode = NEO::KernelDescriptor::BindlessAndStateless;
@@ -5972,7 +5978,7 @@ TEST_F(BindlessKernelTest, givenBindlessKernelWithInlineSamplersWhenPatchingSamp
 
 TEST_F(BindlessKernelTest, givenBindlessKernelWithInlineSamplerAtNonZeroSamplerIndexWhenPatchingSamplerOffsetsInCrossThreadDataThenFirstSlotOffsetIsWritten) {
     Mock<Module> mockModule(this->device, nullptr);
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     mockKernel.setModule(&mockModule);
 
     mockKernel.descriptor.kernelAttributes.bufferAddressingMode = NEO::KernelDescriptor::BindlessAndStateless;
@@ -6011,7 +6017,7 @@ TEST_F(BindlessKernelTest, givenBindlessKernelWithInlineSamplerAtNonZeroSamplerI
 
 TEST_F(BindlessKernelTest, givenBindlessKernelWithExplicitSamplerArgAndInlineSamplerWhenPatchingSamplerOffsetsInCrossThreadDataThenDistinctSlotsAreWritten) {
     Mock<Module> mockModule(this->device, nullptr);
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     mockKernel.setModule(&mockModule);
 
     mockKernel.descriptor.kernelAttributes.bufferAddressingMode = NEO::KernelDescriptor::BindlessAndStateless;
@@ -6060,7 +6066,7 @@ TEST_F(BindlessKernelTest, givenBindlessKernelWithExplicitSamplerArgAndInlineSam
 using KernelSyncBufferTest = Test<ModuleFixture>;
 
 TEST_F(KernelSyncBufferTest, GivenSyncBufferArgWhenPatchingSyncBufferThenPtrIsCorrectlyPatchedInCrossThreadData) {
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     neoDevice->incRefInternal();
 
     Mock<Module> mockModule(device, nullptr);

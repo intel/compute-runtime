@@ -2762,7 +2762,7 @@ HWTEST2_F(CommandListBindlessSshPrivateHeapTest,
     auto &cmdListStream = *container.getCommandStream();
 
     Mock<Module> mockModule(this->device, nullptr);
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     mockKernel.module = &mockModule;
 
     mockKernel.descriptor.kernelAttributes.bufferAddressingMode = NEO::KernelDescriptor::BindlessAndStateless;
@@ -2834,7 +2834,7 @@ HWTEST2_F(CommandListBindlessSshPrivateHeapTest,
     auto &cmdListStream = *container.getCommandStream();
 
     Mock<Module> mockModule(this->device, nullptr);
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     mockKernel.module = &mockModule;
 
     mockKernel.descriptor.kernelAttributes.bufferAddressingMode = NEO::KernelDescriptor::BindlessAndStateless;

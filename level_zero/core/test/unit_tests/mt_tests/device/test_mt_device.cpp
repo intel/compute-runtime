@@ -118,7 +118,7 @@ HWTEST_F(DeviceMtTest, givenMultiThreadsExecutingCmdListAndSynchronizingDeviceWh
     ASSERT_NE(nullptr, commandQueue);
 
     Mock<Module> module(device, nullptr, ModuleType::user);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = &module;
     kernel.immutableData.device = device;
 

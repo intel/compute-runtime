@@ -307,7 +307,7 @@ using CommandListImmediateFlushTaskComputeTests = Test<CommandListImmediateFlush
 
 HWTEST_F(CommandListImmediateFlushTaskComputeTests, givenUseCsrImmediateSubmissionDisabledForImmediateCommandListForAppendLaunchKernelThenSuccessIsReturned) {
     Mock<Module> module(device, nullptr, ModuleType::user);
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = &module;
 
     ze_command_queue_desc_t queueDesc = {};
@@ -1834,7 +1834,7 @@ HWTEST_F(ImmediateCommandListTest,
          givenImmediateCmdListWhenAppendingRegularCmdListWithPrintfKernelThenPrintfIsCalledAfterSynchronization) {
     ze_result_t returnValue;
 
-    auto kernel = new Mock<KernelImp>{};
+    auto kernel = new Mock<KernelImp>(device->getNEODevice()->getGmmHelper());
     kernel->setModule(module.get());
     kernel->descriptor.kernelAttributes.flags.usesPrintf = true;
     kernel->createPrintfBuffer();

@@ -1300,7 +1300,7 @@ TEST_F(GraphTestInstantiationTest, givenInOrderCmdListAndRegularCbEventRecordedW
     EXPECT_EQ(ZE_RESULT_SUCCESS, zeCommandListAppendWaitOnEventsWithParameters(commandListHandle, nullptr, 1, &eventHandle));
 
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = &module;
     ze_kernel_handle_t kernelHandle = kernel.toHandle();
     ze_group_count_t groupCount = {1, 1, 1};
@@ -3743,7 +3743,7 @@ TEST(GraphNodeTest, GivenGraphNodeWithGroupSizeReferenceWhenUpdatingGroupSizeThe
 
 TEST_F(GraphTestApiCaptureWithDevice, GivenGraphNodeWithoutGroupSizeReferenceWhenUpdatingGroupSizeThenKernelGroupSizeIsModifiedAndReturnedAsCurrent) {
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     kernel.privateState.groupSize[0] = 1U;
     kernel.privateState.groupSize[1] = 2U;
@@ -3771,7 +3771,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenGraphNodeWithoutGroupSizeReferenceWhe
 
 TEST_F(GraphTestApiCaptureWithDevice, GivenGraphNodeWithStoredKernelArgumentsWhenUpdatingKernelArgumentsThenStoredValuesAreModifiedAndReturnedAsCurrent) {
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     auto &explicitArgs = kernel.descriptor.payloadMappings.explicitArgs;
     explicitArgs.resize(3);
@@ -3838,7 +3838,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenGraphNodeWithStoredKernelArgumentsWhe
 
 TEST_F(GraphTestApiCaptureWithDevice, GivenGraphNodeWithStoredKernelArgumentsWhenUpdatingValueArgumentWithLargerSizeThenValueIsTruncatedToArgumentSize) {
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     auto &explicitArgs = kernel.descriptor.payloadMappings.explicitArgs;
     explicitArgs.resize(1);
@@ -3865,7 +3865,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenGraphNodeWithStoredKernelArgumentsWhe
 
 TEST_F(GraphTestApiCaptureWithDevice, GivenGraphNodeWithStoredKernelArgumentsWhenUpdatingValueArgumentWithSizeNotCoveringAllElementsThenInvalidArgumentIsReturnedAndValueIsNotChanged) {
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     auto &explicitArgs = kernel.descriptor.payloadMappings.explicitArgs;
     explicitArgs.resize(1);
@@ -3893,7 +3893,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenGraphNodeWithStoredKernelArgumentsWhe
 
 TEST_F(GraphTestApiCaptureWithDevice, GivenGraphNodeWithStoredKernelArgumentsWhenUpdatingArgumentWithIndexOutOfRangeThenInvalidArgumentIsReturned) {
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     auto &explicitArgs = kernel.descriptor.payloadMappings.explicitArgs;
     explicitArgs.resize(1);
@@ -3971,7 +3971,7 @@ TEST_F(GraphFlatCaptureKernelArgumentTest, GivenFlatCapturedAppendKernelWithArgu
 
 TEST_F(GraphTestApiCaptureWithDevice, GivenGraphNodeWithoutStoredKernelArgumentsWhenUpdatingKernelArgumentThenKernelArgumentIsSet) {
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     kernel.checkPassedArgumentValues = true;
     kernel.passedArgumentValues.resize(1);
@@ -3987,7 +3987,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenGraphNodeWithoutStoredKernelArguments
 
 TEST_F(GraphTestApiCaptureWithDevice, GivenGraphNodeWithoutStoredKernelArgumentsWhenGettingCurrentKernelArgumentsThenValuesAreReturnedFromKernel) {
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     auto &explicitArgs = kernel.descriptor.payloadMappings.explicitArgs;
     explicitArgs.resize(3);
@@ -4040,7 +4040,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenGraphNodeWithoutStoredKernelArguments
 
 TEST_F(GraphTestApiCaptureWithDevice, GivenGraphNodeWhenUpdatingGlobalOffsetThenKernelGlobalOffsetIsSetAndReturnedAsCurrent) {
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     kernel.setGlobalOffsetExp(1U, 2U, 3U);
 
@@ -4111,9 +4111,9 @@ TEST(GraphGetNodesTest, GivenMutableGraphWithNodesWhenGettingNodesThroughApiThen
 
 TEST_F(GraphTestApiCaptureWithDevice, GivenNodesWithAndWithoutStoredKernelArgumentsWhenUpdatingWithKernelArgumentAndLaunchKernelDescriptorsThenStoredArgumentOrKernelArgumentIsUpdated) {
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> argumentsKernel;
+    Mock<KernelImp> argumentsKernel(device->getNEODevice()->getGmmHelper());
     argumentsKernel.setModule(&module);
-    Mock<KernelImp> parametersKernel;
+    Mock<KernelImp> parametersKernel(device->getNEODevice()->getGmmHelper());
     parametersKernel.setModule(&module);
     for (auto *kernel : {&argumentsKernel, &parametersKernel}) {
         setUint32ValueArguments(*kernel, 1U);
@@ -4169,7 +4169,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenNodesWithAndWithoutStoredKernelArgume
 
 TEST_F(GraphTestApiCaptureWithDevice, GivenKernelArgumentDescriptorForNodeWithoutKernelArgumentFlagOrWithInvalidIndexWhenUpdatingNodeThenInvalidArgumentIsReturnedAndArgumentIsNotUpdated) {
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     setUint32ValueArguments(kernel, 1U);
 
@@ -4201,10 +4201,10 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenKernelArgumentDescriptorForNodeWithou
 
 TEST_F(GraphTestApiCaptureWithDevice, GivenLaunchKernelDescriptorWithoutArgumentArraysWhenUpdatingNodeWithKernelArgumentFlagThenInvalidArgumentIsReturnedOnlyForKernelWithArguments) {
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernelWithArguments;
+    Mock<KernelImp> kernelWithArguments(device->getNEODevice()->getGmmHelper());
     kernelWithArguments.setModule(&module);
     setUint32ValueArguments(kernelWithArguments, 1U);
-    Mock<KernelImp> kernelWithoutArguments;
+    Mock<KernelImp> kernelWithoutArguments(device->getNEODevice()->getGmmHelper());
     kernelWithoutArguments.setModule(&module);
 
     GraphsCleanupGuard graphCleanup;
@@ -4236,9 +4236,9 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenLaunchKernelDescriptorWithoutArgument
 
 TEST_F(GraphTestApiCaptureWithDevice, GivenKernelWithTwoArgumentsOfDifferentSizesWhenUpdatingNodesWithLaunchKernelDescriptorThenEachArgumentIsUpdated) {
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> argumentsKernel;
+    Mock<KernelImp> argumentsKernel(device->getNEODevice()->getGmmHelper());
     argumentsKernel.setModule(&module);
-    Mock<KernelImp> parametersKernel;
+    Mock<KernelImp> parametersKernel(device->getNEODevice()->getGmmHelper());
     parametersKernel.setModule(&module);
     for (auto *kernel : {&argumentsKernel, &parametersKernel}) {
         setUint32ValueArguments(*kernel, 2U);
@@ -4290,10 +4290,10 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenKernelWithTwoArgumentsOfDifferentSize
 
 TEST_F(GraphTestApiCaptureWithDevice, GivenArgumentValueTooSmallForSecondNodeWhenUpdatingNodesThenInvalidArgumentIsReturnedAndFirstNodeIsNotUpdated) {
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> firstKernel;
+    Mock<KernelImp> firstKernel(device->getNEODevice()->getGmmHelper());
     firstKernel.setModule(&module);
     setUint32ValueArguments(firstKernel, 1U);
-    Mock<KernelImp> secondKernel;
+    Mock<KernelImp> secondKernel(device->getNEODevice()->getGmmHelper());
     secondKernel.setModule(&module);
     setUint32ValueArguments(secondKernel, 1U);
     auto &secondKernelArgument = secondKernel.descriptor.payloadMappings.explicitArgs[0];
@@ -4332,7 +4332,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenArgumentValueTooSmallForSecondNodeWhe
 
 TEST_F(GraphTestApiCaptureWithDevice, GivenNodeWithDefaultFlagsWhenUpdatingNodeWithLaunchKernelDescriptorThenArgumentsAreUpdatedOnlyWhenArgumentArraysArePresent) {
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     setUint32ValueArguments(kernel, 1U);
 
@@ -4376,13 +4376,15 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenNodeWithDefaultFlagsWhenUpdatingNodeW
 
 TEST_F(GraphTestApiCaptureWithDevice, GivenKernelArgumentRejectedByKernelWhenUpdatingNodeThenKernelErrorIsReturned) {
     struct ArgumentRejectingKernel : public Mock<KernelImp> {
+        using Mock<KernelImp>::Mock;
+
         ze_result_t setArgumentValue(uint32_t argIndex, size_t argSize, const void *pArgValue) override {
             return ZE_RESULT_ERROR_INVALID_KERNEL_ARGUMENT_SIZE;
         }
     };
 
     Mock<Module> module(this->device, nullptr);
-    ArgumentRejectingKernel kernel;
+    ArgumentRejectingKernel kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     setUint32ValueArguments(kernel, 1U);
 
@@ -4412,7 +4414,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenKernelArgumentRejectedByKernelWhenUpd
 
 TEST_F(GraphTestApiCaptureWithDevice, GivenGlobalOffsetDescriptorForNodeWithoutGlobalOffsetFlagWhenUpdatingNodeThenInvalidArgumentIsReturnedAndGlobalOffsetIsNotUpdated) {
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     kernel.setGlobalOffsetExp(1U, 2U, 3U);
 
@@ -4438,12 +4440,14 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenGlobalOffsetDescriptorForNodeWithoutG
 
 TEST_F(GraphTestApiCaptureWithDevice, GivenGlobalOffsetRejectedByKernelWhenUpdatingNodeThenKernelErrorIsReturned) {
     struct KernelRejectingGlobalOffset : Mock<KernelImp> {
+        using Mock<KernelImp>::Mock;
+
         ze_result_t setGlobalOffsetExp(uint32_t, uint32_t, uint32_t) override {
             return ZE_RESULT_ERROR_INVALID_ARGUMENT;
         }
     };
     Mock<Module> module(this->device, nullptr);
-    KernelRejectingGlobalOffset kernel;
+    KernelRejectingGlobalOffset kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
 
     GraphsCleanupGuard graphCleanup;
@@ -4461,7 +4465,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenGlobalOffsetRejectedByKernelWhenUpdat
 
 TEST_F(GraphTestApiCaptureWithDevice, GivenGroupSizeRejectedByKernelWhenUpdatingNodeThenKernelErrorIsReturned) {
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
 
     GraphsCleanupGuard graphCleanup;
@@ -4484,9 +4488,9 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenGroupSizeRejectedByKernelWhenUpdating
 
 TEST_F(GraphTestApiCaptureWithDevice, GivenNodesWithAndWithoutGroupSizeReferenceWhenUpdatingGroupSizeThenReferencedGroupSizeOrKernelGroupSizeIsUpdated) {
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> parametersKernel;
+    Mock<KernelImp> parametersKernel(device->getNEODevice()->getGmmHelper());
     parametersKernel.setModule(&module);
-    Mock<KernelImp> argumentsKernel;
+    Mock<KernelImp> argumentsKernel(device->getNEODevice()->getGmmHelper());
     argumentsKernel.setModule(&module);
 
     ze_graph_node_update_group_size_exp_desc_t groupSizeDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_GROUP_SIZE_EXP_DESC};
@@ -4540,7 +4544,7 @@ TEST_F(GraphTestInstantiationTest, GivenCapturedAppendKernelsWithGraphNodeDescri
 
     MockGraphContextReturningSpecificCmdList ctx;
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     kernel.privateState.groupSize[0] = 1U;
     kernel.privateState.groupSize[1] = 1U;
@@ -4614,7 +4618,7 @@ TEST_F(GraphTestInstantiationTest, GivenCapturedAppendKernelsWithGraphNodeDescri
 
     MockGraphContextReturningSpecificCmdList ctx;
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     kernel.setGlobalOffsetExp(1U, 2U, 3U);
     ze_kernel_handle_t kernelHandle = kernel.toHandle();

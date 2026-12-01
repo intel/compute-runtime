@@ -507,11 +507,11 @@ HWTEST2_F(CmdlistXe3ToXe3pTests, givenVariousKernelsWhenUpdateStreamPropertiesIs
 
     debugManager.flags.AllowPatchingVfeStateInCommandLists.set(1);
 
-    Mock<::L0::KernelImp> defaultKernel;
+    Mock<::L0::KernelImp> defaultKernel(device->getNEODevice()->getGmmHelper());
     auto pMockModule1 = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     defaultKernel.module = pMockModule1.get();
 
-    Mock<::L0::KernelImp> cooperativeKernel;
+    Mock<::L0::KernelImp> cooperativeKernel(device->getNEODevice()->getGmmHelper());
     auto pMockModule2 = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     cooperativeKernel.module = pMockModule2.get();
     cooperativeKernel.immutableData.kernelDescriptor->kernelAttributes.flags.usesSyncBuffer = true;
@@ -555,11 +555,11 @@ HWTEST2_F(CmdlistXe3ToXe3pTests, givenVariousKernelsWhenUpdateStreamPropertiesIs
 HWTEST2_F(CmdlistXe3ToXe3pTests, givenVariousKernelsAndPatchingDisallowedWhenUpdateStreamPropertiesIsCalledThenCommandsToPatchAreEmpty, IsWithinXe3CoreAndXe3pCore) {
     DebugManagerStateRestore restorer;
 
-    Mock<::L0::KernelImp> defaultKernel;
+    Mock<::L0::KernelImp> defaultKernel(device->getNEODevice()->getGmmHelper());
     auto pMockModule1 = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     defaultKernel.module = pMockModule1.get();
 
-    Mock<::L0::KernelImp> cooperativeKernel;
+    Mock<::L0::KernelImp> cooperativeKernel(device->getNEODevice()->getGmmHelper());
     auto pMockModule2 = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     cooperativeKernel.module = pMockModule2.get();
     cooperativeKernel.immutableData.kernelDescriptor->kernelAttributes.flags.usesSyncBuffer = true;
@@ -599,7 +599,7 @@ HWTEST2_F(CommandListAppendLaunchKernelXe2AndLater, givenAppendKernelWhenKernelN
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
     EXPECT_NE(nullptr, ptr);
 
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     auto mockModule = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     kernel.module = mockModule.get();
 
@@ -660,7 +660,7 @@ HWTEST2_F(CommandListAppendLaunchKernelXe2AndLater, givenAppendKernelWhenKernelU
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
     EXPECT_NE(nullptr, ptr);
 
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     auto mockModule = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     kernel.module = mockModule.get();
 
@@ -772,7 +772,7 @@ HWTEST2_F(CommandListAppendLaunchKernelXe2AndLater, givenAppendKernelWhenKernelU
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
     EXPECT_NE(nullptr, ptr);
 
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     auto mockModule = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     kernel.module = mockModule.get();
 
@@ -837,7 +837,7 @@ HWTEST2_F(CommandListAppendLaunchKernelXe2AndLater, givenAppendKernelWhenKernelU
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
     EXPECT_NE(nullptr, ptr);
 
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     auto mockModule = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     kernel.module = mockModule.get();
 

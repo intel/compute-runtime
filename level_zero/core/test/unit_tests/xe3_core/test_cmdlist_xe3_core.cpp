@@ -48,7 +48,7 @@ HWTEST2_F(CommandListAppendLaunchKernelXe3Core,
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
     EXPECT_NE(nullptr, ptr);
 
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     auto mockModule = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     kernel.module = mockModule.get();
 
@@ -102,7 +102,7 @@ HWTEST2_F(CommandListAppendLaunchKernelXe3Core,
     ze_result_t result = ZE_RESULT_SUCCESS;
     VariableBackup<bool> isIntegratedDevice{&device->getNEODevice()->getRootDeviceEnvironmentRef().getMutableHardwareInfo()->capabilityTable.isIntegratedDevice, false};
 
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     auto mockModule = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     kernel.module = mockModule.get();
     kernel.privateState.execInfoUsesSystemMemory = true;

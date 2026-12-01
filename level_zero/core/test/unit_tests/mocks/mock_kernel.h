@@ -15,6 +15,10 @@
 
 #include "implicit_args.h"
 
+namespace NEO {
+class GmmHelper;
+} // namespace NEO
+
 namespace L0 {
 namespace ult {
 
@@ -83,7 +87,7 @@ struct Mock<::L0::KernelImp> : public WhiteBox<::L0::KernelImp> {
               (uint32_t argIndex, ze_image_handle_t argVal, bool isPacked, uint32_t mipLevel),
               (argIndex, argVal, isPacked, mipLevel));
 
-    Mock();
+    explicit Mock(NEO::GmmHelper *gmmHelper);
     ~Mock() override;
 
     void setBufferSurfaceState(uint32_t argIndex, void *address, NEO::GraphicsAllocation *alloc) override {}

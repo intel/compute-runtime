@@ -164,14 +164,15 @@ class ExtractParametersTestFixture : public DeviceFixture {
     uint32_t dummyCountBuffer[1] = {1};
     ze_group_count_t dummyLaunchArgs = {1, 1, 1};
     std::unique_ptr<Mock<Module>> module = nullptr;
-    Mock<KernelImp> kernel;
+    std::unique_ptr<Mock<KernelImp>> kernel;
     ze_kernel_handle_t dummyKernels[1];
 
     void setUp() {
         DeviceFixture::setUp();
         module = std::make_unique<Mock<Module>>(this->device, nullptr);
-        kernel.setModule(module.get());
-        dummyKernels[0] = &kernel;
+        kernel = std::make_unique<Mock<KernelImp>>(this->device->getNEODevice()->getGmmHelper());
+        kernel->setModule(module.get());
+        dummyKernels[0] = kernel.get();
     }
 
     void tearDown() {

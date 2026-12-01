@@ -16,7 +16,6 @@
 #include "shared/source/helpers/pipeline_select_helper.h"
 #include "shared/source/helpers/ptr_math.h"
 #include "shared/source/kernel/kernel_descriptor.h"
-#include "shared/source/memory_manager/memory_manager.h"
 #include "shared/source/os_interface/product_helper.h"
 #include "shared/source/xe_hpc_core/hw_cmds_xe_hpc_core_base.h"
 #include "shared/test/common/cmd_parse/gen_cmd_parse.h"
@@ -65,7 +64,7 @@ XE_HPC_CORETEST_F(CommandEncodeXeHpcCoreTest, givenOffsetWhenProgrammingStatePre
     constexpr uint64_t gpuVa = 0x100000;
     constexpr uint32_t gpuVaOffset = 0x10000;
 
-    const GraphicsAllocation allocation(0, 1u /*num gmms*/, AllocationType::buffer, nullptr, gpuVa, 0, 4096, MemoryPool::localMemory, MemoryManager::maxOsContextCount);
+    const MockGraphicsAllocation allocation(mockExecutionEnvironment.rootDeviceEnvironments[0]->getGmmHelper(), AllocationType::buffer, nullptr, gpuVa, 4096, MemoryPool::localMemory);
 
     memset(buffer, 0, sizeof(buffer));
     LinearStream linearStream(buffer, sizeof(buffer));
@@ -95,7 +94,7 @@ XE_HPC_CORETEST_F(CommandEncodeXeHpcCoreTest, givenDebugVariableSetwhenProgramin
     constexpr uint64_t gpuVa = 0x100000;
     constexpr size_t numCachelines = 3;
 
-    const GraphicsAllocation allocation(0, 1u /*num gmms*/, AllocationType::buffer, nullptr, gpuVa, 0, 4096, MemoryPool::localMemory, MemoryManager::maxOsContextCount);
+    const MockGraphicsAllocation allocation(mockExecutionEnvironment.rootDeviceEnvironments[0]->getGmmHelper(), AllocationType::buffer, nullptr, gpuVa, 4096, MemoryPool::localMemory);
 
     auto rootDeviceEnv = mockExecutionEnvironment.rootDeviceEnvironments[0].get();
     auto usage = CacheSettingsHelper::getGmmUsageType(allocation.getAllocationType(), false, rootDeviceEnv->getProductHelper(), *rootDeviceEnv->getHardwareInfo());
@@ -161,8 +160,7 @@ XE_HPC_CORETEST_F(CommandEncodeXeHpcCoreTest, givenIsaAllocationWhenProgrammingP
         memset(buffer, 0, sizeof(STATE_PREFETCH));
         LinearStream linearStream(buffer, sizeof(buffer));
 
-        const GraphicsAllocation allocation(0, 1u /*num gmms*/, isaType,
-                                            nullptr, 1234, 0, 4096, MemoryPool::localMemory, MemoryManager::maxOsContextCount);
+        const MockGraphicsAllocation allocation(mockExecutionEnvironment.rootDeviceEnvironments[0]->getGmmHelper(), isaType, nullptr, 1234, 4096, MemoryPool::localMemory);
 
         EncodeMemoryPrefetch<FamilyType>::programMemoryPrefetch(linearStream, allocation, 123, 0, *mockExecutionEnvironment.rootDeviceEnvironments[0]);
         EXPECT_EQ(sizeof(STATE_PREFETCH), linearStream.getUsed());
@@ -185,8 +183,7 @@ XE_HPC_CORETEST_F(CommandEncodeXeHpcCoreTest, givenDebugFlagSetWhenProgramPrefet
 
     for (auto &isaType : isaTypes) {
         memset(buffer, 0, sizeof(STATE_PREFETCH));
-        const GraphicsAllocation allocation(0, 1u /*num gmms*/, isaType,
-                                            nullptr, 1234, 0, 4096, MemoryPool::localMemory, MemoryManager::maxOsContextCount);
+        const MockGraphicsAllocation allocation(mockExecutionEnvironment.rootDeviceEnvironments[0]->getGmmHelper(), isaType, nullptr, 1234, 4096, MemoryPool::localMemory);
 
         LinearStream linearStream(buffer, sizeof(buffer));
 
@@ -213,8 +210,7 @@ XE_HPC_CORETEST_F(CommandEncodeXeHpcCoreTest, givenDebugFlagSetWhenProgrammingPr
     auto &hwInfo = *mockExecutionEnvironment.rootDeviceEnvironments[0]->getMutableHardwareInfo();
     hwInfo.platform.usRevId = 0b0010'1000; // [3:5] - BaseDie != A0
 
-    const GraphicsAllocation allocation(0, 1u /*num gmms*/, AllocationType::buffer,
-                                        nullptr, 1234, 0, 4096, MemoryPool::localMemory, MemoryManager::maxOsContextCount);
+    const MockGraphicsAllocation allocation(mockExecutionEnvironment.rootDeviceEnvironments[0]->getGmmHelper(), AllocationType::buffer, nullptr, 1234, 4096, MemoryPool::localMemory);
     uint8_t buffer[sizeof(STATE_PREFETCH)] = {};
 
     LinearStream linearStream(buffer, sizeof(buffer));
@@ -233,8 +229,7 @@ XE_HPC_CORETEST_F(CommandEncodeXeHpcCoreTest, givenAllocationWithGmmWhenProgramm
     rootDeviceEnvironment.getMutableHardwareInfo()->platform.usRevId = 0b0011'1000;
     auto mockClientContext = static_cast<MockGmmClientContextBase *>(rootDeviceEnvironment.getGmmClientContext());
 
-    MockGraphicsAllocation allocation;
-    allocation.setDefaultGmm(std::make_unique<MockGmm>(rootDeviceEnvironment.getGmmHelper()));
+    const MockGraphicsAllocation allocation(rootDeviceEnvironment.getGmmHelper(), AllocationType::unknown, nullptr, 0u, 0u, MemoryPool::memoryNull);
     mockClientContext->passedResourceInfoForGetMemoryObjectQuery = nullptr;
     uint8_t buffer[sizeof(STATE_PREFETCH)] = {};
     LinearStream linearStream(buffer, sizeof(buffer));

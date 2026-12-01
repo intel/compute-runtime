@@ -60,7 +60,7 @@ SBA_HWTEST_F(L0CmdQueueDebuggerTest, givenDebuggingEnabledWhenCmdListRequiringSb
 
         auto commandQueue = whiteboxCast(cmdQ);
 
-        Mock<KernelImp> kernel;
+        Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
         kernel.module = mockModule.get();
 
         std::unique_ptr<L0::CommandList> commandList(CommandList::create(device, NEO::EngineGroupType::renderCompute, 0u, returnValue, false));
@@ -198,7 +198,7 @@ HWTEST_F(L0CmdQueueDebuggerTest, givenDebugEnabledWhenCommandsAreExecutedTwoTime
 
         auto commandQueue = whiteboxCast(cmdQ);
 
-        Mock<KernelImp> kernel;
+        Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
         kernel.module = mockModule.get();
 
         std::unique_ptr<L0::CommandList> commandList(CommandList::create(device, NEO::EngineGroupType::renderCompute, 0u, returnValue, false));

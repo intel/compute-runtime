@@ -40,7 +40,7 @@ TEST(KernelAssert, GivenKernelWithAssertWhenDestroyedThenAssertIsChecked) {
     Mock<Module> module(&l0Device, nullptr, ModuleType::user);
 
     {
-        Mock<KernelImp> kernel;
+        Mock<KernelImp> kernel(neoDevice->getGmmHelper());
         kernel.setModule(&module);
 
         kernel.descriptor.kernelAttributes.flags.usesAssert = true;
@@ -57,7 +57,7 @@ TEST(KernelAssert, GivenKernelWithAssertWhenNoModuleAssignedAndKernelDestroyedTh
     neoDevice->getRootDeviceEnvironmentRef().assertHandler.reset(assertHandler);
 
     {
-        Mock<KernelImp> kernel;
+        Mock<KernelImp> kernel(neoDevice->getGmmHelper());
 
         kernel.descriptor.kernelAttributes.flags.usesAssert = true;
     }
@@ -72,7 +72,7 @@ TEST(KernelAssert, GivenKernelWithAssertWhenNoAssertHandlerOnDestroyThenDestruct
     Mock<Module> module(&l0Device, nullptr, ModuleType::user);
 
     {
-        Mock<KernelImp> kernel;
+        Mock<KernelImp> kernel(neoDevice->getGmmHelper());
         kernel.setModule(&module);
 
         kernel.descriptor.kernelAttributes.flags.usesAssert = true;
@@ -87,7 +87,7 @@ TEST(KernelAssert, GivenKernelWithAssertWhenSettingAssertBufferThenAssertBufferI
     neoDevice->getRootDeviceEnvironmentRef().assertHandler.reset(assertHandler);
 
     Mock<Module> module(&l0Device, nullptr, ModuleType::user);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(neoDevice->getGmmHelper());
     kernel.module = &module;
 
     kernel.descriptor.kernelAttributes.flags.usesAssert = true;
@@ -111,7 +111,7 @@ TEST(KernelAssert, GivenKernelWithAssertAndImplicitArgsWhenInitializingKernelThe
     neoDevice->getRootDeviceEnvironmentRef().assertHandler.reset(assertHandler);
 
     MockModule module(&l0Device, nullptr, ModuleType::user);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(neoDevice->getGmmHelper());
     kernel.setModule(&module);
 
     kernel.descriptor.kernelMetadata.kernelName = "test";
@@ -148,7 +148,7 @@ TEST(KernelAssert, GivenNoAssertHandlerWhenKernelWithAssertSetsAssertBufferThenA
     MockDeviceImp l0Device(neoDevice);
 
     Mock<Module> module(&l0Device, nullptr, ModuleType::user);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(neoDevice->getGmmHelper());
     kernel.module = &module;
 
     kernel.descriptor.kernelAttributes.flags.usesAssert = true;
@@ -166,7 +166,7 @@ TEST(CommandListAssertTest, GivenCmdListWhenKernelWithAssertAppendedThenHasKerne
     ze_result_t returnValue;
 
     Mock<Module> module(&l0Device, nullptr, ModuleType::user);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(neoDevice->getGmmHelper());
     kernel.module = &module;
 
     std::unique_ptr<L0::CommandList> commandList(CommandList::create(&l0Device, NEO::EngineGroupType::renderCompute, 0u, returnValue, false));
@@ -202,7 +202,7 @@ TEST_F(CommandListImmediateWithAssert, GivenImmediateCmdListWithSyncModeWhenKern
 
     ze_result_t result;
     Mock<Module> module(device, nullptr, ModuleType::user);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(neoDevice->getGmmHelper());
     kernel.module = &module;
     ze_command_queue_desc_t desc = {};
     desc.stype = ZE_STRUCTURE_TYPE_COMMAND_QUEUE_DESC;
@@ -231,7 +231,7 @@ TEST_F(CommandListImmediateWithAssert, GivenImmediateCmdListWithASynchronousMode
 
     ze_result_t result;
     Mock<Module> module(device, nullptr, ModuleType::user);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(neoDevice->getGmmHelper());
     kernel.module = &module;
     ze_command_queue_desc_t desc = {};
     desc.stype = ZE_STRUCTURE_TYPE_COMMAND_QUEUE_DESC;
@@ -265,7 +265,7 @@ TEST_F(CommandListImmediateWithAssert, GivenImmediateCmdListWhenKernelWithAssert
 
     ze_result_t result;
     Mock<Module> module(device, nullptr, ModuleType::user);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(neoDevice->getGmmHelper());
     kernel.module = &module;
     ze_command_queue_desc_t desc = {};
     desc.stype = ZE_STRUCTURE_TYPE_COMMAND_QUEUE_DESC;
@@ -299,7 +299,7 @@ HWTEST_F(CommandListImmediateWithAssert, GivenImmediateCmdListAndKernelWithAsser
 
     ze_result_t result;
     Mock<Module> module(device, nullptr, ModuleType::user);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(neoDevice->getGmmHelper());
     kernel.module = &module;
     ze_command_queue_desc_t desc = {};
     desc.stype = ZE_STRUCTURE_TYPE_COMMAND_QUEUE_DESC;
@@ -373,7 +373,7 @@ HWTEST_F(CommandListImmediateWithAssert, givenKernelWithAssertWhenAppendedToAsyn
     ze_result_t result;
 
     Mock<Module> module(device, nullptr, ModuleType::user);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(neoDevice->getGmmHelper());
     kernel.module = &module;
     ze_command_queue_desc_t desc = {};
     desc.stype = ZE_STRUCTURE_TYPE_COMMAND_QUEUE_DESC;
@@ -407,7 +407,7 @@ HWTEST_F(CommandListImmediateWithAssert, givenKernelWithAssertWhenAppendedToSync
     ze_result_t result;
     auto &csr = neoDevice->getUltCommandStreamReceiver<FamilyType>();
     Mock<Module> module(device, nullptr, ModuleType::user);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(neoDevice->getGmmHelper());
     kernel.module = &module;
     MockCommandListImmediateHw<FamilyType::gfxCoreFamily> cmdList;
     cmdList.callBaseExecute = true;
@@ -440,7 +440,7 @@ HWTEST_F(CommandListImmediateWithAssert, givenKernelWithAssertWhenAppendToSynchr
     ze_result_t result;
 
     Mock<Module> module(device, nullptr, ModuleType::user);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(neoDevice->getGmmHelper());
     kernel.module = &module;
     TaskCountType currentTaskCount = 33u;
     auto &csr = neoDevice->getUltCommandStreamReceiver<FamilyType>();
@@ -494,7 +494,7 @@ TEST_F(CommandQueueWithAssert, GivenCmdListWithAssertWhenExecutingThenCommandQue
     EXPECT_EQ(ZE_RESULT_SUCCESS, returnValue);
 
     Mock<Module> module(device, nullptr, ModuleType::user);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(neoDevice->getGmmHelper());
     kernel.module = &module;
     std::unique_ptr<L0::CommandList> commandList(CommandList::create(device, NEO::EngineGroupType::renderCompute, 0u, returnValue, false));
     ze_group_count_t groupCount{1, 1, 1};
@@ -577,7 +577,7 @@ HWTEST_F(CommandQueueWithAssert, GivenCmdListWithAssertExecutedAndDetectedHangWh
                                                           false,
                                                           returnValue));
 
-    Mock<KernelImp> kernel1;
+    Mock<KernelImp> kernel1(device->getNEODevice()->getGmmHelper());
     TaskCountType currentTaskCount = 33u;
     auto &csr = neoDevice->getUltCommandStreamReceiver<FamilyType>();
     csr.callBaseWaitForCompletionWithTimeout = false;
@@ -648,7 +648,7 @@ TEST_F(CommandQueueWithAssert, GivenRegularCmdListWithAssertWhenExecutingAndSync
     EXPECT_EQ(ZE_RESULT_SUCCESS, returnValue);
 
     Mock<Module> module(device, nullptr, ModuleType::user);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(neoDevice->getGmmHelper());
     kernel.module = &module;
     std::unique_ptr<L0::CommandList> commandList(CommandList::create(device, NEO::EngineGroupType::renderCompute, 0u, returnValue, false));
     ze_group_count_t groupCount{1, 1, 1};

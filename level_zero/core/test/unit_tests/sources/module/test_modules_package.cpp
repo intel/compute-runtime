@@ -548,7 +548,7 @@ TEST_F(ModulesPackageForwarding, WhenCreateKernelIsCalledThenForwardToAnyModuleT
     mp.modules.push_back(std::make_unique<ModuleWithKernels>(this->device, nullptr, L0::ModuleType::user));
     mp.modules.push_back(std::make_unique<ModuleWithKernels>(this->device, nullptr, L0::ModuleType::user));
 
-    L0::ult::Mock<::L0::KernelImp> kernToReturn;
+    L0::ult::Mock<::L0::KernelImp> kernToReturn(this->device->getNEODevice()->getGmmHelper());
     static_cast<ModuleWithKernels *>(mp.modules[1].get())->kern = &kernToReturn;
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, mp.createKernel(&kernelDesc, &kernelHandle));

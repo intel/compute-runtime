@@ -15,13 +15,13 @@
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/hw_walk_order.h"
 #include "shared/source/kernel/kernel_descriptor.h"
-#include "shared/source/memory_manager/memory_manager.h"
 #include "shared/source/xe2_hpg_core/hw_cmds.h"
 #include "shared/test/common/cmd_parse/gen_cmd_parse.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/mocks/mock_execution_environment.h"
+#include "shared/test/common/mocks/mock_graphics_allocation.h"
 #include "shared/test/common/mocks/mock_release_helper.h"
 #include "shared/test/common/test_macros/test.h"
 #include "shared/test/unit_test/encoders/test_encode_slm_xe2_and_later.h"
@@ -63,7 +63,7 @@ XE2_HPG_CORETEST_F(CommandEncodeXe2HpgCoreTest, givenDebugVariableSetwhenProgram
     constexpr uint64_t gpuVa = 0x100000;
     constexpr size_t numCachelines = 3;
 
-    const GraphicsAllocation allocation(0, 1u /*num gmms*/, AllocationType::buffer, nullptr, gpuVa, 0, 4096, MemoryPool::localMemory, MemoryManager::maxOsContextCount);
+    const MockGraphicsAllocation allocation(mockExecutionEnvironment.rootDeviceEnvironments[0]->getGmmHelper(), AllocationType::buffer, nullptr, gpuVa, 4096, MemoryPool::localMemory);
 
     auto rootDeviceEnv = mockExecutionEnvironment.rootDeviceEnvironments[0].get();
     auto usage = CacheSettingsHelper::getGmmUsageType(allocation.getAllocationType(), false, rootDeviceEnv->getProductHelper(), *rootDeviceEnv->getHardwareInfo());
@@ -126,8 +126,7 @@ XE2_HPG_CORETEST_F(CommandEncodeXe2HpgCoreTest, givenIsaAllocationWhenProgrammin
         memset(buffer, 0, sizeof(STATE_PREFETCH));
         LinearStream linearStream(buffer, sizeof(buffer));
 
-        const GraphicsAllocation allocation(0, 1u /*num gmms*/, isaType, nullptr,
-                                            1234, 0, 4096, MemoryPool::localMemory, MemoryManager::maxOsContextCount);
+        const MockGraphicsAllocation allocation(mockExecutionEnvironment.rootDeviceEnvironments[0]->getGmmHelper(), isaType, nullptr, 1234, 4096, MemoryPool::localMemory);
 
         EncodeMemoryPrefetch<FamilyType>::programMemoryPrefetch(linearStream, allocation, 123, 0, *mockExecutionEnvironment.rootDeviceEnvironments[0]);
         EXPECT_EQ(sizeof(STATE_PREFETCH), linearStream.getUsed());
@@ -149,8 +148,7 @@ XE2_HPG_CORETEST_F(CommandEncodeXe2HpgCoreTest, givenDebugFlagSetWhenProgramPref
         memset(buffer, 0, sizeof(STATE_PREFETCH));
         LinearStream linearStream(buffer, sizeof(buffer));
 
-        const GraphicsAllocation allocation(0, 1u /*num gmms*/, isaType,
-                                            nullptr, 1234, 0, 4096, MemoryPool::localMemory, MemoryManager::maxOsContextCount);
+        const MockGraphicsAllocation allocation(mockExecutionEnvironment.rootDeviceEnvironments[0]->getGmmHelper(), isaType, nullptr, 1234, 4096, MemoryPool::localMemory);
 
         debugManager.flags.EnableMemoryPrefetch.set(0);
         EXPECT_EQ(0u, EncodeMemoryPrefetch<FamilyType>::getSizeForMemoryPrefetch(100, *mockExecutionEnvironment.rootDeviceEnvironments[0]));
@@ -172,8 +170,7 @@ XE2_HPG_CORETEST_F(CommandEncodeXe2HpgCoreTest, givenDebugFlagSetWhenProgramming
     DebugManagerStateRestore restore;
     debugManager.flags.ForceCsStallForStatePrefetch.set(1);
 
-    const GraphicsAllocation allocation(0, 1u /*num gmms*/, AllocationType::buffer,
-                                        nullptr, 1234, 0, 4096, MemoryPool::localMemory, MemoryManager::maxOsContextCount);
+    const MockGraphicsAllocation allocation(mockExecutionEnvironment.rootDeviceEnvironments[0]->getGmmHelper(), AllocationType::buffer, nullptr, 1234, 4096, MemoryPool::localMemory);
     uint8_t buffer[sizeof(STATE_PREFETCH)] = {};
 
     LinearStream linearStream(buffer, sizeof(buffer));
@@ -195,7 +192,7 @@ XE2_HPG_CORETEST_F(CommandEncodeXe2HpgCoreTest, givenOffsetWhenProgrammingStateP
     constexpr uint64_t gpuVa = 0x100000;
     constexpr uint32_t gpuVaOffset = 0x10000;
 
-    const GraphicsAllocation allocation(0, 1u /*num gmms*/, AllocationType::buffer, nullptr, gpuVa, 0, 4096, MemoryPool::localMemory, MemoryManager::maxOsContextCount);
+    const MockGraphicsAllocation allocation(mockExecutionEnvironment.rootDeviceEnvironments[0]->getGmmHelper(), AllocationType::buffer, nullptr, gpuVa, 4096, MemoryPool::localMemory);
 
     memset(buffer, 0, sizeof(buffer));
     LinearStream linearStream(buffer, sizeof(buffer));

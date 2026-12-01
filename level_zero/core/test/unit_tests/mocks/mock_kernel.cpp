@@ -7,25 +7,15 @@
 
 #include "level_zero/core/test/unit_tests/mocks/mock_kernel.h"
 
-#include "shared/source/memory_manager/memory_manager.h"
+#include "shared/test/common/mocks/mock_graphics_allocation.h"
 
 namespace L0 {
 namespace ult {
 
-Mock<::L0::KernelImp>::Mock() : BaseClass() {
+Mock<::L0::KernelImp>::Mock(NEO::GmmHelper *gmmHelper) : BaseClass() {
     this->sharedState->kernelImmData = &immutableData;
 
-    auto allocation = new NEO::GraphicsAllocation(0,
-                                                  1u /*num gmms*/,
-                                                  NEO::AllocationType::kernelIsa,
-                                                  nullptr,
-                                                  0,
-                                                  0,
-                                                  4096,
-                                                  NEO::MemoryPool::system4KBPages,
-                                                  NEO::MemoryManager::maxOsContextCount);
-
-    immutableData.isaGraphicsAllocation.reset(allocation);
+    immutableData.isaGraphicsAllocation = std::make_unique<NEO::MockGraphicsAllocation>(gmmHelper, NEO::AllocationType::kernelIsa, nullptr, 0u, 4096u, NEO::MemoryPool::system4KBPages);
 
     descriptor.kernelAttributes.simdSize = 8;
     descriptor.kernelAttributes.numGrfRequired = 128;
@@ -39,7 +29,7 @@ Mock<::L0::KernelImp>::Mock() : BaseClass() {
     privateState.groupSize[2] = 1;
 }
 Mock<::L0::KernelImp>::~Mock() {
-    delete immutableData.isaGraphicsAllocation.release();
+    this->immutableData.isaGraphicsAllocation.reset();
 }
 
 } // namespace ult

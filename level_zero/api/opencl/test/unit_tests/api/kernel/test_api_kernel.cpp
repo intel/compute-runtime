@@ -141,7 +141,7 @@ struct MockProgramForKernelNames : public Program {
 };
 
 struct MockL0KernelForSuggestedLocalWorkSize : public L0::ult::Mock<L0::KernelImp> {
-    MockL0KernelForSuggestedLocalWorkSize() {
+    explicit MockL0KernelForSuggestedLocalWorkSize(NEO::GmmHelper *gmmHelper) : L0::ult::Mock<L0::KernelImp>(gmmHelper) {
         this->privateState.kernelArgHandlers.resize(1);
     }
 };
@@ -153,7 +153,7 @@ struct GetKernelSuggestedLocalWorkSizeFixture : public Test<OclFixture> {
         cl_device_id clDevice = device;
         context = std::make_unique<Context>(nullptr, nullptr, 1, &clDevice, true);
         commandQueue = std::make_unique<CommandQueue>(context.get(), device, nullptr, nullptr);
-        l0Kernel = std::make_unique<MockL0KernelForSuggestedLocalWorkSize>();
+        l0Kernel = std::make_unique<MockL0KernelForSuggestedLocalWorkSize>(device->getDevice().getGmmHelper());
         l0Module = std::make_unique<L0::ult::Mock<L0::ult::Module>>(device->getL0Object(), nullptr);
         l0Kernel->setModule(l0Module.get());
         program = std::make_unique<Program>(context.get());
@@ -519,7 +519,7 @@ struct SvmKernelValidationFixture : public Test<OclFixture> {
         l0Context = std::make_unique<DriverBackedL0Context>(driverHandle.get());
         context = std::make_unique<Context>(nullptr, l0Context->toHandle(), 1, &clDeviceId, true);
         program = std::make_unique<Program>(context.get());
-        l0Kernel = std::make_unique<L0::ult::Mock<L0::KernelImp>>();
+        l0Kernel = std::make_unique<L0::ult::Mock<L0::KernelImp>>(device->getNEODevice()->getGmmHelper());
         l0Kernel->privateState.kernelArgHandlers.resize(1);
         l0Kernel->checkPassedArgumentValues = true;
         l0Kernel->passedArgumentValues.resize(1);
@@ -740,8 +740,8 @@ TEST_F(SvmKernelValidationFixture, givenSvmAndUsmPtrsSetWhenSvmPtrsAreSetAgainTh
 }
 
 TEST_F(SvmKernelValidationFixture, givenTwoRootDeviceKernelAndAllocationOnlyOnFirstRootDeviceWhenSetKernelExecInfoSvmPtrsThenItIsMadeResidentOnlyForFirstRootDevice) {
-    auto rootDevice0L0Kernel = std::make_unique<L0::ult::Mock<L0::KernelImp>>();
-    auto rootDevice1L0Kernel = std::make_unique<L0::ult::Mock<L0::KernelImp>>();
+    auto rootDevice0L0Kernel = std::make_unique<L0::ult::Mock<L0::KernelImp>>(device->getNEODevice()->getGmmHelper());
+    auto rootDevice1L0Kernel = std::make_unique<L0::ult::Mock<L0::KernelImp>>(device->getNEODevice()->getGmmHelper());
     std::map<uint32_t, ze_kernel_handle_t> kernelHandles{{0u, rootDevice0L0Kernel.release()->toHandle()}, {1u, rootDevice1L0Kernel.release()->toHandle()}};
     auto twoRootDeviceKernel = std::make_unique<Kernel>(std::move(kernelHandles), program.get());
 
@@ -777,7 +777,7 @@ struct ImmediateArgKernelFixture : public Test<OclFixture> {
         context = std::make_unique<Context>(nullptr, nullptr, 1, &clDeviceId, true);
         program = std::make_unique<Program>(context.get());
 
-        l0Kernel = std::make_unique<L0::ult::Mock<L0::KernelImp>>();
+        l0Kernel = std::make_unique<L0::ult::Mock<L0::KernelImp>>(device->getNEODevice()->getGmmHelper());
         l0Kernel->privateState.kernelArgHandlers.resize(1);
         l0Kernel->checkPassedArgumentValues = true;
         l0Kernel->passedArgumentValues.resize(1);
@@ -933,7 +933,7 @@ struct SharedObjKernelArgFixture : public Test<OclFixture> {
         context = std::make_unique<Context>(nullptr, l0Context->toHandle(), 1, &clDeviceId, true);
         program = std::make_unique<Program>(context.get());
 
-        l0Kernel = std::make_unique<L0::ult::Mock<L0::KernelImp>>();
+        l0Kernel = std::make_unique<L0::ult::Mock<L0::KernelImp>>(device->getNEODevice()->getGmmHelper());
         l0Kernel->privateState.kernelArgHandlers.resize(numArgs);
         l0Kernel->checkPassedArgumentValues = true;
         l0Kernel->passedArgumentValues.resize(numArgs);
@@ -1107,7 +1107,7 @@ struct ImageKernelArgFixture : public Test<OclFixture> {
         context = std::make_unique<Context>(nullptr, nullptr, 1, &clDeviceId, true);
         program = std::make_unique<Program>(context.get());
 
-        l0Kernel = std::make_unique<L0::ult::Mock<L0::KernelImp>>();
+        l0Kernel = std::make_unique<L0::ult::Mock<L0::KernelImp>>(device->getNEODevice()->getGmmHelper());
         l0Kernel->privateState.kernelArgHandlers.resize(1);
         l0Kernel->checkPassedArgumentValues = true;
         l0Kernel->passedArgumentValues.resize(1);
@@ -1191,6 +1191,8 @@ TEST_F(ImageKernelArgFixture, givenMsaaImageArgAndMultisampleImageWhenSetKernelA
 }
 
 struct MockL0KernelForSchedulingHint : public L0::ult::Mock<L0::KernelImp> {
+    using L0::ult::Mock<L0::KernelImp>::Mock;
+
     ze_result_t setSchedulingHintExp(ze_scheduling_hint_exp_desc_t *pHint) override {
         passedHint = *pHint;
         setSchedulingHintExpCalledTimes++;
@@ -1209,7 +1211,7 @@ struct SchedulingHintKernelFixture : public Test<OclFixture> {
         context = std::make_unique<Context>(nullptr, nullptr, 1, &clDeviceId, true);
         program = std::make_unique<Program>(context.get());
 
-        l0Kernel = std::make_unique<MockL0KernelForSchedulingHint>();
+        l0Kernel = std::make_unique<MockL0KernelForSchedulingHint>(clDevice->getDevice().getGmmHelper());
         std::map<uint32_t, ze_kernel_handle_t> kernelHandles{{0u, l0Kernel->toHandle()}};
         kernel = std::make_unique<Kernel>(std::move(kernelHandles), program.get());
     }

@@ -35,7 +35,7 @@ XE2_HPG_CORETEST_F(Xe2KernelSetupTests, givenParamsWhenSetupGroupSizeThenNumThre
         NEO::Device *mockNeoDevice(NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(NEO::defaultHwInfo.get(), 0));
         MockDeviceImp l0Device(mockNeoDevice);
 
-        Mock<KernelImp> kernel;
+        Mock<KernelImp> kernel(mockNeoDevice->getGmmHelper());
         kernel.descriptor.kernelAttributes.numGrfRequired = GrfConfig::defaultGrfNumber;
         kernel.enableForcingOfGenerateLocalIdByHw = true;
         Mock<Module> module(&l0Device, nullptr);
@@ -58,7 +58,7 @@ XE2_HPG_CORETEST_F(Xe2KernelSetupTests, givenParamsWhenSetupGroupSizeThenNumThre
         NEO::Device *mockNeoDevice(NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(NEO::defaultHwInfo.get(), 0));
         MockDeviceImp l0Device(mockNeoDevice);
 
-        Mock<KernelImp> kernel;
+        Mock<KernelImp> kernel(mockNeoDevice->getGmmHelper());
         kernel.descriptor.kernelAttributes.numGrfRequired = GrfConfig::largeGrfNumber;
         kernel.enableForcingOfGenerateLocalIdByHw = true;
         Mock<Module> module(&l0Device, nullptr);

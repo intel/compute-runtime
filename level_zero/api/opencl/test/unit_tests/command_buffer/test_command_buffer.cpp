@@ -1530,8 +1530,8 @@ struct LeoCommandBufferKernelTest : public LeoCommandBufferRecordTest {
         LeoCommandBufferRecordTest::TearDown();
     }
 
-    static std::unique_ptr<WhiteBoxLeoKernel> createKernel(Program &program, L0::ult::Mock<L0::KernelImp> *&l0KernelOut) {
-        auto l0KernelMock = std::make_unique<L0::ult::Mock<L0::KernelImp>>();
+    std::unique_ptr<WhiteBoxLeoKernel> createKernel(Program &program, L0::ult::Mock<L0::KernelImp> *&l0KernelOut) {
+        auto l0KernelMock = std::make_unique<L0::ult::Mock<L0::KernelImp>>(device->getNEODevice()->getGmmHelper());
         l0KernelMock->privateState.groupSize[0] = 16u;
         l0KernelMock->privateState.groupSize[1] = 2u;
         l0KernelMock->privateState.groupSize[2] = 1u;
@@ -1654,7 +1654,7 @@ TEST_F(LeoCommandBufferKernelTest, givenInvalidArgumentsWhenRecordingNDRangeKern
 }
 
 TEST_F(LeoCommandBufferKernelTest, givenKernelWithUnsetArgsWhenRecordingNDRangeKernelThenInvalidKernelArgsIsReturned) {
-    auto l0KernelMock = std::make_unique<L0::ult::Mock<L0::KernelImp>>();
+    auto l0KernelMock = std::make_unique<L0::ult::Mock<L0::KernelImp>>(device->getNEODevice()->getGmmHelper());
     l0KernelMock->privateState.kernelArgHandlers.resize(1u);
     std::map<uint32_t, ze_kernel_handle_t> kernelHandles{{0u, l0KernelMock.release()->toHandle()}};
     auto kernelWithUnsetArg = std::make_unique<Kernel>(std::move(kernelHandles), program.get());
@@ -1709,7 +1709,7 @@ struct LeoCommandBufferClonedKernelTest : public LeoCommandBufferKernelTest {
         LeoCommandBufferKernelTest::SetUp();
         l0Module = std::make_unique<L0::ult::Mock<L0::ult::Module>>(clDevice->getL0Object(), nullptr);
 
-        auto l0KernelMock = std::make_unique<L0::ult::Mock<L0::KernelImp>>();
+        auto l0KernelMock = std::make_unique<L0::ult::Mock<L0::KernelImp>>(device->getNEODevice()->getGmmHelper());
         l0KernelMock->setModule(l0Module.get());
         l0KernelMock->privateState.groupSize[0] = 16u;
         l0KernelMock->privateState.groupSize[1] = 2u;

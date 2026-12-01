@@ -67,6 +67,8 @@ TEST(KernelSchedulingHintToL0Tests, givenUnknownPolicyWhenConvertToL0ThenReturns
 }
 
 struct MockL0KernelForLeoKernel : public L0::ult::Mock<L0::KernelImp> {
+    using L0::ult::Mock<L0::KernelImp>::Mock;
+
     ze_result_t destroy() override {
         destroyCalled++;
         return ZE_RESULT_SUCCESS;
@@ -150,7 +152,7 @@ struct LeoKernelFixture : public Test<OclFixture> {
     }
 
     MockL0KernelForLeoKernel *addL0Kernel(size_t numArgs) {
-        l0Kernels.push_back(std::make_unique<MockL0KernelForLeoKernel>());
+        l0Kernels.push_back(std::make_unique<MockL0KernelForLeoKernel>(clDevice->getDevice().getGmmHelper()));
         l0Kernels.back()->privateState.kernelArgHandlers.resize(numArgs);
         return l0Kernels.back().get();
     }

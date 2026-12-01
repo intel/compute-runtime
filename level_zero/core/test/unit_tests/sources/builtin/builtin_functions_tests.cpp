@@ -46,7 +46,7 @@ class BuiltInKernelLibFixture : public DeviceFixture {
             mockModule = std::make_unique<Mock<Module>>(device, nullptr);
         }
         std::unique_ptr<BuiltInKernelData> loadBuiltIn(NEO::BuiltIn::BaseKernel baseKernel, const NEO::BuiltIn::AddressingMode &mode, const char *kernelName) override {
-            auto mockKernel = std::make_unique<Mock<::L0::KernelImp>>();
+            auto mockKernel = std::make_unique<Mock<::L0::KernelImp>>(device->getNEODevice()->getGmmHelper());
 
             return std::make_unique<BuiltInKernelData>(mockModule.get(), std::move(mockKernel));
         }

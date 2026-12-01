@@ -105,7 +105,7 @@ HWTEST_F(ModuleWithDebuggerL0MultiTileTest, GivenSubDeviceWhenCreatingModuleThen
     kernelInfo->heapInfo.pKernelHeap = &kernelHeap;
     kernelInfo->kernelDescriptor.kernelMetadata.kernelName = ZebinTestData::ValidEmptyProgram<>::kernelName;
 
-    Mock<::L0::KernelImp> kernelMock;
+    Mock<::L0::KernelImp> kernelMock(device->getNEODevice()->getGmmHelper());
     kernelMock.module = moduleMock.get();
     kernelMock.immutableData.kernelInfo = kernelInfo;
     kernelInfo->kernelDescriptor.payloadMappings.implicitArgs.systemThreadSurfaceAddress.bindful = 0;
@@ -178,7 +178,7 @@ HWTEST_F(ModuleWithDebuggerL0Test, GivenBuiltinModuleWhenInitializingModuleThenM
     kernelInfo->heapInfo.pKernelHeap = &kernelHeap;
     kernelInfo->kernelDescriptor.kernelMetadata.kernelName = ZebinTestData::ValidEmptyProgram<>::kernelName;
 
-    Mock<::L0::KernelImp> kernelMock;
+    Mock<::L0::KernelImp> kernelMock(device->getNEODevice()->getGmmHelper());
     kernelMock.module = moduleMock.get();
     kernelMock.immutableData.kernelInfo = kernelInfo;
     kernelInfo->kernelDescriptor.payloadMappings.implicitArgs.systemThreadSurfaceAddress.bindful = 0;

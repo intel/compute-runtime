@@ -24,7 +24,8 @@ struct ExecutableGraphNodesUpdateFixture : public DeviceFixture {
     void setUp() {
         DeviceFixture::setUp();
         module = std::make_unique<Mock<Module>>(device, nullptr);
-        kernel.setModule(module.get());
+        kernel = std::make_unique<Mock<KernelImp>>(device->getNEODevice()->getGmmHelper());
+        kernel->setModule(module.get());
         executableGraph.src = &sourceGraph;
     }
 
@@ -33,11 +34,11 @@ struct ExecutableGraphNodesUpdateFixture : public DeviceFixture {
     }
 
     void setNumKernelArguments(size_t numKernelArguments) {
-        kernel.descriptor.payloadMappings.explicitArgs.resize(numKernelArguments);
+        kernel->descriptor.payloadMappings.explicitArgs.resize(numKernelArguments);
     }
 
     void setValueKernelArgument() {
-        auto &explicitArgs = this->kernel.descriptor.payloadMappings.explicitArgs;
+        auto &explicitArgs = this->kernel->descriptor.payloadMappings.explicitArgs;
         explicitArgs.resize(1);
         explicitArgs[0] = NEO::ArgDescriptor{NEO::ArgDescriptor::argTValue};
         explicitArgs[0].getTraits().argByValSize = sizeof(uint32_t);
@@ -46,7 +47,7 @@ struct ExecutableGraphNodesUpdateFixture : public DeviceFixture {
     GraphNode *createInstantiatedNode(ze_mutable_graph_node_exp_flags_t flags, uint64_t commandId, L0::CommandList *commandList) {
         auto &createdGraphNode = sourceGraph.recordedApiCommands.externalStorage.graphNode;
         createdGraphNode = std::make_unique<GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, flags);
-        createdGraphNode->setKernel(&kernel);
+        createdGraphNode->setKernel(kernel.get());
         sourceGraph.storeCreatedGraphNode();
         executableGraph.getNodeCommands()->push_back({commandId, commandList});
         return sourceGraph.graphNodes->back().get();
@@ -68,7 +69,7 @@ struct ExecutableGraphNodesUpdateFixture : public DeviceFixture {
     }
 
     std::unique_ptr<Mock<Module>> module;
-    Mock<KernelImp> kernel;
+    std::unique_ptr<Mock<KernelImp>> kernel;
     ContextStubMock context;
     MockGraph sourceGraph{&context, true, true};
     MockExecutableGraph executableGraph;
@@ -126,7 +127,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, ExecutableGraphNodesUpdateTest, givenNodeWithKernel
 
 HWCMDTEST_F(IGFX_XE_HP_CORE, ExecutableGraphNodesUpdateTest, givenNodeNotInstantiatedInExecutableGraphWhenUpdatingThenInvalidArgumentIsReturned) {
     GraphNode node{ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT};
-    node.setKernel(&kernel);
+    node.setKernel(kernel.get());
     ze_graph_node_update_group_count_exp_desc_t groupCountDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_GROUP_COUNT_EXP_DESC};
 
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, updateNode(node, &groupCountDesc));
@@ -137,7 +138,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, ExecutableGraphNodesUpdateTest, givenNodeOfOtherGra
     CommandIdRecordingCommandList<FamilyType::gfxCoreFamily> commandList(this->device);
     auto instantiatedNode = createInstantiatedNode(ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT, 1u, &commandList);
     GraphNode otherGraphNode{ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT};
-    otherGraphNode.setKernel(&kernel);
+    otherGraphNode.setKernel(kernel.get());
     otherGraphNode.setIndex(instantiatedNode->getIndex());
     ze_graph_node_update_group_count_exp_desc_t groupCountDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_GROUP_COUNT_EXP_DESC};
 
@@ -193,7 +194,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, ExecutableGraphNodesUpdateTest, givenKernelArgument
 HWCMDTEST_F(IGFX_XE_HP_CORE, ExecutableGraphNodesUpdateTest, givenArgumentValueSmallerThanKernelArgumentRequiresWhenUpdatingWithKernelArgumentOrLaunchKernelDescriptorThenInvalidArgumentIsReturnedAndNothingIsPassedToMutableCommandList) {
     CommandIdRecordingCommandList<FamilyType::gfxCoreFamily> commandList(this->device);
     setNumKernelArguments(1u);
-    auto &valueArgument = kernel.descriptor.payloadMappings.explicitArgs[0];
+    auto &valueArgument = kernel->descriptor.payloadMappings.explicitArgs[0];
     valueArgument = NEO::ArgDescriptor{NEO::ArgDescriptor::argTValue};
     valueArgument.as<NEO::ArgDescValue>().elements.push_back({.size = sizeof(uint32_t), .sourceOffset = sizeof(uint32_t)});
     auto node = createInstantiatedNode(ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT, 1u, &commandList);
@@ -366,9 +367,9 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, ExecutableGraphNodesUpdateTest, givenNodesOfSourceG
     groupCountAndSizeNode->setGroupCounts(&groupCount);
     groupCountAndSizeNode->setGroupSizes(&groupSize);
     createInstantiatedNode(ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GLOBAL_OFFSET, globalOffsetCommandId, &commandList);
-    this->kernel.privateState.globalOffsets[0] = 5u;
-    this->kernel.privateState.globalOffsets[1] = 6u;
-    this->kernel.privateState.globalOffsets[2] = 7u;
+    this->kernel->privateState.globalOffsets[0] = 5u;
+    this->kernel->privateState.globalOffsets[1] = 6u;
+    this->kernel->privateState.globalOffsets[2] = 7u;
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, executableGraph.update(sourceGraph));
 
@@ -397,7 +398,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, ExecutableGraphNodesUpdateTest, givenNodesOfSourceG
 
 HWCMDTEST_F(IGFX_XE_HP_CORE, ExecutableGraphNodesUpdateTest, givenNodeWithKernelArgumentFlagAndArgumentsOfEachTypeWhenUpdatingExecutableGraphFromSourceGraphThenOnlyMutableArgumentsAreAppliedWithCurrentValues) {
     CommandIdRecordingCommandList<FamilyType::gfxCoreFamily> commandList(this->device);
-    auto &explicitArgs = this->kernel.descriptor.payloadMappings.explicitArgs;
+    auto &explicitArgs = this->kernel->descriptor.payloadMappings.explicitArgs;
     explicitArgs.resize(5);
     explicitArgs[0] = NEO::ArgDescriptor{NEO::ArgDescriptor::argTValue};
     explicitArgs[0].getTraits().argByValSize = sizeof(uint32_t);

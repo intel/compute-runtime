@@ -2294,7 +2294,7 @@ TEST_F(EventTests, GivenResetAllPacketsFalseWhenResetPacketsThenPacketsUsedHaveN
 TEST_F(EventTests, givenCallToEventQueryStatusWithKernelPointerReturnsCounter) {
     auto event = std::make_unique<MockEventCompletion<uint32_t>>(&eventPool->getAllocation(), eventPool->getEventSize(), eventPool->getEventMaxPackets(), 1u, device);
     Mock<Module> mockModule(this->device, nullptr);
-    std::shared_ptr<Mock<KernelImp>> mockKernel{new Mock<KernelImp>{}};
+    auto mockKernel = std::make_shared<Mock<KernelImp>>(device->getNEODevice()->getGmmHelper());
     mockKernel->descriptor.kernelAttributes.flags.usesPrintf = true;
     mockKernel->module = &mockModule;
 
@@ -2311,7 +2311,7 @@ TEST_F(EventTests, givenCallToEventQueryStatusWithKernelPointerReturnsCounter) {
 TEST_F(EventTests, givenCallToEventQueryStatusWithNullKernelPointerReturnsCounter) {
     auto event = std::make_unique<MockEventCompletion<uint32_t>>(&eventPool->getAllocation(), eventPool->getEventSize(), eventPool->getEventMaxPackets(), 1u, device);
     Mock<Module> mockModule(this->device, nullptr);
-    std::shared_ptr<Mock<KernelImp>> mockKernel{new Mock<KernelImp>{}};
+    auto mockKernel = std::make_shared<Mock<KernelImp>>(device->getNEODevice()->getGmmHelper());
     mockKernel->descriptor.kernelAttributes.flags.usesPrintf = true;
     mockKernel->module = &mockModule;
 

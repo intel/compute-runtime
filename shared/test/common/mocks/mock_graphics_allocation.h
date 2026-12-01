@@ -12,6 +12,7 @@
 #include "shared/test/common/test_macros/mock_method_macros.h"
 
 namespace NEO {
+class GmmHelper;
 class MemoryManager;
 
 inline constexpr uint32_t mockRootDeviceIndex = 0u;
@@ -40,6 +41,8 @@ class MockGraphicsAllocation : public MemoryAllocation {
     MockGraphicsAllocation(void *buffer, uint64_t gpuAddr, size_t sizeIn);
 
     MockGraphicsAllocation(uint32_t rootDeviceIndex, void *buffer, size_t sizeIn);
+
+    MockGraphicsAllocation(GmmHelper *gmmHelper, AllocationType allocationType, void *buffer, uint64_t gpuAddr, size_t sizeIn, MemoryPool pool);
 
     void resetInspectionIds() {
         for (auto &id : inspectionIds) {

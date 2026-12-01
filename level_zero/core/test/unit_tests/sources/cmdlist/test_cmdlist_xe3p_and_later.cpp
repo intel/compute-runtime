@@ -918,7 +918,7 @@ using CommandListAppendLaunchKernelXe3pAndLater = Test<ModuleFixture>;
 HWTEST2_F(CommandListAppendLaunchKernelXe3pAndLater, givenHeaplessModeWhenAppendingThenIndirectDataPointerAddressIsProgrammedCorrectly, IsAtLeastXe3pCore) {
     using DefaultWalkerType = typename FamilyType::DefaultWalkerType;
 
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     auto pMockModule = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     kernel.module = pMockModule.get();
     kernel.immutableData.crossThreadDataSize = sizeof(uint64_t);

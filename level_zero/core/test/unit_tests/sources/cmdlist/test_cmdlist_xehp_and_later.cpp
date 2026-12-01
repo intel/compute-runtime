@@ -215,11 +215,11 @@ HWTEST2_F(CommandListAppendLaunchKernel, givenVariousKernelsWhenUpdateStreamProp
 
     debugManager.flags.AllowPatchingVfeStateInCommandLists.set(1);
 
-    Mock<::L0::KernelImp> defaultKernel;
+    Mock<::L0::KernelImp> defaultKernel(device->getNEODevice()->getGmmHelper());
     auto pMockModule1 = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     defaultKernel.module = pMockModule1.get();
 
-    Mock<::L0::KernelImp> cooperativeKernel;
+    Mock<::L0::KernelImp> cooperativeKernel(device->getNEODevice()->getGmmHelper());
     auto pMockModule2 = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     cooperativeKernel.module = pMockModule2.get();
     cooperativeKernel.immutableData.kernelDescriptor->kernelAttributes.flags.usesSyncBuffer = true;
@@ -289,11 +289,11 @@ HWTEST2_F(CommandListAppendLaunchKernel, givenVariousKernelsWhenUpdateStreamProp
 HWTEST2_F(CommandListAppendLaunchKernel, givenVariousKernelsAndPatchingDisallowedWhenUpdateStreamPropertiesIsCalledThenCommandsToPatchAreEmpty, IsHeapfulRequiredAndAtLeastXeCore) {
     DebugManagerStateRestore restorer;
 
-    Mock<::L0::KernelImp> defaultKernel;
+    Mock<::L0::KernelImp> defaultKernel(device->getNEODevice()->getGmmHelper());
     auto pMockModule1 = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     defaultKernel.module = pMockModule1.get();
 
-    Mock<::L0::KernelImp> cooperativeKernel;
+    Mock<::L0::KernelImp> cooperativeKernel(device->getNEODevice()->getGmmHelper());
     auto pMockModule2 = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     cooperativeKernel.module = pMockModule2.get();
     cooperativeKernel.immutableData.kernelDescriptor->kernelAttributes.flags.usesSyncBuffer = true;
@@ -363,7 +363,7 @@ struct CommandListAppendLaunchKernelCompactL3FlushEventFixture : public ModuleFi
         using POST_SYNC_OPERATION = typename FamilyType::PIPE_CONTROL::POST_SYNC_OPERATION;
         using MI_STORE_DATA_IMM = typename FamilyType::MI_STORE_DATA_IMM;
 
-        Mock<::L0::KernelImp> kernel;
+        Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
         auto module = std::unique_ptr<Module>(new Mock<Module>(input.device, nullptr));
         kernel.module = module.get();
 
@@ -526,7 +526,8 @@ struct CommandListCompactL3FlushEventPacketFixture : public ModuleFixture {
         ModuleFixture::setUp(true);
 
         this->module = std::make_unique<Mock<Module>>(device, nullptr);
-        this->kernel.module = this->module.get();
+        this->kernel = std::make_unique<Mock<::L0::KernelImp>>(device->getNEODevice()->getGmmHelper());
+        this->kernel->module = this->module.get();
     }
 
     template <GFXCORE_FAMILY gfxCoreFamily>
@@ -559,7 +560,7 @@ struct CommandListCompactL3FlushEventPacketFixture : public ModuleFixture {
         ze_group_count_t groupCount{1, 1, 1};
         CmdListKernelLaunchParams launchParams = {};
         size_t sizeBefore = cmdStream->getUsed();
-        result = commandList->appendLaunchKernel(kernel.toHandle(), groupCount, event->toHandle(), 0, nullptr, launchParams);
+        result = commandList->appendLaunchKernel(kernel->toHandle(), groupCount, event->toHandle(), 0, nullptr, launchParams);
         size_t sizeAfter = cmdStream->getUsed();
         EXPECT_EQ(ZE_RESULT_SUCCESS, result);
 
@@ -1202,7 +1203,7 @@ struct CommandListCompactL3FlushEventPacketFixture : public ModuleFixture {
 
     DebugManagerStateRestore restorer;
 
-    Mock<::L0::KernelImp> kernel;
+    std::unique_ptr<Mock<::L0::KernelImp>> kernel;
     std::unique_ptr<Mock<Module>> module;
     bool alignEventPacketsForReset = true;
 };
@@ -1534,7 +1535,7 @@ using CommandListAppendLaunchRayTracingKernelTest = Test<CommandListAppendLaunch
 HWTEST2_F(CommandListAppendLaunchRayTracingKernelTest, givenKernelUsingRayTracingWhenAppendLaunchKernelIsCalledThenSuccessIsReturned, RayTracingMatcher) {
     VariableBackup<GraphicsAllocation *> rtMemoryBackedBuffer{&neoDevice->rtMemoryBackedBuffer};
 
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     auto pMockModule = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     kernel.module = pMockModule.get();
 
@@ -2592,7 +2593,7 @@ HWTEST2_F(CommandListAppendLaunchKernel,
     using PIPE_CONTROL = typename FamilyType::PIPE_CONTROL;
     using POST_SYNC_OPERATION = typename PIPE_CONTROL::POST_SYNC_OPERATION;
 
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     auto mockModule = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     kernel.module = mockModule.get();
 
@@ -2652,7 +2653,7 @@ HWTEST2_F(CommandListAppendLaunchKernel,
           IsAtLeastXeCore) {
     using MI_STORE_REGISTER_MEM = typename FamilyType::MI_STORE_REGISTER_MEM;
 
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     auto mockModule = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     kernel.module = mockModule.get();
 
@@ -2719,7 +2720,7 @@ HWTEST2_F(CommandListAppendLaunchKernel,
           IsAtLeastXeCore) {
     using WalkerType = typename FamilyType::DefaultWalkerType;
 
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     auto mockModule = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     kernel.module = mockModule.get();
 
@@ -2777,7 +2778,7 @@ HWTEST2_F(CommandListAppendLaunchKernel,
     using MI_SEMAPHORE_WAIT = typename FamilyType::MI_SEMAPHORE_WAIT;
     using MI_LOAD_REGISTER_IMM = typename FamilyType::MI_LOAD_REGISTER_IMM;
 
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     auto mockModule = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     kernel.module = mockModule.get();
 
@@ -2884,7 +2885,7 @@ HWTEST2_F(CommandListAppendLaunchKernel,
           IsAtLeastXeCore) {
     using WalkerType = typename FamilyType::DefaultWalkerType;
 
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     auto mockModule = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     kernel.module = mockModule.get();
 
@@ -2922,7 +2923,7 @@ HWTEST2_F(CommandListAppendLaunchKernel,
 HWTEST2_F(CommandListAppendLaunchKernel,
           givenCmdListParamHasExtraSpaceReserveWhenAppendingKernelThenExtraSpaceIsConsumed,
           IsAtLeastXeCore) {
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     auto mockModule = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     kernel.module = mockModule.get();
     kernel.descriptor.kernelAttributes.flags.passInlineData = false;
@@ -2954,7 +2955,7 @@ HWTEST2_F(CommandListAppendLaunchKernel, givenNotEnoughIohSpaceWhenLaunchingKern
     DebugManagerStateRestore restorer;
     debugManager.flags.EnableInternalHeapPoolAllocator.set(0);
     debugManager.flags.EnableMemoryPrefetch.set(1);
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     auto mockModule = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     kernel.module = mockModule.get();
     kernel.descriptor.kernelAttributes.flags.passInlineData = false;
@@ -3010,7 +3011,7 @@ HWTEST2_F(CommandListAppendLaunchKernel, givenDebugVariableWhenPrefetchingIsaThe
     DebugManagerStateRestore restorer;
     debugManager.flags.EnableMemoryPrefetch.set(1);
 
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     auto mockModule = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     kernel.module = mockModule.get();
 
@@ -3104,7 +3105,7 @@ HWTEST2_F(CommandListAppendLaunchKernel, givenIsaAllocationWithPaddingWhenPrefet
     DebugManagerStateRestore restorer;
     debugManager.flags.EnableMemoryPrefetch.set(1);
 
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     auto mockModule = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     kernel.module = mockModule.get();
 
@@ -3164,7 +3165,7 @@ HWTEST2_F(CommandListAppendLaunchKernel,
           IsAtLeastXeCore) {
     using WalkerType = typename FamilyType::DefaultWalkerType;
 
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     auto mockModule = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     kernel.module = mockModule.get();
 
@@ -3367,7 +3368,7 @@ HWTEST2_F(IOHCacheCommandListTest,
     auto commandList = std::make_unique<WhiteBox<::L0::CommandListCoreFamily<FamilyType::gfxCoreFamily>>>();
     ASSERT_EQ(ZE_RESULT_SUCCESS, commandList->initialize(device, NEO::EngineGroupType::compute, 0u));
 
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     auto mockModule = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     kernel.module = mockModule.get();
 
@@ -3388,7 +3389,7 @@ HWTEST2_F(IOHCacheCommandListTest,
     auto commandList = std::make_unique<WhiteBox<::L0::CommandListCoreFamily<FamilyType::gfxCoreFamily>>>();
     ASSERT_EQ(ZE_RESULT_SUCCESS, commandList->initialize(device, NEO::EngineGroupType::compute, 0u));
 
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     auto mockModule = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     kernel.module = mockModule.get();
 
@@ -3410,7 +3411,7 @@ HWTEST2_F(IOHCacheCommandListTest,
     auto commandList = std::make_unique<WhiteBox<::L0::CommandListCoreFamily<FamilyType::gfxCoreFamily>>>();
     ASSERT_EQ(ZE_RESULT_SUCCESS, commandList->initialize(device, NEO::EngineGroupType::compute, 0u));
 
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     auto mockModule = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     kernel.module = mockModule.get();
 
@@ -3439,7 +3440,7 @@ HWTEST2_F(IOHCacheCommandListTest,
     auto commandList = std::make_unique<WhiteBox<::L0::CommandListCoreFamily<FamilyType::gfxCoreFamily>>>();
     ASSERT_EQ(ZE_RESULT_SUCCESS, commandList->initialize(device, NEO::EngineGroupType::compute, 0u));
 
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     auto mockModule = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     kernel.module = mockModule.get();
 

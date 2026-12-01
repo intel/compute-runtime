@@ -10,6 +10,7 @@
 #include "shared/source/command_container/implicit_scaling.h"
 #include "shared/source/helpers/api_specific_config.h"
 #include "shared/test/common/mocks/mock_device.h"
+#include "shared/test/common/mocks/mock_gmm.h"
 #include "shared/test/common/mocks/mock_graphics_allocation.h"
 #include "shared/test/common/mocks/mock_modules_zebin.h"
 
@@ -62,6 +63,10 @@ ModuleImmutableDataFixture::MockImmutableData::MockImmutableData(uint32_t perHwT
 ModuleImmutableDataFixture::MockImmutableData::~MockImmutableData() {
     delete mockKernelInfo;
     delete mockKernelDescriptor;
+}
+void ModuleImmutableDataFixture::MockImmutableData::setDevice(L0::Device *inDevice) {
+    device = inDevice;
+    isaGraphicsAllocation->setDefaultGmm(std::make_unique<NEO::MockGmm>(inDevice->getNEODevice()->getGmmHelper()));
 }
 void ModuleImmutableDataFixture::MockImmutableData::resizeExplicitArgs(size_t size) {
     kernelDescriptor->payloadMappings.explicitArgs.resize(size);
@@ -251,15 +256,7 @@ ModuleWithZebinFixture::MockImmutableData::MockImmutableData(L0::Device *device)
     kernelDescriptor = mockKernelDescriptor;
     this->device = device;
     auto ptr = reinterpret_cast<void *>(0x1234);
-    isaGraphicsAllocation.reset(new NEO::MockGraphicsAllocation(0,
-                                                                1u /*num gmms*/,
-                                                                NEO::AllocationType::kernelIsa,
-                                                                ptr,
-                                                                0x1000,
-                                                                0u,
-                                                                MemoryPool::system4KBPages,
-                                                                MemoryManager::maxOsContextCount,
-                                                                castToUint64(ptr)));
+    isaGraphicsAllocation = std::make_unique<NEO::MockGraphicsAllocation>(device->getNEODevice()->getGmmHelper(), NEO::AllocationType::kernelIsa, ptr, castToUint64(ptr), 0x1000, MemoryPool::system4KBPages);
 }
 
 ModuleWithZebinFixture::MockImmutableData::~MockImmutableData() {

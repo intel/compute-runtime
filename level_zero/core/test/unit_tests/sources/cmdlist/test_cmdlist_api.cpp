@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/test/common/mocks/mock_execution_environment.h"
 #include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/api/internal/l0_cmdlist.h"
@@ -144,7 +145,8 @@ TEST(zeCommandListAppendWriteGlobalTimestamp, whenCalledThenRedirectedToObject) 
 
 TEST(zeCommandListAppendLaunchKernel, whenCalledThenRedirectedToObject) {
     MockCommandList commandList;
-    Mock<::L0::KernelImp> kernel;
+    NEO::MockExecutionEnvironment executionEnvironment;
+    Mock<::L0::KernelImp> kernel(executionEnvironment.rootDeviceEnvironments[0]->getGmmHelper());
     ze_group_count_t dispatchKernelArguments;
 
     auto result =

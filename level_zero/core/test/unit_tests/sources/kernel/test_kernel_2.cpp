@@ -17,6 +17,7 @@
 #include "shared/test/common/helpers/stream_capture.h"
 #include "shared/test/common/mocks/mock_bindless_heaps_helper.h"
 #include "shared/test/common/mocks/mock_device.h"
+#include "shared/test/common/mocks/mock_execution_environment.h"
 #include "shared/test/common/mocks/mock_graphics_allocation.h"
 #include "shared/test/common/mocks/mock_memory_operations_handler.h"
 #include "shared/test/common/mocks/mock_modules_zebin.h"
@@ -305,7 +306,7 @@ TEST_F(KernelImpTest, GivenCrossThreadDataThenIsCorrectlyPatchedWithGlobalWorkSi
     kernelInfo.kernelDescriptor->payloadMappings.dispatchTraits.numWorkGroups[1] = 4 * sizeof(uint32_t);
     kernelInfo.kernelDescriptor->payloadMappings.dispatchTraits.numWorkGroups[2] = 5 * sizeof(uint32_t);
 
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.sharedState->kernelImmData = &kernelInfo;
     kernel.privateState.crossThreadData.resize(sizeof(uint32_t[6]));
     kernel.privateState.groupSize[0] = 2;
@@ -340,7 +341,7 @@ TEST_F(KernelImpTest, givenNonUniformLaunchWhenPatchingNonUniformLaunchParamsThe
     }
     dispatchTraits.workDim = 9u * sizeof(uint32_t);
 
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.sharedState->kernelImmData = &kernelInfo;
     kernel.privateState.crossThreadData.resize(sizeof(uint32_t[10]));
     kernel.privateState.groupSize[0] = 2;
@@ -380,7 +381,7 @@ TEST_F(KernelImpTest, givenExecutionMaskWithoutReminderWhenProgrammingItsValueTh
     kernelInfo.kernelDescriptor = &descriptor;
 
     Mock<Module> module(device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.sharedState->kernelImmData = &kernelInfo;
     kernel.module = &module;
 
@@ -413,7 +414,7 @@ TEST_F(KernelImpTest, WhenSuggestingGroupSizeThenClampToMaxGroupSize) {
     Mock<Module> module(device, nullptr);
     module.getMaxGroupSizeResult = 8;
 
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.sharedState->kernelImmData = &kernelInfo;
     kernel.module = &module;
     uint32_t groupSize[3];
@@ -435,7 +436,7 @@ TEST_F(KernelImpTest, WhenSuggestingGroupSizeThenCacheValues) {
     Mock<Module> module(device, nullptr);
     module.getMaxGroupSizeResult = 8;
 
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.sharedState->kernelImmData = &kernelInfo;
     kernel.module = &module;
     auto &suggestGroupSizeCache = kernel.privateState.suggestGroupSizeCache;
@@ -550,7 +551,7 @@ TEST_P(KernelImpSuggestGroupSize, WhenSuggestingGroupThenProperGroupSizeChosen) 
 
     uint32_t size = GetParam();
 
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.sharedState->kernelImmData = &kernelInfo;
     kernel.module = &module;
     uint32_t groupSize[3];
@@ -608,7 +609,7 @@ TEST_P(KernelImpSuggestGroupSize, WhenSlmSizeExceedsLocalMemorySizeAndSuggesting
 
     uint32_t size = GetParam();
 
-    Mock<KernelImp> function;
+    Mock<KernelImp> function(device->getNEODevice()->getGmmHelper());
     function.sharedState->kernelImmData = &funcInfo;
     function.module = &module;
     uint32_t groupSize[3];
@@ -631,7 +632,7 @@ TEST_P(KernelImpSuggestGroupSize, WhenSlmSizeExceedsLocalMemorySizeAndSuggesting
 }
 
 TEST_F(KernelImpTest, GivenInvalidValuesWhenSettingGroupSizeThenInvalidArgumentErrorIsReturned) {
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, kernel.KernelImp::setGroupSize(0U, 1U, 1U));
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, kernel.KernelImp::setGroupSize(1U, 0U, 1U));
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, kernel.KernelImp::setGroupSize(1U, 1U, 0U));
@@ -643,7 +644,7 @@ TEST_F(KernelImpTest, givenSetGroupSizeWithGreaterGroupSizeThanAllowedThenCorrec
     kernelInfo.kernelDescriptor = &descriptor;
 
     Mock<Module> module(device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.sharedState->kernelImmData = &kernelInfo;
     kernel.module = &module;
 
@@ -663,7 +664,7 @@ TEST_F(KernelImpTest, GivenNumChannelsZeroWhenSettingGroupSizeThenLocalIdsNotGen
     kernelInfo.kernelDescriptor = &descriptor;
 
     Mock<Module> module(device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.sharedState->kernelImmData = &kernelInfo;
     kernel.module = &module;
 
@@ -739,7 +740,8 @@ HWTEST_F(KernelImpTest, givenSurfaceStateHeapWhenPatchWithImplicitSurfaceCalledT
 }
 
 TEST(zeKernelGetProperties, WhenGettingKernelPropertiesThenSuccessIsReturned) {
-    Mock<KernelImp> kernel;
+    MockExecutionEnvironment executionEnvironment;
+    Mock<KernelImp> kernel(executionEnvironment.rootDeviceEnvironments[0]->getGmmHelper());
 
     ze_kernel_properties_t properties = {};
 
@@ -813,7 +815,7 @@ HWTEST2_F(KernelTest, GivenInlineSamplersWhenSettingInlineSamplerThenDshIsPatche
     inlineSampler.isNormalized = false;
 
     Mock<Module> module(device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = &module;
     kernel.sharedState->kernelImmData = &kernelImmData;
     kernel.privateState.dynamicStateHeapData.resize(64 + sizeof(SamplerState));
@@ -861,7 +863,7 @@ HWTEST2_F(KernelTest, givenTwoInlineSamplersWithBindlessAddressingWhenSettingInl
     descriptor.initBindlessSamplerSlots();
 
     Mock<Module> module(device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = &module;
     kernel.sharedState->kernelImmData = &kernelImmData;
     kernel.privateState.dynamicStateHeapData.resize(borderColorStateSize + 2 * sizeof(SamplerState));
@@ -906,7 +908,7 @@ HWTEST2_F(KernelTest, givenBindlessInlineSamplerWithNonZeroSamplerIndexWhenSetti
     descriptor.initBindlessSamplerSlots();
 
     Mock<Module> module(device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = &module;
     kernel.sharedState->kernelImmData = &kernelImmData;
     kernel.privateState.dynamicStateHeapData.resize(borderColorStateSize + (samplerIndex + 1) * sizeof(SamplerState), 0);
@@ -1269,7 +1271,7 @@ HWTEST2_F(KernelImmutableDataBindlessTest, givenGlobalVarBufferAndBindlessExplic
 
 TEST_F(KernelImpTest, GivenGroupSizeRequiresSwLocalIdsGenerationWhenNextGroupSizeDoesNotRequireSwLocalIdsGenerationThenResetPerThreadDataSizes) {
     Mock<Module> module(device, nullptr);
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = &module;
 
     WhiteBox<::L0::KernelImmutableData> kernelInfo = {};
@@ -1295,7 +1297,7 @@ TEST_F(KernelImpTest, GivenGroupSizeRequiresSwLocalIdsGenerationWhenNextGroupSiz
 
 TEST_F(KernelImpTest, GivenGroupSizeRequiresSwLocalIdsGenerationWhenKernelSpecifiesRequiredWalkOrderThenUseCorrectOrderToGenerateLocalIds) {
     Mock<Module> module(device, nullptr);
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = &module;
 
     auto grfSize = device->getHwInfo().capabilityTable.grfSize;
@@ -1465,7 +1467,7 @@ TEST_F(KernelArgumentInfoTests, givenKernelWhenGetArgumentTypeCalledThenReturnCo
 
 TEST_F(KernelImpTest, givenDefaultGroupSizeWhenGetGroupSizeCalledThenReturnDefaultValues) {
     Mock<Module> module(device, nullptr);
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = &module;
     ze_kernel_desc_t kernelDesc{ZE_STRUCTURE_TYPE_KERNEL_DESC};
     kernel.initialize(&kernelDesc);

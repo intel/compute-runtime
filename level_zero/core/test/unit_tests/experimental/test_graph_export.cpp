@@ -1014,7 +1014,7 @@ TEST_F(GraphDotExporterSimpleStyleTest, GivenKernelCommandWhenGetCommandNodeLabe
     kernelImmutableData->initialize(&kernelInfo, &l0Device, nullptr, nullptr);
     mockModule->kernelImmData.push_back(std::move(kernelImmutableData));
 
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(mockModule.get());
 
     ze_kernel_desc_t kernelDesc = {};
@@ -1553,7 +1553,7 @@ TEST_F(ExtractParametersTest, zeCommandListAppendLaunchKernel) {
     args.numWaitEvents = 1;
     args.phWaitEvents = dummyEvents;
     args.hSignalEvent = dummyEvents[0];
-    args.kernelHandle = &kernel;
+    args.kernelHandle = kernel.get();
     args.launchKernelArgs = &dummyLaunchArgs;
     expectAllApiArgsPresent<CaptureApi::zeCommandListAppendLaunchKernel>(args);
 }
@@ -1563,7 +1563,7 @@ TEST_F(ExtractParametersTest, zeCommandListAppendLaunchCooperativeKernel) {
     args.numWaitEvents = 1;
     args.phWaitEvents = dummyEvents;
     args.hSignalEvent = dummyEvents[0];
-    args.kernelHandle = &kernel;
+    args.kernelHandle = kernel.get();
     args.launchKernelArgs = &dummyLaunchArgs;
     expectAllApiArgsPresent<CaptureApi::zeCommandListAppendLaunchCooperativeKernel>(args);
 }
@@ -1573,7 +1573,7 @@ TEST_F(ExtractParametersTest, zeCommandListAppendLaunchKernelIndirect) {
     args.numWaitEvents = 1;
     args.phWaitEvents = dummyEvents;
     args.hSignalEvent = dummyEvents[0];
-    args.kernelHandle = &kernel;
+    args.kernelHandle = kernel.get();
     args.launchArgsBuffer = &dummyLaunchArgs;
     expectAllApiArgsPresent<CaptureApi::zeCommandListAppendLaunchKernelIndirect>(args);
 }
@@ -1583,7 +1583,7 @@ TEST_F(ExtractParametersTest, zeCommandListAppendLaunchKernelWithParameters) {
     args.numWaitEvents = 1;
     args.phWaitEvents = dummyEvents;
     args.hSignalEvent = dummyEvents[0];
-    args.kernelHandle = kernel.toHandle();
+    args.kernelHandle = kernel->toHandle();
     args.pGroupCounts = &dummyLaunchArgs;
     expectAllApiArgsPresent<CaptureApi::zeCommandListAppendLaunchKernelWithParameters>(args);
 }
@@ -1608,7 +1608,7 @@ TEST_F(ExtractParametersTest, zeCommandListAppendLaunchKernelWithArguments) {
     const ze_group_size_t groupSizes{dummyLaunchArgs.groupCountX, dummyLaunchArgs.groupCountY, dummyLaunchArgs.groupCountZ};
     Closure<CaptureApi::zeCommandListAppendLaunchKernelWithArguments>::ApiArgs args{
         .hCommandList = nullptr,
-        .kernelHandle = kernel.toHandle(),
+        .kernelHandle = kernel->toHandle(),
         .groupCounts = dummyLaunchArgs,
         .groupSizes = groupSizes,
         .pArguments = nullptr,
@@ -1825,7 +1825,7 @@ TEST_F(ExtractParametersTest, GivenLaunchKernelWithParametersWhenNoExtensionsPro
     args.numWaitEvents = 1;
     args.phWaitEvents = dummyEvents;
     args.hSignalEvent = dummyEvents[0];
-    args.kernelHandle = kernel.toHandle();
+    args.kernelHandle = kernel->toHandle();
     args.pGroupCounts = &dummyLaunchArgs;
 
     Closure<CaptureApi::zeCommandListAppendLaunchKernelWithParameters> closure(args, storage);
@@ -1842,7 +1842,7 @@ TEST_F(ExtractParametersTest, GivenLaunchKernelWithParametersWhenCooperativeExte
     args.numWaitEvents = 1;
     args.phWaitEvents = dummyEvents;
     args.hSignalEvent = dummyEvents[0];
-    args.kernelHandle = kernel.toHandle();
+    args.kernelHandle = kernel->toHandle();
     args.pGroupCounts = &dummyLaunchArgs;
     args.pNext = &cooperativeDesc;
 
@@ -1865,7 +1865,7 @@ TEST_F(ExtractParametersTest, GivenLaunchKernelWithArgumentsWhenExtractParameter
 
     Closure<CaptureApi::zeCommandListAppendLaunchKernelWithArguments>::ApiArgs args{
         .hCommandList = nullptr,
-        .kernelHandle = kernel.toHandle(),
+        .kernelHandle = kernel->toHandle(),
         .groupCounts = dummyLaunchArgs,
         .groupSizes = groupSizes,
         .pArguments = argumentPointers,
@@ -1890,7 +1890,7 @@ TEST_F(ExtractParametersTest, GivenLaunchKernelWithArgumentsWhenCooperativeExten
     ze_group_size_t groupSizes{dummyLaunchArgs.groupCountX, dummyLaunchArgs.groupCountY, dummyLaunchArgs.groupCountZ};
     Closure<CaptureApi::zeCommandListAppendLaunchKernelWithArguments>::ApiArgs args{
         .hCommandList = nullptr,
-        .kernelHandle = kernel.toHandle(),
+        .kernelHandle = kernel->toHandle(),
         .groupCounts = dummyLaunchArgs,
         .groupSizes = groupSizes,
         .pArguments = nullptr,

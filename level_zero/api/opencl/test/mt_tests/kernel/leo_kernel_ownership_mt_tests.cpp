@@ -60,6 +60,8 @@ struct OwnershipProbingCommandList : public CapturingCommandList {
 };
 
 struct OwnershipProbingKernel : public L0::ult::Mock<L0::KernelImp> {
+    using L0::ult::Mock<L0::KernelImp>::Mock;
+
     ze_result_t setGroupSize(uint32_t groupSizeX, uint32_t groupSizeY, uint32_t groupSizeZ) override {
         setGroupSizeCalled = true;
         clKernelOwnedDuringSetGroupSize = isClKernelOwned();
@@ -124,7 +126,7 @@ struct KernelOwnershipMtTests : public Test<OclFixture> {
         cl_device_id clDevice = device;
         context = std::make_unique<Context>(nullptr, nullptr, 1, &clDevice, true);
         commandQueue = std::make_unique<CommandQueue>(context.get(), device, nullptr, capturingCmdList.toHandle());
-        l0Kernel = std::make_unique<OwnershipProbingKernel>();
+        l0Kernel = std::make_unique<OwnershipProbingKernel>(device->getDevice().getGmmHelper());
         l0Module = std::make_unique<L0::ult::Mock<L0::ult::Module>>(device->getL0Object(), nullptr);
         l0Kernel->setModule(l0Module.get());
         program = std::make_unique<Program>(context.get());

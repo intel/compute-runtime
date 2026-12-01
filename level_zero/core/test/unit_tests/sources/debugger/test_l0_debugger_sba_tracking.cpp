@@ -209,7 +209,7 @@ HWTEST2_F(L0DebuggerPerContextAddressSpaceGlobalBindlessTest, givenDebuggingEnab
     ze_command_list_handle_t commandLists[] = {commandList->toHandle()};
 
     Mock<Module> module(device, nullptr, ModuleType::user);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = &module;
     ze_group_count_t groupCount{1, 1, 1};
 

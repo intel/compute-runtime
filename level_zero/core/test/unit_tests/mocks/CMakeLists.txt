@@ -1,5 +1,5 @@
 #
-# Copyright (C) 2020-2025 Intel Corporation
+# Copyright (C) 2020-2026 Intel Corporation
 #
 # SPDX-License-Identifier: MIT
 #
@@ -11,6 +11,7 @@ set(L0_MOCKS_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/mock_built_ins.h
     ${CMAKE_CURRENT_SOURCE_DIR}/mock_built_ins.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/mock_builtin_functions_lib_impl.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/mock_builtin_functions_lib_impl.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/mock_builtin_functions_lib_impl_timestamps.h
     ${CMAKE_CURRENT_SOURCE_DIR}/mock_cmdlist.h
     ${CMAKE_CURRENT_SOURCE_DIR}/mock_cmdlist.cpp

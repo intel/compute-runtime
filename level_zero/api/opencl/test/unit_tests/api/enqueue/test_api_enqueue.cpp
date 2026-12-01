@@ -50,7 +50,7 @@ struct EnqueueKernelExecutionTypeFixture : public Test<OclFixture> {
         cl_device_id clDevice = device;
         context = std::make_unique<Context>(nullptr, nullptr, 1, &clDevice, true);
         commandQueue = std::make_unique<CommandQueue>(context.get(), device, nullptr, nullptr);
-        l0Kernel = std::make_unique<L0::ult::Mock<L0::KernelImp>>();
+        l0Kernel = std::make_unique<L0::ult::Mock<L0::KernelImp>>(device->getDevice().getGmmHelper());
         program = std::make_unique<Program>(context.get());
         std::map<uint32_t, ze_kernel_handle_t> kernelHandles{{0u, l0Kernel->toHandle()}};
         kernel = std::make_unique<Kernel>(std::move(kernelHandles), program.get());
@@ -213,7 +213,7 @@ TEST_F(EnqueueKernelExecutionTypeFixture, givenGlobalWorkSizeAboveUint32MaxNotDi
 struct EnqueueKernelEventFixture : public Test<LeoCaptureFixture> {
     void SetUp() override {
         Test<LeoCaptureFixture>::SetUp();
-        l0Kernel = std::make_unique<L0::ult::Mock<L0::KernelImp>>();
+        l0Kernel = std::make_unique<L0::ult::Mock<L0::KernelImp>>(device->getNEODevice()->getGmmHelper());
         program = std::make_unique<Program>(context);
         std::map<uint32_t, ze_kernel_handle_t> kernelHandles{{0u, l0Kernel->toHandle()}};
         kernel = std::make_unique<Kernel>(std::move(kernelHandles), program.get());
@@ -279,7 +279,7 @@ struct EnqueueNonUniformKernelFixture : public Test<LeoCaptureFixture> {
     void SetUp() override {
         debugManager.flags.LeoEnableNonUniformWorkGroups.set(leoEnableNonUniformWorkGroups);
         Test<LeoCaptureFixture>::SetUp();
-        l0Kernel = std::make_unique<L0::ult::Mock<L0::KernelImp>>();
+        l0Kernel = std::make_unique<L0::ult::Mock<L0::KernelImp>>(device->getNEODevice()->getGmmHelper());
         l0Kernel->privateState.groupSize[0] = enqueuedGroupSize[0];
         l0Kernel->privateState.groupSize[1] = enqueuedGroupSize[1];
         l0Kernel->privateState.groupSize[2] = enqueuedGroupSize[2];

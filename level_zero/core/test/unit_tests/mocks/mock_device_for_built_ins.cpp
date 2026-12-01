@@ -19,7 +19,7 @@ MockDeviceForBuiltinTests::MockModuleForBuiltinTests::MockModuleForBuiltinTests(
 ze_result_t MockDeviceForBuiltinTests::MockModuleForBuiltinTests::createKernel(const ze_kernel_desc_t *desc,
                                                                                ze_kernel_handle_t *kernelHandle) {
 
-    *kernelHandle = new Mock<KernelImp>();
+    *kernelHandle = new Mock<KernelImp>(device->getNEODevice()->getGmmHelper());
     return ZE_RESULT_SUCCESS;
 }
 

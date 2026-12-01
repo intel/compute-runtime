@@ -526,7 +526,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenZeCommandListAppendLaunchKernelWithAr
     GraphsCleanupGuard graphCleanup;
 
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     L0::ClosureExternalStorage storage;
 
@@ -566,7 +566,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenZeCommandListAppendLaunchKernelWithAr
     GraphsCleanupGuard graphCleanup;
 
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     L0::ClosureExternalStorage storage;
 
@@ -603,7 +603,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenAppendKernelWithParametersClosureWith
     GraphsCleanupGuard graphCleanup;
 
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     L0::ClosureExternalStorage storage;
     storage.graphNodeCreationEnabled = true;
@@ -657,7 +657,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenAppendKernelWithArgumentsClosureWithG
     GraphsCleanupGuard graphCleanup;
 
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     L0::ClosureExternalStorage storage;
     storage.graphNodeCreationEnabled = true;
@@ -712,7 +712,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenAppendKernelWithParametersClosureWith
     GraphsCleanupGuard graphCleanup;
 
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     L0::ClosureExternalStorage storage;
     storage.graphNodeCreationEnabled = true;
@@ -747,7 +747,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenAppendKernelWithArgumentsClosureWitho
     GraphsCleanupGuard graphCleanup;
 
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     L0::ClosureExternalStorage storage;
     storage.graphNodeCreationEnabled = true;
@@ -1076,9 +1076,9 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenCommandListInRecordStateThenCaptureCo
     ContextStubMock otherCtx;
     Mock<Event> event;
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
-    Mock<KernelImp> kernel2;
+    Mock<KernelImp> kernel2(device->getNEODevice()->getGmmHelper());
     kernel2.setModule(&module);
     ze_image_handle_t imgA = nullptr;
     ze_image_handle_t imgB = nullptr;
@@ -2218,9 +2218,9 @@ TEST_F(GraphTestInstantiationTest, WhenInstantiatingGraphThenBakeCommandsIntoCom
     MockGraphContextReturningSpecificCmdList otherCtx;
     Mock<Event> event;
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
-    Mock<KernelImp> kernel2;
+    Mock<KernelImp> kernel2(device->getNEODevice()->getGmmHelper());
     kernel2.setModule(&module);
     ze_image_handle_t imgA = nullptr;
     ze_image_handle_t imgB = nullptr;
@@ -2358,7 +2358,7 @@ TEST_F(GraphTestInstantiationTest, GivenInvalidAppendKernelArgumentWithParameter
 
     MockGraphContextReturningSpecificCmdList ctx;
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     ze_kernel_handle_t kernelHandle = kernel.toHandle();
 
@@ -2387,7 +2387,7 @@ TEST_F(GraphTestInstantiationTest, GivenFailingAppendKernelWithParametersWhenRec
 
     MockGraphContextReturningSpecificCmdList ctx;
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     ze_kernel_handle_t kernelHandle = kernel.toHandle();
 
@@ -2418,7 +2418,7 @@ TEST_F(GraphTestInstantiationTest, GivenNotMutableGraphWhenCapturingAppendKernel
 
     MockGraphContextReturningSpecificCmdList ctx;
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     ze_kernel_handle_t kernelHandle = kernel.toHandle();
 
@@ -2450,7 +2450,7 @@ TEST_F(GraphTestInstantiationTest, GivenNotMutableGraphWhenCapturingAppendKernel
 
     MockGraphContextReturningSpecificCmdList ctx;
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     ze_kernel_handle_t kernelHandle = kernel.toHandle();
 
@@ -2483,7 +2483,7 @@ TEST_F(GraphInstantiationValidation, GivenNotMutableGraphWhenForkingWithAppendKe
     Mock<Event> forkEvent;
     auto forkEventHandle = forkEvent.toHandle();
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
 
     ze_graph_node_handle_t nodeHandle = nullptr;
@@ -2523,7 +2523,7 @@ TEST_F(GraphInstantiationValidation, GivenNotMutableGraphWhenJoiningWithAppendKe
     Mock<Event> joinEvent;
     auto joinEventHandle = joinEvent.toHandle();
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
 
     ze_graph_node_handle_t nodeHandle = nullptr;
@@ -2566,7 +2566,7 @@ TEST_F(GraphInstantiationValidation, GivenMutableGraphWhenCapturingAppendKernelW
     Mock<Event> joinEvent;
     auto joinEventHandle = joinEvent.toHandle();
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
 
     ze_graph_node_handle_t nodeHandle = nullptr;
@@ -2612,7 +2612,7 @@ TEST_F(GraphInstantiationValidation, GivenMutableGraphWhenCapturingAppendKernels
     Mock<Event> joinEvent;
     auto joinEventHandle = joinEvent.toHandle();
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     ze_group_count_t groupCount = {1, 1, 1};
 
@@ -2659,7 +2659,7 @@ TEST_F(GraphInstantiationValidation, GivenFlatCaptureWhenCapturingAppendKernelsW
     MockGraphCmdListWithContext cmdlist{&ctx};
     cmdlist.device = this->device;
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
 
     ze_graph_node_handle_t nodeHandle = nullptr;
@@ -2688,7 +2688,7 @@ TEST_F(GraphTestInstantiationTest, GivenMutableGraphWhenCapturingAppendKernelWit
 
     MockGraphContextReturningSpecificCmdList ctx;
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     ze_kernel_handle_t kernelHandle = kernel.toHandle();
 
@@ -2720,7 +2720,7 @@ TEST_F(GraphTestInstantiationTest, GivenCapturedAppendKernelsWithGraphNodeDescri
 
     MockGraphContextReturningSpecificCmdList ctx;
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     kernel.setGlobalOffsetExp(1U, 2U, 3U);
     ze_kernel_handle_t kernelHandle = kernel.toHandle();
@@ -2777,7 +2777,7 @@ TEST_F(GraphTestInstantiationTest, GivenMutableGraphWhenCapturingAppendKernelWit
 
     MockGraphContextReturningSpecificCmdList ctx;
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     ze_kernel_handle_t kernelHandle = kernel.toHandle();
 
@@ -2804,7 +2804,7 @@ TEST_F(GraphTestInstantiationTest, GivenMutableGraphAndGraphNodeDescriptorWithFl
 
     MockGraphContextReturningSpecificCmdList ctx;
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     ze_kernel_handle_t kernelHandle = kernel.toHandle();
 
@@ -2835,7 +2835,7 @@ TEST_F(GraphTestInstantiationTest, GivenMutableGraphAndDeviceWithoutMutableGraph
 
     MockGraphContextReturningSpecificCmdList ctx;
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     ze_kernel_handle_t kernelHandle = kernel.toHandle();
 
@@ -2866,7 +2866,7 @@ TEST_F(GraphTestInstantiationTest, GivenMutableGraphAndDeviceSupportingOnlyKerne
 
     MockGraphContextReturningSpecificCmdList ctx;
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     ze_kernel_handle_t kernelHandle = kernel.toHandle();
 
@@ -2897,7 +2897,7 @@ TEST_F(GraphTestInstantiationTest, GivenMutableGraphAndDeviceWithMutableGraphCap
 
     MockGraphContextReturningSpecificCmdList ctx;
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     ze_kernel_handle_t kernelHandle = kernel.toHandle();
 
@@ -2935,7 +2935,7 @@ TEST_F(GraphTestInstantiationTest, GivenMutableGraphWhenCapturingAppendKernelsWi
 
     MockGraphContextReturningSpecificCmdList ctx;
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     ze_kernel_handle_t kernelHandle = kernel.toHandle();
 
@@ -3304,7 +3304,7 @@ TEST_F(GraphTestInstantiationTest, givenInOrderCmdListAndRegularCbEventWhenInsta
     ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListBeginCaptureIntoGraphExp(commandListHandle, graphHandle, nullptr));
 
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = &module;
     ze_kernel_handle_t kernelHandle = kernel.toHandle();
     ze_group_count_t groupCount = {1, 1, 1};
@@ -3344,7 +3344,7 @@ TEST_F(GraphTestInstantiationTest, givenImmediateOnlyCbEventRecordedIntoGraphWhe
     ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListBeginCaptureIntoGraphExp(commandListHandle, graphHandle, nullptr));
 
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = &module;
     ze_kernel_handle_t kernelHandle = kernel.toHandle();
     ze_group_count_t groupCount = {1, 1, 1};
@@ -3376,7 +3376,7 @@ struct GraphInternalEventFixture : public GraphFixture {
         inOrderCmdList->setOrdinal(0);
 
         module = std::make_unique<Mock<Module>>(device, nullptr);
-        kernel = std::make_unique<Mock<KernelImp>>();
+        kernel = std::make_unique<Mock<KernelImp>>(device->getNEODevice()->getGmmHelper());
         kernel->module = module.get();
     }
 
@@ -3726,7 +3726,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, GraphInstantiation, GivenMutableGraphWithGraphNodes
     cmdlist.device = this->device;
     auto cmdListHandle = cmdlist.toHandle();
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.setModule(&module);
     ze_group_count_t groupCount = {1, 1, 1};
 
@@ -4783,7 +4783,7 @@ TEST_F(GraphTestInstantiationTest, givenInOrderCmdListAndExternalCbEventWhenInst
     ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListBeginCaptureIntoGraphExp(commandListHandle, graphHandle, nullptr));
 
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = &module;
     ze_kernel_handle_t kernelHandle = kernel.toHandle();
     ze_group_count_t groupCount = {1, 1, 1};
@@ -4835,7 +4835,7 @@ TEST_F(GraphTestInstantiationTest,
     ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListBeginCaptureIntoGraphExp(commandListHandle, graphHandle, nullptr));
 
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = &module;
     ze_kernel_handle_t kernelHandle = kernel.toHandle();
     ze_group_count_t groupCount = {1, 1, 1};
@@ -4945,7 +4945,7 @@ TEST_F(GraphTestInstantiationTest, givenInOrderCmdListAndExternalCbEventWhenExec
     ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListBeginCaptureIntoGraphExp(commandListHandle, graphHandle, nullptr));
 
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = &module;
     ze_kernel_handle_t kernelHandle = kernel.toHandle();
     ze_group_count_t groupCount = {1, 1, 1};
@@ -5042,7 +5042,7 @@ TEST_F(GraphTestInstantiationTest,
     ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListBeginCaptureIntoGraphExp(commandListHandle, graphHandle, nullptr));
 
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = &module;
     ze_kernel_handle_t kernelHandle = kernel.toHandle();
     ze_group_count_t groupCount = {1, 1, 1};
@@ -5122,7 +5122,7 @@ TEST_F(GraphTestInstantiationTest,
     ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListBeginCaptureIntoGraphExp(commandListHandle, graphHandle, nullptr));
 
     Mock<Module> module(this->device, nullptr);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = &module;
     ze_kernel_handle_t kernelHandle = kernel.toHandle();
     ze_group_count_t groupCount = {1, 1, 1};

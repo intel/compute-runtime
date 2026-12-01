@@ -2882,7 +2882,7 @@ HWTEST_F(CommandListCreate, givenPrivatePerDispatchDisabledWhenAllocatingPrivate
     auto commandList = std::make_unique<MockCommandListCoreFamilyIfPrivateNeeded<FamilyType::gfxCoreFamily, MockCommandListCoreFamily<FamilyType::gfxCoreFamily>>>();
     commandList->allocateOrReuseKernelPrivateMemoryIfNeededCallBase = true;
     Mock<Module> mockModule(this->device, nullptr);
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     mockKernel.module = &mockModule;
     mockModule.allocatePrivateMemoryPerDispatch = false;
     commandList->allocateOrReuseKernelPrivateMemoryIfNeeded(&mockKernel, 0x1000);
@@ -2893,7 +2893,7 @@ HWTEST_F(CommandListCreate, givenPrivatePerDispatchEnabledWhenAllocatingPrivateM
     auto commandList = std::make_unique<MockCommandListCoreFamilyIfPrivateNeeded<FamilyType::gfxCoreFamily, MockCommandListCoreFamily<FamilyType::gfxCoreFamily>>>();
     commandList->allocateOrReuseKernelPrivateMemoryIfNeededCallBase = true;
     Mock<Module> mockModule(this->device, nullptr);
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     mockKernel.module = &mockModule;
     mockModule.allocatePrivateMemoryPerDispatch = true;
     commandList->allocateOrReuseKernelPrivateMemoryIfNeeded(&mockKernel, 0x1000);
@@ -2904,7 +2904,7 @@ HWTEST_F(CommandListCreate, givenPrivatePerDispatchEnabledWhenAllocatingPrivateM
     auto commandList = std::make_unique<MockCommandListCoreFamilyIfPrivateNeeded<FamilyType::gfxCoreFamily, MockCommandListCoreFamily<FamilyType::gfxCoreFamily>>>();
     commandList->allocateOrReuseKernelPrivateMemoryIfNeededCallBase = true;
     Mock<Module> mockModule(this->device, nullptr);
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     mockKernel.module = &mockModule;
     mockModule.allocatePrivateMemoryPerDispatch = true;
     commandList->allocateOrReuseKernelPrivateMemoryIfNeeded(&mockKernel, 0x1000);
@@ -2915,7 +2915,7 @@ HWTEST_F(CommandListCreate, givenImmediateListAndPrivatePerDispatchDisabledWhenA
     auto commandList = std::make_unique<MockCommandListCoreFamilyIfPrivateNeeded<FamilyType::gfxCoreFamily, MockCommandListImmediateHw<FamilyType::gfxCoreFamily>>>();
     commandList->allocateOrReuseKernelPrivateMemoryIfNeededCallBase = true;
     Mock<Module> mockModule(this->device, nullptr);
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     mockKernel.module = &mockModule;
     mockModule.allocatePrivateMemoryPerDispatch = false;
     commandList->allocateOrReuseKernelPrivateMemoryIfNeeded(&mockKernel, 0x1000);
@@ -2933,7 +2933,7 @@ HWTEST_F(CommandListCreate, givenImmediateListAndPrivatePerDispatchEnabledWhenAl
     commandList->allocateOrReuseKernelPrivateMemoryIfNeededCallBase = true;
 
     Mock<Module> mockModule(this->device, nullptr);
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     mockKernel.module = &mockModule;
     mockModule.allocatePrivateMemoryPerDispatch = true;
     commandList->allocateOrReuseKernelPrivateMemoryIfNeeded(&mockKernel, 0x1000);
@@ -2951,7 +2951,7 @@ HWTEST_F(CommandListCreate, givenImmediateListAndPrivatePerDispatchEnabledWhenAl
     commandList->cmdQImmediate = queue.get();
 
     Mock<Module> mockModule(this->device, nullptr);
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     mockKernel.module = &mockModule;
     mockModule.allocatePrivateMemoryPerDispatch = true;
     commandList->allocateOrReuseKernelPrivateMemoryIfNeeded(&mockKernel, 0x1000);
@@ -2965,7 +2965,7 @@ HWTEST_F(CommandListCreate, givenCmdListWhenAllocateOrReuseCalledForSizeThatIsSt
     uint32_t sizePerHwThread = 0x1000;
     auto mockMem = std::make_unique<uint8_t[]>(0x1000);
     Mock<Module> mockModule(this->device, nullptr);
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     const_cast<uint32_t &>(mockKernel.sharedState->kernelImmData->getDescriptor().kernelAttributes.perHwThreadPrivateMemorySize) = 0x1000;
     mockKernel.module = &mockModule;
     MockGraphicsAllocation mockGA(mockMem.get(), 2 * sizePerHwThread * this->neoDevice->getDeviceInfo().computeUnitsUsedForScratch);
@@ -2983,7 +2983,7 @@ HWTEST_F(CommandListCreate, givenNewSizeDifferentThanSizesInMapWhenAllocatingPri
     uint32_t sizePerHwThread = 0x1000;
     auto mockMem = std::make_unique<uint8_t[]>(0x1000);
     Mock<Module> mockModule(this->device, nullptr);
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     const_cast<uint32_t &>(mockKernel.sharedState->kernelImmData->getDescriptor().kernelAttributes.perHwThreadPrivateMemorySize) = sizePerHwThread;
     mockKernel.module = &mockModule;
     MockGraphicsAllocation mockGA(mockMem.get(), sizePerHwThread * this->neoDevice->getDeviceInfo().computeUnitsUsedForScratch / 2);
@@ -3002,7 +3002,7 @@ HWTEST_F(CommandListCreate, givenNewSizeDifferentThanSizesInMapWhenAllocatingPri
     uint32_t sizePerHwThread = 0x1000;
     auto mockMem = std::make_unique<uint8_t[]>(0x1000);
     Mock<Module> mockModule(this->device, nullptr);
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     const_cast<uint32_t &>(mockKernel.sharedState->kernelImmData->getDescriptor().kernelAttributes.perHwThreadPrivateMemorySize) = sizePerHwThread;
     mockKernel.module = &mockModule;
     MockGraphicsAllocation mockGA(mockMem.get(), sizePerHwThread * this->neoDevice->getDeviceInfo().computeUnitsUsedForScratch / 2);
@@ -3031,7 +3031,7 @@ HWTEST_F(CommandListCreate, givenAllocationFoundInReuseContainerWhenAllocatingPr
     uint32_t sizePerHwThread = 0x1000;
     auto mockMem = std::make_unique<uint8_t[]>(0x1000);
     Mock<Module> mockModule(this->device, nullptr);
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     const_cast<uint32_t &>(mockKernel.sharedState->kernelImmData->getDescriptor().kernelAttributes.perHwThreadPrivateMemorySize) = sizePerHwThread;
     mockKernel.module = &mockModule;
     MockGraphicsAllocation mockGA(mockMem.get(), 2 * sizePerHwThread * this->neoDevice->getDeviceInfo().computeUnitsUsedForScratch);
@@ -3054,7 +3054,7 @@ HWTEST_F(CommandListCreate, givenReusedPrivateAllocationWhenResidencyContainerWa
     uint32_t sizePerHwThread = 0x1000;
     auto mockMem = std::make_unique<uint8_t[]>(0x1000);
     Mock<Module> mockModule(this->device, nullptr);
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     const_cast<uint32_t &>(mockKernel.sharedState->kernelImmData->getDescriptor().kernelAttributes.perHwThreadPrivateMemorySize) = sizePerHwThread;
     mockKernel.module = &mockModule;
     MockGraphicsAllocation mockGA(mockMem.get(), 2 * sizePerHwThread * this->neoDevice->getDeviceInfo().computeUnitsUsedForScratch);
@@ -3082,7 +3082,7 @@ HWTEST_F(CommandListCreate, givenReusedPrivateAllocationWhenAllocatingPrivateMem
     uint32_t sizePerHwThread = 0x1000;
     auto mockMem = std::make_unique<uint8_t[]>(0x1000);
     Mock<Module> mockModule(this->device, nullptr);
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     const_cast<uint32_t &>(mockKernel.sharedState->kernelImmData->getDescriptor().kernelAttributes.perHwThreadPrivateMemorySize) = sizePerHwThread;
     mockKernel.module = &mockModule;
     MockGraphicsAllocation mockGA(mockMem.get(), 2 * sizePerHwThread * this->neoDevice->getDeviceInfo().computeUnitsUsedForScratch);
@@ -3112,7 +3112,7 @@ HWTEST_F(CommandListCreate, givenImmediateCmdListWhenPrivateAllocationIsReusedAf
     auto mockMem = std::make_unique<uint8_t[]>(0x1000);
     Mock<Module> mockModule(this->device, nullptr);
     mockModule.allocatePrivateMemoryPerDispatch = true;
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     const_cast<uint32_t &>(mockKernel.sharedState->kernelImmData->getDescriptor().kernelAttributes.perHwThreadPrivateMemorySize) = sizePerHwThread;
     mockKernel.module = &mockModule;
 
@@ -3144,7 +3144,7 @@ HWTEST_F(CommandListCreate, givenPrivatePerDispatchEnabledAndPrivateSurfaceAlloc
     uint32_t sizePerHwThread = 0x1000;
     Mock<Module> mockModule(this->device, nullptr);
     mockModule.allocatePrivateMemoryPerDispatch = true;
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     const_cast<uint32_t &>(mockKernel.sharedState->kernelImmData->getDescriptor().kernelAttributes.perHwThreadPrivateMemorySize) = sizePerHwThread;
     mockKernel.module = &mockModule;
 
@@ -3175,7 +3175,7 @@ HWTEST_F(CommandListCreate, givenImmediateListAndPrivatePerDispatchEnabledAndPri
     uint32_t sizePerHwThread = 0x1000;
     Mock<Module> mockModule(this->device, nullptr);
     mockModule.allocatePrivateMemoryPerDispatch = true;
-    Mock<KernelImp> mockKernel;
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     const_cast<uint32_t &>(mockKernel.sharedState->kernelImmData->getDescriptor().kernelAttributes.perHwThreadPrivateMemorySize) = sizePerHwThread;
     mockKernel.module = &mockModule;
 

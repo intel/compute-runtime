@@ -460,7 +460,7 @@ GEN12LPTEST_F(CommandListGen12LpStateComputeModeTrackingTest,
 }
 
 HWTEST2_F(CommandListCreateGen12Lp, givenKernelUsingSyncBufferWhenAppendingNonCooperativeLaunchThenSuccessIsReturnedAndSyncBufferIsNotCreated, IsGen12LP) {
-    Mock<::L0::KernelImp> kernel;
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     auto pMockModule = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
     kernel.module = pMockModule.get();
     kernel.immutableData.kernelDescriptor->kernelAttributes.flags.usesSyncBuffer = true;

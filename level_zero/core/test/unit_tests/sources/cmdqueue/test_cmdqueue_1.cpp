@@ -88,8 +88,8 @@ TEST_F(CommandQueueCreate, whenSynchronizeByPollingTaskCountThenCallsPrintOutput
                                                           false,
                                                           returnValue));
 
-    std::shared_ptr<Mock<KernelImp>> kernel1{new Mock<KernelImp>{}};
-    std::shared_ptr<Mock<KernelImp>> kernel2{new Mock<KernelImp>{}};
+    auto kernel1 = std::make_shared<Mock<KernelImp>>(device->getNEODevice()->getGmmHelper());
+    auto kernel2 = std::make_shared<Mock<KernelImp>>(device->getNEODevice()->getGmmHelper());
 
     commandQueue->printfKernelContainer.push_back(std::weak_ptr<Kernel>{kernel1});
     commandQueue->printfKernelContainer.push_back(std::weak_ptr<Kernel>{kernel2});
@@ -114,7 +114,7 @@ HWTEST_F(CommandQueueCreate, givenPrintfKernelAndDetectedHangWhenSynchronizingBy
                                                           false,
                                                           returnValue));
 
-    std::shared_ptr<Mock<KernelImp>> kernel{new Mock<KernelImp>{}};
+    auto kernel = std::make_shared<Mock<KernelImp>>(device->getNEODevice()->getGmmHelper());
     TaskCountType currentTaskCount = 33u;
     auto &csr = neoDevice->getUltCommandStreamReceiver<FamilyType>();
     csr.callBaseWaitForCompletionWithTimeout = false;
@@ -146,7 +146,7 @@ HWTEST_F(CommandQueueCreate, givenPrintfKernelAndDetectedHangWhenSynchronizingTh
                                                           false,
                                                           returnValue));
 
-    std::shared_ptr<Mock<KernelImp>> kernel{new Mock<KernelImp>{}};
+    auto kernel = std::make_shared<Mock<KernelImp>>(device->getNEODevice()->getGmmHelper());
     TaskCountType currentTaskCount = 33u;
     auto &csr = neoDevice->getUltCommandStreamReceiver<FamilyType>();
     csr.latestWaitForCompletionWithTimeoutTaskCount = currentTaskCount;
@@ -347,7 +347,7 @@ HWTEST_F(CommandQueueCreate, given100CmdListsWhenExecutingThenCommandStreamIsNot
     ASSERT_NE(nullptr, commandQueue);
 
     Mock<Module> module(device, nullptr, ModuleType::user);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = &module;
     kernel.immutableData.device = device;
 
@@ -391,7 +391,7 @@ HWTEST_F(CommandQueueCreate, givenOutOfHostMemoryErrorFromSubmitBatchBufferWhenE
     commandQueue->submitBatchBufferReturnValue = NEO::SubmissionStatus::outOfHostMemory;
 
     Mock<Module> module(device, nullptr, ModuleType::user);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = &module;
     kernel.immutableData.device = device;
 
@@ -418,7 +418,7 @@ HWTEST_F(CommandQueueCreate, givenGpuHangInReservingLinearStreamWhenExecutingCom
     commandQueue->reserveLinearStreamSizeReturnValue = NEO::WaitStatus::gpuHang;
 
     Mock<Module> module(device, nullptr, ModuleType::user);
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = &module;
     kernel.immutableData.device = device;
 

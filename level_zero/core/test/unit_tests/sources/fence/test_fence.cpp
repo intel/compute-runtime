@@ -428,7 +428,7 @@ HWTEST_F(FenceTest, givenPrintfKernelWhenSynchronizingFenceThenPrintPrintfOutput
                                                           false,
                                                           false,
                                                           returnValue));
-    std::shared_ptr<Mock<KernelImp>> kernel{new Mock<KernelImp>{}};
+    auto kernel = std::make_shared<Mock<KernelImp>>(neoDevice->getGmmHelper());
     TaskCountType currentTaskCount = 33u;
     auto &csr = neoDevice->getUltCommandStreamReceiver<FamilyType>();
     csr.returnWaitForCompletionWithTimeout = WaitStatus::ready;
@@ -470,7 +470,7 @@ HWTEST_F(FenceTest, givenPrintfKernelAndDetectedHangWhenSynchronizingFenceThenPr
                                                           false,
                                                           returnValue));
 
-    std::shared_ptr<Mock<KernelImp>> kernel{new Mock<KernelImp>{}};
+    auto kernel = std::make_shared<Mock<KernelImp>>(neoDevice->getGmmHelper());
     TaskCountType currentTaskCount = 33u;
     auto &csr = neoDevice->getUltCommandStreamReceiver<FamilyType>();
     csr.latestWaitForCompletionWithTimeoutTaskCount = currentTaskCount;
@@ -506,7 +506,7 @@ HWTEST_F(FenceTest, givenPrintfKernelNotCompletedWhenSynchronizingFenceWithZeroT
                                                           false,
                                                           false,
                                                           returnValue));
-    std::shared_ptr<Mock<KernelImp>> kernel{new Mock<KernelImp>{}};
+    auto kernel = std::make_shared<Mock<KernelImp>>(neoDevice->getGmmHelper());
     TaskCountType currentTaskCount = 33u;
     auto &csr = neoDevice->getUltCommandStreamReceiver<FamilyType>();
     csr.returnWaitForCompletionWithTimeout = WaitStatus::ready;

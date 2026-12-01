@@ -42,7 +42,7 @@ uint32_t KernelImpSuggestMaxCooperativeGroupCountFixture::getMaxWorkGroupCount()
     kernelInfo.kernelDescriptor->kernelAttributes.slmInlineSize = usedSlm;
     kernelInfo.kernelDescriptor->kernelAttributes.barrierCount = usesBarriers;
 
-    Mock<KernelImp> kernel;
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.sharedState->kernelImmData = &kernelInfo;
     auto module = std::make_unique<ModuleImp>(device, nullptr, ModuleType::user);
     kernel.module = module.get();
