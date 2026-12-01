@@ -226,7 +226,11 @@ uint32_t ProductHelperHw<gfxProduct>::getDeviceMemoryMaxClkRate(const HardwareIn
 
 template <PRODUCT_FAMILY gfxProduct>
 uint64_t ProductHelperHw<gfxProduct>::getDeviceMemoryMaxBandWidthInBytesPerSecond(const HardwareInfo &hwInfo, const OSInterface *osIface, uint32_t subDeviceIndex) const {
-    return 0;
+    if (osIface == nullptr) {
+        return 0u;
+    }
+    constexpr uint64_t bytesPerSecondInMbps = 1'000'000u / 8u;
+    return osIface->getDriverModel()->getDeviceMemoryMaxBandwidthInMbps(subDeviceIndex) * bytesPerSecondInMbps;
 }
 
 template <PRODUCT_FAMILY gfxProduct>

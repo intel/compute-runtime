@@ -296,6 +296,7 @@ using IsNotPvcOrDg2 = IsNotWithinProducts<IGFX_DG2, IGFX_PVC>;
 
 using IsBmgOrCri = IsAnyProducts<IGFX_BMG, IGFX_CRI>;
 using IsNotBmgOrCri = IsNoneProducts<IGFX_BMG, IGFX_CRI>;
+using IsNotPvcOrBmg = IsNoneProducts<IGFX_PVC, IGFX_BMG>;
 
 using IsNotDg2BmgOrCri = IsNoneProducts<IGFX_DG2, IGFX_BMG, IGFX_CRI>;
 

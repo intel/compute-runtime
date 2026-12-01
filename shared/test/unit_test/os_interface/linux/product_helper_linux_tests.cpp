@@ -379,6 +379,31 @@ HWTEST2_F(ProductHelperTestLinux, givenSuccessfulDrmQueryWhenGettingDeviceMemory
     EXPECT_EQ(800u, productHelper->getDeviceMemoryMaxClkRate(pInHwInfo, osInterface, 0));
 }
 
+HWTEST2_F(ProductHelperTestLinux, givenNullOsInterfaceWhenGettingDeviceMemoryMaxBandWidthInBytesPerSecondThenZeroIsReturned, IsNotPvcOrBmg) {
+    EXPECT_EQ(0u, productHelper->getDeviceMemoryMaxBandWidthInBytesPerSecond(pInHwInfo, nullptr, 0));
+}
+
+HWTEST2_F(ProductHelperTestLinux, givenDriverModelWithoutMemoryBandwidthSupportWhenGettingDeviceMemoryMaxBandWidthInBytesPerSecondThenZeroIsReturned, IsNotPvcOrBmg) {
+    drm = nullptr;
+    osInterface->setDriverModel(std::make_unique<MockDriverModel>());
+
+    EXPECT_EQ(0u, productHelper->getDeviceMemoryMaxBandWidthInBytesPerSecond(pInHwInfo, osInterface, 0));
+}
+
+HWTEST2_F(ProductHelperTestLinux, givenFailingDrmQueryWhenGettingDeviceMemoryMaxBandWidthInBytesPerSecondThenZeroIsReturned, IsNotPvcOrBmg) {
+    drm->useBaseGetDeviceMemoryMaxBandwidthInMbps = false;
+    drm->storedGetDeviceMemoryMaxBandwidthInMbpsStatus = false;
+
+    EXPECT_EQ(0u, productHelper->getDeviceMemoryMaxBandWidthInBytesPerSecond(pInHwInfo, osInterface, 0));
+}
+
+HWTEST2_F(ProductHelperTestLinux, givenSuccessfulDrmQueryWhenGettingDeviceMemoryMaxBandWidthInBytesPerSecondThenValueReportedByDrmIsConvertedToBytesPerSecond, IsNotPvcOrBmg) {
+    drm->useBaseGetDeviceMemoryMaxBandwidthInMbps = false;
+    drm->storedGetDeviceMemoryMaxBandwidthInMbpsStatus = true;
+
+    EXPECT_EQ(100000000u, productHelper->getDeviceMemoryMaxBandWidthInBytesPerSecond(pInHwInfo, osInterface, 0));
+}
+
 HWTEST2_F(ProductHelperTestLinux, givenProductHelperBeforeXe2WhenOverrideDirectSubmissionTimeoutsThenTimeoutsAreNotChanged, IsAtMostXeCore) {
     uint64_t timeoutUs{5000};
     productHelper->overrideDirectSubmissionTimeouts(timeoutUs);

@@ -132,6 +132,21 @@ TEST_F(WddmTests, whenCheckedIfDebugAttachAvailableThenReturnsFalse) {
     EXPECT_FALSE(wddm->isDebugAttachAvailable());
 }
 
+TEST_F(WddmTests, whenGettingDeviceMemoryPhysicalSizeThenZeroIsReturned) {
+    init();
+    EXPECT_EQ(0u, wddm->getDeviceMemoryPhysicalSizeInBytes(0));
+}
+
+TEST_F(WddmTests, whenGettingDeviceMemoryMaxClockRateThenZeroIsReturned) {
+    init();
+    EXPECT_EQ(0u, wddm->getDeviceMemoryMaxClockRateInMhz(0));
+}
+
+TEST_F(WddmTests, whenGettingDeviceMemoryMaxBandwidthThenZeroIsReturned) {
+    init();
+    EXPECT_EQ(0u, wddm->getDeviceMemoryMaxBandwidthInMbps(0));
+}
+
 TEST_F(WddmTests, whenCreatingContextWithPowerHintSuccessIsReturned) {
     init();
     auto newContext = osContext.get();
