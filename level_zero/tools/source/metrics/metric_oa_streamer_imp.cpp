@@ -215,24 +215,18 @@ uint32_t OaMetricStreamerImp::getNotifyEveryNReports(const uint32_t oaBufferSize
                : 0;
 }
 
-Event::State OaMetricStreamerImp::getNotificationState() {
-
-    if (metricStreamers.size() > 0) {
+bool OaMetricStreamerImp::isNotificationReady() {
+    if (!metricStreamers.empty()) {
         for (auto metricStreamer : metricStreamers) {
-            // Return Signalled if report is available on any subdevice.
-            if (MetricStreamer::fromHandle(metricStreamer)->getNotificationState() == Event::State::STATE_SIGNALED) {
-                return Event::State::STATE_SIGNALED;
+            if (MetricStreamer::fromHandle(metricStreamer)->isNotificationReady()) {
+                return true;
             }
         }
-        return Event::State::STATE_INITIAL;
+        return false;
     }
 
     auto metricGroup = static_cast<OaMetricGroupImp *>(MetricGroup::fromHandle(hMetricGroup));
-    bool reportsReady = metricGroup->waitForReports(0) == ZE_RESULT_SUCCESS;
-
-    return reportsReady
-               ? Event::State::STATE_SIGNALED
-               : Event::State::STATE_INITIAL;
+    return metricGroup->waitForReports(0) == ZE_RESULT_SUCCESS;
 }
 
 std::vector<zet_metric_streamer_handle_t> &OaMetricStreamerImp::getMetricStreamers() {

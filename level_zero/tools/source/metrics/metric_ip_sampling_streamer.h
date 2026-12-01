@@ -29,7 +29,7 @@ struct IpSamplingMetricStreamerImp : public IpSamplingMetricStreamerBase {
     ~IpSamplingMetricStreamerImp() override {};
     ze_result_t readData(uint32_t maxReportCount, size_t *pRawDataSize, uint8_t *pRawData) override;
     ze_result_t close() override;
-    Event::State getNotificationState() override;
+    bool isNotificationReady() override;
     uint32_t getMaxSupportedReportCount();
 
   protected:
@@ -42,7 +42,7 @@ struct MultiDeviceIpSamplingMetricStreamerImp : public IpSamplingMetricStreamerB
     ~MultiDeviceIpSamplingMetricStreamerImp() override = default;
     ze_result_t readData(uint32_t maxReportCount, size_t *pRawDataSize, uint8_t *pRawData) override;
     ze_result_t close() override;
-    Event::State getNotificationState() override;
+    bool isNotificationReady() override;
 
   protected:
     std::vector<IpSamplingMetricStreamerImp *> subDeviceStreamers = {};

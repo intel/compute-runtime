@@ -6,19 +6,25 @@
  */
 
 #pragma once
+#include "shared/source/helpers/debug_helpers.h"
 #include "shared/source/helpers/preprocessor.h"
 
-#include "level_zero/core/source/event/event.h"
 #include "level_zero/core/source/helpers/api_handle_helper.h"
 #include "level_zero/tools/source/metrics/os_interface_metric.h"
 #include "level_zero/zet_intel_gpu_metric.h"
 
 #include <cstring>
 #include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace L0 {
 struct Device;
+struct Event;
 } // namespace L0
 
 struct _zet_metric_group_handle_t : BaseHandle {};
@@ -368,7 +374,7 @@ struct MetricGroupImp : public MetricGroup {
 };
 
 struct MetricCollectorEventNotify {
-    virtual Event::State getNotificationState() = 0;
+    virtual bool isNotificationReady() = 0;
     void attachEvent(ze_event_handle_t hNotificationEvent);
     void detachEvent();
 

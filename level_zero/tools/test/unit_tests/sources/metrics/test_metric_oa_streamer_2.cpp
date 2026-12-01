@@ -299,7 +299,7 @@ TEST_F(MetricStreamerMultiDeviceTest, givenValidArgumentsAndCloseIoStreamFailsWh
     cleanup(metricDeviceHandle, streamerHandle);
 }
 
-TEST_F(MetricStreamerMultiDeviceTest, givenValidArgumentsWhenZetMetricStreamerOpenIsCalledThenVerifyEventQueryStatusIsSuccess) {
+TEST_F(MetricStreamerMultiDeviceTest, givenOaStreamerWithNotificationEventWhenQueryingStatusThenStatusReflectsReportReadiness) {
 
     zet_device_handle_t metricDeviceHandle = devices[0]->toHandle();
 
@@ -357,6 +357,10 @@ TEST_F(MetricStreamerMultiDeviceTest, givenValidArgumentsWhenZetMetricStreamerOp
     EXPECT_EQ(zetMetricStreamerOpen(context->toHandle(), metricDeviceHandle, metricGroupHandle, &streamerDesc, eventHandle, &streamerHandle), ZE_RESULT_SUCCESS);
     EXPECT_NE(streamerHandle, nullptr);
 
+    oaConcurrentGroup.concurrentGroup.WaitForReportsResult = MetricsDiscovery::TCompletionCode::CC_WAIT_TIMEOUT;
+    EXPECT_EQ(zeEventQueryStatus(eventHandle), ZE_RESULT_NOT_READY);
+
+    oaConcurrentGroup.concurrentGroup.WaitForReportsResult = MetricsDiscovery::TCompletionCode::CC_OK;
     EXPECT_EQ(zeEventQueryStatus(eventHandle), ZE_RESULT_SUCCESS);
 
     EXPECT_EQ(zetMetricStreamerClose(streamerHandle), ZE_RESULT_SUCCESS);

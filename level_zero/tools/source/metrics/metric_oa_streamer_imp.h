@@ -9,8 +9,6 @@
 
 #include "level_zero/tools/source/metrics/metric.h"
 
-struct Event;
-
 namespace L0 {
 
 struct OaMetricStreamerImp : MetricStreamer {
@@ -21,7 +19,7 @@ struct OaMetricStreamerImp : MetricStreamer {
 
     ze_result_t initialize(ze_device_handle_t hDevice, zet_metric_group_handle_t hMetricGroup);
     ze_result_t updateStreamerDescriptionAndStartMeasurements(zet_metric_streamer_desc_t &desc, const bool isNotificationEnabled);
-    Event::State getNotificationState() override;
+    bool isNotificationReady() override;
 
     ze_result_t appendStreamerMarker(CommandList &commandList, uint32_t value) override;
     std::vector<zet_metric_streamer_handle_t> &getMetricStreamers();

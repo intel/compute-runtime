@@ -3542,15 +3542,11 @@ HWTEST_F(EventSynchronizeTest, GivenGpuHangReportedByKmdWaitWhenSynchronizingEve
 
 namespace {
 struct MockMetricNotification : public MetricCollectorEventNotify {
-    Event::State state = Event::STATE_INITIAL;
-    uint32_t getNotificationStateCalled = 0u;
+    uint32_t isNotificationReadyCalled = 0u;
     uint32_t signalAtCall = 0u;
-    Event::State getNotificationState() override {
-        getNotificationStateCalled++;
-        if (signalAtCall != 0u && getNotificationStateCalled >= signalAtCall) {
-            state = Event::STATE_SIGNALED;
-        }
-        return state;
+    bool isNotificationReady() override {
+        isNotificationReadyCalled++;
+        return signalAtCall != 0u && isNotificationReadyCalled >= signalAtCall;
     }
 };
 } // namespace
@@ -3586,7 +3582,7 @@ HWTEST_F(EventSynchronizeTest, GivenDrmAndKmdWaitStrategyWhenSynchronizingMetric
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
     EXPECT_EQ(0u, csr.waitUserFenceParams.callCount);
     EXPECT_EQ(0u, csr.waitUserFenceParams.callCountWithOperation);
-    EXPECT_NE(0u, metricNotification.getNotificationStateCalled);
+    EXPECT_GE(metricNotification.isNotificationReadyCalled, metricNotification.signalAtCall);
 }
 
 HWTEST_F(EventSynchronizeTest, GivenDrmAndKmdWaitStrategyAndSignalAllPacketsWhenRemainingPacketWaitReturnsNotReadyThenHostSynchronizeFallsBackToPolling) {

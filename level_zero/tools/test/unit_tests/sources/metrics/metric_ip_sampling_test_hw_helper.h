@@ -14,6 +14,7 @@
 
 #include "neo_igfxfmid.h"
 
+#include <array>
 #include <memory>
 #include <stdexcept>
 #include <vector>

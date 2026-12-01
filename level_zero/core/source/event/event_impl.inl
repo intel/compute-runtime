@@ -738,7 +738,7 @@ bool EventImp<TagSizeT>::handlePreQueryStatusOperationsAndCheckCompletion() {
     }
 
     if (metricNotification != nullptr && eventPoolAllocation) {
-        hostEventSetValue(metricNotification->getNotificationState());
+        hostEventSetValue(metricNotification->isNotificationReady() ? Event::STATE_SIGNALED : Event::STATE_INITIAL);
     }
 
     if (this->tbxMode) {
