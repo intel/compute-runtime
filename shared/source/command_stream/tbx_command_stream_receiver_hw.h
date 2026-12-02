@@ -38,6 +38,7 @@ class TbxCommandStreamReceiverHw : public CommandStreamReceiverSimulatedHw<GfxFa
     }
 
     bool isAllocTbxFaultable(GraphicsAllocation *gfxAlloc);
+    static bool isNonSvmHostPtrAllocation(const GraphicsAllocation &gfxAllocation);
     bool isAllocationModifiedByHost(GraphicsAllocation &gfxAllocation);
     bool shareAllocationMemoryWithSimulator(GraphicsAllocation &gfxAllocation);
     void writeAllocationWithAubManager(GraphicsAllocation &gfxAllocation, bool isChunkCopy, uint64_t gpuVaChunkOffset, size_t chunkSize);

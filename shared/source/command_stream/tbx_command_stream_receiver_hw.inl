@@ -101,7 +101,8 @@ bool TbxCommandStreamReceiverHw<GfxFamily>::shareAllocationMemoryWithSimulator(G
         return true;
     }
     const bool isLocalMemory = gfxAllocation.isAllocatedInLocalMemoryPool();
-    if (gfxAllocation.isSimulationMemorySharingAttempted() || gfxAllocation.getDriverAllocatedCpuPtr() == nullptr || gfxAllocation.isCompressionEnabled() ||
+    const bool isUserHostMemory = isNonSvmHostPtrAllocation(gfxAllocation);
+    if (gfxAllocation.isSimulationMemorySharingAttempted() || (gfxAllocation.getDriverAllocatedCpuPtr() == nullptr && !isUserHostMemory) || gfxAllocation.isCompressionEnabled() ||
         (isLocalMemory && !this->isWrittenWithAubManager(gfxAllocation)) || isAllocTbxFaultable(&gfxAllocation)) {
         return false;
     }
@@ -115,11 +116,21 @@ bool TbxCommandStreamReceiverHw<GfxFamily>::shareAllocationMemoryWithSimulator(G
 
     const size_t gpuPageSize = gfxAllocation.getUsedPageSize();
     const auto physicalPageSize = std::max(gpuPageSize, MemoryConstants::pageSize64k);
-    if (!isAligned(gpuAddress, physicalPageSize) || !isAligned(size, physicalPageSize) || !isAligned<MemoryConstants::pageSize>(cpuAddress)) {
+    uint64_t offsetInPhysicalReservation = 0u;
+    if (isUserHostMemory) {
+        auto pageAlignedCpuAddress = alignDown(cpuAddress, MemoryConstants::pageSize);
+        gpuAddress -= ptrDiff(cpuAddress, pageAlignedCpuAddress);
+        size = alignSizeWholePage(cpuAddress, size);
+        cpuAddress = pageAlignedCpuAddress;
+        offsetInPhysicalReservation = gpuAddress & (physicalPageSize - 1);
+        gpuAddress -= offsetInPhysicalReservation;
+    }
+    const size_t physicalReservationSize = isUserHostMemory ? alignUp(static_cast<size_t>(offsetInPhysicalReservation) + size, physicalPageSize) : size;
+    if (!isAligned(gpuAddress, physicalPageSize) || !isAligned(physicalReservationSize, physicalPageSize) || !isAligned<MemoryConstants::pageSize>(cpuAddress)) {
         return false;
     }
 
-    auto allocationParams = this->createAllocationParams(gfxAllocation, gpuAddress, nullptr, size);
+    auto allocationParams = this->createAllocationParams(gfxAllocation, gpuAddress, nullptr, physicalReservationSize);
     if (isLocalMemory && DeviceBitfield(allocationParams.memoryBanks).count() != 1) {
         return false;
     }
@@ -130,17 +141,30 @@ bool TbxCommandStreamReceiverHw<GfxFamily>::shareAllocationMemoryWithSimulator(G
         return false;
     }
 
-    if (!aubManager->mapSystemMemoryToPhysicalAddress(physicalAllocationInfo.physicalAddress, size, MemoryConstants::pageSize, isLocalMemory, cpuAddress)) {
+    const auto mappedPhysicalAddress = physicalAllocationInfo.physicalAddress + offsetInPhysicalReservation;
+    if (!aubManager->mapSystemMemoryToPhysicalAddress(mappedPhysicalAddress, size, MemoryConstants::pageSize, isLocalMemory, cpuAddress)) {
         return false;
     }
 
+    allocationParams.gfxAddress = gpuAddress + offsetInPhysicalReservation;
+    allocationParams.size = size;
     allocationParams.pageSize = std::min(gpuPageSize, physicalAllocationInfo.pageSize);
-    if (!aubManager->mapGpuVa2(physicalAllocationInfo.physicalAddress, allocationParams)) {
+    if (!aubManager->mapGpuVa2(mappedPhysicalAddress, allocationParams)) {
         return false;
     }
     gfxAllocation.setSimulationMemoryShared(true);
     this->getMemoryManager()->setNewResourceBoundOnRegisteredEngines(this->rootDeviceIndex);
     return true;
+}
+
+template <typename GfxFamily>
+bool TbxCommandStreamReceiverHw<GfxFamily>::isNonSvmHostPtrAllocation(const GraphicsAllocation &gfxAllocation) {
+    auto allocationType = gfxAllocation.getAllocationType();
+    const bool isHostPtrAllocationType = allocationType == AllocationType::externalHostPtr ||
+                                         allocationType == AllocationType::mapAllocation ||
+                                         allocationType == AllocationType::bufferHostMemory;
+    return isHostPtrAllocationType && gfxAllocation.getDriverAllocatedCpuPtr() == nullptr && gfxAllocation.getFragmentCount() == 0u &&
+           gfxAllocation.getMemoryPool() == MemoryPool::system4KBPages;
 }
 
 template <typename GfxFamily>

@@ -2366,6 +2366,104 @@ HWTEST_F(TbxAllocationMemorySharingTests, givenAllocationWhichCannotShareMemoryW
     EXPECT_TRUE(aubManager->mappedGpuVaPhysicalAddresses.empty());
 }
 
+HWTEST_F(TbxAllocationMemorySharingTests, givenNonSvmHostPtrAllocationWithOffsetInPageWhenSharingAllocationMemoryThenPageAlignedHostRangeIsMappedAtPrivateGpuVa) {
+    auto tbxCsr = createCsrSharingAllocationMemory<FamilyType>();
+    constexpr size_t offsetInPage = 0x100;
+    constexpr size_t hostPtrSize = MemoryConstants::pageSize + 0x200;
+    auto allocation = createAllocation(nullptr, ptrOffset(cpuMemory, offsetInPage), gpuAddress, hostPtrSize, MemoryPool::system4KBPages);
+    allocation->setAllocationType(AllocationType::externalHostPtr);
+    allocation->setAllocationOffset(offsetInPage);
+
+    EXPECT_TRUE(tbxCsr->writeMemory(*allocation));
+
+    EXPECT_TRUE(allocation->isSimulationMemoryShared());
+    EXPECT_FALSE(aubManager->writeMemory2Called);
+    ASSERT_EQ(1u, aubManager->reservedPhysicalSpaceParams.size());
+    EXPECT_EQ(gpuAddress, aubManager->reservedPhysicalSpaceParams[0].gfxAddress);
+    EXPECT_EQ(MemoryConstants::pageSize64k, aubManager->reservedPhysicalSpaceParams[0].size);
+    ASSERT_EQ(1u, aubManager->mappedSystemMemoryRanges.size());
+    EXPECT_EQ(cpuMemory, aubManager->mappedSystemMemoryRanges[0].systemMemory);
+    EXPECT_EQ(2 * MemoryConstants::pageSize, aubManager->mappedSystemMemoryRanges[0].size);
+    ASSERT_EQ(1u, aubManager->mappedGpuVaParams.size());
+    EXPECT_EQ(gpuAddress, aubManager->mappedGpuVaParams[0].gfxAddress);
+    EXPECT_EQ(2 * MemoryConstants::pageSize, aubManager->mappedGpuVaParams[0].size);
+    EXPECT_EQ(MemoryConstants::pageSize, aubManager->mappedGpuVaParams[0].pageSize);
+}
+
+HWTEST_F(TbxAllocationMemorySharingTests, givenTwoNonSvmHostPtrAllocationsOfSameHostRangeAtDifferentGpuVasWhenWritingAllocationsThenBothGpuVasAreBackedBySameHostMemory) {
+    auto tbxCsr = createCsrSharingAllocationMemory<FamilyType>();
+    auto firstAllocation = createAllocation(nullptr, cpuMemory, gpuAddress, MemoryConstants::pageSize, MemoryPool::system4KBPages);
+    firstAllocation->setAllocationType(AllocationType::externalHostPtr);
+    auto secondAllocation = createAllocation(nullptr, cpuMemory, gpuAddress + MemoryConstants::pageSize64k, MemoryConstants::pageSize, MemoryPool::system4KBPages);
+    secondAllocation->setAllocationType(AllocationType::externalHostPtr);
+
+    EXPECT_TRUE(tbxCsr->writeMemory(*firstAllocation));
+    EXPECT_TRUE(tbxCsr->writeMemory(*secondAllocation));
+
+    EXPECT_TRUE(firstAllocation->isSimulationMemoryShared());
+    EXPECT_TRUE(secondAllocation->isSimulationMemoryShared());
+    EXPECT_FALSE(aubManager->writeMemory2Called);
+    ASSERT_EQ(2u, aubManager->mappedSystemMemoryRanges.size());
+    EXPECT_EQ(cpuMemory, aubManager->mappedSystemMemoryRanges[0].systemMemory);
+    EXPECT_EQ(cpuMemory, aubManager->mappedSystemMemoryRanges[1].systemMemory);
+    ASSERT_EQ(2u, aubManager->mappedGpuVaParams.size());
+    EXPECT_EQ(gpuAddress, aubManager->mappedGpuVaParams[0].gfxAddress);
+    EXPECT_EQ(gpuAddress + MemoryConstants::pageSize64k, aubManager->mappedGpuVaParams[1].gfxAddress);
+}
+
+HWTEST_F(TbxAllocationMemorySharingTests, givenHostPtrAllocationTypesWithoutDriverMemoryWhenSharingAllocationMemoryThenOnlyNonSvmHostPtrAllocationsAreShared) {
+    auto tbxCsr = createCsrSharingAllocationMemory<FamilyType>();
+
+    for (auto allocationType : {AllocationType::externalHostPtr, AllocationType::mapAllocation, AllocationType::bufferHostMemory}) {
+        auto allocation = createAllocation(nullptr, cpuMemory, gpuAddress, MemoryConstants::pageSize, MemoryPool::system4KBPages);
+        allocation->setAllocationType(allocationType);
+        EXPECT_TRUE(MockTbxCsr<FamilyType>::isNonSvmHostPtrAllocation(*allocation));
+        EXPECT_TRUE(tbxCsr->shareAllocationMemoryWithSimulator(*allocation));
+    }
+    EXPECT_EQ(3u, aubManager->reserveOnlyPhysicalSpaceCalled);
+
+    auto allocationWithDriverMemory = createAllocation(cpuMemory, cpuMemory, gpuAddress, MemoryConstants::pageSize, MemoryPool::system4KBPages);
+    allocationWithDriverMemory->setAllocationType(AllocationType::externalHostPtr);
+    EXPECT_FALSE(MockTbxCsr<FamilyType>::isNonSvmHostPtrAllocation(*allocationWithDriverMemory));
+
+    auto allocationWithFragments = createAllocation(nullptr, cpuMemory, gpuAddress, MemoryConstants::pageSize, MemoryPool::system4KBPages);
+    allocationWithFragments->setAllocationType(AllocationType::externalHostPtr);
+    OsHandleStorage fragments;
+    fragments.fragmentCount = 1;
+    allocationWithFragments->fragmentsStorage = std::make_unique<OsHandleStorage>(fragments);
+    EXPECT_FALSE(MockTbxCsr<FamilyType>::isNonSvmHostPtrAllocation(*allocationWithFragments));
+    EXPECT_FALSE(tbxCsr->shareAllocationMemoryWithSimulator(*allocationWithFragments));
+
+    auto allocationIn64KBPages = createAllocation(nullptr, cpuMemory, gpuAddress, MemoryConstants::pageSize64k, MemoryPool::system64KBPages);
+    allocationIn64KBPages->setAllocationType(AllocationType::externalHostPtr);
+    EXPECT_FALSE(MockTbxCsr<FamilyType>::isNonSvmHostPtrAllocation(*allocationIn64KBPages));
+    EXPECT_FALSE(tbxCsr->shareAllocationMemoryWithSimulator(*allocationIn64KBPages));
+
+    EXPECT_EQ(3u, aubManager->reserveOnlyPhysicalSpaceCalled);
+}
+
+HWTEST_F(TbxAllocationMemorySharingTests, givenNonSvmHostPtrAllocationWithGpuVaNotAlignedToPhysicalPageSizeWhenSharingAllocationMemoryThenHostRangeIsMappedAtItsOffsetInPhysicalReservation) {
+    auto tbxCsr = createCsrSharingAllocationMemory<FamilyType>();
+    constexpr uint64_t offsetInWindow = MemoryConstants::pageSize64k - MemoryConstants::pageSize;
+    auto allocation = createAllocation(nullptr, cpuMemory, gpuAddress + offsetInWindow, 2 * MemoryConstants::pageSize, MemoryPool::system4KBPages);
+    allocation->setAllocationType(AllocationType::externalHostPtr);
+
+    EXPECT_TRUE(tbxCsr->shareAllocationMemoryWithSimulator(*allocation));
+
+    ASSERT_EQ(1u, aubManager->reservedPhysicalSpaceParams.size());
+    EXPECT_EQ(gpuAddress, aubManager->reservedPhysicalSpaceParams[0].gfxAddress);
+    EXPECT_EQ(2 * MemoryConstants::pageSize64k, aubManager->reservedPhysicalSpaceParams[0].size);
+    ASSERT_EQ(1u, aubManager->mappedSystemMemoryRanges.size());
+    EXPECT_EQ(physicalAddress + offsetInWindow, aubManager->mappedSystemMemoryRanges[0].physicalAddress);
+    EXPECT_EQ(2 * MemoryConstants::pageSize, aubManager->mappedSystemMemoryRanges[0].size);
+    EXPECT_EQ(cpuMemory, aubManager->mappedSystemMemoryRanges[0].systemMemory);
+    ASSERT_EQ(1u, aubManager->mappedGpuVaPhysicalAddresses.size());
+    EXPECT_EQ(physicalAddress + offsetInWindow, aubManager->mappedGpuVaPhysicalAddresses[0]);
+    EXPECT_EQ(gpuAddress + offsetInWindow, aubManager->mappedGpuVaParams[0].gfxAddress);
+    EXPECT_EQ(2 * MemoryConstants::pageSize, aubManager->mappedGpuVaParams[0].size);
+    EXPECT_EQ(MemoryConstants::pageSize, aubManager->mappedGpuVaParams[0].pageSize);
+}
+
 HWTEST_F(TbxAllocationMemorySharingTests, givenTbxFaultableAllocationWhenSharingAllocationMemoryThenNothingIsMapped) {
     DebugManagerStateRestore stateRestore;
     debugManager.flags.SetCommandStreamReceiver.set(static_cast<int32_t>(CommandStreamReceiverType::tbx));

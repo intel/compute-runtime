@@ -25,6 +25,7 @@ class MockTbxCsr : public TbxCommandStreamReceiverHw<GfxFamily> {
     using TbxCommandStreamReceiverHw<GfxFamily>::getParametersForMemory;
     using TbxCommandStreamReceiverHw<GfxFamily>::getTbxPageFaultManager;
     using TbxCommandStreamReceiverHw<GfxFamily>::pollForCompletionEnabled;
+    using TbxCommandStreamReceiverHw<GfxFamily>::isNonSvmHostPtrAllocation;
     using TbxCommandStreamReceiverHw<GfxFamily>::shareAllocationMemoryWithSimulator;
     using TbxCommandStreamReceiverHw<GfxFamily>::directSubmission;
     using TbxCommandStreamReceiverHw<GfxFamily>::blitterDirectSubmission;
