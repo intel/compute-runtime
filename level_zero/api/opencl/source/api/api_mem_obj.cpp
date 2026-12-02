@@ -28,6 +28,7 @@
 #include "level_zero/api/opencl/source/sharings/unified/leo_unified_sharing_types.h"
 #include "level_zero/api/opencl/source/tracing/leo_tracing_notify.h"
 #include "level_zero/core/source/context/context.h"
+#include "level_zero/core/source/device/device.h"
 #include "level_zero/core/source/driver/driver_handle.h"
 #include "level_zero/core/source/image/image_format_desc_helper.h"
 #include "level_zero/core/source/image/image_imp.h"
@@ -339,16 +340,28 @@ cl_mem CL_API_CALL clCreateImageWithProperties(cl_context context,
     }
 
     if (inputMemObjFound) {
-        imageHandle = reinterpret_cast<ze_image_handle_t>(inputImageHandles[0]);
+        const auto &rootDeviceIndices = pContext->getRootDeviceIndices();
+        for (const auto inputImageHandle : inputImageHandles) {
+            const auto handle = reinterpret_cast<ze_image_handle_t>(inputImageHandle);
+            if (handle == nullptr) [[unlikely]] {
+                err.set(CL_INVALID_PROPERTY);
+                return tracingScope.exit(nullptr);
+            }
+            const auto rootDeviceIndex = L0::Image::fromHandle(handle)->getDevice()->getRootDeviceIndex();
+            if (std::find(rootDeviceIndices.begin(), rootDeviceIndices.end(), rootDeviceIndex) == rootDeviceIndices.end() ||
+                extraImageHandles.contains(rootDeviceIndex)) [[unlikely]] {
+                err.set(CL_INVALID_PROPERTY);
+                return tracingScope.exit(nullptr);
+            }
+            extraImageHandles[rootDeviceIndex] = handle;
+        }
+
+        auto primaryImage = extraImageHandles.extract(rootDeviceIndices[0]);
+        imageHandle = primaryImage.mapped();
         auto l0Image = static_cast<L0::ImageImp *>(L0::Image::fromHandle(imageHandle));
         l0imageDesc = l0Image->getImageDesc();
         resolvedFormat.image_channel_data_type = L0::getClChannelDataType(l0imageDesc.format);
         resolvedFormat.image_channel_order = L0::getClChannelOrder(l0imageDesc.format, l0Image->isSrgb());
-
-        const auto &rootDeviceIndices = pContext->getRootDeviceIndices();
-        for (size_t handleIndex = 1; handleIndex < inputImageHandles.size(); ++handleIndex) {
-            extraImageHandles[rootDeviceIndices[handleIndex]] = reinterpret_cast<ze_image_handle_t>(inputImageHandles[handleIndex]);
-        }
     } else {
         auto parentMemObj = NEO::LEO::castToObject<NEO::LEO::MemObj>(imageDesc->mem_object);
         auto device = pContext->getL0Object()->getDevices().begin()->second;

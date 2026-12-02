@@ -22,6 +22,7 @@
 #include "level_zero/api/opencl/test/common/fixtures/capturing_context.h"
 #include "level_zero/api/opencl/test/common/fixtures/ocl_fixture.h"
 #include "level_zero/core/source/context/context.h"
+#include "level_zero/core/source/image/image.h"
 #include "level_zero/core/test/unit_tests/fixtures/device_fixture_extended.h"
 
 #include "CL/cl.h"
@@ -640,6 +641,112 @@ TEST_F(LeoInteropMultiDeviceTests, givenFewerHandlesThanRootDevicesWhenCreatingI
     auto importedImage = clCreateImageWithProperties(leoContext.get(), props, CL_MEM_READ_WRITE,
                                                      &format, &desc, nullptr, &errcode);
     EXPECT_EQ(nullptr, importedImage);
+    EXPECT_EQ(CL_INVALID_PROPERTY, errcode);
+}
+
+struct LeoInteropMultiDeviceImportFixture : public LeoInteropMultiDeviceFixture {
+    void setUp() {
+        numRootDevices = 3u;
+        numSubDevices = 0u;
+        LeoInteropMultiDeviceFixture::setUp();
+        if (!platform->getDevices()[0]->getHardwareInfo().capabilityTable.supportsImages) {
+            GTEST_SKIP() << "Product does not support images";
+        }
+        imageFormat = {CL_R, CL_UNORM_INT8};
+        imageDesc.image_type = CL_MEM_OBJECT_IMAGE2D;
+        imageDesc.image_width = 4;
+        imageDesc.image_height = 4;
+    }
+
+    void tearDown() {
+        for (auto l0Image : l0Images) {
+            l0Image->destroy();
+        }
+        LeoInteropMultiDeviceFixture::tearDown();
+    }
+
+    ze_image_handle_t createL0Image(uint32_t rootDeviceIndex) {
+        ze_image_desc_t l0ImageDesc{ZE_STRUCTURE_TYPE_IMAGE_DESC};
+        l0ImageDesc.type = Image::clToL0ImageType(imageDesc.image_type);
+        Image::clToL0ImageFormat(l0ImageDesc.format, imageFormat.image_channel_order, imageFormat.image_channel_data_type);
+        l0ImageDesc.width = imageDesc.image_width;
+        l0ImageDesc.height = static_cast<uint32_t>(imageDesc.image_height);
+        l0ImageDesc.depth = 1;
+
+        L0::Image *l0Image = nullptr;
+        EXPECT_EQ(ZE_RESULT_SUCCESS, L0::Image::create(driverHandle->devices[rootDeviceIndex], &l0ImageDesc, &l0Image));
+        l0Images.push_back(l0Image);
+        return l0Image->toHandle();
+    }
+
+    std::vector<ze_image_handle_t> createL0ImagePerRootDevice() {
+        std::vector<ze_image_handle_t> handles;
+        for (auto rootDeviceIndex : leoContext->getRootDeviceIndices()) {
+            handles.push_back(createL0Image(rootDeviceIndex));
+        }
+        return handles;
+    }
+
+    cl_mem importImage(Context *context, const std::vector<ze_image_handle_t> &handles, cl_int *errcode) {
+        std::vector<cl_mem_properties> props{CL_IMAGE_L0_HANDLE_INTEL};
+        for (auto handle : handles) {
+            props.push_back(reinterpret_cast<cl_mem_properties>(handle));
+        }
+        props.push_back(CL_IMAGE_L0_HANDLE_LIST_END_INTEL);
+        props.push_back(0);
+        return clCreateImageWithProperties(context, props.data(), CL_MEM_READ_WRITE, &imageFormat, &imageDesc, nullptr, errcode);
+    }
+
+    std::vector<L0::Image *> l0Images;
+    cl_image_format imageFormat{};
+    cl_image_desc imageDesc{};
+};
+
+using LeoInteropMultiDeviceImportTests = Test<LeoInteropMultiDeviceImportFixture>;
+
+TEST_F(LeoInteropMultiDeviceImportTests, givenHandlesInReverseRootDeviceOrderWhenImportingImageThenEachHandleIsUsedForItsOwnRootDevice) {
+    ASSERT_EQ(CL_SUCCESS, leoContext->initialize());
+    const auto &rootDeviceIndices = leoContext->getRootDeviceIndices();
+
+    auto handles = createL0ImagePerRootDevice();
+    std::vector<ze_image_handle_t> reversedHandles(handles.rbegin(), handles.rend());
+
+    cl_int errcode = CL_INVALID_VALUE;
+    auto importedImage = clUniquePtr(castToObject<Image>(importImage(leoContext.get(), reversedHandles, &errcode)));
+    ASSERT_EQ(CL_SUCCESS, errcode);
+    ASSERT_NE(nullptr, importedImage);
+
+    EXPECT_EQ(handles[0], importedImage->getL0Handle());
+    for (size_t i = 0; i < rootDeviceIndices.size(); ++i) {
+        EXPECT_EQ(handles[i], importedImage->getL0Handle(rootDeviceIndices[i])) << "root device index " << rootDeviceIndices[i];
+    }
+}
+
+TEST_F(LeoInteropMultiDeviceImportTests, givenTwoHandlesFromSameRootDeviceWhenImportingImageThenInvalidPropertyIsReturned) {
+    auto handles = createL0ImagePerRootDevice();
+    handles.back() = createL0Image(leoContext->getRootDeviceIndices()[0]);
+
+    cl_int errcode = CL_SUCCESS;
+    EXPECT_EQ(nullptr, importImage(leoContext.get(), handles, &errcode));
+    EXPECT_EQ(CL_INVALID_PROPERTY, errcode);
+}
+
+TEST_F(LeoInteropMultiDeviceImportTests, givenHandleFromRootDeviceOutsideContextWhenImportingImageThenInvalidPropertyIsReturned) {
+    auto singleDeviceContext = std::make_unique<Context>(nullptr, this->L0::ult::MultiDeviceFixture::context->toHandle(), 1, clDeviceIds.data(), true);
+    ASSERT_EQ(1u, singleDeviceContext->getRootDeviceIndices().size());
+    const auto outsideRootDeviceIndex = castToObject<ClDevice>(clDeviceIds[1])->getRootDeviceIndex();
+
+    cl_int errcode = CL_SUCCESS;
+    EXPECT_EQ(nullptr, importImage(singleDeviceContext.get(), {createL0Image(outsideRootDeviceIndex)}, &errcode));
+    EXPECT_EQ(CL_INVALID_PROPERTY, errcode);
+}
+
+TEST_F(LeoInteropMultiDeviceImportTests, givenNullHandleWhenImportingImageThenInvalidPropertyIsReturned) {
+    auto handles = createL0ImagePerRootDevice();
+    handles.back() = nullptr;
+
+    cl_int errcode = CL_SUCCESS;
+    EXPECT_EQ(nullptr, importImage(leoContext.get(), handles, &errcode));
     EXPECT_EQ(CL_INVALID_PROPERTY, errcode);
 }
 
