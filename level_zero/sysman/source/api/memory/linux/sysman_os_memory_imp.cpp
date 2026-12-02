@@ -11,7 +11,6 @@
 #include "shared/source/execution_environment/root_device_environment.h"
 #include "shared/source/helpers/debug_helpers.h"
 #include "shared/source/helpers/gfx_core_helper.h"
-#include "shared/source/helpers/string.h"
 #include "shared/source/memory_manager/memory_banks.h"
 #include "shared/source/os_interface/linux/drm_neo.h"
 #include "shared/source/os_interface/linux/ioctl_helper.h"
@@ -23,18 +22,10 @@
 #include "level_zero/sysman/source/shared/linux/zes_os_sysman_imp.h"
 #include "level_zero/zes_intel_gpu_sysman.h"
 
-#include <map>
 #include <sstream>
 
 namespace L0 {
 namespace Sysman {
-
-static const std::map<uint32_t, std::string> memoryVendorIdToNameMap = {
-    {0x01u, "Samsung"},
-    {0x13u, "CXMT"},
-    {0x8Fu, "CXSH"},
-    {0xFFu, "Micron"},
-};
 
 ze_result_t LinuxMemoryImp::getProperties(zes_mem_properties_t *pProperties) {
     auto pSysmanProductHelper = pLinuxSysmanImp->getSysmanProductHelper();
@@ -50,20 +41,7 @@ ze_result_t LinuxMemoryImp::getExtensionProperties(void *pNext) {
     while (pNext) {
         auto pExtProps = reinterpret_cast<zes_base_properties_t *>(pNext);
         if (pExtProps->stype == ZES_STRUCTURE_TYPE_MEMORY_VENDOR_INFO_EXT_PROPERTIES) {
-            auto pVendorIdProps = reinterpret_cast<zes_memory_vendor_info_ext_properties_t *>(pExtProps);
-            // A vendor ID of 0 indicates that the memory vendor ID could not be determined
-            if (getVendorId(&pVendorIdProps->vendorId) != ZE_RESULT_SUCCESS) {
-                pVendorIdProps->vendorId = 0;
-            }
-            // A length of 0 indicates that the memory vendor name could not be determined.
-            pVendorIdProps->length = 0;
-            pVendorIdProps->vendorName[0] = '\0';
-            auto vendorNameIterator = memoryVendorIdToNameMap.find(pVendorIdProps->vendorId);
-            if (vendorNameIterator != memoryVendorIdToNameMap.end()) {
-                const std::string &vendorName = vendorNameIterator->second;
-                strncpy_s(pVendorIdProps->vendorName, ZES_MEMORY_VENDOR_NAME_EXT_SIZE, vendorName.c_str(), vendorName.size());
-                pVendorIdProps->length = static_cast<uint16_t>(vendorName.length());
-            }
+            this->fillVendorInfo(reinterpret_cast<zes_memory_vendor_info_ext_properties_t *>(pExtProps));
         } else if (pExtProps->stype == ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_PROPERTIES_EXP) {
             auto pSampleProps = reinterpret_cast<zes_intel_mem_bandwidth_sample_properties_exp_t *>(pExtProps);
             auto result = pLinuxSysmanImp->getSysmanProductHelper()->getMemoryBandwidthSampleProperties(pSampleProps);

@@ -60,6 +60,7 @@ class SysmanProductHelper {
 
     // Memory
     virtual ze_result_t getMemoryBandWidth(zes_mem_bandwidth_t *pBandwidth, WddmSysmanImp *pWddmSysmanImp) = 0;
+    virtual ze_result_t getMemoryVendorId(uint32_t *pVendorId, WddmSysmanImp *pWddmSysmanImp) = 0;
 
     // Power
     virtual ze_result_t getPowerPropertiesFromPmt(zes_power_properties_t *pProperties) = 0;

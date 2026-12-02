@@ -32,6 +32,7 @@ class SysmanProductHelperHw : public SysmanProductHelper {
 
     // Memory
     ze_result_t getMemoryBandWidth(zes_mem_bandwidth_t *pBandwidth, WddmSysmanImp *pWddmSysmanImp) override;
+    ze_result_t getMemoryVendorId(uint32_t *pVendorId, WddmSysmanImp *pWddmSysmanImp) override;
 
     // Power
     ze_result_t getPowerPropertiesFromPmt(zes_power_properties_t *pProperties) override;

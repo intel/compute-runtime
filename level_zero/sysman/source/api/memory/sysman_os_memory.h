@@ -24,7 +24,9 @@ class OsMemory {
     virtual ze_result_t getExtensionProperties(void *pNext) = 0;
     virtual ze_result_t getBandwidthSample(size_t sampleSize, void *pSample) = 0;
     virtual ze_result_t calculateBandwidthFromSamples(size_t sampleSize, const void *pSampleStart, const void *pSampleEnd, zes_intel_mem_bandwidth_exp_t *pBandwidth) = 0;
+    virtual ze_result_t getVendorId(uint32_t *pVendorId) = 0;
     virtual bool isMemoryModuleSupported() = 0;
+    void fillVendorInfo(zes_memory_vendor_info_ext_properties_t *pVendorInfo);
     static std::unique_ptr<OsMemory> create(OsSysman *pOsSysman, ze_bool_t onSubdevice, uint32_t subdeviceId);
     virtual ~OsMemory() {}
 };

@@ -11,7 +11,12 @@
 
 #include "level_zero/sysman/source/api/memory/windows/sysman_os_memory_imp.h"
 #include "level_zero/sysman/test/unit_tests/sources/memory/windows/mock_memory.h"
+#include "level_zero/sysman/test/unit_tests/sources/shared/windows/product_helper/mock_cri_pmt_telemetry.h"
 #include "level_zero/sysman/test/unit_tests/sources/windows/mock_sysman_fixture.h"
+
+#include <cstring>
+#include <map>
+#include <string>
 
 namespace L0 {
 namespace Sysman {
@@ -248,6 +253,185 @@ HWTEST2_F(SysmanDeviceMemoryHelperFixture, GivenValidMemoryHandleWhenGettingBand
         }
         pKmdSysManager->mockRequestMultiple = false;
     }
+}
+
+HWTEST2_F(SysmanDeviceMemoryHelperFixture, GivenProductWithoutMemoryVendorIdSupportWhenGettingVendorInfoPropertiesThenVendorIdIsZero, IsBMG) {
+    auto handles = getMemoryHandles(memoryHandleComponentCount);
+    zes_memory_vendor_info_ext_properties_t vendorInfo = {ZES_STRUCTURE_TYPE_MEMORY_VENDOR_INFO_EXT_PROPERTIES};
+    vendorInfo.vendorId = 1;
+    zes_mem_properties_t properties = {ZES_STRUCTURE_TYPE_MEM_PROPERTIES};
+    properties.pNext = &vendorInfo;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesMemoryGetProperties(handles[0], &properties));
+    EXPECT_EQ(0u, vendorInfo.vendorId);
+    EXPECT_EQ(0u, vendorInfo.length);
+}
+
+constexpr uint32_t criVramBandwidthOffset = 14;
+constexpr uint32_t criMsuBitmaskOffset = 27;
+constexpr uint32_t criMemoryVendorIdOffset = 33;
+constexpr uint32_t criMb0WriteRequestOffset = 85;
+constexpr uint32_t criMb0ReadRequestOffset = 86;
+constexpr uint32_t criMemssOffsetStride = 10;
+constexpr uint32_t criMemoryBridgeOffsetStride = 5;
+constexpr uint32_t criMaxMsuCount = 20;
+constexpr uint32_t criMemoryBridgeCount = 2;
+constexpr uint64_t criTransactionSize = 64;
+
+constexpr uint32_t criMockFirstEnabledMsu = 0;
+constexpr uint32_t criMockLastEnabledMsu = criMaxMsuCount - 1;
+constexpr uint32_t criMockBitsAboveMsuMask = ~((1u << criMaxMsuCount) - 1);
+constexpr uint32_t criMockMsuBitmask = criMockBitsAboveMsuMask | (1u << criMockFirstEnabledMsu) | (1u << criMockLastEnabledMsu);
+constexpr uint32_t criMockMaxBandwidthInGigaBytes = 512;
+constexpr uint32_t criVramBandwidthGigaBytesShift = 16;
+constexpr uint32_t criMockVramBandwidthLowerBits = 0x1234u;
+constexpr uint32_t criMockVramBandwidth = (criMockMaxBandwidthInGigaBytes << criVramBandwidthGigaBytesShift) | criMockVramBandwidthLowerBits;
+constexpr uint64_t criMockReadRequestBase = 1000;
+constexpr uint64_t criMockWriteRequestBase = 3000;
+constexpr uint32_t criMockMicronVendorId = 0xFFu;
+constexpr uint32_t criMockUnknownVendorId = 0x42u;
+
+static std::string getCriRequestKey(uint32_t msuIndex, uint32_t memoryBridgeIndex, const std::string &requestType) {
+    return "MEMSS" + std::to_string(msuIndex) + "_PERF_CTR_MB" + std::to_string(memoryBridgeIndex) + "_CFI_NUM_" + requestType + "_REQ";
+}
+
+static uint32_t getCriRequestOffset(uint32_t mb0Offset, uint32_t msuIndex, uint32_t memoryBridgeIndex) {
+    return mb0Offset + msuIndex * criMemssOffsetStride + memoryBridgeIndex * criMemoryBridgeOffsetStride;
+}
+
+static uint64_t getCriMockRequests(uint64_t requestBase, uint32_t msuIndex, uint32_t memoryBridgeIndex) {
+    return requestBase * (msuIndex + 1) + memoryBridgeIndex;
+}
+
+class SysmanProductHelperCriMemoryTest : public SysmanDeviceMemoryHelperFixture, public MockCriPmtTelemetry {
+  protected:
+    void SetUp() override {
+        SysmanDeviceMemoryHelperFixture::SetUp();
+
+        std::map<std::string, std::pair<uint32_t, uint32_t>> keyOffsetMap = {
+            {"VRAM_BANDWIDTH", {criVramBandwidthOffset, criPunitTelemetryIndex}},
+            {"MSU_BITMASK", {criMsuBitmaskOffset, criGfspTelemetryIndex}},
+            {"MEM_VENDOR_ID", {criMemoryVendorIdOffset, criGfspTelemetryIndex}}};
+
+        for (uint32_t msuIndex = 0; msuIndex < criMaxMsuCount; msuIndex++) {
+            for (uint32_t memoryBridgeIndex = 0; memoryBridgeIndex < criMemoryBridgeCount; memoryBridgeIndex++) {
+                keyOffsetMap[getCriRequestKey(msuIndex, memoryBridgeIndex, "READ")] = {getCriRequestOffset(criMb0ReadRequestOffset, msuIndex, memoryBridgeIndex), criOobmsmTelemetryIndex};
+                keyOffsetMap[getCriRequestKey(msuIndex, memoryBridgeIndex, "WRITE")] = {getCriRequestOffset(criMb0WriteRequestOffset, msuIndex, memoryBridgeIndex), criOobmsmTelemetryIndex};
+                setOobmsmValue(getCriRequestOffset(criMb0ReadRequestOffset, msuIndex, memoryBridgeIndex), getCriMockRequests(criMockReadRequestBase, msuIndex, memoryBridgeIndex));
+                setOobmsmValue(getCriRequestOffset(criMb0WriteRequestOffset, msuIndex, memoryBridgeIndex), getCriMockRequests(criMockWriteRequestBase, msuIndex, memoryBridgeIndex));
+            }
+        }
+        pPmt->keyOffsetMap = keyOffsetMap;
+
+        setPunitValue(criVramBandwidthOffset, criMockVramBandwidth);
+        setGfspValue(criMsuBitmaskOffset, criMockMsuBitmask);
+        setGfspValue(criMemoryVendorIdOffset, criMockMicronVendorId);
+    }
+
+    ze_result_t getBandwidth(zes_mem_bandwidth_t *pBandwidth) {
+        auto handles = getMemoryHandles(memoryHandleComponentCount);
+        return zesMemoryGetBandwidth(handles[0], pBandwidth);
+    }
+
+    void getVendorInfo(zes_memory_vendor_info_ext_properties_t *pVendorInfo) {
+        auto handles = getMemoryHandles(memoryHandleComponentCount);
+        zes_mem_properties_t properties = {ZES_STRUCTURE_TYPE_MEM_PROPERTIES};
+        properties.pNext = pVendorInfo;
+        EXPECT_EQ(ZE_RESULT_SUCCESS, zesMemoryGetProperties(handles[0], &properties));
+    }
+};
+
+HWTEST2_F(SysmanProductHelperCriMemoryTest, GivenMsuBitmaskWithSubsetOfMsusEnabledWhenGettingBandwidthThenCountersOfEnabledMsusAreSummedAndMaxBandwidthIsReturned, IsCRI) {
+    uint64_t expectedReadRequests = 0;
+    uint64_t expectedWriteRequests = 0;
+    for (auto msuIndex : {criMockFirstEnabledMsu, criMockLastEnabledMsu}) {
+        for (uint32_t memoryBridgeIndex = 0; memoryBridgeIndex < criMemoryBridgeCount; memoryBridgeIndex++) {
+            expectedReadRequests += getCriMockRequests(criMockReadRequestBase, msuIndex, memoryBridgeIndex);
+            expectedWriteRequests += getCriMockRequests(criMockWriteRequestBase, msuIndex, memoryBridgeIndex);
+        }
+    }
+
+    zes_mem_bandwidth_t bandwidth = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, getBandwidth(&bandwidth));
+    EXPECT_EQ(expectedReadRequests * criTransactionSize, bandwidth.readCounter);
+    EXPECT_EQ(expectedWriteRequests * criTransactionSize, bandwidth.writeCounter);
+    EXPECT_EQ(static_cast<uint64_t>(criMockMaxBandwidthInGigaBytes) * gigaBytesToBytes, bandwidth.maxBandwidth);
+    EXPECT_GT(bandwidth.timestamp, 0u);
+}
+
+HWTEST2_F(SysmanProductHelperCriMemoryTest, GivenMsuBitmaskWithNoMsuEnabledWhenGettingBandwidthThenNotAvailableIsReturned, IsCRI) {
+    setGfspValue(criMsuBitmaskOffset, criMockBitsAboveMsuMask);
+    zes_mem_bandwidth_t bandwidth = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, getBandwidth(&bandwidth));
+}
+
+HWTEST2_F(SysmanProductHelperCriMemoryTest, GivenMsuBitmaskReadFailsWhenGettingBandwidthThenErrorIsReturned, IsCRI) {
+    removeGfspValue(criMsuBitmaskOffset);
+    zes_mem_bandwidth_t bandwidth = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, getBandwidth(&bandwidth));
+}
+
+HWTEST2_F(SysmanProductHelperCriMemoryTest, GivenReadOrWriteRequestCounterReadFailsWhenGettingBandwidthThenNotAvailableIsReturned, IsCRI) {
+    for (uint32_t memoryBridgeIndex = 0; memoryBridgeIndex < criMemoryBridgeCount; memoryBridgeIndex++) {
+        for (auto failingOffset : {getCriRequestOffset(criMb0ReadRequestOffset, criMockLastEnabledMsu, memoryBridgeIndex), getCriRequestOffset(criMb0WriteRequestOffset, criMockLastEnabledMsu, memoryBridgeIndex)}) {
+            const MockPmtTelemetryKey failingKey(criOobmsmTelemetryIndex, failingOffset);
+            auto counterNode = mockPmtTelemetry.extract(failingKey);
+            ASSERT_FALSE(counterNode.empty());
+            const uint64_t counterValue = counterNode.mapped();
+
+            zes_mem_bandwidth_t bandwidth = {};
+            EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, getBandwidth(&bandwidth));
+
+            mockPmtTelemetry[failingKey] = counterValue;
+        }
+    }
+}
+
+HWTEST2_F(SysmanProductHelperCriMemoryTest, GivenVramBandwidthReadFailsWhenGettingBandwidthThenNotAvailableIsReturned, IsCRI) {
+    removePunitValue(criVramBandwidthOffset);
+    zes_mem_bandwidth_t bandwidth = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, getBandwidth(&bandwidth));
+}
+
+HWTEST2_F(SysmanProductHelperCriMemoryTest, GivenPmtIsNotAvailableWhenGettingBandwidthThenUnsupportedFeatureIsReturned, IsCRI) {
+    pWddmSysmanImp->pPmt.reset(nullptr);
+    zes_mem_bandwidth_t bandwidth = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, getBandwidth(&bandwidth));
+}
+
+HWTEST2_F(SysmanProductHelperCriMemoryTest, GivenKnownMemoryVendorIdWhenGettingVendorInfoPropertiesThenVendorIdAndNameAreReturned, IsCRI) {
+    zes_memory_vendor_info_ext_properties_t vendorInfo = {ZES_STRUCTURE_TYPE_MEMORY_VENDOR_INFO_EXT_PROPERTIES};
+    getVendorInfo(&vendorInfo);
+    EXPECT_EQ(criMockMicronVendorId, vendorInfo.vendorId);
+    EXPECT_STREQ("Micron", vendorInfo.vendorName);
+    EXPECT_EQ(std::strlen("Micron"), vendorInfo.length);
+}
+
+HWTEST2_F(SysmanProductHelperCriMemoryTest, GivenUnknownMemoryVendorIdWhenGettingVendorInfoPropertiesThenVendorIdIsReturnedWithEmptyName, IsCRI) {
+    setGfspValue(criMemoryVendorIdOffset, criMockUnknownVendorId);
+    zes_memory_vendor_info_ext_properties_t vendorInfo = {ZES_STRUCTURE_TYPE_MEMORY_VENDOR_INFO_EXT_PROPERTIES};
+    getVendorInfo(&vendorInfo);
+    EXPECT_EQ(criMockUnknownVendorId, vendorInfo.vendorId);
+    EXPECT_STREQ("", vendorInfo.vendorName);
+    EXPECT_EQ(0u, vendorInfo.length);
+}
+
+HWTEST2_F(SysmanProductHelperCriMemoryTest, GivenMemoryVendorIdReadFailsWhenGettingVendorInfoPropertiesThenVendorIdIsZero, IsCRI) {
+    removeGfspValue(criMemoryVendorIdOffset);
+    zes_memory_vendor_info_ext_properties_t vendorInfo = {ZES_STRUCTURE_TYPE_MEMORY_VENDOR_INFO_EXT_PROPERTIES};
+    vendorInfo.vendorId = criMockMicronVendorId;
+    getVendorInfo(&vendorInfo);
+    EXPECT_EQ(0u, vendorInfo.vendorId);
+    EXPECT_STREQ("", vendorInfo.vendorName);
+    EXPECT_EQ(0u, vendorInfo.length);
+}
+
+HWTEST2_F(SysmanProductHelperCriMemoryTest, GivenPmtIsNotAvailableWhenGettingVendorInfoPropertiesThenVendorIdIsZero, IsCRI) {
+    pWddmSysmanImp->pPmt.reset(nullptr);
+    zes_memory_vendor_info_ext_properties_t vendorInfo = {ZES_STRUCTURE_TYPE_MEMORY_VENDOR_INFO_EXT_PROPERTIES};
+    vendorInfo.vendorId = criMockMicronVendorId;
+    getVendorInfo(&vendorInfo);
+    EXPECT_EQ(0u, vendorInfo.vendorId);
+    EXPECT_EQ(0u, vendorInfo.length);
 }
 
 } // namespace ult

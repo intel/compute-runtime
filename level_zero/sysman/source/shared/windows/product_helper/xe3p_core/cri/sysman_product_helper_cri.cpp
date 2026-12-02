@@ -23,6 +23,11 @@ constexpr static auto gfxProduct = IGFX_CRI;
 constexpr static uint32_t maxVrTemperatureSensorCount = 4;
 constexpr static uint32_t maxGpuBoardTemperatureSensorCount = 2;
 constexpr static uint32_t temperatureNotAvailable = 0xFFFFFFFF;
+constexpr static uint32_t transactionSize = 64;
+constexpr static uint32_t memoryBridgeCount = 2;
+constexpr static uint32_t maxMemoryMsuCount = 20;
+constexpr static uint32_t msuBitmaskMask = (1u << maxMemoryMsuCount) - 1;
+constexpr static uint32_t vramBandwidthGigaBytesPerSecondShift = 16;
 
 constexpr static uint64_t xtalCountDiv1000Multiplier = 1000;
 static const std::string xtalClockFrequencyKey("XTAL_CLK_FREQUENCY");
@@ -38,6 +43,7 @@ static std::map<unsigned long, std::map<std::string, uint32_t>> guidToKeyOffsetM
       {"VCCDDRQ_ENERGY_ACCUMULATOR", 50},
       {"VCCDDRQX_ENERGY_ACCUMULATOR", 51},
       {"VCCGT_ENERGY_ACCUMULATOR", 11},
+      {"VRAM_BANDWIDTH", 14},
       {"VR_TEMPERATURE_0", 56},
       {"VR_TEMPERATURE_1", 57},
       {"VR_TEMPERATURE_2", 58},
@@ -52,6 +58,7 @@ static std::map<unsigned long, std::map<std::string, uint32_t>> guidToKeyOffsetM
       {"VCCDDRQ_ENERGY_ACCUMULATOR", 50},
       {"VCCDDRQX_ENERGY_ACCUMULATOR", 51},
       {"VCCGT_ENERGY_ACCUMULATOR", 11},
+      {"VRAM_BANDWIDTH", 14},
       {"VR_TEMPERATURE_0", 56},
       {"VR_TEMPERATURE_1", 57},
       {"VR_TEMPERATURE_2", 58},
@@ -66,6 +73,7 @@ static std::map<unsigned long, std::map<std::string, uint32_t>> guidToKeyOffsetM
       {"VCCDDRQ_ENERGY_ACCUMULATOR", 50},
       {"VCCDDRQX_ENERGY_ACCUMULATOR", 51},
       {"VCCGT_ENERGY_ACCUMULATOR", 11},
+      {"VRAM_BANDWIDTH", 14},
       {"VR_TEMPERATURE_0", 56},
       {"VR_TEMPERATURE_1", 57},
       {"VR_TEMPERATURE_2", 58},
@@ -82,7 +90,87 @@ static std::map<unsigned long, std::map<std::string, uint32_t>> guidToKeyOffsetM
       {"LPDDR_TELEM_CAPTURE_TIMESTAMP", 83},
       {"PCIE_DNS_PARITY_ERRORS", 138},
       {"PCIE_UPS_PARITY_ERRORS", 139},
-      {"SMLH_LTSSM_STATE", 140}}},
+      {"SMLH_LTSSM_STATE", 140},
+      {"MEMSS0_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 85},
+      {"MEMSS1_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 95},
+      {"MEMSS2_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 105},
+      {"MEMSS3_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 115},
+      {"MEMSS4_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 125},
+      {"MEMSS5_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 135},
+      {"MEMSS6_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 145},
+      {"MEMSS7_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 155},
+      {"MEMSS8_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 165},
+      {"MEMSS9_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 175},
+      {"MEMSS10_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 185},
+      {"MEMSS11_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 195},
+      {"MEMSS12_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 205},
+      {"MEMSS13_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 215},
+      {"MEMSS14_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 225},
+      {"MEMSS15_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 235},
+      {"MEMSS16_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 245},
+      {"MEMSS17_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 255},
+      {"MEMSS18_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 265},
+      {"MEMSS19_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 275},
+      {"MEMSS0_PERF_CTR_MB0_CFI_NUM_READ_REQ", 86},
+      {"MEMSS1_PERF_CTR_MB0_CFI_NUM_READ_REQ", 96},
+      {"MEMSS2_PERF_CTR_MB0_CFI_NUM_READ_REQ", 106},
+      {"MEMSS3_PERF_CTR_MB0_CFI_NUM_READ_REQ", 116},
+      {"MEMSS4_PERF_CTR_MB0_CFI_NUM_READ_REQ", 126},
+      {"MEMSS5_PERF_CTR_MB0_CFI_NUM_READ_REQ", 136},
+      {"MEMSS6_PERF_CTR_MB0_CFI_NUM_READ_REQ", 146},
+      {"MEMSS7_PERF_CTR_MB0_CFI_NUM_READ_REQ", 156},
+      {"MEMSS8_PERF_CTR_MB0_CFI_NUM_READ_REQ", 166},
+      {"MEMSS9_PERF_CTR_MB0_CFI_NUM_READ_REQ", 176},
+      {"MEMSS10_PERF_CTR_MB0_CFI_NUM_READ_REQ", 186},
+      {"MEMSS11_PERF_CTR_MB0_CFI_NUM_READ_REQ", 196},
+      {"MEMSS12_PERF_CTR_MB0_CFI_NUM_READ_REQ", 206},
+      {"MEMSS13_PERF_CTR_MB0_CFI_NUM_READ_REQ", 216},
+      {"MEMSS14_PERF_CTR_MB0_CFI_NUM_READ_REQ", 226},
+      {"MEMSS15_PERF_CTR_MB0_CFI_NUM_READ_REQ", 236},
+      {"MEMSS16_PERF_CTR_MB0_CFI_NUM_READ_REQ", 246},
+      {"MEMSS17_PERF_CTR_MB0_CFI_NUM_READ_REQ", 256},
+      {"MEMSS18_PERF_CTR_MB0_CFI_NUM_READ_REQ", 266},
+      {"MEMSS19_PERF_CTR_MB0_CFI_NUM_READ_REQ", 276},
+      {"MEMSS0_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 90},
+      {"MEMSS1_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 100},
+      {"MEMSS2_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 110},
+      {"MEMSS3_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 120},
+      {"MEMSS4_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 130},
+      {"MEMSS5_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 140},
+      {"MEMSS6_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 150},
+      {"MEMSS7_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 160},
+      {"MEMSS8_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 170},
+      {"MEMSS9_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 180},
+      {"MEMSS10_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 190},
+      {"MEMSS11_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 200},
+      {"MEMSS12_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 210},
+      {"MEMSS13_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 220},
+      {"MEMSS14_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 230},
+      {"MEMSS15_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 240},
+      {"MEMSS16_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 250},
+      {"MEMSS17_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 260},
+      {"MEMSS18_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 270},
+      {"MEMSS19_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 280},
+      {"MEMSS0_PERF_CTR_MB1_CFI_NUM_READ_REQ", 91},
+      {"MEMSS1_PERF_CTR_MB1_CFI_NUM_READ_REQ", 101},
+      {"MEMSS2_PERF_CTR_MB1_CFI_NUM_READ_REQ", 111},
+      {"MEMSS3_PERF_CTR_MB1_CFI_NUM_READ_REQ", 121},
+      {"MEMSS4_PERF_CTR_MB1_CFI_NUM_READ_REQ", 131},
+      {"MEMSS5_PERF_CTR_MB1_CFI_NUM_READ_REQ", 141},
+      {"MEMSS6_PERF_CTR_MB1_CFI_NUM_READ_REQ", 151},
+      {"MEMSS7_PERF_CTR_MB1_CFI_NUM_READ_REQ", 161},
+      {"MEMSS8_PERF_CTR_MB1_CFI_NUM_READ_REQ", 171},
+      {"MEMSS9_PERF_CTR_MB1_CFI_NUM_READ_REQ", 181},
+      {"MEMSS10_PERF_CTR_MB1_CFI_NUM_READ_REQ", 191},
+      {"MEMSS11_PERF_CTR_MB1_CFI_NUM_READ_REQ", 201},
+      {"MEMSS12_PERF_CTR_MB1_CFI_NUM_READ_REQ", 211},
+      {"MEMSS13_PERF_CTR_MB1_CFI_NUM_READ_REQ", 221},
+      {"MEMSS14_PERF_CTR_MB1_CFI_NUM_READ_REQ", 231},
+      {"MEMSS15_PERF_CTR_MB1_CFI_NUM_READ_REQ", 241},
+      {"MEMSS16_PERF_CTR_MB1_CFI_NUM_READ_REQ", 251},
+      {"MEMSS17_PERF_CTR_MB1_CFI_NUM_READ_REQ", 261},
+      {"MEMSS18_PERF_CTR_MB1_CFI_NUM_READ_REQ", 271},
+      {"MEMSS19_PERF_CTR_MB1_CFI_NUM_READ_REQ", 281}}},
     {0x5e2fa231, // CRI OOBMSM Rev 1
      {{"SOC_TOPDIE_TEMPERATURE", 32},
       {"VRAM_TEMPERATURE", 33},
@@ -93,9 +181,90 @@ static std::map<unsigned long, std::map<std::string, uint32_t>> guidToKeyOffsetM
       {"LPDDR_TELEM_CAPTURE_TIMESTAMP", 83},
       {"PCIE_DNS_PARITY_ERRORS", 138},
       {"PCIE_UPS_PARITY_ERRORS", 139},
-      {"SMLH_LTSSM_STATE", 140}}},
-    {0x5e2fa270, {}} // CRI GFSP Rev 0
-};
+      {"SMLH_LTSSM_STATE", 140},
+      {"MEMSS0_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 85},
+      {"MEMSS1_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 95},
+      {"MEMSS2_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 105},
+      {"MEMSS3_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 115},
+      {"MEMSS4_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 125},
+      {"MEMSS5_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 135},
+      {"MEMSS6_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 145},
+      {"MEMSS7_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 155},
+      {"MEMSS8_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 165},
+      {"MEMSS9_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 175},
+      {"MEMSS10_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 185},
+      {"MEMSS11_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 195},
+      {"MEMSS12_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 205},
+      {"MEMSS13_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 215},
+      {"MEMSS14_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 225},
+      {"MEMSS15_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 235},
+      {"MEMSS16_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 245},
+      {"MEMSS17_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 255},
+      {"MEMSS18_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 265},
+      {"MEMSS19_PERF_CTR_MB0_CFI_NUM_WRITE_REQ", 275},
+      {"MEMSS0_PERF_CTR_MB0_CFI_NUM_READ_REQ", 86},
+      {"MEMSS1_PERF_CTR_MB0_CFI_NUM_READ_REQ", 96},
+      {"MEMSS2_PERF_CTR_MB0_CFI_NUM_READ_REQ", 106},
+      {"MEMSS3_PERF_CTR_MB0_CFI_NUM_READ_REQ", 116},
+      {"MEMSS4_PERF_CTR_MB0_CFI_NUM_READ_REQ", 126},
+      {"MEMSS5_PERF_CTR_MB0_CFI_NUM_READ_REQ", 136},
+      {"MEMSS6_PERF_CTR_MB0_CFI_NUM_READ_REQ", 146},
+      {"MEMSS7_PERF_CTR_MB0_CFI_NUM_READ_REQ", 156},
+      {"MEMSS8_PERF_CTR_MB0_CFI_NUM_READ_REQ", 166},
+      {"MEMSS9_PERF_CTR_MB0_CFI_NUM_READ_REQ", 176},
+      {"MEMSS10_PERF_CTR_MB0_CFI_NUM_READ_REQ", 186},
+      {"MEMSS11_PERF_CTR_MB0_CFI_NUM_READ_REQ", 196},
+      {"MEMSS12_PERF_CTR_MB0_CFI_NUM_READ_REQ", 206},
+      {"MEMSS13_PERF_CTR_MB0_CFI_NUM_READ_REQ", 216},
+      {"MEMSS14_PERF_CTR_MB0_CFI_NUM_READ_REQ", 226},
+      {"MEMSS15_PERF_CTR_MB0_CFI_NUM_READ_REQ", 236},
+      {"MEMSS16_PERF_CTR_MB0_CFI_NUM_READ_REQ", 246},
+      {"MEMSS17_PERF_CTR_MB0_CFI_NUM_READ_REQ", 256},
+      {"MEMSS18_PERF_CTR_MB0_CFI_NUM_READ_REQ", 266},
+      {"MEMSS19_PERF_CTR_MB0_CFI_NUM_READ_REQ", 276},
+      {"MEMSS0_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 90},
+      {"MEMSS1_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 100},
+      {"MEMSS2_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 110},
+      {"MEMSS3_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 120},
+      {"MEMSS4_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 130},
+      {"MEMSS5_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 140},
+      {"MEMSS6_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 150},
+      {"MEMSS7_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 160},
+      {"MEMSS8_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 170},
+      {"MEMSS9_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 180},
+      {"MEMSS10_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 190},
+      {"MEMSS11_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 200},
+      {"MEMSS12_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 210},
+      {"MEMSS13_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 220},
+      {"MEMSS14_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 230},
+      {"MEMSS15_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 240},
+      {"MEMSS16_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 250},
+      {"MEMSS17_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 260},
+      {"MEMSS18_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 270},
+      {"MEMSS19_PERF_CTR_MB1_CFI_NUM_WRITE_REQ", 280},
+      {"MEMSS0_PERF_CTR_MB1_CFI_NUM_READ_REQ", 91},
+      {"MEMSS1_PERF_CTR_MB1_CFI_NUM_READ_REQ", 101},
+      {"MEMSS2_PERF_CTR_MB1_CFI_NUM_READ_REQ", 111},
+      {"MEMSS3_PERF_CTR_MB1_CFI_NUM_READ_REQ", 121},
+      {"MEMSS4_PERF_CTR_MB1_CFI_NUM_READ_REQ", 131},
+      {"MEMSS5_PERF_CTR_MB1_CFI_NUM_READ_REQ", 141},
+      {"MEMSS6_PERF_CTR_MB1_CFI_NUM_READ_REQ", 151},
+      {"MEMSS7_PERF_CTR_MB1_CFI_NUM_READ_REQ", 161},
+      {"MEMSS8_PERF_CTR_MB1_CFI_NUM_READ_REQ", 171},
+      {"MEMSS9_PERF_CTR_MB1_CFI_NUM_READ_REQ", 181},
+      {"MEMSS10_PERF_CTR_MB1_CFI_NUM_READ_REQ", 191},
+      {"MEMSS11_PERF_CTR_MB1_CFI_NUM_READ_REQ", 201},
+      {"MEMSS12_PERF_CTR_MB1_CFI_NUM_READ_REQ", 211},
+      {"MEMSS13_PERF_CTR_MB1_CFI_NUM_READ_REQ", 221},
+      {"MEMSS14_PERF_CTR_MB1_CFI_NUM_READ_REQ", 231},
+      {"MEMSS15_PERF_CTR_MB1_CFI_NUM_READ_REQ", 241},
+      {"MEMSS16_PERF_CTR_MB1_CFI_NUM_READ_REQ", 251},
+      {"MEMSS17_PERF_CTR_MB1_CFI_NUM_READ_REQ", 261},
+      {"MEMSS18_PERF_CTR_MB1_CFI_NUM_READ_REQ", 271},
+      {"MEMSS19_PERF_CTR_MB1_CFI_NUM_READ_REQ", 281}}},
+    {0x5e2fa270, // CRI GFSP Rev 0
+     {{"MSU_BITMASK", 27},
+      {"MEM_VENDOR_ID", 33}}}};
 
 template <>
 std::map<unsigned long, std::map<std::string, uint32_t>> *SysmanProductHelperHw<gfxProduct>::getGuidToKeyOffsetMap() {
@@ -562,6 +731,121 @@ ze_result_t SysmanProductHelperHw<gfxProduct>::getPciConfigState(zes_intel_pci_c
     pState->linkPresentState = bits(ltssmState, 0, 6);
 
     return ZE_RESULT_SUCCESS;
+}
+
+static ze_result_t readMsuBitmask(PlatformMonitoringTech *pPmt, uint32_t &msuBitmask) {
+    std::string key("MSU_BITMASK");
+    ze_result_t result = pPmt->readValue(key, msuBitmask);
+    if (result != ZE_RESULT_SUCCESS) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Failed to read value for key: %s, returning error:0x%x \n", NEO_FUNCTION_NAME, key.c_str(), result);
+        return result;
+    }
+
+    msuBitmask &= msuBitmaskMask;
+    if (msuBitmask == 0) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): No MSU is enabled in the MSU bitmask, returning error:0x%x \n", NEO_FUNCTION_NAME, ZE_RESULT_ERROR_NOT_AVAILABLE);
+        return ZE_RESULT_ERROR_NOT_AVAILABLE;
+    }
+
+    return ZE_RESULT_SUCCESS;
+}
+
+static ze_result_t accumulateRequestCounter(PlatformMonitoringTech *pPmt, const std::string &key, uint64_t &requestCount) {
+    uint64_t counterValue = 0;
+    ze_result_t result = pPmt->readValue(key, counterValue);
+    if (result != ZE_RESULT_SUCCESS) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Failed to read value for key: %s, returning error:0x%x \n", NEO_FUNCTION_NAME, key.c_str(), result);
+        return result;
+    }
+
+    requestCount += counterValue;
+    return ZE_RESULT_SUCCESS;
+}
+
+static ze_result_t readMemoryBandwidthCounters(PlatformMonitoringTech *pPmt, uint32_t msuBitmask, zes_mem_bandwidth_t *pBandwidth) {
+    uint64_t readRequestCount = 0;
+    uint64_t writeRequestCount = 0;
+
+    for (uint32_t msuIndex = 0; msuIndex < maxMemoryMsuCount; msuIndex++) {
+        if (!(msuBitmask & (1u << msuIndex))) {
+            continue;
+        }
+
+        for (uint32_t memoryBridgeIndex = 0; memoryBridgeIndex < memoryBridgeCount; memoryBridgeIndex++) {
+            const std::string keyPrefix = "MEMSS" + std::to_string(msuIndex) + "_PERF_CTR_MB" + std::to_string(memoryBridgeIndex) + "_CFI_NUM_";
+
+            ze_result_t result = accumulateRequestCounter(pPmt, keyPrefix + "READ_REQ", readRequestCount);
+            if (result != ZE_RESULT_SUCCESS) {
+                return result;
+            }
+
+            result = accumulateRequestCounter(pPmt, keyPrefix + "WRITE_REQ", writeRequestCount);
+            if (result != ZE_RESULT_SUCCESS) {
+                return result;
+            }
+        }
+    }
+
+    pBandwidth->readCounter = readRequestCount * transactionSize;
+    pBandwidth->writeCounter = writeRequestCount * transactionSize;
+    return ZE_RESULT_SUCCESS;
+}
+
+static ze_result_t readMemoryMaxBandwidth(PlatformMonitoringTech *pPmt, zes_mem_bandwidth_t *pBandwidth) {
+    uint32_t vramBandwidth = 0;
+    std::string key("VRAM_BANDWIDTH");
+    ze_result_t result = pPmt->readValue(key, vramBandwidth);
+    if (result != ZE_RESULT_SUCCESS) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Failed to read value for key: %s, returning error:0x%x \n", NEO_FUNCTION_NAME, key.c_str(), result);
+        return result;
+    }
+
+    pBandwidth->maxBandwidth = static_cast<uint64_t>(vramBandwidth >> vramBandwidthGigaBytesPerSecondShift) * gigaBytesToBytes;
+    return ZE_RESULT_SUCCESS;
+}
+
+template <>
+ze_result_t SysmanProductHelperHw<gfxProduct>::getMemoryBandWidth(zes_mem_bandwidth_t *pBandwidth, WddmSysmanImp *pWddmSysmanImp) {
+    PlatformMonitoringTech *pPmt = pWddmSysmanImp->getSysmanPmt();
+    if (pPmt == nullptr) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): PMT interface is not available, returning error:0x%x \n", NEO_FUNCTION_NAME, ZE_RESULT_ERROR_UNSUPPORTED_FEATURE);
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+    }
+
+    uint32_t msuBitmask = 0;
+    ze_result_t result = readMsuBitmask(pPmt, msuBitmask);
+    if (result != ZE_RESULT_SUCCESS) {
+        return result;
+    }
+
+    if (readMemoryBandwidthCounters(pPmt, msuBitmask, pBandwidth) != ZE_RESULT_SUCCESS) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Failed to get the read and write counter values, returning error:0x%x \n", NEO_FUNCTION_NAME, ZE_RESULT_ERROR_NOT_AVAILABLE);
+        return ZE_RESULT_ERROR_NOT_AVAILABLE;
+    }
+
+    if (readMemoryMaxBandwidth(pPmt, pBandwidth) != ZE_RESULT_SUCCESS) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Failed to get the max bandwidth value, returning error:0x%x \n", NEO_FUNCTION_NAME, ZE_RESULT_ERROR_NOT_AVAILABLE);
+        return ZE_RESULT_ERROR_NOT_AVAILABLE;
+    }
+
+    pBandwidth->timestamp = SysmanDevice::getSysmanTimestamp();
+    return ZE_RESULT_SUCCESS;
+}
+
+template <>
+ze_result_t SysmanProductHelperHw<gfxProduct>::getMemoryVendorId(uint32_t *pVendorId, WddmSysmanImp *pWddmSysmanImp) {
+    PlatformMonitoringTech *pPmt = pWddmSysmanImp->getSysmanPmt();
+    if (pPmt == nullptr) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): PMT interface is not available, returning error:0x%x \n", NEO_FUNCTION_NAME, ZE_RESULT_ERROR_UNSUPPORTED_FEATURE);
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+    }
+
+    std::string key("MEM_VENDOR_ID");
+    ze_result_t result = pPmt->readValue(key, *pVendorId);
+    if (result != ZE_RESULT_SUCCESS) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Failed to read value for key: %s, returning error:0x%x \n", NEO_FUNCTION_NAME, key.c_str(), result);
+    }
+    return result;
 }
 
 template class SysmanProductHelperHw<gfxProduct>;

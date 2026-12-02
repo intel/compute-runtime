@@ -209,6 +209,14 @@ class PublicWddmPowerImp : public L0::Sysman::WddmMemoryImp {
 struct MockSysmanProductHelperMemory : L0::Sysman::SysmanProductHelperHw<IGFX_UNKNOWN> {
     MockSysmanProductHelperMemory() = default;
     ADDMETHOD_NOBASE(getMemoryBandWidth, ze_result_t, ZE_RESULT_SUCCESS, (zes_mem_bandwidth_t * pBandwidth, WddmSysmanImp *pWddmSysmanImp));
+
+    ze_result_t getMemoryVendorId(uint32_t *pVendorId, WddmSysmanImp *pWddmSysmanImp) override {
+        *pVendorId = mockMemoryVendorId;
+        return mockMemoryVendorIdResult;
+    }
+
+    uint32_t mockMemoryVendorId = 0;
+    ze_result_t mockMemoryVendorIdResult = ZE_RESULT_SUCCESS;
 };
 
 } // namespace ult

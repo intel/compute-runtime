@@ -154,6 +154,52 @@ TEST_F(SysmanDeviceMemoryFixture, GivenValidOsMemoryObjectWhenGettingExtensionPr
     EXPECT_EQ(ZE_RESULT_SUCCESS, pWddmMemoryImp->getExtensionProperties(nullptr));
 }
 
+constexpr uint32_t mockSamsungVendorId = 0x01u;
+constexpr uint32_t mockMicronVendorId = 0xFFu;
+
+class SysmanDeviceMemoryVendorInfoFixture : public SysmanDeviceMemoryFixture {
+  protected:
+    std::unique_ptr<WddmMemoryImp> createMemoryImpWithVendorId(uint32_t vendorId, ze_result_t vendorIdResult) {
+        auto pMockSysmanProductHelper = std::make_unique<MockSysmanProductHelperMemory>();
+        pMockSysmanProductHelper->mockMemoryVendorId = vendorId;
+        pMockSysmanProductHelper->mockMemoryVendorIdResult = vendorIdResult;
+        pWddmSysmanImp->pSysmanProductHelper = std::move(pMockSysmanProductHelper);
+        return std::make_unique<WddmMemoryImp>(pOsSysman, false, 0);
+    }
+};
+
+TEST_F(SysmanDeviceMemoryVendorInfoFixture, GivenProductHelperReturnsKnownVendorIdWhenGettingVendorInfoExtensionPropertiesThenVendorIdAndNameAreReturned) {
+    auto pWddmMemoryImp = createMemoryImpWithVendorId(mockSamsungVendorId, ZE_RESULT_SUCCESS);
+
+    zes_memory_vendor_info_ext_properties_t vendorInfo = {ZES_STRUCTURE_TYPE_MEMORY_VENDOR_INFO_EXT_PROPERTIES};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pWddmMemoryImp->getExtensionProperties(&vendorInfo));
+    EXPECT_EQ(mockSamsungVendorId, vendorInfo.vendorId);
+    EXPECT_STREQ("Samsung", vendorInfo.vendorName);
+    EXPECT_EQ(std::strlen("Samsung"), vendorInfo.length);
+}
+
+TEST_F(SysmanDeviceMemoryVendorInfoFixture, GivenProductHelperFailsToGetVendorIdWhenGettingVendorInfoExtensionPropertiesThenVendorIdIsZeroAndNameIsEmpty) {
+    auto pWddmMemoryImp = createMemoryImpWithVendorId(mockSamsungVendorId, ZE_RESULT_ERROR_UNSUPPORTED_FEATURE);
+
+    zes_memory_vendor_info_ext_properties_t vendorInfo = {ZES_STRUCTURE_TYPE_MEMORY_VENDOR_INFO_EXT_PROPERTIES};
+    std::strncpy(vendorInfo.vendorName, "unexpected", ZES_MEMORY_VENDOR_NAME_EXT_SIZE);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pWddmMemoryImp->getExtensionProperties(&vendorInfo));
+    EXPECT_EQ(0u, vendorInfo.vendorId);
+    EXPECT_STREQ("", vendorInfo.vendorName);
+    EXPECT_EQ(0u, vendorInfo.length);
+}
+
+TEST_F(SysmanDeviceMemoryVendorInfoFixture, GivenVendorInfoFollowedByUnsupportedExtensionWhenGettingExtensionPropertiesThenVendorInfoIsFilledAndUnsupportedFeatureIsReturned) {
+    auto pWddmMemoryImp = createMemoryImpWithVendorId(mockMicronVendorId, ZE_RESULT_SUCCESS);
+
+    zes_intel_mem_bandwidth_sample_properties_exp_t sampleProperties = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_PROPERTIES_EXP};
+    zes_memory_vendor_info_ext_properties_t vendorInfo = {ZES_STRUCTURE_TYPE_MEMORY_VENDOR_INFO_EXT_PROPERTIES};
+    vendorInfo.pNext = &sampleProperties;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pWddmMemoryImp->getExtensionProperties(&vendorInfo));
+    EXPECT_EQ(mockMicronVendorId, vendorInfo.vendorId);
+    EXPECT_STREQ("Micron", vendorInfo.vendorName);
+}
+
 TEST_F(SysmanDeviceMemoryFixture, GivenValidMemoryHandleWhenCallingMemoryBandwidthSampleApisThenUnsupportedFeatureIsReturned) {
     pKmdSysManager->mockMemoryDomains = 1;
     clearMemHandleListAndReinit();

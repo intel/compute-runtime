@@ -18,6 +18,7 @@ namespace ult {
 
 inline constexpr uint32_t criPunitTelemetryIndex = 0;
 inline constexpr uint32_t criOobmsmTelemetryIndex = 1;
+inline constexpr uint32_t criGfspTelemetryIndex = 2;
 inline constexpr uint32_t criCompositeTemperatureOffset = 68;
 inline constexpr uint32_t criSocTopDieTemperatureOffset = 32;
 
@@ -45,6 +46,14 @@ class MockCriPmtTelemetry {
 
     void removeOobmsmValue(uint32_t offset) {
         mockPmtTelemetry.erase(MockPmtTelemetryKey(criOobmsmTelemetryIndex, offset));
+    }
+
+    void setGfspValue(uint32_t offset, uint64_t value) {
+        mockPmtTelemetry[MockPmtTelemetryKey(criGfspTelemetryIndex, offset)] = value;
+    }
+
+    void removeGfspValue(uint32_t offset) {
+        mockPmtTelemetry.erase(MockPmtTelemetryKey(criGfspTelemetryIndex, offset));
     }
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsCreateFile)> createFileBackup{&NEO::SysCalls::sysCallsCreateFile, mockPmtTelemetryCreateFile};

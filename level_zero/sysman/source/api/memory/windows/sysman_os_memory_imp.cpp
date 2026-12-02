@@ -196,9 +196,18 @@ ze_result_t WddmMemoryImp::getProperties(zes_mem_properties_t *pProperties) {
     return ZE_RESULT_SUCCESS;
 }
 
+ze_result_t WddmMemoryImp::getVendorId(uint32_t *pVendorId) {
+    return this->pWddmSysmanImp->getSysmanProductHelper()->getMemoryVendorId(pVendorId, this->pWddmSysmanImp);
+}
+
 ze_result_t WddmMemoryImp::getExtensionProperties(void *pNext) {
-    if (pNext != nullptr) {
-        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+    while (pNext) {
+        auto pExtProps = reinterpret_cast<zes_base_properties_t *>(pNext);
+        if (pExtProps->stype != ZES_STRUCTURE_TYPE_MEMORY_VENDOR_INFO_EXT_PROPERTIES) {
+            return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+        }
+        this->fillVendorInfo(reinterpret_cast<zes_memory_vendor_info_ext_properties_t *>(pExtProps));
+        pNext = pExtProps->pNext;
     }
     return ZE_RESULT_SUCCESS;
 }
