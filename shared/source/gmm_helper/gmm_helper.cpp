@@ -39,20 +39,14 @@ const RootDeviceEnvironment &GmmHelper::getRootDeviceEnvironment() const {
 }
 
 void GmmHelper::initMocsDefaults() {
-    if (!this->rootDeviceEnvironment.getProductHelper().deferMOCSToPatIndex(this->rootDeviceEnvironment.isWddmOnLinux())) {
-        mocsL1Enabled = this->getDefaultMOCS(GMM_RESOURCE_USAGE_OCL_BUFFER_CONST);
-        mocsL3Enabled = this->getDefaultMOCS(GMM_RESOURCE_USAGE_OCL_BUFFER);
-        mocsUncached = this->getDefaultMOCS(GMM_RESOURCE_USAGE_OCL_BUFFER_CACHELINE_MISALIGNED);
-    }
+    this->mocsL1Enabled = this->getDefaultMOCS(GMM_RESOURCE_USAGE_OCL_BUFFER_CONST);
+    this->mocsL3Enabled = this->getDefaultMOCS(GMM_RESOURCE_USAGE_OCL_BUFFER);
+    this->mocsUncached = this->getDefaultMOCS(GMM_RESOURCE_USAGE_OCL_BUFFER_CACHELINE_MISALIGNED);
     rootDeviceEnvironment.getHelper<GfxCoreHelper>().initCommandLevelMocsDefaults(*this);
 }
 
-uint32_t GmmHelper::getMOCS(uint32_t type) const {
-    return this->getMOCS(nullptr, type);
-}
-
-uint32_t GmmHelper::getMOCS(const Gmm *gmm, uint32_t type) const {
-    if (allResourcesUncached || (debugManager.flags.ForceAllResourcesUncached.get() == true)) {
+uint32_t GmmHelper::getMOCS(const Gmm &gmm, GmmResourceUsageType type) const {
+    if (this->allResourcesUncached || (debugManager.flags.ForceAllResourcesUncached.get() == true)) {
         type = GMM_RESOURCE_USAGE_OCL_BUFFER_CACHELINE_MISALIGNED;
     }
 
@@ -60,16 +54,18 @@ uint32_t GmmHelper::getMOCS(const Gmm *gmm, uint32_t type) const {
         return 0u;
     }
 
-    auto *resourceInfo = gmm ? gmm->gmmResourceInfo->peekGmmResourceInfo() : nullptr;
-    MEMORY_OBJECT_CONTROL_STATE mocs = gmmClientContext->cachePolicyGetMemoryObject(resourceInfo, static_cast<GMM_RESOURCE_USAGE_TYPE>(type));
+    MEMORY_OBJECT_CONTROL_STATE mocs = this->gmmClientContext->cachePolicyGetMemoryObject(gmm.gmmResourceInfo->peekGmmResourceInfo(), type);
 
     return static_cast<uint32_t>(mocs.DwordValue);
 }
 
 uint32_t GmmHelper::getDefaultMOCS(GmmResourceUsageType usageType) {
+    if (this->rootDeviceEnvironment.getProductHelper().deferMOCSToPatIndex(this->rootDeviceEnvironment.isWddmOnLinux())) {
+        return 0u;
+    }
     constexpr bool isSystemMemory = true;
     const auto queryGmm = this->createBufferGmm(usageType, !CacheSettingsHelper::isUncachedType(usageType), isSystemMemory, MemoryConstants::pageSize);
-    return this->getMOCS(queryGmm.get(), usageType);
+    return this->getMOCS(*queryGmm, usageType);
 }
 
 std::unique_ptr<Gmm> GmmHelper::createBufferGmm(GmmResourceUsageType usageType, bool cpuCacheable, bool isSystemMemory, size_t size) {

@@ -98,7 +98,7 @@ XE_HPC_CORETEST_F(CommandEncodeXeHpcCoreTest, givenDebugVariableSetwhenProgramin
 
     auto rootDeviceEnv = mockExecutionEnvironment.rootDeviceEnvironments[0].get();
     auto usage = CacheSettingsHelper::getGmmUsageType(allocation.getAllocationType(), false, rootDeviceEnv->getProductHelper(), *rootDeviceEnv->getHardwareInfo());
-    uint32_t mocs = rootDeviceEnv->getGmmHelper()->getMOCS(usage);
+    uint32_t mocs = rootDeviceEnv->getGmmHelper()->getMOCS(*allocation.getDefaultGmm(), usage);
 
     static constexpr std::array<uint32_t, 7> expectedSizes = {{
         MemoryConstants::cacheLineSize - 1,

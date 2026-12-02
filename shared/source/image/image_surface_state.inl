@@ -61,7 +61,7 @@ void ImageSurfaceStateHelper<GfxFamily>::setImageSurfaceState(RENDER_SURFACE_STA
 
     surfaceState->setTileMode(static_cast<typename RENDER_SURFACE_STATE::TILE_MODE>(gmm.getTileModeSurfaceState()));
 
-    surfaceState->setMemoryObjectControlState(gmmHelper.getMOCS(&gmm, CacheSettingsHelper::getGmmUsageTypeForImage()));
+    surfaceState->setMemoryObjectControlState(gmmHelper.getMOCS(gmm, CacheSettingsHelper::getGmmUsageTypeForImage()));
 
     EncodeSurfaceState<GfxFamily>::setCoherencyType(surfaceState, false);
 

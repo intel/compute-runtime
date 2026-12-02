@@ -374,7 +374,7 @@ HWTEST_F(ImageSetArgTest, givenOffsetBufferWhenSetKernelArgImageIscalledThenFull
 
 HWTEST2_PRODUCT_F(ImageSetArgTest, WhenSettingKernelArgThenPropertiesAreSetCorrectly, MatchAny) {
     auto gmmHelper = pDevice->getGmmHelper();
-    auto imageMocs = gmmHelper->getMOCS(GMM_RESOURCE_USAGE_OCL_IMAGE);
+    auto imageMocs = gmmHelper->getMOCS(*srcAllocation->getDefaultGmm(), GMM_RESOURCE_USAGE_OCL_IMAGE);
     using RENDER_SURFACE_STATE = typename FamilyType::DefaultRenderSurfaceState;
     cl_mem memObj = srcImage;
 
@@ -977,7 +977,7 @@ class ImageMediaBlockSetArgTest : public ImageSetArgTest {
 
 HWTEST_F(ImageMediaBlockSetArgTest, WhenSettingKernelArgImageThenPropertiesAreCorrect) {
     auto gmmHelper = pDevice->getGmmHelper();
-    auto imageMocs = gmmHelper->getMOCS(GMM_RESOURCE_USAGE_OCL_IMAGE);
+    auto imageMocs = gmmHelper->getMOCS(*srcAllocation->getDefaultGmm(), GMM_RESOURCE_USAGE_OCL_IMAGE);
     using RENDER_SURFACE_STATE = typename FamilyType::DefaultRenderSurfaceState;
     cl_mem memObj = srcImage;
 

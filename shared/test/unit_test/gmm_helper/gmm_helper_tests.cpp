@@ -1246,14 +1246,15 @@ TEST(GmmHelperTest, givenNewCoherencyModelWhenGetMocsThenDeferToPat) {
     if (!rootDeviceEnvironment->getProductHelper().deferMOCSToPatIndex(rootDeviceEnvironment->isWddmOnLinux())) {
         GTEST_SKIP();
     }
+    const MockGmm gmm(gmmHelper);
 
     EXPECT_EQ(0u, gmmHelper->getUncachedMOCS());
-    EXPECT_EQ(0u, gmmHelper->getMOCS(GMM_RESOURCE_USAGE_OCL_STATE_HEAP_BUFFER));
-    EXPECT_EQ(0u, gmmHelper->getMOCS(GMM_RESOURCE_USAGE_OCL_IMAGE));
-    EXPECT_EQ(0u, gmmHelper->getMOCS(GMM_RESOURCE_USAGE_OCL_IMAGE_FROM_BUFFER));
+    EXPECT_EQ(0u, gmmHelper->getMOCS(gmm, GMM_RESOURCE_USAGE_OCL_STATE_HEAP_BUFFER));
+    EXPECT_EQ(0u, gmmHelper->getMOCS(gmm, GMM_RESOURCE_USAGE_OCL_IMAGE));
+    EXPECT_EQ(0u, gmmHelper->getMOCS(gmm, GMM_RESOURCE_USAGE_OCL_IMAGE_FROM_BUFFER));
     EXPECT_EQ(0u, gmmHelper->getL1EnabledMOCS());
     EXPECT_EQ(0u, gmmHelper->getL3EnabledMOCS());
-    EXPECT_EQ(0u, gmmHelper->getMOCS(GMM_RESOURCE_USAGE_OCL_INLINE_CONST_HDC));
+    EXPECT_EQ(0u, gmmHelper->getMOCS(gmm, GMM_RESOURCE_USAGE_OCL_INLINE_CONST_HDC));
 
     GmmHelper::createGmmContextWrapperFunc = createGmmContextSave;
 }
@@ -1268,26 +1269,27 @@ TEST(GmmHelperTest, givenGmmHelperAndL3CacheDisabledForDebugThenCorrectMOCSIsRet
         GTEST_SKIP();
     }
     auto gmmHelper = executionEnvironment.rootDeviceEnvironments[0]->getGmmHelper();
+    const MockGmm gmm(gmmHelper);
 
     auto uncachedMocs = gmmHelper->getUncachedMOCS();
 
     EXPECT_EQ(uncachedMocs, gmmHelper->getUncachedMOCS());
-    EXPECT_EQ(2u, gmmHelper->getMOCS(GMM_RESOURCE_USAGE_OCL_STATE_HEAP_BUFFER));
-    EXPECT_EQ(4u, gmmHelper->getMOCS(GMM_RESOURCE_USAGE_OCL_IMAGE));
-    EXPECT_EQ(4u, gmmHelper->getMOCS(GMM_RESOURCE_USAGE_OCL_IMAGE_FROM_BUFFER));
+    EXPECT_EQ(2u, gmmHelper->getMOCS(gmm, GMM_RESOURCE_USAGE_OCL_STATE_HEAP_BUFFER));
+    EXPECT_EQ(4u, gmmHelper->getMOCS(gmm, GMM_RESOURCE_USAGE_OCL_IMAGE));
+    EXPECT_EQ(4u, gmmHelper->getMOCS(gmm, GMM_RESOURCE_USAGE_OCL_IMAGE_FROM_BUFFER));
     EXPECT_EQ(8u, gmmHelper->getL1EnabledMOCS());
     EXPECT_EQ(16u, gmmHelper->getL3EnabledMOCS());
-    EXPECT_EQ(32u, gmmHelper->getMOCS(GMM_RESOURCE_USAGE_OCL_INLINE_CONST_HDC));
+    EXPECT_EQ(32u, gmmHelper->getMOCS(gmm, GMM_RESOURCE_USAGE_OCL_INLINE_CONST_HDC));
 
     gmmHelper->forceAllResourcesUncached();
 
     EXPECT_EQ(uncachedMocs, gmmHelper->getUncachedMOCS());
-    EXPECT_EQ(uncachedMocs, gmmHelper->getMOCS(GMM_RESOURCE_USAGE_OCL_STATE_HEAP_BUFFER));
-    EXPECT_EQ(uncachedMocs, gmmHelper->getMOCS(GMM_RESOURCE_USAGE_OCL_IMAGE));
-    EXPECT_EQ(uncachedMocs, gmmHelper->getMOCS(GMM_RESOURCE_USAGE_OCL_IMAGE_FROM_BUFFER));
+    EXPECT_EQ(uncachedMocs, gmmHelper->getMOCS(gmm, GMM_RESOURCE_USAGE_OCL_STATE_HEAP_BUFFER));
+    EXPECT_EQ(uncachedMocs, gmmHelper->getMOCS(gmm, GMM_RESOURCE_USAGE_OCL_IMAGE));
+    EXPECT_EQ(uncachedMocs, gmmHelper->getMOCS(gmm, GMM_RESOURCE_USAGE_OCL_IMAGE_FROM_BUFFER));
     EXPECT_EQ(uncachedMocs, gmmHelper->getL1EnabledMOCS());
     EXPECT_EQ(uncachedMocs, gmmHelper->getL3EnabledMOCS());
-    EXPECT_EQ(uncachedMocs, gmmHelper->getMOCS(GMM_RESOURCE_USAGE_OCL_INLINE_CONST_HDC));
+    EXPECT_EQ(uncachedMocs, gmmHelper->getMOCS(gmm, GMM_RESOURCE_USAGE_OCL_INLINE_CONST_HDC));
     GmmHelper::createGmmContextWrapperFunc = createGmmContextSave;
 }
 
@@ -1301,49 +1303,46 @@ TEST(GmmHelperTest, givenGmmHelperAndForceAllResourcesUncachedDebugVariableSetTh
         GTEST_SKIP();
     }
     auto gmmHelper = executionEnvironment.rootDeviceEnvironments[0]->getGmmHelper();
+    const MockGmm gmm(gmmHelper);
 
     auto uncachedMocs = gmmHelper->getUncachedMOCS();
 
     EXPECT_EQ(uncachedMocs, gmmHelper->getUncachedMOCS());
-    EXPECT_EQ(2u, gmmHelper->getMOCS(GMM_RESOURCE_USAGE_OCL_STATE_HEAP_BUFFER));
-    EXPECT_EQ(4u, gmmHelper->getMOCS(GMM_RESOURCE_USAGE_OCL_IMAGE));
-    EXPECT_EQ(4u, gmmHelper->getMOCS(GMM_RESOURCE_USAGE_OCL_IMAGE_FROM_BUFFER));
+    EXPECT_EQ(2u, gmmHelper->getMOCS(gmm, GMM_RESOURCE_USAGE_OCL_STATE_HEAP_BUFFER));
+    EXPECT_EQ(4u, gmmHelper->getMOCS(gmm, GMM_RESOURCE_USAGE_OCL_IMAGE));
+    EXPECT_EQ(4u, gmmHelper->getMOCS(gmm, GMM_RESOURCE_USAGE_OCL_IMAGE_FROM_BUFFER));
     EXPECT_EQ(8u, gmmHelper->getL1EnabledMOCS());
     EXPECT_EQ(16u, gmmHelper->getL3EnabledMOCS());
-    EXPECT_EQ(32u, gmmHelper->getMOCS(GMM_RESOURCE_USAGE_OCL_INLINE_CONST_HDC));
+    EXPECT_EQ(32u, gmmHelper->getMOCS(gmm, GMM_RESOURCE_USAGE_OCL_INLINE_CONST_HDC));
 
     DebugManagerStateRestore restore;
     debugManager.flags.ForceAllResourcesUncached.set(true);
     gmmHelper->initMocsDefaults();
 
     EXPECT_EQ(uncachedMocs, gmmHelper->getUncachedMOCS());
-    EXPECT_EQ(uncachedMocs, gmmHelper->getMOCS(GMM_RESOURCE_USAGE_OCL_STATE_HEAP_BUFFER));
-    EXPECT_EQ(uncachedMocs, gmmHelper->getMOCS(GMM_RESOURCE_USAGE_OCL_IMAGE));
-    EXPECT_EQ(uncachedMocs, gmmHelper->getMOCS(GMM_RESOURCE_USAGE_OCL_IMAGE_FROM_BUFFER));
+    EXPECT_EQ(uncachedMocs, gmmHelper->getMOCS(gmm, GMM_RESOURCE_USAGE_OCL_STATE_HEAP_BUFFER));
+    EXPECT_EQ(uncachedMocs, gmmHelper->getMOCS(gmm, GMM_RESOURCE_USAGE_OCL_IMAGE));
+    EXPECT_EQ(uncachedMocs, gmmHelper->getMOCS(gmm, GMM_RESOURCE_USAGE_OCL_IMAGE_FROM_BUFFER));
     EXPECT_EQ(uncachedMocs, gmmHelper->getL1EnabledMOCS());
     EXPECT_EQ(uncachedMocs, gmmHelper->getL3EnabledMOCS());
-    EXPECT_EQ(uncachedMocs, gmmHelper->getMOCS(GMM_RESOURCE_USAGE_OCL_INLINE_CONST_HDC));
+    EXPECT_EQ(uncachedMocs, gmmHelper->getMOCS(gmm, GMM_RESOURCE_USAGE_OCL_INLINE_CONST_HDC));
     GmmHelper::createGmmContextWrapperFunc = createGmmContextSave;
 }
 
-TEST_F(MockExecutionEnvironmentGmmFixtureTest, givenGmmOrNoGmmWhenGettingMocsThenResourceInfoOfGmmOrNoResourceInfoIsPassedToMocsQuery) {
+TEST_F(MockExecutionEnvironmentGmmFixtureTest, givenGmmWhenGettingMocsThenResourceInfoOfGmmIsPassedToMocsQuery) {
     RAIIProductHelperFactory<MockProductHelper> productHelper(*executionEnvironment->rootDeviceEnvironments[0]);
     auto gmmClientContext = static_cast<MockGmmClientContextBase *>(getGmmClientContext());
     const MockGmm gmm(getGmmHelper());
 
-    getGmmHelper()->getMOCS(&gmm, GMM_RESOURCE_USAGE_OCL_IMAGE);
+    getGmmHelper()->getMOCS(gmm, GMM_RESOURCE_USAGE_OCL_IMAGE);
     EXPECT_EQ(gmm.gmmResourceInfo->peekGmmResourceInfo(), gmmClientContext->passedResourceInfoForGetMemoryObjectQuery.load());
     EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_IMAGE, gmmClientContext->passedUsageTypeForGetMemoryObjectQuery.load());
-
-    getGmmHelper()->getMOCS(nullptr, GMM_RESOURCE_USAGE_OCL_BUFFER);
-    EXPECT_EQ(nullptr, gmmClientContext->passedResourceInfoForGetMemoryObjectQuery.load());
-    EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_BUFFER, gmmClientContext->passedUsageTypeForGetMemoryObjectQuery.load());
 }
 
 struct MocsQueryCapturingGmmClientContext : MockGmmClientContext {
     MEMORY_OBJECT_CONTROL_STATE cachePolicyGetMemoryObject(GMM_RESOURCE_INFO *pResInfo, GmmResourceUsageType usage) override {
         auto resourceInfo = reinterpret_cast<MockGmmResourceInfo *>(pResInfo);
-        mocsQueries.push_back({usage, static_cast<GmmResourceUsageType>(resourceInfo ? resourceInfo->getResourceUsage() : GMM_RESOURCE_USAGE_UNKNOWN), resourceInfo && resourceInfo->isCacheable()});
+        mocsQueries.push_back({usage, static_cast<GmmResourceUsageType>(resourceInfo->getResourceUsage()), resourceInfo->isCacheable()});
         return MockGmmClientContext::cachePolicyGetMemoryObject(pResInfo, usage);
     }
 
@@ -1392,10 +1391,14 @@ TEST_F(MockExecutionEnvironmentGmmFixtureTest, givenAllResourcesUncachedWhenInit
 TEST_F(MockExecutionEnvironmentGmmFixtureTest, givenMocsDeferredToPatIndexWhenCreatingGmmHelperThenDefaultMocsAreNotQueried) {
     RAIIProductHelperFactory<MockProductHelper> productHelper(*executionEnvironment->rootDeviceEnvironments[0]);
     productHelper.mockProductHelper->deferMOCSToPatIndexResult = true;
+    VariableBackup<decltype(GmmHelper::createGmmContextWrapperFunc)> createGmmContextBackup(&GmmHelper::createGmmContextWrapperFunc, GmmClientContext::create<MocsQueryCapturingGmmClientContext>);
 
     GmmHelper gmmHelper(*executionEnvironment->rootDeviceEnvironments[0]);
 
-    EXPECT_EQ(1u, productHelper.mockProductHelper->deferMOCSToPatIndexCalled);
+    EXPECT_TRUE(static_cast<MocsQueryCapturingGmmClientContext *>(gmmHelper.getClientContext())->mocsQueries.empty());
+    EXPECT_EQ(0u, gmmHelper.getL1EnabledMOCS());
+    EXPECT_EQ(0u, gmmHelper.getL3EnabledMOCS());
+    EXPECT_EQ(0u, gmmHelper.getUncachedMOCS());
 }
 
 TEST_F(MockExecutionEnvironmentGmmFixtureTest, givenCachingForHeapsDisabledOrEnabledWhenGettingHeapMocsThenMatchingCachedDefaultIsReturned) {

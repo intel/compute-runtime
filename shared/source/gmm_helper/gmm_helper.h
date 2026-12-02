@@ -27,8 +27,8 @@ class GmmHelper {
     MOCKABLE_VIRTUAL ~GmmHelper();
 
     const HardwareInfo *getHardwareInfo();
-    uint32_t getMOCS(uint32_t type) const;
-    uint32_t getMOCS(const Gmm *gmm, uint32_t type) const;
+    uint32_t getMOCS(const Gmm &gmm, GmmResourceUsageType type) const;
+    uint32_t getDefaultMOCS(GmmResourceUsageType usageType);
     uint32_t getL1EnabledMOCS() const;
     uint32_t getL3EnabledMOCS() const;
     uint32_t getUncachedMOCS() const;
@@ -58,8 +58,6 @@ class GmmHelper {
     static std::unique_ptr<GmmClientContext> (*createGmmContextWrapperFunc)(const RootDeviceEnvironment &);
 
   protected:
-    uint32_t getDefaultMOCS(GmmResourceUsageType usageType);
-
     const RootDeviceEnvironment &rootDeviceEnvironment;
     std::unique_ptr<GmmClientContext> gmmClientContext;
     uint32_t addressWidth = 0;
