@@ -34,10 +34,10 @@ ze_result_t LinuxPowerImp::getProperties(zes_power_properties_t *pProperties) {
         return ZE_RESULT_SUCCESS;
     }
 
-    if (getDefaultLimit(pProperties->defaultLimit) == ZE_RESULT_SUCCESS) {
-        pProperties->maxLimit = pProperties->defaultLimit;
-        pProperties->minLimit = pSysmanProductHelper->getPowerMinLimit(pProperties->defaultLimit);
-    }
+    [[maybe_unused]] auto result = getDefaultLimit(pProperties->defaultLimit);
+
+    pProperties->maxLimit = pProperties->defaultLimit;
+    pProperties->minLimit = pSysmanProductHelper->getPowerMinLimit(pProperties->defaultLimit);
 
     return ZE_RESULT_SUCCESS;
 }

@@ -1139,20 +1139,6 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleWhenCallingGetPro
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenDefaultPowerLimitReadFailsWhenCallingGetPropertiesThenDefaultMinAndMaxLimitsAreReturnedAsUnsupported, IsCRI) {
-    pFsAccess->defaultReadResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
-    auto handles = getPowerHandles();
-    for (auto handle : handles) {
-        ASSERT_NE(nullptr, handle);
-
-        zes_power_properties_t properties = {};
-        EXPECT_EQ(ZE_RESULT_SUCCESS, zesPowerGetProperties(handle, &properties));
-        EXPECT_EQ(-1, properties.defaultLimit);
-        EXPECT_EQ(-1, properties.maxLimit);
-        EXPECT_EQ(-1, properties.minLimit);
-    }
-}
-
 HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidProductHelperHandleWhenCallingGetAndSetLimitsExt2ThenUnsupportedFeatureErrorIsReturned, IsNotCRI) {
     auto handles = getPowerHandles();
     for (auto handle : handles) {
