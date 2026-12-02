@@ -638,7 +638,8 @@ bool Wddm::mapGpuVirtualAddress(AllocationStorageData *allocationStorageData) {
                               osHandle->gpuPtr, AllocationType::externalHostPtr, nullptr, 0u)) {
         return false;
     }
-    return this->rootDeviceEnvironment.getGmmHelper()->decanonize(osHandle->gpuPtr) == cpuAddress;
+    UNRECOVERABLE_IF(this->rootDeviceEnvironment.getGmmHelper()->decanonize(osHandle->gpuPtr) != cpuAddress);
+    return true;
 }
 
 bool Wddm::mapGpuVirtualAddress(Gmm *gmm, D3DKMT_HANDLE handle, D3DGPU_VIRTUAL_ADDRESS minimumAddress, D3DGPU_VIRTUAL_ADDRESS maximumAddress, D3DGPU_VIRTUAL_ADDRESS preferredAddress, D3DGPU_VIRTUAL_ADDRESS &gpuPtr, AllocationType type, const MemoryFlags *flags, D3DGPU_SIZE_T offsetInPages) {
@@ -742,11 +743,7 @@ bool Wddm::mapGpuVirtualAddressOnPeerAdapters(const D3DDDI_MAPGPUVIRTUALADDRESS 
         if (status != STATUS_SUCCESS) {
             return false;
         }
-        if (mapGPUVAOnPeer.VirtualAddress != mapGPUVA.VirtualAddress) {
-            D3DGPU_VIRTUAL_ADDRESS strayGpuPtr = mapGPUVAOnPeer.VirtualAddress;
-            freeGpuVirtualAddress(strayGpuPtr, mapGPUVAOnPeer.SizeInPages * MemoryConstants::pageSize);
-            return false;
-        }
+        UNRECOVERABLE_IF(mapGPUVAOnPeer.VirtualAddress != mapGPUVA.VirtualAddress);
     }
     return true;
 }

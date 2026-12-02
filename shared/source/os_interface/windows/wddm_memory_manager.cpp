@@ -362,11 +362,7 @@ bool WddmMemoryManager::mapPhysicalHostMemoryToVirtualMemory(RootDeviceIndicesCo
         }
 
         mappedGpuAddress = gmmHelper->canonize(mapGPUVA.VirtualAddress);
-        if (mappedGpuAddress != gpuRange) {
-            wddm.freeGmmGpuVirtualAddress(physicalGmm, mappedGpuAddress, bufferSize, true);
-            cleanupMappedAllocations();
-            return false;
-        }
+        UNRECOVERABLE_IF(mappedGpuAddress != gpuRange);
 
         if (!wddm.mapGpuVirtualAddressOnPeerAdapters(mapGPUVA, physicalGmm)) {
             if (!isSvmReservation) {

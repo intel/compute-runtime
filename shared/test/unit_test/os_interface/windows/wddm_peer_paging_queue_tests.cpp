@@ -281,20 +281,12 @@ TEST_F(WddmPeerPagingQueueTest, givenMultiplePhysicalAdaptersAndPreferredAddress
     EXPECT_NE(0u, gpuVa);
 }
 
-TEST_F(WddmPeerPagingQueueTest, givenMultiplePhysicalAdaptersWhenPeerMapsAtDifferentAddressThenBothMappingsAreFreedAndMapGpuVirtualAddressFails) {
+TEST_F(WddmPeerPagingQueueTest, givenMultiplePhysicalAdaptersWhenPeerMapsAtDifferentAddressThenAbortIsCalled) {
     recreatePagingQueues(3u);
     gdiState.remapToDifferentAddressForPagingQueue = pagingQueueHandleForAdapter(1u);
-    auto freeCalledBefore = getMockGmmClientContext()->freeGpuVirtualAddressCalled;
-    auto wddmFreeCalledBefore = wddm->freeGpuVirtualAddressResult.called;
 
     D3DGPU_VIRTUAL_ADDRESS gpuVa = 0u;
-    EXPECT_FALSE(mapGpuVirtualAddress(gpuVa));
-    EXPECT_EQ(2u, gdiState.mapCalls.size());
-    EXPECT_EQ(wddmFreeCalledBefore + 1u, wddm->freeGpuVirtualAddressResult.called);
-    EXPECT_EQ(primaryMappedAddress + MemoryConstants::pageSize64k, wddm->freeGpuVirtualAddressResult.uint64ParamPassed);
-    EXPECT_EQ(MemoryConstants::pageSize64k, wddm->freeGpuVirtualAddressResult.sizePassed);
-    EXPECT_EQ(freeCalledBefore + 1u, getMockGmmClientContext()->freeGpuVirtualAddressCalled);
-    EXPECT_EQ(0u, gpuVa);
+    EXPECT_THROW(mapGpuVirtualAddress(gpuVa), std::exception);
 }
 
 TEST_F(WddmPeerPagingQueueTest, givenMultiplePhysicalAdaptersWhenMakingResidentThenAllocationsAreMadeResidentOnEveryPagingQueue) {

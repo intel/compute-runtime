@@ -2931,7 +2931,7 @@ NTSTATUS __stdcall mapGpuVirtualAddressAtShiftedAddressMock(D3DDDI_MAPGPUVIRTUAL
     return status;
 }
 
-TEST_F(WddmMemoryManagerSimpleTest, givenPhysicalHostMemoryMappedAtDifferentAddressThanRequestedWhenMapThenMappingIsFreedAndMapFails) {
+TEST_F(WddmMemoryManagerSimpleTest, givenPhysicalHostMemoryMappedAtDifferentAddressThanRequestedWhenMapThenAbortIsCalled) {
     if (is32bit) {
         GTEST_SKIP();
     }
@@ -2949,32 +2949,20 @@ TEST_F(WddmMemoryManagerSimpleTest, givenPhysicalHostMemoryMappedAtDifferentAddr
         GTEST_SKIP();
     }
 
-    auto gmmHelper = rootDeviceEnvironment->getGmmHelper();
-    auto inRangeGpuAddress = heapBase + MemoryConstants::pageSize64k;
-    auto gpuRange = gmmHelper->canonize(inRangeGpuAddress);
+    auto gpuRange = rootDeviceEnvironment->getGmmHelper()->canonize(heapBase + MemoryConstants::pageSize64k);
 
     MemoryManager::AllocationStatus status;
     auto allocation = memoryManager->allocatePhysicalHostMemory(allocationData, status);
     ASSERT_NE(nullptr, allocation);
-    ASSERT_EQ(MemoryManager::AllocationStatus::Success, status);
 
     auto &mapGpuVirtualAddressFunc = wddm->getGdi()->mapGpuVirtualAddress.mFunc;
     VariableBackup<MapGpuVirtualAddressFunc> originalBackup(&originalMapGpuVirtualAddressForHostMap, mapGpuVirtualAddressFunc);
     VariableBackup<MapGpuVirtualAddressFunc> gdiBackup(&mapGpuVirtualAddressFunc, &mapGpuVirtualAddressAtShiftedAddressMock);
-    auto gmmClientContext = reinterpret_cast<MockGmmClientContextBase *>(gmmHelper->getClientContext());
-    auto gmmFreeCallsBefore = gmmClientContext->freeGpuVirtualAddressCalled;
-    auto freeGpuVirtualAddressCalledBefore = wddm->freeGpuVirtualAddressResult.called;
 
     RootDeviceIndicesContainer rootDeviceIndices;
     rootDeviceIndices.pushUnique(0);
     MultiGraphicsAllocation multiGraphicsAllocations{1};
-    EXPECT_FALSE(memoryManager->mapPhysicalHostMemoryToVirtualMemory(rootDeviceIndices, multiGraphicsAllocations, allocation, gpuRange, allocationData.size, 0u, true));
-
-    EXPECT_EQ(gmmFreeCallsBefore + 1u, gmmClientContext->freeGpuVirtualAddressCalled);
-    EXPECT_EQ(freeGpuVirtualAddressCalledBefore, wddm->freeGpuVirtualAddressResult.called);
-    EXPECT_EQ(inRangeGpuAddress + MemoryConstants::pageSize64k, gmmClientContext->freeGpuVirtualAddressBaseAddressPassed);
-    EXPECT_TRUE(gmmClientContext->freeGpuVirtualAddressExplicitFreeRequiredPassed);
-    EXPECT_EQ(nullptr, multiGraphicsAllocations.getGraphicsAllocation(0));
+    EXPECT_THROW(memoryManager->mapPhysicalHostMemoryToVirtualMemory(rootDeviceIndices, multiGraphicsAllocations, allocation, gpuRange, allocationData.size, 0u, true), std::exception);
 
     memoryManager->freeGraphicsMemory(allocation);
 }
@@ -3131,26 +3119,20 @@ TEST_F(WddmMemoryManagerPeerPagingQueueHostMapTest, givenPeerPagingQueueAndSvmRe
     memoryManager->freeGraphicsMemory(allocation);
 }
 
-TEST_F(WddmMemoryManagerSimpleTest, givenHostUsmWithHostPtrWhenFragmentIsMappedAtDifferentGpuVaThanHostPtrThenAllocationFailsAndFragmentIsReleased) {
-    AllocationData allocationData;
-    allocationData.size = MemoryConstants::pageSize;
-    allocationData.flags.isUSMHostAllocation = true;
-    auto memory = alignedMalloc(allocationData.size, MemoryConstants::pageSize);
-    allocationData.hostPtr = memory;
-
+TEST_F(WddmMemoryManagerSimpleTest, givenHostPtrFragmentMappedAtDifferentGpuVaThanHostPtrWhenMappingThenAbortIsCalled) {
     auto &mapGpuVirtualAddressFunc = wddm->getGdi()->mapGpuVirtualAddress.mFunc;
     VariableBackup<MapGpuVirtualAddressFunc> originalBackup(&originalMapGpuVirtualAddressForHostMap, mapGpuVirtualAddressFunc);
     VariableBackup<MapGpuVirtualAddressFunc> gdiBackup(&mapGpuVirtualAddressFunc, &mapGpuVirtualAddressAtShiftedAddressMock);
-    auto destroyAllocationsCalledBefore = wddm->destroyAllocationResult.called;
 
-    auto allocation = memoryManager->allocateGraphicsMemoryWithHostPtr(allocationData);
+    auto gmm = std::make_unique<Gmm>(rootDeviceEnvironment->getGmmHelper(), nullptr, MemoryConstants::pageSize, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, GmmRequirements{});
+    OsHandleWin osHandle;
+    osHandle.gmm = gmm.get();
+    osHandle.handle = ALLOCATION_HANDLE;
+    AllocationStorageData allocationStorageData;
+    allocationStorageData.cpuPtr = reinterpret_cast<void *>(MemoryConstants::pageSize64k);
+    allocationStorageData.osHandleStorage = &osHandle;
 
-    EXPECT_EQ(nullptr, allocation);
-    EXPECT_EQ(nullptr, memoryManager->getHostPtrManager()->getFragment({memory, allocationData.rootDeviceIndex}));
-    EXPECT_EQ(destroyAllocationsCalledBefore + 1u, wddm->destroyAllocationResult.called);
-
-    memoryManager->freeGraphicsMemory(allocation);
-    alignedFree(memory);
+    EXPECT_THROW(wddm->mapGpuVirtualAddress(&allocationStorageData), std::exception);
 }
 
 TEST_F(WddmMemoryManagerSimpleTest, givenPhysicalHostMemoryAndVirtualMemoryWhenUnmapReserveFailsThenUnmapFails) {
