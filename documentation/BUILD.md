@@ -175,5 +175,11 @@ To build NEO with support for Gen8, Gen9 and Gen11 devices follow above steps wi
 
 ` -DNEO_LEGACY_PLATFORMS_SUPPORT=1  -DNEO_CURRENT_PLATFORMS_SUPPORT=0`
 
+## Optional - Building NEO without compressed debug info
+
+On Linux, Debug and ReleaseInternal builds link with `-Wl,--compress-debug-sections=zlib` when the linker supports it, which makes libraries and test binaries with debug info about 40% smaller. gdb and valgrind read the compressed debug sections directly. For a tool that cannot read them, follow above steps with this cmake option added to step 6.
+
+` -DNEO_DISABLE_COMPRESSED_DEBUG_SECTIONS=1`
+
 
 ___(*) Other names and brands may be claimed as property of others.___
