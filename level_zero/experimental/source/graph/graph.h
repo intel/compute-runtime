@@ -22,8 +22,10 @@
 #include <atomic>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <unordered_map>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -283,32 +285,41 @@ struct GraphNode : _ze_graph_node_handle_t {
     }
 
     auto updateGroupCount(const ze_group_count_t &groupCount) -> void {
-        const auto &entry = this->getCurrentKernelEntry();
-        UNRECOVERABLE_IF(nullptr == entry.groupCounts);
-        *entry.groupCounts = groupCount;
+        *this->getCurrentGroupCountStorage() = groupCount;
     }
 
     auto getCurrentGroupCount() const -> ze_group_count_t {
-        const auto &entry = this->getCurrentKernelEntry();
-        UNRECOVERABLE_IF(nullptr == entry.groupCounts);
-        return *entry.groupCounts;
+        return *this->getCurrentGroupCountStorage();
     }
 
     auto updateGroupSize(const ze_group_size_t &groupSize) -> ze_result_t {
-        const auto &entry = this->getCurrentKernelEntry();
+        auto &entry = this->getCurrentKernelEntry();
+        // WithArguments, appended kernel: the closure keeps the group size.
         if (nullptr != entry.groupSizes) {
             *entry.groupSizes = groupSize;
             return ZE_RESULT_SUCCESS;
         }
+        // WithArguments, other kernel of the group: the node keeps the group size.
+        if (entry.groupSize.has_value()) {
+            entry.groupSize = groupSize;
+            return ZE_RESULT_SUCCESS;
+        }
+        // WithParameters, any kernel: the append takes the group size from the kernel clone.
         UNRECOVERABLE_IF(nullptr == entry.kernel);
         return entry.kernel->setGroupSize(groupSize.groupSizeX, groupSize.groupSizeY, groupSize.groupSizeZ);
     }
 
     auto getCurrentGroupSize() const -> ze_group_size_t {
         const auto &entry = this->getCurrentKernelEntry();
+        // WithArguments, appended kernel: the closure keeps the group size.
         if (nullptr != entry.groupSizes) {
             return *entry.groupSizes;
         }
+        // WithArguments, other kernel of the group: the node keeps the group size.
+        if (entry.groupSize.has_value()) {
+            return *entry.groupSize;
+        }
+        // WithParameters, any kernel: the append takes the group size from the kernel clone.
         UNRECOVERABLE_IF(nullptr == entry.kernel);
         const auto kernelGroupSize = entry.kernel->getGroupSize();
         return {kernelGroupSize[0], kernelGroupSize[1], kernelGroupSize[2]};
@@ -326,8 +337,30 @@ struct GraphNode : _ze_graph_node_handle_t {
         this->getCurrentKernelEntry().kernel = kernel;
     }
 
+    auto setUserKernel(ze_kernel_handle_t userKernel) -> void {
+        this->getCurrentKernelEntry().userKernel = userKernel;
+    }
+
     auto getKernel() const -> KernelImp * {
         return this->getCurrentKernelEntry().kernel;
+    }
+
+    auto reserveKernelEntries(size_t count) -> void {
+        this->kernelEntries.reserve(count);
+    }
+
+    auto addKernelEntry(ze_kernel_handle_t userKernel, const ze_group_count_t &groupCount) -> void;
+
+    auto getMutableKernelGroupNumKernels() const -> uint32_t {
+        if (0u == (this->getEffectiveFlags() & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_INSTRUCTION)) {
+            return 0u;
+        }
+        return static_cast<uint32_t>(this->kernelEntries.size());
+    }
+
+    auto getMutableKernelGroupKernel(uint32_t entryIndex) const -> ze_kernel_handle_t {
+        UNRECOVERABLE_IF(entryIndex >= this->kernelEntries.size());
+        return this->kernelEntries[entryIndex].userKernel;
     }
 
     auto setArgumentsId(ClosureExternalStorage::KernelArgumentsId argumentsId) -> void {
@@ -337,6 +370,8 @@ struct GraphNode : _ze_graph_node_handle_t {
     auto setExternalStorage(ClosureExternalStorage *externalStorage) -> void {
         this->externalStorage = externalStorage;
     }
+
+    auto initializeGroupKernelEntriesWithArguments() -> void;
 
     auto updateKernelArgument(const ClosureExternalStorage::KernelArguments &storedKernelArguments, const void *argValue, size_t argSize, uint32_t argIndex) -> ze_result_t;
 
@@ -366,11 +401,19 @@ struct GraphNode : _ze_graph_node_handle_t {
     }
 
   protected:
+    static constexpr uint32_t appendedKernelEntryIndex = 0u;
+
     struct KernelEntry {
+        ze_kernel_handle_t userKernel = nullptr;
         KernelImp *kernel = nullptr;
+        std::unique_ptr<KernelImp> ownedKernel;
         ClosureExternalStorage::KernelArgumentsId argumentsId = ClosureExternalStorage::invalidKernelArgumentsId;
         ze_group_count_t *groupCounts = nullptr;
+        ze_group_count_t groupCount = {};
+        // Appended kernel of a WithArguments node: points to the group size that the closure passes to the append.
         ze_group_size_t *groupSizes = nullptr;
+        // Other kernel of the group of a WithArguments node: the node keeps the group size until this kernel is appended.
+        std::optional<ze_group_size_t> groupSize;
         std::vector<std::vector<uint8_t>> immediateValueBuffers;
     };
 
@@ -380,6 +423,19 @@ struct GraphNode : _ze_graph_node_handle_t {
 
     auto getCurrentKernelEntry() const -> const KernelEntry & {
         return this->kernelEntries[this->currentKernelEntryIndex];
+    }
+
+    auto getCurrentGroupCountStorage() -> ze_group_count_t * {
+        return const_cast<ze_group_count_t *>(std::as_const(*this).getCurrentGroupCountStorage());
+    }
+
+    auto getCurrentGroupCountStorage() const -> const ze_group_count_t * {
+        const auto &entry = this->getCurrentKernelEntry();
+        if (appendedKernelEntryIndex == this->currentKernelEntryIndex) {
+            UNRECOVERABLE_IF(nullptr == entry.groupCounts);
+            return entry.groupCounts;
+        }
+        return &entry.groupCount;
     }
 
     ze_mutable_graph_node_exp_flags_t flags;

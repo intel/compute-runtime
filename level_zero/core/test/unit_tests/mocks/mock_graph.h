@@ -15,8 +15,11 @@ namespace L0 {
 namespace ult {
 
 struct MockGraphNode : GraphNode {
+    using GraphNode::appendedKernelEntryIndex;
+    using GraphNode::currentKernelEntryIndex;
     using GraphNode::externalStorage;
     using GraphNode::getCurrentKernelEntry;
+    using GraphNode::kernelEntries;
 };
 
 struct MockGraph : Graph {

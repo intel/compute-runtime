@@ -74,6 +74,8 @@ ze_result_t CommandList::obtainLaunchParamsFromExtensions(const ze_base_desc_t *
             launchParams.isCooperative = cooperativeDesc->isCooperative;
         } else if (desc->stype == ZE_STRUCTURE_TYPE_GRAPH_NODE_EXP_DESC) {
             launchParams.isGraphNodePresent = true;
+        } else if (desc->stype == ZE_STRUCTURE_TYPE_MUTABLE_KERNEL_DATA_EXP_DESC) {
+            // The kernel group is consumed by the graph capture; the append has nothing to apply.
         } else {
             PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Could not recognize provided extension, stype: 0x%x.\n",
                          desc->stype);

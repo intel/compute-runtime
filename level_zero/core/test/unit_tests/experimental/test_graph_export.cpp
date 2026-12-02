@@ -1857,6 +1857,36 @@ TEST_F(ExtractParametersTest, GivenLaunchKernelWithParametersWhenCooperativeExte
     EXPECT_EQ(getParamValue(params, "cooperative.isCooperative"), "true");
 }
 
+TEST_F(ExtractParametersTest, GivenLaunchKernelWithParametersWithKernelInstructionGraphNodeWhenExtractParametersThenKernelGroupOfNodeIsReported) {
+    Mock<KernelImp> otherKernel(this->device->getNEODevice()->getGmmHelper());
+    otherKernel.setModule(module.get());
+    ze_kernel_handle_t kernelGroup[2] = {otherKernel.toHandle(), kernel->toHandle()};
+    ze_mutable_kernel_data_exp_desc_t kernelDataDesc = {ZE_STRUCTURE_TYPE_MUTABLE_KERNEL_DATA_EXP_DESC};
+    kernelDataDesc.numKernels = 2u;
+    kernelDataDesc.phKernelGroup = kernelGroup;
+    ze_graph_node_handle_t nodeHandle = nullptr;
+    ze_graph_node_exp_desc_t graphNodeDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_EXP_DESC};
+    graphNodeDesc.pNext = &kernelDataDesc;
+    graphNodeDesc.flags = ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_INSTRUCTION;
+    graphNodeDesc.phNodeHandle = &nodeHandle;
+    ClosureExternalStorage nodeStorage;
+    nodeStorage.graphNodeCreationEnabled = true;
+
+    Closure<CaptureApi::zeCommandListAppendLaunchKernelWithParameters>::ApiArgs args{nullptr};
+    args.kernelHandle = kernel->toHandle();
+    args.pGroupCounts = &dummyLaunchArgs;
+    args.pNext = &graphNodeDesc;
+
+    Closure<CaptureApi::zeCommandListAppendLaunchKernelWithParameters> closure(args, nodeStorage);
+    ASSERT_EQ(ZE_RESULT_SUCCESS, nodeStorage.lastResult);
+    auto params = GraphDumpHelper::extractParameters<CaptureApi::zeCommandListAppendLaunchKernelWithParameters>(closure, nodeStorage);
+
+    EXPECT_EQ("2", getParamValue(params, "graphNode.phNodeHandle.numKernels"));
+    EXPECT_EQ(GraphDumpHelper::formatPointer(kernel->toHandle()), getParamValue(params, "graphNode.phNodeHandle.kernelGroup[0]"));
+    EXPECT_EQ(GraphDumpHelper::formatPointer(otherKernel.toHandle()), getParamValue(params, "graphNode.phNodeHandle.kernelGroup[1]"));
+    EXPECT_FALSE(hasParam(params, "graphNode.phNodeHandle.kernelGroup[2]"));
+}
+
 TEST_F(ExtractParametersTest, GivenLaunchKernelWithArgumentsWhenExtractParametersThenReportsBasicFields) {
     ze_group_size_t groupSizes{dummyLaunchArgs.groupCountX, dummyLaunchArgs.groupCountY, dummyLaunchArgs.groupCountZ};
     int firstArgument = 0;

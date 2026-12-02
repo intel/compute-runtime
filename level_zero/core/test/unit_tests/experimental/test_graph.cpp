@@ -781,6 +781,226 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenAppendKernelWithArgumentsClosureWitho
     EXPECT_EQ(capturedGroupSizes, graphNode->getGroupSizes());
 }
 
+struct GraphNodeKernelGroupCaptureFixture : public GraphFixture {
+    void setUp() {
+        GraphFixture::setUp();
+        this->module = std::make_unique<Mock<Module>>(this->device, nullptr);
+        this->appendedKernel = std::make_unique<Mock<KernelImp>>(this->device->getNEODevice()->getGmmHelper());
+        this->appendedKernel->setModule(this->module.get());
+        this->otherKernel = std::make_unique<Mock<KernelImp>>(this->device->getNEODevice()->getGmmHelper());
+        this->otherKernel->setModule(this->module.get());
+        this->otherKernel->privateState.groupSize[0] = 4u;
+        this->otherKernel->privateState.groupSize[1] = 2u;
+        this->otherKernel->privateState.groupSize[2] = 1u;
+        this->storage = std::make_unique<L0::ClosureExternalStorage>();
+        this->storage->graphNodeCreationEnabled = true;
+
+        this->kernelGroup[0] = this->otherKernel->toHandle();
+        this->kernelGroup[1] = this->appendedKernel->toHandle();
+        this->kernelGroup[2] = this->otherKernel->toHandle();
+        this->kernelDataDesc.numKernels = 3u;
+        this->kernelDataDesc.phKernelGroup = this->kernelGroup;
+        this->graphNodeDesc.pNext = &this->kernelDataDesc;
+        this->graphNodeDesc.flags = ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_INSTRUCTION;
+        this->graphNodeDesc.phNodeHandle = &this->nodeHandle;
+    }
+
+    void tearDown() {
+        this->storage.reset();
+        this->otherKernel.reset();
+        this->appendedKernel.reset();
+        this->module.reset();
+        GraphFixture::tearDown();
+    }
+
+    auto captureAppendKernelWithParameters() -> Closure<CaptureApi::zeCommandListAppendLaunchKernelWithParameters> {
+        auto apiArgs = Closure<CaptureApi::zeCommandListAppendLaunchKernelWithParameters>::ApiArgs{
+            .hCommandList = this->immCmdListHandle,
+            .kernelHandle = this->appendedKernel->toHandle(),
+            .pGroupCounts = &this->groupCount,
+            .pNext = &this->graphNodeDesc,
+            .hSignalEvent = nullptr,
+            .numWaitEvents = 0,
+            .phWaitEvents = nullptr};
+        return Closure<CaptureApi::zeCommandListAppendLaunchKernelWithParameters>(apiArgs, *this->storage);
+    }
+
+    auto captureAppendKernelWithArguments() -> Closure<CaptureApi::zeCommandListAppendLaunchKernelWithArguments> {
+        auto apiArgs = Closure<CaptureApi::zeCommandListAppendLaunchKernelWithArguments>::ApiArgs{
+            .hCommandList = this->immCmdListHandle,
+            .kernelHandle = this->appendedKernel->toHandle(),
+            .groupCounts = this->groupCount,
+            .groupSizes = {1, 1, 1},
+            .pArguments = nullptr,
+            .pNext = &this->graphNodeDesc,
+            .hSignalEvent = nullptr,
+            .numWaitEvents = 0,
+            .phWaitEvents = nullptr};
+        return Closure<CaptureApi::zeCommandListAppendLaunchKernelWithArguments>(apiArgs, *this->storage);
+    }
+
+    std::unique_ptr<Mock<Module>> module;
+    std::unique_ptr<Mock<KernelImp>> appendedKernel;
+    std::unique_ptr<Mock<KernelImp>> otherKernel;
+    std::unique_ptr<L0::ClosureExternalStorage> storage;
+    ze_group_count_t groupCount = {1, 1, 1};
+    ze_kernel_handle_t kernelGroup[3] = {};
+    ze_mutable_kernel_data_exp_desc_t kernelDataDesc = {ZE_STRUCTURE_TYPE_MUTABLE_KERNEL_DATA_EXP_DESC};
+    ze_graph_node_handle_t nodeHandle = nullptr;
+    ze_graph_node_exp_desc_t graphNodeDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_EXP_DESC};
+};
+
+using GraphNodeKernelGroupCaptureTest = Test<GraphNodeKernelGroupCaptureFixture>;
+
+TEST_F(GraphNodeKernelGroupCaptureTest, GivenKernelInstructionNodeWithoutKernelDataDescriptorWhenCapturingAppendKernelThenInvalidArgumentIsReturnedAndNodeIsNotCreated) {
+    graphNodeDesc.pNext = nullptr;
+
+    captureAppendKernelWithParameters();
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, storage->lastResult);
+    EXPECT_EQ(nullptr, storage->graphNode.get());
+    EXPECT_EQ(nullptr, nodeHandle);
+}
+
+TEST_F(GraphNodeKernelGroupCaptureTest, GivenKernelInstructionNodeWithEmptyKernelGroupWhenCapturingAppendKernelThenInvalidArgumentIsReturnedAndNodeIsNotCreated) {
+    kernelDataDesc.numKernels = 0u;
+    kernelDataDesc.phKernelGroup = nullptr;
+
+    captureAppendKernelWithParameters();
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, storage->lastResult);
+    EXPECT_EQ(nullptr, storage->graphNode.get());
+    EXPECT_EQ(nullptr, nodeHandle);
+}
+
+TEST_F(GraphNodeKernelGroupCaptureTest, GivenKernelInstructionNodeWithNullKernelGroupPointerWhenCapturingAppendKernelThenInvalidNullPointerIsReturnedAndNodeIsNotCreated) {
+    kernelDataDesc.phKernelGroup = nullptr;
+
+    captureAppendKernelWithParameters();
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_NULL_POINTER, storage->lastResult);
+    EXPECT_EQ(nullptr, storage->graphNode.get());
+    EXPECT_EQ(nullptr, nodeHandle);
+}
+
+TEST_F(GraphNodeKernelGroupCaptureTest, GivenKernelInstructionNodeWithNullHandleInKernelGroupWhenCapturingAppendKernelThenInvalidNullHandleIsReturnedAndNodeIsNotCreated) {
+    kernelGroup[2] = nullptr;
+
+    captureAppendKernelWithParameters();
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_NULL_HANDLE, storage->lastResult);
+    EXPECT_EQ(nullptr, storage->graphNode.get());
+    EXPECT_EQ(nullptr, nodeHandle);
+}
+
+TEST_F(GraphNodeKernelGroupCaptureTest, GivenKernelInstructionNodeWithKernelGroupWithoutAppendedKernelWhenCapturingAppendKernelThenInvalidArgumentIsReturnedAndNodeIsNotCreated) {
+    kernelGroup[1] = otherKernel->toHandle();
+
+    captureAppendKernelWithParameters();
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, storage->lastResult);
+    EXPECT_EQ(nullptr, storage->graphNode.get());
+    EXPECT_EQ(nullptr, nodeHandle);
+}
+
+TEST_F(GraphNodeKernelGroupCaptureTest, GivenNodeWithoutKernelInstructionAndInvalidKernelDataDescriptorWhenCapturingAppendKernelThenKernelDataDescriptorIsIgnoredAndNodeHasOnlyAppendedKernelEntry) {
+    graphNodeDesc.flags = ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT;
+    kernelGroup[2] = nullptr;
+
+    auto closure = captureAppendKernelWithParameters();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, storage->lastResult);
+    ASSERT_NE(nullptr, nodeHandle);
+    auto graphNode = static_cast<MockGraphNode *>(L0::GraphNode::fromHandle(nodeHandle));
+    ASSERT_EQ(1u, graphNode->kernelEntries.size());
+    EXPECT_EQ(appendedKernel->toHandle(), graphNode->kernelEntries[MockGraphNode::appendedKernelEntryIndex].userKernel);
+    EXPECT_EQ(0u, graphNode->getMutableKernelGroupNumKernels());
+}
+
+TEST_F(GraphNodeKernelGroupCaptureTest, GivenKernelInstructionNodeWithKernelGroupWhenCapturingAppendKernelWithParametersThenAppendedKernelEntryIsFirstAndEachOtherDistinctKernelGetsOwnCloneAndCapturedGroupCount) {
+    groupCount = {2, 3, 4};
+    auto closure = captureAppendKernelWithParameters();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, storage->lastResult);
+    ASSERT_NE(nullptr, nodeHandle);
+
+    auto graphNode = static_cast<MockGraphNode *>(L0::GraphNode::fromHandle(nodeHandle));
+    ASSERT_EQ(2u, graphNode->kernelEntries.size());
+    const auto &appendedEntry = graphNode->kernelEntries[MockGraphNode::appendedKernelEntryIndex];
+    EXPECT_EQ(appendedKernel->toHandle(), appendedEntry.userKernel);
+    EXPECT_EQ(closure.indirectArgs.capturedKernel.get(), appendedEntry.kernel);
+    EXPECT_EQ(nullptr, appendedEntry.ownedKernel.get());
+
+    const auto &otherEntry = graphNode->kernelEntries[1];
+    EXPECT_EQ(otherKernel->toHandle(), otherEntry.userKernel);
+    EXPECT_NE(nullptr, otherEntry.kernel);
+    EXPECT_EQ(otherEntry.ownedKernel.get(), otherEntry.kernel);
+    EXPECT_NE(static_cast<KernelImp *>(otherKernel.get()), otherEntry.kernel);
+    EXPECT_EQ(groupCount.groupCountX, otherEntry.groupCount.groupCountX);
+    EXPECT_EQ(groupCount.groupCountY, otherEntry.groupCount.groupCountY);
+    EXPECT_EQ(groupCount.groupCountZ, otherEntry.groupCount.groupCountZ);
+    EXPECT_FALSE(otherEntry.groupSize.has_value());
+    EXPECT_EQ(ClosureExternalStorage::invalidKernelArgumentsId, otherEntry.argumentsId);
+
+    ASSERT_EQ(2u, graphNode->getMutableKernelGroupNumKernels());
+    EXPECT_EQ(appendedKernel->toHandle(), graphNode->getMutableKernelGroupKernel(0u));
+    EXPECT_EQ(otherKernel->toHandle(), graphNode->getMutableKernelGroupKernel(1u));
+}
+
+TEST_F(GraphNodeKernelGroupCaptureTest, GivenOtherKernelEntryOfCapturedNodeIsCurrentWhenUpdatingGroupCountThenEntryKeepsNewGroupCountAndClosureGroupCountIsUnchanged) {
+    groupCount = {2, 3, 4};
+    auto closure = captureAppendKernelWithParameters();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, storage->lastResult);
+    ASSERT_NE(nullptr, nodeHandle);
+    auto graphNode = static_cast<MockGraphNode *>(L0::GraphNode::fromHandle(nodeHandle));
+    graphNode->currentKernelEntryIndex = 1u;
+
+    graphNode->updateGroupCount({5, 6, 7});
+
+    const auto currentGroupCount = graphNode->getCurrentGroupCount();
+    EXPECT_EQ(5u, currentGroupCount.groupCountX);
+    EXPECT_EQ(6u, currentGroupCount.groupCountY);
+    EXPECT_EQ(7u, currentGroupCount.groupCountZ);
+    EXPECT_EQ(2u, closure.indirectArgs.groupCounts.groupCountX);
+    EXPECT_EQ(3u, closure.indirectArgs.groupCounts.groupCountY);
+    EXPECT_EQ(4u, closure.indirectArgs.groupCounts.groupCountZ);
+}
+
+TEST_F(GraphNodeKernelGroupCaptureTest, GivenKernelInstructionNodeWithKernelGroupWhenCapturingAppendKernelWithArgumentsThenOtherKernelEntryGetsZeroFilledArgumentsAndGroupSizeOfItsClone) {
+    setUint32ValueArguments(*otherKernel, 2u);
+    auto closure = captureAppendKernelWithArguments();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, storage->lastResult);
+    ASSERT_NE(nullptr, nodeHandle);
+
+    auto graphNode = static_cast<MockGraphNode *>(L0::GraphNode::fromHandle(nodeHandle));
+    ASSERT_EQ(2u, graphNode->kernelEntries.size());
+    EXPECT_EQ(closure.indirectArgs.argumentsId, graphNode->kernelEntries[MockGraphNode::appendedKernelEntryIndex].argumentsId);
+
+    const auto &otherEntry = graphNode->kernelEntries[1];
+    ASSERT_NE(ClosureExternalStorage::invalidKernelArgumentsId, otherEntry.argumentsId);
+    const auto &explicitArgs = otherEntry.kernel->getKernelDescriptor().payloadMappings.explicitArgs;
+    const auto storedArguments = storage->getKernelArguments(std::span(explicitArgs.begin(), explicitArgs.end()), otherEntry.argumentsId);
+    ASSERT_EQ(2u, storedArguments.size());
+    EXPECT_EQ(0u, *static_cast<const uint32_t *>(storedArguments[0]));
+    EXPECT_EQ(0u, *static_cast<const uint32_t *>(storedArguments[1]));
+    ASSERT_TRUE(otherEntry.groupSize.has_value());
+    EXPECT_EQ(4u, otherEntry.groupSize->groupSizeX);
+    EXPECT_EQ(2u, otherEntry.groupSize->groupSizeY);
+    EXPECT_EQ(1u, otherEntry.groupSize->groupSizeZ);
+}
+
+TEST_F(GraphNodeKernelGroupCaptureTest, GivenOtherKernelEntryOfCapturedAppendKernelWithArgumentsNodeIsCurrentWhenUpdatingGroupSizeThenEntryKeepsNewGroupSizeAndCloneGroupSizeIsUnchanged) {
+    auto closure = captureAppendKernelWithArguments();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, storage->lastResult);
+    ASSERT_NE(nullptr, nodeHandle);
+    auto graphNode = static_cast<MockGraphNode *>(L0::GraphNode::fromHandle(nodeHandle));
+    graphNode->currentKernelEntryIndex = 1u;
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, graphNode->updateGroupSize({8, 1, 1}));
+
+    const auto currentGroupSize = graphNode->getCurrentGroupSize();
+    EXPECT_EQ(8u, currentGroupSize.groupSizeX);
+    EXPECT_EQ(1u, currentGroupSize.groupSizeY);
+    EXPECT_EQ(1u, currentGroupSize.groupSizeZ);
+    const auto cloneGroupSize = graphNode->kernelEntries[1].kernel->getGroupSize();
+    EXPECT_EQ(4u, cloneGroupSize[0]);
+    EXPECT_EQ(2u, cloneGroupSize[1]);
+    EXPECT_EQ(1u, cloneGroupSize[2]);
+}
+
 TEST_F(GraphTestApiInstantiate, GivenInvalidSourceGraphThenInstantiateGraphReturnsError) {
     GraphsCleanupGuard graphCleanup;
     ze_executable_graph_handle_t execGraphHandle = nullptr;

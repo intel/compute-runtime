@@ -2097,6 +2097,23 @@ HWTEST_F(CommandListCreateTests, givenGraphNodeDescriptorWhenObtainingLaunchPara
     EXPECT_TRUE(launchParams.isGraphNodePresent);
 }
 
+HWTEST_F(CommandListCreateTests, givenMutableKernelDataDescriptorAloneOrChainedAfterGraphNodeDescriptorWhenObtainingLaunchParamsThenSuccessIsReturned) {
+    auto commandList = std::make_unique<WhiteBox<::L0::CommandListCoreFamily<FamilyType::gfxCoreFamily>>>();
+    commandList->initialize(device, NEO::EngineGroupType::renderCompute, 0u);
+
+    ze_mutable_kernel_data_exp_desc_t mutableKernelDataDesc{ZE_STRUCTURE_TYPE_MUTABLE_KERNEL_DATA_EXP_DESC};
+
+    L0::CmdListKernelLaunchParams launchParams = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->obtainLaunchParamsFromExtensions(reinterpret_cast<ze_base_desc_t *>(&mutableKernelDataDesc), launchParams));
+    EXPECT_FALSE(launchParams.isGraphNodePresent);
+
+    ze_graph_node_exp_desc_t graphNodeDesc{ZE_STRUCTURE_TYPE_GRAPH_NODE_EXP_DESC};
+    graphNodeDesc.pNext = &mutableKernelDataDesc;
+    L0::CmdListKernelLaunchParams chainedLaunchParams = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->obtainLaunchParamsFromExtensions(reinterpret_cast<ze_base_desc_t *>(&graphNodeDesc), chainedLaunchParams));
+    EXPECT_TRUE(chainedLaunchParams.isGraphNodePresent);
+}
+
 HWTEST_F(CommandListCreateTests, givenUnsupportedDescriptorWhenCloneAppendKernelIsCalledThenErrorIsReturned) {
     ze_base_desc_t ext = {};
     ext.stype = ZE_STRUCTURE_TYPE_MUTABLE_GRAPH_ARGUMENT_EXP_DESC;

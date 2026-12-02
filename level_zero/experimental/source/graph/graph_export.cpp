@@ -699,6 +699,13 @@ void addLaunchKernelExtensionParameters(std::vector<std::pair<std::string, std::
                 const auto *graphNode = GraphNode::fromHandle(graphNodeHandle);
                 params.emplace_back("graphNode.phNodeHandle.type", std::to_string(static_cast<uint32_t>(graphNode->getType())));
                 params.emplace_back("graphNode.phNodeHandle.flags", formatFlags(graphNode->getFlags()));
+                const auto numKernels = graphNode->getMutableKernelGroupNumKernels();
+                if (0u != numKernels) {
+                    params.emplace_back("graphNode.phNodeHandle.numKernels", std::to_string(numKernels));
+                }
+                for (uint32_t entryIndex = 0u; entryIndex < numKernels; ++entryIndex) {
+                    params.emplace_back("graphNode.phNodeHandle.kernelGroup[" + std::to_string(entryIndex) + "]", formatPointer(graphNode->getMutableKernelGroupKernel(entryIndex)));
+                }
             }
         } else if (baseDesc->stype == ZE_STRUCTURE_TYPE_MUTABLE_KERNEL_DATA_EXP_DESC) {
             const auto *mutableKernelDataDesc = reinterpret_cast<const ze_mutable_kernel_data_exp_desc_t *>(baseDesc);

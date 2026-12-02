@@ -495,6 +495,25 @@ auto GraphNode::getCurrentKernelArguments() -> CurrentKernelArguments {
     return currentArguments;
 }
 
+auto GraphNode::addKernelEntry(ze_kernel_handle_t userKernel, const ze_group_count_t &groupCount) -> void {
+    auto &entry = this->kernelEntries.emplace_back();
+    entry.userKernel = userKernel;
+    entry.ownedKernel = static_cast<KernelImp *>(Kernel::fromHandle(userKernel))->makeDependentClone();
+    entry.kernel = entry.ownedKernel.get();
+    entry.groupCount = groupCount;
+}
+
+auto GraphNode::initializeGroupKernelEntriesWithArguments() -> void {
+    UNRECOVERABLE_IF(nullptr == this->externalStorage);
+    for (size_t entryIndex = appendedKernelEntryIndex + 1u; entryIndex < this->kernelEntries.size(); ++entryIndex) {
+        auto &entry = this->kernelEntries[entryIndex];
+        const auto &explicitArgs = entry.kernel->getKernelDescriptor().payloadMappings.explicitArgs;
+        entry.argumentsId = this->externalStorage->registerKernelArguments(std::span(explicitArgs.begin(), explicitArgs.end()), nullptr);
+        const auto kernelGroupSize = entry.kernel->getGroupSize();
+        entry.groupSize = ze_group_size_t{kernelGroupSize[0], kernelGroupSize[1], kernelGroupSize[2]};
+    }
+}
+
 auto Graph::getNodes(uint32_t *pGraphNodesCount, ze_graph_node_handle_t *phGraphNodes) -> ze_result_t {
     if (false == this->mutableGraph) {
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
@@ -1123,6 +1142,32 @@ inline const ze_graph_node_exp_desc_t *findGraphNodeDescriptor(const void *pNext
     return nullptr;
 }
 
+inline ze_result_t addGroupKernelEntries(GraphNode &graphNode, const void *pNext, ze_kernel_handle_t appendedKernel, const ze_group_count_t &groupCount) {
+    const auto kernelDataDesc = PNextRange(pNext).get<ze_mutable_kernel_data_exp_desc_t>(static_cast<ze_structure_type_t>(ZE_STRUCTURE_TYPE_MUTABLE_KERNEL_DATA_EXP_DESC));
+    if ((nullptr == kernelDataDesc) || (0u == kernelDataDesc->numKernels)) {
+        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+    }
+    if (nullptr == kernelDataDesc->phKernelGroup) {
+        return ZE_RESULT_ERROR_INVALID_NULL_POINTER;
+    }
+    std::unordered_set<ze_kernel_handle_t> collectedKernels;
+    collectedKernels.reserve(kernelDataDesc->numKernels);
+    graphNode.reserveKernelEntries(kernelDataDesc->numKernels);
+    for (uint32_t kernelIndex = 0u; kernelIndex < kernelDataDesc->numKernels; ++kernelIndex) {
+        const auto kernelHandle = kernelDataDesc->phKernelGroup[kernelIndex];
+        if (nullptr == kernelHandle) {
+            return ZE_RESULT_ERROR_INVALID_NULL_HANDLE;
+        }
+        if (collectedKernels.insert(kernelHandle).second && (appendedKernel != kernelHandle)) {
+            graphNode.addKernelEntry(kernelHandle, groupCount);
+        }
+    }
+    if (false == collectedKernels.contains(appendedKernel)) {
+        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+    }
+    return ZE_RESULT_SUCCESS;
+}
+
 inline void updateClonedGraphNodeHandlePointer(void *clonedPNext, ze_graph_node_handle_t *phNodeHandle) {
     auto clonedGraphNodeDesc = const_cast<ze_graph_node_exp_desc_t *>(findGraphNodeDescriptor(clonedPNext));
     UNRECOVERABLE_IF(nullptr == clonedGraphNodeDesc);
@@ -1135,7 +1180,7 @@ void updateGraphNodeReferences(ze_graph_node_handle_t graphNodeHandle, ze_group_
     graphNode->setGroupSizes(groupSizes);
 }
 
-inline ze_result_t createLaunchKernelGraphNode(const void *pNext, CapturedLaunchKernelState &state, KernelImp *kernel, ClosureExternalStorage &externalStorage) {
+inline ze_result_t createLaunchKernelGraphNode(const void *pNext, CapturedLaunchKernelState &state, ze_kernel_handle_t userKernel, KernelImp *kernel, const ze_group_count_t &groupCount, ClosureExternalStorage &externalStorage) {
     auto graphNodeDesc = findGraphNodeDescriptor(pNext);
     if (nullptr == graphNodeDesc) {
         return ZE_RESULT_SUCCESS;
@@ -1149,6 +1194,12 @@ inline ze_result_t createLaunchKernelGraphNode(const void *pNext, CapturedLaunch
     }
     auto graphNode = std::make_unique<GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, graphNodeDesc->flags);
     graphNode->setKernel(kernel);
+    graphNode->setUserKernel(userKernel);
+    if (0u != (resolveGraphNodeFlags(graphNodeDesc->flags) & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_INSTRUCTION)) {
+        if (auto result = addGroupKernelEntries(*graphNode, pNext, userKernel, groupCount); ZE_RESULT_SUCCESS != result) {
+            return result;
+        }
+    }
     state.graphNodeHandle = graphNode->toHandle();
     *graphNodeDesc->phNodeHandle = state.graphNodeHandle;
     updateClonedGraphNodeHandlePointer(state.clonedPNext, &state.graphNodeHandle);
@@ -1518,7 +1569,7 @@ Closure<CaptureApi::zeCommandListAppendLaunchKernelWithParameters>::IndirectArgs
     if (externalStorage.lastResult == ZE_RESULT_SUCCESS) {
         auto kernel = static_cast<KernelImp *>(Kernel::fromHandle(apiArgs.kernelHandle));
         this->capturedKernel = kernel->makeDependentClone();
-        externalStorage.lastResult = createLaunchKernelGraphNode(apiArgs.pNext, state, this->capturedKernel.get(), externalStorage);
+        externalStorage.lastResult = createLaunchKernelGraphNode(apiArgs.pNext, state, apiArgs.kernelHandle, this->capturedKernel.get(), this->groupCounts, externalStorage);
     }
 }
 
@@ -1544,11 +1595,12 @@ Closure<CaptureApi::zeCommandListAppendLaunchKernelWithArguments>::IndirectArgs:
             this->argumentsId = externalStorage.registerKernelArguments(std::span(explicitArgs.begin(), explicitArgs.end()), apiArgs.pArguments);
 
             this->capturedKernel = kernel->makeDependentClone();
-            externalStorage.lastResult = createLaunchKernelGraphNode(apiArgs.pNext, state, this->capturedKernel.get(), externalStorage);
+            externalStorage.lastResult = createLaunchKernelGraphNode(apiArgs.pNext, state, apiArgs.kernelHandle, this->capturedKernel.get(), apiArgs.groupCounts, externalStorage);
             if (nullptr != state.graphNodeHandle) {
                 auto graphNode = GraphNode::fromHandle(state.graphNodeHandle);
                 graphNode->setArgumentsId(this->argumentsId);
                 graphNode->setExternalStorage(&externalStorage);
+                graphNode->initializeGroupKernelEntriesWithArguments();
             }
         }
     }
