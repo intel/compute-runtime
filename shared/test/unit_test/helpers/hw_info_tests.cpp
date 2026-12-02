@@ -35,7 +35,6 @@ TEST(HwInfoTest, whenSettingDefaultFeatureTableAndWorkaroundTableThenProperField
     expectedFeatureTable.flags.ftrL3IACoherency = true;
     expectedFeatureTable.flags.ftrLinearCCS = true;
     expectedFeatureTable.flags.ftrPPGTT = true;
-    expectedFeatureTable.flags.ftrSVM = true;
     expectedFeatureTable.flags.ftrStandardMipTailFormat = true;
     expectedFeatureTable.flags.ftrTileMappedResource = true;
     expectedFeatureTable.flags.ftrTranslationTable = true;

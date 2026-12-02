@@ -170,7 +170,6 @@ void setupDefaultFeatureTableAndWorkaroundTable(HardwareInfo *hwInfo) {
     featureTable->flags.ftrL3IACoherency = true;
     featureTable->flags.ftrLinearCCS = true;
     featureTable->flags.ftrPPGTT = true;
-    featureTable->flags.ftrSVM = true;
     featureTable->flags.ftrStandardMipTailFormat = true;
     featureTable->flags.ftrTileMappedResource = true;
     featureTable->flags.ftrTranslationTable = true;

@@ -24,7 +24,6 @@ struct FeatureTableBase {
         uint32_t ftrWddm2Svm : 1;
         uint32_t ftrPooledEuEnabled : 1;
         uint32_t ftrPPGTT : 1;
-        uint32_t ftrSVM : 1;
         uint32_t ftrEDram : 1;
         uint32_t ftrL3IACoherency : 1;
         uint32_t ftrIA32eGfxPTEs : 1;
@@ -51,8 +50,8 @@ struct FeatureTableBase {
         uint32_t ftrLinearCCS : 1;
         uint32_t ftrCCSRing : 1;
         uint32_t ftrCCSNode : 1;
-        // DW1
         uint32_t ftrLocalMemory : 1;
+        // DW1
         uint32_t ftrLocalMemoryAllows4KB : 1;
         uint32_t ftrFlatPhysCCS : 1;
         uint32_t ftrMultiTileArch : 1;
@@ -70,7 +69,7 @@ struct FeatureTableBase {
         uint32_t ftrHwSemaphore64 : 1;
         uint32_t ftrSelectiveWmtp : 1;
         uint32_t ftrAppTransientCaching : 1;
-        uint32_t reserved : 14;
+        uint32_t reserved : 15;
     };
 
     BcsInfoMask ftrBcsInfo = 1;

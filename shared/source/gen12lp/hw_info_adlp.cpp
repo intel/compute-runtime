@@ -77,7 +77,6 @@ void ADLP::setupFeatureAndWorkaroundTable(HardwareInfo *hwInfo) {
 
     featureTable->flags.ftrL3IACoherency = true;
     featureTable->flags.ftrPPGTT = true;
-    featureTable->flags.ftrSVM = true;
     featureTable->flags.ftrIA32eGfxPTEs = true;
     featureTable->flags.ftrStandardMipTailFormat = true;
 

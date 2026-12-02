@@ -40,7 +40,6 @@ XE3_CORETEST_F(Xe3CoreHwInfoTest, givenBoolWhenCallXe3CoreHardwareInfoSetupThenF
         EXPECT_EQ(setParamBool, featureTable.flags.ftrCCSNode);
         EXPECT_EQ(setParamBool, featureTable.flags.ftrCCSRing);
         EXPECT_EQ(setParamBool, featureTable.flags.ftrPPGTT);
-        EXPECT_EQ(setParamBool, featureTable.flags.ftrSVM);
         EXPECT_EQ(setParamBool, featureTable.flags.ftrL3IACoherency);
         EXPECT_EQ(setParamBool, featureTable.flags.ftrStandardMipTailFormat);
         EXPECT_EQ(setParamBool, featureTable.flags.ftrTranslationTable);

@@ -19,6 +19,7 @@ class SkuInfoTransfer {
   protected:
     static void transferFtrTableForGmmBase(_SKU_FEATURE_TABLE *dstFtrTable, const NEO::FeatureTable *srcFtrTable) {
         dstFtrTable->FtrEfficient64BitAddressing = srcFtrTable->flags.ftrHeaplessMode;
+        dstFtrTable->FtrSVM = 1;
 #define TRANSFER_FTR_TO_GMM(VAL_NAME) dstFtrTable->Ftr##VAL_NAME = srcFtrTable->flags.ftr##VAL_NAME
         TRANSFER_FTR_TO_GMM(StandardMipTailFormat);
         TRANSFER_FTR_TO_GMM(ULT);
@@ -43,7 +44,6 @@ class SkuInfoTransfer {
         TRANSFER_FTR_TO_GMM(MemTypeMocsDeferPAT);
         TRANSFER_FTR_TO_GMM(LocalMemory);
         TRANSFER_FTR_TO_GMM(LocalMemoryAllows4KB);
-        TRANSFER_FTR_TO_GMM(SVM);
         TRANSFER_FTR_TO_GMM(FlatPhysCCS);
         TRANSFER_FTR_TO_GMM(MultiTileArch);
         TRANSFER_FTR_TO_GMM(Ppgtt64KBWalkOptimization);

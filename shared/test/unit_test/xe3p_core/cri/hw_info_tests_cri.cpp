@@ -60,7 +60,6 @@ CRITEST_F(CriHwInfoTest, givenBoolWhenCallCriHardwareInfoSetupThenFeatureTableAn
         EXPECT_EQ(setParamBool, featureTable.flags.ftrCCSRing);
         EXPECT_EQ(false, featureTable.flags.ftrMultiTileArch);
         EXPECT_EQ(setParamBool, featureTable.flags.ftrPPGTT);
-        EXPECT_EQ(setParamBool, featureTable.flags.ftrSVM);
         EXPECT_EQ(setParamBool, featureTable.flags.ftrL3IACoherency);
         EXPECT_EQ(setParamBool, featureTable.flags.ftrStandardMipTailFormat);
         EXPECT_EQ(setParamBool, featureTable.flags.ftrTranslationTable);
@@ -117,7 +116,6 @@ CRITEST_F(CriHwInfoTests, WhenSetupHardwareInfoWithSetupFeatureTableFlagTrueOrFa
     EXPECT_TRUE(featureTable.flags.ftrCCSRing);
     EXPECT_FALSE(featureTable.flags.ftrMultiTileArch);
     EXPECT_TRUE(featureTable.flags.ftrPPGTT);
-    EXPECT_TRUE(featureTable.flags.ftrSVM);
     EXPECT_TRUE(featureTable.flags.ftrL3IACoherency);
     EXPECT_TRUE(featureTable.flags.ftrIA32eGfxPTEs);
     EXPECT_TRUE(featureTable.flags.ftrStandardMipTailFormat);

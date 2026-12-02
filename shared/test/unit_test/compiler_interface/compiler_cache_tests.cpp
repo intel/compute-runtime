@@ -160,8 +160,8 @@ TEST(CompilerCacheHashTests, GivenCompilingOptionsWhenGettingCacheThenCorrectCac
     const PLATFORM *platforms[] = {&p1, &p2};
     FeatureTable s1;
     FeatureTable s2;
-    s1.flags.ftrSVM = true;
-    s2.flags.ftrSVM = false;
+    s1.flags.ftrPPGTT = true;
+    s2.flags.ftrPPGTT = false;
     const FeatureTable *skus[] = {&s1, &s2};
     WorkaroundTable w1;
     WorkaroundTable w2;

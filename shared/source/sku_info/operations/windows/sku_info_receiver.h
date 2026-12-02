@@ -30,7 +30,6 @@ class SkuInfoReceiver {
         RECEIVE_FTR(PooledEuEnabled);
 
         RECEIVE_FTR(PPGTT);
-        RECEIVE_FTR(SVM);
         RECEIVE_FTR(EDram);
         RECEIVE_FTR(L3IACoherency);
         RECEIVE_FTR(IA32eGfxPTEs);

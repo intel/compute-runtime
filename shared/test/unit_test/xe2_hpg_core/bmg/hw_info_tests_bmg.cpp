@@ -45,7 +45,6 @@ BMGTEST_F(BmgHwInfoTest, givenBoolWhenCallBmgHardwareInfoSetupThenFeatureTableAn
         EXPECT_EQ(setParamBool, featureTable.flags.ftrCCSNode);
         EXPECT_EQ(setParamBool, featureTable.flags.ftrCCSRing);
         EXPECT_EQ(setParamBool, featureTable.flags.ftrPPGTT);
-        EXPECT_EQ(setParamBool, featureTable.flags.ftrSVM);
         EXPECT_EQ(setParamBool, featureTable.flags.ftrIA32eGfxPTEs);
         EXPECT_EQ(setParamBool, featureTable.flags.ftrStandardMipTailFormat);
         EXPECT_EQ(setParamBool, featureTable.flags.ftrTranslationTable);

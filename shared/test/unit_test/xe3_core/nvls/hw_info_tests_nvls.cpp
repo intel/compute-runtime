@@ -55,7 +55,6 @@ NVLSTEST_F(NvlsHwInfoTest, WhenSetupHardwareInfoWithSetupFeatureTableFlagTrueOrF
     EXPECT_TRUE(featureTable.flags.ftrCCSNode);
     EXPECT_TRUE(featureTable.flags.ftrCCSRing);
     EXPECT_TRUE(featureTable.flags.ftrPPGTT);
-    EXPECT_TRUE(featureTable.flags.ftrSVM);
     EXPECT_TRUE(featureTable.flags.ftrL3IACoherency);
     EXPECT_TRUE(featureTable.flags.ftrIA32eGfxPTEs);
     EXPECT_TRUE(featureTable.flags.ftrStandardMipTailFormat);

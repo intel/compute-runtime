@@ -38,7 +38,6 @@ RKLTEST_F(RklHwInfo, givenBoolWhenCallRklHardwareInfoSetupThenFeatureTableAndWor
 
         EXPECT_EQ(setParamBool, featureTable.flags.ftrL3IACoherency);
         EXPECT_EQ(setParamBool, featureTable.flags.ftrPPGTT);
-        EXPECT_EQ(setParamBool, featureTable.flags.ftrSVM);
         EXPECT_EQ(setParamBool, featureTable.flags.ftrIA32eGfxPTEs);
         EXPECT_EQ(setParamBool, featureTable.flags.ftrStandardMipTailFormat);
 

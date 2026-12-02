@@ -79,7 +79,6 @@ struct SkuInfoBaseReference {
         refFtrTable.flags.ftrPooledEuEnabled = true;
 
         refFtrTable.flags.ftrPPGTT = true;
-        refFtrTable.flags.ftrSVM = true;
         refFtrTable.flags.ftrEDram = true;
         refFtrTable.flags.ftrL3IACoherency = true;
         refFtrTable.flags.ftrIA32eGfxPTEs = true;
