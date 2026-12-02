@@ -11,6 +11,7 @@
 #include "shared/source/memory_manager/memory_manager.h"
 #include "shared/source/utilities/arrayref.h"
 #include "shared/test/common/mocks/mock_device.h"
+#include "shared/test/common/utilities/base_object_utils.h"
 
 #include "opencl/source/event/event_builder.h"
 #include "opencl/source/event/user_event.h"
@@ -370,35 +371,30 @@ TEST(EventBuilder, whenAddingMultipleEventsAsNewParentsThenOnlyValidOnesAreInser
 
 TEST(EventBuilder, WhenAddingParentEventThenDuplicatesAreIgnored) {
     auto mockDevice = std::make_unique<MockClDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(nullptr));
-    MockContext mockContext;
+    MockContext mockContext(mockDevice.get());
     MockCommandQueue mockCommandQueue(&mockContext, mockDevice.get(), nullptr, false);
 
-    SmallEventBuilderMock *eventBuilder = new SmallEventBuilderMock;
-    eventBuilder->create<MockEvent<Event>>(&mockCommandQueue, CL_COMMAND_MARKER, 0, 0);
-    Event *event = eventBuilder->getEvent();
+    SmallEventBuilderMock eventBuilder;
+    eventBuilder.create<MockEvent<Event>>(&mockCommandQueue, CL_COMMAND_MARKER, 0, 0);
+    Event *event = eventBuilder.getEvent();
 
-    Event *parentEvent = new Event(&mockCommandQueue, CL_COMMAND_NDRANGE_KERNEL, 0, 0);
-    Event *parentEvent2 = new Event(&mockCommandQueue, CL_COMMAND_NDRANGE_KERNEL, 0, 0);
-    Event *parentEvent3 = new Event(&mockCommandQueue, CL_COMMAND_NDRANGE_KERNEL, 0, 0);
+    auto parentEvent = makeReleaseable<Event>(&mockCommandQueue, CL_COMMAND_NDRANGE_KERNEL, 0, 0);
+    auto parentEvent2 = makeReleaseable<Event>(&mockCommandQueue, CL_COMMAND_NDRANGE_KERNEL, 0, 0);
+    auto parentEvent3 = makeReleaseable<Event>(&mockCommandQueue, CL_COMMAND_NDRANGE_KERNEL, 0, 0);
 
-    eventBuilder->addParentEvent(parentEvent);
-    eventBuilder->addParentEvent(parentEvent2);
-    eventBuilder->addParentEvent(parentEvent3);
+    eventBuilder.addParentEvent(parentEvent.get());
+    eventBuilder.addParentEvent(parentEvent2.get());
+    eventBuilder.addParentEvent(parentEvent3.get());
     // add duplicate
-    eventBuilder->addParentEvent(parentEvent);
+    eventBuilder.addParentEvent(parentEvent.get());
 
-    auto parents = eventBuilder->getParentEvents();
+    auto parents = eventBuilder.getParentEvents();
     size_t numberOfParents = parents.size();
     EXPECT_EQ(3u, numberOfParents);
 
     event->release();
-    parentEvent->release();
-    parentEvent2->release();
-    parentEvent3->release();
-    eventBuilder->clear();
-    eventBuilder->clearEvent();
-
-    delete eventBuilder;
+    eventBuilder.clear();
+    eventBuilder.clearEvent();
 }
 
 } // namespace NEO

@@ -13,6 +13,7 @@
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/test_macros/hw_test.h"
 #include "shared/test/common/test_macros/test_checks_shared.h"
+#include "shared/test/common/utilities/base_object_utils.h"
 
 #include "opencl/source/command_queue/command_queue_hw.h"
 #include "opencl/source/event/event.h"
@@ -40,50 +41,38 @@ TEST_F(PrintfHandlerTests, givenPrintfHandlerWhenBeingConstructedThenStorePrintf
 }
 
 TEST_F(PrintfHandlerTests, givenNotPreparedPrintfHandlerWhenGetSurfaceIsCalledThenResultIsNullptr) {
-    MockClDevice *device = new MockClDevice{MockDevice::createWithNewExecutionEnvironment<MockDevice>(nullptr)};
-    MockContext context;
+    auto device = std::make_unique<MockClDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(nullptr));
+    MockContext context(device.get());
 
     auto pKernelInfo = std::make_unique<MockKernelInfo>();
     pKernelInfo->setPrintfSurface(sizeof(uintptr_t), 0);
 
-    MockProgram *pProgram = new MockProgram(&context, false, toClDeviceVector(*device));
-    MockKernel *pKernel = new MockKernel(pProgram, *pKernelInfo, *device);
+    auto pProgram = makeReleaseable<MockProgram>(&context, false, toClDeviceVector(*device));
+    auto pKernel = std::make_unique<MockKernel>(pProgram.get(), *pKernelInfo, *device);
 
-    MockMultiDispatchInfo multiDispatchInfo(device, pKernel);
-    PrintfHandler *printfHandler = PrintfHandler::create(multiDispatchInfo, device->getDevice());
+    MockMultiDispatchInfo multiDispatchInfo(device.get(), pKernel.get());
+    std::unique_ptr<PrintfHandler> printfHandler(PrintfHandler::create(multiDispatchInfo, device->getDevice()));
 
     EXPECT_EQ(nullptr, printfHandler->getSurface());
-
-    delete printfHandler;
-    delete pKernel;
-
-    delete pProgram;
-    delete device;
 }
 
 TEST_F(PrintfHandlerTests, givenPreparedPrintfHandlerWithUndefinedSshOffsetWhenGetSurfaceIsCalledThenResultIsNotNullptr) {
-    MockClDevice *device = new MockClDevice{MockDevice::createWithNewExecutionEnvironment<MockDevice>(nullptr)};
-    MockContext context;
+    auto device = std::make_unique<MockClDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(nullptr));
+    MockContext context(device.get());
 
     auto pKernelInfo = std::make_unique<MockKernelInfo>();
     pKernelInfo->setPrintfSurface(sizeof(uintptr_t), 0);
 
-    MockProgram *pProgram = new MockProgram(&context, false, toClDeviceVector(*device));
+    auto pProgram = makeReleaseable<MockProgram>(&context, false, toClDeviceVector(*device));
 
     uint64_t crossThread[10];
-    MockKernel *pKernel = new MockKernel(pProgram, *pKernelInfo, *device);
+    auto pKernel = std::make_unique<MockKernel>(pProgram.get(), *pKernelInfo, *device);
     pKernel->setCrossThreadData(&crossThread, sizeof(uint64_t) * 8);
 
-    MockMultiDispatchInfo multiDispatchInfo(device, pKernel);
-    PrintfHandler *printfHandler = PrintfHandler::create(multiDispatchInfo, device->getDevice());
+    MockMultiDispatchInfo multiDispatchInfo(device.get(), pKernel.get());
+    std::unique_ptr<PrintfHandler> printfHandler(PrintfHandler::create(multiDispatchInfo, device->getDevice()));
     printfHandler->prepareDispatch(multiDispatchInfo);
     EXPECT_NE(nullptr, printfHandler->getSurface());
-
-    delete printfHandler;
-    delete pKernel;
-
-    delete pProgram;
-    delete device;
 }
 
 TEST_F(PrintfHandlerTests, givenKernelWithImplicitArgsWhenPreparingPrintfHandlerThenProperAddressIsPatchedInImplicitArgsStruct) {
@@ -234,7 +223,7 @@ HWTEST_F(PrintfHandlerTests, givenPrintfHandlerWhenEnqueueIsBlockedThenDontUsePr
     };
 
     auto device = std::make_unique<MockClDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(nullptr));
-    MockContext context;
+    MockContext context(device.get());
 
     MyMockCommandQueueHw cmdQ(&context, device.get(), nullptr, false);
 
@@ -261,8 +250,8 @@ HWTEST_F(PrintfHandlerTests, givenPrintfHandlerWhenEnqueueIsBlockedThenDontUsePr
 }
 
 TEST_F(PrintfHandlerTests, givenMultiDispatchInfoWithMultipleKernelsWhenCreatingAndDispatchingPrintfHandlerThenPickMainKernel) {
-    MockContext context;
     auto device = std::make_unique<MockClDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(nullptr));
+    MockContext context(device.get());
     auto program = std::make_unique<MockProgram>(&context, false, toClDeviceVector(*device));
 
     auto pMainKernelInfo = std::make_unique<MockKernelInfo>();

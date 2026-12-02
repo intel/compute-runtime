@@ -49,7 +49,7 @@ class MockCommandQueueInitializeBcs : public MockCommandQueue {
 using CommandStreamReceiverFlushTaskMtTestsWithMockCommandStreamReceiver = UltCommandStreamReceiverTestWithCsr<MockCommandStreamReceiver>;
 
 HWTEST_F(CommandStreamReceiverFlushTaskMtTestsWithMockCommandStreamReceiver, GivenBlockedKernelWhenInitializeBcsCalledThenCrsIsNotLocked) {
-    MockContext mockContext;
+    MockContext mockContext(pClDevice);
     uint32_t numGrfRequired = 128u;
 
     auto pCmdQ = std::make_unique<MockCommandQueueInitializeBcs>(&mockContext, pClDevice, nullptr, false);

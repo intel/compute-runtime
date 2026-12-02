@@ -1907,7 +1907,7 @@ class UltCommandStreamReceiverForDispatchFlags : public UltCommandStreamReceiver
 using CommandStreamReceiverFlushTaskTestsWithUltCsrForDispatchFlags = UltCommandStreamReceiverTestWithCsrT<UltCommandStreamReceiverForDispatchFlags>;
 
 HWTEST_TEMPLATED_F(CommandStreamReceiverFlushTaskTestsWithUltCsrForDispatchFlags, GivenBlockedKernelWhenItIsUnblockedThenDispatchFlagsAreSetCorrectly) {
-    MockContext mockContext;
+    MockContext mockContext(pClDevice);
     auto csr = static_cast<UltCommandStreamReceiverForDispatchFlags<FamilyType> *>(&pDevice->getUltCommandStreamReceiver<FamilyType>());
     uint32_t numGrfRequired = 666u;
 
