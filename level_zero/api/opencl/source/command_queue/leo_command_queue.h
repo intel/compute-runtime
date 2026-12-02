@@ -66,7 +66,7 @@ class CommandQueue : public BaseObject<_cl_command_queue> {
         return 0;
     }
 
-    bool isProfilingEnabled() { return NEO::LEO::CommandQueue::getCmdQueueProperties<cl_command_queue_properties>(this->queueProperties.data()) & static_cast<cl_command_queue_properties>(CL_QUEUE_PROFILING_ENABLE); };
+    bool isProfilingEnabled() const { return this->profilingEnabled; }
     bool isOutOfOrder() const;
     bool isPerfCountersEnabled() const { return perfCountersEnabled; };
     bool setPerfCountersEnabled();
@@ -150,6 +150,7 @@ class CommandQueue : public BaseObject<_cl_command_queue> {
     Context *context = nullptr;
     const bool externalHandle = false;
     bool perfCountersEnabled = false;
+    bool profilingEnabled = false;
 
     ze_command_list_handle_t cmdListHandle = nullptr;
 };

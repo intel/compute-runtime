@@ -215,6 +215,8 @@ void CommandQueue::storeProperties(const cl_queue_properties *properties) {
         }
         this->queueProperties.push_back(0u);
     }
+    const auto queueFlags = getCmdQueueProperties<cl_command_queue_properties>(this->queueProperties.data());
+    this->profilingEnabled = (queueFlags & static_cast<cl_command_queue_properties>(CL_QUEUE_PROFILING_ENABLE)) != 0;
 }
 
 void CommandQueue::acquireHelper(void *userData) {
