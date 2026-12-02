@@ -15,6 +15,7 @@
 #include "shared/source/os_interface/os_interface.h"
 #include "shared/source/os_interface/query_peer_access.h"
 #include "shared/test/common/helpers/variable_backup.h"
+#include "shared/test/common/libult/linux/directory_linux.h"
 #include "shared/test/common/libult/linux/drm_mock.h"
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/mocks/mock_execution_environment.h"
@@ -28,10 +29,6 @@
 
 #include <algorithm>
 #include <cstring>
-
-namespace NEO {
-extern std::map<std::string, std::vector<std::string>> directoryFilesMap;
-} // namespace NEO
 
 using namespace NEO;
 

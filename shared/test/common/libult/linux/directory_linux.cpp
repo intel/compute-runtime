@@ -5,6 +5,8 @@
  *
  */
 
+#include "shared/test/common/libult/linux/directory_linux.h"
+
 #include "shared/source/utilities/directory.h"
 
 #include <cstdio>

@@ -28,6 +28,7 @@
 #include "shared/test/common/helpers/raii_gfx_core_helper.h"
 #include "shared/test/common/helpers/stream_capture.h"
 #include "shared/test/common/helpers/variable_backup.h"
+#include "shared/test/common/libult/linux/directory_linux.h"
 #include "shared/test/common/libult/linux/drm_mock.h"
 #include "shared/test/common/mocks/linux/mock_buffer_object.h"
 #include "shared/test/common/mocks/linux/mock_drm_allocation.h"
@@ -53,7 +54,6 @@ using namespace NEO;
 namespace NEO {
 extern bool returnEmptyFilesVector;
 extern int setErrno;
-extern std::map<std::string, std::vector<std::string>> directoryFilesMap;
 } // namespace NEO
 
 std::string getLinuxDevicesPath(const char *file) {

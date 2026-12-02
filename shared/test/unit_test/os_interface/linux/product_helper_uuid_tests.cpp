@@ -9,6 +9,7 @@
 #include "shared/source/os_interface/linux/pmt_util.h"
 #include "shared/source/os_interface/product_helper.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
+#include "shared/test/common/libult/linux/directory_linux.h"
 #include "shared/test/common/libult/linux/drm_mock.h"
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/mocks/mock_driver_model.h"
@@ -202,7 +203,6 @@ struct SysfsBasedUuidTest : public ::testing::Test {
     std::unique_ptr<UltDeviceFactory> deviceFactory;
     Device *device = nullptr;
 };
-extern std::map<std::string, std::vector<std::string>> directoryFilesMap;
 } // namespace NEO
 
 HWTEST2_F(SysfsBasedUuidTest, whenRetrievingDeviceUuidThenCorrectUuidIsReceived, IsDG2) {

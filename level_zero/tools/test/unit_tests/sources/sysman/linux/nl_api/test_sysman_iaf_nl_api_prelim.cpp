@@ -1,11 +1,12 @@
 /*
- * Copyright (C) 2021-2025 Intel Corporation
+ * Copyright (C) 2021-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
  */
 
 #include "shared/test/common/helpers/variable_backup.h"
+#include "shared/test/common/libult/linux/directory_linux.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
 
 #include "level_zero/tools/source/sysman/linux/nl_api/iaf_nl_api.h"
@@ -20,10 +21,6 @@
 extern bool sysmanUltsEnable;
 struct nl_sock {
 };
-
-namespace NEO {
-extern std::map<std::string, std::vector<std::string>> directoryFilesMap;
-}
 
 namespace L0 {
 namespace ult {

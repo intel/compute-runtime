@@ -22,6 +22,7 @@
 #include "shared/source/os_interface/windows/wddm_memory_operations_handler.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/variable_backup.h"
+#include "shared/test/common/libult/linux/directory_linux.h"
 #include "shared/test/common/mock_gdi/mock_gdi.h"
 #include "shared/test/common/mocks/mock_execution_environment.h"
 #include "shared/test/common/mocks/mock_gmm_page_table_mngr.h"
@@ -43,7 +44,6 @@ namespace NEO {
 extern const char *wslComputeHelperLibNameToLoad;
 extern bool returnEmptyFilesVector;
 extern int setErrno;
-extern std::map<std::string, std::vector<std::string>> directoryFilesMap;
 } // namespace NEO
 
 TEST(DrmOrWddmTest, GivenAccessDeniedWhenDiscoveringDevicesThenDevicePermissionErrorIsNotSet) {

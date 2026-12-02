@@ -1,5 +1,5 @@
 #
-# Copyright (C) 2021-2024 Intel Corporation
+# Copyright (C) 2021-2026 Intel Corporation
 #
 # SPDX-License-Identifier: MIT
 #
@@ -23,6 +23,7 @@ if(UNIX)
 
   target_sources(neo_libult PRIVATE
                  ${CMAKE_CURRENT_SOURCE_DIR}/directory_linux.cpp
+                 ${CMAKE_CURRENT_SOURCE_DIR}/directory_linux.h
   )
 
   target_include_directories(neo_libult_common PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/definitions${BRANCH_DIR_SUFFIX})

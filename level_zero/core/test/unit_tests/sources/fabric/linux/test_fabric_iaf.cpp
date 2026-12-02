@@ -22,10 +22,6 @@
 
 #include "gtest/gtest.h"
 
-namespace NEO {
-extern std::map<std::string, std::vector<std::string>> directoryFilesMap;
-} // namespace NEO
-
 namespace L0 {
 namespace ult {
 

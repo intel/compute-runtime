@@ -6,6 +6,7 @@
  */
 
 #include "shared/test/common/helpers/variable_backup.h"
+#include "shared/test/common/libult/linux/directory_linux.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
 
 #include "level_zero/sysman/source/shared/linux/nl_api/sysman_iaf_nl_api.h"
@@ -18,10 +19,6 @@
 #include <netlink/handlers.h>
 
 struct nl_sock {};
-
-namespace NEO {
-extern std::map<std::string, std::vector<std::string>> directoryFilesMap;
-}
 
 namespace L0 {
 namespace Sysman {
