@@ -691,6 +691,7 @@ TEST_F(EventCallbacksTests, givenStillPendingEventsWhenTheAsyncLoopStopsThenThei
 
 struct MockEventRecordingWait : public Event {
     using Event::Event;
+    using Event::hasCallbacks;
     using Event::wait;
 
     ze_result_t wait(uint64_t timeout) override {
@@ -720,6 +721,20 @@ TEST_F(EventCallbacksTests, givenCompletedEventWithPendingCallbackWhenUpdatingEx
     EXPECT_EQ(0u, event->callbacksExecutedBeforeWait[0]);
     EXPECT_EQ(1u, tracker.count);
     EXPECT_EQ(CL_COMPLETE, tracker.lastStatus);
+
+    clReleaseEvent(event);
+}
+
+TEST_F(EventCallbacksTests, givenCallbacksAlreadyTakenByConcurrentCallWhenCompletedEventExecutesCallbacksThenEventIsNotHostSynchronized) {
+    installMockHandler(false);
+    auto event = new MockEventRecordingWait(CL_COMMAND_MARKER, commandQueue);
+    event->hasCallbacks = true;
+    signalEvent(event);
+
+    event->updateExecutionStatus();
+
+    EXPECT_TRUE(event->waitTimeouts.empty());
+    EXPECT_FALSE(event->peekHasCallbacks());
 
     clReleaseEvent(event);
 }

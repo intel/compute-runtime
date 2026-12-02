@@ -222,9 +222,8 @@ void Event::abortExecutionDueToGpuHang() {
     this->executeCallbacks(executionAbortedDueToGpuHang);
 }
 
-bool Event::peekHasCallbacks() {
-    auto lock = std::unique_lock<std::mutex>(callbacksMtx);
-    return !callbacks.empty();
+bool Event::peekHasCallbacks() const {
+    return this->hasCallbacks.load(std::memory_order_seq_cst);
 }
 
 void Event::addCallback(Callback::ClbFuncT fn, cl_int type, void *data) {
@@ -232,6 +231,7 @@ void Event::addCallback(Callback::ClbFuncT fn, cl_int type, void *data) {
     {
         auto lock = std::unique_lock<std::mutex>(callbacksMtx);
         callbacks.emplace_back(this, fn, type, data);
+        this->hasCallbacks.store(true, std::memory_order_seq_cst);
     }
 
     auto status = this->peekExecutionStatus();
@@ -251,12 +251,16 @@ void Event::makeResultsVisibleToHost() {
 }
 
 void Event::executeCallbacks(cl_int executionStatus) {
+    if (!this->hasCallbacks.load(std::memory_order_seq_cst)) {
+        return;
+    }
     bool terminated = executionStatus < 0;
 
     std::vector<Callback> detachedCallbacks;
     {
         auto lock = std::unique_lock<std::mutex>(callbacksMtx);
         detachedCallbacks.swap(callbacks);
+        this->hasCallbacks.store(false, std::memory_order_seq_cst);
     }
 
     if ((executionStatus == CL_COMPLETE) && !detachedCallbacks.empty()) {

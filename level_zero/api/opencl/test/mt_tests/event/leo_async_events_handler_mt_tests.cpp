@@ -234,6 +234,41 @@ TEST_F_DEFAULT(AsyncEventsHandlerMtTests, givenUserEventWithCallbackWhenSetUserE
     clReleaseEvent(userEvent);
 }
 
+TEST_F_DEFAULT(AsyncEventsHandlerMtTests, givenCallbackAddedConcurrentlyWithUserEventCompletionWhenBothThreadsFinishThenCallbackWasExecutedExactlyOnce) {
+    constexpr uint32_t iterations = 100u;
+
+    for (uint32_t iteration = 0; iteration < iterations; iteration++) {
+        cl_int errcode = CL_SUCCESS;
+        auto userEvent = clCreateUserEvent(clContext, &errcode);
+        ASSERT_EQ(CL_SUCCESS, errcode);
+        auto event = castToObject<Event>(userEvent);
+        auto &tracker = createTracker();
+        std::atomic<bool> start{false};
+
+        std::thread callbackThread([&]() {
+            while (!start) {
+                std::this_thread::yield();
+            }
+            event->addCallback(&CallbackTracker::callback, CL_COMPLETE, &tracker);
+        });
+        std::thread signalThread([&]() {
+            while (!start) {
+                std::this_thread::yield();
+            }
+            EXPECT_EQ(CL_SUCCESS, clSetUserEventStatus(userEvent, CL_COMPLETE));
+        });
+
+        start = true;
+        callbackThread.join();
+        signalThread.join();
+
+        EXPECT_EQ(1u, tracker.count) << "iteration " << iteration;
+        EXPECT_FALSE(event->peekHasCallbacks());
+
+        clReleaseEvent(userEvent);
+    }
+}
+
 } // namespace ult
 } // namespace LEO
 } // namespace NEO

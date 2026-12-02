@@ -123,7 +123,7 @@ class Event : public BaseObject<_cl_event> {
 
     void addCallback(Callback::ClbFuncT fn, cl_int type, void *data);
     void makeResultsVisibleToHost();
-    bool peekHasCallbacks();
+    bool peekHasCallbacks() const;
     void updateExecutionStatus();
     void abortExecutionDueToGpuHang();
 
@@ -153,6 +153,7 @@ class Event : public BaseObject<_cl_event> {
 
     std::mutex callbacksMtx;
     std::vector<Callback> callbacks;
+    std::atomic<bool> hasCallbacks = false;
 
     ProfilingInfo queueTimeStamp{};
     ProfilingInfo submitTimeStamp{};
