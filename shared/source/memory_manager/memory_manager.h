@@ -97,7 +97,7 @@ struct VirtualMemoryReservation {
     AddressRange virtualAddressRange;
     MemoryFlags flags;
     std::map<void *, MemoryMappedRange *> mappedAllocations;
-    uint32_t rootDeviceIndex;
+    RootDeviceIndicesContainer rootDeviceIndices;
     bool isSvmReservation;
     size_t reservationSize;
     uint64_t reservationBase;
@@ -352,6 +352,8 @@ class MemoryManager {
     virtual size_t selectAlignmentAndHeap(size_t size, HeapIndex *heap) = 0;
     virtual size_t selectAlignmentAndHeap(const uint64_t requiredStartAddress, size_t size, HeapIndex *heap) = 0;
     virtual void freeGpuAddress(AddressRange addressRange, uint32_t rootDeviceIndex) = 0;
+    virtual AddressRange reserveGpuAddressOnRootDevices(const uint64_t requiredStartAddress, size_t size, const RootDeviceIndicesContainer &rootDeviceIndices, RootDeviceIndicesContainer &reservedOnRootDeviceIndices, HeapIndex heap, size_t alignment);
+    virtual void freeGpuAddressOnRootDevices(AddressRange addressRange, const RootDeviceIndicesContainer &rootDeviceIndices);
     virtual int getImportHandleFromReservedHandleData(void *reservedHandleData, uint32_t rootDeviceIndex) {
         return -1;
     };

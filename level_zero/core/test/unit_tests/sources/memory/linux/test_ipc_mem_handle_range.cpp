@@ -311,7 +311,7 @@ struct IpcMemHandleRangeTest : public MemoryOpenIpcHandleTest {
 
     void installReservation(void *basePtr, const std::vector<NEO::MemoryMappedRange *> &ranges) {
         reservation = std::make_unique<NEO::VirtualMemoryReservation>();
-        reservation->rootDeviceIndex = neoDevice->getRootDeviceIndex();
+        reservation->rootDeviceIndices.pushUnique(neoDevice->getRootDeviceIndex());
         for (auto *range : ranges) {
             reservation->mappedAllocations[const_cast<void *>(range->ptr)] = range;
         }
@@ -1177,7 +1177,7 @@ TEST_F(IpcMemHandleRangeTest, givenExportedRangeTransportWhenFreeingReservedVirt
     const size_t size = 4096u;
     void *baseAddress = reinterpret_cast<void *>(0x1000);
     auto *heapReservation = new NEO::VirtualMemoryReservation();
-    heapReservation->rootDeviceIndex = neoDevice->getRootDeviceIndex();
+    heapReservation->rootDeviceIndices.pushUnique(neoDevice->getRootDeviceIndex());
     heapReservation->virtualAddressRange = {castToUint64(baseAddress), size};
     heapReservation->reservationSize = size;
     heapReservation->reservationBase = 0u;
@@ -1612,11 +1612,11 @@ TEST_F(IpcMemHandleRangeTest, givenPtrInGapBetweenTwoReservationsWhenGettingRang
     void *firstBase = reinterpret_cast<void *>(0x400000u);
     void *secondBase = reinterpret_cast<void *>(0x900000u);
     NEO::VirtualMemoryReservation firstReservation{};
-    firstReservation.rootDeviceIndex = neoDevice->getRootDeviceIndex();
+    firstReservation.rootDeviceIndices.pushUnique(neoDevice->getRootDeviceIndex());
     firstReservation.virtualAddressRange.address = reinterpret_cast<uint64_t>(firstBase);
     firstReservation.virtualAddressRange.size = 0x1000u;
     NEO::VirtualMemoryReservation secondReservation{};
-    secondReservation.rootDeviceIndex = neoDevice->getRootDeviceIndex();
+    secondReservation.rootDeviceIndices.pushUnique(neoDevice->getRootDeviceIndex());
     secondReservation.virtualAddressRange.address = reinterpret_cast<uint64_t>(secondBase);
     secondReservation.virtualAddressRange.size = 0x1000u;
     {

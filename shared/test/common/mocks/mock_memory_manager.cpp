@@ -400,6 +400,7 @@ AddressRange MockMemoryManager::reserveGpuAddressOnHeap(const uint64_t requiredS
 
 void MockMemoryManager::freeGpuAddress(AddressRange addressRange, uint32_t rootDeviceIndex) {
     freeGpuAddressCalled++;
+    this->freeGpuAddressRootDeviceIndicesPassed.push_back(rootDeviceIndex);
     return OsAgnosticMemoryManager::freeGpuAddress(addressRange, rootDeviceIndex);
 }
 

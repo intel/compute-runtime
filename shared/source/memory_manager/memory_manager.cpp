@@ -225,6 +225,21 @@ AddressRange MemoryManager::reserveCpuAddressWithZeroBaseRetry(const uint64_t re
     return addressRange;
 }
 
+AddressRange MemoryManager::reserveGpuAddressOnRootDevices(const uint64_t requiredStartAddress, size_t size, const RootDeviceIndicesContainer &rootDeviceIndices, RootDeviceIndicesContainer &reservedOnRootDeviceIndices, HeapIndex heap, size_t alignment) {
+    uint32_t reservedOnRootDeviceIndex = 0;
+    const auto addressRange = this->reserveGpuAddressOnHeap(requiredStartAddress, size, rootDeviceIndices, &reservedOnRootDeviceIndex, heap, alignment);
+    if (addressRange.address != 0) {
+        reservedOnRootDeviceIndices.pushUnique(reservedOnRootDeviceIndex);
+    }
+    return addressRange;
+}
+
+void MemoryManager::freeGpuAddressOnRootDevices(AddressRange addressRange, const RootDeviceIndicesContainer &rootDeviceIndices) {
+    for (const auto rootDeviceIndex : rootDeviceIndices) {
+        this->freeGpuAddress(addressRange, rootDeviceIndex);
+    }
+}
+
 HeapIndex MemoryManager::selectInternalHeap(bool useLocalMemory) {
     return useLocalMemory ? HeapIndex::heapInternalDeviceMemory : HeapIndex::heapInternal;
 }

@@ -4210,7 +4210,7 @@ struct MisalignedBaseReservationMemoryManagerMock : public NEO::MockMemoryManage
     }
 
     NEO::AddressRange reserveGpuAddressOnHeap(const uint64_t requiredStartAddress, size_t size, const RootDeviceIndicesContainer &rootDeviceIndices, uint32_t *reservedOnRootDeviceIndex, NEO::HeapIndex heap, size_t alignment) override {
-        *reservedOnRootDeviceIndex = 0;
+        *reservedOnRootDeviceIndex = this->rootDeviceIndexToReserveOn;
         requestedSize = size;
         const bool honourStartAddressHint = (requiredStartAddress != 0ull) && !ignoreStartAddressHint;
         return NEO::AddressRange{honourStartAddressHint ? requiredStartAddress : misalignedBase, size};
@@ -4219,6 +4219,7 @@ struct MisalignedBaseReservationMemoryManagerMock : public NEO::MockMemoryManage
     void freeGpuAddress(NEO::AddressRange addressRange, uint32_t rootDeviceIndex) override {
         freedAddress = addressRange.address;
         freedSize = addressRange.size;
+        this->freeGpuAddressRootDeviceIndicesPassed.push_back(rootDeviceIndex);
     }
 
     uint64_t misalignedBase = MemoryConstants::pageSize2M + MemoryConstants::pageSize64k;
@@ -4226,7 +4227,30 @@ struct MisalignedBaseReservationMemoryManagerMock : public NEO::MockMemoryManage
     uint64_t freedAddress = 0;
     size_t freedSize = 0;
     bool ignoreStartAddressHint = false;
+    uint32_t rootDeviceIndexToReserveOn = 0u;
 };
+
+TEST_F(ContextTest, givenGpuReservationWhenFreeingVirtualMemThenGpuAddressIsFreedOnRootDeviceThatReservedIt) {
+    DebugManagerStateRestore restorer;
+    NEO::debugManager.flags.EnableReservingInSvmRange.set(false);
+
+    Context *contextImp = createTestContext(driverHandle.get());
+
+    auto memoryManagerMock = std::make_unique<MisalignedBaseReservationMemoryManagerMock>(*neoDevice->executionEnvironment);
+    memoryManagerMock->rootDeviceIndexToReserveOn = 1u;
+    auto *savedMemoryManager = driverHandle->getMemoryManager();
+    driverHandle->setMemoryManager(memoryManagerMock.get());
+
+    void *ptr = nullptr;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->reserveVirtualMem(nullptr, MemoryConstants::pageSize2M, &ptr));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->freeVirtualMem(ptr, MemoryConstants::pageSize2M));
+
+    EXPECT_EQ(1u, memoryManagerMock->freeGpuAddressRootDeviceIndicesPassed.size());
+    EXPECT_EQ(1u, memoryManagerMock->freeGpuAddressRootDeviceIndicesPassed[0]);
+
+    driverHandle->setMemoryManager(savedMemoryManager);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->destroy());
+}
 
 TEST_F(ContextTest, givenReservationPageSizeLargerThanHeapGranularityWhenReservingVirtualMemThenReportedBaseIsAlignedToPageSize) {
     DebugManagerStateRestore restorer;
@@ -9325,7 +9349,7 @@ TEST_F(ContextTest, givenTwoContiguousReservationsWithMappingEachWhenUnmapFullSp
     auto *reservA = new NEO::VirtualMemoryReservation{};
     reservA->virtualAddressRange.address = reservABase;
     reservA->virtualAddressRange.size = pagesize;
-    reservA->rootDeviceIndex = 0u;
+    reservA->rootDeviceIndices.pushUnique(0u);
     reservA->isSvmReservation = false;
     reservA->reservationSize = pagesize;
     reservA->reservationBase = reservABase;
@@ -9334,7 +9358,7 @@ TEST_F(ContextTest, givenTwoContiguousReservationsWithMappingEachWhenUnmapFullSp
     auto *reservB = new NEO::VirtualMemoryReservation{};
     reservB->virtualAddressRange.address = reservBBase;
     reservB->virtualAddressRange.size = pagesize;
-    reservB->rootDeviceIndex = 0u;
+    reservB->rootDeviceIndices.pushUnique(0u);
     reservB->isSvmReservation = false;
     reservB->reservationSize = pagesize;
     reservB->reservationBase = reservBBase;
@@ -9440,7 +9464,7 @@ TEST_F(ContextTest, givenPrecedingNonOverlappingReservationWhenUnmapThenContaini
     auto *precedingReserv = new NEO::VirtualMemoryReservation{};
     precedingReserv->virtualAddressRange.address = precedingBase;
     precedingReserv->virtualAddressRange.size = pagesize;
-    precedingReserv->rootDeviceIndex = 0u;
+    precedingReserv->rootDeviceIndices.pushUnique(0u);
     precedingReserv->isSvmReservation = false;
     precedingReserv->reservationSize = pagesize;
     precedingReserv->reservationBase = precedingBase;
@@ -9449,7 +9473,7 @@ TEST_F(ContextTest, givenPrecedingNonOverlappingReservationWhenUnmapThenContaini
     auto *targetReserv = new NEO::VirtualMemoryReservation{};
     targetReserv->virtualAddressRange.address = targetBase;
     targetReserv->virtualAddressRange.size = pagesize;
-    targetReserv->rootDeviceIndex = 0u;
+    targetReserv->rootDeviceIndices.pushUnique(0u);
     targetReserv->isSvmReservation = false;
     targetReserv->reservationSize = pagesize;
     targetReserv->reservationBase = targetBase;

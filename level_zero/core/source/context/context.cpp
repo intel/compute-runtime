@@ -2390,7 +2390,7 @@ ze_result_t Context::reserveVirtualMem(const void *pStart,
     }
 
     NEO::AddressRange addressRange{};
-    uint32_t reservedOnRootDeviceIndex = 0;
+    RootDeviceIndicesContainer reservedOnRootDeviceIndices;
     uint64_t reservationBase = 0;
     size_t reservationTotalSize = 0;
     size_t foldHeadroom = 0;
@@ -2438,7 +2438,7 @@ ze_result_t Context::reserveVirtualMem(const void *pStart,
             requiredStartAddress = alignUp(requiredStartAddress, pageSize);
         }
 
-        addressRange = this->driverHandle->getMemoryManager()->reserveGpuAddressOnHeap(requiredStartAddress, alignedSize + pageSize, this->driverHandle->rootDeviceIndices, &reservedOnRootDeviceIndex, heap, pageSize);
+        addressRange = this->driverHandle->getMemoryManager()->reserveGpuAddressOnRootDevices(requiredStartAddress, alignedSize + pageSize, this->driverHandle->rootDeviceIndices, reservedOnRootDeviceIndices, heap, pageSize);
 
         if (addressRange.address == 0) {
             return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
@@ -2453,7 +2453,7 @@ ze_result_t Context::reserveVirtualMem(const void *pStart,
     NEO::VirtualMemoryReservation *virtualMemoryReservation = new NEO::VirtualMemoryReservation;
     virtualMemoryReservation->virtualAddressRange = addressRange;
     virtualMemoryReservation->isSvmReservation = reserveOnSvmHeap;
-    virtualMemoryReservation->rootDeviceIndex = reservedOnRootDeviceIndex;
+    virtualMemoryReservation->rootDeviceIndices = std::move(reservedOnRootDeviceIndices);
     virtualMemoryReservation->flags.readWrite = false;
     virtualMemoryReservation->flags.readOnly = false;
     virtualMemoryReservation->flags.noAccess = true;
@@ -2508,7 +2508,7 @@ ze_result_t Context::freeVirtualMem(const void *ptr,
             if (virtualMemoryReservation->isSvmReservation) {
                 memManager->freeCpuAddress(addressRange);
             } else {
-                memManager->freeGpuAddress(addressRange, virtualMemoryReservation->rootDeviceIndex);
+                memManager->freeGpuAddressOnRootDevices(addressRange, virtualMemoryReservation->rootDeviceIndices);
             }
             reservationMap.erase(it);
             delete virtualMemoryReservation;

@@ -227,7 +227,7 @@ struct IpcMemHandleRangeCommonTest : public MemoryOpenIpcHandleTest {
 
     void installReservation(void *basePtr, const std::vector<NEO::MemoryMappedRange *> &ranges) {
         reservation = std::make_unique<NEO::VirtualMemoryReservation>();
-        reservation->rootDeviceIndex = neoDevice->getRootDeviceIndex();
+        reservation->rootDeviceIndices.pushUnique(neoDevice->getRootDeviceIndex());
         for (auto *range : ranges) {
             reservation->mappedAllocations[const_cast<void *>(range->ptr)] = range;
         }

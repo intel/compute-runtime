@@ -1206,6 +1206,36 @@ TEST(OsAgnosticMemoryManager, givenOsAgnosticMemoryManagerWhenGpuAddressIsReserv
     memoryManager.freeGpuAddress(addressRange, 1);
 }
 
+TEST(MemoryManagerTest, givenRootDevicesWhenReservingAndFreeingGpuAddressOnThemThenRootDeviceThatReservedItIsReturnedAndFreesIt) {
+    MockExecutionEnvironment executionEnvironment(defaultHwInfo.get(), true, 2u);
+    MockMemoryManager memoryManager(executionEnvironment);
+    RootDeviceIndicesContainer rootDeviceIndices;
+    rootDeviceIndices.pushUnique(1);
+    RootDeviceIndicesContainer reservedOnRootDeviceIndices;
+
+    auto addressRange = memoryManager.reserveGpuAddressOnRootDevices(0ull, MemoryConstants::pageSize, rootDeviceIndices, reservedOnRootDeviceIndices, HeapIndex::heapStandard, MemoryConstants::pageSize64k);
+    EXPECT_NE(0u, addressRange.address);
+    EXPECT_EQ(1u, reservedOnRootDeviceIndices.size());
+    EXPECT_EQ(1u, reservedOnRootDeviceIndices[0]);
+
+    memoryManager.freeGpuAddressOnRootDevices(addressRange, reservedOnRootDeviceIndices);
+    EXPECT_EQ(1u, memoryManager.freeGpuAddressRootDeviceIndicesPassed.size());
+    EXPECT_EQ(1u, memoryManager.freeGpuAddressRootDeviceIndicesPassed[0]);
+}
+
+TEST(MemoryManagerTest, givenFailingGpuAddressReservationWhenReservingOnRootDevicesThenNoRootDeviceIsReturned) {
+    MockExecutionEnvironment executionEnvironment;
+    MockMemoryManager memoryManager(executionEnvironment);
+    RootDeviceIndicesContainer rootDeviceIndices;
+    rootDeviceIndices.pushUnique(0);
+    RootDeviceIndicesContainer reservedOnRootDeviceIndices;
+    memoryManager.failReserveGpuAddressOnHeap = true;
+
+    auto addressRange = memoryManager.reserveGpuAddressOnRootDevices(0ull, MemoryConstants::pageSize, rootDeviceIndices, reservedOnRootDeviceIndices, HeapIndex::heapStandard, MemoryConstants::pageSize64k);
+    EXPECT_EQ(0u, addressRange.address);
+    EXPECT_EQ(0u, reservedOnRootDeviceIndices.size());
+}
+
 TEST(OsAgnosticMemoryManager, givenOsAgnosticMemoryManagerWhenGpuAddressReservationIsAttemptedWihtInvalidSizeThenFailureReturnsNullAddressRange) {
     MockExecutionEnvironment executionEnvironment;
     OsAgnosticMemoryManager memoryManager(executionEnvironment);

@@ -124,6 +124,7 @@ class MockMemoryManager : public MemoryManagerCreate<OsAgnosticMemoryManager> {
 
     StackVec<ReserveGpuAddressOnHeapParams, 2> reserveGpuAddressOnHeapParamsPassed{};
     StackVec<size_t, 5> reserveGpuAddressOnHeapFailOnCalls;
+    StackVec<uint32_t, 2> freeGpuAddressRootDeviceIndicesPassed;
 
     void freeGpuAddress(AddressRange addressRange, uint32_t rootDeviceIndex) override;
 
