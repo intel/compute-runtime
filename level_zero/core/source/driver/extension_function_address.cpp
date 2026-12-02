@@ -149,7 +149,6 @@ void *ExtensionFunctionAddressHelper::getExtensionFunctionAddress(const std::str
     RETURN_FUNC_PTR_IF_EXIST(zetIntelMetricScopesGetExp);
     RETURN_FUNC_PTR_IF_EXIST(zetIntelMetricScopeGetPropertiesExp);
     RETURN_FUNC_PTR_IF_EXIST(zetIntelMetricSupportedScopesGetExp);
-    RETURN_FUNC_PTR_IF_EXIST(zetIntelMetricTypeIpBitsExp);
 
 #undef RETURN_FUNC_PTR_IF_EXIST
 #undef RETURN_L0_FUNC_PTR_IF_EXIST

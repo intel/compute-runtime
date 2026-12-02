@@ -44,7 +44,6 @@ typedef struct StallSumIpDataXe3pCore {
 #pragma pack()
 
 constexpr uint64_t ipSamplingIpMaskXe3p = 0x1fffffffffffffff;
-constexpr uint32_t ipSamplingBitsShiftXe3p = 3u;
 constexpr uint32_t ipSamplingMetricCountXe3p = 11u;
 
 template <typename Family>
@@ -73,7 +72,7 @@ void L0GfxCoreHelperHw<Family>::stallIpDataMapDeleteSumDataEntry(std::map<uint64
 }
 
 template <typename Family>
-bool L0GfxCoreHelperHw<Family>::stallIpDataMapUpdateFromData(const uint8_t *pRawIpData, std::map<uint64_t, void *> &stallSumIpDataMap, bool shiftIP) {
+bool L0GfxCoreHelperHw<Family>::stallIpDataMapUpdateFromData(const uint8_t *pRawIpData, std::map<uint64_t, void *> &stallSumIpDataMap) {
     constexpr int ipStallSamplingOffset = 7;              // Offset to read the first Stall Sampling report after IP Address.
     constexpr int ipStallSamplingReportShift = 5;         // Shift in bits required to read the stall sampling report data due to the IP address [0-60] bits to access the next report category data.
     constexpr int stallSamplingReportCategoryMask = 0xff; // Mask for Stall Sampling Report Category.
@@ -82,9 +81,6 @@ bool L0GfxCoreHelperHw<Family>::stallIpDataMapUpdateFromData(const uint8_t *pRaw
     uint64_t ip = 0ULL;
     memcpy_s(reinterpret_cast<uint8_t *>(&ip), sizeof(ip), tempAddr, sizeof(ip));
     ip &= ipSamplingIpMaskXe3p;
-    if (shiftIP) {
-        ip <<= ipSamplingBitsShiftXe3p;
-    }
     StallSumIpDataXe3pCore_t *stallSumData = nullptr;
     if (!stallSumIpDataMap.contains(ip)) {
         stallSumData = new StallSumIpDataXe3pCore_t{};
@@ -205,11 +201,6 @@ void L0GfxCoreHelperHw<Family>::stallSumIpDataToTypedValues(uint64_t ip, void *s
 template <typename Family>
 uint64_t L0GfxCoreHelperHw<Family>::getIpSamplingIpMask() const {
     return ipSamplingIpMaskXe3p;
-}
-
-template <typename Family>
-uint32_t L0GfxCoreHelperHw<Family>::getIpSamplingIpBitShift() const {
-    return ipSamplingBitsShiftXe3p;
 }
 
 } // namespace L0

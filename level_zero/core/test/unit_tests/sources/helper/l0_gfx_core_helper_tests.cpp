@@ -1387,7 +1387,7 @@ HWTEST2_F(L0GfxCoreHelperDeviceTest, whenGetStallSamplingReportMetricsThenEmptyL
 HWTEST2_F(L0GfxCoreHelperDeviceTest, whenStallIpDataMapUpdateFromDataIsCalledThenFalseIsReturned, IsAtMostXeHpgCore) {
     auto &l0GfxCoreHelper = getHelper<L0GfxCoreHelper>();
     std::map<uint64_t, void *> stallSumIpDataMap;
-    EXPECT_FALSE(l0GfxCoreHelper.stallIpDataMapUpdateFromData(nullptr, stallSumIpDataMap, false));
+    EXPECT_FALSE(l0GfxCoreHelper.stallIpDataMapUpdateFromData(nullptr, stallSumIpDataMap));
 }
 
 HWTEST2_F(L0GfxCoreHelperDeviceTest, whenStallIpDataMapDeleteIsCalledThenMapisUnchanged, IsAtMostXeHpgCore) {
@@ -1419,11 +1419,6 @@ HWTEST2_F(L0GfxCoreHelperDeviceTest, whenStallSumIpDataToTypedValuesIsCalledThen
 HWTEST2_F(L0GfxCoreHelperDeviceTest, whenGetIpSamplingIpMaskIsCalledThenZeroIsReturned, IsAtMostXeHpgCore) {
     auto &l0GfxCoreHelper = getHelper<L0GfxCoreHelper>();
     EXPECT_EQ(0u, l0GfxCoreHelper.getIpSamplingIpMask());
-}
-
-HWTEST2_F(L0GfxCoreHelperDeviceTest, whenGetIpSamplingIpBitShiftIsCalledThenZeroIsReturned, IsAtMostXeHpgCore) {
-    auto &l0GfxCoreHelper = getHelper<L0GfxCoreHelper>();
-    EXPECT_EQ(0u, l0GfxCoreHelper.getIpSamplingIpBitShift());
 }
 
 } // namespace ult

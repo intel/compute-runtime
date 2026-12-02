@@ -272,7 +272,7 @@ ze_result_t IpSamplingMetricCalcOpImp::updateCacheForSingleScope(const size_t ra
         auto ipSamplingCalculation = metricSource.ipSamplingCalculation.get();
 
         status = ipSamplingCalculation->updateStallDataMapFromData(rawDataSize, pRawData,
-                                                                   reportDataMap, &dataOverflow, true);
+                                                                   reportDataMap, &dataOverflow);
         if (status != ZE_RESULT_SUCCESS) {
             METRICS_LOG_ERR("%s", "Failed to update stall data map");
             return status;

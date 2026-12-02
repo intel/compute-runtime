@@ -207,7 +207,6 @@ TEST_F(DriverExtensionsTest, givenDriverHandleWhenAskingForExtensionsThenReturnC
     verifyExtensionDefinition(ZET_INTEL_METRIC_CALCULATION_EXP_NAME, ZET_INTEL_METRIC_CALCULATION_EXP_VERSION_CURRENT);
     verifyExtensionDefinition(ZET_METRIC_GROUP_MARKER_EXP_NAME, ZET_METRIC_GROUP_MARKER_EXP_VERSION_CURRENT);
     verifyExtensionDefinition(ZET_METRIC_SOURCE_ID_EXP_NAME, ZET_METRIC_SOURCE_ID_EXP_VERSION_CURRENT);
-    verifyExtensionDefinition(ZET_MULTI_METRICS_EXP_NAME, ZE_CALCULATE_MULTIPLE_METRICS_EXP_VERSION_1_1);
 }
 
 HWTEST2_PRODUCT_F(MetricIpSamplingEnumerationTest, GivenDependenciesAvailableWhenMetricGroupGetIsCalledThenCorrectMetricsAreReturned, HasIPSamplingSupport) {
@@ -485,7 +484,6 @@ HWTEST2_PRODUCT_F(MetricIpSamplingCalculateMetricGroupTest, GivenValidDataWhenCa
 
             std::vector<uint64_t> expectedMetricCalculateValues = {};
             ipSamplingTestProductHelper->getExpectedCalculateResults(productFamily, IpSamplingTestProductHelper::CalculationResultType::CompleteResults, expectedMetricCalculateValues);
-            shiftExpectedIps(expectedMetricCalculateValues);
 
             for (uint32_t i = 0; i < totalMetricValueCount; i++) {
                 EXPECT_EQ(metricValues[i].type, ZET_VALUE_TYPE_UINT64);
@@ -548,7 +546,6 @@ HWTEST2_PRODUCT_F(MetricIpSamplingCalculateMetricGroupTest, GivenDataFromSingleD
 
             std::vector<uint64_t> expectedMetricCalculateValues = {};
             ipSamplingTestProductHelper->getExpectedCalculateResults(productFamily, IpSamplingTestProductHelper::CalculationResultType::CompleteResults, expectedMetricCalculateValues);
-            shiftExpectedIps(expectedMetricCalculateValues);
 
             for (uint32_t i = 0; i < totalMetricValueCount; i++) {
                 EXPECT_EQ(metricValues[i].type, ZET_VALUE_TYPE_UINT64);
@@ -617,7 +614,6 @@ HWTEST2_PRODUCT_F(MetricIpSamplingCalculateMetricGroupTest, GivenRootDeviceDataA
 
     std::vector<uint64_t> expectedMetricCalculateValues = {};
     ipSamplingTestProductHelper->getExpectedCalculateResults(productFamily, IpSamplingTestProductHelper::CalculationResultType::CompleteResults, expectedMetricCalculateValues);
-    shiftExpectedIps(expectedMetricCalculateValues);
 
     for (uint32_t i = 0; i < totalMetricValueCount; i++) {
         EXPECT_EQ(metricValues[i].type, ZET_VALUE_TYPE_UINT64);
@@ -948,7 +944,6 @@ HWTEST2_PRODUCT_F(MetricIpSamplingCalculateMetricGroupTest, GivenDataOverflowOcc
 
         std::vector<uint64_t> expectedMetricCalculateValues = {};
         ipSamplingTestProductHelper->getExpectedCalculateResults(productFamily, IpSamplingTestProductHelper::CalculationResultType::CompleteResults, expectedMetricCalculateValues);
-        shiftExpectedIps(expectedMetricCalculateValues);
 
         for (uint32_t i = 0; i < totalMetricValueCount; i++) {
             EXPECT_EQ(metricValues[i].type, ZET_VALUE_TYPE_UINT64);

@@ -127,7 +127,7 @@ void L0GfxCoreHelperHw<Family>::stallIpDataMapDeleteSumDataEntry(std::map<uint64
 }
 
 template <typename Family>
-bool L0GfxCoreHelperHw<Family>::stallIpDataMapUpdateFromData(const uint8_t *pRawIpData, std::map<uint64_t, void *> &stallSumIpDataMap, bool shiftIP) {
+bool L0GfxCoreHelperHw<Family>::stallIpDataMapUpdateFromData(const uint8_t *pRawIpData, std::map<uint64_t, void *> &stallSumIpDataMap) {
     return false;
 }
 
@@ -150,11 +150,6 @@ std::vector<std::pair<const char *, const char *>> L0GfxCoreHelperHw<Family>::ge
 
 template <typename Family>
 uint64_t L0GfxCoreHelperHw<Family>::getIpSamplingIpMask() const {
-    return 0;
-}
-
-template <typename Family>
-uint32_t L0GfxCoreHelperHw<Family>::getIpSamplingIpBitShift() const {
     return 0;
 }
 

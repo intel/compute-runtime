@@ -127,7 +127,6 @@ class MetricSource {
                                             zet_intel_metric_calculation_operation_exp_handle_t *phCalculationOperation) = 0;
     virtual bool canDisable() = 0;
     virtual ze_result_t initMetricScopes(MetricDeviceContext &metricDeviceContext) = 0;
-    virtual ze_result_t getMetricTypeIpBits(uint32_t *pApiCount, zet_intel_metric_type_ip_bits_exp_t *pMetricTypeIpBits) = 0;
     static std::optional<zet_intel_metric_hw_buffer_size_exp_desc_t *> getHwBufferSizeDesc(zet_base_desc_t *baseDesc);
     static void checkMetricsScopesAndGetExcludedMetrics(const std::vector<MetricImp *> &metrics,
                                                         uint32_t scopeCount,
@@ -633,6 +632,5 @@ ze_result_t metricScopesGet(zet_context_handle_t hContext, zet_device_handle_t h
 ze_result_t metricScopeGetProperties(zet_intel_metric_scope_exp_handle_t hMetricScope, zet_intel_metric_scope_properties_exp_t *pMetricScopeProperties);
 ze_result_t metricAppendMarker(zet_command_list_handle_t hCommandList, zet_metric_group_handle_t hMetricGroup, uint32_t value);
 ze_result_t getMetricSupportedScopes(zet_metric_handle_t hMetric, uint32_t *pScopesCount, zet_intel_metric_scope_exp_handle_t *phMetricScopes);
-ze_result_t metricTypeIpBitsGet(zet_metric_group_handle_t hMetricGroup, uint32_t *pApiCount, zet_intel_metric_type_ip_bits_exp_t *pMetricTypeIpBits);
 
 } // namespace L0
