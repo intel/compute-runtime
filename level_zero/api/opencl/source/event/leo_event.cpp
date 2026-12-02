@@ -73,11 +73,8 @@ Event::~Event() {
     auto lastStatus = this->eventStatus.load();
     if (lastStatus > CL_COMPLETE) {
         lastStatus = executionTerminatedOnDestruction;
-        this->eventStatus.store(lastStatus);
     }
-    if (!this->callbacks.empty()) {
-        this->executeCallbacks(lastStatus);
-    }
+    this->completeExecution(lastStatus);
 
     this->arbEvent.reset();
 
@@ -204,8 +201,7 @@ ze_result_t Event::wait(uint64_t timeout) {
 ze_result_t Event::signal(cl_int executionStatus) {
     auto ret = zeEventHostSignal(this->eventHandle);
     if (ret == ZE_RESULT_SUCCESS) {
-        this->eventStatus = executionStatus;
-        this->executeCallbacks(executionStatus);
+        this->completeExecution(executionStatus);
     }
     return ret;
 }
@@ -218,8 +214,12 @@ void Event::updateExecutionStatus() {
 }
 
 void Event::abortExecutionDueToGpuHang() {
-    this->eventStatus = executionAbortedDueToGpuHang;
-    this->executeCallbacks(executionAbortedDueToGpuHang);
+    this->completeExecution(executionAbortedDueToGpuHang);
+}
+
+void Event::completeExecution(cl_int executionStatus) {
+    this->eventStatus.store(executionStatus, std::memory_order_seq_cst);
+    this->executeCallbacks(executionStatus);
 }
 
 bool Event::peekHasCallbacks() const {
@@ -285,7 +285,7 @@ cl_int Event::queryAndUpdateEventStatus() {
         return this->eventStatus.load();
     }
 
-    if (!this->eventStatus.compare_exchange_strong(status, CL_COMPLETE)) {
+    if (!this->eventStatus.compare_exchange_strong(status, CL_COMPLETE, std::memory_order_seq_cst)) {
         return status;
     }
 

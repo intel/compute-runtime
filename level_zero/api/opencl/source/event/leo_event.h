@@ -150,6 +150,7 @@ class Event : public BaseObject<_cl_event> {
     void setSubmitTimeStamp();
 
     void executeCallbacks(cl_int executionStatus);
+    void completeExecution(cl_int executionStatus);
 
     std::mutex callbacksMtx;
     std::vector<Callback> callbacks;
