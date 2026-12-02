@@ -9,11 +9,14 @@
 
 #include "shared/source/command_stream/task_count_helper.h"
 #include "shared/source/helpers/ptr_math.h"
+#include "shared/test/common/tests_configuration.h"
 
 #include <atomic>
 #include <cstdint>
 #include <functional>
 #include <thread>
+
+extern bool threadsAllowed;
 
 namespace CpuIntrinsicsTests {
 // std::atomic is used for sake of sanitation in MT tests
@@ -81,9 +84,11 @@ void pause() {
 
 void yield() {
     CpuIntrinsicsTests::yieldCounter++;
-    // Counted AND performed: a ULT wait loop polls a tag that another thread writes, so dropping
-    // the real sched_yield() here would leave it spinning hot against the thread it waits for.
-    std::this_thread::yield();
+    // Only threads or a simulator can write the tag a wait loop polls; without either, the real
+    // sched_yield() frees nothing and costs a whole scheduler time slice on a loaded machine.
+    if (threadsAllowed || NEO::testMode != NEO::TestMode::unitTests) {
+        std::this_thread::yield();
+    }
 }
 
 uint8_t tpause(uint32_t control, uint64_t counter) {
