@@ -970,6 +970,74 @@ HWTEST2_F(CmdlistAppendLaunchKernelTests,
 }
 
 HWTEST2_F(CmdlistAppendLaunchKernelTests,
+          givenScratchSpaceReservedForKernelWhenReservingScratchSpaceAgainThenCsrIsLockedOnlyForLargerScratchOrChangedCsr, IsAtLeastXeCore) {
+    constexpr uint32_t scratchPerThreadSize = 0x200;
+
+    std::unique_ptr<MockImmutableData> mockKernelImmData = std::make_unique<MockImmutableData>(0u);
+    auto kernelDescriptor = mockKernelImmData->kernelDescriptor;
+    kernelDescriptor->kernelAttributes.flags.requiresImplicitArgs = false;
+    kernelDescriptor->kernelAttributes.perThreadScratchSize[0] = scratchPerThreadSize;
+    createModuleFromMockBinary(0u, false, mockKernelImmData.get());
+
+    auto kernel = std::make_unique<MockKernel>(module.get());
+    ze_kernel_desc_t kernelDesc{ZE_STRUCTURE_TYPE_KERNEL_DESC};
+    kernel->initialize(&kernelDesc);
+
+    auto commandList = std::make_unique<WhiteBox<L0::CommandListCoreFamilyImmediate<FamilyType::gfxCoreFamily>>>();
+    commandList->device = device;
+    commandList->cmdListType = CommandList::CommandListType::typeImmediate;
+    ze_result_t ret = ZE_RESULT_SUCCESS;
+    ze_command_queue_desc_t desc = {};
+    desc.mode = ZE_COMMAND_QUEUE_MODE_SYNCHRONOUS;
+    auto csr = device->getNEODevice()->getDefaultEngine().commandStreamReceiver;
+    commandList->cmdQImmediate = CommandQueue::create(device, csr, &desc, false, false, false, ret);
+    ASSERT_EQ(ZE_RESULT_SUCCESS, commandList->initialize(device, NEO::EngineGroupType::renderCompute, 0u));
+    commandList->getCmdContainer().setImmediateCmdListCsr(csr);
+    auto &ultCsr = static_cast<UltCommandStreamReceiver<FamilyType> &>(*csr);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->reserveScratchSpaceForKernel(kernel->toHandle(), 0u, 0u));
+    EXPECT_EQ(csr, commandList->scratchReservationCsr);
+    EXPECT_EQ(scratchPerThreadSize, commandList->reservedPerThreadScratchSize[0]);
+    EXPECT_EQ(0u, commandList->reservedPerThreadScratchSize[1]);
+    const auto lockCountAfterFirstReservation = ultCsr.recursiveLockCounter.load();
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->reserveScratchSpaceForKernel(kernel->toHandle(), 0u, 0u));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->reserveScratchSpaceForKernel(kernel->toHandle(), scratchPerThreadSize, 0u));
+    EXPECT_EQ(lockCountAfterFirstReservation, ultCsr.recursiveLockCounter.load());
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->reserveScratchSpaceForKernel(kernel->toHandle(), 0u, scratchPerThreadSize));
+    EXPECT_EQ(lockCountAfterFirstReservation + 1, ultCsr.recursiveLockCounter.load());
+    EXPECT_EQ(scratchPerThreadSize, commandList->reservedPerThreadScratchSize[1]);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->reserveScratchSpaceForKernel(kernel->toHandle(), 2 * scratchPerThreadSize, 0u));
+    EXPECT_EQ(lockCountAfterFirstReservation + 2, ultCsr.recursiveLockCounter.load());
+    EXPECT_EQ(2 * scratchPerThreadSize, commandList->reservedPerThreadScratchSize[0]);
+    EXPECT_EQ(scratchPerThreadSize, commandList->reservedPerThreadScratchSize[1]);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->reserveScratchSpaceForKernel(kernel->toHandle(), 2 * scratchPerThreadSize, scratchPerThreadSize));
+    EXPECT_EQ(lockCountAfterFirstReservation + 2, ultCsr.recursiveLockCounter.load());
+
+    auto memoryManager = static_cast<NEO::MockMemoryManager *>(device->getNEODevice()->getMemoryManager());
+    memoryManager->isMockHostMemoryManager = true;
+    memoryManager->validateAllocateProperties = [memoryManager](const NEO::AllocationProperties &properties) {
+        memoryManager->forceFailureInPrimaryAllocation = (properties.allocationType == NEO::AllocationType::scratchSurface);
+    };
+    EXPECT_EQ(ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY, commandList->reserveScratchSpaceForKernel(kernel->toHandle(), 4 * scratchPerThreadSize, 0u));
+    EXPECT_EQ(2 * scratchPerThreadSize, commandList->reservedPerThreadScratchSize[0]);
+    EXPECT_EQ(scratchPerThreadSize, commandList->reservedPerThreadScratchSize[1]);
+    memoryManager->validateAllocateProperties = [](const NEO::AllocationProperties &) -> void {};
+    memoryManager->forceFailureInPrimaryAllocation = false;
+
+    commandList->scratchReservationCsr = nullptr;
+    const auto lockCountBeforeCsrChange = ultCsr.recursiveLockCounter.load();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->reserveScratchSpaceForKernel(kernel->toHandle(), 0u, 0u));
+    EXPECT_EQ(lockCountBeforeCsrChange + 1, ultCsr.recursiveLockCounter.load());
+    EXPECT_EQ(csr, commandList->scratchReservationCsr);
+    EXPECT_EQ(scratchPerThreadSize, commandList->reservedPerThreadScratchSize[0]);
+    EXPECT_EQ(0u, commandList->reservedPerThreadScratchSize[1]);
+}
+
+HWTEST2_F(CmdlistAppendLaunchKernelTests,
           givenImmediateCommandListUsesFlushTaskWhenDispatchingKernelWithSpillAndPrivateScratchSpaceThenExpectCsrHasCorrectValuesSet, IsAtLeastXeCore) {
     constexpr uint32_t scratch0PerThreadSize = 0x200;
     constexpr uint32_t scratch1PerThreadSize = 0x100;

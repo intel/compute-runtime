@@ -351,6 +351,8 @@ struct CommandListCoreFamilyImmediate : public CommandListCoreFamily<gfxCoreFami
     SynchronizationTaskCounts lastHostSynchronizeTaskCounts;
     SynchronizationTaskCounts stagingDependencyTaskCounts;
     NEO::CommandStreamReceiver *csrBeforeReassignment = nullptr;
+    NEO::CommandStreamReceiver *scratchReservationCsr = nullptr;
+    std::array<uint32_t, 2> reservedPerThreadScratchSize{};
     std::vector<std::pair<NEO::CommandStreamReceiver *, TaskCountType>> previousCsrsAwaitingCompletion;
     TaskCountType taskCountBeforeReassignment = 0;
     bool csrReassignmentSuspended = false;

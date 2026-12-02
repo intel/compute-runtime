@@ -811,9 +811,18 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::reserveScratchSpaceFo
     if (scratchCsr == nullptr) {
         return initializationResult;
     }
+    if (scratchCsr != this->scratchReservationCsr) {
+        this->scratchReservationCsr = scratchCsr;
+        this->reservedPerThreadScratchSize = {};
+    }
+    if (requiredScratchSlot0Size <= this->reservedPerThreadScratchSize[0] && requiredScratchSlot1Size <= this->reservedPerThreadScratchSize[1]) {
+        return ZE_RESULT_SUCCESS;
+    }
     if (!scratchCsr->reserveScratchSpace(requiredScratchSlot0Size, requiredScratchSlot1Size)) {
         return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
     }
+    this->reservedPerThreadScratchSize[0] = std::max(this->reservedPerThreadScratchSize[0], requiredScratchSlot0Size);
+    this->reservedPerThreadScratchSize[1] = std::max(this->reservedPerThreadScratchSize[1], requiredScratchSlot1Size);
     return ZE_RESULT_SUCCESS;
 }
 
