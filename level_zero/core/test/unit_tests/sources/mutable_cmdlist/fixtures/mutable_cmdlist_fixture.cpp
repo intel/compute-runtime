@@ -84,7 +84,7 @@ void MutableCommandListFixtureInit::tearDown() {
     for (auto usmAllocation : usmAllocations) {
         svmAllocsManager->freeSVMAlloc(usmAllocation);
     }
-    mutableCommandList.reset(nullptr);
+    mutableCommandList.release()->getBase()->destroy();
 
     kernel.reset(nullptr);
     kernel2.reset(nullptr);
@@ -743,6 +743,15 @@ void MutableCommandListDualStreamCopyOffloadFixture::setUp() {
     defaultHwInfo->featureTable.ftrBcsInfo = 0b111;
 
     MutableCommandListFixture<true, 0>::setUp();
+}
+
+void MutableCommandListRecordedBcsSplitFixture::setUp() {
+    recordedBcsSplitSetup.setUp(numCopyEngines);
+
+    MutableCommandListFixture<true, 0>::setUp();
+
+    this->engineGroupType = NEO::EngineGroupType::copy;
+    this->mutableCommandList = createMutableCmdList();
 }
 
 } // namespace ult

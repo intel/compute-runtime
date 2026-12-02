@@ -11,6 +11,7 @@
 #include "shared/test/common/helpers/variable_backup.h"
 
 #include "level_zero/core/source/cmdlist/cmdlist_launch_params.h"
+#include "level_zero/core/test/unit_tests/fixtures/bcs_split_fixture.h"
 #include "level_zero/core/test/unit_tests/fixtures/device_fixture.h"
 #include "level_zero/core/test/unit_tests/fixtures/module_fixture.h"
 #include "level_zero/core/test/unit_tests/sources/mutable_cmdlist/mocks/mock_mutable_cmdlist.h"
@@ -192,6 +193,14 @@ struct MutableCommandListDualStreamCopyOffloadFixture : public MutableCommandLis
     void setUp();
 
     std::unique_ptr<VariableBackup<NEO::HardwareInfo>> hwInfoBackup;
+};
+
+struct MutableCommandListRecordedBcsSplitFixture : public MutableCommandListFixture<true, 0> {
+    void setUp();
+
+    static constexpr uint32_t numCopyEngines = 4;
+
+    RecordedBcsSplitSetup recordedBcsSplitSetup;
 };
 
 struct WhiteBoxMutableResidencyAllocations : public ::L0::MCL::MutableResidencyAllocations {

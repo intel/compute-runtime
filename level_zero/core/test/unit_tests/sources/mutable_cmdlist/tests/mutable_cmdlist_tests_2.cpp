@@ -3479,5 +3479,58 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_NATIVE_BINARY, mutableCommandList->loadFromBinary(notElf.data(), notElf.size()));
 }
 
+using MutableCommandListRecordedBcsSplitTest = Test<MutableCommandListRecordedBcsSplitFixture>;
+
+HWTEST2_F(MutableCommandListRecordedBcsSplitTest,
+          givenRecordedBcsSplitWhenMutatingWaitEventOfSplitCopyThenSemaphoreInMainCmdListIsMutated, IsAtLeastXeHpcCore) {
+    using MI_SEMAPHORE_WAIT = typename FamilyType::MI_SEMAPHORE_WAIT;
+
+    auto baseCmdList = static_cast<MutableCommandListCoreFamily<FamilyType::gfxCoreFamily> *>(this->mutableCommandList->base);
+    ASSERT_TRUE(baseCmdList->isBcsSplitEnabled());
+
+    constexpr size_t size = 32 * MemoryConstants::megaByte;
+    void *usm1 = allocateUsm(size);
+    void *usm2 = allocateUsm(size);
+
+    auto originalEvent = createTestEvent(false, false, false, false, false);
+    auto originalEventAddress = originalEvent->getCompletionFieldGpuAddress(this->device);
+
+    auto mutatedEvent = createTestEvent(false, false, false, false, false);
+    auto mutatedEventAddress = mutatedEvent->getCompletionFieldGpuAddress(this->device);
+
+    mutableCommandIdDesc.flags = ZE_MUTABLE_COMMAND_EXT_FLAG_WAIT_EVENTS;
+    auto result = mutableCommandList->getNextCommandId(&mutableCommandIdDesc, 0, nullptr, &commandId);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    CmdListMemoryCopyParams copyParams = {};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, this->mutableCommandList->appendMemoryCopy(usm1, usm2, size, nullptr, 1, &this->eventHandles[0], copyParams));
+    EXPECT_FALSE(baseCmdList->getSubCmdListsForRecordedBcsSplit().empty());
+
+    result = mutableCommandList->close();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    auto &selectedEventAppend = mutableCommandList->eventMutations[commandId - 1];
+    ASSERT_EQ(1u, selectedEventAppend.waitEvents.size());
+    auto waitEventVar = selectedEventAppend.waitEvents[0].eventVariable;
+    ASSERT_NE(nullptr, waitEventVar);
+    ASSERT_EQ(1u, waitEventVar->getSemWaitList().size());
+
+    auto mockMutableSemWait = static_cast<MockMutableSemaphoreWaitHw<FamilyType> *>(waitEventVar->getSemWaitList()[0]);
+    auto semWaitCmd = reinterpret_cast<MI_SEMAPHORE_WAIT *>(mockMutableSemWait->semWait);
+    auto mainCommandStream = baseCmdList->getCmdContainer().getCommandStream();
+    EXPECT_GE(reinterpret_cast<uintptr_t>(semWaitCmd), reinterpret_cast<uintptr_t>(mainCommandStream->getCpuBase()));
+    EXPECT_LT(reinterpret_cast<uintptr_t>(semWaitCmd), reinterpret_cast<uintptr_t>(ptrOffset(mainCommandStream->getCpuBase(), mainCommandStream->getUsed())));
+    EXPECT_EQ(originalEventAddress, NEO::UnitTestHelper<FamilyType>::getSemaphoreWaitAddress(semWaitCmd));
+
+    result = mutableCommandList->updateMutableCommandWaitEvents(commandId, 1, &this->eventHandles[1]);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    result = mutableCommandList->close();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    EXPECT_EQ(mutatedEventAddress, NEO::UnitTestHelper<FamilyType>::getSemaphoreWaitAddress(semWaitCmd));
+    EXPECT_TRUE(isAllocationInMutableResidency(mutableCommandList.get(), mutatedEvent->getAllocation(this->device)));
+}
+
 } // namespace ult
 } // namespace L0

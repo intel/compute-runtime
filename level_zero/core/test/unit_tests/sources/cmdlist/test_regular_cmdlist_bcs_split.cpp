@@ -5,8 +5,8 @@
  *
  */
 
-#include "shared/source/command_stream/transfer_direction.h"
 #include "shared/test/common/cmd_parse/gen_cmd_parse.h"
+#include "shared/test/common/helpers/unit_test_helper.h"
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/test_macros/hw_test.h"
 
@@ -14,6 +14,7 @@
 #include "level_zero/core/source/context/context.h"
 #include "level_zero/core/source/device/bcs_split.h"
 #include "level_zero/core/source/mutable_cmdlist/mutable_cmdlist.h"
+#include "level_zero/core/test/unit_tests/fixtures/bcs_split_fixture.h"
 #include "level_zero/core/test/unit_tests/fixtures/in_order_cmd_list_fixture.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_cmdlist.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_cmdqueue.h"
@@ -23,19 +24,7 @@ namespace ult {
 
 struct RegularCmdListBcsSplitTests : public InOrderCmdListFixture {
     void SetUp() override {
-        constexpr int32_t defaultTransferDirection = ~(1 << static_cast<int32_t>(NEO::TransferDirection::localToLocal));
-
-        NEO::debugManager.flags.SplitBcsCopy.set(1);
-        NEO::debugManager.flags.SplitBcsAggregatedEventsMode.set(1);
-        NEO::debugManager.flags.SplitBcsCopyOffloadOnly.set(0);
-        NEO::debugManager.flags.SplitBcsRequiredTileCount.set(1);
-        NEO::debugManager.flags.SplitBcsRequiredEnginesCount.set(numCopyEngines);
-        NEO::debugManager.flags.SplitBcsMask.set(0b11110);
-        NEO::debugManager.flags.SplitBcsTransferDirectionMask.set(defaultTransferDirection);
-
-        hwInfoBackup = std::make_unique<VariableBackup<HardwareInfo>>(defaultHwInfo.get());
-        defaultHwInfo->capabilityTable.blitterOperationsSupported = true;
-        defaultHwInfo->featureTable.ftrBcsInfo = 0b111111111;
+        recordedBcsSplitSetup.setUp(numCopyEngines);
 
         InOrderCmdListFixture::SetUp();
     }
@@ -67,7 +56,79 @@ struct RegularCmdListBcsSplitTests : public InOrderCmdListFixture {
         return cmdList;
     }
 
-    std::unique_ptr<VariableBackup<HardwareInfo>> hwInfoBackup;
+    template <typename FamilyType>
+    size_t countSemaphoresWithAddress(NEO::LinearStream &commandStream, size_t startOffset, uint64_t address) {
+        using MI_SEMAPHORE_WAIT = typename FamilyType::MI_SEMAPHORE_WAIT;
+
+        GenCmdList cmdListParsed;
+        EXPECT_TRUE(FamilyType::Parse::parseCommandBuffer(cmdListParsed, ptrOffset(commandStream.getCpuBase(), startOffset), commandStream.getUsed() - startOffset));
+
+        auto semaphores = findAll<MI_SEMAPHORE_WAIT *>(cmdListParsed.begin(), cmdListParsed.end());
+        return static_cast<size_t>(std::count_if(semaphores.begin(), semaphores.end(), [address](auto &itor) {
+            return NEO::UnitTestHelper<FamilyType>::getSemaphoreWaitAddress(genCmdCast<MI_SEMAPHORE_WAIT *>(*itor)) == address;
+        }));
+    }
+
+    template <typename FamilyType>
+    void appendSplitCopyWithWaitEvent(bool captureWaitCommands) {
+        auto cmdList = createBcsSplitRegularCmdList<FamilyType::gfxCoreFamily>();
+        ASSERT_EQ(BcsSplitParams::BcsSplitMode::recorded, cmdList->bcsSplitMode);
+
+        auto signalingCmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
+        auto eventPool = createEvents<FamilyType>(1, false);
+        auto waitEventHandle = events[0]->toHandle();
+        CmdListSignalEventParameters signalEventParameters = {};
+        ASSERT_EQ(ZE_RESULT_SUCCESS, signalingCmdList->appendSignalEvent(waitEventHandle, signalEventParameters));
+        const auto waitEventAddress = events[0]->getInOrderExecEventHelper().getBaseDeviceAddress() + events[0]->getInOrderAllocationOffset();
+
+        constexpr size_t copySize = 32 * MemoryConstants::megaByte;
+
+        void *srcPtr = allocHostMem(copySize);
+        void *dstPtr = allocHostMem(copySize);
+
+        CmdListMemoryCopyParams initialCopyParams = {};
+        EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList->appendMemoryCopy(dstPtr, srcPtr, copySize, nullptr, 0, nullptr, initialCopyParams));
+        ASSERT_TRUE(cmdList->hasInOrderDependencies());
+        ASSERT_FALSE(cmdList->subCmdListsForRecordedBcsSplit.empty());
+
+        auto mainCommandStream = cmdList->commandContainer.getCommandStream();
+        const auto mainStreamOffset = mainCommandStream->getUsed();
+
+        std::vector<size_t> subStreamOffsets;
+        for (auto &subCmdList : cmdList->subCmdListsForRecordedBcsSplit) {
+            subStreamOffsets.push_back(subCmdList->getCmdContainer().getCommandStream()->getUsed());
+        }
+
+        const auto counterValueBeforeCopy = cmdList->inOrderExecInfo->getCounterValue();
+
+        CommandToPatchContainer outWaitCmds;
+        CmdListMemoryCopyParams memoryCopyParams = {};
+        if (captureWaitCommands) {
+            memoryCopyParams.waitEventsParameters.outWaitCmds = &outWaitCmds;
+        }
+        EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList->appendMemoryCopy(dstPtr, srcPtr, copySize, nullptr, 1, &waitEventHandle, memoryCopyParams));
+
+        const size_t expectedMainStreamWaits = captureWaitCommands ? 1u : 0u;
+        const size_t expectedSubStreamWaits = captureWaitCommands ? 0u : 1u;
+        const uint32_t expectedCounterIncrements = captureWaitCommands ? 2u : 1u;
+
+        EXPECT_EQ(captureWaitCommands, !outWaitCmds.empty());
+        EXPECT_EQ(captureWaitCommands ? &outWaitCmds : nullptr, memoryCopyParams.waitEventsParameters.outWaitCmds);
+        EXPECT_EQ(expectedMainStreamWaits, countSemaphoresWithAddress<FamilyType>(*mainCommandStream, mainStreamOffset, waitEventAddress));
+
+        ASSERT_EQ(subStreamOffsets.size(), cmdList->subCmdListsForRecordedBcsSplit.size());
+        for (size_t i = 0; i < subStreamOffsets.size(); i++) {
+            auto subCommandStream = cmdList->subCmdListsForRecordedBcsSplit[i]->getCmdContainer().getCommandStream();
+            EXPECT_EQ(expectedSubStreamWaits, countSemaphoresWithAddress<FamilyType>(*subCommandStream, subStreamOffsets[i], waitEventAddress));
+        }
+
+        EXPECT_EQ(counterValueBeforeCopy + expectedCounterIncrements * cmdList->getInOrderIncrementValue(), cmdList->inOrderExecInfo->getCounterValue());
+
+        context->freeMem(srcPtr);
+        context->freeMem(dstPtr);
+    }
+
+    RecordedBcsSplitSetup recordedBcsSplitSetup;
     const uint32_t numCopyEngines = 4;
 };
 
@@ -492,16 +553,60 @@ HWTEST2_F(RegularCmdListBcsSplitTests, givenRegularCmdListWhenAppendMemoryCopyCa
     context->freeMem(dstPtr);
 }
 
-HWTEST2_F(RegularCmdListBcsSplitTests, givenMutableCmdListWhenCreatedThenBcsSplitIsDisabled, IsAtLeastXeHpcCore) {
+HWTEST2_F(RegularCmdListBcsSplitTests, givenMutableCmdListWhenCreatedThenRecordedBcsSplitIsEnabled, IsAtLeastXeHpcCore) {
     ze_result_t returnValue = ZE_RESULT_SUCCESS;
     auto mutableCmdList = L0::MCL::MutableCommandList::create(device, NEO::EngineGroupType::copy, ZE_COMMAND_LIST_FLAG_IN_ORDER, returnValue, false);
     ASSERT_NE(nullptr, mutableCmdList);
 
-    mutableCmdList->enableBcsSplit();
-
-    EXPECT_FALSE(mutableCmdList->isBcsSplitEnabled());
+    EXPECT_EQ(BcsSplitParams::BcsSplitMode::recorded, static_cast<WhiteBox<L0::CommandList> *>(mutableCmdList)->bcsSplitMode);
 
     mutableCmdList->destroy();
+}
+
+HWTEST2_F(RegularCmdListBcsSplitTests, givenWaitCommandsCapturedWhenAppendingSplitCopyThenWaitEventIsProgrammedInMainCmdListAndCounterIsSignaledForSubCopies, IsAtLeastXeHpcCore) {
+    appendSplitCopyWithWaitEvent<FamilyType>(true);
+}
+
+HWTEST2_F(RegularCmdListBcsSplitTests, givenWaitCommandsNotCapturedWhenAppendingSplitCopyThenWaitEventIsProgrammedInSubCmdLists, IsAtLeastXeHpcCore) {
+    appendSplitCopyWithWaitEvent<FamilyType>(false);
+}
+
+HWTEST2_F(RegularCmdListBcsSplitTests, givenWaitCommandsCapturedAndInvalidWaitEventWhenAppendingSplitCopyThenErrorIsReturnedAndSplitIsNotRecorded, IsAtLeastXeHpcCore) {
+    auto cmdList = createBcsSplitRegularCmdList<FamilyType::gfxCoreFamily>();
+    ASSERT_EQ(BcsSplitParams::BcsSplitMode::recorded, cmdList->bcsSplitMode);
+
+    constexpr size_t copySize = 32 * MemoryConstants::megaByte;
+
+    void *srcPtr = allocHostMem(copySize);
+    void *dstPtr = allocHostMem(copySize);
+
+    CmdListMemoryCopyParams initialCopyParams = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList->appendMemoryCopy(dstPtr, srcPtr, copySize, nullptr, 0, nullptr, initialCopyParams));
+    ASSERT_FALSE(cmdList->subCmdListsForRecordedBcsSplit.empty());
+
+    std::vector<size_t> subStreamOffsets;
+    for (auto &subCmdList : cmdList->subCmdListsForRecordedBcsSplit) {
+        subStreamOffsets.push_back(subCmdList->getCmdContainer().getCommandStream()->getUsed());
+    }
+
+    const auto counterValueBeforeCopy = cmdList->inOrderExecInfo->getCounterValue();
+
+    CommandToPatchContainer outWaitCmds;
+    CmdListMemoryCopyParams memoryCopyParams = {};
+    memoryCopyParams.waitEventsParameters.outWaitCmds = &outWaitCmds;
+    ze_event_handle_t invalidWaitEvent = nullptr;
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, cmdList->appendMemoryCopy(dstPtr, srcPtr, copySize, nullptr, 1, &invalidWaitEvent, memoryCopyParams));
+    EXPECT_EQ(&outWaitCmds, memoryCopyParams.waitEventsParameters.outWaitCmds);
+
+    EXPECT_EQ(counterValueBeforeCopy, cmdList->inOrderExecInfo->getCounterValue());
+
+    ASSERT_EQ(subStreamOffsets.size(), cmdList->subCmdListsForRecordedBcsSplit.size());
+    for (size_t i = 0; i < subStreamOffsets.size(); i++) {
+        EXPECT_EQ(subStreamOffsets[i], cmdList->subCmdListsForRecordedBcsSplit[i]->getCmdContainer().getCommandStream()->getUsed());
+    }
+
+    context->freeMem(srcPtr);
+    context->freeMem(dstPtr);
 }
 
 HWTEST2_F(RegularCmdListBcsSplitTests, givenRegularComputeCmdListWhenCreatingWithCopyOffloadHintThenRecordedSplitIsEnabled, IsAtLeastXeHpcCore) {

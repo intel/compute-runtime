@@ -2357,9 +2357,9 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendPageFaultCopy(NEO::Graph
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
-void CommandListCoreFamily<gfxCoreFamily>::signalInOrderCounterForCrossEngineWait() {
+void CommandListCoreFamily<gfxCoreFamily>::signalInOrderCounterForCrossEngineWait(bool forceSignal) {
     // Work recorded for another engine can start only when this stream reaches current point, so in-order counter has to be signaled from this stream.
-    if (!hasInOrderDependencies() || this->latestOperationHasCbEventWithProfiling || isInOrderCounterSignalPending()) {
+    if (forceSignal || !hasInOrderDependencies() || this->latestOperationHasCbEventWithProfiling || isInOrderCounterSignalPending()) {
         appendSignalInOrderDependencyCounter(nullptr, false, true, false, false);
         handleInOrderCounterOverflow(false);
         inOrderExecInfo->addCounterValue(getInOrderIncrementValue());
@@ -2375,7 +2375,7 @@ bool CommandListCoreFamily<gfxCoreFamily>::beginCopyOffloadStreamRecording(bool 
     }
 
     // Copy offload stream is submitted to copy engine independently.
-    signalInOrderCounterForCrossEngineWait();
+    signalInOrderCounterForCrossEngineWait(false);
 
     this->activeCopyOffloadQueueIndex = writeOutsideOfDevice ? DualStreamCopyOffload::copyOffloadWriteIndex : DualStreamCopyOffload::copyOffloadReadIndex;
     ensureCopyOffloadSubCmdList(this->activeCopyOffloadQueueIndex);
@@ -2585,7 +2585,21 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendRecordedBcsSplit(void *d
         return subCmdList->CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopy(params.dst, params.src, sizeParam, hSignalEventParam, 0u, nullptr, memoryCopyParams);
     };
 
-    signalInOrderCounterForCrossEngineWait();
+    const bool waitEventsInMainStream = (memoryCopyParams.waitEventsParameters.outWaitCmds != nullptr) && (numWaitEvents > 0);
+    if (waitEventsInMainStream) {
+        CmdListWaitEventParameters mainStreamWaitEventsParameters = {
+            .outWaitCmds = memoryCopyParams.waitEventsParameters.outWaitCmds,
+            .skipAddingWaitEventsToResidency = memoryCopyParams.waitEventsParameters.skipAddingWaitEventsToResidency,
+        };
+        auto ret = addEventsToCmdList(numWaitEvents, phWaitEvents, mainStreamWaitEventsParameters);
+        if (ret != ZE_RESULT_SUCCESS) {
+            return ret;
+        }
+        numWaitEvents = 0;
+        phWaitEvents = nullptr;
+    }
+
+    signalInOrderCounterForCrossEngineWait(waitEventsInMainStream);
 
     BcsSplitParams::CopyParams copyParams = BcsSplitParams::MemCopy{dstptr, srcptr};
     return this->device->bcsSplit->template appendRecordedInOrderSplitCall<gfxCoreFamily>(this, copyParams, size, hSignalEvent, numWaitEvents, phWaitEvents, splitCall);

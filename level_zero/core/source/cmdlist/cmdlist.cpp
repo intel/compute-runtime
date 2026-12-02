@@ -1003,7 +1003,7 @@ ze_result_t CommandList::initializeImmediateResources() {
 }
 
 void CommandList::enableBcsSplit() {
-    if (device->getNEODevice()->isBcsSplitSupported() && !internalUsage && asMutable() == nullptr && !isBcsSplitEnabled()) {
+    if (device->getNEODevice()->isBcsSplitSupported() && !internalUsage && !isBcsSplitEnabled()) {
         const bool copyOffloadOnly = NEO::debugManager.flags.SplitBcsCopyOffloadOnly.getIfNotDefault(device->getProductHelper().getBcsSplitSettings(device->getHwInfo()).copyOffloadOnly);
         if (copyOffloadOnly && !isCopyOffloadEnabled()) {
             return;
