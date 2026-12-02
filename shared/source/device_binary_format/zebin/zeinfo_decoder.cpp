@@ -14,6 +14,7 @@
 #include "shared/source/device_binary_format/zebin/zeinfo_enum_lookup.h"
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/basic_math.h"
+#include "shared/source/helpers/product_config_helper.h"
 #include "shared/source/kernel/kernel_arg_descriptor.h"
 #include "shared/source/kernel/kernel_descriptor.h"
 #include "shared/source/program/kernel_info.h"
@@ -79,7 +80,7 @@ DecodeError extractZeInfoSections(const Yaml::YamlParser &parser, ZeInfoSections
             outZeInfoSections.requiredLibs.push_back(&globalScopeNd);
         } else if (Tags::l1CachePolicy == key) {
             outZeInfoSections.l1CachePolicy.push_back(&globalScopeNd);
-        } else if (Tags::kernelMiscInfo == key) {
+        } else if ((Tags::kernelMiscInfo == key) || (Tags::igcaTarget == key)) {
             // correct case but nothing to be done
         } else {
             std::ostringstream entryStream;
@@ -1905,6 +1906,24 @@ Types::L1CachePolicy::L1CachePolicy decodeZeInfoL1CachePolicyValue(ConstStringRe
         }
     }
     return l1CachePolicy;
+}
+
+std::string decodeZeInfoIgcaTargetValue(ConstStringRef zeInfo) {
+    std::string errReason, warning;
+    Yaml::YamlParser yamlParser;
+    if ((false == yamlParser.parse(zeInfo, errReason, warning)) || yamlParser.empty()) {
+        return {};
+    }
+    for (const auto &globalScopeNd : yamlParser.createChildrenRange(*yamlParser.getRoot())) {
+        if (Tags::igcaTarget == yamlParser.readKey(globalScopeNd)) {
+            const auto igcaTarget = yamlParser.readValueNoQuotes(globalScopeNd);
+            if (0u == ProductConfigHelper::parseIgcaTarget(std::string_view(igcaTarget.data(), igcaTarget.size())).target) {
+                return {};
+            }
+            return igcaTarget.str();
+        }
+    }
+    return {};
 }
 
 } // namespace NEO::Zebin::ZeInfo

@@ -4993,6 +4993,36 @@ TEST(DecodeZeInfoL1CachePolicyValueTest, givenZeInfoWithoutOrInvalidL1CachePolic
     EXPECT_EQ(L1CachePolicyUnknown, NEO::Zebin::ZeInfo::decodeZeInfoL1CachePolicyValue("@5\n"));
 }
 
+TEST(DecodeZebinTest, givenIgcaTargetInZeInfoWhenDecodingZebinThenItIsAccepted) {
+    for (const auto igcaTarget : {"15ra", "'15ra'", "abc"}) {
+        std::string errors, warnings;
+        ZebinTestData::ValidEmptyProgram zebin(std::string{"---\nversion : '"} + versionToString(NEO::Zebin::ZeInfo::zeInfoDecoderVersion) + "'\nigca_target : " + igcaTarget + ZebinTestData::ValidEmptyProgram<>::defaultZeInfo);
+        auto elf = NEO::Elf::decodeElf(zebin.storage, errors, warnings);
+
+        NEO::ProgramInfo programInfo;
+        EXPECT_EQ(NEO::DecodeError::success, decodeZebin(programInfo, elf, errors, warnings)) << igcaTarget;
+        EXPECT_TRUE(errors.empty()) << errors;
+    }
+}
+
+TEST(DecodeZeInfoIgcaTargetValueTest, givenZeInfoWhenExtractingIgcaTargetThenOnlyValidValueIsReturned) {
+    const auto zeInfoHeader = std::string{"---\nversion : '"} + versionToString(NEO::Zebin::ZeInfo::zeInfoDecoderVersion) + "'\n";
+    const std::pair<std::string, std::string> testCases[] = {
+        {zeInfoHeader + "igca_target : 40r\n", "40r"},
+        {zeInfoHeader + "igca_target : '15ra'\n", "15ra"},
+        {zeInfoHeader + "igca_target : \"60c\"\n", "60c"},
+        {zeInfoHeader + "igca_target : 10\n", "10"},
+        {zeInfoHeader, ""},
+        {zeInfoHeader + "igca_target : abc\n", ""},
+        {zeInfoHeader + "igca_target : '1/0'\n", ""},
+        {"", ""},
+        {"@5\n", ""},
+    };
+    for (const auto &[zeInfo, expectedIgcaTarget] : testCases) {
+        EXPECT_EQ(expectedIgcaTarget, NEO::Zebin::ZeInfo::decodeZeInfoIgcaTargetValue(zeInfo)) << zeInfo;
+    }
+}
+
 TEST(DecodeZebinTest, givenTextSectionThenTreatItAsExternalFunctions) {
     std::string errors, warnings;
     ZebinTestData::ValidEmptyProgram zebin;

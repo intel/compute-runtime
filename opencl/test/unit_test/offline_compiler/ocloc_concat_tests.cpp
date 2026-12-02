@@ -320,6 +320,29 @@ TEST(OclocConcatTest, GivenZebinWithSpirvAndPisaSectionsWhenConcatenatingThenIgc
     EXPECT_EQ((std::vector<std::string>{"64.12.0.0.igca_60c"}), getEntryNames(decodeEntries(fatBinary)));
 }
 
+TEST(OclocConcatTest, GivenZebinWithIgcaTargetInZeInfoWhenConcatenatingThenItIsUsedOnlyIfValidAndIrHasNoIgcaTarget) {
+    const NEO::ConstStringRef pisa = ".version 1.0;\n.target 60c;\n";
+    const struct {
+        std::string zeInfoIgcaTarget;
+        bool hasPisa;
+        std::string expectedEntryName;
+    } testCases[] = {
+        {"'15ra'", false, "64.12.0.0.igca_15ra"},
+        {"abc", false, "64.12.0.0"},
+        {"15ra", true, "64.12.0.0.igca_60c"},
+    };
+    for (const auto &testCase : testCases) {
+        ZebinTestData::ValidEmptyProgram<Elf::EI_CLASS_64> zebin(std::string{"---\nversion : '"} + versionToString(NEO::Zebin::ZeInfo::zeInfoDecoderVersion) + "'\nigca_target : " + testCase.zeInfoIgcaTarget + ZebinTestData::ValidEmptyProgram<>::defaultZeInfo);
+        zebin.appendSection(Elf::SHT_NOTE, Zebin::Elf::SectionNames::noteIntelGT,
+                            ZebinTestData::createIntelGTNoteSection(versionToString(NEO::Zebin::ZeInfo::zeInfoDecoderVersion), AOT::PRODUCT_CONFIG::TGL));
+        if (testCase.hasPisa) {
+            zebin.appendSection(Zebin::Elf::SHT_ZEBIN_PISA, Zebin::Elf::SectionNames::pisa, ArrayRef<const uint8_t>::fromAny(pisa.data(), pisa.size()));
+        }
+        const auto fatBinary = concatenateFiles({{"zebin.bin", std::string(reinterpret_cast<const char *>(zebin.storage.data()), zebin.storage.size())}}, {"zebin.bin"});
+        EXPECT_EQ(std::vector<std::string>{testCase.expectedEntryName}, getEntryNames(decodeEntries(fatBinary)));
+    }
+}
+
 TEST(OclocConcatTest, GivenFatBinariesWhenConcatenatingThenEntriesGetIgcaTargetOnlyFromTheirOwnIr) {
     const std::vector<uint32_t> spirvWithoutIgcaTarget = {0x07230203, 0x00010000, 0, 1, 0};
     const auto irWithoutIgcaTarget = createEncodedElfWithSpirv(ArrayRef<const uint8_t>::fromAny(spirvWithoutIgcaTarget.data(), spirvWithoutIgcaTarget.size()), {});

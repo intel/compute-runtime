@@ -16,6 +16,7 @@
 #include "shared/source/device_binary_format/elf/elf_decoder.h"
 #include "shared/source/device_binary_format/zebin/zebin_decoder.h"
 #include "shared/source/device_binary_format/zebin/zebin_elf.h"
+#include "shared/source/device_binary_format/zebin/zeinfo_decoder.h"
 #include "shared/source/helpers/product_config_helper.h"
 
 #include <algorithm>
@@ -29,18 +30,24 @@ std::string getIgcaTargetFromElf(ArrayRef<const uint8_t> binary) {
     const auto elf = Elf::decodeElf<numBits>(binary, errors, warnings);
     // The runtime rebuilds from the last IR section, so the target is taken from the same one.
     std::string igcaTarget;
+    ConstStringRef zeInfo;
     for (const auto &section : elf.sectionHeaders) {
         if (Zebin::Elf::SHT_ZEBIN_SPIRV == section.header->type) {
             igcaTarget = getIgcaTargetFromSpirv(section.data);
         } else if (Zebin::Elf::SHT_ZEBIN_PISA == section.header->type) {
             igcaTarget = getIgcaTargetFromPisa(section.data);
+        } else if (Zebin::Elf::SHT_ZEBIN_ZEINFO == section.header->type) {
+            zeInfo = ConstStringRef(reinterpret_cast<const char *>(section.data.begin()), section.data.size());
         }
+    }
+    if (igcaTarget.empty()) {
+        igcaTarget = Zebin::ZeInfo::decodeZeInfoIgcaTargetValue(zeInfo);
     }
     return igcaTarget;
 }
 
 // Reads the IGCA target from the SPIR-V or pISA embedded in a zebin or in a generic_ir OCL ELF (both use the same SPIR-V
-// section type), or returns an empty string when there is none.
+// section type), then from igca_target in .ze_info, or returns an empty string when there is none.
 std::string getIgcaTargetFromElf(ArrayRef<const uint8_t> binary) {
     if (Elf::isElf<Elf::EI_CLASS_64>(binary)) {
         return getIgcaTargetFromElf<Elf::EI_CLASS_64>(binary);

@@ -955,11 +955,14 @@ TEST_F(ModuleIgcaTargetTest, GivenSpirvOrPisaWithIgcaTargetWhenCreatingModuleThe
     }
 }
 
-TEST_F(ModuleIgcaTargetTest, GivenDeviceBinaryWhenCreatingModuleThenModulePropertiesReturnIgcaTargetOfItsOwnSpirvOrNone) {
+TEST_F(ModuleIgcaTargetTest, GivenDeviceBinaryWhenCreatingModuleThenModulePropertiesReturnIgcaTargetOfItsOwnSpirvOrZeInfoOrNone) {
     const auto spirv = NEO::createSpirvWithIgcaTarget(20, 0x5);
+    const auto zeInfoWithIgcaTarget = std::string{"---\nversion : '"} + versionToString(NEO::Zebin::ZeInfo::zeInfoDecoderVersion) + "'\nigca_target : 40r" + ZebinTestData::ValidEmptyProgram<>::defaultZeInfo;
     ZebinTestData::ValidEmptyProgram<> zebinWithoutIr;
     zebinWithoutIr.elfHeader->machine = this->machine;
-    ZebinTestData::ValidEmptyProgram<> zebinWithSpirv;
+    ZebinTestData::ValidEmptyProgram<> zebinWithZeInfoIgcaTarget(zeInfoWithIgcaTarget);
+    zebinWithZeInfoIgcaTarget.elfHeader->machine = this->machine;
+    ZebinTestData::ValidEmptyProgram<> zebinWithSpirv(zeInfoWithIgcaTarget);
     zebinWithSpirv.elfHeader->machine = this->machine;
     zebinWithSpirv.appendSection(NEO::Zebin::Elf::SHT_ZEBIN_SPIRV, NEO::Zebin::Elf::SectionNames::spv, ArrayRef<const uint32_t>(spirv.data(), spirv.size()).toArrayRef<const uint8_t>());
 
@@ -968,6 +971,7 @@ TEST_F(ModuleIgcaTargetTest, GivenDeviceBinaryWhenCreatingModuleThenModuleProper
         IgcaTarget expectedIgcaTarget;
     } testCases[] = {
         {zebinWithSpirv.storage, {20, IgcaFeatureSet::compute | IgcaFeatureSet::exact}},
+        {zebinWithZeInfoIgcaTarget.storage, {40, IgcaFeatureSet::render}},
         {zebinWithoutIr.storage, {}},
     };
 
@@ -984,7 +988,7 @@ TEST_F(ModuleIgcaTargetTest, GivenFatBinaryWithDeviceBinaryWithoutIrAndGenericIr
     genericIrEncoder.getElfFileHeader().type = NEO::Elf::ET_OPENCL_OBJECTS;
     genericIrEncoder.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, NEO::Elf::SectionNamesOpenCl::spirvObject, ArrayRef<const uint32_t>(spirv.data(), spirv.size()).toArrayRef<const uint8_t>());
 
-    ZebinTestData::ValidEmptyProgram<> zebinWithoutIr;
+    ZebinTestData::ValidEmptyProgram<> zebinWithoutIr(std::string{"---\nversion : '"} + versionToString(NEO::Zebin::ZeInfo::zeInfoDecoderVersion) + "'\nigca_target : 10r" + ZebinTestData::ValidEmptyProgram<>::defaultZeInfo);
     zebinWithoutIr.elfHeader->machine = this->machine;
     NEO::Ar::ArEncoder arEncoder{true};
     ASSERT_TRUE(arEncoder.appendFileEntry(std::string("64.") + NEO::hardwarePrefix[this->device->getHwInfo().platform.eProductFamily], zebinWithoutIr.storage));
@@ -995,7 +999,7 @@ TEST_F(ModuleIgcaTargetTest, GivenFatBinaryWithDeviceBinaryWithoutIrAndGenericIr
         bool rebuild;
         IgcaTarget expectedIgcaTarget;
     } testCases[] = {
-        {false, {}},
+        {false, {10, IgcaFeatureSet::render}},
         {true, {15, IgcaFeatureSet::render | IgcaFeatureSet::exact}},
     };
 
@@ -1045,8 +1049,14 @@ TEST_F(ModuleIgcaTargetTest, GivenSeveralInputsWhenStaticLinkingModuleThenModule
 
 TEST_F(ModuleIgcaTargetTest, GivenIgcaTargetPropertiesDisabledWhenCreatingModuleAndQueryingIgcaTargetThenTargetIsNotReadAndUnsupportedFeatureIsReturned) {
     const auto spirv = NEO::createSpirvWithIgcaTarget(15, 0x3);
+    ZebinTestData::ValidEmptyProgram<> zebinWithZeInfoIgcaTarget(std::string{"---\nversion : '"} + versionToString(NEO::Zebin::ZeInfo::zeInfoDecoderVersion) + "'\nigca_target : 40r" + ZebinTestData::ValidEmptyProgram<>::defaultZeInfo);
+    zebinWithZeInfoIgcaTarget.elfHeader->machine = this->machine;
     for (const auto enableIgcaTargetProperties : {-1, 0}) {
         debugManager.flags.EnableIgcaTargetProperties.set(enableIgcaTargetProperties);
+        auto nativeModule = createModule();
+        ASSERT_EQ(ZE_RESULT_SUCCESS, nativeModule->translationUnit->createFromNativeBinary(reinterpret_cast<const char *>(zebinWithZeInfoIgcaTarget.storage.data()), zebinWithZeInfoIgcaTarget.storage.size(), ""));
+        EXPECT_EQ(IgcaTarget{}, nativeModule->translationUnit->igcaTarget);
+
         auto module = createModule();
         ze_module_desc_t desc = {.stype = ZE_STRUCTURE_TYPE_MODULE_DESC};
         desc.format = ZE_MODULE_FORMAT_IL_SPIRV;

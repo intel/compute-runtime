@@ -30,6 +30,7 @@ inline constexpr ConstStringRef functions("functions");
 inline constexpr ConstStringRef requiredLibs("required_libs");
 inline constexpr ConstStringRef kernelMiscInfo("kernels_misc_info");
 inline constexpr ConstStringRef l1CachePolicy("l1_cache_policy");
+inline constexpr ConstStringRef igcaTarget("igca_target");
 
 namespace L1CachePolicy {
 inline constexpr ConstStringRef writeBypass("wbp");

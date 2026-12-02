@@ -106,6 +106,13 @@ IgcaTarget getIgcaTarget(IGC::CodeType::CodeType_t intermediateType, ArrayRef<co
     return {};
 }
 
+IgcaTarget getIgcaTarget(NEO::ConstStringRef zeInfo) {
+    if (false == Device::isIgcaTargetPropertiesEnabled()) {
+        return {};
+    }
+    return ProductConfigHelper::parseIgcaTarget(NEO::Zebin::ZeInfo::decodeZeInfoIgcaTargetValue(zeInfo));
+}
+
 IgcaTarget getCommonIgcaTarget(const std::vector<IgcaTarget> &igcaTargets) {
     if (igcaTargets.empty() || std::ranges::any_of(igcaTargets, [&](const auto &igcaTarget) { return igcaTarget != igcaTargets.front(); })) {
         return {};
@@ -585,6 +592,9 @@ ze_result_t ModuleTranslationUnit::createFromNativeBinary(const char *input, siz
             // IR taken from generic_ir is only for rebuilding, the device binary was not necessarily compiled from it.
             if (false == singleDeviceBinary.isIntermediateRepresentationFromGenericIr) {
                 this->igcaTarget = getIgcaTarget(this->irCodeType, singleDeviceBinary.intermediateRepresentation);
+            }
+            if (0u == this->igcaTarget.target) {
+                this->igcaTarget = getIgcaTarget(singleDeviceBinary.zeInfo);
             }
         }
     }
