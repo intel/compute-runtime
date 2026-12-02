@@ -1001,6 +1001,82 @@ TEST_F(GraphNodeKernelGroupCaptureTest, GivenOtherKernelEntryOfCapturedAppendKer
     EXPECT_EQ(1u, cloneGroupSize[2]);
 }
 
+HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeKernelGroupCaptureTest, GivenKernelInstructionNodeWithKernelGroupWhenHandlingGraphNodeCommandThenCommandIdIsObtainedWithCloneOfEachDistinctKernelAndAppendedCloneFirst) {
+    CommandIdRecordingCommandList<FamilyType::gfxCoreFamily> executionCmdList(this->device);
+    auto closure = captureAppendKernelWithParameters();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, storage->lastResult);
+    ASSERT_NE(nullptr, nodeHandle);
+    auto graphNode = static_cast<MockGraphNode *>(L0::GraphNode::fromHandle(nodeHandle));
+    ASSERT_EQ(2u, graphNode->kernelEntries.size());
+
+    ExecutableGraphNodeCommands nodeCommands(1u);
+    ClosureInstantiateContext instantiateContext{nullptr, nullptr, nullptr, &nodeCommands};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, handleGraphNodeCommandWithExternalCbWaitEvents(nodeHandle, 0u, nullptr, instantiateContext, &executionCmdList));
+
+    const std::vector<ze_kernel_handle_t> expectedKernelGroup = {closure.indirectArgs.capturedKernel->toHandle(), graphNode->kernelEntries[1].kernel->toHandle()};
+    EXPECT_EQ(std::vector<std::vector<ze_kernel_handle_t>>{expectedKernelGroup}, executionCmdList.mutableCommandList.recordedKernelGroups);
+    EXPECT_EQ(std::vector<ze_mutable_graph_node_exp_flags_t>{ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_INSTRUCTION}, executionCmdList.mutableCommandList.recordedFlags);
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeKernelGroupCaptureTest, GivenOtherKernelEntryOfKernelInstructionNodeIsCurrentWhenInstantiatingAppendKernelWithParametersThenCloneAndGroupCountOfCurrentEntryAreAppended) {
+    CommandIdRecordingCommandList<FamilyType::gfxCoreFamily> executionCmdList(this->device);
+    auto closure = captureAppendKernelWithParameters();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, storage->lastResult);
+    ASSERT_NE(nullptr, nodeHandle);
+    auto graphNode = static_cast<MockGraphNode *>(L0::GraphNode::fromHandle(nodeHandle));
+    ASSERT_EQ(2u, graphNode->kernelEntries.size());
+    graphNode->currentKernelEntryIndex = 1u;
+    graphNode->updateGroupCount({5, 6, 7});
+
+    ExecutableGraphNodeCommands nodeCommands(1u);
+    ClosureInstantiateContext instantiateContext{nullptr, nullptr, nullptr, &nodeCommands};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, closure.instantiateTo(&executionCmdList, *storage, instantiateContext, std::nullopt));
+
+    ASSERT_EQ(1u, executionCmdList.recordedKernelLaunches.size());
+    const auto &kernelLaunch = executionCmdList.recordedKernelLaunches[0];
+    EXPECT_EQ(graphNode->kernelEntries[1].kernel->toHandle(), kernelLaunch.kernel);
+    EXPECT_EQ(5u, kernelLaunch.groupCount.groupCountX);
+    EXPECT_EQ(6u, kernelLaunch.groupCount.groupCountY);
+    EXPECT_EQ(7u, kernelLaunch.groupCount.groupCountZ);
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeKernelGroupCaptureTest, GivenOtherKernelEntryOfKernelInstructionNodeIsCurrentWhenInstantiatingAppendKernelWithArgumentsThenCloneGroupCountGroupSizeAndArgumentsOfCurrentEntryAreAppended) {
+    CommandIdRecordingCommandList<FamilyType::gfxCoreFamily> executionCmdList(this->device);
+    setUint32ValueArguments(*otherKernel, 2u);
+    auto closure = captureAppendKernelWithArguments();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, storage->lastResult);
+    ASSERT_NE(nullptr, nodeHandle);
+    auto graphNode = static_cast<MockGraphNode *>(L0::GraphNode::fromHandle(nodeHandle));
+    ASSERT_EQ(2u, graphNode->kernelEntries.size());
+    graphNode->currentKernelEntryIndex = 1u;
+    graphNode->updateGroupCount({5, 6, 7});
+    ASSERT_EQ(ZE_RESULT_SUCCESS, graphNode->updateGroupSize({8, 1, 1}));
+
+    ExecutableGraphNodeCommands nodeCommands(1u);
+    ClosureInstantiateContext instantiateContext{nullptr, nullptr, nullptr, &nodeCommands};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, closure.instantiateTo(&executionCmdList, *storage, instantiateContext, std::nullopt));
+
+    ASSERT_EQ(1u, executionCmdList.recordedKernelLaunches.size());
+    const auto &kernelLaunch = executionCmdList.recordedKernelLaunches[0];
+    EXPECT_EQ(graphNode->kernelEntries[1].kernel->toHandle(), kernelLaunch.kernel);
+    EXPECT_EQ(5u, kernelLaunch.groupCount.groupCountX);
+    EXPECT_EQ(6u, kernelLaunch.groupCount.groupCountY);
+    EXPECT_EQ(7u, kernelLaunch.groupCount.groupCountZ);
+    ASSERT_TRUE(kernelLaunch.groupSize.has_value());
+    EXPECT_EQ(8u, kernelLaunch.groupSize->groupSizeX);
+    EXPECT_EQ(1u, kernelLaunch.groupSize->groupSizeY);
+    EXPECT_EQ(1u, kernelLaunch.groupSize->groupSizeZ);
+    const auto &otherEntry = graphNode->kernelEntries[1];
+    const auto &explicitArgs = otherEntry.kernel->getKernelDescriptor().payloadMappings.explicitArgs;
+    const auto storedArguments = storage->getKernelArguments(std::span(explicitArgs.begin(), explicitArgs.end()), otherEntry.argumentsId);
+    ASSERT_EQ(2u, storedArguments.size());
+    ASSERT_EQ(2u, kernelLaunch.arguments.size());
+    EXPECT_EQ(storedArguments[0], kernelLaunch.arguments[0]);
+    EXPECT_EQ(storedArguments[1], kernelLaunch.arguments[1]);
+    EXPECT_EQ(0u, *static_cast<const uint32_t *>(kernelLaunch.arguments[0]));
+    EXPECT_EQ(0u, *static_cast<const uint32_t *>(kernelLaunch.arguments[1]));
+}
+
 TEST_F(GraphTestApiInstantiate, GivenInvalidSourceGraphThenInstantiateGraphReturnsError) {
     GraphsCleanupGuard graphCleanup;
     ze_executable_graph_handle_t execGraphHandle = nullptr;
@@ -3866,6 +3942,17 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeInstantiateTest, givenGraphNodeWithZeroFla
     const auto &waitInfos = eventInfo.getCbWaitEventInfos();
     ASSERT_EQ(1u, waitInfos.size());
     EXPECT_EQ(nodeCommand.commandId, waitInfos[0].commandId);
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeInstantiateTest, givenGraphNodeWithoutKernelInstructionWhenHandlingGraphNodeCommandThenCommandIdIsObtainedWithoutKernelGroup) {
+    CommandIdRecordingCommandList<FamilyType::gfxCoreFamily> executionCmdList(this->device);
+    auto closure = createKernelWithParametersClosure(executionCmdList.toHandle(), nodeFlags);
+    ASSERT_NE(nullptr, nodeHandle);
+
+    ClosureInstantiateContext instantiateContext{&eventInfo, nullptr, nullptr, &nodeCommands};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, handleGraphNodeCommandWithExternalCbWaitEvents(nodeHandle, 0u, nullptr, instantiateContext, &executionCmdList));
+
+    EXPECT_EQ(std::vector<std::vector<ze_kernel_handle_t>>(1u), executionCmdList.mutableCommandList.recordedKernelGroups);
 }
 
 HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeInstantiateTest, givenGraphNodeCommandIdFailureWhenHandlingGraphNodeCommandThenErrorIsReturnedAndNothingIsStored) {

@@ -363,6 +363,8 @@ struct GraphNode : _ze_graph_node_handle_t {
         return this->kernelEntries[entryIndex].userKernel;
     }
 
+    auto getKernelEntryClones() const -> std::vector<ze_kernel_handle_t>;
+
     auto setArgumentsId(ClosureExternalStorage::KernelArgumentsId argumentsId) -> void {
         this->getCurrentKernelEntry().argumentsId = argumentsId;
     }

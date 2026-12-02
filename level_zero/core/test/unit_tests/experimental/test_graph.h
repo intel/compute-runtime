@@ -20,6 +20,7 @@
 
 #include "gtest/gtest.h"
 
+#include <optional>
 #include <vector>
 
 using namespace NEO;
@@ -122,6 +123,7 @@ struct CommandIdRecordingCommandList : Mock<CommandList> {
 
         ze_result_t getNextCommandIdForGraphNode(ze_mutable_graph_node_exp_flags_t flags, uint32_t numKernels, ze_kernel_handle_t *phKernels, uint64_t *pCommandId) override {
             recordedFlags.push_back(flags);
+            this->recordedKernelGroups.emplace_back(phKernels, phKernels + numKernels);
             if (ZE_RESULT_SUCCESS != getNextCommandIdResult) {
                 return getNextCommandIdResult;
             }
@@ -156,6 +158,7 @@ struct CommandIdRecordingCommandList : Mock<CommandList> {
 
         uint64_t getNextCommandIdCalled = 0;
         std::vector<ze_mutable_graph_node_exp_flags_t> recordedFlags;
+        std::vector<std::vector<ze_kernel_handle_t>> recordedKernelGroups;
         ze_result_t getNextCommandIdResult = ZE_RESULT_SUCCESS;
         std::vector<GraphNodeUpdate> recordedGraphNodeUpdates;
         ze_result_t updateMutableCommandForGraphNodeResult = ZE_RESULT_SUCCESS;
@@ -174,6 +177,28 @@ struct CommandIdRecordingCommandList : Mock<CommandList> {
     void *asMutable() override {
         return static_cast<L0::MCL::MutableCommandList *>(&this->mutableCommandList);
     }
+
+    struct RecordedKernelLaunch {
+        ze_kernel_handle_t kernel = nullptr;
+        ze_group_count_t groupCount = {};
+        std::optional<ze_group_size_t> groupSize;
+        std::vector<void *> arguments;
+    };
+
+    ze_result_t appendLaunchKernelWithParameters(ze_kernel_handle_t hKernel, const ze_group_count_t *pGroupCounts, const void *pNext,
+                                                 ze_event_handle_t hSignalEvent, uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents) override {
+        this->recordedKernelLaunches.push_back({hKernel, *pGroupCounts, std::nullopt, {}});
+        return ZE_RESULT_SUCCESS;
+    }
+
+    ze_result_t appendLaunchKernelWithArguments(ze_kernel_handle_t hKernel, const ze_group_count_t groupCounts, const ze_group_size_t groupSizes, void **pArguments, const void *pNext,
+                                                ze_event_handle_t hSignalEvent, uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents) override {
+        const auto argumentsCount = L0::Kernel::fromHandle(hKernel)->getKernelDescriptor().payloadMappings.explicitArgs.size();
+        this->recordedKernelLaunches.push_back({hKernel, groupCounts, groupSizes, std::vector<void *>(pArguments, pArguments + argumentsCount)});
+        return ZE_RESULT_SUCCESS;
+    }
+
+    std::vector<RecordedKernelLaunch> recordedKernelLaunches;
 };
 
 } // namespace ult

@@ -78,8 +78,13 @@ struct GraphNodeUpdateInstantiationFixtureInit : public MutableCommandListFixtur
     }
 
     auto captureLaunchKernelNodes(L0::Graph &srcGraph, ze_mutable_graph_node_exp_flags_t nodeFlags, void **kernelArguments) -> NodeHandles {
+        return this->captureLaunchKernelNodes(srcGraph, nodeFlags, kernelArguments, nullptr);
+    }
+
+    auto captureLaunchKernelNodes(L0::Graph &srcGraph, ze_mutable_graph_node_exp_flags_t nodeFlags, void **kernelArguments, const void *graphNodeDescNext) -> NodeHandles {
         NodeHandles nodeHandles = {nullptr, nullptr};
         ze_graph_node_exp_desc_t argumentsNodeDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_EXP_DESC};
+        argumentsNodeDesc.pNext = graphNodeDescNext;
         argumentsNodeDesc.flags = nodeFlags;
         argumentsNodeDesc.phNodeHandle = &nodeHandles[argumentsAppendIndex];
         ze_graph_node_exp_desc_t parametersNodeDesc = argumentsNodeDesc;
@@ -99,6 +104,11 @@ struct GraphNodeUpdateInstantiationFixtureInit : public MutableCommandListFixtur
 
     template <GFXCORE_FAMILY gfxCoreFamily>
     auto getSharedMutableCommandList(MockExecutableGraph &execGraph, const NodeHandles &nodeHandles) -> MutableCommandListCoreFamily<gfxCoreFamily> * {
+        return this->getSharedMutableCommandList<gfxCoreFamily>(execGraph, nodeHandles, capturedNodesCount);
+    }
+
+    template <GFXCORE_FAMILY gfxCoreFamily>
+    auto getSharedMutableCommandList(MockExecutableGraph &execGraph, const NodeHandles &nodeHandles, size_t expectedDispatchesCount) -> MutableCommandListCoreFamily<gfxCoreFamily> * {
         auto argumentsCommandList = this->getNodeCommand(execGraph, nodeHandles[argumentsAppendIndex]).commandList;
         auto parametersCommandList = this->getNodeCommand(execGraph, nodeHandles[parametersAppendIndex]).commandList;
         EXPECT_NE(nullptr, argumentsCommandList);
@@ -111,22 +121,31 @@ struct GraphNodeUpdateInstantiationFixtureInit : public MutableCommandListFixtur
             return nullptr;
         }
         auto mutableCommandList = static_cast<MutableCommandListCoreFamily<gfxCoreFamily> *>(argumentsCommandList);
-        EXPECT_EQ(capturedNodesCount, mutableCommandList->dispatches.size());
-        EXPECT_EQ(capturedNodesCount, mutableCommandList->mutableWalkerCmds.size());
-        if ((capturedNodesCount != mutableCommandList->dispatches.size()) || (capturedNodesCount != mutableCommandList->mutableWalkerCmds.size())) {
+        EXPECT_EQ(expectedDispatchesCount, mutableCommandList->dispatches.size());
+        EXPECT_EQ(expectedDispatchesCount, mutableCommandList->mutableWalkerCmds.size());
+        if ((expectedDispatchesCount != mutableCommandList->dispatches.size()) || (expectedDispatchesCount != mutableCommandList->mutableWalkerCmds.size())) {
             return nullptr;
         }
         return mutableCommandList;
     }
 
     template <GFXCORE_FAMILY gfxCoreFamily>
-    auto getKernelVariables(MutableCommandListCoreFamily<gfxCoreFamily> &mutableCommandList, uint64_t commandId) -> L0::MCL::KernelVariableDescriptor * {
+    auto getKernelMutation(MutableCommandListCoreFamily<gfxCoreFamily> &mutableCommandList, uint64_t commandId) -> L0::MCL::AppendKernelMutation * {
         EXPECT_NE(0u, commandId);
         EXPECT_LE(commandId, mutableCommandList.kernelMutations.size());
         if ((0u == commandId) || (commandId > mutableCommandList.kernelMutations.size())) {
             return nullptr;
         }
-        return mutableCommandList.getVariableDescriptorContainer(mutableCommandList.kernelMutations[commandId - 1]);
+        return &mutableCommandList.kernelMutations[commandId - 1];
+    }
+
+    template <GFXCORE_FAMILY gfxCoreFamily>
+    auto getKernelVariables(MutableCommandListCoreFamily<gfxCoreFamily> &mutableCommandList, uint64_t commandId) -> L0::MCL::KernelVariableDescriptor * {
+        const auto kernelMutation = this->getKernelMutation(mutableCommandList, commandId);
+        if (nullptr == kernelMutation) {
+            return nullptr;
+        }
+        return mutableCommandList.getVariableDescriptorContainer(*kernelMutation);
     }
 
     template <GFXCORE_FAMILY gfxCoreFamily>
@@ -541,6 +560,43 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeAllUpdatesInstantiationTest, givenGraphNod
     this->expectGroupSizeOfMutableCommand<FamilyType>(*mutableCommandList, parametersCommandId, parametersAppendIndex, parametersNodeGroupSizeDesc.groupSize);
     this->expectGlobalWorkSizeOfMutableCommand(*mutableCommandList, parametersAppendIndex, parametersNodeGroupCountDesc.groupCount, parametersNodeGroupSizeDesc.groupSize);
     this->expectGlobalOffsetOfMutableCommand(*mutableCommandList, parametersCommandId, parametersAppendIndex, parametersNodeGlobalOffsetDesc);
+}
+
+constexpr ze_mutable_graph_node_exp_flags_t kernelInstructionNodeFlags = ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_INSTRUCTION | ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT |
+                                                                         ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT | ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_SIZE;
+
+using GraphNodeKernelInstructionInstantiationTest = Test<GraphNodeUpdateInstantiationFixture<kernelInstructionNodeFlags>>;
+
+HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeKernelInstructionInstantiationTest, givenKernelInstructionGraphNodesWithKernelGroupWhenInstantiatingExecutableGraphThenMutableCommandsGetCloneOfEachGroupKernelAndAppendedCloneIsCurrentKernel) {
+    std::array<ze_kernel_handle_t, 2> kernelGroup = {this->kernelHandle, this->kernel2Handle};
+    ze_mutable_kernel_data_exp_desc_t kernelDataDesc = {ZE_STRUCTURE_TYPE_MUTABLE_KERNEL_DATA_EXP_DESC};
+    kernelDataDesc.numKernels = static_cast<uint32_t>(kernelGroup.size());
+    kernelDataDesc.phKernelGroup = kernelGroup.data();
+
+    L0::Graph srcGraph(this->context, true, true);
+    auto nodeHandles = this->captureLaunchKernelNodes(srcGraph, kernelInstructionNodeFlags, nullptr, &kernelDataDesc);
+    ASSERT_NE(nullptr, nodeHandles[argumentsAppendIndex]);
+    ASSERT_NE(nullptr, nodeHandles[parametersAppendIndex]);
+
+    MockExecutableGraph execGraph;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, execGraph.instantiateFrom(srcGraph));
+    const auto mutableCommandList = this->getSharedMutableCommandList<FamilyType::gfxCoreFamily>(execGraph, nodeHandles, capturedNodesCount * kernelGroup.size());
+    ASSERT_NE(nullptr, mutableCommandList);
+
+    for (const auto nodeHandle : nodeHandles) {
+        const auto graphNode = static_cast<MockGraphNode *>(GraphNode::fromHandle(nodeHandle));
+        ASSERT_EQ(kernelGroup.size(), graphNode->kernelEntries.size());
+        const auto kernelMutation = this->getKernelMutation(*mutableCommandList, this->getNodeCommand(execGraph, nodeHandle).commandId);
+        ASSERT_NE(nullptr, kernelMutation);
+        const auto commandKernelGroup = kernelMutation->kernelGroup;
+        ASSERT_NE(nullptr, commandKernelGroup);
+        const auto &kernelsInGroup = commandKernelGroup->getKernelsInGroup();
+        ASSERT_EQ(kernelGroup.size(), kernelsInGroup.size());
+        EXPECT_EQ(static_cast<L0::Kernel *>(graphNode->kernelEntries[0].kernel), kernelsInGroup[0]->getKernel());
+        EXPECT_EQ(static_cast<L0::Kernel *>(graphNode->kernelEntries[1].kernel), kernelsInGroup[1]->getKernel());
+        ASSERT_NE(nullptr, commandKernelGroup->getCurrentMutableKernel());
+        EXPECT_EQ(static_cast<L0::Kernel *>(graphNode->kernelEntries[0].kernel), commandKernelGroup->getCurrentMutableKernel()->getKernel());
+    }
 }
 
 } // namespace ult
