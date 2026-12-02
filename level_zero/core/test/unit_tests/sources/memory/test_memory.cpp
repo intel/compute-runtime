@@ -4933,6 +4933,23 @@ TEST_F(ImageFdExportImportTest,
     EXPECT_EQ(extendedProperties.fd, driverHandle->mockFd);
 }
 
+TEST_F(ImageFdExportImportTest,
+       givenImageAllocationDevicePropertiesChainedAfterExportPropertiesWhenGettingImageAllocPropertiesThenBothAreFilled) {
+    ze_intel_image_allocation_device_exp_properties_t deviceProperties{ZE_INTEL_STRUCTURE_TYPE_IMAGE_ALLOCATION_DEVICE_EXP_PROPERTIES};
+
+    ze_external_memory_export_fd_t exportProperties = {};
+    exportProperties.stype = ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_EXPORT_FD;
+    exportProperties.pNext = &deviceProperties;
+    exportProperties.flags = ZE_EXTERNAL_MEMORY_TYPE_FLAG_DMA_BUF;
+    exportProperties.fd = std::numeric_limits<int>::max();
+
+    ze_image_allocation_ext_properties_t imageProperties{ZE_STRUCTURE_TYPE_IMAGE_ALLOCATION_EXT_PROPERTIES, &exportProperties};
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->getImageAllocProperties(image, &imageProperties));
+    EXPECT_EQ(driverHandle->mockFd, exportProperties.fd);
+    EXPECT_EQ(device->toHandle(), deviceProperties.hDevice);
+}
+
 struct MultipleDevicePeerAllocationFailTest : public ::testing::Test {
     void SetUp() override {
 

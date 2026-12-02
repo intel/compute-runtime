@@ -39,6 +39,7 @@ struct Image : _ze_image_handle_t {
     virtual ze_result_t createView(Device *device, const ze_image_desc_t *desc, ze_image_handle_t *pImage) = 0;
 
     virtual NEO::GraphicsAllocation *getAllocation() = 0;
+    virtual Device *getDevice() const = 0;
     virtual NEO::GraphicsAllocation *getImplicitArgsAllocation() = 0;
     virtual NEO::GraphicsAllocation *getMcsAllocation() { return nullptr; }
     virtual void copySurfaceStateToSSH(void *surfaceStateHeap,

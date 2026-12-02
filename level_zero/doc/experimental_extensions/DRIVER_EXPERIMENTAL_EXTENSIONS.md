@@ -29,3 +29,4 @@ ze_result_t res = zeDriverGetExtensionFunctionAddress(hDriver, "zexMemOpenIpcHan
 ### [Local memory allocation mode](LOCAL_MEMORY_ALLOCATION_MODE.md)
 ### [External Memory Mapping for System Memory](EXTERNAL_MEMMAP_SYSMEM.md)
 ### [Get Handle For Address Range](MEM_GET_HANDLE_FOR_ADDRESS_RANGE.md)
+### [Image Allocation Device](IMAGE_ALLOCATION_DEVICE.md)
