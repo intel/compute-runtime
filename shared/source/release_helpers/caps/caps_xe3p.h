@@ -71,8 +71,6 @@ struct CapsNvlP : CapsXe3pCore {
     static constexpr uint32_t maxNumSamplers = 16u;
     static constexpr uint32_t rtasFormat = 3u;
 
-    static constexpr uint64_t additionalDriverProtectionBitsForWSL = 1ull << 29;
-
     static constexpr bool ftrXe2Compression = true;
     static constexpr bool preImageReadFlushRequired = true;
     static constexpr bool rayTracingSupported = true;

@@ -10,7 +10,6 @@
 #include "shared/source/gmm_helper/cache_settings_helper.h"
 #include "shared/source/gmm_helper/gmm.h"
 #include "shared/source/gmm_helper/resource_info.h"
-#include "shared/source/helpers/hw_info.h"
 #include "shared/source/os_interface/product_helper.h"
 #include "shared/source/os_interface/windows/wddm/wddm.h"
 
@@ -30,10 +29,6 @@ void Wddm::applyAdditionalMapGPUVAFields(D3DDDI_MAPGPUVIRTUALADDRESS &mapGPUVA, 
         } else {
             driverProtection.PATIndex = overridePatIndex;
         }
-    }
-
-    if (rootDeviceEnvironment.isWddmOnLinux()) {
-        driverProtection.Value |= rootDeviceEnvironment.getHardwareInfo()->caps.additionalDriverProtectionBitsForWSL;
     }
 
     mapGPUVA.DriverProtection = driverProtection.Value;

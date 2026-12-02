@@ -54,7 +54,7 @@ if(WIN32 OR(UNIX AND NOT DISABLE_WDDM_LINUX))
   target_sources(neo_shared_tests PRIVATE
                  ${IGDRCL_SRC_tests_wddm_interface}
                  ${CMAKE_CURRENT_SOURCE_DIR}/wddm20_tests.cpp
-                 ${CMAKE_CURRENT_SOURCE_DIR}/${BRANCH_DIR_SUFFIX}wddm_apply_additional_map_gpu_va_fields_tests.cpp
+                 ${CMAKE_CURRENT_SOURCE_DIR}/wddm_apply_additional_map_gpu_va_fields_tests.cpp
                  ${CMAKE_CURRENT_SOURCE_DIR}/wddm23_tests.cpp
                  ${CMAKE_CURRENT_SOURCE_DIR}/wddm32_tests.cpp
                  ${CMAKE_CURRENT_SOURCE_DIR}/gdi_interface_tests.cpp

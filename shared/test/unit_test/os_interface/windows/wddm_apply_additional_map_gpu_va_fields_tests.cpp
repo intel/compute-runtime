@@ -8,7 +8,6 @@
 #include "shared/source/gmm_helper/cache_settings_helper.h"
 #include "shared/source/gmm_helper/gmm.h"
 #include "shared/source/gmm_helper/resource_info.h"
-#include "shared/source/helpers/hw_info.h"
 #include "shared/source/os_interface/product_helper.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/mocks/mock_gmm_resource_info.h"
@@ -82,37 +81,4 @@ TEST_F(WddmApplyAdditionalMapGpuVaFieldsTest, givenDebugOverridePatIndexWhenAppl
         EXPECT_EQ(overridePATIndex, driverProtection.PATIndex);
         EXPECT_EQ(compressionEnReq, driverProtection.CompressionEnReq);
     }
-}
-
-TEST_F(WddmApplyAdditionalMapGpuVaFieldsTest, givenWddmOnLinuxWhenApplyAdditionalMapGPUVAFieldsThenAdditionalDriverProtectionBitsForWslAreAdded) {
-    init();
-    static_cast<MockRootDeviceEnvironment *>(rootDeviceEnvironment)->isWddmOnLinuxEnable = true;
-    constexpr uint64_t additionalBits = 1ull << 29;
-    rootDeviceEnvironment->getMutableHardwareInfo()->caps.additionalDriverProtectionBitsForWSL = additionalBits;
-
-    GMM_DRIVERPROTECTION resourceDriverProtection = {{0}};
-    resourceDriverProtection.CompressionEnReq = 1;
-    auto gmm = createGmmWithDriverProtectionBits(getGmmHelper(), resourceDriverProtection.Value);
-
-    D3DDDI_MAPGPUVIRTUALADDRESS mapGPUVA = {};
-    wddm->applyAdditionalMapGPUVAFields(mapGPUVA, gmm.get(), AllocationType::buffer);
-
-    GMM_DRIVERPROTECTION driverProtection = {};
-    driverProtection.Value = mapGPUVA.DriverProtection;
-    EXPECT_EQ(additionalBits, mapGPUVA.DriverProtection & additionalBits);
-    EXPECT_EQ(1u, driverProtection.CompressionEnReq);
-}
-
-TEST_F(WddmApplyAdditionalMapGpuVaFieldsTest, givenNativeWddmWhenApplyAdditionalMapGPUVAFieldsThenAdditionalDriverProtectionBitsForWslAreNotAdded) {
-    init();
-    static_cast<MockRootDeviceEnvironment *>(rootDeviceEnvironment)->isWddmOnLinuxEnable = false;
-    constexpr uint64_t additionalBits = 1ull << 29;
-    rootDeviceEnvironment->getMutableHardwareInfo()->caps.additionalDriverProtectionBitsForWSL = additionalBits;
-
-    auto gmm = createGmmWithDriverProtectionBits(getGmmHelper(), 0u);
-
-    D3DDDI_MAPGPUVIRTUALADDRESS mapGPUVA = {};
-    wddm->applyAdditionalMapGPUVAFields(mapGPUVA, gmm.get(), AllocationType::buffer);
-
-    EXPECT_EQ(0u, mapGPUVA.DriverProtection & additionalBits);
 }
