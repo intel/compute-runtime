@@ -911,9 +911,10 @@ HWTEST_P(WddmCsrCompressionParameterizedTest, givenEnabledCompressionWhenInitial
     myMockWddm = static_cast<WddmMock *>(executionEnvironment->rootDeviceEnvironments[0]->osInterface->getDriverModel()->as<Wddm>());
 
     MockWddmCsr<FamilyType> mockWddmCsr(*executionEnvironment, index, 1);
-    mockWddmCsr.createPageTableManager();
+    auto *pageTableManager = mockWddmCsr.createPageTableManager();
 
     ASSERT_NE(nullptr, mockWddmCsr.pageTableManager.get());
+    EXPECT_EQ(mockWddmCsr.pageTableManager.get(), pageTableManager);
 
     auto mockMngr = reinterpret_cast<MockGmmPageTableMngr *>(mockWddmCsr.pageTableManager.get());
 

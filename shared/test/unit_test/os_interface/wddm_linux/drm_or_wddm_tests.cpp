@@ -6,6 +6,7 @@
  */
 
 #include "shared/source/gmm_helper/gmm_lib.h"
+#include "shared/source/helpers/options.h"
 #include "shared/source/helpers/ptr_math.h"
 #include "shared/source/memory_manager/allocation_properties.h"
 #include "shared/source/os_interface/os_interface.h"
@@ -19,9 +20,11 @@
 #include "shared/source/os_interface/windows/wddm/wddm_interface.h"
 #include "shared/source/os_interface/windows/wddm_allocation.h"
 #include "shared/source/os_interface/windows/wddm_memory_operations_handler.h"
+#include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/mock_gdi/mock_gdi.h"
 #include "shared/test/common/mocks/mock_execution_environment.h"
+#include "shared/test/common/mocks/mock_gmm_page_table_mngr.h"
 #include "shared/test/common/mocks/mock_graphics_allocation.h"
 #include "shared/test/common/mocks/mock_wddm.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
@@ -32,6 +35,7 @@
 
 #include <array>
 #include <fcntl.h>
+#include <memory>
 
 using namespace NEO;
 
@@ -256,6 +260,33 @@ TEST(DrmOrWddmTest, givenWddmWhenSetGmmInputArgsThenFileDescriptorIsSetToAdapter
     wddm->setGmmInputArgs(&gmmInArgs);
 
     EXPECT_EQ(expectedBdf, gmmInArgs.FileDescriptor);
+}
+
+TEST(DrmOrWddmTest, givenHardwareCsrTypesWhenInitializingPageTableManagerThenAubHandleMatchesCsrType) {
+    DebugManagerStateRestore restorer;
+    MockExecutionEnvironment executionEnvironment;
+    WddmMock wddm(*executionEnvironment.rootDeviceEnvironments[0]);
+
+    int csrHandle = 0;
+
+    struct TestCase {
+        CommandStreamReceiverType csrType;
+        void *expectedAubCsrHandle;
+    };
+    const TestCase testCases[] = {
+        {CommandStreamReceiverType::hardware, nullptr},
+        {CommandStreamReceiverType::hardwareWithAub, &csrHandle},
+    };
+
+    for (const auto &testCase : testCases) {
+        const auto csrType = static_cast<int32_t>(testCase.csrType);
+        debugManager.flags.SetCommandStreamReceiver.set(csrType);
+
+        std::unique_ptr<GmmPageTableMngr> manager;
+        wddm.initializePageTableManager(manager, &csrHandle);
+        ASSERT_NE(nullptr, manager.get());
+        EXPECT_EQ(testCase.expectedAubCsrHandle, static_cast<MockGmmPageTableMngr *>(manager.get())->passedAubCsrHandle) << "CSR type " << csrType;
+    }
 }
 
 TEST(DrmOrWddmTest, givenWslWhenCreateNativeFenceThenFail) {

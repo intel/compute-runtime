@@ -16,6 +16,7 @@
 #include "shared/source/gmm_helper/client_context/gmm_handle_allocator.h"
 #include "shared/source/gmm_helper/client_context/map_gpu_va_gmm.h"
 #include "shared/source/gmm_helper/gmm.h"
+#include "shared/source/gmm_helper/gmm_callbacks.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/source/gmm_helper/page_table_mngr.h"
 #include "shared/source/gmm_helper/resource_info.h"
@@ -56,6 +57,13 @@
 #include <algorithm>
 
 namespace NEO {
+void Wddm::initializePageTableManager(std::unique_ptr<GmmPageTableMngr> &manager, void *csrHandle) const {
+    GMM_TRANSLATIONTABLE_CALLBACKS callbacks = {};
+    callbacks.pfWriteL3Adr = writeL3AddressFuncFactory[this->rootDeviceEnvironment.getHardwareInfo()->platform.eRenderCoreFamily];
+    auto *aubCsrHandle = this->needsNotifyAubCaptureCallback() ? csrHandle : nullptr;
+    manager.reset(GmmPageTableMngr::create(this->rootDeviceEnvironment.getGmmClientContext(), TT_TYPE::AUXTT, &callbacks, aubCsrHandle));
+}
+
 extern Wddm::CreateDXGIFactoryFcn getCreateDxgiFactory();
 extern Wddm::DXCoreCreateAdapterFactoryFcn getDXCoreCreateAdapterFactory();
 extern Wddm::GetSystemInfoFcn getGetSystemInfo();

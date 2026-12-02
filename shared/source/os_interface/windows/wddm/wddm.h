@@ -37,6 +37,7 @@ class HwDeviceIdWddm;
 class GfxPartition;
 class Gmm;
 class GmmMemory;
+class GmmPageTableMngr;
 class KmdWaiter;
 class MmioTimestampPtrHelper;
 class OsContext;
@@ -271,6 +272,7 @@ class Wddm : public DriverModel {
     bool getDeviceExecutionState(D3DKMT_DEVICESTATE_TYPE stateType, void *privateData);
     bool getDeviceState() override;
     bool needsNotifyAubCaptureCallback() const;
+    void initializePageTableManager(std::unique_ptr<GmmPageTableMngr> &manager, void *csrHandle) const;
 
   protected:
     struct ExternalSemaphoreSyncObjects {
