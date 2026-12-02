@@ -190,7 +190,7 @@ void MutableComputeWalkerHw<GfxFamily>::updateSpecificFields(const NEO::Device &
         NEO::EncodeDispatchKernel<GfxFamily>::encodeComputeDispatchAllWalker(*cpuBufferWalker, &idd, device.getRootDeviceEnvironment(), encodeWalkerArgs);
     }
 
-    if (args.isSlmKernel && (args.updateGroupSize || args.updateSlm)) {
+    if (args.isSlmKernel && (args.updateGroupCount || args.updateGroupSize || args.updateSlm)) {
         NEO::EncodeSlmSizePerSubSliceArgs slmArgs{
             .threadsPerThreadGroup = args.threadsPerThreadGroup,
             .workloadThreadGroupCount = args.threadGroupCount,
