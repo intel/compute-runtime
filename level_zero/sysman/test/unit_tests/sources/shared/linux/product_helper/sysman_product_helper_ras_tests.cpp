@@ -5,6 +5,10 @@
  *
  */
 
+#include "shared/test/common/helpers/default_hw_info.h"
+#include "shared/test/common/helpers/variable_backup.h"
+#include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
+
 #include "level_zero/sysman/source/api/ras/linux/ras_util/sysman_ras_util.h"
 #include "level_zero/sysman/source/shared/linux/nl_api/sysman_drm_ras_types.h"
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"

@@ -5,6 +5,8 @@
  *
  */
 
+#include "shared/test/common/helpers/variable_backup.h"
+
 #include "level_zero/core/source/driver/driver.h"
 #include "level_zero/sysman/source/driver/sysman_driver.h"
 #include "level_zero/sysman/source/driver/sysman_driver_handle_imp.h"

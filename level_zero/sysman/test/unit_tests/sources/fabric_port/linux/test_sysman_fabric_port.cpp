@@ -1,9 +1,11 @@
 /*
- * Copyright (C) 2020-2024 Intel Corporation
+ * Copyright (C) 2020-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
  */
+
+#include "shared/test/common/helpers/variable_backup.h"
 
 #include "level_zero/sysman/source/api/fabric_port/linux/sysman_fabric_device_access_imp.h"
 #include "level_zero/sysman/source/api/fabric_port/linux/sysman_os_fabric_port_imp.h"

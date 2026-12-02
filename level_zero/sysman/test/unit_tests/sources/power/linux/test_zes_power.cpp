@@ -5,6 +5,8 @@
  *
  */
 
+#include "shared/test/common/helpers/variable_backup.h"
+
 #include "level_zero/sysman/test/unit_tests/sources/linux/mocks/mock_sysman_product_helper.h"
 #include "level_zero/sysman/test/unit_tests/sources/power/linux/mock_sysfs_power.h"
 
