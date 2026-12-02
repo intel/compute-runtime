@@ -30,20 +30,8 @@
 #include "level_zero/core/source/device/device.h"
 #include "level_zero/core/source/event/event.h"
 
-#include <span>
-
 namespace NEO {
 namespace LEO {
-
-EventHandleSpan::EventHandleSpan(cl_uint numEvents, const cl_event *eventWaitList) noexcept {
-    if (eventWaitList == nullptr) {
-        return;
-    }
-    this->handles.reserve(numEvents);
-    for (const auto clEvent : std::span{eventWaitList, numEvents}) {
-        this->handles.push_back(castToObject<Event>(clEvent)->getL0Handle());
-    }
-}
 
 Event::Event(cl_command_type commandType, NEO::LEO::CommandQueue *commandQueue) : commandType(commandType), cmdQueue(commandQueue) {
     UNRECOVERABLE_IF(!commandQueue);
@@ -328,10 +316,8 @@ void Event::setSubmitTimeStamp() {
 std::pair<EventHandleSpan, ze_event_handle_t> Event::setupEvents(cl_uint numEventsInWaitList, const cl_event *eventWaitList,
                                                                  cl_event *event, cl_command_type commandType,
                                                                  NEO::LEO::CommandQueue *commandQueue) {
-    EventHandleSpan waitEvents{numEventsInWaitList, eventWaitList};
+    auto waitEvents = commandQueue->storeDependencies(numEventsInWaitList, eventWaitList);
     ze_event_handle_t signalEvent = nullptr;
-
-    commandQueue->storeDependencies(numEventsInWaitList, eventWaitList);
 
     if (event) {
         auto e = std::make_unique<NEO::LEO::Event>(commandType, commandQueue);

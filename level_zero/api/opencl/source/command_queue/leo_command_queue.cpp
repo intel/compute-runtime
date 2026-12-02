@@ -30,6 +30,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <span>
 
 namespace NEO {
 namespace LEO {
@@ -426,17 +427,21 @@ cl_int CommandQueue::enqueueReleaseSharedObjects(cl_uint numObjects,
                                                                   waitEvents.data()));
 }
 
-void CommandQueue::storeDependencies(cl_uint numEvents, const cl_event *eventWaitList) {
-    if (numEvents == 0) {
-        return;
+EventHandleSpan CommandQueue::storeDependencies(cl_uint numEvents, const cl_event *eventWaitList) {
+    EventHandleSpan waitEvents;
+    if (numEvents == 0 || eventWaitList == nullptr) {
+        return waitEvents;
     }
 
+    waitEvents.reserve(numEvents);
     auto lock = this->takeOwnership();
-    for (cl_uint i = 0; i < numEvents; ++i) {
-        auto *pEvent = NEO::LEO::castToObject<NEO::LEO::Event>(eventWaitList[i]);
-        pEvent->incRefInternal();
-        this->dependencyEvents.push_back(pEvent);
+    for (const auto clEvent : std::span{eventWaitList, numEvents}) {
+        auto event = castToObject<Event>(clEvent);
+        event->incRefInternal();
+        this->dependencyEvents.push_back(event);
+        waitEvents.append(event->getL0Handle());
     }
+    return waitEvents;
 }
 
 void CommandQueue::clearDependencies() {

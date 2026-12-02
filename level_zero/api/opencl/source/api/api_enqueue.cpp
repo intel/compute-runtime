@@ -1017,8 +1017,7 @@ cl_int CL_API_CALL clEnqueueWaitForEvents(cl_command_queue commandQueue,
     if (pCommandQueue->getContext()->isTerminated()) [[unlikely]] {
         return tracingScope.exit(CL_EXEC_STATUS_ERROR_FOR_EVENTS_IN_WAIT_LIST);
     }
-    NEO::LEO::EventHandleSpan waitEvents{numEvents, eventList};
-    pCommandQueue->storeDependencies(numEvents, eventList);
+    auto waitEvents = pCommandQueue->storeDependencies(numEvents, eventList);
     auto lock = pCommandQueue->takeOwnership();
     return tracingScope.exit(L0ToClResultMapper(zeCommandListAppendWaitOnEvents(pCommandQueue->getL0Handle(), waitEvents.size(), waitEvents.data())));
 }

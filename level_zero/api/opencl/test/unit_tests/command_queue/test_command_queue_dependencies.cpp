@@ -76,9 +76,51 @@ TEST_F(CommandQueueDependenciesTest, givenNewCommandQueueWhenHasDependenciesThen
 TEST_F(CommandQueueDependenciesTest, givenZeroEventsWhenStoreDependenciesThenNoDependenciesStored) {
     auto *cmdQueue = createCommandQueue();
 
-    cmdQueue->storeDependencies(0, nullptr);
+    auto waitEvents = cmdQueue->storeDependencies(0, nullptr);
     EXPECT_FALSE(cmdQueue->hasDependencies());
+    EXPECT_EQ(0u, waitEvents.size());
+    EXPECT_EQ(nullptr, waitEvents.data());
 
+    cmdQueue->decRefApi();
+}
+
+TEST_F(CommandQueueDependenciesTest, givenZeroCountAndNonNullListWhenStoreDependenciesThenNoDependenciesStoredAndNoWaitEventsReturned) {
+    auto *cmdQueue = createCommandQueue();
+
+    cl_event fakeEvent = reinterpret_cast<cl_event>(0x1);
+    auto waitEvents = cmdQueue->storeDependencies(0, &fakeEvent);
+    EXPECT_FALSE(cmdQueue->hasDependencies());
+    EXPECT_EQ(0u, waitEvents.size());
+    EXPECT_EQ(nullptr, waitEvents.data());
+
+    cmdQueue->decRefApi();
+}
+
+TEST_F(CommandQueueDependenciesTest, givenNonZeroCountAndNullListWhenStoreDependenciesThenNoDependenciesStoredAndNoWaitEventsReturned) {
+    auto *cmdQueue = createCommandQueue();
+
+    auto waitEvents = cmdQueue->storeDependencies(5, nullptr);
+    EXPECT_FALSE(cmdQueue->hasDependencies());
+    EXPECT_EQ(0u, waitEvents.size());
+    EXPECT_EQ(nullptr, waitEvents.data());
+
+    cmdQueue->decRefApi();
+}
+
+TEST_F(CommandQueueDependenciesTest, givenEventsWhenStoreDependenciesThenReturnedWaitEventsHoldTheirL0HandlesInOrder) {
+    auto *cmdQueue = createCommandQueue();
+
+    cl_event events[] = {createUserEvent(), createUserEvent()};
+
+    auto waitEvents = cmdQueue->storeDependencies(2, events);
+
+    ASSERT_EQ(2u, waitEvents.size());
+    EXPECT_EQ(castToObject<Event>(events[0])->getL0Handle(), waitEvents.data()[0]);
+    EXPECT_EQ(castToObject<Event>(events[1])->getL0Handle(), waitEvents.data()[1]);
+
+    cmdQueue->clearDependencies();
+    clReleaseEvent(events[0]);
+    clReleaseEvent(events[1]);
     cmdQueue->decRefApi();
 }
 

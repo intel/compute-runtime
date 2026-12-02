@@ -24,6 +24,7 @@ namespace NEO {
 namespace LEO {
 
 class Event;
+class EventHandleSpan;
 
 template <>
 struct OpenCLObjectMapper<_cl_command_queue> {
@@ -93,7 +94,7 @@ class CommandQueue : public BaseObject<_cl_command_queue> {
 
     static bool isInPlaceSharingAcquireReleaseEnabled(cl_uint cmdType);
 
-    void storeDependencies(cl_uint numEvents, const cl_event *eventWaitList);
+    EventHandleSpan storeDependencies(cl_uint numEvents, const cl_event *eventWaitList);
     void clearDependencies();
     bool hasDependencies();
     ze_result_t appendHostMemoryCopy(void *dstPtr, const void *srcPtr, size_t size, ze_event_handle_t hSignalEvent,

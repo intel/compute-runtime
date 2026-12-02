@@ -46,7 +46,8 @@ class EventHandleSpan {
     EventHandleSpan(EventHandleSpan &&) noexcept = default;
     EventHandleSpan &operator=(EventHandleSpan &&) noexcept = default;
 
-    explicit EventHandleSpan(cl_uint numEvents, const cl_event *eventWaitList) noexcept;
+    void reserve(size_t capacity) { this->handles.reserve(capacity); }
+    void append(ze_event_handle_t handle) { this->handles.push_back(handle); }
 
     [[nodiscard]] uint32_t size() const noexcept { return static_cast<uint32_t>(this->handles.size()); }
     [[nodiscard]] ze_event_handle_t *data() noexcept { return this->handles.empty() ? nullptr : this->handles.data(); }
