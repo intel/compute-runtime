@@ -1317,16 +1317,29 @@ bool MemoryManager::memsetAllocationBanks(GraphicsAllocation *graphicsAllocation
     return true;
 }
 
+namespace {
+template <typename EngineUsingAllocationFunctionT>
+void forEachEngineUsingAllocation(const EngineControlContainer &registeredEngines, const GraphicsAllocation &graphicsAllocation, EngineUsingAllocationFunctionT &&engineUsingAllocationFunction) {
+    if (graphicsAllocation.getNumRegisteredContexts() == 0) {
+        return;
+    }
+
+    for (const auto &engine : registeredEngines) {
+        const auto osContextId = engine.osContext->getContextId();
+        if (graphicsAllocation.isUsedByOsContext(osContextId)) {
+            engineUsingAllocationFunction(engine, graphicsAllocation.getTaskCount(osContextId));
+        }
+    }
+}
+} // namespace
+
 void MemoryManager::waitForEnginesCompletion(GraphicsAllocation &graphicsAllocation) {
-    for (auto &engine : getRegisteredEngines(graphicsAllocation.getRootDeviceIndex())) {
-        auto osContextId = engine.osContext->getContextId();
-        auto allocationTaskCount = graphicsAllocation.getTaskCount(osContextId);
-        if (graphicsAllocation.isUsedByOsContext(osContextId) &&
-            engine.commandStreamReceiver->getTagAllocation() != nullptr &&
+    forEachEngineUsingAllocation(getRegisteredEngines(graphicsAllocation.getRootDeviceIndex()), graphicsAllocation, [](const EngineControl &engine, TaskCountType allocationTaskCount) {
+        if (engine.commandStreamReceiver->getTagAllocation() != nullptr &&
             !TaskCountHelper::isReady(engine.commandStreamReceiver->getTagAddress(), allocationTaskCount, 1u, 0u)) {
             engine.commandStreamReceiver->waitForCompletionWithTimeout(WaitParams{false, false, false, TimeoutControls::maxTimeout}, allocationTaskCount);
         }
-    }
+    });
 }
 
 bool MemoryManager::allocInUse(GraphicsAllocation &graphicsAllocation) {
@@ -1358,12 +1371,9 @@ bool MemoryManager::allocInUse(GraphicsAllocation &graphicsAllocation) {
 }
 
 void MemoryManager::captureEngineCompletionSnapshot(GraphicsAllocation &graphicsAllocation, EngineCompletionSnapshot &snapshot) {
-    for (auto &engine : getRegisteredEngines(graphicsAllocation.getRootDeviceIndex())) {
-        auto osContextId = engine.osContext->getContextId();
-        if (graphicsAllocation.isUsedByOsContext(osContextId)) {
-            snapshot.push_back({engine.commandStreamReceiver, graphicsAllocation.getTaskCount(osContextId)});
-        }
-    }
+    forEachEngineUsingAllocation(getRegisteredEngines(graphicsAllocation.getRootDeviceIndex()), graphicsAllocation, [&snapshot](const EngineControl &engine, TaskCountType allocationTaskCount) {
+        snapshot.push_back({engine.commandStreamReceiver, allocationTaskCount});
+    });
 }
 
 void MemoryManager::cleanTemporaryAllocationListOnAllEngines(bool waitForCompletion) {

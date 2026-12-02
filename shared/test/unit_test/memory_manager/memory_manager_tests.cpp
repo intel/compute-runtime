@@ -5359,3 +5359,82 @@ HWTEST_F(MemoryTransferFromAllocationBlitTest, givenGpuHangOnFlushBcsTaskWhenBli
 
     expectSingleBlitFromAllocationAndReleaseHostPtr(bcsCsr.receivedBlitProperties);
 }
+
+struct MemoryManagerEnginesUsingAllocationTest : public ::testing::Test {
+    void SetUp() override {
+        memoryManager = new MockMemoryManager(false, false, executionEnvironment);
+        executionEnvironment.memoryManager.reset(memoryManager);
+    }
+
+    void TearDown() override {
+        if (engineThatMustNotBeVisitedAdded) {
+            memoryManager->allRegisteredEngines[0].pop_back();
+        }
+    }
+
+    template <typename FamilyType>
+    UltCommandStreamReceiver<FamilyType> &createEngineWithNotCompletedTag() {
+        auto ultCommandStreamReceiver = new UltCommandStreamReceiver<FamilyType>(executionEnvironment, 0u, DeviceBitfield(1));
+        commandStreamReceiver.reset(ultCommandStreamReceiver);
+        ultCommandStreamReceiver->callBaseWaitForCompletionWithTimeout = false;
+        ultCommandStreamReceiver->initializeTagAllocation();
+        *ultCommandStreamReceiver->getTagAddress() = 0u;
+        auto &gfxCoreHelper = executionEnvironment.rootDeviceEnvironments[0]->getHelper<GfxCoreHelper>();
+        osContext = memoryManager->createAndRegisterOsContext(ultCommandStreamReceiver, EngineDescriptorHelper::getDefaultDescriptor(gfxCoreHelper.getGpgpuEngineInstances(*executionEnvironment.rootDeviceEnvironments[0])[0],
+                                                                                                                                     PreemptionHelper::getDefaultPreemptionMode(*defaultHwInfo)));
+        return *ultCommandStreamReceiver;
+    }
+
+    void addEngineThatMustNotBeVisited() {
+        memoryManager->allRegisteredEngines[0].push_back(EngineControl{nullptr, nullptr});
+        engineThatMustNotBeVisitedAdded = true;
+    }
+
+    static constexpr TaskCountType allocationTaskCount = 7u;
+    MockExecutionEnvironment executionEnvironment{defaultHwInfo.get()};
+    MockMemoryManager *memoryManager = nullptr;
+    std::unique_ptr<CommandStreamReceiver> commandStreamReceiver;
+    OsContext *osContext = nullptr;
+    MockGraphicsAllocation allocation;
+    bool engineThatMustNotBeVisitedAdded = false;
+};
+
+HWTEST_F(MemoryManagerEnginesUsingAllocationTest, givenAllocationNotUsedByAnyContextWhenWaitingForEnginesCompletionAndCapturingSnapshotThenNoRegisteredEngineIsVisited) {
+    auto &ultCommandStreamReceiver = createEngineWithNotCompletedTag<FamilyType>();
+    addEngineThatMustNotBeVisited();
+
+    memoryManager->waitForEnginesCompletion(allocation);
+    EXPECT_EQ(0u, ultCommandStreamReceiver.waitForCompletionWithTimeoutTaskCountCalled);
+
+    EngineCompletionSnapshot snapshot;
+    memoryManager->captureEngineCompletionSnapshot(allocation, snapshot);
+    EXPECT_TRUE(snapshot.empty());
+}
+
+HWTEST_F(MemoryManagerEnginesUsingAllocationTest, givenAllocationUsedByRegisteredContextWhenWaitingForEnginesCompletionAndCapturingSnapshotThenCompletionOfUsingEngineIsWaitedAndCaptured) {
+    auto &ultCommandStreamReceiver = createEngineWithNotCompletedTag<FamilyType>();
+    allocation.updateTaskCount(allocationTaskCount, osContext->getContextId());
+
+    memoryManager->waitForEnginesCompletion(allocation);
+    EXPECT_EQ(1u, ultCommandStreamReceiver.waitForCompletionWithTimeoutTaskCountCalled);
+    EXPECT_EQ(allocationTaskCount, ultCommandStreamReceiver.latestWaitForCompletionWithTimeoutTaskCount);
+
+    EngineCompletionSnapshot snapshot;
+    memoryManager->captureEngineCompletionSnapshot(allocation, snapshot);
+    ASSERT_EQ(1u, snapshot.size());
+    EXPECT_EQ(&ultCommandStreamReceiver, snapshot[0].first);
+    EXPECT_EQ(allocationTaskCount, snapshot[0].second);
+}
+
+HWTEST_F(MemoryManagerEnginesUsingAllocationTest, givenAllocationUsedOnlyByNotRegisteredContextWhenWaitingForEnginesCompletionAndCapturingSnapshotThenNothingIsWaitedAndSnapshotIsEmpty) {
+    auto &ultCommandStreamReceiver = createEngineWithNotCompletedTag<FamilyType>();
+    const auto notRegisteredContextId = osContext->getContextId() + 1;
+    allocation.updateTaskCount(allocationTaskCount, notRegisteredContextId);
+
+    memoryManager->waitForEnginesCompletion(allocation);
+    EXPECT_EQ(0u, ultCommandStreamReceiver.waitForCompletionWithTimeoutTaskCountCalled);
+
+    EngineCompletionSnapshot snapshot;
+    memoryManager->captureEngineCompletionSnapshot(allocation, snapshot);
+    EXPECT_TRUE(snapshot.empty());
+}
