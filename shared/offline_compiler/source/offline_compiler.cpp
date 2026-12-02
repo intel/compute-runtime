@@ -850,7 +850,10 @@ int OfflineCompiler::buildSourceCode() {
         }
     }
 
-    const std::string igcRevision = igcFacade->getIgcRevision();
+    std::string igcRevision = igcFacade->getIgcRevision();
+    if (this->outBinFormat == NEO::pisaCodeType) {
+        igcRevision.append("-pisa");
+    }
     const auto &igcRegKeys = igcFacade->getIgcRegKeys();
     const auto igcLibSize = igcFacade->getIgcLibSize();
     const auto igcLibMTime = igcFacade->getIgcLibMTime();
@@ -1232,6 +1235,18 @@ int OfflineCompiler::initialize(size_t numArgs, const std::vector<std::string> &
         }
     }
 
+    if (emitPisa) {
+        if (inputCodeType == NEO::pisaCodeType) {
+            argHelper->printf("Error: -emit_pisa cannot be used with -pisa_input.\n");
+            return OCLOC_INVALID_COMMAND_LINE;
+        }
+        if (isIntermediateRepresentation(inputCodeType)) {
+            outBinFormat = NEO::pisaCodeType;
+        } else {
+            intermediateRepresentation = NEO::pisaCodeType;
+        }
+    }
+
     retVal = deviceName.empty() ? OCLOC_SUCCESS : initHardwareInfo(deviceName);
     if (retVal != OCLOC_SUCCESS) {
         argHelper->printf("Error: Cannot get HW Info for device %s.\n", deviceName.c_str());
@@ -1464,13 +1479,16 @@ int OfflineCompiler::parseCommandLine(size_t numArgs, const std::vector<std::str
             this->inputCodeType = NEO::pisaCodeType;
             this->intermediateRepresentation = NEO::pisaCodeType;
         } else if ("-emit_pisa" == currArg) {
-            this->intermediateRepresentation = NEO::pisaCodeType;
-            this->onlyIr = true;
+            this->emitPisa = true;
         } else {
             argHelper->printf("Invalid option (arg %u): %s\n", argIndex, argv[argIndex].c_str());
             retVal = OCLOC_INVALID_COMMAND_LINE;
             break;
         }
+    }
+
+    if (this->emitPisa) {
+        this->onlyIr = !isIntermediateRepresentation(this->inputCodeType);
     }
 
     if (!deviceName.empty() && !perDeviceOptions.empty()) {
@@ -1870,8 +1888,10 @@ Usage: ocloc [compile] -file <filename> -device <device_type> [-output <filename
                                             This option is exclusive with -llvm_text.
                                             This option is exclusive with -llvm_input.
 
-  -emit_pisa                                Will emit pisa file.
+  -emit_pisa                                Will emit pisa file. Works with OpenCL C,
+                                            SPIR-V and LLVM input.
                                             This option is exclusive with -spv_only.
+                                            This option is exclusive with -pisa_input.
 
 Examples :
   Compile file to Intel Compute GPU device binary (out = source_file_Xe3Core.bin)

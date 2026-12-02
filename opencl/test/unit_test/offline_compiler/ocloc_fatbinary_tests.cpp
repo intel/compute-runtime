@@ -2135,6 +2135,37 @@ TEST_F(OclocTest, givenPreviousCompilationSuccessAndFailingBuildWhenBuildingFatb
     EXPECT_EQ(expectedOutput, output);
 }
 
+TEST_F(OclocTest, givenEmitPisaInOclocOptionsFileWhenBuildingFatbinaryForTargetThenErrorIsReturnedAndCompilationIsNotInvoked) {
+    const std::vector<std::string> argv = {
+        "ocloc",
+        "-file",
+        clCopybufferFilename.c_str(),
+        "-device",
+        gEnvironment->devicePrefix.c_str()};
+
+    MockOfflineCompiler mockOfflineCompiler{};
+    mockOfflineCompiler.uniqueHelper->filesMap["some_kernel_ocloc_options.txt"] = "-emit_pisa";
+    StreamCapture initCapture;
+    initCapture.captureStdout();
+    ASSERT_EQ(OCLOC_SUCCESS, mockOfflineCompiler.initialize(argv.size(), argv));
+    initCapture.getCapturedStdout();
+
+    Ar::ArEncoder ar;
+    const std::string pointerSize{"32"};
+    const auto mockArgHelper = mockOfflineCompiler.uniqueHelper.get();
+    const auto deviceConfig = getDeviceConfig(mockOfflineCompiler, mockArgHelper);
+
+    StreamCapture capture;
+    capture.captureStdout();
+    const int previousReturnValue{OCLOC_SUCCESS};
+    const auto buildResult = buildFatBinaryForTarget(previousReturnValue, argv, pointerSize, ar, &mockOfflineCompiler, mockArgHelper, deviceConfig);
+    const auto output{capture.getCapturedStdout()};
+
+    EXPECT_EQ(OCLOC_INVALID_COMMAND_LINE, buildResult);
+    EXPECT_EQ(0, mockOfflineCompiler.buildCalledCount);
+    EXPECT_EQ("Error: -emit_pisa cannot be used to build a fat binary.\n", output);
+}
+
 TEST_F(OclocTest, givenNonEmptyBuildLogWhenBuildingFatbinaryForTargetThenBuildLogIsPrinted) {
     using namespace std::string_literals;
 

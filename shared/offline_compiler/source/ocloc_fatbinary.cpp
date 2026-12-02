@@ -535,6 +535,11 @@ int buildFatBinaryForTarget(int retVal, const std::vector<std::string> &argsCopy
                             OfflineCompiler *pCompiler, OclocArgHelper *argHelper, const std::string &product) {
     auto &prodHelper = *argHelper->productConfigHelper;
 
+    if (retVal == 0 && pCompiler->isEmitPisa()) {
+        argHelper->printf("Error: -emit_pisa cannot be used to build a fat binary.\n");
+        return OCLOC_INVALID_COMMAND_LINE;
+    }
+
     if (retVal == 0) {
         retVal = buildWithSafetyGuard(pCompiler);
         std::string buildLog = pCompiler->getBuildLog();

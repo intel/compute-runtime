@@ -155,6 +155,10 @@ All supported acronyms: %s.
         return onlyIr;
     }
 
+    bool isEmitPisa() const {
+        return emitPisa;
+    }
+
     std::string parseBinAsCharArray(uint8_t *binary, size_t size, std::string &fileName);
 
     static bool readOptionsFromFile(std::string &optionsOut, const std::string &file, OclocArgHelper *helper);
@@ -248,6 +252,7 @@ All supported acronyms: %s.
     bool useOptionsSuffix = false;
     bool quiet = false;
     bool onlyIr = false;
+    bool emitPisa = false;
     bool useLlvmTxt = false;
 
     IGC::CodeType::CodeType_t inputCodeType = IGC::CodeType::oclC;
