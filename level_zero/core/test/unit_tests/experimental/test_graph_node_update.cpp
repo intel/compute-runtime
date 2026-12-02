@@ -218,17 +218,73 @@ TEST(GraphNodesUpdateTest, GivenLaunchKernelDescriptorWhenUpdatingNodesThenOnlyG
     EXPECT_EQ(2u, capturedGroupSizes[1].groupSizeZ);
 }
 
-TEST(GraphNodesUpdateTest, GivenLaunchKernelDescriptorAndNodeWithKernelInstructionFlagWhenUpdatingNodeThenUnsupportedFeatureIsReturned) {
+TEST(GraphNodesUpdateTest, GivenLaunchKernelDescriptorWithoutKernelAndNodeWithKernelInstructionFlagWhenUpdatingNodeThenGroupCountIsUpdated) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
     MockGraph graph{&ctx, true, true};
     graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT | ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_INSTRUCTION));
     graph.stopCapturing();
+    ze_group_count_t capturedGroupCount = {1, 1, 1};
+    (*graph.graphNodes)[0]->setGroupCounts(&capturedGroupCount);
 
     ze_graph_node_update_launch_kernel_exp_desc_t launchKernelDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_LAUNCH_KERNEL_EXP_DESC};
+    launchKernelDesc.groupCount = {2, 3, 4};
     const void *updateDesc = &launchKernelDesc;
     ze_graph_node_handle_t hNode = (*graph.graphNodes)[0]->toHandle();
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, L0::zeGraphNodesUpdateExp(graph.toHandle(), 1, &hNode, &updateDesc, nullptr));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, L0::zeGraphNodesUpdateExp(graph.toHandle(), 1, &hNode, &updateDesc, nullptr));
+    EXPECT_EQ(2u, capturedGroupCount.groupCountX);
+    EXPECT_EQ(3u, capturedGroupCount.groupCountY);
+    EXPECT_EQ(4u, capturedGroupCount.groupCountZ);
+}
+
+TEST(GraphNodesUpdateTest, GivenLaunchKernelDescriptorWithKernelAndNodeWithoutKernelInstructionFlagWhenUpdatingNodeThenKernelIsIgnoredAndGroupCountIsUpdated) {
+    GraphsCleanupGuard graphCleanup;
+    ContextStubMock ctx;
+    MockGraph graph{&ctx, true, true};
+    graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT));
+    graph.stopCapturing();
+    ze_group_count_t capturedGroupCount = {1, 1, 1};
+    (*graph.graphNodes)[0]->setGroupCounts(&capturedGroupCount);
+
+    ze_graph_node_update_launch_kernel_exp_desc_t launchKernelDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_LAUNCH_KERNEL_EXP_DESC};
+    launchKernelDesc.hKernel = reinterpret_cast<ze_kernel_handle_t>(0x1234);
+    launchKernelDesc.groupCount = {2, 3, 4};
+    const void *updateDesc = &launchKernelDesc;
+    ze_graph_node_handle_t hNode = (*graph.graphNodes)[0]->toHandle();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, L0::zeGraphNodesUpdateExp(graph.toHandle(), 1, &hNode, &updateDesc, nullptr));
+    EXPECT_EQ(2u, capturedGroupCount.groupCountX);
+    EXPECT_EQ(3u, capturedGroupCount.groupCountY);
+    EXPECT_EQ(4u, capturedGroupCount.groupCountZ);
+}
+
+TEST(GraphNodesUpdateTest, GivenLaunchKernelDescriptorAfterKernelUpdateDescriptorWhenUpdatingNodeThenInvalidDescriptorChainIsReturnedAndGroupCountIsNotUpdated) {
+    GraphsCleanupGuard graphCleanup;
+    ContextStubMock ctx;
+    MockGraph graph{&ctx, true, true};
+    graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT));
+    graph.stopCapturing();
+    ze_group_count_t capturedGroupCount = {1, 1, 1};
+    (*graph.graphNodes)[0]->setGroupCounts(&capturedGroupCount);
+
+    ze_graph_node_update_launch_kernel_exp_desc_t secondLaunchKernelDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_LAUNCH_KERNEL_EXP_DESC};
+    secondLaunchKernelDesc.groupCount = {2, 3, 4};
+    ze_graph_node_update_launch_kernel_exp_desc_t firstLaunchKernelDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_LAUNCH_KERNEL_EXP_DESC};
+    firstLaunchKernelDesc.groupCount = {2, 3, 4};
+    firstLaunchKernelDesc.pNext = &secondLaunchKernelDesc;
+    ze_graph_node_update_launch_kernel_exp_desc_t launchKernelAfterGroupCountDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_LAUNCH_KERNEL_EXP_DESC};
+    launchKernelAfterGroupCountDesc.groupCount = {2, 3, 4};
+    ze_graph_node_update_group_count_exp_desc_t groupCountDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_GROUP_COUNT_EXP_DESC};
+    groupCountDesc.groupCount = {2, 3, 4};
+    groupCountDesc.pNext = &launchKernelAfterGroupCountDesc;
+    const std::array<const void *, 2> invalidChains = {&firstLaunchKernelDesc, &groupCountDesc};
+
+    ze_graph_node_handle_t hNode = (*graph.graphNodes)[0]->toHandle();
+    for (const void *updateDesc : invalidChains) {
+        EXPECT_EQ(ZE_RESULT_ERROR_INVALID_DESCRIPTOR_CHAIN_EXP, L0::zeGraphNodesUpdateExp(graph.toHandle(), 1, &hNode, &updateDesc, nullptr));
+    }
+    EXPECT_EQ(1u, capturedGroupCount.groupCountX);
+    EXPECT_EQ(1u, capturedGroupCount.groupCountY);
+    EXPECT_EQ(1u, capturedGroupCount.groupCountZ);
 }
 
 TEST(GraphNodesUpdateTest, GivenInvalidDescriptorForSecondNodeWhenUpdatingNodesThenErrorIsReturnedAndFirstNodeIsNotUpdated) {

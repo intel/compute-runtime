@@ -1615,11 +1615,18 @@ struct Closure<CaptureApi::zeCommandListAppendLaunchKernelWithParameters> {
         return *this;
     }
 
+    struct CurrentLaunchState {
+        ze_kernel_handle_t kernelHandle;
+        ze_group_count_t groupCounts;
+    };
+
     auto linkGraphNode() -> void {
         if (const auto *state = this->indirectArgs.capturedLaunchKernelState.get(); (nullptr != state) && (nullptr != state->graphNodeHandle)) {
             updateGraphNodeReferences(state->graphNodeHandle, &this->indirectArgs.groupCounts, nullptr);
         }
     }
+
+    auto getCurrentLaunchState() const -> CurrentLaunchState;
 
     ze_result_t instantiateTo(L0::CommandList *executionTarget, ClosureExternalStorage &externalStorage, ClosureInstantiateContext &instantiateContext, std::optional<EventParams> enforcedEvents) const;
     ze_result_t invokeVisitor(void *visitorCallback, void *userData, ClosureExternalStorage &externalStorage) const;
@@ -1663,11 +1670,20 @@ struct Closure<CaptureApi::zeCommandListAppendLaunchKernelWithArguments> {
         return *this;
     }
 
+    struct CurrentLaunchState {
+        ze_kernel_handle_t kernelHandle;
+        ze_group_count_t groupCounts;
+        ze_group_size_t groupSizes;
+        ClosureExternalStorage::KernelArguments arguments;
+    };
+
     auto linkGraphNode() -> void {
         if (const auto *state = this->indirectArgs.capturedLaunchKernelState.get(); (nullptr != state) && (nullptr != state->graphNodeHandle)) {
             updateGraphNodeReferences(state->graphNodeHandle, &this->apiArgs.groupCounts, &this->apiArgs.groupSizes);
         }
     }
+
+    auto getCurrentLaunchState(ClosureExternalStorage &externalStorage) const -> CurrentLaunchState;
 
     ze_result_t instantiateTo(L0::CommandList *executionTarget, ClosureExternalStorage &externalStorage, ClosureInstantiateContext &instantiateContext, std::optional<EventParams> enforcedEvents) const;
     ze_result_t invokeVisitor(void *visitorCallback, void *userData, ClosureExternalStorage &externalStorage) const;

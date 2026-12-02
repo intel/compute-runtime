@@ -523,6 +523,15 @@ auto GraphNode::getKernelEntryClones() const -> std::vector<ze_kernel_handle_t> 
     return clones;
 }
 
+auto GraphNode::findKernelEntryIndex(ze_kernel_handle_t userKernel) const -> std::optional<uint32_t> {
+    for (uint32_t entryIndex = 0u; entryIndex < this->kernelEntries.size(); ++entryIndex) {
+        if (userKernel == this->kernelEntries[entryIndex].userKernel) {
+            return entryIndex;
+        }
+    }
+    return std::nullopt;
+}
+
 auto Graph::getNodes(uint32_t *pGraphNodesCount, ze_graph_node_handle_t *phGraphNodes) -> ze_result_t {
     if (false == this->mutableGraph) {
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
@@ -546,15 +555,21 @@ auto Graph::getNodes(uint32_t *pGraphNodesCount, ze_graph_node_handle_t *phGraph
     return ZE_RESULT_SUCCESS;
 }
 
-inline const auto &getKernelExplicitArgs(const GraphNode &graphNode) {
-    return graphNode.getKernel()->getKernelDescriptor().payloadMappings.explicitArgs;
+namespace {
+
+inline const auto &getKernelExplicitArgs(const KernelImp &kernel) {
+    return kernel.getKernelDescriptor().payloadMappings.explicitArgs;
 }
 
-inline ze_result_t validateLaunchKernelArgumentsUpdate(const GraphNode &graphNode, const ze_graph_node_update_launch_kernel_exp_desc_t &launchKernelDesc) {
+inline bool requestsKernelSwitch(ze_mutable_graph_node_exp_flags_t nodeFlags, const ze_graph_node_update_launch_kernel_exp_desc_t &launchKernelDesc) {
+    return (0u != (nodeFlags & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_INSTRUCTION)) && (nullptr != launchKernelDesc.hKernel);
+}
+
+inline ze_result_t validateLaunchKernelArgumentsUpdate(const GraphNode &graphNode, const KernelImp *targetKernel, const ze_graph_node_update_launch_kernel_exp_desc_t &launchKernelDesc) {
     if (0u == (graphNode.getEffectiveFlags() & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT)) {
         return ZE_RESULT_SUCCESS;
     }
-    const auto &explicitArgs = getKernelExplicitArgs(graphNode);
+    const auto &explicitArgs = getKernelExplicitArgs(*targetKernel);
     if ((false == explicitArgs.empty()) && ((nullptr == launchKernelDesc.pArgSizes) || (nullptr == launchKernelDesc.pArgValues))) {
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
@@ -566,11 +581,11 @@ inline ze_result_t validateLaunchKernelArgumentsUpdate(const GraphNode &graphNod
     return ZE_RESULT_SUCCESS;
 }
 
-inline ze_result_t validateKernelArgumentUpdate(const GraphNode &graphNode, const ze_graph_node_update_kernel_argument_exp_desc_t &kernelArgumentDesc) {
+inline ze_result_t validateKernelArgumentUpdate(const GraphNode &graphNode, const KernelImp *targetKernel, const ze_graph_node_update_kernel_argument_exp_desc_t &kernelArgumentDesc) {
     if (0u == (graphNode.getEffectiveFlags() & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT)) {
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
-    const auto &explicitArgs = getKernelExplicitArgs(graphNode);
+    const auto &explicitArgs = getKernelExplicitArgs(*targetKernel);
     if ((kernelArgumentDesc.argIndex >= explicitArgs.size()) ||
         (false == CommandList::isKernelStateArgumentSizeValid(explicitArgs[kernelArgumentDesc.argIndex], kernelArgumentDesc.argSize))) {
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
@@ -578,23 +593,33 @@ inline ze_result_t validateKernelArgumentUpdate(const GraphNode &graphNode, cons
     return ZE_RESULT_SUCCESS;
 }
 
-inline ze_result_t validateGraphNodeUpdateDescriptors(const GraphNode &graphNode, const void *pUpdateDesc) {
+inline ze_result_t validateGraphNodeUpdateDescriptors(const GraphNode &graphNode, const void *pUpdateDesc, GraphNodeUpdatePlan &updatePlan) {
     if (nullptr == pUpdateDesc) {
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
     const auto nodeFlags = graphNode.getEffectiveFlags();
+    const KernelImp *targetKernel = graphNode.getKernel();
+    bool kernelDescriptorSeen = false;
     auto desc = static_cast<const ze_base_desc_t *>(pUpdateDesc);
     while (desc) {
         if (desc->stype == ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_LAUNCH_KERNEL_EXP_DESC) {
-            if (0u != (nodeFlags & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_INSTRUCTION)) {
-                return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+            if (kernelDescriptorSeen) {
+                return ZE_RESULT_ERROR_INVALID_DESCRIPTOR_CHAIN_EXP;
             }
-            const auto result = validateLaunchKernelArgumentsUpdate(graphNode, *reinterpret_cast<const ze_graph_node_update_launch_kernel_exp_desc_t *>(desc));
+            const auto &launchKernelDesc = *reinterpret_cast<const ze_graph_node_update_launch_kernel_exp_desc_t *>(desc);
+            if (requestsKernelSwitch(nodeFlags, launchKernelDesc)) {
+                updatePlan.kernelEntryIndex = graphNode.findKernelEntryIndex(launchKernelDesc.hKernel);
+                if (false == updatePlan.kernelEntryIndex.has_value()) {
+                    return ZE_RESULT_ERROR_INVALID_KERNEL_HANDLE;
+                }
+                targetKernel = graphNode.getKernelEntryKernel(*updatePlan.kernelEntryIndex);
+            }
+            const auto result = validateLaunchKernelArgumentsUpdate(graphNode, targetKernel, launchKernelDesc);
             if (ZE_RESULT_SUCCESS != result) {
                 return result;
             }
         } else if (desc->stype == ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_KERNEL_ARGUMENT_EXP_DESC) {
-            const auto result = validateKernelArgumentUpdate(graphNode, *reinterpret_cast<const ze_graph_node_update_kernel_argument_exp_desc_t *>(desc));
+            const auto result = validateKernelArgumentUpdate(graphNode, targetKernel, *reinterpret_cast<const ze_graph_node_update_kernel_argument_exp_desc_t *>(desc));
             if (ZE_RESULT_SUCCESS != result) {
                 return result;
             }
@@ -613,12 +638,14 @@ inline ze_result_t validateGraphNodeUpdateDescriptors(const GraphNode &graphNode
         } else {
             return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
         }
+        kernelDescriptorSeen = true;
         desc = static_cast<const ze_base_desc_t *>(desc->pNext);
     }
     return ZE_RESULT_SUCCESS;
 }
 
-inline ze_result_t validateGraphNodesUpdate(const GraphNodesContainer &graphNodes, uint32_t numNodes, const ze_graph_node_handle_t *phNodes, const void *const *ppUpdateDescs) {
+inline ze_result_t validateGraphNodesUpdate(const GraphNodesContainer &graphNodes, uint32_t numNodes, const ze_graph_node_handle_t *phNodes, const void *const *ppUpdateDescs, std::vector<GraphNodeUpdatePlan> &updatePlans) {
+    updatePlans.assign(numNodes, {});
     for (uint32_t i = 0U; i < numNodes; ++i) {
         if (nullptr == phNodes[i]) {
             return ZE_RESULT_ERROR_INVALID_ARGUMENT;
@@ -628,7 +655,7 @@ inline ze_result_t validateGraphNodesUpdate(const GraphNodesContainer &graphNode
         if ((nodeIndex >= graphNodes.size()) || (graphNodes[nodeIndex].get() != graphNode)) {
             return ZE_RESULT_ERROR_INVALID_ARGUMENT;
         }
-        const auto result = validateGraphNodeUpdateDescriptors(*graphNode, ppUpdateDescs[i]);
+        const auto result = validateGraphNodeUpdateDescriptors(*graphNode, ppUpdateDescs[i], updatePlans[i]);
         if (ZE_RESULT_SUCCESS != result) {
             return result;
         }
@@ -636,7 +663,10 @@ inline ze_result_t validateGraphNodesUpdate(const GraphNodesContainer &graphNode
     return ZE_RESULT_SUCCESS;
 }
 
-inline ze_result_t applyGraphNodeUpdateDescriptors(GraphNode &graphNode, const void *pUpdateDesc) {
+inline ze_result_t applyGraphNodeUpdateDescriptors(GraphNode &graphNode, const GraphNodeUpdatePlan &updatePlan, const void *pUpdateDesc) {
+    if (updatePlan.kernelEntryIndex.has_value()) {
+        graphNode.selectKernelEntry(*updatePlan.kernelEntryIndex);
+    }
     const auto nodeFlags = graphNode.getEffectiveFlags();
     const auto storedKernelArguments = graphNode.getStoredKernelArguments();
     auto desc = static_cast<const ze_base_desc_t *>(pUpdateDesc);
@@ -644,7 +674,7 @@ inline ze_result_t applyGraphNodeUpdateDescriptors(GraphNode &graphNode, const v
         if (desc->stype == ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_LAUNCH_KERNEL_EXP_DESC) {
             auto launchKernelDesc = reinterpret_cast<const ze_graph_node_update_launch_kernel_exp_desc_t *>(desc);
             if (0u != (nodeFlags & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT)) {
-                const auto numKernelArguments = getKernelExplicitArgs(graphNode).size();
+                const auto numKernelArguments = getKernelExplicitArgs(*graphNode.getKernel()).size();
                 for (uint32_t argIndex = 0U; argIndex < numKernelArguments; ++argIndex) {
                     const auto result = graphNode.updateKernelArgument(storedKernelArguments, launchKernelDesc->pArgValues[argIndex], launchKernelDesc->pArgSizes[argIndex], argIndex);
                     if (ZE_RESULT_SUCCESS != result) {
@@ -688,6 +718,8 @@ inline ze_result_t applyGraphNodeUpdateDescriptors(GraphNode &graphNode, const v
     return ZE_RESULT_SUCCESS;
 }
 
+} // namespace
+
 auto Graph::updateNodes(uint32_t numNodes, ze_graph_node_handle_t *phNodes, const void **ppUpdateDescs) -> ze_result_t {
     if (false == this->mutableGraph) {
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
@@ -696,13 +728,13 @@ auto Graph::updateNodes(uint32_t numNodes, ze_graph_node_handle_t *phNodes, cons
         return ZE_RESULT_NOT_READY;
     }
 
-    const auto validationResult = validateGraphNodesUpdate(this->getGraphNodes(), numNodes, phNodes, ppUpdateDescs);
+    const auto validationResult = validateGraphNodesUpdate(this->getGraphNodes(), numNodes, phNodes, ppUpdateDescs, this->nodeUpdatePlans);
     if (ZE_RESULT_SUCCESS != validationResult) {
         return validationResult;
     }
 
     for (uint32_t i = 0U; i < numNodes; ++i) {
-        auto result = applyGraphNodeUpdateDescriptors(*GraphNode::fromHandle(phNodes[i]), ppUpdateDescs[i]);
+        auto result = applyGraphNodeUpdateDescriptors(*GraphNode::fromHandle(phNodes[i]), this->nodeUpdatePlans[i], ppUpdateDescs[i]);
         if (ZE_RESULT_SUCCESS != result) {
             return result;
         }
@@ -1591,16 +1623,18 @@ ze_result_t Closure<CaptureApi::zeCommandListAppendLaunchKernelWithParameters>::
     if (auto ret = handleGraphNodeCommandWithExternalCbWaitEvents(this->indirectArgs.capturedLaunchKernelState->graphNodeHandle, eventParams.numWaitEvents, eventParams.phWaitEvents, instantiateContext, executionTarget); ZE_RESULT_SUCCESS != ret) {
         return ret;
     }
-    ze_kernel_handle_t kernelHandle = this->indirectArgs.capturedKernel.get();
-    auto groupCounts = this->indirectArgs.groupCounts;
-    if (const auto graphNodeHandle = this->indirectArgs.capturedLaunchKernelState->graphNodeHandle; nullptr != graphNodeHandle) {
-        const auto graphNode = GraphNode::fromHandle(graphNodeHandle);
-        kernelHandle = graphNode->getKernel()->toHandle();
-        groupCounts = graphNode->getCurrentGroupCount();
-    }
-    auto result = zeCommandListAppendLaunchKernelWithParameters(resolveExecutionTargetForInstantiate(executionTarget, this->apiArgs.hCommandList), kernelHandle, &groupCounts, this->indirectArgs.capturedLaunchKernelState->clonedPNext, eventParams.hSignalEvent, eventParams.numWaitEvents, eventParams.phWaitEvents);
+    const auto launchState = this->getCurrentLaunchState();
+    auto result = zeCommandListAppendLaunchKernelWithParameters(resolveExecutionTargetForInstantiate(executionTarget, this->apiArgs.hCommandList), launchState.kernelHandle, &launchState.groupCounts, this->indirectArgs.capturedLaunchKernelState->clonedPNext, eventParams.hSignalEvent, eventParams.numWaitEvents, eventParams.phWaitEvents);
     handleExternalCbSignalEvent(L0::Event::fromHandle(eventParams.hSignalEvent), instantiateContext);
     return result;
+}
+
+auto Closure<CaptureApi::zeCommandListAppendLaunchKernelWithParameters>::getCurrentLaunchState() const -> CurrentLaunchState {
+    if (const auto graphNodeHandle = this->indirectArgs.capturedLaunchKernelState->graphNodeHandle; nullptr != graphNodeHandle) {
+        const auto graphNode = GraphNode::fromHandle(graphNodeHandle);
+        return {graphNode->getKernel()->toHandle(), graphNode->getCurrentGroupCount()};
+    }
+    return {this->indirectArgs.capturedKernel.get(), this->indirectArgs.groupCounts};
 }
 
 Closure<CaptureApi::zeCommandListAppendLaunchKernelWithArguments>::IndirectArgs::IndirectArgs(const ApiArgs &apiArgs, ClosureExternalStorage &externalStorage) : IndirectArgsWithWaitEvents(apiArgs, externalStorage), capturedLaunchKernelState(std::make_unique<CapturedLaunchKernelState>()) {
@@ -1630,23 +1664,19 @@ ze_result_t Closure<CaptureApi::zeCommandListAppendLaunchKernelWithArguments>::i
     if (auto ret = handleGraphNodeCommandWithExternalCbWaitEvents(this->indirectArgs.capturedLaunchKernelState->graphNodeHandle, eventParams.numWaitEvents, eventParams.phWaitEvents, instantiateContext, executionTarget); ZE_RESULT_SUCCESS != ret) {
         return ret;
     }
-    ze_kernel_handle_t kernelHandle = this->indirectArgs.capturedKernel.get();
-    auto groupCounts = this->apiArgs.groupCounts;
-    auto groupSizes = this->apiArgs.groupSizes;
-    ClosureExternalStorage::KernelArguments arguments;
-    if (const auto graphNodeHandle = this->indirectArgs.capturedLaunchKernelState->graphNodeHandle; nullptr != graphNodeHandle) {
-        const auto graphNode = GraphNode::fromHandle(graphNodeHandle);
-        kernelHandle = graphNode->getKernel()->toHandle();
-        groupCounts = graphNode->getCurrentGroupCount();
-        groupSizes = graphNode->getCurrentGroupSize();
-        arguments = graphNode->getStoredKernelArguments();
-    } else {
-        const auto &explicitArgs = this->indirectArgs.capturedKernel->getKernelDescriptor().payloadMappings.explicitArgs;
-        arguments = externalStorage.getKernelArguments(std::span(explicitArgs.begin(), explicitArgs.end()), this->indirectArgs.argumentsId);
-    }
-    auto result = zeCommandListAppendLaunchKernelWithArguments(resolveExecutionTargetForInstantiate(executionTarget, this->apiArgs.hCommandList), kernelHandle, groupCounts, groupSizes, arguments.data(), this->indirectArgs.capturedLaunchKernelState->clonedPNext, eventParams.hSignalEvent, eventParams.numWaitEvents, eventParams.phWaitEvents);
+    auto launchState = this->getCurrentLaunchState(externalStorage);
+    auto result = zeCommandListAppendLaunchKernelWithArguments(resolveExecutionTargetForInstantiate(executionTarget, this->apiArgs.hCommandList), launchState.kernelHandle, launchState.groupCounts, launchState.groupSizes, launchState.arguments.data(), this->indirectArgs.capturedLaunchKernelState->clonedPNext, eventParams.hSignalEvent, eventParams.numWaitEvents, eventParams.phWaitEvents);
     handleExternalCbSignalEvent(L0::Event::fromHandle(eventParams.hSignalEvent), instantiateContext);
     return result;
+}
+
+auto Closure<CaptureApi::zeCommandListAppendLaunchKernelWithArguments>::getCurrentLaunchState(ClosureExternalStorage &externalStorage) const -> CurrentLaunchState {
+    if (const auto graphNodeHandle = this->indirectArgs.capturedLaunchKernelState->graphNodeHandle; nullptr != graphNodeHandle) {
+        const auto graphNode = GraphNode::fromHandle(graphNodeHandle);
+        return {graphNode->getKernel()->toHandle(), graphNode->getCurrentGroupCount(), graphNode->getCurrentGroupSize(), graphNode->getStoredKernelArguments()};
+    }
+    const auto &explicitArgs = this->indirectArgs.capturedKernel->getKernelDescriptor().payloadMappings.explicitArgs;
+    return {this->indirectArgs.capturedKernel.get(), this->apiArgs.groupCounts, this->apiArgs.groupSizes, externalStorage.getKernelArguments(std::span(explicitArgs.begin(), explicitArgs.end()), this->indirectArgs.argumentsId)};
 }
 
 Closure<CaptureApi::zeCommandListAppendMemoryCopyWithParameters>::IndirectArgs::IndirectArgs(const ApiArgs &apiArgs, ClosureExternalStorage &externalStorage) : IndirectArgsWithWaitEvents(apiArgs, externalStorage) {
@@ -1926,18 +1956,16 @@ ze_result_t Closure<CaptureApi::zeCommandListAppendLaunchMultipleKernelsIndirect
 ze_result_t Closure<CaptureApi::zeCommandListAppendLaunchKernelWithParameters>::invokeVisitor(void *visitorCallback, void *userData, ClosureExternalStorage &externalStorage) const {
     auto cb = reinterpret_cast<ze_result_t(ZE_VISITOR_CCONV *)(ze_command_list_handle_t, ze_kernel_handle_t, const ze_group_count_t *, const void *, ze_event_handle_t, uint32_t, ze_event_handle_t *, void *)>(visitorCallback);
     auto waitEventsList = getClosureWaitEventsList<CaptureApi::zeCommandListAppendLaunchKernelWithParameters>(apiArgs, indirectArgs, externalStorage);
-    return cb(this->apiArgs.hCommandList, this->indirectArgs.capturedKernel.get(), &this->indirectArgs.groupCounts, this->indirectArgs.capturedLaunchKernelState->clonedPNext,
+    const auto launchState = this->getCurrentLaunchState();
+    return cb(this->apiArgs.hCommandList, launchState.kernelHandle, &launchState.groupCounts, this->indirectArgs.capturedLaunchKernelState->clonedPNext,
               apiArgs.hSignalEvent, static_cast<uint32_t>(waitEventsList.size()), waitEventsList.empty() ? nullptr : waitEventsList.data(), userData);
 }
 
 ze_result_t Closure<CaptureApi::zeCommandListAppendLaunchKernelWithArguments>::invokeVisitor(void *visitorCallback, void *userData, ClosureExternalStorage &externalStorage) const {
     auto cb = reinterpret_cast<ze_result_t(ZE_VISITOR_CCONV *)(ze_command_list_handle_t, ze_kernel_handle_t, const ze_group_count_t, const ze_group_size_t, void **, const void *, ze_event_handle_t, uint32_t, ze_event_handle_t *, void *)>(visitorCallback);
     auto waitEventsList = getClosureWaitEventsList<CaptureApi::zeCommandListAppendLaunchKernelWithArguments>(apiArgs, indirectArgs, externalStorage);
-    auto *kernelHandle = this->indirectArgs.capturedKernel.get();
-    auto kernel = static_cast<KernelImp *>(Kernel::fromHandle(kernelHandle));
-    auto &explicitArgs = kernel->getKernelDescriptor().payloadMappings.explicitArgs;
-    auto arguments = externalStorage.getKernelArguments(explicitArgs, this->indirectArgs.argumentsId);
-    return cb(this->apiArgs.hCommandList, kernelHandle, this->apiArgs.groupCounts, this->apiArgs.groupSizes, arguments.data(), this->indirectArgs.capturedLaunchKernelState->clonedPNext,
+    auto launchState = this->getCurrentLaunchState(externalStorage);
+    return cb(this->apiArgs.hCommandList, launchState.kernelHandle, launchState.groupCounts, launchState.groupSizes, launchState.arguments.data(), this->indirectArgs.capturedLaunchKernelState->clonedPNext,
               apiArgs.hSignalEvent, static_cast<uint32_t>(waitEventsList.size()), waitEventsList.empty() ? nullptr : waitEventsList.data(), userData);
 }
 
@@ -2268,7 +2296,7 @@ ze_result_t ExecutableGraph::instantiateFrom(const OrderedCommandsSegment &segme
 }
 
 auto ExecutableGraph::updateNodes(uint32_t numNodes, ze_graph_node_handle_t *phNodes, const void **ppUpdateDescs) -> ze_result_t {
-    const auto validationResult = validateGraphNodesUpdate(this->src->getGraphNodes(), numNodes, phNodes, ppUpdateDescs);
+    const auto validationResult = validateGraphNodesUpdate(this->src->getGraphNodes(), numNodes, phNodes, ppUpdateDescs, this->nodeUpdatePlans);
     if (ZE_RESULT_SUCCESS != validationResult) {
         return validationResult;
     }

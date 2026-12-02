@@ -109,20 +109,20 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, ExecutableGraphNodesUpdateTest, givenNodeWithKernel
     setNumKernelArguments(1u);
     auto node = createInstantiatedNode(ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT | ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GLOBAL_OFFSET, 1u, &commandList);
 
+    ze_graph_node_update_kernel_argument_exp_desc_t kernelArgumentDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_KERNEL_ARGUMENT_EXP_DESC};
+    kernelArgumentDesc.argIndex = 0u;
+    ze_graph_node_update_global_offset_exp_desc_t globalOffsetDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_GLOBAL_OFFSET_EXP_DESC};
+    globalOffsetDesc.pNext = &kernelArgumentDesc;
     ze_graph_node_update_launch_kernel_exp_desc_t launchKernelDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_LAUNCH_KERNEL_EXP_DESC};
     launchKernelDesc.pArgSizes = &kernelArgumentSize;
     launchKernelDesc.pArgValues = &kernelArgumentValues;
-    ze_graph_node_update_global_offset_exp_desc_t globalOffsetDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_GLOBAL_OFFSET_EXP_DESC};
-    globalOffsetDesc.pNext = &launchKernelDesc;
-    ze_graph_node_update_kernel_argument_exp_desc_t kernelArgumentDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_KERNEL_ARGUMENT_EXP_DESC};
-    kernelArgumentDesc.argIndex = 0u;
-    kernelArgumentDesc.pNext = &globalOffsetDesc;
+    launchKernelDesc.pNext = &globalOffsetDesc;
 
-    EXPECT_EQ(ZE_RESULT_SUCCESS, updateNode(*node, &kernelArgumentDesc));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, updateNode(*node, &launchKernelDesc));
 
     const auto &updates = commandList.mutableCommandList.recordedGraphNodeUpdates;
     ASSERT_EQ(1u, updates.size());
-    EXPECT_EQ(&kernelArgumentDesc, updates[0].pUpdateDesc);
+    EXPECT_EQ(&launchKernelDesc, updates[0].pUpdateDesc);
 }
 
 HWCMDTEST_F(IGFX_XE_HP_CORE, ExecutableGraphNodesUpdateTest, givenNodeNotInstantiatedInExecutableGraphWhenUpdatingThenInvalidArgumentIsReturned) {
@@ -215,14 +215,14 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, ExecutableGraphNodesUpdateTest, givenArgumentValueS
     EXPECT_TRUE(executableGraph.updatedNodeCommandLists.empty());
 }
 
-HWCMDTEST_F(IGFX_XE_HP_CORE, ExecutableGraphNodesUpdateTest, givenNodeWithKernelInstructionFlagWhenUpdatingWithLaunchKernelDescriptorThenUnsupportedFeatureIsReturned) {
+HWCMDTEST_F(IGFX_XE_HP_CORE, ExecutableGraphNodesUpdateTest, givenNodeWithKernelInstructionFlagWhenUpdatingWithLaunchKernelDescriptorWithoutKernelThenDescriptorIsPassedToMutableCommandList) {
     CommandIdRecordingCommandList<FamilyType::gfxCoreFamily> commandList(this->device);
     auto node = createInstantiatedNode(ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_INSTRUCTION, 1u, &commandList);
 
     ze_graph_node_update_launch_kernel_exp_desc_t launchKernelDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_LAUNCH_KERNEL_EXP_DESC};
 
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, updateNode(*node, &launchKernelDesc));
-    EXPECT_TRUE(commandList.mutableCommandList.recordedGraphNodeUpdates.empty());
+    EXPECT_EQ(ZE_RESULT_SUCCESS, updateNode(*node, &launchKernelDesc));
+    EXPECT_EQ(1u, commandList.mutableCommandList.recordedGraphNodeUpdates.size());
 }
 
 HWCMDTEST_F(IGFX_XE_HP_CORE, ExecutableGraphNodesUpdateTest, givenNodeWithKernelArgumentFlagAndKernelWithArgumentsWhenUpdatingWithLaunchKernelDescriptorWithoutArgumentArraysThenInvalidArgumentIsReturned) {
@@ -261,6 +261,25 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, ExecutableGraphNodesUpdateTest, givenNodeWithoutKer
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, updateNode(*node, &launchKernelDesc));
     EXPECT_EQ(1u, commandList.mutableCommandList.recordedGraphNodeUpdates.size());
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE, ExecutableGraphNodesUpdateTest, givenLaunchKernelDescriptorAfterKernelUpdateDescriptorWhenUpdatingThenInvalidDescriptorChainIsReturnedAndNothingIsPassedToMutableCommandList) {
+    CommandIdRecordingCommandList<FamilyType::gfxCoreFamily> commandList(this->device);
+    auto node = createInstantiatedNode(ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT, 1u, &commandList);
+
+    ze_graph_node_update_launch_kernel_exp_desc_t secondLaunchKernelDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_LAUNCH_KERNEL_EXP_DESC};
+    ze_graph_node_update_launch_kernel_exp_desc_t firstLaunchKernelDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_LAUNCH_KERNEL_EXP_DESC};
+    firstLaunchKernelDesc.pNext = &secondLaunchKernelDesc;
+    ze_graph_node_update_launch_kernel_exp_desc_t launchKernelAfterGroupCountDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_LAUNCH_KERNEL_EXP_DESC};
+    ze_graph_node_update_group_count_exp_desc_t groupCountDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_GROUP_COUNT_EXP_DESC};
+    groupCountDesc.pNext = &launchKernelAfterGroupCountDesc;
+    const std::array<const void *, 2> invalidChains = {&firstLaunchKernelDesc, &groupCountDesc};
+
+    for (const void *updateDesc : invalidChains) {
+        EXPECT_EQ(ZE_RESULT_ERROR_INVALID_DESCRIPTOR_CHAIN_EXP, updateNode(*node, updateDesc));
+    }
+    EXPECT_TRUE(commandList.mutableCommandList.recordedGraphNodeUpdates.empty());
+    EXPECT_TRUE(executableGraph.updatedNodeCommandLists.empty());
 }
 
 HWCMDTEST_F(IGFX_XE_HP_CORE, ExecutableGraphNodesUpdateTest, givenDescriptorChainWithSecondDescriptorNotAllowedByNodeFlagsWhenUpdatingThenInvalidArgumentIsReturned) {

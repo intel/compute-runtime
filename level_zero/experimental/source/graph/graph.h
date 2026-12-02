@@ -359,11 +359,21 @@ struct GraphNode : _ze_graph_node_handle_t {
     }
 
     auto getMutableKernelGroupKernel(uint32_t entryIndex) const -> ze_kernel_handle_t {
-        UNRECOVERABLE_IF(entryIndex >= this->kernelEntries.size());
-        return this->kernelEntries[entryIndex].userKernel;
+        return this->getKernelEntry(entryIndex).userKernel;
     }
 
     auto getKernelEntryClones() const -> std::vector<ze_kernel_handle_t>;
+
+    auto findKernelEntryIndex(ze_kernel_handle_t userKernel) const -> std::optional<uint32_t>;
+
+    auto getKernelEntryKernel(uint32_t entryIndex) const -> const KernelImp * {
+        return this->getKernelEntry(entryIndex).kernel;
+    }
+
+    auto selectKernelEntry(uint32_t entryIndex) -> void {
+        UNRECOVERABLE_IF(entryIndex >= this->kernelEntries.size());
+        this->currentKernelEntryIndex = entryIndex;
+    }
 
     auto setArgumentsId(ClosureExternalStorage::KernelArgumentsId argumentsId) -> void {
         this->getCurrentKernelEntry().argumentsId = argumentsId;
@@ -427,6 +437,11 @@ struct GraphNode : _ze_graph_node_handle_t {
         return this->kernelEntries[this->currentKernelEntryIndex];
     }
 
+    auto getKernelEntry(uint32_t entryIndex) const -> const KernelEntry & {
+        UNRECOVERABLE_IF(entryIndex >= this->kernelEntries.size());
+        return this->kernelEntries[entryIndex];
+    }
+
     auto getCurrentGroupCountStorage() -> ze_group_count_t * {
         return const_cast<ze_group_count_t *>(std::as_const(*this).getCurrentGroupCountStorage());
     }
@@ -449,6 +464,10 @@ struct GraphNode : _ze_graph_node_handle_t {
 };
 
 using GraphNodesContainer = std::vector<std::unique_ptr<GraphNode>>;
+
+struct GraphNodeUpdatePlan {
+    std::optional<uint32_t> kernelEntryIndex;
+};
 
 struct Graph : _ze_graph_handle_t {
     Graph(L0::Context *ctx, bool preallocated, bool mutableGraph, WeaklyShared<OrderedCommandsRegistry> &&orderedCommandsRegistry, WeaklyShared<GraphNodesContainer> &&graphNodesContainer)
@@ -747,6 +766,7 @@ struct Graph : _ze_graph_handle_t {
 
     WeaklyShared<OrderedCommandsRegistry> orderedCommands; // shared between graph and subgraphs
     WeaklyShared<GraphNodesContainer> graphNodes;
+    std::vector<GraphNodeUpdatePlan> nodeUpdatePlans;
     std::shared_ptr<GraphInternalEvents> internalEvents;
 
     struct DestructorCallbackEntry {
@@ -1100,6 +1120,7 @@ struct ExecutableGraph : _ze_executable_graph_handle_t {
     WeaklyShared<ExternalCbEventInfoContainer> externalCbEventStorage;
     WeaklyShared<ExecutableGraphNodeCommands> nodeCommands;
     std::vector<L0::CommandList *> updatedNodeCommandLists;
+    std::vector<GraphNodeUpdatePlan> nodeUpdatePlans;
 
     L0::EventPool *trailingEventsPool = nullptr;
     std::vector<ze_event_handle_t> trailingEvents;

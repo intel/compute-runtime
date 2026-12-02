@@ -63,6 +63,7 @@ typedef struct _ze_record_replay_graph_exp_dump_desc_t {
 #define ZE_RESULT_QUERY_FALSE_EXP EXTENDED_ENUM(ze_result_t, 0x7fff0001)
 #define ZE_RESULT_ERROR_INVALID_GRAPH_EXP EXTENDED_ENUM(ze_result_t, 0x7fff0002)
 #define ZE_RESULT_ERROR_INVALID_OPERATION_EXP EXTENDED_ENUM(ze_result_t, 0x7fff0004)
+#define ZE_RESULT_ERROR_INVALID_DESCRIPTOR_CHAIN_EXP EXTENDED_ENUM(ze_result_t, 0x7fff0005)
 
 typedef uint32_t ze_event_exp_flags_t;
 typedef enum _ze_event_exp_flag_t {
