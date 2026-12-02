@@ -265,6 +265,7 @@ struct CommandListCoreFamilyImmediate : public CommandListCoreFamily<gfxCoreFami
     bool isBarrierRequired();
     bool hasPendingInOrderWork() const;
     bool hasPendingStagingDependency() const;
+    bool areTaskCountsReady(TaskCountType mainTaskCount, TaskCountType copyOffloadTaskCount) const;
     void recordStagingDependency();
     bool isRelaxedOrderingDispatchAllowed(uint32_t numWaitEvents, bool copyOffload) override;
     void handlePostSyncPrintfAndAssert(bool hangDetected) final;

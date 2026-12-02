@@ -934,21 +934,23 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendBarrier(ze_even
         const auto mainTaskCount = this->cmdQImmediate->getTaskCount();
         const auto copyOffloadTaskCount = dualStreamCopyOffload ? copyOffloadQueue->getTaskCount() : 0;
         const bool pendingCommands = this->commandContainer.getCommandStream()->getUsed() != this->cmdListCurrentStartOffset;
-        const bool redundantBarrier = !pendingCommands && this->lastBarrierTaskCounts.matches(mainTaskCount, copyOffloadTaskCount) && numWaitEvents == 0 &&
-                                      !this->isCopyOnly(false) && this->synchronizedDispatchMode == NEO::SynchronizedDispatchMode::disabled;
-        if (redundantBarrier) {
+        const bool barrierWithoutDependencies = !pendingCommands && numWaitEvents == 0 && !this->isCopyOnly(false) &&
+                                                this->synchronizedDispatchMode == NEO::SynchronizedDispatchMode::disabled;
+        if (barrierWithoutDependencies) {
+            const bool redundantBarrier = this->lastBarrierTaskCounts.matches(mainTaskCount, copyOffloadTaskCount);
+            const auto copyOffloadTaskCountNotSynchronizedWithMainQueue = redundantBarrier ? 0 : copyOffloadTaskCount;
             auto signalEvent = Event::fromHandle(hSignalEvent);
-            if (!signalEvent) {
-                return ZE_RESULT_SUCCESS;
-            }
-            auto mainCsr = getCsr(false);
-            const bool trackedWorkCompleted = this->lastHostSynchronizeTaskCounts.matches(mainTaskCount, copyOffloadTaskCount) ||
-                                              mainCsr->testTaskCountReady(mainCsr->getTagAddress(), mainTaskCount);
-            if (trackedWorkCompleted && !signalEvent->isEventTimestampFlagSet() && !signalEvent->isSignalWithUserInterrupt() &&
-                !signalEvent->isCounterBased() && !Event::isAggregatedEvent(signalEvent)) {
+            if (signalEvent && (redundantBarrier || !this->dcFlushSupport) && !signalEvent->isEventTimestampFlagSet() &&
+                !signalEvent->isSignalWithUserInterrupt() && !signalEvent->isCounterBased() && !Event::isAggregatedEvent(signalEvent) &&
+                (this->lastHostSynchronizeTaskCounts.matches(mainTaskCount, copyOffloadTaskCount) || this->areTaskCountsReady(mainTaskCount, copyOffloadTaskCountNotSynchronizedWithMainQueue))) {
                 return signalEvent->hostSignal(false);
             }
-            copyOffloadSynchronizationRequired = false;
+            if (redundantBarrier) {
+                if (!signalEvent) {
+                    return ZE_RESULT_SUCCESS;
+                }
+                copyOffloadSynchronizationRequired = false;
+            }
         }
     }
 
@@ -2028,23 +2030,26 @@ bool CommandListCoreFamilyImmediate<gfxCoreFamily>::hasPendingStagingDependency(
         return !this->inOrderExecInfo->isCounterDone(this->stagingDependencyCounterValue, this->stagingDependencyAllocationOffset, this->stagingDependencyHostCounterSlot);
     }
 
-    const auto mainTaskCount = this->stagingDependencyTaskCounts.main.load();
+    return !this->areTaskCountsReady(this->stagingDependencyTaskCounts.main.load(), this->stagingDependencyTaskCounts.copyOffload.load());
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
+bool CommandListCoreFamilyImmediate<gfxCoreFamily>::areTaskCountsReady(TaskCountType mainTaskCount, TaskCountType copyOffloadTaskCount) const {
     if (mainTaskCount != 0) {
         auto mainCsr = getCsr(false);
         if (!mainCsr->testTaskCountReady(mainCsr->getTagAddress(), mainTaskCount)) {
-            return true;
+            return false;
         }
     }
 
-    const auto copyOffloadTaskCount = this->stagingDependencyTaskCounts.copyOffload.load();
     const auto copyOffloadQueue = this->cmdQImmediateCopyOffload[DualStreamCopyOffload::copyOffloadReadIndex];
     if (copyOffloadTaskCount != 0 && copyOffloadQueue != nullptr) {
         auto copyOffloadCsr = copyOffloadQueue->getCsr();
         if (!copyOffloadCsr->testTaskCountReady(copyOffloadCsr->getTagAddress(), copyOffloadTaskCount)) {
-            return true;
+            return false;
         }
     }
-    return false;
+    return true;
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>

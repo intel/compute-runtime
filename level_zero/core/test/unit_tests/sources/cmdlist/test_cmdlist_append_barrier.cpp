@@ -1159,6 +1159,8 @@ HWTEST_F(OutOfOrderImmediateCmdListBarrier, givenSuccessfulHostSynchronizationWh
 
 HWTEST_F(OutOfOrderImmediateCmdListBarrier, givenEnqueuesAndConsecutiveBarriersWhenAppendingThenOnlyFirstBarrierAfterNewWorkIsDispatched) {
     auto event = createEvent(eventPool.get(), 0);
+    auto csr = static_cast<NEO::UltCommandStreamReceiver<FamilyType> *>(commandList->getCsr(false));
+    csr->testTaskCountReadyReturnValue = false;
     ASSERT_EQ(ZE_RESULT_SUCCESS, commandList->appendEventReset(event->toHandle()));
     ASSERT_EQ(ZE_RESULT_SUCCESS, commandList->appendEventReset(event->toHandle()));
 
@@ -1332,6 +1334,74 @@ HWTEST_F(OutOfOrderImmediateCmdListBarrier, givenNotCompletedSubmissionsWithoutH
     ASSERT_EQ(ZE_RESULT_SUCCESS, commandList->appendEventReset(event->toHandle()));
     ASSERT_EQ(ZE_RESULT_SUCCESS, commandList->appendBarrier(nullptr, 0, nullptr, waitEventsParameters, signalEventParameters));
 
+    csr->testTaskCountReadyReturnValue = false;
+    const auto usedBefore = cmdStream->getUsed();
+    const auto taskCountBefore = getQueue()->getTaskCount();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->appendBarrier(event->toHandle(), 0, nullptr, waitEventsParameters, signalEventParameters));
+
+    EXPECT_GT(cmdStream->getUsed(), usedBefore);
+    EXPECT_GT(getQueue()->getTaskCount(), taskCountBefore);
+    EXPECT_EQ(ZE_RESULT_NOT_READY, event->queryStatus(0));
+}
+
+HWTEST_F(OutOfOrderImmediateCmdListBarrier, givenCompletedSubmissionWithoutPriorBarrierWhenAppendingBarrierWithSignalEventThenNothingIsSubmittedAndEventIsCompletedOnHost) {
+    auto event = createEvent(eventPool.get(), 0);
+    auto csr = static_cast<NEO::UltCommandStreamReceiver<FamilyType> *>(commandList->getCsr(false));
+    auto cmdStream = commandList->getCmdContainer().getCommandStream();
+    auto waitEventsParameters = getWaitEventParameters();
+    CmdListSignalEventParameters signalEventParameters = {
+        .relaxedOrderingDispatch = false,
+    };
+
+    ASSERT_EQ(ZE_RESULT_SUCCESS, commandList->appendEventReset(event->toHandle()));
+    ASSERT_NE(0u, getQueue()->getTaskCount());
+
+    getWhiteBoxCmdList()->dcFlushSupport = false;
+    csr->testTaskCountReadyReturnValue = true;
+    const auto usedBefore = cmdStream->getUsed();
+    const auto taskCountBefore = getQueue()->getTaskCount();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->appendBarrier(event->toHandle(), 0, nullptr, waitEventsParameters, signalEventParameters));
+
+    EXPECT_EQ(usedBefore, cmdStream->getUsed());
+    EXPECT_EQ(taskCountBefore, getQueue()->getTaskCount());
+    EXPECT_EQ(ZE_RESULT_SUCCESS, event->queryStatus(0));
+}
+
+HWTEST_F(OutOfOrderImmediateCmdListBarrier, givenDcFlushSupportAndCompletedSubmissionWithoutPriorBarrierWhenAppendingBarrierWithSignalEventThenBarrierIsSubmitted) {
+    auto event = createEvent(eventPool.get(), 0);
+    auto csr = static_cast<NEO::UltCommandStreamReceiver<FamilyType> *>(commandList->getCsr(false));
+    auto cmdStream = commandList->getCmdContainer().getCommandStream();
+    auto waitEventsParameters = getWaitEventParameters();
+    CmdListSignalEventParameters signalEventParameters = {
+        .relaxedOrderingDispatch = false,
+    };
+
+    ASSERT_EQ(ZE_RESULT_SUCCESS, commandList->appendEventReset(event->toHandle()));
+    ASSERT_NE(0u, getQueue()->getTaskCount());
+
+    getWhiteBoxCmdList()->dcFlushSupport = true;
+    csr->testTaskCountReadyReturnValue = true;
+    const auto usedBefore = cmdStream->getUsed();
+    const auto taskCountBefore = getQueue()->getTaskCount();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->appendBarrier(event->toHandle(), 0, nullptr, waitEventsParameters, signalEventParameters));
+
+    EXPECT_GT(cmdStream->getUsed(), usedBefore);
+    EXPECT_GT(getQueue()->getTaskCount(), taskCountBefore);
+}
+
+HWTEST_F(OutOfOrderImmediateCmdListBarrier, givenNotCompletedSubmissionWithoutPriorBarrierWhenAppendingBarrierWithSignalEventThenBarrierIsSubmitted) {
+    auto event = createEvent(eventPool.get(), 0);
+    auto csr = static_cast<NEO::UltCommandStreamReceiver<FamilyType> *>(commandList->getCsr(false));
+    auto cmdStream = commandList->getCmdContainer().getCommandStream();
+    auto waitEventsParameters = getWaitEventParameters();
+    CmdListSignalEventParameters signalEventParameters = {
+        .relaxedOrderingDispatch = false,
+    };
+
+    ASSERT_EQ(ZE_RESULT_SUCCESS, commandList->appendEventReset(event->toHandle()));
+    ASSERT_NE(0u, getQueue()->getTaskCount());
+
+    getWhiteBoxCmdList()->dcFlushSupport = false;
     csr->testTaskCountReadyReturnValue = false;
     const auto usedBefore = cmdStream->getUsed();
     const auto taskCountBefore = getQueue()->getTaskCount();
