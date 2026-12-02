@@ -23,6 +23,7 @@
 
 #include <CL/cl_ext.h>
 
+#include <array>
 #include <cstring>
 #include <limits>
 #include <map>
@@ -114,14 +115,22 @@ struct MockL0KernelForLeoKernel : public L0::ult::Mock<L0::KernelImp> {
         return ZE_RESULT_SUCCESS;
     }
 
+    ze_result_t setGroupSize(uint32_t groupSizeX, uint32_t groupSizeY, uint32_t groupSizeZ) override {
+        setGroupSizeCalled++;
+        lastGroupSize = {groupSizeX, groupSizeY, groupSizeZ};
+        return setGroupSizeResult;
+    }
+
     uint32_t destroyCalled = 0u;
     uint32_t setArgumentValueCalled = 0u;
     uint32_t setIndirectAccessCalled = 0u;
     uint32_t setSchedulingHintExpCalled = 0u;
+    uint32_t setGroupSizeCalled = 0u;
 
     ze_result_t setArgumentValueResult = ZE_RESULT_SUCCESS;
     ze_result_t setIndirectAccessResult = ZE_RESULT_SUCCESS;
     ze_result_t setSchedulingHintExpResult = ZE_RESULT_SUCCESS;
+    ze_result_t setGroupSizeResult = ZE_RESULT_SUCCESS;
 
     uint32_t lastArgIndex = std::numeric_limits<uint32_t>::max();
     size_t lastArgSize = 0u;
@@ -132,6 +141,7 @@ struct MockL0KernelForLeoKernel : public L0::ult::Mock<L0::KernelImp> {
     ze_kernel_properties_t kernelProperties{ZE_STRUCTURE_TYPE_KERNEL_PROPERTIES};
     uint32_t maxGroupSize = 0u;
     uint32_t preferredMultiple = 0u;
+    std::array<uint32_t, 3> lastGroupSize{};
 };
 
 struct LeoKernelFixture : public Test<OclFixture> {
@@ -902,6 +912,78 @@ TEST_F(LeoKernelArgInfoFixture, givenArgIndexBeyondArgCountWhenQueryingArgInfoTh
 TEST_F(LeoKernelArgInfoFixture, givenUnknownParamNameWhenQueryingArgInfoThenInvalidValueIsReturned) {
     cl_uint value = 0u;
     EXPECT_EQ(CL_INVALID_VALUE, clGetKernelArgInfo(kernel.get(), 0u, 0xFFFFu, sizeof(value), &value, nullptr));
+}
+
+struct LeoKernelDispatchSetupFixture : public LeoKernelFixture {
+    void SetUp() override {
+        LeoKernelFixture::SetUp();
+        createKernel(0u);
+        l0Kernel = l0Kernels[0].get();
+    }
+
+    cl_int setupDispatch(cl_uint workDim, const size_t *globalWorkOffset, const size_t *globalWorkSize, const size_t *localWorkSize) {
+        return kernel->setupDispatch(*clDevice, workDim, globalWorkOffset, globalWorkSize, localWorkSize, groupCount, nullptr);
+    }
+
+    std::array<uint32_t, 3> getGlobalOffset() {
+        auto offsets = l0Kernel->getGlobalOffsets();
+        return {offsets[0], offsets[1], offsets[2]};
+    }
+
+    std::array<uint32_t, 3> getGroupCount() const {
+        return {groupCount.groupCountX, groupCount.groupCountY, groupCount.groupCountZ};
+    }
+
+    MockL0KernelForLeoKernel *l0Kernel = nullptr;
+    ze_group_count_t groupCount{};
+};
+
+TEST_F(LeoKernelDispatchSetupFixture, givenWorkDimOffsetAndSizesWhenSettingUpDispatchThenL0KernelGetsOffsetGroupSizeAndGroupCountOfTheUsedDimensionsOnly) {
+    const size_t globalWorkOffset[3] = {1u, 2u, 77u};
+    const size_t globalWorkSize[3] = {64u, 32u, 8u};
+    const size_t localWorkSize[3] = {8u, 4u, 2u};
+    struct {
+        const size_t *globalWorkOffset;
+        std::array<uint32_t, 3> expectedOffset;
+        std::array<uint32_t, 3> expectedGroupSize;
+        std::array<uint32_t, 3> expectedGroupCount;
+        cl_uint workDim;
+    } cases[] = {{globalWorkOffset, {1u, 2u, 77u}, {8u, 4u, 2u}, {8u, 8u, 4u}, 3u},
+                 {globalWorkOffset, {1u, 2u, 0u}, {8u, 4u, 1u}, {8u, 8u, 1u}, 2u},
+                 {globalWorkOffset, {1u, 0u, 0u}, {8u, 1u, 1u}, {8u, 1u, 1u}, 1u},
+                 {nullptr, {0u, 0u, 0u}, {8u, 4u, 2u}, {8u, 8u, 4u}, 3u}};
+    for (const auto &testCase : cases) {
+        EXPECT_EQ(CL_SUCCESS, setupDispatch(testCase.workDim, testCase.globalWorkOffset, globalWorkSize, localWorkSize));
+        EXPECT_EQ(testCase.expectedOffset, getGlobalOffset()) << "workDim: " << testCase.workDim;
+        EXPECT_EQ(testCase.expectedGroupSize, l0Kernel->lastGroupSize) << "workDim: " << testCase.workDim;
+        EXPECT_EQ(testCase.expectedGroupCount, getGroupCount()) << "workDim: " << testCase.workDim;
+    }
+}
+
+TEST_F(LeoKernelDispatchSetupFixture, givenRequiredWorkGroupSizeAndNoLocalSizeWhenSettingUpDispatchThenRequiredSizeOfTheUsedDimensionsIsSet) {
+    auto &requiredWorkgroupSize = l0Kernel->descriptor.kernelAttributes.requiredWorkgroupSize;
+    requiredWorkgroupSize[0] = 16u;
+    requiredWorkgroupSize[1] = 2u;
+    requiredWorkgroupSize[2] = 4u;
+    const size_t globalWorkSize[3] = {64u, 8u, 8u};
+
+    EXPECT_EQ(CL_SUCCESS, setupDispatch(3u, nullptr, globalWorkSize, nullptr));
+    EXPECT_EQ((std::array<uint32_t, 3>{16u, 2u, 4u}), l0Kernel->lastGroupSize);
+    EXPECT_EQ((std::array<uint32_t, 3>{4u, 4u, 2u}), getGroupCount());
+
+    requiredWorkgroupSize[2] = 1u;
+    EXPECT_EQ(CL_SUCCESS, setupDispatch(2u, nullptr, globalWorkSize, nullptr));
+    EXPECT_EQ((std::array<uint32_t, 3>{16u, 2u, 1u}), l0Kernel->lastGroupSize);
+    EXPECT_EQ((std::array<uint32_t, 3>{4u, 4u, 1u}), getGroupCount());
+}
+
+TEST_F(LeoKernelDispatchSetupFixture, givenL0RejectingGroupSizeWhenSettingUpDispatchThenInvalidWorkGroupSizeIsReturned) {
+    l0Kernel->setGroupSizeResult = ZE_RESULT_ERROR_INVALID_GROUP_SIZE_DIMENSION;
+    const size_t globalWorkSize[3] = {16u, 16u, 16u};
+    const size_t localWorkSize[3] = {4u, 4u, 4u};
+
+    EXPECT_EQ(CL_INVALID_WORK_GROUP_SIZE, setupDispatch(3u, nullptr, globalWorkSize, localWorkSize));
+    EXPECT_EQ(1u, l0Kernel->setGroupSizeCalled);
 }
 
 } // namespace ult
