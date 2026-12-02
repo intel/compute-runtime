@@ -70,11 +70,7 @@ class DrmAllocation : public GraphicsAllocation {
         if (this->getFragmentCount() > 0) {
             return this->getFragmentBOsForResidency(vmHandleId);
         }
-        auto bo = this->getBOForVmHandle(vmHandleId);
-        if (bo == nullptr) {
-            return {};
-        }
-        return {bo};
+        return {this->getBOForVmHandle(vmHandleId)};
     }
     StackVec<BufferObject *, maxFragmentsCount> getFragmentBOsForResidency(uint32_t vmHandleId) const;
     const BufferObjects &getBOs() const {

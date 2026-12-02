@@ -145,17 +145,10 @@ extern std::vector<void *> mmapCapturedExtendedPointers;
 extern bool mmapCaptureExtendedPointers;
 extern bool mmapAllowExtendedPointers;
 extern uint32_t mmapFuncCalled;
-extern bool failMmap;
 extern uint32_t munmapFuncCalled;
 extern uint32_t madviseCollapseFuncCalled;
 extern uint32_t mremapFixedFuncCalled;
 extern uint32_t mmapFixedNoReplaceFuncCalled;
-extern uint32_t madviseHugePageFuncCalled;
-extern void *madviseHugePageAddrPassed;
-extern size_t madviseHugePageSizePassed;
-extern uint32_t madvisePopulateWriteFuncCalled;
-extern void *madvisePopulateWriteAddrPassed;
-extern size_t madvisePopulateWriteSizePassed;
 
 extern off_t lseekReturn;
 extern std::atomic<int> lseekCalledCount;

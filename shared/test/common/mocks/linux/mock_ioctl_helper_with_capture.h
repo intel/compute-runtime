@@ -141,15 +141,6 @@ class MockIoctlHelperWithCapture : public IoctlHelperUpstream {
         return vmPrefetchResult;
     }
 
-    bool setVmSharedSystemMemPrefetch(uint64_t start, uint64_t length, uint32_t region, uint32_t vmId) override {
-        vmSharedSystemMemPrefetchCalls.push_back({start, length, region, vmId});
-        return true;
-    }
-
-    uint32_t getAtomicAdvise(bool isNonAtomic) override {
-        return atomicAdviseToReturn.value_or(IoctlHelperUpstream::getAtomicAdvise(isNonAtomic));
-    }
-
     std::optional<MemoryClassInstance> getPreferredLocationRegion(PreferredLocation memoryLocation, uint32_t memoryInstance) override {
         if (!preferredLocationRegionAvailable) {
             return std::nullopt;
@@ -316,8 +307,6 @@ class MockIoctlHelperWithCapture : public IoctlHelperUpstream {
     std::vector<VmSharedSystemMemAdviseCall> vmSharedSystemMemAdviseCalls;
     bool vmSharedSystemMemAdviseResult = true;
     bool deferBackingEnabledForAllocation = false;
-    std::vector<VmPrefetchCall> vmSharedSystemMemPrefetchCalls;
-    std::optional<uint32_t> atomicAdviseToReturn;
     std::optional<uint32_t> vmAdviseAtomicAttribute = 0u;
     uint32_t vmBoAdviseCalled = 0u;
     uint32_t vmBoAdviseForChunkingCalled = 0u;

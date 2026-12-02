@@ -180,16 +180,6 @@ void *mmapFixedNoReplace(void *address, size_t size) noexcept {
     return ::mmap(address, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE | MAP_NORESERVE, -1, 0);
 }
 
-int madviseHugePage(void *addr, size_t size) noexcept {
-    return ::madvise(addr, size, MADV_HUGEPAGE);
-}
-
-int madvisePopulateWrite(void *addr, size_t size) noexcept {
-    // MADV_POPULATE_WRITE from the Linux 5.14 uAPI, not defined by older glibc
-    constexpr int madvisePopulateWriteAdvice = 23;
-    return ::madvise(addr, size, madvisePopulateWriteAdvice);
-}
-
 ssize_t read(int fd, void *buf, size_t count) {
     return ::read(fd, buf, count);
 }

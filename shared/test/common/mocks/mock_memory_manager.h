@@ -188,8 +188,6 @@ class MockMemoryManager : public MemoryManagerCreate<OsAgnosticMemoryManager> {
 
     bool prefetchSharedSystemAlloc(const void *ptr, const size_t size, SubDeviceIdsVec &subDeviceIds, uint32_t rootDeviceIndex) override;
 
-    bool isSharedSystemBackedAllocation(const GraphicsAllocation &allocation) override { return isSharedSystemBackedAllocationResult || MemoryManager::isSharedSystemBackedAllocation(allocation); }
-
     bool hasPageFaultsEnabled(const Device &neoDevice) override;
     bool isKmdMigrationAvailable(uint32_t rootDeviceIndex) override;
 
@@ -311,7 +309,6 @@ class MockMemoryManager : public MemoryManagerCreate<OsAgnosticMemoryManager> {
     bool setSharedSystemAtomicAccessCalled = false;
     bool getSharedSystemAtomicAccessCalled = false;
     bool prefetchSharedSystemAllocCalled = false;
-    bool isSharedSystemBackedAllocationResult = false;
     bool cpuCopyRequired = false;
     bool forceCompressed = false;
     bool forceFailureInPrimaryAllocation = false;

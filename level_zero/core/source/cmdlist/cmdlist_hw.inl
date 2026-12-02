@@ -1166,7 +1166,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendImageCopyFromMemoryExt(z
     if (isRemoteReadDenied(allocationStruct.svmAllocData)) [[unlikely]] {
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
-    if (allocationStruct.isMissingAllocation() && sharedSystemEnabled == false) {
+    if (allocationStruct.alloc == nullptr && sharedSystemEnabled == false) {
         return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
     }
 
@@ -1393,7 +1393,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendImageCopyToMemoryExt(voi
     resolveImagePitchesAndBufferSize(image, pSrcRegion, destRowPitch, destSlicePitchCalculated, bufferSize);
 
     auto allocationStruct = resolveAlignedAllocation(this->device, dstPtr, bufferSize, nullptr, {.sharedSystemEnabled = sharedSystemEnabled});
-    if (allocationStruct.isMissingAllocation() && sharedSystemEnabled == false) {
+    if (allocationStruct.alloc == nullptr && sharedSystemEnabled == false) {
         return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
     }
 
@@ -1804,9 +1804,8 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::executeMemAdvise(ze_device_han
     auto driverHandle = device->getDriverHandle();
     auto callingNEODevice = device->getNEODevice();
     auto allocData = driverHandle->getSvmAllocsManager()->getSVMAlloc(ptr);
-    const bool isSharedSystemBackedAllocation = allocData && driverHandle->getMemoryManager()->isSharedSystemBackedAllocation(*allocData->gpuAllocations.getDefaultGraphicsAllocation());
 
-    if (!allocData || isSharedSystemBackedAllocation) {
+    if (!allocData) {
         if (callingNEODevice->areSharedSystemAllocationsAllowed()) {
 
             Device *targetDevice = L0::Device::fromHandle(hDevice);
@@ -2433,7 +2432,7 @@ bool CommandListCoreFamily<gfxCoreFamily>::isSharedSystemEnabled() const {
 
 template <GFXCORE_FAMILY gfxCoreFamily>
 void CommandListCoreFamily<gfxCoreFamily>::emitMemAdviseForSystemCopy(const AlignedAllocationData &allocationStruct, size_t size) {
-    if (allocationStruct.isMissingAllocation() && (NEO::debugManager.flags.EmitMemAdvisePriorToCopyForNonUsm.get() == 1)) {
+    if ((allocationStruct.alloc == nullptr) && (NEO::debugManager.flags.EmitMemAdvisePriorToCopyForNonUsm.get() == 1)) {
         appendMemAdvise(device, reinterpret_cast<void *>(allocationStruct.alignedAllocationPtr + allocationStruct.offset), size,
                         static_cast<ze_memory_advice_t>(ZE_MEMORY_ADVICE_SET_SYSTEM_MEMORY_PREFERRED_LOCATION));
     }
@@ -2653,7 +2652,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopy(void *dstptr,
         srcAllocationStruct.offset += ptrDiff(srcptr, memoryCopyParams.bcsSplitBaseSrcPtr);
     }
 
-    if ((dstAllocationStruct.isMissingAllocation() || srcAllocationStruct.isMissingAllocation()) && (size != 0u) && (sharedSystemEnabled == false)) {
+    if ((dstAllocationStruct.alloc == nullptr || srcAllocationStruct.alloc == nullptr) && (size != 0u) && (sharedSystemEnabled == false)) {
         return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
     }
 
@@ -2947,7 +2946,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopyRegion(void *d
         signalEvent = Event::fromHandle(hSignalEvent);
     }
 
-    if (((dstAllocationStruct.isMissingAllocation() && dstAllocSize != 0u) || (srcAllocationStruct.isMissingAllocation() && srcAllocSize != 0u)) && (sharedSystemEnabled == false)) {
+    if (((dstAllocationStruct.alloc == nullptr && dstAllocSize != 0u) || (srcAllocationStruct.alloc == nullptr && srcAllocSize != 0u)) && (sharedSystemEnabled == false)) {
         return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
     }
 
@@ -3358,7 +3357,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryFill(void *ptr,
 
     MemAllocInfo dstMemAllocInfo{allocData, nullptr, nullptr};
     auto dstAllocation = this->resolveAlignedAllocation(this->device, ptr, size, &dstMemAllocInfo, {.sharedSystemEnabled = sharedSystemEnabled});
-    if (dstAllocation.isMissingAllocation() && (sharedSystemEnabled == false)) {
+    if ((dstAllocation.alloc == nullptr) && (sharedSystemEnabled == false)) {
         return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
     }
     builtInMode.adjustToWideStatelessIfRequired(size + dstAllocation.offset);
@@ -3634,18 +3633,11 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendBlitFill(void *ptr, cons
 
         DriverHandle *driverHandle = device->getDriverHandle();
         auto allocData = driverHandle->getSvmAllocsManager()->getSVMAlloc(ptr);
-        bool useSystemPointer = sharedSystemEnabled;
-        bool remoteSharedSystemBacked = false;
         if (gpuAllocation == nullptr && allocData) {
             NEO::SvmAllocationData *rangeAllocData = nullptr;
             if (driverHandle->findAllocationDataForRange(ptr, size, rangeAllocData)) {
-                if (driverHandle->isRemoteSharedSystemBackedAllocation(*allocData, device)) {
-                    useSystemPointer = true;
-                    remoteSharedSystemBacked = true;
-                } else {
-                    uint64_t pbase = allocData->gpuAllocations.getDefaultGraphicsAllocation()->getGpuAddress();
-                    gpuAllocation = driverHandle->getPeerAllocation(device, allocData, reinterpret_cast<void *>(pbase), nullptr, nullptr, false);
-                }
+                uint64_t pbase = allocData->gpuAllocations.getDefaultGraphicsAllocation()->getGpuAddress();
+                gpuAllocation = driverHandle->getPeerAllocation(device, allocData, reinterpret_cast<void *>(pbase), nullptr, nullptr, false);
             } else if (!sharedSystemEnabled) {
                 return ZE_RESULT_ERROR_INVALID_ARGUMENT;
             }
@@ -3666,8 +3658,8 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendBlitFill(void *ptr, cons
             blitProperties = NEO::BlitProperties::constructPropertiesForMemoryFill(gpuAllocation, 0, size, patternToCommand, patternSize, offset);
             size_t nBlits = NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForColorFill(blitProperties.copySize, patternSize, neoDevice->getRootDeviceEnvironmentRef(), blitProperties.isSystemMemoryPoolUsed, highPriority);
             useAdditionalTimestamp = nBlits > 1;
-        } else if (useSystemPointer) {
-            if (NEO::debugManager.flags.EmitMemAdvisePriorToCopyForNonUsm.get() == 1 && !remoteSharedSystemBacked) {
+        } else if (sharedSystemEnabled) {
+            if (NEO::debugManager.flags.EmitMemAdvisePriorToCopyForNonUsm.get() == 1) {
                 appendMemAdvise(device, ptr, size, static_cast<ze_memory_advice_t>(ZE_MEMORY_ADVICE_SET_SYSTEM_MEMORY_PREFERRED_LOCATION));
             }
             // The 4-byte base alignment requirement comes from ALIGNED4() in the fill builtin kernel;
@@ -3873,10 +3865,6 @@ AlignedAllocationData CommandListCoreFamily<gfxCoreFamily>::alignSvmAllocationDa
     DriverHandle *driverHandle = device->getDriverHandle();
     uintptr_t alignedPtr = 0u;
     if (driverHandle->isRemoteResourceNeeded(*svmAlloc, device)) {
-        if (driverHandle->getMemoryManager()->isSharedSystemBackedAllocation(*svmAlloc->gpuAllocations.getDefaultGraphicsAllocation())) {
-            return AlignedAllocationData::forSharedSystemBackedPointer(sourcePtr, sshAlignmentOffset);
-        }
-
         uint64_t pbase = svmAlloc->gpuAllocations.getDefaultGraphicsAllocation()->getGpuAddress();
         uint64_t peerBaseOffset = sourcePtr - pbase;
 
@@ -4662,7 +4650,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendWriteGlobalTimestamp(
     appendEventForProfiling(signalEvent, nullptr, true, false, false, isCopyOnly(false));
 
     auto allocationStruct = resolveAlignedAllocation(this->device, dstptr, sizeof(uint64_t), nullptr, {});
-    if (allocationStruct.isMissingAllocation()) {
+    if (allocationStruct.alloc == nullptr) {
         return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
     }
     commandContainer.addToResidencyContainer(allocationStruct.alloc);
@@ -4731,7 +4719,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendQueryKernelTimestamps(
         return ret;
     }
     auto dstPtrAllocationStruct = resolveAlignedAllocation(this->device, dstptr, sizeof(ze_kernel_timestamp_result_t) * numEvents, nullptr, {});
-    if (dstPtrAllocationStruct.isMissingAllocation()) {
+    if (dstPtrAllocationStruct.alloc == nullptr) {
         return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
     }
     commandContainer.addToResidencyContainer(dstPtrAllocationStruct.alloc);
@@ -4772,15 +4760,16 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendQueryKernelTimestamps(
         builtinKernel->setArgumentValue(2u, sizeof(uint32_t), &useOnlyGlobalTimestampsValue);
     } else {
         auto pOffsetAllocationStruct = resolveAlignedAllocation(this->device, pOffsets, sizeof(size_t) * numEvents, nullptr, {});
-        if (pOffsetAllocationStruct.isMissingAllocation()) {
+        if (pOffsetAllocationStruct.alloc == nullptr) {
             return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
         }
 
-        auto offsetValPtr = ptrOffset(pOffsetAllocationStruct.alignedAllocationPtr, pOffsetAllocationStruct.offset);
+        auto offsetValPtr = static_cast<uintptr_t>(pOffsetAllocationStruct.alloc->getGpuAddress());
         commandContainer.addToResidencyContainer(pOffsetAllocationStruct.alloc);
         builtinKernel = device->getBuiltinFunctionsLib()->getFunction(BufferBuiltIn::queryKernelTimestampsWithOffsets, builtInMode);
-        builtinSetArg(builtinKernel, 2, offsetValPtr, pOffsetAllocationStruct.alloc);
+        builtinKernel->setArgBufferWithAlloc(2, offsetValPtr, pOffsetAllocationStruct.alloc, nullptr);
         builtinKernel->setArgumentValue(3u, sizeof(uint32_t), &useOnlyGlobalTimestampsValue);
+        offsetValPtr += sizeof(size_t);
     }
 
     uint32_t groupSizeX = 1u;
@@ -4812,19 +4801,17 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendQueryKernelTimestamps(
     auto dstValPtr = static_cast<uintptr_t>(dstPtrAllocationStruct.alignedAllocationPtr + dstPtrAllocationStruct.offset);
 
     builtinKernel->setArgBufferWithAlloc(0u, static_cast<uintptr_t>(timestampsGPUData->getGpuAddress() + timestampsDataOffset), timestampsGPUData, nullptr);
-    builtinSetArg(builtinKernel, 1, dstValPtr, dstPtrAllocationStruct.alloc);
+    builtinKernel->setArgBufferWithAlloc(1, dstValPtr, dstPtrAllocationStruct.alloc, nullptr);
 
+    auto dstAllocationType = dstPtrAllocationStruct.alloc->getAllocationType();
     CmdListKernelLaunchParams launchParams = {};
     launchParams.isBuiltInKernel = true;
-    if (dstPtrAllocationStruct.alloc) {
-        auto dstAllocationType = dstPtrAllocationStruct.alloc->getAllocationType();
-        launchParams.isDestinationAllocationInSystemMemory =
-            (dstAllocationType == NEO::AllocationType::bufferHostMemory) ||
-            (dstAllocationType == NEO::AllocationType::externalHostPtr);
+    launchParams.isDestinationAllocationInSystemMemory =
+        (dstAllocationType == NEO::AllocationType::bufferHostMemory) ||
+        (dstAllocationType == NEO::AllocationType::externalHostPtr);
 
-        if constexpr (checkIfAllocationImportedRequired()) {
-            launchParams.isDestinationAllocationImported = dstPtrAllocationStruct.alloc->getIsImported();
-        }
+    if constexpr (checkIfAllocationImportedRequired()) {
+        launchParams.isDestinationAllocationImported = dstPtrAllocationStruct.alloc->getIsImported();
     }
     launchParams.outListCommands = waitEventsParameters.outWaitCmds;
     launchParams.omitAddingWaitEventsResidency = waitEventsParameters.skipAddingWaitEventsToResidency;
@@ -5458,9 +5445,10 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendWaitOnMemory(void *desc,
     }
 
     auto srcAllocationStruct = resolveAlignedAllocation(this->device, ptr, sizeof(uint32_t), nullptr, {.hostCopyAllowed = true});
-    if (srcAllocationStruct.isMissingAllocation()) {
+    if (srcAllocationStruct.alloc == nullptr) {
         return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
     }
+    UNRECOVERABLE_IF(srcAllocationStruct.alloc == nullptr);
 
     if (this->isInOrderExecutionEnabled()) {
         bool inOrderDependenciesSent = false;
@@ -5498,12 +5486,10 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendWaitOnMemory(void *desc,
     this->externalDependencyProgrammed = true;
 
     const auto &rootDeviceEnvironment = this->device->getNEODevice()->getRootDeviceEnvironment();
-    bool isSystemMemoryUsed = false;
-    if (srcAllocationStruct.alloc) {
-        auto allocType = srcAllocationStruct.alloc->getAllocationType();
-        isSystemMemoryUsed = (allocType == NEO::AllocationType::bufferHostMemory) ||
-                             (allocType == NEO::AllocationType::externalHostPtr);
-    }
+    auto allocType = srcAllocationStruct.alloc->getAllocationType();
+    bool isSystemMemoryUsed =
+        (allocType == NEO::AllocationType::bufferHostMemory) ||
+        (allocType == NEO::AllocationType::externalHostPtr);
     if (isSystemMemoryUsed) {
         NEO::MemorySynchronizationCommands<GfxFamily>::addAdditionalSynchronization(*commandContainer.getCommandStream(), gpuAddress, NEO::FenceType::acquire, rootDeviceEnvironment);
     }
@@ -5538,7 +5524,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendWriteToMemory(void *desc
 
     size_t bufSize = sizeof(uint64_t);
     auto dstAllocationStruct = resolveAlignedAllocation(this->device, ptr, bufSize, nullptr, {});
-    if (dstAllocationStruct.isMissingAllocation()) {
+    if (dstAllocationStruct.alloc == nullptr) {
         return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
     }
 
@@ -5546,6 +5532,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendWriteToMemory(void *desc
         *requireTaskCountUpdate = CommandList::isExternalHostPtrAlloc(dstAllocationStruct.alloc);
     }
 
+    UNRECOVERABLE_IF(dstAllocationStruct.alloc == nullptr);
     commandContainer.addToResidencyContainer(dstAllocationStruct.alloc);
 
     if (this->isInOrderExecutionEnabled()) {

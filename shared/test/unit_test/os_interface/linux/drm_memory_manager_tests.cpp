@@ -1056,13 +1056,6 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, whenPeekInternalHandleIsCalledThenBoIsR
     memoryManager->freeGraphicsMemory(allocation);
 }
 
-HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenAllocationWithoutBufferObjectWhenPeekInternalHandleIsCalledThenErrorIsReturned) {
-    MockDrmAllocation allocation(rootDeviceIndex, AllocationType::unifiedSharedMemory, MemoryPool::system4KBPages);
-    uint64_t handle = 0;
-
-    EXPECT_EQ(-1, allocation.peekInternalHandle(this->memoryManager, handle, nullptr));
-}
-
 HWTEST_TEMPLATED_F(DrmMemoryManagerTest, whenObtainDmaBufFdIsCalledThenBoIsExportedOnEachCallAndInternalHandleIsNotCached) {
     mock->ioctlExpected.gemUserptr = 1;
     mock->ioctlExpected.gemWait = 1;
