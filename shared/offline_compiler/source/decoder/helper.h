@@ -37,7 +37,7 @@ class MessagePrinter : NEO::NonCopyableAndNonMovableClass {
         if (!suppressMessages) {
             ::printf("%s", message);
         }
-        ss << std::string(message);
+        this->ss << message;
     }
 
     template <typename... Args>

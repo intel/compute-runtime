@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include "shared/source/utilities/const_stringref.h"
 #include "shared/source/utilities/stackvec.h"
 
 #include "CL/cl.h"
@@ -30,6 +31,6 @@ void getOpenclCFeaturesList(const HardwareInfo &hwInfo, OpenClCFeaturesContainer
 std::string convertEnabledExtensionsToCompilerInternalOptions(const char *deviceExtensions,
                                                               OpenClCFeaturesContainer &openclCFeatures);
 
-cl_version getOclCExtensionVersion(std::string name, cl_version defaultVer);
+cl_version getOclCExtensionVersion(ConstStringRef name, cl_version defaultVer);
 
 } // namespace NEO

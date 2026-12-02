@@ -173,14 +173,14 @@ std::string convertEnabledExtensionsToCompilerInternalOptions(const char *enable
     return extensionsList;
 }
 
-cl_version getOclCExtensionVersion(std::string name, cl_version defaultVer) {
-    if (name.compare("cl_khr_integer_dot_product") == 0) {
+cl_version getOclCExtensionVersion(ConstStringRef name, cl_version defaultVer) {
+    if (name == "cl_khr_integer_dot_product") {
         return CL_MAKE_VERSION(2u, 0, 0);
-    } else if (name.compare("cl_intel_unified_shared_memory") == 0) {
+    } else if (name == "cl_intel_unified_shared_memory") {
         return CL_MAKE_VERSION(1u, 2u, 0);
-    } else if (name.compare("cl_khr_external_memory") == 0) {
+    } else if (name == "cl_khr_external_memory") {
         return CL_MAKE_VERSION(0, 9u, 1u);
-    } else if (name.compare("cl_khr_command_buffer") == 0) {
+    } else if (name == "cl_khr_command_buffer") {
         return CL_MAKE_VERSION(1u, 0, 0);
     } else {
         return defaultVer;

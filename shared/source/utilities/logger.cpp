@@ -43,7 +43,7 @@ FileLogger<debugLevel>::FileLogger(std::string filename) {
 }
 
 template <DebugFunctionalityLevel debugLevel>
-void FileLogger<debugLevel>::writeToFile(std::string filename, const char *str, size_t length, std::ios_base::openmode mode) {
+void FileLogger<debugLevel>::writeToFile(const std::string &filename, const char *str, size_t length, std::ios_base::openmode mode) {
     std::lock_guard theLock(this->mutex);
     writeDataToFile(filename.c_str(), {str, length}, (mode & std::ios::app) != 0);
 }

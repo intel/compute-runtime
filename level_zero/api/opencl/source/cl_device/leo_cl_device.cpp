@@ -140,8 +140,8 @@ bool ClDevice::isPciBusInfoValid() const {
            deviceInfo.pciBusInfo.pci_device != PhysicalDevicePciBusInfo::invalidValue && deviceInfo.pciBusInfo.pci_function != PhysicalDevicePciBusInfo::invalidValue;
 }
 
-cl_version ClDevice::getExtensionVersion(std::string name) {
-    return getOclCExtensionVersion(std::move(name), CL_MAKE_VERSION(1u, 0, 0));
+cl_version ClDevice::getExtensionVersion(const std::string &name) {
+    return getOclCExtensionVersion(name, CL_MAKE_VERSION(1u, 0, 0));
 }
 
 } // namespace LEO

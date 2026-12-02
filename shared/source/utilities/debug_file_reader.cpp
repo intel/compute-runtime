@@ -70,7 +70,7 @@ int64_t SettingsFileReader::getSetting(const char *settingName, int64_t defaultV
 int64_t SettingsFileReader::getSetting(const char *settingName, int64_t defaultValue) {
     int64_t value = defaultValue;
 
-    std::map<std::string, std::string>::iterator it = settingStringMap.find(std::string(settingName));
+    auto it = settingStringMap.find(settingName);
     if (it != settingStringMap.end()) {
         value = strtoll(it->second.c_str(), nullptr, 0);
     }
@@ -95,7 +95,7 @@ std::string SettingsFileReader::getSetting(const char *settingName, const std::s
 
 std::string SettingsFileReader::getSetting(const char *settingName, const std::string &value) {
     std::string returnValue = value;
-    std::map<std::string, std::string>::iterator it = settingStringMap.find(std::string(settingName));
+    auto it = settingStringMap.find(settingName);
     if (it != settingStringMap.end()) {
         returnValue = it->second;
     }

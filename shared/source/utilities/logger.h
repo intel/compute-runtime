@@ -36,7 +36,7 @@ class FileLogger : NEO::NonCopyableAndNonMovableClass {
         return debugLevel != DebugFunctionalityLevel::none;
     }
 
-    MOCKABLE_VIRTUAL void writeToFile(std::string filename, const char *str, size_t length, std::ios_base::openmode mode);
+    MOCKABLE_VIRTUAL void writeToFile(const std::string &filename, const char *str, size_t length, std::ios_base::openmode mode);
 
     template <typename FT>
     void logLazyEvaluateArgs(bool predicate, FT &&callable) {

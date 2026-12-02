@@ -35,6 +35,6 @@ class SettingsFileReader : public SettingsReader {
   protected:
     void parseStream(std::istream &inputStream);
     const std::string *findSetting(const char *settingName, DebugVarPrefix &type) const;
-    std::map<std::string, std::string> settingStringMap;
+    std::map<std::string, std::string, std::less<>> settingStringMap;
 };
 }; // namespace NEO

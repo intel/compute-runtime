@@ -184,7 +184,7 @@ All supported acronyms: %s.
   protected:
     OfflineCompiler();
 
-    int initHardwareInfo(std::string deviceName);
+    int initHardwareInfo(const std::string &deviceName);
     int initHardwareInfoForProductConfig(std::string deviceName);
     int initHardwareInfoForDeprecatedAcronyms(const std::string &deviceName, std::unique_ptr<NEO::CompilerProductHelper> &compilerProductHelper);
     bool isArgumentDeviceId(const std::string &argument) const;

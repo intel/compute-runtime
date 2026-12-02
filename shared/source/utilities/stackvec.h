@@ -42,13 +42,10 @@ class StackVec { // NOLINT(clang-analyzer-optin.performance.Padding)
 
     static constexpr SizeT onStackCaps = onStackCapacity;
 
-    StackVec() {
-        switchToStackMem();
-    }
+    StackVec() {}
 
     template <typename ItType>
     StackVec(ItType beginIt, ItType endIt) {
-        switchToStackMem();
         size_t count = (endIt - beginIt);
         if (count > onStackCapacity) {
             dynamicMem = new std::vector<DataType>(beginIt, endIt);
@@ -63,7 +60,6 @@ class StackVec { // NOLINT(clang-analyzer-optin.performance.Padding)
     }
 
     StackVec(const StackVec &rhs) {
-        switchToStackMem();
         if (onStackCaps < rhs.size()) {
             dynamicMem = new std::vector<DataType>(rhs.begin(), rhs.end());
             return;
@@ -76,12 +72,10 @@ class StackVec { // NOLINT(clang-analyzer-optin.performance.Padding)
 
     explicit StackVec(size_t initialSize)
         : StackVec() {
-        switchToStackMem();
         resize(initialSize);
     }
 
     StackVec(std::initializer_list<DataType> init) {
-        switchToStackMem();
         reserve(init.size());
         for (const auto &obj : init) {
             push_back(obj);
@@ -112,7 +106,6 @@ class StackVec { // NOLINT(clang-analyzer-optin.performance.Padding)
     }
 
     StackVec(StackVec &&rhs) noexcept {
-        onStackMem = reinterpret_cast<DataType *const>(onStackMemRawBytes);
         if (rhs.usesDynamicMem()) {
             this->dynamicMem = rhs.dynamicMem;
             rhs.switchToStackMem();
@@ -351,7 +344,7 @@ class StackVec { // NOLINT(clang-analyzer-optin.performance.Padding)
     }
 
     bool usesDynamicMem() const {
-        return reinterpret_cast<uintptr_t>(this->onStackMem) != reinterpret_cast<uintptr_t>(onStackMemRawBytes) && this->dynamicMem;
+        return this->dynamicMem != nullptr;
     }
 
     DataType *data() {
@@ -442,13 +435,10 @@ class StackVec { // NOLINT(clang-analyzer-optin.performance.Padding)
         }
     }
     void switchToStackMem() {
-        onStackMem = reinterpret_cast<DataType *const>(onStackMemRawBytes);
+        this->dynamicMem = nullptr;
     }
 
-    union {
-        std::vector<DataType> *dynamicMem;
-        DataType *onStackMem;
-    };
+    std::vector<DataType> *dynamicMem = nullptr;
 
     alignas(alignof(DataType)) char onStackMemRawBytes[sizeof(DataType[onStackCaps])];
     SizeT onStackSize = 0U;

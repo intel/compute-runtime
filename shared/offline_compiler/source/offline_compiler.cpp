@@ -170,7 +170,7 @@ std::pair<int, std::vector<NameVersionPair>> OfflineCompiler::getExtensions(Cons
     for (const auto &ext : extensions) {
         unsigned int version = 0;
         if (needVersions) {
-            version = NEO::getOclCExtensionVersion(ext.str(), CL_MAKE_VERSION(1u, 0, 0));
+            version = NEO::getOclCExtensionVersion(ext, CL_MAKE_VERSION(1u, 0, 0));
         }
         ret.emplace_back(ext, version);
     }
@@ -1134,7 +1134,7 @@ int OfflineCompiler::initHardwareInfoForProductConfig(std::string deviceName) {
     return OCLOC_SUCCESS;
 }
 
-int OfflineCompiler::initHardwareInfo(std::string deviceName) {
+int OfflineCompiler::initHardwareInfo(const std::string &deviceName) {
     int retVal = OCLOC_INVALID_DEVICE;
     if (deviceName.empty()) {
         return retVal;

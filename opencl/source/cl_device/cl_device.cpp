@@ -271,7 +271,7 @@ const CompilerProductHelper &ClDevice::getCompilerProductHelper() const {
     return device.getCompilerProductHelper();
 }
 
-cl_version ClDevice::getExtensionVersion(std::string name) {
+cl_version ClDevice::getExtensionVersion(const std::string &name) {
     return getOclCExtensionVersion(name, CL_MAKE_VERSION(1u, 0, 0));
 }
 

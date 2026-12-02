@@ -356,7 +356,7 @@ DecodeError readKernelMiscArgumentInfos(const NEO::Yaml::YamlParser &parser, con
 }
 
 void populateKernelMiscInfo(KernelDescriptor &dst, KernelMiscArgInfos &kernelMiscArgInfosVec, std::string &outErrReason, std::string &outWarning) {
-    auto populateIfNotEmpty = [](std::string &src, std::string &dst, ConstStringRef context, std::string &warnings) {
+    auto populateIfNotEmpty = [](std::string &&src, std::string &dst, ConstStringRef context, std::string &warnings) {
         if (false == src.empty()) {
             dst = std::move(src);
         } else {
@@ -367,11 +367,11 @@ void populateKernelMiscInfo(KernelDescriptor &dst, KernelMiscArgInfos &kernelMis
     dst.explicitArgsExtendedMetadata.resize(kernelMiscArgInfosVec.size());
     for (auto &srcMetadata : kernelMiscArgInfosVec) {
         ArgTypeMetadataExtended dstMetadata;
-        populateIfNotEmpty(srcMetadata.argName, dstMetadata.argName, Tags::KernelMiscInfo::ArgsInfo::name, outWarning);
-        populateIfNotEmpty(srcMetadata.accessQualifier, dstMetadata.accessQualifier, Tags::KernelMiscInfo::ArgsInfo::accessQualifier, outWarning);
-        populateIfNotEmpty(srcMetadata.addressQualifier, dstMetadata.addressQualifier, Tags::KernelMiscInfo::ArgsInfo::addressQualifier, outWarning);
-        populateIfNotEmpty(srcMetadata.typeName, dstMetadata.type, Tags::KernelMiscInfo::ArgsInfo::typeName, outWarning);
-        populateIfNotEmpty(srcMetadata.typeQualifiers, dstMetadata.typeQualifiers, Tags::KernelMiscInfo::ArgsInfo::typeQualifiers, outWarning);
+        populateIfNotEmpty(std::move(srcMetadata.argName), dstMetadata.argName, Tags::KernelMiscInfo::ArgsInfo::name, outWarning);
+        populateIfNotEmpty(std::move(srcMetadata.accessQualifier), dstMetadata.accessQualifier, Tags::KernelMiscInfo::ArgsInfo::accessQualifier, outWarning);
+        populateIfNotEmpty(std::move(srcMetadata.addressQualifier), dstMetadata.addressQualifier, Tags::KernelMiscInfo::ArgsInfo::addressQualifier, outWarning);
+        populateIfNotEmpty(std::move(srcMetadata.typeName), dstMetadata.type, Tags::KernelMiscInfo::ArgsInfo::typeName, outWarning);
+        populateIfNotEmpty(std::move(srcMetadata.typeQualifiers), dstMetadata.typeQualifiers, Tags::KernelMiscInfo::ArgsInfo::typeQualifiers, outWarning);
 
         ArgTypeTraits dstTypeTraits = {};
         dstTypeTraits.accessQualifier = KernelArgMetadata::parseAccessQualifier(dstMetadata.accessQualifier);

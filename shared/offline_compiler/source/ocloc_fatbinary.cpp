@@ -531,7 +531,7 @@ int getDeviceArgValueIdx(const std::vector<std::string> &args) {
     return -1;
 }
 
-int buildFatBinaryForTarget(int retVal, const std::vector<std::string> &argsCopy, std::string pointerSize, Ar::ArEncoder &fatbinary,
+int buildFatBinaryForTarget(int retVal, const std::vector<std::string> &argsCopy, const std::string &pointerSize, Ar::ArEncoder &fatbinary,
                             OfflineCompiler *pCompiler, OclocArgHelper *argHelper, const std::string &product) {
     auto &prodHelper = *argHelper->productConfigHelper;
 
@@ -578,7 +578,7 @@ int buildFatBinaryForTarget(int retVal, const std::vector<std::string> &argsCopy
     return retVal;
 }
 
-int buildFatBinaryForFormerTarget(int retVal, const std::vector<std::string> &argsCopy, std::string pointerSize, Ar::ArEncoder &fatbinary,
+int buildFatBinaryForFormerTarget(int retVal, const std::vector<std::string> &argsCopy, const std::string &pointerSize, Ar::ArEncoder &fatbinary,
                                   OclocArgHelper *argHelper, const std::string &product) {
     auto &formerProdHelper = *argHelper->formerProductConfigHelper;
     uint32_t numOutputs = 0u;
@@ -770,7 +770,7 @@ int buildFatBinary(const std::vector<std::string> &args, OclocArgHelper *argHelp
     return 0;
 }
 
-int appendGenericIr(Ar::ArEncoder &fatbinary, const std::string &inputFile, OclocArgHelper *argHelper, std::string options) {
+int appendGenericIr(Ar::ArEncoder &fatbinary, const std::string &inputFile, OclocArgHelper *argHelper, const std::string &options) {
     std::size_t fileSize = 0;
     std::unique_ptr<char[]> fileContents = argHelper->loadDataFromFile(inputFile, fileSize);
     if (fileSize == 0) {
