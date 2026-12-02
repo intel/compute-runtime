@@ -2053,6 +2053,7 @@ int Drm::createDrmVirtualMemory(uint32_t &drmVmId) {
             vmBind.sharedSystemUsmEnabled = true;
             vmBind.sharedSystemUsmBind = true;
             vmBind.patIndex = rootDeviceEnvironment.getProductHelper().getSharedSystemPatIndex();
+            UNRECOVERABLE_IF(vmBind.patIndex == CommonConstants::unsupportedPatIndex);
             VmBindExtUserFenceT vmBindExtUserFence{};
             ioctlHelper->fillVmBindExtUserFence(vmBindExtUserFence,
                                                 castToUint64(ioctlHelper->getPagingFenceAddress(0, nullptr)),

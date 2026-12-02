@@ -89,6 +89,7 @@ enum PostBlitMode : int32_t {
 
 namespace CommonConstants {
 inline constexpr uint64_t unsupportedPatIndex = std::numeric_limits<uint64_t>::max();
+inline constexpr uint64_t unvalidatedPatIndex = 0; // generic best-guess for SharedSystemPatIndex, used only when EnableSharedSystemUsmSupport=1 forces enablement on a product without a validated index.
 inline constexpr uint32_t unspecifiedDeviceIndex = std::numeric_limits<uint32_t>::max();
 inline constexpr uint32_t invalidStepping = std::numeric_limits<uint32_t>::max();
 inline constexpr uint32_t invalidRevisionID = std::numeric_limits<uint16_t>::max();

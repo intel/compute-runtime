@@ -2936,6 +2936,7 @@ TEST_F(IoctlHelperXeTest, whenCallingVmUnbindAndSharedSystemAddressRangeExceeded
 
 TEST_F(IoctlHelperXeTest, whenCallingVmUnbindAndSharedSystemUsmEnabledThenTwoBindOps) {
     DebugManagerStateRestore restorer;
+    debugManager.flags.EnableSharedSystemUsmSupport.set(1);
     auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
     auto drm = DrmMockXe::create(*executionEnvironment->rootDeviceEnvironments[0]);
     auto xeIoctlHelper = static_cast<MockIoctlHelperXe *>(drm->getIoctlHelper());
@@ -2981,6 +2982,8 @@ TEST_F(IoctlHelperXeTest, whenCallingVmUnbindAndSharedSystemUsmEnabledThenTwoBin
 }
 
 TEST_F(IoctlHelperXeTest, givenSharedSystemUsmAndNoGmmWhenCreatingVirtualMemoryThenCpuAddressMirrorUsesSharedSystemPatIndex) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.EnableSharedSystemUsmSupport.set(1);
     auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
     auto &rootDeviceEnvironment = *executionEnvironment->rootDeviceEnvironments[0];
     auto mockProductHelper = std::make_unique<MockProductHelper>();
@@ -3002,6 +3005,25 @@ TEST_F(IoctlHelperXeTest, givenSharedSystemUsmAndNoGmmWhenCreatingVirtualMemoryT
     EXPECT_EQ(rootDeviceEnvironment.getProductHelper().getSharedSystemPatIndex(), drm->vmBindInputs[0].bind.pat_index);
     EXPECT_TRUE(drm->isSharedSystemAllocEnabled());
     EXPECT_EQ(nullptr, rootDeviceEnvironment.getGmmHelper());
+}
+
+TEST_F(IoctlHelperXeTest, givenSharedSystemUsmAndNoGmmWhenCreatingVirtualMemoryThenAbortOccursForUnsupportedPatIndex) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.EnableSharedSystemUsmSupport.set(-1);
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    auto &rootDeviceEnvironment = *executionEnvironment->rootDeviceEnvironments[0];
+    auto mockProductHelper = std::make_unique<MockProductHelper>();
+    mockProductHelper->isL3FlushAfterPostSyncSupportedResult = true;
+    rootDeviceEnvironment.productHelper = std::move(mockProductHelper);
+
+    auto drm = DrmMockXe::create(rootDeviceEnvironment);
+    drm->setSharedSystemAllocEnable(true);
+    drm->setSharedSystemAllocAddressRange(MemoryConstants::pageSize);
+    rootDeviceEnvironment.gmmHelper.reset();
+    ASSERT_EQ(nullptr, rootDeviceEnvironment.getGmmHelper());
+
+    uint32_t vmId = 0;
+    EXPECT_THROW(drm->createDrmVirtualMemory(vmId), std::exception);
 }
 
 TEST_F(IoctlHelperXeTest, whenCallingVmUnbindAndSharedSystemUsmEnabledWithNonZeroOffsetThenCpuAddrMirrorMapOpHasNoBackingObject) {

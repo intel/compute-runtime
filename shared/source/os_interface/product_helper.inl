@@ -841,7 +841,10 @@ uint64_t ProductHelperHw<gfxProduct>::getPatIndex(CacheRegion cacheRegion, Cache
 
 template <PRODUCT_FAMILY gfxProduct>
 uint64_t ProductHelperHw<gfxProduct>::getSharedSystemPatIndex() const {
-    return 0;
+    if (debugManager.flags.EnableSharedSystemUsmSupport.get() == 1) {
+        return CommonConstants::unvalidatedPatIndex;
+    }
+    return CommonConstants::unsupportedPatIndex;
 }
 
 template <PRODUCT_FAMILY gfxProduct>
