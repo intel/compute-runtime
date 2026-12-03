@@ -74,6 +74,7 @@ std::string CompilerProductHelper::getDeviceExtensions(const HardwareInfo &hwInf
                              "cl_khr_int64_base_atomics "
                              "cl_khr_int64_extended_atomics "
                              "cl_khr_integer_dot_product "
+                             "cl_khr_kernel_clock "
                              "cl_intel_spirv_subgroups "
                              "cl_khr_spirv_linkonce_odr "
                              "cl_khr_spirv_no_integer_wrap_decoration "

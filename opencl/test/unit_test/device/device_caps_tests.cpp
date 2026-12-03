@@ -110,6 +110,9 @@ struct DeviceGetCapsTest : public ::testing::Test {
         }
         EXPECT_STREQ("__opencl_c_integer_dot_product_input_4x8bit", (++openclCFeatureIterator)->name);
         EXPECT_STREQ("__opencl_c_integer_dot_product_input_4x8bit_packed", (++openclCFeatureIterator)->name);
+        EXPECT_STREQ("__opencl_c_kernel_clock_scope_device", (++openclCFeatureIterator)->name);
+        EXPECT_STREQ("__opencl_c_kernel_clock_scope_work_group", (++openclCFeatureIterator)->name);
+        EXPECT_STREQ("__opencl_c_kernel_clock_scope_sub_group", (++openclCFeatureIterator)->name);
 
         uint32_t fp16AtomicCapabilities = hwInfo.caps.kernelFp16AtomicCapabilities;
         uint32_t bFloat16AtomicCapabilities = hwInfo.caps.kernelBFloat16AtomicCapabilities;
