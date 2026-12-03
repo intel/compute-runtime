@@ -398,24 +398,6 @@ bool runBufferInteropTest(ze_context_handle_t context, ze_driver_handle_t driver
     return outputValidationSuccessful;
 }
 
-bool verifyImageDevice(ze_context_handle_t context, ze_image_handle_t image, cl_device_id clDevice) {
-    ze_device_handle_t clContextDevice = nullptr;
-    clGetDeviceInfo(clDevice, CL_DEVICE_L0_HANDLE_INTEL, sizeof(clContextDevice), &clContextDevice, nullptr);
-
-    ze_intel_image_allocation_device_exp_properties_t deviceProperties{ZE_INTEL_STRUCTURE_TYPE_IMAGE_ALLOCATION_DEVICE_EXP_PROPERTIES};
-    ze_image_allocation_ext_properties_t allocProperties{ZE_STRUCTURE_TYPE_IMAGE_ALLOCATION_EXT_PROPERTIES};
-    allocProperties.pNext = &deviceProperties;
-    auto result = zeImageGetAllocPropertiesExt(context, image, &allocProperties);
-
-    if (result == ZE_RESULT_SUCCESS && clContextDevice != nullptr && deviceProperties.hDevice == clContextDevice) {
-        printf("CL L0 IMAGE DEVICE QUERY CORRECT\n");
-        return true;
-    }
-    printf("CL L0 IMAGE DEVICE QUERY ERROR\n");
-    std::cout << "result: " << result << ", image device: " << deviceProperties.hDevice << ", CL context device: " << clContextDevice << "\n";
-    return false;
-}
-
 bool runImageInteropTest(ze_context_handle_t context, ze_driver_handle_t driverHandle, ze_device_handle_t device,
                          cl_device_id clDevice, cl_context clContext,
                          ze_command_list_handle_t cmdList, cl_command_queue clCmdQL0) {
@@ -456,8 +438,6 @@ bool runImageInteropTest(ze_context_handle_t context, ze_driver_handle_t driverH
         std::cout << "size: " << imageHandleSize << "\n";
         outputValidationSuccessful = false;
     }
-
-    outputValidationSuccessful &= verifyImageDevice(context, l0ImgA, clDevice);
 
     void *notAnImageHandle = nullptr;
     if (clGetMemObjectInfo(imgA, CL_MEM_L0_HANDLE_INTEL, sizeof(void *), &notAnImageHandle, nullptr) != CL_SUCCESS) {

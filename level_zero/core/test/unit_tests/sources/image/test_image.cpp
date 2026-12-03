@@ -47,19 +47,6 @@ namespace ult {
 
 using ImageCreate = Test<DeviceFixture>;
 using ImageView = Test<DeviceFixture>;
-using ImageAllocationDeviceQuery = Test<SingleRootMultiSubDeviceFixture>;
-
-ze_image_desc_t createUint32Image2dDesc() {
-    ze_image_desc_t imageDesc{ZE_STRUCTURE_TYPE_IMAGE_DESC};
-    imageDesc.type = ZE_IMAGE_TYPE_2D;
-    imageDesc.format = {ZE_IMAGE_FORMAT_LAYOUT_32, ZE_IMAGE_FORMAT_TYPE_UINT,
-                        ZE_IMAGE_FORMAT_SWIZZLE_R, ZE_IMAGE_FORMAT_SWIZZLE_G,
-                        ZE_IMAGE_FORMAT_SWIZZLE_B, ZE_IMAGE_FORMAT_SWIZZLE_A};
-    imageDesc.width = 4;
-    imageDesc.height = 4;
-    imageDesc.depth = 1;
-    return imageDesc;
-}
 
 struct ImageUsmPoolTest : ::testing::TestWithParam<int>, public DeviceFixture {
     void SetUp() override {
@@ -1077,43 +1064,6 @@ HWTEST_F(ImageCreate, givenBindlessModeDisabledAndNoBindlessHeapsHelperWhenImage
 
     auto implicitArgsSurfaceState = &imageHW->getImplicitArgsSurfaceState();
     EXPECT_EQ(nullptr, reinterpret_cast<void *>(implicitArgsSurfaceState->getSurfaceBaseAddress()));
-}
-
-HWTEST2_F(ImageAllocationDeviceQuery, givenImagesCreatedOnRootDeviceAndSubDeviceWhenQueryingImageAllocationDeviceThenCreationDeviceIsReturned, ImageSupport) {
-    const auto imageDesc = createUint32Image2dDesc();
-
-    uint32_t subDeviceCount = 2;
-    ze_device_handle_t subDeviceHandles[2] = {};
-    ASSERT_EQ(ZE_RESULT_SUCCESS, device->getSubDevices(&subDeviceCount, subDeviceHandles));
-    ASSERT_EQ(2u, subDeviceCount);
-
-    for (auto creationDevice : {device, Device::fromHandle(subDeviceHandles[1])}) {
-        L0::Image *image = nullptr;
-        ASSERT_EQ(ZE_RESULT_SUCCESS, Image::create(creationDevice, &imageDesc, &image));
-
-        ze_intel_image_allocation_device_exp_properties_t deviceProperties{ZE_INTEL_STRUCTURE_TYPE_IMAGE_ALLOCATION_DEVICE_EXP_PROPERTIES};
-        ze_image_allocation_ext_properties_t allocProperties{ZE_STRUCTURE_TYPE_IMAGE_ALLOCATION_EXT_PROPERTIES, &deviceProperties};
-
-        EXPECT_EQ(ZE_RESULT_SUCCESS, context->getImageAllocProperties(image, &allocProperties));
-        EXPECT_EQ(creationDevice->toHandle(), deviceProperties.hDevice);
-
-        image->destroy();
-    }
-}
-
-HWTEST2_F(ImageCreate, givenImageAllocationDevicePropertiesChainedBeforeUnsupportedStructureWhenQueryingThenChainedStructureIsValidated, ImageSupport) {
-    const auto imageDesc = createUint32Image2dDesc();
-
-    L0::Image *image = nullptr;
-    ASSERT_EQ(ZE_RESULT_SUCCESS, Image::create(device, &imageDesc, &image));
-
-    ze_base_properties_t unsupportedProperties{ZE_STRUCTURE_TYPE_FLOAT_ATOMIC_EXT_PROPERTIES};
-    ze_intel_image_allocation_device_exp_properties_t deviceProperties{ZE_INTEL_STRUCTURE_TYPE_IMAGE_ALLOCATION_DEVICE_EXP_PROPERTIES, &unsupportedProperties};
-    ze_image_allocation_ext_properties_t allocProperties{ZE_STRUCTURE_TYPE_IMAGE_ALLOCATION_EXT_PROPERTIES, &deviceProperties};
-
-    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ENUMERATION, context->getImageAllocProperties(image, &allocProperties));
-
-    image->destroy();
 }
 
 HWTEST_F(ImageView, givenPlanarImageWhenCreateImageViewThenProperPlaneIsCreated) {

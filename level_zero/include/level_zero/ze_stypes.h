@@ -43,7 +43,6 @@ using zet_structure_type_ext_t = uint32_t;
 #define ZE_STRUCTURE_TYPE_RECORD_REPLAY_GRAPH_EXP_DUMP_DESC static_cast<ze_structure_type_ext_t>(0x00030031)
 #endif // ZE_RECORD_REPLAY_GRAPH_EXP_NAME
 #define ZEX_STRUCTURE_TYPE_MEMORY_FREE_CALLBACK_EXT_DESC static_cast<ze_structure_type_ext_t>(0x00030030)
-#define ZE_INTEL_STRUCTURE_TYPE_IMAGE_ALLOCATION_DEVICE_EXP_PROPERTIES static_cast<ze_structure_type_ext_t>(0x00030047)
 
 #if ZE_API_VERSION_CURRENT_M <= ZE_MAKE_VERSION(1, 19)
 #define ZE_STRUCTURE_TYPE_COMMAND_VISIT_EXT_DESC static_cast<ze_structure_type_t>(0x00020059)
