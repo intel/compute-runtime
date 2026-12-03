@@ -1499,6 +1499,10 @@ bool CommandListCoreFamilyImmediate<gfxCoreFamily>::tryAppendStagingImageTransfe
         tmpRegion = getRegionFromImageDesc(image->getImageDesc());
         pRegion = &tmpRegion;
     }
+    if (isRegionOutsideBufferImage(*pRegion, image->getImageInfo())) {
+        result = ZE_RESULT_ERROR_INVALID_ARGUMENT;
+        return true;
+    }
 
     uint32_t resolvedRowPitch = rowPitch;
     uint64_t resolvedSlicePitch = slicePitch;

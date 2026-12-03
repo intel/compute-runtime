@@ -3504,6 +3504,7 @@ HWTEST2_F(CommandListAppend, givenCopyCommandListWhenCopyFromMemoryToImage1dBuff
     auto imageHW = std::make_unique<WhiteBox<::L0::ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
     imageHW->initialize(device, &zeDesc);
     imageHW->imgInfo.imgDesc.imageType = NEO::ImageType::image1DBuffer;
+    imageHW->imgInfo.imgDesc.imageWidth = 4;
 
     ze_image_region_t dstRegion = {0, 0, 0, 4, 1, 1};
     cmdList.appendImageCopyFromMemory(imageHW->toHandle(), srcPtr, &dstRegion, nullptr, 0, nullptr, copyParams);
@@ -3522,6 +3523,7 @@ HWTEST2_F(CommandListAppend, givenCopyCommandListWhenCopyFromImage1dBufferToMemo
     auto imageHW = std::make_unique<WhiteBox<::L0::ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
     imageHW->initialize(device, &zeDesc);
     imageHW->imgInfo.imgDesc.imageType = NEO::ImageType::image1DBuffer;
+    imageHW->imgInfo.imgDesc.imageWidth = 4;
 
     ze_image_region_t srcRegion = {0, 0, 0, 4, 1, 1};
     cmdList.appendImageCopyToMemory(dstPtr, imageHW->toHandle(), &srcRegion, nullptr, 0, nullptr, copyParams);
@@ -3542,12 +3544,71 @@ HWTEST2_F(CommandListAppend, givenCopyCommandListWhenCopyBetweenImage1dBuffersTh
     imageHWDst->initialize(device, &zeDesc);
     imageHWSrc->imgInfo.imgDesc.imageType = NEO::ImageType::image1DBuffer;
     imageHWDst->imgInfo.imgDesc.imageType = NEO::ImageType::image1DBuffer;
+    imageHWSrc->imgInfo.imgDesc.imageWidth = 4;
+    imageHWDst->imgInfo.imgDesc.imageWidth = 4;
 
     ze_image_region_t srcRegion = {0, 0, 0, 4, 1, 1};
     ze_image_region_t dstRegion = {0, 0, 0, 4, 1, 1};
     cmdList.appendImageCopyRegion(imageHWDst->toHandle(), imageHWSrc->toHandle(), &dstRegion, &srcRegion, nullptr, 0, nullptr, copyParams);
     EXPECT_GT(cmdList.appendCopyImageBlitCalledTimes, 0u);
     EXPECT_TRUE(cmdList.appendCopyImageBlitIsImageFromBuffer);
+}
+
+HWTEST2_F(CommandListAppendImage1dBuffer, givenRegionOutsideBufferImageOnUserMemoryWhenCopyingMemoryThenInvalidArgumentReturnedAndNothingIsCopied, ImageSupport) {
+    MockCommandListHw<FamilyType::gfxCoreFamily> cmdList;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, cmdList.initialize(device, NEO::EngineGroupType::renderCompute, 0u));
+    cmdList.returnBaseAllocationStruct = true;
+    auto image = createImage<FamilyType>(ZE_IMAGE_TYPE_BUFFER);
+
+    void *memory = nullptr;
+    ze_host_mem_alloc_desc_t hostDesc = {};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocHostMem(&hostDesc, imageWidth * bytesPerPixel, MemoryConstants::cacheLineSize, &memory));
+    usmAllocations.push_back(memory);
+
+    for (const ze_image_region_t region : {ze_image_region_t{imageWidth - 24, 0, 0, 100, 1, 1},
+                                           ze_image_region_t{imageWidth, 0, 0, 1, 1, 1},
+                                           ze_image_region_t{0, 1, 0, 1, 1, 1},
+                                           ze_image_region_t{0, 0, 1, 1, 1, 1},
+                                           ze_image_region_t{0, 0, 0, 1, 2, 1},
+                                           ze_image_region_t{0, 0, 0, 1, 1, 2}}) {
+        EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, cmdList.appendImageCopyFromMemory(image->toHandle(), memory, &region, nullptr, 0, nullptr, copyParams))
+            << region.originX << " " << region.originY << " " << region.originZ << " " << region.width << " " << region.height << " " << region.depth;
+        EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, cmdList.appendImageCopyToMemory(memory, image->toHandle(), &region, nullptr, 0, nullptr, copyParams))
+            << region.originX << " " << region.originY << " " << region.originZ << " " << region.width << " " << region.height << " " << region.depth;
+    }
+    EXPECT_EQ(0u, cmdList.appendMemoryCopyKernelWithGACalledTimes);
+
+    const ze_image_region_t lastTexels = {imageWidth - 16, 0, 0, 16, 1, 1};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList.appendImageCopyFromMemory(image->toHandle(), memory, &lastTexels, nullptr, 0, nullptr, copyParams));
+    ASSERT_EQ(1u, cmdList.appendMemoryCopyKernelWithGACalls.size());
+    EXPECT_EQ(lastTexels.width * bytesPerPixel, cmdList.appendMemoryCopyKernelWithGACalls[0].size);
+}
+
+HWTEST2_F(CommandListAppendImage1dBuffer, givenRegionOutsideBufferImageOnUserMemoryWhenCopyingBetweenImagesThenInvalidArgumentReturnedAndNothingIsCopied, ImageSupport) {
+    MockCommandListHw<FamilyType::gfxCoreFamily> cmdList;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, cmdList.initialize(device, NEO::EngineGroupType::copy, 0u));
+    auto bufferImage = createImage<FamilyType>(ZE_IMAGE_TYPE_BUFFER);
+    auto regularImage = createImage<FamilyType>(ZE_IMAGE_TYPE_1D);
+
+    const ze_image_region_t regularImageRegion = {0, 0, 0, 16, 1, 1};
+    for (const ze_image_region_t bufferImageRegion : {ze_image_region_t{imageWidth - 8, 0, 0, 16, 1, 1},
+                                                      ze_image_region_t{imageWidth, 0, 0, 16, 1, 1},
+                                                      ze_image_region_t{0, 1, 0, 16, 1, 1},
+                                                      ze_image_region_t{0, 0, 1, 16, 1, 1},
+                                                      ze_image_region_t{0, 0, 0, 16, 2, 1},
+                                                      ze_image_region_t{0, 0, 0, 16, 1, 2}}) {
+        const ze_image_region_t matchingRegularImageRegion = {0, 0, 0, bufferImageRegion.width, bufferImageRegion.height, bufferImageRegion.depth};
+        EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, cmdList.appendImageCopyRegion(regularImage->toHandle(), bufferImage->toHandle(), &matchingRegularImageRegion, &bufferImageRegion, nullptr, 0, nullptr, copyParams))
+            << bufferImageRegion.originX << " " << bufferImageRegion.originY << " " << bufferImageRegion.originZ << " " << bufferImageRegion.height << " " << bufferImageRegion.depth;
+        EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, cmdList.appendImageCopyRegion(bufferImage->toHandle(), regularImage->toHandle(), &bufferImageRegion, &matchingRegularImageRegion, nullptr, 0, nullptr, copyParams))
+            << bufferImageRegion.originX << " " << bufferImageRegion.originY << " " << bufferImageRegion.originZ << " " << bufferImageRegion.height << " " << bufferImageRegion.depth;
+    }
+    EXPECT_EQ(0u, cmdList.appendCopyImageBlitCalledTimes);
+
+    const ze_image_region_t lastTexels = {imageWidth - 16, 0, 0, 16, 1, 1};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList.appendImageCopyRegion(regularImage->toHandle(), bufferImage->toHandle(), &regularImageRegion, &lastTexels, nullptr, 0, nullptr, copyParams));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList.appendImageCopyRegion(bufferImage->toHandle(), regularImage->toHandle(), &lastTexels, &regularImageRegion, nullptr, 0, nullptr, copyParams));
+    EXPECT_EQ(2u, cmdList.appendCopyImageBlitCalledTimes);
 }
 
 HWTEST2_F(CommandListAppend, givenCopyCommandListWhenCopyBetweenImage1dBufferAndImage1dThenOffsetsAndSizesOfBothImagesAreInBytes, ImageSupport) {

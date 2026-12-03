@@ -3007,6 +3007,34 @@ HWTEST2_F(StagingImageBuffersFixture, givenStagingCopiesNotAllowedWhenAppendImag
     EXPECT_EQ(0u, cmdList.appendStagingImageTransferCalledCount);
 }
 
+HWTEST2_F(StagingImageBuffersFixture, givenBufferImageOnUserMemoryAndRegionWithRowsBeyondImageWhenAppendImageCopyFromAndToMemoryWithNonUsmPtrThenInvalidArgumentReturnedWithoutStaging, ImageStagingSupport) {
+    MockCommandListImmediateHw<FamilyType::gfxCoreFamily> cmdList;
+    cmdList.cmdQImmediate = queue.get();
+    cmdList.initialize(device, NEO::EngineGroupType::compute, 0u);
+
+    ze_image_pitched_exp_desc_t pitchedDesc = {ZE_STRUCTURE_TYPE_PITCHED_IMAGE_EXP_DESC};
+    pitchedDesc.ptr = usmDevice;
+    ze_image_desc_t imgDesc = {};
+    imgDesc.stype = ZE_STRUCTURE_TYPE_IMAGE_DESC;
+    imgDesc.pNext = &pitchedDesc;
+    imgDesc.type = ZE_IMAGE_TYPE_BUFFER;
+    imgDesc.format.layout = ZE_IMAGE_FORMAT_LAYOUT_32;
+    imgDesc.format.type = ZE_IMAGE_FORMAT_TYPE_UINT;
+    imgDesc.width = size;
+    auto imageHw = std::make_unique<WhiteBox<::L0::ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, imageHw->initialize(device, &imgDesc));
+
+    const ze_image_region_t region = {0, 0, 0, static_cast<uint32_t>(imgDesc.width / sizeof(uint32_t)), 2, 1};
+    auto hostBufStorage = allocateAlignedMemory(size, MemoryConstants::cacheLineSize);
+    auto hostBuf = hostBufStorage.get();
+    const auto cmdStreamUsed = cmdList.getCmdContainer().getCommandStream()->getUsed();
+
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, cmdList.appendImageCopyFromMemory(imageHw->toHandle(), hostBuf, &region, nullptr, 0, nullptr, copyParams));
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, cmdList.appendImageCopyToMemory(hostBuf, imageHw->toHandle(), &region, nullptr, 0, nullptr, copyParams));
+    EXPECT_EQ(0u, cmdList.appendStagingImageTransferCalledCount);
+    EXPECT_EQ(cmdStreamUsed, cmdList.getCmdContainer().getCommandStream()->getUsed());
+}
+
 HWTEST2_F(StagingImageBuffersFixture, givenAppendImageCopyFromMemoryExtWithNonUsmPtrThenStagingUsed, ImageStagingSupport) {
     MockCommandListImmediateHw<FamilyType::gfxCoreFamily> cmdList;
     cmdList.cmdQImmediate = queue.get();

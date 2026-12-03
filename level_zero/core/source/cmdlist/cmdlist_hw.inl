@@ -1120,6 +1120,13 @@ static ze_image_region_t getRegionFromImageDesc(ze_image_desc_t imgDesc) {
     return region;
 }
 
+// Buffer image copies are plain memory copies, so a region outside the image is not clamped by the hardware.
+static bool isRegionOutsideBufferImage(const ze_image_region_t &region, const NEO::ImageInfo &imgInfo) {
+    return imgInfo.imgDesc.imageType == NEO::ImageType::image1DBuffer &&
+           (static_cast<uint64_t>(region.originX) + region.width > imgInfo.imgDesc.imageWidth ||
+            region.originY != 0 || region.originZ != 0 || region.height > 1 || region.depth > 1);
+}
+
 template <GFXCORE_FAMILY gfxCoreFamily>
 ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendImageCopyFromMemoryExt(ze_image_handle_t hDstImage, const void *srcPtr, const ze_image_region_t *pDstRegion, uint32_t srcRowPitch, uint32_t srcSlicePitch,
                                                                                ze_event_handle_t hEvent, uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents, CmdListMemoryCopyParams &memoryCopyParams) {
@@ -1156,6 +1163,9 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendImageCopyFromMemoryExt(z
     if (pDstRegion == nullptr) {
         tmpRegion = getRegionFromImageDesc(image->getImageDesc());
         pDstRegion = &tmpRegion;
+    }
+    if (isRegionOutsideBufferImage(*pDstRegion, imgInfo)) {
+        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
     uint64_t srcSlicePitchCalculated = srcSlicePitch;
@@ -1386,6 +1396,9 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendImageCopyToMemoryExt(voi
     if (pSrcRegion == nullptr) {
         tmpRegion = getRegionFromImageDesc(image->getImageDesc());
         pSrcRegion = &tmpRegion;
+    }
+    if (isRegionOutsideBufferImage(*pSrcRegion, imgInfo)) {
+        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
     uint64_t destSlicePitchCalculated = destSlicePitch;
@@ -1622,6 +1635,11 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendImageCopyRegion(ze_image
     if (srcRegion.width != dstRegion.width ||
         srcRegion.height != dstRegion.height ||
         srcRegion.depth != dstRegion.depth) {
+        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+    }
+
+    if (isRegionOutsideBufferImage(srcRegion, srcImage->getImageInfo()) ||
+        isRegionOutsideBufferImage(dstRegion, dstImage->getImageInfo())) {
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
