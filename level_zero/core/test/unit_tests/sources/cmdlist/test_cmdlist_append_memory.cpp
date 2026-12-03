@@ -3602,5 +3602,47 @@ HWTEST_F(RemoteReadDeniedCopyTest, givenBcsSplitEnabledWhenSourceIsRemoteReadDen
     cmdList->bcsSplitMode = BcsSplitParams::BcsSplitMode::disabled;
 }
 
+HWTEST2_F(StagingImageBuffersFixture, givenImageCopyOffloadDisallowedAndPreferredDualStreamCopyOffloadWhenAppendImageCopyToMemoryWithStagingThenStagingWaitsOnComputeCsr, ImageStagingSupport) {
+    debugManager.flags.EnableBlitterForEnqueueOperations.set(1);
+
+    auto copyOffloadCsr = device->getNEODevice()->getInternalEngine().commandStreamReceiver;
+    ASSERT_NE(queue->getCsr(), copyOffloadCsr);
+    ze_command_queue_desc_t queueDesc = {};
+    auto copyOffloadQueue = std::make_unique<Mock<CommandQueue>>(device, copyOffloadCsr, &queueDesc);
+
+    MockCommandListImmediateHw<FamilyType::gfxCoreFamily> cmdList;
+    cmdList.cmdQImmediate = queue.get();
+    cmdList.initialize(device, NEO::EngineGroupType::compute, 0u);
+    cmdList.cmdQImmediateCopyOffload[DualStreamCopyOffload::copyOffloadReadIndex] = copyOffloadQueue.get();
+    cmdList.copyOffloadMode = CopyOffloadModes::dualStream;
+    cmdList.setImageCopyOffloadAllowed(false);
+
+    auto computeUltCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(queue->getCsr());
+    auto copyOffloadUltCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(copyOffloadCsr);
+    computeUltCsr->captureWaitForTaskCountWithKmdNotifyInputParams = true;
+    copyOffloadUltCsr->captureWaitForTaskCountWithKmdNotifyInputParams = true;
+
+    ze_image_desc_t imgDesc = {};
+    imgDesc.stype = ZE_STRUCTURE_TYPE_IMAGE_DESC;
+    imgDesc.type = ZE_IMAGE_TYPE_2D;
+    imgDesc.format.layout = ZE_IMAGE_FORMAT_LAYOUT_8_8_8_8;
+    imgDesc.format.type = ZE_IMAGE_FORMAT_TYPE_UINT;
+    imgDesc.width = 8;
+    imgDesc.height = 4;
+    imgDesc.depth = 1;
+    auto imageHw = std::make_unique<WhiteBox<::L0::ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, imageHw->initialize(device, &imgDesc));
+
+    auto hostBufStorage = allocateAlignedMemory(size, MemoryConstants::cacheLineSize);
+    auto hostBuf = hostBufStorage.get();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, cmdList.appendImageCopyToMemory(hostBuf, imageHw->toHandle(), nullptr, nullptr, 0, nullptr, copyParams));
+    EXPECT_EQ(1u, cmdList.appendStagingImageTransferCalledCount);
+    EXPECT_FALSE(copyParams.copyOffloadAllowed);
+    EXPECT_FALSE(computeUltCsr->waitForTaskCountWithKmdNotifyInputParams.empty());
+    EXPECT_TRUE(copyOffloadUltCsr->waitForTaskCountWithKmdNotifyInputParams.empty());
+
+    cmdList.cmdQImmediateCopyOffload[DualStreamCopyOffload::copyOffloadReadIndex] = nullptr;
+}
+
 } // namespace ult
 } // namespace L0

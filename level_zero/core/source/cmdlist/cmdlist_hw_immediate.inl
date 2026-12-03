@@ -2830,7 +2830,8 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendStagingImageTra
 
     // Must match decision made by chunk copy, so that staging buffers are tracked on the same CSR as chunks are flushed to
     bool imageToBuffer = isRead || imgInfo.imgDesc.imageType == NEO::ImageType::image1DBuffer;
-    memoryCopyParams.copyOffloadAllowed = this->isCopyOffloadAllowed(nullptr, image->getAllocation(), false, imageToBuffer, imgInfo.imgDesc.numMipLevels) &&
+    memoryCopyParams.copyOffloadAllowed = this->imageCopyOffloadAllowed &&
+                                          this->isCopyOffloadAllowed(nullptr, image->getAllocation(), false, imageToBuffer, imgInfo.imgDesc.numMipLevels) &&
                                           this->isCopyOffloadForFillOrStagingPreferred(imageToBuffer);
 
     size_t globalOrigin[3] = {pRegion->originX, pRegion->originY, pRegion->originZ};
