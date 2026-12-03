@@ -347,6 +347,31 @@ int MockNlApi::genlHandleMsg(struct nl_msg *msg, void *arg) {
                 }
             }
         }
+    } else if (queryRetiredPages) {
+        // One message per retired page, like the kernel dump
+        for (uint32_t page = 0; page < mockRetiredPagesCount; page++) {
+            for (auto i = 0; i < _IAF_ATTR_COUNT; i++) {
+                info.attrs[i] = nullptr;
+            }
+            next = addAttrib(info, next, DRM_RAS_A_RETIRED_PAGE_ATTRS_ADDRESS, 0x100000000ULL + page * 0x1000ULL);
+            next = addAttrib(info, next, DRM_RAS_A_RETIRED_PAGE_ATTRS_SIZE, 0x1000);
+            next = addAttrib(info, next, DRM_RAS_A_RETIRED_PAGE_ATTRS_STATUS, (page == 0) ? DRM_RAS_RETIRED_PAGE_STATUS_RETIRED : DRM_RAS_RETIRED_PAGE_STATUS_PENDING);
+            for (int i = 0; i < pOps->o_ncmds; i++) {
+                if (pOps->o_cmds[i].c_id == DRM_RAS_CMD_GET_RETIRED_PAGES) {
+                    (pOps->o_cmds[i].c_msg_parser)(reinterpret_cast<struct nl_cache_ops *>(this), &pOps->o_cmds[i], &info, arg);
+                }
+            }
+        }
+        succeeded = true;
+    } else if (getRetiredPagesInfo) {
+        addAttrib(info, next, DRM_RAS_A_RETIRED_PAGE_ATTRS_MAX_PAGES, mockRetiredPagesMax);
+        for (int i = 0; i < pOps->o_ncmds; i++) {
+            if (pOps->o_cmds[i].c_id == DRM_RAS_CMD_GET_RETIRED_PAGES_INFO) {
+                if (0 == (pOps->o_cmds[i].c_msg_parser)(reinterpret_cast<struct nl_cache_ops *>(this), &pOps->o_cmds[i], &info, arg)) {
+                    succeeded = true;
+                }
+            }
+        }
     } else if (clearErrorCounter) {
         // CLEAR_ERROR_COUNTER is ACK-only, no data parser needed
         // Just mark as succeeded so the test continues
@@ -477,6 +502,11 @@ int MockNlApi::nlRecvmsgsDefault(struct nl_sock *sock) {
         // For data commands, call the VALID callback
         else if (myValidCallback != nullptr) {
             callbackResult = myValidCallback(msg, myArgP);
+        }
+
+        // A dump ends with NLMSG_DONE
+        if (queryRetiredPages && myFinishCallback != nullptr) {
+            myFinishCallback(msg, myArgP);
         }
 
         nlmsgFree(msg);
@@ -740,6 +770,8 @@ int MockNlApi::nlSocketModifyCb(struct nl_sock *sock, enum nl_cb_type type, enum
         myValidCallback = cb;
     } else if (type == NL_CB_ACK) {
         myAckCallback = cb;
+    } else if (type == NL_CB_FINISH) {
+        myFinishCallback = cb;
     }
     myArgP = arg;
     if (!mockNlSocketModifyCbReturnValue.empty()) {

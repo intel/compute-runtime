@@ -43,6 +43,11 @@ class MockDrmNlApi : public L0::Sysman::DrmNlApi {
     bool returnEmptyErrorList = false;
     bool returnAllErrorList = false;
     std::vector<DrmRasNode> mockListNodesReturnData;
+    ze_result_t getRetiredPagesReturnStatus = ZE_RESULT_SUCCESS;
+    ze_result_t getRetiredPagesInfoReturnStatus = ZE_RESULT_SUCCESS;
+    bool useMockRetiredPages = false;
+    std::vector<DrmRetiredPage> mockRetiredPages;
+    uint64_t mockRetiredPagesMax = 0;
 
     ze_result_t getErrorsList(const uint32_t &nodeId, std::vector<DrmErrorCounter> &errorList) override {
         if (getErrorsListReturnStatus != ZE_RESULT_SUCCESS) {
@@ -136,6 +141,28 @@ class MockDrmNlApi : public L0::Sysman::DrmNlApi {
         if (setErrorThresholdReturnStatus != ZE_RESULT_SUCCESS) {
             return setErrorThresholdReturnStatus;
         }
+        return ZE_RESULT_SUCCESS;
+    }
+
+    ze_result_t getRetiredPages(const uint32_t &nodeId, std::vector<DrmRetiredPage> &pageList) override {
+        if (!useMockRetiredPages) {
+            return DrmNlApi::getRetiredPages(nodeId, pageList);
+        }
+        if (getRetiredPagesReturnStatus != ZE_RESULT_SUCCESS) {
+            return getRetiredPagesReturnStatus;
+        }
+        pageList = mockRetiredPages;
+        return ZE_RESULT_SUCCESS;
+    }
+
+    ze_result_t getRetiredPagesInfo(const uint32_t &nodeId, uint64_t &maxPages) override {
+        if (!useMockRetiredPages) {
+            return DrmNlApi::getRetiredPagesInfo(nodeId, maxPages);
+        }
+        if (getRetiredPagesInfoReturnStatus != ZE_RESULT_SUCCESS) {
+            return getRetiredPagesInfoReturnStatus;
+        }
+        maxPages = mockRetiredPagesMax;
         return ZE_RESULT_SUCCESS;
     }
 

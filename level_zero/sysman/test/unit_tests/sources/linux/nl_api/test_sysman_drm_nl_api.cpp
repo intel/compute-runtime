@@ -112,6 +112,16 @@ class SysmanDrmNlApiFixture : public ::testing::Test {
         return pNlApi;
     }
 
+    std::unique_ptr<MockNlApi> setupMockNlApiForRetiredPagesOperation(bool getInfo = false) {
+        auto pNlApi = setupInitConnectionSuccess();
+        pNlApi->mockGenlmsgPutReturnValue.push_back(pNlApi.get());
+        pNlApi->mockNlSendAutoReturnValue.push_back(1);
+        pNlApi->mockNlRecvmsgsDefaultReturnValue.push_back(0);
+        pNlApi->queryRetiredPages = !getInfo;
+        pNlApi->getRetiredPagesInfo = getInfo;
+        return pNlApi;
+    }
+
     std::unique_ptr<MockNlApi> setupMockNlApiForGetThresholdOperation() {
         auto pNlApi = setupInitConnectionSuccess();
         pNlApi->mockGenlmsgPutReturnValue.push_back(pNlApi.get());
@@ -1604,6 +1614,77 @@ TEST_F(SysmanDrmNlApiFixture, GivenSuccessfulInitConnectionWhenCleanupConnection
     EXPECT_EQ(-1, drmNlApi->eventGroupId);
     EXPECT_FALSE(drmNlApi->eventSubscribed);
     EXPECT_FALSE(drmNlApi->isDrmRasFamilyRegistered);
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWhenCallingGetRetiredPagesThenPagesAreReturned) {
+    drmNlApi->pNlApi = setupMockNlApiForRetiredPagesOperation();
+    std::vector<DrmRetiredPage> pageList = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->getRetiredPages(2, pageList));
+    ASSERT_EQ(2u, pageList.size());
+    EXPECT_EQ(0x100000000ULL, pageList[0].address);
+    EXPECT_EQ(0x1000u, pageList[0].size);
+    EXPECT_EQ(static_cast<uint32_t>(DRM_RAS_RETIRED_PAGE_STATUS_RETIRED), pageList[0].status);
+    EXPECT_EQ(0x100001000ULL, pageList[1].address);
+    EXPECT_EQ(0x1000u, pageList[1].size);
+    EXPECT_EQ(static_cast<uint32_t>(DRM_RAS_RETIRED_PAGE_STATUS_PENDING), pageList[1].status);
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndNoRetiredPagesWhenCallingGetRetiredPagesThenEmptyListIsReturned) {
+    auto pNlApi = setupMockNlApiForRetiredPagesOperation();
+    pNlApi->mockRetiredPagesCount = 0u;
+    drmNlApi->pNlApi = std::move(pNlApi);
+    std::vector<DrmRetiredPage> pageList = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->getRetiredPages(2, pageList));
+    EXPECT_TRUE(pageList.empty());
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWhenCallingGetRetiredPagesInfoThenMaxPagesIsReturned) {
+    drmNlApi->pNlApi = setupMockNlApiForRetiredPagesOperation(true);
+    uint64_t maxPages = 0;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->getRetiredPagesInfo(2, maxPages));
+    EXPECT_EQ(64u, maxPages);
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndLoadEntryPointsFailsWhenCallingGetRetiredPagesThenErrorIsReturned) {
+    auto pNlApi = std::make_unique<MockNlApi>();
+    pNlApi->mockLoadEntryPointsReturnValue.push_back(false);
+    drmNlApi->pNlApi = std::move(pNlApi);
+    std::vector<DrmRetiredPage> pageList = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_DEPENDENCY_UNAVAILABLE, drmNlApi->getRetiredPages(2, pageList));
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndAllocMsgFailsWhenCallingGetRetiredPagesInfoThenErrorIsReturned) {
+    auto pNlApi = setupInitConnectionSuccess();
+    pNlApi->mockNlmsgAllocReturnValue.push_back(nullptr);
+    drmNlApi->pNlApi = std::move(pNlApi);
+    uint64_t maxPages = 0;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->getRetiredPagesInfo(2, maxPages));
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndNlRecvmsgsDefaultFailsWithPermissionErrorWhenCallingGetRetiredPagesThenErrorIsReturned) {
+    auto pNlApi = setupInitConnectionSuccess();
+    pNlApi->mockGenlmsgPutReturnValue.push_back(pNlApi.get());
+    pNlApi->mockNlSendAutoReturnValue.push_back(1);
+    pNlApi->mockNlRecvmsgsDefaultReturnValue.push_back(-NLE_PERM);
+    drmNlApi->pNlApi = std::move(pNlApi);
+    std::vector<DrmRetiredPage> pageList = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS, drmNlApi->getRetiredPages(2, pageList));
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndNlSocketModifyCbFailsForHandleFinishWhenCallingInitConnectionThenErrorIsReturned) {
+    auto pNlApi = std::make_unique<MockNlApi>();
+    pNlApi->mockLoadEntryPointsReturnValue.push_back(true);
+    pNlApi->mockNlSocketAllocReturnValue.push_back(&nlSock);
+    pNlApi->mockGenlConnectReturnValue.push_back(0);
+    pNlApi->mockGenlRegisterFamilyReturnValue.push_back(0);
+    pNlApi->isMockGenlRegisterFamilyRepeatedCall.push_back(false);
+    pNlApi->mockGenlOpsResolveReturnValue.push_back(0);
+    pNlApi->mockGenCtrlResolveReturnValue.push_back(1);
+    pNlApi->mockNlSocketModifyCbReturnValue.push_back(0);
+    pNlApi->mockNlSocketModifyCbReturnValue.push_back(0);
+    pNlApi->mockNlSocketModifyCbReturnValue.push_back(-1);
+    drmNlApi->pNlApi = std::move(pNlApi);
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->initConnection());
 }
 
 } // namespace ult
