@@ -123,7 +123,7 @@ SubmissionStatus DrmCommandStreamReceiver<GfxFamily>::flush(BatchBuffer &batchBu
         return submissionStatus;
     }
 
-    if (this->vmBindAvailable) {
+    if (this->vmBindAvailable && !batchBuffer.commandBufferAllocation->isAlwaysResident(this->osContext->getContextId())) {
         allocationsForResidency.push_back(batchBuffer.commandBufferAllocation);
     }
 

@@ -34,8 +34,12 @@ class DrmMemoryOperationsHandlerBind : public DrmMemoryOperationsHandler {
     MemoryOperationsStatus makeResidentAsync(OsContext *osContext, GraphicsAllocation *gfxAllocation) override;
     MemoryOperationsStatus waitForAsyncResidency(OsContext *osContext, GraphicsAllocation *gfxAllocation) override;
 
+    void setKeepDriverAllocationsResidentByDefault(bool keepResident);
+
   protected:
     const EngineControlContainer &getEnginesForResidency(Device *device) const;
     int evictImpl(OsContext *osContext, GraphicsAllocation &gfxAllocation, DeviceBitfield deviceBitfield) override;
+
+    bool keepDriverAllocationsResident = true;
 };
 } // namespace NEO

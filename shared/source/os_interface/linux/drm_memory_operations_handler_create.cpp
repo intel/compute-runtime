@@ -19,7 +19,10 @@ std::unique_ptr<DrmMemoryOperationsHandler> DrmMemoryOperationsHandler::create(D
 
     if (useVmBind) {
         if (withAubDump) {
-            return std::make_unique<DrmMemoryOperationsHandlerWithAubDump<DrmMemoryOperationsHandlerBind>>(*rootDeviceEnv, rootDeviceIndex);
+            auto handler = std::make_unique<DrmMemoryOperationsHandlerWithAubDump<DrmMemoryOperationsHandlerBind>>(*rootDeviceEnv, rootDeviceIndex);
+            // the AUB dump CSR writes memory only for allocations in the residency list of each submission
+            handler->setKeepDriverAllocationsResidentByDefault(false);
+            return handler;
         } else {
             return std::make_unique<DrmMemoryOperationsHandlerBind>(drm.getRootDeviceEnvironment(), rootDeviceIndex);
         }

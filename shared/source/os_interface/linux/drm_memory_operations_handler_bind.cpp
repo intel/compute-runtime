@@ -25,8 +25,23 @@
 
 namespace NEO {
 
+namespace {
+void markAlwaysResident(GraphicsAllocation &allocation, uint32_t contextId) {
+    allocation.updateResidencyTaskCount(GraphicsAllocation::objectAlwaysResident, contextId);
+    if (auto parentAllocation = allocation.getParentAllocation()) {
+        parentAllocation->updateResidencyTaskCount(GraphicsAllocation::objectAlwaysResident, contextId);
+    }
+}
+} // namespace
+
 DrmMemoryOperationsHandlerBind::DrmMemoryOperationsHandlerBind(const RootDeviceEnvironment &rootDeviceEnvironment, uint32_t rootDeviceIndex)
-    : DrmMemoryOperationsHandler(rootDeviceEnvironment, rootDeviceIndex) {};
+    : DrmMemoryOperationsHandler(rootDeviceEnvironment, rootDeviceIndex) {
+    setKeepDriverAllocationsResidentByDefault(true);
+};
+
+void DrmMemoryOperationsHandlerBind::setKeepDriverAllocationsResidentByDefault(bool keepResident) {
+    this->keepDriverAllocationsResident = debugManager.flags.KeepDriverAllocationsResident.getIfNotDefault(keepResident);
+}
 
 DrmMemoryOperationsHandlerBind::~DrmMemoryOperationsHandlerBind() = default;
 
@@ -159,10 +174,16 @@ MemoryOperationsStatus DrmMemoryOperationsHandlerBind::makeResidentWithinOsConte
                 }
             }
             if (!evictable) {
-                drmAllocation->updateResidencyTaskCount(GraphicsAllocation::objectAlwaysResident, osContext->getContextId());
-                if (auto parentAllocation = drmAllocation->getParentAllocation()) {
-                    parentAllocation->updateResidencyTaskCount(GraphicsAllocation::objectAlwaysResident, osContext->getContextId());
-                }
+                markAlwaysResident(*drmAllocation, osContext->getContextId());
+            }
+        }
+    }
+
+    if (evictable && this->keepDriverAllocationsResident) {
+        auto memoryManager = this->rootDeviceEnvironment.executionEnvironment.memoryManager.get();
+        for (auto gfxAllocation : gfxAllocations) {
+            if (!memoryManager->isExternalAllocation(gfxAllocation->getAllocationType())) {
+                markAlwaysResident(*gfxAllocation, osContext->getContextId());
             }
         }
     }
