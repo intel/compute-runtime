@@ -29,6 +29,12 @@
 #include "level_zero/core/test/unit_tests/mocks/mock_kernel.h"
 #include "level_zero/driver_experimental/zex_api.h"
 
+#include <chrono>
+
+namespace NEO {
+extern unsigned int testCaseMaxTimeInMs;
+} // namespace NEO
+
 namespace L0 {
 namespace ult {
 using CopyOffloadInOrderTests = CopyOffloadInOrderFixture;
@@ -392,13 +398,20 @@ HWTEST2_F(CopyOffloadInOrderTests, givenDualStreamCopyOffloadWhenHostSynchronize
     copyCsr->waitForCompletionWithTimeoutTaskCountCalled.store(0u);
     auto initialFlushedTaskCountMainCsr = mainCsr->peekLatestFlushedTaskCount();
 
-    EXPECT_EQ(ZE_RESULT_SUCCESS, immCmdList->hostSynchronize(0, false));
+    const std::chrono::nanoseconds timeout = 2 * std::chrono::milliseconds(NEO::testCaseMaxTimeInMs);
+    const auto timeoutNs = static_cast<uint64_t>(timeout.count());
+    const auto timeoutUs = static_cast<int64_t>(timeoutNs / 1000u);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, immCmdList->hostSynchronize(timeoutNs, false));
 
     EXPECT_EQ(1u, mainCsr->waitForCompletionWithTimeoutTaskCountCalled.load());
     EXPECT_EQ(1u, copyCsr->waitForCompletionWithTimeoutTaskCountCalled.load());
 
     EXPECT_EQ(10u, mainCsr->latestWaitForCompletionWithTimeoutTaskCount.load());
     EXPECT_EQ(20u, copyCsr->latestWaitForCompletionWithTimeoutTaskCount.load());
+
+    EXPECT_EQ(timeoutUs, copyCsr->latestWaitForCompletionWithTimeoutWaitParams.waitTimeout);
+    EXPECT_LT(0, mainCsr->latestWaitForCompletionWithTimeoutWaitParams.waitTimeout);
+    EXPECT_GE(timeoutUs, mainCsr->latestWaitForCompletionWithTimeoutWaitParams.waitTimeout);
 
     EXPECT_EQ(initialFlushedTaskCountMainCsr + 1, mainCsr->peekLatestFlushedTaskCount());
 }
