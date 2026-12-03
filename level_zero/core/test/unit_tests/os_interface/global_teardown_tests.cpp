@@ -11,8 +11,12 @@
 #include "shared/source/memory_manager/memory_manager.h"
 #include "shared/source/os_interface/os_library.h"
 #include "shared/source/page_fault_manager/cpu_page_fault_manager.h"
+#include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/variable_backup.h"
+#include "shared/test/common/libult/ult_command_stream_receiver.h"
+#include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/mocks/mock_os_library.h"
+#include "shared/test/common/test_macros/hw_test.h"
 #include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/api/opencl/source/platform/leo_platform.h"
@@ -20,6 +24,8 @@
 #include "level_zero/core/source/driver/driver.h"
 #include "level_zero/core/source/driver/driver_handle.h"
 #include "level_zero/core/source/global_teardown.h"
+#include "level_zero/core/test/unit_tests/fixtures/device_fixture.h"
+#include "level_zero/core/test/unit_tests/fixtures/device_fixture_extended.h"
 #include "level_zero/ddi/ze_ddi_tables.h"
 #include "level_zero/sysman/source/driver/sysman_driver_handle_imp.h"
 
@@ -254,6 +260,86 @@ TEST_F(GlobalTearDownTests, givenGlobalDriverDispatchWhenTerminationThenPageFaul
     removePageFaultManagerAtTermination();
     EXPECT_EQ(tempDriver->getMemoryManager()->getPageFaultManager(), nullptr);
     globalDriverTeardown();
+}
+
+TEST_F(GlobalTearDownTests, givenNoGlobalDriverHandlesWhenStoppingDirectSubmissionAtTerminationThenNoCrash) {
+    EXPECT_EQ(nullptr, globalDriverHandles);
+    EXPECT_NO_THROW(stopDirectSubmissionAtTermination());
+}
+
+using GlobalTearDownDeviceTests = Test<DeviceFixture>;
+
+HWTEST_F(GlobalTearDownDeviceTests, givenGlobalDriverHandlesWhenStoppingDirectSubmissionAtTerminationThenEachDeviceStopsDirectSubmissionWithoutWaiting) {
+    std::vector<_ze_driver_handle_t *> driverHandles{nullptr, driverHandle->toHandle()};
+    VariableBackup<decltype(globalDriverHandles)> globalDriverHandlesBackup{&globalDriverHandles, &driverHandles};
+
+    auto &csr = neoDevice->getUltCommandStreamReceiver<FamilyType>();
+    csr.callBaseStopDirectSubmission = false;
+    csr.stopDirectSubmissionCalledBlocking = true;
+    csr.stopDirectSubmissionCalledNeedsLock = true;
+
+    stopDirectSubmissionAtTermination();
+    EXPECT_TRUE(csr.stopDirectSubmissionCalled);
+    EXPECT_FALSE(csr.stopDirectSubmissionCalledBlocking);
+    EXPECT_FALSE(csr.stopDirectSubmissionCalledNeedsLock);
+}
+
+struct GlobalTearDownContextGroupFixture : public DeviceFixture {
+    void setUp() {
+        debugManager.flags.ContextGroupSize.set(8);
+        DeviceFixture::setUp();
+    }
+
+    DebugManagerStateRestore restorer;
+};
+
+using GlobalTearDownContextGroupTests = Test<GlobalTearDownContextGroupFixture>;
+
+HWTEST_F(GlobalTearDownContextGroupTests, givenSecondaryCsrsWhenStoppingDirectSubmissionWithoutWaitThenSecondaryCsrsStopDirectSubmissionWithoutWaiting) {
+    auto &secondaryCsrs = neoDevice->getSecondaryCsrs();
+    for (auto &secondaryCsr : secondaryCsrs) {
+        auto csr = static_cast<UltCommandStreamReceiver<FamilyType> *>(secondaryCsr.get());
+        csr->callBaseStopDirectSubmission = false;
+        csr->stopDirectSubmissionCalledBlocking = true;
+        csr->stopDirectSubmissionCalledNeedsLock = true;
+    }
+
+    stopDirectSubmissionWithoutWait(*neoDevice);
+
+    for (auto &secondaryCsr : secondaryCsrs) {
+        auto csr = static_cast<UltCommandStreamReceiver<FamilyType> *>(secondaryCsr.get());
+        EXPECT_TRUE(csr->stopDirectSubmissionCalled);
+        EXPECT_FALSE(csr->stopDirectSubmissionCalledBlocking);
+        EXPECT_FALSE(csr->stopDirectSubmissionCalledNeedsLock);
+    }
+}
+
+using GlobalTearDownMultiSubDeviceTests = Test<MultiSubDeviceFixture<true, -1, -1>>;
+
+HWTEST_F(GlobalTearDownMultiSubDeviceTests, givenSubDevicesWhenStoppingDirectSubmissionAtTerminationThenSubDeviceEnginesStopDirectSubmissionWithoutWaiting) {
+    std::vector<_ze_driver_handle_t *> driverHandles{driverHandle->toHandle()};
+    VariableBackup<decltype(globalDriverHandles)> globalDriverHandlesBackup{&globalDriverHandles, &driverHandles};
+
+    auto subDeviceCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(subDevice->getDefaultEngine().commandStreamReceiver);
+    subDeviceCsr->callBaseStopDirectSubmission = false;
+    subDeviceCsr->stopDirectSubmissionCalledBlocking = true;
+    subDeviceCsr->stopDirectSubmissionCalledNeedsLock = true;
+
+    stopDirectSubmissionAtTermination();
+    EXPECT_TRUE(subDeviceCsr->stopDirectSubmissionCalled);
+    EXPECT_FALSE(subDeviceCsr->stopDirectSubmissionCalledBlocking);
+    EXPECT_FALSE(subDeviceCsr->stopDirectSubmissionCalledNeedsLock);
+}
+HWTEST_F(GlobalTearDownMultiSubDeviceTests, givenMissingSubDeviceWhenStoppingDirectSubmissionAtTerminationThenRemainingSubDevicesStopDirectSubmission) {
+    std::vector<_ze_driver_handle_t *> driverHandles{driverHandle->toHandle()};
+    VariableBackup<decltype(globalDriverHandles)> globalDriverHandlesBackup{&globalDriverHandles, &driverHandles};
+    VariableBackup<NEO::SubDevice *> missingSubDeviceBackup{&neoDevice->subdevices[1], nullptr};
+
+    auto subDeviceCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(subDevice->getDefaultEngine().commandStreamReceiver);
+    subDeviceCsr->callBaseStopDirectSubmission = false;
+
+    stopDirectSubmissionAtTermination();
+    EXPECT_TRUE(subDeviceCsr->stopDirectSubmissionCalled);
 }
 } // namespace ult
 } // namespace L0

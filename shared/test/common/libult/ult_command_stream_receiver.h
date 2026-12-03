@@ -653,6 +653,7 @@ class UltCommandStreamReceiver : public CommandStreamReceiverHw<GfxFamily> {
     void stopDirectSubmission(bool blocking, bool needsLock) override {
         stopDirectSubmissionCalled = true;
         stopDirectSubmissionCalledBlocking = blocking;
+        stopDirectSubmissionCalledNeedsLock = needsLock;
         if (initialOsContext) {
             BaseClass::setupContext(*initialOsContext);
         }
@@ -895,6 +896,7 @@ class UltCommandStreamReceiver : public CommandStreamReceiverHw<GfxFamily> {
     bool isKmdWaitOnTaskCountAllowedValue = false;
     bool stopDirectSubmissionCalled = false;
     bool stopDirectSubmissionCalledBlocking = false;
+    bool stopDirectSubmissionCalledNeedsLock = false;
     bool submitExternalSemaphoreWaitsReturnValue = true;
     uint32_t submitExternalSemaphoreWaitsCalled = 0;
     std::vector<ExternalSemaphoreOperation> submittedExternalSemaphoreWaits;

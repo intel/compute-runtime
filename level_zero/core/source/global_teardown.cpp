@@ -7,12 +7,16 @@
 
 #include "level_zero/core/source/global_teardown.h"
 
+#include "shared/source/command_stream/command_stream_receiver.h"
+#include "shared/source/device/device.h"
+#include "shared/source/device/sub_device.h"
 #include "shared/source/memory_manager/memory_manager.h"
 #include "shared/source/os_interface/os_library.h"
 #include "shared/source/os_interface/sys_calls_common.h"
 
 #include "level_zero/api/opencl/source/platform/leo_platform.h"
 #include "level_zero/api/opencl/source/sharings/leo_sharing_factory.h"
+#include "level_zero/core/source/device/device.h"
 #include "level_zero/core/source/driver/driver.h"
 #include "level_zero/core/source/driver/driver_handle.h"
 #include "level_zero/ddi/ze_ddi_tables.h"
@@ -45,6 +49,35 @@ void removePageFaultManagerAtTermination() {
         }
     }
 }
+
+void stopDirectSubmissionWithoutWait(NEO::Device &device) {
+    for (auto &engine : device.getAllEngines()) {
+        engine.commandStreamReceiver->stopDirectSubmission(false, false);
+    }
+    for (auto &secondaryCsr : device.getSecondaryCsrs()) {
+        secondaryCsr->stopDirectSubmission(false, false);
+    }
+}
+
+void stopDirectSubmissionAtTermination() {
+    if (globalDriverHandles) {
+        for (auto &globalDriverHandle : *globalDriverHandles) {
+            auto globalDriver = DriverHandle::fromHandle(globalDriverHandle);
+            if (globalDriver != nullptr) {
+                for (auto device : globalDriver->devices) {
+                    auto neoDevice = device->getNEODevice();
+                    stopDirectSubmissionWithoutWait(*neoDevice);
+                    for (auto subDevice : neoDevice->getSubDevices()) {
+                        if (subDevice != nullptr) {
+                            stopDirectSubmissionWithoutWait(*subDevice);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 void globalDriverTeardown() {
     if (NEO::LEO::platformsImpl) {
         delete NEO::LEO::platformsImpl;
