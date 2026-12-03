@@ -48,6 +48,10 @@ bool ApiSpecificConfig::isHostUsmPoolingEnabled() {
     return true;
 }
 
+bool ApiSpecificConfig::isDeferredDeleterEnabled() {
+    return true;
+}
+
 ApiSpecificConfig::ApiType ApiSpecificConfig::getApiType() {
     return ApiSpecificConfig::OCL;
 }

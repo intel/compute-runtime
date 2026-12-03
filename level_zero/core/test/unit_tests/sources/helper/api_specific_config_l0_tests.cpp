@@ -8,6 +8,7 @@
 #include "shared/source/command_container/implicit_scaling.h"
 #include "shared/source/helpers/api_specific_config.h"
 #include "shared/source/helpers/compiler_product_helper.h"
+#include "shared/source/helpers/deferred_deleter_helper.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/mocks/mock_ail_configuration.h"
@@ -56,6 +57,11 @@ TEST(ApiSpecificConfigL0Tests, WhenGettingPrefixesThenL0PrefixesAreReturned) {
 TEST(ApiSpecificConfigL0Tests, WhenCheckingIfHostDeviceAllocationCacheIsEnabledThenReturnTrue) {
     EXPECT_TRUE(ApiSpecificConfig::isHostAllocationCacheEnabled());
     EXPECT_TRUE(ApiSpecificConfig::isDeviceAllocationCacheEnabled());
+}
+
+TEST(ApiSpecificConfigL0Tests, givenDefaultDebugFlagWhenCheckingIfDeferredDeleterIsEnabledThenReturnFalse) {
+    EXPECT_FALSE(ApiSpecificConfig::isDeferredDeleterEnabled());
+    EXPECT_FALSE(isDeferredDeleterEnabled());
 }
 
 TEST(ApiSpecificConfigL0Tests, WhenCheckingIfUsmAllocPoolingIsEnabledThenReturnCorrectValue) {
