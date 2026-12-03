@@ -5613,6 +5613,36 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenDrmManagerWithLocalMemoryWhenLockR
     EXPECT_EQ(nullptr, bo.peekLockedAddress());
 }
 
+HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenBufferObjectWithoutLockedAddressWhenUnlockBufferObjectIsCalledThenMunmapIsNotCalled) {
+    TestedDrmMemoryManager memoryManager(false, false, false, *executionEnvironment);
+    BufferObject bo(rootDeviceIndex, mock, 3, 1, 1024, 0);
+    auto munmapCallsBefore = SysCalls::munmapFuncCalled;
+
+    memoryManager.unlockBufferObject(&bo);
+    EXPECT_EQ(munmapCallsBefore, SysCalls::munmapFuncCalled);
+}
+
+HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenLockedBufferObjectWhenUnlockBufferObjectIsCalledThenLockedAddressIsUnmappedAndReset) {
+    static void *unmappedAddress = nullptr;
+    static size_t unmappedSize = 0u;
+    VariableBackup<decltype(SysCalls::sysCallsMunmap)> munmapBackup{&SysCalls::sysCallsMunmap, [](void *addr, size_t size) -> int {
+                                                                        unmappedAddress = addr;
+                                                                        unmappedSize = size;
+                                                                        return 0;
+                                                                    }};
+    TestedDrmMemoryManager memoryManager(false, false, false, *executionEnvironment);
+    BufferObject bo(rootDeviceIndex, mock, 3, 1, 1024, 0);
+    uint8_t lockedMemory[1024];
+    bo.setLockedAddress(lockedMemory);
+    auto munmapCallsBefore = SysCalls::munmapFuncCalled;
+
+    memoryManager.unlockBufferObject(&bo);
+    EXPECT_EQ(munmapCallsBefore + 1u, SysCalls::munmapFuncCalled);
+    EXPECT_EQ(lockedMemory, unmappedAddress);
+    EXPECT_EQ(bo.peekSize(), unmappedSize);
+    EXPECT_EQ(nullptr, bo.peekLockedAddress());
+}
+
 HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenDrmMemoryManagerWithoutLocalMemoryWhenCopyMemoryToAllocationThenAllocationIsFilledWithCorrectData) {
     TestedDrmMemoryManager memoryManager(false, false, false, *executionEnvironment);
     mock->ioctlExpected.gemUserptr = 1;

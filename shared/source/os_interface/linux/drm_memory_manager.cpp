@@ -3259,7 +3259,7 @@ bool DrmMemoryManager::memsetAllocationBanks(GraphicsAllocation *graphicsAllocat
 }
 
 void DrmMemoryManager::unlockBufferObject(BufferObject *bo) {
-    if (bo == nullptr) {
+    if (bo == nullptr || bo->peekLockedAddress() == nullptr) {
         return;
     }
 
