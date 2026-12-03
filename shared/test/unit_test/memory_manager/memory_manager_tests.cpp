@@ -6,6 +6,7 @@
  */
 
 #include "shared/source/compiler_interface/external_functions.h"
+#include "shared/source/gmm_helper/gmm_format.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/blit_helper.h"
@@ -2173,7 +2174,7 @@ TEST(OsAgnosticMemoryManager, givenHostPtrAllocationWithDefaultGmmWhenAllocateGr
     imgDesc.imageHeight = 1u;
     imgDesc.imageType = ImageType::image1D;
     SurfaceFormatInfo surfaceFormat = {};
-    surfaceFormat.gmmSurfaceFormat = GMM_FORMAT_R8_UINT_TYPE;
+    surfaceFormat.gmmSurfaceFormat = GmmFormat::r8Uint;
     surfaceFormat.genxSurfaceFormat = SurfaceFormat::GFX3DSTATE_SURFACEFORMAT_R8_UINT;
     surfaceFormat.numChannels = 1u;
     surfaceFormat.perChannelSizeInBytes = sizeof(uint8_t);

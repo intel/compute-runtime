@@ -1,10 +1,12 @@
 /*
- * Copyright (C) 2018-2025 Intel Corporation
+ * Copyright (C) 2018-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
  */
 
+#include "shared/source/gmm_helper/gmm_format.h"
+#include "shared/source/gmm_helper/gmm_format_helper.h"
 #include "shared/test/common/mocks/mock_gmm_resource_info.h"
 
 #include "opencl/source/helpers/surface_formats.h"
@@ -17,7 +19,7 @@ void MockGmmResourceInfo::setSurfaceFormat() {
     auto iterate = [&](ArrayRef<const ClSurfaceFormatInfo> formats) {
         if (!surfaceFormatInfo) {
             for (auto &format : formats) {
-                if (mockResourceCreateParams.Format == format.surfaceFormat.gmmSurfaceFormat) {
+                if (mockResourceCreateParams.Format == toGmmResourceFormat(format.surfaceFormat.gmmSurfaceFormat)) {
                     surfaceFormatInfo = &format.surfaceFormat;
                     break;
                 }
@@ -26,7 +28,7 @@ void MockGmmResourceInfo::setSurfaceFormat() {
     };
 
     if (mockResourceCreateParams.Format == GMM_RESOURCE_FORMAT::GMM_FORMAT_P010 || mockResourceCreateParams.Format == GMM_RESOURCE_FORMAT::GMM_FORMAT_P016) {
-        tempSurface.gmmSurfaceFormat = mockResourceCreateParams.Format;
+        tempSurface.gmmSurfaceFormat = mockResourceCreateParams.Format == GMM_RESOURCE_FORMAT::GMM_FORMAT_P010 ? GmmFormat::p010 : GmmFormat::p016;
         tempSurface.numChannels = 1;
         tempSurface.imageElementSizeInBytes = 16;
         tempSurface.perChannelSizeInBytes = 16;
@@ -35,7 +37,7 @@ void MockGmmResourceInfo::setSurfaceFormat() {
     }
 
     if (mockResourceCreateParams.Format == GMM_RESOURCE_FORMAT::GMM_FORMAT_RGBP) {
-        tempSurface.gmmSurfaceFormat = GMM_RESOURCE_FORMAT::GMM_FORMAT_RGBP;
+        tempSurface.gmmSurfaceFormat = GmmFormat::rgbp;
         tempSurface.numChannels = 1;
         tempSurface.imageElementSizeInBytes = 8;
         tempSurface.perChannelSizeInBytes = 8;

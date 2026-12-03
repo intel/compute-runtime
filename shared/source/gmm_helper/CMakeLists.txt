@@ -15,6 +15,10 @@ set(NEO_CORE_GMM_HELPER
     ${CMAKE_CURRENT_SOURCE_DIR}/gmm_callbacks.h
     ${CMAKE_CURRENT_SOURCE_DIR}/gmm_callbacks_base.inl
     ${CMAKE_CURRENT_SOURCE_DIR}/${DRIVER_MODEL}/gmm_callbacks.inl
+    ${CMAKE_CURRENT_SOURCE_DIR}/gmm_format.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/gmm_format_helper.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/gmm_format_helper.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/gmm_formats.inl
     ${CMAKE_CURRENT_SOURCE_DIR}/gmm_helper.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/gmm_helper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/gmm_interface.h

@@ -10,6 +10,8 @@
 #include "shared/source/execution_environment/root_device_environment.h"
 #include "shared/source/gmm_helper/cache_settings_helper.h"
 #include "shared/source/gmm_helper/client_context/gmm_client_context.h"
+#include "shared/source/gmm_helper/gmm_format.h"
+#include "shared/source/gmm_helper/gmm_format_helper.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/source/gmm_helper/resource_info.h"
 #include "shared/source/helpers/aligned_memory.h"
@@ -170,7 +172,7 @@ void Gmm::setupImageResourceParams(ImageInfo &imgInfo, bool preferCompressed) {
 
     resourceParams->Usage = static_cast<GMM_RESOURCE_USAGE_TYPE_ENUM>(CacheSettingsHelper::getGmmUsageType(AllocationType::image, false, productHelper, hwInfo));
 
-    resourceParams->Format = static_cast<GMM_RESOURCE_FORMAT>(imgInfo.surfaceFormat->gmmSurfaceFormat);
+    resourceParams->Format = toGmmResourceFormat(imgInfo.surfaceFormat->gmmSurfaceFormat);
     resourceParams->Flags.Gpu.Texture = 1;
     resourceParams->BaseWidth64 = imageWidth;
     resourceParams->BaseHeight = imageHeight;
@@ -215,13 +217,12 @@ void Gmm::applyAuxFlagsForImage(ImageInfo &imgInfo, bool preferCompressed) {
     auto &rootDeviceEnvironment = gmmHelper->getRootDeviceEnvironment();
     auto &gfxCoreHelper = rootDeviceEnvironment.getHelper<GfxCoreHelper>();
     auto hardwareInfo = rootDeviceEnvironment.getHardwareInfo();
-    auto gmmResourceFormat = static_cast<GMM_RESOURCE_FORMAT>(imgInfo.surfaceFormat->gmmSurfaceFormat);
     auto *resourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(this->resourceParamsData.data());
 
     if (resourceParams->Flags.Info.MediaCompressed) {
-        compressionFormat = gmmHelper->getClientContext()->getMediaSurfaceStateCompressionFormat(gmmResourceFormat);
+        compressionFormat = gmmHelper->getClientContext()->getMediaSurfaceStateCompressionFormat(resourceParams->Format);
     } else {
-        compressionFormat = gmmHelper->getClientContext()->getSurfaceStateCompressionFormat(gmmResourceFormat);
+        compressionFormat = gmmHelper->getClientContext()->getSurfaceStateCompressionFormat(resourceParams->Format);
     }
 
     bool compressionFormatSupported = false;
@@ -233,15 +234,15 @@ void Gmm::applyAuxFlagsForImage(ImageInfo &imgInfo, bool preferCompressed) {
         compressionFormatSupported = compressionFormat != GMM_E2ECOMP_FORMAT::GMM_E2ECOMP_FORMAT_INVALID;
     }
 
-    const bool isPackedYuv = imgInfo.surfaceFormat->gmmSurfaceFormat == GMM_FORMAT_YUY2 ||
-                             imgInfo.surfaceFormat->gmmSurfaceFormat == GMM_FORMAT_UYVY ||
-                             imgInfo.surfaceFormat->gmmSurfaceFormat == GMM_FORMAT_YVYU ||
-                             imgInfo.surfaceFormat->gmmSurfaceFormat == GMM_FORMAT_VYUY;
+    const bool isPackedYuv = imgInfo.surfaceFormat->gmmSurfaceFormat == GmmFormat::ycrcbNormal ||
+                             imgInfo.surfaceFormat->gmmSurfaceFormat == GmmFormat::ycrcbSwapy ||
+                             imgInfo.surfaceFormat->gmmSurfaceFormat == GmmFormat::ycrcbSwapuv ||
+                             imgInfo.surfaceFormat->gmmSurfaceFormat == GmmFormat::ycrcbSwapuvy;
 
     bool allowCompression = GfxCoreHelper::compressedImagesSupported(*hardwareInfo) &&
                             preferCompressed &&
                             compressionFormatSupported &&
-                            imgInfo.surfaceFormat->gmmSurfaceFormat != GMM_RESOURCE_FORMAT::GMM_FORMAT_NV12 &&
+                            imgInfo.surfaceFormat->gmmSurfaceFormat != GmmFormat::nv12 &&
                             imgInfo.plane == ImagePlane::noPlane &&
                             !isPackedYuv;
 
@@ -305,7 +306,7 @@ void Gmm::queryImageParams(ImageInfo &imgInfo) {
         imgInfo.offset = reqOffsetInfo.Render.Offset;
     }
 
-    if (imgInfo.surfaceFormat->gmmSurfaceFormat == GMM_RESOURCE_FORMAT::GMM_FORMAT_NV12 || imgInfo.surfaceFormat->gmmSurfaceFormat == GMM_RESOURCE_FORMAT::GMM_FORMAT_P010) {
+    if (imgInfo.surfaceFormat->gmmSurfaceFormat == GmmFormat::nv12 || imgInfo.surfaceFormat->gmmSurfaceFormat == GmmFormat::p010) {
         GMM_REQ_OFFSET_INFO reqOffsetInfo = {};
         reqOffsetInfo.ReqLock = 1;
         reqOffsetInfo.Slice = 1;

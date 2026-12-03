@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/source/gmm_helper/gmm_format_helper.h"
 #include "shared/source/helpers/image_plane.h"
 #include "shared/source/os_interface/windows/driver_info_windows.h"
 #include "shared/source/utilities/arrayref.h"
@@ -716,7 +717,7 @@ TYPED_TEST_P(D3DTests, givenPackedFormatWhenLookingForSurfaceFormatThenReturnVal
     EXPECT_GT(SurfaceFormats::packed().size(), 0u);
     uint32_t counter = 0;
     for (auto &format : SurfaceFormats::packed()) {
-        auto surfaceFormat = D3DSharing<TypeParam>::findSurfaceFormatInfo(format.surfaceFormat.gmmSurfaceFormat, CL_MEM_READ_ONLY);
+        auto surfaceFormat = D3DSharing<TypeParam>::findSurfaceFormatInfo(toGmmResourceFormat(format.surfaceFormat.gmmSurfaceFormat), CL_MEM_READ_ONLY);
         ASSERT_NE(nullptr, surfaceFormat);
         counter++;
         EXPECT_EQ(&format, surfaceFormat);
@@ -732,7 +733,7 @@ TYPED_TEST_P(D3DTests, givenReadonlyFormatWhenLookingForSurfaceFormatThenReturnV
             format.oclImageFormat.image_channel_order == CL_BGRA ||
             format.oclImageFormat.image_channel_order == CL_RG ||
             format.oclImageFormat.image_channel_order == CL_R) {
-            auto surfaceFormat = D3DSharing<TypeParam>::findSurfaceFormatInfo(format.surfaceFormat.gmmSurfaceFormat, CL_MEM_READ_ONLY);
+            auto surfaceFormat = D3DSharing<TypeParam>::findSurfaceFormatInfo(toGmmResourceFormat(format.surfaceFormat.gmmSurfaceFormat), CL_MEM_READ_ONLY);
             ASSERT_NE(nullptr, surfaceFormat);
             EXPECT_EQ(&format, surfaceFormat);
         }
@@ -747,7 +748,7 @@ TYPED_TEST_P(D3DTests, givenWriteOnlyFormatWhenLookingForSurfaceFormatThenReturn
             format.oclImageFormat.image_channel_order == CL_BGRA ||
             format.oclImageFormat.image_channel_order == CL_RG ||
             format.oclImageFormat.image_channel_order == CL_R) {
-            auto surfaceFormat = D3DSharing<TypeParam>::findSurfaceFormatInfo(format.surfaceFormat.gmmSurfaceFormat, CL_MEM_WRITE_ONLY);
+            auto surfaceFormat = D3DSharing<TypeParam>::findSurfaceFormatInfo(toGmmResourceFormat(format.surfaceFormat.gmmSurfaceFormat), CL_MEM_WRITE_ONLY);
             ASSERT_NE(nullptr, surfaceFormat);
             EXPECT_EQ(&format, surfaceFormat);
         }
@@ -762,7 +763,7 @@ TYPED_TEST_P(D3DTests, givenReadWriteFormatWhenLookingForSurfaceFormatThenReturn
             format.oclImageFormat.image_channel_order == CL_BGRA ||
             format.oclImageFormat.image_channel_order == CL_RG ||
             format.oclImageFormat.image_channel_order == CL_R) {
-            auto surfaceFormat = D3DSharing<TypeParam>::findSurfaceFormatInfo(format.surfaceFormat.gmmSurfaceFormat, CL_MEM_READ_WRITE);
+            auto surfaceFormat = D3DSharing<TypeParam>::findSurfaceFormatInfo(toGmmResourceFormat(format.surfaceFormat.gmmSurfaceFormat), CL_MEM_READ_WRITE);
             ASSERT_NE(nullptr, surfaceFormat);
             EXPECT_EQ(&format, surfaceFormat);
         }

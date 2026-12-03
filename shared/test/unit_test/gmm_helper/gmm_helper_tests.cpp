@@ -7,6 +7,8 @@
 
 #include "shared/source/gmm_helper/adapter_bdf.h"
 #include "shared/source/gmm_helper/cache_settings_helper.h"
+#include "shared/source/gmm_helper/gmm_format.h"
+#include "shared/source/gmm_helper/gmm_format_helper.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/gfx_core_helper.h"
@@ -290,8 +292,8 @@ TEST_F(GmmHelperTests, givenPlanarFormatsWhenQueryingImageParamsThenUvOffsetIsQu
     imgDesc.imageWidth = 4;
     imgDesc.imageDepth = 1;
 
-    SurfaceFormatInfo surfaceFormatNV12 = {GMM_FORMAT_NV12, GFX3DSTATE_SURFACEFORMAT_PLANAR_420_8, 0, 1, 1, 1};
-    SurfaceFormatInfo surfaceFormatP010 = {GMM_FORMAT_P010, GFX3DSTATE_SURFACEFORMAT_PLANAR_420_8, 0, 1, 2, 2};
+    SurfaceFormatInfo surfaceFormatNV12 = {GmmFormat::nv12, GFX3DSTATE_SURFACEFORMAT_PLANAR_420_8, 0, 1, 1, 1};
+    SurfaceFormatInfo surfaceFormatP010 = {GmmFormat::p010, GFX3DSTATE_SURFACEFORMAT_PLANAR_420_8, 0, 1, 2, 2};
 
     auto imgInfo = MockGmm::initImgInfo(imgDesc, 0, &surfaceFormatNV12);
     imgInfo.yOffsetForUVPlane = 0;
@@ -1482,7 +1484,7 @@ TEST_F(GmmCompressionTests, givenDisabledAndPreferredE2ECWhenApplyingForBuffersT
 
 HWTEST_F(GmmCompressionTests, givenAllValidInputsWhenQueryingThenSetAppropriateFlags) {
     EXPECT_TRUE(localPlatformDevice->capabilityTable.ftrRenderCompressedImages);
-    EXPECT_TRUE(imgInfo.surfaceFormat->gmmSurfaceFormat != GMM_RESOURCE_FORMAT::GMM_FORMAT_NV12);
+    EXPECT_TRUE(imgInfo.surfaceFormat->gmmSurfaceFormat != GmmFormat::nv12);
     EXPECT_TRUE(imgInfo.plane == ImagePlane::noPlane);
 
     auto queryGmm = MockGmm::queryImgParams(getGmmHelper(), imgInfo, true);
@@ -1502,7 +1504,7 @@ HWTEST_F(GmmCompressionTests, givenAllValidInputsWhenQueryingThenSetAppropriateF
 
 TEST_F(GmmCompressionTests, givenAllValidInputsAndNoLocalMemoryRequestWhenQueryingThenRenderCompressionFlagsAreNotSet) {
     EXPECT_TRUE(localPlatformDevice->capabilityTable.ftrRenderCompressedImages);
-    EXPECT_TRUE(imgInfo.surfaceFormat->gmmSurfaceFormat != GMM_RESOURCE_FORMAT::GMM_FORMAT_NV12);
+    EXPECT_TRUE(imgInfo.surfaceFormat->gmmSurfaceFormat != GmmFormat::nv12);
     EXPECT_TRUE(imgInfo.plane == ImagePlane::noPlane);
 
     imgInfo.useLocalMemory = false;
@@ -1992,4 +1994,15 @@ TEST_F(MultiTileGmmTests, whenAllocationIsTileInstancedWithClonningPageTablesThe
     auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm.resourceParamsData.data());
     EXPECT_EQ(1u, gmmResourceParams->MultiTileArch.Enable);
     EXPECT_EQ(0u, gmmResourceParams->MultiTileArch.TileInstanced);
+}
+
+TEST(GmmFormatTest, givenEachGmmFormatWhenTranslatingToGmmResourceFormatThenFormatWithSameNameIsReturned) {
+#define NEO_GMM_FORMAT(neoName, gmmName) \
+    EXPECT_EQ(GMM_FORMAT_##gmmName, toGmmResourceFormat(GmmFormat::neoName));
+#include "shared/source/gmm_helper/gmm_formats.inl"
+#undef NEO_GMM_FORMAT
+}
+
+TEST(GmmFormatTest, givenInvalidGmmFormatWhenTranslatingToGmmResourceFormatThenInvalidFormatIsReturned) {
+    EXPECT_EQ(GMM_FORMAT_INVALID, toGmmResourceFormat(GmmFormat::invalid));
 }

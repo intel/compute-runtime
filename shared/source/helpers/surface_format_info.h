@@ -14,6 +14,7 @@
 #include <cstdio>
 
 namespace NEO {
+enum class GmmFormat : uint32_t;
 enum class ImagePlane;
 
 enum SurfaceFormat : unsigned short {
@@ -195,11 +196,8 @@ enum SurfaceFormat : unsigned short {
     NUM_GFX3DSTATE_SURFACEFORMATS
 };
 
-using GmmResourceFormat = int32_t;
-constexpr GmmResourceFormat gmmFormatR8G8B8A8Unorm = 126;
-
 struct SurfaceFormatInfo {
-    GmmResourceFormat gmmSurfaceFormat;
+    GmmFormat gmmSurfaceFormat;
     SurfaceFormat genxSurfaceFormat;
     uint32_t gmmTileWalk;
     uint32_t numChannels;

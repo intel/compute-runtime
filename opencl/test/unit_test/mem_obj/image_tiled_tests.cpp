@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/source/gmm_helper/gmm_format.h"
 #include "shared/source/gmm_helper/resource_info.h"
 #include "shared/source/helpers/image_plane.h"
 #include "shared/test/common/mocks/mock_device.h"
@@ -112,7 +113,7 @@ TEST_F(CreateTiledImageTest, GivenSharedTiledImageWhenCheckingIsTiledThenTrueRet
         ImageInfo info = {};
         McsSurfaceInfo msi = {};
         ClSurfaceFormatInfo surfaceFormat;
-        surfaceFormat.surfaceFormat.gmmSurfaceFormat = GMM_FORMAT_B8G8R8A8_UNORM;
+        surfaceFormat.surfaceFormat.gmmSurfaceFormat = GmmFormat::b8g8r8a8Unorm;
         info.surfaceFormat = &surfaceFormat.surfaceFormat;
 
         info.imgDesc = Image::convertDescriptor(imageDesc);
@@ -150,7 +151,7 @@ TEST_F(CreateNonTiledImageTest, GivenSharedNonTiledImageWhenCheckingIsTiledThenF
         McsSurfaceInfo msi = {};
         ClSurfaceFormatInfo surfaceFormat;
 
-        surfaceFormat.surfaceFormat.gmmSurfaceFormat = GMM_FORMAT_B8G8R8A8_UNORM;
+        surfaceFormat.surfaceFormat.gmmSurfaceFormat = GmmFormat::b8g8r8a8Unorm;
         info.surfaceFormat = &surfaceFormat.surfaceFormat;
 
         info.imgDesc = Image::convertDescriptor(imageDesc);

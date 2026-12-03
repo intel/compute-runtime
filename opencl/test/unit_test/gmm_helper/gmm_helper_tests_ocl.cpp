@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/source/gmm_helper/gmm_format.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/helpers/image_plane.h"
 #include "shared/source/os_interface/gl_wrapper.h"
@@ -114,7 +115,7 @@ TEST_F(GmmTests, given2DimageFromBufferParametersWhenGmmResourceIsCreatedThenItH
     imgDesc.imageRowPitch = 5312;
     imgDesc.fromParent = true;
 
-    SurfaceFormatInfo surfaceFormat = {GMM_FORMAT_R32G32B32A32_FLOAT_TYPE, (SurfaceFormat)0, 0, 4, 4, 16};
+    SurfaceFormatInfo surfaceFormat = {GmmFormat::r32g32b32a32Float, (SurfaceFormat)0, 0, 4, 4, 16};
 
     auto imgInfo = MockGmm::initImgInfo(imgDesc, 0, &surfaceFormat);
     auto queryGmm = MockGmm::queryImgParams(getGmmHelper(), imgInfo, false);
@@ -352,7 +353,7 @@ struct GmmCompressionTests : public MockExecutionEnvironmentGmmFixtureTest {
 
 TEST_F(GmmCompressionTests, givenNV12FormatWhenQueryingThenDisallow) {
     imgInfo.surfaceFormat = &SurfaceFormats::planarYuv()[0].surfaceFormat;
-    EXPECT_TRUE(imgInfo.surfaceFormat->gmmSurfaceFormat == GMM_RESOURCE_FORMAT::GMM_FORMAT_NV12);
+    EXPECT_TRUE(imgInfo.surfaceFormat->gmmSurfaceFormat == GmmFormat::nv12);
     auto queryGmm = MockGmm::queryImgParams(getGmmHelper(), imgInfo, true);
 
     auto resourceFormat = queryGmm->gmmResourceInfo->getResourceFormat();

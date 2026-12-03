@@ -5,7 +5,7 @@
  *
  */
 
-#include "shared/source/gmm_helper/gmm_lib.h"
+#include "shared/source/gmm_helper/gmm_format.h"
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/test/common/mocks/mock_graphics_allocation.h"
 
@@ -256,12 +256,12 @@ TEST(ImageDepthFormatTest, GivenDepthFormatsWhenGettingSurfaceFormatThenCorrectS
 
     auto surfaceFormatInfo = Image::getSurfaceFormatFromTable(CL_MEM_READ_WRITE, &imgFormat);
     ASSERT_NE(surfaceFormatInfo, nullptr);
-    EXPECT_TRUE(surfaceFormatInfo->surfaceFormat.gmmSurfaceFormat == GMM_FORMAT_R32_FLOAT_TYPE);
+    EXPECT_TRUE(surfaceFormatInfo->surfaceFormat.gmmSurfaceFormat == GmmFormat::r32Float);
 
     imgFormat.image_channel_data_type = CL_UNORM_INT16;
     surfaceFormatInfo = Image::getSurfaceFormatFromTable(CL_MEM_READ_WRITE, &imgFormat);
     ASSERT_NE(surfaceFormatInfo, nullptr);
-    EXPECT_TRUE(surfaceFormatInfo->surfaceFormat.gmmSurfaceFormat == GMM_FORMAT_R16_UNORM_TYPE);
+    EXPECT_TRUE(surfaceFormatInfo->surfaceFormat.gmmSurfaceFormat == GmmFormat::r16Unorm);
 }
 
 TEST(ImageDepthFormatTest, GivenWriteOnlyDepthFormatsWhenGettingSurfaceFormatThenCorrectSurfaceFormatIsReturned) {
@@ -271,12 +271,12 @@ TEST(ImageDepthFormatTest, GivenWriteOnlyDepthFormatsWhenGettingSurfaceFormatThe
 
     auto surfaceFormatInfo = Image::getSurfaceFormatFromTable(CL_MEM_WRITE_ONLY, &imgFormat);
     ASSERT_NE(surfaceFormatInfo, nullptr);
-    EXPECT_TRUE(surfaceFormatInfo->surfaceFormat.gmmSurfaceFormat == GMM_FORMAT_R32_FLOAT_TYPE);
+    EXPECT_TRUE(surfaceFormatInfo->surfaceFormat.gmmSurfaceFormat == GmmFormat::r32Float);
 
     imgFormat.image_channel_data_type = CL_UNORM_INT16;
     surfaceFormatInfo = Image::getSurfaceFormatFromTable(CL_MEM_WRITE_ONLY, &imgFormat);
     ASSERT_NE(surfaceFormatInfo, nullptr);
-    EXPECT_TRUE(surfaceFormatInfo->surfaceFormat.gmmSurfaceFormat == GMM_FORMAT_R16_UNORM_TYPE);
+    EXPECT_TRUE(surfaceFormatInfo->surfaceFormat.gmmSurfaceFormat == GmmFormat::r16Unorm);
 }
 
 TEST(ImageDepthFormatTest, GivenDepthStencilFormatsWhenGettingSurfaceFormatThenCorrectSurfaceFormatIsReturned) {
@@ -286,13 +286,13 @@ TEST(ImageDepthFormatTest, GivenDepthStencilFormatsWhenGettingSurfaceFormatThenC
 
     auto surfaceFormatInfo = Image::getSurfaceFormatFromTable(CL_MEM_READ_ONLY, &imgFormat);
     ASSERT_NE(surfaceFormatInfo, nullptr);
-    EXPECT_TRUE(surfaceFormatInfo->surfaceFormat.gmmSurfaceFormat == GMM_FORMAT_GENERIC_32BIT);
+    EXPECT_TRUE(surfaceFormatInfo->surfaceFormat.gmmSurfaceFormat == GmmFormat::generic32bit);
 
     imgFormat.image_channel_order = CL_DEPTH_STENCIL;
     imgFormat.image_channel_data_type = CL_FLOAT;
     surfaceFormatInfo = Image::getSurfaceFormatFromTable(CL_MEM_READ_ONLY, &imgFormat);
     ASSERT_NE(surfaceFormatInfo, nullptr);
-    EXPECT_TRUE(surfaceFormatInfo->surfaceFormat.gmmSurfaceFormat == GMM_FORMAT_R32G32_FLOAT_TYPE);
+    EXPECT_TRUE(surfaceFormatInfo->surfaceFormat.gmmSurfaceFormat == GmmFormat::r32g32Float);
 }
 
 static cl_channel_order validSingleChannelOrder[] = {CL_R, CL_A, CL_Rx};

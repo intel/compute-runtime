@@ -10,6 +10,7 @@
 #include "shared/source/device/device.h"
 #include "shared/source/execution_environment/root_device_environment.h"
 #include "shared/source/gmm_helper/gmm.h"
+#include "shared/source/gmm_helper/gmm_format.h"
 #include "shared/source/gmm_helper/resource_info.h"
 #include "shared/source/helpers/basic_math.h"
 #include "shared/source/helpers/bindless_heaps_helper.h"
@@ -111,7 +112,7 @@ ze_result_t ImageCoreFamily<gfxCoreFamily>::initialize(Device *device, const ze_
     UNRECOVERABLE_IF(device == nullptr);
     this->device = device;
 
-    if (imgInfo.surfaceFormat->gmmSurfaceFormat == GMM_FORMAT_INVALID) {
+    if (imgInfo.surfaceFormat->gmmSurfaceFormat == NEO::GmmFormat::invalid) {
         return ZE_RESULT_ERROR_UNSUPPORTED_IMAGE_FORMAT;
     }
 
@@ -587,12 +588,12 @@ void ImageCoreFamily<gfxCoreFamily>::encodeSurfaceStateReduced(const SurfaceStat
 
         const auto redescribedGmmFormat = imgInfoRedescirebed.surfaceFormat->gmmSurfaceFormat;
         inputs.shaderChannelSelectRed = RENDER_SURFACE_STATE::SHADER_CHANNEL_SELECT_RED;
-        if (redescribedGmmFormat == GMM_FORMAT_R8_UINT_TYPE ||
-            redescribedGmmFormat == GMM_FORMAT_R16_UINT_TYPE ||
-            redescribedGmmFormat == GMM_FORMAT_R32_UINT_TYPE) {
+        if (redescribedGmmFormat == NEO::GmmFormat::r8Uint ||
+            redescribedGmmFormat == NEO::GmmFormat::r16Uint ||
+            redescribedGmmFormat == NEO::GmmFormat::r32Uint) {
             inputs.shaderChannelSelectGreen = RENDER_SURFACE_STATE::SHADER_CHANNEL_SELECT_ZERO;
             inputs.shaderChannelSelectBlue = RENDER_SURFACE_STATE::SHADER_CHANNEL_SELECT_ZERO;
-        } else if (redescribedGmmFormat == GMM_FORMAT_R32G32_UINT_TYPE) {
+        } else if (redescribedGmmFormat == NEO::GmmFormat::r32g32Uint) {
             inputs.shaderChannelSelectGreen = RENDER_SURFACE_STATE::SHADER_CHANNEL_SELECT_GREEN;
             inputs.shaderChannelSelectBlue = RENDER_SURFACE_STATE::SHADER_CHANNEL_SELECT_ZERO;
         } else {
@@ -741,13 +742,13 @@ void ImageCoreFamily<gfxCoreFamily>::encodeSurfaceStateFull(const SurfaceStateSl
         dst.setMIPCountLOD(0u);
         NEO::ImageSurfaceStateHelper<GfxFamily>::setMipTailStartLOD(&dst, *gmm);
 
-        if (imgInfoRedescirebed.surfaceFormat->gmmSurfaceFormat == GMM_FORMAT_R8_UINT_TYPE ||
-            imgInfoRedescirebed.surfaceFormat->gmmSurfaceFormat == GMM_FORMAT_R16_UINT_TYPE ||
-            imgInfoRedescirebed.surfaceFormat->gmmSurfaceFormat == GMM_FORMAT_R32_UINT_TYPE) {
+        if (imgInfoRedescirebed.surfaceFormat->gmmSurfaceFormat == NEO::GmmFormat::r8Uint ||
+            imgInfoRedescirebed.surfaceFormat->gmmSurfaceFormat == NEO::GmmFormat::r16Uint ||
+            imgInfoRedescirebed.surfaceFormat->gmmSurfaceFormat == NEO::GmmFormat::r32Uint) {
             dst.setShaderChannelSelectRed(RENDER_SURFACE_STATE::SHADER_CHANNEL_SELECT_RED);
             dst.setShaderChannelSelectGreen(RENDER_SURFACE_STATE::SHADER_CHANNEL_SELECT_ZERO);
             dst.setShaderChannelSelectBlue(RENDER_SURFACE_STATE::SHADER_CHANNEL_SELECT_ZERO);
-        } else if (imgInfoRedescirebed.surfaceFormat->gmmSurfaceFormat == GMM_FORMAT_R32G32_UINT_TYPE) {
+        } else if (imgInfoRedescirebed.surfaceFormat->gmmSurfaceFormat == NEO::GmmFormat::r32g32Uint) {
             dst.setShaderChannelSelectRed(RENDER_SURFACE_STATE::SHADER_CHANNEL_SELECT_RED);
             dst.setShaderChannelSelectGreen(RENDER_SURFACE_STATE::SHADER_CHANNEL_SELECT_GREEN);
             dst.setShaderChannelSelectBlue(RENDER_SURFACE_STATE::SHADER_CHANNEL_SELECT_ZERO);

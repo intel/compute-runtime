@@ -7,7 +7,7 @@
 
 #include "level_zero/api/opencl/source/sharings/va/leo_va_surface.h"
 
-#include "shared/source/gmm_helper/gmm_lib.h"
+#include "shared/source/gmm_helper/gmm_format.h"
 #include "shared/source/helpers/get_info.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/helpers/image_plane.h"
@@ -308,7 +308,7 @@ bool VASurface::validate(cl_mem_flags flags, cl_uint plane) {
 const ClSurfaceFormatInfo *VASurface::getExtendedSurfaceFormatInfo(uint32_t formatFourCC) {
     if (formatFourCC == VA_FOURCC_P010) {
         static const ClSurfaceFormatInfo formatInfoP010 = {{CL_NV12_INTEL, CL_UNORM_INT16},
-                                                           {GMM_RESOURCE_FORMAT::GMM_FORMAT_P010,
+                                                           {GmmFormat::p010,
                                                             static_cast<SurfaceFormat>(NUM_GFX3DSTATE_SURFACEFORMATS), // not used for plane images
                                                             0,
                                                             1,
@@ -318,7 +318,7 @@ const ClSurfaceFormatInfo *VASurface::getExtendedSurfaceFormatInfo(uint32_t form
     }
     if (formatFourCC == VA_FOURCC_P016) {
         static const ClSurfaceFormatInfo formatInfoP016 = {{CL_NV12_INTEL, CL_UNORM_INT16},
-                                                           {GMM_RESOURCE_FORMAT::GMM_FORMAT_P016,
+                                                           {GmmFormat::p016,
                                                             static_cast<SurfaceFormat>(NUM_GFX3DSTATE_SURFACEFORMATS), // not used for plane images
                                                             0,
                                                             1,
@@ -328,7 +328,7 @@ const ClSurfaceFormatInfo *VASurface::getExtendedSurfaceFormatInfo(uint32_t form
     }
     if (formatFourCC == VA_FOURCC_RGBP) {
         static const ClSurfaceFormatInfo formatInfoRGBP = {{CL_NV12_INTEL, CL_UNORM_INT8},
-                                                           {GMM_RESOURCE_FORMAT::GMM_FORMAT_RGBP,
+                                                           {GmmFormat::rgbp,
                                                             static_cast<SurfaceFormat>(GFX3DSTATE_SURFACEFORMAT_R8_UNORM), // not used for plane images
                                                             0,
                                                             1,
@@ -338,7 +338,7 @@ const ClSurfaceFormatInfo *VASurface::getExtendedSurfaceFormatInfo(uint32_t form
     }
     if (formatFourCC == VA_FOURCC_YUY2) {
         static const ClSurfaceFormatInfo formatInfoYUY2 = {{CL_YUYV_INTEL, CL_UNORM_INT8},
-                                                           {GMM_RESOURCE_FORMAT::GMM_FORMAT_YUY2,
+                                                           {GmmFormat::ycrcbNormal,
                                                             static_cast<SurfaceFormat>(GFX3DSTATE_SURFACEFORMAT_YCRCB_NORMAL),
                                                             0,
                                                             2,
@@ -348,7 +348,7 @@ const ClSurfaceFormatInfo *VASurface::getExtendedSurfaceFormatInfo(uint32_t form
     }
     if (formatFourCC == VA_FOURCC_Y210) {
         static const ClSurfaceFormatInfo formatInfoY210 = {{CL_RGBA, CL_UNORM_INT16},
-                                                           {GMM_RESOURCE_FORMAT::GMM_FORMAT_Y210,
+                                                           {GmmFormat::y210,
                                                             static_cast<SurfaceFormat>(GFX3DSTATE_SURFACEFORMAT_R16G16B16A16_UNORM),
                                                             0,
                                                             4,
@@ -359,7 +359,7 @@ const ClSurfaceFormatInfo *VASurface::getExtendedSurfaceFormatInfo(uint32_t form
 
     if (formatFourCC == VA_FOURCC_ARGB) {
         static const ClSurfaceFormatInfo formatInfoARGB = {{CL_RGBA, CL_UNORM_INT8},
-                                                           {GMM_RESOURCE_FORMAT::GMM_FORMAT_R8G8B8A8_UNORM_TYPE,
+                                                           {GmmFormat::r8g8b8a8Unorm,
                                                             static_cast<SurfaceFormat>(GFX3DSTATE_SURFACEFORMAT_R8G8B8A8_UNORM),
                                                             0,
                                                             4,

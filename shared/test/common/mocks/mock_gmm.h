@@ -7,6 +7,7 @@
 
 #pragma once
 #include "shared/source/gmm_helper/gmm.h"
+#include "shared/source/gmm_helper/gmm_format.h"
 #include "shared/source/gmm_helper/gmm_resource_usage_ocl_buffer.h"
 #include "shared/source/helpers/surface_format_info.h"
 #include "shared/source/memory_manager/allocation_properties.h"
@@ -16,7 +17,7 @@
 
 namespace NEO {
 namespace MockGmmParams {
-static SurfaceFormatInfo mockSurfaceFormat = {gmmFormatR8G8B8A8Unorm, SurfaceFormat::GFX3DSTATE_SURFACEFORMAT_R8G8B8A8_UNORM, 0, 4, 1, 4};
+static SurfaceFormatInfo mockSurfaceFormat = {GmmFormat::r8g8b8a8Unorm, SurfaceFormat::GFX3DSTATE_SURFACEFORMAT_R8G8B8A8_UNORM, 0, 4, 1, 4};
 } // namespace MockGmmParams
 
 class MockGmm : public Gmm {
