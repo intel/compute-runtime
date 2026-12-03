@@ -3168,6 +3168,27 @@ TEST_F(DrmMemoryManagerMultipleSharedHandlesTest, givenPatIndexProgrammingSuppor
     memoryManager->freeGraphicsMemory(gfxAllocation);
 }
 
+TEST_F(DrmMemoryManagerMultipleSharedHandlesTest, givenPatIndexProgrammingNotSupportedWhenCreateHostAllocationFromMultipleSharedHandlesThenAllocationHasNoGmms) {
+    drm->vmBindPatIndexProgrammingSupported = false;
+    installSystemMemoryInfo();
+    VariableBackup<off_t> lseekBackup(&SysCalls::lseekReturn, static_cast<off_t>(2 * MemoryConstants::pageSize));
+    setAnonymousMmapFunctions(*memoryManager);
+
+    std::vector<osHandle> handles = {11u, 12u};
+    std::vector<uint64_t> physicalOffsets = {};
+    AllocationProperties properties(rootDeviceIndex, MemoryConstants::pageSize, AllocationType::bufferHostMemory, systemMemoryBitfield);
+
+    auto gfxAllocation = memoryManager->createHostAllocationFromMultipleSharedHandles(handles, properties, physicalOffsets, false);
+    ASSERT_NE(nullptr, gfxAllocation);
+
+    ASSERT_EQ(handles.size(), gfxAllocation->getNumGmms());
+    for (auto handleId = 0u; handleId < gfxAllocation->getNumGmms(); handleId++) {
+        EXPECT_EQ(nullptr, gfxAllocation->getGmm(handleId));
+    }
+
+    memoryManager->freeGraphicsMemory(gfxAllocation);
+}
+
 TEST_F(DrmMemoryManagerMultipleSharedHandlesTest, givenWholeObjectMmapFailingWhenCreateHostAllocationFromMultipleSharedHandlesWithOffsetThenNullptrIsReturned) {
     static uint8_t hostRangeBuffer[4 * MemoryConstants::pageSize] = {};
     drm->bindAvailable = true;

@@ -973,6 +973,20 @@ TEST_F(DrmMemoryManagerUsmHostImportGmmTest, givenReusedBoWhenCreateUSMHostAlloc
     EXPECT_EQ(0x1234u, reusedAllocation->getBO()->peekPatIndex());
 }
 
+TEST_F(DrmMemoryManagerUsmHostImportGmmTest, givenPatIndexProgrammingNotSupportedWhenCreateUSMHostAllocationFromSharedHandleThenAllocationHasNoGmm) {
+    mock->vmBindPatIndexProgrammingSupported = false;
+    for (const auto &[mappedPtr, useMmapObject] : importCases) {
+        AllocationProperties properties(rootDeviceIndex, MemoryConstants::pageSize, AllocationType::buffer, 1);
+        properties.useMmapObject = useMmapObject;
+        properties.gpuAddress = 0x1000;
+
+        auto allocation = memoryManager->createUSMHostAllocationFromSharedHandle(123, properties, mappedPtr, false, false);
+        auto allocationGuard = makeUniqueGraphicsAllocation(memoryManager, allocation);
+        ASSERT_NE(nullptr, allocation);
+        EXPECT_EQ(nullptr, allocation->getDefaultGmm());
+    }
+}
+
 TEST_F(DrmMemoryManagerLocalMemoryTest, givenMultiRootDeviceEnvironmentWhenCreateMultiGraphicsAllocationThenPrimeFdIsClosedAfterImport) {
     uint32_t rootDevicesNumber = 2u;
     MultiGraphicsAllocation multiGraphics(rootDevicesNumber);

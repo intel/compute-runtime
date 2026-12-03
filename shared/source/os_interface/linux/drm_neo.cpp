@@ -1783,6 +1783,13 @@ std::unique_ptr<Gmm> Drm::createBufferGmm(GmmResourceUsageType usageType, bool c
     return rootDeviceEnvironment.getGmmHelper()->createBufferGmm(usageType, cpuCacheable, isSystemMemory, size);
 }
 
+std::unique_ptr<Gmm> Drm::createBufferGmmIfPatIndexProgrammingSupported(AllocationType allocationType, CachePolicy cachePolicy, bool isSystemMemory, size_t size) const {
+    if (!this->isVmBindPatIndexProgrammingSupported()) {
+        return nullptr;
+    }
+    return this->createBufferGmm(allocationType, cachePolicy, isSystemMemory, size);
+}
+
 void programUserFence(Drm *drm, OsContext *osContext, BufferObject *bo, VmBindExtUserFenceT &vmBindExtUserFence, uint32_t vmHandleId, uint64_t nextExtension, bool isAsyncFence) {
     auto ioctlHelper = drm->getIoctlHelper();
     uint64_t address = 0;
