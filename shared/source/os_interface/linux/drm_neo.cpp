@@ -1240,7 +1240,8 @@ int Drm::getMaxGpuFrequency(HardwareInfo &hwInfo, int &maxGpuFrequency) {
 
 uint32_t Drm::getDeviceMemoryMaxClockRateInMhz(uint32_t tileId) {
     uint32_t clkRate = 0u;
-    if (readSysFsAsUint32(ioctlHelper->getFileForMaxMemoryFrequencyOfSubDevice(tileId), clkRate) == false) {
+    if (!readSysFsAsUint32(ioctlHelper->getFileForMaxMemoryFrequencyOfSubDevice(tileId), clkRate) &&
+        !readSysFsAsUint32(ioctlHelper->getFileForMaxMemoryFrequencyWithoutFreqDomainOfSubDevice(tileId), clkRate)) {
         return 0u;
     }
     return clkRate;

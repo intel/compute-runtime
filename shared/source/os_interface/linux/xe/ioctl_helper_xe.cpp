@@ -2066,6 +2066,10 @@ std::string IoctlHelperXe::getFileForMaxMemoryFrequencyOfSubDevice(int tileId) c
     return getDirectoryWithMemFrequencyFiles(tileId) + "/max_freq";
 }
 
+std::string IoctlHelperXe::getFileForMaxMemoryFrequencyWithoutFreqDomainOfSubDevice(int tileId) const {
+    return getDirectoryWithMemFiles(tileId) + "/max_freq";
+}
+
 std::string IoctlHelperXe::getFileForMaxMemoryBandwidthOfSubDevice(int tileId) const {
     return getDirectoryWithMemFiles(tileId) + "/max_bw";
 }

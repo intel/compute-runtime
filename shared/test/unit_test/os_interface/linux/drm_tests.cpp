@@ -138,21 +138,25 @@ TEST(DrmTest, GivenInvalidPciPathWhenFrequencyIsQueriedThenReturnError) {
     EXPECT_EQ(0, maxFrequency);
 }
 
-TEST(DrmTest, GivenValidSysfsNodeWhenGetDeviceMemoryMaxClockRateInMhzIsCalledThenReturnSuccess) {
+TEST(DrmTest, givenValidMemoryFrequencyFileWhenGetDeviceMemoryMaxClockRateInMhzIsCalledThenFileWithoutFreqDomainIsNotRead) {
     auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
     DrmMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
+    drm.ioctlHelper = std::make_unique<MockIoctlHelper>(drm);
 
     drm.setPciPath("device");
+    VariableBackup<decltype(SysCalls::openFuncCalled)> openCounter(&SysCalls::openFuncCalled, 0u);
     VariableBackup<decltype(SysCalls::sysCallsOpen)> mockOpen(&SysCalls::sysCallsOpen, [](const char *pathname, int flags) -> int {
-        return 1;
+        return std::string(pathname) == std::string(Os::sysFsPciPathPrefix) + "device/drm/card1/freq0/max_freq" ? 1 : -1;
     });
 
     VariableBackup<decltype(SysCalls::sysCallsPread)> mockPread(&SysCalls::sysCallsPread, [](int fd, void *buf, size_t count, off_t offset) -> ssize_t {
         const std::string testData("800");
-        memcpy(buf, testData.data(), testData.length() + 1);
-        return 4;
+        const auto testDataSize = testData.length() + 1;
+        memcpy(buf, testData.data(), testDataSize);
+        return testDataSize;
     });
     EXPECT_EQ(800u, drm.getDeviceMemoryMaxClockRateInMhz(0));
+    EXPECT_EQ(1u, SysCalls::openFuncCalled);
 }
 
 TEST(DrmTest, GivenValidSysfsNodeWhenGetDeviceMemoryMaxBandwidthInMbpsIsCalledThenReturnSuccess) {
@@ -288,16 +292,44 @@ TEST(DrmTest, GivenNoMemoryInfoWhenGetDeviceMemoryPhysicalSizeInBytesIsCalledThe
     EXPECT_EQ(0u, drm.getDeviceMemoryPhysicalSizeInBytes(0));
 }
 
-TEST(DrmTest, GivenInValidSysfsNodeWhenGetDeviceMemoryMaxClockRateInMhzIsCalledThenReturnSuccess) {
+TEST(DrmTest, givenMissingMemoryFrequencyFileAndMissingFileWithoutFreqDomainWhenGetDeviceMemoryMaxClockRateInMhzIsCalledThenZeroIsReturned) {
     auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
     DrmMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
+    drm.ioctlHelper = std::make_unique<MockIoctlHelper>(drm);
 
     drm.setPciPath("device");
+    VariableBackup<decltype(SysCalls::openFuncCalled)> openCounter(&SysCalls::openFuncCalled, 0u);
     VariableBackup<decltype(SysCalls::sysCallsOpen)> mockOpen(&SysCalls::sysCallsOpen, [](const char *pathname, int flags) -> int {
         return -1;
     });
 
     EXPECT_EQ(0u, drm.getDeviceMemoryMaxClockRateInMhz(0));
+    EXPECT_EQ(2u, SysCalls::openFuncCalled);
+}
+
+TEST(DrmTest, givenMissingMemoryFrequencyFileWhenGetDeviceMemoryMaxClockRateInMhzIsCalledThenValueFromFileWithoutFreqDomainIsReturned) {
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    DrmMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
+    drm.ioctlHelper = std::make_unique<MockIoctlHelper>(drm);
+
+    drm.setPciPath("device");
+    VariableBackup<decltype(SysCalls::openFuncCalled)> openCounter(&SysCalls::openFuncCalled, 0u);
+    VariableBackup<decltype(SysCalls::sysCallsOpen)> mockOpen(&SysCalls::sysCallsOpen, [](const char *pathname, int flags) -> int {
+        if (std::string(pathname) == std::string(Os::sysFsPciPathPrefix) + "device/drm/card1/max_freq") {
+            return 1;
+        }
+        errno = ENOENT;
+        return -1;
+    });
+
+    VariableBackup<decltype(SysCalls::sysCallsPread)> mockPread(&SysCalls::sysCallsPread, [](int fd, void *buf, size_t count, off_t offset) -> ssize_t {
+        const std::string testData("4800");
+        const auto testDataSize = testData.length() + 1;
+        memcpy(buf, testData.data(), testDataSize);
+        return testDataSize;
+    });
+    EXPECT_EQ(4800u, drm.getDeviceMemoryMaxClockRateInMhz(0));
+    EXPECT_EQ(2u, SysCalls::openFuncCalled);
 }
 
 TEST(DrmTest, givenSysfsNodeReadFailsWithErrnoWhenGetDeviceMemoryMaxClockRateInMhzIsCalledThenReturnError) {
@@ -2800,6 +2832,7 @@ TEST(IoctlHelperTest, whenGettingFileNameForFrequencyFilesThenProperStringIsRetu
     EXPECT_STREQ("/gt_max_freq_mhz", ioctlHelper->getFileForMaxGpuFrequency().c_str());
     EXPECT_STREQ("/gt/gt2/rps_max_freq_mhz", ioctlHelper->getFileForMaxGpuFrequencyOfSubDevice(2).c_str());
     EXPECT_STREQ("/gt/gt1/mem_RP0_freq_mhz", ioctlHelper->getFileForMaxMemoryFrequencyOfSubDevice(1).c_str());
+    EXPECT_TRUE(ioctlHelper->getFileForMaxMemoryFrequencyWithoutFreqDomainOfSubDevice(1).empty());
 }
 
 TEST(IoctlHelperTest, givenIoctlHelperWhenCallCreateGemThenProperValuesSet) {

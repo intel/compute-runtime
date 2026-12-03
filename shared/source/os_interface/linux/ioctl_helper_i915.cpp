@@ -460,6 +460,10 @@ std::string IoctlHelperI915::getFileForMaxMemoryFrequencyOfSubDevice(int tileId)
     return "/gt/gt" + std::to_string(tileId) + "/mem_RP0_freq_mhz";
 }
 
+std::string IoctlHelperI915::getFileForMaxMemoryFrequencyWithoutFreqDomainOfSubDevice(int tileId) const {
+    return {};
+}
+
 std::string IoctlHelperI915::getFileForMaxMemoryBandwidthOfSubDevice(int tileId) const {
     return {};
 }

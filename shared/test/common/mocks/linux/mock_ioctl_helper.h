@@ -36,6 +36,8 @@ class MockIoctlHelper : public IoctlHelperPrelim20 {
     ADDMETHOD_CONST_NOBASE(isMmapWindowRelocationSupported, bool, false, ());
     ADDMETHOD_CONST_NOBASE(isDmaBufMmapPreferredForImportedHostMemory, bool, false, ());
     ADDMETHOD_CONST_NOBASE(isLocalMemorySizeNetOfKmdReservations, bool, false, ());
+    ADDMETHOD_CONST_NOBASE(getFileForMaxMemoryFrequencyOfSubDevice, std::string, "/freq0/max_freq", (int));
+    ADDMETHOD_CONST_NOBASE(getFileForMaxMemoryFrequencyWithoutFreqDomainOfSubDevice, std::string, "/max_freq", (int));
     ADDMETHOD_CONST_NOBASE(getFileForMaxMemoryBandwidthOfSubDevice, std::string, "/max_bw", (int));
     ADDMETHOD_CONST_NOBASE(isUserptrCoherencyRequired, bool, false, ());
 
