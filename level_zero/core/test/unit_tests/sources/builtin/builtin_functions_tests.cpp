@@ -223,6 +223,23 @@ HWTEST_F(TestBuiltinFunctionsLibImpl, givenBindlessImageBuiltInsWhenInitBuiltinK
     EXPECT_STREQ("CopyImage3dToImage3d", lib.kernelNamePassed.c_str());
 }
 
+HWTEST_F(TestBuiltinFunctionsLibImpl, givenBufferImageCopyBuiltinsWhenInitBuiltinKernelThenBufferAwareKernelsAreLoaded) {
+    MockCheckPassedArgumentsBuiltInKernelLibImpl lib(device, device->getNEODevice()->getBuiltIns());
+    for (auto mode : {NEO::BuiltIn::AddressingMode::getDefaultMode(false, false), NEO::BuiltIn::AddressingMode::getDefaultMode(true, true)}) {
+        lib.initBuiltinImageKernel(L0::ImageBuiltIn::copyImage1dBufferToImage3d, mode);
+        EXPECT_EQ(NEO::BuiltIn::BaseKernel::copyImageToImage3d, lib.baseKernelPassed);
+        EXPECT_STREQ("CopyImage1dBufferToImage3d", lib.kernelNamePassed.c_str());
+
+        lib.initBuiltinImageKernel(L0::ImageBuiltIn::copyImage3dToImage1dBuffer, mode);
+        EXPECT_EQ(NEO::BuiltIn::BaseKernel::copyImageToImage3d, lib.baseKernelPassed);
+        EXPECT_STREQ("CopyImage3dToImage1dBuffer", lib.kernelNamePassed.c_str());
+
+        lib.initBuiltinImageKernel(L0::ImageBuiltIn::copyImage1dBufferToImage1dBuffer, mode);
+        EXPECT_EQ(NEO::BuiltIn::BaseKernel::copyImageToImage3d, lib.baseKernelPassed);
+        EXPECT_STREQ("CopyImage1dBufferToImage1dBuffer", lib.kernelNamePassed.c_str());
+    }
+}
+
 HWTEST_F(TestBuiltinFunctionsLibImpl, givenBindlessBufferRectBuiltinsWhenInitBuiltinKernelThenCorrectArgumentsArePassed) {
 
     MockCheckPassedArgumentsBuiltInKernelLibImpl lib(device, device->getNEODevice()->getBuiltIns());

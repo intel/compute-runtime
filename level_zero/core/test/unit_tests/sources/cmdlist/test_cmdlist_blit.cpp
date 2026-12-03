@@ -24,6 +24,7 @@
 #include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/api/internal/l0_event.h"
+#include "level_zero/core/source/builtin/builtin_functions_lib.h"
 #include "level_zero/core/source/cmdqueue/cmdqueue_cmdlist_execution_internal_options.h"
 #include "level_zero/core/source/cmdqueue/cmdqueue_hw.h"
 #include "level_zero/core/source/device/bcs_split.h"
@@ -34,6 +35,7 @@
 #include "level_zero/core/test/unit_tests/fixtures/device_fixture.h"
 #include "level_zero/core/test/unit_tests/fixtures/in_order_cmd_list_fixture.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_cmdlist.h"
+#include "level_zero/core/test/unit_tests/mocks/mock_kernel.h"
 #include "level_zero/core/test/unit_tests/sources/helper/ze_object_utils.h"
 #include "level_zero/driver_experimental/zex_event.h"
 
@@ -874,6 +876,66 @@ HWTEST2_F(AppendMemoryCopyTests, givenCopyOnlyCommandListWhenAppendBlitFillThenC
     auto itor = find<MEM_SET *>(cmdList.begin(), cmdList.end());
     EXPECT_NE(cmdList.end(), itor);
     device->setDriverHandle(driverHandle.get());
+}
+
+HWTEST_F(AppendMemoryCopyTests, givenDriverAllocationOutsideUsmAndSharedSystemUsmDisabledWhenAppendMemoryFillCalledThenFillSucceedsOnlyWithExplicitDestinationAllocation) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.EnableSharedSystemUsmSupport.set(0);
+
+    auto memoryManager = device->getNEODevice()->getMemoryManager();
+    NEO::AllocationProperties properties(device->getRootDeviceIndex(), MemoryConstants::pageSize, NEO::AllocationType::buffer, device->getNEODevice()->getDeviceBitfield());
+    auto allocation = memoryManager->allocateGraphicsMemoryWithProperties(properties);
+    ASSERT_NE(nullptr, allocation);
+    auto ptr = reinterpret_cast<void *>(allocation->getGpuAddress());
+    uint8_t pattern = 1;
+
+    for (auto engineGroupType : {NEO::EngineGroupType::renderCompute, NEO::EngineGroupType::copy}) {
+        auto commandList = std::make_unique<WhiteBox<::L0::CommandListCoreFamily<FamilyType::gfxCoreFamily>>>();
+        ASSERT_EQ(ZE_RESULT_SUCCESS, commandList->initialize(device, engineGroupType, 0u));
+
+        CmdListMemoryCopyParams fillParams = {};
+        EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, commandList->appendMemoryFill(ptr, &pattern, sizeof(pattern), MemoryConstants::pageSize, nullptr, 0, nullptr, fillParams));
+
+        fillParams = {};
+        fillParams.dstAllocInfo.explicitAlloc = allocation;
+        EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->appendMemoryFill(ptr, &pattern, sizeof(pattern), MemoryConstants::pageSize, nullptr, 0, nullptr, fillParams));
+        const auto &residencyContainer = commandList->getCmdContainer().getResidencyContainer();
+        EXPECT_NE(residencyContainer.end(), std::find(residencyContainer.begin(), residencyContainer.end(), allocation));
+    }
+    memoryManager->freeGraphicsMemory(allocation);
+}
+
+HWTEST_F(AppendMemoryCopyTests, givenExplicitDestinationAllocationWhenAppendMemoryFillCalledOnComputeCommandListAtOffsetAbove4GbThenKernelOffsetIsRelativeToFilledPointer) {
+    auto memoryManager = device->getNEODevice()->getMemoryManager();
+    NEO::AllocationProperties properties(device->getRootDeviceIndex(), MemoryConstants::pageSize, NEO::AllocationType::buffer, device->getNEODevice()->getDeviceBitfield());
+    auto allocation = memoryManager->allocateGraphicsMemoryWithProperties(properties);
+    ASSERT_NE(nullptr, allocation);
+
+    auto fillKernel = static_cast<Mock<::L0::KernelImp> *>(device->getBuiltinFunctionsLib()->getFunction(BufferBuiltIn::fillBufferImmediate, getDefaultBuiltInMode()));
+    fillKernel->checkPassedArgumentValues = true;
+    fillKernel->passedArgumentValues.clear();
+    fillKernel->passedArgumentValues.resize(3);
+
+    auto commandList = std::make_unique<WhiteBox<::L0::CommandListCoreFamily<FamilyType::gfxCoreFamily>>>();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, commandList->initialize(device, NEO::EngineGroupType::renderCompute, 0u));
+
+    const auto ptr = reinterpret_cast<void *>(allocation->getGpuAddress() + 4 * MemoryConstants::gigaByte + MemoryConstants::cacheLineSize);
+    const uint32_t pattern = 0x12345678;
+    CmdListMemoryCopyParams fillParams = {};
+    fillParams.dstAllocInfo.explicitAlloc = allocation;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->appendMemoryFill(ptr, &pattern, sizeof(pattern), MemoryConstants::cacheLineSize, nullptr, 0, nullptr, fillParams));
+    EXPECT_EQ(fillKernel, commandList->kernelUsed);
+
+    uint64_t passedOffset = 0;
+    ASSERT_EQ(sizeof(passedOffset), fillKernel->passedArgumentValues[1].size());
+    memcpy(&passedOffset, fillKernel->passedArgumentValues[1].data(), fillKernel->passedArgumentValues[1].size());
+    EXPECT_EQ(0u, passedOffset);
+
+    const auto &residencyContainer = commandList->getCmdContainer().getResidencyContainer();
+    EXPECT_NE(residencyContainer.end(), std::find(residencyContainer.begin(), residencyContainer.end(), allocation));
+
+    fillKernel->checkPassedArgumentValues = false;
+    memoryManager->freeGraphicsMemory(allocation);
 }
 
 HWTEST2_F(AppendMemoryCopyTests, givenExternalHostPointerAllocationWhenPassedToAppendBlitFillThenProgramDestinationAddressCorrectly, IsAtMostDg2) {

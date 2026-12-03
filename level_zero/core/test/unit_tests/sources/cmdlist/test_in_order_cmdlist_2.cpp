@@ -2101,6 +2101,55 @@ HWTEST2_F(CopyOffloadInOrderTests, givenImageCopyOffloadDisallowedAndBlitPreferr
     context->freeMem(data);
 }
 
+HWTEST2_F(CopyOffloadInOrderTests, givenBufferImageCopyAssignedToComputeByImagePathWhenAppendingCopyToAndFromMemoryThenCopyEngineIsNotUsed, IsAtLeastXeCore) {
+    using WalkerType = typename FamilyType::DefaultWalkerType;
+
+    if (!device->getDeviceInfo().imageSupport) {
+        GTEST_SKIP();
+    }
+
+    auto immCmdList = createImmCmdListWithOffload<FamilyType::gfxCoreFamily>();
+
+    auto copyQueueCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(immCmdList->getCsr(true));
+    const auto initialCopyTaskCount = copyQueueCsr->taskCount.load();
+    auto cmdStream = immCmdList->getCmdContainer().getCommandStream();
+
+    auto data = allocHostMem(MemoryConstants::kiloByte);
+
+    immCmdList->setImageCopyOffloadAllowed(false);
+
+    auto image = std::make_unique<WhiteBox<::L0::ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
+    ze_image_desc_t zeDesc = {ZE_STRUCTURE_TYPE_IMAGE_DESC};
+    zeDesc.type = ZE_IMAGE_TYPE_BUFFER;
+    zeDesc.format.layout = ZE_IMAGE_FORMAT_LAYOUT_8_8_8_8;
+    zeDesc.format.type = ZE_IMAGE_FORMAT_TYPE_UINT;
+    zeDesc.width = 64 * 4;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, image->initialize(device, &zeDesc));
+    static_cast<MemoryAllocation *>(image->getAllocation())->overrideMemoryPool(NEO::MemoryPool::system64KBPages);
+
+    for (const bool imageToMemory : {false, true}) {
+        const auto offset = cmdStream->getUsed();
+
+        if (imageToMemory) {
+            EXPECT_EQ(ZE_RESULT_SUCCESS, immCmdList->appendImageCopyToMemory(data, image->toHandle(), nullptr, nullptr, 0, nullptr, copyParams));
+        } else {
+            EXPECT_EQ(ZE_RESULT_SUCCESS, immCmdList->appendImageCopyFromMemory(image->toHandle(), data, nullptr, nullptr, 0, nullptr, copyParams));
+        }
+
+        GenCmdList cmdList;
+        ASSERT_TRUE(FamilyType::Parse::parseCommandBuffer(cmdList,
+                                                          ptrOffset(cmdStream->getCpuBase(), offset),
+                                                          (cmdStream->getUsed() - offset)));
+        EXPECT_NE(cmdList.end(), find<WalkerType *>(cmdList.begin(), cmdList.end())) << "imageToMemory: " << imageToMemory;
+    }
+
+    if (!device->getProductHelper().useAdditionalBlitProperties()) {
+        EXPECT_EQ(initialCopyTaskCount, copyQueueCsr->taskCount);
+    }
+
+    context->freeMem(data);
+}
+
 HWTEST2_F(CopyOffloadInOrderTests, givenBlitEnqueuePreferenceWhenAppendFillCalledThenCopyOffloadUsed, IsAtLeastXeCore) {
     debugManager.flags.EnableBlitterForEnqueueOperations.set(-1);
     bool blitOffloadPreferred = device->getProductHelper().blitEnqueuePreferred(false);

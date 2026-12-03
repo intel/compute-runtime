@@ -169,9 +169,10 @@ ze_result_t ImageCoreFamily<gfxCoreFamily>::initialize(Device *device, const ze_
             return ZE_RESULT_ERROR_INVALID_ARGUMENT;
         }
         this->imageFromBuffer = true;
-    } else if (desc->type == ZE_IMAGE_TYPE_BUFFER && !(lookupTable.isSharedHandle && lookupTable.glTextureExt.present)) {
+    } else if (desc->type == ZE_IMAGE_TYPE_BUFFER && (this->isImageView() || (lookupTable.isSharedHandle && !lookupTable.glTextureExt.present))) {
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
+    const bool isDriverOwnedBufferImage = (desc->type == ZE_IMAGE_TYPE_BUFFER) && !this->imageFromBuffer && !lookupTable.isSharedHandle;
 
     if (lookupTable.sampledImage) {
         if (!this->bindlessImage || lookupTable.imageProperties.samplerDesc == nullptr) {
@@ -244,7 +245,15 @@ ze_result_t ImageCoreFamily<gfxCoreFamily>::initialize(Device *device, const ze_
             }
         } else {
 
-            if (!this->imageFromBuffer) {
+            if (isDriverOwnedBufferImage) {
+                const auto elementSize = this->imgInfo.surfaceFormat->imageElementSizeInBytes;
+                if (this->imgInfo.imgDesc.imageWidth > device->getNEODevice()->getDeviceInfo().maxMemAllocSize / elementSize) {
+                    return ZE_RESULT_ERROR_UNSUPPORTED_SIZE;
+                }
+                const size_t bufferSize = this->imgInfo.imgDesc.imageWidth * elementSize;
+                NEO::AllocationProperties properties(device->getRootDeviceIndex(), bufferSize, NEO::AllocationType::buffer, device->getNEODevice()->getDeviceBitfield());
+                allocation = device->getNEODevice()->getMemoryManager()->allocateGraphicsMemoryWithProperties(properties);
+            } else if (!this->imageFromBuffer) {
                 NEO::AllocationProperties properties(device->getRootDeviceIndex(), true, &imgInfo, lookupTable.overrideAllocationType ? lookupTable.imageProperties.imageAllocationType : NEO::AllocationType::image, device->getNEODevice()->getDeviceBitfield());
 
                 properties.flags.preferCompressed = isSuitableForCompression(lookupTable, imgInfo);
@@ -294,7 +303,7 @@ ze_result_t ImageCoreFamily<gfxCoreFamily>::initialize(Device *device, const ze_
         }
     }
 
-    if (this->imageFromBuffer) {
+    if (this->imageFromBuffer || isDriverOwnedBufferImage) {
         imgInfo.linearStorage = true;
         if (desc->type == ZE_IMAGE_TYPE_BUFFER) {
             imgInfo.rowPitch = imgInfo.imgDesc.imageWidth * imgInfo.surfaceFormat->imageElementSizeInBytes;
@@ -310,7 +319,7 @@ ze_result_t ImageCoreFamily<gfxCoreFamily>::initialize(Device *device, const ze_
         imgInfo.qPitch = 0;
         if (!isImageView()) {
             imgInfo.size = imgInfo.slicePitch;
-            imgInfo.offset = ptrDiff(lookupTable.imageProperties.pitchedPtr, allocation->getGpuAddress());
+            this->imgInfo.offset = this->imageFromBuffer ? ptrDiff(lookupTable.imageProperties.pitchedPtr, this->allocation->getGpuAddress()) : 0u;
         }
     }
 

@@ -109,7 +109,7 @@ ImageImp::~ImageImp() {
             }
         }
     }
-    if ((isImageView() || imageFromBuffer) && this->device != nullptr) {
+    if (!this->usesAllocationBindlessSlot() && this->device != nullptr) {
         auto rootIndex = this->device->getNEODevice()->getRootDeviceIndex();
         if (bindlessInfo.get() && this->device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[rootIndex]->getBindlessHeapsHelper() != nullptr) {
             this->device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[rootIndex]->getBindlessHeapsHelper()->releaseSSToReusePool(*bindlessInfo);
@@ -205,7 +205,7 @@ ze_result_t ImageImp::createView(Device *device, const ze_image_desc_t *desc, ze
 }
 
 ze_result_t ImageImp::allocateBindlessSlot() {
-    if (!isImageView() && !imageFromBuffer) {
+    if (this->usesAllocationBindlessSlot()) {
         if (!this->device->getNEODevice()->getMemoryManager()->allocateBindlessSlot(allocation)) {
             return ZE_RESULT_ERROR_OUT_OF_HOST_MEMORY;
         }

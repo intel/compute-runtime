@@ -821,6 +821,10 @@ bool DriverHandle::isRemoteImageNeeded(Image *image, Device *device) {
 }
 
 ze_result_t DriverHandle::getPeerImage(Device *device, Image *image, Image **peerImage) {
+    if (image->getImageDesc().type == ZE_IMAGE_TYPE_BUFFER) {
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+    }
+
     auto imageAllocPtr = reinterpret_cast<const void *>(image->getAllocation()->getGpuAddress());
 
     std::unique_lock<NEO::SpinLock> lock(device->peerImageAllocationsMutex);

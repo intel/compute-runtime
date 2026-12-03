@@ -1129,6 +1129,37 @@ static bool isRegionOutsideBufferImage(const ze_image_region_t &region, const NE
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
+ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendImageBufferCopy(Image *image, const void *memoryPtr, const AlignedAllocationData &memoryAllocation, const ze_image_region_t &region,
+                                                                        bool copyToImage, ze_event_handle_t hEvent, uint32_t numWaitEvents,
+                                                                        ze_event_handle_t *phWaitEvents, CmdListMemoryCopyParams &memoryCopyParams) {
+    const auto &imgInfo = image->getImageInfo();
+    const auto elementSize = static_cast<uint32_t>(imgInfo.surfaceFormat->imageElementSizeInBytes);
+    const auto imagePtr = reinterpret_cast<void *>(image->getAllocation()->getGpuAddress() + imgInfo.offset + static_cast<size_t>(region.originX) * elementSize);
+    const auto dstPtr = copyToImage ? imagePtr : const_cast<void *>(memoryPtr);
+    const auto srcPtr = copyToImage ? memoryPtr : imagePtr;
+    auto copyParams = memoryCopyParams;
+    copyParams.keepCopyOffloadDecision = true;
+    auto &imageAllocInfo = copyToImage ? copyParams.dstAllocInfo : copyParams.srcAllocInfo;
+    imageAllocInfo = {};
+    imageAllocInfo.explicitAlloc = image->getAllocation();
+    auto &memoryAllocInfo = copyToImage ? copyParams.srcAllocInfo : copyParams.dstAllocInfo;
+    memoryAllocInfo = {};
+    memoryAllocInfo.svmAlloc = memoryAllocation.svmAllocData;
+    if (memoryAllocation.svmAllocData == nullptr) {
+        memoryAllocInfo.cachedHostAlloc = memoryAllocation.alloc;
+    }
+
+    const auto result = CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopy(dstPtr, srcPtr, static_cast<size_t>(region.width) * elementSize,
+                                                                               hEvent, numWaitEvents, phWaitEvents, copyParams);
+
+    copyParams.keepCopyOffloadDecision = memoryCopyParams.keepCopyOffloadDecision;
+    copyParams.srcAllocInfo = memoryCopyParams.srcAllocInfo;
+    copyParams.dstAllocInfo = memoryCopyParams.dstAllocInfo;
+    memoryCopyParams = copyParams;
+    return result;
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
 ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendImageCopyFromMemoryExt(ze_image_handle_t hDstImage, const void *srcPtr, const ze_image_region_t *pDstRegion, uint32_t srcRowPitch, uint32_t srcSlicePitch,
                                                                                ze_event_handle_t hEvent, uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents, CmdListMemoryCopyParams &memoryCopyParams) {
     if (!hDstImage) {
@@ -1231,12 +1262,8 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendImageCopyFromMemoryExt(z
         return status;
     }
 
-    if (imgInfo.imgDesc.imageType == NEO::ImageType::image1DBuffer) {
-        const auto dstImage = Image::fromHandle(hDstImage);
-        auto dstAddress = dstImage->getAllocation()->getGpuAddress() + dstImage->getImageInfo().offset + static_cast<uint64_t>(pDstRegion->originX) * bytesPerPixel;
-        memoryCopyParams.copyOffloadDisallowed = true;
-        return CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopy(reinterpret_cast<void *>(dstAddress), srcPtr, static_cast<size_t>(pDstRegion->width) * bytesPerPixel,
-                                                                      hEvent, numWaitEvents, phWaitEvents, memoryCopyParams);
+    if (imageToBuffer) {
+        return this->appendImageBufferCopy(image, srcPtr, allocationStruct, *pDstRegion, true, hEvent, numWaitEvents, phWaitEvents, memoryCopyParams);
     }
 
     auto builtInMode = this->defaultBuiltInMode;
@@ -1463,11 +1490,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendImageCopyToMemoryExt(voi
     }
 
     if (imgInfo.imgDesc.imageType == NEO::ImageType::image1DBuffer) {
-        const auto srcImage = Image::fromHandle(hSrcImage);
-        auto srcAddress = srcImage->getAllocation()->getGpuAddress() + srcImage->getImageInfo().offset + static_cast<uint64_t>(pSrcRegion->originX) * bytesPerPixel;
-        memoryCopyParams.copyOffloadDisallowed = true;
-        return CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopy(dstPtr, reinterpret_cast<const void *>(srcAddress), static_cast<size_t>(pSrcRegion->width) * bytesPerPixel,
-                                                                      hEvent, numWaitEvents, phWaitEvents, memoryCopyParams);
+        return this->appendImageBufferCopy(image, dstPtr, allocationStruct, *pSrcRegion, false, hEvent, numWaitEvents, phWaitEvents, memoryCopyParams);
     }
 
     auto builtInMode = this->defaultBuiltInMode;
@@ -2651,7 +2674,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopy(void *dstptr,
     auto swTagScope = emplaceSWTagScope("zeCommandListAppendMemoryCopy", NEO::SWTags::CounterType::rop);
     NEO::TransferDirection direction;
 
-    if (this->bcsSplitMode == BcsSplitParams::BcsSplitMode::recorded && this->isAppendSplitNeeded(dstptr, srcptr, size, direction)) {
+    if (this->bcsSplitMode == BcsSplitParams::BcsSplitMode::recorded && !memoryCopyParams.keepCopyOffloadDecision && this->isAppendSplitNeeded(dstptr, srcptr, size, direction)) {
         return appendRecordedBcsSplit(dstptr, srcptr, size, hSignalEvent, numWaitEvents, phWaitEvents, memoryCopyParams);
     }
 
@@ -2692,7 +2715,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopy(void *dstptr,
     emitMemAdviseForSystemCopy(dstAllocationStruct, size);
     emitMemAdviseForSystemCopy(srcAllocationStruct, size);
 
-    if (!memoryCopyParams.copyOffloadAllowed && !memoryCopyParams.copyOffloadDisallowed) {
+    if (!memoryCopyParams.copyOffloadAllowed && !memoryCopyParams.keepCopyOffloadDecision) {
         bool imageToBuffer = false;
         bool shouldUseCopyOffload = this->isCopyOffloadForFillOrStagingPreferred(imageToBuffer) || doParamsRequireCopyOnly(memoryCopyParams);
         memoryCopyParams.copyOffloadAllowed = isCopyOffloadAllowed(srcAllocationStruct.alloc, dstAllocationStruct.alloc, remoteCopy, size <= BlitterConstants::maxD2DBcsCopySize, 0) && shouldUseCopyOffload;
@@ -3358,8 +3381,10 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryFill(void *ptr,
     bool hostPointerNeedsFlush = false;
 
     NEO::SvmAllocationData *allocData = nullptr;
-    bool dstAllocFound = device->getDriverHandle()->findAllocationDataForRange(ptr, size, allocData);
-    if (dstAllocFound) {
+    const auto explicitAlloc = memoryCopyParams.dstAllocInfo.explicitAlloc;
+    if (explicitAlloc) {
+        hostPointerNeedsFlush = isUsingSystemAllocation(explicitAlloc->getAllocationType());
+    } else if (device->getDriverHandle()->findAllocationDataForRange(ptr, size, allocData)) {
         if (allocData->memoryType == InternalMemoryType::hostUnifiedMemory ||
             allocData->memoryType == InternalMemoryType::sharedUnifiedMemory ||
             isUsingSystemAllocation(allocData->gpuAllocations.getAllocationType())) {
@@ -3374,7 +3399,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryFill(void *ptr,
         hostPointerNeedsFlush = true;
     }
 
-    MemAllocInfo dstMemAllocInfo{allocData, nullptr, nullptr};
+    MemAllocInfo dstMemAllocInfo{allocData, nullptr, nullptr, explicitAlloc};
     auto dstAllocation = this->resolveAlignedAllocation(this->device, ptr, size, &dstMemAllocInfo, {.sharedSystemEnabled = sharedSystemEnabled});
     if ((dstAllocation.alloc == nullptr) && (sharedSystemEnabled == false)) {
         return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
@@ -3645,20 +3670,23 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendBlitFill(void *ptr, cons
         if (isCopyOnlySignaling) {
             appendEventForProfiling(signalEvent, nullptr, true, false, false, true);
         }
-        NEO::GraphicsAllocation *gpuAllocation = device->getDriverHandle()->getDriverSystemMemoryAllocation(ptr,
-                                                                                                            size,
-                                                                                                            neoDevice->getRootDeviceIndex(),
-                                                                                                            nullptr);
+        NEO::GraphicsAllocation *gpuAllocation = memoryCopyParams.dstAllocInfo.explicitAlloc;
+        if (gpuAllocation == nullptr) {
+            gpuAllocation = device->getDriverHandle()->getDriverSystemMemoryAllocation(ptr,
+                                                                                       size,
+                                                                                       neoDevice->getRootDeviceIndex(),
+                                                                                       nullptr);
 
-        DriverHandle *driverHandle = device->getDriverHandle();
-        auto allocData = driverHandle->getSvmAllocsManager()->getSVMAlloc(ptr);
-        if (gpuAllocation == nullptr && allocData) {
-            NEO::SvmAllocationData *rangeAllocData = nullptr;
-            if (driverHandle->findAllocationDataForRange(ptr, size, rangeAllocData)) {
-                uint64_t pbase = allocData->gpuAllocations.getDefaultGraphicsAllocation()->getGpuAddress();
-                gpuAllocation = driverHandle->getPeerAllocation(device, allocData, reinterpret_cast<void *>(pbase), nullptr, nullptr, false);
-            } else if (!sharedSystemEnabled) {
-                return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+            DriverHandle *driverHandle = device->getDriverHandle();
+            auto allocData = driverHandle->getSvmAllocsManager()->getSVMAlloc(ptr);
+            if (gpuAllocation == nullptr && allocData) {
+                NEO::SvmAllocationData *rangeAllocData = nullptr;
+                if (driverHandle->findAllocationDataForRange(ptr, size, rangeAllocData)) {
+                    uint64_t pbase = allocData->gpuAllocations.getDefaultGraphicsAllocation()->getGpuAddress();
+                    gpuAllocation = driverHandle->getPeerAllocation(device, allocData, reinterpret_cast<void *>(pbase), nullptr, nullptr, false);
+                } else if (!sharedSystemEnabled) {
+                    return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+                }
             }
         }
 
@@ -3836,13 +3864,13 @@ inline AlignedAllocationData CommandListCoreFamily<gfxCoreFamily>::resolveAligne
 
     void *ptr = const_cast<void *>(buffer);
 
-    if (bufferAllocInfo && bufferAllocInfo->explicitAlloc) {
-        return alignExplicitAllocationData(bufferAllocInfo->explicitAlloc, ptr);
-    }
-
     uintptr_t sourcePtr = reinterpret_cast<uintptr_t>(ptr);
     size_t sshAlignmentOffset = 0;
     NEO::EncodeSurfaceState<GfxFamily>::getSshAlignedPointer(sourcePtr, sshAlignmentOffset);
+
+    if (bufferAllocInfo && bufferAllocInfo->explicitAlloc) {
+        return alignExplicitAllocationData(bufferAllocInfo->explicitAlloc, sourcePtr, sshAlignmentOffset);
+    }
 
     bool svmAllocFound = (svmAlloc != nullptr);
     if (!svmAlloc && !importedHostAlloc && !cachedHostAlloc) {
@@ -3922,13 +3950,10 @@ void CommandListCoreFamily<gfxCoreFamily>::addVirtualReservationToResidency(NEO:
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
-AlignedAllocationData CommandListCoreFamily<gfxCoreFamily>::alignExplicitAllocationData(NEO::GraphicsAllocation *alloc, void *ptr) {
-    uintptr_t alignedPtr = static_cast<uintptr_t>(alignDown(alloc->getGpuAddress(), NEO::EncodeSurfaceState<GfxFamily>::getSurfaceBaseAddressAlignment()));
-    size_t offset = reinterpret_cast<uintptr_t>(ptr) - alignedPtr;
-
+AlignedAllocationData CommandListCoreFamily<gfxCoreFamily>::alignExplicitAllocationData(NEO::GraphicsAllocation *alloc, uintptr_t sourcePtr, size_t sshAlignmentOffset) {
     commandContainer.addToResidencyContainer(alloc);
 
-    return AlignedAllocationData::fromAllocation(nullptr, alignedPtr, offset, alloc,
+    return AlignedAllocationData::fromAllocation(nullptr, sourcePtr, sshAlignmentOffset, alloc,
                                                  this->isUsingSystemAllocation(alloc->getAllocationType()));
 }
 

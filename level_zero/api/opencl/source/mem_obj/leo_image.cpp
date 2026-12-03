@@ -22,6 +22,8 @@
 #include "level_zero/api/opencl/source/helpers/leo_surface_formats.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/core/source/builtin/builtin_functions_lib.h"
+#include "level_zero/core/source/cmdlist/cmdlist.h"
+#include "level_zero/core/source/cmdlist/cmdlist_memory_copy_params.h"
 #include "level_zero/core/source/device/device.h"
 #include "level_zero/core/source/image/image_format_desc_helper.h"
 #include "level_zero/core/source/image/image_imp.h"
@@ -540,7 +542,13 @@ ze_result_t Image::appendFill(ze_command_list_handle_t cmdList, ClDevice *device
         auto dstPtr = reinterpret_cast<void *>(l0ImageImp->getAllocation()->getGpuAddress() + imgInfo.offset + origin[0] * elementSize);
         auto fillSize = region[0] * elementSize;
 
-        return zeCommandListAppendMemoryFill(cmdList, dstPtr, packedFillColor, elementSize, fillSize, hSignalEvent, numWaitEvents, phWaitEvents);
+        if (l0ImageImp->isImageFromBuffer()) {
+            return zeCommandListAppendMemoryFill(cmdList, dstPtr, packedFillColor, elementSize, fillSize, hSignalEvent, numWaitEvents, phWaitEvents);
+        }
+        L0::CmdListMemoryCopyParams memoryCopyParams{};
+        memoryCopyParams.dstAllocInfo.explicitAlloc = l0ImageImp->getAllocation();
+        return L0::CommandList::fromHandle(cmdList)->appendMemoryFill(dstPtr, packedFillColor, elementSize, fillSize, hSignalEvent,
+                                                                      numWaitEvents, phWaitEvents, memoryCopyParams);
     }
 
     auto fillRegion = createZeImageRegionWithMipLevel(this, origin, region);

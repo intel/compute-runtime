@@ -58,6 +58,16 @@ struct ImageImp : public Image, NEO::NonCopyableAndNonMovableClass {
         return sourceImageFormatDesc.has_value();
     }
 
+    bool isImageFromBuffer() const {
+        return this->imageFromBuffer;
+    }
+
+    // Buffer images are backed by a buffer allocation, which gets a single surface state slot from the memory manager,
+    // so they get an image-sized bindless slot owned by the image, like views and images on user memory.
+    bool usesAllocationBindlessSlot() const {
+        return !this->isImageView() && !this->imageFromBuffer && this->imgInfo.imgDesc.imageType != NEO::ImageType::image1DBuffer;
+    }
+
     bool isMimickedImage() override {
         return mimickedImagefor3Ch;
     }

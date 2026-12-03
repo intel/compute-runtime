@@ -211,25 +211,189 @@ HWTEST_F(ImageCreate, givenMipLevelsEqualToZeroWhenImageCreateThenMipCountIsZero
     EXPECT_EQ(imageInfo.mipCount, 0u);
 }
 
-HWTEST_F(ImageCreate, givenBufferTypeWithoutPitchedPtrWhenImageCreateThenInvalidArgumentReturned) {
+HWTEST2_F(ImageCreate, givenBufferTypeWithoutPitchedPtrWhenImageCreateThenImageIsBackedByDriverOwnedBuffer, ImageSupport) {
+    const size_t width = 256;
+
+    ze_image_desc_t zeDesc = {ZE_STRUCTURE_TYPE_IMAGE_DESC,
+                              nullptr,
+                              ZE_IMAGE_FLAG_KERNEL_WRITE,
+                              ZE_IMAGE_TYPE_BUFFER,
+                              {ZE_IMAGE_FORMAT_LAYOUT_32, ZE_IMAGE_FORMAT_TYPE_UINT,
+                               ZE_IMAGE_FORMAT_SWIZZLE_R, ZE_IMAGE_FORMAT_SWIZZLE_G,
+                               ZE_IMAGE_FORMAT_SWIZZLE_B, ZE_IMAGE_FORMAT_SWIZZLE_A},
+                              width,
+                              0,
+                              0,
+                              7,
+                              0};
+
+    auto imageHW = std::make_unique<WhiteBox<::L0::ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
+    auto ret = imageHW->initialize(device, &zeDesc);
+    ASSERT_EQ(ZE_RESULT_SUCCESS, ret);
+
+    EXPECT_FALSE(imageHW->imageFromBuffer);
+    EXPECT_TRUE(imageHW->imgInfo.linearStorage);
+    EXPECT_EQ(NEO::ImageType::image1DBuffer, imageHW->imgInfo.imgDesc.imageType);
+
+    auto expectedRowPitch = width;
+    EXPECT_EQ(expectedRowPitch, imageHW->imgInfo.rowPitch);
+    EXPECT_EQ(imageHW->imgInfo.rowPitch, imageHW->imgInfo.slicePitch);
+    EXPECT_EQ(0u, imageHW->imgInfo.offset);
+    EXPECT_EQ(width / sizeof(uint32_t), imageHW->imgInfo.imgDesc.imageWidth);
+    EXPECT_EQ(1u, imageHW->imgInfo.imgDesc.imageHeight);
+    EXPECT_EQ(1u, imageHW->imgInfo.imgDesc.imageDepth);
+    EXPECT_EQ(0u, imageHW->imgInfo.imgDesc.imageArraySize);
+    EXPECT_EQ(width / sizeof(uint32_t), imageHW->getImageDesc().width);
+    EXPECT_EQ(1u, imageHW->getImageDesc().height);
+    EXPECT_EQ(1u, imageHW->getImageDesc().depth);
+
+    ze_image_memory_properties_exp_t memoryProperties = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, imageHW->getMemoryProperties(&memoryProperties));
+    EXPECT_EQ(width, memoryProperties.size);
+    EXPECT_EQ(width, memoryProperties.rowPitch);
+    EXPECT_EQ(width, memoryProperties.slicePitch);
+
+    auto allocation = imageHW->getAllocation();
+    ASSERT_NE(nullptr, allocation);
+    EXPECT_EQ(NEO::AllocationType::buffer, allocation->getAllocationType());
+    EXPECT_GE(allocation->getUnderlyingBufferSize(), expectedRowPitch);
+    EXPECT_EQ(nullptr, device->getDriverHandle()->getSvmAllocsManager()->getSVMAlloc(reinterpret_cast<void *>(allocation->getGpuAddress())));
+}
+
+HWTEST2_F(ImageCreate, givenBufferTypeWithoutPitchedPtrWhenCreatingImageViewThenUnsupportedFeatureReturned, ImageSupport) {
+    ze_image_desc_t zeDesc = {};
+    zeDesc.stype = ZE_STRUCTURE_TYPE_IMAGE_DESC;
+    zeDesc.type = ZE_IMAGE_TYPE_BUFFER;
+    zeDesc.format.layout = ZE_IMAGE_FORMAT_LAYOUT_32;
+    zeDesc.format.type = ZE_IMAGE_FORMAT_TYPE_UINT;
+    zeDesc.width = 256;
+
+    auto imageHW = std::make_unique<WhiteBox<::L0::ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, imageHW->initialize(device, &zeDesc));
+    ASSERT_FALSE(imageHW->imageFromBuffer);
+
+    ze_image_desc_t viewDesc = zeDesc;
+    viewDesc.width = zeDesc.width / sizeof(uint32_t);
+    viewDesc.height = 1;
+    viewDesc.depth = 1;
+    for (const auto viewType : {ZE_IMAGE_TYPE_1D, ZE_IMAGE_TYPE_2D}) {
+        viewDesc.type = viewType;
+        ze_image_handle_t viewHandle = nullptr;
+        EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, imageHW->createView(device, &viewDesc, &viewHandle)) << viewType;
+        EXPECT_EQ(nullptr, viewHandle);
+    }
+}
+
+HWTEST2_F(ImageCreate, givenLargeBufferImageWhenCreatingCopySurfaceThenBufferTypeAndFullLengthArePreserved, ImageSupport) {
+    using RENDER_SURFACE_STATE = typename FamilyType::RENDER_SURFACE_STATE;
+    if (device->getGfxCoreHelper().isReducedSurfaceStateInUse(device->getNEODevice()->getRootDeviceEnvironment())) {
+        GTEST_SKIP();
+    }
+    ze_image_desc_t zeDesc = {};
+    zeDesc.stype = ZE_STRUCTURE_TYPE_IMAGE_DESC;
+    zeDesc.type = ZE_IMAGE_TYPE_BUFFER;
+    zeDesc.format.layout = ZE_IMAGE_FORMAT_LAYOUT_8;
+    zeDesc.format.type = ZE_IMAGE_FORMAT_TYPE_UINT;
+    zeDesc.width = 32768;
+
+    auto imageHW = std::make_unique<WhiteBox<::L0::ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, imageHW->initialize(device, &zeDesc));
+
+    const auto &surface = imageHW->getSurfaceState();
+    const auto &copySurface = imageHW->getRedescribedSurfaceState();
+    EXPECT_EQ(RENDER_SURFACE_STATE::SURFACE_TYPE_SURFTYPE_BUFFER, surface.getSurfaceType());
+    EXPECT_EQ(RENDER_SURFACE_STATE::SURFACE_TYPE_SURFTYPE_BUFFER, copySurface.getSurfaceType());
+    EXPECT_EQ(surface.getWidth(), copySurface.getWidth());
+    EXPECT_EQ(surface.getHeight(), copySurface.getHeight());
+    EXPECT_EQ(surface.getDepth(), copySurface.getDepth());
+    EXPECT_EQ(surface.getSurfaceBaseAddress(), copySurface.getSurfaceBaseAddress());
+    EXPECT_EQ(zeDesc.width, imageHW->getImageInfo().imgDesc.imageWidth);
+    EXPECT_EQ(zeDesc.width, imageHW->getImageInfo().size);
+}
+
+HWTEST2_F(ImageCreate, givenBufferImageLargerThanMaxMemAllocSizeWhenImageCreateThenUnsupportedSizeReturned, ImageSupport) {
+    constexpr uint64_t texelSize = sizeof(uint32_t);
+    const uint64_t maxMemAllocSize = device->getNEODevice()->getDeviceInfo().maxMemAllocSize;
 
     ze_image_desc_t zeDesc = {};
     zeDesc.stype = ZE_STRUCTURE_TYPE_IMAGE_DESC;
-    zeDesc.arraylevels = 1u;
-    zeDesc.depth = 1u;
-    zeDesc.height = 1u;
-    zeDesc.width = 1u;
-    zeDesc.miplevels = 1u;
     zeDesc.type = ZE_IMAGE_TYPE_BUFFER;
-    zeDesc.flags = ZE_IMAGE_FLAG_BIAS_UNCACHED;
+    zeDesc.format.layout = ZE_IMAGE_FORMAT_LAYOUT_32;
+    zeDesc.format.type = ZE_IMAGE_FORMAT_TYPE_UINT;
+    zeDesc.width = (maxMemAllocSize / texelSize + 1u) * texelSize;
 
-    zeDesc.format = {};
+    auto imageHW = std::make_unique<WhiteBox<::L0::ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_SIZE, imageHW->initialize(device, &zeDesc));
+    EXPECT_EQ(nullptr, imageHW->getAllocation());
+}
 
-    Image *imagePtr;
-    auto result = Image::create(device, &zeDesc, &imagePtr);
+HWTEST2_F(ImageCreate, givenBufferTypeWithoutPitchedPtrWhenImportingSharedHandleThenInvalidArgumentReturned, ImageSupport) {
+    ze_external_memory_import_fd_t importFd = {};
+    importFd.stype = ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMPORT_FD;
+    importFd.flags = ZE_EXTERNAL_MEMORY_TYPE_FLAG_DMA_BUF;
+    importFd.fd = 1;
 
-    ASSERT_EQ(result, ZE_RESULT_ERROR_INVALID_ARGUMENT);
-    ASSERT_EQ(imagePtr, nullptr);
+    ze_image_desc_t zeDesc = {ZE_STRUCTURE_TYPE_IMAGE_DESC,
+                              &importFd,
+                              0,
+                              ZE_IMAGE_TYPE_BUFFER,
+                              {ZE_IMAGE_FORMAT_LAYOUT_32, ZE_IMAGE_FORMAT_TYPE_UINT,
+                               ZE_IMAGE_FORMAT_SWIZZLE_R, ZE_IMAGE_FORMAT_SWIZZLE_G,
+                               ZE_IMAGE_FORMAT_SWIZZLE_B, ZE_IMAGE_FORMAT_SWIZZLE_A},
+                              256,
+                              1,
+                              1,
+                              0,
+                              0};
+
+    auto imageHW = std::make_unique<WhiteBox<::L0::ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
+    auto ret = imageHW->initialize(device, &zeDesc);
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, ret);
+    EXPECT_EQ(nullptr, imageHW->getAllocation());
+}
+
+HWTEST2_F(ImageCreate, givenBindlessBufferTypeWithoutPitchedPtrWhenImageCreateThenImageSizedBindlessSlotIsAllocated, ImageSupport) {
+    auto bindlessHelper = new MockBindlesHeapsHelper(neoDevice,
+                                                     neoDevice->getNumGenericSubDevices() > 1);
+    neoDevice->getExecutionEnvironment()->rootDeviceEnvironments[neoDevice->getRootDeviceIndex()]->bindlessHeapsHelper.reset(bindlessHelper);
+
+    ze_image_bindless_exp_desc_t bindlessExtDesc = {};
+    bindlessExtDesc.stype = ZE_STRUCTURE_TYPE_BINDLESS_IMAGE_EXP_DESC;
+    bindlessExtDesc.pNext = nullptr;
+    bindlessExtDesc.flags = ZE_IMAGE_BINDLESS_EXP_FLAG_BINDLESS;
+
+    ze_image_desc_t zeDesc = {ZE_STRUCTURE_TYPE_IMAGE_DESC,
+                              &bindlessExtDesc,
+                              ZE_IMAGE_FLAG_KERNEL_WRITE,
+                              ZE_IMAGE_TYPE_BUFFER,
+                              {ZE_IMAGE_FORMAT_LAYOUT_32, ZE_IMAGE_FORMAT_TYPE_UINT,
+                               ZE_IMAGE_FORMAT_SWIZZLE_R, ZE_IMAGE_FORMAT_SWIZZLE_G,
+                               ZE_IMAGE_FORMAT_SWIZZLE_B, ZE_IMAGE_FORMAT_SWIZZLE_A},
+                              256,
+                              1,
+                              1,
+                              0,
+                              0};
+
+    auto imageHW = std::make_unique<WhiteBox<::L0::ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
+    auto ret = imageHW->initialize(device, &zeDesc);
+    ASSERT_EQ(ZE_RESULT_SUCCESS, ret);
+
+    EXPECT_TRUE(imageHW->bindlessImage);
+    EXPECT_FALSE(imageHW->imageFromBuffer);
+    ASSERT_NE(nullptr, imageHW->getAllocation());
+    EXPECT_EQ(NEO::AllocationType::buffer, imageHW->getAllocation()->getAllocationType());
+
+    auto ssHeapInfo = imageHW->getBindlessSlot();
+    ASSERT_NE(nullptr, ssHeapInfo);
+    const auto surfaceStateSize = device->getGfxCoreHelper().getRenderSurfaceStateSize(neoDevice->getRootDeviceEnvironment());
+    EXPECT_EQ(NEO::BindlessImageSlot::max * surfaceStateSize, ssHeapInfo->ssSize);
+    EXPECT_EQ(std::numeric_limits<uint64_t>::max(), imageHW->getAllocation()->getBindlessOffset());
+
+    uint64_t deviceOffset = 0;
+    ret = imageHW->getDeviceOffset(&deviceOffset);
+    ASSERT_EQ(ZE_RESULT_SUCCESS, ret);
+    EXPECT_EQ(ssHeapInfo->surfaceStateOffset, deviceOffset);
 }
 
 HWTEST2_F(ImageCreate, givenBufferSizeWithoutWholeTexelsWhenImageCreateThenInvalidArgumentReturned, ImageSupport) {

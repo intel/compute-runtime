@@ -455,6 +455,40 @@ HWTEST2_F(RegularCmdListBcsSplitTests, givenRegularCmdListWhenAppendMemoryCopyCa
     context->freeMem(dstPtr);
 }
 
+HWTEST2_F(RegularCmdListBcsSplitTests, givenKeptCopyOffloadDecisionWhenAppendMemoryCopyCalledThenCopyIsNotSplitAndStaysInMainCmdList, IsAtLeastXeHpcCore) {
+    if (!device->getProductHelper().useAdditionalBlitProperties()) {
+        GTEST_SKIP();
+    }
+
+    using XY_COPY_BLT = typename FamilyType::XY_COPY_BLT;
+
+    auto cmdList = createBcsSplitRegularCmdList<FamilyType::gfxCoreFamily>();
+
+    constexpr size_t copySize = 32 * MemoryConstants::megaByte;
+
+    void *srcPtr = nullptr;
+    void *dstPtr = nullptr;
+
+    ze_host_mem_alloc_desc_t hostDesc = {};
+    context->allocHostMem(&hostDesc, copySize, 1, &srcPtr);
+    context->allocHostMem(&hostDesc, copySize, 1, &dstPtr);
+
+    CmdListMemoryCopyParams memoryCopyParams = {};
+    memoryCopyParams.keepCopyOffloadDecision = true;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList->appendMemoryCopy(dstPtr, srcPtr, copySize, nullptr, 0, nullptr, memoryCopyParams));
+
+    EXPECT_TRUE(cmdList->subCmdListsForRecordedBcsSplit.empty());
+
+    auto mainCommandStream = cmdList->commandContainer.getCommandStream();
+
+    GenCmdList cmdListParsed;
+    ASSERT_TRUE(FamilyType::Parse::parseCommandBuffer(cmdListParsed, mainCommandStream->getCpuBase(), mainCommandStream->getUsed()));
+    EXPECT_FALSE(findAll<XY_COPY_BLT *>(cmdListParsed.begin(), cmdListParsed.end()).empty());
+
+    context->freeMem(srcPtr);
+    context->freeMem(dstPtr);
+}
+
 HWTEST2_F(RegularCmdListBcsSplitTests, givenRegularCmdListWhenDispatchRecordedBcsSplitCalledThenEventsAreResetButReservedFlagIsNotCleared, IsAtLeastXeHpcCore) {
     auto cmdList = createBcsSplitRegularCmdList<FamilyType::gfxCoreFamily>();
 

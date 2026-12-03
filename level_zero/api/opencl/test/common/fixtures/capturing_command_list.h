@@ -66,6 +66,7 @@ struct CapturingCommandList : public L0::ult::Mock<L0::ult::CommandList> {
         stagingCopiesAllowedAtMemoryCopy.clear();
         stagingCopiesAllowedAtImageCopy.clear();
         imageCopyOffloadAllowedAtImageCopy.clear();
+        explicitDstAllocAtMemoryFill.clear();
         sequence.clear();
 #define LEO_CAPTURED_API_CLEAR(name, argsType) name##Args.records.clear();
         LEO_CAPTURED_APIS(LEO_CAPTURED_API_CLEAR)
@@ -76,6 +77,7 @@ struct CapturingCommandList : public L0::ult::Mock<L0::ult::CommandList> {
     std::vector<bool> stagingCopiesAllowedAtMemoryCopy{};
     std::vector<bool> stagingCopiesAllowedAtImageCopy{};
     std::vector<bool> imageCopyOffloadAllowedAtImageCopy{};
+    std::vector<NEO::GraphicsAllocation *> explicitDstAllocAtMemoryFill{};
 
 #define LEO_CAPTURED_API_MEMBER(name, argsType) CapturedApi<argsType> name##Args{};
     LEO_CAPTURED_APIS(LEO_CAPTURED_API_MEMBER)
@@ -108,6 +110,7 @@ struct CapturingCommandList : public L0::ult::Mock<L0::ult::CommandList> {
     ze_result_t appendMemoryFill(void *ptr, const void *pattern, size_t patternSize, size_t size,
                                  ze_event_handle_t hEvent, uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents,
                                  L0::CmdListMemoryCopyParams &memoryCopyParams) override {
+        explicitDstAllocAtMemoryFill.push_back(memoryCopyParams.dstAllocInfo.explicitAlloc);
         auto result = BaseClass::appendMemoryFill(ptr, pattern, patternSize, size, hEvent, numWaitEvents, phWaitEvents, memoryCopyParams);
         return record(this->appendMemoryFillArgs, ApiId::appendMemoryFill,
                       AppendMemoryFillArgs{ptr, pattern, patternSize, size, hEvent, numWaitEvents, phWaitEvents},

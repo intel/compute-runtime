@@ -7870,6 +7870,92 @@ HWTEST2_F(MultipleDevicePeerImageTest,
     ASSERT_EQ(result, ZE_RESULT_SUCCESS);
 }
 
+struct MultipleDevicePeerBufferImageTest : public MultipleDevicePeerImageTest {
+    void SetUp() override {
+        MultipleDevicePeerImageTest::SetUp();
+        device0 = driverHandle->devices[0];
+        device1 = driverHandle->devices[1];
+
+        ze_image_desc_t desc = {};
+        desc.stype = ZE_STRUCTURE_TYPE_IMAGE_DESC;
+        desc.type = ZE_IMAGE_TYPE_BUFFER;
+        desc.format.layout = ZE_IMAGE_FORMAT_LAYOUT_32;
+        desc.format.type = ZE_IMAGE_FORMAT_TYPE_UINT;
+        desc.width = bufferImageSize;
+
+        ASSERT_EQ(ZE_RESULT_SUCCESS, Image::create(device0, &desc, &localImage));
+        ASSERT_EQ(ZE_RESULT_SUCCESS, Image::create(device1, &desc, &remoteImage));
+
+        device0->getNEODevice()->getRootDeviceEnvironment().getMutableHardwareInfo()->capabilityTable.blitterOperationsSupported = true;
+        const ze_command_queue_desc_t queueDesc = {};
+        ze_result_t returnValue;
+        commandList.reset(CommandList::createImmediate(device0, &queueDesc, false, NEO::EngineGroupType::copy, returnValue));
+        ASSERT_NE(nullptr, commandList);
+
+        hostMemory = alignedMalloc(bufferImageSize, MemoryConstants::cacheLineSize);
+    }
+
+    void TearDown() override {
+        if (commandList != nullptr) {
+            static_cast<L0::ult::CommandList *>(commandList.get())->getCsr(false)->getInternalAllocationStorage()->getTemporaryAllocations().freeAllGraphicsAllocations(device0->getNEODevice());
+            commandList.reset();
+        }
+        if (localImage != nullptr) {
+            localImage->destroy();
+        }
+        if (remoteImage != nullptr) {
+            remoteImage->destroy();
+        }
+        alignedFree(hostMemory);
+        MultipleDevicePeerImageTest::TearDown();
+    }
+
+    static constexpr size_t bufferImageSize = 4096u;
+    L0::Device *device0 = nullptr;
+    L0::Device *device1 = nullptr;
+    L0::Image *localImage = nullptr;
+    L0::Image *remoteImage = nullptr;
+    std::unique_ptr<L0::CommandList> commandList;
+    void *hostMemory = nullptr;
+};
+
+HWTEST2_F(MultipleDevicePeerBufferImageTest,
+          givenRemoteBufferImageWhenGetPeerImageIsCalledThenUnsupportedFeatureIsReturnedAndNoPeerImageIsCreated,
+          ImageSupport) {
+    L0::Image *peerImage = nullptr;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, driverHandle->getPeerImage(device0, remoteImage, &peerImage));
+    EXPECT_EQ(nullptr, peerImage);
+    EXPECT_TRUE(device0->peerImageAllocations.empty());
+}
+
+HWTEST2_F(MultipleDevicePeerBufferImageTest,
+          givenRemoteBufferImageWhenAppendImageCopyFromMemoryIsCalledThenUnsupportedFeatureIsReturned,
+          ImageSupport) {
+    CmdListMemoryCopyParams copyParams = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, commandList->appendImageCopyFromMemory(remoteImage->toHandle(), hostMemory, nullptr, nullptr, 0, nullptr, copyParams));
+}
+
+HWTEST2_F(MultipleDevicePeerBufferImageTest,
+          givenRemoteBufferImageWhenAppendImageCopyToMemoryIsCalledThenUnsupportedFeatureIsReturned,
+          ImageSupport) {
+    CmdListMemoryCopyParams copyParams = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, commandList->appendImageCopyToMemory(hostMemory, remoteImage->toHandle(), nullptr, nullptr, 0, nullptr, copyParams));
+}
+
+HWTEST2_F(MultipleDevicePeerBufferImageTest,
+          givenRemoteDestinationBufferImageWhenAppendImageCopyIsCalledThenUnsupportedFeatureIsReturned,
+          ImageSupport) {
+    CmdListMemoryCopyParams copyParams = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, commandList->appendImageCopy(remoteImage->toHandle(), localImage->toHandle(), nullptr, 0, nullptr, copyParams));
+}
+
+HWTEST2_F(MultipleDevicePeerBufferImageTest,
+          givenRemoteSourceBufferImageWhenAppendImageCopyIsCalledThenUnsupportedFeatureIsReturned,
+          ImageSupport) {
+    CmdListMemoryCopyParams copyParams = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, commandList->appendImageCopy(localImage->toHandle(), remoteImage->toHandle(), nullptr, 0, nullptr, copyParams));
+}
+
 TEST_F(MemoryRelaxedSizeTests, givenMultipleExtensionsPassedToCreateSharedMemThenAllExtensionsAreParsed) {
     auto &rootDeviceEnvironment = neoDevice->getRootDeviceEnvironmentRef();
     const auto &compilerProductHelper = rootDeviceEnvironment.getHelper<NEO::CompilerProductHelper>();

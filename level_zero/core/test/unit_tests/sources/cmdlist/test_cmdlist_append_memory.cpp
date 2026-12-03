@@ -3037,6 +3037,50 @@ HWTEST2_F(StagingImageBuffersFixture, givenBufferImageOnUserMemoryAndRegionWithR
     EXPECT_EQ(cmdStreamUsed, cmdList.getCmdContainer().getCommandStream()->getUsed());
 }
 
+HWTEST2_F(StagingImageBuffersFixture, givenBufferImageTransferLargerThanStagingChunkWhenAppendImageCopyFromAndToMemoryWithNonUsmPtrThenStagingNotUsed, ImageStagingSupport) {
+    MockCommandListImmediateHw<FamilyType::gfxCoreFamily> cmdList;
+    cmdList.cmdQImmediate = queue.get();
+    cmdList.initialize(device, NEO::EngineGroupType::compute, 0u);
+
+    ze_image_desc_t imgDesc = {};
+    imgDesc.stype = ZE_STRUCTURE_TYPE_IMAGE_DESC;
+    imgDesc.type = ZE_IMAGE_TYPE_BUFFER;
+    imgDesc.format.layout = ZE_IMAGE_FORMAT_LAYOUT_32;
+    imgDesc.format.type = ZE_IMAGE_FORMAT_TYPE_UINT;
+    imgDesc.width = NEO::getDefaultStagingBufferSize() * 2;
+    ASSERT_LE(imgDesc.width, size);
+    auto imageHw = std::make_unique<WhiteBox<::L0::ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, imageHw->initialize(device, &imgDesc));
+
+    auto hostBuf = alignedMalloc(size, MemoryConstants::cacheLineSize);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList.appendImageCopyFromMemory(imageHw->toHandle(), hostBuf, nullptr, nullptr, 0, nullptr, copyParams));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList.appendImageCopyToMemory(hostBuf, imageHw->toHandle(), nullptr, nullptr, 0, nullptr, copyParams));
+    EXPECT_EQ(0u, cmdList.appendStagingImageTransferCalledCount);
+
+    alignedFree(hostBuf);
+}
+
+HWTEST2_F(StagingImageBuffersFixture, givenBufferImageTransferWithinStagingChunkWhenAppendImageCopyFromMemoryWithNonUsmPtrThenStagingUsed, ImageStagingSupport) {
+    MockCommandListImmediateHw<FamilyType::gfxCoreFamily> cmdList;
+    cmdList.cmdQImmediate = queue.get();
+    cmdList.initialize(device, NEO::EngineGroupType::compute, 0u);
+
+    ze_image_desc_t imgDesc = {};
+    imgDesc.stype = ZE_STRUCTURE_TYPE_IMAGE_DESC;
+    imgDesc.type = ZE_IMAGE_TYPE_BUFFER;
+    imgDesc.format.layout = ZE_IMAGE_FORMAT_LAYOUT_32;
+    imgDesc.format.type = ZE_IMAGE_FORMAT_TYPE_UINT;
+    imgDesc.width = NEO::getDefaultStagingBufferSize();
+    auto imageHw = std::make_unique<WhiteBox<::L0::ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, imageHw->initialize(device, &imgDesc));
+
+    auto hostBuf = alignedMalloc(size, MemoryConstants::cacheLineSize);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList.appendImageCopyFromMemory(imageHw->toHandle(), hostBuf, nullptr, nullptr, 0, nullptr, copyParams));
+    EXPECT_EQ(1u, cmdList.appendStagingImageTransferCalledCount);
+
+    alignedFree(hostBuf);
+}
+
 HWTEST2_F(StagingImageBuffersFixture, givenAppendImageCopyFromMemoryExtWithNonUsmPtrThenStagingUsed, ImageStagingSupport) {
     MockCommandListImmediateHw<FamilyType::gfxCoreFamily> cmdList;
     cmdList.cmdQImmediate = queue.get();

@@ -55,8 +55,11 @@ struct MockBuiltInKernelLibImpl : BuiltInKernelLibImpl {
     }
 
     Kernel *getImageFunction(ImageBuiltIn func, const NEO::BuiltIn::AddressingMode &mode) override {
+        lastImageBuiltIn = func;
         return dummyKernel.get();
     }
+
+    ImageBuiltIn lastImageBuiltIn = ImageBuiltIn::count;
 
     std::unique_ptr<BuiltInKernelData> loadBuiltIn(NEO::BuiltIn::BaseKernel baseKernel, const NEO::BuiltIn::AddressingMode &mode, const char *kernelName) override;
 };

@@ -206,8 +206,15 @@ size_t CommandListCoreFamilyImmediate<gfxCoreFamily>::estimateCommandSizeForImag
     if (isCopyOnly(true)) {
         const auto image = L0::Image::fromHandle(hImage);
         const auto region = pRegion ? *pRegion : getRegionFromImageDesc(image->getImageDesc());
+        const auto &imgInfo = image->getImageInfo();
+        if (imgInfo.imgDesc.imageType == NEO::ImageType::image1DBuffer) {
+            auto &rootDeviceEnvironment = this->device->getNEODevice()->getRootDeviceEnvironment();
+            const auto elementSize = imgInfo.surfaceFormat->imageElementSizeInBytes;
+            const auto nBlits = NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForCopyPerRow({region.width * elementSize, 1, 1}, rootDeviceEnvironment, true, true, false);
+            return estimatedSize + estimateCopyBlitCommandsSize(nBlits, sizeof(typename GfxFamily::XY_COPY_BLT), true);
+        }
         auto nBlits = static_cast<size_t>(std::max(region.depth, 1u));
-        if (image->getImageInfo().imgDesc.imageType == NEO::ImageType::image1DArray) {
+        if (imgInfo.imgDesc.imageType == NEO::ImageType::image1DArray) {
             nBlits *= std::max(region.height, 1u);
         }
         estimatedSize += estimateCopyBlitCommandsSize(nBlits, sizeof(typename GfxFamily::XY_BLOCK_COPY_BLT), false);
@@ -1510,7 +1517,8 @@ bool CommandListCoreFamilyImmediate<gfxCoreFamily>::tryAppendStagingImageTransfe
         tmpRegion = getRegionFromImageDesc(image->getImageDesc());
         pRegion = &tmpRegion;
     }
-    if (isRegionOutsideBufferImage(*pRegion, image->getImageInfo())) {
+    const auto &imgInfo = image->getImageInfo();
+    if (isRegionOutsideBufferImage(*pRegion, imgInfo)) {
         result = ZE_RESULT_ERROR_INVALID_ARGUMENT;
         return true;
     }
@@ -1520,7 +1528,9 @@ bool CommandListCoreFamilyImmediate<gfxCoreFamily>::tryAppendStagingImageTransfe
     uint64_t totalSize = 0;
     this->resolveImagePitchesAndBufferSize(image, pRegion, resolvedRowPitch, resolvedSlicePitch, totalSize);
 
-    if (isValidForStagingImageTransfer(ptr, totalSize, numWaitEvents)) {
+    const bool isBufferImageAboveStagingChunk = imgInfo.imgDesc.imageType == NEO::ImageType::image1DBuffer &&
+                                                totalSize > NEO::getDefaultStagingBufferSize();
+    if (!isBufferImageAboveStagingChunk && isValidForStagingImageTransfer(ptr, totalSize, numWaitEvents)) {
         result = this->appendStagingImageTransfer(hImage, ptr, pRegion, resolvedRowPitch, resolvedSlicePitch, isRead, hSignalEvent, memoryCopyParams);
         return true;
     }
