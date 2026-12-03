@@ -5,8 +5,12 @@
  *
  */
 
+#include "shared/source/helpers/constants.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/test/common/helpers/default_hw_info.h"
+#include "shared/test/common/helpers/variable_backup.h"
+#include "shared/test/common/mocks/mock_device.h"
+#include "shared/test/common/os_interface/windows/mock_sys_calls.h"
 
 #include "level_zero/tools/source/sysman/memory/windows/os_memory_imp.h"
 #include "level_zero/tools/source/sysman/sysman_imp.h"
@@ -181,7 +185,7 @@ TEST_F(SysmanDeviceMemoryFixture, GivenValidMemoryHandleWhenCallingGettingProper
         EXPECT_EQ(properties.subdeviceId, 0u);
         if (defaultHwInfo->capabilityTable.isIntegratedDevice) {
             EXPECT_EQ(properties.location, ZES_MEM_LOC_SYSTEM);
-            EXPECT_GT(properties.physicalSize, 0u);
+            EXPECT_EQ(properties.physicalSize, NEO::SysCalls::physicallyInstalledSystemMemoryInKilobytes * MemoryConstants::kiloByte);
             EXPECT_EQ(properties.numChannels, -1);
             EXPECT_EQ(properties.busWidth, -1);
         } else {
@@ -192,6 +196,28 @@ TEST_F(SysmanDeviceMemoryFixture, GivenValidMemoryHandleWhenCallingGettingProper
             EXPECT_EQ(static_cast<uint32_t>(properties.busWidth), pKmdSysManager->mockMemoryBus);
         }
     }
+}
+
+TEST_F(SysmanDeviceMemoryFixture, GivenIntegratedDeviceWhenGettingPropertiesThenPhysicalSizeIsInstalledSystemMemory) {
+    VariableBackup<ULONGLONG> installedMemoryBackup(&NEO::SysCalls::physicallyInstalledSystemMemoryInKilobytes, 12345678u);
+    neoDevice->getRootDeviceEnvironmentRef().getMutableHardwareInfo()->capabilityTable.isIntegratedDevice = true;
+    auto pWddmMemoryImp = std::make_unique<WddmMemoryImp>(pOsSysman, false, 0);
+
+    zes_mem_properties_t properties{};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pWddmMemoryImp->getProperties(&properties));
+    EXPECT_EQ(ZES_MEM_LOC_SYSTEM, properties.location);
+    EXPECT_EQ(12345678u * MemoryConstants::kiloByte, properties.physicalSize);
+}
+
+TEST_F(SysmanDeviceMemoryFixture, GivenIntegratedDeviceAndInstalledSystemMemoryQueryFailsWhenGettingPropertiesThenPhysicalSizeIsZero) {
+    VariableBackup<BOOL> installedMemoryRetValBackup(&NEO::SysCalls::getPhysicallyInstalledSystemMemoryRetVal, FALSE);
+    neoDevice->getRootDeviceEnvironmentRef().getMutableHardwareInfo()->capabilityTable.isIntegratedDevice = true;
+    auto pWddmMemoryImp = std::make_unique<WddmMemoryImp>(pOsSysman, false, 0);
+
+    zes_mem_properties_t properties{};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pWddmMemoryImp->getProperties(&properties));
+    EXPECT_EQ(ZES_MEM_LOC_SYSTEM, properties.location);
+    EXPECT_EQ(0u, properties.physicalSize);
 }
 
 TEST_F(SysmanDeviceMemoryFixture, DISABLED_GivenValidMemoryHandleWhenGettingStateThenCallSucceeds) {
@@ -280,7 +306,7 @@ TEST_F(SysmanDeviceMemoryFixture, GivenMockedComponentCountZeroWhenEnumeratingMe
             EXPECT_EQ(properties.location, ZES_MEM_LOC_SYSTEM);
             EXPECT_FALSE(properties.onSubdevice);
             EXPECT_EQ(properties.subdeviceId, 0u);
-            EXPECT_GT(properties.physicalSize, 0u);
+            EXPECT_EQ(properties.physicalSize, NEO::SysCalls::physicallyInstalledSystemMemoryInKilobytes * MemoryConstants::kiloByte);
         }
     } else {
         EXPECT_EQ(count, 0u);

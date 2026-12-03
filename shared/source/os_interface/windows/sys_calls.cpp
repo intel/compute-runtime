@@ -107,6 +107,9 @@ BOOL closeHandle(HANDLE hObject) {
 BOOL getSystemPowerStatus(LPSYSTEM_POWER_STATUS systemPowerStatusPtr) {
     return GetSystemPowerStatus(systemPowerStatusPtr);
 }
+BOOL getPhysicallyInstalledSystemMemory(PULONGLONG totalMemoryInKilobytes) {
+    return GetPhysicallyInstalledSystemMemory(totalMemoryInKilobytes);
+}
 BOOL getLogicalProcessorInformationEx(LOGICAL_PROCESSOR_RELATIONSHIP relationshipType, PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX buffer, PDWORD returnedLength) {
     return GetLogicalProcessorInformationEx(relationshipType, buffer, returnedLength);
 }

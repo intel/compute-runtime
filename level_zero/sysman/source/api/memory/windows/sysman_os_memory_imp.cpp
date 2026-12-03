@@ -8,6 +8,7 @@
 #include "level_zero/sysman/source/api/memory/windows/sysman_os_memory_imp.h"
 
 #include "shared/source/helpers/hw_info.h"
+#include "shared/source/os_interface/windows/sys_calls.h"
 #include "shared/source/os_interface/windows/wddm/wddm.h"
 
 #include "level_zero/sysman/source/shared/windows/product_helper/sysman_product_helper.h"
@@ -94,7 +95,7 @@ ze_result_t WddmMemoryImp::getProperties(zes_mem_properties_t *pProperties) {
     if (isIntegratedDevice) {
         pProperties->location = ZES_MEM_LOC_SYSTEM;
         ULONGLONG installedMemoryKb = 0;
-        if (GetPhysicallyInstalledSystemMemory(&installedMemoryKb)) {
+        if (NEO::SysCalls::getPhysicallyInstalledSystemMemory(&installedMemoryKb)) {
             pProperties->physicalSize = installedMemoryKb * 1024;
         }
         return ZE_RESULT_SUCCESS;

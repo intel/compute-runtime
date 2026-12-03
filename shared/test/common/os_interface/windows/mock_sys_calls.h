@@ -64,6 +64,8 @@ namespace NEO {
 namespace SysCalls {
 
 extern size_t closeHandleCalled;
+extern BOOL getPhysicallyInstalledSystemMemoryRetVal;
+extern ULONGLONG physicallyInstalledSystemMemoryInKilobytes;
 extern std::string getProcessNameResult;
 
 extern HANDLE (*sysCallsCreateFile)(LPCWSTR lpFileName, DWORD dwDesiredAccess, DWORD dwShareMode, LPSECURITY_ATTRIBUTES lpSecurityAttributes, DWORD dwCreationDisposition, DWORD dwFlagsAndAttributes, HANDLE hTemplateFile);

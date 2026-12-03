@@ -7,6 +7,7 @@
 
 #include "shared/source/os_interface/windows/sys_calls.h"
 
+#include "shared/source/helpers/constants.h"
 #include "shared/source/os_interface/windows/os_inc.h"
 #include "shared/test/common/mock_gdi/mock_driver_store_paths.h"
 #include "shared/test/common/os_interface/windows/mock_sys_calls.h"
@@ -46,6 +47,8 @@ BOOL getLastErrorConstantResult = TRUE;
 bool isShutdownInProgressRetVal = false;
 BOOL systemPowerStatusRetVal = 1;
 BYTE systemPowerStatusACLineStatusOverride = 1;
+BOOL getPhysicallyInstalledSystemMemoryRetVal = TRUE;
+ULONGLONG physicallyInstalledSystemMemoryInKilobytes = 16 * MemoryConstants::gigaByte / MemoryConstants::kiloByte;
 const wchar_t *currentLibraryPath = mockLibraryFromAdapterDriverStore.data();
 DWORD getModuleFileNameResult = TRUE;
 uint32_t regOpenKeySuccessCount = 0u;
@@ -376,6 +379,11 @@ BOOL closeHandle(HANDLE hObject) {
 BOOL getSystemPowerStatus(LPSYSTEM_POWER_STATUS systemPowerStatusPtr) {
     systemPowerStatusPtr->ACLineStatus = systemPowerStatusACLineStatusOverride;
     return systemPowerStatusRetVal;
+}
+
+BOOL getPhysicallyInstalledSystemMemory(PULONGLONG totalMemoryInKilobytes) {
+    *totalMemoryInKilobytes = physicallyInstalledSystemMemoryInKilobytes;
+    return getPhysicallyInstalledSystemMemoryRetVal;
 }
 
 BOOL (*sysCallsGetLogicalProcessorInformationEx)(LOGICAL_PROCESSOR_RELATIONSHIP relationshipType, PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX buffer, PDWORD returnedLength) = nullptr;
