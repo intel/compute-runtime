@@ -2384,11 +2384,11 @@ cl_int CL_API_CALL clSetEventCallback(cl_event event,
     return retVal;
 }
 
-cl_int CL_API_CALL clGetEventProfilingInfo(cl_event event,
-                                           cl_profiling_info paramName,
-                                           size_t paramValueSize,
-                                           void *paramValue,
-                                           size_t *paramValueSizeRet) {
+HOT_SECTION cl_int CL_API_CALL clGetEventProfilingInfo(cl_event event,
+                                                       cl_profiling_info paramName,
+                                                       size_t paramValueSize,
+                                                       void *paramValue,
+                                                       size_t *paramValueSizeRet) {
     TRACING_ENTER(ClGetEventProfilingInfo, &event, &paramName, &paramValueSize, &paramValue, &paramValueSizeRet);
     auto retVal = CL_SUCCESS;
     API_ENTER(&retVal);
