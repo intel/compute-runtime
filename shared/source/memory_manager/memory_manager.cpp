@@ -1577,6 +1577,8 @@ bool MemoryManager::isLocalMemoryUsedForIsa(uint32_t rootDeviceIndex) {
     return isaInLocalMemory[rootDeviceIndex];
 }
 
+void MemoryManager::bindAllocationsInDefaultContext(uint32_t rootDeviceIndex, std::span<GraphicsAllocation *> allocations) {}
+
 bool MemoryManager::isKernelBinaryReuseEnabled() {
     auto reuseBinaries = false;
 

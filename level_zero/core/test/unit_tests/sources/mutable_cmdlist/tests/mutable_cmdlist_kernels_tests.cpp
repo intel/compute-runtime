@@ -318,6 +318,28 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
 
 HWCMDTEST_F(IGFX_XE_HP_CORE,
             MutableCommandListKernelTest,
+            givenGraphInstantiationTargetWithMutableBufferArgumentWhenClosedThenBufferAllocationIsBoundInDefaultContext) {
+    void *usm = allocateUsm(4096);
+    ASSERT_NE(nullptr, usm);
+    auto usmAllocation = getUsmAllocation(usm);
+
+    resizeKernelArg(1);
+    prepareKernelArg(0, L0::MCL::VariableType::buffer, kernelAllMask);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, kernel->setArgBuffer(0, sizeof(void *), &usm));
+
+    mutableCommandList->base->setIsGraphInstantiationTarget(true);
+    ze_mutable_command_id_exp_desc_t mutableCommandIdExpDesc = {ZE_STRUCTURE_TYPE_MUTABLE_COMMAND_ID_EXP_DESC};
+    mutableCommandIdExpDesc.flags = ZE_MUTABLE_COMMAND_EXP_FLAG_KERNEL_ARGUMENTS;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, mutableCommandList->getNextCommandId(&mutableCommandIdExpDesc, 2, kernelMutationGroup, &commandId));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, mutableCommandList->appendLaunchKernel(kernelHandle, this->testGroupCount, nullptr, 0, nullptr, this->testLaunchParams));
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, mutableCommandList->close());
+
+    EXPECT_TRUE(memoryManager->isBoundInDefaultContext(usmAllocation));
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE,
+            MutableCommandListKernelTest,
             givenTwoKernelsWithBufferArgumentsWhenFirstAppendedAndSecondMutatedThenBufferResidencyIsChanged) {
 
     void *usm1 = allocateUsm(4096);

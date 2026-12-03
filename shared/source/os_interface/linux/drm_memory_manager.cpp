@@ -3000,10 +3000,9 @@ Drm &DrmMemoryManager::getDrm(uint32_t rootDeviceIndex) const {
     return *this->executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->osInterface->getDriverModel()->as<Drm>();
 }
 
-void DrmMemoryManager::makeAllocationResidentInDefaultContext(GraphicsAllocation *allocation) {
-    auto rootDeviceIndex = allocation->getRootDeviceIndex();
-    auto memoryOperationsInterface = executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->memoryOperationsInterface.get();
-    [[maybe_unused]] auto ret = memoryOperationsInterface->makeResidentWithinOsContext(getDefaultOsContext(rootDeviceIndex), std::span<NEO::GraphicsAllocation *>(&allocation, 1), false, false, true) == MemoryOperationsStatus::success;
+void DrmMemoryManager::makeAllocationsResidentInDefaultContext(uint32_t rootDeviceIndex, std::span<GraphicsAllocation *> allocations, bool evictable) {
+    auto memoryOperationsInterface = this->executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->memoryOperationsInterface.get();
+    [[maybe_unused]] auto ret = memoryOperationsInterface->makeResidentWithinOsContext(this->getDefaultOsContext(rootDeviceIndex), allocations, evictable, false, true) == MemoryOperationsStatus::success;
     DEBUG_BREAK_IF(!ret);
 }
 
@@ -3028,7 +3027,7 @@ void DrmMemoryManager::makeAllocationResidentIfNeeded(GraphicsAllocation *alloca
     // diverge from how the GEM was actually created as used-local-memory drifts before the lock.
     auto bo = static_cast<DrmAllocation *>(allocation)->getBO();
     if (bo != nullptr && bo->isDeferBackingUsed()) {
-        makeAllocationResidentInDefaultContext(allocation);
+        makeAllocationsResidentInDefaultContext(allocation->getRootDeviceIndex(), std::span<GraphicsAllocation *>(&allocation, 1), false);
     }
 }
 
@@ -4651,6 +4650,15 @@ DrmAllocation *DrmMemoryManager::createUSMHostAllocationFromSharedHandle(osHandl
 
 bool DrmMemoryManager::allowIndirectAllocationsAsPack(uint32_t rootDeviceIndex) {
     return this->getDrm(rootDeviceIndex).isVmBindAvailable();
+}
+
+void DrmMemoryManager::bindAllocationsInDefaultContext(uint32_t rootDeviceIndex, std::span<GraphicsAllocation *> allocations) {
+    auto &drm = this->getDrm(rootDeviceIndex);
+    const bool aubDumpEnabled = this->executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->aubCenter != nullptr;
+    if (!drm.isVmBindAvailable() || drm.isPerContextVMRequired() || aubDumpEnabled) {
+        return;
+    }
+    this->makeAllocationsResidentInDefaultContext(rootDeviceIndex, allocations, true);
 }
 
 bool DrmMemoryManager::isCompressionSupportedForShareable(bool isShareable) {

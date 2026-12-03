@@ -552,6 +552,9 @@ inline ze_result_t MutableCommandListCoreFamily<gfxCoreFamily>::close() {
         this->stageCommitVariables.clear();
         this->cooperativeKernelVariableDispatches.clear();
         processResidencyContainer(baseClosed);
+        if (baseClosed == false && this->isResidencyBoundOnClose()) {
+            this->bindResidencyInDefaultContext();
+        }
         this->calculateAsyncPatchlistPatchSize();
         this->calculateActiveScratchPatchElemsPatchSize();
         this->calculateTotalNoopSpacePatchSize();

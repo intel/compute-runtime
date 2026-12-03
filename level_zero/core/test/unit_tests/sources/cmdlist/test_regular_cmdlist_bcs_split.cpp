@@ -8,6 +8,7 @@
 #include "shared/test/common/cmd_parse/gen_cmd_parse.h"
 #include "shared/test/common/helpers/unit_test_helper.h"
 #include "shared/test/common/mocks/mock_device.h"
+#include "shared/test/common/mocks/mock_memory_manager.h"
 #include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/core/source/cmdqueue/cmdqueue_cmdlist_execution_internal_options.h"
@@ -189,6 +190,33 @@ HWTEST2_F(RegularCmdListBcsSplitTests, givenRegularCmdListWhenEnsureSubCmdListsC
 
     EXPECT_EQ(initialCount, cmdList->subCmdListsForRecordedBcsSplit.size());
     EXPECT_EQ(result1.size(), result2.size());
+}
+
+HWTEST2_F(RegularCmdListBcsSplitTests, givenGraphInstantiationTargetWithRecordedBcsSplitWhenClosedThenAllocationsOfSubCmdListsAreBoundInDefaultContext, IsAtLeastXeHpcCore) {
+    auto memoryManager = static_cast<NEO::MockMemoryManager *>(device->getNEODevice()->getMemoryManager());
+    auto cmdList = createBcsSplitRegularCmdList<FamilyType::gfxCoreFamily>();
+    ASSERT_EQ(BcsSplitParams::BcsSplitMode::recorded, cmdList->bcsSplitMode);
+    cmdList->setIsGraphInstantiationTarget(true);
+
+    constexpr size_t copySize = 32 * MemoryConstants::megaByte;
+    void *srcPtr = allocHostMem(copySize);
+    void *dstPtr = allocHostMem(copySize);
+
+    CmdListMemoryCopyParams copyParams = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList->appendMemoryCopy(dstPtr, srcPtr, copySize, nullptr, 0, nullptr, copyParams));
+    ASSERT_FALSE(cmdList->subCmdListsForRecordedBcsSplit.empty());
+    ASSERT_EQ(ZE_RESULT_SUCCESS, cmdList->close());
+
+    EXPECT_EQ(cmdList->subCmdListsForRecordedBcsSplit.size() + 1, memoryManager->bindAllocationsInDefaultContextCalled);
+    for (auto &subCmdList : cmdList->subCmdListsForRecordedBcsSplit) {
+        ASSERT_FALSE(subCmdList->getCmdContainer().getResidencyContainer().empty());
+        for (auto allocation : subCmdList->getCmdContainer().getResidencyContainer()) {
+            EXPECT_TRUE(memoryManager->isBoundInDefaultContext(allocation));
+        }
+    }
+
+    context->freeMem(srcPtr);
+    context->freeMem(dstPtr);
 }
 
 HWTEST2_F(RegularCmdListBcsSplitTests, givenSplitBcsForRegularCmdListDisabledWhenEnableBcsSplitCalledThenDisabledModeIsSet, IsAtLeastXeHpcCore) {

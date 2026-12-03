@@ -421,6 +421,8 @@ class MemoryManager {
         return true;
     }
 
+    virtual void bindAllocationsInDefaultContext(uint32_t rootDeviceIndex, std::span<GraphicsAllocation *> allocations);
+
     bool isKernelBinaryReuseEnabled();
 
     struct KernelAllocationInfo {

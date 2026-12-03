@@ -917,6 +917,65 @@ TEST_F(DrmMemoryOperationsHandlerBindTest, WhenVmBindAvailableThenMemoryManagerR
     EXPECT_TRUE(memoryManager->allowIndirectAllocationsAsPack(0u));
 }
 
+TEST_F(DrmMemoryOperationsHandlerBindTest, givenHandlerCreatedWithAubDumpWhenAllocationsAreBoundInDefaultContextThenTheyAreNotBound) {
+    mock->bindAvailable = true;
+    executionEnvironment->rootDeviceEnvironments[0]->memoryOperationsInterface = DrmMemoryOperationsHandler::create(*mock, 0u, true);
+    auto allocation = memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{device->getRootDeviceIndex(), MemoryConstants::pageSize});
+    ASSERT_NE(nullptr, allocation);
+    mock->getMockIoctlHelper()->vmBindCalled = 0u;
+
+    memoryManager->bindAllocationsInDefaultContext(device->getRootDeviceIndex(), std::span<GraphicsAllocation *>(&allocation, 1));
+
+    EXPECT_EQ(0u, mock->getMockIoctlHelper()->vmBindCalled);
+
+    memoryManager->freeGraphicsMemory(allocation);
+}
+
+TEST_F(DrmMemoryOperationsHandlerBindTest, givenVmBindAvailableAndKeepDriverAllocationsResidentDisabledWhenAllocationsAreBoundInDefaultContextThenTheyAreBoundAndNotAlwaysResident) {
+    mock->bindAvailable = true;
+    operationHandler->setKeepDriverAllocationsResidentByDefault(false);
+    auto allocation = memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{device->getRootDeviceIndex(), MemoryConstants::pageSize});
+    ASSERT_NE(nullptr, allocation);
+    mock->getMockIoctlHelper()->vmBindCalled = 0u;
+
+    memoryManager->bindAllocationsInDefaultContext(device->getRootDeviceIndex(), std::span<GraphicsAllocation *>(&allocation, 1));
+
+    EXPECT_NE(0u, mock->getMockIoctlHelper()->vmBindCalled);
+    for (const auto &engine : memoryManager->getRegisteredEngines(device->getRootDeviceIndex())) {
+        EXPECT_FALSE(allocation->isAlwaysResident(engine.osContext->getContextId()));
+    }
+
+    memoryManager->freeGraphicsMemory(allocation);
+}
+
+TEST_F(DrmMemoryOperationsHandlerBindTest, givenPerContextVmsWhenAllocationsAreBoundInDefaultContextThenNothingIsBound) {
+    mock->bindAvailable = true;
+    auto allocation = memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{device->getRootDeviceIndex(), MemoryConstants::pageSize});
+    ASSERT_NE(nullptr, allocation);
+    mock->setPerContextVMRequired(true);
+    mock->getMockIoctlHelper()->vmBindCalled = 0u;
+
+    memoryManager->bindAllocationsInDefaultContext(device->getRootDeviceIndex(), std::span<GraphicsAllocation *>(&allocation, 1));
+
+    EXPECT_EQ(0u, mock->getMockIoctlHelper()->vmBindCalled);
+
+    mock->setPerContextVMRequired(false);
+    memoryManager->freeGraphicsMemory(allocation);
+}
+
+TEST_F(DrmMemoryOperationsHandlerBindTest, givenVmBindNotAvailableWhenAllocationsAreBoundInDefaultContextThenNothingIsBound) {
+    auto allocation = memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{device->getRootDeviceIndex(), MemoryConstants::pageSize});
+    ASSERT_NE(nullptr, allocation);
+    mock->bindAvailable = false;
+    mock->getMockIoctlHelper()->vmBindCalled = 0u;
+
+    memoryManager->bindAllocationsInDefaultContext(device->getRootDeviceIndex(), std::span<GraphicsAllocation *>(&allocation, 1));
+
+    EXPECT_EQ(0u, mock->getMockIoctlHelper()->vmBindCalled);
+
+    memoryManager->freeGraphicsMemory(allocation);
+}
+
 TEST_F(DrmMemoryOperationsHandlerBindTest, givenNoVmBindSupportInDrmWhenCheckForSupportThenDefaultResidencyHandlerIsReturned) {
     mock->bindAvailable = false;
     auto handler = DrmMemoryOperationsHandler::create(*mock, 0u, false);

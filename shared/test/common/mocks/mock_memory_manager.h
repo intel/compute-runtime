@@ -225,6 +225,11 @@ class MockMemoryManager : public MemoryManagerCreate<OsAgnosticMemoryManager> {
 
     bool allowIndirectAllocationsAsPack(uint32_t rootDeviceIndex) override;
 
+    void bindAllocationsInDefaultContext(uint32_t rootDeviceIndex, std::span<GraphicsAllocation *> allocations) override {
+        bindAllocationsInDefaultContextCalled++;
+        allocationsBoundInDefaultContext.insert(allocationsBoundInDefaultContext.end(), allocations.begin(), allocations.end());
+    }
+
     bool appliesVirtualMemoryAccessFlags(const GraphicsAllocation &physicalAllocation) override { return appliesVirtualMemoryAccessFlagsResult; }
     bool allowsPeerImportOfVirtualMemory(const GraphicsAllocation &mappedAllocation, const MemoryFlags &access) override { return allowsPeerImportOfVirtualMemoryResult; }
 
@@ -249,6 +254,11 @@ class MockMemoryManager : public MemoryManagerCreate<OsAgnosticMemoryManager> {
 
     MockGraphicsAllocation *mockGa;
     size_t ipcAllocationSize = 4096u;
+    bool isBoundInDefaultContext(GraphicsAllocation *allocation) const {
+        return std::find(allocationsBoundInDefaultContext.begin(), allocationsBoundInDefaultContext.end(), allocation) != allocationsBoundInDefaultContext.end();
+    }
+    std::vector<GraphicsAllocation *> allocationsBoundInDefaultContext;
+    uint32_t bindAllocationsInDefaultContextCalled = 0u;
     uint32_t copyMemoryToAllocationCalled = 0u;
     uint32_t copyMemoryToAllocationBanksCalled = 0u;
     uint32_t memsetAllocationCalled = 0u;

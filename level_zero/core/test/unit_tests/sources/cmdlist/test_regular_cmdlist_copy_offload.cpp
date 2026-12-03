@@ -1574,6 +1574,22 @@ HWTEST2_F(RegularCmdListCopyOffloadTests, givenScratchAllocationFailureWhenExecu
     cmdList->getCmdContainer().getSshAllocations().clear();
 }
 
+HWTEST2_F(RegularCmdListCopyOffloadTests, givenGraphInstantiationTargetWithCopyOffloadWhenClosedThenAllocationsOfCopyOffloadCmdListAreBoundInDefaultContext, IsAtLeastXeCore) {
+    auto memoryManager = static_cast<NEO::MockMemoryManager *>(device->getNEODevice()->getMemoryManager());
+    auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
+    cmdList->setIsGraphInstantiationTarget(true);
+    ASSERT_EQ(ZE_RESULT_SUCCESS, appendCopy(*cmdList, nullptr));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, cmdList->close());
+
+    auto copyOffloadCmdList = getCopyOffloadCmdList(*cmdList);
+    ASSERT_NE(nullptr, copyOffloadCmdList);
+    EXPECT_EQ(2u, memoryManager->bindAllocationsInDefaultContextCalled);
+    ASSERT_FALSE(copyOffloadCmdList->getCmdContainer().getResidencyContainer().empty());
+    for (auto allocation : copyOffloadCmdList->getCmdContainer().getResidencyContainer()) {
+        EXPECT_TRUE(memoryManager->isBoundInDefaultContext(allocation));
+    }
+}
+
 struct RegularCmdListCopyOffloadWriteStreamTests : public RegularCmdListCopyOffloadTests {
     void SetUp() override {
         NEO::debugManager.flags.CopyOffloadWriteEngine.set(1);

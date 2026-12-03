@@ -134,6 +134,7 @@ class DrmMemoryManager : public MemoryManager {
     void releaseDeviceSpecificGfxPartition(uint32_t rootDeviceIndex) override;
     bool reInitDeviceSpecificGfxPartition(uint32_t rootDeviceIndex) override;
     bool allowIndirectAllocationsAsPack(uint32_t rootDeviceIndex) override;
+    void bindAllocationsInDefaultContext(uint32_t rootDeviceIndex, std::span<GraphicsAllocation *> allocations) override;
     Drm &getDrm(uint32_t rootDeviceIndex) const;
     size_t getSizeOfChunk(size_t allocSize);
     bool checkAllocationForChunking(size_t allocSize, size_t minSize, bool subDeviceEnabled, bool debugDisabled, bool modeEnabled, bool bufferEnabled);
@@ -186,7 +187,7 @@ class DrmMemoryManager : public MemoryManager {
     bool mapImportedHostMemoryForCpu(osHandle handle, Drm &drm, BufferObject &bo, void *cpuPointer, size_t size, uint64_t objectOffset);
     uint32_t getDefaultDrmContextId(uint32_t rootDeviceIndex) const;
     OsContextLinux *getDefaultOsContext(uint32_t rootDeviceIndex) const;
-    void makeAllocationResidentInDefaultContext(GraphicsAllocation *allocation);
+    void makeAllocationsResidentInDefaultContext(uint32_t rootDeviceIndex, std::span<GraphicsAllocation *> allocations, bool evictable);
     void makeAllocationResidentIfNeeded(GraphicsAllocation *allocation);
     bool evictFromRegisteredContexts(GraphicsAllocation &allocation);
 

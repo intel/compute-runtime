@@ -376,6 +376,7 @@ DECLARE_DEBUG_VARIABLE(int32_t, ForceGraphForkPolicy, -1, "-1: default, >=0: Use
 DECLARE_DEBUG_VARIABLE(int32_t, ForceGraphImplicitSyncMutation, -1, "-1: default, 0: disable, 1: enable. If enabled, executable graph waits on host for its last execution before mutating its command lists on host")
 DECLARE_DEBUG_VARIABLE(int32_t, OverrideGraphPatchPreambleBarrierSupport, -1, "-1: default, 0: disabled, 1: enabled. If enabled, patch preambles of graph segments executed on different command lists are synchronized with a shared barrier")
 DECLARE_DEBUG_VARIABLE(bool, GraphEagerSubmit, false, "Execute graph in eager mode: zeCommandListAppendGraphExt visits source graph and reappends recorded commands one by one instead of submitting instantiated command lists")
+DECLARE_DEBUG_VARIABLE(bool, MakeGraphResidentOnInstantiate, true, "If enabled, command lists of an instantiated graph bind their allocations when closed instead of on the first graph execution")
 DECLARE_DEBUG_VARIABLE(int32_t, EnableStateCacheInvalidationWa, -1, "-1: default, 0: disabled, 1: enabled. When enabled, insert a PIPE_CONTROL with state cache invalidation on the CCS after the walker for kernels that contain stateful access")
 DECLARE_DEBUG_VARIABLE(int32_t, SerializeWalkerPostSyncOps, -1, "-1 : default. 0: disabled. 1: Enable serialization for all PostSync operations in ComputeWalker")
 DECLARE_DEBUG_VARIABLE(int32_t, SingleTileExecutionForCooperativeKernels, -1, "-1 : default. 0: disabled. 1: enable single tile execution for cooperative kernels")

@@ -51,6 +51,7 @@
 #include "shared/test/common/mocks/mock_host_ptr_manager.h"
 #include "shared/test/common/mocks/mock_internal_allocation_storage.h"
 #include "shared/test/common/mocks/mock_memory_manager.h"
+#include "shared/test/common/mocks/mock_memory_operations_handler.h"
 #include "shared/test/common/mocks/mock_os_context.h"
 #include "shared/test/common/mocks/mock_product_helper.h"
 #include "shared/test/common/mocks/mock_release_helper.h"
@@ -3091,6 +3092,20 @@ TEST(OsAgnosticMemoryManager, givenOsAgnosticMemoryManagerWhenCheckedForIndirect
     MockExecutionEnvironment executionEnvironment;
     OsAgnosticMemoryManager memoryManager(executionEnvironment);
     EXPECT_TRUE(memoryManager.allowIndirectAllocationsAsPack(0u));
+}
+
+TEST(OsAgnosticMemoryManager, givenOsAgnosticMemoryManagerWhenAllocationsAreBoundInDefaultContextThenNoResidencyIsRequested) {
+    MockExecutionEnvironment executionEnvironment;
+    auto memoryOperations = new MockMemoryOperations();
+    executionEnvironment.rootDeviceEnvironments[0]->memoryOperationsInterface.reset(memoryOperations);
+    OsAgnosticMemoryManager memoryManager(executionEnvironment);
+    auto allocation = memoryManager.allocateGraphicsMemoryWithProperties(MockAllocationProperties{0, MemoryConstants::pageSize});
+    ASSERT_NE(nullptr, allocation);
+
+    memoryManager.bindAllocationsInDefaultContext(0u, std::span<GraphicsAllocation *>(&allocation, 1));
+
+    EXPECT_EQ(0, memoryOperations->makeResidentCalledCount);
+    memoryManager.freeGraphicsMemory(allocation);
 }
 
 TEST(OsAgnosticMemoryManager, givenOsAgnosticMemoryManagerWhenVerifyHandleThenReturnTrue) {

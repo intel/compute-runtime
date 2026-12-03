@@ -11,6 +11,7 @@
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/libult/ult_command_stream_receiver.h"
 #include "shared/test/common/mocks/mock_device.h"
+#include "shared/test/common/mocks/mock_memory_manager.h"
 #include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/api/core/ze_graph_api_entrypoints.h"
@@ -250,6 +251,68 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, execGraph.execute(immCmdList, nullptr, nullptr, 0, nullptr));
     EXPECT_EQ(1u, updatedCommandList.closeCalled);
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE,
+            GraphTestInstantiationTest,
+            GivenGraphWhenInstantiatedThenAllocationsOfItsCommandListsAreBoundInDefaultContext) {
+    GraphsCleanupGuard graphCleanup;
+
+    Graph srcGraph(context, {.preallocated = true});
+    immCmdList->setGraphCaptureTarget(&srcGraph);
+    srcGraph.startCapturingFrom(*immCmdList, false);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zeCommandListAppendBarrier(immCmdListHandle, nullptr, 0U, nullptr));
+    srcGraph.stopCapturing();
+    immCmdList->setGraphCaptureTarget(nullptr);
+
+    auto memoryManager = static_cast<NEO::MockMemoryManager *>(neoDevice->getMemoryManager());
+    MockExecutableGraph execGraph;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, execGraph.instantiateFrom(srcGraph));
+
+    ASSERT_NE(0u, execGraph.myCommandLists.size());
+    EXPECT_EQ(execGraph.myCommandLists.size(), memoryManager->bindAllocationsInDefaultContextCalled);
+    for (const auto &commandList : execGraph.myCommandLists) {
+        const auto &residencyContainer = commandList->getCmdContainer().getResidencyContainer();
+        ASSERT_FALSE(residencyContainer.empty());
+        for (auto allocation : residencyContainer) {
+            EXPECT_TRUE(memoryManager->isBoundInDefaultContext(allocation));
+        }
+    }
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE,
+            GraphTestInstantiationTest,
+            GivenMakeGraphResidentOnInstantiateDisabledWhenGraphIsInstantiatedThenNoAllocationsAreBoundInDefaultContext) {
+    debugManager.flags.MakeGraphResidentOnInstantiate.set(false);
+    GraphsCleanupGuard graphCleanup;
+
+    Graph srcGraph(context, {.preallocated = true});
+    immCmdList->setGraphCaptureTarget(&srcGraph);
+    srcGraph.startCapturingFrom(*immCmdList, false);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zeCommandListAppendBarrier(immCmdListHandle, nullptr, 0U, nullptr));
+    srcGraph.stopCapturing();
+    immCmdList->setGraphCaptureTarget(nullptr);
+
+    auto memoryManager = static_cast<NEO::MockMemoryManager *>(neoDevice->getMemoryManager());
+    MockExecutableGraph execGraph;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, execGraph.instantiateFrom(srcGraph));
+
+    ASSERT_NE(0u, execGraph.myCommandLists.size());
+    EXPECT_EQ(0u, memoryManager->bindAllocationsInDefaultContextCalled);
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE,
+            GraphTestInstantiationTest,
+            GivenRegularCommandListNotUsedForGraphWhenClosedThenNoAllocationsAreBoundInDefaultContext) {
+    ze_command_list_desc_t cmdListDesc = {ZE_STRUCTURE_TYPE_COMMAND_LIST_DESC};
+    ze_command_list_handle_t cmdListHandle = nullptr;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, zeCommandListCreate(context->toHandle(), device->toHandle(), &cmdListDesc, &cmdListHandle));
+
+    auto memoryManager = static_cast<NEO::MockMemoryManager *>(neoDevice->getMemoryManager());
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zeCommandListClose(cmdListHandle));
+
+    EXPECT_EQ(0u, memoryManager->bindAllocationsInDefaultContextCalled);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zeCommandListDestroy(cmdListHandle));
 }
 
 HWCMDTEST_F(IGFX_XE_HP_CORE,

@@ -1286,6 +1286,15 @@ bool CommandList::isCopyOffloadStreamUsed() const {
     return std::any_of(this->copyOffloadStreamUsed.begin(), this->copyOffloadStreamUsed.end(), [](bool streamUsed) { return streamUsed; });
 }
 
+bool CommandList::isResidencyBoundOnClose() const {
+    return this->isGraphInstantiationTarget && NEO::debugManager.flags.MakeGraphResidentOnInstantiate.get();
+}
+
+void CommandList::bindResidencyInDefaultContext() {
+    auto neoDevice = this->device->getNEODevice();
+    neoDevice->getMemoryManager()->bindAllocationsInDefaultContext(neoDevice->getRootDeviceIndex(), this->getCmdContainer().getResidencyContainer());
+}
+
 void CommandList::ensureCopyOffloadSubCmdList(size_t queueIndex) {
     if (this->copyOffloadSubCmdLists[queueIndex] == nullptr) {
         ze_result_t returnValue = ZE_RESULT_SUCCESS;

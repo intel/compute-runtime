@@ -503,6 +503,18 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::close() {
 
     commandContainer.removeDuplicatesFromResidencyContainer();
 
+    if (this->isResidencyBoundOnClose()) {
+        for (auto &cmdList : this->subCmdListsForRecordedBcsSplit) {
+            cmdList->bindResidencyInDefaultContext();
+        }
+        for (size_t queueIndex = 0; queueIndex < DualStreamCopyOffload::numCopyOffloadQueues; queueIndex++) {
+            if (auto copyOffloadCmdList = this->getCopyOffloadSubCmdList(queueIndex)) {
+                copyOffloadCmdList->bindResidencyInDefaultContext();
+            }
+        }
+        this->bindResidencyInDefaultContext();
+    }
+
     calculateHostFunctionsPatchSize();
     calculateAsyncPatchlistPatchSize();
     calculateActiveScratchPatchElemsPatchSize();

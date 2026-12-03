@@ -699,6 +699,8 @@ struct CommandList : _ze_command_list_handle_t {
     bool isRegularDualStreamCopyOffloadOperation(bool offloadOperation) const { return !isImmediateType() && isDualStreamCopyOffloadOperation(offloadOperation); }
     CommandList *getCopyOffloadSubCmdList(size_t queueIndex) const { return copyOffloadStreamUsed[queueIndex] ? copyOffloadSubCmdLists[queueIndex] : nullptr; }
     bool isCopyOffloadStreamUsed() const;
+    bool isResidencyBoundOnClose() const;
+    void bindResidencyInDefaultContext();
     void saveLatestTagAndTaskCount(NEO::GraphicsAllocation *tagGpuAllocation, TaskCountType submittedTaskCount) {
         this->latesTagGpuAllocation = tagGpuAllocation;
         this->latestTaskCount = submittedTaskCount;
