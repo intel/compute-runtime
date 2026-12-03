@@ -10,6 +10,7 @@
 #include "level_zero/sysman/source/shared/windows/sysman_kmd_sys.h"
 #include <level_zero/ze_api.h>
 #include <level_zero/zes_api.h>
+#include <level_zero/zes_intel_gpu_sysman.h>
 
 #include "neo_igfxfmid.h"
 
@@ -55,6 +56,7 @@ class SysmanProductHelper {
     // Pci
     virtual ze_result_t getPciStats(zes_pci_stats_t *pStats, WddmSysmanImp *pWddmSysmanImp) = 0;
     virtual ze_result_t getPciProperties(zes_pci_properties_t *properties) = 0;
+    virtual ze_result_t getPciConfigState(zes_intel_pci_config_exp_state_t *pState, WddmSysmanImp *pWddmSysmanImp) = 0;
 
     // Memory
     virtual ze_result_t getMemoryBandWidth(zes_mem_bandwidth_t *pBandwidth, WddmSysmanImp *pWddmSysmanImp) = 0;

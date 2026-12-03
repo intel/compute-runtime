@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <string>
 
 namespace L0 {
 namespace Sysman {
@@ -32,7 +33,15 @@ static std::map<unsigned long, std::map<std::string, uint32_t>> guidToKeyOffsetM
       {"VR_TEMPERATURE_3", 59}}},
     {0x5e2fa230, // CRI OOBMSM Rev 0
      {{"SOC_TOPDIE_TEMPERATURE", 32},
-      {"VRAM_TEMPERATURE", 33}}},
+      {"VRAM_TEMPERATURE", 33},
+      {"PCIE_RECEIVE_BYTES", 65},
+      {"PCIE_TRANSMIT_BYTES", 66},
+      {"PCIE_RECEIVE_PACKETS", 67},
+      {"PCIE_TRANSMIT_PACKETS", 68},
+      {"LPDDR_TELEM_CAPTURE_TIMESTAMP", 83},
+      {"PCIE_DNS_PARITY_ERRORS", 138},
+      {"PCIE_UPS_PARITY_ERRORS", 139},
+      {"SMLH_LTSSM_STATE", 140}}},
     {0x5e2fa270, {}} // CRI GFSP Rev 0
 };
 
@@ -290,6 +299,108 @@ bool SysmanProductHelperHw<gfxProduct>::isTempModuleSupported(zes_temp_sensors_t
         break;
     }
     return result;
+}
+
+template <>
+ze_result_t SysmanProductHelperHw<gfxProduct>::getPciProperties(zes_pci_properties_t *pProperties) {
+    pProperties->haveBandwidthCounters = true;
+    pProperties->havePacketCounters = true;
+    pProperties->haveReplayCounters = false;
+    return ZE_RESULT_SUCCESS;
+}
+
+template <>
+ze_result_t SysmanProductHelperHw<gfxProduct>::getPciStats(zes_pci_stats_t *pStats, WddmSysmanImp *pWddmSysmanImp) {
+    PlatformMonitoringTech *pPmt = pWddmSysmanImp->getSysmanPmt();
+    if (pPmt == nullptr) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): PMT interface is not available, returning error:0x%x \n", NEO_FUNCTION_NAME, ZE_RESULT_ERROR_UNSUPPORTED_FEATURE);
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+    }
+
+    uint64_t rxCounter = 0;
+    ze_result_t result = pPmt->readValue("PCIE_RECEIVE_BYTES", rxCounter);
+    if (result != ZE_RESULT_SUCCESS) {
+        return result;
+    }
+
+    uint64_t txCounter = 0;
+    result = pPmt->readValue("PCIE_TRANSMIT_BYTES", txCounter);
+    if (result != ZE_RESULT_SUCCESS) {
+        return result;
+    }
+
+    uint64_t rxPacketCounter = 0;
+    result = pPmt->readValue("PCIE_RECEIVE_PACKETS", rxPacketCounter);
+    if (result != ZE_RESULT_SUCCESS) {
+        return result;
+    }
+
+    uint64_t txPacketCounter = 0;
+    result = pPmt->readValue("PCIE_TRANSMIT_PACKETS", txPacketCounter);
+    if (result != ZE_RESULT_SUCCESS) {
+        return result;
+    }
+
+    uint64_t timestamp = 0;
+    result = pPmt->readValue("LPDDR_TELEM_CAPTURE_TIMESTAMP", timestamp);
+    if (result != ZE_RESULT_SUCCESS) {
+        return result;
+    }
+
+    pStats->speed.gen = -1;
+    pStats->speed.width = -1;
+    pStats->speed.maxBandwidth = -1;
+    pStats->replayCounter = 0;
+    pStats->rxCounter = rxCounter;
+    pStats->txCounter = txCounter;
+    pStats->packetCounter = rxPacketCounter + txPacketCounter;
+    // on CRI LPDDR_TELEM_CAPTURE_TIMESTAMP ticks at ~10 kHz, i.e. one tick is 100 us.
+    constexpr uint64_t lpddrTelemCaptureTimestampTickToMicroSecs = 100;
+    pStats->timestamp = timestamp * lpddrTelemCaptureTimestampTickToMicroSecs;
+
+    return ZE_RESULT_SUCCESS;
+}
+
+template <>
+ze_result_t SysmanProductHelperHw<gfxProduct>::getPciConfigState(zes_intel_pci_config_exp_state_t *pState, WddmSysmanImp *pWddmSysmanImp) {
+    PlatformMonitoringTech *pPmt = pWddmSysmanImp->getSysmanPmt();
+    if (pPmt == nullptr) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): PMT interface is not available, returning error:0x%x \n", NEO_FUNCTION_NAME, ZE_RESULT_ERROR_UNSUPPORTED_FEATURE);
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+    }
+
+    // Lower 16 bits hold the command parity error count and upper 16 bits hold the data parity error count
+    std::string key = "PCIE_DNS_PARITY_ERRORS";
+    uint32_t dsParityErrors = 0;
+    ze_result_t result = pPmt->readValue(key, dsParityErrors);
+    if (result != ZE_RESULT_SUCCESS) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Failed to read %s from telemetry, returning error:0x%x \n", NEO_FUNCTION_NAME, key.c_str(), result);
+        return result;
+    }
+
+    key = "PCIE_UPS_PARITY_ERRORS";
+    uint32_t usParityErrors = 0;
+    result = pPmt->readValue(key, usParityErrors);
+    if (result != ZE_RESULT_SUCCESS) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Failed to read %s from telemetry, returning error:0x%x \n", NEO_FUNCTION_NAME, key.c_str(), result);
+        return result;
+    }
+
+    key = "SMLH_LTSSM_STATE";
+    uint32_t ltssmState = 0;
+    result = pPmt->readValue(key, ltssmState);
+    if (result != ZE_RESULT_SUCCESS) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Failed to read %s from telemetry, returning error:0x%x \n", NEO_FUNCTION_NAME, key.c_str(), result);
+        return result;
+    }
+
+    pState->dsCommandParityErrors = bits(dsParityErrors, 0, 16);
+    pState->dsDataParityErrors = bits(dsParityErrors, 16, 16);
+    pState->usCommandParityErrors = bits(usParityErrors, 0, 16);
+    pState->usDataParityErrors = bits(usParityErrors, 16, 16);
+    pState->linkPresentState = bits(ltssmState, 0, 6);
+
+    return ZE_RESULT_SUCCESS;
 }
 
 template class SysmanProductHelperHw<gfxProduct>;

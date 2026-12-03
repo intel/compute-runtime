@@ -7,7 +7,9 @@
 
 #include "level_zero/sysman/source/api/pci/windows/sysman_os_pci_imp.h"
 
+#include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/execution_environment/root_device_environment.h"
+#include "shared/source/helpers/preprocessor.h"
 
 #include "level_zero/sysman/source/device/sysman_device_imp.h"
 #include "level_zero/sysman/source/shared/windows/product_helper/sysman_product_helper.h"
@@ -161,6 +163,24 @@ ze_result_t WddmPciImp::getState(zes_pci_state_t *state) {
     state->speed.maxBandwidth = state->speed.width * convertPcieSpeedFromGTsToBs(currentLinkSpeed);
     if (state->speed.maxBandwidth == 0) {
         state->speed.maxBandwidth = -1;
+    }
+
+    const void *pNext = state->pNext;
+    while (pNext) {
+        auto pExtState = reinterpret_cast<zes_base_state_t *>(const_cast<void *>(pNext));
+        if (pExtState->stype == ZES_INTEL_STRUCTURE_TYPE_PCI_CONFIG_EXP_STATE) {
+            auto pConfigExpState = reinterpret_cast<zes_intel_pci_config_exp_state_t *>(pExtState);
+            ze_result_t result = pWddmSysmanImp->getSysmanProductHelper()->getPciConfigState(pConfigExpState, pWddmSysmanImp);
+            if (result != ZE_RESULT_SUCCESS) {
+                PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Unable to get pci config state and returning error:0x%x \n", NEO_FUNCTION_NAME, result);
+                return result;
+            }
+        } else if (pExtState->stype == ZES_STRUCTURE_TYPE_PCI_LINK_SPEED_DOWNGRADE_EXT_STATE || pExtState->stype == ZES_INTEL_PCI_LINK_SPEED_DOWNGRADE_EXP_STATE) {
+            return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+        } else {
+            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+        }
+        pNext = pExtState->pNext;
     }
 
     return ZE_RESULT_SUCCESS;

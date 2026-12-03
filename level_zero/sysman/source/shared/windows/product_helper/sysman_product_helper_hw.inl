@@ -108,6 +108,11 @@ ze_result_t SysmanProductHelperHw<gfxProduct>::getPciProperties(zes_pci_properti
 }
 
 template <PRODUCT_FAMILY gfxProduct>
+ze_result_t SysmanProductHelperHw<gfxProduct>::getPciConfigState(zes_intel_pci_config_exp_state_t *pState, WddmSysmanImp *pWddmSysmanImp) {
+    return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+}
+
+template <PRODUCT_FAMILY gfxProduct>
 ze_result_t SysmanProductHelperHw<gfxProduct>::getMemoryBandWidth(zes_mem_bandwidth_t *pBandwidth, WddmSysmanImp *pWddmSysmanImp) {
     KmdSysManager *pKmdSysManager = &pWddmSysmanImp->getKmdSysManager();
     uint32_t retValu32 = 0;

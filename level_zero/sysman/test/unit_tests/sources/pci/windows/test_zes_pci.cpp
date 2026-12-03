@@ -230,7 +230,7 @@ HWTEST2_F(SysmanDevicePciFixture, GivenValidSysmanHandleWhenCallingzesPciGetStat
 TEST_F(SysmanDevicePciFixture, GivenValidSysmanHandleWhenCallingzetSysmanPciGetStatsWithLocalMemoryThenVerifyzetSysmanPciGetBarsCallSucceeds) {
     setLocalMemorySupportedAndReinit(true);
 
-    zes_pci_state_t state;
+    zes_pci_state_t state = {};
     ze_result_t result = zesDevicePciGetState(pSysmanDevice->toHandle(), &state);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
     EXPECT_EQ(static_cast<uint32_t>(state.speed.gen), pKmdSysManager->mockCurrentLinkSpeed[KmdSysman::PciDomainsType::PciRootPort]);
@@ -240,7 +240,7 @@ TEST_F(SysmanDevicePciFixture, GivenValidSysmanHandleWhenCallingzetSysmanPciGetS
 TEST_F(SysmanDevicePciFixture, GivenValidSysmanHandleWhenCallingzetSysmanPciGetStatsWithNoLocalMemoryThenVerifyzetSysmanPciGetBarsCallSucceeds) {
     setLocalMemorySupportedAndReinit(false);
 
-    zes_pci_state_t state;
+    zes_pci_state_t state = {};
     ze_result_t result = zesDevicePciGetState(pSysmanDevice->toHandle(), &state);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
     EXPECT_EQ(static_cast<uint32_t>(state.speed.gen), pKmdSysManager->mockCurrentLinkSpeed[KmdSysman::PciDomainsType::PciCurrentDevice]);
@@ -320,7 +320,7 @@ HWTEST2_F(SysmanDevicePciFixture, GivenValidSysmanHandleWhenCallingGetProperties
     delete pPciImp;
 }
 
-HWTEST2_F(SysmanDevicePciFixture, GivenValidSysmanHandleWhenCallingGetPropertiesThenPropertiesAreSetToFalse, IsNotBMG) {
+HWTEST2_F(SysmanDevicePciFixture, GivenValidSysmanHandleWhenCallingGetPropertiesThenPropertiesAreSetToFalse, IsNotBmgOrCri) {
     zes_pci_properties_t properties = {};
     WddmPciImp *pPciImp = new WddmPciImp(pOsSysman);
     EXPECT_EQ(ZE_RESULT_SUCCESS, pPciImp->getProperties(&properties));
@@ -742,6 +742,24 @@ TEST_F(SysmanDevicePciFixture, GivenPciPropertiesStypeSetWhenCallingZesDevicePci
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesDevicePciGetProperties(pSysmanDevice->toHandle(), &properties));
     EXPECT_EQ(ZES_STRUCTURE_TYPE_PCI_PROPERTIES, properties.stype);
+}
+
+TEST_F(SysmanDevicePciFixture, GivenUnrecognizedExtensionStructureWhenGettingPciStateThenInvalidArgumentIsReturned) {
+    zes_pci_properties_t unrecognizedExtension = {ZES_STRUCTURE_TYPE_PCI_PROPERTIES};
+    zes_pci_state_t state = {ZES_STRUCTURE_TYPE_PCI_STATE};
+    state.pNext = &unrecognizedExtension;
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, zesDevicePciGetState(pSysmanDevice->toHandle(), &state));
+}
+
+TEST_F(SysmanDevicePciFixture, GivenLinkSpeedDowngradeExtensionStructureWhenGettingPciStateThenUnsupportedFeatureIsReturned) {
+    zes_pci_link_speed_downgrade_ext_state_t downgradeExtState = {ZES_STRUCTURE_TYPE_PCI_LINK_SPEED_DOWNGRADE_EXT_STATE};
+    zes_pci_state_t state = {ZES_STRUCTURE_TYPE_PCI_STATE};
+    state.pNext = &downgradeExtState;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesDevicePciGetState(pSysmanDevice->toHandle(), &state));
+
+    zes_intel_pci_link_speed_downgrade_exp_state_t downgradeExpState = {ZES_INTEL_PCI_LINK_SPEED_DOWNGRADE_EXP_STATE};
+    state.pNext = &downgradeExpState;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesDevicePciGetState(pSysmanDevice->toHandle(), &state));
 }
 
 } // namespace ult
