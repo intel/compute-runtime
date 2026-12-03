@@ -26,5 +26,9 @@ void handleTestsTimeout(std::string_view testName, uint32_t elapsedTime);
 
 void markIterationStart();
 
+uint64_t getProcessCpuTimeInMs();
+
+constexpr uint64_t minCpuTimeProgressInMs = 100;
+
 constexpr size_t maxTestNameLength = 256;
 extern std::string lastTest;

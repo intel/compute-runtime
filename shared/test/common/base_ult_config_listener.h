@@ -10,7 +10,6 @@
 
 #include "gtest/gtest.h"
 
-#include <chrono>
 #include <vector>
 
 namespace NEO {
@@ -30,7 +29,7 @@ class BaseUltConfigListener : public ::testing::EmptyTestEventListener {
     HardwareInfo referencedHwInfo;
     uint64_t referencedFeatureTableHash = 0;
     uint64_t referencedWorkaroundTableHash = 0;
-    std::chrono::steady_clock::time_point testStart{};
+    uint64_t testStartCpuTimeInMs = 0;
     uint32_t maxOsContextCountBackup = 0;
     std::vector<char> stateSaveAreaHeaderSnapshot{100};
 };

@@ -11,6 +11,7 @@
 
 #include "gtest/gtest.h"
 
+#include <sys/time.h>
 #include <unistd.h>
 
 std::string lastTest("");
@@ -41,19 +42,43 @@ void handleSIGABRT(int signal) {
     raise(signal);
 }
 
-struct timespec startTimeSpec = {};
-struct timespec alrmTimeSpec = {};
+uint64_t iterationStartCpuTimeInMs = 0;
+uint64_t windowStartCpuTimeInMs = 0;
 auto currentUltIterationMaxTimeInS = NEO::ultIterationMaxTimeInS;
 
-void handleSIGALRM(int signal) {
+uint64_t getProcessCpuTimeInMs() {
+    struct timespec cpuTime = {};
+    if (clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &cpuTime) != 0) {
+        return 0;
+    }
+    return static_cast<uint64_t>(cpuTime.tv_sec) * 1000 + cpuTime.tv_nsec / 1000000;
+}
+
+void setCpuTimeAlarm(unsigned int timeInS) {
+    struct itimerval timer = {};
+    timer.it_value.tv_sec = timeInS;
+    setitimer(ITIMER_PROF, &timer, nullptr);
+}
+
+void handleSIGPROF(int signal) {
     if (newStdOut != -1) {
         dup2(newStdOut, 1);
     }
-    uint32_t elapsedTime = currentUltIterationMaxTimeInS;
-    if (clock_gettime(CLOCK_MONOTONIC_RAW, &alrmTimeSpec) == 0) {
-        elapsedTime = static_cast<uint32_t>(alrmTimeSpec.tv_sec - startTimeSpec.tv_sec);
-    }
+    auto elapsedTime = static_cast<uint32_t>((getProcessCpuTimeInMs() - iterationStartCpuTimeInMs) / 1000);
     handleTestsTimeout(lastTest, elapsedTime);
+}
+
+void handleSIGALRM(int signal) {
+    auto cpuTimeInMs = getProcessCpuTimeInMs();
+    if (cpuTimeInMs >= windowStartCpuTimeInMs + minCpuTimeProgressInMs) {
+        windowStartCpuTimeInMs = cpuTimeInMs;
+        alarm(currentUltIterationMaxTimeInS);
+        return;
+    }
+    if (newStdOut != -1) {
+        dup2(newStdOut, 1);
+    }
+    handleTestsTimeout(lastTest, currentUltIterationMaxTimeInS);
 }
 
 void handleSIGSEGV(int signal) {
@@ -111,6 +136,11 @@ int setAlarm(bool enableAlarm) {
             std::cout << "FATAL ERROR: cannot intercept SIGALRM" << std::endl;
             return -2;
         }
+        sa.sa_handler = &handleSIGPROF;
+        if (sigaction(SIGPROF, &sa, NULL) == -1) {
+            std::cout << "FATAL ERROR: cannot intercept SIGPROF" << std::endl;
+            return -2;
+        }
         if (newStdOut == -1) {
             newStdOut = dup(1);
         }
@@ -123,9 +153,9 @@ void resetAlarm(bool enableAlarm) {
     if (!enableAlarm) {
         return;
     }
-    if (clock_gettime(CLOCK_MONOTONIC_RAW, &startTimeSpec)) {
-        startTimeSpec.tv_sec = 0;
-    }
+    iterationStartCpuTimeInMs = getProcessCpuTimeInMs();
+    windowStartCpuTimeInMs = iterationStartCpuTimeInMs;
+    setCpuTimeAlarm(currentUltIterationMaxTimeInS);
     alarm(currentUltIterationMaxTimeInS);
 }
 
@@ -149,9 +179,11 @@ void pauseAlarm(bool enableAlarm) {
     if (!enableAlarm) {
         return;
     }
+    setCpuTimeAlarm(0);
     alarm(0);
 }
 
 void cleanupSignals() {
+    setCpuTimeAlarm(0);
     alarm(0);
 }

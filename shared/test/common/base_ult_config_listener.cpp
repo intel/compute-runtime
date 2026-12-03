@@ -60,7 +60,7 @@ void BaseUltConfigListener::OnTestStart(const ::testing::TestInfo &testInfo) {
 
     stateSaveAreaHeaderSnapshot = MockSipData::mockSipKernel->getStateSaveAreaHeader();
 
-    testStart = std::chrono::steady_clock::now();
+    testStartCpuTimeInMs = getProcessCpuTimeInMs();
 }
 
 void BaseUltConfigListener::OnTestEnd(const ::testing::TestInfo &) {
@@ -68,10 +68,10 @@ void BaseUltConfigListener::OnTestEnd(const ::testing::TestInfo &) {
         return;
     }
 
-    auto testEnd = std::chrono::steady_clock::now();
+    auto testCpuTimeInMs = getProcessCpuTimeInMs() - testStartCpuTimeInMs;
 
     if (enableAlarm) {
-        EXPECT_LT(std::chrono::duration_cast<std::chrono::milliseconds>(testEnd - testStart).count(), testCaseMaxTimeInMs);
+        EXPECT_LT(testCpuTimeInMs, testCaseMaxTimeInMs);
     }
     aub_stream::injectMMIOListLegacy(aub_stream::MMIOList{});
 
