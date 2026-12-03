@@ -78,6 +78,5 @@ XE_HPC_CORETEST_F(DirectSubmissionTestXeHpcCore, givenRenderDispatcherWhenDispat
 
     auto pipeControl = genCmdCast<PIPE_CONTROL *>(*pipeControls[0]);
     EXPECT_TRUE(pipeControl->getTlbInvalidate());
-    EXPECT_TRUE(pipeControl->getTextureCacheInvalidationEnable());
     EXPECT_EQ(0u, pipeControl->getRawData(flagsDword) & renderPipelineFlagsMask);
 }

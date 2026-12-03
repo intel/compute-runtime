@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2020-2025 Intel Corporation
+ * Copyright (C) 2020-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -57,7 +57,6 @@ inline void RenderDispatcher<GfxFamily>::dispatchTlbFlush(LinearStream &cmdBuffe
     PipeControlArgs args;
     args.tlbInvalidation = true;
     args.pipeControlFlushEnable = true;
-    args.textureCacheInvalidationEnable = true;
 
     MemorySynchronizationCommands<GfxFamily>::addSingleBarrier(cmdBuffer, args);
 }
