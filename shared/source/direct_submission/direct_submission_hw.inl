@@ -614,9 +614,6 @@ bool DirectSubmissionHw<GfxFamily, Dispatcher>::dispatchCommandBuffer(BatchBuffe
 
     size_t dispatchSize = this->getUllsStateSize() + getSizeDispatch(relaxedOrderingSchedulerWillBeNeeded, batchBuffer.hasRelaxedOrderingDependencies, dispatchMonitorFence);
 
-    if (this->copyCommandBufferIntoRing(batchBuffer)) {
-        dispatchSize += (batchBuffer.stream->getUsed() - batchBuffer.startOffset) - 2 * getSizeStartSection();
-    }
     if (batchBuffer.pagingFenceSemInfo.requiresProgrammingSemaphore()) {
         dispatchSize += getSizeSemaphoreForPagingFence();
     }
@@ -638,6 +635,16 @@ bool DirectSubmissionHw<GfxFamily, Dispatcher>::dispatchCommandBuffer(BatchBuffe
     // add one BB_END for the section terminator and skip cycleSize/endSize.
     if (this->isAubWritingDirectSubmission()) {
         requiredMinimalSize = alignUp(dispatchSize + Dispatcher::getSizeStopCommandBuffer(), MemoryConstants::cacheLineSize);
+    }
+
+    if (this->copyCommandBufferIntoRing(batchBuffer)) {
+        const auto copiedCommandBufferSize = (batchBuffer.stream->getUsed() - batchBuffer.startOffset) - 2 * getSizeStartSection();
+        const auto isRingSpaceSufficient = (requiredMinimalSize + copiedCommandBufferSize) <= ringCommandStream.getMaxAvailableSpace();
+        if (isRingSpaceSufficient) {
+            requiredMinimalSize += copiedCommandBufferSize;
+        } else {
+            batchBuffer.disableFlatRingBuffer = true;
+        }
     }
 
     auto needStart = !this->ringStart;
