@@ -10,6 +10,8 @@
 #include "shared/source/helpers/surface_format_info.h"
 #include "shared/test/common/test_macros/mock_method_macros.h"
 
+#include <atomic>
+
 namespace NEO {
 struct SurfaceFormatInfo;
 
@@ -139,6 +141,7 @@ class MockGmmResourceInfo : public GmmResourceInfo {
     uint8_t cpuBltResult = 1u;
     static constexpr uint32_t getHAlignSurfaceStateResult = 2u;
     static constexpr uint32_t yMajorTileModeValue = 3u;
+    static std::atomic<uint32_t> createdFromParamsCount;
     uint32_t refreshHandleCalled = 0u;
     GMM_RESOURCE_USAGE_TYPE usageType = GMM_RESOURCE_USAGE_OCL_BUFFER;
 

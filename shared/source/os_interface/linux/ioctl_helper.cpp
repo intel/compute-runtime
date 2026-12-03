@@ -176,8 +176,8 @@ void IoctlHelper::registerMemoryToUnmap(DrmAllocation &allocation, void *pointer
     return allocation.registerMemoryToUnmap(pointer, size, unmapFunction);
 }
 
-BufferObject *IoctlHelper::allocUserptr(DrmMemoryManager &memoryManager, const AllocationData &allocData, uintptr_t address, size_t size, uint32_t rootDeviceIndex) {
-    return memoryManager.allocUserptrWithTemporaryGmm(address, size, allocData.type, rootDeviceIndex);
+BufferObject *IoctlHelper::allocUserptr(DrmMemoryManager &memoryManager, const AllocationData &allocData, uintptr_t address, size_t size, uint64_t patIndex, uint32_t rootDeviceIndex) {
+    return memoryManager.allocUserptr(address, size, patIndex, rootDeviceIndex);
 }
 
 } // namespace NEO

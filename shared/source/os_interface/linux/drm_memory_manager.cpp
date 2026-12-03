@@ -180,7 +180,8 @@ void DrmMemoryManager::cacheMaxLocalMemorySize(uint32_t rootDeviceIndex) {
 BufferObject *DrmMemoryManager::createRootDeviceBufferObject(uint32_t rootDeviceIndex) {
     BufferObject *bo = nullptr;
     if (forcePinEnabled || validateHostPtrMemory) {
-        bo = allocUserptrWithTemporaryGmm(reinterpret_cast<uintptr_t>(memoryForPinBBs[rootDeviceIndex]), MemoryConstants::pageSize, AllocationType::externalHostPtr, rootDeviceIndex);
+        const auto patIndex = this->queryTemporaryUserptrPatIndex(AllocationType::externalHostPtr, MemoryConstants::pageSize, rootDeviceIndex);
+        bo = this->allocUserptr(reinterpret_cast<uintptr_t>(memoryForPinBBs[rootDeviceIndex]), MemoryConstants::pageSize, patIndex, rootDeviceIndex);
         if (!bo) {
             alignedFreeWrapper(memoryForPinBBs[rootDeviceIndex]);
             memoryForPinBBs[rootDeviceIndex] = nullptr;
@@ -456,12 +457,26 @@ std::unique_ptr<Gmm> DrmMemoryManager::createUserptrGmm(AllocationType allocatio
     return drm.createBufferGmm(usageType, cpuCacheable, isSystemMemory, size);
 }
 
-NEO::BufferObject *DrmMemoryManager::allocUserptrWithTemporaryGmm(uintptr_t address, size_t size, const AllocationType allocationType, uint32_t rootDeviceIndex) {
-    const auto gmm = this->getDrm(rootDeviceIndex).isVmBindPatIndexProgrammingSupported() ? this->createUserptrGmm(allocationType, size, rootDeviceIndex) : nullptr;
-    return this->allocUserptr(address, size, gmm.get(), allocationType, rootDeviceIndex);
+namespace {
+uint64_t queryUserptrPatIndex(const Drm &drm, Gmm *gmm, AllocationType allocationType) {
+    constexpr bool isSystemMemory = true;
+    const bool forceCoherent = drm.getIoctlHelper()->isUserptrCoherencyRequired();
+    return drm.getPatIndex(gmm, allocationType, CacheRegion::defaultRegion, CachePolicy::writeBack, false, isSystemMemory, forceCoherent);
+}
+} // namespace
+
+uint64_t DrmMemoryManager::queryTemporaryUserptrPatIndex(AllocationType allocationType, size_t size, uint32_t rootDeviceIndex) {
+    const auto &drm = this->getDrm(rootDeviceIndex);
+    const auto gmm = drm.isVmBindPatIndexProgrammingSupported() ? this->createUserptrGmm(allocationType, size, rootDeviceIndex) : nullptr;
+    return queryUserptrPatIndex(drm, gmm.get(), allocationType);
 }
 
-NEO::BufferObject *DrmMemoryManager::allocUserptr(uintptr_t address, size_t size, Gmm *gmm, const AllocationType allocationType, uint32_t rootDeviceIndex) {
+NEO::BufferObject *DrmMemoryManager::allocUserptr(uintptr_t address, size_t size, Gmm &gmm, const AllocationType allocationType, uint32_t rootDeviceIndex) {
+    const auto patIndex = queryUserptrPatIndex(this->getDrm(rootDeviceIndex), &gmm, allocationType);
+    return this->allocUserptr(address, size, patIndex, rootDeviceIndex);
+}
+
+NEO::BufferObject *DrmMemoryManager::allocUserptr(uintptr_t address, size_t size, uint64_t patIndex, uint32_t rootDeviceIndex) {
     GemUserPtr userptr = {};
     userptr.userPtr = address;
     userptr.userSize = size;
@@ -474,10 +489,6 @@ NEO::BufferObject *DrmMemoryManager::allocUserptr(uintptr_t address, size_t size
     }
 
     PRINT_STRING(debugManager.flags.PrintBOCreateDestroyResult.get(), stdout, "Created new BO with GEM_USERPTR, handle: BO-%d\n", userptr.handle);
-
-    const bool forceCoherent = ioctlHelper->isUserptrCoherencyRequired();
-    constexpr bool isSystemMemory = true;
-    auto patIndex = drm.getPatIndex(gmm, allocationType, CacheRegion::defaultRegion, CachePolicy::writeBack, false, isSystemMemory, forceCoherent);
 
     auto res = new (std::nothrow) BufferObject(rootDeviceIndex, &drm, patIndex, userptr.handle, size, maxOsContextCount);
     if (!res) {
@@ -645,7 +656,7 @@ DrmAllocation *DrmMemoryManager::createAllocWithAlignmentFromUserptr(const Alloc
     }
 
     auto gmm = createUserptrGmm(allocationData.type, size, allocationData.rootDeviceIndex);
-    std::unique_ptr<BufferObject, BufferObject::Deleter> bo(allocUserptr(reinterpret_cast<uintptr_t>(res), size, gmm.get(), allocationData.type, allocationData.rootDeviceIndex));
+    std::unique_ptr<BufferObject, BufferObject::Deleter> bo(allocUserptr(reinterpret_cast<uintptr_t>(res), size, *gmm, allocationData.type, allocationData.rootDeviceIndex));
     if (!bo) {
         alignedFreeWrapper(res);
         return nullptr;
@@ -729,7 +740,7 @@ GraphicsAllocation *DrmMemoryManager::allocateUSMHostGraphicsMemory(const Alloca
     auto gmm = createUserptrGmm(allocationData.type, cSize, allocationData.rootDeviceIndex);
     std::unique_ptr<BufferObject, BufferObject::Deleter> bo(allocUserptr(alignedHostPtrAddress,
                                                                          cSize,
-                                                                         gmm.get(),
+                                                                         *gmm,
                                                                          allocationData.type,
                                                                          allocationData.rootDeviceIndex));
     if (!bo) {
@@ -851,7 +862,7 @@ GraphicsAllocation *DrmMemoryManager::allocateGraphicsMemoryWithGpuVa(const Allo
     }
 
     auto gmm = createUserptrGmm(allocationData.type, alignedSize, allocationData.rootDeviceIndex);
-    std::unique_ptr<BufferObject, BufferObject::Deleter> bo(allocUserptr(reinterpret_cast<uintptr_t>(res), alignedSize, gmm.get(), allocationData.type, allocationData.rootDeviceIndex));
+    std::unique_ptr<BufferObject, BufferObject::Deleter> bo(allocUserptr(reinterpret_cast<uintptr_t>(res), alignedSize, *gmm, allocationData.type, allocationData.rootDeviceIndex));
 
     if (!bo) {
         alignedFreeWrapper(res);
@@ -890,7 +901,7 @@ BufferObjects DrmMemoryManager::createBufferObjectsForNonSvmHostPtr(size_t realA
     }
     while (remainingSize > 0) {
         size_t currentChunkSize = std::min(chunkSize, remainingSize);
-        std::unique_ptr<BufferObject, BufferObject::Deleter> bo(ioctlHelper->allocUserptr(*this, allocationData, currentPtr, currentChunkSize, rootDeviceIndex));
+        std::unique_ptr<BufferObject, BufferObject::Deleter> bo(ioctlHelper->allocUserptr(*this, allocationData, currentPtr, currentChunkSize, patIndex, rootDeviceIndex));
         if (!bo) {
             releaseGpuRange(reinterpret_cast<void *>(gpuVirtualAddress), alignedSize, rootDeviceIndex);
             for (auto &boToUnreference : bos) {
@@ -901,7 +912,6 @@ BufferObjects DrmMemoryManager::createBufferObjectsForNonSvmHostPtr(size_t realA
         }
 
         bo->setAddress(chunkGpuAddress);
-        bo->setPatIndex(patIndex);
 
         if (validateHostPtrMemory) {
             auto boPtr = bo.get();
@@ -1619,7 +1629,7 @@ GraphicsAllocation *DrmMemoryManager::allocate32BitGraphicsMemoryImpl(const Allo
         auto inputPointerOffset = inputPtr - alignedUserPointer;
 
         auto gmm = createUserptrGmm(allocationData.type, allocationSize, allocationData.rootDeviceIndex);
-        std::unique_ptr<BufferObject, BufferObject::Deleter> bo(allocUserptr(alignedUserPointer, allocationSize, gmm.get(), allocationData.type, allocationData.rootDeviceIndex));
+        std::unique_ptr<BufferObject, BufferObject::Deleter> bo(allocUserptr(alignedUserPointer, allocationSize, *gmm, allocationData.type, allocationData.rootDeviceIndex));
         if (!bo) {
             gfxPartition->heapFree(allocatorToUse, gpuVirtualAddress, realAllocationSize);
             return nullptr;
@@ -1668,7 +1678,7 @@ GraphicsAllocation *DrmMemoryManager::allocate32BitGraphicsMemoryImpl(const Allo
     }
 
     auto gmm = createUserptrGmm(allocationData.type, alignedAllocationSize, allocationData.rootDeviceIndex);
-    std::unique_ptr<BufferObject, BufferObject::Deleter> bo(allocUserptr(reinterpret_cast<uintptr_t>(ptrAlloc), alignedAllocationSize, gmm.get(), allocationData.type, allocationData.rootDeviceIndex));
+    std::unique_ptr<BufferObject, BufferObject::Deleter> bo(allocUserptr(reinterpret_cast<uintptr_t>(ptrAlloc), alignedAllocationSize, *gmm, allocationData.type, allocationData.rootDeviceIndex));
 
     if (!bo) {
         alignedFreeWrapper(ptrAlloc);
@@ -2702,8 +2712,9 @@ AllocationStatus DrmMemoryManager::populateOsHandles(OsHandleStorage &handleStor
 
             handleStorage.fragmentStorageData[i].osHandleStorage = osHandle;
 
-            osHandle->bo = allocUserptrWithTemporaryGmm((uintptr_t)handleStorage.fragmentStorageData[i].cpuPtr,
-                                                        handleStorage.fragmentStorageData[i].fragmentSize, AllocationType::externalHostPtr, rootDeviceIndex);
+            const auto fragmentSize = handleStorage.fragmentStorageData[i].fragmentSize;
+            const auto patIndex = this->queryTemporaryUserptrPatIndex(AllocationType::externalHostPtr, fragmentSize, rootDeviceIndex);
+            osHandle->bo = this->allocUserptr(reinterpret_cast<uintptr_t>(handleStorage.fragmentStorageData[i].cpuPtr), fragmentSize, patIndex, rootDeviceIndex);
             if (!osHandle->bo) {
                 handleStorage.fragmentStorageData[i].freeTheFragment = true;
                 return AllocationStatus::Error;

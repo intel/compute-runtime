@@ -11,10 +11,13 @@
 #include "shared/test/common/mocks/mock_gmm_resource_info.h"
 
 namespace NEO {
+std::atomic<uint32_t> MockGmmResourceInfo::createdFromParamsCount{0u};
+
 GmmResourceInfo *GmmResourceInfo::create(GmmClientContext *clientContext, GMM_RESCREATE_PARAMS *resourceCreateParams) {
     if (resourceCreateParams->Type == GMM_RESOURCE_TYPE::RESOURCE_INVALID) {
         return nullptr;
     }
+    MockGmmResourceInfo::createdFromParamsCount++;
     return new MockGmmResourceInfo(resourceCreateParams);
 }
 

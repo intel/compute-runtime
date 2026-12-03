@@ -1572,7 +1572,8 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, WhenAskedButNotAllowedHostPtrThenDoNotP
 HWTEST_TEMPLATED_F(DrmMemoryManagerTest, WhenUnreferenceIsCalledThenCallSucceeds) {
     mock->ioctlExpected.gemUserptr = 1;
     mock->ioctlExpected.gemClose = 1;
-    BufferObject *bo = memoryManager->allocUserptrWithTemporaryGmm(1234, (size_t)1024, AllocationType::externalHostPtr, rootDeviceIndex);
+    MockGmm gmm(memoryManager->getGmmHelper(rootDeviceIndex));
+    BufferObject *bo = memoryManager->allocUserptr(1234, 1024u, gmm, AllocationType::externalHostPtr, rootDeviceIndex);
     ASSERT_NE(nullptr, bo);
     memoryManager->unreference(bo, false);
 }
@@ -1586,7 +1587,8 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, whenPrintBOCreateDestroyResultIsSetAndA
 
     StreamCapture capture;
     capture.captureStdout();
-    BufferObject *bo = memoryManager->allocUserptrWithTemporaryGmm(0, (size_t)1024, AllocationType::externalHostPtr, rootDeviceIndex);
+    MockGmm gmm(memoryManager->getGmmHelper(rootDeviceIndex));
+    BufferObject *bo = memoryManager->allocUserptr(0, 1024u, gmm, AllocationType::externalHostPtr, rootDeviceIndex);
     ASSERT_NE(nullptr, bo);
 
     debugManager.flags.PrintBOCreateDestroyResult.set(false);
@@ -2320,7 +2322,8 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, GivenBoWaitFailureThenExpectThrow) {
     mock->ioctlExpected.gemWait = 1;
     mock->ioctlExpected.gemClose = 1;
 
-    BufferObject *bo = memoryManager->allocUserptrWithTemporaryGmm(0, (size_t)1024, AllocationType::externalHostPtr, rootDeviceIndex);
+    MockGmm gmm(memoryManager->getGmmHelper(rootDeviceIndex));
+    BufferObject *bo = memoryManager->allocUserptr(0, 1024u, gmm, AllocationType::externalHostPtr, rootDeviceIndex);
     ASSERT_NE(nullptr, bo);
     mock->ioctlRes = -EIO;
     EXPECT_THROW(bo->wait(-1), std::exception);

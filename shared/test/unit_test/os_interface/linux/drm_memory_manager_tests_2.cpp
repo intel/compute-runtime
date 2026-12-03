@@ -169,6 +169,23 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenDefaultSettingsAndPartiallyCovered
     memoryManager->cleanOsHandles(storage, rootDeviceIndex);
 }
 
+HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenPatIndexProgrammingNotSupportedWhenPopulatingOsHandlesThenFragmentCreatesNoGmm) {
+    mock->ioctlExpected.gemUserptr = 1;
+    mock->ioctlExpected.gemWait = 1;
+    mock->ioctlExpected.gemClose = 1;
+    mock->vmBindPatIndexProgrammingSupported = false;
+    const auto resourceInfosBefore = MockGmmResourceInfo::createdFromParamsCount.load();
+
+    OsHandleStorage storage;
+    storage.fragmentStorageData[0].cpuPtr = reinterpret_cast<void *>(0x1000);
+    storage.fragmentStorageData[0].fragmentSize = MemoryConstants::pageSize;
+    EXPECT_EQ(MemoryManager::AllocationStatus::Success, memoryManager->populateOsHandles(storage, rootDeviceIndex));
+    EXPECT_EQ(resourceInfosBefore, MockGmmResourceInfo::createdFromParamsCount.load());
+
+    memoryManager->getHostPtrManager()->releaseHandleStorage(rootDeviceIndex, storage);
+    memoryManager->cleanOsHandles(storage, rootDeviceIndex);
+}
+
 HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenPatIndexProgrammingSupportedWhenAllocatingUserptrThenPatIndexIsQueriedWithResourceInfoOfCacheableBufferGmm) {
     mock->ioctlExpected.gemUserptr = 1;
     mock->ioctlExpected.gemClose = 1;
@@ -178,7 +195,8 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenPatIndexProgrammingSupportedWhenAl
     auto mockClientContext = static_cast<MockGmmClientContextBase *>(drm.getRootDeviceEnvironment().getGmmClientContext());
     mockClientContext->passedResourceInfoForGetPatIndexQuery = nullptr;
 
-    BufferObject *bo = memoryManager->allocUserptrWithTemporaryGmm(0x1000, MemoryConstants::pageSize, AllocationType::externalHostPtr, rootDeviceIndex);
+    const auto gmm = memoryManager->createUserptrGmm(AllocationType::externalHostPtr, MemoryConstants::pageSize, rootDeviceIndex);
+    BufferObject *bo = memoryManager->allocUserptr(0x1000, MemoryConstants::pageSize, *gmm, AllocationType::externalHostPtr, rootDeviceIndex);
     ASSERT_NE(nullptr, bo);
 
     EXPECT_NE(nullptr, mockClientContext->passedResourceInfoForGetPatIndexQuery);
@@ -205,7 +223,8 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenUserptrCoherencyRequiredAndUncache
     auto mockClientContext = static_cast<MockGmmClientContextBase *>(drm.getRootDeviceEnvironment().getGmmClientContext());
     mockClientContext->passedResourceInfoForGetPatIndexQuery = nullptr;
 
-    BufferObject *bo = memoryManager->allocUserptrWithTemporaryGmm(0x1000, MemoryConstants::pageSize, AllocationType::externalHostPtr, rootDeviceIndex);
+    const auto gmm = memoryManager->createUserptrGmm(AllocationType::externalHostPtr, MemoryConstants::pageSize, rootDeviceIndex);
+    BufferObject *bo = memoryManager->allocUserptr(0x1000, MemoryConstants::pageSize, *gmm, AllocationType::externalHostPtr, rootDeviceIndex);
     ASSERT_NE(nullptr, bo);
 
     EXPECT_NE(nullptr, mockClientContext->passedResourceInfoForGetPatIndexQuery);
@@ -1668,6 +1687,22 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenForcePinAndHostMemoryValidationEna
     EXPECT_LT(bo->peekAddress(), defaultHwInfo->capabilityTable.gpuAddressSpace);
 }
 
+HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenPatIndexProgrammingNotSupportedAndForcePinEnabledWhenCreatingMemoryManagerThenPinnedBufferObjectCreatesNoGmm) {
+    mock->ioctlExpected.gemUserptr = 1;
+    mock->ioctlExpected.gemClose = 1;
+    for (auto &rootDeviceEnvironment : executionEnvironment->rootDeviceEnvironments) {
+        rootDeviceEnvironment->osInterface->getDriverModel()->as<DrmMockCustom>()->vmBindPatIndexProgrammingSupported = false;
+    }
+    auto resourceInfosBefore = MockGmmResourceInfo::createdFromParamsCount.load();
+    auto memoryManagerWithoutPin = std::make_unique<TestedDrmMemoryManager>(false, false, false, *executionEnvironment);
+    const auto resourceInfosWithoutPin = MockGmmResourceInfo::createdFromParamsCount.load() - resourceInfosBefore;
+
+    resourceInfosBefore = MockGmmResourceInfo::createdFromParamsCount.load();
+    auto memoryManagerWithPin = std::make_unique<TestedDrmMemoryManager>(false, true, true, *executionEnvironment);
+    ASSERT_NE(nullptr, memoryManagerWithPin->pinBBs[rootDeviceIndex]);
+    EXPECT_EQ(resourceInfosWithoutPin, MockGmmResourceInfo::createdFromParamsCount.load() - resourceInfosBefore);
+}
+
 HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenForcePinAndHostMemoryValidationEnabledThenPinnedBufferObjectWrittenWithMIBBENDAndNOOP) {
     mock->ioctlExpected.gemUserptr = 1;
     mock->ioctlExpected.gemClose = 1;
@@ -2379,6 +2414,35 @@ TEST_F(DrmMemoryManagerUserptrGmmTests, givenOsHandleStorageWhenCreatingAllocati
     std::unique_ptr<GraphicsAllocation> allocation(memoryManager->createGraphicsAllocation(handleStorage, allocationData));
     ASSERT_NE(nullptr, allocation);
     expectBufferGmm(*allocation);
+}
+
+TEST_F(DrmMemoryManagerUserptrGmmTests, givenPatIndexProgrammingSupportWhenQueryingTemporaryUserptrPatIndexThenGmmIsCreatedOnlyWithSupport) {
+    auto &drm = static_cast<DrmMock &>(memoryManager->getDrm(rootDeviceIndex));
+    for (const bool patIndexProgrammingSupported : {false, true}) {
+        drm.vmBindPatIndexProgrammingSupported = patIndexProgrammingSupported;
+        const auto resourceInfosBefore = MockGmmResourceInfo::createdFromParamsCount.load();
+        mockClientContext->passedResourceInfoForGetPatIndexQuery = nullptr;
+
+        memoryManager->queryTemporaryUserptrPatIndex(AllocationType::externalHostPtr, MemoryConstants::pageSize, rootDeviceIndex);
+
+        EXPECT_EQ(patIndexProgrammingSupported ? 1u : 0u, MockGmmResourceInfo::createdFromParamsCount.load() - resourceInfosBefore);
+        EXPECT_EQ(patIndexProgrammingSupported, nullptr != mockClientContext->passedResourceInfoForGetPatIndexQuery);
+    }
+}
+
+TEST_F(DrmMemoryManagerUserptrGmmTests, givenPatIndexWhenCreatingBufferObjectsForNonSvmHostPtrThenBufferObjectsGetThisPatIndexWithoutPatIndexQuery) {
+    allocationData.hostPtr = reinterpret_cast<void *>(0x5000);
+    const auto queriesBefore = mockClientContext->getPatIndexQueryCalled;
+    constexpr uint8_t patIndex = 3u;
+
+    auto bos = memoryManager->createBufferObjectsForNonSvmHostPtr(MemoryConstants::pageSize, allocationData.hostPtr, 0x5000, allocationData, rootDeviceIndex, patIndex, MemoryConstants::pageSize);
+    ASSERT_EQ(1u, bos.size());
+
+    EXPECT_EQ(patIndex, bos[0]->peekPatIndex());
+    EXPECT_EQ(queriesBefore, mockClientContext->getPatIndexQueryCalled);
+    for (auto &bo : bos) {
+        delete bo;
+    }
 }
 
 TEST_F(DrmMemoryManagerBasic, givenUnalignedHostPtrWithFlushL3RequiredAndDebugFlagWhenAllocateGraphicsMemoryThenSetCorrectPatIndex) {
