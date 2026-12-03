@@ -184,6 +184,15 @@ HeapIndex WddmMemoryManager::selectHeapForPhysicalHostMemoryMapping(uint32_t roo
     return heapIndex;
 }
 
+std::pair<D3DGPU_VIRTUAL_ADDRESS, D3DGPU_VIRTUAL_ADDRESS> WddmMemoryManager::getGpuVaLimitsOfHeap(uint32_t rootDeviceIndex, HeapIndex heap) {
+    if (heap == HeapIndex::heapStandard64KB) {
+        const auto &adapterStandard64KB = this->getWddm(rootDeviceIndex).getGfxPartition().Standard64KB;
+        return {adapterStandard64KB.Base, adapterStandard64KB.Limit};
+    }
+    auto *const gfxPartition = this->getGfxPartition(rootDeviceIndex);
+    return {gfxPartition->getHeapMinimalAddress(heap), gfxPartition->getHeapLimit(heap)};
+}
+
 bool WddmMemoryManager::unMapPhysicalHostMemoryFromVirtualMemory(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, bool isSvmReservation) {
     bool success = true;
     for (auto alloc : multiGraphicsAllocation.getGraphicsAllocations()) {
@@ -209,7 +218,7 @@ bool WddmMemoryManager::unMapPhysicalHostMemoryFromVirtualMemory(MultiGraphicsAl
                 gfxPartition->getHeapMinimalAddress(heapIndex),
                 gfxPartition->getHeapLimit(heapIndex),
                 bufferSize, &reservedAddress);
-            if (reserveStatus != STATUS_SUCCESS || gmmHelper->canonize(reservedAddress) != gpuRange) {
+            if (reserveStatus != STATUS_SUCCESS) {
                 success = false;
             }
         }
@@ -1418,6 +1427,37 @@ AddressRange WddmMemoryManager::reserveGpuAddressOnHeap(const uint64_t requiredS
     }
     gpuVa = gmmHelper->canonize(gpuVa);
     return AddressRange{gpuVa, reservedSize};
+}
+
+AddressRange WddmMemoryManager::reserveGpuAddressOnRootDevices(const uint64_t requiredStartAddress, size_t size, const RootDeviceIndicesContainer &rootDeviceIndices, RootDeviceIndicesContainer &reservedOnRootDeviceIndices, HeapIndex heap, size_t alignment) {
+    const auto addressRange = this->reserveSameGpuAddressOnRootDevices(requiredStartAddress, size, rootDeviceIndices, reservedOnRootDeviceIndices, heap, alignment);
+    if (addressRange.address != 0u || requiredStartAddress == 0u) {
+        return addressRange;
+    }
+    return this->reserveSameGpuAddressOnRootDevices(0u, size, rootDeviceIndices, reservedOnRootDeviceIndices, HeapIndex::heapStandard64KB, alignment);
+}
+
+AddressRange WddmMemoryManager::reserveSameGpuAddressOnRootDevices(const uint64_t requiredStartAddress, size_t size, const RootDeviceIndicesContainer &rootDeviceIndices, RootDeviceIndicesContainer &reservedOnRootDeviceIndices, HeapIndex heap, size_t alignment) {
+    const auto addressRange = MemoryManager::reserveGpuAddressOnRootDevices(requiredStartAddress, size, rootDeviceIndices, reservedOnRootDeviceIndices, heap, alignment);
+    if (addressRange.address == 0u) {
+        return addressRange;
+    }
+    const auto firstRootDeviceIndex = reservedOnRootDeviceIndices[0];
+    const auto decanonizedAddress = this->getGmmHelper(firstRootDeviceIndex)->decanonize(addressRange.address);
+    for (const auto rootDeviceIndex : rootDeviceIndices) {
+        if (rootDeviceIndex == firstRootDeviceIndex) {
+            continue;
+        }
+        const auto [minimumAddress, maximumAddress] = this->getGpuVaLimitsOfHeap(rootDeviceIndex, heap);
+        D3DGPU_VIRTUAL_ADDRESS reservedAddress = 0u;
+        if (this->getWddm(rootDeviceIndex).reserveGpuVirtualAddress(decanonizedAddress, minimumAddress, maximumAddress, addressRange.size, &reservedAddress) != STATUS_SUCCESS) {
+            this->freeGpuAddressOnRootDevices(addressRange, reservedOnRootDeviceIndices);
+            reservedOnRootDeviceIndices = RootDeviceIndicesContainer{};
+            return AddressRange{0u, 0u};
+        }
+        reservedOnRootDeviceIndices.pushUnique(rootDeviceIndex);
+    }
+    return addressRange;
 }
 
 void WddmMemoryManager::freeGpuAddress(AddressRange addressRange, uint32_t rootDeviceIndex) {

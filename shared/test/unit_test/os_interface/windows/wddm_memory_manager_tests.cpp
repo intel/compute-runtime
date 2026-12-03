@@ -3161,32 +3161,6 @@ TEST_F(WddmMemoryManagerSimpleTest, givenPhysicalHostMemoryAndVirtualMemoryWhenU
     memoryManager->freeGraphicsMemory(allocation);
 }
 
-TEST_F(WddmMemoryManagerSimpleTest, givenReservedAddressDifferentThanRequestedWhenUnmappingPhysicalHostMemoryThenUnmapFails) {
-    AllocationData allocationData;
-    allocationData.allFlags = 0;
-    allocationData.size = MemoryConstants::pageSize64k;
-    allocationData.flags.allocateMemory = true;
-    allocationData.flags.useSystemMemory = true;
-    allocationData.flags.isUSMHostAllocation = true;
-    auto requestedGpuAddress = memoryManager->getGfxPartition(0)->getHeapMinimalAddress(HeapIndex::heapStandard64KB) + MemoryConstants::pageSize64k;
-    uint64_t gpuRange = rootDeviceEnvironment->getGmmHelper()->canonize(requestedGpuAddress);
-    MemoryManager::AllocationStatus status;
-    auto allocation = memoryManager->allocatePhysicalHostMemory(allocationData, status);
-    ASSERT_NE(nullptr, allocation);
-    ASSERT_EQ(MemoryManager::AllocationStatus::Success, status);
-
-    RootDeviceIndicesContainer rootDeviceIndices;
-    rootDeviceIndices.pushUnique(0);
-    MultiGraphicsAllocation multiGraphicsAllocations{1};
-    ASSERT_TRUE(memoryManager->mapPhysicalHostMemoryToVirtualMemory(rootDeviceIndices, multiGraphicsAllocations, allocation, gpuRange, allocationData.size, 0u, false));
-
-    wddm->reserveGpuVirtualAddressOverride = requestedGpuAddress + MemoryConstants::pageSize64k;
-    EXPECT_FALSE(memoryManager->unMapPhysicalHostMemoryFromVirtualMemory(multiGraphicsAllocations, allocation, gpuRange, allocationData.size, false));
-    EXPECT_EQ(1u, wddm->reserveGpuVirtualAddressResult.called);
-
-    memoryManager->freeGraphicsMemory(allocation);
-}
-
 TEST_F(WddmMemoryManagerSimpleTest, givenPhysicalHostMemoryAndVirtualMemoryWhenUnmapFreeFailsThenUnmapFails) {
     AllocationData allocationData;
     allocationData.allFlags = 0;
@@ -3393,6 +3367,98 @@ TEST_F(WddmMemoryManagerSimpleTest, givenWddmMemoryManagerWhenGpuAddressIsReserv
     EXPECT_EQ(MemoryConstants::pageSize64k, addressRange.size);
 
     memoryManager->freeGpuAddress(addressRange, 0);
+}
+
+struct WddmMemoryManagerReserveOnRootDevicesTest : public WddmMemoryManagerSimpleTest {
+    void SetUp() override {
+        WddmMemoryManagerSimpleTest::SetUp();
+        this->wddm1 = static_cast<WddmMock *>(this->executionEnvironment.rootDeviceEnvironments[1]->osInterface->getDriverModel()->as<Wddm>());
+        this->rootDeviceIndices.pushUnique(0);
+        this->rootDeviceIndices.pushUnique(1);
+    }
+
+    AddressRange reserveOnRootDevices(HeapIndex heap) {
+        return this->memoryManager->reserveGpuAddressOnRootDevices(0ull, MemoryConstants::pageSize64k, this->rootDeviceIndices, this->reservedOnRootDeviceIndices, heap, MemoryConstants::pageSize64k);
+    }
+
+    WddmMock *wddm1 = nullptr;
+    RootDeviceIndicesContainer rootDeviceIndices;
+    RootDeviceIndicesContainer reservedOnRootDeviceIndices;
+};
+
+TEST_F(WddmMemoryManagerReserveOnRootDevicesTest, givenRootDevicesWhenReservingGpuAddressOnRootDevicesThenOtherRootDeviceReservesSameAddressWithinAdapterStandard64KBLimits) {
+    const auto addressRange = this->reserveOnRootDevices(HeapIndex::heapStandard64KB);
+    ASSERT_NE(0u, addressRange.address);
+    EXPECT_EQ(MemoryConstants::pageSize64k, addressRange.size);
+    ASSERT_EQ(2u, this->reservedOnRootDeviceIndices.size());
+    EXPECT_EQ(0u, this->reservedOnRootDeviceIndices[0]);
+    EXPECT_EQ(1u, this->reservedOnRootDeviceIndices[1]);
+    EXPECT_EQ(1u, this->wddm->reserveGpuVirtualAddressResult.called);
+    EXPECT_EQ(1u, this->wddm1->reserveGpuVirtualAddressResult.called);
+
+    const auto *reserveArg = getLastCallReserveGpuVaArg();
+    ASSERT_NE(nullptr, reserveArg);
+    const auto &adapterStandard64KB = this->wddm1->getGfxPartition().Standard64KB;
+    EXPECT_EQ(this->memoryManager->getGmmHelper(0)->decanonize(addressRange.address), reserveArg->BaseAddress);
+    EXPECT_EQ(adapterStandard64KB.Base, reserveArg->MinimumAddress);
+    EXPECT_EQ(adapterStandard64KB.Limit, reserveArg->MaximumAddress);
+
+    this->memoryManager->freeGpuAddressOnRootDevices(addressRange, this->reservedOnRootDeviceIndices);
+}
+
+TEST_F(WddmMemoryManagerReserveOnRootDevicesTest, givenHeapSharedByRootDevicesWhenReservingGpuAddressOnRootDevicesThenOtherRootDeviceReservesSameAddressWithinItsHeapLimits) {
+    const auto addressRange = this->reserveOnRootDevices(HeapIndex::heapStandard);
+    ASSERT_NE(0u, addressRange.address);
+    ASSERT_EQ(2u, this->reservedOnRootDeviceIndices.size());
+    EXPECT_EQ(1u, this->wddm1->reserveGpuVirtualAddressResult.called);
+
+    const auto *reserveArg = getLastCallReserveGpuVaArg();
+    ASSERT_NE(nullptr, reserveArg);
+    auto *const gfxPartition = this->memoryManager->getGfxPartition(1);
+    EXPECT_EQ(gfxPartition->getHeapMinimalAddress(HeapIndex::heapStandard), reserveArg->MinimumAddress);
+    EXPECT_EQ(gfxPartition->getHeapLimit(HeapIndex::heapStandard), reserveArg->MaximumAddress);
+
+    this->memoryManager->freeGpuAddressOnRootDevices(addressRange, this->reservedOnRootDeviceIndices);
+}
+
+TEST_F(WddmMemoryManagerReserveOnRootDevicesTest, givenOtherRootDeviceFailingToReserveWhenReservingGpuAddressOnRootDevicesThenFirstReservationIsFreedAndNoAddressIsReturned) {
+    this->wddm1->failReserveGpuVirtualAddress = true;
+
+    const auto addressRange = this->reserveOnRootDevices(HeapIndex::heapStandard64KB);
+    EXPECT_EQ(0u, addressRange.address);
+    EXPECT_EQ(0u, this->reservedOnRootDeviceIndices.size());
+    EXPECT_EQ(1u, this->wddm->freeGpuVirtualAddressResult.called);
+    EXPECT_EQ(0u, this->wddm1->freeGpuVirtualAddressResult.called);
+}
+
+TEST_F(WddmMemoryManagerReserveOnRootDevicesTest, givenHintTakenOnOtherRootDeviceWhenReservingGpuAddressOnRootDevicesThenAddressWithoutHintIsReservedOnAllRootDevices) {
+    auto *const gfxPartition = this->memoryManager->getGfxPartition(0);
+    const auto hint = gfxPartition->getHeapMinimalAddress(HeapIndex::heapStandard) + MemoryConstants::pageSize64k;
+    this->wddm1->failReserveGpuVirtualAddressAtBase = hint;
+
+    const auto addressRange = this->memoryManager->reserveGpuAddressOnRootDevices(hint, MemoryConstants::pageSize64k, this->rootDeviceIndices, this->reservedOnRootDeviceIndices, HeapIndex::heapStandard, MemoryConstants::pageSize64k);
+    ASSERT_NE(0u, addressRange.address);
+    const auto decanonizedAddress = this->memoryManager->getGmmHelper(0)->decanonize(addressRange.address);
+    EXPECT_NE(hint, decanonizedAddress);
+    EXPECT_EQ(gfxPartition->getHeapMinimalAddress(HeapIndex::heapStandard64KB), decanonizedAddress);
+    ASSERT_EQ(2u, this->reservedOnRootDeviceIndices.size());
+    EXPECT_EQ(2u, this->wddm->reserveGpuVirtualAddressResult.called);
+    EXPECT_EQ(2u, this->wddm1->reserveGpuVirtualAddressResult.called);
+    EXPECT_EQ(1u, this->wddm->freeGpuVirtualAddressResult.called);
+    EXPECT_EQ(0u, this->wddm1->freeGpuVirtualAddressResult.called);
+
+    this->memoryManager->freeGpuAddressOnRootDevices(addressRange, this->reservedOnRootDeviceIndices);
+}
+
+TEST_F(WddmMemoryManagerReserveOnRootDevicesTest, givenNoRootDeviceAbleToReserveWhenReservingGpuAddressOnRootDevicesThenNoAddressIsReturnedAndNothingIsFreed) {
+    this->wddm->failReserveGpuVirtualAddress = true;
+    this->wddm1->failReserveGpuVirtualAddress = true;
+
+    const auto addressRange = this->reserveOnRootDevices(HeapIndex::heapStandard64KB);
+    EXPECT_EQ(0u, addressRange.address);
+    EXPECT_EQ(0u, this->reservedOnRootDeviceIndices.size());
+    EXPECT_EQ(0u, this->wddm->freeGpuVirtualAddressResult.called);
+    EXPECT_EQ(0u, this->wddm1->freeGpuVirtualAddressResult.called);
 }
 
 TEST_F(WddmMemoryManagerSimpleTest, givenWddmMemoryManagerWhenCpuAddressIsReservedAndFreedThenAddressRangeIsNonZero) {

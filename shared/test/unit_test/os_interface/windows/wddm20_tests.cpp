@@ -398,6 +398,20 @@ TEST_F(Wddm20WithMockGdiDllTests, givenReserveCallWhenItIsCalledWithInvalidBaseT
     EXPECT_NE(STATUS_SUCCESS, status);
 }
 
+NTSTATUS APIENTRY reserveGpuVirtualAddressAtShiftedAddressMock(D3DDDI_RESERVEGPUVIRTUALADDRESS *reserveGpuVa) {
+    reserveGpuVa->VirtualAddress = reserveGpuVa->BaseAddress + MemoryConstants::pageSize64k;
+    return STATUS_SUCCESS;
+}
+
+TEST_F(Wddm20WithMockGdiDllTests, givenBaseAddressWhenReserveSucceedsAtDifferentAddressThenAbortIsThrown) {
+    auto *const gdi = this->wddm->getGdi();
+    VariableBackup<decltype(gdi->reserveGpuVirtualAddress.mFunc)> gdiBackup(&gdi->reserveGpuVirtualAddress.mFunc, &reserveGpuVirtualAddressAtShiftedAddressMock);
+
+    D3DGPU_VIRTUAL_ADDRESS reservationAddress = 0u;
+    const auto &heap32 = this->wddm->getGfxPartition().Heap32[0];
+    EXPECT_THROW(this->wddm->reserveGpuVirtualAddress(heap32.Base, heap32.Base, heap32.Limit, MemoryConstants::pageSize64k, &reservationAddress), std::exception);
+}
+
 TEST_F(Wddm20WithMockGdiDllTests, givenReserveCallWhenItIsCalledWithAttemptBaseAddressWithValidBaseThenAddressInRangeIsReturned) {
     auto sizeAlignedTo64Kb = 64 * MemoryConstants::kiloByte;
     D3DGPU_VIRTUAL_ADDRESS previousReservationAddress;

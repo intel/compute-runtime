@@ -771,6 +771,7 @@ NTSTATUS Wddm::reserveGpuVirtualAddress(D3DGPU_VIRTUAL_ADDRESS baseAddress,
 
     ReserveGpuVirtualAddressGmm reserveGpuVa = {&reserveGpuVirtualAddress, getGdi()};
     const auto status = static_cast<NTSTATUS>(rootDeviceEnvironment.getGmmClientContext()->reserveGpuVirtualAddress(&reserveGpuVa));
+    UNRECOVERABLE_IF(status == STATUS_SUCCESS && baseAddress != 0u && reserveGpuVirtualAddress.VirtualAddress != baseAddress);
     *reservedAddress = reserveGpuVirtualAddress.VirtualAddress;
     return status;
 }

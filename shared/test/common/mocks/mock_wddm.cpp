@@ -378,14 +378,10 @@ VOID *WddmMock::registerTrimCallback(PFND3DKMT_TRIMNOTIFICATIONCALLBACK callback
 
 NTSTATUS WddmMock::reserveGpuVirtualAddress(D3DGPU_VIRTUAL_ADDRESS baseAddress, D3DGPU_VIRTUAL_ADDRESS minimumAddress, D3DGPU_VIRTUAL_ADDRESS maximumAddress, D3DGPU_SIZE_T size, D3DGPU_VIRTUAL_ADDRESS *reservedAddress) {
     reserveGpuVirtualAddressResult.called++;
-    if (failReserveGpuVirtualAddress) {
+    if (failReserveGpuVirtualAddress || (baseAddress != 0u && baseAddress == failReserveGpuVirtualAddressAtBase)) {
         D3DGPU_VIRTUAL_ADDRESS nullAddress = {};
         *reservedAddress = nullAddress;
         return STATUS_INVALID_PARAMETER;
-    }
-    if (reserveGpuVirtualAddressOverride != 0u) {
-        *reservedAddress = reserveGpuVirtualAddressOverride;
-        return STATUS_SUCCESS;
     }
     return Wddm::reserveGpuVirtualAddress(baseAddress, minimumAddress, maximumAddress, size, reservedAddress);
 }
