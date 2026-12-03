@@ -1198,11 +1198,9 @@ size_t CommandList::getInOrderExecHostSlotRequiredSize() const {
 
 size_t CommandList::getInOrderExecHostRequiredSize() const {
     size_t size = 0;
-    if (isInOrderExecutionEnabled()) {
-        for (uint32_t hostCounterSlot = 0; hostCounterSlot < NEO::InOrderExecInfo::maxHostCounterSlots; hostCounterSlot++) {
-            if (inOrderExecInfo->hasHostCounterSlot(hostCounterSlot)) {
-                size += inOrderExecInfo->getHostNodeWriteSize();
-            }
+    for (uint32_t hostCounterSlot = 0; hostCounterSlot < NEO::InOrderExecInfo::maxHostCounterSlots; hostCounterSlot++) {
+        if (getInOrderExecHostGpuAddress(hostCounterSlot) != 0) {
+            size += getInOrderExecHostSlotRequiredSize();
         }
     }
     return size;

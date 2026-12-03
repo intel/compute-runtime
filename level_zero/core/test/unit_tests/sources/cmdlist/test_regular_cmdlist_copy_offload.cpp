@@ -2160,6 +2160,43 @@ HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenPatchPreambleAndHostCo
     }
 }
 
+HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenPatchPreambleAndHostCounterSlotsWhenExecutingCmdListThenClearedHostCounterSizeMatchesRequiredSize, IsCRI) {
+    using MI_STORE_DATA_IMM = typename FamilyType::MI_STORE_DATA_IMM;
+
+    auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
+    ASSERT_TRUE(cmdList->inOrderExecInfo->isHostStorageDuplicated());
+
+    ASSERT_EQ(ZE_RESULT_SUCCESS, appendCopy(*cmdList, nullptr));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, appendWriteCopy(*cmdList, nullptr));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, cmdList->close());
+
+    const auto hostSlotSize = cmdList->getInOrderExecHostSlotRequiredSize();
+    ASSERT_NE(0u, hostSlotSize);
+    const auto hostRequiredSize = cmdList->getInOrderExecHostRequiredSize();
+    EXPECT_EQ(NEO::InOrderExecInfo::maxHostCounterSlots * hostSlotSize, hostRequiredSize);
+
+    auto cmdQueue = createComputeQueue<FamilyType::gfxCoreFamily>();
+    cmdQueue->setPatchingPreamble(true);
+
+    const auto usedBefore = cmdQueue->commandStream.getUsed();
+    auto cmdListHandle = cmdList->toHandle();
+    CommandListExecutionInternalOptions internalOptions = {};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, cmdQueue->executeCommandLists(1, &cmdListHandle, nullptr, internalOptions));
+
+    auto queueCmds = parseStream<FamilyType>(cmdQueue->commandStream, usedBefore);
+    size_t clearedHostCounterSize = 0;
+    for (auto &it : findAll<MI_STORE_DATA_IMM *>(queueCmds.begin(), queueCmds.end())) {
+        auto storeCmd = genCmdCast<MI_STORE_DATA_IMM *>(*it);
+        for (uint32_t hostCounterSlot = 0; hostCounterSlot < NEO::InOrderExecInfo::maxHostCounterSlots; hostCounterSlot++) {
+            const auto hostNodeGpuAddress = cmdList->getInOrderExecHostGpuAddress(hostCounterSlot);
+            if (storeCmd->getAddress() >= hostNodeGpuAddress && storeCmd->getAddress() < hostNodeGpuAddress + hostSlotSize) {
+                clearedHostCounterSize += storeCmd->getStoreQword() ? sizeof(uint64_t) : sizeof(uint32_t);
+            }
+        }
+    }
+    EXPECT_EQ(hostRequiredSize, clearedHostCounterSize);
+}
+
 struct RegularCmdListCopyOffloadWriteStreamSingleCopyEngineTests : public RegularCmdListCopyOffloadTests {
     void SetUp() override {
         NEO::debugManager.flags.CopyOffloadWriteEngine.set(1);
