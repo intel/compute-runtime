@@ -1696,6 +1696,10 @@ bool Drm::isVmBindAvailable() {
 }
 
 uint64_t Drm::getPatIndex(Gmm *gmm, AllocationType allocationType, CacheRegion cacheRegion, CachePolicy cachePolicy, bool closEnabled, bool isSystemMemory, bool forceCoherent) const {
+    if (!this->vmBindPatIndexProgrammingSupported) {
+        return CommonConstants::unsupportedPatIndex;
+    }
+
     if ((debugManager.flags.OverridePatIndexForSystemMemory.get() != -1) && isSystemMemory) {
         return static_cast<uint64_t>(debugManager.flags.OverridePatIndexForSystemMemory.get());
     }
@@ -1726,10 +1730,6 @@ uint64_t Drm::getPatIndex(Gmm *gmm, AllocationType allocationType, CacheRegion c
 
     if (!isUncachedType && debugManager.flags.OverridePatIndexForCachedTypes.get() != -1) {
         return static_cast<uint64_t>(debugManager.flags.OverridePatIndexForCachedTypes.get());
-    }
-
-    if (!this->vmBindPatIndexProgrammingSupported) {
-        return CommonConstants::unsupportedPatIndex;
     }
 
     GMM_RESOURCE_INFO *resourceInfo = nullptr;

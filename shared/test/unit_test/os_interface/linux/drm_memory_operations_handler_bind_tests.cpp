@@ -1401,6 +1401,7 @@ HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenDebugFlagSetWhenVmBindCalledTh
     debugManager.flags.OverridePatIndex.set(1);
 
     mock->bindAvailable = true;
+    mock->vmBindPatIndexProgrammingSupported = true;
 
     auto csr = std::make_unique<UltCommandStreamReceiver<FamilyType>>(*executionEnvironment, 0, DeviceBitfield(1));
     auto osContext = memoryManager->createAndRegisterOsContext(csr.get(), EngineDescriptorHelper::getDefaultDescriptor());
@@ -1522,11 +1523,9 @@ HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenDebugFlagSetWhenVmBindCalledTh
     debugManager.flags.OverridePatIndexForAllocations.set(1 << static_cast<int32_t>(AllocationType::bufferHostMemory));
 
     mock->bindAvailable = true;
-    mock->vmBindPatIndexProgrammingSupported = false;
+    mock->vmBindPatIndexProgrammingSupported = true;
 
-    auto patIndex = mock->getPatIndex(nullptr, AllocationType::buffer, CacheRegion::defaultRegion, CachePolicy::writeBack, false, false, false);
-    EXPECT_NE(7u, patIndex);
-    EXPECT_EQ(CommonConstants::unsupportedPatIndex, patIndex);
+    EXPECT_NE(7u, mock->getPatIndex(nullptr, AllocationType::buffer, CacheRegion::defaultRegion, CachePolicy::writeBack, false, false, false));
 }
 
 TEST_F(DrmMemoryOperationsHandlerBindTest, givenClosEnabledAndAllocationToBeCachedInCacheRegionWhenVmBindIsCalledThenSetPatIndexCorrespondingToRequestedRegion) {

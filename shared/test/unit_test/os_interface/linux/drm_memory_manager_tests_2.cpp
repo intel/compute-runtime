@@ -5246,6 +5246,24 @@ TEST_F(DrmAllocationTests, givenUncachedCachePolicyAndOverridesSetWhenGettingPat
     EXPECT_EQ(3u, drm.getPatIndex(nullptr, AllocationType::buffer, CacheRegion::defaultRegion, CachePolicy::uncached, false, false, false));
 }
 
+TEST_F(DrmAllocationTests, givenPatIndexProgrammingNotSupportedAndOverrideSetWhenGettingPatIndexThenUnsupportedPatIndexIsReturned) {
+    const uint32_t rootDeviceIndex = 0u;
+    DrmMock drm(*executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]);
+    drm.vmBindPatIndexProgrammingSupported = false;
+
+    DebugVarBase<int32_t> *const overrideFlags[] = {&debugManager.flags.OverridePatIndex, &debugManager.flags.OverridePatIndexForSystemMemory, &debugManager.flags.OverridePatIndexForDeviceMemory,
+                                                    &debugManager.flags.OverridePatIndexForUncachedTypes, &debugManager.flags.OverridePatIndexForCachedTypes};
+    for (auto *overrideFlag : overrideFlags) {
+        DebugManagerStateRestore restorer;
+        overrideFlag->set(1);
+        for (const bool isSystemMemory : {false, true}) {
+            for (const auto cachePolicy : {CachePolicy::writeBack, CachePolicy::uncached}) {
+                EXPECT_EQ(CommonConstants::unsupportedPatIndex, drm.getPatIndex(nullptr, AllocationType::buffer, CacheRegion::defaultRegion, cachePolicy, false, isSystemMemory, false));
+            }
+        }
+    }
+}
+
 TEST_F(DrmAllocationTests, givenBoWhenMarkingForCaptureThenBosAreMarked) {
     const uint32_t rootDeviceIndex = 0u;
     DrmMock drm(*executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]);
@@ -5268,6 +5286,7 @@ TEST_F(DrmAllocationTests, givenUncachedTypeWhenForceOverridePatIndexForUncached
 
     const uint32_t rootDeviceIndex = 0u;
     DrmMock drm(*executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]);
+    drm.vmBindPatIndexProgrammingSupported = true;
 
     MockDrmAllocation allocation(rootDeviceIndex, AllocationType::buffer, MemoryPool::localMemory);
 
@@ -5282,6 +5301,7 @@ TEST_F(DrmAllocationTests, givenCachedTypeWhenForceOverridePatIndexForUncachedTy
 
     const uint32_t rootDeviceIndex = 0u;
     DrmMock drm(*executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]);
+    drm.vmBindPatIndexProgrammingSupported = true;
 
     MockDrmAllocation allocation(rootDeviceIndex, AllocationType::buffer, MemoryPool::localMemory);
 
@@ -5296,6 +5316,7 @@ TEST_F(DrmAllocationTests, givenUncachedTypeWhenForceOverridePatIndexForCachedTy
 
     const uint32_t rootDeviceIndex = 0u;
     DrmMock drm(*executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]);
+    drm.vmBindPatIndexProgrammingSupported = true;
 
     MockDrmAllocation allocation(rootDeviceIndex, AllocationType::buffer, MemoryPool::localMemory);
 
@@ -5310,6 +5331,7 @@ TEST_F(DrmAllocationTests, givenCachedTypeWhenForceOverridePatIndexForCachedType
 
     const uint32_t rootDeviceIndex = 0u;
     DrmMock drm(*executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]);
+    drm.vmBindPatIndexProgrammingSupported = true;
 
     MockDrmAllocation allocation(rootDeviceIndex, AllocationType::buffer, MemoryPool::localMemory);
 
