@@ -767,3 +767,171 @@ TEST(UnpackSingleDeviceBinaryAr, GivenProductAbbreviationWithoutDeviceAcronymWhe
     EXPECT_EQ(NEO::DeviceBinaryFormat::zebin, unpacked.format);
     EXPECT_STREQ("Couldn't find perfectly matched binary in AR, using best usable", unpackWarnings.c_str());
 }
+
+struct UnpackSingleDeviceBinaryArIgcaTest : public ::testing::Test {
+    void SetUp() override {
+        target.productFamily = static_cast<PRODUCT_FAMILY>(zebin.elfHeader->machine);
+        target.aotConfig.value = AOT::BMG_G21_A0;
+        target.stepping = 0U;
+        target.maxPointerSizeInBytes = 8U;
+    }
+
+    std::string deviceBinaryName(const std::string &igcaTargetSuffix) const {
+        return "64." + ProductConfigHelper::parseMajorMinorRevisionValue(target.aotConfig) + igcaTargetSuffix;
+    }
+
+    void appendIr(const std::string &entryName) {
+        NEO::Elf::ElfEncoder<NEO::Elf::EI_CLASS_64> elfEncoder;
+        elfEncoder.getElfFileHeader().type = NEO::Elf::ET_OPENCL_OBJECTS;
+        const auto spirv = std::string(reinterpret_cast<const char *>(NEO::spirvMagic.begin()), NEO::spirvMagic.size()) + entryName;
+        elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, NEO::Elf::SectionNamesOpenCl::spirvObject, ArrayRef<const uint8_t>::fromAny(spirv.data(), spirv.size()));
+        ASSERT_TRUE(encoder.appendFileEntry(entryName, ArrayRef<const uint8_t>(elfEncoder.encode())));
+    }
+
+    void appendDeviceBinary(const std::string &entryName) {
+        ASSERT_TRUE(encoder.appendFileEntry(entryName, zebin.storage));
+    }
+
+    NEO::SingleDeviceBinary unpack() {
+        arData = encoder.encode();
+        unpackErrors.clear();
+        std::string unpackWarnings;
+        return NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::archive>(arData, NEO::hardwarePrefix[productFamily], target, unpackErrors, unpackWarnings);
+    }
+
+    std::string getSourceEntryName(ArrayRef<const uint8_t> data) {
+        std::string errors, warnings;
+        const auto decodedAr = NEO::Ar::decodeAr(arData, errors, warnings);
+        for (const auto &file : decodedAr.files) {
+            if ((false == data.empty()) && (data.begin() >= file.fileData.begin()) && (data.end() <= file.fileData.end())) {
+                return file.fileName.str();
+            }
+        }
+        return {};
+    }
+
+    ZebinTestData::ValidEmptyProgram<> zebin;
+    NEO::TargetDevice target;
+    NEO::Ar::ArEncoder encoder{true};
+    std::vector<uint8_t> arData;
+    std::string unpackErrors;
+};
+
+TEST_F(UnpackSingleDeviceBinaryArIgcaTest, givenGenericIrsWithIgcaTargetsWhenUnpackingThenHighestCompatibleTargetWithMostSpecificFeatureSetIsUsed) {
+    const std::pair<std::vector<std::string>, std::string> testCases[] = {
+        {{"generic_ir", "generic_ir.igca_10r", "generic_ir.igca_40r", "generic_ir.igca_50r", "generic_ir.igca_20c", "generic_ir.igca_40ra", "generic_ir.igca_15ra"}, "generic_ir.igca_40r"},
+        {{"generic_ir.igca_30r", "generic_ir.igca_40"}, "generic_ir.igca_40"},
+        {{"generic_ir.igca_40", "generic_ir.igca_40r", "generic_ir"}, "generic_ir.igca_40r"},
+        {{"generic_ir.igca_40x", "generic_ir.igca_bad.igca_40r", "generic_ir.igca_10r"}, "generic_ir.igca_10r"},
+        {{"generic_ir.igca_50r", "generic_ir.igca_20c"}, ""},
+    };
+    for (const auto &[entryNames, expectedEntryName] : testCases) {
+        encoder = NEO::Ar::ArEncoder{true};
+        for (const auto &entryName : entryNames) {
+            appendIr(entryName);
+        }
+        const auto unpacked = unpack();
+        EXPECT_TRUE(unpacked.deviceBinary.empty());
+        EXPECT_EQ(expectedEntryName, getSourceEntryName(unpacked.intermediateRepresentation)) << entryNames[0];
+        EXPECT_EQ(expectedEntryName.empty(), false == unpackErrors.empty()) << entryNames[0];
+    }
+}
+
+TEST_F(UnpackSingleDeviceBinaryArIgcaTest, givenDeviceBinariesWithIgcaTargetsWhenUnpackingThenMostSpecificCompatibleDeviceBinaryIsPreferredOverGenericIr) {
+    appendDeviceBinary(deviceBinaryName(".igca_15ra"));
+    appendDeviceBinary(deviceBinaryName(".igca_10r"));
+    appendDeviceBinary(deviceBinaryName(".igca_30r"));
+    appendDeviceBinary(deviceBinaryName(".igca_50r"));
+    appendDeviceBinary(deviceBinaryName(""));
+    appendIr("generic_ir.igca_40r");
+
+    const auto unpacked = unpack();
+    EXPECT_EQ(deviceBinaryName(".igca_30r"), getSourceEntryName(unpacked.packedTargetDeviceBinary));
+    EXPECT_EQ("generic_ir.igca_40r", getSourceEntryName(unpacked.intermediateRepresentation));
+    EXPECT_TRUE(unpacked.isIntermediateRepresentationFromGenericIr);
+}
+
+TEST_F(UnpackSingleDeviceBinaryArIgcaTest, givenDeviceBinaryForProductWithHigherIgcaTargetWhenUnpackingThenDeviceBinaryForExactConfigIsUsed) {
+    appendDeviceBinary("64." + std::string(NEO::hardwarePrefix[productFamily]) + ".igca_40r");
+    appendDeviceBinary(deviceBinaryName(".igca_30r"));
+
+    const auto unpacked = unpack();
+    EXPECT_EQ(deviceBinaryName(".igca_30r"), getSourceEntryName(unpacked.packedTargetDeviceBinary));
+}
+
+TEST_F(UnpackSingleDeviceBinaryArIgcaTest, givenDeviceBinaryWithoutIgcaTargetWhenUnpackingThenMostSpecificCompatibleGenericIrIsAttachedForRebuild) {
+    appendDeviceBinary(deviceBinaryName(""));
+    appendIr("generic_ir.igca_50r");
+    appendIr("generic_ir.igca_30r");
+    appendIr("generic_ir.igca_40r");
+
+    const auto unpacked = unpack();
+    EXPECT_EQ(deviceBinaryName(""), getSourceEntryName(unpacked.packedTargetDeviceBinary));
+    EXPECT_EQ("generic_ir.igca_40r", getSourceEntryName(unpacked.intermediateRepresentation));
+}
+
+TEST_F(UnpackSingleDeviceBinaryArIgcaTest, givenOnlyIncompatibleDeviceBinaryWhenUnpackingThenCompatibleGenericIrIsUsedOrUnpackingFails) {
+    appendDeviceBinary(deviceBinaryName(".igca_50r"));
+    appendIr("generic_ir.igca_20c");
+    auto unpacked = unpack();
+    EXPECT_TRUE(unpacked.deviceBinary.empty());
+    EXPECT_TRUE(unpacked.intermediateRepresentation.empty());
+    EXPECT_FALSE(unpackErrors.empty());
+
+    appendIr("generic_ir.igca_40r");
+    unpacked = unpack();
+    EXPECT_TRUE(unpacked.deviceBinary.empty());
+    EXPECT_EQ("generic_ir.igca_40r", getSourceEntryName(unpacked.intermediateRepresentation));
+}
+
+TEST_F(UnpackSingleDeviceBinaryArIgcaTest, givenIrInDeviceEntryAndInGenericIrWhenUnpackingThenGenericIrIsUsedOnlyIfMoreSpecific) {
+    const std::pair<std::string, std::string> testCases[] = {
+        {".igca_10r", "generic_ir.igca_40r"},
+        {".igca_40r", deviceBinaryName(".igca_40r")},
+    };
+    for (const auto &[deviceEntryIgcaTarget, expectedEntryName] : testCases) {
+        encoder = NEO::Ar::ArEncoder{true};
+        appendIr(deviceBinaryName(deviceEntryIgcaTarget));
+        appendIr("generic_ir.igca_40r");
+        const auto unpacked = unpack();
+        EXPECT_TRUE(unpacked.deviceBinary.empty());
+        EXPECT_EQ(expectedEntryName, getSourceEntryName(unpacked.intermediateRepresentation));
+    }
+}
+
+TEST_F(UnpackSingleDeviceBinaryArIgcaTest, givenIrInDeviceEntriesMatchingDifferentFiltersWhenUnpackingThenMostSpecificIrIsUsed) {
+    const auto majorMinorEntryName = "64." + ProductConfigHelper::parseMajorMinorValue(target.aotConfig) + ".igca_40r";
+    appendIr(majorMinorEntryName);
+    appendIr(deviceBinaryName(".igca_10r"));
+
+    const auto unpacked = unpack();
+    EXPECT_TRUE(unpacked.deviceBinary.empty());
+    EXPECT_EQ(majorMinorEntryName, getSourceEntryName(unpacked.intermediateRepresentation));
+}
+
+TEST_F(UnpackSingleDeviceBinaryArIgcaTest, givenEntriesWithDifferentNamesMatchingSameFilterWhenUnpackingThenArchiveOrderIsKept) {
+    const auto majorMinor = ProductConfigHelper::parseMajorMinorValue(target.aotConfig);
+    appendDeviceBinary("64." + majorMinor + ".5");
+    appendDeviceBinary("64." + majorMinor + "0.0.igca_40r");
+
+    const auto unpacked = unpack();
+    EXPECT_EQ("64." + majorMinor + ".5", getSourceEntryName(unpacked.packedTargetDeviceBinary));
+}
+
+TEST_F(UnpackSingleDeviceBinaryArIgcaTest, givenDeviceWithoutIgcaTargetWhenUnpackingThenIgcaTargetsAreIgnored) {
+    target.aotConfig.value = AOT::UNKNOWN_ISA;
+    const auto majorMinorEntryName = "64." + ProductConfigHelper::parseMajorMinorValue(target.aotConfig) + ".igca_40r";
+    const std::pair<std::vector<std::string>, std::string> testCases[] = {
+        {{"generic_ir.igca_50r", "generic_ir.igca_40r"}, "generic_ir.igca_50r"},
+        {{majorMinorEntryName, deviceBinaryName(".igca_10r")}, deviceBinaryName(".igca_10r")},
+        {{deviceBinaryName(".igca_10r"), "generic_ir.igca_40r"}, deviceBinaryName(".igca_10r")},
+    };
+    for (const auto &[entryNames, expectedEntryName] : testCases) {
+        encoder = NEO::Ar::ArEncoder{true};
+        for (const auto &entryName : entryNames) {
+            appendIr(entryName);
+        }
+        const auto unpacked = unpack();
+        EXPECT_EQ(expectedEntryName, getSourceEntryName(unpacked.intermediateRepresentation)) << entryNames[0];
+    }
+}

@@ -857,6 +857,35 @@ TEST(ProductConfigHelperIgcaTargetTests, givenIgcaTargetNameWhenParsingThenTarge
     }
 }
 
+TEST(ProductConfigHelperIgcaTargetTests, givenModuleAndDeviceIgcaTargetsWhenCheckingCompatibilityThenLowerOrEqualTargetWithDeviceFeatureSetsIsCompatibleAndExactTargetOnlyOnSameTarget) {
+    const std::tuple<std::string_view, std::string_view, bool> testCases[] = {
+        {"", "40r", true},
+        {"40r", "40r", true},
+        {"10r", "40r", true},
+        {"40", "40r", true},
+        {"10", "40r", true},
+        {"50r", "40r", false},
+        {"50", "40r", false},
+        {"20c", "40r", false},
+        {"40ra", "40r", false},
+        {"15ra", "40r", false},
+        {"15ra", "15ra", true},
+        {"15r", "15ra", true},
+        {"10r", "15ra", true},
+        {"10ra", "15ra", false},
+        {"15ca", "15ra", false},
+        {"20c", "20ca", true},
+        {"20r", "20ca", false},
+        {"40", "60", true},
+        {"60c", "60", false},
+    };
+    for (const auto &[moduleIgcaTargetName, deviceIgcaTargetName, expectedCompatible] : testCases) {
+        const auto moduleIgcaTarget = ProductConfigHelper::parseIgcaTarget(moduleIgcaTargetName);
+        const auto deviceIgcaTarget = ProductConfigHelper::parseIgcaTarget(deviceIgcaTargetName);
+        EXPECT_EQ(expectedCompatible, ProductConfigHelper::isIgcaTargetCompatible(moduleIgcaTarget, deviceIgcaTarget)) << moduleIgcaTargetName << " on " << deviceIgcaTargetName;
+    }
+}
+
 TEST(ProductConfigHelperIgcaTargetTests, givenIgcaProductsWhenGettingIgcaTargetThenDecodedValueIsReturned) {
     for (const auto &[igcaProduct, encodedIgcaTarget] : AOT::igcaProductTargets) {
         IgcaTarget igcaTarget{};

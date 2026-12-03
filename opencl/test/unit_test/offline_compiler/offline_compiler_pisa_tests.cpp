@@ -72,7 +72,7 @@ TEST(OclocPisa, GivenEmptyPisaInputWhenBuildingThenInvalidFileIsReturned) {
 }
 
 TEST(OclocPisa, GivenHeaderOnlyPisaInputWhenBuildingThenSuccessIsReturned) {
-    constexpr std::string_view headerOnlyPisa = ".version 1.0;\n.target 100c;\n";
+    constexpr std::string_view headerOnlyPisa = ".version 1.0;\n.target 60c;\n";
     Source pisaInput{reinterpret_cast<const uint8_t *>(headerOnlyPisa.data()), headerOnlyPisa.size(), "header_only.pisa"};
     const std::vector<std::string> argv = {
         "ocloc",
@@ -108,7 +108,7 @@ TEST(OclocPisa, GivenHeaderOnlyPisaInputWhenBuildingThenSuccessIsReturned) {
 }
 
 TEST(OclocPisa, GivenPisaInputAndSpecConstFileWhenBuildingThenSpecializationConstantsArePassedToIgc) {
-    constexpr std::string_view headerOnlyPisa = ".version 1.0;\n.target 100c;\n";
+    constexpr std::string_view headerOnlyPisa = ".version 1.0;\n.target 60c;\n";
     Source pisaInput{reinterpret_cast<const uint8_t *>(headerOnlyPisa.data()), headerOnlyPisa.size(), "header_only.pisa"};
     const std::vector<std::string> argv = {
         "ocloc",

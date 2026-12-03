@@ -31,6 +31,7 @@ inline constexpr ConstStringRef longFileNamesFile = "//";
 inline constexpr char longFileNamePrefix = '/';
 inline constexpr char fileNameTerminator = '/';
 inline constexpr ConstStringRef genericIr = "generic_ir";
+inline constexpr ConstStringRef igcaTargetTag = ".igca_";
 } // namespace SpecialFileNames
 
 } // namespace Ar

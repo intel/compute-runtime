@@ -84,6 +84,7 @@ struct ProductConfigHelper {
     static const std::map<AOT::PRODUCT_CONFIG, std::vector<AOT::PRODUCT_CONFIG>> &getInvertedCompatibilityMapping();
     static bool getIgcaTarget(NEO::HardwareIpVersion ipVersion, IgcaTarget &igcaTarget);
     static IgcaTarget parseIgcaTarget(std::string_view igcaTargetName);
+    static bool isIgcaTargetCompatible(const IgcaTarget &moduleIgcaTarget, const IgcaTarget &deviceIgcaTarget);
 
     static bool compareConfigs(DeviceAotInfo deviceAotInfo0, DeviceAotInfo deviceAotInfo1);
 

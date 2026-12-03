@@ -58,15 +58,13 @@ std::string getIgcaTargetFromElf(ArrayRef<const uint8_t> binary) {
     return {};
 }
 
-constexpr ConstStringRef igcaTargetTag = ".igca_";
-
 bool hasIgcaTarget(ConstStringRef entryName) {
-    return entryName.contains(igcaTargetTag.data());
+    return entryName.contains(Ar::SpecialFileNames::igcaTargetTag.data());
 }
 
 std::string withIgcaTarget(std::string entryName, const std::string &igcaTarget) {
     if (false == igcaTarget.empty()) {
-        entryName.append(igcaTargetTag.data(), igcaTargetTag.size()).append(igcaTarget);
+        entryName.append(Ar::SpecialFileNames::igcaTargetTag.data(), Ar::SpecialFileNames::igcaTargetTag.size()).append(igcaTarget);
     }
     return entryName;
 }

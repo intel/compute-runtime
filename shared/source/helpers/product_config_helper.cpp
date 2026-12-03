@@ -464,3 +464,16 @@ IgcaTarget ProductConfigHelper::parseIgcaTarget(std::string_view igcaTargetName)
     }
     return igcaTarget;
 }
+
+bool ProductConfigHelper::isIgcaTargetCompatible(const IgcaTarget &moduleIgcaTarget, const IgcaTarget &deviceIgcaTarget) {
+    if (0u == moduleIgcaTarget.target) {
+        return true;
+    }
+    if (0u != (moduleIgcaTarget.featureSets & ~deviceIgcaTarget.featureSets)) {
+        return false;
+    }
+    if (0u != (moduleIgcaTarget.featureSets & IgcaFeatureSet::exact)) {
+        return moduleIgcaTarget.target == deviceIgcaTarget.target;
+    }
+    return moduleIgcaTarget.target <= deviceIgcaTarget.target;
+}
