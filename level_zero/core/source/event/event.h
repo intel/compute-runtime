@@ -531,7 +531,7 @@ struct Event : _ze_event_handle_t {
     std::weak_ptr<Kernel> kernelWithPrintf = std::weak_ptr<Kernel>{};
     std::mutex *kernelWithPrintfDeviceMutex = nullptr;
     NEO::InOrderExecEventHelper inOrderExecHelper;
-    CommandQueue *latestUsedCmdQueue = nullptr;
+    std::atomic<CommandQueue *> latestUsedCmdQueue = nullptr;
 
     uint32_t maxPacketCount = 0;
     uint32_t totalEventSize = 0;

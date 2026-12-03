@@ -2840,7 +2840,7 @@ HWTEST2_F(CopyOffloadInOrderTests, whenDispatchingSelectCorrectQueueAndCsr, IsAt
     EXPECT_EQ(expectedCopyOffloadTaskCount, immCmdList->cmdQImmediateCopyOffload[DualStreamCopyOffload::copyOffloadReadIndex]->getTaskCount());
 
     EXPECT_EQ(regularCsr, events[0]->csrs[0]);
-    EXPECT_EQ(immCmdList->cmdQImmediate, events[0]->latestUsedCmdQueue);
+    EXPECT_EQ(immCmdList->cmdQImmediate, events[0]->getLatestUsedCmdQueue());
 
     immCmdList->appendMemoryCopy(&copyData1, &copyData2, 1, events[0].get(), 0, nullptr, copyParams);
     expectedCopyCsrTaskCount++;
@@ -2852,7 +2852,7 @@ HWTEST2_F(CopyOffloadInOrderTests, whenDispatchingSelectCorrectQueueAndCsr, IsAt
     EXPECT_EQ(expectedCopyOffloadTaskCount, immCmdList->cmdQImmediateCopyOffload[DualStreamCopyOffload::copyOffloadReadIndex]->getTaskCount());
 
     EXPECT_EQ(copyCsr, events[0]->csrs[0]);
-    EXPECT_EQ(immCmdList->cmdQImmediateCopyOffload[DualStreamCopyOffload::copyOffloadReadIndex], events[0]->latestUsedCmdQueue);
+    EXPECT_EQ(immCmdList->cmdQImmediateCopyOffload[DualStreamCopyOffload::copyOffloadReadIndex], events[0]->getLatestUsedCmdQueue());
 }
 
 HWTEST2_F(CopyOffloadInOrderTests, givenCopyOperationWithHostVisibleEventThenMarkAsNotHostVisibleSubmission, IsAtLeastXeHpcCore) {

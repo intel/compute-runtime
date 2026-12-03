@@ -1144,19 +1144,19 @@ uint64_t Event::getInOrderIncrementValue(uint32_t partitionCount) const {
 }
 
 void Event::setLatestUsedCmdQueue(CommandQueue *newCmdQ) {
-    this->latestUsedCmdQueue = newCmdQ;
+    this->latestUsedCmdQueue.store(newCmdQ, std::memory_order_release);
 }
 
 void Event::unsetCmdQueue() {
+    auto cmdQueue = this->latestUsedCmdQueue.exchange(nullptr, std::memory_order_acq_rel);
+    if (!cmdQueue) {
+        return;
+    }
+
     for (auto &csr : csrs) {
-        csr->unregisterClient(latestUsedCmdQueue);
+        csr->unregisterClient(cmdQueue);
     }
-
-    if (latestUsedCmdQueue) {
-        latestUsedCmdQueue->setCsrClientRegistered(false);
-    }
-
-    latestUsedCmdQueue = nullptr;
+    cmdQueue->setCsrClientRegistered(false);
 }
 
 void Event::setReferenceTs(uint64_t currentCpuTimeStamp) {
