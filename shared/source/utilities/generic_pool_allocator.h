@@ -7,7 +7,7 @@
 
 #pragma once
 
-#include "shared/source/command_stream/task_count_helper.h"
+#include "shared/source/memory_manager/engine_completion_snapshot.h"
 #include "shared/source/utilities/device_buffers_pool.h"
 #include "shared/source/utilities/pool_allocator_traits.h"
 #include "shared/source/utilities/stackvec.h"
@@ -23,21 +23,12 @@ class GraphicsAllocation;
 class ProductHelper;
 class SharedPoolAllocation;
 
-struct DeferredFreeContext {
-    volatile TagAddressType *tagAddress = nullptr;
-    volatile TagAddressType *ucTagAddress = nullptr;
-    uint32_t contextId = 0;
-    uint32_t tagOffset = 0;
-    uint32_t partitionCount = 1;
-};
-
 struct DeferredChunk {
     GraphicsAllocation *parent = nullptr;
     GraphicsAllocation *view = nullptr;
     size_t offset = 0;
     size_t size = 0;
-    TaskCountType taskCount = 0;
-    uint32_t contextId = 0;
+    EngineCompletionSnapshot snapshot;
 };
 
 template <PoolTraits Traits>
@@ -94,11 +85,10 @@ class GenericViewPoolAllocator : public AbstractBuffersAllocator<GenericViewPool
     explicit GenericViewPoolAllocator(Device *device);
 
     [[nodiscard]] GraphicsAllocation *allocate(size_t size);
-    [[nodiscard]] GraphicsAllocation *allocate(size_t size, const DeferredFreeContext *ctx);
     void free(GraphicsAllocation *allocation);
-    void free(GraphicsAllocation *allocation, TaskCountType taskCount, uint32_t contextId);
+    void free(GraphicsAllocation *allocation, const EngineCompletionSnapshot &snapshot);
 
-    void processDeferredFrees(const DeferredFreeContext *ctx);
+    void processDeferredFrees();
     void releasePools();
 
     size_t getDefaultPoolSize() const {
@@ -119,8 +109,8 @@ class GenericViewPoolAllocator : public AbstractBuffersAllocator<GenericViewPool
     GraphicsAllocation *allocateFromPools(size_t size);
     size_t alignToPoolSize(size_t size) const;
 
-    void processDeferredFreesUnlocked(const DeferredFreeContext *ctx);
-    bool isChunkReady(const DeferredChunk &chunk, const DeferredFreeContext *ctx) const;
+    void processDeferredFreesUnlocked();
+    void detachViewFromDevice(GraphicsAllocation &view);
     void returnChunkToPool(const DeferredChunk &chunk);
 
     Device *device = nullptr;

@@ -80,7 +80,6 @@ class ReleaseHelper;
 class HostFunctionWorker;
 enum class WaitStatus;
 struct AubSubCaptureStatus;
-struct DeferredFreeContext;
 class SharedPoolAllocation;
 
 template <typename TSize, uint32_t packetCount>
@@ -642,8 +641,6 @@ class CommandStreamReceiver : NEO::NonCopyableAndNonMovableClass {
     void preallocateAllocation(AllocationType type, size_t size);
     void preallocateCommandBuffer();
     void preallocateInternalHeap();
-
-    DeferredFreeContext createDeferredFreeContext() const;
 
     bool isInitialized() const {
         return this->resourcesInitialized;

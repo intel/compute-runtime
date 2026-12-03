@@ -71,6 +71,10 @@ class MyMockCommandContainer : public CommandContainer {
     bool failHostMemoryCommandBufferAllocation = false;
 };
 
+struct WhiteboxCommandBufferPoolAllocator : CommandBufferPoolAllocator {
+    using CommandBufferPoolAllocator::deferredChunks;
+};
+
 struct CommandContainerHeapStateTests : public ::testing::Test {
     MyMockCommandContainer myCommandContainer;
 };
@@ -1734,6 +1738,39 @@ TEST_F(CommandBufferReuseTests, givenUnsubmittedTaskCountWhenSharingActiveBuffer
     EXPECT_EQ(nullptr, detachCommandBuffer(0, false, nullptr));
 }
 
+TEST_F(CommandBufferReuseTests, givenCommandBufferPoolViewUsedByCopyEngineWhenImmediateContainerRetiresItThenViewIsReturnedToPoolOnlyAfterBothEnginesComplete) {
+    debugManager.flags.EnableCommandBufferPoolAllocator.set(1);
+    auto container = createContainer(true);
+
+    auto retiredCmdBuffer = container->getCommandStream()->getGraphicsAllocation();
+    ASSERT_TRUE(retiredCmdBuffer->isView());
+    retiredCmdBuffer->updateTaskCount(copyTaskCount, copyCsr->getOsContext().getContextId());
+    const auto retiredMainTaskCount = mainCsr->peekTaskCount() + 1;
+
+    container->addCurrentCommandBufferToReusableAllocationList();
+
+    auto &deferredChunks = static_cast<WhiteboxCommandBufferPoolAllocator &>(pDevice->getCommandBufferPoolAllocator()).deferredChunks;
+    ASSERT_EQ(1u, deferredChunks.size());
+    const auto &snapshot = deferredChunks[0].snapshot;
+    EXPECT_EQ(2u, snapshot.size());
+    EXPECT_NE(snapshot.end(), std::find(snapshot.begin(), snapshot.end(), std::pair<CommandStreamReceiver *, TaskCountType>{mainCsr.get(), retiredMainTaskCount}));
+    EXPECT_NE(snapshot.end(), std::find(snapshot.begin(), snapshot.end(), std::pair<CommandStreamReceiver *, TaskCountType>{copyCsr.get(), copyTaskCount}));
+
+    mainCsr->normalTags.fill(retiredMainTaskCount);
+    copyCsr->normalTags.fill(copyTaskCount - 1);
+    auto busyCmdBuffer = container->allocateCommandBuffer(false);
+    ASSERT_NE(nullptr, busyCmdBuffer);
+    container->getCmdBufferAllocations().push_back(busyCmdBuffer);
+    container->setCmdBuffer(busyCmdBuffer);
+    EXPECT_EQ(1u, deferredChunks.size());
+
+    copyCsr->normalTags.fill(copyTaskCount);
+    auto nextCmdBuffer = container->allocateCommandBuffer(false);
+    ASSERT_NE(nullptr, nextCmdBuffer);
+    container->getCmdBufferAllocations().push_back(nextCmdBuffer);
+    EXPECT_TRUE(deferredChunks.empty());
+}
+
 HWTEST_F(CommandContainerTest, GivenCmdContainerWhenContainerIsInitializedThenSurfaceStateIndirectHeapSizeIsCorrect) {
     MyMockCommandContainer cmdContainer;
     cmdContainer.initialize(pDevice, nullptr, HeapSize::getDefaultHeapSize(IndirectHeapType::surfaceState), true, false);
@@ -3231,6 +3268,51 @@ HWTEST_F(CommandContainerTest, givenPoolAllocatorEnabledWhenAddCurrentCommandBuf
 
     bool viewInResidencyAfter = std::find(residencyContainer.begin(), residencyContainer.end(), viewAllocation) != residencyContainer.end();
     EXPECT_FALSE(viewInResidencyAfter);
+}
+
+HWTEST_F(CommandContainerTest, givenCommandBufferPoolAndImmediateCmdListWhenCurrentCommandBufferIsRetiredThenItsViewIsReleasedOnlyAfterItsTaskCountIsCompleted) {
+    DebugManagerStateRestore restore;
+    debugManager.flags.EnableCommandBufferPoolAllocator.set(1);
+
+    auto &csr = pDevice->getUltCommandStreamReceiver<FamilyType>();
+    csr.callFlushTagUpdate = false;
+    *csr.tagAddress = 0u;
+    *csr.ucTagAddress = 0u;
+    const auto retiredTaskCount = csr.peekTaskCount() + 1;
+
+    auto cmdContainer = std::make_unique<MyMockCommandContainer>();
+    AllocationsList allocList;
+    cmdContainer->setImmediateCmdListCsr(&csr);
+    cmdContainer->initialize(pDevice, &allocList, HeapSize::getDefaultHeapSize(IndirectHeapType::surfaceState), false, false);
+    cmdContainer->immediateReusableAllocationList = std::make_unique<NEO::AllocationsList>();
+
+    auto retiredCmdBuffer = cmdContainer->getCommandStream()->getGraphicsAllocation();
+    ASSERT_TRUE(retiredCmdBuffer->isView());
+
+    cmdContainer->addCurrentCommandBufferToReusableAllocationList();
+
+    auto &deferredChunks = static_cast<WhiteboxCommandBufferPoolAllocator &>(pDevice->getCommandBufferPoolAllocator()).deferredChunks;
+    ASSERT_EQ(1u, deferredChunks.size());
+    EXPECT_EQ(retiredCmdBuffer, deferredChunks[0].view);
+    auto &snapshot = deferredChunks[0].snapshot;
+    auto csrEntry = std::find_if(snapshot.begin(), snapshot.end(), [&csr](const auto &entry) { return entry.first == &csr; });
+    ASSERT_NE(snapshot.end(), csrEntry);
+    EXPECT_EQ(retiredTaskCount, csrEntry->second);
+
+    auto busyCmdBuffer = cmdContainer->allocateCommandBuffer(false);
+    ASSERT_NE(nullptr, busyCmdBuffer);
+    cmdContainer->getCmdBufferAllocations().push_back(busyCmdBuffer);
+    cmdContainer->setCmdBuffer(busyCmdBuffer);
+    EXPECT_EQ(1u, deferredChunks.size());
+
+    *csr.tagAddress = retiredTaskCount;
+    auto nextCmdBuffer = cmdContainer->allocateCommandBuffer(false);
+    ASSERT_NE(nullptr, nextCmdBuffer);
+    cmdContainer->getCmdBufferAllocations().push_back(nextCmdBuffer);
+    EXPECT_TRUE(deferredChunks.empty());
+
+    cmdContainer.reset();
+    allocList.freeAllGraphicsAllocations(pDevice);
 }
 
 HWTEST_F(CommandContainerTest, givenInternalHeapPoolAllocatorEnabledWhenGrowingIohThenOldPoolViewIsRemovedFromResidency) {

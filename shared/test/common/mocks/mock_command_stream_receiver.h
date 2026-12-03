@@ -61,6 +61,7 @@ class MockCommandStreamReceiver : public CommandStreamReceiver {
     using CommandStreamReceiver::taskCount;
     using CommandStreamReceiver::timestampPacketAllocator;
     using CommandStreamReceiver::timeStampPostSyncWriteOffset;
+    using CommandStreamReceiver::ucTagAddress;
     using CommandStreamReceiver::useGpuIdleImplicitFlush;
     using CommandStreamReceiver::useNewResourceImplicitFlush;
 

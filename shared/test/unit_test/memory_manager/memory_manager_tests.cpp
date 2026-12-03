@@ -5081,6 +5081,42 @@ TEST(MemoryManagerTest, givenSnapshotWhenCheckingCompletionThenActivePartitionCo
     EXPECT_TRUE(isEngineCompletionSnapshotReady(snapshot));
 }
 
+TEST(MemoryManagerTest, givenSnapshotWhenUncachedTagIsCompletedAndCachedTagIsNotThenSnapshotIsReady) {
+    MockExecutionEnvironment executionEnvironment;
+    executionEnvironment.memoryManager = std::make_unique<MockMemoryManager>(executionEnvironment);
+    MockCommandStreamReceiver csr(executionEnvironment, 0, 1);
+    constexpr TaskCountType taskCount = 7;
+    TagAddressType cachedTags[] = {taskCount - 1, taskCount - 1};
+    TagAddressType uncachedTags[] = {taskCount, taskCount - 1};
+    VariableBackup<volatile TagAddressType *> tagBackup(&csr.tagAddress, cachedTags);
+    VariableBackup<volatile TagAddressType *> ucTagBackup(&csr.ucTagAddress, uncachedTags);
+    csr.immWritePostSyncWriteOffset = sizeof(TagAddressType);
+    const EngineCompletionSnapshot snapshot{{&csr, taskCount}};
+
+    csr.setActivePartitions(1);
+    EXPECT_TRUE(isEngineCompletionSnapshotReady(snapshot));
+    csr.setActivePartitions(2);
+    EXPECT_FALSE(isEngineCompletionSnapshotReady(snapshot));
+    uncachedTags[1] = taskCount;
+    EXPECT_TRUE(isEngineCompletionSnapshotReady(snapshot));
+}
+
+TEST(MemoryManagerTest, givenSnapshotWhenUncachedTagIsNotCompletedAndCachedTagIsThenSnapshotIsReady) {
+    MockExecutionEnvironment executionEnvironment;
+    executionEnvironment.memoryManager = std::make_unique<MockMemoryManager>(executionEnvironment);
+    MockCommandStreamReceiver csr(executionEnvironment, 0, 1);
+    constexpr TaskCountType taskCount = 7;
+    TagAddressType cachedTag = taskCount;
+    TagAddressType uncachedTag = taskCount - 1;
+    VariableBackup<volatile TagAddressType *> tagBackup(&csr.tagAddress, &cachedTag);
+    VariableBackup<volatile TagAddressType *> ucTagBackup(&csr.ucTagAddress, &uncachedTag);
+    const EngineCompletionSnapshot snapshot{{&csr, taskCount}};
+
+    EXPECT_TRUE(isEngineCompletionSnapshotReady(snapshot));
+    cachedTag = taskCount - 1;
+    EXPECT_FALSE(isEngineCompletionSnapshotReady(snapshot));
+}
+
 TEST(MemoryManagerTest, givenGpuHangWhenAllocInUseCalledThenReturnFalse) {
     MockExecutionEnvironment executionEnvironment(defaultHwInfo.get(), true, 2);
     auto mockMemoryManager = new MockMemoryManager(false, false, executionEnvironment);

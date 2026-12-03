@@ -18,15 +18,18 @@ namespace NEO {
 
 namespace {
 
+bool isTaskCountReadyOnAnyTag(const CommandStreamReceiver &csr, TaskCountType taskCount, size_t partitionCount) {
+    const auto partitionOffset = csr.getImmWritePostSyncWriteOffset();
+    return TaskCountHelper::isReady(csr.getUcTagAddress(), taskCount, partitionCount, partitionOffset) ||
+           TaskCountHelper::isReady(csr.getTagAddress(), taskCount, partitionCount, partitionOffset);
+}
+
 bool checkCommandBufferTagsReady(const GraphicsAllocation &allocation, CommandStreamReceiver &csr) {
     const auto taskCount = allocation.getTaskCount(csr.getOsContext().getContextId());
     if (taskCount >= CompletionStamp::notReady) {
         return false;
     }
-    const auto partitionCount = csr.getOsContext().getDeviceBitfield().count();
-    const auto partitionOffset = csr.getImmWritePostSyncWriteOffset();
-    return TaskCountHelper::isReady(csr.getUcTagAddress(), taskCount, partitionCount, partitionOffset) ||
-           TaskCountHelper::isReady(csr.getTagAddress(), taskCount, partitionCount, partitionOffset);
+    return isTaskCountReadyOnAnyTag(csr, taskCount, csr.getOsContext().getDeviceBitfield().count());
 }
 
 } // namespace
@@ -62,8 +65,7 @@ bool isEngineCompletionSnapshotReady(const EngineCompletionSnapshot &snapshot) {
             // and MemoryManager::waitForEnginesCompletion
             continue;
         }
-        if (!TaskCountHelper::isReady(pollAddress, taskCount, commandStreamReceiver->getActivePartitions(),
-                                      commandStreamReceiver->getImmWritePostSyncWriteOffset())) {
+        if (!isTaskCountReadyOnAnyTag(*commandStreamReceiver, taskCount, commandStreamReceiver->getActivePartitions())) {
             return false;
         }
     }

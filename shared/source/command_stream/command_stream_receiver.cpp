@@ -358,9 +358,8 @@ void CommandStreamReceiver::ensureCommandBufferAllocation(LinearStream &commandS
     GraphicsAllocation *allocation = nullptr;
 
     if (this->device && CommandBufferPoolAllocator::isEnabled(getProductHelper())) {
-        auto ctx = createDeferredFreeContext();
         auto &poolAllocator = this->device->getCommandBufferPoolAllocator();
-        allocation = poolAllocator.allocate(allocationSize, &ctx);
+        allocation = poolAllocator.allocate(allocationSize);
     }
 
     if (allocation == nullptr) {
@@ -1011,11 +1010,9 @@ void CommandStreamReceiver::allocateHeapMemory(IndirectHeap::Type heapType,
     if (device) {
         auto &productHelper = device->getProductHelper();
         if (allocationType == AllocationType::linearStream && LinearStreamPoolAllocator::isEnabled(productHelper)) {
-            auto ctx = createDeferredFreeContext();
-            heapMemory = device->getLinearStreamPoolAllocator().allocate(allocationSize, &ctx);
+            heapMemory = device->getLinearStreamPoolAllocator().allocate(allocationSize);
         } else if (allocationType == AllocationType::internalHeap && InternalHeapPoolAllocator::isEnabled(productHelper)) {
-            auto ctx = createDeferredFreeContext();
-            heapMemory = device->getInternalHeapPoolAllocator().allocate(allocationSize, &ctx);
+            heapMemory = device->getInternalHeapPoolAllocator().allocate(allocationSize);
         }
     }
     if (!heapMemory) {
@@ -1066,11 +1063,11 @@ void CommandStreamReceiver::releaseHeapAllocation(GraphicsAllocation *heapMemory
     if (device) {
         auto *parent = heapMemory->getParentAllocation();
         if (parent && device->getLinearStreamPoolAllocator().isPoolBuffer(parent)) {
-            device->getLinearStreamPoolAllocator().free(heapMemory, peekTaskCount(), osContext->getContextId());
+            device->getLinearStreamPoolAllocator().free(heapMemory, {{this, peekTaskCount()}});
             return;
         }
         if (parent && device->getInternalHeapPoolAllocator().isPoolBuffer(parent)) {
-            device->getInternalHeapPoolAllocator().free(heapMemory, peekTaskCount(), osContext->getContextId());
+            device->getInternalHeapPoolAllocator().free(heapMemory, {{this, peekTaskCount()}});
             return;
         }
     }
@@ -1084,7 +1081,7 @@ void CommandStreamReceiver::releaseCommandBufferAllocation(GraphicsAllocation *c
             auto &poolAllocator = device->getCommandBufferPoolAllocator();
             auto parent = commandBufferMemory->getParentAllocation();
             if (parent && poolAllocator.isPoolBuffer(parent)) {
-                poolAllocator.free(commandBufferMemory, peekTaskCount(), osContext->getContextId());
+                poolAllocator.free(commandBufferMemory, {{this, peekTaskCount()}});
                 return;
             }
         }
@@ -1724,15 +1721,5 @@ void CommandStreamReceiver::ensurePrimaryCsrInitialized(Device &device) {
 }
 
 void CommandStreamReceiver::addToEvictionContainer(GraphicsAllocation &gfxAllocation) {}
-
-DeferredFreeContext CommandStreamReceiver::createDeferredFreeContext() const {
-    DeferredFreeContext ctx{};
-    ctx.tagAddress = getTagAddress();
-    ctx.ucTagAddress = getUcTagAddress();
-    ctx.contextId = getOsContext().getContextId();
-    ctx.partitionCount = getActivePartitions();
-    ctx.tagOffset = getImmWritePostSyncWriteOffset();
-    return ctx;
-}
 
 } // namespace NEO

@@ -5,7 +5,6 @@
  *
  */
 
-#include "shared/source/command_stream/task_count_helper.h"
 #include "shared/source/device/device.h"
 #include "shared/source/execution_environment/execution_environment.h"
 #include "shared/source/execution_environment/root_device_environment.h"
@@ -120,20 +119,13 @@ GenericViewPoolAllocator<Traits>::GenericViewPoolAllocator(Device *device) : dev
 
 template <PoolTraits Traits>
 GraphicsAllocation *GenericViewPoolAllocator<Traits>::allocate(size_t size) {
-    return allocate(size, nullptr);
-}
-
-template <PoolTraits Traits>
-GraphicsAllocation *GenericViewPoolAllocator<Traits>::allocate(size_t size, const DeferredFreeContext *ctx) {
     if (size > Traits::maxAllocationSize) {
         return nullptr;
     }
 
     std::lock_guard<std::mutex> lock(allocatorMtx);
 
-    if (ctx) {
-        processDeferredFreesUnlocked(ctx);
-    }
+    processDeferredFreesUnlocked();
 
     if (this->bufferPools.empty()) {
         this->addNewBufferPool(GenericViewPool<Traits>(device, alignToPoolSize(getDefaultPoolSize())));
@@ -145,17 +137,22 @@ GraphicsAllocation *GenericViewPoolAllocator<Traits>::allocate(size_t size, cons
 }
 
 template <PoolTraits Traits>
+void GenericViewPoolAllocator<Traits>::detachViewFromDevice(GraphicsAllocation &view) {
+    this->device->getMemoryManager()->removeAllocationFromDownloadAllocationsInCsr(&view);
+
+    auto memoryOperationsInterface = this->device->getExecutionEnvironment()->rootDeviceEnvironments[this->device->getRootDeviceIndex()]->memoryOperationsInterface.get();
+    if (memoryOperationsInterface) {
+        memoryOperationsInterface->free(this->device, view);
+    }
+}
+
+template <PoolTraits Traits>
 void GenericViewPoolAllocator<Traits>::free(GraphicsAllocation *allocation) {
     if (!allocation || !allocation->isView()) {
         return;
     }
 
-    device->getMemoryManager()->removeAllocationFromDownloadAllocationsInCsr(allocation);
-
-    auto memoryOperationsInterface = device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()]->memoryOperationsInterface.get();
-    if (memoryOperationsInterface) {
-        memoryOperationsInterface->free(device, *allocation);
-    }
+    detachViewFromDevice(*allocation);
 
     std::unique_lock lock(allocatorMtx);
     DEBUG_BREAK_IF(!this->isPoolBuffer(allocation->getParentAllocation()));
@@ -166,40 +163,35 @@ void GenericViewPoolAllocator<Traits>::free(GraphicsAllocation *allocation) {
 }
 
 template <PoolTraits Traits>
-void GenericViewPoolAllocator<Traits>::free(GraphicsAllocation *allocation, TaskCountType taskCount, uint32_t contextId) {
+void GenericViewPoolAllocator<Traits>::free(GraphicsAllocation *allocation, const EngineCompletionSnapshot &snapshot) {
     if (!allocation || !allocation->isView()) {
         return;
     }
 
-    device->getMemoryManager()->removeAllocationFromDownloadAllocationsInCsr(allocation);
+    detachViewFromDevice(*allocation);
 
     DeferredChunk chunk{};
     chunk.parent = allocation->getParentAllocation();
     chunk.view = allocation;
     chunk.offset = allocation->getOffsetInParent();
     chunk.size = allocation->getUnderlyingBufferSize();
-    chunk.taskCount = taskCount;
-    chunk.contextId = contextId;
+    chunk.snapshot = snapshot;
 
     std::unique_lock lock(allocatorMtx);
     DEBUG_BREAK_IF(!this->isPoolBuffer(chunk.parent));
-    this->deferredChunks.push_back(chunk);
+    this->deferredChunks.push_back(std::move(chunk));
 }
 
 template <PoolTraits Traits>
-void GenericViewPoolAllocator<Traits>::processDeferredFrees(const DeferredFreeContext *ctx) {
+void GenericViewPoolAllocator<Traits>::processDeferredFrees() {
     std::lock_guard<std::mutex> lock(allocatorMtx);
-    processDeferredFreesUnlocked(ctx);
+    processDeferredFreesUnlocked();
 }
 
 template <PoolTraits Traits>
-void GenericViewPoolAllocator<Traits>::processDeferredFreesUnlocked(const DeferredFreeContext *ctx) {
-    if (!ctx || this->deferredChunks.empty()) {
-        return;
-    }
-
-    std::erase_if(this->deferredChunks, [this, ctx](const DeferredChunk &chunk) {
-        if (chunk.contextId == ctx->contextId && isChunkReady(chunk, ctx)) {
+void GenericViewPoolAllocator<Traits>::processDeferredFreesUnlocked() {
+    std::erase_if(this->deferredChunks, [this](const DeferredChunk &chunk) {
+        if (isEngineCompletionSnapshotReady(chunk.snapshot)) {
             returnChunkToPool(chunk);
             delete chunk.view;
             return true;
@@ -225,16 +217,6 @@ void GenericViewPoolAllocator<Traits>::releasePools() {
 
     this->drain();
     AbstractBuffersAllocator<GenericViewPool<Traits>, GraphicsAllocation>::releasePools();
-}
-
-template <PoolTraits Traits>
-bool GenericViewPoolAllocator<Traits>::isChunkReady(const DeferredChunk &chunk, const DeferredFreeContext *ctx) const {
-    if (!ctx || !ctx->tagAddress) {
-        return false;
-    }
-
-    return TaskCountHelper::isReady(ctx->ucTagAddress, chunk.taskCount, ctx->partitionCount, ctx->tagOffset) ||
-           TaskCountHelper::isReady(ctx->tagAddress, chunk.taskCount, ctx->partitionCount, ctx->tagOffset);
 }
 
 template <PoolTraits Traits>

@@ -1188,6 +1188,7 @@ HWTEST_F(TimestampPacketTests, givenIncompleteEventWhenReleasingThenQueueLockIsN
 
     auto tagAddress = csr.getTagAddress();
     *tagAddress = 0;
+    *csr.getUcTagAddress() = 0;
 
     auto deferredNodesBefore = deferredTimestampPackets->peekNodes().size();
     auto takeOwnershipCallsBefore = cmdQ->takeOwnershipCalls.load();
@@ -1240,6 +1241,7 @@ HWTEST_F(TimestampPacketTests, givenEventWithIncompleteCopyEngineWhenReleasingTh
     // copy-only enqueue: the gpgpu count is the one the queue already had, so only the copy engine is behind
     *gpgpuCsr.getTagAddress() = 1;
     *bcsCsr->getTagAddress() = 0;
+    *bcsCsr->getUcTagAddress() = 0;
 
     auto takeOwnershipCallsBefore = cmdQ->takeOwnershipCalls.load();
     auto isCompletedCalledBefore = cmdQ->isCompletedCalled.load();

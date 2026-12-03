@@ -1890,18 +1890,6 @@ HWTEST_F(CommandStreamReceiverTest, givenMergedCommandBuffersWithViewsFromSamePa
     memoryManager->freeGraphicsMemory(parentAllocation.release());
 }
 
-HWTEST_F(CommandStreamReceiverTest, givenCsrWhenCreateDeferredFreeContextThenFieldsMatchCsrState) {
-    auto &csr = pDevice->getUltCommandStreamReceiver<FamilyType>();
-
-    auto ctx = csr.createDeferredFreeContext();
-
-    EXPECT_EQ(csr.getTagAddress(), ctx.tagAddress);
-    EXPECT_EQ(csr.getUcTagAddress(), ctx.ucTagAddress);
-    EXPECT_EQ(csr.getOsContext().getContextId(), ctx.contextId);
-    EXPECT_EQ(csr.getActivePartitions(), ctx.partitionCount);
-    EXPECT_EQ(csr.getImmWritePostSyncWriteOffset(), ctx.tagOffset);
-}
-
 HWTEST_F(CommandStreamReceiverTest, givenPoolViewInGlobalStatelessHeapWhenReleasedThenViewReturnedToLinearStreamPool) {
     DebugManagerStateRestore stateRestore;
     debugManager.flags.EnableLinearStreamPoolAllocator.set(1);

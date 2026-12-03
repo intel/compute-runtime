@@ -273,7 +273,7 @@ NEO::GraphicsAllocation *CommandList::reserveQueryKernelTimestampsData(size_t si
             allocations.pop_back();
             const auto taskCount = immediateCsr->peekTaskCount() + 1;
             if (retiredAllocation->isView()) {
-                timestampViewPoolAllocator.free(retiredAllocation, taskCount, immediateCsr->getOsContext().getContextId());
+                timestampViewPoolAllocator.free(retiredAllocation, {{immediateCsr, taskCount}});
             } else {
                 immediateCsr->getInternalAllocationStorage()->storeAllocationWithTaskCount(std::unique_ptr<NEO::GraphicsAllocation>(retiredAllocation), NEO::AllocationUsage::REUSABLE_ALLOCATION, taskCount);
             }
@@ -282,12 +282,7 @@ NEO::GraphicsAllocation *CommandList::reserveQueryKernelTimestampsData(size_t si
         const size_t alignedSize = alignUp<size_t>(size, MemoryConstants::pageSize64k);
         NEO::GraphicsAllocation *allocation = nullptr;
         if (NEO::TimestampViewPoolAllocator::isEnabled(neoDevice->getProductHelper())) {
-            if (immediateCsr != nullptr) {
-                const auto deferredFreeContext = immediateCsr->createDeferredFreeContext();
-                allocation = timestampViewPoolAllocator.allocate(alignedSize, &deferredFreeContext);
-            } else {
-                allocation = timestampViewPoolAllocator.allocate(alignedSize);
-            }
+            allocation = timestampViewPoolAllocator.allocate(alignedSize);
         }
         if (allocation == nullptr && immediateCsr != nullptr) {
             allocation = immediateCsr->getInternalAllocationStorage()->obtainReusableAllocation(alignedSize, allocationType).release();

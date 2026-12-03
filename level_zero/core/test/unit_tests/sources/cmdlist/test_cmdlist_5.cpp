@@ -1493,8 +1493,9 @@ HWTEST_F(AppendQueryKernelTimestampsImmediate, givenTimestampPoolEnabledWhenImme
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
     ASSERT_EQ(1u, commandList.queryKernelTimestampsDataAllocations.size());
     ASSERT_EQ(1u, timestampViewPoolAllocator.deferredChunks.size());
-    EXPECT_EQ(initialTaskCount + 1, timestampViewPoolAllocator.deferredChunks[0].taskCount);
-    EXPECT_EQ(csr->getOsContext().getContextId(), timestampViewPoolAllocator.deferredChunks[0].contextId);
+    ASSERT_EQ(1u, timestampViewPoolAllocator.deferredChunks[0].snapshot.size());
+    EXPECT_EQ(csr, timestampViewPoolAllocator.deferredChunks[0].snapshot[0].first);
+    EXPECT_EQ(initialTaskCount + 1, timestampViewPoolAllocator.deferredChunks[0].snapshot[0].second);
     EXPECT_EQ(2 * MemoryConstants::pageSize64k, timestampViewPoolAllocator.getUsedSize());
 
     setCsrTagValue(*csr, initialTaskCount + 1);
@@ -1503,7 +1504,7 @@ HWTEST_F(AppendQueryKernelTimestampsImmediate, givenTimestampPoolEnabledWhenImme
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
     ASSERT_EQ(1u, commandList.queryKernelTimestampsDataAllocations.size());
     ASSERT_EQ(1u, timestampViewPoolAllocator.deferredChunks.size());
-    EXPECT_EQ(initialTaskCount + 2, timestampViewPoolAllocator.deferredChunks[0].taskCount);
+    EXPECT_EQ(initialTaskCount + 2, timestampViewPoolAllocator.deferredChunks[0].snapshot[0].second);
     EXPECT_EQ(2 * MemoryConstants::pageSize64k, timestampViewPoolAllocator.getUsedSize());
 
     context->freeMem(dstPtr);

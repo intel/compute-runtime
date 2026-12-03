@@ -14,8 +14,10 @@
 #include "shared/source/utilities/heap_allocator.h"
 #include "shared/test/common/fixtures/device_fixture.h"
 #include "shared/test/common/helpers/variable_backup.h"
+#include "shared/test/common/mocks/mock_command_stream_receiver.h"
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/mocks/mock_memory_manager.h"
+#include "shared/test/common/mocks/mock_memory_operations_handler.h"
 #include "shared/test/common/test_macros/test.h"
 
 #include "gtest/gtest.h"
@@ -58,6 +60,22 @@ class MockGenericViewPoolAllocator : public GenericViewPoolAllocator<Traits> {
 };
 
 using GenericViewPoolAllocatorTest = Test<DeviceFixture>;
+
+struct GenericViewPoolAllocatorDeferredFreeFixture : public DeviceFixture {
+    void setUp() {
+        DeviceFixture::setUp();
+        csr = std::make_unique<MockCommandStreamReceiver>(*pDevice->getExecutionEnvironment(), pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
+    }
+
+    void tearDown() {
+        csr.reset();
+        DeviceFixture::tearDown();
+    }
+
+    std::unique_ptr<MockCommandStreamReceiver> csr;
+};
+
+using GenericViewPoolAllocatorDeferredFreeTest = Test<GenericViewPoolAllocatorDeferredFreeFixture>;
 
 TEST_F(GenericViewPoolAllocatorTest, givenAllocatorWhenAllocatingThenReturnsViewAllocationWithCorrectProperties) {
     MockGenericViewPoolAllocator<MockViewPoolTraits> allocator(pDevice);
@@ -420,7 +438,7 @@ TEST_F(GenericViewPoolAllocatorTest, givenPoolWhenMainStorageAllocationFailsThen
     pDevice->executionEnvironment->memoryManager = std::move(originalMemoryManager);
 }
 
-TEST_F(GenericViewPoolAllocatorTest, givenAllocatorWhenFreeWithTaskCountThenChunkIsDeferredNotImmediatelyReturned) {
+TEST_F(GenericViewPoolAllocatorDeferredFreeTest, givenAllocatorWhenFreeWithSnapshotThenChunkIsDeferredNotImmediatelyReturned) {
     MockGenericViewPoolAllocator<MockViewPoolTraits> allocator(pDevice);
     constexpr size_t requestSize = MemoryConstants::pageSize;
 
@@ -432,20 +450,39 @@ TEST_F(GenericViewPoolAllocatorTest, givenAllocatorWhenFreeWithTaskCountThenChun
     EXPECT_EQ(0u, allocator.deferredChunks.size());
 
     constexpr TaskCountType taskCount = 5u;
-    constexpr uint32_t contextId = 0u;
-    allocator.free(allocation1, taskCount, contextId);
+    allocator.free(allocation1, {{csr.get(), taskCount}});
 
-    EXPECT_EQ(1u, allocator.deferredChunks.size());
+    ASSERT_EQ(1u, allocator.deferredChunks.size());
     EXPECT_EQ(parentAllocation, allocator.deferredChunks[0].parent);
     EXPECT_EQ(offset, allocator.deferredChunks[0].offset);
     EXPECT_EQ(requestSize, allocator.deferredChunks[0].size);
-    EXPECT_EQ(taskCount, allocator.deferredChunks[0].taskCount);
-    EXPECT_EQ(contextId, allocator.deferredChunks[0].contextId);
+    ASSERT_EQ(1u, allocator.deferredChunks[0].snapshot.size());
+    EXPECT_EQ(csr.get(), allocator.deferredChunks[0].snapshot[0].first);
+    EXPECT_EQ(taskCount, allocator.deferredChunks[0].snapshot[0].second);
 
     allocator.releasePools();
 }
 
-TEST_F(GenericViewPoolAllocatorTest, givenDeferredChunkWhenProcessDeferredFreesWithCompletedTaskCountThenChunkReturnedToPool) {
+TEST_F(GenericViewPoolAllocatorDeferredFreeTest, givenResidentViewWhenFreeWithSnapshotThenViewIsRemovedFromMemoryOperationsHandlerBeforeChunkIsReleased) {
+    MockGenericViewPoolAllocator<MockViewPoolTraits> allocator(pDevice);
+    auto memoryOperationsInterface = static_cast<MockMemoryOperations *>(pDevice->getRootDeviceEnvironment().memoryOperationsInterface.get());
+    memoryOperationsInterface->captureGfxAllocationsForMakeResident = true;
+
+    auto view = allocator.allocate(MemoryConstants::pageSize);
+    ASSERT_NE(nullptr, view);
+    memoryOperationsInterface->makeResident(pDevice, ArrayRef<GraphicsAllocation *>(&view, 1), false, false);
+    ASSERT_EQ(1u, memoryOperationsInterface->gfxAllocationsForMakeResident.size());
+
+    allocator.free(view, {{csr.get(), 1u}});
+
+    EXPECT_EQ(1u, allocator.deferredChunks.size());
+    EXPECT_EQ(1, memoryOperationsInterface->freeCalledCount);
+    EXPECT_TRUE(memoryOperationsInterface->gfxAllocationsForMakeResident.empty());
+
+    allocator.releasePools();
+}
+
+TEST_F(GenericViewPoolAllocatorDeferredFreeTest, givenDeferredChunkWhenProcessDeferredFreesWithCompletedTaskCountThenChunkReturnedToPool) {
     MockGenericViewPoolAllocator<MockViewPoolTraits> allocator(pDevice);
     constexpr size_t requestSize = MemoryConstants::pageSize;
 
@@ -453,18 +490,12 @@ TEST_F(GenericViewPoolAllocatorTest, givenDeferredChunkWhenProcessDeferredFreesW
     ASSERT_NE(nullptr, allocation1);
 
     constexpr TaskCountType taskCount = 5u;
-    constexpr uint32_t contextId = 0u;
-    allocator.free(allocation1, taskCount, contextId);
+    allocator.free(allocation1, {{csr.get(), taskCount}});
 
     EXPECT_EQ(1u, allocator.deferredChunks.size());
 
-    TagAddressType completedTaskCount = taskCount + 1;
-    DeferredFreeContext ctx{};
-    ctx.tagAddress = &completedTaskCount;
-    ctx.contextId = contextId;
-    ctx.partitionCount = 1;
-
-    allocator.processDeferredFrees(&ctx);
+    *csr->tagAddress = taskCount + 1;
+    allocator.processDeferredFrees();
 
     EXPECT_EQ(0u, allocator.deferredChunks.size());
 
@@ -474,7 +505,7 @@ TEST_F(GenericViewPoolAllocatorTest, givenDeferredChunkWhenProcessDeferredFreesW
     allocator.free(allocation2);
 }
 
-TEST_F(GenericViewPoolAllocatorTest, givenReadyDeferredChunkAndParentReportedInUseWhenAllocatingThenChunkIsReusedFromSamePool) {
+TEST_F(GenericViewPoolAllocatorDeferredFreeTest, givenReadyDeferredChunkAndParentReportedInUseWhenAllocatingThenChunkIsReusedFromSamePool) {
     auto mockMemoryManager = std::make_unique<MockMemoryManager>(*pDevice->getExecutionEnvironment());
     auto *trackingMemoryManager = mockMemoryManager.get();
     trackingMemoryManager->deferAllocInUse = true;
@@ -487,7 +518,6 @@ TEST_F(GenericViewPoolAllocatorTest, givenReadyDeferredChunkAndParentReportedInU
         constexpr size_t requestSize = MockViewPoolTraits::maxAllocationSize;
         constexpr size_t maxAllocationsPerPool = MockViewPoolTraits::defaultPoolSize / requestSize;
         constexpr TaskCountType taskCount = 5u;
-        constexpr uint32_t contextId = 0u;
 
         std::vector<GraphicsAllocation *> allocations;
         allocations.reserve(maxAllocationsPerPool);
@@ -503,16 +533,11 @@ TEST_F(GenericViewPoolAllocatorTest, givenReadyDeferredChunkAndParentReportedInU
             ASSERT_EQ(parentAllocation, allocation->getParentAllocation());
         }
 
-        allocator.free(allocations[0], taskCount, contextId);
+        allocator.free(allocations[0], {{csr.get(), taskCount}});
         ASSERT_EQ(1u, allocator.deferredChunks.size());
 
-        TagAddressType completedTaskCount = taskCount + 1;
-        DeferredFreeContext ctx{};
-        ctx.tagAddress = &completedTaskCount;
-        ctx.contextId = contextId;
-        ctx.partitionCount = 1;
-
-        auto allocation3 = allocator.allocate(requestSize, &ctx);
+        *csr->tagAddress = taskCount + 1;
+        auto allocation3 = allocator.allocate(requestSize);
         ASSERT_NE(nullptr, allocation3);
         EXPECT_EQ(parentAllocation, allocation3->getParentAllocation());
         EXPECT_EQ(1u, allocator.bufferPools.size());
@@ -527,7 +552,7 @@ TEST_F(GenericViewPoolAllocatorTest, givenReadyDeferredChunkAndParentReportedInU
     }
 }
 
-TEST_F(GenericViewPoolAllocatorTest, givenDeferredChunkWhenProcessDeferredFreesWithExactTaskCountThenChunkReturnedToPool) {
+TEST_F(GenericViewPoolAllocatorDeferredFreeTest, givenDeferredChunkWhenProcessDeferredFreesWithExactTaskCountThenChunkReturnedToPool) {
     MockGenericViewPoolAllocator<MockViewPoolTraits> allocator(pDevice);
     constexpr size_t requestSize = MemoryConstants::pageSize;
 
@@ -535,23 +560,17 @@ TEST_F(GenericViewPoolAllocatorTest, givenDeferredChunkWhenProcessDeferredFreesW
     ASSERT_NE(nullptr, allocation1);
 
     constexpr TaskCountType taskCount = 5u;
-    constexpr uint32_t contextId = 0u;
-    allocator.free(allocation1, taskCount, contextId);
+    allocator.free(allocation1, {{csr.get(), taskCount}});
 
     EXPECT_EQ(1u, allocator.deferredChunks.size());
 
-    TagAddressType exactTaskCount = taskCount;
-    DeferredFreeContext ctx{};
-    ctx.tagAddress = &exactTaskCount;
-    ctx.contextId = contextId;
-    ctx.partitionCount = 1;
-
-    allocator.processDeferredFrees(&ctx);
+    *csr->tagAddress = taskCount;
+    allocator.processDeferredFrees();
 
     EXPECT_EQ(0u, allocator.deferredChunks.size());
 }
 
-TEST_F(GenericViewPoolAllocatorTest, givenDeferredChunkWhenProcessDeferredFreesWithIncompleteTaskCountThenChunkRemains) {
+TEST_F(GenericViewPoolAllocatorDeferredFreeTest, givenDeferredChunkWhenProcessDeferredFreesWithIncompleteTaskCountThenChunkRemains) {
     MockGenericViewPoolAllocator<MockViewPoolTraits> allocator(pDevice);
     constexpr size_t requestSize = MemoryConstants::pageSize;
 
@@ -559,26 +578,24 @@ TEST_F(GenericViewPoolAllocatorTest, givenDeferredChunkWhenProcessDeferredFreesW
     ASSERT_NE(nullptr, allocation1);
 
     constexpr TaskCountType taskCount = 10u;
-    constexpr uint32_t contextId = 0u;
-    allocator.free(allocation1, taskCount, contextId);
+    allocator.free(allocation1, {{csr.get(), taskCount}});
 
     EXPECT_EQ(1u, allocator.deferredChunks.size());
 
-    TagAddressType incompleteTaskCount = taskCount - 1;
-    DeferredFreeContext ctx{};
-    ctx.tagAddress = &incompleteTaskCount;
-    ctx.contextId = contextId;
-    ctx.partitionCount = 1;
-
-    allocator.processDeferredFrees(&ctx);
+    *csr->tagAddress = taskCount - 1;
+    allocator.processDeferredFrees();
 
     EXPECT_EQ(1u, allocator.deferredChunks.size());
 
     allocator.releasePools();
 }
 
-TEST_F(GenericViewPoolAllocatorTest, givenDeferredChunksFromDifferentContextsWhenProcessDeferredFreesThenOnlyMatchingContextProcessed) {
+TEST_F(GenericViewPoolAllocatorTest, givenDeferredChunksOfDifferentEnginesWhenProcessDeferredFreesThenOnlyChunksOfCompletedEnginesAreReturned) {
     MockGenericViewPoolAllocator<MockViewPoolTraits> allocator(pDevice);
+    MockCommandStreamReceiver completedCsr(*pDevice->getExecutionEnvironment(), pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
+    MockCommandStreamReceiver busyCsr(*pDevice->getExecutionEnvironment(), pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
+    TagAddressType busyCsrTag = 0u;
+    busyCsr.tagAddress = &busyCsrTag;
     constexpr size_t requestSize = MemoryConstants::pageSize;
 
     auto allocation1 = allocator.allocate(requestSize);
@@ -587,29 +604,47 @@ TEST_F(GenericViewPoolAllocatorTest, givenDeferredChunksFromDifferentContextsWhe
     ASSERT_NE(nullptr, allocation2);
 
     constexpr TaskCountType taskCount = 5u;
-    constexpr uint32_t contextId0 = 0u;
-    constexpr uint32_t contextId1 = 1u;
-
-    allocator.free(allocation1, taskCount, contextId0);
-    allocator.free(allocation2, taskCount, contextId1);
+    allocator.free(allocation1, {{&completedCsr, taskCount}});
+    allocator.free(allocation2, {{&busyCsr, taskCount}});
 
     EXPECT_EQ(2u, allocator.deferredChunks.size());
 
-    TagAddressType completedTaskCount = taskCount + 1;
-    DeferredFreeContext ctx{};
-    ctx.tagAddress = &completedTaskCount;
-    ctx.contextId = contextId0;
-    ctx.partitionCount = 1;
+    *completedCsr.tagAddress = taskCount;
+    *busyCsr.tagAddress = taskCount - 1;
+    allocator.processDeferredFrees();
 
-    allocator.processDeferredFrees(&ctx);
-
-    EXPECT_EQ(1u, allocator.deferredChunks.size());
-    EXPECT_EQ(contextId1, allocator.deferredChunks[0].contextId);
+    ASSERT_EQ(1u, allocator.deferredChunks.size());
+    EXPECT_EQ(&busyCsr, allocator.deferredChunks[0].snapshot[0].first);
 
     allocator.releasePools();
 }
 
-TEST_F(GenericViewPoolAllocatorTest, givenDeferredChunksWhenReleasePoolsThenAllChunksReturnedRegardlessOfTaskCount) {
+TEST_F(GenericViewPoolAllocatorTest, givenDeferredChunkUsedByTwoEnginesWhenOnlyOneEngineCompletedThenChunkIsReturnedOnlyAfterBothComplete) {
+    MockGenericViewPoolAllocator<MockViewPoolTraits> allocator(pDevice);
+    MockCommandStreamReceiver computeCsr(*pDevice->getExecutionEnvironment(), pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
+    MockCommandStreamReceiver copyCsr(*pDevice->getExecutionEnvironment(), pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
+    TagAddressType copyCsrTag = 0u;
+    copyCsr.tagAddress = &copyCsrTag;
+    constexpr size_t requestSize = MemoryConstants::pageSize;
+
+    auto allocation1 = allocator.allocate(requestSize);
+    ASSERT_NE(nullptr, allocation1);
+
+    constexpr TaskCountType computeTaskCount = 5u;
+    constexpr TaskCountType copyTaskCount = 3u;
+    allocator.free(allocation1, {{&computeCsr, computeTaskCount}, {&copyCsr, copyTaskCount}});
+
+    *computeCsr.tagAddress = computeTaskCount;
+    *copyCsr.tagAddress = copyTaskCount - 1;
+    allocator.processDeferredFrees();
+    EXPECT_EQ(1u, allocator.deferredChunks.size());
+
+    *copyCsr.tagAddress = copyTaskCount;
+    allocator.processDeferredFrees();
+    EXPECT_EQ(0u, allocator.deferredChunks.size());
+}
+
+TEST_F(GenericViewPoolAllocatorDeferredFreeTest, givenDeferredChunksWhenReleasePoolsThenAllChunksReturnedRegardlessOfTaskCount) {
     MockGenericViewPoolAllocator<MockViewPoolTraits> allocator(pDevice);
     constexpr size_t requestSize = MemoryConstants::pageSize;
 
@@ -619,8 +654,8 @@ TEST_F(GenericViewPoolAllocatorTest, givenDeferredChunksWhenReleasePoolsThenAllC
     ASSERT_NE(nullptr, allocation2);
 
     constexpr TaskCountType highTaskCount = 1000u;
-    allocator.free(allocation1, highTaskCount, 0u);
-    allocator.free(allocation2, highTaskCount, 1u);
+    allocator.free(allocation1, {{csr.get(), highTaskCount}});
+    allocator.free(allocation2, {{csr.get(), highTaskCount}});
 
     EXPECT_EQ(2u, allocator.deferredChunks.size());
 
@@ -629,7 +664,7 @@ TEST_F(GenericViewPoolAllocatorTest, givenDeferredChunksWhenReleasePoolsThenAllC
     EXPECT_EQ(0u, allocator.deferredChunks.size());
 }
 
-TEST_F(GenericViewPoolAllocatorTest, givenAllocatorWhenAllocateWithContextThenProcessesDeferredFreesFirst) {
+TEST_F(GenericViewPoolAllocatorDeferredFreeTest, givenCompletedDeferredChunkWhenAllocatingThenDeferredFreesAreProcessedFirst) {
     MockGenericViewPoolAllocator<MockViewPoolTraits> allocator(pDevice);
     constexpr size_t requestSize = MemoryConstants::pageSize;
 
@@ -637,18 +672,12 @@ TEST_F(GenericViewPoolAllocatorTest, givenAllocatorWhenAllocateWithContextThenPr
     ASSERT_NE(nullptr, allocation1);
 
     constexpr TaskCountType taskCount = 5u;
-    constexpr uint32_t contextId = 0u;
-    allocator.free(allocation1, taskCount, contextId);
+    allocator.free(allocation1, {{csr.get(), taskCount}});
 
     EXPECT_EQ(1u, allocator.deferredChunks.size());
 
-    TagAddressType completedTaskCount = taskCount + 1;
-    DeferredFreeContext ctx{};
-    ctx.tagAddress = &completedTaskCount;
-    ctx.contextId = contextId;
-    ctx.partitionCount = 1;
-
-    auto allocation2 = allocator.allocate(requestSize, &ctx);
+    *csr->tagAddress = taskCount + 1;
+    auto allocation2 = allocator.allocate(requestSize);
     ASSERT_NE(nullptr, allocation2);
 
     EXPECT_EQ(0u, allocator.deferredChunks.size());
@@ -656,109 +685,13 @@ TEST_F(GenericViewPoolAllocatorTest, givenAllocatorWhenAllocateWithContextThenPr
     allocator.free(allocation2);
 }
 
-TEST_F(GenericViewPoolAllocatorTest, givenMultiPartitionContextWhenProcessDeferredFreesThenChecksAllPartitions) {
+TEST_F(GenericViewPoolAllocatorTest, givenAllocatorWhenFreeWithSnapshotOnNullAllocationThenDoesNotCrash) {
     MockGenericViewPoolAllocator<MockViewPoolTraits> allocator(pDevice);
-    constexpr size_t requestSize = MemoryConstants::pageSize;
-
-    auto allocation1 = allocator.allocate(requestSize);
-    ASSERT_NE(nullptr, allocation1);
-
-    constexpr TaskCountType taskCount = 5u;
-    constexpr uint32_t contextId = 0u;
-    allocator.free(allocation1, taskCount, contextId);
-
-    TagAddressType tagValues[2] = {taskCount + 1, taskCount - 1};
-    DeferredFreeContext ctx{};
-    ctx.tagAddress = &tagValues[0];
-    ctx.contextId = contextId;
-    ctx.partitionCount = 2;
-    ctx.tagOffset = sizeof(TagAddressType);
-
-    allocator.processDeferredFrees(&ctx);
-
-    EXPECT_EQ(1u, allocator.deferredChunks.size());
-
-    tagValues[1] = taskCount + 1;
-    allocator.processDeferredFrees(&ctx);
-
+    allocator.free(nullptr, {});
     EXPECT_EQ(0u, allocator.deferredChunks.size());
 }
 
-TEST_F(GenericViewPoolAllocatorTest, givenUncachedTagAddressWhenProcessDeferredFreesThenPrefersUncachedCheck) {
-    MockGenericViewPoolAllocator<MockViewPoolTraits> allocator(pDevice);
-    constexpr size_t requestSize = MemoryConstants::pageSize;
-
-    auto allocation1 = allocator.allocate(requestSize);
-    ASSERT_NE(nullptr, allocation1);
-
-    constexpr TaskCountType taskCount = 5u;
-    constexpr uint32_t contextId = 0u;
-    allocator.free(allocation1, taskCount, contextId);
-
-    TagAddressType cachedTag = taskCount - 1;
-    TagAddressType uncachedTag = taskCount + 1;
-    DeferredFreeContext ctx{};
-    ctx.tagAddress = &cachedTag;
-    ctx.ucTagAddress = &uncachedTag;
-    ctx.contextId = contextId;
-    ctx.partitionCount = 1;
-
-    allocator.processDeferredFrees(&ctx);
-
-    EXPECT_EQ(0u, allocator.deferredChunks.size());
-}
-
-TEST_F(GenericViewPoolAllocatorTest, givenUncachedTagNotReadyWhenProcessDeferredFreesThenFallsBackToCachedTagAddress) {
-    MockGenericViewPoolAllocator<MockViewPoolTraits> allocator(pDevice);
-    constexpr size_t requestSize = MemoryConstants::pageSize;
-
-    auto allocation1 = allocator.allocate(requestSize);
-    ASSERT_NE(nullptr, allocation1);
-
-    constexpr TaskCountType taskCount = 5u;
-    constexpr uint32_t contextId = 0u;
-    allocator.free(allocation1, taskCount, contextId);
-
-    EXPECT_EQ(1u, allocator.deferredChunks.size());
-
-    TagAddressType cachedTag = taskCount + 1;
-    TagAddressType uncachedTag = taskCount - 1;
-    DeferredFreeContext ctx{};
-    ctx.tagAddress = &cachedTag;
-    ctx.ucTagAddress = &uncachedTag;
-    ctx.contextId = contextId;
-    ctx.partitionCount = 1;
-
-    allocator.processDeferredFrees(&ctx);
-
-    EXPECT_EQ(0u, allocator.deferredChunks.size());
-}
-
-TEST_F(GenericViewPoolAllocatorTest, givenNullContextWhenProcessDeferredFreesThenDoesNotProcessChunks) {
-    MockGenericViewPoolAllocator<MockViewPoolTraits> allocator(pDevice);
-    constexpr size_t requestSize = MemoryConstants::pageSize;
-
-    auto allocation1 = allocator.allocate(requestSize);
-    ASSERT_NE(nullptr, allocation1);
-
-    allocator.free(allocation1, 5u, 0u);
-
-    EXPECT_EQ(1u, allocator.deferredChunks.size());
-
-    allocator.processDeferredFrees(nullptr);
-
-    EXPECT_EQ(1u, allocator.deferredChunks.size());
-
-    allocator.releasePools();
-}
-
-TEST_F(GenericViewPoolAllocatorTest, givenAllocatorWhenFreeWithTaskCountOnNullAllocationThenDoesNotCrash) {
-    MockGenericViewPoolAllocator<MockViewPoolTraits> allocator(pDevice);
-    allocator.free(nullptr, 5u, 0u);
-    EXPECT_EQ(0u, allocator.deferredChunks.size());
-}
-
-TEST_F(GenericViewPoolAllocatorTest, givenAllocatorWhenFreeWithTaskCountOnNonViewAllocationThenDoesNotDefer) {
+TEST_F(GenericViewPoolAllocatorTest, givenAllocatorWhenFreeWithSnapshotOnNonViewAllocationThenDoesNotDefer) {
     MockGenericViewPoolAllocator<MockViewPoolTraits> allocator(pDevice);
 
     AllocationProperties allocProperties = {pDevice->getRootDeviceIndex(),
@@ -773,7 +706,7 @@ TEST_F(GenericViewPoolAllocatorTest, givenAllocatorWhenFreeWithTaskCountOnNonVie
     ASSERT_NE(nullptr, nonViewAllocation);
     EXPECT_FALSE(nonViewAllocation->isView());
 
-    allocator.free(nonViewAllocation, 5u, 0u);
+    allocator.free(nonViewAllocation, {});
 
     EXPECT_EQ(0u, allocator.deferredChunks.size());
 

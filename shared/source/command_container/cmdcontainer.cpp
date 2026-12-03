@@ -727,7 +727,9 @@ void CommandContainer::storeAllocationAndFlushTagUpdate(GraphicsAllocation *allo
             poolAllocator.isPoolBuffer(allocation->getParentAllocation())) {
             DEBUG_BREAK_IF(!allocation->isView());
             std::erase(residencyContainer, allocation);
-            poolAllocator.free(allocation);
+            EngineCompletionSnapshot snapshot;
+            this->device->getMemoryManager()->captureEngineCompletionSnapshot(*allocation, snapshot);
+            poolAllocator.free(allocation, snapshot);
         } else {
             this->immediateReusableAllocationList->pushTailOne(*allocation);
         }
