@@ -75,6 +75,19 @@ inline DrmCommandStreamReceiver<GfxFamily>::~DrmCommandStreamReceiver() {
         this->waitForCompletionWithTimeout(WaitParams{false, false, false, 0}, this->peekTaskCount());
     }
 
+    // Pending submissions still write the completion fence into the tag allocation, and unbind in fault mode VMs does not wait for them
+    if (this->getTagAllocation() && !this->completionFenceValuePointer) {
+        const auto osContextLinux = static_cast<OsContextLinux *>(this->osContext);
+        const int64_t timeout = osContextLinux->isHangDetected() ? 1 : -1;
+        for (uint32_t contextIndex = 0; contextIndex < this->execCompletionValues.size(); contextIndex++) {
+            const auto completionValue = this->execCompletionValues[contextIndex];
+            const auto completionAddress = this->getCompletionAddress() + contextIndex * this->immWritePostSyncWriteOffset;
+            if (*reinterpret_cast<volatile TagAddressType *>(completionAddress) < completionValue) {
+                this->drm->waitUserFence(osContextLinux->getDrmContextIds()[contextIndex], completionAddress, completionValue, Drm::ValueWidth::u64, timeout, 0u, false, NEO::InterruptId::notUsed, nullptr);
+            }
+        }
+    }
+
     this->getMemoryManager()->drainGemCloseWorker();
 }
 
@@ -262,6 +275,13 @@ int DrmCommandStreamReceiver<GfxFamily>::exec(const BatchBuffer &batchBuffer, ui
                        this->execObjectsStorage.data(),
                        completionGpuAddress,
                        completionValue);
+
+    if (ret == 0) {
+        if (this->execCompletionValues.size() <= index) {
+            this->execCompletionValues.resize(index + 1, 0);
+        }
+        this->execCompletionValues[index] = completionValue;
+    }
 
     this->residency.clear();
 

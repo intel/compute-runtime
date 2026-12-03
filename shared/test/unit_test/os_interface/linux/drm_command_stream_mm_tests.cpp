@@ -11,9 +11,11 @@
 #include "shared/source/os_interface/linux/drm_command_stream.h"
 #include "shared/source/os_interface/linux/drm_memory_manager.h"
 #include "shared/source/os_interface/linux/drm_memory_operations_handler.h"
+#include "shared/source/os_interface/linux/os_context_linux.h"
 #include "shared/source/os_interface/os_interface.h"
 #include "shared/test/common/helpers/batch_buffer_helper.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
+#include "shared/test/common/helpers/engine_descriptor_helper.h"
 #include "shared/test/common/libult/linux/drm_mock.h"
 #include "shared/test/common/mocks/linux/mock_drm_allocation.h"
 #include "shared/test/common/mocks/linux/mock_drm_memory_manager.h"
@@ -201,4 +203,194 @@ HWTEST_TEMPLATED_F(DrmCommandStreamMemExecTest, GivenDrmSupportsCompletionFenceA
     EXPECT_EQ(expectedCompletionValue, bo.receivedCompletionValue);
 
     mm->freeGraphicsMemory(allocation);
+}
+
+class FailingExecBufferObject : public TestedBufferObject {
+  public:
+    FailingExecBufferObject(DrmMockCustom *drm) : TestedBufferObject(0u, drm, 128), drm(drm) {}
+
+    int exec(uint32_t used, size_t startOffset, unsigned int flags, bool requiresCoherency, OsContext *osContext, uint32_t vmHandleId, uint32_t drmContextId,
+             BufferObject *const residency[], size_t residencyCount, ExecObject *execObjectsStorage, uint64_t completionGpuAddress, TaskCountType completionValue) override {
+        if (this->execCalled + 1 == failingExecCall) {
+            drm->ioctlRes = -1;
+            drm->errnoValue = ENOMEM;
+        }
+        auto ret = TestedBufferObject::exec(used, startOffset, flags, requiresCoherency, osContext, vmHandleId, drmContextId, residency, residencyCount, execObjectsStorage, completionGpuAddress, completionValue);
+        drm->ioctlRes = 0;
+        drm->errnoValue = 0;
+        return ret;
+    }
+
+    DrmMockCustom *drm;
+    uint32_t failingExecCall = 0;
+};
+
+template <typename FamilyType>
+struct DrmCsrWithKmdSubmissions {
+    DrmCsrWithKmdSubmissions(ExecutionEnvironment &executionEnvironment, Device &device, DrmMockCustom *drm, DeviceBitfield deviceBitfield)
+        : bo(drm), cmdBuffer(0u, AllocationType::commandBuffer, MemoryPool::system4KBPages), cs(&cmdBuffer, buff, sizeof(buff)) {
+        auto engineDescriptor = EngineDescriptorHelper::getDefaultDescriptor({device.getDefaultEngine().osContext->getEngineType(), EngineUsage::regular}, PreemptionMode::Disabled, deviceBitfield);
+        osContext = std::make_unique<OsContextLinux>(*drm, 0u, 0u, engineDescriptor);
+        osContext->ensureContextInitialized();
+        csr = std::make_unique<TestedDrmCommandStreamReceiver<FamilyType>>(executionEnvironment, 0u, deviceBitfield);
+        csr->setupContext(*osContext);
+        csr->initializeTagAllocation();
+        cmdBuffer.bufferObjects[0] = &bo;
+        CommandStreamReceiverHw<FamilyType>::addBatchBufferEnd(cs, nullptr);
+        EncodeNoop<FamilyType>::alignToCacheLine(cs);
+    }
+
+    SubmissionStatus flush(TaskCountType sentTaskCount) {
+        csr->latestSentTaskCount = sentTaskCount;
+        BatchBuffer batchBuffer = BatchBufferHelper::createDefaultBatchBuffer(cs.getGraphicsAllocation(), &cs, cs.getUsed());
+        return csr->flush(batchBuffer, csr->getResidencyAllocations());
+    }
+
+    uint64_t completionAddress(uint32_t contextIndex) const {
+        return csr->getCompletionAddress() + contextIndex * csr->immWritePostSyncWriteOffset;
+    }
+
+    FailingExecBufferObject bo;
+    MockDrmAllocation cmdBuffer;
+    uint8_t buff[128];
+    LinearStream cs;
+    std::unique_ptr<OsContextLinux> osContext;
+    std::unique_ptr<TestedDrmCommandStreamReceiver<FamilyType>> csr;
+};
+
+struct DrmCommandStreamCompletionFenceOnDestroyTest : public DrmCommandStreamMemExecTest {
+    template <typename FamilyType>
+    void setUpT() {
+        DrmCommandStreamMemExecTest::setUpT<FamilyType>();
+        mock->completionFenceSupported = true;
+        mock->isVmBindAvailableCall.callParent = false;
+        mock->isVmBindAvailableCall.returnValue = true;
+    }
+};
+
+HWTEST_TEMPLATED_F(DrmCommandStreamCompletionFenceOnDestroyTest, GivenSuccessfulAndFailedSubmissionWhenCsrIsDestroyedThenItWaitsOnCompletionFenceOfSuccessfulExec) {
+    DrmCsrWithKmdSubmissions<FamilyType> testCsr(*executionEnvironment, *device, mock, 0b1);
+    ASSERT_TRUE(testCsr.csr->vmBindAvailable);
+    EXPECT_EQ(SubmissionStatus::success, testCsr.flush(2));
+    testCsr.bo.failingExecCall = 2;
+    EXPECT_NE(SubmissionStatus::success, testCsr.flush(3));
+
+    const auto expectedAddress = testCsr.completionAddress(0);
+    mock->waitUserFenceCall.called = 0u;
+
+    testCsr.csr.reset();
+
+    EXPECT_EQ(1u, mock->waitUserFenceCall.called);
+    EXPECT_EQ(expectedAddress, mock->waitUserFenceCall.address);
+    EXPECT_EQ(2u, mock->waitUserFenceCall.value);
+    EXPECT_EQ(-1, mock->waitUserFenceCall.timeout);
+}
+
+HWTEST_TEMPLATED_F(DrmCommandStreamCompletionFenceOnDestroyTest, GivenHangDetectedWhenCsrIsDestroyedAfterSubmissionThenItWaitsOnCompletionFenceWithMinimalTimeout) {
+    DrmCsrWithKmdSubmissions<FamilyType> testCsr(*executionEnvironment, *device, mock, 0b1);
+    EXPECT_EQ(SubmissionStatus::success, testCsr.flush(2));
+    testCsr.osContext->setHangDetected();
+    mock->waitUserFenceCall.called = 0u;
+
+    testCsr.csr.reset();
+
+    EXPECT_EQ(1u, mock->waitUserFenceCall.called);
+    EXPECT_EQ(1, mock->waitUserFenceCall.timeout);
+}
+
+HWTEST_TEMPLATED_F(DrmCommandStreamCompletionFenceOnDestroyTest, GivenSignaledCompletionFenceWhenCsrIsDestroyedAfterSubmissionThenItDoesNotWaitOnCompletionFence) {
+    DrmCsrWithKmdSubmissions<FamilyType> testCsr(*executionEnvironment, *device, mock, 0b1);
+    EXPECT_EQ(SubmissionStatus::success, testCsr.flush(2));
+    *reinterpret_cast<volatile TagAddressType *>(testCsr.completionAddress(0)) = 2;
+    mock->waitUserFenceCall.called = 0u;
+
+    testCsr.csr.reset();
+
+    EXPECT_EQ(0u, mock->waitUserFenceCall.called);
+}
+
+HWTEST_TEMPLATED_F(DrmCommandStreamCompletionFenceOnDestroyTest, GivenNoSubmissionWhenCsrIsDestroyedThenItDoesNotWaitOnCompletionFence) {
+    DrmCsrWithKmdSubmissions<FamilyType> testCsr(*executionEnvironment, *device, mock, 0b1);
+    testCsr.csr->latestSentTaskCount = 2;
+    mock->waitUserFenceCall.called = 0u;
+
+    testCsr.csr.reset();
+
+    EXPECT_EQ(0u, mock->waitUserFenceCall.called);
+}
+
+HWTEST_TEMPLATED_F(DrmCommandStreamCompletionFenceOnDestroyTest, GivenCompletionFenceNotSupportedWhenCsrIsDestroyedAfterSubmissionThenItDoesNotWaitOnCompletionFence) {
+    mock->completionFenceSupported = false;
+    DrmCsrWithKmdSubmissions<FamilyType> testCsr(*executionEnvironment, *device, mock, 0b1);
+    EXPECT_EQ(SubmissionStatus::success, testCsr.flush(2));
+    mock->waitUserFenceCall.called = 0u;
+
+    testCsr.csr.reset();
+
+    EXPECT_EQ(0u, mock->waitUserFenceCall.called);
+}
+
+HWTEST_TEMPLATED_F(DrmCommandStreamCompletionFenceOnDestroyTest, GivenDirectSubmissionCompletionFenceWhenCsrIsDestroyedAfterKmdSubmissionThenItDoesNotWaitOnCompletionFence) {
+    DrmCsrWithKmdSubmissions<FamilyType> testCsr(*executionEnvironment, *device, mock, 0b1);
+    EXPECT_EQ(SubmissionStatus::success, testCsr.flush(2));
+    TaskCountType directSubmissionCompletionValue = 5;
+    testCsr.csr->completionFenceValuePointer = &directSubmissionCompletionValue;
+    mock->waitUserFenceCall.called = 0u;
+
+    testCsr.csr.reset();
+
+    EXPECT_EQ(0u, mock->waitUserFenceCall.called);
+}
+
+HWTEST_TEMPLATED_F(DrmCommandStreamCompletionFenceOnDestroyTest, GivenSubmissionForcedToSecondTileWhenCsrIsDestroyedThenItWaitsOnlyOnSecondTileCompletionFence) {
+    debugManager.flags.ForceExecutionTile.set(1);
+    debugManager.flags.EnableWalkerPartition.set(0);
+    DrmCsrWithKmdSubmissions<FamilyType> testCsr(*executionEnvironment, *device, mock, 0b11);
+    ASSERT_EQ(2u, testCsr.osContext->getDrmContextIds().size());
+    EXPECT_EQ(SubmissionStatus::success, testCsr.flush(2));
+
+    const auto expectedAddress = testCsr.completionAddress(1);
+    const auto expectedContextId = testCsr.osContext->getDrmContextIds()[1];
+    mock->waitUserFenceCall.called = 0u;
+
+    testCsr.csr.reset();
+
+    EXPECT_EQ(1u, mock->waitUserFenceCall.called);
+    EXPECT_EQ(expectedAddress, mock->waitUserFenceCall.address);
+    EXPECT_EQ(expectedContextId, mock->waitUserFenceCall.ctxId);
+    EXPECT_EQ(2u, mock->waitUserFenceCall.value);
+}
+
+HWTEST_TEMPLATED_F(DrmCommandStreamCompletionFenceOnDestroyTest, GivenSubmissionFailedOnSecondTileWhenCsrIsDestroyedThenItWaitsOnFirstTileCompletionFence) {
+    debugManager.flags.EnableImplicitScaling.set(1);
+    DrmCsrWithKmdSubmissions<FamilyType> testCsr(*executionEnvironment, *device, mock, 0b11);
+    ASSERT_EQ(2u, testCsr.osContext->getDrmContextIds().size());
+    testCsr.bo.failingExecCall = 2;
+    EXPECT_NE(SubmissionStatus::success, testCsr.flush(2));
+
+    const auto expectedAddress = testCsr.completionAddress(0);
+    mock->waitUserFenceCall.called = 0u;
+
+    testCsr.csr.reset();
+
+    EXPECT_EQ(1u, mock->waitUserFenceCall.called);
+    EXPECT_EQ(expectedAddress, mock->waitUserFenceCall.address);
+    EXPECT_EQ(2u, mock->waitUserFenceCall.value);
+}
+
+HWTEST_TEMPLATED_F(DrmCommandStreamCompletionFenceOnDestroyTest, GivenStaticPartitioningDisabledWhenCsrIsDestroyedAfterSubmissionOnBothTilesThenItWaitsOnBothCompletionFences) {
+    debugManager.flags.EnableImplicitScaling.set(1);
+    debugManager.flags.EnableStaticPartitioning.set(0);
+    DrmCsrWithKmdSubmissions<FamilyType> testCsr(*executionEnvironment, *device, mock, 0b11);
+    ASSERT_EQ(2u, testCsr.osContext->getDrmContextIds().size());
+    EXPECT_EQ(1u, testCsr.csr->getActivePartitions());
+    EXPECT_EQ(SubmissionStatus::success, testCsr.flush(2));
+
+    const auto expectedLastAddress = testCsr.completionAddress(1);
+    mock->waitUserFenceCall.called = 0u;
+
+    testCsr.csr.reset();
+
+    EXPECT_EQ(2u, mock->waitUserFenceCall.called);
+    EXPECT_EQ(expectedLastAddress, mock->waitUserFenceCall.address);
 }

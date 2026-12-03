@@ -139,16 +139,14 @@ HWTEST2_TEMPLATED_F(DrmCommandStreamEnhancedTestDrmPrelim, givenWaitUserFenceEna
     auto &gfxCoreHelper = rootExecEnvironment->getHelper<GfxCoreHelper>();
     auto hwInfo = rootExecEnvironment->getHardwareInfo();
 
-    auto osContext = std::make_unique<OsContextLinux>(*mock, rootDeviceIndex, 0,
-                                                      EngineDescriptorHelper::getDefaultDescriptor(gfxCoreHelper.getGpgpuEngineInstances(*rootExecEnvironment)[0],
-                                                                                                   PreemptionHelper::getDefaultPreemptionMode(*hwInfo), DeviceBitfield(3)));
-
-    osContext->ensureContextInitialized();
-    osContext->incRefInternal();
-
     device->getMemoryManager()->unregisterEngineForCsr(testDrmCsr);
 
-    device->allEngines[0].osContext = osContext.get();
+    auto osContext = device->getMemoryManager()->createAndRegisterOsContext(testDrmCsr,
+                                                                            EngineDescriptorHelper::getDefaultDescriptor(gfxCoreHelper.getGpgpuEngineInstances(*rootExecEnvironment)[0],
+                                                                                                                         PreemptionHelper::getDefaultPreemptionMode(*hwInfo), DeviceBitfield(3)));
+    osContext->ensureContextInitialized();
+
+    device->allEngines[0].osContext = osContext;
 
     testDrmCsr->setupContext(*osContext);
 
@@ -193,16 +191,14 @@ HWTEST2_TEMPLATED_F(DrmCommandStreamEnhancedTestDrmPrelim, givenExternalInterrup
     auto &gfxCoreHelper = rootExecEnvironment->getHelper<GfxCoreHelper>();
     auto hwInfo = rootExecEnvironment->getHardwareInfo();
 
-    auto osContext = std::make_unique<OsContextLinux>(*mock, rootDeviceIndex, 0,
-                                                      EngineDescriptorHelper::getDefaultDescriptor(gfxCoreHelper.getGpgpuEngineInstances(*rootExecEnvironment)[0],
-                                                                                                   PreemptionHelper::getDefaultPreemptionMode(*hwInfo), DeviceBitfield(3)));
-
-    osContext->ensureContextInitialized();
-    osContext->incRefInternal();
-
     device->getMemoryManager()->unregisterEngineForCsr(testDrmCsr);
 
-    device->allEngines[0].osContext = osContext.get();
+    auto osContext = device->getMemoryManager()->createAndRegisterOsContext(testDrmCsr,
+                                                                            EngineDescriptorHelper::getDefaultDescriptor(gfxCoreHelper.getGpgpuEngineInstances(*rootExecEnvironment)[0],
+                                                                                                                         PreemptionHelper::getDefaultPreemptionMode(*hwInfo), DeviceBitfield(3)));
+    osContext->ensureContextInitialized();
+
+    device->allEngines[0].osContext = osContext;
 
     testDrmCsr->setupContext(*osContext);
 
@@ -232,16 +228,14 @@ HWTEST2_TEMPLATED_F(DrmCommandStreamEnhancedTestDrmPrelim, givenFailingIoctlWhen
     auto &gfxCoreHelper = rootExecEnvironment->getHelper<GfxCoreHelper>();
     auto hwInfo = rootExecEnvironment->getHardwareInfo();
 
-    auto osContext = std::make_unique<OsContextLinux>(*mock, rootDeviceIndex, 0,
-                                                      EngineDescriptorHelper::getDefaultDescriptor(gfxCoreHelper.getGpgpuEngineInstances(*rootExecEnvironment)[0],
-                                                                                                   PreemptionHelper::getDefaultPreemptionMode(*hwInfo), DeviceBitfield(7)));
-
-    osContext->ensureContextInitialized();
-    osContext->incRefInternal();
-
     device->getMemoryManager()->unregisterEngineForCsr(testDrmCsr);
 
-    device->allEngines[0].osContext = osContext.get();
+    auto osContext = device->getMemoryManager()->createAndRegisterOsContext(testDrmCsr,
+                                                                            EngineDescriptorHelper::getDefaultDescriptor(gfxCoreHelper.getGpgpuEngineInstances(*rootExecEnvironment)[0],
+                                                                                                                         PreemptionHelper::getDefaultPreemptionMode(*hwInfo), DeviceBitfield(7)));
+    osContext->ensureContextInitialized();
+
+    device->allEngines[0].osContext = osContext;
 
     testDrmCsr->setupContext(*osContext);
 
