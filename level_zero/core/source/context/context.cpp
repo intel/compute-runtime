@@ -2450,10 +2450,6 @@ ze_result_t Context::freeVirtualMem(const void *ptr,
         auto &reservationMap = memManager->getVirtualMemoryReservationMap();
         auto it = reservationMap.find(const_cast<void *>(ptr));
         if (it != reservationMap.end()) {
-            for (auto &pairDevice : this->devices) {
-                this->freePeerAllocations(ptr, false, Device::fromHandle(pairDevice.second));
-            }
-
             NEO::VirtualMemoryReservation *virtualMemoryReservation = it->second;
             if (virtualMemoryReservation->reservationSize != size) {
                 return ZE_RESULT_ERROR_INVALID_ARGUMENT;
@@ -2929,6 +2925,7 @@ bool Context::unMapPhysicalMemoryMappingsLocked(NEO::VirtualMemoryReservation *v
                 this->releaseIpcHandlesOfAllocation(gpuAllocation);
             }
         }
+        this->freePeerAllocationsFromAll(reinterpret_cast<void *>(allocData->gpuAllocations.getDefaultGraphicsAllocation()->getGpuAddress()), false);
 
         bool retVal = false;
         if (allocation->getAllocationType() == NEO::AllocationType::buffer) {

@@ -281,6 +281,192 @@ TEST_F(MultiDeviceContextTests,
 }
 
 TEST_F(MultiDeviceContextTests,
+       givenPeerAllocationForReservedAllocationWhenUnmappingAndMappingOtherPhysicalMemoryAtSameAddressThenPeerAllocationIsRemovedAtUnmapAndNewPeerAllocationIsImported) {
+    Context *contextImp = createTestContext(driverHandle.get());
+
+    driverHandle->devices[0]->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
+        std::make_unique<NEO::MockMemoryOperations>();
+    driverHandle->devices[1]->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[1]->memoryOperationsInterface =
+        std::make_unique<NEO::MockMemoryOperations>();
+
+    void *pStart = 0x0;
+    size_t size = 4096u;
+    void *ptr = nullptr;
+    size_t pagesize = 0u;
+    ze_result_t res = contextImp->queryVirtualMemPageSize(driverHandle->devices[0], size, &pagesize);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    res = contextImp->reserveVirtualMem(pStart, pagesize, &ptr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    ze_physical_mem_desc_t descMem = {ZE_STRUCTURE_TYPE_PHYSICAL_MEM_DESC, nullptr, 0, pagesize};
+    ze_physical_mem_handle_t mem = {};
+    res = contextImp->createPhysicalMem(driverHandle->devices[0], &descMem, &mem);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    ze_physical_mem_handle_t secondMem = {};
+    res = contextImp->createPhysicalMem(driverHandle->devices[0], &descMem, &secondMem);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    ze_memory_access_attribute_t access = {ZE_MEMORY_ACCESS_ATTRIBUTE_READWRITE};
+    size_t offset = 0;
+
+    res = contextImp->mapVirtualMem(ptr, pagesize, mem, offset, access);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    uintptr_t peerGpuAddress = 0u;
+    NEO::SvmAllocationData *peerAllocData = nullptr;
+    auto allocData = driverHandle->getSvmAllocsManager()->getSVMAlloc(ptr);
+    ASSERT_NE(allocData, nullptr);
+    auto peerAlloc = driverHandle->getPeerAllocation(driverHandle->devices[1], allocData, ptr, &peerGpuAddress, &peerAllocData, false);
+    ASSERT_NE(peerAlloc, nullptr);
+    ASSERT_NE(peerAllocData, nullptr);
+    const auto firstPeerAllocId = peerAllocData->getAllocId();
+
+    Device *l0Device1 = static_cast<Device *>(driverHandle->devices[1]);
+    EXPECT_TRUE(l0Device1->peerAllocations.allocations.contains(ptr));
+
+    res = contextImp->unMapVirtualMem(ptr, pagesize);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    EXPECT_FALSE(l0Device1->peerAllocations.allocations.contains(ptr));
+    EXPECT_EQ(nullptr, driverHandle->getSvmAllocsManager()->getSVMAlloc(reinterpret_cast<void *>(peerGpuAddress)));
+
+    res = contextImp->mapVirtualMem(ptr, pagesize, secondMem, offset, access);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    auto remappedAllocData = driverHandle->getSvmAllocsManager()->getSVMAlloc(ptr);
+    ASSERT_NE(remappedAllocData, nullptr);
+    peerAllocData = nullptr;
+    auto remappedPeerAlloc = driverHandle->getPeerAllocation(driverHandle->devices[1], remappedAllocData, ptr, &peerGpuAddress, &peerAllocData, false);
+    ASSERT_NE(remappedPeerAlloc, nullptr);
+    ASSERT_NE(peerAllocData, nullptr);
+    EXPECT_NE(firstPeerAllocId, peerAllocData->getAllocId());
+
+    res = contextImp->unMapVirtualMem(ptr, pagesize);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    EXPECT_FALSE(l0Device1->peerAllocations.allocations.contains(ptr));
+
+    res = contextImp->destroyPhysicalMem(mem);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    res = contextImp->destroyPhysicalMem(secondMem);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    res = contextImp->freeVirtualMem(ptr, pagesize);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    res = contextImp->destroy();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+}
+
+TEST_F(MultiDeviceContextTests,
+       givenPeerAllocationForReservedAllocationMappedAtOffsetWhenReservationIsFreedThenPeerAllocationIsRemoved) {
+    Context *contextImp = createTestContext(driverHandle.get());
+
+    driverHandle->devices[0]->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
+        std::make_unique<NEO::MockMemoryOperations>();
+    driverHandle->devices[1]->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[1]->memoryOperationsInterface =
+        std::make_unique<NEO::MockMemoryOperations>();
+
+    void *pStart = 0x0;
+    size_t size = 4096u;
+    void *ptr = nullptr;
+    size_t pagesize = 0u;
+    ze_result_t res = contextImp->queryVirtualMemPageSize(driverHandle->devices[0], size, &pagesize);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    res = contextImp->reserveVirtualMem(pStart, pagesize * 2, &ptr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    ze_physical_mem_desc_t descMem = {ZE_STRUCTURE_TYPE_PHYSICAL_MEM_DESC, nullptr, 0, pagesize};
+    ze_physical_mem_handle_t mem = {};
+    res = contextImp->createPhysicalMem(driverHandle->devices[0], &descMem, &mem);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    ze_memory_access_attribute_t access = {ZE_MEMORY_ACCESS_ATTRIBUTE_READWRITE};
+    size_t offset = 0;
+
+    void *offsetAddr = ptrOffset(ptr, pagesize);
+    res = contextImp->mapVirtualMem(offsetAddr, pagesize, mem, offset, access);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    uintptr_t peerGpuAddress = 0u;
+    auto allocData = driverHandle->getSvmAllocsManager()->getSVMAlloc(offsetAddr);
+    ASSERT_NE(allocData, nullptr);
+    auto peerAlloc = driverHandle->getPeerAllocation(driverHandle->devices[1], allocData, offsetAddr, &peerGpuAddress, nullptr, false);
+    ASSERT_NE(peerAlloc, nullptr);
+
+    Device *l0Device1 = static_cast<Device *>(driverHandle->devices[1]);
+    EXPECT_TRUE(l0Device1->peerAllocations.allocations.contains(offsetAddr));
+
+    res = contextImp->freeVirtualMem(ptr, pagesize * 2);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    EXPECT_FALSE(l0Device1->peerAllocations.allocations.contains(offsetAddr));
+    EXPECT_EQ(nullptr, driverHandle->getSvmAllocsManager()->getSVMAlloc(reinterpret_cast<void *>(peerGpuAddress)));
+
+    res = contextImp->destroyPhysicalMem(mem);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    res = contextImp->destroy();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+}
+
+TEST_F(MultiDeviceContextTests,
+       givenPeerAllocationForReservedAllocationWhenFreeingReservationWithWrongSizeThenErrorIsReturnedAndPeerAllocationIsKept) {
+    Context *contextImp = createTestContext(driverHandle.get());
+
+    driverHandle->devices[0]->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
+        std::make_unique<NEO::MockMemoryOperations>();
+    driverHandle->devices[1]->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[1]->memoryOperationsInterface =
+        std::make_unique<NEO::MockMemoryOperations>();
+
+    void *pStart = 0x0;
+    size_t size = 4096u;
+    void *ptr = nullptr;
+    size_t pagesize = 0u;
+    ze_result_t res = contextImp->queryVirtualMemPageSize(driverHandle->devices[0], size, &pagesize);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    res = contextImp->reserveVirtualMem(pStart, pagesize, &ptr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    ze_physical_mem_desc_t descMem = {ZE_STRUCTURE_TYPE_PHYSICAL_MEM_DESC, nullptr, 0, pagesize};
+    ze_physical_mem_handle_t mem = {};
+    res = contextImp->createPhysicalMem(driverHandle->devices[0], &descMem, &mem);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    ze_memory_access_attribute_t access = {ZE_MEMORY_ACCESS_ATTRIBUTE_READWRITE};
+    size_t offset = 0;
+
+    res = contextImp->mapVirtualMem(ptr, pagesize, mem, offset, access);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    uintptr_t peerGpuAddress = 0u;
+    auto allocData = driverHandle->getSvmAllocsManager()->getSVMAlloc(ptr);
+    ASSERT_NE(allocData, nullptr);
+    auto peerAlloc = driverHandle->getPeerAllocation(driverHandle->devices[1], allocData, ptr, &peerGpuAddress, nullptr, false);
+    ASSERT_NE(peerAlloc, nullptr);
+
+    Device *l0Device1 = static_cast<Device *>(driverHandle->devices[1]);
+    EXPECT_TRUE(l0Device1->peerAllocations.allocations.contains(ptr));
+
+    res = contextImp->freeVirtualMem(ptr, pagesize * 2);
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, res);
+
+    EXPECT_TRUE(l0Device1->peerAllocations.allocations.contains(ptr));
+
+    res = contextImp->unMapVirtualMem(ptr, pagesize);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    EXPECT_FALSE(l0Device1->peerAllocations.allocations.contains(ptr));
+
+    res = contextImp->destroyPhysicalMem(mem);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    res = contextImp->freeVirtualMem(ptr, pagesize);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    res = contextImp->destroy();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+}
+
+TEST_F(MultiDeviceContextTests,
        GivenDeviceMemoryWhenMakeResidentCalledOnPeerDeviceThenSuccessReturned) {
     Context *contextImp = createTestContext(driverHandle.get());
 
