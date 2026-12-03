@@ -899,15 +899,31 @@ TEST(ProductConfigHelperIgcaTargetTests, givenIgcaProductsWhenGettingIgcaTargetT
     }
 }
 
+TEST(ProductConfigHelperIgcaTargetTests, givenIgcaProductsWhenGettingIgcaTargetThenExactFeatureSetIsNotReturned) {
+    for (const auto &[igcaProduct, encodedIgcaTarget] : AOT::igcaProductTargets) {
+        IgcaTarget igcaTarget{};
+        EXPECT_TRUE(ProductConfigHelper::getIgcaTarget(NEO::HardwareIpVersion(static_cast<uint32_t>(igcaProduct)), igcaTarget));
+        EXPECT_EQ(0u, igcaTarget.featureSets & IgcaFeatureSet::exact);
+    }
+}
+
 TEST(ProductConfigHelperIgcaTargetTests, givenKnownProductConfigsWhenGettingIgcaTargetThenExpectedTargetAndFeatureSetsAreReturned) {
     IgcaTarget igcaTarget{};
     EXPECT_TRUE(ProductConfigHelper::getIgcaTarget(NEO::HardwareIpVersion(AOT::TGL), igcaTarget));
     EXPECT_EQ(10u, igcaTarget.target);
     EXPECT_EQ(IgcaFeatureSet::render, igcaTarget.featureSets);
 
+    EXPECT_TRUE(ProductConfigHelper::getIgcaTarget(NEO::HardwareIpVersion(AOT::DG2_G10_A0), igcaTarget));
+    EXPECT_EQ(15u, igcaTarget.target);
+    EXPECT_EQ(IgcaFeatureSet::render, igcaTarget.featureSets);
+
     EXPECT_TRUE(ProductConfigHelper::getIgcaTarget(NEO::HardwareIpVersion(AOT::PVC_XT_C0), igcaTarget));
     EXPECT_EQ(20u, igcaTarget.target);
-    EXPECT_EQ(IgcaFeatureSet::compute | IgcaFeatureSet::exact, igcaTarget.featureSets);
+    EXPECT_EQ(IgcaFeatureSet::compute, igcaTarget.featureSets);
+
+    EXPECT_TRUE(ProductConfigHelper::getIgcaTarget(NEO::HardwareIpVersion(AOT::ARL_H_B0), igcaTarget));
+    EXPECT_EQ(35u, igcaTarget.target);
+    EXPECT_EQ(IgcaFeatureSet::render, igcaTarget.featureSets);
 
     EXPECT_TRUE(ProductConfigHelper::getIgcaTarget(NEO::HardwareIpVersion(AOT::CRI_A0), igcaTarget));
     EXPECT_EQ(60u, igcaTarget.target);

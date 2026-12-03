@@ -7273,7 +7273,7 @@ TEST_F(DeviceIgcaTargetTest, givenEnableIgcaTargetPropertiesDisabledWhenQuerying
     EXPECT_EQ(std::numeric_limits<uint32_t>::max(), igcaTargetProperties.featureSets);
 }
 
-TEST_F(DeviceIgcaTargetTest, givenComputeDeviceWithExactIgcaTargetWhenQueryingIgcaTargetThenTargetAndComputeFeatureSetWithoutExactAreReturned) {
+TEST_F(DeviceIgcaTargetTest, givenComputeDeviceWhenQueryingIgcaTargetThenTargetAndComputeFeatureSetAreReturned) {
     EXPECT_EQ(ZE_RESULT_SUCCESS, queryIgcaTarget(AOT::PVC_XT_C0));
     EXPECT_EQ(20u, igcaTargetProperties.target);
     EXPECT_EQ(static_cast<ze_igca_feature_set_ext_flags_t>(ZE_IGCA_FEATURE_SET_EXT_FLAG_COMPUTE), igcaTargetProperties.featureSets);
