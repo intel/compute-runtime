@@ -2054,7 +2054,17 @@ ze_result_t Context::getImageAllocProperties(Image *image, ze_image_allocation_e
 
     pAllocProperties->id = 0;
 
-    return handleAllocationExtensions(alloc, ZE_MEMORY_TYPE_DEVICE, pAllocProperties->pNext, driverHandle);
+    void *firstAllocationExtension = pAllocProperties->pNext;
+    for (auto properties = static_cast<ze_base_properties_t *>(pAllocProperties->pNext); properties != nullptr; properties = static_cast<ze_base_properties_t *>(properties->pNext)) {
+        if (properties->stype == ZE_INTEL_STRUCTURE_TYPE_IMAGE_ALLOCATION_DEVICE_EXP_PROPERTIES) {
+            reinterpret_cast<ze_intel_image_allocation_device_exp_properties_t *>(properties)->hDevice = image->getDevice()->toHandle();
+            if (firstAllocationExtension == properties) {
+                firstAllocationExtension = properties->pNext;
+            }
+        }
+    }
+
+    return handleAllocationExtensions(alloc, ZE_MEMORY_TYPE_DEVICE, firstAllocationExtension, driverHandle);
 }
 
 ze_result_t Context::setAtomicAccessAttribute(ze_device_handle_t hDevice, const void *ptr, size_t size, ze_memory_atomic_attr_exp_flags_t attr) {
