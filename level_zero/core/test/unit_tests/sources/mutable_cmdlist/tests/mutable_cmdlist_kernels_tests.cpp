@@ -183,6 +183,24 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
 
 HWCMDTEST_F(IGFX_XE_HP_CORE,
             MutableCommandListKernelTest,
+            givenKernelGroupCommandWhenGettingCurrentGroupKernelThenAppendedKernelAndThenMutatedKernelIsReturned) {
+    this->mutableCommandIdDesc.flags = kernelIsaMutationFlags;
+
+    auto result = this->mutableCommandList->getNextCommandId(&this->mutableCommandIdDesc, 2, this->kernelMutationGroup, &this->commandId);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    result = this->mutableCommandList->appendLaunchKernel(this->kernelHandle, this->testGroupCount, nullptr, 0, nullptr, this->testLaunchParams);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    result = this->mutableCommandList->close();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_EQ(this->kernel.get(), this->mutableCommandList->getCurrentGroupKernel(this->commandId));
+
+    result = this->mutableCommandList->updateMutableCommandKernels(1, &this->commandId, &this->kernel2Handle);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_EQ(this->kernel2.get(), this->mutableCommandList->getCurrentGroupKernel(this->commandId));
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE,
+            MutableCommandListKernelTest,
             givenTwoKernelsWithSignalEventWhenFirstAppendedAndSecondMutatedThenPostSyncIsPreserved) {
     using WalkerType = typename FamilyType::PorWalkerType;
 

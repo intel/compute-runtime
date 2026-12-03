@@ -593,12 +593,12 @@ inline ze_result_t validateKernelArgumentUpdate(const GraphNode &graphNode, cons
     return ZE_RESULT_SUCCESS;
 }
 
-inline ze_result_t validateGraphNodeUpdateDescriptors(const GraphNode &graphNode, const void *pUpdateDesc, GraphNodeUpdatePlan &updatePlan) {
+inline ze_result_t validateGraphNodeUpdateDescriptors(const GraphNode &graphNode, const KernelImp *currentKernel, const void *pUpdateDesc, GraphNodeUpdatePlan &updatePlan) {
     if (nullptr == pUpdateDesc) {
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
     const auto nodeFlags = graphNode.getEffectiveFlags();
-    const KernelImp *targetKernel = graphNode.getKernel();
+    const KernelImp *targetKernel = currentKernel;
     bool kernelDescriptorSeen = false;
     auto desc = static_cast<const ze_base_desc_t *>(pUpdateDesc);
     while (desc) {
@@ -644,7 +644,8 @@ inline ze_result_t validateGraphNodeUpdateDescriptors(const GraphNode &graphNode
     return ZE_RESULT_SUCCESS;
 }
 
-inline ze_result_t validateGraphNodesUpdate(const GraphNodesContainer &graphNodes, uint32_t numNodes, const ze_graph_node_handle_t *phNodes, const void *const *ppUpdateDescs, std::vector<GraphNodeUpdatePlan> &updatePlans) {
+template <typename GetCurrentKernelT>
+inline ze_result_t validateGraphNodesUpdate(const GraphNodesContainer &graphNodes, uint32_t numNodes, const ze_graph_node_handle_t *phNodes, const void *const *ppUpdateDescs, std::vector<GraphNodeUpdatePlan> &updatePlans, const GetCurrentKernelT &getCurrentKernel) {
     updatePlans.assign(numNodes, {});
     for (uint32_t i = 0U; i < numNodes; ++i) {
         if (nullptr == phNodes[i]) {
@@ -655,7 +656,7 @@ inline ze_result_t validateGraphNodesUpdate(const GraphNodesContainer &graphNode
         if ((nodeIndex >= graphNodes.size()) || (graphNodes[nodeIndex].get() != graphNode)) {
             return ZE_RESULT_ERROR_INVALID_ARGUMENT;
         }
-        const auto result = validateGraphNodeUpdateDescriptors(*graphNode, ppUpdateDescs[i], updatePlans[i]);
+        const auto result = validateGraphNodeUpdateDescriptors(*graphNode, getCurrentKernel(*graphNode), ppUpdateDescs[i], updatePlans[i]);
         if (ZE_RESULT_SUCCESS != result) {
             return result;
         }
@@ -728,7 +729,10 @@ auto Graph::updateNodes(uint32_t numNodes, ze_graph_node_handle_t *phNodes, cons
         return ZE_RESULT_NOT_READY;
     }
 
-    const auto validationResult = validateGraphNodesUpdate(this->getGraphNodes(), numNodes, phNodes, ppUpdateDescs, this->nodeUpdatePlans);
+    const auto getNodeKernel = [](const GraphNode &graphNode) -> const KernelImp * {
+        return graphNode.getKernel();
+    };
+    const auto validationResult = validateGraphNodesUpdate(this->getGraphNodes(), numNodes, phNodes, ppUpdateDescs, this->nodeUpdatePlans, getNodeKernel);
     if (ZE_RESULT_SUCCESS != validationResult) {
         return validationResult;
     }
@@ -2296,7 +2300,15 @@ ze_result_t ExecutableGraph::instantiateFrom(const OrderedCommandsSegment &segme
 }
 
 auto ExecutableGraph::updateNodes(uint32_t numNodes, ze_graph_node_handle_t *phNodes, const void **ppUpdateDescs) -> ze_result_t {
-    const auto validationResult = validateGraphNodesUpdate(this->src->getGraphNodes(), numNodes, phNodes, ppUpdateDescs, this->nodeUpdatePlans);
+    const auto getCommandKernel = [this](const GraphNode &graphNode) -> const KernelImp * {
+        if (0u == (graphNode.getEffectiveFlags() & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_INSTRUCTION)) {
+            return graphNode.getKernel();
+        }
+        const auto &nodeCommand = (*this->nodeCommands)[graphNode.getIndex()];
+        auto mutableCommandList = static_cast<L0::MCL::MutableCommandList *>(nodeCommand.commandList->asMutable());
+        return static_cast<const KernelImp *>(mutableCommandList->getCurrentGroupKernel(nodeCommand.commandId));
+    };
+    const auto validationResult = validateGraphNodesUpdate(this->src->getGraphNodes(), numNodes, phNodes, ppUpdateDescs, this->nodeUpdatePlans, getCommandKernel);
     if (ZE_RESULT_SUCCESS != validationResult) {
         return validationResult;
     }
@@ -2313,6 +2325,14 @@ auto ExecutableGraph::updateNodes(uint32_t numNodes, ze_graph_node_handle_t *phN
         const auto &nodeCommand = (*this->nodeCommands)[graphNode->getIndex()];
         auto mutableCommandList = static_cast<L0::MCL::MutableCommandList *>(nodeCommand.commandList->asMutable());
         this->addUpdatedNodeCommandList(nodeCommand.commandList);
+        if (this->nodeUpdatePlans[i].kernelEntryIndex.has_value()) {
+            auto commandId = nodeCommand.commandId;
+            auto cloneKernel = graphNode->getKernelEntryKernel(*this->nodeUpdatePlans[i].kernelEntryIndex)->toHandle();
+            const auto switchResult = mutableCommandList->updateMutableCommandKernels(1u, &commandId, &cloneKernel);
+            if (ZE_RESULT_SUCCESS != switchResult) {
+                return switchResult;
+            }
+        }
         auto result = mutableCommandList->updateMutableCommandForGraphNode(nodeCommand.commandId, graphNode->getFlags(), ppUpdateDescs[i]);
         if (ZE_RESULT_SUCCESS != result) {
             return result;

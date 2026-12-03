@@ -743,7 +743,9 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeKernelGroupTest, givenKernelArgumentDescri
     this->prepareKernelArg(0U, L0::MCL::VariableType::value, kernelAllMask);
     auto &switchedKernelArgument = this->mockKernelImmData2->kernelDescriptor->payloadMappings.explicitArgs[0];
     switchedKernelArgument.getTraits().argByValSize = sizeof(uint64_t);
-    switchedKernelArgument.as<NEO::ArgDescValue>().elements.push_back({.size = sizeof(uint32_t), .sourceOffset = sizeof(uint32_t)});
+    auto &switchedKernelArgumentElements = switchedKernelArgument.as<NEO::ArgDescValue>().elements;
+    const auto secondElementOffset = static_cast<CrossThreadDataOffset>(switchedKernelArgumentElements[0].offset + sizeof(uint32_t));
+    switchedKernelArgumentElements.push_back({.offset = secondElementOffset, .size = sizeof(uint32_t), .sourceOffset = sizeof(uint32_t)});
     std::array<void *, 1> capturedKernelArguments = {&this->capturedValue};
 
     L0::Graph srcGraph(this->context, true, true);
@@ -837,6 +839,117 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeKernelGroupTest, givenLaunchKernelDescript
 
     for (const auto nodeHandle : nodeHandles) {
         EXPECT_EQ(this->getKernelEntryClone(nodeHandle, otherKernelEntryIndex), GraphNode::fromHandle(nodeHandle)->getKernel());
+    }
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeKernelGroupTest, givenKernelInstructionGraphNodesWhenUpdatingExecutableGraphNodesWithOtherGroupKernelThenMutableCommandsSwitchToItsCloneWithGroupCountOfDescriptorAndSourceNodesKeepAppendedKernel) {
+    L0::Graph srcGraph(this->context, true, true);
+    auto nodeHandles = this->captureKernelGroupNodes(srcGraph, nullptr);
+    ASSERT_NE(nullptr, nodeHandles[argumentsAppendIndex]);
+    ASSERT_NE(nullptr, nodeHandles[parametersAppendIndex]);
+
+    MockExecutableGraph execGraph;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, execGraph.instantiateFrom(srcGraph));
+    const auto mutableCommandList = this->getSharedMutableCommandList<FamilyType::gfxCoreFamily>(execGraph, nodeHandles, capturedNodesCount * this->kernelGroup.size());
+    ASSERT_NE(nullptr, mutableCommandList);
+
+    ze_graph_node_update_launch_kernel_exp_desc_t launchKernelDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_LAUNCH_KERNEL_EXP_DESC};
+    launchKernelDesc.hKernel = this->kernel2Handle;
+    launchKernelDesc.groupCount = {2U, 3U, 4U};
+    launchKernelDesc.groupSize = {1U, 1U, 1U};
+    std::array<const void *, capturedNodesCount> updateDescs = {&launchKernelDesc, &launchKernelDesc};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeExecutableGraphNodesUpdateExp(execGraph.toHandle(), capturedNodesCount, nodeHandles.data(), updateDescs.data(), nullptr));
+
+    for (const auto nodeHandle : nodeHandles) {
+        const auto commandId = this->getNodeCommand(execGraph, nodeHandle).commandId;
+        EXPECT_EQ(this->getKernelEntryClone(nodeHandle, otherKernelEntryIndex), mutableCommandList->getCurrentGroupKernel(commandId));
+        EXPECT_EQ(this->getKernelEntryClone(nodeHandle, MockGraphNode::appendedKernelEntryIndex), GraphNode::fromHandle(nodeHandle)->getKernel());
+
+        const auto kernelVariables = this->getKernelVariables(*mutableCommandList, commandId);
+        ASSERT_NE(nullptr, kernelVariables);
+        ASSERT_NE(nullptr, kernelVariables->groupCount);
+        const auto &groupCount = kernelVariables->groupCount->getDesc().kernelDispatch.groupCount;
+        EXPECT_EQ(2U, groupCount[0]);
+        EXPECT_EQ(3U, groupCount[1]);
+        EXPECT_EQ(4U, groupCount[2]);
+    }
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeKernelGroupTest, givenKernelNotInKernelGroupWhenUpdatingExecutableGraphNodesThenInvalidKernelHandleIsReturnedAndMutableCommandsKeepAppendedKernel) {
+    L0::Graph srcGraph(this->context, true, true);
+    auto nodeHandles = this->captureKernelGroupNodes(srcGraph, nullptr);
+    ASSERT_NE(nullptr, nodeHandles[argumentsAppendIndex]);
+    ASSERT_NE(nullptr, nodeHandles[parametersAppendIndex]);
+
+    MockExecutableGraph execGraph;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, execGraph.instantiateFrom(srcGraph));
+    const auto mutableCommandList = this->getSharedMutableCommandList<FamilyType::gfxCoreFamily>(execGraph, nodeHandles, capturedNodesCount * this->kernelGroup.size());
+    ASSERT_NE(nullptr, mutableCommandList);
+
+    ze_graph_node_update_launch_kernel_exp_desc_t kernelOutsideGroupDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_LAUNCH_KERNEL_EXP_DESC};
+    kernelOutsideGroupDesc.hKernel = reinterpret_cast<ze_kernel_handle_t>(0x1234);
+    kernelOutsideGroupDesc.groupCount = {1U, 1U, 1U};
+    kernelOutsideGroupDesc.groupSize = {1U, 1U, 1U};
+    std::array<const void *, capturedNodesCount> updateDescs = {&kernelOutsideGroupDesc, &kernelOutsideGroupDesc};
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_KERNEL_HANDLE, L0::zeExecutableGraphNodesUpdateExp(execGraph.toHandle(), capturedNodesCount, nodeHandles.data(), updateDescs.data(), nullptr));
+
+    for (const auto nodeHandle : nodeHandles) {
+        const auto commandId = this->getNodeCommand(execGraph, nodeHandle).commandId;
+        EXPECT_EQ(this->getKernelEntryClone(nodeHandle, MockGraphNode::appendedKernelEntryIndex), mutableCommandList->getCurrentGroupKernel(commandId));
+    }
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeKernelGroupTest, givenExecutableGraphNodesSwitchedToOtherGroupKernelWhenUpdatingWithKernelArgumentTooSmallForThatKernelThenInvalidArgumentIsReturnedAndNoDescriptorIsApplied) {
+    this->resizeKernelArg(1U);
+    this->prepareKernelArg(0U, L0::MCL::VariableType::value, kernelAllMask);
+    auto &switchedKernelArgument = this->mockKernelImmData2->kernelDescriptor->payloadMappings.explicitArgs[0];
+    switchedKernelArgument.getTraits().argByValSize = sizeof(uint64_t);
+    auto &switchedKernelArgumentElements = switchedKernelArgument.as<NEO::ArgDescValue>().elements;
+    const auto secondElementOffset = static_cast<CrossThreadDataOffset>(switchedKernelArgumentElements[0].offset + sizeof(uint32_t));
+    switchedKernelArgumentElements.push_back({.offset = secondElementOffset, .size = sizeof(uint32_t), .sourceOffset = sizeof(uint32_t)});
+    std::array<void *, 1> capturedKernelArguments = {&this->capturedValue};
+
+    L0::Graph srcGraph(this->context, true, true);
+    auto nodeHandles = this->captureKernelGroupNodes(srcGraph, capturedKernelArguments.data());
+    ASSERT_NE(nullptr, nodeHandles[argumentsAppendIndex]);
+    ASSERT_NE(nullptr, nodeHandles[parametersAppendIndex]);
+
+    MockExecutableGraph execGraph;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, execGraph.instantiateFrom(srcGraph));
+    const auto mutableCommandList = this->getSharedMutableCommandList<FamilyType::gfxCoreFamily>(execGraph, nodeHandles, capturedNodesCount * this->kernelGroup.size());
+    ASSERT_NE(nullptr, mutableCommandList);
+
+    const uint64_t switchedKernelValue = 7U;
+    const void *switchedKernelValuePtr = &switchedKernelValue;
+    const size_t switchedKernelValueSize = sizeof(switchedKernelValue);
+    ze_graph_node_update_launch_kernel_exp_desc_t launchKernelDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_LAUNCH_KERNEL_EXP_DESC};
+    launchKernelDesc.hKernel = this->kernel2Handle;
+    launchKernelDesc.groupCount = {1U, 1U, 1U};
+    launchKernelDesc.groupSize = {1U, 1U, 1U};
+    launchKernelDesc.pArgSizes = &switchedKernelValueSize;
+    launchKernelDesc.pArgValues = &switchedKernelValuePtr;
+    std::array<const void *, capturedNodesCount> switchDescs = {&launchKernelDesc, &launchKernelDesc};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeExecutableGraphNodesUpdateExp(execGraph.toHandle(), capturedNodesCount, nodeHandles.data(), switchDescs.data(), nullptr));
+
+    const uint32_t tooSmallValue = 8U;
+    ze_graph_node_update_kernel_argument_exp_desc_t tooSmallArgumentDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_KERNEL_ARGUMENT_EXP_DESC};
+    tooSmallArgumentDesc.argIndex = 0U;
+    tooSmallArgumentDesc.argSize = sizeof(tooSmallValue);
+    tooSmallArgumentDesc.pArgValue = &tooSmallValue;
+    ze_graph_node_update_group_count_exp_desc_t groupCountDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_GROUP_COUNT_EXP_DESC};
+    groupCountDesc.groupCount = {2U, 1U, 1U};
+    groupCountDesc.pNext = &tooSmallArgumentDesc;
+    std::array<const void *, capturedNodesCount> tooSmallDescs = {&groupCountDesc, &groupCountDesc};
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, L0::zeExecutableGraphNodesUpdateExp(execGraph.toHandle(), capturedNodesCount, nodeHandles.data(), tooSmallDescs.data(), nullptr));
+
+    for (const auto nodeHandle : nodeHandles) {
+        const auto kernelVariables = this->getKernelVariables(*mutableCommandList, this->getNodeCommand(execGraph, nodeHandle).commandId);
+        ASSERT_NE(nullptr, kernelVariables);
+        ASSERT_NE(nullptr, kernelVariables->groupCount);
+        const auto &groupCount = kernelVariables->groupCount->getDesc().kernelDispatch.groupCount;
+        EXPECT_EQ(1U, groupCount[0]);
+        EXPECT_EQ(1U, groupCount[1]);
+        EXPECT_EQ(1U, groupCount[2]);
     }
 }
 

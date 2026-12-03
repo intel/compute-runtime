@@ -587,10 +587,6 @@ ze_result_t MutableCommandListImp::updateMutableCommandForGraphNode(uint64_t com
 }
 
 auto MutableCommandListImp::applyLaunchKernelGraphNodeUpdate(uint64_t commandId, MutableFlags flags, const ze_graph_node_update_launch_kernel_exp_desc_t &updateDesc) -> ze_result_t {
-    if (kernelInstructionMutationEnabled(flags) && (nullptr != updateDesc.hKernel)) {
-        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
-    }
-
     if (0u != (flags & MutableFlag::kernelArgument)) {
         const auto &kernelArguments = getVariableDescriptorContainer(this->kernelMutations[(commandId - 1)])->kernelArguments;
         if ((false == kernelArguments.empty()) && ((nullptr == updateDesc.pArgSizes) || (nullptr == updateDesc.pArgValues))) {

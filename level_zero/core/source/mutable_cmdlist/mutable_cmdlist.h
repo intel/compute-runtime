@@ -218,6 +218,7 @@ struct MutableCommandList {
     virtual auto applyGraphNodeMutation(const GroupCountMutationDescriptor &mutation) -> ze_result_t = 0;
     virtual auto applyGraphNodeMutation(const GroupSizeMutationDescriptor &mutation) -> ze_result_t = 0;
     virtual auto applyGraphNodeMutation(const GlobalOffsetMutationDescriptor &mutation) -> ze_result_t = 0;
+    virtual auto getCurrentGroupKernel(uint64_t commandId) const -> Kernel * = 0;
 
     virtual void removeFromResidencyContainer(NEO::GraphicsAllocation *allocation, CommandList *copyOffloadSubCmdList) = 0;
     virtual void addToResidencyContainer(NEO::GraphicsAllocation *allocation, CommandList *copyOffloadSubCmdList) = 0;

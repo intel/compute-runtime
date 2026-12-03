@@ -4298,7 +4298,9 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenArgumentValueTooSmallForSecondNodeWhe
     setUint32ValueArguments(secondKernel, 1U);
     auto &secondKernelArgument = secondKernel.descriptor.payloadMappings.explicitArgs[0];
     secondKernelArgument.getTraits().argByValSize = sizeof(uint64_t);
-    secondKernelArgument.as<NEO::ArgDescValue>().elements.push_back({.size = sizeof(uint32_t), .sourceOffset = sizeof(uint32_t)});
+    auto &secondKernelArgumentElements = secondKernelArgument.as<NEO::ArgDescValue>().elements;
+    const auto secondElementOffset = static_cast<NEO::CrossThreadDataOffset>(secondKernelArgumentElements[0].offset + sizeof(uint32_t));
+    secondKernelArgumentElements.push_back({.offset = secondElementOffset, .size = sizeof(uint32_t), .sourceOffset = sizeof(uint32_t)});
 
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;

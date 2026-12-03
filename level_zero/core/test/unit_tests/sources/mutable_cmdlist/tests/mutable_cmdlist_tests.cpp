@@ -525,29 +525,6 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
 
 HWCMDTEST_F(IGFX_XE_HP_CORE,
             MutableCommandListTest,
-            givenGraphNodeCommandWhenUpdatingWithKernelInstructionFlagAndLaunchKernelDescriptorWithKernelThenUnsupportedFeatureIsReturned) {
-    auto result = mutableCommandList->getNextCommandIdForGraphNode(0u, 0, nullptr, &commandId);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
-
-    result = mutableCommandList->appendLaunchKernel(kernel->toHandle(), this->testGroupCount, nullptr, 0, nullptr, this->testLaunchParams);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
-    result = mutableCommandList->close();
-    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
-
-    ze_graph_node_update_launch_kernel_exp_desc_t launchKernelDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_LAUNCH_KERNEL_EXP_DESC};
-    launchKernelDesc.hKernel = kernel->toHandle();
-    launchKernelDesc.groupCount = {8, 2, 2};
-
-    result = mutableCommandList->updateMutableCommandForGraphNode(commandId, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_INSTRUCTION | ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT, &launchKernelDesc);
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
-
-    launchKernelDesc.hKernel = nullptr;
-    result = mutableCommandList->updateMutableCommandForGraphNode(commandId, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_INSTRUCTION | ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT, &launchKernelDesc);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
-}
-
-HWCMDTEST_F(IGFX_XE_HP_CORE,
-            MutableCommandListTest,
             givenGraphNodeCommandWithBufferArgumentWhenUpdatingWithLaunchKernelDescriptorWithInvalidArgumentSizeThenInvalidArgumentIsReturned) {
     auto result = mutableCommandList->getNextCommandIdForGraphNode(ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT, 0, nullptr, &commandId);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);

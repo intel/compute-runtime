@@ -366,7 +366,7 @@ struct GraphNode : _ze_graph_node_handle_t {
 
     auto findKernelEntryIndex(ze_kernel_handle_t userKernel) const -> std::optional<uint32_t>;
 
-    auto getKernelEntryKernel(uint32_t entryIndex) const -> const KernelImp * {
+    auto getKernelEntryKernel(uint32_t entryIndex) const -> KernelImp * {
         return this->getKernelEntry(entryIndex).kernel;
     }
 

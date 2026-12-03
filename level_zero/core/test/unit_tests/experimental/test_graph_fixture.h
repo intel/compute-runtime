@@ -33,10 +33,13 @@ struct GraphFixture : public DeviceFixture {
         kernel.passedArgumentValues.resize(numArguments);
         auto &explicitArgs = kernel.descriptor.payloadMappings.explicitArgs;
         explicitArgs.resize(numArguments);
+        constexpr auto valueArgumentSlotSize = static_cast<NEO::CrossThreadDataOffset>(sizeof(uint64_t));
+        NEO::CrossThreadDataOffset argumentOffset = 0U;
         for (auto &explicitArg : explicitArgs) {
             explicitArg = NEO::ArgDescriptor{NEO::ArgDescriptor::argTValue};
             explicitArg.getTraits().argByValSize = sizeof(uint32_t);
-            explicitArg.as<NEO::ArgDescValue>().elements.push_back({.size = sizeof(uint32_t), .sourceOffset = 0U});
+            explicitArg.as<NEO::ArgDescValue>().elements.push_back({.offset = argumentOffset, .size = sizeof(uint32_t), .sourceOffset = 0U});
+            argumentOffset += valueArgumentSlotSize;
         }
     }
 

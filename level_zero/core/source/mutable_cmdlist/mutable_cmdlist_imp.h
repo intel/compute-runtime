@@ -138,6 +138,11 @@ struct MutableCommandListImp : public MutableCommandList {
     auto applyGraphNodeMutation(const GlobalOffsetMutationDescriptor &mutation) -> ze_result_t override {
         return this->applyMutation(mutation);
     }
+    auto getCurrentGroupKernel(uint64_t commandId) const -> Kernel * override {
+        const auto kernelGroup = this->kernelMutations[(commandId - 1)].kernelGroup;
+        UNRECOVERABLE_IF(nullptr == kernelGroup);
+        return kernelGroup->getCurrentMutableKernel()->getKernel();
+    }
 
     void removeFromResidencyContainer(NEO::GraphicsAllocation *allocation, CommandList *copyOffloadSubCmdList) override {
         if (allocation == nullptr) {

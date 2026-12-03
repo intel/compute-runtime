@@ -136,6 +136,10 @@ struct CommandIdRecordingCommandList : Mock<CommandList> {
             return updateMutableCommandForGraphNodeResult;
         }
 
+        ze_result_t updateMutableCommandKernels(uint32_t numKernels, uint64_t *pCommandId, ze_kernel_handle_t *phKernels) override {
+            return this->updateMutableCommandKernelsResult;
+        }
+
         auto applyGraphNodeMutation(const MCL::KernelArgumentMutationDescriptor &mutation) -> ze_result_t override {
             recordedKernelArgumentMutations.push_back(mutation);
             return applyGraphNodeMutationResult;
@@ -156,12 +160,18 @@ struct CommandIdRecordingCommandList : Mock<CommandList> {
             return applyGraphNodeMutationResult;
         }
 
+        auto getCurrentGroupKernel(uint64_t commandId) const -> Kernel * override {
+            return this->currentGroupKernel;
+        }
+
+        Kernel *currentGroupKernel = nullptr;
         uint64_t getNextCommandIdCalled = 0;
         std::vector<ze_mutable_graph_node_exp_flags_t> recordedFlags;
         std::vector<std::vector<ze_kernel_handle_t>> recordedKernelGroups;
         ze_result_t getNextCommandIdResult = ZE_RESULT_SUCCESS;
         std::vector<GraphNodeUpdate> recordedGraphNodeUpdates;
         ze_result_t updateMutableCommandForGraphNodeResult = ZE_RESULT_SUCCESS;
+        ze_result_t updateMutableCommandKernelsResult = ZE_RESULT_SUCCESS;
         std::vector<MCL::KernelArgumentMutationDescriptor> recordedKernelArgumentMutations;
         std::vector<MCL::GroupCountMutationDescriptor> recordedGroupCountMutations;
         std::vector<MCL::GroupSizeMutationDescriptor> recordedGroupSizeMutations;
