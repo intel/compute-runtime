@@ -58,22 +58,31 @@ std::optional<KMTQUERYADAPTERINFOTYPE> failingEnumeratedAdapterQueryType;
 LUID mockOtherDriverStoreAdapterLuid = {};
 
 NTSTATUS __stdcall mockD3DKMTEscape(IN CONST D3DKMT_ESCAPE *pData) {
-    auto partitionEscape = static_cast<NEO::GfxSynchPartitionInfoEscapeHeader *>(pData->pPrivateDriverData);
-    if (partitionEscape->base.EscapeCode == NEO::GfxSynchPartitionInfoEscapeHeader::gmmEscapeCode) {
+    switch (static_cast<const GFX_ESCAPE_HEADER_T *>(pData->pPrivateDriverData)->EscapeCode) {
+    case NEO::GfxSynchPartitionInfoEscapeHeader::gmmEscapeCode: {
+        auto partitionEscape = static_cast<NEO::GfxSynchPartitionInfoEscapeHeader *>(pData->pPrivateDriverData);
         if (partitionEscape->action == NEO::GfxSynchPartitionInfoEscapeHeader::actionGet) {
             memcpy_s(partitionEscape + 1, pData->PrivateDriverDataSize - sizeof(NEO::GfxSynchPartitionInfoEscapeHeader), &gAdapterInfo.GfxPartition, sizeof(gAdapterInfo.GfxPartition));
         }
         return STATUS_SUCCESS;
     }
-    static int perfTicks = 0;
-    ++perfTicks;
-    auto &getGpuCpuOut = reinterpret_cast<NEO::TimeStampDataHeader *>(pData->pPrivateDriverData)->data.out;
-    getGpuCpuOut.gpuPerfTicks = ++perfTicks;
-    getGpuCpuOut.cpuPerfTicks = perfTicks;
-    getGpuCpuOut.gpuPerfFreq = 1;
-    getGpuCpuOut.cpuPerfFreq = 1;
-
-    return STATUS_SUCCESS;
+    case GFX_ESCAPE_IGPA_INSTRUMENTATION_CONTROL: {
+        auto timestampEscape = static_cast<NEO::TimeStampDataHeader *>(pData->pPrivateDriverData);
+        if (timestampEscape->data.in.function != NEO::GetGpuCpuTimestampsIn{}.function) {
+            return STATUS_INVALID_PARAMETER;
+        }
+        static int perfTicks = 0;
+        ++perfTicks;
+        auto &getGpuCpuOut = timestampEscape->data.out;
+        getGpuCpuOut.gpuPerfTicks = ++perfTicks;
+        getGpuCpuOut.cpuPerfTicks = perfTicks;
+        getGpuCpuOut.gpuPerfFreq = 1;
+        getGpuCpuOut.cpuPerfFreq = 1;
+        return STATUS_SUCCESS;
+    }
+    default:
+        return STATUS_INVALID_PARAMETER;
+    }
 }
 
 UINT64 pagingFence = 0;
