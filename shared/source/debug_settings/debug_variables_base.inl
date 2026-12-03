@@ -381,6 +381,7 @@ DECLARE_DEBUG_VARIABLE(int32_t, OverrideDynamicPrefSlmIncrease, -1, "-1: default
 DECLARE_DEBUG_VARIABLE(int32_t, OverrideDispatchAllModValue, -1, "-1: default. >=0: override CW2->DispatchAllModValue to given value")
 DECLARE_DEBUG_VARIABLE(int32_t, PcQueueDrainMode, -1, "Control QueueDrainMode in PipeControl. -1: default (controlled by driver), >=0: override to given value")
 DECLARE_DEBUG_VARIABLE(int32_t, DrainAllQueuesOnCacheInvalidation, -1, "Set QueueDrainMode to drain all queues in barriers that invalidate caches. -1: default, 0: disabled, 1: enabled")
+DECLARE_DEBUG_VARIABLE(int32_t, DrainAllQueuesOnTlbInvalidation, -1, "Set QueueDrainMode to drain all queues in barriers that invalidate the TLB. -1: default (drain only the current queue), 1: drain all queues")
 DECLARE_DEBUG_VARIABLE(int32_t, ForceL1P5CacheForRenderSurface, -1, "-1: default, 0: disable, 1: enable")
 DECLARE_DEBUG_VARIABLE(int32_t, SkipImplicitInOrderDependencies, -1, "-1: default, 0: disable, 1: enable - skip all implicit in-order semaphores for L0 command lists")
 DECLARE_DEBUG_VARIABLE(int32_t, EnableOverrideToPat19ForSystemMemory, -1, "-1: release default, 0: disable PAT19 override, 1: force PAT19 for coherent system memory binds")

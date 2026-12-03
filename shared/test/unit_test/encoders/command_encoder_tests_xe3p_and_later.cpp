@@ -1183,7 +1183,6 @@ HWTEST2_F(MemorySynchronizationCommandsTestXe3pAndLater, givenDrainAllQueuesEnab
         &PipeControlArgs::stateCacheInvalidationEnable,
         &PipeControlArgs::textureCacheInvalidationEnable,
         &PipeControlArgs::constantCacheInvalidationEnable,
-        &PipeControlArgs::tlbInvalidation,
     };
 
     for (auto flag : invalidationFlags) {
@@ -1235,7 +1234,7 @@ HWTEST2_F(MemorySynchronizationCommandsTestXe3pAndLater, givenDrainAllQueuesOnCa
     debugManager.flags.DrainAllQueuesOnCacheInvalidation.set(0);
 
     PipeControlArgs args{};
-    args.tlbInvalidation = true;
+    args.stateCacheInvalidationEnable = true;
     MemorySynchronizationCommands<FamilyType>::addSingleBarrier(linearStream, args);
     EXPECT_EQ(QueueDrainMode::drainOnlyCurrentQueue, pc->getQueueDrainMode());
     linearStream.replaceBuffer(buffer, sizeof(buffer));
@@ -1264,7 +1263,7 @@ HWTEST2_F(MemorySynchronizationCommandsTestXe3pAndLater, givenDrainAllQueuesOnCa
     debugManager.flags.DrainAllQueuesOnCacheInvalidation.set(1);
 
     PipeControlArgs args{};
-    args.tlbInvalidation = true;
+    args.stateCacheInvalidationEnable = true;
     MemorySynchronizationCommands<FamilyType>::addSingleBarrier(linearStream, args);
     EXPECT_EQ(QueueDrainMode::drainAllQueues, pc->getQueueDrainMode());
     linearStream.replaceBuffer(buffer, sizeof(buffer));
@@ -1285,6 +1284,25 @@ HWTEST2_F(MemorySynchronizationCommandsTestXe3pAndLater, givenNonTriggeringCache
     args.vfCacheInvalidationEnable = true;
     MemorySynchronizationCommands<FamilyType>::addSingleBarrier(linearStream, args);
     EXPECT_EQ(QueueDrainMode::drainOnlyCurrentQueue, pc->getQueueDrainMode());
+}
+
+HWTEST2_F(MemorySynchronizationCommandsTestXe3pAndLater, givenTlbInvalidationWhenSingleBarrierIsProgrammedThenOnlyCurrentQueueIsDrainedByDefaultAndAllQueuesAreDrainedWithDebugKey, IsAtLeastXe3pCore) {
+    using PIPE_CONTROL = typename FamilyType::PIPE_CONTROL;
+    uint32_t buffer[2 * sizeof(PIPE_CONTROL)] = {};
+    LinearStream linearStream(buffer, sizeof(buffer));
+    auto pc = reinterpret_cast<PIPE_CONTROL *>(buffer);
+
+    PipeControlArgs args{};
+    args.tlbInvalidation = true;
+    MemorySynchronizationCommands<FamilyType>::addSingleBarrier(linearStream, args);
+    EXPECT_EQ(QueueDrainMode::drainOnlyCurrentQueue, pc->getQueueDrainMode());
+    linearStream.replaceBuffer(buffer, sizeof(buffer));
+
+    DebugManagerStateRestore restore;
+    debugManager.flags.DrainAllQueuesOnTlbInvalidation.set(1);
+
+    MemorySynchronizationCommands<FamilyType>::addSingleBarrier(linearStream, args);
+    EXPECT_EQ(QueueDrainMode::drainAllQueues, pc->getQueueDrainMode());
 }
 
 HWTEST2_F(MemorySynchronizationCommandsTestXe3pAndLater, givenStateCacheFlushWhenProgrammedThenAllQueuesAreDrainedByDefaultAndDebugKeysControlDrainScope, IsAtLeastXe3pCore) {

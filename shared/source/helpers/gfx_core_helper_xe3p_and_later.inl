@@ -336,7 +336,7 @@ void MemorySynchronizationCommands<Family>::setPipeControlExtraProperties(Family
                                               FlushCachesBitmask::tlb;
     auto isCacheInvalidated = args.instructionCacheInvalidateEnable || args.stateCacheInvalidationEnable ||
                               args.textureCacheInvalidationEnable || args.constantCacheInvalidationEnable ||
-                              args.tlbInvalidation ||
+                              (args.tlbInvalidation && debugManager.flags.DrainAllQueuesOnTlbInvalidation.get() == 1) ||
                               (flushCachesMask & cacheInvalidationMask) != 0;
     if (debugManager.flags.DrainAllQueuesOnCacheInvalidation.get() == 0) {
         isCacheInvalidated = false;
