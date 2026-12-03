@@ -12,6 +12,8 @@
 #include "shared/source/helpers/basic_math.h"
 #include "shared/source/helpers/gfx_core_helper.h"
 
+#include "legacy_product_abbreviations.h"
+
 #include <algorithm>
 
 namespace NEO {
@@ -39,18 +41,32 @@ void (*hardwareInfoBaseSetup[NEO::maxProductEnumValue])(HardwareInfo *, bool) = 
     0x0,
 };
 
+std::string_view resolveLegacyProductAbbreviation(std::string_view abbreviation, std::span<const std::pair<std::string_view, std::string_view>> legacyAbbreviations) {
+    for (const auto &[legacyName, currentName] : legacyAbbreviations) {
+        if (abbreviation == legacyName) {
+            return currentName;
+        }
+    }
+    return abbreviation;
+}
+
+std::string_view resolveLegacyProductAbbreviation(std::string_view abbreviation) {
+    return resolveLegacyProductAbbreviation(abbreviation, legacyProductAbbreviations);
+}
+
 bool getHwInfoForPlatformString(std::string &platform, const HardwareInfo *&hwInfoIn) {
     std::transform(platform.begin(), platform.end(), platform.begin(), ::tolower);
 
     if (platform == "unk") {
         return true;
     }
+    auto abbreviation = resolveLegacyProductAbbreviation(platform);
     bool ret = false;
     for (int j = 0; j < NEO::maxProductEnumValue; j++) {
         if (hardwarePrefix[j] == nullptr) {
             continue;
         }
-        if (hardwarePrefix[j] == platform) {
+        if (hardwarePrefix[j] == abbreviation) {
             hwInfoIn = hardwareInfoTable[j];
             ret = true;
             break;

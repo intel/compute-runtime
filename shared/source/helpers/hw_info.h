@@ -15,6 +15,11 @@
 #include "neo_igfxfmid.h"
 #include "sku_info.h"
 
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+
 namespace NEO {
 
 enum PreemptionMode : uint32_t;
@@ -85,6 +90,8 @@ struct EnableGfxFamilyHw {
 };
 
 bool getHwInfoForPlatformString(std::string &platform, const HardwareInfo *&hwInfoIn);
+std::string_view resolveLegacyProductAbbreviation(std::string_view abbreviation);
+std::string_view resolveLegacyProductAbbreviation(std::string_view abbreviation, std::span<const std::pair<std::string_view, std::string_view>> legacyAbbreviations);
 void setHwInfoValuesFromConfig(const uint64_t hwInfoConfig, HardwareInfo &hwInfoIn);
 bool parseHwInfoConfigString(const std::string &hwInfoConfigStr, uint64_t &hwInfoConfig);
 aub_stream::EngineType getChosenEngineType(const HardwareInfo &hwInfo);

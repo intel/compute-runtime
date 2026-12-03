@@ -1071,8 +1071,9 @@ const HardwareInfo *getHwInfoForDeprecatedAcronym(const std::string &deviceName)
     std::vector<PRODUCT_FAMILY> allSupportedProduct{ALL_SUPPORTED_PRODUCT_FAMILIES};
     auto deviceNameLowered = deviceName;
     std::transform(deviceNameLowered.begin(), deviceNameLowered.end(), deviceNameLowered.begin(), ::tolower);
+    auto abbreviation = resolveLegacyProductAbbreviation(deviceNameLowered);
     for (const auto &product : allSupportedProduct) {
-        if (0 == strcmp(deviceNameLowered.c_str(), hardwarePrefix[product])) {
+        if (abbreviation == hardwarePrefix[product]) {
             return hardwareInfoTable[product];
         }
     }

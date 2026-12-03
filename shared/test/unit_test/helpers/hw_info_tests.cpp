@@ -71,6 +71,21 @@ TEST(HwInfoTest, whenGettingHwInfoForUnknownPlatformStringThenFailureIsReturned)
     EXPECT_FALSE(getHwInfoForPlatformString(invalidPlatformString, pHwInfo));
 }
 
+TEST(HwInfoTest, givenLegacyAbbreviationsWhenResolvingProductAbbreviationThenOnlyLegacyAbbreviationIsTranslated) {
+    constexpr std::array<std::pair<std::string_view, std::string_view>, 1> legacyAbbreviations{{{"oldname", "newname"}}};
+    EXPECT_EQ(std::string_view{"newname"}, resolveLegacyProductAbbreviation("oldname", legacyAbbreviations));
+    EXPECT_EQ(std::string_view{"newname"}, resolveLegacyProductAbbreviation("newname", legacyAbbreviations));
+    EXPECT_EQ(std::string_view{"other"}, resolveLegacyProductAbbreviation("other", legacyAbbreviations));
+}
+
+TEST(HwInfoTest, whenResolvingProductAbbreviationThenNoAbbreviationIsTranslated) {
+    for (int productId = 0; productId < NEO::maxProductEnumValue; productId++) {
+        if (hardwarePrefix[productId] != nullptr) {
+            EXPECT_EQ(std::string_view{hardwarePrefix[productId]}, resolveLegacyProductAbbreviation(hardwarePrefix[productId]));
+        }
+    }
+}
+
 TEST(HwInfoTest, whenApplyDebugOverrideCalledThenDebugVariablesAreApplied) {
     DebugManagerStateRestore debugRestorer;
     debugManager.flags.OverrideNumThreadsPerEu.set(123);

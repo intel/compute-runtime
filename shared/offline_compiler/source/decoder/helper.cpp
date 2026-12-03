@@ -73,9 +73,10 @@ void readFileToVectorOfStrings(std::vector<std::string> &lines, const std::strin
 }
 
 PRODUCT_FAMILY getProductFamilyFromDeviceName(const std::string &deviceName) {
+    auto abbreviation = NEO::resolveLegacyProductAbbreviation(deviceName);
     for (unsigned int productId = 0; productId < NEO::maxProductEnumValue; ++productId) {
         if (NEO::hardwarePrefix[productId] != nullptr &&
-            deviceName == NEO::hardwarePrefix[productId]) {
+            abbreviation == NEO::hardwarePrefix[productId]) {
             return static_cast<PRODUCT_FAMILY>(productId);
         }
     }
