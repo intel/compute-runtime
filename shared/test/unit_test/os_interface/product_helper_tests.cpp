@@ -376,6 +376,10 @@ HWTEST_F(ProductHelperTest, givenVariousDebugKeyValuesWhenGettingLocalMemoryAcce
     EXPECT_EQ(LocalMemoryAccessMode::cpuAccessDisallowed, productHelper->getLocalMemoryAccessMode(pInHwInfo));
 }
 
+HWTEST2_F(ProductHelperTest, givenProductHelperWhenGetDeviceMemoryMaxBusWidthInBitsIsCalledThenZeroIsReturned, IsNotBMG) {
+    EXPECT_EQ(0u, productHelper->getDeviceMemoryMaxBusWidthInBits(pInHwInfo));
+}
+
 HWTEST2_F(ProductHelperTest, givenProductHelperWhenIsSkippingStatefulInformationRequiredThenFalseIsReturned, IsNotPVC) {
 
     KernelDescriptor kernelDescriptor{};

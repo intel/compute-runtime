@@ -2500,6 +2500,26 @@ TEST_F(DeviceGetMemoryTests, whenCallingGetMemoryPropertiesWithNonNullPtrThenPro
     EXPECT_EQ(0u, memProperties.flags);
 }
 
+HWTEST2_PRODUCT_F(DeviceGetMemoryTests, givenProductHelperReturnsMemoryBusWidthWhenCallingGetMemoryPropertiesThenThisBusWidthIsReturned, MatchAny) {
+    NEO::RAIIProductHelperFactory<MockProductHelperHw<productFamily>> raii(*this->neoDevice->getExecutionEnvironment()->rootDeviceEnvironments[this->neoDevice->getRootDeviceIndex()]);
+    raii.mockProductHelper->returnedDeviceMemoryMaxBusWidthInBits = 192u;
+
+    uint32_t count = 1;
+    ze_device_memory_properties_t memProperties = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, device->getMemoryProperties(&count, &memProperties));
+    EXPECT_EQ(192u, memProperties.maxBusWidth);
+}
+
+HWTEST2_PRODUCT_F(DeviceGetMemoryTests, givenProductHelperDoesNotReturnMemoryBusWidthWhenCallingGetMemoryPropertiesThenAddressBitsAreReturned, MatchAny) {
+    NEO::RAIIProductHelperFactory<MockProductHelperHw<productFamily>> raii(*this->neoDevice->getExecutionEnvironment()->rootDeviceEnvironments[this->neoDevice->getRootDeviceIndex()]);
+    raii.mockProductHelper->returnedDeviceMemoryMaxBusWidthInBits = 0u;
+
+    uint32_t count = 1;
+    ze_device_memory_properties_t memProperties = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, device->getMemoryProperties(&count, &memProperties));
+    EXPECT_EQ(this->neoDevice->getDeviceInfo().addressBits, memProperties.maxBusWidth);
+}
+
 HWTEST2_PRODUCT_F(DeviceGetMemoryTests, whenCallingGetMemoryPropertiesForMemoryExtPropertiesThenPropertiesAreReturned, MatchAny) {
     const std::array<ze_device_memory_ext_type_t, 11> sysInfoMemType = {
         ZE_DEVICE_MEMORY_EXT_TYPE_LPDDR4,

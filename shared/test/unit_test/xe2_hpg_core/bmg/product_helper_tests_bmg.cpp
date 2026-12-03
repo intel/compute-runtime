@@ -220,3 +220,28 @@ BMGTEST_F(BmgProductHelper, givenProductHelperWhenGetCpuCopyThresholdThenReturnB
 
     EXPECT_EQ(0u, productHelper->getCpuCopyThreshold(TransferType::sharedUsmToSharedUsm));
 }
+
+BMGTEST_F(BmgProductHelper, givenPublicSkuDeviceIdWhenGetDeviceMemoryMaxBusWidthInBitsIsCalledThenReturnSpecValue) {
+    pInHwInfo.platform.usDeviceID = 0xE209;
+    EXPECT_EQ(192u, productHelper->getDeviceMemoryMaxBusWidthInBits(pInHwInfo));
+
+    pInHwInfo.platform.usDeviceID = 0xE20B;
+    EXPECT_EQ(192u, productHelper->getDeviceMemoryMaxBusWidthInBits(pInHwInfo));
+
+    pInHwInfo.platform.usDeviceID = 0xE20C;
+    EXPECT_EQ(160u, productHelper->getDeviceMemoryMaxBusWidthInBits(pInHwInfo));
+
+    pInHwInfo.platform.usDeviceID = 0xE211;
+    EXPECT_EQ(192u, productHelper->getDeviceMemoryMaxBusWidthInBits(pInHwInfo));
+
+    pInHwInfo.platform.usDeviceID = 0xE212;
+    EXPECT_EQ(128u, productHelper->getDeviceMemoryMaxBusWidthInBits(pInHwInfo));
+
+    pInHwInfo.platform.usDeviceID = 0xE223;
+    EXPECT_EQ(256u, productHelper->getDeviceMemoryMaxBusWidthInBits(pInHwInfo));
+}
+
+BMGTEST_F(BmgProductHelper, givenUnknownDeviceIdWhenGetDeviceMemoryMaxBusWidthInBitsIsCalledThenReturnZero) {
+    pInHwInfo.platform.usDeviceID = 0u;
+    EXPECT_EQ(0u, productHelper->getDeviceMemoryMaxBusWidthInBits(pInHwInfo));
+}

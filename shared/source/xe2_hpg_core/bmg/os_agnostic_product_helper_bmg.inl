@@ -13,6 +13,9 @@
 
 #include "aubstream/product_family.h"
 
+#include <algorithm>
+#include <array>
+
 namespace NEO {
 
 template <>
@@ -92,4 +95,41 @@ size_t ProductHelperHw<gfxProduct>::getCpuCopyThreshold(TransferType transferTyp
     return threshold;
 }
 
+namespace {
+struct BmgPublicSkuMemoryConfig {
+    uint32_t memoryClockRateInMhz = 0u;
+    uint32_t memoryBusWidthInBits = 0u;
+};
+
+BmgPublicSkuMemoryConfig getBmgPublicSkuMemoryConfig(unsigned short deviceId) {
+    static constexpr std::array<unsigned short, 2> arcB580DeviceIds = {0xE209, 0xE20B};
+    static constexpr std::array<unsigned short, 1> arcB570DeviceIds = {0xE20C};
+    static constexpr std::array<unsigned short, 1> arcProB60DeviceIds = {0xE211};
+    static constexpr std::array<unsigned short, 1> arcProB50DeviceIds = {0xE212};
+    static constexpr std::array<unsigned short, 1> arcProB70DeviceIds = {0xE223};
+
+    auto matches = [deviceId](const auto &deviceIds) {
+        return std::find(deviceIds.begin(), deviceIds.end(), deviceId) != deviceIds.end();
+    };
+
+    if (matches(arcB580DeviceIds) || matches(arcProB60DeviceIds)) {
+        return {19000u, 192u};
+    }
+    if (matches(arcB570DeviceIds)) {
+        return {19000u, 160u};
+    }
+    if (matches(arcProB50DeviceIds)) {
+        return {14000u, 128u};
+    }
+    if (matches(arcProB70DeviceIds)) {
+        return {19000u, 256u};
+    }
+    return {};
+}
+} // namespace
+
+template <>
+uint32_t ProductHelperHw<gfxProduct>::getDeviceMemoryMaxBusWidthInBits(const HardwareInfo &hwInfo) const {
+    return getBmgPublicSkuMemoryConfig(hwInfo.platform.usDeviceID).memoryBusWidthInBits;
+}
 } // namespace NEO

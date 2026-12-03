@@ -22,6 +22,9 @@ struct MockProductHelperHw : NEO::ProductHelperHw<productFamily> {
     uint32_t getSteppingFromHwRevId(const HardwareInfo &hwInfo) const override;
     int configureHardwareCustom(HardwareInfo *hwInfo, OSInterface *osIface) const override;
     uint32_t getDeviceMemoryMaxClkRate(const HardwareInfo &hwInfo, const OSInterface *osIface, uint32_t subDeviceIndex) const override;
+    uint32_t getDeviceMemoryMaxBusWidthInBits(const HardwareInfo &hwInfo) const override {
+        return returnedDeviceMemoryMaxBusWidthInBits;
+    }
     uint32_t getL1CachePolicy(bool isDebuggerActive) const override;
     bool isUnlockingLockedPtrNecessary(const HardwareInfo &hwInfo) const override;
     const SupportedNumGrfs getSupportedNumGrfs(const ReleaseHelper &releaseHelper) const override;
@@ -41,6 +44,7 @@ struct MockProductHelperHw : NEO::ProductHelperHw<productFamily> {
     bool enableAdditionalBlitProperties = false;
     bool isIpSamplingSupportedValue = true;
     uint32_t returnedStepping = 0;
+    uint32_t returnedDeviceMemoryMaxBusWidthInBits = 0;
     uint32_t returnedL1CachePolicy = 0;
     uint32_t returnedL1CachePolicyIfDebugger = 0;
     uint32_t returnedExtraKernelCapabilities = 0;
