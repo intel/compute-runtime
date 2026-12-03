@@ -33,6 +33,7 @@ struct WhiteBox<::L0::Event> : public ::L0::Event {
     using BaseClass::inOrderExecHelper;
     using BaseClass::isFromIpcPool;
     using BaseClass::maxPacketCount;
+    using BaseClass::signalCompletesPriorWork;
     using BaseClass::signalerPreviousContexts;
     using BaseClass::signalScope;
     using BaseClass::totalEventSize;

@@ -600,6 +600,8 @@ void EventImp<TagSizeT>::handleSuccessfulHostSynchronization() {
         TaskCountType cleanupTaskCount = 0;
         if (!this->getCleanupTaskCount(csr, cleanupTaskCount)) {
             cleanupTaskCount = csr->getTagAddress() ? *csr->getTagAddress() : 0;
+        } else if (this->signalCompletesPriorWork) {
+            csr->updateHostObservedCompletedTaskCount(cleanupTaskCount);
         }
         csr->getInternalAllocationStorage()->cleanAllocationList(cleanupTaskCount, NEO::AllocationUsage::TEMPORARY_ALLOCATION);
     }

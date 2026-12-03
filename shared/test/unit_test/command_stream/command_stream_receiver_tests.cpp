@@ -145,6 +145,19 @@ TEST_F(CommandStreamReceiverTest, givenOsAgnosticCsrWhenGettingCompletionValueTh
     EXPECT_EQ(expectedValue, commandStreamReceiver->getCompletionValue(allocation));
 }
 
+TEST_F(CommandStreamReceiverTest, givenHostObservedCompletedTaskCountWhenUpdatingThenOnlyHigherTaskCountIsStored) {
+    EXPECT_EQ(0u, commandStreamReceiver->peekHostObservedCompletedTaskCount());
+
+    commandStreamReceiver->updateHostObservedCompletedTaskCount(5u);
+    EXPECT_EQ(5u, commandStreamReceiver->peekHostObservedCompletedTaskCount());
+
+    commandStreamReceiver->updateHostObservedCompletedTaskCount(3u);
+    EXPECT_EQ(5u, commandStreamReceiver->peekHostObservedCompletedTaskCount());
+
+    commandStreamReceiver->updateHostObservedCompletedTaskCount(7u);
+    EXPECT_EQ(7u, commandStreamReceiver->peekHostObservedCompletedTaskCount());
+}
+
 TEST_F(CommandStreamReceiverTest, givenBaseCommandStreamReceiverWhenQueryingResidencyContainerDuplicateRemovalRequiredThenDefaultsToFalse) {
     EXPECT_FALSE(commandStreamReceiver->isResidencyContainerDuplicateRemovalRequired());
 }

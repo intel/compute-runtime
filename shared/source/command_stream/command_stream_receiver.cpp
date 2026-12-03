@@ -28,6 +28,7 @@
 #include "shared/source/helpers/flat_batch_buffer_helper.h"
 #include "shared/source/helpers/flush_stamp.h"
 #include "shared/source/helpers/gfx_core_helper.h"
+#include "shared/source/helpers/mt_helpers.h"
 #include "shared/source/helpers/pause_on_gpu_properties.h"
 #include "shared/source/helpers/ray_tracing_helper.h"
 #include "shared/source/host_function/host_function_allocator.h"
@@ -1526,6 +1527,10 @@ bool CommandStreamReceiver::isTagReached(volatile TagAddressType *pollAddress, T
         pollAddress = ptrOffset(pollAddress, this->immWritePostSyncWriteOffset);
     }
     return true;
+}
+
+void CommandStreamReceiver::updateHostObservedCompletedTaskCount(TaskCountType completedTaskCount) {
+    MultiThreadHelpers::interlockedMax(this->hostObservedCompletedTaskCount, completedTaskCount);
 }
 
 bool CommandStreamReceiver::testTaskCountReady(volatile TagAddressType *pollAddress, TaskCountType taskCountToWait, bool blockOnMiss) {

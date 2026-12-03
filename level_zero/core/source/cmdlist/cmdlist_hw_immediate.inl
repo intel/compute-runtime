@@ -949,7 +949,7 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendBarrier(ze_even
             const bool redundantBarrier = this->lastBarrierTaskCounts.matches(mainTaskCount, copyOffloadTaskCount);
             const auto copyOffloadTaskCountNotSynchronizedWithMainQueue = redundantBarrier ? 0 : copyOffloadTaskCount;
             auto signalEvent = Event::fromHandle(hSignalEvent);
-            if (signalEvent && (redundantBarrier || !this->dcFlushSupport) && !signalEvent->isEventTimestampFlagSet() &&
+            if (signalEvent && (redundantBarrier || !this->dcFlushSupport || this->getCsr(false)->peekHostObservedCompletedTaskCount() >= mainTaskCount) && !signalEvent->isEventTimestampFlagSet() &&
                 !signalEvent->isSignalWithUserInterrupt() && !signalEvent->isCounterBased() && !Event::isAggregatedEvent(signalEvent) &&
                 (this->lastHostSynchronizeTaskCounts.matches(mainTaskCount, copyOffloadTaskCount) || this->areTaskCountsReady(mainTaskCount, copyOffloadTaskCountNotSynchronizedWithMainQueue))) {
                 return signalEvent->hostSignal(false);
@@ -1990,6 +1990,7 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::flushImmediate(ze_res
             // host synchronization on the event cleans temporary allocations up to this event's
             // own completion, instead of a live (possibly stale) tag read that can under-clean.
             signalEvent->setCleanupTaskCount(queue->getCsr(), queue->getTaskCount());
+            signalEvent->setSignalCompletesPriorWork(this->dcFlushSupport && this->latestFlushIsHostVisible && !signalEvent->isEventTimestampFlagSet() && !isInOrderExecutionEnabled() && !this->isHeaplessModeEnabled());
             signalEvent->setSignalFlushStamp(queue->getFlushStamp());
         }
         if (inputRet == ZE_RESULT_SUCCESS && this->externalDependencyProgrammed) {
@@ -2046,7 +2047,7 @@ template <GFXCORE_FAMILY gfxCoreFamily>
 bool CommandListCoreFamilyImmediate<gfxCoreFamily>::areTaskCountsReady(TaskCountType mainTaskCount, TaskCountType copyOffloadTaskCount) const {
     if (mainTaskCount != 0) {
         auto mainCsr = getCsr(false);
-        if (!mainCsr->testTaskCountReady(mainCsr->getTagAddress(), mainTaskCount)) {
+        if (mainCsr->peekHostObservedCompletedTaskCount() < mainTaskCount && !mainCsr->testTaskCountReady(mainCsr->getTagAddress(), mainTaskCount)) {
             return false;
         }
     }

@@ -271,10 +271,12 @@ struct Event : _ze_event_handle_t {
         flushStamp = this->signalFlushStamp;
         return (csr == this->cleanupCsr) && (flushStamp != 0);
     }
+    void setSignalCompletesPriorWork(bool signalCompletesPriorWork) { this->signalCompletesPriorWork = signalCompletesPriorWork; }
     void clearCleanupTaskCounts() {
         this->cleanupCsr = nullptr;
         this->cleanupTaskCount = 0;
         this->signalFlushStamp = 0;
+        this->signalCompletesPriorWork = false;
     }
     void setCsrForCacheFlush(NEO::CommandStreamReceiver *csr) {
         this->csrForCacheFlush = csr;
@@ -519,6 +521,7 @@ struct Event : _ze_event_handle_t {
     // rather than a live (and possibly stale) tag read. See handleSuccessfulHostSynchronization.
     NEO::CommandStreamReceiver *cleanupCsr = nullptr;
     TaskCountType cleanupTaskCount = 0;
+    bool signalCompletesPriorWork = false;
     NEO::FlushStamp signalFlushStamp = 0;
     NEO::CommandStreamReceiver *csrForCacheFlush = nullptr;
     std::vector<std::pair<NEO::CommandStreamReceiver *, TaskCountType>> signalerPreviousContexts;

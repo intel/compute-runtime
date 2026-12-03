@@ -3152,13 +3152,13 @@ TEST_F(CounterBasedEventTests, givenCbEventWithApiRequiredExternalFlagSetWhenSet
 
 using EventTemporaryAllocationCleanupTest = Test<DeviceFixture>;
 
+struct MockCleanupEvent : public L0::EventImp<uint32_t> {
+    MockCleanupEvent(int index, L0::Device *device) : EventImp(index, device, false) {}
+    using L0::EventImp<uint32_t>::handleSuccessfulHostSynchronization;
+};
+
 HWTEST_F(EventTemporaryAllocationCleanupTest,
          givenRecordedCleanupTaskCountWhenHandleSuccessfulHostSynchronizationThenTemporaryAllocationsUpToEventCompletionAreFreedAndLaterOnesAreKept) {
-    struct MockCleanupEvent : public L0::EventImp<uint32_t> {
-        MockCleanupEvent(int index, L0::Device *device) : EventImp(index, device, false) {}
-        using L0::EventImp<uint32_t>::handleSuccessfulHostSynchronization;
-    };
-
     auto csr = neoDevice->getDefaultEngine().commandStreamReceiver;
     const auto contextId = csr->getOsContext().getContextId();
     auto memoryManager = neoDevice->getMemoryManager();
@@ -3199,6 +3199,42 @@ HWTEST_F(EventTemporaryAllocationCleanupTest,
     EXPECT_EQ(laterAllocation, temporaryAllocations.peekFront());
 
     csr->getInternalAllocationStorage()->getTemporaryAllocations().freeAllGraphicsAllocations(neoDevice);
+}
+
+HWTEST_F(EventTemporaryAllocationCleanupTest, givenSignalCompletingPriorWorkWhenHandleSuccessfulHostSynchronizationThenSignalTaskCountIsHostObservedCompleted) {
+    auto csr = neoDevice->getDefaultEngine().commandStreamReceiver;
+    constexpr TaskCountType eventTaskCount = 10u;
+
+    MockCleanupEvent event(0, device);
+    event.setCsr(csr, true);
+    event.setCleanupTaskCount(csr, eventTaskCount);
+    event.setSignalCompletesPriorWork(true);
+    event.handleSuccessfulHostSynchronization();
+    EXPECT_EQ(eventTaskCount, csr->peekHostObservedCompletedTaskCount());
+
+    MockCleanupEvent earlierEvent(0, device);
+    earlierEvent.setCsr(csr, true);
+    earlierEvent.setCleanupTaskCount(csr, eventTaskCount - 1u);
+    earlierEvent.setSignalCompletesPriorWork(true);
+    earlierEvent.handleSuccessfulHostSynchronization();
+    EXPECT_EQ(eventTaskCount, csr->peekHostObservedCompletedTaskCount());
+}
+
+HWTEST_F(EventTemporaryAllocationCleanupTest, givenSignalNotCompletingPriorWorkWhenHandleSuccessfulHostSynchronizationThenHostObservedCompletedTaskCountIsNotUpdated) {
+    auto csr = neoDevice->getDefaultEngine().commandStreamReceiver;
+    const auto observedTaskCountBefore = csr->peekHostObservedCompletedTaskCount();
+
+    MockCleanupEvent event(0, device);
+    event.setCsr(csr, true);
+    event.setCleanupTaskCount(csr, observedTaskCountBefore + 10u);
+    event.setSignalCompletesPriorWork(false);
+    event.handleSuccessfulHostSynchronization();
+    EXPECT_EQ(observedTaskCountBefore, csr->peekHostObservedCompletedTaskCount());
+
+    event.setCleanupTaskCount(nullptr, observedTaskCountBefore + 10u);
+    event.setSignalCompletesPriorWork(true);
+    event.handleSuccessfulHostSynchronization();
+    EXPECT_EQ(observedTaskCountBefore, csr->peekHostObservedCompletedTaskCount());
 }
 
 } // namespace ult

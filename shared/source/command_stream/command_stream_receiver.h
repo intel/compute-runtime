@@ -209,6 +209,9 @@ class CommandStreamReceiver : NEO::NonCopyableAndNonMovableClass {
 
     TaskCountType peekLatestFlushedTaskCount() const { return latestFlushedTaskCount; }
 
+    TaskCountType peekHostObservedCompletedTaskCount() const { return hostObservedCompletedTaskCount; }
+    void updateHostObservedCompletedTaskCount(TaskCountType completedTaskCount);
+
     void enableNTo1SubmissionModel() { this->nTo1SubmissionModelEnabled = true; }
     bool isNTo1SubmissionModelEnabled() const { return this->nTo1SubmissionModelEnabled; }
     void overrideDispatchPolicy(DispatchMode overrideValue) { this->dispatchMode = overrideValue; }
@@ -825,6 +828,7 @@ class CommandStreamReceiver : NEO::NonCopyableAndNonMovableClass {
     std::atomic<TaskCountType> taskLevel{0};
     std::atomic<TaskCountType> latestSentTaskCount{0};
     std::atomic<TaskCountType> latestFlushedTaskCount{0};
+    std::atomic<TaskCountType> hostObservedCompletedTaskCount{0};
     // taskCount - # of tasks submitted
     std::atomic<TaskCountType> taskCount{0};
     TaskCountType latestTaskCountUpdateOnlyFlushTaskCount = 0;
