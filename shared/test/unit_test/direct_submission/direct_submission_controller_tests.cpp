@@ -532,6 +532,37 @@ TEST_F(DirectSubmissionIdleDetectionTests, givenTryLockContentionThenIsCopyEngin
     controller->unregisterDirectSubmission(contCsr.get());
 }
 
+TEST_F(DirectSubmissionIdleDetectionTests, givenIdleCsrWithContendedOwnershipWhenCheckingNewSubmissionsThenDirectSubmissionIsStoppedOnlyAfterOwnershipIsAvailable) {
+    csr->setLatestFlushedTaskCount(10u);
+    csr->isBusyReturnValue = false;
+    csr->tryObtainUniqueOwnershipFails = true;
+
+    controller->checkNewSubmissions();
+    EXPECT_FALSE(controller->directSubmissions[csr.get()].isStopped);
+    EXPECT_EQ(0u, csr->stopDirectSubmissionCalledTimes);
+
+    csr->tryObtainUniqueOwnershipFails = false;
+
+    controller->checkNewSubmissions();
+    EXPECT_TRUE(controller->directSubmissions[csr.get()].isStopped);
+    EXPECT_EQ(1u, csr->stopDirectSubmissionCalledTimes);
+}
+
+TEST_F(DirectSubmissionIdleDetectionTests, givenCsrOwnershipNotRegainedAfterTagPollWhenCheckingIfDirectSubmissionIsIdleThenFalseIsReturned) {
+    csr->setLatestFlushedTaskCount(9u);
+    csr->isBusyReturnValue = false;
+
+    auto csrLock = csr->obtainUniqueOwnership();
+    csr->tryObtainUniqueOwnershipFails = true;
+    const bool isIdle = controller->isDirectSubmissionIdle(csr.get(), csrLock);
+    const bool ownsCsrLock = csrLock.owns_lock();
+    csr->tryObtainUniqueOwnershipFails = false;
+
+    EXPECT_FALSE(isIdle);
+    EXPECT_FALSE(ownsCsrLock);
+    EXPECT_EQ(1u, csr->flushTagUpdateCalledTimes);
+}
+
 struct DirectSubmissionCheckForCopyEngineIdleTests : public ::testing::Test {
     void SetUp() override {
         controller = std::make_unique<DirectSubmissionControllerMock>();
@@ -832,6 +863,25 @@ TEST_F(DirectSubmissionIdleDetectionWithContextGroupTests, whenAllCsrsInContextG
 
     std::unique_lock<std::recursive_mutex> lock(csr1->getMutex());
     EXPECT_TRUE(controller->isDirectSubmissionIdle(csr1.get(), lock));
+}
+
+TEST_F(DirectSubmissionIdleDetectionWithContextGroupTests, givenCsrOwnershipNotRegainedAfterContextGroupCheckWhenCheckingIfDirectSubmissionIsIdleThenFalseIsReturned) {
+    auto csr1 = createAndRegisterCsr(42, false);
+    auto csr2 = createAndRegisterCsr(42, false);
+
+    csr1->latestFlushedTaskCount = 1;
+    csr1->taskCount = 1;
+    csr2->latestFlushedTaskCount = 1;
+    csr2->taskCount = 1;
+
+    controller->notifyNewSubmission(csr1.get());
+    controller->notifyNewSubmission(csr2.get());
+
+    auto lock = csr1->obtainUniqueOwnership();
+    csr1->tryObtainUniqueOwnershipFails = true;
+    EXPECT_FALSE(controller->isDirectSubmissionIdle(csr1.get(), lock));
+    EXPECT_FALSE(lock.owns_lock());
+    EXPECT_EQ(1u, csr2->tryObtainUniqueOwnershipCalled);
 }
 
 TEST_F(DirectSubmissionIdleDetectionWithContextGroupTests, whenAnyCsrInContextGroupIsBusyThenIsDirectSubmissionIdleReturnsFalse) {
@@ -1279,8 +1329,9 @@ TEST_F(DirectSubmissionIdleDetectionWithContextGroupTests, givenAdvancingTaskCou
     controller->cpuTimestamp += controller->timeout;
     controller->checkNewSubmissions();
 
-    EXPECT_EQ(1u, csr1->obtainUniqueOwnershipCalledTimes);
-    EXPECT_EQ(1u, csr2->obtainUniqueOwnershipCalledTimes);
+    EXPECT_EQ(0u, csr1->obtainUniqueOwnershipCalledTimes);
+    EXPECT_EQ(0u, csr2->obtainUniqueOwnershipCalledTimes);
+    EXPECT_EQ(5u, csr1->tryObtainUniqueOwnershipCalled + csr2->tryObtainUniqueOwnershipCalled);
     EXPECT_TRUE(controller->directSubmissions[csr1.get()].isStopped);
     EXPECT_TRUE(controller->directSubmissions[csr2.get()].isStopped);
     EXPECT_EQ(1u, csr1->stopDirectSubmissionCalledTimes);
