@@ -4321,41 +4321,128 @@ TEST_F(ContextTest, givenValidHandleAndExportFdExtensionWhenCallingGetPhysicalMe
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
-TEST_F(ContextTest, givenPeekInternalHandleFailsWhenCallingGetPhysicalMemPropertiesWithExportFdThenOutOfHostMemoryReturned) {
-    Context *contextImp = createTestContext(driverHandle.get());
+struct PhysicalMemExportFdTest : public ContextTest {
+    void SetUp() override {
+        ContextTest::SetUp();
+        contextImp = createTestContext(driverHandle.get());
+        contextImp->settings.useOpaqueHandle = OpaqueHandlingType::none;
+        originalMemoryManager = driverHandle->getMemoryManager();
+        memoryManager = std::make_unique<MultiMappingDeviceMemoryManagerMock>(*neoDevice->executionEnvironment);
+        driverHandle->setMemoryManager(memoryManager.get());
+        EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->queryVirtualMemPageSize(device, MemoryConstants::pageSize, &pageSize));
+    }
 
-    size_t size = 1024;
-    size_t pagesize = 0u;
-    ze_result_t res = contextImp->queryVirtualMemPageSize(device, size, &pagesize);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    void TearDown() override {
+        driverHandle->setMemoryManager(originalMemoryManager);
+        EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->destroy());
+        ContextTest::TearDown();
+    }
 
-    auto reserveMemoryManager = std::make_unique<ReserveMemoryManagerMock>(*neoDevice->executionEnvironment);
-    reserveMemoryManager->failAllocatePhysicalGraphicsMemory = false;
-    reserveMemoryManager->size = pagesize;
-    VariableBackup<NEO::MemoryManager *> memoryManagerBackup(&driverHandle->memoryManager, reserveMemoryManager.get());
+    ze_physical_mem_handle_t createPhysicalMem(ze_physical_mem_flags_t flags, void *pNext, uint64_t internalHandle) {
+        ze_physical_mem_desc_t desc = {ZE_STRUCTURE_TYPE_PHYSICAL_MEM_DESC, pNext, flags, pageSize};
+        ze_physical_mem_handle_t mem = nullptr;
+        EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->createPhysicalMem(device, &desc, &mem));
+        static_cast<NEO::MemoryAllocation *>(reinterpret_cast<NEO::GraphicsAllocation *>(mem))->internalHandle = internalHandle;
+        return mem;
+    }
 
-    ze_physical_mem_desc_t descMem = {ZE_STRUCTURE_TYPE_PHYSICAL_MEM_DESC, nullptr, 0, pagesize};
-    ze_physical_mem_handle_t mem = {};
-    res = contextImp->createPhysicalMem(device, &descMem, &mem);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    ze_result_t exportFd(ze_physical_mem_handle_t mem, int &fd) {
+        ze_external_memory_export_fd_t exportFdProperties = {ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_EXPORT_FD};
+        exportFdProperties.flags = ZE_EXTERNAL_MEMORY_TYPE_FLAG_OPAQUE_FD;
+        exportFdProperties.fd = -1;
+        ze_physical_mem_properties_t memProperties = {ZE_STRUCTURE_TYPE_PHYSICAL_MEM_PROPERTIES};
+        memProperties.pNext = &exportFdProperties;
+        auto result = contextImp->getPhysicalMemProperties(mem, &memProperties);
+        fd = exportFdProperties.fd;
+        return result;
+    }
 
-    auto mockAllocation = static_cast<NEO::MockGraphicsAllocation *>(reserveMemoryManager->mockAllocation.get());
-    mockAllocation->peekInternalHandleResult = -1;
+    Context *contextImp = nullptr;
+    NEO::MemoryManager *originalMemoryManager = nullptr;
+    std::unique_ptr<MultiMappingDeviceMemoryManagerMock> memoryManager;
+    size_t pageSize = 0u;
+};
 
-    ze_external_memory_export_fd_t exportFdProperties = {};
-    exportFdProperties.stype = ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_EXPORT_FD;
+TEST_F(PhysicalMemExportFdTest, givenPhysicalMemExportedSeveralTimesWhenDestroyingPhysicalMemThenExportedFdIsClosedOnce) {
+    constexpr uint64_t exportedHandle = 57u;
+    auto mem = createPhysicalMem(ZE_PHYSICAL_MEM_FLAG_ALLOCATE_ON_DEVICE, nullptr, exportedHandle);
 
-    ze_physical_mem_properties_t memProperties = {ZE_STRUCTURE_TYPE_PHYSICAL_MEM_PROPERTIES};
-    memProperties.pNext = &exportFdProperties;
+    for (uint32_t i = 0; i < 3u; i++) {
+        int fd = -1;
+        EXPECT_EQ(ZE_RESULT_SUCCESS, exportFd(mem, fd));
+        EXPECT_EQ(static_cast<int>(exportedHandle), fd);
+    }
+    EXPECT_EQ(0u, memoryManager->closeInternalHandleCalled);
 
-    res = contextImp->getPhysicalMemProperties(mem, &memProperties);
-    EXPECT_EQ(ZE_RESULT_ERROR_OUT_OF_HOST_MEMORY, res);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->destroyPhysicalMem(mem));
+    EXPECT_EQ(1u, memoryManager->closeInternalHandleCalled);
+    EXPECT_FALSE(driverHandle->getIPCHandleMap().contains(exportedHandle));
+}
 
-    res = contextImp->destroyPhysicalMem(mem);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+TEST_F(PhysicalMemExportFdTest, givenExportedFdOfPhysicalMemWhenGettingIpcHandleFromFdThenMemoryTypeMatchesIpcHandleOfPhysicalMem) {
+    contextImp->settings.enableIpcHandleSharingByDefault = true;
+    uint64_t exportedHandle = 57u;
+    for (ze_physical_mem_flags_t flags : {ZE_PHYSICAL_MEM_FLAG_ALLOCATE_ON_DEVICE, ZE_PHYSICAL_MEM_FLAG_ALLOCATE_ON_HOST}) {
+        auto mem = createPhysicalMem(flags, nullptr, exportedHandle);
 
-    res = contextImp->destroy();
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+        int fd = -1;
+        EXPECT_EQ(ZE_RESULT_SUCCESS, exportFd(mem, fd));
+        ze_ipc_mem_handle_t ipcHandleFromFd = {};
+        EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->getIpcHandleFromFd(exportedHandle, &ipcHandleFromFd));
+        ze_ipc_mem_handle_t ipcHandle = {};
+        EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->getIpcMemHandle(mem, nullptr, &ipcHandle));
+        EXPECT_EQ(reinterpret_cast<IpcMemoryData *>(ipcHandle.data)->type, reinterpret_cast<IpcMemoryData *>(ipcHandleFromFd.data)->type);
+
+        EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->destroyPhysicalMem(mem));
+        exportedHandle++;
+    }
+}
+
+TEST_F(PhysicalMemExportFdTest, givenFabricAccessiblePhysicalMemWhenExportingFdThenExportIsTrackedWithReservedHandleData) {
+    contextImp->settings.useOpaqueHandle = OpaqueHandlingType::pidfd;
+    contextImp->settings.handleType = IpcHandleType::fdHandle;
+    constexpr uint64_t exportedHandle = 57u;
+    ze_ipc_mem_handle_type_ext_desc_t ipcTypeDesc = {ZE_STRUCTURE_TYPE_IPC_MEM_HANDLE_TYPE_EXT_DESC, nullptr, ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE};
+    auto mem = createPhysicalMem(ZE_PHYSICAL_MEM_FLAG_ALLOCATE_ON_DEVICE, &ipcTypeDesc, exportedHandle);
+
+    int fd = -1;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, exportFd(mem, fd));
+    EXPECT_EQ(static_cast<int>(exportedHandle), fd);
+    auto tracking = driverHandle->getIPCHandleMap().find(exportedHandle);
+    ASSERT_NE(driverHandle->getIPCHandleMap().end(), tracking);
+    EXPECT_TRUE(tracking->second->hasReservedHandleData);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->destroyPhysicalMem(mem));
+}
+
+TEST_F(PhysicalMemExportFdTest, givenFabricAccessiblePhysicalMemAndFabricExportUnsupportedWhenExportingFdThenExportIsTrackedWithoutReservedHandleData) {
+    contextImp->settings.useOpaqueHandle = OpaqueHandlingType::pidfd;
+    contextImp->settings.handleType = IpcHandleType::fdHandle;
+    memoryManager->isReservedHandleDataExportUnsupportedResult = true;
+    constexpr uint64_t exportedHandle = 57u;
+    ze_ipc_mem_handle_type_ext_desc_t ipcTypeDesc = {ZE_STRUCTURE_TYPE_IPC_MEM_HANDLE_TYPE_EXT_DESC, nullptr, ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE};
+    auto mem = createPhysicalMem(ZE_PHYSICAL_MEM_FLAG_ALLOCATE_ON_DEVICE, &ipcTypeDesc, exportedHandle);
+
+    int fd = -1;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, exportFd(mem, fd));
+    EXPECT_EQ(static_cast<int>(exportedHandle), fd);
+    auto tracking = driverHandle->getIPCHandleMap().find(exportedHandle);
+    ASSERT_NE(driverHandle->getIPCHandleMap().end(), tracking);
+    EXPECT_FALSE(tracking->second->hasReservedHandleData);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->destroyPhysicalMem(mem));
+}
+
+TEST_F(PhysicalMemExportFdTest, givenInternalHandleCreationFailsWhenExportingFdThenOutOfHostMemoryIsReturnedAndNothingIsTracked) {
+    constexpr uint64_t invalidHandle = std::numeric_limits<uint64_t>::max();
+    auto mem = createPhysicalMem(ZE_PHYSICAL_MEM_FLAG_ALLOCATE_ON_DEVICE, nullptr, invalidHandle);
+
+    int fd = -1;
+    EXPECT_EQ(ZE_RESULT_ERROR_OUT_OF_HOST_MEMORY, exportFd(mem, fd));
+    EXPECT_TRUE(driverHandle->getIPCHandleMap().empty());
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->destroyPhysicalMem(mem));
+    EXPECT_EQ(0u, memoryManager->closeInternalHandleCalled);
 }
 
 HWTEST2_F(ContextTest, whenCallingVirtualMemReserveWithPStartInSvmRangeWithSuccessfulAllocationThenSuccessReturned, IsNotMTL) {

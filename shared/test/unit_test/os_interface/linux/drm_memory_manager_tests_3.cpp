@@ -2646,6 +2646,93 @@ TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenMultipleRootDevicesWhe
     memoryManager->freeGraphicsMemory(physicalAllocation);
 }
 
+TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenExportedPhysicalHostMemoryWhenMappingAndUnmappingOnMultipleRootDevicesThenOnlyTemporaryFdIsClosedAndExportedFdStaysCached) {
+    MemoryManager::AllocationStatus status = MemoryManager::AllocationStatus::Error;
+    AllocationData allocData;
+    allocData.allFlags = 0;
+    allocData.size = MemoryConstants::pageSize;
+    allocData.flags.allocateMemory = true;
+    allocData.flags.isUSMHostAllocation = true;
+    allocData.type = AllocationType::bufferHostMemory;
+    allocData.storageInfo.multiStorage = false;
+    allocData.rootDeviceIndex = rootDeviceIndex;
+    uint64_t gpuAddress = 0x1234;
+
+    auto physicalAllocation = static_cast<DrmAllocation *>(memoryManager->allocatePhysicalHostMemory(allocData, status));
+    ASSERT_NE(nullptr, physicalAllocation);
+
+    constexpr int exportedFd = 7;
+    constexpr int temporaryFd = 8;
+    auto ownerDrm = getRootDeviceDrmMock(*executionEnvironment, rootDeviceIndex);
+    ownerDrm->outputFd = exportedFd;
+    uint64_t handle = 0;
+    ASSERT_EQ(0, physicalAllocation->peekInternalHandle(memoryManager, handle, nullptr));
+    ownerDrm->outputFd = temporaryFd;
+
+    RootDeviceIndicesContainer rootDeviceIndices;
+    rootDeviceIndices.pushUnique(0);
+    rootDeviceIndices.pushUnique(1);
+    rootDeviceIndices.pushUnique(2);
+    MultiGraphicsAllocation multiGraphicsAllocation{static_cast<uint32_t>(rootDeviceIndices.size())};
+    const auto usedSystemMemorySizeBeforeMap = memoryManager->getUsedSystemMemorySize();
+    const auto closeCalledCountBeforeMap = closeCalledCount.load();
+    ASSERT_TRUE(memoryManager->mapPhysicalHostMemoryToVirtualMemory(rootDeviceIndices, multiGraphicsAllocation, physicalAllocation, gpuAddress, allocData.size, 0u, true));
+    EXPECT_EQ(closeCalledCountBeforeMap + 1, closeCalledCount.load());
+    EXPECT_EQ(temporaryFd, closeInputFd.load());
+    for (uint32_t i = 0; i < static_cast<uint32_t>(rootDeviceIndices.size()); i++) {
+        auto allocation = multiGraphicsAllocation.getGraphicsAllocation(i);
+        ASSERT_NE(nullptr, allocation);
+        EXPECT_EQ(Sharing::nonSharedResource, allocation->peekSharedHandle());
+    }
+
+    EXPECT_TRUE(memoryManager->unMapPhysicalHostMemoryFromVirtualMemory(multiGraphicsAllocation, physicalAllocation, gpuAddress, allocData.size, true));
+    EXPECT_EQ(closeCalledCountBeforeMap + 1, closeCalledCount.load());
+    EXPECT_EQ(usedSystemMemorySizeBeforeMap, memoryManager->getUsedSystemMemorySize());
+    for (uint32_t i = 0; i < static_cast<uint32_t>(rootDeviceIndices.size()); i++) {
+        EXPECT_EQ(nullptr, multiGraphicsAllocation.getGraphicsAllocation(i));
+    }
+
+    ASSERT_EQ(0, physicalAllocation->peekInternalHandle(memoryManager, handle, nullptr));
+    EXPECT_EQ(static_cast<uint64_t>(exportedFd), handle);
+    memoryManager->closeInternalHandle(handle, 0u, physicalAllocation);
+    memoryManager->freeGraphicsMemory(physicalAllocation);
+}
+
+TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenSecondImportingDeviceFailingWhenMappingPhysicalHostMemoryThenTemporaryFdIsClosedOnceAndUsedSystemMemorySizeIsUnchanged) {
+    MemoryManager::AllocationStatus status = MemoryManager::AllocationStatus::Error;
+    AllocationData allocData;
+    allocData.allFlags = 0;
+    allocData.size = MemoryConstants::pageSize;
+    allocData.flags.allocateMemory = true;
+    allocData.flags.isUSMHostAllocation = true;
+    allocData.type = AllocationType::bufferHostMemory;
+    allocData.storageInfo.multiStorage = false;
+    allocData.rootDeviceIndex = rootDeviceIndex;
+    uint64_t gpuAddress = 0x1234;
+
+    auto physicalAllocation = static_cast<DrmAllocation *>(memoryManager->allocatePhysicalHostMemory(allocData, status));
+    ASSERT_NE(nullptr, physicalAllocation);
+
+    constexpr int temporaryFd = 8;
+    getRootDeviceDrmMock(*executionEnvironment, rootDeviceIndex)->outputFd = temporaryFd;
+    getRootDeviceDrmMock(*executionEnvironment, 2u)->failOnPrimeFdToHandle = true;
+
+    RootDeviceIndicesContainer rootDeviceIndices;
+    rootDeviceIndices.pushUnique(0);
+    rootDeviceIndices.pushUnique(1);
+    rootDeviceIndices.pushUnique(2);
+    MultiGraphicsAllocation multiGraphicsAllocation{static_cast<uint32_t>(rootDeviceIndices.size())};
+    const auto usedSystemMemorySizeBeforeMap = memoryManager->getUsedSystemMemorySize();
+    const auto closeCalledCountBeforeMap = closeCalledCount.load();
+    EXPECT_FALSE(memoryManager->mapPhysicalHostMemoryToVirtualMemory(rootDeviceIndices, multiGraphicsAllocation, physicalAllocation, gpuAddress, allocData.size, 0u, true));
+    EXPECT_EQ(closeCalledCountBeforeMap + 1, closeCalledCount.load());
+    EXPECT_EQ(temporaryFd, closeInputFd.load());
+    EXPECT_EQ(usedSystemMemorySizeBeforeMap, memoryManager->getUsedSystemMemorySize());
+
+    getRootDeviceDrmMock(*executionEnvironment, 2u)->failOnPrimeFdToHandle = false;
+    memoryManager->freeGraphicsMemory(physicalAllocation);
+}
+
 TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenMultipleRootDevicesWhenMappingPhysicalHostMemoryWithOffsetThenEachDeviceBufferObjectCarriesTheOffsetAndMappingSize) {
     mock->isVmBindAvailableCall.callParent = false;
     mock->isVmBindAvailableCall.returnValue = true;

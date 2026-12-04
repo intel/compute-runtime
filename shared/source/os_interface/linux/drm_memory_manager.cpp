@@ -1038,8 +1038,9 @@ bool DrmMemoryManager::unMapPhysicalDeviceMemoryFromVirtualMemory(MultiGraphicsA
 }
 
 bool DrmMemoryManager::unMapPhysicalHostMemoryFromVirtualMemory(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, bool isSvmReservation) {
-    void *addressToUnmap = static_cast<DrmAllocation *>(multiGraphicsAllocation.getGraphicsAllocation(physicalAllocation->getRootDeviceIndex()))->getMmapPtr();
-    size_t sizeToUnmap = static_cast<DrmAllocation *>(multiGraphicsAllocation.getGraphicsAllocation(physicalAllocation->getRootDeviceIndex()))->getMmapSize();
+    const auto physicalRootDeviceIndex = physicalAllocation->getRootDeviceIndex();
+    void *addressToUnmap = static_cast<DrmAllocation *>(multiGraphicsAllocation.getGraphicsAllocation(physicalRootDeviceIndex))->getMmapPtr();
+    size_t sizeToUnmap = static_cast<DrmAllocation *>(multiGraphicsAllocation.getGraphicsAllocation(physicalRootDeviceIndex))->getMmapSize();
 
     for (auto allocation : multiGraphicsAllocation.getGraphicsAllocations()) {
         if (allocation == nullptr) {
@@ -1053,8 +1054,10 @@ bool DrmMemoryManager::unMapPhysicalHostMemoryFromVirtualMemory(MultiGraphicsAll
 
         this->evictFromRegisteredContexts(*allocation);
 
+        const auto allocationRootDeviceIndex = allocation->getRootDeviceIndex();
+        multiGraphicsAllocation.removeAllocation(allocationRootDeviceIndex);
         DrmAllocation *drmAlloc = static_cast<DrmAllocation *>(allocation);
-        if (allocation->getRootDeviceIndex() == physicalAllocation->getRootDeviceIndex()) {
+        if (allocationRootDeviceIndex == physicalRootDeviceIndex) {
             drmAlloc->setMmapPtr(nullptr);
             drmAlloc->setMmapSize(0u);
             freeGraphicsMemory(allocation);
@@ -1210,11 +1213,6 @@ bool DrmMemoryManager::mapPhysicalHostMemoryToVirtualMemory(RootDeviceIndicesCon
     const uint64_t cpuMapAddress = relocateWindow ? gpuRange : gpuRange - offset;
     const size_t cpuMapSize = relocateWindow ? bufferSize : offset + bufferSize;
 
-    uint64_t internalHandle = 0;
-    if ((rootDeviceIndices.size() > 1) && (physicalAllocation->peekInternalHandle(this, internalHandle, nullptr) < 0)) {
-        return false;
-    }
-
     void *retPtr = nullptr;
     if (relocateWindow) {
         const size_t wholeSize = offset + bufferSize;
@@ -1253,7 +1251,7 @@ bool DrmMemoryManager::mapPhysicalHostMemoryToVirtualMemory(RootDeviceIndicesCon
     bo->setVirtualMappingSize(bufferSize);
 
     auto drmAllocation = new DrmAllocation(drmPhysicalAllocation->getRootDeviceIndex(), 1u, AllocationType::bufferHostMemory, bo, addrToPtr(bo->peekAddress()), bo->peekSize(),
-                                           static_cast<osHandle>(internalHandle), memoryPool, getGmmHelper(drmPhysicalAllocation->getRootDeviceIndex())->canonize(bo->peekAddress()));
+                                           Sharing::nonSharedResource, memoryPool, getGmmHelper(drmPhysicalAllocation->getRootDeviceIndex())->canonize(bo->peekAddress()));
     drmAllocation->setDefaultGmm(std::move(gmm));
 
     if (vmBindAvailable) {
@@ -1277,28 +1275,26 @@ bool DrmMemoryManager::mapPhysicalHostMemoryToVirtualMemory(RootDeviceIndicesCon
     multiGraphicsAllocation.addAllocation(drmAllocation);
     this->registerSysMemAlloc(drmAllocation);
 
-    for (size_t i = 0; i < rootDeviceIndices.size(); i++) {
+    if (rootDeviceIndices.size() == 1) {
+        return true;
+    }
+
+    // Imports through a temporary fd, so no mapping owns the fd cached in the physical allocation for its export.
+    const int dmaBufFd = this->obtainDmaBufFd(*physicalAllocation);
+    bool imported = dmaBufFd >= 0;
+    for (size_t i = 0; imported && i < rootDeviceIndices.size(); i++) {
         if (rootDeviceIndices[i] == physicalAllocation->getRootDeviceIndex()) {
             continue;
         }
         PrimeHandle openFd{};
-        openFd.fileDescriptor = static_cast<osHandle>(internalHandle);
+        openFd.fileDescriptor = dmaBufFd;
 
         auto &drmToImport = this->getDrm(rootDeviceIndices[i]);
 
         auto ioctlHelper = drmToImport.getIoctlHelper();
         if (0 != ioctlHelper->ioctl(DrmIoctl::primeFdToHandle, &openFd)) {
-            for (auto allocation : multiGraphicsAllocation.getGraphicsAllocations()) {
-                if (allocation != nullptr) {
-                    auto drmAlloc = static_cast<DrmAllocation *>(allocation);
-                    drmAlloc->setMmapPtr(nullptr);
-                    drmAlloc->setMmapSize(0u);
-                    multiGraphicsAllocation.removeAllocation(allocation->getRootDeviceIndex());
-                    freeGraphicsMemory(allocation);
-                }
-            }
-            releaseVirtualMemoryReservationRange(addrToPtr(cpuMapAddress), cpuMapSize, isSvmReservation);
-            return false;
+            imported = false;
+            break;
         }
 
         auto importedGmm = drmToImport.createBufferGmmIfPatIndexProgrammingSupported(AllocationType::bufferHostMemory, CachePolicy::writeBack, isSystemMemory, mappedSize);
@@ -1310,12 +1306,19 @@ bool DrmMemoryManager::mapPhysicalHostMemoryToVirtualMemory(RootDeviceIndicesCon
 
         auto canonizedGpuAddress = getGmmHelper(rootDeviceIndices[i])->canonize(bo->peekAddress());
         auto allocation = new DrmAllocation(rootDeviceIndices[i], 1u, AllocationType::bufferHostMemory, bo, addrToPtr(bo->peekAddress()), bo->peekSize(),
-                                            static_cast<osHandle>(internalHandle), memoryPool, canonizedGpuAddress);
+                                            Sharing::nonSharedResource, memoryPool, canonizedGpuAddress);
         allocation->setDefaultGmm(std::move(importedGmm));
         allocation->setImportedMmapPtr(addrToPtr(gpuRange));
         multiGraphicsAllocation.addAllocation(allocation);
     }
+    if (dmaBufFd >= 0) {
+        this->closeFunction(dmaBufFd);
+    }
 
+    if (!imported) {
+        unMapPhysicalHostMemoryFromVirtualMemory(multiGraphicsAllocation, physicalAllocation, gpuRange, bufferSize, isSvmReservation);
+        return false;
+    }
     return true;
 }
 

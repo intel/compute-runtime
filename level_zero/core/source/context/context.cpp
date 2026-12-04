@@ -53,6 +53,26 @@ enum class AtomicAccessMode : uint32_t;
 
 namespace L0 {
 
+namespace {
+
+InternalMemoryType getPhysicalMemoryType(const NEO::GraphicsAllocation &allocation) {
+    return allocation.getAllocationType() == NEO::AllocationType::buffer ? InternalMemoryType::reservedDeviceMemory : InternalMemoryType::reservedHostMemory;
+}
+
+InternalIpcMemoryType getIpcMemoryType(InternalMemoryType memoryType, uint64_t physicalOffset) {
+    if (physicalOffset != 0) {
+        if (memoryType == InternalMemoryType::reservedDeviceMemory) {
+            return InternalIpcMemoryType::reservedDeviceMemory;
+        }
+        if (memoryType == InternalMemoryType::reservedHostMemory) {
+            return InternalIpcMemoryType::reservedHostMemory;
+        }
+    }
+    return memoryType == InternalMemoryType::hostUnifiedMemory ? InternalIpcMemoryType::hostUnifiedMemory : InternalIpcMemoryType::deviceUnifiedMemory;
+}
+
+} // namespace
+
 ze_result_t Context::destroy() {
     this->driverHandle->svmAllocsManager->drainAllDeferFreeAllocsBlocking();
     delete this;
@@ -1125,11 +1145,7 @@ ze_result_t Context::getIpcMemHandlesImpl(const void *ptr,
         }
         NEO::PhysicalMemoryAllocation *allocationNode = it->second;
         alloc = allocationNode->allocation;
-        if (allocationNode->allocation->getAllocationType() == NEO::AllocationType::buffer) {
-            type = InternalMemoryType::reservedDeviceMemory;
-        } else {
-            type = InternalMemoryType::reservedHostMemory;
-        }
+        type = getPhysicalMemoryType(*alloc);
         fabricAccessibleHandle = allocationNode->ipcHandleTypeFlags & ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE;
         allocSupportsIpc = allocationNode->ipcHandleTypeFlags != 0;
     } else {
@@ -1168,19 +1184,8 @@ ze_result_t Context::getIpcMemHandlesImpl(const void *ptr,
         return ZE_RESULT_SUCCESS;
     }
 
-    uint8_t ipcType = static_cast<uint8_t>(InternalIpcMemoryType::deviceUnifiedMemory);
-    if (type == InternalMemoryType::hostUnifiedMemory) {
-        ipcType = static_cast<uint8_t>(InternalIpcMemoryType::hostUnifiedMemory);
-    }
-
     uint64_t physicalOffset = allocData ? allocData->mappedPhysicalOffset : 0u;
-    if (physicalOffset != 0) {
-        if (type == InternalMemoryType::reservedDeviceMemory) {
-            ipcType = static_cast<uint8_t>(InternalIpcMemoryType::reservedDeviceMemory);
-        } else if (type == InternalMemoryType::reservedHostMemory) {
-            ipcType = static_cast<uint8_t>(InternalIpcMemoryType::reservedHostMemory);
-        }
-    }
+    uint8_t ipcType = static_cast<uint8_t>(getIpcMemoryType(type, physicalOffset));
 
     if (pNext) {
         ze_base_properties_t *extendedProperties =
@@ -2635,7 +2640,8 @@ ze_result_t Context::getPhysicalMemProperties(ze_physical_mem_handle_t hPhysical
     if (it == this->driverHandle->getMemoryManager()->getPhysicalMemoryAllocationMap().end()) {
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
-    auto allocation = it->second->allocation;
+    auto allocationNode = it->second;
+    auto allocation = allocationNode->allocation;
 
     pMemProperties->size = allocation->getUnderlyingBufferSize();
 
@@ -2645,12 +2651,24 @@ ze_result_t Context::getPhysicalMemProperties(ze_physical_mem_handle_t hPhysical
         if (extendedProperties->stype == ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_EXPORT_FD) {
             ze_external_memory_export_fd_t *extendedMemoryExportProperties =
                 reinterpret_cast<ze_external_memory_export_fd_t *>(extendedProperties);
-            uint64_t handle = 0;
-            auto ret = allocation->peekInternalHandle(this->driverHandle->getMemoryManager(), handle, nullptr);
-            if (ret < 0) {
-                return ZE_RESULT_ERROR_OUT_OF_HOST_MEMORY;
+            auto memoryManager = this->driverHandle->getMemoryManager();
+            const bool fabricAccessible = (allocationNode->ipcHandleTypeFlags & ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE) &&
+                                          !memoryManager->isReservedHandleDataExportUnsupported(allocation->getRootDeviceIndex());
+            uint8_t reservedHandleDataStorage[sizeof(IpcOpaqueMemoryData::reservedHandleData)] = {0};
+            // Shares the tracked handle with zeMemGetIpcHandle on this physical memory, so it takes the same memory type.
+            const auto memoryType = getIpcMemoryType(getPhysicalMemoryType(*allocation), 0u);
+            const IpcHandleExportData exportData{
+                .alloc = allocation,
+                .ptrAddress = castToUint64(hPhysicalMemory),
+                .memoryType = static_cast<uint8_t>(memoryType),
+                .reservedHandleData = fabricAccessible ? reservedHandleDataStorage : nullptr};
+            // The export is tracked like an IPC handle, so destroyPhysicalMem or zeMemPutIpcHandle closes the fd.
+            ze_ipc_mem_handle_t ipcHandle{};
+            auto result = this->exportIpcHandle(exportData, nullptr, ipcHandle);
+            if (result != ZE_RESULT_SUCCESS) {
+                return result;
             }
-            extendedMemoryExportProperties->fd = static_cast<int>(handle);
+            extendedMemoryExportProperties->fd = static_cast<int>(this->getIpcHandleKey(ipcHandle));
         } else {
             return ZE_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
         }
