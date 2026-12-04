@@ -1123,7 +1123,7 @@ TEST_F(ContextTest, givenAsyncDeleterEnabledOrDisabledWhenCreatingAndDestroyingC
     driverHandle->setMemoryManager(savedMemoryManager);
 }
 
-TEST(ContextDeferredDeleterTest, givenAsyncDeleterEnabledWhenDriverIsCreatedThenDefaultContextIsNotDeferredDeleterClientAndExplicitContextIs) {
+TEST(ContextDeferredDeleterTest, givenAsyncDeleterEnabledWhenDriverIsCreatedThenDefaultContextAndExplicitContextAreDeferredDeleterClients) {
     auto executionEnvironment = new MockExecutionEnvironment(NEO::defaultHwInfo.get());
     auto mockMemoryManager = new MockMemoryManager(*executionEnvironment);
     auto deleter = new MockDeferredDeleter();
@@ -1138,15 +1138,15 @@ TEST(ContextDeferredDeleterTest, givenAsyncDeleterEnabledWhenDriverIsCreatedThen
     std::unique_ptr<L0::DriverHandle> driverHandle(L0::DriverHandle::create(std::move(devices), &returnValue));
     ASSERT_NE(nullptr, driverHandle);
     EXPECT_NE(nullptr, driverHandle->getDefaultContext());
-    EXPECT_EQ(0, deleter->getClientsNum());
+    EXPECT_EQ(1, deleter->getClientsNum());
 
     ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
     ze_context_handle_t hContext;
     EXPECT_EQ(ZE_RESULT_SUCCESS, driverHandle->createContext(&desc, 0u, nullptr, &hContext));
-    EXPECT_EQ(1, deleter->getClientsNum());
+    EXPECT_EQ(2, deleter->getClientsNum());
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, L0::Context::fromHandle(hContext)->destroy());
-    EXPECT_EQ(0, deleter->getClientsNum());
+    EXPECT_EQ(1, deleter->getClientsNum());
 }
 
 TEST_F(ContextTest, givenEmptyCacheWhenTryGetCachedImportHandleIsCalledThenReturnsFalse) {
