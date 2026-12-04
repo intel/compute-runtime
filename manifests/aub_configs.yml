@@ -2,7 +2,7 @@ components:
   aub_configs:
     branch: aub_configs
     dest_dir: aub_configs
-    revision: 49cc047ed4241d17321bc9243fb2772edd27379d
+    revision: 2b7dff0cdace96bf12e6cb735cfaeacdb8b7403a
     type: git
 converter: M-3107
 version: '1'
