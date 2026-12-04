@@ -225,6 +225,32 @@ TYPED_TEST_P(D3DTests, givenSharedObjectAndNTHandleAndAllocationFailedWhen2dCrea
     EXPECT_EQ(1u, this->mockSharingFcns->getTexture2dDescCalled);
 }
 
+TYPED_TEST_P(D3DTests, givenResourceFormatWithoutSurfaceFormatWhen2dCreatedThenReturnInvalidImageFormatDescriptor) {
+    this->mockGmmResInfo->mockResourceCreateParams.Format = GMM_FORMAT_BC1_UNORM;
+
+    this->mockSharingFcns->getTexture2dDescSetParams = true;
+    this->mockSharingFcns->getTexture2dDescParamsSet.textureDesc = this->mockSharingFcns->mockTexture2dDesc;
+
+    cl_int retCode = CL_SUCCESS;
+    auto image = std::unique_ptr<Image>(D3DTexture<TypeParam>::create2d(this->context, reinterpret_cast<typename TestFixture::D3DTexture2d *>(&this->dummyD3DTexture), CL_MEM_READ_WRITE, 0, &retCode));
+    EXPECT_EQ(nullptr, image.get());
+    EXPECT_EQ(CL_INVALID_IMAGE_FORMAT_DESCRIPTOR, retCode);
+    EXPECT_EQ(0u, this->mockSharingFcns->getTrackedResourcesVector()->size());
+}
+
+TYPED_TEST_P(D3DTests, givenResourceFormatWithoutSurfaceFormatWhen3dCreatedThenReturnInvalidImageFormatDescriptor) {
+    this->mockGmmResInfo->mockResourceCreateParams.Format = GMM_FORMAT_BC1_UNORM;
+
+    this->mockSharingFcns->getTexture3dDescSetParams = true;
+    this->mockSharingFcns->getTexture3dDescParamsSet.textureDesc = this->mockSharingFcns->mockTexture3dDesc;
+
+    cl_int retCode = CL_SUCCESS;
+    auto image = std::unique_ptr<Image>(D3DTexture<TypeParam>::create3d(this->context, reinterpret_cast<typename TestFixture::D3DTexture3d *>(&this->dummyD3DTexture), CL_MEM_READ_WRITE, 0, &retCode));
+    EXPECT_EQ(nullptr, image.get());
+    EXPECT_EQ(CL_INVALID_IMAGE_FORMAT_DESCRIPTOR, retCode);
+    EXPECT_EQ(0u, this->mockSharingFcns->getTrackedResourcesVector()->size());
+}
+
 TYPED_TEST_P(D3DTests, givenNV12FormatAndOddPlaneWhen2dCreatedThenSetPlaneParams) {
     this->mockSharingFcns->mockTexture2dDesc.Format = DXGI_FORMAT_NV12;
 
@@ -797,6 +823,8 @@ REGISTER_TYPED_TEST_SUITE_P(D3DTests,
                             givenSharedObjectFromInvalidContextAndNTHandleWhen2dCreatedThenReturnCorrectCode,
                             givenSharedObjectAndAllocationFailedWhen2dCreatedThenReturnCorrectCode,
                             givenSharedObjectAndNTHandleAndAllocationFailedWhen2dCreatedThenReturnCorrectCode,
+                            givenResourceFormatWithoutSurfaceFormatWhen2dCreatedThenReturnInvalidImageFormatDescriptor,
+                            givenResourceFormatWithoutSurfaceFormatWhen3dCreatedThenReturnInvalidImageFormatDescriptor,
                             givenP010FormatAndEvenPlaneWhen2dCreatedThenSetPlaneParams,
                             givenP016FormatAndEvenPlaneWhen2dCreatedThenSetPlaneParams,
                             givenNV12FormatAndOddPlaneWhen2dCreatedThenSetPlaneParams,
