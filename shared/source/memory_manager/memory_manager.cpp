@@ -149,6 +149,10 @@ static bool tryLockCsrsForAllocation(const GraphicsAllocation &allocation,
 }
 
 void MemoryManager::cleanTemporaryAllocations(const CommandStreamReceiver &csr, TaskCountType waitedTaskCount) {
+    if (temporaryAllocations->peekHasNothingToClean()) {
+        return;
+    }
+
     auto lock = getHostPtrManager()->obtainOwnership();
 
     temporaryAllocations->freeOrKeepAllocations(

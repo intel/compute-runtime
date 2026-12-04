@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2018-2025 Intel Corporation
+ * Copyright (C) 2018-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -116,6 +116,41 @@ TEST_F(clEventProfilingTests, GivenValidParametersWhenGettingEventProfilingInfoT
     }
 
     delete pEvent;
+}
+
+TEST_F(clEventProfilingTests, GivenProfilingDataAlreadyCalculatedWhenGettingEventProfilingInfoThenEventStatusIsNotUpdated) {
+    struct EventCountingStatusUpdates : public Event {
+        using Event::dataCalculated;
+        using Event::endTimeStamp;
+        using Event::Event;
+
+        void updateExecutionStatus() override {
+            updateExecutionStatusCalled++;
+            Event::updateExecutionStatus();
+        }
+
+        uint32_t updateExecutionStatusCalled = 0;
+    };
+
+    auto pEvent = std::make_unique<EventCountingStatusUpdates>(pCommandQueue, 0, 0, 0);
+    pEvent->setStatus(CL_COMPLETE);
+    pEvent->setProfilingEnabled(true);
+    pEvent->endTimeStamp = {123u, 123u, 123u};
+    cl_event event = pEvent.get();
+
+    cl_ulong paramValue = 0;
+    size_t paramValueSizeRet = 0;
+    pEvent->updateExecutionStatusCalled = 0;
+    EXPECT_EQ(CL_SUCCESS, clGetEventProfilingInfo(event, CL_PROFILING_COMMAND_END, sizeof(paramValue), &paramValue, &paramValueSizeRet));
+    EXPECT_EQ(1u, pEvent->updateExecutionStatusCalled);
+
+    pEvent->dataCalculated = true;
+    paramValue = 0;
+    paramValueSizeRet = 0;
+    EXPECT_EQ(CL_SUCCESS, clGetEventProfilingInfo(event, CL_PROFILING_COMMAND_END, sizeof(paramValue), &paramValue, &paramValueSizeRet));
+    EXPECT_EQ(1u, pEvent->updateExecutionStatusCalled);
+    EXPECT_EQ(123u, paramValue);
+    EXPECT_EQ(sizeof(cl_ulong), paramValueSizeRet);
 }
 
 TEST_F(clEventProfilingTests, GivenNullParamValueSizeRetWhenGettingEventProfilingInfoThenSuccessIsReturned) {

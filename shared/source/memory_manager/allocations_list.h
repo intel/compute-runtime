@@ -32,6 +32,7 @@ class AllocationsList : NEO::NonCopyableAndNonMovableClass {
     void pushTailOne(GraphicsAllocation &allocation);
     void spliceFrom(AllocationsList &otherList);
     bool peekIsEmpty();
+    bool peekHasNothingToClean();
 
     template <typename ShouldFreeFuncT, typename FreeFuncT>
     void freeOrKeepAllocations(const ShouldFreeFuncT &shouldFreeAllocation, const FreeFuncT &freeAllocation);
@@ -47,13 +48,17 @@ class AllocationsList : NEO::NonCopyableAndNonMovableClass {
     using AllocationsContainer = std::vector<std::unique_ptr<GraphicsAllocation>>;
 
     AllocationsContainer detachAll();
+    AllocationsContainer detachAllLocked();
+    AllocationsContainer detachAllForCleanup();
     void appendAll(AllocationsContainer &&otherAllocations);
+    void finishCleanup(AllocationsContainer &&allocationsLeft);
 
     template <typename FindMatchingFuncT>
     std::unique_ptr<GraphicsAllocation> detachFirstMatching(const FindMatchingFuncT &findMatching);
 
     AllocationsContainer allocations;
     size_t oldestAllocationIndex = 0;
+    uint32_t cleanupsInProgress = 0;
     std::mutex allocationsMutex;
     const AllocationUsage allocationUsage{REUSABLE_ALLOCATION};
     const ReuseOrder reuseOrder{ReuseOrder::oldestFirst};
@@ -61,7 +66,7 @@ class AllocationsList : NEO::NonCopyableAndNonMovableClass {
 
 template <typename ShouldFreeFuncT, typename FreeFuncT>
 void AllocationsList::freeOrKeepAllocations(const ShouldFreeFuncT &shouldFreeAllocation, const FreeFuncT &freeAllocation) {
-    auto detachedAllocations = this->detachAll();
+    auto detachedAllocations = this->detachAllForCleanup();
 
     AllocationsContainer allocationsLeft;
     for (auto &allocation : detachedAllocations) {
@@ -72,6 +77,6 @@ void AllocationsList::freeOrKeepAllocations(const ShouldFreeFuncT &shouldFreeAll
         }
     }
 
-    this->appendAll(std::move(allocationsLeft));
+    this->finishCleanup(std::move(allocationsLeft));
 }
 } // namespace NEO

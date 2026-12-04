@@ -15,6 +15,7 @@ class MockAllocationsList : public AllocationsList {
   public:
     using AllocationsList::allocations;
     using AllocationsList::AllocationsList;
+    using AllocationsList::cleanupsInProgress;
     using AllocationsList::oldestAllocationIndex;
 
     static MockAllocationsList &whiteboxCast(AllocationsList &list) {

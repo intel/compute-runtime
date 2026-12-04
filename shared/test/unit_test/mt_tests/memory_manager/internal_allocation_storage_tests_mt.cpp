@@ -6,6 +6,7 @@
  */
 
 #include "shared/source/helpers/constants.h"
+#include "shared/source/memory_manager/host_ptr_manager.h"
 #include "shared/source/memory_manager/internal_allocation_storage.h"
 #include "shared/source/os_interface/os_context.h"
 #include "shared/test/common/fixtures/memory_allocator_fixture.h"
@@ -177,4 +178,17 @@ TEST_F(InternalAllocationStorageMtTest, givenAllocationUsedByTwoCsrsWhenOneIsBus
     if (!deleted) {
         allocation->onDelete = [] {};
     }
+}
+
+TEST_F(InternalAllocationStorageMtTest, givenEmptyAllocationListsWhenAnotherThreadOwnsHostPtrManagerThenCleanupDoesNotWaitForIt) {
+    ASSERT_TRUE(storage->getTemporaryAllocations().peekIsEmpty());
+    ASSERT_TRUE(storage->getDeferredAllocations().peekIsEmpty());
+
+    auto hostPtrManagerLock = memoryManager->getHostPtrManager()->obtainOwnership();
+    std::thread cleanupThread([&] {
+        storage->cleanAllocationList(1u, TEMPORARY_ALLOCATION);
+        storage->cleanAllocationList(1u, DEFERRED_DEALLOCATION);
+    });
+    cleanupThread.join();
+    hostPtrManagerLock.unlock();
 }

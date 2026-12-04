@@ -1312,6 +1312,16 @@ TEST_F(ProfilingTimestampPacketsTest, givenTimestampsPacketContainerWithThreeEle
     EXPECT_EQ(2u, ev->getGlobalStartTimestamp());
 }
 
+TEST_F(ProfilingTimestampPacketsTest, givenProfilingDataCalculatedWhenCalculatingAgainThenStoredDataIsKept) {
+    addTimestampNode(10, 11, 12, 13);
+    EXPECT_TRUE(ev->calcProfilingData());
+    EXPECT_EQ(12u, ev->startTimeStamp.gpuTimeStamp);
+
+    addTimestampNode(1, 21, 2, 13);
+    EXPECT_TRUE(ev->calcProfilingData());
+    EXPECT_EQ(12u, ev->startTimeStamp.gpuTimeStamp);
+}
+
 TEST_F(ProfilingTimestampPacketsTest, givenTimestampsPacketContainerWithZeroElementsWhenCalculatingProfilingThenDataIsNotCalculated) {
     EXPECT_EQ(0u, ev->timestampPacketContainer->peekNodes().size());
     ev->calcProfilingData();

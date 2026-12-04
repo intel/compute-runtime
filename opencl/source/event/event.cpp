@@ -163,55 +163,36 @@ cl_int Event::getEventProfilingInfo(cl_profiling_info paramName,
                                     size_t paramValueSize,
                                     void *paramValue,
                                     size_t *paramValueSizeRet) {
-    cl_int retVal;
-    const void *src = nullptr;
-    size_t srcSize = GetInfo::invalidSourceSize;
-
     // CL_PROFILING_INFO_NOT_AVAILABLE if event refers to the clEnqueueSVMFree command
-    if (isUserEvent() != CL_FALSE ||         // or is a user event object.
-        !updateStatusAndCheckCompletion() || // if the execution status of the command identified by event is not CL_COMPLETE
-        !profilingEnabled)                   // the CL_QUEUE_PROFILING_ENABLE flag is not set for the command-queue,
+    if (isUserEvent() != CL_FALSE ||                              // or is a user event object.
+        (!dataCalculated && !updateStatusAndCheckCompletion()) || // if the execution status of the command identified by event is not CL_COMPLETE
+        !profilingEnabled)                                        // the CL_QUEUE_PROFILING_ENABLE flag is not set for the command-queue,
     {
         return CL_PROFILING_INFO_NOT_AVAILABLE;
     }
 
-    uint64_t timestamp = 0u;
+    const ProfilingInfo *profilingInfo = nullptr;
 
     // if paramValue is NULL, it is ignored
     switch (paramName) {
     case CL_PROFILING_COMMAND_QUEUED:
-        calcProfilingData();
-        timestamp = getProfilingInfoData(queueTimeStamp);
-        src = &timestamp;
-        srcSize = sizeof(cl_ulong);
+        profilingInfo = &queueTimeStamp;
         break;
 
     case CL_PROFILING_COMMAND_SUBMIT:
-        calcProfilingData();
-        timestamp = getProfilingInfoData(submitTimeStamp);
-        src = &timestamp;
-        srcSize = sizeof(cl_ulong);
+        profilingInfo = &submitTimeStamp;
         break;
 
     case CL_PROFILING_COMMAND_START:
-        calcProfilingData();
-        timestamp = getProfilingInfoData(startTimeStamp);
-        src = &timestamp;
-        srcSize = sizeof(cl_ulong);
+        profilingInfo = &startTimeStamp;
         break;
 
     case CL_PROFILING_COMMAND_END:
-        calcProfilingData();
-        timestamp = getProfilingInfoData(endTimeStamp);
-        src = &timestamp;
-        srcSize = sizeof(cl_ulong);
+        profilingInfo = &endTimeStamp;
         break;
 
     case CL_PROFILING_COMMAND_COMPLETE:
-        calcProfilingData();
-        timestamp = getProfilingInfoData(completeTimeStamp);
-        src = &timestamp;
-        srcSize = sizeof(cl_ulong);
+        profilingInfo = &completeTimeStamp;
         break;
 
     case CL_PROFILING_COMMAND_PERFCOUNTERS_INTEL:
@@ -231,11 +212,16 @@ cl_int Event::getEventProfilingInfo(cl_profiling_info paramName,
         return CL_INVALID_VALUE;
     }
 
-    auto getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, src, srcSize);
-    retVal = changeGetInfoStatusToCLResultType(getInfoStatus);
+    if (!dataCalculated) {
+        calcProfilingData();
+    }
+    const uint64_t timestamp = getProfilingInfoData(*profilingInfo);
+    constexpr size_t srcSize = sizeof(cl_ulong);
+
+    auto getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, &timestamp, srcSize);
     GetInfo::setParamValueReturnSize(paramValueSizeRet, srcSize, getInfoStatus);
 
-    return retVal;
+    return changeGetInfoStatusToCLResultType(getInfoStatus);
 } // namespace NEO
 
 void Event::setupBcs(aub_stream::EngineType bcsEngineType) {

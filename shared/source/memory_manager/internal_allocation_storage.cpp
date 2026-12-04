@@ -59,6 +59,10 @@ void InternalAllocationStorage::freeAllocationsList(TaskCountType waitTaskCount,
         return;
     }
 
+    if (allocationsList.peekHasNothingToClean()) {
+        return;
+    }
+
     auto lock = memoryManager->getHostPtrManager()->obtainOwnership();
 
     allocationsList.freeOrKeepAllocations(

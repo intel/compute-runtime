@@ -72,6 +72,33 @@ TEST_F(InternalAllocationStorageTest, givenRequiredSizeWhenDetachingThenOnlyTheF
     EXPECT_EQ(nullptr, allocations.detachAllocation(0, nullptr, nullptr, allocationType));
 }
 
+TEST_F(InternalAllocationStorageTest, givenAllocationsListWhenCheckingIfThereIsNothingToCleanThenListContentAndCleanupInProgressAreConsidered) {
+    MockAllocationsList allocations;
+    EXPECT_TRUE(allocations.peekHasNothingToClean());
+
+    allocations.cleanupsInProgress = 1;
+    EXPECT_FALSE(allocations.peekHasNothingToClean());
+    allocations.cleanupsInProgress = 0;
+
+    allocations.pushTailOne(*new MockGraphicsAllocation(nullptr, MemoryConstants::pageSize));
+    EXPECT_FALSE(allocations.peekHasNothingToClean());
+
+    allocations.freeOrKeepAllocations([](GraphicsAllocation &) { return true; }, [](GraphicsAllocation *allocation) { delete allocation; });
+    EXPECT_EQ(0u, allocations.cleanupsInProgress);
+    EXPECT_TRUE(allocations.peekHasNothingToClean());
+}
+
+TEST_F(InternalAllocationStorageTest, givenEmptyAllocationsListWhenSplicingItIntoAnotherListThenTargetListIsNotChanged) {
+    MockAllocationsList source;
+    MockAllocationsList target;
+    auto allocation = new MockGraphicsAllocation(nullptr, MemoryConstants::pageSize);
+    target.pushTailOne(*allocation);
+
+    target.spliceFrom(source);
+    EXPECT_EQ(1u, target.peekSize());
+    EXPECT_EQ(allocation, target.peekFront());
+}
+
 TEST_F(InternalAllocationStorageTest, whenCleanAllocationListThenRemoveOnlyCompletedAllocations) {
 
     auto allocation = memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{csr->getRootDeviceIndex(), MemoryConstants::pageSize});

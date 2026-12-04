@@ -212,13 +212,34 @@ bool AllocationsList::peekIsEmpty() {
     return this->allocations.empty();
 }
 
-AllocationsList::AllocationsContainer AllocationsList::detachAll() {
-    AllocationsContainer detachedAllocations;
+bool AllocationsList::peekHasNothingToClean() {
     std::lock_guard<std::mutex> lock(this->allocationsMutex);
+    return this->allocations.empty() && this->cleanupsInProgress == 0;
+}
+
+AllocationsList::AllocationsContainer AllocationsList::detachAll() {
+    std::lock_guard<std::mutex> lock(this->allocationsMutex);
+    return this->detachAllLocked();
+}
+
+AllocationsList::AllocationsContainer AllocationsList::detachAllForCleanup() {
+    std::lock_guard<std::mutex> lock(this->allocationsMutex);
+    this->cleanupsInProgress++;
+    return this->detachAllLocked();
+}
+
+AllocationsList::AllocationsContainer AllocationsList::detachAllLocked() {
+    AllocationsContainer detachedAllocations;
     detachedAllocations.swap(this->allocations);
     detachedAllocations.erase(detachedAllocations.begin(), detachedAllocations.begin() + this->oldestAllocationIndex);
     this->oldestAllocationIndex = 0;
     return detachedAllocations;
+}
+
+void AllocationsList::finishCleanup(AllocationsContainer &&allocationsLeft) {
+    std::lock_guard<std::mutex> lock(this->allocationsMutex);
+    this->allocations.insert(this->allocations.end(), std::make_move_iterator(allocationsLeft.begin()), std::make_move_iterator(allocationsLeft.end()));
+    this->cleanupsInProgress--;
 }
 
 void AllocationsList::appendAll(AllocationsContainer &&otherAllocations) {
