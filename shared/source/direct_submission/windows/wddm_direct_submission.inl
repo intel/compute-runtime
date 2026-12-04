@@ -132,6 +132,7 @@ bool WddmDirectSubmission<GfxFamily, Dispatcher>::submit(uint64_t gpuAddress, si
     submitArgs.contextHandle = osContextWin->getWddmContextHandle();
     submitArgs.hwQueueHandle = osContextWin->getHwQueue().handle;
     submitArgs.monitorFence = &ringFence;
+    submitArgs.physicalAdapterIndex = osContextWin->getPhysicalAdapterIndex();
 
     return wddm->submit(gpuAddress, size, pHeader, submitArgs);
 }

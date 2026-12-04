@@ -23,6 +23,7 @@
 #include "shared/source/gmm_helper/windows/gmm_memory.h"
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/api_specific_config.h"
+#include "shared/source/helpers/basic_math.h"
 #include "shared/source/helpers/compiler_product_helper.h"
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/heap_assigner.h"
@@ -1159,7 +1160,9 @@ bool Wddm::setLowPriorityContextParam(D3DKMT_HANDLE contextHandle) {
 
 bool Wddm::createContext(OsContextWin &osContext) {
     if (osContext.isPartOfContextGroup() && osContext.getPrimaryContext() != nullptr && wddmInterface->hwQueuesSupported()) {
-        osContext.setWddmContextHandle(static_cast<const OsContextWin *>(osContext.getPrimaryContext())->getWddmContextHandle());
+        auto primaryContext = static_cast<const OsContextWin *>(osContext.getPrimaryContext());
+        osContext.setWddmContextHandle(primaryContext->getWddmContextHandle());
+        osContext.setPhysicalAdapterIndex(primaryContext->getPhysicalAdapterIndex());
         return true;
     }
 
@@ -1175,7 +1178,8 @@ bool Wddm::createContext(OsContextWin &osContext) {
 
     applyAdditionalContextFlags(privateData, osContext);
 
-    createContext.EngineAffinity = 0;
+    createContext.EngineAffinity = getPhysicalAdapterIndex(osContext.getDeviceBitfield());
+    osContext.setPhysicalAdapterIndex(createContext.EngineAffinity);
     createContext.Flags.NullRendering = static_cast<UINT>(debugManager.flags.EnableNullHardware.get());
     createContext.Flags.HwQueueSupported = wddmInterface->hwQueuesSupported();
 
@@ -1231,7 +1235,11 @@ bool Wddm::destroyContext(D3DKMT_HANDLE context) {
 
 bool Wddm::submit(uint64_t commandBuffer, size_t size, void *commandHeader, WddmSubmitArguments &submitArguments) {
     bool status = false;
-    if (currentPagingFenceValue > *pagingFenceAddress && !waitOnGPU(submitArguments.contextHandle)) {
+    if (submitArguments.physicalAdapterIndex == 0u) {
+        if (currentPagingFenceValue > *pagingFenceAddress && !waitOnGPU(submitArguments.contextHandle)) {
+            return false;
+        }
+    } else if (!waitOnPeerPagingFenceFromGpu(submitArguments.contextHandle, submitArguments.physicalAdapterIndex)) {
         return false;
     }
     DBG_LOG(ResidencyDebugEnable, "Residency:", NEO_FUNCTION_NAME, "currentFenceValue =", submitArguments.monitorFence->currentFenceValue);
@@ -1317,20 +1325,38 @@ unsigned int Wddm::getEnablePreemptionRegValue() {
 }
 
 bool Wddm::waitOnGPU(D3DKMT_HANDLE context) {
-    perfLogStartWaitTime(residencyLogger.get(), currentPagingFenceValue);
+    return waitOnPagingFenceFromGpu(context, this->pagingQueueSyncObject, this->currentPagingFenceValue, getPagingFenceAddress());
+}
+
+bool Wddm::waitOnPeerPagingFenceFromGpu(D3DKMT_HANDLE context, uint32_t physicalAdapterIndex) {
+    auto &peerPagingQueue = this->peerPagingQueues[physicalAdapterIndex - 1u];
+    const uint64_t peerPagingFenceValue = peerPagingQueue.currentFenceValue;
+    if (peerPagingFenceValue <= *getPeerPagingFenceAddress(peerPagingQueue)) {
+        return true;
+    }
+    return waitOnPagingFenceFromGpu(context, peerPagingQueue.syncObject, peerPagingFenceValue, getPeerPagingFenceAddress(peerPagingQueue));
+}
+
+bool Wddm::waitOnPagingFenceFromGpu(D3DKMT_HANDLE context, D3DKMT_HANDLE pagingFenceSyncObject, uint64_t pagingFenceValue, volatile uint64_t *pagingFenceCpuAddress) {
+    perfLogStartWaitTime(residencyLogger.get(), pagingFenceValue);
 
     D3DKMT_WAITFORSYNCHRONIZATIONOBJECTFROMGPU waitOnGpu = {};
-
     waitOnGpu.hContext = context;
     waitOnGpu.ObjectCount = 1;
-    waitOnGpu.ObjectHandleArray = &pagingQueueSyncObject;
-    uint64_t localPagingFenceValue = currentPagingFenceValue;
-
-    waitOnGpu.MonitoredFenceValueArray = &localPagingFenceValue;
+    waitOnGpu.ObjectHandleArray = &pagingFenceSyncObject;
+    waitOnGpu.MonitoredFenceValueArray = &pagingFenceValue;
     NTSTATUS status = getGdi()->waitForSynchronizationObjectFromGpu(&waitOnGpu);
 
-    perfLogResidencyWaitPagingeFenceLog(residencyLogger.get(), *getPagingFenceAddress(), true);
+    perfLogResidencyWaitPagingeFenceLog(residencyLogger.get(), *pagingFenceCpuAddress, true);
     return status == STATUS_SUCCESS;
+}
+
+uint32_t Wddm::getPhysicalAdapterIndex(const DeviceBitfield &deviceBitfield) const {
+    if (deviceBitfield.count() != 1u) {
+        return 0u;
+    }
+    auto physicalAdapterIndex = Math::log2(static_cast<uint32_t>(deviceBitfield.to_ulong()));
+    return physicalAdapterIndex <= peerPagingQueues.size() ? physicalAdapterIndex : 0u;
 }
 
 CommandStreamReceiver *Wddm::getCsrForMonitoredFence(const MonitoredFence &monitoredFence) {

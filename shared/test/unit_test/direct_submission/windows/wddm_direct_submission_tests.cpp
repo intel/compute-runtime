@@ -214,6 +214,21 @@ HWTEST_F(WddmDirectSubmissionTest, givenWddmWhenSubmitingCmdBufferThenExpectPass
     EXPECT_EQ(osContext->getWddmContextHandle(), wddm->submitResult.submitArgs.contextHandle);
 }
 
+HWTEST_F(WddmDirectSubmissionTest, givenOsContextOnPeerPhysicalAdapterWhenSubmittingCmdBufferThenSubmissionTargetsThatPhysicalAdapter) {
+    MockWddmDirectSubmission<FamilyType, RenderDispatcher<FamilyType>> wddmDirectSubmission(*device->getDefaultEngine().commandStreamReceiver);
+    EXPECT_TRUE(wddmDirectSubmission.initialize(false));
+
+    volatile uint64_t peerPagingFence = 0u;
+    wddm->peerPagingQueues = decltype(wddm->peerPagingQueues)(1);
+    wddm->peerPagingQueues[0].fenceAddress = &peerPagingFence;
+    osContext->setPhysicalAdapterIndex(1u);
+
+    EXPECT_TRUE(wddmDirectSubmission.submit(0xFF00FF000, 0xF0, nullptr));
+    EXPECT_EQ(1u, wddm->submitResult.submitArgs.physicalAdapterIndex);
+
+    wddm->peerPagingQueues = decltype(wddm->peerPagingQueues){};
+}
+
 HWTEST_F(WddmDirectSubmissionTest, givenWddmWhenAllocateOsResourcesThenExpectRingMonitorFenceCreatedAndAllocationsResident) {
     MockWddmDirectSubmission<FamilyType, RenderDispatcher<FamilyType>> wddmDirectSubmission(*device->getDefaultEngine().commandStreamReceiver);
 

@@ -8,10 +8,13 @@
 #include "shared/source/gmm_helper/gmm.h"
 #include "shared/source/memory_manager/definitions/storage_info.h"
 #include "shared/source/os_interface/windows/gdi_interface.h"
+#include "shared/source/os_interface/windows/os_context_win.h"
+#include "shared/test/common/helpers/engine_descriptor_helper.h"
 #include "shared/test/common/mock_gdi/mock_gdi.h"
 #include "shared/test/common/mocks/mock_execution_environment.h"
 #include "shared/test/common/mocks/mock_gmm_client_context.h"
 #include "shared/test/common/mocks/mock_wddm.h"
+#include "shared/test/common/mocks/mock_wddm_interface.h"
 #include "shared/test/common/os_interface/windows/wddm_fixture.h"
 #include "shared/test/common/test_macros/test.h"
 
@@ -42,6 +45,11 @@ struct PeerPagingQueueGdiState {
     D3DKMT_HANDLE failMakeResidentForPagingQueue = 0u;
     uint64_t pagingFenceValueToReturn = 0u;
     uint64_t numBytesToTrimToReturn = 0u;
+    std::vector<UINT> createdContextEngineAffinities;
+    std::vector<D3DKMT_HANDLE> gpuWaitedContexts;
+    std::vector<D3DKMT_HANDLE> gpuWaitedSyncObjects;
+    std::vector<uint64_t> gpuWaitedFenceValues;
+    NTSTATUS gpuWaitStatusToReturn = STATUS_SUCCESS;
 };
 
 PeerPagingQueueGdiState gdiState;
@@ -110,6 +118,19 @@ NTSTATUS __stdcall waitFromCpuMock(const D3DKMT_WAITFORSYNCHRONIZATIONOBJECTFROM
     return STATUS_SUCCESS;
 }
 
+NTSTATUS __stdcall createContextMock(D3DKMT_CREATECONTEXTVIRTUAL *arg) {
+    gdiState.createdContextEngineAffinities.push_back(arg->EngineAffinity);
+    arg->hContext = 0x300;
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS __stdcall waitFromGpuMock(const D3DKMT_WAITFORSYNCHRONIZATIONOBJECTFROMGPU *arg) {
+    gdiState.gpuWaitedContexts.push_back(arg->hContext);
+    gdiState.gpuWaitedSyncObjects.push_back(arg->ObjectHandleArray[0]);
+    gdiState.gpuWaitedFenceValues.push_back(arg->MonitoredFenceValueArray[0]);
+    return gdiState.gpuWaitStatusToReturn;
+}
+
 } // namespace
 
 struct WddmPeerPagingQueueTest : public WddmTest {
@@ -123,6 +144,8 @@ struct WddmPeerPagingQueueTest : public WddmTest {
         gdi->makeResident = &makeResidentMock;
         gdi->waitForSynchronizationObjectFromCpu = &waitFromCpuMock;
         gdi->evict = &evictMock;
+        gdi->createContext = &createContextMock;
+        gdi->waitForSynchronizationObjectFromGpu = &waitFromGpuMock;
         wddm->destroyPagingQueue();
         gdiState.destroyedPagingQueues.clear();
     }
@@ -166,6 +189,27 @@ struct WddmPeerPagingQueueTest : public WddmTest {
         D3DKMT_HANDLE handle = ALLOCATION_HANDLE;
         return wddm->makeResident(&handle, 1u, false, numberOfBytesToTrim, MemoryConstants::pageSize64k);
     }
+
+    uint32_t createContextAndGetPhysicalAdapterIndex(DeviceBitfield deviceBitfield) {
+        OsContextWin osContextOnSubDevice(*wddm, 0, 1u, EngineDescriptorHelper::getDefaultDescriptor(deviceBitfield));
+        EXPECT_TRUE(wddm->createContext(osContextOnSubDevice));
+        EXPECT_EQ(gdiState.createdContextEngineAffinities.back(), osContextOnSubDevice.getPhysicalAdapterIndex());
+        return osContextOnSubDevice.getPhysicalAdapterIndex();
+    }
+
+    bool submit(uint32_t physicalAdapterIndex) {
+        auto mockInterface = std::make_unique<WddmMockInterface>(*wddm);
+        wddmMockInterface = mockInterface.get();
+        wddm->wddmInterface = std::move(mockInterface);
+        WddmSubmitArguments submitArguments = {};
+        submitArguments.contextHandle = 0x300;
+        submitArguments.monitorFence = &monitoredFence;
+        submitArguments.physicalAdapterIndex = physicalAdapterIndex;
+        return wddm->submit(0u, 0u, nullptr, submitArguments);
+    }
+
+    MonitoredFence monitoredFence = {};
+    WddmMockInterface *wddmMockInterface = nullptr;
 };
 
 TEST_F(WddmPeerPagingQueueTest, givenSinglePhysicalAdapterWhenCreatingPagingQueueThenOnlyQueueForPhysicalAdapterZeroIsCreated) {
@@ -380,6 +424,106 @@ TEST_F(WddmPeerPagingQueueTest, givenMultiplePhysicalAdaptersWhenWaitingOnPaging
 
     EXPECT_EQ((std::vector<D3DKMT_HANDLE>{syncObjectHandleForAdapter(2u)}), gdiState.waitedSyncObjects);
     EXPECT_EQ((std::vector<uint64_t>{9u}), gdiState.waitedFenceValues);
+}
+
+TEST_F(WddmPeerPagingQueueTest, givenSinglePhysicalAdapterWhenCreatingContextOnSubDeviceThenContextIsCreatedOnPhysicalAdapterZero) {
+    recreatePagingQueues(1u);
+
+    EXPECT_EQ(0u, createContextAndGetPhysicalAdapterIndex(0b10));
+    EXPECT_EQ((std::vector<UINT>{0u}), gdiState.createdContextEngineAffinities);
+}
+
+TEST_F(WddmPeerPagingQueueTest, givenMultiplePhysicalAdaptersWhenCreatingContextOnSingleSubDeviceThenContextIsCreatedOnItsPhysicalAdapter) {
+    recreatePagingQueues(3u);
+
+    EXPECT_EQ(0u, createContextAndGetPhysicalAdapterIndex(0b1));
+    EXPECT_EQ(1u, createContextAndGetPhysicalAdapterIndex(0b10));
+    EXPECT_EQ(2u, createContextAndGetPhysicalAdapterIndex(0b100));
+    EXPECT_EQ((std::vector<UINT>{0u, 1u, 2u}), gdiState.createdContextEngineAffinities);
+}
+
+TEST_F(WddmPeerPagingQueueTest, givenMultiplePhysicalAdaptersWhenCreatingContextOnSeveralSubDevicesThenContextIsCreatedOnPhysicalAdapterZero) {
+    recreatePagingQueues(3u);
+
+    EXPECT_EQ(0u, createContextAndGetPhysicalAdapterIndex(0b110));
+    EXPECT_EQ((std::vector<UINT>{0u}), gdiState.createdContextEngineAffinities);
+}
+
+TEST_F(WddmPeerPagingQueueTest, givenMultiplePhysicalAdaptersWhenCreatingContextOnSubDeviceOutsideOfPhysicalAdaptersThenContextIsCreatedOnPhysicalAdapterZero) {
+    recreatePagingQueues(3u);
+
+    EXPECT_EQ(0u, createContextAndGetPhysicalAdapterIndex(0b1000));
+    EXPECT_EQ((std::vector<UINT>{0u}), gdiState.createdContextEngineAffinities);
+}
+
+TEST_F(WddmPeerPagingQueueTest, givenContextGroupWithHwQueuesWhenCreatingSecondaryContextThenItTakesPhysicalAdapterOfPrimaryContext) {
+    recreatePagingQueues(3u);
+    auto wddmMockInterface = std::make_unique<WddmMockInterface>(*wddm);
+    wddmMockInterface->hwQueuesSupportedResult = true;
+    wddm->wddmInterface = std::move(wddmMockInterface);
+
+    OsContextWin primaryContext(*wddm, 0, 1u, EngineDescriptorHelper::getDefaultDescriptor(0b100));
+    primaryContext.setContextGroupCount(2u);
+    EXPECT_TRUE(wddm->createContext(primaryContext));
+    OsContextWin secondaryContext(*wddm, 0, 2u, EngineDescriptorHelper::getDefaultDescriptor(0b100));
+    secondaryContext.setPrimaryContext(&primaryContext);
+    EXPECT_TRUE(wddm->createContext(secondaryContext));
+
+    EXPECT_EQ((std::vector<UINT>{2u}), gdiState.createdContextEngineAffinities);
+    EXPECT_EQ(2u, secondaryContext.getPhysicalAdapterIndex());
+    EXPECT_EQ(primaryContext.getWddmContextHandle(), secondaryContext.getWddmContextHandle());
+}
+
+TEST_F(WddmPeerPagingQueueTest, givenPeerPagingFencePendingWhenSubmittingOnPeerPhysicalAdapterThenGpuWaitsOnPeerPagingFenceOnly) {
+    recreatePagingQueues(3u);
+    wddm->currentPagingFenceValue = 6u;
+    wddm->peerPagingQueues[0].currentFenceValue = 5u;
+    wddm->peerPagingQueues[1].currentFenceValue = 9u;
+    gdiState.pagingFences[2] = 3u;
+
+    EXPECT_TRUE(submit(2u));
+
+    EXPECT_EQ(0u, wddm->waitOnGPUResult.called);
+    EXPECT_EQ((std::vector<D3DKMT_HANDLE>{0x300}), gdiState.gpuWaitedContexts);
+    EXPECT_EQ((std::vector<D3DKMT_HANDLE>{syncObjectHandleForAdapter(2u)}), gdiState.gpuWaitedSyncObjects);
+    EXPECT_EQ((std::vector<uint64_t>{9u}), gdiState.gpuWaitedFenceValues);
+}
+
+TEST_F(WddmPeerPagingQueueTest, givenGpuWaitOnPendingPeerPagingFenceFailsWhenSubmittingOnPeerPhysicalAdapterThenSubmitFailsWithoutSubmittingOrAdvancingMonitoredFence) {
+    recreatePagingQueues(3u);
+    wddm->peerPagingQueues[1].currentFenceValue = 9u;
+    gdiState.gpuWaitStatusToReturn = STATUS_UNSUCCESSFUL;
+
+    EXPECT_FALSE(submit(2u));
+
+    EXPECT_EQ((std::vector<D3DKMT_HANDLE>{syncObjectHandleForAdapter(2u)}), gdiState.gpuWaitedSyncObjects);
+    EXPECT_EQ(0u, wddmMockInterface->submitCalled);
+    EXPECT_EQ(0u, monitoredFence.currentFenceValue);
+    EXPECT_EQ(0u, monitoredFence.lastSubmittedFence);
+}
+
+TEST_F(WddmPeerPagingQueueTest, givenPeerPagingFenceReachedWhenSubmittingOnPeerPhysicalAdapterThenGpuDoesNotWait) {
+    recreatePagingQueues(3u);
+    wddm->currentPagingFenceValue = 6u;
+    wddm->peerPagingQueues[1].currentFenceValue = 9u;
+    gdiState.pagingFences[2] = 9u;
+
+    EXPECT_TRUE(submit(2u));
+
+    EXPECT_EQ(0u, wddm->waitOnGPUResult.called);
+    EXPECT_TRUE(gdiState.gpuWaitedSyncObjects.empty());
+}
+
+TEST_F(WddmPeerPagingQueueTest, givenPrimaryPagingFencePendingWhenSubmittingOnPhysicalAdapterZeroThenGpuWaitsOnPrimaryPagingFenceOnly) {
+    recreatePagingQueues(3u);
+    wddm->currentPagingFenceValue = 6u;
+    wddm->peerPagingQueues[1].currentFenceValue = 9u;
+
+    EXPECT_TRUE(submit(0u));
+
+    EXPECT_EQ(1u, wddm->waitOnGPUResult.called);
+    EXPECT_EQ((std::vector<D3DKMT_HANDLE>{primarySyncObjectHandle}), gdiState.gpuWaitedSyncObjects);
+    EXPECT_EQ((std::vector<uint64_t>{6u}), gdiState.gpuWaitedFenceValues);
 }
 
 struct WddmMockWithAdvancingPeerPagingFence : public WddmMock {

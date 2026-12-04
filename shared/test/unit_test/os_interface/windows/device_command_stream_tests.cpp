@@ -262,6 +262,26 @@ HWTEST_TEMPLATED_F(WddmCommandStreamTest, WhenFlushingThenFlushIsSubmitted) {
     memoryManager->freeGraphicsMemory(commandBuffer);
 }
 
+HWTEST_TEMPLATED_F(WddmCommandStreamTest, givenOsContextOnPeerPhysicalAdapterWhenFlushingThenSubmissionTargetsThatPhysicalAdapter) {
+    GraphicsAllocation *commandBuffer = memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{csr->getRootDeviceIndex(), MemoryConstants::pageSize});
+    ASSERT_NE(nullptr, commandBuffer);
+    volatile uint64_t peerPagingFence = 0u;
+    wddm->peerPagingQueues = decltype(wddm->peerPagingQueues)(1);
+    wddm->peerPagingQueues[0].fenceAddress = &peerPagingFence;
+    static_cast<OsContextWin &>(csr->getOsContext()).setPhysicalAdapterIndex(1u);
+
+    LinearStream cs(commandBuffer);
+    BatchBuffer batchBuffer = BatchBufferHelper::createDefaultBatchBuffer(cs.getGraphicsAllocation(), &cs, cs.getUsed());
+    csr->flush(batchBuffer, csr->getResidencyAllocations());
+
+    EXPECT_EQ(1u, wddm->submitResult.called);
+    EXPECT_TRUE(wddm->submitResult.success);
+    EXPECT_EQ(1u, wddm->submitResult.submitArgs.physicalAdapterIndex);
+
+    wddm->peerPagingQueues = decltype(wddm->peerPagingQueues){};
+    memoryManager->freeGraphicsMemory(commandBuffer);
+}
+
 HWTEST_TEMPLATED_F(WddmCommandStreamTest, givenPrintIndicesEnabledWhenFlushThenPrintIndices) {
     DebugManagerStateRestore restorer;
     debugManager.flags.PrintDeviceAndEngineIdOnSubmission.set(true);
@@ -1676,6 +1696,28 @@ HWTEST_TEMPLATED_F(SemaphoreWaitForResidencyTest, givenPagingFenceNotUpdatedThen
     mockCsr->getResidencyAllocations().push_back(buffer);
     mockCsr->flush(batchBuffer, mockCsr->getResidencyAllocations());
     EXPECT_FALSE(batchBuffer.pagingFenceSemInfo.requiresBlockingResidencyHandling);
+}
+
+HWTEST_TEMPLATED_F(SemaphoreWaitForResidencyTest, givenOsContextOnPeerPhysicalAdapterWhenPagingFenceNotUpdatedThenSignalFlag) {
+    LinearStream cs(commandBuffer);
+    BatchBuffer batchBuffer = BatchBufferHelper::createDefaultBatchBuffer(cs.getGraphicsAllocation(), &cs, cs.getUsed());
+    mockCsr->flush(batchBuffer, mockCsr->getResidencyAllocations());
+
+    auto controller = mockCsr->peekExecutionEnvironment().initializeDirectSubmissionController();
+    controller->stopThread();
+    VariableBackup<bool> directSubmissionAvailable{&getCsr<FamilyType>()->directSubmissionAvailable, true};
+
+    volatile uint64_t peerPagingFence = 0u;
+    wddm->peerPagingQueues = decltype(wddm->peerPagingQueues)(1);
+    wddm->peerPagingQueues[0].fenceAddress = &peerPagingFence;
+    static_cast<OsContextWin &>(mockCsr->getOsContext()).setPhysicalAdapterIndex(1u);
+
+    mockCsr->getResidencyAllocations().push_back(buffer);
+    mockCsr->flush(batchBuffer, mockCsr->getResidencyAllocations());
+    EXPECT_TRUE(batchBuffer.pagingFenceSemInfo.requiresBlockingResidencyHandling);
+
+    static_cast<OsContextWin &>(mockCsr->getOsContext()).setPhysicalAdapterIndex(0u);
+    wddm->peerPagingQueues = decltype(wddm->peerPagingQueues){};
 }
 
 HWTEST_TEMPLATED_F(SemaphoreWaitForResidencyTest, givenUllsControllerNotEnabledThenSignalFlag) {

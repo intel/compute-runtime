@@ -7,6 +7,7 @@
 
 #pragma once
 #include "shared/source/gmm_helper/adapter_bdf.h"
+#include "shared/source/helpers/device_bitfield.h"
 #include "shared/source/helpers/driver_model_type.h"
 #include "shared/source/helpers/engine_control.h"
 #include "shared/source/os_interface/os_interface.h"
@@ -322,6 +323,9 @@ class Wddm : public DriverModel {
 
     Wddm(std::unique_ptr<HwDeviceIdWddm> &&hwDeviceId, RootDeviceEnvironment &rootDeviceEnvironment);
     MOCKABLE_VIRTUAL bool waitOnGPU(D3DKMT_HANDLE context);
+    bool waitOnPeerPagingFenceFromGpu(D3DKMT_HANDLE context, uint32_t physicalAdapterIndex);
+    bool waitOnPagingFenceFromGpu(D3DKMT_HANDLE context, D3DKMT_HANDLE pagingFenceSyncObject, uint64_t pagingFenceValue, volatile uint64_t *pagingFenceCpuAddress);
+    uint32_t getPhysicalAdapterIndex(const DeviceBitfield &deviceBitfield) const;
     bool createDevice(PreemptionMode preemptionMode);
     bool createPagingQueue();
     bool destroyPagingQueue();

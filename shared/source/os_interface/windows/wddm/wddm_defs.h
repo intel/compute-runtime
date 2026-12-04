@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2020-2025 Intel Corporation
+ * Copyright (C) 2020-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -16,6 +16,7 @@ struct WddmSubmitArguments {
     MonitoredFence *monitorFence;
     D3DKMT_HANDLE contextHandle;
     D3DKMT_HANDLE hwQueueHandle;
+    uint32_t physicalAdapterIndex = 0u;
 };
 
 enum class WddmVersion : uint32_t {

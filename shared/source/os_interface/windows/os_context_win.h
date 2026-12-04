@@ -41,6 +41,8 @@ class OsContextWin : public OsContext {
 
     D3DKMT_HANDLE getWddmContextHandle() const { return wddmContextHandle; }
     void setWddmContextHandle(D3DKMT_HANDLE wddmContextHandle) { this->wddmContextHandle = wddmContextHandle; }
+    uint32_t getPhysicalAdapterIndex() const { return physicalAdapterIndex; }
+    void setPhysicalAdapterIndex(uint32_t physicalAdapterIndex) { this->physicalAdapterIndex = physicalAdapterIndex; }
     HardwareQueue getHwQueue() const { return hardwareQueue; }
     void setHwQueue(HardwareQueue hardwareQueue) { this->hardwareQueue = hardwareQueue; }
     bool isDirectSubmissionSupported() const override;
@@ -79,5 +81,6 @@ class OsContextWin : public OsContext {
 
     Wddm &wddm;
     D3DKMT_HANDLE wddmContextHandle = 0;
+    uint32_t physicalAdapterIndex = 0u;
 };
 } // namespace NEO

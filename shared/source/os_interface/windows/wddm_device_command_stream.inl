@@ -85,6 +85,7 @@ SubmissionStatus WddmCommandStreamReceiver<GfxFamily>::flush(BatchBuffer &batchB
 
     auto mustWaitForResidency = this->requiresBlockingResidencyHandling;
     mustWaitForResidency |= !this->executionEnvironment.directSubmissionController.get();
+    mustWaitForResidency |= static_cast<OsContextWin *>(this->osContext)->getPhysicalAdapterIndex() != 0u;
     batchBuffer.pagingFenceSemInfo.requiresBlockingResidencyHandling = mustWaitForResidency;
 
     auto pagingFenceValue = this->wddm->getCurrentPagingFenceValue();
@@ -133,6 +134,7 @@ SubmissionStatus WddmCommandStreamReceiver<GfxFamily>::flush(BatchBuffer &batchB
     submitArgs.contextHandle = osContextWin->getWddmContextHandle();
     submitArgs.hwQueueHandle = osContextWin->getHwQueue().handle;
     submitArgs.monitorFence = &osContextWin->getMonitoredFence();
+    submitArgs.physicalAdapterIndex = osContextWin->getPhysicalAdapterIndex();
     auto status = wddm->submit(commandStreamAddress, batchBuffer.usedSize - batchBuffer.startOffset, commandBufferHeader, submitArgs);
 
     this->flushStamp->setStamp(submitArgs.monitorFence->lastSubmittedFence);
