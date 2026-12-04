@@ -12,10 +12,9 @@
 #include "shared/source/execution_environment/execution_environment.h"
 #include "shared/source/execution_environment/root_device_environment.h"
 #include "shared/source/gmm_helper/cache_settings_helper.h"
-#include "shared/source/gmm_helper/client_context/gmm_client_context.h"
-#include "shared/source/gmm_helper/client_context/map_gpu_va_gmm.h"
 #include "shared/source/gmm_helper/gmm.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
+#include "shared/source/gmm_helper/gmm_lib.h"
 #include "shared/source/gmm_helper/page_table_mngr.h"
 #include "shared/source/gmm_helper/resource_info.h"
 #include "shared/source/helpers/aligned_memory.h"
@@ -357,8 +356,7 @@ bool WddmMemoryManager::mapPhysicalHostMemoryToVirtualMemory(RootDeviceIndicesCo
         wddm.applyAdditionalMapGPUVAFields(mapGPUVA, physicalGmm, physicalAllocation->getAllocationType());
 
         D3DGPU_VIRTUAL_ADDRESS mappedGpuAddress = 0;
-        MapGpuVirtualAddressGmm gmmMapGpuVa{&mapGPUVA, physicalGmm->gmmResourceInfo.get(), &mappedGpuAddress, wddm.getGdi()};
-        auto mapStatus = gmmHelper->getClientContext()->mapGpuVirtualAddress(&gmmMapGpuVa);
+        auto mapStatus = wddm.mapGpuVirtualAddressThroughGmm(mapGPUVA, physicalGmm, mappedGpuAddress);
 
         if (mapStatus == STATUS_PENDING) {
             wddm.updatePagingFenceValue(mapGPUVA.PagingFenceValue);
@@ -371,7 +369,6 @@ bool WddmMemoryManager::mapPhysicalHostMemoryToVirtualMemory(RootDeviceIndicesCo
         }
 
         mappedGpuAddress = gmmHelper->canonize(mapGPUVA.VirtualAddress);
-        UNRECOVERABLE_IF(mappedGpuAddress != gpuRange);
 
         if (!wddm.mapGpuVirtualAddressOnPeerAdapters(mapGPUVA, physicalGmm)) {
             if (!isSvmReservation) {
@@ -1589,8 +1586,6 @@ bool WddmMemoryManager::mapMultiHandleAllocationWithRetry(WddmAllocation *alloca
             }
             return false;
         }
-        gpuAddress = getGmmHelper(allocation->getRootDeviceIndex())->decanonize(gpuAddress);
-        UNRECOVERABLE_IF(addressToMap != gpuAddress);
         addressToMap += allocation->getGmm(currentHandle)->gmmResourceInfo->getSizeAllocation();
     }
     return true;
