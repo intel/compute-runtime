@@ -323,7 +323,7 @@ TEST_F(SysmanFixtureDeviceXe, GivenInvalidConfigFromEventFileForEngineActiveTick
     const MapOfEngineInfo mapEngineInfo = {
         {ZES_ENGINE_GROUP_ALL, {{0, 0}}},
         {ZES_ENGINE_GROUP_MEDIA_ALL, {{0, 0}}},
-        {ZES_ENGINE_GROUP_MEDIA_ENCODE_SINGLE, {{0, 0}}}};
+        {ZES_ENGINE_GROUP_MEDIA_DECODE_SINGLE, {{0, 0}}}};
     EXPECT_EQ(pSysmanKmdInterface->getPmuConfigsForGroupEngines(mapEngineInfo, sysmanDeviceDir, engineGroupInfo, pPmuInterface.get(), pDrm, pmuConfigs), ZE_RESULT_ERROR_UNSUPPORTED_FEATURE);
 }
 
@@ -414,17 +414,26 @@ TEST_F(SysmanFixtureDeviceXe, GivenInvalidConfigAfterFormatForEngineTotalTicksWh
     EXPECT_EQ(pSysmanKmdInterface->getPmuConfigsForSingleEngines(sysmanDeviceDir, engineGroupInfo, pPmuInterface.get(), pDrm, pmuConfigs), ZE_RESULT_ERROR_UNSUPPORTED_FEATURE);
 }
 
-TEST_F(SysmanFixtureDeviceXe, GivenMediaGroupEngineWhenCallingGetPmuConfigsForGroupEnginesThenSuccessIsReturned) {
+TEST_F(SysmanFixtureDeviceXe, GivenMediaGroupEngineWithVideoEngineReportedAsDecodeAndEncodeEngineWhenCallingGetPmuConfigsForGroupEnginesThenVideoEngineIsCountedOnce) {
     auto pSysmanKmdInterface = pLinuxSysmanImp->pSysmanKmdInterface.get();
     auto pDrm = pLinuxSysmanImp->getDrm();
-    std::vector<uint64_t> mockPmuConfigs = {1, 2, 1, 2, 1, 2};
+    std::vector<uint64_t> mockPmuConfigs = {1, 2, 1, 2};
     std::vector<uint64_t> pmuConfigs = {};
     const std::string sysmanDeviceDir = "/sys/devices/0000:aa:bb:cc";
     EngineGroupInfo engineGroupInfo = {ZES_ENGINE_GROUP_MEDIA_ALL, 0, 0};
     EXPECT_EQ(pSysmanKmdInterface->getPmuConfigsForGroupEngines(mockMapEngineInfo, sysmanDeviceDir, engineGroupInfo, pPmuInterface.get(), pDrm, pmuConfigs), ZE_RESULT_SUCCESS);
-    for (uint32_t i = 0; i < pmuConfigs.size(); i++) {
-        EXPECT_EQ(pmuConfigs[i], mockPmuConfigs[i]);
-    }
+    EXPECT_EQ(mockPmuConfigs, pmuConfigs);
+}
+
+TEST_F(SysmanFixtureDeviceXe, GivenAllGroupEngineWithVideoEngineReportedAsDecodeAndEncodeEngineWhenCallingGetPmuConfigsForGroupEnginesThenVideoEngineIsCountedOnce) {
+    auto pSysmanKmdInterface = pLinuxSysmanImp->pSysmanKmdInterface.get();
+    auto pDrm = pLinuxSysmanImp->getDrm();
+    std::vector<uint64_t> mockPmuConfigs = {1, 2, 1, 2, 1, 2, 1, 2, 1, 2};
+    std::vector<uint64_t> pmuConfigs = {};
+    const std::string sysmanDeviceDir = "/sys/devices/0000:aa:bb:cc";
+    EngineGroupInfo engineGroupInfo = {ZES_ENGINE_GROUP_ALL, 0, 0};
+    EXPECT_EQ(pSysmanKmdInterface->getPmuConfigsForGroupEngines(mockMapEngineInfo, sysmanDeviceDir, engineGroupInfo, pPmuInterface.get(), pDrm, pmuConfigs), ZE_RESULT_SUCCESS);
+    EXPECT_EQ(mockPmuConfigs, pmuConfigs);
 }
 
 TEST_F(SysmanFixtureDeviceXe, GivenSysmanKmdInterfaceAndPmuReadFailsWhenCallingReadBusynessFromGroupFdThenErrorIsReturned) {
@@ -478,7 +487,7 @@ TEST_F(SysmanFixtureDeviceXe, GivenSysmanKmdInterfaceWithVfsEnabledWhenCallingGe
     auto pSysmanKmdInterface = pLinuxSysmanImp->pSysmanKmdInterface.get();
     auto pDrm = pLinuxSysmanImp->getDrm();
     std::vector<uint64_t> mockPmuConfigs = {1, 2};
-    uint32_t pmuConfigSize = 18;
+    uint32_t pmuConfigSize = 12;
     std::vector<uint64_t> pmuConfigs = {};
     const std::string sysmanDeviceDir = "/sys/devices/0000:aa:bb:cc";
     EngineGroupInfo engineGroupInfo = {ZES_ENGINE_GROUP_MEDIA_ALL, 0, 0};

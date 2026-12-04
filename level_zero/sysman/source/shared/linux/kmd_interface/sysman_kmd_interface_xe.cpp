@@ -291,7 +291,6 @@ ze_result_t SysmanKmdInterfaceXe::getPmuConfigsForGroupEngines(const MapOfEngine
 
     const std::vector<zes_engine_group_t> singleMediaEngines = {
         ZES_ENGINE_GROUP_MEDIA_DECODE_SINGLE,
-        ZES_ENGINE_GROUP_MEDIA_ENCODE_SINGLE,
         ZES_ENGINE_GROUP_MEDIA_ENHANCEMENT_SINGLE};
 
     ze_result_t result = ZE_RESULT_SUCCESS;
@@ -340,7 +339,7 @@ ze_result_t SysmanKmdInterfaceXe::getPmuConfigsForGroupEngines(const MapOfEngine
 
     default:
         for (auto &itrMapEngineInfo : mapEngineInfo) {
-            if (!isGroupEngineHandle(itrMapEngineInfo.first)) {
+            if (!isGroupEngineHandle(itrMapEngineInfo.first) && itrMapEngineInfo.first != ZES_ENGINE_GROUP_MEDIA_ENCODE_SINGLE) {
                 result = getConfigForEngine(itrMapEngineInfo.first);
                 if (result != ZE_RESULT_SUCCESS) {
                     return result;
