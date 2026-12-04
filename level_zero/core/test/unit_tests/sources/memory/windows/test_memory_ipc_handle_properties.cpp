@@ -28,7 +28,37 @@ using MemoryIpcHandlePropertiesTest = MemoryExportImportTest;
 // These tests provide minimal coverage for the decision points without expecting valid handles
 
 TEST_F(MemoryIpcHandlePropertiesTest,
-       givenFabricAccessibleHandleTypeWhenGettingIpcMemHandleThenApiSucceeds) {
+       givenFabricAccessSupportedAndFabricAccessibleHandleTypeWhenGettingIpcMemHandleThenApiSucceeds) {
+
+    DebugManagerStateRestore restorer;
+    NEO::debugManager.flags.EnableipcSupportedAllocationByDefault.set(true);
+    context->settings.fabricAccessSupported = true;
+    size_t size = 10;
+    size_t alignment = 1u;
+    void *ptr = nullptr;
+
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    ze_result_t result = context->allocDeviceMem(device->toHandle(),
+                                                 &deviceDesc,
+                                                 size, alignment, &ptr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_NE(nullptr, ptr);
+
+    ze_ipc_mem_handle_type_ext_desc_t handleTypeDesc = {};
+    handleTypeDesc.stype = ZE_STRUCTURE_TYPE_IPC_MEM_HANDLE_TYPE_EXT_DESC;
+    handleTypeDesc.pNext = nullptr;
+    handleTypeDesc.typeFlags = ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE;
+
+    ze_ipc_mem_handle_t ipcHandle = {};
+    result = context->getIpcMemHandle(ptr, &handleTypeDesc, &ipcHandle);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    result = context->freeMem(ptr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+}
+
+TEST_F(MemoryIpcHandlePropertiesTest,
+       givenFabricAccessibleHandleTypeWhenGettingIpcMemHandleThenUnsupportedFeatureIsReturned) {
 
     DebugManagerStateRestore restorer;
     NEO::debugManager.flags.EnableipcSupportedAllocationByDefault.set(true);
@@ -43,7 +73,6 @@ TEST_F(MemoryIpcHandlePropertiesTest,
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
     EXPECT_NE(nullptr, ptr);
 
-    // Create extended descriptor for fabric accessible handle
     ze_ipc_mem_handle_type_ext_desc_t handleTypeDesc = {};
     handleTypeDesc.stype = ZE_STRUCTURE_TYPE_IPC_MEM_HANDLE_TYPE_EXT_DESC;
     handleTypeDesc.pNext = nullptr;
@@ -51,8 +80,7 @@ TEST_F(MemoryIpcHandlePropertiesTest,
 
     ze_ipc_mem_handle_t ipcHandle = {};
     result = context->getIpcMemHandle(ptr, &handleTypeDesc, &ipcHandle);
-    // API call succeeds even though Windows allocations don't support shareable handles
-    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
 
     result = context->freeMem(ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);

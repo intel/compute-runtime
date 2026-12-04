@@ -32,6 +32,7 @@
 #include "shared/test/common/libult/linux/drm_mock.h"
 #include "shared/test/common/mocks/linux/mock_buffer_object.h"
 #include "shared/test/common/mocks/linux/mock_drm_allocation.h"
+#include "shared/test/common/mocks/linux/mock_drm_fabric.h"
 #include "shared/test/common/mocks/linux/mock_drm_memory_manager.h"
 #include "shared/test/common/mocks/linux/mock_ioctl_helper.h"
 #include "shared/test/common/mocks/linux/mock_ioctl_helper_with_capture.h"
@@ -3051,57 +3052,32 @@ TEST(DrmTest, givenDrmWhenSetupDrmFabricCalledTwiceThenDoesNotRecreate) {
     EXPECT_EQ(firstFabric, secondFabric);
 }
 
-TEST(DrmTest, givenIafDirectoryEntryWhenIsIafFabricAccessSupportedThenReturnsTrue) {
+TEST(DrmTest, givenNoDrmFabricWhenIsFabricAccessSupportedCalledThenFalseIsReturned) {
     auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
     DrmMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
-    drm.mockSysFsPciPath = "/sys/class/drm/cardIaf";
 
-    NEO::directoryFilesMap["/sys/class/drm/cardIaf/device"] = {
-        "/sys/class/drm/cardIaf/device/unknown",
-        "/sys/class/drm/cardIaf/device/i915.iaf.0"};
-
-    EXPECT_TRUE(drm.isIafFabricAccessSupported());
-
-    NEO::directoryFilesMap.clear();
+    ASSERT_EQ(nullptr, drm.drmFabric.get());
+    EXPECT_FALSE(drm.isFabricAccessSupported());
 }
 
-TEST(DrmTest, givenLegacyIafDirectoryEntryWhenIsIafFabricAccessSupportedThenReturnsTrue) {
+TEST(DrmTest, givenUnavailableDrmFabricWhenIsFabricAccessSupportedCalledThenFalseIsReturned) {
     auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
     DrmMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
-    drm.mockSysFsPciPath = "/sys/class/drm/cardIaf";
+    auto mockDrmFabric = std::make_unique<MockDrmFabric>();
+    mockDrmFabric->isAvailableResult = false;
+    drm.drmFabric = std::move(mockDrmFabric);
 
-    NEO::directoryFilesMap["/sys/class/drm/cardIaf/device"] = {
-        "/sys/class/drm/cardIaf/device/iaf.0"};
-
-    EXPECT_TRUE(drm.isIafFabricAccessSupported());
-
-    NEO::directoryFilesMap.clear();
+    EXPECT_FALSE(drm.isFabricAccessSupported());
 }
 
-TEST(DrmTest, givenNoIafDirectoryEntryWhenIsIafFabricAccessSupportedThenReturnsFalse) {
+TEST(DrmTest, givenAvailableDrmFabricWhenIsFabricAccessSupportedCalledThenTrueIsReturned) {
     auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
     DrmMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
-    drm.mockSysFsPciPath = "/sys/class/drm/cardIaf";
+    auto mockDrmFabric = std::make_unique<MockDrmFabric>();
+    mockDrmFabric->isAvailableResult = true;
+    drm.drmFabric = std::move(mockDrmFabric);
 
-    NEO::directoryFilesMap["/sys/class/drm/cardIaf/device"] = {
-        "/sys/class/drm/cardIaf/device/unknown",
-        "/sys/class/drm/cardIaf/device/config"};
-
-    EXPECT_FALSE(drm.isIafFabricAccessSupported());
-
-    NEO::directoryFilesMap.clear();
-}
-
-TEST(DrmTest, givenNoDeviceDirectoryEntriesWhenIsIafFabricAccessSupportedThenReturnsFalse) {
-    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
-    DrmMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
-    drm.mockSysFsPciPath = "/sys/class/drm/cardIaf";
-
-    NEO::directoryFilesMap["/sys/class/drm/cardIaf/device"] = {};
-
-    EXPECT_FALSE(drm.isIafFabricAccessSupported());
-
-    NEO::directoryFilesMap.clear();
+    EXPECT_TRUE(drm.isFabricAccessSupported());
 }
 
 TEST(DrmTest, givenCallToCheckNoVmOvercommitFlagThenNothingDone) {

@@ -120,6 +120,7 @@ Context::Context(DriverHandle *driverHandle) {
     settings.useOpaqueHandle = Context::isOpaqueHandleSupported(&settings.handleType);
     // Inherit IPC handle sharing setting from driver handle
     settings.enableIpcHandleSharingByDefault = driverHandle->enableIpcHandleSharingByDefault;
+    settings.fabricAccessSupported = driverHandle->isFabricAccessSupported();
 }
 
 void Context::registerDeferredDeleterClient() {
@@ -173,6 +174,10 @@ ze_result_t Context::allocHostMem(const ze_host_mem_alloc_desc_t *hostMemDesc,
 
     if (parseResult != ZE_RESULT_SUCCESS) {
         return parseResult;
+    }
+
+    if (!isFabricAccessRequestSupported(lookupTable.ipcHandleTypeFlags)) {
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
     }
 
     if (lookupTable.isSharedHandle) {
@@ -350,6 +355,10 @@ ze_result_t Context::allocDeviceMem(ze_device_handle_t hDevice,
 
     if (parseResult != ZE_RESULT_SUCCESS) {
         return parseResult;
+    }
+
+    if (!isFabricAccessRequestSupported(lookupTable.ipcHandleTypeFlags)) {
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
     }
 
     auto neoDevice = device->getNEODevice();
@@ -1194,6 +1203,9 @@ ze_result_t Context::getIpcMemHandlesImpl(const void *ptr,
             return ZE_RESULT_ERROR_INVALID_ARGUMENT;
         }
         ze_ipc_mem_handle_type_ext_desc_t *ipcHandleTypeDesc = reinterpret_cast<ze_ipc_mem_handle_type_ext_desc_t *>(pNext);
+        if (!isFabricAccessRequestSupported(ipcHandleTypeDesc->typeFlags)) {
+            return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+        }
         if (ipcHandleTypeDesc->typeFlags & ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE) {
             fabricAccessibleHandle = true;
         }
@@ -1362,6 +1374,10 @@ bool Context::isIpcRangeHandle(const ze_ipc_mem_handle_t &ipcHandle) const {
     std::memcpy(&opaqueData, ipcHandle.data, sizeof(opaqueData));
     const bool validHandleType = (opaqueData.type == IpcHandleType::fdHandle) || (opaqueData.type == IpcHandleType::ntHandle);
     return validHandleType && (opaqueData.memoryType == static_cast<uint8_t>(InternalIpcMemoryType::ipcRangeTransport));
+}
+
+bool Context::isFabricAccessRequestSupported(uint32_t ipcHandleTypeFlags) const {
+    return (ipcHandleTypeFlags & ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE) == 0 || settings.fabricAccessSupported;
 }
 
 ze_result_t Context::exportIpcHandle(IpcHandleExportData exportData, NEO::SvmAllocationData *allocData, ze_ipc_mem_handle_t &ipcHandle) {
@@ -1584,6 +1600,9 @@ ze_result_t Context::getIpcRangeHandle(const void *ptr,
          extDesc = reinterpret_cast<const ze_base_desc_t *>(extDesc->pNext)) {
         if (extDesc->stype == ZE_STRUCTURE_TYPE_IPC_MEM_HANDLE_TYPE_EXT_DESC) {
             auto typeDesc = reinterpret_cast<const ze_ipc_mem_handle_type_ext_desc_t *>(extDesc);
+            if (!isFabricAccessRequestSupported(typeDesc->typeFlags)) {
+                return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+            }
             if (typeDesc->typeFlags & ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE) {
                 fabricAccessible = true;
             }
@@ -2546,6 +2565,10 @@ ze_result_t Context::createPhysicalMem(ze_device_handle_t hDevice,
     auto parseResult = prepareL0StructuresLookupTable(lookupTable, desc->pNext);
     if (parseResult != ZE_RESULT_SUCCESS) {
         return parseResult;
+    }
+
+    if (!isFabricAccessRequestSupported(lookupTable.ipcHandleTypeFlags)) {
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
     }
 
     bool importMemory = false;

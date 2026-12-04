@@ -225,7 +225,6 @@ class Drm : public DriverModel {
     }
 
     MOCKABLE_VIRTUAL bool isFabricAccessSupported();
-    MOCKABLE_VIRTUAL bool isIafFabricAccessSupported();
 
     const RootDeviceEnvironment &getRootDeviceEnvironment() const {
         return rootDeviceEnvironment;

@@ -729,7 +729,33 @@ TEST_F(IpcMemHandleRangeCommonTest, givenNonReservedPtrWithoutAllocationWhenGett
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, rangeContext->getIpcMemHandle(&unknownStorage, &desc, &ipcHandle));
 }
 
+TEST_F(IpcMemHandleRangeCommonTest, givenFabricAccessibleRangeDescAndNoFabricAccessSupportWhenGettingRangeHandleThenUnsupportedFeatureIsReturned) {
+    void *basePtr = reinterpret_cast<void *>(0xC00000);
+    const size_t mappingSize = MemoryConstants::pageSize;
+
+    ReservedDataRecordingRangeAllocation alloc0(neoDevice->getRootDeviceIndex(), basePtr, mappingSize);
+
+    NEO::MemoryMappedRange range0{};
+    range0.ptr = basePtr;
+    range0.size = mappingSize;
+    range0.mappedAllocation.allocation = &alloc0;
+
+    installReservation(basePtr, {&range0});
+
+    ze_ipc_mem_handle_type_ext_desc_t typeDesc = {};
+    typeDesc.stype = ZE_STRUCTURE_TYPE_IPC_MEM_HANDLE_TYPE_EXT_DESC;
+    typeDesc.typeFlags = ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE;
+
+    auto desc = buildRangeDesc(mappingSize);
+    desc.pNext = &typeDesc;
+    ze_ipc_mem_handle_t ipcHandle = {};
+
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, rangeContext->getIpcMemHandle(basePtr, &desc, &ipcHandle));
+    EXPECT_FALSE(alloc0.reservedHandleDataWasSet);
+}
+
 TEST_F(IpcMemHandleRangeCommonTest, givenFabricAccessibleRangeDescWhenGettingRangeHandleThenChunkHandlesCarryReservedHandleData) {
+    rangeContext->settings.fabricAccessSupported = true;
     void *basePtr = reinterpret_cast<void *>(0xC00000);
     const size_t mappingSize = MemoryConstants::pageSize;
 
@@ -946,6 +972,7 @@ TEST_F(IpcMemHandleRangeCommonTest, givenCachedRangeWhenGettingRangeHandleWithDi
 }
 
 TEST_F(IpcMemHandleRangeCommonTest, givenCachedRangeWhenGettingRangeHandleWithDifferentFabricAccessThenNewTransportIsCreated) {
+    rangeContext->settings.fabricAccessSupported = true;
     installCachedRangeChunks();
     auto plainDesc = buildRangeDesc(2u * MemoryConstants::pageSize);
     ze_ipc_mem_handle_type_ext_desc_t typeDesc = {};

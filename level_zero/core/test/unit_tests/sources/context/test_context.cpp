@@ -4539,6 +4539,7 @@ TEST_F(PhysicalMemExportFdTest, givenExportedFdOfPhysicalMemWhenGettingIpcHandle
 }
 
 TEST_F(PhysicalMemExportFdTest, givenFabricAccessiblePhysicalMemWhenExportingFdThenExportIsTrackedWithReservedHandleData) {
+    contextImp->settings.fabricAccessSupported = true;
     contextImp->settings.useOpaqueHandle = OpaqueHandlingType::pidfd;
     contextImp->settings.handleType = IpcHandleType::fdHandle;
     constexpr uint64_t exportedHandle = 57u;
@@ -4556,6 +4557,7 @@ TEST_F(PhysicalMemExportFdTest, givenFabricAccessiblePhysicalMemWhenExportingFdT
 }
 
 TEST_F(PhysicalMemExportFdTest, givenFabricAccessiblePhysicalMemAndFabricExportUnsupportedWhenExportingFdThenExportIsTrackedWithoutReservedHandleData) {
+    contextImp->settings.fabricAccessSupported = true;
     contextImp->settings.useOpaqueHandle = OpaqueHandlingType::pidfd;
     contextImp->settings.handleType = IpcHandleType::fdHandle;
     memoryManager->isReservedHandleDataExportUnsupportedResult = true;
@@ -9043,7 +9045,52 @@ TEST_F(ContextTest, whenCallingPutIpcMemHandleWithoutReservedHandleDataThenHandl
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
+TEST_F(ContextTest, givenFabricAccessibleIpcHandleTypeInHostMemAllocDescAndNoFabricAccessSupportWhenAllocatingHostMemThenUnsupportedFeatureIsReturned) {
+    ze_ipc_mem_handle_type_ext_desc_t ipcHandleTypeDesc = {};
+    ipcHandleTypeDesc.stype = ZE_STRUCTURE_TYPE_IPC_MEM_HANDLE_TYPE_EXT_DESC;
+    ipcHandleTypeDesc.typeFlags = ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE;
+
+    ze_host_mem_alloc_desc_t hostDesc = {};
+    hostDesc.stype = ZE_STRUCTURE_TYPE_HOST_MEM_ALLOC_DESC;
+    hostDesc.pNext = &ipcHandleTypeDesc;
+
+    void *ptr = nullptr;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, context->allocHostMem(&hostDesc, 4096u, 1u, &ptr));
+    EXPECT_EQ(nullptr, ptr);
+}
+
+TEST_F(ContextTest, givenFabricAccessibleIpcHandleTypeInDeviceMemAllocDescAndNoFabricAccessSupportWhenAllocatingDeviceMemThenUnsupportedFeatureIsReturned) {
+    ze_ipc_mem_handle_type_ext_desc_t ipcHandleTypeDesc = {};
+    ipcHandleTypeDesc.stype = ZE_STRUCTURE_TYPE_IPC_MEM_HANDLE_TYPE_EXT_DESC;
+    ipcHandleTypeDesc.typeFlags = ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE;
+
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    deviceDesc.stype = ZE_STRUCTURE_TYPE_DEVICE_MEM_ALLOC_DESC;
+    deviceDesc.pNext = &ipcHandleTypeDesc;
+
+    void *ptr = nullptr;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, context->allocDeviceMem(device->toHandle(), &deviceDesc, 4096u, 1u, &ptr));
+    EXPECT_EQ(nullptr, ptr);
+}
+
+TEST_F(ContextTest, givenFabricAccessibleIpcHandleTypeInPhysicalMemDescAndNoFabricAccessSupportWhenCreatingPhysicalMemThenUnsupportedFeatureIsReturned) {
+    ze_ipc_mem_handle_type_ext_desc_t ipcHandleTypeDesc = {};
+    ipcHandleTypeDesc.stype = ZE_STRUCTURE_TYPE_IPC_MEM_HANDLE_TYPE_EXT_DESC;
+    ipcHandleTypeDesc.typeFlags = ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE;
+
+    ze_physical_mem_desc_t physMemDesc = {};
+    physMemDesc.stype = ZE_STRUCTURE_TYPE_PHYSICAL_MEM_DESC;
+    physMemDesc.pNext = &ipcHandleTypeDesc;
+    physMemDesc.size = MemoryConstants::pageSize64k;
+
+    ze_physical_mem_handle_t mem = nullptr;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, context->createPhysicalMem(device->toHandle(), &physMemDesc, &mem));
+    EXPECT_EQ(nullptr, mem);
+}
+
 TEST_F(ContextTest, givenFabricAccessibleIpcHandleTypeInHostMemAllocDescWhenGettingIpcHandleWithNullpNextThenFabricFlagPropagatedAndSuccessReturned) {
+    context->settings.fabricAccessSupported = true;
+
     ze_ipc_mem_handle_type_ext_desc_t ipcHandleTypeDesc = {};
     ipcHandleTypeDesc.stype = ZE_STRUCTURE_TYPE_IPC_MEM_HANDLE_TYPE_EXT_DESC;
     ipcHandleTypeDesc.pNext = nullptr;
@@ -9072,6 +9119,8 @@ TEST_F(ContextTest, givenFabricAccessibleIpcHandleTypeInHostMemAllocDescWhenGett
 }
 
 TEST_F(ContextTest, givenFabricAccessibleIpcHandleTypeInDeviceMemAllocDescWhenGettingIpcHandleWithNullpNextThenFabricFlagPropagatedAndSuccessReturned) {
+    context->settings.fabricAccessSupported = true;
+
     ze_ipc_mem_handle_type_ext_desc_t ipcHandleTypeDesc = {};
     ipcHandleTypeDesc.stype = ZE_STRUCTURE_TYPE_IPC_MEM_HANDLE_TYPE_EXT_DESC;
     ipcHandleTypeDesc.pNext = nullptr;
@@ -9103,6 +9152,7 @@ TEST_F(ContextTest, givenFabricAccessibleIpcHandleTypeInPhysicalMemDescWhenMappe
     Context *contextImp = createTestContext(driverHandle.get());
 
     contextImp->settings.enableIpcHandleSharingByDefault = true;
+    contextImp->settings.fabricAccessSupported = true;
 
     size_t pagesize = 0u;
     ze_result_t res = contextImp->queryVirtualMemPageSize(device, 4096u, &pagesize);

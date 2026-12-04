@@ -15,8 +15,4 @@ std::unique_ptr<DrmFabric> DrmFabric::create(Drm &drm) {
     return std::make_unique<DrmFabricStub>();
 }
 
-bool Drm::isFabricAccessSupported() {
-    return isIafFabricAccessSupported();
-}
-
 } // namespace NEO

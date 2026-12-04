@@ -24,7 +24,30 @@ namespace ult {
 using MemoryIpcHandlePropertiesTest = MemoryExportImportTest;
 
 TEST_F(MemoryIpcHandlePropertiesTest,
+       givenFabricAccessibleHandleTypeAndNoFabricAccessSupportWhenGettingIpcMemHandleThenUnsupportedFeatureIsReturned) {
+    DebugManagerStateRestore restorer;
+    NEO::debugManager.flags.EnableipcSupportedAllocationByDefault.set(true);
+    void *ptr = nullptr;
+
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    ze_result_t result = context->allocDeviceMem(device->toHandle(), &deviceDesc, 10u, 1u, &ptr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_NE(nullptr, ptr);
+
+    ze_ipc_mem_handle_type_ext_desc_t handleTypeDesc = {};
+    handleTypeDesc.stype = ZE_STRUCTURE_TYPE_IPC_MEM_HANDLE_TYPE_EXT_DESC;
+    handleTypeDesc.typeFlags = ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE;
+
+    ze_ipc_mem_handle_t ipcHandle = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, context->getIpcMemHandle(ptr, &handleTypeDesc, &ipcHandle));
+
+    result = context->freeMem(ptr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+}
+
+TEST_F(MemoryIpcHandlePropertiesTest,
        givenFabricAccessibleHandleTypeWhenGettingIpcMemHandleThenIpcMemHandleReturnsSuccess) {
+    context->settings.fabricAccessSupported = true;
     DebugManagerStateRestore restorer;
     NEO::debugManager.flags.EnableipcSupportedAllocationByDefault.set(true);
     size_t size = 10;
@@ -202,6 +225,7 @@ TEST_F(MemoryIpcHandleErrorPathTest,
 
 struct MemoryIpcFabricHandleErrorPathTest : public MemoryIpcHandleErrorPathTest {
     ze_result_t getFabricIpcHandleWithFailingExport(bool reservedHandleDataExportUnsupported) {
+        context->settings.fabricAccessSupported = true;
         static_cast<NEO::MockMemoryManager *>(driverHandle->getMemoryManager())->isReservedHandleDataExportUnsupportedResult = reservedHandleDataExportUnsupported;
         context->settings.useOpaqueHandle = OpaqueHandlingType::pidfd;
 

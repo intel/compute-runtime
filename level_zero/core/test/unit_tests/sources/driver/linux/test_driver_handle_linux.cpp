@@ -459,13 +459,13 @@ TEST(DriverHandleFabricAccessStandaloneTest, givenDriverHandleWithoutDevicesWhen
     EXPECT_FALSE(driverHandle.isFabricAccessSupported());
 }
 
-TEST_F(DriverHandleFabricAccessTest, givenDrmDeviceWithIafFabricWhenIsFabricAccessSupportedThenReturnsTrue) {
+TEST_F(DriverHandleFabricAccessTest, givenDrmDeviceWithIafFabricWhenIsFabricAccessSupportedThenReturnsFalse) {
     NEO::directoryFilesMap.insert({"/sys/class/drm/card1/device", {"i915.iaf.0"}});
 
     DriverHandle *driverHandle = new DriverHandle;
     EXPECT_EQ(ZE_RESULT_SUCCESS, driverHandle->initialize(std::move(devices)));
 
-    EXPECT_TRUE(driverHandle->isFabricAccessSupported());
+    EXPECT_FALSE(driverHandle->isFabricAccessSupported());
 
     delete driverHandle;
     NEO::directoryFilesMap.clear();

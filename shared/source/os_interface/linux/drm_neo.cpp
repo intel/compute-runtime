@@ -1418,18 +1418,9 @@ void Drm::setupDrmFabric() {
     }
 }
 
-bool Drm::isIafFabricAccessSupported() {
-    // Fabric exposed through IAF (XeLink)
-    constexpr const char *iafDirectory = "i915.iaf.";
-    constexpr const char *iafDirectoryLegacy = "iaf.";
-    const auto entries = Directory::getFiles(getSysFsPciPath() + "/device");
-    for (const auto &entry : entries) {
-        if (entry.find(iafDirectory) != std::string::npos ||
-            entry.find(iafDirectoryLegacy) != std::string::npos) {
-            return true;
-        }
-    }
-    return false;
+bool Drm::isFabricAccessSupported() {
+    auto *drmFabric = getDrmFabric();
+    return drmFabric != nullptr && drmFabric->isAvailable();
 }
 
 bool Drm::queryTopology(HardwareInfo &hwInfo, DrmQueryTopologyData &topologyData) {

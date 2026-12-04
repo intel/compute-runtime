@@ -979,6 +979,7 @@ TEST_F(IpcMemHandleRangeTest, givenContiguousMappingWithNullAllocationWhenGettin
 TEST_F(IpcMemHandleRangeTest, givenFabricAccessibleRangeDescWhenGettingRangeHandleThenChunkHandlesCarryReservedHandleData) {
     installExportSvmManager();
     auto exportContext = createExportContext();
+    exportContext->settings.fabricAccessSupported = true;
 
     void *basePtr = reinterpret_cast<void *>(0xD00000);
     const size_t mappingSize = 4096u;
@@ -1048,6 +1049,7 @@ TEST_F(IpcMemHandleRangeTest, givenRangeHandleWhenExportedThenTransportIsDevicel
 TEST_F(IpcMemHandleRangeTest, givenFabricAccessibleRangeDescWhenGettingRangeHandleThenTransportExportRequestsReservedHandleData) {
     installExportSvmManager();
     auto exportContext = createExportContext();
+    exportContext->settings.fabricAccessSupported = true;
 
     void *basePtr = reinterpret_cast<void *>(0x1500000);
     const size_t mappingSize = 4096u;
