@@ -103,6 +103,23 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
 
 HWCMDTEST_F(IGFX_XE_HP_CORE,
             MutableCommandListKernelTest,
+            givenKernelIsaMutationFlagWithoutGroupCountFlagWhenGettingNextCommandIdThenErrorReturnedAndNextAppendIsNotMutable) {
+    ze_mutable_command_id_exp_desc_t mutableCommandIdExpDesc = {ZE_STRUCTURE_TYPE_MUTABLE_COMMAND_ID_EXP_DESC};
+    mutableCommandIdExpDesc.flags = ZE_MUTABLE_COMMAND_EXP_FLAG_KERNEL_ARGUMENTS |
+                                    ZE_MUTABLE_COMMAND_EXP_FLAG_GROUP_SIZE |
+                                    ZE_MUTABLE_COMMAND_EXP_FLAG_KERNEL_INSTRUCTION;
+    auto result = L0::zeCommandListGetNextCommandIdWithKernelsExp(mutableCommandList->toHandle(), &mutableCommandIdExpDesc, 2, kernelMutationGroup, &commandId);
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, result);
+    EXPECT_EQ(0u, mutableCommandList->kernelMutations.size());
+    EXPECT_EQ(0u, mutableCommandList->mutableKernelGroups.size());
+    EXPECT_FALSE(mutableCommandList->nextAppendKernelMutable);
+
+    result = mutableCommandList->appendLaunchKernel(kernelHandle, this->testGroupCount, nullptr, 0, nullptr, this->testLaunchParams);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE,
+            MutableCommandListKernelTest,
             givenTwoKernelsWhenFirstAppendedAndSecondMutatedThenDataIsChangedAndCommandIsPatched) {
     using WalkerType = typename FamilyType::PorWalkerType;
 
@@ -581,7 +598,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
 HWCMDTEST_F(IGFX_XE_HP_CORE,
             MutableCommandListKernelTest,
             givenKernelGroupWhenNextCommandIdCalledThenSetMaxIsaSize) {
-    mutableCommandIdDesc.flags = ZE_MUTABLE_COMMAND_EXT_FLAG_KERNEL_INSTRUCTION;
+    mutableCommandIdDesc.flags = kernelIsaMutationFlags;
 
     ze_kernel_handle_t kernels[2] = {kernel->toHandle(), kernel2->toHandle()};
 

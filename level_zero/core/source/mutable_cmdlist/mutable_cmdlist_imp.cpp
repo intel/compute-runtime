@@ -413,7 +413,7 @@ auto MutableCommandListImp::getNextCommandIdImpl(const MutableCommandIdDescripto
     AppendEventMutation nextAppendEvents;
     this->nextMutationFlags = getEffectiveMutableFlags(commandIdDesc.flags);
     if (kernelInstructionMutationEnabled(this->nextMutationFlags)) {
-        if (numKernels == 0) {
+        if ((numKernels == 0) || (0u == (this->nextMutationFlags & MutableFlag::groupCount))) {
             return ZE_RESULT_ERROR_INVALID_ARGUMENT;
         }
         auto mutableKernelGroup = std::make_unique<MutableKernelGroup>(numKernels, phKernels, this->inlineDataSize, this->maxPerThreadDataSize);
