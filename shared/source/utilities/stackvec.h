@@ -52,22 +52,11 @@ class StackVec { // NOLINT(clang-analyzer-optin.performance.Padding)
             return;
         }
 
-        while (beginIt != endIt) {
-            push_back(*beginIt);
-            ++beginIt;
-        }
-        onStackSize = static_cast<SizeT>(count);
+        copyToStackMem(beginIt, endIt);
     }
 
-    StackVec(const StackVec &rhs) {
-        if (onStackCaps < rhs.size()) {
-            dynamicMem = new std::vector<DataType>(rhs.begin(), rhs.end());
-            return;
-        }
-
-        for (const auto &v : rhs) {
-            push_back(v);
-        }
+    StackVec(const StackVec &rhs)
+        : StackVec(rhs.begin(), rhs.end()) {
     }
 
     explicit StackVec(size_t initialSize)
@@ -98,9 +87,7 @@ class StackVec { // NOLINT(clang-analyzer-optin.performance.Padding)
             return *this;
         }
 
-        for (const auto &v : rhs) {
-            push_back(v);
-        }
+        copyToStackMem(rhs.begin(), rhs.end());
 
         return *this;
     }
@@ -112,9 +99,7 @@ class StackVec { // NOLINT(clang-analyzer-optin.performance.Padding)
             return;
         }
 
-        for (const auto &v : rhs) {
-            push_back(v);
-        }
+        copyToStackMem(rhs.begin(), rhs.end());
         rhs.clear();
     }
 
@@ -400,6 +385,14 @@ class StackVec { // NOLINT(clang-analyzer-optin.performance.Padding)
                 new (reinterpret_cast<DataType *>(onStackMemRawBytes) + onStackSize) DataType();
             }
             ++onStackSize;
+        }
+    }
+
+    template <typename ItType>
+    void copyToStackMem(ItType beginIt, ItType endIt) {
+        for (; beginIt != endIt; ++beginIt) {
+            new (reinterpret_cast<DataType *>(this->onStackMemRawBytes) + this->onStackSize) DataType(*beginIt);
+            ++this->onStackSize;
         }
     }
 
