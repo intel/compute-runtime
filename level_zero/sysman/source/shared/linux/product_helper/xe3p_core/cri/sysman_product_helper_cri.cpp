@@ -612,7 +612,13 @@ ze_result_t SysmanProductHelperHw<gfxProduct>::getPowerEnergyCounter(zes_power_e
     uint64_t timestampValue = 0;
     key = isXtalCountDiv1000 ? "XTAL_COUNT_DIV1000" : "XTAL_COUNT";
 
-    result = PlatformMonitoringTech::readValue(keyOffsetMap, keyTelemInfoMap[key], key, 0, timestampValue);
+    if (isXtalCountDiv1000) {
+        uint32_t xtalCountDiv1000 = 0;
+        result = PlatformMonitoringTech::readValue(keyOffsetMap, keyTelemInfoMap[key], key, 0, xtalCountDiv1000);
+        timestampValue = xtalCountDiv1000;
+    } else {
+        result = PlatformMonitoringTech::readValue(keyOffsetMap, keyTelemInfoMap[key], key, 0, timestampValue);
+    }
     if (result != ZE_RESULT_SUCCESS) {
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Failed to read Xtal clock from Telemetry, returning error:0x%x \n", NEO_FUNCTION_NAME, result);
         return result;

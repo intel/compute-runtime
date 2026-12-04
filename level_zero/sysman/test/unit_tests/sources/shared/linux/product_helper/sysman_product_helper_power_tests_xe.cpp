@@ -527,8 +527,8 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandlesWhenGettingPower
     }
 }
 
-// PUNIT rev 1 reports XTAL_COUNT_DIV1000: punitMockXtalCount * 1000 ticks, & 0x3 = 3 selects 25 MHz, truncated to microseconds
-constexpr uint64_t punitRev1MockTimestampInMicroSeconds = 3127723437400u;
+// PUNIT rev 1 reports the 32 bit XTAL_COUNT_DIV1000: lower 32 bits of punitMockXtalCount (0x34abcdef) * 1000 ticks, & 0x3 = 3 selects 25 MHz
+constexpr uint64_t punitRev1MockTimestampInMicroSeconds = 35346984280u;
 
 static ssize_t mockPreadPunitRev1EnergyCounters(int fd, void *buf, size_t count, off_t offset) {
     constexpr uint64_t telemOffset = 0;
