@@ -686,6 +686,21 @@ TEST_F(SysmanGlobalOperationsFixtureXe, GivenAlertReasonNodeReportsNoneWhenCalli
     EXPECT_EQ(static_cast<uint32_t>(ZES_DEVICE_STATE_EXT_FLAG_WEDGED), getDeviceStateExtFlags());
 }
 
+TEST_F(SysmanGlobalOperationsFixtureXe, GivenAlertReasonNodeReportsUnknownWhenCallingDeviceGetStateWithExtensionThenPowerOffPendingFlagIsNotSet) {
+    pFsAccess->mockAlertReason = "unknown";
+    pLinuxSysmanImp->isDeviceInWedgedState = true;
+
+    EXPECT_EQ(static_cast<uint32_t>(ZES_DEVICE_STATE_EXT_FLAG_WEDGED), getDeviceStateExtFlags());
+}
+
+TEST_F(SysmanGlobalOperationsFixtureXe, GivenAlertReasonNodeReportsUnknownWhenCallingZesIntelDeviceGetPowerOffReasonExpThenNoReasonIsReturned) {
+    pFsAccess->mockAlertReason = "unknown";
+
+    zes_intel_device_power_off_reason_exp_t powerOffReason = {ZES_INTEL_STRUCTURE_TYPE_DEVICE_POWER_OFF_REASON_EXP, nullptr, ZES_INTEL_DEVICE_POWER_OFF_REASON_EXP_FLAG_THERMAL_TRIP};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesIntelDeviceGetPowerOffReasonExp(device->toHandle(), &powerOffReason));
+    EXPECT_EQ(static_cast<zes_intel_device_power_off_reason_exp_flags_t>(ZES_INTEL_DEVICE_POWER_OFF_REASON_EXP_FLAG_NONE), powerOffReason.reasons);
+}
+
 TEST_F(SysmanGlobalOperationsFixtureXe, GivenUnrecognizedAlertReasonWhenCallingDeviceGetStateWithExtensionThenPowerOffPendingFlagIsNotSet) {
     pFsAccess->mockAlertReason = "Some Unknown Reason";
     pLinuxSysmanImp->isDeviceInWedgedState = true;

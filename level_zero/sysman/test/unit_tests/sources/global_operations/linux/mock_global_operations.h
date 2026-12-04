@@ -659,7 +659,7 @@ struct MockGlobalOperationsFsAccess : public L0::Sysman::FsAccessInterface {
             return mockReadError;
         }
 
-        if (file.find("/xe_amc_alert_reason") != std::string::npos) {
+        if (file.find("/amc_alert_reason") != std::string::npos) {
             if (mockAlertReasonReadResult != ZE_RESULT_SUCCESS) {
                 return mockAlertReasonReadResult;
             }

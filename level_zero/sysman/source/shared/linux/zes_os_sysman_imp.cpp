@@ -46,6 +46,7 @@ const std::string LinuxSysmanImp::deviceDir("device");
 
 const std::map<std::string, zes_intel_device_power_off_reason_exp_flags_t> alertReasonToPowerOffReasonMap = {
     {"none", ZES_INTEL_DEVICE_POWER_OFF_REASON_EXP_FLAG_NONE},
+    {"unknown", ZES_INTEL_DEVICE_POWER_OFF_REASON_EXP_FLAG_NONE},
     {"Firmware Download", ZES_INTEL_DEVICE_POWER_OFF_REASON_EXP_FLAG_FIRMWARE_DOWNLOAD},
     {"Thermal Trip", ZES_INTEL_DEVICE_POWER_OFF_REASON_EXP_FLAG_THERMAL_TRIP},
     {"OOB Request", ZES_INTEL_DEVICE_POWER_OFF_REASON_EXP_FLAG_OOB_ALERT},

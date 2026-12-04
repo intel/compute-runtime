@@ -132,7 +132,7 @@ void SysmanKmdInterfaceXe::initSysfsNameToFileMap(SysmanProductHelper *pSysmanPr
 }
 
 void SysmanKmdInterfaceXe::initNodeNameToFileMap() {
-    nodeNameToFileMap[NodeName::amcAlertReason] = "xe_amc_alert_reason";
+    nodeNameToFileMap[NodeName::amcAlertReason] = "amc_alert_reason";
     nodeNameToFileMap[NodeName::packageTemperatureEmergency] = "temp2_emergency";
     nodeNameToFileMap[NodeName::packageTemperatureCritical] = "temp2_crit";
     nodeNameToFileMap[NodeName::memoryTemperatureEmergency] = "temp3_emergency";
