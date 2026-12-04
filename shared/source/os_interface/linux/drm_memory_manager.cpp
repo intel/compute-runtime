@@ -1292,6 +1292,7 @@ bool DrmMemoryManager::mapPhysicalHostMemoryToVirtualMemory(RootDeviceIndicesCon
         auto &drmToImport = this->getDrm(rootDeviceIndices[i]);
 
         auto ioctlHelper = drmToImport.getIoctlHelper();
+        std::lock_guard lock{mtx};
         if (0 != ioctlHelper->ioctl(DrmIoctl::primeFdToHandle, &openFd)) {
             imported = false;
             break;
@@ -1299,7 +1300,8 @@ bool DrmMemoryManager::mapPhysicalHostMemoryToVirtualMemory(RootDeviceIndicesCon
 
         auto importedGmm = drmToImport.createBufferGmmIfPatIndexProgrammingSupported(AllocationType::bufferHostMemory, CachePolicy::writeBack, isSystemMemory, mappedSize);
         auto importedPatIndex = drmToImport.getPatIndex(importedGmm.get(), AllocationType::bufferHostMemory, CachePolicy::writeBack, isSystemMemory, false);
-        auto bo = new BufferObject(rootDeviceIndices[i], &drmToImport, importedPatIndex, openFd.handle, mappedSize, maxOsContextCount);
+        auto importedHandleWrapper = tryToGetBoHandleWrapperWithSharedOwnership(openFd.handle, rootDeviceIndices[i]);
+        auto bo = new BufferObject(rootDeviceIndices[i], &drmToImport, importedPatIndex, std::move(importedHandleWrapper), mappedSize, maxOsContextCount);
         bo->setAddress(baseAddress);
         bo->setPhysicalMemoryOffset(offset);
         bo->setVirtualMappingSize(bufferSize);
@@ -1309,6 +1311,7 @@ bool DrmMemoryManager::mapPhysicalHostMemoryToVirtualMemory(RootDeviceIndicesCon
                                             Sharing::nonSharedResource, memoryPool, canonizedGpuAddress);
         allocation->setDefaultGmm(std::move(importedGmm));
         allocation->setImportedMmapPtr(addrToPtr(gpuRange));
+        registerSharedBoHandleAllocation(allocation);
         multiGraphicsAllocation.addAllocation(allocation);
     }
     if (dmaBufFd >= 0) {

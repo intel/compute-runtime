@@ -3010,6 +3010,40 @@ struct PhysicalHostOffsetMapFixture : DrmMemoryManagerWithExplicitExpectationsTe
     static constexpr size_t mappingSize = MemoryConstants::pageSize;
 };
 
+TEST_F(PhysicalHostOffsetMapFixture, givenTwoMultiRootMappingsOfSamePhysicalHostMemoryWhenUnmappingThemThenImportedPeerHandleIsClosedOnlyWithLastMapping) {
+    auto physicalAllocation = createPhysicalHostAllocation();
+    ASSERT_NE(nullptr, physicalAllocation);
+
+    constexpr int importedHandle = 17;
+    constexpr uint32_t importingRootDeviceIndex = 2u;
+    auto importDrm = getRootDeviceDrmMock(*executionEnvironment, importingRootDeviceIndex);
+    importDrm->outputHandle = static_cast<uint32_t>(importedHandle);
+
+    RootDeviceIndicesContainer rootDeviceIndices;
+    rootDeviceIndices.pushUnique(rootDeviceIndex);
+    rootDeviceIndices.pushUnique(importingRootDeviceIndex);
+    const uint64_t secondGpuAddress = gpuAddress + mappingSize;
+    MultiGraphicsAllocation firstMapping{numRootDevices};
+    MultiGraphicsAllocation secondMapping{numRootDevices};
+    ASSERT_TRUE(memoryManager->mapPhysicalHostMemoryToVirtualMemory(rootDeviceIndices, firstMapping, physicalAllocation, gpuAddress, mappingSize, 0u, true));
+    ASSERT_TRUE(memoryManager->mapPhysicalHostMemoryToVirtualMemory(rootDeviceIndices, secondMapping, physicalAllocation, secondGpuAddress, mappingSize, 0u, true));
+    auto firstPeerAllocation = static_cast<DrmAllocation *>(firstMapping.getGraphicsAllocation(importingRootDeviceIndex));
+    auto secondPeerAllocation = static_cast<DrmAllocation *>(secondMapping.getGraphicsAllocation(importingRootDeviceIndex));
+    ASSERT_NE(nullptr, firstPeerAllocation);
+    ASSERT_NE(nullptr, secondPeerAllocation);
+    EXPECT_EQ(importedHandle, firstPeerAllocation->getBO()->peekHandle());
+    EXPECT_EQ(importedHandle, secondPeerAllocation->getBO()->peekHandle());
+
+    const auto gemClosesBeforeUnmap = importDrm->ioctlCnt.gemClose.load();
+    EXPECT_TRUE(memoryManager->unMapPhysicalHostMemoryFromVirtualMemory(firstMapping, physicalAllocation, gpuAddress, mappingSize, true));
+    EXPECT_EQ(gemClosesBeforeUnmap, importDrm->ioctlCnt.gemClose.load());
+
+    EXPECT_TRUE(memoryManager->unMapPhysicalHostMemoryFromVirtualMemory(secondMapping, physicalAllocation, secondGpuAddress, mappingSize, true));
+    EXPECT_EQ(gemClosesBeforeUnmap + 1, importDrm->ioctlCnt.gemClose.load());
+
+    memoryManager->freeGraphicsMemory(physicalAllocation);
+}
+
 TEST_F(PhysicalHostOffsetMapFixture, givenNonSvmReservationWhenUnmappingPhysicalHostMemoryThenRangeIsReleasedInsteadOfLeavingAPlaceholder) {
     mock->isVmBindAvailableCall.callParent = false;
     mock->isVmBindAvailableCall.returnValue = false;
