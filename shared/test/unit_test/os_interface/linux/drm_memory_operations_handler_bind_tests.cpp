@@ -1281,16 +1281,12 @@ HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenPatIndexProgrammingEnabledWhen
     csr->setupContext(*osContext);
 
     auto &productHelper = executionEnvironment->rootDeviceEnvironments[0]->getHelper<ProductHelper>();
-    const auto &hwInfo = *executionEnvironment->rootDeviceEnvironments[0]->getHardwareInfo();
     auto &releaseHelper = executionEnvironment->rootDeviceEnvironments[0]->getReleaseHelper();
     const bool usesTwoWayCoherentPat = productHelper.isL3FlushAfterPostSyncSupported() &&
                                        !debugManager.flags.Disable2WayCoherencyOverride.get() &&
                                        !releaseHelper.isAppTransientCoherentPatRequired();
     const auto expectedGmmPatIndex = usesTwoWayCoherentPat ? MockGmmClientContextBase::MockPatIndex::twoWayCoherent
                                                            : MockGmmClientContextBase::MockPatIndex::cached;
-
-    bool closSupported = (hwInfo.caps.numCacheRegions > 0);
-    bool patIndexProgrammingSupported = productHelper.isVmBindPatIndexProgrammingSupported();
 
     uint64_t gpuAddress = 0x123000;
     size_t size = 1;
@@ -1299,45 +1295,28 @@ HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenPatIndexProgrammingEnabledWhen
 
     auto allocationPtr = static_cast<GraphicsAllocation *>(&allocation);
 
-    for (int32_t debugFlag : {-1, 0, 1}) {
-        if (debugFlag == 1 && !closSupported) {
-            continue;
-        }
+    mock->getMockIoctlHelper()->receivedVmBindPatIndex.reset();
+    mock->getMockIoctlHelper()->receivedVmUnbindPatIndex.reset();
 
-        debugManager.flags.ClosEnabled.set(debugFlag);
+    bo.setPatIndex(mock->getPatIndex(allocation.getDefaultGmm(), allocation.getAllocationType(), CachePolicy::writeBack, true, false));
 
-        mock->getMockIoctlHelper()->receivedVmBindPatIndex.reset();
-        mock->getMockIoctlHelper()->receivedVmUnbindPatIndex.reset();
+    operationHandler->makeResident(device, ArrayRef<GraphicsAllocation *>(&allocationPtr, 1), false, false);
 
-        bo.setPatIndex(mock->getPatIndex(allocation.getDefaultGmm(), allocation.getAllocationType(), CacheRegion::defaultRegion, CachePolicy::writeBack, (debugFlag == 1 && closSupported), true, false));
+    if (!productHelper.isVmBindPatIndexProgrammingSupported()) {
+        EXPECT_FALSE(mock->getMockIoctlHelper()->receivedVmBindPatIndex);
 
-        operationHandler->makeResident(device, ArrayRef<GraphicsAllocation *>(&allocationPtr, 1), false, false);
-
-        if (!patIndexProgrammingSupported) {
-            EXPECT_FALSE(mock->getMockIoctlHelper()->receivedVmBindPatIndex);
-
-            operationHandler->evict(device, allocation);
-            EXPECT_FALSE(mock->getMockIoctlHelper()->receivedVmUnbindPatIndex);
-
-            continue;
-        }
-
-        if (debugFlag == 0 || !closSupported || debugFlag == -1) {
-            auto expectedIndex = productHelper.overridePatIndex(false, static_cast<uint64_t>(expectedGmmPatIndex), allocation.getAllocationType());
-            expectedIndex = releaseHelper.overrideSystemMemoryPatIndex(expectedIndex);
-
-            EXPECT_EQ(expectedIndex, mock->getMockIoctlHelper()->receivedVmBindPatIndex.value());
-
-            operationHandler->evict(device, allocation);
-            EXPECT_EQ(expectedIndex, mock->getMockIoctlHelper()->receivedVmUnbindPatIndex.value());
-        } else {
-            auto expectedPatIndex = productHelper.getPatIndex(CacheRegion::defaultRegion, CachePolicy::writeBack);
-            EXPECT_EQ(expectedPatIndex, mock->getMockIoctlHelper()->receivedVmBindPatIndex.value());
-
-            operationHandler->evict(device, allocation);
-            EXPECT_EQ(expectedPatIndex, mock->getMockIoctlHelper()->receivedVmUnbindPatIndex.value());
-        }
+        operationHandler->evict(device, allocation);
+        EXPECT_FALSE(mock->getMockIoctlHelper()->receivedVmUnbindPatIndex);
+        return;
     }
+
+    auto expectedIndex = productHelper.overridePatIndex(false, static_cast<uint64_t>(expectedGmmPatIndex), allocation.getAllocationType());
+    expectedIndex = releaseHelper.overrideSystemMemoryPatIndex(expectedIndex);
+
+    EXPECT_EQ(expectedIndex, mock->getMockIoctlHelper()->receivedVmBindPatIndex.value());
+
+    operationHandler->evict(device, allocation);
+    EXPECT_EQ(expectedIndex, mock->getMockIoctlHelper()->receivedVmUnbindPatIndex.value());
 }
 
 HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenPatIndexErrorAndUncachedDebugFlagSetWhenGetPatIndexCalledThenAbort) {
@@ -1362,7 +1341,7 @@ HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenPatIndexErrorAndUncachedDebugF
     BufferObject bo(0, mock, static_cast<uint64_t>(MockGmmClientContextBase::MockPatIndex::cached), 0, 1, 1);
     DrmAllocation allocation(0, 1, AllocationType::buffer, &bo, nullptr, gpuAddress, size, MemoryPool::system4KBPages);
 
-    EXPECT_ANY_THROW(mock->getPatIndex(allocation.getDefaultGmm(), allocation.getAllocationType(), CacheRegion::defaultRegion, CachePolicy::writeBack, false, false, false));
+    EXPECT_ANY_THROW(mock->getPatIndex(allocation.getDefaultGmm(), allocation.getAllocationType(), CachePolicy::writeBack, false, false));
 }
 
 HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenUncachedDebugFlagSetWhenVmBindCalledThenSetCorrectPatIndexExtension) {
@@ -1397,7 +1376,6 @@ HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenUncachedDebugFlagSetWhenVmBind
 
 HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenDebugFlagSetWhenVmBindCalledThenOverridePatIndex) {
     debugManager.flags.UseVmBind.set(1);
-    debugManager.flags.ClosEnabled.set(1);
     debugManager.flags.OverridePatIndex.set(1);
 
     mock->bindAvailable = true;
@@ -1408,12 +1386,6 @@ HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenDebugFlagSetWhenVmBindCalledTh
     csr->setupContext(*osContext);
 
     auto timestampStorageAlloc = csr->getTimestampPacketAllocator()->getTag()->getBaseGraphicsAllocation()->getDefaultGraphicsAllocation();
-
-    const auto &hwInfo = *executionEnvironment->rootDeviceEnvironments[0]->getHardwareInfo();
-
-    if (hwInfo.caps.numCacheRegions == 0) {
-        GTEST_SKIP();
-    }
 
     operationHandler->makeResident(device, ArrayRef<GraphicsAllocation *>(&timestampStorageAlloc, 1), false, false);
 
@@ -1426,7 +1398,6 @@ HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenDebugFlagSetWhenVmBindCalledTh
 
 HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenDebugFlagSetWhenVmBindCalledThenOverridePatIndexForDeviceMem) {
     debugManager.flags.UseVmBind.set(1);
-    debugManager.flags.ClosEnabled.set(1);
     debugManager.flags.OverridePatIndex.set(1);
     debugManager.flags.OverridePatIndexForDeviceMemory.set(2);
     debugManager.flags.OverridePatIndexForSystemMemory.set(3);
@@ -1438,7 +1409,7 @@ HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenDebugFlagSetWhenVmBindCalledTh
     auto osContext = memoryManager->createAndRegisterOsContext(csr.get(), EngineDescriptorHelper::getDefaultDescriptor());
     csr->setupContext(*osContext);
 
-    auto patIndex = mock->getPatIndex(nullptr, AllocationType::buffer, CacheRegion::defaultRegion, CachePolicy::writeBack, false, false, false);
+    auto patIndex = mock->getPatIndex(nullptr, AllocationType::buffer, CachePolicy::writeBack, false, false);
     EXPECT_EQ(2u, patIndex);
 
     MockBufferObject bo(0, mock, patIndex, 0, 0, 1);
@@ -1457,7 +1428,6 @@ HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenDebugFlagSetWhenVmBindCalledTh
 
 HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenDebugFlagSetWhenVmBindCalledThenOverridePatIndexForSystemMem) {
     debugManager.flags.UseVmBind.set(1);
-    debugManager.flags.ClosEnabled.set(1);
     debugManager.flags.OverridePatIndex.set(1);
     debugManager.flags.OverridePatIndexForDeviceMemory.set(2);
     debugManager.flags.OverridePatIndexForSystemMemory.set(3);
@@ -1469,7 +1439,7 @@ HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenDebugFlagSetWhenVmBindCalledTh
     auto osContext = memoryManager->createAndRegisterOsContext(csr.get(), EngineDescriptorHelper::getDefaultDescriptor());
     csr->setupContext(*osContext);
 
-    auto patIndex = mock->getPatIndex(nullptr, AllocationType::buffer, CacheRegion::defaultRegion, CachePolicy::writeBack, false, true, false);
+    auto patIndex = mock->getPatIndex(nullptr, AllocationType::buffer, CachePolicy::writeBack, true, false);
     EXPECT_EQ(3u, patIndex);
 
     MockBufferObject bo(0, mock, patIndex, 0, 0, 1);
@@ -1488,7 +1458,6 @@ HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenDebugFlagSetWhenVmBindCalledTh
 
 HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenDebugFlagSetWhenVmBindCalledThenOverridePatIndexForAllocationsMatchingBitmask) {
     debugManager.flags.UseVmBind.set(1);
-    debugManager.flags.ClosEnabled.set(1);
     debugManager.flags.OverridePatIndex.set(7);
     debugManager.flags.OverridePatIndexForAllocations.set(1 << static_cast<int32_t>(AllocationType::buffer));
 
@@ -1499,7 +1468,7 @@ HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenDebugFlagSetWhenVmBindCalledTh
     auto osContext = memoryManager->createAndRegisterOsContext(csr.get(), EngineDescriptorHelper::getDefaultDescriptor());
     csr->setupContext(*osContext);
 
-    auto patIndex = mock->getPatIndex(nullptr, AllocationType::buffer, CacheRegion::defaultRegion, CachePolicy::writeBack, false, false, false);
+    auto patIndex = mock->getPatIndex(nullptr, AllocationType::buffer, CachePolicy::writeBack, false, false);
     EXPECT_EQ(7u, patIndex);
 
     MockBufferObject bo(0, mock, patIndex, 0, 0, 1);
@@ -1525,12 +1494,11 @@ HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenDebugFlagSetWhenVmBindCalledTh
     mock->bindAvailable = true;
     mock->vmBindPatIndexProgrammingSupported = true;
 
-    EXPECT_NE(7u, mock->getPatIndex(nullptr, AllocationType::buffer, CacheRegion::defaultRegion, CachePolicy::writeBack, false, false, false));
+    EXPECT_NE(7u, mock->getPatIndex(nullptr, AllocationType::buffer, CachePolicy::writeBack, false, false));
 }
 
 TEST_F(DrmMemoryOperationsHandlerBindTest, givenClosEnabledAndAllocationToBeCachedInCacheRegionWhenVmBindIsCalledThenSetPatIndexCorrespondingToRequestedRegion) {
     debugManager.flags.UseVmBind.set(1);
-    debugManager.flags.ClosEnabled.set(1);
     mock->bindAvailable = true;
 
     auto csr = std::make_unique<MockCommandStreamReceiver>(*executionEnvironment, 0, 1);

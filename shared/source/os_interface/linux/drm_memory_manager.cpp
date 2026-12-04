@@ -461,7 +461,7 @@ namespace {
 uint64_t queryUserptrPatIndex(const Drm &drm, Gmm *gmm, AllocationType allocationType) {
     constexpr bool isSystemMemory = true;
     const bool forceCoherent = drm.getIoctlHelper()->isUserptrCoherencyRequired();
-    return drm.getPatIndex(gmm, allocationType, CacheRegion::defaultRegion, CachePolicy::writeBack, false, isSystemMemory, forceCoherent);
+    return drm.getPatIndex(gmm, allocationType, CachePolicy::writeBack, isSystemMemory, forceCoherent);
 }
 } // namespace
 
@@ -1244,7 +1244,7 @@ bool DrmMemoryManager::mapPhysicalHostMemoryToVirtualMemory(RootDeviceIndicesCon
     auto memoryPool = MemoryPool::system4KBPages;
     const bool isSystemMemory = MemoryPoolHelper::isSystemMemoryPool(memoryPool);
     auto gmm = drm.createBufferGmmIfPatIndexProgrammingSupported(AllocationType::bufferHostMemory, CachePolicy::writeBack, isSystemMemory, mappedSize);
-    auto patIndex = drm.getPatIndex(gmm.get(), AllocationType::bufferHostMemory, CacheRegion::defaultRegion, CachePolicy::writeBack, false, isSystemMemory, false);
+    auto patIndex = drm.getPatIndex(gmm.get(), AllocationType::bufferHostMemory, CachePolicy::writeBack, isSystemMemory, false);
     auto bo = new BufferObject(physicalAllocation->getRootDeviceIndex(), &drm, patIndex, std::move(physicalBoHandleWrapper), mappedSize, maxOsContextCount);
 
     bo->setMmapOffset(mmapOffset);
@@ -1302,7 +1302,7 @@ bool DrmMemoryManager::mapPhysicalHostMemoryToVirtualMemory(RootDeviceIndicesCon
         }
 
         auto importedGmm = drmToImport.createBufferGmmIfPatIndexProgrammingSupported(AllocationType::bufferHostMemory, CachePolicy::writeBack, isSystemMemory, mappedSize);
-        auto importedPatIndex = drmToImport.getPatIndex(importedGmm.get(), AllocationType::bufferHostMemory, CacheRegion::defaultRegion, CachePolicy::writeBack, false, isSystemMemory, false);
+        auto importedPatIndex = drmToImport.getPatIndex(importedGmm.get(), AllocationType::bufferHostMemory, CachePolicy::writeBack, isSystemMemory, false);
         auto bo = new BufferObject(rootDeviceIndices[i], &drmToImport, importedPatIndex, openFd.handle, mappedSize, maxOsContextCount);
         bo->setAddress(baseAddress);
         bo->setPhysicalMemoryOffset(offset);
@@ -1334,7 +1334,7 @@ GraphicsAllocation *DrmMemoryManager::allocatePhysicalDeviceMemory(const Allocat
 
     auto &drm = getDrm(allocationData.rootDeviceIndex);
     auto ioctlHelper = drm.getIoctlHelper();
-    auto patIndex = drm.getPatIndex(gmm.get(), allocationData.type, CacheRegion::defaultRegion, CachePolicy::writeBack, false, MemoryPoolHelper::isSystemMemoryPool(memoryPool), false);
+    auto patIndex = drm.getPatIndex(gmm.get(), allocationData.type, CachePolicy::writeBack, MemoryPoolHelper::isSystemMemoryPool(memoryPool), false);
     auto isCoherent = productHelper.isCoherentAllocation(patIndex);
     uint32_t handle = ioctlHelper->createGem(bufferSize, static_cast<uint32_t>(allocationData.storageInfo.memoryBanks.to_ulong()), isCoherent);
 
@@ -1384,7 +1384,7 @@ GraphicsAllocation *DrmMemoryManager::createPhysicalGraphicsMemoryFromSharedHand
     auto gmm = std::make_unique<Gmm>(gmmHelper, nullptr,
                                      size, 0u, CacheSettingsHelper::getGmmUsageType(properties.allocationType, properties.flags.uncacheable, productHelper, *gmmHelper->getHardwareInfo()), createStorageInfoFromProperties(properties), gmmRequirements);
 
-    auto patIndex = drm.getPatIndex(gmm.get(), properties.allocationType, CacheRegion::defaultRegion, CachePolicy::writeBack, false, MemoryPoolHelper::isSystemMemoryPool(memoryPool), false);
+    auto patIndex = drm.getPatIndex(gmm.get(), properties.allocationType, CachePolicy::writeBack, MemoryPoolHelper::isSystemMemoryPool(memoryPool), false);
 
     auto boHandleWrapper = tryToGetBoHandleWrapperWithSharedOwnership(static_cast<int>(openFd.handle), properties.rootDeviceIndex);
     std::unique_ptr<BufferObject, BufferObject::Deleter> bo(new BufferObject(properties.rootDeviceIndex, &drm, patIndex, std::move(boHandleWrapper), size, maxOsContextCount));
@@ -1437,7 +1437,7 @@ GraphicsAllocation *DrmMemoryManager::allocateMemoryByKMD(const AllocationData &
 
     int ret = -1;
     uint32_t handle;
-    auto patIndex = drm.getPatIndex(gmm.get(), allocationData.type, CacheRegion::defaultRegion, CachePolicy::writeBack, false, cpuCoherentBuffer, false);
+    auto patIndex = drm.getPatIndex(gmm.get(), allocationData.type, CachePolicy::writeBack, cpuCoherentBuffer, false);
     bool tryToUseGemCreateExt = productHelper.useGemCreateExtInAllocateMemoryByKMD();
     if (debugManager.flags.UseGemCreateExtInAllocateMemoryByKMD.get() != -1) {
         tryToUseGemCreateExt = debugManager.flags.UseGemCreateExtInAllocateMemoryByKMD.get() == 1;
@@ -1487,7 +1487,7 @@ GraphicsAllocation *DrmMemoryManager::allocateGraphicsMemoryForImageImpl(const A
 
     auto &drm = this->getDrm(allocationData.rootDeviceIndex);
     auto ioctlHelper = drm.getIoctlHelper();
-    auto patIndex = drm.getPatIndex(gmm.get(), allocationData.type, CacheRegion::defaultRegion, CachePolicy::writeBack, false, MemoryPoolHelper::isSystemMemoryPool(memoryPool), false);
+    auto patIndex = drm.getPatIndex(gmm.get(), allocationData.type, CachePolicy::writeBack, MemoryPoolHelper::isSystemMemoryPool(memoryPool), false);
     auto &productHelper = drm.getRootDeviceEnvironment().getProductHelper();
     auto isCoherent = productHelper.isCoherentAllocation(patIndex);
     uint32_t handle = ioctlHelper->createGem(allocationData.imgInfo->size, static_cast<uint32_t>(allocationData.storageInfo.memoryBanks.to_ulong()), isCoherent);
@@ -1545,7 +1545,7 @@ DrmAllocation *DrmMemoryManager::allocateKmdMappedIsaIn32BitHeap(const Allocatio
         gfxPartition->heapFree(heapIndex, gpuVA, reservedSize);
     };
 
-    const auto patIndex = drm.getPatIndex(gmm.get(), allocationData.type, CacheRegion::defaultRegion, CachePolicy::writeBack, false, true /*isSystemMemory*/, false);
+    const auto patIndex = drm.getPatIndex(gmm.get(), allocationData.type, CachePolicy::writeBack, true /*isSystemMemory*/, false);
     // a non coherent pat index would make xe map the BO as write combined and slow down the ISA upload
     DEBUG_BREAK_IF(patIndex != CommonConstants::unsupportedPatIndex && productHelper.isCoherentAllocation(patIndex).value_or(true) == false);
     DEBUG_BREAK_IF(gmm->isCompressionEnabled());
@@ -1881,7 +1881,7 @@ GraphicsAllocation *DrmMemoryManager::createGraphicsAllocationFromMultipleShared
 
         if (areBosSharedObjects == false) {
             if (!bo->peekIsReusableAllocation()) {
-                bo->setPatIndex(drm.getPatIndex(drmAllocation->getGmm(i), properties.allocationType, CacheRegion::defaultRegion, cachePolicy, false, MemoryPoolHelper::isSystemMemoryPool(memoryPool), false));
+                bo->setPatIndex(drm.getPatIndex(drmAllocation->getGmm(i), properties.allocationType, cachePolicy, MemoryPoolHelper::isSystemMemoryPool(memoryPool), false));
             }
             const uint64_t physicalOffset = offsetForHandle(i);
             const size_t boSize = bo->peekSize();
@@ -1999,7 +1999,7 @@ GraphicsAllocation *DrmMemoryManager::createHostAllocationFromMultipleSharedHand
         const int boHandle = static_cast<int>(openFd.handle);
 
         auto gmm = drm.createBufferGmmIfPatIndexProgrammingSupported(properties.allocationType, CachePolicy::writeBack, isSystemMemory, chunk.size);
-        auto patIndex = drm.getPatIndex(gmm.get(), properties.allocationType, CacheRegion::defaultRegion, CachePolicy::writeBack, false, isSystemMemory, false);
+        auto patIndex = drm.getPatIndex(gmm.get(), properties.allocationType, CachePolicy::writeBack, isSystemMemory, false);
         gmms.push_back(std::move(gmm));
         auto boHandleWrapper = reuseSharedAllocation ? BufferObjectHandleWrapper{boHandle, properties.rootDeviceIndex} : tryToGetBoHandleWrapperWithSharedOwnership(boHandle, properties.rootDeviceIndex);
         auto bo = new (std::nothrow) BufferObject(properties.rootDeviceIndex, &drm, patIndex, std::move(boHandleWrapper), chunk.size, maxOsContextCount);
@@ -2160,7 +2160,7 @@ GraphicsAllocation *DrmMemoryManager::createGraphicsAllocationFromSharedHandle(c
 
         gmm->updateImgInfoAndDesc(*properties.imgInfo, 0, NEO::ImagePlane::noPlane);
         if (bo) {
-            bo->setPatIndex(drm.getPatIndex(gmm.get(), properties.allocationType, CacheRegion::defaultRegion, cachePolicy, false, MemoryPoolHelper::isSystemMemoryPool(memoryPool), false));
+            bo->setPatIndex(drm.getPatIndex(gmm.get(), properties.allocationType, cachePolicy, MemoryPoolHelper::isSystemMemoryPool(memoryPool), false));
         }
     } else {
         auto gmmHelper = executionEnvironment.rootDeviceEnvironments[properties.rootDeviceIndex]->getGmmHelper();
@@ -2188,7 +2188,7 @@ GraphicsAllocation *DrmMemoryManager::createGraphicsAllocationFromSharedHandle(c
         }
         size_t mappedSize = size - static_cast<size_t>(physicalOffset);
 
-        auto patIndex = drm.getPatIndex(gmm.get(), properties.allocationType, CacheRegion::defaultRegion, cachePolicy, false, MemoryPoolHelper::isSystemMemoryPool(memoryPool), false);
+        auto patIndex = drm.getPatIndex(gmm.get(), properties.allocationType, cachePolicy, MemoryPoolHelper::isSystemMemoryPool(memoryPool), false);
         auto boHandleWrapper = reuseSharedAllocation ? BufferObjectHandleWrapper{boHandle, properties.rootDeviceIndex} : tryToGetBoHandleWrapperWithSharedOwnership(boHandle, properties.rootDeviceIndex);
 
         bo = new (std::nothrow) BufferObject(properties.rootDeviceIndex, &drm, patIndex, std::move(boHandleWrapper), size, maxOsContextCount);
@@ -3671,7 +3671,7 @@ BufferObject *DrmMemoryManager::createBufferObjectInMemoryRegion(uint32_t rootDe
     uint32_t handle = 0;
     int ret = 0;
 
-    auto patIndex = drm->getPatIndex(gmm, allocationType, CacheRegion::defaultRegion, CachePolicy::writeBack, false, isSystemMemoryPool, false);
+    auto patIndex = drm->getPatIndex(gmm, allocationType, CachePolicy::writeBack, isSystemMemoryPool, false);
 
     if (memoryBanks.count() > 1) {
         ret = memoryInfo->createGemExtWithMultipleRegions(memoryBanks, size, handle, patIndex, isUsmHostAllocation, deferBacking);
@@ -3749,7 +3749,7 @@ bool DrmMemoryManager::createDrmChunkedAllocation(Drm *drm, DrmAllocation *alloc
     uint32_t numOfChunks = static_cast<uint32_t>(alignSize / getSizeOfChunk(alignSize));
 
     auto gmm = allocation->getGmm(0u);
-    auto patIndex = drm->getPatIndex(gmm, allocation->getAllocationType(), CacheRegion::defaultRegion, CachePolicy::writeBack, false, !allocation->isAllocatedInLocalMemoryPool(), false);
+    auto patIndex = drm->getPatIndex(gmm, allocation->getAllocationType(), CachePolicy::writeBack, !allocation->isAllocatedInLocalMemoryPool(), false);
     int ret = memoryInfo->createGemExtWithMultipleRegions(storageInfo.memoryBanks, boSize, handle, patIndex, -1, true, numOfChunks, allocation->isUsmHostAllocation());
     if (ret != 0) {
         return false;
@@ -4171,7 +4171,7 @@ GraphicsAllocation *DrmMemoryManager::createSharedUnifiedMemoryAllocation(const 
         auto memRegions = createMemoryRegionsForSharedAllocation(*pHwInfo, *memoryInfo, allocationData, memoryBanks);
 
         auto gmm = drm.createBufferGmm(allocationData.type, CachePolicy::writeBack, isSystemMemory, currentSize);
-        auto patIndex = drm.getPatIndex(gmm.get(), allocationData.type, CacheRegion::defaultRegion, CachePolicy::writeBack, false, isSystemMemory, false);
+        auto patIndex = drm.getPatIndex(gmm.get(), allocationData.type, CachePolicy::writeBack, isSystemMemory, false);
         gmms.push_back(std::move(gmm));
 
         int ret = memoryInfo->createGemExt(memRegions, currentSize, handle, patIndex, {}, -1, useChunking, numOfChunks, allocationData.flags.isUSMHostAllocation, GemCreateExtHint::none, deferBacking);
@@ -4321,7 +4321,7 @@ DrmAllocation *DrmMemoryManager::createUSMHostAllocationFromSharedHandle(osHandl
         return drm.createBufferGmmIfPatIndexProgrammingSupported(properties.allocationType, CachePolicy::writeBack, true /*isSystemMemory*/, size);
     };
     auto queryPatIndex = [&](Gmm *gmm) {
-        return drm.getPatIndex(gmm, properties.allocationType, CacheRegion::defaultRegion, CachePolicy::writeBack, false, true /*isSystemMemory*/, false);
+        return drm.getPatIndex(gmm, properties.allocationType, CachePolicy::writeBack, true /*isSystemMemory*/, false);
     };
     auto ioctlHelper = drm.getIoctlHelper();
 

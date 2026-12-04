@@ -1695,7 +1695,7 @@ bool Drm::isVmBindAvailable() {
     return bindAvailable;
 }
 
-uint64_t Drm::getPatIndex(Gmm *gmm, AllocationType allocationType, CacheRegion cacheRegion, CachePolicy cachePolicy, bool closEnabled, bool isSystemMemory, bool forceCoherent) const {
+std::optional<uint64_t> Drm::getOverriddenPatIndex(AllocationType allocationType, bool isSystemMemory) const {
     if (!this->vmBindPatIndexProgrammingSupported) {
         return CommonConstants::unsupportedPatIndex;
     }
@@ -1718,12 +1718,10 @@ uint64_t Drm::getPatIndex(Gmm *gmm, AllocationType allocationType, CacheRegion c
         }
     }
 
-    auto &productHelper = rootDeviceEnvironment.getProductHelper();
-    auto &releaseHelper = rootDeviceEnvironment.getReleaseHelper();
-    const bool forceUncached = (cachePolicy == CachePolicy::uncached);
-    GmmResourceUsageType usageType = CacheSettingsHelper::getGmmUsageType(allocationType, forceUncached, productHelper, *getHardwareInfo());
-    auto isUncachedType = CacheSettingsHelper::isUncachedType(usageType);
+    return std::nullopt;
+}
 
+std::optional<uint64_t> Drm::getOverriddenPatIndexForCacheability(bool isUncachedType) const {
     if (isUncachedType && debugManager.flags.OverridePatIndexForUncachedTypes.get() != -1) {
         return static_cast<uint64_t>(debugManager.flags.OverridePatIndexForUncachedTypes.get());
     }
@@ -1732,8 +1730,40 @@ uint64_t Drm::getPatIndex(Gmm *gmm, AllocationType allocationType, CacheRegion c
         return static_cast<uint64_t>(debugManager.flags.OverridePatIndexForCachedTypes.get());
     }
 
+    return std::nullopt;
+}
+
+GmmResourceUsageType Drm::getPatIndexUsageType(AllocationType allocationType, CachePolicy cachePolicy) const {
+    const bool forceUncached = (cachePolicy == CachePolicy::uncached);
+    return CacheSettingsHelper::getGmmUsageType(allocationType, forceUncached, rootDeviceEnvironment.getProductHelper(), *getHardwareInfo());
+}
+
+uint64_t Drm::getClosPatIndex(AllocationType allocationType, CacheRegion cacheRegion, CachePolicy cachePolicy, bool isSystemMemory) const {
+    if (auto overriddenPatIndex = this->getOverriddenPatIndex(allocationType, isSystemMemory)) {
+        return *overriddenPatIndex;
+    }
+    if (auto overriddenPatIndex = this->getOverriddenPatIndexForCacheability(CacheSettingsHelper::isUncachedType(this->getPatIndexUsageType(allocationType, cachePolicy)))) {
+        return *overriddenPatIndex;
+    }
+    return rootDeviceEnvironment.getProductHelper().getPatIndex(cacheRegion, cachePolicy);
+}
+
+uint64_t Drm::getPatIndex(Gmm *gmm, AllocationType allocationType, CachePolicy cachePolicy, bool isSystemMemory, bool forceCoherent) const {
+    if (auto overriddenPatIndex = this->getOverriddenPatIndex(allocationType, isSystemMemory)) {
+        return *overriddenPatIndex;
+    }
+
+    GmmResourceUsageType usageType = this->getPatIndexUsageType(allocationType, cachePolicy);
+    const bool isUncachedType = CacheSettingsHelper::isUncachedType(usageType);
+    if (auto overriddenPatIndex = this->getOverriddenPatIndexForCacheability(isUncachedType)) {
+        return *overriddenPatIndex;
+    }
+
+    auto &productHelper = rootDeviceEnvironment.getProductHelper();
+    auto &releaseHelper = rootDeviceEnvironment.getReleaseHelper();
+
     GMM_RESOURCE_INFO *resourceInfo = nullptr;
-    bool cpuCacheable = !CacheSettingsHelper::isUncachedType(usageType);
+    bool cpuCacheable = !isUncachedType;
     bool compressed = false;
 
     if (gmm) {
@@ -1756,14 +1786,6 @@ uint64_t Drm::getPatIndex(Gmm *gmm, AllocationType allocationType, CacheRegion c
 
     if (isSystemMemory && cpuCacheable) {
         patIndex = releaseHelper.overrideSystemMemoryPatIndex(patIndex);
-    }
-
-    if (debugManager.flags.ClosEnabled.get() != -1) {
-        closEnabled = !!debugManager.flags.ClosEnabled.get();
-    }
-
-    if (closEnabled) {
-        patIndex = productHelper.getPatIndex(cacheRegion, cachePolicy);
     }
 
     return patIndex;

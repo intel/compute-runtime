@@ -98,7 +98,6 @@ class DrmMemoryManagerLocalMemoryTest : public ::testing::Test {
     }
 
     void setUpCacheRegions() {
-        debugManager.flags.ClosEnabled.set(1);
         mock->vmBindPatIndexProgrammingSupported = true;
         ioctlHelper->closSupported = true;
         CacheReservationParameters l2CacheParameters{};

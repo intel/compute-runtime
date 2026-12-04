@@ -281,7 +281,8 @@ class Drm : public DriverModel {
     MOCKABLE_VIRTUAL void notifyLastCommandQueueDestroyed(uint32_t handle);
     bool isLatePreemptionStartSupported(const HardwareInfo &hwInfo) override;
 
-    uint64_t getPatIndex(Gmm *gmm, AllocationType allocationType, CacheRegion cacheRegion, CachePolicy cachePolicy, bool closEnabled, bool isSystemMemory, bool forceCoherent) const;
+    uint64_t getPatIndex(Gmm *gmm, AllocationType allocationType, CachePolicy cachePolicy, bool isSystemMemory, bool forceCoherent) const;
+    uint64_t getClosPatIndex(AllocationType allocationType, CacheRegion cacheRegion, CachePolicy cachePolicy, bool isSystemMemory) const;
     uint64_t getDecompressPatIndex(Gmm &gmm) const;
     std::unique_ptr<Gmm> createBufferGmm(AllocationType allocationType, CachePolicy cachePolicy, bool isSystemMemory, size_t size) const;
     std::unique_ptr<Gmm> createBufferGmm(GmmResourceUsageType usageType, bool cpuCacheable, bool isSystemMemory, size_t size) const;
@@ -316,6 +317,9 @@ class Drm : public DriverModel {
         StackVec<uint32_t, 4> binaryHandles;
     };
     static ExternalSemaphoreSyncObjects getExternalSemaphoreSyncObjects(std::span<const ExternalSemaphoreOperation> operations);
+    std::optional<uint64_t> getOverriddenPatIndex(AllocationType allocationType, bool isSystemMemory) const;
+    std::optional<uint64_t> getOverriddenPatIndexForCacheability(bool isUncachedType) const;
+    GmmResourceUsageType getPatIndexUsageType(AllocationType allocationType, CachePolicy cachePolicy) const;
 
     int waitOnUserFencesImpl(UserFenceWaitOperation operation, const OsContextLinux &osContext, uint64_t address, uint64_t value, ValueWidth readWidth, ValueWidth waitWidth, uint32_t numActiveTiles, int64_t timeout, uint32_t postSyncOffset, bool userInterrupt,
                              uint32_t externalInterruptId, GraphicsAllocation *allocForInterruptWait);

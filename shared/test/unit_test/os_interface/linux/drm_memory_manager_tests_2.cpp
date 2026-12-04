@@ -137,7 +137,7 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerUSMHostAllocationTests,
 
 namespace {
 uint64_t getDefaultUserPtrPatIndex(const Drm &drm, AllocationType allocationType) {
-    return drm.getPatIndex(nullptr, allocationType, CacheRegion::defaultRegion, CachePolicy::writeBack, false, true, drm.getIoctlHelper()->isUserptrCoherencyRequired());
+    return drm.getPatIndex(nullptr, allocationType, CachePolicy::writeBack, true, drm.getIoctlHelper()->isUserptrCoherencyRequired());
 }
 
 uint64_t getCachelineMisalignedUserPtrPatIndex(const Drm &drm, AllocationType allocationType) {
@@ -4872,6 +4872,33 @@ TEST_F(DrmAllocationTests, givenDrmAllocationWhenCacheRegionIsSetSuccessfullyThe
     }
 }
 
+TEST_F(DrmAllocationTests, givenPatIndexProgrammingSupportedWhenCacheAdviceIsSetThenClosPatIndexIsSetWithoutPatIndexQuery) {
+    const uint32_t rootDeviceIndex = 0u;
+    if (executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]->getHardwareInfo()->caps.numCacheRegions == 0) {
+        GTEST_SKIP();
+    }
+    DrmMock drm(*executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]);
+    drm.vmBindPatIndexProgrammingSupported = true;
+
+    CacheReservationParameters l2CacheParameters{};
+    CacheReservationParameters l3CacheParameters{};
+    l3CacheParameters.maxSize = 32 * MemoryConstants::kiloByte;
+    l3CacheParameters.maxNumRegions = 2;
+    l3CacheParameters.maxNumWays = 32;
+    drm.cacheInfo.reset(new MockCacheInfo(*drm.getIoctlHelper(), l2CacheParameters, l3CacheParameters));
+
+    MockBufferObject bo(rootDeviceIndex, &drm, 3, 0, 0, 1);
+    MockDrmAllocation allocation(rootDeviceIndex, AllocationType::buffer, MemoryPool::localMemory);
+    allocation.bufferObjects[0] = &bo;
+    auto mockClientContext = static_cast<MockGmmClientContextBase *>(executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]->getGmmClientContext());
+    const auto queriesBefore = mockClientContext->getPatIndexQueryCalled;
+    const auto closPatIndex = executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]->getHelper<ProductHelper>().getPatIndex(CacheRegion::region1, CachePolicy::writeBack);
+
+    EXPECT_TRUE(allocation.setCacheAdvice(&drm, 1024, CacheRegion::region1, false));
+    EXPECT_EQ(closPatIndex, bo.peekPatIndex());
+    EXPECT_EQ(queriesBefore, mockClientContext->getPatIndexQueryCalled);
+}
+
 TEST_F(DrmAllocationTests, givenDrmAllocationWhenBufferObjectIsCreatedThenApplyDefaultCachePolicy) {
     const uint32_t rootDeviceIndex = 0u;
     DrmMock drm(*executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]);
@@ -4938,7 +4965,7 @@ TEST_F(DrmAllocationTests, givenForceCoherentTrueWhenUncachedThenCacheableIsForc
 
     auto mockClientContext = static_cast<MockGmmClientContextBase *>(executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]->getGmmClientContext());
 
-    drm.getPatIndex(nullptr, AllocationType::buffer, CacheRegion::defaultRegion, CachePolicy::writeBack, false, true, true);
+    drm.getPatIndex(nullptr, AllocationType::buffer, CachePolicy::writeBack, true, true);
     EXPECT_TRUE(mockClientContext->passedCpuCacheableSettingForGetPatIndexQuery);
 }
 
@@ -4965,7 +4992,7 @@ TEST_F(DrmAllocationTests, givenL3FlushAfterPostSyncSupportWhenGettingPatForCohe
         mockReleaseHelperPtr->isAppTransientCoherentPatRequiredResult = !is2WayCoherentPatSupported;
         mockClientContext->passedUsageTypeForGetPatIndexQuery.reset();
 
-        const auto patIndex = drm.getPatIndex(nullptr, AllocationType::buffer, CacheRegion::defaultRegion, CachePolicy::writeBack, false, true, true);
+        const auto patIndex = drm.getPatIndex(nullptr, AllocationType::buffer, CachePolicy::writeBack, true, true);
 
         const auto expectedUsage = is2WayCoherentPatSupported
                                        ? GMM_RESOURCE_USAGE_FINE_GRAINED_COHERENT
@@ -4995,14 +5022,14 @@ TEST_F(DrmAllocationTests, givenBufferGmmCreatedFromPatIndexInputsWhenGettingPat
     for (const auto allocationType : {AllocationType::buffer, AllocationType::bufferHostMemory, AllocationType::externalHostPtr}) {
         for (const auto cachePolicy : {CachePolicy::writeBack, CachePolicy::uncached}) {
             for (const bool isSystemMemory : {false, true}) {
-                const auto patIndexWithoutGmm = drm.getPatIndex(nullptr, allocationType, CacheRegion::defaultRegion, cachePolicy, false, isSystemMemory, false);
+                const auto patIndexWithoutGmm = drm.getPatIndex(nullptr, allocationType, cachePolicy, isSystemMemory, false);
                 ASSERT_TRUE(mockClientContext->passedUsageTypeForGetPatIndexQuery.has_value());
                 const auto usageWithoutGmm = mockClientContext->passedUsageTypeForGetPatIndexQuery.value();
                 const bool compressedWithoutGmm = mockClientContext->passedCompressedSettingForGetPatIndexQuery;
                 const bool cacheableWithoutGmm = mockClientContext->passedCpuCacheableSettingForGetPatIndexQuery;
 
                 auto gmm = drm.createBufferGmm(allocationType, cachePolicy, isSystemMemory, MemoryConstants::pageSize);
-                const auto patIndexWithGmm = drm.getPatIndex(gmm.get(), allocationType, CacheRegion::defaultRegion, cachePolicy, false, isSystemMemory, false);
+                const auto patIndexWithGmm = drm.getPatIndex(gmm.get(), allocationType, cachePolicy, isSystemMemory, false);
 
                 EXPECT_EQ(gmm->gmmResourceInfo->peekGmmResourceInfo(), mockClientContext->passedResourceInfoForGetPatIndexQuery);
                 EXPECT_EQ(usageWithoutGmm, mockClientContext->passedUsageTypeForGetPatIndexQuery.value());
@@ -5071,7 +5098,7 @@ TEST_F(DrmAllocationTests, givenL3FlushAfterPostSyncSupportAndAppTransientUsageW
     auto mockClientContext = static_cast<MockGmmClientContextBase *>(rootDeviceEnvironment.getGmmClientContext());
     mockClientContext->passedUsageTypeForGetPatIndexQuery.reset();
 
-    const auto patIndex = drm.getPatIndex(nullptr, AllocationType::bufferHostMemory, CacheRegion::defaultRegion, CachePolicy::writeBack, false, true, true);
+    const auto patIndex = drm.getPatIndex(nullptr, AllocationType::bufferHostMemory, CachePolicy::writeBack, true, true);
 
     ASSERT_TRUE(mockClientContext->passedUsageTypeForGetPatIndexQuery.has_value());
     EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER, mockClientContext->passedUsageTypeForGetPatIndexQuery.value());
@@ -5095,8 +5122,7 @@ HWTEST2_F(DrmAllocationTests, givenPat19OverrideWhenGettingPatThenOnlyCacheableS
     debugManager.flags.EnableOverrideToPat19ForSystemMemory.set(1);
     static_cast<MockGmmResourceInfo *>(gmm->gmmResourceInfo.get())->mockResourceCreateParams.Flags.Info.Cacheable = true;
     const auto getPatIndex = [&](Gmm *resource, bool isSystemMemory) {
-        return drm.getPatIndex(resource, AllocationType::buffer, CacheRegion::defaultRegion,
-                               CachePolicy::writeBack, false, isSystemMemory, true);
+        return drm.getPatIndex(resource, AllocationType::buffer, CachePolicy::writeBack, isSystemMemory, true);
     };
 
     EXPECT_EQ(19u, getPatIndex(gmm.get(), true));
@@ -5121,7 +5147,7 @@ TEST_F(DrmAllocationTests, givenForceCoherentFalseWhenUncachedThenCacheableIsNot
 
     auto mockClientContext = static_cast<MockGmmClientContextBase *>(executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]->getGmmClientContext());
 
-    drm.getPatIndex(nullptr, AllocationType::buffer, CacheRegion::defaultRegion, CachePolicy::writeBack, false, true, false);
+    drm.getPatIndex(nullptr, AllocationType::buffer, CachePolicy::writeBack, true, false);
     EXPECT_FALSE(mockClientContext->passedCpuCacheableSettingForGetPatIndexQuery);
 }
 
@@ -5142,7 +5168,7 @@ TEST_F(DrmAllocationTests, givenForceCoherentTrueWithGmmWhenUncachedThenGmmCache
                                      nullptr, 4096, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements);
     static_cast<MockGmmResourceInfo *>(gmm->gmmResourceInfo.get())->mockResourceCreateParams.Flags.Info.Cacheable = 0;
 
-    drm.getPatIndex(gmm.get(), AllocationType::buffer, CacheRegion::defaultRegion, CachePolicy::writeBack, false, true, true);
+    drm.getPatIndex(gmm.get(), AllocationType::buffer, CachePolicy::writeBack, true, true);
     EXPECT_FALSE(mockClientContext->passedCpuCacheableSettingForGetPatIndexQuery);
     ASSERT_TRUE(mockClientContext->passedUsageTypeForGetPatIndexQuery.has_value());
     EXPECT_EQ(gmm->getResourceUsageType(), mockClientContext->passedUsageTypeForGetPatIndexQuery.value());
@@ -5162,7 +5188,7 @@ TEST_F(DrmAllocationTests, givenGmmWhenGettingPatIndexThenResourceInfoOfGmmIsPas
                                      nullptr, 4096, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements);
 
     const auto queriesBefore = mockClientContext->getPatIndexQueryCalled;
-    drm.getPatIndex(gmm.get(), AllocationType::buffer, CacheRegion::defaultRegion, CachePolicy::writeBack, false, false, false);
+    drm.getPatIndex(gmm.get(), AllocationType::buffer, CachePolicy::writeBack, false, false);
 
     EXPECT_EQ(queriesBefore + 1u, mockClientContext->getPatIndexQueryCalled);
     EXPECT_EQ(gmm->gmmResourceInfo->peekGmmResourceInfo(), mockClientContext->passedResourceInfoForGetPatIndexQuery);
@@ -5203,8 +5229,7 @@ TEST_F(DrmAllocationTests, givenGmmAndMemoryPropertiesWhenGettingPatThenPreserve
                         const auto coherentUsage = supports2WayCoherency ? GMM_RESOURCE_USAGE_FINE_GRAINED_COHERENT : GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER;
                         const auto expectedUsage = selectCoherentUsage ? coherentUsage : GMM_RESOURCE_USAGE_OCL_BUFFER;
 
-                        const auto patIndex = drm.getPatIndex(withGmm ? gmm.get() : nullptr, AllocationType::buffer,
-                                                              CacheRegion::defaultRegion, CachePolicy::writeBack, false, isSystemMemory, forceCoherent);
+                        const auto patIndex = drm.getPatIndex(withGmm ? gmm.get() : nullptr, AllocationType::buffer, CachePolicy::writeBack, isSystemMemory, forceCoherent);
 
                         ASSERT_TRUE(clientContext->passedUsageTypeForGetPatIndexQuery.has_value());
                         EXPECT_EQ(expectedUsage, clientContext->passedUsageTypeForGetPatIndexQuery.value());
@@ -5226,10 +5251,10 @@ TEST_F(DrmAllocationTests, givenUncachedCachePolicyWhenGettingPatIndexThenUncach
 
     auto mockClientContext = static_cast<MockGmmClientContextBase *>(executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]->getGmmClientContext());
 
-    drm.getPatIndex(nullptr, AllocationType::buffer, CacheRegion::defaultRegion, CachePolicy::writeBack, false, false, false);
+    drm.getPatIndex(nullptr, AllocationType::buffer, CachePolicy::writeBack, false, false);
     EXPECT_TRUE(mockClientContext->passedCpuCacheableSettingForGetPatIndexQuery);
 
-    drm.getPatIndex(nullptr, AllocationType::buffer, CacheRegion::defaultRegion, CachePolicy::uncached, false, false, false);
+    drm.getPatIndex(nullptr, AllocationType::buffer, CachePolicy::uncached, false, false);
     EXPECT_FALSE(mockClientContext->passedCpuCacheableSettingForGetPatIndexQuery);
 }
 
@@ -5242,24 +5267,31 @@ TEST_F(DrmAllocationTests, givenUncachedCachePolicyAndOverridesSetWhenGettingPat
     DrmMock drm(*executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]);
     drm.vmBindPatIndexProgrammingSupported = true;
 
-    EXPECT_EQ(1u, drm.getPatIndex(nullptr, AllocationType::buffer, CacheRegion::defaultRegion, CachePolicy::writeBack, false, false, false));
-    EXPECT_EQ(3u, drm.getPatIndex(nullptr, AllocationType::buffer, CacheRegion::defaultRegion, CachePolicy::uncached, false, false, false));
+    EXPECT_EQ(1u, drm.getPatIndex(nullptr, AllocationType::buffer, CachePolicy::writeBack, false, false));
+    EXPECT_EQ(3u, drm.getPatIndex(nullptr, AllocationType::buffer, CachePolicy::uncached, false, false));
 }
 
-TEST_F(DrmAllocationTests, givenPatIndexProgrammingNotSupportedAndOverrideSetWhenGettingPatIndexThenUnsupportedPatIndexIsReturned) {
+TEST_F(DrmAllocationTests, givenPatIndexOverrideSetWhenGettingPatIndexThenOverrideIsReturnedOnlyWithPatIndexProgrammingSupported) {
     const uint32_t rootDeviceIndex = 0u;
     DrmMock drm(*executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]);
-    drm.vmBindPatIndexProgrammingSupported = false;
 
-    DebugVarBase<int32_t> *const overrideFlags[] = {&debugManager.flags.OverridePatIndex, &debugManager.flags.OverridePatIndexForSystemMemory, &debugManager.flags.OverridePatIndexForDeviceMemory,
-                                                    &debugManager.flags.OverridePatIndexForUncachedTypes, &debugManager.flags.OverridePatIndexForCachedTypes};
-    for (auto *overrideFlag : overrideFlags) {
+    struct {
+        DebugVarBase<int32_t> *overrideFlag;
+        bool isSystemMemory;
+        CachePolicy cachePolicy;
+    } const overrides[] = {{&debugManager.flags.OverridePatIndex, false, CachePolicy::writeBack},
+                           {&debugManager.flags.OverridePatIndexForSystemMemory, true, CachePolicy::writeBack},
+                           {&debugManager.flags.OverridePatIndexForDeviceMemory, false, CachePolicy::writeBack},
+                           {&debugManager.flags.OverridePatIndexForCachedTypes, false, CachePolicy::writeBack},
+                           {&debugManager.flags.OverridePatIndexForUncachedTypes, false, CachePolicy::uncached}};
+    for (const auto &overrideEntry : overrides) {
         DebugManagerStateRestore restorer;
-        overrideFlag->set(1);
-        for (const bool isSystemMemory : {false, true}) {
-            for (const auto cachePolicy : {CachePolicy::writeBack, CachePolicy::uncached}) {
-                EXPECT_EQ(CommonConstants::unsupportedPatIndex, drm.getPatIndex(nullptr, AllocationType::buffer, CacheRegion::defaultRegion, cachePolicy, false, isSystemMemory, false));
-            }
+        overrideEntry.overrideFlag->set(1);
+        for (const bool patIndexProgrammingSupported : {false, true}) {
+            drm.vmBindPatIndexProgrammingSupported = patIndexProgrammingSupported;
+            const uint64_t expectedPatIndex = patIndexProgrammingSupported ? 1u : CommonConstants::unsupportedPatIndex;
+            EXPECT_EQ(expectedPatIndex, drm.getPatIndex(nullptr, AllocationType::buffer, overrideEntry.cachePolicy, overrideEntry.isSystemMemory, false));
+            EXPECT_EQ(expectedPatIndex, drm.getClosPatIndex(AllocationType::buffer, CacheRegion::region1, overrideEntry.cachePolicy, overrideEntry.isSystemMemory));
         }
     }
 }
@@ -5290,7 +5322,7 @@ TEST_F(DrmAllocationTests, givenUncachedTypeWhenForceOverridePatIndexForUncached
 
     MockDrmAllocation allocation(rootDeviceIndex, AllocationType::buffer, MemoryPool::localMemory);
 
-    EXPECT_EQ(patIndex, drm.getPatIndex(allocation.getDefaultGmm(), allocation.getAllocationType(), CacheRegion::defaultRegion, CachePolicy::writeBack, false, false, false));
+    EXPECT_EQ(patIndex, drm.getPatIndex(allocation.getDefaultGmm(), allocation.getAllocationType(), CachePolicy::writeBack, false, false));
 }
 
 TEST_F(DrmAllocationTests, givenCachedTypeWhenForceOverridePatIndexForUncachedTypesThenPatIndexIsNotOverrideByFlag) {
@@ -5305,7 +5337,7 @@ TEST_F(DrmAllocationTests, givenCachedTypeWhenForceOverridePatIndexForUncachedTy
 
     MockDrmAllocation allocation(rootDeviceIndex, AllocationType::buffer, MemoryPool::localMemory);
 
-    EXPECT_NE(patIndex, drm.getPatIndex(allocation.getDefaultGmm(), allocation.getAllocationType(), CacheRegion::defaultRegion, CachePolicy::writeBack, false, false, false));
+    EXPECT_NE(patIndex, drm.getPatIndex(allocation.getDefaultGmm(), allocation.getAllocationType(), CachePolicy::writeBack, false, false));
 }
 
 TEST_F(DrmAllocationTests, givenUncachedTypeWhenForceOverridePatIndexForCachedTypesThenPatIndexIsNotOverrideByFlag) {
@@ -5320,7 +5352,7 @@ TEST_F(DrmAllocationTests, givenUncachedTypeWhenForceOverridePatIndexForCachedTy
 
     MockDrmAllocation allocation(rootDeviceIndex, AllocationType::buffer, MemoryPool::localMemory);
 
-    EXPECT_NE(patIndex, drm.getPatIndex(allocation.getDefaultGmm(), allocation.getAllocationType(), CacheRegion::defaultRegion, CachePolicy::writeBack, false, false, false));
+    EXPECT_NE(patIndex, drm.getPatIndex(allocation.getDefaultGmm(), allocation.getAllocationType(), CachePolicy::writeBack, false, false));
 }
 
 TEST_F(DrmAllocationTests, givenCachedTypeWhenForceOverridePatIndexForCachedTypesThenForcedByFlagPatIndexIsReturned) {
@@ -5335,7 +5367,7 @@ TEST_F(DrmAllocationTests, givenCachedTypeWhenForceOverridePatIndexForCachedType
 
     MockDrmAllocation allocation(rootDeviceIndex, AllocationType::buffer, MemoryPool::localMemory);
 
-    EXPECT_EQ(patIndex, drm.getPatIndex(allocation.getDefaultGmm(), allocation.getAllocationType(), CacheRegion::defaultRegion, CachePolicy::writeBack, false, false, false));
+    EXPECT_EQ(patIndex, drm.getPatIndex(allocation.getDefaultGmm(), allocation.getAllocationType(), CachePolicy::writeBack, false, false));
 }
 
 TEST_F(DrmAllocationTests, givenUpstreamDebuggerWhenSetIsaDebugDataHandleCalledThenHandleIsSetAndReturnedCorrectly) {

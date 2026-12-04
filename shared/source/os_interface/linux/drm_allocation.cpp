@@ -248,7 +248,7 @@ bool DrmAllocation::setCacheAdvice(Drm *drm, size_t regionSize, CacheRegion regi
         return false;
     }
 
-    auto patIndex = drm->getPatIndex(getDefaultGmm(), allocationType, regionIndex, CachePolicy::writeBack, true, isSystemMemoryPool, false);
+    auto patIndex = drm->getClosPatIndex(allocationType, regionIndex, CachePolicy::writeBack, isSystemMemoryPool);
 
     if (getFragmentCount() > 0) {
         for (uint32_t i = 0; i < getFragmentCount(); i++) {
