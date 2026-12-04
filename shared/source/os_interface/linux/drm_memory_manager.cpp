@@ -3413,6 +3413,10 @@ inline std::unique_ptr<Gmm> DrmMemoryManager::makeGmmIfSingleHandle(const Alloca
     if (1 != allocationData.storageInfo.getNumBanks()) {
         return nullptr;
     }
+    return this->makeGmm(allocationData, sizeAligned);
+}
+
+inline std::unique_ptr<Gmm> DrmMemoryManager::makeGmm(const AllocationData &allocationData, size_t sizeAligned) {
     auto gmmHelper = this->getGmmHelper(allocationData.rootDeviceIndex);
     auto &productHelper = gmmHelper->getRootDeviceEnvironment().getHelper<ProductHelper>();
     GmmRequirements gmmRequirements{};
@@ -3499,7 +3503,7 @@ GraphicsAllocation *DrmMemoryManager::allocatePhysicalLocalDeviceMemory(const Al
 GraphicsAllocation *DrmMemoryManager::allocatePhysicalHostMemory(const AllocationData &allocationData, AllocationStatus &status) {
     const size_t alignedSize = alignUp<size_t>(allocationData.size, MemoryConstants::pageSize);
 
-    auto gmm = makeGmmIfSingleHandle(allocationData, alignedSize);
+    auto gmm = this->makeGmm(allocationData, alignedSize);
     const bool deferBacking = this->getDrm(allocationData.rootDeviceIndex).getIoctlHelper()->isDeferBackingEnabledForAllocation(alignedSize, allocationData.type);
     std::unique_ptr<BufferObject, BufferObject::Deleter> bo(this->createBufferObjectInMemoryRegion(allocationData.rootDeviceIndex, gmm.get(),
                                                                                                    allocationData.type, 0u, alignedSize,
@@ -3966,7 +3970,7 @@ DrmAllocation *DrmMemoryManager::createAllocWithAlignment(const AllocationData &
             ioctlHelper->releaseGpuRange(*this, reinterpret_cast<void *>(preferredAddress), totalSizeToAlloc, allocationData.rootDeviceIndex, allocationData.type);
             ioctlHelper->munmapFunction(*this, cpuBasePointer, totalSizeToAlloc);
         };
-        auto gmm = makeGmmIfSingleHandle(allocationData, alignedSize);
+        auto gmm = this->makeGmm(allocationData, alignedSize);
         const bool deferBacking = ioctlHelper->isDeferBackingEnabledForAllocation(alignedSize, allocationData.type);
         std::unique_ptr<BufferObject, BufferObject::Deleter> bo(this->createBufferObjectInMemoryRegion(allocationData.rootDeviceIndex, gmm.get(), allocationData.type,
                                                                                                        reinterpret_cast<uintptr_t>(cpuPointer), alignedSize, 0u, maxOsContextCount, -1,

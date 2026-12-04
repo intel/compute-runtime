@@ -49,6 +49,23 @@ TEST_F(DrmMemoryManagerLocalMemoryTest, givenMemoryInfoWhenAllocateWithAlignment
     memoryManager->freeGraphicsMemory(allocation);
 }
 
+TEST_F(DrmMemoryManagerLocalMemoryTest, givenMemoryInfoAndMultipleMemoryBanksWhenAllocateWithAlignmentThenAllocationHasDefaultGmm) {
+    debugManager.flags.EnableBOMmapCreate.set(-1);
+    setUpSingleDeviceMemoryRegion(*mock);
+
+    AllocationData allocationData;
+    allocationData.size = MemoryConstants::pageSize64k;
+    allocationData.storageInfo.memoryBanks = 0b11;
+
+    auto allocation = static_cast<DrmAllocation *>(memoryManager->allocateGraphicsMemoryWithAlignment(allocationData));
+
+    ASSERT_NE(nullptr, allocation);
+    EXPECT_EQ(1u, ioctlHelper->createGemExtCalls.size());
+    EXPECT_NE(nullptr, allocation->getDefaultGmm());
+
+    memoryManager->freeGraphicsMemory(allocation);
+}
+
 TEST_F(DrmMemoryManagerLocalMemoryTest, givenMemoryInfoWhenAllocatingLinearImageThenImageGmmReplacesAndFreesBufferGmm) {
     setUpSingleDeviceMemoryRegion(*mock);
 
