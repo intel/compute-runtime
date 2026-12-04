@@ -59,7 +59,7 @@ class MockGmmResourceInfo : public GmmResourceInfo {
 
     uint32_t getMipTailStartLODSurfaceState() override { return mipTailStartLod; }
 
-    GMM_RESOURCE_FORMAT getResourceFormat() override { return mockResourceCreateParams.Format; }
+    bool hasFormat(GmmFormat format) const override;
 
     GMM_SURFACESTATE_FORMAT getResourceFormatSurfaceState() override { return (GMM_SURFACESTATE_FORMAT)0; }
 

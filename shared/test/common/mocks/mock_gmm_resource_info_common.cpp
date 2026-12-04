@@ -6,6 +6,7 @@
  */
 
 #include "shared/source/gmm_helper/client_context/gmm_client_context.h"
+#include "shared/source/gmm_helper/gmm_format_helper.h"
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/constants.h"
 #include "shared/source/helpers/debug_helpers.h"
@@ -94,12 +95,16 @@ GmmCompressionType MockGmmResourceInfo::getCompressionType() {
     return flags.RenderCompressed ? GmmCompressionType::render : GmmCompressionType::none;
 }
 
+bool MockGmmResourceInfo::hasFormat(GmmFormat format) const {
+    return this->mockResourceCreateParams.Format == toGmmResourceFormat(format);
+}
+
 uint8_t MockGmmResourceInfo::getSurfaceStateCompressionFormat() {
-    return this->compressionFormatClientContext->getSurfaceStateCompressionFormat(this->getResourceFormat());
+    return this->compressionFormatClientContext->getSurfaceStateCompressionFormat(this->mockResourceCreateParams.Format);
 }
 
 uint8_t MockGmmResourceInfo::getMediaSurfaceStateCompressionFormat() {
-    return this->compressionFormatClientContext->getMediaSurfaceStateCompressionFormat(this->getResourceFormat());
+    return this->compressionFormatClientContext->getMediaSurfaceStateCompressionFormat(this->mockResourceCreateParams.Format);
 }
 
 GMM_STATUS MockGmmResourceInfo::getOffset(GMM_REQ_OFFSET_INFO &reqOffsetInfo) {

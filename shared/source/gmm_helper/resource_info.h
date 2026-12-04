@@ -15,6 +15,7 @@
 
 namespace NEO {
 class GmmClientContext;
+enum class GmmFormat : uint32_t;
 enum class ImageTilingMode;
 
 enum class GmmCompressionType : uint8_t {
@@ -73,7 +74,7 @@ class GmmResourceInfo : NonCopyableAndNonMovableClass {
 
     MOCKABLE_VIRTUAL uint32_t getTileModeSurfaceState();
 
-    MOCKABLE_VIRTUAL GMM_RESOURCE_FORMAT getResourceFormat();
+    MOCKABLE_VIRTUAL bool hasFormat(GmmFormat format) const;
 
     MOCKABLE_VIRTUAL GMM_SURFACESTATE_FORMAT getResourceFormatSurfaceState();
 

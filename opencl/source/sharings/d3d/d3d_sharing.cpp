@@ -8,7 +8,7 @@
 #include "opencl/source/sharings/d3d/d3d_sharing.h"
 
 #include "shared/source/gmm_helper/gmm.h"
-#include "shared/source/gmm_helper/gmm_format_helper.h"
+#include "shared/source/gmm_helper/resource_info.h"
 
 #include "opencl/source/context/context.h"
 #include "opencl/source/mem_obj/image.h"
@@ -100,16 +100,16 @@ void D3DSharing<D3D>::updateImgInfoAndDesc(Gmm *gmm, ImageInfo &imgInfo, ImagePl
 }
 
 template <typename D3D>
-const ClSurfaceFormatInfo *D3DSharing<D3D>::findSurfaceFormatInfo(int gmmFormat, cl_mem_flags flags) {
+const ClSurfaceFormatInfo *D3DSharing<D3D>::findSurfaceFormatInfo(const GmmResourceInfo &resourceInfo, cl_mem_flags flags) {
     ArrayRef<const ClSurfaceFormatInfo> formats = SurfaceFormats::surfaceFormats(flags);
     for (auto &format : formats) {
-        if (gmmFormat == toGmmResourceFormat(format.surfaceFormat.gmmSurfaceFormat)) {
+        if (resourceInfo.hasFormat(format.surfaceFormat.gmmSurfaceFormat)) {
             return &format;
         }
     }
     formats = SurfaceFormats::packed();
     for (auto &format : formats) {
-        if (gmmFormat == toGmmResourceFormat(format.surfaceFormat.gmmSurfaceFormat)) {
+        if (resourceInfo.hasFormat(format.surfaceFormat.gmmSurfaceFormat)) {
             return &format;
         }
     }

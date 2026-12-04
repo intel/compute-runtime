@@ -30,7 +30,6 @@ class SurfaceFormats {
 
     static const ClSurfaceFormatInfo packedYuvSurfaceFormats[];
     static const ClSurfaceFormatInfo planarYuvSurfaceFormats[];
-    static const ClSurfaceFormatInfo packedSurfaceFormats[];
 
   public:
     static ArrayRef<const ClSurfaceFormatInfo> readOnly() noexcept;
@@ -38,11 +37,9 @@ class SurfaceFormats {
     static ArrayRef<const ClSurfaceFormatInfo> readWrite() noexcept;
     static ArrayRef<const ClSurfaceFormatInfo> packedYuv() noexcept;
     static ArrayRef<const ClSurfaceFormatInfo> planarYuv() noexcept;
-    static ArrayRef<const ClSurfaceFormatInfo> packed() noexcept;
     static ArrayRef<const ClSurfaceFormatInfo> readOnlyDepth() noexcept;
     static ArrayRef<const ClSurfaceFormatInfo> readWriteDepth() noexcept;
 
-    static ArrayRef<const ClSurfaceFormatInfo> surfaceFormats(cl_mem_flags flags) noexcept;
     static ArrayRef<const ClSurfaceFormatInfo> surfaceFormats(cl_mem_flags flags, const cl_image_format *imageFormat) noexcept;
 
     static bool isImage2d(cl_mem_object_type imageType) {

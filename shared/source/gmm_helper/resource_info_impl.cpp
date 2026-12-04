@@ -7,6 +7,7 @@
 
 #include "shared/source/gmm_helper/client_context/gmm_client_context.h"
 #include "shared/source/gmm_helper/client_context/gmm_handle_allocator.h"
+#include "shared/source/gmm_helper/gmm_format_helper.h"
 #include "shared/source/gmm_helper/resource_info.h"
 #include "shared/source/helpers/debug_helpers.h"
 #include "shared/source/helpers/surface_format_info.h"
@@ -100,7 +101,7 @@ uint32_t GmmResourceInfo::getAuxQPitch() { return resourceInfo->GetAuxQPitch(); 
 
 uint32_t GmmResourceInfo::getMipTailStartLODSurfaceState() { return resourceInfo->GetMipTailStartLodSurfaceState(); }
 
-GMM_RESOURCE_FORMAT GmmResourceInfo::getResourceFormat() { return resourceInfo->GetResourceFormat(); }
+bool GmmResourceInfo::hasFormat(GmmFormat format) const { return this->resourceInfo->GetResourceFormat() == toGmmResourceFormat(format); }
 
 GMM_SURFACESTATE_FORMAT GmmResourceInfo::getResourceFormatSurfaceState() { return resourceInfo->GetResourceFormatSurfaceState(); }
 

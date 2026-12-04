@@ -16,6 +16,7 @@ namespace NEO {
 enum class ImagePlane;
 class Context;
 class Gmm;
+class GmmResourceInfo;
 struct ClSurfaceFormatInfo;
 struct ImageInfo;
 
@@ -39,7 +40,7 @@ class D3DSharing : public SharingHandler {
     D3DQuery *getQuery() { return d3dQuery; }
     D3DFence *getFence() { return d3dFence; }
     bool isSharedResource() { return sharedResource; }
-    static const ClSurfaceFormatInfo *findSurfaceFormatInfo(int gmmFormat, cl_mem_flags flags);
+    static const ClSurfaceFormatInfo *findSurfaceFormatInfo(const GmmResourceInfo &resourceInfo, cl_mem_flags flags);
     static bool isFormatWithPlane1(DXGI_FORMAT format);
 
   protected:

@@ -356,8 +356,7 @@ TEST_F(GmmCompressionTests, givenNV12FormatWhenQueryingThenDisallow) {
     EXPECT_TRUE(imgInfo.surfaceFormat->gmmSurfaceFormat == GmmFormat::nv12);
     auto queryGmm = MockGmm::queryImgParams(getGmmHelper(), imgInfo, true);
 
-    auto resourceFormat = queryGmm->gmmResourceInfo->getResourceFormat();
-    auto compressionFormat = getGmmClientContext()->getSurfaceStateCompressionFormat(resourceFormat);
+    auto compressionFormat = queryGmm->gmmResourceInfo->getSurfaceStateCompressionFormat();
     EXPECT_GT(compressionFormat, 0u);
 
     EXPECT_FALSE(queryGmm->isCompressionEnabled());
@@ -373,8 +372,7 @@ TEST_F(GmmCompressionTests, givenInvalidCompressionFormatAndXe2CompressionFtrSet
 
     mockGmmClient->compressionFormatToReturn = invalidFormat;
     auto queryGmm = MockGmm::queryImgParams(getGmmHelper(), imgInfo, true);
-    auto resourceFormat = queryGmm->gmmResourceInfo->getResourceFormat();
-    auto compressionFormat = getGmmClientContext()->getSurfaceStateCompressionFormat(resourceFormat);
+    auto compressionFormat = queryGmm->gmmResourceInfo->getSurfaceStateCompressionFormat();
     EXPECT_EQ(compressionFormat, invalidFormat);
     EXPECT_FALSE(queryGmm->isCompressionEnabled());
 
@@ -394,8 +392,7 @@ TEST_F(GmmCompressionTests, givenInvalidCompressionFormatAndFlatCcsFtrSetWhenQue
 
     mockGmmClient->compressionFormatToReturn = invalidFormat;
     auto queryGmm = MockGmm::queryImgParams(getGmmHelper(), imgInfo, true);
-    auto resourceFormat = queryGmm->gmmResourceInfo->getResourceFormat();
-    auto compressionFormat = getGmmClientContext()->getSurfaceStateCompressionFormat(resourceFormat);
+    auto compressionFormat = queryGmm->gmmResourceInfo->getSurfaceStateCompressionFormat();
     EXPECT_EQ(compressionFormat, invalidFormat);
     EXPECT_FALSE(queryGmm->isCompressionEnabled());
 
@@ -415,8 +412,7 @@ TEST_F(GmmCompressionTests, givenInvalidCompressionFormatAndFlatCcsFtrNotSetWhen
     mockGmmClient->compressionFormatToReturn = invalidFormat;
 
     auto queryGmm = MockGmm::queryImgParams(getGmmHelper(), imgInfo, true);
-    auto resourceFormat = queryGmm->gmmResourceInfo->getResourceFormat();
-    auto compressionFormat = getGmmClientContext()->getSurfaceStateCompressionFormat(resourceFormat);
+    auto compressionFormat = queryGmm->gmmResourceInfo->getSurfaceStateCompressionFormat();
     EXPECT_EQ(compressionFormat, invalidFormat);
     EXPECT_FALSE(queryGmm->isCompressionEnabled());
 

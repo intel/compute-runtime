@@ -5,7 +5,6 @@
  *
  */
 
-#include "shared/source/gmm_helper/client_context/gmm_client_context.h"
 #include "shared/source/gmm_helper/resource_info.h"
 #include "shared/source/helpers/blit_properties.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
@@ -155,8 +154,7 @@ HWTEST2_F(BlitTests, givenGmmWithEnabledCompresionWhenAppendBlitCommandsForFillB
         auto blitCmd = genCmdCast<MEM_SET *>(*itor);
         EXPECT_EQ(blitCmd->getDestinationCompressible(), MEM_SET::DESTINATION_COMPRESSIBLE::DESTINATION_COMPRESSIBLE_COMPRESSIBLE);
 
-        auto resourceFormat = mockAllocation.getDefaultGmm()->gmmResourceInfo->getResourceFormat();
-        auto compressionFormat = rootDeviceEnvironment.getGmmClientContext()->getSurfaceStateCompressionFormat(resourceFormat);
+        auto compressionFormat = mockAllocation.getDefaultGmm()->gmmResourceInfo->getSurfaceStateCompressionFormat();
         EXPECT_EQ(compressionFormat, blitCmd->getCompressionFormat());
     }
 }

@@ -100,11 +100,6 @@ namespace LEO {
         {{CL_NV12_INTEL,      CL_UNORM_INT8},     {GmmFormat::nv12,                     GFX3DSTATE_SURFACEFORMAT_PLANAR_420_8            , 0, 1, 1, 1}}
     };
 
-    const ClSurfaceFormatInfo SurfaceFormats::packedSurfaceFormats[] = {
-        {{CL_RGBA,            CL_UNORM_INT16},    {GmmFormat::y210,                     GFX3DSTATE_SURFACEFORMAT_R16G16B16A16_UNORM      , 0, 4, 2, 8}},
-        {{CL_RG,              CL_UNORM_INT16},    {GmmFormat::yuy22x1,                  GFX3DSTATE_SURFACEFORMAT_R10G10B10A2_UNORM       , 0, 2, 2, 4}}
-    };
-
     const ClSurfaceFormatInfo SurfaceFormats::readOnlyDepthSurfaceFormats[] = { DEPTHFORMATS, DEPTHSTENCILFORMATS };
 
     const ClSurfaceFormatInfo SurfaceFormats::readWriteDepthSurfaceFormats[] = { DEPTHFORMATS };
@@ -129,29 +124,12 @@ namespace LEO {
         return ArrayRef<const ClSurfaceFormatInfo>(planarYuvSurfaceFormats);
     }
 
-    ArrayRef<const ClSurfaceFormatInfo> SurfaceFormats::packed() noexcept
-    {
-        return ArrayRef<const ClSurfaceFormatInfo>(packedSurfaceFormats);
-    }
-
     ArrayRef<const ClSurfaceFormatInfo> SurfaceFormats::readOnlyDepth() noexcept {
         return ArrayRef<const ClSurfaceFormatInfo>(readOnlyDepthSurfaceFormats);
     }
 
     ArrayRef<const ClSurfaceFormatInfo> SurfaceFormats::readWriteDepth() noexcept {
         return ArrayRef<const ClSurfaceFormatInfo>(readWriteDepthSurfaceFormats);
-    }
-
-    ArrayRef<const ClSurfaceFormatInfo> SurfaceFormats::surfaceFormats(cl_mem_flags flags) noexcept {
-        if (flags & CL_MEM_READ_ONLY) {
-            return readOnly();
-        }
-        else if (flags & CL_MEM_WRITE_ONLY) {
-            return writeOnly();
-        }
-        else {
-            return readWrite();
-        }
     }
 
     ArrayRef<const ClSurfaceFormatInfo> SurfaceFormats::surfaceFormats(cl_mem_flags flags, const cl_image_format* imageFormat) noexcept {

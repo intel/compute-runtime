@@ -1488,8 +1488,7 @@ HWTEST_F(GmmCompressionTests, givenAllValidInputsWhenQueryingThenSetAppropriateF
     EXPECT_TRUE(imgInfo.plane == ImagePlane::noPlane);
 
     auto queryGmm = MockGmm::queryImgParams(getGmmHelper(), imgInfo, true);
-    auto resourceFormat = queryGmm->gmmResourceInfo->getResourceFormat();
-    auto compressionFormat = getGmmClientContext()->getSurfaceStateCompressionFormat(resourceFormat);
+    auto compressionFormat = queryGmm->gmmResourceInfo->getSurfaceStateCompressionFormat();
     EXPECT_GT(compressionFormat, 0u);
 
     auto *queryGmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(queryGmm->resourceParamsData.data());
@@ -1510,8 +1509,7 @@ TEST_F(GmmCompressionTests, givenAllValidInputsAndNoLocalMemoryRequestWhenQueryi
     imgInfo.useLocalMemory = false;
 
     auto queryGmm = MockGmm::queryImgParams(getGmmHelper(), imgInfo, true);
-    auto resourceFormat = queryGmm->gmmResourceInfo->getResourceFormat();
-    auto compressionFormat = getGmmClientContext()->getSurfaceStateCompressionFormat(resourceFormat);
+    auto compressionFormat = queryGmm->gmmResourceInfo->getSurfaceStateCompressionFormat();
     EXPECT_GT(compressionFormat, 0u);
 
     auto *queryGmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(queryGmm->resourceParamsData.data());

@@ -5,7 +5,6 @@
  *
  */
 
-#include "shared/source/gmm_helper/client_context/gmm_client_context.h"
 #include "shared/source/gmm_helper/gmm_format.h"
 #include "shared/source/gmm_helper/resource_info.h"
 #include "shared/source/helpers/gfx_core_helper.h"
@@ -213,8 +212,7 @@ HWTEST2_F(GmmAdditionalCompressionSettingsTests, givenAllValidInputsWhenQuerying
     EXPECT_TRUE(imgInfo.plane == ImagePlane::noPlane);
 
     auto queryGmm = MockGmm::queryImgParams(getGmmHelper(), imgInfo, true);
-    auto resourceFormat = queryGmm->gmmResourceInfo->getResourceFormat();
-    auto compressionFormat = getGmmClientContext()->getSurfaceStateCompressionFormat(resourceFormat);
+    auto compressionFormat = queryGmm->gmmResourceInfo->getSurfaceStateCompressionFormat();
     EXPECT_GT(compressionFormat, 0u);
 
     auto *queryGmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(queryGmm->resourceParamsData.data());

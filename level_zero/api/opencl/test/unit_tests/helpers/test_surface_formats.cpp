@@ -22,7 +22,6 @@ TEST(SurfaceFormatsTests, givenEveryTableWhenQueriedThenItIsNonEmpty) {
     EXPECT_FALSE(SurfaceFormats::readWrite().empty());
     EXPECT_FALSE(SurfaceFormats::packedYuv().empty());
     EXPECT_FALSE(SurfaceFormats::planarYuv().empty());
-    EXPECT_FALSE(SurfaceFormats::packed().empty());
     EXPECT_FALSE(SurfaceFormats::readOnlyDepth().empty());
     EXPECT_FALSE(SurfaceFormats::readWriteDepth().empty());
 }
@@ -34,34 +33,6 @@ TEST(SurfaceFormatsTests, givenReadOnlyTableWhenQueriedThenItIsASupersetOfReadWr
 
 TEST(SurfaceFormatsTests, givenReadOnlyDepthTableWhenQueriedThenItIsASupersetOfReadWriteDepth) {
     EXPECT_GT(SurfaceFormats::readOnlyDepth().size(), SurfaceFormats::readWriteDepth().size());
-}
-
-TEST(SurfaceFormatsTests, givenReadOnlyFlagWhenSelectingBySurfaceFormatsThenReturnsReadOnlyTable) {
-    auto formats = SurfaceFormats::surfaceFormats(CL_MEM_READ_ONLY);
-    EXPECT_EQ(SurfaceFormats::readOnly().begin(), formats.begin());
-    EXPECT_EQ(SurfaceFormats::readOnly().size(), formats.size());
-}
-
-TEST(SurfaceFormatsTests, givenWriteOnlyFlagWhenSelectingBySurfaceFormatsThenReturnsWriteOnlyTable) {
-    auto formats = SurfaceFormats::surfaceFormats(CL_MEM_WRITE_ONLY);
-    EXPECT_EQ(SurfaceFormats::writeOnly().begin(), formats.begin());
-    EXPECT_EQ(SurfaceFormats::writeOnly().size(), formats.size());
-}
-
-TEST(SurfaceFormatsTests, givenReadWriteFlagWhenSelectingBySurfaceFormatsThenReturnsReadWriteTable) {
-    auto formats = SurfaceFormats::surfaceFormats(CL_MEM_READ_WRITE);
-    EXPECT_EQ(SurfaceFormats::readWrite().begin(), formats.begin());
-    EXPECT_EQ(SurfaceFormats::readWrite().size(), formats.size());
-}
-
-TEST(SurfaceFormatsTests, givenNoAccessFlagWhenSelectingBySurfaceFormatsThenReturnsReadWriteTable) {
-    auto formats = SurfaceFormats::surfaceFormats(0);
-    EXPECT_EQ(SurfaceFormats::readWrite().begin(), formats.begin());
-}
-
-TEST(SurfaceFormatsTests, givenBothReadOnlyAndWriteOnlyFlagsWhenSelectingBySurfaceFormatsThenReadOnlyWins) {
-    auto formats = SurfaceFormats::surfaceFormats(CL_MEM_READ_ONLY | CL_MEM_WRITE_ONLY);
-    EXPECT_EQ(SurfaceFormats::readOnly().begin(), formats.begin());
 }
 
 TEST(SurfaceFormatsTests, givenNV12FormatWhenSelectingBySurfaceFormatsThenReturnsPlanarYuvTableRegardlessOfFlags) {

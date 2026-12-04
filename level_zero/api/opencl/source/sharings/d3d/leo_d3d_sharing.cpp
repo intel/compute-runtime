@@ -8,11 +8,8 @@
 #include "level_zero/api/opencl/source/sharings/d3d/leo_d3d_sharing.h"
 
 #include "shared/source/gmm_helper/gmm.h"
-#include "shared/source/gmm_helper/gmm_format_helper.h"
-#include "shared/source/utilities/arrayref.h"
 
 #include "level_zero/api/opencl/source/context/leo_context.h"
-#include "level_zero/api/opencl/source/helpers/leo_surface_formats.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_mem_obj.h"
 
 using namespace NEO::LEO;
@@ -102,26 +99,6 @@ void D3DSharing<D3D>::releaseResource(MemObj *memObject, uint32_t rootDeviceInde
 template <typename D3D>
 void D3DSharing<D3D>::updateImgInfoAndDesc(Gmm *gmm, ImageInfo &imgInfo, ImagePlane imagePlane, cl_uint arrayIndex) {
     gmm->updateImgInfoAndDesc(imgInfo, arrayIndex, imagePlane);
-}
-
-template <typename D3D>
-const ClSurfaceFormatInfo *D3DSharing<D3D>::findSurfaceFormatInfo(int gmmFormat, cl_mem_flags flags, bool packedSupported) {
-    ArrayRef<const ClSurfaceFormatInfo> formats = SurfaceFormats::surfaceFormats(flags);
-    for (auto &format : formats) {
-        if (gmmFormat == toGmmResourceFormat(format.surfaceFormat.gmmSurfaceFormat)) {
-            return &format;
-        }
-    }
-    if (packedSupported) {
-        formats = SurfaceFormats::packed();
-        for (auto &format : formats) {
-            if (gmmFormat == toGmmResourceFormat(format.surfaceFormat.gmmSurfaceFormat)) {
-                return &format;
-            }
-        }
-    }
-
-    return nullptr;
 }
 
 template <typename D3D>

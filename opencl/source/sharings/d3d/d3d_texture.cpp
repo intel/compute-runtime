@@ -107,7 +107,7 @@ Image *D3DTexture<D3D>::create2d(Context *context, D3DTexture2d *d3dTexture, cl_
     if ((textureDesc.Format == DXGI_FORMAT_NV12) || (textureDesc.Format == DXGI_FORMAT_P010) || (textureDesc.Format == DXGI_FORMAT_P016)) {
         clSurfaceFormat = findYuvSurfaceFormatInfo(textureDesc.Format, imagePlane, flags);
     } else {
-        clSurfaceFormat = D3DSharing<D3D>::findSurfaceFormatInfo(alloc->getDefaultGmm()->gmmResourceInfo->getResourceFormat(), flags);
+        clSurfaceFormat = D3DSharing<D3D>::findSurfaceFormatInfo(*alloc->getDefaultGmm()->gmmResourceInfo, flags);
     }
     if (clSurfaceFormat == nullptr) {
         memoryManager->freeGraphicsMemory(alloc);
@@ -195,7 +195,7 @@ Image *D3DTexture<D3D>::create3d(Context *context, D3DTexture3d *d3dTexture, cl_
     auto &rootDeviceEnvironment = *executionEnvironment.rootDeviceEnvironments[rootDeviceIndex];
     auto hwInfo = rootDeviceEnvironment.getHardwareInfo();
     auto d3dTextureObj = std::unique_ptr<D3DTexture<D3D>>(new D3DTexture<D3D>(context, d3dTexture, subresource, textureStaging, sharedResource));
-    auto *clSurfaceFormat = D3DSharing<D3D>::findSurfaceFormatInfo(alloc->getDefaultGmm()->gmmResourceInfo->getResourceFormat(), flags);
+    auto *clSurfaceFormat = D3DSharing<D3D>::findSurfaceFormatInfo(*alloc->getDefaultGmm()->gmmResourceInfo, flags);
     if (clSurfaceFormat == nullptr) {
         memoryManager->freeGraphicsMemory(alloc);
         err.set(CL_INVALID_IMAGE_FORMAT_DESCRIPTOR);
