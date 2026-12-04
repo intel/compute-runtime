@@ -105,6 +105,12 @@ void EncodeDispatchKernel<Family>::encodeSlmSizePerSubSlice(InterfaceDescriptorT
 template <typename Family>
 template <typename WalkerType, typename InterfaceDescriptorType>
 void EncodeDispatchKernel<Family>::encodeComputeDispatchAllWalker(WalkerType &walkerCmd, const InterfaceDescriptorType *idd, const RootDeviceEnvironment &rootDeviceEnvironment, const EncodeWalkerArgs &walkerArgs) {
+    walkerCmd.setComputeDispatchAllWalkerEnable(EncodeDispatchKernel<Family>::isComputeDispatchAllWalkerEnabled(walkerCmd, idd, rootDeviceEnvironment, walkerArgs));
+}
+
+template <typename Family>
+template <typename WalkerType, typename InterfaceDescriptorType>
+bool EncodeDispatchKernel<Family>::isComputeDispatchAllWalkerEnabled(const WalkerType &walkerCmd, const InterfaceDescriptorType *idd, const RootDeviceEnvironment &rootDeviceEnvironment, const EncodeWalkerArgs &walkerArgs) {
     bool computeDispatchAllWalkerEnable = walkerArgs.kernelExecutionType == KernelExecutionType::concurrent || (idd &&
                                                                                                                 idd->getThreadGroupDispatchSize() == InterfaceDescriptorType::THREAD_GROUP_DISPATCH_SIZE_TG_SIZE_1 &&
                                                                                                                 isDispatchAllWalkerCandidate(rootDeviceEnvironment,
@@ -114,7 +120,7 @@ void EncodeDispatchKernel<Family>::encodeComputeDispatchAllWalker(WalkerType &wa
     if (overrideComputeDispatchAllWalkerEnable != -1) {
         computeDispatchAllWalkerEnable = !!overrideComputeDispatchAllWalkerEnable;
     }
-    walkerCmd.setComputeDispatchAllWalkerEnable(computeDispatchAllWalkerEnable);
+    return computeDispatchAllWalkerEnable;
 }
 
 template <typename Family>

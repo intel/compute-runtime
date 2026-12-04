@@ -228,12 +228,14 @@ void MutableComputeWalkerHw<GfxFamily>::updateSpecificFields(const NEO::Device &
 
     if (!this->stageCommitMode) {
         if (args.partitionCount == 1) {
+            constexpr uint32_t walkerDword2Index = 2;
             constexpr uint32_t dispatchWalkOrderIndex = 4;
             constexpr uint32_t partitionDataIndex = 13;
 
             auto walkerCmd = reinterpret_cast<WalkerType *>(this->walker);
             walkerCmd->getInterfaceDescriptor() = idd;
 
+            walkerCmd->getRawData(walkerDword2Index) = cpuBufferWalker->getRawData(walkerDword2Index);
             walkerCmd->getRawData(dispatchWalkOrderIndex) = cpuBufferWalker->getRawData(dispatchWalkOrderIndex);
             walkerCmd->getRawData(partitionDataIndex) = cpuBufferWalker->getRawData(partitionDataIndex);
         } else {
