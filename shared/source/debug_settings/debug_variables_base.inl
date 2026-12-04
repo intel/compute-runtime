@@ -104,6 +104,7 @@ DECLARE_DEBUG_VARIABLE(bool, DisableGemCreateExtSetPat, false, "Do not use I915_
 DECLARE_DEBUG_VARIABLE(bool, PipelinedPipelineSelect, false, "Restore usage of default pipeline select command")
 DECLARE_DEBUG_VARIABLE(bool, AbortHostSyncOnNonHostVisibleEvent, false, "Aborts execution when user calls zeEventHostSynchronize on event without host signal scope")
 DECLARE_DEBUG_VARIABLE(bool, EnableDdiHandlesExtension, true, "Enable L0 Driver Direct Device Interface (DDI) Handles Extension")
+DECLARE_DEBUG_VARIABLE(int32_t, DisableExperimentalExtensions, -1, "Hide experimental Level Zero extensions from applications. -1: default, 0: disabled, 1: experimental extensions are not reported, their functions are not returned, Exp APIs and experimental input pNext structures return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, experimental output pNext structures are left unfilled, 2: same as 1 but experimental pNext structures and flags are not checked. Sysman and OpenCL are not affected")
 DECLARE_DEBUG_VARIABLE(bool, BlockingEventRelease, false, "Makes clReleaseEvent blocking")
 DECLARE_DEBUG_VARIABLE(bool, PrintImgInfo, false, "Prints image info after creation")
 DECLARE_DEBUG_VARIABLE(bool, Disable2WayCoherencyOverride, false, "Disable 2-way coherency override for misaligned user ptr allocations")
@@ -461,6 +462,7 @@ DECLARE_DEBUG_VARIABLE(bool, PrintGmmCompressionParams, false, "Print Gmm compre
 DECLARE_DEBUG_VARIABLE(bool, PrintCpuFlags, false, "Print CPU Flags and properties upon detection")
 DECLARE_DEBUG_VARIABLE(int32_t, PrintL0MetricLogs, 0, "L0 Metrics logs mask. 0 - Disabled, 1 - ERROR, 3 - INFO, 7 - DEBUG")
 DECLARE_DEBUG_VARIABLE(bool, PrintL0SetKernelArg, false, "Print L0 Set Kernel Arg data")
+DECLARE_DEBUG_VARIABLE(bool, PrintBlockedExperimentalExtensions, false, "With DisableExperimentalExtensions, print to stderr the hidden extensions and every blocked function, API and structure type")
 DECLARE_DEBUG_VARIABLE(bool, LogIndirectDetectionKernelDetails, false, "Log information for indirect detection for each kernel")
 DECLARE_DEBUG_VARIABLE(bool, PrintMclData, false, "Print all parameters used for MCL");
 DECLARE_DEBUG_VARIABLE(bool, PrintGraphData, false, "Print all parameters used for Graph");

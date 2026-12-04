@@ -70,6 +70,8 @@ class DriverHandle : public BaseDriver, public NEO::NonCopyableAndNonMovableClas
     ze_result_t getExtensionFunctionAddress(const char *pFuncName, void **pfunc) override;
     MOCKABLE_VIRTUAL ze_result_t getExtensionProperties(uint32_t *pCount,
                                                         ze_driver_extension_properties_t *pExtensionProperties);
+    std::vector<std::pair<std::string, uint32_t>> getStandardExtensions() const;
+    std::vector<std::pair<std::string, uint32_t>> getExperimentalExtensions() const;
 
     MOCKABLE_VIRTUAL NEO::MemoryManager *getMemoryManager();
     MOCKABLE_VIRTUAL void setMemoryManager(NEO::MemoryManager *memoryManager);
@@ -180,8 +182,8 @@ class DriverHandle : public BaseDriver, public NEO::NonCopyableAndNonMovableClas
 
     std::mutex rtasLock;
 
-    // Spec extensions
-    static const std::vector<std::pair<std::string, uint32_t>> extensionsSupported;
+    static const std::vector<std::pair<std::string, uint32_t>> standardExtensions;
+    static const std::vector<std::pair<std::string, uint32_t>> experimentalExtensions;
 
     uint64_t uuidTimestamp = 0u;
     unsigned int pid = 0;

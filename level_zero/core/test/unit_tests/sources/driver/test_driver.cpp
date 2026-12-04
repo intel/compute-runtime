@@ -256,32 +256,25 @@ TEST_F(DriverVersionTest, givenCallToGetExtensionPropertiesThenSupportedExtensio
 
     ExtensionInjectorHelper::addAdditionalExtensions(additionalExtensions, device);
 
+    auto expectedExtensions = driverHandle->standardExtensions;
+    expectedExtensions.insert(expectedExtensions.end(), driverHandle->experimentalExtensions.begin(), driverHandle->experimentalExtensions.end());
+    expectedExtensions.insert(expectedExtensions.end(), additionalExtensions.begin(), additionalExtensions.end());
+
     uint32_t count = 0;
     ze_result_t res = driverHandle->getExtensionProperties(&count, nullptr);
-    EXPECT_EQ(count, static_cast<uint32_t>(driverHandle->extensionsSupported.size() + additionalExtensions.size()));
+    EXPECT_EQ(count, static_cast<uint32_t>(expectedExtensions.size()));
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     ze_driver_extension_properties_t *extensionProperties = new ze_driver_extension_properties_t[count];
     count++;
     res = driverHandle->getExtensionProperties(&count, extensionProperties);
-    EXPECT_EQ(count, static_cast<uint32_t>(driverHandle->extensionsSupported.size() + additionalExtensions.size()));
+    EXPECT_EQ(count, static_cast<uint32_t>(expectedExtensions.size()));
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
-    auto driverHandlePtr = driverHandle.get();
-
-    size_t i = 0;
-    for (; i < driverHandlePtr->extensionsSupported.size(); i++) {
-        auto extension = extensionProperties[i];
-        EXPECT_EQ(0, strcmp(extension.name, driverHandlePtr->extensionsSupported[i].first.c_str()));
-        EXPECT_EQ(extension.version, driverHandlePtr->extensionsSupported[i].second);
-    }
-
-    for (size_t j = 0; j < additionalExtensions.size(); j++) {
-        auto extension = extensionProperties[i];
-        EXPECT_EQ(0, strcmp(extension.name, additionalExtensions[j].first.c_str()));
-        EXPECT_EQ(extension.version, additionalExtensions[j].second);
-
-        i++;
+    for (uint32_t i = 0; i < count; i++) {
+        auto expected = std::find_if(expectedExtensions.begin(), expectedExtensions.end(), [&](const auto &extension) { return extension.first == extensionProperties[i].name; });
+        ASSERT_NE(expectedExtensions.end(), expected) << extensionProperties[i].name;
+        EXPECT_EQ(expected->second, extensionProperties[i].version);
     }
 
     delete[] extensionProperties;
@@ -420,7 +413,7 @@ TEST_F(DriverVersionTest, givenExternalAllocatorWhenCallingGetExtensionPropertie
 
     uint32_t count = 0;
     res = driverHandle->getExtensionProperties(&count, nullptr);
-    EXPECT_GT(count, static_cast<uint32_t>(driverHandle->extensionsSupported.size()));
+    EXPECT_GT(count, static_cast<uint32_t>(driverHandle->standardExtensions.size() + driverHandle->experimentalExtensions.size()));
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     ze_driver_extension_properties_t *extensionProperties = new ze_driver_extension_properties_t[count];
@@ -1918,7 +1911,7 @@ TEST_F(DriverExperimentalApiTest, whenRetrievingApiFunctionThenExpectProperPoint
     decltype(&zeCommandListAppendHostFunction) expectedCommandListAppendHostFunction = L0::zeCommandListAppendHostFunction;
     pfnCommandListSetCleanupCallback expectedCommandListSetCleanupCallback = L0::zexCommandListSetCleanupCallback;
     pfnCommandListVerifyMemory expectedCommandListVerifyMemory = L0::zexCommandListVerifyMemory;
-    pfnCommandListVisitExt expectedCommandListVisitExt = L0::zeCommandListVisitExt;
+    pfnCommandListVisitExt expectedCommandListVisitExt = L0::globalDriverDispatch.coreCommandList.pfnVisitExt;
 
     // mutable command list driver experimental extension function addresses
     pfnCommandListGetVariable expectedCommandListGetVariable = zexCommandListGetVariable;
@@ -1956,7 +1949,7 @@ TEST_F(DriverExperimentalApiTest, whenRetrievingApiFunctionThenExpectProperPoint
     pfnCommandListIsGraphCaptureEnabledExp expectedCommandListIsGraphCaptureEnabledExp = L0::zeCommandListIsGraphCaptureEnabledExp;
     pfnGraphIsEmptyExp expectedGraphIsEmptyExp = L0::zeGraphIsEmptyExp;
     pfnGraphDumpContentsExp expectedGraphDumpContentsExp = L0::zeGraphDumpContentsExp;
-    pfnGraphVisitExt expectedGraphVisitExt = L0::zeGraphVisitExt;
+    pfnGraphVisitExt expectedGraphVisitExt = L0::globalDriverDispatch.coreGraph.pfnVisitExt;
     pfnCommandListGetGraphExp expectedCommandListGetGraphExp = L0::zeCommandListGetGraphExp;
     pfnGraphSetDestructionCallbackExp expectedGraphSetDestructionCallbackExp = L0::zeGraphSetDestructionCallbackExp;
     pfnGraphGetNodesExp expectedGraphGetNodesExp = L0::zeGraphGetNodesExp;

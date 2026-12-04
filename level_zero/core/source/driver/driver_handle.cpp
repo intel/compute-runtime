@@ -30,6 +30,7 @@
 #include "level_zero/core/source/context/context.h"
 #include "level_zero/core/source/device/device.h"
 #include "level_zero/core/source/driver/driver.h"
+#include "level_zero/core/source/driver/experimental_extensions.h"
 #include "level_zero/core/source/driver/extension_function_address.h"
 #include "level_zero/core/source/driver/extension_injector.h"
 #include "level_zero/core/source/driver/host_pointer_manager.h"
@@ -172,59 +173,64 @@ ze_result_t DriverHandle::getExtensionFunctionAddress(const char *pFuncName, voi
     return ZE_RESULT_ERROR_INVALID_ARGUMENT;
 }
 
-ze_result_t DriverHandle::getExtensionProperties(uint32_t *pCount,
-                                                 ze_driver_extension_properties_t *pExtensionProperties) {
+std::vector<std::pair<std::string, uint32_t>> DriverHandle::getStandardExtensions() const {
+    auto extensions = this->standardExtensions;
 
-    std::vector<std::pair<std::string, uint32_t>> additionalExtensions;
-
-    bool isBfloat16Supported = false;
-    bool isBindlessHeapsSupported = false;
-    for (const auto device : devices) {
-        const auto &rootDeviceEnvironment = device->getNEODevice()->getRootDeviceEnvironment();
-        const auto &hwInfo = device->getNEODevice()->getHardwareInfo();
-        if (hwInfo.caps.bFloat16ConversionSupported) {
-            isBfloat16Supported = true;
-        }
-        if (rootDeviceEnvironment.getBindlessHeapsHelper()) {
-            isBindlessHeapsSupported = true;
-        }
-        if (isBfloat16Supported && isBindlessHeapsSupported) {
+    for (const auto device : this->devices) {
+        if (device->getNEODevice()->getHardwareInfo().caps.bFloat16ConversionSupported) {
+            extensions.emplace_back(ZE_BFLOAT16_CONVERSIONS_EXT_NAME, ZE_BFLOAT16_CONVERSIONS_EXT_VERSION_1_0);
             break;
         }
     }
 
-    if (isBindlessHeapsSupported) {
-        additionalExtensions.emplace_back(ZE_BINDLESS_IMAGE_EXP_NAME, ZE_BINDLESS_IMAGE_EXP_VERSION_1_0);
-    }
-
-    if (isBfloat16Supported) {
-        additionalExtensions.emplace_back(ZE_BFLOAT16_CONVERSIONS_EXT_NAME, ZE_BFLOAT16_CONVERSIONS_EXT_VERSION_1_0);
-    }
-
-    if (devices[0]->getL0GfxCoreHelper().synchronizedDispatchSupported() && devices[0]->isImplicitScalingCapable()) {
-        additionalExtensions.emplace_back(ZE_SYNCHRONIZED_DISPATCH_EXP_NAME, ZE_SYNCHRONIZED_DISPATCH_EXP_VERSION_1_0);
-    }
-
-    const auto &rootDeviceEnvironment = devices[0]->getNEODevice()->getRootDeviceEnvironment();
-    if (devices[0]->getProductHelper().isInterruptSupported(rootDeviceEnvironment)) {
-        additionalExtensions.emplace_back(ZEX_INTEL_EVENT_SYNC_MODE_EXP_NAME, ZEX_INTEL_EVENT_SYNC_MODE_EXP_VERSION_1_0);
-    }
-
-    NEO::OSInterface *osInterface = devices[0]->getOsInterface();
+    NEO::OSInterface *osInterface = this->devices[0]->getOsInterface();
     if (osInterface && osInterface->getDriverModel()->getDriverModelType() == NEO::DriverModelType::drm) {
-        additionalExtensions.emplace_back(ZE_CACHE_RESERVATION_EXT_NAME, ZE_CACHE_RESERVATION_EXT_VERSION_1_0);
+        extensions.emplace_back(ZE_CACHE_RESERVATION_EXT_NAME, ZE_CACHE_RESERVATION_EXT_VERSION_1_0);
         // Range IPC is implemented on drm only; wddm has no working transport yet.
-        additionalExtensions.emplace_back(ZE_IPC_PHYS_MEM_HANDLE_RANGE_EXT_NAME, ZE_IPC_PHYS_MEM_HANDLE_RANGE_EXT_VERSION_1_0);
+        extensions.emplace_back(ZE_IPC_PHYS_MEM_HANDLE_RANGE_EXT_NAME, ZE_IPC_PHYS_MEM_HANDLE_RANGE_EXT_VERSION_1_0);
     }
 
     if (Device::isIgcaTargetPropertiesEnabled()) {
-        additionalExtensions.emplace_back(ZE_DEVICE_IGCA_TARGET_EXT_NAME, ZE_DEVICE_IGCA_TARGET_EXT_VERSION_1_0);
-        additionalExtensions.emplace_back(ZE_MODULE_IGCA_TARGET_EXT_NAME, ZE_MODULE_IGCA_TARGET_EXT_VERSION_1_0);
+        extensions.emplace_back(ZE_DEVICE_IGCA_TARGET_EXT_NAME, ZE_DEVICE_IGCA_TARGET_EXT_VERSION_1_0);
+        extensions.emplace_back(ZE_MODULE_IGCA_TARGET_EXT_NAME, ZE_MODULE_IGCA_TARGET_EXT_VERSION_1_0);
     }
 
-    ExtensionInjectorHelper::addAdditionalExtensions(additionalExtensions, devices[0]);
+    return extensions;
+}
 
-    auto extensionCount = static_cast<uint32_t>(this->extensionsSupported.size() + additionalExtensions.size());
+std::vector<std::pair<std::string, uint32_t>> DriverHandle::getExperimentalExtensions() const {
+    auto extensions = this->experimentalExtensions;
+
+    for (const auto device : this->devices) {
+        if (device->getNEODevice()->getRootDeviceEnvironment().getBindlessHeapsHelper()) {
+            extensions.emplace_back(ZE_BINDLESS_IMAGE_EXP_NAME, ZE_BINDLESS_IMAGE_EXP_VERSION_1_0);
+            break;
+        }
+    }
+
+    if (this->devices[0]->getL0GfxCoreHelper().synchronizedDispatchSupported() && this->devices[0]->isImplicitScalingCapable()) {
+        extensions.emplace_back(ZE_SYNCHRONIZED_DISPATCH_EXP_NAME, ZE_SYNCHRONIZED_DISPATCH_EXP_VERSION_1_0);
+    }
+
+    const auto &rootDeviceEnvironment = this->devices[0]->getNEODevice()->getRootDeviceEnvironment();
+    if (this->devices[0]->getProductHelper().isInterruptSupported(rootDeviceEnvironment)) {
+        extensions.emplace_back(ZEX_INTEL_EVENT_SYNC_MODE_EXP_NAME, ZEX_INTEL_EVENT_SYNC_MODE_EXP_VERSION_1_0);
+    }
+
+    ExtensionInjectorHelper::addAdditionalExtensions(extensions, this->devices[0]);
+
+    return extensions;
+}
+
+ze_result_t DriverHandle::getExtensionProperties(uint32_t *pCount,
+                                                 ze_driver_extension_properties_t *pExtensionProperties) {
+    auto extensions = getStandardExtensions();
+    if (!ExperimentalExtensions::areDisabled()) {
+        auto experimental = getExperimentalExtensions();
+        extensions.insert(extensions.end(), experimental.begin(), experimental.end());
+    }
+
+    auto extensionCount = static_cast<uint32_t>(extensions.size());
 
     if (nullptr == pExtensionProperties) {
         *pCount = extensionCount;
@@ -234,7 +240,7 @@ ze_result_t DriverHandle::getExtensionProperties(uint32_t *pCount,
     *pCount = std::min(extensionCount, *pCount);
 
     for (uint32_t i = 0; i < *pCount; i++) {
-        const auto &extension = (i < this->extensionsSupported.size()) ? this->extensionsSupported[i] : additionalExtensions[i - this->extensionsSupported.size()];
+        const auto &extension = extensions[i];
         strncpy_s(pExtensionProperties[i].name, ZE_MAX_EXTENSION_NAME,
                   extension.first.c_str(), extension.first.length());
         pExtensionProperties[i].version = extension.second;
@@ -384,6 +390,12 @@ ze_result_t DriverHandle::initialize(std::vector<std::unique_ptr<NEO::Device>> n
     }
     this->createContext(&DefaultDescriptors::contextDesc, static_cast<uint32_t>(this->devicesToExpose.size()), this->devicesToExpose.data(), &defaultContext);
     this->stagingBufferManager = std::make_unique<NEO::StagingBufferManager>(svmAllocsManager, this->rootDeviceIndices, this->deviceBitfields, false);
+
+    if (ExperimentalExtensions::areDisabled()) {
+        for (const auto &extension : getExperimentalExtensions()) {
+            ExperimentalExtensions::printBlocked("extension", extension.first.c_str());
+        }
+    }
     return ZE_RESULT_SUCCESS;
 }
 

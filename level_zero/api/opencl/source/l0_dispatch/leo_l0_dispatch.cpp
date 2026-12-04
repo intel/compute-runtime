@@ -10,6 +10,8 @@
 #include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/os_interface/os_library.h"
 
+#include "level_zero/core/source/driver/experimental_extensions.h"
+
 #include <memory>
 #include <mutex>
 
@@ -38,7 +40,7 @@ const char *const loaderLibraryName =
 #endif
 
 bool isLoaderDispatchEnabled() {
-    return NEO::debugManager.flags.EnableLEOLoaderDispatch.get() == 1;
+    return NEO::debugManager.flags.EnableLEOLoaderDispatch.get() == 1 && false == L0::ExperimentalExtensions::areDisabled();
 }
 
 // Entries the loader does not export keep calling the driver.

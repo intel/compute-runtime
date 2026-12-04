@@ -135,6 +135,18 @@ TEST_F(LeoL0DispatchTest, givenLoaderDispatchEnabledWhenArmingThenEntriesAreRout
     EXPECT_TRUE(createImmediateRoutedToLoader());
 }
 
+TEST_F(LeoL0DispatchTest, givenLoaderDispatchEnabledAndExperimentalExtensionsDisabledWhenArmingThenLoaderIsNotLoadedAndEntriesStayOnDriver) {
+    debugManager.flags.EnableLEOLoaderDispatch.set(1);
+
+    for (int32_t disableExperimentalExtensions : {1, 2}) {
+        debugManager.flags.DisableExperimentalExtensions.set(disableExperimentalExtensions);
+
+        EXPECT_FALSE(armL0Dispatch());
+        EXPECT_FALSE(createImmediateRoutedToLoader());
+        EXPECT_EQ(0u, libraryLoadCalled);
+    }
+}
+
 TEST_F(LeoL0DispatchTest, givenDefaultFlagWhenArmingThenLoaderIsNotLoadedAndEntriesStayOnDriver) {
     debugManager.flags.EnableLEOLoaderDispatch.set(-1);
 

@@ -10,6 +10,8 @@
 #include "level_zero/api/core/ze_graph_api_entrypoints.h"
 #include "level_zero/api/extensions/public/ze_exp_ext.h"
 #include "level_zero/api/internal/l0_internal.h"
+#include "level_zero/core/source/driver/experimental_extensions.h"
+#include "level_zero/ddi/ze_ddi_tables.h"
 #include "level_zero/driver_experimental/mcl_ext/zex_mutable_cmdlist_ext.h"
 #include "level_zero/driver_experimental/zex_api.h"
 #include "level_zero/driver_experimental/zex_cmdlist.h"
@@ -23,7 +25,6 @@
 
 namespace L0 {
 
-void *ExtensionFunctionAddressHelper::getExtensionFunctionAddress(const std::string &functionName) {
 #define RETURN_FUNC_PTR_IF_EXIST(name)    \
     {                                     \
         if (functionName == #name) {      \
@@ -40,6 +41,31 @@ void *ExtensionFunctionAddressHelper::getExtensionFunctionAddress(const std::str
         }                                     \
     }
 
+void *ExtensionFunctionAddressHelper::getExtensionFunctionAddress(const std::string &functionName) {
+    RETURN_L0_FUNC_PTR_IF_EXIST(zeCommandListAppendHostFunction);
+    RETURN_L0_FUNC_PTR_IF_EXIST(zeEventGetCounterBasedFlags);
+
+    // core ext graphs without a graph ddi table entry
+    RETURN_L0_FUNC_PTR_IF_EXIST(zeGraphPauseCaptureExt);
+    RETURN_L0_FUNC_PTR_IF_EXIST(zeGraphResumeCaptureExt);
+    RETURN_L0_FUNC_PTR_IF_EXIST(zeGraphGetIdExt);
+
+    if (functionName == "zeCommandListVisitExt") {
+        return reinterpret_cast<void *>(L0::globalDriverDispatch.coreCommandList.pfnVisitExt);
+    }
+    if (functionName == "zeGraphVisitExt") {
+        return reinterpret_cast<void *>(L0::globalDriverDispatch.coreGraph.pfnVisitExt);
+    }
+
+    auto experimentalFunction = ExtensionFunctionAddressHelper::getExperimentalExtensionFunctionAddress(functionName);
+    if (experimentalFunction != nullptr && ExperimentalExtensions::areDisabled()) {
+        ExperimentalExtensions::printBlocked("function", functionName.c_str());
+        return nullptr;
+    }
+    return experimentalFunction;
+}
+
+void *ExtensionFunctionAddressHelper::getExperimentalExtensionFunctionAddress(const std::string &functionName) {
     // driver
     RETURN_L0_FUNC_PTR_IF_EXIST(zexDriverImportExternalPointer);
     RETURN_L0_FUNC_PTR_IF_EXIST(zexDriverReleaseImportedPointer);
@@ -65,11 +91,9 @@ void *ExtensionFunctionAddressHelper::getExtensionFunctionAddress(const std::str
     RETURN_L0_FUNC_PTR_IF_EXIST(zexCommandListAppendWaitOnMemory);
     RETURN_L0_FUNC_PTR_IF_EXIST(zexCommandListAppendWaitOnMemory64);
     RETURN_L0_FUNC_PTR_IF_EXIST(zexCommandListAppendWriteToMemory);
-    RETURN_L0_FUNC_PTR_IF_EXIST(zeCommandListAppendHostFunction);
     RETURN_L0_FUNC_PTR_IF_EXIST(zexCommandListAppendCustomOperation);
     RETURN_L0_FUNC_PTR_IF_EXIST(zexCommandListSetCleanupCallback);
     RETURN_L0_FUNC_PTR_IF_EXIST(zexCommandListVerifyMemory);
-    RETURN_L0_FUNC_PTR_IF_EXIST(zeCommandListVisitExt);
 
     // event
     RETURN_L0_FUNC_PTR_IF_EXIST(zexCounterBasedEventCreate);
@@ -79,7 +103,6 @@ void *ExtensionFunctionAddressHelper::getExtensionFunctionAddress(const std::str
     RETURN_L0_FUNC_PTR_IF_EXIST(zexCounterBasedEventOpenIpcHandle);
     RETURN_L0_FUNC_PTR_IF_EXIST(zexCounterBasedEventCloseIpcHandle);
     RETURN_L0_FUNC_PTR_IF_EXIST(zexDeviceGetAggregatedCopyOffloadIncrementValue);
-    RETURN_L0_FUNC_PTR_IF_EXIST(zeEventGetCounterBasedFlags);
 
     // image
     RETURN_FUNC_PTR_IF_EXIST(zeMemGetPitchFor2dImage);
@@ -132,14 +155,6 @@ void *ExtensionFunctionAddressHelper::getExtensionFunctionAddress(const std::str
     RETURN_L0_FUNC_PTR_IF_EXIST(zeExecutableGraphNodesUpdateExp);
     RETURN_L0_FUNC_PTR_IF_EXIST(zeExecutableGraphUpdateExp);
 
-    // core ext graphs without a graph ddi table entry
-    RETURN_L0_FUNC_PTR_IF_EXIST(zeGraphPauseCaptureExt);
-    RETURN_L0_FUNC_PTR_IF_EXIST(zeGraphResumeCaptureExt);
-    RETURN_L0_FUNC_PTR_IF_EXIST(zeGraphGetIdExt);
-
-    // visit extension for graphs
-    RETURN_L0_FUNC_PTR_IF_EXIST(zeGraphVisitExt);
-
     // Metrics
     RETURN_FUNC_PTR_IF_EXIST(zetIntelMetricCalculationOperationCreateExp);
     RETURN_FUNC_PTR_IF_EXIST(zetIntelMetricCalculationOperationDestroyExp);
@@ -150,10 +165,10 @@ void *ExtensionFunctionAddressHelper::getExtensionFunctionAddress(const std::str
     RETURN_FUNC_PTR_IF_EXIST(zetIntelMetricScopeGetPropertiesExp);
     RETURN_FUNC_PTR_IF_EXIST(zetIntelMetricSupportedScopesGetExp);
 
-#undef RETURN_FUNC_PTR_IF_EXIST
-#undef RETURN_L0_FUNC_PTR_IF_EXIST
-
     return ExtensionFunctionAddressHelper::getAdditionalExtensionFunctionAddress(functionName);
 }
+
+#undef RETURN_FUNC_PTR_IF_EXIST
+#undef RETURN_L0_FUNC_PTR_IF_EXIST
 
 } // namespace L0
