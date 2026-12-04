@@ -45,6 +45,7 @@ struct WhiteBox<::L0::CommandQueue> : public ::L0::CommandQueue {
     using BaseClass::cmdListWithAssertExecuted;
     using BaseClass::commandStream;
     using BaseClass::csr;
+    using BaseClass::csrClientRegistered;
     using BaseClass::desc;
     using BaseClass::device;
     using BaseClass::dispatchCmdListBatchBufferAsPrimary;

@@ -449,6 +449,34 @@ HWTEST_F(CommandStreamReceiverTest, whenRegisterClientThenIncrementClientNum) {
     EXPECT_EQ(csr.getNumClients(), numClients);
 }
 
+HWTEST_F(CommandStreamReceiverTest, givenClientRegisteredWithFlagWhenRegisteringAndUnregisteringThenFlagFollowsRegistration) {
+    auto &csr = pDevice->getUltCommandStreamReceiver<FamilyType>();
+    auto numClients = csr.getNumClients();
+
+    int client;
+    std::atomic<bool> clientRegistered = false;
+    csr.registerClient(&client, clientRegistered);
+    EXPECT_TRUE(clientRegistered);
+    EXPECT_EQ(numClients + 1, csr.getNumClients());
+
+    csr.unregisterClient(&client);
+    EXPECT_FALSE(clientRegistered);
+    EXPECT_EQ(numClients, csr.getNumClients());
+}
+
+HWTEST_F(CommandStreamReceiverTest, givenClientRegisteredWithFlagWhenUnregisteringClientThatIsNotRegisteredThenFlagIsNotChanged) {
+    auto &csr = pDevice->getUltCommandStreamReceiver<FamilyType>();
+
+    int registeredClient, notRegisteredClient;
+    std::atomic<bool> clientRegistered = false;
+    csr.registerClient(&registeredClient, clientRegistered);
+
+    csr.unregisterClient(&notRegisteredClient);
+    EXPECT_TRUE(clientRegistered);
+
+    csr.unregisterClient(&registeredClient);
+}
+
 HWTEST_F(CommandStreamReceiverTest, WhenCreatingCsrThenTimestampTypeIs32b) {
     auto &csr = pDevice->getUltCommandStreamReceiver<FamilyType>();
 

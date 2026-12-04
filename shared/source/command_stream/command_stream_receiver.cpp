@@ -1702,19 +1702,35 @@ bool CommandStreamReceiver::isRayTracingStateProgramingNeeded(Device &device) co
 }
 
 void CommandStreamReceiver::registerClient(void *client) {
+    registerClientImpl(client, nullptr);
+}
+
+void CommandStreamReceiver::registerClient(void *client, std::atomic<bool> &clientRegistered) {
+    registerClientImpl(client, &clientRegistered);
+}
+
+void CommandStreamReceiver::registerClientImpl(void *client, std::atomic<bool> *clientRegistered) {
     std::unique_lock<MutexType> lock(registeredClientsMutex);
-    auto element = std::find(registeredClients.begin(), registeredClients.end(), client);
+    auto element = std::find_if(registeredClients.begin(), registeredClients.end(), [client](const RegisteredClient &entry) { return entry.client == client; });
     if (element == registeredClients.end()) {
-        registeredClients.push_back(client);
+        registeredClients.push_back({client, clientRegistered});
         numClients++;
+    } else if (clientRegistered) {
+        element->clientRegistered = clientRegistered;
+    }
+    if (clientRegistered) {
+        clientRegistered->store(true);
     }
 }
 
 void CommandStreamReceiver::unregisterClient(void *client) {
     std::unique_lock<MutexType> lock(registeredClientsMutex);
 
-    auto element = std::find(registeredClients.begin(), registeredClients.end(), client);
+    auto element = std::find_if(registeredClients.begin(), registeredClients.end(), [client](const RegisteredClient &entry) { return entry.client == client; });
     if (element != registeredClients.end()) {
+        if (element->clientRegistered) {
+            element->clientRegistered->store(false);
+        }
         registeredClients.erase(element);
         numClients--;
     }

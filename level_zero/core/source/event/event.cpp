@@ -1156,7 +1156,6 @@ void Event::unsetCmdQueue() {
     for (auto &csr : csrs) {
         csr->unregisterClient(cmdQueue);
     }
-    cmdQueue->setCsrClientRegistered(false);
 }
 
 void Event::setReferenceTs(uint64_t currentCpuTimeStamp) {

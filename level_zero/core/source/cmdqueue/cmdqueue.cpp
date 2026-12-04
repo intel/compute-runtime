@@ -522,15 +522,13 @@ void CommandQueue::initializeCsrResources() {
 
 void CommandQueue::unregisterCsrClient() {
     this->csr->unregisterClient(this);
-    this->csrClientRegistered = false;
 }
 
 void CommandQueue::registerCsrClient() {
-    if (this->csrClientRegistered) {
+    if (this->csrClientRegistered.load()) {
         return;
     }
-    this->csr->registerClient(this);
-    this->csrClientRegistered = true;
+    this->csr->registerClient(this, this->csrClientRegistered);
 }
 
 ze_result_t CommandBufferManager::initialize(Device *device, size_t sizeRequested) {

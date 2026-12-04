@@ -5525,5 +5525,37 @@ TEST_F(EventUsedPacketSignalTests, givenEventUseMultiplePacketsWhenHostSignalThe
     }
 }
 
+TEST_F(EventTests, givenEventWithLatestUsedCmdQueueWhenEventIsHostSignaledThenQueueIsUnregisteredAndRegistersAgainOnNextUse) {
+    auto csr = neoDevice->getDefaultEngine().commandStreamReceiver;
+    const auto initialNumClients = csr->getNumClients();
+    Mock<CommandQueue> cmdQueue(device, csr);
+    cmdQueue.registerCsrClient();
+    event->setLatestUsedCmdQueue(&cmdQueue);
+
+    event->hostSignal(false);
+    EXPECT_FALSE(cmdQueue.csrClientRegistered);
+    EXPECT_EQ(initialNumClients, csr->getNumClients());
+
+    cmdQueue.registerCsrClient();
+    EXPECT_TRUE(cmdQueue.csrClientRegistered);
+    EXPECT_EQ(initialNumClients + 1, csr->getNumClients());
+
+    cmdQueue.unregisterCsrClient();
+}
+
+TEST_F(EventTests, givenEventWithLatestUsedCmdQueueWhenQueueUnregistersBeforeEventIsHostSignaledThenEventDoesNotModifyQueue) {
+    auto csr = neoDevice->getDefaultEngine().commandStreamReceiver;
+    const auto initialNumClients = csr->getNumClients();
+    Mock<CommandQueue> cmdQueue(device, csr);
+    cmdQueue.registerCsrClient();
+    event->setLatestUsedCmdQueue(&cmdQueue);
+    cmdQueue.unregisterCsrClient();
+    cmdQueue.csrClientRegistered = true;
+
+    event->hostSignal(false);
+    EXPECT_TRUE(cmdQueue.csrClientRegistered);
+    EXPECT_EQ(initialNumClients, csr->getNumClients());
+}
+
 } // namespace ult
 } // namespace L0

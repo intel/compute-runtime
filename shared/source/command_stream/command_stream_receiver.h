@@ -571,6 +571,7 @@ class CommandStreamReceiver : NEO::NonCopyableAndNonMovableClass {
         return this->numClients.load();
     }
     void registerClient(void *client);
+    void registerClient(void *client, std::atomic<bool> &clientRegistered);
     void unregisterClient(void *client);
 
     void retainQueueOwnership() {
@@ -758,7 +759,13 @@ class CommandStreamReceiver : NEO::NonCopyableAndNonMovableClass {
 
     [[nodiscard]] MOCKABLE_VIRTUAL std::unique_lock<MutexType> obtainHostPtrSurfaceCreationLock();
 
-    std::vector<void *> registeredClients;
+    void registerClientImpl(void *client, std::atomic<bool> *clientRegistered);
+
+    struct RegisteredClient {
+        void *client = nullptr;
+        std::atomic<bool> *clientRegistered = nullptr;
+    };
+    std::vector<RegisteredClient> registeredClients;
 
     std::unique_ptr<FlushStampTracker> flushStamp;
     std::unique_ptr<SubmissionAggregator> submissionAggregator;

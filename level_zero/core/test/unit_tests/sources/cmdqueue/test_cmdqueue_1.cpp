@@ -174,7 +174,7 @@ HWTEST_F(CommandQueueCreate, whenSynchronizedThenPollForAubCompletion) {
                                                           returnValue));
 
     auto &csr = neoDevice->getUltCommandStreamReceiver<FamilyType>();
-    auto numPolls = csr.pollForAubCompletionCalled;
+    auto numPolls = csr.pollForAubCompletionCalled.load();
     EXPECT_EQ(ZE_RESULT_SUCCESS, commandQueue->synchronize(std::numeric_limits<uint64_t>::max()));
     EXPECT_EQ(numPolls + 1, csr.pollForAubCompletionCalled);
 

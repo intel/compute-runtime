@@ -586,11 +586,6 @@ void EventImp<TagSizeT>::handleSuccessfulHostSynchronization() {
     this->setIsCompleted();
     unsetCmdQueue();
 
-    if (!isCounterBased()) {
-        // Temporary assignment. If in-order CmdList required to use Event allocation for HW commands chaining, we need to wait for the counter.
-        // After successful host synchronization, we can unset CL counter.
-        unsetInOrderExecInfo();
-    }
     for (auto &csr : csrs) {
         // Prefer this event's own completed task count, captured on the signaling CSR at signal
         // time. Reading *csr->getTagAddress() directly can sample the tag before the GPU's write

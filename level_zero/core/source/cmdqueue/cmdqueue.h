@@ -100,7 +100,6 @@ struct CommandQueue : _ze_command_queue_handle_t {
 
     void unregisterCsrClient();
     void registerCsrClient();
-    void setCsrClientRegistered(bool registered) { csrClientRegistered = registered; }
     void takeCsrQueueOwnership(std::optional<int> priorityLevel, uint8_t powerHint) {
         csrQueueOwnershipTaken = true;
         csrSelectionPriorityLevel = priorityLevel;
@@ -229,6 +228,7 @@ struct CommandQueue : _ze_command_queue_handle_t {
     uint32_t currentStateChangeIndex = 0;
 
     std::atomic<bool> cmdListWithAssertExecuted = false;
+    std::atomic<bool> csrClientRegistered = false;
     bool useKmdWaitFunction = false;
     bool forceBbStartJump = false;
     bool preemptionCmdSyncProgramming = true;
@@ -245,7 +245,6 @@ struct CommandQueue : _ze_command_queue_handle_t {
     bool isWalkerWithProfilingEnqueued = false;
     bool patchingPreamble = false;
     bool saveWaitForPreamble = false;
-    bool csrClientRegistered = false;
     bool csrQueueOwnershipTaken = false;
     bool useSemaphore64Cmd = false;
     bool isQwordSemaphore = false;

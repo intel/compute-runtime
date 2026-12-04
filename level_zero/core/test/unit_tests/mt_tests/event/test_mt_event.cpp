@@ -5,9 +5,11 @@
  *
  */
 
+#include "shared/source/helpers/in_order_cmd_helpers.h"
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/test_macros/test.h"
 
+#include "level_zero/core/source/device/device.h"
 #include "level_zero/core/source/event/event_imp.h"
 #include "level_zero/core/test/unit_tests/fixtures/event_fixture.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_cmdqueue.h"
@@ -59,6 +61,35 @@ TEST_F(EventHostSignalMtTests, givenEventQueriedFromAnotherThreadWhenHostSignali
 
 TEST_F(TimestampEventHostSignalMtTests, givenTimestampEventQueriedFromAnotherThreadWhenHostSignalingThenQueryCompletes) {
     signalWhileQueryingFromAnotherThread();
+}
+
+TEST_F(EventHostSignalMtTests, givenRegularEventWithTemporaryInOrderDataWhenQueriedFromTwoThreadsThenBothQueriesComplete) {
+    constexpr uint32_t iterations = 256u;
+    auto &event = *this->event;
+    auto inOrderExecInfo = NEO::InOrderExecInfo::create(this->device->getDeviceInOrderCounterAllocator()->getTag(), nullptr, *this->neoDevice, 1);
+    inOrderExecInfo->setLastWaitedCounterValue(1, 0);
+
+    for (uint32_t i = 0; i < iterations; i++) {
+        if (!event.getInOrderExecEventHelper().getEventData()) {
+            event.getInOrderExecEventHelper().initializeLocalTempStorage();
+        }
+        event.updateInOrderExecState(inOrderExecInfo, 1, 0, 0);
+        ASSERT_TRUE(event.getInOrderExecEventHelper().isDataAssigned());
+
+        std::atomic_bool start = false;
+        std::atomic<ze_result_t> secondThreadResult = ZE_RESULT_NOT_READY;
+        std::thread queryThread([&]() {
+            while (!start) {
+                std::this_thread::yield();
+            }
+            secondThreadResult = event.queryStatus(0);
+        });
+        start = true;
+        EXPECT_EQ(ZE_RESULT_SUCCESS, event.queryStatus(0));
+        queryThread.join();
+        EXPECT_EQ(ZE_RESULT_SUCCESS, secondThreadResult.load());
+        EXPECT_EQ(ZE_RESULT_SUCCESS, event.reset());
+    }
 }
 
 } // namespace ult

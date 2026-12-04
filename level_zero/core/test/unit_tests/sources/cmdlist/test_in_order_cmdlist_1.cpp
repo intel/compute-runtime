@@ -1360,7 +1360,7 @@ HWTEST_F(InOrderCmdListTests, givenInOrderEventWhenAppendEventResetCalledThenRet
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, immCmdList->appendEventReset(events[0]->toHandle()));
 }
 
-HWTEST_F(InOrderCmdListTests, givenRegularEventWithTemporaryInOrderDataAssignmentWhenCallingSynchronizeOrResetThenUnset) {
+HWTEST_F(InOrderCmdListTests, givenRegularEventWithTemporaryInOrderDataAssignmentWhenSynchronizedThenKeepItUntilReset) {
     auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
 
     auto hostAddress = static_cast<uint64_t *>(cmdList->inOrderExecInfo->getDeviceCounterAllocation()->getUnderlyingBuffer());
@@ -1388,7 +1388,7 @@ HWTEST_F(InOrderCmdListTests, givenRegularEventWithTemporaryInOrderDataAssignmen
     }
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, events[0]->hostSynchronize(1));
-    EXPECT_FALSE(events[0]->getInOrderExecEventHelper().isDataAssigned());
+    EXPECT_EQ(nonWalkerSignallingSupported, events[0]->getInOrderExecEventHelper().isDataAssigned());
 
     cmdList->appendLaunchKernel(kernel->toHandle(), groupCount, events[0]->toHandle(), 0, nullptr, launchParams);
     EXPECT_EQ(nonWalkerSignallingSupported, events[0]->getInOrderExecEventHelper().isDataAssigned());
