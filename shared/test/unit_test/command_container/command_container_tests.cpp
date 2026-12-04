@@ -8,7 +8,6 @@
 #include "shared/source/command_container/cmdcontainer.h"
 #include "shared/source/command_container/command_encoder.h"
 #include "shared/source/command_stream/linear_stream.h"
-#include "shared/source/helpers/basic_math.h"
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/heap_helper.h"
 #include "shared/source/indirect_heap/indirect_heap.h"
@@ -54,6 +53,7 @@ class MyMockCommandContainer : public CommandContainer {
     using CommandContainer::estimatedNumberOfCommands;
     using CommandContainer::getAlignedCmdBufferSize;
     using CommandContainer::immediateReusableAllocationList;
+    using CommandContainer::numAppendedCommands;
     using CommandContainer::secondaryCommandStreamForImmediateCmdList;
     using CommandContainer::skipHeapAllocationCreation;
 
@@ -1213,15 +1213,17 @@ TEST_F(CommandContainerTest, GivenCmdContainerAndDebugFlagWhenContainerIsInitial
     EXPECT_EQ(cmdContainer2.getCommandStream()->getMaxAvailableSpace(), alignedSize - MyMockCommandContainer::cmdBufferReservedSize);
 }
 
+static size_t getExpectedCmdBufferSize(size_t numCommands) {
+    return alignUp<size_t>(numCommands * CommandContainer::estimatedCmdBufferSizePerCommand + CommandContainer::cmdBufferReservedSize, MemoryConstants::pageSize64k);
+}
+
 TEST_F(CommandContainerTest, givenEstimatedNumberOfCommandsSetWhenContainerIsInitializedThenCommandBufferIsAllocatedWithEstimatedSize) {
     MyMockCommandContainer cmdContainer;
     cmdContainer.setEstimatedNumberOfCommands(8);
 
     cmdContainer.initialize(pDevice, nullptr, HeapSize::getDefaultHeapSize(IndirectHeapType::surfaceState), true, false);
 
-    const size_t estimatedSize = 8u * MyMockCommandContainer::estimatedCmdBufferSizePerCommand;
-    auto expectedAlignedSize = alignUp<size_t>(Math::nextPowerOfTwo(estimatedSize + MyMockCommandContainer::cmdBufferReservedSize),
-                                               MemoryConstants::pageSize64k);
+    auto expectedAlignedSize = getExpectedCmdBufferSize(8);
     EXPECT_EQ(expectedAlignedSize, cmdContainer.getAlignedCmdBufferSize());
     EXPECT_EQ(expectedAlignedSize - MyMockCommandContainer::cmdBufferReservedSize, cmdContainer.getCommandStream()->getMaxAvailableSpace());
     EXPECT_LT(cmdContainer.getCommandStream()->getMaxAvailableSpace(), MyMockCommandContainer::defaultListCmdBufferSize);
@@ -1234,16 +1236,51 @@ TEST_F(CommandContainerTest, givenNoEstimatedNumberOfCommandsWhenGettingAlignedC
     EXPECT_EQ(alignUp<size_t>(CommandContainer::totalCmdBufferSize, MemoryConstants::pageSize64k), cmdContainer.getAlignedCmdBufferSize());
 }
 
-TEST_F(CommandContainerTest, givenEstimatedNumberOfCommandsWhenGettingAlignedCmdBufferSizeThenSizeIsEstimatedAndRoundedUpToPowerOfTwo) {
+TEST_F(CommandContainerTest, givenEstimatedNumberOfCommandsWhenGettingAlignedCmdBufferSizeThenSizeIsEstimatedWithoutPowerOfTwoRounding) {
     MyMockCommandContainer cmdContainer;
 
-    cmdContainer.setEstimatedNumberOfCommands(100);
-    const size_t estimatedSize = 100u * CommandContainer::estimatedCmdBufferSizePerCommand;
-    auto expectedSize = alignUp<size_t>(Math::nextPowerOfTwo(estimatedSize + CommandContainer::cmdBufferReservedSize), MemoryConstants::pageSize64k);
-    EXPECT_EQ(expectedSize, cmdContainer.getAlignedCmdBufferSize());
+    cmdContainer.setEstimatedNumberOfCommands(1500);
+    EXPECT_EQ(getExpectedCmdBufferSize(1500), cmdContainer.getAlignedCmdBufferSize());
 
     cmdContainer.setEstimatedNumberOfCommands(4);
     EXPECT_LT(cmdContainer.getAlignedCmdBufferSize(), alignUp<size_t>(CommandContainer::totalCmdBufferSize, MemoryConstants::pageSize64k));
+}
+
+TEST_F(CommandContainerTest, givenEstimatedNumberOfCommandsAndAppendedCommandsWhenGettingAlignedCmdBufferSizeThenOnlyRemainingCommandsAreEstimated) {
+    MyMockCommandContainer cmdContainer;
+    cmdContainer.setEstimatedNumberOfCommands(1500);
+    cmdContainer.numAppendedCommands = 999;
+    cmdContainer.incrementNumAppendedCommands();
+    EXPECT_EQ(1000u, cmdContainer.getNumAppendedCommands());
+    EXPECT_EQ(getExpectedCmdBufferSize(500), cmdContainer.getAlignedCmdBufferSize());
+
+    cmdContainer.numAppendedCommands = 1600;
+    EXPECT_EQ(getExpectedCmdBufferSize(1), cmdContainer.getAlignedCmdBufferSize());
+}
+
+TEST_F(CommandContainerTest, givenEstimatedNumberOfCommandsWhenChainingAfterAppendedCommandsThenNextCmdBufferIsSizedForRemainingCommandsAndResetRestoresFullEstimate) {
+    MyMockCommandContainer cmdContainer;
+    cmdContainer.setEstimatedNumberOfCommands(1500);
+    cmdContainer.initialize(pDevice, nullptr, HeapSize::getDefaultHeapSize(IndirectHeapType::surfaceState), true, false);
+
+    auto fullSize = getExpectedCmdBufferSize(1500);
+    auto firstCmdBuffer = cmdContainer.getCommandStream()->getGraphicsAllocation();
+    EXPECT_EQ(fullSize - CommandContainer::cmdBufferReservedSize, cmdContainer.getCommandStream()->getMaxAvailableSpace());
+
+    cmdContainer.numAppendedCommands = 1400;
+    cmdContainer.closeAndAllocateNextCommandBuffer();
+
+    EXPECT_EQ(getExpectedCmdBufferSize(100) - CommandContainer::cmdBufferReservedSize, cmdContainer.getCommandStream()->getMaxAvailableSpace());
+    EXPECT_NE(firstCmdBuffer, cmdContainer.getCommandStream()->getGraphicsAllocation());
+
+    auto firstCmdBufferBase = firstCmdBuffer->getUnderlyingBuffer();
+    auto lastUsableByteOfFirstCmdBuffer = ptrOffset(firstCmdBufferBase, fullSize - CommandContainer::cmdBufferReservedSize - 1);
+    EXPECT_EQ(firstCmdBufferBase, cmdContainer.findCpuBaseForCmdBufferAddress(lastUsableByteOfFirstCmdBuffer));
+
+    cmdContainer.reset();
+    EXPECT_EQ(0u, cmdContainer.getNumAppendedCommands());
+    EXPECT_EQ(firstCmdBuffer, cmdContainer.getCommandStream()->getGraphicsAllocation());
+    EXPECT_EQ(fullSize - CommandContainer::cmdBufferReservedSize, cmdContainer.getCommandStream()->getMaxAvailableSpace());
 }
 
 TEST_F(CommandContainerTest, givenEstimatedNumberOfCommandsAndOverrideFlagWhenGettingAlignedCmdBufferSizeThenOverrideTakesPrecedence) {

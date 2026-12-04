@@ -2068,6 +2068,24 @@ TEST_F(GraphInstantiation, GivenGraphWithSiblingAndNestedForksWhenInstantiatingT
     EXPECT_EQ(3U, visitedSubgraphs);
 }
 
+TEST_F(GraphInstantiation, GivenCommandListWhenCommandIsCapturedIntoGraphThenItIsNotCountedAsAppendedOtherwiseItIs) {
+    GraphsCleanupGuard graphCleanup;
+
+    MockGraphContextReturningSpecificCmdList ctx;
+    MockGraphCmdListWithContext cmdlist{&ctx};
+    cmdlist.device = this->device;
+    auto cmdListHandle = cmdlist.toHandle();
+
+    MockGraph srcGraph(&ctx, true, false);
+    srcGraph.startCapturingFrom(cmdlist, false);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, cmdlist.capture<CaptureApi::zeCommandListAppendBarrier>(cmdListHandle, nullptr, 0U, nullptr));
+    EXPECT_EQ(0u, cmdlist.getCmdContainer().getNumAppendedCommands());
+    srcGraph.stopCapturing();
+
+    EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, cmdlist.capture<CaptureApi::zeCommandListAppendBarrier>(cmdListHandle, nullptr, 0U, nullptr));
+    EXPECT_EQ(1u, cmdlist.getCmdContainer().getNumAppendedCommands());
+}
+
 TEST_F(GraphInstantiation, GivenFlatPolicyWhenInstantiatingForkedGraphThenCommandBufferSizeEstimateCoversWholeTree) {
     GraphsCleanupGuard graphCleanup;
 
@@ -2101,7 +2119,8 @@ TEST_F(GraphInstantiation, GivenFlatPolicyWhenInstantiatingForkedGraphThenComman
     }
     EXPECT_LT(srcGraph.getCapturedCommands().size(), expectedEstimate);
 
-    ctx.cmdListsToReturn.push_back(new Mock<CommandList>());
+    auto flatCmdList = new Mock<CommandList>();
+    ctx.cmdListsToReturn.push_back(flatCmdList);
 
     GraphInstatiateSettings instantiateAsFlat(nullptr, false);
     ASSERT_EQ(GraphInstatiateSettings::ForkPolicyFlat, instantiateAsFlat.forkPolicy);
@@ -2111,6 +2130,7 @@ TEST_F(GraphInstantiation, GivenFlatPolicyWhenInstantiatingForkedGraphThenComman
 
     ASSERT_EQ(1U, ctx.estimatedNumberOfCommandsPerCreate.size());
     EXPECT_EQ(expectedEstimate, ctx.estimatedNumberOfCommandsPerCreate[0]);
+    EXPECT_EQ(expectedEstimate, flatCmdList->getCmdContainer().getNumAppendedCommands());
 }
 
 TEST_F(GraphInstantiation, GivenMonolithicPolicyWhenInstantiatingForkedGraphThenEachCommandListEstimateMatchesItsSubgraphCommandCount) {
@@ -2145,8 +2165,10 @@ TEST_F(GraphInstantiation, GivenMonolithicPolicyWhenInstantiatingForkedGraphThen
     auto childCommands = static_cast<uint32_t>(srcGraph.getSubgraphs()[0]->getCapturedCommands().size());
     ASSERT_LT(childCommands, parentCommands);
 
-    ctx.cmdListsToReturn.push_back(new Mock<CommandList>());
-    ctx.cmdListsToReturn.push_back(new Mock<CommandList>());
+    auto parentCmdList = new Mock<CommandList>();
+    auto childCmdList = new Mock<CommandList>();
+    ctx.cmdListsToReturn.push_back(parentCmdList);
+    ctx.cmdListsToReturn.push_back(childCmdList);
 
     GraphInstatiateSettings instantiateAsMonolithic(nullptr, true);
     ASSERT_EQ(GraphInstatiateSettings::ForkPolicyMonolythicLevels, instantiateAsMonolithic.forkPolicy);
@@ -2157,6 +2179,8 @@ TEST_F(GraphInstantiation, GivenMonolithicPolicyWhenInstantiatingForkedGraphThen
     ASSERT_EQ(2U, ctx.estimatedNumberOfCommandsPerCreate.size());
     EXPECT_EQ(parentCommands, ctx.estimatedNumberOfCommandsPerCreate[0]);
     EXPECT_EQ(childCommands, ctx.estimatedNumberOfCommandsPerCreate[1]);
+    EXPECT_EQ(parentCommands, parentCmdList->getCmdContainer().getNumAppendedCommands());
+    EXPECT_EQ(childCommands, childCmdList->getCmdContainer().getNumAppendedCommands());
 }
 
 TEST_F(GraphInstantiation, GivenSplitPolicyWhenInstantiatingForkedGraphThenPerSegmentEstimatesSumToTheWholeTree) {

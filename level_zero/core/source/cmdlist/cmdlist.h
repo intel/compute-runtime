@@ -647,7 +647,12 @@ struct CommandList : _ze_command_list_handle_t {
 
     template <CaptureApi api, typename... TArgs>
     ze_result_t capture(TArgs... apiArgs) {
-        return L0::captureCommand<api>(*this, this->graphCapture, this->flatCapture.get(), apiArgs...);
+        auto ret = L0::captureCommand<api>(*this, this->graphCapture, this->flatCapture.get(), apiArgs...);
+        if (ret == ZE_RESULT_ERROR_NOT_AVAILABLE) {
+            // not captured, so the command is appended to this command list
+            this->commandContainer.incrementNumAppendedCommands();
+        }
+        return ret;
     }
 
     inline bool getIsWalkerWithProfilingEnqueued() {
