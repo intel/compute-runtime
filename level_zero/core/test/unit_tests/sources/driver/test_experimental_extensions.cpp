@@ -85,7 +85,7 @@ TEST_F(ExperimentalExtensionsTest, givenExperimentalExtensionsDisabledWhenDriver
     }
 }
 
-TEST_F(ExperimentalExtensionsTest, givenExperimentalExtensionsDisabledWhenGettingExtensionFunctionAddressThenOnlyStandardFunctionsAreReturned) {
+TEST_F(ExperimentalExtensionsTest, givenExperimentalExtensionsDisabledWhenGettingExtensionFunctionAddressThenNoFunctionIsReturned) {
     disableExperimentalExtensions();
 
     void *function = nullptr;
@@ -96,11 +96,6 @@ TEST_F(ExperimentalExtensionsTest, givenExperimentalExtensionsDisabledWhenGettin
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, driverHandle->getExtensionFunctionAddress("zeMemGetPitchFor2dImage", &function));
     EXPECT_EQ(nullptr, function);
     EXPECT_EQ("Experimental function blocked: zexKernelGetBaseAddress\nExperimental function blocked: zeMemGetPitchFor2dImage\n", capture.getCapturedStderr());
-
-    EXPECT_EQ(ZE_RESULT_SUCCESS, driverHandle->getExtensionFunctionAddress("zeCommandListAppendHostFunction", &function));
-    EXPECT_NE(nullptr, function);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, driverHandle->getExtensionFunctionAddress("zeCommandListVisitExt", &function));
-    EXPECT_EQ(reinterpret_cast<void *>(globalDriverDispatch.coreCommandList.pfnVisitExt), function);
 }
 
 TEST_F(ExperimentalExtensionsTest, givenExperimentalExtensionsDisabledWhenCallingExpApiThroughDispatchTableThenUnsupportedFeatureIsReturnedWhileDirectCallIsNotBlocked) {

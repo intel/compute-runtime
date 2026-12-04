@@ -12,26 +12,6 @@
 
 #include <iostream>
 
-namespace {
-
-using ze_pfnEventGetCounterBasedFlags_t = ze_result_t(ZE_APICALL *)(ze_event_handle_t hEvent, ze_event_counter_based_flags_t *pFlags);
-
-struct QueryApiFunctions {
-    ze_pfnEventGetCounterBasedFlags_t eventGetCounterBasedFlags = nullptr;
-};
-
-template <typename FuncType>
-void loadFunction(ze_driver_handle_t driverHandle, const char *functionName, FuncType &functionPtr) {
-    SUCCESS_OR_TERMINATE(zeDriverGetExtensionFunctionAddress(driverHandle, functionName, reinterpret_cast<void **>(&functionPtr)));
-    SUCCESS_OR_TERMINATE_BOOL(functionPtr != nullptr);
-}
-
-void loadQueryFunctions(ze_driver_handle_t driverHandle, QueryApiFunctions &functions) {
-    loadFunction(driverHandle, "zeEventGetCounterBasedFlags", functions.eventGetCounterBasedFlags);
-}
-
-} // namespace
-
 int main(int argc, char *argv[]) {
     const std::string blackBoxName = "Zello Query APIs";
 
@@ -43,9 +23,6 @@ int main(int argc, char *argv[]) {
     ze_driver_handle_t driverHandle = nullptr;
     auto devices = LevelZeroBlackBoxTests::zelloInitContextAndGetDevices(context, driverHandle);
     auto device = devices[0];
-
-    QueryApiFunctions functions{};
-    loadQueryFunctions(driverHandle, functions);
 
     const auto expect = [&](bool condition, const char *message) {
         if (condition) {
@@ -180,7 +157,7 @@ int main(int argc, char *argv[]) {
     SUCCESS_OR_TERMINATE(zeEventCounterBasedCreate(context, device, &counterBasedEventDesc, &hCounterBasedEvent));
 
     ze_event_counter_based_flags_t counterBasedEventFlags{};
-    SUCCESS_OR_TERMINATE(functions.eventGetCounterBasedFlags(hCounterBasedEvent, &counterBasedEventFlags));
+    SUCCESS_OR_TERMINATE(zeEventGetCounterBasedFlags(hCounterBasedEvent, &counterBasedEventFlags));
 
     expect(counterBasedEventFlags != 0, "counter based events have a non-zero flags value");
 
