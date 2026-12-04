@@ -214,15 +214,22 @@ TEST_F(PeerAllocationTest, givenSingleHandleAllocationWhenGettingPeerAllocationT
     EXPECT_EQ(1u, storage.allocations.count(basePtr));
 }
 
-TEST_F(PeerAllocationTest, givenReservedDeviceMemoryWhenGettingPeerAllocationThenPeerIsImportedWithoutMapAddressAndRegisteredInSvmManager) {
+TEST_F(PeerAllocationTest, givenReservedDeviceMemoryOutsideSvmReservationWhenGettingPeerAllocationThenPeerIsImportedWithoutMapAddressAndRegisteredInSvmManager) {
     SVMAllocsManager::MapBasedAllocationTracker storage;
     MockMultiHandleGraphicsAllocation source;
     source.numHandles = 0u;
     source.internalHandle = 77u;
+    MockGraphicsAllocation physicalAllocation(nullptr, MemoryConstants::pageSize64k);
+    source.setMappedPhysicalAllocation(&physicalAllocation);
+
+    VirtualMemoryReservation reservation{};
+    reservation.isSvmReservation = false;
 
     SvmAllocationData sourceData(numRootDevices);
     sourceData.gpuAllocations.addAllocation(&source);
     sourceData.memoryType = InternalMemoryType::reservedDeviceMemory;
+    sourceData.virtualReservationData = &reservation;
+    sourceData.size = MemoryConstants::pageSize64k;
 
     MockGraphicsAllocation peerAllocation(1u, reinterpret_cast<void *>(0x30000), MemoryConstants::pageSize);
     void *importBasePointer = reinterpret_cast<void *>(0x1);
@@ -254,6 +261,103 @@ TEST_F(PeerAllocationTest, givenReservedDeviceMemoryWhenGettingPeerAllocationThe
     ASSERT_NE(nullptr, peerSvmData);
     EXPECT_EQ(peerSvmData, peerData);
     EXPECT_TRUE(storage.allocations.contains(basePtr));
+
+    svmAllocsManager->removeSVMAlloc(*peerSvmData);
+}
+
+TEST_F(PeerAllocationTest, givenReservedDeviceMemoryInSvmReservationMappedOverWholePhysicalAllocationWhenGettingPeerAllocationThenPeerIsImportedAtBasePointer) {
+    SVMAllocsManager::MapBasedAllocationTracker storage;
+    MockMultiHandleGraphicsAllocation source;
+    source.numHandles = 0u;
+    source.internalHandle = 77u;
+    MockGraphicsAllocation physicalAllocation(nullptr, MemoryConstants::pageSize64k);
+    source.setMappedPhysicalAllocation(&physicalAllocation);
+
+    VirtualMemoryReservation reservation{};
+    reservation.isSvmReservation = true;
+
+    SvmAllocationData sourceData(numRootDevices);
+    sourceData.gpuAllocations.addAllocation(&source);
+    sourceData.memoryType = InternalMemoryType::reservedDeviceMemory;
+    sourceData.virtualReservationData = &reservation;
+    sourceData.size = MemoryConstants::pageSize64k;
+
+    void *basePtr = reinterpret_cast<void *>(0x200000);
+    MockGraphicsAllocation peerAllocation(1u, basePtr, MemoryConstants::pageSize64k);
+    void *importBasePointer = nullptr;
+    PeerAllocationDeps deps{};
+    deps.importFd = [&](Device *, uint64_t, AllocationType, void *basePointer, GraphicsAllocation **pAlloc,
+                        SvmAllocationData &importedAllocData, bool) -> void * {
+        importBasePointer = basePointer;
+        importedAllocData.gpuAllocations.addAllocation(&peerAllocation);
+        importedAllocData.size = peerAllocation.getUnderlyingBufferSize();
+        importedAllocData.memoryType = InternalMemoryType::deviceUnifiedMemory;
+        *pAlloc = &peerAllocation;
+        return basePointer;
+    };
+    deps.importFds = [](Device *, const std::vector<osHandle> &, void *, GraphicsAllocation **,
+                        SvmAllocationData &, bool) -> void * { return nullptr; };
+
+    uintptr_t peerGpuAddress = 0;
+    SvmAllocationData *peerData = nullptr;
+
+    auto result = memoryManager->getOrImportPeerAllocation(device1.get(), svmAllocsManager.get(),
+                                                           storage, &sourceData, basePtr,
+                                                           &peerGpuAddress, &peerData, false, deps);
+
+    EXPECT_EQ(&peerAllocation, result);
+    EXPECT_EQ(basePtr, importBasePointer);
+    EXPECT_EQ(nullptr, svmAllocsManager->getSVMAlloc(basePtr));
+    auto peerAllocationIt = storage.allocations.find(basePtr);
+    ASSERT_NE(storage.allocations.end(), peerAllocationIt);
+    EXPECT_EQ(&peerAllocationIt->second, peerData);
+}
+
+TEST_F(PeerAllocationTest, givenReservedDeviceMemoryInSvmReservationMappedOverPartOfPhysicalAllocationWhenGettingPeerAllocationThenPeerIsImportedWithoutMapAddress) {
+    SVMAllocsManager::MapBasedAllocationTracker storage;
+    MockMultiHandleGraphicsAllocation source;
+    source.numHandles = 0u;
+    source.internalHandle = 77u;
+    MockGraphicsAllocation physicalAllocation(nullptr, 2 * MemoryConstants::pageSize64k);
+    source.setMappedPhysicalAllocation(&physicalAllocation);
+
+    VirtualMemoryReservation reservation{};
+    reservation.isSvmReservation = true;
+
+    SvmAllocationData sourceData(numRootDevices);
+    sourceData.gpuAllocations.addAllocation(&source);
+    sourceData.memoryType = InternalMemoryType::reservedDeviceMemory;
+    sourceData.virtualReservationData = &reservation;
+    sourceData.size = MemoryConstants::pageSize64k;
+
+    MockGraphicsAllocation peerAllocation(1u, reinterpret_cast<void *>(0x30000), MemoryConstants::pageSize);
+    void *importBasePointer = reinterpret_cast<void *>(0x1);
+    PeerAllocationDeps deps{};
+    deps.importFd = [&](Device *, uint64_t, AllocationType, void *basePointer, GraphicsAllocation **pAlloc,
+                        SvmAllocationData &importedAllocData, bool) -> void * {
+        importBasePointer = basePointer;
+        importedAllocData.gpuAllocations.addAllocation(&peerAllocation);
+        importedAllocData.size = peerAllocation.getUnderlyingBufferSize();
+        importedAllocData.memoryType = InternalMemoryType::deviceUnifiedMemory;
+        *pAlloc = &peerAllocation;
+        return reinterpret_cast<void *>(peerAllocation.getGpuAddress());
+    };
+    deps.importFds = [](Device *, const std::vector<osHandle> &, void *, GraphicsAllocation **,
+                        SvmAllocationData &, bool) -> void * { return nullptr; };
+
+    void *basePtr = reinterpret_cast<void *>(0x200000);
+    uintptr_t peerGpuAddress = 0;
+    SvmAllocationData *peerData = nullptr;
+
+    auto result = memoryManager->getOrImportPeerAllocation(device1.get(), svmAllocsManager.get(),
+                                                           storage, &sourceData, basePtr,
+                                                           &peerGpuAddress, &peerData, false, deps);
+
+    EXPECT_EQ(&peerAllocation, result);
+    EXPECT_EQ(nullptr, importBasePointer);
+    auto peerSvmData = svmAllocsManager->getSVMAlloc(reinterpret_cast<void *>(peerGpuAddress));
+    ASSERT_NE(nullptr, peerSvmData);
+    EXPECT_EQ(peerSvmData, peerData);
 
     svmAllocsManager->removeSVMAlloc(*peerSvmData);
 }

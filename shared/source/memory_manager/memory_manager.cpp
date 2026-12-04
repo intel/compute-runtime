@@ -1891,7 +1891,12 @@ GraphicsAllocation *MemoryManager::getOrImportPeerAllocation(Device *device,
         uint32_t numHandles = alloc->getNumHandles();
 
         if (allocData->memoryType == InternalMemoryType::reservedDeviceMemory) {
-            peerMapAddress = nullptr;
+            auto physicalAllocation = alloc->getMappedPhysicalAllocation();
+            bool mapAtSameAddress = allocData->virtualReservationData->isSvmReservation &&
+                                    (physicalAllocation->getUnderlyingBufferSize() == allocData->size);
+            if (!mapAtSameAddress) {
+                peerMapAddress = nullptr;
+            }
         }
 
         uint32_t peerAllocRootDeviceIndex = device->getRootDeviceIndex();
