@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <regex>
+#include <sstream>
 
 namespace L0 {
 namespace Sysman {
@@ -462,24 +463,38 @@ bool LinuxEventsUtil::checkIfFabricPortStatusChanged(void *dev, zes_event_type_f
     return false;
 }
 
-bool LinuxEventsUtil::checkDeviceWedgedEvent(void *dev, zes_event_type_flags_t &pEvent) {
+bool LinuxEventsUtil::checkDeviceWedgedEvent(void *dev, zes_event_type_flags_t eventType) {
     // Only proceed when udev event for the device is "change"
     if (action.compare(change) != 0) {
         return false;
     }
 
     const char *propVal = pUdevLib->getEventPropertyValue(dev, "WEDGED");
-    if ((propVal != nullptr) && std::string(propVal) == "cold-reset") {
-        pEvent |= ZES_EVENT_TYPE_FLAG_DEVICE_RESET_REQUIRED;
-        return true;
+    if (propVal == nullptr) {
+        return false;
     }
 
-    if ((propVal != nullptr) && std::string(propVal) == "vendor-specific") {
-        pEvent |= ZES_EVENT_TYPE_FLAG_SURVIVABILITY_MODE_DETECTED;
-        return true;
+    std::vector<std::string> recoveryMethods;
+    std::istringstream recoveryStream(propVal);
+    std::string recoveryMethod;
+    while (std::getline(recoveryStream, recoveryMethod, ',')) {
+        recoveryMethods.push_back(recoveryMethod);
     }
+    auto hasRecoveryMethod = [&recoveryMethods](const std::string &method) {
+        return std::find(recoveryMethods.begin(), recoveryMethods.end(), method) != recoveryMethods.end();
+    };
 
-    return false;
+    switch (eventType) {
+    case ZES_EVENT_TYPE_FLAG_DEVICE_RESET_REQUIRED:
+        return hasRecoveryMethod("cold-reset");
+    case ZES_EVENT_TYPE_FLAG_SURVIVABILITY_MODE_DETECTED:
+        return hasRecoveryMethod("vendor-specific");
+    case ZES_INTEL_EVENT_TYPE_EXP_FLAG_DEVICE_POWER_OFF_PENDING:
+        return hasRecoveryMethod("rebind") || hasRecoveryMethod("bus-reset") ||
+               hasRecoveryMethod("vendor-specific") || hasRecoveryMethod("cold-reset");
+    default:
+        return false;
+    }
 }
 
 bool LinuxEventsUtil::handleNetlinkEvents(zes_event_type_flags_t *pEvents, uint32_t count, zes_device_handle_t *phDevices, const std::vector<zes_event_type_flags_t> &registeredEvents) {
@@ -559,7 +574,8 @@ bool LinuxEventsUtil::checkDeviceEvents(std::vector<zes_event_type_flags_t> &reg
                 }
                 if (registeredEvents[it->first] & ZES_EVENT_TYPE_FLAG_SURVIVABILITY_MODE_DETECTED) {
                     if (isSurvivabilityModeAsExpected(pFsAccess, it->second, "Runtime") &&
-                        checkDeviceWedgedEvent(dev, pEvents[it->first])) {
+                        checkDeviceWedgedEvent(dev, ZES_EVENT_TYPE_FLAG_SURVIVABILITY_MODE_DETECTED)) {
+                        pEvents[it->first] |= ZES_EVENT_TYPE_FLAG_SURVIVABILITY_MODE_DETECTED;
                         retVal = true;
                     }
                 }
@@ -568,7 +584,8 @@ bool LinuxEventsUtil::checkDeviceEvents(std::vector<zes_event_type_flags_t> &reg
                         retVal = true;
                     }
                     // Check for wedged event with cold-reset requirement
-                    if (checkDeviceWedgedEvent(dev, pEvents[it->first])) {
+                    if (checkDeviceWedgedEvent(dev, ZES_EVENT_TYPE_FLAG_DEVICE_RESET_REQUIRED)) {
+                        pEvents[it->first] |= ZES_EVENT_TYPE_FLAG_DEVICE_RESET_REQUIRED;
                         retVal = true;
                         // Cache the wedged state directly
                         auto pSysmanDevice = static_cast<SysmanDeviceImp *>(L0::Sysman::SysmanDevice::fromHandle(phDevices[it->first]));
@@ -589,11 +606,10 @@ bool LinuxEventsUtil::checkDeviceEvents(std::vector<zes_event_type_flags_t> &reg
                     }
                 }
                 if (registeredEvents[it->first] & ZES_INTEL_EVENT_TYPE_EXP_FLAG_DEVICE_POWER_OFF_PENDING) {
-                    zes_event_type_flags_t wedgedEvent = 0;
                     auto pSysmanDevice = static_cast<SysmanDeviceImp *>(L0::Sysman::SysmanDevice::fromHandle(phDevices[it->first]));
                     auto *pLinuxSysmanImp = static_cast<LinuxSysmanImp *>(pSysmanDevice->deviceGetOsInterface());
                     if (pLinuxSysmanImp->isPowerOffPending() &&
-                        checkDeviceWedgedEvent(dev, wedgedEvent)) {
+                        checkDeviceWedgedEvent(dev, ZES_INTEL_EVENT_TYPE_EXP_FLAG_DEVICE_POWER_OFF_PENDING)) {
                         pEvents[it->first] |= ZES_INTEL_EVENT_TYPE_EXP_FLAG_DEVICE_POWER_OFF_PENDING;
                         retVal = true;
                     }

@@ -176,7 +176,7 @@ struct MockEventsFsAccess : public L0::Sysman::FsAccessInterface {
     std::string mockAlertReason = "none";
 
     ze_result_t read(const std::string file, std::vector<std::string> &val) override {
-        if (file.find("xe_amc_alert_reason") != std::string::npos) {
+        if (file.find("amc_alert_reason") != std::string::npos) {
             val.push_back(mockAlertReason);
             return ZE_RESULT_SUCCESS;
         }

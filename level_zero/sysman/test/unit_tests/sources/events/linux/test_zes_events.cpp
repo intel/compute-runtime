@@ -2041,6 +2041,115 @@ TEST_F(SysmanEventsFixture, GivenWedgedPropertyIsVendorSpecificAndSurvivabilityM
     EXPECT_EQ(ZES_EVENT_TYPE_FLAG_SURVIVABILITY_MODE_DETECTED, pEvents[0]);
 }
 
+TEST_F(SysmanEventsFixture, GivenWedgedPropertyIsColdResetAndSurvivabilityModeIsRuntimeWhenCheckingSurvivabilityEventThenFalseIsReturnedAndNoFlagIsSet) {
+    PublicLinuxSysmanDriverImp driverImp = {};
+    EventsUdevLibMock udevLibLocal = {};
+    auto eventsUtil = std::make_unique<PublicLinuxEventsUtil>(&driverImp);
+    eventsUtil->pUdevLib = &udevLibLocal;
+    eventsUtil->action = "change";
+    udevLibLocal.getEventPropertyValueResult = "cold-reset";
+
+    pFsAccess->mockSurvivabilityModeEnabled = true;
+    const std::string devPath = "/devices/pci0000:97/0000:97:02.0/0000:98:00.0/0000:99:01.0/0000:9a:00.0";
+
+    std::vector<zes_device_handle_t> phDevices = {device->toHandle()};
+    std::vector<zes_event_type_flags_t> registeredEvents(1, ZES_EVENT_TYPE_FLAG_SURVIVABILITY_MODE_DETECTED);
+    std::map<uint32_t, std::string> devIndexToDevBdfPathMap = {{0u, devPath}};
+    zes_event_type_flags_t pEvents[1] = {0};
+
+    int a = 0;
+    void *dev = &a;
+    bool retVal = eventsUtil->checkDeviceEvents(registeredEvents, devIndexToDevBdfPathMap, pFsAccess.get(), pEvents, dev, phDevices.data());
+    EXPECT_FALSE(retVal);
+    EXPECT_EQ(0u, pEvents[0]);
+}
+
+TEST_F(SysmanEventsFixture, GivenWedgedPropertyListsColdResetWithOtherMethodsWhenCheckingResetRequiredWedgedEventThenTrueIsReturned) {
+    PublicLinuxSysmanDriverImp driverImp = {};
+    EventsUdevLibMock udevLibLocal = {};
+    auto eventsUtil = std::make_unique<PublicLinuxEventsUtil>(&driverImp);
+    eventsUtil->pUdevLib = &udevLibLocal;
+    eventsUtil->action = "change";
+    udevLibLocal.getEventPropertyValueResult = "rebind,bus-reset,cold-reset";
+
+    int a = 0;
+    void *dev = &a;
+    EXPECT_TRUE(eventsUtil->checkDeviceWedgedEvent(dev, ZES_EVENT_TYPE_FLAG_DEVICE_RESET_REQUIRED));
+    EXPECT_FALSE(eventsUtil->checkDeviceWedgedEvent(dev, ZES_EVENT_TYPE_FLAG_SURVIVABILITY_MODE_DETECTED));
+}
+
+TEST_F(SysmanEventsFixture, GivenWedgedPropertyListsVendorSpecificWithOtherMethodsWhenCheckingSurvivabilityWedgedEventThenTrueIsReturned) {
+    PublicLinuxSysmanDriverImp driverImp = {};
+    EventsUdevLibMock udevLibLocal = {};
+    auto eventsUtil = std::make_unique<PublicLinuxEventsUtil>(&driverImp);
+    eventsUtil->pUdevLib = &udevLibLocal;
+    eventsUtil->action = "change";
+    udevLibLocal.getEventPropertyValueResult = "rebind,vendor-specific";
+
+    int a = 0;
+    void *dev = &a;
+    EXPECT_TRUE(eventsUtil->checkDeviceWedgedEvent(dev, ZES_EVENT_TYPE_FLAG_SURVIVABILITY_MODE_DETECTED));
+    EXPECT_FALSE(eventsUtil->checkDeviceWedgedEvent(dev, ZES_EVENT_TYPE_FLAG_DEVICE_RESET_REQUIRED));
+}
+
+TEST_F(SysmanEventsFixture, GivenWedgedPropertyIsRebindBusResetWhenCheckingWedgedEventThenOnlyPowerOffPendingMatches) {
+    PublicLinuxSysmanDriverImp driverImp = {};
+    EventsUdevLibMock udevLibLocal = {};
+    auto eventsUtil = std::make_unique<PublicLinuxEventsUtil>(&driverImp);
+    eventsUtil->pUdevLib = &udevLibLocal;
+    eventsUtil->action = "change";
+    udevLibLocal.getEventPropertyValueResult = "rebind,bus-reset";
+
+    int a = 0;
+    void *dev = &a;
+    EXPECT_FALSE(eventsUtil->checkDeviceWedgedEvent(dev, ZES_EVENT_TYPE_FLAG_DEVICE_RESET_REQUIRED));
+    EXPECT_FALSE(eventsUtil->checkDeviceWedgedEvent(dev, ZES_EVENT_TYPE_FLAG_SURVIVABILITY_MODE_DETECTED));
+    EXPECT_TRUE(eventsUtil->checkDeviceWedgedEvent(dev, ZES_INTEL_EVENT_TYPE_EXP_FLAG_DEVICE_POWER_OFF_PENDING));
+}
+
+TEST_F(SysmanEventsFixture, GivenWedgedPropertyHasRecoveryMethodWhenCheckingPowerOffPendingWedgedEventThenTrueIsReturned) {
+    PublicLinuxSysmanDriverImp driverImp = {};
+    EventsUdevLibMock udevLibLocal = {};
+    auto eventsUtil = std::make_unique<PublicLinuxEventsUtil>(&driverImp);
+    eventsUtil->pUdevLib = &udevLibLocal;
+    eventsUtil->action = "change";
+
+    int a = 0;
+    void *dev = &a;
+    for (const auto &recovery : {"rebind", "bus-reset", "vendor-specific", "cold-reset"}) {
+        udevLibLocal.getEventPropertyValueResult = recovery;
+        EXPECT_TRUE(eventsUtil->checkDeviceWedgedEvent(dev, ZES_INTEL_EVENT_TYPE_EXP_FLAG_DEVICE_POWER_OFF_PENDING)) << recovery;
+    }
+}
+
+TEST_F(SysmanEventsFixture, GivenWedgedPropertyIsNotARecoveryMethodWhenCheckingPowerOffPendingWedgedEventThenFalseIsReturned) {
+    PublicLinuxSysmanDriverImp driverImp = {};
+    EventsUdevLibMock udevLibLocal = {};
+    auto eventsUtil = std::make_unique<PublicLinuxEventsUtil>(&driverImp);
+    eventsUtil->pUdevLib = &udevLibLocal;
+    eventsUtil->action = "change";
+
+    int a = 0;
+    void *dev = &a;
+    for (const auto &recovery : {"none", "unknown", "warm-reset"}) {
+        udevLibLocal.getEventPropertyValueResult = recovery;
+        EXPECT_FALSE(eventsUtil->checkDeviceWedgedEvent(dev, ZES_INTEL_EVENT_TYPE_EXP_FLAG_DEVICE_POWER_OFF_PENDING)) << recovery;
+    }
+}
+
+TEST_F(SysmanEventsFixture, GivenWedgedEventAndEventTypeNotHandledByWedgedEventWhenCheckingWedgedEventThenFalseIsReturned) {
+    PublicLinuxSysmanDriverImp driverImp = {};
+    EventsUdevLibMock udevLibLocal = {};
+    auto eventsUtil = std::make_unique<PublicLinuxEventsUtil>(&driverImp);
+    eventsUtil->pUdevLib = &udevLibLocal;
+    eventsUtil->action = "change";
+    udevLibLocal.getEventPropertyValueResult = "cold-reset";
+
+    int a = 0;
+    void *dev = &a;
+    EXPECT_FALSE(eventsUtil->checkDeviceWedgedEvent(dev, ZES_EVENT_TYPE_FLAG_MEM_HEALTH));
+}
+
 TEST_F(SysmanEventsFixture, GivenWedgedPropertyIsVendorSpecificAndSurvivabilityModeIsNotRuntimeWhenCheckingWedgedEventThenFalseIsReturnedAndNoFlagIsSet) {
     PublicLinuxSysmanDriverImp driverImp = {};
     EventsUdevLibMock udevLibLocal = {};
@@ -2232,11 +2341,45 @@ TEST_F(SysmanEventsXeFixture, GivenAlertReasonNodeReportsNoneWhenListeningForPow
     EXPECT_EQ(0u, numDeviceEvents);
 }
 
-TEST_F(SysmanEventsXeFixture, GivenAlertReasonIsReportedButWedgedPropertyIsNotVendorSpecificWhenListeningForPowerOffPendingEventThenEventListenAPIDoesNotReturnEvent) {
+TEST_F(SysmanEventsXeFixture, GivenOobResetAlertReasonAndRebindBusResetWedgedPropertyWhenListeningForPowerOffPendingEventThenEventListenAPIReturnsEvent) {
     VariableBackup<decltype(SysCalls::sysCallsPipe)> mockPipe(&SysCalls::sysCallsPipe, mockSysCallsPipe);
     VariableBackup<decltype(SysCalls::sysCallsPoll)> mockPoll(&SysCalls::sysCallsPoll, mockSysCallsPollWithUdevEvent);
 
-    pUdevLibMock->getEventPropertyValueResult = "not-vendor-specific";
+    pUdevLibMock->getEventPropertyValueResult = "rebind,bus-reset";
+
+    pFsAccess->mockAlertReason = "OOB Reset";
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceEventRegister(device->toHandle(), ZES_INTEL_EVENT_TYPE_EXP_FLAG_DEVICE_POWER_OFF_PENDING));
+    std::vector<zes_device_handle_t> phDevices = {device->toHandle()};
+    uint32_t numDeviceEvents = 0;
+    std::vector<zes_event_type_flags_t> pDeviceEvents(1, 0);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesDriverEventListen(driverHandle->toHandle(), 1u, 1u, phDevices.data(), &numDeviceEvents, pDeviceEvents.data()));
+    EXPECT_EQ(1u, numDeviceEvents);
+    EXPECT_EQ(static_cast<zes_event_type_flags_t>(ZES_INTEL_EVENT_TYPE_EXP_FLAG_DEVICE_POWER_OFF_PENDING), pDeviceEvents[0]);
+}
+
+TEST_F(SysmanEventsXeFixture, GivenAlertReasonIsReportedButWedgedPropertyIsAbsentWhenListeningForPowerOffPendingEventThenEventListenAPIDoesNotReturnEvent) {
+    VariableBackup<decltype(SysCalls::sysCallsPipe)> mockPipe(&SysCalls::sysCallsPipe, mockSysCallsPipe);
+    VariableBackup<decltype(SysCalls::sysCallsPoll)> mockPoll(&SysCalls::sysCallsPoll, mockSysCallsPollWithUdevEvent);
+
+    pUdevLibMock->getEventPropertyValueResult.clear();
+
+    pFsAccess->mockAlertReason = "Thermal Trip";
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceEventRegister(device->toHandle(), ZES_INTEL_EVENT_TYPE_EXP_FLAG_DEVICE_POWER_OFF_PENDING));
+    std::vector<zes_device_handle_t> phDevices = {device->toHandle()};
+    uint32_t numDeviceEvents = 0;
+    std::vector<zes_event_type_flags_t> pDeviceEvents(1, 0);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesDriverEventListen(driverHandle->toHandle(), 1u, 1u, phDevices.data(), &numDeviceEvents, pDeviceEvents.data()));
+    EXPECT_EQ(0u, numDeviceEvents);
+}
+
+TEST_F(SysmanEventsXeFixture, GivenAlertReasonIsReportedButActionIsNotChangeWhenListeningForPowerOffPendingEventThenEventListenAPIDoesNotReturnEvent) {
+    VariableBackup<decltype(SysCalls::sysCallsPipe)> mockPipe(&SysCalls::sysCallsPipe, mockSysCallsPipe);
+    VariableBackup<decltype(SysCalls::sysCallsPoll)> mockPoll(&SysCalls::sysCallsPoll, mockSysCallsPollWithUdevEvent);
+
+    pUdevLibMock->getEventTypeResult = "add";
+    pUdevLibMock->getEventPropertyValueResult = "cold-reset";
 
     pFsAccess->mockAlertReason = "Thermal Trip";
 
@@ -2364,6 +2507,25 @@ TEST_F(SysmanEventsFixture,
 
     delete[] phDevices;
     delete[] pDeviceEvents;
+}
+
+TEST_F(SysmanEventsFixture,
+       GivenValidDeviceHandleWhenListeningForResetRequiredEventsAndWedgedEventReceivedWithVendorSpecificValueThenEventListenAPIDoesNotReturnEvent) {
+    MockEventsFwInterface mockFwInterface;
+    VariableBackup<FirmwareUtil *> backupFwUtil(&pLinuxSysmanImp->pFwUtilInterface, &mockFwInterface);
+
+    VariableBackup<decltype(SysCalls::sysCallsPipe)> mockPipe(&SysCalls::sysCallsPipe, mockSysCallsPipe);
+    VariableBackup<decltype(SysCalls::sysCallsPoll)> mockPoll(&SysCalls::sysCallsPoll, mockSysCallsPollWithUdevEvent);
+
+    pUdevLibMock->getEventPropertyValueResult = "vendor-specific";
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceEventRegister(device->toHandle(), ZES_EVENT_TYPE_FLAG_DEVICE_RESET_REQUIRED));
+    std::vector<zes_device_handle_t> phDevices = {device->toHandle()};
+    uint32_t numDeviceEvents = 0;
+    std::vector<zes_event_type_flags_t> pDeviceEvents(1, 0);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesDriverEventListen(driverHandle->toHandle(), 1u, 1u, phDevices.data(), &numDeviceEvents, pDeviceEvents.data()));
+    EXPECT_EQ(0u, numDeviceEvents);
+    EXPECT_FALSE(pLinuxSysmanImp->isDeviceInWedgedState);
 }
 
 } // namespace ult
