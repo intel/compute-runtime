@@ -243,6 +243,7 @@ class SVMAllocsManager {
     size_t getNumInFlightDeferFreeAllocs() const { return deferFreeInFlight.load(); }
     size_t getRecycledDeviceMemorySize(const Device &device);
     SortedVectorBasedAllocationTracker *getSVMAllocs() { return &svmAllocs; }
+    MemoryManager *getMemoryManager() const { return this->memoryManager; }
 
     MOCKABLE_VIRTUAL void insertSvmMapOperation(void *regionSvmPtr, size_t regionSize, void *baseSvmPtr, size_t offset, bool readOnlyMap);
     void removeSvmMapOperation(const void *regionSvmPtr);

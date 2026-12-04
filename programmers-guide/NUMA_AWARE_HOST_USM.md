@@ -57,9 +57,10 @@ The driver reads the memory policy of the calling thread at each allocation:
 * A policy `MPOL_DEFAULT`, `MPOL_LOCAL`, or `MPOL_PREFERRED` with an empty node
   mask selects the node of the CPU affinity of the thread, when that affinity
   covers exactly one node.
-* Any other case keeps the first device of the context: a policy with more than
-  one node, `MPOL_INTERLEAVE`, `MPOL_WEIGHTED_INTERLEAVE`, a policy with
-  `MPOL_F_RELATIVE_NODES`, or a CPU affinity over more than one node.
+* Any other case selects no node, and the allocation can come from any device
+  of the context: a policy with more than one node, `MPOL_INTERLEAVE`,
+  `MPOL_WEIGHTED_INTERLEAVE`, a policy with `MPOL_F_RELATIVE_NODES`, or a CPU
+  affinity over more than one node.
 
 # Device selection
 
@@ -68,7 +69,7 @@ the context on that node. When the node has no device of the context, the
 driver uses the device with the smallest `numa_distance` to the node. When two
 devices have the same distance, the first one in context order is used. This
 selection skips devices with no known node (`numa_node` is -1). When it finds
-no device, the first device of the context creates the allocation.
+no device, the allocation can come from any device of the context.
 
 # Binding the allocating thread
 

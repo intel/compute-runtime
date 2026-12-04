@@ -494,6 +494,17 @@ class MockMemoryManagerWithCapacity : public MockMemoryManager {
     size_t capacity = 0u;
 };
 
+class NumaPreferringMockMemoryManager : public MockMemoryManager {
+  public:
+    using MockMemoryManager::MockMemoryManager;
+    std::optional<uint32_t> getRootDeviceIndexClosestToPreferredNumaNode(const RootDeviceIndicesContainer &rootDeviceIndices) override {
+        getRootDeviceIndexClosestToPreferredNumaNodeCalled++;
+        return numaRootDeviceIndex;
+    }
+    std::optional<uint32_t> numaRootDeviceIndex;
+    uint32_t getRootDeviceIndexClosestToPreferredNumaNodeCalled = 0u;
+};
+
 class MemoryManagerMemHandleMock : public MockMemoryManager {
   public:
     bool isNTHandle(osHandle handle, uint32_t rootDeviceIndex) override {

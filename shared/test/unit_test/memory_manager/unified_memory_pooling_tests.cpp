@@ -2539,3 +2539,101 @@ TEST(UnifiedMemoryPoolingFacade, givenUnsupportedMemoryTypeWhenQueryingPoolingEn
     EXPECT_FALSE(UsmMemAllocPoolsFacade::poolingEnabled(InternalMemoryType::sharedUnifiedMemory, true));
     EXPECT_FALSE(UsmMemAllocPoolsFacade::poolingEnabled(InternalMemoryType::sharedUnifiedMemory, false));
 }
+
+struct UsmMemAllocPoolsManagerNumaTest : public ::testing::Test {
+    UsmMemAllocPoolsManagerNumaTest() : executionEnvironment(defaultHwInfo.get(), false, 3u),
+                                        memoryManager(false, false, executionEnvironment),
+                                        svmManager(&memoryManager) {}
+
+    void SetUp() override {
+        ASSERT_TRUE(usmMemAllocPoolsManager.initialize(&svmManager));
+    }
+
+    void TearDown() override {
+        usmMemAllocPoolsManager.cleanup();
+    }
+
+    void *allocate() {
+        return usmMemAllocPoolsManager.createUnifiedMemoryAllocation(poolInfo.maxServicedSize, memoryProperties);
+    }
+
+    uint32_t getStorageOwner(void *ptr) {
+        return usmMemAllocPoolsManager.getPoolContainingAlloc(ptr).pool->getStorageOwnerRootDeviceIndex();
+    }
+
+    MockExecutionEnvironment executionEnvironment;
+    NumaPreferringMockMemoryManager memoryManager;
+    MockSVMAllocsManager svmManager;
+    RootDeviceIndicesContainer rootDeviceIndices = {0u, 1u, 2u};
+    std::map<uint32_t, DeviceBitfield> deviceBitfields{{0u, mockDeviceBitfield}, {1u, mockDeviceBitfield}, {2u, mockDeviceBitfield}};
+    UnifiedMemoryProperties memoryProperties{InternalMemoryType::hostUnifiedMemory, UsmMemAllocPool::chunkAlignment, rootDeviceIndices, deviceBitfields};
+    MockUsmMemAllocPoolsManager usmMemAllocPoolsManager{InternalMemoryType::hostUnifiedMemory, rootDeviceIndices, deviceBitfields, nullptr, false};
+    PoolInfo poolInfo = usmMemAllocPoolsManager.getPoolInfos()[2];
+};
+
+TEST_F(UsmMemAllocPoolsManagerNumaTest, givenPoolWithRoomOwnedByOtherRootDeviceWhenAllocatingThenPoolOwnedByRootDeviceClosestToPreferredNumaNodeIsUsed) {
+    memoryManager.numaRootDeviceIndex = 1u;
+    auto ptrOwnedByRootDevice1 = allocate();
+    ASSERT_NE(nullptr, ptrOwnedByRootDevice1);
+    EXPECT_EQ(1u, getStorageOwner(ptrOwnedByRootDevice1));
+
+    memoryManager.numaRootDeviceIndex = 2u;
+    auto ptrOwnedByRootDevice2 = allocate();
+    ASSERT_NE(nullptr, ptrOwnedByRootDevice2);
+    EXPECT_EQ(2u, getStorageOwner(ptrOwnedByRootDevice2));
+    EXPECT_EQ(2u, usmMemAllocPoolsManager.pools[poolInfo].size());
+
+    memoryManager.numaRootDeviceIndex = 1u;
+    auto secondPtrOwnedByRootDevice1 = allocate();
+    ASSERT_NE(nullptr, secondPtrOwnedByRootDevice1);
+    EXPECT_EQ(usmMemAllocPoolsManager.getPoolContainingAlloc(ptrOwnedByRootDevice1).pool, usmMemAllocPoolsManager.getPoolContainingAlloc(secondPtrOwnedByRootDevice1).pool);
+    EXPECT_EQ(2u, usmMemAllocPoolsManager.pools[poolInfo].size());
+
+    for (auto ptr : {ptrOwnedByRootDevice1, ptrOwnedByRootDevice2, secondPtrOwnedByRootDevice1}) {
+        EXPECT_TRUE(usmMemAllocPoolsManager.freeSVMAlloc(ptr, FreePolicyType::blocking));
+    }
+}
+
+TEST_F(UsmMemAllocPoolsManagerNumaTest, givenNoRootDeviceClosestToPreferredNumaNodeWhenAllocatingThenFirstPoolWithRoomIsUsed) {
+    memoryManager.numaRootDeviceIndex = 2u;
+    auto ptrOwnedByRootDevice2 = allocate();
+    ASSERT_NE(nullptr, ptrOwnedByRootDevice2);
+
+    memoryManager.numaRootDeviceIndex = std::nullopt;
+    auto ptrWithoutPreference = allocate();
+    ASSERT_NE(nullptr, ptrWithoutPreference);
+    EXPECT_EQ(2u, getStorageOwner(ptrWithoutPreference));
+    EXPECT_EQ(1u, usmMemAllocPoolsManager.pools[poolInfo].size());
+
+    EXPECT_TRUE(usmMemAllocPoolsManager.freeSVMAlloc(ptrOwnedByRootDevice2, FreePolicyType::blocking));
+    EXPECT_TRUE(usmMemAllocPoolsManager.freeSVMAlloc(ptrWithoutPreference, FreePolicyType::blocking));
+}
+
+TEST_F(UsmMemAllocPoolsManagerNumaTest, givenEmptyPoolsOwnedByDifferentRootDevicesWhenTrimmingThenOneEmptyPoolPerStorageOwnerIsKept) {
+    memoryManager.numaRootDeviceIndex = 1u;
+    ASSERT_NE(nullptr, usmMemAllocPoolsManager.tryAddPool(poolInfo));
+    ASSERT_NE(nullptr, usmMemAllocPoolsManager.tryAddPool(poolInfo));
+    memoryManager.numaRootDeviceIndex = 2u;
+    ASSERT_NE(nullptr, usmMemAllocPoolsManager.tryAddPool(poolInfo));
+
+    usmMemAllocPoolsManager.trimEmptyPools(poolInfo, UsmMemAllocPoolsManager::maxEmptyPoolsPerBucket);
+
+    auto &bucket = usmMemAllocPoolsManager.pools[poolInfo];
+    ASSERT_EQ(2u, bucket.size());
+    EXPECT_NE(bucket[0]->getStorageOwnerRootDeviceIndex(), bucket[1]->getStorageOwnerRootDeviceIndex());
+}
+
+TEST_F(UsmMemAllocPoolsManagerNumaTest, givenDevicePoolsManagerWhenAllocatingThenRootDeviceClosestToPreferredNumaNodeIsNotQueried) {
+    std::unique_ptr<MockDevice> device(MockDevice::createWithNewExecutionEnvironment<MockDevice>(defaultHwInfo.get()));
+    RootDeviceIndicesContainer deviceRootDeviceIndices = {0u};
+    MockUsmMemAllocPoolsManager devicePoolsManager(InternalMemoryType::deviceUnifiedMemory, deviceRootDeviceIndices, deviceBitfields, device.get(), false);
+    ASSERT_TRUE(devicePoolsManager.initialize(&svmManager));
+    devicePoolsManager.canAddPools = false;
+    UnifiedMemoryProperties deviceMemoryProperties(InternalMemoryType::deviceUnifiedMemory, UsmMemAllocPool::chunkAlignment, deviceRootDeviceIndices, deviceBitfields);
+    deviceMemoryProperties.device = device.get();
+    memoryManager.numaRootDeviceIndex = 0u;
+
+    EXPECT_EQ(nullptr, devicePoolsManager.createUnifiedMemoryAllocation(1u, deviceMemoryProperties));
+    EXPECT_EQ(0u, memoryManager.getRootDeviceIndexClosestToPreferredNumaNodeCalled);
+    devicePoolsManager.cleanup();
+}

@@ -94,6 +94,7 @@ class UsmMemAllocPool : NEO::NonCopyableAndNonMovableClass {
     std::vector<MemFreeCallback> takeMemFreeCallbacks(const void *ptr);
     size_t getOffsetInPool(const void *ptr) const;
     uint64_t getPoolAddress() const;
+    uint32_t getStorageOwnerRootDeviceIndex() const { return this->storageOwnerRootDeviceIndex; }
     std::mutex &getMutex() noexcept { return mtx; }
     void enableResidencyTracking() { this->trackResidency = true; }
 
@@ -138,6 +139,7 @@ class UsmMemAllocPool : NEO::NonCopyableAndNonMovableClass {
     GraphicsAllocation *allocation{};
     SvmAllocationData *allocationData{};
     PoolInfo poolInfo{};
+    uint32_t storageOwnerRootDeviceIndex{};
     std::unordered_map<Device *, uint64_t> residencyCounts;
     // handles are per adapter, so a peer device is resident through its own allocation
     std::unordered_map<Device *, GraphicsAllocation *> residentPoolAllocations;

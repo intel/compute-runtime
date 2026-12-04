@@ -1293,17 +1293,6 @@ TEST_F(SVMLocalMemoryAllocatorTest, givenAllocationAbsentOnOneRootDeviceWhenCapt
     EXPECT_EQ(taskCount, snapshot[0].second);
 }
 
-class NumaPreferringMockMemoryManager : public MockMemoryManager {
-  public:
-    using MockMemoryManager::MockMemoryManager;
-    std::optional<uint32_t> getRootDeviceIndexClosestToPreferredNumaNode(const RootDeviceIndicesContainer &rootDeviceIndices) override {
-        getRootDeviceIndexClosestToPreferredNumaNodeCalled++;
-        return numaRootDeviceIndex;
-    }
-    std::optional<uint32_t> numaRootDeviceIndex;
-    uint32_t getRootDeviceIndexClosestToPreferredNumaNodeCalled = 0u;
-};
-
 struct SvmHostAllocationNumaTest : public ::testing::Test {
     SvmHostAllocationNumaTest() : executionEnvironment(defaultHwInfo.get(), false, 3u),
                                   memoryManager(false, false, executionEnvironment),
