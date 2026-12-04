@@ -819,7 +819,7 @@ struct UnpackSingleDeviceBinaryArIgcaTest : public ::testing::Test {
 
 TEST_F(UnpackSingleDeviceBinaryArIgcaTest, givenGenericIrsWithIgcaTargetsWhenUnpackingThenHighestCompatibleTargetWithMostSpecificFeatureSetIsUsed) {
     const std::pair<std::vector<std::string>, std::string> testCases[] = {
-        {{"generic_ir", "generic_ir.igca_10r", "generic_ir.igca_40r", "generic_ir.igca_50r", "generic_ir.igca_20c", "generic_ir.igca_40ra", "generic_ir.igca_15ra"}, "generic_ir.igca_40r"},
+        {{"generic_ir", "generic_ir.igca_10r", "generic_ir.igca_40r", "generic_ir.igca_50r", "generic_ir.igca_20c", "generic_ir.igca_40ra", "generic_ir.igca_15ra"}, "generic_ir.igca_40ra"},
         {{"generic_ir.igca_30r", "generic_ir.igca_40"}, "generic_ir.igca_40"},
         {{"generic_ir.igca_40", "generic_ir.igca_40r", "generic_ir"}, "generic_ir.igca_40r"},
         {{"generic_ir.igca_40x", "generic_ir.igca_bad.igca_40r", "generic_ir.igca_10r"}, "generic_ir.igca_10r"},

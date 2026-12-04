@@ -469,7 +469,7 @@ bool ProductConfigHelper::isIgcaTargetCompatible(const IgcaTarget &moduleIgcaTar
     if (0u == moduleIgcaTarget.target) {
         return true;
     }
-    if (0u != (moduleIgcaTarget.featureSets & ~deviceIgcaTarget.featureSets)) {
+    if (0u != (moduleIgcaTarget.featureSets & ~IgcaFeatureSet::exact & ~deviceIgcaTarget.featureSets)) {
         return false;
     }
     if (0u != (moduleIgcaTarget.featureSets & IgcaFeatureSet::exact)) {
