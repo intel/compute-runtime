@@ -121,6 +121,7 @@ else()
        ${CMAKE_CURRENT_SOURCE_DIR}/linux/mock_drm_allocation.cpp
        ${CMAKE_CURRENT_SOURCE_DIR}/linux/mock_drm_allocation.h
        ${CMAKE_CURRENT_SOURCE_DIR}/linux/mock_drm_command_stream_receiver.h
+       ${CMAKE_CURRENT_SOURCE_DIR}/linux/mock_drm_fabric.h
        ${CMAKE_CURRENT_SOURCE_DIR}/linux/mock_drm_memory_manager.h
        ${CMAKE_CURRENT_SOURCE_DIR}/linux/mock_drm_wrappers.cpp
        ${CMAKE_CURRENT_SOURCE_DIR}/linux/mock_drm_wrappers.h

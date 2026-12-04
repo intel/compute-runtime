@@ -29,6 +29,7 @@
 #include "shared/test/common/mocks/linux/mock_buffer_object.h"
 #include "shared/test/common/mocks/linux/mock_drm_allocation.h"
 #include "shared/test/common/mocks/linux/mock_drm_command_stream_receiver.h"
+#include "shared/test/common/mocks/linux/mock_drm_fabric.h"
 #include "shared/test/common/mocks/linux/mock_drm_memory_manager.h"
 #include "shared/test/common/mocks/linux/mock_ioctl_helper.h"
 #include "shared/test/common/mocks/linux/mock_os_context_linux.h"
@@ -5823,40 +5824,6 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, given2MBAllocationWhenAllocateByKMDThen
     EXPECT_EQ(HeapIndex::heapStandard2MB, memoryManager->acquireGpuRangeLastHeapIndex);
     memoryManager->freeGraphicsMemory(allocation);
 }
-
-struct MockDrmFabric : public DrmFabric {
-    MockDrmFabric() = default;
-
-    bool isAvailable() const override { return true; }
-
-    int exportHandle(int32_t dmabufFd, uint32_t boHandle, void *reservedHandleData) override {
-        exportHandleCalled++;
-        lastDmabufFd = dmabufFd;
-        lastBoHandle = boHandle;
-        return exportHandleReturnValue;
-    }
-
-    int handleClose(const void *reservedHandleData) override {
-        handleCloseCalled++;
-        return -1;
-    }
-
-    int handleToFd(const void *reservedHandleData, int32_t &dmabufFd) override {
-        handleToFdCalled++;
-        if (handleToFdReturnValue == 0) {
-            dmabufFd = 1;
-        }
-        return handleToFdReturnValue;
-    }
-
-    uint32_t exportHandleCalled = 0;
-    int32_t lastDmabufFd = -1;
-    uint32_t lastBoHandle = 0;
-    int exportHandleReturnValue = -1;
-    uint32_t handleCloseCalled = 0;
-    uint32_t handleToFdCalled = 0;
-    int handleToFdReturnValue = -1;
-};
 
 struct DrmMemoryManagerHandleTracking : public TestedDrmMemoryManager {
     using TestedDrmMemoryManager::TestedDrmMemoryManager;
