@@ -1609,13 +1609,13 @@ HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenCopyOffloadWriteEngine
     EXPECT_EQ(nullptr, cmdList->getCopyOffloadSubCmdList(DualStreamCopyOffload::copyOffloadWriteIndex));
 }
 
-HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenCopyOffloadWriteEngineDebugKeyNotSetWhenCreatingRegularCmdListThenWriteStreamIsAllowed, IsCRI) {
+HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenCopyOffloadWriteEngineDebugKeyNotSetWhenCreatingRegularCmdListThenWriteStreamIsNotAllowed, IsCRI) {
     NEO::debugManager.flags.CopyOffloadWriteEngine.set(-1);
 
     auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
 
     EXPECT_EQ(CopyOffloadModes::dualStream, cmdList->copyOffloadMode);
-    EXPECT_TRUE(cmdList->copyOffloadWriteStreamAllowed);
+    EXPECT_FALSE(cmdList->copyOffloadWriteStreamAllowed);
 }
 
 HWTEST2_F(RegularCmdListCopyOffloadWriteStreamTests, givenCopyOffloadWriteEngineDisabledByDebugKeyWhenCreatingRegularCmdListThenWriteStreamIsNotAllowed, IsCRI) {
