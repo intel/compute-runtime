@@ -141,11 +141,6 @@ class StackVec { // NOLINT(clang-analyzer-optin.performance.Padding)
             return *this;
         }
 
-        if (usesDynamicMem()) {
-            this->dynamicMem->assign(rhs.begin(), rhs.end());
-            return *this;
-        }
-
         for (const auto &v : rhs) {
             push_back(v);
         }
