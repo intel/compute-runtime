@@ -2552,7 +2552,7 @@ HWTEST2_F(BlitTests, givenNullAllocationsWhenAppendBlitCommandsForImagesThenSlic
     uint32_t dstSlicePitch = 0;
     uint32_t srcSlicePitch = 0;
 
-    BlitCommandsHelper<FamilyType>::appendBlitCommandsForImages(properties, blitCmd, pDevice->getRootDeviceEnvironment(), srcSlicePitch, dstSlicePitch);
+    BlitCommandsHelper<FamilyType>::appendBlitCommandsForImages(properties, blitCmd, srcSlicePitch, dstSlicePitch);
 
     EXPECT_NE(dstSlicePitch, 0u);
     EXPECT_NE(srcSlicePitch, 0u);

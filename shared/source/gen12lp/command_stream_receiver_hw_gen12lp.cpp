@@ -164,8 +164,7 @@ void BlitCommandsHelper<GfxFamily>::appendTilingType(ImageTilingMode srcTilingTy
 
 template <typename GfxFamily>
 void BlitCommandsHelper<GfxFamily>::getBlitAllocationProperties(const GraphicsAllocation &allocation, uint32_t &pitch, uint32_t &qPitch,
-                                                                ImageTilingMode &tileType, uint32_t &mipTailLod, uint32_t &compressionDetails,
-                                                                const RootDeviceEnvironment &rootDeviceEnvironment, ImagePlane plane) {
+                                                                ImageTilingMode &tileType, uint32_t &mipTailLod, uint32_t &compressionDetails, ImagePlane plane) {
 }
 
 template <typename GfxFamily>
@@ -227,8 +226,7 @@ void BlitCommandsHelper<Family>::appendColorDepth(const BlitProperties &blitProp
 
 template <>
 void BlitCommandsHelper<Family>::getBlitAllocationProperties(const GraphicsAllocation &allocation, uint32_t &pitch, uint32_t &qPitch,
-                                                             ImageTilingMode &tileType, uint32_t &mipTailLod, uint32_t &compressionDetails,
-                                                             const RootDeviceEnvironment &rootDeviceEnvironment, ImagePlane plane) {
+                                                             ImageTilingMode &tileType, uint32_t &mipTailLod, uint32_t &compressionDetails, ImagePlane plane) {
     if (allocation.getDefaultGmm()) {
         auto gmmResourceInfo = allocation.getDefaultGmm()->gmmResourceInfo.get();
         if (gmmResourceInfo->getTilingMode() != ImageTilingMode::notTiled) {
@@ -248,7 +246,7 @@ void BlitCommandsHelper<Family>::appendSliceOffsets(const BlitProperties &blitPr
 }
 
 template <>
-void BlitCommandsHelper<Family>::appendBlitCommandsForImages(const BlitProperties &blitProperties, typename Family::XY_BLOCK_COPY_BLT &blitCmd, const RootDeviceEnvironment &rootDeviceEnvironment, uint32_t &srcSlicePitch, uint32_t &dstSlicePitch) {
+void BlitCommandsHelper<Family>::appendBlitCommandsForImages(const BlitProperties &blitProperties, typename Family::XY_BLOCK_COPY_BLT &blitCmd, uint32_t &srcSlicePitch, uint32_t &dstSlicePitch) {
     auto tileType = ImageTilingMode::notTiled;
     auto srcAllocation = blitProperties.srcAllocation;
     auto dstAllocation = blitProperties.dstAllocation;
@@ -259,12 +257,10 @@ void BlitCommandsHelper<Family>::appendBlitCommandsForImages(const BlitPropertie
     uint32_t mipTailLod = 0;
     auto compressionDetails = 0u;
     if (srcAllocation) {
-        getBlitAllocationProperties(*srcAllocation, srcRowPitch, srcQPitch, tileType, mipTailLod, compressionDetails,
-                                    rootDeviceEnvironment, blitProperties.srcPlane);
+        getBlitAllocationProperties(*srcAllocation, srcRowPitch, srcQPitch, tileType, mipTailLod, compressionDetails, blitProperties.srcPlane);
     }
     if (dstAllocation) {
-        getBlitAllocationProperties(*dstAllocation, dstRowPitch, dstQPitch, tileType, mipTailLod, compressionDetails,
-                                    rootDeviceEnvironment, blitProperties.dstPlane);
+        getBlitAllocationProperties(*dstAllocation, dstRowPitch, dstQPitch, tileType, mipTailLod, compressionDetails, blitProperties.dstPlane);
     }
     blitCmd.setSourcePitch(srcRowPitch);
     blitCmd.setDestinationPitch(dstRowPitch);

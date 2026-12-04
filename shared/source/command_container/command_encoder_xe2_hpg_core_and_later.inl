@@ -5,9 +5,7 @@
  *
  */
 
-#include "shared/source/gmm_helper/client_context/gmm_client_context.h"
 #include "shared/source/gmm_helper/gmm.h"
-#include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/source/gmm_helper/resource_info.h"
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/hw_walk_order.h"
@@ -125,16 +123,14 @@ void EncodeSurfaceState<Family>::disableCompressionFlags(R_SURFACE_STATE *surfac
 
 template <typename Family>
 void EncodeSurfaceState<Family>::appendImageCompressionParams(R_SURFACE_STATE *surfaceState, GraphicsAllocation *allocation,
-                                                              GmmHelper *gmmHelper, bool imageFromBuffer, ImagePlane plane) {
+                                                              bool imageFromBuffer, ImagePlane plane) {
     if (!allocation->isCompressionEnabled()) {
         return;
     }
 
     using COMPRESSION_FORMAT = typename R_SURFACE_STATE::COMPRESSION_FORMAT;
 
-    auto gmmResourceInfo = allocation->getDefaultGmm()->gmmResourceInfo.get();
-
-    auto compressionFormat = gmmHelper->getClientContext()->getSurfaceStateCompressionFormat(gmmResourceInfo->getResourceFormat());
+    auto compressionFormat = allocation->getDefaultGmm()->gmmResourceInfo->getSurfaceStateCompressionFormat();
 
     surfaceState->setCompressionFormat(static_cast<COMPRESSION_FORMAT>(compressionFormat));
 }

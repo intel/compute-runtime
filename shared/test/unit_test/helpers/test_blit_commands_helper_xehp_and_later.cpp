@@ -316,7 +316,7 @@ HWTEST2_F(BlitTests, givenPlaneWhenGetBlitAllocationPropertiesIsCalledThenCompre
     for (auto &testInput : testInputs) {
         gmmClientContext->compressionFormatToReturn = testInput.returnedCompressionFormat;
         BlitCommandsHelper<FamilyType>::getBlitAllocationProperties(*properties.srcAllocation, rowPitch, qPitch, tileType, mipTailLod,
-                                                                    compressionFormat, pDevice->getRootDeviceEnvironment(), testInput.plane);
+                                                                    compressionFormat, testInput.plane);
 
         EXPECT_EQ(testInput.expectedCompressionFormat, compressionFormat);
     }
@@ -381,8 +381,7 @@ HWTEST2_F(BlitTests, givenCompressionInfoWhenAppendImageCommandsThenCorrectPrope
             auto bltCmd = FamilyType::cmdInitXyBlockCopyBlt;
             bltCmd.setDestinationCompressionEnable(true);
             bltCmd.setSourceCompressionEnable(true);
-            BlitCommandsHelper<FamilyType>::appendBlitCommandsForImages(properties, bltCmd, pDevice->getRootDeviceEnvironment(),
-                                                                        srcSlicePitch, dstSlicePitch);
+            BlitCommandsHelper<FamilyType>::appendBlitCommandsForImages(properties, bltCmd, srcSlicePitch, dstSlicePitch);
 
             verifyCompressionFormat(mediaCompressedSrc, renderCompressedSrc, bltCmd.getSourceCompressionFormat());
             verifyCompressionFormat(mediaCompressedDst, renderCompressedDst, bltCmd.getDestinationCompressionFormat());

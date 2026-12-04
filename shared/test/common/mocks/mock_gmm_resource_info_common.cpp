@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/source/gmm_helper/client_context/gmm_client_context.h"
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/constants.h"
 #include "shared/source/helpers/debug_helpers.h"
@@ -18,15 +19,19 @@ GmmResourceInfo *GmmResourceInfo::create(GmmClientContext *clientContext, GMM_RE
         return nullptr;
     }
     MockGmmResourceInfo::createdFromParamsCount++;
-    return new MockGmmResourceInfo(resourceCreateParams);
+    auto resourceInfo = new MockGmmResourceInfo(resourceCreateParams);
+    resourceInfo->compressionFormatClientContext = clientContext;
+    return resourceInfo;
 }
 
 GmmResourceInfo *GmmResourceInfo::create(GmmClientContext *clientContext, GMM_RESOURCE_INFO *inputGmmResourceInfo) {
-    return new MockGmmResourceInfo(inputGmmResourceInfo);
+    return GmmResourceInfo::create(clientContext, inputGmmResourceInfo, false);
 }
 
 GmmResourceInfo *GmmResourceInfo::create(GmmClientContext *clientContext, GMM_RESOURCE_INFO *inputGmmResourceInfo, bool openingHandle) {
-    return new MockGmmResourceInfo(inputGmmResourceInfo);
+    auto resourceInfo = new MockGmmResourceInfo(inputGmmResourceInfo);
+    resourceInfo->compressionFormatClientContext = clientContext;
+    return resourceInfo;
 }
 
 MockGmmResourceInfo::MockGmmResourceInfo(GMM_RESCREATE_PARAMS *resourceCreateParams) {
@@ -87,6 +92,14 @@ GmmCompressionType MockGmmResourceInfo::getCompressionType() {
         return GmmCompressionType::media;
     }
     return flags.RenderCompressed ? GmmCompressionType::render : GmmCompressionType::none;
+}
+
+uint8_t MockGmmResourceInfo::getSurfaceStateCompressionFormat() {
+    return this->compressionFormatClientContext->getSurfaceStateCompressionFormat(this->getResourceFormat());
+}
+
+uint8_t MockGmmResourceInfo::getMediaSurfaceStateCompressionFormat() {
+    return this->compressionFormatClientContext->getMediaSurfaceStateCompressionFormat(this->getResourceFormat());
 }
 
 GMM_STATUS MockGmmResourceInfo::getOffset(GMM_REQ_OFFSET_INFO &reqOffsetInfo) {

@@ -106,7 +106,7 @@ void ImageHw<GfxFamily>::setImageArg(void *memory, bool setAsMediaBlockImage, ui
         EncodeSurfaceState<GfxFamily>::disableCompressionFlags(surfaceState);
     }
     appendSurfaceStateDepthParams(surfaceState, *gmm);
-    EncodeSurfaceState<GfxFamily>::appendImageCompressionParams(surfaceState, graphicsAllocation, gmmHelper, isImageFromBuffer(),
+    EncodeSurfaceState<GfxFamily>::appendImageCompressionParams(surfaceState, graphicsAllocation, isImageFromBuffer(),
                                                                 this->plane);
 
     adjustDepthLimitations(surfaceState, minArrayElement, renderTargetViewExtent, depth, mipCount, is3DUAVOrRTV);

@@ -179,8 +179,7 @@ void BlitCommandsHelper<GfxFamily>::appendColorDepth(const BlitProperties &blitP
 
 template <typename GfxFamily>
 void BlitCommandsHelper<GfxFamily>::getBlitAllocationProperties(const GraphicsAllocation &allocation, uint32_t &pitch, uint32_t &qPitch,
-                                                                ImageTilingMode &tileType, uint32_t &mipTailLod, uint32_t &compressionDetails,
-                                                                const RootDeviceEnvironment &rootDeviceEnvironment, ImagePlane plane) {
+                                                                ImageTilingMode &tileType, uint32_t &mipTailLod, uint32_t &compressionDetails, ImagePlane plane) {
     if (allocation.getDefaultGmm()) {
         auto gmmResourceInfo = allocation.getDefaultGmm()->gmmResourceInfo.get();
         mipTailLod = gmmResourceInfo->getMipTailStartLODSurfaceState();
@@ -194,19 +193,18 @@ void BlitCommandsHelper<GfxFamily>::getBlitAllocationProperties(const GraphicsAl
             pitch = gmmResourceInfo->getRenderPitch() ? static_cast<uint32_t>(gmmResourceInfo->getRenderPitch()) : pitch;
         }
 
-        auto gmmClientContext = rootDeviceEnvironment.getGmmClientContext();
         auto compressionType = gmmResourceInfo->getCompressionType();
         if (compressionType == GmmCompressionType::media) {
-            compressionDetails = gmmClientContext->getMediaSurfaceStateCompressionFormat(gmmResourceInfo->getResourceFormat());
+            compressionDetails = gmmResourceInfo->getMediaSurfaceStateCompressionFormat();
             EncodeWA<GfxFamily>::adjustCompressionFormatForPlanarImage(compressionDetails, static_cast<int>(plane));
         } else if (compressionType == GmmCompressionType::render) {
-            compressionDetails = gmmClientContext->getSurfaceStateCompressionFormat(gmmResourceInfo->getResourceFormat());
+            compressionDetails = gmmResourceInfo->getSurfaceStateCompressionFormat();
         }
     }
 }
 
 template <typename GfxFamily>
-void BlitCommandsHelper<GfxFamily>::appendBlitCommandsForImages(const BlitProperties &blitProperties, typename GfxFamily::XY_BLOCK_COPY_BLT &blitCmd, const RootDeviceEnvironment &rootDeviceEnvironment, uint32_t &srcSlicePitch, uint32_t &dstSlicePitch) {
+void BlitCommandsHelper<GfxFamily>::appendBlitCommandsForImages(const BlitProperties &blitProperties, typename GfxFamily::XY_BLOCK_COPY_BLT &blitCmd, uint32_t &srcSlicePitch, uint32_t &dstSlicePitch) {
     auto srcTileType = ImageTilingMode::notTiled;
     auto dstTileType = ImageTilingMode::notTiled;
     auto srcAllocation = blitProperties.srcAllocation;
@@ -221,12 +219,10 @@ void BlitCommandsHelper<GfxFamily>::appendBlitCommandsForImages(const BlitProper
     auto dstCompressionFormat = blitCmd.getDestinationCompressionFormat();
 
     if (srcAllocation) {
-        getBlitAllocationProperties(*srcAllocation, srcRowPitch, srcQPitch, srcTileType, srcMipTailLod, srcCompressionFormat,
-                                    rootDeviceEnvironment, blitProperties.srcPlane);
+        getBlitAllocationProperties(*srcAllocation, srcRowPitch, srcQPitch, srcTileType, srcMipTailLod, srcCompressionFormat, blitProperties.srcPlane);
     }
     if (dstAllocation) {
-        getBlitAllocationProperties(*dstAllocation, dstRowPitch, dstQPitch, dstTileType, dstMipTailLod, dstCompressionFormat,
-                                    rootDeviceEnvironment, blitProperties.dstPlane);
+        getBlitAllocationProperties(*dstAllocation, dstRowPitch, dstQPitch, dstTileType, dstMipTailLod, dstCompressionFormat, blitProperties.dstPlane);
     }
 
     srcSlicePitch = std::max(srcSlicePitch, srcRowPitch * srcQPitch);

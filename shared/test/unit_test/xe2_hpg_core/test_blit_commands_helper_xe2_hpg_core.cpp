@@ -291,8 +291,7 @@ HWTEST2_F(BlitTests, givenCompressionInfoWhenAppendImageCommandsThenCorrectPrope
             mockAllocationDst.setGmm(std::move(gmmDst), 0);
             properties.dstAllocation = &mockAllocationDst;
             auto bltCmd = FamilyType::cmdInitXyBlockCopyBlt;
-            BlitCommandsHelper<FamilyType>::appendBlitCommandsForImages(properties, bltCmd, pDevice->getRootDeviceEnvironment(),
-                                                                        srcSlicePitch, dstSlicePitch);
+            BlitCommandsHelper<FamilyType>::appendBlitCommandsForImages(properties, bltCmd, srcSlicePitch, dstSlicePitch);
 
             verifyCompressionFormat(mediaCompressedSrc, renderCompressedSrc, bltCmd.getSourceCompressionFormat());
             verifyCompressionFormat(mediaCompressedDst, renderCompressedDst, bltCmd.getDestinationCompressionFormat());

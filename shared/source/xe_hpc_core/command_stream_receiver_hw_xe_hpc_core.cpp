@@ -5,7 +5,6 @@
  *
  */
 
-#include "shared/source/gmm_helper/client_context/gmm_client_context.h"
 #include "shared/source/gmm_helper/resource_info.h"
 #include "shared/source/xe_hpc_core/hw_cmds_xe_hpc_core_base.h"
 #include "shared/source/xe_hpc_core/hw_info.h"
@@ -74,16 +73,14 @@ void BlitCommandsHelper<Family>::appendBlitCommandsMemCopy(const BlitProperties 
 
     if (dstAllocation) {
         if (dstAllocation->isCompressionEnabled()) {
-            auto resourceFormat = dstAllocation->getDefaultGmm()->gmmResourceInfo->getResourceFormat();
-            auto compressionFormat = rootDeviceEnvironment.getGmmClientContext()->getSurfaceStateCompressionFormat(resourceFormat);
+            auto compressionFormat = dstAllocation->getDefaultGmm()->gmmResourceInfo->getSurfaceStateCompressionFormat();
             blitCmd.setDestinationCompressible(MEM_COPY::DESTINATION_COMPRESSIBLE::DESTINATION_COMPRESSIBLE_COMPRESSIBLE);
             blitCmd.setCompressionFormat(compressionFormat);
         }
     }
     if (srcAllocation) {
         if (srcAllocation->isCompressionEnabled()) {
-            auto resourceFormat = srcAllocation->getDefaultGmm()->gmmResourceInfo->getResourceFormat();
-            auto compressionFormat = rootDeviceEnvironment.getGmmClientContext()->getSurfaceStateCompressionFormat(resourceFormat);
+            auto compressionFormat = srcAllocation->getDefaultGmm()->gmmResourceInfo->getSurfaceStateCompressionFormat();
             blitCmd.setSourceCompressible(MEM_COPY::SOURCE_COMPRESSIBLE::SOURCE_COMPRESSIBLE_COMPRESSIBLE);
             blitCmd.setCompressionFormat(compressionFormat);
         }
@@ -111,7 +108,7 @@ void BlitCommandsHelper<Family>::appendBlitMemSetCompressionFormat(void *blitCmd
 }
 
 template <>
-void BlitCommandsHelper<Family>::appendBlitCommandsForImages(const BlitProperties &blitProperties, typename Family::XY_BLOCK_COPY_BLT &blitCmd, const RootDeviceEnvironment &rootDeviceEnvironment, uint32_t &srcSlicePitch, uint32_t &dstSlicePitch) {}
+void BlitCommandsHelper<Family>::appendBlitCommandsForImages(const BlitProperties &blitProperties, typename Family::XY_BLOCK_COPY_BLT &blitCmd, uint32_t &srcSlicePitch, uint32_t &dstSlicePitch) {}
 
 template <>
 void BlitCommandsHelper<Family>::appendTilingType(ImageTilingMode srcTilingType, ImageTilingMode dstTilingType, typename Family::XY_BLOCK_COPY_BLT &blitCmd) {}

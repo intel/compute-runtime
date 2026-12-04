@@ -136,7 +136,7 @@ HWTEST2_F(BlitTests, givenInputAndDefaultSlicePitchWhenAppendBlitCommandsForImag
         uint32_t inputSlicePitch = 0;
         auto srcSlicePitch = inputSlicePitch;
         auto dstSlicePitch = inputSlicePitch;
-        BlitCommandsHelper<FamilyType>::appendBlitCommandsForImages(properties, bltCmd, pDevice->getRootDeviceEnvironment(), srcSlicePitch, dstSlicePitch);
+        BlitCommandsHelper<FamilyType>::appendBlitCommandsForImages(properties, bltCmd, srcSlicePitch, dstSlicePitch);
 
         EXPECT_EQ(srcSlicePitch, static_cast<uint32_t>(properties.srcRowPitch * properties.srcSize.y));
         EXPECT_EQ(dstSlicePitch, static_cast<uint32_t>(properties.dstRowPitch * properties.dstSize.y));
@@ -146,7 +146,7 @@ HWTEST2_F(BlitTests, givenInputAndDefaultSlicePitchWhenAppendBlitCommandsForImag
         uint32_t inputSlicePitch = 0x40000;
         auto srcSlicePitch = inputSlicePitch;
         auto dstSlicePitch = inputSlicePitch;
-        BlitCommandsHelper<FamilyType>::appendBlitCommandsForImages(properties, bltCmd, pDevice->getRootDeviceEnvironment(), srcSlicePitch, dstSlicePitch);
+        BlitCommandsHelper<FamilyType>::appendBlitCommandsForImages(properties, bltCmd, srcSlicePitch, dstSlicePitch);
 
         EXPECT_EQ(srcSlicePitch, inputSlicePitch);
         EXPECT_EQ(dstSlicePitch, inputSlicePitch);
@@ -176,7 +176,7 @@ HWTEST2_F(BlitTests, givenTiledSrcAndDestinationImagesWhenAppendImageCommandsThe
     properties.dstRowPitch = 0x4000;
     auto srcSlicePitch = static_cast<uint32_t>(properties.srcSlicePitch);
     auto dstSlicePitch = static_cast<uint32_t>(properties.dstSlicePitch);
-    BlitCommandsHelper<FamilyType>::appendBlitCommandsForImages(properties, bltCmd, pDevice->getRootDeviceEnvironment(), srcSlicePitch, dstSlicePitch);
+    BlitCommandsHelper<FamilyType>::appendBlitCommandsForImages(properties, bltCmd, srcSlicePitch, dstSlicePitch);
     EXPECT_EQ(bltCmd.getDestinationPitch(), mockAllocationDst.getDefaultGmm()->gmmResourceInfo->getRenderPitch());
     EXPECT_EQ(bltCmd.getSourcePitch(), mockAllocationSrc.getDefaultGmm()->gmmResourceInfo->getRenderPitch());
     EXPECT_NE(bltCmd.getDestinationPitch(), static_cast<uint32_t>(properties.dstRowPitch));
@@ -207,7 +207,7 @@ HWTEST2_F(BlitTests, givenLinearSrcAndDestinationImagesWhenAppendImageCommandsTh
     properties.dstRowPitch = 0x4000;
     auto srcSlicePitch = static_cast<uint32_t>(properties.srcSlicePitch);
     auto dstSlicePitch = static_cast<uint32_t>(properties.dstSlicePitch);
-    BlitCommandsHelper<FamilyType>::appendBlitCommandsForImages(properties, bltCmd, pDevice->getRootDeviceEnvironment(), srcSlicePitch, dstSlicePitch);
+    BlitCommandsHelper<FamilyType>::appendBlitCommandsForImages(properties, bltCmd, srcSlicePitch, dstSlicePitch);
     EXPECT_NE(bltCmd.getDestinationPitch(), mockAllocationDst.getDefaultGmm()->gmmResourceInfo->getRenderPitch());
     EXPECT_NE(bltCmd.getSourcePitch(), mockAllocationSrc.getDefaultGmm()->gmmResourceInfo->getRenderPitch());
     EXPECT_EQ(bltCmd.getDestinationPitch(), static_cast<uint32_t>(properties.dstRowPitch));

@@ -50,8 +50,7 @@ BlitCommandsResult BlitCommandsHelper<GfxFamily>::dispatchBlitMemoryByteFill(con
 
     if (blitProperties.dstAllocation) {
         if (blitProperties.dstAllocation->isCompressionEnabled()) {
-            auto resourceFormat = blitProperties.dstAllocation->getDefaultGmm()->gmmResourceInfo->getResourceFormat();
-            compressionFormat = static_cast<uint32_t>(rootDeviceEnvironment.getGmmClientContext()->getSurfaceStateCompressionFormat(resourceFormat));
+            compressionFormat = blitProperties.dstAllocation->getDefaultGmm()->gmmResourceInfo->getSurfaceStateCompressionFormat();
             if (auto bcsCompressionFormat = rootDeviceEnvironment.getHelper<ProductHelper>().getBcsCompressionFormat()) {
                 compressionFormat = static_cast<uint32_t>(*bcsCompressionFormat);
             }

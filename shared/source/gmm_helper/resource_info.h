@@ -83,6 +83,10 @@ class GmmResourceInfo : NonCopyableAndNonMovableClass {
 
     MOCKABLE_VIRTUAL GmmCompressionType getCompressionType();
 
+    MOCKABLE_VIRTUAL uint8_t getSurfaceStateCompressionFormat();
+
+    MOCKABLE_VIRTUAL uint8_t getMediaSurfaceStateCompressionFormat();
+
     MOCKABLE_VIRTUAL bool isCacheable();
 
     MOCKABLE_VIRTUAL bool isDepthResource();

@@ -13,7 +13,6 @@ namespace NEO {
 class Device;
 enum class ImagePlane;
 class Gmm;
-class GmmHelper;
 class GraphicsAllocation;
 class IndirectHeap;
 class LinearStream;
@@ -61,7 +60,7 @@ struct EncodeSurfaceState {
                                                    const void *srcKernelSsh, size_t srcKernelSshSize,
                                                    size_t numberOfBindingTableStates, size_t offsetOfBindingTable);
 
-    static void appendImageCompressionParams(R_SURFACE_STATE *surfaceState, GraphicsAllocation *allocation, GmmHelper *gmmHelper,
+    static void appendImageCompressionParams(R_SURFACE_STATE *surfaceState, GraphicsAllocation *allocation,
                                              bool imageFromBuffer, ImagePlane plane);
     static void setCoherencyType(R_SURFACE_STATE *surfaceState, bool cpuCoherent);
     static void setBufferAuxParamsForCCS(R_SURFACE_STATE *surfaceState);

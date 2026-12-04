@@ -71,6 +71,10 @@ class MockGmmResourceInfo : public GmmResourceInfo {
 
     GmmCompressionType getCompressionType() override;
 
+    uint8_t getSurfaceStateCompressionFormat() override;
+
+    uint8_t getMediaSurfaceStateCompressionFormat() override;
+
     bool isCacheable() override { return mockResourceCreateParams.Flags.Info.Cacheable; }
 
     bool isDepthResource() override { return mockResourceCreateParams.Flags.Gpu.Depth; }
@@ -144,6 +148,7 @@ class MockGmmResourceInfo : public GmmResourceInfo {
     static std::atomic<uint32_t> createdFromParamsCount;
     uint32_t refreshHandleCalled = 0u;
     GMM_RESOURCE_USAGE_TYPE usageType = GMM_RESOURCE_USAGE_OCL_BUFFER;
+    GmmClientContext *compressionFormatClientContext = nullptr;
 
   protected:
     MockGmmResourceInfo();

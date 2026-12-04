@@ -533,7 +533,7 @@ void ImageCoreFamily<gfxCoreFamily>::encodeSurfaceStateReduced(const SurfaceStat
 
     RENDER_SURFACE_STATE compressionSurfaceState = GfxFamily::cmdInitRenderSurfaceState;
     if (numSamplesForSurfaceState <= 1 && this->allocation->isCompressionEnabled()) {
-        NEO::EncodeSurfaceState<GfxFamily>::appendImageCompressionParams(&compressionSurfaceState, this->allocation, gmmHelper, this->imageFromBuffer, imgInfo.plane);
+        NEO::EncodeSurfaceState<GfxFamily>::appendImageCompressionParams(&compressionSurfaceState, this->allocation, this->imageFromBuffer, imgInfo.plane);
     }
     const auto compressionFormat = NEO::getSurfaceStateCompressionFormatIfSupported(compressionSurfaceState);
 
@@ -725,7 +725,7 @@ void ImageCoreFamily<gfxCoreFamily>::encodeSurfaceStateFull(const SurfaceStateSl
 
         if (numSamplesForSurfaceState <= 1 && allocation->isCompressionEnabled()) {
             NEO::EncodeSurfaceState<GfxFamily>::setImageAuxParamsForCCS(&dst, gmm);
-            NEO::EncodeSurfaceState<GfxFamily>::appendImageCompressionParams(&dst, allocation, gmmHelper, this->imageFromBuffer, imgInfo.plane);
+            NEO::EncodeSurfaceState<GfxFamily>::appendImageCompressionParams(&dst, allocation, this->imageFromBuffer, imgInfo.plane);
         }
 
         dst.setDepthStencilResource(this->depthStencilImage || gmm->gmmResourceInfo->isDepthResource());
@@ -762,7 +762,7 @@ void ImageCoreFamily<gfxCoreFamily>::encodeSurfaceStateFull(const SurfaceStateSl
 
         if (numSamplesForSurfaceState <= 1 && allocation->isCompressionEnabled()) {
             NEO::EncodeSurfaceState<GfxFamily>::setImageAuxParamsForCCS(&dst, gmm);
-            NEO::EncodeSurfaceState<GfxFamily>::appendImageCompressionParams(&dst, allocation, gmmHelper, this->imageFromBuffer, imgInfo.plane);
+            NEO::EncodeSurfaceState<GfxFamily>::appendImageCompressionParams(&dst, allocation, this->imageFromBuffer, imgInfo.plane);
         }
 
         dst.setDepthStencilResource(gmm->gmmResourceInfo->isDepthResource());

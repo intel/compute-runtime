@@ -15,16 +15,14 @@ void BlitCommandsHelper<Family>::appendBlitCommandsBlockCopy(const BlitPropertie
     auto srcAllocation = blitProperties.srcAllocation;
 
     if (srcAllocation && srcAllocation->isCompressionEnabled()) {
-        auto resourceFormat = srcAllocation->getDefaultGmm()->gmmResourceInfo->getResourceFormat();
-        srcCompressionFormat = static_cast<uint8_t>(rootDeviceEnvironment.getGmmClientContext()->getSurfaceStateCompressionFormat(resourceFormat));
+        srcCompressionFormat = srcAllocation->getDefaultGmm()->gmmResourceInfo->getSurfaceStateCompressionFormat();
         if (auto bcsCompressionFormat = rootDeviceEnvironment.getHelper<ProductHelper>().getBcsCompressionFormat()) {
             srcCompressionFormat = *bcsCompressionFormat;
         }
     }
 
     if (dstAllocation && dstAllocation->isCompressionEnabled()) {
-        auto resourceFormat = dstAllocation->getDefaultGmm()->gmmResourceInfo->getResourceFormat();
-        dstCompressionFormat = static_cast<uint8_t>(rootDeviceEnvironment.getGmmClientContext()->getSurfaceStateCompressionFormat(resourceFormat));
+        dstCompressionFormat = dstAllocation->getDefaultGmm()->gmmResourceInfo->getSurfaceStateCompressionFormat();
         if (auto bcsCompressionFormat = rootDeviceEnvironment.getHelper<ProductHelper>().getBcsCompressionFormat()) {
             dstCompressionFormat = *bcsCompressionFormat;
         }
@@ -113,16 +111,14 @@ void BlitCommandsHelper<Family>::appendBlitCommandsMemCopy(const BlitProperties 
 
     if (dstAllocation) {
         if (dstAllocation->isCompressionEnabled()) {
-            auto resourceFormat = dstAllocation->getDefaultGmm()->gmmResourceInfo->getResourceFormat();
-            compressionFormat = static_cast<uint8_t>(rootDeviceEnvironment.getGmmClientContext()->getSurfaceStateCompressionFormat(resourceFormat));
+            compressionFormat = dstAllocation->getDefaultGmm()->gmmResourceInfo->getSurfaceStateCompressionFormat();
         }
     }
 
     if (compressionFormat == 0) {
         if (srcAllocation) {
             if (srcAllocation->isCompressionEnabled()) {
-                auto resourceFormat = srcAllocation->getDefaultGmm()->gmmResourceInfo->getResourceFormat();
-                compressionFormat = static_cast<uint8_t>(rootDeviceEnvironment.getGmmClientContext()->getSurfaceStateCompressionFormat(resourceFormat));
+                compressionFormat = srcAllocation->getDefaultGmm()->gmmResourceInfo->getSurfaceStateCompressionFormat();
             }
         }
     }

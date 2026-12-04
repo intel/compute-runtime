@@ -17,7 +17,6 @@
 #include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/debugger/debugger_l0.h"
 #include "shared/source/execution_environment/root_device_environment.h"
-#include "shared/source/gmm_helper/client_context/gmm_client_context.h"
 #include "shared/source/gmm_helper/gmm.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/source/gmm_helper/resource_info.h"
@@ -871,8 +870,7 @@ void EncodeSurfaceState<Family>::encodeExtraBufferParams(EncodeSurfaceStateArgs 
     encodeExtraCacheSettings(surfaceState, args);
 
     if (EncodeSurfaceState<Family>::isAuxModeEnabled(surfaceState, gmm)) {
-        auto resourceFormat = gmm->gmmResourceInfo->getResourceFormat();
-        compressionFormat = args.gmmHelper->getClientContext()->getSurfaceStateCompressionFormat(resourceFormat);
+        compressionFormat = gmm->gmmResourceInfo->getSurfaceStateCompressionFormat();
 
         if (debugManager.flags.ForceBufferCompressionFormat.get() != -1) {
             compressionFormat = debugManager.flags.ForceBufferCompressionFormat.get();

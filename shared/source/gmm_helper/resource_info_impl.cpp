@@ -138,6 +138,10 @@ GmmCompressionType GmmResourceInfo::getCompressionType() {
     return flags->Info.RenderCompressed ? GmmCompressionType::render : GmmCompressionType::none;
 }
 
+uint8_t GmmResourceInfo::getSurfaceStateCompressionFormat() { return this->clientContext->getSurfaceStateCompressionFormat(this->resourceInfo->GetResourceFormat()); }
+
+uint8_t GmmResourceInfo::getMediaSurfaceStateCompressionFormat() { return this->clientContext->getMediaSurfaceStateCompressionFormat(this->resourceInfo->GetResourceFormat()); }
+
 bool GmmResourceInfo::isCacheable() { return getResourceFlags()->Info.Cacheable; }
 
 bool GmmResourceInfo::isDepthResource() { return getResourceFlags()->Gpu.Depth; }
