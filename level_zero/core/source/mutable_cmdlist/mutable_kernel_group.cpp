@@ -36,4 +36,9 @@ void MutableKernelGroup::setCurrentMutableKernel(Kernel *kernel) {
     }
 }
 
+auto MutableKernelGroup::isKernelInGroup(const Kernel *kernel) const -> bool {
+    return std::any_of(this->kernelsInAppend.begin(), this->kernelsInAppend.end(),
+                       [kernel](const auto &mutableKernel) { return mutableKernel->getKernel() == kernel; });
+}
+
 } // namespace L0::MCL

@@ -791,13 +791,19 @@ ze_result_t MutableCommandListImp::updateMutableCommandWaitEvents(uint64_t comma
 ze_result_t MutableCommandListImp::updateMutableCommandKernels(uint32_t numKernels, uint64_t *pCommandId, ze_kernel_handle_t *phKernels) {
     PRINT_STRING(NEO::debugManager.flags.PrintMclData.get(), stderr, "MCL updateMutableCommandKernels cmdlist: %p numKernels: %u\n", this, numKernels);
     for (uint32_t id = 0; id < numKernels; id++) {
+        auto kernelGroup = this->kernelMutations[(pCommandId[id] - 1)].kernelGroup;
+        if (kernelGroup == nullptr) {
+            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+        }
+        if (!kernelGroup->isKernelInGroup(Kernel::fromHandle(phKernels[id]))) {
+            return ZE_RESULT_ERROR_INVALID_KERNEL_HANDLE;
+        }
+    }
+    for (uint32_t id = 0; id < numKernels; id++) {
         auto commandId = pCommandId[id];
         auto kernelHandle = phKernels[id];
         auto kernel = Kernel::fromHandle(kernelHandle);
         auto kernelGroup = this->kernelMutations[(commandId - 1)].kernelGroup;
-        if (kernelGroup == nullptr) {
-            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-        }
 
         auto oldMutableKernel = kernelGroup->getCurrentMutableKernel();
         // when old mutable kernel handle is the same as new, then skip mutation

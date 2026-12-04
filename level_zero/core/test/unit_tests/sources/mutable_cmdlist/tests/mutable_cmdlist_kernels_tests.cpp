@@ -1127,6 +1127,108 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
 
 HWCMDTEST_F(IGFX_XE_HP_CORE,
             MutableCommandListKernelTest,
+            givenKernelOutsideMutationGroupWhenUpdatingKernelIsaThenErrorIsReturnedAndCurrentKernelStateIsKept) {
+    void *usm = allocateUsm(4096);
+    ASSERT_NE(nullptr, usm);
+    auto usmAllocation = getUsmAllocation(usm);
+
+    resizeKernelArg(1);
+    prepareKernelArg(0, L0::MCL::VariableType::buffer, kernelAllMask);
+
+    auto result = kernel->setArgBuffer(0, sizeof(void *), &usm);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    prepareBigIsaKernel();
+    mutableCommandIdDesc.flags = kernelIsaMutationFlags;
+
+    result = mutableCommandList->getNextCommandId(&mutableCommandIdDesc, 2, kernelMutationGroup, &commandId);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    result = mutableCommandList->appendLaunchKernel(kernelHandle, this->testGroupCount, nullptr, 0, nullptr, this->testLaunchParams);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    result = mutableCommandList->close();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    EXPECT_TRUE(isAllocationInMutableResidency(mutableCommandList.get(), usmAllocation));
+
+    result = L0::zeCommandListUpdateMutableCommandKernelsExp(mutableCommandList->toHandle(), 1, &commandId, &kernelBigIsaHandle);
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_KERNEL_HANDLE, result);
+
+    auto &mutation = mutableCommandList->kernelMutations[commandId - 1];
+    ASSERT_NE(nullptr, mutation.kernelGroup);
+    EXPECT_EQ(kernel.get(), mutation.kernelGroup->getCurrentMutableKernel()->getKernel());
+
+    auto kernelBufferVariables = getVariableList(commandId, L0::MCL::VariableType::buffer, kernel.get());
+    ASSERT_EQ(1u, kernelBufferVariables.size());
+    EXPECT_EQ(usmAllocation, kernelBufferVariables[0]->getDesc().bufferAlloc);
+    EXPECT_TRUE(isAllocationInMutableResidency(mutableCommandList.get(), usmAllocation));
+
+    auto groupCountVariable = mutation.kernelGroup->getCurrentMutableKernel()->getKernelVariables().groupCount;
+    ASSERT_NE(nullptr, groupCountVariable);
+    EXPECT_EQ(this->testGroupCount.groupCountX, groupCountVariable->getDesc().kernelDispatch.groupCount[0]);
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE,
+            MutableCommandListKernelTest,
+            givenTwoCommandsAndSecondKernelOutsideMutationGroupWhenUpdatingKernelIsaThenErrorIsReturnedAndFirstCommandKernelIsNotMutated) {
+    prepareBigIsaKernel();
+    mutableCommandIdDesc.flags = kernelIsaMutationFlags;
+
+    uint64_t commandIds[2] = {};
+    auto result = mutableCommandList->getNextCommandId(&mutableCommandIdDesc, 2, kernelMutationGroup, &commandIds[0]);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    result = mutableCommandList->appendLaunchKernel(kernelHandle, this->testGroupCount, nullptr, 0, nullptr, this->testLaunchParams);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    result = mutableCommandList->getNextCommandId(&mutableCommandIdDesc, 2, kernelMutationGroup, &commandIds[1]);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    result = mutableCommandList->appendLaunchKernel(kernelHandle, this->testGroupCount, nullptr, 0, nullptr, this->testLaunchParams);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    result = mutableCommandList->close();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    ze_kernel_handle_t kernels[2] = {kernel2Handle, kernelBigIsaHandle};
+    result = L0::zeCommandListUpdateMutableCommandKernelsExp(mutableCommandList->toHandle(), 2, commandIds, kernels);
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_KERNEL_HANDLE, result);
+
+    auto &firstMutation = mutableCommandList->kernelMutations[commandIds[0] - 1];
+    ASSERT_NE(nullptr, firstMutation.kernelGroup);
+    EXPECT_EQ(kernel.get(), firstMutation.kernelGroup->getCurrentMutableKernel()->getKernel());
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE,
+            MutableCommandListKernelTest,
+            givenTwoCommandsAndSecondCommandWithoutIsaMutationWhenUpdatingKernelIsaThenErrorIsReturnedAndFirstCommandKernelIsNotMutated) {
+    mutableCommandIdDesc.flags = kernelIsaMutationFlags;
+
+    uint64_t commandIds[2] = {};
+    auto result = mutableCommandList->getNextCommandId(&mutableCommandIdDesc, 2, kernelMutationGroup, &commandIds[0]);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    result = mutableCommandList->appendLaunchKernel(kernelHandle, this->testGroupCount, nullptr, 0, nullptr, this->testLaunchParams);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    mutableCommandIdDesc.flags = 0;
+    result = mutableCommandList->getNextCommandId(&mutableCommandIdDesc, 2, kernelMutationGroup, &commandIds[1]);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    result = mutableCommandList->appendLaunchKernel(kernelHandle, this->testGroupCount, nullptr, 0, nullptr, this->testLaunchParams);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    result = mutableCommandList->close();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    ze_kernel_handle_t kernels[2] = {kernel2Handle, kernel2Handle};
+    result = L0::zeCommandListUpdateMutableCommandKernelsExp(mutableCommandList->toHandle(), 2, commandIds, kernels);
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, result);
+
+    auto &firstMutation = mutableCommandList->kernelMutations[commandIds[0] - 1];
+    ASSERT_NE(nullptr, firstMutation.kernelGroup);
+    EXPECT_EQ(kernel.get(), firstMutation.kernelGroup->getCurrentMutableKernel()->getKernel());
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE,
+            MutableCommandListKernelTest,
             givenKernelWithPrivateAndCooperativeKernelWithSlmArgumentWhenAppendingWithPrivateAndMutatingCooperativeSlmThenCorrectVariableIsSet) {
     debugManager.flags.OverrideMaxWorkGroupCount.set(64);
 

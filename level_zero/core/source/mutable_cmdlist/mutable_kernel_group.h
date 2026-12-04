@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2025 Intel Corporation
+ * Copyright (C) 2025-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -55,6 +55,8 @@ class MutableKernelGroup {
     void setSharedSignalVariable(Variable *variable) {
         sharedSignalVariable = variable;
     }
+
+    auto isKernelInGroup(const Kernel *kernel) const -> bool;
 
   protected:
     std::vector<std::unique_ptr<MutableKernel>> kernelsInAppend;
