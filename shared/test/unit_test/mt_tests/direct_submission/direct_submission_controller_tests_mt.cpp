@@ -185,4 +185,125 @@ TEST(DirectSubmissionControllerTestsMt, givenDirectSubmissionControllerWhenEnque
     controller.stopThread();
 }
 
+struct CsrOwnershipHoldingThread {
+    explicit CsrOwnershipHoldingThread(CommandStreamReceiver &csr)
+        : thread([this, &csr]() {
+              auto lock = csr.obtainUniqueOwnership();
+              this->ownershipTaken = true;
+              while (!this->releaseRequested) {
+                  std::this_thread::yield();
+              }
+          }) {
+        while (!this->ownershipTaken) {
+            std::this_thread::yield();
+        }
+    }
+
+    ~CsrOwnershipHoldingThread() {
+        this->releaseRequested = true;
+        this->thread.join();
+    }
+
+    std::atomic_bool ownershipTaken = false;
+    std::atomic_bool releaseRequested = false;
+    std::thread thread;
+};
+
+struct IdleMockCommandStreamReceiver : public MockCommandStreamReceiver {
+    using MockCommandStreamReceiver::MockCommandStreamReceiver;
+
+    bool isBusy() override {
+        if (takeOwnershipFromOtherThreadWhenPolled && !ownershipHolder) {
+            ownershipHolder = std::make_unique<CsrOwnershipHoldingThread>(*this);
+        }
+        return false;
+    }
+
+    std::unique_lock<CommandStreamReceiver::MutexType> tryObtainUniqueOwnership() override {
+        if (csrToTakeFromOtherThreadOnTryLock != nullptr && !ownershipHolder) {
+            ownershipHolder = std::make_unique<CsrOwnershipHoldingThread>(*csrToTakeFromOtherThreadOnTryLock);
+        }
+        return MockCommandStreamReceiver::tryObtainUniqueOwnership();
+    }
+
+    bool takeOwnershipFromOtherThreadWhenPolled = false;
+    CommandStreamReceiver *csrToTakeFromOtherThreadOnTryLock = nullptr;
+    std::unique_ptr<CsrOwnershipHoldingThread> ownershipHolder;
+};
+
+TEST(DirectSubmissionControllerTestsMt, givenCsrOwnedByOtherThreadAfterTagPollWhenCheckingIfDirectSubmissionIsIdleThenNotIdleIsReturnedWithoutWaitingForOwnership) {
+    MockExecutionEnvironment executionEnvironment;
+    executionEnvironment.prepareRootDeviceEnvironments(1);
+    executionEnvironment.initializeMemoryManager();
+    executionEnvironment.rootDeviceEnvironments[0]->initOsTime();
+
+    DeviceBitfield deviceBitfield(1);
+    std::unique_ptr<OsContext> osContext(OsContext::create(nullptr, 0, 0,
+                                                           EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_CCS, EngineUsage::regular},
+                                                                                                        PreemptionMode::ThreadGroup, deviceBitfield)));
+    IdleMockCommandStreamReceiver csr(executionEnvironment, 0, deviceBitfield);
+    csr.setupContext(*osContext);
+    csr.taskCount.store(10u);
+    csr.setLatestFlushedTaskCount(9u);
+    csr.takeOwnershipFromOtherThreadWhenPolled = true;
+
+    DirectSubmissionControllerMock controller;
+    controller.registerDirectSubmission(&csr);
+
+    auto csrLock = csr.obtainUniqueOwnership();
+    const bool isIdle = controller.isDirectSubmissionIdle(&csr, csrLock);
+    const bool ownsCsrLock = csrLock.owns_lock();
+    csr.ownershipHolder.reset();
+
+    EXPECT_FALSE(isIdle);
+    EXPECT_FALSE(ownsCsrLock);
+
+    controller.unregisterDirectSubmission(&csr);
+}
+
+TEST(DirectSubmissionControllerTestsMt, givenCsrOwnedByOtherThreadWhileContextGroupIsCheckedWhenCheckingIfDirectSubmissionIsIdleThenNotIdleIsReturnedWithoutWaitingForOwnership) {
+    MockExecutionEnvironment executionEnvironment;
+    executionEnvironment.prepareRootDeviceEnvironments(1);
+    executionEnvironment.initializeMemoryManager();
+    executionEnvironment.rootDeviceEnvironments[0]->initOsTime();
+
+    DirectSubmissionControllerMock controller;
+    if (!controller.isCsrsContextGroupIdleDetectionEnabled) {
+        GTEST_SKIP();
+    }
+
+    DeviceBitfield deviceBitfield(1);
+    std::unique_ptr<OsContext> primaryContext(OsContext::create(nullptr, 0, 1,
+                                                                EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_CCS, EngineUsage::regular},
+                                                                                                             PreemptionMode::ThreadGroup, deviceBitfield)));
+    primaryContext->setContextGroupCount(8);
+    std::unique_ptr<OsContext> secondaryContext(OsContext::create(nullptr, 0, 2,
+                                                                  EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_CCS, EngineUsage::regular},
+                                                                                                               PreemptionMode::ThreadGroup, deviceBitfield)));
+    secondaryContext->setPrimaryContext(primaryContext.get());
+
+    IdleMockCommandStreamReceiver mainCsr(executionEnvironment, 0, deviceBitfield);
+    IdleMockCommandStreamReceiver peerCsr(executionEnvironment, 0, deviceBitfield);
+    mainCsr.setupContext(*primaryContext);
+    peerCsr.setupContext(*secondaryContext);
+    for (auto csr : {&mainCsr, &peerCsr}) {
+        csr->taskCount.store(10u);
+        csr->setLatestFlushedTaskCount(10u);
+        controller.registerDirectSubmission(csr);
+        controller.notifyNewSubmission(csr);
+    }
+    peerCsr.csrToTakeFromOtherThreadOnTryLock = &mainCsr;
+
+    auto csrLock = mainCsr.obtainUniqueOwnership();
+    const bool isIdle = controller.isDirectSubmissionIdle(&mainCsr, csrLock);
+    const bool ownsCsrLock = csrLock.owns_lock();
+    peerCsr.ownershipHolder.reset();
+
+    EXPECT_FALSE(isIdle);
+    EXPECT_FALSE(ownsCsrLock);
+
+    controller.unregisterDirectSubmission(&peerCsr);
+    controller.unregisterDirectSubmission(&mainCsr);
+}
+
 } // namespace NEO

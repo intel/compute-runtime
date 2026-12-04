@@ -151,7 +151,10 @@ void DirectSubmissionController::checkNewSubmissions() {
             if (!isBcs && csr->getProductHelper().checkBcsForDirectSubmissionStop()) {
                 isCopyEngineIdle = isCopyEngineOnDeviceIdle(csr->getRootDeviceIndex(), bcsTaskCount);
             }
-            auto lock = csr->obtainUniqueOwnership();
+            auto lock = csr->tryObtainUniqueOwnership();
+            if (!lock.owns_lock()) {
+                continue;
+            }
             if (!isCsrIdleDetectionEnabled || (isDirectSubmissionIdle(csr, lock) && isCopyEngineIdle)) {
                 csr->stopDirectSubmission(false, false);
                 state.isActive = false;
@@ -222,7 +225,10 @@ bool DirectSubmissionController::isCsrIdleAfterTagFlush(CommandStreamReceiver *c
         }
         osTime->getCpuTime(&currCpuTimeInNS);
     }
-    csrLock.lock();
+    csrLock = csr->tryObtainUniqueOwnership();
+    if (!csrLock.owns_lock()) {
+        return false;
+    }
     return !csr->isBusyWithoutHang(this->lastHangCheckTime);
 }
 
@@ -253,7 +259,10 @@ bool DirectSubmissionController::isDirectSubmissionIdle(CommandStreamReceiver *c
     const bool otherMembersIdle = areOtherContextGroupMembersIdle(csr);
 
     // Re-acquire the main CSR lock before returning
-    csrLock.lock();
+    csrLock = csr->tryObtainUniqueOwnership();
+    if (!csrLock.owns_lock()) {
+        return false;
+    }
 
     // If other CSRs weren't idle, return false
     if (!otherMembersIdle) {
