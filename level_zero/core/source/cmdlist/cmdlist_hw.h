@@ -459,6 +459,7 @@ struct CommandListCoreFamily : public CommandList {
     AlignedAllocationData alignCachedHostAllocationData(NEO::GraphicsAllocation *cachedHostAlloc, uintptr_t sourcePtr, size_t sshAlignmentOffset);
     void addVirtualReservationToResidency(NEO::SvmAllocationData *svmAlloc, const void *buffer, uint64_t bufferSize);
     size_t getAllocationOffsetForAppendBlitFill(void *ptr, NEO::GraphicsAllocation &gpuAllocation);
+    static uint64_t getOffsetFromAllocationBase(const AlignedAllocationData &allocationData);
     MOCKABLE_VIRTUAL uint32_t getRegionOffsetForAppendMemoryCopyBlitRegion(AlignedAllocationData *allocationData);
     void handlePostSubmissionState();
 

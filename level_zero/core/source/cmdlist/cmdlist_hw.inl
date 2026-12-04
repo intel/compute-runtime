@@ -2675,8 +2675,8 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopy(void *dstptr,
     }
 
     if (this->frontEndControllerEnabled) {
-        auto result = appendFrontEndCopy(dstAllocationStruct.alloc, dstAllocationStruct.offset,
-                                         srcAllocationStruct.alloc, srcAllocationStruct.offset,
+        auto result = appendFrontEndCopy(dstAllocationStruct.alloc, static_cast<size_t>(getOffsetFromAllocationBase(dstAllocationStruct)),
+                                         srcAllocationStruct.alloc, static_cast<size_t>(getOffsetFromAllocationBase(srcAllocationStruct)),
                                          size, hSignalEvent, numWaitEvents, phWaitEvents, memoryCopyParams);
         if (result != ZE_RESULT_ERROR_UNSUPPORTED_FEATURE) {
             return result;
@@ -3965,14 +3965,16 @@ inline size_t CommandListCoreFamily<gfxCoreFamily>::getAllocationOffsetForAppend
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
-inline uint32_t CommandListCoreFamily<gfxCoreFamily>::getRegionOffsetForAppendMemoryCopyBlitRegion(AlignedAllocationData *allocationData) {
-    if (allocationData->alloc) {
-        uint64_t ptr = allocationData->alignedAllocationPtr + allocationData->offset;
-        uint64_t allocPtr = allocationData->alloc->getGpuAddress();
-        return static_cast<uint32_t>(ptr - allocPtr);
-    } else {
-        return static_cast<uint32_t>(allocationData->offset);
+inline uint64_t CommandListCoreFamily<gfxCoreFamily>::getOffsetFromAllocationBase(const AlignedAllocationData &allocationData) {
+    if (allocationData.alloc) {
+        return allocationData.alignedAllocationPtr + allocationData.offset - allocationData.alloc->getGpuAddress();
     }
+    return allocationData.offset;
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
+inline uint32_t CommandListCoreFamily<gfxCoreFamily>::getRegionOffsetForAppendMemoryCopyBlitRegion(AlignedAllocationData *allocationData) {
+    return static_cast<uint32_t>(getOffsetFromAllocationBase(*allocationData));
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
