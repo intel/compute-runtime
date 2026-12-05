@@ -86,6 +86,30 @@ TEST_F(DrmMemoryOperationsHandlerBaseTest, whenMakingAllocationResidentThenAlloc
     EXPECT_EQ(drmMemoryOperationsHandler->isResident(nullptr, *allocationPtr), MemoryOperationsStatus::success);
 }
 
+TEST_F(DrmMemoryOperationsHandlerBaseTest, givenResidentAllocationsWhenAppendingMissingResidencyThenEachMissingAllocationIsAddedOnce) {
+    MockGraphicsAllocation allocationA;
+    MockGraphicsAllocation allocationB;
+    MockGraphicsAllocation allocationC;
+    drmMemoryOperationsHandler->residency = {&allocationA, &allocationB, &allocationA};
+
+    ResidencyContainer residencyContainer{&allocationB, &allocationC};
+    drmMemoryOperationsHandler->appendMissingResidency(residencyContainer);
+
+    ResidencyContainer expected{&allocationB, &allocationC, &allocationA};
+    EXPECT_EQ(expected, residencyContainer);
+    EXPECT_EQ(3u, drmMemoryOperationsHandler->residency.size());
+    drmMemoryOperationsHandler->residency.clear();
+}
+
+TEST_F(DrmMemoryOperationsHandlerBaseTest, givenNoResidentAllocationsWhenAppendingMissingResidencyThenContainerIsNotChanged) {
+    MockGraphicsAllocation allocation;
+    ResidencyContainer residencyContainer{&allocation};
+    drmMemoryOperationsHandler->appendMissingResidency(residencyContainer);
+
+    ASSERT_EQ(1u, residencyContainer.size());
+    EXPECT_EQ(&allocation, residencyContainer[0]);
+}
+
 TEST_F(DrmMemoryOperationsHandlerBaseTest, whenEvictingResidentAllocationThenAllocationIsNotResident) {
     initializeAllocation(1);
     EXPECT_EQ(1u, drmAllocation->storageInfo.getNumBanks());
