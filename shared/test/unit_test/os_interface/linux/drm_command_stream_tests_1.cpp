@@ -1069,6 +1069,50 @@ HWTEST2_TEMPLATED_F(DrmCommandStreamUllsLightTest, givenEnabledDirectSubmissionL
     static_cast<MockDrmDirectSubmission<FamilyType> *>(directSubmission)->currentTagValue = 0u;
 }
 
+HWTEST2_TEMPLATED_F(DrmCommandStreamUllsLightTest, givenDirectSubmissionLightWhenRingStartsThenMissingResidencyIsAppendedUnderHandlerLock, IsXeLpg) {
+    struct MockHandler : public DrmMemoryOperationsHandlerDefault {
+        using DrmMemoryOperationsHandlerDefault::DrmMemoryOperationsHandlerDefault;
+        using DrmMemoryOperationsHandlerDefault::residency;
+        void appendMissingResidency(ResidencyContainer &residencyContainer) const override {
+            auto &handlerMutex = const_cast<std::mutex &>(this->mutex);
+            if (handlerMutex.try_lock()) {
+                handlerMutex.unlock();
+                calledWithoutLock++;
+            }
+            called++;
+            DrmMemoryOperationsHandlerDefault::appendMissingResidency(residencyContainer);
+        }
+        mutable uint32_t called = 0u;
+        mutable uint32_t calledWithoutLock = 0u;
+    };
+
+    auto testedCsr = static_cast<TestedDrmCommandStreamReceiver<FamilyType> *>(csr);
+    testedCsr->stopDirectSubmission(false, false);
+    testedCsr->directSubmission.reset();
+
+    auto &rootDeviceEnvironment = *executionEnvironment->rootDeviceEnvironments[rootDeviceIndex];
+    auto handler = new MockHandler(rootDeviceEnvironment, rootDeviceIndex);
+    rootDeviceEnvironment.memoryOperationsInterface.reset(handler);
+    csr->initDirectSubmission();
+    ASSERT_NE(nullptr, testedCsr->directSubmission.get());
+    ASSERT_FALSE(handler->residency.empty());
+
+    auto &cs = csr->getCS();
+    CommandStreamReceiverHw<FamilyType>::addBatchBufferEnd(cs, nullptr);
+    EncodeNoop<FamilyType>::alignToCacheLine(cs);
+    BatchBuffer batchBuffer = BatchBufferHelper::createDefaultBatchBuffer(cs.getGraphicsAllocation(), &cs, cs.getUsed());
+    batchBuffer.startOffset = 4;
+    uint8_t bbStart[64];
+    batchBuffer.endCmdPtr = &bbStart[0];
+
+    EXPECT_EQ(SubmissionStatus::success, csr->flush(batchBuffer, csr->getResidencyAllocations()));
+
+    EXPECT_LT(0u, handler->called);
+    EXPECT_EQ(0u, handler->calledWithoutLock);
+
+    static_cast<MockDrmDirectSubmission<FamilyType> *>(testedCsr->directSubmission.get())->currentTagValue = 0u;
+}
+
 HWTEST_TEMPLATED_F(DrmCommandStreamDirectSubmissionTest, givenEnabledDirectSubmissionWhenFlushThenCommandBufferAllocationIsNotAddedToHandlerResidencySet) {
     mock->bindAvailable = true;
     auto &cs = csr->getCS();
