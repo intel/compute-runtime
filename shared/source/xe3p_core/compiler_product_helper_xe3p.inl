@@ -1,0 +1,23 @@
+/*
+ * Copyright (C) 2025-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#include "shared/source/debug_settings/debug_settings_manager.h"
+#include "shared/source/helpers/compiler_product_helper.h"
+#include "shared/source/helpers/hw_info.h"
+
+namespace NEO {
+
+template <>
+bool CompilerProductHelperHw<gfxProduct>::isHeaplessModeEnabled(const HardwareInfo &hwInfo) const {
+    if (!hwInfo.featureTable.flags.ftrHeaplessMode) {
+        return false;
+    }
+
+    return true;
+}
+
+} // namespace NEO

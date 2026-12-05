@@ -1,0 +1,160 @@
+/*
+ * Copyright (C) 2025-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#include "shared/source/xe3p_core/hw_cmds_base.h"
+#include "shared/source/xe3p_core/hw_info_xe3p_core.h"
+#include "shared/test/common/helpers/gtest_helpers.h"
+#include "shared/test/common/test_macros/test.h"
+
+#include "per_product_test_definitions.h"
+
+using namespace NEO;
+
+using Xe3pCoreHwCmdTest = ::testing::Test;
+
+XE3P_CORETEST_F(Xe3pCoreHwCmdTest, givenRenderSurfaceStateThenDefaultHorizontalAlignmentIs128) {
+    auto defaultHorizontalAlignmentValue = FamilyType::RENDER_SURFACE_STATE::SURFACE_HORIZONTAL_ALIGNMENT_HALIGN_DEFAULT;
+    auto horizontalAlignment128Value = FamilyType::RENDER_SURFACE_STATE::SURFACE_HORIZONTAL_ALIGNMENT_HALIGN_128;
+    EXPECT_EQ(defaultHorizontalAlignmentValue, horizontalAlignment128Value);
+}
+
+XE3P_CORETEST_F(Xe3pCoreHwCmdTest, givenRenderSurfaceStateWhenProgrammingMocsThenMocsIndexIsSetProperly) {
+    auto renderSurfaceState = FamilyType::cmdInitRenderSurfaceState;
+    uint32_t mocs = 4u;
+    uint32_t expectedMocsIndex = (mocs >> 1);
+    renderSurfaceState.setMemoryObjectControlState(mocs);
+    EXPECT_EQ(expectedMocsIndex, renderSurfaceState.TheStructure.Common.IndexToMocsTables);
+}
+
+XE3P_CORETEST_F(Xe3pCoreHwCmdTest, givenStateBaseAddressWhenProgrammingMocsThenMocsIndexIsSetProperly) {
+    auto stateBaseAddress = FamilyType::cmdInitStateBaseAddress;
+    uint32_t mocs = 4u;
+    uint32_t expectedMocsIndex = (mocs >> 1);
+    stateBaseAddress.setGeneralStateMemoryObjectControlState(mocs);
+    EXPECT_EQ(expectedMocsIndex, stateBaseAddress.TheStructure.Common.GeneralStateMemoryObjectControlStateIndexToMOCSTables);
+
+    stateBaseAddress.setStatelessDataPortAccessMemoryObjectControlState(mocs);
+    EXPECT_EQ(expectedMocsIndex, stateBaseAddress.TheStructure.Common.StatelessDataPortAccessMemoryObjectControlStateIndexToMOCSTables);
+
+    stateBaseAddress.setSurfaceStateMemoryObjectControlState(mocs);
+    EXPECT_EQ(expectedMocsIndex, stateBaseAddress.TheStructure.Common.SurfaceStateMemoryObjectControlStateIndexToMOCSTables);
+
+    stateBaseAddress.setDynamicStateMemoryObjectControlState(mocs);
+    EXPECT_EQ(expectedMocsIndex, stateBaseAddress.TheStructure.Common.DynamicStateMemoryObjectControlStateIndexToMOCSTables);
+
+    stateBaseAddress.setInstructionMemoryObjectControlState(mocs);
+    EXPECT_EQ(expectedMocsIndex, stateBaseAddress.TheStructure.Common.InstructionMemoryObjectControlStateIndexToMOCSTables);
+
+    stateBaseAddress.setBindlessSurfaceStateMemoryObjectControlState(mocs);
+    EXPECT_EQ(expectedMocsIndex, stateBaseAddress.TheStructure.Common.BindlessSurfaceStateMemoryObjectControlStateIndexToMOCSTables);
+
+    stateBaseAddress.setBindlessSamplerStateMemoryObjectControlState(mocs);
+    EXPECT_EQ(expectedMocsIndex, stateBaseAddress.TheStructure.Common.BindlessSamplerStateMemoryObjectControlStateIndexToMOCSTables);
+}
+
+XE3P_CORETEST_F(Xe3pCoreHwCmdTest, givenPostSyncDataWhenProgrammingMocsThenMocsIndexIsSetProperly) {
+    auto postSyncData = FamilyType::cmdInitPostSyncData;
+    uint32_t mocs = 4u;
+    uint32_t expectedMocsIndex = (mocs >> 1);
+    postSyncData.setMocs(mocs);
+    EXPECT_EQ(expectedMocsIndex, postSyncData.TheStructure.Common.IndexToMocsTables);
+}
+
+XE3P_CORETEST_F(Xe3pCoreHwCmdTest, givenArbCheckWhenProgrammingPreParserDisableThenMaskBitIsSet) {
+    {
+        auto arbCheck = FamilyType::cmdInitArbCheck;
+        EXPECT_EQ(0u, arbCheck.TheStructure.Common.MaskBits);
+        arbCheck.setPreParserDisable(true);
+        EXPECT_EQ(1u, arbCheck.TheStructure.Common.MaskBits);
+    }
+    {
+        auto arbCheck = FamilyType::cmdInitArbCheck;
+        EXPECT_EQ(0u, arbCheck.TheStructure.Common.MaskBits);
+        arbCheck.setPreParserDisable(false);
+        EXPECT_EQ(1u, arbCheck.TheStructure.Common.MaskBits);
+    }
+}
+
+XE3P_CORETEST_F(Xe3pCoreHwCmdTest, givenArbCheckWhenProgrammingDisableMultiQSwitchingThenMaskBitIsSet) {
+    {
+        auto arbCheck = FamilyType::cmdInitArbCheck;
+        EXPECT_EQ(0u, arbCheck.TheStructure.Common.MaskBits);
+        arbCheck.setDisableMultiQSwitching(true);
+        EXPECT_EQ(2u, arbCheck.TheStructure.Common.MaskBits);
+    }
+    {
+        auto arbCheck = FamilyType::cmdInitArbCheck;
+        EXPECT_EQ(0u, arbCheck.TheStructure.Common.MaskBits);
+        arbCheck.setDisableMultiQSwitching(false);
+        EXPECT_EQ(2u, arbCheck.TheStructure.Common.MaskBits);
+    }
+}
+
+XE3P_CORETEST_F(Xe3pCoreHwCmdTest, givenXyColorBltkWhenSetFillColorThenProperValuesAreSet) {
+    auto xyColorBlt = FamilyType::cmdInitXyColorBlt;
+    uint32_t fillColor[4] = {0x1234, 0x5678, 0x9ABC, 0xDEF0};
+
+    xyColorBlt.setFillColor(fillColor);
+    EXPECT_EQ(0x1234u, xyColorBlt.TheStructure.Common.FillColor[0]);
+    EXPECT_EQ(0x5678u, xyColorBlt.TheStructure.Common.FillColor[1]);
+    EXPECT_EQ(0x9ABCu, xyColorBlt.TheStructure.Common.FillColor[2]);
+    EXPECT_EQ(0xDEF0u, xyColorBlt.TheStructure.Common.FillColor[3]);
+}
+
+XE3P_CORETEST_F(Xe3pCoreHwCmdTest, givenXyColorBltkWhenSettingDestinationMocsThenProperValuesAreSet) {
+    auto xyColorBlt = FamilyType::cmdInitXyColorBlt;
+    uint32_t mocs = 4u;
+    uint32_t expectedMocsIndex = (mocs >> 1);
+    xyColorBlt.setDestinationMOCS(mocs);
+    EXPECT_EQ(expectedMocsIndex, xyColorBlt.TheStructure.Common.DestinationMocs);
+}
+
+XE3P_CORETEST_F(Xe3pCoreHwCmdTest, givenXyBlockCopyBltkWhenSettingDestinationMocsThenProperValuesAreSet) {
+    auto xyBlockCopyBlt = FamilyType::XY_BLOCK_COPY_BLT::sInit();
+    uint32_t mocs = 4u;
+    uint32_t expectedMocsIndex = (mocs >> 1);
+    xyBlockCopyBlt.setDestinationMOCS(mocs);
+    EXPECT_EQ(expectedMocsIndex, xyBlockCopyBlt.TheStructure.Common.DestinationMocs);
+
+    xyBlockCopyBlt.setSourceMOCS(mocs);
+    EXPECT_EQ(expectedMocsIndex, xyBlockCopyBlt.TheStructure.Common.SourceMocs);
+}
+
+XE3P_CORETEST_F(Xe3pCoreHwCmdTest, givenMemCopyWhenSettingMocsThenProperValuesAreSet) {
+    auto memCopy = FamilyType::MEM_COPY::sInit();
+    uint32_t mocs = 4u;
+    uint32_t expectedMocsIndex = (mocs >> 1);
+    memCopy.setDestinationMOCS(mocs);
+    EXPECT_EQ(expectedMocsIndex, memCopy.TheStructure.Common.DestinationMocs);
+
+    memCopy.setSourceMOCS(mocs);
+    EXPECT_EQ(expectedMocsIndex, memCopy.TheStructure.Common.SourceMocs);
+}
+
+XE3P_CORETEST_F(Xe3pCoreHwCmdTest, givenStatePrefetchWhenSettingMocsThenProperValuesAreSet) {
+    auto statePrefetch = FamilyType::cmdInitStatePrefetch;
+    uint32_t mocs = 4u;
+    uint32_t expectedMocsIndex = (mocs >> 1);
+    statePrefetch.setMemoryObjectControlState(mocs);
+    EXPECT_EQ(expectedMocsIndex, statePrefetch.TheStructure.Common.IndexToMocsTables);
+}
+
+XE3P_CORETEST_F(Xe3pCoreHwCmdTest, givenMemSetWhenSettingDestinationMocsThenProperValuesAreSet) {
+    auto memSet = FamilyType::cmdInitMemSet;
+    uint32_t mocs = 4u;
+    uint32_t expectedMocsIndex = (mocs >> 1);
+    memSet.setDestinationMOCS(mocs);
+    EXPECT_EQ(expectedMocsIndex, memSet.TheStructure.Common.DestinationMocs);
+}
+
+XE3P_CORETEST_F(Xe3pCoreHwCmdTest, givenMemSetWhenSettingDestinationStartAddressThenProperValuesAreSet) {
+    auto memSet = FamilyType::cmdInitMemSet;
+    uint64_t address = 0x12345678ABCD;
+    memSet.setDestinationStartAddress(address);
+    EXPECT_EQ(address, memSet.getDestinationStartAddress());
+    EXPECT_EQ_VAL(address, memSet.TheStructure.Common.DestinationStartAddress);
+}

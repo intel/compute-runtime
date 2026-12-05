@@ -1,0 +1,192 @@
+/*
+ * Copyright (C) 2024-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#include "shared/source/helpers/populate_factory.h"
+#include "shared/source/xe2_hpg_core/hw_cmds.h"
+
+#include "metrics_library_api_1_0.h"
+
+using Family = NEO::Xe2HpgCoreFamily;
+
+#include "shared/source/debug_settings/debug_settings_manager.h"
+#include "shared/source/gmm_helper/client_context/gmm_client_context.h"
+#include "shared/source/gmm_helper/gmm_format.h"
+#include "shared/source/helpers/flat_batch_buffer_helper_hw.inl"
+#include "shared/source/helpers/flush_caches_bitmask.h"
+#include "shared/source/helpers/gfx_core_helper_base.inl"
+#include "shared/source/helpers/gfx_core_helper_dg2_and_later.inl"
+#include "shared/source/helpers/gfx_core_helper_pvc_and_later.inl"
+#include "shared/source/helpers/gfx_core_helper_tgllp_and_later.inl"
+#include "shared/source/helpers/gfx_core_helper_xe2_and_later.inl"
+#include "shared/source/helpers/gfx_core_helper_xehp_and_later.inl"
+#include "shared/source/helpers/simd_helper.h"
+
+namespace NEO {
+
+template <>
+aub_stream::MMIOList GfxCoreHelperHw<Family>::getExtraMmioList(const HardwareInfo &hwInfo, const GmmHelper &gmmHelper) const {
+    aub_stream::MMIOList mmioList;
+
+    if (compressedBuffersSupported(hwInfo) || compressedImagesSupported(hwInfo)) {
+        uint32_t format = gmmHelper.getClientContext()->getSurfaceStateCompressionFormat(GmmFormat::generic8bit);
+
+        if (debugManager.flags.ForceBufferCompressionFormat.get() != -1) {
+            format = static_cast<uint32_t>(debugManager.flags.ForceBufferCompressionFormat.get());
+        }
+
+        UNRECOVERABLE_IF(format > 0xF);
+
+        mmioList.push_back({0x4148, format}); // [0:3] compression format
+    }
+
+    return mmioList;
+}
+
+template <>
+size_t MemorySynchronizationCommands<Family>::getSizeForSingleAdditionalSynchronization(NEO::FenceType fenceType, const RootDeviceEnvironment &rootDeviceEnvironment) {
+    const auto &productHelper = rootDeviceEnvironment.getHelper<ProductHelper>();
+    auto &hwInfo = *rootDeviceEnvironment.getHardwareInfo();
+    const bool globalFenceRequired = (fenceType == FenceType::acquire)
+                                         ? productHelper.isAcquireGlobalFenceInDirectSubmissionRequired(hwInfo)
+                                         : productHelper.isReleaseGlobalFenceInCommandStreamRequired(hwInfo);
+    auto programGlobalFenceAsMiMemFenceCommandInCommandStream = globalFenceRequired ? AdditionalSynchronizationType::fence : AdditionalSynchronizationType::none;
+    if (debugManager.flags.ProgramGlobalFenceAsMiMemFenceCommandInCommandStream.get() != -1) {
+        programGlobalFenceAsMiMemFenceCommandInCommandStream = static_cast<AdditionalSynchronizationType>(debugManager.flags.ProgramGlobalFenceAsMiMemFenceCommandInCommandStream.get());
+    }
+
+    if (programGlobalFenceAsMiMemFenceCommandInCommandStream == AdditionalSynchronizationType::fence) {
+        return sizeof(Family::MI_MEM_FENCE);
+    } else if (programGlobalFenceAsMiMemFenceCommandInCommandStream == AdditionalSynchronizationType::semaphore) {
+        return EncodeSemaphore<Family>::getSizeMiSemaphoreWait();
+    }
+    return 0;
+}
+
+#include "shared/source/helpers/gfx_core_helper_from_xe2_hpg_to_xe3.inl"
+#include "shared/source/helpers/gfx_core_helper_from_xe_hpc_to_xe2_hpg.inl"
+
+template <>
+size_t MemorySynchronizationCommands<Family>::getSizeForAdditionalSynchronization(NEO::FenceType fenceType, const RootDeviceEnvironment &rootDeviceEnvironment) {
+    return (debugManager.flags.DisablePipeControlPrecedingPostSyncCommand.get() == 1 ? 2 : 1) * getSizeForSingleAdditionalSynchronization(fenceType, rootDeviceEnvironment);
+}
+
+template <>
+void MemorySynchronizationCommands<Family>::setBarrierWaFlags(void *barrierCmd) {
+    auto &pipeControl = *reinterpret_cast<typename Family::PIPE_CONTROL *>(barrierCmd);
+
+    pipeControl.setCommandStreamerStallEnable(true);
+    pipeControl.setDataportFlush(true);
+    pipeControl.setUnTypedDataPortCacheFlush(true);
+}
+
+template <>
+inline void MemorySynchronizationCommands<Family>::setPipeControlExtraProperties(Family::PIPE_CONTROL &pipeControl, PipeControlArgs &args) {
+    pipeControl.setDataportFlush(args.hdcPipelineFlush);
+    pipeControl.setUnTypedDataPortCacheFlush(args.unTypedDataPortCacheFlush);
+    pipeControl.setCompressionControlSurfaceCcsFlush(args.compressionControlSurfaceCcsFlush);
+    pipeControl.setWorkloadPartitionIdOffsetEnable(args.workloadPartitionOffset);
+    pipeControl.setAmfsFlushEnable(args.amfsFlushEnable);
+
+    auto flushCachesMask = debugManager.flags.FlushAllCaches.get();
+    if (flushCachesMask) {
+        if (flushCachesMask & FlushCachesBitmask::hdcPipeline) {
+            pipeControl.setDataportFlush(true);
+        }
+        if (flushCachesMask & FlushCachesBitmask::unTypedDataPortCache) {
+            pipeControl.setUnTypedDataPortCacheFlush(true);
+        }
+        if (flushCachesMask & FlushCachesBitmask::compressionControlSurfaceCcs) {
+            pipeControl.setCompressionControlSurfaceCcsFlush(true);
+        }
+    }
+    if (debugManager.flags.DoNotFlushCaches.get()) {
+        pipeControl.setDataportFlush(false);
+        pipeControl.setUnTypedDataPortCacheFlush(false);
+        pipeControl.setCompressionControlSurfaceCcsFlush(false);
+    }
+}
+
+template <>
+void GfxCoreHelperHw<Family>::setExtraAllocationData(AllocationData &allocationData, const AllocationProperties &properties, const RootDeviceEnvironment &rootDeviceEnvironment) const {
+    auto &hwInfo = *rootDeviceEnvironment.getHardwareInfo();
+
+    if (hwInfo.featureTable.flags.ftrLocalMemory) {
+        if (properties.allocationType == AllocationType::timestampPacketTagBuffer) {
+            allocationData.flags.useSystemMemory = false;
+        }
+
+        if (properties.allocationType == AllocationType::commandBuffer ||
+            properties.allocationType == AllocationType::ringBuffer) {
+            allocationData.flags.useSystemMemory = false;
+            allocationData.flags.requiresCpuAccess = true;
+        }
+
+        if (properties.allocationType == AllocationType::semaphoreBuffer) {
+            if (rootDeviceEnvironment.getProductHelper().isAcquireGlobalFenceInDirectSubmissionRequired(hwInfo)) {
+                allocationData.flags.useSystemMemory = false;
+            } else {
+                allocationData.flags.useSystemMemory = true;
+            }
+            allocationData.flags.requiresCpuAccess = true;
+        }
+    }
+}
+
+template <>
+size_t GfxCoreHelperHw<Family>::getTimestampPacketAllocatorAlignment() const {
+    return MemoryConstants::cacheLineSize;
+}
+
+template <>
+size_t GfxCoreHelperHw<Family>::getPreemptionAllocationAlignment() const {
+    using STATE_CONTEXT_DATA_BASE_ADDRESS = Family::STATE_CONTEXT_DATA_BASE_ADDRESS;
+    return STATE_CONTEXT_DATA_BASE_ADDRESS::CONTEXTDATABASEADDRESS::CONTEXTDATABASEADDRESS_ALIGN_SIZE;
+}
+
+template <>
+bool GfxCoreHelperHw<Family>::isMidThreadPreemptionAllocationOnDemandSupported() const {
+    return true;
+}
+
+template <>
+uint32_t GfxCoreHelperHw<Family>::calculateNumThreadsPerThreadGroup(uint32_t simd, uint32_t totalWorkItems, uint32_t grfCount, const RootDeviceEnvironment &rootDeviceEnvironment) const {
+    uint32_t numThreadsPerThreadGroup = getThreadsPerWG(simd, totalWorkItems);
+    if (debugManager.flags.RemoveRestrictionsOnNumberOfThreadsInGpgpuThreadGroup.get() == 1) {
+        return numThreadsPerThreadGroup;
+    }
+
+    uint32_t maxThreadsPerThreadGroup = 32u;
+    // driver limit maxWorkgroupSize to 1024 (NEO-11881) so for simt 32 the max threads per thread group is 32
+    if ((grfCount != GrfConfig::largeGrfNumber && (simd == 16u)) || isSimd1(simd)) {
+        maxThreadsPerThreadGroup = 64u;
+    }
+    numThreadsPerThreadGroup = std::min(numThreadsPerThreadGroup, maxThreadsPerThreadGroup);
+    DEBUG_BREAK_IF(numThreadsPerThreadGroup * simd > CommonConstants::maxWorkgroupSize);
+    return numThreadsPerThreadGroup;
+}
+
+template <>
+uint32_t GfxCoreHelperHw<Family>::adjustMaxWorkGroupSize(const uint32_t grfCount, const uint32_t simd, const uint32_t defaultMaxGroupSize, const RootDeviceEnvironment &rootDeviceEnvironment) const {
+    const uint32_t threadsPerThreadGroup = calculateNumThreadsPerThreadGroup(simd, defaultMaxGroupSize, grfCount, rootDeviceEnvironment);
+    return (threadsPerThreadGroup * simd);
+}
+
+template <>
+uint32_t GfxCoreHelperHw<Family>::getMetricsLibraryGenId() const {
+    return static_cast<uint32_t>(MetricsLibraryApi::ClientGen::Xe2HPG);
+}
+
+} // namespace NEO
+
+namespace NEO {
+#include "shared/source/helpers/gfx_core_helper_factory_init.inl"
+
+template class GfxCoreHelperHw<Family>;
+template class FlatBatchBufferHelperHw<Family>;
+template struct MemorySynchronizationCommands<Family>;
+template struct LriHelper<Family>;
+} // namespace NEO

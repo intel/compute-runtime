@@ -1,0 +1,14 @@
+components:
+  cal:
+    dest_dir: cal
+    version: 1065
+  ci_igsc:
+    dest_dir: ci_igsc
+    version: 180
+  ci_l0_loader:
+    dest_dir: level_zero
+    version: v1.37.0
+  ze_raytracing:
+    dest_dir: ze_raytracing
+    version: 192
+version: '1'

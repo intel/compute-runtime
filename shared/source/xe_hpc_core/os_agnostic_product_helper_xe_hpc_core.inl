@@ -1,0 +1,90 @@
+/*
+ * Copyright (C) 2022-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#include "shared/source/helpers/common_types.h"
+#include "shared/source/os_interface/product_helper_from_xe_hpg_to_xe3.inl"
+
+namespace NEO {
+
+template <>
+bool ProductHelperHw<gfxProduct>::isDirectSubmissionSupported() const {
+    return true;
+}
+
+template <>
+void ProductHelperHw<gfxProduct>::adjustSamplerState(void *sampler, const HardwareInfo &hwInfo) const {}
+
+template <>
+bool ProductHelperHw<gfxProduct>::isPrefetcherDisablingInDirectSubmissionRequired() const {
+    return false;
+}
+
+template <>
+bool ProductHelperHw<gfxProduct>::isLinearStoragePreferred(bool isImage1d, bool forceLinearStorage) const {
+    return true;
+}
+
+template <>
+bool ProductHelperHw<gfxProduct>::isDeviceToHostCopySignalingFenceRequired() const {
+    return true;
+}
+
+template <>
+bool ProductHelperHw<gfxProduct>::isDeviceUsmAllocationReuseSupported() const {
+    return false;
+}
+
+template <>
+bool ProductHelperHw<gfxProduct>::isHostUsmAllocationReuseSupported() const {
+    return false;
+}
+
+template <>
+bool ProductHelperHw<gfxProduct>::isHostUsmPoolAllocatorSupported() const {
+    return false;
+}
+
+template <>
+bool ProductHelperHw<gfxProduct>::isDeviceUsmPoolAllocatorSupported() const {
+    return false;
+}
+
+template <>
+uint64_t ProductHelperHw<gfxProduct>::getPatIndex(CacheRegion cacheRegion, CachePolicy cachePolicy) const {
+    /*
+    PAT Index  CLOS   MemType
+    SHARED
+    0          0      UC (00)
+    1          0      WC (01)
+    2          0      WT (10)
+    3          0      WB (11)
+    RESERVED 1
+    4          1      WT (10)
+    5          1      WB (11)
+    RESERVED 2
+    6          2      WT (10)
+    7          2      WB (11)
+    */
+
+    if ((debugManager.flags.ForceAllResourcesUncached.get() == true)) {
+        cacheRegion = CacheRegion::defaultRegion;
+        cachePolicy = CachePolicy::uncached;
+    }
+
+    UNRECOVERABLE_IF((cacheRegion > CacheRegion::defaultRegion) && (cachePolicy < CachePolicy::writeThrough));
+    return (static_cast<uint32_t>(cachePolicy) + (static_cast<uint16_t>(cacheRegion) * 2));
+}
+
+template <>
+uint32_t ProductHelperHw<gfxProduct>::getInternalHeapsPreallocated() const {
+    if (debugManager.flags.SetAmountOfInternalHeapsToPreallocate.get() != -1) {
+        return debugManager.flags.SetAmountOfInternalHeapsToPreallocate.get();
+    }
+    return 1u;
+}
+
+} // namespace NEO

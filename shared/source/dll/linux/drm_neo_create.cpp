@@ -1,0 +1,87 @@
+/*
+ * Copyright (C) 2018-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#include "shared/source/debug_settings/debug_settings_manager.h"
+#include "shared/source/execution_environment/execution_environment.h"
+#include "shared/source/execution_environment/root_device_environment.h"
+#include "shared/source/gmm_helper/gmm_helper.h"
+#include "shared/source/helpers/compiler_product_helper.h"
+#include "shared/source/helpers/hw_info.h"
+#include "shared/source/os_interface/device_factory.h"
+#include "shared/source/os_interface/linux/drm_memory_manager.h"
+#include "shared/source/os_interface/linux/drm_neo.h"
+#include "shared/source/unified_memory/usm_memory_support.h"
+
+#include <array>
+#include <cstdio>
+#include <cstring>
+#include <memory>
+
+namespace NEO {
+Drm *Drm::create(std::unique_ptr<HwDeviceIdDrm> &&hwDeviceId, RootDeviceEnvironment &rootDeviceEnvironment) {
+    auto drm = std::make_unique<Drm>(std::move(hwDeviceId), rootDeviceEnvironment);
+
+    if (!drm->queryDeviceIdAndRevision()) {
+        return nullptr;
+    }
+
+    const auto usDeviceID = rootDeviceEnvironment.getHardwareInfo()->platform.usDeviceID;
+
+    if (!DeviceFactory::isAllowedDeviceId(usDeviceID, debugManager.flags.FilterDeviceId.get())) {
+        return nullptr;
+    }
+
+    if (drm->setupHardwareInfo(usDeviceID, true)) {
+        return nullptr;
+    }
+
+    drm->setupDrmFabric();
+
+    if (drm->enableTurboBoost()) {
+        PRINT_STRING(debugManager.flags.PrintDebugMessages.get(), stderr, "%s", "WARNING: Failed to request OCL Turbo Boost\n");
+    }
+
+    drm->checkContextDebugSupport();
+
+    drm->queryPageFaultSupport();
+    auto &compilerProductHelper = rootDeviceEnvironment.getHelper<CompilerProductHelper>();
+    auto &hwInfo = *rootDeviceEnvironment.getHardwareInfo();
+    if (rootDeviceEnvironment.executionEnvironment.isDebuggingEnabled() && !compilerProductHelper.isHeaplessModeEnabled(hwInfo)) {
+        if (drm->getRootDeviceEnvironment().executionEnvironment.getDebuggingMode() == DebuggingMode::offline) {
+            drm->setPerContextVMRequired(false);
+        } else {
+            if (drm->isVmBindAvailable()) {
+                drm->setPerContextVMRequired(true);
+            } else {
+                PRINT_STRING(debugManager.flags.PrintDebugMessages.get(), stderr, "%s", "WARNING: Debugging not supported\n");
+            }
+        }
+    }
+
+    drm->isSetPairAvailable();
+    drm->isChunkingAvailable();
+
+    drm->configureScratchPagePolicy();
+    drm->configureGpuFaultCheckThreshold();
+    drm->checkNoVmOvercommitFlag();
+
+    drm->queryAdapterBDF();
+
+    return drm.release();
+}
+
+void Drm::overrideBindSupport(bool &useVmBind) {
+    if (debugManager.flags.UseVmBind.get() != -1) {
+        useVmBind = debugManager.flags.UseVmBind.get();
+    }
+}
+
+bool DrmMemoryManager::isGemCloseWorkerSupported() {
+    return true;
+}
+
+} // namespace NEO

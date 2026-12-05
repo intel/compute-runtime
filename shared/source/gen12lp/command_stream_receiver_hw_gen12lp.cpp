@@ -1,0 +1,301 @@
+/*
+ * Copyright (C) 2019-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#include "shared/source/gen12lp/hw_cmds.h"
+#include "shared/source/gen12lp/hw_cmds_base.h"
+#include "shared/source/gmm_helper/resource_info.h"
+#include "shared/source/helpers/surface_format_info.h"
+
+using Family = NEO::Gen12LpFamily;
+
+#include "shared/source/command_stream/command_stream_receiver_hw_base.inl"
+#include "shared/source/command_stream/command_stream_receiver_hw_cmd_init_common.inl"
+#include "shared/source/command_stream/command_stream_receiver_hw_from_gen12lp_to_xe_hpg.inl"
+#include "shared/source/command_stream/command_stream_receiver_hw_heap_addressing.inl"
+#include "shared/source/command_stream/device_command_stream.h"
+#include "shared/source/gmm_helper/gmm.h"
+#include "shared/source/helpers/address_patch.h"
+#include "shared/source/helpers/blit_commands_helper_base.inl"
+#include "shared/source/helpers/blit_commands_helper_from_gen12lp_to_xe3p.inl"
+#include "shared/source/helpers/populate_factory.h"
+
+namespace NEO {
+static auto gfxCore = IGFX_GEN12LP_CORE;
+
+template <typename GfxFamily>
+bool CommandStreamReceiverHw<GfxFamily>::are4GbHeapsAvailable() const { return true; }
+
+template <>
+size_t CommandStreamReceiverHw<Gen12LpFamily>::getRequiredStateBaseAddressSize(const Device &device) const {
+    size_t size = 0;
+    const auto &productHelper = getProductHelper();
+    if (productHelper.is3DPipelineSelectWARequired()) {
+        size += (2 * PreambleHelper<Gen12LpFamily>::getCmdSizeForPipelineSelect(peekRootDeviceEnvironment()));
+    }
+    size += sizeof(typename Gen12LpFamily::STATE_BASE_ADDRESS) + sizeof(PIPE_CONTROL);
+    return size;
+}
+
+template <typename GfxFamily>
+void CommandStreamReceiverHw<GfxFamily>::programPipelineSelect(LinearStream &commandStream, PipelineSelectArgs &pipelineSelectArgs) {
+    if (csrSizeRequestFlags.systolicPipelineSelectMode || !isPreambleSent) {
+        if (!isPipelineSelectAlreadyProgrammed()) {
+            PreambleHelper<GfxFamily>::programPipelineSelect(&commandStream, pipelineSelectArgs, peekRootDeviceEnvironment());
+        }
+        this->lastSystolicPipelineSelectMode = pipelineSelectArgs.systolicPipelineSelectMode;
+        this->streamProperties.pipelineSelect.setPropertiesAll(true, this->lastSystolicPipelineSelectMode);
+        this->streamProperties.pipelineSelect.clearIsDirty();
+    }
+}
+
+template <typename GfxFamily>
+void CommandStreamReceiverHw<GfxFamily>::createScratchSpaceController() {
+    scratchSpaceController = std::make_unique<ScratchSpaceControllerBase>(rootDeviceIndex, executionEnvironment, *internalAllocationStorage.get());
+}
+
+template <typename GfxFamily>
+bool CommandStreamReceiverHw<GfxFamily>::isMultiOsContextCapable() const {
+    return false;
+}
+
+template <typename GfxFamily>
+inline void CommandStreamReceiverHw<GfxFamily>::addPipeControlBeforeStateSip(LinearStream &commandStream, Device &device) {}
+
+template <typename GfxFamily>
+bool CommandStreamReceiverHw<GfxFamily>::checkPlatformSupportsNewResourceImplicitFlush() const {
+    return false;
+}
+
+template <typename GfxFamily>
+bool CommandStreamReceiverHw<GfxFamily>::checkPlatformSupportsGpuIdleImplicitFlush() const {
+    return false;
+}
+
+template <typename GfxFamily>
+size_t CommandStreamReceiverHw<GfxFamily>::getCmdSizeForPerDssBackedBuffer(const HardwareInfo &hwInfo) {
+    return 0;
+}
+
+template <typename GfxFamily>
+void CommandStreamReceiverHw<GfxFamily>::dispatchRayTracingStateCommand(LinearStream &cmdStream, Device &device) {
+}
+
+template <typename GfxFamily>
+void CommandStreamReceiverHw<GfxFamily>::collectStateBaseAddresIohPatchInfo(uint64_t commandBufferAddress, uint64_t commandOffset, const LinearStream &ioh) {
+    PatchInfoData indirectObjectPatchInfo = {ioh.getGraphicsAllocation()->getGpuAddress(), 0u, PatchInfoAllocationType::indirectObjectHeap, commandBufferAddress,
+                                             commandOffset + StateBaseAddressHelper<GfxFamily>::indirectObjectBaseAddressByteOffset, PatchInfoAllocationType::defaultType};
+    flatBatchBufferHelper->setPatchInfoData(indirectObjectPatchInfo);
+}
+
+template <typename GfxFamily>
+size_t CommandStreamReceiverHw<GfxFamily>::getCmdSizeForActivePartitionConfig() const {
+    return 0;
+}
+
+template <typename GfxFamily>
+inline void CommandStreamReceiverHw<GfxFamily>::programActivePartitionConfig(LinearStream &csr) {
+}
+
+template <typename GfxFamily>
+inline size_t CommandStreamReceiverHw<GfxFamily>::getCmdSizeForStallingNoPostSyncCommands() const {
+    return sizeof(typename GfxFamily::PIPE_CONTROL);
+}
+
+template <typename GfxFamily>
+inline size_t CommandStreamReceiverHw<GfxFamily>::getCmdSizeForStallingPostSyncCommands() const {
+    return MemorySynchronizationCommands<GfxFamily>::getSizeForBarrierWithPostSyncOperation(peekRootDeviceEnvironment(), NEO::PostSyncMode::immediateData);
+}
+
+template <typename GfxFamily>
+inline void CommandStreamReceiverHw<GfxFamily>::programStallingNoPostSyncCommandsForBarrier(LinearStream &cmdStream) {
+    PipeControlArgs args;
+    MemorySynchronizationCommands<GfxFamily>::addSingleBarrier(cmdStream, args);
+}
+
+template <typename GfxFamily>
+inline void CommandStreamReceiverHw<GfxFamily>::programStallingPostSyncCommandsForBarrier(LinearStream &cmdStream, TagNodeBase &tagNode, bool dcFlushRequired) {
+    auto barrierTimestampPacketGpuAddress = TimestampPacketHelper::getContextEndGpuAddress(tagNode);
+    PipeControlArgs args;
+    args.dcFlushEnable = this->dcFlushSupport && dcFlushRequired;
+    MemorySynchronizationCommands<GfxFamily>::addBarrierWithPostSyncOperation(
+        cmdStream,
+        PostSyncMode::immediateData,
+        barrierTimestampPacketGpuAddress,
+        0,
+        peekRootDeviceEnvironment(),
+        args);
+}
+
+template <typename GfxFamily>
+inline void CommandStreamReceiverHw<GfxFamily>::configurePostSyncWriteOffset() {
+}
+
+template <typename GfxFamily>
+uint64_t BlitCommandsHelper<GfxFamily>::getMaxBlitWidthOverride(const RootDeviceEnvironment &rootDeviceEnvironment) {
+    return 0;
+}
+
+template <typename GfxFamily>
+uint64_t BlitCommandsHelper<GfxFamily>::getMaxBlitHeightOverride(const RootDeviceEnvironment &rootDeviceEnvironment, bool isSystemMemoryPoolUsed) {
+    return 0;
+}
+
+template <typename GfxFamily>
+void BlitCommandsHelper<GfxFamily>::appendBlitCommandsBlockCopy(const BlitProperties &blitProperties, typename GfxFamily::XY_BLOCK_COPY_BLT &blitCmd, const RootDeviceEnvironment &rootDeviceEnvironment) {
+    appendExtraMemoryProperties(blitCmd, rootDeviceEnvironment);
+}
+
+template <typename GfxFamily>
+void BlitCommandsHelper<GfxFamily>::appendSurfaceType(const BlitProperties &blitProperties, typename GfxFamily::XY_BLOCK_COPY_BLT &blitCmd) {
+}
+template <typename GfxFamily>
+void BlitCommandsHelper<GfxFamily>::appendTilingEnable(typename GfxFamily::XY_COLOR_BLT &blitCmd) {
+    using XY_COLOR_BLT = typename GfxFamily::XY_COLOR_BLT;
+    blitCmd.setDestTilingEnable(XY_COLOR_BLT::DEST_TILING_ENABLE::DEST_TILING_ENABLE_TILING_ENABLED);
+}
+
+template <typename GfxFamily>
+void BlitCommandsHelper<GfxFamily>::appendTilingType(ImageTilingMode srcTilingType, ImageTilingMode dstTilingType, typename GfxFamily::XY_BLOCK_COPY_BLT &blitCmd) {
+}
+
+template <typename GfxFamily>
+void BlitCommandsHelper<GfxFamily>::getBlitAllocationProperties(const GraphicsAllocation &allocation, uint32_t &pitch, uint32_t &qPitch,
+                                                                ImageTilingMode &tileType, uint32_t &mipTailLod, uint32_t &compressionDetails, ImagePlane plane) {
+}
+
+template <typename GfxFamily>
+void BlitCommandsHelper<GfxFamily>::programGlobalSequencerFlush(LinearStream &commandStream, bool useSemaphore64bCmd) {
+}
+
+template <typename GfxFamily>
+size_t BlitCommandsHelper<GfxFamily>::getSizeForGlobalSequencerFlush() {
+    return 0u;
+}
+
+template <typename GfxFamily>
+void BlitCommandsHelper<GfxFamily>::printImageBlitBlockCopyCommand(const typename GfxFamily::XY_BLOCK_COPY_BLT &blitCmd, const uint32_t sliceIndex) {}
+
+template <typename GfxFamily>
+void BlitCommandsHelper<GfxFamily>::dispatchDummyBlit(void *&cmdBuffer, EncodeDummyBlitWaArgs &waArgs) {}
+
+template <typename GfxFamily>
+bool BlitCommandsHelper<GfxFamily>::isDummyBlitWaNeeded(const EncodeDummyBlitWaArgs &waArgs) {
+    return false;
+}
+
+template <typename GfxFamily>
+size_t BlitCommandsHelper<GfxFamily>::getDummyBlitSize(const EncodeDummyBlitWaArgs &waArgs) {
+    return 0u;
+}
+
+template <>
+void populateFactoryTable<CommandStreamReceiverHw<Family>>() {
+    extern CommandStreamReceiverCreateFunc commandStreamReceiverFactory[2 * NEO::maxCoreEnumValue];
+    commandStreamReceiverFactory[gfxCore] = DeviceCommandStreamReceiver<Family>::create;
+}
+
+template <>
+template <>
+void BlitCommandsHelper<Family>::appendColorDepth(const BlitProperties &blitProperties, typename Family::XY_BLOCK_COPY_BLT &blitCmd) {
+    using XY_BLOCK_COPY_BLT = typename Family::XY_BLOCK_COPY_BLT;
+    switch (blitProperties.bytesPerPixel) {
+    default:
+        UNRECOVERABLE_IF(true);
+        break;
+    case 1:
+        blitCmd.setColorDepth(XY_BLOCK_COPY_BLT::COLOR_DEPTH::COLOR_DEPTH_8_BIT_COLOR);
+        break;
+    case 2:
+        blitCmd.setColorDepth(XY_BLOCK_COPY_BLT::COLOR_DEPTH::COLOR_DEPTH_16_BIT_COLOR);
+        break;
+    case 4:
+        blitCmd.setColorDepth(XY_BLOCK_COPY_BLT::COLOR_DEPTH::COLOR_DEPTH_32_BIT_COLOR);
+        break;
+    case 8:
+        blitCmd.setColorDepth(XY_BLOCK_COPY_BLT::COLOR_DEPTH::COLOR_DEPTH_64_BIT_COLOR);
+        break;
+    case 16:
+        blitCmd.setColorDepth(XY_BLOCK_COPY_BLT::COLOR_DEPTH::COLOR_DEPTH_128_BIT_COLOR);
+        break;
+    }
+}
+
+template <>
+void BlitCommandsHelper<Family>::getBlitAllocationProperties(const GraphicsAllocation &allocation, uint32_t &pitch, uint32_t &qPitch,
+                                                             ImageTilingMode &tileType, uint32_t &mipTailLod, uint32_t &compressionDetails, ImagePlane plane) {
+    if (allocation.getDefaultGmm()) {
+        auto gmmResourceInfo = allocation.getDefaultGmm()->gmmResourceInfo.get();
+        if (gmmResourceInfo->getTilingMode() != ImageTilingMode::notTiled) {
+            qPitch = gmmResourceInfo->getQPitch() ? static_cast<uint32_t>(gmmResourceInfo->getQPitch()) : qPitch;
+            pitch = gmmResourceInfo->getRenderPitch() ? static_cast<uint32_t>(gmmResourceInfo->getRenderPitch()) : pitch;
+        }
+    }
+}
+
+template <>
+void BlitCommandsHelper<Family>::appendSliceOffsets(const BlitProperties &blitProperties, typename Family::XY_BLOCK_COPY_BLT &blitCmd, uint32_t sliceIndex, const RootDeviceEnvironment &rootDeviceEnvironment, uint32_t srcSlicePitch, uint32_t dstSlicePitch) {
+    auto srcAddress = blitProperties.srcGpuAddress;
+    auto dstAddress = blitProperties.dstGpuAddress;
+
+    blitCmd.setSourceBaseAddress(ptrOffset(srcAddress, srcSlicePitch * (sliceIndex + blitProperties.srcOffset.z)));
+    blitCmd.setDestinationBaseAddress(ptrOffset(dstAddress, dstSlicePitch * (sliceIndex + blitProperties.dstOffset.z)));
+}
+
+template <>
+void BlitCommandsHelper<Family>::appendBlitCommandsForImages(const BlitProperties &blitProperties, typename Family::XY_BLOCK_COPY_BLT &blitCmd, uint32_t &srcSlicePitch, uint32_t &dstSlicePitch) {
+    auto tileType = ImageTilingMode::notTiled;
+    auto srcAllocation = blitProperties.srcAllocation;
+    auto dstAllocation = blitProperties.dstAllocation;
+    auto srcQPitch = static_cast<uint32_t>(blitProperties.srcSize.y);
+    auto dstQPitch = static_cast<uint32_t>(blitProperties.dstSize.y);
+    auto srcRowPitch = static_cast<uint32_t>(blitProperties.srcRowPitch);
+    auto dstRowPitch = static_cast<uint32_t>(blitProperties.dstRowPitch);
+    uint32_t mipTailLod = 0;
+    auto compressionDetails = 0u;
+    if (srcAllocation) {
+        getBlitAllocationProperties(*srcAllocation, srcRowPitch, srcQPitch, tileType, mipTailLod, compressionDetails, blitProperties.srcPlane);
+    }
+    if (dstAllocation) {
+        getBlitAllocationProperties(*dstAllocation, dstRowPitch, dstQPitch, tileType, mipTailLod, compressionDetails, blitProperties.dstPlane);
+    }
+    blitCmd.setSourcePitch(srcRowPitch);
+    blitCmd.setDestinationPitch(dstRowPitch);
+
+    srcSlicePitch = std::max(srcSlicePitch, srcRowPitch * srcQPitch);
+    dstSlicePitch = std::max(dstSlicePitch, dstRowPitch * dstQPitch);
+}
+
+#include "shared/source/helpers/blit_commands_helper_from_gen12lp_to_xe_hpg.inl"
+
+template <>
+void BlitCommandsHelper<Family>::appendBlitMemoryOptionsForFillBuffer(NEO::GraphicsAllocation *dstAlloc, typename Family::XY_COLOR_BLT &blitCmd, const RootDeviceEnvironment &rootDeviceEnvironment) {
+}
+template <>
+void BlitCommandsHelper<Family>::appendTilingEnable(typename Family::XY_COLOR_BLT &blitCmd) {}
+
+template <>
+bool BlitCommandsHelper<Family>::preBlitCommandWARequired() {
+    return true;
+}
+
+template class CommandStreamReceiverHw<Family>;
+template struct BlitCommandsHelper<Family>;
+
+template void BlitCommandsHelper<Family>::applyAdditionalBlitProperties<typename Family::XY_BLOCK_COPY_BLT>(const BlitProperties &blitProperties, typename Family::XY_BLOCK_COPY_BLT &blitCmd, const RootDeviceEnvironment &rootDeviceEnvironment, bool isLast, bool isFirst);
+
+const Family::GPGPU_WALKER Family::cmdInitGpgpuWalker = Family::GPGPU_WALKER::sInit();
+const Family::INTERFACE_DESCRIPTOR_DATA Family::cmdInitInterfaceDescriptorData = Family::INTERFACE_DESCRIPTOR_DATA::sInit();
+const Family::MEDIA_INTERFACE_DESCRIPTOR_LOAD Family::cmdInitMediaInterfaceDescriptorLoad = Family::MEDIA_INTERFACE_DESCRIPTOR_LOAD::sInit();
+const Family::MEDIA_STATE_FLUSH Family::cmdInitMediaStateFlush = Family::MEDIA_STATE_FLUSH::sInit();
+const Family::MEDIA_VFE_STATE Family::cmdInitMediaVfeState = Family::MEDIA_VFE_STATE::sInit();
+const Family::STATE_BASE_ADDRESS Family::cmdInitStateBaseAddress = Family::STATE_BASE_ADDRESS::sInit();
+const Family::SAMPLER_STATE Family::cmdInitSamplerState = Family::SAMPLER_STATE::sInit();
+const Family::GPGPU_CSR_BASE_ADDRESS Family::cmdInitGpgpuCsrBaseAddress = Family::GPGPU_CSR_BASE_ADDRESS::sInit();
+const Family::BINDING_TABLE_STATE Family::cmdInitBindingTableState = Family::BINDING_TABLE_STATE::sInit();
+const Family::L3_CONTROL Family::cmdInitL3ControlWithoutPostSync = Family::L3_CONTROL::sInit();
+const Family::L3_CONTROL Family::cmdInitL3ControlWithPostSync = Family::L3_CONTROL::sInit();
+} // namespace NEO

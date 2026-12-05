@@ -1,0 +1,534 @@
+/*
+ * Copyright (C) 2018-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#pragma once
+#include "shared/source/built_ins/sip_kernel_type.h"
+#include "shared/source/helpers/constants.h"
+#include "shared/source/helpers/debug_helpers.h"
+#include "shared/source/helpers/device_hierarchy_mode.h"
+#include "shared/source/helpers/engine_group_types.h"
+#include "shared/source/helpers/engine_node_helper.h"
+#include "shared/source/utilities/mockable_virtual_defaults.h"
+#include "shared/source/utilities/stackvec.h"
+
+#include "aubstream/aubstream.h"
+#include "neo_igfxfmid.h"
+
+#include <array>
+#include <cstdint>
+#include <memory>
+#include <optional>
+
+struct RTDispatchGlobals;
+enum class InternalMemoryType : uint32_t;
+
+namespace NEO {
+
+enum class FenceType : uint32_t;
+enum class AuxTranslationMode;
+enum class CommandStreamReceiverType;
+struct FeatureTable;
+enum class DebuggingMode : uint32_t;
+enum class PostSyncMode : uint32_t;
+enum class CachePolicy : uint32_t;
+enum class CacheRegion : uint16_t;
+enum class HwQueuePriority : uint32_t;
+enum class QueuePriorityLevel : int32_t;
+class GmmHelper;
+class GraphicsAllocation;
+class TagAllocatorBase;
+class LinearStream;
+class Gmm;
+class MemoryManager;
+struct AllocationData;
+struct AllocationProperties;
+struct EncodeSurfaceStateArgs;
+struct RootDeviceEnvironment;
+struct PipeControlArgs;
+struct ImageInfo;
+struct SurfaceOffsets;
+struct ImageSurfaceStateInputs;
+struct KernelDescriptor;
+class ProductHelper;
+class ReleaseHelper;
+class GfxCoreHelper;
+
+using EngineInstancesContainer = StackVec<EngineTypeUsage, 32>;
+using GfxCoreHelperCreateFunctionType = std::unique_ptr<GfxCoreHelper> (*)();
+
+class GfxCoreHelper {
+  public:
+    static std::unique_ptr<GfxCoreHelper> create(const GFXCORE_FAMILY gfxCoreFamily);
+    virtual size_t getPaddingForISAAllocation() const = 0;
+    virtual size_t getKernelIsaPointerAlignment() const = 0;
+    virtual uint32_t getComputeUnitsUsedForScratch(const RootDeviceEnvironment &rootDeviceEnvironment) const = 0;
+    virtual uint32_t getPitchAlignmentForImage(const RootDeviceEnvironment &rootDeviceEnvironment) const = 0;
+    static SipKernelType getSipKernelType(bool debuggingActive);
+    virtual bool isLocalMemoryEnabled(const HardwareInfo &hwInfo) const = 0;
+    virtual bool is1MbAlignmentSupported(const HardwareInfo &hwInfo, bool isCompressionEnabled) const = 0;
+    virtual bool isFenceAllocationRequired(const HardwareInfo &hwInfo, const ProductHelper &productHelper) const = 0;
+    virtual bool isBufferSizeSuitableForCompression(const size_t size) const = 0;
+    virtual bool checkResourceCompatibility(GraphicsAllocation &graphicsAllocation) const = 0;
+    static bool compressedBuffersSupported(const HardwareInfo &hwInfo);
+    static bool compressedImagesSupported(const HardwareInfo &hwInfo);
+    static bool cacheFlushAfterWalkerSupported(const HardwareInfo &hwInfo);
+    static uint32_t getHighestEnabledSlice(const HardwareInfo &hwInfo);
+    static uint32_t getHighestEnabledDualSubSlice(const HardwareInfo &hwInfo);
+    static uint32_t getHighestEnabledSubSliceOnAnySlice(const HardwareInfo &hwInfo);
+    virtual bool timestampPacketWriteSupported() const = 0;
+    virtual bool isUpdateTaskCountFromWaitSupported() const = 0;
+    virtual bool makeResidentBeforeLockNeeded(bool precondition) const = 0;
+    virtual size_t getRenderSurfaceStateSize(const RootDeviceEnvironment &rootDeviceEnvironment) const = 0;
+    virtual bool isReducedSurfaceStateInUse(const RootDeviceEnvironment &rootDeviceEnvironment) const = 0;
+    virtual size_t getScratchSurfaceStateSize(const RootDeviceEnvironment &rootDeviceEnvironment) const = 0;
+    virtual void setRenderSurfaceStateForScratchResource(const RootDeviceEnvironment &rootDeviceEnvironment,
+                                                         void *surfaceStateBuffer,
+                                                         size_t bufferSize,
+                                                         uint64_t gpuVa,
+                                                         size_t offset,
+                                                         uint32_t pitch,
+                                                         GraphicsAllocation *gfxAlloc,
+                                                         bool isReadOnly,
+                                                         uint32_t surfaceType,
+                                                         bool forceNonAuxMode,
+                                                         bool useL1Cache) const = 0;
+    virtual const EngineInstancesContainer getGpgpuEngineInstances(const RootDeviceEnvironment &rootDeviceEnvironment) const = 0;
+    virtual uint32_t getInternalCopyEngineIndex(const HardwareInfo &hwInfo) const = 0;
+    virtual EngineGroupType getEngineGroupType(aub_stream::EngineType engineType, EngineUsage engineUsage, const HardwareInfo &hwInfo) const = 0;
+    virtual const StackVec<size_t, 3> getDeviceSubGroupSizes() const = 0;
+    bool getEnableLocalMemory(const HardwareInfo &hwInfo) const;
+    static uint32_t getMaxThreadsForVfe(const HardwareInfo &hwInfo);
+    virtual uint32_t getMetricsLibraryGenId() const = 0;
+    virtual uint32_t getMocsIndex(const GmmHelper &gmmHelper, bool l3enabled, bool l1enabled) const = 0;
+    virtual uint32_t calculateAvailableThreadCount(const HardwareInfo &hwInfo, uint32_t grfCount, const RootDeviceEnvironment &rootDeviceEnvironment) const = 0;
+    virtual uint32_t calculateMaxWorkGroupSize(const KernelDescriptor &kernelDescriptor, uint32_t defaultMaxGroupSize, const RootDeviceEnvironment &rootDeviceEnvironment) const = 0;
+    virtual uint32_t alignSlmSizePerThreadGroup(uint32_t slmSize, const ReleaseHelper &releaseHelper) const = 0;
+
+    virtual bool isWaDisableRccRhwoOptimizationRequired() const = 0;
+    virtual bool isOffsetToSkipSetFFIDGPWARequired(const HardwareInfo &hwInfo, const ProductHelper &productHelper) const = 0;
+    virtual bool isFusedEuDispatchEnabled(const HardwareInfo &hwInfo, bool disableEUFusionForKernel) const = 0;
+    static uint64_t getGpuTimeStampInNS(uint64_t timeStamp, double resolution);
+    virtual uint32_t getBindlessSurfaceExtendedMessageDescriptorValue(uint32_t surfStateOffset) const = 0;
+    virtual void setExtraAllocationData(AllocationData &allocationData, const AllocationProperties &properties, const RootDeviceEnvironment &rootDeviceEnvironment) const = 0;
+    virtual bool isBankOverrideRequired(const HardwareInfo &hwInfo, const ProductHelper &productHelper) const = 0;
+    virtual uint32_t getGlobalTimeStampBits() const = 0;
+    virtual bool useOnlyGlobalTimestamps() const = 0;
+    bool useSystemMemoryPlacementForISA(const HardwareInfo &hwInfo) const;
+    virtual bool isCooperativeDispatchSupported(const EngineGroupType engineGroupType, const RootDeviceEnvironment &rootDeviceEnvironment) const = 0;
+    virtual uint32_t adjustMaxWorkGroupCount(uint32_t maxWorkGroupCount, const EngineGroupType engineGroupType,
+                                             const RootDeviceEnvironment &rootDeviceEnvironment) const = 0;
+    virtual uint32_t adjustMaxWorkGroupSize(const uint32_t grfCount, const uint32_t simd, const uint32_t defaultMaxGroupSize, const RootDeviceEnvironment &rootDeviceEnvironment) const = 0;
+    virtual bool isCpuImageTransferPreferred(const HardwareInfo &hwInfo) const = 0;
+    virtual aub_stream::MMIOList getExtraMmioList(const HardwareInfo &hwInfo, const GmmHelper &gmmHelper) const = 0;
+    virtual bool isSubDeviceEngineSupported(const RootDeviceEnvironment &rootDeviceEnvironment, const DeviceBitfield &deviceBitfield, aub_stream::EngineType engineType) const = 0;
+    virtual size_t getPreemptionAllocationAlignment() const = 0;
+    virtual bool isMidThreadPreemptionAllocationOnDemandSupported() const = 0;
+    virtual std::unique_ptr<TagAllocatorBase> createTimestampPacketAllocator(const RootDeviceIndicesContainer &rootDeviceIndices, MemoryManager *memoryManager,
+                                                                             uint32_t initialTagCount, CommandStreamReceiverType csrType,
+                                                                             DeviceBitfield deviceBitfield) const = 0;
+    virtual size_t getTimestampPacketAllocatorAlignment() const = 0;
+    virtual size_t getSingleTimestampPacketSize() const = 0;
+    virtual void applyAdditionalCompressionSettings(Gmm &gmm, bool isNotCompressed) const = 0;
+    virtual void applyRenderCompressionFlag(Gmm &gmm, uint32_t isCompressed) const = 0;
+    virtual bool isEngineTypeRemappingToHwSpecificRequired() const = 0;
+
+    static uint32_t getSubDevicesCount(const HardwareInfo *pHwInfo);
+
+    virtual size_t getSamplerStateSize() const = 0;
+    virtual uint32_t getSamplerBorderColorStateSize() const = 0;
+    virtual bool preferInternalBcsEngine() const = 0;
+    virtual bool isScratchSpaceSurfaceStateAccessible() const = 0;
+    virtual uint32_t getMaxScratchSize(const NEO::ProductHelper &productHelper) const = 0;
+    virtual uint64_t getRenderSurfaceStateBaseAddress(void *renderSurfaceState, const RootDeviceEnvironment &rootDeviceEnvironment) const = 0;
+    virtual uint32_t getRenderSurfaceStatePitch(void *renderSurfaceState, const RootDeviceEnvironment &rootDeviceEnvironment) const = 0;
+    virtual void encodeBufferSurfaceState(EncodeSurfaceStateArgs &args) const = 0;
+    virtual void encodeImageSurfaceState(void *outMemory, const ImageSurfaceStateInputs &inputs) const = 0;
+    virtual void applyImageSurfaceStateMipAndMediaBlock(void *outMemory,
+                                                        const ImageInfo &imageInfo,
+                                                        const Gmm &gmm,
+                                                        uint32_t mipLevel,
+                                                        bool isMediaBlockImage,
+                                                        const RootDeviceEnvironment &rootDeviceEnvironment) const = 0;
+    virtual bool platformSupportsImplicitScaling(const NEO::RootDeviceEnvironment &rootDeviceEnvironment) const = 0;
+    virtual size_t getBatchBufferEndSize() const = 0;
+    virtual const void *getBatchBufferEndReference() const = 0;
+    virtual size_t getBatchBufferStartSize() const = 0;
+    virtual void encodeBatchBufferStart(void *cmdBuffer, uint64_t address, bool secondLevel, bool indirect, bool predicate) const = 0;
+    virtual uint32_t getMinimalScratchSpaceSize() const = 0;
+    virtual bool copyThroughLockedPtrEnabled(const HardwareInfo &hwInfo, const ProductHelper &productHelper) const = 0;
+    virtual uint32_t getAmountOfAllocationsToFill() const = 0;
+    virtual bool isChipsetUniqueUUIDSupported() const = 0;
+    virtual bool isTimestampShiftRequired() const = 0;
+    virtual std::optional<uint32_t> getTimestampMmioOffset() const = 0;
+    virtual bool isRelaxedOrderingSupported() const = 0;
+    virtual uint32_t calculateNumThreadsPerThreadGroup(uint32_t simd, uint32_t totalWorkItems, uint32_t grfCount, const RootDeviceEnvironment &rootDeviceEnvironment) const = 0;
+    virtual uint32_t overrideMaxWorkGroupSize(uint32_t maxWG) const = 0;
+    virtual DeviceHierarchyMode getDefaultDeviceHierarchy() const = 0;
+    static bool isWorkaroundRequired(uint32_t lowestSteppingWithBug, uint32_t steppingWithFix, const HardwareInfo &hwInfo, const ProductHelper &productHelper);
+
+    bool areSecondaryContextsSupported() const;
+    virtual uint32_t getContextGroupContextsCount() const = 0;
+    virtual uint32_t getContextGroupHpContextsCount(EngineGroupType type, bool hpEngineAvailable) const = 0;
+    virtual void adjustCopyEngineRegularContextCount(const size_t enginesCount, uint32_t &contextCount) const = 0;
+    virtual aub_stream::EngineType getDefaultHpCopyEngine(const HardwareInfo &hwInfo) const = 0;
+    virtual void initializeDefaultHpCopyEngine(const HardwareInfo &hwInfo) = 0;
+    virtual void initializeFromProductHelper(const ProductHelper &productHelper, bool hwQueuesSupported) = 0;
+
+    virtual bool is48ResourceNeededForCmdBuffer() const = 0;
+    virtual bool isStateSipRequired() const = 0;
+
+    virtual uint32_t getKernelPrivateMemSize(const KernelDescriptor &kernelDescriptor) const = 0;
+
+    virtual bool singleTileExecImplicitScalingRequired(bool cooperativeKernel) const = 0;
+    virtual bool duplicatedInOrderCounterStorageEnabled() const = 0;
+    virtual bool inOrderAtomicSignallingEnabled() const = 0;
+    virtual bool isRuntimeLocalIdsGenerationRequired(uint32_t activeChannels,
+                                                     const size_t *lws,
+                                                     std::array<uint8_t, 3> &walkOrder,
+                                                     bool requireInputWalkOrder,
+                                                     uint32_t &requiredWalkOrder,
+                                                     uint32_t simd) const = 0;
+    virtual uint32_t getDefaultSshSize(const ProductHelper &productHelper) const = 0;
+
+    virtual bool usmCompressionSupported(const NEO::HardwareInfo &hwInfo) const = 0;
+
+    virtual void alignThreadGroupCountToDssSize(uint32_t &threadCount, uint32_t dssCount, uint32_t threadsPerDss, uint32_t threadGroupSize) const = 0;
+    virtual bool isSingleWorkGroupPerDssRequired(const KernelDescriptor &kernelDescriptor) const = 0;
+    virtual bool isSipExternalLibRequired() const = 0;
+
+    virtual uint32_t getQueuePriorityLevels() const = 0;
+    virtual uint32_t getDefaultWalkerInlineDataSize() const = 0;
+    virtual uintptr_t getSurfaceBaseAddressAlignmentMask() const = 0;
+    virtual uintptr_t getSurfaceBaseAddressAlignment() const = 0;
+
+    virtual bool isExtendedUsmPoolSizeEnabled() const = 0;
+    virtual bool isUsmPoolManagerSupported(InternalMemoryType memoryType) const = 0;
+    virtual bool crossEngineCacheFlushRequired() const = 0;
+    virtual HwQueuePriority getHwQueuePriority(QueuePriorityLevel level) const = 0;
+    virtual bool isWalkerPostSyncSkipEnabled(bool isBarrierUsedForImplicitDependency) const = 0;
+    virtual bool isPerContextDebugSipRequired() const = 0;
+    virtual void initCommandLevelMocsDefaults(GmmHelper &gmmHelper) const = 0;
+    virtual void adjustRTDispatchGlobals(RTDispatchGlobals &rtDispatchGlobals, uint32_t rtStacksPerDss) const = 0;
+
+    virtual ~GfxCoreHelper() = default;
+
+  protected:
+    GfxCoreHelper() = default;
+};
+
+template <typename GfxFamily>
+class GfxCoreHelperHw : public GfxCoreHelper {
+  public:
+    static std::unique_ptr<GfxCoreHelper> create() {
+        return std::make_unique<GfxCoreHelperHw<GfxFamily>>();
+    }
+
+    size_t getRenderSurfaceStateSize(const RootDeviceEnvironment &rootDeviceEnvironment) const override;
+
+    bool isReducedSurfaceStateInUse(const RootDeviceEnvironment &rootDeviceEnvironment) const override;
+
+    size_t getScratchSurfaceStateSize(const RootDeviceEnvironment &rootDeviceEnvironment) const override;
+
+    size_t getSamplerStateSize() const override;
+
+    uint32_t getSamplerBorderColorStateSize() const override;
+
+    uint32_t getBindlessSurfaceExtendedMessageDescriptorValue(uint32_t surfStateOffset) const override {
+        using DataPortBindlessSurfaceExtendedMessageDescriptor = typename GfxFamily::DataPortBindlessSurfaceExtendedMessageDescriptor;
+        constexpr uint32_t descriptorOffsetGranularityInBytes = 64u;
+        UNRECOVERABLE_IF((surfStateOffset % descriptorOffsetGranularityInBytes) != 0u);
+        DataPortBindlessSurfaceExtendedMessageDescriptor messageExtDescriptor = {};
+        messageExtDescriptor.setBindlessSurfaceOffset(surfStateOffset);
+        return messageExtDescriptor.getBindlessSurfaceOffsetToPatch();
+    }
+
+    uint64_t getRenderSurfaceStateBaseAddress(void *renderSurfaceState, const RootDeviceEnvironment &rootDeviceEnvironment) const override;
+
+    uint32_t getRenderSurfaceStatePitch(void *renderSurfaceState, const RootDeviceEnvironment &rootDeviceEnvironment) const override;
+
+    size_t getPaddingForISAAllocation() const override;
+
+    size_t getKernelIsaPointerAlignment() const override {
+        using DefaultWalkerType = typename GfxFamily::DefaultWalkerType;
+        using InterfaceDescriptorType = typename DefaultWalkerType::InterfaceDescriptorType;
+        return GfxFamily::template getInitInterfaceDescriptor<InterfaceDescriptorType>().KERNELSTARTPOINTER_ALIGN_SIZE;
+    }
+
+    uint32_t getDefaultWalkerInlineDataSize() const override {
+        using DefaultWalkerType = typename GfxFamily::DefaultWalkerType;
+        return DefaultWalkerType::getInlineDataSize();
+    }
+    uintptr_t getSurfaceBaseAddressAlignmentMask() const override;
+    uintptr_t getSurfaceBaseAddressAlignment() const override;
+
+    uint32_t getComputeUnitsUsedForScratch(const RootDeviceEnvironment &rootDeviceEnvironment) const override;
+
+    uint32_t getPitchAlignmentForImage(const RootDeviceEnvironment &rootDeviceEnvironment) const override;
+
+    bool isLocalMemoryEnabled(const HardwareInfo &hwInfo) const override;
+
+    bool isBufferSizeSuitableForCompression(const size_t size) const override;
+
+    bool checkResourceCompatibility(GraphicsAllocation &graphicsAllocation) const override;
+
+    bool timestampPacketWriteSupported() const override;
+
+    bool isUpdateTaskCountFromWaitSupported() const override;
+
+    bool is1MbAlignmentSupported(const HardwareInfo &hwInfo, bool isCompressionEnabled) const override;
+
+    bool isFenceAllocationRequired(const HardwareInfo &hwInfo, const ProductHelper &productHelper) const override;
+
+    bool makeResidentBeforeLockNeeded(bool precondition) const override;
+
+    void setRenderSurfaceStateForScratchResource(const RootDeviceEnvironment &rootDeviceEnvironment,
+                                                 void *surfaceStateBuffer,
+                                                 size_t bufferSize,
+                                                 uint64_t gpuVa,
+                                                 size_t offset,
+                                                 uint32_t pitch,
+                                                 GraphicsAllocation *gfxAlloc,
+                                                 bool isReadOnly,
+                                                 uint32_t surfaceType,
+                                                 bool forceNonAuxMode,
+                                                 bool useL1Cache) const override;
+
+    MOCKABLE_VIRTUAL void setL1CachePolicy(bool useL1Cache, typename GfxFamily::RENDER_SURFACE_STATE *surfaceState, const HardwareInfo *hwInfo) const;
+
+    void programScratchSurfaceState(const RootDeviceEnvironment &rootDeviceEnvironment,
+                                    void *surfaceStateBuffer,
+                                    size_t bufferSize,
+                                    uint64_t gpuVa,
+                                    size_t offset,
+                                    uint32_t pitch,
+                                    GraphicsAllocation *gfxAlloc,
+                                    bool isReadOnly,
+                                    uint32_t surfaceType,
+                                    bool forceNonAuxMode,
+                                    bool useL1Cache) const;
+
+    const EngineInstancesContainer getGpgpuEngineInstances(const RootDeviceEnvironment &rootDeviceEnvironment) const override;
+
+    uint32_t getInternalCopyEngineIndex(const HardwareInfo &hwInfo) const override;
+
+    EngineGroupType getEngineGroupType(aub_stream::EngineType engineType, EngineUsage engineUsage, const HardwareInfo &hwInfo) const override;
+
+    const StackVec<size_t, 3> getDeviceSubGroupSizes() const override;
+
+    uint32_t getMetricsLibraryGenId() const override;
+
+    uint32_t getMocsIndex(const GmmHelper &gmmHelper, bool l3enabled, bool l1enabled) const override;
+
+    uint32_t calculateAvailableThreadCount(const HardwareInfo &hwInfo, uint32_t grfCount, const RootDeviceEnvironment &rootDeviceEnvironment) const override;
+
+    void alignThreadGroupCountToDssSize(uint32_t &threadCount, uint32_t dssCount, uint32_t threadsPerDss, uint32_t threadGroupSize) const override;
+    bool isSingleWorkGroupPerDssRequired(const KernelDescriptor &kernelDescriptor) const override;
+
+    uint32_t calculateMaxWorkGroupSize(const KernelDescriptor &kernelDescriptor, uint32_t defaultMaxGroupSize, const RootDeviceEnvironment &rootDeviceEnvironment) const override;
+
+    uint32_t alignSlmSizePerThreadGroup(uint32_t slmSize, const ReleaseHelper &releaseHelper) const override;
+
+    static AuxTranslationMode getAuxTranslationMode(const HardwareInfo &hwInfo);
+
+    bool isOffsetToSkipSetFFIDGPWARequired(const HardwareInfo &hwInfo, const ProductHelper &productHelper) const override;
+
+    bool isFusedEuDispatchEnabled(const HardwareInfo &hwInfo, bool disableEUFusionForKernel) const override;
+
+    bool isWaDisableRccRhwoOptimizationRequired() const override;
+
+    uint32_t getGlobalTimeStampBits() const override;
+
+    void setExtraAllocationData(AllocationData &allocationData, const AllocationProperties &properties, const RootDeviceEnvironment &rootDeviceEnvironment) const override;
+
+    bool isBankOverrideRequired(const HardwareInfo &hwInfo, const ProductHelper &productHelper) const override;
+
+    bool useOnlyGlobalTimestamps() const override;
+
+    bool isCooperativeDispatchSupported(const EngineGroupType engineGroupType, const RootDeviceEnvironment &rootDeviceEnvironment) const override;
+
+    uint32_t adjustMaxWorkGroupCount(uint32_t maxWorkGroupCount, const EngineGroupType engineGroupType,
+                                     const RootDeviceEnvironment &rootDeviceEnvironment) const override;
+
+    uint32_t adjustMaxWorkGroupSize(const uint32_t grfCount, const uint32_t simd, const uint32_t defaultMaxGroupSize, const RootDeviceEnvironment &rootDeviceEnvironment) const override;
+
+    bool isCpuImageTransferPreferred(const HardwareInfo &hwInfo) const override;
+
+    aub_stream::MMIOList getExtraMmioList(const HardwareInfo &hwInfo, const GmmHelper &gmmHelper) const override;
+
+    bool isSubDeviceEngineSupported(const RootDeviceEnvironment &rootDeviceEnvironment, const DeviceBitfield &deviceBitfield, aub_stream::EngineType engineType) const override;
+
+    size_t getPreemptionAllocationAlignment() const override;
+
+    bool isMidThreadPreemptionAllocationOnDemandSupported() const override;
+
+    std::unique_ptr<TagAllocatorBase> createTimestampPacketAllocator(const RootDeviceIndicesContainer &rootDeviceIndices, MemoryManager *memoryManager,
+                                                                     uint32_t initialTagCount, CommandStreamReceiverType csrType,
+                                                                     DeviceBitfield deviceBitfield) const override;
+    size_t getTimestampPacketAllocatorAlignment() const override;
+
+    size_t getSingleTimestampPacketSize() const override;
+    static size_t getSingleTimestampPacketSizeHw();
+
+    void applyAdditionalCompressionSettings(Gmm &gmm, bool isNotCompressed) const override;
+
+    void applyRenderCompressionFlag(Gmm &gmm, uint32_t isCompressed) const override;
+
+    bool isEngineTypeRemappingToHwSpecificRequired() const override;
+
+    bool isScratchSpaceSurfaceStateAccessible() const override;
+    uint32_t getMaxScratchSize(const NEO::ProductHelper &productHelper) const override;
+    bool preferInternalBcsEngine() const override;
+    void encodeBufferSurfaceState(EncodeSurfaceStateArgs &args) const override;
+    void encodeImageSurfaceState(void *outMemory, const ImageSurfaceStateInputs &inputs) const override;
+    void applyImageSurfaceStateMipAndMediaBlock(void *outMemory,
+                                                const ImageInfo &imageInfo,
+                                                const Gmm &gmm,
+                                                uint32_t mipLevel,
+                                                bool isMediaBlockImage,
+                                                const RootDeviceEnvironment &rootDeviceEnvironment) const override;
+    bool platformSupportsImplicitScaling(const NEO::RootDeviceEnvironment &rootDeviceEnvironment) const override;
+    size_t getBatchBufferEndSize() const override;
+    const void *getBatchBufferEndReference() const override;
+    size_t getBatchBufferStartSize() const override;
+    void encodeBatchBufferStart(void *cmdBuffer, uint64_t address, bool secondLevel, bool indirect, bool predicate) const override;
+    uint32_t getMinimalScratchSpaceSize() const override;
+    bool copyThroughLockedPtrEnabled(const HardwareInfo &hwInfo, const ProductHelper &productHelper) const override;
+    uint32_t getAmountOfAllocationsToFill() const override;
+    bool isChipsetUniqueUUIDSupported() const override;
+    bool isTimestampShiftRequired() const override;
+    std::optional<uint32_t> getTimestampMmioOffset() const override;
+    bool isRelaxedOrderingSupported() const override;
+    uint32_t calculateNumThreadsPerThreadGroup(uint32_t simd, uint32_t totalWorkItems, uint32_t grfCount, const RootDeviceEnvironment &rootDeviceEnvironment) const override;
+    uint32_t overrideMaxWorkGroupSize(uint32_t maxWG) const override;
+    DeviceHierarchyMode getDefaultDeviceHierarchy() const override;
+
+    uint32_t getContextGroupContextsCount() const override;
+    uint32_t getContextGroupHpContextsCount(EngineGroupType type, bool hpEngineAvailable) const override;
+    void adjustCopyEngineRegularContextCount(const size_t enginesCount, uint32_t &contextCount) const override;
+    aub_stream::EngineType getDefaultHpCopyEngine(const HardwareInfo &hwInfo) const override;
+    void initializeDefaultHpCopyEngine(const HardwareInfo &hwInfo) override;
+    void initializeFromProductHelper(const ProductHelper &productHelper, bool hwQueuesSupported) override;
+
+    bool is48ResourceNeededForCmdBuffer() const override;
+    bool isStateSipRequired() const override;
+
+    uint32_t getKernelPrivateMemSize(const KernelDescriptor &kernelDescriptor) const override;
+
+    bool singleTileExecImplicitScalingRequired(bool cooperativeKernel) const override;
+    bool duplicatedInOrderCounterStorageEnabled() const override;
+    bool inOrderAtomicSignallingEnabled() const override;
+
+    bool isRuntimeLocalIdsGenerationRequired(uint32_t activeChannels,
+                                             const size_t *lws,
+                                             std::array<uint8_t, 3> &walkOrder,
+                                             bool requireInputWalkOrder,
+                                             uint32_t &requiredWalkOrder,
+                                             uint32_t simd) const override;
+    uint32_t getDefaultSshSize(const ProductHelper &productHelper) const override;
+
+    bool usmCompressionSupported(const NEO::HardwareInfo &hwInfo) const override;
+
+    bool isSipExternalLibRequired() const override;
+
+    uint32_t getQueuePriorityLevels() const override;
+    HwQueuePriority getHwQueuePriority(QueuePriorityLevel level) const override;
+
+    bool isExtendedUsmPoolSizeEnabled() const override;
+
+    bool isUsmPoolManagerSupported(InternalMemoryType memoryType) const override;
+
+    bool crossEngineCacheFlushRequired() const override;
+
+    bool isWalkerPostSyncSkipEnabled(bool isBarrierUsedForImplicitDependency) const override;
+
+    bool isPerContextDebugSipRequired() const override;
+
+    void initCommandLevelMocsDefaults(GmmHelper &gmmHelper) const override;
+
+    void adjustRTDispatchGlobals(RTDispatchGlobals &rtDispatchGlobals, uint32_t rtStacksPerDss) const override;
+
+    ~GfxCoreHelperHw() override = default;
+
+  protected:
+    aub_stream::EngineType hpCopyEngineType = aub_stream::EngineType::NUM_ENGINES;
+    bool secondaryContextsEnabled = false;
+    bool dedicatedHpCopyEngineSupported = false;
+
+    static const AuxTranslationMode defaultAuxTranslationMode;
+};
+
+template <typename GfxFamily>
+struct LriHelper {
+    using MI_LOAD_REGISTER_IMM = typename GfxFamily::MI_LOAD_REGISTER_IMM;
+
+    static void *program(LinearStream *cmdStream, uint32_t address, uint32_t value, bool remap, bool isBcs);
+    static void *program(MI_LOAD_REGISTER_IMM *lriCmd, uint32_t address, uint32_t value, bool remap, bool isBcs);
+};
+
+template <typename GfxFamily>
+struct MemorySynchronizationCommands {
+    static void addSingleBarrier(LinearStream &commandStream, PostSyncMode postSyncMode, uint64_t gpuAddress, uint64_t immediateData, PipeControlArgs &args);
+    static void setSingleBarrier(void *commandsBuffer, PostSyncMode postSyncMode, uint64_t gpuAddress, uint64_t immediateData, PipeControlArgs &args);
+    static void addSingleBarrier(LinearStream &commandStream, PipeControlArgs &args);
+    static void setSingleBarrier(void *commandsBuffer, PipeControlArgs &args);
+
+    static void addBarrierWithPostSyncOperation(LinearStream &commandStream, PostSyncMode postSyncMode, uint64_t gpuAddress, uint64_t immediateData, const RootDeviceEnvironment &rootDeviceEnvironment, PipeControlArgs &args);
+    static void setBarrierWithPostSyncOperation(void *&commandsBuffer, PostSyncMode postSyncMode, uint64_t gpuAddress, uint64_t immediateData, const RootDeviceEnvironment &rootDeviceEnvironment, PipeControlArgs &args);
+
+    static void setPostSyncExtraProperties(PipeControlArgs &args);
+
+    static void setBarrierWa(void *&commandsBuffer, uint64_t gpuAddress, const RootDeviceEnvironment &rootDeviceEnvironment, NEO::PostSyncMode postSyncMode);
+
+    static void setBarrierWaFlags(void *barrierCmd);
+
+    enum class AdditionalSynchronizationType : uint32_t {
+        semaphore = 0,
+        fence,
+        none
+    };
+    static void addAdditionalSynchronizationForDirectSubmission(LinearStream &commandStream, uint64_t gpuAddress, NEO::FenceType fenceType, const RootDeviceEnvironment &rootDeviceEnvironment);
+    static void addAdditionalSynchronization(LinearStream &commandStream, uint64_t gpuAddress, NEO::FenceType fenceType, const RootDeviceEnvironment &rootDeviceEnvironment);
+    static void setAdditionalSynchronization(void *&commandsBuffer, uint64_t gpuAddress, NEO::FenceType fenceType, const RootDeviceEnvironment &rootDeviceEnvironment);
+    static void *programMemoryFenceRelease(void *cmdBuffer);
+    static bool getDcFlushEnable(bool isFlushPreferred, const RootDeviceEnvironment &rootDeviceEnvironment);
+
+    static void setCacheFlushExtraProperties(PipeControlArgs &args);
+    static void addStateCacheFlush(LinearStream &commandStream, const RootDeviceEnvironment &rootDeviceEnvironment);
+    static void addInstructionCacheFlush(LinearStream &commandStream);
+
+    static size_t getSizeForBarrierWithPostSyncOperation(const RootDeviceEnvironment &rootDeviceEnvironment, NEO::PostSyncMode postSyncMode);
+    static size_t getSizeForBarrierWa(const RootDeviceEnvironment &rootDeviceEnvironment, NEO::PostSyncMode postSyncMode);
+    static size_t getSizeForSingleBarrier();
+    static size_t getSizeForSingleAdditionalSynchronizationForDirectSubmission(const RootDeviceEnvironment &rootDeviceEnvironment);
+    static size_t getSizeForSingleAdditionalSynchronization(NEO::FenceType fenceType, const RootDeviceEnvironment &rootDeviceEnvironment);
+    static size_t getSizeForAdditionalSynchronization(NEO::FenceType fenceType, const RootDeviceEnvironment &rootDeviceEnvironment);
+    static size_t getSizeForInstructionCacheFlush();
+    static size_t getSizeForStallingBarrier();
+
+    static bool isBarrierWaRequired(const RootDeviceEnvironment &rootDeviceEnvironment);
+    static bool isBarrierPriorToPipelineSelectWaRequired(const RootDeviceEnvironment &rootDeviceEnvironment);
+    static void setPipeControlExtraProperties(typename GfxFamily::PIPE_CONTROL &pipeControl, PipeControlArgs &args);
+    static void setPipeControlRequiredFields(typename GfxFamily::PIPE_CONTROL &pipeControl, PipeControlArgs &args);
+
+    static void encodeAdditionalTimestampOffsets(LinearStream &commandStream, uint64_t contextAddress, uint64_t globalAddress, bool isBcs);
+};
+
+template <typename GfxFamily>
+concept UsesResourceBarrier = std::is_same_v<typename GfxFamily::StallingBarrierType, typename GfxFamily::RESOURCE_BARRIER>;
+
+template <class GfxFamily>
+void setStallingBarrier(void *commandsBuffer, PipeControlArgs &args);
+
+template <class GfxFamily>
+void setStallingBarrier(void *commandsBuffer, PipeControlArgs &args)
+    requires(UsesResourceBarrier<GfxFamily>);
+
+template <class GfxFamily>
+typename GfxFamily::RESOURCE_BARRIER::SIGNAL_STAGE getStallingBarrierSignalStage()
+    requires(UsesResourceBarrier<GfxFamily>);
+
+} // namespace NEO

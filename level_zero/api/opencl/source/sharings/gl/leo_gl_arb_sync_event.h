@@ -1,0 +1,61 @@
+/*
+ * Copyright (C) 2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#pragma once
+
+#include <CL/cl.h>
+
+#include <memory>
+
+struct _tagCLGLSyncInfo;
+using CL_GL_SYNC_INFO = _tagCLGLSyncInfo;
+
+namespace NEO {
+class OSInterface;
+class OsContext;
+} // namespace NEO
+
+namespace NEO {
+namespace LEO {
+
+class GLSharingFunctions;
+class Event;
+
+using OSInterface = NEO::OSInterface;
+using OsContext = NEO::OsContext;
+
+void cleanupArbSyncObject(OSInterface &osInterface, CL_GL_SYNC_INFO *glSyncInfo);
+bool setupArbSyncObject(GLSharingFunctions &sharing, OSInterface &osInterface, CL_GL_SYNC_INFO &glSyncInfo);
+void signalArbSyncObject(OsContext &osContext, CL_GL_SYNC_INFO &glSyncInfo, bool signalAtSubmission);
+void serverWaitForArbSyncObject(OSInterface &osInterface, CL_GL_SYNC_INFO &glSyncInfo, bool cpuSync);
+
+class GlArbSyncEvent {
+  public:
+    ~GlArbSyncEvent();
+
+    static void unblockGlArbEvent(cl_event event, cl_int status, void *userData);
+    static GlArbSyncEvent *create(Event &baseEvent);
+
+    CL_GL_SYNC_INFO *getSyncInfo() const {
+        return this->glSyncInfo.get();
+    }
+
+  protected:
+    explicit GlArbSyncEvent(Event &ev);
+
+    Event *baseEvent = nullptr;
+    std::unique_ptr<CL_GL_SYNC_INFO> glSyncInfo;
+};
+
+} // namespace LEO
+} // namespace NEO
+
+extern "C" CL_API_ENTRY cl_int CL_API_CALL
+clGetCLEventInfoINTEL(cl_event event, CL_GL_SYNC_INFO **pSyncInfoHandleRet, cl_context *pClContextRet);
+
+extern "C" CL_API_ENTRY cl_int CL_API_CALL
+clReleaseGlSharedEventINTEL(cl_event event);

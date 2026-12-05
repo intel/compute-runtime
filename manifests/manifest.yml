@@ -1,0 +1,79 @@
+components:
+  aub_stream:
+    branch: master
+    dest_dir: aub_stream
+    repository: https://github.com/intel/aubstream
+    revision: 42106c842f057d8bfe3f2fafed85409827d0f631
+    type: git
+  gmmlib:
+    asset_name: gmmlib
+    dest_dir: gmmlib
+    type: git
+    branch: master
+    revision: intel-gmmlib-22.10.2
+    repository: https://github.com/intel/gmmlib.git
+  igc:
+    asset_name: igc
+    dest_dir: igc
+    type: git
+    branch: master
+    revision: 99f66c44e1ef786f13981b310c3d016bcfc81ac6
+    repository: https://github.com/intel/intelgraphicscompiler
+  internal:
+    branch: master
+    dest_dir: internal
+    revision: FETCH_HEAD
+    type: git
+  kernels_bin:
+    dest_dir: kernels_bin
+    type: git
+    branch: kernels_bin
+    revision: 4326-6935
+  level_zero:
+    asset_name: level_zero
+    dest_dir: level_zero
+    type: git
+    branch: master
+    revision: v1.37.0
+    repository: https://github.com/oneapi-src/level-zero
+  libva:
+    asset_name: libva
+    dest_dir: libva
+    type: git
+    branch: v2.2-branch
+    revision: 2.2.0
+    repository: https://github.com/intel/libva.git
+  metrics-discovery:
+    asset_name: metrics-discovery
+    dest_dir: metrics/discovery
+    type: git
+    branch: master
+    revision: 1.16.199
+    repository: https://github.com/intel/metrics-discovery.git
+  metrics-library:
+    asset_name: metrics-library
+    dest_dir: metrics/library
+    type: git
+    branch: master
+    revision: 1.0.249
+    repository: https://github.com/intel/metrics-library.git
+  neo-clang-format:
+    dest_dir: tools/clang-format
+    type: git
+    branch: clang-format
+    revision: 22.1.1
+  wdk:
+    dest_dir: wdk
+    type: git
+    branch: wdk
+    revision: 05bbcc832f74096f1cd0902f33a575a6089528c2-4321
+  wsl:
+    branch: wsl
+    dest_dir: wsl
+    revision: 56430997dac34ca0e9e18c177636234cac26ad54
+    type: git
+converter: M-4326
+include:
+- aub_configs.yml
+- infra.yml
+version: '1'

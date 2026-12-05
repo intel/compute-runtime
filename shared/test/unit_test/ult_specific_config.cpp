@@ -1,0 +1,85 @@
+/*
+ * Copyright (C) 2021-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#include "shared/source/command_container/implicit_scaling.h"
+#include "shared/source/compiler_interface/default_cache_config.h"
+#include "shared/source/debug_settings/debug_settings_manager.h"
+#include "shared/source/execution_environment/root_device_environment.h"
+#include "shared/source/helpers/api_specific_config.h"
+#include "shared/source/memory_manager/compression_selector.h"
+#include "shared/source/page_fault_manager/cpu_page_fault_manager.h"
+#include "shared/test/common/base_ult_config_listener.h"
+#include "shared/test/common/helpers/test_files.h"
+#include "shared/test/common/mocks/mock_builtin_binaries.h"
+#include "shared/test/common/tests_configuration.h"
+#include "shared/test/unit_test/mocks/mock_cpuid_functions.h"
+
+namespace NEO {
+namespace ImplicitScaling {
+bool apiSupport = false;
+} // namespace ImplicitScaling
+
+const char *neoMockSettingsFileName = "neo_mock.config";
+
+bool CompressionSelector::preferCompressedAllocation(const AllocationProperties &properties) {
+    return false;
+}
+void CpuPageFaultManager::transferToCpu(void *ptr, size_t size, void *cmdQ) {
+}
+void CpuPageFaultManager::transferToGpu(void *ptr, void *cmdQ) {
+}
+void CpuPageFaultManager::allowCPUMemoryEviction(bool evict, void *ptr, PageFaultData &pageFaultData) {
+}
+
+void RootDeviceEnvironment::initApiGfxCoreHelper() {
+}
+const char *apiName = "SHARED";
+
+} // namespace NEO
+
+using namespace NEO;
+void cleanTestHelpers() {}
+
+void applyWorkarounds() {
+    CpuInfo::cpuidexFunc = [](int *, int, int) -> void {};
+    CpuInfo::cpuidFunc = [](int[4], int) -> void {};
+    auto *mockCpuInfo = getMockCpuInfo(CpuInfo::getInstance());
+    mockCpuInfo->features = CpuInfo::featureNone;
+    mockCpuInfo->featuresDetected = true;
+    mockCpuInfo->virtualAddressSize = is32bit ? 32u : 48u;
+    mockCpuInfo->lastLevelCacheSize = 0u;
+    mockCpuInfo->cpuFlags.clear();
+    MockBuiltinBinaries::registerIntermediateRepresentations();
+}
+
+void setupTestFiles(std::string testBinaryFiles, int32_t revId) {
+    testBinaryFiles.append("/");
+    testBinaryFiles.append(binaryNameSuffix);
+    testBinaryFiles.append("/");
+    testBinaryFiles.append(std::to_string(revId));
+    testBinaryFiles.append("/");
+    testBinaryFiles.append(testFiles);
+    testFiles = testBinaryFiles;
+}
+
+std::string getBaseExecutionDir() {
+    if (!isAubTestMode(testMode)) {
+        return "shared/";
+    }
+    return "";
+}
+
+bool isChangeDirectoryRequired() {
+    return true;
+}
+
+void addUltListener(::testing::TestEventListeners &listeners) {
+    listeners.Append(new BaseUltConfigListener);
+}
+
+void populateApiSpecificVirtualFileList(const NEO::HardwareInfo &hwInfo) {
+}

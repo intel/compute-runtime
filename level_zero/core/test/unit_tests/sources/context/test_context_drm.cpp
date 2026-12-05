@@ -1,0 +1,288 @@
+/*
+ * Copyright (C) 2020-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#include "shared/source/built_ins/sip.h"
+#include "shared/source/os_interface/linux/sys_calls.h"
+#include "shared/test/common/helpers/raii_product_helper.h"
+#include "shared/test/common/libult/linux/drm_mock.h"
+#include "shared/test/common/mocks/linux/mock_ioctl_helper.h"
+#include "shared/test/common/mocks/mock_command_stream_receiver.h"
+#include "shared/test/common/mocks/mock_compilers.h"
+#include "shared/test/common/mocks/mock_cpu_page_fault_manager.h"
+#include "shared/test/common/mocks/mock_device.h"
+#include "shared/test/common/mocks/mock_graphics_allocation.h"
+#include "shared/test/common/mocks/mock_memory_manager.h"
+#include "shared/test/common/mocks/mock_product_helper.h"
+#include "shared/test/common/mocks/mock_svm_manager.h"
+#include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
+#include "shared/test/common/test_macros/test.h"
+
+#include "level_zero/core/source/context/context.h"
+#include "level_zero/core/source/device/device.h"
+#include "level_zero/core/source/driver/driver_handle.h"
+#include "level_zero/core/source/image/image.h"
+#include "level_zero/core/test/unit_tests/fixtures/device_fixture_extended.h"
+#include "level_zero/core/test/unit_tests/fixtures/host_pointer_manager_fixture.h"
+#include "level_zero/core/test/unit_tests/mocks/mock_driver_handle.h"
+
+#include "gtest/gtest.h"
+
+namespace L0 {
+namespace ult {
+
+using ContextIsShareable = Test<DeviceFixture>;
+TEST_F(ContextIsShareable, whenCallingisSharedMemoryThenCorrectResultIsReturned) {
+    ze_context_handle_t hContext;
+    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
+
+    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+
+    bool exportableMemoryFalse = false;
+    bool exportableMemoryTrue = true;
+    EXPECT_EQ(exportableMemoryFalse, contextImp->isShareableMemory(nullptr, exportableMemoryFalse, neoDevice, false));
+    EXPECT_EQ(exportableMemoryTrue, contextImp->isShareableMemory(nullptr, exportableMemoryTrue, neoDevice, false));
+
+    res = contextImp->destroy();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+}
+
+TEST_F(ContextIsShareable, whenCreatingContextThenOpaqueHandleSupportIsEnabled) {
+    ze_context_handle_t hContext;
+    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
+
+    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+    EXPECT_TRUE(contextImp->settings.useOpaqueHandle);
+
+    res = contextImp->destroy();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+}
+
+using GetMemHandlePtrTest = Test<GetMemHandlePtrTestFixture>;
+TEST_F(GetMemHandlePtrTest, whenCallingGetMemHandlePtrWithValidHandleThenSuccessIsReturned) {
+    MemoryManagerMemHandleMock *fixtureMemoryManager = static_cast<MemoryManagerMemHandleMock *>(currMemoryManager);
+
+    uint64_t handle = 57;
+
+    // Test Successfully returning fd Handle
+    fixtureMemoryManager->ntHandle = false;
+    EXPECT_NE(nullptr, context->getMemHandlePtr(device, handle, NEO::AllocationType::buffer, false, 0u, 0, nullptr, false, false, 0u, nullptr).second);
+}
+
+TEST_F(GetMemHandlePtrTest, givenExternalFdImportViaAllocDeviceMemWhenSuccessfulThenImportedFdIsClosed) {
+    MemoryManagerMemHandleMock *fixtureMemoryManager = static_cast<MemoryManagerMemHandleMock *>(currMemoryManager);
+    fixtureMemoryManager->ntHandle = false;
+
+    VariableBackup<uint32_t> closeCalledBackup(&NEO::SysCalls::closeFuncCalled, 0u);
+
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    ze_external_memory_import_fd_t importDesc = {};
+    importDesc.stype = ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMPORT_FD;
+    importDesc.flags = ZE_EXTERNAL_MEMORY_TYPE_FLAG_DMA_BUF;
+    importDesc.fd = 57;
+    deviceDesc.pNext = &importDesc;
+
+    void *ptr = nullptr;
+    ze_result_t result = context->allocDeviceMem(device->toHandle(), &deviceDesc, 10, 1u, &ptr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_NE(nullptr, ptr);
+    EXPECT_EQ(1u, NEO::SysCalls::closeFuncCalled);
+}
+
+TEST_F(GetMemHandlePtrTest, givenExternalFdImportViaAllocHostMemWhenSuccessfulThenContextDoesNotCloseFdConsumedByImport) {
+    MemoryManagerMemHandleMock *fixtureMemoryManager = static_cast<MemoryManagerMemHandleMock *>(currMemoryManager);
+    fixtureMemoryManager->ntHandle = false;
+
+    VariableBackup<uint32_t> closeCalledBackup(&NEO::SysCalls::closeFuncCalled, 0u);
+
+    ze_host_mem_alloc_desc_t hostDesc = {};
+    ze_external_memory_import_fd_t importDesc = {};
+    importDesc.stype = ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMPORT_FD;
+    importDesc.flags = ZE_EXTERNAL_MEMORY_TYPE_FLAG_DMA_BUF;
+    importDesc.fd = 57;
+    hostDesc.pNext = &importDesc;
+
+    void *ptr = nullptr;
+    ze_result_t result = context->allocHostMem(&hostDesc, 10, 1u, &ptr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_NE(nullptr, ptr);
+    EXPECT_EQ(0u, NEO::SysCalls::closeFuncCalled);
+}
+
+TEST_F(GetMemHandlePtrTest, whenCallingGetMemHandlePtrWithInvalidHandleThenNullptrIsReturned) {
+    MemoryManagerMemHandleMock *fixtureMemoryManager = static_cast<MemoryManagerMemHandleMock *>(currMemoryManager);
+
+    uint64_t handle = 57;
+
+    driverHandle->failHandleLookup = true;
+
+    // Test Failing returning fd Handle
+    fixtureMemoryManager->ntHandle = false;
+    EXPECT_EQ(nullptr, context->getMemHandlePtr(device, handle, NEO::AllocationType::buffer, false, 0u, 0, nullptr, false, false, 0u, nullptr).second);
+}
+
+TEST_F(GetMemHandlePtrTest, whenCallingGetMemHandlePtrWithPidfdMethodAndSyscallsReturnSuccessThenValidHandleIsReturned) {
+    DebugManagerStateRestore restorer;
+    context->settings.useOpaqueHandle = OpaqueHandlingType::pidfd;
+    VariableBackup<decltype(SysCalls::pidfdopenCalled)> pidfdOpenCalledBackup(&NEO::SysCalls::pidfdopenCalled, 0u);
+    VariableBackup<decltype(SysCalls::pidfdgetfdCalled)> pidfdGetFdCalledBackup(&NEO::SysCalls::pidfdgetfdCalled, 0u);
+
+    uint64_t handle = 57;
+
+    // Test Successfully returning fd Handle
+    EXPECT_NE(nullptr, context->getMemHandlePtr(device, handle, NEO::AllocationType::buffer, false, 1234u, 0, nullptr, false, true, 0u, nullptr).second);
+    EXPECT_EQ(1, NEO::SysCalls::pidfdopenCalled);
+    EXPECT_EQ(1, NEO::SysCalls::pidfdgetfdCalled);
+}
+
+TEST_F(GetMemHandlePtrTest, whenCallingGetMemHandlePtrWithPidfdMethodAndPidfdOpenSyscallReturnFailThenPidfdGetNotCalled) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.EnableIpcSocketFallback.set(0);
+    context->settings.useOpaqueHandle = OpaqueHandlingType::pidfd;
+
+    VariableBackup<decltype(SysCalls::pidfdopenCalled)> pidfdOpenCalledBackup(&NEO::SysCalls::pidfdopenCalled, 0u);
+    VariableBackup<decltype(SysCalls::pidfdgetfdCalled)> pidfdGetFdCalledBackup(&NEO::SysCalls::pidfdgetfdCalled, 0u);
+    VariableBackup<decltype(NEO::SysCalls::sysCallsPidfdOpen)> mockPidfdOpen(&NEO::SysCalls::sysCallsPidfdOpen, [](pid_t, unsigned int) -> int {
+        return -1;
+    });
+
+    uint64_t handle = 57;
+
+    EXPECT_EQ(nullptr, context->getMemHandlePtr(device, handle, NEO::AllocationType::buffer, false, 1234u, 0, nullptr, false, true, 0u, nullptr).second);
+    EXPECT_EQ(1, NEO::SysCalls::pidfdopenCalled);
+    EXPECT_EQ(0, NEO::SysCalls::pidfdgetfdCalled);
+}
+
+TEST_F(GetMemHandlePtrTest, whenCallingGetMemHandlePtrWithPidfdMethodAndPidfdGetSyscallReturnFailThenFailureIsReturned) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.EnableIpcSocketFallback.set(0);
+    context->settings.useOpaqueHandle = OpaqueHandlingType::pidfd;
+
+    VariableBackup<decltype(SysCalls::pidfdopenCalled)> pidfdOpenCalledBackup(&NEO::SysCalls::pidfdopenCalled, 0u);
+    VariableBackup<decltype(SysCalls::pidfdgetfdCalled)> pidfdGetFdCalledBackup(&NEO::SysCalls::pidfdgetfdCalled, 0u);
+    VariableBackup<decltype(NEO::SysCalls::sysCallsPidfdGetfd)> mockPidfdGet(&NEO::SysCalls::sysCallsPidfdGetfd, [](int, int, unsigned int) -> int {
+        return -1;
+    });
+    uint64_t handle = 57;
+
+    // With new behavior: when pidfd fails and no socket fallback is available, should return nullptr
+    EXPECT_EQ(nullptr, context->getMemHandlePtr(device, handle, NEO::AllocationType::buffer, false, 1234u, 0, nullptr, false, true, 0u, nullptr).second);
+    EXPECT_EQ(1, NEO::SysCalls::pidfdopenCalled);
+    EXPECT_EQ(1, NEO::SysCalls::pidfdgetfdCalled);
+}
+
+using ContextSystemBarrierTest = Test<DeviceFixture>;
+TEST_F(ContextSystemBarrierTest, whenCallingSystemBarrierWithNullOsInterfaceThenUnsupportedFeatureErrorIsReturned) {
+    auto &rootDeviceEnvironment = *neoDevice->getExecutionEnvironment()->rootDeviceEnvironments[0];
+    rootDeviceEnvironment.osInterface.reset();
+
+    ze_context_handle_t hContext = nullptr;
+    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, driverHandle->createContext(&desc, 0u, nullptr, &hContext));
+
+    auto *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, contextImp->systemBarrier(device->toHandle()));
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->destroy());
+}
+
+TEST_F(ContextSystemBarrierTest, whenCallingSystemBarrierWithNullDeviceThenInvalidArgumentIsReturned) {
+    auto &rootDeviceEnvironment = *neoDevice->getExecutionEnvironment()->rootDeviceEnvironments[0];
+    rootDeviceEnvironment.osInterface.reset(new NEO::OSInterface());
+    auto drmMock = new DrmMock(rootDeviceEnvironment);
+    rootDeviceEnvironment.osInterface->setDriverModel(std::unique_ptr<NEO::DriverModel>(drmMock));
+
+    ze_context_handle_t hContext;
+    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
+
+    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+
+    ze_result_t barrierRes = contextImp->systemBarrier(nullptr);
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, barrierRes);
+
+    res = contextImp->destroy();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+}
+
+TEST_F(ContextSystemBarrierTest, givenDiscreteDeviceWhenCallingSystemBarrierThenBarrierIsExecutedAndSuccessIsReturned) {
+    auto &rootDeviceEnvironment = *neoDevice->getExecutionEnvironment()->rootDeviceEnvironments[0];
+    rootDeviceEnvironment.osInterface.reset(new NEO::OSInterface());
+    auto drmMock = new DrmMock(rootDeviceEnvironment);
+    rootDeviceEnvironment.osInterface->setDriverModel(std::unique_ptr<NEO::DriverModel>(drmMock));
+
+    uint32_t barrierMemory = 0xFFFFFFFF;
+
+    auto mockIoctlHelper = new NEO::MockIoctlHelper(*drmMock);
+    mockIoctlHelper->pciBarrierMmapReturnValue = &barrierMemory;
+    drmMock->ioctlHelper.reset(mockIoctlHelper);
+
+    auto hwInfo = rootDeviceEnvironment.getMutableHardwareInfo();
+    hwInfo->capabilityTable.isIntegratedDevice = false;
+
+    ze_context_handle_t hContext;
+    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
+    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    Context *contextImp = Context::fromHandle(L0::Context::fromHandle(hContext));
+
+    ze_result_t barrierRes = contextImp->systemBarrier(device->toHandle());
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, barrierRes);
+    EXPECT_TRUE(mockIoctlHelper->pciBarrierMmapCalled);
+    EXPECT_EQ(0u, barrierMemory);
+
+    res = contextImp->destroy();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+}
+
+TEST_F(ContextIsShareable, givenNullContextWhenCallingStaticIsIPCHandleSharingSupportedThenReturnsTrueOnLinux) {
+    // Test that the static function can be called without a Context instance
+    bool ipcSupported = Context::isIPCHandleSharingSupportedByDefault();
+    EXPECT_TRUE(ipcSupported);
+}
+
+TEST_F(ContextIsShareable, givenDriverHandleWhenCallingStaticIsIPCHandleSharingSupportedThenReturnsTrueBeforeContextCreation) {
+    // Test that driver can query IPC support before creating any context
+    // This proves the static function resolves the chicken-and-egg problem
+    bool ipcSupportedBeforeContext = Context::isIPCHandleSharingSupportedByDefault();
+    EXPECT_TRUE(ipcSupportedBeforeContext);
+
+    // Now create a context and verify it still returns the same
+    ze_context_handle_t hContext;
+    ze_context_desc_t desc = {ZE_STRUCTURE_TYPE_CONTEXT_DESC, nullptr, 0};
+    ze_result_t res = driverHandle->createContext(&desc, 0u, nullptr, &hContext);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    bool ipcSupportedAfterContext = Context::isIPCHandleSharingSupportedByDefault();
+    EXPECT_TRUE(ipcSupportedAfterContext);
+    EXPECT_EQ(ipcSupportedBeforeContext, ipcSupportedAfterContext);
+
+    Context *contextImp = Context::fromHandle(hContext);
+    res = contextImp->destroy();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+}
+using ContextLockableMemoryForHostMapping = Test<DeviceFixture>;
+TEST_F(ContextLockableMemoryForHostMapping, whenCallingIsLockableMemoryRequiredForHostMappingThenL3FlushAfterPostSyncSupportIsReturned) {
+    RAIIProductHelperFactory<MockProductHelper> raii(*neoDevice->executionEnvironment->rootDeviceEnvironments[neoDevice->getRootDeviceIndex()]);
+    raii.mockProductHelper->isL3FlushAfterPostSyncSupportedResult = false;
+    EXPECT_FALSE(context->isLockableMemoryRequiredForHostMapping(neoDevice));
+    raii.mockProductHelper->isL3FlushAfterPostSyncSupportedResult = true;
+    EXPECT_TRUE(context->isLockableMemoryRequiredForHostMapping(neoDevice));
+}
+
+} // namespace ult
+} // namespace L0

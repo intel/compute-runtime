@@ -1,0 +1,38 @@
+/*
+ * Copyright (C) 2018-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#include "test_files.h"
+
+#include "shared/source/helpers/file_io.h"
+
+#include "config.h"
+
+std::string testFiles("test_files/" NEO_ARCH "/");
+std::string testFilesApiSpecific("test_files/" NEO_ARCH "/");
+std::string binaryNameSuffix("");
+
+void retrieveBinaryKernelFilename(std::string &outputFilename, const std::string &kernelName, const std::string &extension) {
+    if (outputFilename.length() > 0) {
+        outputFilename.clear();
+    }
+    outputFilename.reserve(2 * testFiles.length());
+    outputFilename.append(testFiles);
+    outputFilename.append(kernelName);
+    outputFilename.append(binaryNameSuffix);
+    outputFilename.append(extension);
+}
+
+void retrieveBinaryKernelFilenameApiSpecific(std::string &outputFilename, const std::string &kernelName, const std::string &extension) {
+    if (outputFilename.length() > 0) {
+        outputFilename.clear();
+    }
+    outputFilename.reserve(2 * testFilesApiSpecific.length());
+    outputFilename.append(testFilesApiSpecific);
+    outputFilename.append(kernelName);
+    outputFilename.append(binaryNameSuffix);
+    outputFilename.append(extension);
+}

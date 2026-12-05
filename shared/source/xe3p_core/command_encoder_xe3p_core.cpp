@@ -1,0 +1,294 @@
+/*
+ * Copyright (C) 2025-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#include "shared/source/command_container/command_encoder.h"
+#include "shared/source/command_container/command_encoder.inl"
+#include "shared/source/command_container/command_encoder_3dstate_btd_xe3_and_later.inl"
+#include "shared/source/command_container/command_encoder_from_xe3_and_later.inl"
+#include "shared/source/command_container/command_encoder_from_xe3p_and_later.inl"
+#include "shared/source/command_container/command_encoder_heapless_addressing.inl"
+#include "shared/source/command_container/command_encoder_surface_state_xe3p_and_later.inl"
+#include "shared/source/command_container/command_encoder_tgllp_and_later.inl"
+#include "shared/source/command_container/command_encoder_xe2_hpg_core_and_later.inl"
+#include "shared/source/command_container/command_encoder_xe_hpc_core_and_later.inl"
+#include "shared/source/command_container/command_encoder_xehp_and_later.inl"
+#include "shared/source/command_stream/stream_properties.h"
+#include "shared/source/helpers/cache_policy.h"
+#include "shared/source/helpers/constants.h"
+#include "shared/source/helpers/string.h"
+#include "shared/source/kernel/grf_config.h"
+#include "shared/source/xe3p_core/hw_cmds_base.h"
+
+#include "implicit_args.h"
+
+using Family = NEO::Xe3pCoreFamily;
+#include <algorithm>
+#include <type_traits>
+
+namespace NEO {
+
+template <>
+bool EncodeDispatchKernel<Family>::encodeCommon(CommandContainer &container, EncodeDispatchKernelArgs &args) {
+    return EncodeDispatchKernel<Family>::template encode<typename Family::COMPUTE_WALKER_2>(container, args);
+}
+
+template <>
+size_t EncodeDispatchKernel<Family>::getInlineDataOffset(EncodeDispatchKernelArgs &args) {
+
+    using WalkerType = typename Family::COMPUTE_WALKER_2;
+    return offsetof(WalkerType, TheStructure.Common.InlineData);
+}
+
+template <>
+void EncodeComputeMode<Family>::programComputeModeCommand(LinearStream &csr, StateComputeModeProperties &properties, const RootDeviceEnvironment &rootDeviceEnvironment) {
+    using STATE_COMPUTE_MODE = typename Family::STATE_COMPUTE_MODE;
+    using LSC_SAMPLER_BACKING_THRESHOLD = typename STATE_COMPUTE_MODE::LSC_SAMPLER_BACKING_THRESHOLD;
+
+    STATE_COMPUTE_MODE stateComputeMode = Family::cmdInitStateComputeMode;
+    auto maskBits = stateComputeMode.getMask1();
+    auto maskBits2 = stateComputeMode.getMask2();
+
+    if (properties.enablePageFaultException.isDirty) {
+        stateComputeMode.setPageFaultExceptionEnable(properties.enablePageFaultException.value);
+        maskBits2 |= Family::stateComputeModePageFaultExceptionEnableMask;
+    }
+
+    if (properties.enableSystemMemoryReadFence.isDirty) {
+        stateComputeMode.setSystemMemoryReadFenceEnable(properties.enableSystemMemoryReadFence.value);
+        maskBits2 |= Family::stateComputeModeSystemMemoryReadFenceEnableMask;
+    }
+
+    if (properties.enableMemoryException.isDirty) {
+        stateComputeMode.setMemoryExceptionEnable(properties.enableMemoryException.value);
+        maskBits2 |= Family::stateComputeModeMemoryExceptionEnableMask;
+    }
+
+    if (properties.enableBreakpoints.isDirty) {
+        stateComputeMode.setEnableBreakpoints(properties.enableBreakpoints.value);
+        maskBits2 |= Family::stateComputeBreakpointsEnableMask;
+    }
+
+    if (properties.enableForceExternalHaltAndForceException.isDirty) {
+        stateComputeMode.setEnableForceExternalHaltAndForceException(properties.enableForceExternalHaltAndForceException.value);
+        maskBits2 |= Family::stateComputeModeForceExternalHaltAndForceExceptionEnableMask;
+    }
+
+    if (properties.isPipelinedEuThreadArbitrationEnabled()) {
+        if (properties.pipelinedEuThreadArbitration.isDirty) {
+            stateComputeMode.setEnablePipelinedEuThreadArbitration(true);
+            maskBits |= Family::stateComputeModePipelinedEuThreadArbitrationMask;
+        }
+    } else if (properties.threadArbitrationPolicy.isDirty) {
+        switch (properties.threadArbitrationPolicy.value) {
+        case ThreadArbitrationPolicy::RoundRobin:
+            stateComputeMode.setEuThreadSchedulingMode(STATE_COMPUTE_MODE::EU_THREAD_SCHEDULING_MODE::EU_THREAD_SCHEDULING_MODE_ROUND_ROBIN);
+            break;
+        case ThreadArbitrationPolicy::AgeBased:
+            stateComputeMode.setEuThreadSchedulingMode(STATE_COMPUTE_MODE::EU_THREAD_SCHEDULING_MODE::EU_THREAD_SCHEDULING_MODE_OLDEST_FIRST);
+            break;
+        case ThreadArbitrationPolicy::RoundRobinAfterDependency:
+            stateComputeMode.setEuThreadSchedulingMode(STATE_COMPUTE_MODE::EU_THREAD_SCHEDULING_MODE::EU_THREAD_SCHEDULING_MODE_STALL_BASED_ROUND_ROBIN);
+            break;
+        default:
+            stateComputeMode.setEuThreadSchedulingMode(STATE_COMPUTE_MODE::EU_THREAD_SCHEDULING_MODE::EU_THREAD_SCHEDULING_MODE_HW_DEFAULT);
+        }
+        maskBits |= Family::stateComputeModeEuThreadSchedulingModeOverrideMask;
+    }
+
+    if (properties.largeGrfMode.isDirty) {
+        stateComputeMode.setLargeGrfMode(properties.largeGrfMode.value);
+        maskBits |= Family::stateComputeModeLargeGrfModeMask;
+    }
+
+    if (properties.enableVariableRegisterSizeAllocation.isDirty) {
+        stateComputeMode.setEnableVariableRegisterSizeAllocationVrt(properties.enableVariableRegisterSizeAllocation.value);
+        maskBits |= Family::stateComputeModeEnableVariableRegisterSizeAllocationMask;
+    }
+
+    if (properties.enableL1FlushUavCoherencyMode.isDirty) {
+        stateComputeMode.setUavCoherencyMode(STATE_COMPUTE_MODE::UAV_COHERENCY_MODE::UAV_COHERENCY_MODE_FLUSH_DATAPORT_L1);
+        maskBits2 |= Family::stateComputeModeUavCoherencyModeMask;
+    }
+
+    if (properties.enableOutOfBoundariesInTranslationException.isDirty) {
+        stateComputeMode.setOutOfBoundariesInTranslationExceptionEnable(properties.enableOutOfBoundariesInTranslationException.value);
+        maskBits2 |= Family::stateComputeModeEnableOutOfBoundariesInTranslationExceptionMask;
+    }
+
+    if (properties.lscSamplerBackingThreshold.isDirty) {
+        auto thresholdLevel = static_cast<LSC_SAMPLER_BACKING_THRESHOLD>(properties.lscSamplerBackingThreshold.value);
+        stateComputeMode.setLscSamplerBackingThreshold(thresholdLevel);
+        maskBits |= Family::stateComputeModeLSCSamplerBackingThresholdMask;
+    }
+
+    appendMidthreadPreemptionDelayTimer(stateComputeMode, maskBits2, *rootDeviceEnvironment.getHardwareInfo(), Family::stateComputeModeMidthreadPreemptionDelayTimerMask);
+    appendTdlRowArbitrationPolicy<Family>(stateComputeMode, maskBits2);
+
+    stateComputeMode.setMask1(maskBits);
+    stateComputeMode.setMask2(maskBits2);
+
+    auto buffer = csr.getSpaceForCmd<STATE_COMPUTE_MODE>();
+    *buffer = stateComputeMode;
+}
+
+template <>
+uint32_t EncodeDispatchKernel<Family>::alignSlmSizePerThreadGroup(uint32_t slmSize, const ReleaseHelper &releaseHelper) {
+    return releaseHelper.alignSlmSizePerThreadGroup(slmSize);
+}
+
+template <>
+uint32_t EncodeDispatchKernel<Family>::computeSlmValues(const HardwareInfo &hwInfo, uint32_t slmSize, const ReleaseHelper &releaseHelper) {
+    using SHARED_LOCAL_MEMORY_SIZE = typename Family::INTERFACE_DESCRIPTOR_DATA_2::SHARED_LOCAL_MEMORY_SIZE;
+
+    if (slmSize == 0u) {
+        return SHARED_LOCAL_MEMORY_SIZE::SHARED_LOCAL_MEMORY_SIZE_SLM_ENCODES_0K;
+    }
+    return releaseHelper.computeSlmValues(slmSize);
+}
+
+template <>
+template <typename WalkerType>
+void EncodeDispatchKernel<Family>::encodeAdditionalWalkerFields(const RootDeviceEnvironment &rootDeviceEnvironment, WalkerType &walkerCmd, const EncodeWalkerArgs &walkerArgs) {
+
+    auto maxNumberOfThreads = walkerArgs.maxFrontEndThreads;
+    maxNumberOfThreads = std::max(64U, maxNumberOfThreads);
+    if (debugManager.flags.MaximumNumberOfThreads.get() != -1) {
+        maxNumberOfThreads = static_cast<uint32_t>(debugManager.flags.MaximumNumberOfThreads.get());
+    }
+    walkerCmd.setMaximumNumberOfThreads(maxNumberOfThreads);
+
+    if (walkerArgs.hasSample) {
+        walkerCmd.setDispatchWalkOrder(WalkerType::DISPATCH_WALK_ORDER::DISPATCH_WALK_ORDER_MORTON_WALK);
+        walkerCmd.setThreadGroupBatchSize(WalkerType::THREAD_GROUP_BATCH_SIZE::THREAD_GROUP_BATCH_SIZE_TG_BATCH_4);
+    }
+
+    if (walkerArgs.requiredDispatchWalkOrder == NEO::RequiredDispatchWalkOrder::x) {
+        walkerCmd.setDispatchWalkOrder(WalkerType::DISPATCH_WALK_ORDER::DISPATCH_WALK_ORDER_LINEAR_WALK);
+    } else if (walkerArgs.requiredDispatchWalkOrder == NEO::RequiredDispatchWalkOrder::y) {
+        walkerCmd.setDispatchWalkOrder(WalkerType::DISPATCH_WALK_ORDER::DISPATCH_WALK_ORDER_Y_ORDER_WALK);
+    } else {
+        UNRECOVERABLE_IF(walkerArgs.requiredDispatchWalkOrder != NEO::RequiredDispatchWalkOrder::none);
+    }
+}
+
+template <>
+template <typename WalkerType, typename InterfaceDescriptorType>
+void EncodeDispatchKernel<Family>::overrideDefaultValues(WalkerType &walkerCmd, InterfaceDescriptorType &interfaceDescriptor) {
+    using DYNAMIC_PREF_SLM_INCREASE = InterfaceDescriptorType::DYNAMIC_PREF_SLM_INCREASE;
+
+    auto dynamicPerfSlmSizeCtrl = DYNAMIC_PREF_SLM_INCREASE::DYNAMIC_PREF_SLM_INCREASE_MAX_FULL;
+
+    if (debugManager.flags.OverrideDynamicPrefSlmIncrease.get() != -1) {
+        dynamicPerfSlmSizeCtrl = static_cast<DYNAMIC_PREF_SLM_INCREASE>(debugManager.flags.OverrideDynamicPrefSlmIncrease.get());
+    }
+
+    interfaceDescriptor.setDynamicPrefSlmIncrease(dynamicPerfSlmSizeCtrl);
+
+    if (debugManager.flags.OverDispatchControl.get() != -1) {
+        walkerCmd.setOverDispatchControl(static_cast<typename WalkerType::OVER_DISPATCH_CONTROL>(debugManager.flags.OverDispatchControl.get()));
+    }
+
+    bool disableOverdispatch = true;
+    if (debugManager.flags.ComputeOverdispatchDisable.get() != -1) {
+        disableOverdispatch = static_cast<bool>(debugManager.flags.ComputeOverdispatchDisable.get());
+    }
+    walkerCmd.setComputeOverdispatchDisable(disableOverdispatch);
+
+    if (debugManager.flags.OverrideComputeWalker2ThreadArbitrationPolicy.get() != -1) {
+        using THREAD_ARBITRATION_POLICY = typename Family::COMPUTE_WALKER_2::THREAD_ARBITRATION_POLICY;
+        walkerCmd.setThreadArbitrationPolicy(static_cast<THREAD_ARBITRATION_POLICY>(debugManager.flags.OverrideComputeWalker2ThreadArbitrationPolicy.get()));
+    }
+
+    if (debugManager.flags.OverrideComputeWalker2ThreadDispatchPolicy.get() != -1) {
+        using THREAD_DISPATCH_POLICY = typename Family::COMPUTE_WALKER_2::THREAD_DISPATCH_POLICY;
+        walkerCmd.setThreadDispatchPolicy(static_cast<THREAD_DISPATCH_POLICY>(debugManager.flags.OverrideComputeWalker2ThreadDispatchPolicy.get()));
+    }
+}
+
+template <typename Family>
+template <typename PostSyncT>
+void EncodePostSync<Family>::setPostSyncData(PostSyncT &postSyncData, typename PostSyncT::OPERATION operation, uint64_t gpuVa, uint64_t immData,
+                                             [[maybe_unused]] uint32_t atomicOpcode, uint32_t mocs, [[maybe_unused]] bool interrupt, bool requiresSystemMemoryFence) {
+    using POSTSYNC_DATA_2 = typename Family::POSTSYNC_DATA_2;
+
+    setPostSyncDataCommon(postSyncData, operation, gpuVa, immData);
+    postSyncData.setDataportPipelineFlush(true);
+    postSyncData.setDataportSubsliceCacheFlush(true);
+
+    if (NEO::debugManager.flags.ForcePostSyncL1Flush.get() != -1) {
+        postSyncData.setDataportPipelineFlush(!!NEO::debugManager.flags.ForcePostSyncL1Flush.get());
+        postSyncData.setDataportSubsliceCacheFlush(!!NEO::debugManager.flags.ForcePostSyncL1Flush.get());
+    }
+
+    postSyncData.setMocs(mocs);
+    postSyncData.setSystemMemoryFenceRequest(requiresSystemMemoryFence);
+
+    postSyncData.setAtomicOpcode(static_cast<typename POSTSYNC_DATA_2::ATOMIC_OPCODE>(atomicOpcode));
+    postSyncData.setAtomicDataSize(POSTSYNC_DATA_2::ATOMIC_DATA_SIZE_QWORD);
+    postSyncData.setInterruptSignalEnable(interrupt);
+
+    postSyncData.setSerializePostsyncOps(debugManager.flags.SerializeWalkerPostSyncOps.get() == 1);
+}
+
+template <typename Family>
+template <typename CommandType>
+void EncodePostSync<Family>::adjustTimestampPacket(CommandType &cmd, const EncodePostSyncArgs &args) {
+    cmd.getPostSync().setInterruptSignalEnable(args.interruptEvent);
+}
+
+template <typename Family>
+template <typename CommandType>
+inline auto &EncodePostSync<Family>::getPostSync(CommandType &cmd, size_t index) {
+
+    switch (index) {
+    case 0:
+        return cmd.getPostSync();
+    case 1:
+        return cmd.getPostSyncOpn1();
+    case 2:
+        return cmd.getPostSyncOpn2();
+    case 3:
+        return cmd.getPostSyncOpn3();
+    default:
+        UNRECOVERABLE_IF(true);
+    }
+}
+
+template <typename Family>
+template <typename CommandType>
+void EncodePostSync<Family>::setCommandLevelInterrupt(CommandType &cmd, bool interrupt) {}
+
+template <>
+bool EncodeDispatchKernel<Family>::isHwLocalIdsGenerationWithNonEmittedDimensionsSupported() {
+    return true;
+}
+
+template <>
+size_t EncodeMemoryPrefetch<Family>::getSizeForAdditionalMemoryPrefetch(const GraphicsAllocation &graphicsAllocation, size_t size, size_t offset, const RootDeviceEnvironment &rootDeviceEnvironment) { return 0u; }
+
+template <>
+void EncodeMemoryPrefetch<Family>::programAdditionalMemoryPrefetch(LinearStream &commandStream, const GraphicsAllocation &graphicsAllocation, size_t size, size_t offset, const RootDeviceEnvironment &rootDeviceEnvironment) {}
+
+template <>
+uint32_t ContextTimestampRegister<Family>::getRegisterOffsetLow() {
+    return RegisterOffsets::queueTimestampRegAddressOffsetLow;
+}
+
+template <>
+uint32_t ContextTimestampRegister<Family>::getRegisterOffsetHigh() {
+    return RegisterOffsets::queueTimestampRegAddressOffsetHigh;
+}
+
+} // namespace NEO
+
+#include "shared/source/command_container/command_encoder_enablers.inl"
+
+namespace NEO {
+template void NEO::EncodePostSync<Family>::setCommandLevelInterrupt<Family::DefaultWalkerType>(Family::DefaultWalkerType &walkerCmd, bool interrupt);
+template void EncodeCommandLevelMocs<Family>::apply<Family::RESOURCE_BARRIER>(Family::RESOURCE_BARRIER &cmd);
+template void EncodeCommandLevelMocs<Family>::apply<Family::PIPE_CONTROL>(Family::PIPE_CONTROL &cmd);
+} // namespace NEO

@@ -1,0 +1,2938 @@
+/*
+ * Copyright (C) 2018-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#include "shared/source/built_ins/built_ins.h"
+#include "shared/source/built_ins/registry/built_ins_registry.h"
+#include "shared/source/built_ins/sip.h"
+#include "shared/source/debug_settings/debug_settings_manager.h"
+#include "shared/source/device/device.h"
+#include "shared/source/execution_environment/execution_environment.h"
+#include "shared/source/execution_environment/root_device_environment.h"
+#include "shared/source/gmm_helper/gmm.h"
+#include "shared/source/gmm_helper/gmm_helper.h"
+#include "shared/source/helpers/api_specific_config.h"
+#include "shared/source/helpers/append_operations.h"
+#include "shared/source/helpers/compiler_product_helper.h"
+#include "shared/source/helpers/path.h"
+#include "shared/source/indirect_heap/indirect_heap_type.h"
+#include "shared/test/common/helpers/debug_manager_state_restore.h"
+#include "shared/test/common/helpers/gtest_helpers.h"
+#include "shared/test/common/helpers/test_traits.h"
+#include "shared/test/common/helpers/variable_backup.h"
+#include "shared/test/common/mocks/mock_builtinslib.h"
+#include "shared/test/common/mocks/mock_compiler_interface.h"
+#include "shared/test/common/mocks/mock_device.h"
+#include "shared/test/common/mocks/mock_execution_environment.h"
+#include "shared/test/common/mocks/mock_io_functions.h"
+#include "shared/test/common/mocks/mock_memory_manager.h"
+#include "shared/test/common/test_macros/heapless_matchers.h"
+#include "shared/test/common/test_macros/hw_test.h"
+#include "shared/test/common/test_macros/test.h"
+#include "shared/test/common/test_macros/test_checks_shared.h"
+#include "shared/test/common/utilities/base_object_utils.h"
+
+#include "opencl/source/built_ins/aux_translation_builtin.h"
+#include "opencl/source/built_ins/builtins_dispatch_builder.h"
+#include "opencl/source/helpers/dispatch_info.h"
+#include "opencl/source/kernel/kernel.h"
+#include "opencl/test/unit_test/fixtures/cl_device_fixture.h"
+#include "opencl/test/unit_test/fixtures/context_fixture.h"
+#include "opencl/test/unit_test/fixtures/image_fixture.h"
+#include "opencl/test/unit_test/mocks/mock_buffer.h"
+#include "opencl/test/unit_test/mocks/mock_cl_device.h"
+#include "opencl/test/unit_test/mocks/mock_command_queue_hw.h"
+#include "opencl/test/unit_test/mocks/mock_kernel.h"
+
+#include "gtest/gtest.h"
+#include "os_inc.h"
+#include "test_traits_common.h"
+
+#include <string>
+
+using namespace NEO;
+
+class BuiltInTests
+    : public ClDeviceFixture,
+      public ContextFixture,
+      public ::testing::Test {
+
+    using ContextFixture::setUp;
+
+  public:
+    void SetUp() override {
+        debugManager.flags.ForceAuxTranslationMode.set(static_cast<int32_t>(AuxTranslationMode::builtin));
+        ClDeviceFixture::setUp();
+        cl_device_id device = pClDevice;
+        ContextFixture::setUp(1, &device);
+        auto &compilerProductHelper = pClDevice->getCompilerProductHelper();
+        bool bindlessEnabled = ApiSpecificConfig::getBindlessMode(pClDevice->getDevice());
+
+        bool isForceStateless = compilerProductHelper.isForceToStatelessRequired();
+        this->useStatelessBuiltIns = isForceStateless;
+        defaultMode = BuiltIn::AddressingMode::getDefaultMode(bindlessEnabled, isForceStateless);
+        defaultStatelessMode = defaultMode;
+        if (defaultStatelessMode.bufferMode != BuiltIn::AddressingMode::BufferMode::stateless) {
+            defaultStatelessMode.bufferMode = BuiltIn::AddressingMode::BufferMode::stateless;
+            defaultStatelessMode.wideMode = true;
+        }
+    }
+
+    void TearDown() override {
+        auto builders = pClDevice->peekBuilders();
+        if (builders) {
+            for (uint32_t i = 0; i < BuiltIn::maxBuilderIndex(); ++i) {
+                builders[i].first.reset();
+            }
+        }
+        ContextFixture::tearDown();
+        ClDeviceFixture::tearDown();
+    }
+
+    bool compareBuiltinOpParams(const BuiltIn::OpParams &left,
+                                const BuiltIn::OpParams &right) {
+        return left.srcPtr == right.srcPtr &&
+               left.dstPtr == right.dstPtr &&
+               left.size == right.size &&
+               left.srcOffset == right.srcOffset &&
+               left.dstOffset == right.dstOffset &&
+               left.dstMemObj == right.dstMemObj &&
+               left.srcMemObj == right.srcMemObj;
+    }
+
+    BuiltIn::AddressingMode defaultMode;
+    BuiltIn::AddressingMode defaultStatelessMode;
+
+    bool useStatelessBuiltIns = false;
+    DebugManagerStateRestore restore;
+};
+
+struct AuxBuiltInTests : BuiltInTests {
+    KernelObjForAuxTranslation::Type kernelObjType;
+};
+
+struct AuxBuiltinsMatcher {
+    template <PRODUCT_FAMILY productFamily>
+    static constexpr bool isMatched() {
+        return TestTraits<NEO::ToGfxCoreFamily<productFamily>::get()>::auxBuiltinsSupported;
+    }
+};
+
+HWTEST2_PRODUCT_F(BuiltInTests, GivenBuiltinTypeBinaryWhenGettingAuxTranslationBuiltinThenResourceSizeIsNonZero, MatchAny) {
+    auto mockBuiltInLibrary = std::unique_ptr<MockBuiltInResourceLoader>(new MockBuiltInResourceLoader());
+
+    EXPECT_EQ(TestTraits<NEO::ToGfxCoreFamily<productFamily>::get()>::auxBuiltinsSupported,
+              mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::auxTranslation, defaultMode, BuiltIn::CodeType::binary, *pDevice).size != 0);
+}
+
+class MockAuxBuilInOp : public AuxTranslationBuiltin {
+  public:
+    MockAuxBuilInOp(ClDevice &device, BuiltIn::AddressingMode mode)
+        : AuxTranslationBuiltin(*device.getDevice().getBuiltIns(), device, mode) {}
+    using BuiltIn::DispatchInfoBuilder::populate;
+    using BaseClass = AuxTranslationBuiltin;
+    using BaseClass::baseKernel;
+    using BaseClass::convertToAuxKernel;
+    using BaseClass::convertToNonAuxKernel;
+    using BaseClass::resizeKernelInstances;
+    using BaseClass::usedKernels;
+};
+
+HWCMDTEST_F(IGFX_XE_HP_CORE, AuxBuiltInTests, givenXeHpCoreCommandsAndAuxTranslationKernelWhenSettingKernelArgsThenSetValidMocs) {
+
+    const auto &compilerProductHelper = pDevice->getRootDeviceEnvironment().getHelper<CompilerProductHelper>();
+    if (compilerProductHelper.isForceToStatelessRequired()) {
+        GTEST_SKIP();
+    }
+    for (auto kernelObjTypeParam : {KernelObjForAuxTranslation::Type::memObj, KernelObjForAuxTranslation::Type::gfxAlloc}) {
+        kernelObjType = kernelObjTypeParam;
+        using RENDER_SURFACE_STATE = typename FamilyType::RENDER_SURFACE_STATE;
+
+        MockAuxBuilInOp mockAuxBuiltInOp(*pClDevice, defaultMode);
+
+        BuiltIn::OpParams builtinOpParamsToAux;
+        builtinOpParamsToAux.auxTranslationDirection = AuxTranslationDirection::nonAuxToAux;
+
+        BuiltIn::OpParams builtinOpParamsToNonAux;
+        builtinOpParamsToNonAux.auxTranslationDirection = AuxTranslationDirection::auxToNonAux;
+
+        std::unique_ptr<Buffer> buffer = nullptr;
+        std::unique_ptr<GraphicsAllocation> gfxAllocation = nullptr;
+
+        auto kernelObjsForAuxTranslation = std::make_unique<KernelObjsForAuxTranslation>();
+        if (kernelObjType == MockKernelObjForAuxTranslation::Type::memObj) {
+            cl_int retVal = CL_SUCCESS;
+            buffer.reset(Buffer::create(pContext, 0, MemoryConstants::pageSize, nullptr, retVal));
+            kernelObjsForAuxTranslation->insert({KernelObjForAuxTranslation::Type::memObj, buffer.get()});
+        } else {
+            gfxAllocation.reset(new MockGraphicsAllocation(nullptr, MemoryConstants::pageSize));
+            kernelObjsForAuxTranslation->insert({KernelObjForAuxTranslation::Type::gfxAlloc, gfxAllocation.get()});
+        }
+
+        MultiDispatchInfo multiDispatchInfo;
+        multiDispatchInfo.setKernelObjsForAuxTranslation(std::move(kernelObjsForAuxTranslation));
+
+        mockAuxBuiltInOp.buildDispatchInfosForAuxTranslation<FamilyType>(multiDispatchInfo, builtinOpParamsToAux);
+        mockAuxBuiltInOp.buildDispatchInfosForAuxTranslation<FamilyType>(multiDispatchInfo, builtinOpParamsToNonAux);
+
+        {
+            // read args
+            auto argNum = 0;
+            auto expectedMocs = pDevice->getGmmHelper()->getUncachedMOCS();
+            auto sshBase = mockAuxBuiltInOp.convertToAuxKernel[0]->getSurfaceStateHeap();
+            auto sshOffset = mockAuxBuiltInOp.convertToAuxKernel[0]->getKernelInfo().getArgDescriptorAt(argNum).as<ArgDescPointer>().bindful;
+            auto surfaceState = reinterpret_cast<RENDER_SURFACE_STATE *>(ptrOffset(sshBase, sshOffset));
+            EXPECT_EQ(expectedMocs, surfaceState->getMemoryObjectControlState());
+
+            sshBase = mockAuxBuiltInOp.convertToNonAuxKernel[0]->getSurfaceStateHeap();
+            sshOffset = mockAuxBuiltInOp.convertToNonAuxKernel[0]->getKernelInfo().getArgDescriptorAt(argNum).as<ArgDescPointer>().bindful;
+            surfaceState = reinterpret_cast<RENDER_SURFACE_STATE *>(ptrOffset(sshBase, sshOffset));
+            EXPECT_EQ(expectedMocs, surfaceState->getMemoryObjectControlState());
+        }
+
+        {
+            // write args
+            auto argNum = 1;
+            auto expectedMocs = pDevice->getGmmHelper()->getL1EnabledMOCS();
+            auto sshBase = mockAuxBuiltInOp.convertToAuxKernel[0]->getSurfaceStateHeap();
+            auto sshOffset = mockAuxBuiltInOp.convertToAuxKernel[0]->getKernelInfo().getArgDescriptorAt(argNum).as<ArgDescPointer>().bindful;
+            auto surfaceState = reinterpret_cast<RENDER_SURFACE_STATE *>(ptrOffset(sshBase, sshOffset));
+            EXPECT_EQ(expectedMocs, surfaceState->getMemoryObjectControlState());
+
+            sshBase = mockAuxBuiltInOp.convertToNonAuxKernel[0]->getSurfaceStateHeap();
+            sshOffset = mockAuxBuiltInOp.convertToNonAuxKernel[0]->getKernelInfo().getArgDescriptorAt(argNum).as<ArgDescPointer>().bindful;
+            surfaceState = reinterpret_cast<RENDER_SURFACE_STATE *>(ptrOffset(sshBase, sshOffset));
+            EXPECT_EQ(expectedMocs, surfaceState->getMemoryObjectControlState());
+        }
+    }
+}
+
+TEST_F(BuiltInTests, GivenCopyBufferToSystemMemoryBufferWhenDispatchInfoIsCreatedThenParamsAreCorrect) {
+    BuiltIn::DispatchInfoBuilder &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferToBuffer, defaultMode, *pClDevice);
+
+    MockBuffer src;
+    MockBuffer dst;
+
+    src.mockGfxAllocation.setAllocationType(AllocationType::buffer);
+    dst.mockGfxAllocation.setAllocationType(AllocationType::bufferHostMemory);
+
+    BuiltIn::OpParams builtinOpsParams;
+
+    builtinOpsParams.srcMemObj = &src;
+    builtinOpsParams.dstMemObj = &dst;
+    builtinOpsParams.srcPtr = src.getCpuAddress();
+    builtinOpsParams.dstPtr = dst.getCpuAddress();
+    builtinOpsParams.size = {dst.getSize(), 0, 0};
+
+    MultiDispatchInfo multiDispatchInfo(builtinOpsParams);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+
+    size_t leftSize = reinterpret_cast<uintptr_t>(dst.getCpuAddress()) % MemoryConstants::cacheLineSize;
+    if (leftSize > 0) {
+        leftSize = MemoryConstants::cacheLineSize - leftSize;
+    }
+    size_t rightSize = (reinterpret_cast<uintptr_t>(dst.getCpuAddress()) + dst.getSize()) % MemoryConstants::cacheLineSize;
+    size_t middleSize = (dst.getSize() - leftSize - rightSize) / (sizeof(uint32_t) * 4);
+
+    int i = 0;
+    int leftKernel = 0;
+    int middleKernel = 0;
+    int rightKernel = 0;
+
+    if (leftSize > 0) {
+        middleKernel++;
+        rightKernel++;
+    } else {
+        leftKernel = -1;
+    }
+    if (middleSize > 0) {
+        rightKernel++;
+    } else {
+        middleKernel = -1;
+    }
+    if (rightSize == 0) {
+        rightKernel = -1;
+    }
+
+    for (auto &dispatchInfo : multiDispatchInfo) {
+        EXPECT_EQ(1u, dispatchInfo.getDim());
+        if (i == leftKernel) {
+            EXPECT_EQ(Vec3<size_t>(leftSize, 1, 1), dispatchInfo.getGWS());
+        } else if (i == middleKernel) {
+            EXPECT_EQ(Vec3<size_t>(middleSize, 1, 1), dispatchInfo.getGWS());
+        } else if (i == rightKernel) {
+            EXPECT_EQ(Vec3<size_t>(rightSize, 1, 1), dispatchInfo.getGWS());
+        }
+        i++;
+        EXPECT_TRUE(dispatchInfo.getKernel()->getDestinationAllocationInSystemMemory());
+    }
+    EXPECT_TRUE(compareBuiltinOpParams(multiDispatchInfo.peekBuiltinOpParams(), builtinOpsParams));
+}
+
+TEST_F(BuiltInTests, GivenCopyBufferToLocalMemoryBufferWhenDispatchInfoIsCreatedThenParamsAreCorrect) {
+    BuiltIn::DispatchInfoBuilder &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferToBuffer, defaultMode, *pClDevice);
+
+    MockBuffer src;
+    MockBuffer dst;
+
+    src.mockGfxAllocation.setAllocationType(AllocationType::bufferHostMemory);
+    dst.mockGfxAllocation.setAllocationType(AllocationType::buffer);
+
+    BuiltIn::OpParams builtinOpsParams;
+
+    builtinOpsParams.srcMemObj = &src;
+    builtinOpsParams.dstMemObj = &dst;
+    builtinOpsParams.srcPtr = src.getCpuAddress();
+    builtinOpsParams.dstPtr = dst.getCpuAddress();
+    builtinOpsParams.size = {dst.getSize(), 0, 0};
+
+    MultiDispatchInfo multiDispatchInfo(builtinOpsParams);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+
+    for (auto &dispatchInfo : multiDispatchInfo) {
+        EXPECT_FALSE(dispatchInfo.getKernel()->getDestinationAllocationInSystemMemory());
+    }
+}
+
+HWTEST2_F(AuxBuiltInTests, givenInputBufferWhenBuildingNonAuxDispatchInfoForAuxTranslationThenPickAndSetupCorrectKernels, AuxBuiltinsMatcher) {
+    for (auto kernelObjTypeParam : {KernelObjForAuxTranslation::Type::memObj, KernelObjForAuxTranslation::Type::gfxAlloc}) {
+        kernelObjType = kernelObjTypeParam;
+
+        BuiltIn::DispatchInfoBuilder &baseBuilder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::auxTranslation, defaultMode, *pClDevice);
+        auto &builder = static_cast<AuxTranslationBuiltin &>(baseBuilder);
+
+        std::vector<Kernel *> builtinKernels;
+        std::vector<MockKernelObjForAuxTranslation> mockKernelObjForAuxTranslation;
+        mockKernelObjForAuxTranslation.push_back(MockKernelObjForAuxTranslation(kernelObjType, 0x1000));
+        mockKernelObjForAuxTranslation.push_back(MockKernelObjForAuxTranslation(kernelObjType, 0x20000));
+        mockKernelObjForAuxTranslation.push_back(MockKernelObjForAuxTranslation(kernelObjType, 0x30000));
+
+        BuiltIn::OpParams builtinOpsParams;
+        builtinOpsParams.auxTranslationDirection = AuxTranslationDirection::auxToNonAux;
+
+        auto kernelObjsForAuxTranslation = std::make_unique<KernelObjsForAuxTranslation>();
+        for (auto &kernelObj : mockKernelObjForAuxTranslation) {
+            kernelObjsForAuxTranslation->insert(kernelObj);
+        }
+        auto kernelObjsForAuxTranslationPtr = kernelObjsForAuxTranslation.get();
+
+        MultiDispatchInfo multiDispatchInfo;
+        multiDispatchInfo.setKernelObjsForAuxTranslation(std::move(kernelObjsForAuxTranslation));
+
+        EXPECT_TRUE(builder.buildDispatchInfosForAuxTranslation<FamilyType>(multiDispatchInfo, builtinOpsParams));
+        EXPECT_EQ(3u, multiDispatchInfo.size());
+
+        for (auto &dispatchInfo : multiDispatchInfo) {
+            auto kernel = dispatchInfo.getKernel();
+            builtinKernels.push_back(kernel);
+
+            if (kernelObjType == KernelObjForAuxTranslation::Type::memObj) {
+                auto buffer = castToObject<Buffer>(kernel->getKernelArguments().at(0).object);
+                auto kernelObj = *kernelObjsForAuxTranslationPtr->find({KernelObjForAuxTranslation::Type::memObj, buffer});
+                EXPECT_NE(nullptr, kernelObj.object);
+                EXPECT_EQ(KernelObjForAuxTranslation::Type::memObj, kernelObj.type);
+                kernelObjsForAuxTranslationPtr->erase(kernelObj);
+
+                cl_mem clMem = buffer;
+                EXPECT_EQ(clMem, kernel->getKernelArguments().at(0).object);
+                EXPECT_EQ(clMem, kernel->getKernelArguments().at(1).object);
+
+                EXPECT_EQ(1u, dispatchInfo.getDim());
+                size_t xGws = alignUp(buffer->getSize(), 512) / 16;
+                Vec3<size_t> gws = {xGws, 1, 1};
+                EXPECT_EQ(gws, dispatchInfo.getGWS());
+            } else {
+                auto gfxAllocation = static_cast<GraphicsAllocation *>(kernel->getKernelArguments().at(0).object);
+                auto kernelObj = *kernelObjsForAuxTranslationPtr->find({KernelObjForAuxTranslation::Type::gfxAlloc, gfxAllocation});
+                EXPECT_NE(nullptr, kernelObj.object);
+                EXPECT_EQ(KernelObjForAuxTranslation::Type::gfxAlloc, kernelObj.type);
+                kernelObjsForAuxTranslationPtr->erase(kernelObj);
+
+                EXPECT_EQ(gfxAllocation, kernel->getKernelArguments().at(0).object);
+                EXPECT_EQ(gfxAllocation, kernel->getKernelArguments().at(1).object);
+
+                EXPECT_EQ(1u, dispatchInfo.getDim());
+                size_t xGws = alignUp(gfxAllocation->getUnderlyingBufferSize(), 512) / 16;
+                Vec3<size_t> gws = {xGws, 1, 1};
+                EXPECT_EQ(gws, dispatchInfo.getGWS());
+            }
+        }
+        EXPECT_TRUE(compareBuiltinOpParams(multiDispatchInfo.peekBuiltinOpParams(), builtinOpsParams));
+        // always pick different kernel
+        EXPECT_EQ(3u, builtinKernels.size());
+        EXPECT_NE(builtinKernels[0], builtinKernels[1]);
+        EXPECT_NE(builtinKernels[0], builtinKernels[2]);
+        EXPECT_NE(builtinKernels[1], builtinKernels[2]);
+    }
+}
+
+HWTEST2_F(AuxBuiltInTests, givenInputBufferWhenBuildingAuxDispatchInfoForAuxTranslationThenPickAndSetupCorrectKernels, AuxBuiltinsMatcher) {
+    for (auto kernelObjTypeParam : {KernelObjForAuxTranslation::Type::memObj, KernelObjForAuxTranslation::Type::gfxAlloc}) {
+        kernelObjType = kernelObjTypeParam;
+
+        BuiltIn::DispatchInfoBuilder &baseBuilder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::auxTranslation, defaultMode, *pClDevice);
+        auto &builder = static_cast<AuxTranslationBuiltin &>(baseBuilder);
+
+        std::vector<Kernel *> builtinKernels;
+        std::vector<MockKernelObjForAuxTranslation> mockKernelObjForAuxTranslation;
+        mockKernelObjForAuxTranslation.push_back(MockKernelObjForAuxTranslation(kernelObjType, 0x1000));
+        mockKernelObjForAuxTranslation.push_back(MockKernelObjForAuxTranslation(kernelObjType, 0x20000));
+        mockKernelObjForAuxTranslation.push_back(MockKernelObjForAuxTranslation(kernelObjType, 0x30000));
+
+        BuiltIn::OpParams builtinOpsParams;
+        builtinOpsParams.auxTranslationDirection = AuxTranslationDirection::nonAuxToAux;
+
+        auto kernelObjsForAuxTranslation = std::make_unique<KernelObjsForAuxTranslation>();
+        auto kernelObjsForAuxTranslationPtr = kernelObjsForAuxTranslation.get();
+        for (auto &kernelObj : mockKernelObjForAuxTranslation) {
+            kernelObjsForAuxTranslation->insert(kernelObj);
+        }
+        MultiDispatchInfo multiDispatchInfo;
+        multiDispatchInfo.setKernelObjsForAuxTranslation(std::move(kernelObjsForAuxTranslation));
+
+        EXPECT_TRUE(builder.buildDispatchInfosForAuxTranslation<FamilyType>(multiDispatchInfo, builtinOpsParams));
+        EXPECT_EQ(3u, multiDispatchInfo.size());
+
+        for (auto &dispatchInfo : multiDispatchInfo) {
+            auto kernel = dispatchInfo.getKernel();
+            builtinKernels.push_back(kernel);
+
+            if (kernelObjType == KernelObjForAuxTranslation::Type::memObj) {
+                auto buffer = castToObject<Buffer>(kernel->getKernelArguments().at(0).object);
+                auto kernelObj = *kernelObjsForAuxTranslationPtr->find({KernelObjForAuxTranslation::Type::memObj, buffer});
+                EXPECT_NE(nullptr, kernelObj.object);
+                EXPECT_EQ(KernelObjForAuxTranslation::Type::memObj, kernelObj.type);
+                kernelObjsForAuxTranslationPtr->erase(kernelObj);
+
+                cl_mem clMem = buffer;
+                EXPECT_EQ(clMem, kernel->getKernelArguments().at(0).object);
+                EXPECT_EQ(clMem, kernel->getKernelArguments().at(1).object);
+
+                EXPECT_EQ(1u, dispatchInfo.getDim());
+                size_t xGws = alignUp(buffer->getSize(), 4) / 4;
+                Vec3<size_t> gws = {xGws, 1, 1};
+                EXPECT_EQ(gws, dispatchInfo.getGWS());
+            } else {
+                auto gfxAllocation = static_cast<GraphicsAllocation *>(kernel->getKernelArguments().at(0).object);
+                auto kernelObj = *kernelObjsForAuxTranslationPtr->find({KernelObjForAuxTranslation::Type::gfxAlloc, gfxAllocation});
+                EXPECT_NE(nullptr, kernelObj.object);
+                EXPECT_EQ(KernelObjForAuxTranslation::Type::gfxAlloc, kernelObj.type);
+                kernelObjsForAuxTranslationPtr->erase(kernelObj);
+
+                EXPECT_EQ(gfxAllocation, kernel->getKernelArguments().at(0).object);
+                EXPECT_EQ(gfxAllocation, kernel->getKernelArguments().at(1).object);
+
+                EXPECT_EQ(1u, dispatchInfo.getDim());
+                size_t xGws = alignUp(gfxAllocation->getUnderlyingBufferSize(), 512) / 16;
+                Vec3<size_t> gws = {xGws, 1, 1};
+                EXPECT_EQ(gws, dispatchInfo.getGWS());
+            }
+        }
+        EXPECT_TRUE(compareBuiltinOpParams(multiDispatchInfo.peekBuiltinOpParams(), builtinOpsParams));
+        // always pick different kernel
+        EXPECT_EQ(3u, builtinKernels.size());
+        EXPECT_NE(builtinKernels[0], builtinKernels[1]);
+        EXPECT_NE(builtinKernels[0], builtinKernels[2]);
+        EXPECT_NE(builtinKernels[1], builtinKernels[2]);
+    }
+}
+
+HWTEST2_F(AuxBuiltInTests, givenInputBufferWhenBuildingAuxTranslationDispatchThenPickDifferentKernelsDependingOnRequest, AuxBuiltinsMatcher) {
+    for (auto kernelObjTypeParam : {KernelObjForAuxTranslation::Type::memObj, KernelObjForAuxTranslation::Type::gfxAlloc}) {
+        kernelObjType = kernelObjTypeParam;
+
+        BuiltIn::DispatchInfoBuilder &baseBuilder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::auxTranslation, defaultMode, *pClDevice);
+        auto &builder = static_cast<AuxTranslationBuiltin &>(baseBuilder);
+
+        std::vector<MockKernelObjForAuxTranslation> mockKernelObjForAuxTranslation;
+        for (int i = 0; i < 3; i++) {
+            mockKernelObjForAuxTranslation.push_back(MockKernelObjForAuxTranslation(kernelObjType));
+        }
+        std::vector<Kernel *> builtinKernels;
+
+        BuiltIn::OpParams builtinOpsParams;
+
+        auto kernelObjsForAuxTranslation = std::make_unique<KernelObjsForAuxTranslation>();
+        for (auto &kernelObj : mockKernelObjForAuxTranslation) {
+            kernelObjsForAuxTranslation->insert(kernelObj);
+        }
+        MultiDispatchInfo multiDispatchInfo;
+        multiDispatchInfo.setKernelObjsForAuxTranslation(std::move(kernelObjsForAuxTranslation));
+
+        builtinOpsParams.auxTranslationDirection = AuxTranslationDirection::auxToNonAux;
+        EXPECT_TRUE(builder.buildDispatchInfosForAuxTranslation<FamilyType>(multiDispatchInfo, builtinOpsParams));
+
+        builtinOpsParams.auxTranslationDirection = AuxTranslationDirection::nonAuxToAux;
+        EXPECT_TRUE(builder.buildDispatchInfosForAuxTranslation<FamilyType>(multiDispatchInfo, builtinOpsParams));
+
+        EXPECT_EQ(6u, multiDispatchInfo.size());
+
+        for (auto &dispatchInfo : multiDispatchInfo) {
+            builtinKernels.push_back(dispatchInfo.getKernel());
+        }
+        EXPECT_TRUE(compareBuiltinOpParams(multiDispatchInfo.peekBuiltinOpParams(), builtinOpsParams));
+        // nonAux vs Aux instance
+        EXPECT_EQ(6u, builtinKernels.size());
+        EXPECT_NE(builtinKernels[0], builtinKernels[3]);
+        EXPECT_NE(builtinKernels[1], builtinKernels[4]);
+        EXPECT_NE(builtinKernels[2], builtinKernels[5]);
+    }
+}
+
+HWTEST2_F(AuxBuiltInTests, givenInvalidAuxTranslationDirectionWhenBuildingDispatchInfosThenAbort, AuxBuiltinsMatcher) {
+    for (auto kernelObjTypeParam : {KernelObjForAuxTranslation::Type::memObj, KernelObjForAuxTranslation::Type::gfxAlloc}) {
+        kernelObjType = kernelObjTypeParam;
+
+        BuiltIn::DispatchInfoBuilder &baseBuilder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::auxTranslation, defaultMode, *pClDevice);
+        auto &builder = static_cast<AuxTranslationBuiltin &>(baseBuilder);
+
+        auto kernelObjsForAuxTranslation = std::make_unique<KernelObjsForAuxTranslation>();
+        auto kernelObjsForAuxTranslationPtr = kernelObjsForAuxTranslation.get();
+        MockKernelObjForAuxTranslation mockKernelObjForAuxTranslation(kernelObjType);
+
+        MultiDispatchInfo multiDispatchInfo;
+        multiDispatchInfo.setKernelObjsForAuxTranslation(std::move(kernelObjsForAuxTranslation));
+        BuiltIn::OpParams builtinOpsParams;
+
+        kernelObjsForAuxTranslationPtr->insert(mockKernelObjForAuxTranslation);
+
+        builtinOpsParams.auxTranslationDirection = AuxTranslationDirection::none;
+        EXPECT_THROW(builder.buildDispatchInfosForAuxTranslation<FamilyType>(multiDispatchInfo, builtinOpsParams), std::exception);
+    }
+}
+
+HWTEST2_F(BuiltInTests, whenAuxBuiltInIsConstructedThenResizeKernelInstancedTo5, AuxBuiltinsMatcher) {
+    MockAuxBuilInOp mockAuxBuiltInOp(*pClDevice, defaultMode);
+    EXPECT_EQ(5u, mockAuxBuiltInOp.convertToAuxKernel.size());
+    EXPECT_EQ(5u, mockAuxBuiltInOp.convertToNonAuxKernel.size());
+}
+
+HWTEST2_F(AuxBuiltInTests, givenMoreKernelObjectsForAuxTranslationThanKernelInstancesWhenDispatchingThenResize, AuxBuiltinsMatcher) {
+    for (auto kernelObjTypeParam : {KernelObjForAuxTranslation::Type::memObj, KernelObjForAuxTranslation::Type::gfxAlloc}) {
+        kernelObjType = kernelObjTypeParam;
+
+        MockAuxBuilInOp mockAuxBuiltInOp(*pClDevice, defaultMode);
+        EXPECT_EQ(5u, mockAuxBuiltInOp.convertToAuxKernel.size());
+        EXPECT_EQ(5u, mockAuxBuiltInOp.convertToNonAuxKernel.size());
+
+        std::vector<MockKernelObjForAuxTranslation> mockKernelObjForAuxTranslation;
+        for (int i = 0; i < 7; i++) {
+            mockKernelObjForAuxTranslation.push_back(MockKernelObjForAuxTranslation(kernelObjType));
+        }
+
+        BuiltIn::OpParams builtinOpsParams;
+        builtinOpsParams.auxTranslationDirection = AuxTranslationDirection::auxToNonAux;
+
+        auto kernelObjsForAuxTranslation = std::make_unique<KernelObjsForAuxTranslation>();
+        for (auto &kernelObj : mockKernelObjForAuxTranslation) {
+            kernelObjsForAuxTranslation->insert(kernelObj);
+        }
+        MultiDispatchInfo multiDispatchInfo;
+        multiDispatchInfo.setKernelObjsForAuxTranslation(std::move(kernelObjsForAuxTranslation));
+
+        EXPECT_TRUE(mockAuxBuiltInOp.buildDispatchInfosForAuxTranslation<FamilyType>(multiDispatchInfo, builtinOpsParams));
+        EXPECT_EQ(7u, mockAuxBuiltInOp.convertToAuxKernel.size());
+        EXPECT_EQ(7u, mockAuxBuiltInOp.convertToNonAuxKernel.size());
+    }
+}
+
+HWTEST2_F(BuiltInTests, givenAuxBuiltInWhenResizeIsCalledThenCloneAllNewInstancesFromBaseKernel, AuxBuiltinsMatcher) {
+    MockAuxBuilInOp mockAuxBuiltInOp(*pClDevice, defaultMode);
+    size_t newSize = mockAuxBuiltInOp.convertToAuxKernel.size() + 3;
+    mockAuxBuiltInOp.resizeKernelInstances(newSize);
+
+    EXPECT_EQ(newSize, mockAuxBuiltInOp.convertToAuxKernel.size());
+    for (auto &convertToAuxKernel : mockAuxBuiltInOp.convertToAuxKernel) {
+        EXPECT_EQ(&mockAuxBuiltInOp.baseKernel->getKernelInfo(), &convertToAuxKernel->getKernelInfo());
+    }
+
+    EXPECT_EQ(newSize, mockAuxBuiltInOp.convertToNonAuxKernel.size());
+    for (auto &convertToNonAuxKernel : mockAuxBuiltInOp.convertToNonAuxKernel) {
+        EXPECT_EQ(&mockAuxBuiltInOp.baseKernel->getKernelInfo(), &convertToNonAuxKernel->getKernelInfo());
+    }
+}
+
+HWTEST2_F(AuxBuiltInTests, givenKernelWithAuxTranslationRequiredWhenEnqueueCalledThenLockOnBuiltin, AuxBuiltinsMatcher) {
+    for (auto kernelObjTypeParam : {KernelObjForAuxTranslation::Type::memObj, KernelObjForAuxTranslation::Type::gfxAlloc}) {
+        kernelObjType = kernelObjTypeParam;
+
+        BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::auxTranslation, defaultMode, *pClDevice);
+        auto mockAuxBuiltInOp = new MockAuxBuilInOp(*pClDevice, defaultMode);
+        pClDevice->setBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::auxTranslation, defaultMode, std::unique_ptr<MockAuxBuilInOp>(mockAuxBuiltInOp));
+
+        auto mockProgram = clUniquePtr(new MockProgram(toClDeviceVector(*pClDevice)));
+        auto mockBuiltinKernel = MockKernel::create(*pDevice, mockProgram.get());
+        auto kernelInfos = MockKernel::toKernelInfoContainer(mockBuiltinKernel->getKernelInfo(), rootDeviceIndex);
+        auto pMultiDeviceKernel = new MockMultiDeviceKernel(MockMultiDeviceKernel::toKernelVector(mockBuiltinKernel), kernelInfos);
+        mockAuxBuiltInOp->usedKernels.at(0).reset(pMultiDeviceKernel);
+
+        MockKernelWithInternals mockKernel(*pContext);
+        MockCommandQueueHw<FamilyType> cmdQ(pContext, pClDevice, nullptr);
+        size_t gws[3] = {1, 0, 0};
+
+        mockKernel.kernelInfo.addArgBuffer(0, 0, sizeof(void *));
+        mockKernel.mockKernel->initialize();
+
+        MockKernelObjForAuxTranslation mockKernelObjForAuxTranslation(kernelObjType);
+        if (kernelObjType == KernelObjForAuxTranslation::Type::memObj) {
+            MockBuffer::setAllocationType(mockKernelObjForAuxTranslation.mockBuffer->getGraphicsAllocation(0), pDevice->getRootDeviceEnvironment().getGmmHelper(), true);
+
+            cl_mem clMem = mockKernelObjForAuxTranslation.mockBuffer.get();
+            mockKernel.mockKernel->setArgBuffer(0, sizeof(cl_mem *), &clMem);
+        } else {
+            auto gfxAllocation = mockKernelObjForAuxTranslation.mockGraphicsAllocation.get();
+
+            MockBuffer::setAllocationType(gfxAllocation, pDevice->getRootDeviceEnvironment().getGmmHelper(), true);
+
+            auto ptr = reinterpret_cast<void *>(gfxAllocation->getGpuAddressToPatch());
+            mockKernel.mockKernel->setArgSvmAlloc(0, ptr, gfxAllocation, 0u);
+        }
+
+        mockKernel.mockKernel->auxTranslationRequired = false;
+        cmdQ.enqueueKernel(mockKernel.mockKernel, 1, nullptr, gws, nullptr, 0, nullptr, nullptr);
+        EXPECT_EQ(0u, pMultiDeviceKernel->takeOwnershipCalls);
+        EXPECT_EQ(0u, pMultiDeviceKernel->releaseOwnershipCalls);
+
+        mockKernel.mockKernel->auxTranslationRequired = true;
+        cmdQ.enqueueKernel(mockKernel.mockKernel, 1, nullptr, gws, nullptr, 0, nullptr, nullptr);
+
+        EXPECT_EQ(1u, pMultiDeviceKernel->takeOwnershipCalls);
+        EXPECT_EQ(1u, pMultiDeviceKernel->releaseOwnershipCalls);
+    }
+}
+
+HWTEST2_F(AuxBuiltInTests, givenAuxTranslationKernelWhenSettingKernelArgsThenSetValidMocs, IsGen12LP) {
+
+    if (this->pDevice->areSharedSystemAllocationsAllowed()) {
+        GTEST_SKIP();
+    }
+    for (auto kernelObjTypeParam : {KernelObjForAuxTranslation::Type::memObj, KernelObjForAuxTranslation::Type::gfxAlloc}) {
+        kernelObjType = kernelObjTypeParam;
+
+        using RENDER_SURFACE_STATE = typename FamilyType::RENDER_SURFACE_STATE;
+
+        MockAuxBuilInOp mockAuxBuiltInOp(*pClDevice, defaultMode);
+
+        BuiltIn::OpParams builtinOpParamsToAux;
+        builtinOpParamsToAux.auxTranslationDirection = AuxTranslationDirection::nonAuxToAux;
+
+        BuiltIn::OpParams builtinOpParamsToNonAux;
+        builtinOpParamsToNonAux.auxTranslationDirection = AuxTranslationDirection::auxToNonAux;
+
+        std::unique_ptr<Buffer> buffer = nullptr;
+        std::unique_ptr<GraphicsAllocation> gfxAllocation = nullptr;
+
+        auto kernelObjsForAuxTranslation = std::make_unique<KernelObjsForAuxTranslation>();
+
+        if (kernelObjType == MockKernelObjForAuxTranslation::Type::memObj) {
+            cl_int retVal = CL_SUCCESS;
+            buffer.reset(Buffer::create(pContext, 0, MemoryConstants::pageSize, nullptr, retVal));
+            kernelObjsForAuxTranslation->insert({KernelObjForAuxTranslation::Type::memObj, buffer.get()});
+        } else {
+            gfxAllocation.reset(new MockGraphicsAllocation(nullptr, MemoryConstants::pageSize));
+            kernelObjsForAuxTranslation->insert({KernelObjForAuxTranslation::Type::gfxAlloc, gfxAllocation.get()});
+        }
+
+        MultiDispatchInfo multiDispatchInfo;
+        multiDispatchInfo.setKernelObjsForAuxTranslation(std::move(kernelObjsForAuxTranslation));
+
+        mockAuxBuiltInOp.buildDispatchInfosForAuxTranslation<FamilyType>(multiDispatchInfo, builtinOpParamsToAux);
+        mockAuxBuiltInOp.buildDispatchInfosForAuxTranslation<FamilyType>(multiDispatchInfo, builtinOpParamsToNonAux);
+
+        {
+            // read args
+            auto argNum = 0;
+            auto expectedMocs = pDevice->getGmmHelper()->getUncachedMOCS();
+            auto sshBase = mockAuxBuiltInOp.convertToAuxKernel[0]->getSurfaceStateHeap();
+            auto sshOffset = mockAuxBuiltInOp.convertToAuxKernel[0]->getKernelInfo().getArgDescriptorAt(argNum).as<ArgDescPointer>().bindful;
+            auto surfaceState = reinterpret_cast<RENDER_SURFACE_STATE *>(ptrOffset(sshBase, sshOffset));
+            EXPECT_EQ(expectedMocs, surfaceState->getMemoryObjectControlState());
+
+            sshBase = mockAuxBuiltInOp.convertToNonAuxKernel[0]->getSurfaceStateHeap();
+            sshOffset = mockAuxBuiltInOp.convertToNonAuxKernel[0]->getKernelInfo().getArgDescriptorAt(argNum).as<ArgDescPointer>().bindful;
+            surfaceState = reinterpret_cast<RENDER_SURFACE_STATE *>(ptrOffset(sshBase, sshOffset));
+            EXPECT_EQ(expectedMocs, surfaceState->getMemoryObjectControlState());
+        }
+
+        {
+            // write args
+            auto argNum = 1;
+            auto expectedMocs = pDevice->getGmmHelper()->getL3EnabledMOCS();
+            auto sshBase = mockAuxBuiltInOp.convertToAuxKernel[0]->getSurfaceStateHeap();
+            auto sshOffset = mockAuxBuiltInOp.convertToAuxKernel[0]->getKernelInfo().getArgDescriptorAt(argNum).as<ArgDescPointer>().bindful;
+            auto surfaceState = reinterpret_cast<RENDER_SURFACE_STATE *>(ptrOffset(sshBase, sshOffset));
+            EXPECT_EQ(expectedMocs, surfaceState->getMemoryObjectControlState());
+
+            sshBase = mockAuxBuiltInOp.convertToNonAuxKernel[0]->getSurfaceStateHeap();
+            sshOffset = mockAuxBuiltInOp.convertToNonAuxKernel[0]->getKernelInfo().getArgDescriptorAt(argNum).as<ArgDescPointer>().bindful;
+            surfaceState = reinterpret_cast<RENDER_SURFACE_STATE *>(ptrOffset(sshBase, sshOffset));
+            EXPECT_EQ(expectedMocs, surfaceState->getMemoryObjectControlState());
+        }
+    }
+}
+
+HWTEST2_F(AuxBuiltInTests, givenAuxToNonAuxTranslationWhenSettingSurfaceStateThenSetValidAuxMode, AuxBuiltinsMatcher) {
+
+    const auto &compilerProductHelper = pDevice->getRootDeviceEnvironment().getHelper<CompilerProductHelper>();
+    if (compilerProductHelper.isForceToStatelessRequired()) {
+        GTEST_SKIP();
+    }
+    for (auto kernelObjTypeParam : {KernelObjForAuxTranslation::Type::memObj, KernelObjForAuxTranslation::Type::gfxAlloc}) {
+        kernelObjType = kernelObjTypeParam;
+
+        using RENDER_SURFACE_STATE = typename FamilyType::RENDER_SURFACE_STATE;
+        using AUXILIARY_SURFACE_MODE = typename RENDER_SURFACE_STATE::AUXILIARY_SURFACE_MODE;
+
+        MockAuxBuilInOp mockAuxBuiltInOp(*pClDevice, defaultMode);
+
+        BuiltIn::OpParams builtinOpParams;
+        builtinOpParams.auxTranslationDirection = AuxTranslationDirection::auxToNonAux;
+
+        std::unique_ptr<Buffer> buffer = nullptr;
+        std::unique_ptr<GraphicsAllocation> gfxAllocation = nullptr;
+        GmmRequirements gmmRequirements{};
+        gmmRequirements.allowLargePages = true;
+        gmmRequirements.preferCompressed = false;
+        auto gmm = std::make_unique<Gmm>(pDevice->getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
+        gmm->setCompressionEnabled(true);
+
+        auto kernelObjsForAuxTranslation = std::make_unique<KernelObjsForAuxTranslation>();
+
+        if (kernelObjType == MockKernelObjForAuxTranslation::Type::memObj) {
+            cl_int retVal = CL_SUCCESS;
+            buffer.reset(Buffer::create(pContext, 0, MemoryConstants::pageSize, nullptr, retVal));
+            buffer->getGraphicsAllocation(pClDevice->getRootDeviceIndex())->setDefaultGmm(std::move(gmm));
+
+            kernelObjsForAuxTranslation->insert({KernelObjForAuxTranslation::Type::memObj, buffer.get()});
+        } else {
+            gfxAllocation.reset(new MockGraphicsAllocation(nullptr, MemoryConstants::pageSize));
+            gfxAllocation->setDefaultGmm(std::move(gmm));
+
+            kernelObjsForAuxTranslation->insert({KernelObjForAuxTranslation::Type::gfxAlloc, gfxAllocation.get()});
+        }
+        MultiDispatchInfo multiDispatchInfo;
+        multiDispatchInfo.setKernelObjsForAuxTranslation(std::move(kernelObjsForAuxTranslation));
+        mockAuxBuiltInOp.buildDispatchInfosForAuxTranslation<FamilyType>(multiDispatchInfo, builtinOpParams);
+
+        {
+            // read arg
+            auto argNum = 0;
+            auto sshBase = mockAuxBuiltInOp.convertToNonAuxKernel[0]->getSurfaceStateHeap();
+            auto sshOffset = mockAuxBuiltInOp.convertToNonAuxKernel[0]->getKernelInfo().getArgDescriptorAt(argNum).as<ArgDescPointer>().bindful;
+            auto surfaceState = reinterpret_cast<RENDER_SURFACE_STATE *>(ptrOffset(sshBase, sshOffset));
+            EXPECT_EQ(AUXILIARY_SURFACE_MODE::AUXILIARY_SURFACE_MODE_AUX_CCS_E, surfaceState->getAuxiliarySurfaceMode());
+        }
+
+        {
+            // write arg
+            auto argNum = 1;
+            auto sshBase = mockAuxBuiltInOp.convertToNonAuxKernel[0]->getSurfaceStateHeap();
+            auto sshOffset = mockAuxBuiltInOp.convertToNonAuxKernel[0]->getKernelInfo().getArgDescriptorAt(argNum).as<ArgDescPointer>().bindful;
+            auto surfaceState = reinterpret_cast<RENDER_SURFACE_STATE *>(ptrOffset(sshBase, sshOffset));
+            EXPECT_EQ(AUXILIARY_SURFACE_MODE::AUXILIARY_SURFACE_MODE_AUX_NONE, surfaceState->getAuxiliarySurfaceMode());
+        }
+    }
+}
+
+HWTEST2_F(AuxBuiltInTests, givenNonAuxToAuxTranslationWhenSettingSurfaceStateThenSetValidAuxMode, AuxBuiltinsMatcher) {
+
+    const auto &compilerProductHelper = pDevice->getRootDeviceEnvironment().getHelper<CompilerProductHelper>();
+    if (compilerProductHelper.isForceToStatelessRequired()) {
+        GTEST_SKIP();
+    }
+    for (auto kernelObjTypeParam : {KernelObjForAuxTranslation::Type::memObj, KernelObjForAuxTranslation::Type::gfxAlloc}) {
+        kernelObjType = kernelObjTypeParam;
+
+        using RENDER_SURFACE_STATE = typename FamilyType::RENDER_SURFACE_STATE;
+        using AUXILIARY_SURFACE_MODE = typename RENDER_SURFACE_STATE::AUXILIARY_SURFACE_MODE;
+
+        MockAuxBuilInOp mockAuxBuiltInOp(*pClDevice, defaultMode);
+
+        BuiltIn::OpParams builtinOpParams;
+        builtinOpParams.auxTranslationDirection = AuxTranslationDirection::nonAuxToAux;
+
+        MockKernelObjForAuxTranslation mockKernelObjForAuxTranslation(kernelObjType);
+        GmmRequirements gmmRequirements{};
+        gmmRequirements.allowLargePages = true;
+        gmmRequirements.preferCompressed = false;
+        auto gmm = std::make_unique<Gmm>(pDevice->getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
+        gmm->setCompressionEnabled(true);
+        if (kernelObjType == MockKernelObjForAuxTranslation::Type::memObj) {
+            mockKernelObjForAuxTranslation.mockBuffer->getGraphicsAllocation(pClDevice->getRootDeviceIndex())->setDefaultGmm(std::move(gmm));
+        } else {
+            mockKernelObjForAuxTranslation.mockGraphicsAllocation->setDefaultGmm(std::move(gmm));
+        }
+        auto kernelObjsForAuxTranslation = std::make_unique<KernelObjsForAuxTranslation>();
+        kernelObjsForAuxTranslation->insert(mockKernelObjForAuxTranslation);
+
+        MultiDispatchInfo multiDispatchInfo;
+        multiDispatchInfo.setKernelObjsForAuxTranslation(std::move(kernelObjsForAuxTranslation));
+        mockAuxBuiltInOp.buildDispatchInfosForAuxTranslation<FamilyType>(multiDispatchInfo, builtinOpParams);
+
+        {
+            // read arg
+            auto argNum = 0;
+            auto sshBase = mockAuxBuiltInOp.convertToAuxKernel[0]->getSurfaceStateHeap();
+            auto sshOffset = mockAuxBuiltInOp.convertToAuxKernel[0]->getKernelInfo().getArgDescriptorAt(argNum).as<ArgDescPointer>().bindful;
+            auto surfaceState = reinterpret_cast<RENDER_SURFACE_STATE *>(ptrOffset(sshBase, sshOffset));
+            EXPECT_EQ(AUXILIARY_SURFACE_MODE::AUXILIARY_SURFACE_MODE_AUX_NONE, surfaceState->getAuxiliarySurfaceMode());
+        }
+
+        {
+            // write arg
+            auto argNum = 1;
+            auto sshBase = mockAuxBuiltInOp.convertToAuxKernel[0]->getSurfaceStateHeap();
+            auto sshOffset = mockAuxBuiltInOp.convertToAuxKernel[0]->getKernelInfo().getArgDescriptorAt(argNum).as<ArgDescPointer>().bindful;
+            auto surfaceState = reinterpret_cast<RENDER_SURFACE_STATE *>(ptrOffset(sshBase, sshOffset));
+            EXPECT_EQ(AUXILIARY_SURFACE_MODE::AUXILIARY_SURFACE_MODE_AUX_CCS_E, surfaceState->getAuxiliarySurfaceMode());
+        }
+    }
+}
+
+TEST_F(BuiltInTests, GivenCopyBufferToBufferWhenDispatchInfoIsCreatedThenSizeIsAlignedToCachLineSize) {
+    BuiltIn::DispatchInfoBuilder &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferToBuffer, defaultMode, *pClDevice);
+
+    AlignedBuffer src;
+    AlignedBuffer dst;
+
+    BuiltIn::OpParams builtinOpsParams;
+
+    builtinOpsParams.srcMemObj = &src;
+    builtinOpsParams.dstMemObj = &dst;
+    builtinOpsParams.size = {src.getSize(), 0, 0};
+
+    MultiDispatchInfo multiDispatchInfo(builtinOpsParams);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+
+    const DispatchInfo *dispatchInfo = multiDispatchInfo.begin();
+
+    EXPECT_EQ(1u, dispatchInfo->getDim());
+
+    size_t leftSize = reinterpret_cast<uintptr_t>(dst.getCpuAddress()) % MemoryConstants::cacheLineSize;
+    EXPECT_EQ(0u, leftSize);
+
+    size_t rightSize = (reinterpret_cast<uintptr_t>(dst.getCpuAddress()) + dst.getSize()) % MemoryConstants::cacheLineSize;
+    EXPECT_EQ(0u, rightSize);
+
+    size_t middleElSize = sizeof(uint32_t) * 4;
+    size_t middleSize = dst.getSize() / middleElSize;
+    EXPECT_EQ(Vec3<size_t>(middleSize, 1, 1), dispatchInfo->getGWS());
+
+    EXPECT_TRUE(compareBuiltinOpParams(multiDispatchInfo.peekBuiltinOpParams(), builtinOpsParams));
+}
+
+TEST_F(BuiltInTests, givenBigOffsetAndSizeWhenBuilderCopyBufferToBufferStatelessIsUsedThenParamsAreCorrect) {
+
+    if (is32bit) {
+        GTEST_SKIP();
+    }
+
+    BuiltIn::DispatchInfoBuilder &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferToBuffer, defaultStatelessMode, *pClDevice);
+
+    uint64_t bigSize = 10ull * MemoryConstants::gigaByte;
+    uint64_t bigOffset = 4ull * MemoryConstants::gigaByte;
+    uint64_t size = 4ull * MemoryConstants::gigaByte;
+
+    MockBuffer srcBuffer;
+    srcBuffer.size = static_cast<size_t>(bigSize);
+    MockBuffer dstBuffer;
+    dstBuffer.size = static_cast<size_t>(bigSize);
+
+    BuiltIn::OpParams builtinOpsParams;
+
+    builtinOpsParams.srcMemObj = &srcBuffer;
+    builtinOpsParams.srcOffset = {static_cast<size_t>(bigOffset), 0, 0};
+    builtinOpsParams.dstMemObj = &dstBuffer;
+    builtinOpsParams.dstOffset = {0, 0, 0};
+    builtinOpsParams.size = {static_cast<size_t>(size), 0, 0};
+
+    MultiDispatchInfo multiDispatchInfo(builtinOpsParams);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+    EXPECT_TRUE(compareBuiltinOpParams(multiDispatchInfo.peekBuiltinOpParams(), builtinOpsParams));
+}
+
+TEST_F(BuiltInTests, givenBigOffsetAndSizeWhenBuilderCopyBufferToSystemBufferRectStatelessIsUsedThenParamsAreCorrect) {
+    if (is32bit) {
+        GTEST_SKIP();
+    }
+
+    BuiltIn::DispatchInfoBuilder &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferRect, defaultStatelessMode, *pClDevice);
+
+    uint64_t bigSize = 10ull * MemoryConstants::gigaByte;
+    uint64_t bigOffset = 4ull * MemoryConstants::gigaByte;
+    uint64_t size = 4ull * MemoryConstants::gigaByte;
+
+    MockBuffer srcBuffer;
+    srcBuffer.size = static_cast<size_t>(bigSize);
+    MockBuffer dstBuffer;
+    dstBuffer.size = static_cast<size_t>(bigSize);
+
+    srcBuffer.mockGfxAllocation.setAllocationType(AllocationType::buffer);
+    dstBuffer.mockGfxAllocation.setAllocationType(AllocationType::bufferHostMemory);
+
+    BuiltIn::OpParams dc;
+    dc.srcMemObj = &srcBuffer;
+    dc.dstMemObj = &dstBuffer;
+    dc.srcOffset = {static_cast<size_t>(bigOffset), 0, 0};
+    dc.dstOffset = {0, 0, 0};
+    dc.size = {static_cast<size_t>(size), 1, 1};
+    dc.srcRowPitch = static_cast<size_t>(size);
+    dc.srcSlicePitch = 0;
+    dc.dstRowPitch = static_cast<size_t>(size);
+    dc.dstSlicePitch = 0;
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+    EXPECT_TRUE(compareBuiltinOpParams(multiDispatchInfo.peekBuiltinOpParams(), dc));
+
+    for (auto &dispatchInfo : multiDispatchInfo) {
+        EXPECT_TRUE(dispatchInfo.getKernel()->getDestinationAllocationInSystemMemory());
+    }
+}
+
+TEST_F(BuiltInTests, givenBigOffsetAndSizeWhenBuilderCopyBufferToLocalBufferRectStatelessIsUsedThenParamsAreCorrect) {
+    if (is32bit) {
+        GTEST_SKIP();
+    }
+
+    BuiltIn::DispatchInfoBuilder &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferRect, defaultStatelessMode, *pClDevice);
+
+    uint64_t bigSize = 10ull * MemoryConstants::gigaByte;
+    uint64_t bigOffset = 4ull * MemoryConstants::gigaByte;
+    uint64_t size = 4ull * MemoryConstants::gigaByte;
+
+    MockBuffer srcBuffer;
+    srcBuffer.size = static_cast<size_t>(bigSize);
+    MockBuffer dstBuffer;
+    dstBuffer.size = static_cast<size_t>(bigSize);
+
+    srcBuffer.mockGfxAllocation.setAllocationType(AllocationType::bufferHostMemory);
+    dstBuffer.mockGfxAllocation.setAllocationType(AllocationType::buffer);
+
+    BuiltIn::OpParams dc;
+    dc.srcMemObj = &srcBuffer;
+    dc.dstMemObj = &dstBuffer;
+    dc.srcOffset = {static_cast<size_t>(bigOffset), 0, 0};
+    dc.dstOffset = {0, 0, 0};
+    dc.size = {static_cast<size_t>(size), 1, 1};
+    dc.srcRowPitch = static_cast<size_t>(size);
+    dc.srcSlicePitch = 0;
+    dc.dstRowPitch = static_cast<size_t>(size);
+    dc.dstSlicePitch = 0;
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+    EXPECT_TRUE(compareBuiltinOpParams(multiDispatchInfo.peekBuiltinOpParams(), dc));
+
+    for (auto &dispatchInfo : multiDispatchInfo) {
+        EXPECT_FALSE(dispatchInfo.getKernel()->getDestinationAllocationInSystemMemory());
+    }
+}
+
+TEST_F(BuiltInTests, givenMisalignedDstPitchWhenBuilderCopyBufferRectSplitIsUsedThenParamsAreCorrect) {
+    if (is32bit || !pClDevice->getProductHelper().isCopyBufferRectSplitSupported()) {
+        GTEST_SKIP();
+    }
+
+    BuiltIn::DispatchInfoBuilder &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferRect, defaultStatelessMode, *pClDevice);
+
+    uint64_t bigSize = 10ull * MemoryConstants::gigaByte;
+    uint64_t size = 4ull * MemoryConstants::gigaByte;
+
+    MockBuffer srcBuffer;
+    srcBuffer.size = static_cast<size_t>(bigSize);
+    MockBuffer dstBuffer;
+    dstBuffer.size = static_cast<size_t>(bigSize);
+
+    srcBuffer.mockGfxAllocation.setAllocationType(AllocationType::buffer);
+    dstBuffer.mockGfxAllocation.setAllocationType(AllocationType::buffer);
+
+    BuiltIn::OpParams dc;
+    dc.srcMemObj = &srcBuffer;
+    dc.dstMemObj = &dstBuffer;
+    dc.srcOffset = {0, 0, 0};
+    dc.dstOffset = {0, 0, 0};
+    dc.size = {static_cast<size_t>(size), 1, 1};
+    dc.srcRowPitch = static_cast<size_t>(size);
+    dc.srcSlicePitch = 0;
+    dc.dstRowPitch = static_cast<size_t>(size);
+    dc.dstSlicePitch = 1;
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+    EXPECT_TRUE(compareBuiltinOpParams(multiDispatchInfo.peekBuiltinOpParams(), dc));
+}
+
+TEST_F(BuiltInTests, givenBigOffsetAndSizeWhenBuilderFillSystemBufferStatelessIsUsedThenParamsAreCorrect) {
+    if (is32bit) {
+        GTEST_SKIP();
+    }
+
+    BuiltIn::DispatchInfoBuilder &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::fillBuffer, defaultStatelessMode, *pClDevice);
+
+    uint64_t bigSize = 10ull * MemoryConstants::gigaByte;
+    uint64_t bigOffset = 4ull * MemoryConstants::gigaByte;
+    uint64_t size = 4ull * MemoryConstants::gigaByte;
+
+    MockBuffer srcBuffer;
+    srcBuffer.size = static_cast<size_t>(bigSize);
+    MockBuffer dstBuffer;
+    dstBuffer.size = static_cast<size_t>(bigSize);
+
+    srcBuffer.mockGfxAllocation.setAllocationType(AllocationType::buffer);
+    dstBuffer.mockGfxAllocation.setAllocationType(AllocationType::bufferHostMemory);
+
+    BuiltIn::OpParams dc;
+    dc.srcMemObj = &srcBuffer;
+    dc.dstMemObj = &dstBuffer;
+    dc.dstOffset = {static_cast<size_t>(bigOffset), 0, 0};
+    dc.size = {static_cast<size_t>(size), 0, 0};
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+    EXPECT_TRUE(compareBuiltinOpParams(multiDispatchInfo.peekBuiltinOpParams(), dc));
+
+    for (auto &dispatchInfo : multiDispatchInfo) {
+        EXPECT_TRUE(dispatchInfo.getKernel()->getDestinationAllocationInSystemMemory());
+    }
+}
+
+TEST_F(BuiltInTests, givenBigOffsetAndSizeWhenBuilderFillLocalBufferStatelessIsUsedThenParamsAreCorrect) {
+    if (is32bit) {
+        GTEST_SKIP();
+    }
+
+    BuiltIn::DispatchInfoBuilder &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::fillBuffer, defaultStatelessMode, *pClDevice);
+
+    uint64_t bigSize = 10ull * MemoryConstants::gigaByte;
+    uint64_t bigOffset = 4ull * MemoryConstants::gigaByte;
+    uint64_t size = 4ull * MemoryConstants::gigaByte;
+
+    MockBuffer srcBuffer;
+    srcBuffer.size = static_cast<size_t>(bigSize);
+    MockBuffer dstBuffer;
+    dstBuffer.size = static_cast<size_t>(bigSize);
+
+    srcBuffer.mockGfxAllocation.setAllocationType(AllocationType::bufferHostMemory);
+    dstBuffer.mockGfxAllocation.setAllocationType(AllocationType::buffer);
+
+    BuiltIn::OpParams dc;
+    dc.srcMemObj = &srcBuffer;
+    dc.dstMemObj = &dstBuffer;
+    dc.dstOffset = {static_cast<size_t>(bigOffset), 0, 0};
+    dc.size = {static_cast<size_t>(size), 0, 0};
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+    EXPECT_TRUE(compareBuiltinOpParams(multiDispatchInfo.peekBuiltinOpParams(), dc));
+
+    for (auto &dispatchInfo : multiDispatchInfo) {
+        EXPECT_FALSE(dispatchInfo.getKernel()->getDestinationAllocationInSystemMemory());
+    }
+}
+
+TEST_F(BuiltInTests, givenSystemPtrWhenBuilderFillBufferStatelessIsUsedThenParamsAreCorrect) {
+    BuiltIn::DispatchInfoBuilder &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::fillBuffer, defaultStatelessMode, *pClDevice);
+
+    size_t size = MemoryConstants::gigaByte;
+    void *systemPtr = &size;
+
+    MockBuffer srcBuffer;
+    srcBuffer.size = 4; // pattern size
+
+    BuiltIn::OpParams dc;
+    dc.srcMemObj = &srcBuffer;
+    dc.dstPtr = systemPtr;
+    dc.dstOffset = {0, 0, 0};
+    dc.size = {size, 0, 0};
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_TRUE(compareBuiltinOpParams(multiDispatchInfo.peekBuiltinOpParams(), dc));
+
+    for (auto &dispatchInfo : multiDispatchInfo) {
+        EXPECT_TRUE(dispatchInfo.getKernel()->getDestinationAllocationInSystemMemory());
+    }
+}
+
+HWTEST2_F(BuiltInTests, givenBigOffsetAndSizeWhenBuilderCopyBufferToImageStatelessIsUsedThenParamsAreCorrect, IsHeapfulRequired) {
+    REQUIRE_IMAGES_OR_SKIP(defaultHwInfo);
+
+    uint64_t bigSize = 10ull * MemoryConstants::gigaByte;
+    uint64_t bigOffset = 4ull * MemoryConstants::gigaByte;
+
+    MockBuffer srcBuffer;
+    srcBuffer.size = static_cast<size_t>(bigSize);
+    std ::unique_ptr<Image> pDstImage(Image2dHelperUlt<>::create(pContext));
+    ASSERT_NE(nullptr, pDstImage.get());
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferToImage3d, defaultStatelessMode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcPtr = &srcBuffer;
+    dc.dstMemObj = pDstImage.get();
+    dc.srcOffset = {static_cast<size_t>(bigOffset), 0, 0};
+    dc.dstOffset = {0, 0, 0};
+    dc.size = {1, 1, 1};
+    dc.dstRowPitch = 0;
+    dc.dstSlicePitch = 0;
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+    EXPECT_TRUE(compareBuiltinOpParams(multiDispatchInfo.peekBuiltinOpParams(), dc));
+
+    auto kernel = multiDispatchInfo.begin()->getKernel();
+    ASSERT_NE(nullptr, kernel);
+    EXPECT_EQ(NEO::KernelDescriptor::Stateless, kernel->getKernelInfo().kernelDescriptor.kernelAttributes.bufferAddressingMode);
+    EXPECT_FALSE(kernel->getKernelInfo().getArgDescriptorAt(0).as<ArgDescPointer>().isPureStateful());
+    EXPECT_EQ(defaultStatelessMode.wideMode ? sizeof(uint64_t) : sizeof(uint32_t), kernel->getKernelArgInfo(2).size);
+}
+
+HWTEST2_F(BuiltInTests, givenHeaplessWhenBuilderCopyBufferToImageHeaplessIsUsedThenParamsAreCorrect, HeaplessSupport) {
+    REQUIRE_IMAGES_OR_SKIP(defaultHwInfo);
+
+    MockBuffer buffer;
+    std ::unique_ptr<Image> image(Image2dHelperUlt<>::create(pContext));
+    ASSERT_NE(nullptr, image.get());
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferToImage3d, defaultStatelessMode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcPtr = &buffer;
+    dc.dstMemObj = image.get();
+    dc.srcOffset = {0, 0, 0};
+    dc.dstOffset = {0, 0, 0};
+    dc.size = {1, 1, 1};
+    dc.srcRowPitch = 0;
+    dc.srcSlicePitch = 0;
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    EXPECT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+    EXPECT_TRUE(compareBuiltinOpParams(multiDispatchInfo.peekBuiltinOpParams(), dc));
+}
+
+HWTEST2_F(BuiltInTests, givenHeaplessWhenBuilderCopyImageToBufferHeaplessIsUsedThenParamsAreCorrect, HeaplessSupport) {
+    REQUIRE_IMAGES_OR_SKIP(defaultHwInfo);
+
+    MockBuffer buffer;
+    std ::unique_ptr<Image> image(Image2dHelperUlt<>::create(pContext));
+    ASSERT_NE(nullptr, image.get());
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyImage3dToBuffer, defaultStatelessMode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcMemObj = image.get();
+    dc.dstPtr = &buffer;
+    dc.srcOffset = {0, 0, 0};
+    dc.dstOffset = {0, 0, 0};
+    dc.size = {1, 1, 1};
+    dc.dstRowPitch = 0;
+    dc.dstSlicePitch = 0;
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    EXPECT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+    EXPECT_TRUE(compareBuiltinOpParams(multiDispatchInfo.peekBuiltinOpParams(), dc));
+}
+
+HWTEST_F(BuiltInTests, WhenBuilderCopyImageToImageIsUsedThenParamsAreCorrect) {
+    REQUIRE_IMAGES_OR_SKIP(defaultHwInfo);
+
+    std ::unique_ptr<Image> srcImage(Image2dHelperUlt<>::create(pContext));
+    std ::unique_ptr<Image> dstImage(Image2dHelperUlt<>::create(pContext));
+
+    ASSERT_NE(nullptr, srcImage.get());
+    ASSERT_NE(nullptr, dstImage.get());
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyImageToImage3d, defaultMode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcMemObj = srcImage.get();
+    dc.dstMemObj = dstImage.get();
+
+    dc.srcOffset = {0, 0, 0};
+    dc.dstOffset = {0, 0, 0};
+    dc.size = {1, 1, 1};
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    EXPECT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+    EXPECT_TRUE(compareBuiltinOpParams(multiDispatchInfo.peekBuiltinOpParams(), dc));
+}
+
+HWTEST_F(BuiltInTests, WhenBuilderFillImageIsUsedThenParamsAreCorrect) {
+    REQUIRE_IMAGES_OR_SKIP(defaultHwInfo);
+    MockBuffer fillColor;
+    std ::unique_ptr<Image> image(Image2dHelperUlt<>::create(pContext));
+    ASSERT_NE(nullptr, image.get());
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::fillImage3d, defaultMode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcPtr = &fillColor;
+    dc.dstMemObj = image.get();
+    dc.srcOffset = {0, 0, 0};
+    dc.dstOffset = {0, 0, 0};
+    dc.size = {1, 1, 1};
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    EXPECT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+    EXPECT_TRUE(compareBuiltinOpParams(multiDispatchInfo.peekBuiltinOpParams(), dc));
+}
+
+HWTEST_F(BuiltInTests, WhenBuilderFillImage1dBufferIsUsedThenParamsAreCorrect) {
+    REQUIRE_IMAGES_OR_SKIP(defaultHwInfo);
+    MockBuffer fillColor;
+    std ::unique_ptr<Image> image(Image1dBufferHelperUlt<>::create(pContext));
+    ASSERT_NE(nullptr, image.get());
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::fillImage1dBuffer, defaultMode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcPtr = &fillColor;
+    dc.dstMemObj = image.get();
+    dc.srcOffset = {0, 0, 0};
+    dc.dstOffset = {0, 0, 0};
+    dc.size = {1, 1, 1};
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    EXPECT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+    EXPECT_TRUE(compareBuiltinOpParams(multiDispatchInfo.peekBuiltinOpParams(), dc));
+}
+
+HWTEST_F(BuiltInTests, givenBigOffsetAndSizeWhenBuilderCopyImageToSystemBufferStatelessIsUsedThenParamsAreCorrect) {
+    if (is32bit) {
+        GTEST_SKIP();
+    }
+
+    uint64_t bigSize = 10ull * MemoryConstants::gigaByte;
+    uint64_t bigOffset = 4ull * MemoryConstants::gigaByte;
+
+    MockBuffer dstBuffer;
+    dstBuffer.size = static_cast<size_t>(bigSize);
+    dstBuffer.mockGfxAllocation.setAllocationType(AllocationType::bufferHostMemory);
+    std ::unique_ptr<Image> pSrcImage(Image2dHelperUlt<>::create(pContext));
+    ASSERT_NE(nullptr, pSrcImage.get());
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyImage3dToBuffer, defaultStatelessMode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcMemObj = pSrcImage.get();
+    dc.dstMemObj = &dstBuffer;
+    dc.srcOffset = {0, 0, 0};
+    dc.dstOffset = {static_cast<size_t>(bigOffset), 0, 0};
+    dc.size = {1, 1, 1};
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+    EXPECT_TRUE(compareBuiltinOpParams(multiDispatchInfo.peekBuiltinOpParams(), dc));
+
+    auto kernel = multiDispatchInfo.begin()->getKernel();
+    ASSERT_NE(nullptr, kernel);
+    EXPECT_EQ(NEO::KernelDescriptor::Stateless, kernel->getKernelInfo().kernelDescriptor.kernelAttributes.bufferAddressingMode);
+    EXPECT_EQ(defaultStatelessMode.wideMode ? sizeof(uint64_t) : sizeof(uint32_t), kernel->getKernelArgInfo(3).size);
+
+    for (auto &dispatchInfo : multiDispatchInfo) {
+        EXPECT_TRUE(dispatchInfo.getKernel()->getDestinationAllocationInSystemMemory());
+    }
+}
+
+HWTEST_F(BuiltInTests, givenBigOffsetAndSizeWhenBuilderCopyImageToLocalBufferStatelessIsUsedThenParamsAreCorrect) {
+
+    if (is32bit) {
+        GTEST_SKIP();
+    }
+
+    uint64_t bigSize = 10ull * MemoryConstants::gigaByte;
+    uint64_t bigOffset = 4ull * MemoryConstants::gigaByte;
+
+    MockBuffer dstBuffer;
+    dstBuffer.size = static_cast<size_t>(bigSize);
+    dstBuffer.mockGfxAllocation.setAllocationType(AllocationType::buffer);
+    std ::unique_ptr<Image> pSrcImage(Image2dHelperUlt<>::create(pContext));
+    ASSERT_NE(nullptr, pSrcImage.get());
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyImage3dToBuffer, defaultStatelessMode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcMemObj = pSrcImage.get();
+    dc.dstMemObj = &dstBuffer;
+    dc.srcOffset = {0, 0, 0};
+    dc.dstOffset = {static_cast<size_t>(bigOffset), 0, 0};
+    dc.size = {1, 1, 1};
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+    EXPECT_TRUE(compareBuiltinOpParams(multiDispatchInfo.peekBuiltinOpParams(), dc));
+
+    auto kernel = multiDispatchInfo.begin()->getKernel();
+    ASSERT_NE(nullptr, kernel);
+    EXPECT_EQ(NEO::KernelDescriptor::Stateless, kernel->getKernelInfo().kernelDescriptor.kernelAttributes.bufferAddressingMode);
+    EXPECT_EQ(defaultStatelessMode.wideMode ? sizeof(uint64_t) : sizeof(uint32_t), kernel->getKernelArgInfo(3).size);
+
+    for (auto &dispatchInfo : multiDispatchInfo) {
+        EXPECT_FALSE(dispatchInfo.getKernel()->getDestinationAllocationInSystemMemory());
+    }
+}
+
+TEST_F(BuiltInTests, GivenUnalignedCopyBufferToBufferWhenDispatchInfoIsCreatedThenParamsAreCorrect) {
+    BuiltIn::DispatchInfoBuilder &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferToBuffer, defaultMode, *pClDevice);
+
+    AlignedBuffer src;
+    AlignedBuffer dst;
+
+    BuiltIn::OpParams builtinOpsParams;
+
+    builtinOpsParams.srcMemObj = &src;
+    builtinOpsParams.srcOffset.x = 5; // causes misalignment from 4-byte boundary by 1 byte (8 bits)
+    builtinOpsParams.dstMemObj = &dst;
+    builtinOpsParams.size = {src.getSize(), 0, 0};
+
+    MultiDispatchInfo multiDispatchInfo(builtinOpsParams);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+
+    const Kernel *kernel = multiDispatchInfo.begin()->getKernel();
+
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.starts_with("CopyBufferToBufferMiddleMisaligned"));
+
+    const auto crossThreadData = kernel->getCrossThreadData();
+    const auto crossThreadOffset = kernel->getKernelInfo().getArgDescriptorAt(4).as<ArgDescValue>().elements[0].offset;
+    EXPECT_EQ(8u, *reinterpret_cast<uint32_t *>(ptrOffset(crossThreadData, crossThreadOffset)));
+
+    EXPECT_TRUE(compareBuiltinOpParams(multiDispatchInfo.peekBuiltinOpParams(), builtinOpsParams));
+}
+
+TEST_F(BuiltInTests, GivenReadBufferAlignedWhenDispatchInfoIsCreatedThenParamsAreCorrect) {
+    BuiltIn::DispatchInfoBuilder &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferToBuffer, defaultMode, *pClDevice);
+
+    AlignedBuffer srcMemObj;
+    auto size = 10 * MemoryConstants::cacheLineSize;
+    auto dstPtr = reinterpret_cast<void *>(0x1000);
+
+    BuiltIn::OpParams builtinOpsParams;
+
+    builtinOpsParams.srcMemObj = &srcMemObj;
+    builtinOpsParams.dstPtr = dstPtr;
+    builtinOpsParams.size = {size, 0, 0};
+
+    MultiDispatchInfo multiDispatchInfo(builtinOpsParams);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+
+    const DispatchInfo *dispatchInfo = multiDispatchInfo.begin();
+
+    EXPECT_EQ(1u, dispatchInfo->getDim());
+
+    size_t leftSize = reinterpret_cast<uintptr_t>(dstPtr) % MemoryConstants::cacheLineSize;
+    EXPECT_EQ(0u, leftSize);
+
+    size_t rightSize = (reinterpret_cast<uintptr_t>(dstPtr) + size) % MemoryConstants::cacheLineSize;
+    EXPECT_EQ(0u, rightSize);
+
+    size_t middleElSize = sizeof(uint32_t) * 4;
+    size_t middleSize = size / middleElSize;
+    EXPECT_EQ(Vec3<size_t>(middleSize, 1, 1), dispatchInfo->getGWS());
+    EXPECT_TRUE(compareBuiltinOpParams(multiDispatchInfo.peekBuiltinOpParams(), builtinOpsParams));
+
+    for (auto &dispatchInfo : multiDispatchInfo) {
+        EXPECT_TRUE(dispatchInfo.getKernel()->getDestinationAllocationInSystemMemory());
+    }
+}
+
+TEST_F(BuiltInTests, GivenWriteBufferAlignedWhenDispatchInfoIsCreatedThenParamsAreCorrect) {
+    BuiltIn::DispatchInfoBuilder &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferToBuffer, defaultMode, *pClDevice);
+
+    auto size = 10 * MemoryConstants::cacheLineSize;
+    auto srcPtr = reinterpret_cast<void *>(0x1000);
+    AlignedBuffer dstMemObj;
+
+    BuiltIn::OpParams builtinOpsParams;
+
+    builtinOpsParams.srcPtr = srcPtr;
+    builtinOpsParams.dstMemObj = &dstMemObj;
+    builtinOpsParams.size = {size, 0, 0};
+
+    MultiDispatchInfo multiDispatchInfo(builtinOpsParams);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+
+    const DispatchInfo *dispatchInfo = multiDispatchInfo.begin();
+
+    EXPECT_EQ(1u, dispatchInfo->getDim());
+
+    size_t leftSize = reinterpret_cast<uintptr_t>(srcPtr) % MemoryConstants::cacheLineSize;
+    EXPECT_EQ(0u, leftSize);
+
+    size_t rightSize = (reinterpret_cast<uintptr_t>(srcPtr) + size) % MemoryConstants::cacheLineSize;
+    EXPECT_EQ(0u, rightSize);
+
+    size_t middleElSize = sizeof(uint32_t) * 4;
+    size_t middleSize = size / middleElSize;
+    EXPECT_EQ(Vec3<size_t>(middleSize, 1, 1), dispatchInfo->getGWS());
+    EXPECT_TRUE(compareBuiltinOpParams(multiDispatchInfo.peekBuiltinOpParams(), builtinOpsParams));
+}
+
+TEST_F(BuiltInTests, WhenGettingBuilderInfoTwiceThenPointerIsSame) {
+    BuiltIn::DispatchInfoBuilder &builder1 = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferToBuffer, defaultMode, *pClDevice);
+    BuiltIn::DispatchInfoBuilder &builder2 = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferToBuffer, defaultMode, *pClDevice);
+
+    EXPECT_EQ(&builder1, &builder2);
+}
+
+HWTEST_F(BuiltInTests, GivenBuiltInOperationWhenGettingBuilderThenCorrectBuiltInBuilderIsReturned) {
+
+    struct BuiltinOp {
+        BuiltIn::BaseKernel kernel;
+        BuiltIn::AddressingMode mode;
+    };
+
+    auto verifyBuilder = [&](const BuiltinOp &op) {
+        auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(op.kernel, op.mode, *pClDevice);
+        auto *expectedBuilder = pClDevice->peekBuilders()[BuiltIn::builderIndex(op.kernel, op.mode)].first.get();
+
+        EXPECT_EQ(expectedBuilder, &builder);
+    };
+
+    // heapless platforms
+    if (FamilyType::isHeaplessRequired()) {
+        const auto heaplessMode = BuiltIn::AddressingMode::getDefaultMode(true, true);
+
+        BuiltinOp operationsBuffers[] = {
+            {BuiltIn::BaseKernel::copyBufferToBuffer, heaplessMode},
+            {BuiltIn::BaseKernel::copyBufferRect, heaplessMode},
+            {BuiltIn::BaseKernel::fillBuffer, heaplessMode}};
+
+        BuiltinOp operationsImages[] = {
+            {BuiltIn::BaseKernel::copyBufferToImage3d, heaplessMode},
+            {BuiltIn::BaseKernel::copyImage3dToBuffer, heaplessMode},
+            {BuiltIn::BaseKernel::copyImageToImage3d, heaplessMode},
+            {BuiltIn::BaseKernel::fillImage3d, heaplessMode},
+            {BuiltIn::BaseKernel::fillImage1dBuffer, heaplessMode}};
+
+        for (auto &operation : operationsBuffers) {
+            verifyBuilder(operation);
+        }
+
+        if (pClDevice->getHardwareInfo().capabilityTable.supportsImages) {
+            for (auto &operation : operationsImages) {
+                verifyBuilder(operation);
+            }
+        }
+
+        return;
+    }
+
+    // stateless preferred platforms has stateless and stateful builtIns
+    if (pClDevice->getCompilerProductHelper().isForceToStatelessRequired()) {
+        const auto statelessMode = BuiltIn::AddressingMode::getDefaultMode(false, true);
+
+        BuiltinOp operationsBuffers[] = {
+            {BuiltIn::BaseKernel::copyBufferToBuffer, statelessMode},
+            {BuiltIn::BaseKernel::copyBufferRect, statelessMode},
+            {BuiltIn::BaseKernel::fillBuffer, statelessMode}};
+
+        BuiltinOp operationsImages[] = {
+            {BuiltIn::BaseKernel::copyBufferToImage3d, statelessMode},
+            {BuiltIn::BaseKernel::copyImage3dToBuffer, statelessMode},
+            {BuiltIn::BaseKernel::copyImageToImage3d, statelessMode},
+            {BuiltIn::BaseKernel::fillImage3d, statelessMode},
+            {BuiltIn::BaseKernel::fillImage1dBuffer, statelessMode}};
+
+        for (auto &operation : operationsBuffers) {
+            verifyBuilder(operation);
+        }
+
+        if (pClDevice->getHardwareInfo().capabilityTable.supportsImages) {
+            for (auto &operation : operationsImages) {
+                verifyBuilder(operation);
+            }
+        }
+
+        return;
+    }
+
+    {
+        const auto bindfulMode = BuiltIn::AddressingMode::getDefaultMode(false, false);
+
+        BuiltinOp operationsBuffers[] = {
+            {BuiltIn::BaseKernel::copyBufferToBuffer, bindfulMode},
+            {BuiltIn::BaseKernel::copyBufferRect, bindfulMode},
+            {BuiltIn::BaseKernel::fillBuffer, bindfulMode}};
+
+        BuiltinOp operationsImages[] = {
+            {BuiltIn::BaseKernel::copyBufferToImage3d, bindfulMode},
+            {BuiltIn::BaseKernel::copyImage3dToBuffer, bindfulMode},
+            {BuiltIn::BaseKernel::copyImageToImage3d, bindfulMode},
+            {BuiltIn::BaseKernel::fillImage3d, bindfulMode},
+            {BuiltIn::BaseKernel::fillImage1dBuffer, bindfulMode}};
+
+        for (auto &operation : operationsBuffers) {
+            verifyBuilder(operation);
+        }
+
+        if (pClDevice->getHardwareInfo().capabilityTable.supportsImages) {
+            for (auto &operation : operationsImages) {
+                verifyBuilder(operation);
+            }
+        }
+    }
+}
+
+TEST_F(BuiltInTests, GivenUnknownBuiltInOpWhenGettingBuilderInfoThenExceptionThrown) {
+    EXPECT_THROW(
+        BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::count, BuiltIn::AddressingMode{}, *pClDevice),
+        std::runtime_error);
+}
+
+TEST_F(BuiltInTests, GivenUnsupportedBuildTypeWhenBuildingDispatchInfoThenFalseIsReturned) {
+    auto &builtIns = *pDevice->getBuiltIns();
+    BuiltIn::DispatchInfoBuilder dispatchInfoBuilder{builtIns, *pClDevice};
+    BuiltIn::OpParams params;
+
+    MultiDispatchInfo multiDispatchInfo(params);
+    auto ret = dispatchInfoBuilder.buildDispatchInfos(multiDispatchInfo);
+    EXPECT_FALSE(ret);
+    ASSERT_EQ(0U, multiDispatchInfo.size());
+
+    ret = dispatchInfoBuilder.buildDispatchInfos(multiDispatchInfo, nullptr, 0, Vec3<size_t>{0, 0, 0}, Vec3<size_t>{0, 0, 0}, Vec3<size_t>{0, 0, 0});
+    EXPECT_FALSE(ret);
+    EXPECT_EQ(0U, multiDispatchInfo.size());
+}
+
+TEST_F(BuiltInTests, GivenDefaultBuiltinDispatchInfoBuilderWhenValidateDispatchIsCalledThenClSuccessIsReturned) {
+    auto &builtIns = *pDevice->getBuiltIns();
+    BuiltIn::DispatchInfoBuilder dispatchInfoBuilder{builtIns, *pClDevice};
+    auto ret = dispatchInfoBuilder.validateDispatch(nullptr, 1, Vec3<size_t>{0, 0, 0}, Vec3<size_t>{0, 0, 0}, Vec3<size_t>{0, 0, 0});
+    EXPECT_EQ(CL_SUCCESS, ret);
+}
+
+TEST_F(BuiltInTests, WhenSettingExplictArgThenTrueIsReturned) {
+    auto &builtIns = *pDevice->getBuiltIns();
+    BuiltIn::DispatchInfoBuilder dispatchInfoBuilder{builtIns, *pClDevice};
+    MultiDispatchInfo multiDispatchInfo;
+    BuiltIn::OpParams params;
+
+    cl_int err;
+    auto ret = dispatchInfoBuilder.setExplicitArg(1, 5, nullptr, err);
+    EXPECT_TRUE(ret);
+}
+
+TEST_F(BuiltInTests, GivenEncodeTypeWhenGettingExtensionThenCorrectStringIsReturned) {
+    EXPECT_EQ(0, strcmp("", BuiltIn::Code::getExtension(BuiltIn::CodeType::any)));
+    EXPECT_EQ(0, strcmp(".bin", BuiltIn::Code::getExtension(BuiltIn::CodeType::binary)));
+    EXPECT_EQ(0, strcmp(".spv", BuiltIn::Code::getExtension(BuiltIn::CodeType::intermediate)));
+    EXPECT_EQ(0, strcmp(".cl", BuiltIn::Code::getExtension(BuiltIn::CodeType::source)));
+    EXPECT_EQ(0, strcmp("", BuiltIn::Code::getExtension(BuiltIn::CodeType::count)));
+    EXPECT_EQ(0, strcmp("", BuiltIn::Code::getExtension(BuiltIn::CodeType::invalid)));
+}
+
+TEST_F(BuiltInTests, GivenBuiltinResourceWhenCreatingBuiltinResourceThenSizesAreEqual) {
+    std::string resource = "__kernel";
+
+    auto br1 = BuiltIn::createResource(resource.data(), resource.size());
+    EXPECT_NE(0u, br1.size);
+    auto br2 = BuiltIn::createResource(br1);
+    EXPECT_NE(0u, br2.size);
+
+    EXPECT_EQ(br1, br2);
+}
+
+TEST_F(BuiltInTests, WhenJoiningPathThenPathsAreJoinedWithCorrectSeparator) {
+    std::string resourceName = "copy_buffer_to_buffer.builtin_kernel.cl";
+    std::string resourcePath = "path";
+
+    EXPECT_EQ(0, strcmp(resourceName.c_str(), joinPath("", resourceName).c_str()));
+    EXPECT_EQ(0, strcmp(resourcePath.c_str(), joinPath(resourcePath, "").c_str()));
+    EXPECT_EQ(0, strcmp((resourcePath + PATH_SEPARATOR + resourceName).c_str(), joinPath(resourcePath + PATH_SEPARATOR, resourceName).c_str()));
+    EXPECT_EQ(0, strcmp((resourcePath + PATH_SEPARATOR + resourceName).c_str(), joinPath(resourcePath, resourceName).c_str()));
+}
+
+TEST_F(BuiltInTests, GivenFileNameWhenGettingKernelFromEmbeddedResourcesThenValidPtrIsReturnedForExisitngKernels) {
+    static constexpr char resource[] = "__kernel";
+    static RegisterEmbeddedResource registeredResource("mock_embedded_kernel.cl", resource, sizeof(resource));
+
+    const auto *foundResource = RegisterEmbeddedResource::find("mock_embedded_kernel.cl");
+    ASSERT_NE(nullptr, foundResource);
+    EXPECT_EQ(resource, foundResource->resource);
+    EXPECT_EQ(sizeof(resource), foundResource->resourceLength);
+
+    EXPECT_EQ(nullptr, RegisterEmbeddedResource::find("unknown.cl"));
+}
+
+TEST_F(BuiltInTests, GivenBuiltinSourcesWhenResolvingResourceNamesThenEveryKernelSourceIsRegistered) {
+    for (uint32_t kernelIndex = 0; kernelIndex < static_cast<uint32_t>(BuiltIn::BaseKernel::count); ++kernelIndex) {
+        const auto sourceKernel = static_cast<BuiltIn::BaseKernel>(kernelIndex);
+        auto resourceName = std::string(BuiltIn::getAsString(sourceKernel)) + BuiltIn::Code::getExtension(BuiltIn::CodeType::source);
+        EXPECT_NE(nullptr, RegisterEmbeddedResource::find(resourceName)) << resourceName;
+    }
+}
+
+TEST_F(BuiltInTests, WhenStoringRootPathThenPathIsSavedCorrectly) {
+    class MockStorage : BuiltIn::Storage {
+      public:
+        MockStorage(const std::string &rootPath) : BuiltIn::Storage(rootPath) {};
+        std::string &getRootPath() {
+            return BuiltIn::Storage::rootPath;
+        }
+
+      protected:
+        BuiltIn::Resource loadImpl(const std::string &fullResourceName) override {
+            BuiltIn::Resource ret;
+            return ret;
+        }
+    };
+    const std::string rootPath("root");
+    MockStorage mockStorage(rootPath);
+    EXPECT_EQ(0, strcmp(rootPath.data(), mockStorage.getRootPath().data()));
+}
+
+TEST_F(BuiltInTests, GivenFiledNameWhenLoadingImplKernelFromEmbeddedStorageThenValidPtrIsReturnedForExisitngKernels) {
+    class MockEmbeddedStorage : BuiltIn::EmbeddedStorage {
+      public:
+        MockEmbeddedStorage(const std::string &rootPath) : BuiltIn::EmbeddedStorage(rootPath) {};
+        BuiltIn::Resource loadImpl(const std::string &fullResourceName) override {
+            return BuiltIn::EmbeddedStorage::loadImpl(fullResourceName);
+        }
+    };
+    MockEmbeddedStorage mockEmbeddedStorage("root");
+
+    BuiltIn::Resource br = mockEmbeddedStorage.loadImpl("copy_buffer_to_buffer.builtin_kernel.cl");
+    EXPECT_NE(0u, br.size);
+
+    BuiltIn::Resource bnr = mockEmbeddedStorage.loadImpl("unknown.cl");
+    EXPECT_EQ(0u, bnr.size);
+}
+
+TEST_F(BuiltInTests, WhenBuiltInLibraryIsCreatedThenAllStoragesSizeIsTwo) {
+    auto mockBuiltInLibrary = std::unique_ptr<MockBuiltInResourceLoader>(new MockBuiltInResourceLoader());
+    EXPECT_EQ(2u, mockBuiltInLibrary->allStorages.size());
+}
+
+TEST_F(BuiltInTests, GivenTypeAnyWhenGettingBuiltinCodeThenCorrectBuiltinReturned) {
+    auto builtinsLib = std::unique_ptr<BuiltIn::ResourceLoader>(new BuiltIn::ResourceLoader());
+    BuiltIn::Code code = builtinsLib->getBuiltinCode(BuiltIn::BaseKernel::copyBufferToBuffer, defaultMode, BuiltIn::CodeType::any, *pDevice);
+    EXPECT_EQ(BuiltIn::CodeType::binary, code.type);
+    EXPECT_NE(0u, code.resource.size);
+    EXPECT_EQ(pDevice, code.targetDevice);
+}
+
+TEST_F(BuiltInTests, GivenTypeBinaryWhenGettingBuiltinCodeThenCorrectBuiltinReturned) {
+    auto builtinsLib = std::unique_ptr<BuiltIn::ResourceLoader>(new BuiltIn::ResourceLoader());
+    BuiltIn::Code code = builtinsLib->getBuiltinCode(BuiltIn::BaseKernel::copyBufferToBuffer, defaultMode, BuiltIn::CodeType::binary, *pDevice);
+    EXPECT_EQ(BuiltIn::CodeType::binary, code.type);
+    EXPECT_NE(0u, code.resource.size);
+    EXPECT_EQ(pDevice, code.targetDevice);
+}
+
+TEST_F(BuiltInTests, GivenTypeIntermediateWhenGettingBuiltinCodeThenCorrectBuiltinReturned) {
+    auto builtinsLib = std::unique_ptr<BuiltIn::ResourceLoader>(new BuiltIn::ResourceLoader());
+    BuiltIn::Code code = builtinsLib->getBuiltinCode(BuiltIn::BaseKernel::copyBufferToBuffer, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::intermediate, *pDevice);
+    EXPECT_EQ(BuiltIn::CodeType::intermediate, code.type);
+    EXPECT_EQ(0u, code.resource.size);
+    EXPECT_EQ(pDevice, code.targetDevice);
+}
+
+TEST_F(BuiltInTests, GivenTypeSourceWhenGettingBuiltinCodeThenCorrectBuiltinReturned) {
+    auto builtinsLib = std::unique_ptr<BuiltIn::ResourceLoader>(new BuiltIn::ResourceLoader());
+    BuiltIn::Code code = builtinsLib->getBuiltinCode(BuiltIn::BaseKernel::copyBufferToBuffer, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::source, *pDevice);
+    EXPECT_EQ(BuiltIn::CodeType::source, code.type);
+    EXPECT_NE(0u, code.resource.size);
+    EXPECT_EQ(pDevice, code.targetDevice);
+}
+
+TEST_F(BuiltInTests, GivenTypeInvalidWhenGettingBuiltinCodeThenKernelIsEmpty) {
+    auto builtinsLib = std::unique_ptr<BuiltIn::ResourceLoader>(new BuiltIn::ResourceLoader());
+    BuiltIn::Code code = builtinsLib->getBuiltinCode(BuiltIn::BaseKernel::copyBufferToBuffer, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::invalid, *pDevice);
+    EXPECT_EQ(BuiltIn::CodeType::invalid, code.type);
+    EXPECT_EQ(0u, code.resource.size);
+    EXPECT_EQ(pDevice, code.targetDevice);
+}
+
+HWTEST2_F(BuiltInTests, GivenImagesAndHeaplessBuiltinTypeSourceWhenGettingBuiltinResourceThenResourceSizeIsNonZero, HeaplessSupport) {
+
+    REQUIRE_IMAGES_OR_SKIP(defaultHwInfo);
+    auto mockBuiltInLibrary = std::unique_ptr<MockBuiltInResourceLoader>(new MockBuiltInResourceLoader());
+
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::copyBufferToImage3d, BuiltIn::bindlessImageStatelessBuffer, BuiltIn::CodeType::binary, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::copyImage3dToBuffer, BuiltIn::bindlessImageStatelessBuffer, BuiltIn::CodeType::binary, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::copyImageToImage1d, BuiltIn::bindlessImageStatelessBuffer, BuiltIn::CodeType::binary, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::copyImageToImage2d, BuiltIn::bindlessImageStatelessBuffer, BuiltIn::CodeType::binary, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::copyImageToImage3d, BuiltIn::bindlessImageStatelessBuffer, BuiltIn::CodeType::binary, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::fillImage1d, BuiltIn::bindlessImageStatelessBuffer, BuiltIn::CodeType::binary, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::fillImage2d, BuiltIn::bindlessImageStatelessBuffer, BuiltIn::CodeType::binary, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::fillImage3d, BuiltIn::bindlessImageStatelessBuffer, BuiltIn::CodeType::binary, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::fillImage1dBuffer, BuiltIn::bindlessImageStatelessBuffer, BuiltIn::CodeType::binary, *pDevice).size);
+}
+
+HWTEST2_F(BuiltInTests, GivenHeaplessBuiltinTypeSourceWhenGettingBuiltinResourceThenResourceSizeIsNonZero, HeaplessSupport) {
+    auto mockBuiltInLibrary = std::unique_ptr<MockBuiltInResourceLoader>(new MockBuiltInResourceLoader());
+
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::copyBufferToBuffer, BuiltIn::bindlessImageStatelessBuffer, BuiltIn::CodeType::binary, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::copyBufferRect, BuiltIn::bindlessImageStatelessBuffer, BuiltIn::CodeType::binary, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::fillBuffer, BuiltIn::bindlessImageStatelessBuffer, BuiltIn::CodeType::binary, *pDevice).size);
+}
+
+TEST_F(BuiltInTests, GivenBuiltinTypeSourceWhenGettingBuiltinResourceThenResourceSizeIsNonZero) {
+    auto mockBuiltInLibrary = std::unique_ptr<MockBuiltInResourceLoader>(new MockBuiltInResourceLoader());
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::auxTranslation, defaultMode, BuiltIn::CodeType::source, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::copyBufferToBuffer, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::source, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::copyBufferRect, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::source, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::fillBuffer, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::source, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::copyBufferToImage3d, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::source, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::copyImage3dToBuffer, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::source, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::copyImageToImage1d, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::source, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::copyImageToImage2d, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::source, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::copyImageToImage3d, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::source, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::fillImage1d, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::source, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::fillImage2d, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::source, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::fillImage3d, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::source, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::fillImage1dBuffer, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::source, *pDevice).size);
+    EXPECT_EQ(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::count, BuiltIn::AddressingMode{}, BuiltIn::CodeType::source, *pDevice).size);
+}
+
+HWTEST2_F(BuiltInTests, GivenBuiltinTypeBinaryWhenGettingBuiltinResourceThenResourceSizeIsNonZero, IsGen12LP) {
+    auto mockBuiltInLibrary = std::unique_ptr<MockBuiltInResourceLoader>(new MockBuiltInResourceLoader());
+
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::copyBufferToBuffer, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::binary, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::copyBufferRect, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::binary, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::fillBuffer, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::binary, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::copyBufferToImage3d, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::binary, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::copyImage3dToBuffer, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::binary, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::copyImageToImage1d, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::binary, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::copyImageToImage2d, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::binary, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::copyImageToImage3d, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::binary, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::fillImage1d, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::binary, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::fillImage2d, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::binary, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::fillImage3d, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::binary, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::fillImage1dBuffer, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::binary, *pDevice).size);
+
+    EXPECT_EQ(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::count, BuiltIn::AddressingMode{}, BuiltIn::CodeType::binary, *pDevice).size);
+}
+
+TEST_F(BuiltInTests, GivenBuiltinTypeSourceWhenGettingBuiltinResourceForNotRegisteredRevisionThenResourceSizeIsNonZero) {
+    pDevice->getRootDeviceEnvironment().getMutableHardwareInfo()->platform.usRevId += 0xdead;
+    auto mockBuiltInLibrary = std::unique_ptr<MockBuiltInResourceLoader>(new MockBuiltInResourceLoader());
+
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::copyBufferToBuffer, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::source, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::copyBufferRect, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::source, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::fillBuffer, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::source, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::copyBufferToImage3d, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::source, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::copyImage3dToBuffer, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::source, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::copyImageToImage1d, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::source, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::copyImageToImage2d, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::source, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::copyImageToImage3d, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::source, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::fillImage1d, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::source, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::fillImage2d, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::source, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::fillImage3d, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::source, *pDevice).size);
+    EXPECT_NE(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::fillImage1dBuffer, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::source, *pDevice).size);
+    EXPECT_EQ(0u, mockBuiltInLibrary->getBuiltinResource(BuiltIn::BaseKernel::count, BuiltIn::AddressingMode{}, BuiltIn::CodeType::source, *pDevice).size);
+}
+
+TEST_F(BuiltInTests, GivenTypeAnyWhenCreatingProgramFromCodeThenValidPointerIsReturned) {
+    auto builtinsLib = std::unique_ptr<BuiltIn::ResourceLoader>(new BuiltIn::ResourceLoader());
+    const BuiltIn::Code bc = builtinsLib->getBuiltinCode(BuiltIn::BaseKernel::copyBufferToBuffer, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::any, *pDevice);
+    EXPECT_NE(0u, bc.resource.size);
+    auto program = std::unique_ptr<Program>(BuiltIn::DispatchInfoBuilder::createProgramFromCode(bc, toClDeviceVector(*pClDevice)));
+    EXPECT_NE(nullptr, program.get());
+}
+
+TEST_F(BuiltInTests, GivenTypeSourceWhenCreatingProgramFromCodeThenValidPointerIsReturned) {
+    auto builtinsLib = std::unique_ptr<BuiltIn::ResourceLoader>(new BuiltIn::ResourceLoader());
+    const BuiltIn::Code bc = builtinsLib->getBuiltinCode(BuiltIn::BaseKernel::copyBufferToBuffer, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::source, *pDevice);
+    EXPECT_NE(0u, bc.resource.size);
+    auto program = std::unique_ptr<Program>(BuiltIn::DispatchInfoBuilder::createProgramFromCode(bc, toClDeviceVector(*pClDevice)));
+    EXPECT_NE(nullptr, program.get());
+}
+
+TEST_F(BuiltInTests, givenCreateProgramFromSourceWhenForceToStatelessRequiredOr32BitThenInternalOptionsHasGreaterThan4gbBuffersRequired) {
+    auto builtinsLib = std::unique_ptr<BuiltIn::ResourceLoader>(new BuiltIn::ResourceLoader());
+
+    const BuiltIn::Code bc = builtinsLib->getBuiltinCode(BuiltIn::BaseKernel::copyBufferToBuffer, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::source, *pDevice);
+    EXPECT_NE(0u, bc.resource.size);
+    auto program = std::unique_ptr<Program>(BuiltIn::DispatchInfoBuilder::createProgramFromCode(bc, toClDeviceVector(*pClDevice)));
+    EXPECT_NE(nullptr, program.get());
+    auto builtinInternalOptions = program->getInternalOptions();
+
+    const auto &compilerProductHelper = pDevice->getRootDeviceEnvironment().getHelper<CompilerProductHelper>();
+    if (compilerProductHelper.isForceToStatelessRequired() || is32bit) {
+        EXPECT_TRUE(hasSubstr(builtinInternalOptions, std::string(CompilerOptions::greaterThan4gbBuffersRequired)));
+    } else {
+        EXPECT_FALSE(hasSubstr(builtinInternalOptions, std::string(CompilerOptions::greaterThan4gbBuffersRequired)));
+    }
+}
+
+TEST_F(BuiltInTests, GivenTypeIntermediateWhenCreatingProgramFromCodeThenNullPointerIsReturned) {
+    auto builtinsLib = std::unique_ptr<BuiltIn::ResourceLoader>(new BuiltIn::ResourceLoader());
+    const BuiltIn::Code bc = builtinsLib->getBuiltinCode(BuiltIn::BaseKernel::copyBufferToBuffer, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::intermediate, *pDevice);
+    EXPECT_EQ(0u, bc.resource.size);
+    auto program = std::unique_ptr<Program>(BuiltIn::DispatchInfoBuilder::createProgramFromCode(bc, toClDeviceVector(*pClDevice)));
+    EXPECT_EQ(nullptr, program.get());
+}
+
+TEST_F(BuiltInTests, GivenTypeBinaryWhenCreatingProgramFromCodeThenValidPointerIsReturned) {
+    auto builtinsLib = std::unique_ptr<BuiltIn::ResourceLoader>(new BuiltIn::ResourceLoader());
+    const BuiltIn::Code bc = builtinsLib->getBuiltinCode(BuiltIn::BaseKernel::copyBufferToBuffer, defaultMode, BuiltIn::CodeType::binary, *pDevice);
+    EXPECT_NE(0u, bc.resource.size);
+    auto program = std::unique_ptr<Program>(BuiltIn::DispatchInfoBuilder::createProgramFromCode(bc, toClDeviceVector(*pClDevice)));
+    EXPECT_NE(nullptr, program.get());
+}
+
+TEST_F(BuiltInTests, GivenTypeInvalidWhenCreatingProgramFromCodeThenNullPointerIsReturned) {
+    auto builtinsLib = std::unique_ptr<BuiltIn::ResourceLoader>(new BuiltIn::ResourceLoader());
+    const BuiltIn::Code bc = builtinsLib->getBuiltinCode(BuiltIn::BaseKernel::copyBufferToBuffer, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::invalid, *pDevice);
+    EXPECT_EQ(0u, bc.resource.size);
+    auto program = std::unique_ptr<Program>(BuiltIn::DispatchInfoBuilder::createProgramFromCode(bc, toClDeviceVector(*pClDevice)));
+    EXPECT_EQ(nullptr, program.get());
+}
+
+TEST_F(BuiltInTests, GivenInvalidBuiltinWhenCreatingProgramFromCodeThenNullPointerIsReturned) {
+    auto builtinsLib = std::unique_ptr<BuiltIn::ResourceLoader>(new BuiltIn::ResourceLoader());
+    const BuiltIn::Code bc = builtinsLib->getBuiltinCode(BuiltIn::BaseKernel::count, BuiltIn::AddressingMode{}, BuiltIn::CodeType::any, *pDevice);
+    EXPECT_EQ(0u, bc.resource.size);
+    auto program = std::unique_ptr<Program>(BuiltIn::DispatchInfoBuilder::createProgramFromCode(bc, toClDeviceVector(*pClDevice)));
+    EXPECT_EQ(nullptr, program.get());
+}
+
+TEST_F(BuiltInTests, givenDebugFlagForceUseSourceWhenArgIsBinaryThenReturnBuiltinCodeBinary) {
+    debugManager.flags.RebuildPrecompiledKernels.set(true);
+    auto builtinsLib = std::unique_ptr<BuiltIn::ResourceLoader>(new BuiltIn::ResourceLoader());
+    BuiltIn::Code code = builtinsLib->getBuiltinCode(BuiltIn::BaseKernel::copyBufferToBuffer, defaultMode, BuiltIn::CodeType::binary, *pDevice);
+    EXPECT_EQ(BuiltIn::CodeType::binary, code.type);
+    EXPECT_NE(0u, code.resource.size);
+    EXPECT_EQ(pDevice, code.targetDevice);
+}
+
+TEST_F(BuiltInTests, givenDebugFlagForceUseSourceWhenArgIsAnyThenReturnBuiltinCodeSource) {
+    debugManager.flags.RebuildPrecompiledKernels.set(true);
+    auto builtinsLib = std::unique_ptr<BuiltIn::ResourceLoader>(new BuiltIn::ResourceLoader());
+    BuiltIn::Code code = builtinsLib->getBuiltinCode(BuiltIn::BaseKernel::copyBufferToBuffer, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::any, *pDevice);
+    EXPECT_EQ(BuiltIn::CodeType::source, code.type);
+    EXPECT_NE(0u, code.resource.size);
+    EXPECT_EQ(pDevice, code.targetDevice);
+}
+
+TEST_F(BuiltInTests, givenOneApiPvcSendWarWaEnvFalseWhenGettingBuiltinCodeThenSourceCodeTypeIsUsed) {
+    debugManager.flags.EnvOneapiPvcSendWarWa.set(false);
+    auto builtinsLib = std::unique_ptr<BuiltIn::ResourceLoader>(new BuiltIn::ResourceLoader());
+    BuiltIn::Code code = builtinsLib->getBuiltinCode(BuiltIn::BaseKernel::copyBufferToBuffer, BuiltIn::bindfulImageBindfulBuffer, BuiltIn::CodeType::any, *pDevice);
+    EXPECT_EQ(BuiltIn::CodeType::source, code.type);
+    EXPECT_NE(0u, code.resource.size);
+    EXPECT_EQ(pDevice, code.targetDevice);
+}
+
+using BuiltInOwnershipWrapperTests = BuiltInTests;
+
+HWTEST2_F(BuiltInOwnershipWrapperTests, givenBuiltinWhenConstructedThenLockAndUnlockOnDestruction, AuxBuiltinsMatcher) {
+    MockAuxBuilInOp mockAuxBuiltInOp(*pClDevice, defaultMode);
+    MockContext context(pClDevice);
+    {
+        EXPECT_EQ(nullptr, mockAuxBuiltInOp.baseKernel->getProgram()->getContextPtr());
+        BuiltIn::OwnershipWrapper lock(mockAuxBuiltInOp, &context);
+        EXPECT_TRUE(mockAuxBuiltInOp.baseKernel->getMultiDeviceKernel()->hasOwnership());
+        EXPECT_TRUE(mockAuxBuiltInOp.baseKernel->getProgram()->hasOwnership());
+        EXPECT_EQ(&context, mockAuxBuiltInOp.baseKernel->getProgram()->getContextPtr());
+    }
+    EXPECT_FALSE(mockAuxBuiltInOp.baseKernel->getMultiDeviceKernel()->hasOwnership());
+    EXPECT_FALSE(mockAuxBuiltInOp.baseKernel->getProgram()->hasOwnership());
+    EXPECT_EQ(nullptr, mockAuxBuiltInOp.baseKernel->getProgram()->getContextPtr());
+}
+
+HWTEST2_F(BuiltInOwnershipWrapperTests, givenLockWithoutParametersWhenConstructingThenLockOnlyWhenRequested, AuxBuiltinsMatcher) {
+    MockAuxBuilInOp mockAuxBuiltInOp(*pClDevice, defaultMode);
+    MockContext context(pClDevice);
+    {
+        BuiltIn::OwnershipWrapper lock;
+        EXPECT_EQ(nullptr, mockAuxBuiltInOp.baseKernel->getProgram()->getContextPtr());
+        lock.takeOwnership(mockAuxBuiltInOp, &context);
+        EXPECT_TRUE(mockAuxBuiltInOp.baseKernel->getMultiDeviceKernel()->hasOwnership());
+        EXPECT_TRUE(mockAuxBuiltInOp.baseKernel->getProgram()->hasOwnership());
+        EXPECT_EQ(&context, mockAuxBuiltInOp.baseKernel->getProgram()->getContextPtr());
+    }
+    EXPECT_FALSE(mockAuxBuiltInOp.baseKernel->getMultiDeviceKernel()->hasOwnership());
+    EXPECT_FALSE(mockAuxBuiltInOp.baseKernel->getProgram()->hasOwnership());
+    EXPECT_EQ(nullptr, mockAuxBuiltInOp.baseKernel->getProgram()->getContextPtr());
+}
+
+HWTEST2_F(BuiltInOwnershipWrapperTests, givenLockWithAcquiredOwnershipWhenTakeOwnershipCalledThenAbort, AuxBuiltinsMatcher) {
+    MockAuxBuilInOp mockAuxBuiltInOp1(*pClDevice, defaultMode);
+    MockAuxBuilInOp mockAuxBuiltInOp2(*pClDevice, defaultMode);
+    MockContext context(pClDevice);
+
+    BuiltIn::OwnershipWrapper lock(mockAuxBuiltInOp1, &context);
+    EXPECT_THROW(lock.takeOwnership(mockAuxBuiltInOp1, &context), std::exception);
+    EXPECT_THROW(lock.takeOwnership(mockAuxBuiltInOp2, &context), std::exception);
+}
+
+HWTEST_F(BuiltInOwnershipWrapperTests, givenBuiltInOwnershipWrapperWhenAskedForTypeTraitsThenDisableCopyConstructorAndOperator) {
+    EXPECT_FALSE(std::is_copy_constructible<BuiltIn::OwnershipWrapper>::value);
+    EXPECT_FALSE(std::is_copy_assignable<BuiltIn::OwnershipWrapper>::value);
+}
+
+HWTEST2_F(BuiltInTests, whenBuilderCopyBufferToBufferStatelessHeaplessIsUsedThenParamsAreCorrect, HeaplessSupport) {
+
+    if (is32bit) {
+        GTEST_SKIP();
+    }
+
+    BuiltIn::DispatchInfoBuilder &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferToBuffer, BuiltIn::bindlessImageStatelessBuffer, *pClDevice);
+
+    uint64_t bigSize = 10ull * MemoryConstants::gigaByte;
+    uint64_t bigOffset = 4ull * MemoryConstants::gigaByte;
+    uint64_t size = 4ull * MemoryConstants::gigaByte;
+
+    MockBuffer srcBuffer;
+    srcBuffer.size = static_cast<size_t>(bigSize);
+    MockBuffer dstBuffer;
+    dstBuffer.size = static_cast<size_t>(bigSize);
+
+    BuiltIn::OpParams builtinOpsParams;
+
+    builtinOpsParams.srcMemObj = &srcBuffer;
+    builtinOpsParams.srcOffset = {static_cast<size_t>(bigOffset), 0, 0};
+    builtinOpsParams.dstMemObj = &dstBuffer;
+    builtinOpsParams.dstOffset = {0, 0, 0};
+    builtinOpsParams.size = {static_cast<size_t>(size), 0, 0};
+
+    MultiDispatchInfo multiDispatchInfo(builtinOpsParams);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+    EXPECT_TRUE(compareBuiltinOpParams(multiDispatchInfo.peekBuiltinOpParams(), builtinOpsParams));
+}
+
+HWTEST2_F(BuiltInTests, whenBuilderCopyBufferToSystemBufferRectStatelessHeaplessIsUsedThenParamsAreCorrect, HeaplessSupport) {
+    if (is32bit) {
+        GTEST_SKIP();
+    }
+
+    BuiltIn::DispatchInfoBuilder &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferRect, BuiltIn::bindlessImageStatelessBuffer, *pClDevice);
+
+    uint64_t bigSize = 10ull * MemoryConstants::gigaByte;
+    uint64_t bigOffset = 4ull * MemoryConstants::gigaByte;
+    uint64_t size = 4ull * MemoryConstants::gigaByte;
+
+    MockBuffer srcBuffer;
+    srcBuffer.size = static_cast<size_t>(bigSize);
+    MockBuffer dstBuffer;
+    dstBuffer.size = static_cast<size_t>(bigSize);
+
+    srcBuffer.mockGfxAllocation.setAllocationType(AllocationType::buffer);
+    dstBuffer.mockGfxAllocation.setAllocationType(AllocationType::bufferHostMemory);
+
+    BuiltIn::OpParams dc;
+    dc.srcMemObj = &srcBuffer;
+    dc.dstMemObj = &dstBuffer;
+    dc.srcOffset = {static_cast<size_t>(bigOffset), 0, 0};
+    dc.dstOffset = {0, 0, 0};
+    dc.size = {static_cast<size_t>(size), 1, 1};
+    dc.srcRowPitch = static_cast<size_t>(size);
+    dc.srcSlicePitch = 0;
+    dc.dstRowPitch = static_cast<size_t>(size);
+    dc.dstSlicePitch = 0;
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+    EXPECT_TRUE(compareBuiltinOpParams(multiDispatchInfo.peekBuiltinOpParams(), dc));
+
+    for (auto &dispatchInfo : multiDispatchInfo) {
+        EXPECT_TRUE(dispatchInfo.getKernel()->getDestinationAllocationInSystemMemory());
+    }
+}
+
+HWTEST2_F(BuiltInTests, whenBuilderCopyBufferToLocalBufferRectStatelessHeaplessIsUsedThenParamsAreCorrect, HeaplessSupport) {
+    if (is32bit) {
+        GTEST_SKIP();
+    }
+
+    BuiltIn::DispatchInfoBuilder &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferRect, BuiltIn::bindlessImageStatelessBuffer, *pClDevice);
+
+    uint64_t bigSize = 10ull * MemoryConstants::gigaByte;
+    uint64_t bigOffset = 4ull * MemoryConstants::gigaByte;
+    uint64_t size = 4ull * MemoryConstants::gigaByte;
+
+    MockBuffer srcBuffer;
+    srcBuffer.size = static_cast<size_t>(bigSize);
+    MockBuffer dstBuffer;
+    dstBuffer.size = static_cast<size_t>(bigSize);
+
+    srcBuffer.mockGfxAllocation.setAllocationType(AllocationType::bufferHostMemory);
+    dstBuffer.mockGfxAllocation.setAllocationType(AllocationType::buffer);
+
+    BuiltIn::OpParams dc;
+    dc.srcMemObj = &srcBuffer;
+    dc.dstMemObj = &dstBuffer;
+    dc.srcOffset = {static_cast<size_t>(bigOffset), 0, 0};
+    dc.dstOffset = {0, 0, 0};
+    dc.size = {static_cast<size_t>(size), 1, 1};
+    dc.srcRowPitch = static_cast<size_t>(size);
+    dc.srcSlicePitch = 0;
+    dc.dstRowPitch = static_cast<size_t>(size);
+    dc.dstSlicePitch = 0;
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+    EXPECT_TRUE(compareBuiltinOpParams(multiDispatchInfo.peekBuiltinOpParams(), dc));
+
+    for (auto &dispatchInfo : multiDispatchInfo) {
+        EXPECT_FALSE(dispatchInfo.getKernel()->getDestinationAllocationInSystemMemory());
+    }
+}
+
+HWTEST2_F(BuiltInTests, whenBuilderFillSystemBufferStatelessHeaplessIsUsedThenParamsAreCorrect, HeaplessSupport) {
+    if (is32bit) {
+        GTEST_SKIP();
+    }
+
+    BuiltIn::DispatchInfoBuilder &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::fillBuffer, BuiltIn::bindlessImageStatelessBuffer, *pClDevice);
+
+    uint64_t bigSize = 10ull * MemoryConstants::gigaByte;
+    uint64_t bigOffset = 4ull * MemoryConstants::gigaByte;
+    uint64_t size = 4ull * MemoryConstants::gigaByte;
+
+    MockBuffer srcBuffer;
+    srcBuffer.size = static_cast<size_t>(bigSize);
+    MockBuffer dstBuffer;
+    dstBuffer.size = static_cast<size_t>(bigSize);
+
+    srcBuffer.mockGfxAllocation.setAllocationType(AllocationType::buffer);
+    dstBuffer.mockGfxAllocation.setAllocationType(AllocationType::bufferHostMemory);
+
+    BuiltIn::OpParams dc;
+    dc.srcMemObj = &srcBuffer;
+    dc.dstMemObj = &dstBuffer;
+    dc.dstOffset = {static_cast<size_t>(bigOffset), 0, 0};
+    dc.size = {static_cast<size_t>(size), 0, 0};
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+    EXPECT_TRUE(compareBuiltinOpParams(multiDispatchInfo.peekBuiltinOpParams(), dc));
+
+    for (auto &dispatchInfo : multiDispatchInfo) {
+        EXPECT_TRUE(dispatchInfo.getKernel()->getDestinationAllocationInSystemMemory());
+    }
+}
+
+HWTEST2_F(BuiltInTests, whenBuilderFillLocalBufferStatelessHeaplessIsUsedThenParamsAreCorrect, HeaplessSupport) {
+    if (is32bit) {
+        GTEST_SKIP();
+    }
+
+    BuiltIn::DispatchInfoBuilder &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::fillBuffer, BuiltIn::bindlessImageStatelessBuffer, *pClDevice);
+
+    uint64_t bigSize = 10ull * MemoryConstants::gigaByte;
+    uint64_t bigOffset = 4ull * MemoryConstants::gigaByte;
+    uint64_t size = 4ull * MemoryConstants::gigaByte;
+
+    MockBuffer srcBuffer;
+    srcBuffer.size = static_cast<size_t>(bigSize);
+    MockBuffer dstBuffer;
+    dstBuffer.size = static_cast<size_t>(bigSize);
+
+    srcBuffer.mockGfxAllocation.setAllocationType(AllocationType::bufferHostMemory);
+    dstBuffer.mockGfxAllocation.setAllocationType(AllocationType::buffer);
+
+    BuiltIn::OpParams dc;
+    dc.srcMemObj = &srcBuffer;
+    dc.dstMemObj = &dstBuffer;
+    dc.dstOffset = {static_cast<size_t>(bigOffset), 0, 0};
+    dc.size = {static_cast<size_t>(size), 0, 0};
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+    EXPECT_TRUE(compareBuiltinOpParams(multiDispatchInfo.peekBuiltinOpParams(), dc));
+
+    for (auto &dispatchInfo : multiDispatchInfo) {
+        EXPECT_FALSE(dispatchInfo.getKernel()->getDestinationAllocationInSystemMemory());
+    }
+}
+
+HWTEST_F(BuiltInTests, givenCopyBufferToImage16BytesAlignedSrcPtrWhenBuilderIsUsedThenAlignedKernelIsSelected) {
+    REQUIRE_IMAGES_OR_SKIP(defaultHwInfo);
+
+    auto mode = defaultMode;
+
+    cl_image_format imageFormat = {CL_RGBA, CL_FLOAT};
+    cl_image_desc imageDesc = {CL_MEM_OBJECT_IMAGE3D, 4, 4, 4, 1, 0, 0, 0, 0, {nullptr}};
+
+    std::unique_ptr<Image> image(ImageHelperUlt<Image3dDefaults>::create(pContext, &imageDesc, &imageFormat));
+    ASSERT_NE(nullptr, image);
+
+    constexpr size_t bufferSize = 1024;
+    alignas(16) uint8_t alignedBuffer[bufferSize];
+    void *srcPtr = alignedBuffer;
+    ASSERT_EQ(0u, reinterpret_cast<uintptr_t>(srcPtr) & 0x0000000F);
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferToImage3d, mode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcPtr = srcPtr;
+    dc.dstMemObj = image.get();
+    dc.srcOffset = {0, 0, 0};
+    dc.dstOffset = {0, 0, 0};
+    dc.size = {1, 1, 1};
+    dc.srcRowPitch = 0;
+    dc.srcSlicePitch = 0;
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+
+    auto kernel = multiDispatchInfo.begin()->getKernel();
+    ASSERT_NE(nullptr, kernel);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("16Bytes") != std::string::npos);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("Aligned") != std::string::npos);
+}
+
+HWTEST_F(BuiltInTests, givenCopyBufferToImage16BytesAlignedSrcMemObjWhenBuilderIsUsedThenAlignedKernelIsSelected) {
+    REQUIRE_IMAGES_OR_SKIP(defaultHwInfo);
+
+    auto mode = defaultMode;
+
+    cl_image_format imageFormat = {CL_RGBA, CL_FLOAT};
+    cl_image_desc imageDesc = {CL_MEM_OBJECT_IMAGE3D, 4, 4, 4, 1, 0, 0, 0, 0, {nullptr}};
+
+    std::unique_ptr<Image> image(ImageHelperUlt<Image3dDefaults>::create(pContext, &imageDesc, &imageFormat));
+    ASSERT_NE(nullptr, image);
+
+    MockBuffer srcBuffer;
+    srcBuffer.size = 1024;
+    srcBuffer.mockGfxAllocation.gpuAddress = 0x1000;
+    ASSERT_EQ(0u, srcBuffer.mockGfxAllocation.gpuAddress & 0x0000000F);
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferToImage3d, mode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcMemObj = &srcBuffer;
+    dc.dstMemObj = image.get();
+    dc.srcOffset = {0, 0, 0};
+    dc.dstOffset = {0, 0, 0};
+    dc.size = {1, 1, 1};
+    dc.srcRowPitch = 0;
+    dc.srcSlicePitch = 0;
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+
+    auto kernel = multiDispatchInfo.begin()->getKernel();
+    ASSERT_NE(nullptr, kernel);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("16Bytes") != std::string::npos);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("Aligned") != std::string::npos);
+}
+
+HWTEST_F(BuiltInTests, givenCopyBufferToImage16BytesWithAddressMisalignedSrcPtrWhenBuilderIsUsedThenRegularKernelIsSelected) {
+    REQUIRE_IMAGES_OR_SKIP(defaultHwInfo);
+
+    auto mode = defaultMode;
+
+    cl_image_format imageFormat = {CL_RGBA, CL_FLOAT};
+    cl_image_desc imageDesc = {CL_MEM_OBJECT_IMAGE3D, 4, 4, 4, 1, 0, 0, 0, 0, {nullptr}};
+
+    std::unique_ptr<Image> image(ImageHelperUlt<Image3dDefaults>::create(pContext, &imageDesc, &imageFormat));
+    ASSERT_NE(nullptr, image);
+
+    constexpr size_t bufferSize = 1024;
+    uint8_t buffer[bufferSize + 16];
+    void *srcPtr = buffer + 1;
+    ASSERT_NE(0u, reinterpret_cast<uintptr_t>(srcPtr) & 0x0000000F);
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferToImage3d, mode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcPtr = srcPtr;
+    dc.dstMemObj = image.get();
+    dc.srcOffset = {0, 0, 0};
+    dc.dstOffset = {0, 0, 0};
+    dc.size = {1, 1, 1};
+    dc.srcRowPitch = 0;
+    dc.srcSlicePitch = 0;
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+
+    auto kernel = multiDispatchInfo.begin()->getKernel();
+    ASSERT_NE(nullptr, kernel);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("16Bytes") != std::string::npos);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("Aligned") == std::string::npos);
+}
+
+HWTEST_F(BuiltInTests, givenCopyImage3dToBuffer16BytesAlignedDstPtrWhenBuilderIsUsedThenAlignedKernelIsSelected) {
+    REQUIRE_IMAGES_OR_SKIP(defaultHwInfo);
+
+    auto mode = defaultMode;
+
+    cl_image_format imageFormat = {CL_RGBA, CL_FLOAT};
+    cl_image_desc imageDesc = {CL_MEM_OBJECT_IMAGE3D, 4, 4, 4, 1, 0, 0, 0, 0, {nullptr}};
+
+    std::unique_ptr<Image> image(ImageHelperUlt<Image3dDefaults>::create(pContext, &imageDesc, &imageFormat));
+    ASSERT_NE(nullptr, image);
+
+    constexpr size_t bufferSize = 1024;
+    alignas(16) uint8_t alignedBuffer[bufferSize];
+    void *dstPtr = alignedBuffer;
+    ASSERT_EQ(0u, reinterpret_cast<uintptr_t>(dstPtr) & 0x0000000F);
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyImage3dToBuffer, mode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcMemObj = image.get();
+    dc.dstPtr = dstPtr;
+    dc.srcOffset = {0, 0, 0};
+    dc.dstOffset = {0, 0, 0};
+    dc.size = {1, 1, 1};
+    dc.dstRowPitch = 0;
+    dc.dstSlicePitch = 0;
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+
+    auto kernel = multiDispatchInfo.begin()->getKernel();
+    ASSERT_NE(nullptr, kernel);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("16Bytes") != std::string::npos);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("Aligned") != std::string::npos);
+}
+
+HWTEST_F(BuiltInTests, givenCopyImage3dToBuffer16BytesAlignedDstMemObjWhenBuilderIsUsedThenAlignedKernelIsSelected) {
+    REQUIRE_IMAGES_OR_SKIP(defaultHwInfo);
+
+    auto mode = defaultMode;
+
+    cl_image_format imageFormat = {CL_RGBA, CL_FLOAT};
+    cl_image_desc imageDesc = {CL_MEM_OBJECT_IMAGE3D, 4, 4, 4, 1, 0, 0, 0, 0, {nullptr}};
+
+    std::unique_ptr<Image> image(ImageHelperUlt<Image3dDefaults>::create(pContext, &imageDesc, &imageFormat));
+    ASSERT_NE(nullptr, image);
+
+    MockBuffer dstBuffer;
+    dstBuffer.size = 1024;
+    dstBuffer.mockGfxAllocation.gpuAddress = 0x2000;
+    ASSERT_EQ(0u, dstBuffer.mockGfxAllocation.gpuAddress & 0x0000000F);
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyImage3dToBuffer, mode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcMemObj = image.get();
+    dc.dstMemObj = &dstBuffer;
+    dc.srcOffset = {0, 0, 0};
+    dc.dstOffset = {0, 0, 0};
+    dc.size = {1, 1, 1};
+    dc.dstRowPitch = 0;
+    dc.dstSlicePitch = 0;
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+
+    auto kernel = multiDispatchInfo.begin()->getKernel();
+    ASSERT_NE(nullptr, kernel);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("16Bytes") != std::string::npos);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("Aligned") != std::string::npos);
+}
+
+HWTEST_F(BuiltInTests, givenCopyImage3dToBuffer16BytesWithAddressMisalignedDstPtrWhenBuilderIsUsedThenRegularKernelIsSelected) {
+    REQUIRE_IMAGES_OR_SKIP(defaultHwInfo);
+
+    auto mode = defaultMode;
+
+    cl_image_format imageFormat = {CL_RGBA, CL_FLOAT};
+    cl_image_desc imageDesc = {CL_MEM_OBJECT_IMAGE3D, 4, 4, 4, 1, 0, 0, 0, 0, {nullptr}};
+
+    std::unique_ptr<Image> image(ImageHelperUlt<Image3dDefaults>::create(pContext, &imageDesc, &imageFormat));
+    ASSERT_NE(nullptr, image);
+
+    constexpr size_t bufferSize = 1024;
+    uint8_t buffer[bufferSize + 16];
+    void *dstPtr = buffer + 1;
+    ASSERT_NE(0u, reinterpret_cast<uintptr_t>(dstPtr) & 0x0000000F);
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyImage3dToBuffer, mode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcMemObj = image.get();
+    dc.dstPtr = dstPtr;
+    dc.srcOffset = {0, 0, 0};
+    dc.dstOffset = {0, 0, 0};
+    dc.size = {1, 1, 1};
+    dc.dstRowPitch = 0;
+    dc.dstSlicePitch = 0;
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+
+    auto kernel = multiDispatchInfo.begin()->getKernel();
+    ASSERT_NE(nullptr, kernel);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("16Bytes") != std::string::npos);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("Aligned") == std::string::npos);
+}
+
+HWTEST_F(BuiltInTests, givenCopyImage3dToBufferNon16BytesFormatWhenBuilderIsUsedThenAlignmentCheckIsSkipped) {
+    REQUIRE_IMAGES_OR_SKIP(defaultHwInfo);
+
+    auto mode = defaultMode;
+
+    cl_image_format imageFormat = {CL_R, CL_FLOAT};
+    cl_image_desc imageDesc = {CL_MEM_OBJECT_IMAGE3D, 4, 4, 4, 1, 0, 0, 0, 0, {nullptr}};
+
+    std::unique_ptr<Image> image(ImageHelperUlt<Image3dDefaults>::create(pContext, &imageDesc, &imageFormat));
+    ASSERT_NE(nullptr, image);
+
+    constexpr size_t bufferSize = 1024;
+    alignas(16) uint8_t alignedBuffer[bufferSize];
+    void *dstPtr = alignedBuffer;
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyImage3dToBuffer, mode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcMemObj = image.get();
+    dc.dstPtr = dstPtr;
+    dc.srcOffset = {0, 0, 0};
+    dc.dstOffset = {0, 0, 0};
+    dc.size = {1, 1, 1};
+    dc.dstRowPitch = 0;
+    dc.dstSlicePitch = 0;
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+
+    auto kernel = multiDispatchInfo.begin()->getKernel();
+    ASSERT_NE(nullptr, kernel);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("4Bytes") != std::string::npos);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("16Bytes") == std::string::npos);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("Aligned") == std::string::npos);
+}
+
+HWTEST_F(BuiltInTests, givenCopyBufferToImageNon16BytesFormatWhenBuilderIsUsedThenAlignmentCheckIsSkipped) {
+    REQUIRE_IMAGES_OR_SKIP(defaultHwInfo);
+
+    auto mode = defaultMode;
+
+    cl_image_format imageFormat = {CL_R, CL_FLOAT};
+    cl_image_desc imageDesc = {CL_MEM_OBJECT_IMAGE3D, 4, 4, 4, 1, 0, 0, 0, 0, {nullptr}};
+
+    std::unique_ptr<Image> image(ImageHelperUlt<Image3dDefaults>::create(pContext, &imageDesc, &imageFormat));
+    ASSERT_NE(nullptr, image);
+
+    constexpr size_t bufferSize = 1024;
+    alignas(16) uint8_t alignedBuffer[bufferSize];
+    void *srcPtr = alignedBuffer;
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferToImage3d, mode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcPtr = srcPtr;
+    dc.dstMemObj = image.get();
+    dc.srcOffset = {0, 0, 0};
+    dc.dstOffset = {0, 0, 0};
+    dc.size = {1, 1, 1};
+    dc.srcRowPitch = 0;
+    dc.srcSlicePitch = 0;
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+
+    auto kernel = multiDispatchInfo.begin()->getKernel();
+    ASSERT_NE(nullptr, kernel);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("4Bytes") != std::string::npos);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("16Bytes") == std::string::npos);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("Aligned") == std::string::npos);
+}
+
+HWTEST_F(BuiltInTests, givenCopyBufferToImage16BytesWithImageAsSrcMemObjWhenBuilderIsUsedThenRegularKernelIsSelected) {
+    REQUIRE_IMAGES_OR_SKIP(defaultHwInfo);
+
+    auto mode = defaultMode;
+
+    cl_image_format imageFormat = {CL_RGBA, CL_FLOAT};
+    cl_image_desc imageDesc = {CL_MEM_OBJECT_IMAGE3D, 4, 4, 4, 1, 0, 0, 0, 0, {nullptr}};
+
+    std::unique_ptr<Image> dstImage(ImageHelperUlt<Image3dDefaults>::create(pContext, &imageDesc, &imageFormat));
+    ASSERT_NE(nullptr, dstImage);
+
+    std::unique_ptr<Image> srcImage(ImageHelperUlt<Image3dDefaults>::create(pContext, &imageDesc, &imageFormat));
+    ASSERT_NE(nullptr, srcImage);
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferToImage3d, mode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcMemObj = srcImage.get();
+    dc.dstMemObj = dstImage.get();
+    dc.srcOffset = {0, 0, 0};
+    dc.dstOffset = {0, 0, 0};
+    dc.size = {1, 1, 1};
+    dc.srcRowPitch = 0;
+    dc.srcSlicePitch = 0;
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+
+    auto kernel = multiDispatchInfo.begin()->getKernel();
+    ASSERT_NE(nullptr, kernel);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("16Bytes") != std::string::npos);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("Aligned") == std::string::npos);
+}
+
+HWTEST_F(BuiltInTests, givenCopyBufferToImage16BytesWithAlignedBufferWhenBuilderIsUsedThenAlignedKernelIsSelected) {
+    REQUIRE_IMAGES_OR_SKIP(defaultHwInfo);
+
+    auto mode = defaultMode;
+
+    cl_image_format imageFormat = {CL_RGBA, CL_FLOAT};
+    cl_image_desc imageDesc = {CL_MEM_OBJECT_IMAGE3D, 4, 4, 4, 1, 0, 0, 0, 0, {nullptr}};
+
+    std::unique_ptr<Image> image(ImageHelperUlt<Image3dDefaults>::create(pContext, &imageDesc, &imageFormat));
+    ASSERT_NE(nullptr, image);
+
+    constexpr size_t bufferSize = 1024;
+    cl_int retVal = CL_SUCCESS;
+    std::unique_ptr<Buffer> srcBuffer(Buffer::create(pContext, 0, bufferSize, nullptr, retVal));
+    ASSERT_NE(nullptr, srcBuffer);
+    ASSERT_EQ(CL_SUCCESS, retVal);
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferToImage3d, mode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcMemObj = srcBuffer.get();
+    dc.dstMemObj = image.get();
+    dc.srcOffset = {0, 0, 0};
+    dc.dstOffset = {0, 0, 0};
+    dc.size = {1, 1, 1};
+    dc.srcRowPitch = 0;
+    dc.srcSlicePitch = 0;
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+
+    auto kernel = multiDispatchInfo.begin()->getKernel();
+    ASSERT_NE(nullptr, kernel);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("16Bytes") != std::string::npos);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("Aligned") != std::string::npos);
+}
+
+HWTEST_F(BuiltInTests, givenCopyBufferToImage16BytesWithOffsetMisalignedBufferWhenBuilderIsUsedThenRegularKernelIsSelected) {
+    REQUIRE_IMAGES_OR_SKIP(defaultHwInfo);
+
+    auto mode = defaultMode;
+
+    cl_image_format imageFormat = {CL_RGBA, CL_FLOAT};
+    cl_image_desc imageDesc = {CL_MEM_OBJECT_IMAGE3D, 4, 4, 4, 1, 0, 0, 0, 0, {nullptr}};
+
+    std::unique_ptr<Image> image(ImageHelperUlt<Image3dDefaults>::create(pContext, &imageDesc, &imageFormat));
+    ASSERT_NE(nullptr, image);
+
+    constexpr size_t bufferSize = 1024;
+    cl_int retVal = CL_SUCCESS;
+    std::unique_ptr<Buffer> srcBuffer(Buffer::create(pContext, 0, bufferSize, nullptr, retVal));
+    ASSERT_NE(nullptr, srcBuffer);
+    ASSERT_EQ(CL_SUCCESS, retVal);
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferToImage3d, mode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcMemObj = srcBuffer.get();
+    dc.dstMemObj = image.get();
+    dc.srcOffset = {1, 0, 0};
+    dc.dstOffset = {0, 0, 0};
+    dc.size = {1, 1, 1};
+    dc.srcRowPitch = 0;
+    dc.srcSlicePitch = 0;
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+
+    auto kernel = multiDispatchInfo.begin()->getKernel();
+    ASSERT_NE(nullptr, kernel);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("16Bytes") != std::string::npos);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("Aligned") == std::string::npos);
+}
+
+HWTEST_F(BuiltInTests, givenCopyImageToBuffer16BytesWithImageAsDstMemObjWhenBuilderIsUsedThenRegularKernelIsSelected) {
+    REQUIRE_IMAGES_OR_SKIP(defaultHwInfo);
+
+    auto mode = defaultMode;
+
+    cl_image_format imageFormat = {CL_RGBA, CL_FLOAT};
+    cl_image_desc imageDesc = {CL_MEM_OBJECT_IMAGE3D, 4, 4, 4, 1, 0, 0, 0, 0, {nullptr}};
+
+    std::unique_ptr<Image> srcImage(ImageHelperUlt<Image3dDefaults>::create(pContext, &imageDesc, &imageFormat));
+    ASSERT_NE(nullptr, srcImage);
+
+    std::unique_ptr<Image> dstImage(ImageHelperUlt<Image3dDefaults>::create(pContext, &imageDesc, &imageFormat));
+    ASSERT_NE(nullptr, dstImage);
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyImage3dToBuffer, mode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcMemObj = srcImage.get();
+    dc.dstMemObj = dstImage.get();
+    dc.srcOffset = {0, 0, 0};
+    dc.dstOffset = {0, 0, 0};
+    dc.size = {1, 1, 1};
+    dc.dstRowPitch = 0;
+    dc.dstSlicePitch = 0;
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+
+    auto kernel = multiDispatchInfo.begin()->getKernel();
+    ASSERT_NE(nullptr, kernel);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("16Bytes") != std::string::npos);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("Aligned") == std::string::npos);
+}
+
+HWTEST_F(BuiltInTests, givenCopyImageToBuffer16BytesWithAlignedBufferWhenBuilderIsUsedThenAlignedKernelIsSelected) {
+    REQUIRE_IMAGES_OR_SKIP(defaultHwInfo);
+
+    auto mode = defaultMode;
+
+    cl_image_format imageFormat = {CL_RGBA, CL_FLOAT};
+    cl_image_desc imageDesc = {CL_MEM_OBJECT_IMAGE3D, 4, 4, 4, 1, 0, 0, 0, 0, {nullptr}};
+
+    std::unique_ptr<Image> srcImage(ImageHelperUlt<Image3dDefaults>::create(pContext, &imageDesc, &imageFormat));
+    ASSERT_NE(nullptr, srcImage);
+
+    constexpr size_t bufferSize = 1024;
+    cl_int retVal = CL_SUCCESS;
+    std::unique_ptr<Buffer> dstBuffer(Buffer::create(pContext, 0, bufferSize, nullptr, retVal));
+    ASSERT_NE(nullptr, dstBuffer);
+    ASSERT_EQ(CL_SUCCESS, retVal);
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyImage3dToBuffer, mode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcMemObj = srcImage.get();
+    dc.dstMemObj = dstBuffer.get();
+    dc.srcOffset = {0, 0, 0};
+    dc.dstOffset = {0, 0, 0};
+    dc.size = {1, 1, 1};
+    dc.dstRowPitch = 0;
+    dc.dstSlicePitch = 0;
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+
+    auto kernel = multiDispatchInfo.begin()->getKernel();
+    ASSERT_NE(nullptr, kernel);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("16Bytes") != std::string::npos);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("Aligned") != std::string::npos);
+}
+
+HWTEST_F(BuiltInTests, givenCopyImageToBuffer16BytesWithOffsetMisalignedBufferWhenBuilderIsUsedThenRegularKernelIsSelected) {
+    REQUIRE_IMAGES_OR_SKIP(defaultHwInfo);
+
+    auto mode = defaultMode;
+
+    cl_image_format imageFormat = {CL_RGBA, CL_FLOAT};
+    cl_image_desc imageDesc = {CL_MEM_OBJECT_IMAGE3D, 4, 4, 4, 1, 0, 0, 0, 0, {nullptr}};
+
+    std::unique_ptr<Image> srcImage(ImageHelperUlt<Image3dDefaults>::create(pContext, &imageDesc, &imageFormat));
+    ASSERT_NE(nullptr, srcImage);
+
+    constexpr size_t bufferSize = 1024;
+    cl_int retVal = CL_SUCCESS;
+    std::unique_ptr<Buffer> dstBuffer(Buffer::create(pContext, 0, bufferSize, nullptr, retVal));
+    ASSERT_NE(nullptr, dstBuffer);
+    ASSERT_EQ(CL_SUCCESS, retVal);
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyImage3dToBuffer, mode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcMemObj = srcImage.get();
+    dc.dstMemObj = dstBuffer.get();
+    dc.srcOffset = {0, 0, 0};
+    dc.dstOffset = {1, 0, 0};
+    dc.size = {1, 1, 1};
+    dc.dstRowPitch = 0;
+    dc.dstSlicePitch = 0;
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+
+    auto kernel = multiDispatchInfo.begin()->getKernel();
+    ASSERT_NE(nullptr, kernel);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("16Bytes") != std::string::npos);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("Aligned") == std::string::npos);
+}
+
+HWTEST_F(BuiltInTests, givenCopyBufferToImage16BytesWithRowPitchMisalignedWhenBuilderIsUsedThenRegularKernelIsSelected) {
+    REQUIRE_IMAGES_OR_SKIP(defaultHwInfo);
+
+    auto mode = defaultMode;
+
+    cl_image_format imageFormat = {CL_RGBA, CL_FLOAT};
+    cl_image_desc imageDesc = {CL_MEM_OBJECT_IMAGE3D, 4, 4, 4, 1, 0, 0, 0, 0, {nullptr}};
+
+    std::unique_ptr<Image> image(ImageHelperUlt<Image3dDefaults>::create(pContext, &imageDesc, &imageFormat));
+    ASSERT_NE(nullptr, image);
+
+    constexpr size_t bufferSize = 1024;
+    alignas(16) uint8_t alignedBuffer[bufferSize];
+    void *srcPtr = alignedBuffer;
+    ASSERT_EQ(0u, reinterpret_cast<uintptr_t>(srcPtr) & 0x0000000F);
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferToImage3d, mode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcPtr = srcPtr;
+    dc.dstMemObj = image.get();
+    dc.srcOffset = {0, 0, 0};
+    dc.dstOffset = {0, 0, 0};
+    dc.size = {1, 1, 1};
+    dc.srcRowPitch = 68; // 16-byte misaligned row pitch
+    dc.srcSlicePitch = 0;
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+
+    auto kernel = multiDispatchInfo.begin()->getKernel();
+    ASSERT_NE(nullptr, kernel);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("16Bytes") != std::string::npos);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("Aligned") == std::string::npos);
+}
+
+HWTEST_F(BuiltInTests, givenCopyImage3dToBuffer16BytesWithSlicePitchMisalignedWhenBuilderIsUsedThenRegularKernelIsSelected) {
+    REQUIRE_IMAGES_OR_SKIP(defaultHwInfo);
+
+    auto mode = defaultMode;
+
+    cl_image_format imageFormat = {CL_RGBA, CL_FLOAT};
+    cl_image_desc imageDesc = {CL_MEM_OBJECT_IMAGE3D, 4, 4, 4, 1, 0, 0, 0, 0, {nullptr}};
+
+    std::unique_ptr<Image> image(ImageHelperUlt<Image3dDefaults>::create(pContext, &imageDesc, &imageFormat));
+    ASSERT_NE(nullptr, image);
+
+    constexpr size_t bufferSize = 1024;
+    alignas(16) uint8_t alignedBuffer[bufferSize];
+    void *dstPtr = alignedBuffer;
+    ASSERT_EQ(0u, reinterpret_cast<uintptr_t>(dstPtr) & 0x0000000F);
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyImage3dToBuffer, mode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcMemObj = image.get();
+    dc.dstPtr = dstPtr;
+    dc.srcOffset = {0, 0, 0};
+    dc.dstOffset = {0, 0, 0};
+    dc.size = {1, 1, 1};
+    dc.dstRowPitch = 0;
+    dc.dstSlicePitch = 132; // 16-byte misaligned slice pitch
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+
+    auto kernel = multiDispatchInfo.begin()->getKernel();
+    ASSERT_NE(nullptr, kernel);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("16Bytes") != std::string::npos);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("Aligned") == std::string::npos);
+}
+
+HWTEST_F(BuiltInTests, givenCopyBufferToImage16BytesWithOffsetMisalignedWhenBuilderIsUsedThenRegularKernelIsSelected) {
+    REQUIRE_IMAGES_OR_SKIP(defaultHwInfo);
+
+    auto mode = defaultMode;
+
+    cl_image_format imageFormat = {CL_RGBA, CL_FLOAT};
+    cl_image_desc imageDesc = {CL_MEM_OBJECT_IMAGE3D, 4, 4, 4, 1, 0, 0, 0, 0, {nullptr}};
+
+    std::unique_ptr<Image> image(ImageHelperUlt<Image3dDefaults>::create(pContext, &imageDesc, &imageFormat));
+    ASSERT_NE(nullptr, image);
+
+    constexpr size_t bufferSize = 1024;
+    alignas(16) uint8_t alignedBuffer[bufferSize];
+    void *srcPtr = alignedBuffer;
+    ASSERT_EQ(0u, reinterpret_cast<uintptr_t>(srcPtr) & 0x0000000F);
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferToImage3d, mode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcPtr = srcPtr;
+    dc.dstMemObj = image.get();
+    dc.srcOffset = {8, 0, 0}; // 16-byte misaligned offset
+    dc.dstOffset = {0, 0, 0};
+    dc.size = {1, 1, 1};
+    dc.srcRowPitch = 0;
+    dc.srcSlicePitch = 0;
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+
+    auto kernel = multiDispatchInfo.begin()->getKernel();
+    ASSERT_NE(nullptr, kernel);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("16Bytes") != std::string::npos);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("Aligned") == std::string::npos);
+}
+
+HWTEST_F(BuiltInTests, givenCopyImage3dToBuffer16BytesWithNullAddressWhenBuilderIsUsedThenRegularKernelIsSelected) {
+    REQUIRE_IMAGES_OR_SKIP(defaultHwInfo);
+
+    auto mode = defaultMode;
+
+    cl_image_format imageFormat = {CL_RGBA, CL_FLOAT};
+    cl_image_desc imageDesc = {CL_MEM_OBJECT_IMAGE3D, 4, 4, 4, 1, 0, 0, 0, 0, {nullptr}};
+
+    std::unique_ptr<Image> image(ImageHelperUlt<Image3dDefaults>::create(pContext, &imageDesc, &imageFormat));
+    ASSERT_NE(nullptr, image);
+
+    MockBuffer dstBuffer;
+    dstBuffer.size = 1024;
+    dstBuffer.mockGfxAllocation.gpuAddress = 0;
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyImage3dToBuffer, mode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcMemObj = image.get();
+    dc.dstMemObj = &dstBuffer;
+    dc.srcOffset = {0, 0, 0};
+    dc.dstOffset = {0, 0, 0};
+    dc.size = {1, 1, 1};
+    dc.dstRowPitch = 0;
+    dc.dstSlicePitch = 0;
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+
+    auto kernel = multiDispatchInfo.begin()->getKernel();
+    ASSERT_NE(nullptr, kernel);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("16Bytes") != std::string::npos);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("Aligned") == std::string::npos);
+}
+
+HWTEST_F(BuiltInTests, givenCopyBufferToImage16BytesWithNullPtrAndNullMemObjWhenBuilderIsUsedThenRegularKernelIsSelected) {
+    REQUIRE_IMAGES_OR_SKIP(defaultHwInfo);
+
+    auto mode = defaultMode;
+
+    cl_image_format imageFormat = {CL_RGBA, CL_FLOAT};
+    cl_image_desc imageDesc = {CL_MEM_OBJECT_IMAGE3D, 4, 4, 4, 1, 0, 0, 0, 0, {nullptr}};
+
+    std::unique_ptr<Image> image(ImageHelperUlt<Image3dDefaults>::create(pContext, &imageDesc, &imageFormat));
+    ASSERT_NE(nullptr, image);
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferToImage3d, mode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.dstMemObj = image.get();
+    dc.size = {1, 1, 1};
+
+    MultiDispatchInfo multiDispatchInfo(dc);
+    ASSERT_TRUE(builder.buildDispatchInfos(multiDispatchInfo));
+    EXPECT_EQ(1u, multiDispatchInfo.size());
+
+    auto kernel = multiDispatchInfo.begin()->getKernel();
+    ASSERT_NE(nullptr, kernel);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("16Bytes") != std::string::npos);
+    EXPECT_TRUE(kernel->getKernelInfo().kernelDescriptor.kernelMetadata.kernelName.find("Aligned") == std::string::npos);
+}
+
+HWTEST_F(BuiltInTests, givenAdjustedCopyBufferToBufferWhenWidenessEnabledAndStatelessRequiredThenBuiltinOpParamsAndKernelArgsAreCorrect) {
+    if (!useStatelessBuiltIns) {
+        GTEST_SKIP();
+    }
+
+    auto mode = defaultMode;
+    mode.wideMode = true;
+
+    MockBuffer srcBuffer;
+    MockBuffer dstBuffer;
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferToBuffer, mode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcPtr = &srcBuffer;
+    dc.dstPtr = &dstBuffer;
+    dc.size = {1, 1, 1};
+
+    MultiDispatchInfo mdi(dc);
+    EXPECT_TRUE(builder.buildDispatchInfos(mdi));
+    ASSERT_EQ(1u, mdi.size());
+    EXPECT_TRUE(compareBuiltinOpParams(mdi.peekBuiltinOpParams(), dc));
+
+    auto kernel = mdi.begin()->getKernel();
+    ASSERT_NE(nullptr, kernel);
+    EXPECT_EQ(NEO::KernelDescriptor::Stateless, kernel->getKernelInfo().kernelDescriptor.kernelAttributes.bufferAddressingMode);
+
+    EXPECT_EQ(sizeof(uint64_t), kernel->getKernelArgInfo(2).size);
+    EXPECT_EQ(sizeof(uint64_t), kernel->getKernelArgInfo(3).size);
+}
+
+HWTEST_F(BuiltInTests, givenAdjustedCopyBufferRect2dWhenWidenessEnabledAndStatelessRequiredThenBuiltinOpParamsAndKernelArgsAreCorrect) {
+    if (!useStatelessBuiltIns) {
+        GTEST_SKIP();
+    }
+
+    auto mode = defaultMode;
+    mode.wideMode = true;
+
+    MockBuffer srcBuffer;
+    MockBuffer dstBuffer;
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferRect, mode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcPtr = &srcBuffer;
+    dc.dstPtr = &dstBuffer;
+
+    dc.srcOffset = {1, 2, 0};
+    dc.dstOffset = {3, 4, 0};
+    dc.size = {5, 6, 1};
+
+    dc.srcRowPitch = 64;
+    dc.srcSlicePitch = 0;
+    dc.dstRowPitch = 128;
+    dc.dstSlicePitch = 0;
+
+    MultiDispatchInfo mdi(dc);
+    EXPECT_TRUE(builder.buildDispatchInfos(mdi));
+    ASSERT_EQ(1u, mdi.size());
+    EXPECT_TRUE(compareBuiltinOpParams(mdi.peekBuiltinOpParams(), dc));
+
+    auto kernel = mdi.begin()->getKernel();
+    ASSERT_NE(nullptr, kernel);
+    EXPECT_EQ(NEO::KernelDescriptor::Stateless, kernel->getKernelInfo().kernelDescriptor.kernelAttributes.bufferAddressingMode);
+
+    EXPECT_EQ(2 * sizeof(uint64_t), kernel->getKernelArgInfo(2).size);
+    EXPECT_EQ(2 * sizeof(uint64_t), kernel->getKernelArgInfo(3).size);
+    EXPECT_EQ(sizeof(uint64_t), kernel->getKernelArgInfo(4).size);
+    EXPECT_EQ(sizeof(uint64_t), kernel->getKernelArgInfo(5).size);
+}
+
+HWTEST_F(BuiltInTests, givenAdjustedFillBufferWhenWidenessEnabledAndStatelessRequiredThenBuiltinOpParamsAndKernelArgsAreCorrect) {
+    if (!useStatelessBuiltIns) {
+        GTEST_SKIP();
+    }
+
+    auto mode = defaultMode;
+    mode.wideMode = true;
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::fillBuffer, mode, *pClDevice);
+
+    uint64_t size = MemoryConstants::gigaByte;
+
+    MockBuffer srcBuffer;
+    srcBuffer.size = static_cast<size_t>(size);
+    MockBuffer dstBuffer;
+    dstBuffer.size = static_cast<size_t>(size);
+
+    BuiltIn::OpParams dc;
+    dc.srcMemObj = &srcBuffer;
+    dc.dstMemObj = &dstBuffer;
+    dc.dstOffset = {static_cast<size_t>(size), 0, 0};
+    dc.size = {static_cast<size_t>(size), 0, 0};
+
+    MultiDispatchInfo mdi(dc);
+    EXPECT_TRUE(builder.buildDispatchInfos(mdi));
+    ASSERT_EQ(1u, mdi.size());
+    EXPECT_TRUE(compareBuiltinOpParams(mdi.peekBuiltinOpParams(), dc));
+
+    auto kernel = mdi.begin()->getKernel();
+    ASSERT_NE(nullptr, kernel);
+    EXPECT_EQ(NEO::KernelDescriptor::Stateless, kernel->getKernelInfo().kernelDescriptor.kernelAttributes.bufferAddressingMode);
+
+    EXPECT_EQ(sizeof(uint64_t), kernel->getKernelArgInfo(1).size);
+}
+
+HWTEST_F(BuiltInTests, givenAdjustedCopyBufferToImage3dWhenWidenessEnabledAndStatelessRequiredThenBuiltinOpParamsAndKernelArgsAreCorrect) {
+    REQUIRE_IMAGES_OR_SKIP(defaultHwInfo);
+
+    if (!useStatelessBuiltIns) {
+        GTEST_SKIP();
+    }
+
+    auto mode = defaultMode;
+    mode.wideMode = true;
+
+    MockBuffer buffer;
+    std::unique_ptr<Image> image(Image2dHelperUlt<>::create(pContext));
+    ASSERT_NE(nullptr, image.get());
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyBufferToImage3d, mode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcPtr = &buffer;
+    dc.dstMemObj = image.get();
+    dc.size = {1, 1, 1};
+
+    MultiDispatchInfo mdi(dc);
+    EXPECT_TRUE(builder.buildDispatchInfos(mdi));
+    ASSERT_EQ(1u, mdi.size());
+    EXPECT_TRUE(compareBuiltinOpParams(mdi.peekBuiltinOpParams(), dc));
+
+    auto kernel = mdi.begin()->getKernel();
+    ASSERT_NE(nullptr, kernel);
+    EXPECT_EQ(NEO::KernelDescriptor::Stateless, kernel->getKernelInfo().kernelDescriptor.kernelAttributes.bufferAddressingMode);
+
+    EXPECT_EQ(sizeof(uint64_t), kernel->getKernelArgInfo(2).size);
+    EXPECT_EQ(2 * sizeof(uint64_t), kernel->getKernelArgInfo(4).size);
+}
+
+HWTEST_F(BuiltInTests, givenAdjustedCopyImage3dToBufferWhenWidenessEnabledAndStatelessRequiredThenBuiltinOpParamsAndKernelArgsAreCorrect) {
+    REQUIRE_IMAGES_OR_SKIP(defaultHwInfo);
+
+    if (!useStatelessBuiltIns) {
+        GTEST_SKIP();
+    }
+
+    auto mode = defaultMode;
+    mode.wideMode = true;
+
+    MockBuffer buffer;
+    std::unique_ptr<Image> image(Image2dHelperUlt<>::create(pContext));
+    ASSERT_NE(nullptr, image.get());
+
+    auto &builder = BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel::copyImage3dToBuffer, mode, *pClDevice);
+
+    BuiltIn::OpParams dc;
+    dc.srcMemObj = image.get();
+    dc.dstPtr = &buffer;
+    dc.size = {1, 1, 1};
+
+    MultiDispatchInfo mdi(dc);
+    EXPECT_TRUE(builder.buildDispatchInfos(mdi));
+    ASSERT_EQ(1u, mdi.size());
+    EXPECT_TRUE(compareBuiltinOpParams(mdi.peekBuiltinOpParams(), dc));
+
+    auto kernel = mdi.begin()->getKernel();
+    ASSERT_NE(nullptr, kernel);
+    EXPECT_EQ(NEO::KernelDescriptor::Stateless, kernel->getKernelInfo().kernelDescriptor.kernelAttributes.bufferAddressingMode);
+
+    EXPECT_EQ(sizeof(uint64_t), kernel->getKernelArgInfo(3).size);
+    EXPECT_EQ(2 * sizeof(uint64_t), kernel->getKernelArgInfo(4).size);
+}

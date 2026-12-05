@@ -1,0 +1,239 @@
+/*
+ * Copyright (C) 2021-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#include "shared/source/gmm_helper/resource_info.h"
+#include "shared/source/xe_hpc_core/hw_cmds_xe_hpc_core_base.h"
+#include "shared/source/xe_hpc_core/hw_info.h"
+
+using Family = NEO::XeHpcCoreFamily;
+
+#include "shared/source/command_stream/command_stream_receiver_hw_cmd_init_common.inl"
+#include "shared/source/command_stream/command_stream_receiver_hw_dg2_and_later.inl"
+#include "shared/source/command_stream/command_stream_receiver_hw_from_xe_hpc_to_xe3.inl"
+#include "shared/source/command_stream/command_stream_receiver_hw_heap_addressing.inl"
+#include "shared/source/command_stream/command_stream_receiver_hw_xehp_and_later.inl"
+#include "shared/source/gmm_helper/gmm.h"
+#include "shared/source/helpers/blit_commands_helper_from_gen12lp_to_xe3p.inl"
+#include "shared/source/helpers/blit_commands_helper_pvc_and_later.inl"
+#include "shared/source/helpers/blit_commands_helper_xehp_and_later.inl"
+#include "shared/source/helpers/blit_properties.h"
+#include "shared/source/helpers/populate_factory.h"
+#include "shared/source/helpers/state_base_address_xehp_and_later.inl"
+
+namespace NEO {
+static auto gfxCore = IGFX_XE_HPC_CORE;
+
+template <>
+bool ImplicitFlushSettings<Family>::defaultSettingForNewResource = false;
+template <>
+bool ImplicitFlushSettings<Family>::defaultSettingForGpuIdle = false;
+template class ImplicitFlushSettings<Family>;
+
+template <>
+void populateFactoryTable<CommandStreamReceiverHw<Family>>() {
+    extern CommandStreamReceiverCreateFunc commandStreamReceiverFactory[2 * NEO::maxCoreEnumValue];
+    commandStreamReceiverFactory[gfxCore] = DeviceCommandStreamReceiver<Family>::create;
+}
+
+template <>
+void BlitCommandsHelper<Family>::appendBlitCommandsBlockCopy(const BlitProperties &blitProperties, typename Family::XY_BLOCK_COPY_BLT &blitCmd, const RootDeviceEnvironment &rootDeviceEnvironment) {
+}
+
+template <>
+void BlitCommandsHelper<Family>::appendBlitCommandsMemCopy(const BlitProperties &blitProperties, typename Family::XY_COPY_BLT &blitCmd,
+                                                           const RootDeviceEnvironment &rootDeviceEnvironment) {
+    using MEM_COPY = typename Family::MEM_COPY;
+
+    auto dstAllocation = blitProperties.dstAllocation;
+    auto srcAllocation = blitProperties.srcAllocation;
+
+    if (blitCmd.getDestinationY2CoordinateBottom() > 1) {
+        blitCmd.setCopyType(MEM_COPY::COPY_TYPE::COPY_TYPE_MATRIX_COPY);
+    } else {
+        blitCmd.setCopyType(MEM_COPY::COPY_TYPE::COPY_TYPE_LINEAR_COPY);
+    }
+
+    auto gmmHelper = rootDeviceEnvironment.getGmmHelper();
+    auto mocs = gmmHelper->getL3EnabledMOCS();
+    // if transfer size bigger then L3 size, copy with L3 disabled
+    if (blitProperties.copySize.x * blitProperties.copySize.y * blitProperties.copySize.z * blitProperties.bytesPerPixel >= (rootDeviceEnvironment.getHardwareInfo()->gtSystemInfo.L3CacheSizeInKb * MemoryConstants::kiloByte / 2)) {
+        mocs = gmmHelper->getUncachedMOCS();
+    }
+
+    if (debugManager.flags.OverrideBlitterMocs.get() != -1) {
+        mocs = static_cast<uint32_t>(debugManager.flags.OverrideBlitterMocs.get());
+    }
+
+    blitCmd.setDestinationMOCS(mocs);
+    blitCmd.setSourceMOCS(mocs);
+
+    if (dstAllocation) {
+        if (dstAllocation->isCompressionEnabled()) {
+            auto compressionFormat = dstAllocation->getDefaultGmm()->gmmResourceInfo->getSurfaceStateCompressionFormat();
+            blitCmd.setDestinationCompressible(MEM_COPY::DESTINATION_COMPRESSIBLE::DESTINATION_COMPRESSIBLE_COMPRESSIBLE);
+            blitCmd.setCompressionFormat(compressionFormat);
+        }
+    }
+    if (srcAllocation) {
+        if (srcAllocation->isCompressionEnabled()) {
+            auto compressionFormat = srcAllocation->getDefaultGmm()->gmmResourceInfo->getSurfaceStateCompressionFormat();
+            blitCmd.setSourceCompressible(MEM_COPY::SOURCE_COMPRESSIBLE::SOURCE_COMPRESSIBLE_COMPRESSIBLE);
+            blitCmd.setCompressionFormat(compressionFormat);
+        }
+    }
+
+    blitCmd.setDestinationCompressionEnable(blitCmd.getDestinationCompressible() == MEM_COPY::DESTINATION_COMPRESSIBLE::DESTINATION_COMPRESSIBLE_COMPRESSIBLE &&
+                                            AuxTranslationDirection::auxToNonAux != blitProperties.auxTranslationDirection);
+
+    DEBUG_BREAK_IF((AuxTranslationDirection::none != blitProperties.auxTranslationDirection) &&
+                   (dstAllocation != srcAllocation || (dstAllocation && !dstAllocation->isCompressionEnabled())));
+}
+
+template <>
+void BlitCommandsHelper<Family>::appendBlitMemSetCompressionFormat(void *blitCmd, NEO::GraphicsAllocation *dstAlloc, uint32_t compressionFormat) {
+    using MEM_SET = typename Family::MEM_SET;
+
+    auto memSetCmd = reinterpret_cast<MEM_SET *>(blitCmd);
+
+    if (dstAlloc->isCompressionEnabled()) {
+        memSetCmd->setDestinationCompressible(MEM_SET::DESTINATION_COMPRESSIBLE::DESTINATION_COMPRESSIBLE_COMPRESSIBLE);
+        memSetCmd->setCompressionFormat(compressionFormat);
+    }
+
+    memSetCmd->setDestinationCompressionEnable(memSetCmd->getDestinationCompressible() == MEM_SET::DESTINATION_COMPRESSIBLE::DESTINATION_COMPRESSIBLE_COMPRESSIBLE);
+}
+
+template <>
+void BlitCommandsHelper<Family>::appendBlitCommandsForImages(const BlitProperties &blitProperties, typename Family::XY_BLOCK_COPY_BLT &blitCmd, uint32_t &srcSlicePitch, uint32_t &dstSlicePitch) {}
+
+template <>
+void BlitCommandsHelper<Family>::appendTilingType(ImageTilingMode srcTilingType, ImageTilingMode dstTilingType, typename Family::XY_BLOCK_COPY_BLT &blitCmd) {}
+
+template <>
+void BlitCommandsHelper<Family>::appendSliceOffsets(const BlitProperties &blitProperties, typename Family::XY_BLOCK_COPY_BLT &blitCmd, uint32_t sliceIndex, const RootDeviceEnvironment &rootDeviceEnvironment, uint32_t srcSlicePitch, uint32_t dstSlicePitch) {}
+
+template <>
+void BlitCommandsHelper<Family>::appendSurfaceType(const BlitProperties &blitProperties, typename Family::XY_BLOCK_COPY_BLT &blitCmd) {
+}
+
+template <>
+template <>
+void BlitCommandsHelper<Family>::appendColorDepth(const BlitProperties &blitProperties, typename Family::XY_BLOCK_COPY_BLT &blitCmd) {}
+
+template <>
+template <>
+void BlitCommandsHelper<Family>::appendColorDepth(const BlitProperties &blitProperties, typename Family::XY_COPY_BLT &blitCmd) {}
+
+template <>
+void BlitCommandsHelper<Family>::encodeWa(LinearStream &cmdStream, const BlitProperties &blitProperties, uint32_t &latestSentBcsWaValue) {
+    using MI_LOAD_REGISTER_IMM = typename Family::MI_LOAD_REGISTER_IMM;
+
+    if (debugManager.flags.EnableBcsSwControlWa.get() <= 0) {
+        return;
+    }
+
+    constexpr int32_t srcInSystemMemOnly = 1;
+    constexpr int32_t dstInSystemMemOnly = 2;
+    constexpr int32_t enableAlways = 4;
+    constexpr uint32_t waEnabledMMioValue = 0x40004;
+    constexpr uint32_t waDisabledMMioValue = 0x40000;
+
+    const bool applyForSrc = (debugManager.flags.EnableBcsSwControlWa.get() & srcInSystemMemOnly);
+    const bool applyForDst = (debugManager.flags.EnableBcsSwControlWa.get() & dstInSystemMemOnly);
+    const bool applyAlways = (debugManager.flags.EnableBcsSwControlWa.get() == enableAlways);
+
+    const bool enableWa = ((blitProperties.srcAllocation && !blitProperties.srcAllocation->isAllocatedInLocalMemoryPool()) && applyForSrc) ||
+                          ((blitProperties.dstAllocation && !blitProperties.dstAllocation->isAllocatedInLocalMemoryPool()) && applyForDst) ||
+                          applyAlways;
+
+    uint32_t newValue = enableWa ? waEnabledMMioValue : waDisabledMMioValue;
+
+    if (newValue == latestSentBcsWaValue) {
+        return;
+    }
+
+    latestSentBcsWaValue = newValue;
+
+    MI_LOAD_REGISTER_IMM cmd = Family::cmdInitLoadRegisterImm;
+    cmd.setRegisterOffset(0x22200);
+    cmd.setDataDword(newValue);
+    cmd.setMmioRemapEnable(true);
+
+    auto lri = cmdStream.getSpaceForCmd<MI_LOAD_REGISTER_IMM>();
+    *lri = cmd;
+}
+
+template <>
+size_t BlitCommandsHelper<Family>::getWaCmdsSize(const BlitPropertiesContainer &blitPropertiesContainer) {
+    using MI_LOAD_REGISTER_IMM = typename Family::MI_LOAD_REGISTER_IMM;
+
+    if (debugManager.flags.EnableBcsSwControlWa.get() <= 0) {
+        return 0;
+    }
+
+    return (blitPropertiesContainer.size() * sizeof(MI_LOAD_REGISTER_IMM));
+}
+
+template <>
+uint64_t BlitCommandsHelper<Family>::getMaxBlitHeightOverride(const RootDeviceEnvironment &rootDeviceEnvironment, bool isSystemMemoryPoolUsed) {
+    if (isSystemMemoryPoolUsed) {
+        return 512;
+    }
+    return 0;
+}
+
+template <>
+void BlitCommandsHelper<Family>::dispatchDummyBlit(void *&cmdBuffer, EncodeDummyBlitWaArgs &waArgs) {
+    using MEM_SET = typename Family::MEM_SET;
+
+    if (BlitCommandsHelper<Family>::isDummyBlitWaNeeded(waArgs)) {
+        auto blitCmd = Family::cmdInitMemSet;
+        auto &rootDeviceEnvironment = waArgs.rootDeviceEnvironment;
+
+        rootDeviceEnvironment->initDummyAllocation();
+        auto dummyAllocation = rootDeviceEnvironment->getDummyAllocation();
+        blitCmd.setDestinationStartAddress(dummyAllocation->getGpuAddress());
+
+        constexpr uint32_t memSetSize = 32 * MemoryConstants::kiloByte;
+        blitCmd.setFillWidth(memSetSize);
+        blitCmd.setDestinationPitch(memSetSize);
+
+        *reinterpret_cast<MEM_SET *>(cmdBuffer) = blitCmd;
+        cmdBuffer = ptrOffset(cmdBuffer, sizeof(MEM_SET));
+    }
+}
+
+template <>
+size_t BlitCommandsHelper<Family>::getDummyBlitSize(const EncodeDummyBlitWaArgs &waArgs) {
+    if (BlitCommandsHelper<Family>::isDummyBlitWaNeeded(waArgs)) {
+        return sizeof(typename Family::MEM_SET);
+    }
+    return 0u;
+}
+
+template class CommandStreamReceiverHw<Family>;
+template struct BlitCommandsHelper<Family>;
+template void BlitCommandsHelper<Family>::appendBlitCommandsForBuffer<typename Family::XY_COPY_BLT>(const BlitProperties &blitProperties, typename Family::XY_COPY_BLT &blitCmd, const RootDeviceEnvironment &rootDeviceEnvironment);
+
+template void BlitCommandsHelper<Family>::applyAdditionalBlitProperties<typename Family::XY_COPY_BLT>(const BlitProperties &blitProperties, typename Family::XY_COPY_BLT &blitCmd, const RootDeviceEnvironment &rootDeviceEnvironment, bool isLast, bool isFirst);
+
+const Family::COMPUTE_WALKER Family::cmdInitGpgpuWalker = Family::COMPUTE_WALKER::sInit();
+const Family::CFE_STATE Family::cmdInitCfeState = Family::CFE_STATE::sInit();
+const Family::INTERFACE_DESCRIPTOR_DATA Family::cmdInitInterfaceDescriptorData = Family::INTERFACE_DESCRIPTOR_DATA::sInit();
+const Family::_3DSTATE_BINDING_TABLE_POOL_ALLOC Family::cmdInitStateBindingTablePoolAlloc =
+    Family::_3DSTATE_BINDING_TABLE_POOL_ALLOC::sInit();
+const Family::POSTSYNC_DATA Family::cmdInitPostSyncData = Family::POSTSYNC_DATA::sInit();
+const Family::MI_SET_PREDICATE Family::cmdInitSetPredicate = Family::MI_SET_PREDICATE::sInit();
+const Family::STATE_BASE_ADDRESS Family::cmdInitStateBaseAddress = Family::STATE_BASE_ADDRESS::sInit();
+const Family::BINDING_TABLE_STATE Family::cmdInitBindingTableState = Family::BINDING_TABLE_STATE::sInit();
+const Family::MI_CONDITIONAL_BATCH_BUFFER_END cmdInitConditionalBatchBufferEnd = Family::MI_CONDITIONAL_BATCH_BUFFER_END::sInit();
+const Family::STATE_PREFETCH Family::cmdInitStatePrefetch = Family::STATE_PREFETCH::sInit();
+const Family::_3DSTATE_BTD Family::cmd3dStateBtd = Family::_3DSTATE_BTD::sInit();
+const Family::MI_MEM_FENCE Family::cmdInitMemFence = Family::MI_MEM_FENCE::sInit();
+const Family::MEM_SET Family::cmdInitMemSet = Family::MEM_SET::sInit();
+const Family::STATE_SYSTEM_MEM_FENCE_ADDRESS Family::cmdInitStateSystemMemFenceAddress = Family::STATE_SYSTEM_MEM_FENCE_ADDRESS::sInit();
+} // namespace NEO

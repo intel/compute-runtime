@@ -1,0 +1,795 @@
+/*
+ * Copyright (C) 2018-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#include "shared/source/command_stream/command_stream_receiver.h"
+#include "shared/source/execution_environment/execution_environment.h"
+#include "shared/source/helpers/string.h"
+#include "shared/source/kernel/implicit_args_helper.h"
+#include "shared/source/memory_manager/allocations_list.h"
+#include "shared/source/memory_manager/graphics_allocation.h"
+#include "shared/source/memory_manager/unified_memory_manager.h"
+#include "shared/source/os_interface/os_context.h"
+#include "shared/source/utilities/reference_tracked_object.h"
+#include "shared/test/common/compiler_interface/linker_mock.h"
+#include "shared/test/common/helpers/gtest_helpers.h"
+#include "shared/test/common/mocks/mock_bindless_heaps_helper.h"
+#include "shared/test/common/mocks/mock_compiler_product_helper.h"
+#include "shared/test/common/mocks/mock_device.h"
+#include "shared/test/common/mocks/mock_execution_environment.h"
+#include "shared/test/common/mocks/mock_memory_manager.h"
+#include "shared/test/common/mocks/mock_memory_operations_handler.h"
+#include "shared/test/common/mocks/mock_product_helper.h"
+#include "shared/test/common/mocks/mock_usm_memory_pool.h"
+#include "shared/test/common/test_macros/hw_test_family_macros.h"
+#include "shared/test/common/test_macros/test.h"
+
+#include "opencl/source/platform/platform.h"
+#include "opencl/source/program/program.h"
+#include "opencl/test/unit_test/fixtures/context_fixture.h"
+#include "opencl/test/unit_test/fixtures/platform_fixture.h"
+#include "opencl/test/unit_test/fixtures/program_fixture.h"
+#include "opencl/test/unit_test/mocks/mock_buffer.h"
+#include "opencl/test/unit_test/mocks/mock_cl_device.h"
+#include "opencl/test/unit_test/mocks/mock_context.h"
+#include "opencl/test/unit_test/mocks/mock_program.h"
+
+using namespace NEO;
+
+class ProgramDataTestBase : public testing::Test,
+                            public ContextFixture,
+                            public PlatformFixture,
+                            public ProgramFixture {
+
+    using ContextFixture::setUp;
+    using PlatformFixture::setUp;
+
+  public:
+    void SetUp() override {
+        PlatformFixture::setUp();
+        pClDevice = pPlatform->getClDevice(0);
+        rootDeviceIndex = pClDevice->getRootDeviceIndex();
+        cl_device_id device = pClDevice;
+
+        ContextFixture::setUp(1, &device);
+        ProgramFixture::setUp();
+
+        createProgramWithSource(pContext);
+    }
+
+    void TearDown() override {
+        knownSource.reset();
+        ProgramFixture::tearDown();
+        ContextFixture::tearDown();
+        PlatformFixture::tearDown();
+    }
+
+    ClDevice *pClDevice = nullptr;
+    uint32_t rootDeviceIndex;
+};
+
+using ProgramDataTest = ProgramDataTestBase;
+
+TEST_F(ProgramDataTest, givenSlmSizeExceedingLocalMemorySizeWhenProcessingProgramInfoThenRejectionReasonIsAppendedToBuildLog) {
+    const auto slmAvailable = static_cast<uint32_t>(pClDevice->getSharedDeviceInfo().localMemSize);
+    const auto slmNeeded = slmAvailable + 1024u;
+
+    ProgramInfo programInfo;
+    auto kernelInfo = std::make_unique<KernelInfo>();
+    kernelInfo->kernelDescriptor.kernelAttributes.slmInlineSize = slmNeeded;
+    programInfo.kernelInfos.push_back(kernelInfo.release());
+
+    EXPECT_EQ(CL_OUT_OF_RESOURCES, this->pProgram->processProgramInfo(programInfo, *pClDevice));
+
+    const std::string buildLog = this->pProgram->getBuildLog(rootDeviceIndex);
+    const std::string expectedPart = "Size of SLM (" + std::to_string(slmNeeded) + ") larger than available (" + std::to_string(slmAvailable) + ")";
+    EXPECT_NE(std::string::npos, buildLog.find(expectedPart));
+}
+
+class ProgramWithFailedRequiredLibResolution : public MockProgram {
+  public:
+    using MockProgram::MockProgram;
+
+    cl_int resolveRequiredLibs(ClDevice &, const ProgramInfo &) override {
+        return CL_BUILD_PROGRAM_FAILURE;
+    }
+};
+
+TEST_F(ProgramDataTest, givenRequiredLibResolutionFailureWhenProcessingProgramInfoThenReturnsFailure) {
+    ProgramWithFailedRequiredLibResolution program(pContext, false, toClDeviceVector(*pClDevice));
+    ProgramInfo programInfo;
+    programInfo.linkerInput = std::make_unique<WhiteBox<LinkerInput>>();
+
+    EXPECT_EQ(CL_BUILD_PROGRAM_FAILURE, program.processProgramInfo(programInfo, *pClDevice));
+}
+
+TEST_F(ProgramDataTest, whenGlobalConstantsAreExportedThenAllocateSurfacesAsSvm) {
+    if (this->pContext->getSVMAllocsManager() == nullptr) {
+        return;
+    }
+
+    char constantData[128] = {};
+    ProgramInfo programInfo;
+    programInfo.globalConstants.initData = constantData;
+    programInfo.globalConstants.size = sizeof(constantData);
+    std::unique_ptr<WhiteBox<NEO::LinkerInput>> mockLinkerInput = std::make_unique<WhiteBox<NEO::LinkerInput>>();
+    mockLinkerInput->traits.exportsGlobalConstants = true;
+    programInfo.linkerInput = std::move(mockLinkerInput);
+    this->pProgram->processProgramInfo(programInfo, *pClDevice);
+
+    auto surface = pProgram->getConstantSurface(pContext->getDevice(0)->getRootDeviceIndex());
+    ASSERT_NE(nullptr, surface);
+    ASSERT_NE(nullptr, surface->getGraphicsAllocation());
+    EXPECT_NE(nullptr, this->pContext->getSVMAllocsManager()->getSVMAlloc(reinterpret_cast<const void *>(surface->getGpuAddress())));
+}
+
+TEST_F(ProgramDataTest, GivenUsmPoolAnd2MBAlignmentEnabledWhenGlobalsExportedThenAllocateSurfacesFromUsmPoolAndFreeOnProgramDestroy) {
+    ASSERT_NE(nullptr, this->pContext->getSVMAllocsManager());
+    auto usmConstantSurfaceAllocPool = new MockUsmMemAllocPool;
+    auto usmGlobalSurfaceAllocPool = new MockUsmMemAllocPool;
+
+    pClDevice->getDevice().resetUsmConstantSurfaceAllocPool(usmConstantSurfaceAllocPool);
+    pClDevice->getDevice().resetUsmGlobalSurfaceAllocPool(usmGlobalSurfaceAllocPool);
+
+    auto mockProductHelper = new MockProductHelper;
+    pClDevice->getDevice().getRootDeviceEnvironmentRef().productHelper.reset(mockProductHelper);
+    mockProductHelper->is2MBLocalMemAlignmentEnabledResult = true;
+
+    char globalData[128] = {};
+    ProgramInfo programInfo;
+    programInfo.globalConstants.initData = globalData;
+    programInfo.globalConstants.size = sizeof(globalData);
+    programInfo.globalVariables.initData = globalData;
+    programInfo.globalVariables.size = sizeof(globalData);
+    std::unique_ptr<WhiteBox<NEO::LinkerInput>> mockLinkerInput = std::make_unique<WhiteBox<NEO::LinkerInput>>();
+    mockLinkerInput->traits.exportsGlobalConstants = true;
+    mockLinkerInput->traits.exportsGlobalVariables = true;
+    programInfo.linkerInput = std::move(mockLinkerInput);
+    this->pProgram->processProgramInfo(programInfo, *pClDevice);
+
+    auto constantSurface = pProgram->getConstantSurface(pContext->getDevice(0)->getRootDeviceIndex());
+    ASSERT_NE(nullptr, constantSurface);
+    ASSERT_NE(nullptr, constantSurface->getGraphicsAllocation());
+    EXPECT_TRUE(pClDevice->getDevice().getUsmConstantSurfaceAllocPool()->isInPoolRange(reinterpret_cast<void *>(constantSurface->getGpuAddress())));
+
+    auto globalSurface = pProgram->getGlobalSurface(pContext->getDevice(0)->getRootDeviceIndex());
+    ASSERT_NE(nullptr, globalSurface);
+    ASSERT_NE(nullptr, globalSurface->getGraphicsAllocation());
+    EXPECT_TRUE(pClDevice->getDevice().getUsmGlobalSurfaceAllocPool()->isInPoolRange(reinterpret_cast<void *>(globalSurface->getGpuAddress())));
+
+    EXPECT_EQ(0u, usmConstantSurfaceAllocPool->freeSVMAllocCalled);
+    EXPECT_EQ(0u, usmGlobalSurfaceAllocPool->freeSVMAllocCalled);
+
+    delete this->pProgram;
+    this->pProgram = nullptr;
+
+    EXPECT_EQ(1u, usmConstantSurfaceAllocPool->freeSVMAllocCalled);
+    EXPECT_EQ(1u, usmGlobalSurfaceAllocPool->freeSVMAllocCalled);
+}
+
+TEST_F(ProgramDataTest, GivenGenericPoolAnd2MBAlignmentEnabledWhenGlobalsNotExportedThenAllocateSurfacesFromGenericPoolAndFreeOnProgramDestroy) {
+    auto mockProductHelper = new MockProductHelper;
+    pClDevice->getDevice().getRootDeviceEnvironmentRef().productHelper.reset(mockProductHelper);
+    mockProductHelper->is2MBLocalMemAlignmentEnabledResult = true;
+
+    constexpr size_t constantDataSize = ConstantSurfacePoolTraits::maxAllocationSize;
+    constexpr size_t globalDataSize = GlobalSurfacePoolTraits::maxAllocationSize;
+
+    std::vector<char> constantData(constantDataSize, 7);
+    std::vector<char> globalData(globalDataSize, 9);
+
+    ProgramInfo programInfo;
+    programInfo.globalConstants.initData = constantData.data();
+    programInfo.globalConstants.size = constantDataSize;
+    programInfo.globalVariables.initData = globalData.data();
+    programInfo.globalVariables.size = globalDataSize;
+    std::unique_ptr<WhiteBox<NEO::LinkerInput>> mockLinkerInput = std::make_unique<WhiteBox<NEO::LinkerInput>>();
+    mockLinkerInput->traits.exportsGlobalConstants = false;
+    mockLinkerInput->traits.exportsGlobalVariables = false;
+    programInfo.linkerInput = std::move(mockLinkerInput);
+
+    this->pProgram->processProgramInfo(programInfo, *pClDevice);
+
+    auto constantSurface = pProgram->getConstantSurface(pContext->getDevice(0)->getRootDeviceIndex());
+    ASSERT_NE(nullptr, constantSurface);
+    ASSERT_NE(nullptr, constantSurface->getGraphicsAllocation());
+    EXPECT_TRUE(constantSurface->isFromPool());
+    EXPECT_TRUE(pClDevice->getDevice().getConstantSurfacePoolAllocator().isPoolBuffer(constantSurface->getGraphicsAllocation()));
+
+    auto globalSurface = pProgram->getGlobalSurface(pContext->getDevice(0)->getRootDeviceIndex());
+    ASSERT_NE(nullptr, globalSurface);
+    ASSERT_NE(nullptr, globalSurface->getGraphicsAllocation());
+    EXPECT_TRUE(globalSurface->isFromPool());
+    EXPECT_TRUE(pClDevice->getDevice().getGlobalSurfacePoolAllocator().isPoolBuffer(globalSurface->getGraphicsAllocation()));
+
+    // Store allocation details for verification
+    auto constantAllocation = constantSurface->getGraphicsAllocation();
+    auto globalAllocation = globalSurface->getGraphicsAllocation();
+
+    delete this->pProgram;
+    this->pProgram = nullptr;
+
+    // Allocate the same sizes again - should get the same chunks
+    auto newConstantAlloc = pClDevice->getDevice().getConstantSurfacePoolAllocator().allocate(constantDataSize);
+    ASSERT_NE(nullptr, newConstantAlloc);
+    EXPECT_TRUE(newConstantAlloc->isFromPool());
+    EXPECT_EQ(constantAllocation, newConstantAlloc->getGraphicsAllocation());
+
+    auto newGlobalAlloc = pClDevice->getDevice().getGlobalSurfacePoolAllocator().allocate(globalDataSize);
+    ASSERT_NE(nullptr, newGlobalAlloc);
+    EXPECT_TRUE(newGlobalAlloc->isFromPool());
+    EXPECT_EQ(globalAllocation, newGlobalAlloc->getGraphicsAllocation());
+
+    pClDevice->getDevice().getConstantSurfacePoolAllocator().free(newConstantAlloc);
+    pClDevice->getDevice().getGlobalSurfacePoolAllocator().free(newGlobalAlloc);
+}
+
+TEST_F(ProgramDataTest, whenGlobalConstantsAreNotExportedThenAllocateSurfacesAsNonSvm) {
+    if (this->pContext->getSVMAllocsManager() == nullptr) {
+        return;
+    }
+
+    char constantData[128] = {};
+    ProgramInfo programInfo;
+    programInfo.globalConstants.initData = constantData;
+    programInfo.globalConstants.size = sizeof(constantData);
+    std::unique_ptr<WhiteBox<NEO::LinkerInput>> mockLinkerInput = std::make_unique<WhiteBox<NEO::LinkerInput>>();
+    mockLinkerInput->traits.exportsGlobalConstants = false;
+    programInfo.linkerInput = std::move(mockLinkerInput);
+    this->pProgram->processProgramInfo(programInfo, *pClDevice);
+
+    auto surface = pProgram->getConstantSurface(pContext->getDevice(0)->getRootDeviceIndex());
+    ASSERT_NE(nullptr, surface);
+    ASSERT_NE(nullptr, surface->getGraphicsAllocation());
+    EXPECT_EQ(nullptr, this->pContext->getSVMAllocsManager()->getSVMAlloc(reinterpret_cast<const void *>(surface->getGpuAddress())));
+}
+
+TEST_F(ProgramDataTest, whenGlobalConstantsAreExportedButContextUnavailableThenAllocateSurfacesAsNonSvm) {
+    if (this->pContext->getSVMAllocsManager() == nullptr) {
+        return;
+    }
+
+    char constantData[128] = {};
+    ProgramInfo programInfo;
+    programInfo.globalConstants.initData = constantData;
+    programInfo.globalConstants.size = sizeof(constantData);
+    std::unique_ptr<WhiteBox<NEO::LinkerInput>> mockLinkerInput = std::make_unique<WhiteBox<NEO::LinkerInput>>();
+    mockLinkerInput->traits.exportsGlobalConstants = true;
+    programInfo.linkerInput = std::move(mockLinkerInput);
+
+    pProgram->context = nullptr;
+
+    this->pProgram->processProgramInfo(programInfo, *pClDevice);
+
+    pProgram->context = pContext;
+
+    auto surface = pProgram->getConstantSurface(pContext->getDevice(0)->getRootDeviceIndex());
+    ASSERT_NE(nullptr, surface);
+    ASSERT_NE(nullptr, surface->getGraphicsAllocation());
+    EXPECT_EQ(nullptr, this->pContext->getSVMAllocsManager()->getSVMAlloc(reinterpret_cast<const void *>(surface->getGpuAddress())));
+}
+
+TEST_F(ProgramDataTest, whenGlobalVariablesAreExportedThenAllocateSurfacesAsSvm) {
+    if (this->pContext->getSVMAllocsManager() == nullptr) {
+        return;
+    }
+    char globalData[128] = {};
+    ProgramInfo programInfo;
+    programInfo.globalVariables.initData = globalData;
+    programInfo.globalVariables.size = sizeof(globalData);
+    std::unique_ptr<WhiteBox<NEO::LinkerInput>> mockLinkerInput = std::make_unique<WhiteBox<NEO::LinkerInput>>();
+    mockLinkerInput->traits.exportsGlobalVariables = true;
+    programInfo.linkerInput = std::move(mockLinkerInput);
+    this->pProgram->processProgramInfo(programInfo, *pClDevice);
+
+    auto surface = pProgram->getGlobalSurface(pContext->getDevice(0)->getRootDeviceIndex());
+    ASSERT_NE(nullptr, surface);
+    ASSERT_NE(nullptr, surface->getGraphicsAllocation());
+    EXPECT_NE(nullptr, this->pContext->getSVMAllocsManager()->getSVMAlloc(reinterpret_cast<const void *>(surface->getGpuAddress())));
+}
+
+TEST_F(ProgramDataTest, whenGlobalVariablesAreExportedButContextUnavailableThenAllocateSurfacesAsNonSvm) {
+    if (this->pContext->getSVMAllocsManager() == nullptr) {
+        return;
+    }
+
+    char globalData[128] = {};
+    ProgramInfo programInfo;
+    programInfo.globalVariables.initData = globalData;
+    programInfo.globalVariables.size = sizeof(globalData);
+    std::unique_ptr<WhiteBox<NEO::LinkerInput>> mockLinkerInput = std::make_unique<WhiteBox<NEO::LinkerInput>>();
+    mockLinkerInput->traits.exportsGlobalVariables = true;
+    programInfo.linkerInput = std::move(mockLinkerInput);
+
+    pProgram->context = nullptr;
+
+    this->pProgram->processProgramInfo(programInfo, *pClDevice);
+
+    pProgram->context = pContext;
+
+    auto surface = pProgram->getGlobalSurface(pContext->getDevice(0)->getRootDeviceIndex());
+    ASSERT_NE(nullptr, surface);
+    ASSERT_NE(nullptr, surface->getGraphicsAllocation());
+    EXPECT_EQ(nullptr, this->pContext->getSVMAllocsManager()->getSVMAlloc(reinterpret_cast<const void *>(surface->getGpuAddress())));
+}
+
+TEST_F(ProgramDataTest, whenGlobalVariablesAreNotExportedThenAllocateSurfacesAsNonSvm) {
+    if (this->pContext->getSVMAllocsManager() == nullptr) {
+        return;
+    }
+
+    char globalData[128] = {};
+    ProgramInfo programInfo;
+    programInfo.globalVariables.initData = globalData;
+    programInfo.globalVariables.size = sizeof(globalData);
+    std::unique_ptr<WhiteBox<NEO::LinkerInput>> mockLinkerInput = std::make_unique<WhiteBox<NEO::LinkerInput>>();
+    mockLinkerInput->traits.exportsGlobalVariables = false;
+    programInfo.linkerInput = std::move(mockLinkerInput);
+    this->pProgram->processProgramInfo(programInfo, *pClDevice);
+
+    auto surface = pProgram->getGlobalSurface(pContext->getDevice(0)->getRootDeviceIndex());
+    ASSERT_NE(nullptr, surface);
+    ASSERT_NE(nullptr, surface->getGraphicsAllocation());
+    EXPECT_EQ(nullptr, this->pContext->getSVMAllocsManager()->getSVMAlloc(reinterpret_cast<const void *>(surface->getGpuAddress())));
+}
+
+using ProgramDataBindlessTest = ProgramDataTest;
+
+TEST_F(ProgramDataBindlessTest, givenBindlessKernelAndConstantsAndVariablesMemorySurfaceWhenProcessProgramInfoThenConstantsAndVariablesSurfaceBindlessSlotIsAllocated) {
+    auto &neoDevice = pClDevice->getDevice();
+    neoDevice.getExecutionEnvironment()->rootDeviceEnvironments[neoDevice.getRootDeviceIndex()]->memoryOperationsInterface =
+        std::make_unique<NEO::MockMemoryOperations>();
+
+    auto bindlessHeapHelper = new MockBindlesHeapsHelper(&neoDevice, false);
+    neoDevice.getExecutionEnvironment()->rootDeviceEnvironments[neoDevice.getRootDeviceIndex()]->bindlessHeapsHelper.reset(bindlessHeapHelper);
+
+    ProgramInfo programInfo;
+
+    char globalConstantsData[128] = {};
+    programInfo.globalConstants.initData = globalConstantsData;
+    programInfo.globalConstants.size = sizeof(globalConstantsData);
+
+    char globalVariablesData[128] = {};
+    programInfo.globalVariables.initData = globalVariablesData;
+    programInfo.globalVariables.size = sizeof(globalVariablesData);
+
+    auto kernelInfo1 = std::make_unique<KernelInfo>();
+    kernelInfo1->kernelDescriptor.kernelAttributes.bufferAddressingMode = KernelDescriptor::Bindful;
+    auto kernelInfo2 = std::make_unique<KernelInfo>();
+    kernelInfo1->kernelDescriptor.kernelAttributes.bufferAddressingMode = KernelDescriptor::BindlessAndStateless;
+
+    programInfo.kernelInfos.push_back(kernelInfo1.release());
+    programInfo.kernelInfos.push_back(kernelInfo2.release());
+
+    std::unique_ptr<WhiteBox<NEO::LinkerInput>> mockLinkerInput = std::make_unique<WhiteBox<NEO::LinkerInput>>();
+    programInfo.linkerInput = std::move(mockLinkerInput);
+    this->pProgram->processProgramInfo(programInfo, *pClDevice);
+
+    auto constantSurface = pProgram->getConstantSurface(pContext->getDevice(0)->getRootDeviceIndex());
+    ASSERT_NE(nullptr, constantSurface);
+    ASSERT_NE(nullptr, constantSurface->getGraphicsAllocation());
+
+    auto globalSurface = pProgram->getGlobalSurface(pContext->getDevice(0)->getRootDeviceIndex());
+    ASSERT_NE(nullptr, globalSurface);
+    ASSERT_NE(nullptr, globalSurface->getGraphicsAllocation());
+
+    auto globalConstantsAlloc = pProgram->getConstantSurfaceGA(pContext->getDevice(0)->getRootDeviceIndex());
+    auto &ssInHeap1 = globalConstantsAlloc->getBindlessInfo();
+
+    EXPECT_NE(nullptr, ssInHeap1.heapAllocation);
+
+    auto globalVariablesAlloc = pProgram->getGlobalSurfaceGA(pContext->getDevice(0)->getRootDeviceIndex());
+    auto &ssInHeap2 = globalVariablesAlloc->getBindlessInfo();
+
+    EXPECT_NE(nullptr, ssInHeap2.heapAllocation);
+}
+
+TEST_F(ProgramDataBindlessTest, givenBindlessKernelAndGlobalConstantsMemorySurfaceWhenProcessProgramInfoAndSSAllocationFailsThenGlobalConstantsSurfaceBindlessSlotIsNotAllocatedAndReturnOutOfHostMemory) {
+    auto &neoDevice = pClDevice->getDevice();
+    neoDevice.getExecutionEnvironment()->rootDeviceEnvironments[neoDevice.getRootDeviceIndex()]->memoryOperationsInterface =
+        std::make_unique<NEO::MockMemoryOperations>();
+
+    auto bindlessHeapHelper = new MockBindlesHeapsHelper(&neoDevice, false);
+    bindlessHeapHelper->failAllocateSS = true;
+    neoDevice.getExecutionEnvironment()->rootDeviceEnvironments[neoDevice.getRootDeviceIndex()]->bindlessHeapsHelper.reset(bindlessHeapHelper);
+
+    ProgramInfo programInfo;
+
+    char globalConstantsData[128] = {};
+    programInfo.globalConstants.initData = globalConstantsData;
+    programInfo.globalConstants.size = sizeof(globalConstantsData);
+
+    auto kernelInfo = std::make_unique<KernelInfo>();
+    kernelInfo->kernelDescriptor.kernelAttributes.bufferAddressingMode = KernelDescriptor::BindlessAndStateless;
+
+    programInfo.kernelInfos.push_back(kernelInfo.release());
+
+    std::unique_ptr<WhiteBox<NEO::LinkerInput>> mockLinkerInput = std::make_unique<WhiteBox<NEO::LinkerInput>>();
+    programInfo.linkerInput = std::move(mockLinkerInput);
+    auto ret = this->pProgram->processProgramInfo(programInfo, *pClDevice);
+    EXPECT_EQ(ret, CL_OUT_OF_HOST_MEMORY);
+
+    auto globalConstantsAlloc = pProgram->getConstantSurfaceGA(pContext->getDevice(0)->getRootDeviceIndex());
+    ASSERT_NE(nullptr, globalConstantsAlloc);
+
+    auto &ssInHeap = globalConstantsAlloc->getBindlessInfo();
+    EXPECT_EQ(nullptr, ssInHeap.heapAllocation);
+}
+
+TEST_F(ProgramDataBindlessTest, givenBindlessKernelAndGlobalVariablesMemorySurfaceWhenProcessProgramInfoAndSSAllocationFailsThenGlobalVariablesSurfaceBindlessSlotIsNotAllocatedAndReturnOutOfHostMemory) {
+    auto &neoDevice = pClDevice->getDevice();
+    neoDevice.getExecutionEnvironment()->rootDeviceEnvironments[neoDevice.getRootDeviceIndex()]->memoryOperationsInterface =
+        std::make_unique<NEO::MockMemoryOperations>();
+
+    auto bindlessHeapHelper = new MockBindlesHeapsHelper(&neoDevice, false);
+    bindlessHeapHelper->failAllocateSS = true;
+    neoDevice.getExecutionEnvironment()->rootDeviceEnvironments[neoDevice.getRootDeviceIndex()]->bindlessHeapsHelper.reset(bindlessHeapHelper);
+
+    ProgramInfo programInfo;
+
+    char globalVariablesData[128] = {};
+    programInfo.globalVariables.initData = globalVariablesData;
+    programInfo.globalVariables.size = sizeof(globalVariablesData);
+
+    auto kernelInfo = std::make_unique<KernelInfo>();
+    kernelInfo->kernelDescriptor.kernelAttributes.bufferAddressingMode = KernelDescriptor::BindlessAndStateless;
+
+    programInfo.kernelInfos.push_back(kernelInfo.release());
+
+    std::unique_ptr<WhiteBox<NEO::LinkerInput>> mockLinkerInput = std::make_unique<WhiteBox<NEO::LinkerInput>>();
+    programInfo.linkerInput = std::move(mockLinkerInput);
+    auto ret = this->pProgram->processProgramInfo(programInfo, *pClDevice);
+    EXPECT_EQ(ret, CL_OUT_OF_HOST_MEMORY);
+
+    auto globalVariablesAlloc = pProgram->getGlobalSurfaceGA(pContext->getDevice(0)->getRootDeviceIndex());
+    ASSERT_NE(nullptr, globalVariablesAlloc);
+
+    auto &ssInHeap = globalVariablesAlloc->getBindlessInfo();
+    EXPECT_EQ(nullptr, ssInHeap.heapAllocation);
+}
+
+TEST_F(ProgramDataTest, GivenProgramWith32bitPointerOptWhenProgramScopeConstantBufferIsReadThenConstantPointerOffsetIsPatchedWith32bitPointer) {
+    MockProgram *prog = pProgram;
+
+    // simulate case when constant surface was not allocated
+    EXPECT_EQ(nullptr, prog->getConstantSurfaceGA(pContext->getDevice(0)->getRootDeviceIndex()));
+    ProgramInfo programInfo;
+
+    NEO::LinkerInput::RelocationInfo relocInfo;
+    relocInfo.relocationSegment = NEO::SegmentType::globalConstants;
+    relocInfo.offset = 0U;
+    relocInfo.type = NEO::LinkerInput::RelocationInfo::Type::address;
+    relocInfo.symbolName = "GlobalConstantPointer";
+
+    NEO::SymbolInfo symbol = {};
+    symbol.offset = 0U;
+    symbol.size = 8U;
+    symbol.segment = NEO::SegmentType::globalConstants;
+
+    auto linkerInput = std::make_unique<WhiteBox<NEO::LinkerInput>>();
+    linkerInput->symbols.emplace("GlobalConstantPointer", symbol);
+    linkerInput->addDataRelocationInfo(relocInfo);
+    linkerInput->setPointerSize(LinkerInput::Traits::PointerSize::Ptr32bit);
+    programInfo.linkerInput = std::move(linkerInput);
+
+    MockBuffer constantSurface;
+    ASSERT_LT(8U, constantSurface.getSize());
+    prog->setConstantSurface(&constantSurface.mockGfxAllocation);
+    constantSurface.mockGfxAllocation.set32BitAllocation(true);
+    uint32_t *constantSurfaceStorage = reinterpret_cast<uint32_t *>(constantSurface.getCpuAddress());
+    uint32_t sentinel = 0x17192329U;
+    constantSurfaceStorage[0] = 0U;
+    constantSurfaceStorage[1] = sentinel;
+
+    programInfo.globalConstants.initData = constantSurface.mockGfxAllocation.getUnderlyingBuffer();
+    programInfo.globalConstants.size = constantSurface.mockGfxAllocation.getUnderlyingBufferSize();
+
+    pProgram->setLinkerInput(pClDevice->getRootDeviceIndex(), std::move(programInfo.linkerInput));
+    pProgram->linkBinary(&pClDevice->getDevice(), programInfo.globalConstants.initData, programInfo.globalConstants.size, programInfo.globalVariables.initData, programInfo.globalVariables.size, {}, prog->externalFunctions);
+    uint32_t expectedAddr = static_cast<uint32_t>(constantSurface.getGraphicsAllocation(pClDevice->getRootDeviceIndex())->getGpuAddressToPatch());
+    EXPECT_EQ(expectedAddr, constantSurfaceStorage[0]);
+    EXPECT_EQ(sentinel, constantSurfaceStorage[1]);
+    constantSurface.mockGfxAllocation.set32BitAllocation(false);
+    prog->setConstantSurface(nullptr);
+}
+
+TEST_F(ProgramDataTest, GivenProgramWith32bitPointerOptWhenProgramScopeGlobalPointerIsReadThenGlobalPointerOffsetIsPatchedWith32bitPointer) {
+    MockProgram *prog = pProgram;
+
+    // simulate case when constant surface was not allocated
+    EXPECT_EQ(nullptr, prog->getConstantSurface(pContext->getDevice(0)->getRootDeviceIndex()));
+
+    ProgramInfo programInfo;
+    NEO::LinkerInput::RelocationInfo relocInfo;
+    relocInfo.offset = 0U;
+    relocInfo.type = NEO::LinkerInput::RelocationInfo::Type::address;
+    relocInfo.relocationSegment = NEO::SegmentType::globalVariables;
+    relocInfo.symbolName = "GlobalVariablePointer";
+
+    NEO::SymbolInfo symbol = {};
+    symbol.offset = 0U;
+    symbol.size = 8U;
+    symbol.segment = NEO::SegmentType::globalVariables;
+
+    auto linkerInput = std::make_unique<WhiteBox<NEO::LinkerInput>>();
+    linkerInput->symbols.emplace("GlobalVariablePointer", symbol);
+    linkerInput->addDataRelocationInfo(relocInfo);
+    linkerInput->setPointerSize(LinkerInput::Traits::PointerSize::Ptr32bit);
+    programInfo.linkerInput = std::move(linkerInput);
+
+    MockBuffer globalSurface;
+    ASSERT_LT(8U, globalSurface.getSize());
+    prog->setGlobalSurface(&globalSurface.mockGfxAllocation);
+    globalSurface.mockGfxAllocation.set32BitAllocation(true);
+    uint32_t *globalSurfaceStorage = reinterpret_cast<uint32_t *>(globalSurface.getCpuAddress());
+    uint32_t sentinel = 0x17192329U;
+    globalSurfaceStorage[0] = 0U;
+    globalSurfaceStorage[1] = sentinel;
+
+    programInfo.globalVariables.initData = globalSurface.mockGfxAllocation.getUnderlyingBuffer();
+    programInfo.globalVariables.size = globalSurface.mockGfxAllocation.getUnderlyingBufferSize();
+
+    pProgram->setLinkerInput(pClDevice->getRootDeviceIndex(), std::move(programInfo.linkerInput));
+    pProgram->linkBinary(&pClDevice->getDevice(), programInfo.globalConstants.initData, programInfo.globalConstants.size, programInfo.globalVariables.initData, programInfo.globalVariables.size, {}, prog->externalFunctions);
+    uint32_t expectedAddr = static_cast<uint32_t>(globalSurface.getGraphicsAllocation(pClDevice->getRootDeviceIndex())->getGpuAddressToPatch());
+    EXPECT_EQ(expectedAddr, globalSurfaceStorage[0]);
+    EXPECT_EQ(sentinel, globalSurfaceStorage[1]);
+    globalSurface.mockGfxAllocation.set32BitAllocation(false);
+    prog->setGlobalSurface(nullptr);
+}
+
+TEST(ProgramLinkBinaryTest, whenLinkerInputEmptyThenLinkSuccessful) {
+    auto linkerInput = std::make_unique<WhiteBox<LinkerInput>>();
+    auto device = std::make_unique<MockClDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(defaultHwInfo.get()));
+    MockProgram program{nullptr, false, toClDeviceVector(*device)};
+    program.setLinkerInput(device->getRootDeviceIndex(), std::move(linkerInput));
+    auto ret = program.linkBinary(&device->getDevice(), nullptr, 0, nullptr, 0, {}, program.externalFunctions);
+    EXPECT_EQ(CL_SUCCESS, ret);
+}
+
+TEST(ProgramLinkBinaryTest, givenNoLinkerInputWhenLinkBinaryThenReturnsSuccess) {
+    auto device = std::make_unique<MockClDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(defaultHwInfo.get()));
+    MockProgram program{nullptr, false, toClDeviceVector(*device)};
+    auto ret = program.linkBinary(&device->getDevice(), nullptr, 0, nullptr, 0, {}, program.externalFunctions);
+    EXPECT_EQ(CL_SUCCESS, ret);
+}
+
+TEST(ProgramLinkBinaryTest, whenLinkerUnresolvedExternalThenLinkFailedAndBuildLogAvailable) {
+    auto linkerInput = std::make_unique<WhiteBox<LinkerInput>>();
+    NEO::LinkerInput::RelocationInfo relocation = {};
+    relocation.symbolName = "A";
+    relocation.offset = 0;
+    linkerInput->textRelocations.push_back(NEO::LinkerInput::Relocations{relocation});
+    linkerInput->traits.requiresPatchingOfInstructionSegments = true;
+    auto device = std::make_unique<MockClDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(defaultHwInfo.get()));
+    auto rootDeviceIndex = device->getRootDeviceIndex();
+    MockProgram program{nullptr, false, toClDeviceVector(*device)};
+    KernelInfo kernelInfo = {};
+    kernelInfo.kernelDescriptor.kernelMetadata.kernelName = "onlyKernel";
+    std::vector<char> kernelHeap;
+    kernelHeap.resize(32, 7);
+    kernelInfo.heapInfo.pKernelHeap = kernelHeap.data();
+    kernelInfo.heapInfo.kernelHeapSize = static_cast<uint32_t>(kernelHeap.size());
+    kernelInfo.createKernelAllocation(device->getDevice(), false);
+    program.getKernelInfoArray(rootDeviceIndex).push_back(&kernelInfo);
+    program.setLinkerInput(rootDeviceIndex, std::move(linkerInput));
+
+    std::string buildLog = program.getBuildLog(device->getRootDeviceIndex());
+    EXPECT_TRUE(buildLog.empty());
+    auto ret = program.linkBinary(&device->getDevice(), nullptr, 0, nullptr, 0, {}, program.externalFunctions);
+    EXPECT_NE(CL_SUCCESS, ret);
+    program.getKernelInfoArray(rootDeviceIndex).clear();
+    buildLog = program.getBuildLog(rootDeviceIndex);
+    EXPECT_FALSE(buildLog.empty());
+    Linker::UnresolvedExternals expectedUnresolvedExternals;
+    expectedUnresolvedExternals.push_back(Linker::UnresolvedExternal{relocation, 0, false});
+    auto expectedError = constructLinkerErrorMessage(expectedUnresolvedExternals, std::vector<std::string>{"kernel : " + kernelInfo.kernelDescriptor.kernelMetadata.kernelName});
+    EXPECT_TRUE(hasSubstr(buildLog, expectedError));
+    device->getMemoryManager()->freeGraphicsMemory(kernelInfo.getIsaGraphicsAllocation());
+}
+
+HWTEST_F(ProgramDataTest, whenLinkerInputValidThenIsaIsProperlyPatched) {
+
+    for (bool heaplessModeEnabled : {false, true}) {
+
+        auto device = std::make_unique<MockClDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(defaultHwInfo.get()));
+        auto backup = std::unique_ptr<CompilerProductHelper>(new MockCompilerProductHelperHeapless(heaplessModeEnabled));
+        device->device.getRootDeviceEnvironmentRef().compilerProductHelper.swap(backup);
+
+        auto linkerInput = std::make_unique<WhiteBox<LinkerInput>>();
+        linkerInput->symbols["A"] = NEO::SymbolInfo{4U, 4U, NEO::SegmentType::globalVariables, std::numeric_limits<uint32_t>::max(), true};
+        linkerInput->symbols["B"] = NEO::SymbolInfo{8U, 4U, NEO::SegmentType::globalConstants, std::numeric_limits<uint32_t>::max(), true};
+        linkerInput->symbols["C"] = NEO::SymbolInfo{16U, 4U, NEO::SegmentType::instructions, std::numeric_limits<uint32_t>::max(), true};
+
+        auto relocationType = NEO::LinkerInput::RelocationInfo::Type::address;
+        linkerInput->textRelocations.push_back({NEO::LinkerInput::RelocationInfo{"A", 8U, relocationType},
+                                                NEO::LinkerInput::RelocationInfo{"B", 16U, relocationType},
+                                                NEO::LinkerInput::RelocationInfo{"C", 24U, relocationType}});
+        linkerInput->traits.requiresPatchingOfInstructionSegments = true;
+        linkerInput->exportedFunctionsSegmentId = 0;
+
+        MockProgram program{nullptr, false, toClDeviceVector(*device)};
+        auto &buildInfo = program.buildInfos[device->getRootDeviceIndex()];
+        KernelInfo kernelInfo = {};
+        kernelInfo.kernelDescriptor.kernelMetadata.kernelName = "onlyKernel";
+        std::vector<char> kernelHeap;
+        kernelHeap.resize(32, 7);
+        kernelInfo.heapInfo.pKernelHeap = kernelHeap.data();
+        kernelInfo.heapInfo.kernelHeapSize = static_cast<uint32_t>(kernelHeap.size());
+        MockGraphicsAllocation kernelIsa(kernelHeap.data(), kernelHeap.size());
+        kernelInfo.kernelAllocation = &kernelIsa;
+        program.getKernelInfoArray(rootDeviceIndex).push_back(&kernelInfo);
+        program.setLinkerInput(device->getRootDeviceIndex(), std::move(linkerInput));
+
+        buildInfo.exportedFunctionsSurface = kernelInfo.kernelAllocation;
+        std::vector<char> globalVariablesBuffer;
+        globalVariablesBuffer.resize(32, 7);
+        std::vector<char> globalConstantsBuffer;
+        globalConstantsBuffer.resize(32, 7);
+        std::vector<char> globalVariablesInitData{32, 0};
+        std::vector<char> globalConstantsInitData{32, 0};
+
+        auto globalSurfaceMockGA = new MockGraphicsAllocation(globalVariablesBuffer.data(), globalVariablesBuffer.size());
+        auto constantSurfaceMockGA = new MockGraphicsAllocation(globalConstantsBuffer.data(), globalConstantsBuffer.size());
+
+        auto globalSurface = std::make_unique<SharedPoolAllocation>(globalSurfaceMockGA);
+        auto constantSurface = std::make_unique<SharedPoolAllocation>(constantSurfaceMockGA);
+
+        buildInfo.globalSurface = std::move(globalSurface);
+        buildInfo.constantSurface = std::move(constantSurface);
+
+        auto ret = program.linkBinary(&pClDevice->getDevice(), globalConstantsInitData.data(), globalConstantsInitData.size(), globalVariablesInitData.data(), globalVariablesInitData.size(), {}, program.externalFunctions);
+        EXPECT_EQ(CL_SUCCESS, ret);
+
+        linkerInput.reset(static_cast<WhiteBox<LinkerInput> *>(buildInfo.linkerInput.release()));
+
+        for (size_t i = 0; i < linkerInput->textRelocations.size(); ++i) {
+            auto expectedPatch = buildInfo.globalSurface->getGraphicsAllocation()->getGpuAddress() + linkerInput->symbols[linkerInput->textRelocations[0][0].symbolName].offset;
+            auto relocationAddress = kernelHeap.data() + linkerInput->textRelocations[0][0].offset;
+
+            EXPECT_EQ(static_cast<uintptr_t>(expectedPatch), *reinterpret_cast<uintptr_t *>(relocationAddress)) << i;
+        }
+
+        program.getKernelInfoArray(rootDeviceIndex).clear();
+        delete buildInfo.globalSurface->getGraphicsAllocation();
+        buildInfo.globalSurface.reset();
+
+        delete buildInfo.constantSurface->getGraphicsAllocation();
+        buildInfo.constantSurface.reset();
+
+        device->device.getRootDeviceEnvironmentRef().compilerProductHelper.swap(backup);
+    }
+}
+
+TEST_F(ProgramDataTest, whenRelocationsAreNotNeededThenIsaIsPreserved) {
+    auto linkerInput = std::make_unique<WhiteBox<LinkerInput>>();
+    linkerInput->symbols["A"] = NEO::SymbolInfo{4U, 4U, NEO::SegmentType::globalVariables};
+    linkerInput->symbols["B"] = NEO::SymbolInfo{8U, 4U, NEO::SegmentType::globalConstants};
+
+    auto device = std::make_unique<MockClDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(defaultHwInfo.get()));
+    MockProgram program{nullptr, false, toClDeviceVector(*device)};
+    auto &buildInfo = program.buildInfos[device->getRootDeviceIndex()];
+    KernelInfo kernelInfo = {};
+    kernelInfo.kernelDescriptor.kernelMetadata.kernelName = "onlyKernel";
+    std::vector<char> kernelHeapData;
+    kernelHeapData.resize(32, 7);
+    std::vector<char> kernelHeap(kernelHeapData.begin(), kernelHeapData.end());
+    kernelInfo.heapInfo.pKernelHeap = kernelHeap.data();
+    kernelInfo.heapInfo.kernelHeapSize = static_cast<uint32_t>(kernelHeap.size());
+    MockGraphicsAllocation kernelIsa(kernelHeap.data(), kernelHeap.size());
+    kernelInfo.kernelAllocation = &kernelIsa;
+    program.getKernelInfoArray(rootDeviceIndex).push_back(&kernelInfo);
+    program.setLinkerInput(rootDeviceIndex, std::move(linkerInput));
+
+    std::vector<char> globalVariablesBuffer;
+    globalVariablesBuffer.resize(32, 7);
+    std::vector<char> globalConstantsBuffer;
+    globalConstantsBuffer.resize(32, 7);
+    std::vector<char> globalVariablesInitData{32, 0};
+    std::vector<char> globalConstantsInitData{32, 0};
+    buildInfo.globalSurface = std::make_unique<SharedPoolAllocation>(new MockGraphicsAllocation(globalVariablesBuffer.data(), globalVariablesBuffer.size()));
+    buildInfo.constantSurface = std::make_unique<SharedPoolAllocation>(new MockGraphicsAllocation(globalConstantsBuffer.data(), globalConstantsBuffer.size()));
+
+    auto ret = program.linkBinary(&pClDevice->getDevice(), globalConstantsInitData.data(), globalConstantsInitData.size(), globalVariablesInitData.data(), globalVariablesInitData.size(), {}, program.externalFunctions);
+    EXPECT_EQ(CL_SUCCESS, ret);
+    EXPECT_EQ(kernelHeapData, kernelHeap);
+
+    program.getKernelInfoArray(rootDeviceIndex).clear();
+    delete buildInfo.globalSurface->getGraphicsAllocation();
+    buildInfo.globalSurface.reset();
+    delete buildInfo.constantSurface->getGraphicsAllocation();
+    buildInfo.constantSurface.reset();
+}
+
+TEST(ProgramStringSectionTest, WhenConstStringBufferIsPresentThenUseItForLinking) {
+    auto device = std::make_unique<MockClDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(defaultHwInfo.get()));
+    auto rootDeviceIndex = device->getRootDeviceIndex();
+
+    MockProgram program{nullptr, false, toClDeviceVector(*device)};
+
+    uint8_t kernelHeapData[64] = {};
+    MockGraphicsAllocation kernelIsa(kernelHeapData, 64);
+
+    KernelInfo kernelInfo = {};
+    kernelInfo.kernelDescriptor.kernelMetadata.kernelName = "onlyKernel";
+    kernelInfo.heapInfo.pKernelHeap = kernelHeapData;
+    kernelInfo.heapInfo.kernelHeapSize = 64;
+    kernelInfo.kernelAllocation = &kernelIsa;
+
+    program.getKernelInfoArray(rootDeviceIndex).push_back(&kernelInfo);
+
+    auto linkerInput = std::make_unique<WhiteBox<LinkerInput>>();
+    linkerInput->textRelocations.push_back({{".str", 0x8, LinkerInput::RelocationInfo::Type::address, SegmentType::instructions}});
+    linkerInput->symbols.insert({".str", {0x0, 0x8, SegmentType::globalStrings}});
+    linkerInput->traits.requiresPatchingOfInstructionSegments = true;
+
+    program.setLinkerInput(rootDeviceIndex, std::move(linkerInput));
+
+    auto isaCpuPtr = reinterpret_cast<char *>(kernelInfo.getIsaGraphicsAllocation()->getUnderlyingBuffer());
+    auto patchAddr = ptrOffset(isaCpuPtr, 0x8);
+
+    const char constStringData[] = "Hello World!\n";
+    auto stringsAddr = reinterpret_cast<uintptr_t>(constStringData);
+
+    auto ret = program.linkBinary(&device->getDevice(), nullptr, 0, nullptr, 0, {constStringData, sizeof(constStringData)}, program.externalFunctions);
+    EXPECT_EQ(CL_SUCCESS, ret);
+    EXPECT_EQ(static_cast<size_t>(stringsAddr), *reinterpret_cast<size_t *>(patchAddr));
+
+    program.getKernelInfoArray(rootDeviceIndex).clear();
+}
+
+using ProgramImplicitArgsTest = ::testing::Test;
+
+TEST_F(ProgramImplicitArgsTest, givenImplicitRelocationAndStackCallsThenKernelRequiresImplicitArgs) {
+    auto device = std::make_unique<MockClDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(defaultHwInfo.get()));
+    auto rootDeviceIndex = device->getRootDeviceIndex();
+    MockProgram program{nullptr, false, toClDeviceVector(*device)};
+    KernelInfo kernelInfo = {};
+    kernelInfo.kernelDescriptor.kernelMetadata.kernelName = "onlyKernel";
+    kernelInfo.kernelDescriptor.kernelAttributes.flags.useStackCalls = true;
+    uint8_t kernelHeapData[64] = {};
+    kernelInfo.heapInfo.pKernelHeap = kernelHeapData;
+    kernelInfo.heapInfo.kernelHeapSize = 64;
+    MockGraphicsAllocation kernelIsa(kernelHeapData, 64);
+    kernelInfo.kernelAllocation = &kernelIsa;
+    program.getKernelInfoArray(rootDeviceIndex).push_back(&kernelInfo);
+
+    auto linkerInput = std::make_unique<WhiteBox<LinkerInput>>();
+    linkerInput->textRelocations.push_back({{std::string(implicitArgsRelocationSymbolName), 0x8, LinkerInput::RelocationInfo::Type::addressLow, SegmentType::instructions}});
+    linkerInput->traits.requiresPatchingOfInstructionSegments = true;
+    program.setLinkerInput(rootDeviceIndex, std::move(linkerInput));
+    auto ret = program.linkBinary(&device->getDevice(), nullptr, 0, nullptr, 0, {}, program.externalFunctions);
+    EXPECT_EQ(CL_SUCCESS, ret);
+
+    EXPECT_TRUE(kernelInfo.kernelDescriptor.kernelAttributes.flags.requiresImplicitArgs);
+    program.getKernelInfoArray(rootDeviceIndex).clear();
+}
+
+TEST_F(ProgramImplicitArgsTest, givenImplicitRelocationAndNoStackCallsAndDisabledDebuggerThenKernelDoesntRequireImplicitArgs) {
+    auto device = std::make_unique<MockClDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(defaultHwInfo.get()));
+    EXPECT_EQ(nullptr, device->getDebugger());
+    auto rootDeviceIndex = device->getRootDeviceIndex();
+    MockProgram program{nullptr, false, toClDeviceVector(*device)};
+    KernelInfo kernelInfo = {};
+    kernelInfo.kernelDescriptor.kernelMetadata.kernelName = "onlyKernel";
+    kernelInfo.kernelDescriptor.kernelAttributes.flags.useStackCalls = false;
+    uint8_t kernelHeapData[64] = {};
+    kernelInfo.heapInfo.pKernelHeap = kernelHeapData;
+    kernelInfo.heapInfo.kernelHeapSize = 64;
+    MockGraphicsAllocation kernelIsa(kernelHeapData, 64);
+    kernelInfo.kernelAllocation = &kernelIsa;
+    program.getKernelInfoArray(rootDeviceIndex).push_back(&kernelInfo);
+
+    auto linkerInput = std::make_unique<WhiteBox<LinkerInput>>();
+    linkerInput->textRelocations.push_back({{std::string(implicitArgsRelocationSymbolName), 0x8, LinkerInput::RelocationInfo::Type::addressLow, SegmentType::instructions}});
+    linkerInput->traits.requiresPatchingOfInstructionSegments = true;
+    program.setLinkerInput(rootDeviceIndex, std::move(linkerInput));
+    auto ret = program.linkBinary(&device->getDevice(), nullptr, 0, nullptr, 0, {}, program.externalFunctions);
+    EXPECT_EQ(CL_SUCCESS, ret);
+
+    EXPECT_FALSE(kernelInfo.kernelDescriptor.kernelAttributes.flags.requiresImplicitArgs);
+    program.getKernelInfoArray(rootDeviceIndex).clear();
+}

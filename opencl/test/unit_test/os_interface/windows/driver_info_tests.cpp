@@ -1,0 +1,223 @@
+/*
+ * Copyright (C) 2018-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#include "shared/source/command_stream/preemption.h"
+#include "shared/source/debug_settings/debug_settings_manager.h"
+#include "shared/source/execution_environment/execution_environment.h"
+#include "shared/source/execution_environment/root_device_environment.h"
+#include "shared/source/os_interface/os_interface.h"
+#include "shared/source/os_interface/windows/debug_registry_reader.h"
+#include "shared/source/os_interface/windows/driver_info_windows.h"
+#include "shared/test/common/helpers/debug_manager_state_restore.h"
+#include "shared/test/common/helpers/ult_hw_config.h"
+#include "shared/test/common/helpers/variable_backup.h"
+#include "shared/test/common/mocks/mock_csr.h"
+#include "shared/test/common/mocks/mock_device.h"
+#include "shared/test/common/mocks/mock_execution_environment.h"
+#include "shared/test/common/mocks/mock_wddm.h"
+#include "shared/test/unit_test/os_interface/windows/registry_reader_tests.h"
+
+#include "opencl/test/unit_test/mocks/mock_cl_device.h"
+
+#include "gtest/gtest.h"
+
+#include <memory>
+
+namespace NEO {
+
+extern CommandStreamReceiverCreateFunc commandStreamReceiverFactory[2 * NEO::maxCoreEnumValue];
+
+CommandStreamReceiver *createMockCommandStreamReceiver(bool withAubDump,
+                                                       ExecutionEnvironment &executionEnvironment,
+                                                       uint32_t rootDeviceIndex,
+                                                       const DeviceBitfield deviceBitfield);
+
+class DriverInfoDeviceTest : public ::testing::Test {
+  public:
+    void SetUp() override {
+        hwInfo = defaultHwInfo.get();
+        commandStreamReceiverCreateFunc = commandStreamReceiverFactory[hwInfo->platform.eRenderCoreFamily];
+        commandStreamReceiverFactory[hwInfo->platform.eRenderCoreFamily] = createMockCommandStreamReceiver;
+    }
+
+    void TearDown() override {
+        commandStreamReceiverFactory[hwInfo->platform.eRenderCoreFamily] = commandStreamReceiverCreateFunc;
+    }
+
+    CommandStreamReceiverCreateFunc commandStreamReceiverCreateFunc;
+    const HardwareInfo *hwInfo;
+};
+
+CommandStreamReceiver *createMockCommandStreamReceiver(bool withAubDump,
+                                                       ExecutionEnvironment &executionEnvironment,
+                                                       uint32_t rootDeviceIndex,
+                                                       const DeviceBitfield deviceBitfield) {
+    auto csr = new MockCommandStreamReceiver(executionEnvironment, rootDeviceIndex, deviceBitfield);
+    if (!executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->osInterface) {
+        auto wddm = new WddmMock(*executionEnvironment.rootDeviceEnvironments[0]);
+        wddm->init();
+    }
+
+    EXPECT_NE(nullptr, executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->osInterface.get());
+    return csr;
+}
+
+class MockDriverInfoWindows : public DriverInfoWindows {
+
+  public:
+    using DriverInfoWindows::DriverInfoWindows;
+    using DriverInfoWindows::path;
+    using DriverInfoWindows::registryReader;
+
+    const char *getRegistryReaderRegKey() {
+        return reader->getRegKey();
+    }
+    TestedRegistryReader *reader = nullptr;
+
+    static MockDriverInfoWindows *create(std::string path) {
+
+        auto result = new MockDriverInfoWindows("", PhysicalDevicePciBusInfo(PhysicalDevicePciBusInfo::invalidValue, PhysicalDevicePciBusInfo::invalidValue, PhysicalDevicePciBusInfo::invalidValue, PhysicalDevicePciBusInfo::invalidValue));
+        result->reader = new TestedRegistryReader(path);
+        result->registryReader.reset(result->reader);
+
+        return result;
+    };
+};
+
+TEST_F(DriverInfoDeviceTest, GivenDeviceCreatedWhenCorrectOSInterfaceThenCreateDriverInfo) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.OverridePreemptionSurfaceSizeInMb.set(1);
+    VariableBackup<UltHwConfig> backup(&ultHwConfig);
+    ultHwConfig.useHwCsr = true;
+    auto device = std::make_unique<MockClDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(hwInfo));
+
+    EXPECT_NE(nullptr, device->driverInfo.get());
+}
+
+TEST_F(DriverInfoDeviceTest, GivenDeviceCreatedWithoutCorrectOSInterfaceThenDontCreateDriverInfo) {
+    VariableBackup<UltHwConfig> backup(&ultHwConfig);
+    ultHwConfig.useHwCsr = false;
+    auto device = std::make_unique<MockClDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(hwInfo));
+
+    EXPECT_EQ(nullptr, device->driverInfo.get());
+}
+
+class MockRegistryReader : public SettingsReader {
+  public:
+    std::string nameString;
+    std::string versionString;
+    bool hasSetting(const char *settingName, DebugVarPrefix &type) override { return false; };
+    std::string getSetting(const char *settingName, const std::string &value, DebugVarPrefix &type) override { return ""; };
+
+    std::string getSetting(const char *settingName, const std::string &value) override {
+        std::string key(settingName);
+        if (key == "HardwareInformation.AdapterString") {
+            properNameKey = true;
+        } else if (key == "DriverVersion") {
+            properVersionKey = true;
+        } else if (key == "UserModeDriverName") {
+            properMediaSharingExtensions = true;
+            using64bit = true;
+            return returnString;
+        } else if (key == "UserModeDriverNameWOW") {
+            properMediaSharingExtensions = true;
+            return returnString;
+        }
+        return value;
+    }
+
+    bool getSetting(const char *settingName, bool defaultValue, DebugVarPrefix &type) override { return defaultValue; };
+    bool getSetting(const char *settingName, bool defaultValue) override { return defaultValue; };
+    int64_t getSetting(const char *settingName, int64_t defaultValue, DebugVarPrefix &type) override { return defaultValue; };
+    int64_t getSetting(const char *settingName, int64_t defaultValue) override { return defaultValue; };
+    int32_t getSetting(const char *settingName, int32_t defaultValue, DebugVarPrefix &type) override { return defaultValue; };
+    int32_t getSetting(const char *settingName, int32_t defaultValue) override { return defaultValue; };
+    const char *appSpecificLocation(const std::string &name) override { return name.c_str(); };
+
+    bool properNameKey = false;
+    bool properVersionKey = false;
+    bool properMediaSharingExtensions = false;
+    bool using64bit = false;
+    std::string returnString = "";
+};
+
+struct DriverInfoWindowsTest : public ::testing::Test {
+
+    void SetUp() override {
+        DriverInfoWindows::createRegistryReaderFunc = [](const std::string &) -> std::unique_ptr<SettingsReader> {
+            return std::make_unique<MockRegistryReader>();
+        };
+        driverInfo = std::make_unique<MockDriverInfoWindows>("", PhysicalDevicePciBusInfo(PhysicalDevicePciBusInfo::invalidValue, PhysicalDevicePciBusInfo::invalidValue, PhysicalDevicePciBusInfo::invalidValue, PhysicalDevicePciBusInfo::invalidValue));
+    }
+
+    VariableBackup<decltype(DriverInfoWindows::createRegistryReaderFunc)> createFuncBackup{&DriverInfoWindows::createRegistryReaderFunc};
+    std::unique_ptr<MockDriverInfoWindows> driverInfo;
+};
+
+TEST_F(DriverInfoWindowsTest, GivenDriverInfoWhenThenReturnNonNullptr) {
+    auto registryReaderMock = static_cast<MockRegistryReader *>(driverInfo->registryReader.get());
+
+    std::string defaultName = "defaultName";
+
+    auto name = driverInfo->getDeviceName(defaultName);
+
+    EXPECT_STREQ(defaultName.c_str(), name.c_str());
+    EXPECT_TRUE(registryReaderMock->properNameKey);
+
+    std::string defaultVersion = "defaultVersion";
+
+    auto driverVersion = driverInfo->getVersion(defaultVersion);
+
+    EXPECT_STREQ(defaultVersion.c_str(), driverVersion.c_str());
+    EXPECT_TRUE(registryReaderMock->properVersionKey);
+};
+
+TEST(DriverInfo, givenDriverInfoWhenGetMediaSharingSupportThenTrueIsReturned) {
+    MockDriverInfoWindows driverInfo("", PhysicalDevicePciBusInfo(PhysicalDevicePciBusInfo::invalidValue, PhysicalDevicePciBusInfo::invalidValue, PhysicalDevicePciBusInfo::invalidValue, PhysicalDevicePciBusInfo::invalidValue));
+    auto enable = driverInfo.getMediaSharingSupport();
+
+    EXPECT_TRUE(enable);
+};
+
+TEST(DriverInfo, givenFullPathToRegistryWhenCreatingDriverInfoWindowsThenTheRegistryPathIsTrimmed) {
+    std::string registryPath = "Path\\In\\Registry";
+    std::string fullRegistryPath = "\\REGISTRY\\MACHINE\\" + registryPath;
+    std::string expectedTrimmedRegistryPath = registryPath;
+    MockDriverInfoWindows driverInfo(std::move(fullRegistryPath), PhysicalDevicePciBusInfo(PhysicalDevicePciBusInfo::invalidValue, PhysicalDevicePciBusInfo::invalidValue, PhysicalDevicePciBusInfo::invalidValue, PhysicalDevicePciBusInfo::invalidValue));
+
+    EXPECT_STREQ(expectedTrimmedRegistryPath.c_str(), driverInfo.path.c_str());
+};
+
+TEST(DriverInfo, givenInitializedOsInterfaceWhenCreateDriverInfoThenReturnDriverInfoWindowsNotNullptr) {
+
+    MockExecutionEnvironment executionEnvironment;
+    RootDeviceEnvironment rootDeviceEnvironment(executionEnvironment);
+    std::unique_ptr<OSInterface> osInterface(new OSInterface());
+    osInterface->setDriverModel(std::unique_ptr<DriverModel>(Wddm::createWddm(nullptr, rootDeviceEnvironment)));
+    EXPECT_NE(nullptr, osInterface->getDriverModel()->as<Wddm>());
+
+    std::unique_ptr<DriverInfo> driverInfo(DriverInfo::create(nullptr, osInterface.get()));
+
+    EXPECT_NE(nullptr, driverInfo);
+};
+
+TEST(DriverInfo, givenNotInitializedOsInterfaceWhenCreateDriverInfoThenReturnDriverInfoWindowsNullptr) {
+
+    std::unique_ptr<OSInterface> osInterface;
+
+    std::unique_ptr<DriverInfo> driverInfo(DriverInfo::create(nullptr, osInterface.get()));
+
+    EXPECT_EQ(nullptr, driverInfo);
+};
+
+TEST(DriverInfo, givenInitializedOsInterfaceWhenCreateDriverInfoWindowsThenSetRegistryReaderWithExpectRegKey) {
+    std::string path = "";
+    std::unique_ptr<MockDriverInfoWindows> driverInfo(MockDriverInfoWindows::create(path));
+    EXPECT_STREQ(driverInfo->getRegistryReaderRegKey(), driverInfo->reader->getRegKey());
+};
+
+} // namespace NEO

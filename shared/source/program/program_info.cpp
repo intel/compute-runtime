@@ -1,0 +1,42 @@
+/*
+ * Copyright (C) 2020-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#include "shared/source/program/program_info.h"
+
+#include "shared/source/compiler_interface/external_functions.h"
+#include "shared/source/compiler_interface/linker.h"
+#include "shared/source/program/kernel_info.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+
+namespace NEO {
+
+ProgramInfo::~ProgramInfo() {
+    for (auto &kernelInfo : kernelInfos) {
+        delete kernelInfo;
+    }
+    kernelInfos.clear();
+}
+
+void ProgramInfo::prepareLinkerInputStorage() {
+    if (this->linkerInput == nullptr) {
+        this->linkerInput = std::make_unique<LinkerInput>();
+    }
+}
+
+size_t getMaxInlineSlmNeeded(const ProgramInfo &programInfo) {
+    uint32_t ret = 0U;
+    for (const auto &kernelInfo : programInfo.kernelInfos) {
+        ret = std::max(ret, kernelInfo->kernelDescriptor.kernelAttributes.slmInlineSize);
+    }
+    return ret;
+}
+
+} // namespace NEO

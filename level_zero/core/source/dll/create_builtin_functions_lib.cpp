@@ -1,0 +1,29 @@
+/*
+ * Copyright (C) 2020-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#include "shared/source/command_stream/command_stream_receiver.h"
+#include "shared/source/device/device.h"
+#include "shared/source/helpers/hw_info.h"
+#include "shared/source/helpers/options.h"
+
+#include "level_zero/core/source/builtin/builtin_functions_lib_impl.h"
+#include "level_zero/core/source/device/device.h"
+
+namespace L0 {
+
+std::unique_ptr<BuiltInKernelLib> BuiltInKernelLib::create(Device *device,
+                                                           NEO::BuiltIns *builtins) {
+    return std::make_unique<BuiltInKernelLibImpl>(device, builtins);
+}
+
+bool BuiltInKernelLibImpl::initBuiltinsAsyncEnabled(Device *device) {
+    const auto &hwInfo = device->getHwInfo();
+    return device->getNEODevice()->getDefaultEngine().commandStreamReceiver->getType() == NEO::CommandStreamReceiverType::hardware &&
+           hwInfo.caps.initBuiltinAsyncSupported;
+}
+
+} // namespace L0

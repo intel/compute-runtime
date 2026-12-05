@@ -1,0 +1,160 @@
+/*
+ * Copyright (C) 2020-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#pragma once
+#include "shared/source/program/kernel_info.h"
+#include "shared/test/common/test_macros/mock_method_macros.h"
+
+#include "level_zero/core/source/kernel/kernel_imp.h"
+#include "level_zero/core/test/unit_tests/mock.h"
+#include "level_zero/core/test/unit_tests/white_box.h"
+
+#include "implicit_args.h"
+
+namespace NEO {
+class GmmHelper;
+} // namespace NEO
+
+namespace L0 {
+namespace ult {
+
+template <>
+struct WhiteBox<::L0::KernelImmutableData> : public ::L0::KernelImmutableData {
+    using BaseClass = ::L0::KernelImmutableData;
+    using ::L0::KernelImmutableData::crossThreadDataSize;
+    using ::L0::KernelImmutableData::crossThreadDataTemplate;
+    using ::L0::KernelImmutableData::device;
+    using ::L0::KernelImmutableData::isaGraphicsAllocation;
+    using ::L0::KernelImmutableData::kernelDescriptor;
+    using ::L0::KernelImmutableData::KernelImmutableData;
+    using ::L0::KernelImmutableData::kernelInfo;
+    using ::L0::KernelImmutableData::residencyContainer;
+    using ::L0::KernelImmutableData::surfaceStateHeapSize;
+    using ::L0::KernelImmutableData::surfaceStateHeapTemplate;
+
+    WhiteBox() : ::L0::KernelImmutableData() {}
+};
+
+template <>
+struct WhiteBox<::L0::KernelImp> : public ::L0::KernelImp {
+    using BaseClass = ::L0::KernelImp;
+    using BaseClass::BaseClass;
+    using ::L0::KernelImp::createPrintfBuffer;
+    using ::L0::KernelImp::getCrossThreadDataSpan;
+    using ::L0::KernelImp::getDynamicStateHeapDataSpan;
+    using ::L0::KernelImp::getSurfaceStateHeapDataSpan;
+    using ::L0::KernelImp::module;
+    using ::L0::KernelImp::ownedSharedState;
+    using ::L0::KernelImp::patchBindlessOffsetsInCrossThreadData;
+    using ::L0::KernelImp::patchBindlessSurfaceState;
+    using ::L0::KernelImp::patchSamplerBindlessOffsetsInCrossThreadData;
+    using ::L0::KernelImp::privateState;
+    using ::L0::KernelImp::setAssertBuffer;
+    using ::L0::KernelImp::sharedState;
+
+    void setBufferSurfaceState(uint32_t argIndex, void *address,
+                               NEO::GraphicsAllocation *alloc) override {}
+
+    void evaluateIfRequiresGenerationOfLocalIdsByRuntime(const NEO::KernelDescriptor &kernelDescriptor) override {}
+
+    uint32_t getIndirectSize() const override {
+        return getCrossThreadDataSize() + getPerThreadDataSizeForWholeThreadGroup();
+    }
+
+    NEO::KernelDescriptor &getDescriptor() {
+        return const_cast<NEO::KernelDescriptor &>(this->sharedState->kernelImmData->getDescriptor());
+    }
+
+    void setModule(Module *module) {
+        this->module = module;
+        DEBUG_BREAK_IF(!this->sharedState);
+        this->sharedState->module = module;
+    }
+
+    WhiteBox() : ::L0::KernelImp() {}
+};
+
+template <>
+struct Mock<::L0::KernelImp> : public WhiteBox<::L0::KernelImp> {
+    using BaseClass = WhiteBox<::L0::KernelImp>;
+    ADDMETHOD_NOBASE(getProperties, ze_result_t, ZE_RESULT_SUCCESS, (ze_kernel_properties_t * pKernelProperties))
+
+    ADDMETHOD(setArgRedescribedImage, ze_result_t, true, ZE_RESULT_SUCCESS,
+              (uint32_t argIndex, ze_image_handle_t argVal, bool isPacked, uint32_t mipLevel),
+              (argIndex, argVal, isPacked, mipLevel));
+
+    explicit Mock(NEO::GmmHelper *gmmHelper);
+    ~Mock() override;
+
+    void setBufferSurfaceState(uint32_t argIndex, void *address, NEO::GraphicsAllocation *alloc) override {}
+    void evaluateIfRequiresGenerationOfLocalIdsByRuntime(const NEO::KernelDescriptor &kernelDescriptor) override {
+        if (enableForcingOfGenerateLocalIdByHw) {
+            privateState.kernelRequiresGenerationOfLocalIdsByRuntime = !forceGenerateLocalIdByHw;
+        }
+    }
+    ze_result_t setArgBufferWithAlloc(uint32_t argIndex, uintptr_t argVal, NEO::GraphicsAllocation *allocation, NEO::SvmAllocationData *allocData) override {
+        return ZE_RESULT_SUCCESS;
+    }
+
+    void printPrintfOutput(bool hangDetected) override {
+        hangDetectedPassedToPrintfOutput = hangDetected;
+        printPrintfOutputCalledTimes++;
+    }
+
+    ze_result_t setArgumentValue(uint32_t argIndex, size_t argSize, const void *pArgValue) override {
+
+        if (checkPassedArgumentValues) {
+            UNRECOVERABLE_IF(argIndex >= passedArgumentValues.size());
+            if (useExplicitArgs) {
+                auto &explicitArgs = getImmutableData()->getDescriptor().payloadMappings.explicitArgs;
+                UNRECOVERABLE_IF(argIndex >= explicitArgs.size());
+                if (explicitArgs[argIndex].type == NEO::ArgDescriptor::argTValue) {
+
+                    size_t maxArgSize = 0u;
+
+                    for (const auto &element : explicitArgs[argIndex].as<NEO::ArgDescValue>().elements) {
+                        maxArgSize += element.size;
+                    }
+                    argSize = std::min(maxArgSize, argSize);
+                }
+            }
+
+            passedArgumentValues[argIndex].resize(argSize);
+            if (pArgValue) {
+                memcpy(passedArgumentValues[argIndex].data(), pArgValue, argSize);
+            }
+
+            return ZE_RESULT_SUCCESS;
+        } else {
+            return BaseClass::setArgumentValue(argIndex, argSize, pArgValue);
+        }
+    }
+
+    uint32_t getIndirectSize() const override {
+        return getCrossThreadDataSize() + getPerThreadDataSizeForWholeThreadGroup();
+    }
+
+    WhiteBox<::L0::KernelImmutableData> immutableData;
+    std::vector<std::vector<uint8_t>> passedArgumentValues;
+    NEO::KernelDescriptor descriptor;
+    NEO::KernelInfo info;
+    uint32_t printPrintfOutputCalledTimes = 0;
+    bool hangDetectedPassedToPrintfOutput = false;
+    bool enableForcingOfGenerateLocalIdByHw = false;
+    bool forceGenerateLocalIdByHw = false;
+    bool checkPassedArgumentValues = false;
+    bool useExplicitArgs = false;
+};
+
+template <typename T>
+std::vector<uint8_t> toArgumentBytes(const T &value) {
+    auto bytes = reinterpret_cast<const uint8_t *>(&value);
+    return {bytes, bytes + sizeof(value)};
+}
+
+} // namespace ult
+} // namespace L0

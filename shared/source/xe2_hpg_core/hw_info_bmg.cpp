@@ -1,0 +1,124 @@
+/*
+ * Copyright (C) 2024-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#include "shared/source/xe2_hpg_core/hw_info_bmg.h"
+
+#include "shared/source/command_stream/preemption_mode.h"
+#include "shared/source/debug_settings/debug_settings_manager.h"
+#include "shared/source/helpers/cache_policy_from_xe_hpg_to_xe3.inl"
+#include "shared/source/helpers/constants.h"
+#include "shared/source/helpers/enable_product.inl"
+#include "shared/source/release_helpers/caps/caps_setup.h"
+#include "shared/source/xe2_hpg_core/hw_cmds_bmg.h"
+
+#include "aubstream/engine_node.h"
+
+namespace NEO {
+
+const char *HwMapper<IGFX_BMG>::abbreviation = "bmg";
+
+const PLATFORM BMG::platform = {
+    IGFX_BMG,
+    PCH_UNKNOWN,
+    IGFX_XE2_HPG_CORE,
+    IGFX_XE2_HPG_CORE,
+    PLATFORM_NONE, // default init
+    0,             // usDeviceID
+    0,             // usRevId. 0 sets the stepping to A0
+    0,             // usDeviceID_PCH
+    0,             // usRevId_PCH
+    GTTYPE_UNDEFINED};
+
+const RuntimeCapabilityTable BMG::capabilityTable{
+    .directSubmissionEngines = makeDirectSubmissionPropertiesPerEngine({
+        {aub_stream::ENGINE_CCS, {.engineSupported = true, .submitOnInit = false, .useNonDefault = false}},
+        {aub_stream::ENGINE_CCS1, {.engineSupported = true, .submitOnInit = false, .useNonDefault = true}},
+        {aub_stream::ENGINE_BCS, {.engineSupported = true, .submitOnInit = false, .useNonDefault = true}},
+    }),
+    .kmdNotifyProperties = {0, 0, 0, 0, false, false, false, false},
+    .gpuAddressSpace = MemoryConstants::max48BitAddress,
+    .sharedSystemMemCapabilities = 0,
+    .requiredPreemptionSurfaceSize = MemoryConstants::pageSize,
+    .deviceName = "",
+    .preferredPlatformName = nullptr,
+    .defaultPreemptionMode = PreemptionMode::MidThread,
+    .defaultEngineType = aub_stream::ENGINE_CCS,
+    .maxRenderFrequency = 0,
+    .extraQuantityThreadsPerEU = 0,
+    .maxProgrammableSlmSize = 128,
+    .grfSize = sizeof(BMG::GRF),
+    .timestampValidBits = 64,
+    .kernelTimestampValidBits = 64,
+    .blitterOperationsSupported = false,
+    .ftrSupportsFP64 = true,
+    .ftrSupportsFP64Emulation = false,
+    .ftrSupports64BitMath = true,
+    .ftrSupportsCoherency = false,
+    .ftrRenderCompressedBuffers = false,
+    .ftrRenderCompressedImages = false,
+    .supportCacheFlushAfterWalker = false,
+    .supportsImages = true,
+    .supportsOnDemandPageFaults = true,
+    .supportsIndependentForwardProgress = true,
+    .isIntegratedDevice = false,
+    .supportsMediaBlock = false,
+    .fusedEuEnabled = false,
+    .l0DebuggerSupported = true,
+};
+
+void BMG::setupFeatureAndWorkaroundTable(HardwareInfo *hwInfo) {
+    setupDefaultFeatureTableAndWorkaroundTable(hwInfo);
+    FeatureTable *featureTable = &hwInfo->featureTable;
+
+    featureTable->flags.ftrLocalMemory = true;
+    featureTable->flags.ftrFlatPhysCCS = true;
+    featureTable->flags.ftrE2ECompression = true;
+    featureTable->flags.ftrTile64Optimization = true;
+    featureTable->flags.ftrWalkerMTP = true;
+    featureTable->flags.ftrXe2PlusTiling = true;
+    featureTable->flags.ftrL3TransientDataFlush = true;
+    featureTable->flags.ftrPml5Support = true;
+
+    featureTable->ftrBcsInfo = 1;
+}
+
+FeatureTable BMG::featureTable{};
+WorkaroundTable BMG::workaroundTable{};
+
+const HardwareInfo BMG::hwInfo = {
+    &BMG::platform,
+    &BMG::featureTable,
+    &BMG::workaroundTable,
+    &BMG::gtSystemInfo,
+    BMG::capabilityTable};
+
+GT_SYSTEM_INFO BMG::gtSystemInfo = {};
+
+void BMG::setupHardwareInfoBase(HardwareInfo *hwInfo, bool setupFeatureTableAndWorkaroundTable) {
+    setupDefaultGtSysInfo(hwInfo);
+
+    hwInfo->gtSystemInfo.NumThreadsPerEu = 8u;
+    hwInfo->gtSystemInfo.ThreadCount = hwInfo->gtSystemInfo.EUCount * hwInfo->gtSystemInfo.NumThreadsPerEu;
+
+    BMG::adjustHardwareInfo(hwInfo);
+    setupCaps(*hwInfo);
+    if (setupFeatureTableAndWorkaroundTable) {
+        BMG::setupFeatureAndWorkaroundTable(hwInfo);
+    }
+
+    applyDebugOverrides(*hwInfo);
+}
+
+void BMG::setupHardwareInfoImpl(HardwareInfo *hwInfo, bool setupFeatureTableAndWorkaroundTable) {
+    BMG::setupHardwareInfoBase(hwInfo, setupFeatureTableAndWorkaroundTable);
+}
+
+void (*BMG::setupHardwareInfo)(HardwareInfo *, bool) = BMG::setupHardwareInfoImpl;
+
+template struct L1CachePolicyHelper<IGFX_BMG>;
+template EnableGfxProductHw<IGFX_BMG>::EnableGfxProductHw();
+} // namespace NEO

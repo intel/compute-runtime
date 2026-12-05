@@ -1,0 +1,8 @@
+components:
+  i915_kmd:
+    version: dev-5963
+  xe_kmd:
+    version: dev-1900
+  ipldt:
+    revision: dba59e13114698aab706d026dd76f1f15b8b8ecd
+version: '1'

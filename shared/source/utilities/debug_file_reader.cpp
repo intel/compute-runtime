@@ -1,0 +1,146 @@
+/*
+ * Copyright (C) 2018-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#include "shared/source/utilities/debug_file_reader.h"
+
+#include "shared/source/helpers/api_specific_config.h"
+#include "shared/source/helpers/debug_helpers.h"
+#include "shared/source/helpers/file_io.h"
+
+#include <sstream>
+
+namespace NEO {
+
+SettingsFileReader::SettingsFileReader(const char *filePath) {
+    UNRECOVERABLE_IF(!filePath);
+    size_t fileSize = 0;
+    auto fileData = loadDataFromFile(filePath, fileSize);
+    if (fileData) {
+        std::istringstream settingsFile(std::string(fileData.get(), fileSize));
+        parseStream(settingsFile);
+    }
+}
+
+SettingsFileReader::~SettingsFileReader() {
+    settingStringMap.clear();
+}
+
+int32_t SettingsFileReader::getSetting(const char *settingName, int32_t defaultValue, DebugVarPrefix &type) {
+    return static_cast<int32_t>(getSetting(settingName, static_cast<int64_t>(defaultValue), type));
+}
+
+int32_t SettingsFileReader::getSetting(const char *settingName, int32_t defaultValue) {
+    return static_cast<int32_t>(getSetting(settingName, static_cast<int64_t>(defaultValue)));
+}
+
+const std::string *SettingsFileReader::findSetting(const char *settingName, DebugVarPrefix &type) const {
+    auto prefixString = ApiSpecificConfig::getPrefixStrings();
+    auto prefixType = ApiSpecificConfig::getPrefixTypes();
+
+    uint32_t i = 0;
+    for (const auto &prefix : prefixString) {
+        std::string neoKey = prefix;
+        neoKey += settingName;
+        auto it = settingStringMap.find(neoKey);
+        if (it != settingStringMap.end()) {
+            type = prefixType[i];
+            return &it->second;
+        }
+        i++;
+    }
+    type = DebugVarPrefix::none;
+    return nullptr;
+}
+
+bool SettingsFileReader::hasSetting(const char *settingName, DebugVarPrefix &type) {
+    return nullptr != findSetting(settingName, type);
+}
+
+int64_t SettingsFileReader::getSetting(const char *settingName, int64_t defaultValue, DebugVarPrefix &type) {
+    if (auto setting = findSetting(settingName, type)) {
+        return strtoll(setting->c_str(), nullptr, 0);
+    }
+    return defaultValue;
+}
+
+int64_t SettingsFileReader::getSetting(const char *settingName, int64_t defaultValue) {
+    int64_t value = defaultValue;
+
+    auto it = settingStringMap.find(settingName);
+    if (it != settingStringMap.end()) {
+        value = strtoll(it->second.c_str(), nullptr, 0);
+    }
+
+    return value;
+}
+
+bool SettingsFileReader::getSetting(const char *settingName, bool defaultValue, DebugVarPrefix &type) {
+    return getSetting(settingName, static_cast<int64_t>(defaultValue), type) ? true : false;
+}
+
+bool SettingsFileReader::getSetting(const char *settingName, bool defaultValue) {
+    return getSetting(settingName, static_cast<int64_t>(defaultValue)) ? true : false;
+}
+
+std::string SettingsFileReader::getSetting(const char *settingName, const std::string &value, DebugVarPrefix &type) {
+    if (auto setting = findSetting(settingName, type)) {
+        return *setting;
+    }
+    return value;
+}
+
+std::string SettingsFileReader::getSetting(const char *settingName, const std::string &value) {
+    std::string returnValue = value;
+    auto it = settingStringMap.find(settingName);
+    if (it != settingStringMap.end()) {
+        returnValue = it->second;
+    }
+
+    return returnValue;
+}
+
+const char *SettingsFileReader::appSpecificLocation(const std::string &name) {
+    return name.c_str();
+}
+
+void SettingsFileReader::parseStream(std::istream &inputStream) {
+    std::string key;
+    std::string value;
+    std::string line;
+    std::string tmp;
+
+    while (!inputStream.eof()) {
+        getline(inputStream, line);
+
+        auto equalsSignPosition = line.find('=');
+        if (equalsSignPosition == std::string::npos) {
+            continue;
+        }
+
+        {
+            std::stringstream ss;
+            auto linePartWithKey = line.substr(0, equalsSignPosition);
+            ss << linePartWithKey;
+            ss >> key;
+            if (ss.fail() || (ss >> tmp)) {
+                continue;
+            }
+        }
+        {
+            std::stringstream ss;
+            auto linePartWithValue = line.substr(equalsSignPosition + 1);
+            ss << linePartWithValue;
+            ss >> value;
+            if (ss.fail() || (ss >> tmp)) {
+                continue;
+            }
+        }
+
+        settingStringMap.emplace(key, value);
+    }
+}
+}; // namespace NEO

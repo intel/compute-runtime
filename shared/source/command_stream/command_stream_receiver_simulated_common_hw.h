@@ -1,0 +1,79 @@
+/*
+ * Copyright (C) 2018-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#pragma once
+#include "shared/source/command_stream/command_stream_receiver_hw.h"
+#include "shared/source/helpers/hardware_context_controller.h"
+#include "shared/source/utilities/mockable_virtual_defaults.h"
+
+#include "aubstream/hardware_context.h"
+
+namespace aub_stream {
+class AubManager;
+struct AubStream;
+} // namespace aub_stream
+
+namespace NEO {
+class AddressMapper;
+class GraphicsAllocation;
+template <typename GfxFamily>
+class CommandStreamReceiverSimulatedCommonHw : public CommandStreamReceiverHw<GfxFamily> {
+  protected:
+    using CommandStreamReceiverHw<GfxFamily>::osContext;
+
+    bool getParametersForMemory(GraphicsAllocation &graphicsAllocation, uint64_t &gpuAddress, void *&cpuAddress, size_t &size) const;
+    MOCKABLE_VIRTUAL uint32_t getDeviceIndex() const;
+
+  public:
+    using CommandStreamReceiverHw<GfxFamily>::peekExecutionEnvironment;
+    using CommandStreamReceiverHw<GfxFamily>::writeMemory;
+    using CommandStreamReceiverHw<GfxFamily>::pollForCompletion;
+
+    CommandStreamReceiverSimulatedCommonHw(ExecutionEnvironment &executionEnvironment,
+                                           uint32_t rootDeviceIndex,
+                                           const DeviceBitfield deviceBitfield);
+    ~CommandStreamReceiverSimulatedCommonHw() override;
+    uint64_t getPPGTTAdditionalBits(GraphicsAllocation *gfxAllocation);
+    uint32_t getMemoryBankForGtt() const;
+    void setupContext(OsContext &osContext) override;
+    virtual bool expectMemoryEqual(void *gfxAddress, const void *srcAddress, size_t length);
+    virtual bool expectMemoryNotEqual(void *gfxAddress, const void *srcAddress, size_t length);
+    virtual bool expectMemoryCompressed(void *gfxAddress, const void *srcAddress, size_t length);
+    virtual void pollForCompletionImpl() {};
+    virtual void writeMemoryWithAubManager(GraphicsAllocation &graphicsAllocation, bool isChunkCopy, uint64_t gpuVaChunkOffset, size_t chunkSize) const = 0;
+    virtual void writeMMIO(uint32_t offset, uint32_t value) = 0;
+    void writeMemoryAub(aub_stream::AllocationParams &allocationParams) override {
+        UNRECOVERABLE_IF(nullptr == hardwareContextController);
+        hardwareContextController->writeMemory(allocationParams);
+    }
+
+    virtual void setAubWritable(bool writable, GraphicsAllocation &graphicsAllocation) const = 0;
+    virtual bool isAubWritable(GraphicsAllocation &graphicsAllocation) const = 0;
+    virtual void setTbxWritable(bool writable, GraphicsAllocation &graphicsAllocation) const = 0;
+    virtual bool isTbxWritable(GraphicsAllocation &graphicsAllocation) const = 0;
+
+    virtual void dumpAllocation(GraphicsAllocation &gfxAllocation) = 0;
+
+    void makeNonResident(GraphicsAllocation &gfxAllocation) override;
+
+    aub_stream::AubManager *aubManager = nullptr;
+    std::unique_ptr<HardwareContextController> hardwareContextController;
+    const ReleaseHelper *releaseHelper = nullptr;
+    bool pollForCompletionEnabled = true;
+
+    struct EngineInfo {
+        void *pLRCA;
+        uint32_t ggttLRCA;
+        void *pGlobalHWStatusPage;
+        uint32_t ggttHWSP;
+        void *pRingBuffer;
+        uint32_t ggttRingBuffer;
+        size_t sizeRingBuffer;
+        uint32_t tailRingBuffer;
+    } engineInfo = {};
+};
+} // namespace NEO

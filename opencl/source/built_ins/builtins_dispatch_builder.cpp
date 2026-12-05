@@ -1,0 +1,804 @@
+/*
+ * Copyright (C) 2020-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#include "opencl/source/built_ins/builtins_dispatch_builder.h"
+
+#include "shared/source/built_ins/built_ins.h"
+#include "shared/source/device/device.h"
+#include "shared/source/helpers/aligned_memory.h"
+#include "shared/source/helpers/debug_helpers.h"
+#include "shared/source/helpers/image_helper.h"
+#include "shared/source/os_interface/product_helper.h"
+
+#include "opencl/source/built_ins/aux_translation_builtin.h"
+#include "opencl/source/built_ins/built_ins.inl"
+#include "opencl/source/cl_device/cl_device.h"
+#include "opencl/source/helpers/convert_color.h"
+#include "opencl/source/helpers/dispatch_info_builder.h"
+#include "opencl/source/kernel/kernel.h"
+#include "opencl/source/mem_obj/image.h"
+#include "opencl/source/program/program.h"
+
+#include <cstdint>
+
+namespace NEO {
+
+static ConstStringRef getCompilerOptions(const BuiltIn::AddressingMode &mode) {
+    if (mode.wideMode) {
+        return CompilerOptions::kernelWideStatelessOptions;
+    }
+    if (mode.bufferMode == BuiltIn::AddressingMode::BufferMode::stateless) {
+        return CompilerOptions::kernelStatelessOptions;
+    }
+    return CompilerOptions::kernelOptions;
+}
+
+// Helper function to get buffer address for alignment checking
+static inline uintptr_t getBufferAddress(const void *ptr, MemObj *memObj, uint32_t rootDeviceIndex) {
+    if (ptr) {
+        return reinterpret_cast<uintptr_t>(ptr);
+    } else if (memObj) {
+        auto buffer = castToObject<Buffer>(memObj);
+        if (buffer) {
+            return static_cast<uintptr_t>(buffer->getBufferAddress(rootDeviceIndex));
+        }
+    }
+    return 0;
+}
+
+class CopyBufferToBufferOp : public BuiltIn::DispatchInfoBuilder {
+  public:
+    CopyBufferToBufferOp(BuiltIns &kernelsLib, ClDevice &device, BuiltIn::AddressingMode mode)
+        : BuiltIn::DispatchInfoBuilder(kernelsLib, device), mode(mode) {
+        populate(BuiltIn::BaseKernel::copyBufferToBuffer, mode, getCompilerOptions(mode),
+                 "CopyBufferToBufferLeftLeftover", kernLeftLeftover,
+                 "CopyBufferToBufferMiddle", kernMiddle,
+                 "CopyBufferToBufferMiddleMisaligned", kernMiddleMisaligned,
+                 "CopyBufferToBufferRightLeftover", kernRightLeftover);
+    }
+
+    template <typename OffsetType>
+    bool buildDispatchInfosTyped(MultiDispatchInfo &multiDispatchInfo) const {
+        NEO::DispatchInfoBuilder<SplitDispatch::Dim::d1D, SplitDispatch::SplitMode::kernelSplit> kernelSplit1DBuilder(clDevice);
+        auto &operationParams = multiDispatchInfo.peekBuiltinOpParams();
+
+        DEBUG_BREAK_IF((operationParams.srcMemObj == nullptr) && (operationParams.srcSvmAlloc == nullptr) && (operationParams.srcPtr == nullptr));
+        DEBUG_BREAK_IF((operationParams.dstMemObj == nullptr) && (operationParams.dstSvmAlloc == nullptr) && (operationParams.dstPtr == nullptr));
+
+        uintptr_t start = reinterpret_cast<uintptr_t>(operationParams.dstPtr) + operationParams.dstOffset.x;
+
+        size_t middleAlignment = MemoryConstants::cacheLineSize;
+        size_t middleElSize = sizeof(uint32_t) * 4;
+
+        uintptr_t leftSize = start % middleAlignment;
+        leftSize = (leftSize > 0) ? (middleAlignment - leftSize) : 0; // calc left leftover size
+        leftSize = std::min(leftSize, operationParams.size.x);        // clamp left leftover size to requested size
+
+        uintptr_t rightSize = (start + operationParams.size.x) % middleAlignment; // calc right leftover size
+        rightSize = std::min(rightSize, operationParams.size.x - leftSize);       // clamp
+
+        uintptr_t middleSizeBytes = operationParams.size.x - leftSize - rightSize; // calc middle size
+
+        // corner case - fully optimized kernel requires DWORD alignment. If we don't have it, run slower, misaligned kernel
+        const auto srcMiddleStart = reinterpret_cast<uintptr_t>(operationParams.srcPtr) + operationParams.srcOffset.x + leftSize;
+        const auto srcMisalignment = srcMiddleStart % sizeof(uint32_t);
+        const auto isSrcMisaligned = srcMisalignment != 0u;
+
+        auto middleSizeEls = middleSizeBytes / middleElSize; // num work items in middle walker
+
+        uint32_t rootDeviceIndex = clDevice.getRootDeviceIndex();
+
+        // Set-up ISA
+        kernelSplit1DBuilder.setKernel(SplitDispatch::RegionCoordX::left, kernLeftLeftover->getKernel(rootDeviceIndex));
+        if (isSrcMisaligned) {
+            kernelSplit1DBuilder.setKernel(SplitDispatch::RegionCoordX::middle, kernMiddleMisaligned->getKernel(rootDeviceIndex));
+        } else {
+            kernelSplit1DBuilder.setKernel(SplitDispatch::RegionCoordX::middle, kernMiddle->getKernel(rootDeviceIndex));
+        }
+        kernelSplit1DBuilder.setKernel(SplitDispatch::RegionCoordX::right, kernRightLeftover->getKernel(rootDeviceIndex));
+
+        // Set-up common kernel args
+        if (operationParams.srcSvmAlloc) {
+            kernelSplit1DBuilder.setArgSvmAlloc(0, operationParams.srcPtr, operationParams.srcSvmAlloc);
+        } else if (operationParams.srcMemObj) {
+            kernelSplit1DBuilder.setArg(0, operationParams.srcMemObj);
+        } else {
+            kernelSplit1DBuilder.setArgSvm(0, operationParams.size.x + operationParams.srcOffset.x, operationParams.srcPtr, nullptr, CL_MEM_READ_ONLY);
+        }
+
+        bool isDestinationInSystem = false;
+        if (operationParams.dstSvmAlloc) {
+            kernelSplit1DBuilder.setArgSvmAlloc(1, operationParams.dstPtr, operationParams.dstSvmAlloc);
+            isDestinationInSystem = Kernel::graphicsAllocationTypeUseSystemMemory(operationParams.dstSvmAlloc->getAllocationType());
+        } else if (operationParams.dstMemObj) {
+            kernelSplit1DBuilder.setArg(1, operationParams.dstMemObj);
+            isDestinationInSystem = Kernel::graphicsAllocationTypeUseSystemMemory(operationParams.dstMemObj->getGraphicsAllocation(rootDeviceIndex)->getAllocationType());
+        } else {
+            kernelSplit1DBuilder.setArgSvm(1, operationParams.size.x + operationParams.dstOffset.x, operationParams.dstPtr, nullptr, 0u);
+            isDestinationInSystem = operationParams.dstPtr != nullptr;
+        }
+        kernelSplit1DBuilder.setKernelDestinationArgumentInSystem(isDestinationInSystem);
+        kernelSplit1DBuilder.setUnifiedMemorySyncRequirement(operationParams.unifiedMemoryArgsRequireMemSync);
+
+        // Set-up srcOffset
+        kernelSplit1DBuilder.setArg(SplitDispatch::RegionCoordX::left, 2, static_cast<OffsetType>(operationParams.srcOffset.x));
+        kernelSplit1DBuilder.setArg(SplitDispatch::RegionCoordX::middle, 2, static_cast<OffsetType>(operationParams.srcOffset.x + leftSize));
+        kernelSplit1DBuilder.setArg(SplitDispatch::RegionCoordX::right, 2, static_cast<OffsetType>(operationParams.srcOffset.x + leftSize + middleSizeBytes));
+
+        // Set-up dstOffset
+        kernelSplit1DBuilder.setArg(SplitDispatch::RegionCoordX::left, 3, static_cast<OffsetType>(operationParams.dstOffset.x));
+        kernelSplit1DBuilder.setArg(SplitDispatch::RegionCoordX::middle, 3, static_cast<OffsetType>(operationParams.dstOffset.x + leftSize));
+        kernelSplit1DBuilder.setArg(SplitDispatch::RegionCoordX::right, 3, static_cast<OffsetType>(operationParams.dstOffset.x + leftSize + middleSizeBytes));
+
+        if (isSrcMisaligned) {
+            kernelSplit1DBuilder.setArg(SplitDispatch::RegionCoordX::middle, 4, static_cast<uint32_t>(srcMisalignment * 8));
+        }
+
+        // Set-up work sizes
+        // Note for split walker, it would be just builder.SetDipatchGeometry(GWS, ELWS, OFFSET)
+        kernelSplit1DBuilder.setDispatchGeometry(SplitDispatch::RegionCoordX::left, Vec3<size_t>{leftSize, 0, 0}, Vec3<size_t>{0, 0, 0}, Vec3<size_t>{0, 0, 0});
+        kernelSplit1DBuilder.setDispatchGeometry(SplitDispatch::RegionCoordX::middle, Vec3<size_t>{middleSizeEls, 0, 0}, Vec3<size_t>{0, 0, 0}, Vec3<size_t>{0, 0, 0});
+        kernelSplit1DBuilder.setDispatchGeometry(SplitDispatch::RegionCoordX::right, Vec3<size_t>{rightSize, 0, 0}, Vec3<size_t>{0, 0, 0}, Vec3<size_t>{0, 0, 0});
+        kernelSplit1DBuilder.bake(multiDispatchInfo);
+
+        return true;
+    }
+
+    bool buildDispatchInfos(MultiDispatchInfo &multiDispatchInfo) const override {
+        if (mode.wideMode) {
+            return buildDispatchInfosTyped<uint64_t>(multiDispatchInfo);
+        }
+        return buildDispatchInfosTyped<uint32_t>(multiDispatchInfo);
+    }
+
+  protected:
+    BuiltIn::AddressingMode mode;
+    MultiDeviceKernel *kernLeftLeftover = nullptr;
+    MultiDeviceKernel *kernMiddle = nullptr;
+    MultiDeviceKernel *kernMiddleMisaligned = nullptr;
+    MultiDeviceKernel *kernRightLeftover = nullptr;
+};
+class CopyBufferRectOp : public BuiltIn::DispatchInfoBuilder {
+  public:
+    CopyBufferRectOp(BuiltIns &kernelsLib, ClDevice &device, BuiltIn::AddressingMode mode)
+        : BuiltIn::DispatchInfoBuilder(kernelsLib, device), mode(mode) {
+        populate(BuiltIn::BaseKernel::copyBufferRect, mode, getCompilerOptions(mode),
+                 "CopyBufferRectBytes2d", kernelBytes[0],
+                 "CopyBufferRectBytes2d", kernelBytes[1],
+                 "CopyBufferRectBytes3d", kernelBytes[2],
+                 "CopyBufferRectBytes2d", kernelLeft[0],
+                 "CopyBufferRectBytes2d", kernelLeft[1],
+                 "CopyBufferRectBytes3d", kernelLeft[2],
+                 "CopyBufferRectBytesMiddle2d", kernelMiddle[0],
+                 "CopyBufferRectBytesMiddle2d", kernelMiddle[1],
+                 "CopyBufferRectBytesMiddle3d", kernelMiddle[2],
+                 "CopyBufferRectBytes2d", kernelRight[0],
+                 "CopyBufferRectBytes2d", kernelRight[1],
+                 "CopyBufferRectBytes3d", kernelRight[2]);
+    }
+
+    template <typename OffsetType>
+    bool buildDispatchInfosTyped(MultiDispatchInfo &multiDispatchInfo) const {
+        auto &operationParams = multiDispatchInfo.peekBuiltinOpParams();
+
+        size_t hostPtrSize = 0;
+        size_t srcOffsetFromAlignedPtr = 0;
+        size_t dstOffsetFromAlignedPtr = 0;
+        bool is3D = false;
+        auto srcPtr = operationParams.srcPtr;
+        auto dstPtr = operationParams.dstPtr;
+
+        if (operationParams.srcMemObj && operationParams.dstMemObj) {
+            DEBUG_BREAK_IF(!((srcPtr == nullptr) && (dstPtr == nullptr)));
+            is3D = (operationParams.size.z > 1) || (operationParams.srcOffset.z > 0) || (operationParams.dstOffset.z > 0);
+        } else {
+            if (srcPtr) {
+                size_t origin[] = {operationParams.srcOffset.x, operationParams.srcOffset.y, operationParams.srcOffset.z};
+                size_t region[] = {operationParams.size.x, operationParams.size.y, operationParams.size.z};
+                hostPtrSize = Buffer::calculateHostPtrSize(origin, region, operationParams.srcRowPitch, operationParams.srcSlicePitch);
+                is3D = (operationParams.size.z > 1) || (operationParams.dstOffset.z > 0);
+                if (!is3D) {
+                    auto srcPtrOffset = ptrOffset(srcPtr, operationParams.srcOffset.z * operationParams.srcSlicePitch);
+                    srcPtr = alignDown(srcPtrOffset, 4);
+                    srcOffsetFromAlignedPtr = ptrDiff(srcPtrOffset, srcPtr);
+                }
+            } else if (dstPtr) {
+                size_t origin[] = {operationParams.dstOffset.x, operationParams.dstOffset.y, operationParams.dstOffset.z};
+                size_t region[] = {operationParams.size.x, operationParams.size.y, operationParams.size.z};
+                hostPtrSize = Buffer::calculateHostPtrSize(origin, region, operationParams.dstRowPitch, operationParams.dstSlicePitch);
+                is3D = (operationParams.size.z > 1) || (operationParams.srcOffset.z > 0);
+                if (!is3D) {
+                    auto dstPtrOffset = ptrOffset(dstPtr, operationParams.dstOffset.z * operationParams.dstSlicePitch);
+                    dstPtr = alignDown(dstPtrOffset, 4);
+                    dstOffsetFromAlignedPtr = ptrDiff(dstPtrOffset, dstPtr);
+                }
+            } else {
+                DEBUG_BREAK_IF(!false);
+            }
+        }
+
+        const uint32_t rootDeviceIndex = clDevice.getRootDeviceIndex();
+        const int dimensions = is3D ? 3 : 2;
+        const size_t originSize = is3D ? sizeof(OffsetType) * 4 : sizeof(OffsetType) * 2;
+        const size_t pitchSize = is3D ? sizeof(OffsetType) * 2 : sizeof(OffsetType);
+
+        if (this->clDevice.getProductHelper().isCopyBufferRectSplitSupported()) {
+            NEO::DispatchInfoBuilder<SplitDispatch::Dim::d1D, SplitDispatch::SplitMode::kernelSplit> kernelSplit3DBuilder(clDevice);
+
+            const auto totalSize = operationParams.size.x * operationParams.size.y * operationParams.size.z;
+            if (totalSize == 0u) {
+                return true;
+            }
+
+            const uintptr_t start = reinterpret_cast<uintptr_t>(dstPtr) + operationParams.dstOffset.x;
+            constexpr size_t middleAlignment = MemoryConstants::cacheLineSize;
+            constexpr size_t middleElSize = sizeof(uint32_t) * 4;
+
+            uintptr_t leftSize = start % middleAlignment;
+            leftSize = (leftSize > 0) ? (middleAlignment - leftSize) : 0;
+            leftSize = std::min(leftSize, operationParams.size.x);
+            uintptr_t rightSize = (start + operationParams.size.x) % middleAlignment;
+            rightSize = std::min(rightSize, operationParams.size.x - leftSize);
+            const uintptr_t middleSizeBytes = (operationParams.size.x > leftSize + rightSize) ? operationParams.size.x - leftSize - rightSize : 0u;
+
+            const auto srcMiddleStart = reinterpret_cast<uintptr_t>(srcPtr) + operationParams.srcOffset.x + leftSize;
+            const auto srcMisalignment = srcMiddleStart % sizeof(uint32_t);
+            const auto srcRowPitchMisalignment = operationParams.srcRowPitch % sizeof(uint32_t);
+            const auto srcSlicePitchMisalignment = operationParams.srcSlicePitch % sizeof(uint32_t);
+            const auto dstRowPitchMisalignment = operationParams.dstRowPitch % sizeof(uint32_t);
+            const auto dstSlicePitchMisalignment = operationParams.dstSlicePitch % sizeof(uint32_t);
+            const auto isSrcMisaligned = srcMisalignment != 0u || srcRowPitchMisalignment != 0u || srcSlicePitchMisalignment != 0u || dstRowPitchMisalignment != 0u || dstSlicePitchMisalignment != 0u;
+            const auto middleSizeEls = middleSizeBytes / middleElSize;
+
+            kernelSplit3DBuilder.setKernel(SplitDispatch::RegionCoordX::left, kernelLeft[dimensions - 1]->getKernel(rootDeviceIndex));
+            if (isSrcMisaligned) {
+                kernelSplit3DBuilder.setKernel(SplitDispatch::RegionCoordX::middle, kernelBytes[dimensions - 1]->getKernel(rootDeviceIndex));
+            } else {
+                kernelSplit3DBuilder.setKernel(SplitDispatch::RegionCoordX::middle, kernelMiddle[dimensions - 1]->getKernel(rootDeviceIndex));
+            }
+            kernelSplit3DBuilder.setKernel(SplitDispatch::RegionCoordX::right, kernelRight[dimensions - 1]->getKernel(rootDeviceIndex));
+
+            if (operationParams.srcMemObj) {
+                kernelSplit3DBuilder.setArg(0, operationParams.srcMemObj);
+            } else {
+                kernelSplit3DBuilder.setArgSvm(0, hostPtrSize, srcPtr, nullptr, CL_MEM_READ_ONLY);
+            }
+
+            bool isDestinationInSystem = false;
+            if (operationParams.dstMemObj) {
+                kernelSplit3DBuilder.setArg(1, operationParams.dstMemObj);
+                isDestinationInSystem = Kernel::graphicsAllocationTypeUseSystemMemory(operationParams.dstMemObj->getGraphicsAllocation(rootDeviceIndex)->getAllocationType());
+            } else {
+                kernelSplit3DBuilder.setArgSvm(1, hostPtrSize, dstPtr, nullptr, 0u);
+                isDestinationInSystem = dstPtr != nullptr;
+            }
+            kernelSplit3DBuilder.setKernelDestinationArgumentInSystem(isDestinationInSystem);
+
+            OffsetType kSrcOrigin[4] = {static_cast<OffsetType>(operationParams.srcOffset.x + srcOffsetFromAlignedPtr), static_cast<OffsetType>(operationParams.srcOffset.y), static_cast<OffsetType>(operationParams.srcOffset.z), 0};
+            kernelSplit3DBuilder.setArg(SplitDispatch::RegionCoordX::left, 2, originSize, kSrcOrigin);
+            kSrcOrigin[0] += static_cast<uint32_t>(leftSize);
+            kernelSplit3DBuilder.setArg(SplitDispatch::RegionCoordX::middle, 2, originSize, kSrcOrigin);
+            kSrcOrigin[0] += static_cast<uint32_t>(middleSizeBytes);
+            kernelSplit3DBuilder.setArg(SplitDispatch::RegionCoordX::right, 2, originSize, kSrcOrigin);
+
+            OffsetType kDstOrigin[4] = {static_cast<OffsetType>(operationParams.dstOffset.x + dstOffsetFromAlignedPtr), static_cast<OffsetType>(operationParams.dstOffset.y), static_cast<OffsetType>(operationParams.dstOffset.z), 0};
+            kernelSplit3DBuilder.setArg(SplitDispatch::RegionCoordX::left, 3, originSize, kDstOrigin);
+            kDstOrigin[0] += static_cast<uint32_t>(leftSize);
+            kernelSplit3DBuilder.setArg(SplitDispatch::RegionCoordX::middle, 3, originSize, kDstOrigin);
+            kDstOrigin[0] += static_cast<uint32_t>(middleSizeBytes);
+            kernelSplit3DBuilder.setArg(SplitDispatch::RegionCoordX::right, 3, originSize, kDstOrigin);
+
+            OffsetType kSrcPitch[2] = {static_cast<OffsetType>(operationParams.srcRowPitch), static_cast<OffsetType>(operationParams.srcSlicePitch)};
+            kernelSplit3DBuilder.setArg(4, pitchSize, kSrcPitch);
+            OffsetType kDstPitch[2] = {static_cast<OffsetType>(operationParams.dstRowPitch), static_cast<OffsetType>(operationParams.dstSlicePitch)};
+            kernelSplit3DBuilder.setArg(5, pitchSize, kDstPitch);
+
+            kernelSplit3DBuilder.setDispatchGeometry(SplitDispatch::RegionCoordX::left, Vec3<size_t>{leftSize, operationParams.size.y, operationParams.size.z}, Vec3<size_t>{0, 0, 0}, Vec3<size_t>{0, 0, 0});
+            kernelSplit3DBuilder.getDispatchInfo(0u).setDim(0u);
+            kernelSplit3DBuilder.setDispatchGeometry(SplitDispatch::RegionCoordX::middle, Vec3<size_t>{isSrcMisaligned ? middleSizeBytes : middleSizeEls, operationParams.size.y, operationParams.size.z}, Vec3<size_t>{0, 0, 0}, Vec3<size_t>{0, 0, 0});
+            kernelSplit3DBuilder.getDispatchInfo(1u).setDim(0u);
+            kernelSplit3DBuilder.setDispatchGeometry(SplitDispatch::RegionCoordX::right, Vec3<size_t>{rightSize, operationParams.size.y, operationParams.size.z}, Vec3<size_t>{0, 0, 0}, Vec3<size_t>{0, 0, 0});
+            kernelSplit3DBuilder.getDispatchInfo(2u).setDim(0u);
+            kernelSplit3DBuilder.bake(multiDispatchInfo);
+            UNRECOVERABLE_IF(leftSize + rightSize + middleSizeEls * middleElSize != operationParams.size.x);
+            return true;
+        } else {
+            NEO::DispatchInfoBuilder<SplitDispatch::Dim::d3D, SplitDispatch::SplitMode::noSplit> kernelNoSplit3DBuilder(clDevice);
+            kernelNoSplit3DBuilder.setKernel(kernelBytes[dimensions - 1]->getKernel(rootDeviceIndex));
+            if (operationParams.srcMemObj) {
+                kernelNoSplit3DBuilder.setArg(0, operationParams.srcMemObj);
+            } else {
+                kernelNoSplit3DBuilder.setArgSvm(0, hostPtrSize, srcPtr, nullptr, CL_MEM_READ_ONLY);
+            }
+
+            bool isDestinationInSystem = false;
+            if (operationParams.dstMemObj) {
+                kernelNoSplit3DBuilder.setArg(1, operationParams.dstMemObj);
+                isDestinationInSystem = Kernel::graphicsAllocationTypeUseSystemMemory(operationParams.dstMemObj->getGraphicsAllocation(rootDeviceIndex)->getAllocationType());
+            } else {
+                kernelNoSplit3DBuilder.setArgSvm(1, hostPtrSize, dstPtr, nullptr, 0u);
+                isDestinationInSystem = dstPtr != nullptr;
+            }
+            kernelNoSplit3DBuilder.setKernelDestinationArgumentInSystem(isDestinationInSystem);
+
+            OffsetType kSrcOrigin[4] = {static_cast<OffsetType>(operationParams.srcOffset.x + srcOffsetFromAlignedPtr), static_cast<OffsetType>(operationParams.srcOffset.y), static_cast<OffsetType>(operationParams.srcOffset.z), 0};
+            kernelNoSplit3DBuilder.setArg(2, originSize, kSrcOrigin);
+            OffsetType kDstOrigin[4] = {static_cast<OffsetType>(operationParams.dstOffset.x + dstOffsetFromAlignedPtr), static_cast<OffsetType>(operationParams.dstOffset.y), static_cast<OffsetType>(operationParams.dstOffset.z), 0};
+            kernelNoSplit3DBuilder.setArg(3, originSize, kDstOrigin);
+            OffsetType kSrcPitch[2] = {static_cast<OffsetType>(operationParams.srcRowPitch), static_cast<OffsetType>(operationParams.srcSlicePitch)};
+            kernelNoSplit3DBuilder.setArg(4, pitchSize, kSrcPitch);
+            OffsetType kDstPitch[2] = {static_cast<OffsetType>(operationParams.dstRowPitch), static_cast<OffsetType>(operationParams.dstSlicePitch)};
+            kernelNoSplit3DBuilder.setArg(5, pitchSize, kDstPitch);
+            kernelNoSplit3DBuilder.setDispatchGeometry(operationParams.size, Vec3<size_t>{0, 0, 0}, Vec3<size_t>{0, 0, 0});
+            kernelNoSplit3DBuilder.bake(multiDispatchInfo);
+            return true;
+        }
+    }
+
+    bool buildDispatchInfos(MultiDispatchInfo &multiDispatchInfo) const override {
+        if (mode.wideMode) {
+            return buildDispatchInfosTyped<uint64_t>(multiDispatchInfo);
+        }
+        return buildDispatchInfosTyped<uint32_t>(multiDispatchInfo);
+    }
+
+  protected:
+    BuiltIn::AddressingMode mode;
+    MultiDeviceKernel *kernelBytes[3]{};
+    MultiDeviceKernel *kernelLeft[3]{};
+    MultiDeviceKernel *kernelMiddle[3]{};
+    MultiDeviceKernel *kernelRight[3]{};
+};
+
+class FillBufferOp : public BuiltIn::DispatchInfoBuilder {
+  public:
+    FillBufferOp(BuiltIns &kernelsLib, ClDevice &device, BuiltIn::AddressingMode mode)
+        : BuiltIn::DispatchInfoBuilder(kernelsLib, device), mode(mode) {
+        populate(BuiltIn::BaseKernel::fillBuffer, mode, getCompilerOptions(mode),
+                 "FillBufferLeftLeftover", kernLeftLeftover,
+                 "FillBufferMiddle", kernMiddle,
+                 "FillBufferRightLeftover", kernRightLeftover);
+    }
+
+    template <typename OffsetType>
+    bool buildDispatchInfosTyped(MultiDispatchInfo &multiDispatchInfo) const {
+        NEO::DispatchInfoBuilder<SplitDispatch::Dim::d1D, SplitDispatch::SplitMode::kernelSplit> kernelSplit1DBuilder(clDevice);
+        auto &operationParams = multiDispatchInfo.peekBuiltinOpParams();
+
+        uintptr_t start = reinterpret_cast<uintptr_t>(operationParams.dstPtr) + operationParams.dstOffset.x;
+        size_t middleAlignment = MemoryConstants::cacheLineSize;
+        size_t middleElSize = sizeof(uint32_t);
+
+        uintptr_t leftSize = start % middleAlignment;
+        leftSize = (leftSize > 0) ? (middleAlignment - leftSize) : 0;
+        leftSize = std::min(leftSize, operationParams.size.x);
+        uintptr_t rightSize = (start + operationParams.size.x) % middleAlignment;
+        rightSize = std::min(rightSize, operationParams.size.x - leftSize);
+        uintptr_t middleSizeBytes = operationParams.size.x - leftSize - rightSize;
+        auto middleSizeEls = middleSizeBytes / middleElSize;
+
+        uint32_t rootDeviceIndex = clDevice.getRootDeviceIndex();
+        kernelSplit1DBuilder.setKernel(SplitDispatch::RegionCoordX::left, kernLeftLeftover->getKernel(rootDeviceIndex));
+        kernelSplit1DBuilder.setKernel(SplitDispatch::RegionCoordX::middle, kernMiddle->getKernel(rootDeviceIndex));
+        kernelSplit1DBuilder.setKernel(SplitDispatch::RegionCoordX::right, kernRightLeftover->getKernel(rootDeviceIndex));
+
+        DEBUG_BREAK_IF((operationParams.srcMemObj == nullptr) || (operationParams.srcOffset != 0));
+        DEBUG_BREAK_IF((operationParams.dstMemObj == nullptr) && (operationParams.dstSvmAlloc == nullptr) && (operationParams.dstPtr == nullptr));
+
+        bool isDestinationInSystem = false;
+        if (operationParams.dstSvmAlloc) {
+            kernelSplit1DBuilder.setArgSvmAlloc(0, operationParams.dstPtr, operationParams.dstSvmAlloc);
+            isDestinationInSystem = Kernel::graphicsAllocationTypeUseSystemMemory(operationParams.dstSvmAlloc->getAllocationType());
+        } else if (operationParams.dstMemObj) {
+            kernelSplit1DBuilder.setArg(0, operationParams.dstMemObj);
+            isDestinationInSystem = Kernel::graphicsAllocationTypeUseSystemMemory(operationParams.dstMemObj->getGraphicsAllocation(rootDeviceIndex)->getAllocationType());
+        } else {
+            DEBUG_BREAK_IF(operationParams.dstPtr == nullptr);
+            kernelSplit1DBuilder.setArgSvm(0, operationParams.size.x + operationParams.dstOffset.x, operationParams.dstPtr, nullptr, 0u);
+            isDestinationInSystem = true;
+        }
+        kernelSplit1DBuilder.setKernelDestinationArgumentInSystem(isDestinationInSystem);
+
+        kernelSplit1DBuilder.setArg(SplitDispatch::RegionCoordX::left, 1, static_cast<OffsetType>(operationParams.dstOffset.x));
+        kernelSplit1DBuilder.setArg(SplitDispatch::RegionCoordX::middle, 1, static_cast<OffsetType>(operationParams.dstOffset.x + leftSize));
+        kernelSplit1DBuilder.setArg(SplitDispatch::RegionCoordX::right, 1, static_cast<OffsetType>(operationParams.dstOffset.x + leftSize + middleSizeBytes));
+
+        auto graphicsAllocation = operationParams.srcMemObj->getMultiGraphicsAllocation().getDefaultGraphicsAllocation();
+        kernelSplit1DBuilder.setArgSvm(2, operationParams.srcMemObj->getSize(), reinterpret_cast<void *>(graphicsAllocation->getGpuAddressToPatch()), graphicsAllocation, CL_MEM_READ_ONLY);
+
+        kernelSplit1DBuilder.setArg(SplitDispatch::RegionCoordX::left, 3, static_cast<OffsetType>(operationParams.srcMemObj->getSize()));
+        kernelSplit1DBuilder.setArg(SplitDispatch::RegionCoordX::middle, 3, static_cast<OffsetType>(operationParams.srcMemObj->getSize() / middleElSize));
+        kernelSplit1DBuilder.setArg(SplitDispatch::RegionCoordX::right, 3, static_cast<OffsetType>(operationParams.srcMemObj->getSize()));
+
+        kernelSplit1DBuilder.setDispatchGeometry(SplitDispatch::RegionCoordX::left, Vec3<size_t>{leftSize, 0, 0}, Vec3<size_t>{0, 0, 0}, Vec3<size_t>{0, 0, 0});
+        kernelSplit1DBuilder.setDispatchGeometry(SplitDispatch::RegionCoordX::middle, Vec3<size_t>{middleSizeEls, 0, 0}, Vec3<size_t>{0, 0, 0}, Vec3<size_t>{0, 0, 0});
+        kernelSplit1DBuilder.setDispatchGeometry(SplitDispatch::RegionCoordX::right, Vec3<size_t>{rightSize, 0, 0}, Vec3<size_t>{0, 0, 0}, Vec3<size_t>{0, 0, 0});
+        kernelSplit1DBuilder.bake(multiDispatchInfo);
+        return true;
+    }
+
+    bool buildDispatchInfos(MultiDispatchInfo &multiDispatchInfo) const override {
+        if (mode.wideMode) {
+            return buildDispatchInfosTyped<uint64_t>(multiDispatchInfo);
+        }
+        return buildDispatchInfosTyped<uint32_t>(multiDispatchInfo);
+    }
+
+  protected:
+    BuiltIn::AddressingMode mode;
+    MultiDeviceKernel *kernLeftLeftover = nullptr;
+    MultiDeviceKernel *kernMiddle = nullptr;
+    MultiDeviceKernel *kernRightLeftover = nullptr;
+};
+
+class CopyBufferToImage3dOp : public BuiltIn::DispatchInfoBuilder {
+  public:
+    CopyBufferToImage3dOp(BuiltIns &kernelsLib, ClDevice &device, BuiltIn::AddressingMode mode)
+        : BuiltIn::DispatchInfoBuilder(kernelsLib, device), mode(mode) {
+        populate(BuiltIn::BaseKernel::copyBufferToImage3d, mode, getCompilerOptions(mode),
+                 "CopyBufferToImage3dBytes", kernelBytes[0],
+                 "CopyBufferToImage3d2Bytes", kernelBytes[1],
+                 "CopyBufferToImage3d4Bytes", kernelBytes[2],
+                 "CopyBufferToImage3d8Bytes", kernelBytes[3],
+                 "CopyBufferToImage3d16Bytes", kernelBytes[4],
+                 "CopyBufferToImage3d16BytesAligned", kernel16BytesAligned);
+    }
+
+    template <typename OffsetType>
+    bool buildDispatchInfosTyped(MultiDispatchInfo &multiDispatchInfo) const {
+        NEO::DispatchInfoBuilder<SplitDispatch::Dim::d3D, SplitDispatch::SplitMode::noSplit> kernelNoSplit3DBuilder(clDevice);
+        auto &operationParams = multiDispatchInfo.peekBuiltinOpParams();
+        DEBUG_BREAK_IF(!(((operationParams.srcPtr != nullptr) || (operationParams.srcMemObj != nullptr)) && (operationParams.dstPtr == nullptr)));
+
+        auto dstImage = castToObjectOrAbort<Image>(operationParams.dstMemObj);
+        auto dstImageRedescribed = dstImage->redescribe();
+        multiDispatchInfo.pushRedescribedMemObj(std::unique_ptr<MemObj>(dstImageRedescribed));
+
+        auto bytesPerPixel = dstImage->getSurfaceFormatInfo().surfaceFormat.imageElementSizeInBytes;
+        size_t region[] = {operationParams.size.x, operationParams.size.y, operationParams.size.z};
+        auto srcRowPitch = operationParams.srcRowPitch ? operationParams.srcRowPitch : region[0] * bytesPerPixel;
+        auto srcSlicePitch = operationParams.srcSlicePitch ? operationParams.srcSlicePitch : ((dstImage->getImageDesc().image_type == CL_MEM_OBJECT_IMAGE1D_ARRAY ? 1 : region[1]) * srcRowPitch);
+        size_t hostPtrSize = operationParams.srcPtr ? Image::calculateHostPtrSize(region, srcRowPitch, srcSlicePitch, bytesPerPixel, dstImage->getImageDesc().image_type) : 0;
+        hostPtrSize += operationParams.srcOffset.x;
+
+        auto bytesExponent = Math::log2(bytesPerPixel);
+        DEBUG_BREAK_IF(bytesExponent >= 5);
+        MultiDeviceKernel *selectedKernel = nullptr;
+        uintptr_t srcAddress = getBufferAddress(operationParams.srcPtr, operationParams.srcMemObj, clDevice.getRootDeviceIndex());
+        if (bytesExponent == 4 && srcAddress && isAligned<16>(srcAddress, operationParams.srcOffset.x, srcRowPitch, srcSlicePitch)) {
+            selectedKernel = kernel16BytesAligned;
+        } else {
+            selectedKernel = kernelBytes[bytesExponent];
+        }
+        kernelNoSplit3DBuilder.setKernel(selectedKernel->getKernel(clDevice.getRootDeviceIndex()));
+
+        if (operationParams.srcPtr) {
+            kernelNoSplit3DBuilder.setArgSvm(0, hostPtrSize, operationParams.srcPtr, nullptr, CL_MEM_READ_ONLY);
+        } else {
+            kernelNoSplit3DBuilder.setArg(0, operationParams.srcMemObj);
+        }
+        kernelNoSplit3DBuilder.setArg(1, dstImageRedescribed, operationParams.dstMipLevel);
+        kernelNoSplit3DBuilder.setArg(2, static_cast<OffsetType>(operationParams.srcOffset.x));
+        {
+            uint32_t origin[] = {static_cast<uint32_t>(operationParams.dstOffset.x), static_cast<uint32_t>(operationParams.dstOffset.y), static_cast<uint32_t>(operationParams.dstOffset.z), 0};
+            kernelNoSplit3DBuilder.setArg(3, sizeof(origin), origin);
+        }
+        {
+            OffsetType pitch[] = {static_cast<OffsetType>(srcRowPitch), static_cast<OffsetType>(srcSlicePitch)};
+            kernelNoSplit3DBuilder.setArg(4, sizeof(pitch), pitch);
+        }
+        kernelNoSplit3DBuilder.setDispatchGeometry(operationParams.size, Vec3<size_t>{0, 0, 0}, Vec3<size_t>{0, 0, 0});
+        kernelNoSplit3DBuilder.bake(multiDispatchInfo);
+        return true;
+    }
+
+    bool buildDispatchInfos(MultiDispatchInfo &multiDispatchInfo) const override {
+        if (mode.wideMode) {
+            return buildDispatchInfosTyped<uint64_t>(multiDispatchInfo);
+        }
+        return buildDispatchInfosTyped<uint32_t>(multiDispatchInfo);
+    }
+
+  protected:
+    BuiltIn::AddressingMode mode;
+    MultiDeviceKernel *kernelBytes[5] = {nullptr};
+    MultiDeviceKernel *kernel16BytesAligned = nullptr;
+};
+
+class CopyImage3dToBufferOp : public BuiltIn::DispatchInfoBuilder {
+  public:
+    CopyImage3dToBufferOp(BuiltIns &kernelsLib, ClDevice &device, BuiltIn::AddressingMode mode)
+        : BuiltIn::DispatchInfoBuilder(kernelsLib, device), mode(mode) {
+        populate(BuiltIn::BaseKernel::copyImage3dToBuffer, mode, getCompilerOptions(mode),
+                 "CopyImage3dToBufferBytes", kernelBytes[0],
+                 "CopyImage3dToBuffer2Bytes", kernelBytes[1],
+                 "CopyImage3dToBuffer4Bytes", kernelBytes[2],
+                 "CopyImage3dToBuffer8Bytes", kernelBytes[3],
+                 "CopyImage3dToBuffer16Bytes", kernelBytes[4],
+                 "CopyImage3dToBuffer16BytesAligned", kernel16BytesAligned);
+    }
+
+    template <typename OffsetType>
+    bool buildDispatchInfosTyped(MultiDispatchInfo &multiDispatchInfo) const {
+        NEO::DispatchInfoBuilder<SplitDispatch::Dim::d3D, SplitDispatch::SplitMode::noSplit> kernelNoSplit3DBuilder(clDevice);
+        auto &operationParams = multiDispatchInfo.peekBuiltinOpParams();
+        DEBUG_BREAK_IF(!((operationParams.srcPtr == nullptr) && ((operationParams.dstPtr != nullptr) || (operationParams.dstMemObj != nullptr))));
+
+        auto srcImage = castToObjectOrAbort<Image>(operationParams.srcMemObj);
+        auto srcImageRedescribed = srcImage->redescribe();
+        multiDispatchInfo.pushRedescribedMemObj(std::unique_ptr<MemObj>(srcImageRedescribed));
+
+        auto bytesPerPixel = srcImage->getSurfaceFormatInfo().surfaceFormat.imageElementSizeInBytes;
+        size_t region[] = {operationParams.size.x, operationParams.size.y, operationParams.size.z};
+        auto dstRowPitch = operationParams.dstRowPitch ? operationParams.dstRowPitch : region[0] * bytesPerPixel;
+        auto dstSlicePitch = operationParams.dstSlicePitch ? operationParams.dstSlicePitch : ((srcImage->getImageDesc().image_type == CL_MEM_OBJECT_IMAGE1D_ARRAY ? 1 : region[1]) * dstRowPitch);
+        size_t hostPtrSize = operationParams.dstPtr ? Image::calculateHostPtrSize(region, dstRowPitch, dstSlicePitch, bytesPerPixel, srcImage->getImageDesc().image_type) : 0;
+        hostPtrSize += operationParams.dstOffset.x;
+
+        uint32_t rootDeviceIndex = clDevice.getRootDeviceIndex();
+        auto bytesExponent = Math::log2(bytesPerPixel);
+        DEBUG_BREAK_IF(bytesExponent >= 5);
+        MultiDeviceKernel *selectedKernel = nullptr;
+        uintptr_t dstAddress = getBufferAddress(operationParams.dstPtr, operationParams.dstMemObj, rootDeviceIndex);
+        if (bytesExponent == 4 && dstAddress && isAligned<16>(dstAddress, operationParams.dstOffset.x, dstRowPitch, dstSlicePitch)) {
+            selectedKernel = kernel16BytesAligned;
+        } else {
+            selectedKernel = kernelBytes[bytesExponent];
+        }
+        kernelNoSplit3DBuilder.setKernel(selectedKernel->getKernel(rootDeviceIndex));
+
+        kernelNoSplit3DBuilder.setArg(0, srcImageRedescribed, operationParams.srcMipLevel);
+        bool isDestinationInSystem = false;
+        if (operationParams.dstPtr) {
+            kernelNoSplit3DBuilder.setArgSvm(1, hostPtrSize, operationParams.dstPtr, nullptr, 0u);
+            isDestinationInSystem = operationParams.dstPtr != nullptr;
+        } else {
+            kernelNoSplit3DBuilder.setArg(1, operationParams.dstMemObj);
+            isDestinationInSystem = Kernel::graphicsAllocationTypeUseSystemMemory(operationParams.dstMemObj->getGraphicsAllocation(rootDeviceIndex)->getAllocationType());
+        }
+        kernelNoSplit3DBuilder.setKernelDestinationArgumentInSystem(isDestinationInSystem);
+
+        {
+            uint32_t origin[] = {static_cast<uint32_t>(operationParams.srcOffset.x), static_cast<uint32_t>(operationParams.srcOffset.y), static_cast<uint32_t>(operationParams.srcOffset.z), 0};
+            kernelNoSplit3DBuilder.setArg(2, sizeof(origin), origin);
+        }
+        kernelNoSplit3DBuilder.setArg(3, static_cast<OffsetType>(operationParams.dstOffset.x));
+        {
+            OffsetType pitch[] = {static_cast<OffsetType>(dstRowPitch), static_cast<OffsetType>(dstSlicePitch)};
+            kernelNoSplit3DBuilder.setArg(4, sizeof(pitch), pitch);
+        }
+        kernelNoSplit3DBuilder.setDispatchGeometry(operationParams.size, Vec3<size_t>{0, 0, 0}, Vec3<size_t>{0, 0, 0});
+        kernelNoSplit3DBuilder.bake(multiDispatchInfo);
+        return true;
+    }
+
+    bool buildDispatchInfos(MultiDispatchInfo &multiDispatchInfo) const override {
+        if (mode.wideMode) {
+            return buildDispatchInfosTyped<uint64_t>(multiDispatchInfo);
+        }
+        return buildDispatchInfosTyped<uint32_t>(multiDispatchInfo);
+    }
+
+  protected:
+    BuiltIn::AddressingMode mode;
+    MultiDeviceKernel *kernelBytes[5] = {nullptr};
+    MultiDeviceKernel *kernel16BytesAligned = nullptr;
+};
+
+class CopyImageToImage3dOp : public BuiltIn::DispatchInfoBuilder {
+  public:
+    CopyImageToImage3dOp(BuiltIns &kernelsLib, ClDevice &device, BuiltIn::AddressingMode mode)
+        : BuiltIn::DispatchInfoBuilder(kernelsLib, device), mode(mode) {
+        populate(BuiltIn::BaseKernel::copyImageToImage3d, mode, "",
+                 "CopyImage3dToImage3d", kernelCopyImage3dToImage3d,
+                 "CopyImage1dBufferToImage3d", kernelCopyImage1dBufferToImage3d,
+                 "CopyImage3dToImage1dBuffer", kernelCopyImage3dToImage1dBuffer,
+                 "CopyImage1dBufferToImage1dBuffer", kernelCopyImage1dBufferToImage1dBuffer);
+    }
+
+    bool buildDispatchInfos(MultiDispatchInfo &multiDispatchInfo) const override {
+        NEO::DispatchInfoBuilder<SplitDispatch::Dim::d3D, SplitDispatch::SplitMode::noSplit> kernelNoSplit3DBuilder(clDevice);
+        auto &operationParams = multiDispatchInfo.peekBuiltinOpParams();
+        DEBUG_BREAK_IF(!((operationParams.srcPtr == nullptr) && (operationParams.dstPtr == nullptr)));
+
+        auto srcImage = castToObjectOrAbort<Image>(operationParams.srcMemObj);
+        auto dstImage = castToObjectOrAbort<Image>(operationParams.dstMemObj);
+
+        auto srcImageRedescribed = srcImage->redescribe();
+        auto dstImageRedescribed = dstImage->redescribe();
+
+        auto srcImageDescriptor = Image::convertDescriptor(srcImage->getImageDesc());
+        auto srcSurfaceFormatInfo = srcImage->getSurfaceFormatInfo();
+        SurfaceOffsets srcSurfaceOffsets;
+        srcImage->getSurfaceOffsets(srcSurfaceOffsets);
+        ImageInfo srcImgInfo{};
+        srcImgInfo.imgDesc = srcImageDescriptor;
+        srcImgInfo.surfaceFormat = &srcSurfaceFormatInfo.surfaceFormat;
+        srcImgInfo.xOffset = srcSurfaceOffsets.xOffset;
+
+        auto dstImageDescriptor = Image::convertDescriptor(dstImage->getImageDesc());
+        auto dstSurfaceFormatInfo = dstImage->getSurfaceFormatInfo();
+        SurfaceOffsets dstSurfaceOffsets;
+        dstImage->getSurfaceOffsets(dstSurfaceOffsets);
+        ImageInfo dstImgInfo{};
+        dstImgInfo.imgDesc = dstImageDescriptor;
+        dstImgInfo.surfaceFormat = &dstSurfaceFormatInfo.surfaceFormat;
+        dstImgInfo.xOffset = dstSurfaceOffsets.xOffset;
+
+        const auto *srcAllocation = srcImage->getGraphicsAllocation(clDevice.getRootDeviceIndex());
+        const auto *dstAllocation = dstImage->getGraphicsAllocation(clDevice.getRootDeviceIndex());
+
+        if (ImageHelper::areImagesCompatibleWithPackedFormat(clDevice.getRootDeviceEnvironment(), srcImgInfo, dstImgInfo, srcAllocation, dstAllocation, operationParams.size.x)) {
+            srcImageRedescribed->setIsPackedFormat(true);
+            dstImageRedescribed->setIsPackedFormat(true);
+        }
+        multiDispatchInfo.pushRedescribedMemObj(std::unique_ptr<MemObj>(srcImageRedescribed));
+        multiDispatchInfo.pushRedescribedMemObj(std::unique_ptr<MemObj>(dstImageRedescribed));
+
+        bool src1dBuffer = srcImage->getImageDesc().image_type == CL_MEM_OBJECT_IMAGE1D_BUFFER;
+        bool dst1dBuffer = dstImage->getImageDesc().image_type == CL_MEM_OBJECT_IMAGE1D_BUFFER;
+
+        if (src1dBuffer && dst1dBuffer) {
+            kernelNoSplit3DBuilder.setKernel(kernelCopyImage1dBufferToImage1dBuffer->getKernel(clDevice.getRootDeviceIndex()));
+        } else if (src1dBuffer) {
+            kernelNoSplit3DBuilder.setKernel(kernelCopyImage1dBufferToImage3d->getKernel(clDevice.getRootDeviceIndex()));
+        } else if (dst1dBuffer) {
+            kernelNoSplit3DBuilder.setKernel(kernelCopyImage3dToImage1dBuffer->getKernel(clDevice.getRootDeviceIndex()));
+        } else {
+            kernelNoSplit3DBuilder.setKernel(kernelCopyImage3dToImage3d->getKernel(clDevice.getRootDeviceIndex()));
+        }
+
+        kernelNoSplit3DBuilder.setArg(0, srcImageRedescribed, operationParams.srcMipLevel);
+        kernelNoSplit3DBuilder.setArg(1, dstImageRedescribed, operationParams.dstMipLevel);
+        {
+            uint32_t origin[] = {static_cast<uint32_t>(operationParams.srcOffset.x), static_cast<uint32_t>(operationParams.srcOffset.y), static_cast<uint32_t>(operationParams.srcOffset.z), 0};
+            kernelNoSplit3DBuilder.setArg(2, sizeof(origin), origin);
+        }
+        {
+            uint32_t origin[] = {static_cast<uint32_t>(operationParams.dstOffset.x), static_cast<uint32_t>(operationParams.dstOffset.y), static_cast<uint32_t>(operationParams.dstOffset.z), 0};
+            kernelNoSplit3DBuilder.setArg(3, sizeof(origin), origin);
+        }
+        kernelNoSplit3DBuilder.setDispatchGeometry(operationParams.size, Vec3<size_t>{0, 0, 0}, Vec3<size_t>{0, 0, 0});
+        kernelNoSplit3DBuilder.bake(multiDispatchInfo);
+        return true;
+    }
+
+  protected:
+    BuiltIn::AddressingMode mode;
+    MultiDeviceKernel *kernelCopyImage3dToImage3d = nullptr;
+    MultiDeviceKernel *kernelCopyImage1dBufferToImage3d = nullptr;
+    MultiDeviceKernel *kernelCopyImage3dToImage1dBuffer = nullptr;
+    MultiDeviceKernel *kernelCopyImage1dBufferToImage1dBuffer = nullptr;
+};
+
+class FillImageOp : public BuiltIn::DispatchInfoBuilder {
+  public:
+    FillImageOp(BuiltIns &kernelsLib, ClDevice &device, BuiltIn::BaseKernel baseKernel, BuiltIn::AddressingMode mode)
+        : BuiltIn::DispatchInfoBuilder(kernelsLib, device), mode(mode) {
+        const char *kernelName = (baseKernel == BuiltIn::BaseKernel::fillImage1dBuffer) ? "FillImage1dBuffer" : "FillImage3d";
+        populate(baseKernel, mode, "", kernelName, kernel);
+    }
+
+    bool buildDispatchInfos(MultiDispatchInfo &multiDispatchInfo) const override {
+        NEO::DispatchInfoBuilder<SplitDispatch::Dim::d3D, SplitDispatch::SplitMode::noSplit> kernelNoSplit3DBuilder(clDevice);
+        auto &operationParams = multiDispatchInfo.peekBuiltinOpParams();
+        DEBUG_BREAK_IF(!((operationParams.srcMemObj == nullptr) && (operationParams.srcPtr != nullptr) && (operationParams.dstPtr == nullptr)));
+
+        auto image = castToObjectOrAbort<Image>(operationParams.dstMemObj);
+        auto imageRedescribed = image->redescribeFillImage();
+        multiDispatchInfo.pushRedescribedMemObj(std::unique_ptr<MemObj>(imageRedescribed));
+
+        kernelNoSplit3DBuilder.setKernel(kernel->getKernel(clDevice.getRootDeviceIndex()));
+        kernelNoSplit3DBuilder.setArg(0, imageRedescribed);
+
+        int iFillColor[4] = {0};
+        const void *fillColor = operationParams.srcPtr;
+        convertFillColor(fillColor, iFillColor, image->getSurfaceFormatInfo().oclImageFormat,
+                         imageRedescribed->getSurfaceFormatInfo().oclImageFormat);
+        kernelNoSplit3DBuilder.setArg(1, 4 * sizeof(int32_t), iFillColor);
+
+        {
+            uint32_t offset[] = {static_cast<uint32_t>(operationParams.dstOffset.x), static_cast<uint32_t>(operationParams.dstOffset.y), static_cast<uint32_t>(operationParams.dstOffset.z), 0};
+            kernelNoSplit3DBuilder.setArg(2, sizeof(offset), offset);
+        }
+
+        kernelNoSplit3DBuilder.setDispatchGeometry(operationParams.size, Vec3<size_t>{0, 0, 0}, Vec3<size_t>{0, 0, 0});
+        kernelNoSplit3DBuilder.bake(multiDispatchInfo);
+        return true;
+    }
+
+  protected:
+    BuiltIn::AddressingMode mode;
+    MultiDeviceKernel *kernel = nullptr;
+};
+
+BuiltIn::DispatchInfoBuilder &BuiltIn::DispatchBuilderOp::getBuiltinDispatchInfoBuilder(BuiltIn::BaseKernel kernel, const BuiltIn::AddressingMode &mode, ClDevice &device) {
+    auto &builtins = *device.getDevice().getBuiltIns();
+    auto index = BuiltIn::builderIndex(kernel, mode);
+    UNRECOVERABLE_IF(index >= BuiltIn::maxBuilderIndex());
+    auto &[builder, onceFlag] = device.peekBuilders()[index];
+
+    std::call_once(onceFlag, [&] {
+        switch (kernel) {
+        case BuiltIn::BaseKernel::copyBufferToBuffer:
+            builder = std::make_unique<CopyBufferToBufferOp>(builtins, device, mode);
+            break;
+        case BuiltIn::BaseKernel::copyBufferRect:
+            builder = std::make_unique<CopyBufferRectOp>(builtins, device, mode);
+            break;
+        case BuiltIn::BaseKernel::fillBuffer:
+            builder = std::make_unique<FillBufferOp>(builtins, device, mode);
+            break;
+        case BuiltIn::BaseKernel::copyBufferToImage3d:
+            builder = std::make_unique<CopyBufferToImage3dOp>(builtins, device, mode);
+            break;
+        case BuiltIn::BaseKernel::copyImage3dToBuffer:
+            builder = std::make_unique<CopyImage3dToBufferOp>(builtins, device, mode);
+            break;
+        case BuiltIn::BaseKernel::copyImageToImage3d:
+            builder = std::make_unique<CopyImageToImage3dOp>(builtins, device, mode);
+            break;
+        case BuiltIn::BaseKernel::fillImage3d:
+        case BuiltIn::BaseKernel::fillImage1dBuffer:
+            builder = std::make_unique<FillImageOp>(builtins, device, kernel, mode);
+            break;
+        case BuiltIn::BaseKernel::auxTranslation:
+            builder = std::make_unique<AuxTranslationBuiltin>(builtins, device, mode);
+            break;
+        default:
+            UNRECOVERABLE_IF("getBuiltinDispatchInfoBuilder failed");
+        }
+    });
+    return *builder;
+}
+
+BuiltIn::OwnershipWrapper::OwnershipWrapper(BuiltIn::DispatchInfoBuilder &inputBuilder, Context *context) {
+    takeOwnership(inputBuilder, context);
+}
+BuiltIn::OwnershipWrapper::~OwnershipWrapper() {
+    if (builder) {
+        for (auto &kernel : builder->peekUsedKernels()) {
+            kernel->releaseOwnership();
+        }
+        if (!builder->peekUsedKernels().empty()) {
+            builder->peekUsedKernels()[0]->getProgram()->setContext(nullptr);
+            builder->peekUsedKernels()[0]->getProgram()->releaseOwnership();
+        }
+    }
+}
+void BuiltIn::OwnershipWrapper::takeOwnership(BuiltIn::DispatchInfoBuilder &inputBuilder, Context *context) {
+    UNRECOVERABLE_IF(builder);
+    builder = &inputBuilder;
+    if (!builder->peekUsedKernels().empty()) {
+        builder->peekUsedKernels()[0]->getProgram()->takeOwnership();
+        builder->peekUsedKernels()[0]->getProgram()->setContext(context);
+    }
+    for (auto &kernel : builder->peekUsedKernels()) {
+        kernel->takeOwnership();
+    }
+}
+
+std::unique_ptr<Program> BuiltIn::DispatchInfoBuilder::createProgramFromCode(const BuiltIn::Code &bc, const ClDeviceVector &deviceVector) {
+    std::unique_ptr<Program> ret;
+    const char *data = bc.resource.data;
+    size_t dataLen = bc.resource.size;
+    cl_int err = 0;
+    switch (bc.type) {
+    default:
+        break;
+    case BuiltIn::CodeType::source:
+    case BuiltIn::CodeType::intermediate:
+        ret.reset(Program::createBuiltInFromSource(data, nullptr, deviceVector, &err));
+        break;
+    case BuiltIn::CodeType::binary:
+        ret.reset(Program::createBuiltInFromGenBinary(nullptr, deviceVector, data, dataLen, &err));
+        break;
+    }
+    return ret;
+}
+
+} // namespace NEO

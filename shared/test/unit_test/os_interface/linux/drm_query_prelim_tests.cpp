@@ -1,0 +1,320 @@
+/*
+ * Copyright (C) 2022-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#include "shared/source/os_interface/linux/drm_buffer_object.h"
+#include "shared/source/os_interface/linux/i915.h"
+#include "shared/source/os_interface/linux/os_context_linux.h"
+#include "shared/test/common/helpers/debug_manager_state_restore.h"
+#include "shared/test/common/helpers/engine_descriptor_helper.h"
+#include "shared/test/common/helpers/variable_backup.h"
+#include "shared/test/common/libult/linux/drm_mock_prelim_context.h"
+#include "shared/test/common/libult/linux/drm_query_mock.h"
+#include "shared/test/common/mocks/mock_execution_environment.h"
+#include "shared/test/common/mocks/mock_product_helper.h"
+#include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
+#include "shared/test/common/test_macros/hw_test.h"
+
+#include "gtest/gtest.h"
+
+using namespace NEO;
+
+using DrmQueryTest = ::testing::Test;
+using DrmPrelimTest = ::testing::Test;
+using DrmBufferObjectTestPrelim = ::testing::Test;
+using DrmBufferObjectPrelim = ::testing::Test;
+using DrmTestPrelim = ::testing::Test;
+
+HWTEST2_F(DrmQueryTest, givenDirectSubmissionActiveWhenCreateDrmContextThenProperFlagIsSet, IsAtMostXeCore) {
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    DrmQueryMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
+
+    drm.createDrmContext(0, true, false);
+
+    EXPECT_TRUE(drm.receivedContextCreateFlags & DrmPrelimHelper::getLongRunningContextCreateFlag());
+}
+
+HWTEST2_F(DrmQueryTest, givenCooperativeEngineWhenCreateDrmContextThenRunAloneContextIsRequested, IsAtMostXeCore) {
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    DrmQueryMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
+
+    drm.createDrmContext(0, false, true);
+
+    const auto &extSetparam = drm.receivedContextCreateSetParam;
+
+    EXPECT_EQ(static_cast<uint32_t>(I915_CONTEXT_CREATE_EXT_SETPARAM), extSetparam.base.name);
+    EXPECT_EQ(0u, extSetparam.base.nextExtension);
+    EXPECT_EQ(0u, extSetparam.base.flags);
+
+    EXPECT_EQ(static_cast<uint64_t>(DrmPrelimHelper::getRunAloneContextParam()), extSetparam.param.param);
+    EXPECT_EQ(0u, extSetparam.param.size);
+    EXPECT_EQ(0u, extSetparam.param.contextId);
+    EXPECT_EQ(0u, extSetparam.param.value);
+}
+
+HWTEST2_F(DrmQueryTest, givenCreateContextWithAccessCountersWhenDrmContextIsCreatedThenProgramAccessCountersWithDefaultGranularity, IsAtMostXeCore) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.CreateContextWithAccessCounters.set(1);
+
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    DrmQueryMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
+
+    auto ret = drm.createDrmContext(0, false, false);
+    EXPECT_EQ(0, ret);
+
+    EXPECT_TRUE(drm.receivedContextCreateFlags & I915_CONTEXT_CREATE_FLAGS_USE_EXTENSIONS);
+
+    auto extSetparam = drm.receivedContextCreateSetParam;
+
+    EXPECT_EQ(static_cast<uint32_t>(I915_CONTEXT_CREATE_EXT_SETPARAM), extSetparam.base.name);
+    EXPECT_EQ(0u, extSetparam.base.nextExtension);
+    EXPECT_EQ(0u, extSetparam.base.flags);
+
+    EXPECT_EQ(static_cast<uint64_t>(DrmPrelimHelper::getAccContextParam()), extSetparam.param.param);
+    EXPECT_EQ(DrmPrelimHelper::getAccContextParamSize(), extSetparam.param.size);
+    EXPECT_EQ(0u, extSetparam.param.contextId);
+    EXPECT_NE(0u, extSetparam.param.value);
+
+    auto paramAcc = drm.context.receivedContextParamAcc;
+    ASSERT_TRUE(paramAcc);
+    EXPECT_EQ(1u, paramAcc->notify);
+    EXPECT_EQ(0u, paramAcc->trigger);
+    EXPECT_EQ(static_cast<uint8_t>(DrmPrelimHelper::getContextAcgValues()[1]), paramAcc->granularity);
+}
+
+HWTEST2_F(DrmQueryTest, givenCreateContextWithAccessCounterWhenDrmContextIsCreatedThenProgramAccessCountersWithSpecifiedTriggeringThreshold, IsAtMostXeCore) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.CreateContextWithAccessCounters.set(1);
+
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    DrmQueryMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
+
+    for (uint16_t threshold : {0, 1, 1024, 65535}) {
+        debugManager.flags.AccessCountersTrigger.set(threshold);
+
+        auto ret = drm.createDrmContext(0, false, false);
+        EXPECT_EQ(0, ret);
+
+        EXPECT_TRUE(drm.receivedContextCreateFlags & I915_CONTEXT_CREATE_FLAGS_USE_EXTENSIONS);
+
+        auto extSetparam = drm.receivedContextCreateSetParam;
+
+        EXPECT_EQ(static_cast<uint32_t>(I915_CONTEXT_CREATE_EXT_SETPARAM), extSetparam.base.name);
+        EXPECT_EQ(0u, extSetparam.base.nextExtension);
+        EXPECT_EQ(0u, extSetparam.base.flags);
+
+        EXPECT_EQ(static_cast<uint64_t>(DrmPrelimHelper::getAccContextParam()), extSetparam.param.param);
+        EXPECT_EQ(DrmPrelimHelper::getAccContextParamSize(), extSetparam.param.size);
+        EXPECT_EQ(0u, extSetparam.param.contextId);
+        EXPECT_NE(0u, extSetparam.param.value);
+
+        auto paramAcc = drm.context.receivedContextParamAcc;
+        ASSERT_TRUE(paramAcc);
+        EXPECT_EQ(DrmPrelimHelper::getContextAcgValues()[1], paramAcc->granularity);
+        EXPECT_EQ(1u, paramAcc->notify);
+        EXPECT_EQ(threshold, paramAcc->trigger);
+    }
+}
+
+HWTEST2_F(DrmQueryTest, givenCreateContextWithAccessCounterWhenDrmContextIsCreatedThenProgramAccessCountersWithSpecifiedGranularity, IsAtMostXeCore) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.CreateContextWithAccessCounters.set(1);
+
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    DrmQueryMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
+
+    for (uint8_t granularity : DrmPrelimHelper::getContextAcgValues()) {
+        debugManager.flags.AccessCountersGranularity.set(granularity);
+
+        auto ret = drm.createDrmContext(0, false, false);
+        EXPECT_EQ(0, ret);
+
+        EXPECT_TRUE(drm.receivedContextCreateFlags & I915_CONTEXT_CREATE_FLAGS_USE_EXTENSIONS);
+
+        auto extSetparam = drm.receivedContextCreateSetParam;
+
+        EXPECT_EQ(static_cast<uint32_t>(I915_CONTEXT_CREATE_EXT_SETPARAM), extSetparam.base.name);
+        EXPECT_EQ(0u, extSetparam.base.nextExtension);
+        EXPECT_EQ(0u, extSetparam.base.flags);
+
+        EXPECT_EQ(static_cast<uint64_t>(DrmPrelimHelper::getAccContextParam()), extSetparam.param.param);
+        EXPECT_EQ(DrmPrelimHelper::getAccContextParamSize(), extSetparam.param.size);
+        EXPECT_EQ(0u, extSetparam.param.contextId);
+        EXPECT_NE(0u, extSetparam.param.value);
+
+        auto paramAcc = drm.context.receivedContextParamAcc;
+        ASSERT_TRUE(paramAcc);
+        EXPECT_EQ(1u, paramAcc->notify);
+        EXPECT_EQ(0u, paramAcc->trigger);
+        EXPECT_EQ(static_cast<uint8_t>(granularity), paramAcc->granularity);
+    }
+}
+
+HWTEST2_F(DrmQueryTest, givenPrelimEuDebugEnabledWhenCallingIsDebugAttachAvailableThenReturnValueIsTrue, IsAtMostXeCore) {
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    DrmQueryMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
+    drm.allowDebugAttachCallBase = true;
+    drm.prelimEuDebugValue = 1;
+
+    EXPECT_TRUE(drm.isDebugAttachAvailable());
+}
+
+HWTEST2_F(DrmQueryTest, givenPrelimEuDebugDisabledWhenCallingIsDebugAttachAvailableThenReturnValueIsFalse, IsAtMostXeCore) {
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    DrmQueryMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
+    drm.allowDebugAttachCallBase = true;
+    drm.prelimEuDebugValue = 0;
+
+    EXPECT_FALSE(drm.isDebugAttachAvailable());
+}
+
+HWTEST2_F(DrmPrelimTest, GivenDebuggerOpenIoctlWhenErrorEbusyReturnedThenErrorIsReturnedWithoutReinvokingIoctl, IsAtMostXeCore) {
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    DrmQueryMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
+    drm.allowDebugAttachCallBase = true;
+    drm.baseErrno = false;
+
+    VariableBackup<decltype(SysCalls::sysCallsIoctl)> mockIoctl(&SysCalls::sysCallsIoctl, [](int fileDescriptor, unsigned long int request, void *arg) -> int {
+        return -1;
+    });
+    DrmDebuggerOpen open = {};
+    open.pid = 1;
+    open.events = 0;
+    drm.context.debuggerOpenRetval = -1;
+    drm.errnoRetVal = EBUSY;
+
+    auto ret = drm.Drm::ioctl(DrmIoctl::debuggerOpen, &open);
+    EXPECT_EQ(-1, ret);
+}
+
+HWTEST2_F(DrmPrelimTest, GivenDebuggerOpenIoctlWhenErrorEAgainOrEIntrReturnedThenIoctlIsCalledAgain, IsAtMostXeCore) {
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    DrmQueryMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
+    drm.allowDebugAttachCallBase = true;
+    drm.baseErrno = false;
+
+    DrmDebuggerOpen open = {};
+    open.pid = 1;
+    open.events = 0;
+
+    {
+        VariableBackup<decltype(SysCalls::sysCallsIoctl)> mockIoctl(&SysCalls::sysCallsIoctl, [](int fileDescriptor, unsigned long int request, void *arg) -> int {
+            static int callCount = 3;
+            if (callCount > 0) {
+                callCount--;
+                return -1;
+            }
+            return 0;
+        });
+
+        drm.errnoRetVal = EAGAIN;
+
+        auto ret = drm.Drm::ioctl(DrmIoctl::debuggerOpen, &open);
+        EXPECT_EQ(0, ret);
+    }
+
+    {
+        VariableBackup<decltype(SysCalls::sysCallsIoctl)> mockIoctl(&SysCalls::sysCallsIoctl, [](int fileDescriptor, unsigned long int request, void *arg) -> int {
+            static int callCount = 3;
+            if (callCount > 0) {
+                callCount--;
+                return -1;
+            }
+            return 0;
+        });
+
+        drm.ioctlCallsCount = 0;
+        drm.errnoRetVal = EINTR;
+
+        auto ret = drm.Drm::ioctl(DrmIoctl::debuggerOpen, &open);
+        EXPECT_EQ(0, ret);
+    }
+}
+
+struct BufferObjectMock : public BufferObject {
+    using BufferObject::BufferObject;
+    using BufferObject::fillExecObject;
+};
+
+HWTEST2_F(DrmBufferObjectTestPrelim, givenContextWhenQueryingVmIdThenIoctlIsCalled, IsAtMostXeCore) {
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    executionEnvironment->rootDeviceEnvironments[0]->initGmm();
+    executionEnvironment->initializeMemoryManager();
+    DrmQueryMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
+    BufferObjectMock bo(0u, &drm, 3, 1, 0, 1);
+    OsContextLinux osContext(drm, 0, 0u, EngineDescriptorHelper::getDefaultDescriptor());
+    osContext.ensureContextInitialized();
+
+    uint32_t vmId = 0;
+    drm.storedRetValForVmId = 10;
+    drm.queryVmId(0, vmId);
+
+    EXPECT_EQ(static_cast<uint64_t>(I915_CONTEXT_PARAM_VM), drm.receivedContextParamRequest.param);
+    EXPECT_EQ(static_cast<uint32_t>(drm.storedRetValForVmId), vmId);
+}
+
+HWTEST2_F(DrmBufferObjectTestPrelim, givenProvidedCtxIdWhenCallingWaitUserFenceThenExpectCtxFlagSetAndNoSoftFlagSet, IsAtMostXeCore) {
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    DrmQueryMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
+    OsContextLinux osContext(drm, 0, 0u, EngineDescriptorHelper::getDefaultDescriptor());
+    osContext.ensureContextInitialized();
+
+    uint64_t gpuAddress = 0x1020304000ull;
+    uint64_t value = 0x98765ull;
+    drm.waitUserFence(10u, gpuAddress, value, Drm::ValueWidth::u8, -1, 0u, false, NEO::InterruptId::notUsed, nullptr);
+
+    EXPECT_EQ(1u, drm.context.waitUserFenceCalled);
+    const auto &waitUserFence = drm.context.receivedWaitUserFence;
+    ASSERT_TRUE(waitUserFence);
+    EXPECT_EQ(10u, waitUserFence->ctxId);
+    EXPECT_EQ(DrmPrelimHelper::getU8WaitUserFenceFlag(), waitUserFence->mask);
+    EXPECT_EQ(gpuAddress, waitUserFence->addr);
+    EXPECT_EQ(0u, waitUserFence->flags);
+    EXPECT_EQ(value, waitUserFence->value);
+    EXPECT_EQ(-1, waitUserFence->timeout);
+}
+
+HWTEST2_F(DrmBufferObjectTestPrelim, givenProvidedNoCtxIdWhenCallingWaitUserFenceThenExpectCtxFlagNotSetAndSoftFlagSet, IsAtMostXeCore) {
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    DrmQueryMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
+    OsContextLinux osContext(drm, 0, 0u, EngineDescriptorHelper::getDefaultDescriptor());
+    osContext.ensureContextInitialized();
+
+    uint64_t gpuAddress = 0x1020304000ull;
+    uint64_t value = 0x98765ull;
+    drm.waitUserFence(0u, gpuAddress, value, Drm::ValueWidth::u16, 2, 3u, false, NEO::InterruptId::notUsed, nullptr);
+
+    EXPECT_EQ(1u, drm.context.waitUserFenceCalled);
+    const auto &waitUserFence = drm.context.receivedWaitUserFence;
+    ASSERT_TRUE(waitUserFence);
+    EXPECT_EQ(0u, waitUserFence->ctxId);
+    EXPECT_EQ(DrmPrelimHelper::getU16WaitUserFenceFlag(), waitUserFence->mask);
+    EXPECT_EQ(gpuAddress, waitUserFence->addr);
+    EXPECT_EQ(3u, waitUserFence->flags);
+    EXPECT_EQ(value, waitUserFence->value);
+    EXPECT_EQ(2, waitUserFence->timeout);
+}
+
+HWTEST2_F(DrmTestPrelim, givenHungContextWhenCallingWaitUserFenceThenSmallTimeoutIsPassed, IsAtMostXeCore) {
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    DrmQueryMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
+    OsContextLinux osContext(drm, 0, 10u, EngineDescriptorHelper::getDefaultDescriptor());
+    osContext.ensureContextInitialized();
+    osContext.setHangDetected();
+
+    uint64_t memory = 0;
+    uint64_t value = 20;
+    drm.waitOnUserFences(osContext, reinterpret_cast<uint64_t>(&memory), value, 1, -1, 0, false, NEO::InterruptId::notUsed, nullptr);
+
+    EXPECT_EQ(osContext.getDrmContextIds().size(), drm.context.waitUserFenceCalled);
+    const auto &waitUserFence = drm.context.receivedWaitUserFence;
+    ASSERT_TRUE(waitUserFence);
+    EXPECT_EQ(DrmPrelimHelper::getU64WaitUserFenceFlag(), waitUserFence->mask);
+    EXPECT_EQ(reinterpret_cast<uint64_t>(&memory), waitUserFence->addr);
+    EXPECT_EQ(0u, waitUserFence->flags);
+    EXPECT_EQ(value, waitUserFence->value);
+    EXPECT_EQ(1, waitUserFence->timeout);
+}

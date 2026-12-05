@@ -1,0 +1,1494 @@
+/*
+ * Copyright (C) 2018-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#include "shared/source/utilities/bitcontainers.h"
+#include "shared/source/utilities/iflist.h"
+#include "shared/source/utilities/lookup_array.h"
+#include "shared/source/utilities/span_helper.h"
+#include "shared/source/utilities/stackvec.h"
+#include "shared/test/unit_test/utilities/containers_tests_helpers.h"
+
+#include "gtest/gtest.h"
+
+#include <algorithm>
+#include <cinttypes>
+#include <memory>
+#include <numeric>
+#include <ranges>
+#include <span>
+#include <string_view>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+using namespace NEO;
+
+template <typename RangeT>
+concept CanReinterpretSpan = requires(RangeT &&range) {
+    reinterpretSpan<const uint8_t>(std::forward<RangeT>(range));
+};
+
+static_assert(CanReinterpretSpan<std::vector<uint32_t> &>);
+static_assert(!CanReinterpretSpan<std::vector<uint32_t>>);
+
+struct DummyFNode : IFNode<DummyFNode> {
+    DummyFNode(uint32_t *destructorsCounter = nullptr)
+        : destructorsCounter(destructorsCounter) {
+    }
+    ~DummyFNode() override {
+        if (destructorsCounter != nullptr) {
+            ++(*destructorsCounter);
+        }
+    }
+
+    uint32_t *destructorsCounter = nullptr;
+};
+
+template <typename NodeType = DummyFNode, size_t arraySize>
+void makeList(NodeType *(&nodes)[arraySize], uint32_t *destructorsCounter = nullptr) {
+    NodeType *prev = nullptr;
+    for (NodeType *&nd : nodes) {
+        nd = new NodeType(destructorsCounter);
+        if (prev != nullptr) {
+            prev->next = nd;
+        }
+        prev = nd;
+    }
+}
+
+TEST(IFNode, WhenInsertingOneThenNodeIsAppendedAtEnd) {
+    DummyFNode head;
+    ASSERT_EQ(nullptr, head.next);
+
+    DummyFNode successor;
+    successor.next = &head; // garbage value
+    head.insertOneNext(successor);
+    ASSERT_EQ(&successor, head.next);
+    ASSERT_EQ(nullptr, successor.next);
+
+    DummyFNode successor2;
+    successor2.next = &head; // garbage value
+    head.insertOneNext(successor2);
+    ASSERT_EQ(&successor2, head.next);
+    ASSERT_EQ(&successor, successor2.next);
+    ASSERT_EQ(nullptr, successor.next);
+}
+
+TEST(IFNode, WhenInsertingAllThenAllNodesAreInserted) {
+    DummyFNode *listA[5];
+    DummyFNode *listB[7];
+    makeList(listA);
+    makeList(listB);
+
+    listA[2]->insertAllNext(*listB[0]);
+    ASSERT_EQ(listB[0], listA[2]->next);
+    ASSERT_EQ(listA[3], listB[sizeof(listB) / sizeof(listB[0]) - 1]->next);
+
+    DummyFNode *curr = listA[0];
+    int nodesCount = 0;
+    while (curr) {
+        auto next = curr->next;
+        delete curr;
+        ++nodesCount;
+        curr = next;
+    }
+    int totalNodes = sizeof(listB) / sizeof(listB[0]) + sizeof(listA) / sizeof(listA[0]);
+    ASSERT_EQ(totalNodes, nodesCount);
+}
+
+TEST(IFNode, GivenFirstElementWhenDeletingThisAndAllNextThenAllElementsAreDeleted) {
+    DummyFNode *list[7];
+    uint32_t destructorCounter = 0;
+    makeList(list, &destructorCounter);
+    list[0]->deleteThisAndAllNext();
+    ASSERT_EQ(sizeof(list) / sizeof(list[0]), destructorCounter);
+}
+
+TEST(IFNode, WhenGettingTailThenLastElementIsReturned) {
+    DummyFNode *list[7];
+    makeList(list, nullptr);
+    auto tail = list[0]->getTail();
+    list[0]->deleteThisAndAllNext();
+    ASSERT_EQ(list[sizeof(list) / sizeof(list[0]) - 1], tail);
+}
+
+TEST(IFNode, WhenSlicingThenListIsSplitCorrectly) {
+    DummyFNode *list[7];
+    uint32_t destructorCounter = 0;
+    makeList(list, &destructorCounter);
+    auto listB = list[3]->slice();
+    ASSERT_EQ(nullptr, list[3]->next);
+    ASSERT_EQ(list[4], listB);
+
+    list[0]->deleteThisAndAllNext();
+    listB->deleteThisAndAllNext();
+    ASSERT_EQ(sizeof(list) / sizeof(list[0]), destructorCounter);
+}
+
+TEST(IFNode, WhenCountingSuccessorsThenCorrectValueIsReturned) {
+    DummyFNode *nodes[7];
+    makeList(nodes, 0);
+    ASSERT_EQ(sizeof(nodes) / sizeof(nodes[0]), 1 + nodes[0]->countSuccessors());
+    for (DummyFNode *n : nodes) {
+        delete n;
+    }
+}
+
+TEST(IFNode, WhenVerifingSequenceThenCorrectValueIsReturned) {
+    DummyFNode *nodes[4];
+    DummyFNode additional;
+    makeList(nodes, 0);
+    // valid list
+    ASSERT_EQ(-1, verifyFListOrder(nodes[0], nodes[0], nodes[1], nodes[2], nodes[3]));
+
+    // last->next != nullptr
+    nodes[3]->next = &additional;
+    ASSERT_EQ(3, verifyFListOrder(nodes[0], nodes[0], nodes[1], nodes[2], nodes[3]));
+
+    // valid list
+    nodes[2]->next = nullptr;
+    ASSERT_EQ(-1, verifyFListOrder(nodes[0], nodes[0], nodes[1], nodes[2]));
+
+    // list too short
+    ASSERT_EQ(2, verifyFListOrder(nodes[0], nodes[0], nodes[1], nodes[2], nodes[3]));
+
+    // wrong order (first)
+    ASSERT_EQ(0, verifyFListOrder(nodes[0], nodes[1], nodes[0], nodes[2]));
+
+    // wrong order (second)
+    ASSERT_EQ(1, verifyFListOrder(nodes[0], nodes[0], nodes[2], nodes[1]));
+
+    // wrong order (last)
+    ASSERT_EQ(2, verifyFListOrder(nodes[0], nodes[0], nodes[1], nodes[3]));
+
+    for (DummyFNode *n : nodes) {
+        delete n;
+    }
+}
+
+template <bool threadSafe>
+void iFListTestPushFrontOne() {
+    IFList<DummyFNode, threadSafe, false> list;
+    ASSERT_TRUE(list.peekIsEmpty());
+
+    DummyFNode node1;
+    node1.next = &node1; // garbage
+    list.pushFrontOne(node1);
+    ASSERT_FALSE(list.peekIsEmpty());
+    ASSERT_EQ(&node1, list.peekHead());
+    ASSERT_EQ(nullptr, node1.next);
+
+    DummyFNode node2;
+    node2.next = &node1; // garbage
+    list.pushFrontOne(node2);
+    ASSERT_FALSE(list.peekIsEmpty());
+    ASSERT_EQ(&node2, list.peekHead());
+    ASSERT_EQ(&node1, node2.next);
+}
+
+TEST(IFList, GivenThreadSafeWhenPushingFrontOneThenResultIsCorrect) {
+    iFListTestPushFrontOne<true>();
+}
+
+TEST(IFList, GivenNonThreadSafeWhenPushingFrontOneThenResultIsCorrect) {
+    iFListTestPushFrontOne<false>();
+}
+
+TEST(IFList, WhenResettingThenListIsEmpty) {
+    DummyFNode *nodes[7];
+    uint32_t destructorCounter = 0;
+    makeList(nodes, &destructorCounter);
+    auto list = std::unique_ptr<IFList<DummyFNode, false, true>>(new IFList<DummyFNode, false, true>(nodes[0]));
+    ASSERT_FALSE(list->peekIsEmpty());
+    ASSERT_EQ(nodes[0], list->peekHead());
+    list.reset();
+    ASSERT_EQ(sizeof(nodes) / sizeof(nodes[0]), destructorCounter);
+}
+
+TEST(IFList, WhenSplicingAndDeletingAllThenListIsEmpty) {
+    DummyFNode *nodes[7];
+    DummyFNode *nodes2[sizeof(nodes) / sizeof(nodes[0])];
+    uint32_t destructorCounter = 0;
+    makeList(nodes, &destructorCounter);
+    makeList(nodes2, &destructorCounter);
+    IFList<DummyFNode, false, false> list;
+    list.splice(*nodes[0]);
+    ASSERT_FALSE(list.peekIsEmpty());
+    ASSERT_EQ(nodes[0], list.peekHead());
+
+    list.splice(*nodes2[0]);
+
+    list.deleteAll();
+    ASSERT_EQ(2 * sizeof(nodes) / sizeof(nodes[0]), destructorCounter);
+}
+
+template <bool threadSafe>
+void iFListTestDetachNodes() {
+    IFList<DummyFNode, threadSafe, false> list;
+
+    uint32_t destructorCounter = 0;
+    static const uint32_t maxNodes = 17;
+    for (uint32_t i = 0; i < maxNodes; ++i) {
+        list.pushFrontOne(*new DummyFNode(&destructorCounter));
+    }
+    ASSERT_FALSE(list.peekIsEmpty());
+
+    auto nodes = list.detachNodes();
+    ASSERT_TRUE(list.peekIsEmpty());
+
+    nodes->deleteThisAndAllNext();
+    ASSERT_EQ(maxNodes, destructorCounter);
+}
+
+TEST(IFList, GivenThreadSafeWhenDetachingNodesThenResultIsCorrect) {
+    iFListTestDetachNodes<true>();
+}
+
+TEST(IFList, GivenNonThreadSafeWhenDetachingNodesThenResultIsCorrect) {
+    iFListTestDetachNodes<false>();
+}
+
+TEST(IFList, WhenExchangingHeadThenResultIsCorrect) {
+    struct DummyList : IFList<DummyFNode, true, false> {
+        void testCompareExchangeHead(DummyFNode *preSet, DummyFNode *&expected, DummyFNode *desired) {
+            head = preSet;
+            compareExchangeHead(expected, desired);
+        }
+    };
+
+    DummyList list;
+    DummyFNode nd;
+    nd.next = nullptr;
+    list.testCompareExchangeHead(nullptr, nd.next, &nd);
+    EXPECT_EQ(list.peekHead(), &nd);
+    EXPECT_EQ(nullptr, nd.next);
+
+    DummyFNode nd2;
+    nd2.next = &nd;
+    list.testCompareExchangeHead(nullptr, nd2.next, &nd2);
+    EXPECT_EQ(list.peekHead(), &nd2);
+    EXPECT_EQ(nullptr, nd2.next);
+}
+
+template <bool threadSafe>
+void iFRefListTestPushFrontOne() {
+    uint32_t destructorCounter = 0;
+    {
+        auto list = std::unique_ptr<IFRefList<DummyFNode, threadSafe, true>>(new IFRefList<DummyFNode, threadSafe, true>());
+        ASSERT_TRUE(list->peekIsEmpty());
+
+        DummyFNode node1(&destructorCounter);
+        node1.next = nullptr; // garbage
+        list->pushRefFrontOne(node1);
+        ASSERT_FALSE(list->peekIsEmpty());
+        ASSERT_EQ(&node1, list->peekHead()->ref);
+        ASSERT_EQ(nullptr, node1.next);
+
+        DummyFNode node2(&destructorCounter);
+        node2.next = nullptr; // garbage
+        list->pushRefFrontOne(node2);
+        ASSERT_FALSE(list->peekIsEmpty());
+        ASSERT_EQ(&node2, list->peekHead()->ref);
+        ASSERT_EQ(nullptr, node2.next);
+
+        ASSERT_EQ(&node2, list->peekHead()->ref);
+        ASSERT_EQ(&node1, list->peekHead()->next->ref);
+
+        EXPECT_EQ(0u, destructorCounter);
+        list.reset();
+        EXPECT_EQ(0u, destructorCounter);
+    }
+    EXPECT_EQ(2u, destructorCounter);
+}
+
+TEST(IFRefList, GivenThreadSafeWhenPushingFrontOneThenResultIsCorrect) {
+    iFRefListTestPushFrontOne<true>();
+}
+
+TEST(IFRefList, GivenNonThreadSafeWhenPushingFrontOneThenResultIsCorrect) {
+    iFRefListTestPushFrontOne<false>();
+}
+
+template <typename ContainerType>
+bool contains(const ContainerType *container, const void *ptr) {
+    uintptr_t base = (intptr_t)container;
+    uintptr_t tested = (intptr_t)ptr;
+    size_t elementSize = sizeof(decltype(*container->begin()));
+    return (tested >= base) && (tested + elementSize <= base + sizeof(ContainerType));
+}
+
+TEST(StackVec, WhenStackVecIsCreatedThenItIsCorrectlyPopulated) {
+    using Type = int;
+    static const uint32_t srcSize = 10;
+    static const uint32_t overReserve = 3;
+    static const uint32_t underReserve = 3;
+    std::vector<Type> src(srcSize);
+    for (uint32_t i = 0; i < srcSize; ++i) {
+        src[i] = i;
+    }
+
+    ASSERT_GE(sizeof(StackVec<Type, srcSize>), sizeof(Type) * srcSize);
+
+    StackVec<Type, srcSize + overReserve> bigger(src.begin(), src.end());
+    StackVec<Type, srcSize> exact(src.begin(), src.end());
+    StackVec<Type, srcSize - underReserve> smaller(src.begin(), src.end());
+
+    ASSERT_EQ(srcSize, bigger.size());
+    ASSERT_EQ(srcSize, exact.size());
+    ASSERT_EQ(srcSize, smaller.size());
+
+    ASSERT_EQ(srcSize + overReserve, bigger.capacity());
+    ASSERT_EQ(srcSize, exact.capacity());
+    ASSERT_TRUE(smaller.capacity() >= srcSize);
+
+    // check if data was copied successfully
+    ASSERT_EQ(0, memcmp(&*src.begin(), &*bigger.begin(), sizeof(Type) * srcSize));
+    ASSERT_EQ(0, memcmp(&*src.begin(), &*exact.begin(), sizeof(Type) * srcSize));
+    ASSERT_EQ(0, memcmp(&*src.begin(), &*smaller.begin(), sizeof(Type) * srcSize));
+
+    // make sure data is allocated within the object (e.g. on stack) if the container is big enough
+    ASSERT_TRUE(contains(&bigger, &*bigger.begin()));
+    ASSERT_TRUE(contains(&exact, &*exact.begin()));
+    ASSERT_FALSE(contains(&smaller, &*smaller.begin()));
+
+    StackVec<Type, 4> withInitList{1, 2, 3, 5};
+    EXPECT_EQ(1, withInitList[0]);
+    EXPECT_EQ(2, withInitList[1]);
+    EXPECT_EQ(3, withInitList[2]);
+    EXPECT_EQ(5, withInitList[3]);
+}
+
+TEST(StackVec, GivenInitialSizeWhenCreatingThenResizeOccurs) {
+    StackVec<int, 5> vec1(10);
+    EXPECT_EQ(10U, vec1.size());
+}
+
+TEST(StackVec, givenIndexOutsideOfSizeWhenAccessingElementThenAbortIsCalled) {
+    StackVec<int, 4> onStackVec = {1, 2};
+    const auto &constOnStackVec = onStackVec;
+    EXPECT_EQ(2, onStackVec[1]);
+    EXPECT_THROW(static_cast<void>(onStackVec[2]), std::exception);
+    EXPECT_THROW(static_cast<void>(constOnStackVec[2]), std::exception);
+    EXPECT_THROW(static_cast<void>(onStackVec.at(3)), std::exception);
+    EXPECT_THROW(static_cast<void>(constOnStackVec.at(3)), std::exception);
+
+    StackVec<int, 1> dynamicVec = {1, 2};
+    ASSERT_TRUE(dynamicVec.usesDynamicMem());
+    EXPECT_EQ(2, dynamicVec[1]);
+    EXPECT_THROW(static_cast<void>(dynamicVec[2]), std::exception);
+}
+
+TEST(StackVec, givenEmptyStackVecWhenAccessingBackThenAbortIsCalled) {
+    StackVec<int, 4> vec;
+    const auto &constVec = vec;
+    EXPECT_THROW(static_cast<void>(vec.back()), std::exception);
+    EXPECT_THROW(static_cast<void>(constVec.back()), std::exception);
+
+    vec.push_back(7);
+    EXPECT_EQ(7, vec.back());
+    EXPECT_EQ(7, constVec.back());
+}
+
+TEST(StackVec, WhenCopyingByConstructorThenCopyIsCorrect) {
+    using Type = int;
+    constexpr size_t sizeBase = 7;
+    constexpr size_t sizeSmaller = 5;
+    constexpr size_t sizeBigger = 9;
+
+    size_t sizeConfigs[] = {0, sizeSmaller, sizeBase, sizeBigger};
+    auto it = 0;
+    for (auto sc : sizeConfigs) {
+        ++it;
+        StackVec<Type, sizeBase> src;
+        Type refData[sizeBigger];
+        for (uint32_t i = 0; i < sc; ++i) {
+            refData[i] = i * it;
+            src.push_back(refData[i]);
+        }
+
+        StackVec<Type, sizeBase> dst(src);
+        ASSERT_EQ(sc, src.size());
+        ASSERT_EQ(sc, dst.size());
+        EXPECT_EQ(0, memcmp(refData, &*src.begin(), sc));
+        EXPECT_EQ(0, memcmp(refData, &*dst.begin(), sc));
+    }
+}
+
+TEST(StackVec, WhenCopyingByAssignmentThenCopyIsCorrect) {
+    using Type = int;
+    constexpr size_t sizeBase = 7;
+    constexpr size_t sizeSmaller = 5;
+    constexpr size_t sizeBigger = 9;
+
+    size_t sizeConfigs[] = {0, sizeSmaller, sizeBase, sizeBigger};
+    auto it = 0;
+    for (auto dstSc : sizeConfigs) {
+        for (auto srcSc : sizeConfigs) {
+            ++it;
+            StackVec<Type, sizeBase> src;
+            Type refData[sizeBigger];
+            for (uint32_t i = 0; i < srcSc; ++i) {
+                refData[i] = i * it;
+                src.push_back(refData[i]);
+            }
+
+            StackVec<Type, sizeBase> dst;
+            for (uint32_t i = 0; i < dstSc; ++i) {
+                dst.push_back(~i);
+            }
+
+            ASSERT_EQ(srcSc, src.size());
+            ASSERT_EQ(dstSc, dst.size());
+
+            dst = src;
+
+            ASSERT_EQ(srcSc, src.size());
+            ASSERT_EQ(srcSc, dst.size());
+            EXPECT_EQ(0, memcmp(refData, &*src.begin(), srcSc));
+            EXPECT_EQ(0, memcmp(refData, &*dst.begin(), srcSc));
+        }
+    }
+}
+
+TEST(StackVec, WhenMovingThenObjectIsCorrect) {
+    using Type = int;
+    constexpr size_t sizeBase = 7;
+    constexpr size_t sizeSmaller = 5;
+    constexpr size_t sizeBigger = 9;
+
+    size_t sizeConfigs[] = {0, sizeSmaller, sizeBase, sizeBigger};
+    auto it = 0;
+    for (auto sc : sizeConfigs) {
+        ++it;
+        StackVec<Type, sizeBase> src;
+        Type refData[sizeBigger];
+        for (uint32_t i = 0; i < sc; ++i) {
+            refData[i] = i * it;
+            src.push_back(refData[i]);
+        }
+
+        StackVec<Type, sizeBase> dst(std::move(src));
+        ASSERT_EQ(sc, dst.size());
+        EXPECT_EQ(0, memcmp(&*refData, &*dst.begin(), sc));
+    }
+}
+
+TEST(StackVec, WhenMovingByAssignmentThenObjectIsCorrect) {
+    using Type = int;
+    constexpr size_t sizeBase = 7;
+    constexpr size_t sizeSmaller = 5;
+    constexpr size_t sizeBigger = 9;
+
+    size_t sizeConfigs[] = {0, sizeSmaller, sizeBase, sizeBigger};
+    auto it = 0;
+    for (auto dstSc : sizeConfigs) {
+        for (auto srcSc : sizeConfigs) {
+            ++it;
+            StackVec<Type, sizeBase> src;
+            Type refData[sizeBigger];
+            for (uint32_t i = 0; i < srcSc; ++i) {
+                refData[i] = i * it;
+                src.push_back(refData[i]);
+            }
+
+            StackVec<Type, sizeBase> dst;
+            for (uint32_t i = 0; i < dstSc; ++i) {
+                dst.push_back(~i);
+            }
+
+            ASSERT_EQ(srcSc, src.size());
+            ASSERT_EQ(dstSc, dst.size());
+
+            dst = std::move(src);
+
+            ASSERT_EQ(srcSc, dst.size());
+            EXPECT_EQ(0, memcmp(refData, &*dst.begin(), srcSc));
+        }
+    }
+}
+
+TEST(StackVec, givenOnStackElementsWhenMoveConstructingThenElementsAreMovedAndSourceIsEmpty) {
+    StackVec<std::unique_ptr<int>, 2> src;
+    src.push_back(std::make_unique<int>(1));
+    src.push_back(std::make_unique<int>(2));
+    const int *firstElement = src[0].get();
+    const int *secondElement = src[1].get();
+
+    StackVec<std::unique_ptr<int>, 2> dst(std::move(src));
+
+    EXPECT_TRUE(src.empty());
+    EXPECT_FALSE(dst.usesDynamicMem());
+    ASSERT_EQ(2u, dst.size());
+    EXPECT_EQ(firstElement, dst[0].get());
+    EXPECT_EQ(secondElement, dst[1].get());
+}
+
+TEST(StackVec, givenDynamicStorageAndOnStackSourceWhenMoveAssigningThenElementsAreMovedAndSourceIsEmpty) {
+    StackVec<std::unique_ptr<int>, 2> src;
+    src.push_back(std::make_unique<int>(1));
+    const int *srcElement = src[0].get();
+
+    StackVec<std::unique_ptr<int>, 2> dst;
+    for (int i = 0; i < 3; ++i) {
+        dst.push_back(std::make_unique<int>(i));
+    }
+    ASSERT_TRUE(dst.usesDynamicMem());
+
+    dst = std::move(src);
+
+    EXPECT_TRUE(src.empty());
+    ASSERT_EQ(1u, dst.size());
+    EXPECT_EQ(srcElement, dst[0].get());
+}
+
+TEST(StackVec, givenOnStackStorageAndOnStackSourceWhenMoveAssigningThenElementsAreMovedAndSourceIsEmpty) {
+    StackVec<std::unique_ptr<int>, 2> src;
+    src.push_back(std::make_unique<int>(1));
+    const int *srcElement = src[0].get();
+
+    StackVec<std::unique_ptr<int>, 2> dst;
+    dst.push_back(std::make_unique<int>(2));
+
+    dst = std::move(src);
+
+    EXPECT_TRUE(src.empty());
+    EXPECT_FALSE(dst.usesDynamicMem());
+    ASSERT_EQ(1u, dst.size());
+    EXPECT_EQ(srcElement, dst[0].get());
+}
+
+TEST(StackVec, WhenStackVecIsCreatedThenItIsCorrectlyAligned) {
+    StackVec<uint16_t, 4> s16;
+    StackVec<uint32_t, 4> s32;
+    StackVec<uint64_t, 4> s64;
+
+    static_assert(sizeof(s16) <= 24u, "");
+    static_assert(sizeof(s32) <= 32u, "");
+    static_assert(sizeof(s64) <= 48u, "");
+
+    s16.push_back(0);
+    s32.push_back(0);
+    s64.push_back(0);
+
+    EXPECT_EQ(0U, reinterpret_cast<uintptr_t>(s16.begin()) % 2);
+    EXPECT_EQ(0U, reinterpret_cast<uintptr_t>(s32.begin()) % 4);
+    EXPECT_EQ(0U, reinterpret_cast<uintptr_t>(s64.begin()) % 8);
+}
+
+TEST(StackVec, WhenPushingBackThenContentsAreCorrect) {
+    using Type = uint32_t;
+    StackVec<Type, 5> v;
+    ASSERT_EQ(0U, v.size());
+
+    for (uint32_t i = 0; i < 5; ++i) {
+        v.push_back(i);
+    }
+    ASSERT_EQ(5U, v.size());
+    ASSERT_TRUE(contains(&v, &*v.begin()));
+    for (uint32_t i = 0; i < v.size(); ++i) {
+        ASSERT_EQ(i, v[i]);
+    }
+
+    v.push_back(5);
+    ASSERT_EQ(6U, v.size());
+    ASSERT_FALSE(contains(&v, &*v.begin()));
+    for (uint32_t i = 0; i < v.size(); ++i) {
+        ASSERT_EQ(i, v[i]);
+    }
+
+    for (uint32_t i = 0; i < 5; ++i) {
+        v.push_back(v[v.size() - 1] + 1);
+    }
+
+    for (uint32_t i = 0; i < v.size(); ++i) {
+        ASSERT_EQ(i, v[i]);
+    }
+
+    ASSERT_FALSE(contains(&v, &*v.begin()));
+}
+
+TEST(StackVec, whenSwapThenContentsAreExchanged) {
+    using Type = uint32_t;
+    StackVec<Type, 5> vector1;
+    StackVec<Type, 5> vector2;
+
+    for (uint32_t i = 0; i < 3; ++i) {
+        vector1.push_back(i);
+    }
+
+    for (uint32_t i = 0; i < 5; ++i) {
+        vector2.push_back(i);
+    }
+
+    vector1.swap(vector2);
+    EXPECT_EQ(5u, vector1.size());
+    EXPECT_EQ(3u, vector2.size());
+    EXPECT_EQ(4u, vector1.at(4u));
+
+    vector1.swap(vector2);
+    EXPECT_EQ(3u, vector1.size());
+    EXPECT_EQ(5u, vector2.size());
+}
+
+TEST(StackVec, whenDynamicStorageSwapThenContentsAreExchanged) {
+    using Type = uint32_t;
+    StackVec<Type, 1> vector1;
+    StackVec<Type, 1> vector2;
+
+    for (uint32_t i = 0; i < 3; ++i) {
+        vector1.push_back(i);
+    }
+
+    for (uint32_t i = 0; i < 5; ++i) {
+        vector2.push_back(i);
+    }
+
+    vector1.swap(vector2);
+    EXPECT_EQ(5u, vector1.size());
+    EXPECT_EQ(3u, vector2.size());
+    EXPECT_EQ(4u, vector1.at(4u));
+
+    vector1.swap(vector2);
+    EXPECT_EQ(3u, vector1.size());
+    EXPECT_EQ(5u, vector2.size());
+}
+
+TEST(StackVec, whenDynamicToNonDynamicStorageSwapThenContentsAreExchanged) {
+    using Type = uint32_t;
+    StackVec<Type, 1> vector1;
+    StackVec<Type, 5> vector2;
+
+    for (uint32_t i = 0; i < 3; ++i) {
+        vector1.push_back(i);
+    }
+
+    for (uint32_t i = 0; i < 5; ++i) {
+        vector2.push_back(i);
+    }
+
+    vector1.swap(vector2);
+    EXPECT_EQ(5u, vector1.size());
+    EXPECT_EQ(3u, vector2.size());
+    EXPECT_EQ(4u, vector1.at(4u));
+
+    vector1.swap(vector2);
+    EXPECT_EQ(3u, vector1.size());
+    EXPECT_EQ(5u, vector2.size());
+}
+
+TEST(StackVecPopBack, GivenNonEmptyStackVecThenRemoveSingleElementFromTheEnd) {
+    using Type = uint32_t;
+    StackVec<Type, 2> v;
+    ASSERT_EQ(2U, v.capacity());
+    v.push_back(3);
+    EXPECT_EQ(1U, v.size());
+    EXPECT_EQ(3U, *v.rbegin());
+    v.push_back(5);
+    EXPECT_EQ(2U, v.size());
+    EXPECT_EQ(5U, *v.rbegin());
+
+    v.pop_back();
+    EXPECT_EQ(1U, v.size());
+    EXPECT_EQ(3U, *v.rbegin());
+    v.pop_back();
+    EXPECT_EQ(0U, v.size());
+
+    v.push_back(3);
+    EXPECT_EQ(1U, v.size());
+    EXPECT_EQ(3U, *v.rbegin());
+    v.push_back(5);
+    EXPECT_EQ(2U, v.size());
+    EXPECT_EQ(5U, *v.rbegin());
+    v.push_back(7);
+    EXPECT_EQ(3U, v.size());
+    EXPECT_EQ(7U, *v.rbegin());
+    v.push_back(11);
+    EXPECT_EQ(4U, v.size());
+    EXPECT_EQ(11U, *v.rbegin());
+
+    v.pop_back();
+    EXPECT_EQ(3U, v.size());
+    EXPECT_EQ(7U, *v.rbegin());
+    v.pop_back();
+    EXPECT_EQ(2U, v.size());
+    EXPECT_EQ(5U, *v.rbegin());
+    v.pop_back();
+    EXPECT_EQ(1U, v.size());
+    EXPECT_EQ(3U, *v.rbegin());
+    v.pop_back();
+    EXPECT_EQ(0U, v.size());
+}
+
+TEST(StackVecBack, GivenStackStorageWhenGettingBackThenLastElementIsReturned) {
+    using Type = uint32_t;
+    StackVec<Type, 5> v;
+    v.push_back(3);
+    EXPECT_EQ(3U, v.back());
+
+    v.push_back(7);
+    EXPECT_EQ(7U, v.back());
+
+    v.pop_back();
+    EXPECT_EQ(3U, v.back());
+
+    v.back() = 11;
+    EXPECT_EQ(11U, v.back());
+    EXPECT_EQ(11U, v[v.size() - 1]);
+}
+
+TEST(StackVecBack, GivenStackStorageWhenGettingBackOnConstStackVecThenLastElementIsReturned) {
+    using VecType = StackVec<uint32_t, 5>;
+    VecType v;
+    v.push_back(3);
+    v.push_back(7);
+
+    const VecType &constRef = v;
+    EXPECT_EQ(7U, constRef.back());
+    EXPECT_EQ(&v.back(), &constRef.back());
+}
+
+TEST(StackVecBack, GivenDynamicStorageWhenGettingBackThenLastElementIsReturned) {
+    using Type = uint32_t;
+    StackVec<Type, 1> v;
+    v.push_back(3);
+    v.push_back(7);
+    v.push_back(11);
+    EXPECT_EQ(11U, v.back());
+
+    v.pop_back();
+    EXPECT_EQ(7U, v.back());
+
+    v.back() = 13;
+    EXPECT_EQ(13U, v.back());
+    EXPECT_EQ(13U, v[v.size() - 1]);
+}
+
+TEST(StackVecBack, GivenDynamicStorageWhenGettingBackOnConstStackVecThenLastElementIsReturned) {
+    using VecType = StackVec<uint32_t, 1>;
+    VecType v;
+    v.push_back(3);
+    v.push_back(7);
+    v.push_back(11);
+
+    const VecType &constRef = v;
+    EXPECT_EQ(11U, constRef.back());
+    EXPECT_EQ(&v.back(), &constRef.back());
+}
+
+TEST(StackVec, WhenReservingThenCapacityIncreasesAndSizeDoesNot) {
+    using Type = uint32_t;
+    StackVec<Type, 5> v;
+    ASSERT_EQ(5U, v.capacity());
+    v.push_back(3);
+    v.push_back(7);
+    ASSERT_EQ(2U, v.size());
+    v.reserve(10);
+    ASSERT_LE(10U, v.capacity());
+    ASSERT_EQ(2U, v.size());
+    ASSERT_EQ(3U, v[0]);
+    ASSERT_EQ(7U, v[1]);
+    ASSERT_FALSE(contains(&v, &*v.begin()));
+
+    v.reserve(1024);
+    ASSERT_LE(1024U, v.capacity());
+}
+
+TEST(StackVec, WhenResizingThenElementsAreCorrectlyManaged) {
+    struct Element {
+        Element()
+            : v(7) {
+            data = new int[100];
+        }
+
+        Element(int v)
+            : v(v) {
+            data = new int[100];
+        }
+
+        ~Element() {
+            if (data != nullptr) {
+                delete[] data;
+                data = nullptr;
+            }
+            v = -77;
+        }
+
+        Element(const Element &rhs) {
+            this->v = rhs.v;
+            this->data = new int[100];
+        }
+
+        Element(Element &&rhs) noexcept {
+            this->v = rhs.v;
+            this->data = rhs.data;
+            rhs.data = nullptr;
+        }
+
+        Element &operator=(const Element &rhs) {
+            this->v = rhs.v;
+            delete[] this->data;
+            this->data = new int[100];
+            return *this;
+        }
+
+        Element &operator=(Element &&rhs) noexcept {
+            this->v = rhs.v;
+            delete[] this->data;
+            this->data = rhs.data;
+            rhs.data = nullptr;
+            return *this;
+        }
+
+        int v = 9;
+        int *data = nullptr;
+    };
+
+    StackVec<Element, 5> vec;
+    vec.resize(1);
+    ASSERT_EQ(1U, vec.size());
+    EXPECT_EQ(7, vec[0].v);
+    EXPECT_NE(nullptr, vec[0].data);
+    EXPECT_TRUE(contains(&vec, &*vec.begin()));
+
+    vec.resize(3, Element(11));
+    ASSERT_EQ(3U, vec.size());
+    EXPECT_EQ(7, vec[0].v);
+    EXPECT_EQ(11, vec[1].v);
+    EXPECT_EQ(11, vec[2].v);
+    EXPECT_NE(nullptr, vec[0].data);
+    EXPECT_NE(nullptr, vec[1].data);
+    EXPECT_NE(nullptr, vec[2].data);
+    EXPECT_TRUE(contains(&vec, &*vec.begin()));
+
+    vec.resize(2);
+    ASSERT_EQ(2U, vec.size());
+    EXPECT_EQ(7, vec[0].v);
+    EXPECT_EQ(11, vec[1].v);
+    EXPECT_NE(nullptr, vec[0].data);
+    EXPECT_NE(nullptr, vec[1].data);
+    EXPECT_TRUE(contains(&vec, &*vec.begin()));
+
+    vec.resize(7);
+    ASSERT_EQ(7U, vec.size());
+    EXPECT_EQ(7, vec[0].v);
+    EXPECT_EQ(11, vec[1].v);
+    EXPECT_EQ(7, vec[2].v);
+    EXPECT_EQ(7, vec[3].v);
+    EXPECT_EQ(7, vec[4].v);
+    EXPECT_EQ(7, vec[5].v);
+    EXPECT_EQ(7, vec[6].v);
+    EXPECT_NE(nullptr, vec[0].data);
+    EXPECT_NE(nullptr, vec[1].data);
+    EXPECT_NE(nullptr, vec[2].data);
+    EXPECT_NE(nullptr, vec[3].data);
+    EXPECT_NE(nullptr, vec[4].data);
+    EXPECT_NE(nullptr, vec[5].data);
+    EXPECT_NE(nullptr, vec[6].data);
+    EXPECT_FALSE(contains(&vec, &*vec.begin()));
+
+    vec.resize(1);
+    ASSERT_EQ(1U, vec.size());
+    EXPECT_EQ(7, vec[0].v);
+    EXPECT_NE(nullptr, vec[0].data);
+    EXPECT_FALSE(contains(&vec, &*vec.begin()));
+
+    vec.resize(3, Element(55));
+    ASSERT_EQ(3U, vec.size());
+    EXPECT_EQ(7, vec[0].v);
+    EXPECT_EQ(55, vec[1].v);
+    EXPECT_EQ(55, vec[2].v);
+    EXPECT_NE(nullptr, vec[0].data);
+    EXPECT_NE(nullptr, vec[1].data);
+    EXPECT_NE(nullptr, vec[2].data);
+    EXPECT_FALSE(contains(&vec, &*vec.begin()));
+}
+
+TEST(StackVec, GivenNoDefaultValueWhenResizingThenDontUseCopyAssignment) {
+    struct Element {
+        Element() = default;
+
+        Element(Element &&rhs) = default;
+        Element &operator=(Element &&rhs) = default;
+
+        Element(const Element &rhs) = delete;
+        Element &operator=(const Element &rhs) = delete;
+
+        int v = 9;
+    };
+
+    StackVec<Element, 5> vec;
+    vec.resize(3);
+    EXPECT_EQ(9, vec[0].v);
+    EXPECT_EQ(9, vec[1].v);
+    EXPECT_EQ(9, vec[2].v);
+}
+
+TEST(StackVec, WhenIteratingThenCorrectElementsAreReturned) {
+    using Type = int;
+    StackVec<Type, 5> v;
+    v.push_back(1);
+    v.push_back(2);
+    v.push_back(3);
+    v.push_back(4);
+    v.push_back(5);
+    ASSERT_TRUE(contains(&v, &*v.begin()));
+    Type sum = 0;
+    for (auto e : v) {
+        sum += e;
+    }
+    ASSERT_EQ(15, sum);
+
+    v.push_back(6);
+    v.push_back(7);
+    v.push_back(8);
+    ASSERT_FALSE(contains(&v, &*v.begin()));
+    sum = 0;
+    for (auto e : v) {
+        sum += e;
+    }
+    ASSERT_EQ(36, sum);
+}
+
+TEST(StackVec, WhenClearingThenAllElementsAreRemoved) {
+    uint32_t destructorCounter = 0;
+    DummyFNode nd1(&destructorCounter);
+    DummyFNode nd2(&destructorCounter);
+    DummyFNode nd3(&destructorCounter);
+    StackVec<DummyFNode, 3> v;
+    EXPECT_TRUE(v.empty());
+    v.push_back(nd1);
+    v.push_back(nd2);
+    v.push_back(nd3);
+    ASSERT_EQ(0U, destructorCounter);
+    ASSERT_EQ(3U, v.size());
+    EXPECT_FALSE(v.empty());
+    v.clear();
+    ASSERT_EQ(3U, destructorCounter);
+    ASSERT_EQ(0U, v.size());
+    EXPECT_TRUE(v.empty());
+
+    StackVec<DummyFNode, 1> v2;
+    v2.push_back(nd1);
+    v2.push_back(nd2);
+    v2.push_back(nd3);
+    destructorCounter = 0;
+    ASSERT_EQ(3U, v2.size());
+    v2.clear();
+    ASSERT_EQ(3U, destructorCounter);
+    ASSERT_EQ(0U, v2.size());
+}
+
+TEST(StackVec, WhenGettingReverseThenCorrectElementIsReturned) {
+    using VecType = StackVec<int, 1>;
+    VecType v;
+    v.push_back(5);
+
+    ASSERT_EQ(v.begin(), v.rend().base());
+    ASSERT_EQ(v.end(), v.rbegin().base());
+    ASSERT_EQ(v.begin(), v.crend().base());
+    ASSERT_EQ(v.end(), v.crbegin().base());
+}
+
+TEST(StackVec, WhenUsingConstMemberFunctionsThenResultsAreCorrect) {
+    using VecType = StackVec<int, 3>;
+    VecType v;
+    ASSERT_EQ(v.begin(), ((const VecType *)&v)->begin());
+    ASSERT_EQ(v.end(), ((const VecType *)&v)->end());
+    ASSERT_EQ(v.begin(), v.end());
+    v.push_back(5);
+    ASSERT_EQ(v.begin(), ((const VecType *)&v)->begin());
+    ASSERT_EQ(v.end(), ((const VecType *)&v)->end());
+    ASSERT_NE(v.begin(), v.end());
+    ASSERT_EQ(&v[0], &((const VecType *)&v)->operator[](0));
+
+    v.push_back(6);
+    v.push_back(1);
+    v.push_back(3);
+    ASSERT_EQ(v.begin(), ((const VecType *)&v)->begin());
+    ASSERT_EQ(v.end(), ((const VecType *)&v)->end());
+    ASSERT_NE(v.begin(), v.end());
+    ASSERT_EQ(&v[0], &((const VecType *)&v)->operator[](0));
+}
+
+TEST(StackVec, GivenComplexElementsWhenCreatingThenCreationSucceeds) {
+    std::vector<int> src(100, 5);
+
+    static const int elementsCount = 10;
+    auto v = std::unique_ptr<StackVec<std::vector<int>, elementsCount>>(new StackVec<std::vector<int>, elementsCount>());
+    for (int i = 0; i < elementsCount * 2; ++i) {
+        v->push_back(src);
+    }
+
+    v.reset();
+}
+
+TEST(StackVec, WhenGettingIteratorThenIteratorTypeIsCorrect) {
+    struct S {
+    };
+
+    using StackVecT = StackVec<S, 5>;
+    using iterator = StackVecT::iterator;
+    using const_iterator = StackVecT::const_iterator;
+
+    StackVecT vec;
+    const StackVecT &constVec = vec;
+
+    static_assert(std::is_same<iterator, decltype(vec.begin())>::value, "iterator types do not match");
+    static_assert(std::is_same<iterator, decltype(vec.end())>::value, "iterator types do not match");
+    static_assert(std::is_same<const_iterator, decltype(constVec.begin())>::value, "iterator types do not match");
+    static_assert(std::is_same<const_iterator, decltype(constVec.end())>::value, "iterator types do not match");
+}
+
+TEST(StackVec, GivenStackVecsOfDifferentSizesWhenComparingThenEqualReturnsFalse) {
+    StackVec<int, 5> longer;
+    longer.resize(4, 0);
+
+    StackVec<int, 10> shorter;
+    shorter.resize(2, 0);
+
+    EXPECT_FALSE(longer == shorter);
+    EXPECT_FALSE(shorter == longer);
+    EXPECT_TRUE(longer != shorter);
+    EXPECT_TRUE(shorter != longer);
+}
+
+TEST(StackVec, GivenStackVecsContainingDifferentDataWhenComparingThenEqualReturnsFalse) {
+    char dataA[] = {0, 1, 3, 4, 5};
+    char dataB[] = {0, 1, 3, 5, 4};
+
+    StackVec<char, 10> vecA{dataA, dataA + sizeof(dataA)};
+    StackVec<char, 15> vecB{dataB, dataB + sizeof(dataB)};
+    EXPECT_FALSE(vecA == vecB);
+    EXPECT_TRUE(vecA != vecB);
+}
+
+TEST(StackVec, GivenStackVecsAreEmptyWhenComparingThenEqualReturnsTrue) {
+    StackVec<char, 10> vecA;
+    StackVec<char, 15> vecB;
+
+    EXPECT_TRUE(vecA == vecB);
+    EXPECT_FALSE(vecA != vecB);
+}
+
+TEST(StackVec, GivenStackVecsContainingSameDataWhenComparingThenEqualReturnsTrue) {
+    char dataA[] = {0, 1, 3, 4, 5};
+    char dataB[] = {0, 1, 3, 4, 5};
+
+    StackVec<char, 10> vecA{dataA, dataA + sizeof(dataA)};
+    StackVec<char, 15> vecB{dataB, dataB + sizeof(dataB)};
+    EXPECT_TRUE(vecA == vecB);
+    EXPECT_FALSE(vecA != vecB);
+}
+
+TEST(StackVec, WhenCallingDataThenVectorDataIsReturned) {
+    char dataA[] = {0, 1, 3, 4, 5};
+    char dataB[] = {5, 4, 3, 2, 1};
+
+    StackVec<char, 1> stackVecA{dataA, dataA + sizeof(dataA)};
+    const StackVec<char, 5> stackVecB{dataB, dataB + sizeof(dataB)};
+
+    EXPECT_TRUE(stackVecA.usesDynamicMem());
+    EXPECT_FALSE(stackVecB.usesDynamicMem());
+
+    auto stackVecAData = stackVecA.data();
+    auto stackVecBData = stackVecB.data();
+    for (size_t i = 0; i < 5; i++) {
+        EXPECT_EQ(dataA[i], stackVecAData[i]);
+        EXPECT_EQ(dataB[i], stackVecBData[i]);
+    }
+}
+
+TEST(StackVec, GivenStackVecWithDynamicMemWhenSelfAssignedThenMemoryIsReused) {
+    char dataA[] = {0, 1, 3, 4, 5};
+
+    StackVec<char, 1> stackVecA{dataA, dataA + sizeof(dataA)};
+
+    EXPECT_TRUE(stackVecA.usesDynamicMem());
+
+    {
+
+        auto currentMemory = stackVecA.data();
+        auto currentSize = stackVecA.size();
+        auto &stackVecB = stackVecA;
+        stackVecA = stackVecB;
+
+        EXPECT_EQ(currentMemory, stackVecA.data());
+        EXPECT_EQ(currentSize, stackVecA.size());
+
+        stackVecA.push_back(7);
+        currentMemory = stackVecA.data();
+        EXPECT_EQ(7, currentMemory[5]);
+        for (size_t i = 0; i < 5; i++) {
+            EXPECT_EQ(dataA[i], currentMemory[i]);
+        }
+    }
+
+    {
+
+        auto currentMemory = stackVecA.data();
+        auto currentSize = stackVecA.size();
+        auto &stackVecB = stackVecA;
+        stackVecA = std::move(stackVecB);
+
+        EXPECT_EQ(currentMemory, stackVecA.data());
+        EXPECT_EQ(currentSize, stackVecA.size());
+
+        stackVecA.push_back(7);
+        currentMemory = stackVecA.data();
+        EXPECT_EQ(7, currentMemory[5]);
+        for (size_t i = 0; i < 5; i++) {
+            EXPECT_EQ(dataA[i], currentMemory[i]);
+        }
+    }
+}
+
+TEST(StackVec, whenPushingUniqueToRootDeviceIndicesContainerThenOnlyUniqueValuesArePopulated) {
+    StackVec<uint32_t, 8> input = {6, 5, 4, 3, 2, 1, 5, 4, 5, 4, 2, 4, 3, 1, 6, 1, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 0};
+    ASSERT_EQ(input.size(), 27u);
+
+    RootDeviceIndicesContainer rootDeviceIndices{};
+
+    for (auto &index : input) {
+        rootDeviceIndices.pushUnique(index);
+    }
+
+    EXPECT_EQ(rootDeviceIndices.size(), 17u);
+    const RootDeviceIndicesContainer expectedContainer = {6, 5, 4, 3, 2, 1, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 0};
+    for (auto i = 0u; i < rootDeviceIndices.size(); i++) {
+        EXPECT_EQ(rootDeviceIndices[i], expectedContainer[i]);
+    }
+}
+
+TEST(StackVec, WhenInsertingAtGivenPositionThenOrderIsMaintained) {
+    {
+        StackVec<int, 10> tested;
+        tested.insert(tested.end(), 12);
+
+        StackVec<int, 10> expected{12};
+        EXPECT_EQ(expected, tested);
+    }
+    {
+        StackVec<int, 10> tested{3, 5, 7, 11};
+        tested.insert(tested.end(), 12);
+        tested.insert(tested.begin(), 2);
+        tested.insert(tested.begin() + 2, 4);
+
+        StackVec<int, 10> expected{2, 3, 4, 5, 7, 11, 12};
+        EXPECT_EQ(expected, tested);
+    }
+    {
+        StackVec<int, 1> testedB{3};
+        testedB.insert(testedB.begin(), 2);
+        StackVec<int, 1> testedE{2};
+        testedE.insert(testedE.end(), 3);
+
+        StackVec<int, 10> expected{2, 3};
+        EXPECT_EQ(expected, testedB);
+        EXPECT_EQ(expected, testedE);
+    }
+    {
+        StackVec<int, 4> tested{3, 5, 7, 11};
+        tested.insert(tested.end(), 12);
+        tested.insert(tested.begin(), 2);
+        tested.insert(tested.begin() + 2, 4);
+
+        StackVec<int, 10> expected{2, 3, 4, 5, 7, 11, 12};
+        EXPECT_EQ(expected, tested);
+    }
+}
+
+TEST(StackVec, givenFullOnStackStorageWhenPushingBackOwnElementThenElementIsCopiedToDynamicStorage) {
+    StackVec<uint64_t, 2> tested{0x1234u, 0x5678u};
+    tested.push_back(tested[0]);
+
+    StackVec<uint64_t, 2> expected{0x1234u, 0x5678u, 0x1234u};
+    EXPECT_TRUE(tested.usesDynamicMem());
+    EXPECT_EQ(expected, tested);
+}
+
+TEST(StackVec, givenOnStackStorageWhenResizingBeyondCapacityWithOwnElementThenElementIsCopiedToDynamicStorage) {
+    StackVec<uint64_t, 2> tested{0x1234u, 0x5678u};
+    tested.resize(4, tested[0]);
+
+    StackVec<uint64_t, 2> expected{0x1234u, 0x5678u, 0x1234u, 0x1234u};
+    EXPECT_TRUE(tested.usesDynamicMem());
+    EXPECT_EQ(expected, tested);
+}
+
+TEST(ReinterpretSpan, givenPointerAndCountWhenReinterpretingToSmallerTypeThenSizeIsScaledAndDataIsUnchanged) {
+    uint32_t data[2] = {};
+    auto bytes = reinterpretSpan<const uint8_t>(data, 2);
+    EXPECT_EQ(sizeof(data), bytes.size());
+    EXPECT_EQ(reinterpret_cast<const uint8_t *>(data), bytes.data());
+}
+
+TEST(ReinterpretSpan, givenSpanWhenReinterpretingToSmallerTypeThenSizeIsScaledAndDataIsUnchanged) {
+    uint32_t data[2] = {};
+    auto bytes = reinterpretSpan<const uint8_t>(std::span<const uint32_t>(data));
+    EXPECT_EQ(sizeof(data), bytes.size());
+    EXPECT_EQ(reinterpret_cast<const uint8_t *>(data), bytes.data());
+}
+
+TEST(AsText, givenBytesWhenViewingAsTextThenTextCoversSameMemory) {
+    const uint8_t bytes[] = {'a', 'b', 'c'};
+    const auto text = asText(bytes);
+    EXPECT_EQ(std::string_view("abc"), text);
+    EXPECT_EQ(reinterpret_cast<const char *>(bytes), text.data());
+}
+
+TEST(LookupArrayFindGreaterEqual, WhenLookingForElementThenReturnFirstThatIsEqualOrGreater) {
+    LookupArray<int, int, 3> arr({{{1, 10}, {4, 40}, {9, 90}}});
+    auto res = arr.findGreaterEqual(0);
+    ASSERT_TRUE(res.has_value());
+    EXPECT_EQ(10, res.value());
+
+    res = arr.findGreaterEqual(1);
+    ASSERT_TRUE(res.has_value());
+    EXPECT_EQ(10, res.value());
+
+    res = arr.findGreaterEqual(2);
+    ASSERT_TRUE(res.has_value());
+    EXPECT_EQ(40, res.value());
+
+    res = arr.findGreaterEqual(3);
+    ASSERT_TRUE(res.has_value());
+    EXPECT_EQ(40, res.value());
+
+    res = arr.findGreaterEqual(4);
+    ASSERT_TRUE(res.has_value());
+    EXPECT_EQ(40, res.value());
+
+    res = arr.findGreaterEqual(9);
+    ASSERT_TRUE(res.has_value());
+    EXPECT_EQ(90, res.value());
+
+    res = arr.findGreaterEqual(10);
+    EXPECT_FALSE(res.has_value());
+}
+
+TEST(LookupArrayLookUpGreaterEqual, WhenLookingForElementThenReturnFirstThatIsEqualOrGreater) {
+    LookupArray<int, int, 3> arr({{{1, 10}, {4, 40}, {9, 90}}});
+    auto res = arr.lookUpGreaterEqual(0);
+    EXPECT_EQ(10, res);
+
+    res = arr.lookUpGreaterEqual(1);
+    EXPECT_EQ(10, res);
+
+    res = arr.lookUpGreaterEqual(2);
+    EXPECT_EQ(40, res);
+
+    res = arr.lookUpGreaterEqual(3);
+    EXPECT_EQ(40, res);
+
+    res = arr.lookUpGreaterEqual(4);
+    EXPECT_EQ(40, res);
+
+    res = arr.lookUpGreaterEqual(9);
+    EXPECT_EQ(90, res);
+
+    EXPECT_THROW(res = arr.lookUpGreaterEqual(10), std::exception);
+}
+
+TEST(BitArray, WhenFfzIsCalledThenReturnsFirstZeroBitOrMinusAllBitAreSet) {
+    {
+        BitArray ba{3};
+        ASSERT_EQ(3U, ba.length());
+        auto pos = ba.ffz();
+        EXPECT_EQ(0, pos);
+        pos = ba.ffz();
+        EXPECT_EQ(0, pos);
+        ba[0] = true;
+        pos = ba.ffz();
+        EXPECT_EQ(1, pos);
+        pos = ba.ffz();
+        EXPECT_EQ(1, pos);
+        ba[1] = true;
+        pos = ba.ffz();
+        EXPECT_EQ(2, pos);
+        ba[2] = true;
+        pos = ba.ffz();
+        EXPECT_EQ(-1, pos);
+    }
+    {
+        BitArray ba{64};
+        ASSERT_EQ(64U, ba.length());
+        for (int i = 0; i < 64; ++i) {
+            ba[i] = true;
+        }
+        auto pos = ba.ffz();
+        EXPECT_EQ(-1, pos);
+    }
+    {
+        BitArray ba{4097};
+        ASSERT_EQ(4097U, ba.length());
+        for (int i = 0; i < 4095; ++i) {
+            ba[i] = true;
+        }
+        auto pos = ba.ffz();
+        EXPECT_EQ(4095, pos);
+        ba[4095] = true;
+        pos = ba.ffz();
+        EXPECT_EQ(4096, pos);
+        ba[4096] = true;
+        pos = ba.ffz();
+        EXPECT_EQ(-1, pos);
+
+        ba[796] = false;
+        pos = ba.ffz();
+        EXPECT_EQ(796, pos);
+    }
+}
+
+TEST(BitAllocator, WhenAllocateIsCalledThenAllocatesAndReturnsFirstFreeBitPositionOrMinusOneIfEmpty) {
+    {
+        BitAllocator ba{3};
+        ASSERT_EQ(3U, ba.sizeInBits());
+        auto pos = ba.allocate();
+        EXPECT_EQ(0, pos);
+        pos = ba.allocate();
+        EXPECT_EQ(1, pos);
+        pos = ba.allocate();
+        EXPECT_EQ(2, pos);
+        pos = ba.allocate();
+        EXPECT_EQ(-1, pos);
+
+        ba.free(1);
+        pos = ba.allocate();
+        EXPECT_EQ(1, pos);
+        pos = ba.allocate();
+        EXPECT_EQ(-1, pos);
+
+        ba.free(0);
+        pos = ba.allocate();
+        EXPECT_EQ(0, pos);
+        pos = ba.allocate();
+        EXPECT_EQ(-1, pos);
+    }
+    {
+        BitAllocator ba{64};
+        ASSERT_EQ(64U, ba.sizeInBits());
+        for (int i = 0; i < 64; ++i) {
+            EXPECT_EQ(i, ba.allocate());
+        }
+        auto pos = ba.allocate();
+        EXPECT_EQ(-1, pos);
+    }
+    {
+        BitAllocator ba{4097};
+        ASSERT_EQ(4097U, ba.sizeInBits());
+        for (int i = 0; i < 4095; ++i) {
+            EXPECT_EQ(i, ba.allocate());
+        }
+        auto pos = ba.allocate();
+        EXPECT_EQ(4095, pos);
+        pos = ba.allocate();
+        EXPECT_EQ(4096, pos);
+        pos = ba.allocate();
+        EXPECT_EQ(-1, pos);
+
+        ba.free(796);
+        pos = ba.allocate();
+        EXPECT_EQ(796, pos);
+    }
+}
+
+TEST(OpaqueArray, WhenAllocateIsCalledThenAllocatesAndReturnsFirstFreeElementOrNullIfEmpty) {
+    struct GraphicsAllocationHandleExample {
+    } handle;
+    double underlyingMemory[5] = {1, 2, 3, 4, 5};
+    const size_t elementStride = 2 * sizeof(double);
+    {
+        OpaqueArrayElementAllocator<GraphicsAllocationHandleExample *> oa{&handle, underlyingMemory, elementStride, sizeof(underlyingMemory) / elementStride};
+        EXPECT_EQ(underlyingMemory, oa.base());
+        EXPECT_EQ(&handle, oa.handle());
+
+        EXPECT_TRUE(oa.contains(underlyingMemory));
+        EXPECT_TRUE(oa.contains(underlyingMemory + 1));
+        EXPECT_TRUE(oa.contains(underlyingMemory + 2));
+        EXPECT_TRUE(oa.contains(underlyingMemory + 3));
+        EXPECT_FALSE(oa.contains(underlyingMemory + 4));
+
+        auto el0 = oa.allocate();
+        EXPECT_EQ(underlyingMemory, el0);
+        EXPECT_EQ(el0, oa.element(0));
+
+        auto el1 = oa.allocate();
+        EXPECT_EQ(underlyingMemory + 2, el1);
+        EXPECT_EQ(el1, oa.element(1));
+
+        auto el2 = oa.allocate();
+        EXPECT_EQ(nullptr, el2);
+
+        oa.free(el0);
+        el2 = oa.allocate();
+        EXPECT_EQ(underlyingMemory, el2);
+    }
+}
+
+TEST(OpaqueElementAllocator, WhenAllocateIsCalledThenAllocatesAndReturnsFirstFreeElementAndGrowsIfNeeded) {
+    struct GraphicsAllocationHandleExample {};
+    using AllocatorT = OpaqueElementAllocator<GraphicsAllocationHandleExample *>;
+    using AllocationT = AllocatorT::AllocationT;
+
+    std::set<GraphicsAllocationHandleExample *> graphicsAllocations;
+    {
+        const size_t chunkSize = 256;
+        const size_t elementSize = 64;
+        AllocatorT allocator(chunkSize, elementSize, AllocatorT::UnderlyingAllocatorT{.allocate = [&](size_t s, size_t a) -> AllocationT {
+                                                                                          auto newGa = new GraphicsAllocationHandleExample;
+                                                                                          graphicsAllocations.insert(newGa);
+                                                                                          return {newGa, alignedMalloc(s, a)};
+                                                                                      },
+                                                                                      .free = [&](AllocationT alloc) {
+                                                        UNRECOVERABLE_IF(1 != graphicsAllocations.count(alloc.first));
+                                                        graphicsAllocations.erase(alloc.first);
+                                                        delete alloc.first; 
+                                                        alignedFree(alloc.second); }});
+
+        auto elsPerChunk = chunkSize / elementSize;
+        std::set<void *> allocated;
+        int toAllocate = static_cast<int>(elsPerChunk * 3 + 1);
+        for (int i = 0; i < toAllocate; ++i) {
+            AllocationT el = allocator.allocate();
+            EXPECT_NE(nullptr, el.first);
+            EXPECT_NE(nullptr, el.second);
+            EXPECT_EQ(1U, graphicsAllocations.count(el.first));
+            EXPECT_EQ(0U, allocated.count(el.second));
+            allocated.insert(el.second);
+
+            EXPECT_TRUE(isAligned(reinterpret_cast<uintptr_t>(el.second), elementSize));
+            EXPECT_EQ(alignUp(i + 1, elsPerChunk) / elsPerChunk, graphicsAllocations.size());
+        }
+
+        EXPECT_EQ(alignUp(toAllocate, elsPerChunk) / elsPerChunk, graphicsAllocations.size());
+        for (auto ptr : allocated) {
+            EXPECT_TRUE(allocator.contains(ptr));
+        }
+        int stackMem = 0;
+        EXPECT_FALSE(allocator.contains(&stackMem));
+        EXPECT_FALSE(allocator.free(&stackMem));
+
+        EXPECT_EQ(alignUp(toAllocate, elsPerChunk) / elsPerChunk, graphicsAllocations.size());
+        for (auto ptr : allocated) {
+            EXPECT_TRUE(allocator.free(ptr));
+        }
+
+        allocated.clear();
+        for (int i = 0; i < toAllocate; ++i) {
+            AllocationT el = allocator.allocate();
+            EXPECT_NE(nullptr, el.first);
+            EXPECT_NE(nullptr, el.second);
+            EXPECT_EQ(1U, graphicsAllocations.count(el.first));
+            EXPECT_EQ(0U, allocated.count(el.second));
+            allocated.insert(el.second);
+
+            EXPECT_TRUE(isAligned(reinterpret_cast<uintptr_t>(el.second), elementSize));
+        }
+        EXPECT_EQ(alignUp(toAllocate, elsPerChunk) / elsPerChunk, graphicsAllocations.size()) << " alloc reuse failed";
+    }
+    EXPECT_EQ(0U, graphicsAllocations.size());
+}

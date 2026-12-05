@@ -1,0 +1,587 @@
+/*
+ * Copyright (C) 2021-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#include "shared/source/command_stream/command_stream_receiver_simulated_hw.h"
+#include "shared/source/helpers/array_count.h"
+#include "shared/source/helpers/hardware_context_controller.h"
+#include "shared/source/helpers/timestamp_packet.h"
+#include "shared/source/memory_manager/allocation_properties.h"
+#include "shared/source/memory_manager/memory_pool.h"
+#include "shared/test/common/cmd_parse/hw_parse.h"
+#include "shared/test/common/helpers/debug_manager_state_restore.h"
+#include "shared/test/common/helpers/engine_descriptor_helper.h"
+#include "shared/test/common/helpers/gfx_core_helper_tests.h"
+#include "shared/test/common/helpers/unit_test_helper.h"
+#include "shared/test/common/mocks/mock_aub_manager.h"
+#include "shared/test/common/mocks/mock_device.h"
+#include "shared/test/common/mocks/mock_gmm.h"
+#include "shared/test/common/mocks/mock_graphics_allocation.h"
+#include "shared/test/common/mocks/mock_os_context.h"
+#include "shared/test/common/test_macros/hw_test.h"
+#include "shared/test/unit_test/mocks/mock_csr_simulated_common_hw.h"
+
+#include <memory>
+
+using namespace NEO;
+
+using CommandStreamSimulatedTests = GfxCoreHelperTest;
+
+HWTEST_F(CommandStreamSimulatedTests, givenLocalMemoryAndNonLocalMemoryAllocationWithStorageInfoNonZeroWhenMemoryBanksBitfieldIsQueriedThenBanksBitfieldForSystemMemoryIsReturned) {
+    ExecutionEnvironment executionEnvironment;
+    hardwareInfo.featureTable.flags.ftrLocalMemory = true;
+    executionEnvironment.prepareRootDeviceEnvironments(1);
+    executionEnvironment.rootDeviceEnvironments[0]->setHwInfoAndInitHelpers(&hardwareInfo);
+    executionEnvironment.initializeMemoryManager();
+
+    MemoryAllocation allocation(0, 1u /*num gmms*/, AllocationType::unknown, nullptr, reinterpret_cast<void *>(0x1000), 0x1000u,
+                                MemoryConstants::pageSize, 0, MemoryPool::system64KBPages, false, MemoryManager::maxOsContextCount);
+    allocation.storageInfo.memoryBanks = 0x3u;
+
+    DeviceBitfield deviceBitfield(1);
+    auto csr = std::make_unique<MockSimulatedCsrHw<FamilyType>>(executionEnvironment, 0, deviceBitfield);
+    auto osContext = executionEnvironment.memoryManager->createAndRegisterOsContext(csr.get(), EngineDescriptorHelper::getDefaultDescriptor());
+    csr->setupContext(*osContext);
+    auto banksBitfield = csr->getMemoryBanksBitfield(&allocation);
+    EXPECT_TRUE(banksBitfield.none());
+}
+
+HWTEST_F(CommandStreamSimulatedTests, givenLocalMemoryNoncloneableAllocationWithManyBanksWhenMemoryBanksBitfieldIsQueriedThenSingleMemoryBankIsReturned) {
+    ExecutionEnvironment executionEnvironment;
+    hardwareInfo.featureTable.flags.ftrLocalMemory = true;
+    executionEnvironment.prepareRootDeviceEnvironments(1);
+    executionEnvironment.rootDeviceEnvironments[0]->setHwInfoAndInitHelpers(&hardwareInfo);
+    executionEnvironment.initializeMemoryManager();
+
+    MemoryAllocation allocation(0, 1u /*num gmms*/, AllocationType::unknown, nullptr, reinterpret_cast<void *>(0x1000), 0x1000u,
+                                MemoryConstants::pageSize, 0, MemoryPool::localMemory, false, MemoryManager::maxOsContextCount);
+    allocation.storageInfo.memoryBanks = 0x3u;
+    allocation.storageInfo.cloningOfPageTables = false;
+
+    DeviceBitfield deviceBitfield(0x1u);
+    auto csr = std::make_unique<MockSimulatedCsrHw<FamilyType>>(executionEnvironment, 0, deviceBitfield);
+    auto osContext = executionEnvironment.memoryManager->createAndRegisterOsContext(csr.get(), EngineDescriptorHelper::getDefaultDescriptor());
+    csr->setupContext(*osContext);
+    EXPECT_FALSE(csr->isMultiOsContextCapable());
+
+    if (csr->localMemoryEnabled) {
+        auto banksBitfield = csr->getMemoryBanksBitfield(&allocation);
+        EXPECT_EQ(0x1lu, banksBitfield.to_ulong());
+    }
+}
+
+HWTEST_F(CommandStreamSimulatedTests, givenLocalMemoryCloneableAllocationWithManyBanksWhenMemoryBanksBitfieldIsQueriedThenAllMemoryBanksAreReturned) {
+    ExecutionEnvironment executionEnvironment;
+    hardwareInfo.featureTable.flags.ftrLocalMemory = true;
+    executionEnvironment.prepareRootDeviceEnvironments(1);
+    executionEnvironment.rootDeviceEnvironments[0]->setHwInfoAndInitHelpers(&hardwareInfo);
+    executionEnvironment.initializeMemoryManager();
+
+    MemoryAllocation allocation(0, 1u /*num gmms*/, AllocationType::unknown, nullptr, reinterpret_cast<void *>(0x1000), 0x1000u,
+                                MemoryConstants::pageSize, 0, MemoryPool::localMemory, false, MemoryManager::maxOsContextCount);
+    allocation.storageInfo.memoryBanks = 0x3u;
+    allocation.storageInfo.cloningOfPageTables = true;
+
+    DeviceBitfield deviceBitfield(1);
+    auto csr = std::make_unique<MockSimulatedCsrHw<FamilyType>>(executionEnvironment, 0, deviceBitfield);
+    EXPECT_FALSE(csr->isMultiOsContextCapable());
+    auto osContext = executionEnvironment.memoryManager->createAndRegisterOsContext(csr.get(), EngineDescriptorHelper::getDefaultDescriptor());
+    csr->setupContext(*osContext);
+
+    if (csr->localMemoryEnabled) {
+        auto banksBitfield = csr->getMemoryBanksBitfield(&allocation);
+        EXPECT_EQ(0x3lu, banksBitfield.to_ulong());
+    }
+}
+
+HWTEST_F(CommandStreamSimulatedTests, givenLocalMemoryNoncloneableAllocationWithManyBanksWhenMemoryBanksBitfieldIsQueriedOnSpecialCsrThenAllMemoryBanksAreReturned) {
+    ExecutionEnvironment executionEnvironment;
+    hardwareInfo.featureTable.flags.ftrLocalMemory = true;
+    executionEnvironment.prepareRootDeviceEnvironments(1);
+    executionEnvironment.rootDeviceEnvironments[0]->setHwInfoAndInitHelpers(&hardwareInfo);
+    executionEnvironment.initializeMemoryManager();
+
+    MemoryAllocation allocation(0, 1u /*num gmms*/, AllocationType::unknown, nullptr, reinterpret_cast<void *>(0x1000), 0x1000u,
+                                MemoryConstants::pageSize, 0, MemoryPool::localMemory, false, MemoryManager::maxOsContextCount);
+    allocation.storageInfo.memoryBanks = 0x3u;
+    allocation.storageInfo.cloningOfPageTables = false;
+
+    DeviceBitfield deviceBitfield(0b11);
+    MockSimulatedCsrHw<FamilyType> csr(executionEnvironment, 0, deviceBitfield);
+    csr.multiOsContextCapable = true;
+    EXPECT_TRUE(csr.isMultiOsContextCapable());
+    auto osContext = executionEnvironment.memoryManager->createAndRegisterOsContext(&csr, EngineDescriptorHelper::getDefaultDescriptor(deviceBitfield));
+    csr.setupContext(*osContext);
+
+    if (csr.localMemoryEnabled) {
+        auto banksBitfield = csr.getMemoryBanksBitfield(&allocation);
+        EXPECT_EQ(0x3lu, banksBitfield.to_ulong());
+    }
+}
+
+HWTEST_F(CommandStreamSimulatedTests, givenLocalMemoryAndAllocationWithStorageInfoZeroWhenMemoryBanksBitfieldIsQueriedThenBanksBitfieldForCsrDeviceIndexIsReturned) {
+    ExecutionEnvironment executionEnvironment;
+    hardwareInfo.featureTable.flags.ftrLocalMemory = true;
+    executionEnvironment.prepareRootDeviceEnvironments(1);
+    executionEnvironment.rootDeviceEnvironments[0]->setHwInfoAndInitHelpers(&hardwareInfo);
+    executionEnvironment.initializeMemoryManager();
+
+    MemoryAllocation allocation(0, 1u /*num gmms*/, AllocationType::unknown, nullptr, reinterpret_cast<void *>(0x1000), 0x1000u,
+                                MemoryConstants::pageSize, 0, MemoryPool::localMemory, false, MemoryManager::maxOsContextCount);
+    allocation.storageInfo.memoryBanks = 0x0u;
+
+    DeviceBitfield deviceBitfield(0b100);
+    auto csr = std::make_unique<MockSimulatedCsrHw<FamilyType>>(executionEnvironment, 0, deviceBitfield);
+    auto deviceIndex = 2u;
+
+    auto osContext = executionEnvironment.memoryManager->createAndRegisterOsContext(csr.get(), EngineDescriptorHelper::getDefaultDescriptor(deviceBitfield));
+    csr->setupContext(*osContext);
+    auto banksBitfield = csr->getMemoryBanksBitfield(&allocation);
+    EXPECT_EQ(1u, banksBitfield.count());
+    EXPECT_TRUE(banksBitfield.test(deviceIndex));
+}
+
+HWTEST_F(CommandStreamSimulatedTests, givenSimulatedCommandStreamReceiverWhenCloningPageTableIsRequiredThenAubManagerIsUsedForWriteMemory) {
+    auto mockManager = std::make_unique<MockAubManager>();
+
+    auto csr = std::make_unique<MockSimulatedCsrHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
+    csr->aubManager = mockManager.get();
+    MockOsContext osContext(0, EngineDescriptorHelper::getDefaultDescriptor());
+    csr->setupContext(osContext);
+    csr->initializeEngine();
+    auto mockHardwareContext = static_cast<MockHardwareContext *>(csr->hardwareContextController->hardwareContexts[0].get());
+
+    int dummy = 1;
+    GraphicsAllocation graphicsAllocation{0, 1u /*num gmms*/, AllocationType::unknown,
+                                          &dummy, 0, 0, sizeof(dummy), MemoryPool::memoryNull, MemoryManager::maxOsContextCount};
+    graphicsAllocation.storageInfo.cloningOfPageTables = true;
+    csr->writeMemoryWithAubManager(graphicsAllocation, false, 0, 0);
+
+    EXPECT_FALSE(mockHardwareContext->writeMemory2Called);
+    EXPECT_TRUE(mockManager->writeMemory2Called);
+}
+
+HWTEST_F(CommandStreamSimulatedTests, givenCompressedAllocationWhenCloningPageTableIsRequiredThenAubManagerIsUsedForWriteMemory) {
+    auto mockManager = std::make_unique<MockAubManager>();
+    mockManager->storeAllocationParams = true;
+
+    auto csr = std::make_unique<MockSimulatedCsrHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
+    csr->aubManager = mockManager.get();
+    MockOsContext osContext(0, EngineDescriptorHelper::getDefaultDescriptor());
+    csr->setupContext(osContext);
+    csr->initializeEngine();
+    auto mockHardwareContext = static_cast<MockHardwareContext *>(csr->hardwareContextController->hardwareContexts[0].get());
+
+    GmmRequirements gmmRequirements{};
+    gmmRequirements.allowLargePages = true;
+    gmmRequirements.preferCompressed = false;
+    auto gmm = std::make_unique<MockGmm>(csr->peekGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
+    gmm->setCompressionEnabled(true);
+
+    int dummy = 1;
+    GraphicsAllocation graphicsAllocation{0, 1u /*num gmms*/, AllocationType::unknown,
+                                          &dummy, 0, 0, sizeof(dummy), MemoryPool::memoryNull, MemoryManager::maxOsContextCount};
+    graphicsAllocation.storageInfo.cloningOfPageTables = true;
+
+    graphicsAllocation.setDefaultGmm(std::move(gmm));
+
+    csr->writeMemoryWithAubManager(graphicsAllocation, false, 0, 0);
+
+    EXPECT_FALSE(mockHardwareContext->writeMemory2Called);
+    EXPECT_TRUE(mockManager->writeMemory2Called);
+
+    EXPECT_EQ(1u, mockManager->storedAllocationParams.size());
+    EXPECT_TRUE(mockManager->storedAllocationParams[0].additionalParams.compressionEnabled);
+    EXPECT_FALSE(mockManager->storedAllocationParams[0].additionalParams.uncached);
+}
+
+HWTEST_F(CommandStreamSimulatedTests, givenUncachedAllocationWhenCloningPageTableIsRequiredThenAubManagerIsUsedForWriteMemory) {
+    auto mockManager = std::make_unique<MockAubManager>();
+    mockManager->storeAllocationParams = true;
+
+    auto csr = std::make_unique<MockSimulatedCsrHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
+    csr->aubManager = mockManager.get();
+    MockOsContext osContext(0, EngineDescriptorHelper::getDefaultDescriptor());
+    csr->setupContext(osContext);
+    csr->initializeEngine();
+    auto mockHardwareContext = static_cast<MockHardwareContext *>(csr->hardwareContextController->hardwareContexts[0].get());
+
+    GmmRequirements gmmRequirements{};
+    gmmRequirements.allowLargePages = true;
+    gmmRequirements.preferCompressed = false;
+    auto gmm = std::make_unique<MockGmm>(csr->peekGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBufferCachelineMisaligned, StorageInfo{}, gmmRequirements);
+    gmm->setCompressionEnabled(false);
+
+    int dummy = 1;
+    GraphicsAllocation graphicsAllocation{0, 1u /*num gmms*/, AllocationType::unknown,
+                                          &dummy, 0, 0, sizeof(dummy), MemoryPool::memoryNull, MemoryManager::maxOsContextCount};
+    graphicsAllocation.storageInfo.cloningOfPageTables = true;
+
+    graphicsAllocation.setDefaultGmm(std::move(gmm));
+
+    csr->writeMemoryWithAubManager(graphicsAllocation, false, 0, 0);
+
+    EXPECT_FALSE(mockHardwareContext->writeMemory2Called);
+    EXPECT_TRUE(mockManager->writeMemory2Called);
+
+    EXPECT_EQ(1u, mockManager->storedAllocationParams.size());
+    EXPECT_FALSE(mockManager->storedAllocationParams[0].additionalParams.compressionEnabled);
+    EXPECT_TRUE(mockManager->storedAllocationParams[0].additionalParams.uncached);
+}
+
+HWTEST_F(CommandStreamSimulatedTests, givenMemoryManagerAllocationsWhenCloningPageTableIsRequiredThenUncachedFollowsAllocationType) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.ForceNonCoherentModeForTimestamps.set(0);
+    auto mockManager = std::make_unique<MockAubManager>();
+    mockManager->storeAllocationParams = true;
+
+    auto csr = std::make_unique<MockSimulatedCsrHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
+    csr->aubManager = mockManager.get();
+    MockOsContext osContext(0, EngineDescriptorHelper::getDefaultDescriptor());
+    csr->setupContext(osContext);
+    csr->initializeEngine();
+
+    for (const auto &[allocationType, expectedUncached] : {std::make_pair(AllocationType::timestampPacketTagBuffer, true), std::make_pair(AllocationType::buffer, false)}) {
+        auto allocation = pDevice->getMemoryManager()->allocateGraphicsMemoryWithProperties(AllocationProperties{pDevice->getRootDeviceIndex(), MemoryConstants::pageSize, allocationType, pDevice->getDeviceBitfield()});
+        ASSERT_NE(nullptr, allocation);
+        allocation->storageInfo.cloningOfPageTables = true;
+        mockManager->storedAllocationParams.clear();
+
+        csr->writeMemoryWithAubManager(*allocation, false, 0, 0);
+
+        ASSERT_EQ(1u, mockManager->storedAllocationParams.size());
+        EXPECT_EQ(expectedUncached, mockManager->storedAllocationParams[0].additionalParams.uncached);
+        pDevice->getMemoryManager()->freeGraphicsMemory(allocation);
+    }
+}
+
+HWTEST_F(CommandStreamSimulatedTests, givenTileInstancedAllocationWhenWriteMemoryWithAubManagerThenEachHardwareContextGetsDifferentMemoryBank) {
+    auto mockManager = std::make_unique<MockAubManager>();
+
+    auto csr = std::make_unique<MockSimulatedCsrHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
+    csr->aubManager = mockManager.get();
+    MockOsContext osContext(0, EngineDescriptorHelper::getDefaultDescriptor(0b11));
+    csr->hardwareContextController = std::make_unique<HardwareContextController>(osContext, 0);
+    csr->hardwareContextController->createHardwareContexts(*mockManager);
+    auto firstMockHardwareContext = static_cast<MockHardwareContext *>(csr->hardwareContextController->hardwareContexts[0].get());
+    auto secondMockHardwareContext = static_cast<MockHardwareContext *>(csr->hardwareContextController->hardwareContexts[1].get());
+    csr->multiOsContextCapable = true;
+
+    int dummy = 1;
+    GraphicsAllocation graphicsAllocation{0, 1u /*num gmms*/, AllocationType::unknown,
+                                          &dummy, 0, 0, sizeof(dummy), MemoryPool::localMemory, MemoryManager::maxOsContextCount};
+    graphicsAllocation.storageInfo.cloningOfPageTables = false;
+    graphicsAllocation.storageInfo.tileInstanced = true;
+    graphicsAllocation.storageInfo.memoryBanks = 0b11u;
+    csr->writeMemoryWithAubManager(graphicsAllocation, false, 0, 0);
+
+    EXPECT_TRUE(firstMockHardwareContext->writeMemory2Called);
+    EXPECT_EQ(0b01u, firstMockHardwareContext->memoryBanksPassed);
+    EXPECT_TRUE(secondMockHardwareContext->writeMemory2Called);
+    EXPECT_EQ(0b10u, secondMockHardwareContext->memoryBanksPassed);
+    EXPECT_FALSE(mockManager->writeMemory2Called);
+}
+
+HWTEST_F(CommandStreamSimulatedTests, givenCompressedTileInstancedAllocationWhenWriteMemoryWithAubManagerThenEachHardwareContextGetsCompressionInfo) {
+    auto mockManager = std::make_unique<MockAubManager>();
+
+    auto csr = std::make_unique<MockSimulatedCsrHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
+    csr->aubManager = mockManager.get();
+    MockOsContext osContext(0, EngineDescriptorHelper::getDefaultDescriptor(0b11));
+    csr->hardwareContextController = std::make_unique<HardwareContextController>(osContext, 0);
+    csr->hardwareContextController->createHardwareContexts(*mockManager);
+    auto firstMockHardwareContext = static_cast<MockHardwareContext *>(csr->hardwareContextController->hardwareContexts[0].get());
+    firstMockHardwareContext->storeAllocationParams = true;
+    auto secondMockHardwareContext = static_cast<MockHardwareContext *>(csr->hardwareContextController->hardwareContexts[1].get());
+    secondMockHardwareContext->storeAllocationParams = true;
+
+    csr->multiOsContextCapable = true;
+
+    GmmRequirements gmmRequirements{};
+    gmmRequirements.allowLargePages = true;
+    gmmRequirements.preferCompressed = false;
+    auto gmm = std::make_unique<MockGmm>(csr->peekGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
+    gmm->setCompressionEnabled(true);
+
+    int dummy = 1;
+    GraphicsAllocation graphicsAllocation{0, 1u /*num gmms*/, AllocationType::unknown,
+                                          &dummy, 0, 0, sizeof(dummy), MemoryPool::localMemory, MemoryManager::maxOsContextCount};
+    graphicsAllocation.storageInfo.cloningOfPageTables = false;
+    graphicsAllocation.storageInfo.tileInstanced = true;
+    graphicsAllocation.storageInfo.memoryBanks = 0b11u;
+
+    graphicsAllocation.setDefaultGmm(std::move(gmm));
+
+    csr->writeMemoryWithAubManager(graphicsAllocation, false, 0, 0);
+
+    EXPECT_TRUE(firstMockHardwareContext->writeMemory2Called);
+    EXPECT_EQ(1u, firstMockHardwareContext->storedAllocationParams.size());
+    EXPECT_TRUE(firstMockHardwareContext->storedAllocationParams[0].additionalParams.compressionEnabled);
+    EXPECT_FALSE(firstMockHardwareContext->storedAllocationParams[0].additionalParams.uncached);
+
+    EXPECT_TRUE(secondMockHardwareContext->writeMemory2Called);
+    EXPECT_EQ(1u, secondMockHardwareContext->storedAllocationParams.size());
+    EXPECT_TRUE(secondMockHardwareContext->storedAllocationParams[0].additionalParams.compressionEnabled);
+    EXPECT_FALSE(secondMockHardwareContext->storedAllocationParams[0].additionalParams.uncached);
+}
+
+HWTEST_F(CommandStreamSimulatedTests, givenUncachedTileInstancedAllocationWhenWriteMemoryWithAubManagerThenEachHardwareContextGetsCompressionInfo) {
+    auto mockManager = std::make_unique<MockAubManager>();
+
+    auto csr = std::make_unique<MockSimulatedCsrHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
+    csr->aubManager = mockManager.get();
+    MockOsContext osContext(0, EngineDescriptorHelper::getDefaultDescriptor(0b11));
+    csr->hardwareContextController = std::make_unique<HardwareContextController>(osContext, 0);
+    csr->hardwareContextController->createHardwareContexts(*mockManager);
+    auto firstMockHardwareContext = static_cast<MockHardwareContext *>(csr->hardwareContextController->hardwareContexts[0].get());
+    firstMockHardwareContext->storeAllocationParams = true;
+    auto secondMockHardwareContext = static_cast<MockHardwareContext *>(csr->hardwareContextController->hardwareContexts[1].get());
+    secondMockHardwareContext->storeAllocationParams = true;
+
+    csr->multiOsContextCapable = true;
+
+    GmmRequirements gmmRequirements{};
+    gmmRequirements.allowLargePages = true;
+    gmmRequirements.preferCompressed = false;
+    auto gmm = std::make_unique<MockGmm>(csr->peekGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBufferCachelineMisaligned, StorageInfo{}, gmmRequirements);
+    gmm->setCompressionEnabled(false);
+
+    int dummy = 1;
+    GraphicsAllocation graphicsAllocation{0, 1u /*num gmms*/, AllocationType::unknown,
+                                          &dummy, 0, 0, sizeof(dummy), MemoryPool::localMemory, MemoryManager::maxOsContextCount};
+    graphicsAllocation.storageInfo.cloningOfPageTables = false;
+    graphicsAllocation.storageInfo.tileInstanced = true;
+    graphicsAllocation.storageInfo.memoryBanks = 0b11u;
+
+    graphicsAllocation.setDefaultGmm(std::move(gmm));
+
+    csr->writeMemoryWithAubManager(graphicsAllocation, false, 0, 0);
+
+    EXPECT_TRUE(firstMockHardwareContext->writeMemory2Called);
+    EXPECT_EQ(1u, firstMockHardwareContext->storedAllocationParams.size());
+    EXPECT_FALSE(firstMockHardwareContext->storedAllocationParams[0].additionalParams.compressionEnabled);
+    EXPECT_TRUE(firstMockHardwareContext->storedAllocationParams[0].additionalParams.uncached);
+
+    EXPECT_TRUE(secondMockHardwareContext->writeMemory2Called);
+    EXPECT_EQ(1u, secondMockHardwareContext->storedAllocationParams.size());
+    EXPECT_FALSE(secondMockHardwareContext->storedAllocationParams[0].additionalParams.compressionEnabled);
+    EXPECT_TRUE(secondMockHardwareContext->storedAllocationParams[0].additionalParams.uncached);
+}
+
+HWTEST_F(CommandStreamSimulatedTests, givenTileInstancedAllocationWithMissingMemoryBankWhenWriteMemoryWithAubManagerThenAbortIsCalled) {
+    auto mockManager = std::make_unique<MockAubManager>();
+
+    auto csr = std::make_unique<MockSimulatedCsrHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
+    csr->aubManager = mockManager.get();
+    MockOsContext osContext(0, EngineDescriptorHelper::getDefaultDescriptor(0b11));
+    csr->hardwareContextController = std::make_unique<HardwareContextController>(osContext, 0);
+    csr->hardwareContextController->createHardwareContexts(*mockManager);
+    auto firstMockHardwareContext = static_cast<MockHardwareContext *>(csr->hardwareContextController->hardwareContexts[0].get());
+    auto secondMockHardwareContext = static_cast<MockHardwareContext *>(csr->hardwareContextController->hardwareContexts[1].get());
+    csr->multiOsContextCapable = true;
+
+    int dummy = 1;
+    GraphicsAllocation graphicsAllocation{0, 1u /*num gmms*/, AllocationType::unknown,
+                                          &dummy, 0, 0, sizeof(dummy), MemoryPool::localMemory, MemoryManager::maxOsContextCount};
+    graphicsAllocation.storageInfo.cloningOfPageTables = false;
+    graphicsAllocation.storageInfo.tileInstanced = true;
+    graphicsAllocation.storageInfo.memoryBanks = 2u;
+    graphicsAllocation.storageInfo.pageTablesVisibility = osContext.getDeviceBitfield();
+    EXPECT_THROW(csr->writeMemoryWithAubManager(graphicsAllocation, false, 0, 0), std::exception);
+    EXPECT_FALSE(firstMockHardwareContext->writeMemory2Called);
+    EXPECT_FALSE(secondMockHardwareContext->writeMemory2Called);
+}
+
+HWTEST_F(CommandStreamSimulatedTests, givenCommandBufferAllocationWhenWriteMemoryCalledThenHintIsPassed) {
+    auto mockManager = std::make_unique<MockAubManager>();
+    auto csr = std::make_unique<MockSimulatedCsrHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
+    csr->aubManager = mockManager.get();
+
+    int dummy = 1;
+    GraphicsAllocation graphicsAllocation{0, 1u /*num gmms*/, AllocationType::commandBuffer,
+                                          &dummy, 0, 0, sizeof(dummy), MemoryPool::memoryNull, MemoryManager::maxOsContextCount};
+    graphicsAllocation.storageInfo.cloningOfPageTables = true;
+    csr->writeMemoryWithAubManager(graphicsAllocation, false, 0, 0);
+
+    EXPECT_EQ(aub_stream::DataTypeHintValues::TraceBatchBuffer, mockManager->hintToWriteMemory);
+    EXPECT_TRUE(mockManager->writeMemory2Called);
+}
+
+HWTEST_F(CommandStreamSimulatedTests, givenSpecificMemoryPoolAllocationWhenWriteMemoryByAubManagerOrHardwareContextIsCalledThenCorrectPageSizeIsPassed) {
+    auto mockManager = std::make_unique<MockAubManager>();
+    auto csr = std::make_unique<MockSimulatedCsrHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
+    csr->aubManager = mockManager.get();
+
+    MockOsContext osContext(0, EngineDescriptorHelper::getDefaultDescriptor());
+    csr->hardwareContextController = std::make_unique<HardwareContextController>(osContext, 0);
+    csr->setupContext(osContext);
+    csr->initializeEngine();
+    auto mockHardwareContext = static_cast<MockHardwareContext *>(csr->hardwareContextController->hardwareContexts[0].get());
+
+    int dummy = 1;
+
+    MemoryPool poolsWith4kPages[] = {
+        MemoryPool::system4KBPages,
+        MemoryPool::system4KBPagesWith32BitGpuAddressing,
+        MemoryPool::systemCpuInaccessible};
+
+    for (size_t i = 0; i < arrayCount(poolsWith4kPages); i++) {
+
+        mockManager->writeMemoryPageSizePassed = 0;
+        mockManager->writeMemory2Called = false;
+
+        mockHardwareContext->writeMemoryPageSizePassed = 0;
+        mockHardwareContext->writeMemory2Called = false;
+
+        GraphicsAllocation graphicsAllocation{0, 1u /*num gmms*/, AllocationType::commandBuffer,
+                                              &dummy, 0, 0, sizeof(dummy), poolsWith4kPages[i], MemoryManager::maxOsContextCount};
+        graphicsAllocation.storageInfo.cloningOfPageTables = true;
+        csr->writeMemoryWithAubManager(graphicsAllocation, false, 0, 0);
+
+        EXPECT_TRUE(mockManager->writeMemory2Called);
+        EXPECT_EQ(MemoryConstants::pageSize, mockManager->writeMemoryPageSizePassed);
+
+        graphicsAllocation.storageInfo.cloningOfPageTables = false;
+        csr->writeMemoryWithAubManager(graphicsAllocation, false, 0, 0);
+
+        if (graphicsAllocation.isAllocatedInLocalMemoryPool()) {
+            EXPECT_TRUE(mockHardwareContext->writeMemory2Called);
+            EXPECT_EQ(MemoryConstants::pageSize, mockHardwareContext->writeMemoryPageSizePassed);
+        } else {
+            EXPECT_TRUE(mockManager->writeMemory2Called);
+            EXPECT_EQ(MemoryConstants::pageSize, mockManager->writeMemoryPageSizePassed);
+        }
+    }
+
+    MemoryPool poolsWith64kPages[] = {
+        MemoryPool::system64KBPages,
+        MemoryPool::system64KBPagesWith32BitGpuAddressing,
+        MemoryPool::localMemory};
+
+    for (size_t i = 0; i < arrayCount(poolsWith64kPages); i++) {
+
+        mockManager->writeMemoryPageSizePassed = 0;
+        mockManager->writeMemory2Called = false;
+
+        mockHardwareContext->writeMemoryPageSizePassed = 0;
+        mockHardwareContext->writeMemory2Called = false;
+
+        GraphicsAllocation graphicsAllocation{0, 1u /*num gmms*/, AllocationType::commandBuffer,
+                                              &dummy, 0, 0, sizeof(dummy), poolsWith64kPages[i], MemoryManager::maxOsContextCount};
+        graphicsAllocation.storageInfo.cloningOfPageTables = true;
+        csr->writeMemoryWithAubManager(graphicsAllocation, false, 0, 0);
+
+        EXPECT_TRUE(mockManager->writeMemory2Called);
+        EXPECT_EQ(MemoryConstants::pageSize64k, mockManager->writeMemoryPageSizePassed);
+
+        graphicsAllocation.storageInfo.cloningOfPageTables = false;
+        csr->writeMemoryWithAubManager(graphicsAllocation, false, 0, 0);
+
+        if (graphicsAllocation.isAllocatedInLocalMemoryPool()) {
+            EXPECT_TRUE(mockHardwareContext->writeMemory2Called);
+            EXPECT_EQ(MemoryConstants::pageSize64k, mockHardwareContext->writeMemoryPageSizePassed);
+        } else {
+            EXPECT_TRUE(mockManager->writeMemory2Called);
+            EXPECT_EQ(MemoryConstants::pageSize64k, mockManager->writeMemoryPageSizePassed);
+        }
+    }
+}
+
+HWTEST_F(CommandStreamSimulatedTests, givenBarrierNodesWhenProgramStallingCommandsForBarrierCalledThenPostSyncWritePipeControlIsProgrammed) {
+    using PIPE_CONTROL = typename FamilyType::PIPE_CONTROL;
+    auto csr = std::make_unique<MockSimulatedCsrHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
+    MockOsContext osContext(0, EngineDescriptorHelper::getDefaultDescriptor());
+    csr->setupContext(osContext);
+    csr->initializeEngine();
+
+    TagAllocatorBase *allocator = pDevice->getGpgpuCommandStreamReceiver().getTimestampPacketAllocator();
+    auto barrierNode = allocator->getTag();
+    const auto barrierNodeAddress = TimestampPacketHelper::getContextEndGpuAddress(*barrierNode);
+    TimestampPacketContainer barrierNodes{};
+    barrierNodes.add(barrierNode);
+
+    {
+        MockGraphicsAllocation streamAllocation{};
+        uint32_t streamBuffer[100] = {};
+        LinearStream linearStream(&streamAllocation, streamBuffer, sizeof(streamBuffer));
+
+        csr->programStallingCommandsForBarrier(linearStream, &barrierNodes, false);
+
+        HardwareParse hwParser;
+        hwParser.parseCommands<FamilyType>(linearStream);
+        auto pipeControlItor = find<PIPE_CONTROL *>(hwParser.cmdList.begin(), hwParser.cmdList.end());
+        auto pipeControl = genCmdCast<PIPE_CONTROL *>(*pipeControlItor);
+        if (UnitTestHelper<FamilyType>::isPipeControlWArequired(hardwareInfo)) {
+            auto nextPipeControlItor = find<PIPE_CONTROL *>(++pipeControlItor, hwParser.cmdList.end());
+            pipeControl = genCmdCast<PIPE_CONTROL *>(*nextPipeControlItor);
+        }
+        ASSERT_NE(nullptr, pipeControl);
+        EXPECT_EQ(PIPE_CONTROL::POST_SYNC_OPERATION::POST_SYNC_OPERATION_WRITE_IMMEDIATE_DATA, pipeControl->getPostSyncOperation());
+        EXPECT_FALSE(pipeControl->getDcFlushEnable());
+        EXPECT_EQ(barrierNodeAddress, UnitTestHelper<FamilyType>::getPipeControlPostSyncAddress(*pipeControl));
+    }
+    {
+        MockGraphicsAllocation streamAllocation{};
+        uint32_t streamBuffer[100] = {};
+        LinearStream linearStream(&streamAllocation, streamBuffer, sizeof(streamBuffer));
+
+        csr->programStallingCommandsForBarrier(linearStream, &barrierNodes, true);
+
+        HardwareParse hwParser;
+        hwParser.parseCommands<FamilyType>(linearStream);
+        auto pipeControlItor = find<PIPE_CONTROL *>(hwParser.cmdList.begin(), hwParser.cmdList.end());
+        auto pipeControl = genCmdCast<PIPE_CONTROL *>(*pipeControlItor);
+        if (UnitTestHelper<FamilyType>::isPipeControlWArequired(hardwareInfo)) {
+            auto nextPipeControlItor = find<PIPE_CONTROL *>(++pipeControlItor, hwParser.cmdList.end());
+            pipeControl = genCmdCast<PIPE_CONTROL *>(*nextPipeControlItor);
+        }
+        ASSERT_NE(nullptr, pipeControl);
+        EXPECT_EQ(PIPE_CONTROL::POST_SYNC_OPERATION::POST_SYNC_OPERATION_WRITE_IMMEDIATE_DATA, pipeControl->getPostSyncOperation());
+        EXPECT_EQ(csr->getDcFlushSupport(), pipeControl->getDcFlushEnable());
+        EXPECT_EQ(barrierNodeAddress, UnitTestHelper<FamilyType>::getPipeControlPostSyncAddress(*pipeControl));
+    }
+}
+
+HWTEST_F(CommandStreamSimulatedTests, givenEmptyBarrierNodesWhenProgramStallingCommandsForBarrierCalledThenNoWritePipeControlIsProgrammed) {
+    using PIPE_CONTROL = typename FamilyType::PIPE_CONTROL;
+    auto csr = std::make_unique<MockSimulatedCsrHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
+    MockOsContext osContext(0, EngineDescriptorHelper::getDefaultDescriptor());
+    csr->setupContext(osContext);
+    csr->initializeEngine();
+    {
+        TimestampPacketContainer barrierNodes{};
+
+        MockGraphicsAllocation streamAllocation{};
+        uint32_t streamBuffer[100] = {};
+        LinearStream linearStream(&streamAllocation, streamBuffer, sizeof(streamBuffer));
+
+        csr->programStallingCommandsForBarrier(linearStream, &barrierNodes, false);
+
+        HardwareParse hwParser;
+        hwParser.parseCommands<FamilyType>(linearStream);
+        const auto pipeControlItor = find<PIPE_CONTROL *>(hwParser.cmdList.begin(), hwParser.cmdList.end());
+        const auto pipeControl = genCmdCast<PIPE_CONTROL *>(*pipeControlItor);
+        ASSERT_NE(nullptr, pipeControl);
+        EXPECT_EQ(PIPE_CONTROL::POST_SYNC_OPERATION::POST_SYNC_OPERATION_NO_WRITE, pipeControl->getPostSyncOperation());
+        EXPECT_EQ(0u, UnitTestHelper<FamilyType>::getPipeControlPostSyncAddress(*pipeControl));
+    }
+
+    {
+        MockGraphicsAllocation streamAllocation{};
+        uint32_t streamBuffer[100] = {};
+        LinearStream linearStream(&streamAllocation, streamBuffer, sizeof(streamBuffer));
+
+        csr->programStallingCommandsForBarrier(linearStream, nullptr, false);
+
+        HardwareParse hwParser;
+        hwParser.parseCommands<FamilyType>(linearStream);
+        const auto pipeControlItor = find<PIPE_CONTROL *>(hwParser.cmdList.begin(), hwParser.cmdList.end());
+        const auto pipeControl = genCmdCast<PIPE_CONTROL *>(*pipeControlItor);
+        ASSERT_NE(nullptr, pipeControl);
+        EXPECT_EQ(PIPE_CONTROL::POST_SYNC_OPERATION::POST_SYNC_OPERATION_NO_WRITE, pipeControl->getPostSyncOperation());
+        EXPECT_EQ(0u, UnitTestHelper<FamilyType>::getPipeControlPostSyncAddress(*pipeControl));
+    }
+}

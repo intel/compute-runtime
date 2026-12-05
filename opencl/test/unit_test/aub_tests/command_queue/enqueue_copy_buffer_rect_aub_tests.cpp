@@ -1,0 +1,135 @@
+/*
+ * Copyright (C) 2018-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#include "shared/source/helpers/ptr_math.h"
+#include "shared/test/common/test_macros/hw_test.h"
+
+#include "opencl/source/command_queue/command_queue.h"
+#include "opencl/source/mem_obj/buffer.h"
+#include "opencl/test/unit_test/aub_tests/command_queue/command_enqueue_fixture.h"
+#include "opencl/test/unit_test/mocks/mock_context.h"
+
+#include <cstdint>
+#include <new>
+#include <tuple>
+
+using namespace NEO;
+
+struct CopyBufferRectHw
+    : public CommandEnqueueAUBFixture,
+      public ::testing::TestWithParam<std::tuple<size_t, size_t, size_t, size_t, size_t, size_t, bool>> {
+
+    void SetUp() override {
+        CommandEnqueueAUBFixture::setUp();
+        std::tie(srcOrigin0, srcOrigin1, srcOrigin2, dstOrigin0, dstOrigin1, dstOrigin2, copy3D) = GetParam();
+    }
+
+    void TearDown() override {
+        CommandEnqueueAUBFixture::tearDown();
+    }
+
+    size_t srcOrigin0;
+    size_t srcOrigin1;
+    size_t srcOrigin2;
+    size_t dstOrigin0;
+    size_t dstOrigin1;
+    size_t dstOrigin2;
+    bool copy3D;
+};
+
+typedef CopyBufferRectHw AUBCopyBufferRect;
+
+HWTEST_P(AUBCopyBufferRect, WhenCopyingThenExpectationsMet) {
+    // 3D UINT8 buffer 20x20x20
+    static const size_t rowPitch = 20;
+    static const size_t slicePitch = rowPitch * rowPitch;
+    static const size_t elementCount = slicePitch * rowPitch;
+    MockContext context(this->pClDevice);
+
+    cl_uchar srcMemory[elementCount + 8] = {};
+    cl_uchar dstMemory[elementCount + 8] = {};
+
+    for (size_t i = 0; i < elementCount; i++) {
+        srcMemory[i] = static_cast<cl_uchar>(i + 1);
+    }
+
+    auto retVal = CL_INVALID_VALUE;
+
+    std::unique_ptr<Buffer> srcBuffer(Buffer::create(
+        &context,
+        CL_MEM_USE_HOST_PTR,
+        elementCount * sizeof(uint8_t),
+        srcMemory,
+        retVal));
+    ASSERT_NE(nullptr, srcBuffer);
+
+    std::unique_ptr<Buffer> dstBuffer(Buffer::create(
+        &context,
+        CL_MEM_USE_HOST_PTR,
+        elementCount * sizeof(uint8_t),
+        dstMemory,
+        retVal));
+    ASSERT_NE(nullptr, dstBuffer);
+
+    auto pSrcMemory = &srcMemory[0];
+
+    auto pDestMemory = reinterpret_cast<cl_uchar *>(ptrOffset(dstBuffer->getGraphicsAllocation(pClDevice->getRootDeviceIndex())->getGpuAddress(), dstBuffer->getOffset()));
+
+    size_t regionX = std::min(rowPitch / 2, rowPitch - std::max(srcOrigin0, dstOrigin0));
+    size_t regionY = std::min(rowPitch / 2, rowPitch - std::max(srcOrigin1, dstOrigin1));
+    size_t regionZ = copy3D ? std::min(rowPitch / 2, rowPitch - std::max(srcOrigin2, dstOrigin2)) : 1;
+
+    size_t srcOrigin[] = {srcOrigin0, srcOrigin1, srcOrigin2};
+    size_t dstOrigin[] = {dstOrigin0, dstOrigin1, dstOrigin2};
+    size_t region[] = {regionX, regionY, regionZ};
+
+    retVal = pCmdQ->enqueueCopyBufferRect(
+        srcBuffer.get(),
+        dstBuffer.get(),
+        srcOrigin,
+        dstOrigin,
+        region,
+        rowPitch,
+        slicePitch,
+        rowPitch,
+        slicePitch,
+        0,
+        nullptr,
+        nullptr);
+    EXPECT_EQ(CL_SUCCESS, retVal);
+
+    pCmdQ->flush();
+
+    // Verify Output, line by line
+    uint8_t src[rowPitch * slicePitch];
+    memset(src, 0, sizeof(src));
+
+    auto tSrc = ptrOffset(pSrcMemory, srcOrigin[0] + srcOrigin[1] * rowPitch + srcOrigin[2] * slicePitch);
+    auto tRef = ptrOffset(src, dstOrigin[0] + dstOrigin[1] * rowPitch + dstOrigin[2] * slicePitch);
+
+    for (unsigned int z = 0; z < regionZ; z++) {
+        auto pSrc = tSrc;
+        auto pRef = tRef;
+
+        for (unsigned int y = 0; y < regionY; y++) {
+            memcpy(pRef, pSrc, region[0]);
+
+            pSrc += rowPitch;
+            pRef += rowPitch;
+        }
+        tSrc += slicePitch;
+        tRef += slicePitch;
+    }
+    expectMemory<FamilyType>(pDestMemory, src, rowPitch * slicePitch);
+}
+
+INSTANTIATE_TEST_SUITE_P(AUBCopyBufferRect,
+                         AUBCopyBufferRect,
+                         ::testing::Values(
+                             std::make_tuple<size_t, size_t, size_t, size_t, size_t, size_t, bool>(0, 0, 0, 3, 0, 0, false),
+                             std::make_tuple<size_t, size_t, size_t, size_t, size_t, size_t, bool>(3, 0, 7, 0, 0, 0, true),
+                             std::make_tuple<size_t, size_t, size_t, size_t, size_t, size_t, bool>(0, 0, 0, 0, 0, 7, false)));

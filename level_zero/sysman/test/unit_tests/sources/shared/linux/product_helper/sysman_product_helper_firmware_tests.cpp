@@ -1,0 +1,293 @@
+/*
+ * Copyright (C) 2025-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#include "shared/test/common/test_macros/test.h"
+
+#include "level_zero/sysman/source/driver/sysman_os_driver.h"
+#include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper_hw.h"
+#include "level_zero/sysman/test/unit_tests/sources/firmware/linux/mock_zes_sysman_firmware.h"
+
+#include <algorithm>
+
+namespace L0 {
+namespace Sysman {
+namespace ult {
+
+class ZesSysmanProductHelperFirmwareFixture : public SysmanDeviceFixture {
+
+  protected:
+    zes_firmware_handle_t hSysmanFirmware = {};
+    std::unique_ptr<MockFirmwareInterface> pMockFwInterface;
+    L0::Sysman::FirmwareUtil *pFwUtilInterfaceOld = nullptr;
+    std::unique_ptr<MockFirmwareFsAccess> pFsAccess;
+    L0::Sysman::FsAccessInterface *pFsAccessOriginal = nullptr;
+    L0::Sysman::SysFsAccessInterface *pSysFsAccessOriginal = nullptr;
+    std::unique_ptr<MockFirmwareSysfsAccess> pMockSysfsAccess;
+    L0::Sysman::SysmanDevice *device = nullptr;
+
+    void SetUp() override {
+        SysmanDeviceFixture::SetUp();
+        pFsAccessOriginal = pLinuxSysmanImp->pFsAccess;
+        pFsAccess = std::make_unique<MockFirmwareFsAccess>();
+        pLinuxSysmanImp->pFsAccess = pFsAccess.get();
+
+        pSysFsAccessOriginal = pLinuxSysmanImp->pSysfsAccess;
+        pMockSysfsAccess = std::make_unique<MockFirmwareSysfsAccess>();
+        pLinuxSysmanImp->pSysfsAccess = pMockSysfsAccess.get();
+
+        pFwUtilInterfaceOld = pLinuxSysmanImp->pFwUtilInterface;
+        pMockFwInterface = std::make_unique<MockFirmwareInterface>();
+        pLinuxSysmanImp->pFwUtilInterface = pMockFwInterface.get();
+
+        for (const auto &handle : pSysmanDeviceImp->pFirmwareHandleContext->handleList) {
+            delete handle;
+        }
+        pSysmanDeviceImp->pFirmwareHandleContext->handleList.clear();
+        device = pSysmanDeviceImp;
+    }
+    void initFirmware() {
+        uint32_t count = 0;
+        ze_result_t result = zesDeviceEnumFirmwares(device->toHandle(), &count, nullptr);
+        EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    }
+    void TearDown() override {
+        pLinuxSysmanImp->pFwUtilInterface = pFwUtilInterfaceOld;
+        pLinuxSysmanImp->pFsAccess = pFsAccessOriginal;
+        pLinuxSysmanImp->pSysfsAccess = pSysFsAccessOriginal;
+        SysmanDeviceFixture::TearDown();
+    }
+
+    std::vector<zes_firmware_handle_t> getFirmwareHandles(uint32_t count) {
+        std::vector<zes_firmware_handle_t> handles(count, nullptr);
+        EXPECT_EQ(zesDeviceEnumFirmwares(device->toHandle(), &count, handles.data()), ZE_RESULT_SUCCESS);
+        return handles;
+    }
+};
+
+TEST_F(ZesSysmanProductHelperFirmwareFixture, GivenComponentCountZeroWhenCallingzesFirmwareGetThenZeroCountIsReturnedAndVerifyzesFirmwareGetCallSucceeds) {
+    std::vector<zes_firmware_handle_t> firmwareHandle{};
+    uint32_t count = 0;
+
+    ze_result_t result = zesDeviceEnumFirmwares(device->toHandle(), &count, nullptr);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_EQ(count, mockFwHandlesCount);
+
+    uint32_t testCount = count + 1;
+
+    result = zesDeviceEnumFirmwares(device->toHandle(), &testCount, nullptr);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_EQ(testCount, count);
+
+    firmwareHandle.resize(count);
+    result = zesDeviceEnumFirmwares(device->toHandle(), &count, firmwareHandle.data());
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_EQ(count, mockFwHandlesCount);
+
+    pSysmanDeviceImp->pFirmwareHandleContext->handleList.push_back(new L0::Sysman::FirmwareImp(pSysmanDeviceImp->pFirmwareHandleContext->pOsSysman, mockSupportedFirmwareTypes[0]));
+    result = zesDeviceEnumFirmwares(device->toHandle(), &count, nullptr);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_EQ(count, mockFwHandlesCount);
+
+    testCount = count;
+
+    firmwareHandle.resize(testCount);
+    result = zesDeviceEnumFirmwares(device->toHandle(), &testCount, firmwareHandle.data());
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_NE(nullptr, firmwareHandle.data());
+    EXPECT_EQ(testCount, mockFwHandlesCount);
+}
+
+TEST_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleWhenGettingFirmwarePropertiesThenVersionIsReturned) {
+    initFirmware();
+
+    auto handles = getFirmwareHandles(mockFwHandlesCount);
+    ASSERT_NE(nullptr, handles[0]);
+    zes_firmware_properties_t properties = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesFirmwareGetProperties(handles[0], &properties));
+    EXPECT_STREQ("GFX", properties.name);
+    EXPECT_STREQ(mockFwVersion.c_str(), properties.version);
+}
+
+TEST_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleWhenGettingPscPropertiesThenVersionIsReturned) {
+    initFirmware();
+
+    auto handles = getFirmwareHandles(mockFwHandlesCount);
+    ASSERT_NE(nullptr, handles[2]);
+
+    zes_firmware_properties_t properties = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesFirmwareGetProperties(handles[2], &properties));
+    EXPECT_STREQ(mockSupportedFirmwareTypes[2].c_str(), properties.name);
+    EXPECT_STREQ(mockPscVersion.c_str(), properties.version);
+}
+
+TEST_F(ZesSysmanProductHelperFirmwareFixture, GivenNullDirEntriesWhenGettingPscPropertiesThenUnknownVersionIsReturned) {
+    initFirmware();
+
+    pMockSysfsAccess->isNullDirEntries = true;
+    auto handles = getFirmwareHandles(mockFwHandlesCount);
+
+    zes_firmware_properties_t properties = {};
+    ASSERT_NE(nullptr, handles[2]);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesFirmwareGetProperties(handles[2], &properties));
+    EXPECT_STREQ(mockSupportedFirmwareTypes[2].c_str(), properties.name);
+    EXPECT_STREQ(mockUnknownVersion.c_str(), properties.version);
+}
+
+TEST_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleWhenFailedToReadPSCVersionFromSysfsThenUnknownVersionIsReturned) {
+    initFirmware();
+
+    pMockSysfsAccess->readResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
+    auto handles = getFirmwareHandles(mockFwHandlesCount);
+    ASSERT_NE(nullptr, handles[2]);
+
+    zes_firmware_properties_t properties = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesFirmwareGetProperties(handles[2], &properties));
+    EXPECT_STREQ(mockSupportedFirmwareTypes[2].c_str(), properties.name);
+    EXPECT_STREQ(mockUnknownVersion.c_str(), properties.version);
+}
+
+TEST_F(ZesSysmanProductHelperFirmwareFixture, GivenFwVersionsUnsupportedWhenInitializingFirmwareContextThenExpectZeroHandles) {
+    for (const auto &handle : pSysmanDeviceImp->pFirmwareHandleContext->handleList) {
+        delete handle;
+    }
+    pSysmanDeviceImp->pFirmwareHandleContext->handleList.clear();
+    pMockFwInterface->isFirmwareVersionsSupported = false;
+
+    pSysmanDeviceImp->pFirmwareHandleContext->init();
+
+    EXPECT_EQ(0u, pSysmanDeviceImp->pFirmwareHandleContext->handleList.size());
+}
+
+TEST_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleWhenFlashingGscFirmwareThenSuccessIsReturned) {
+    initFirmware();
+
+    auto handles = getFirmwareHandles(mockFwHandlesCount);
+    uint8_t testImage[ZES_STRING_PROPERTY_SIZE] = {};
+    memset(testImage, 0xA, ZES_STRING_PROPERTY_SIZE);
+    for (auto handle : handles) {
+        ASSERT_NE(nullptr, handle);
+        zes_firmware_properties_t properties = {};
+        EXPECT_EQ(ZE_RESULT_SUCCESS, zesFirmwareGetProperties(handle, &properties));
+        // Skip Flash_Override as it requires special /proc/mtd setup
+        if (std::string(properties.name) == "Flash_Override") {
+            continue;
+        }
+        EXPECT_EQ(ZE_RESULT_SUCCESS, zesFirmwareFlash(handle, (void *)testImage, ZES_STRING_PROPERTY_SIZE));
+    }
+}
+
+TEST_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleWhenFlashingPscFirmwareThenSuccessIsReturned) {
+    initFirmware();
+
+    auto handles = getFirmwareHandles(mockFwHandlesCount);
+    uint8_t testImage[ZES_STRING_PROPERTY_SIZE] = {};
+    memset(testImage, 0xA, ZES_STRING_PROPERTY_SIZE);
+    for (auto handle : handles) {
+        ASSERT_NE(nullptr, handle);
+        zes_firmware_properties_t properties = {};
+        EXPECT_EQ(ZE_RESULT_SUCCESS, zesFirmwareGetProperties(handle, &properties));
+        // Skip Flash_Override as it requires special /proc/mtd setup
+        if (std::string(properties.name) == "Flash_Override") {
+            continue;
+        }
+        EXPECT_EQ(ZE_RESULT_SUCCESS, zesFirmwareFlash(handle, (void *)testImage, ZES_STRING_PROPERTY_SIZE));
+    }
+}
+
+TEST_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleFirmwareLibraryCallFailureWhenGettingFirmwarePropertiesThenUnknownIsReturned) {
+    initFirmware();
+
+    for (const auto &handle : pSysmanDeviceImp->pFirmwareHandleContext->handleList) {
+        delete handle;
+    }
+    pSysmanDeviceImp->pFirmwareHandleContext->handleList.clear();
+    pMockSysfsAccess->scanDirEntriesResult = ZE_RESULT_ERROR_UNKNOWN;
+    pMockFwInterface->getFwVersionResult = ZE_RESULT_ERROR_UNINITIALIZED;
+
+    pSysmanDeviceImp->pFirmwareHandleContext->init();
+    auto handles = getFirmwareHandles(mockFwHandlesCount);
+
+    zes_firmware_properties_t properties = {};
+    ASSERT_NE(nullptr, handles[0]);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesFirmwareGetProperties(handles[0], &properties));
+    EXPECT_STREQ("GFX", properties.name);
+    EXPECT_STREQ("unknown", properties.version);
+
+    ASSERT_NE(nullptr, handles[1]);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesFirmwareGetProperties(handles[1], &properties));
+    EXPECT_STREQ(mockSupportedFirmwareTypes[1].c_str(), properties.name);
+    EXPECT_STREQ("unknown", properties.version);
+
+    ASSERT_NE(nullptr, handles[2]);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesFirmwareGetProperties(handles[2], &properties));
+    EXPECT_STREQ(mockSupportedFirmwareTypes[2].c_str(), properties.name);
+    EXPECT_STREQ("unknown", properties.version);
+}
+
+TEST_F(ZesSysmanProductHelperFirmwareFixture, GivenNewFirmwareContextWithHandleSizeZeroWhenFirmwareEnumerateIsCalledThenSuccessResultIsReturned) {
+    uint32_t count = 0;
+    L0::Sysman::OsSysman *pOsSysman = pSysmanDeviceImp->pFirmwareHandleContext->pOsSysman;
+
+    for (const auto &handle : pSysmanDeviceImp->pFirmwareHandleContext->handleList) {
+        delete handle;
+    }
+    pSysmanDeviceImp->pFirmwareHandleContext->handleList.clear();
+    delete pSysmanDeviceImp->pFirmwareHandleContext;
+
+    pSysmanDeviceImp->pFirmwareHandleContext = new L0::Sysman::FirmwareHandleContext(pOsSysman);
+    EXPECT_EQ(0u, pSysmanDeviceImp->pFirmwareHandleContext->handleList.size());
+    ze_result_t result = zesDeviceEnumFirmwares(device->toHandle(), &count, nullptr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_EQ(mockFwHandlesCount, count);
+}
+
+TEST_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleWhenGettingFirmwareFlashProgressThenSuccessIsReturned) {
+    initFirmware();
+
+    auto handles = getFirmwareHandles(mockFwHandlesCount);
+    uint32_t completionPercent = 0;
+
+    ASSERT_NE(nullptr, handles[1]);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesFirmwareGetFlashProgress(handles[1], &completionPercent));
+}
+
+TEST_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleWhenGettingFirmwareSecurityVersionThenUnSupportedIsReturned) {
+    initFirmware();
+
+    auto handles = getFirmwareHandles(mockFwHandlesCount);
+    ASSERT_NE(nullptr, handles[1]);
+    char pVersion[100];
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesFirmwareGetSecurityVersionExp(handles[1], pVersion));
+}
+
+TEST_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleWhenSettingFirmwareSecurityVersionThenUnSupportedIsReturned) {
+    initFirmware();
+
+    auto handles = getFirmwareHandles(mockFwHandlesCount);
+    ASSERT_NE(nullptr, handles[1]);
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesFirmwareSetSecurityVersionExp(handles[1]));
+}
+
+TEST_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleWhenGettingFirmwareConsoleLogsThenUnSupportedIsReturned) {
+    initFirmware();
+
+    auto handles = getFirmwareHandles(mockFwHandlesCount);
+    ASSERT_NE(nullptr, handles[1]);
+
+    size_t pSize;
+    char *pFirmwareLog = nullptr;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesFirmwareGetConsoleLogs(handles[1], &pSize, pFirmwareLog));
+}
+
+} // namespace ult
+} // namespace Sysman
+} // namespace L0

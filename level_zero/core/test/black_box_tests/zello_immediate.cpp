@@ -1,0 +1,260 @@
+/*
+ * Copyright (C) 2022-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#include <level_zero/ze_api.h>
+
+#include "zello_common.h"
+
+#include <chrono>
+#include <cstring>
+#include <iostream>
+#include <limits>
+
+void testCopyBetweenHostMemAndDeviceMem(ze_context_handle_t &context, ze_device_handle_t &device, bool syncMode, uint32_t copyQueueGroup, bool &validRet, bool useEventBasedSync) {
+    const size_t allocSize = 4096 + 7; // +7 to brake alignment and make it harder
+    char *hostBuffer = nullptr;
+    void *deviceBuffer = nullptr;
+    char *stackBuffer = new char[allocSize];
+    ze_command_list_handle_t cmdList;
+    const bool isEventsUsed = useEventBasedSync && !syncMode;
+
+    LevelZeroBlackBoxTests::createImmediateCmdlistWithMode(context, device,
+                                                           copyQueueGroup, syncMode, cmdList);
+
+    ze_host_mem_alloc_desc_t hostDesc = {};
+    hostDesc.stype = ZE_STRUCTURE_TYPE_HOST_MEM_ALLOC_DESC;
+    hostDesc.pNext = nullptr;
+    hostDesc.flags = 0;
+    SUCCESS_OR_TERMINATE(zeMemAllocHost(context, &hostDesc, allocSize, 1, (void **)(&hostBuffer)));
+
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    deviceDesc.stype = ZE_STRUCTURE_TYPE_DEVICE_MEM_ALLOC_DESC;
+    deviceDesc.ordinal = 0;
+    deviceDesc.flags = 0;
+    deviceDesc.pNext = nullptr;
+    SUCCESS_OR_TERMINATE(zeMemAllocDevice(context, &deviceDesc, allocSize, 1, device, &deviceBuffer));
+
+    for (size_t i = 0; i < allocSize; ++i) {
+        hostBuffer[i] = static_cast<char>(i + 1);
+    }
+    memset(stackBuffer, 0, allocSize);
+
+    // Create Events for synchronization
+    ze_event_pool_handle_t eventPoolDevice, eventPoolHost;
+    uint32_t numEvents = 2;
+    std::vector<ze_event_handle_t> deviceEvents(numEvents), hostEvents(numEvents);
+    LevelZeroBlackBoxTests::createEventPoolAndEvents(context, device, eventPoolDevice,
+                                                     0, false, nullptr,
+                                                     numEvents, deviceEvents.data(),
+                                                     ZE_EVENT_SCOPE_FLAG_SUBDEVICE,
+                                                     0);
+    LevelZeroBlackBoxTests::createEventPoolAndEvents(context, device, eventPoolHost,
+                                                     ZE_EVENT_POOL_FLAG_HOST_VISIBLE, false, nullptr,
+                                                     numEvents, hostEvents.data(),
+                                                     ZE_EVENT_SCOPE_FLAG_HOST,
+                                                     0);
+
+    // Copy from host-allocated to device-allocated memory
+    SUCCESS_OR_TERMINATE(zeCommandListAppendMemoryCopy(cmdList, deviceBuffer, hostBuffer, allocSize,
+                                                       syncMode ? nullptr : deviceEvents[0],
+                                                       0, nullptr));
+
+    // Copy from device-allocated memory to stack
+    SUCCESS_OR_TERMINATE(zeCommandListAppendMemoryCopy(cmdList, stackBuffer, deviceBuffer, allocSize,
+                                                       isEventsUsed ? hostEvents[0] : nullptr,
+                                                       syncMode ? 0 : 1,
+                                                       syncMode ? nullptr : &deviceEvents[0]));
+
+    if (!syncMode) {
+        if (isEventsUsed) {
+            // If Async mode, use event for sync
+            SUCCESS_OR_TERMINATE(zeEventHostSynchronize(hostEvents[0], std::numeric_limits<uint64_t>::max()));
+        } else {
+            SUCCESS_OR_TERMINATE(zeCommandListHostSynchronize(cmdList, std::numeric_limits<uint64_t>::max()));
+        }
+    }
+
+    // Validate stack and ze deviceBuffers have the original data from hostBuffer
+    validRet = LevelZeroBlackBoxTests::validate(hostBuffer, stackBuffer, allocSize);
+
+    delete[] stackBuffer;
+
+    for (auto event : hostEvents) {
+        SUCCESS_OR_TERMINATE(zeEventDestroy(event));
+    }
+    for (auto event : deviceEvents) {
+        SUCCESS_OR_TERMINATE(zeEventDestroy(event));
+    }
+
+    SUCCESS_OR_TERMINATE(zeEventPoolDestroy(eventPoolHost));
+    SUCCESS_OR_TERMINATE(zeEventPoolDestroy(eventPoolDevice));
+    SUCCESS_OR_TERMINATE(zeMemFree(context, hostBuffer));
+    SUCCESS_OR_TERMINATE(zeMemFree(context, deviceBuffer));
+    SUCCESS_OR_TERMINATE(zeCommandListDestroy(cmdList));
+}
+
+void executeGpuKernelAndValidate(ze_context_handle_t &context, ze_device_handle_t &device, bool syncMode, bool &outputValidationSuccessful, bool useEventBasedSync) {
+    ze_command_list_handle_t cmdList;
+
+    LevelZeroBlackBoxTests::createImmediateCmdlistWithMode(context, device,
+                                                           syncMode, false, cmdList);
+    const auto isEventsUsed = useEventBasedSync && !syncMode;
+
+    // Create two shared buffers
+    constexpr size_t allocSize = 4096;
+    ze_device_mem_alloc_desc_t deviceDesc = {ZE_STRUCTURE_TYPE_DEVICE_MEM_ALLOC_DESC};
+    deviceDesc.flags = ZE_DEVICE_MEM_ALLOC_FLAG_BIAS_UNCACHED;
+    deviceDesc.ordinal = 0;
+
+    ze_host_mem_alloc_desc_t hostDesc = {ZE_STRUCTURE_TYPE_HOST_MEM_ALLOC_DESC};
+    hostDesc.flags = ZE_HOST_MEM_ALLOC_FLAG_BIAS_UNCACHED;
+
+    void *srcBuffer = nullptr;
+    SUCCESS_OR_TERMINATE(zeMemAllocShared(context, &deviceDesc, &hostDesc, allocSize, 1, device, &srcBuffer));
+
+    void *dstBuffer = nullptr;
+    SUCCESS_OR_TERMINATE(zeMemAllocShared(context, &deviceDesc, &hostDesc, allocSize, 1, device, &dstBuffer));
+
+    // Initialize memory
+    constexpr uint8_t val = 55;
+    memset(srcBuffer, val, allocSize);
+    memset(dstBuffer, 0, allocSize);
+
+    ze_event_pool_handle_t eventPoolHost;
+    uint32_t numEvents = 2;
+    std::vector<ze_event_handle_t> hostEvents(numEvents);
+    LevelZeroBlackBoxTests::createEventPoolAndEvents(context, device, eventPoolHost,
+                                                     ZE_EVENT_POOL_FLAG_HOST_VISIBLE, false, nullptr,
+                                                     numEvents, hostEvents.data(),
+                                                     ZE_EVENT_SCOPE_FLAG_HOST,
+                                                     0);
+
+    // Perform a GPU copy
+    SUCCESS_OR_TERMINATE(zeCommandListAppendMemoryCopy(cmdList, dstBuffer, srcBuffer, allocSize,
+                                                       isEventsUsed ? hostEvents[0] : nullptr, 0, nullptr));
+
+    if (!syncMode) {
+        std::chrono::high_resolution_clock::time_point start, end;
+        start = std::chrono::high_resolution_clock::now();
+        if (isEventsUsed) {
+            // If Async mode, use event for sync
+            SUCCESS_OR_TERMINATE(zeEventHostSynchronize(hostEvents[0], std::numeric_limits<uint64_t>::max()));
+        } else {
+            SUCCESS_OR_TERMINATE(zeCommandListHostSynchronize(cmdList, std::numeric_limits<uint64_t>::max()));
+        }
+        end = std::chrono::high_resolution_clock::now();
+        std::cout << "Time to synchronize : " << std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
+    }
+
+    // Validate
+    outputValidationSuccessful = LevelZeroBlackBoxTests::validate(srcBuffer, dstBuffer, allocSize);
+
+    // Cleanup
+    for (auto event : hostEvents) {
+        SUCCESS_OR_TERMINATE(zeEventDestroy(event));
+    }
+    SUCCESS_OR_TERMINATE(zeEventPoolDestroy(eventPoolHost));
+    SUCCESS_OR_TERMINATE(zeMemFree(context, dstBuffer));
+    SUCCESS_OR_TERMINATE(zeMemFree(context, srcBuffer));
+    SUCCESS_OR_TERMINATE(zeCommandListDestroy(cmdList));
+}
+
+int main(int argc, char *argv[]) {
+    const std::string blackBoxName = "Zello Immediate";
+
+    LevelZeroBlackBoxTests::verbose = LevelZeroBlackBoxTests::isVerbose(argc, argv);
+    bool aubMode = LevelZeroBlackBoxTests::isAubMode(argc, argv);
+    int useEventBasedSync = LevelZeroBlackBoxTests::getParamValue(argc, argv, "-e", "--useEventsBasedSync", 1);
+
+    ze_context_handle_t context = nullptr;
+    ze_driver_handle_t driverHandle = nullptr;
+    auto devices = LevelZeroBlackBoxTests::zelloInitContextAndGetDevices(context, driverHandle);
+    auto device = devices[0];
+
+    ze_device_properties_t deviceProperties = {ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES};
+    SUCCESS_OR_TERMINATE(zeDeviceGetProperties(device, &deviceProperties));
+    LevelZeroBlackBoxTests::printDeviceProperties(deviceProperties);
+
+    bool outputValidationSuccessful = true;
+    if (outputValidationSuccessful || aubMode) {
+        // Sync mode with Compute queue
+        std::cout << "Test case: Sync mode compute queue with Kernel launch \n";
+        executeGpuKernelAndValidate(context, device, true, outputValidationSuccessful, useEventBasedSync);
+    }
+    if (outputValidationSuccessful || aubMode) {
+        // Async mode with Compute queue
+        std::cout << "\nTest case: Async mode compute queue with Kernel launch \n";
+        executeGpuKernelAndValidate(context, device, false, outputValidationSuccessful, useEventBasedSync);
+    }
+
+    // Find copy queue in root device, if not found, try subdevices
+    uint32_t copyQueueGroup = LevelZeroBlackBoxTests::undefinedQueueOrdinal;
+    bool copyQueueFound = false;
+    auto copyQueueDev = devices[0];
+    for (auto &rd : devices) {
+        copyQueueGroup = LevelZeroBlackBoxTests::getCopyOnlyCommandQueueOrdinal(rd);
+        if (copyQueueGroup != LevelZeroBlackBoxTests::undefinedQueueOrdinal) {
+            copyQueueFound = true;
+            copyQueueDev = rd;
+            if (LevelZeroBlackBoxTests::verbose) {
+                std::cout << "\nCopy queue group found in root device\n";
+            }
+            break;
+        }
+    }
+
+    if (!copyQueueFound) {
+        if (LevelZeroBlackBoxTests::verbose) {
+            std::cout << "\nNo Copy queue group found in root device. Checking subdevices now...\n";
+        }
+        copyQueueGroup = LevelZeroBlackBoxTests::undefinedQueueOrdinal;
+        for (auto &rd : devices) {
+            uint32_t subDevCount = 0;
+            auto subdevs = LevelZeroBlackBoxTests::zelloGetSubDevices(rd, subDevCount);
+
+            if (!subDevCount) {
+                continue;
+            }
+
+            // Find subdev that has a copy engine. If not skip tests
+            for (auto &sd : subdevs) {
+                copyQueueGroup = LevelZeroBlackBoxTests::getCopyOnlyCommandQueueOrdinal(sd);
+                if (copyQueueGroup != LevelZeroBlackBoxTests::undefinedQueueOrdinal) {
+                    copyQueueFound = true;
+                    copyQueueDev = sd;
+                    break;
+                }
+            }
+
+            if (copyQueueFound) {
+                if (LevelZeroBlackBoxTests::verbose) {
+                    std::cout << "\nCopy queue group found in sub device\n";
+                }
+                break;
+            }
+        }
+    }
+
+    if (!copyQueueFound) {
+        std::cout << "No Copy queue group found. Skipping further test runs\n";
+    } else {
+        if (outputValidationSuccessful || aubMode) {
+            // Sync mode with Copy queue
+            std::cout << "\nTest case: Sync mode copy queue for memory copy\n";
+            testCopyBetweenHostMemAndDeviceMem(context, copyQueueDev, true, copyQueueGroup, outputValidationSuccessful, useEventBasedSync);
+        }
+        if (outputValidationSuccessful || aubMode) {
+            // Async mode with Copy queue
+            std::cout << "\nTest case: Async mode copy queue for memory copy\n";
+            testCopyBetweenHostMemAndDeviceMem(context, copyQueueDev, false, copyQueueGroup, outputValidationSuccessful, useEventBasedSync);
+        }
+    }
+
+    LevelZeroBlackBoxTests::printResult(aubMode, outputValidationSuccessful, blackBoxName);
+    outputValidationSuccessful = aubMode ? true : outputValidationSuccessful;
+    return (outputValidationSuccessful ? 0 : 1);
+}

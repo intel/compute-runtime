@@ -1,0 +1,58 @@
+/*
+ * Copyright (C) 2022-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#include "shared/source/execution_environment/root_device_environment.h"
+#include "shared/source/helpers/compiler_product_helper.h"
+#include "shared/source/helpers/gfx_core_helper.h"
+#include "shared/source/os_interface/product_helper.h"
+
+#include "level_zero/core/source/gfx_core_helpers/l0_gfx_core_helper.h"
+
+namespace L0 {
+
+template <typename Family>
+bool L0GfxCoreHelperHw<Family>::platformSupportsStateComputeModeTracking() const {
+    return true;
+}
+
+template <typename Family>
+bool L0GfxCoreHelperHw<Family>::platformSupportsFrontEndTracking() const {
+    return true;
+}
+
+template <typename Family>
+bool L0GfxCoreHelperHw<Family>::platformSupportsPipelineSelectTracking() const {
+    return true;
+}
+
+template <typename Family>
+uint32_t L0GfxCoreHelperHw<Family>::getEventBaseMaxPacketCount(const NEO::RootDeviceEnvironment &rootDeviceEnvironment) const {
+
+    auto &productHelper = rootDeviceEnvironment.getProductHelper();
+    auto &hwInfo = *rootDeviceEnvironment.getHardwareInfo();
+    bool flushL3AfterPostSync = productHelper.isL3FlushAfterPostSyncSupported();
+
+    uint32_t basePackets = 1;
+    if (NEO::MemorySynchronizationCommands<Family>::getDcFlushEnable(true, rootDeviceEnvironment) && !flushL3AfterPostSync) {
+        basePackets += L0GfxCoreHelper::useCompactL3FlushEventPacket(hwInfo, flushL3AfterPostSync) ? 0 : 1;
+    }
+
+    return basePackets;
+}
+
+template <typename Family>
+bool L0GfxCoreHelperHw<Family>::platformSupportsImmediateComputeFlushTask() const {
+    return true;
+}
+
+template <typename Family>
+ze_mutable_command_ext_flags_t L0GfxCoreHelperHw<Family>::getPlatformCmdListUpdateCapabilities() const {
+    return ZE_MUTABLE_COMMAND_EXT_FLAG_KERNEL_ARGUMENTS | ZE_MUTABLE_COMMAND_EXT_FLAG_SIGNAL_EVENT | ZE_MUTABLE_COMMAND_EXT_FLAG_WAIT_EVENTS |
+           ZE_MUTABLE_COMMAND_EXT_FLAG_GROUP_COUNT | ZE_MUTABLE_COMMAND_EXT_FLAG_GROUP_SIZE | ZE_MUTABLE_COMMAND_EXT_FLAG_GLOBAL_OFFSET | ZE_MUTABLE_COMMAND_EXT_FLAG_KERNEL_INSTRUCTION;
+}
+
+} // namespace L0

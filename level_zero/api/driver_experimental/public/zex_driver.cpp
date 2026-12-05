@@ -1,0 +1,69 @@
+/*
+ * Copyright (C) 2020-2026 Intel Corporation
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ */
+
+#include "shared/source/debug_settings/debug_settings_manager.h"
+#include "shared/source/helpers/string.h"
+
+#include "level_zero/core/source/driver/driver.h"
+#include "level_zero/core/source/driver/driver_handle.h"
+#include "level_zero/driver_experimental/zex_api.h"
+#include "level_zero/ze_intel_gpu.h"
+
+#include "driver_version.h"
+
+#include <string>
+
+namespace L0 {
+
+ze_result_t ZE_APICALL
+zexDriverImportExternalPointer(
+    ze_driver_handle_t hDriver,
+    void *ptr,
+    size_t size) {
+    return L0::DriverHandle::fromHandle(hDriver)->importExternalPointer(ptr, size);
+}
+
+ze_result_t ZE_APICALL
+zexDriverReleaseImportedPointer(
+    ze_driver_handle_t hDriver,
+    void *ptr) {
+    return L0::DriverHandle::fromHandle(hDriver)->releaseImportedPointer(ptr);
+}
+
+ze_result_t ZE_APICALL
+zexDriverGetHostPointerBaseAddress(
+    ze_driver_handle_t hDriver,
+    void *ptr,
+    void **baseAddress) {
+    return L0::DriverHandle::fromHandle(hDriver)->getHostPointerBaseAddress(ptr, baseAddress);
+}
+
+ze_result_t ZE_APICALL
+zeIntelGetDriverVersionString(
+    ze_driver_handle_t hDriver,
+    char *pDriverVersion,
+    size_t *pVersionSize) {
+    ze_api_version_t apiVersion;
+    L0::DriverHandle::fromHandle(hDriver)->getApiVersion(&apiVersion);
+    uint32_t versionBuild = static_cast<uint32_t>(NEO_VERSION_BUILD);
+    if (NEO::debugManager.flags.OverrideVersionBuild.get() > -1) {
+        versionBuild = static_cast<uint32_t>(NEO::debugManager.flags.OverrideVersionBuild.get());
+    }
+    std::string driverVersionString = std::to_string(ZE_MAJOR_VERSION(apiVersion)) + "." + std::to_string(ZE_MINOR_VERSION(apiVersion)) + "." + std::to_string(versionBuild);
+    if (NEO_VERSION_HOTFIX > 0) {
+        driverVersionString.append("+");
+        driverVersionString.append(std::to_string(NEO_VERSION_HOTFIX));
+    }
+    if (*pVersionSize == 0) {
+        *pVersionSize = strlen(driverVersionString.c_str());
+        return ZE_RESULT_SUCCESS;
+    }
+    driverVersionString.copy(pDriverVersion, *pVersionSize, 0);
+    return ZE_RESULT_SUCCESS;
+}
+
+} // namespace L0
