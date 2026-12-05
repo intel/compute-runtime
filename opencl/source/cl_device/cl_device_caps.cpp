@@ -347,8 +347,6 @@ void ClDevice::initializeCaps() {
         CL_TRUE,  // accumulating_saturating_unsigned_accelerated;
         CL_TRUE}; // accumulating_saturating_mixed_signedness_accelerated;
 
-    deviceInfo.kernelClockCapabilities = CL_DEVICE_KERNEL_CLOCK_SCOPE_DEVICE_KHR | CL_DEVICE_KERNEL_CLOCK_SCOPE_WORK_GROUP_KHR | CL_DEVICE_KERNEL_CLOCK_SCOPE_SUB_GROUP_KHR;
-
     initializeOsSpecificCaps();
     getOpenclCFeaturesList(hwInfo, deviceInfo.openclCFeatures);
 }

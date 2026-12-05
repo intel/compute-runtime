@@ -96,41 +96,6 @@ TEST_F(ClDeviceTests, givenSubgroupRotateSupportWhenQueryingDeviceInfoThenIntero
                         static_cast<cl_uint>(spv::CapabilityGroupNonUniformRotateKHR)));
 }
 
-TEST_F(ClDeviceTests, givenKernelClockSupportWhenQueryingDeviceInfoThenInteropDriverReportsAllClockScopesAndSpirvSupport) {
-    auto &devices = platform->getDevices();
-    ASSERT_FALSE(devices.empty());
-    auto *clDevice = devices[0].get();
-
-    size_t deviceExtensionsSize = 0;
-    EXPECT_EQ(CL_SUCCESS, clDevice->getDeviceInfo(CL_DEVICE_EXTENSIONS, 0, nullptr, &deviceExtensionsSize));
-    std::vector<char> deviceExtensions(deviceExtensionsSize);
-    EXPECT_EQ(CL_SUCCESS, clDevice->getDeviceInfo(CL_DEVICE_EXTENSIONS, deviceExtensionsSize, deviceExtensions.data(), nullptr));
-    EXPECT_NE(std::string::npos, std::string(deviceExtensions.data()).find("cl_khr_kernel_clock"));
-
-    cl_device_kernel_clock_capabilities_khr kernelClockCapabilities = 0;
-    size_t kernelClockCapabilitiesSize = 0;
-    EXPECT_EQ(CL_SUCCESS, clDevice->getDeviceInfo(CL_DEVICE_KERNEL_CLOCK_CAPABILITIES_KHR, sizeof(kernelClockCapabilities), &kernelClockCapabilities, &kernelClockCapabilitiesSize));
-    EXPECT_EQ(sizeof(kernelClockCapabilities), kernelClockCapabilitiesSize);
-    EXPECT_EQ(static_cast<cl_device_kernel_clock_capabilities_khr>(CL_DEVICE_KERNEL_CLOCK_SCOPE_DEVICE_KHR | CL_DEVICE_KERNEL_CLOCK_SCOPE_WORK_GROUP_KHR | CL_DEVICE_KERNEL_CLOCK_SCOPE_SUB_GROUP_KHR),
-              kernelClockCapabilities);
-
-    size_t spirvExtensionsSize = 0;
-    EXPECT_EQ(CL_SUCCESS, clDevice->getDeviceInfo(CL_DEVICE_SPIRV_EXTENSIONS_KHR, 0, nullptr, &spirvExtensionsSize));
-    std::vector<const char *> spirvExtensions(spirvExtensionsSize / sizeof(const char *));
-    EXPECT_EQ(CL_SUCCESS, clDevice->getDeviceInfo(CL_DEVICE_SPIRV_EXTENSIONS_KHR, spirvExtensionsSize, spirvExtensions.data(), nullptr));
-    EXPECT_TRUE(std::any_of(spirvExtensions.begin(), spirvExtensions.end(), [](const char *extension) {
-        return std::string("SPV_KHR_shader_clock") == extension;
-    }));
-
-    size_t spirvCapabilitiesSize = 0;
-    EXPECT_EQ(CL_SUCCESS, clDevice->getDeviceInfo(CL_DEVICE_SPIRV_CAPABILITIES_KHR, 0, nullptr, &spirvCapabilitiesSize));
-    std::vector<cl_uint> spirvCapabilities(spirvCapabilitiesSize / sizeof(cl_uint));
-    EXPECT_EQ(CL_SUCCESS, clDevice->getDeviceInfo(CL_DEVICE_SPIRV_CAPABILITIES_KHR, spirvCapabilitiesSize, spirvCapabilities.data(), nullptr));
-    EXPECT_NE(spirvCapabilities.end(),
-              std::find(spirvCapabilities.begin(), spirvCapabilities.end(),
-                        static_cast<cl_uint>(spv::CapabilityShaderClockKHR)));
-}
-
 TEST_F(ClDeviceTests, GivenIgcProvidesSpirvYamlWhenQueryingSpirvInfoThenInteropDriverReportsIgcData) {
     DebugManagerStateRestore restorer;
     debugManager.flags.EnableSpirvQueriesFromIgc.set(1);

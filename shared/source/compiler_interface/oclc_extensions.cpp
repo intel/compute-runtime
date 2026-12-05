@@ -110,15 +110,6 @@ void getOpenclCFeaturesList(const HardwareInfo &hwInfo, OpenClCFeaturesContainer
     strcpy_s(openClCFeature.name, CL_NAME_VERSION_MAX_NAME_SIZE, "__opencl_c_integer_dot_product_input_4x8bit_packed");
     openclCFeatures.push_back(openClCFeature);
 
-    strcpy_s(openClCFeature.name, CL_NAME_VERSION_MAX_NAME_SIZE, "__opencl_c_kernel_clock_scope_device");
-    openclCFeatures.push_back(openClCFeature);
-
-    strcpy_s(openClCFeature.name, CL_NAME_VERSION_MAX_NAME_SIZE, "__opencl_c_kernel_clock_scope_work_group");
-    openclCFeatures.push_back(openClCFeature);
-
-    strcpy_s(openClCFeature.name, CL_NAME_VERSION_MAX_NAME_SIZE, "__opencl_c_kernel_clock_scope_sub_group");
-    openclCFeatures.push_back(openClCFeature);
-
     uint32_t fp16AtomicCapabilities = hwInfo.caps.kernelFp16AtomicCapabilities;
     uint32_t bFloat16AtomicCapabilities = hwInfo.caps.kernelBFloat16AtomicCapabilities;
 
