@@ -159,7 +159,7 @@ HWTEST_F(RenderDispatcherTest, givenRenderWhenAskingIsCopyThenReturnFalse) {
     EXPECT_FALSE(RenderDispatcher<FamilyType>::isCopy());
 }
 
-HWTEST_F(RenderDispatcherTest, givenRenderWhenDispatchingTlbFlushThenExpectPipeControlWithTlbInvalidationOnly) {
+HWTEST_F(RenderDispatcherTest, givenRenderWhenDispatchingTlbFlushThenExpectPipeControlWithCacheInvalidation) {
     using PIPE_CONTROL = typename FamilyType::PIPE_CONTROL;
 
     RenderDispatcher<FamilyType>::dispatchTlbFlush(cmdBuffer, 0ull, this->pDevice->getRootDeviceEnvironment());
@@ -175,5 +175,5 @@ HWTEST_F(RenderDispatcherTest, givenRenderWhenDispatchingTlbFlushThenExpectPipeC
         EXPECT_TRUE(pipeControl->getPipeControlFlushEnable());
     }
     EXPECT_TRUE(pipeControl->getTlbInvalidate());
-    EXPECT_FALSE(pipeControl->getTextureCacheInvalidationEnable());
+    EXPECT_TRUE(pipeControl->getTextureCacheInvalidationEnable());
 }
