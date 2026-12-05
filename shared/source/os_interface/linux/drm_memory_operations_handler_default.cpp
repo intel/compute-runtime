@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <iostream>
 #include <span>
+#include <unordered_set>
 
 namespace NEO {
 ;
@@ -120,6 +121,17 @@ bool DrmMemoryOperationsHandlerDefault::obtainAndResetNewResourcesSinceLastRingS
     auto ret = this->newResourcesSinceLastRingSubmit;
     this->newResourcesSinceLastRingSubmit = false;
     return ret;
+}
+
+// DrmCommandStreamReceiver::flush holds the lock of the handler when the residency is not empty.
+// When the residency is empty, the caller holds no lock, the same as for mergeWithResidencyContainer.
+void DrmMemoryOperationsHandlerDefault::appendMissingResidency(ResidencyContainer &residencyContainer) const {
+    std::unordered_set<GraphicsAllocation *> known(residencyContainer.begin(), residencyContainer.end());
+    for (auto gfxAllocation : this->residency) {
+        if (known.insert(gfxAllocation).second) {
+            residencyContainer.push_back(gfxAllocation);
+        }
+    }
 }
 
 int DrmMemoryOperationsHandlerDefault::evictImpl(OsContext *osContext, GraphicsAllocation &gfxAllocation, DeviceBitfield deviceBitfield) {
