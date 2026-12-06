@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2018-2025 Intel Corporation
+ * Copyright (C) 2018-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -13,6 +13,10 @@
 #include "segfault_helper.h"
 
 #include <string>
+
+#if defined(__linux__)
+#include <csignal>
+#endif
 
 StreamCapture capture;
 extern int generateSegfaultWithSafetyGuard(SegfaultHelper *segfaultHelper);
@@ -55,6 +59,43 @@ TEST(SegFault, givenCallWithSafetyGuardWhenSegfaultHappensThenCallstackIsPrinted
 
     auto retVal = generateSegfaultWithSafetyGuard(&segfault);
     EXPECT_EQ(-60, retVal);
+#else
+    GTEST_SKIP();
+#endif
+}
+
+namespace {
+int recoveredCrashesCount = 0;
+void countRecoveredCrash() {
+    ++recoveredCrashesCount;
+}
+} // namespace
+
+TEST(SegFault, givenCallWithSafetyGuardWhenSegfaultHappensTwiceThenBothAreRecovered) {
+#if !defined(SKIP_SEGFAULT_TEST)
+    capture.captureStdout();
+    recoveredCrashesCount = 0;
+    SegfaultHelper segfault;
+    segfault.segfaultHandlerCallback = countRecoveredCrash;
+
+    auto retVal = generateSegfaultWithSafetyGuard(&segfault);
+    EXPECT_EQ(-60, retVal);
+    EXPECT_EQ(1, recoveredCrashesCount);
+
+#if defined(__linux__)
+    sigset_t blockedSignals;
+    sigemptyset(&blockedSignals);
+    sigprocmask(SIG_BLOCK, nullptr, &blockedSignals);
+    if (sigismember(&blockedSignals, SIGSEGV) == 1) {
+        capture.getCapturedStdout();
+        FAIL() << "SIGSEGV is still blocked after recovery";
+    }
+#endif
+
+    retVal = generateSegfaultWithSafetyGuard(&segfault);
+    EXPECT_EQ(-60, retVal);
+    EXPECT_EQ(2, recoveredCrashesCount);
+    capture.getCapturedStdout();
 #else
     GTEST_SKIP();
 #endif
