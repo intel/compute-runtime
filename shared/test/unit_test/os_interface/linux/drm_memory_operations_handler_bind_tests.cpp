@@ -473,8 +473,9 @@ TEST_F(DrmMemoryOperationsHandlerBindTest, whenRunningOutOfMemoryThenUnusedAlloc
     memoryManager->freeGraphicsMemory(allocation);
 }
 
-TEST_F(DrmMemoryOperationsHandlerBindTest, givenUnusedDriverAndKernelAllocationsWhenRunningOutOfMemoryThenTheyAreNotUnbound) {
+TEST_F(DrmMemoryOperationsHandlerBindTest, givenUnusedDriverAndKernelAllocationsWhenRunningOutOfMemoryThenOnlyAppAllocationsAndPrivateSurfacesAreUnbound) {
     GraphicsAllocation *allocations[] = {
+        memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{device->getRootDeviceIndex(), MemoryConstants::pageSize}),
         memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{device->getRootDeviceIndex(), MemoryConstants::pageSize}),
         memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{device->getRootDeviceIndex(), MemoryConstants::pageSize}),
         memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{device->getRootDeviceIndex(), MemoryConstants::pageSize}),
@@ -483,6 +484,7 @@ TEST_F(DrmMemoryOperationsHandlerBindTest, givenUnusedDriverAndKernelAllocations
     allocations[1]->setAllocationType(AllocationType::kernelIsa);
     allocations[2]->setAllocationType(AllocationType::globalSurface);
     allocations[3]->setAllocationType(AllocationType::buffer);
+    allocations[4]->setAllocationType(AllocationType::privateSurface);
 
     for (auto &engine : device->getAllEngines()) {
         *engine.commandStreamReceiver->getTagAddress() = 10;
@@ -492,14 +494,14 @@ TEST_F(DrmMemoryOperationsHandlerBindTest, givenUnusedDriverAndKernelAllocations
         EXPECT_EQ(operationHandler->makeResidentWithinOsContext(engine.osContext, ArrayRef<GraphicsAllocation *>(allocations), true, false, true), MemoryOperationsStatus::success);
     }
 
-    EXPECT_EQ(mock->getMockIoctlHelper()->vmBindCalled, 8u);
+    EXPECT_EQ(mock->getMockIoctlHelper()->vmBindCalled, 10u);
 
     operationHandler->evictUnusedAllocations(false, true);
 
-    EXPECT_EQ(mock->getMockIoctlHelper()->vmUnbindCalled, 2u);
+    EXPECT_EQ(mock->getMockIoctlHelper()->vmUnbindCalled, 4u);
     for (auto allocation : allocations) {
         const auto &bindInfo = static_cast<DrmAllocation *>(allocation)->getBO()->getBindInfo()[0u];
-        const bool expectedBound = allocation->getAllocationType() != AllocationType::buffer;
+        const bool expectedBound = allocation->getAllocationType() != AllocationType::buffer && allocation->getAllocationType() != AllocationType::privateSurface;
         EXPECT_EQ(expectedBound, bindInfo[0u]);
         EXPECT_EQ(expectedBound, bindInfo[1u]);
     }

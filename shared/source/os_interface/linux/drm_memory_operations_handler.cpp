@@ -57,7 +57,7 @@ MemoryOperationsStatus DrmMemoryOperationsHandler::evictUnusedAllocationsImpl(st
                     }
                 }
             }
-            if (evict && (!evictApplicationDataOnly || memoryManager->isExternalAllocation(allocation->getAllocationType()))) {
+            if (evict && (!evictApplicationDataOnly || isEvictableUnderMemoryPressure(*allocation))) {
                 evictCandidates.push_back(allocation);
             }
         }
@@ -75,6 +75,11 @@ MemoryOperationsStatus DrmMemoryOperationsHandler::evictUnusedAllocationsImpl(st
     }
 
     return MemoryOperationsStatus::success;
+}
+
+bool DrmMemoryOperationsHandler::isEvictableUnderMemoryPressure(const GraphicsAllocation &allocation) const {
+    return allocation.getAllocationType() == AllocationType::privateSurface ||
+           this->rootDeviceEnvironment.executionEnvironment.memoryManager->isExternalAllocation(allocation.getAllocationType());
 }
 
 } // namespace NEO

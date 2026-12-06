@@ -180,9 +180,8 @@ MemoryOperationsStatus DrmMemoryOperationsHandlerBind::makeResidentWithinOsConte
     }
 
     if (evictable && this->keepDriverAllocationsResident) {
-        auto memoryManager = this->rootDeviceEnvironment.executionEnvironment.memoryManager.get();
         for (auto gfxAllocation : gfxAllocations) {
-            if (!memoryManager->isExternalAllocation(gfxAllocation->getAllocationType())) {
+            if (!isEvictableUnderMemoryPressure(*gfxAllocation)) {
                 markAlwaysResident(*gfxAllocation, osContext->getContextId());
             }
         }
