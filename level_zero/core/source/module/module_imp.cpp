@@ -123,7 +123,7 @@ IgcaTarget getCommonIgcaTarget(const std::vector<IgcaTarget> &igcaTargets) {
 ze_module_igca_target_ext_properties_t *getIgcaTargetProperties(ze_module_properties_t *moduleProperties) {
     for (auto extendedProperties = static_cast<ze_base_properties_t *>(moduleProperties->pNext); nullptr != extendedProperties;
          extendedProperties = static_cast<ze_base_properties_t *>(extendedProperties->pNext)) {
-        if (ZE_STRUCTURE_TYPE_MODULE_IGCA_TARGET_EXT_PROPERTIES == static_cast<uint32_t>(extendedProperties->stype)) {
+        if (ZE_STRUCTURE_TYPE_MODULE_IGCA_TARGET_EXT_PROPERTIES == extendedProperties->stype) {
             return reinterpret_cast<ze_module_igca_target_ext_properties_t *>(extendedProperties);
         }
     }

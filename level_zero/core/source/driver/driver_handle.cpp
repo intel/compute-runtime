@@ -191,8 +191,7 @@ std::vector<std::pair<std::string, uint32_t>> DriverHandle::getStandardExtension
     }
 
     if (Device::isIgcaTargetPropertiesEnabled()) {
-        extensions.emplace_back(ZE_DEVICE_IGCA_TARGET_EXT_NAME, ZE_DEVICE_IGCA_TARGET_EXT_VERSION_1_0);
-        extensions.emplace_back(ZE_MODULE_IGCA_TARGET_EXT_NAME, ZE_MODULE_IGCA_TARGET_EXT_VERSION_1_0);
+        extensions.emplace_back(ZE_IGCA_TARGET_EXT_NAME, ZE_IGCA_TARGET_EXT_VERSION_1_0);
     }
 
     return extensions;

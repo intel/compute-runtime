@@ -933,7 +933,7 @@ ze_result_t Device::getKernelProperties(ze_device_module_properties_t *pKernelPr
             if (hardwareInfo.caps.dotProductAccumulateSystolicSupported) {
                 dpProperties->flags |= ZE_INTEL_DEVICE_MODULE_EXP_FLAG_DPAS;
             }
-        } else if (static_cast<uint32_t>(extendedProperties->stype) == ZE_STRUCTURE_TYPE_DEVICE_IGCA_TARGET_EXT_PROPERTIES) {
+        } else if (extendedProperties->stype == ZE_STRUCTURE_TYPE_DEVICE_IGCA_TARGET_EXT_PROPERTIES) {
             auto result = getIgcaTargetExtProperties(extendedProperties);
             if (result != ZE_RESULT_SUCCESS) {
                 return result;

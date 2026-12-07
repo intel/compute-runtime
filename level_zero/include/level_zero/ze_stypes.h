@@ -89,13 +89,10 @@ typedef struct _ze_device_readonly_memory_ext_properties_t {
 #endif
 #endif
 
-#ifndef ZE_DEVICE_IGCA_TARGET_EXT_NAME
-#define ZE_STRUCTURE_TYPE_DEVICE_IGCA_TARGET_EXT_PROPERTIES static_cast<ze_structure_type_ext_t>(0x00030036)
-#endif // ZE_DEVICE_IGCA_TARGET_EXT_NAME
-
-#ifndef ZE_MODULE_IGCA_TARGET_EXT_NAME
-#define ZE_STRUCTURE_TYPE_MODULE_IGCA_TARGET_EXT_PROPERTIES static_cast<ze_structure_type_ext_t>(0x00030037)
-#endif // ZE_MODULE_IGCA_TARGET_EXT_NAME
+#ifndef ZE_IGCA_TARGET_EXT_NAME
+#define ZE_STRUCTURE_TYPE_DEVICE_IGCA_TARGET_EXT_PROPERTIES static_cast<ze_structure_type_t>(0x0002005B)
+#define ZE_STRUCTURE_TYPE_MODULE_IGCA_TARGET_EXT_PROPERTIES static_cast<ze_structure_type_t>(0x0002005C)
+#endif // ZE_IGCA_TARGET_EXT_NAME
 
 #define ZE_INTEL_STRUCTURE_TYPE_MEM_RANGE_LOCATION_EXP_PROPERTIES static_cast<ze_structure_type_ext_t>(0x00030039)
 #define ZE_INTEL_STRUCTURE_TYPE_DEVICE_MEM_RANGE_HANDLE_EXP_PROPERTIES static_cast<ze_structure_type_ext_t>(0x0003003A)

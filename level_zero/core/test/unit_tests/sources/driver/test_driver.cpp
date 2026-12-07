@@ -2594,12 +2594,11 @@ TEST(MultiDriverHandleTest, givenMultiplesDifferentDevicesWhenGetDriverHandleThe
     globalDriverHandles->clear();
 }
 
-TEST_F(DriverExtensionsTest, givenEnableIgcaTargetPropertiesWhenAskingForExtensionsThenIgcaTargetExtensionsAreReturnedOnlyWhenEnabled) {
+TEST_F(DriverExtensionsTest, givenEnableIgcaTargetPropertiesWhenAskingForExtensionsThenIgcaTargetExtensionIsReturnedOnlyWhenEnabled) {
     auto isExtensionReported = [](const std::vector<ze_driver_extension_properties_t> &extensions, const char *extensionName) {
         return std::any_of(extensions.begin(), extensions.end(), [extensionName](const auto &extension) { return strcmp(extension.name, extensionName) == 0; });
     };
-    EXPECT_FALSE(isExtensionReported(extensionProperties, ZE_DEVICE_IGCA_TARGET_EXT_NAME));
-    EXPECT_FALSE(isExtensionReported(extensionProperties, ZE_MODULE_IGCA_TARGET_EXT_NAME));
+    EXPECT_FALSE(isExtensionReported(extensionProperties, ZE_IGCA_TARGET_EXT_NAME));
 
     DebugManagerStateRestore restorer;
     for (const auto enableIgcaTargetProperties : {0, 1}) {
@@ -2609,11 +2608,9 @@ TEST_F(DriverExtensionsTest, givenEnableIgcaTargetPropertiesWhenAskingForExtensi
         extensionProperties.resize(count);
         EXPECT_EQ(ZE_RESULT_SUCCESS, driverHandle->getExtensionProperties(&count, extensionProperties.data()));
 
-        EXPECT_EQ(enableIgcaTargetProperties == 1, isExtensionReported(extensionProperties, ZE_DEVICE_IGCA_TARGET_EXT_NAME));
-        EXPECT_EQ(enableIgcaTargetProperties == 1, isExtensionReported(extensionProperties, ZE_MODULE_IGCA_TARGET_EXT_NAME));
+        EXPECT_EQ(enableIgcaTargetProperties == 1, isExtensionReported(extensionProperties, ZE_IGCA_TARGET_EXT_NAME));
     }
-    verifyExtensionDefinition(ZE_DEVICE_IGCA_TARGET_EXT_NAME, ZE_DEVICE_IGCA_TARGET_EXT_VERSION_1_0);
-    verifyExtensionDefinition(ZE_MODULE_IGCA_TARGET_EXT_NAME, ZE_MODULE_IGCA_TARGET_EXT_VERSION_1_0);
+    verifyExtensionDefinition(ZE_IGCA_TARGET_EXT_NAME, ZE_IGCA_TARGET_EXT_VERSION_1_0);
 }
 
 TEST_F(DriverExtensionsTest, givenDriverHandleWhenAskingForExtensionsThenReturnCorrectVersions) {
