@@ -16,6 +16,7 @@
 #include "level_zero/api/opencl/source/helpers/leo_cl_memory_properties_helpers.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/api/opencl/source/platform/leo_platform.h"
+#include "level_zero/api/opencl/source/program/leo_program.h"
 #include "level_zero/api/opencl/test/common/fixtures/capturing_context.h"
 #include "level_zero/core/source/context/context.h"
 #include "level_zero/core/test/unit_tests/fixtures/device_fixture_extended.h"
@@ -148,6 +149,26 @@ TEST_F(LeoMultiDeviceContextTests, givenMultiDeviceContextWhenGettingClDeviceByR
         EXPECT_EQ(clDevice, clContext.getClDeviceByRootDeviceIndex(clDevice->getRootDeviceIndex()));
     }
     EXPECT_EQ(nullptr, clContext.getClDeviceByRootDeviceIndex(std::numeric_limits<uint32_t>::max()));
+}
+
+TEST_F(LeoMultiDeviceContextTests, givenDeviceOutsideProgramContextOrNullDeviceWhenGetProgramBuildInfoThenInvalidDeviceIsReturned) {
+    auto clDevices = getClDeviceIds();
+    ASSERT_GT(clDevices.size(), 1u);
+    cl_int errcode = CL_SUCCESS;
+    auto clContext = clCreateContext(nullptr, 1u, clDevices.data(), nullptr, nullptr, &errcode);
+    ASSERT_EQ(CL_SUCCESS, errcode);
+    const char *source = "kernel void foo() {}";
+    auto program = clCreateProgramWithSource(clContext, 1, &source, nullptr, &errcode);
+    ASSERT_EQ(CL_SUCCESS, errcode);
+
+    cl_build_status buildStatus = CL_BUILD_ERROR;
+    EXPECT_EQ(CL_SUCCESS, clGetProgramBuildInfo(program, clDevices[0], CL_PROGRAM_BUILD_STATUS, sizeof(buildStatus), &buildStatus, nullptr));
+    EXPECT_EQ(CL_BUILD_NONE, buildStatus);
+    EXPECT_EQ(CL_INVALID_DEVICE, clGetProgramBuildInfo(program, clDevices[1], CL_PROGRAM_BUILD_STATUS, sizeof(buildStatus), &buildStatus, nullptr));
+    EXPECT_EQ(CL_INVALID_DEVICE, clGetProgramBuildInfo(program, nullptr, CL_PROGRAM_BUILD_STATUS, sizeof(buildStatus), &buildStatus, nullptr));
+
+    clReleaseProgram(program);
+    clReleaseContext(clContext);
 }
 
 TEST_F(LeoMultiDeviceContextTests, givenSingleDeviceWhenCreatingContextThenItIsSingleDeviceContextWithThatDeviceAsDefault) {

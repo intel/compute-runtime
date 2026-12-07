@@ -20,6 +20,8 @@
 
 #include "CL/cl.h"
 
+#include <algorithm>
+
 cl_program CL_API_CALL clCreateProgramWithSource(cl_context context,
                                                  cl_uint count,
                                                  const char **strings,
@@ -264,12 +266,17 @@ cl_int CL_API_CALL clGetProgramBuildInfo(cl_program program,
                                          void *paramValue,
                                          size_t *paramValueSizeRet) {
     TRACING_ENTER(ClGetProgramBuildInfo, &program, &device, &paramName, &paramValueSize, &paramValue, &paramValueSizeRet);
-    auto [retVal, pProgram] = NEO::LEO::validateAndCast(std::make_tuple(program));
+    auto [retVal, pProgram, pDevice] = NEO::LEO::validateAndCast(std::make_tuple(program, device));
     if (retVal != CL_SUCCESS) [[unlikely]] {
         return tracingScope.exit(retVal);
     }
 
-    return tracingScope.exit(pProgram->getBuildInfo(device, paramName, paramValueSize, paramValue, paramValueSizeRet));
+    const auto &programDevices = pProgram->getContext()->getClDevices();
+    if (std::ranges::find(programDevices, pDevice) == programDevices.end()) [[unlikely]] {
+        return tracingScope.exit(CL_INVALID_DEVICE);
+    }
+
+    return tracingScope.exit(pProgram->getBuildInfo(*pDevice, paramName, paramValueSize, paramValue, paramValueSizeRet));
 }
 
 cl_int CL_API_CALL clSetProgramReleaseCallback(cl_program program,

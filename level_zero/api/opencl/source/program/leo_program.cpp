@@ -16,6 +16,7 @@
 #include "shared/source/helpers/compiler_options_parser.h"
 #include "shared/source/helpers/get_info.h"
 
+#include "level_zero/api/opencl/source/cl_device/leo_cl_device.h"
 #include "level_zero/api/opencl/source/helpers/cl_to_l0_handles.h"
 #include "level_zero/api/opencl/source/helpers/l0_to_cl_return_types_mapper.h"
 #include "level_zero/api/opencl/source/helpers/leo_get_info_status_mapper.h"
@@ -710,15 +711,14 @@ cl_int Program::getInfo(cl_program_info paramName, size_t paramValueSize,
     return finishGetInfo(retVal, paramValue, paramValueSize, pSrc, srcSize, retSize, paramValueSizeRet);
 }
 
-cl_int Program::getBuildInfo(cl_device_id device, cl_program_build_info paramName, size_t paramValueSize, void *paramValue, size_t *paramValueSizeRet) {
+cl_int Program::getBuildInfo(const ClDevice &device, cl_program_build_info paramName, size_t paramValueSize, void *paramValue, size_t *paramValueSizeRet) {
     cl_int retVal = CL_SUCCESS;
     const void *pSrc = nullptr;
     size_t srcSize = GetInfo::invalidSourceSize;
     size_t retSize = 0;
     size_t globalVariablesSize = 0;
 
-    auto deviceHandle = NEO::LEO::ConvertTo::zeDeviceHandle(device);
-    const auto rootDeviceIndex = deviceHandle ? L0::Device::fromHandle(deviceHandle)->getNEODevice()->getRootDeviceIndex() : this->context->getDefaultRootDeviceIndex();
+    const auto rootDeviceIndex = device.getRootDeviceIndex();
     auto l0Module = L0::Module::fromHandle(this->getModuleHandle(rootDeviceIndex));
 
     switch (paramName) {

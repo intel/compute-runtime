@@ -65,7 +65,7 @@ class Program : public BaseObject<_cl_program> {
     cl_int getInfo(cl_program_info paramName, size_t paramValueSize,
                    void *paramValue, size_t *paramValueSizeRet);
 
-    cl_int getBuildInfo(cl_device_id device, cl_program_build_info paramName,
+    cl_int getBuildInfo(const ClDevice &device, cl_program_build_info paramName,
                         size_t paramValueSize, void *paramValue, size_t *paramValueSizeRet);
 
     cl_int createFromBinaryOrIl(cl_device_id device, size_t length, const unsigned char *binary);
