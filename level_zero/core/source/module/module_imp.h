@@ -143,6 +143,8 @@ struct ModuleTranslationUnit {
     std::optional<uint32_t> l1CachePolicyOverride;
 };
 
+uint64_t acquireModuleId(Device *device);
+
 struct ModuleImp : public Module {
     ModuleImp() = delete;
 
@@ -333,6 +335,7 @@ struct ModulesPackage : public Module {
     };
 
     ModulesPackage(Device *device, ModuleBuildLog *moduleBuildLog, ModuleType type) : device(device), packageBuildLog(moduleBuildLog), type(type) {
+        this->moduleId = acquireModuleId(device);
     }
 
     ze_result_t initialize(const ze_module_desc_t *desc, NEO::Device *neoDevice) override;

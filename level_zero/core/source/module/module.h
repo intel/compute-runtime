@@ -11,6 +11,8 @@
 
 #include "level_zero/core/source/helpers/api_handle_helper.h"
 
+#include <cstdint>
+#include <limits>
 #include <memory>
 #include <vector>
 
@@ -74,6 +76,12 @@ struct Module : _ze_module_handle_t, NEO::NonCopyableAndNonMovableClass {
     static Module *fromHandle(ze_module_handle_t handle) { return static_cast<Module *>(handle); }
 
     inline ze_module_handle_t toHandle() { return this; }
+
+    // Unique per module instance within its driver.
+    uint64_t getModuleId() const { return moduleId; }
+
+  protected:
+    uint64_t moduleId = std::numeric_limits<uint64_t>::max();
 };
 
 static_assert(NEO::NonCopyableAndNonMovable<Module>);

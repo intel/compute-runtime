@@ -714,9 +714,17 @@ NEO::GraphicsAllocation *ModuleTranslationUnit::getGlobalVarBufferGA() const {
     return globalVarBuffer ? globalVarBuffer->getGraphicsAllocation() : nullptr;
 }
 
+uint64_t acquireModuleId(Device *device) {
+    if ((nullptr == device) || (nullptr == device->getDriverHandle())) {
+        return std::numeric_limits<uint64_t>::max();
+    }
+    return device->getDriverHandle()->getNextModuleId();
+}
+
 ModuleImp::ModuleImp(Device *device, ModuleBuildLog *moduleBuildLog, ModuleType type)
     : device(device), translationUnit(std::make_unique<ModuleTranslationUnit>(device)),
       moduleBuildLog(moduleBuildLog), type(type) {
+    this->moduleId = acquireModuleId(device);
     this->metadataGeneration = std::make_unique<NEO::MetadataGeneration>();
     this->isaAllocationPageSize = getIsaAllocationPageSize();
 }
@@ -1133,6 +1141,7 @@ ze_result_t ModuleImp::allocateKernelImmutableData(size_t kernelsCount) {
     this->kernelImmData.reserve(kernelsCount);
     for (size_t i = 0lu; i < kernelsCount; i++) {
         this->kernelImmData.emplace_back(new KernelImmutableData(this->device));
+        this->kernelImmData.back()->setKernelOrdinal(static_cast<uint32_t>(i));
     }
     return this->setIsaGraphicsAllocations();
 }

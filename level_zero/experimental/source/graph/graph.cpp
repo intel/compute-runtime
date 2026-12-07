@@ -367,6 +367,7 @@ void Graph::startCapturingFrom(L0::CommandList &captureSrc, bool isSubGraph) {
         this->primaryCaptureSrc = &captureSrc;
     }
     this->captureSrc->setGraphCaptureTarget(this);
+    this->topologySignatures.clear();
     captureSrc.getDeviceHandle(&this->captureTargetDesc.hDevice);
     this->captureTargetDesc.desc.stype = ZE_STRUCTURE_TYPE_COMMAND_LIST_DESC;
     this->captureTargetDesc.desc.pNext = nullptr;
@@ -1610,12 +1611,22 @@ CapturedLaunchKernelState::~CapturedLaunchKernelState() {
     CommandList::freeClonedAppendKernelExtensions(this->clonedPNext);
 }
 
+static void copyKernelGroup(CapturedLaunchKernelState &state) {
+    const auto *kernelGroupDesc = L0::PNextRange{state.clonedPNext}.get<ze_mutable_kernel_data_exp_desc_t>(static_cast<ze_structure_type_t>(ZE_STRUCTURE_TYPE_MUTABLE_KERNEL_DATA_EXP_DESC));
+    if ((nullptr == kernelGroupDesc) || (nullptr == kernelGroupDesc->phKernelGroup)) {
+        return;
+    }
+    state.kernelGroup.assign(kernelGroupDesc->phKernelGroup, kernelGroupDesc->phKernelGroup + kernelGroupDesc->numKernels);
+    const_cast<ze_mutable_kernel_data_exp_desc_t *>(kernelGroupDesc)->phKernelGroup = state.kernelGroup.data();
+}
+
 Closure<CaptureApi::zeCommandListAppendLaunchKernelWithParameters>::IndirectArgs::IndirectArgs(const ApiArgs &apiArgs, ClosureExternalStorage &externalStorage) : IndirectArgsWithWaitEvents(apiArgs, externalStorage), capturedLaunchKernelState(std::make_unique<CapturedLaunchKernelState>()) {
     this->groupCounts = *apiArgs.pGroupCounts;
 
     auto &state = *this->capturedLaunchKernelState;
     externalStorage.lastResult = CommandList::cloneAppendKernelExtensions(reinterpret_cast<const ze_base_desc_t *>(apiArgs.pNext), state.clonedPNext);
     if (externalStorage.lastResult == ZE_RESULT_SUCCESS) {
+        copyKernelGroup(state);
         auto kernel = static_cast<KernelImp *>(Kernel::fromHandle(apiArgs.kernelHandle));
         this->capturedKernel = kernel->makeDependentClone();
         externalStorage.lastResult = createLaunchKernelGraphNode(apiArgs.pNext, state, apiArgs.kernelHandle, this->capturedKernel.get(), this->groupCounts, externalStorage);
@@ -1645,6 +1656,7 @@ Closure<CaptureApi::zeCommandListAppendLaunchKernelWithArguments>::IndirectArgs:
     auto &state = *this->capturedLaunchKernelState;
     externalStorage.lastResult = CommandList::cloneAppendKernelExtensions(reinterpret_cast<const ze_base_desc_t *>(apiArgs.pNext), state.clonedPNext);
     if (externalStorage.lastResult == ZE_RESULT_SUCCESS) {
+        copyKernelGroup(state);
         auto kernel = static_cast<KernelImp *>(Kernel::fromHandle(apiArgs.kernelHandle));
         externalStorage.lastResult = CommandList::setKernelState(kernel, apiArgs.groupSizes, apiArgs.pArguments);
         if (externalStorage.lastResult == ZE_RESULT_SUCCESS) {

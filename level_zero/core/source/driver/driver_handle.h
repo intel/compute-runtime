@@ -18,6 +18,7 @@
 #include "level_zero/core/source/driver/base_driver.h"
 #include "level_zero/core/source/helpers/api_handle_helper.h"
 
+#include <atomic>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -58,6 +59,8 @@ class DriverHandle : public BaseDriver, public NEO::NonCopyableAndNonMovableClas
     DriverHandle();
 
     static constexpr uint32_t initialDriverVersionValue = 0x01030000;
+
+    uint64_t getNextModuleId() { return moduleIdCounter.fetch_add(1, std::memory_order_relaxed); }
 
     MOCKABLE_VIRTUAL ze_result_t createContext(const ze_context_desc_t *desc,
                                                uint32_t numDevices,
@@ -199,6 +202,7 @@ class DriverHandle : public BaseDriver, public NEO::NonCopyableAndNonMovableClas
     bool rtasLibraryUnavailable = false;
 
     uint32_t numDevices = 0;
+    std::atomic<uint64_t> moduleIdCounter{0};
 
     std::map<uint64_t, IpcHandleTracking *> ipcHandles;
     std::mutex ipcHandleMapMutex;

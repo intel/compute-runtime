@@ -16,6 +16,7 @@
 #include "level_zero/driver_experimental/zex_graph.h"
 #include "level_zero/driver_experimental/zex_visit.h"
 #include "level_zero/experimental/source/graph/graph_captured_apis.h"
+#include "level_zero/experimental/source/graph/graph_ir.h"
 #include "level_zero/ze_api.h"
 
 #include <algorithm>
@@ -83,7 +84,6 @@ using ClosureVariants = std::variant<
         int>;
 using CapturedCommand = ClosureVariants;
 
-using CapturedCommandId = uint32_t;
 using SubgraphCommandId = CapturedCommandId;
 using GraphCommandId = CapturedCommandId;
 using MclCommandId = uint64_t;
@@ -724,6 +724,9 @@ struct Graph : _ze_graph_handle_t {
         }
     }
 
+    // Computed on first use, cleared when capturing into the graph starts again.
+    const GraphIR::TopologySignature &getTopologySignature(const GraphIR::TopologyCompareOptions &options) const;
+
     bool getPatchPreambleCrossSync() const {
         return patchPreambleCrossSync;
     }
@@ -773,6 +776,8 @@ struct Graph : _ze_graph_handle_t {
         zex_mem_graph_free_callback_fn_t pfnCallback;
         void *pUserData;
     };
+    mutable std::vector<std::unique_ptr<GraphIR::TopologySignature>> topologySignatures;
+
     std::mutex destructorCallbacksMutex;
     std::vector<DestructorCallbackEntry> destructorCallbacks;
 

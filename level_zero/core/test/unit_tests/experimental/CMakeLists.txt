@@ -14,6 +14,9 @@ target_sources(${TARGET_NAME} PRIVATE
                ${CMAKE_CURRENT_SOURCE_DIR}/test_graph_executable_update.cpp
                ${CMAKE_CURRENT_SOURCE_DIR}/test_graph_export.h
                ${CMAKE_CURRENT_SOURCE_DIR}/test_graph_export.cpp
+               ${CMAKE_CURRENT_SOURCE_DIR}/test_graph_ir.cpp
+               ${CMAKE_CURRENT_SOURCE_DIR}/test_graph_ir_conversion.cpp
+               ${CMAKE_CURRENT_SOURCE_DIR}/test_graph_ir_topology.cpp
                ${CMAKE_CURRENT_SOURCE_DIR}/test_graph_node_update.cpp
                ${CMAKE_CURRENT_SOURCE_DIR}/test_graph_node_update_instantiation.cpp
 )

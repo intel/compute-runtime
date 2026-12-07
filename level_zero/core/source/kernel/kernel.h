@@ -16,6 +16,7 @@
 
 #include "level_zero/core/source/helpers/api_handle_helper.h"
 
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -65,6 +66,9 @@ struct KernelImmutableData {
     inline void setIsaSubAllocationSize(size_t size) { isaSubAllocationSize = size; }
     inline size_t getIsaSubAllocationSize() const { return isaSubAllocationSize; }
 
+    uint32_t getKernelOrdinal() const { return kernelOrdinal; }
+    void setKernelOrdinal(uint32_t ordinal) { kernelOrdinal = ordinal; }
+
     const uint8_t *getCrossThreadDataTemplate() const { return crossThreadDataTemplate.get(); }
 
     uint32_t getSurfaceStateHeapSize() const { return surfaceStateHeapSize; }
@@ -90,6 +94,7 @@ struct KernelImmutableData {
   protected:
     Device *device = nullptr;
     NEO::KernelInfo *kernelInfo = nullptr;
+    uint32_t kernelOrdinal = std::numeric_limits<uint32_t>::max(); // position in the module
     NEO::KernelDescriptor *kernelDescriptor = nullptr;
     std::unique_ptr<NEO::GraphicsAllocation> isaGraphicsAllocation = nullptr;
     NEO::GraphicsAllocation *isaParentAllocation = nullptr;
@@ -109,6 +114,17 @@ struct KernelImmutableData {
 
     bool isaCopiedToAllocation = false;
 };
+
+// Identifies a kernel by its module instance and its position in the module, independently of kernel handles.
+struct KernelId {
+    uint64_t moduleId = std::numeric_limits<uint64_t>::max();
+    uint32_t kernelOrdinal = std::numeric_limits<uint32_t>::max();
+
+    bool operator==(const KernelId &) const = default;
+};
+
+struct Kernel;
+KernelId getKernelId(const Kernel &kernel);
 
 struct Kernel : _ze_kernel_handle_t, virtual NEO::DispatchKernelEncoderI, NEO::NonCopyableAndNonMovableClass {
     template <typename Type>

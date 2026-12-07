@@ -99,6 +99,8 @@ enum class CaptureApi {
 #undef RR_CAPTURED_API
 };
 
+using CapturedCommandId = uint32_t;
+
 namespace CaptureApiStrings {
 #define RR_CAPTURED_API(X) #X,
 constexpr const char *names[] = {
@@ -548,6 +550,14 @@ struct ClosureExternalStorage {
         return copyRegions.data() + id;
     }
 
+    const ze_image_region_t *getImageRegion(ImageRegionId id) const {
+        return const_cast<ClosureExternalStorage *>(this)->getImageRegion(id);
+    }
+
+    const ze_copy_region_t *getCopyRegion(CopyRegionId id) const {
+        return const_cast<ClosureExternalStorage *>(this)->getCopyRegion(id);
+    }
+
     KernelArguments getKernelArguments(std::span<const NEO::ArgDescriptor> argDescriptors, KernelArgumentsId id) {
         if (invalidKernelArgumentsId == id) {
             return {};
@@ -656,21 +666,21 @@ inline ze_event_handle_t getCommandsSignalEvent(TArgs... args) {
     return nullptr;
 }
 
-template <CaptureApi api, typename IndirectArgsT>
+template <CaptureApi api, typename IndirectArgsT, typename ExternalStorageT>
     requires HasPhWaitEvents<typename Closure<api>::ApiArgs>
-inline std::span<ze_event_handle_t> getClosureWaitEventsList(const typename Closure<api>::ApiArgs &structuredApiArgs, IndirectArgsT &indirectArgs, ClosureExternalStorage &externalStorage) {
-    return std::span<ze_event_handle_t>{externalStorage.getEventsList(indirectArgs.waitEvents), structuredApiArgs.numWaitEvents};
+inline auto getClosureWaitEventsList(const typename Closure<api>::ApiArgs &structuredApiArgs, IndirectArgsT &indirectArgs, ExternalStorageT &externalStorage) {
+    return std::span{externalStorage.getEventsList(indirectArgs.waitEvents), structuredApiArgs.numWaitEvents};
 }
 
-template <CaptureApi api, typename IndirectArgsT>
+template <CaptureApi api, typename IndirectArgsT, typename ExternalStorageT>
     requires(HasPhEvents<typename Closure<api>::ApiArgs> && (false == HasPhWaitEvents<typename Closure<api>::ApiArgs>))
-inline std::span<ze_event_handle_t> getClosureWaitEventsList(const typename Closure<api>::ApiArgs &structuredApiArgs, IndirectArgsT &indirectArgs, ClosureExternalStorage &externalStorage) {
-    return std::span<ze_event_handle_t>{externalStorage.getEventsList(indirectArgs.waitEvents), structuredApiArgs.numEvents};
+inline auto getClosureWaitEventsList(const typename Closure<api>::ApiArgs &structuredApiArgs, IndirectArgsT &indirectArgs, ExternalStorageT &externalStorage) {
+    return std::span{externalStorage.getEventsList(indirectArgs.waitEvents), structuredApiArgs.numEvents};
 }
 
-template <CaptureApi api, typename IndirectArgsT>
+template <CaptureApi api, typename IndirectArgsT, typename ExternalStorageT>
     requires(false == (HasPhEvents<typename Closure<api>::ApiArgs> || HasPhWaitEvents<typename Closure<api>::ApiArgs>))
-inline std::span<ze_event_handle_t> getClosureWaitEventsList(const typename Closure<api>::ApiArgs &structuredApiArgs, IndirectArgsT &indirectArgs, ClosureExternalStorage &externalStorage) {
+inline auto getClosureWaitEventsList(const typename Closure<api>::ApiArgs &structuredApiArgs, IndirectArgsT &indirectArgs, ExternalStorageT &externalStorage) {
     return std::span<ze_event_handle_t>{};
 }
 
@@ -766,6 +776,7 @@ struct CapturedLaunchKernelState {
     CapturedLaunchKernelState &operator=(CapturedLaunchKernelState &&) = delete;
 
     void *clonedPNext = nullptr;
+    std::vector<ze_kernel_handle_t> kernelGroup; // the cloned kernel group descriptor points here, not to the application's array
     ze_graph_node_handle_t graphNodeHandle = nullptr;
 };
 

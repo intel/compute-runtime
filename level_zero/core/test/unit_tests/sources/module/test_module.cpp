@@ -6993,5 +6993,46 @@ HWTEST_F(MultiTileModuleTest, givenTwoKernelPrivateAllocsWhichExceedGlobalMemSiz
     this->modules[0]->checkIfPrivateMemoryPerDispatchIsNeeded();
     EXPECT_TRUE(this->modules[0]->shouldAllocatePrivateMemoryPerDispatch());
 }
+
+using KernelIdTest = Test<DeviceFixture>;
+
+TEST_F(KernelIdTest, GivenModulesWhenGettingModuleIdThenEachModuleGetsTheNextIdOfItsDriver) {
+    const auto nextModuleId = driverHandle->getNextModuleId() + 1;
+    MockModule moduleA{device, nullptr, ModuleType::user};
+    MockModule moduleB{device, nullptr, ModuleType::user};
+    L0::ModulesPackage modulesPackage{device, nullptr, ModuleType::user};
+
+    EXPECT_EQ(nextModuleId, moduleA.getModuleId());
+    EXPECT_EQ(nextModuleId + 1, moduleB.getModuleId());
+    EXPECT_EQ(nextModuleId + 2, modulesPackage.getModuleId());
+
+    L0::ModulesPackage modulesPackageWithoutDevice{nullptr, nullptr, ModuleType::user};
+    EXPECT_EQ(std::numeric_limits<uint64_t>::max(), modulesPackageWithoutDevice.getModuleId());
+}
+
+TEST_F(KernelIdTest, GivenKernelWithoutModuleOrImmutableDataWhenGettingKernelIdThenDefaultIsReturned) {
+    Mock<KernelImp> kernel{neoDevice->getGmmHelper()};
+    kernel.setModule(nullptr);
+    kernel.sharedState->kernelImmData = nullptr;
+    EXPECT_EQ(KernelId{}, getKernelId(kernel));
+    kernel.sharedState->kernelImmData = &kernel.immutableData;
+}
+
+using KernelIdModuleTest = Test<ModuleFixture>;
+
+TEST_F(KernelIdModuleTest, GivenKernelsOfModuleWhenGettingKernelIdThenModuleIdAndPositionInModuleIdentifyThem) {
+    const auto &kernelImmData = module->getKernelImmutableDataVector();
+    ASSERT_FALSE(kernelImmData.empty());
+    for (uint32_t ordinal = 0; ordinal < kernelImmData.size(); ++ordinal) {
+        EXPECT_EQ(ordinal, kernelImmData[ordinal]->getKernelOrdinal());
+    }
+
+    createKernel();
+    const auto kernelId = getKernelId(*kernel);
+    EXPECT_EQ(module->getModuleId(), kernelId.moduleId);
+    ASSERT_LT(kernelId.kernelOrdinal, kernelImmData.size());
+    EXPECT_EQ(kernel->getImmutableData(), kernelImmData[kernelId.kernelOrdinal].get());
+}
+
 } // namespace ult
 } // namespace L0
