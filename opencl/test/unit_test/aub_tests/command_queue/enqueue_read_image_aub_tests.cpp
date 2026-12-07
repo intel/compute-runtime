@@ -16,6 +16,8 @@
 #include "opencl/test/unit_test/aub_tests/fixtures/image_aub_fixture.h"
 #include "opencl/test/unit_test/mocks/mock_context.h"
 
+#include "test_traits_common.h"
+
 using namespace NEO;
 
 template <bool enableBlitter>

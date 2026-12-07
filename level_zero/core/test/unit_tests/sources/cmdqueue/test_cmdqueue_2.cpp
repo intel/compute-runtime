@@ -37,6 +37,8 @@
 #include "level_zero/core/test/unit_tests/mocks/mock_kernel.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_module.h"
 
+#include "test_traits_common.h"
+
 using namespace NEO;
 #include "shared/test/common/test_macros/heapless_matchers.h"
 

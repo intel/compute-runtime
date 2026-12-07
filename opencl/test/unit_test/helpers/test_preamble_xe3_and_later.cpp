@@ -10,6 +10,8 @@
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/test_macros/hw_test.h"
 
+#include "test_traits_common.h"
+
 using namespace NEO;
 #include "shared/test/common/test_macros/heapless_matchers.h"
 

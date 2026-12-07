@@ -34,6 +34,8 @@
 #include "opencl/test/unit_test/mocks/mock_event.h"
 #include "opencl/test/unit_test/mocks/mock_kernel.h"
 
+#include "test_traits_common.h"
+
 using namespace NEO;
 #include "shared/test/common/test_macros/heapless_matchers.h"
 

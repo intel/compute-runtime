@@ -40,6 +40,7 @@
 #include "level_zero/core/test/unit_tests/fixtures/device_fixture_extended.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_image.h"
 
+#include "test_traits_common.h"
 #include "third_party/opencl_headers/CL/cl_ext.h"
 
 namespace L0 {

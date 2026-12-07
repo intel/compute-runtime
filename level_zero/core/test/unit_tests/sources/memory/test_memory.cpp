@@ -55,6 +55,8 @@
 #include "level_zero/include/level_zero/ze_stypes.h"
 #include "level_zero/zer_api.h"
 
+#include "test_traits_common.h"
+
 namespace L0 {
 struct ModuleBuildLog;
 

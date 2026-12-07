@@ -18,6 +18,7 @@
 #include "shared/test/unit_test/fixtures/direct_submission_fixture.h"
 
 #include "per_product_test_definitions.h"
+#include "test_traits_common.h"
 
 using DirectSubmissionTestXeHpcCore = Test<DirectSubmissionFixture>;
 

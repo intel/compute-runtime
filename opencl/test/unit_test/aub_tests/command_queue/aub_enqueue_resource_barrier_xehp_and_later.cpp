@@ -16,6 +16,8 @@
 #include "opencl/test/unit_test/aub_tests/fixtures/aub_fixture.h"
 #include "opencl/test/unit_test/aub_tests/fixtures/aub_kernel_fixture.h"
 
+#include "test_traits_common.h"
+
 using namespace NEO;
 
 using ResourceBarrierAubTest = Test<KernelAUBFixture<SimpleKernelFixture>>;

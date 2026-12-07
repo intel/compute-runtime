@@ -32,6 +32,7 @@
 
 #include "StateSaveAreaHeaderWrapper.h"
 #include "encode_surface_state_args.h"
+#include "test_traits_common.h"
 
 #include <limits>
 #include <list>

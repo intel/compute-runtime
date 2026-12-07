@@ -24,6 +24,8 @@
 #include "level_zero/ze_intel_gpu.h"
 #include "level_zero/ze_stypes.h"
 
+#include "test_traits_common.h"
+
 #include <algorithm>
 #include <string>
 

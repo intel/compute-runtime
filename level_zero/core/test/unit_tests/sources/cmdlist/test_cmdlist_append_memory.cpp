@@ -43,6 +43,8 @@
 #include "level_zero/core/test/unit_tests/white_box.h"
 #include "level_zero/driver_experimental/zex_common.h"
 
+#include "test_traits_common.h"
+
 #include <array>
 #include <limits>
 #include <memory>

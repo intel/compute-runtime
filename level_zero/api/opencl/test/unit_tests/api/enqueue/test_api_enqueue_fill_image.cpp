@@ -18,6 +18,7 @@
 #include "level_zero/api/opencl/test/common/fixtures/leo_capture_fixture.h"
 
 #include "CL/cl.h"
+#include "test_traits_common.h"
 
 #include <array>
 #include <memory>

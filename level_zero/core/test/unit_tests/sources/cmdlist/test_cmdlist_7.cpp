@@ -35,6 +35,7 @@
 #include "level_zero/ze_api.h"
 
 #include "igfxfmid.h"
+#include "test_traits_common.h"
 
 #include <cstdint>
 #include <memory>

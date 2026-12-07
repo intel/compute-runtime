@@ -7,8 +7,7 @@
 
 #pragma once
 #include "shared/source/helpers/hw_mapper.h"
-
-#include "test_traits_common.h"
+#include "shared/test/common/helpers/test_traits.h"
 
 #include <type_traits>
 
@@ -369,12 +368,7 @@ struct IsStatelessBufferPreferredForProduct {
 struct HeaplessSupport {
     template <PRODUCT_FAMILY productFamily>
     static consteval bool isMatched() {
-        using T = TestTraits<NEO::ToGfxCoreFamily<productFamily>::get()>;
-        if constexpr (requires { T::heaplessRequired; }) {
-            return static_cast<bool>(T::heaplessRequired);
-        } else {
-            return false;
-        }
+        return TestTraits<NEO::ToGfxCoreFamily<productFamily>::get()>::heaplessRequired;
     }
 };
 

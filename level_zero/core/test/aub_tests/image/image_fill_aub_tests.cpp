@@ -10,6 +10,8 @@
 #include "level_zero/api/opencl/source/mem_obj/leo_image.h"
 #include "level_zero/core/test/aub_tests/image/image_aub_fixture.h"
 
+#include "test_traits_common.h"
+
 #include <cstring>
 #include <tuple>
 #include <vector>

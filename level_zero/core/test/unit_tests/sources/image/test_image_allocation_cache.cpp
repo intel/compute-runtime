@@ -31,6 +31,8 @@
 #include "level_zero/core/source/image/image_allocation_cache.h"
 #include "level_zero/core/test/unit_tests/fixtures/device_fixture_extended.h"
 
+#include "test_traits_common.h"
+
 #include <functional>
 
 namespace L0 {

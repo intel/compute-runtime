@@ -58,6 +58,7 @@
 #include "opencl/test/unit_test/mocks/mock_platform.h"
 
 #include "implicit_args.h"
+#include "test_traits_common.h"
 
 #include <algorithm>
 

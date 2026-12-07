@@ -23,6 +23,7 @@
 #include "opencl/test/unit_test/aub_tests/fixtures/aub_kernel_fixture.h"
 
 #include "gtest/gtest.h"
+#include "test_traits_common.h"
 
 #include <memory>
 #include <vector>

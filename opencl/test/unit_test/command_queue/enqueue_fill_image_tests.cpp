@@ -16,6 +16,8 @@
 #include "opencl/test/unit_test/gen_common/gen_commands_common_validation.h"
 #include "opencl/test/unit_test/mocks/mock_cl_device_factory.h"
 
+#include "test_traits_common.h"
+
 using namespace NEO;
 
 class EnqueueFillImageTest : public EnqueueFillImageTestFixture,

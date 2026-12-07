@@ -24,6 +24,8 @@
 #include "level_zero/core/test/unit_tests/mocks/mock_cmdlist.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_driver_handle.h"
 
+#include "test_traits_common.h"
+
 #include <algorithm>
 #include <cstring>
 #include <vector>

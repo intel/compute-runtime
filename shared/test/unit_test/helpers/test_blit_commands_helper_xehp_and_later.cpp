@@ -30,6 +30,7 @@
 #include "shared/test/unit_test/helpers/blit_commands_helper_tests.inl"
 
 #include "gtest/gtest.h"
+#include "test_traits_common.h"
 
 using BlitTests = Test<DeviceFixture>;
 

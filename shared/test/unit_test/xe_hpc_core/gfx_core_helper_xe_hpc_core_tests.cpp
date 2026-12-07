@@ -23,6 +23,8 @@
 #include "shared/test/common/test_macros/hw_test.h"
 #include "shared/test/common/test_macros/test.h"
 
+#include "test_traits_common.h"
+
 using namespace NEO;
 using GfxCoreHelperXeHpcCoreTest = ::testing::Test;
 

@@ -37,6 +37,8 @@
 #include "level_zero/core/test/unit_tests/sources/helper/ze_object_utils.h"
 #include "level_zero/driver_experimental/zex_event.h"
 
+#include "test_traits_common.h"
+
 #include <algorithm>
 #include <array>
 #include <list>

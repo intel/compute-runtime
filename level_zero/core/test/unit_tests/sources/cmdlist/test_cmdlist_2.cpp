@@ -31,6 +31,8 @@
 #include "level_zero/core/test/unit_tests/mocks/mock_kernel.h"
 #include "level_zero/core/test/unit_tests/sources/helper/ze_object_utils.h"
 
+#include "test_traits_common.h"
+
 using namespace NEO;
 
 namespace L0 {

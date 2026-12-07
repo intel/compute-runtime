@@ -23,6 +23,8 @@
 #include "opencl/test/unit_test/mocks/mock_builtin_dispatch_info_builder.h"
 #include "opencl/test/unit_test/mocks/mock_cl_device_factory.h"
 
+#include "test_traits_common.h"
+
 using namespace NEO;
 
 HWTEST2_F(EnqueueCopyImageToBufferTest, WhenCopyingImageToBufferThenGpgpuWalkerIsCorrect, IsGen12LP) {

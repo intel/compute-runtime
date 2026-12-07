@@ -15,6 +15,8 @@
 #include "level_zero/core/test/aub_tests/fixtures/aub_fixture.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_cmdlist.h"
 
+#include "test_traits_common.h"
+
 #include <cstring>
 #include <string>
 #include <vector>

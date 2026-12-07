@@ -27,6 +27,8 @@
 #include "level_zero/core/test/unit_tests/mocks/mock_cmdqueue.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_event.h"
 
+#include "test_traits_common.h"
+
 using namespace NEO;
 
 namespace L0 {

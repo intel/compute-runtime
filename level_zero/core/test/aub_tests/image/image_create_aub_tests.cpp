@@ -11,6 +11,8 @@
 
 #include "level_zero/core/test/aub_tests/image/image_aub_fixture.h"
 
+#include "test_traits_common.h"
+
 #include <cstring>
 #include <vector>
 

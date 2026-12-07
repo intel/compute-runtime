@@ -22,6 +22,7 @@
 #include "level_zero/core/test/unit_tests/mocks/mock_cmdlist.h"
 
 #include "gtest/gtest.h"
+#include "test_traits_common.h"
 
 #include <cstring>
 #include <vector>

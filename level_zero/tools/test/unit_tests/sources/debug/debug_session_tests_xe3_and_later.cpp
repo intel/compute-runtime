@@ -17,6 +17,8 @@
 #include "level_zero/tools/test/unit_tests/sources/debug/mock_debug_session.h"
 #include "level_zero/zet_intel_gpu_debug.h"
 
+#include "test_traits_common.h"
+
 namespace L0 {
 namespace ult {
 

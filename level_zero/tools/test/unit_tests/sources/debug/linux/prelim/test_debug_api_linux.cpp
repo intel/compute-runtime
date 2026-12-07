@@ -43,6 +43,7 @@
 #include "level_zero/zet_intel_gpu_debug.h"
 
 #include "StateSaveAreaHeaderWrapper.h"
+#include "test_traits_common.h"
 
 #include <fcntl.h>
 

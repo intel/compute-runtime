@@ -50,6 +50,7 @@
 
 #include "gtest/gtest.h"
 #include "os_inc.h"
+#include "test_traits_common.h"
 
 #include <string>
 
