@@ -9,6 +9,7 @@
 #include "shared/source/helpers/get_info.h"
 
 #include "level_zero/api/opencl/source/cl_device/leo_cl_device.h"
+#include "level_zero/api/opencl/source/helpers/l0_to_cl_return_types_mapper.h"
 #include "level_zero/api/opencl/source/helpers/leo_cl_memory_properties_helpers.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_buffer.h"
@@ -50,7 +51,12 @@ class D3DBuffer : public D3DSharing<D3D> {
 
         auto clDevice = context->getClDevice();
         void *usmPtr = nullptr;
-        if (zeMemAllocDevice(context->getL0ContextHandle(), &deviceAllocDesc, bufferDesc.ByteWidth, 0, clDevice->getL0Handle(), &usmPtr) != ZE_RESULT_SUCCESS) {
+        const auto result = zeMemAllocDevice(context->getL0ContextHandle(), &deviceAllocDesc, bufferDesc.ByteWidth, 0, clDevice->getL0Handle(), &usmPtr);
+        if (result != ZE_RESULT_SUCCESS) {
+            if (!sharedResource) {
+                sharingFcns->release(bufferStaging);
+            }
+            err.set(L0ToClResultMapper(result));
             return nullptr;
         }
 

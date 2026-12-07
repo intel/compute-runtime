@@ -120,6 +120,12 @@ Image *D3DSurface::create(Context *context, cl_dx9_surface_info_khr *surfaceInfo
     ze_image_handle_t imageHandle{};
     const auto ret = createSharedImage(context, l0imageDesc, imgFormat, baseImageHandle, imageHandle);
     if (ret != ZE_RESULT_SUCCESS) {
+        if (baseImageHandle != nullptr) {
+            zeImageDestroy(baseImageHandle);
+        }
+        if (surfaceStaging != nullptr) {
+            sharingFcns->release(surfaceStaging);
+        }
         err.set(L0ToClResultMapper(ret));
         return nullptr;
     }

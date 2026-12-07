@@ -219,14 +219,24 @@ Image *D3DTexture<D3D>::create2d(Context *context, D3DTexture2d *d3dTexture, cl_
     l0imageDesc.depth = 1;
 
     ze_image_handle_t baseImageHandle{};
+    const auto releaseOnFailure = [&](ze_result_t result) -> Image * {
+        if (baseImageHandle != nullptr) {
+            zeImageDestroy(baseImageHandle);
+        }
+        if (!sharedResource) {
+            sharingFcns->release(textureStaging);
+        }
+        err.set(L0ToClResultMapper(result));
+        return nullptr;
+    };
+
     ze_image_view_planar_ext_desc_t l0imagePlanarDesc{ZE_STRUCTURE_TYPE_IMAGE_VIEW_PLANAR_EXT_DESC};
     if (needsView) {
         l0imageDesc.format.layout = getPlanarImageLayout(textureDesc.Format);
 
         const auto ret = zeImageCreate(context->getL0ContextHandle(), context->getClDevice()->getL0Handle(), &l0imageDesc, &baseImageHandle);
         if (ret != ZE_RESULT_SUCCESS) {
-            err.set(L0ToClResultMapper(ret));
-            return nullptr;
+            return releaseOnFailure(ret);
         }
 
         l0imagePlanarDesc.planeIndex = getPlanarViewPlaneIndex(imagePlane);
@@ -241,11 +251,7 @@ Image *D3DTexture<D3D>::create2d(Context *context, D3DTexture2d *d3dTexture, cl_
     ze_image_handle_t imageHandle{};
     const auto ret = createSharedImage(context, l0imageDesc, imageFormat, baseImageHandle, imageHandle);
     if (ret != ZE_RESULT_SUCCESS) {
-        if (baseImageHandle != nullptr) {
-            zeImageDestroy(baseImageHandle);
-        }
-        err.set(L0ToClResultMapper(ret));
-        return nullptr;
+        return releaseOnFailure(ret);
     }
 
     auto image = createSharedImageObject(context, flags, imageHandle, baseImageHandle, imageFormat);
@@ -298,6 +304,9 @@ Image *D3DTexture<D3D>::create3d(Context *context, D3DTexture3d *d3dTexture, cl_
     ze_image_handle_t imageHandle{};
     const auto ret = createSharedImage(context, l0imageDesc, imageFormat, nullptr, imageHandle);
     if (ret != ZE_RESULT_SUCCESS) {
+        if (!sharedResource) {
+            sharingFcns->release(textureStaging);
+        }
         err.set(L0ToClResultMapper(ret));
         return nullptr;
     }

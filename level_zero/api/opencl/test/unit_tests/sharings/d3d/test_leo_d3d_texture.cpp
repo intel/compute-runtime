@@ -146,10 +146,15 @@ class MockD3D11TextureSharingFunctions : public D3DSharingFunctions<D3DTypesHelp
         return CL_SUCCESS;
     }
 
+    void release(IUnknown *resource) override {
+        releasedResources.push_back(resource);
+    }
+
     D3D11_TEXTURE2D_DESC texture2dDescToReturn = {};
     D3D11_TEXTURE3D_DESC texture3dDescToReturn = {};
     uint32_t createTexture2dCalled = 0u;
     uint32_t createTexture3dCalled = 0u;
+    std::vector<IUnknown *> releasedResources;
 };
 
 struct D3D11TextureCreateTest : public Test<OclFixture> {
@@ -192,6 +197,8 @@ TEST_F(D3D11TextureCreateTest, givenNonSharedTexture2dWithMipLevelsWhenCreatingI
     ASSERT_EQ(1u, capturingContext->capturedImageDescs.size());
     EXPECT_EQ(64u, capturingContext->capturedImageDescs[0].width);
     EXPECT_EQ(32u, capturingContext->capturedImageDescs[0].height);
+    ASSERT_EQ(1u, sharingFcns->releasedResources.size());
+    EXPECT_EQ(reinterpret_cast<IUnknown *>(0x200), sharingFcns->releasedResources[0]);
 }
 
 TEST_F(D3D11TextureCreateTest, givenSharedTexture2dWithMipLevelsWhenCreatingImageFromFirstMipSubresourceThenImageHasTextureDimensions) {
@@ -211,6 +218,7 @@ TEST_F(D3D11TextureCreateTest, givenSharedTexture2dWithMipLevelsWhenCreatingImag
     ASSERT_EQ(1u, capturingContext->capturedImageDescs.size());
     EXPECT_EQ(256u, capturingContext->capturedImageDescs[0].width);
     EXPECT_EQ(128u, capturingContext->capturedImageDescs[0].height);
+    EXPECT_TRUE(sharingFcns->releasedResources.empty());
 }
 
 TEST_F(D3D11TextureCreateTest, givenTexture3dWithMipLevelsWhenCreatingImageFromMipSubresourceThenImageHasMipLevelDimensions) {
@@ -229,6 +237,8 @@ TEST_F(D3D11TextureCreateTest, givenTexture3dWithMipLevelsWhenCreatingImageFromM
     EXPECT_EQ(32u, capturingContext->capturedImageDescs[0].width);
     EXPECT_EQ(16u, capturingContext->capturedImageDescs[0].height);
     EXPECT_EQ(8u, capturingContext->capturedImageDescs[0].depth);
+    ASSERT_EQ(1u, sharingFcns->releasedResources.size());
+    EXPECT_EQ(reinterpret_cast<IUnknown *>(0x300), sharingFcns->releasedResources[0]);
 }
 
 } // namespace ult
