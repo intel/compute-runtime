@@ -12,8 +12,8 @@ target_sources(${TARGET_NAME} PRIVATE
 )
 
 if(WIN32)
-  target_include_directories(${TARGET_NAME} PRIVATE
-                             ${NEO_SOURCE_DIR}/level_zero/api/opencl/source/sharings/gl/windows/include
-                             ${KHRONOS_GL_HEADERS_DIR}
-  )
+  target_include_directories(${TARGET_NAME} PRIVATE ${NEO_SOURCE_DIR}/level_zero/api/opencl/source/sharings/gl/windows/include)
+else()
+  target_include_directories(${TARGET_NAME} PRIVATE ${NEO_SOURCE_DIR}/level_zero/api/opencl/source/sharings/gl/linux/include)
 endif()
+target_include_directories(${TARGET_NAME} PRIVATE ${KHRONOS_GL_HEADERS_DIR})

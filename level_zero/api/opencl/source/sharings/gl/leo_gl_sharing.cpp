@@ -11,6 +11,7 @@
 #include "level_zero/api/opencl/source/sharings/leo_sharing_factory.h"
 
 #include <algorithm>
+#include <iterator>
 #include <string_view>
 #include <unordered_map>
 
@@ -85,15 +86,11 @@ cl_int GLSharingFunctions::getSupportedFormats(cl_mem_flags flags,
         *numImageFormats = static_cast<cl_uint>(formatsCount);
     }
 
-    if (formats != nullptr && formatsCount > 0) {
+    if (formats != nullptr) {
         const auto elementsToCopy = std::min(numEntries, formatsCount);
-        uint32_t outputFormatsIndex = 0;
-        for (const auto &formatMapping : GlSharing::glToCLFormats) {
-            formats[outputFormatsIndex++] = formatMapping.first;
-            if (outputFormatsIndex == elementsToCopy) {
-                break;
-            }
-        }
+        const auto formatsBegin = GlSharing::glToCLFormats.begin();
+        std::transform(formatsBegin, std::next(formatsBegin, elementsToCopy), formats,
+                       [](const auto &formatMapping) { return formatMapping.first; });
     }
 
     return CL_SUCCESS;
