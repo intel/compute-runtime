@@ -78,13 +78,14 @@ HWTEST_F(CommandListThrottleTests, givenImmediateCommandListWithHighThrottleExte
 }
 
 struct CommandListThrottleHostSynchronizeTests : public CommandListThrottleTests {
-    std::unique_ptr<L0::CommandList> createImmediateCmdList(NEO::QueueThrottle throttle) {
+    std::unique_ptr<L0::CommandList> createImmediateCmdList(NEO::QueueThrottle throttle, ze_command_queue_flags_t flags) {
         ze_queue_throttle_ext_desc_t throttleDesc;
         throttleDesc.throttle = throttle;
 
         ze_command_queue_desc_t desc = {};
         desc.stype = ZE_STRUCTURE_TYPE_COMMAND_QUEUE_DESC;
         desc.pNext = &throttleDesc;
+        desc.flags = flags;
 
         ze_result_t returnValue;
         std::unique_ptr<L0::CommandList> commandList(CommandList::createImmediate(device,
@@ -111,7 +112,7 @@ struct CommandListThrottleHostSynchronizeTests : public CommandListThrottleTests
 };
 
 HWTEST_F(CommandListThrottleHostSynchronizeTests, givenImmediateCommandListWithLowThrottleWhenHostSynchronizeWithInfiniteTimeoutThenKmdWaitWithLowThrottleIsUsed) {
-    auto commandList = createImmediateCmdList(NEO::QueueThrottle::LOW);
+    auto commandList = createImmediateCmdList(NEO::QueueThrottle::LOW, 0);
     ASSERT_NE(nullptr, commandList);
     auto csr = prepareCsrForWait<FamilyType>(commandList.get());
 
@@ -123,7 +124,7 @@ HWTEST_F(CommandListThrottleHostSynchronizeTests, givenImmediateCommandListWithL
 }
 
 HWTEST_F(CommandListThrottleHostSynchronizeTests, givenImmediateCommandListWithMediumThrottleWhenHostSynchronizeWithInfiniteTimeoutThenKmdWaitIsNotUsed) {
-    auto commandList = createImmediateCmdList(NEO::QueueThrottle::MEDIUM);
+    auto commandList = createImmediateCmdList(NEO::QueueThrottle::MEDIUM, 0);
     ASSERT_NE(nullptr, commandList);
     auto csr = prepareCsrForWait<FamilyType>(commandList.get());
 
@@ -131,6 +132,21 @@ HWTEST_F(CommandListThrottleHostSynchronizeTests, givenImmediateCommandListWithM
 
     EXPECT_EQ(0u, csr->waitForTaskCountWithKmdNotifyInputParams.size());
     EXPECT_TRUE(csr->latestWaitForCompletionWithTimeoutWaitParams.indefinitelyPoll);
+}
+
+HWTEST_F(CommandListThrottleHostSynchronizeTests, givenInOrderImmediateCommandListWithLowThrottleWhenHostSynchronizeWithInfiniteTimeoutThenKmdWaitWithLowThrottleIsUsedInsteadOfInOrderWait) {
+    auto commandList = createImmediateCmdList(NEO::QueueThrottle::LOW, ZE_COMMAND_QUEUE_FLAG_IN_ORDER);
+    ASSERT_NE(nullptr, commandList);
+    auto csr = prepareCsrForWait<FamilyType>(commandList.get());
+    auto whiteBoxCmdList = static_cast<WhiteBox<L0::CommandListCoreFamilyImmediate<FamilyType::gfxCoreFamily>> *>(commandList.get());
+    whiteBoxCmdList->latestFlushIsHostVisible = true;
+    commandList->getInOrderExecInfo()->addCounterValue(1);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->hostSynchronize(std::numeric_limits<uint64_t>::max()));
+
+    ASSERT_EQ(1u, csr->waitForTaskCountWithKmdNotifyInputParams.size());
+    EXPECT_EQ(1u, csr->waitForTaskCountWithKmdNotifyInputParams[0].taskCountToWait);
+    EXPECT_EQ(NEO::QueueThrottle::LOW, csr->waitForTaskCountWithKmdNotifyInputParams[0].throttle);
 }
 
 } // namespace ult
