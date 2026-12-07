@@ -28,6 +28,9 @@
 
 #include "CL/cl.h"
 
+#include <algorithm>
+#include <iterator>
+
 namespace NEO {
 namespace LEO {
 namespace ult {
@@ -1073,6 +1076,28 @@ TEST_F(ClProgramCompileLinkTests, givenCompiledObjectWithoutIrWhenQueryingProgra
     size_t binarySize = 1u;
     EXPECT_EQ(CL_SUCCESS, clGetProgramInfo(program, CL_PROGRAM_BINARY_SIZES, sizeof(binarySize), &binarySize, nullptr));
     EXPECT_EQ(0u, binarySize);
+
+    clReleaseProgram(program);
+    clReleaseContext(clContext);
+}
+
+TEST_F(ClProgramCompileLinkTests, givenProgramWithoutBinaryWhenQueryingProgramBinariesThenOutputBufferIsNotWritten) {
+    cl_device_id clDeviceId = nullptr;
+    cl_context clContext = createOclContext(platform, clDeviceId);
+
+    cl_int errcode = CL_SUCCESS;
+    const char *source = "kernel void foo() {}";
+    auto program = clCreateProgramWithSource(clContext, 1, &source, nullptr, &errcode);
+    ASSERT_EQ(CL_SUCCESS, errcode);
+
+    constexpr unsigned char untouchedByte = 0xcd;
+    unsigned char binary[16];
+    std::fill(std::begin(binary), std::end(binary), untouchedByte);
+    unsigned char *binaries[] = {binary};
+    size_t binariesSizeRet = 0u;
+    EXPECT_EQ(CL_SUCCESS, clGetProgramInfo(program, CL_PROGRAM_BINARIES, sizeof(binaries), binaries, &binariesSizeRet));
+    EXPECT_EQ(sizeof(binaries), binariesSizeRet);
+    EXPECT_TRUE(std::all_of(std::begin(binary), std::end(binary), [](unsigned char byte) { return untouchedByte == byte; }));
 
     clReleaseProgram(program);
     clReleaseContext(clContext);

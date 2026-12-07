@@ -162,6 +162,11 @@ cl_int Program::createFromIr(ArrayRef<const uint8_t> ir, cl_program_binary_type 
 }
 
 std::vector<uint8_t> Program::packIrBinary() const {
+    const bool hasIrBinaryType = CL_PROGRAM_BINARY_TYPE_COMPILED_OBJECT == this->programBinaryType ||
+                                 CL_PROGRAM_BINARY_TYPE_LIBRARY == this->programBinaryType;
+    if (false == hasIrBinaryType || this->irBinary.empty()) {
+        return {};
+    }
     NEO::Elf::ElfEncoder<NEO::Elf::EI_CLASS_64> elfEncoder;
     elfEncoder.getElfFileHeader().type = (CL_PROGRAM_BINARY_TYPE_LIBRARY == this->programBinaryType) ? NEO::Elf::ET_OPENCL_LIBRARY : NEO::Elf::ET_OPENCL_OBJECTS;
     if (this->isSpirv) {
@@ -556,31 +561,16 @@ Program::ModuleConstants Program::getCompiledModuleConstants() {
     return ModuleConstants(this->compiledSpecConstantsValues);
 }
 
-cl_int Program::getDeviceBinary(uint32_t rootDeviceIndex, size_t *outSize, unsigned char *outBinary) {
-    auto moduleHandle = this->getModuleHandle(rootDeviceIndex);
-    switch (this->programBinaryType) {
-    case CL_PROGRAM_BINARY_TYPE_EXECUTABLE:
+cl_int Program::getDeviceBinary(uint32_t rootDeviceIndex, std::span<const uint8_t> packedIrBinary, size_t *outSize, unsigned char *outBinary) {
+    if (CL_PROGRAM_BINARY_TYPE_EXECUTABLE == this->programBinaryType) {
         // outBinary is null for a size query; the native binary call accepts that.
-        return L0ToClResultMapper(zeModuleGetNativeBinary(moduleHandle, outSize, outBinary));
-    case CL_PROGRAM_BINARY_TYPE_COMPILED_OBJECT:
-    case CL_PROGRAM_BINARY_TYPE_LIBRARY:
-    case CL_PROGRAM_BINARY_TYPE_INTERMEDIATE: {
-        if (this->irBinary.empty()) {
-            *outSize = 0u;
-            return CL_SUCCESS;
-        }
-        const auto packedIrBinary = this->packIrBinary();
-        *outSize = packedIrBinary.size();
-        if (outBinary) {
-            memcpy_s(outBinary, packedIrBinary.size(), packedIrBinary.data(), packedIrBinary.size());
-        }
-        return CL_SUCCESS;
+        return L0ToClResultMapper(zeModuleGetNativeBinary(this->getModuleHandle(rootDeviceIndex), outSize, outBinary));
     }
-    case CL_PROGRAM_BINARY_TYPE_NONE:
-    default:
-        *outSize = 0u;
-        return CL_SUCCESS;
+    *outSize = packedIrBinary.size();
+    if (outBinary && false == packedIrBinary.empty()) {
+        memcpy_s(outBinary, packedIrBinary.size(), packedIrBinary.data(), packedIrBinary.size());
     }
+    return CL_SUCCESS;
 }
 
 cl_int Program::getInfo(cl_program_info paramName, size_t paramValueSize,
@@ -651,29 +641,32 @@ cl_int Program::getInfo(cl_program_info paramName, size_t paramValueSize,
             break;
         }
         auto outputBinaries = reinterpret_cast<unsigned char **>(paramValue);
+        const auto packedIrBinary = this->packIrBinary();
         size_t scratchSize = 0u;
         for (auto i = 0u; i < clDevicesSize; i++) {
             if (outputBinaries[i] == nullptr) {
                 continue;
             }
             auto rootDeviceIndex = clDevices[i]->getRootDeviceIndex();
-            if (cl_int binaryResult = this->getDeviceBinary(rootDeviceIndex, &scratchSize, outputBinaries[i]); CL_SUCCESS != binaryResult) {
+            if (cl_int binaryResult = this->getDeviceBinary(rootDeviceIndex, packedIrBinary, &scratchSize, outputBinaries[i]); CL_SUCCESS != binaryResult) {
                 return binaryResult;
             }
         }
         GetInfo::setParamValueReturnSize(paramValueSizeRet, requiredSize, GetInfoStatus::success);
         return CL_SUCCESS;
     }
-    case CL_PROGRAM_BINARY_SIZES:
+    case CL_PROGRAM_BINARY_SIZES: {
         binarySizes.resize(clDevicesSize, 0u);
+        const auto packedIrBinary = this->packIrBinary();
         for (auto i = 0u; i < clDevicesSize; i++) {
             auto rootDeviceIndex = clDevices[i]->getRootDeviceIndex();
-            this->getDeviceBinary(rootDeviceIndex, &binarySizes[i], nullptr);
+            this->getDeviceBinary(rootDeviceIndex, packedIrBinary, &binarySizes[i], nullptr);
         }
 
         pSrc = binarySizes.data();
         retSize = srcSize = binarySizes.size() * sizeof(size_t);
         break;
+    }
 
     case CL_PROGRAM_DEBUG_INFO_INTEL:
         retVal = CL_INVALID_VALUE;

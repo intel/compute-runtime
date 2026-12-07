@@ -141,7 +141,7 @@ class Program : public BaseObject<_cl_program> {
     cl_int requireModulesLinkedFullyForBuild();
     // Reads the per-device program binary (native gen binary for EXECUTABLE, IR otherwise).
     // outSize always receives the size; when outBinary is non-null the bytes are copied out.
-    cl_int getDeviceBinary(uint32_t rootDeviceIndex, size_t *outSize, unsigned char *outBinary);
+    cl_int getDeviceBinary(uint32_t rootDeviceIndex, std::span<const uint8_t> packedIrBinary, size_t *outSize, unsigned char *outBinary);
     void resetModules();
 
     specConstValuesMap specConstantsValues;
