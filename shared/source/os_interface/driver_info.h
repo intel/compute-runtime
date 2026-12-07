@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2018-2023 Intel Corporation
+ * Copyright (C) 2018-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -26,6 +26,11 @@ struct PhysicalDevicePciBusInfo {
 
     static constexpr uint32_t invalidValue = std::numeric_limits<uint32_t>::max();
     static constexpr PhysicalDevicePciBusInfo invalid() { return {}; }
+
+    constexpr bool isValid() const {
+        return this->pciDomain != invalidValue && this->pciBus != invalidValue &&
+               this->pciDevice != invalidValue && this->pciFunction != invalidValue;
+    }
 
     uint32_t pciDomain = invalidValue;
     uint32_t pciBus = invalidValue;

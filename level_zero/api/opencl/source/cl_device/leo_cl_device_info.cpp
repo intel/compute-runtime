@@ -266,12 +266,7 @@ cl_int ClDevice::getDeviceInfo(cl_device_info paramName,
         retSize = srcSize = deviceInfo.supportedThreadArbitrationPolicies.size() * sizeof(cl_uint);
         break;
     case CL_DEVICE_IP_VERSION_INTEL: {
-        uint32_t hwIpVersion = getHardwareInfo().ipVersionOverrideExposedToTheApplication.value;
-        if (0 == hwIpVersion) {
-            auto &compilerProductHelper = getDevice().getCompilerProductHelper();
-            hwIpVersion = compilerProductHelper.getHwIpVersion(getHardwareInfo());
-        }
-        param.uint = static_cast<cl_version>(hwIpVersion);
+        param.uint = static_cast<cl_version>(getDevice().getCompilerProductHelper().getExposedHwIpVersion(getHardwareInfo()));
         src = &param.uint;
         retSize = srcSize = sizeof(cl_version);
         break;

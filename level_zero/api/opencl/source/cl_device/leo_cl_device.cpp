@@ -128,8 +128,8 @@ void ClDevice::getQueueFamilyName(char *outputName, EngineGroupType type) {
 }
 
 bool ClDevice::isPciBusInfoValid() const {
-    return deviceInfo.pciBusInfo.pci_domain != PhysicalDevicePciBusInfo::invalidValue && deviceInfo.pciBusInfo.pci_bus != PhysicalDevicePciBusInfo::invalidValue &&
-           deviceInfo.pciBusInfo.pci_device != PhysicalDevicePciBusInfo::invalidValue && deviceInfo.pciBusInfo.pci_function != PhysicalDevicePciBusInfo::invalidValue;
+    const auto &pciBusInfo = this->deviceInfo.pciBusInfo;
+    return PhysicalDevicePciBusInfo(pciBusInfo.pci_domain, pciBusInfo.pci_bus, pciBusInfo.pci_device, pciBusInfo.pci_function).isValid();
 }
 
 } // namespace LEO

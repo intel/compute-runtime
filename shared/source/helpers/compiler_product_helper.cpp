@@ -23,6 +23,13 @@ uint32_t CompilerProductHelper::getHwIpVersion(const HardwareInfo &hwInfo) const
     return getProductConfigFromHwInfo(hwInfo);
 }
 
+uint32_t CompilerProductHelper::getExposedHwIpVersion(const HardwareInfo &hwInfo) const {
+    if (hwInfo.ipVersionOverrideExposedToTheApplication.value != 0) {
+        return hwInfo.ipVersionOverrideExposedToTheApplication.value;
+    }
+    return this->getHwIpVersion(hwInfo);
+}
+
 bool CompilerProductHelper::isAvailableSemaphore64(const HardwareInfo &hwInfo) const {
     if (debugManager.flags.Enable64BitSemaphore.get() != -1) {
         return debugManager.flags.Enable64BitSemaphore.get() == 1;

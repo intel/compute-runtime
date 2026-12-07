@@ -83,6 +83,7 @@ class CompilerProductHelper {
 
     virtual ~CompilerProductHelper() = default;
     uint32_t getHwIpVersion(const HardwareInfo &hwInfo) const;
+    uint32_t getExposedHwIpVersion(const HardwareInfo &hwInfo) const;
     bool isAvailableSemaphore64(const HardwareInfo &hwInfo) const;
 
   protected:

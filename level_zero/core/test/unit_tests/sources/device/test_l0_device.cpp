@@ -1614,6 +1614,17 @@ TEST_F(DeviceTest, givenDevicePropertiesStructureWhenDebugVariableOverrideDevice
     EXPECT_STREQ(deviceProperties.name, testDeviceName.c_str());
 }
 
+TEST_F(DeviceTest, givenDriverInfoDeviceNameAndOverrideDeviceNameWhenGettingDeviceNameThenOverrideTakesPrecedence) {
+    auto driverInfo = std::make_unique<DriverInfoMock>();
+    driverInfo->setDeviceName("driver info device name");
+    device->driverInfo.reset(driverInfo.release());
+    EXPECT_EQ("driver info device name", device->getDeviceName());
+
+    DebugManagerStateRestore restore;
+    debugManager.flags.OverrideDeviceName.set("override device name");
+    EXPECT_EQ("override device name", device->getDeviceName());
+}
+
 TEST_F(DeviceTest, WhenRequestingZeEuCountThenExpectedEUsAreReturned) {
     ze_device_properties_t deviceProperties = {ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES};
     ze_eu_count_ext_t zeEuCountDesc = {ZE_STRUCTURE_TYPE_EU_COUNT_EXT};

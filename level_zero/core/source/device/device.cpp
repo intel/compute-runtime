@@ -617,13 +617,7 @@ ze_result_t Device::getPciProperties(ze_pci_ext_properties_t *pPciProperties) {
         return ZE_RESULT_ERROR_UNINITIALIZED;
     }
     auto pciBusInfo = driverInfo->getPciBusInfo();
-    auto isPciValid = [&](auto pci) -> bool {
-        return (pci.pciDomain != NEO::PhysicalDevicePciBusInfo::invalidValue &&
-                pci.pciBus != NEO::PhysicalDevicePciBusInfo::invalidValue &&
-                pci.pciDevice != NEO::PhysicalDevicePciBusInfo::invalidValue &&
-                pci.pciFunction != NEO::PhysicalDevicePciBusInfo::invalidValue);
-    };
-    if (!isPciValid(pciBusInfo)) {
+    if (!pciBusInfo.isValid()) {
         return ZE_RESULT_ERROR_UNINITIALIZED;
     }
     pPciProperties->address = {pciBusInfo.pciDomain, pciBusInfo.pciBus,
@@ -993,6 +987,16 @@ ze_result_t Device::getVectorWidthPropertiesExt(uint32_t *pCount, ze_device_vect
     return ZE_RESULT_SUCCESS;
 }
 
+std::string Device::getDeviceName() const {
+    std::string name = this->neoDevice->getDeviceInfo().name;
+    if (NEO::debugManager.flags.OverrideDeviceName.get() != "unk") {
+        name.assign(NEO::debugManager.flags.OverrideDeviceName.get().c_str());
+    } else if (this->driverInfo) {
+        name.assign(this->driverInfo->getDeviceName(name).c_str());
+    }
+    return name;
+}
+
 ze_result_t Device::getProperties(ze_device_properties_t *pDeviceProperties) {
     const auto &deviceInfo = this->neoDevice->getDeviceInfo();
     const auto &hardwareInfo = this->neoDevice->getHardwareInfo();
@@ -1070,12 +1074,7 @@ ze_result_t Device::getProperties(ze_device_properties_t *pDeviceProperties) {
 
     memset(pDeviceProperties->name, 0, ZE_MAX_DEVICE_NAME);
 
-    std::string name = getNEODevice()->getDeviceInfo().name;
-    if (NEO::debugManager.flags.OverrideDeviceName.get() != "unk") {
-        name.assign(NEO::debugManager.flags.OverrideDeviceName.get().c_str());
-    } else if (driverInfo) {
-        name.assign(driverInfo->getDeviceName(name).c_str());
-    }
+    const std::string name = this->getDeviceName();
     memcpy_s(pDeviceProperties->name, ZE_MAX_DEVICE_NAME, name.c_str(), name.length() + 1);
 
     ze_base_properties_t *extendedProperties = reinterpret_cast<ze_base_properties_t *>(pDeviceProperties->pNext);
@@ -1101,12 +1100,7 @@ ze_result_t Device::getProperties(ze_device_properties_t *pDeviceProperties) {
                 zeEuCountDesc->numTotalEUs = numTotalEUs;
             } else if (extendedProperties->stype == ZE_STRUCTURE_TYPE_DEVICE_IP_VERSION_EXT) {
                 ze_device_ip_version_ext_t *zeDeviceIpVersion = reinterpret_cast<ze_device_ip_version_ext_t *>(extendedProperties);
-                NEO::Device *activeDevice = getActiveDevice();
-                auto &compilerProductHelper = activeDevice->getCompilerProductHelper();
-                zeDeviceIpVersion->ipVersion = hardwareInfo.ipVersionOverrideExposedToTheApplication.value;
-                if (0 == zeDeviceIpVersion->ipVersion) {
-                    zeDeviceIpVersion->ipVersion = compilerProductHelper.getHwIpVersion(hardwareInfo);
-                }
+                zeDeviceIpVersion->ipVersion = getActiveDevice()->getCompilerProductHelper().getExposedHwIpVersion(hardwareInfo);
             } else if (extendedProperties->stype == ZE_STRUCTURE_TYPE_EVENT_QUERY_KERNEL_TIMESTAMPS_EXT_PROPERTIES) {
                 ze_event_query_kernel_timestamps_ext_properties_t *kernelTimestampExtProperties = reinterpret_cast<ze_event_query_kernel_timestamps_ext_properties_t *>(extendedProperties);
                 kernelTimestampExtProperties->flags = ZE_EVENT_QUERY_KERNEL_TIMESTAMPS_EXT_FLAG_KERNEL | ZE_EVENT_QUERY_KERNEL_TIMESTAMPS_EXT_FLAG_SYNCHRONIZED;

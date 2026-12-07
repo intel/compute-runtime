@@ -25,6 +25,7 @@
 #include "level_zero/api/opencl/source/command_buffer/leo_command_buffer.h"
 #include "level_zero/api/opencl/source/context/leo_context.h"
 #include "level_zero/api/opencl/source/sharings/leo_sharing_factory.h"
+#include "level_zero/core/source/device/device.h"
 
 #include "driver_version.h"
 #include "spirv/unified1/spirv.hpp"
@@ -90,14 +91,7 @@ void ClDevice::initializeCaps() {
 
     driverVersion = NEO_OCL_DRIVER_VERSION;
 
-    if (debugManager.flags.OverrideDeviceName.get() != "unk") {
-        name.assign(debugManager.flags.OverrideDeviceName.get().c_str());
-    } else {
-        name = sharedDeviceInfo.name;
-        if (driverInfo) {
-            name.assign(driverInfo->getDeviceName(name).c_str());
-        }
-    }
+    name = getL0Object()->getDeviceName();
 
     if (driverInfo) {
         driverVersion.assign(driverInfo->getVersion(driverVersion).c_str());
@@ -167,7 +161,7 @@ void ClDevice::initializeCaps() {
     deviceInfo.pciBusInfo.pci_device = pciBusInfo.pciDevice;
     deviceInfo.pciBusInfo.pci_function = pciBusInfo.pciFunction;
 
-    if (isPciBusInfoValid()) {
+    if (pciBusInfo.isValid()) {
         deviceExtensions += "cl_khr_pci_bus_info ";
     }
 

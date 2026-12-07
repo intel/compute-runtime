@@ -22,6 +22,16 @@ using namespace NEO;
 
 using CompilerProductHelperFixture = Test<DeviceFixture>;
 
+TEST_F(CompilerProductHelperFixture, givenIpVersionOverrideExposedToTheApplicationWhenGettingExposedHwIpVersionThenOverrideIsReturnedOtherwiseHwIpVersion) {
+    auto &compilerProductHelper = pDevice->getCompilerProductHelper();
+    HardwareInfo hwInfo = pDevice->getHardwareInfo();
+    hwInfo.ipVersionOverrideExposedToTheApplication.value = 0;
+    EXPECT_EQ(compilerProductHelper.getHwIpVersion(hwInfo), compilerProductHelper.getExposedHwIpVersion(hwInfo));
+
+    hwInfo.ipVersionOverrideExposedToTheApplication.value = compilerProductHelper.getHwIpVersion(hwInfo) + 1;
+    EXPECT_EQ(hwInfo.ipVersionOverrideExposedToTheApplication.value, compilerProductHelper.getExposedHwIpVersion(hwInfo));
+}
+
 TEST(CompilerProductHelperTest, GivenIgcLibraryNameDebugKeyWhenQueryingForCustomIgcLibraryNameThenDebugKeyValueisReturned) {
     DebugManagerStateRestore restorer;
 

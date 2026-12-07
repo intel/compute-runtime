@@ -479,6 +479,16 @@ TEST_F(DeviceTest, GivenDeviceWhenGenerateUuidFromPciBusInfoThenValidValuesAreSe
     EXPECT_EQ(memcmp(&uuid, &expectedUuid, CommonConstants::uuidSize), 0);
 }
 
+TEST(PhysicalDevicePciBusInfoTest, givenPciBusInfoWhenAnyFieldIsInvalidThenIsValidReturnsFalse) {
+    constexpr uint32_t invalid = PhysicalDevicePciBusInfo::invalidValue;
+    EXPECT_TRUE(PhysicalDevicePciBusInfo(0, 1, 2, 3).isValid());
+    EXPECT_FALSE(PhysicalDevicePciBusInfo().isValid());
+    EXPECT_FALSE(PhysicalDevicePciBusInfo(invalid, 1, 2, 3).isValid());
+    EXPECT_FALSE(PhysicalDevicePciBusInfo(0, invalid, 2, 3).isValid());
+    EXPECT_FALSE(PhysicalDevicePciBusInfo(0, 1, invalid, 3).isValid());
+    EXPECT_FALSE(PhysicalDevicePciBusInfo(0, 1, 2, invalid).isValid());
+}
+
 TEST_F(DeviceTest, givenDeviceWhenUsingBufferPoolsTrackingThenCountIsUpdated) {
     pDevice->updateMaxPoolCount(0u, 3u);
     EXPECT_EQ(3u, pDevice->maxBufferPoolCount[0]);
