@@ -344,6 +344,32 @@ TEST_F(ClProgramCompileLinkTests, givenNullInputProgramWhenLinkProgramThenReturn
     clReleaseContext(clContext);
 }
 
+TEST_F(ClProgramCompileLinkTests, givenHeaderCountNotMatchingHeaderArraysWhenCompileProgramThenInvalidValueIsReturned) {
+    cl_device_id clDeviceId = nullptr;
+    cl_context clContext = createOclContext(platform, clDeviceId);
+
+    cl_int errcode = CL_SUCCESS;
+    const char *source = "kernel void foo() {}";
+    auto program = clCreateProgramWithSource(clContext, 1, &source, nullptr, &errcode);
+    ASSERT_EQ(CL_SUCCESS, errcode);
+    auto header = clCreateProgramWithSource(clContext, 1, &source, nullptr, &errcode);
+    ASSERT_EQ(CL_SUCCESS, errcode);
+    const char *headerName = "header.h";
+
+    EXPECT_EQ(CL_INVALID_VALUE, clCompileProgram(program, 1, &clDeviceId, nullptr, 1, nullptr, &headerName, nullptr, nullptr));
+    EXPECT_EQ(CL_INVALID_VALUE, clCompileProgram(program, 1, &clDeviceId, nullptr, 1, &header, nullptr, nullptr, nullptr));
+    EXPECT_EQ(CL_INVALID_VALUE, clCompileProgram(program, 1, &clDeviceId, nullptr, 0, &header, nullptr, nullptr, nullptr));
+    EXPECT_EQ(CL_INVALID_VALUE, clCompileProgram(program, 1, &clDeviceId, nullptr, 0, nullptr, &headerName, nullptr, nullptr));
+
+    cl_build_status buildStatus = CL_BUILD_SUCCESS;
+    EXPECT_EQ(CL_SUCCESS, clGetProgramBuildInfo(program, clDeviceId, CL_PROGRAM_BUILD_STATUS, sizeof(buildStatus), &buildStatus, nullptr));
+    EXPECT_EQ(CL_BUILD_NONE, buildStatus);
+
+    clReleaseProgram(header);
+    clReleaseProgram(program);
+    clReleaseContext(clContext);
+}
+
 TEST(ProgramIsValidCallbackTests, givenNullFuncAndNullUserDataWhenIsValidCallbackThenReturnsTrue) {
     EXPECT_TRUE(Program::isValidCallback(nullptr, nullptr));
 }

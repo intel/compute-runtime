@@ -191,6 +191,11 @@ cl_int CL_API_CALL clCompileProgram(cl_program program,
         return tracingScope.exit(CL_INVALID_VALUE);
     }
 
+    const bool hasInputHeaders = 0u != numInputHeaders;
+    if (hasInputHeaders != (nullptr != inputHeaders) || hasInputHeaders != (nullptr != headerIncludeNames)) [[unlikely]] {
+        return tracingScope.exit(CL_INVALID_VALUE);
+    }
+
     return tracingScope.exit(pProgram->compile(options, numInputHeaders, inputHeaders, headerIncludeNames, funcNotify, userData));
 }
 
