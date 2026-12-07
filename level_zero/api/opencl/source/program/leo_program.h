@@ -74,7 +74,6 @@ class Program : public BaseObject<_cl_program> {
                                         const cl_program *inputHeaders, const char **headerIncludeNames);
     cl_int buildFromIL(const char *options);
     cl_int link(const char *options, cl_uint numInputPrograms, const cl_program *inputPrograms);
-    cl_int captureIrForLibraryOutput();
     cl_int setProgramSpecializationConstant(cl_uint specId, size_t specSize, const void *specValue);
     void setProgramBinaryType(cl_program_binary_type programBinaryType) { this->programBinaryType = programBinaryType; }
     void setBuildStatus(cl_build_status buildStatus) { this->buildStatus = buildStatus; }
@@ -87,12 +86,11 @@ class Program : public BaseObject<_cl_program> {
     }
     bool hasAttachedKernels() const { return 0u != this->attachedKernelsCount; }
 
-    CreatedFrom getCreatedFrom() const;
-    Context *getContext();
-    std::string_view getSource() const;
-    const char *getIrBinary() const;
-    size_t getIrBinarySize() const;
-    bool getIsSpirv() const;
+    CreatedFrom getCreatedFrom() const { return this->createdFrom; }
+    Context *getContext() const { return this->context; }
+    std::string_view getSource() const { return this->source; }
+    std::span<const uint8_t> getIrBinary() const { return this->irBinary; }
+    bool getIsSpirv() const { return this->isSpirv; }
     bool getAllowNonUniform() const { return this->allowNonUniform; }
     ze_module_handle_t getModuleHandle() const;
     ze_module_handle_t getModuleHandle(uint32_t rootDeviceIndex) const;
@@ -130,8 +128,11 @@ class Program : public BaseObject<_cl_program> {
     std::string computeOclCContractInternalOptions(const std::string &buildOptions) const;
     static cl_int mapModuleBuildResult(ze_result_t ret, cl_int buildFailureCode);
     cl_int populateIrBinaryFromModule();
+    cl_int captureIrAs(cl_program_binary_type binaryType);
     bool areModulesLinkedFully() const;
     cl_int createFromIr(ArrayRef<const uint8_t> ir, cl_program_binary_type binaryType, CreatedFrom irCreatedFrom);
+    cl_int finishBuild(cl_int retVal, const char *options,
+                       void(CL_CALLBACK *funcNotify)(cl_program program, void *userData), void *userData);
     std::vector<uint8_t> packIrBinary() const;
     cl_int linkModulesFully();
     cl_int requireModulesLinkedFullyForBuild();
@@ -149,8 +150,7 @@ class Program : public BaseObject<_cl_program> {
     Context *context = nullptr;
     std::map<uint32_t, ze_module_handle_t> moduleHandles{};
     std::map<uint32_t, ze_module_build_log_handle_t> buildLogHandles{};
-    std::unique_ptr<char[]> irBinary;
-    size_t irBinarySize = 0U;
+    std::vector<uint8_t> irBinary;
     cl_program_binary_type programBinaryType = CL_PROGRAM_BINARY_TYPE_NONE;
     CreatedFrom createdFrom = CreatedFrom::unknown;
     cl_build_status buildStatus = CL_BUILD_NONE;

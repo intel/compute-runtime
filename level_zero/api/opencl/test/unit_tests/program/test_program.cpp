@@ -239,7 +239,7 @@ TEST_F(ClProgramCompileLinkTests, givenSpirvIlProgramWhenCompileProgramThenNoMod
     EXPECT_EQ(CL_SUCCESS, result);
     // Compiling an IL program is a no-op: no gen binary is built ...
     EXPECT_EQ(nullptr, leoProgram->getModuleHandle());
-    EXPECT_NE(nullptr, leoProgram->getIrBinary());
+    EXPECT_FALSE(leoProgram->getIrBinary().empty());
 
     cl_program_binary_type binaryType = CL_PROGRAM_BINARY_TYPE_NONE;
     EXPECT_EQ(CL_SUCCESS, clGetProgramBuildInfo(program, clDeviceId, CL_PROGRAM_BINARY_TYPE, sizeof(binaryType), &binaryType, nullptr));
@@ -290,8 +290,8 @@ TEST_F(ClProgramCompileLinkTests, givenCompilerReturningLlvmBcWhenCompileSourceP
     cl_int result = clCompileProgram(program, 1, &clDeviceId, nullptr, 0, nullptr, nullptr, nullptr, nullptr);
     EXPECT_EQ(CL_SUCCESS, result);
     EXPECT_FALSE(leoProgram->getIsSpirv());
-    ASSERT_EQ(sizeof(llvmBcBlob), leoProgram->getIrBinarySize());
-    EXPECT_EQ(0, memcmp(llvmBcBlob, leoProgram->getIrBinary(), sizeof(llvmBcBlob)));
+    ASSERT_EQ(sizeof(llvmBcBlob), leoProgram->getIrBinary().size());
+    EXPECT_EQ(0, memcmp(llvmBcBlob, leoProgram->getIrBinary().data(), sizeof(llvmBcBlob)));
 
     cl_program_binary_type binaryType = CL_PROGRAM_BINARY_TYPE_NONE;
     EXPECT_EQ(CL_SUCCESS, clGetProgramBuildInfo(program, clDeviceId, CL_PROGRAM_BINARY_TYPE, sizeof(binaryType), &binaryType, nullptr));
@@ -546,8 +546,8 @@ TEST(ProgramIrCaptureTests, givenModuleWithSpirvIrWhenPopulateIrBinaryFromModule
 
     EXPECT_EQ(CL_SUCCESS, program.populateIrBinaryFromModule());
     EXPECT_TRUE(program.getIsSpirv());
-    ASSERT_EQ(sizeof(spirvBlob), program.getIrBinarySize());
-    EXPECT_EQ(0, memcmp(spirvBlob, program.getIrBinary(), sizeof(spirvBlob)));
+    ASSERT_EQ(sizeof(spirvBlob), program.getIrBinary().size());
+    EXPECT_EQ(0, memcmp(spirvBlob, program.getIrBinary().data(), sizeof(spirvBlob)));
 }
 
 TEST(ProgramIrCaptureTests, givenModuleWithLlvmBcIrWhenPopulateIrBinaryFromModuleThenIsSpirvIsFalse) {
@@ -558,8 +558,8 @@ TEST(ProgramIrCaptureTests, givenModuleWithLlvmBcIrWhenPopulateIrBinaryFromModul
 
     EXPECT_EQ(CL_SUCCESS, program.populateIrBinaryFromModule());
     EXPECT_FALSE(program.getIsSpirv());
-    ASSERT_EQ(sizeof(llvmBcBlob), program.getIrBinarySize());
-    EXPECT_EQ(0, memcmp(llvmBcBlob, program.getIrBinary(), sizeof(llvmBcBlob)));
+    ASSERT_EQ(sizeof(llvmBcBlob), program.getIrBinary().size());
+    EXPECT_EQ(0, memcmp(llvmBcBlob, program.getIrBinary().data(), sizeof(llvmBcBlob)));
 }
 
 TEST(ProgramBuildResultTests, givenModuleBuildFailureWhenMapModuleBuildResultThenReturnsApiSpecificCode) {
@@ -825,8 +825,8 @@ TEST_F(ClProgramCompileLinkTests, givenCompilerReturningLlvmBcWhenProgramIsCreat
     EXPECT_EQ(static_cast<cl_program_binary_type>(CL_PROGRAM_BINARY_TYPE_COMPILED_OBJECT), getProgramBinaryType(programFromBinary, clDeviceId));
     auto leoProgram = castToObject<Program>(programFromBinary);
     EXPECT_FALSE(leoProgram->getIsSpirv());
-    ASSERT_EQ(sizeof(llvmBcBlob), leoProgram->getIrBinarySize());
-    EXPECT_EQ(0, memcmp(llvmBcBlob, leoProgram->getIrBinary(), sizeof(llvmBcBlob)));
+    ASSERT_EQ(sizeof(llvmBcBlob), leoProgram->getIrBinary().size());
+    EXPECT_EQ(0, memcmp(llvmBcBlob, leoProgram->getIrBinary().data(), sizeof(llvmBcBlob)));
 
     clReleaseProgram(programFromBinary);
     clReleaseProgram(compiledProgram);
@@ -1280,8 +1280,7 @@ TEST_F(ClProgramNativeBinaryLinkTests, givenNativeBinaryWithIrSectionWhenCreateP
     ASSERT_NE(nullptr, program);
 
     auto leoProgram = castToObject<Program>(program);
-    EXPECT_NE(nullptr, leoProgram->getIrBinary());
-    EXPECT_NE(0u, leoProgram->getIrBinarySize());
+    EXPECT_FALSE(leoProgram->getIrBinary().empty());
 
     clReleaseProgram(program);
 }
@@ -1297,8 +1296,7 @@ TEST_F(ClProgramNativeBinaryLinkTests, givenNativeBinaryWithoutIrSectionWhenCrea
     ASSERT_NE(nullptr, program);
 
     auto leoProgram = castToObject<Program>(program);
-    EXPECT_EQ(nullptr, leoProgram->getIrBinary());
-    EXPECT_EQ(0u, leoProgram->getIrBinarySize());
+    EXPECT_TRUE(leoProgram->getIrBinary().empty());
 
     clReleaseProgram(program);
 }

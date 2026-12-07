@@ -27,11 +27,40 @@
 
 #include <algorithm>
 #include <cstring>
-#include <memory>
+#include <ranges>
 #include <string_view>
 
 namespace NEO {
 namespace LEO {
+
+namespace {
+
+template <typename HandleT>
+HandleT findHandle(const std::map<uint32_t, HandleT> &handles, uint32_t rootDeviceIndex) {
+    const auto it = handles.find(rootDeviceIndex);
+    return it == handles.end() ? nullptr : it->second;
+}
+
+const char *optionsOrEmpty(const char *options) {
+    return options ? options : "";
+}
+
+cl_int finishGetInfo(cl_int retVal, void *paramValue, size_t paramValueSize, const void *pSrc, size_t srcSize, size_t retSize, size_t *paramValueSizeRet) {
+    auto getInfoStatus = GetInfoStatus::invalidValue;
+    if (CL_SUCCESS == retVal) {
+        getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, pSrc, srcSize);
+        retVal = changeGetInfoStatusToCLResultType(getInfoStatus);
+    }
+    GetInfo::setParamValueReturnSize(paramValueSizeRet, retSize, getInfoStatus);
+    return retVal;
+}
+
+size_t getGlobalVariablesTotalSize(L0::ModuleImp &moduleImp) {
+    const auto &globalVariables = moduleImp.getTranslationUnit()->programInfo.globalVariables;
+    return globalVariables.size + globalVariables.zeroInitSize;
+}
+
+} // namespace
 
 Program::Program(Context *context, cl_uint count, const char **strings, const size_t *lengths) : Program(context) {
     for (cl_uint i = 0; i < count; ++i) {
@@ -72,37 +101,12 @@ void Program::resetModules() {
     this->buildLogHandles.clear();
 }
 
-Program::CreatedFrom Program::getCreatedFrom() const {
-    return this->createdFrom;
-}
-
-Context *Program::getContext() {
-    return this->context;
-}
-
-std::string_view Program::getSource() const {
-    return this->source;
-}
-
-const char *Program::getIrBinary() const {
-    return this->irBinary.get();
-}
-
-size_t Program::getIrBinarySize() const {
-    return this->irBinarySize;
-}
-
-bool Program::getIsSpirv() const {
-    return this->isSpirv;
-}
-
 ze_module_handle_t Program::getModuleHandle() const {
     return this->moduleHandles.empty() ? nullptr : this->moduleHandles.begin()->second;
 }
 
 ze_module_handle_t Program::getModuleHandle(uint32_t rootDeviceIndex) const {
-    auto it = this->moduleHandles.find(rootDeviceIndex);
-    return it == this->moduleHandles.end() ? nullptr : it->second;
+    return findHandle(this->moduleHandles, rootDeviceIndex);
 }
 
 std::vector<const char *> Program::getUserKernelNames() const {
@@ -138,23 +142,17 @@ cl_int Program::populateIrBinaryFromModule() {
     if (ZE_RESULT_SUCCESS != l0Module->getIrBinary(&irSize, nullptr) || 0u == irSize) {
         return CL_INVALID_OPERATION;
     }
-    this->irBinary = std::make_unique_for_overwrite<char[]>(irSize);
-    if (ZE_RESULT_SUCCESS != l0Module->getIrBinary(&irSize, reinterpret_cast<uint8_t *>(this->irBinary.get()))) {
-        this->irBinary.reset();
+    this->irBinary.resize(irSize);
+    if (ZE_RESULT_SUCCESS != l0Module->getIrBinary(&irSize, this->irBinary.data())) {
+        this->irBinary.clear();
         return CL_INVALID_OPERATION;
     }
-    this->irBinarySize = irSize;
-    this->isSpirv = NEO::isSpirVBitcode(ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(this->irBinary.get()), irSize));
+    this->isSpirv = NEO::isSpirVBitcode(this->irBinary);
     return CL_SUCCESS;
 }
 
-cl_int Program::captureIrForLibraryOutput() {
-    return populateIrBinaryFromModule();
-}
-
 cl_int Program::createFromIr(ArrayRef<const uint8_t> ir, cl_program_binary_type binaryType, CreatedFrom irCreatedFrom) {
-    this->irBinary = makeCopy(ir.begin(), ir.size());
-    this->irBinarySize = ir.size();
+    this->irBinary.assign(ir.begin(), ir.end());
     this->setProgramBinaryType(binaryType);
     this->createdFrom = irCreatedFrom;
     this->isSpirv = NEO::isSpirVBitcode(ir);
@@ -164,11 +162,10 @@ cl_int Program::createFromIr(ArrayRef<const uint8_t> ir, cl_program_binary_type 
 std::vector<uint8_t> Program::packIrBinary() const {
     NEO::Elf::ElfEncoder<NEO::Elf::EI_CLASS_64> elfEncoder;
     elfEncoder.getElfFileHeader().type = (CL_PROGRAM_BINARY_TYPE_LIBRARY == this->programBinaryType) ? NEO::Elf::ET_OPENCL_LIBRARY : NEO::Elf::ET_OPENCL_OBJECTS;
-    const ArrayRef<const uint8_t> ir(reinterpret_cast<const uint8_t *>(this->irBinary.get()), this->irBinarySize);
     if (this->isSpirv) {
-        elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, NEO::Elf::SectionNamesOpenCl::spirvObject, ir);
+        elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, NEO::Elf::SectionNamesOpenCl::spirvObject, this->irBinary);
     } else {
-        elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_LLVM_BINARY, NEO::Elf::SectionNamesOpenCl::llvmObject, ir);
+        elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_LLVM_BINARY, NEO::Elf::SectionNamesOpenCl::llvmObject, this->irBinary);
     }
     if (false == this->options.empty()) {
         elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_OPTIONS, NEO::Elf::SectionNamesOpenCl::buildOptions, ArrayRef<const uint8_t>::fromAny(this->options.data(), this->options.size()));
@@ -182,13 +179,12 @@ cl_int Program::createFromBinaryOrIl(cl_device_id device, size_t length, const u
         return CL_INVALID_DEVICE;
     }
 
-    ArrayRef<const uint8_t> archive(reinterpret_cast<const uint8_t *>(binary), length);
+    const ArrayRef<const uint8_t> archive(binary, length);
     const bool isSpirV = NEO::isSpirVBitcode(archive);
-    const bool isLlvmBc = NEO::isLlvmBitcode(archive);
-    const bool isDeviceBinary = isAnyDeviceBinaryFormat(archive);
-    if (isSpirV || isLlvmBc) {
+    if (isSpirV || NEO::isLlvmBitcode(archive)) {
         return this->createFromIr(archive, isSpirV ? CL_PROGRAM_BINARY_TYPE_COMPILED_OBJECT : CL_PROGRAM_BINARY_TYPE_LIBRARY, CreatedFrom::il);
-    } else if (!isDeviceBinary) {
+    }
+    if (false == isAnyDeviceBinaryFormat(archive)) {
         return CL_INVALID_BINARY;
     }
 
@@ -300,13 +296,13 @@ cl_int Program::compileFromSourceWithHeaders(const char *options, cl_uint numInp
     // IR is copied out, but the L0 module(s) are kept in moduleHandles (released on the next
     // rebuild via resetModules, or at ~Program). Set the binary type only after IR capture
     // succeeds so a failed capture leaves the program in a consistent NONE state.
-    ret = populateIrBinaryFromModule();
-    if (CL_SUCCESS != ret) {
-        this->programBinaryType = CL_PROGRAM_BINARY_TYPE_NONE;
-        return ret;
-    }
-    this->programBinaryType = isLibrary ? CL_PROGRAM_BINARY_TYPE_LIBRARY : CL_PROGRAM_BINARY_TYPE_COMPILED_OBJECT;
-    return CL_SUCCESS;
+    return this->captureIrAs(isLibrary ? CL_PROGRAM_BINARY_TYPE_LIBRARY : CL_PROGRAM_BINARY_TYPE_COMPILED_OBJECT);
+}
+
+cl_int Program::captureIrAs(cl_program_binary_type binaryType) {
+    const cl_int ret = this->populateIrBinaryFromModule();
+    this->programBinaryType = (CL_SUCCESS == ret) ? binaryType : CL_PROGRAM_BINARY_TYPE_NONE;
+    return ret;
 }
 
 /**
@@ -319,21 +315,15 @@ cl_int Program::buildFromSource(const char *options) {
     }
     ze_module_desc_t moduleDescription = {ZE_STRUCTURE_TYPE_MODULE_DESC, nullptr, ZE_MODULE_FORMAT_OCLC, this->source.length(), reinterpret_cast<const uint8_t *>(this->source.data()), options, nullptr};
 
-    cl_int ret = buildModulesForContextDevices(moduleDescription, CL_BUILD_PROGRAM_FAILURE);
-    if (CL_SUCCESS == ret) {
-        this->programBinaryType = CL_PROGRAM_BINARY_TYPE_EXECUTABLE;
-    }
-    return ret;
+    return buildModulesForContextDevices(moduleDescription, CL_BUILD_PROGRAM_FAILURE);
 }
 
 Program::ModuleConstants::ModuleConstants(const specConstValuesMap &specConstantsValues) {
     DEBUG_BREAK_IF(specConstantsValues.size() > std::numeric_limits<uint32_t>::max());
-    this->ids.reserve(specConstantsValues.size());
-    this->values.reserve(specConstantsValues.size());
-    for (const auto &[id, value] : specConstantsValues) {
-        this->ids.push_back(id);
-        this->values.push_back(value);
-    }
+    const auto specIds = specConstantsValues | std::views::keys;
+    const auto specValues = specConstantsValues | std::views::values;
+    this->ids.assign(specIds.begin(), specIds.end());
+    this->values.assign(specValues.begin(), specValues.end());
     this->valuesPtrs.reserve(this->values.size());
     for (const auto &value : this->values) {
         this->valuesPtrs.push_back(&value);
@@ -353,22 +343,18 @@ std::string Program::computeOclCContractInternalOptions(const std::string &build
  * @brief Use l0 api to link spirv to gen binary.
  */
 cl_int Program::buildFromIL(const char *options) {
-    const std::string oclCContractInternalOptions = computeOclCContractInternalOptions(options ? options : "");
+    const std::string oclCContractInternalOptions = computeOclCContractInternalOptions(optionsOrEmpty(options));
     L0::ze_module_ocl_extensions_exp_desc_t oclExtensionsDesc;
     oclExtensionsDesc.pInternalBuildOptions = oclCContractInternalOptions.c_str();
 
-    ze_module_desc_t moduleDescription = {ZE_STRUCTURE_TYPE_MODULE_DESC, &oclExtensionsDesc, ZE_MODULE_FORMAT_IL_SPIRV, this->irBinarySize, reinterpret_cast<uint8_t *>(this->irBinary.get()), options, nullptr};
+    ze_module_desc_t moduleDescription = {ZE_STRUCTURE_TYPE_MODULE_DESC, &oclExtensionsDesc, ZE_MODULE_FORMAT_IL_SPIRV, this->irBinary.size(), this->irBinary.data(), options, nullptr};
 
     std::unique_lock lock(this->specializationConstantsMutex);
     const ModuleConstants moduleConstants(this->specConstantsValues);
     lock.unlock();
     moduleDescription.pConstants = &moduleConstants.desc;
 
-    cl_int ret = buildModulesForContextDevices(moduleDescription, CL_BUILD_PROGRAM_FAILURE);
-    if (CL_SUCCESS == ret) {
-        this->programBinaryType = CL_PROGRAM_BINARY_TYPE_EXECUTABLE;
-    }
-    return ret;
+    return buildModulesForContextDevices(moduleDescription, CL_BUILD_PROGRAM_FAILURE);
 }
 
 cl_int Program::build(const char *options,
@@ -393,14 +379,10 @@ cl_int Program::build(const char *options,
         retVal = this->buildFromIL(buildOptions);
     }
     if (CL_SUCCESS == retVal) {
+        this->programBinaryType = CL_PROGRAM_BINARY_TYPE_EXECUTABLE;
         retVal = this->requireModulesLinkedFullyForBuild();
     }
-    if (CL_SUCCESS == retVal) {
-        this->allowNonUniform = NEO::isNonUniformWorkGroupAllowed(buildOptions ? buildOptions : "");
-        this->setBuildStatus(CL_BUILD_SUCCESS);
-    }
-    this->invokeCallback(funcNotify, userData);
-    return retVal;
+    return this->finishBuild(retVal, buildOptions, funcNotify, userData);
 }
 
 cl_int Program::compile(const char *options, cl_uint numInputHeaders,
@@ -426,8 +408,13 @@ cl_int Program::compile(const char *options, cl_uint numInputHeaders,
         this->compiledSpecConstantsValues = this->specConstantsValues;
         retVal = CL_SUCCESS;
     }
+    return this->finishBuild(retVal, options, funcNotify, userData);
+}
+
+cl_int Program::finishBuild(cl_int retVal, const char *options,
+                            void(CL_CALLBACK *funcNotify)(cl_program program, void *userData), void *userData) {
     if (CL_SUCCESS == retVal) {
-        this->allowNonUniform = NEO::isNonUniformWorkGroupAllowed(options ? options : "");
+        this->allowNonUniform = NEO::isNonUniformWorkGroupAllowed(optionsOrEmpty(options));
         this->setBuildStatus(CL_BUILD_SUCCESS);
     }
     this->invokeCallback(funcNotify, userData);
@@ -459,18 +446,17 @@ cl_int Program::link(const char *options, cl_uint numInputPrograms, const cl_pro
             return CL_INVALID_PROGRAM;
         }
         allInputsAllowNonUniform = allInputsAllowNonUniform && inProgram->getAllowNonUniform();
-        auto irBinary = reinterpret_cast<const uint8_t *>(inProgram->getIrBinary());
-        auto irBinarySize = inProgram->getIrBinarySize();
-        if (nullptr == irBinary || 0u == irBinarySize) [[unlikely]] {
+        const auto irBinary = inProgram->getIrBinary();
+        if (irBinary.empty()) [[unlikely]] {
             return CL_INVALID_OPERATION;
         }
         if (inProgram->getIsSpirv()) {
-            spirvBinaries.push_back(irBinary);
-            spirvBinariesSizes.push_back(irBinarySize);
+            spirvBinaries.push_back(irBinary.data());
+            spirvBinariesSizes.push_back(irBinary.size());
             spirvModuleConstants.push_back(inProgram->getCompiledModuleConstants());
         } else {
-            llvmbcBinaries.push_back(irBinary);
-            llvmbcBinariesSizes.push_back(irBinarySize);
+            llvmbcBinaries.push_back(irBinary.data());
+            llvmbcBinariesSizes.push_back(irBinary.size());
         }
     }
 
@@ -482,6 +468,7 @@ cl_int Program::link(const char *options, cl_uint numInputPrograms, const cl_pro
     moduleProgDesc.pInputModules = spirvBinaries.data();
     moduleProgDesc.count = static_cast<uint32_t>(spirvBinaries.size());
     std::vector<const ze_module_constants_t *> spirvModuleConstantsDescs;
+    spirvModuleConstantsDescs.reserve(spirvModuleConstants.size());
     for (const auto &moduleConstants : spirvModuleConstants) {
         spirvModuleConstantsDescs.push_back(&moduleConstants.desc);
     }
@@ -495,7 +482,7 @@ cl_int Program::link(const char *options, cl_uint numInputPrograms, const cl_pro
         moduleProgDesc.pNext = &llvmBcDesc;
     }
 
-    const std::string oclCContractInternalOptions = computeOclCContractInternalOptions(options ? options : "");
+    const std::string oclCContractInternalOptions = computeOclCContractInternalOptions(optionsOrEmpty(options));
     L0::ze_module_ocl_extensions_exp_desc_t oclExtensionsDesc;
     oclExtensionsDesc.pInternalBuildOptions = oclCContractInternalOptions.c_str();
     oclExtensionsDesc.pNext = moduleDesc.pNext;
@@ -503,25 +490,18 @@ cl_int Program::link(const char *options, cl_uint numInputPrograms, const cl_pro
 
     // buildModulesForContextDevices runs the per-device zeModuleCreate loop and captures build logs;
     // this function owns the binary type (LIBRARY for -create_library, otherwise EXECUTABLE, below).
-    cl_int ret = buildModulesForContextDevices(moduleDesc, CL_LINK_PROGRAM_FAILURE);
+    const cl_int ret = buildModulesForContextDevices(moduleDesc, CL_LINK_PROGRAM_FAILURE);
     if (CL_SUCCESS != ret) {
         return ret;
     }
     this->allowNonUniform = allInputsAllowNonUniform;
 
-    if (options && NEO::CompilerOptions::contains(options, NEO::CompilerOptions::createLibrary)) {
-        // A library output (LLVM BC) can itself be a link input later; copy its IR into the
-        // Program so it is read uniformly via getIrBinary(), like every other linkable program.
-        ret = captureIrForLibraryOutput();
-        if (CL_SUCCESS != ret) [[unlikely]] {
-            this->programBinaryType = CL_PROGRAM_BINARY_TYPE_NONE;
-            return ret;
-        }
-        this->programBinaryType = CL_PROGRAM_BINARY_TYPE_LIBRARY;
-    } else {
+    if (nullptr == options || false == NEO::CompilerOptions::contains(options, NEO::CompilerOptions::createLibrary)) {
         return this->linkModulesFully();
     }
-    return CL_SUCCESS;
+    // A library output (LLVM BC) can itself be a link input later; copy its IR into the
+    // Program so it is read uniformly via getIrBinary(), like every other linkable program.
+    return this->captureIrAs(CL_PROGRAM_BINARY_TYPE_LIBRARY);
 }
 
 // zeModuleCreate accepts modules with unresolved imports
@@ -579,7 +559,7 @@ cl_int Program::getDeviceBinary(uint32_t rootDeviceIndex, size_t *outSize, unsig
     case CL_PROGRAM_BINARY_TYPE_COMPILED_OBJECT:
     case CL_PROGRAM_BINARY_TYPE_LIBRARY:
     case CL_PROGRAM_BINARY_TYPE_INTERMEDIATE: {
-        if (0u == this->irBinarySize) {
+        if (this->irBinary.empty()) {
             *outSize = 0u;
             return CL_SUCCESS;
         }
@@ -603,17 +583,14 @@ cl_int Program::getInfo(cl_program_info paramName, size_t paramValueSize,
     const void *pSrc = nullptr;
     size_t srcSize = GetInfo::invalidSourceSize;
     StackVec<size_t, 1> binarySizes;
-    auto clDevicesSize = static_cast<uint32_t>(context->getClDevices().size());
+    const auto &clDevices = context->getClDevices();
+    const auto clDevicesSize = static_cast<cl_uint>(clDevices.size());
     auto requiredSize = clDevicesSize * sizeof(unsigned char *);
     size_t retSize = 0;
     cl_uint refCount = 0;
     cl_context clContext = context;
     cl_uint clFalse = CL_FALSE;
-    std::vector<cl_device_id> devicesToExpose{};
-    for (const auto clDevice : context->getClDevices()) {
-        devicesToExpose.push_back(clDevice);
-    }
-    uint32_t numDevices = static_cast<uint32_t>(devicesToExpose.size());
+    std::vector<cl_device_id> devicesToExpose;
     size_t numKernels = 0u;
     std::string kernelNames;
 
@@ -624,11 +601,12 @@ cl_int Program::getInfo(cl_program_info paramName, size_t paramValueSize,
         break;
 
     case CL_PROGRAM_NUM_DEVICES:
-        pSrc = &numDevices;
-        retSize = srcSize = sizeof(cl_uint);
+        pSrc = &clDevicesSize;
+        retSize = srcSize = sizeof(clDevicesSize);
         break;
 
     case CL_PROGRAM_DEVICES:
+        devicesToExpose.assign(clDevices.begin(), clDevices.end());
         pSrc = devicesToExpose.data();
         retSize = srcSize = devicesToExpose.size() * sizeof(cl_device_id);
         break;
@@ -650,8 +628,8 @@ cl_int Program::getInfo(cl_program_info paramName, size_t paramValueSize,
             }
             return CL_SUCCESS;
         }
-        pSrc = irBinary.get();
-        retSize = srcSize = irBinarySize;
+        pSrc = irBinary.data();
+        retSize = srcSize = irBinary.size();
         break;
     case CL_PROGRAM_DEBUG_INFO_SIZES_INTEL:
         break;
@@ -672,19 +650,18 @@ cl_int Program::getInfo(cl_program_info paramName, size_t paramValueSize,
             if (outputBinaries[i] == nullptr) {
                 continue;
             }
-            auto rootDeviceIndex = context->getClDevices()[i]->getRootDeviceIndex();
+            auto rootDeviceIndex = clDevices[i]->getRootDeviceIndex();
             if (cl_int binaryResult = this->getDeviceBinary(rootDeviceIndex, &scratchSize, outputBinaries[i]); CL_SUCCESS != binaryResult) {
                 return binaryResult;
             }
         }
         GetInfo::setParamValueReturnSize(paramValueSizeRet, requiredSize, GetInfoStatus::success);
         return CL_SUCCESS;
-        break;
     }
     case CL_PROGRAM_BINARY_SIZES:
         binarySizes.resize(clDevicesSize, 0u);
         for (auto i = 0u; i < clDevicesSize; i++) {
-            auto rootDeviceIndex = context->getClDevices()[i]->getRootDeviceIndex();
+            auto rootDeviceIndex = clDevices[i]->getRootDeviceIndex();
             this->getDeviceBinary(rootDeviceIndex, &binarySizes[i], nullptr);
         }
 
@@ -708,10 +685,9 @@ cl_int Program::getInfo(cl_program_info paramName, size_t paramValueSize,
         if (nullptr == this->getModuleHandle()) {
             retVal = CL_INVALID_PROGRAM_EXECUTABLE;
         } else {
-            auto userKernelNames = getUserKernelNames();
-            for (auto kernelName : userKernelNames) {
+            for (const auto kernelName : getUserKernelNames()) {
                 if (!kernelNames.empty()) {
-                    kernelNames += ";";
+                    kernelNames += ';';
                 }
                 kernelNames += kernelName;
             }
@@ -731,13 +707,7 @@ cl_int Program::getInfo(cl_program_info paramName, size_t paramValueSize,
         break;
     }
 
-    auto getInfoStatus = GetInfoStatus::invalidValue;
-    if (retVal == CL_SUCCESS) {
-        getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, pSrc, srcSize);
-        retVal = changeGetInfoStatusToCLResultType(getInfoStatus);
-    }
-    GetInfo::setParamValueReturnSize(paramValueSizeRet, retSize, getInfoStatus);
-    return retVal;
+    return finishGetInfo(retVal, paramValue, paramValueSize, pSrc, srcSize, retSize, paramValueSizeRet);
 }
 
 cl_int Program::getBuildInfo(cl_device_id device, cl_program_build_info paramName, size_t paramValueSize, void *paramValue, size_t *paramValueSizeRet) {
@@ -750,12 +720,6 @@ cl_int Program::getBuildInfo(cl_device_id device, cl_program_build_info paramNam
     auto deviceHandle = NEO::LEO::ConvertTo::zeDeviceHandle(device);
     const auto rootDeviceIndex = deviceHandle ? L0::Device::fromHandle(deviceHandle)->getNEODevice()->getRootDeviceIndex() : this->context->getDefaultRootDeviceIndex();
     auto l0Module = L0::Module::fromHandle(this->getModuleHandle(rootDeviceIndex));
-    ze_module_build_log_handle_t buildLogHandle = nullptr;
-    if (auto it = this->buildLogHandles.find(rootDeviceIndex); it != this->buildLogHandles.end()) {
-        buildLogHandle = it->second;
-    }
-    auto l0BuildLog = L0::ModuleBuildLog::fromHandle(buildLogHandle);
-    const char *buildLog = l0BuildLog ? l0BuildLog->getBuildLog() : "";
 
     switch (paramName) {
     case CL_PROGRAM_BUILD_STATUS:
@@ -768,31 +732,24 @@ cl_int Program::getBuildInfo(cl_device_id device, cl_program_build_info paramNam
         pSrc = options.c_str();
         break;
     case CL_PROGRAM_BUILD_LOG: {
+        const auto l0BuildLog = L0::ModuleBuildLog::fromHandle(findHandle(this->buildLogHandles, rootDeviceIndex));
+        const char *buildLog = l0BuildLog ? l0BuildLog->getBuildLog() : "";
         pSrc = buildLog;
         srcSize = retSize = strlen(buildLog) + 1;
-    } break;
+        break;
+    }
     case CL_PROGRAM_BINARY_TYPE:
         srcSize = retSize = sizeof(cl_program_binary_type);
         pSrc = &programBinaryType;
         break;
     case CL_PROGRAM_BUILD_GLOBAL_VARIABLE_TOTAL_SIZE: {
-        if (CL_BUILD_SUCCESS != buildStatus) {
+        if (CL_BUILD_SUCCESS != buildStatus || nullptr == l0Module) {
             return CL_INVALID_PROGRAM;
         }
-        if (nullptr == l0Module) {
-            return CL_INVALID_PROGRAM;
-        }
-        if (!l0Module->isModulesPackage()) {
-            auto moduleImp = static_cast<L0::ModuleImp *>(l0Module);
-            globalVariablesSize = moduleImp->getTranslationUnit()->programInfo.globalVariables.size + moduleImp->getTranslationUnit()->programInfo.globalVariables.zeroInitSize;
-        } else {
-            auto modulesPackage = static_cast<L0::ModulesPackage *>(l0Module);
-            std::vector<ze_module_handle_t> underlyingModuleHandles;
-            modulesPackage->getAllUnderlyingModuleHandles(underlyingModuleHandles);
-            for (auto underlyingModuleHandle : underlyingModuleHandles) {
-                auto moduleImp = static_cast<L0::ModuleImp *>(L0::Module::fromHandle(underlyingModuleHandle));
-                globalVariablesSize += moduleImp->getTranslationUnit()->programInfo.globalVariables.size + moduleImp->getTranslationUnit()->programInfo.globalVariables.zeroInitSize;
-            }
+        std::vector<ze_module_handle_t> underlyingModuleHandles;
+        L0::ModulesPackage::gatherAllUnderlyingModuleHandles(std::span(&l0Module, 1), underlyingModuleHandles);
+        for (const auto underlyingModuleHandle : underlyingModuleHandles) {
+            globalVariablesSize += getGlobalVariablesTotalSize(*static_cast<L0::ModuleImp *>(L0::Module::fromHandle(underlyingModuleHandle)));
         }
         srcSize = retSize = sizeof(globalVariablesSize);
         pSrc = &globalVariablesSize;
@@ -803,14 +760,7 @@ cl_int Program::getBuildInfo(cl_device_id device, cl_program_build_info paramNam
         break;
     }
 
-    auto getInfoStatus = GetInfoStatus::invalidValue;
-    if (retVal == CL_SUCCESS) {
-        getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, pSrc, srcSize);
-        retVal = changeGetInfoStatusToCLResultType(getInfoStatus);
-    }
-    GetInfo::setParamValueReturnSize(paramValueSizeRet, retSize, getInfoStatus);
-
-    return retVal;
+    return finishGetInfo(retVal, paramValue, paramValueSize, pSrc, srcSize, retSize, paramValueSizeRet);
 }
 
 } // namespace LEO
