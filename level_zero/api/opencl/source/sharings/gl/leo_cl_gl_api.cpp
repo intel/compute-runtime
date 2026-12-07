@@ -16,6 +16,7 @@
 #include "level_zero/api/opencl/source/mem_obj/leo_buffer.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_image.h"
 #include "level_zero/api/opencl/source/platform/leo_platform.h"
+#include "level_zero/api/opencl/source/sharings/gl/leo_gl_arb_sync_event.h"
 #include "level_zero/api/opencl/source/sharings/gl/leo_gl_buffer.h"
 #include "level_zero/api/opencl/source/sharings/gl/leo_gl_sync_event.h"
 #include "level_zero/api/opencl/source/sharings/gl/leo_gl_texture.h"
@@ -176,26 +177,20 @@ cl_int CL_API_CALL clGetGLContextInfoKHR(const cl_context_properties *properties
 
     uint32_t glHglrcHandle = 0;
     uint32_t glHdcHandle = 0;
-    uint32_t propertyType = 0;
-    uint32_t propertyValue = 0;
     Platform *platform = nullptr;
 
-    if (properties != nullptr) {
-        while (*properties != 0) {
-            propertyType = static_cast<uint32_t>(properties[0]);
-            propertyValue = static_cast<uint32_t>(properties[1]);
-            switch (propertyType) {
-            case CL_CONTEXT_PLATFORM: {
-                platform = castToObject<Platform>(reinterpret_cast<cl_platform_id>(properties[1]));
-            } break;
-            case CL_GL_CONTEXT_KHR:
-                glHglrcHandle = propertyValue;
-                break;
-            case CL_WGL_HDC_KHR:
-                glHdcHandle = propertyValue;
-                break;
-            }
-            properties += 2;
+    for (auto property = properties; property != nullptr && *property != 0; property += 2) {
+        const auto propertyValue = static_cast<uint32_t>(property[1]);
+        switch (static_cast<uint32_t>(property[0])) {
+        case CL_CONTEXT_PLATFORM:
+            platform = castToObject<Platform>(reinterpret_cast<cl_platform_id>(property[1]));
+            break;
+        case CL_GL_CONTEXT_KHR:
+            glHglrcHandle = propertyValue;
+            break;
+        case CL_WGL_HDC_KHR:
+            glHdcHandle = propertyValue;
+            break;
         }
     }
 
@@ -215,20 +210,13 @@ cl_int CL_API_CALL clGetGLContextInfoKHR(const cl_context_properties *properties
             platform = (*platformsImpl)[0].get();
         }
 
-        ClDevice *deviceToReturn = nullptr;
-        for (auto i = 0u; i < std::ssize(platform->getDevices()); i++) {
-            auto device = platform->getDevices()[i].get();
+        for (const auto &device : platform->getDevices()) {
             if (glSharing->isHandleCompatible(*device->getDevice().getRootDeviceEnvironment().osInterface->getDriverModel(), glHglrcHandle)) {
-                deviceToReturn = device;
-                break;
+                info.set<cl_device_id>(device.get());
+                return CL_SUCCESS;
             }
         }
-        if (!deviceToReturn) {
-            return CL_INVALID_GL_SHAREGROUP_REFERENCE_KHR;
-        }
-
-        info.set<cl_device_id>(deviceToReturn);
-        return CL_SUCCESS;
+        return CL_INVALID_GL_SHAREGROUP_REFERENCE_KHR;
     }
 
     return CL_INVALID_VALUE;
@@ -257,4 +245,17 @@ cl_int CL_API_CALL clGetSupportedGLTextureFormatsINTEL(
     }
 
     return pSharing->getSupportedFormats(flags, imageType, numEntries, glFormats, numTextureFormats);
+}
+
+extern "C" CL_API_ENTRY cl_int CL_API_CALL
+clEnqueueMarkerWithSyncObjectINTEL(cl_command_queue commandQueue,
+                                   cl_event *event,
+                                   cl_context *context) {
+    return CL_INVALID_OPERATION;
+}
+
+extern "C" CL_API_ENTRY cl_int CL_API_CALL
+clGetCLObjectInfoINTEL(cl_mem memObj,
+                       void *pResourceInfo) {
+    return CL_INVALID_OPERATION;
 }

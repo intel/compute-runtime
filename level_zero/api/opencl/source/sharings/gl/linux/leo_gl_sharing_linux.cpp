@@ -9,125 +9,89 @@
 
 #include "shared/source/os_interface/linux/sys_calls.h"
 
-#include "level_zero/api/opencl/source/context/leo_context.h"
 #include "level_zero/api/opencl/source/helpers/leo_gl_helper.h"
-#include "level_zero/api/opencl/source/sharings/gl/leo_gl_arb_sync_event.h"
 
 namespace NEO {
 namespace LEO {
 
-GLSharingFunctionsLinux::GLSharingFunctionsLinux(GLType glhdcType, GLContext glhglrcHandle, GLContext glhglrcHandleBkpCtx, GLDisplay glhdcHandle)
-    : glHDCType(glhdcType), glHGLRCHandle(glhglrcHandle), glHGLRCHandleBkpCtx(glhglrcHandleBkpCtx), glHDCHandle(glhdcHandle) {
+GLSharingFunctionsLinux::GLSharingFunctionsLinux(GLType glhdcType, GLContext glhglrcHandle, GLDisplay glhdcHandle)
+    : glHDCType(glhdcType), glHGLRCHandle(glhglrcHandle), glHDCHandle(glhdcHandle) {
     GLSharingFunctionsLinux::initGLFunctions();
 }
-GLSharingFunctionsLinux::~GLSharingFunctionsLinux() = default;
 
-bool GLSharingFunctionsLinux::isOpenGlExtensionSupported(const unsigned char *pExtensionString) {
-    if (glGetStringi == nullptr || glGetIntegerv == nullptr) {
-        return false;
-    }
-
-    cl_int numberOfExtensions = 0;
-    glGetIntegerv(GL_NUM_EXTENSIONS, &numberOfExtensions);
-    for (cl_int i = 0; i < numberOfExtensions; i++) {
-        std::basic_string<unsigned char> pString = glGetStringi(GL_EXTENSIONS, i);
-        if (pString == pExtensionString) {
-            return true;
-        }
-    }
-    return false;
-}
-
-bool GLSharingFunctionsLinux::isOpenGlSharingSupported() {
-
-    std::basic_string<unsigned char> vendor = glGetString(GL_VENDOR);
-    const unsigned char intelVendor[] = "Intel";
-
-    if ((vendor.empty()) || (vendor != intelVendor)) {
-        return false;
-    }
-    std::basic_string<unsigned char> version = glGetString(GL_VERSION);
-    if (version.empty()) {
-        return false;
-    }
-
-    bool isOpenGLES = false;
-    const unsigned char versionES[] = "OpenGL ES";
-    if (version.find(versionES) != std::string::npos) {
-        isOpenGLES = true;
-    }
-
-    if (isOpenGLES == true) {
-        const unsigned char versionES1[] = "OpenGL ES 1.";
-        if (version.find(versionES1) != std::string::npos) {
-            const unsigned char supportGLOES[] = "GL_OES_framebuffer_object";
-            if (isOpenGlExtensionSupported(supportGLOES) == false) {
-                return false;
-            }
-        }
-    } else {
-        if (version[0] < '3') {
-            const unsigned char supportGLEXT[] = "GL_EXT_framebuffer_object";
-            if (isOpenGlExtensionSupported(supportGLEXT) == false) {
-                return false;
-            }
-        }
-    }
-
-    return true;
-}
-
-GLboolean GLSharingFunctionsLinux::initGLFunctions() {
+void GLSharingFunctionsLinux::initGLFunctions() {
     std::unique_ptr<OsLibrary> dynLibrary(OsLibrary::loadFunc({""}));
 
     GlFunctionHelper glXGetProc(dynLibrary.get(), "glXGetProcAddress");
     if (glXGetProc.ready()) {
-        glXGLInteropQueryDeviceInfo = glXGetProc["glXGLInteropQueryDeviceInfoMESA"];
-        glXGLInteropExportObject = glXGetProc["glXGLInteropExportObjectMESA"];
-        glXGLInteropFlushObjects = glXGetProc["glXGLInteropFlushObjectsMESA"];
+        this->glXGLInteropExportObject = glXGetProc["glXGLInteropExportObjectMESA"];
+        this->glXGLInteropFlushObjects = glXGetProc["glXGLInteropFlushObjectsMESA"];
     }
 
     GlFunctionHelper eglGetProc(dynLibrary.get(), "eglGetProcAddress");
     if (eglGetProc.ready()) {
-        eglGLInteropQueryDeviceInfo = eglGetProc["eglGLInteropQueryDeviceInfoMESA"];
-        eglGLInteropExportObject = eglGetProc["eglGLInteropExportObjectMESA"];
-        eglGLInteropFlushObjects = eglGetProc["eglGLInteropFlushObjectsMESA"];
+        this->eglGLInteropExportObject = eglGetProc["eglGLInteropExportObjectMESA"];
+        this->eglGLInteropFlushObjects = eglGetProc["eglGLInteropFlushObjectsMESA"];
     }
 
-    glGetString = (*dynLibrary)["glGetString"];
-    glGetStringi = (*dynLibrary)["glGetStringi"];
-    glGetIntegerv = (*dynLibrary)["glGetIntegerv"];
-
-    this->pfnGlArbSyncObjectCleanup = cleanupArbSyncObject;
-    this->pfnGlArbSyncObjectSetup = setupArbSyncObject;
-    this->pfnGlArbSyncObjectSignal = signalArbSyncObject;
-    this->pfnGlArbSyncObjectWaitServer = serverWaitForArbSyncObject;
-
-    return 1;
+    this->glGetString = (*dynLibrary)["glGetString"];
+    this->glGetStringi = (*dynLibrary)["glGetStringi"];
+    this->glGetIntegerv = (*dynLibrary)["glGetIntegerv"];
 }
 
-bool GLSharingFunctionsLinux::flushObjectsAndWait(unsigned count, struct mesa_glinterop_export_in *resources, struct mesa_glinterop_flush_out *out, int *retValPtr) {
-    /* Call MESA interop */
-    int retValue = flushObjects(1, resources, out);
-    if (retValPtr) {
-        *retValPtr = retValue;
-    }
-    if ((retValue != MESA_GLINTEROP_SUCCESS) && (out->version == 1)) {
+bool GLSharingFunctionsLinux::getGlInteropAccess(cl_mem_flags flags, uint32_t &access) {
+    switch (flags) {
+    case CL_MEM_READ_ONLY:
+        access = MESA_GLINTEROP_ACCESS_READ_ONLY;
+        return true;
+    case CL_MEM_WRITE_ONLY:
+        access = MESA_GLINTEROP_ACCESS_WRITE_ONLY;
+        return true;
+    case CL_MEM_READ_WRITE:
+        access = MESA_GLINTEROP_ACCESS_READ_WRITE;
+        return true;
+    default:
         return false;
     }
-    auto fenceFd = *out->fence_fd;
+}
+
+bool GLSharingFunctionsLinux::flushObjectAndWait(mesa_glinterop_export_in &resource, int &retValue) {
+    int fenceFdOut = -1;
+    mesa_glinterop_flush_out flushOut = {};
+    flushOut.version = 1;
+    flushOut.fence_fd = &fenceFdOut;
+
+    /* Call MESA interop */
+    retValue = this->flushObjects(1, &resource, &flushOut);
+    if ((retValue != MESA_GLINTEROP_SUCCESS) && (flushOut.version == 1)) {
+        return false;
+    }
+    const auto fenceFd = *flushOut.fence_fd;
     /* Wait on the fence fd */
-    struct pollfd fp = {
+    pollfd fp = {
         .fd = fenceFd,
         .events = POLLIN,
         .revents = 0,
     };
-    retValue = SysCalls::poll(&fp, 1, 1000);
+    const auto pollResult = SysCalls::poll(&fp, 1, 1000);
     SysCalls::close(fenceFd);
-    return retValue >= 0;
+    return pollResult >= 0;
 }
 
-template GLSharingFunctionsLinux *Context::getSharing<GLSharingFunctionsLinux>();
+bool GLSharingFunctionsLinux::flushObject(mesa_glinterop_export_in &resource) {
+    int retValue = 0;
+    return this->flushObjectAndWait(resource, retValue);
+}
+
+bool GLSharingFunctionsLinux::flushAndExportObject(mesa_glinterop_export_in &resource, mesa_glinterop_export_out &exportOut, int &retValue) {
+    exportOut.version = 2;
+
+    if (!this->flushObjectAndWait(resource, retValue)) {
+        return false;
+    }
+    retValue = this->exportObject(&resource, &exportOut);
+    return (retValue == MESA_GLINTEROP_SUCCESS) && (exportOut.version == 2);
+}
 
 } // namespace LEO
 } // namespace NEO

@@ -12,7 +12,7 @@
 #include <memory>
 
 struct _tagCLGLSyncInfo;
-typedef _tagCLGLSyncInfo CL_GL_SYNC_INFO;
+using CL_GL_SYNC_INFO = _tagCLGLSyncInfo;
 
 namespace NEO {
 class OSInterface;
@@ -28,9 +28,6 @@ class Event;
 using OSInterface = NEO::OSInterface;
 using OsContext = NEO::OsContext;
 
-char *createArbSyncEventName();
-void destroyArbSyncEventName(char *name);
-
 void cleanupArbSyncObject(OSInterface &osInterface, CL_GL_SYNC_INFO *glSyncInfo);
 bool setupArbSyncObject(GLSharingFunctions &sharing, OSInterface &osInterface, CL_GL_SYNC_INFO &glSyncInfo);
 void signalArbSyncObject(OsContext &osContext, CL_GL_SYNC_INFO &glSyncInfo, bool signalAtSubmission);
@@ -38,18 +35,17 @@ void serverWaitForArbSyncObject(OSInterface &osInterface, CL_GL_SYNC_INFO &glSyn
 
 class GlArbSyncEvent {
   public:
-    GlArbSyncEvent() = delete;
     ~GlArbSyncEvent();
 
     static void unblockGlArbEvent(cl_event event, cl_int status, void *userData);
     static GlArbSyncEvent *create(Event &baseEvent);
 
-    CL_GL_SYNC_INFO *getSyncInfo() {
-        return glSyncInfo.get();
+    CL_GL_SYNC_INFO *getSyncInfo() const {
+        return this->glSyncInfo.get();
     }
 
   protected:
-    GlArbSyncEvent(Event &ev);
+    explicit GlArbSyncEvent(Event &ev);
 
     Event *baseEvent = nullptr;
     std::unique_ptr<CL_GL_SYNC_INFO> glSyncInfo;

@@ -7,7 +7,7 @@
 
 #include "level_zero/api/opencl/source/sharings/gl/windows/leo_gl_sharing_windows.h"
 
-#include "level_zero/api/opencl/source/context/leo_context.h"
+#include "level_zero/api/opencl/extensions/public/cl_gl_private_intel.h"
 #include "level_zero/api/opencl/source/event/leo_event.h"
 #include "level_zero/api/opencl/source/helpers/leo_gl_helper.h"
 #include "level_zero/api/opencl/source/sharings/gl/leo_gl_arb_sync_event.h"
@@ -19,16 +19,16 @@ extern const char *openglDllName;
 namespace NEO {
 namespace LEO {
 
-GLSharingFunctionsWindows::GLSharingFunctionsWindows(GLType glhdcType, GLContext glhglrcHandle, GLContext glhglrcHandleBkpCtx, GLDisplay glhdcHandle)
-    : glHDCType(glhdcType), glHGLRCHandle(glhglrcHandle), glHGLRCHandleBkpCtx(glhglrcHandleBkpCtx), glHDCHandle(glhdcHandle) {
+GLSharingFunctionsWindows::GLSharingFunctionsWindows(GLContext glhglrcHandle, GLDisplay glhdcHandle)
+    : glHGLRCHandle(glhglrcHandle), glHDCHandle(glhdcHandle) {
     GLSharingFunctionsWindows::initGLFunctions();
     updateOpenGLContext();
     createBackupContext();
 }
 
 GLSharingFunctionsWindows::~GLSharingFunctionsWindows() {
-    if (pfnWglDeleteContext) {
-        pfnWglDeleteContext(glHGLRCHandleBkpCtx);
+    if (this->pfnWglDeleteContext) {
+        this->pfnWglDeleteContext(this->glHGLRCHandleBkpCtx);
     }
 }
 
@@ -38,89 +38,33 @@ bool GLSharingFunctionsWindows::isGlSharingEnabled() {
 }
 
 void GLSharingFunctionsWindows::createBackupContext() {
-    if (pfnWglCreateContext) {
-        glHGLRCHandleBkpCtx = pfnWglCreateContext(glHDCHandle);
-        pfnWglShareLists(glHGLRCHandle, glHGLRCHandleBkpCtx);
+    if (this->pfnWglCreateContext) {
+        this->glHGLRCHandleBkpCtx = this->pfnWglCreateContext(this->glHDCHandle);
+        this->pfnWglShareLists(this->glHGLRCHandle, this->glHGLRCHandleBkpCtx);
     }
 }
 
-GLboolean GLSharingFunctionsWindows::setSharedOCLContextState() {
-    ContextInfo ctxInfo = {0};
-    GLboolean retVal = glSetSharedOCLContextState(glHDCHandle, glHGLRCHandle, CL_TRUE, &ctxInfo);
-    if (retVal == GL_FALSE) {
-        return GL_FALSE;
+void GLSharingFunctionsWindows::updateOpenGLContext() {
+    if (!this->glSetSharedOCLContextState) {
+        return;
     }
-    glContextHandle = ctxInfo.contextHandle;
-    glDeviceHandle = ctxInfo.deviceHandle;
-
-    return retVal;
-}
-
-bool GLSharingFunctionsWindows::isOpenGlExtensionSupported(const unsigned char *pExtensionString) {
-    bool loadedNull = (glGetStringi == nullptr) || (glGetIntegerv == nullptr);
-    if (loadedNull) {
-        return false;
+    CL_GL_CONTEXT_INFO ctxInfo = {};
+    if (this->glSetSharedOCLContextState(this->glHDCHandle, this->glHGLRCHandle, CL_TRUE, &ctxInfo) == GL_FALSE) {
+        return;
     }
-
-    cl_int numberOfExtensions = 0;
-    glGetIntegerv(GL_NUM_EXTENSIONS, &numberOfExtensions);
-    for (cl_int i = 0; i < numberOfExtensions; i++) {
-        std::basic_string<unsigned char> pString = glGetStringi(GL_EXTENSIONS, i);
-        if (pString == pExtensionString) {
-            return true;
-        }
-    }
-    return false;
-}
-
-bool GLSharingFunctionsWindows::isOpenGlSharingSupported() {
-
-    std::basic_string<unsigned char> vendor = glGetString(GL_VENDOR);
-    const unsigned char intelVendor[] = "Intel";
-
-    if ((vendor.empty()) || (vendor != intelVendor)) {
-        return false;
-    }
-    std::basic_string<unsigned char> version = glGetString(GL_VERSION);
-    if (version.empty()) {
-        return false;
-    }
-
-    bool isOpenGLES = false;
-    const unsigned char versionES[] = "OpenGL ES";
-    if (version.find(versionES) != std::string::npos) {
-        isOpenGLES = true;
-    }
-
-    if (isOpenGLES == true) {
-        const unsigned char versionES1[] = "OpenGL ES 1.";
-        if (version.find(versionES1) != std::string::npos) {
-            const unsigned char supportGLOES[] = "GL_OES_framebuffer_object";
-            if (isOpenGlExtensionSupported(supportGLOES) == false) {
-                return false;
-            }
-        }
-    } else {
-        if (version[0] < '3') {
-            const unsigned char supportGLEXT[] = "GL_EXT_framebuffer_object";
-            if (isOpenGlExtensionSupported(supportGLEXT) == false) {
-                return false;
-            }
-        }
-    }
-
-    return true;
+    this->glContextHandle = ctxInfo.ContextHandle;
+    this->glDeviceHandle = ctxInfo.DeviceHandle;
 }
 
 GlArbSyncEvent *GLSharingFunctionsWindows::getOrCreateGlArbSyncEvent(Event &baseEvent) {
-    if (baseEvent.getGlArbSyncEvent()) {
-        return baseEvent.getGlArbSyncEvent();
+    if (auto arbSyncEvent = baseEvent.getGlArbSyncEvent()) {
+        return arbSyncEvent;
     }
 
     return GlArbSyncEvent::create(baseEvent);
 }
 
-GLboolean GLSharingFunctionsWindows::initGLFunctions() {
+void GLSharingFunctionsWindows::initGLFunctions() {
     glLibrary.reset(OsLibrary::loadFunc({Os::openglDllName}));
 
     if (glLibrary->isLoaded()) {
@@ -151,18 +95,14 @@ GLboolean GLSharingFunctionsWindows::initGLFunctions() {
     this->pfnGlArbSyncObjectSetup = setupArbSyncObject;
     this->pfnGlArbSyncObjectSignal = signalArbSyncObject;
     this->pfnGlArbSyncObjectWaitServer = serverWaitForArbSyncObject;
-
-    return 1;
 }
 
 LUID GLSharingFunctionsWindows::getAdapterLuid(GLContext glhglrcHandle) const {
-    if (glGetLuid) {
-        return glGetLuid(glhglrcHandle);
+    if (this->glGetLuid) {
+        return this->glGetLuid(glhglrcHandle);
     }
     return {};
 }
-
-template GLSharingFunctionsWindows *Context::getSharing<GLSharingFunctionsWindows>();
 
 } // namespace LEO
 } // namespace NEO

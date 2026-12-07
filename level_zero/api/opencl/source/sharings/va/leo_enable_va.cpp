@@ -18,7 +18,7 @@
 #include "level_zero/api/opencl/source/sharings/leo_sharing_factory.h"
 #include "level_zero/api/opencl/source/sharings/leo_sharing_factory.inl"
 #include "level_zero/api/opencl/source/sharings/va/leo_cl_va_api.h"
-#include "level_zero/api/opencl/source/sharings/va/leo_va_sharing.h"
+#include "level_zero/api/opencl/source/sharings/va/leo_va_sharing_functions.h"
 
 #include <memory>
 
@@ -26,38 +26,32 @@ namespace NEO {
 namespace LEO {
 
 bool VaSharingContextBuilder::processProperties(cl_context_properties &propertyType, cl_context_properties &propertyValue) {
-    if (contextData.get() == nullptr) {
-        contextData = std::make_unique<VaCreateContextProperties>();
+    if (propertyType != CL_CONTEXT_VA_API_DISPLAY_INTEL) {
+        return false;
     }
-
-    switch (propertyType) {
-    case CL_CONTEXT_VA_API_DISPLAY_INTEL:
-        contextData->vaDisplay = reinterpret_cast<VADisplay>(propertyValue);
-        return true;
-    }
-    return false;
+    this->vaDisplay = reinterpret_cast<VADisplay>(propertyValue);
+    return true;
 }
 
 bool VaSharingContextBuilder::finalizeProperties(Context &context, int32_t &errcodeRet) {
-    if (contextData.get() == nullptr) {
+    if (this->vaDisplay == nullptr) {
         return true;
     }
 
-    if (contextData->vaDisplay) {
-        context.registerSharing(new VASharingFunctions(contextData->vaDisplay));
-        if (!context.getSharing<VASharingFunctions>()->isValidVaDisplay()) {
-            errcodeRet = CL_INVALID_VA_API_MEDIA_ADAPTER_INTEL;
-            return false;
-        }
-        context.getSharing<VASharingFunctions>()->querySupportedVaImageFormats(contextData->vaDisplay);
+    auto sharingFunctions = new VASharingFunctions(this->vaDisplay);
+    context.registerSharing(sharingFunctions);
+    if (!sharingFunctions->isValidVaDisplay()) {
+        errcodeRet = CL_INVALID_VA_API_MEDIA_ADAPTER_INTEL;
+        return false;
     }
+    sharingFunctions->querySupportedVaImageFormats();
 
     return true;
 }
 
 std::unique_ptr<SharingContextBuilder> VaSharingBuilderFactory::createContextBuilder() {
     return std::make_unique<VaSharingContextBuilder>();
-};
+}
 
 std::string VaSharingBuilderFactory::getExtensions(DriverInfo *driverInfo) {
     auto imageSupport = driverInfo ? driverInfo->getMediaSharingSupport() : false;
@@ -88,8 +82,7 @@ void *VaSharingBuilderFactory::getExtensionFunctionAddress(const std::string &fu
     if (debugManager.flags.EnableFormatQuery.get()) {
         RETURN_FUNC_PTR_IF_EXIST(clGetSupportedVA_APIMediaSurfaceFormatsINTEL);
     }
-    auto extraFunction = getExtensionFunctionAddressExtra(functionName);
-    return extraFunction;
+    return this->getExtensionFunctionAddressExtra(functionName);
 }
 
 static SharingFactory::RegisterSharing<VaSharingBuilderFactory, VASharingFunctions> vaSharing;

@@ -14,17 +14,17 @@ namespace NEO {
 class GlFunctionHelper {
   public:
     GlFunctionHelper(OsLibrary *glLibrary, const std::string &functionName) {
-        glFunctionPtr = (*glLibrary)[functionName];
+        this->glFunctionPtr = (*glLibrary)[functionName];
     }
 
     ConvertibleProcAddr operator[](const char *name) {
-        return ConvertibleProcAddr{reinterpret_cast<void *>(glFunctionPtr(name))};
+        return ConvertibleProcAddr{reinterpret_cast<void *>(this->glFunctionPtr(name))};
     }
     bool ready() const {
-        return glFunctionPtr != nullptr;
+        return this->glFunctionPtr != nullptr;
     }
 
   protected:
     GLFunctionType glFunctionPtr = nullptr;
 };
-}; // namespace NEO
+} // namespace NEO

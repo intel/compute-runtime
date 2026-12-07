@@ -16,8 +16,7 @@ namespace LEO {
 
 class GLContextGuard {
   public:
-    GLContextGuard() = delete;
-    GLContextGuard(GLSharingFunctions &sharingFcns);
+    explicit GLContextGuard(GLSharingFunctions &sharingFcns);
     ~GLContextGuard();
 
   protected:

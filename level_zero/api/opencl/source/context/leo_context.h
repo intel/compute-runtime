@@ -107,11 +107,11 @@ class Context : public BaseObject<_cl_context> {
 
     template <typename Sharing>
     Sharing *getSharing() {
-        if (Sharing::sharingId >= sharingFunctions.size()) {
+        if (Sharing::sharingId >= this->sharingFunctions.size()) {
             return nullptr;
         }
 
-        return reinterpret_cast<Sharing *>(sharingFunctions[Sharing::sharingId].get());
+        return static_cast<Sharing *>(this->sharingFunctions[Sharing::sharingId].get());
     }
 
     template <typename Sharing>

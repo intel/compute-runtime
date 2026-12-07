@@ -19,28 +19,27 @@
 
 namespace NEO {
 namespace LEO {
+
+namespace {
+constexpr int vaDisplayContextMagic = 0x56414430;
+} // namespace
+
 ClDevice *VADevice::getRootDeviceFromVaDisplay(Platform *pPlatform, VADisplay vaDisplay) {
-    VADisplayContextP pDisplayContextTest = reinterpret_cast<VADisplayContextP>(vaDisplay);
-    UNRECOVERABLE_IF(pDisplayContextTest->vadpy_magic != 0x56414430);
-    VADriverContextP pDriverContextTest = pDisplayContextTest->pDriverContext;
-    int deviceFd = *static_cast<int *>(pDriverContextTest->drm_state);
+    const auto pDisplayContext = reinterpret_cast<VADisplayContextP>(vaDisplay);
+    UNRECOVERABLE_IF(pDisplayContext->vadpy_magic != vaDisplayContextMagic);
+    const int deviceFd = *static_cast<int *>(pDisplayContext->pDriverContext->drm_state);
 
     UNRECOVERABLE_IF(deviceFd < 0);
 
-    auto devicePath = NEO::getPciPath(deviceFd);
-
+    const auto devicePath = NEO::getPciPath(deviceFd);
     if (devicePath == std::nullopt) {
         return nullptr;
     }
 
-    for (size_t i = 0; i < pPlatform->getDevices().size(); ++i) {
-        auto device = pPlatform->getDevices()[i].get();
-        NEO::Device *neoDevice = &device->getDevice();
-
-        auto *drm = neoDevice->getRootDeviceEnvironment().osInterface->getDriverModel()->as<Drm>();
-        auto pciPath = drm->getPciPath();
-        if (devicePath == pciPath) {
-            return device;
+    for (const auto &device : pPlatform->getDevices()) {
+        auto *drm = device->getDevice().getRootDeviceEnvironment().osInterface->getDriverModel()->as<Drm>();
+        if (devicePath == drm->getPciPath()) {
+            return device.get();
         }
     }
     return nullptr;

@@ -5,11 +5,8 @@
  *
  */
 
-#if defined(_WIN32)
-
 #include "level_zero/api/opencl/source/sharings/d3d/leo_enable_d3d.h"
 
-#include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/os_interface/windows/driver_info_windows.h"
 
 #include "level_zero/api/opencl/source/api/leo_api.h"
@@ -21,58 +18,44 @@
 #include "level_zero/api/opencl/source/sharings/leo_sharing_factory.inl"
 
 #include <memory>
+#include <type_traits>
 
 namespace NEO {
 namespace LEO {
 
-template <>
-bool D3DSharingContextBuilder<D3DTypesHelper::D3D9>::processProperties(cl_context_properties &propertyType, cl_context_properties &propertyValue) {
-    if (contextData.get() == nullptr) {
-        contextData = std::make_unique<D3DCreateContextProperties<D3DTypesHelper::D3D9>>();
-    }
+namespace {
 
-    switch (propertyType) {
-    case CL_CONTEXT_ADAPTER_D3D9_KHR:
-    case CL_CONTEXT_ADAPTER_D3D9EX_KHR:
-    case CL_CONTEXT_ADAPTER_DXVA_KHR:
-    case CL_CONTEXT_D3D9_DEVICE_INTEL:
-    case CL_CONTEXT_D3D9EX_DEVICE_INTEL:
-    case CL_CONTEXT_DXVA_DEVICE_INTEL:
-        contextData->pDevice = (D3DTypesHelper::D3D9::D3DDevice *)propertyValue;
-        contextData->argumentsDefined = true;
-        return true;
+template <typename D3D>
+bool isD3DDeviceProperty(cl_context_properties propertyType) {
+    if constexpr (std::is_same_v<D3D, D3DTypesHelper::D3D9>) {
+        switch (propertyType) {
+        case CL_CONTEXT_ADAPTER_D3D9_KHR:
+        case CL_CONTEXT_ADAPTER_D3D9EX_KHR:
+        case CL_CONTEXT_ADAPTER_DXVA_KHR:
+        case CL_CONTEXT_D3D9_DEVICE_INTEL:
+        case CL_CONTEXT_D3D9EX_DEVICE_INTEL:
+        case CL_CONTEXT_DXVA_DEVICE_INTEL:
+            return true;
+        default:
+            return false;
+        }
+    } else if constexpr (std::is_same_v<D3D, D3DTypesHelper::D3D10>) {
+        return propertyType == CL_CONTEXT_D3D10_DEVICE_KHR;
+    } else {
+        return propertyType == CL_CONTEXT_D3D11_DEVICE_KHR;
     }
-    return false;
 }
 
-template <>
-bool D3DSharingContextBuilder<D3DTypesHelper::D3D10>::processProperties(cl_context_properties &propertyType, cl_context_properties &propertyValue) {
-    if (contextData.get() == nullptr) {
-        contextData = std::make_unique<D3DCreateContextProperties<D3DTypesHelper::D3D10>>();
-    }
+} // namespace
 
-    switch (propertyType) {
-    case CL_CONTEXT_D3D10_DEVICE_KHR:
-        contextData->pDevice = (D3DTypesHelper::D3D10::D3DDevice *)propertyValue;
-        contextData->argumentsDefined = true;
-        return true;
+template <typename D3D>
+bool D3DSharingContextBuilder<D3D>::processProperties(cl_context_properties &propertyType, cl_context_properties &propertyValue) {
+    if (!isD3DDeviceProperty<D3D>(propertyType)) {
+        return false;
     }
-    return false;
-}
-
-template <>
-bool D3DSharingContextBuilder<D3DTypesHelper::D3D11>::processProperties(cl_context_properties &propertyType, cl_context_properties &propertyValue) {
-    if (contextData.get() == nullptr) {
-        contextData = std::make_unique<D3DCreateContextProperties<D3DTypesHelper::D3D11>>();
-    }
-
-    switch (propertyType) {
-    case CL_CONTEXT_D3D11_DEVICE_KHR:
-        contextData->pDevice = (D3DTypesHelper::D3D11::D3DDevice *)propertyValue;
-        contextData->argumentsDefined = true;
-        return true;
-    }
-    return false;
+    this->pDevice = reinterpret_cast<typename D3D::D3DDevice *>(propertyValue);
+    this->argumentsDefined = true;
+    return true;
 }
 
 template <>
@@ -89,21 +72,16 @@ void Context::registerSharing(D3DSharingFunctions<D3DTypesHelper::D3D11> *sharin
 
 template <typename D3D>
 bool D3DSharingContextBuilder<D3D>::finalizeProperties(Context &context, int32_t &errcodeRet) {
-    if (contextData.get() == nullptr) {
-        return true;
+    if (this->argumentsDefined) {
+        context.registerSharing(new D3DSharingFunctions<D3D>(this->pDevice));
     }
-
-    if (contextData->argumentsDefined) {
-        context.registerSharing(new D3DSharingFunctions<D3D>(contextData->pDevice));
-    }
-
     return true;
 }
 
 template <typename D3D>
 std::unique_ptr<SharingContextBuilder> D3DSharingBuilderFactory<D3D>::createContextBuilder() {
     return std::make_unique<D3DSharingContextBuilder<D3D>>();
-};
+}
 
 template <>
 std::string D3DSharingBuilderFactory<D3DTypesHelper::D3D9>::getExtensions(DriverInfo *driverInfo) {
@@ -155,45 +133,28 @@ void D3DSharingBuilderFactory<D3DTypesHelper::D3D11>::fillGlobalDispatchTable() 
 
 template <>
 void *D3DSharingBuilderFactory<D3DTypesHelper::D3D9>::getExtensionFunctionAddress(const std::string &functionName) {
-    if (debugManager.flags.EnableFormatQuery.get() &&
-        functionName == "clGetSupportedDX9MediaSurfaceFormatsINTEL") {
-        return ((void *)(clGetSupportedDX9MediaSurfaceFormatsINTEL));
-    }
-    return nullptr;
+    return getFormatQueryFunctionAddress(functionName, "clGetSupportedDX9MediaSurfaceFormatsINTEL", reinterpret_cast<void *>(clGetSupportedDX9MediaSurfaceFormatsINTEL));
 }
 
 template <>
 void *D3DSharingBuilderFactory<D3DTypesHelper::D3D10>::getExtensionFunctionAddress(const std::string &functionName) {
-    if (debugManager.flags.EnableFormatQuery.get() &&
-        functionName == "clGetSupportedD3D10TextureFormatsINTEL") {
-        return ((void *)(clGetSupportedD3D10TextureFormatsINTEL));
-    }
-    return nullptr;
+    return getFormatQueryFunctionAddress(functionName, "clGetSupportedD3D10TextureFormatsINTEL", reinterpret_cast<void *>(clGetSupportedD3D10TextureFormatsINTEL));
 }
 
 template <>
 void *D3DSharingBuilderFactory<D3DTypesHelper::D3D11>::getExtensionFunctionAddress(const std::string &functionName) {
-    if (debugManager.flags.EnableFormatQuery.get() &&
-        functionName == "clGetSupportedD3D11TextureFormatsINTEL") {
-        return ((void *)(clGetSupportedD3D11TextureFormatsINTEL));
-    }
-    return nullptr;
+    return getFormatQueryFunctionAddress(functionName, "clGetSupportedD3D11TextureFormatsINTEL", reinterpret_cast<void *>(clGetSupportedD3D11TextureFormatsINTEL));
 }
 
 template <>
 void D3DSharingBuilderFactory<D3DTypesHelper::D3D9>::setExtensionEnabled(DriverInfo *driverInfo) {
     auto driverInfoWin = driverInfo->as<DriverInfoWindows>();
-    extensionEnabled = driverInfo->getMediaSharingSupport() && driverInfoWin->containsSetting(is64bit ? "UserModeDriverName" : "UserModeDriverNameWOW");
+    this->extensionEnabled = driverInfo->getMediaSharingSupport() && driverInfoWin->containsSetting(is64bit ? "UserModeDriverName" : "UserModeDriverNameWOW");
 }
 
-template <>
-void D3DSharingBuilderFactory<D3DTypesHelper::D3D10>::setExtensionEnabled(DriverInfo *driverInfo) {
-    extensionEnabled = driverInfo->getMediaSharingSupport();
-}
-
-template <>
-void D3DSharingBuilderFactory<D3DTypesHelper::D3D11>::setExtensionEnabled(DriverInfo *driverInfo) {
-    extensionEnabled = driverInfo->getMediaSharingSupport();
+template <typename D3D>
+void D3DSharingBuilderFactory<D3D>::setExtensionEnabled(DriverInfo *driverInfo) {
+    this->extensionEnabled = driverInfo->getMediaSharingSupport();
 }
 
 static SharingFactory::RegisterSharing<D3DSharingBuilderFactory<D3DTypesHelper::D3D9>, D3DSharingFunctions<D3DTypesHelper::D3D9>> registerD3D9Sharing;
@@ -202,4 +163,3 @@ static SharingFactory::RegisterSharing<D3DSharingBuilderFactory<D3DTypesHelper::
 
 } // namespace LEO
 } // namespace NEO
-#endif

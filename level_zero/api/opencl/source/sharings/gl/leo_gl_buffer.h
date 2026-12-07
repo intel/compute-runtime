@@ -16,6 +16,8 @@
 struct _tagCLGLBufferInfo;
 
 namespace NEO {
+class GmmHelper;
+
 namespace LEO {
 
 class Buffer;
@@ -30,16 +32,16 @@ class GlBuffer : public GlSharing, NEO::NonCopyableAndNonMovableClass {
   protected:
     GlBuffer(GLSharingFunctions *sharingFunctions, unsigned int glObjectId)
         : GlSharing(sharingFunctions, CL_GL_OBJECT_BUFFER, glObjectId) {};
-    ~GlBuffer() override {
-        callReleaseResource(true);
-    }
+    ~GlBuffer() override;
     void releaseResource(MemObj *memObject, uint32_t rootDeviceIndex) override;
-    void callReleaseResource(bool createOrDestroy);
 
     void resolveGraphicsAllocationChange(osHandle currentSharedHandle, UpdateData *updateData) override;
     void popGraphicsAllocationFromReuse(GraphicsAllocation *graphicsAllocation);
 
+    static Buffer *createBuffer(Context *context, cl_mem_flags flags, GLSharingFunctions *sharingFunctions, unsigned int bufferId, _tagCLGLBufferInfo &bufferInfo, cl_int *errcodeRet);
     static GraphicsAllocation *createGraphicsAllocation(Context *context, unsigned int bufferId, _tagCLGLBufferInfo &bufferInfo);
+    static GraphicsAllocation *importGraphicsAllocation(Context &context, const _tagCLGLBufferInfo &bufferInfo);
+    static void setGmmFromExternalResource(GraphicsAllocation &graphicsAllocation, GmmHelper &gmmHelper, const void *pGmmResInfo);
 };
 
 static_assert(NEO::NonCopyableAndNonMovable<GlBuffer>);

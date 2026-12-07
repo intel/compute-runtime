@@ -6,11 +6,8 @@
  */
 
 #pragma once
-#include "shared/source/helpers/surface_format_info.h"
-
-#include "level_zero/api/opencl/extensions/public/cl_ext_private.h"
-#include "level_zero/api/opencl/source/helpers/leo_surface_formats.h"
-#include "level_zero/api/opencl/source/sharings/va/leo_va_sharing.h"
+#include "level_zero/api/opencl/source/sharings/leo_sharing.h"
+#include "level_zero/api/opencl/source/sharings/va/leo_va_sharing_functions.h"
 
 namespace NEO {
 namespace LEO {
@@ -18,51 +15,28 @@ namespace LEO {
 class Context;
 class Image;
 
-struct SharedSurfaceInfo {
-    uint32_t imageFourcc = 0;
-    size_t imageOffset = 0;
-    size_t imagePitch = 0;
-    ImageInfo imgInfo = {};
-    VAImageID imageId = 0;
-    unsigned int sharedHandle = 0;
-    cl_uint plane;
-
-    cl_image_format gmmImgFormat = {CL_NV12_INTEL, CL_UNORM_INT8};
-    cl_channel_order channelOrder = CL_RG;
-    cl_channel_type channelType = CL_UNORM_INT8;
-};
-
-class VASurface : VASharing {
+class VASurface : public SharingHandler {
   public:
     static Image *createSharedVaSurface(Context *context, VASharingFunctions *sharingFunctions,
-                                        cl_mem_flags flags, cl_mem_flags_intel flagsIntel, VASurfaceID *surface, cl_uint plane,
+                                        cl_mem_flags flags, VASurfaceID *surface, cl_uint plane,
                                         cl_int *errcodeRet);
-
-    void synchronizeObject(UpdateData &updateData) override;
 
     void getMemObjectInfo(size_t &paramValueSize, void *&paramValue) override;
 
     static bool validate(cl_mem_flags flags, cl_uint plane);
-    static const ClSurfaceFormatInfo *getExtendedSurfaceFormatInfo(uint32_t formatFourCC);
-    static bool isSupportedFourCCTwoPlaneFormat(int fourcc);
-    static bool isSupportedFourCCThreePlaneFormat(int fourcc);
-    static bool isSupportedPlanarFormat(uint32_t imageFourcc);
-    static bool isSupportedPackedFormat(uint32_t imageFourcc);
-    static VAStatus getSurfaceDescription(SharedSurfaceInfo &surfaceInfo, VASharingFunctions *sharingFunctions, VASurfaceID *surface);
-    static void applyPlanarOptions(SharedSurfaceInfo &sharedSurfaceInfo, cl_uint plane, cl_mem_flags flags);
-    static void applyPackedOptions(SharedSurfaceInfo &sharedSurfaceInfo);
-    static void applyPlaneSettings(SharedSurfaceInfo &sharedSurfaceInfo, cl_uint plane);
+    static bool isSupportedFourCCTwoPlaneFormat(uint32_t fourcc);
+    static bool isSupportedFourCCThreePlaneFormat(uint32_t fourcc);
+    static bool isSupportedPackedFormat(uint32_t fourcc);
 
   protected:
-    VASurface(VASharingFunctions *sharingFunctions, VAImageID imageId,
-              cl_uint plane, VASurfaceID *surfaceId, bool interopUserSync)
-        : VASharing(sharingFunctions, imageId), plane(plane), surfaceId(*surfaceId), interopUserSync(interopUserSync) {
-        surfaceIdPtr = &this->surfaceId;
-    };
+    VASurface(VASharingFunctions *sharingFunctions, VASurfaceID surfaceId, bool interopUserSync)
+        : sharingFunctions(sharingFunctions), surfaceId(surfaceId), interopUserSync(interopUserSync) {}
 
-    cl_uint plane;
+    void synchronizeObject(UpdateData &updateData) override;
+
+    VASharingFunctions *sharingFunctions = nullptr;
     VASurfaceID surfaceId;
-    VASurfaceID *surfaceIdPtr;
+    VASurfaceID *surfaceIdPtr = &surfaceId;
     bool interopUserSync;
 };
 

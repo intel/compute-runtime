@@ -7,29 +7,36 @@
 
 #include "level_zero/api/opencl/source/sharings/va/leo_va_surface.h"
 
-#include "shared/source/gmm_helper/gmm_format.h"
+#include "shared/source/debug_settings/debug_settings_manager.h"
+#include "shared/source/helpers/debug_helpers.h"
 #include "shared/source/helpers/get_info.h"
-#include "shared/source/helpers/hw_info.h"
-#include "shared/source/helpers/image_plane.h"
-#include "shared/source/memory_manager/allocation_properties.h"
-#include "shared/source/memory_manager/memory_manager.h"
-#include "shared/source/os_interface/linux/i915.h"
 
+#include "level_zero/api/opencl/extensions/public/cl_ext_private.h"
 #include "level_zero/api/opencl/source/cl_device/leo_cl_device.h"
 #include "level_zero/api/opencl/source/context/leo_context.h"
 #include "level_zero/api/opencl/source/helpers/l0_to_cl_return_types_mapper.h"
-#include "level_zero/api/opencl/source/helpers/leo_cl_memory_properties_helpers.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_image.h"
 
-#include "drm_fourcc.h"
-
+#include <optional>
 #include <va/va_drmcommon.h>
 
 namespace NEO {
 namespace LEO {
 
-bool VASurface::isSupportedPlanarFormat(uint32_t imageFourcc) {
+namespace {
+
+struct SharedSurfaceInfo {
+    uint32_t imageFourcc = 0;
+    uint32_t imageWidth = 0;
+    uint32_t imageHeight = 0;
+    VAImageID imageId = 0;
+    unsigned int sharedHandle = 0;
+    cl_channel_order channelOrder = CL_RG;
+    cl_channel_type channelType = CL_UNORM_INT8;
+};
+
+bool isSupportedPlanarFormat(uint32_t imageFourcc) {
     switch (imageFourcc) {
     case VA_FOURCC_P010:
     case VA_FOURCC_P016:
@@ -41,20 +48,7 @@ bool VASurface::isSupportedPlanarFormat(uint32_t imageFourcc) {
     }
 }
 
-bool VASurface::isSupportedPackedFormat(uint32_t imageFourcc) {
-    switch (imageFourcc) {
-    case VA_FOURCC_YUY2:
-        return true;
-    case VA_FOURCC_Y210:
-        return true;
-    case VA_FOURCC_ARGB:
-        return true;
-    default:
-        return false;
-    }
-}
-
-VAStatus VASurface::getSurfaceDescription(SharedSurfaceInfo &surfaceInfo, VASharingFunctions *sharingFunctions, VASurfaceID *surface) {
+VAStatus getSurfaceDescription(SharedSurfaceInfo &surfaceInfo, VASharingFunctions *sharingFunctions, VASurfaceID *surface, cl_uint plane) {
     VADRMPRIMESurfaceDescriptor vaDrmPrimeSurfaceDesc = {};
     auto vaStatus = sharingFunctions->exportSurfaceHandle(*surface,
                                                           VA_SURFACE_ATTRIB_MEM_TYPE_DRM_PRIME_2,
@@ -62,180 +56,168 @@ VAStatus VASurface::getSurfaceDescription(SharedSurfaceInfo &surfaceInfo, VAShar
                                                           &vaDrmPrimeSurfaceDesc);
     if (VA_STATUS_SUCCESS == vaStatus) {
         surfaceInfo.imageId = VA_INVALID_ID;
-        surfaceInfo.imgInfo.imgDesc.imageWidth = vaDrmPrimeSurfaceDesc.width;
-        surfaceInfo.imgInfo.imgDesc.imageHeight = vaDrmPrimeSurfaceDesc.height;
+        surfaceInfo.imageWidth = vaDrmPrimeSurfaceDesc.width;
+        surfaceInfo.imageHeight = vaDrmPrimeSurfaceDesc.height;
         surfaceInfo.imageFourcc = vaDrmPrimeSurfaceDesc.fourcc;
-        surfaceInfo.imgInfo.linearStorage = DRM_FORMAT_MOD_LINEAR == vaDrmPrimeSurfaceDesc.objects[0].drm_format_modifier;
         surfaceInfo.sharedHandle = vaDrmPrimeSurfaceDesc.objects[0].fd;
 
-        if (surfaceInfo.plane != 0 && !VASurface::isSupportedPlanarFormat(surfaceInfo.imageFourcc)) {
+        if (plane != 0 && !isSupportedPlanarFormat(surfaceInfo.imageFourcc)) {
             return VA_STATUS_ERROR_INVALID_PARAMETER;
         }
-
-        surfaceInfo.imagePitch = vaDrmPrimeSurfaceDesc.layers[0].pitch[0];
-        surfaceInfo.imageOffset = vaDrmPrimeSurfaceDesc.layers[0].offset[0];
-
-        if (surfaceInfo.plane == 1) {
-            surfaceInfo.imageOffset = vaDrmPrimeSurfaceDesc.layers[1].offset[0];
-            surfaceInfo.imagePitch = vaDrmPrimeSurfaceDesc.layers[1].pitch[0];
-        } else if (surfaceInfo.plane == 2) {
-            surfaceInfo.imageOffset = vaDrmPrimeSurfaceDesc.layers[2].offset[0];
-            surfaceInfo.imagePitch = vaDrmPrimeSurfaceDesc.layers[2].pitch[0];
-        }
-    } else {
-        VAImage vaImage = {};
-        vaStatus = sharingFunctions->deriveImage(*surface, &vaImage);
-
-        if (vaStatus != VA_STATUS_SUCCESS) {
-            return vaStatus;
-        }
-
-        surfaceInfo.imageId = vaImage.image_id;
-        surfaceInfo.imgInfo.imgDesc.imageWidth = vaImage.width;
-        surfaceInfo.imgInfo.imgDesc.imageHeight = vaImage.height;
-        surfaceInfo.imageFourcc = vaImage.format.fourcc;
-        surfaceInfo.imgInfo.linearStorage = false;
-
-        if (surfaceInfo.plane != 0 && !VASurface::isSupportedPlanarFormat(surfaceInfo.imageFourcc)) {
-            return VA_STATUS_ERROR_INVALID_PARAMETER;
-        }
-
-        if (surfaceInfo.plane == 1) {
-            surfaceInfo.imageOffset = vaImage.offsets[1];
-            surfaceInfo.imagePitch = vaImage.pitches[0];
-        } else if (surfaceInfo.plane == 2) {
-            surfaceInfo.imageOffset = vaImage.offsets[2];
-            surfaceInfo.imagePitch = vaImage.pitches[0];
-        }
-
-        vaStatus = sharingFunctions->extGetSurfaceHandle(surface, &surfaceInfo.sharedHandle);
+        return vaStatus;
     }
 
-    return vaStatus;
+    VAImage vaImage = {};
+    vaStatus = sharingFunctions->deriveImage(*surface, &vaImage);
+    if (vaStatus != VA_STATUS_SUCCESS) {
+        return vaStatus;
+    }
+
+    surfaceInfo.imageId = vaImage.image_id;
+    surfaceInfo.imageWidth = vaImage.width;
+    surfaceInfo.imageHeight = vaImage.height;
+    surfaceInfo.imageFourcc = vaImage.format.fourcc;
+
+    if (plane != 0 && !isSupportedPlanarFormat(surfaceInfo.imageFourcc)) {
+        return VA_STATUS_ERROR_INVALID_PARAMETER;
+    }
+
+    return sharingFunctions->extGetSurfaceHandle(surface, &surfaceInfo.sharedHandle);
 }
 
-void VASurface::applyPlanarOptions(SharedSurfaceInfo &sharedSurfaceInfo, cl_uint plane, cl_mem_flags flags) {
-    bool isRGBPFormat = debugManager.flags.EnableExtendedVaFormats.get() && sharedSurfaceInfo.imageFourcc == VA_FOURCC_RGBP;
+void applyPlanarOptions(SharedSurfaceInfo &sharedSurfaceInfo, cl_uint plane) {
+    const bool isRGBPFormat = VASurface::isSupportedFourCCThreePlaneFormat(sharedSurfaceInfo.imageFourcc);
 
-    if (plane == 0) {
-        sharedSurfaceInfo.imgInfo.plane = ImagePlane::planeY;
+    switch (plane) {
+    case 0:
         sharedSurfaceInfo.channelOrder = CL_R;
-    } else if (plane == 1) {
-        sharedSurfaceInfo.imgInfo.plane = ImagePlane::planeU;
+        break;
+    case 1:
         sharedSurfaceInfo.channelOrder = isRGBPFormat ? CL_R : CL_RG;
-    } else if (plane == 2) {
+        break;
+    case 2:
         UNRECOVERABLE_IF(!isRGBPFormat);
-        sharedSurfaceInfo.imgInfo.plane = ImagePlane::planeV;
         sharedSurfaceInfo.channelOrder = CL_R;
-    } else {
+        break;
+    default:
         UNRECOVERABLE_IF(true);
     }
 
-    auto gmmSurfaceFormat = Image::getSurfaceFormatFromTable(flags, &sharedSurfaceInfo.gmmImgFormat); // vaImage.format.fourcc == VA_FOURCC_NV12
-
-    if (debugManager.flags.EnableExtendedVaFormats.get() && sharedSurfaceInfo.imageFourcc == VA_FOURCC_RGBP) {
-        sharedSurfaceInfo.channelType = CL_UNORM_INT8;
-        gmmSurfaceFormat = VASurface::getExtendedSurfaceFormatInfo(sharedSurfaceInfo.imageFourcc);
-    } else if (sharedSurfaceInfo.imageFourcc == VA_FOURCC_P010 || sharedSurfaceInfo.imageFourcc == VA_FOURCC_P016) {
+    if (sharedSurfaceInfo.imageFourcc == VA_FOURCC_P010 || sharedSurfaceInfo.imageFourcc == VA_FOURCC_P016) {
         sharedSurfaceInfo.channelType = CL_UNORM_INT16;
-        gmmSurfaceFormat = VASurface::getExtendedSurfaceFormatInfo(sharedSurfaceInfo.imageFourcc);
     }
-    sharedSurfaceInfo.imgInfo.surfaceFormat = &gmmSurfaceFormat->surfaceFormat;
 }
 
-void VASurface::applyPackedOptions(SharedSurfaceInfo &sharedSurfaceInfo) {
-    if (sharedSurfaceInfo.imageFourcc == VA_FOURCC_Y210) {
+void applyPackedOptions(SharedSurfaceInfo &sharedSurfaceInfo) {
+    switch (sharedSurfaceInfo.imageFourcc) {
+    case VA_FOURCC_Y210:
         sharedSurfaceInfo.channelType = CL_UNORM_INT16;
         sharedSurfaceInfo.channelOrder = CL_RGBA;
-    } else if (sharedSurfaceInfo.imageFourcc == VA_FOURCC_ARGB) {
+        break;
+    case VA_FOURCC_ARGB:
         sharedSurfaceInfo.channelType = CL_UNORM_INT8;
         sharedSurfaceInfo.channelOrder = CL_RGBA;
-    } else {
+        break;
+    default:
         sharedSurfaceInfo.channelType = CL_UNORM_INT8;
         sharedSurfaceInfo.channelOrder = CL_YUYV_INTEL;
+        break;
     }
+}
+
+std::optional<ze_image_format_layout_t> getPlanarViewLayout(uint32_t imageFourcc) {
+    switch (imageFourcc) {
+    case VA_FOURCC_P010:
+        return ZE_IMAGE_FORMAT_LAYOUT_P010;
+    case VA_FOURCC_P016:
+        return ZE_IMAGE_FORMAT_LAYOUT_P016;
+    case VA_FOURCC_RGBP:
+        return ZE_IMAGE_FORMAT_LAYOUT_RGBP;
+    case VA_FOURCC_NV12:
+        return ZE_IMAGE_FORMAT_LAYOUT_NV12;
+    case VA_FOURCC_YUY2:
+        return ZE_IMAGE_FORMAT_LAYOUT_YUY2;
+    case VA_FOURCC_Y210:
+        return ZE_IMAGE_FORMAT_LAYOUT_Y210;
+    default:
+        return std::nullopt;
+    }
+}
+
+} // namespace
+
+bool VASurface::isSupportedPackedFormat(uint32_t fourcc) {
+    switch (fourcc) {
+    case VA_FOURCC_YUY2:
+    case VA_FOURCC_Y210:
+    case VA_FOURCC_ARGB:
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool VASurface::isSupportedFourCCTwoPlaneFormat(uint32_t fourcc) {
+    return fourcc == VA_FOURCC_NV12 || fourcc == VA_FOURCC_P010 || fourcc == VA_FOURCC_P016;
+}
+
+bool VASurface::isSupportedFourCCThreePlaneFormat(uint32_t fourcc) {
+    return debugManager.flags.EnableExtendedVaFormats.get() && fourcc == VA_FOURCC_RGBP;
 }
 
 Image *VASurface::createSharedVaSurface(Context *context, VASharingFunctions *sharingFunctions,
-                                        cl_mem_flags flags, cl_mem_flags_intel flagsIntel, VASurfaceID *surface,
+                                        cl_mem_flags flags, VASurfaceID *surface,
                                         cl_uint plane, cl_int *errcodeRet) {
     ErrorCodeHelper errorCode(errcodeRet, CL_SUCCESS);
 
     SharedSurfaceInfo sharedSurfaceInfo{};
-    sharedSurfaceInfo.plane = plane;
 
-    std::unique_lock<std::mutex> lock(sharingFunctions->mutex);
+    {
+        std::lock_guard<std::mutex> lock(sharingFunctions->mutex);
 
-    auto result = getSurfaceDescription(sharedSurfaceInfo, sharingFunctions, surface);
+        const auto result = getSurfaceDescription(sharedSurfaceInfo, sharingFunctions, surface, plane);
+        if (result != VA_STATUS_SUCCESS) {
+            errorCode.set(static_cast<cl_int>(result));
+            return nullptr;
+        }
 
-    if (result != VA_STATUS_SUCCESS) {
-        errorCode.set(static_cast<cl_int>(result));
-        return nullptr;
+        if (VA_INVALID_ID != sharedSurfaceInfo.imageId) {
+            sharingFunctions->destroyImage(sharedSurfaceInfo.imageId);
+        }
     }
 
-    if (VA_INVALID_ID != sharedSurfaceInfo.imageId) {
-        sharingFunctions->destroyImage(sharedSurfaceInfo.imageId);
-    }
-
-    lock.unlock();
-
-    ze_external_memory_import_fd_t l0imageHandleDesc{ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMPORT_FD};
-    l0imageHandleDesc.fd = sharedSurfaceInfo.sharedHandle;
-    l0imageHandleDesc.flags = ZE_EXTERNAL_MEMORY_TYPE_FLAG_OPAQUE_FD;
+    auto l0imageHandleDesc = createOpaqueFdImportDesc(sharedSurfaceInfo.sharedHandle);
 
     ze_image_desc_t l0imageDesc{ZE_STRUCTURE_TYPE_IMAGE_DESC};
-    l0imageDesc.miplevels = 0;
     l0imageDesc.pNext = &l0imageHandleDesc;
-    l0imageDesc.type = ze_image_type_t::ZE_IMAGE_TYPE_2D;
-    l0imageDesc.width = static_cast<uint32_t>(sharedSurfaceInfo.imgInfo.imgDesc.imageWidth);
-    l0imageDesc.height = static_cast<uint32_t>(sharedSurfaceInfo.imgInfo.imgDesc.imageHeight);
+    l0imageDesc.type = ZE_IMAGE_TYPE_2D;
+    l0imageDesc.width = sharedSurfaceInfo.imageWidth;
+    l0imageDesc.height = sharedSurfaceInfo.imageHeight;
     l0imageDesc.depth = 1;
-    l0imageDesc.arraylevels = 0;
 
-    bool needsView = true;
+    const auto viewLayout = getPlanarViewLayout(sharedSurfaceInfo.imageFourcc);
+    const bool needsView = viewLayout.has_value();
 
-    switch (sharedSurfaceInfo.imageFourcc) {
-    case VA_FOURCC_P010:
-        l0imageDesc.format.layout = ZE_IMAGE_FORMAT_LAYOUT_P010;
-        break;
-    case VA_FOURCC_P016:
-        l0imageDesc.format.layout = ZE_IMAGE_FORMAT_LAYOUT_P016;
-        break;
-    case VA_FOURCC_RGBP:
-        l0imageDesc.format.layout = ZE_IMAGE_FORMAT_LAYOUT_RGBP;
-        break;
-    case VA_FOURCC_NV12:
-        l0imageDesc.format.layout = ZE_IMAGE_FORMAT_LAYOUT_NV12;
-        break;
-    case VA_FOURCC_YUY2:
-        l0imageDesc.format.layout = ZE_IMAGE_FORMAT_LAYOUT_YUY2;
-        break;
-    case VA_FOURCC_Y210:
-        l0imageDesc.format.layout = ZE_IMAGE_FORMAT_LAYOUT_Y210;
-        break;
-    default:
-        needsView = false;
-        break;
-    }
+    auto hContext = context->getL0ContextHandle();
+    auto hDevice = context->getClDevice()->getL0Handle();
 
-    ze_result_t ret = ZE_RESULT_SUCCESS;
     ze_image_handle_t baseImageHandle{};
-    ze_image_view_planar_ext_desc_t l0imagePlannarDesc{ZE_STRUCTURE_TYPE_IMAGE_VIEW_PLANAR_EXT_DESC};
+    ze_image_view_planar_ext_desc_t l0imagePlanarDesc{ZE_STRUCTURE_TYPE_IMAGE_VIEW_PLANAR_EXT_DESC};
 
     if (needsView) {
-        ret = zeImageCreate(context->getL0ContextHandle(), context->getClDevice()->getL0Handle(), &l0imageDesc, &baseImageHandle);
-
+        l0imageDesc.format.layout = *viewLayout;
+        const auto ret = zeImageCreate(hContext, hDevice, &l0imageDesc, &baseImageHandle);
         if (ret != ZE_RESULT_SUCCESS) {
             errorCode.set(L0ToClResultMapper(ret));
             return nullptr;
         }
 
-        l0imagePlannarDesc.planeIndex = plane;
-        l0imageDesc.pNext = &l0imagePlannarDesc;
+        l0imagePlanarDesc.planeIndex = plane;
+        l0imageDesc.pNext = &l0imagePlanarDesc;
     }
 
-    if (VASurface::isSupportedPlanarFormat(sharedSurfaceInfo.imageFourcc)) {
-        applyPlanarOptions(sharedSurfaceInfo, plane, flags);
+    if (isSupportedPlanarFormat(sharedSurfaceInfo.imageFourcc)) {
+        applyPlanarOptions(sharedSurfaceInfo, plane);
     } else if (VASurface::isSupportedPackedFormat(sharedSurfaceInfo.imageFourcc)) {
         applyPackedOptions(sharedSurfaceInfo);
     } else {
@@ -243,20 +225,9 @@ Image *VASurface::createSharedVaSurface(Context *context, VASharingFunctions *sh
         return nullptr;
     }
 
-    cl_image_format imgFormat = {sharedSurfaceInfo.channelOrder, sharedSurfaceInfo.channelType};
-    Image::clToL0ImageFormat(l0imageDesc.format, imgFormat.image_channel_order, imgFormat.image_channel_data_type);
-
-    ze_srgb_ext_desc_t srgbExtDesc{ZE_STRUCTURE_TYPE_SRGB_EXT_DESC, l0imageDesc.pNext, Image::isSRGB(imgFormat.image_channel_order)};
-    l0imageDesc.pNext = &srgbExtDesc;
-
+    const cl_image_format imgFormat = {sharedSurfaceInfo.channelOrder, sharedSurfaceInfo.channelType};
     ze_image_handle_t imageHandle{};
-
-    if (needsView) {
-        ret = zeImageViewCreateExp(context->getL0ContextHandle(), context->getClDevice()->getL0Handle(), &l0imageDesc, baseImageHandle, &imageHandle);
-    } else {
-        ret = zeImageCreate(context->getL0ContextHandle(), context->getClDevice()->getL0Handle(), &l0imageDesc, &imageHandle);
-    }
-
+    const auto ret = createSharedImage(context, l0imageDesc, imgFormat, baseImageHandle, imageHandle);
     if (ret != ZE_RESULT_SUCCESS) {
         if (baseImageHandle != nullptr) {
             zeImageDestroy(baseImageHandle);
@@ -265,27 +236,22 @@ Image *VASurface::createSharedVaSurface(Context *context, VASharingFunctions *sh
         return nullptr;
     }
 
-    auto memoryProperties = ClMemoryPropertiesHelper::createMemoryProperties(flags, 0, 0, &context->getClDevice()->getDevice());
-    auto image = new Image(context, memoryProperties, flags, imageHandle, nullptr, baseImageHandle, false, imgFormat, nullptr);
-
-    auto vaSurface = new VASurface(sharingFunctions, sharedSurfaceInfo.imageId, plane, surface, context->getInteropUserSyncEnabled());
-    image->setSharingHandler(vaSurface);
+    auto image = createSharedImageObject(context, flags, imageHandle, baseImageHandle, imgFormat);
+    image->setSharingHandler(new VASurface(sharingFunctions, *surface, context->getInteropUserSyncEnabled()));
 
     return image;
 }
 
 void VASurface::synchronizeObject(UpdateData &updateData) {
     updateData.synchronizationStatus = SynchronizeStatus::ACQUIRE_SUCCESFUL;
-    if (!interopUserSync) {
-        if (sharingFunctions->syncSurface(surfaceId) != VA_STATUS_SUCCESS) {
-            updateData.synchronizationStatus = SYNCHRONIZE_ERROR;
-        }
+    if (!this->interopUserSync && this->sharingFunctions->syncSurface(this->surfaceId) != VA_STATUS_SUCCESS) {
+        updateData.synchronizationStatus = SYNCHRONIZE_ERROR;
     }
 }
 
 void VASurface::getMemObjectInfo(size_t &paramValueSize, void *&paramValue) {
-    paramValueSize = sizeof(surfaceIdPtr);
-    paramValue = &surfaceIdPtr;
+    paramValueSize = sizeof(this->surfaceIdPtr);
+    paramValue = &this->surfaceIdPtr;
 }
 
 bool VASurface::validate(cl_mem_flags flags, cl_uint plane) {
@@ -299,92 +265,7 @@ bool VASurface::validate(cl_mem_flags flags, cl_uint plane) {
     default:
         return false;
     }
-    if (plane > 1 && !debugManager.flags.EnableExtendedVaFormats.get()) {
-        return false;
-    }
-    return true;
-}
-
-const ClSurfaceFormatInfo *VASurface::getExtendedSurfaceFormatInfo(uint32_t formatFourCC) {
-    if (formatFourCC == VA_FOURCC_P010) {
-        static const ClSurfaceFormatInfo formatInfoP010 = {{CL_NV12_INTEL, CL_UNORM_INT16},
-                                                           {GmmFormat::p010,
-                                                            static_cast<SurfaceFormat>(NUM_GFX3DSTATE_SURFACEFORMATS), // not used for plane images
-                                                            0,
-                                                            1,
-                                                            2,
-                                                            2}};
-        return &formatInfoP010;
-    }
-    if (formatFourCC == VA_FOURCC_P016) {
-        static const ClSurfaceFormatInfo formatInfoP016 = {{CL_NV12_INTEL, CL_UNORM_INT16},
-                                                           {GmmFormat::p016,
-                                                            static_cast<SurfaceFormat>(NUM_GFX3DSTATE_SURFACEFORMATS), // not used for plane images
-                                                            0,
-                                                            1,
-                                                            2,
-                                                            2}};
-        return &formatInfoP016;
-    }
-    if (formatFourCC == VA_FOURCC_RGBP) {
-        static const ClSurfaceFormatInfo formatInfoRGBP = {{CL_NV12_INTEL, CL_UNORM_INT8},
-                                                           {GmmFormat::rgbp,
-                                                            static_cast<SurfaceFormat>(GFX3DSTATE_SURFACEFORMAT_R8_UNORM), // not used for plane images
-                                                            0,
-                                                            1,
-                                                            1,
-                                                            1}};
-        return &formatInfoRGBP;
-    }
-    if (formatFourCC == VA_FOURCC_YUY2) {
-        static const ClSurfaceFormatInfo formatInfoYUY2 = {{CL_YUYV_INTEL, CL_UNORM_INT8},
-                                                           {GmmFormat::ycrcbNormal,
-                                                            static_cast<SurfaceFormat>(GFX3DSTATE_SURFACEFORMAT_YCRCB_NORMAL),
-                                                            0,
-                                                            2,
-                                                            1,
-                                                            2}};
-        return &formatInfoYUY2;
-    }
-    if (formatFourCC == VA_FOURCC_Y210) {
-        static const ClSurfaceFormatInfo formatInfoY210 = {{CL_RGBA, CL_UNORM_INT16},
-                                                           {GmmFormat::y210,
-                                                            static_cast<SurfaceFormat>(GFX3DSTATE_SURFACEFORMAT_R16G16B16A16_UNORM),
-                                                            0,
-                                                            4,
-                                                            2,
-                                                            8}};
-        return &formatInfoY210;
-    }
-
-    if (formatFourCC == VA_FOURCC_ARGB) {
-        static const ClSurfaceFormatInfo formatInfoARGB = {{CL_RGBA, CL_UNORM_INT8},
-                                                           {GmmFormat::r8g8b8a8Unorm,
-                                                            static_cast<SurfaceFormat>(GFX3DSTATE_SURFACEFORMAT_R8G8B8A8_UNORM),
-                                                            0,
-                                                            4,
-                                                            1,
-                                                            4}};
-        return &formatInfoARGB;
-    }
-
-    return nullptr;
-}
-
-bool VASurface::isSupportedFourCCTwoPlaneFormat(int fourcc) {
-    if ((fourcc == VA_FOURCC_NV12) ||
-        (fourcc == VA_FOURCC_P010) ||
-        (fourcc == VA_FOURCC_P016)) {
-        return true;
-    }
-    return false;
-}
-
-bool VASurface::isSupportedFourCCThreePlaneFormat(int fourcc) {
-    if (debugManager.flags.EnableExtendedVaFormats.get() && fourcc == VA_FOURCC_RGBP) {
-        return true;
-    }
-    return false;
+    return plane <= 1 || debugManager.flags.EnableExtendedVaFormats.get();
 }
 
 } // namespace LEO

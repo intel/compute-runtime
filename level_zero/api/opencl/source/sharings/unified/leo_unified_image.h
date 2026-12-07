@@ -21,7 +21,7 @@ class UnifiedImage : public UnifiedSharing {
     using UnifiedSharing::UnifiedSharing;
 
   public:
-    static Image *createSharedUnifiedImage(Context *context, cl_mem_flags flags, UnifiedSharingMemoryDescription description,
+    static Image *createSharedUnifiedImage(Context *context, cl_mem_flags flags, const UnifiedSharingMemoryDescription &description,
                                            const cl_image_format *imageFormat, const cl_image_desc *imageDesc, cl_int *errcodeRet);
 };
 

@@ -5,7 +5,6 @@
  *
  */
 
-#include "shared/source/helpers/array_count.h"
 #include "shared/source/helpers/image_plane.h"
 
 #include "level_zero/api/opencl/source/sharings/d3d/leo_d3d_sharing.h"
@@ -15,6 +14,7 @@
 #include "dxgi1_2.h"
 
 #include <algorithm>
+#include <array>
 
 namespace NEO {
 namespace LEO {
@@ -39,14 +39,9 @@ void D3DSharingFunctions<D3DTypesHelper::D3D11>::createFence(D3DFence **fence) {
     ID3D11Device5 *d3d11Device5 = nullptr;
     d3dDevice->QueryInterface(__uuidof(ID3D11Device5), reinterpret_cast<void **>(&d3d11Device5));
     if (d3d11Device5) {
-        d3d11Device5->CreateFence(0, D3D11_FENCE_FLAG_NONE, __uuidof(D3DFence), (void **)fence);
+        d3d11Device5->CreateFence(0, D3D11_FENCE_FLAG_NONE, __uuidof(D3DFence), reinterpret_cast<void **>(fence));
         d3d11Device5->Release();
     }
-}
-
-template <typename D3D>
-void D3DSharingFunctions<D3D>::updateDevice(D3DResource *resource) {
-    resource->GetDevice(&d3dDevice);
 }
 
 template <typename D3D>
@@ -66,10 +61,9 @@ void D3DSharingFunctions<D3D>::fillCreateTexture2dDesc(D3DTexture2dDesc &desc, D
     desc.SampleDesc.Count = srcDesc->SampleDesc.Count;
     desc.SampleDesc.Quality = srcDesc->SampleDesc.Quality;
 
-    for (uint32_t i = 0u; i < (subresource % srcDesc->MipLevels); i++) {
-        desc.Width /= 2;
-        desc.Height /= 2;
-    }
+    const auto mipLevel = subresource % srcDesc->MipLevels;
+    desc.Width >>= mipLevel;
+    desc.Height >>= mipLevel;
 }
 
 template <typename D3D>
@@ -81,11 +75,10 @@ void D3DSharingFunctions<D3D>::fillCreateTexture3dDesc(D3DTexture3dDesc &desc, D
     desc.Format = srcDesc->Format;
     desc.MiscFlags = D3DResourceFlags::MISC_SHARED;
 
-    for (uint32_t i = 0u; i < (subresource % srcDesc->MipLevels); i++) {
-        desc.Width /= 2;
-        desc.Height /= 2;
-        desc.Depth /= 2;
-    }
+    const auto mipLevel = subresource % srcDesc->MipLevels;
+    desc.Width >>= mipLevel;
+    desc.Height >>= mipLevel;
+    desc.Depth >>= mipLevel;
 }
 
 template <typename D3D>
@@ -129,17 +122,9 @@ cl_int D3DSharingFunctions<D3D>::validateFormatSupport(DXGI_FORMAT format, cl_me
 
 template <typename D3D>
 std::vector<DXGI_FORMAT> &D3DSharingFunctions<D3D>::retrieveTextureFormats(cl_mem_object_type imageType, cl_uint plane) {
-    auto cached = textureFormatCache.find(imageType);
-    if (cached == textureFormatCache.end()) {
-        bool success;
-        std::tie(cached, success) = textureFormatCache.emplace(imageType, std::vector<DXGI_FORMAT>(0));
-        if (!success) {
-            return dxgiNoFormats;
-        }
-        std::vector<DXGI_FORMAT> &cachedFormats = cached->second;
-        std::vector<DXGI_FORMAT> planarFormats(0);
-
-        constexpr DXGI_FORMAT dxgiFormats[] = {
+    auto cached = this->textureFormatCache.find(imageType);
+    if (cached == this->textureFormatCache.end()) {
+        constexpr std::array dxgiFormats = {
             DXGI_FORMAT_R32G32B32A32_TYPELESS,
             DXGI_FORMAT_R32G32B32A32_FLOAT,
             DXGI_FORMAT_R32G32B32A32_UINT,
@@ -256,51 +241,47 @@ std::vector<DXGI_FORMAT> &D3DSharingFunctions<D3D>::retrieveTextureFormats(cl_me
             DXGI_FORMAT_V208,
             DXGI_FORMAT_V408,
             DXGI_FORMAT_FORCE_UINT};
-        cachedFormats.reserve(arrayCount(dxgiFormats));
-        for (auto dxgiFormat : dxgiFormats) {
+
+        std::vector<DXGI_FORMAT> supportedFormats;
+        supportedFormats.reserve(dxgiFormats.size());
+        std::vector<DXGI_FORMAT> planarFormats;
+        for (const auto dxgiFormat : dxgiFormats) {
             if (dxgiToOpenCLImageFormat(dxgiFormat, ImagePlane::noPlane).first == 0) {
                 continue;
             }
             UINT format = 0;
-            if (checkFormatSupport(dxgiFormat, &format)) {
-                if (memObjectFormatSupport(imageType, format)) {
-                    cachedFormats.push_back(dxgiFormat);
-                    if (D3DSharing<D3D>::isFormatWithPlane1(dxgiFormat)) {
-                        planarFormats.push_back(dxgiFormat);
-                    }
-                }
+            if (!this->checkFormatSupport(dxgiFormat, &format) || !this->memObjectFormatSupport(imageType, format)) {
+                continue;
+            }
+            supportedFormats.push_back(dxgiFormat);
+            if (isFormatWithPlane1(dxgiFormat)) {
+                planarFormats.push_back(dxgiFormat);
             }
         }
-        cachedFormats.shrink_to_fit();
-        textureFormatPlane1Cache.emplace(imageType, planarFormats);
+        supportedFormats.shrink_to_fit();
+        cached = this->textureFormatCache.emplace(imageType, std::move(supportedFormats)).first;
+        this->textureFormatPlane1Cache.emplace(imageType, std::move(planarFormats));
     }
 
     if (plane == 1) {
-        return textureFormatPlane1Cache.find(imageType)->second;
+        return this->textureFormatPlane1Cache.find(imageType)->second;
     }
     return cached->second;
 }
 
-template <>
-bool D3DSharingFunctions<D3DTypesHelper::D3D10>::memObjectFormatSupport(cl_mem_object_type objectType, UINT format) {
-    auto d3dformat = static_cast<D3D10_FORMAT_SUPPORT>(format);
-    return ((objectType & CL_MEM_OBJECT_BUFFER) && (d3dformat & D3D10_FORMAT_SUPPORT_BUFFER)) || ((objectType & CL_MEM_OBJECT_IMAGE2D) && (d3dformat & D3D10_FORMAT_SUPPORT_TEXTURE2D)) || ((objectType & CL_MEM_OBJECT_IMAGE3D) && (d3dformat & D3D10_FORMAT_SUPPORT_TEXTURE3D));
-}
-
-template <>
-bool D3DSharingFunctions<D3DTypesHelper::D3D11>::memObjectFormatSupport(cl_mem_object_type objectType, UINT format) {
-    auto d3dformat = static_cast<D3D11_FORMAT_SUPPORT>(format);
-    return ((objectType & CL_MEM_OBJECT_BUFFER) && (d3dformat & D3D11_FORMAT_SUPPORT_BUFFER)) || ((objectType & CL_MEM_OBJECT_IMAGE2D) && (d3dformat & D3D11_FORMAT_SUPPORT_TEXTURE2D)) || ((objectType & CL_MEM_OBJECT_IMAGE3D) && (d3dformat & D3D11_FORMAT_SUPPORT_TEXTURE3D));
+template <typename D3D>
+bool D3DSharingFunctions<D3D>::memObjectFormatSupport(cl_mem_object_type objectType, UINT format) {
+    static_assert(static_cast<UINT>(D3D10_FORMAT_SUPPORT_BUFFER) == static_cast<UINT>(D3D11_FORMAT_SUPPORT_BUFFER));
+    static_assert(static_cast<UINT>(D3D10_FORMAT_SUPPORT_TEXTURE2D) == static_cast<UINT>(D3D11_FORMAT_SUPPORT_TEXTURE2D));
+    static_assert(static_cast<UINT>(D3D10_FORMAT_SUPPORT_TEXTURE3D) == static_cast<UINT>(D3D11_FORMAT_SUPPORT_TEXTURE3D));
+    return ((objectType & CL_MEM_OBJECT_BUFFER) && (format & D3D11_FORMAT_SUPPORT_BUFFER)) ||
+           ((objectType & CL_MEM_OBJECT_IMAGE2D) && (format & D3D11_FORMAT_SUPPORT_TEXTURE2D)) ||
+           ((objectType & CL_MEM_OBJECT_IMAGE3D) && (format & D3D11_FORMAT_SUPPORT_TEXTURE3D));
 }
 
 template <typename D3D>
 void D3DSharingFunctions<D3D>::getBufferDesc(D3DBufferDesc *bufferDesc, D3DBufferObj *buffer) {
     buffer->GetDesc(bufferDesc);
-}
-
-template <typename D3D>
-void D3DSharingFunctions<D3D>::getTexture2dDesc(D3DTexture2dDesc *textureDesc, D3DTexture2d *texture) {
-    texture->GetDesc(textureDesc);
 }
 
 template <typename D3D>
@@ -311,7 +292,7 @@ void D3DSharingFunctions<D3D>::getTexture3dDesc(D3DTexture3dDesc *textureDesc, D
 template <typename D3D>
 void D3DSharingFunctions<D3D>::getSharedHandle(D3DResource *resource, void **handle) {
     IDXGIResource *dxgiResource = nullptr;
-    resource->QueryInterface(__uuidof(IDXGIResource), (void **)&dxgiResource);
+    resource->QueryInterface(__uuidof(IDXGIResource), reinterpret_cast<void **>(&dxgiResource));
     dxgiResource->GetSharedHandle(handle);
     dxgiResource->Release();
 }
@@ -320,23 +301,11 @@ template <typename D3D>
 void D3DSharingFunctions<D3D>::getSharedNTHandle(D3DResource *resource, void **handle) {
     IDXGIResource *dxgiResource = nullptr;
     IDXGIResource1 *dxgiResource1 = nullptr;
-    resource->QueryInterface(__uuidof(IDXGIResource), (void **)&dxgiResource);
-    dxgiResource->QueryInterface(__uuidof(IDXGIResource1), (void **)&dxgiResource1);
+    resource->QueryInterface(__uuidof(IDXGIResource), reinterpret_cast<void **>(&dxgiResource));
+    dxgiResource->QueryInterface(__uuidof(IDXGIResource1), reinterpret_cast<void **>(&dxgiResource1));
     dxgiResource1->CreateSharedHandle(nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE, nullptr, handle);
     dxgiResource1->Release();
     dxgiResource->Release();
-}
-
-template <typename D3D>
-void D3DSharingFunctions<D3D>::addRef(D3DResource *resource) {
-    resource->AddRef();
-}
-
-template <typename D3D>
-void D3DSharingFunctions<D3D>::release(IUnknown *resource) {
-    if (resource) {
-        resource->Release();
-    }
 }
 
 template <typename D3D>
@@ -372,7 +341,6 @@ void D3DSharingFunctions<D3DTypesHelper::D3D10>::flushAndWait(D3DQuery *query) {
     query->End();
     d3dDevice->Flush();
     while (query->GetData(nullptr, 0, 0) != S_OK) {
-        ;
     }
 }
 
@@ -385,7 +353,6 @@ void D3DSharingFunctions<D3DTypesHelper::D3D11>::flushAndWait(D3DQuery *query) {
     d3d11DeviceContext->End(query);
     d3d11DeviceContext->Flush();
     while (d3d11DeviceContext->GetData(query, nullptr, 0, 0) != S_OK) {
-        ;
     }
 }
 
@@ -396,7 +363,6 @@ void D3DSharingFunctions<D3DTypesHelper::D3D11>::signalAndWait(D3DFence *fence) 
     auto valueToWait = fence->GetCompletedValue() + 1;
     d3d11DeviceContext4->Signal(fence, valueToWait);
     while (fence->GetCompletedValue() < valueToWait) {
-        ;
     }
     d3d11DeviceContext4->Release();
 }
@@ -419,22 +385,6 @@ void D3DSharingFunctions<D3DTypesHelper::D3D11>::releaseDeviceContext(D3DQuery *
     d3d11DeviceContext->Release();
     d3d11DeviceContext = nullptr;
 }
-template <typename D3D>
-void D3DSharingFunctions<D3D>::getDxgiDesc(DXGI_ADAPTER_DESC *dxgiDesc, IDXGIAdapter *adapter, D3DDevice *device) {
-    if (!adapter) {
-        IDXGIDevice *dxgiDevice = nullptr;
-        device->QueryInterface(__uuidof(IDXGIDevice), (void **)&dxgiDevice);
-        dxgiDevice->GetAdapter(&adapter);
-        dxgiDevice->Release();
-    } else {
-        adapter->AddRef();
-    }
-    adapter->GetDesc(dxgiDesc);
-    adapter->Release();
-}
-
-template D3DSharingFunctions<D3DTypesHelper::D3D10> *Context::getSharing<D3DSharingFunctions<D3DTypesHelper::D3D10>>();
-template D3DSharingFunctions<D3DTypesHelper::D3D11> *Context::getSharing<D3DSharingFunctions<D3DTypesHelper::D3D11>>();
 
 template class D3DSharingFunctions<D3DTypesHelper::D3D10>;
 template class D3DSharingFunctions<D3DTypesHelper::D3D11>;

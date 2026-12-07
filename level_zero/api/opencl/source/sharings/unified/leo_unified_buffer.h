@@ -19,15 +19,13 @@ namespace LEO {
 class Buffer;
 class ClDevice;
 class Context;
-enum class UnifiedSharingHandleType;
-struct UnifiedSharingMemoryDescription;
 
 class UnifiedBuffer : public UnifiedSharing {
     using UnifiedSharing::UnifiedSharing;
 
   public:
-    static Buffer *createSharedUnifiedBuffer(Context *context, cl_mem_flags flags, UnifiedSharingMemoryDescription description, cl_int *errcodeRet);
-    static Buffer *importExternalMemoryBuffer(Context *context, MemoryProperties memoryProperties, cl_mem_flags flags, UnifiedSharingMemoryDescription description,
+    static Buffer *createSharedUnifiedBuffer(Context *context, cl_mem_flags flags, const UnifiedSharingMemoryDescription &description, cl_int *errcodeRet);
+    static Buffer *importExternalMemoryBuffer(Context *context, MemoryProperties memoryProperties, cl_mem_flags flags, const UnifiedSharingMemoryDescription &description,
                                               ClDevice *importDevice, cl_int *errcodeRet);
     static ClDevice *selectExternalMemoryImportDevice(Context *context, const MemoryProperties &memoryProperties);
 };

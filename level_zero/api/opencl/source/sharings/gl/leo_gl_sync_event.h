@@ -12,7 +12,7 @@
 #include "level_zero/api/opencl/source/event/leo_event.h"
 
 struct _tagGLCLSyncInfo;
-typedef _tagGLCLSyncInfo GL_CL_SYNC_INFO;
+using GL_CL_SYNC_INFO = _tagGLCLSyncInfo;
 
 namespace NEO {
 namespace LEO {
@@ -21,7 +21,6 @@ class Context;
 
 class GlSyncEvent : public Event {
   public:
-    GlSyncEvent() = delete;
     GlSyncEvent(Context &context, const GL_CL_SYNC_INFO &sync);
     ~GlSyncEvent() override;
 

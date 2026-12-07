@@ -7,13 +7,11 @@
 
 #include "level_zero/api/opencl/source/sharings/gl/leo_gl_sharing.h"
 
-#include "shared/source/helpers/string.h"
-
-#include "level_zero/api/opencl/source/context/leo_context.h"
 #include "level_zero/api/opencl/source/sharings/gl/leo_gl_context_guard.h"
 #include "level_zero/api/opencl/source/sharings/leo_sharing_factory.h"
 
 #include <algorithm>
+#include <string_view>
 #include <unordered_map>
 
 namespace NEO {
@@ -107,22 +105,47 @@ int GlSharing::synchronizeHandler(UpdateData &updateData) {
     return CL_SUCCESS;
 }
 
-char *createArbSyncEventName() {
-    static std::atomic<uint32_t> synchCounter{0};
-    uint32_t id = synchCounter++;
-    constexpr int maxDigitsForId = std::numeric_limits<uint32_t>::digits10;
-    static const char prefix[] = "NEO_SYNC_";
-    constexpr int nameMaxLen = sizeof(prefix) + maxDigitsForId + 1;
-    char *ret = new char[nameMaxLen];
+namespace {
+std::string_view toStringView(const unsigned char *glString) {
+    return reinterpret_cast<const char *>(glString);
+}
+} // namespace
 
-    snprintf(ret, nameMaxLen, "%s_%d", prefix, id);
+bool GLSharingFunctions::isOpenGlExtensionSupported(const unsigned char *pExtensionString) const {
+    if (this->glGetStringi == nullptr || this->glGetIntegerv == nullptr) {
+        return false;
+    }
 
-    return ret;
+    const auto requestedExtension = toStringView(pExtensionString);
+    cl_int numberOfExtensions = 0;
+    this->glGetIntegerv(GL_NUM_EXTENSIONS, &numberOfExtensions);
+    for (cl_int i = 0; i < numberOfExtensions; i++) {
+        if (toStringView(this->glGetStringi(GL_EXTENSIONS, i)) == requestedExtension) {
+            return true;
+        }
+    }
+    return false;
 }
 
-void destroyArbSyncEventName(char *name) { delete[] name; }
+bool GLSharingFunctions::isOpenGlSharingSupported() const {
+    const auto vendor = toStringView(this->glGetString(GL_VENDOR));
+    if (vendor.empty() || vendor != "Intel") {
+        return false;
+    }
 
-template GLSharingFunctions *Context::getSharing<GLSharingFunctions>();
+    const auto version = toStringView(this->glGetString(GL_VERSION));
+    if (version.empty()) {
+        return false;
+    }
+
+    if (version.find("OpenGL ES") != std::string_view::npos) {
+        const unsigned char supportGLOES[] = "GL_OES_framebuffer_object";
+        return version.find("OpenGL ES 1.") == std::string_view::npos || this->isOpenGlExtensionSupported(supportGLOES);
+    }
+
+    const unsigned char supportGLEXT[] = "GL_EXT_framebuffer_object";
+    return version[0] >= '3' || this->isOpenGlExtensionSupported(supportGLEXT);
+}
 
 } // namespace LEO
 } // namespace NEO

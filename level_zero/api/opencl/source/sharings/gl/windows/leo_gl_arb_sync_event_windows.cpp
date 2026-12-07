@@ -24,8 +24,27 @@
 #include "level_zero/core/source/device/device.h"
 #include "level_zero/core/source/event/event.h"
 
+#include <atomic>
+#include <cstdio>
+#include <limits>
+
 namespace NEO {
 namespace LEO {
+
+namespace {
+
+char *createArbSyncEventName() {
+    static std::atomic<uint32_t> synchCounter{0};
+    const uint32_t id = synchCounter++;
+    constexpr int maxDigitsForId = std::numeric_limits<uint32_t>::digits10;
+    static const char prefix[] = "NEO_SYNC_";
+    constexpr int nameMaxLen = sizeof(prefix) + maxDigitsForId + 1;
+    char *name = new char[nameMaxLen];
+
+    snprintf(name, nameMaxLen, "%s_%d", prefix, id);
+
+    return name;
+}
 
 void destroySync(NEO::Gdi &gdi, D3DKMT_HANDLE sync) {
     if (!sync) {
@@ -37,7 +56,7 @@ void destroySync(NEO::Gdi &gdi, D3DKMT_HANDLE sync) {
     DEBUG_BREAK_IF(STATUS_SUCCESS != status);
 }
 
-void destroyEvent(NEO::OSInterface &osInterface, HANDLE event) {
+void destroyEvent(HANDLE event) {
     if (!event) {
         return;
     }
@@ -45,6 +64,16 @@ void destroyEvent(NEO::OSInterface &osInterface, HANDLE event) {
     [[maybe_unused]] auto ret = NEO::SysCalls::closeHandle(event);
     DEBUG_BREAK_IF(TRUE != ret);
 }
+
+NEO::EngineControl &getDefaultEngine(Event &event) {
+    return event.getL0Object()->getDevice()->getNEODevice()->getDefaultEngine();
+}
+
+NEO::OSInterface &getOsInterface(Event &event) {
+    return *getDefaultEngine(event).commandStreamReceiver->getOSInterface();
+}
+
+} // namespace
 
 void cleanupArbSyncObject(NEO::OSInterface &osInterface, CL_GL_SYNC_INFO *glSyncInfo) {
     if (nullptr == glSyncInfo) {
@@ -57,18 +86,18 @@ void cleanupArbSyncObject(NEO::OSInterface &osInterface, CL_GL_SYNC_INFO *glSync
     destroySync(*gdi, glSyncInfo->serverSynchronizationObject);
     destroySync(*gdi, glSyncInfo->clientSynchronizationObject);
     destroySync(*gdi, glSyncInfo->submissionSynchronizationObject);
-    destroyEvent(osInterface, glSyncInfo->event);
-    destroyEvent(osInterface, glSyncInfo->submissionEvent);
+    destroyEvent(glSyncInfo->event);
+    destroyEvent(glSyncInfo->submissionEvent);
 
-    destroyArbSyncEventName(glSyncInfo->eventName);
-    destroyArbSyncEventName(glSyncInfo->submissionEventName);
+    delete[] glSyncInfo->eventName;
+    delete[] glSyncInfo->submissionEventName;
 }
 
 bool setupArbSyncObject(GLSharingFunctions &sharing, NEO::OSInterface &osInterface, CL_GL_SYNC_INFO &glSyncInfo) {
     auto &sharingFunctions = static_cast<GLSharingFunctionsWindows &>(sharing);
 
-    glSyncInfo.hContextToBlock = static_cast<D3DKMT_HANDLE>(sharingFunctions.getGLContextHandle());
-    auto glDevice = static_cast<D3DKMT_HANDLE>(sharingFunctions.getGLDeviceHandle());
+    glSyncInfo.hContextToBlock = sharingFunctions.getGLContextHandle();
+    const D3DKMT_HANDLE glDevice = sharingFunctions.getGLDeviceHandle();
     auto wddm = osInterface.getDriverModel()->as<NEO::Wddm>();
 
     D3DKMT_CREATESYNCHRONIZATIONOBJECT serverSyncInitInfo = {};
@@ -118,12 +147,11 @@ bool setupArbSyncObject(GLSharingFunctions &sharing, NEO::OSInterface &osInterfa
 }
 
 void signalArbSyncObject(NEO::OsContext &osContext, CL_GL_SYNC_INFO &glSyncInfo, bool signalAtSubmission) {
-    auto osContextWin = static_cast<OsContextWin *>(&osContext);
-    UNRECOVERABLE_IF(!osContextWin);
-    auto wddm = osContextWin->getWddm();
+    auto &osContextWin = static_cast<OsContextWin &>(osContext);
+    auto wddm = osContextWin.getWddm();
 
     D3DKMT_SIGNALSYNCHRONIZATIONOBJECT signalServerClientSyncInfo = {};
-    signalServerClientSyncInfo.hContext = osContextWin->getWddmContextHandle();
+    signalServerClientSyncInfo.hContext = osContextWin.getWddmContextHandle();
     signalServerClientSyncInfo.Flags.SignalAtSubmission = signalAtSubmission;
     signalServerClientSyncInfo.ObjectHandleArray[0] = glSyncInfo.serverSynchronizationObject;
     signalServerClientSyncInfo.ObjectHandleArray[1] = glSyncInfo.clientSynchronizationObject;
@@ -135,7 +163,7 @@ void signalArbSyncObject(NEO::OsContext &osContext, CL_GL_SYNC_INFO &glSyncInfo,
     }
 
     D3DKMT_SIGNALSYNCHRONIZATIONOBJECT signalSubmissionSyncInfo = {};
-    signalSubmissionSyncInfo.hContext = osContextWin->getWddmContextHandle();
+    signalSubmissionSyncInfo.hContext = osContextWin.getWddmContextHandle();
     signalSubmissionSyncInfo.Flags.SignalAtSubmission = 1; // Don't wait for GPU to complete processing command buffer
     signalSubmissionSyncInfo.ObjectHandleArray[0] = glSyncInfo.submissionSynchronizationObject;
     signalSubmissionSyncInfo.ObjectCount = 1;
@@ -175,26 +203,26 @@ void serverWaitForArbSyncObject(NEO::OSInterface &osInterface, CL_GL_SYNC_INFO &
 }
 
 GlArbSyncEvent::GlArbSyncEvent(Event &ev) : baseEvent(&ev), glSyncInfo(std::make_unique<CL_GL_SYNC_INFO>()) {
-    ev.getContext()->getSharing<GLSharingFunctionsWindows>()->glArbSyncObjectSetup(*ev.getL0Object()->getDevice()->getNEODevice()->getDefaultEngine().commandStreamReceiver->getOSInterface(), *glSyncInfo);
+    ev.getContext()->getSharing<GLSharingFunctionsWindows>()->glArbSyncObjectSetup(getOsInterface(ev), *this->glSyncInfo);
 }
 
 GlArbSyncEvent::~GlArbSyncEvent() {
-    baseEvent->getContext()->getSharing<GLSharingFunctionsWindows>()->glArbSyncObjectCleanup(*baseEvent->getL0Object()->getDevice()->getNEODevice()->getDefaultEngine().commandStreamReceiver->getOSInterface(), glSyncInfo.get());
+    this->baseEvent->getContext()->getSharing<GLSharingFunctionsWindows>()->glArbSyncObjectCleanup(getOsInterface(*this->baseEvent), this->glSyncInfo.get());
 }
 
 GlArbSyncEvent *GlArbSyncEvent::create(Event &baseEvent) {
     auto arbSyncEvent = new GlArbSyncEvent(baseEvent);
     baseEvent.setGlArbSyncEvent(arbSyncEvent);
 
-    auto alreadyCompletedData = new bool(baseEvent.queryAndUpdateEventStatus() == CL_COMPLETE);
+    auto alreadyCompletedData = std::make_unique<bool>(baseEvent.queryAndUpdateEventStatus() == CL_COMPLETE);
 
-    clSetEventCallback(&baseEvent, CL_COMPLETE, GlArbSyncEvent::unblockGlArbEvent, alreadyCompletedData);
+    clSetEventCallback(&baseEvent, CL_COMPLETE, GlArbSyncEvent::unblockGlArbEvent, alreadyCompletedData.release());
 
     return arbSyncEvent;
 }
 
 void GlArbSyncEvent::unblockGlArbEvent(cl_event event, cl_int status, void *userData) {
-    std::unique_ptr<bool> alreadyCompletedData(reinterpret_cast<bool *>(userData));
+    std::unique_ptr<bool> alreadyCompletedData(static_cast<bool *>(userData));
 
     auto pEvent = NEO::LEO::castToObject<NEO::LEO::Event>(event);
 
@@ -203,30 +231,20 @@ void GlArbSyncEvent::unblockGlArbEvent(cl_event event, cl_int status, void *user
         return;
     }
 
+    auto &defaultEngine = getDefaultEngine(*pEvent);
     if (*alreadyCompletedData) {
-        auto lock = pEvent->getL0Object()->getDevice()->getNEODevice()->getDefaultEngine().commandStreamReceiver->obtainUniqueOwnership();
-        pEvent->getL0Object()->getDevice()->getNEODevice()->getDefaultEngine().commandStreamReceiver->stopDirectSubmission(true, true);
+        auto lock = defaultEngine.commandStreamReceiver->obtainUniqueOwnership();
+        defaultEngine.commandStreamReceiver->stopDirectSubmission(true, true);
     }
 
-    pEvent->getContext()->getSharing<GLSharingFunctionsWindows>()->glArbSyncObjectSignal(*pEvent->getL0Object()->getDevice()->getNEODevice()->getDefaultEngine().osContext, *pEvent->getGlArbSyncEvent()->getSyncInfo(), true);
-    pEvent->getContext()->getSharing<GLSharingFunctionsWindows>()->glArbSyncObjectWaitServer(*pEvent->getL0Object()->getDevice()->getNEODevice()->getDefaultEngine().commandStreamReceiver->getOSInterface(), *pEvent->getGlArbSyncEvent()->getSyncInfo(), *alreadyCompletedData);
+    auto sharingFunctions = pEvent->getContext()->getSharing<GLSharingFunctionsWindows>();
+    auto &syncInfo = *pEvent->getGlArbSyncEvent()->getSyncInfo();
+    sharingFunctions->glArbSyncObjectSignal(*defaultEngine.osContext, syncInfo, true);
+    sharingFunctions->glArbSyncObjectWaitServer(*defaultEngine.commandStreamReceiver->getOSInterface(), syncInfo, *alreadyCompletedData);
 }
 
 } // namespace LEO
 } // namespace NEO
-
-extern "C" CL_API_ENTRY cl_int CL_API_CALL
-clEnqueueMarkerWithSyncObjectINTEL(cl_command_queue commandQueue,
-                                   cl_event *event,
-                                   cl_context *context) {
-    return CL_INVALID_OPERATION;
-}
-
-extern "C" CL_API_ENTRY cl_int CL_API_CALL
-clGetCLObjectInfoINTEL(cl_mem memObj,
-                       void *pResourceInfo) {
-    return CL_INVALID_OPERATION;
-}
 
 extern "C" CL_API_ENTRY cl_int CL_API_CALL
 clGetCLEventInfoINTEL(cl_event event, PCL_GL_SYNC_INFO *pSyncInfoHandleRet, cl_context *pClContextRet) {
@@ -250,13 +268,12 @@ clGetCLEventInfoINTEL(cl_event event, PCL_GL_SYNC_INFO *pSyncInfoHandleRet, cl_c
         return CL_INVALID_OPERATION;
     }
 
-    NEO::LEO::GlArbSyncEvent *arbSyncEvent = sharing->getOrCreateGlArbSyncEvent(*neoEvent);
+    auto arbSyncEvent = sharing->getOrCreateGlArbSyncEvent(*neoEvent);
     if (nullptr == arbSyncEvent) {
         return CL_OUT_OF_RESOURCES;
     }
 
-    CL_GL_SYNC_INFO *syncInfo = arbSyncEvent->getSyncInfo();
-    *pSyncInfoHandleRet = syncInfo;
+    *pSyncInfoHandleRet = arbSyncEvent->getSyncInfo();
     *pClContextRet = static_cast<cl_context>(neoEvent->getContext());
 
     return CL_SUCCESS;

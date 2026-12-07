@@ -6,23 +6,12 @@
  */
 
 #include "shared/source/debug_settings/debug_settings_manager.h"
-#include "shared/source/execution_environment/root_device_environment.h"
-#include "shared/source/gmm_helper/gmm.h"
-#include "shared/source/gmm_helper/resource_info.h"
-#include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/get_info.h"
-#include "shared/source/helpers/hw_info.h"
 #include "shared/source/helpers/surface_format_info.h"
-#include "shared/source/memory_manager/allocation_properties.h"
 #include "shared/source/os_interface/gl_wrapper.h"
-#include "shared/source/os_interface/product_helper.h"
 
-#include "level_zero/api/opencl/source/cl_device/leo_cl_device.h"
 #include "level_zero/api/opencl/source/context/leo_context.h"
 #include "level_zero/api/opencl/source/helpers/l0_to_cl_return_types_mapper.h"
-#include "level_zero/api/opencl/source/helpers/leo_cl_memory_properties_helpers.h"
-#include "level_zero/api/opencl/source/helpers/leo_gmm_types_converter.h"
-#include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_image.h"
 #include "level_zero/api/opencl/source/sharings/gl/leo_gl_texture.h"
 #include "level_zero/api/opencl/source/sharings/gl/linux/leo_gl_sharing_linux.h"
@@ -39,27 +28,15 @@ Image *GlTexture::createSharedGlTexture(Context *context, cl_mem_flags flags, cl
                                         cl_int *errcodeRet) {
     ErrorCodeHelper errorCode(errcodeRet, CL_SUCCESS);
 
-    struct mesa_glinterop_export_in texIn = {};
-    struct mesa_glinterop_export_out texOut = {};
-    struct mesa_glinterop_flush_out flushOut = {};
-    int fenceFd = -1;
+    mesa_glinterop_export_in texIn = {};
+    mesa_glinterop_export_out texOut = {};
 
     texIn.version = 2;
     texIn.target = getBaseTargetType(target);
     texIn.obj = texture;
     texIn.miplevel = miplevel;
 
-    switch (flags) {
-    case CL_MEM_READ_ONLY:
-        texIn.access = MESA_GLINTEROP_ACCESS_READ_ONLY;
-        break;
-    case CL_MEM_WRITE_ONLY:
-        texIn.access = MESA_GLINTEROP_ACCESS_WRITE_ONLY;
-        break;
-    case CL_MEM_READ_WRITE:
-        texIn.access = MESA_GLINTEROP_ACCESS_READ_WRITE;
-        break;
-    default:
+    if (!GLSharingFunctionsLinux::getGlInteropAccess(flags, texIn.access)) {
         errorCode.set(CL_INVALID_VALUE);
         return nullptr;
     }
@@ -71,20 +48,9 @@ Image *GlTexture::createSharedGlTexture(Context *context, cl_mem_flags flags, cl
         return nullptr;
     }
 
-    flushOut.version = 1;
-    flushOut.fence_fd = &fenceFd;
-
-    texOut.version = 2;
-
-    GLSharingFunctionsLinux *sharingFunctions = context->getSharing<GLSharingFunctionsLinux>();
-    int retValue;
-
-    bool success = sharingFunctions->flushObjectsAndWait(1, &texIn, &flushOut, &retValue);
-    if (success) {
-        retValue = sharingFunctions->exportObject(&texIn, &texOut);
-    }
-
-    if (!success || (retValue != MESA_GLINTEROP_SUCCESS) || (texOut.version != 2)) {
+    auto sharingFunctions = context->getSharing<GLSharingFunctionsLinux>();
+    int retValue = 0;
+    if (!sharingFunctions->flushAndExportObject(texIn, texOut, retValue)) {
         switch (retValue) {
         case MESA_GLINTEROP_INVALID_DISPLAY:
         case MESA_GLINTEROP_INVALID_CONTEXT:
@@ -124,7 +90,7 @@ Image *GlTexture::createSharedGlTexture(Context *context, cl_mem_flags flags, cl
     texInfo.textureBufferOffset = static_cast<GLint>(texOut.buf_offset);
 
     cl_image_format imgFormat{};
-    if (setClImageFormat(texInfo.glInternalFormat, imgFormat) == false) {
+    if (!setClImageFormat(texInfo.glInternalFormat, imgFormat)) {
         errorCode.set(CL_INVALID_GL_OBJECT);
         return nullptr;
     }
@@ -206,145 +172,30 @@ Image *GlTexture::createSharedGlTexture(Context *context, cl_mem_flags flags, cl
         return nullptr;
     }
 
-    Image::clToL0ImageFormat(l0imageDesc.format, imgFormat.image_channel_order, imgFormat.image_channel_data_type);
-
-    ze_srgb_ext_desc_t srgbExtDesc{ZE_STRUCTURE_TYPE_SRGB_EXT_DESC, l0imageDesc.pNext, Image::isSRGB(imgFormat.image_channel_order)};
-    l0imageDesc.pNext = &srgbExtDesc;
-
-    L0::ze_depth_stencil_format_ext_desc_t depthStencilDesc{};
-    if (imgFormat.image_channel_order == CL_DEPTH_STENCIL) {
-        if (imgFormat.image_channel_data_type == CL_UNORM_INT24) {
-            depthStencilDesc.format = L0::ZE_DEPTH_STENCIL_FORMAT_D24_UNORM_S8_UINT;
-        } else {
-            depthStencilDesc.format = L0::ZE_DEPTH_STENCIL_FORMAT_D32_FLOAT_S8X24_UINT;
-        }
-        depthStencilDesc.pNext = l0imageDesc.pNext;
-        l0imageDesc.pNext = &depthStencilDesc;
-        imgFormat.image_channel_order = CL_DEPTH;
-    }
-
-    ze_image_handle_t imageHandle{};
-    auto result = zeImageCreate(context->getL0ContextHandle(), context->getClDevice()->getL0Handle(), &l0imageDesc, &imageHandle);
-    if (result != ZE_RESULT_SUCCESS) {
+    ze_result_t result = ZE_RESULT_SUCCESS;
+    auto image = createImage(context, flags, l0imageDesc, imgFormat, result);
+    if (image == nullptr) {
         errorCode.set(L0ToClResultMapper(result));
         return nullptr;
     }
 
-    auto memoryProperties = ClMemoryPropertiesHelper::createMemoryProperties(flags, 0, 0, &context->getClDevice()->getDevice());
-    auto image = new Image(context, memoryProperties, flags, imageHandle, nullptr, nullptr, false, imgFormat, nullptr);
-
-    auto glTexture = new GlTexture(sharingFunctions, getClGlObjectType(target), texture, texInfo, target, std::max(miplevel, 0));
-    image->setSharingHandler(glTexture);
-
+    image->setSharingHandler(new GlTexture(sharingFunctions, getClGlObjectType(target), texture, texInfo, target, std::max(miplevel, 0)));
     return image;
 }
 
 void GlTexture::synchronizeObject(UpdateData &updateData) {
-    auto sharingFunctions = static_cast<GLSharingFunctionsLinux *>(this->sharingFunctions);
-
     /* Prepare flush request */
-    struct mesa_glinterop_export_in texIn = {};
-    struct mesa_glinterop_flush_out syncOut = {};
-    int fenceFd = -1;
-
+    mesa_glinterop_export_in texIn = {};
     texIn.version = 2;
     texIn.target = this->target;
     texIn.obj = this->clGlObjectId;
     texIn.miplevel = this->miplevel;
 
-    syncOut.version = 1;
-    syncOut.fence_fd = &fenceFd;
-
-    bool success = sharingFunctions->flushObjectsAndWait(1, &texIn, &syncOut);
+    const bool success = static_cast<GLSharingFunctionsLinux *>(this->sharingFunctions)->flushObject(texIn);
     updateData.synchronizationStatus = success ? SynchronizeStatus::ACQUIRE_SUCCESFUL : SynchronizeStatus::SYNCHRONIZE_ERROR;
 }
 
-cl_int GlTexture::getGlTextureInfo(cl_gl_texture_info paramName, size_t paramValueSize, void *paramValue, size_t *paramValueSizeRet) const {
-    GetInfoHelper info(paramValue, paramValueSize, paramValueSizeRet);
-
-    if (paramName == CL_GL_TEXTURE_TARGET) {
-        info.set<GLenum>(target);
-    } else if (paramName == CL_GL_MIPMAP_LEVEL) {
-        info.set<GLenum>(miplevel);
-    } else if (paramName == CL_GL_NUM_SAMPLES) {
-        info.set<GLsizei>(textureInfo.numberOfSamples > 1 ? textureInfo.numberOfSamples : 0);
-    } else {
-        return CL_INVALID_VALUE;
-    }
-    return CL_SUCCESS;
-}
-
-cl_mem_object_type GlTexture::getClMemObjectType(cl_GLenum glType) {
-    return static_cast<cl_mem_object_type>(getClObjectType(glType, false));
-}
-cl_gl_object_type GlTexture::getClGlObjectType(cl_GLenum glType) {
-    return static_cast<cl_gl_object_type>(getClObjectType(glType, true));
-}
-
-uint32_t GlTexture::getClObjectType(cl_GLenum glType, bool returnClGlObjectType) {
-    // return cl_gl_object_type if returnClGlObjectType is true, otherwise cl_mem_object_type
-    uint32_t retValue = 0;
-    switch (glType) {
-    case GL_TEXTURE_1D:
-        retValue = returnClGlObjectType ? CL_GL_OBJECT_TEXTURE1D : CL_MEM_OBJECT_IMAGE1D;
-        break;
-    case GL_TEXTURE_1D_ARRAY:
-        retValue = returnClGlObjectType ? CL_GL_OBJECT_TEXTURE1D_ARRAY : CL_MEM_OBJECT_IMAGE1D_ARRAY;
-        break;
-    case GL_TEXTURE_2D:
-    case GL_TEXTURE_RECTANGLE:
-    case GL_TEXTURE_CUBE_MAP_NEGATIVE_X:
-    case GL_TEXTURE_CUBE_MAP_POSITIVE_X:
-    case GL_TEXTURE_CUBE_MAP_NEGATIVE_Y:
-    case GL_TEXTURE_CUBE_MAP_POSITIVE_Y:
-    case GL_TEXTURE_CUBE_MAP_NEGATIVE_Z:
-    case GL_TEXTURE_CUBE_MAP_POSITIVE_Z:
-    case GL_TEXTURE_2D_MULTISAMPLE:
-        retValue = returnClGlObjectType ? CL_GL_OBJECT_TEXTURE2D : CL_MEM_OBJECT_IMAGE2D;
-        break;
-    case GL_TEXTURE_2D_ARRAY:
-    case GL_TEXTURE_2D_MULTISAMPLE_ARRAY:
-        retValue = returnClGlObjectType ? CL_GL_OBJECT_TEXTURE2D_ARRAY : CL_MEM_OBJECT_IMAGE2D_ARRAY;
-        break;
-    case GL_TEXTURE_3D:
-        retValue = returnClGlObjectType ? CL_GL_OBJECT_TEXTURE3D : CL_MEM_OBJECT_IMAGE3D;
-        break;
-    case GL_TEXTURE_BUFFER:
-        retValue = returnClGlObjectType ? CL_GL_OBJECT_TEXTURE_BUFFER : CL_MEM_OBJECT_IMAGE1D_BUFFER;
-        break;
-    case GL_RENDERBUFFER_EXT:
-        retValue = returnClGlObjectType ? CL_GL_OBJECT_RENDERBUFFER : CL_MEM_OBJECT_IMAGE2D;
-        break;
-    default:
-        retValue = 0;
-        break;
-    }
-    return retValue;
-}
-
-cl_GLenum GlTexture::getBaseTargetType(cl_GLenum target) {
-    cl_GLenum returnTarget = 0;
-    switch (target) {
-    case GL_TEXTURE_CUBE_MAP_NEGATIVE_X:
-    case GL_TEXTURE_CUBE_MAP_POSITIVE_X:
-    case GL_TEXTURE_CUBE_MAP_NEGATIVE_Y:
-    case GL_TEXTURE_CUBE_MAP_POSITIVE_Y:
-    case GL_TEXTURE_CUBE_MAP_NEGATIVE_Z:
-    case GL_TEXTURE_CUBE_MAP_POSITIVE_Z:
-        returnTarget = GL_TEXTURE_CUBE_MAP_ARB;
-        break;
-    default:
-        returnTarget = target;
-        break;
-    }
-    return returnTarget;
-}
-
-void GlTexture::releaseResource(MemObj *memObject, uint32_t rootDeviceIndex) {
-}
-
-void GlTexture::resolveGraphicsAllocationChange(osHandle currentSharedHandle, UpdateData *updateData) {
-}
+void GlTexture::releaseResource(MemObj *memObject, uint32_t rootDeviceIndex) {}
 
 } // namespace LEO
 } // namespace NEO

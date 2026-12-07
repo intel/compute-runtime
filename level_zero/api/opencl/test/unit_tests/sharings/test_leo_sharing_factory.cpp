@@ -20,9 +20,11 @@
 
 #include "CL/cl.h"
 
+#include <algorithm>
 #include <array>
 #include <memory>
 #include <string>
+#include <utility>
 
 namespace NEO {
 namespace LEO {
@@ -110,18 +112,14 @@ struct DefaultExtensionEnabledFactory : public SharingBuilderFactory {
 };
 
 struct SharingFactoryHelper : public SharingFactory {
-    static SharingBuilderFactory **builders() { return sharingContextBuilder; }
+    static auto &builders() { return sharingContextBuilder; }
 };
 
 struct SharingFactoryFixture : public Test<OclFixture> {
     void SetUp() override {
         Test<OclFixture>::SetUp();
 
-        auto builders = SharingFactoryHelper::builders();
-        for (size_t i = 0; i < static_cast<size_t>(SharingType::MAX_SHARING_VALUE); i++) {
-            savedBuilders[i] = builders[i];
-            builders[i] = nullptr;
-        }
+        savedBuilders = std::exchange(SharingFactoryHelper::builders(), {});
 
         clDevice = platform->getDevices()[0].get();
         cl_device_id clDeviceId = clDevice;
@@ -133,11 +131,8 @@ struct SharingFactoryFixture : public Test<OclFixture> {
         leoContext.reset();
         capturingContext.reset();
 
-        auto builders = SharingFactoryHelper::builders();
-        for (size_t i = 0; i < static_cast<size_t>(SharingType::MAX_SHARING_VALUE); i++) {
-            delete builders[i];
-            builders[i] = savedBuilders[i];
-        }
+        SharingFactory::clearSharingBuilders();
+        SharingFactoryHelper::builders() = savedBuilders;
 
         Test<OclFixture>::TearDown();
     }
@@ -149,14 +144,8 @@ struct SharingFactoryFixture : public Test<OclFixture> {
     }
 
     size_t countRegisteredBuilders() const {
-        size_t registered = 0u;
-        auto builders = SharingFactoryHelper::builders();
-        for (size_t i = 0; i < static_cast<size_t>(SharingType::MAX_SHARING_VALUE); i++) {
-            if (builders[i] != nullptr) {
-                registered++;
-            }
-        }
-        return registered;
+        const auto &builders = SharingFactoryHelper::builders();
+        return static_cast<size_t>(std::count_if(builders.begin(), builders.end(), [](const auto &builder) { return builder != nullptr; }));
     }
 
     ClDevice *clDevice = nullptr;
@@ -480,7 +469,7 @@ TEST_F(SharingFactoryFixture, givenTwoSharingTypesWhenRegisteringSharingsThenThe
     SharingFactory::RegisterSharing<MockSharingBuilderFactory, FakeVaSharing> registerVa;
     SharingFactory::RegisterSharing<MockSharingBuilderFactory, FakeUnifiedSharing> registerUnified;
 
-    auto builders = SharingFactoryHelper::builders();
+    const auto &builders = SharingFactoryHelper::builders();
     EXPECT_EQ(2u, countRegisteredBuilders());
     EXPECT_NE(nullptr, builders[SharingType::VA_SHARING]);
     EXPECT_NE(nullptr, builders[SharingType::UNIFIED_SHARING]);

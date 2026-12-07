@@ -62,23 +62,20 @@ struct VaDeviceTest : public Test<OclFixture> {
 TEST_F(VaDeviceTest, givenPciPathMatchingVaDisplayWhenGettingRootDeviceFromVaDisplayThenMatchingDeviceIsReturned) {
     drm->setPciPath(matchingPciPath);
 
-    VADevice vaDevice{};
-    EXPECT_EQ(clDevice, vaDevice.getRootDeviceFromVaDisplay(platform, getVaDisplay()));
+    EXPECT_EQ(clDevice, VADevice::getRootDeviceFromVaDisplay(platform, getVaDisplay()));
 }
 
 TEST_F(VaDeviceTest, givenPciPathNotMatchingVaDisplayWhenGettingRootDeviceFromVaDisplayThenNullptrIsReturned) {
     drm->setPciPath(otherPciPath);
 
-    VADevice vaDevice{};
-    EXPECT_EQ(nullptr, vaDevice.getRootDeviceFromVaDisplay(platform, getVaDisplay()));
+    EXPECT_EQ(nullptr, VADevice::getRootDeviceFromVaDisplay(platform, getVaDisplay()));
 }
 
 TEST_F(VaDeviceTest, givenUnavailableDevicePathWhenGettingRootDeviceFromVaDisplayThenNullptrIsReturned) {
     drm->setPciPath(matchingPciPath);
     VariableBackup<bool> failAccessBackup(&SysCalls::failAccess, true);
 
-    VADevice vaDevice{};
-    EXPECT_EQ(nullptr, vaDevice.getRootDeviceFromVaDisplay(platform, getVaDisplay()));
+    EXPECT_EQ(nullptr, VADevice::getRootDeviceFromVaDisplay(platform, getVaDisplay()));
 }
 
 TEST_F(VaDeviceTest, givenPciPathWithoutDrmNodeWhenGettingRootDeviceFromVaDisplayThenNullptrIsReturned) {
@@ -89,15 +86,7 @@ TEST_F(VaDeviceTest, givenPciPathWithoutDrmNodeWhenGettingRootDeviceFromVaDispla
         return sizeofPath;
     });
 
-    VADevice vaDevice{};
-    EXPECT_EQ(nullptr, vaDevice.getRootDeviceFromVaDisplay(platform, getVaDisplay()));
-}
-
-TEST_F(VaDeviceTest, givenVaDisplayWhenGettingDeviceFromVaThenRootDeviceLookupResultIsForwarded) {
-    drm->setPciPath(matchingPciPath);
-
-    VADevice vaDevice{};
-    EXPECT_EQ(clDevice, vaDevice.getDeviceFromVA(platform, getVaDisplay()));
+    EXPECT_EQ(nullptr, VADevice::getRootDeviceFromVaDisplay(platform, getVaDisplay()));
 }
 
 TEST_F(VaDeviceTest, givenMatchingVaDisplayWhenGettingDeviceIdsFromVaMediaAdapterThenReturnedHandleCastsBackToSameDevice) {

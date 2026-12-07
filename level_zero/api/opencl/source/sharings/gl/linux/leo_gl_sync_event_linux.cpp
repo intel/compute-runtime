@@ -15,14 +15,13 @@ GlSyncEvent::GlSyncEvent(Context &context, const GL_CL_SYNC_INFO &sync)
       glSync(std::make_unique<GL_CL_SYNC_INFO>(sync)) {
 }
 
-GlSyncEvent::~GlSyncEvent() {}
+GlSyncEvent::~GlSyncEvent() = default;
 
 GlSyncEvent *GlSyncEvent::create(Context &context, cl_GLsync sync, cl_int *errCode) {
     return nullptr;
 }
 
-void GlSyncEvent::signalGlEvent(void *userData) {
-}
+void GlSyncEvent::signalGlEvent(void *userData) {}
 
 } // namespace LEO
 } // namespace NEO

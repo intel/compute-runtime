@@ -21,10 +21,9 @@ class Image;
 class Context;
 
 class D3DSurface : public D3DSharing<D3DTypesHelper::D3D9> {
-    typedef typename D3DTypesHelper::D3D9::D3DTexture2dDesc D3D9SurfaceDesc;
-    typedef typename D3DTypesHelper::D3D9::D3DTexture2d D3D9Surface;
-    typedef typename D3DTypesHelper::D3D9::D3DResource D3DResource;
-    typedef typename D3DTypesHelper::D3D9::D3DDevice D3DDevice;
+    using D3D9SurfaceDesc = D3DTypesHelper::D3D9::D3DTexture2dDesc;
+    using D3D9Surface = D3DTypesHelper::D3D9::D3DTexture2d;
+    using D3DDevice = D3DTypesHelper::D3D9::D3DDevice;
 
   public:
     static Image *create(Context *context, cl_dx9_surface_info_khr *surfaceInfo, cl_mem_flags flags,
@@ -37,9 +36,9 @@ class D3DSurface : public D3DSharing<D3DTypesHelper::D3D9> {
     void releaseResource(MemObj *memObject, uint32_t rootDeviceIndex) override;
     int validateUpdateData(UpdateData &updateData) override;
 
-    cl_dx9_surface_info_khr &getSurfaceInfo() { return surfaceInfo; }
-    cl_dx9_media_adapter_type_khr &getAdapterType() { return adapterType; }
-    cl_uint &getPlane() { return plane; }
+    cl_dx9_surface_info_khr &getSurfaceInfo() { return this->surfaceInfo; }
+    cl_dx9_media_adapter_type_khr &getAdapterType() { return this->adapterType; }
+    cl_uint &getPlane() { return this->getSubresource(); }
 
     ~D3DSurface() override = default;
     const bool lockable = false;
@@ -47,13 +46,14 @@ class D3DSurface : public D3DSharing<D3DTypesHelper::D3D9> {
   protected:
     D3DSurface(Context *context, cl_dx9_surface_info_khr *surfaceInfo, D3D9Surface *surfaceStaging, cl_uint plane,
                ImagePlane imagePlane, cl_dx9_media_adapter_type_khr adapterType, bool sharedResource, bool lockable);
+
+    D3D9Surface *getSurfaceStaging() const { return static_cast<D3D9Surface *>(this->resourceStaging); }
+    void copySurfaceData(Image &image, uint32_t rootDeviceIndex, uint32_t lockFlags, bool upload);
+
     cl_dx9_media_adapter_type_khr adapterType = 0u;
     cl_dx9_surface_info_khr surfaceInfo = {};
-    cl_uint plane = 0;
     ImagePlane imagePlane;
 
-    D3D9Surface *d3d9Surface = nullptr;
-    D3D9Surface *d3d9SurfaceStaging = nullptr;
     D3DDevice *resourceDevice = nullptr;
 };
 

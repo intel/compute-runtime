@@ -17,17 +17,13 @@ namespace LEO {
 
 class Context;
 
-struct VaCreateContextProperties {
-    VADisplay vaDisplay = nullptr;
-};
-
 class VaSharingContextBuilder : public SharingContextBuilder {
-  protected:
-    std::unique_ptr<VaCreateContextProperties> contextData;
-
   public:
     bool processProperties(cl_context_properties &propertyType, cl_context_properties &propertyValue) override;
     bool finalizeProperties(Context &context, int32_t &errcodeRet) override;
+
+  protected:
+    VADisplay vaDisplay = nullptr;
 };
 
 class VaSharingBuilderFactory : public SharingBuilderFactory {
@@ -36,7 +32,7 @@ class VaSharingBuilderFactory : public SharingBuilderFactory {
     std::string getExtensions(DriverInfo *driverInfo) override;
     void fillGlobalDispatchTable() override;
     void *getExtensionFunctionAddress(const std::string &functionName) override;
-    virtual void *getExtensionFunctionAddressExtra(const std::string &functionName);
+    void *getExtensionFunctionAddressExtra(const std::string &functionName);
 };
 
 } // namespace LEO

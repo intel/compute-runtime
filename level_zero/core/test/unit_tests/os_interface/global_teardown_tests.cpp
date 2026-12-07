@@ -7,7 +7,6 @@
 
 #include "level_zero/core/test/unit_tests/os_interface/global_teardown_tests.h"
 
-#include "shared/source/helpers/string.h"
 #include "shared/source/memory_manager/memory_manager.h"
 #include "shared/source/os_interface/os_library.h"
 #include "shared/source/page_fault_manager/cpu_page_fault_manager.h"
@@ -29,6 +28,8 @@
 #include "level_zero/ddi/ze_ddi_tables.h"
 #include "level_zero/sysman/source/driver/sysman_driver_handle_imp.h"
 
+#include <utility>
+
 namespace L0 {
 namespace ult {
 
@@ -38,7 +39,7 @@ uint32_t leoSharingBuilderDestructorCount = 0u;
 struct MockLeoSharingBuilderFactory : public NEO::LEO::SharingBuilderFactory {
     ~MockLeoSharingBuilderFactory() override { leoSharingBuilderDestructorCount++; }
     std::unique_ptr<NEO::LEO::SharingContextBuilder> createContextBuilder() override { return nullptr; }
-    std::string getExtensions(NEO::LEO::DriverInfo *) override { return {}; }
+    std::string getExtensions(NEO::DriverInfo *) override { return {}; }
     void *getExtensionFunctionAddress(const std::string &) override { return nullptr; }
 };
 
@@ -47,13 +48,10 @@ class LeoSharingFactoryStateRestore : public NEO::LEO::SharingFactory {
     using NEO::LEO::SharingFactory::sharingContextBuilder;
 
     LeoSharingFactoryStateRestore() {
-        memcpy_s(savedState, sizeof(savedState), sharingContextBuilder, sizeof(sharingContextBuilder));
-        for (auto &builder : sharingContextBuilder) {
-            builder = nullptr;
-        }
+        savedState = std::exchange(sharingContextBuilder, {});
     }
     ~LeoSharingFactoryStateRestore() {
-        memcpy_s(sharingContextBuilder, sizeof(sharingContextBuilder), savedState, sizeof(savedState));
+        sharingContextBuilder = savedState;
     }
 
   protected:

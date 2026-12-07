@@ -9,23 +9,16 @@
 
 #include "level_zero/api/opencl/source/sharings/leo_sharing_factory.h"
 
-#include <memory>
-
 namespace NEO {
 namespace LEO {
 
 class Context;
 
 template <typename D3D>
-struct D3DCreateContextProperties {
-    typename D3D::D3DDevice *pDevice = nullptr;
-    bool argumentsDefined = false;
-};
-
-template <typename D3D>
 class D3DSharingContextBuilder : public SharingContextBuilder {
   protected:
-    std::unique_ptr<D3DCreateContextProperties<D3D>> contextData;
+    typename D3D::D3DDevice *pDevice = nullptr;
+    bool argumentsDefined = false;
 
   public:
     bool processProperties(cl_context_properties &propertyType, cl_context_properties &propertyValue) override;

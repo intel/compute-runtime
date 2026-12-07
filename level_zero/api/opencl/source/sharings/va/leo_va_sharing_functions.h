@@ -21,65 +21,54 @@ namespace LEO {
 
 class VASharingFunctions : public SharingFunctions {
   public:
-    VASharingFunctions(VADisplay vaDisplay);
+    explicit VASharingFunctions(VADisplay vaDisplay);
     ~VASharingFunctions() override;
 
-    uint32_t getId() const override {
-        return VASharingFunctions::sharingId;
-    }
     static const uint32_t sharingId;
 
     MOCKABLE_VIRTUAL bool isValidVaDisplay() {
-        return vaDisplayIsValidPFN(vaDisplay) == 1;
+        return this->vaDisplayIsValidPFN(this->vaDisplay) == 1;
     }
 
     MOCKABLE_VIRTUAL VAStatus deriveImage(VASurfaceID vaSurface, VAImage *vaImage) {
-        return vaDeriveImagePFN(vaDisplay, vaSurface, vaImage);
+        return this->vaDeriveImagePFN(this->vaDisplay, vaSurface, vaImage);
     }
 
     MOCKABLE_VIRTUAL VAStatus destroyImage(VAImageID vaImageId) {
-        return vaDestroyImagePFN(vaDisplay, vaImageId);
+        return this->vaDestroyImagePFN(this->vaDisplay, vaImageId);
     }
 
     MOCKABLE_VIRTUAL VAStatus extGetSurfaceHandle(VASurfaceID *vaSurface, unsigned int *handleId) {
-        return vaExtGetSurfaceHandlePFN(vaDisplay, vaSurface, handleId);
+        return this->vaExtGetSurfaceHandlePFN(this->vaDisplay, vaSurface, handleId);
     }
 
     MOCKABLE_VIRTUAL VAStatus exportSurfaceHandle(VASurfaceID vaSurface, uint32_t memType, uint32_t flags, void *descriptor) {
-        return vaExportSurfaceHandlePFN(vaDisplay, vaSurface, memType, flags, descriptor);
+        return this->vaExportSurfaceHandlePFN(this->vaDisplay, vaSurface, memType, flags, descriptor);
     }
 
     MOCKABLE_VIRTUAL VAStatus syncSurface(VASurfaceID vaSurface) {
-        return vaSyncSurfacePFN(vaDisplay, vaSurface);
+        return this->vaSyncSurfacePFN(this->vaDisplay, vaSurface);
     }
 
-    MOCKABLE_VIRTUAL VAStatus queryImageFormats(VADisplay vaDisplay, VAImageFormat *formatList, int *numFormats) {
-        return vaQueryImageFormatsPFN(vaDisplay, formatList, numFormats);
+    MOCKABLE_VIRTUAL VAStatus queryImageFormats(VAImageFormat *formatList, int *numFormats) {
+        return this->vaQueryImageFormatsPFN(this->vaDisplay, formatList, numFormats);
     }
 
-    MOCKABLE_VIRTUAL int maxNumImageFormats(VADisplay vaDisplay) {
-        if (vaMaxNumImageFormatsPFN) {
-            return vaMaxNumImageFormatsPFN(vaDisplay);
+    MOCKABLE_VIRTUAL int maxNumImageFormats() {
+        if (this->vaMaxNumImageFormatsPFN) {
+            return this->vaMaxNumImageFormatsPFN(this->vaDisplay);
         }
         return 0;
     }
 
-    void *getLibFunc(const char *func) {
-        if (vaGetLibFuncPFN) {
-            return vaGetLibFuncPFN(vaDisplay, func);
-        }
-        return nullptr;
-    }
-
-    void initFunctions();
-    void querySupportedVaImageFormats(VADisplay vaDisplay);
+    void querySupportedVaImageFormats();
 
     cl_int getSupportedFormats(cl_mem_flags flags,
                                cl_mem_object_type imageType,
                                cl_uint plane,
                                cl_uint numEntries,
                                VAImageFormat *formats,
-                               cl_uint *numImageFormats);
+                               cl_uint *numImageFormats) const;
 
     static std::function<void *(const char *, int)> fdlopen;
     static std::function<void *(void *handle, const char *symbol)> fdlsym;
@@ -90,17 +79,25 @@ class VASharingFunctions : public SharingFunctions {
     std::mutex mutex;
 
   protected:
+    void initFunctions();
+    void *getLibFunc(const char *func) {
+        if (this->vaGetLibFuncPFN) {
+            return this->vaGetLibFuncPFN(this->vaDisplay, func);
+        }
+        return nullptr;
+    }
+
     void *libHandle = nullptr;
     VADisplay vaDisplay = nullptr;
     VADisplayIsValidPFN vaDisplayIsValidPFN = [](VADisplay vaDisplay) { return 0; };
-    VADeriveImagePFN vaDeriveImagePFN;
-    VADestroyImagePFN vaDestroyImagePFN;
-    VASyncSurfacePFN vaSyncSurfacePFN;
-    VAExtGetSurfaceHandlePFN vaExtGetSurfaceHandlePFN;
-    VAExportSurfaceHandlePFN vaExportSurfaceHandlePFN;
-    VAGetLibFuncPFN vaGetLibFuncPFN;
-    VAQueryImageFormatsPFN vaQueryImageFormatsPFN;
-    VAMaxNumImageFormatsPFN vaMaxNumImageFormatsPFN;
+    VADeriveImagePFN vaDeriveImagePFN = nullptr;
+    VADestroyImagePFN vaDestroyImagePFN = nullptr;
+    VASyncSurfacePFN vaSyncSurfacePFN = nullptr;
+    VAExtGetSurfaceHandlePFN vaExtGetSurfaceHandlePFN = nullptr;
+    VAExportSurfaceHandlePFN vaExportSurfaceHandlePFN = nullptr;
+    VAGetLibFuncPFN vaGetLibFuncPFN = nullptr;
+    VAQueryImageFormatsPFN vaQueryImageFormatsPFN = nullptr;
+    VAMaxNumImageFormatsPFN vaMaxNumImageFormatsPFN = nullptr;
 
     std::vector<VAImageFormat> supportedPackedFormats;
     std::vector<VAImageFormat> supported2PlaneFormats;

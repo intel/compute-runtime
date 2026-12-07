@@ -8,8 +8,8 @@
 #pragma once
 #include <EGL/egl.h>
 
-typedef void *GLDisplay;
-typedef void *GLContext;
+using GLDisplay = void *;
+using GLContext = void *;
 using GLType = uint32_t;
 using GLFunctionType = decltype(&eglGetProcAddress);
 

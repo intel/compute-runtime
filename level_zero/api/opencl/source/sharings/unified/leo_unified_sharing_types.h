@@ -12,8 +12,6 @@
 namespace NEO {
 namespace LEO {
 
-using UnifiedSharingMemoryProperties = uint64_t;
-
 enum class UnifiedSharingContextType {
     deviceHandle = 0x300B,
     deviceGroup = 0x300C

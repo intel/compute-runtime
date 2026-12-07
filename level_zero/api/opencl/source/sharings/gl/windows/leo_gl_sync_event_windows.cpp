@@ -42,7 +42,7 @@ GlSyncEvent::GlSyncEvent(Context &context, const GL_CL_SYNC_INFO &sync)
 }
 
 GlSyncEvent::~GlSyncEvent() {
-    getContext()->getSharing<GLSharingFunctionsWindows>()->releaseSync(glSync->pSync);
+    this->getContext()->getSharing<GLSharingFunctionsWindows>()->releaseSync(this->glSync->pSync);
 }
 
 GlSyncEvent *GlSyncEvent::create(Context &context, cl_GLsync sync, cl_int *errCode) {
@@ -53,11 +53,12 @@ GlSyncEvent *GlSyncEvent::create(Context &context, cl_GLsync sync, cl_int *errCo
         return nullptr;
     }
 
-    GLContextGuard guard(*context.getSharing<GLSharingFunctionsWindows>());
+    auto sharingFunctions = context.getSharing<GLSharingFunctionsWindows>();
+    GLContextGuard guard(*sharingFunctions);
 
     GL_CL_SYNC_INFO syncInfo = {sync, nullptr};
 
-    context.getSharing<GLSharingFunctionsWindows>()->retainSync(&syncInfo);
+    sharingFunctions->retainSync(&syncInfo);
     DEBUG_BREAK_IF(!syncInfo.pSync);
 
     return new GlSyncEvent(context, syncInfo);
@@ -65,11 +66,12 @@ GlSyncEvent *GlSyncEvent::create(Context &context, cl_GLsync sync, cl_int *errCo
 
 void GlSyncEvent::signalGlEvent(void *userData) {
     auto glEvent = static_cast<GlSyncEvent *>(userData);
-    GLContextGuard guard(*glEvent->getContext()->getSharing<GLSharingFunctionsWindows>());
+    auto sharingFunctions = glEvent->getContext()->getSharing<GLSharingFunctionsWindows>();
+    GLContextGuard guard(*sharingFunctions);
     int retVal = 0;
 
     while (retVal != GL_SIGNALED) {
-        glEvent->getContext()->getSharing<GLSharingFunctionsWindows>()->getSynciv(glEvent->glSync->pSync, GL_SYNC_STATUS, &retVal);
+        sharingFunctions->getSynciv(glEvent->glSync->pSync, GL_SYNC_STATUS, &retVal);
     }
 
     clSetUserEventStatus(glEvent, CL_COMPLETE);

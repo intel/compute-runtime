@@ -38,7 +38,7 @@ clCreateFromVA_APIMediaSurfaceINTEL(cl_context context, cl_mem_flags flags, VASu
         return nullptr;
     }
 
-    return VASurface::createSharedVaSurface(pContext, pContext->getSharing<VASharingFunctions>(), flags, 0, surface, plane, errcodeRet);
+    return VASurface::createSharedVaSurface(pContext, pContext->getSharing<VASharingFunctions>(), flags, surface, plane, errcodeRet);
 }
 
 cl_int CL_API_CALL
@@ -50,17 +50,11 @@ clGetDeviceIDsFromVA_APIMediaAdapterINTEL(cl_platform_id platform, cl_va_api_dev
         return CL_INVALID_PLATFORM;
     }
 
-    VADevice vaDevice{};
-    cl_device_id device = vaDevice.getDeviceFromVA(pPlatform, mediaAdapter);
+    cl_device_id device = VADevice::getRootDeviceFromVaDisplay(pPlatform, mediaAdapter);
     GetInfoHelper::set(devices, device);
-    if (device == nullptr) {
-        GetInfoHelper::set(numDevices, 0u);
-        return CL_DEVICE_NOT_FOUND;
-    } else {
-        GetInfoHelper::set(numDevices, 1u);
-    }
+    GetInfoHelper::set(numDevices, device ? 1u : 0u);
 
-    return CL_SUCCESS;
+    return device ? CL_SUCCESS : CL_DEVICE_NOT_FOUND;
 }
 
 cl_int CL_API_CALL

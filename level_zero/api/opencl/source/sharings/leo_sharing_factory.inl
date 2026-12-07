@@ -13,7 +13,7 @@ namespace LEO {
 template <typename F, typename T>
 SharingFactory::RegisterSharing<F, T>::RegisterSharing() {
     sharingContextBuilder[T::sharingId] = new F;
-};
+}
 
 } // namespace LEO
 } // namespace NEO

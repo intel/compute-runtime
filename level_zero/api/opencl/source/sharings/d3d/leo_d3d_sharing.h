@@ -13,17 +13,18 @@
 
 namespace NEO {
 enum class ImagePlane;
-class Gmm;
-struct ImageInfo;
 namespace LEO {
 
 class Context;
 
+bool isFormatWithPlane1(DXGI_FORMAT format);
+int getPlanarViewPlaneIndex(ImagePlane imagePlane);
+
 template <typename D3D>
 class D3DSharing : public SharingHandler {
-    typedef typename D3D::D3DQuery D3DQuery;
-    typedef typename D3D::D3DFence D3DFence;
-    typedef typename D3D::D3DResource D3DResource;
+    using D3DQuery = typename D3D::D3DQuery;
+    using D3DFence = typename D3D::D3DFence;
+    using D3DResource = typename D3D::D3DResource;
 
   public:
     D3DSharing(Context *context, D3DResource *resource, D3DResource *resourceStaging, unsigned int subresource, bool sharedResource);
@@ -33,18 +34,16 @@ class D3DSharing : public SharingHandler {
     void synchronizeObject(UpdateData &updateData) override;
     void releaseResource(MemObj *memObject, uint32_t rootDeviceIndex) override;
 
-    D3DResource **getResourceHandler() { return &resource; }
-    void *getResourceStaging() { return resourceStaging; }
-    unsigned int &getSubresource() { return subresource; }
-    D3DQuery *getQuery() { return d3dQuery; }
-    D3DFence *getFence() { return d3dFence; }
-    bool isSharedResource() { return sharedResource; }
-    static bool isFormatWithPlane1(DXGI_FORMAT format);
+    D3DResource **getResourceHandler() { return &this->resource; }
+    unsigned int &getSubresource() { return this->subresource; }
+    D3DQuery *getQuery() const { return this->d3dQuery; }
+    D3DFence *getFence() const { return this->d3dFence; }
+    bool isSharedResource() const { return this->sharedResource; }
 
   protected:
-    static void updateImgInfoAndDesc(Gmm *gmm, ImageInfo &imgInfo, ImagePlane imagePlane, cl_uint arrayIndex);
+    void waitForD3DWork();
 
-    Context *context;
+    Context *context = nullptr;
     D3DSharingFunctions<D3D> *sharingFunctions = nullptr;
     D3DResource *resource = nullptr;
     D3DResource *resourceStaging = nullptr;

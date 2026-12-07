@@ -22,11 +22,11 @@ std::pair<cl_channel_order, cl_channel_type> dxgiToOpenCLImageFormat(DXGI_FORMAT
 
 template <typename D3D>
 class D3DTexture : public D3DSharing<D3D> {
-    typedef typename D3D::D3DTexture2dDesc D3DTexture2dDesc;
-    typedef typename D3D::D3DTexture3dDesc D3DTexture3dDesc;
-    typedef typename D3D::D3DTexture2d D3DTexture2d;
-    typedef typename D3D::D3DTexture3d D3DTexture3d;
-    typedef typename D3D::D3DResource D3DResource;
+    using D3DTexture2dDesc = typename D3D::D3DTexture2dDesc;
+    using D3DTexture3dDesc = typename D3D::D3DTexture3dDesc;
+    using D3DTexture2d = typename D3D::D3DTexture2d;
+    using D3DTexture3d = typename D3D::D3DTexture3d;
+    using D3DResource = typename D3D::D3DResource;
 
   public:
     ~D3DTexture() override = default;
@@ -37,7 +37,7 @@ class D3DTexture : public D3DSharing<D3D> {
 
   protected:
     D3DTexture(Context *context, D3DResource *d3dTexture, cl_uint subresource, D3DResource *textureStaging, bool sharedResource)
-        : D3DSharing<D3D>(context, d3dTexture, textureStaging, subresource, sharedResource) {};
+        : D3DSharing<D3D>(context, d3dTexture, textureStaging, subresource, sharedResource) {}
 };
 
 } // namespace LEO

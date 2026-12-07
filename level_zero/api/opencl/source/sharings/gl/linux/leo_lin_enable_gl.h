@@ -6,7 +6,7 @@
  */
 
 #pragma once
-#include "level_zero/api/opencl/source/sharings/leo_sharing_factory.h"
+#include "level_zero/api/opencl/source/sharings/gl/leo_enable_gl.h"
 
 #include <memory>
 
@@ -25,14 +25,6 @@ class GlSharingContextBuilder : public SharingContextBuilder {
 
   protected:
     std::unique_ptr<GlCreateContextProperties> contextData;
-};
-
-class GlSharingBuilderFactory : public SharingBuilderFactory {
-  public:
-    std::unique_ptr<SharingContextBuilder> createContextBuilder() override;
-    std::string getExtensions(DriverInfo *driverInfo) override;
-    void fillGlobalDispatchTable() override;
-    void *getExtensionFunctionAddress(const std::string &functionName) override;
 };
 
 } // namespace LEO

@@ -14,49 +14,42 @@ namespace NEO {
 namespace LEO {
 
 // OpenGL API names
-typedef GLboolean(OSAPI *PFNOGLSetSharedOCLContextStateINTEL)(GLDisplay hdcHandle, GLContext contextHandle, GLboolean state, GLvoid *pContextInfo);
-typedef GLboolean(OSAPI *PFNOGLAcquireSharedBufferINTEL)(GLDisplay hdcHandle, GLContext contextHandle, GLContext backupContextHandle, GLvoid *pBufferInfo);
-typedef GLboolean(OSAPI *PFNOGLAcquireSharedRenderBufferINTEL)(GLDisplay hdcHandle, GLContext contextHandle, GLContext backupContextHandle, GLvoid *pResourceInfo);
-typedef GLboolean(OSAPI *PFNOGLAcquireSharedTextureINTEL)(GLDisplay hdcHandle, GLContext contextHandle, GLContext backupContextHandle, GLvoid *pResourceInfo);
-typedef GLboolean(OSAPI *PFNOGLReleaseSharedBufferINTEL)(GLDisplay hdcHandle, GLContext contextHandle, GLContext backupContextHandle, GLvoid *pBufferInfo);
-typedef GLboolean(OSAPI *PFNOGLReleaseSharedRenderBufferINTEL)(GLDisplay hdcHandle, GLContext contextHandle, GLContext backupContextHandle, GLvoid *pResourceInfo);
-typedef GLboolean(OSAPI *PFNOGLReleaseSharedTextureINTEL)(GLDisplay hdcHandle, GLContext contextHandle, GLContext backupContextHandle, GLvoid *pResourceInfo);
-typedef GLContext(OSAPI *PFNOGLGetCurrentContext)();
-typedef GLDisplay(OSAPI *PFNOGLGetCurrentDisplay)();
-typedef GLboolean(OSAPI *PFNOGLMakeCurrent)(GLDisplay hdcHandle, void *draw, void *read, GLContext contextHandle);
-typedef GLboolean(OSAPI *PFNOGLRetainSyncINTEL)(GLDisplay hdcHandle, GLContext contextHandle, GLContext backupContextHandle, GLvoid *pSyncInfo);
-typedef GLboolean(OSAPI *PFNOGLReleaseSyncINTEL)(GLDisplay hdcHandle, GLContext contextHandle, GLContext backupContextHandle, GLvoid *pSync);
-typedef void(OSAPI *PFNOGLGetSyncivINTEL)(GLvoid *pSync, GLenum pname, GLint *value);
-
-typedef const GLubyte *(OSAPI *PFNglGetString)(GLenum name);
-typedef const GLubyte *(OSAPI *PFNglGetStringi)(GLenum name, GLuint index);
-typedef void(OSAPI *PFNglGetIntegerv)(GLenum pname, GLint *params);
-typedef void(OSAPI *PFNglBindTexture)(GLenum target, GLuint texture);
+using PFNOGLSetSharedOCLContextStateINTEL = GLboolean(OSAPI *)(GLDisplay hdcHandle, GLContext contextHandle, GLboolean state, GLvoid *pContextInfo);
+using PFNOGLAcquireSharedBufferINTEL = GLboolean(OSAPI *)(GLDisplay hdcHandle, GLContext contextHandle, GLContext backupContextHandle, GLvoid *pBufferInfo);
+using PFNOGLAcquireSharedRenderBufferINTEL = GLboolean(OSAPI *)(GLDisplay hdcHandle, GLContext contextHandle, GLContext backupContextHandle, GLvoid *pResourceInfo);
+using PFNOGLAcquireSharedTextureINTEL = GLboolean(OSAPI *)(GLDisplay hdcHandle, GLContext contextHandle, GLContext backupContextHandle, GLvoid *pResourceInfo);
+using PFNOGLReleaseSharedBufferINTEL = GLboolean(OSAPI *)(GLDisplay hdcHandle, GLContext contextHandle, GLContext backupContextHandle, GLvoid *pBufferInfo);
+using PFNOGLReleaseSharedRenderBufferINTEL = GLboolean(OSAPI *)(GLDisplay hdcHandle, GLContext contextHandle, GLContext backupContextHandle, GLvoid *pResourceInfo);
+using PFNOGLReleaseSharedTextureINTEL = GLboolean(OSAPI *)(GLDisplay hdcHandle, GLContext contextHandle, GLContext backupContextHandle, GLvoid *pResourceInfo);
+using PFNOGLGetCurrentContext = GLContext(OSAPI *)();
+using PFNOGLGetCurrentDisplay = GLDisplay(OSAPI *)();
+using PFNOGLRetainSyncINTEL = GLboolean(OSAPI *)(GLDisplay hdcHandle, GLContext contextHandle, GLContext backupContextHandle, GLvoid *pSyncInfo);
+using PFNOGLReleaseSyncINTEL = GLboolean(OSAPI *)(GLDisplay hdcHandle, GLContext contextHandle, GLContext backupContextHandle, GLvoid *pSync);
+using PFNOGLGetSyncivINTEL = void(OSAPI *)(GLvoid *pSync, GLenum pname, GLint *value);
 
 // wgl
-typedef BOOL(OSAPI *PFNwglMakeCurrent)(HDC, HGLRC);
-typedef GLContext(OSAPI *PFNwglCreateContext)(GLDisplay hdcHandle);
-typedef int(OSAPI *PFNwglShareLists)(GLContext contextHandle, GLContext backupContextHandle);
-typedef BOOL(OSAPI *PFNwglDeleteContext)(HGLRC hglrcHandle);
+using PFNwglMakeCurrent = BOOL(OSAPI *)(HDC, HGLRC);
+using PFNwglCreateContext = GLContext(OSAPI *)(GLDisplay hdcHandle);
+using PFNwglShareLists = int(OSAPI *)(GLContext contextHandle, GLContext backupContextHandle);
+using PFNwglDeleteContext = BOOL(OSAPI *)(HGLRC hglrcHandle);
 
-typedef bool (*PFNglArbSyncObjectSetup)(GLSharingFunctions &sharing, OSInterface &osInterface, CL_GL_SYNC_INFO &glSyncInfo);
-typedef void (*PFNglArbSyncObjectCleanup)(OSInterface &osInterface, CL_GL_SYNC_INFO *glSyncInfo);
-typedef void (*PFNglArbSyncObjectSignal)(OsContext &osContext, CL_GL_SYNC_INFO &glSyncInfo, bool signalAtSubmission);
-typedef void (*PFNglArbSyncObjectWaitServer)(OSInterface &osInterface, CL_GL_SYNC_INFO &glSyncInfo, bool cpuSync);
+using PFNglArbSyncObjectSetup = bool (*)(GLSharingFunctions &sharing, OSInterface &osInterface, CL_GL_SYNC_INFO &glSyncInfo);
+using PFNglArbSyncObjectCleanup = void (*)(OSInterface &osInterface, CL_GL_SYNC_INFO *glSyncInfo);
+using PFNglArbSyncObjectSignal = void (*)(OsContext &osContext, CL_GL_SYNC_INFO &glSyncInfo, bool signalAtSubmission);
+using PFNglArbSyncObjectWaitServer = void (*)(OSInterface &osInterface, CL_GL_SYNC_INFO &glSyncInfo, bool cpuSync);
 
-typedef LUID(OSAPI *PFNGLGETLUIDINTEL)(HGLRC hglrcHandle);
+using PFNGLGETLUIDINTEL = LUID(OSAPI *)(HGLRC hglrcHandle);
 
 class GLSharingFunctionsWindows : public GLSharingFunctions {
   public:
     GLSharingFunctionsWindows() = default;
-    GLSharingFunctionsWindows(GLType glhdcType, GLContext glhglrcHandle, GLContext glhglrcHandleBkpCtx, GLDisplay glhdcHandle);
+    GLSharingFunctionsWindows(GLContext glhglrcHandle, GLDisplay glhdcHandle);
     ~GLSharingFunctionsWindows() override;
 
-    OS_HANDLE getGLDeviceHandle() const { return glDeviceHandle; }
-    OS_HANDLE getGLContextHandle() const { return glContextHandle; }
+    uint32_t getGLDeviceHandle() const { return this->glDeviceHandle; }
+    uint32_t getGLContextHandle() const { return this->glContextHandle; }
 
-    GLboolean initGLFunctions() override;
-    bool isOpenGlSharingSupported() override;
+    void initGLFunctions() override;
     bool isHandleCompatible(const DriverModel &driverModel, uint32_t handle) const override;
     bool isGlHdcHandleMissing(uint32_t handle) const override { return handle == 0u; }
     static bool isGlSharingEnabled();
@@ -125,27 +118,16 @@ class GLSharingFunctionsWindows : public GLSharingFunctions {
 
     LUID getAdapterLuid(GLContext glhglrcHandle) const;
 
-    // Buffer reuse
-    std::mutex mutex;
-    std::vector<std::pair<unsigned int, GraphicsAllocation *>> graphicsAllocationsForGlBufferReuse;
-
   protected:
-    void updateOpenGLContext() {
-        if (glSetSharedOCLContextState) {
-            setSharedOCLContextState();
-        }
-    }
-    GLboolean setSharedOCLContextState();
+    void updateOpenGLContext();
     void createBackupContext();
-    bool isOpenGlExtensionSupported(const unsigned char *pExtentionString);
 
     // Handles
-    GLType glHDCType = 0;
     GLContext glHGLRCHandle = 0;
     GLContext glHGLRCHandleBkpCtx = 0;
     GLDisplay glHDCHandle = 0;
-    OS_HANDLE glDeviceHandle = 0;
-    OS_HANDLE glContextHandle = 0;
+    uint32_t glDeviceHandle = 0;
+    uint32_t glContextHandle = 0;
 
     // GL functions
     std::unique_ptr<OsLibrary> glLibrary;
@@ -158,9 +140,6 @@ class GLSharingFunctionsWindows : public GLSharingFunctions {
     PFNOGLReleaseSharedTextureINTEL glReleaseSharedTexture = nullptr;
     PFNOGLGetCurrentContext glGetCurrentContext = nullptr;
     PFNOGLGetCurrentDisplay glGetCurrentDisplay = nullptr;
-    PFNglGetString glGetString = nullptr;
-    PFNglGetStringi glGetStringi = nullptr;
-    PFNglGetIntegerv glGetIntegerv = nullptr;
     PFNwglCreateContext pfnWglCreateContext = nullptr;
     PFNwglMakeCurrent wglMakeCurrent = nullptr;
     PFNwglShareLists pfnWglShareLists = nullptr;

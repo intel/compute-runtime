@@ -6,16 +6,13 @@
  */
 
 #include "level_zero/api/opencl/source/sharings/gl/leo_gl_context_guard.h"
-#include "level_zero/api/opencl/source/sharings/gl/linux/leo_gl_sharing_linux.h"
 
 namespace NEO {
 namespace LEO {
 
-GLContextGuard::GLContextGuard(GLSharingFunctions &sharingFcns) : sharingFunctions(&sharingFcns) {
-}
+GLContextGuard::GLContextGuard(GLSharingFunctions &sharingFcns) : sharingFunctions(&sharingFcns) {}
 
-GLContextGuard::~GLContextGuard() {
-}
+GLContextGuard::~GLContextGuard() = default;
 
 } // namespace LEO
 } // namespace NEO

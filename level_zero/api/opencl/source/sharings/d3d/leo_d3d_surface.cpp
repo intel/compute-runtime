@@ -8,22 +8,15 @@
 #include "level_zero/api/opencl/source/sharings/d3d/leo_d3d_surface.h"
 
 #include "shared/source/gmm_helper/gmm.h"
-#include "shared/source/gmm_helper/resource_info.h"
 #include "shared/source/helpers/get_info.h"
-#include "shared/source/helpers/hw_info.h"
 #include "shared/source/helpers/image_plane.h"
-#include "shared/source/helpers/ptr_math.h"
-#include "shared/source/memory_manager/allocation_properties.h"
 #include "shared/source/memory_manager/memory_manager.h"
 
 #include "level_zero/api/opencl/source/cl_device/leo_cl_device.h"
 #include "level_zero/api/opencl/source/context/leo_context.h"
 #include "level_zero/api/opencl/source/helpers/l0_to_cl_return_types_mapper.h"
-#include "level_zero/api/opencl/source/helpers/leo_cl_memory_properties_helpers.h"
-#include "level_zero/api/opencl/source/helpers/leo_gmm_types_converter.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_image.h"
-#include "level_zero/api/opencl/source/mem_obj/leo_mem_obj_helper.h"
 #include "level_zero/core/source/image/image_imp.h"
 #include "level_zero/core/source/image/internal_core_image_ext.h"
 
@@ -35,25 +28,21 @@ namespace LEO {
 D3DSurface::D3DSurface(Context *context, cl_dx9_surface_info_khr *surfaceInfo, D3D9Surface *surfaceStaging, cl_uint plane,
                        ImagePlane imagePlane, cl_dx9_media_adapter_type_khr adapterType, bool sharedResource, bool lockable)
     : D3DSharing(context, surfaceInfo->resource, surfaceStaging, plane, sharedResource), lockable(lockable), adapterType(adapterType),
-      surfaceInfo(*surfaceInfo), plane(plane), imagePlane(imagePlane), d3d9Surface(surfaceInfo->resource),
-      d3d9SurfaceStaging(surfaceStaging) {
-    if (sharingFunctions) {
-        resourceDevice = sharingFunctions->getDevice();
+      surfaceInfo(*surfaceInfo), imagePlane(imagePlane) {
+    if (this->sharingFunctions) {
+        this->resourceDevice = this->sharingFunctions->getDevice();
     }
-};
+}
 
 Image *D3DSurface::create(Context *context, cl_dx9_surface_info_khr *surfaceInfo, cl_mem_flags flags,
                           cl_dx9_media_adapter_type_khr adapterType, cl_uint plane, cl_int *retCode) {
     ErrorCodeHelper err(retCode, CL_SUCCESS);
-    D3D9Surface *surfaceStaging = nullptr;
-    cl_image_format imgFormat = {};
-    ImagePlane imagePlane = ImagePlane::noPlane;
 
-    if (!context || !context->getSharing<D3DSharingFunctions<D3DTypesHelper::D3D9>>() || !context->getSharing<D3DSharingFunctions<D3DTypesHelper::D3D9>>()->getDevice()) {
+    auto sharingFcns = context ? context->getSharing<D3DSharingFunctions<D3DTypesHelper::D3D9>>() : nullptr;
+    if (!sharingFcns || !sharingFcns->getDevice()) {
         err.set(CL_INVALID_CONTEXT);
         return nullptr;
     }
-    auto sharingFcns = context->getSharing<D3DSharingFunctions<D3DTypesHelper::D3D9>>();
     if (sharingFcns->isTracked(surfaceInfo->resource, plane)) {
         err.set(CL_INVALID_DX9_RESOURCE_INTEL);
         return nullptr;
@@ -69,27 +58,23 @@ Image *D3DSurface::create(Context *context, cl_dx9_surface_info_khr *surfaceInfo
         return nullptr;
     }
 
+    cl_image_format imgFormat = {};
+    auto imagePlane = ImagePlane::noPlane;
     findImgFormat(surfaceDesc.Format, imgFormat, plane, imagePlane);
 
-    bool isSharedResource = false;
-    bool lockable = false;
-
-    ze_external_memory_import_win32_handle_t l0imageHandleDesc{ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMPORT_WIN32};
-    l0imageHandleDesc.handle = surfaceInfo->shared_handle;
-    l0imageHandleDesc.flags = ZE_EXTERNAL_MEMORY_TYPE_FLAG_OPAQUE_WIN32;
-
     ze_image_desc_t l0imageDesc{ZE_STRUCTURE_TYPE_IMAGE_DESC};
-    l0imageDesc.miplevels = 0;
-    l0imageDesc.type = ze_image_type_t::ZE_IMAGE_TYPE_2D;
+    l0imageDesc.type = ZE_IMAGE_TYPE_2D;
     l0imageDesc.width = surfaceDesc.Width;
     l0imageDesc.height = surfaceDesc.Height;
     l0imageDesc.depth = 1;
-    l0imageDesc.arraylevels = 0;
 
+    auto l0imageHandleDesc = createWin32HandleImportDesc(surfaceInfo->shared_handle);
     L0::ze_image_allocation_type_ext_desc_t l0imageAllocationTypeDesc{};
+    D3D9Surface *surfaceStaging = nullptr;
+    const bool isSharedResource = surfaceInfo->shared_handle != nullptr;
+    bool lockable = false;
 
-    if (surfaceInfo->shared_handle) {
-        isSharedResource = true;
+    if (isSharedResource) {
         l0imageDesc.pNext = &l0imageHandleDesc;
     } else {
         lockable = !(surfaceDesc.Usage & D3DResourceFlags::USAGE_RENDERTARGET) || imagePlane != ImagePlane::noPlane;
@@ -98,7 +83,6 @@ Image *D3DSurface::create(Context *context, cl_dx9_surface_info_khr *surfaceInfo
         }
 
         l0imageAllocationTypeDesc.allocationType = NEO::AllocationType::sharedResourceCopy;
-        l0imageAllocationTypeDesc.pNext = l0imageDesc.pNext;
         l0imageDesc.pNext = &l0imageAllocationTypeDesc;
 
         if (imagePlane == ImagePlane::planeU || imagePlane == ImagePlane::planeV || imagePlane == ImagePlane::planeUV) {
@@ -107,15 +91,10 @@ Image *D3DSurface::create(Context *context, cl_dx9_surface_info_khr *surfaceInfo
         }
     }
 
-    bool needsView = imagePlane != ImagePlane::noPlane && isSharedResource;
-
-    ze_result_t ret = ZE_RESULT_SUCCESS;
     ze_image_handle_t baseImageHandle{};
-    ze_image_view_planar_ext_desc_t l0imagePlannarDesc{ZE_STRUCTURE_TYPE_IMAGE_VIEW_PLANAR_EXT_DESC};
-
-    if (needsView) {
-        int d3dFormatValue = surfaceDesc.Format;
-        switch (d3dFormatValue) {
+    ze_image_view_planar_ext_desc_t l0imagePlanarDesc{ZE_STRUCTURE_TYPE_IMAGE_VIEW_PLANAR_EXT_DESC};
+    if (imagePlane != ImagePlane::noPlane && isSharedResource) {
+        switch (static_cast<int>(surfaceDesc.Format)) {
         case MAKEFOURCC('N', 'V', '1', '2'):
             l0imageDesc.format.layout = ZE_IMAGE_FORMAT_LAYOUT_NV12;
             break;
@@ -127,110 +106,75 @@ Image *D3DSurface::create(Context *context, cl_dx9_surface_info_khr *surfaceInfo
             break;
         }
 
-        ret = zeImageCreate(context->getL0ContextHandle(), context->getClDevice()->getL0Handle(), &l0imageDesc, &baseImageHandle);
-
+        const auto ret = zeImageCreate(context->getL0ContextHandle(), context->getClDevice()->getL0Handle(), &l0imageDesc, &baseImageHandle);
         if (ret != ZE_RESULT_SUCCESS) {
             err.set(L0ToClResultMapper(ret));
             return nullptr;
         }
 
-        l0imagePlannarDesc.planeIndex = static_cast<int>(GmmTypesConverter::convertPlane(imagePlane)) - 1;
-
-        l0imagePlannarDesc.pNext = l0imageDesc.pNext;
-        l0imageDesc.pNext = &l0imagePlannarDesc;
+        l0imagePlanarDesc.planeIndex = getPlanarViewPlaneIndex(imagePlane);
+        l0imagePlanarDesc.pNext = l0imageDesc.pNext;
+        l0imageDesc.pNext = &l0imagePlanarDesc;
     }
-
-    NEO::LEO::Image::clToL0ImageFormat(l0imageDesc.format, imgFormat.image_channel_order, imgFormat.image_channel_data_type);
-
-    ze_srgb_ext_desc_t srgbExtDesc{ZE_STRUCTURE_TYPE_SRGB_EXT_DESC, l0imageDesc.pNext, NEO::LEO::Image::isSRGB(imgFormat.image_channel_order)};
-    l0imageDesc.pNext = &srgbExtDesc;
 
     ze_image_handle_t imageHandle{};
-
-    if (needsView) {
-        ret = zeImageViewCreateExp(context->getL0ContextHandle(), context->getClDevice()->getL0Handle(), &l0imageDesc, baseImageHandle, &imageHandle);
-    } else {
-        ret = zeImageCreate(context->getL0ContextHandle(), context->getClDevice()->getL0Handle(), &l0imageDesc, &imageHandle);
-    }
-
+    const auto ret = createSharedImage(context, l0imageDesc, imgFormat, baseImageHandle, imageHandle);
     if (ret != ZE_RESULT_SUCCESS) {
         err.set(L0ToClResultMapper(ret));
         return nullptr;
     }
 
-    auto memoryProperties = ClMemoryPropertiesHelper::createMemoryProperties(flags, 0, 0, &context->getClDevice()->getDevice());
-    auto image = new NEO::LEO::Image(context, memoryProperties, flags, imageHandle, nullptr, baseImageHandle, false, imgFormat, nullptr);
-
-    auto surface = new D3DSurface(context, surfaceInfo, surfaceStaging, plane, imagePlane, adapterType, isSharedResource, lockable);
-    image->setSharingHandler(surface);
-
+    auto image = createSharedImageObject(context, flags, imageHandle, baseImageHandle, imgFormat);
+    image->setSharingHandler(new D3DSurface(context, surfaceInfo, surfaceStaging, plane, imagePlane, adapterType, isSharedResource, lockable));
     return image;
 }
 
-void D3DSurface::synchronizeObject(UpdateData &updateData) {
+void D3DSurface::copySurfaceData(Image &image, uint32_t rootDeviceIndex, uint32_t lockFlags, bool upload) {
+    auto surface = this->lockable ? this->surfaceInfo.resource : this->getSurfaceStaging();
     D3DLOCKED_RECT lockedRect = {};
-    sharingFunctions->setDevice(resourceDevice);
-    if (sharedResource && !context->getInteropUserSyncEnabled()) {
-        sharingFunctions->flushAndWait(d3dQuery);
-    } else if (!sharedResource) {
-        if (lockable) {
-            sharingFunctions->lockRect(d3d9Surface, &lockedRect, D3DLOCK_READONLY);
-        } else {
-            sharingFunctions->getRenderTargetData(d3d9Surface, d3d9SurfaceStaging);
-            sharingFunctions->lockRect(d3d9SurfaceStaging, &lockedRect, D3DLOCK_READONLY);
+    this->sharingFunctions->lockRect(surface, &lockedRect, lockFlags);
+
+    auto graphicsAllocation = image.getGraphicsAllocation(rootDeviceIndex);
+    auto memoryManager = this->context->getClDevice()->getDevice().getMemoryManager();
+    auto gpu = memoryManager->lockResource(graphicsAllocation);
+    auto pitch = static_cast<ULONG>(lockedRect.Pitch);
+    auto height = static_cast<ULONG>(image.getL0Object()->getImageInfo().imgDesc.imageHeight);
+    graphicsAllocation->getDefaultGmm()->resourceCopyBlt(lockedRect.pBits, gpu, pitch, height, upload, this->imagePlane);
+    memoryManager->unlockResource(graphicsAllocation);
+
+    this->sharingFunctions->unlockRect(surface);
+}
+
+void D3DSurface::synchronizeObject(UpdateData &updateData) {
+    this->sharingFunctions->setDevice(this->resourceDevice);
+    if (this->sharedResource) {
+        if (!this->context->getInteropUserSyncEnabled()) {
+            this->sharingFunctions->flushAndWait(this->d3dQuery);
         }
-
-        auto image = castToObject<Image>(updateData.memObject);
-        auto graphicsAllocation = image->getGraphicsAllocation(updateData.rootDeviceIndex);
-        auto sys = lockedRect.pBits;
-        auto gpu = context->getClDevice()->getDevice().getMemoryManager()->lockResource(graphicsAllocation);
-        auto pitch = static_cast<ULONG>(lockedRect.Pitch);
-        auto height = static_cast<ULONG>(image->getL0Object()->getImageInfo().imgDesc.imageHeight);
-        graphicsAllocation->getDefaultGmm()->resourceCopyBlt(sys, gpu, pitch, height, 1u, imagePlane);
-
-        context->getClDevice()->getDevice().getMemoryManager()->unlockResource(graphicsAllocation);
-
-        if (lockable) {
-            sharingFunctions->unlockRect(d3d9Surface);
-        } else {
-            sharingFunctions->unlockRect(d3d9SurfaceStaging);
+    } else {
+        if (!this->lockable) {
+            this->sharingFunctions->getRenderTargetData(this->surfaceInfo.resource, this->getSurfaceStaging());
         }
-
-        sharingFunctions->flushAndWait(d3dQuery);
+        this->copySurfaceData(*castToObject<Image>(updateData.memObject), updateData.rootDeviceIndex, D3DLOCK_READONLY, true);
+        this->sharingFunctions->flushAndWait(this->d3dQuery);
     }
     updateData.synchronizationStatus = SynchronizeStatus::ACQUIRE_SUCCESFUL;
 }
 
 void D3DSurface::releaseResource(MemObj *memObject, uint32_t rootDeviceIndex) {
-    D3DLOCKED_RECT lockedRect = {};
     auto image = castToObject<Image>(memObject);
     if (!image) {
         return;
     }
 
-    sharingFunctions->setDevice(resourceDevice);
-    if (!sharedResource) {
-        if (lockable) {
-            sharingFunctions->lockRect(d3d9Surface, &lockedRect, 0);
-        } else {
-            sharingFunctions->lockRect(d3d9SurfaceStaging, &lockedRect, 0);
-        }
+    this->sharingFunctions->setDevice(this->resourceDevice);
+    if (this->sharedResource) {
+        return;
+    }
 
-        auto sys = lockedRect.pBits;
-        auto graphicsAllocation = image->getGraphicsAllocation(rootDeviceIndex);
-        auto gpu = context->getClDevice()->getDevice().getMemoryManager()->lockResource(graphicsAllocation);
-        auto pitch = static_cast<ULONG>(lockedRect.Pitch);
-        auto height = static_cast<ULONG>(image->getL0Object()->getImageInfo().imgDesc.imageHeight);
-        graphicsAllocation->getDefaultGmm()->resourceCopyBlt(sys, gpu, pitch, height, 0u, imagePlane);
-
-        context->getClDevice()->getDevice().getMemoryManager()->unlockResource(graphicsAllocation);
-
-        if (lockable) {
-            sharingFunctions->unlockRect(d3d9Surface);
-        } else {
-            sharingFunctions->unlockRect(d3d9SurfaceStaging);
-            sharingFunctions->updateSurface(d3d9SurfaceStaging, d3d9Surface);
-        }
+    this->copySurfaceData(*image, rootDeviceIndex, 0, false);
+    if (!this->lockable) {
+        this->sharingFunctions->updateSurface(this->getSurfaceStaging(), this->surfaceInfo.resource);
     }
 }
 
@@ -269,7 +213,7 @@ const std::vector<D3DFORMAT> D3DSurface::D3DPlane2Formats =
 
 cl_int D3DSurface::findImgFormat(D3DFORMAT d3dFormat, cl_image_format &imgFormat, cl_uint plane, ImagePlane &imagePlane) {
     imagePlane = ImagePlane::noPlane;
-    static const cl_image_format unknownFormat = {0, 0};
+    constexpr cl_image_format unknownFormat = {0, 0};
 
     auto element = D3DtoClFormatConversions.find(d3dFormat);
     if (element == D3DtoClFormatConversions.end()) {
@@ -278,8 +222,7 @@ cl_int D3DSurface::findImgFormat(D3DFORMAT d3dFormat, cl_image_format &imgFormat
     }
 
     imgFormat = element->second;
-    int d3dFormatValue = d3dFormat;
-    switch (d3dFormatValue) {
+    switch (static_cast<int>(d3dFormat)) {
     case MAKEFOURCC('N', 'V', '1', '2'):
         switch (plane) {
         case 0:
@@ -315,18 +258,11 @@ cl_int D3DSurface::findImgFormat(D3DFORMAT d3dFormat, cl_image_format &imgFormat
         }
     }
 
-    if (plane > 0) {
-        return CL_INVALID_VALUE;
-    }
-    return CL_SUCCESS;
+    return plane > 0 ? CL_INVALID_VALUE : CL_SUCCESS;
 }
 
 int D3DSurface::validateUpdateData(UpdateData &updateData) {
-    auto image = castToObject<Image>(updateData.memObject);
-    if (!image) {
-        return CL_INVALID_MEM_OBJECT;
-    }
-    return CL_SUCCESS;
+    return castToObject<Image>(updateData.memObject) ? CL_SUCCESS : CL_INVALID_MEM_OBJECT;
 }
 
 } // namespace LEO

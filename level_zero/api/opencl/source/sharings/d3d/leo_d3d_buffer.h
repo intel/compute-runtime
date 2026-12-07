@@ -7,8 +7,6 @@
 
 #pragma once
 #include "shared/source/helpers/get_info.h"
-#include "shared/source/memory_manager/allocation_properties.h"
-#include "shared/source/memory_manager/memory_manager.h"
 
 #include "level_zero/api/opencl/source/cl_device/leo_cl_device.h"
 #include "level_zero/api/opencl/source/helpers/leo_cl_memory_properties_helpers.h"
@@ -24,59 +22,48 @@ class Context;
 
 template <typename D3D>
 class D3DBuffer : public D3DSharing<D3D> {
-    typedef typename D3D::D3DBufferObj D3DBufferObj;
-    typedef typename D3D::D3DBufferDesc D3DBufferDesc;
+    using D3DBufferObj = typename D3D::D3DBufferObj;
+    using D3DBufferDesc = typename D3D::D3DBufferDesc;
 
   public:
     static Buffer *create(Context *context, D3DBufferObj *d3dBuffer, cl_mem_flags flags, cl_int *retCode) {
         ErrorCodeHelper err(retCode, CL_SUCCESS);
         auto sharingFcns = context->getSharing<D3DSharingFunctions<D3D>>();
-        void *sharedHandle = nullptr;
 
         D3DBufferDesc bufferDesc = {};
         sharingFcns->getBufferDesc(&bufferDesc, d3dBuffer);
 
-        bool sharedResource = false;
+        const bool sharedResource = bufferDesc.MiscFlags & D3DResourceFlags::MISC_SHARED;
         D3DBufferObj *bufferStaging = nullptr;
-        if (bufferDesc.MiscFlags & D3DResourceFlags::MISC_SHARED) {
+        if (sharedResource) {
             bufferStaging = d3dBuffer;
-            sharedResource = true;
         } else {
             sharingFcns->createBuffer(&bufferStaging, bufferDesc.ByteWidth);
         }
 
+        void *sharedHandle = nullptr;
         sharingFcns->getSharedHandle(bufferStaging, &sharedHandle);
 
-        ze_external_memory_import_win32_handle_t windowsImport{};
-
-        windowsImport.handle = sharedHandle;
-        windowsImport.stype = ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMPORT_WIN32;
-        windowsImport.flags = ZE_EXTERNAL_MEMORY_TYPE_FLAG_OPAQUE_WIN32;
-
+        auto windowsImport = createWin32HandleImportDesc(sharedHandle);
         ze_device_mem_alloc_desc_t deviceAllocDesc{ZE_STRUCTURE_TYPE_DEVICE_MEM_ALLOC_DESC};
         deviceAllocDesc.pNext = &windowsImport;
 
+        auto clDevice = context->getClDevice();
         void *usmPtr = nullptr;
-
-        auto ret = zeMemAllocDevice(context->getL0ContextHandle(), &deviceAllocDesc, bufferDesc.ByteWidth, 0, context->getClDevice()->getL0Handle(), &usmPtr);
-
-        if (ret != ZE_RESULT_SUCCESS) {
+        if (zeMemAllocDevice(context->getL0ContextHandle(), &deviceAllocDesc, bufferDesc.ByteWidth, 0, clDevice->getL0Handle(), &usmPtr) != ZE_RESULT_SUCCESS) {
             return nullptr;
         }
 
-        auto memoryProperties = ClMemoryPropertiesHelper::createMemoryProperties(flags, 0, 0, &context->getClDevice()->getDevice());
+        auto memoryProperties = ClMemoryPropertiesHelper::createMemoryProperties(flags, 0, 0, &clDevice->getDevice());
         auto buffer = new Buffer(context, memoryProperties, flags, usmPtr, nullptr, bufferDesc.ByteWidth, false);
-
-        auto d3dBufferObj = new D3DBuffer<D3D>(context, d3dBuffer, bufferStaging, sharedResource);
-        buffer->setSharingHandler(d3dBufferObj);
-
+        buffer->setSharingHandler(new D3DBuffer<D3D>(context, d3dBuffer, bufferStaging, sharedResource));
         return buffer;
     }
     ~D3DBuffer() override = default;
 
   protected:
     D3DBuffer(Context *context, D3DBufferObj *d3dBuffer, D3DBufferObj *bufferStaging, bool sharedResource)
-        : D3DSharing<D3D>(context, d3dBuffer, bufferStaging, 0, sharedResource) {};
+        : D3DSharing<D3D>(context, d3dBuffer, bufferStaging, 0, sharedResource) {}
 };
 
 } // namespace LEO
