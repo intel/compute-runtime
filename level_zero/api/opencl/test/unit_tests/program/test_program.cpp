@@ -993,6 +993,40 @@ TEST_F(ClProgramCompileLinkTests, givenCompiledObjectWithBuildOptionsWhenProgram
     clReleaseContext(clContext);
 }
 
+TEST_F(ClProgramCompileLinkTests, givenProgramCreatedFromCompiledObjectWithBuildOptionsWhenBuiltWithNewOptionsThenBuildOptionsQueryReturnsNewOptions) {
+    auto *mockCompiler = new MockLlvmBcCompileCompilerInterface();
+    neoDevice->getExecutionEnvironment()->rootDeviceEnvironments[neoDevice->getRootDeviceIndex()]->compilerInterface.reset(mockCompiler);
+
+    cl_device_id clDeviceId = nullptr;
+    cl_context clContext = createOclContext(platform, clDeviceId);
+    auto queryBuildOptions = [clDeviceId](cl_program program) {
+        char buildOptions[64] = {};
+        EXPECT_EQ(CL_SUCCESS, clGetProgramBuildInfo(program, clDeviceId, CL_PROGRAM_BUILD_OPTIONS, sizeof(buildOptions), buildOptions, nullptr));
+        return std::string(buildOptions);
+    };
+
+    cl_int errcode = CL_SUCCESS;
+    const char *source = "constant float foo = 9.6F;\n";
+    auto compiledProgram = clCreateProgramWithSource(clContext, 1, &source, nullptr, &errcode);
+    ASSERT_EQ(CL_SUCCESS, errcode);
+    ASSERT_EQ(CL_SUCCESS, clCompileProgram(compiledProgram, 1, &clDeviceId, "-cl-std=CL2.0", 0, nullptr, nullptr, nullptr, nullptr));
+
+    const auto binary = getProgramBinary(compiledProgram);
+    const size_t length = binary.size();
+    const unsigned char *binaryData = binary.data();
+    auto programFromBinary = clCreateProgramWithBinary(clContext, 1, &clDeviceId, &length, &binaryData, nullptr, &errcode);
+    ASSERT_EQ(CL_SUCCESS, errcode);
+
+    clBuildProgram(programFromBinary, 1, &clDeviceId, nullptr, nullptr, nullptr);
+    EXPECT_EQ("-cl-std=CL2.0", queryBuildOptions(programFromBinary));
+    clBuildProgram(programFromBinary, 1, &clDeviceId, "-cl-opt-disable", nullptr, nullptr);
+    EXPECT_EQ("-cl-opt-disable", queryBuildOptions(programFromBinary));
+
+    clReleaseProgram(programFromBinary);
+    clReleaseProgram(compiledProgram);
+    clReleaseContext(clContext);
+}
+
 TEST_F(ClProgramCompileLinkTests, givenProgramCreatedFromOclElfCompiledObjectAndAlreadyBuiltWhenBuildProgramAgainThenIrIsBuiltAgain) {
     auto *mockCompiler = new L0::ult::MockCompilerInterface();
     neoDevice->getExecutionEnvironment()->rootDeviceEnvironments[neoDevice->getRootDeviceIndex()]->compilerInterface.reset(mockCompiler);
@@ -1303,6 +1337,28 @@ TEST_F(ClProgramNonUniformWorkGroupTests, givenIlProgramWhenCompileProgramThenAl
 
         clReleaseProgram(program);
     }
+}
+
+TEST_F(ClProgramNonUniformWorkGroupTests, givenIlProgramWhenBuildOrCompileProgramWithOptionsThenBuildOptionsQueryReturnsThem) {
+    auto queryBuildOptions = [this](cl_program program) {
+        char buildOptions[64] = {};
+        EXPECT_EQ(CL_SUCCESS, clGetProgramBuildInfo(program, clDeviceId, CL_PROGRAM_BUILD_OPTIONS, sizeof(buildOptions), buildOptions, nullptr));
+        return std::string(buildOptions);
+    };
+
+    auto program = createIlProgram();
+    ASSERT_NE(nullptr, program);
+    EXPECT_EQ(CL_SUCCESS, clBuildProgram(program, 1, &clDeviceId, "-cl-std=CL2.0", nullptr, nullptr));
+    EXPECT_EQ("-cl-std=CL2.0", queryBuildOptions(program));
+    EXPECT_EQ(CL_SUCCESS, clBuildProgram(program, 1, &clDeviceId, nullptr, nullptr, nullptr));
+    EXPECT_EQ("", queryBuildOptions(program));
+    clReleaseProgram(program);
+
+    program = createIlProgram();
+    ASSERT_NE(nullptr, program);
+    EXPECT_EQ(CL_SUCCESS, clCompileProgram(program, 1, &clDeviceId, "-cl-std=CL3.0", 0, nullptr, nullptr, nullptr, nullptr));
+    EXPECT_EQ("-cl-std=CL3.0", queryBuildOptions(program));
+    clReleaseProgram(program);
 }
 
 TEST_F(ClProgramNonUniformWorkGroupTests, givenProgramBuiltWithClStd20WhenRebuiltWithUniformWorkGroupSizeThenNonUniformIsNoLongerAllowed) {

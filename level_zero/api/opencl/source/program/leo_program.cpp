@@ -292,9 +292,6 @@ cl_int Program::compileFromSourceWithHeaders(const char *options, cl_uint numInp
         headersDesc.headerNames = headerIncludeNames;
     }
 
-    if (options) {
-        this->options = options;
-    }
     ze_module_desc_t moduleDescription = this->getSourceModuleDesc(options);
     // pNext is set to the headers descriptor unconditionally (even with zero headers): its presence
     // is what selects L0 compile-mode (source -> IR) over build-mode (source -> gen binary).
@@ -322,9 +319,6 @@ cl_int Program::captureIrAs(cl_program_binary_type binaryType) {
  * The source is not wrapped in elf but passed directly (otherwise fcl is skipped and -cmc flag not handled).
  */
 cl_int Program::buildFromSource(const char *options) {
-    if (options) {
-        this->options = options;
-    }
     ze_module_desc_t moduleDescription = this->getSourceModuleDesc(options);
 
     return buildModulesForContextDevices(moduleDescription, CL_BUILD_PROGRAM_FAILURE);
@@ -386,6 +380,9 @@ cl_int Program::build(const char *options,
         return retVal;
     }
 
+    if (options || this->createdFrom != CreatedFrom::binary) {
+        this->options = optionsOrEmpty(options);
+    }
     const char *buildOptions = (this->createdFrom == CreatedFrom::binary && nullptr == options) ? this->options.c_str() : options;
     this->setBuildStatus(CL_BUILD_ERROR);
     cl_int retVal = CL_INVALID_OPERATION;
@@ -414,6 +411,7 @@ cl_int Program::compile(const char *options, cl_uint numInputHeaders,
         return CL_SUCCESS;
     }
 
+    this->options = optionsOrEmpty(options);
     this->setBuildStatus(CL_BUILD_ERROR);
     cl_int retVal = CL_INVALID_OPERATION;
     if (this->createdFrom == CreatedFrom::source) {
