@@ -83,7 +83,7 @@ void PageFaultManagerLinux::registerFaultHandler() {
     activePageFaultManager.store(this);
 
     struct sigaction pageFaultManagerHandler = {};
-    pageFaultManagerHandler.sa_flags = SA_SIGINFO;
+    pageFaultManagerHandler.sa_flags = SA_SIGINFO | (previousPageFaultHandler.sa_flags & SA_ONSTACK);
     pageFaultManagerHandler.sa_sigaction = pageFaultHandlerWrapper;
 
     retVal = sigaction(SIGSEGV, &pageFaultManagerHandler, &previousPageFaultHandler);
