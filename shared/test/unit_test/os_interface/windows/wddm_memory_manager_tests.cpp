@@ -10,6 +10,7 @@
 #include "shared/source/gmm_helper/resource_info.h"
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/array_count.h"
+#include "shared/source/memory_manager/external_memory_type.h"
 #include "shared/source/memory_manager/gfx_partition.h"
 #include "shared/source/memory_manager/local_memory_usage.h"
 #include "shared/source/os_interface/product_helper.h"

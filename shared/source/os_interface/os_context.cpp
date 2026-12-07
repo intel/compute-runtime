@@ -12,6 +12,7 @@
 #include "shared/source/helpers/api_specific_config.h"
 #include "shared/source/helpers/engine_node_helper.h"
 #include "shared/source/helpers/hw_info.h"
+#include "shared/source/helpers/mt_helpers.h"
 #include "shared/source/os_interface/product_helper.h"
 
 namespace NEO {
@@ -142,6 +143,10 @@ bool OsContext::checkDirectSubmissionSupportsEngine(const DirectSubmissionProper
     }
 
     return supported;
+}
+
+void OsContext::setTlbFlushed(uint32_t newCounter) {
+    NEO::MultiThreadHelpers::interlockedMax(lastFlushedTlbFlushCounter, newCounter);
 }
 
 } // namespace NEO

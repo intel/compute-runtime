@@ -12,6 +12,7 @@
 #include "shared/source/helpers/blit_helper.h"
 #include "shared/source/helpers/surface_format_info.h"
 #include "shared/source/memory_manager/engine_completion_snapshot.h"
+#include "shared/source/memory_manager/external_memory_type.h"
 #include "shared/source/memory_manager/memory_banks.h"
 #include "shared/source/memory_manager/residency.h"
 #include "shared/source/memory_manager/unified_memory_manager.h"

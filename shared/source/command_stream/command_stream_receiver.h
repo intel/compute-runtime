@@ -10,12 +10,12 @@
 #include "shared/source/command_stream/memory_compression_state.h"
 #include "shared/source/command_stream/preemption_mode.h"
 #include "shared/source/command_stream/stream_properties.h"
+#include "shared/source/command_stream/wait_status.h"
 #include "shared/source/helpers/blit_properties_container.h"
 #include "shared/source/helpers/cache_policy.h"
 #include "shared/source/helpers/completion_stamp.h"
 #include "shared/source/helpers/constants.h"
 #include "shared/source/helpers/device_bitfield.h"
-#include "shared/source/helpers/kmd_notify_helper.h"
 #include "shared/source/helpers/kmd_notify_properties.h"
 #include "shared/source/helpers/non_copyable_or_moveable.h"
 #include "shared/source/helpers/options.h"
@@ -24,9 +24,7 @@
 #include "shared/source/indirect_heap/indirect_heap_type.h"
 #include "shared/source/kernel/kernel_execution_type.h"
 #include "shared/source/memory_manager/residency_container.h"
-#include "shared/source/os_interface/defs.h"
 #include "shared/source/os_interface/external_semaphore.h"
-#include "shared/source/os_interface/user_fence.h"
 #include "shared/source/utilities/host_clock.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 #include "shared/source/utilities/spinlock.h"
@@ -38,6 +36,11 @@
 #include <optional>
 #include <span>
 
+namespace NEO {
+enum QueueThrottle : uint32_t;
+struct SyncFence;
+} // namespace NEO
+
 namespace aub_stream {
 struct AllocationParams;
 } // namespace aub_stream
@@ -45,6 +48,8 @@ struct AllocationParams;
 namespace NEO {
 enum class AllocationType;
 enum class DebugPauseState : uint32_t;
+enum class UserFenceWaitOperation : uint32_t;
+enum class UserFenceValueWidth : uint32_t;
 struct BatchBuffer;
 struct DispatchBcsFlags;
 struct DispatchFlags;
@@ -652,12 +657,7 @@ class CommandStreamReceiver : NEO::NonCopyableAndNonMovableClass {
         return this->resourcesInitialized;
     }
 
-    MOCKABLE_VIRTUAL bool getAcLineConnected(bool updateStatus) const {
-        if (updateStatus) {
-            this->kmdNotifyHelper->updateAcLineStatus();
-        }
-        return this->kmdNotifyHelper->getAcLineConnected();
-    }
+    MOCKABLE_VIRTUAL bool getAcLineConnected(bool updateStatus) const;
 
     uint32_t getRequiredScratchSlot0Size() { return requiredScratchSlot0Size; }
     uint32_t getRequiredScratchSlot1Size() { return requiredScratchSlot1Size; }

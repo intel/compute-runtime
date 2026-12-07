@@ -7,7 +7,6 @@
 
 #pragma once
 #include "shared/source/helpers/engine_node_helper.h"
-#include "shared/source/helpers/mt_helpers.h"
 #include "shared/source/utilities/reference_tracked_object.h"
 
 #include <mutex>
@@ -90,9 +89,7 @@ class OsContext : public ReferenceTrackedObject<OsContext> {
 
     uint32_t peekTlbFlushCounter() const { return tlbFlushCounter.load(); }
 
-    void setTlbFlushed(uint32_t newCounter) {
-        NEO::MultiThreadHelpers::interlockedMax(lastFlushedTlbFlushCounter, newCounter);
-    };
+    void setTlbFlushed(uint32_t newCounter);
     bool isTlbFlushRequired() const {
         return (tlbFlushCounter.load() > lastFlushedTlbFlushCounter.load());
     };

@@ -13,13 +13,11 @@
 #include "shared/source/helpers/device_bitfield.h"
 #include "shared/source/helpers/engine_control.h"
 #include "shared/source/helpers/engine_node_helper.h"
-#include "shared/source/helpers/heap_assigner.h"
 #include "shared/source/helpers/memory_properties_flags.h"
 #include "shared/source/memory_manager/address_range.h"
 #include "shared/source/memory_manager/alignment_selector.h"
 #include "shared/source/memory_manager/definitions/storage_info.h"
 #include "shared/source/memory_manager/engine_completion_snapshot.h"
-#include "shared/source/memory_manager/external_memory_type.h"
 #include "shared/source/memory_manager/graphics_allocation.h"
 #include "shared/source/memory_manager/host_ptr_defines.h"
 #include "shared/source/memory_manager/memadvise_flags.h"
@@ -45,6 +43,8 @@
 
 namespace NEO {
 
+enum class ExternalMemoryType;
+
 class AllocationsList;
 class SVMAllocsManager;
 class SvmMapBasedAllocationTracker;
@@ -68,6 +68,7 @@ class HostPtrManager;
 class OsContext;
 class PrefetchManager;
 class HeapAllocator;
+struct HeapAssigner;
 
 using MultiDeviceEngineControlContainer = StackVec<EngineControlContainer, 6u>;
 
