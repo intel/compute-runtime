@@ -36,6 +36,8 @@
 #include <algorithm>
 
 static_assert(sizeof(NEO::InOrderExecEventData) <= ZE_MAX_IPC_HANDLE_SIZE, "InOrderExecEventData is bigger than ZE_MAX_IPC_HANDLE_SIZE");
+static_assert(sizeof(L0::EventImp<uint32_t>) <= MemoryConstants::kiloByte, "EventImp is bigger than 1 KB");
+static_assert(sizeof(L0::EventImp<uint64_t>) <= MemoryConstants::kiloByte, "EventImp is bigger than 1 KB");
 
 namespace L0 {
 namespace {

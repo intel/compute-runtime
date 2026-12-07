@@ -13,15 +13,39 @@
 
 #include "level_zero/core/source/event/event.h"
 
+#include <memory>
+#include <mutex>
+
 namespace L0 {
 
 template <typename TagSizeT>
-class KernelEventCompletionData : public NEO::TimestampPackets<TagSizeT, NEO::TimestampPacketConstants::preferredPacketCount> {
+class KernelEventCompletionData {
   public:
+    using TimestampPacketsT = NEO::TimestampPackets<TagSizeT, NEO::TimestampPacketConstants::preferredPacketCount>;
+
     uint32_t getPacketsUsed() const { return packetsUsed; }
     void setPacketsUsed(uint32_t value) { packetsUsed = value; }
 
+    void assignDataToAllTimestamps(uint32_t packetIndex, const void *source) { getTimestampPackets().assignDataToAllTimestamps(packetIndex, source); }
+
+    uint64_t getContextStartValue(uint32_t packetIndex) { return getTimestampPackets().getContextStartValue(packetIndex); }
+    uint64_t getGlobalStartValue(uint32_t packetIndex) { return getTimestampPackets().getGlobalStartValue(packetIndex); }
+    uint64_t getContextEndValue(uint32_t packetIndex) { return getTimestampPackets().getContextEndValue(packetIndex); }
+    uint64_t getGlobalEndValue(uint32_t packetIndex) { return getTimestampPackets().getGlobalEndValue(packetIndex); }
+
+    void const *getContextStartAddress(uint32_t packetIndex) { return getTimestampPackets().getContextStartAddress(packetIndex); }
+    void const *getContextEndAddress(uint32_t packetIndex) { return getTimestampPackets().getContextEndAddress(packetIndex); }
+
+    bool areTimestampPacketsAllocated() const { return timestampPackets != nullptr; }
+
   protected:
+    TimestampPacketsT &getTimestampPackets() {
+        std::call_once(timestampPacketsAllocation, [this] { timestampPackets = std::make_unique<TimestampPacketsT>(); });
+        return *timestampPackets;
+    }
+
+    std::unique_ptr<TimestampPacketsT> timestampPackets;
+    std::once_flag timestampPacketsAllocation;
     uint32_t packetsUsed = 1;
 };
 

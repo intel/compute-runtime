@@ -813,6 +813,10 @@ ze_result_t EventImp<TagSizeT>::hostEventSetValueTimestamps(Event::State eventSt
     setRemainingPackets(eventVal, baseGpuAddr, baseHostAddr, packets);
 
     UNRECOVERABLE_IF(packetsToSet > NEO::TimestampPacketConstants::preferredPacketCount);
+    if (eventState == Event::STATE_INITIAL && !kernelEventCompletionData.areTimestampPacketsAllocated()) {
+        return ZE_RESULT_SUCCESS;
+    }
+
     constexpr uint32_t timestampsPerPacket = 4u;
     constexpr uint32_t dataSize = timestampsPerPacket * NEO::TimestampPacketConstants::preferredPacketCount;
     TagSizeT tagValues[dataSize];

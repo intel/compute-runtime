@@ -4301,15 +4301,15 @@ TEST_F(TimestampEventCreate, givenEventCreatedWithTimestampThenIsTimestampEventF
     EXPECT_TRUE(event->isEventTimestampFlagSet());
 }
 
-TEST_F(TimestampEventCreate, givenEventTimestampsCreatedWhenResetIsInvokeThenCorrectDataAreSet) {
-    for (auto i = 0u; i < NEO::TimestampPacketConstants::preferredPacketCount; i++) {
-        EXPECT_EQ(static_cast<uint64_t>(Event::State::STATE_INITIAL), event->kernelEventCompletionData.getContextStartValue(i));
-        EXPECT_EQ(static_cast<uint64_t>(Event::State::STATE_INITIAL), event->kernelEventCompletionData.getGlobalStartValue(i));
-        EXPECT_EQ(static_cast<uint64_t>(Event::State::STATE_INITIAL), event->kernelEventCompletionData.getContextEndValue(i));
-        EXPECT_EQ(static_cast<uint64_t>(Event::State::STATE_INITIAL), event->kernelEventCompletionData.getGlobalEndValue(i));
-    }
+TEST_F(TimestampEventCreate, givenEventTimestampsCreatedWhenResetIsInvokedThenTimestampPacketsAreNotAllocated) {
+    EXPECT_FALSE(event->kernelEventCompletionData.areTimestampPacketsAllocated());
 
+    event->reset();
+    EXPECT_FALSE(event->kernelEventCompletionData.areTimestampPacketsAllocated());
     EXPECT_EQ(1u, event->kernelEventCompletionData.getPacketsUsed());
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, event->hostSignal(false));
+    EXPECT_TRUE(event->kernelEventCompletionData.areTimestampPacketsAllocated());
 }
 
 TEST_F(TimestampEventCreate, givenSingleTimestampEventThenAllocationSizeCreatedForAllTimestamps) {
@@ -4338,17 +4338,19 @@ TEST_F(TimestampEventCreate, givenEventWhenSignaledAndResetFromTheHostThenCorrec
     event->hostSignal(false);
     ze_result_t result = event->queryStatus(0);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_TRUE(event->kernelEventCompletionData.areTimestampPacketsAllocated());
 
     event->reset();
-    result = event->queryStatus(0);
-    EXPECT_EQ(ZE_RESULT_NOT_READY, result);
-    for (auto i = 0u; i < NEO::TimestampPacketConstants::preferredPacketCount; i++) {
+    for (auto i = 0u; i < event->kernelEventCompletionData.getPacketsUsed(); i++) {
         EXPECT_EQ(Event::State::STATE_INITIAL, event->kernelEventCompletionData.getContextStartValue(i));
         EXPECT_EQ(Event::State::STATE_INITIAL, event->kernelEventCompletionData.getGlobalStartValue(i));
         EXPECT_EQ(Event::State::STATE_INITIAL, event->kernelEventCompletionData.getContextEndValue(i));
         EXPECT_EQ(Event::State::STATE_INITIAL, event->kernelEventCompletionData.getGlobalEndValue(i));
     }
     EXPECT_EQ(1u, event->kernelEventCompletionData.getPacketsUsed());
+
+    result = event->queryStatus(0);
+    EXPECT_EQ(ZE_RESULT_NOT_READY, result);
 }
 
 TEST_F(TimestampEventCreate, givenPacketsInUseExceedingCompletionDataCapacityWhenHostSignalThenInvariantIsCaught) {
