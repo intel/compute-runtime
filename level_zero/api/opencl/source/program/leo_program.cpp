@@ -284,7 +284,7 @@ cl_int Program::compileFromSourceWithHeaders(const char *options, cl_uint numInp
     if (options) {
         this->options = options;
     }
-    ze_module_desc_t moduleDescription = {ZE_STRUCTURE_TYPE_MODULE_DESC, nullptr, ZE_MODULE_FORMAT_OCLC, this->source.length(), reinterpret_cast<const uint8_t *>(this->source.data()), options, nullptr};
+    ze_module_desc_t moduleDescription = this->getSourceModuleDesc(options);
     // pNext is set to the headers descriptor unconditionally (even with zero headers): its presence
     // is what selects L0 compile-mode (source -> IR) over build-mode (source -> gen binary).
     moduleDescription.pNext = &headersDesc;
@@ -314,9 +314,13 @@ cl_int Program::buildFromSource(const char *options) {
     if (options) {
         this->options = options;
     }
-    ze_module_desc_t moduleDescription = {ZE_STRUCTURE_TYPE_MODULE_DESC, nullptr, ZE_MODULE_FORMAT_OCLC, this->source.length(), reinterpret_cast<const uint8_t *>(this->source.data()), options, nullptr};
+    ze_module_desc_t moduleDescription = this->getSourceModuleDesc(options);
 
     return buildModulesForContextDevices(moduleDescription, CL_BUILD_PROGRAM_FAILURE);
+}
+
+ze_module_desc_t Program::getSourceModuleDesc(const char *options) const {
+    return {ZE_STRUCTURE_TYPE_MODULE_DESC, nullptr, ZE_MODULE_FORMAT_OCLC, this->source.length(), reinterpret_cast<const uint8_t *>(this->source.data()), options, nullptr};
 }
 
 Program::ModuleConstants::ModuleConstants(const specConstValuesMap &specConstantsValues) {
