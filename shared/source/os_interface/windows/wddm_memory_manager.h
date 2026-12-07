@@ -138,7 +138,7 @@ class WddmMemoryManager : public MemoryManager, NEO::NonCopyableAndNonMovableCla
     MOCKABLE_VIRTUAL bool createWddmAllocation(WddmAllocation *allocation, void *requiredGpuPtr);
     MOCKABLE_VIRTUAL bool mapGpuVirtualAddress(WddmAllocation *graphicsAllocation, const void *requiredGpuPtr, const MemoryFlags *flags, size_t offset);
     MOCKABLE_VIRTUAL bool createPhysicalAllocation(WddmAllocation *allocation);
-    void removeAllocationFromResidencyControllers(GraphicsAllocation &allocation);
+    void removeAllocationFromResidencyController(GraphicsAllocation &allocation);
     void closeNtSecureHandleOfMapping(GraphicsAllocation &mappedAllocation);
     void destroyParkedPhysicalMemoryMapping(GraphicsAllocation &mappedAllocation) override;
     bool mapPhysicalMemoryToGpuVa(WddmAllocation *wddmAllocation, uint64_t gpuRange, size_t bufferSize, const MemoryFlags *memoryFlags, size_t offset);

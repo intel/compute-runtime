@@ -135,7 +135,7 @@ bool WddmMemoryManager::unMapPhysicalDeviceMemoryFromVirtualMemory(MultiGraphics
 
     const auto mappedRootDeviceIndex = mappedAllocation->getRootDeviceIndex();
     multiGraphicsAllocation.removeAllocation(mappedRootDeviceIndex);
-    removeAllocationFromResidencyControllers(*mappedAllocation);
+    removeAllocationFromResidencyController(*mappedAllocation);
 
     // The resident container tracks the D3DKMT handles the mappings share, so while siblings remain only
     // this mapping's reference to them is dropped; the last mapping drops every remaining reference.
@@ -156,11 +156,8 @@ bool WddmMemoryManager::unMapPhysicalDeviceMemoryFromVirtualMemory(MultiGraphics
     return true;
 }
 
-void WddmMemoryManager::removeAllocationFromResidencyControllers(GraphicsAllocation &allocation) {
-    for (auto &engine : getRegisteredEngines(allocation.getRootDeviceIndex())) {
-        auto &residencyController = static_cast<OsContextWin *>(engine.osContext)->getResidencyController();
-        residencyController.removeAllocation(&allocation);
-    }
+void WddmMemoryManager::removeAllocationFromResidencyController(GraphicsAllocation &allocation) {
+    getWddm(allocation.getRootDeviceIndex()).getResidencyController().removeAllocation(&allocation);
 }
 
 void WddmMemoryManager::closeNtSecureHandleOfMapping(GraphicsAllocation &mappedAllocation) {
@@ -172,7 +169,7 @@ void WddmMemoryManager::closeNtSecureHandleOfMapping(GraphicsAllocation &mappedA
 // The mapping shares D3DKMT handles with the physical allocation, so it cannot go through
 // freeGraphicsMemory, which would close them.
 void WddmMemoryManager::destroyParkedPhysicalMemoryMapping(GraphicsAllocation &mappedAllocation) {
-    removeAllocationFromResidencyControllers(mappedAllocation);
+    removeAllocationFromResidencyController(mappedAllocation);
     closeNtSecureHandleOfMapping(mappedAllocation);
     MemoryManager::destroyParkedPhysicalMemoryMapping(mappedAllocation);
 }
@@ -232,7 +229,7 @@ bool WddmMemoryManager::destroyPhysicalHostMemoryMapping(MultiGraphicsAllocation
     // KMD frees the SVM range only as a whole, so a mapping inside it is not freed.
     const bool isGpuVaReleased = isSvmReservation || this->getWddm(rootDeviceIndex).freeGmmGpuVirtualAddress(mappedAllocation.getDefaultGmm(), mappedAllocation.getGpuAddress(), size, true) == STATUS_SUCCESS;
     multiGraphicsAllocation.removeAllocation(rootDeviceIndex);
-    this->removeAllocationFromResidencyControllers(mappedAllocation);
+    this->removeAllocationFromResidencyController(mappedAllocation);
     this->unregisterPhysicalMemoryMapping(mappedAllocation);
     delete &mappedAllocation;
     return isGpuVaReleased;
@@ -1132,7 +1129,7 @@ void WddmMemoryManager::freeGraphicsMemoryImpl(GraphicsAllocation *gfxAllocation
         freeAssociatedResourceImpl(*gfxAllocation);
     }
 
-    removeAllocationFromResidencyControllers(*gfxAllocation);
+    removeAllocationFromResidencyController(*gfxAllocation);
 
     auto &registeredEngines = getRegisteredEngines(gfxAllocation->getRootDeviceIndex());
     const bool isCreatedFromHostPtrFragments = input->peekSharedHandle() == false &&
@@ -1242,11 +1239,9 @@ bool WddmMemoryManager::tryDeferDeletions(const D3DKMT_HANDLE *handles, uint32_t
 }
 
 bool WddmMemoryManager::isMemoryBudgetExhausted() const {
-    for (auto &engineContainer : allRegisteredEngines) {
-        for (auto &engine : engineContainer) {
-            if (static_cast<OsContextWin *>(engine.osContext)->getResidencyController().isMemoryBudgetExhausted()) {
-                return true;
-            }
+    for (auto rootDeviceIndex = 0u; rootDeviceIndex < allRegisteredEngines.size(); rootDeviceIndex++) {
+        if (!allRegisteredEngines[rootDeviceIndex].empty() && getWddm(rootDeviceIndex).getResidencyController().isMemoryBudgetExhausted()) {
+            return true;
         }
     }
     return false;

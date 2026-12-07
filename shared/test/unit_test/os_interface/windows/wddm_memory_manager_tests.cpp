@@ -34,6 +34,7 @@
 #include "shared/test/common/mocks/mock_gmm_resource_info.h"
 #include "shared/test/common/mocks/mock_memory_manager.h"
 #include "shared/test/common/mocks/mock_memory_operations_handler.h"
+#include "shared/test/common/mocks/mock_os_context_win.h"
 #include "shared/test/common/mocks/mock_product_helper.h"
 #include "shared/test/common/mocks/mock_release_helper.h"
 #include "shared/test/common/mocks/windows/mock_shared_section.h"
@@ -3276,6 +3277,58 @@ TEST_F(WddmMemoryManagerSimpleTest, givenNonZeroFenceValueOnSomeOfMultipleEngine
     EXPECT_EQ(lastEngineFence, wddm2->waitFromCpuResult.monitoredFence);
 
     memoryManager->freeGraphicsMemory(allocation);
+}
+
+TEST_F(WddmMemoryManagerSimpleTest, givenAllocationInEvictionListAndMultipleEnginesRegisteredWhenAllocationIsFreedThenItIsRemovedFromWddmResidencyControllerOnce) {
+    const uint32_t rootDeviceIndex = 1;
+
+    DeviceBitfield deviceBitfield(2);
+    std::unique_ptr<CommandStreamReceiver> csr(createCommandStream(executionEnvironment, rootDeviceIndex, deviceBitfield));
+    std::unique_ptr<CommandStreamReceiver> csr2(createCommandStream(executionEnvironment, rootDeviceIndex, deviceBitfield));
+
+    auto wddm2 = static_cast<WddmMock *>(executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->osInterface->getDriverModel()->as<Wddm>());
+    executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->memoryOperationsInterface = std::make_unique<WddmMemoryOperationsHandler>(wddm2);
+    auto &gfxCoreHelper = executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->getHelper<GfxCoreHelper>();
+    auto hwInfo = executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->getHardwareInfo();
+    memoryManager->createAndRegisterOsContext(csr.get(), EngineDescriptorHelper::getDefaultDescriptor(gfxCoreHelper.getGpgpuEngineInstances(*executionEnvironment.rootDeviceEnvironments[rootDeviceIndex])[1],
+                                                                                                      PreemptionHelper::getDefaultPreemptionMode(*hwInfo), deviceBitfield));
+    memoryManager->createAndRegisterOsContext(csr2.get(), EngineDescriptorHelper::getDefaultDescriptor(gfxCoreHelper.getGpgpuEngineInstances(*executionEnvironment.rootDeviceEnvironments[rootDeviceIndex])[1],
+                                                                                                       PreemptionHelper::getDefaultPreemptionMode(*hwInfo), deviceBitfield));
+    ASSERT_EQ(2u, memoryManager->getRegisteredEngines(rootDeviceIndex).size());
+
+    auto allocation = memoryManager->allocateGraphicsMemoryWithProperties({rootDeviceIndex, 32, AllocationType::buffer, deviceBitfield});
+    ASSERT_NE(nullptr, allocation);
+    auto &evictionAllocations = wddm2->getResidencyController().getEvictionAllocations();
+    evictionAllocations.push_back(allocation);
+    evictionAllocations.push_back(allocation);
+
+    memoryManager->freeGraphicsMemory(allocation);
+
+    EXPECT_EQ(1u, evictionAllocations.size());
+    evictionAllocations.clear();
+}
+
+TEST_F(WddmMemoryManagerSimpleTest, givenMultipleEnginesRegisteredOnRootDeviceWhenCheckingMemoryBudgetThenWddmResidencyControllerIsCheckedWithoutQueryingEngines) {
+    const uint32_t rootDeviceIndex = 1;
+
+    std::unique_ptr<CommandStreamReceiver> csr(createCommandStream(executionEnvironment, rootDeviceIndex, DeviceBitfield(2)));
+    auto wddm2 = static_cast<WddmMock *>(executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->osInterface->getDriverModel()->as<Wddm>());
+    std::vector<MockOsContextWin *> mockOsContexts;
+    for (auto contextId : {1u, 2u}) {
+        auto mockOsContext = new MockOsContextWin(*wddm2, rootDeviceIndex, contextId, EngineDescriptorHelper::getDefaultDescriptor());
+        mockOsContext->incRefInternal();
+        memoryManager->allRegisteredEngines[rootDeviceIndex].emplace_back(csr.get(), mockOsContext);
+        mockOsContexts.push_back(mockOsContext);
+    }
+
+    EXPECT_FALSE(memoryManager->isMemoryBudgetExhausted());
+
+    wddm2->getResidencyController().setMemoryBudgetExhausted();
+    EXPECT_TRUE(memoryManager->isMemoryBudgetExhausted());
+
+    for (auto mockOsContext : mockOsContexts) {
+        EXPECT_EQ(0u, mockOsContext->getResidencyControllerCalledTimes);
+    }
 }
 
 TEST_F(WddmMemoryManagerSimpleTest, givenWddmMemoryManagerWhenSelectAlignmentAndHeapCalledThenCorrectHeapReturned) {
