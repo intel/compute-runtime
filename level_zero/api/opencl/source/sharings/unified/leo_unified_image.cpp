@@ -7,6 +7,8 @@
 
 #include "level_zero/api/opencl/source/sharings/unified/leo_unified_image.h"
 
+#include "shared/source/helpers/get_info.h"
+
 #include "level_zero/api/opencl/source/context/leo_context.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_image.h"
@@ -34,6 +36,7 @@ Image *UnifiedImage::createSharedUnifiedImage(Context *context, cl_mem_flags fla
     ze_srgb_ext_desc_t srgbExtDesc{ZE_STRUCTURE_TYPE_SRGB_EXT_DESC, l0imageDesc.pNext, Image::isSRGB(imageFormat->image_channel_order)};
     l0imageDesc.pNext = &srgbExtDesc;
 
+    ErrorCodeHelper err(errcodeRet, CL_SUCCESS);
     ze_image_handle_t imageHandle{};
     ze_result_t ret = zeImageCreate(context->getL0ContextHandle(),
                                     context->getL0Object()->getDevices().begin()->second,
@@ -41,6 +44,7 @@ Image *UnifiedImage::createSharedUnifiedImage(Context *context, cl_mem_flags fla
                                     &imageHandle);
 
     if (ret != ZE_RESULT_SUCCESS) {
+        err.set(CL_INVALID_MEM_OBJECT);
         return nullptr;
     }
 
