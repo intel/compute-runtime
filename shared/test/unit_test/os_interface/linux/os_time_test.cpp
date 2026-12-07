@@ -48,6 +48,12 @@ struct DrmTimeTest : public ::testing::Test {
 
     void TearDown() override {
     }
+
+    void updateDrm(Drm *drm) {
+        this->executionEnvironment.rootDeviceEnvironments[0]->osInterface->setDriverModel(std::unique_ptr<DriverModel>(drm));
+        this->deviceTime->pDrm = drm;
+    }
+
     MockDeviceTimeDrm *deviceTime = nullptr;
     std::unique_ptr<MockOSTimeLinux> osTime;
     MockExecutionEnvironment executionEnvironment;
@@ -63,8 +69,8 @@ TEST_F(DrmTimeTest, WhenGettingCpuTimeThenSucceeds) {
 
 TEST_F(DrmTimeTest, WhenGettingCpuTimeHostThenSucceeds) {
     uint64_t time = 0;
-    auto error = osTime->getCpuTimeHost(&time);
-    EXPECT_FALSE(error);
+    auto success = osTime->getCpuTimeHost(&time);
+    EXPECT_TRUE(success);
     EXPECT_NE(0ULL, time);
 }
 
@@ -79,24 +85,7 @@ TEST_F(DrmTimeTest, WhenGettingGpuCpuTimeThenSucceeds) {
     TimeStampData gpuCpuTime01 = {0, 0};
     TimeStampData gpuCpuTime02 = {0, 0};
     auto pDrm = new DrmMockTime(mockFd, *executionEnvironment.rootDeviceEnvironments[0]);
-    osTime->updateDrm(pDrm);
-    TimeQueryStatus error = osTime->getGpuCpuTime(&gpuCpuTime01);
-    EXPECT_TRUE(error == TimeQueryStatus::success);
-    EXPECT_NE(0ULL, gpuCpuTime01.cpuTimeinNS);
-    EXPECT_NE(0ULL, gpuCpuTime01.gpuTimeStamp);
-    error = osTime->getGpuCpuTime(&gpuCpuTime02);
-    EXPECT_TRUE(error == TimeQueryStatus::success);
-    EXPECT_NE(0ULL, gpuCpuTime02.cpuTimeinNS);
-    EXPECT_NE(0ULL, gpuCpuTime02.gpuTimeStamp);
-    EXPECT_GT(gpuCpuTime02.gpuTimeStamp, gpuCpuTime01.gpuTimeStamp);
-    EXPECT_GT(gpuCpuTime02.cpuTimeinNS, gpuCpuTime01.cpuTimeinNS);
-}
-
-TEST_F(DrmTimeTest, GivenDrmWhenGettingGpuCpuTimeThenSucceeds) {
-    TimeStampData gpuCpuTime01 = {0, 0};
-    TimeStampData gpuCpuTime02 = {0, 0};
-    auto pDrm = new DrmMockTime(mockFd, *executionEnvironment.rootDeviceEnvironments[0]);
-    osTime->updateDrm(pDrm);
+    updateDrm(pDrm);
     TimeQueryStatus error = osTime->getGpuCpuTime(&gpuCpuTime01);
     EXPECT_TRUE(error == TimeQueryStatus::success);
     EXPECT_NE(0ULL, gpuCpuTime01.cpuTimeinNS);
@@ -132,7 +121,7 @@ TEST_F(DrmTimeTest, givenGetGpuCpuTimeWhenItIsUnavailableThenReturnUnsupportedFe
     TimeStampData gpuCpuTime = {0, 0};
 
     auto pDrm = new DrmMockFailCustom(*executionEnvironment.rootDeviceEnvironments[0]);
-    osTime->updateDrm(pDrm);
+    updateDrm(pDrm);
 
     deviceTime->callBaseGetGpuCpuTimeImpl = true;
     TimeQueryStatus error = deviceTime->getGpuCpuTimeImpl(&gpuCpuTime, osTime.get());
@@ -216,7 +205,7 @@ TEST_F(DrmTimeTest, given64BitGpuTimeStampWhenGpuTimeStampOverflowThenOverflowsA
 TEST_F(DrmTimeTest, GivenInvalidDrmWhenGettingGpuCpuTimeThenFails) {
     TimeStampData gpuCpuTime01 = {0, 0};
     auto pDrm = new DrmMockFail(*executionEnvironment.rootDeviceEnvironments[0]);
-    osTime->updateDrm(pDrm);
+    updateDrm(pDrm);
     TimeQueryStatus error = osTime->getGpuCpuTime(&gpuCpuTime01);
     EXPECT_FALSE(error != TimeQueryStatus::deviceLost);
 }
@@ -225,7 +214,7 @@ TEST_F(DrmTimeTest, GivenInvalidFuncTimeWhenGettingGpuCpuTimeCpuThenFails) {
     TimeStampData gpuCpuTime01 = {0, 0};
     auto pDrm = new DrmMockTime(mockFd, *executionEnvironment.rootDeviceEnvironments[0]);
     osTime->setGetTimeFunc(getTimeFuncFalse);
-    osTime->updateDrm(pDrm);
+    updateDrm(pDrm);
     TimeQueryStatus error = osTime->getGpuCpuTime(&gpuCpuTime01);
     EXPECT_FALSE(error != TimeQueryStatus::deviceLost);
 }
@@ -234,7 +223,7 @@ TEST_F(DrmTimeTest, givenGpuTimestampResolutionQueryWhenIoctlFailsThenDefaultRes
     auto defaultResolution = CommonConstants::defaultProfilingTimerResolution;
 
     auto drm = DrmMockCustom::create(*executionEnvironment.rootDeviceEnvironments[0]).release();
-    osTime->updateDrm(drm);
+    updateDrm(drm);
 
     drm->getParamRetValue = 0;
     drm->ioctlRes = -1;
@@ -247,7 +236,7 @@ TEST_F(DrmTimeTest, givenGetDynamicDeviceTimerClockWhenIoctlFailsThenDefaultCloc
     auto defaultResolution = CommonConstants::defaultProfilingTimerResolution;
 
     auto drm = DrmMockCustom::create(*executionEnvironment.rootDeviceEnvironments[0]).release();
-    osTime->updateDrm(drm);
+    updateDrm(drm);
 
     drm->getParamRetValue = 0;
     drm->ioctlRes = -1;
@@ -259,7 +248,7 @@ TEST_F(DrmTimeTest, givenGetDynamicDeviceTimerClockWhenIoctlFailsThenDefaultCloc
 
 TEST_F(DrmTimeTest, givenGetDynamicDeviceTimerClockWhenIoctlSucceedsThenNonDefaultClockIsReturned) {
     auto drm = DrmMockCustom::create(*executionEnvironment.rootDeviceEnvironments[0]).release();
-    osTime->updateDrm(drm);
+    updateDrm(drm);
 
     uint64_t frequency = 1500;
     drm->getParamRetValue = static_cast<int>(frequency);
@@ -270,7 +259,7 @@ TEST_F(DrmTimeTest, givenGetDynamicDeviceTimerClockWhenIoctlSucceedsThenNonDefau
 
 TEST_F(DrmTimeTest, givenGpuTimestampResolutionQueryWhenIoctlSuccedsThenCorrectResolutionIsReturned) {
     auto drm = DrmMockCustom::create(*executionEnvironment.rootDeviceEnvironments[0]).release();
-    osTime->updateDrm(drm);
+    updateDrm(drm);
 
     // 19200000 is frequency yielding 52.083ns resolution
     drm->getParamRetValue = 19200000;

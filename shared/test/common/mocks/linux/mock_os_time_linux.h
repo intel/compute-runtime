@@ -7,9 +7,7 @@
 
 #pragma once
 #include "shared/source/os_interface/linux/device_time_drm.h"
-#include "shared/source/os_interface/linux/drm_neo.h"
 #include "shared/source/os_interface/linux/os_time_linux.h"
-#include "shared/source/os_interface/os_interface.h"
 
 namespace NEO {
 class MockDeviceTimeDrm : public DeviceTimeDrm {
@@ -50,10 +48,6 @@ class MockOSTimeLinux : public OSTimeLinux {
     }
     void setGetTimeFunc(getTimeFunc_t func) {
         this->getTimeFunc = func;
-    }
-    void updateDrm(Drm *drm) {
-        osInterface->setDriverModel(std::unique_ptr<DriverModel>(drm));
-        static_cast<MockDeviceTimeDrm *>(this->deviceTime.get())->pDrm = drm;
     }
     static std::unique_ptr<MockOSTimeLinux> create(OSInterface &osInterface) {
         return std::unique_ptr<MockOSTimeLinux>(new MockOSTimeLinux(osInterface));

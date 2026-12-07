@@ -10,8 +10,8 @@
 #include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/helpers/constants.h"
 #include "shared/source/helpers/debug_helpers.h"
-#include "shared/source/helpers/hw_info.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <mutex>
 

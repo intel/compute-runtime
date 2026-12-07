@@ -2351,7 +2351,7 @@ class FailCpuTime : public NEO::OSTime {
         return false;
     };
     bool getCpuTimeHost(uint64_t *timeStamp) override {
-        return true;
+        return false;
     };
     double getHostTimerResolution() const override {
         return 0;

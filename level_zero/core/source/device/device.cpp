@@ -1240,8 +1240,8 @@ ze_result_t Device::getGlobalTimestampsUsingSubmission(uint64_t *hostTimestamp, 
     *deviceTimestamp = *static_cast<uint64_t *>(this->globalTimestampAllocation);
 
     // get CPU time
-    cpuHostTimeRetVal |= this->neoDevice->getOSTime()->getCpuTimeHost(hostTimestamp);
-    if (cpuHostTimeRetVal) {
+    cpuHostTimeRetVal &= this->neoDevice->getOSTime()->getCpuTimeHost(hostTimestamp);
+    if (!cpuHostTimeRetVal) {
         return ZE_RESULT_ERROR_DEVICE_LOST;
     }
 

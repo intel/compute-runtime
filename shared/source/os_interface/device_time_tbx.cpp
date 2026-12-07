@@ -59,7 +59,7 @@ std::unique_ptr<OSTime> OSTimeTbx::create(aub_stream::AubManager &aubManager, st
 }
 
 bool OSTimeTbx::getCpuTime(uint64_t *timeStamp) {
-    return !getCpuTimeHost(timeStamp);
+    return getCpuTimeHost(timeStamp);
 }
 
 double OSTimeTbx::getHostTimerResolution() const {

@@ -18,7 +18,6 @@ namespace NEO {
 
 class OSInterface;
 class OsContext;
-struct HardwareInfo;
 
 struct TimeStampData {
     uint64_t gpuTimeStamp; // GPU time in counter ticks
@@ -151,7 +150,6 @@ class OSTime {
 
   protected:
     OSTime() = default;
-    OSInterface *osInterface = nullptr;
     std::unique_ptr<DeviceTime> deviceTime;
     uint64_t maxGpuTimeStamp = 0;
 };

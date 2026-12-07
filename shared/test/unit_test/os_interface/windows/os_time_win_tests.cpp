@@ -168,8 +168,8 @@ TEST_F(OSTimeWinTest, givenHighValueOfCpuTimestampWhenItIsObtainedThenItHasPrope
 
 TEST_F(OSTimeWinTest, WhenGettingCpuTimeHostThenSucceeds) {
     uint64_t time = 0;
-    auto error = osTime->getCpuTimeHost(&time);
-    EXPECT_FALSE(error);
+    auto success = osTime->getCpuTimeHost(&time);
+    EXPECT_TRUE(success);
     EXPECT_NE(0ULL, time);
 }
 

@@ -7,16 +7,12 @@
 
 #include "shared/source/os_interface/linux/os_time_linux.h"
 
-#include "shared/source/execution_environment/root_device_environment.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/os_interface/os_interface.h"
-
-#include <chrono>
 
 namespace NEO {
 
 OSTimeLinux::OSTimeLinux(OSInterface &osInterface, std::unique_ptr<DeviceTime> deviceTime) {
-    this->osInterface = &osInterface;
     auto hwInfo = osInterface.getDriverModel()->getHardwareInfo();
     if (hwInfo->capabilityTable.timestampValidBits < 64) {
         this->maxGpuTimeStamp = 1ull << hwInfo->capabilityTable.timestampValidBits;
@@ -44,7 +40,7 @@ bool OSTime::getCpuTimeHost(uint64_t *timestamp) {
 
     *timestamp = (uint64_t)ts.tv_sec * NSEC_PER_SEC + ts.tv_nsec;
 
-    return ret;
+    return ret == 0;
 }
 
 double OSTime::getCpuTimeHostResolution() {

@@ -32,7 +32,7 @@ bool OSTime::getCpuTimeHost(uint64_t *timeStamp) {
     LARGE_INTEGER frequency;
     QueryPerformanceFrequency(&frequency);
     *timeStamp = static_cast<uint64_t>((static_cast<double>(time) * NSEC_PER_SEC / frequency.QuadPart));
-    return false;
+    return true;
 };
 
 double OSTime::getCpuTimeHostResolution() {
@@ -46,7 +46,6 @@ std::unique_ptr<OSTime> OSTimeWin::create(OSInterface &osInterface) {
 }
 
 OSTimeWin::OSTimeWin(OSInterface &osInterface) {
-    this->osInterface = &osInterface;
     Wddm *wddm = osInterface.getDriverModel()->as<Wddm>();
     auto hwInfo = wddm->getHardwareInfo();
     if (hwInfo->capabilityTable.timestampValidBits < 64) {
