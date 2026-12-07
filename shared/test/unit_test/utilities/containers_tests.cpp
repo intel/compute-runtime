@@ -475,6 +475,56 @@ TEST(StackVec, WhenMovingByAssignmentThenObjectIsCorrect) {
     }
 }
 
+TEST(StackVec, givenOnStackElementsWhenMoveConstructingThenElementsAreMovedAndSourceIsEmpty) {
+    StackVec<std::unique_ptr<int>, 2> src;
+    src.push_back(std::make_unique<int>(1));
+    src.push_back(std::make_unique<int>(2));
+    const int *firstElement = src[0].get();
+    const int *secondElement = src[1].get();
+
+    StackVec<std::unique_ptr<int>, 2> dst(std::move(src));
+
+    EXPECT_TRUE(src.empty());
+    EXPECT_FALSE(dst.usesDynamicMem());
+    ASSERT_EQ(2u, dst.size());
+    EXPECT_EQ(firstElement, dst[0].get());
+    EXPECT_EQ(secondElement, dst[1].get());
+}
+
+TEST(StackVec, givenDynamicStorageAndOnStackSourceWhenMoveAssigningThenElementsAreMovedAndSourceIsEmpty) {
+    StackVec<std::unique_ptr<int>, 2> src;
+    src.push_back(std::make_unique<int>(1));
+    const int *srcElement = src[0].get();
+
+    StackVec<std::unique_ptr<int>, 2> dst;
+    for (int i = 0; i < 3; ++i) {
+        dst.push_back(std::make_unique<int>(i));
+    }
+    ASSERT_TRUE(dst.usesDynamicMem());
+
+    dst = std::move(src);
+
+    EXPECT_TRUE(src.empty());
+    ASSERT_EQ(1u, dst.size());
+    EXPECT_EQ(srcElement, dst[0].get());
+}
+
+TEST(StackVec, givenOnStackStorageAndOnStackSourceWhenMoveAssigningThenElementsAreMovedAndSourceIsEmpty) {
+    StackVec<std::unique_ptr<int>, 2> src;
+    src.push_back(std::make_unique<int>(1));
+    const int *srcElement = src[0].get();
+
+    StackVec<std::unique_ptr<int>, 2> dst;
+    dst.push_back(std::make_unique<int>(2));
+
+    dst = std::move(src);
+
+    EXPECT_TRUE(src.empty());
+    EXPECT_FALSE(dst.usesDynamicMem());
+    ASSERT_EQ(1u, dst.size());
+    EXPECT_EQ(srcElement, dst[0].get());
+}
+
 TEST(StackVec, WhenStackVecIsCreatedThenItIsCorrectlyAligned) {
     StackVec<uint16_t, 4> s16;
     StackVec<uint32_t, 4> s32;

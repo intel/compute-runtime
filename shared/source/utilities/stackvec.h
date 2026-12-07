@@ -78,7 +78,7 @@ class StackVec { // NOLINT(clang-analyzer-optin.performance.Padding)
             this->takeDynamicMem(rhs);
             return;
         }
-        std::uninitialized_copy(rhs.stackData(), rhs.stackEnd(), this->stackData());
+        std::uninitialized_move(rhs.stackData(), rhs.stackEnd(), this->stackData());
         this->setStackSize(rhs.size());
         rhs.clear();
     }
@@ -95,13 +95,12 @@ class StackVec { // NOLINT(clang-analyzer-optin.performance.Padding)
         }
 
         if (this->usesDynamicMem()) {
-            this->dynamicMem->assign(rhs.begin(), rhs.end());
+            this->dynamicMem->assign(std::make_move_iterator(rhs.begin()), std::make_move_iterator(rhs.end()));
             this->syncWithDynamicMem();
-            return *this;
+        } else {
+            std::uninitialized_move(rhs.stackData(), rhs.stackEnd(), this->stackData());
+            this->setStackSize(rhs.size());
         }
-
-        std::uninitialized_copy(rhs.stackData(), rhs.stackEnd(), this->stackData());
-        this->setStackSize(rhs.size());
         rhs.clear();
         return *this;
     }
