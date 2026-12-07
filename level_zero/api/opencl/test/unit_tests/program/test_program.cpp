@@ -441,6 +441,37 @@ TEST(CreateProgramTests, givenNullContextWhenCreateProgramWithBinaryThenReturnsI
     EXPECT_EQ(CL_SUCCESS, clReleaseProgram(program));
 }
 
+TEST_F(ClProgramCompileLinkTests, givenZeroLengthOrNullBinaryInLaterEntryWhenCreateProgramWithBinaryThenInvalidValueIsReturned) {
+    cl_device_id clDeviceId = nullptr;
+    cl_context clContext = createOclContext(platform, clDeviceId);
+
+    const unsigned char *spirvBinary = reinterpret_cast<const unsigned char *>(spirvBlob);
+    const cl_device_id deviceList[] = {clDeviceId, clDeviceId};
+    const size_t validLengths[] = {sizeof(spirvBlob), sizeof(spirvBlob)};
+    const size_t lengthsWithZero[] = {sizeof(spirvBlob), 0u};
+    const unsigned char *validBinaries[] = {spirvBinary, spirvBinary};
+    const unsigned char *binariesWithNull[] = {spirvBinary, nullptr};
+
+    constexpr cl_int untouchedStatus = 1;
+    cl_int errcode = CL_SUCCESS;
+    cl_int binaryStatus[] = {untouchedStatus, untouchedStatus};
+    auto program = clCreateProgramWithBinary(clContext, 2, deviceList, lengthsWithZero, validBinaries, binaryStatus, &errcode);
+    EXPECT_EQ(CL_INVALID_VALUE, errcode);
+    EXPECT_EQ(untouchedStatus, binaryStatus[0]);
+    EXPECT_EQ(CL_INVALID_VALUE, binaryStatus[1]);
+    EXPECT_EQ(CL_SUCCESS, clReleaseProgram(program));
+
+    errcode = CL_SUCCESS;
+    binaryStatus[0] = binaryStatus[1] = untouchedStatus;
+    program = clCreateProgramWithBinary(clContext, 2, deviceList, validLengths, binariesWithNull, binaryStatus, &errcode);
+    EXPECT_EQ(CL_INVALID_VALUE, errcode);
+    EXPECT_EQ(untouchedStatus, binaryStatus[0]);
+    EXPECT_EQ(CL_INVALID_VALUE, binaryStatus[1]);
+    EXPECT_EQ(CL_SUCCESS, clReleaseProgram(program));
+
+    clReleaseContext(clContext);
+}
+
 TEST(CreateProgramTests, givenAnyInputWhenCreateProgramWithBuiltInKernelsThenErrcodeIsSetToInvalidValue) {
     cl_int errcode = CL_SUCCESS;
     auto program = clCreateProgramWithBuiltInKernels(nullptr, 0, nullptr, "", &errcode);

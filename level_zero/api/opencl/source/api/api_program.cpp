@@ -62,12 +62,22 @@ cl_program CL_API_CALL clCreateProgramWithBinary(cl_context context,
     }
 
     if (lengths == nullptr ||
-        lengths[0] == 0u ||
         binaries == nullptr ||
-        binaries[0] == nullptr ||
         numDevices == 0u ||
         deviceList == nullptr) {
         status = CL_INVALID_VALUE;
+        if (binaryStatus) {
+            binaryStatus[0] = status;
+        }
+    } else {
+        for (cl_uint i = 0; i < numDevices; ++i) {
+            if (lengths[i] == 0u || binaries[i] == nullptr) {
+                status = CL_INVALID_VALUE;
+                if (binaryStatus) {
+                    binaryStatus[i] = CL_INVALID_VALUE;
+                }
+            }
+        }
     }
 
     auto pProgram = new NEO::LEO::Program(pContext);
@@ -82,8 +92,6 @@ cl_program CL_API_CALL clCreateProgramWithBinary(cl_context context,
                 break;
             }
         }
-    } else if (binaryStatus) {
-        binaryStatus[0] = status;
     }
     ErrorCodeHelper(errcodeRet, status);
     return tracingScope.exit(pProgram);
