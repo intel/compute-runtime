@@ -32,7 +32,7 @@ You may obtain a copy of the License at: https://opensource.org/licenses/MIT
 
 ## Supported Platforms
 
-Platforms at production quality expose OpenCL 3.0 and Level Zero 1.18, and are supported on WSL.
+Platforms at production quality expose OpenCL 3.1 and Level Zero 1.18, and are supported on WSL.
 
 ### Discrete
 
