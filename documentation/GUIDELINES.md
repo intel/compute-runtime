@@ -11,6 +11,7 @@ File to cover guidelines for NEO project.
 # C++ usage
 
 * use c++ style casts instead of c style casts.
+* do not use `typeid` or RTTI-dependent `dynamic_cast`
 * do not use default parameters
 * prefer using over typedef
 * avoid defines for constants, use constexpr
