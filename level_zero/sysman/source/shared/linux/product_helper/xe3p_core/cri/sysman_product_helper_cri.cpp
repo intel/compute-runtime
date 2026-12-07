@@ -56,10 +56,6 @@ static const std::string standbyPowerControlFile("device/power/control");
 
 static const std::string rasCperOnQueryFile("device/cper_on_query");
 
-// XTAL clock frequency is denoted as an integer between [0-3] with a predefined value for each number.
-// This vector defines the predefined value for each integer represented by the index of the vector.
-static const std::vector<double> indexToXtalClockFrequencyMap = {24, 19.2, 38.4, 25};
-
 static std::map<std::string, std::map<std::string, uint64_t>> guidToKeyOffsetMap = {
     {"0x1e2fa030", // CRI PUNIT rev 0
      {{"ACCUM_PACKAGE_ENERGY", 48},
@@ -626,8 +622,7 @@ ze_result_t SysmanProductHelperHw<gfxProduct>::getPowerEnergyCounter(zes_power_e
 
     double xtalCount = isXtalCountDiv1000 ? static_cast<double>(timestampValue) * 1000 : static_cast<double>(timestampValue);
 
-    // 0x3 masks the 2-bit XTAL_CLK_FREQUENCY field (register bits [1:0]).
-    double timestamp = xtalCount / indexToXtalClockFrequencyMap[frequency & 0x3];
+    double timestamp = xtalCount / indexToXtalClockFrequencyMap[frequency & xtalClockFrequencyIndexMask];
     pEnergy->timestamp = static_cast<uint64_t>(timestamp);
 
     return ZE_RESULT_SUCCESS;

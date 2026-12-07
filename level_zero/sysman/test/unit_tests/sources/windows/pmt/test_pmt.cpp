@@ -158,6 +158,12 @@ TEST_F(SysmanDevicePmtFixture, GivenWrongKeyWhenCallingReadValueWithUint64TypeTh
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, pPmt->readValue("SOMETHING", val));
 }
 
+TEST_F(SysmanDevicePmtFixture, GivenKeyOffsetMapWhenCallingIsKeyAvailableThenOnlyKeysInMapAreReported) {
+    pPmt->keyOffsetMap = dummyKeyOffsetMap;
+    EXPECT_TRUE(pPmt->isKeyAvailable("DUMMY_KEY"));
+    EXPECT_FALSE(pPmt->isKeyAvailable("SOMETHING"));
+}
+
 TEST_F(SysmanDevicePmtFixture, GivenNullPmtHandleWhenCallingReadValueWithUint32CallFails) {
     uint32_t val = 0;
     pPmt->keyOffsetMap = dummyKeyOffsetMap;

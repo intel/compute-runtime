@@ -31,6 +31,7 @@ class PlatformMonitoringTech : NEO::NonCopyableAndNonMovableClass {
 
     virtual ze_result_t readValue(const std::string &key, uint32_t &value);
     virtual ze_result_t readValue(const std::string &key, uint64_t &value);
+    bool isKeyAvailable(const std::string &key) const;
     ze_result_t getKeyOffsetMap(std::map<std::string, std::pair<uint32_t, uint32_t>> &keyOffsetMap);
     static std::unique_ptr<PlatformMonitoringTech> create(SysmanProductHelper *pSysmanProductHelper, uint32_t bus, uint32_t device, uint32_t function);
 

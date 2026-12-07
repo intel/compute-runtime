@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <bit>
 #include <string>
+#include <vector>
 
 namespace L0 {
 namespace Sysman {
@@ -23,15 +24,66 @@ constexpr static uint32_t maxVrTemperatureSensorCount = 4;
 constexpr static uint32_t maxGpuBoardTemperatureSensorCount = 2;
 constexpr static uint32_t temperatureNotAvailable = 0xFFFFFFFF;
 
+constexpr static uint64_t xtalCountDiv1000Multiplier = 1000;
+static const std::string xtalClockFrequencyKey("XTAL_CLK_FREQUENCY");
+static const std::string xtalCountKey("XTAL_COUNT");
+static const std::string xtalCountDiv1000Key("XTAL_COUNT_DIV1000");
+
 static std::map<unsigned long, std::map<std::string, uint32_t>> guidToKeyOffsetMap = {
     {0x1e2fa030, // CRI PUNIT rev 0
-     {{"AMB_TEMPERATURE", 22},
+     {{"ACCUM_PACKAGE_ENERGY", 12},
+      {"ACCUM_PSYS_ENERGY", 13},
+      {"AMB_TEMPERATURE", 22},
       {"COMPOSITE_TEMPERATURE", 68},
+      {"VCCDDRQ_ENERGY_ACCUMULATOR", 50},
+      {"VCCDDRQX_ENERGY_ACCUMULATOR", 51},
+      {"VCCGT_ENERGY_ACCUMULATOR", 11},
       {"VR_TEMPERATURE_0", 56},
       {"VR_TEMPERATURE_1", 57},
       {"VR_TEMPERATURE_2", 58},
-      {"VR_TEMPERATURE_3", 59}}},
+      {"VR_TEMPERATURE_3", 59},
+      {"XTAL_COUNT", 64},
+      {"XTAL_CLK_FREQUENCY", 1}}},
+    {0x1e2fa031, // CRI PUNIT rev 1
+     {{"ACCUM_PACKAGE_ENERGY", 12},
+      {"ACCUM_PSYS_ENERGY", 13},
+      {"AMB_TEMPERATURE", 22},
+      {"COMPOSITE_TEMPERATURE", 68},
+      {"VCCDDRQ_ENERGY_ACCUMULATOR", 50},
+      {"VCCDDRQX_ENERGY_ACCUMULATOR", 51},
+      {"VCCGT_ENERGY_ACCUMULATOR", 11},
+      {"VR_TEMPERATURE_0", 56},
+      {"VR_TEMPERATURE_1", 57},
+      {"VR_TEMPERATURE_2", 58},
+      {"VR_TEMPERATURE_3", 59},
+      {"XTAL_COUNT_DIV1000", 212},
+      {"XTAL_CLK_FREQUENCY", 1}}},
+    {0x1e2fa032, // CRI PUNIT rev 2
+     {{"ACCUM_PACKAGE_ENERGY", 12},
+      {"ACCUM_PSYS_ENERGY", 13},
+      {"AMB_TEMPERATURE", 22},
+      {"COMPOSITE_TEMPERATURE", 68},
+      {"VCCDDRQ_ENERGY_ACCUMULATOR", 50},
+      {"VCCDDRQX_ENERGY_ACCUMULATOR", 51},
+      {"VCCGT_ENERGY_ACCUMULATOR", 11},
+      {"VR_TEMPERATURE_0", 56},
+      {"VR_TEMPERATURE_1", 57},
+      {"VR_TEMPERATURE_2", 58},
+      {"VR_TEMPERATURE_3", 59},
+      {"XTAL_COUNT_DIV1000", 212},
+      {"XTAL_CLK_FREQUENCY", 1}}},
     {0x5e2fa230, // CRI OOBMSM Rev 0
+     {{"SOC_TOPDIE_TEMPERATURE", 32},
+      {"VRAM_TEMPERATURE", 33},
+      {"PCIE_RECEIVE_BYTES", 65},
+      {"PCIE_TRANSMIT_BYTES", 66},
+      {"PCIE_RECEIVE_PACKETS", 67},
+      {"PCIE_TRANSMIT_PACKETS", 68},
+      {"LPDDR_TELEM_CAPTURE_TIMESTAMP", 83},
+      {"PCIE_DNS_PARITY_ERRORS", 138},
+      {"PCIE_UPS_PARITY_ERRORS", 139},
+      {"SMLH_LTSSM_STATE", 140}}},
+    {0x5e2fa231, // CRI OOBMSM Rev 1
      {{"SOC_TOPDIE_TEMPERATURE", 32},
       {"VRAM_TEMPERATURE", 33},
       {"PCIE_RECEIVE_BYTES", 65},
@@ -278,6 +330,115 @@ ze_result_t SysmanProductHelperHw<gfxProduct>::getSensorTemperature(double *pTem
     }
 
     return result;
+}
+
+static const std::map<zes_power_domain_t, std::vector<std::string>> powerDomainToEnergyCounterKeysMap = {
+    {ZES_POWER_DOMAIN_PACKAGE, {"ACCUM_PACKAGE_ENERGY"}},
+    {ZES_POWER_DOMAIN_CARD, {"ACCUM_PSYS_ENERGY"}},
+    {ZES_POWER_DOMAIN_GPU, {"VCCGT_ENERGY_ACCUMULATOR"}},
+    {ZES_POWER_DOMAIN_MEMORY, {"VCCDDRQ_ENERGY_ACCUMULATOR", "VCCDDRQX_ENERGY_ACCUMULATOR"}}};
+
+static ze_result_t readEnergyCounters(PlatformMonitoringTech *pPmt, zes_power_domain_t powerDomain, std::vector<uint32_t> &energyCounters) {
+    const auto energyCounterKeys = powerDomainToEnergyCounterKeysMap.find(powerDomain);
+    if (energyCounterKeys == powerDomainToEnergyCounterKeysMap.end()) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Power domain is not supported for energy counter, returning error:0x%x \n", NEO_FUNCTION_NAME, ZE_RESULT_ERROR_UNSUPPORTED_FEATURE);
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+    }
+
+    for (const auto &key : energyCounterKeys->second) {
+        uint32_t energyCounter = 0;
+        const ze_result_t result = pPmt->readValue(key, energyCounter);
+        if (result != ZE_RESULT_SUCCESS) {
+            PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Failed to read energy counter for key: %s, returning error:0x%x \n", NEO_FUNCTION_NAME, key.c_str(), result);
+            return result;
+        }
+        energyCounters.push_back(energyCounter);
+    }
+
+    return ZE_RESULT_SUCCESS;
+}
+
+static ze_result_t readXtalCount(PlatformMonitoringTech *pPmt, uint64_t &xtalCount) {
+    const bool isXtalCountDiv1000 = pPmt->isKeyAvailable(xtalCountDiv1000Key);
+    const std::string &key = isXtalCountDiv1000 ? xtalCountDiv1000Key : xtalCountKey;
+
+    ze_result_t result = ZE_RESULT_SUCCESS;
+    if (isXtalCountDiv1000) {
+        uint32_t xtalCountDiv1000 = 0;
+        result = pPmt->readValue(key, xtalCountDiv1000);
+        xtalCount = static_cast<uint64_t>(xtalCountDiv1000) * xtalCountDiv1000Multiplier;
+    } else {
+        result = pPmt->readValue(key, xtalCount);
+    }
+
+    if (result != ZE_RESULT_SUCCESS) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Failed to read value for key: %s, returning error:0x%x \n", NEO_FUNCTION_NAME, key.c_str(), result);
+    }
+    return result;
+}
+
+template <>
+ze_result_t SysmanProductHelperHw<gfxProduct>::getPowerEnergyCounter(zes_power_energy_counter_t *pEnergy, zes_power_domain_t powerDomain, WddmSysmanImp *pWddmSysmanImp) {
+    PlatformMonitoringTech *pPmt = pWddmSysmanImp->getSysmanPmt();
+    if (pPmt == nullptr) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): PMT interface is not available, returning error:0x%x \n", NEO_FUNCTION_NAME, ZE_RESULT_ERROR_UNSUPPORTED_FEATURE);
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+    }
+
+    std::vector<uint32_t> energyCounters;
+    ze_result_t result = readEnergyCounters(pPmt, powerDomain, energyCounters);
+    if (result != ZE_RESULT_SUCCESS) {
+        return result;
+    }
+
+    uint32_t xtalClockFrequencyIndex = 0;
+    result = pPmt->readValue(xtalClockFrequencyKey, xtalClockFrequencyIndex);
+    if (result != ZE_RESULT_SUCCESS) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Failed to read value for key: %s, returning error:0x%x \n", NEO_FUNCTION_NAME, xtalClockFrequencyKey.c_str(), result);
+        return result;
+    }
+
+    uint64_t xtalCount = 0;
+    result = readXtalCount(pPmt, xtalCount);
+    if (result != ZE_RESULT_SUCCESS) {
+        return result;
+    }
+
+    double energyInJoules = 0.0;
+    for (const auto energyCounter : energyCounters) {
+        energyInJoules += convertU18p14(energyCounter);
+    }
+
+    pEnergy->energy = static_cast<uint64_t>(energyInJoules * convertJouleToMicroJoule);
+    pEnergy->timestamp = static_cast<uint64_t>(xtalCount / indexToXtalClockFrequencyMap[xtalClockFrequencyIndex & xtalClockFrequencyIndexMask]);
+    return ZE_RESULT_SUCCESS;
+}
+
+template <>
+ze_result_t SysmanProductHelperHw<gfxProduct>::getPowerPropertiesFromPmt(zes_power_properties_t *pProperties) {
+    pProperties->onSubdevice = false;
+    pProperties->subdeviceId = 0;
+    pProperties->canControl = false;
+    pProperties->isEnergyThresholdSupported = false;
+    pProperties->defaultLimit = -1;
+    pProperties->minLimit = -1;
+    pProperties->maxLimit = -1;
+    return ZE_RESULT_SUCCESS;
+}
+
+template <>
+ze_result_t SysmanProductHelperHw<gfxProduct>::getPowerPropertiesExtFromPmt(zes_power_ext_properties_t *pExtPoperties, zes_power_domain_t powerDomain) {
+    pExtPoperties->domain = powerDomain;
+    if (pExtPoperties->defaultLimit) {
+        pExtPoperties->defaultLimit->limit = -1;
+        pExtPoperties->defaultLimit->limitUnit = ZES_LIMIT_UNIT_POWER;
+        pExtPoperties->defaultLimit->enabledStateLocked = true;
+        pExtPoperties->defaultLimit->intervalValueLocked = true;
+        pExtPoperties->defaultLimit->limitValueLocked = true;
+        pExtPoperties->defaultLimit->source = ZES_POWER_SOURCE_ANY;
+        pExtPoperties->defaultLimit->level = ZES_POWER_LEVEL_UNKNOWN;
+    }
+    return ZE_RESULT_SUCCESS;
 }
 
 template <>

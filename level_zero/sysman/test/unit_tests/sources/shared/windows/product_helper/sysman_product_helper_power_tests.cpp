@@ -12,6 +12,7 @@
 #include "level_zero/sysman/source/api/power/windows/sysman_os_power_imp.h"
 #include "level_zero/sysman/source/sysman_const.h"
 #include "level_zero/sysman/test/unit_tests/sources/power/windows/mock_power.h"
+#include "level_zero/sysman/test/unit_tests/sources/shared/windows/product_helper/mock_cri_pmt_telemetry.h"
 #include "level_zero/sysman/test/unit_tests/sources/windows/mock_sysman_fixture.h"
 
 namespace L0 {
@@ -422,6 +423,199 @@ HWTEST2_F(SysmanProductHelperPowerTest, GivenEnergyCounterOnlyPowerDomainWhenCal
     std::unique_ptr<WddmPowerImp> pWddmPowerImp = std::make_unique<WddmPowerImp>(pOsSysman, false, 0, ZES_POWER_DOMAIN_GPU);
     double energyThreshold = 0;
     ASSERT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pWddmPowerImp->setEnergyThreshold(energyThreshold));
+}
+
+constexpr unsigned long criPunitRev0Guid = 0x1e2fa030;
+constexpr unsigned long criPunitRev1Guid = 0x1e2fa031;
+constexpr unsigned long criPunitRev2Guid = 0x1e2fa032;
+constexpr unsigned long criOobmsmGuid = 0x5e2fa230;
+constexpr unsigned long criOobmsmRev1Guid = 0x5e2fa231;
+constexpr unsigned long criGfspGuid = 0x5e2fa270;
+constexpr uint32_t criXtalClockFrequencyOffset = 1;
+constexpr uint32_t criGpuEnergyOffset = 11;
+constexpr uint32_t criPackageEnergyOffset = 12;
+constexpr uint32_t criCardEnergyOffset = 13;
+constexpr uint32_t criVccddrqEnergyOffset = 50;
+constexpr uint32_t criVccddrqxEnergyOffset = 51;
+constexpr uint32_t criXtalCountOffset = 64;
+constexpr uint32_t criXtalCountDiv1000Offset = 212;
+
+constexpr uint32_t criU18p14OneJoule = 1u << 14;
+constexpr uint32_t criU18p14HalfJoule = criU18p14OneJoule / 2;
+constexpr uint32_t criMockXtalClockFrequencyIndex = 3;
+constexpr uint64_t criMockXtalCount = 25000000;
+constexpr uint64_t criMockXtalCountDiv1000 = criMockXtalCount / 1000;
+constexpr uint64_t criXtalCountDiv1000ReservedBits = 0xFFFFFFFF00000000;
+constexpr uint64_t criExpectedTimestamp = 1000000;
+
+const std::map<std::string, std::pair<uint32_t, uint32_t>> criPowerKeyOffsetMap = {
+    {"XTAL_CLK_FREQUENCY", {criXtalClockFrequencyOffset, criPunitTelemetryIndex}},
+    {"VCCGT_ENERGY_ACCUMULATOR", {criGpuEnergyOffset, criPunitTelemetryIndex}},
+    {"ACCUM_PACKAGE_ENERGY", {criPackageEnergyOffset, criPunitTelemetryIndex}},
+    {"ACCUM_PSYS_ENERGY", {criCardEnergyOffset, criPunitTelemetryIndex}},
+    {"VCCDDRQ_ENERGY_ACCUMULATOR", {criVccddrqEnergyOffset, criPunitTelemetryIndex}},
+    {"VCCDDRQX_ENERGY_ACCUMULATOR", {criVccddrqxEnergyOffset, criPunitTelemetryIndex}},
+    {"XTAL_COUNT", {criXtalCountOffset, criPunitTelemetryIndex}}};
+
+class SysmanProductHelperCriPowerTest : public SysmanProductHelperPowerTest, public MockCriPmtTelemetry {
+  protected:
+    void SetUp() override {
+        SysmanProductHelperPowerTest::SetUp();
+        init(true);
+        pPmt->keyOffsetMap = criPowerKeyOffsetMap;
+
+        setPunitValue(criXtalClockFrequencyOffset, criMockXtalClockFrequencyIndex);
+        setPunitValue(criXtalCountOffset, criMockXtalCount);
+        setPunitValue(criGpuEnergyOffset, 1 * criU18p14OneJoule);
+        setPunitValue(criPackageEnergyOffset, 2 * criU18p14OneJoule);
+        setPunitValue(criCardEnergyOffset, 3 * criU18p14OneJoule);
+        setPunitValue(criVccddrqEnergyOffset, 4 * criU18p14OneJoule + criU18p14HalfJoule);
+        setPunitValue(criVccddrqxEnergyOffset, 5 * criU18p14OneJoule);
+    }
+
+    ze_result_t getEnergyCounter(zes_power_domain_t powerDomain, zes_power_energy_counter_t *pEnergy) {
+        std::unique_ptr<WddmPowerImp> pWddmPowerImp = std::make_unique<WddmPowerImp>(pOsSysman, false, 0, powerDomain);
+        return pWddmPowerImp->getEnergyCounter(pEnergy);
+    }
+};
+
+HWTEST2_F(SysmanProductHelperCriPowerTest, GivenValidTelemetryWhenGettingEnergyCounterForEachPowerDomainThenAccumulatorsAreConvertedToMicroJoules, IsCRI) {
+    const std::map<zes_power_domain_t, uint64_t> expectedEnergyInMicroJoules = {
+        {ZES_POWER_DOMAIN_GPU, 1000000},
+        {ZES_POWER_DOMAIN_PACKAGE, 2000000},
+        {ZES_POWER_DOMAIN_CARD, 3000000},
+        {ZES_POWER_DOMAIN_MEMORY, 9500000}};
+
+    for (const auto &[powerDomain, expectedEnergy] : expectedEnergyInMicroJoules) {
+        zes_power_energy_counter_t energyCounter = {};
+        EXPECT_EQ(ZE_RESULT_SUCCESS, getEnergyCounter(powerDomain, &energyCounter));
+        EXPECT_EQ(expectedEnergy, energyCounter.energy);
+        EXPECT_EQ(criExpectedTimestamp, energyCounter.timestamp);
+    }
+}
+
+HWTEST2_F(SysmanProductHelperCriPowerTest, GivenXtalCountDiv1000KeyWithReservedUpperBitsSetWhenGettingEnergyCounterThenOnlyLower32BitsAreMultipliedBy1000, IsCRI) {
+    auto keyOffsetMap = criPowerKeyOffsetMap;
+    keyOffsetMap.erase("XTAL_COUNT");
+    keyOffsetMap["XTAL_COUNT_DIV1000"] = {criXtalCountDiv1000Offset, criPunitTelemetryIndex};
+    pPmt->keyOffsetMap = keyOffsetMap;
+    setPunitValue(criXtalCountDiv1000Offset, criXtalCountDiv1000ReservedBits | criMockXtalCountDiv1000);
+
+    zes_power_energy_counter_t energyCounter = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, getEnergyCounter(ZES_POWER_DOMAIN_PACKAGE, &energyCounter));
+    EXPECT_EQ(2000000u, energyCounter.energy);
+    EXPECT_EQ(criExpectedTimestamp, energyCounter.timestamp);
+}
+
+HWTEST2_F(SysmanProductHelperCriPowerTest, GivenEnergyCounterReadFailsWhenGettingEnergyCounterThenErrorIsReturned, IsCRI) {
+    const std::vector<std::pair<zes_power_domain_t, uint32_t>> powerDomainToFailingOffset = {
+        {ZES_POWER_DOMAIN_GPU, criGpuEnergyOffset},
+        {ZES_POWER_DOMAIN_PACKAGE, criPackageEnergyOffset},
+        {ZES_POWER_DOMAIN_CARD, criCardEnergyOffset},
+        {ZES_POWER_DOMAIN_MEMORY, criVccddrqEnergyOffset},
+        {ZES_POWER_DOMAIN_MEMORY, criVccddrqxEnergyOffset}};
+
+    for (const auto &[powerDomain, offset] : powerDomainToFailingOffset) {
+        const auto energyCounterValue = mockPmtTelemetry.at(MockPmtTelemetryKey(criPunitTelemetryIndex, offset));
+        removePunitValue(offset);
+        zes_power_energy_counter_t energyCounter = {};
+        EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, getEnergyCounter(powerDomain, &energyCounter));
+        setPunitValue(offset, energyCounterValue);
+    }
+}
+
+HWTEST2_F(SysmanProductHelperCriPowerTest, GivenXtalClockFrequencyReadFailsWhenGettingEnergyCounterThenErrorIsReturned, IsCRI) {
+    removePunitValue(criXtalClockFrequencyOffset);
+    zes_power_energy_counter_t energyCounter = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, getEnergyCounter(ZES_POWER_DOMAIN_PACKAGE, &energyCounter));
+}
+
+HWTEST2_F(SysmanProductHelperCriPowerTest, GivenXtalCountReadFailsWhenGettingEnergyCounterThenErrorIsReturned, IsCRI) {
+    removePunitValue(criXtalCountOffset);
+    zes_power_energy_counter_t energyCounter = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, getEnergyCounter(ZES_POWER_DOMAIN_PACKAGE, &energyCounter));
+}
+
+HWTEST2_F(SysmanProductHelperCriPowerTest, GivenUnsupportedPowerDomainWhenGettingEnergyCounterThenUnsupportedIsReturned, IsCRI) {
+    zes_power_energy_counter_t energyCounter = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, getEnergyCounter(ZES_POWER_DOMAIN_UNKNOWN, &energyCounter));
+}
+
+HWTEST2_F(SysmanProductHelperCriPowerTest, GivenPmtIsNotAvailableWhenGettingEnergyCounterThenUnsupportedIsReturned, IsCRI) {
+    pWddmSysmanImp->pPmt.reset(nullptr);
+    zes_power_energy_counter_t energyCounter = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, getEnergyCounter(ZES_POWER_DOMAIN_PACKAGE, &energyCounter));
+}
+
+HWTEST2_F(SysmanProductHelperCriPowerTest, GivenGpuAndMemoryPowerDomainsWhenGettingPropertiesAndExtPropertiesThenUncontrollableDomainWithoutLimitsIsReturned, IsCRI) {
+    for (const auto powerDomain : {ZES_POWER_DOMAIN_GPU, ZES_POWER_DOMAIN_MEMORY}) {
+        std::unique_ptr<WddmPowerImp> pWddmPowerImp = std::make_unique<WddmPowerImp>(pOsSysman, false, 0, powerDomain);
+
+        zes_power_properties_t properties = {};
+        EXPECT_EQ(ZE_RESULT_SUCCESS, pWddmPowerImp->getProperties(&properties));
+        EXPECT_FALSE(properties.onSubdevice);
+        EXPECT_EQ(0u, properties.subdeviceId);
+        EXPECT_FALSE(properties.canControl);
+        EXPECT_FALSE(properties.isEnergyThresholdSupported);
+        EXPECT_EQ(-1, properties.defaultLimit);
+        EXPECT_EQ(-1, properties.minLimit);
+        EXPECT_EQ(-1, properties.maxLimit);
+
+        zes_power_limit_ext_desc_t defaultLimit = {};
+        zes_power_ext_properties_t extProperties = {};
+        extProperties.defaultLimit = &defaultLimit;
+        EXPECT_EQ(ZE_RESULT_SUCCESS, pWddmPowerImp->getPropertiesExt(&extProperties));
+        EXPECT_EQ(powerDomain, extProperties.domain);
+        EXPECT_EQ(-1, defaultLimit.limit);
+        EXPECT_EQ(ZES_LIMIT_UNIT_POWER, defaultLimit.limitUnit);
+        EXPECT_TRUE(defaultLimit.enabledStateLocked);
+        EXPECT_TRUE(defaultLimit.intervalValueLocked);
+        EXPECT_TRUE(defaultLimit.limitValueLocked);
+        EXPECT_EQ(ZES_POWER_SOURCE_ANY, defaultLimit.source);
+        EXPECT_EQ(ZES_POWER_LEVEL_UNKNOWN, defaultLimit.level);
+    }
+}
+
+HWTEST2_F(SysmanProductHelperCriPowerTest, GivenGpuAndMemoryPowerDomainsWithoutDefaultLimitWhenGettingExtPropertiesThenOnlyDomainIsReturned, IsCRI) {
+    for (const auto powerDomain : {ZES_POWER_DOMAIN_GPU, ZES_POWER_DOMAIN_MEMORY}) {
+        std::unique_ptr<WddmPowerImp> pWddmPowerImp = std::make_unique<WddmPowerImp>(pOsSysman, false, 0, powerDomain);
+
+        zes_power_ext_properties_t extProperties = {};
+        EXPECT_EQ(ZE_RESULT_SUCCESS, pWddmPowerImp->getPropertiesExt(&extProperties));
+        EXPECT_EQ(powerDomain, extProperties.domain);
+        EXPECT_EQ(nullptr, extProperties.defaultLimit);
+    }
+}
+
+HWTEST2_F(SysmanProductHelperCriPowerTest, GivenPunitRev0GuidWhenBuildingKeyOffsetMapThenXtalCountKeyIsUsed, IsCRI) {
+    pPmt->guidToIndexList = {criPunitRev0Guid, criOobmsmGuid, criGfspGuid};
+    std::map<std::string, std::pair<uint32_t, uint32_t>> keyOffsetMap;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pPmt->getKeyOffsetMap(keyOffsetMap));
+
+    EXPECT_EQ(std::make_pair(criXtalCountOffset, criPunitTelemetryIndex), keyOffsetMap.at("XTAL_COUNT"));
+    EXPECT_FALSE(keyOffsetMap.contains("XTAL_COUNT_DIV1000"));
+}
+
+HWTEST2_F(SysmanProductHelperCriPowerTest, GivenPunitRev1OrRev2AndOobmsmRev0OrRev1GuidsWhenBuildingKeyOffsetMapThenPowerAndTemperatureKeysAreAvailable, IsCRI) {
+    const std::vector<std::pair<unsigned long, unsigned long>> punitAndOobmsmGuids = {
+        {criPunitRev1Guid, criOobmsmGuid},
+        {criPunitRev2Guid, criOobmsmRev1Guid}};
+
+    for (const auto &[punitGuid, oobmsmGuid] : punitAndOobmsmGuids) {
+        pPmt->guidToIndexList = {punitGuid, oobmsmGuid, criGfspGuid};
+        std::map<std::string, std::pair<uint32_t, uint32_t>> keyOffsetMap;
+        EXPECT_EQ(ZE_RESULT_SUCCESS, pPmt->getKeyOffsetMap(keyOffsetMap));
+
+        EXPECT_EQ(std::make_pair(criXtalCountDiv1000Offset, criPunitTelemetryIndex), keyOffsetMap.at("XTAL_COUNT_DIV1000"));
+        EXPECT_FALSE(keyOffsetMap.contains("XTAL_COUNT"));
+        for (const auto &[key, offset] : criPowerKeyOffsetMap) {
+            if (key != "XTAL_COUNT") {
+                EXPECT_EQ(offset, keyOffsetMap.at(key));
+            }
+        }
+        EXPECT_EQ(std::make_pair(criCompositeTemperatureOffset, criPunitTelemetryIndex), keyOffsetMap.at("COMPOSITE_TEMPERATURE"));
+        EXPECT_EQ(std::make_pair(criSocTopDieTemperatureOffset, criOobmsmTelemetryIndex), keyOffsetMap.at("SOC_TOPDIE_TEMPERATURE"));
+    }
 }
 
 } // namespace ult

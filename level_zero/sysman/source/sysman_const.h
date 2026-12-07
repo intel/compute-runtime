@@ -8,6 +8,7 @@
 #pragma once
 #include <level_zero/zes_api.h>
 
+#include <array>
 #include <string_view>
 
 namespace L0 {
@@ -94,6 +95,10 @@ inline constexpr double convertU1p8(uint16_t rawValue) {
     const double fractionalPart = static_cast<double>(fractionalBits) / (1 << 8);
     return (static_cast<double>(integerPart) + fractionalPart);
 }
+
+// XTAL_CLK_FREQUENCY reports the crystal clock frequency in MHz as an index in bits [1:0].
+inline constexpr std::array<double, 4> indexToXtalClockFrequencyMap = {24, 19.2, 38.4, 25};
+inline constexpr uint32_t xtalClockFrequencyIndexMask = 0x3;
 
 inline constexpr double convertU18p14(uint32_t rawValue) {
     // Convert U18.14 fixed-point format (18 integer bits + 14 fractional bits) to a floating-point value

@@ -86,6 +86,10 @@ ze_result_t PlatformMonitoringTech::readValue(const std::string &key, uint64_t &
     return ZE_RESULT_SUCCESS;
 }
 
+bool PlatformMonitoringTech::isKeyAvailable(const std::string &key) const {
+    return this->keyOffsetMap.contains(key);
+}
+
 ze_result_t PlatformMonitoringTech::getGuid() {
     const auto pmtMaxInterfaces = this->guidToIndexList.size();
     // arbitrary upper-bound, tune if needed

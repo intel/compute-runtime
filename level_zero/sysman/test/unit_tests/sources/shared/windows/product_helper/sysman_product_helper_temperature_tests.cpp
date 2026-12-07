@@ -11,6 +11,7 @@
 
 #include "level_zero/sysman/source/api/temperature/windows/sysman_os_temperature_imp.h"
 #include "level_zero/sysman/source/sysman_const.h"
+#include "level_zero/sysman/test/unit_tests/sources/shared/windows/product_helper/mock_cri_pmt_telemetry.h"
 #include "level_zero/sysman/test/unit_tests/sources/temperature/windows/mock_temperature.h"
 #include "level_zero/sysman/test/unit_tests/sources/windows/mock_sysman_fixture.h"
 
@@ -297,12 +298,8 @@ HWTEST2_F(SysmanProductHelperTemperatureTest, GivenValidPmtHandleWhenCallingZesT
     }
 }
 
-constexpr uint32_t criPunitTelemetryIndex = 0;
-constexpr uint32_t criOobmsmTelemetryIndex = 1;
 constexpr uint32_t criAmbientTemperatureOffset = 22;
 constexpr uint32_t criVrTemperatureBaseOffset = 56;
-constexpr uint32_t criCompositeTemperatureOffset = 68;
-constexpr uint32_t criSocTopDieTemperatureOffset = 32;
 constexpr uint32_t criVramTemperatureOffset = 33;
 constexpr uint32_t criVrTemperatureSensorCount = 4;
 constexpr uint32_t criGpuBoardTemperatureSensorCount = 2;
@@ -325,63 +322,19 @@ const std::map<std::string, std::pair<uint32_t, uint32_t>> criKeyOffsetMap = {
     {"SOC_TOPDIE_TEMPERATURE", {criSocTopDieTemperatureOffset, criOobmsmTelemetryIndex}},
     {"VRAM_TEMPERATURE", {criVramTemperatureOffset, criOobmsmTelemetryIndex}}};
 
-using CriTelemetryKey = std::pair<unsigned long, unsigned long>;
-static std::map<CriTelemetryKey, uint64_t> criMockTelemetry;
-
-static HANDLE mockCriPmtCreateFile(LPCWSTR lpFileName, DWORD dwDesiredAccess, DWORD dwShareMode, LPSECURITY_ATTRIBUTES lpSecurityAttributes, DWORD dwCreationDisposition, DWORD dwFlagsAndAttributes, HANDLE hTemplateFile) {
-    return reinterpret_cast<HANDLE>(static_cast<uintptr_t>(0x7));
-}
-
-static BOOL mockCriPmtDeviceIoControl(HANDLE hDevice, DWORD dwIoControlCode, LPVOID lpInBuffer, DWORD nInBufferSize, LPVOID lpOutBuffer, DWORD nOutBufferSize, LPDWORD lpBytesReturned, LPOVERLAPPED lpOverlapped) {
-    auto readRequest = static_cast<PmtSysman::PmtTelemetryRead *>(lpInBuffer);
-    auto telemetryEntry = criMockTelemetry.find(CriTelemetryKey(readRequest->index, readRequest->offset));
-    if (telemetryEntry == criMockTelemetry.end()) {
-        return FALSE;
-    }
-    if (dwIoControlCode == PmtSysman::ioctlPmtGetTelemetryQword) {
-        *static_cast<uint64_t *>(lpOutBuffer) = telemetryEntry->second;
-        *lpBytesReturned = sizeof(uint64_t);
-    } else {
-        *static_cast<uint32_t *>(lpOutBuffer) = static_cast<uint32_t>(telemetryEntry->second);
-        *lpBytesReturned = sizeof(uint32_t);
-    }
-    return TRUE;
-}
-
-class SysmanProductHelperCriTemperatureTest : public SysmanProductHelperTemperatureTest {
+class SysmanProductHelperCriTemperatureTest : public SysmanProductHelperTemperatureTest, public MockCriPmtTelemetry {
   protected:
-    VariableBackup<decltype(NEO::SysCalls::sysCallsCreateFile)> createFileBackup{&NEO::SysCalls::sysCallsCreateFile, mockCriPmtCreateFile};
-    VariableBackup<decltype(NEO::SysCalls::sysCallsDeviceIoControl)> deviceIoControlBackup{&NEO::SysCalls::sysCallsDeviceIoControl, mockCriPmtDeviceIoControl};
-
     void SetUp() override {
         SysmanProductHelperTemperatureTest::SetUp();
         pPmt->keyOffsetMap = criKeyOffsetMap;
 
-        criMockTelemetry.clear();
         setPunitValue(criAmbientTemperatureOffset, (static_cast<uint64_t>(std::bit_cast<uint32_t>(criMockGpuBoardTemperatures[1])) << 32) | std::bit_cast<uint32_t>(criMockGpuBoardTemperatures[0]));
         setPunitValue(criCompositeTemperatureOffset, std::bit_cast<uint32_t>(criMockCompositeTemperature));
         for (uint32_t sensorIndex = 0; sensorIndex < criVrTemperatureSensorCount; sensorIndex++) {
             setPunitValue(criVrTemperatureBaseOffset + sensorIndex, std::bit_cast<uint32_t>(criMockVrTemperatures[sensorIndex]));
         }
-        criMockTelemetry[CriTelemetryKey(criOobmsmTelemetryIndex, criSocTopDieTemperatureOffset)] = std::bit_cast<uint32_t>(criMockGpuTemperature);
-        criMockTelemetry[CriTelemetryKey(criOobmsmTelemetryIndex, criVramTemperatureOffset)] = 0xAB00u | criMockMemoryTemperature;
-    }
-
-    void TearDown() override {
-        criMockTelemetry.clear();
-        SysmanProductHelperTemperatureTest::TearDown();
-    }
-
-    void setPunitValue(uint32_t offset, uint64_t value) {
-        criMockTelemetry[CriTelemetryKey(criPunitTelemetryIndex, offset)] = value;
-    }
-
-    void removePunitValue(uint32_t offset) {
-        criMockTelemetry.erase(CriTelemetryKey(criPunitTelemetryIndex, offset));
-    }
-
-    void removeOobmsmValue(uint32_t offset) {
-        criMockTelemetry.erase(CriTelemetryKey(criOobmsmTelemetryIndex, offset));
+        setOobmsmValue(criSocTopDieTemperatureOffset, std::bit_cast<uint32_t>(criMockGpuTemperature));
+        setOobmsmValue(criVramTemperatureOffset, 0xAB00u | criMockMemoryTemperature);
     }
 
     zes_temp_handle_t getTempHandle(zes_temp_sensors_t type, uint32_t sensorIndex) {
@@ -539,7 +492,7 @@ HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenTemperatureNotAvailableWhe
     setPunitValue(criCompositeTemperatureOffset, criTemperatureNotAvailable);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, getTemperature(ZES_TEMP_SENSORS_COMPOSITE, 0, &temperature));
 
-    criMockTelemetry[CriTelemetryKey(criOobmsmTelemetryIndex, criSocTopDieTemperatureOffset)] = criTemperatureNotAvailable;
+    setOobmsmValue(criSocTopDieTemperatureOffset, criTemperatureNotAvailable);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, getTemperature(ZES_TEMP_SENSORS_GPU, 0, &temperature));
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, getTemperature(ZES_TEMP_SENSORS_GLOBAL, 0, &temperature));
 }
@@ -575,7 +528,7 @@ HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenTelemetryReadFailsWhenGett
 HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenDeviceIsInLowPowerStateWhenGettingTemperatureStateThenDeviceInLowPowerStateErrorIsReturnedForAllSensors, IsCRI) {
     auto handles = getTempHandles(criTemperatureHandleCount);
     VariableBackup<DWORD> lastErrorBackup(&NEO::SysCalls::getLastErrorResults[0], ERROR_NOT_READY);
-    criMockTelemetry.clear();
+    mockPmtTelemetry.clear();
 
     for (auto handle : handles) {
         double temperature = 0;
