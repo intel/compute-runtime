@@ -1202,9 +1202,20 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendMemoryFill(void
                                                                             ze_event_handle_t hSignalEvent,
                                                                             uint32_t numWaitEvents,
                                                                             ze_event_handle_t *phWaitEvents, CmdListMemoryCopyParams &memoryCopyParams) {
+    auto immediateInitStatus = this->ensureImmediateResourcesInitialized();
+    if (immediateInitStatus != ZE_RESULT_SUCCESS) {
+        return immediateInitStatus;
+    }
+
     memoryCopyParams.relaxedOrderingDispatch = isRelaxedOrderingDispatchAllowed(numWaitEvents, false);
 
-    auto spaceCheckStatus = checkAvailableSpace(numWaitEvents, memoryCopyParams.relaxedOrderingDispatch, commonImmediateCommandSize, false);
+    auto estimatedSize = commonImmediateCommandSize;
+    if (isCopyOnly(true) && patternSize != 0 && patternSize <= this->maxFillPatternSizeForCopyEngine) {
+        auto &rootDeviceEnvironment = this->device->getNEODevice()->getRootDeviceEnvironment();
+        auto nBlits = NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForColorFill({size, 1, 1}, patternSize, rootDeviceEnvironment, true, this->isHighPriorityImmediateCmdList());
+        estimatedSize += estimateCopyBlitCommandsSize(nBlits, sizeof(typename GfxFamily::XY_COLOR_BLT), false);
+    }
+    auto spaceCheckStatus = checkAvailableSpace(numWaitEvents, memoryCopyParams.relaxedOrderingDispatch, estimatedSize, false);
     if (spaceCheckStatus != ZE_RESULT_SUCCESS) {
         return spaceCheckStatus;
     }

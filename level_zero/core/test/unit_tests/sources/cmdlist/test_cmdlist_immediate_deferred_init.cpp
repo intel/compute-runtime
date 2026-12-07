@@ -698,6 +698,33 @@ HWTEST_F(ImmediateCmdListDeferredInitializationTest, givenInitializedImmediateCm
     memoryManager->failAllocateSystemMemory = false;
 }
 
+HWTEST_F(ImmediateCmdListDeferredInitializationTest, givenDeferredCopyOnlyImmediateCmdListWhenFirstAppendMemoryFillRequiresManyBlitsThenCommandBufferWithSpaceForAllBlitsIsUsed) {
+    NEO::debugManager.flags.OverrideCmdListCmdBufferSizeInKb.set(64);
+    NEO::debugManager.flags.LimitBlitterMaxWidth.set(1);
+    NEO::debugManager.flags.LimitBlitterMaxHeight.set(1);
+    NEO::debugManager.flags.LimitBlitterMaxSetWidth.set(1);
+    NEO::debugManager.flags.LimitBlitterMaxSetHeight.set(1);
+
+    const size_t size = 4 * MemoryConstants::kiloByte;
+    void *dstPtr = nullptr;
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocDeviceMem(device->toHandle(), &deviceDesc, size, MemoryConstants::pageSize, &dstPtr));
+
+    ze_command_queue_desc_t desc = {};
+    auto commandList = createImmediateCmdList(desc, false, NEO::EngineGroupType::copy);
+    auto whiteBoxCmdList = CommandList::whiteboxCast(commandList.get());
+    ASSERT_EQ(nullptr, whiteBoxCmdList->cmdQImmediate);
+
+    uint8_t pattern = 1;
+    CmdListMemoryCopyParams memoryCopyParams = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->appendMemoryFill(dstPtr, &pattern, sizeof(pattern), size, nullptr, 0, nullptr, memoryCopyParams));
+
+    auto cmdStream = whiteBoxCmdList->getCmdContainer().getCommandStream();
+    EXPECT_GT(cmdStream->getUsed(), 64 * MemoryConstants::kiloByte);
+
+    context->freeMem(dstPtr);
+}
+
 TEST_F(ImmediateCmdListDeferredInitializationTest, whenQueryingDeferredImmediateCmdListSupportOnBaseDeviceThenStoredSettingIsReturned) {
     neoDevice->deferredImmediateCmdListEnabled = true;
     EXPECT_TRUE(neoDevice->NEO::Device::isDeferredImmediateCmdListEnabled());
