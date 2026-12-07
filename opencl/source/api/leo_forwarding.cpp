@@ -94,13 +94,13 @@ static void loadL0Library() {
     if (l0ForwardingState->library && l0ForwardingState->library->isLoaded() && !properties.performSelfLoad) {
         l0ForwardingState->clGetExtensionFunctionAddressFunc = reinterpret_cast<decltype(&clGetExtensionFunctionAddress)>(l0ForwardingState->library->getProcAddress("clGetExtensionFunctionAddress"));
         l0ForwardingState->clGetPlatformInfoFunc = reinterpret_cast<decltype(&clGetPlatformInfo)>(l0ForwardingState->library->getProcAddress("clGetPlatformInfo"));
-        if (l0ForwardingState->clGetExtensionFunctionAddressFunc) {
-            l0ForwardingState->clGetPlatformIDsFunc = reinterpret_cast<pfnClIcdGetPlatformIDsKHR>(l0ForwardingState->clGetExtensionFunctionAddressFunc("clIcdGetPlatformIDsKHR"));
+        if (auto getExtensionFunctionAddress = l0ForwardingState->clGetExtensionFunctionAddressFunc) {
+            l0ForwardingState->clGetPlatformIDsFunc = reinterpret_cast<pfnClIcdGetPlatformIDsKHR>(getExtensionFunctionAddress("clIcdGetPlatformIDsKHR"));
+            l0ForwardingState->clEnqueueMarkerWithSyncObjectINTELFunc = reinterpret_cast<pfnClEnqueueMarkerWithSyncObjectINTEL>(getExtensionFunctionAddress("clEnqueueMarkerWithSyncObjectINTEL"));
+            l0ForwardingState->clGetCLObjectInfoINTELFunc = reinterpret_cast<pfnClGetCLObjectInfoINTEL>(getExtensionFunctionAddress("clGetCLObjectInfoINTEL"));
+            l0ForwardingState->clGetCLEventInfoINTELFunc = reinterpret_cast<pfnClGetCLEventInfoINTEL>(getExtensionFunctionAddress("clGetCLEventInfoINTEL"));
+            l0ForwardingState->clReleaseGlSharedEventINTELFunc = reinterpret_cast<pfnClReleaseGlSharedEventINTEL>(getExtensionFunctionAddress("clReleaseGlSharedEventINTEL"));
         }
-        l0ForwardingState->clEnqueueMarkerWithSyncObjectINTELFunc = reinterpret_cast<pfnClEnqueueMarkerWithSyncObjectINTEL>(l0ForwardingState->library->getProcAddress("clEnqueueMarkerWithSyncObjectINTEL"));
-        l0ForwardingState->clGetCLObjectInfoINTELFunc = reinterpret_cast<pfnClGetCLObjectInfoINTEL>(l0ForwardingState->library->getProcAddress("clGetCLObjectInfoINTEL"));
-        l0ForwardingState->clGetCLEventInfoINTELFunc = reinterpret_cast<pfnClGetCLEventInfoINTEL>(l0ForwardingState->library->getProcAddress("clGetCLEventInfoINTEL"));
-        l0ForwardingState->clReleaseGlSharedEventINTELFunc = reinterpret_cast<pfnClReleaseGlSharedEventINTEL>(l0ForwardingState->library->getProcAddress("clReleaseGlSharedEventINTEL"));
     }
 }
 
@@ -146,7 +146,7 @@ cl_int forwardClReleaseGlSharedEventINTEL(cl_event event) {
     if (l0ForwardingState && l0ForwardingState->clReleaseGlSharedEventINTELFunc) [[likely]] {
         return l0ForwardingState->clReleaseGlSharedEventINTELFunc(event);
     }
-    return CL_INVALID_OPERATION;
+    return CL_INVALID_EVENT;
 }
 
 } // namespace NEO

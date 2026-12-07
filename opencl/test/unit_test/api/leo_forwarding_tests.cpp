@@ -142,6 +142,25 @@ static cl_int CL_API_CALL mockClReleaseGlSharedEventINTEL(cl_event event) {
     return CL_SUCCESS;
 }
 
+static void *CL_API_CALL mockClGetExtensionFunctionAddressWithGlSharing(const char *funcName) {
+    if (0 == strcmp(funcName, "clIcdGetPlatformIDsKHR")) {
+        return reinterpret_cast<void *>(mockClGetPlatformIDs);
+    }
+    if (0 == strcmp(funcName, "clEnqueueMarkerWithSyncObjectINTEL")) {
+        return reinterpret_cast<void *>(mockClEnqueueMarkerWithSyncObjectINTEL);
+    }
+    if (0 == strcmp(funcName, "clGetCLObjectInfoINTEL")) {
+        return reinterpret_cast<void *>(mockClGetCLObjectInfoINTEL);
+    }
+    if (0 == strcmp(funcName, "clGetCLEventInfoINTEL")) {
+        return reinterpret_cast<void *>(mockClGetCLEventInfoINTEL);
+    }
+    if (0 == strcmp(funcName, "clReleaseGlSharedEventINTEL")) {
+        return reinterpret_cast<void *>(mockClReleaseGlSharedEventINTEL);
+    }
+    return nullptr;
+}
+
 struct L0LibraryLoadTest : public ::testing::Test {
     void SetUp() override {
         resetL0Library();
@@ -181,7 +200,7 @@ TEST_F(L0LibraryLoadTest, givenEnableLEOWhenLoadingLibraryFailsThenForwardFuncti
     EXPECT_EQ(CL_INVALID_OPERATION, retVal);
 
     retVal = forwardClReleaseGlSharedEventINTEL(nullptr);
-    EXPECT_EQ(CL_INVALID_OPERATION, retVal);
+    EXPECT_EQ(CL_INVALID_EVENT, retVal);
 
     OsLibrary::loadFunc = savedLoadFunc;
 }
@@ -192,11 +211,7 @@ TEST_F(L0LibraryLoadTest, givenEnableLEOWhenLoadingLibrarySucceedsThenForwardFun
 
     auto mockLibrary = new MockOsLibraryCustom(nullptr, true);
     mockLibrary->procMap["clGetPlatformInfo"] = reinterpret_cast<void *>(mockClGetPlatformInfo);
-    mockLibrary->procMap["clGetExtensionFunctionAddress"] = reinterpret_cast<void *>(mockClGetExtensionFunctionAddress);
-    mockLibrary->procMap["clEnqueueMarkerWithSyncObjectINTEL"] = reinterpret_cast<void *>(mockClEnqueueMarkerWithSyncObjectINTEL);
-    mockLibrary->procMap["clGetCLObjectInfoINTEL"] = reinterpret_cast<void *>(mockClGetCLObjectInfoINTEL);
-    mockLibrary->procMap["clGetCLEventInfoINTEL"] = reinterpret_cast<void *>(mockClGetCLEventInfoINTEL);
-    mockLibrary->procMap["clReleaseGlSharedEventINTEL"] = reinterpret_cast<void *>(mockClReleaseGlSharedEventINTEL);
+    mockLibrary->procMap["clGetExtensionFunctionAddress"] = reinterpret_cast<void *>(mockClGetExtensionFunctionAddressWithGlSharing);
 
     auto savedLoadFunc = OsLibrary::loadFunc;
     MockOsLibrary::loadLibraryNewObject = mockLibrary;
@@ -297,7 +312,7 @@ TEST_F(L0LibraryLoadTest, givenEnableLEOWhenLibraryLoadedButNotAllSymbolsResolve
     EXPECT_EQ(CL_INVALID_OPERATION, retVal);
 
     retVal = forwardClReleaseGlSharedEventINTEL(nullptr);
-    EXPECT_EQ(CL_INVALID_OPERATION, retVal);
+    EXPECT_EQ(CL_INVALID_EVENT, retVal);
 
     OsLibrary::loadFunc = savedLoadFunc;
 }

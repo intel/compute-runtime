@@ -12,11 +12,7 @@
 /* OpenCL API entries queried by LEO forwarding */
       clGetExtensionFunctionAddress;
       clIcdGetPlatformIDsKHR;
-      clGetPlatformInfo;     
-      clEnqueueMarkerWithSyncObjectINTEL;
-      clGetCLObjectInfoINTEL;
-      clGetCLEventInfoINTEL;
-      clReleaseGlSharedEventINTEL;
+      clGetPlatformInfo;
 
   local:
       *;
