@@ -349,6 +349,24 @@ TEST_F(DirectSubmissionIdleDetectionTests, givenLatestFlushedTaskSameAsTaskCount
     EXPECT_EQ(0u, csr->flushTagUpdateCalledTimes);
 }
 
+TEST_F(DirectSubmissionIdleDetectionTests, givenStoppedDirectSubmissionRestartedWithoutNewTaskWhenCheckingNewSubmissionsThenItIsStoppedAgain) {
+    csr->setLatestFlushedTaskCount(10u);
+    csr->isBusyReturnValue = false;
+
+    controller->checkNewSubmissions();
+    EXPECT_TRUE(controller->directSubmissions[csr.get()].isStopped);
+    EXPECT_EQ(1u, csr->stopDirectSubmissionCalledTimes);
+
+    controller->notifyNewSubmission(csr.get());
+    EXPECT_FALSE(controller->directSubmissions[csr.get()].isStopped);
+    EXPECT_TRUE(controller->directSubmissions[csr.get()].isActive);
+
+    controller->checkNewSubmissions();
+    EXPECT_TRUE(controller->directSubmissions[csr.get()].isStopped);
+    EXPECT_EQ(controller->directSubmissions[csr.get()].taskCount, 10u);
+    EXPECT_EQ(2u, csr->stopDirectSubmissionCalledTimes);
+}
+
 TEST_F(DirectSubmissionIdleDetectionTests, givenLatestFlushedTaskLowerThanTaskCountAndGpuBusyThenFlushTagAndDontTerminateDirectSubmission) {
     csr->isBusyReturnValue = true;
 

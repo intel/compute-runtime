@@ -109,6 +109,7 @@ void DirectSubmissionController::notifyNewSubmission(const CommandStreamReceiver
     if (it != directSubmissions.end()) {
         ++activeSubmissionsCount;
         it->second.isActive = true;
+        it->second.isStopped = false;
     }
     condVar.notify_one();
 }
