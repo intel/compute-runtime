@@ -22,7 +22,7 @@ class MockGmmClientContextBase : public GmmClientContext {
     };
     void initialize(const RootDeviceEnvironment &rootDeviceEnvironment) override;
     MEMORY_OBJECT_CONTROL_STATE cachePolicyGetMemoryObject(GMM_RESOURCE_INFO *pResInfo, GmmResourceUsageType usage) override;
-    uint32_t cachePolicyGetPATIndex(GMM_RESOURCE_INFO *gmmResourceInfo, GmmResourceUsageType usage, bool compressed, bool cpuCacheable) override;
+    uint32_t cachePolicyGetPATIndex(GMM_RESOURCE_INFO &gmmResourceInfo, GmmResourceUsageType usage, bool compressed, bool cpuCacheable) override;
     GMM_RESOURCE_INFO *createResInfoObject(GMM_RESCREATE_PARAMS *pCreateParams) override;
     GMM_RESOURCE_INFO *copyResInfoObject(GMM_RESOURCE_INFO *pSrcRes) override;
     void destroyResInfoObject(GMM_RESOURCE_INFO *pResInfo) override;

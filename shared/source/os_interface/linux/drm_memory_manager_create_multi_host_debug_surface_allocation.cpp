@@ -86,7 +86,7 @@ DrmAllocation *DrmMemoryManager::createMultiHostDebugSurfaceAllocation(const All
         PRINT_DEBUGGER_INFO_LOG("Inside for loop allocation tile %u", tile);
         auto boHostPtrPerTile = static_cast<uint8_t *>(cpuBasePointer) + tile * sizePerTile;
         auto gmm = drm.createBufferGmm(allocationData.type, CachePolicy::writeBack, false, sizePerTile);
-        std::unique_ptr<BufferObject, BufferObject::Deleter> bo(this->createBufferObjectInMemoryRegion(allocationData.rootDeviceIndex, gmm.get(), allocationData.type,
+        std::unique_ptr<BufferObject, BufferObject::Deleter> bo(this->createBufferObjectInMemoryRegion(allocationData.rootDeviceIndex, *gmm, allocationData.type,
                                                                                                        gpuAddress, sizePerTile, 0u, maxOsContextCount, -1,
                                                                                                        false /*System Memory Pool*/, allocationData.flags.isUSMHostAllocation, deferBacking));
         if (!bo) {

@@ -99,7 +99,7 @@ class DrmMemoryManager : public MemoryManager {
     void freeCpuAddress(AddressRange addressRange) override;
     bool isPhysicalHostMemoryOffsetFoldRequired(uint32_t rootDeviceIndex) override;
     bool reserveExactCpuAddress(uint64_t requiredStartAddress, size_t size) override;
-    MOCKABLE_VIRTUAL BufferObject *createBufferObjectInMemoryRegion(uint32_t rootDeviceIndex, Gmm *gmm, AllocationType allocationType, uint64_t gpuAddress, size_t size,
+    MOCKABLE_VIRTUAL BufferObject *createBufferObjectInMemoryRegion(uint32_t rootDeviceIndex, const Gmm &gmm, AllocationType allocationType, uint64_t gpuAddress, size_t size,
                                                                     DeviceBitfield memoryBanks, size_t maxOsContextCount, int32_t pairHandle, bool isSystemMemoryPool, bool isUsmHostAllocation, bool deferBacking);
 
     bool hasPageFaultsEnabled(const Device &neoDevice) override;

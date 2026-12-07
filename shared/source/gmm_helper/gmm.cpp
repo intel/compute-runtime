@@ -511,8 +511,8 @@ std::string Gmm::getUsageTypeString() {
     }
 }
 
-GmmResourceUsageType Gmm::getResourceUsageType() {
-    auto *resourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(this->resourceParamsData.data());
+GmmResourceUsageType Gmm::getResourceUsageType() const {
+    auto *resourceParams = reinterpret_cast<const GMM_RESCREATE_PARAMS *>(this->resourceParamsData.data());
     return static_cast<GmmResourceUsageType>(resourceParams->Usage);
 }
 

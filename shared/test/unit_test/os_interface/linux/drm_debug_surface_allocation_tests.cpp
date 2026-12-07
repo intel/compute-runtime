@@ -55,7 +55,7 @@ TEST_F(DrmMemoryManagerLocalMemoryTest, givenCreateMultiHostDebugSurfaceAllocati
       public:
         MockDrmMemoryManagerWithBOFailure(ExecutionEnvironment &executionEnvironment) : TestedDrmMemoryManager(executionEnvironment) {}
 
-        BufferObject *createBufferObjectInMemoryRegion(uint32_t rootDeviceIndex, Gmm *gmm, AllocationType allocationType,
+        BufferObject *createBufferObjectInMemoryRegion(uint32_t rootDeviceIndex, const Gmm &gmm, AllocationType allocationType,
                                                        uint64_t gpuAddress, size_t size, DeviceBitfield memoryBanks,
                                                        size_t maxOsContextCount, int32_t pairHandle, bool isSystemMemoryPool,
                                                        bool isUSMHostAllocation, bool deferBacking) override {
@@ -134,7 +134,7 @@ TEST_F(DrmMemoryManagerLocalMemoryTest, givenCreateMultiHostDebugSurfaceAllocati
       public:
         MockDrmMemoryManagerWithSelectiveBOFailure(ExecutionEnvironment &executionEnvironment) : TestedDrmMemoryManager(executionEnvironment) {}
 
-        BufferObject *createBufferObjectInMemoryRegion(uint32_t rootDeviceIndex, Gmm *gmm, AllocationType allocationType,
+        BufferObject *createBufferObjectInMemoryRegion(uint32_t rootDeviceIndex, const Gmm &gmm, AllocationType allocationType,
                                                        uint64_t gpuAddress, size_t size, DeviceBitfield memoryBanks,
                                                        size_t maxOsContextCount, int32_t pairHandle, bool isSystemMemoryPool,
                                                        bool isUSMHostAllocation, bool deferBacking) override {

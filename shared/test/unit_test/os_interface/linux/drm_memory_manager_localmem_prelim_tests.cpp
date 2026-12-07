@@ -47,8 +47,9 @@ HWTEST2_F(DrmMemoryManagerLocalMemoryPrelimTest, givenDrmMemoryManagerWithPrelim
     auto gpuAddress = 0x1234u;
     auto size = MemoryConstants::pageSize64k;
 
+    MockGmm gmm(mock->getRootDeviceEnvironment().getGmmHelper());
     auto bo = std::unique_ptr<BufferObject>(memoryManager->createBufferObjectInMemoryRegion(0u,
-                                                                                            nullptr,
+                                                                                            gmm,
                                                                                             AllocationType::buffer,
                                                                                             gpuAddress,
                                                                                             size,
@@ -769,8 +770,9 @@ HWTEST2_F(DrmMemoryManagerLocalMemoryPrelimTest, givenPrintBOCreateDestroyResult
 
     StreamCapture capture;
     capture.captureStdout();
+    MockGmm gmm(mock->getRootDeviceEnvironment().getGmmHelper());
     auto bo = std::unique_ptr<BufferObject>(memoryManager->createBufferObjectInMemoryRegion(0u,
-                                                                                            nullptr,
+                                                                                            gmm,
                                                                                             AllocationType::buffer,
                                                                                             gpuAddress,
                                                                                             size,

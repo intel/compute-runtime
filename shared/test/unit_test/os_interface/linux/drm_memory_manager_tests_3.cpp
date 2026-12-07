@@ -851,7 +851,8 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenDrmMemor
     auto gpuAddress = 0x1234u;
     auto size = MemoryConstants::pageSize;
 
-    auto bo = std::unique_ptr<BufferObject>(memoryManager->createBufferObjectInMemoryRegion(rootDeviceIndex, nullptr, AllocationType::buffer, gpuAddress, size, MemoryBanks::mainBank, 1, -1, false, false, false));
+    MockGmm gmm(mock->getRootDeviceEnvironment().getGmmHelper());
+    auto bo = std::unique_ptr<BufferObject>(memoryManager->createBufferObjectInMemoryRegion(rootDeviceIndex, gmm, AllocationType::buffer, gpuAddress, size, MemoryBanks::mainBank, 1, -1, false, false, false));
     EXPECT_EQ(nullptr, bo);
 }
 
@@ -859,7 +860,8 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenDrmMemor
     auto gpuAddress = 0x1234u;
     auto size = 0u;
 
-    auto bo = std::unique_ptr<BufferObject>(memoryManager->createBufferObjectInMemoryRegion(rootDeviceIndex, nullptr, AllocationType::buffer, gpuAddress, size, MemoryBanks::mainBank, 1, -1, false, false, false));
+    MockGmm gmm(mock->getRootDeviceEnvironment().getGmmHelper());
+    auto bo = std::unique_ptr<BufferObject>(memoryManager->createBufferObjectInMemoryRegion(rootDeviceIndex, gmm, AllocationType::buffer, gpuAddress, size, MemoryBanks::mainBank, 1, -1, false, false, false));
     EXPECT_EQ(nullptr, bo);
 }
 
@@ -4008,7 +4010,7 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenPatIndex
     EXPECT_EQ(isVmBindPatIndexProgrammingSupported, mock->isVmBindPatIndexProgrammingSupported());
 
     if (isVmBindPatIndexProgrammingSupported) {
-        auto expectedIndex = mock->getPatIndex(allocation->getDefaultGmm(), allocation->getAllocationType(), CachePolicy::writeBack, false, false);
+        auto expectedIndex = mock->getPatIndex(*allocation->getDefaultGmm(), allocation->getAllocationType(), CachePolicy::writeBack, false);
 
         EXPECT_NE(CommonConstants::unsupportedPatIndex, drmAllocation->getBO()->peekPatIndex());
         EXPECT_EQ(expectedIndex, drmAllocation->getBO()->peekPatIndex());
@@ -4044,7 +4046,7 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenCompress
             gmm->setCompressionEnabled(true);
             static_cast<MockGmmResourceInfo *>(gmm->gmmResourceInfo.get())->mockResourceCreateParams.Flags.Info.Cacheable = 1;
 
-            mock->getPatIndex(allocation->getDefaultGmm(), allocation->getAllocationType(), CachePolicy::writeBack, false, false);
+            mock->getPatIndex(*allocation->getDefaultGmm(), allocation->getAllocationType(), CachePolicy::writeBack, false);
 
             EXPECT_TRUE(mockClientContext->passedCpuCacheableSettingForGetPatIndexQuery);
             EXPECT_TRUE(mockClientContext->passedCompressedSettingForGetPatIndexQuery);
@@ -4054,7 +4056,7 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenCompress
             gmm->setCompressionEnabled(false);
             static_cast<MockGmmResourceInfo *>(gmm->gmmResourceInfo.get())->mockResourceCreateParams.Flags.Info.Cacheable = 0;
 
-            mock->getPatIndex(allocation->getDefaultGmm(), allocation->getAllocationType(), CachePolicy::writeBack, false, false);
+            mock->getPatIndex(*allocation->getDefaultGmm(), allocation->getAllocationType(), CachePolicy::writeBack, false);
 
             EXPECT_FALSE(mockClientContext->passedCpuCacheableSettingForGetPatIndexQuery);
             EXPECT_FALSE(mockClientContext->passedCompressedSettingForGetPatIndexQuery);

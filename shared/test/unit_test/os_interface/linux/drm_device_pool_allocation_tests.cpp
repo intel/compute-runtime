@@ -459,8 +459,9 @@ TEST_F(DrmMemoryManagerLocalMemoryTest, givenDrmMemoryManagerWhenCreateBufferObj
     auto gpuAddress = 0x1234u;
     auto size = MemoryConstants::pageSize64k;
 
+    MockGmm gmm(mock->getRootDeviceEnvironment().getGmmHelper());
     auto bo = std::unique_ptr<BufferObject>(memoryManager->createBufferObjectInMemoryRegion(rootDeviceIndex,
-                                                                                            nullptr,
+                                                                                            gmm,
                                                                                             AllocationType::buffer,
                                                                                             gpuAddress,
                                                                                             size,
@@ -493,7 +494,7 @@ class DrmMemoryManagerLocalMemoryMemoryBankMock : public TestedDrmMemoryManager 
     }
 
     BufferObject *createBufferObjectInMemoryRegion(uint32_t rootDeviceIndex,
-                                                   Gmm *gmm,
+                                                   const Gmm &gmm,
                                                    AllocationType allocationType,
                                                    uint64_t gpuAddress,
                                                    size_t size,

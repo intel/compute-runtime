@@ -86,7 +86,7 @@ class Gmm {
     std::string getUsageTypeString();
     void setCompressionEnabled(bool compresionEnabled) { this->compressionEnabled = compresionEnabled; }
     bool isCompressionEnabled() const { return compressionEnabled; }
-    GmmResourceUsageType getResourceUsageType();
+    GmmResourceUsageType getResourceUsageType() const;
 
   protected:
     void applyAuxFlagsForImage(ImageInfo &imgInfo, bool preferCompressed);

@@ -281,7 +281,8 @@ class Drm : public DriverModel {
     MOCKABLE_VIRTUAL void notifyLastCommandQueueDestroyed(uint32_t handle);
     bool isLatePreemptionStartSupported(const HardwareInfo &hwInfo) override;
 
-    uint64_t getPatIndex(Gmm *gmm, AllocationType allocationType, CachePolicy cachePolicy, bool isSystemMemory, bool forceCoherent) const;
+    uint64_t getPatIndex(const Gmm &gmm, AllocationType allocationType, CachePolicy cachePolicy, bool isSystemMemory) const;
+    uint64_t getPatIndexIfPatIndexProgrammingSupported(const Gmm *gmm, AllocationType allocationType, CachePolicy cachePolicy, bool isSystemMemory) const;
     uint64_t getClosPatIndex(AllocationType allocationType, CacheRegion cacheRegion, CachePolicy cachePolicy, bool isSystemMemory) const;
     uint64_t getDecompressPatIndex(Gmm &gmm) const;
     std::unique_ptr<Gmm> createBufferGmm(AllocationType allocationType, CachePolicy cachePolicy, bool isSystemMemory, size_t size) const;

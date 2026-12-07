@@ -1748,13 +1748,12 @@ uint64_t Drm::getClosPatIndex(AllocationType allocationType, CacheRegion cacheRe
     return rootDeviceEnvironment.getProductHelper().getPatIndex(cacheRegion, cachePolicy);
 }
 
-uint64_t Drm::getPatIndex(Gmm *gmm, AllocationType allocationType, CachePolicy cachePolicy, bool isSystemMemory, bool forceCoherent) const {
+uint64_t Drm::getPatIndex(const Gmm &gmm, AllocationType allocationType, CachePolicy cachePolicy, bool isSystemMemory) const {
     if (auto overriddenPatIndex = this->getOverriddenPatIndex(allocationType, isSystemMemory)) {
         return *overriddenPatIndex;
     }
 
-    GmmResourceUsageType usageType = this->getPatIndexUsageType(allocationType, cachePolicy);
-    const bool isUncachedType = CacheSettingsHelper::isUncachedType(usageType);
+    const bool isUncachedType = CacheSettingsHelper::isUncachedType(this->getPatIndexUsageType(allocationType, cachePolicy));
     if (auto overriddenPatIndex = this->getOverriddenPatIndexForCacheability(isUncachedType)) {
         return *overriddenPatIndex;
     }
@@ -1762,24 +1761,13 @@ uint64_t Drm::getPatIndex(Gmm *gmm, AllocationType allocationType, CachePolicy c
     auto &productHelper = rootDeviceEnvironment.getProductHelper();
     auto &releaseHelper = rootDeviceEnvironment.getReleaseHelper();
 
-    GMM_RESOURCE_INFO *resourceInfo = nullptr;
-    bool cpuCacheable = !isUncachedType;
-    bool compressed = false;
-
-    if (gmm) {
-        resourceInfo = gmm->gmmResourceInfo->peekGmmResourceInfo();
-        usageType = gmm->getResourceUsageType();
-        compressed = gmm->isCompressionEnabled();
-        cpuCacheable = gmm->gmmResourceInfo->isCacheable();
-    } else if (forceCoherent) {
-        cpuCacheable = true;
-    }
-
-    if ((isSystemMemory && cpuCacheable) || (!gmm && forceCoherent)) {
+    GmmResourceUsageType usageType = gmm.getResourceUsageType();
+    const bool cpuCacheable = gmm.gmmResourceInfo->isCacheable();
+    if (isSystemMemory && cpuCacheable) {
         usageType = CacheSettingsHelper::getGmmUsageTypeForCoherentSystemMemory(usageType, productHelper, releaseHelper);
     }
 
-    uint64_t patIndex = rootDeviceEnvironment.getGmmClientContext()->cachePolicyGetPATIndex(resourceInfo, usageType, compressed, cpuCacheable);
+    uint64_t patIndex = rootDeviceEnvironment.getGmmClientContext()->cachePolicyGetPATIndex(*gmm.gmmResourceInfo->peekGmmResourceInfo(), usageType, gmm.isCompressionEnabled(), cpuCacheable);
     patIndex = productHelper.overridePatIndex(isUncachedType, patIndex, allocationType);
 
     UNRECOVERABLE_IF(patIndex == static_cast<uint64_t>(GMM_PAT_ERROR));
@@ -1791,9 +1779,16 @@ uint64_t Drm::getPatIndex(Gmm *gmm, AllocationType allocationType, CachePolicy c
     return patIndex;
 }
 
+uint64_t Drm::getPatIndexIfPatIndexProgrammingSupported(const Gmm *gmm, AllocationType allocationType, CachePolicy cachePolicy, bool isSystemMemory) const {
+    if (!this->isVmBindPatIndexProgrammingSupported()) {
+        return CommonConstants::unsupportedPatIndex;
+    }
+    return this->getPatIndex(*gmm, allocationType, cachePolicy, isSystemMemory);
+}
+
 uint64_t Drm::getDecompressPatIndex(Gmm &gmm) const {
     constexpr bool compressed = false;
-    return rootDeviceEnvironment.getGmmClientContext()->cachePolicyGetPATIndex(gmm.gmmResourceInfo->peekGmmResourceInfo(), gmm.getResourceUsageType(), compressed, gmm.gmmResourceInfo->isCacheable());
+    return rootDeviceEnvironment.getGmmClientContext()->cachePolicyGetPATIndex(*gmm.gmmResourceInfo->peekGmmResourceInfo(), gmm.getResourceUsageType(), compressed, gmm.gmmResourceInfo->isCacheable());
 }
 
 std::unique_ptr<Gmm> Drm::createBufferGmm(AllocationType allocationType, CachePolicy cachePolicy, bool isSystemMemory, size_t size) const {

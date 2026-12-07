@@ -1298,7 +1298,8 @@ HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenPatIndexProgrammingEnabledWhen
     mock->getMockIoctlHelper()->receivedVmBindPatIndex.reset();
     mock->getMockIoctlHelper()->receivedVmUnbindPatIndex.reset();
 
-    bo.setPatIndex(mock->getPatIndex(allocation.getDefaultGmm(), allocation.getAllocationType(), CachePolicy::writeBack, true, false));
+    auto gmm = mock->createBufferGmm(allocation.getAllocationType(), CachePolicy::writeBack, true, size);
+    bo.setPatIndex(mock->getPatIndex(*gmm, allocation.getAllocationType(), CachePolicy::writeBack, true));
 
     operationHandler->makeResident(device, ArrayRef<GraphicsAllocation *>(&allocationPtr, 1), false, false);
 
@@ -1336,12 +1337,8 @@ HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenPatIndexErrorAndUncachedDebugF
 
     static_cast<MockGmmClientContextBase *>(executionEnvironment->rootDeviceEnvironments[0]->getGmmClientContext())->returnErrorOnPatIndexQuery = true;
 
-    uint64_t gpuAddress = 0x123000;
-    size_t size = 1;
-    BufferObject bo(0, mock, static_cast<uint64_t>(MockGmmClientContextBase::MockPatIndex::cached), 0, 1, 1);
-    DrmAllocation allocation(0, 1, AllocationType::buffer, &bo, nullptr, gpuAddress, size, MemoryPool::system4KBPages);
-
-    EXPECT_ANY_THROW(mock->getPatIndex(allocation.getDefaultGmm(), allocation.getAllocationType(), CachePolicy::writeBack, false, false));
+    MockGmm gmm(executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper());
+    EXPECT_ANY_THROW(mock->getPatIndex(gmm, AllocationType::buffer, CachePolicy::writeBack, false));
 }
 
 HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenUncachedDebugFlagSetWhenVmBindCalledThenSetCorrectPatIndexExtension) {
@@ -1409,7 +1406,8 @@ HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenDebugFlagSetWhenVmBindCalledTh
     auto osContext = memoryManager->createAndRegisterOsContext(csr.get(), EngineDescriptorHelper::getDefaultDescriptor());
     csr->setupContext(*osContext);
 
-    auto patIndex = mock->getPatIndex(nullptr, AllocationType::buffer, CachePolicy::writeBack, false, false);
+    MockGmm gmm(executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper());
+    auto patIndex = mock->getPatIndex(gmm, AllocationType::buffer, CachePolicy::writeBack, false);
     EXPECT_EQ(2u, patIndex);
 
     MockBufferObject bo(0, mock, patIndex, 0, 0, 1);
@@ -1439,7 +1437,8 @@ HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenDebugFlagSetWhenVmBindCalledTh
     auto osContext = memoryManager->createAndRegisterOsContext(csr.get(), EngineDescriptorHelper::getDefaultDescriptor());
     csr->setupContext(*osContext);
 
-    auto patIndex = mock->getPatIndex(nullptr, AllocationType::buffer, CachePolicy::writeBack, true, false);
+    MockGmm gmm(executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper());
+    auto patIndex = mock->getPatIndex(gmm, AllocationType::buffer, CachePolicy::writeBack, true);
     EXPECT_EQ(3u, patIndex);
 
     MockBufferObject bo(0, mock, patIndex, 0, 0, 1);
@@ -1468,7 +1467,8 @@ HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenDebugFlagSetWhenVmBindCalledTh
     auto osContext = memoryManager->createAndRegisterOsContext(csr.get(), EngineDescriptorHelper::getDefaultDescriptor());
     csr->setupContext(*osContext);
 
-    auto patIndex = mock->getPatIndex(nullptr, AllocationType::buffer, CachePolicy::writeBack, false, false);
+    MockGmm gmm(executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper());
+    auto patIndex = mock->getPatIndex(gmm, AllocationType::buffer, CachePolicy::writeBack, false);
     EXPECT_EQ(7u, patIndex);
 
     MockBufferObject bo(0, mock, patIndex, 0, 0, 1);
@@ -1494,7 +1494,8 @@ HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenDebugFlagSetWhenVmBindCalledTh
     mock->bindAvailable = true;
     mock->vmBindPatIndexProgrammingSupported = true;
 
-    EXPECT_NE(7u, mock->getPatIndex(nullptr, AllocationType::buffer, CachePolicy::writeBack, false, false));
+    MockGmm gmm(executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper());
+    EXPECT_NE(7u, mock->getPatIndex(gmm, AllocationType::buffer, CachePolicy::writeBack, false));
 }
 
 TEST_F(DrmMemoryOperationsHandlerBindTest, givenClosEnabledAndAllocationToBeCachedInCacheRegionWhenVmBindIsCalledThenSetPatIndexCorrespondingToRequestedRegion) {
@@ -1963,7 +1964,7 @@ TEST_F(DrmMemoryOperationsHandlerBindTest, givenCompressedPatWhenDecompressSucce
     auto allocation = memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{device->getRootDeviceIndex(), MemoryConstants::pageSize});
     ASSERT_NE(nullptr, allocation);
     auto bo = static_cast<DrmAllocation *>(allocation)->getBO();
-    const uint64_t noCompressionPat = device->getRootDeviceEnvironment().getGmmClientContext()->cachePolicyGetPATIndex(nullptr, GMM_RESOURCE_USAGE_OCL_BUFFER, false, false);
+    const uint64_t noCompressionPat = device->getRootDeviceEnvironment().getGmmClientContext()->cachePolicyGetPATIndex(*allocation->getDefaultGmm()->gmmResourceInfo->peekGmmResourceInfo(), GMM_RESOURCE_USAGE_OCL_BUFFER, false, false);
     const uint64_t compressedPat = noCompressionPat + 1;
     bo->setPatIndex(compressedPat);
     markCompressed(*allocation, device->getGmmHelper());

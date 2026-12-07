@@ -257,7 +257,7 @@ class TestedDrmMemoryManager : public MemoryManagerCreate<DrmMemoryManager> {
     ExecutionEnvironment *executionEnvironment = nullptr;
     HeapIndex acquireGpuRangeLastHeapIndex = HeapIndex::totalHeaps;
 
-    BufferObject *createBufferObjectInMemoryRegion(uint32_t rootDeviceIndex, Gmm *gmm, AllocationType allocationType, uint64_t gpuAddress, size_t size,
+    BufferObject *createBufferObjectInMemoryRegion(uint32_t rootDeviceIndex, const Gmm &gmm, AllocationType allocationType, uint64_t gpuAddress, size_t size,
                                                    DeviceBitfield memoryBanks, size_t maxOsContextCount, int32_t pairHandle, bool isSystemMemoryPool, bool isUsmHostAllocation, bool deferBacking) override {
         if (createBufferObjectInMemoryRegionCallBase) {
             return DrmMemoryManager::createBufferObjectInMemoryRegion(rootDeviceIndex, gmm, allocationType, gpuAddress, size, memoryBanks, maxOsContextCount, pairHandle, isSystemMemoryPool, isUsmHostAllocation, deferBacking);
@@ -345,7 +345,7 @@ struct MockDrmMemoryManager : DrmMemoryManager {
     uint32_t getImportHandleFromReservedHandleDataCallCount = 0u;
     int getImportHandleFromReservedHandleDataReturnValue = -1;
 
-    BufferObject *createBufferObjectInMemoryRegion(uint32_t rootDeviceIndex, Gmm *gmm, AllocationType allocationType, uint64_t gpuAddress, size_t size,
+    BufferObject *createBufferObjectInMemoryRegion(uint32_t rootDeviceIndex, const Gmm &gmm, AllocationType allocationType, uint64_t gpuAddress, size_t size,
                                                    DeviceBitfield memoryBanks, size_t maxOsContextCount, int32_t pairHandle, bool isSystemMemoryPool, bool isUsmHostAllocation, bool deferBacking) override {
         if (createBufferObjectInMemoryRegionCallBase) {
             return DrmMemoryManager::createBufferObjectInMemoryRegion(rootDeviceIndex, gmm, allocationType, gpuAddress, size, memoryBanks, maxOsContextCount, pairHandle, isSystemMemoryPool, isUsmHostAllocation, deferBacking);
