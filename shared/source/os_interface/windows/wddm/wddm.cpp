@@ -640,15 +640,10 @@ bool Wddm::makeResident(const D3DKMT_HANDLE *handles, uint32_t count, bool cantT
 
 bool Wddm::mapGpuVirtualAddress(AllocationStorageData *allocationStorageData) {
     auto osHandle = static_cast<OsHandleWin *>(allocationStorageData->osHandleStorage);
-    const auto cpuAddress = castToUint64(allocationStorageData->cpuPtr);
-    if (!mapGpuVirtualAddress(osHandle->gmm,
-                              osHandle->handle,
-                              0u, MemoryConstants::maxSvmAddress, cpuAddress,
-                              osHandle->gpuPtr, AllocationType::externalHostPtr, nullptr, 0u)) {
-        return false;
-    }
-    UNRECOVERABLE_IF(this->rootDeviceEnvironment.getGmmHelper()->decanonize(osHandle->gpuPtr) != cpuAddress);
-    return true;
+    return this->mapGpuVirtualAddress(osHandle->gmm,
+                                      osHandle->handle,
+                                      0u, MemoryConstants::maxSvmAddress, castToUint64(allocationStorageData->cpuPtr),
+                                      osHandle->gpuPtr, AllocationType::externalHostPtr, nullptr, 0u);
 }
 
 bool Wddm::mapGpuVirtualAddress(Gmm *gmm, D3DKMT_HANDLE handle, D3DGPU_VIRTUAL_ADDRESS minimumAddress, D3DGPU_VIRTUAL_ADDRESS maximumAddress, D3DGPU_VIRTUAL_ADDRESS preferredAddress, D3DGPU_VIRTUAL_ADDRESS &gpuPtr, AllocationType type, const MemoryFlags *flags, D3DGPU_SIZE_T offsetInPages) {
@@ -676,8 +671,7 @@ bool Wddm::mapGpuVirtualAddress(Gmm *gmm, D3DKMT_HANDLE handle, D3DGPU_VIRTUAL_A
 
     applyAdditionalMapGPUVAFields(mapGPUVA, gmm, type);
 
-    MapGpuVirtualAddressGmm gmmMapGpuVa = {&mapGPUVA, gmm->gmmResourceInfo.get(), &gpuPtr, getGdi()};
-    auto status = gmm->getGmmHelper()->getClientContext()->mapGpuVirtualAddress(&gmmMapGpuVa);
+    auto status = this->mapGpuVirtualAddressThroughGmm(mapGPUVA, gmm, gpuPtr);
 
     auto gmmHelper = gmm->getGmmHelper();
     gpuPtr = gmmHelper->canonize(mapGPUVA.VirtualAddress);
@@ -742,8 +736,7 @@ bool Wddm::mapGpuVirtualAddressOnPeerAdapters(const D3DDDI_MAPGPUVIRTUALADDRESS 
         mapGPUVAOnPeer.PagingFenceValue = 0u;
 
         D3DGPU_VIRTUAL_ADDRESS gpuPtrOnPeer = 0u;
-        MapGpuVirtualAddressGmm gmmMapGpuVa = {&mapGPUVAOnPeer, gmm->gmmResourceInfo.get(), &gpuPtrOnPeer, getGdi()};
-        auto status = rootDeviceEnvironment.getGmmClientContext()->mapGpuVirtualAddress(&gmmMapGpuVa);
+        auto status = this->mapGpuVirtualAddressThroughGmm(mapGPUVAOnPeer, gmm, gpuPtrOnPeer);
 
         if (status == STATUS_PENDING) {
             NEO::MultiThreadHelpers::interlockedMax(peerPagingQueue.currentFenceValue, mapGPUVAOnPeer.PagingFenceValue);
@@ -752,9 +745,16 @@ bool Wddm::mapGpuVirtualAddressOnPeerAdapters(const D3DDDI_MAPGPUVIRTUALADDRESS 
         if (status != STATUS_SUCCESS) {
             return false;
         }
-        UNRECOVERABLE_IF(mapGPUVAOnPeer.VirtualAddress != mapGPUVA.VirtualAddress);
     }
     return true;
+}
+
+uint64_t Wddm::mapGpuVirtualAddressThroughGmm(D3DDDI_MAPGPUVIRTUALADDRESS &mapGPUVA, Gmm *gmm, D3DGPU_VIRTUAL_ADDRESS &gpuPtr) {
+    const auto requiredAddress = mapGPUVA.BaseAddress;
+    MapGpuVirtualAddressGmm gmmMapGpuVa = {&mapGPUVA, gmm->gmmResourceInfo.get(), &gpuPtr, this->getGdi()};
+    const auto status = this->rootDeviceEnvironment.getGmmClientContext()->mapGpuVirtualAddress(&gmmMapGpuVa);
+    UNRECOVERABLE_IF((status == STATUS_SUCCESS || status == STATUS_PENDING) && requiredAddress != 0u && mapGPUVA.VirtualAddress != requiredAddress);
+    return status;
 }
 
 NTSTATUS Wddm::reserveGpuVirtualAddress(D3DGPU_VIRTUAL_ADDRESS baseAddress,

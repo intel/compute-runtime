@@ -412,6 +412,38 @@ TEST_F(Wddm20WithMockGdiDllTests, givenBaseAddressWhenReserveSucceedsAtDifferent
     EXPECT_THROW(this->wddm->reserveGpuVirtualAddress(heap32.Base, heap32.Base, heap32.Limit, MemoryConstants::pageSize64k, &reservationAddress), std::exception);
 }
 
+NTSTATUS APIENTRY mapGpuVirtualAddressAtShiftedBaseAddressMock(D3DDDI_MAPGPUVIRTUALADDRESS *mapGpuVa) {
+    mapGpuVa->VirtualAddress = mapGpuVa->BaseAddress + MemoryConstants::pageSize64k;
+    return STATUS_SUCCESS;
+}
+
+TEST_F(Wddm20WithMockGdiDllTests, givenBaseAddressWhenMapSucceedsAtDifferentAddressThenAbortIsThrown) {
+    auto *const gdi = this->wddm->getGdi();
+    VariableBackup<decltype(gdi->mapGpuVirtualAddress.mFunc)> gdiBackup(&gdi->mapGpuVirtualAddress.mFunc, &mapGpuVirtualAddressAtShiftedBaseAddressMock);
+
+    auto gmm = GmmHelperFunctions::getGmm(nullptr, MemoryConstants::pageSize64k, this->getGmmHelper());
+    D3DGPU_VIRTUAL_ADDRESS gpuPtr = 0u;
+    const auto &heap32 = this->wddm->getGfxPartition().Heap32[0];
+    EXPECT_THROW(this->wddm->mapGpuVirtualAddress(gmm.get(), ALLOCATION_HANDLE, heap32.Base, heap32.Limit, heap32.Base, gpuPtr, AllocationType::unknown, nullptr, 0u), std::exception);
+}
+
+NTSTATUS APIENTRY mapGpuVirtualAddressWithBaseAddressBelowMappedAddressMock(D3DDDI_MAPGPUVIRTUALADDRESS *mapGpuVa) {
+    mapGpuVa->VirtualAddress = mapGpuVa->MinimumAddress + MemoryConstants::pageSize64k;
+    mapGpuVa->BaseAddress = mapGpuVa->VirtualAddress - MemoryConstants::pageSize;
+    return STATUS_SUCCESS;
+}
+
+TEST_F(Wddm20WithMockGdiDllTests, givenNoBaseAddressWhenMapReportsBaseAddressDifferentFromMappedAddressThenMappedAddressIsReturned) {
+    auto *const gdi = this->wddm->getGdi();
+    VariableBackup<decltype(gdi->mapGpuVirtualAddress.mFunc)> gdiBackup(&gdi->mapGpuVirtualAddress.mFunc, &mapGpuVirtualAddressWithBaseAddressBelowMappedAddressMock);
+
+    auto gmm = GmmHelperFunctions::getGmm(nullptr, MemoryConstants::pageSize64k, this->getGmmHelper());
+    D3DGPU_VIRTUAL_ADDRESS gpuPtr = 0u;
+    const auto &heap32 = this->wddm->getGfxPartition().Heap32[0];
+    EXPECT_TRUE(this->wddm->mapGpuVirtualAddress(gmm.get(), ALLOCATION_HANDLE, heap32.Base, heap32.Limit, 0u, gpuPtr, AllocationType::unknown, nullptr, 0u));
+    EXPECT_EQ(this->getGmmHelper()->canonize(heap32.Base + MemoryConstants::pageSize64k), gpuPtr);
+}
+
 TEST_F(Wddm20WithMockGdiDllTests, givenReserveCallWhenItIsCalledWithAttemptBaseAddressWithValidBaseThenAddressInRangeIsReturned) {
     auto sizeAlignedTo64Kb = 64 * MemoryConstants::kiloByte;
     D3DGPU_VIRTUAL_ADDRESS previousReservationAddress;
