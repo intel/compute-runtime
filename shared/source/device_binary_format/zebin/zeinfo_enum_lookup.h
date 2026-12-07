@@ -174,6 +174,17 @@ inline constexpr LookupArray<ConstStringRef, ThreadSchedulingMode, 3> lookup({{{
 static_assert(lookup.size() == ThreadSchedulingMode::ThreadSchedulingModeMax - 1, "Every enum field must be present");
 } // namespace ThreadSchedulingMode
 
+namespace RoundingMode {
+using namespace Tags::Kernel::ExecutionEnv::RoundingMode;
+using RoundingMode = Types::Kernel::ExecutionEnv::RoundingMode;
+inline constexpr ConstStringRef name = "rounding mode";
+inline constexpr LookupArray<ConstStringRef, RoundingMode, 4> lookup({{{re, RoundingMode::RoundingModeRe},
+                                                                       {ru, RoundingMode::RoundingModeRu},
+                                                                       {rd, RoundingMode::RoundingModeRd},
+                                                                       {rz, RoundingMode::RoundingModeRz}}});
+static_assert(lookup.size() == RoundingMode::RoundingModeMax, "Every enum field must be present");
+} // namespace RoundingMode
+
 namespace InlineSamplerAddrMode {
 using namespace Tags::Kernel::InlineSamplers::AddrMode;
 using AddrMode = Types::Kernel::InlineSamplers::AddrMode;
@@ -262,6 +273,12 @@ template <>
 struct EnumLooker<Types::Kernel::ExecutionEnv::ThreadSchedulingMode> {
     static constexpr ConstStringRef name = ThreadSchedulingMode::name;
     static constexpr auto members = ThreadSchedulingMode::lookup;
+};
+
+template <>
+struct EnumLooker<Types::Kernel::ExecutionEnv::RoundingMode> {
+    static constexpr ConstStringRef name = RoundingMode::name;
+    static constexpr auto members = RoundingMode::lookup;
 };
 
 template <>

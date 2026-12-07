@@ -712,6 +712,8 @@ DecodeError readZeInfoExecutionEnvironment(const Yaml::YamlParser &parser, const
             validExecEnv &= readZeInfoValueCollectionChecked(outExecEnv.workgroupWalkOrderDimensions, parser, execEnvMetadataNd, context, outErrReason);
         } else if (Tags::Kernel::ExecutionEnv::threadSchedulingMode == key) {
             validExecEnv &= readZeInfoEnumChecked(parser, execEnvMetadataNd, outExecEnv.threadSchedulingMode, context, outErrReason);
+        } else if (Tags::Kernel::ExecutionEnv::roundingMode == key) {
+            validExecEnv &= readZeInfoEnumChecked(parser, execEnvMetadataNd, outExecEnv.roundingMode, context, outErrReason);
         } else if (Tags::Kernel::ExecutionEnv::indirectStatelessCount == key) {
             validExecEnv &= readZeInfoValueChecked(parser, execEnvMetadataNd, outExecEnv.indirectStatelessCount, context, outErrReason);
         } else if (Tags::Kernel::ExecutionEnv::hasSample == key) {
@@ -819,6 +821,8 @@ void populateKernelExecutionEnvironment(KernelDescriptor &dst, const KernelExecu
         dst.kernelAttributes.threadArbitrationPolicy = ThreadArbitrationPolicy::RoundRobinAfterDependency;
         break;
     }
+
+    dst.kernelAttributes.roundingMode = static_cast<uint8_t>(execEnv.roundingMode);
 
     populateKernelExecutionEnvironmentExt(dst, execEnv, srcZeInfoVersion);
 }

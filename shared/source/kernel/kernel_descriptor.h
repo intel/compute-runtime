@@ -107,6 +107,7 @@ struct KernelDescriptor : NEO::NonCopyableAndNonMovableClass {
         uint32_t spillFillScratchMemorySize = 0u;
         uint32_t privateScratchMemorySize = 0u;
         ThreadArbitrationPolicy threadArbitrationPolicy = NotPresent;
+        uint8_t roundingMode = 0u;
         uint16_t requiredWorkgroupSize[3] = {0U, 0U, 0U};
         uint16_t crossThreadDataSize = 0U;
         uint16_t inlineDataPayloadSize = 0U;

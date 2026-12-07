@@ -98,6 +98,7 @@ bool EncodeDispatchKernel<Family>::encode(CommandContainer &container, EncodeDis
 
     auto numThreadsPerThreadGroup = args.dispatchInterface->getNumThreadsPerThreadGroup();
     idd.setNumberOfThreadsInGpgpuThreadGroup(numThreadsPerThreadGroup);
+    idd.setRoundingMode(static_cast<typename Family::INTERFACE_DESCRIPTOR_DATA::ROUNDING_MODE>(kernelDescriptor.kernelAttributes.roundingMode));
 
     EncodeDispatchKernel<Family>::programBarrierEnable(idd,
                                                        kernelDescriptor);

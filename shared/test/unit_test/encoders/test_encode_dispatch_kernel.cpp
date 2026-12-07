@@ -299,6 +299,31 @@ HWCMDTEST_F(IGFX_GEN12LP_CORE, CommandEncodeStatesTest, whenDispatchingKernelThe
     EXPECT_EQ(INTERFACE_DESCRIPTOR_DATA::DENORM_MODE_FTZ, interfaceDescriptorData->getDenormMode());
 }
 
+HWCMDTEST_F(IGFX_GEN12LP_CORE, CommandEncodeStatesTest, givenKernelRoundingModeWhenDispatchingKernelThenRoundingModeIsSetInInterfaceDescriptor) {
+    using DefaultWalkerType = typename FamilyType::DefaultWalkerType;
+    using INTERFACE_DESCRIPTOR_DATA = typename EncodeStates<FamilyType>::INTERFACE_DESCRIPTOR_DATA;
+
+    const std::pair<uint8_t, typename INTERFACE_DESCRIPTOR_DATA::ROUNDING_MODE> roundingModes[] = {
+        {0u, INTERFACE_DESCRIPTOR_DATA::ROUNDING_MODE_RTNE},
+        {1u, INTERFACE_DESCRIPTOR_DATA::ROUNDING_MODE_RU},
+        {2u, INTERFACE_DESCRIPTOR_DATA::ROUNDING_MODE_RD},
+        {3u, INTERFACE_DESCRIPTOR_DATA::ROUNDING_MODE_RTZ}};
+
+    size_t iddIndex = 0;
+    for (auto &[kernelMode, hwMode] : roundingModes) {
+        uint32_t dims[] = {2, 1, 1};
+        std::unique_ptr<MockDispatchKernelEncoder> dispatchInterface(new MockDispatchKernelEncoder());
+        dispatchInterface->kernelDescriptor.kernelAttributes.roundingMode = kernelMode;
+
+        EncodeDispatchKernelArgs dispatchArgs = createDefaultDispatchKernelArgs(pDevice, dispatchInterface.get(), dims, false);
+
+        EncodeDispatchKernel<FamilyType>::template encode<DefaultWalkerType>(*cmdContainer.get(), dispatchArgs);
+
+        auto interfaceDescriptorData = static_cast<INTERFACE_DESCRIPTOR_DATA *>(cmdContainer->getIddBlock()) + iddIndex++;
+        EXPECT_EQ(hwMode, interfaceDescriptorData->getRoundingMode());
+    }
+}
+
 HWCMDTEST_F(IGFX_GEN12LP_CORE, CommandEncodeStatesTest, givenDebuggingEnabledAndAssertInKernelWhenDispatchingKernelThenSwExceptionsAreEnabled) {
     using DefaultWalkerType = typename FamilyType::DefaultWalkerType;
     using INTERFACE_DESCRIPTOR_DATA = typename EncodeStates<FamilyType>::INTERFACE_DESCRIPTOR_DATA;

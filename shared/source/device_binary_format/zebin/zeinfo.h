@@ -79,6 +79,7 @@ inline constexpr ConstStringRef slmAllocMode("slm_alloc_mode");
 inline constexpr ConstStringRef subgroupIndependentForwardProgress("subgroup_independent_forward_progress");
 inline constexpr ConstStringRef workGroupWalkOrderDimensions("work_group_walk_order_dimensions");
 inline constexpr ConstStringRef threadSchedulingMode("thread_scheduling_mode");
+inline constexpr ConstStringRef roundingMode("rounding_mode");
 inline constexpr ConstStringRef hasSample("has_sample");
 inline constexpr ConstStringRef actualKernelStartOffset("actual_kernel_start_offset");
 inline constexpr ConstStringRef requireImplicitArgBuffer("require_iab");
@@ -94,6 +95,12 @@ inline constexpr ConstStringRef ageBased("age_based");
 inline constexpr ConstStringRef roundRobin("round_robin");
 inline constexpr ConstStringRef roundRobinStall("round_robin_stall");
 } // namespace ThreadSchedulingMode
+namespace RoundingMode {
+inline constexpr ConstStringRef re("re");
+inline constexpr ConstStringRef ru("ru");
+inline constexpr ConstStringRef rd("rd");
+inline constexpr ConstStringRef rz("rz");
+} // namespace RoundingMode
 inline constexpr ConstStringRef indirectStatelessCount("indirect_stateless_count");
 inline constexpr ConstStringRef privateSize("private_size");
 inline constexpr ConstStringRef spillSize("spill_size");
@@ -342,6 +349,14 @@ enum ThreadSchedulingMode : uint8_t {
     ThreadSchedulingModeMax
 };
 
+enum RoundingMode : uint8_t {
+    RoundingModeRe,
+    RoundingModeRu,
+    RoundingModeRd,
+    RoundingModeRz,
+    RoundingModeMax
+};
+
 namespace Constants {
 inline constexpr int32_t compilerResolved = 0;
 inline constexpr int32_t runtimeAdjusted = 1;
@@ -377,6 +392,7 @@ using SlmAllocModeT = int32_t;
 using SubgroupIndependentForwardProgressT = bool;
 using WorkgroupWalkOrderDimensionsT = int32_t[3];
 using ThreadSchedulingModeT = ThreadSchedulingMode;
+using RoundingModeT = RoundingMode;
 using IndirectStatelessCountT = int32_t;
 using HasSampleT = bool;
 using PrivateSizeT = int32_t;
@@ -417,6 +433,7 @@ inline constexpr SlmAllocModeT slmAllocMode = 0;
 inline constexpr SubgroupIndependentForwardProgressT subgroupIndependentForwardProgress = false;
 inline constexpr WorkgroupWalkOrderDimensionsT workgroupWalkOrderDimensions = {0, 1, 2};
 inline constexpr ThreadSchedulingModeT threadSchedulingMode = ThreadSchedulingModeUnknown;
+inline constexpr RoundingModeT roundingMode = RoundingModeRe;
 inline constexpr IndirectStatelessCountT indirectStatelessCount = 0;
 inline constexpr HasSampleT hasSample = false;
 inline constexpr PrivateSizeT privateSize = 0;
@@ -465,6 +482,7 @@ struct ExecutionEnvBaseT final : NEO::NonCopyableAndNonMovableClass {
     SubgroupIndependentForwardProgressT subgroupIndependentForwardProgress = Defaults::subgroupIndependentForwardProgress;
     WorkgroupWalkOrderDimensionsT workgroupWalkOrderDimensions{Defaults::workgroupWalkOrderDimensions[0], Defaults::workgroupWalkOrderDimensions[1], Defaults::workgroupWalkOrderDimensions[2]};
     ThreadSchedulingModeT threadSchedulingMode = Defaults::threadSchedulingMode;
+    RoundingModeT roundingMode = Defaults::roundingMode;
     IndirectStatelessCountT indirectStatelessCount = Defaults::indirectStatelessCount;
     HasSampleT hasSample = Defaults::hasSample;
     PrivateSizeT privateSize = Defaults::privateSize;

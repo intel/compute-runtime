@@ -2229,6 +2229,7 @@ kernels:
     EXPECT_EQ(Defaults::slmSize, execEnv.slmSize);
     EXPECT_EQ(Defaults::slmAllocMode, execEnv.slmAllocMode);
     EXPECT_EQ(Defaults::crossThreadLoadSize, execEnv.crossThreadLoadSize);
+    EXPECT_EQ(Defaults::roundingMode, execEnv.roundingMode);
     EXPECT_EQ(Defaults::subgroupIndependentForwardProgress, execEnv.subgroupIndependentForwardProgress);
     EXPECT_EQ(Defaults::requiredWorkGroupSize[0], execEnv.requiredWorkGroupSize[0]);
     EXPECT_EQ(Defaults::requiredWorkGroupSize[1], execEnv.requiredWorkGroupSize[1]);
@@ -4366,6 +4367,46 @@ TEST_F(decodeZeInfoKernelEntryTest, GivenValidThreadSchedulingModesThenPopulateC
 
         EXPECT_EQ(val, kernelDescriptor->kernelAttributes.threadArbitrationPolicy);
     }
+}
+
+TEST_F(decodeZeInfoKernelEntryTest, GivenValidRoundingModesThenPopulateCorrectly) {
+    using namespace NEO::Zebin::ZeInfo::Tags::Kernel::ExecutionEnv::RoundingMode;
+
+    std::pair<ConstStringRef, uint8_t> roundingModes[4] = {
+        {re, 0u},
+        {ru, 1u},
+        {rd, 2u},
+        {rz, 3u}};
+    for (auto &[str, val] : roundingModes) {
+        std::string zeinfo = R"===(
+        kernels:
+            - name: some_kernel
+              execution_env:
+                simd_size: 32
+                rounding_mode: )===" +
+                             str.str() +
+                             R"===(
+        )===";
+        auto err = decodeZeInfoKernelEntry(zeinfo);
+        EXPECT_EQ(NEO::DecodeError::success, err);
+        EXPECT_TRUE(warnings.empty()) << warnings;
+        EXPECT_TRUE(errors.empty()) << errors;
+
+        EXPECT_EQ(val, kernelDescriptor->kernelAttributes.roundingMode);
+    }
+}
+
+TEST_F(decodeZeInfoKernelEntryTest, GivenUnknownRoundingModeThenDecodingFails) {
+    ConstStringRef zeinfo = R"===(
+kernels:
+    - name : some_kernel
+      execution_env:
+        simd_size: 32
+        rounding_mode: unknown
+)===";
+    auto err = decodeZeInfoKernelEntry(zeinfo);
+    EXPECT_EQ(NEO::DecodeError::invalidBinary, err);
+    EXPECT_FALSE(errors.empty());
 }
 
 TEST_F(decodeZeInfoKernelEntryTest, GivenValidLocalIdThenAlignUpChannelSizeToGrfSize) {

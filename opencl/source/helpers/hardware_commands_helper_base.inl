@@ -190,6 +190,8 @@ size_t HardwareCommandsHelper<GfxFamily>::sendInterfaceDescriptorData(
     EncodeDispatchKernel<GfxFamily>::programBarrierEnable(interfaceDescriptor,
                                                           kernelDescriptor);
 
+    interfaceDescriptor.setRoundingMode(static_cast<typename InterfaceDescriptorType::ROUNDING_MODE>(kernelDescriptor.kernelAttributes.roundingMode));
+
     PreemptionHelper::programInterfaceDescriptorDataPreemption<GfxFamily>(&interfaceDescriptor, preemptionMode);
 
     auto defaultPipelinedThreadArbitrationPolicy = hardwareInfo.caps.defaultThreadArbitrationPolicy;

@@ -177,3 +177,43 @@ HWTEST2_F(KernelSLMAndBarrierTest, GivenInterfaceDescriptorProgrammedWhenOverrid
 
     EXPECT_EQ(expectedSlmSize, pInterfaceDescriptor->getSharedLocalMemorySize());
 }
+
+HWTEST2_F(KernelSLMAndBarrierTest, GivenKernelRoundingModeWhenProgrammingInterfaceDescriptorThenRoundingModeIsSet, IsHeapfulRequired) {
+    using DefaultWalkerType = typename FamilyType::DefaultWalkerType;
+    using INTERFACE_DESCRIPTOR_DATA = typename FamilyType::INTERFACE_DESCRIPTOR_DATA;
+    using InterfaceDescriptorType = typename DefaultWalkerType::InterfaceDescriptorType;
+
+    const std::pair<uint8_t, typename InterfaceDescriptorType::ROUNDING_MODE> roundingModes[] = {
+        {0u, InterfaceDescriptorType::ROUNDING_MODE_RTNE},
+        {1u, InterfaceDescriptorType::ROUNDING_MODE_RU},
+        {2u, InterfaceDescriptorType::ROUNDING_MODE_RD},
+        {3u, InterfaceDescriptorType::ROUNDING_MODE_RTZ}};
+
+    for (auto &[kernelMode, hwMode] : roundingModes) {
+        DefaultWalkerType walkerCmd{};
+        kernelInfo.kernelDescriptor.kernelAttributes.roundingMode = kernelMode;
+
+        MockKernel kernel(program.get(), kernelInfo, *pClDevice);
+        ASSERT_EQ(CL_SUCCESS, kernel.initialize());
+
+        CommandQueueHw<FamilyType> cmdQ(nullptr, pClDevice, 0, false);
+        auto &indirectHeap = cmdQ.getIndirectHeap(IndirectHeap::Type::dynamicState, 8192);
+
+        const uint32_t threadGroupCount = 1u;
+        uint64_t interfaceDescriptorOffset = indirectHeap.getUsed();
+        InterfaceDescriptorType interfaceDescriptorData;
+
+        HardwareCommandsHelper<FamilyType>::template sendInterfaceDescriptorData<DefaultWalkerType, InterfaceDescriptorType>(
+            indirectHeap, interfaceDescriptorOffset, 0, sizeof(crossThreadData), sizeof(perThreadData), 0, 0, 0, threadGroupCount, 1, kernel, 4u,
+            pDevice->getPreemptionMode(), *pDevice, &walkerCmd, &interfaceDescriptorData);
+
+        InterfaceDescriptorType *pInterfaceDescriptor = nullptr;
+        if constexpr (std::is_same_v<InterfaceDescriptorType, INTERFACE_DESCRIPTOR_DATA>) {
+            pInterfaceDescriptor = HardwareCommandsHelper<FamilyType>::getInterfaceDescriptor(indirectHeap, interfaceDescriptorOffset, &interfaceDescriptorData);
+        } else {
+            pInterfaceDescriptor = &interfaceDescriptorData;
+        }
+
+        EXPECT_EQ(hwMode, pInterfaceDescriptor->getRoundingMode());
+    }
+}

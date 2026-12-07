@@ -118,6 +118,37 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, CommandEncodeStatesTest, givenXeHpAndLaterWhenDispa
     EXPECT_EQ(INTERFACE_DESCRIPTOR_DATA::DENORM_MODE_FTZ, idd.getDenormMode());
 }
 
+HWCMDTEST_F(IGFX_XE_HP_CORE, CommandEncodeStatesTest, givenKernelRoundingModeWhenDispatchingKernelThenRoundingModeIsProgrammed) {
+    using DefaultWalkerType = typename FamilyType::DefaultWalkerType;
+    using INTERFACE_DESCRIPTOR_DATA = typename DefaultWalkerType::InterfaceDescriptorType;
+
+    const std::pair<uint8_t, typename INTERFACE_DESCRIPTOR_DATA::ROUNDING_MODE> roundingModes[] = {
+        {0u, INTERFACE_DESCRIPTOR_DATA::ROUNDING_MODE_RTNE},
+        {1u, INTERFACE_DESCRIPTOR_DATA::ROUNDING_MODE_RU},
+        {2u, INTERFACE_DESCRIPTOR_DATA::ROUNDING_MODE_RD},
+        {3u, INTERFACE_DESCRIPTOR_DATA::ROUNDING_MODE_RTZ}};
+
+    for (auto &[kernelMode, hwMode] : roundingModes) {
+        const auto streamOffset = cmdContainer->getCommandStream()->getUsed();
+        uint32_t dims[] = {2, 1, 1};
+        std::unique_ptr<MockDispatchKernelEncoder> dispatchInterface(new MockDispatchKernelEncoder());
+        dispatchInterface->kernelDescriptor.kernelAttributes.roundingMode = kernelMode;
+
+        EncodeDispatchKernelArgs dispatchArgs = createDefaultDispatchKernelArgs(pDevice, dispatchInterface.get(), dims, false);
+
+        EncodeDispatchKernel<FamilyType>::template encode<DefaultWalkerType>(*cmdContainer.get(), dispatchArgs);
+
+        GenCmdList commands;
+        CmdParse<FamilyType>::parseCommandBuffer(commands, ptrOffset(cmdContainer->getCommandStream()->getCpuBase(), streamOffset), cmdContainer->getCommandStream()->getUsed() - streamOffset);
+
+        auto itor = find<DefaultWalkerType *>(commands.begin(), commands.end());
+        ASSERT_NE(itor, commands.end());
+
+        auto cmd = genCmdCast<DefaultWalkerType *>(*itor);
+        EXPECT_EQ(hwMode, cmd->getInterfaceDescriptor().getRoundingMode());
+    }
+}
+
 HWCMDTEST_F(IGFX_XE_HP_CORE, CommandEncodeStatesTest, givenXeHpDebuggingEnabledAndAssertInKernelWhenDispatchingKernelThenSwExceptionsAreEnabled) {
     using DefaultWalkerType = typename FamilyType::DefaultWalkerType;
 
