@@ -10,6 +10,7 @@
 #include "shared/source/direct_submission/dispatchers/blitter_dispatcher.h"
 #include "shared/source/helpers/blit_commands_helper.h"
 #include "shared/source/helpers/definitions/command_encoder_args.h"
+#include "shared/source/helpers/fence_type.h"
 #include "shared/source/helpers/flush_stamp.h"
 #include "shared/source/helpers/image_plane.h"
 #include "shared/source/release_helpers/release_helper/release_helper.h"

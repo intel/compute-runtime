@@ -12,7 +12,6 @@
 #include "shared/source/helpers/definitions/engine_group_types.h"
 #include "shared/source/helpers/device_hierarchy_mode.h"
 #include "shared/source/helpers/engine_node_helper.h"
-#include "shared/source/helpers/fence_type.h"
 #include "shared/source/helpers/options.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 #include "shared/source/utilities/stackvec.h"
@@ -29,6 +28,8 @@ struct RTDispatchGlobals;
 enum class InternalMemoryType : uint32_t;
 
 namespace NEO {
+
+enum class FenceType : uint32_t;
 enum class AuxTranslationMode;
 struct FeatureTable;
 enum class DebuggingMode : uint32_t;

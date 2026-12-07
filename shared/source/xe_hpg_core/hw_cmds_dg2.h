@@ -9,6 +9,7 @@
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/xe_hpg_core/dg2/device_ids_configs_dg2.h"
 #include "shared/source/xe_hpg_core/hw_cmds_xe_hpg_core_base.h"
+#include "shared/source/xe_hpg_core/hw_info_dg2.h"
 
 #include <algorithm>
 

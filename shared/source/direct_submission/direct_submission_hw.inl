@@ -19,6 +19,7 @@
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/async_launch_mode.h"
 #include "shared/source/helpers/compiler_product_helper.h"
+#include "shared/source/helpers/fence_type.h"
 #include "shared/source/helpers/flush_stamp.h"
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/ptr_math.h"

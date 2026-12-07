@@ -19,6 +19,7 @@
 #include "shared/source/helpers/basic_math.h"
 #include "shared/source/helpers/common_types.h"
 #include "shared/source/helpers/compiler_product_helper.h"
+#include "shared/source/helpers/fence_type.h"
 #include "shared/source/helpers/kmd_notify_helper.h"
 #include "shared/source/helpers/pipe_control_traits.h"
 #include "shared/source/helpers/preamble.h"

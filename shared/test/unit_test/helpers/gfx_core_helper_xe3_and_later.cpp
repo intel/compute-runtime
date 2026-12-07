@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/source/helpers/fence_type.h"
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/os_interface/product_helper.h"
 #include "shared/source/release_helpers/release_helper/release_helper.h"

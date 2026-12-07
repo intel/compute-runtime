@@ -7,6 +7,7 @@
 
 #pragma once
 #include "shared/source/device/sub_device_ids_vec.h"
+#include "shared/source/memory_manager/definitions/engine_limits.h"
 #include "shared/source/memory_manager/graphics_allocation.h"
 #include "shared/source/memory_manager/memadvise_flags.h"
 #include "shared/source/os_interface/linux/drm_debug.h"

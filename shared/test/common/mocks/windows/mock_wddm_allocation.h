@@ -6,6 +6,7 @@
  */
 
 #pragma once
+#include "shared/source/memory_manager/definitions/engine_limits.h"
 #include "shared/source/os_interface/windows/wddm_allocation.h"
 #include "shared/test/common/mock_gdi/mock_gdi.h"
 #include "shared/test/common/mocks/mock_gmm.h"

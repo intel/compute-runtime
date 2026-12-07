@@ -10,6 +10,7 @@
 #include "shared/source/helpers/blit_properties.h"
 #include "shared/source/helpers/common_types.h"
 #include "shared/source/helpers/compiler_product_helper.h"
+#include "shared/source/helpers/fence_type.h"
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/register_offsets.h"
 #include "shared/source/helpers/timestamp_packet.h"

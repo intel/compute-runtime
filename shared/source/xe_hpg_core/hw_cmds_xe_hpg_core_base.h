@@ -9,7 +9,7 @@
 #include "shared/source/commands/bxml_generator_glue.h"
 #include "shared/source/helpers/debug_helpers.h"
 #include "shared/source/helpers/is_pod_v.h"
-#include "shared/source/xe_hpg_core/hw_info.h"
+#include "shared/source/xe_hpg_core/hw_info_xe_hpg_core.h"
 
 #include "neo_igfxfmid.h"
 

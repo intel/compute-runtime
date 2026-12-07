@@ -9,6 +9,7 @@
 
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/xe_hpc_core/hw_cmds_xe_hpc_core_base.h"
+#include "shared/source/xe_hpc_core/hw_info_pvc.h"
 
 namespace NEO {
 
