@@ -40,6 +40,18 @@ TEST_F(WddmFixtureLuid, givenValidOsContextAndGetDeviceNodeMaskThenValidDataRetu
     EXPECT_EQ(adapterDeviceMask, (uint32_t)4);
 }
 
+TEST_F(WddmFixtureLuid, givenMultiplePhysicalAdaptersWhenGettingDeviceNodeMaskThenMaskOfContextPhysicalAdapterIsReturned) {
+    LUID adapterLuid = {0x12, 0x1234};
+    wddm->hwDeviceId = NEO::createHwDeviceIdFromAdapterLuid(*osEnvironment, adapterLuid, 2u);
+    rootDeviceEnvironment->getMutableHardwareInfo()->capabilityTable.numPhysicalAdapters = 3u;
+
+    osContext->setPhysicalAdapterIndex(0u);
+    EXPECT_EQ(0b001u, osContext->getDeviceNodeMask());
+
+    osContext->setPhysicalAdapterIndex(2u);
+    EXPECT_EQ(0b100u, osContext->getDeviceNodeMask());
+}
+
 TEST_F(WddmFixtureLuid, givenDoNotValidateDriverPathWhenCreatingHwDeviceThenDriverStorePathIsNotValidated) {
     DebugManagerStateRestore debugSettingsRestore;
 

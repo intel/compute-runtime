@@ -165,6 +165,24 @@ TEST_F(WddmTests, whenCreatingContextThenUmdTypeInPrivateDataIsSetToOpenCL) {
     EXPECT_EQ(umdType, UMD_OCL);
 }
 
+TEST_F(WddmTests, givenPeerPagingQueuesCreatedWhenInitializingWddmThenEveryPhysicalAdapterIsExposedAsSubDevice) {
+    wddm->numPhysicalAdapters = 3u;
+    init();
+    auto hwInfo = rootDeviceEnvironment->getHardwareInfo();
+    EXPECT_EQ(3u, hwInfo->capabilityTable.numPhysicalAdapters);
+    EXPECT_EQ(3u, GfxCoreHelper::getSubDevicesCount(hwInfo));
+}
+
+TEST_F(WddmTests, givenFtrMultiTileArchReportedWhenInitializingWddmWithMultiplePhysicalAdaptersThenFtrMultiTileArchIsCleared) {
+    VariableBackup<SKU_FEATURE_TABLE> skuTableBackup(&getAdapterInfoAddressFcn()->SkuTable);
+    getAdapterInfoAddressFcn()->SkuTable.FtrMultiTileArch = 1;
+
+    wddm->numPhysicalAdapters = 2u;
+    init();
+    EXPECT_FALSE(wddm->featureTable->flags.ftrMultiTileArch);
+    EXPECT_FALSE(rootDeviceEnvironment->getHardwareInfo()->featureTable.flags.ftrMultiTileArch);
+}
+
 TEST_F(WddmTests, whenftrEuDebugIsFalseThenDebuggingEnabledReturnsFalse) {
     init();
     EXPECT_FALSE(wddm->isDebugAttachAvailable());

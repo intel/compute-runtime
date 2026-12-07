@@ -40,6 +40,7 @@ struct RuntimeCapabilityTable {
     uint32_t grfSize;
     uint32_t timestampValidBits;
     uint32_t kernelTimestampValidBits;
+    uint32_t numPhysicalAdapters = 0u;
     bool blitterOperationsSupported;
     bool ftrSupportsFP64;
     bool ftrSupportsFP64Emulation;

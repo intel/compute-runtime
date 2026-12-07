@@ -6,6 +6,9 @@
  */
 
 #include "shared/source/execution_environment/root_device_environment.h"
+#include "shared/source/helpers/hw_info.h"
+#include "shared/test/common/helpers/default_hw_info.h"
+#include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/mocks/mock_wddm.h"
 
@@ -85,5 +88,23 @@ TEST(GetDeviceInfo, givenClDeviceWhenGettingDeviceInfoThenGetNodeMask) {
 
     ASSERT_EQ(retVal, CL_SUCCESS);
     EXPECT_EQ(nodeMask, 0b1u);
+}
+
+TEST(GetDeviceInfo, givenMultiplePhysicalAdaptersWhenGettingNodeMaskOfSubDeviceThenMaskOfItsPhysicalAdapterIsReturned) {
+    VariableBackup<bool> createSingleDeviceBackup(&MockDevice::createSingleDevice, false);
+    auto hwInfo = *defaultHwInfo;
+    hwInfo.capabilityTable.numPhysicalAdapters = 3u;
+    auto clDevice = std::make_unique<MockClDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(&hwInfo, 0));
+    auto &rootDeviceEnvironment = *clDevice->executionEnvironment->rootDeviceEnvironments[0];
+    rootDeviceEnvironment.osInterface.reset(new NEO::OSInterface);
+    rootDeviceEnvironment.osInterface->setDriverModel(std::unique_ptr<DriverModel>(new WddmMock(rootDeviceEnvironment)));
+    auto subDevice = clDevice->getSubDevice(2u);
+    ASSERT_NE(nullptr, subDevice);
+
+    cl_uint nodeMask = 0b0;
+    auto retVal = subDevice->getDeviceInfo(CL_DEVICE_NODE_MASK_KHR, sizeof(cl_uint), &nodeMask, 0);
+
+    ASSERT_EQ(retVal, CL_SUCCESS);
+    EXPECT_EQ(nodeMask, 0b100u);
 }
 } // namespace ULT

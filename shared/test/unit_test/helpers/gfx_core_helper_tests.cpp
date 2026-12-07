@@ -37,6 +37,30 @@ TEST(GfxCoreHelperTestCreate, WhenGfxCoreHelperIsCalledWithUnknownGfxCoreThenNul
     EXPECT_EQ(nullptr, GfxCoreHelper::create(IGFX_UNKNOWN_CORE));
 }
 
+TEST(GfxCoreHelperSimpleTest, givenPhysicalAdaptersWhenGettingSubDevicesCountThenMultiplePhysicalAdaptersAreCountedBeforeTiles) {
+    struct {
+        uint32_t numPhysicalAdapters;
+        uint8_t tileCount;
+        uint32_t expectedSubDevicesCount;
+    } testCases[] = {{3u, 1u, 3u}, {0u, 2u, 2u}, {1u, 2u, 2u}};
+
+    HardwareInfo hwInfo = *defaultHwInfo;
+    hwInfo.gtSystemInfo.MultiTileArchInfo.IsValid = true;
+    for (const auto &testCase : testCases) {
+        hwInfo.capabilityTable.numPhysicalAdapters = testCase.numPhysicalAdapters;
+        hwInfo.gtSystemInfo.MultiTileArchInfo.TileCount = testCase.tileCount;
+        EXPECT_EQ(testCase.expectedSubDevicesCount, GfxCoreHelper::getSubDevicesCount(&hwInfo));
+    }
+}
+
+TEST(GfxCoreHelperSimpleTest, givenMultiplePhysicalAdaptersAndCreateMultipleSubDevicesSetWhenGettingSubDevicesCountThenDebugFlagValueIsReturned) {
+    DebugManagerStateRestore restore;
+    debugManager.flags.CreateMultipleSubDevices.set(2);
+    HardwareInfo hwInfo = *defaultHwInfo;
+    hwInfo.capabilityTable.numPhysicalAdapters = 3u;
+    EXPECT_EQ(2u, GfxCoreHelper::getSubDevicesCount(&hwInfo));
+}
+
 TEST(GfxCoreHelperSimpleTest, givenDebugVariableWhenAskingForCompressionThenReturnCorrectValue) {
     DebugManagerStateRestore restore;
     HardwareInfo localHwInfo = *defaultHwInfo;

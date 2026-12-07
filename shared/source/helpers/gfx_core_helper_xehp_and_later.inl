@@ -124,6 +124,9 @@ uint32_t GfxCoreHelperHw<GfxFamily>::getMaxScratchSize(const NEO::ProductHelper 
 
 template <typename GfxFamily>
 inline bool GfxCoreHelperHw<GfxFamily>::platformSupportsImplicitScaling(const NEO::RootDeviceEnvironment &rootDeviceEnvironment) const {
+    if (rootDeviceEnvironment.getHardwareInfo()->capabilityTable.numPhysicalAdapters > 1u) {
+        return false;
+    }
     return ImplicitScalingDispatch<GfxFamily>::platformSupportsImplicitScaling(rootDeviceEnvironment);
 }
 

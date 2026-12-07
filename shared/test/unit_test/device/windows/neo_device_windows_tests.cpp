@@ -6,10 +6,13 @@
  */
 
 #include "shared/source/device/device.h"
+#include "shared/source/helpers/hw_info.h"
 #include "shared/source/os_interface/windows/wddm/wddm.h"
 #include "shared/test/common/fixtures/device_fixture.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
+#include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/helpers/raii_gfx_core_helper.h"
+#include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/mocks/mock_execution_environment.h"
 #include "shared/test/common/mocks/mock_ostime_win.h"
@@ -58,6 +61,24 @@ TEST_F(DeviceTest, GivenDeviceWhenGetAdapterMaskThenMaskIsSet) {
     pDevice->getAdapterMask(nodeMask);
 
     EXPECT_EQ(nodeMask, 1u);
+}
+
+TEST(DeviceAdapterMaskTest, givenMultiplePhysicalAdaptersWhenGetAdapterMaskThenMaskOfDevicePhysicalAdapterIsReturned) {
+    VariableBackup<bool> createSingleDeviceBackup(&MockDevice::createSingleDevice, false);
+    auto hwInfo = *defaultHwInfo;
+    hwInfo.capabilityTable.numPhysicalAdapters = 3u;
+    auto device = std::unique_ptr<MockDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(&hwInfo, 0));
+    auto &rootDeviceEnvironment = *device->executionEnvironment->rootDeviceEnvironments[0];
+    rootDeviceEnvironment.osInterface.reset(new NEO::OSInterface);
+    rootDeviceEnvironment.osInterface->setDriverModel(std::unique_ptr<DriverModel>(new WddmMock(rootDeviceEnvironment)));
+    ASSERT_EQ(3u, device->getNumSubDevices());
+
+    uint32_t nodeMask = 0u;
+    device->getAdapterMask(nodeMask);
+    EXPECT_EQ(0b001u, nodeMask);
+
+    device->getSubDevice(2u)->getAdapterMask(nodeMask);
+    EXPECT_EQ(0b100u, nodeMask);
 }
 
 typedef ::testing::Test MockOSTimeWinTest;

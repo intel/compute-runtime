@@ -4482,6 +4482,56 @@ HWTEST_F(DeviceTests, givenDeviceWithNoEnginesWhenPollForCompletionIsCalledThenE
     EXPECT_NO_THROW(device->pollForCompletion());
 }
 
+TEST_F(DeviceTests, givenMultiplePhysicalAdaptersWhenRootDeviceIsCreatedThenRootEngineUsesOnlyFirstPhysicalAdapter) {
+    VariableBackup<bool> mockDeviceFlagBackup(&MockDevice::createSingleDevice, false);
+    auto hwInfo = *defaultHwInfo;
+    hwInfo.capabilityTable.numPhysicalAdapters = 3u;
+
+    auto device = std::unique_ptr<MockDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(&hwInfo, 0));
+    ASSERT_NE(nullptr, device);
+
+    EXPECT_EQ(3u, device->getNumSubDevices());
+    EXPECT_EQ(0b111u, device->getDeviceBitfield().to_ulong());
+    EXPECT_EQ(0b1u, device->getDefaultEngine().osContext->getDeviceBitfield().to_ulong());
+}
+
+TEST_F(DeviceTests, givenMultiplePhysicalAdaptersAndAffinityMaskWithoutFirstAdapterWhenRootDeviceIsCreatedThenRootEngineUsesLowestExposedPhysicalAdapter) {
+    constexpr uint32_t numPhysicalAdapters = 3u;
+    DebugManagerStateRestore restorer;
+    debugManager.flags.ZE_AFFINITY_MASK.set("0.1,0.2");
+    auto hwInfo = *defaultHwInfo;
+    hwInfo.capabilityTable.numPhysicalAdapters = numPhysicalAdapters;
+
+    auto executionEnvironment = std::make_unique<NEO::ExecutionEnvironment>();
+    executionEnvironment->prepareRootDeviceEnvironments(1);
+    executionEnvironment->rootDeviceEnvironments[0]->setHwInfoAndInitHelpers(&hwInfo);
+    executionEnvironment->rootDeviceEnvironments[0]->initGmm();
+    executionEnvironment->parseAffinityMask();
+    UltDeviceFactory deviceFactory{1, numPhysicalAdapters, *executionEnvironment.release()};
+    auto rootDevice = deviceFactory.rootDevices[0];
+    ASSERT_NE(nullptr, rootDevice);
+
+    EXPECT_EQ(0b110u, rootDevice->getDeviceBitfield().to_ulong());
+    EXPECT_EQ(0b010u, rootDevice->getDefaultEngine().osContext->getDeviceBitfield().to_ulong());
+}
+
+TEST_F(DeviceTests, givenMultiplePhysicalAdaptersAndExposeSingleDeviceWhenRootDeviceIsCreatedThenRootEnginesUseOnlyFirstPhysicalAdapter) {
+    VariableBackup<bool> mockDeviceFlagBackup(&MockDevice::createSingleDevice, false);
+    auto hwInfo = *defaultHwInfo;
+    hwInfo.capabilityTable.numPhysicalAdapters = 3u;
+
+    auto executionEnvironment = MockDevice::prepareExecutionEnvironment(&hwInfo, 0);
+    executionEnvironment->rootDeviceEnvironments[0]->setExposeSingleDeviceMode(true);
+    auto device = std::unique_ptr<MockDevice>(MockDevice::createWithExecutionEnvironment<MockDevice>(&hwInfo, executionEnvironment, 0));
+    ASSERT_NE(nullptr, device);
+
+    EXPECT_EQ(0b111u, device->getDeviceBitfield().to_ulong());
+    ASSERT_FALSE(device->getAllEngines().empty());
+    for (const auto &engine : device->getAllEngines()) {
+        EXPECT_EQ(0b1u, engine.osContext->getDeviceBitfield().to_ulong());
+    }
+}
+
 HWTEST_F(DeviceTests, givenRootDeviceWhenPollForCompletionIsCalledThenPollForCompletionIsCalledOnAllSubDevices) {
     UltDeviceFactory factory{1, 2};
     auto rootDevice = factory.rootDevices[0];

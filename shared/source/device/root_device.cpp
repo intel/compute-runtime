@@ -14,6 +14,7 @@
 #include "shared/source/execution_environment/execution_environment.h"
 #include "shared/source/execution_environment/root_device_environment.h"
 #include "shared/source/helpers/api_specific_config.h"
+#include "shared/source/helpers/basic_math.h"
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/memory_manager/memory_manager.h"
@@ -89,9 +90,13 @@ void RootDevice::initializeRootCommandStreamReceiver() {
 }
 
 bool RootDevice::createRootDeviceEngine(EngineTypeUsage engineTypeUsage, DeviceBitfield deviceBitfield) {
+    auto &hwInfo = getHardwareInfo();
+    if (hwInfo.capabilityTable.numPhysicalAdapters > 1u) {
+        deviceBitfield = DeviceBitfield().set(Math::getMinLsbSet(static_cast<uint32_t>(deviceBitfield.to_ulong())));
+    }
+
     std::unique_ptr<CommandStreamReceiver> rootCommandStreamReceiver(createCommandStream(*executionEnvironment, rootDeviceIndex, deviceBitfield));
 
-    auto &hwInfo = getHardwareInfo();
     auto engineType = engineTypeUsage.first;
     auto preemptionMode = PreemptionHelper::getDefaultPreemptionMode(hwInfo);
 

@@ -185,6 +185,11 @@ bool Wddm::init() {
     if (!createPagingQueue()) {
         return false;
     }
+    hardwareInfo->capabilityTable.numPhysicalAdapters = numPhysicalAdapters;
+    if (numPhysicalAdapters > 1u) {
+        featureTable->flags.ftrMultiTileArch = false;
+        hardwareInfo->featureTable.flags.ftrMultiTileArch = false;
+    }
 
     rootDeviceEnvironment.initGmm();
     this->rootDeviceEnvironment.getGmmClientContext()->setHandleAllocator(this->hwDeviceId->getUmKmDataTranslator()->createGmmHandleAllocator());

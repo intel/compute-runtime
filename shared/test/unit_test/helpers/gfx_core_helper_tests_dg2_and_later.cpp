@@ -6,6 +6,7 @@
  */
 
 #include "shared/source/command_container/command_encoder.h"
+#include "shared/source/command_container/implicit_scaling.h"
 #include "shared/source/command_stream/linear_stream.h"
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/pipe_control_args.h"
@@ -259,4 +260,17 @@ HWTEST2_F(ProductHelperDeviceTestDg2AndLater, givenDebugVariableSetWhenConfigure
     debugManager.flags.EnableBlitterOperationsSupport.set(1);
     productHelper.configureHardwareCustom(&hwInfo, nullptr);
     EXPECT_TRUE(hwInfo.capabilityTable.blitterOperationsSupported);
+}
+
+HWTEST2_F(GfxCoreHelperDg2AndLaterTest, givenMultiplePhysicalAdaptersWhenCheckingPlatformSupportForImplicitScalingThenFalseIsReturned, IsAtLeastXeCore) {
+    MockExecutionEnvironment mockExecutionEnvironment{};
+    auto &rootDeviceEnvironment = *mockExecutionEnvironment.rootDeviceEnvironments[0];
+    auto &gfxCoreHelper = rootDeviceEnvironment.getHelper<GfxCoreHelper>();
+    auto hwInfo = rootDeviceEnvironment.getMutableHardwareInfo();
+
+    hwInfo->capabilityTable.numPhysicalAdapters = 1u;
+    EXPECT_EQ(ImplicitScalingDispatch<FamilyType>::platformSupportsImplicitScaling(rootDeviceEnvironment), gfxCoreHelper.platformSupportsImplicitScaling(rootDeviceEnvironment));
+
+    hwInfo->capabilityTable.numPhysicalAdapters = 2u;
+    EXPECT_FALSE(gfxCoreHelper.platformSupportsImplicitScaling(rootDeviceEnvironment));
 }

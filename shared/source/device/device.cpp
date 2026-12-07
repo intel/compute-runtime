@@ -1241,6 +1241,9 @@ void Device::generateUuid(std::array<uint8_t, CommonConstants::uuidSize> &uuid) 
 void Device::getAdapterMask(uint32_t &nodeMask) {
     if (verifyAdapterLuid()) {
         nodeMask = 1;
+        if (getHardwareInfo().capabilityTable.numPhysicalAdapters > 1u) {
+            nodeMask = 1u << SubDevice::getSubDeviceId(*this);
+        }
     }
 }
 

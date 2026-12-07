@@ -143,7 +143,7 @@ ExecutionEnvironment                 (one per process)
        |- MemoryOperationsHandler
 
 Device  (RootDevice)                 (created per root device, references its RootDeviceEnvironment)
-  |- SubDevice[]                      (one per tile on multi-tile parts)
+  |- SubDevice[]                      (one per tile on multi-tile parts, or one per physical adapter)
   |- allEngines : EngineControl[]    (one entry per engine instance the device uses)
         |- CommandStreamReceiver     (owns command buffers, tag/fence, residency)
         |- OsContext                 (the OS-level submission context for an engine)
@@ -156,7 +156,9 @@ Device  (RootDevice)                 (created per root device, references its Ro
   not per-API-object: the `HardwareInfo`, the `OSInterface`, and the whole set
   of hardware/product helper objects.
 * **`Device`** is the runtime's notion of a usable device. A `RootDevice` may
-  expose `SubDevice` children (one per tile). A `Device` owns its engines.
+  expose `SubDevice` children: one per tile, or one per physical adapter when the
+  OS links several adapters into one device (tile features and implicit scaling
+  off). A `Device` owns its engines.
 * **`EngineControl`** pairs a `CommandStreamReceiver` with an `OsContext`. Each
   engine instance (e.g. a compute engine, a copy engine) that the device uses
   has its own `EngineControl`. `OsContext` carries the engine type and usage

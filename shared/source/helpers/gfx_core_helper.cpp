@@ -102,6 +102,8 @@ uint32_t GfxCoreHelper::getMaxThreadsForVfe(const HardwareInfo &hwInfo) {
 uint32_t GfxCoreHelper::getSubDevicesCount(const HardwareInfo *pHwInfo) {
     if (debugManager.flags.CreateMultipleSubDevices.get() > 0) {
         return debugManager.flags.CreateMultipleSubDevices.get();
+    } else if (pHwInfo->capabilityTable.numPhysicalAdapters > 1u) {
+        return pHwInfo->capabilityTable.numPhysicalAdapters;
     } else if (pHwInfo->gtSystemInfo.MultiTileArchInfo.IsValid && pHwInfo->gtSystemInfo.MultiTileArchInfo.TileCount > 0u) {
         return pHwInfo->gtSystemInfo.MultiTileArchInfo.TileCount;
     } else {

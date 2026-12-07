@@ -11,6 +11,7 @@
 #include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/execution_environment/execution_environment.h"
 #include "shared/source/execution_environment/root_device_environment.h"
+#include "shared/source/helpers/hw_info.h"
 #include "shared/source/os_interface/os_interface.h"
 #include "shared/source/os_interface/product_helper.h"
 #include "shared/source/os_interface/windows/hw_device_id.h"
@@ -91,6 +92,9 @@ void OsContextWin::getDeviceLuidArray(std::vector<uint8_t> &luidData, size_t arr
 
 uint32_t OsContextWin::getDeviceNodeMask() {
     auto *wddm = this->getWddm();
+    if (wddm->getRootDeviceEnvironment().getHardwareInfo()->capabilityTable.numPhysicalAdapters > 1u) {
+        return 1u << this->physicalAdapterIndex;
+    }
     auto *hwDeviceID = wddm->getHwDeviceId();
     return hwDeviceID->getAdapterNodeMask();
 }
