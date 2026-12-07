@@ -191,7 +191,7 @@ void GenericViewPoolAllocator<Traits>::processDeferredFrees() {
 template <PoolTraits Traits>
 void GenericViewPoolAllocator<Traits>::processDeferredFreesUnlocked() {
     std::erase_if(this->deferredChunks, [this](const DeferredChunk &chunk) {
-        if (isEngineCompletionSnapshotReady(chunk.snapshot)) {
+        if (isEngineCompletionSnapshotReadyOnAnyTag(chunk.snapshot)) {
             returnChunkToPool(chunk);
             delete chunk.view;
             return true;

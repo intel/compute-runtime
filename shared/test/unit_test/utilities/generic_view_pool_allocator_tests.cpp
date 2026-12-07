@@ -570,6 +570,27 @@ TEST_F(GenericViewPoolAllocatorDeferredFreeTest, givenDeferredChunkWhenProcessDe
     EXPECT_EQ(0u, allocator.deferredChunks.size());
 }
 
+TEST_F(GenericViewPoolAllocatorDeferredFreeTest, givenDeferredChunkWhenOnlyUncachedTagIsCompletedThenChunkReturnedToPool) {
+    MockGenericViewPoolAllocator<MockViewPoolTraits> allocator(pDevice);
+
+    auto allocation = allocator.allocate(MemoryConstants::pageSize);
+    ASSERT_NE(nullptr, allocation);
+
+    constexpr TaskCountType taskCount = 5u;
+    allocator.free(allocation, {{csr.get(), taskCount}});
+    ASSERT_EQ(1u, allocator.deferredChunks.size());
+
+    TagAddressType uncachedTag = taskCount - 1;
+    VariableBackup<volatile TagAddressType *> ucTagBackup(&csr->ucTagAddress, &uncachedTag);
+    *csr->tagAddress = taskCount - 1;
+    allocator.processDeferredFrees();
+    EXPECT_EQ(1u, allocator.deferredChunks.size());
+
+    uncachedTag = taskCount;
+    allocator.processDeferredFrees();
+    EXPECT_EQ(0u, allocator.deferredChunks.size());
+}
+
 TEST_F(GenericViewPoolAllocatorDeferredFreeTest, givenDeferredChunkWhenProcessDeferredFreesWithIncompleteTaskCountThenChunkRemains) {
     MockGenericViewPoolAllocator<MockViewPoolTraits> allocator(pDevice);
     constexpr size_t requestSize = MemoryConstants::pageSize;

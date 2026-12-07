@@ -5082,7 +5082,46 @@ TEST(MemoryManagerTest, givenSnapshotWhenCheckingCompletionThenActivePartitionCo
     EXPECT_TRUE(isEngineCompletionSnapshotReady(snapshot));
 }
 
-TEST(MemoryManagerTest, givenSnapshotWhenUncachedTagIsCompletedAndCachedTagIsNotThenSnapshotIsReady) {
+TEST(MemoryManagerTest, givenSnapshotWhenUncachedTagIsCompletedAndCachedTagIsNotThenSnapshotIsNotReady) {
+    MockExecutionEnvironment executionEnvironment;
+    executionEnvironment.memoryManager = std::make_unique<MockMemoryManager>(executionEnvironment);
+    MockCommandStreamReceiver csr(executionEnvironment, 0, 1);
+    constexpr TaskCountType taskCount = 7;
+    TagAddressType cachedTag = taskCount - 1;
+    TagAddressType uncachedTag = taskCount;
+    VariableBackup<volatile TagAddressType *> tagBackup(&csr.tagAddress, &cachedTag);
+    VariableBackup<volatile TagAddressType *> ucTagBackup(&csr.ucTagAddress, &uncachedTag);
+    const EngineCompletionSnapshot snapshot{{&csr, taskCount}};
+
+    EXPECT_FALSE(isEngineCompletionSnapshotReady(snapshot));
+    cachedTag = taskCount;
+    EXPECT_TRUE(isEngineCompletionSnapshotReady(snapshot));
+}
+
+TEST(MemoryManagerTest, givenSnapshotWhenCheckingCompletionOnAnyTagThenActivePartitionCountAndStrideAreUsedAndMissingTagsAreSkipped) {
+    MockExecutionEnvironment executionEnvironment;
+    executionEnvironment.memoryManager = std::make_unique<MockMemoryManager>(executionEnvironment);
+    MockCommandStreamReceiver csr(executionEnvironment, 0, 1);
+    constexpr TaskCountType taskCount = 7;
+    TagAddressType tags[] = {taskCount, 0, taskCount - 1};
+    VariableBackup<volatile TagAddressType *> tagBackup(&csr.tagAddress, tags);
+
+    csr.immWritePostSyncWriteOffset = 2 * sizeof(TagAddressType);
+    EngineCompletionSnapshot snapshot;
+    EXPECT_TRUE(isEngineCompletionSnapshotReadyOnAnyTag(snapshot));
+    snapshot.push_back({&csr, taskCount});
+
+    csr.setActivePartitions(1);
+    EXPECT_TRUE(isEngineCompletionSnapshotReadyOnAnyTag(snapshot));
+    csr.setActivePartitions(2);
+    EXPECT_FALSE(isEngineCompletionSnapshotReadyOnAnyTag(snapshot));
+    tags[2] = taskCount;
+    EXPECT_TRUE(isEngineCompletionSnapshotReadyOnAnyTag(snapshot));
+    csr.tagAddress = nullptr;
+    EXPECT_TRUE(isEngineCompletionSnapshotReadyOnAnyTag(snapshot));
+}
+
+TEST(MemoryManagerTest, givenSnapshotWhenUncachedTagIsCompletedAndCachedTagIsNotThenSnapshotIsReadyOnAnyTag) {
     MockExecutionEnvironment executionEnvironment;
     executionEnvironment.memoryManager = std::make_unique<MockMemoryManager>(executionEnvironment);
     MockCommandStreamReceiver csr(executionEnvironment, 0, 1);
@@ -5095,14 +5134,14 @@ TEST(MemoryManagerTest, givenSnapshotWhenUncachedTagIsCompletedAndCachedTagIsNot
     const EngineCompletionSnapshot snapshot{{&csr, taskCount}};
 
     csr.setActivePartitions(1);
-    EXPECT_TRUE(isEngineCompletionSnapshotReady(snapshot));
+    EXPECT_TRUE(isEngineCompletionSnapshotReadyOnAnyTag(snapshot));
     csr.setActivePartitions(2);
-    EXPECT_FALSE(isEngineCompletionSnapshotReady(snapshot));
+    EXPECT_FALSE(isEngineCompletionSnapshotReadyOnAnyTag(snapshot));
     uncachedTags[1] = taskCount;
-    EXPECT_TRUE(isEngineCompletionSnapshotReady(snapshot));
+    EXPECT_TRUE(isEngineCompletionSnapshotReadyOnAnyTag(snapshot));
 }
 
-TEST(MemoryManagerTest, givenSnapshotWhenUncachedTagIsNotCompletedAndCachedTagIsThenSnapshotIsReady) {
+TEST(MemoryManagerTest, givenSnapshotWhenUncachedTagIsNotCompletedAndCachedTagIsThenSnapshotIsReadyOnAnyTag) {
     MockExecutionEnvironment executionEnvironment;
     executionEnvironment.memoryManager = std::make_unique<MockMemoryManager>(executionEnvironment);
     MockCommandStreamReceiver csr(executionEnvironment, 0, 1);
@@ -5113,9 +5152,9 @@ TEST(MemoryManagerTest, givenSnapshotWhenUncachedTagIsNotCompletedAndCachedTagIs
     VariableBackup<volatile TagAddressType *> ucTagBackup(&csr.ucTagAddress, &uncachedTag);
     const EngineCompletionSnapshot snapshot{{&csr, taskCount}};
 
-    EXPECT_TRUE(isEngineCompletionSnapshotReady(snapshot));
+    EXPECT_TRUE(isEngineCompletionSnapshotReadyOnAnyTag(snapshot));
     cachedTag = taskCount - 1;
-    EXPECT_FALSE(isEngineCompletionSnapshotReady(snapshot));
+    EXPECT_FALSE(isEngineCompletionSnapshotReadyOnAnyTag(snapshot));
 }
 
 TEST(MemoryManagerTest, givenGpuHangWhenAllocInUseCalledThenReturnFalse) {

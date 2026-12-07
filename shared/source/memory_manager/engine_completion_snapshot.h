@@ -25,6 +25,9 @@ using EngineCompletionSnapshot = StackVec<std::pair<CommandStreamReceiver *, Tas
 // free path. A tag that reads low only delays the answer to the next call.
 bool isEngineCompletionSnapshotReady(const EngineCompletionSnapshot &snapshot);
 
+// The uncached tag is updated without a DC flush, so accept it only for uncached resources (e.g. command buffers).
+bool isEngineCompletionSnapshotReadyOnAnyTag(const EngineCompletionSnapshot &snapshot);
+
 bool isCommandBufferReady(const GraphicsAllocation &allocation, CommandStreamReceiver *csr, MemoryManager &memoryManager);
 
 } // namespace NEO

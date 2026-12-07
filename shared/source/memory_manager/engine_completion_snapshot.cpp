@@ -32,6 +32,29 @@ bool checkCommandBufferTagsReady(const GraphicsAllocation &allocation, CommandSt
     return isTaskCountReadyOnAnyTag(csr, taskCount, csr.getOsContext().getDeviceBitfield().count());
 }
 
+template <bool checkUcTag>
+bool isSnapshotReady(const EngineCompletionSnapshot &snapshot) {
+    for (const auto &[commandStreamReceiver, taskCount] : snapshot) {
+        volatile TagAddressType *pollAddress = commandStreamReceiver->getTagAddress();
+        if (nullptr == pollAddress) {
+            // nothing to poll, so nothing to wait for - same as MemoryManager::allocInUse
+            // and MemoryManager::waitForEnginesCompletion
+            continue;
+        }
+        const auto partitionCount = commandStreamReceiver->getActivePartitions();
+        if constexpr (checkUcTag) {
+            if (!isTaskCountReadyOnAnyTag(*commandStreamReceiver, taskCount, partitionCount)) {
+                return false;
+            }
+        } else {
+            if (!TaskCountHelper::isReady(pollAddress, taskCount, partitionCount, commandStreamReceiver->getImmWritePostSyncWriteOffset())) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 bool isCommandBufferReady(const GraphicsAllocation &allocation, CommandStreamReceiver *csr, MemoryManager &memoryManager) {
@@ -58,18 +81,11 @@ bool isCommandBufferReady(const GraphicsAllocation &allocation, CommandStreamRec
 }
 
 bool isEngineCompletionSnapshotReady(const EngineCompletionSnapshot &snapshot) {
-    for (const auto &[commandStreamReceiver, taskCount] : snapshot) {
-        volatile TagAddressType *pollAddress = commandStreamReceiver->getTagAddress();
-        if (nullptr == pollAddress) {
-            // nothing to poll, so nothing to wait for - same as MemoryManager::allocInUse
-            // and MemoryManager::waitForEnginesCompletion
-            continue;
-        }
-        if (!isTaskCountReadyOnAnyTag(*commandStreamReceiver, taskCount, commandStreamReceiver->getActivePartitions())) {
-            return false;
-        }
-    }
-    return true;
+    return isSnapshotReady<false>(snapshot);
+}
+
+bool isEngineCompletionSnapshotReadyOnAnyTag(const EngineCompletionSnapshot &snapshot) {
+    return isSnapshotReady<true>(snapshot);
 }
 
 } // namespace NEO
