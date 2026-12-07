@@ -7,6 +7,9 @@
 
 #include "shared/source/helpers/image_plane.h"
 #include "shared/source/helpers/surface_format_info.h"
+#include "shared/test/common/helpers/debug_manager_state_restore.h"
+#include "shared/test/common/helpers/variable_backup.h"
+#include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
 #include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/api/opencl/source/cl_device/leo_cl_device.h"
@@ -15,6 +18,7 @@
 #include "level_zero/api/opencl/source/mem_obj/leo_image.h"
 #include "level_zero/api/opencl/source/platform/leo_platform.h"
 #include "level_zero/api/opencl/source/sharings/va/leo_cl_va_api.h"
+#include "level_zero/api/opencl/source/sharings/va/leo_va_surface.h"
 #include "level_zero/api/opencl/test/common/fixtures/capturing_context.h"
 #include "level_zero/api/opencl/test/common/fixtures/ocl_fixture.h"
 #include "level_zero/core/source/image/image_imp.h"
@@ -23,6 +27,8 @@
 
 #include <limits>
 #include <utility>
+#include <va/va_drmcommon.h>
+#include <vector>
 
 namespace NEO {
 namespace LEO {
@@ -147,6 +153,137 @@ TEST_F(VaImagePlaneTest, givenPlanarImageWhenQueryingVaPlaneThenZeroBasedPlaneIn
 
         delete image;
     }
+}
+
+struct MockVaSharingFunctions : public VASharingFunctions {
+    MockVaSharingFunctions() : VASharingFunctions(nullptr) {}
+
+    VAStatus exportSurfaceHandle(VASurfaceID vaSurface, uint32_t memType, uint32_t flags, void *descriptor) override {
+        if (!this->exportSupported) {
+            return VA_STATUS_ERROR_UNIMPLEMENTED;
+        }
+        auto primeDescriptor = static_cast<VADRMPRIMESurfaceDescriptor *>(descriptor);
+        primeDescriptor->fourcc = this->fourcc;
+        primeDescriptor->width = 64;
+        primeDescriptor->height = 64;
+        primeDescriptor->num_objects = 1;
+        primeDescriptor->objects[0].fd = this->exportedFd;
+        return VA_STATUS_SUCCESS;
+    }
+
+    VAStatus deriveImage(VASurfaceID vaSurface, VAImage *vaImage) override {
+        if (this->deriveImageStatus != VA_STATUS_SUCCESS) {
+            return this->deriveImageStatus;
+        }
+        vaImage->image_id = this->derivedImageId;
+        vaImage->format.fourcc = this->fourcc;
+        vaImage->width = 64;
+        vaImage->height = 64;
+        return VA_STATUS_SUCCESS;
+    }
+
+    VAStatus destroyImage(VAImageID vaImageId) override {
+        this->destroyedImageIds.push_back(vaImageId);
+        return VA_STATUS_SUCCESS;
+    }
+
+    VAStatus extGetSurfaceHandle(VASurfaceID *vaSurface, unsigned int *handleId) override {
+        this->extGetSurfaceHandleCalled++;
+        *handleId = 5;
+        return this->extGetSurfaceHandleStatus;
+    }
+
+    bool exportSupported = true;
+    uint32_t fourcc = VA_FOURCC_NV12;
+    int exportedFd = 77;
+    VAStatus deriveImageStatus = VA_STATUS_SUCCESS;
+    VAImageID derivedImageId = 3;
+    std::vector<VAImageID> destroyedImageIds;
+    uint32_t extGetSurfaceHandleCalled = 0;
+    VAStatus extGetSurfaceHandleStatus = VA_STATUS_SUCCESS;
+};
+
+struct VaSurfaceErrorPathTest : public VaContextFixture {
+    void SetUp() override {
+        debugManager.flags.EnableVaLibCalls.set(0);
+        VaContextFixture::SetUp();
+        sharingFunctions = std::make_unique<MockVaSharingFunctions>();
+        SysCalls::closeFuncCalled = 0u;
+    }
+
+    Image *createSurface(cl_uint plane) {
+        return VASurface::createSharedVaSurface(leoContext.get(), sharingFunctions.get(), CL_MEM_READ_WRITE, &surfaceId, plane, &retVal);
+    }
+
+    DebugManagerStateRestore restorer;
+    VariableBackup<uint32_t> closeFuncCalledBackup{&SysCalls::closeFuncCalled, 0u};
+    VariableBackup<int> closeFuncArgPassedBackup{&SysCalls::closeFuncArgPassed, 0};
+    std::unique_ptr<MockVaSharingFunctions> sharingFunctions;
+    VASurfaceID surfaceId = 1;
+    cl_int retVal = CL_SUCCESS;
+};
+
+TEST_F(VaSurfaceErrorPathTest, givenDerivedImageWithPackedFormatWhenCreatingSurfaceForPlaneOneThenDerivedImageIsDestroyedAndErrorIsReturned) {
+    sharingFunctions->exportSupported = false;
+    sharingFunctions->fourcc = VA_FOURCC_YUY2;
+
+    EXPECT_EQ(nullptr, createSurface(1));
+
+    EXPECT_EQ(static_cast<cl_int>(VA_STATUS_ERROR_INVALID_PARAMETER), retVal);
+    EXPECT_EQ(std::vector<VAImageID>{sharingFunctions->derivedImageId}, sharingFunctions->destroyedImageIds);
+    EXPECT_EQ(0u, sharingFunctions->extGetSurfaceHandleCalled);
+}
+
+TEST_F(VaSurfaceErrorPathTest, givenDerivedImageWhenGettingSurfaceHandleFailsThenDerivedImageIsDestroyedAndErrorIsReturned) {
+    sharingFunctions->exportSupported = false;
+    sharingFunctions->extGetSurfaceHandleStatus = VA_STATUS_ERROR_INVALID_SURFACE;
+
+    EXPECT_EQ(nullptr, createSurface(0));
+
+    EXPECT_EQ(static_cast<cl_int>(VA_STATUS_ERROR_INVALID_SURFACE), retVal);
+    EXPECT_EQ(std::vector<VAImageID>{sharingFunctions->derivedImageId}, sharingFunctions->destroyedImageIds);
+}
+
+TEST_F(VaSurfaceErrorPathTest, givenDerivedImageWithUnsupportedFormatWhenCreatingSurfaceThenSurfaceHandleIsNotRequestedAndDerivedImageIsDestroyed) {
+    sharingFunctions->exportSupported = false;
+    sharingFunctions->fourcc = VA_FOURCC_RGBA;
+
+    EXPECT_EQ(nullptr, createSurface(0));
+
+    EXPECT_EQ(static_cast<cl_int>(VA_STATUS_ERROR_INVALID_PARAMETER), retVal);
+    EXPECT_EQ(0u, sharingFunctions->extGetSurfaceHandleCalled);
+    EXPECT_EQ(std::vector<VAImageID>{sharingFunctions->derivedImageId}, sharingFunctions->destroyedImageIds);
+}
+
+TEST_F(VaSurfaceErrorPathTest, givenDeriveImageFailureWhenCreatingSurfaceThenNoImageIsDestroyed) {
+    sharingFunctions->exportSupported = false;
+    sharingFunctions->deriveImageStatus = VA_STATUS_ERROR_INVALID_SURFACE;
+
+    EXPECT_EQ(nullptr, createSurface(0));
+
+    EXPECT_EQ(static_cast<cl_int>(VA_STATUS_ERROR_INVALID_SURFACE), retVal);
+    EXPECT_TRUE(sharingFunctions->destroyedImageIds.empty());
+}
+
+TEST_F(VaSurfaceErrorPathTest, givenExportedSurfaceWithPackedFormatWhenCreatingSurfaceForPlaneOneThenExportedFdIsClosedAndErrorIsReturned) {
+    sharingFunctions->fourcc = VA_FOURCC_YUY2;
+
+    EXPECT_EQ(nullptr, createSurface(1));
+
+    EXPECT_EQ(static_cast<cl_int>(VA_STATUS_ERROR_INVALID_PARAMETER), retVal);
+    EXPECT_EQ(1u, SysCalls::closeFuncCalled);
+    EXPECT_EQ(sharingFunctions->exportedFd, SysCalls::closeFuncArgPassed);
+    EXPECT_TRUE(sharingFunctions->destroyedImageIds.empty());
+}
+
+TEST_F(VaSurfaceErrorPathTest, givenExportedSurfaceWithUnsupportedFormatWhenCreatingSurfaceThenExportedFdIsClosedAndErrorIsReturned) {
+    sharingFunctions->fourcc = VA_FOURCC_RGBA;
+
+    EXPECT_EQ(nullptr, createSurface(0));
+
+    EXPECT_EQ(static_cast<cl_int>(VA_STATUS_ERROR_INVALID_PARAMETER), retVal);
+    EXPECT_EQ(1u, SysCalls::closeFuncCalled);
+    EXPECT_EQ(sharingFunctions->exportedFd, SysCalls::closeFuncArgPassed);
 }
 
 } // namespace ult

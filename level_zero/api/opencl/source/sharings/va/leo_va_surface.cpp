@@ -10,6 +10,7 @@
 #include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/helpers/debug_helpers.h"
 #include "shared/source/helpers/get_info.h"
+#include "shared/source/os_interface/linux/sys_calls.h"
 
 #include "level_zero/api/opencl/extensions/public/cl_ext_private.h"
 #include "level_zero/api/opencl/source/cl_device/leo_cl_device.h"
@@ -30,7 +31,7 @@ struct SharedSurfaceInfo {
     uint32_t imageFourcc = 0;
     uint32_t imageWidth = 0;
     uint32_t imageHeight = 0;
-    VAImageID imageId = 0;
+    VAImageID imageId = VA_INVALID_ID;
     unsigned int sharedHandle = 0;
     cl_channel_order channelOrder = CL_RG;
     cl_channel_type channelType = CL_UNORM_INT8;
@@ -48,6 +49,13 @@ bool isSupportedPlanarFormat(uint32_t imageFourcc) {
     }
 }
 
+bool isSupportedSurface(uint32_t imageFourcc, cl_uint plane) {
+    if (isSupportedPlanarFormat(imageFourcc)) {
+        return true;
+    }
+    return plane == 0 && VASurface::isSupportedPackedFormat(imageFourcc);
+}
+
 VAStatus getSurfaceDescription(SharedSurfaceInfo &surfaceInfo, VASharingFunctions *sharingFunctions, VASurfaceID *surface, cl_uint plane) {
     VADRMPRIMESurfaceDescriptor vaDrmPrimeSurfaceDesc = {};
     auto vaStatus = sharingFunctions->exportSurfaceHandle(*surface,
@@ -55,13 +63,13 @@ VAStatus getSurfaceDescription(SharedSurfaceInfo &surfaceInfo, VASharingFunction
                                                           VA_EXPORT_SURFACE_READ_WRITE | VA_EXPORT_SURFACE_SEPARATE_LAYERS,
                                                           &vaDrmPrimeSurfaceDesc);
     if (VA_STATUS_SUCCESS == vaStatus) {
-        surfaceInfo.imageId = VA_INVALID_ID;
         surfaceInfo.imageWidth = vaDrmPrimeSurfaceDesc.width;
         surfaceInfo.imageHeight = vaDrmPrimeSurfaceDesc.height;
         surfaceInfo.imageFourcc = vaDrmPrimeSurfaceDesc.fourcc;
         surfaceInfo.sharedHandle = vaDrmPrimeSurfaceDesc.objects[0].fd;
 
-        if (plane != 0 && !isSupportedPlanarFormat(surfaceInfo.imageFourcc)) {
+        if (!isSupportedSurface(surfaceInfo.imageFourcc, plane)) {
+            SysCalls::close(vaDrmPrimeSurfaceDesc.objects[0].fd);
             return VA_STATUS_ERROR_INVALID_PARAMETER;
         }
         return vaStatus;
@@ -78,7 +86,7 @@ VAStatus getSurfaceDescription(SharedSurfaceInfo &surfaceInfo, VASharingFunction
     surfaceInfo.imageHeight = vaImage.height;
     surfaceInfo.imageFourcc = vaImage.format.fourcc;
 
-    if (plane != 0 && !isSupportedPlanarFormat(surfaceInfo.imageFourcc)) {
+    if (!isSupportedSurface(surfaceInfo.imageFourcc, plane)) {
         return VA_STATUS_ERROR_INVALID_PARAMETER;
     }
 
@@ -176,13 +184,12 @@ Image *VASurface::createSharedVaSurface(Context *context, VASharingFunctions *sh
         std::lock_guard<std::mutex> lock(sharingFunctions->mutex);
 
         const auto result = getSurfaceDescription(sharedSurfaceInfo, sharingFunctions, surface, plane);
+        if (VA_INVALID_ID != sharedSurfaceInfo.imageId) {
+            sharingFunctions->destroyImage(sharedSurfaceInfo.imageId);
+        }
         if (result != VA_STATUS_SUCCESS) {
             errorCode.set(static_cast<cl_int>(result));
             return nullptr;
-        }
-
-        if (VA_INVALID_ID != sharedSurfaceInfo.imageId) {
-            sharingFunctions->destroyImage(sharedSurfaceInfo.imageId);
         }
     }
 
@@ -218,11 +225,8 @@ Image *VASurface::createSharedVaSurface(Context *context, VASharingFunctions *sh
 
     if (isSupportedPlanarFormat(sharedSurfaceInfo.imageFourcc)) {
         applyPlanarOptions(sharedSurfaceInfo, plane);
-    } else if (VASurface::isSupportedPackedFormat(sharedSurfaceInfo.imageFourcc)) {
-        applyPackedOptions(sharedSurfaceInfo);
     } else {
-        errorCode.set(VA_STATUS_ERROR_INVALID_PARAMETER);
-        return nullptr;
+        applyPackedOptions(sharedSurfaceInfo);
     }
 
     const cl_image_format imgFormat = {sharedSurfaceInfo.channelOrder, sharedSurfaceInfo.channelType};
