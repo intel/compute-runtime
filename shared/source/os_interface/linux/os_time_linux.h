@@ -18,7 +18,6 @@ class OSTimeLinux : public OSTime {
     OSTimeLinux(OSInterface &osInterface, std::unique_ptr<DeviceTime> deviceTime);
     bool getCpuTime(uint64_t *timeStamp) override;
     double getHostTimerResolution() const override;
-    uint64_t getCpuRawTimestamp() override;
 
     static std::unique_ptr<OSTime> create(OSInterface &osInterface, std::unique_ptr<DeviceTime> deviceTime);
 

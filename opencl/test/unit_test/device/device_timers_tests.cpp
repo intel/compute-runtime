@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2018-2025 Intel Corporation
+ * Copyright (C) 2018-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -150,10 +150,6 @@ class FailingMockOSTime : public OSTime {
     double getHostTimerResolution() const override {
         return 0;
     }
-
-    uint64_t getCpuRawTimestamp() override {
-        return 0;
-    }
 };
 
 class FailingMockDeviceTime : public DeviceTime {
@@ -182,10 +178,6 @@ class MockOSTimeWithFailingDeviceTime : public OSTime {
     }
 
     double getHostTimerResolution() const override {
-        return 0;
-    }
-
-    uint64_t getCpuRawTimestamp() override {
         return 0;
     }
 };

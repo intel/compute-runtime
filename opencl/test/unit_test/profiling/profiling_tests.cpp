@@ -110,10 +110,6 @@ class MockOsTime2 : public OSTime {
         EXPECT_FALSE(true);
         return 0;
     }
-    uint64_t getCpuRawTimestamp() override {
-        EXPECT_FALSE(true);
-        return 0;
-    }
 };
 
 int MockOsTime2::instanceNum = 0;

@@ -181,7 +181,6 @@ TEST(RootDeviceEnvironment, whenCreatingRootDeviceEnvironmentThenCreateOsAgnosti
     EXPECT_EQ(0u, ts);
 
     EXPECT_EQ(0u, rootDeviceEnvironment->osTime->getHostTimerResolution());
-    EXPECT_EQ(0u, rootDeviceEnvironment->osTime->getCpuRawTimestamp());
 
     TimeStampData tsData{1, 2};
     TimeQueryStatus error = rootDeviceEnvironment->osTime->getGpuCpuTime(&tsData);

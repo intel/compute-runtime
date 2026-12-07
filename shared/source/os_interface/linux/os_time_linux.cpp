@@ -57,19 +57,6 @@ double OSTimeLinux::getHostTimerResolution() const {
     return getCpuTimeHostResolution();
 }
 
-uint64_t OSTimeLinux::getCpuRawTimestamp() {
-    uint64_t timesInNsec = 0;
-    uint64_t ticksInNsec = 0;
-    if (!getCpuTime(&timesInNsec)) {
-        return 0;
-    }
-    ticksInNsec = static_cast<uint64_t>(getHostTimerResolution());
-    if (ticksInNsec == 0) {
-        return 0;
-    }
-    return timesInNsec / ticksInNsec;
-}
-
 std::unique_ptr<OSTime> OSTimeLinux::create(OSInterface &osInterface, std::unique_ptr<DeviceTime> deviceTime) {
     return std::make_unique<OSTimeLinux>(osInterface, std::move(deviceTime));
 }

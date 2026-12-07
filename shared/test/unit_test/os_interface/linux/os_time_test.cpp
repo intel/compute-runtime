@@ -287,27 +287,6 @@ TEST_F(DrmTimeTest, whenGetHostTimerResolutionIsCalledThenMonotonicRawClockResol
     EXPECT_EQ(static_cast<double>(ts.tv_nsec + ts.tv_sec * NSEC_PER_SEC), retVal);
 }
 
-TEST_F(DrmTimeTest, givenZeroHostTimerResolutionWhenGetCpuRawTimestampIsCalledThenReturnsZero) {
-    osTime->callBaseGetHostTimerResolution = false;
-    osTime->hostTimerResolutionValue = 0.0;
-    auto retVal = osTime->getCpuRawTimestamp();
-    EXPECT_EQ(0ull, retVal);
-}
-
-TEST_F(DrmTimeTest, givenAlwaysFailingGetTimeFuncWhenGetCpuRawTimestampIsCalledThenReturnsZero) {
-    osTime->setGetTimeFunc(getTimeFuncFalse);
-    auto retVal = osTime->getCpuRawTimestamp();
-    EXPECT_EQ(0ull, retVal);
-}
-
-TEST_F(DrmTimeTest, givenNonZeroHostTimerResolutionWhenGetCpuRawTimestampIsCalledThenReturnsNonzero) {
-    osTime->callBaseGetHostTimerResolution = false;
-    osTime->hostTimerResolutionValue = 5.0;
-    actualTime = 4;
-    auto retVal = osTime->getCpuRawTimestamp();
-    EXPECT_EQ(1ull, retVal);
-}
-
 TEST_F(DrmTimeTest, whenGettingMaxGpuTimeStampValueThenHwInfoBasedValueIsReturned) {
     if (defaultHwInfo->capabilityTable.timestampValidBits < 64) {
         auto expectedMaxGpuTimeStampValue = 1ull << defaultHwInfo->capabilityTable.timestampValidBits;

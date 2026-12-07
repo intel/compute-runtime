@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2018-2024 Intel Corporation
+ * Copyright (C) 2018-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -60,10 +60,6 @@ class MockOSTime : public OSTime {
     double getHostTimerResolution() const override {
         return 0;
     }
-
-    uint64_t getCpuRawTimestamp() override {
-        return 0;
-    }
     static std::unique_ptr<OSTime> create() {
         return std::unique_ptr<OSTime>(new MockOSTime());
     }
@@ -102,10 +98,6 @@ class MockOSTimeWithConstTimestamp : public OSTime {
     }
 
     double getHostTimerResolution() const override {
-        return 0;
-    }
-
-    uint64_t getCpuRawTimestamp() override {
         return 0;
     }
 };

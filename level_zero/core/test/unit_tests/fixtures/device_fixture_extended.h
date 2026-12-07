@@ -252,9 +252,6 @@ class FalseGpuCpuTime : public NEO::OSTime {
     double getHostTimerResolution() const override {
         return 0;
     }
-    uint64_t getCpuRawTimestamp() override {
-        return 0;
-    }
     static std::unique_ptr<OSTime> create() {
         return std::unique_ptr<OSTime>(new FalseGpuCpuTime());
     }
@@ -283,9 +280,6 @@ class FalseUnSupportedFeatureGpuCpuTime : public NEO::OSTime {
         return true;
     };
     double getHostTimerResolution() const override {
-        return 0;
-    }
-    uint64_t getCpuRawTimestamp() override {
         return 0;
     }
     static std::unique_ptr<OSTime> create() {

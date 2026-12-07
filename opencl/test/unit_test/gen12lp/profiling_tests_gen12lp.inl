@@ -115,10 +115,6 @@ class MyOSTime : public OSTime {
         EXPECT_FALSE(true);
         return 0;
     }
-    uint64_t getCpuRawTimestamp() override {
-        EXPECT_FALSE(true);
-        return 0;
-    }
 };
 
 int MyOSTime::instanceNum = 0;

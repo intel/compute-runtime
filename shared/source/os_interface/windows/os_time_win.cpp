@@ -59,10 +59,4 @@ OSTimeWin::OSTimeWin(OSInterface &osInterface) {
 double OSTimeWin::getHostTimerResolution() const {
     return getCpuTimeHostResolution();
 }
-
-uint64_t OSTimeWin::getCpuRawTimestamp() {
-    LARGE_INTEGER cpuRawTimestamp = {};
-    this->QueryPerfomanceCounterFnc(&cpuRawTimestamp);
-    return cpuRawTimestamp.QuadPart;
-}
 } // namespace NEO

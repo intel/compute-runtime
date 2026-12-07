@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2018-2023 Intel Corporation
+ * Copyright (C) 2018-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -19,7 +19,6 @@ class OSTimeWin : public OSTime {
     OSTimeWin(OSInterface &osInterface);
     bool getCpuTime(uint64_t *timeStamp) override;
     double getHostTimerResolution() const override;
-    uint64_t getCpuRawTimestamp() override;
 
     static std::unique_ptr<OSTime> create(OSInterface &osInterface);
 

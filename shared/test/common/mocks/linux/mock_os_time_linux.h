@@ -48,12 +48,6 @@ class MockOSTimeLinux : public OSTimeLinux {
     MockOSTimeLinux(OSInterface &osInterface)
         : OSTimeLinux(osInterface, std::make_unique<MockDeviceTimeDrm>(osInterface)) {
     }
-    double getHostTimerResolution() const override {
-        if (callBaseGetHostTimerResolution) {
-            return OSTimeLinux::getHostTimerResolution();
-        }
-        return hostTimerResolutionValue;
-    }
     void setGetTimeFunc(getTimeFunc_t func) {
         this->getTimeFunc = func;
     }
@@ -68,8 +62,5 @@ class MockOSTimeLinux : public OSTimeLinux {
     MockDeviceTimeDrm *getDeviceTime() {
         return static_cast<MockDeviceTimeDrm *>(this->deviceTime.get());
     }
-
-    bool callBaseGetHostTimerResolution = true;
-    double hostTimerResolutionValue = 0.0;
 };
 } // namespace NEO

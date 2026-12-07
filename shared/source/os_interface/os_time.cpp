@@ -156,10 +156,6 @@ double OSTime::getHostTimerResolution() const {
     return 0;
 }
 
-uint64_t OSTime::getCpuRawTimestamp() {
-    return 0;
-}
-
 OSTime::OSTime(std::unique_ptr<DeviceTime> deviceTime) {
     this->deviceTime = std::move(deviceTime);
 }

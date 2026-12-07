@@ -154,11 +154,6 @@ TEST_F(OSTimeWinTest, whenGetHostTimerFuncIsCalledThenPerformanceCounterResoluti
     EXPECT_EQ(static_cast<double>(NSEC_PER_SEC) / frequency.QuadPart, retVal);
 }
 
-TEST_F(OSTimeWinTest, givenOsTimeWinWhenGetCpuRawTimestampIsCalledThenReturnsNonZero) {
-    auto retVal = osTime->getCpuRawTimestamp();
-    EXPECT_NE(0ull, retVal);
-}
-
 TEST_F(OSTimeWinTest, givenHighValueOfCpuTimestampWhenItIsObtainedThenItHasProperValue) {
     osTime->overrideQueryPerformanceCounterFunction(queryPerformanceCounterMock);
     LARGE_INTEGER frequency = {};

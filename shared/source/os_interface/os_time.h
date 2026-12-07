@@ -107,7 +107,6 @@ class OSTime {
     virtual bool getCpuTime(uint64_t *timeStamp);
     virtual bool getCpuTimeHost(uint64_t *timeStamp);
     virtual double getHostTimerResolution() const;
-    virtual uint64_t getCpuRawTimestamp();
 
     static double getDeviceTimerResolution();
     static double getCpuTimeHostResolution();
