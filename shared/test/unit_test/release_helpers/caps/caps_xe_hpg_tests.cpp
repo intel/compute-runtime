@@ -106,7 +106,7 @@ TEST(CapsXeHpgTest, givenDg2G10ReleaseWhenMaterializingCapsThenCapabilitiesAreCo
     EXPECT_FALSE(capsDg2G10.pipeControlPriorToPipelineSelectWaRequired);
     EXPECT_TRUE(capsDg2G10.postImageWriteFlushRequired);
     EXPECT_TRUE(capsDg2G10.preferredSlmForFullDssOccupancy);
-    EXPECT_FALSE(capsDg2G10.preImageReadFlushRequired);
+    EXPECT_TRUE(capsDg2G10.preImageReadFlushRequired);
     EXPECT_FALSE(capsDg2G10.programAdditionalStallPriorToBarrierWithTimestamp);
     EXPECT_TRUE(capsDg2G10.programAllStateComputeCommandFieldsWARequired);
     EXPECT_FALSE(capsDg2G10.queryPeerAccess);
@@ -187,7 +187,7 @@ TEST(CapsXeHpgTest, givenDg2G11ReleaseWhenMaterializingCapsThenCapabilitiesAreCo
     EXPECT_FALSE(capsDg2G11.pipeControlPriorToPipelineSelectWaRequired);
     EXPECT_TRUE(capsDg2G11.postImageWriteFlushRequired);
     EXPECT_TRUE(capsDg2G11.preferredSlmForFullDssOccupancy);
-    EXPECT_FALSE(capsDg2G11.preImageReadFlushRequired);
+    EXPECT_TRUE(capsDg2G11.preImageReadFlushRequired);
     EXPECT_FALSE(capsDg2G11.programAdditionalStallPriorToBarrierWithTimestamp);
     EXPECT_TRUE(capsDg2G11.programAllStateComputeCommandFieldsWARequired);
     EXPECT_FALSE(capsDg2G11.queryPeerAccess);
@@ -268,7 +268,7 @@ TEST(CapsXeHpgTest, givenDg2G12ReleaseWhenMaterializingCapsThenCapabilitiesAreCo
     EXPECT_FALSE(capsDg2G12.pipeControlPriorToPipelineSelectWaRequired);
     EXPECT_TRUE(capsDg2G12.postImageWriteFlushRequired);
     EXPECT_TRUE(capsDg2G12.preferredSlmForFullDssOccupancy);
-    EXPECT_FALSE(capsDg2G12.preImageReadFlushRequired);
+    EXPECT_TRUE(capsDg2G12.preImageReadFlushRequired);
     EXPECT_FALSE(capsDg2G12.programAdditionalStallPriorToBarrierWithTimestamp);
     EXPECT_TRUE(capsDg2G12.programAllStateComputeCommandFieldsWARequired);
     EXPECT_FALSE(capsDg2G12.queryPeerAccess);
