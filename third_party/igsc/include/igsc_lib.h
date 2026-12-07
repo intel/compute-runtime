@@ -1,6 +1,6 @@
 /*
  * SPDX-License-Identifier: Apache-2.0
- * Copyright (C) 2019-2024 Intel Corporation
+ * Copyright (C) 2019-2026 Intel Corporation
  */
 
 /**
@@ -51,8 +51,8 @@ extern "C" {
 #include <stddef.h>
 
 #define IGSC_LIBRARY_VERSION_MAJOR (1)
-#define IGSC_LIBRARY_VERSION_MINOR (3)
-#define IGSC_LIBRARY_VERSION_PATCH (0)
+#define IGSC_LIBRARY_VERSION_MINOR (4)
+#define IGSC_LIBRARY_VERSION_PATCH (2)
 #define IGSC_LIBRARY_VERSION_BUILD (0)
 
 #ifndef BIT
@@ -548,6 +548,24 @@ IGSC_EXPORT
 int igsc_image_fw_version(IN  const uint8_t *buffer,
                           IN  uint32_t buffer_len,
                           OUT struct igsc_fw_version *version);
+
+#define IGSC_FW_UPDATE_FLAG_IN_PROGRESS BIT(0) /**< FW update is in progress */
+#define IGSC_FW_UPDATE_FLAG_BLOCKED BIT(1) /**< FW update is blocked */
+
+/**
+ *  @brief Retrieves the status of the most recent FW code update
+ *         from the device.
+ *
+ *  @param handle A handle to the device.
+ *  @param fw_status The memory to store obtained update status.
+ *  @param fw_flags The memory to store obtained update flags.
+ *
+ *  @return IGSC_SUCCESS if successful, otherwise error code.
+ */
+IGSC_EXPORT
+int igsc_device_fw_update_status(IN  struct igsc_device_handle *handle,
+                                 OUT uint32_t *fw_status,
+                                 OUT uint32_t *fw_flags);
 
 /**
  *  @brief Retrieves the hw configuration from the device
@@ -1687,6 +1705,7 @@ enum csc_late_binding_type {
     CSC_LATE_BINDING_TYPE_VR_CONFIG = 2,
     CSC_LATE_BINDING_TYPE_OCODE = 3,
     CSC_LATE_BINDING_TYPE_DGDIAG = 4,
+    CSC_LATE_BINDING_TYPE_RAS = 5,
 };
 
 /**
