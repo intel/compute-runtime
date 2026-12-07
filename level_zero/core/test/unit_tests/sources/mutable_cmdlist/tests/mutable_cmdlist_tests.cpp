@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/source/command_container/command_encoder.h"
 #include "shared/source/helpers/blit_helper.h"
 #include "shared/source/helpers/in_order_cmd_helpers.h"
 #include "shared/source/helpers/ptr_math.h"
@@ -34,6 +35,7 @@
 #include "level_zero/core/test/unit_tests/sources/mutable_cmdlist/mocks/mock_mutable_store_data_imm_hw.h"
 #include "level_zero/core/test/unit_tests/sources/mutable_cmdlist/mocks/mock_mutable_store_register_mem_hw.h"
 #include "level_zero/core/test/unit_tests/sources/mutable_cmdlist/mocks/mock_variable.h"
+#include "level_zero/core/test/unit_tests/sources/mutable_cmdlist/mocks/mock_variable_dispatch.h"
 
 #include "copy_offload_mode.h"
 
@@ -2913,6 +2915,126 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
         EXPECT_EQ(completionGpuVa, sdiCmd->getAddress());
         EXPECT_EQ(completionGpuVa, NEO::UnitTestHelper<FamilyType>::getSemaphoreWaitAddress(semCmd));
     }
+}
+
+namespace {
+template <typename FamilyType>
+uint32_t getWalkerPreferredSlmAllocationSize(VariableDispatch *varDispatch) {
+    using WalkerType = typename FamilyType::PorWalkerType;
+    auto walker = reinterpret_cast<WalkerType *>(varDispatch->mutableCommandWalker->getWalkerCmdPointer());
+    return static_cast<uint32_t>(walker->getInterfaceDescriptor().getPreferredSlmAllocationSize());
+}
+
+template <typename FamilyType>
+uint32_t encodePreferredSlmAllocationSize(VariableDispatch *varDispatch, const NEO::RootDeviceEnvironment &rootDeviceEnvironment, uint32_t threadGroupCount) {
+    using WalkerType = typename FamilyType::PorWalkerType;
+    auto walker = FamilyType::template getInitGpuWalker<WalkerType>();
+    auto idd = walker.getInterfaceDescriptor();
+    NEO::EncodeSlmSizePerSubSliceArgs slmArgs{
+        .threadsPerThreadGroup = varDispatch->numThreadsPerThreadGroup,
+        .workloadThreadGroupCount = threadGroupCount,
+        .slmTotalSizePerThreadGroup = varDispatch->slmTotalSizePerThreadGroup,
+        .grfCount = varDispatch->kernelDispatch->kernelData->grfCount,
+        .slmPolicy = static_cast<NEO::SlmPolicy>(varDispatch->kernelDispatch->slmPolicy)};
+    NEO::EncodeDispatchKernel<FamilyType>::encodeSlmSizePerSubSlice(&idd, rootDeviceEnvironment, slmArgs);
+    return static_cast<uint32_t>(idd.getPreferredSlmAllocationSize());
+}
+} // namespace
+
+HWTEST2_F(MutableCommandListTest,
+          givenKernelWithSlmOnlyFromLocalArgumentWhenOnlyGroupCountIsMutatedThenPreferredSlmMatchesNewGroupCountWithAndWithoutKernelArgumentsFlag,
+          IsAtLeastXe2HpgCore) {
+    resizeKernelArg(1);
+    prepareKernelArg(0, L0::MCL::VariableType::slmBuffer, kernelAllMask);
+    mockKernelImmData->kernelDescriptor->kernelAttributes.slmInlineSize = 0;
+    mockKernelImmData2->kernelDescriptor->kernelAttributes.slmInlineSize = 0;
+
+    constexpr uint32_t slmArgSize = 16 * MemoryConstants::kiloByte;
+    auto result = kernel->setArgSlm(0, slmArgSize, nullptr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    result = kernel2->setArgSlm(0, slmArgSize, nullptr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    ze_group_count_t initialGroupCount = {1, 1, 1};
+    ze_group_count_t newGroupCount = {2 * neoDevice->getHardwareInfo().gtSystemInfo.SubSliceCount, 1, 1};
+    ze_mutable_command_id_exp_desc_t commandIdDesc = {ZE_STRUCTURE_TYPE_MUTABLE_COMMAND_ID_EXP_DESC};
+
+    uint64_t countOnlyId = 0;
+    commandIdDesc.flags = ZE_MUTABLE_COMMAND_EXP_FLAG_GROUP_COUNT;
+    result = mutableCommandList->getNextCommandId(&commandIdDesc, 0, nullptr, &countOnlyId);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    result = mutableCommandList->appendLaunchKernel(kernel->toHandle(), initialGroupCount, nullptr, 0, nullptr, this->testLaunchParams);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    uint64_t countAndArgsId = 0;
+    commandIdDesc.flags = ZE_MUTABLE_COMMAND_EXP_FLAG_GROUP_COUNT | ZE_MUTABLE_COMMAND_EXP_FLAG_KERNEL_ARGUMENTS;
+    result = mutableCommandList->getNextCommandId(&commandIdDesc, 0, nullptr, &countAndArgsId);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    result = mutableCommandList->appendLaunchKernel(kernel2->toHandle(), initialGroupCount, nullptr, 0, nullptr, this->testLaunchParams);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    result = mutableCommandList->close();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    auto countOnlyVariables = getVariableList(countOnlyId, L0::MCL::VariableType::groupCount, nullptr);
+    auto countAndArgsVariables = getVariableList(countAndArgsId, L0::MCL::VariableType::groupCount, nullptr);
+    ASSERT_EQ(1u, countOnlyVariables.size());
+    ASSERT_EQ(1u, countAndArgsVariables.size());
+    ASSERT_EQ(1u, countOnlyVariables[0]->getDispatches().size());
+    ASSERT_EQ(1u, countAndArgsVariables[0]->getDispatches().size());
+    auto countOnly = static_cast<VariableDispatch *>(countOnlyVariables[0]->getDispatches()[0]);
+    auto countAndArgs = static_cast<VariableDispatch *>(countAndArgsVariables[0]->getDispatches()[0]);
+
+    const auto &rootDeviceEnvironment = neoDevice->getRootDeviceEnvironment();
+    const uint32_t expectedForInitialGroupCount = encodePreferredSlmAllocationSize<FamilyType>(countAndArgs, rootDeviceEnvironment, initialGroupCount.groupCountX);
+    const uint32_t expectedForNewGroupCount = encodePreferredSlmAllocationSize<FamilyType>(countAndArgs, rootDeviceEnvironment, newGroupCount.groupCountX);
+    ASSERT_NE(expectedForInitialGroupCount, expectedForNewGroupCount);
+
+    EXPECT_EQ(countAndArgs->slmTotalSizePerThreadGroup, countOnly->slmTotalSizePerThreadGroup);
+    EXPECT_TRUE(countAndArgs->isSlmKernel);
+    EXPECT_TRUE(countOnly->isSlmKernel);
+    EXPECT_EQ(expectedForInitialGroupCount, getWalkerPreferredSlmAllocationSize<FamilyType>(countAndArgs));
+    EXPECT_EQ(expectedForInitialGroupCount, getWalkerPreferredSlmAllocationSize<FamilyType>(countOnly));
+
+    ze_mutable_group_count_exp_desc_t countOnlyDesc = {ZE_STRUCTURE_TYPE_MUTABLE_GROUP_COUNT_EXP_DESC};
+    ze_mutable_group_count_exp_desc_t countAndArgsDesc = {ZE_STRUCTURE_TYPE_MUTABLE_GROUP_COUNT_EXP_DESC};
+    countOnlyDesc.commandId = countOnlyId;
+    countOnlyDesc.pGroupCount = &newGroupCount;
+    countOnlyDesc.pNext = &countAndArgsDesc;
+    countAndArgsDesc.commandId = countAndArgsId;
+    countAndArgsDesc.pGroupCount = &newGroupCount;
+    ze_mutable_commands_exp_desc_t mutableCommandsExpDesc = {ZE_STRUCTURE_TYPE_MUTABLE_COMMANDS_EXP_DESC};
+    mutableCommandsExpDesc.pNext = &countOnlyDesc;
+
+    result = mutableCommandList->updateMutableCommands(&mutableCommandsExpDesc);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    result = mutableCommandList->close();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    EXPECT_EQ(expectedForNewGroupCount, getWalkerPreferredSlmAllocationSize<FamilyType>(countAndArgs));
+    EXPECT_EQ(expectedForNewGroupCount, getWalkerPreferredSlmAllocationSize<FamilyType>(countOnly));
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE,
+            MutableCommandListTest,
+            givenKernelWithInlineSlmOnlyAndGroupCountOnlyFlagWhenAppendingThenDispatchIsSlmKernel) {
+    mockKernelImmData->kernelDescriptor->kernelAttributes.slmInlineSize = 4 * MemoryConstants::kiloByte;
+
+    ze_group_count_t groupCount = {1, 1, 1};
+    ze_mutable_command_id_exp_desc_t commandIdDesc = {ZE_STRUCTURE_TYPE_MUTABLE_COMMAND_ID_EXP_DESC};
+    commandIdDesc.flags = ZE_MUTABLE_COMMAND_EXP_FLAG_GROUP_COUNT;
+    auto result = mutableCommandList->getNextCommandId(&commandIdDesc, 0, nullptr, &commandId);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    result = mutableCommandList->appendLaunchKernel(kernel->toHandle(), groupCount, nullptr, 0, nullptr, this->testLaunchParams);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    auto groupCountVariables = getVariableList(commandId, L0::MCL::VariableType::groupCount, nullptr);
+    ASSERT_EQ(1u, groupCountVariables.size());
+    ASSERT_EQ(1u, groupCountVariables[0]->getDispatches().size());
+    auto varDispatch = static_cast<VariableDispatch *>(groupCountVariables[0]->getDispatches()[0]);
+
+    EXPECT_EQ(nullptr, varDispatch->getLastSlmArgumentVariable());
+    EXPECT_TRUE(varDispatch->isSlmKernel);
 }
 
 } // namespace ult

@@ -112,8 +112,7 @@ VariableDispatch::VariableDispatch(KernelDispatch *kernelDispatch,
                                                                                  kernelDispatch->kernelData->singleWorkGroupPerDss);
     }
 
-    // SLM kernel is when SLM arguments or SLM inline is present
-    this->isSlmKernel = this->lastSlmArgumentVar != nullptr || this->kernelDispatch->slmInlineSize > 0;
+    this->isSlmKernel = this->lastSlmArgumentVar != nullptr || this->kernelDispatch->slmInlineSize > 0 || this->slmTotalSizePerThreadGroup > 0;
 
     if (buffersVariables) {
         for (auto variable : *buffersVariables) {
