@@ -8,7 +8,6 @@
 #pragma once
 
 #include "shared/source/device/device.h"
-#include "shared/source/utilities/mockable_virtual_defaults.h"
 
 #include "level_zero/api/opencl/source/api/leo_cl_types.h"
 #include "level_zero/api/opencl/source/cl_device/leo_cl_device_info.h"
@@ -35,7 +34,7 @@ class ClDevice : public BaseObject<_cl_device_id> {
   public:
     static const cl_ulong objectMagic = 0x8055832341AC8D08LL;
 
-    ClDevice(cl_platform_id platform, ze_device_handle_t deviceHandle, bool isSubdevice) : platform(platform), isSubdevice(isSubdevice), deviceHandle(deviceHandle) { this->initializeCaps(); };
+    ClDevice(cl_platform_id platform, ze_device_handle_t deviceHandle) : platform(platform), deviceHandle(deviceHandle) { this->initializeCaps(); };
     ClDevice() = delete;
 
     cl_int getDeviceInfo(cl_device_info paramName,
@@ -53,7 +52,7 @@ class ClDevice : public BaseObject<_cl_device_id> {
                                const void *&src,
                                size_t &srcSize,
                                size_t &retSize);
-    bool getDeviceInfoExtra(cl_device_info paramName,
+    void getDeviceInfoExtra(cl_device_info paramName,
                             ClDeviceInfoParam &param,
                             const void *&src,
                             size_t &srcSize,
@@ -77,7 +76,7 @@ class ClDevice : public BaseObject<_cl_device_id> {
     double getPlatformHostTimerResolution() const { return getDevice().getPlatformHostTimerResolution(); };
     const DeviceInfo &getSharedDeviceInfo() const { return getDevice().getDeviceInfo(); };
     const ClDeviceInfo &getDeviceInfo() const { return deviceInfo; }
-    bool getIsSubdevice() const { return this->isSubdevice; };
+    bool getIsSubdevice() const { return getDevice().isSubDevice(); };
 
     ze_device_handle_t getL0Handle() const { return this->deviceHandle; }
     L0::Device *getL0Object() const;
@@ -91,11 +90,9 @@ class ClDevice : public BaseObject<_cl_device_id> {
     NEO::DriverInfo *getDriverInfo();
 
     bool isPciBusInfoValid() const;
-    cl_version getExtensionVersion(const std::string &name);
 
-    static cl_command_queue_capabilities_intel getQueueFamilyCapabilitiesAll();
-    MOCKABLE_VIRTUAL cl_command_queue_capabilities_intel getQueueFamilyCapabilities(EngineGroupType type);
-    void getQueueFamilyName(char *outputName, EngineGroupType type);
+    static cl_command_queue_capabilities_intel getQueueFamilyCapabilities(EngineGroupType type);
+    static void getQueueFamilyName(char *outputName, EngineGroupType type);
 
     void initializeCaps();
     void initializeOsSpecificCaps();
@@ -103,20 +100,19 @@ class ClDevice : public BaseObject<_cl_device_id> {
     void initializeOpenclCAllVersions();
     void initializeILsWithVersion();
     void initializeSpirvQueries();
+    void initializeSpirvQueriesOnce();
     void setupFp64Flags();
-    const std::string getClDeviceName() const;
 
     cl_platform_id platform{};
 
     ClDeviceInfo deviceInfo{};
     std::string name{};
+    std::string driverVersion{};
 
     std::string deviceExtensions{};
     std::once_flag initializeExtensionsWithVersionOnce{};
-    std::once_flag initializeSpirvQueriesOnce{};
+    std::once_flag spirvQueriesInitialized{};
     std::vector<unsigned int> simultaneousInterops{};
-
-    bool isSubdevice = false;
 
     ze_device_handle_t deviceHandle = nullptr;
 };

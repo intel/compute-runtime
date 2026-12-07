@@ -15,7 +15,6 @@
 #include "shared/source/helpers/hw_info.h"
 
 #include "level_zero/api/opencl/source/cl_device/leo_cl_device.h"
-#include "level_zero/api/opencl/source/cl_device/leo_cl_device_get_cap.inl"
 #include "level_zero/api/opencl/source/cl_device/leo_cl_device_info_map.h"
 #include "level_zero/api/opencl/source/command_buffer/leo_command_buffer.h"
 #include "level_zero/api/opencl/source/helpers/leo_get_info_status_mapper.h"
@@ -29,11 +28,20 @@ namespace LEO {
 using ClDeviceInfoTable::Map;
 
 template <cl_device_info param>
+inline void ClDevice::getCap(const void *&src,
+                             size_t &size,
+                             size_t &retSize) {
+    src = &Map<param>::getValue(*this);
+    retSize = size = Map<param>::size;
+}
+
+template <cl_device_info param>
 inline void ClDevice::getStr(const void *&src,
                              size_t &size,
                              size_t &retSize) {
-    src = Map<param>::getValue(*this);
-    retSize = size = strlen(Map<param>::getValue(*this)) + 1;
+    const char *value = Map<param>::getValue(*this);
+    src = value;
+    retSize = size = strlen(value) + 1;
 }
 
 template <>
@@ -290,8 +298,7 @@ cl_int ClDevice::getDeviceInfo(cl_device_info paramName,
         retSize = srcSize = sizeof(cl_uint);
         break;
     case CL_DEVICE_NUM_THREADS_PER_EU_INTEL: {
-        const auto &gtSysInfo = getHardwareInfo().gtSystemInfo;
-        param.uint = gtSysInfo.ThreadCount / gtSysInfo.EUCount;
+        param.uint = getSharedDeviceInfo().numThreadsPerEU;
         src = &param.uint;
         retSize = srcSize = sizeof(cl_uint);
         break;
@@ -368,23 +375,17 @@ cl_int ClDevice::getDeviceInfo(cl_device_info paramName,
         retSize = srcSize = (getSharedDeviceInfo().threadsPerEUConfigs.size() * sizeof(uint32_t));
         break;
     case CL_DEVICE_SPIRV_EXTENSIONS_KHR:
-        std::call_once(initializeSpirvQueriesOnce, [this]() {
-            this->initializeSpirvQueries();
-        });
+        initializeSpirvQueriesOnce();
         src = deviceInfo.spirvExtensions.data();
         retSize = srcSize = deviceInfo.spirvExtensions.size() * sizeof(const char *);
         break;
     case CL_DEVICE_SPIRV_EXTENDED_INSTRUCTION_SETS_KHR:
-        std::call_once(initializeSpirvQueriesOnce, [this]() {
-            this->initializeSpirvQueries();
-        });
+        initializeSpirvQueriesOnce();
         src = deviceInfo.spirvExtendedInstructionSets.data();
         retSize = srcSize = deviceInfo.spirvExtendedInstructionSets.size() * sizeof(const char *);
         break;
     case CL_DEVICE_SPIRV_CAPABILITIES_KHR:
-        std::call_once(initializeSpirvQueriesOnce, [this]() {
-            this->initializeSpirvQueries();
-        });
+        initializeSpirvQueriesOnce();
         src = deviceInfo.spirvCapabilities.data();
         retSize = srcSize = deviceInfo.spirvCapabilities.size() * sizeof(cl_uint);
         break;
@@ -399,8 +400,8 @@ cl_int ClDevice::getDeviceInfo(cl_device_info paramName,
             if (false == getSharedDeviceInfo().imageSupport) {
                 src = &value;
             }
-        } else if (getDeviceInfoExtra(paramName, param, src, srcSize, retSize)) {
-            break;
+        } else {
+            getDeviceInfoExtra(paramName, param, src, srcSize, retSize);
         }
         break;
     }

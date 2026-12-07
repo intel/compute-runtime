@@ -11,12 +11,11 @@
 namespace NEO {
 namespace LEO {
 
-bool ClDevice::getDeviceInfoExtra(cl_device_info paramName,
+void ClDevice::getDeviceInfoExtra(cl_device_info paramName,
                                   ClDeviceInfoParam &param,
                                   const void *&src,
                                   size_t &srcSize,
                                   size_t &retSize) {
-    return false;
 }
 
 } // namespace LEO

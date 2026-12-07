@@ -493,7 +493,7 @@ TEST_F(SharingFactoryFixture, givenRegisteredSharingAndNotSupportedImagesWhenDev
     installMock(SharingType::VA_SHARING)->extensions = "cl_mock_sharing ";
     neoDevice->getRootDeviceEnvironment().getMutableHardwareInfo()->capabilityTable.supportsImages = false;
 
-    auto deviceWithoutImages = std::make_unique<ClDevice>(platform, clDevice->getL0Handle(), false);
+    auto deviceWithoutImages = std::make_unique<ClDevice>(platform, clDevice->getL0Handle());
     const std::string extensions = deviceWithoutImages->getDeviceInfo().deviceExtensions;
 
     EXPECT_EQ(std::string::npos, extensions.find("cl_mock_sharing "));

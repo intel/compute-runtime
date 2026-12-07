@@ -34,8 +34,7 @@ Platform::Platform(ze_driver_handle_t driverHandle) : platformInfo(new PlatformI
     const auto &deviceHandles = L0::DriverHandle::fromHandle(driverHandle)->devicesToExpose;
     clDevices.reserve(deviceHandles.size());
     for (const auto &deviceHandle : deviceHandles) {
-        const bool isSubdevice = L0::Device::fromHandle(deviceHandle)->getNEODevice()->isSubDevice();
-        clDevices.emplace_back(new ClDevice(this, deviceHandle, isSubdevice));
+        clDevices.emplace_back(new ClDevice(this, deviceHandle));
         this->rootDeviceIndices.pushUnique(clDevices.back()->getRootDeviceIndex());
     }
 

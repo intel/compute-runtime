@@ -5,8 +5,6 @@
  *
  */
 
-#if defined(_WIN32)
-
 #include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/device/device.h"
 
@@ -22,7 +20,6 @@ void ClDevice::initializeOsSpecificCaps() {
     }
 
     deviceExtensions += "cl_intel_simultaneous_sharing ";
-    deviceInfo.deviceExtensions = deviceExtensions.c_str();
 
     simultaneousInterops = {CL_GL_CONTEXT_KHR,
                             CL_WGL_HDC_KHR,
@@ -39,5 +36,3 @@ void ClDevice::initializeOsSpecificCaps() {
 
 } // namespace LEO
 } // namespace NEO
-
-#endif

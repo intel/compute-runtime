@@ -36,8 +36,6 @@ struct ClDeviceInfo {
     size_t                                                                        maxSliceCount;
     size_t                                                                        image3DMaxWidth;
     size_t                                                                        image3DMaxHeight;
-    size_t                                                                        maxBufferSize;
-    size_t                                                                        maxArraySize;
     cl_device_fp_config                                                           singleFpConfig;
     cl_device_fp_config                                                           halfFpConfig;
     cl_device_fp_config                                                           doubleFpConfig;
@@ -67,7 +65,6 @@ struct ClDeviceInfo {
     cl_device_partition_property                                                  partitionType[3];
     cl_device_svm_capabilities                                                    svmCapabilities;
     StackVec<cl_queue_family_properties_intel, CommonConstants::engineGroupCount> queueFamilyProperties;
-    double                                                                        platformHostTimerResolution;
     size_t                                                                        planarYuvMaxWidth;
     size_t                                                                        planarYuvMaxHeight;
     cl_version                                                                    numericClVersion;
@@ -119,7 +116,6 @@ struct ClDeviceInfo {
     cl_uint                                                                       maxOnDeviceQueues;
     cl_uint                                                                       maxOnDeviceEvents;
     cl_bool                                                                       preferredInteropUserSync;
-    cl_uint                                                                       referenceCount;
     cl_uint                                                                       preferredPlatformAtomicAlignment;
     cl_uint                                                                       preferredGlobalAtomicAlignment;
     cl_uint                                                                       preferredLocalAtomicAlignment;
@@ -128,13 +124,9 @@ struct ClDeviceInfo {
     cl_uint                                                                       vmeAvcVersion;
     cl_uint                                                                       vmeVersion;
     cl_uint                                                                       internalDriverVersion;
-    cl_uint                                                                       grfSize;
-    bool                                                                          preemptionSupported;
     cl_device_pci_bus_info_khr                                                    pciBusInfo;
     /* Extensions supported */
     bool                                                                          nv12Extension;
-    bool                                                                          vmeExtension;
-    bool                                                                          platformLP;
     bool                                                                          packedYuvExtension;
     cl_uint                                                                       externalMemorySharing;
     /*Unified Shared Memory Capabilities*/

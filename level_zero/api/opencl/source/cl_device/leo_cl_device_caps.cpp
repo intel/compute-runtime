@@ -5,6 +5,8 @@
  *
  */
 
+#include "shared/source/compiler_interface/oclc_extensions.h"
+#include "shared/source/compiler_interface/tokenized_string.h"
 #include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/device/device.h"
 #include "shared/source/execution_environment/execution_environment.h"
@@ -28,17 +30,9 @@
 #include "spirv/unified1/spirv.hpp"
 
 #include <algorithm>
-#include <iterator>
-#include <sstream>
 
 namespace NEO {
 namespace LEO {
-
-static std::string vendor = "Intel(R) Corporation";
-static std::string profile = "FULL_PROFILE";
-static std::string spirVersions = "";
-const char *latestConformanceVersionPassed = "v2026-06-04-00";
-static std::string driverVersion = NEO_OCL_DRIVER_VERSION;
 
 static constexpr cl_device_fp_config defaultFpFlags = static_cast<cl_device_fp_config>(CL_FP_ROUND_TO_NEAREST |
                                                                                        CL_FP_ROUND_TO_ZERO |
@@ -91,23 +85,23 @@ void ClDevice::initializeCaps() {
     auto &productHelper = rootDeviceEnvironment.getHelper<ProductHelper>();
     auto &gfxCoreHelper = rootDeviceEnvironment.getHelper<GfxCoreHelper>();
     auto &sharedDeviceInfo = getSharedDeviceInfo();
-    deviceExtensions.clear();
-    deviceExtensions.append(compilerProductHelper.getDeviceExtensions(hwInfo));
+    auto driverInfo = getDriverInfo();
+    deviceExtensions = compilerProductHelper.getDeviceExtensions(hwInfo);
 
     driverVersion = NEO_OCL_DRIVER_VERSION;
 
     if (debugManager.flags.OverrideDeviceName.get() != "unk") {
         name.assign(debugManager.flags.OverrideDeviceName.get().c_str());
     } else {
-        name = getClDeviceName();
-        if (getDriverInfo()) {
-            name.assign(getDriverInfo()->getDeviceName(name).c_str());
+        name = sharedDeviceInfo.name;
+        if (driverInfo) {
+            name.assign(driverInfo->getDeviceName(name).c_str());
         }
     }
 
-    if (getDriverInfo()) {
-        driverVersion.assign(getDriverInfo()->getVersion(driverVersion).c_str());
-        sharingFactory.verifyExtensionSupport(getDriverInfo());
+    if (driverInfo) {
+        driverVersion.assign(driverInfo->getVersion(driverVersion).c_str());
+        sharingFactory.verifyExtensionSupport(driverInfo);
     }
 
     deviceInfo.name = name.c_str();
@@ -115,18 +109,17 @@ void ClDevice::initializeCaps() {
 
     setupFp64Flags();
 
-    deviceInfo.vendor = vendor.c_str();
-    deviceInfo.profile = profile.c_str();
+    deviceInfo.vendor = "Intel(R) Corporation";
+    deviceInfo.profile = "FULL_PROFILE";
     deviceInfo.clVersion = "OpenCL 3.0 LEO ";
     deviceInfo.clCVersion = "OpenCL C 1.2 ";
     deviceInfo.numericClVersion = CL_MAKE_VERSION(3, 0, 0);
-    deviceInfo.latestConformanceVersionPassed = latestConformanceVersionPassed;
+    deviceInfo.latestConformanceVersionPassed = "v2026-06-04-00";
     initializeOpenclCAllVersions();
-    deviceInfo.spirVersions = spirVersions.c_str();
+    deviceInfo.spirVersions = "";
     initializeILsWithVersion();
 
     deviceInfo.independentForwardProgress = hwInfo.capabilityTable.supportsIndependentForwardProgress;
-    deviceInfo.maxNumOfSubGroups = 0;
 
     auto simdSizeUsed = debugManager.flags.UseMaxSimdSizeToDeduceMaxWorkgroupSize.get()
                             ? CommonConstants::maximalSimdSize
@@ -135,19 +128,16 @@ void ClDevice::initializeCaps() {
     // calculate a maximum number of subgroups in a workgroup (for the required SIMD size)
     deviceInfo.maxNumOfSubGroups = static_cast<uint32_t>(sharedDeviceInfo.maxWorkGroupSize / simdSizeUsed);
 
-    deviceInfo.singleFpAtomicCapabilities = defaultFpAtomicCapabilities;
-    deviceInfo.halfFpAtomicCapabilities = 0;
     uint32_t fp32Caps = 0u;
     compilerProductHelper.getKernelFp32AtomicCapabilities(fp32Caps);
     deviceInfo.halfFpAtomicCapabilities = hwInfo.caps.kernelFp16AtomicCapabilities;
     deviceInfo.singleFpAtomicCapabilities = fp32Caps;
 
-    const cl_device_fp_atomic_capabilities_ext baseFP64AtomicCapabilities = defaultFpAtomicCapabilities;
     const cl_device_fp_atomic_capabilities_ext optionalFP64AtomicCapabilities = static_cast<cl_device_fp_atomic_capabilities_ext>(
         CL_DEVICE_GLOBAL_FP_ATOMIC_ADD_EXT | CL_DEVICE_GLOBAL_FP_ATOMIC_MIN_MAX_EXT |
         CL_DEVICE_LOCAL_FP_ATOMIC_ADD_EXT | CL_DEVICE_LOCAL_FP_ATOMIC_MIN_MAX_EXT);
 
-    deviceInfo.doubleFpAtomicCapabilities = deviceInfo.doubleFpConfig != 0u ? baseFP64AtomicCapabilities | optionalFP64AtomicCapabilities : 0;
+    deviceInfo.doubleFpAtomicCapabilities = deviceInfo.doubleFpConfig != 0u ? defaultFpAtomicCapabilities | optionalFP64AtomicCapabilities : 0;
     static_assert(CL_DEVICE_GLOBAL_FP_ATOMIC_LOAD_STORE_EXT == FpAtomicExtFlags::globalLoadStore, "Mismatch between internal and API - specific capabilities.");
     static_assert(CL_DEVICE_GLOBAL_FP_ATOMIC_ADD_EXT == FpAtomicExtFlags::globalAdd, "Mismatch between internal and API - specific capabilities.");
     static_assert(CL_DEVICE_GLOBAL_FP_ATOMIC_MIN_MAX_EXT == FpAtomicExtFlags::globalMinMax, "Mismatch between internal and API - specific capabilities.");
@@ -164,13 +154,12 @@ void ClDevice::initializeCaps() {
 
     auto sharingAllowed = (getNumGenericSubDevices() <= 1u) && hwInfo.capabilityTable.supportsImages;
     if (sharingAllowed) {
-        deviceExtensions += sharingFactory.getExtensions(getDriverInfo());
+        deviceExtensions += sharingFactory.getExtensions(driverInfo);
     }
 
-    PhysicalDevicePciBusInfo pciBusInfo(PhysicalDevicePciBusInfo::invalidValue, PhysicalDevicePciBusInfo::invalidValue, PhysicalDevicePciBusInfo::invalidValue, PhysicalDevicePciBusInfo::invalidValue);
-
-    if (getDriverInfo()) {
-        pciBusInfo = getDriverInfo()->getPciBusInfo();
+    PhysicalDevicePciBusInfo pciBusInfo{};
+    if (driverInfo) {
+        pciBusInfo = driverInfo->getPciBusInfo();
     }
 
     deviceInfo.pciBusInfo.pci_domain = pciBusInfo.pciDomain;
@@ -198,7 +187,6 @@ void ClDevice::initializeCaps() {
         deviceExtensions.erase(pos, driverDiagnosticsExtension.length());
     }
 
-    deviceInfo.deviceExtensions = deviceExtensions.c_str();
     deviceInfo.builtInKernels = "";
 
     deviceInfo.deviceType = CL_DEVICE_TYPE_GPU;
@@ -206,20 +194,13 @@ void ClDevice::initializeCaps() {
     deviceInfo.hostUnifiedMemory = (false == gfxCoreHelper.isLocalMemoryEnabled(hwInfo));
     deviceInfo.deviceAvailable = CL_TRUE;
     deviceInfo.compilerAvailable = CL_TRUE;
-    deviceInfo.parentDevice = nullptr;
     if (!rootDeviceEnvironment.isExposeSingleDeviceMode()) {
         deviceInfo.partitionMaxSubDevices = getDevice().getNumSubDevices();
     }
     if (deviceInfo.partitionMaxSubDevices > 0) {
         deviceInfo.partitionProperties[0] = CL_DEVICE_PARTITION_BY_AFFINITY_DOMAIN;
-        deviceInfo.partitionProperties[1] = 0;
         deviceInfo.partitionAffinityDomain = CL_DEVICE_AFFINITY_DOMAIN_NUMA | CL_DEVICE_AFFINITY_DOMAIN_NEXT_PARTITIONABLE;
-    } else {
-        deviceInfo.partitionMaxSubDevices = 0;
-        deviceInfo.partitionProperties[0] = 0;
-        deviceInfo.partitionAffinityDomain = 0;
     }
-    deviceInfo.partitionType[0] = 0;
     deviceInfo.preferredVectorWidthChar = DeviceVectorWidthConstants::charWidth;
     deviceInfo.preferredVectorWidthShort = DeviceVectorWidthConstants::shortWidth;
     deviceInfo.preferredVectorWidthInt = DeviceVectorWidthConstants::intWidth;
@@ -240,7 +221,6 @@ void ClDevice::initializeCaps() {
 
     const auto subDevicesCount = std::max(getNumGenericSubDevices(), 1u);
     deviceInfo.globalMemCacheSize = systemInfo.L3CacheSizeInKb * MemoryConstants::kiloByte * subDevicesCount;
-    deviceInfo.grfSize = hwInfo.capabilityTable.grfSize;
 
     deviceInfo.globalMemCacheType = CL_READ_WRITE_CACHE;
     deviceInfo.memBaseAddressAlign = 1024;
@@ -318,19 +298,15 @@ void ClDevice::initializeCaps() {
     }
 
     constexpr std::array<uint32_t, 4> supportedThreadArbitrationPolicies{CL_KERNEL_EXEC_INFO_THREAD_ARBITRATION_POLICY_OLDEST_FIRST_INTEL, CL_KERNEL_EXEC_INFO_THREAD_ARBITRATION_POLICY_ROUND_ROBIN_INTEL, CL_KERNEL_EXEC_INFO_THREAD_ARBITRATION_POLICY_AFTER_DEPENDENCY_ROUND_ROBIN_INTEL, CL_KERNEL_EXEC_INFO_THREAD_ARBITRATION_POLICY_STALL_BASED_ROUND_ROBIN_INTEL};
-    deviceInfo.supportedThreadArbitrationPolicies.resize(supportedThreadArbitrationPolicies.size());
-    for (size_t policy = 0u; policy < supportedThreadArbitrationPolicies.size(); policy++) {
-        deviceInfo.supportedThreadArbitrationPolicies[policy] = supportedThreadArbitrationPolicies[policy];
+    for (const auto policy : supportedThreadArbitrationPolicies) {
+        deviceInfo.supportedThreadArbitrationPolicies.push_back(policy);
     }
 
-    deviceInfo.preemptionSupported = false;
     deviceInfo.maxGlobalVariableSize = 64 * MemoryConstants::kiloByte;
     deviceInfo.globalVariablePreferredTotalSize = static_cast<size_t>(sharedDeviceInfo.maxMemAllocSize);
 
     deviceInfo.planarYuvMaxWidth = 16384;
     deviceInfo.planarYuvMaxHeight = hwInfo.caps.planarYuvMaxHeight;
-
-    deviceInfo.platformHostTimerResolution = getPlatformHostTimerResolution();
 
     deviceInfo.internalDriverVersion = CL_DEVICE_DRIVER_VERSION_INTEL_NEO1;
 
@@ -367,18 +343,18 @@ void ClDevice::initializeCaps() {
         CL_TRUE}; // accumulating_saturating_mixed_signedness_accelerated;
 
     this->initializeOsSpecificCaps();
+    deviceInfo.deviceExtensions = deviceExtensions.c_str();
     getOpenclCFeaturesList(hwInfo, deviceInfo.openclCFeatures);
 }
 
 void ClDevice::initializeExtensionsWithVersion() {
-    std::stringstream deviceExtensionsStringStream{deviceExtensions};
-    std::vector<std::string> deviceExtensionsVector{
-        std::istream_iterator<std::string>{deviceExtensionsStringStream}, std::istream_iterator<std::string>{}};
+    const auto deviceExtensionsVector = CompilerOptions::tokenize(deviceExtensions);
     deviceInfo.extensionsWithVersion.reserve(deviceExtensionsVector.size());
-    for (auto &deviceExtension : deviceExtensionsVector) {
+    for (const auto &deviceExtension : deviceExtensionsVector) {
+        const std::string extensionName = deviceExtension.str();
         cl_name_version deviceExtensionWithVersion;
-        deviceExtensionWithVersion.version = getExtensionVersion(deviceExtension);
-        strcpy_s(deviceExtensionWithVersion.name, CL_NAME_VERSION_MAX_NAME_SIZE, deviceExtension.c_str());
+        deviceExtensionWithVersion.version = getOclCExtensionVersion(extensionName, CL_MAKE_VERSION(1u, 0, 0));
+        strcpy_s(deviceExtensionWithVersion.name, CL_NAME_VERSION_MAX_NAME_SIZE, extensionName.c_str());
         deviceInfo.extensionsWithVersion.push_back(deviceExtensionWithVersion);
     }
 }
@@ -395,11 +371,10 @@ void ClDevice::initializeOpenclCAllVersions() {
 }
 
 void ClDevice::initializeILsWithVersion() {
-    std::stringstream ilsStringStream{getDevice().getDeviceInfo().ilVersion};
-    std::vector<std::string> ilsVector{
-        std::istream_iterator<std::string>{ilsStringStream}, std::istream_iterator<std::string>{}};
+    const auto ilsVector = CompilerOptions::tokenize(getSharedDeviceInfo().ilVersion);
     deviceInfo.ilsWithVersion.reserve(ilsVector.size());
-    for (auto &il : ilsVector) {
+    for (const auto &ilToken : ilsVector) {
+        const std::string il = ilToken.str();
         size_t majorVersionPos = il.find_last_of('_');
         size_t minorVersionPos = il.find_last_of('.');
         if (majorVersionPos != std::string::npos && minorVersionPos != std::string::npos) {
@@ -413,12 +388,21 @@ void ClDevice::initializeILsWithVersion() {
     }
 }
 
+void ClDevice::initializeSpirvQueriesOnce() {
+    std::call_once(spirvQueriesInitialized, [this]() {
+        this->initializeSpirvQueries();
+    });
+}
+
 void ClDevice::initializeSpirvQueries() {
     deviceInfo.spirvExtendedInstructionSets.push_back("OpenCL.std");
 
-    std::stringstream extStringStream{deviceExtensions};
-    std::vector<std::string> extVector{
-        std::istream_iterator<std::string>{extStringStream}, std::istream_iterator<std::string>{}};
+    const auto extVector = CompilerOptions::tokenize(deviceExtensions);
+    const auto hasExtension = [&extVector](const char *extension) {
+        return std::find(extVector.begin(), extVector.end(), extension) != extVector.end();
+    };
+    constexpr cl_device_fp_atomic_capabilities_ext fpAtomicAddMask = CL_DEVICE_GLOBAL_FP_ATOMIC_ADD_EXT | CL_DEVICE_LOCAL_FP_ATOMIC_ADD_EXT;
+    constexpr cl_device_fp_atomic_capabilities_ext fpAtomicMinMaxMask = CL_DEVICE_GLOBAL_FP_ATOMIC_MIN_MAX_EXT | CL_DEVICE_LOCAL_FP_ATOMIC_MIN_MAX_EXT;
 
     deviceInfo.spirvCapabilities = getDevice().getSpirvBaseCapabilities();
 
@@ -434,173 +418,165 @@ void ClDevice::initializeSpirvQueries() {
         deviceInfo.spirvCapabilities.push_back(spv::CapabilityGroups);
     }
 
-    if (deviceInfo.pipeSupport == CL_TRUE) {
-        deviceInfo.spirvCapabilities.push_back(spv::CapabilityPipes);
-    }
-
-    if (deviceInfo.deviceEnqueueSupport != 0) {
-        deviceInfo.spirvCapabilities.push_back(spv::CapabilityDeviceEnqueue);
-    }
-
     if (deviceInfo.maxNumOfSubGroups != 0) {
         deviceInfo.spirvCapabilities.push_back(spv::CapabilitySubgroupDispatch);
     }
 
-    if (std::find(extVector.begin(), extVector.end(), "cl_khr_fp16") != extVector.end()) {
+    if (hasExtension("cl_khr_fp16")) {
         deviceInfo.spirvCapabilities.push_back(spv::CapabilityFloat16);
     }
 
-    if (std::find(extVector.begin(), extVector.end(), "cl_khr_fp64") != extVector.end()) {
+    if (hasExtension("cl_khr_fp64")) {
         deviceInfo.spirvCapabilities.push_back(spv::CapabilityFloat64);
     }
 
-    if (std::find(extVector.begin(), extVector.end(), "cl_khr_int64_base_atomics") != extVector.end() ||
-        std::find(extVector.begin(), extVector.end(), "cl_khr_int64_extended_atomics") != extVector.end()) {
+    if (hasExtension("cl_khr_int64_base_atomics") ||
+        hasExtension("cl_khr_int64_extended_atomics")) {
         deviceInfo.spirvCapabilities.push_back(spv::CapabilityInt64Atomics);
     }
 
-    if (std::find(extVector.begin(), extVector.end(), "cl_khr_mipmap_image") != extVector.end() &&
-        std::find(extVector.begin(), extVector.end(), "cl_khr_mipmap_image_writes") != extVector.end()) {
+    if (hasExtension("cl_khr_mipmap_image") &&
+        hasExtension("cl_khr_mipmap_image_writes")) {
         deviceInfo.spirvCapabilities.push_back(spv::CapabilityImageMipmap);
     }
 
-    if (std::find(extVector.begin(), extVector.end(), "cl_khr_subgroup_ballot") != extVector.end()) {
+    if (hasExtension("cl_khr_subgroup_ballot")) {
         deviceInfo.spirvCapabilities.push_back(spv::CapabilityGroupNonUniformBallot);
     }
 
-    if (std::find(extVector.begin(), extVector.end(), "cl_khr_subgroup_clustered_reduce") != extVector.end()) {
+    if (hasExtension("cl_khr_subgroup_clustered_reduce")) {
         deviceInfo.spirvCapabilities.push_back(spv::CapabilityGroupNonUniformClustered);
     }
 
-    if (std::find(extVector.begin(), extVector.end(), "cl_khr_subgroup_named_barrier") != extVector.end()) {
+    if (hasExtension("cl_khr_subgroup_named_barrier")) {
         deviceInfo.spirvCapabilities.push_back(spv::CapabilityNamedBarrier);
     }
 
-    if (std::find(extVector.begin(), extVector.end(), "cl_khr_subgroup_non_uniform_arithmetic") != extVector.end()) {
+    if (hasExtension("cl_khr_subgroup_non_uniform_arithmetic")) {
         deviceInfo.spirvCapabilities.push_back(spv::CapabilityGroupNonUniformArithmetic);
     }
 
-    if (std::find(extVector.begin(), extVector.end(), "cl_khr_subgroup_non_uniform_vote") != extVector.end()) {
+    if (hasExtension("cl_khr_subgroup_non_uniform_vote")) {
         deviceInfo.spirvCapabilities.push_back(spv::CapabilityGroupNonUniform);
         deviceInfo.spirvCapabilities.push_back(spv::CapabilityGroupNonUniformVote);
     }
 
-    if (std::find(extVector.begin(), extVector.end(), "cl_khr_subgroup_shuffle") != extVector.end()) {
+    if (hasExtension("cl_khr_subgroup_shuffle")) {
         deviceInfo.spirvCapabilities.push_back(spv::CapabilityGroupNonUniformShuffle);
     }
 
-    if (std::find(extVector.begin(), extVector.end(), "cl_khr_subgroup_shuffle_relative") != extVector.end()) {
+    if (hasExtension("cl_khr_subgroup_shuffle_relative")) {
         deviceInfo.spirvCapabilities.push_back(spv::CapabilityGroupNonUniformShuffleRelative);
     }
 
-    if (std::find(extVector.begin(), extVector.end(), "cl_ext_float_atomics") != extVector.end()) {
-        if (deviceInfo.singleFpAtomicCapabilities & (CL_DEVICE_GLOBAL_FP_ATOMIC_ADD_EXT | CL_DEVICE_LOCAL_FP_ATOMIC_ADD_EXT)) {
+    if (hasExtension("cl_ext_float_atomics")) {
+        if (deviceInfo.singleFpAtomicCapabilities & fpAtomicAddMask) {
             deviceInfo.spirvCapabilities.push_back(spv::CapabilityAtomicFloat32AddEXT);
         }
-        if (deviceInfo.singleFpAtomicCapabilities & (CL_DEVICE_GLOBAL_FP_ATOMIC_MIN_MAX_EXT | CL_DEVICE_LOCAL_FP_ATOMIC_MIN_MAX_EXT)) {
+        if (deviceInfo.singleFpAtomicCapabilities & fpAtomicMinMaxMask) {
             deviceInfo.spirvCapabilities.push_back(spv::CapabilityAtomicFloat32MinMaxEXT);
         }
-        if (deviceInfo.halfFpAtomicCapabilities & (CL_DEVICE_GLOBAL_FP_ATOMIC_ADD_EXT | CL_DEVICE_LOCAL_FP_ATOMIC_ADD_EXT)) {
+        if (deviceInfo.halfFpAtomicCapabilities & fpAtomicAddMask) {
             deviceInfo.spirvCapabilities.push_back(spv::CapabilityAtomicFloat16AddEXT);
         }
-        if (deviceInfo.halfFpAtomicCapabilities & (CL_DEVICE_GLOBAL_FP_ATOMIC_MIN_MAX_EXT | CL_DEVICE_LOCAL_FP_ATOMIC_MIN_MAX_EXT)) {
+        if (deviceInfo.halfFpAtomicCapabilities & fpAtomicMinMaxMask) {
             deviceInfo.spirvCapabilities.push_back(spv::CapabilityAtomicFloat16MinMaxEXT);
         }
-        if (deviceInfo.doubleFpAtomicCapabilities & (CL_DEVICE_GLOBAL_FP_ATOMIC_ADD_EXT | CL_DEVICE_LOCAL_FP_ATOMIC_ADD_EXT)) {
+        if (deviceInfo.doubleFpAtomicCapabilities & fpAtomicAddMask) {
             deviceInfo.spirvCapabilities.push_back(spv::CapabilityAtomicFloat64AddEXT);
         }
-        if (deviceInfo.doubleFpAtomicCapabilities & (CL_DEVICE_GLOBAL_FP_ATOMIC_MIN_MAX_EXT | CL_DEVICE_LOCAL_FP_ATOMIC_MIN_MAX_EXT)) {
+        if (deviceInfo.doubleFpAtomicCapabilities & fpAtomicMinMaxMask) {
             deviceInfo.spirvCapabilities.push_back(spv::CapabilityAtomicFloat64MinMaxEXT);
         }
 
-        if (deviceInfo.singleFpAtomicCapabilities & (CL_DEVICE_GLOBAL_FP_ATOMIC_ADD_EXT | CL_DEVICE_LOCAL_FP_ATOMIC_ADD_EXT) ||
-            deviceInfo.doubleFpAtomicCapabilities & (CL_DEVICE_GLOBAL_FP_ATOMIC_ADD_EXT | CL_DEVICE_LOCAL_FP_ATOMIC_ADD_EXT)) {
+        if (deviceInfo.singleFpAtomicCapabilities & fpAtomicAddMask ||
+            deviceInfo.doubleFpAtomicCapabilities & fpAtomicAddMask) {
             deviceInfo.spirvExtensions.push_back("SPV_EXT_shader_atomic_float_add");
         }
-        if (deviceInfo.halfFpAtomicCapabilities & (CL_DEVICE_GLOBAL_FP_ATOMIC_ADD_EXT | CL_DEVICE_LOCAL_FP_ATOMIC_ADD_EXT)) {
+        if (deviceInfo.halfFpAtomicCapabilities & fpAtomicAddMask) {
             deviceInfo.spirvExtensions.push_back("SPV_EXT_shader_atomic_float16_add");
         }
-        if (deviceInfo.singleFpAtomicCapabilities & (CL_DEVICE_GLOBAL_FP_ATOMIC_MIN_MAX_EXT | CL_DEVICE_LOCAL_FP_ATOMIC_MIN_MAX_EXT) ||
-            deviceInfo.halfFpAtomicCapabilities & (CL_DEVICE_GLOBAL_FP_ATOMIC_MIN_MAX_EXT | CL_DEVICE_LOCAL_FP_ATOMIC_MIN_MAX_EXT) ||
-            deviceInfo.doubleFpAtomicCapabilities & (CL_DEVICE_GLOBAL_FP_ATOMIC_MIN_MAX_EXT | CL_DEVICE_LOCAL_FP_ATOMIC_MIN_MAX_EXT)) {
+        if (deviceInfo.singleFpAtomicCapabilities & fpAtomicMinMaxMask ||
+            deviceInfo.halfFpAtomicCapabilities & fpAtomicMinMaxMask ||
+            deviceInfo.doubleFpAtomicCapabilities & fpAtomicMinMaxMask) {
             deviceInfo.spirvExtensions.push_back("SPV_EXT_shader_atomic_float_min_max");
         }
     }
 
-    if (std::find(extVector.begin(), extVector.end(), "cl_khr_integer_dot_product") != extVector.end() &&
+    if (hasExtension("cl_khr_integer_dot_product") &&
         (deviceInfo.integerDotCapabilities & CL_DEVICE_INTEGER_DOT_PRODUCT_INPUT_4x8BIT_KHR)) {
         deviceInfo.spirvCapabilities.push_back(spv::CapabilityDotProductInput4x8Bit);
     }
 
-    if (std::find(extVector.begin(), extVector.end(), "cl_khr_expect_assume") != extVector.end()) {
+    if (hasExtension("cl_khr_expect_assume")) {
         deviceInfo.spirvExtensions.push_back("SPV_KHR_expect_assume");
         deviceInfo.spirvCapabilities.push_back(spv::CapabilityExpectAssumeKHR);
     }
 
-    if (std::find(extVector.begin(), extVector.end(), "cl_khr_extended_bit_ops") != extVector.end()) {
+    if (hasExtension("cl_khr_extended_bit_ops")) {
         deviceInfo.spirvExtensions.push_back("SPV_KHR_bit_instructions");
         deviceInfo.spirvCapabilities.push_back(spv::CapabilityBitInstructions);
     }
 
-    if (std::find(extVector.begin(), extVector.end(), "cl_khr_integer_dot_product") != extVector.end()) {
+    if (hasExtension("cl_khr_integer_dot_product")) {
         deviceInfo.spirvExtensions.push_back("SPV_KHR_integer_dot_product");
         deviceInfo.spirvCapabilities.push_back(spv::CapabilityDotProduct);
         deviceInfo.spirvCapabilities.push_back(spv::CapabilityDotProductInput4x8BitPacked);
     }
 
-    if (std::find(extVector.begin(), extVector.end(), "cl_khr_kernel_clock") != extVector.end()) {
+    if (hasExtension("cl_khr_kernel_clock")) {
         deviceInfo.spirvExtensions.push_back("SPV_KHR_shader_clock");
         deviceInfo.spirvCapabilities.push_back(spv::CapabilityShaderClockKHR);
     }
 
-    if (std::find(extVector.begin(), extVector.end(), "cl_khr_spirv_linkonce_odr") != extVector.end()) {
+    if (hasExtension("cl_khr_spirv_linkonce_odr")) {
         deviceInfo.spirvExtensions.push_back("SPV_KHR_linkonce_odr");
     }
 
-    if (std::find(extVector.begin(), extVector.end(), "cl_khr_spirv_no_integer_wrap_decoration") != extVector.end()) {
+    if (hasExtension("cl_khr_spirv_no_integer_wrap_decoration")) {
         deviceInfo.spirvExtensions.push_back("SPV_KHR_no_integer_wrap_decoration");
     }
 
-    if (std::find(extVector.begin(), extVector.end(), "cl_khr_subgroup_rotate") != extVector.end()) {
+    if (hasExtension("cl_khr_subgroup_rotate")) {
         deviceInfo.spirvExtensions.push_back("SPV_KHR_subgroup_rotate");
         deviceInfo.spirvCapabilities.push_back(spv::CapabilityGroupNonUniformRotateKHR);
     }
 
-    if (std::find(extVector.begin(), extVector.end(), "cl_khr_work_group_uniform_arithmetic") != extVector.end()) {
+    if (hasExtension("cl_khr_work_group_uniform_arithmetic")) {
         deviceInfo.spirvExtensions.push_back("SPV_KHR_uniform_group_instructions");
         deviceInfo.spirvCapabilities.push_back(spv::CapabilityGroupUniformArithmeticKHR);
     }
 
-    if (std::find(extVector.begin(), extVector.end(), "cl_intel_bfloat16_conversions") != extVector.end()) {
+    if (hasExtension("cl_intel_bfloat16_conversions")) {
         deviceInfo.spirvExtensions.push_back("SPV_INTEL_bfloat16_conversion");
         deviceInfo.spirvCapabilities.push_back(spv::CapabilityBFloat16ConversionINTEL);
     }
 
-    if (std::find(extVector.begin(), extVector.end(), "cl_intel_spirv_device_side_avc_motion_estimation") != extVector.end()) {
+    if (hasExtension("cl_intel_spirv_device_side_avc_motion_estimation")) {
         deviceInfo.spirvExtensions.push_back("SPV_INTEL_device_side_avc_motion_estimation");
         deviceInfo.spirvCapabilities.push_back(spv::CapabilitySubgroupAvcMotionEstimationChromaINTEL);
         deviceInfo.spirvCapabilities.push_back(spv::CapabilitySubgroupAvcMotionEstimationINTEL);
         deviceInfo.spirvCapabilities.push_back(spv::CapabilitySubgroupAvcMotionEstimationIntraINTEL);
     }
 
-    if (std::find(extVector.begin(), extVector.end(), "cl_intel_spirv_media_block_io") != extVector.end()) {
+    if (hasExtension("cl_intel_spirv_media_block_io")) {
         deviceInfo.spirvExtensions.push_back("SPV_INTEL_media_block_io");
         deviceInfo.spirvCapabilities.push_back(spv::CapabilitySubgroupImageMediaBlockIOINTEL);
     }
 
-    if (std::find(extVector.begin(), extVector.end(), "cl_intel_spirv_subgroups") != extVector.end()) {
+    if (hasExtension("cl_intel_spirv_subgroups")) {
         deviceInfo.spirvExtensions.push_back("SPV_INTEL_subgroups");
         deviceInfo.spirvCapabilities.push_back(spv::CapabilitySubgroupBufferBlockIOINTEL);
         deviceInfo.spirvCapabilities.push_back(spv::CapabilitySubgroupImageBlockIOINTEL);
         deviceInfo.spirvCapabilities.push_back(spv::CapabilitySubgroupShuffleINTEL);
     }
 
-    if (std::find(extVector.begin(), extVector.end(), "cl_intel_split_work_group_barrier") != extVector.end()) {
+    if (hasExtension("cl_intel_split_work_group_barrier")) {
         deviceInfo.spirvExtensions.push_back("SPV_INTEL_split_barrier");
         deviceInfo.spirvCapabilities.push_back(spv::CapabilitySplitBarrierINTEL);
     }
 
-    if (std::find(extVector.begin(), extVector.end(), "cl_intel_subgroup_buffer_prefetch") != extVector.end()) {
+    if (hasExtension("cl_intel_subgroup_buffer_prefetch")) {
         deviceInfo.spirvExtensions.push_back("SPV_INTEL_subgroup_buffer_prefetch");
         deviceInfo.spirvCapabilities.push_back(spv::CapabilitySubgroupBufferPrefetchINTEL);
     }
@@ -618,10 +594,6 @@ void ClDevice::initializeSpirvQueries() {
             deviceInfo.spirvCapabilities.push_back(cap);
         }
     }
-}
-
-const std::string ClDevice::getClDeviceName() const {
-    return this->getDevice().getDeviceInfo().name;
 }
 
 } // namespace LEO

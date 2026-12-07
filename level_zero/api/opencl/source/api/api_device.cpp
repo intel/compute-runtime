@@ -186,7 +186,7 @@ cl_int CL_API_CALL clAddCommentINTEL(cl_device_id device, const char *comment) {
         return tracingScope.exit(retVal);
     }
 
-    auto aubCenter = pDevice->getL0Object()->getNEODevice()->getRootDeviceEnvironment().aubCenter.get();
+    auto aubCenter = pDevice->getDevice().getRootDeviceEnvironment().aubCenter.get();
 
     if (!comment || (aubCenter && !aubCenter->getAubManager())) {
         return tracingScope.exit(CL_INVALID_VALUE);
