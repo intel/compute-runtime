@@ -8,7 +8,7 @@
 #include "level_zero/sysman/source/api/temperature/linux/sysman_os_temperature_imp.h"
 
 #include "shared/source/debug_settings/debug_settings_manager.h"
-#include "shared/source/helpers/preprocessor.h"
+#include "shared/source/helpers/debug_helpers.h"
 
 #include "level_zero/sysman/source/shared/linux/kmd_interface/sysman_kmd_interface.h"
 #include "level_zero/sysman/source/shared/linux/pmt/sysman_pmt.h"

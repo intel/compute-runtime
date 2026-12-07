@@ -8,7 +8,7 @@
 #include "level_zero/sysman/source/api/vf_management/linux/sysman_os_vf_imp.h"
 
 #include "shared/source/debug_settings/debug_settings_manager.h"
-#include "shared/source/helpers/preprocessor.h"
+#include "shared/source/helpers/debug_helpers.h"
 #include "shared/source/os_interface/linux/engine_info.h"
 #include "shared/source/utilities/directory.h"
 

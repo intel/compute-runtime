@@ -8,7 +8,7 @@
 #include "level_zero/sysman/source/api/events/linux/sysman_os_events_imp.h"
 
 #include "shared/source/debug_settings/debug_settings_manager.h"
-#include "shared/source/helpers/preprocessor.h"
+#include "shared/source/helpers/debug_helpers.h"
 
 #include "level_zero/sysman/source/api/events/linux/sysman_os_events_netlink.h"
 #include "level_zero/sysman/source/api/global_operations/sysman_global_operations.h"

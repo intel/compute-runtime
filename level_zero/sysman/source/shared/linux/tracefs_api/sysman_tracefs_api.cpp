@@ -9,7 +9,6 @@
 
 #include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/helpers/debug_helpers.h"
-#include "shared/source/helpers/preprocessor.h"
 #include "shared/source/os_interface/os_library.h"
 
 #include <cerrno>

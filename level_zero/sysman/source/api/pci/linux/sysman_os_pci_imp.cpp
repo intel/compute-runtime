@@ -10,7 +10,7 @@
 #include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/execution_environment/root_device_environment.h"
 #include "shared/source/helpers/bit_helpers.h"
-#include "shared/source/helpers/preprocessor.h"
+#include "shared/source/helpers/debug_helpers.h"
 #include "shared/source/utilities/directory.h"
 
 #include "level_zero/include/level_zero/zes_intel_gpu_sysman.h"

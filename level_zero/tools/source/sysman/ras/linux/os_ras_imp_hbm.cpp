@@ -6,7 +6,7 @@
  */
 
 #include "shared/source/debug_settings/debug_settings_manager.h"
-#include "shared/source/helpers/preprocessor.h"
+#include "shared/source/helpers/debug_helpers.h"
 
 #include "level_zero/core/source/device/device.h"
 #include "level_zero/tools/source/sysman/firmware_util/firmware_util.h"

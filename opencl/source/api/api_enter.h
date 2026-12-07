@@ -7,7 +7,7 @@
 
 #pragma once
 
-#include "shared/source/helpers/preprocessor.h"
+#include "shared/source/helpers/debug_helpers.h"
 
 #include "opencl/source/utilities/cl_logger.h"
 

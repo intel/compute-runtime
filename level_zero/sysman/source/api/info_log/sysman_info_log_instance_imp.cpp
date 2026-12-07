@@ -8,7 +8,7 @@
 #include "level_zero/sysman/source/api/info_log/sysman_info_log_instance_imp.h"
 
 #include "shared/source/debug_settings/debug_settings_manager.h"
-#include "shared/source/helpers/preprocessor.h"
+#include "shared/source/helpers/debug_helpers.h"
 
 namespace L0 {
 namespace Sysman {

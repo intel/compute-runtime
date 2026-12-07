@@ -7,7 +7,6 @@
 
 #pragma once
 #include "shared/source/helpers/debug_helpers.h"
-#include "shared/source/helpers/preprocessor.h"
 
 #include "level_zero/core/source/helpers/api_handle_helper.h"
 #include "level_zero/tools/source/metrics/os_interface_metric.h"

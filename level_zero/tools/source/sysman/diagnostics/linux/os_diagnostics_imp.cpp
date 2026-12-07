@@ -8,7 +8,7 @@
 #include "level_zero/tools/source/sysman/diagnostics/linux/os_diagnostics_imp.h"
 
 #include "shared/source/debug_settings/debug_settings_manager.h"
-#include "shared/source/helpers/preprocessor.h"
+#include "shared/source/helpers/debug_helpers.h"
 #include "shared/source/helpers/sleep.h"
 #include "shared/source/helpers/string.h"
 

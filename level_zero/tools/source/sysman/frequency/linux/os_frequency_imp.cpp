@@ -8,7 +8,7 @@
 #include "level_zero/tools/source/sysman/frequency/linux/os_frequency_imp.h"
 
 #include "shared/source/debug_settings/debug_settings_manager.h"
-#include "shared/source/helpers/preprocessor.h"
+#include "shared/source/helpers/debug_helpers.h"
 
 #include "level_zero/tools/source/sysman/linux/os_sysman_imp.h"
 

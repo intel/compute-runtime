@@ -7,7 +7,7 @@
 
 #include "opencl/test/unit_test/utilities/file_logger_tests.h"
 
-#include "shared/source/helpers/preprocessor.h"
+#include "shared/source/helpers/debug_helpers.h"
 #include "shared/test/common/helpers/gtest_helpers.h"
 #include "shared/test/common/helpers/mock_file_io.h"
 #include "shared/test/common/mocks/mock_device.h"

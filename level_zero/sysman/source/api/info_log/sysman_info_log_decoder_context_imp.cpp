@@ -8,7 +8,7 @@
 #include "level_zero/sysman/source/api/info_log/sysman_info_log_decoder_context_imp.h"
 
 #include "shared/source/debug_settings/debug_settings_manager.h"
-#include "shared/source/helpers/preprocessor.h"
+#include "shared/source/helpers/debug_helpers.h"
 
 #include "level_zero/sysman/source/api/info_log/sysman_os_info_log.h"
 
