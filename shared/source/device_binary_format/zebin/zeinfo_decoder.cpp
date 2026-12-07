@@ -373,11 +373,13 @@ void populateKernelMiscInfo(KernelDescriptor &dst, KernelMiscArgInfos &kernelMis
         populateIfNotEmpty(std::move(srcMetadata.typeName), dstMetadata.type, Tags::KernelMiscInfo::ArgsInfo::typeName, outWarning);
         populateIfNotEmpty(std::move(srcMetadata.typeQualifiers), dstMetadata.typeQualifiers, Tags::KernelMiscInfo::ArgsInfo::typeQualifiers, outWarning);
 
-        ArgTypeTraits dstTypeTraits = {};
-        dstTypeTraits.accessQualifier = KernelArgMetadata::parseAccessQualifier(dstMetadata.accessQualifier);
-        dstTypeTraits.addressQualifier = KernelArgMetadata::parseAddressSpace(dstMetadata.addressQualifier);
-        dstTypeTraits.typeQualifiers = KernelArgMetadata::parseTypeQualifiers(dstMetadata.typeQualifiers);
-        dst.payloadMappings.explicitArgs.at(srcMetadata.index).getTraits() = std::move(dstTypeTraits);
+        if (static_cast<size_t>(srcMetadata.index) < dst.payloadMappings.explicitArgs.size()) {
+            ArgTypeTraits dstTypeTraits = {};
+            dstTypeTraits.accessQualifier = KernelArgMetadata::parseAccessQualifier(dstMetadata.accessQualifier);
+            dstTypeTraits.addressQualifier = KernelArgMetadata::parseAddressSpace(dstMetadata.addressQualifier);
+            dstTypeTraits.typeQualifiers = KernelArgMetadata::parseTypeQualifiers(dstMetadata.typeQualifiers);
+            dst.payloadMappings.explicitArgs.at(srcMetadata.index).getTraits() = std::move(dstTypeTraits);
+        }
 
         auto semicolonPos = dstMetadata.type.find(';');
         if (semicolonPos != std::string::npos) {

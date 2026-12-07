@@ -859,6 +859,8 @@ kernels_misc_info:
     kernel1Info->kernelDescriptor.kernelMetadata.kernelName = "kernel1";
     auto kernel2Info = new KernelInfo();
     kernel2Info->kernelDescriptor.kernelMetadata.kernelName = "kernel2";
+    kernel1Info->kernelDescriptor.payloadMappings.explicitArgs.resize(1);
+    kernel2Info->kernelDescriptor.payloadMappings.explicitArgs.resize(4);
 
     programInfo.kernelInfos.reserve(2);
     programInfo.kernelInfos.push_back(kernel1Info);
@@ -973,6 +975,48 @@ kernels_misc_info:
 
     auto expectedWarning = "DeviceBinaryFormat::zebin : Unrecognized entry: pickle in kernels_misc_info zeInfo's section.\n";
     EXPECT_STREQ(outWarnings.c_str(), expectedWarning);
+}
+
+TEST(DecodeKernelMiscInfo, givenArgsInfoIndexWithoutPayloadArgumentWhenDecodingKernelsMiscInfoSectionThenOnlyExtendedMetadataIsPopulated) {
+    NEO::ConstStringRef kernelMiscInfo = R"===(---
+kernels_misc_info:
+  - name:            some_kernel
+    args_info:
+      - index:           0
+        name:            a
+        address_qualifier: __global
+        access_qualifier: NONE
+        type_name:       'int*;8'
+        type_qualifiers: NONE
+      - index:           1
+        name:            b
+        address_qualifier: __global
+        access_qualifier: __read_only
+        type_name:       'image2d_t;8'
+        type_qualifiers: NONE
+...
+)===";
+    auto kernelInfo = new KernelInfo();
+    kernelInfo->kernelDescriptor.kernelMetadata.kernelName = "some_kernel";
+    kernelInfo->kernelDescriptor.payloadMappings.explicitArgs.resize(1);
+
+    NEO::ProgramInfo programInfo;
+    programInfo.kernelMiscInfoPos = 0u;
+    programInfo.kernelInfos.push_back(kernelInfo);
+
+    std::string outWarnings, outErrors;
+    auto res = NEO::Zebin::ZeInfo::decodeAndPopulateKernelMiscInfo(programInfo.kernelMiscInfoPos, programInfo.kernelInfos, kernelMiscInfo, outErrors, outWarnings);
+    EXPECT_EQ(DecodeError::success, res);
+    EXPECT_TRUE(outErrors.empty()) << outErrors;
+    EXPECT_TRUE(outWarnings.empty()) << outWarnings;
+
+    const auto &kernelDescriptor = kernelInfo->kernelDescriptor;
+    ASSERT_EQ(1u, kernelDescriptor.payloadMappings.explicitArgs.size());
+    EXPECT_EQ(KernelArgMetadata::AddrGlobal, kernelDescriptor.payloadMappings.explicitArgs[0].getTraits().addressQualifier);
+
+    ASSERT_EQ(2u, kernelDescriptor.explicitArgsExtendedMetadata.size());
+    EXPECT_STREQ("b", kernelDescriptor.explicitArgsExtendedMetadata[1].argName.c_str());
+    EXPECT_STREQ("image2d_t", kernelDescriptor.explicitArgsExtendedMetadata[1].type.c_str());
 }
 
 TEST(DecodeKernelMiscInfo, givenUnrecognizedEntryInArgsInfoWhenDecodingKernelsMiscInfoSectionThenEmitWarning) {

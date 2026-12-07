@@ -785,7 +785,7 @@ struct TimestampCompletionMockEvent : public L0::EventImp<uint64_t> {
 
         this->totalEventSize = 128;
         hostAddressFromPool = eventPoolAllocation->getGraphicsAllocation(0)->getUnderlyingBuffer();
-        this->csrs[0] = device->getNEODevice()->getDefaultEngine().commandStreamReceiver;
+        this->setCsr(device->getNEODevice()->getDefaultEngine().commandStreamReceiver, true);
 
         this->maxPacketCount = 1;
     }
