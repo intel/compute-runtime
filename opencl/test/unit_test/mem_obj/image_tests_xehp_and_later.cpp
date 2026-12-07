@@ -7,6 +7,7 @@
 
 #include "shared/source/command_container/encode_surface_state.h"
 #include "shared/source/gmm_helper/gmm.h"
+#include "shared/source/gmm_helper/gmm_format.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/source/helpers/image_plane.h"
 #include "shared/source/memory_manager/memory_manager.h"
@@ -60,12 +61,12 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, XeHPAndLaterImageTests, givenCompressionEnabledWhen
     auto image = std::unique_ptr<Image>(ImageHelperUlt<Image2dDefaults>::create(&context));
     auto imageHw = static_cast<ImageHw<FamilyType> *>(image.get());
 
-    mockGmmClient->capturedFormat = GMM_FORMAT_INVALID;
+    mockGmmClient->capturedFormat = GmmFormat::invalid;
     auto surfaceState = FamilyType::cmdInitRenderSurfaceState;
     surfaceState.setAuxiliarySurfaceMode(RENDER_SURFACE_STATE::AUXILIARY_SURFACE_MODE::AUXILIARY_SURFACE_MODE_AUX_NONE);
     imageHw->setImageArg(&surfaceState, false, 0, context.getDevice(0)->getRootDeviceIndex());
     EXPECT_EQ(0u, surfaceState.getCompressionFormat());
-    EXPECT_EQ(GMM_FORMAT_INVALID, mockGmmClient->capturedFormat);
+    EXPECT_EQ(GmmFormat::invalid, mockGmmClient->capturedFormat);
 
     auto gmm = image->getMultiGraphicsAllocation().getDefaultGraphicsAllocation()->getDefaultGmm();
     gmm->setCompressionEnabled(true);
@@ -75,13 +76,13 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, XeHPAndLaterImageTests, givenCompressionEnabledWhen
     EXPECT_TRUE(EncodeSurfaceState<FamilyType>::isAuxModeEnabled(&surfaceState, gmm));
 
     EXPECT_NE(0u, surfaceState.getCompressionFormat());
-    EXPECT_EQ(static_cast<MockGmmResourceInfo *>(gmm->gmmResourceInfo.get())->mockResourceCreateParams.Format, mockGmmClient->capturedFormat);
+    EXPECT_EQ(image->getSurfaceFormatInfo().surfaceFormat.gmmSurfaceFormat, mockGmmClient->capturedFormat);
 }
 
 HWTEST2_F(XeHPAndLaterImageTests, givenCompressionWhenAppendingImageFromBufferThenTwoIsSetAsCompressionFormat, IsXeHpcCore) {
     MockContext context;
 
-    uint32_t compressionFormat = context.getDevice(0)->getGmmHelper()->getClientContext()->getSurfaceStateCompressionFormat(GMM_RESOURCE_FORMAT::GMM_FORMAT_GENERIC_8BIT);
+    uint32_t compressionFormat = context.getDevice(0)->getGmmHelper()->getClientContext()->getSurfaceStateCompressionFormat(GmmFormat::generic8bit);
 
     cl_int retVal = CL_SUCCESS;
     cl_image_format imageFormat = {};

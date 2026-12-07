@@ -8,6 +8,7 @@
 #include "shared/source/command_container/command_encoder.h"
 #include "shared/source/execution_environment/root_device_environment.h"
 #include "shared/source/gmm_helper/client_context/gmm_client_context.h"
+#include "shared/source/gmm_helper/gmm_format.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/source/helpers/bit_helpers.h"
 #include "shared/source/helpers/compiler_product_helper.h"
@@ -219,7 +220,7 @@ aub_stream::MMIOList GfxCoreHelperHw<Family>::getExtraMmioList(const HardwareInf
     aub_stream::MMIOList mmioList;
 
     if (compressedBuffersSupported(hwInfo) || compressedImagesSupported(hwInfo)) {
-        uint32_t format = gmmHelper.getClientContext()->getSurfaceStateCompressionFormat(GMM_RESOURCE_FORMAT::GMM_FORMAT_GENERIC_8BIT);
+        uint32_t format = gmmHelper.getClientContext()->getSurfaceStateCompressionFormat(GmmFormat::generic8bit);
 
         if (debugManager.flags.ForceBufferCompressionFormat.get() != -1) {
             format = static_cast<uint32_t>(debugManager.flags.ForceBufferCompressionFormat.get());

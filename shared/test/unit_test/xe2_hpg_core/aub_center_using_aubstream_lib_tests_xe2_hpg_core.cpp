@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024 Intel Corporation
+ * Copyright (C) 2024-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -7,6 +7,7 @@
 
 #include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/gmm_helper/client_context/gmm_client_context.h"
+#include "shared/source/gmm_helper/gmm_format.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
@@ -57,7 +58,7 @@ HWTEST2_F(AubHelperCompressionXe2AndLaterTests, givenCompressionEnabledAndAddMmi
     MockExecutionEnvironment executionEnvironment{};
     RootDeviceEnvironment &rootDeviceEnvironment = *executionEnvironment.rootDeviceEnvironments[0];
     auto &gmmHelper = *rootDeviceEnvironment.getGmmHelper();
-    uint32_t compressionFormat = gmmHelper.getClientContext()->getSurfaceStateCompressionFormat(GMM_RESOURCE_FORMAT::GMM_FORMAT_GENERIC_8BIT);
+    uint32_t compressionFormat = gmmHelper.getClientContext()->getSurfaceStateCompressionFormat(GmmFormat::generic8bit);
 
     {
         VariableBackup<aub_stream::MMIOList> backup(&aub_stream_stubs::mmioListInjected);
@@ -93,7 +94,7 @@ HWTEST2_F(AubHelperCompressionXe2AndLaterTests, givenCompressionDisabledWhenCrea
     MockExecutionEnvironment executionEnvironment{};
     RootDeviceEnvironment &rootDeviceEnvironment = *executionEnvironment.rootDeviceEnvironments[0];
     auto &gmmHelper = *rootDeviceEnvironment.getGmmHelper();
-    uint32_t compressionFormat = gmmHelper.getClientContext()->getSurfaceStateCompressionFormat(GMM_RESOURCE_FORMAT::GMM_FORMAT_GENERIC_8BIT);
+    uint32_t compressionFormat = gmmHelper.getClientContext()->getSurfaceStateCompressionFormat(GmmFormat::generic8bit);
 
     for (auto &param : params) {
         VariableBackup<aub_stream::MMIOList> backup(&aub_stream_stubs::mmioListInjected);

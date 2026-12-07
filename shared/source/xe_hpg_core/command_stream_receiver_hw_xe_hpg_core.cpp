@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/source/gmm_helper/gmm_format.h"
 #include "shared/source/memory_manager/compression_selector.h"
 #include "shared/source/xe_hpg_core/hw_cmds_xe_hpg_core_base.h"
 #include "shared/source/xe_hpg_core/hw_info.h"
@@ -71,7 +72,7 @@ void BlitCommandsHelper<Family>::appendBlitCommandsBlockCopy(const BlitPropertie
 
     appendClearColor(blitProperties, blitCmd);
 
-    uint32_t compressionFormat = rootDeviceEnvironment.getGmmClientContext()->getSurfaceStateCompressionFormat(GMM_RESOURCE_FORMAT::GMM_FORMAT_GENERIC_8BIT);
+    uint32_t compressionFormat = rootDeviceEnvironment.getGmmClientContext()->getSurfaceStateCompressionFormat(GmmFormat::generic8bit);
     if (debugManager.flags.ForceBufferCompressionFormat.get() != -1) {
         compressionFormat = debugManager.flags.ForceBufferCompressionFormat.get();
     }

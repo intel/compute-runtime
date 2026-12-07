@@ -220,9 +220,9 @@ void Gmm::applyAuxFlagsForImage(ImageInfo &imgInfo, bool preferCompressed) {
     auto *resourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(this->resourceParamsData.data());
 
     if (resourceParams->Flags.Info.MediaCompressed) {
-        compressionFormat = gmmHelper->getClientContext()->getMediaSurfaceStateCompressionFormat(resourceParams->Format);
+        compressionFormat = gmmHelper->getClientContext()->getMediaSurfaceStateCompressionFormat(imgInfo.surfaceFormat->gmmSurfaceFormat);
     } else {
-        compressionFormat = gmmHelper->getClientContext()->getSurfaceStateCompressionFormat(resourceParams->Format);
+        compressionFormat = gmmHelper->getClientContext()->getSurfaceStateCompressionFormat(imgInfo.surfaceFormat->gmmSurfaceFormat);
     }
 
     bool compressionFormatSupported = false;

@@ -7,6 +7,7 @@
 
 #include "shared/source/command_container/encode_surface_state.h"
 #include "shared/source/gmm_helper/client_context/gmm_client_context.h"
+#include "shared/source/gmm_helper/gmm_format.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
@@ -32,7 +33,7 @@ HWTEST2_F(XeHPAndLaterBufferTests, givenDebugFlagSetWhenProgramingSurfaceStateTh
     MockContext context;
 
     auto gmmContext = context.getDevice(0)->getGmmHelper()->getClientContext();
-    uint32_t defaultCompressionFormat = gmmContext->getSurfaceStateCompressionFormat(GMM_RESOURCE_FORMAT::GMM_FORMAT_GENERIC_8BIT);
+    uint32_t defaultCompressionFormat = gmmContext->getSurfaceStateCompressionFormat(GmmFormat::generic8bit);
 
     auto retVal = CL_SUCCESS;
     GmmRequirements gmmRequirements{};

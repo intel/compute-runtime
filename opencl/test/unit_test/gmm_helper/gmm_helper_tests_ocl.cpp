@@ -421,6 +421,15 @@ TEST_F(GmmCompressionTests, givenInvalidCompressionFormatAndFlatCcsFtrNotSetWhen
     EXPECT_TRUE(queryGmm->isCompressionEnabled());
 }
 
+TEST_F(GmmCompressionTests, givenImageFormatWhenQueryingImageParamsThenCompressionFormatIsQueriedForGmmFormatOfImage) {
+    auto mockGmmClient = static_cast<MockGmmClientContext *>(getGmmClientContext());
+    imgInfo.surfaceFormat = &SurfaceFormats::readOnlyDepth()[2].surfaceFormat;
+
+    MockGmm::queryImgParams(getGmmHelper(), imgInfo, true);
+
+    EXPECT_EQ(imgInfo.surfaceFormat->gmmSurfaceFormat, mockGmmClient->capturedFormat);
+}
+
 TEST_F(GmmCompressionTests, givenPackedYuvFormatWhenQueryingThenDisallow) {
     for (auto &surfaceFormat : SurfaceFormats::packedYuv()) {
         imgInfo.surfaceFormat = &surfaceFormat.surfaceFormat;

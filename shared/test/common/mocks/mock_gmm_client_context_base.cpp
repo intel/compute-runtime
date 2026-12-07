@@ -22,13 +22,13 @@ void MockGmmClientContextBase::destroyResInfoObject(GMM_RESOURCE_INFO *pResInfo)
     delete[] reinterpret_cast<char *>(pResInfo);
 }
 
-uint8_t MockGmmClientContextBase::getSurfaceStateCompressionFormat(GMM_RESOURCE_FORMAT format) {
+uint8_t MockGmmClientContextBase::getSurfaceStateCompressionFormat(GmmFormat format) {
     capturedFormat = format;
     getSurfaceStateCompressionFormatCalled++;
     return compressionFormatToReturn;
 }
 
-uint8_t MockGmmClientContextBase::getMediaSurfaceStateCompressionFormat(GMM_RESOURCE_FORMAT format) {
+uint8_t MockGmmClientContextBase::getMediaSurfaceStateCompressionFormat(GmmFormat format) {
     capturedFormat = format;
     getMediaSurfaceStateCompressionFormatCalled++;
     return compressionFormatToReturn;

@@ -130,6 +130,7 @@ class GmmResourceInfo : NonCopyableAndNonMovableClass {
     friend class GmmClientContext;
 
     MOCKABLE_VIRTUAL GMM_RESOURCE_FLAG *getResourceFlags() { return &resourceInfo->GetResFlags(); }
+    MOCKABLE_VIRTUAL GMM_RESOURCE_FORMAT getResourceFormat() const { return this->resourceInfo->GetResourceFormat(); }
 
     using UniquePtrType = std::unique_ptr<GMM_RESOURCE_INFO, std::function<void(GMM_RESOURCE_INFO *)>>;
 

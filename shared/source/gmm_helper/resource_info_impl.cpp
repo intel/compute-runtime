@@ -101,7 +101,7 @@ uint32_t GmmResourceInfo::getAuxQPitch() { return resourceInfo->GetAuxQPitch(); 
 
 uint32_t GmmResourceInfo::getMipTailStartLODSurfaceState() { return resourceInfo->GetMipTailStartLodSurfaceState(); }
 
-bool GmmResourceInfo::hasFormat(GmmFormat format) const { return this->resourceInfo->GetResourceFormat() == toGmmResourceFormat(format); }
+bool GmmResourceInfo::hasFormat(GmmFormat format) const { return this->getResourceFormat() == toGmmResourceFormat(format); }
 
 GMM_SURFACESTATE_FORMAT GmmResourceInfo::getResourceFormatSurfaceState() { return resourceInfo->GetResourceFormatSurfaceState(); }
 
@@ -139,9 +139,9 @@ GmmCompressionType GmmResourceInfo::getCompressionType() {
     return flags->Info.RenderCompressed ? GmmCompressionType::render : GmmCompressionType::none;
 }
 
-uint8_t GmmResourceInfo::getSurfaceStateCompressionFormat() { return this->clientContext->getSurfaceStateCompressionFormat(this->resourceInfo->GetResourceFormat()); }
+uint8_t GmmResourceInfo::getSurfaceStateCompressionFormat() { return this->clientContext->getHandle()->GetSurfaceStateCompressionFormat(this->getResourceFormat()); }
 
-uint8_t GmmResourceInfo::getMediaSurfaceStateCompressionFormat() { return this->clientContext->getMediaSurfaceStateCompressionFormat(this->resourceInfo->GetResourceFormat()); }
+uint8_t GmmResourceInfo::getMediaSurfaceStateCompressionFormat() { return this->clientContext->getHandle()->GetMediaSurfaceStateCompressionFormat(this->getResourceFormat()); }
 
 bool GmmResourceInfo::isCacheable() { return getResourceFlags()->Info.Cacheable; }
 

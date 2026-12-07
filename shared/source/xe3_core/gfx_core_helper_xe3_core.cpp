@@ -14,6 +14,7 @@ using Family = NEO::Xe3CoreFamily;
 
 #include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/gmm_helper/client_context/gmm_client_context.h"
+#include "shared/source/gmm_helper/gmm_format.h"
 #include "shared/source/helpers/flat_batch_buffer_helper_hw.inl"
 #include "shared/source/helpers/gfx_core_helper_base.inl"
 #include "shared/source/helpers/gfx_core_helper_dg2_and_later.inl"
@@ -35,7 +36,7 @@ aub_stream::MMIOList GfxCoreHelperHw<Family>::getExtraMmioList(const HardwareInf
     aub_stream::MMIOList mmioList;
 
     if (compressedBuffersSupported(hwInfo) || compressedImagesSupported(hwInfo)) {
-        uint32_t format = gmmHelper.getClientContext()->getSurfaceStateCompressionFormat(GMM_RESOURCE_FORMAT::GMM_FORMAT_GENERIC_8BIT);
+        uint32_t format = gmmHelper.getClientContext()->getSurfaceStateCompressionFormat(GmmFormat::generic8bit);
 
         if (debugManager.flags.ForceBufferCompressionFormat.get() != -1) {
             format = static_cast<uint32_t>(debugManager.flags.ForceBufferCompressionFormat.get());

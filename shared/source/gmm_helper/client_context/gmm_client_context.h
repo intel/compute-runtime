@@ -24,6 +24,7 @@ class FreeGpuVirtualAddressGmm;
 class ReserveGpuVirtualAddressGmm;
 class FreeReservedGpuVirtualAddressGmm;
 class DeallocateGmm;
+enum class GmmFormat : uint32_t;
 
 class GmmClientContext : public NonCopyableClass {
   public:
@@ -52,8 +53,8 @@ class GmmClientContext : public NonCopyableClass {
         return retVal;
     }
 
-    MOCKABLE_VIRTUAL uint8_t getSurfaceStateCompressionFormat(GMM_RESOURCE_FORMAT format);
-    MOCKABLE_VIRTUAL uint8_t getMediaSurfaceStateCompressionFormat(GMM_RESOURCE_FORMAT format);
+    MOCKABLE_VIRTUAL uint8_t getSurfaceStateCompressionFormat(GmmFormat format);
+    MOCKABLE_VIRTUAL uint8_t getMediaSurfaceStateCompressionFormat(GmmFormat format);
 
     void setHandleAllocator(std::unique_ptr<GmmHandleAllocator> allocator);
 

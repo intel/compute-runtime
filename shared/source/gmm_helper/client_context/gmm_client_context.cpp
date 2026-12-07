@@ -10,6 +10,7 @@
 #include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/execution_environment/root_device_environment.h"
 #include "shared/source/gmm_helper/client_context/gmm_handle_allocator.h"
+#include "shared/source/gmm_helper/gmm_format_helper.h"
 #include "shared/source/gmm_helper/gmm_interface.h"
 #include "shared/source/gmm_helper/resource_info.h"
 #include "shared/source/helpers/debug_helpers.h"
@@ -91,12 +92,12 @@ uint32_t GmmClientContext::cachePolicyGetPATIndex(GMM_RESOURCE_INFO &gmmResource
     return patIndex;
 }
 
-uint8_t GmmClientContext::getSurfaceStateCompressionFormat(GMM_RESOURCE_FORMAT format) {
-    return clientContext->GetSurfaceStateCompressionFormat(format);
+uint8_t GmmClientContext::getSurfaceStateCompressionFormat(GmmFormat format) {
+    return clientContext->GetSurfaceStateCompressionFormat(toGmmResourceFormat(format));
 }
 
-uint8_t GmmClientContext::getMediaSurfaceStateCompressionFormat(GMM_RESOURCE_FORMAT format) {
-    return clientContext->GetMediaSurfaceStateCompressionFormat(format);
+uint8_t GmmClientContext::getMediaSurfaceStateCompressionFormat(GmmFormat format) {
+    return clientContext->GetMediaSurfaceStateCompressionFormat(toGmmResourceFormat(format));
 }
 
 } // namespace NEO

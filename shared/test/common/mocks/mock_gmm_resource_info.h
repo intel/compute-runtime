@@ -156,6 +156,7 @@ class MockGmmResourceInfo : public GmmResourceInfo {
     void computeRowPitch();
     void setupDefaultActions();
     void setSurfaceFormat();
+    GMM_RESOURCE_FORMAT getResourceFormat() const override { return this->mockResourceCreateParams.Format; }
     const SurfaceFormatInfo *surfaceFormatInfo = nullptr;
 
     size_t size = 0;

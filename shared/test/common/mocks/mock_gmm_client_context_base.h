@@ -7,6 +7,7 @@
 
 #pragma once
 #include "shared/source/gmm_helper/client_context/gmm_client_context.h"
+#include "shared/source/gmm_helper/gmm_format.h"
 
 #include <atomic>
 #include <optional>
@@ -27,14 +28,14 @@ class MockGmmClientContextBase : public GmmClientContext {
     GMM_RESOURCE_INFO *copyResInfoObject(GMM_RESOURCE_INFO *pSrcRes) override;
     void destroyResInfoObject(GMM_RESOURCE_INFO *pResInfo) override;
     long deallocate2(DeallocateGmm *deallocateGmm) override;
-    uint8_t getSurfaceStateCompressionFormat(GMM_RESOURCE_FORMAT format) override;
-    uint8_t getMediaSurfaceStateCompressionFormat(GMM_RESOURCE_FORMAT format) override;
+    uint8_t getSurfaceStateCompressionFormat(GmmFormat format) override;
+    uint8_t getMediaSurfaceStateCompressionFormat(GmmFormat format) override;
     uint64_t mapGpuVirtualAddress(MapGpuVirtualAddressGmm *pMapGpuVa) override;
     uint64_t freeGpuVirtualAddress(FreeGpuVirtualAddressGmm *pMapGpuVa) override;
     uint64_t reserveGpuVirtualAddress(ReserveGpuVirtualAddressGmm *pReserveGpuVa) override;
     uint64_t freeReservedGpuVirtualAddress(FreeReservedGpuVirtualAddressGmm *pFreeReservedGpuVa) override;
 
-    GMM_RESOURCE_FORMAT capturedFormat = GMM_FORMAT_INVALID;
+    GmmFormat capturedFormat = GmmFormat::invalid;
     bool passedWrite = false;
     bool passedNoAccess = false;
     uint8_t compressionFormatToReturn = 1;

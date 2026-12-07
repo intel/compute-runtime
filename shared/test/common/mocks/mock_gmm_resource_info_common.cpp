@@ -100,11 +100,11 @@ bool MockGmmResourceInfo::hasFormat(GmmFormat format) const {
 }
 
 uint8_t MockGmmResourceInfo::getSurfaceStateCompressionFormat() {
-    return this->compressionFormatClientContext->getSurfaceStateCompressionFormat(this->mockResourceCreateParams.Format);
+    return this->compressionFormatClientContext->getSurfaceStateCompressionFormat(this->surfaceFormatInfo->gmmSurfaceFormat);
 }
 
 uint8_t MockGmmResourceInfo::getMediaSurfaceStateCompressionFormat() {
-    return this->compressionFormatClientContext->getMediaSurfaceStateCompressionFormat(this->mockResourceCreateParams.Format);
+    return this->compressionFormatClientContext->getMediaSurfaceStateCompressionFormat(this->surfaceFormatInfo->gmmSurfaceFormat);
 }
 
 GMM_STATUS MockGmmResourceInfo::getOffset(GMM_REQ_OFFSET_INFO &reqOffsetInfo) {
