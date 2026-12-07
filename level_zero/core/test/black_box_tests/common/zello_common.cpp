@@ -909,8 +909,8 @@ VisitApi &loadVisitApi(ze_driver_handle_t driver) {
     bool visitExtensionPresent = LevelZeroBlackBoxTests::checkExtensionIsPresent(driver, extensionVector);
 
     if (visitExtensionPresent) {
-        visitFunctions.graphVisit = zeGraphVisitExt;
-        visitFunctions.commandListVisit = zeCommandListVisitExt;
+        zeDriverGetExtensionFunctionAddress(driver, "zeGraphVisitExt", reinterpret_cast<void **>(&visitFunctions.graphVisit));
+        zeDriverGetExtensionFunctionAddress(driver, "zeCommandListVisitExt", reinterpret_cast<void **>(&visitFunctions.commandListVisit));
     }
     visitFunctions.loaded = true;
     return visitFunctions;

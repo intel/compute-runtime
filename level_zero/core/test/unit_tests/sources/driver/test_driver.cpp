@@ -1849,6 +1849,7 @@ TEST_F(DriverExperimentalApiTest, whenRetrievingApiFunctionThenExpectProperPoint
     using pfnCommandListIsGraphCaptureEnabledExp = decltype(&zeCommandListIsGraphCaptureEnabledExp);
     using pfnGraphIsEmptyExp = decltype(&zeGraphIsEmptyExp);
     using pfnGraphDumpContentsExp = decltype(&zeGraphDumpContentsExp);
+    using pfnGraphVisitExt = decltype(&zeGraphVisitExt);
     using pfnCommandListGetGraphExp = decltype(&zeCommandListGetGraphExp);
     using pfnGraphSetDestructionCallbackExp = decltype(&zeGraphSetDestructionCallbackExp);
     using pfnGraphGetNodesExp = decltype(&zeGraphGetNodesExp);
@@ -1856,6 +1857,9 @@ TEST_F(DriverExperimentalApiTest, whenRetrievingApiFunctionThenExpectProperPoint
     using pfnGraphNodesUpdateExp = decltype(&zeGraphNodesUpdateExp);
     using pfnExecutableGraphNodesUpdateExp = decltype(&zeExecutableGraphNodesUpdateExp);
     using pfnExecutableGraphUpdateExp = decltype(&zeExecutableGraphUpdateExp);
+    using pfnGraphPauseCaptureExt = decltype(&zeGraphPauseCaptureExt);
+    using pfnGraphResumeCaptureExt = decltype(&zeGraphResumeCaptureExt);
+    using pfnGraphGetIdExt = decltype(&zeGraphGetIdExt);
 
     // memory function types
     using pfnMemGetIpcHandles = decltype(&zexMemGetIpcHandles);
@@ -1865,8 +1869,10 @@ TEST_F(DriverExperimentalApiTest, whenRetrievingApiFunctionThenExpectProperPoint
 
     // command list function types
     using pfnCommandListSetCleanupCallback = decltype(&zexCommandListSetCleanupCallback);
+    using pfnCommandListVisitExt = decltype(&zeCommandListVisitExt);
 
     // event function types
+    using pfnEventGetCounterBasedFlags = decltype(&zeEventGetCounterBasedFlags);
 
     // driver function addresses
     decltype(&zexDriverImportExternalPointer) expectedImport = L0::zexDriverImportExternalPointer;
@@ -1891,6 +1897,7 @@ TEST_F(DriverExperimentalApiTest, whenRetrievingApiFunctionThenExpectProperPoint
     decltype(&zexCounterBasedEventOpenIpcHandle) expectedCounterBasedEventOpenIpcHandle = L0::zexCounterBasedEventOpenIpcHandle;
     decltype(&zexCounterBasedEventCloseIpcHandle) expectedCounterBasedEventCloseIpcHandle = L0::zexCounterBasedEventCloseIpcHandle;
     decltype(&zexDeviceGetAggregatedCopyOffloadIncrementValue) expectedZexDeviceGetAggregatedCopyOffloadIncrementValueHandle = L0::zexDeviceGetAggregatedCopyOffloadIncrementValue;
+    pfnEventGetCounterBasedFlags expectedEventGetCounterBasedFlags = L0::zeEventGetCounterBasedFlags;
 
     // memory function addresses
     pfnMemGetIpcHandles expectedMemGetIpcHandles = L0::zexMemGetIpcHandles;
@@ -1901,8 +1908,10 @@ TEST_F(DriverExperimentalApiTest, whenRetrievingApiFunctionThenExpectProperPoint
     // command list function addresses
     decltype(&::zexCommandListAppendWaitOnMemory) expectedCommandListAppendWaitOnMemory = L0::zexCommandListAppendWaitOnMemory;
     decltype(&::zexCommandListAppendWriteToMemory) expectedCommandListAppendWriteToMemory = L0::zexCommandListAppendWriteToMemory;
+    decltype(&zeCommandListAppendHostFunction) expectedCommandListAppendHostFunction = L0::zeCommandListAppendHostFunction;
     pfnCommandListSetCleanupCallback expectedCommandListSetCleanupCallback = L0::zexCommandListSetCleanupCallback;
     pfnCommandListVerifyMemory expectedCommandListVerifyMemory = L0::zexCommandListVerifyMemory;
+    pfnCommandListVisitExt expectedCommandListVisitExt = L0::globalDriverDispatch.coreCommandList.pfnVisitExt;
 
     // mutable command list driver experimental extension function addresses
     pfnCommandListGetVariable expectedCommandListGetVariable = zexCommandListGetVariable;
@@ -1940,6 +1949,7 @@ TEST_F(DriverExperimentalApiTest, whenRetrievingApiFunctionThenExpectProperPoint
     pfnCommandListIsGraphCaptureEnabledExp expectedCommandListIsGraphCaptureEnabledExp = L0::zeCommandListIsGraphCaptureEnabledExp;
     pfnGraphIsEmptyExp expectedGraphIsEmptyExp = L0::zeGraphIsEmptyExp;
     pfnGraphDumpContentsExp expectedGraphDumpContentsExp = L0::zeGraphDumpContentsExp;
+    pfnGraphVisitExt expectedGraphVisitExt = L0::globalDriverDispatch.coreGraph.pfnVisitExt;
     pfnCommandListGetGraphExp expectedCommandListGetGraphExp = L0::zeCommandListGetGraphExp;
     pfnGraphSetDestructionCallbackExp expectedGraphSetDestructionCallbackExp = L0::zeGraphSetDestructionCallbackExp;
     pfnGraphGetNodesExp expectedGraphGetNodesExp = L0::zeGraphGetNodesExp;
@@ -1947,6 +1957,9 @@ TEST_F(DriverExperimentalApiTest, whenRetrievingApiFunctionThenExpectProperPoint
     pfnGraphNodesUpdateExp expectedGraphNodesUpdateExp = L0::zeGraphNodesUpdateExp;
     pfnExecutableGraphNodesUpdateExp expectedExecutableGraphNodesUpdateExp = L0::zeExecutableGraphNodesUpdateExp;
     pfnExecutableGraphUpdateExp expectedExecutableGraphUpdateExp = L0::zeExecutableGraphUpdateExp;
+    pfnGraphPauseCaptureExt expectedGraphPauseCaptureExt = L0::zeGraphPauseCaptureExt;
+    pfnGraphResumeCaptureExt expectedGraphResumeCaptureExt = L0::zeGraphResumeCaptureExt;
+    pfnGraphGetIdExt expectedGraphGetIdExt = L0::zeGraphGetIdExt;
 
     // Add EXPECT_EQ tests to verify function pointers
     void *funPtr = nullptr;
@@ -2004,6 +2017,9 @@ TEST_F(DriverExperimentalApiTest, whenRetrievingApiFunctionThenExpectProperPoint
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, zeDriverGetExtensionFunctionAddress(driverHandle, "zexDeviceGetAggregatedCopyOffloadIncrementValue", &funPtr));
     EXPECT_EQ(expectedZexDeviceGetAggregatedCopyOffloadIncrementValueHandle, reinterpret_cast<decltype(&zexDeviceGetAggregatedCopyOffloadIncrementValue)>(funPtr));
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zeDriverGetExtensionFunctionAddress(driverHandle, "zeCommandListAppendHostFunction", &funPtr));
+    EXPECT_EQ(expectedCommandListAppendHostFunction, reinterpret_cast<decltype(&zeCommandListAppendHostFunction)>(funPtr));
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, zeDriverGetExtensionFunctionAddress(driverHandle, "zexCommandListSetCleanupCallback", &funPtr));
     EXPECT_EQ(expectedCommandListSetCleanupCallback, reinterpret_cast<pfnCommandListSetCleanupCallback>(funPtr));
@@ -2077,6 +2093,9 @@ TEST_F(DriverExperimentalApiTest, whenRetrievingApiFunctionThenExpectProperPoint
     EXPECT_EQ(ZE_RESULT_SUCCESS, zeDriverGetExtensionFunctionAddress(driverHandle, "zexCommandListVerifyMemory", &funPtr));
     EXPECT_EQ(expectedCommandListVerifyMemory, reinterpret_cast<pfnCommandListVerifyMemory>(funPtr));
 
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zeDriverGetExtensionFunctionAddress(driverHandle, "zeCommandListVisitExt", &funPtr));
+    EXPECT_EQ(expectedCommandListVisitExt, reinterpret_cast<pfnCommandListVisitExt>(funPtr));
+
     EXPECT_EQ(ZE_RESULT_SUCCESS, zeDriverGetExtensionFunctionAddress(driverHandle, "zeGraphCreateExp", &funPtr));
     EXPECT_EQ(expectedGraphCreateExp, reinterpret_cast<pfnGraphCreateExp>(funPtr));
 
@@ -2110,6 +2129,9 @@ TEST_F(DriverExperimentalApiTest, whenRetrievingApiFunctionThenExpectProperPoint
     EXPECT_EQ(ZE_RESULT_SUCCESS, zeDriverGetExtensionFunctionAddress(driverHandle, "zeGraphDumpContentsExp", &funPtr));
     EXPECT_EQ(expectedGraphDumpContentsExp, reinterpret_cast<pfnGraphDumpContentsExp>(funPtr));
 
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zeDriverGetExtensionFunctionAddress(driverHandle, "zeGraphVisitExt", &funPtr));
+    EXPECT_EQ(expectedGraphVisitExt, reinterpret_cast<pfnGraphVisitExt>(funPtr));
+
     EXPECT_EQ(ZE_RESULT_SUCCESS, zeDriverGetExtensionFunctionAddress(driverHandle, "zeCommandListGetGraphExp", &funPtr));
     EXPECT_EQ(expectedCommandListGetGraphExp, reinterpret_cast<pfnCommandListGetGraphExp>(funPtr));
 
@@ -2131,6 +2153,12 @@ TEST_F(DriverExperimentalApiTest, whenRetrievingApiFunctionThenExpectProperPoint
     EXPECT_EQ(ZE_RESULT_SUCCESS, zeDriverGetExtensionFunctionAddress(driverHandle, "zeExecutableGraphUpdateExp", &funPtr));
     EXPECT_EQ(expectedExecutableGraphUpdateExp, reinterpret_cast<pfnExecutableGraphUpdateExp>(funPtr));
 
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zeDriverGetExtensionFunctionAddress(driverHandle, "zeGraphPauseCaptureExt", &funPtr));
+    EXPECT_EQ(expectedGraphPauseCaptureExt, reinterpret_cast<pfnGraphPauseCaptureExt>(funPtr));
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zeDriverGetExtensionFunctionAddress(driverHandle, "zeGraphResumeCaptureExt", &funPtr));
+    EXPECT_EQ(expectedGraphResumeCaptureExt, reinterpret_cast<pfnGraphResumeCaptureExt>(funPtr));
+
     EXPECT_EQ(ZE_RESULT_SUCCESS, zeDriverGetExtensionFunctionAddress(driverHandle, "zexMemGetIpcHandles", &funPtr));
     EXPECT_EQ(expectedMemGetIpcHandles, reinterpret_cast<pfnMemGetIpcHandles>(funPtr));
 
@@ -2142,15 +2170,12 @@ TEST_F(DriverExperimentalApiTest, whenRetrievingApiFunctionThenExpectProperPoint
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, zeDriverGetExtensionFunctionAddress(driverHandle, "zeIntelMemGetHandleForAddressRange", &funPtr));
     EXPECT_EQ(expectedIntelMemGetHandleForAddressRange, reinterpret_cast<pfnIntelMemGetHandleForAddressRange>(funPtr));
-}
 
-TEST_F(DriverExperimentalApiTest, givenApiWithDdiTableEntryWhenRetrievingExtensionFunctionAddressThenNoPointerIsReturned) {
-    for (const char *functionName : {"zeCommandListAppendHostFunction", "zeEventGetCounterBasedFlags", "zeGraphPauseCaptureExt",
-                                     "zeGraphResumeCaptureExt", "zeGraphGetIdExt", "zeCommandListVisitExt", "zeGraphVisitExt"}) {
-        void *funPtr = nullptr;
-        EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, zeDriverGetExtensionFunctionAddress(driverHandle, functionName, &funPtr)) << functionName;
-        EXPECT_EQ(nullptr, funPtr) << functionName;
-    }
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zeDriverGetExtensionFunctionAddress(driverHandle, "zeEventGetCounterBasedFlags", &funPtr));
+    EXPECT_EQ(expectedEventGetCounterBasedFlags, reinterpret_cast<pfnEventGetCounterBasedFlags>(funPtr));
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zeDriverGetExtensionFunctionAddress(driverHandle, "zeGraphGetIdExt", &funPtr));
+    EXPECT_EQ(expectedGraphGetIdExt, reinterpret_cast<pfnGraphGetIdExt>(funPtr));
 }
 
 TEST_F(DriverExperimentalApiTest, givenHostPointerApiExistWhenImportingPtrThenExpectProperBehavior) {

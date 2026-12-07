@@ -11,10 +11,12 @@
 #include "level_zero/api/extensions/public/ze_exp_ext.h"
 #include "level_zero/api/internal/l0_internal.h"
 #include "level_zero/core/source/driver/experimental_extensions.h"
+#include "level_zero/ddi/ze_ddi_tables.h"
 #include "level_zero/driver_experimental/mcl_ext/zex_mutable_cmdlist_ext.h"
 #include "level_zero/driver_experimental/zex_api.h"
 #include "level_zero/driver_experimental/zex_cmdlist.h"
 #include "level_zero/driver_experimental/zex_context.h"
+#include "level_zero/driver_experimental/zex_visit.h"
 #include "level_zero/ze_intel_gpu.h"
 #include "level_zero/zes_intel_gpu_sysman.h"
 #include "level_zero/zet_intel_gpu_metric.h"
@@ -40,6 +42,21 @@ namespace L0 {
     }
 
 void *ExtensionFunctionAddressHelper::getExtensionFunctionAddress(const std::string &functionName) {
+    RETURN_L0_FUNC_PTR_IF_EXIST(zeCommandListAppendHostFunction);
+    RETURN_L0_FUNC_PTR_IF_EXIST(zeEventGetCounterBasedFlags);
+
+    // core ext graphs without a graph ddi table entry
+    RETURN_L0_FUNC_PTR_IF_EXIST(zeGraphPauseCaptureExt);
+    RETURN_L0_FUNC_PTR_IF_EXIST(zeGraphResumeCaptureExt);
+    RETURN_L0_FUNC_PTR_IF_EXIST(zeGraphGetIdExt);
+
+    if (functionName == "zeCommandListVisitExt") {
+        return reinterpret_cast<void *>(L0::globalDriverDispatch.coreCommandList.pfnVisitExt);
+    }
+    if (functionName == "zeGraphVisitExt") {
+        return reinterpret_cast<void *>(L0::globalDriverDispatch.coreGraph.pfnVisitExt);
+    }
+
     auto experimentalFunction = ExtensionFunctionAddressHelper::getExperimentalExtensionFunctionAddress(functionName);
     if (experimentalFunction != nullptr && ExperimentalExtensions::areDisabled()) {
         ExperimentalExtensions::printBlocked("function", functionName.c_str());
