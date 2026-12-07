@@ -53,14 +53,10 @@ bool hasLeoPlatforms();
 
 cl_int forwardClGetPlatformIDs(cl_uint numEntries, cl_platform_id *platforms, cl_uint *numPlatforms);
 cl_int forwardClGetPlatformInfo(cl_platform_id platform, cl_platform_info paramName, size_t paramValueSize, void *paramValue, size_t *paramValueSizeRet);
-cl_int forwardClEnqueueMarkerWithSyncObjectINTEL(cl_command_queue commandQueue, cl_event *event, cl_context *context);
-cl_int forwardClGetCLObjectInfoINTEL(cl_mem memObj, void *pResourceInfo);
 cl_int forwardClGetCLEventInfoINTEL(cl_event event, void **pSyncInfoHandleRet, cl_context *pClContextRet);
 cl_int forwardClReleaseGlSharedEventINTEL(cl_event event);
 
 using pfnClIcdGetPlatformIDsKHR = CL_API_ENTRY cl_int(CL_API_CALL *)(cl_uint, cl_platform_id *, cl_uint *);
-using pfnClEnqueueMarkerWithSyncObjectINTEL = cl_int(CL_API_CALL *)(cl_command_queue, cl_event *, cl_context *);
-using pfnClGetCLObjectInfoINTEL = cl_int(CL_API_CALL *)(cl_mem, void *);
 using pfnClGetCLEventInfoINTEL = cl_int(CL_API_CALL *)(cl_event, void **, cl_context *);
 using pfnClReleaseGlSharedEventINTEL = cl_int(CL_API_CALL *)(cl_event);
 
@@ -71,8 +67,6 @@ struct L0ForwardingState {
     pfnClIcdGetPlatformIDsKHR clGetPlatformIDsFunc = nullptr;
     decltype(&clGetPlatformInfo) clGetPlatformInfoFunc = nullptr;
     decltype(&clGetExtensionFunctionAddress) clGetExtensionFunctionAddressFunc = nullptr;
-    pfnClEnqueueMarkerWithSyncObjectINTEL clEnqueueMarkerWithSyncObjectINTELFunc = nullptr;
-    pfnClGetCLObjectInfoINTEL clGetCLObjectInfoINTELFunc = nullptr;
     pfnClGetCLEventInfoINTEL clGetCLEventInfoINTELFunc = nullptr;
     pfnClReleaseGlSharedEventINTEL clReleaseGlSharedEventINTELFunc = nullptr;
 };

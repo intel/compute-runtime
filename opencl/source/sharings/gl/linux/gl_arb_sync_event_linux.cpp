@@ -12,7 +12,6 @@
 #include "opencl/source/command_queue/command_queue.h"
 #include "opencl/source/context/context.h"
 #include "opencl/source/helpers/base_object.h"
-#include "opencl/source/mem_obj/mem_obj.h"
 #include "opencl/source/sharings/gl/gl_arb_sync_event.h"
 #include "opencl/source/sharings/gl/linux/gl_sharing_linux.h"
 
@@ -88,18 +87,12 @@ extern "C" CL_API_ENTRY cl_int CL_API_CALL
 clEnqueueMarkerWithSyncObjectINTEL(cl_command_queue commandQueue,
                                    cl_event *event,
                                    cl_context *context) {
-    if (nullptr == NEO::castToObject<NEO::CommandQueue>(commandQueue) && NEO::hasLeoPlatforms()) {
-        return NEO::forwardClEnqueueMarkerWithSyncObjectINTEL(commandQueue, event, context);
-    }
     return CL_INVALID_OPERATION;
 }
 
 extern "C" CL_API_ENTRY cl_int CL_API_CALL
 clGetCLObjectInfoINTEL(cl_mem memObj,
                        void *pResourceInfo) {
-    if (nullptr == NEO::castToObject<NEO::MemObj>(memObj) && NEO::hasLeoPlatforms()) {
-        return NEO::forwardClGetCLObjectInfoINTEL(memObj, pResourceInfo);
-    }
     return CL_INVALID_OPERATION;
 }
 

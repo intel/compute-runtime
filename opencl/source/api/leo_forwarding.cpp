@@ -96,8 +96,6 @@ static void loadL0Library() {
         l0ForwardingState->clGetPlatformInfoFunc = reinterpret_cast<decltype(&clGetPlatformInfo)>(l0ForwardingState->library->getProcAddress("clGetPlatformInfo"));
         if (auto getExtensionFunctionAddress = l0ForwardingState->clGetExtensionFunctionAddressFunc) {
             l0ForwardingState->clGetPlatformIDsFunc = reinterpret_cast<pfnClIcdGetPlatformIDsKHR>(getExtensionFunctionAddress("clIcdGetPlatformIDsKHR"));
-            l0ForwardingState->clEnqueueMarkerWithSyncObjectINTELFunc = reinterpret_cast<pfnClEnqueueMarkerWithSyncObjectINTEL>(getExtensionFunctionAddress("clEnqueueMarkerWithSyncObjectINTEL"));
-            l0ForwardingState->clGetCLObjectInfoINTELFunc = reinterpret_cast<pfnClGetCLObjectInfoINTEL>(getExtensionFunctionAddress("clGetCLObjectInfoINTEL"));
             l0ForwardingState->clGetCLEventInfoINTELFunc = reinterpret_cast<pfnClGetCLEventInfoINTEL>(getExtensionFunctionAddress("clGetCLEventInfoINTEL"));
             l0ForwardingState->clReleaseGlSharedEventINTELFunc = reinterpret_cast<pfnClReleaseGlSharedEventINTEL>(getExtensionFunctionAddress("clReleaseGlSharedEventINTEL"));
         }
@@ -119,20 +117,6 @@ cl_int forwardClGetPlatformInfo(cl_platform_id platform, cl_platform_info paramN
         return l0ForwardingState->clGetPlatformInfoFunc(platform, paramName, paramValueSize, paramValue, paramValueSizeRet);
     }
     return CL_INVALID_PLATFORM;
-}
-
-cl_int forwardClEnqueueMarkerWithSyncObjectINTEL(cl_command_queue commandQueue, cl_event *event, cl_context *context) {
-    if (l0ForwardingState && l0ForwardingState->clEnqueueMarkerWithSyncObjectINTELFunc) [[likely]] {
-        return l0ForwardingState->clEnqueueMarkerWithSyncObjectINTELFunc(commandQueue, event, context);
-    }
-    return CL_INVALID_OPERATION;
-}
-
-cl_int forwardClGetCLObjectInfoINTEL(cl_mem memObj, void *pResourceInfo) {
-    if (l0ForwardingState && l0ForwardingState->clGetCLObjectInfoINTELFunc) [[likely]] {
-        return l0ForwardingState->clGetCLObjectInfoINTELFunc(memObj, pResourceInfo);
-    }
-    return CL_INVALID_OPERATION;
 }
 
 cl_int forwardClGetCLEventInfoINTEL(cl_event event, void **pSyncInfoHandleRet, cl_context *pClContextRet) {

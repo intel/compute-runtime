@@ -55,15 +55,6 @@ class GlArbSyncEvent {
 } // namespace NEO
 
 extern "C" CL_API_ENTRY cl_int CL_API_CALL
-clEnqueueMarkerWithSyncObjectINTEL(cl_command_queue commandQueue,
-                                   cl_event *event,
-                                   cl_context *context);
-
-extern "C" CL_API_ENTRY cl_int CL_API_CALL
-clGetCLObjectInfoINTEL(cl_mem memObj,
-                       void *pResourceInfo);
-
-extern "C" CL_API_ENTRY cl_int CL_API_CALL
 clGetCLEventInfoINTEL(cl_event event, CL_GL_SYNC_INFO **pSyncInfoHandleRet, cl_context *pClContextRet);
 
 extern "C" CL_API_ENTRY cl_int CL_API_CALL

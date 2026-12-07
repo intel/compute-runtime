@@ -126,14 +126,6 @@ static void *CL_API_CALL mockClGetExtensionFunctionAddressWithHostMemAlloc(const
     return nullptr;
 }
 
-static cl_int CL_API_CALL mockClEnqueueMarkerWithSyncObjectINTEL(cl_command_queue commandQueue, cl_event *event, cl_context *context) {
-    return CL_SUCCESS;
-}
-
-static cl_int CL_API_CALL mockClGetCLObjectInfoINTEL(cl_mem memObj, void *pResourceInfo) {
-    return CL_SUCCESS;
-}
-
 static cl_int CL_API_CALL mockClGetCLEventInfoINTEL(cl_event event, void **pSyncInfoHandleRet, cl_context *pClContextRet) {
     return CL_SUCCESS;
 }
@@ -145,12 +137,6 @@ static cl_int CL_API_CALL mockClReleaseGlSharedEventINTEL(cl_event event) {
 static void *CL_API_CALL mockClGetExtensionFunctionAddressWithGlSharing(const char *funcName) {
     if (0 == strcmp(funcName, "clIcdGetPlatformIDsKHR")) {
         return reinterpret_cast<void *>(mockClGetPlatformIDs);
-    }
-    if (0 == strcmp(funcName, "clEnqueueMarkerWithSyncObjectINTEL")) {
-        return reinterpret_cast<void *>(mockClEnqueueMarkerWithSyncObjectINTEL);
-    }
-    if (0 == strcmp(funcName, "clGetCLObjectInfoINTEL")) {
-        return reinterpret_cast<void *>(mockClGetCLObjectInfoINTEL);
     }
     if (0 == strcmp(funcName, "clGetCLEventInfoINTEL")) {
         return reinterpret_cast<void *>(mockClGetCLEventInfoINTEL);
@@ -190,12 +176,6 @@ TEST_F(L0LibraryLoadTest, givenEnableLEOWhenLoadingLibraryFailsThenForwardFuncti
     retVal = forwardClGetPlatformInfo(nullptr, 0, 0, nullptr, nullptr);
     EXPECT_EQ(CL_INVALID_PLATFORM, retVal);
 
-    retVal = forwardClEnqueueMarkerWithSyncObjectINTEL(nullptr, nullptr, nullptr);
-    EXPECT_EQ(CL_INVALID_OPERATION, retVal);
-
-    retVal = forwardClGetCLObjectInfoINTEL(nullptr, nullptr);
-    EXPECT_EQ(CL_INVALID_OPERATION, retVal);
-
     retVal = forwardClGetCLEventInfoINTEL(nullptr, nullptr, nullptr);
     EXPECT_EQ(CL_INVALID_OPERATION, retVal);
 
@@ -226,12 +206,6 @@ TEST_F(L0LibraryLoadTest, givenEnableLEOWhenLoadingLibrarySucceedsThenForwardFun
     EXPECT_EQ(42u, numPlatforms);
 
     retVal = forwardClGetPlatformInfo(nullptr, 0, 0, nullptr, nullptr);
-    EXPECT_EQ(CL_SUCCESS, retVal);
-
-    retVal = forwardClEnqueueMarkerWithSyncObjectINTEL(nullptr, nullptr, nullptr);
-    EXPECT_EQ(CL_SUCCESS, retVal);
-
-    retVal = forwardClGetCLObjectInfoINTEL(nullptr, nullptr);
     EXPECT_EQ(CL_SUCCESS, retVal);
 
     retVal = forwardClGetCLEventInfoINTEL(nullptr, nullptr, nullptr);
@@ -301,12 +275,6 @@ TEST_F(L0LibraryLoadTest, givenEnableLEOWhenLibraryLoadedButNotAllSymbolsResolve
 
     retVal = forwardClGetPlatformInfo(nullptr, 0, 0, nullptr, nullptr);
     EXPECT_EQ(CL_INVALID_PLATFORM, retVal);
-
-    retVal = forwardClEnqueueMarkerWithSyncObjectINTEL(nullptr, nullptr, nullptr);
-    EXPECT_EQ(CL_INVALID_OPERATION, retVal);
-
-    retVal = forwardClGetCLObjectInfoINTEL(nullptr, nullptr);
-    EXPECT_EQ(CL_INVALID_OPERATION, retVal);
 
     retVal = forwardClGetCLEventInfoINTEL(nullptr, nullptr, nullptr);
     EXPECT_EQ(CL_INVALID_OPERATION, retVal);

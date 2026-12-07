@@ -246,16 +246,3 @@ cl_int CL_API_CALL clGetSupportedGLTextureFormatsINTEL(
 
     return pSharing->getSupportedFormats(flags, imageType, numEntries, glFormats, numTextureFormats);
 }
-
-extern "C" CL_API_ENTRY cl_int CL_API_CALL
-clEnqueueMarkerWithSyncObjectINTEL(cl_command_queue commandQueue,
-                                   cl_event *event,
-                                   cl_context *context) {
-    return CL_INVALID_OPERATION;
-}
-
-extern "C" CL_API_ENTRY cl_int CL_API_CALL
-clGetCLObjectInfoINTEL(cl_mem memObj,
-                       void *pResourceInfo) {
-    return CL_INVALID_OPERATION;
-}

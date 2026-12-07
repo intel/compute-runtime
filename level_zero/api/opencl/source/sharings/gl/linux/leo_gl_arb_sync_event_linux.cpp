@@ -15,13 +15,3 @@ GlArbSyncEvent::~GlArbSyncEvent() = default;
 
 } // namespace LEO
 } // namespace NEO
-
-extern "C" CL_API_ENTRY cl_int CL_API_CALL
-clGetCLEventInfoINTEL(cl_event event, PCL_GL_SYNC_INFO *pSyncInfoHandleRet, cl_context *pClContextRet) {
-    return CL_INVALID_OPERATION;
-}
-
-extern "C" CL_API_ENTRY cl_int CL_API_CALL
-clReleaseGlSharedEventINTEL(cl_event event) {
-    return CL_INVALID_EVENT;
-}

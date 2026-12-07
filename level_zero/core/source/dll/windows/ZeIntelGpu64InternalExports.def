@@ -130,8 +130,6 @@ clRetainAcceleratorINTEL
 clReleaseAcceleratorINTEL
 clSetPerformanceConfigurationINTEL
 
-clEnqueueMarkerWithSyncObjectINTEL
-clGetCLObjectInfoINTEL
 clGetCLEventInfoINTEL
 clReleaseGlSharedEventINTEL
 
