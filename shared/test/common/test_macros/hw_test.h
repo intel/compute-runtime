@@ -22,7 +22,7 @@
 #include <utility>
 
 // Macros to provide template based testing.
-// Test can use FamilyType in the test -- equivalent to Gen9Family
+// Test can use FamilyType in the test -- the GfxFamily of the tested product, e.g. Xe3pCoreFamily
 #define HWTEST_TEST_(test_suite_name, test_name, parent_class, parent_id, SetUpT_name, TearDownT_name)                                      \
     CHECK_TEST_NAME_LENGTH(test_suite_name, test_name)                                                                                      \
                                                                                                                                             \
@@ -387,7 +387,7 @@
                                ::testing::internal::GetTypeId<test_fixture>(), test_matcher, setUpT, tearDownT)
 
 // Macros to provide template based testing.
-// Test can use FamilyType in the test -- equivalent to Gen9Family
+// Test can use FamilyType in the test -- the GfxFamily of the tested product, e.g. Xe3pCoreFamily
 #define HWCMDTEST_TEST_(cmdset_gen_base, test_suite_name, test_name, parent_class, parent_id)                                               \
     CHECK_TEST_NAME_LENGTH(test_suite_name, test_name)                                                                                      \
                                                                                                                                             \
@@ -512,7 +512,7 @@
                          ::testing::internal::GetTypeId<test_fixture>(), setUpT, tearDownT)
 
 // Equivalent Hw specific macro for permuted tests
-// Test can use FamilyType in the test -- equivalent to Gen9Family
+// Test can use FamilyType in the test -- the GfxFamily of the tested product, e.g. Xe3pCoreFamily
 #define HWTEST_P(test_suite_name, test_name)                                                                                                              \
     CHECK_TEST_NAME_LENGTH(test_suite_name, test_name)                                                                                                    \
     bool TEST_EXCLUDE_VARIABLE(test_suite_name, test_name);                                                                                               \

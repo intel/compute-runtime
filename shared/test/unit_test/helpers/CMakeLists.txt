@@ -16,7 +16,6 @@ target_sources(neo_shared_tests PRIVATE
                ${CMAKE_CURRENT_SOURCE_DIR}/bindless_heaps_helper_tests.cpp
                ${CMAKE_CURRENT_SOURCE_DIR}/bit_helpers_tests.cpp
                ${CMAKE_CURRENT_SOURCE_DIR}/blit_commands_helper_tests.cpp
-               ${CMAKE_CURRENT_SOURCE_DIR}/blit_commands_helper_tests_gen12lp.cpp
                ${CMAKE_CURRENT_SOURCE_DIR}/blit_properties_tests.cpp
                ${CMAKE_CURRENT_SOURCE_DIR}/cache_policy_tests.cpp
                ${CMAKE_CURRENT_SOURCE_DIR}/cache_policy_option_helper_tests.cpp
