@@ -975,6 +975,94 @@ void EncodeDispatchKernel<Family>::forceComputeWalkerPostSyncFlushWithWrite(Walk
 }
 
 template <typename Family>
+uint32_t EncodeDispatchKernel<Family>::getMaxConcurrentThreadCountPerSubslice(const RootDeviceEnvironment &rootDeviceEnvironment, uint32_t grfCount) {
+    auto &hwInfo = *rootDeviceEnvironment.getHardwareInfo();
+    if (hwInfo.caps.preferredSlmForFullDssOccupancy) {
+        return hwInfo.gtSystemInfo.ThreadCount / hwInfo.gtSystemInfo.DualSubSliceCount;
+    }
+    if (!hwInfo.caps.grfLimitedPreferredSlmSizeEnabled) {
+        return hwInfo.gtSystemInfo.ThreadCount / hwInfo.gtSystemInfo.SubSliceCount;
+    }
+
+    UNRECOVERABLE_IF(grfCount == 0u);
+    auto &gfxCoreHelper = rootDeviceEnvironment.getHelper<GfxCoreHelper>();
+
+    return gfxCoreHelper.calculateAvailableThreadCount(hwInfo, grfCount, rootDeviceEnvironment) / hwInfo.gtSystemInfo.SubSliceCount;
+}
+
+template <typename Family>
+uint32_t EncodeDispatchKernel<Family>::calculateThreadGroupCountPerSubslice(const HardwareInfo &hwInfo, const uint32_t workloadThreadGroupCount) {
+    return static_cast<uint32_t>(Math::divideAndRoundUp(workloadThreadGroupCount, hwInfo.gtSystemInfo.SubSliceCount));
+}
+
+template <typename Family>
+uint32_t EncodeDispatchKernel<Family>::calculateThreadGroupCountSharingSubsliceSlm(const RootDeviceEnvironment &rootDeviceEnvironment, const EncodeSlmSizePerSubSliceArgs &slmArgs) {
+    UNRECOVERABLE_IF(slmArgs.threadsPerThreadGroup == 0u);
+
+    auto &hwInfo = *rootDeviceEnvironment.getHardwareInfo();
+
+    const uint32_t maxConcurrentThreadCountPerSubslice = EncodeDispatchKernel<Family>::getMaxConcurrentThreadCountPerSubslice(rootDeviceEnvironment, slmArgs.grfCount);
+    if (hwInfo.caps.preferredSlmForFullDssOccupancy) {
+        return static_cast<uint32_t>(Math::divideAndRoundUp(maxConcurrentThreadCountPerSubslice, slmArgs.threadsPerThreadGroup));
+    }
+
+    const uint32_t maxConcurrentThreadGroupCountPerSubslice = maxConcurrentThreadCountPerSubslice / slmArgs.threadsPerThreadGroup;
+    const uint32_t threadGroupCountPerSubsliceWithoutGrfLimit = hwInfo.gtSystemInfo.ThreadCount / hwInfo.gtSystemInfo.SubSliceCount / slmArgs.threadsPerThreadGroup;
+    const uint32_t workloadThreadGroupCountPerSubslice = EncodeDispatchKernel<Family>::calculateThreadGroupCountPerSubslice(hwInfo, slmArgs.workloadThreadGroupCount);
+
+    uint32_t threadGroupHeadroom = hwInfo.caps.preferredSlmThreadGroupHeadroom;
+    if (debugManager.flags.OverridePreferredSlmThreadGroupHeadroom.get() != -1) {
+        threadGroupHeadroom = static_cast<uint32_t>(debugManager.flags.OverridePreferredSlmThreadGroupHeadroom.get());
+    }
+    const uint32_t cappedThreadGroupCountWithHeadroom = std::min(maxConcurrentThreadGroupCountPerSubslice + threadGroupHeadroom, threadGroupCountPerSubsliceWithoutGrfLimit);
+
+    return std::min(workloadThreadGroupCountPerSubslice, cappedThreadGroupCountWithHeadroom);
+}
+
+template <typename Family>
+template <typename InterfaceDescriptorType>
+void EncodeDispatchKernel<Family>::encodeSlmSizePerSubSlice(InterfaceDescriptorType *pInterfaceDescriptor, const RootDeviceEnvironment &rootDeviceEnvironment, const EncodeSlmSizePerSubSliceArgs &slmArgs) {
+    using PREFERRED_SLM_ALLOCATION_SIZE = typename InterfaceDescriptorType::PREFERRED_SLM_ALLOCATION_SIZE;
+
+    const auto &releaseHelper = rootDeviceEnvironment.getReleaseHelper();
+    const uint32_t alignedSlmSizePerThreadGroup = EncodeDispatchKernel<Family>::alignSlmSizePerThreadGroup(slmArgs.slmTotalSizePerThreadGroup, releaseHelper);
+
+    uint32_t slmSizePerSubslice = 0u;
+
+    switch (slmArgs.slmPolicy) {
+    case SlmPolicy::slmPolicyLargeData:
+        slmSizePerSubslice = alignedSlmSizePerThreadGroup;
+        break;
+    case SlmPolicy::slmPolicyLargeSlm:
+        [[fallthrough]];
+    default:
+        if (alignedSlmSizePerThreadGroup != 0u) {
+            slmSizePerSubslice = alignedSlmSizePerThreadGroup * EncodeDispatchKernel<Family>::calculateThreadGroupCountSharingSubsliceSlm(rootDeviceEnvironment, slmArgs);
+        }
+        break;
+    }
+
+    uint32_t availableSlmSizePerSubslice = rootDeviceEnvironment.getProductHelper().getAvailableSlmSizePerSubslice(rootDeviceEnvironment);
+    slmSizePerSubslice = std::min(slmSizePerSubslice, static_cast<uint32_t>(availableSlmSizePerSubslice * MemoryConstants::kiloByte));
+
+    const auto &sizeToPreferredSlmValueArray = releaseHelper.getSizeToPreferredSlmValue();
+
+    uint32_t programmableIdPreferredSlmSize = 0;
+    for (auto &range : sizeToPreferredSlmValueArray) {
+        if (slmSizePerSubslice <= range.upperLimit) {
+            programmableIdPreferredSlmSize = range.valueToProgram;
+            break;
+        }
+    }
+
+    if (debugManager.flags.OverridePreferredSlmAllocationSizePerDss.get() != -1) {
+        programmableIdPreferredSlmSize = static_cast<uint32_t>(debugManager.flags.OverridePreferredSlmAllocationSizePerDss.get());
+    }
+
+    pInterfaceDescriptor->setPreferredSlmAllocationSize(static_cast<PREFERRED_SLM_ALLOCATION_SIZE>(programmableIdPreferredSlmSize));
+}
+
+template <typename Family>
 uint32_t EncodeDispatchKernel<Family>::alignSlmSizePerThreadGroup(uint32_t slmSize, [[maybe_unused]] const ReleaseHelper &releaseHelper) {
     static constexpr uint32_t alignedSlmSizes[] = {
         0u,

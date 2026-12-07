@@ -77,6 +77,7 @@ namespace NEO {
     NEO_COPY_CAP_FUNC(pipeControlPriorToNonPipelinedStateCommandsBaseWARequired) \
     NEO_COPY_CAP_FUNC(pipeControlPriorToPipelineSelectWaRequired)                \
     NEO_COPY_CAP_FUNC(postImageWriteFlushRequired)                               \
+    NEO_COPY_CAP_FUNC(preferredSlmForFullDssOccupancy)                           \
     NEO_COPY_CAP_FUNC(preImageReadFlushRequired)                                 \
     NEO_COPY_CAP_FUNC(programAdditionalStallPriorToBarrierWithTimestamp)         \
     NEO_COPY_CAP_FUNC(programAllStateComputeCommandFieldsWARequired)             \

@@ -1799,32 +1799,18 @@ HWTEST2_F(CommandEncodeStatesTest, givenEncodeDispatchKernelWhenForcingDifferent
     EXPECT_EQ(NEO::EncodeDispatchKernel<FamilyType>::getDefaultIOHAlignment(), expectedAlignment);
 }
 
-HWTEST2_F(CommandEncodeStatesTest, givenEncodeDispatchKernelWhenGettingMaxConcurrentThreadCountPerSubsliceThenAllThreadsAreCountedAndDualSubSliceIsUsedAsDenominator, IsAtMostXeCore) {
+HWTEST2_F(CommandEncodeStatesTest, givenPreferredSlmForFullDssOccupancyWhenGettingMaxConcurrentThreadCountPerSubsliceThenAllThreadsOfDualSubSliceAreCountedRegardlessOfGrfCount, IsAtLeastXeCore) {
     auto &rootDeviceEnvironment = pDevice->getRootDeviceEnvironment();
-    auto &hwInfo = pDevice->getHardwareInfo();
-    auto expectedValue = hwInfo.gtSystemInfo.ThreadCount / hwInfo.gtSystemInfo.DualSubSliceCount;
-
-    for (auto grfCount : {GrfConfig::defaultGrfNumber, GrfConfig::largeGrfNumber}) {
-        EXPECT_EQ(expectedValue, NEO::EncodeDispatchKernel<FamilyType>::getMaxConcurrentThreadCountPerSubslice(rootDeviceEnvironment, grfCount)) << ", grfCount: " << grfCount;
-    }
-}
-
-HWTEST2_F(CommandEncodeStatesTest, givenWorkloadThreadGroupCountWhenCalculateThreadGroupCountPerSubsliceThenDivideByDualSubSliceCountAndRoundUp, IsAtMostXeCore) {
-    MockExecutionEnvironment executionEnvironment{};
-    auto &rootDeviceEnvironment = *executionEnvironment.rootDeviceEnvironments[0];
     auto &hwInfo = *rootDeviceEnvironment.getMutableHardwareInfo();
-
+    hwInfo.caps.preferredSlmForFullDssOccupancy = true;
+    hwInfo.caps.grfLimitedPreferredSlmSizeEnabled = true;
+    hwInfo.gtSystemInfo.ThreadCount = 128;
+    hwInfo.gtSystemInfo.SubSliceCount = 16;
     hwInfo.gtSystemInfo.DualSubSliceCount = 8;
-    EXPECT_EQ(0u, NEO::EncodeDispatchKernel<FamilyType>::calculateThreadGroupCountPerSubslice(hwInfo, 0));
-    EXPECT_EQ(1u, NEO::EncodeDispatchKernel<FamilyType>::calculateThreadGroupCountPerSubslice(hwInfo, 1));
-    EXPECT_EQ(1u, NEO::EncodeDispatchKernel<FamilyType>::calculateThreadGroupCountPerSubslice(hwInfo, 8));
-    EXPECT_EQ(2u, NEO::EncodeDispatchKernel<FamilyType>::calculateThreadGroupCountPerSubslice(hwInfo, 9));
-    EXPECT_EQ(2u, NEO::EncodeDispatchKernel<FamilyType>::calculateThreadGroupCountPerSubslice(hwInfo, 16));
-    EXPECT_EQ(3u, NEO::EncodeDispatchKernel<FamilyType>::calculateThreadGroupCountPerSubslice(hwInfo, 17));
 
-    hwInfo.gtSystemInfo.DualSubSliceCount = 4;
-    EXPECT_EQ(4u, NEO::EncodeDispatchKernel<FamilyType>::calculateThreadGroupCountPerSubslice(hwInfo, 16));
-    EXPECT_EQ(5u, NEO::EncodeDispatchKernel<FamilyType>::calculateThreadGroupCountPerSubslice(hwInfo, 17));
+    for (auto grfCount : {0u, GrfConfig::defaultGrfNumber, GrfConfig::largeGrfNumber}) {
+        EXPECT_EQ(16u, NEO::EncodeDispatchKernel<FamilyType>::getMaxConcurrentThreadCountPerSubslice(rootDeviceEnvironment, grfCount)) << ", grfCount: " << grfCount;
+    }
 }
 
 HWTEST2_F(CommandEncodeStatesTest, givenGrfLimitedPreferredSlmSizeDisabledWhenGettingMaxConcurrentThreadCountPerSubsliceThenAllThreadsAreCountedAndSubSliceIsUsedAsDenominator, IsAtLeastXe2HpgCore) {
@@ -1914,7 +1900,7 @@ HWTEST2_F(CommandEncodeStatesTest, givenThreadCountLimitedHwInfoWhenGettingMaxCo
     }
 }
 
-HWTEST2_F(CommandEncodeStatesTest, givenWorkloadThreadGroupCountWhenCalculateThreadGroupCountPerSubsliceThenDivideBySubSliceCountAndRoundUp, IsAtLeastXe2HpgCore) {
+HWTEST2_F(CommandEncodeStatesTest, givenWorkloadThreadGroupCountWhenCalculateThreadGroupCountPerSubsliceThenDivideBySubSliceCountAndRoundUp, IsAtLeastXeCore) {
     MockExecutionEnvironment executionEnvironment{};
     auto &rootDeviceEnvironment = *executionEnvironment.rootDeviceEnvironments[0];
     auto &hwInfo = *rootDeviceEnvironment.getMutableHardwareInfo();
@@ -2133,11 +2119,14 @@ HWTEST2_F(CommandEncodeStatesTest, GivenEveryDispatchableThreadGroupSizeWhenCalc
     }
 }
 
-HWTEST2_F(CommandEncodeStatesTest, givenWorkloadAndThreadGroupSizeWhenCalculatingThreadGroupCountSharingSubsliceSlmThenWorkloadSizeIsIgnoredAndCountIsRoundedUp, IsAtMostXeCore) {
+HWTEST2_F(CommandEncodeStatesTest, givenPreferredSlmForFullDssOccupancyWhenCalculatingThreadGroupCountSharingSubsliceSlmThenWorkloadSizeIsIgnoredAndCountIsRoundedUp, IsAtLeastXeCore) {
     auto &rootDeviceEnvironment = pDevice->getRootDeviceEnvironment();
     auto &hwInfo = *rootDeviceEnvironment.getMutableHardwareInfo();
+    hwInfo.caps.preferredSlmForFullDssOccupancy = true;
+    hwInfo.caps.grfLimitedPreferredSlmSizeEnabled = true;
 
     hwInfo.gtSystemInfo.ThreadCount = 64;
+    hwInfo.gtSystemInfo.SubSliceCount = 4;
     hwInfo.gtSystemInfo.DualSubSliceCount = 8;
 
     constexpr uint32_t maxConcurrentThreadCountPerSubslice = 8;
@@ -2165,6 +2154,36 @@ HWTEST2_F(CommandEncodeStatesTest, givenWorkloadAndThreadGroupSizeWhenCalculatin
                   calculateThreadGroupCountSharingSubsliceSlm(threadsPerThreadGroup, 4096))
             << ", threadsPerThreadGroup: " << threadsPerThreadGroup;
     }
+}
+
+HWTEST2_F(CommandEncodeStatesTest, givenPreferredSlmForFullDssOccupancyDisabledWhenCalculatingThreadGroupCountSharingSubsliceSlmThenWorkloadIsAppliedAndSubSliceIsUsedAsDenominator, IsAtLeastXeCore) {
+    auto &rootDeviceEnvironment = pDevice->getRootDeviceEnvironment();
+    auto &hwInfo = *rootDeviceEnvironment.getMutableHardwareInfo();
+    hwInfo.caps.preferredSlmForFullDssOccupancy = false;
+    hwInfo.caps.grfLimitedPreferredSlmSizeEnabled = false;
+    hwInfo.caps.preferredSlmThreadGroupHeadroom = 0;
+
+    hwInfo.gtSystemInfo.ThreadCount = 64;
+    hwInfo.gtSystemInfo.SubSliceCount = 8;
+    hwInfo.gtSystemInfo.DualSubSliceCount = 4;
+
+    EXPECT_EQ(8u, NEO::EncodeDispatchKernel<FamilyType>::getMaxConcurrentThreadCountPerSubslice(rootDeviceEnvironment, GrfConfig::defaultGrfNumber));
+    EXPECT_EQ(2u, NEO::EncodeDispatchKernel<FamilyType>::calculateThreadGroupCountPerSubslice(hwInfo, 9));
+
+    auto calculateThreadGroupCountSharingSubsliceSlm = [&](uint32_t threadsPerThreadGroup, uint32_t workloadThreadGroupCount) {
+        NEO::EncodeSlmSizePerSubSliceArgs slmArgs{
+            .threadsPerThreadGroup = threadsPerThreadGroup,
+            .workloadThreadGroupCount = workloadThreadGroupCount,
+            .slmTotalSizePerThreadGroup = 0,
+            .grfCount = GrfConfig::defaultGrfNumber,
+            .slmPolicy = NEO::SlmPolicy::slmPolicyNone};
+
+        return NEO::EncodeDispatchKernel<FamilyType>::calculateThreadGroupCountSharingSubsliceSlm(rootDeviceEnvironment, slmArgs);
+    };
+
+    EXPECT_EQ(2u, calculateThreadGroupCountSharingSubsliceSlm(1, 9));
+    EXPECT_EQ(8u, calculateThreadGroupCountSharingSubsliceSlm(1, 1024));
+    EXPECT_EQ(2u, calculateThreadGroupCountSharingSubsliceSlm(3, 1024));
 }
 
 HWTEST_F(CommandEncodeStatesTest, givenDispatchInterfaceWhenNumRequiredGrfIsNotDefaultThenStateComputeModeCommandAdded) {

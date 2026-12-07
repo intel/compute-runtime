@@ -75,6 +75,7 @@ struct Caps {
     bool pipeControlPriorToNonPipelinedStateCommandsBaseWARequired = false;
     bool pipeControlPriorToPipelineSelectWaRequired = false;
     bool postImageWriteFlushRequired = false;
+    bool preferredSlmForFullDssOccupancy = false;
     bool preImageReadFlushRequired = false;
     bool programAdditionalStallPriorToBarrierWithTimestamp = false;
     bool programAllStateComputeCommandFieldsWARequired = false;

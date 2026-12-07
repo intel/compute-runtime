@@ -5,7 +5,6 @@
  *
  */
 
-#include "shared/source/execution_environment/root_device_environment.h"
 #include "shared/source/gmm_helper/gmm.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/source/gmm_helper/resource_info.h"
@@ -15,26 +14,6 @@ namespace NEO {
 template <typename Family>
 size_t EncodeDispatchKernel<Family>::getDefaultIOHAlignment() {
     return 1;
-}
-
-template <typename Family>
-uint32_t EncodeDispatchKernel<Family>::getMaxConcurrentThreadCountPerSubslice(const RootDeviceEnvironment &rootDeviceEnvironment, [[maybe_unused]] uint32_t grfCount) {
-    auto &hwInfo = *rootDeviceEnvironment.getHardwareInfo();
-    return hwInfo.gtSystemInfo.ThreadCount / hwInfo.gtSystemInfo.DualSubSliceCount;
-}
-
-template <typename Family>
-uint32_t EncodeDispatchKernel<Family>::calculateThreadGroupCountPerSubslice(const HardwareInfo &hwInfo, const uint32_t workloadThreadGroupCount) {
-    return static_cast<uint32_t>(Math::divideAndRoundUp(workloadThreadGroupCount, hwInfo.gtSystemInfo.DualSubSliceCount));
-}
-
-template <typename Family>
-uint32_t EncodeDispatchKernel<Family>::calculateThreadGroupCountSharingSubsliceSlm(const RootDeviceEnvironment &rootDeviceEnvironment, const EncodeSlmSizePerSubSliceArgs &slmArgs) {
-    UNRECOVERABLE_IF(slmArgs.threadsPerThreadGroup == 0u);
-
-    const uint32_t maxConcurrentThreadCountPerSubslice = EncodeDispatchKernel<Family>::getMaxConcurrentThreadCountPerSubslice(rootDeviceEnvironment, slmArgs.grfCount);
-
-    return static_cast<uint32_t>(Math::divideAndRoundUp(maxConcurrentThreadCountPerSubslice, slmArgs.threadsPerThreadGroup));
 }
 
 template <typename Family>

@@ -107,6 +107,7 @@ TEST(CapsXe2HpgTest, givenBmgG21ReleaseWhenMaterializingCapsThenCapabilitiesAreC
     EXPECT_FALSE(capsBmgG21.pipeControlPriorToNonPipelinedStateCommandsBaseWARequired);
     EXPECT_FALSE(capsBmgG21.pipeControlPriorToPipelineSelectWaRequired);
     EXPECT_FALSE(capsBmgG21.postImageWriteFlushRequired);
+    EXPECT_FALSE(capsBmgG21.preferredSlmForFullDssOccupancy);
     EXPECT_TRUE(capsBmgG21.preImageReadFlushRequired);
     EXPECT_TRUE(capsBmgG21.programAdditionalStallPriorToBarrierWithTimestamp);
     EXPECT_FALSE(capsBmgG21.programAllStateComputeCommandFieldsWARequired);
@@ -187,6 +188,7 @@ TEST(CapsXe2HpgTest, givenBmgG31ReleaseWhenMaterializingCapsThenCapabilitiesAreC
     EXPECT_FALSE(capsBmgG31.pipeControlPriorToNonPipelinedStateCommandsBaseWARequired);
     EXPECT_FALSE(capsBmgG31.pipeControlPriorToPipelineSelectWaRequired);
     EXPECT_FALSE(capsBmgG31.postImageWriteFlushRequired);
+    EXPECT_FALSE(capsBmgG31.preferredSlmForFullDssOccupancy);
     EXPECT_TRUE(capsBmgG31.preImageReadFlushRequired);
     EXPECT_TRUE(capsBmgG31.programAdditionalStallPriorToBarrierWithTimestamp);
     EXPECT_FALSE(capsBmgG31.programAllStateComputeCommandFieldsWARequired);
@@ -267,6 +269,7 @@ TEST(CapsXe2HpgTest, givenLnlReleaseWhenMaterializingCapsThenCapabilitiesAreCorr
     EXPECT_FALSE(capsLnl.pipeControlPriorToNonPipelinedStateCommandsBaseWARequired);
     EXPECT_FALSE(capsLnl.pipeControlPriorToPipelineSelectWaRequired);
     EXPECT_FALSE(capsLnl.postImageWriteFlushRequired);
+    EXPECT_FALSE(capsLnl.preferredSlmForFullDssOccupancy);
     EXPECT_TRUE(capsLnl.preImageReadFlushRequired);
     EXPECT_FALSE(capsLnl.programAdditionalStallPriorToBarrierWithTimestamp);
     EXPECT_FALSE(capsLnl.programAllStateComputeCommandFieldsWARequired);

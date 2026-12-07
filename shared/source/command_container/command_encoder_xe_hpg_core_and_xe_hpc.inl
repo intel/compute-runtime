@@ -51,46 +51,4 @@ void EncodeWA<Family>::adjustCompressionFormatForPlanarImage(uint32_t &compressi
     }
 }
 
-template <typename Family>
-template <typename InterfaceDescriptorType>
-void EncodeDispatchKernel<Family>::encodeSlmSizePerSubSlice(InterfaceDescriptorType *pInterfaceDescriptor, const RootDeviceEnvironment &rootDeviceEnvironment, const EncodeSlmSizePerSubSliceArgs &slmArgs) {
-    using PREFERRED_SLM_ALLOCATION_SIZE = typename InterfaceDescriptorType::PREFERRED_SLM_ALLOCATION_SIZE;
-
-    const uint32_t threadGroupCountSharingSubsliceSlm = EncodeDispatchKernel<Family>::calculateThreadGroupCountSharingSubsliceSlm(rootDeviceEnvironment, slmArgs);
-
-    const auto &releaseHelper = rootDeviceEnvironment.getReleaseHelper();
-    const uint32_t alignedSlmSizePerThreadGroup = EncodeDispatchKernel<Family>::alignSlmSizePerThreadGroup(slmArgs.slmTotalSizePerThreadGroup, releaseHelper);
-
-    uint32_t slmSize = 0u;
-
-    switch (slmArgs.slmPolicy) {
-    case SlmPolicy::slmPolicyLargeData:
-        slmSize = alignedSlmSizePerThreadGroup;
-        break;
-    case SlmPolicy::slmPolicyLargeSlm:
-    default:
-        slmSize = alignedSlmSizePerThreadGroup * threadGroupCountSharingSubsliceSlm;
-        break;
-    }
-
-    uint32_t availableSlmSizePerSubslice = rootDeviceEnvironment.getProductHelper().getAvailableSlmSizePerSubslice(rootDeviceEnvironment);
-    slmSize = std::min(slmSize, static_cast<uint32_t>(availableSlmSizePerSubslice * MemoryConstants::kiloByte));
-
-    const auto &sizeToPreferredSlmValueArray = releaseHelper.getSizeToPreferredSlmValue();
-
-    uint32_t programmableIdPreferredSlmSize = 0;
-    for (auto &range : sizeToPreferredSlmValueArray) {
-        if (slmSize <= range.upperLimit) {
-            programmableIdPreferredSlmSize = range.valueToProgram;
-            break;
-        }
-    }
-
-    if (debugManager.flags.OverridePreferredSlmAllocationSizePerDss.get() != -1) {
-        programmableIdPreferredSlmSize = static_cast<uint32_t>(debugManager.flags.OverridePreferredSlmAllocationSizePerDss.get());
-    }
-
-    pInterfaceDescriptor->setPreferredSlmAllocationSize(static_cast<PREFERRED_SLM_ALLOCATION_SIZE>(programmableIdPreferredSlmSize));
-}
-
 } // namespace NEO
