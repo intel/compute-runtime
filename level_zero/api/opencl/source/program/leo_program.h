@@ -6,6 +6,8 @@
  */
 
 #pragma once
+#include "shared/source/utilities/const_stringref.h"
+
 #include "level_zero/api/opencl/source/api/leo_cl_types.h"
 #include "level_zero/api/opencl/source/context/leo_context.h"
 #include "level_zero/api/opencl/source/helpers/leo_base_object.h"
@@ -95,7 +97,7 @@ class Program : public BaseObject<_cl_program> {
     ze_module_handle_t getModuleHandle() const;
     ze_module_handle_t getModuleHandle(uint32_t rootDeviceIndex) const;
     const std::map<uint32_t, ze_module_handle_t> &getModuleHandles() const { return this->moduleHandles; }
-    std::vector<const char *> getUserKernelNames() const;
+    std::vector<ConstStringRef> getUserKernelNames() const;
     L0::ModuleImp *getL0Object() const { return static_cast<L0::ModuleImp *>(L0::Module::fromHandle(this->getModuleHandle())); }
     L0::ModuleImp *getL0Object(uint32_t rootDeviceIndex) const { return static_cast<L0::ModuleImp *>(L0::Module::fromHandle(this->getModuleHandle(rootDeviceIndex))); }
     static bool isValidCallback(void(CL_CALLBACK *funcNotify)(cl_program program, void *userData), void *userData);

@@ -110,13 +110,14 @@ ze_module_handle_t Program::getModuleHandle(uint32_t rootDeviceIndex) const {
     return findHandle(this->moduleHandles, rootDeviceIndex);
 }
 
-std::vector<const char *> Program::getUserKernelNames() const {
+std::vector<ConstStringRef> Program::getUserKernelNames() const {
     auto moduleHandle = this->getModuleHandle();
     uint32_t numKernels = 0u;
     zeModuleGetKernelNames(moduleHandle, &numKernels, nullptr);
-    std::vector<const char *> kernelNames(numKernels, nullptr);
-    zeModuleGetKernelNames(moduleHandle, &numKernels, kernelNames.data());
-    std::erase_if(kernelNames, [](const char *name) { return NEO::Zebin::Elf::SectionNames::externalFunctions == name; });
+    std::vector<const char *> moduleKernelNames(numKernels, nullptr);
+    zeModuleGetKernelNames(moduleHandle, &numKernels, moduleKernelNames.data());
+    std::vector<ConstStringRef> kernelNames(moduleKernelNames.begin(), moduleKernelNames.end());
+    std::erase_if(kernelNames, [](ConstStringRef name) { return NEO::Zebin::Elf::SectionNames::externalFunctions == name; });
     return kernelNames;
 }
 
@@ -690,12 +691,7 @@ cl_int Program::getInfo(cl_program_info paramName, size_t paramValueSize,
         if (nullptr == this->getModuleHandle()) {
             retVal = CL_INVALID_PROGRAM_EXECUTABLE;
         } else {
-            for (const auto kernelName : getUserKernelNames()) {
-                if (!kernelNames.empty()) {
-                    kernelNames += ';';
-                }
-                kernelNames += kernelName;
-            }
+            kernelNames = ConstStringRef(";").join(getUserKernelNames());
             retSize = srcSize = kernelNames.length() + 1;
             pSrc = kernelNames.c_str();
         }

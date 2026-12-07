@@ -126,7 +126,7 @@ cl_int CL_API_CALL clCreateKernelsInProgram(cl_program clProgram,
         size_t i = 0u;
         for (auto kernelName : kernelNames) {
             cl_int ret = CL_SUCCESS;
-            kernels[i++] = clCreateKernel(clProgram, kernelName, &ret);
+            kernels[i++] = clCreateKernel(clProgram, kernelName.data(), &ret);
             if (ret != CL_SUCCESS) [[unlikely]] {
                 return tracingScope.exit(ret);
             }
