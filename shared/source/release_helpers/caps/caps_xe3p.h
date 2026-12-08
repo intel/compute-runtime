@@ -49,6 +49,7 @@ struct CapsXe3pCore {
     static constexpr bool deviceConfigStringTileCountIncluded = true;
     static constexpr bool dotProductAccumulateSystolicSupported = true;
     static constexpr bool globalBindlessAllocatorEnabled = true;
+    static constexpr bool grfLimitedPreferredSlmSizeEnabled = true;
     static constexpr bool leoSupported = true;
     static constexpr bool newCoherencyModelSupported = true;
     static constexpr bool newResidencyModelSupported = true;
@@ -66,7 +67,6 @@ struct CapsCri : CapsXe3pCore {
     static constexpr bool bcsVirtualEngineForAllCopyEnginesSupported = true;
     static constexpr bool deviceConfigStringXeCuSegmentIncluded = true;
     static constexpr bool goSyncWithWalkerPostSyncRequired = true;
-    static constexpr bool grfLimitedPreferredSlmSizeEnabled = true;
     static constexpr bool readOnlyAllocationsSupported = true;
 };
 struct CapsNvlP : CapsXe3pCore {

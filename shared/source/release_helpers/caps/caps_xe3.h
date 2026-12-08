@@ -46,6 +46,7 @@ struct CapsXe3Core {
     static constexpr bool deviceConfigStringTileCountIncluded = true;
     static constexpr bool dotProductAccumulateSystolicSupported = true;
     static constexpr bool globalBindlessAllocatorEnabled = true;
+    static constexpr bool grfLimitedPreferredSlmSizeEnabled = true;
     static constexpr bool latePreemptionStartSupported = true;
     static constexpr bool misalignedUserPtr2WayCoherent = true;
     static constexpr bool newCoherencyModelSupported = true;
