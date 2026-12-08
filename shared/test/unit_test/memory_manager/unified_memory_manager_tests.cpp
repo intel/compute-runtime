@@ -569,6 +569,25 @@ TEST_F(SVMLocalMemoryAllocatorTest, givenAlignmentThenHostUnifiedMemoryAllocatio
     } while (alignment != 0);
 }
 
+TEST_F(SVMLocalMemoryAllocatorTest, givenDiscreteDeviceAndLargeHostAllocationAlignmentOf64KbWhenCreatingHostUnifiedMemoryAllocationAbove2MbThenSizeAlignmentAndPageSizeUse64Kb) {
+    executionEnvironment.rootDeviceEnvironments[0]->getMutableHardwareInfo()->capabilityTable.isIntegratedDevice = false;
+    memoryManager->largeHostAllocationAlignment = MemoryConstants::pageSize64k;
+    constexpr size_t requestedSize = MemoryConstants::pageSize2M + MemoryConstants::pageSize;
+    uint32_t validatedCount = 0u;
+    memoryManager->validateAllocateProperties = [&](const AllocationProperties &properties) {
+        EXPECT_EQ(MemoryConstants::pageSize64k, properties.alignment);
+        EXPECT_EQ(alignUp(requestedSize, MemoryConstants::pageSize64k), properties.size);
+        validatedCount++;
+    };
+
+    UnifiedMemoryProperties unifiedMemoryProperties(InternalMemoryType::hostUnifiedMemory, 1, rootDeviceIndices, deviceBitfields);
+    auto ptr = svmManager->createHostUnifiedMemoryAllocation(requestedSize, unifiedMemoryProperties);
+    ASSERT_NE(nullptr, ptr);
+    EXPECT_NE(0u, validatedCount);
+    EXPECT_EQ(MemoryConstants::pageSize64k, svmManager->getSVMAlloc(ptr)->pageSizeForAlignment);
+    svmManager->freeSVMAlloc(ptr);
+}
+
 TEST_F(SVMLocalMemoryAllocatorTest, givenExternalHostPointerWhenCreatingHostUnifiedMemoryAllocationThenRequestedSizeIsNotAlignedUpAndAlignmentIsNotSet) {
     constexpr size_t requestedSize = MemoryConstants::pageSize + 1;
     auto externalHostPointer = reinterpret_cast<void *>(0x100000);

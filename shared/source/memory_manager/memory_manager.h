@@ -301,6 +301,7 @@ class MemoryManager {
 
     virtual bool hasPageFaultsEnabled(const Device &neoDevice) { return false; }
     virtual bool isKmdMigrationAvailable(uint32_t rootDeviceIndex) { return false; }
+    virtual size_t getLargeHostAllocationAlignment(uint32_t rootDeviceIndex) const { return MemoryConstants::pageSize2M; }
 
     virtual AlignedMallocRestrictions *getAlignedMallocRestrictions() {
         return nullptr;

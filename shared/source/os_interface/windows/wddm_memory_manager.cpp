@@ -127,6 +127,10 @@ GfxMemoryAllocationMethod WddmMemoryManager::getPreferredAllocationMethod(const 
     return preferredAllocationMethod;
 }
 
+size_t WddmMemoryManager::getLargeHostAllocationAlignment(uint32_t rootDeviceIndex) const {
+    return peek64kbPagesEnabled(rootDeviceIndex) ? MemoryConstants::pageSize64k : MemoryConstants::pageSize2M;
+}
+
 bool WddmMemoryManager::unMapPhysicalDeviceMemoryFromVirtualMemory(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, OsContext *osContext) {
     auto mappedAllocation = multiGraphicsAllocation.getGraphicsAllocation(physicalAllocation->getRootDeviceIndex());
     if (mappedAllocation == nullptr) {

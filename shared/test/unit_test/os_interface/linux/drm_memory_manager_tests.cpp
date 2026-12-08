@@ -158,6 +158,12 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenDrmMemoryManagerWhenCheckForKmdMig
     this->dontTestIoctlInTearDown = true;
 }
 
+HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenDrmMemoryManagerWhenGettingLargeHostAllocationAlignmentThen2MbIsReturned) {
+    EXPECT_EQ(MemoryConstants::pageSize2M, memoryManager->getLargeHostAllocationAlignment(rootDeviceIndex));
+
+    this->dontTestIoctlInTearDown = true;
+}
+
 HWTEST_TEMPLATED_F(DrmMemoryManagerTest, GivenGraphicsAllocationWhenAddAndRemoveAllocationToHostPtrManagerThenfragmentHasCorrectValues) {
     void *cpuPtr = (void *)0x30000;
     size_t size = 0x1000;

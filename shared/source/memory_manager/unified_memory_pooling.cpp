@@ -42,7 +42,9 @@ std::optional<int32_t> getPoolDebugFlag(InternalMemoryType memoryType) {
 bool UsmMemAllocPool::initialize(SVMAllocsManager *svmMemoryManager, const UnifiedMemoryProperties &memoryProperties, size_t poolSize, size_t minServicedSize, size_t maxServicedSize) {
     void *poolAllocation = nullptr;
     if (memoryProperties.memoryType == InternalMemoryType::hostUnifiedMemory) {
-        poolAllocation = svmMemoryManager->createHostUnifiedMemoryAllocation(poolSize, memoryProperties);
+        auto hostPoolMemoryProperties = memoryProperties;
+        hostPoolMemoryProperties.alignment = svmMemoryManager->getMemoryManager()->getLargeHostAllocationAlignment(memoryProperties.getRootDeviceIndex());
+        poolAllocation = svmMemoryManager->createHostUnifiedMemoryAllocation(poolSize, hostPoolMemoryProperties);
     } else {
         poolAllocation = svmMemoryManager->createUnifiedMemoryAllocation(poolSize, memoryProperties);
     }

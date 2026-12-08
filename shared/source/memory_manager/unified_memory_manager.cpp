@@ -560,8 +560,6 @@ void *SVMAllocsManager::createHostUnifiedMemoryAllocation(size_t size,
     }
     auto externalPtr = reinterpret_cast<void *>(memoryProperties.allocationFlags.hostptr);
     bool useExternalHostPtrForCpu = externalPtr != nullptr;
-    const size_t pageSizeForAlignment = (isDiscrete && !useExternalHostPtrForCpu) ? MemoryConstants::pageSize2M : MemoryConstants::pageSize;
-    const size_t alignedSize = useExternalHostPtrForCpu ? size : alignUp<size_t>(size, pageSizeForAlignment);
 
     bool compressionEnabled = false;
     AllocationType allocationType = getGraphicsAllocationTypeAndCompressionPreference(memoryProperties, compressionEnabled);
@@ -578,6 +576,8 @@ void *SVMAllocsManager::createHostUnifiedMemoryAllocation(size_t size,
 
     uint32_t rootDeviceIndex = rootDeviceIndicesVector.at(0);
     auto &deviceBitfield = memoryProperties.subdeviceBitfields.at(rootDeviceIndex);
+    const size_t pageSizeForAlignment = (isDiscrete && !useExternalHostPtrForCpu) ? this->memoryManager->getLargeHostAllocationAlignment(rootDeviceIndex) : MemoryConstants::pageSize;
+    const size_t alignedSize = useExternalHostPtrForCpu ? size : alignUp<size_t>(size, pageSizeForAlignment);
 
     AllocationProperties unifiedMemoryProperties{rootDeviceIndex,
                                                  !useExternalHostPtrForCpu,

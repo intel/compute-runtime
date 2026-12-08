@@ -6440,6 +6440,14 @@ TEST_F(MockWddmMemoryManagerTest, givenEnabled64kbpagesWhenCreatingGraphicsMemor
     memoryManager64k.freeGraphicsMemory(galloc);
 }
 
+TEST_F(MockWddmMemoryManagerTest, givenWddmMemoryManagerWhenGettingLargeHostAllocationAlignmentThen64KbIsReturnedOnlyWhen64kbPagesAreEnabled) {
+    wddm->init();
+    MemoryManagerCreate<WddmMemoryManager> memoryManager64k(true, false, executionEnvironment);
+    MemoryManagerCreate<WddmMemoryManager> memoryManager4k(false, false, executionEnvironment);
+    EXPECT_EQ(MemoryConstants::pageSize64k, memoryManager64k.getLargeHostAllocationAlignment(rootDeviceIndex));
+    EXPECT_EQ(MemoryConstants::pageSize2M, memoryManager4k.getLargeHostAllocationAlignment(rootDeviceIndex));
+}
+
 HWTEST_F(MockWddmMemoryManagerTest, givenEnabled64kbPagesWhenAllocationIsCreatedWithSizeSmallerThan64kbThenGraphicsAllocationsHas64kbAlignedUnderlyingSize) {
     DebugManagerStateRestore dbgRestore;
     wddm->init();

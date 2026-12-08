@@ -109,6 +109,18 @@ TEST(MemoryManagerTest, givenOsAgnosticMemoryManagerWhenCheckingIfCpuMappingIsCo
     EXPECT_TRUE(memoryManager.isCpuMappingCoherent(allocation));
 }
 
+TEST(MemoryManagerTest, givenOsAgnosticMemoryManagerWhenGettingLargeHostAllocationAlignmentThen2MbIsReturnedRegardlessOf64kbPages) {
+    DebugManagerStateRestore restorer;
+    MockExecutionEnvironment executionEnvironment(defaultHwInfo.get());
+
+    for (const int32_t enable64kbPages : {0, 1}) {
+        debugManager.flags.Enable64kbpages.set(enable64kbPages);
+        OsAgnosticMemoryManager memoryManager(executionEnvironment);
+        EXPECT_EQ(!!enable64kbPages, memoryManager.peek64kbPagesEnabled(0u));
+        EXPECT_EQ(MemoryConstants::pageSize2M, memoryManager.getLargeHostAllocationAlignment(0u));
+    }
+}
+
 TEST(MemoryManagerTest, givenMemAdviseFlagsWhenCallingSetMemAdviseThenFlagsAreStoredOnAllocation) {
     MockExecutionEnvironment executionEnvironment(defaultHwInfo.get());
     OsAgnosticMemoryManager memoryManager(executionEnvironment);

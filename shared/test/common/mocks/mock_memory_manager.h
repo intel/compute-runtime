@@ -190,6 +190,7 @@ class MockMemoryManager : public MemoryManagerCreate<OsAgnosticMemoryManager> {
 
     bool hasPageFaultsEnabled(const Device &neoDevice) override;
     bool isKmdMigrationAvailable(uint32_t rootDeviceIndex) override;
+    size_t getLargeHostAllocationAlignment(uint32_t rootDeviceIndex) const override { return largeHostAllocationAlignment; }
 
     struct CopyMemoryToAllocationBanksParams {
         GraphicsAllocation *graphicsAllocation = nullptr;
@@ -309,6 +310,7 @@ class MockMemoryManager : public MemoryManagerCreate<OsAgnosticMemoryManager> {
     bool setSharedSystemAtomicAccessCalled = false;
     bool getSharedSystemAtomicAccessCalled = false;
     bool prefetchSharedSystemAllocCalled = false;
+    size_t largeHostAllocationAlignment = MemoryConstants::pageSize2M;
     bool cpuCopyRequired = false;
     bool forceCompressed = false;
     bool forceFailureInPrimaryAllocation = false;

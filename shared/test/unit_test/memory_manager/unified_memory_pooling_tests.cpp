@@ -79,6 +79,21 @@ TEST_F(UnifiedMemoryPoolingTest, givenUsmAllocPoolWhenCallingIsInitializedThenRe
     EXPECT_TRUE(usmMemAllocPool.takeMemFreeCallbacks(reinterpret_cast<void *>(0x1)).empty());
 }
 
+TEST_F(UnifiedMemoryPoolingTest, givenLargeHostAllocationAlignmentOf64KbWhenInitializingHostPoolThenPoolIsAllocatedWith64KbAlignment) {
+    memoryManager->largeHostAllocationAlignment = MemoryConstants::pageSize64k;
+    uint32_t validatedCount = 0u;
+    memoryManager->validateAllocateProperties = [&](const AllocationProperties &properties) {
+        EXPECT_EQ(MemoryConstants::pageSize64k, properties.alignment);
+        validatedCount++;
+    };
+
+    MockUsmMemAllocPool usmMemAllocPool;
+    UnifiedMemoryProperties unifiedMemoryProperties(InternalMemoryType::hostUnifiedMemory, MemoryConstants::pageSize2M, rootDeviceIndices, deviceBitfields);
+    EXPECT_TRUE(usmMemAllocPool.initialize(svmManager.get(), unifiedMemoryProperties, 2 * MemoryConstants::megaByte, 0u, 1 * MemoryConstants::megaByte));
+    EXPECT_NE(0u, validatedCount);
+    usmMemAllocPool.cleanup();
+}
+
 TEST_F(UnifiedMemoryPoolingTest, givenPooledAllocationWhenAddingMemFreeCallbacksThenTheyAreTakenInRegistrationOrderAndEntryIsEmptied) {
     std::unique_ptr<UltDeviceFactory> deviceFactory(new UltDeviceFactory(1, 1));
     auto device = deviceFactory->rootDevices[0];
