@@ -54,7 +54,7 @@ uint64_t L0GfxCoreHelperHw<Family>::getOaTimestampValidBits() const {
 
 template <typename Family>
 std::vector<std::pair<const char *, const char *>> L0GfxCoreHelperHw<Family>::getStallSamplingReportMetrics() const {
-    std::vector<std::pair<const char *, const char *>> stallSamplingReportList = {
+    static constexpr std::pair<const char *, const char *> stallSamplingReportList[] = {
         {"Active", "Active cycles"},
         {"PSDepStall", "Stall on Pixel Shader Order Dependency"},
         {"ControlStall", "Stall on control"},
@@ -66,7 +66,7 @@ std::vector<std::pair<const char *, const char *>> L0GfxCoreHelperHw<Family>::ge
         {"InstrFetchStall", "Stall on instruction fetch"},
         {"OtherStall", "Stall on other condition"},
     };
-    return stallSamplingReportList;
+    return {std::begin(stallSamplingReportList), std::end(stallSamplingReportList)};
 }
 
 template <typename Family>

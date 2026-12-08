@@ -238,7 +238,7 @@ void L0GfxCoreHelperHw<Family>::stallSumIpDataToTypedValues(uint64_t ip, void *s
 
 template <>
 std::vector<std::pair<const char *, const char *>> L0GfxCoreHelperHw<Family>::getStallSamplingReportMetrics() const {
-    std::vector<std::pair<const char *, const char *>> stallSamplingReportList = {
+    static constexpr std::pair<const char *, const char *> stallSamplingReportList[] = {
         {"Active", "Active cycles"},
         {"ControlStall", "Stall on control"},
         {"PipeStall", "Stall on pipe"},
@@ -249,7 +249,7 @@ std::vector<std::pair<const char *, const char *>> L0GfxCoreHelperHw<Family>::ge
         {"InstrFetchStall", "Stall on instruction fetch"},
         {"OtherStall", "Stall on other condition"},
     };
-    return stallSamplingReportList;
+    return {std::begin(stallSamplingReportList), std::end(stallSamplingReportList)};
 }
 
 template <>

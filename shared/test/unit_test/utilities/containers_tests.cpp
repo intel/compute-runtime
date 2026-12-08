@@ -1115,6 +1115,24 @@ TEST(StackVec, WhenInsertingAtGivenPositionThenOrderIsMaintained) {
     }
 }
 
+TEST(StackVec, givenFullOnStackStorageWhenPushingBackOwnElementThenElementIsCopiedToDynamicStorage) {
+    StackVec<uint64_t, 2> tested{0x1234u, 0x5678u};
+    tested.push_back(tested[0]);
+
+    StackVec<uint64_t, 2> expected{0x1234u, 0x5678u, 0x1234u};
+    EXPECT_TRUE(tested.usesDynamicMem());
+    EXPECT_EQ(expected, tested);
+}
+
+TEST(StackVec, givenOnStackStorageWhenResizingBeyondCapacityWithOwnElementThenElementIsCopiedToDynamicStorage) {
+    StackVec<uint64_t, 2> tested{0x1234u, 0x5678u};
+    tested.resize(4, tested[0]);
+
+    StackVec<uint64_t, 2> expected{0x1234u, 0x5678u, 0x1234u, 0x1234u};
+    EXPECT_TRUE(tested.usesDynamicMem());
+    EXPECT_EQ(expected, tested);
+}
+
 int sum(ArrayRef<int> a) {
     int sum = 0;
     for (auto v : a) {

@@ -9,10 +9,13 @@
 
 #include "shared/source/helpers/debug_helpers.h"
 
+#include <algorithm>
 #include <concepts>
 #include <cstdint>
 #include <iterator>
 #include <limits>
+#include <memory>
+#include <span>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -46,60 +49,37 @@ class StackVec { // NOLINT(clang-analyzer-optin.performance.Padding)
 
     template <typename ItType>
     StackVec(ItType beginIt, ItType endIt) {
-        size_t count = (endIt - beginIt);
-        if (count > onStackCapacity) {
-            dynamicMem = new std::vector<DataType>(beginIt, endIt);
-            return;
-        }
-
-        copyToStackMem(beginIt, endIt);
+        this->assignToEmpty(beginIt, endIt);
     }
 
     StackVec(const StackVec &rhs)
         : StackVec(rhs.begin(), rhs.end()) {
     }
 
-    explicit StackVec(size_t initialSize)
-        : StackVec() {
-        resize(initialSize);
+    explicit StackVec(size_t initialSize) {
+        this->resize(initialSize);
     }
 
-    StackVec(std::initializer_list<DataType> init) {
-        reserve(init.size());
-        for (const auto &obj : init) {
-            push_back(obj);
-        }
+    StackVec(std::initializer_list<DataType> init)
+        : StackVec(init.begin(), init.end()) {
     }
 
     StackVec &operator=(const StackVec &rhs) {
         if (this == &rhs) {
             return *this;
         }
-        clear();
-
-        if (usesDynamicMem()) {
-            this->dynamicMem->assign(rhs.begin(), rhs.end());
-            return *this;
-        }
-
-        if (onStackCaps < rhs.size()) {
-            this->dynamicMem = new std::vector<DataType>(rhs.begin(), rhs.end());
-            return *this;
-        }
-
-        copyToStackMem(rhs.begin(), rhs.end());
-
+        this->clear();
+        this->assignToEmpty(rhs.begin(), rhs.end());
         return *this;
     }
 
     StackVec(StackVec &&rhs) noexcept {
         if (rhs.usesDynamicMem()) {
-            this->dynamicMem = rhs.dynamicMem;
-            rhs.switchToStackMem();
+            this->takeDynamicMem(rhs);
             return;
         }
-
-        copyToStackMem(rhs.begin(), rhs.end());
+        std::uninitialized_copy(rhs.stackData(), rhs.stackEnd(), this->stackData());
+        this->setStackSize(rhs.size());
         rhs.clear();
     }
 
@@ -107,217 +87,168 @@ class StackVec { // NOLINT(clang-analyzer-optin.performance.Padding)
         if (this == &rhs) {
             return *this;
         }
-
-        clear();
+        this->clear();
 
         if (rhs.usesDynamicMem()) {
-            if (usesDynamicMem()) {
-                delete this->dynamicMem;
-            }
-            this->dynamicMem = rhs.dynamicMem;
-            rhs.switchToStackMem();
+            this->takeDynamicMem(rhs);
             return *this;
         }
 
-        for (const auto &v : rhs) {
-            push_back(v);
+        if (this->usesDynamicMem()) {
+            this->dynamicMem->assign(rhs.begin(), rhs.end());
+            this->syncWithDynamicMem();
+            return *this;
         }
-        rhs.clear();
 
+        std::uninitialized_copy(rhs.stackData(), rhs.stackEnd(), this->stackData());
+        this->setStackSize(rhs.size());
+        rhs.clear();
         return *this;
+    }
+
+    ~StackVec() {
+        if (this->usesDynamicMem()) {
+            std::destroy_at(&this->dynamicMem);
+            return;
+        }
+        std::destroy(this->stackData(), this->stackEnd());
     }
 
     template <typename T>
     constexpr iterator insert(const_iterator pos, T &&value) {
-        auto offset = pos - begin();
-        push_back(std::forward<T>(value));
-        for (auto it = end() - 1; it != begin() + offset; --it) {
-            std::swap(*it, *(it - 1));
-        }
-        return begin() + offset;
+        const auto offset = pos - this->begin();
+        this->push_back(std::forward<T>(value));
+        std::rotate(this->begin() + offset, this->end() - 1, this->end());
+        return this->begin() + offset;
     }
 
     template <typename RhsT>
     void swap(RhsT &rhs) {
         if (this->usesDynamicMem() && rhs.usesDynamicMem()) {
-            this->dynamicMem->swap(*rhs.dynamicMem);
+            this->dynamicMem.swap(rhs.dynamicMem);
+            this->syncWithDynamicMem();
+            rhs.syncWithDynamicMem();
             return;
         }
-        size_t smallerSize = this->size() < rhs.size() ? this->size() : rhs.size();
-        size_t i = 0;
-        for (; i < smallerSize; ++i) {
-            std::swap((*this)[i], rhs[i]);
-        }
+        const size_t smallerSize = std::min(this->size(), rhs.size());
+        std::swap_ranges(this->begin(), this->begin() + smallerSize, rhs.begin());
         if (this->size() == smallerSize) {
-            auto biggerSize = rhs.size();
-            for (; i < biggerSize; ++i) {
+            for (size_t i = smallerSize; i < rhs.size(); ++i) {
                 this->push_back(std::move(rhs[i]));
             }
             rhs.resize(smallerSize);
         } else {
-            auto biggerSize = this->size();
-            for (; i < biggerSize; ++i) {
+            for (size_t i = smallerSize; i < this->size(); ++i) {
                 rhs.push_back(std::move((*this)[i]));
             }
             this->resize(smallerSize);
         }
     }
 
-    ~StackVec() {
-        if (usesDynamicMem()) {
-            delete dynamicMem;
-            return;
-        }
-        clearStackObjects();
-    }
-
     size_t size() const {
-        if (usesDynamicMem()) {
-            return dynamicMem->size();
-        }
-        return onStackSize;
+        return this->elements.size();
     }
 
     bool empty() const {
-        return 0U == size();
+        return this->elements.empty();
     }
 
     size_t capacity() const {
-        if (usesDynamicMem()) {
-            return dynamicMem->capacity();
+        if (this->usesDynamicMem()) {
+            return this->dynamicMem->capacity();
         }
         return onStackCapacity;
     }
 
     void reserve(size_t newCapacity) {
         if (newCapacity > onStackCaps) {
-            ensureDynamicMem();
-            dynamicMem->reserve(newCapacity);
+            this->ensureDynamicMem();
+            this->dynamicMem->reserve(newCapacity);
+            this->syncWithDynamicMem();
         }
     }
 
     void clear() {
-        if (usesDynamicMem()) {
-            dynamicMem->clear();
+        if (this->usesDynamicMem()) {
+            this->dynamicMem->clear();
+            this->syncWithDynamicMem();
             return;
         }
-        clearStackObjects();
+        std::destroy(this->stackData(), this->stackEnd());
+        this->setStackSize(0);
     }
 
     void push_back(const DataType &v) { // NOLINT(readability-identifier-naming)
-        isDynamicMemNeeded();
-
-        if (usesDynamicMem()) {
-            dynamicMem->push_back(v);
-            return;
-        }
-
-        new (reinterpret_cast<DataType *>(onStackMemRawBytes) + onStackSize) DataType(v);
-        ++onStackSize;
+        this->pushBackImpl(v);
     }
 
     void push_back(DataType &&v) { // NOLINT(readability-identifier-naming)
-        isDynamicMemNeeded();
-
-        if (usesDynamicMem()) {
-            dynamicMem->push_back(std::move(v));
-            return;
-        }
-
-        new (reinterpret_cast<DataType *>(onStackMemRawBytes) + onStackSize) DataType(std::move(v));
-        ++onStackSize;
+        this->pushBackImpl(std::move(v));
     }
 
     void pop_back() { // NOLINT(readability-identifier-naming)
-        if (usesDynamicMem()) {
-            dynamicMem->pop_back();
+        if (this->usesDynamicMem()) {
+            this->dynamicMem->pop_back();
+            this->syncWithDynamicMem();
             return;
         }
 
-        UNRECOVERABLE_IF(0 == onStackSize);
+        UNRECOVERABLE_IF(this->empty());
 
-        clearStackObjects(onStackSize - 1, 1U);
-        --onStackSize;
+        std::destroy_at(&this->back());
+        this->setStackSize(this->size() - 1);
     }
 
     DataType &back() {
-        if (usesDynamicMem()) {
-            return dynamicMem->back();
-        }
-        return *(reinterpret_cast<DataType *>(onStackMemRawBytes) + onStackSize - 1);
+        return *(this->end() - 1);
     }
 
     const DataType &back() const {
-        if (usesDynamicMem()) {
-            return dynamicMem->back();
-        }
-        return *(reinterpret_cast<const DataType *>(onStackMemRawBytes) + onStackSize - 1);
+        return *(this->end() - 1);
     }
 
     DataType &operator[](std::size_t idx) {
-        if (usesDynamicMem()) {
-            return (*dynamicMem)[idx];
-        }
-        return *(reinterpret_cast<DataType *>(onStackMemRawBytes) + idx);
+        return this->data()[idx];
     }
-
-    DataType &at(std::size_t idx) { return this->operator[](idx); }
-
-    const DataType &at(std::size_t idx) const { return this->operator[](idx); }
 
     const DataType &operator[](std::size_t idx) const {
-        if (usesDynamicMem()) {
-            return (*dynamicMem)[idx];
-        }
-        return *(reinterpret_cast<const DataType *>(onStackMemRawBytes) + idx);
+        return this->data()[idx];
     }
+
+    DataType &at(std::size_t idx) { return (*this)[idx]; }
+
+    const DataType &at(std::size_t idx) const { return (*this)[idx]; }
 
     iterator begin() {
-        if (usesDynamicMem()) {
-            return dynamicMem->data();
-        }
-
-        return reinterpret_cast<DataType *>(onStackMemRawBytes);
-    }
-
-    reverse_iterator rbegin() {
-        return reverse_iterator(end());
-    }
-
-    const_reverse_iterator crbegin() const {
-        return const_reverse_iterator(end());
+        return this->data();
     }
 
     const_iterator begin() const {
-        if (usesDynamicMem()) {
-            return dynamicMem->data();
-        }
-
-        return reinterpret_cast<const DataType *>(onStackMemRawBytes);
+        return this->data();
     }
 
     iterator end() {
-        if (usesDynamicMem()) {
-            return dynamicMem->data() + dynamicMem->size();
-        }
-
-        return reinterpret_cast<DataType *>(onStackMemRawBytes) + onStackSize;
-    }
-
-    reverse_iterator rend() {
-        return reverse_iterator(begin());
-    }
-
-    const_reverse_iterator crend() const {
-        return const_reverse_iterator(begin());
+        return this->data() + this->size();
     }
 
     const_iterator end() const {
-        if (usesDynamicMem()) {
-            return dynamicMem->data() + dynamicMem->size();
-        }
+        return this->data() + this->size();
+    }
 
-        return reinterpret_cast<const DataType *>(onStackMemRawBytes) + onStackSize;
+    reverse_iterator rbegin() {
+        return reverse_iterator(this->end());
+    }
+
+    const_reverse_iterator crbegin() const {
+        return const_reverse_iterator(this->end());
+    }
+
+    reverse_iterator rend() {
+        return reverse_iterator(this->begin());
+    }
+
+    const_reverse_iterator crend() const {
+        return const_reverse_iterator(this->begin());
     }
 
     void resize(size_t newSize) {
@@ -325,148 +256,150 @@ class StackVec { // NOLINT(clang-analyzer-optin.performance.Padding)
     }
 
     void resize(size_t newSize, const DataType &value) {
-        resizeImpl(newSize, value);
+        const DataType valueCopy(value);
+        this->resizeImpl(newSize, valueCopy);
     }
 
     bool usesDynamicMem() const {
-        return this->dynamicMem != nullptr;
+        return this->data() != this->stackData();
     }
 
     DataType *data() {
-        if (usesDynamicMem()) {
-            return dynamicMem->data();
-        }
-        return reinterpret_cast<DataType *>(onStackMemRawBytes);
+        return this->elements.data();
     }
 
     const DataType *data() const {
-        if (usesDynamicMem()) {
-            return dynamicMem->data();
-        }
-        return reinterpret_cast<const DataType *>(onStackMemRawBytes);
+        return this->elements.data();
     }
 
   private:
     template <typename RhsDataType, size_t rhsOnStackCapacity, typename RhsStackSizeT>
     friend class StackVec;
 
+    template <typename ItType>
+    void assignToEmpty(ItType beginIt, ItType endIt) {
+        if (this->usesDynamicMem()) {
+            this->dynamicMem->assign(beginIt, endIt);
+            this->syncWithDynamicMem();
+            return;
+        }
+        const size_t count = endIt - beginIt;
+        if (count > onStackCapacity) {
+            std::construct_at(&this->dynamicMem, std::make_unique<std::vector<DataType>>(beginIt, endIt));
+            this->syncWithDynamicMem();
+            return;
+        }
+        std::uninitialized_copy(beginIt, endIt, this->stackData());
+        this->setStackSize(count);
+    }
+
+    template <typename T>
+    void pushBackImpl(T &&v) {
+        if (this->usesDynamicMem()) {
+            this->dynamicMem->push_back(std::forward<T>(v));
+            this->syncWithDynamicMem();
+            return;
+        }
+
+        if (this->size() < onStackCaps) {
+            std::construct_at(this->stackData() + this->size(), std::forward<T>(v));
+            this->setStackSize(this->size() + 1);
+            return;
+        }
+
+        DataType value(std::forward<T>(v));
+        this->ensureDynamicMem();
+        this->dynamicMem->push_back(std::move(value));
+        this->syncWithDynamicMem();
+    }
+
     template <typename... OptValueT>
     void resizeImpl(size_t newSize, OptValueT &&...optValue) {
         constexpr bool nonDefaultInitializer = sizeof...(OptValueT) > 0;
         static_assert(!nonDefaultInitializer || std::is_copy_constructible<DataType>(), "Stackvec cannot resize with value if DataType is not copy-constructible!");
 
-        // new size does not fit into internal mem
         if (newSize > onStackCaps) {
-            ensureDynamicMem();
+            this->ensureDynamicMem();
         }
 
-        // memory already backed by stl vector
-        if (usesDynamicMem()) {
-            if constexpr (nonDefaultInitializer) {
-                dynamicMem->resize(newSize, std::forward<OptValueT>(optValue)...);
-            } else {
-                dynamicMem->resize(newSize);
-            }
+        if (this->usesDynamicMem()) {
+            this->dynamicMem->resize(newSize, std::forward<OptValueT>(optValue)...);
+            this->syncWithDynamicMem();
             return;
         }
 
-        auto currentSize = onStackSize;
-        if (newSize <= currentSize) {
-            // trim elements
-            clearStackObjects(newSize, currentSize - newSize);
-            onStackSize = static_cast<SizeT>(newSize);
-            return;
+        if (newSize <= this->size()) {
+            std::destroy(this->stackData() + newSize, this->stackEnd());
+        } else if constexpr (nonDefaultInitializer) {
+            std::uninitialized_fill(this->stackEnd(), this->stackData() + newSize, optValue...);
+        } else {
+            std::uninitialized_value_construct(this->stackEnd(), this->stackData() + newSize);
         }
-
-        while (onStackSize < newSize) {
-            if constexpr (nonDefaultInitializer) {
-                new (reinterpret_cast<DataType *>(onStackMemRawBytes) + onStackSize) DataType(std::forward<OptValueT>(optValue)...);
-            } else {
-                new (reinterpret_cast<DataType *>(onStackMemRawBytes) + onStackSize) DataType();
-            }
-            ++onStackSize;
-        }
-    }
-
-    template <typename ItType>
-    void copyToStackMem(ItType beginIt, ItType endIt) {
-        for (; beginIt != endIt; ++beginIt) {
-            new (reinterpret_cast<DataType *>(this->onStackMemRawBytes) + this->onStackSize) DataType(*beginIt);
-            ++this->onStackSize;
-        }
-    }
-
-    void isDynamicMemNeeded() {
-        if (onStackSize == onStackCaps) {
-            ensureDynamicMem();
-        }
+        this->setStackSize(newSize);
     }
 
     void ensureDynamicMem() {
-        if (usesDynamicMem()) {
+        if (this->usesDynamicMem()) {
             return;
         }
-        dynamicMem = new std::vector<DataType>();
-        if (onStackSize > 0) {
-            dynamicMem->reserve(onStackSize);
-            for (auto it = reinterpret_cast<DataType *>(onStackMemRawBytes), end = reinterpret_cast<DataType *>(onStackMemRawBytes) + onStackSize; it != end; ++it) {
-                dynamicMem->push_back(std::move(*it));
-            }
-            clearStackObjects();
+        auto heapMem = std::make_unique<std::vector<DataType>>();
+        heapMem->reserve(this->size());
+        for (auto it = this->stackData(); it != this->stackEnd(); ++it) {
+            heapMem->push_back(std::move(*it));
         }
+        std::destroy(this->stackData(), this->stackEnd());
+        std::construct_at(&this->dynamicMem, std::move(heapMem));
+        this->syncWithDynamicMem();
     }
 
-    void clearStackObjects() {
-        clearStackObjects(0, onStackSize);
-        onStackSize = 0;
-    }
-
-    void clearStackObjects(size_t offset, size_t count) {
-        UNRECOVERABLE_IF(offset + count > onStackSize);
-        for (auto it = reinterpret_cast<DataType *>(onStackMemRawBytes) + offset, end = reinterpret_cast<DataType *>(onStackMemRawBytes) + offset + count; it != end; ++it) {
-            it->~DataType();
+    void takeDynamicMem(StackVec &rhs) {
+        if (this->usesDynamicMem()) {
+            this->dynamicMem = std::move(rhs.dynamicMem);
+        } else {
+            std::construct_at(&this->dynamicMem, std::move(rhs.dynamicMem));
         }
-    }
-    void switchToStackMem() {
-        this->dynamicMem = nullptr;
+        this->syncWithDynamicMem();
+        std::destroy_at(&rhs.dynamicMem);
+        rhs.setStackSize(0);
     }
 
-    std::vector<DataType> *dynamicMem = nullptr;
+    void syncWithDynamicMem() {
+        this->elements = std::span<DataType>(this->dynamicMem->data(), this->dynamicMem->size());
+    }
 
-    alignas(alignof(DataType)) char onStackMemRawBytes[sizeof(DataType[onStackCaps])];
-    SizeT onStackSize = 0U;
+    void setStackSize(size_t newSize) {
+        this->elements = std::span<DataType>(this->stackData(), newSize);
+    }
+
+    DataType *stackData() {
+        return this->onStackMem;
+    }
+
+    const DataType *stackData() const {
+        return this->onStackMem;
+    }
+
+    DataType *stackEnd() {
+        return this->stackData() + std::min<size_t>(this->size(), onStackCaps);
+    }
+
+    std::span<DataType> elements{this->stackData(), 0};
+    union {
+        alignas(alignof(DataType)) DataType onStackMem[onStackCaps];
+        std::unique_ptr<std::vector<DataType>> dynamicMem;
+    };
 };
 
 namespace {
 static_assert(sizeof(StackVec<char, 1U>::SizeT) == 1u, "");
-static_assert(sizeof(StackVec<char, 7U>) <= 16u, "");
-static_assert(sizeof(StackVec<uint32_t, 3U>) <= 24u, "");
+static_assert(sizeof(StackVec<char, 7U>) <= 24u, "");
+static_assert(sizeof(StackVec<uint32_t, 3U>) <= 32u, "");
 } // namespace
 
 template <typename T, size_t lhsStackCaps, size_t rhsStackCaps>
 bool operator==(const StackVec<T, lhsStackCaps> &lhs,
                 const StackVec<T, rhsStackCaps> &rhs) {
-    if (lhs.size() != rhs.size()) {
-        return false;
-    }
-
-    auto lhsIt = lhs.begin();
-    auto lhsEnd = lhs.end();
-    auto rhsIt = rhs.begin();
-
-    for (; lhsIt != lhsEnd; ++lhsIt, ++rhsIt) {
-        if (*lhsIt != *rhsIt) {
-            return false;
-        }
-    }
-
-    return true;
-}
-
-template <typename T, size_t lhsStackCaps, size_t rhsStackCaps>
-bool operator!=(const StackVec<T, lhsStackCaps> &lhs,
-                const StackVec<T, rhsStackCaps> &rhs) {
-    return false == (lhs == rhs);
+    return std::equal(lhs.begin(), lhs.end(), rhs.begin(), rhs.end());
 }
 
 constexpr size_t maxRootDeviceIndices = 16;
