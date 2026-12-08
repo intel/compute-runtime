@@ -135,6 +135,7 @@ cl_mem CL_API_CALL clCreateBufferWithProperties(cl_context context,
                                    (memoryProperties.flags.useHostPtr && !isDiscrete && debugManager.flags.LeoBufferMemory.get() != 0);
 
         auto allocData = pContext->getSvmAllocsManager()->getSVMAlloc(hostPtr);
+        bool copyFromHostUsm = false;
         if (memoryProperties.flags.useHostPtr && allocData) {
             auto rootDeviceIndex = pContext->getClDevice()->getRootDeviceIndex();
             auto allocationEndAddress = allocData->gpuAllocations.getGraphicsAllocation(rootDeviceIndex)->getGpuAddress() + allocData->size;
@@ -142,13 +143,16 @@ cl_mem CL_API_CALL clCreateBufferWithProperties(cl_context context,
 
             if ((size > allocData->size) || (bufferEndAddress > allocationEndAddress)) {
                 ret = ZE_RESULT_ERROR_INVALID_SIZE;
+            } else if (isDiscrete && allocData->memoryType == InternalMemoryType::hostUnifiedMemory) {
+                copyFromHostUsm = true;
             } else {
                 usesSvm = true;
                 ptr = cpuPtr = hostPtr;
                 copyFromHostPtr = false;
             }
-        } else {
-            ptr = NEO::LEO::Buffer::tryImportUserPtr(pContext, hostPtr, size, memoryProperties, useHostMemory);
+        }
+        if (ret == ZE_RESULT_SUCCESS && !usesSvm) {
+            ptr = copyFromHostUsm ? nullptr : NEO::LEO::Buffer::tryImportUserPtr(pContext, hostPtr, size, memoryProperties, useHostMemory);
             if (nullptr != ptr) {
                 copyFromHostPtr = false;
                 zeroCopy = true;

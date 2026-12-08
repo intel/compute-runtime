@@ -1294,10 +1294,33 @@ struct LeoZeroCopyUseHostPtrTest : public Test<OclFixture> {
     }
 
     void TearDown() override {
+        for (auto usmPtr : usmAllocations) {
+            EXPECT_EQ(ZE_RESULT_SUCCESS, zeMemFree(this->L0::ult::DeviceFixture::context->toHandle(), usmPtr));
+        }
         alignedFree(hostPtr);
         leoContext->internalCopyCmdLists.clear();
         leoContext.reset();
         Test<OclFixture>::TearDown();
+    }
+
+    void *allocateUsm(InternalMemoryType memoryType) {
+        void *usmPtr = nullptr;
+        auto hContext = this->L0::ult::DeviceFixture::context->toHandle();
+        ze_host_mem_alloc_desc_t hostAllocDesc{ZE_STRUCTURE_TYPE_HOST_MEM_ALLOC_DESC};
+        ze_device_mem_alloc_desc_t deviceAllocDesc{ZE_STRUCTURE_TYPE_DEVICE_MEM_ALLOC_DESC};
+        ze_result_t result = ZE_RESULT_ERROR_INVALID_ARGUMENT;
+        if (memoryType == InternalMemoryType::hostUnifiedMemory) {
+            result = zeMemAllocHost(hContext, &hostAllocDesc, bufferSize, 0, &usmPtr);
+        } else if (memoryType == InternalMemoryType::deviceUnifiedMemory) {
+            result = zeMemAllocDevice(hContext, &deviceAllocDesc, bufferSize, 0, device->toHandle(), &usmPtr);
+        } else if (memoryType == InternalMemoryType::sharedUnifiedMemory) {
+            result = zeMemAllocShared(hContext, &deviceAllocDesc, &hostAllocDesc, bufferSize, 0, device->toHandle(), &usmPtr);
+        }
+        EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+        if (usmPtr) {
+            usmAllocations.push_back(usmPtr);
+        }
+        return usmPtr;
     }
 
     void setIntegratedDevice(bool integrated) {
@@ -1324,6 +1347,7 @@ struct LeoZeroCopyUseHostPtrTest : public Test<OclFixture> {
     std::unique_ptr<WhiteBoxHostPtrContext> leoContext;
     SVMAllocsManager *svmManager = nullptr;
     void *hostPtr = nullptr;
+    std::vector<void *> usmAllocations;
 };
 
 TEST_F(LeoZeroCopyUseHostPtrTest, givenHostBufferMemoryAndAlignedHostPtrWhenCreatingBufferWithUseHostPtrThenHostStorageIsImportedAndNoCopyIsAppended) {
@@ -1410,6 +1434,81 @@ TEST_F(LeoZeroCopyUseHostPtrTest, givenDiscreteDeviceWhenCreatingBufferWithUseHo
     EXPECT_EQ(nullptr, svmManager->getSVMAlloc(hostPtr));
 
     EXPECT_EQ(CL_SUCCESS, clReleaseMemObject(buffer));
+}
+
+TEST_F(LeoZeroCopyUseHostPtrTest, givenDiscreteDeviceAndUsmHostPtrWhenCreatingBufferWithUseHostPtrThenDeviceStorageIsAllocatedAndCopiedFromUsmHostPtrWithCopyCmdList) {
+    setIntegratedDevice(false);
+    auto usmHostPtr = allocateUsm(InternalMemoryType::hostUnifiedMemory);
+    ASSERT_NE(nullptr, usmHostPtr);
+
+    auto buffer = createBufferFromHostPtr(usmHostPtr, bufferSize);
+    ASSERT_NE(nullptr, buffer);
+
+    EXPECT_NE(usmHostPtr, buffer->getUsmPtr());
+    EXPECT_EQ(usmHostPtr, buffer->getCpuPtr());
+    EXPECT_FALSE(buffer->getUsesSvm());
+    EXPECT_FALSE(buffer->isZeroCopy());
+    EXPECT_EQ(InternalMemoryType::deviceUnifiedMemory, getMemoryType(buffer));
+    ASSERT_EQ(1u, capturingCmdList.appendMemoryCopyArgs.count());
+    EXPECT_EQ(static_cast<const void *>(usmHostPtr), capturingCmdList.appendMemoryCopyArgs[0].srcptr);
+    EXPECT_EQ(buffer->getUsmPtr(), capturingCmdList.appendMemoryCopyArgs[0].dstptr);
+    EXPECT_EQ(bufferSize, capturingCmdList.appendMemoryCopyArgs[0].size);
+
+    EXPECT_EQ(CL_SUCCESS, clReleaseMemObject(buffer));
+    EXPECT_NE(nullptr, svmManager->getSVMAlloc(usmHostPtr));
+}
+
+TEST_F(LeoZeroCopyUseHostPtrTest, givenDiscreteDeviceAndForceHostMemoryAndUsmHostPtrWhenCreatingBufferWithUseHostPtrThenUsmHostPtrIsNotImportedAndHostStorageIsAllocatedAndCopiedOnCpu) {
+    setIntegratedDevice(false);
+    auto usmHostPtr = allocateUsm(InternalMemoryType::hostUnifiedMemory);
+    ASSERT_NE(nullptr, usmHostPtr);
+    memset(usmHostPtr, 0x5a, bufferSize);
+
+    auto buffer = createBufferFromHostPtr(usmHostPtr, bufferSize, CL_MEM_FORCE_HOST_MEMORY_INTEL);
+    ASSERT_NE(nullptr, buffer);
+
+    EXPECT_NE(usmHostPtr, buffer->getUsmPtr());
+    EXPECT_EQ(usmHostPtr, buffer->getCpuPtr());
+    EXPECT_FALSE(buffer->getUsesSvm());
+    EXPECT_FALSE(buffer->isZeroCopy());
+    EXPECT_EQ(InternalMemoryType::hostUnifiedMemory, getMemoryType(buffer));
+    EXPECT_EQ(0u, svmManager->getSVMAlloc(buffer->getUsmPtr())->allocationFlagsProperty.hostptr);
+    EXPECT_EQ(0, memcmp(buffer->getUsmPtr(), usmHostPtr, bufferSize));
+    EXPECT_FALSE(capturingCmdList.appendMemoryCopyArgs.wasCalled());
+
+    EXPECT_EQ(CL_SUCCESS, clReleaseMemObject(buffer));
+}
+
+TEST_F(LeoZeroCopyUseHostPtrTest, givenIntegratedDeviceAndUsmHostPtrWhenCreatingBufferWithUseHostPtrThenUsmHostPtrIsUsedWithoutCopy) {
+    auto usmHostPtr = allocateUsm(InternalMemoryType::hostUnifiedMemory);
+    ASSERT_NE(nullptr, usmHostPtr);
+
+    auto buffer = createBufferFromHostPtr(usmHostPtr, bufferSize);
+    ASSERT_NE(nullptr, buffer);
+
+    EXPECT_EQ(usmHostPtr, buffer->getUsmPtr());
+    EXPECT_EQ(usmHostPtr, buffer->getCpuPtr());
+    EXPECT_TRUE(buffer->getUsesSvm());
+    EXPECT_FALSE(capturingCmdList.appendMemoryCopyArgs.wasCalled());
+
+    EXPECT_EQ(CL_SUCCESS, clReleaseMemObject(buffer));
+}
+
+TEST_F(LeoZeroCopyUseHostPtrTest, givenDiscreteDeviceAndUsmDeviceOrSharedPtrWhenCreatingBufferWithUseHostPtrThenUsmPtrIsUsedWithoutCopy) {
+    setIntegratedDevice(false);
+    for (auto memoryType : {InternalMemoryType::deviceUnifiedMemory, InternalMemoryType::sharedUnifiedMemory}) {
+        auto usmPtr = allocateUsm(memoryType);
+        ASSERT_NE(nullptr, usmPtr);
+
+        auto buffer = createBufferFromHostPtr(usmPtr, bufferSize);
+        ASSERT_NE(nullptr, buffer);
+
+        EXPECT_EQ(usmPtr, buffer->getUsmPtr());
+        EXPECT_TRUE(buffer->getUsesSvm());
+        EXPECT_FALSE(capturingCmdList.appendMemoryCopyArgs.wasCalled());
+
+        EXPECT_EQ(CL_SUCCESS, clReleaseMemObject(buffer));
+    }
 }
 
 TEST_F(LeoZeroCopyUseHostPtrTest, givenZeroCopyForUseHostPtrDisabledWhenCreatingBufferWithUseHostPtrThenHostStorageIsAllocatedAndCopiedOnCpu) {
