@@ -385,7 +385,7 @@ class StackVec { // NOLINT(clang-analyzer-optin.performance.Padding)
     std::span<DataType> elements{this->stackData(), 0};
     union {
         alignas(alignof(DataType)) DataType onStackMem[onStackCaps];
-        std::unique_ptr<std::vector<DataType>> dynamicMem;
+        std::unique_ptr<std::vector<DataType>> dynamicMem{};
     };
 };
 
