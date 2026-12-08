@@ -581,6 +581,8 @@ struct ClosureExternalStorage {
 
   public:
     ze_result_t lastResult = ZE_RESULT_SUCCESS;
+    // 0 disables implicit node creation; it is not the spec default of ze_graph_node_exp_desc_t::flags = 0
+    ze_mutable_graph_node_exp_flags_t implicitGraphNodeFlags = 0u;
     std::unique_ptr<GraphNode> graphNode;
     bool graphNodeCreationEnabled = false;
 };

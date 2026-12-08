@@ -361,6 +361,11 @@ ze_result_t Graph::obtainGraphDumpSettings(const ze_base_desc_t *desc,
     return ZE_RESULT_SUCCESS;
 }
 
+static ze_mutable_graph_node_exp_flags_t getDeviceMutableGraphCapabilities(const L0::CommandList &commandList) {
+    const auto &rootDeviceEnvironment = commandList.getDevice()->getNEODevice()->getRootDeviceEnvironment();
+    return L0GfxCoreHelper::getMutableGraphCapabilities(rootDeviceEnvironment);
+}
+
 void Graph::startCapturingFrom(L0::CommandList &captureSrc, bool isSubGraph) {
     this->captureSrc = &captureSrc;
     if (false == isSubGraph) {
@@ -369,6 +374,9 @@ void Graph::startCapturingFrom(L0::CommandList &captureSrc, bool isSubGraph) {
     this->captureSrc->setGraphCaptureTarget(this);
     this->topologySignatures.clear();
     captureSrc.getDeviceHandle(&this->captureTargetDesc.hDevice);
+    if (this->launchKernelImplicitNodes) {
+        this->recordedApiCommands.externalStorage.implicitGraphNodeFlags = getDeviceMutableGraphCapabilities(captureSrc) & ~ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_INSTRUCTION;
+    }
     this->captureTargetDesc.desc.stype = ZE_STRUCTURE_TYPE_COMMAND_LIST_DESC;
     this->captureTargetDesc.desc.pNext = nullptr;
     if (this->mutableGraph) {
@@ -1231,29 +1239,35 @@ void updateGraphNodeReferences(ze_graph_node_handle_t graphNodeHandle, ze_group_
 }
 
 inline ze_result_t createLaunchKernelGraphNode(const void *pNext, CapturedLaunchKernelState &state, ze_kernel_handle_t userKernel, KernelImp *kernel, const ze_group_count_t &groupCount, ClosureExternalStorage &externalStorage) {
-    auto graphNodeDesc = findGraphNodeDescriptor(pNext);
-    if (nullptr == graphNodeDesc) {
+    const auto graphNodeDesc = findGraphNodeDescriptor(pNext);
+    ze_mutable_graph_node_exp_flags_t nodeFlags = 0u;
+    if (nullptr != graphNodeDesc) {
+        if (false == externalStorage.graphNodeCreationEnabled) {
+            updateClonedGraphNodeHandlePointer(state.clonedPNext, nullptr);
+            return ZE_RESULT_SUCCESS;
+        }
+        if (nullptr == graphNodeDesc->phNodeHandle) {
+            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+        }
+        nodeFlags = graphNodeDesc->flags;
+    } else if (0u != externalStorage.implicitGraphNodeFlags) {
+        nodeFlags = externalStorage.implicitGraphNodeFlags;
+    } else {
         return ZE_RESULT_SUCCESS;
     }
-    if (false == externalStorage.graphNodeCreationEnabled) {
-        updateClonedGraphNodeHandlePointer(state.clonedPNext, nullptr);
-        return ZE_RESULT_SUCCESS;
-    }
-    if (nullptr == graphNodeDesc->phNodeHandle) {
-        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-    }
-    auto graphNode = std::make_unique<GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, graphNodeDesc->flags);
+    auto graphNode = std::make_unique<GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, nodeFlags);
     graphNode->setKernel(kernel);
     graphNode->setUserKernel(userKernel);
-    if (0u != (resolveGraphNodeFlags(graphNodeDesc->flags) & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_INSTRUCTION)) {
+    if (0u != (resolveGraphNodeFlags(nodeFlags) & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_INSTRUCTION)) {
         if (auto result = addGroupKernelEntries(*graphNode, pNext, userKernel, groupCount); ZE_RESULT_SUCCESS != result) {
             return result;
         }
     }
     state.graphNodeHandle = graphNode->toHandle();
-    *graphNodeDesc->phNodeHandle = state.graphNodeHandle;
-    updateClonedGraphNodeHandlePointer(state.clonedPNext, &state.graphNodeHandle);
-
+    if (nullptr != graphNodeDesc) {
+        *graphNodeDesc->phNodeHandle = state.graphNodeHandle;
+        updateClonedGraphNodeHandlePointer(state.clonedPNext, &state.graphNodeHandle);
+    }
     externalStorage.graphNode = std::move(graphNode);
     return ZE_RESULT_SUCCESS;
 }
@@ -2894,9 +2908,7 @@ bool areGraphNodeDescriptorFlagsSupported(ze_command_list_handle_t hCommandList,
         return true;
     }
     const auto requestedFlags = resolveGraphNodeFlags(graphNodeDesc->flags);
-
-    auto &rootDeviceEnvironment = CommandList::fromHandle(hCommandList)->getDevice()->getNEODevice()->getRootDeviceEnvironment();
-    const auto supportedFlags = L0GfxCoreHelper::getMutableGraphCapabilities(rootDeviceEnvironment);
+    const auto supportedFlags = getDeviceMutableGraphCapabilities(*CommandList::fromHandle(hCommandList));
     return 0u == (requestedFlags & ~supportedFlags);
 }
 
