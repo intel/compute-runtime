@@ -14,6 +14,9 @@ uint64_t MockGmmClientContextBase::mapGpuVirtualAddress(MapGpuVirtualAddressGmm 
     mapGpuVirtualAddressCalled++;
     passedWrite = pMapGpuVa->mapGpuVirtualAddressParams->Protection.Write;
     passedNoAccess = pMapGpuVa->mapGpuVirtualAddressParams->Protection.NoAccess;
+    if (failMapGpuVirtualAddress) {
+        return STATUS_UNSUCCESSFUL;
+    }
     return pMapGpuVa->gdi->mapGpuVirtualAddress(pMapGpuVa->mapGpuVirtualAddressParams);
 }
 uint64_t MockGmmClientContextBase::freeGpuVirtualAddress(FreeGpuVirtualAddressGmm *pFreeGpuVa) {

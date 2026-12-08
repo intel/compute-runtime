@@ -178,11 +178,15 @@ void WddmMemoryManager::destroyParkedPhysicalMemoryMapping(GraphicsAllocation &m
     MemoryManager::destroyParkedPhysicalMemoryMapping(mappedAllocation);
 }
 
-HeapIndex WddmMemoryManager::selectHeapForPhysicalHostMemoryMapping(uint32_t rootDeviceIndex, uint64_t decanonizedGpuAddress) {
+std::pair<D3DGPU_VIRTUAL_ADDRESS, D3DGPU_VIRTUAL_ADDRESS> WddmMemoryManager::getGpuVaLimitsForPhysicalHostMemoryMapping(uint32_t rootDeviceIndex, uint64_t decanonizedGpuAddress) {
     auto heapIndex = HeapIndex::heapStandard64KB;
+    const auto standard64KBLimits = this->getGpuVaLimitsOfHeap(rootDeviceIndex, heapIndex);
+    if (decanonizedGpuAddress >= standard64KBLimits.first && decanonizedGpuAddress <= standard64KBLimits.second) {
+        return standard64KBLimits;
+    }
     size_t pageSize = 0u;
     this->getGfxPartition(rootDeviceIndex)->getHeapIndexAndPageSizeBasedOnAddress(decanonizedGpuAddress, heapIndex, pageSize);
-    return heapIndex;
+    return this->getGpuVaLimitsOfHeap(rootDeviceIndex, heapIndex);
 }
 
 std::pair<D3DGPU_VIRTUAL_ADDRESS, D3DGPU_VIRTUAL_ADDRESS> WddmMemoryManager::getGpuVaLimitsOfHeap(uint32_t rootDeviceIndex, HeapIndex heap) {
@@ -210,15 +214,10 @@ bool WddmMemoryManager::unMapPhysicalHostMemoryFromVirtualMemory(MultiGraphicsAl
 
         if (!isSvmReservation) {
             auto gmmHelper = getGmmHelper(rootDeviceIndex);
-            auto gfxPartition = getGfxPartition(rootDeviceIndex);
             auto requestedGpuAddress = gmmHelper->decanonize(gpuRange);
-            auto heapIndex = selectHeapForPhysicalHostMemoryMapping(rootDeviceIndex, requestedGpuAddress);
+            const auto [minimumAddress, maximumAddress] = this->getGpuVaLimitsForPhysicalHostMemoryMapping(rootDeviceIndex, requestedGpuAddress);
             uint64_t reservedAddress = 0u;
-            auto reserveStatus = wddm.reserveGpuVirtualAddress(
-                requestedGpuAddress,
-                gfxPartition->getHeapMinimalAddress(heapIndex),
-                gfxPartition->getHeapLimit(heapIndex),
-                bufferSize, &reservedAddress);
+            auto reserveStatus = wddm.reserveGpuVirtualAddress(requestedGpuAddress, minimumAddress, maximumAddress, bufferSize, &reservedAddress);
             if (reserveStatus != STATUS_SUCCESS) {
                 success = false;
             }
@@ -314,22 +313,15 @@ bool WddmMemoryManager::mapPhysicalHostMemoryToVirtualMemory(RootDeviceIndicesCo
     D3DKMT_HANDLE physicalHandle = wddmPhysical->getDefaultHandle();
     Gmm *physicalGmm = wddmPhysical->getDefaultGmm();
     auto cleanupMappedAllocations = [&]() {
-        for (auto alloc : multiGraphicsAllocation.getGraphicsAllocations()) {
-            if (alloc) {
-                this->destroyPhysicalHostMemoryMapping(multiGraphicsAllocation, *alloc, bufferSize, isSvmReservation);
-            }
-        }
+        this->unMapPhysicalHostMemoryFromVirtualMemory(multiGraphicsAllocation, physicalAllocation, gpuRange, bufferSize, isSvmReservation);
     };
 
     for (auto rootDeviceIndex : rootDeviceIndices) {
         auto &wddm = getWddm(rootDeviceIndex);
         auto gmmHelper = getGmmHelper(rootDeviceIndex);
         auto decanonizedAddress = gmmHelper->decanonize(gpuRange);
-        auto gfxPartition = getGfxPartition(rootDeviceIndex);
 
-        auto heapIndex = selectHeapForPhysicalHostMemoryMapping(rootDeviceIndex, decanonizedAddress);
-        D3DGPU_VIRTUAL_ADDRESS minimumAddress = gfxPartition->getHeapMinimalAddress(heapIndex);
-        D3DGPU_VIRTUAL_ADDRESS maximumAddress = gfxPartition->getHeapLimit(heapIndex);
+        const auto [minimumAddress, maximumAddress] = this->getGpuVaLimitsForPhysicalHostMemoryMapping(rootDeviceIndex, decanonizedAddress);
         D3DGPU_SIZE_T offsetInPages = static_cast<D3DGPU_SIZE_T>(offset / MemoryConstants::pageSize);
         D3DGPU_SIZE_T sizeInPages = static_cast<D3DGPU_SIZE_T>(bufferSize / MemoryConstants::pageSize);
 

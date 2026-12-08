@@ -42,6 +42,7 @@ class MockGmmClientContextBase : public GmmClientContext {
     uint32_t getSurfaceStateCompressionFormatCalled = 0u;
     uint32_t getMediaSurfaceStateCompressionFormatCalled = 0u;
     uint32_t mapGpuVirtualAddressCalled = 0u;
+    bool failMapGpuVirtualAddress = false;
     uint32_t freeGpuVirtualAddressCalled = 0u;
     uint64_t freeGpuVirtualAddressStatusToReturn = 0u;
     uint64_t freeGpuVirtualAddressBaseAddressPassed = 0u;

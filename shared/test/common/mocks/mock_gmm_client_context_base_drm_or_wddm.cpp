@@ -12,6 +12,9 @@
 namespace NEO {
 uint64_t MockGmmClientContextBase::mapGpuVirtualAddress(MapGpuVirtualAddressGmm *pMapGpuVa) {
     mapGpuVirtualAddressCalled++;
+    if (failMapGpuVirtualAddress) {
+        return STATUS_UNSUCCESSFUL;
+    }
     return pMapGpuVa->gdi->mapGpuVirtualAddress(pMapGpuVa->mapGpuVirtualAddressParams);
 }
 uint64_t MockGmmClientContextBase::freeGpuVirtualAddress(FreeGpuVirtualAddressGmm *pFreeGpuVa) {
