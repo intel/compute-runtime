@@ -6,7 +6,6 @@
  */
 
 #pragma once
-#include "shared/source/helpers/app_resource_defines.h"
 #include "shared/source/helpers/common_types.h"
 #include "shared/source/helpers/constants.h"
 #include "shared/source/helpers/device_bitfield.h"
@@ -15,6 +14,8 @@
 
 namespace NEO {
 struct StorageInfo {
+    static constexpr uint32_t maxResourceTagLength = 8u;
+
     StorageInfo();
     uint32_t getNumBanks() const;
     uint32_t getMemoryBanks() const { return static_cast<uint32_t>(memoryBanks.to_ulong()); }
@@ -35,7 +36,7 @@ struct StorageInfo {
     bool systemMemoryPlacement = true;
     bool systemMemoryForced = false;
     bool isApplicationResource = false;
-    char resourceTag[AppResourceDefines::maxStrLen + 1] = "";
+    char resourceTag[maxResourceTagLength + 1] = "";
     bool isChunked = false;
     bool needsToBeZeroedAtInit = false;
 };

@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2021-2023 Intel Corporation
+ * Copyright (C) 2021-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -23,7 +23,5 @@ constexpr bool resourceTagSupport = false;
 template <typename TMemberSource>
 static constexpr bool hasResourceTag<TMemberSource, decltype((void)TMemberSource::ResourceTag, int{})> = false;
 #endif
-
-constexpr uint32_t maxStrLen = 8u;
 } // namespace AppResourceDefines
 } // namespace NEO

@@ -7,7 +7,6 @@
 
 #include "shared/source/execution_environment/execution_environment.h"
 #include "shared/source/execution_environment/root_device_environment.h"
-#include "shared/source/helpers/app_resource_defines.h"
 #include "shared/source/helpers/app_resource_helper.h"
 #include "shared/source/memory_manager/definitions/storage_info.h"
 #include "shared/test/common/fixtures/mock_execution_environment_gmm_fixture.h"
@@ -44,7 +43,7 @@ TEST_F(AppResourceTests, givenGraphicsAllocationTypeWhenGettingResourceTagThenFo
         auto allocationType = static_cast<AllocationType>(typeIdx);
         auto tag = AppResourceHelper::getResourceTagStr(allocationType);
 
-        EXPECT_LE(strlen(tag), AppResourceDefines::maxStrLen);
+        EXPECT_LE(strlen(tag), StorageInfo::maxResourceTagLength);
         EXPECT_STRNE(tag, "NOTFOUND");
     }
 }

@@ -9,6 +9,7 @@
 #include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/source/gmm_helper/resource_info.h"
 #include "shared/source/helpers/aligned_memory.h"
+#include "shared/source/helpers/app_resource_defines.h"
 #include "shared/source/helpers/array_count.h"
 #include "shared/source/memory_manager/external_memory_type.h"
 #include "shared/source/memory_manager/gfx_partition.h"
@@ -1065,7 +1066,7 @@ auto compareStorageInfo = [](const StorageInfo &left, const StorageInfo &right) 
     EXPECT_EQ(left.localOnlyRequired, right.localOnlyRequired);
     EXPECT_EQ(left.systemMemoryPlacement, right.systemMemoryPlacement);
     EXPECT_EQ(left.systemMemoryForced, right.systemMemoryForced);
-    EXPECT_EQ(0, memcmp(left.resourceTag, right.resourceTag, AppResourceDefines::maxStrLen + 1));
+    EXPECT_EQ(0, memcmp(left.resourceTag, right.resourceTag, StorageInfo::maxResourceTagLength + 1));
     EXPECT_EQ(left.isChunked, right.isChunked);
     EXPECT_EQ(left.numOfChunks, right.numOfChunks);
 };
