@@ -1002,12 +1002,11 @@ static void resetMappingBufferObjectsPlacement(DrmAllocation &mappedAllocation) 
 }
 
 bool DrmMemoryManager::unMapPhysicalDeviceMemoryFromVirtualMemory(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, OsContext *osContext) {
-    bool result = true;
-
     auto mappedAllocation = multiGraphicsAllocation.getGraphicsAllocation(physicalAllocation->getRootDeviceIndex());
     if (mappedAllocation == nullptr) {
         return false;
     }
+    bool result = this->parkPeerMappingAllocations(multiGraphicsAllocation, physicalAllocation->getRootDeviceIndex(), gpuRange, bufferSize);
     auto drmMappedAllocation = static_cast<DrmAllocation *>(mappedAllocation);
 
     // The eviction below unbinds as well, but returns no per-BO status; this loop surfaces a vm_unbind
@@ -1145,7 +1144,7 @@ bool DrmMemoryManager::mapPhysicalDeviceMemoryToVirtualMemory(MultiGraphicsAlloc
     };
 
     // Without vm_bind, new BOs would also let a stale residency put the same GEM handle into one execbuffer twice.
-    if (auto parkedAllocation = takeParkedPhysicalMemoryMapping(*physicalAllocation, gpuRange, bufferSize)) {
+    if (auto parkedAllocation = takeParkedPhysicalMemoryMapping(*physicalAllocation, rootDeviceIndex, gpuRange, bufferSize)) {
         auto drmParkedAllocation = static_cast<DrmAllocation *>(parkedAllocation);
         placeMappingBufferObjects(drmParkedAllocation->getBOs());
         drmParkedAllocation->setCpuPtrAndGpuAddress(nullptr, getGmmHelper(rootDeviceIndex)->canonize(gpuRange));
@@ -1326,6 +1325,96 @@ bool DrmMemoryManager::mapPhysicalHostMemoryToVirtualMemory(RootDeviceIndicesCon
         return false;
     }
     return true;
+}
+
+bool DrmMemoryManager::mapPhysicalDeviceMemoryToPeerVirtualMemory(const RootDeviceIndicesContainer &peerRootDeviceIndices, MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, size_t offset) {
+    const auto drmPhysicalAllocation = static_cast<DrmAllocation *>(physicalAllocation);
+    const auto &physicalBufferObjects = drmPhysicalAllocation->getBOs();
+    // obtainDmaBufFd exports only the BO in slot 0; peers of any other layout keep importing on demand in getOrImportPeerAllocation
+    const auto isBufferObjectPresent = [](const BufferObject *bo) { return bo != nullptr; };
+    const bool hasSingleBufferObjectInFirstSlot = physicalBufferObjects[0] != nullptr && std::none_of(physicalBufferObjects.begin() + 1, physicalBufferObjects.end(), isBufferObjectPresent);
+    if (!hasSingleBufferObjectInFirstSlot) {
+        return true;
+    }
+
+    const auto placePeerMapping = [&](DrmAllocation &peerAllocation) {
+        auto bo = peerAllocation.getBO();
+        bo->setAddress(gpuRange);
+        bo->setPhysicalMemoryOffset(offset);
+        bo->setVirtualMappingSize(bufferSize);
+        bo->resetBindInfo();
+        peerAllocation.setCpuPtrAndGpuAddress(nullptr, this->getGmmHelper(peerAllocation.getRootDeviceIndex())->canonize(gpuRange));
+        peerAllocation.setSize(bufferSize);
+        multiGraphicsAllocation.addAllocation(&peerAllocation);
+    };
+
+    RootDeviceIndicesContainer importingRootDeviceIndices;
+    for (const auto peerRootDeviceIndex : peerRootDeviceIndices) {
+        if (!this->getDrm(peerRootDeviceIndex).isVmBindAvailable()) {
+            continue;
+        }
+        if (auto parkedAllocation = this->takeParkedPhysicalMemoryMapping(*physicalAllocation, peerRootDeviceIndex, gpuRange, bufferSize)) {
+            placePeerMapping(*static_cast<DrmAllocation *>(parkedAllocation));
+        } else {
+            importingRootDeviceIndices.pushUnique(peerRootDeviceIndex);
+        }
+    }
+    if (importingRootDeviceIndices.size() == 0u) {
+        return true;
+    }
+
+    const auto ownerRootDeviceIndex = physicalAllocation->getRootDeviceIndex();
+    const int dmaBufFd = this->obtainDmaBufFd(*physicalAllocation);
+    if (dmaBufFd < 0) {
+        this->parkPeerMappingAllocations(multiGraphicsAllocation, ownerRootDeviceIndex, gpuRange, bufferSize);
+        return false;
+    }
+
+    const auto physicalBo = drmPhysicalAllocation->getBO();
+    constexpr auto peerMemoryPool = MemoryPool::systemCpuInaccessible;
+    constexpr bool requiresCoherentPat = true;
+    bool imported = true;
+    for (const auto peerRootDeviceIndex : importingRootDeviceIndices) {
+        auto &peerDrm = this->getDrm(peerRootDeviceIndex);
+        auto peerGmm = peerDrm.createBufferGmmIfPatIndexProgrammingSupported(physicalAllocation->getAllocationType(), CachePolicy::writeBack, requiresCoherentPat, physicalBo->peekSize());
+        const auto peerPatIndex = peerDrm.getPatIndexIfPatIndexProgrammingSupported(peerGmm.get(), physicalAllocation->getAllocationType(), CachePolicy::writeBack, requiresCoherentPat);
+
+        std::lock_guard lock{this->mtx};
+        PrimeHandle openFd{};
+        openFd.fileDescriptor = dmaBufFd;
+        if (0 != peerDrm.getIoctlHelper()->ioctl(DrmIoctl::primeFdToHandle, &openFd)) {
+            imported = false;
+            break;
+        }
+        auto bo = new BufferObject(peerRootDeviceIndex, &peerDrm, peerPatIndex, this->tryToGetBoHandleWrapperWithSharedOwnership(openFd.handle, peerRootDeviceIndex), physicalBo->peekSize(), maxOsContextCount);
+        auto allocation = new DrmAllocation(peerRootDeviceIndex, 1u, physicalAllocation->getAllocationType(), bo, nullptr, 0u, bufferSize, peerMemoryPool);
+        allocation->setDefaultGmm(std::move(peerGmm));
+        allocation->setSharedPhysicalMemoryMapping(true);
+        allocation->setMappedPhysicalAllocation(physicalAllocation);
+        this->registerSharedBoHandleAllocation(allocation);
+        this->registerPhysicalMemoryMapping(*physicalAllocation);
+        placePeerMapping(*allocation);
+    }
+    this->closeFunction(dmaBufFd);
+    if (!imported) {
+        this->parkPeerMappingAllocations(multiGraphicsAllocation, ownerRootDeviceIndex, gpuRange, bufferSize);
+    }
+    return imported;
+}
+
+bool DrmMemoryManager::parkPeerMappingAllocations(MultiGraphicsAllocation &multiGraphicsAllocation, uint32_t ownerRootDeviceIndex, uint64_t gpuRange, size_t bufferSize) {
+    bool evicted = true;
+    for (auto allocation : multiGraphicsAllocation.getGraphicsAllocations()) {
+        if (allocation == nullptr || allocation->getRootDeviceIndex() == ownerRootDeviceIndex) {
+            continue;
+        }
+        evicted &= this->evictFromRegisteredContexts(*allocation);
+        multiGraphicsAllocation.removeAllocation(allocation->getRootDeviceIndex());
+        resetMappingBufferObjectsPlacement(*static_cast<DrmAllocation *>(allocation));
+        [[maybe_unused]] const auto release = this->parkPhysicalMemoryMapping(*allocation, gpuRange, bufferSize);
+        DEBUG_BREAK_IF(release.physicalAllocationToRelease != nullptr);
+    }
+    return evicted;
 }
 
 GraphicsAllocation *DrmMemoryManager::allocatePhysicalDeviceMemory(const AllocationData &allocationData, AllocationStatus &status) {

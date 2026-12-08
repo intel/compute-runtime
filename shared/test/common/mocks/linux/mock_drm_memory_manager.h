@@ -75,6 +75,7 @@ class TestedDrmMemoryManager : public MemoryManagerCreate<DrmMemoryManager> {
     using DrmMemoryManager::localMemBanksCount;
     using DrmMemoryManager::lockBufferObject;
     using DrmMemoryManager::lockResourceImpl;
+    using DrmMemoryManager::mapPhysicalDeviceMemoryToPeerVirtualMemory;
     using DrmMemoryManager::mapPhysicalDeviceMemoryToVirtualMemory;
     using DrmMemoryManager::mapPhysicalHostMemoryToVirtualMemory;
     using DrmMemoryManager::memoryForPinBBs;

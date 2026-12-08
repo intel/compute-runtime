@@ -42,8 +42,10 @@ static_assert(IsCompliantWithDdiHandlesExt<_ze_physical_mem_handle_t>);
 namespace NEO {
 class DeferredDeleter;
 class GraphicsAllocation;
+class MultiGraphicsAllocation;
 class UsmMemAllocPool;
 enum class HeapIndex : uint32_t;
+struct PhysicalMemoryAllocation;
 struct SvmAllocationData;
 struct UsmPoolLookupResult;
 struct VirtualMemoryReservation;
@@ -396,6 +398,7 @@ struct Context : _ze_context_handle_t, NEO::NonCopyableAndNonMovableClass {
         this->numDevices = static_cast<uint32_t>(this->deviceHandles.size());
     }
     NEO::VirtualMemoryReservation *findSupportedVirtualReservation(const void *ptr, size_t size);
+    ze_result_t mapPhysicalDeviceMemoryToPeers(NEO::MultiGraphicsAllocation &gpuAllocations, const NEO::PhysicalMemoryAllocation &physicalAllocation, const NEO::VirtualMemoryReservation &reservation, uint64_t gpuRange, size_t size, size_t offset);
     bool unMapPhysicalMemoryMappingsLocked(NEO::VirtualMemoryReservation *virtualMemoryReservation, uint64_t rangeStart, uint64_t rangeEnd);
     ze_result_t checkMemSizeLimit(Device *inDevice, size_t size, bool relaxedSizeAllowed, void **ptr);
 

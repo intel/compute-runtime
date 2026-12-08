@@ -534,7 +534,7 @@ bool OsAgnosticMemoryManager::mapPhysicalDeviceMemoryToVirtualMemory(MultiGraphi
     // (SVM tracking indexes by getGpuAddress(), matching the DRM/WDDM backends where the offset
     // lives in the kernel binding, not on the GraphicsAllocation). The os-agnostic/AUB backend has
     // no kernel binding to carry it, so the real offset semantics are exercised on DRM/WDDM only.
-    if (auto parkedAllocation = takeParkedPhysicalMemoryMapping(*physicalAllocation, gpuRange, bufferSize)) {
+    if (auto parkedAllocation = takeParkedPhysicalMemoryMapping(*physicalAllocation, physicalAllocation->getRootDeviceIndex(), gpuRange, bufferSize)) {
         parkedAllocation->setGpuPtr(gpuRange);
         parkedAllocation->setReservedAddressRange(reinterpret_cast<void *>(gpuRange), bufferSize);
         parkedAllocation->setSize(bufferSize);

@@ -121,6 +121,18 @@ TEST(MemoryManagerTest, givenOsAgnosticMemoryManagerWhenGettingLargeHostAllocati
     }
 }
 
+TEST(MemoryManagerTest, givenOsAgnosticMemoryManagerWhenMappingPhysicalDeviceMemoryToPeersThenNothingIsMappedAndTrueIsReturned) {
+    MockExecutionEnvironment executionEnvironment(defaultHwInfo.get(), false, 2u);
+    OsAgnosticMemoryManager memoryManager(executionEnvironment);
+    MockGraphicsAllocation physicalAllocation{nullptr, MemoryConstants::pageSize};
+    RootDeviceIndicesContainer peerRootDeviceIndices;
+    peerRootDeviceIndices.pushUnique(1u);
+    MultiGraphicsAllocation multiGraphicsAllocation{1u};
+
+    EXPECT_TRUE(memoryManager.mapPhysicalDeviceMemoryToPeerVirtualMemory(peerRootDeviceIndices, multiGraphicsAllocation, &physicalAllocation, 0x100000, MemoryConstants::pageSize, 0u));
+    EXPECT_EQ(nullptr, multiGraphicsAllocation.getGraphicsAllocation(1u));
+}
+
 TEST(MemoryManagerTest, givenMemAdviseFlagsWhenCallingSetMemAdviseThenFlagsAreStoredOnAllocation) {
     MockExecutionEnvironment executionEnvironment(defaultHwInfo.get());
     OsAgnosticMemoryManager memoryManager(executionEnvironment);

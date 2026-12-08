@@ -429,6 +429,7 @@ class MemoryManager {
     virtual bool mapPhysicalHostMemoryToVirtualMemory(RootDeviceIndicesContainer &rootDeviceIndices, MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, size_t offset, bool isSvmReservation) = 0;
     virtual bool unMapPhysicalDeviceMemoryFromVirtualMemory(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, OsContext *osContext) = 0;
     virtual bool unMapPhysicalHostMemoryFromVirtualMemory(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, bool isSvmReservation) = 0;
+    virtual bool mapPhysicalDeviceMemoryToPeerVirtualMemory(const RootDeviceIndicesContainer &peerRootDeviceIndices, MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, size_t offset) { return true; }
     // False when one GEM handle cannot be placed at several VAs at once, i.e. vm_bind is unavailable.
     virtual bool supportsPhysicalDeviceMemoryMultiMapping(uint32_t rootDeviceIndex) const { return true; }
     void releaseParkedPhysicalMemoryMappings(uint64_t rangeStart, uint64_t rangeEnd);
@@ -478,7 +479,7 @@ class MemoryManager {
     PhysicalMappingRelease parkPhysicalMemoryMapping(GraphicsAllocation &mappedAllocation, uint64_t gpuRange, size_t size);
     void unregisterPhysicalMemoryMapping(GraphicsAllocation &mappedAllocation);
     PhysicalMappingRelease dropLivePhysicalMemoryMappingLocked(GraphicsAllocation &physicalAllocation);
-    GraphicsAllocation *takeParkedPhysicalMemoryMapping(GraphicsAllocation &physicalAllocation, uint64_t gpuRange, size_t size);
+    GraphicsAllocation *takeParkedPhysicalMemoryMapping(GraphicsAllocation &physicalAllocation, uint32_t rootDeviceIndex, uint64_t gpuRange, size_t size);
     bool isLastLivePhysicalMemoryMapping(GraphicsAllocation &physicalAllocation);
     void destroyParkedPhysicalMemoryMappings(GraphicsAllocation &physicalAllocation);
     virtual void destroyParkedPhysicalMemoryMapping(GraphicsAllocation &mappedAllocation);

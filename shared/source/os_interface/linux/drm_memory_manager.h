@@ -168,6 +168,7 @@ class DrmMemoryManager : public MemoryManager {
     bool releaseVirtualMemoryReservationRange(void *address, size_t size, bool keepReservationPlaceholder);
     void registerSharedBoHandleAllocation(DrmAllocation *drmAllocation);
     BufferObjectHandleWrapper tryToGetBoHandleWrapperWithSharedOwnership(int boHandle, uint32_t rootDeviceIndex);
+    bool parkPeerMappingAllocations(MultiGraphicsAllocation &multiGraphicsAllocation, uint32_t ownerRootDeviceIndex, uint64_t gpuRange, size_t bufferSize);
     void eraseSharedBoHandleWrapper(int boHandle, uint32_t rootDeviceIndex);
 
     MOCKABLE_VIRTUAL BufferObject *findAndReferenceSharedBufferObject(int boHandle, uint32_t rootDeviceIndex);
@@ -209,6 +210,7 @@ class DrmMemoryManager : public MemoryManager {
     bool mapPhysicalHostMemoryToVirtualMemory(RootDeviceIndicesContainer &rootDeviceIndices, MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, size_t offset, bool isSvmReservation) override;
     bool unMapPhysicalDeviceMemoryFromVirtualMemory(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, OsContext *osContext) override;
     bool unMapPhysicalHostMemoryFromVirtualMemory(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, bool isSvmReservation) override;
+    bool mapPhysicalDeviceMemoryToPeerVirtualMemory(const RootDeviceIndicesContainer &peerRootDeviceIndices, MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, size_t offset) override;
     bool supportsPhysicalDeviceMemoryMultiMapping(uint32_t rootDeviceIndex) const override;
     void destroyParkedPhysicalMemoryMapping(GraphicsAllocation &mappedAllocation) override;
     GraphicsAllocation *allocateGraphicsMemoryForImageImpl(const AllocationData &allocationData, std::unique_ptr<Gmm> gmm) override;

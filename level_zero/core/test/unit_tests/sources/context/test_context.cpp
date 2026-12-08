@@ -2818,6 +2818,193 @@ class MultiMappingDeviceMemoryManagerMock : public MockMemoryManager {
     std::set<const NEO::GraphicsAllocation *> releasedMappedAllocations;
 };
 
+class PeerMappingDeviceMemoryManagerMock : public MultiMappingDeviceMemoryManagerMock {
+  public:
+    using MultiMappingDeviceMemoryManagerMock::MultiMappingDeviceMemoryManagerMock;
+
+    bool mapPhysicalDeviceMemoryToPeerVirtualMemory(const RootDeviceIndicesContainer &peerRootDeviceIndices, MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, size_t offset) override {
+        this->peerMapCalledCount++;
+        this->requestedPeerRootDeviceIndices.assign(peerRootDeviceIndices.begin(), peerRootDeviceIndices.end());
+        if (this->failPeerMap) {
+            return false;
+        }
+        if (this->importPeers) {
+            for (const auto peerRootDeviceIndex : peerRootDeviceIndices) {
+                auto peerAllocation = new IpcExportableMappedAllocation(peerRootDeviceIndex, nullptr, bufferSize);
+                peerAllocation->setAllocationType(NEO::AllocationType::buffer);
+                peerAllocation->setGpuPtr(gpuRange);
+                multiGraphicsAllocation.addAllocation(peerAllocation);
+            }
+        }
+        return true;
+    }
+
+    bool unMapPhysicalDeviceMemoryFromVirtualMemory(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *mappedAllocationToRemove, uint64_t gpuRange, size_t bufferSize, OsContext *osContext) override {
+        for (auto allocation : multiGraphicsAllocation.getGraphicsAllocations()) {
+            if (allocation != nullptr && allocation->getRootDeviceIndex() != mappedAllocationToRemove->getRootDeviceIndex()) {
+                multiGraphicsAllocation.removeAllocation(allocation->getRootDeviceIndex());
+                this->peerAllocationsPassedToUnmap++;
+                delete allocation;
+            }
+        }
+        return MultiMappingDeviceMemoryManagerMock::unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocationToRemove, gpuRange, bufferSize, osContext);
+    }
+
+    bool failPeerMap = false;
+    bool importPeers = true;
+    uint32_t peerMapCalledCount = 0;
+    uint32_t peerAllocationsPassedToUnmap = 0;
+    std::vector<uint32_t> requestedPeerRootDeviceIndices;
+};
+
+struct PeerMappedPhysicalDeviceMemoryTest : public Test<MultiDeviceFixture> {
+    void SetUp() override {
+        this->numSubDevices = 0u;
+        Test<MultiDeviceFixture>::SetUp();
+        this->originalMemoryManager = this->driverHandle->getMemoryManager();
+        this->memoryManager = std::make_unique<PeerMappingDeviceMemoryManagerMock>(*this->driverHandle->devices[0]->getNEODevice()->getExecutionEnvironment());
+        this->driverHandle->setMemoryManager(this->memoryManager.get());
+
+        auto ownerDevice = this->driverHandle->devices[ownerRootDeviceIndex];
+        this->context->settings.enableSvmHeapReservation = true;
+        ASSERT_EQ(ZE_RESULT_SUCCESS, this->context->queryVirtualMemPageSize(ownerDevice, 4096u, &this->pageSize));
+        ASSERT_EQ(ZE_RESULT_SUCCESS, this->context->reserveVirtualMem(nullptr, this->pageSize, &this->ptr));
+        ze_physical_mem_desc_t descMem = {ZE_STRUCTURE_TYPE_PHYSICAL_MEM_DESC, nullptr, ZE_PHYSICAL_MEM_FLAG_ALLOCATE_ON_DEVICE, this->pageSize};
+        ASSERT_EQ(ZE_RESULT_SUCCESS, this->context->createPhysicalMem(ownerDevice, &descMem, &this->physicalMemory));
+    }
+
+    void TearDown() override {
+        EXPECT_EQ(ZE_RESULT_SUCCESS, this->context->destroyPhysicalMem(this->physicalMemory));
+        EXPECT_EQ(ZE_RESULT_SUCCESS, this->context->freeVirtualMem(this->ptr, this->pageSize));
+        this->driverHandle->setMemoryManager(this->originalMemoryManager);
+        Test<MultiDeviceFixture>::TearDown();
+    }
+
+    NEO::MockMemoryOperations *getMemoryOperations(uint32_t rootDeviceIndex) {
+        return static_cast<NEO::MockMemoryOperations *>(this->driverHandle->devices[rootDeviceIndex]->getNEODevice()->getRootDeviceEnvironment().memoryOperationsInterface.get());
+    }
+
+    ze_result_t mapPhysicalMemory() {
+        return this->context->mapVirtualMem(this->ptr, this->pageSize, this->physicalMemory, 0, ZE_MEMORY_ACCESS_ATTRIBUTE_READWRITE);
+    }
+
+    static constexpr uint32_t ownerRootDeviceIndex = 1u;
+    const std::vector<uint32_t> peerRootDeviceIndices = {0u, 2u, 3u};
+    NEO::MemoryManager *originalMemoryManager = nullptr;
+    std::unique_ptr<PeerMappingDeviceMemoryManagerMock> memoryManager;
+    size_t pageSize = 0u;
+    void *ptr = nullptr;
+    ze_physical_mem_handle_t physicalMemory = nullptr;
+};
+
+TEST_F(PeerMappedPhysicalDeviceMemoryTest, givenPeerDevicesThatCanAccessOwnerWhenMappingPhysicalDeviceMemoryThenPeerMappingsAreImportedMadeResidentOnEachPeerAndPassedToUnmap) {
+    debugManager.flags.ForceZeDeviceCanAccessPerReturnValue.set(1);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, mapPhysicalMemory());
+    EXPECT_EQ(1u, memoryManager->peerMapCalledCount);
+    EXPECT_EQ(peerRootDeviceIndices, memoryManager->requestedPeerRootDeviceIndices);
+
+    auto allocData = driverHandle->getSvmAllocsManager()->getSVMAlloc(ptr);
+    ASSERT_NE(nullptr, allocData);
+    for (uint32_t rootDeviceIndex = 0; rootDeviceIndex < numRootDevices; rootDeviceIndex++) {
+        auto allocation = allocData->gpuAllocations.getGraphicsAllocation(rootDeviceIndex);
+        ASSERT_NE(nullptr, allocation);
+        EXPECT_TRUE(allocation->isUserManagedResidency());
+    }
+    for (const auto peerRootDeviceIndex : peerRootDeviceIndices) {
+        auto memoryOperations = getMemoryOperations(peerRootDeviceIndex);
+        ASSERT_EQ(1, memoryOperations->makeResidentCalledCount.load());
+        EXPECT_EQ(driverHandle->devices[peerRootDeviceIndex]->getNEODevice(), memoryOperations->makeResidentDevices[0]);
+    }
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->unMapVirtualMem(ptr, pageSize));
+    EXPECT_EQ(peerRootDeviceIndices.size(), memoryManager->peerAllocationsPassedToUnmap);
+    EXPECT_EQ(1u, memoryManager->unMapCalledCount);
+}
+
+TEST_F(PeerMappedPhysicalDeviceMemoryTest, givenPeerImportAtLowerRootDeviceIndexThanOwnerWhenMappingPhysicalDeviceMemoryThenDefaultAllocationIsOwnerMapping) {
+    debugManager.flags.ForceZeDeviceCanAccessPerReturnValue.set(1);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, mapPhysicalMemory());
+    auto allocData = driverHandle->getSvmAllocsManager()->getSVMAlloc(ptr);
+    ASSERT_NE(nullptr, allocData);
+    ASSERT_NE(nullptr, allocData->gpuAllocations.getGraphicsAllocation(0u));
+    auto ownerMapping = allocData->gpuAllocations.getGraphicsAllocation(ownerRootDeviceIndex);
+    ASSERT_NE(nullptr, ownerMapping);
+    EXPECT_EQ(ownerMapping, allocData->gpuAllocations.getDefaultGraphicsAllocation());
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->unMapVirtualMem(ptr, pageSize));
+}
+
+TEST_F(PeerMappedPhysicalDeviceMemoryTest, givenPeerDevicesThatCannotAccessOwnerWhenMappingPhysicalDeviceMemoryThenNoPeerMappingIsRequested) {
+    debugManager.flags.ForceZeDeviceCanAccessPerReturnValue.set(0);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, mapPhysicalMemory());
+    EXPECT_EQ(0u, memoryManager->peerMapCalledCount);
+    for (const auto peerRootDeviceIndex : peerRootDeviceIndices) {
+        EXPECT_EQ(0, getMemoryOperations(peerRootDeviceIndex)->makeResidentCalledCount.load());
+    }
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->unMapVirtualMem(ptr, pageSize));
+    EXPECT_EQ(0u, memoryManager->peerAllocationsPassedToUnmap);
+}
+
+TEST_F(PeerMappedPhysicalDeviceMemoryTest, givenReservationOutsideSvmHeapWhenMappingPhysicalDeviceMemoryThenOnlyPeersHoldingTheGpuRangeAreRequested) {
+    debugManager.flags.ForceZeDeviceCanAccessPerReturnValue.set(1);
+    debugManager.flags.EnableReservingInSvmRange.set(0);
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->freeVirtualMem(ptr, pageSize));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->reserveVirtualMem(nullptr, pageSize, &ptr));
+
+    auto reservation = memoryManager->getVirtualMemoryReservationMap().at(ptr);
+    EXPECT_FALSE(reservation->isSvmReservation);
+    ASSERT_EQ(1u, reservation->rootDeviceIndices.size());
+    EXPECT_EQ(0u, reservation->rootDeviceIndices[0]);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, mapPhysicalMemory());
+    EXPECT_EQ(1u, memoryManager->peerMapCalledCount);
+    EXPECT_EQ(std::vector<uint32_t>{0u}, memoryManager->requestedPeerRootDeviceIndices);
+    EXPECT_EQ(1, getMemoryOperations(0u)->makeResidentCalledCount.load());
+    EXPECT_EQ(0, getMemoryOperations(2u)->makeResidentCalledCount.load());
+    EXPECT_EQ(0, getMemoryOperations(3u)->makeResidentCalledCount.load());
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->unMapVirtualMem(ptr, pageSize));
+    EXPECT_EQ(1u, memoryManager->peerAllocationsPassedToUnmap);
+}
+
+TEST_F(PeerMappedPhysicalDeviceMemoryTest, givenPeerMappingFailsWhenMappingPhysicalDeviceMemoryThenOutOfDeviceMemoryIsReturnedAndOwnerMappingIsReleased) {
+    debugManager.flags.ForceZeDeviceCanAccessPerReturnValue.set(1);
+    memoryManager->failPeerMap = true;
+
+    EXPECT_EQ(ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY, mapPhysicalMemory());
+    EXPECT_EQ(1u, memoryManager->peerMapCalledCount);
+    EXPECT_EQ(1u, memoryManager->unMapCalledCount);
+    EXPECT_EQ(nullptr, driverHandle->getSvmAllocsManager()->getSVMAlloc(ptr));
+}
+
+TEST_F(PeerMappedPhysicalDeviceMemoryTest, givenPeerMakeResidentFailsWhenMappingPhysicalDeviceMemoryThenErrorIsReturnedAndAllMappingsArePassedToUnmap) {
+    debugManager.flags.ForceZeDeviceCanAccessPerReturnValue.set(1);
+    getMemoryOperations(2u)->makeResidentResult = NEO::MemoryOperationsStatus::outOfMemory;
+
+    EXPECT_EQ(ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY, mapPhysicalMemory());
+    EXPECT_EQ(peerRootDeviceIndices.size(), memoryManager->peerAllocationsPassedToUnmap);
+    EXPECT_EQ(1u, memoryManager->unMapCalledCount);
+    EXPECT_EQ(nullptr, driverHandle->getSvmAllocsManager()->getSVMAlloc(ptr));
+}
+
+TEST_F(PeerMappedPhysicalDeviceMemoryTest, givenMemoryManagerImportingNoPeerWhenMappingPhysicalDeviceMemoryThenMappingSucceedsWithoutPeerResidency) {
+    debugManager.flags.ForceZeDeviceCanAccessPerReturnValue.set(1);
+    memoryManager->importPeers = false;
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, mapPhysicalMemory());
+    EXPECT_EQ(1u, memoryManager->peerMapCalledCount);
+    for (const auto peerRootDeviceIndex : peerRootDeviceIndices) {
+        EXPECT_EQ(0, getMemoryOperations(peerRootDeviceIndex)->makeResidentCalledCount.load());
+    }
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->unMapVirtualMem(ptr, pageSize));
+    EXPECT_EQ(0u, memoryManager->peerAllocationsPassedToUnmap);
+}
+
 TEST_F(ContextTest, whenMappingSamePhysicalDeviceMemoryToMoreThanOneVirtualAddressThenBothMappingsSucceedAndCoexist) {
     Context *contextImp = createTestContext(driverHandle.get());
 

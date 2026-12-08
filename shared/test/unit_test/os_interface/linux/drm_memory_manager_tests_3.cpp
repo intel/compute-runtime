@@ -6291,3 +6291,297 @@ TEST_F(DrmMemoryManagerBasic, givenDrmWithoutSharedVirtualMemoryWhenDeviceSpecif
 
     EXPECT_EQ(GfxCoreHelper::getSubDevicesCount(this->executionEnvironment.rootDeviceEnvironments[this->rootDeviceIndex]->getHardwareInfo()), drm->virtualMemoryIds.size());
 }
+
+struct DrmMemoryManagerPeerDeviceMappingTest : public DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest {
+    void SetUp() override {
+        DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest::SetUp();
+        this->peerRootDeviceIndices.pushUnique(0u);
+        this->peerRootDeviceIndices.pushUnique(2u);
+        for (const auto peerRootDeviceIndex : this->peerRootDeviceIndices) {
+            auto peerDrm = getRootDeviceDrmMock(*this->executionEnvironment, peerRootDeviceIndex);
+            peerDrm->isVmBindAvailableCall.callParent = false;
+            peerDrm->isVmBindAvailableCall.returnValue = true;
+        }
+        this->mock->outputFd = temporaryFd;
+
+        MemoryManager::AllocationStatus status = MemoryManager::AllocationStatus::Error;
+        AllocationData allocData;
+        allocData.size = MemoryConstants::pageSize64k;
+        allocData.flags.allocateMemory = true;
+        allocData.type = AllocationType::buffer;
+        allocData.storageInfo.memoryBanks = 0b0001;
+        allocData.rootDeviceIndex = this->rootDeviceIndex;
+        this->physicalAllocation = static_cast<DrmAllocation *>(this->memoryManager->allocatePhysicalDeviceMemory(allocData, status));
+        ASSERT_NE(nullptr, this->physicalAllocation);
+    }
+
+    void TearDown() override {
+        this->memoryManager->freeGraphicsMemory(this->physicalAllocation);
+        DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest::TearDown();
+    }
+
+    GraphicsAllocation *mapOnOwner(MultiGraphicsAllocation &multiGraphicsAllocation, uint64_t mappingGpuRange) {
+        EXPECT_TRUE(this->memoryManager->mapPhysicalDeviceMemoryToVirtualMemory(multiGraphicsAllocation, this->physicalAllocation, mappingGpuRange, mappingSize, nullptr, 0u));
+        return multiGraphicsAllocation.getGraphicsAllocation(this->rootDeviceIndex);
+    }
+
+    bool mapOnPeers(MultiGraphicsAllocation &multiGraphicsAllocation, uint64_t mappingGpuRange) {
+        return this->memoryManager->mapPhysicalDeviceMemoryToPeerVirtualMemory(this->peerRootDeviceIndices, multiGraphicsAllocation, this->physicalAllocation, mappingGpuRange, mappingSize, mappingOffset);
+    }
+
+    bool unmap(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *mappedAllocation, uint64_t mappingGpuRange) {
+        return this->memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, mappingGpuRange, mappingSize, this->device->getDefaultEngine().osContext);
+    }
+
+    void expectNoAllocations(MultiGraphicsAllocation &multiGraphicsAllocation) {
+        for (uint32_t i = 0; i < this->numRootDevices; i++) {
+            EXPECT_EQ(nullptr, multiGraphicsAllocation.getGraphicsAllocation(i));
+        }
+    }
+
+    static constexpr int temporaryFd = 8;
+    static constexpr uint64_t gpuRange = 0x100000;
+    static constexpr size_t mappingSize = MemoryConstants::pageSize;
+    static constexpr size_t mappingOffset = MemoryConstants::pageSize;
+    RootDeviceIndicesContainer peerRootDeviceIndices;
+    DrmAllocation *physicalAllocation = nullptr;
+};
+
+TEST_F(DrmMemoryManagerPeerDeviceMappingTest, givenPeersWithVmBindWhenMappingPhysicalDeviceMemoryToPeersThenEachPeerImportsTemporaryFdAtSameAddressWithCoherentPatAndUnmapRemovesThem) {
+    debugManager.flags.OverridePatIndexForSystemMemory.set(3);
+    debugManager.flags.OverridePatIndexForDeviceMemory.set(1);
+    for (const auto peerRootDeviceIndex : peerRootDeviceIndices) {
+        getRootDeviceDrmMock(*executionEnvironment, peerRootDeviceIndex)->vmBindPatIndexProgrammingSupported = true;
+    }
+
+    MultiGraphicsAllocation multiGraphicsAllocation{numRootDevices - 1};
+    auto mappedAllocation = mapOnOwner(multiGraphicsAllocation, gpuRange);
+    ASSERT_NE(nullptr, mappedAllocation);
+    const auto closeCalledCountBeforeMap = closeCalledCount.load();
+    EXPECT_TRUE(mapOnPeers(multiGraphicsAllocation, gpuRange));
+    EXPECT_EQ(closeCalledCountBeforeMap + 1, closeCalledCount.load());
+    EXPECT_EQ(temporaryFd, closeInputFd.load());
+    EXPECT_EQ(0, mock->ioctlCnt.primeFdToHandle.load());
+
+    for (const auto peerRootDeviceIndex : peerRootDeviceIndices) {
+        auto peerDrm = getRootDeviceDrmMock(*executionEnvironment, peerRootDeviceIndex);
+        EXPECT_EQ(1, peerDrm->ioctlCnt.primeFdToHandle.load());
+        EXPECT_EQ(temporaryFd, peerDrm->inputFd);
+
+        auto peerAllocation = static_cast<DrmAllocation *>(multiGraphicsAllocation.getGraphicsAllocation(peerRootDeviceIndex));
+        ASSERT_NE(nullptr, peerAllocation);
+        EXPECT_EQ(AllocationType::buffer, peerAllocation->getAllocationType());
+        EXPECT_EQ(memoryManager->getGmmHelper(peerRootDeviceIndex)->canonize(gpuRange), peerAllocation->getGpuAddress());
+        auto peerBo = peerAllocation->getBO();
+        ASSERT_NE(nullptr, peerBo);
+        EXPECT_EQ(peerDrm, peerBo->peekDrm());
+        EXPECT_EQ(gpuRange, peerBo->peekAddress());
+        EXPECT_EQ(mappingOffset, peerBo->getPhysicalMemoryOffset());
+        EXPECT_EQ(mappingSize, peerBo->getVirtualMappingSize());
+        EXPECT_EQ(3u, peerBo->peekPatIndex());
+    }
+
+    EXPECT_TRUE(unmap(multiGraphicsAllocation, mappedAllocation, gpuRange));
+    expectNoAllocations(multiGraphicsAllocation);
+}
+
+TEST_F(DrmMemoryManagerPeerDeviceMappingTest, givenOnePeerWithoutVmBindWhenMappingPhysicalDeviceMemoryToPeersThenOnlyPeerWithVmBindImportsIt) {
+    auto peerWithoutVmBind = getRootDeviceDrmMock(*executionEnvironment, 2u);
+    peerWithoutVmBind->isVmBindAvailableCall.returnValue = false;
+
+    MultiGraphicsAllocation multiGraphicsAllocation{numRootDevices - 1};
+    auto mappedAllocation = mapOnOwner(multiGraphicsAllocation, gpuRange);
+    ASSERT_NE(nullptr, mappedAllocation);
+    EXPECT_TRUE(mapOnPeers(multiGraphicsAllocation, gpuRange));
+    EXPECT_NE(nullptr, multiGraphicsAllocation.getGraphicsAllocation(0u));
+    EXPECT_EQ(nullptr, multiGraphicsAllocation.getGraphicsAllocation(2u));
+    EXPECT_EQ(0, peerWithoutVmBind->ioctlCnt.primeFdToHandle.load());
+
+    EXPECT_TRUE(unmap(multiGraphicsAllocation, mappedAllocation, gpuRange));
+}
+
+TEST_F(DrmMemoryManagerPeerDeviceMappingTest, givenNoPeerWithVmBindWhenMappingPhysicalDeviceMemoryToPeersThenNothingIsExportedAndMappingSucceeds) {
+    for (const auto peerRootDeviceIndex : peerRootDeviceIndices) {
+        getRootDeviceDrmMock(*executionEnvironment, peerRootDeviceIndex)->isVmBindAvailableCall.returnValue = false;
+    }
+    const auto closeCalledCountBefore = closeCalledCount.load();
+
+    MultiGraphicsAllocation multiGraphicsAllocation{numRootDevices - 1};
+    EXPECT_TRUE(mapOnPeers(multiGraphicsAllocation, gpuRange));
+    EXPECT_EQ(0, mock->ioctlCnt.handleToPrimeFd.load());
+    EXPECT_EQ(closeCalledCountBefore, closeCalledCount.load());
+    expectNoAllocations(multiGraphicsAllocation);
+}
+
+TEST_F(DrmMemoryManagerPeerDeviceMappingTest, givenExportFailureWhenMappingPhysicalDeviceMemoryToPeersThenFalseIsReturnedAndNoPeerIsImported) {
+    mock->failOnPrimeHandleToFd = true;
+    const auto closeCalledCountBefore = closeCalledCount.load();
+
+    MultiGraphicsAllocation multiGraphicsAllocation{numRootDevices - 1};
+    EXPECT_FALSE(mapOnPeers(multiGraphicsAllocation, gpuRange));
+    EXPECT_EQ(closeCalledCountBefore, closeCalledCount.load());
+    expectNoAllocations(multiGraphicsAllocation);
+}
+
+TEST_F(DrmMemoryManagerPeerDeviceMappingTest, givenSecondPeerImportFailureWhenMappingPhysicalDeviceMemoryToPeersThenFalseIsReturnedImportedPeerIsRemovedAndOwnerMappingIsKept) {
+    auto firstPeerDrm = getRootDeviceDrmMock(*executionEnvironment, 0u);
+    firstPeerDrm->outputHandle = 21u;
+    getRootDeviceDrmMock(*executionEnvironment, 2u)->failOnPrimeFdToHandle = true;
+
+    MultiGraphicsAllocation multiGraphicsAllocation{numRootDevices - 1};
+    auto mappedAllocation = mapOnOwner(multiGraphicsAllocation, gpuRange);
+    ASSERT_NE(nullptr, mappedAllocation);
+    const auto closeCalledCountBeforeMap = closeCalledCount.load();
+    EXPECT_FALSE(mapOnPeers(multiGraphicsAllocation, gpuRange));
+    EXPECT_EQ(closeCalledCountBeforeMap + 1, closeCalledCount.load());
+    EXPECT_EQ(temporaryFd, closeInputFd.load());
+    EXPECT_EQ(0, firstPeerDrm->ioctlCnt.gemClose.load());
+    EXPECT_EQ(nullptr, multiGraphicsAllocation.getGraphicsAllocation(0u));
+    EXPECT_EQ(nullptr, multiGraphicsAllocation.getGraphicsAllocation(2u));
+    EXPECT_EQ(mappedAllocation, multiGraphicsAllocation.getGraphicsAllocation(rootDeviceIndex));
+
+    EXPECT_TRUE(unmap(multiGraphicsAllocation, mappedAllocation, gpuRange));
+    memoryManager->freeGraphicsMemory(physicalAllocation);
+    physicalAllocation = nullptr;
+    EXPECT_EQ(1, firstPeerDrm->ioctlCnt.gemClose.load());
+}
+
+TEST_F(DrmMemoryManagerPeerDeviceMappingTest, givenTwoMappingsOfSamePhysicalDeviceMemoryWhenPeerReturnsSameHandleThenPeerHandleIsClosedOnlyWhenPhysicalMemoryIsFreed) {
+    getRootDeviceDrmMock(*executionEnvironment, 2u)->isVmBindAvailableCall.returnValue = false;
+    auto peerDrm = getRootDeviceDrmMock(*executionEnvironment, 0u);
+    peerDrm->outputHandle = 21u;
+    constexpr uint64_t secondGpuRange = gpuRange + MemoryConstants::pageSize64k;
+
+    MultiGraphicsAllocation firstMapping{numRootDevices - 1};
+    MultiGraphicsAllocation secondMapping{numRootDevices - 1};
+    auto firstMappedAllocation = mapOnOwner(firstMapping, gpuRange);
+    auto secondMappedAllocation = mapOnOwner(secondMapping, secondGpuRange);
+    ASSERT_NE(nullptr, firstMappedAllocation);
+    ASSERT_NE(nullptr, secondMappedAllocation);
+    EXPECT_TRUE(mapOnPeers(firstMapping, gpuRange));
+    EXPECT_TRUE(mapOnPeers(secondMapping, secondGpuRange));
+    EXPECT_EQ(2, peerDrm->ioctlCnt.primeFdToHandle.load());
+
+    EXPECT_TRUE(unmap(firstMapping, firstMappedAllocation, gpuRange));
+    EXPECT_TRUE(unmap(secondMapping, secondMappedAllocation, secondGpuRange));
+    EXPECT_EQ(0, peerDrm->ioctlCnt.gemClose.load());
+    memoryManager->freeGraphicsMemory(physicalAllocation);
+    physicalAllocation = nullptr;
+    EXPECT_EQ(1, peerDrm->ioctlCnt.gemClose.load());
+}
+
+TEST_F(DrmMemoryManagerPeerDeviceMappingTest, givenPeerEvictionFailureWhenUnmappingPhysicalDeviceMemoryThenFalseIsReturnedAndPeerMappingIsRemoved) {
+    struct DrmMemoryOperationsHandlerBindEvictFail : public DrmMemoryOperationsHandlerBind {
+        using DrmMemoryOperationsHandlerBind::DrmMemoryOperationsHandlerBind;
+        MemoryOperationsStatus evictWithinOsContext(OsContext *osContext, GraphicsAllocation &gfxAllocation) override {
+            return MemoryOperationsStatus::failed;
+        }
+    };
+    getRootDeviceDrmMock(*executionEnvironment, 2u)->isVmBindAvailableCall.returnValue = false;
+    VariableBackup<EngineControlContainer> peerRegisteredEnginesBackup{&memoryManager->allRegisteredEngines[0u]};
+    memoryManager->allRegisteredEngines[0u].push_back(device->getDefaultEngine());
+    auto &peerRootDeviceEnvironment = *executionEnvironment->rootDeviceEnvironments[0];
+    peerRootDeviceEnvironment.memoryOperationsInterface.reset(new DrmMemoryOperationsHandlerBindEvictFail(peerRootDeviceEnvironment, 0u));
+
+    MultiGraphicsAllocation multiGraphicsAllocation{numRootDevices - 1};
+    auto mappedAllocation = mapOnOwner(multiGraphicsAllocation, gpuRange);
+    ASSERT_NE(nullptr, mappedAllocation);
+    EXPECT_TRUE(mapOnPeers(multiGraphicsAllocation, gpuRange));
+    ASSERT_NE(nullptr, multiGraphicsAllocation.getGraphicsAllocation(0u));
+
+    EXPECT_FALSE(unmap(multiGraphicsAllocation, mappedAllocation, gpuRange));
+    expectNoAllocations(multiGraphicsAllocation);
+
+    memoryManager->freeGraphicsMemory(physicalAllocation);
+    physicalAllocation = nullptr;
+}
+
+TEST_F(DrmMemoryManagerPeerDeviceMappingTest, givenUnmappedPeerMappingWhenMappingPhysicalDeviceMemoryToPeersAgainThenParkedPeerImportIsReusedAtNewAddress) {
+    getRootDeviceDrmMock(*executionEnvironment, 2u)->isVmBindAvailableCall.returnValue = false;
+    auto peerDrm = getRootDeviceDrmMock(*executionEnvironment, 0u);
+    constexpr uint64_t secondGpuRange = gpuRange + MemoryConstants::pageSize64k;
+
+    MultiGraphicsAllocation firstMapping{numRootDevices - 1};
+    auto firstMappedAllocation = mapOnOwner(firstMapping, gpuRange);
+    ASSERT_NE(nullptr, firstMappedAllocation);
+    EXPECT_TRUE(mapOnPeers(firstMapping, gpuRange));
+    auto peerAllocation = static_cast<DrmAllocation *>(firstMapping.getGraphicsAllocation(0u));
+    ASSERT_NE(nullptr, peerAllocation);
+    EXPECT_EQ(physicalAllocation, peerAllocation->getMappedPhysicalAllocation());
+    EXPECT_TRUE(peerAllocation->isSharedPhysicalMemoryMapping());
+
+    EXPECT_TRUE(unmap(firstMapping, firstMappedAllocation, gpuRange));
+    EXPECT_EQ(nullptr, firstMapping.getGraphicsAllocation(0u));
+    EXPECT_EQ(physicalAllocation->getBO()->peekAddress(), peerAllocation->getBO()->peekAddress());
+    EXPECT_EQ(0u, peerAllocation->getBO()->getVirtualMappingSize());
+    EXPECT_EQ(0, peerDrm->ioctlCnt.gemClose.load());
+
+    MultiGraphicsAllocation secondMapping{numRootDevices - 1};
+    auto secondMappedAllocation = mapOnOwner(secondMapping, secondGpuRange);
+    ASSERT_NE(nullptr, secondMappedAllocation);
+    EXPECT_EQ(rootDeviceIndex, secondMappedAllocation->getRootDeviceIndex());
+    EXPECT_TRUE(mapOnPeers(secondMapping, secondGpuRange));
+    EXPECT_EQ(1, peerDrm->ioctlCnt.primeFdToHandle.load());
+    EXPECT_EQ(peerAllocation, secondMapping.getGraphicsAllocation(0u));
+    EXPECT_EQ(memoryManager->getGmmHelper(0u)->canonize(secondGpuRange), peerAllocation->getGpuAddress());
+    EXPECT_EQ(secondGpuRange, peerAllocation->getBO()->peekAddress());
+    EXPECT_EQ(mappingOffset, peerAllocation->getBO()->getPhysicalMemoryOffset());
+    EXPECT_EQ(mappingSize, peerAllocation->getBO()->getVirtualMappingSize());
+
+    EXPECT_TRUE(unmap(secondMapping, secondMappedAllocation, secondGpuRange));
+}
+
+TEST_F(DrmMemoryManagerPeerDeviceMappingTest, givenParkedPeerImportWhenExportForAnotherPeerFailsThenTakenPeerImportIsParkedAgain) {
+    MultiGraphicsAllocation firstMapping{numRootDevices - 1};
+    auto firstMappedAllocation = mapOnOwner(firstMapping, gpuRange);
+    ASSERT_NE(nullptr, firstMappedAllocation);
+    RootDeviceIndicesContainer firstPeer;
+    firstPeer.pushUnique(0u);
+    EXPECT_TRUE(memoryManager->mapPhysicalDeviceMemoryToPeerVirtualMemory(firstPeer, firstMapping, physicalAllocation, gpuRange, mappingSize, mappingOffset));
+    auto peerAllocation = firstMapping.getGraphicsAllocation(0u);
+    ASSERT_NE(nullptr, peerAllocation);
+    EXPECT_TRUE(unmap(firstMapping, firstMappedAllocation, gpuRange));
+
+    mock->failOnPrimeHandleToFd = true;
+    MultiGraphicsAllocation secondMapping{numRootDevices - 1};
+    auto secondMappedAllocation = mapOnOwner(secondMapping, gpuRange);
+    ASSERT_NE(nullptr, secondMappedAllocation);
+    EXPECT_FALSE(mapOnPeers(secondMapping, gpuRange));
+    EXPECT_EQ(nullptr, secondMapping.getGraphicsAllocation(0u));
+    EXPECT_EQ(nullptr, secondMapping.getGraphicsAllocation(2u));
+    EXPECT_TRUE(unmap(secondMapping, secondMappedAllocation, gpuRange));
+
+    mock->failOnPrimeHandleToFd = false;
+    MultiGraphicsAllocation thirdMapping{numRootDevices - 1};
+    auto thirdMappedAllocation = mapOnOwner(thirdMapping, gpuRange);
+    ASSERT_NE(nullptr, thirdMappedAllocation);
+    EXPECT_TRUE(mapOnPeers(thirdMapping, gpuRange));
+    EXPECT_EQ(peerAllocation, thirdMapping.getGraphicsAllocation(0u));
+    EXPECT_EQ(1, getRootDeviceDrmMock(*executionEnvironment, 0u)->ioctlCnt.primeFdToHandle.load());
+    EXPECT_TRUE(unmap(thirdMapping, thirdMappedAllocation, gpuRange));
+}
+
+TEST_F(DrmMemoryManagerPeerDeviceMappingTest, givenPhysicalDeviceMemoryWithMultipleBufferObjectsWhenMappingToPeersThenNothingIsImportedAndMappingSucceeds) {
+    BufferObject bo0(rootDeviceIndex, mock, 3, 1, 1024, 0);
+    BufferObject bo1(rootDeviceIndex, mock, 3, 2, 1024, 0);
+    const std::vector<BufferObjects> bufferObjectLayouts = {{&bo0, &bo1}, {&bo0, nullptr, &bo1}, {nullptr, nullptr, &bo0, &bo1}};
+
+    for (auto bos : bufferObjectLayouts) {
+        MockDrmAllocation multiBoAllocation(AllocationType::buffer, MemoryPool::systemCpuInaccessible, bos);
+        MultiGraphicsAllocation multiGraphicsAllocation{numRootDevices - 1};
+        EXPECT_TRUE(memoryManager->mapPhysicalDeviceMemoryToPeerVirtualMemory(peerRootDeviceIndices, multiGraphicsAllocation, &multiBoAllocation, gpuRange, mappingSize, 0u));
+        EXPECT_EQ(0, mock->ioctlCnt.handleToPrimeFd.load());
+        expectNoAllocations(multiGraphicsAllocation);
+    }
+}
+
+TEST_F(DrmMemoryManagerPeerDeviceMappingTest, givenPhysicalDeviceMemoryWithSingleBufferObjectOutsideFirstSlotWhenMappingToPeersThenNothingIsImportedAndMappingSucceeds) {
+    BufferObject bo(rootDeviceIndex, mock, 3, 1, 1024, 0);
+    BufferObjects bos{nullptr, nullptr, &bo};
+    MockDrmAllocation singleBoAllocation(AllocationType::buffer, MemoryPool::systemCpuInaccessible, bos);
+
+    MultiGraphicsAllocation multiGraphicsAllocation{numRootDevices - 1};
+    EXPECT_TRUE(memoryManager->mapPhysicalDeviceMemoryToPeerVirtualMemory(peerRootDeviceIndices, multiGraphicsAllocation, &singleBoAllocation, gpuRange, mappingSize, 0u));
+    EXPECT_EQ(0, mock->ioctlCnt.handleToPrimeFd.load());
+    expectNoAllocations(multiGraphicsAllocation);
+}

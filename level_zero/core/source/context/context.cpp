@@ -2798,9 +2798,13 @@ ze_result_t Context::mapVirtualMem(const void *ptr,
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
+    auto maxRootDeviceIndex = allocationNode->allocation->getRootDeviceIndex();
+    for (const auto contextRootDeviceIndex : this->rootDeviceIndices) {
+        maxRootDeviceIndex = std::max(maxRootDeviceIndex, contextRootDeviceIndex);
+    }
     if (allocationNode->allocation->getAllocationType() == NEO::AllocationType::buffer) {
         auto rootDeviceIndex = allocationNode->allocation->getRootDeviceIndex();
-        NEO::SvmAllocationData allocData(rootDeviceIndex);
+        NEO::SvmAllocationData allocData(maxRootDeviceIndex);
         if (!this->driverHandle->getMemoryManager()->mapPhysicalDeviceMemoryToVirtualMemory(allocData.gpuAllocations, allocationNode->allocation, reinterpret_cast<uint64_t>(ptr), size, &mappingFlags, offset)) {
             return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
         }
@@ -2820,12 +2824,16 @@ ze_result_t Context::mapVirtualMem(const void *ptr,
         NEO::MemoryOperationsHandler *memoryOperationsIface = allocationNode->device->getRootDeviceEnvironment().memoryOperationsInterface.get();
         auto success = memoryOperationsIface->makeResident(allocationNode->device->getRootDevice(), ArrayRef<NEO::GraphicsAllocation *>(&mappedAllocation, 1), false, true);
         ze_result_t res = changeMemoryOperationStatusToL0ResultType(success);
+        if (res == ZE_RESULT_SUCCESS) {
+            mappedAllocation->setUserManagedResidency(true);
+            allocData.gpuAllocations.setStorageOwnerRootDeviceIndex(rootDeviceIndex);
+            res = this->mapPhysicalDeviceMemoryToPeers(allocData.gpuAllocations, *allocationNode, *virtualMemoryReservation, castToUint64(ptr), size, offset);
+        }
         if (res != ZE_RESULT_SUCCESS) {
             NEO::OsContext *osContext = &allocationNode->device->getDefaultEngine().commandStreamReceiver->getOsContext();
-            this->driverHandle->getMemoryManager()->unMapPhysicalDeviceMemoryFromVirtualMemory(allocData.gpuAllocations, mappedAllocation, reinterpret_cast<uint64_t>(ptr), size, osContext);
+            this->driverHandle->getMemoryManager()->unMapPhysicalDeviceMemoryFromVirtualMemory(allocData.gpuAllocations, mappedAllocation, castToUint64(ptr), size, osContext);
             return res;
         }
-        mappedAllocation->setUserManagedResidency(true);
         NEO::MemoryMappedRange *mappedRange = new NEO::MemoryMappedRange;
         mappedRange->ptr = ptr;
         mappedRange->size = size;
@@ -2838,8 +2846,6 @@ ze_result_t Context::mapVirtualMem(const void *ptr,
         this->driverHandle->getSvmAllocsManager()->insertSVMAlloc(allocData);
         return ZE_RESULT_SUCCESS;
     } else {
-        RootDeviceIndicesContainer rootDeviceIndicesVector(this->rootDeviceIndices);
-        auto maxRootDeviceIndex = *std::max_element(rootDeviceIndicesVector.begin(), rootDeviceIndicesVector.end(), std::less<uint32_t const>());
         NEO::SvmAllocationData allocData(maxRootDeviceIndex);
         auto memoryManager = this->driverHandle->getMemoryManager();
         const size_t previousFoldPrefix = virtualMemoryReservation->foldPrefixSize;
@@ -2884,6 +2890,43 @@ ze_result_t Context::mapVirtualMem(const void *ptr,
         this->driverHandle->getSvmAllocsManager()->insertSVMAlloc(allocData);
         return ZE_RESULT_SUCCESS;
     }
+}
+
+ze_result_t Context::mapPhysicalDeviceMemoryToPeers(NEO::MultiGraphicsAllocation &gpuAllocations, const NEO::PhysicalMemoryAllocation &physicalAllocation, const NEO::VirtualMemoryReservation &reservation, uint64_t gpuRange, size_t size, size_t offset) {
+    const auto ownerRootDeviceIndex = physicalAllocation.allocation->getRootDeviceIndex();
+    const auto isRangeReservedOnRootDevice = [&reservation](uint32_t rootDeviceIndex) {
+        return reservation.isSvmReservation || std::find(reservation.rootDeviceIndices.begin(), reservation.rootDeviceIndices.end(), rootDeviceIndex) != reservation.rootDeviceIndices.end();
+    };
+    RootDeviceIndicesContainer peerRootDeviceIndices;
+    for (const auto rootDeviceIndex : this->rootDeviceIndices) {
+        if (rootDeviceIndex == ownerRootDeviceIndex || !isRangeReservedOnRootDevice(rootDeviceIndex)) {
+            continue;
+        }
+        const auto peerDevice = Device::fromHandle(this->devices.at(rootDeviceIndex))->getNEODevice()->getRootDevice();
+        if (peerDevice->canAccessPeer(physicalAllocation.device)) {
+            peerRootDeviceIndices.pushUnique(rootDeviceIndex);
+        }
+    }
+    if (peerRootDeviceIndices.size() == 0u) {
+        return ZE_RESULT_SUCCESS;
+    }
+
+    if (!this->driverHandle->getMemoryManager()->mapPhysicalDeviceMemoryToPeerVirtualMemory(peerRootDeviceIndices, gpuAllocations, physicalAllocation.allocation, gpuRange, size, offset)) {
+        return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
+    }
+    for (const auto rootDeviceIndex : peerRootDeviceIndices) {
+        auto peerAllocation = gpuAllocations.getGraphicsAllocation(rootDeviceIndex);
+        if (peerAllocation == nullptr) {
+            continue;
+        }
+        const auto peerDevice = Device::fromHandle(this->devices.at(rootDeviceIndex))->getNEODevice()->getRootDevice();
+        const auto status = peerDevice->getRootDeviceEnvironment().memoryOperationsInterface->makeResident(peerDevice, ArrayRef<NEO::GraphicsAllocation *>(&peerAllocation, 1), false, true);
+        if (status != NEO::MemoryOperationsStatus::success) {
+            return changeMemoryOperationStatusToL0ResultType(status);
+        }
+        peerAllocation->setUserManagedResidency(true);
+    }
+    return ZE_RESULT_SUCCESS;
 }
 
 ze_result_t Context::unMapVirtualMem(const void *ptr, size_t size) {

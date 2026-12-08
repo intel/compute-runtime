@@ -239,7 +239,7 @@ bool WddmMemoryManager::destroyPhysicalHostMemoryMapping(MultiGraphicsAllocation
 }
 
 bool WddmMemoryManager::mapPhysicalDeviceMemoryToVirtualMemory(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, const MemoryFlags *memoryflags, size_t offset) {
-    if (auto parkedAllocation = takeParkedPhysicalMemoryMapping(*physicalAllocation, gpuRange, bufferSize)) {
+    if (auto parkedAllocation = takeParkedPhysicalMemoryMapping(*physicalAllocation, physicalAllocation->getRootDeviceIndex(), gpuRange, bufferSize)) {
         auto parkedWddmAllocation = static_cast<WddmAllocation *>(parkedAllocation);
         // A failed map must not destroy the D3DKMT handles the mapping shares with the physical allocation.
         parkedWddmAllocation->setMappedPhysicalMemoryReservation(true);

@@ -441,20 +441,21 @@ MemoryManager::PhysicalMappingRelease MemoryManager::dropLivePhysicalMemoryMappi
     return release;
 }
 
-// Prefers a mapping parked at the same range and size, but takes any other one, so the parked list never grows
-// past the peak number of live mappings. The caller places a mapping taken from another range at gpuRange.
-GraphicsAllocation *MemoryManager::takeParkedPhysicalMemoryMapping(GraphicsAllocation &physicalAllocation, uint64_t gpuRange, size_t size) {
+// Prefers a mapping of rootDeviceIndex parked at the same range and size, but takes any other one of that root device, so the
+// parked list never grows past the peak number of live mappings per root device. The caller places a mapping taken from another range at gpuRange.
+GraphicsAllocation *MemoryManager::takeParkedPhysicalMemoryMapping(GraphicsAllocation &physicalAllocation, uint32_t rootDeviceIndex, uint64_t gpuRange, size_t size) {
     std::lock_guard lock{physicalMemoryMappingsMutex};
     auto physicalMappingsInfo = physicalAllocation.peekPhysicalMappingsInfo();
     if (physicalMappingsInfo == nullptr) {
         return nullptr;
     }
     auto &parkedMappings = physicalMappingsInfo->parkedMappings;
+    const auto isOnRootDevice = [rootDeviceIndex](const auto &parked) { return parked.mappedAllocation->getRootDeviceIndex() == rootDeviceIndex; };
     auto parkedMapping = std::find_if(parkedMappings.begin(), parkedMappings.end(), [&](const auto &parked) {
-        return parked.gpuRange == gpuRange && parked.size == size;
+        return isOnRootDevice(parked) && parked.gpuRange == gpuRange && parked.size == size;
     });
     if (parkedMapping == parkedMappings.end()) {
-        parkedMapping = parkedMappings.begin();
+        parkedMapping = std::find_if(parkedMappings.begin(), parkedMappings.end(), isOnRootDevice);
     }
     if (parkedMapping == parkedMappings.end()) {
         return nullptr;
