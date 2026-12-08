@@ -2150,6 +2150,8 @@ HWTEST2_F(AggregatedBcsSplitTests, givenMarkerEventWhenCheckingCompletionThenRes
 }
 
 HWTEST2_F(AggregatedBcsSplitTests, givenUserPtrWhenAppendCalledThenCreateOnlyOneTempAlloc, IsAtLeastXeHpcCore) {
+    debugManager.flags.EnableCopyWithStagingBuffers.set(0);
+
     auto ptr = allocHostMem();
     uint64_t hostPtr = 0;
 
@@ -2174,6 +2176,38 @@ HWTEST2_F(AggregatedBcsSplitTests, givenUserPtrWhenAppendCalledThenCreateOnlyOne
     EXPECT_EQ(1u, countElements());
 
     context->freeMem(ptr);
+}
+
+HWTEST2_F(AggregatedBcsSplitTests, givenNonUsmHostPtrValidForStagingWhenAppendingCopyToDeviceMemoryThenStagingIsUsedInsteadOfSplit, IsAtLeastXeHpcCore) {
+    debugManager.flags.EnableCopyWithStagingBuffers.set(1);
+    ASSERT_FALSE(bcsSplit->cmdLists.empty());
+
+    auto cmdListHw = static_cast<WhiteBox<L0::CommandListCoreFamilyImmediate<FamilyType::gfxCoreFamily>> *>(cmdList.get());
+    cmdListHw->copyThroughLockedPtrEnabled = false;
+
+    auto devicePtr = allocDeviceMem(device);
+    auto hostBuffer = std::make_unique<uint8_t[]>(copySize + MemoryConstants::cacheLineSize);
+    auto hostPtr = ptrOffset(hostBuffer.get(), MemoryConstants::cacheLineSize);
+
+    auto &tempAllocList = MockAllocationsList::whiteboxCast(device->getNEODevice()->getMemoryManager()->getTemporaryAllocationsList());
+
+    auto getSplitCmdListsUsedSpace = [this]() {
+        size_t usedSpace = 0;
+        for (auto subCmdList : bcsSplit->cmdLists) {
+            usedSpace += subCmdList->getCmdContainer().getCommandStream()->getUsed();
+        }
+        return usedSpace;
+    };
+
+    NEO::TransferDirection direction;
+    EXPECT_TRUE(cmdListHw->isAppendSplitNeeded(devicePtr, hostPtr, copySize, direction));
+
+    auto splitUsedSpaceBefore = getSplitCmdListsUsedSpace();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, cmdListHw->appendMemoryCopy(devicePtr, hostPtr, copySize, nullptr, 0, nullptr, copyParams));
+    EXPECT_EQ(splitUsedSpaceBefore, getSplitCmdListsUsedSpace());
+    EXPECT_EQ(0u, tempAllocList.peekSize());
+
+    context->freeMem(devicePtr);
 }
 
 HWTEST2_F(AggregatedBcsSplitTests, givenFullCmdBufferWhenAppendCalledThenAllocateNewBuffer, IsAtLeastXeHpcCore) {
