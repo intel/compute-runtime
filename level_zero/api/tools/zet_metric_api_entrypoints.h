@@ -26,6 +26,9 @@ ze_result_t ZE_APICALL zetMetricGroupGet(
 ze_result_t ZE_APICALL zetMetricGroupGetProperties(
     zet_metric_group_handle_t hMetricGroup,
     zet_metric_group_properties_t *pProperties) {
+    if (pProperties->stype != ZET_STRUCTURE_TYPE_METRIC_GROUP_PROPERTIES) {
+        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+    }
     return L0::MetricGroup::fromHandle(hMetricGroup)->getProperties(pProperties);
 }
 

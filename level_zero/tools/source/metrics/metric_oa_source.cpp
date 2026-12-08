@@ -302,7 +302,7 @@ void OaMetricSourceImp::metricGroupCreate(MetricGroupDescription *metricGroupDes
                                           const uint32_t domain,
                                           zet_metric_group_handle_t *pMetricGroupHandle) {
 
-    zet_metric_group_properties_t properties{};
+    zet_metric_group_properties_t properties = {ZET_STRUCTURE_TYPE_METRIC_GROUP_PROPERTIES, nullptr};
     memcpy_s(properties.description, ZET_MAX_METRIC_GROUP_DESCRIPTION, metricGroupDesc->description, ZET_MAX_METRIC_GROUP_DESCRIPTION);
     memcpy_s(properties.name, ZET_MAX_METRIC_GROUP_NAME, metricGroupDesc->namePrefix, ZET_MAX_METRIC_GROUP_NAME);
     properties.samplingType = samplingType;

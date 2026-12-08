@@ -893,7 +893,7 @@ HWTEST2_F(MetricIpSamplingMultiDevCalcOpTest, GivenMetricGroupThenConfirmTimeCal
         metricGroupCalcProps.pNext = nullptr;
         metricGroupCalcProps.isTimeFilterSupported = true;
 
-        zet_metric_group_properties_t properties{};
+        zet_metric_group_properties_t properties = {ZET_STRUCTURE_TYPE_METRIC_GROUP_PROPERTIES, nullptr};
         properties.pNext = &metricGroupCalcProps;
 
         EXPECT_EQ(zetMetricGroupGetProperties(metricGroupHandlePerDevice[device], &properties), ZE_RESULT_SUCCESS);

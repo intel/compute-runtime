@@ -772,6 +772,9 @@ TEST_F(OaMetricProgrammableTests, givenValidCreatedMetricGroupWhenQueryingProper
     auto isFlagTypeUserCreatedSet = metricGroupType.type & ZET_METRIC_GROUP_TYPE_EXP_FLAG_USER_CREATED;
     EXPECT_TRUE(isFlagTypeOtherSet);
     EXPECT_TRUE(isFlagTypeUserCreatedSet);
+    EXPECT_EQ(metricGroupProperties.stype, ZET_STRUCTURE_TYPE_METRIC_GROUP_PROPERTIES);
+    EXPECT_EQ(zetMetricGroupGetProperties(metricGroupHandle, &metricGroupProperties), ZE_RESULT_SUCCESS);
+    EXPECT_EQ(metricGroupProperties.stype, ZET_STRUCTURE_TYPE_METRIC_GROUP_PROPERTIES);
 
     for (auto destroyMetricGroupHandle : metricGroupHandles) {
         EXPECT_EQ(ZE_RESULT_SUCCESS, zetMetricGroupDestroyExp(destroyMetricGroupHandle));

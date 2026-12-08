@@ -219,7 +219,7 @@ ze_command_list_handle_t createImmediateCommandList(ze_context_handle_t &context
 
 void printMetricGroupAndMetricProperties(zet_metric_group_handle_t metricGroup) {
     if (TestSettings::get()->verboseLevel.get() >= LogLevel::DEBUG) {
-        zet_metric_group_properties_t metricGroupProperties = {};
+        zet_metric_group_properties_t metricGroupProperties = {ZET_STRUCTURE_TYPE_METRIC_GROUP_PROPERTIES, nullptr};
         // Obtain metric group properties to check the group name and sampling type.
         VALIDATECALL(zetMetricGroupGetProperties(metricGroup, &metricGroupProperties));
         printMetricGroupProperties(metricGroupProperties);
@@ -295,7 +295,7 @@ zet_metric_group_handle_t findMetricGroup(const char *groupName,
     for (uint32_t i = 0; i < metricGroupCount; ++i) {
 
         const zet_metric_group_handle_t metricGroupHandle = metricGroups[i];
-        zet_metric_group_properties_t metricGroupProperties = {};
+        zet_metric_group_properties_t metricGroupProperties = {ZET_STRUCTURE_TYPE_METRIC_GROUP_PROPERTIES, nullptr};
 
         // Obtain metric group properties to check the group name and sampling type.
         VALIDATECALL(zetMetricGroupGetProperties(metricGroupHandle, &metricGroupProperties));
@@ -367,7 +367,7 @@ void obtainCalculatedMetrics(zet_metric_group_handle_t metricGroup, uint8_t *raw
 
     uint32_t setCount = 0;
     uint32_t totalCalculatedMetricCount = 0;
-    zet_metric_group_properties_t properties = {};
+    zet_metric_group_properties_t properties = {ZET_STRUCTURE_TYPE_METRIC_GROUP_PROPERTIES, nullptr};
     std::vector<uint32_t> metricCounts = {};
     std::vector<zet_typed_value_t> results = {};
     std::vector<zet_metric_handle_t> metrics = {};

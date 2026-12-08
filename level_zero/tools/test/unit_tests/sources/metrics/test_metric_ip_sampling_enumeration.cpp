@@ -367,6 +367,24 @@ HWTEST2_F(MetricIpSamplingEnumerationTest, GivenEnumerationIsSuccessfulWhenQuery
     }
 }
 
+HWTEST2_F(MetricIpSamplingEnumerationTest, GivenEnumerationIsSuccessfulWhenQueryingPropertiesWithIncorrectStypeThenErrorIsReturnedAndStypeIsNotOverwritten, HasIPSamplingSupport) {
+
+    for (auto device : rootOneSubDev) {
+
+        zet_metric_group_handle_t hMetricGroup = MetricIpSamplingMultiDevFixture::getMetricGroupForDevice(device);
+
+        for (const auto stype : {static_cast<zet_structure_type_t>(0), ZET_STRUCTURE_TYPE_METRIC_PROPERTIES}) {
+            zet_metric_group_properties_t metricGroupProperties = {stype, nullptr};
+            EXPECT_EQ(zetMetricGroupGetProperties(hMetricGroup, &metricGroupProperties), ZE_RESULT_ERROR_INVALID_ARGUMENT);
+            EXPECT_EQ(metricGroupProperties.stype, stype);
+        }
+
+        zet_metric_group_properties_t metricGroupProperties = {ZET_STRUCTURE_TYPE_METRIC_GROUP_PROPERTIES, nullptr};
+        EXPECT_EQ(zetMetricGroupGetProperties(hMetricGroup, &metricGroupProperties), ZE_RESULT_SUCCESS);
+        EXPECT_EQ(strcmp(metricGroupProperties.name, "EuStallSampling"), 0);
+    }
+}
+
 HWTEST2_F(MetricIpSamplingEnumerationTest, GivenEnumerationIsSuccessfulOnMultiDeviceWhenReadingMetricsTimestampThenResultIsSuccess, HasIPSamplingSupport) {
 
     for (auto device : rootOneSubDev) {

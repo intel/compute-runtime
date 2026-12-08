@@ -498,7 +498,7 @@ bool displayAllMetricGroups() {
     for (uint32_t i = 0; i < metricGroupCount; ++i) {
 
         const zet_metric_group_handle_t metricGroupHandle = metricGroups[i];
-        zet_metric_group_properties_t metricGroupProperties = {};
+        zet_metric_group_properties_t metricGroupProperties = {ZET_STRUCTURE_TYPE_METRIC_GROUP_PROPERTIES, nullptr};
         zet_metric_group_type_exp_t metricGroupType{};
         metricGroupType.stype = ZET_STRUCTURE_TYPE_METRIC_GROUP_TYPE_EXP;
         metricGroupType.pNext = nullptr;
@@ -742,7 +742,7 @@ bool metricGetTimestampTest() {
 
         auto metricGroupGetExtendedTimestampResolutionProperties = [](zet_metric_group_handle_t metricGroup) {
             const zet_metric_group_handle_t metricGroupHandle = metricGroup;
-            zet_metric_group_properties_t metricGroupProperties = {};
+            zet_metric_group_properties_t metricGroupProperties = {ZET_STRUCTURE_TYPE_METRIC_GROUP_PROPERTIES, nullptr};
             zet_metric_global_timestamps_resolution_exp_t metricGlobalTimestampsResolution = {};
             metricGlobalTimestampsResolution.stype = ZET_STRUCTURE_TYPE_METRIC_GLOBAL_TIMESTAMPS_RESOLUTION_EXP;
             metricGroupProperties.pNext = &metricGlobalTimestampsResolution;
