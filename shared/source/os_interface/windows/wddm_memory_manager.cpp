@@ -364,16 +364,6 @@ bool WddmMemoryManager::mapPhysicalHostMemoryToVirtualMemory(RootDeviceIndicesCo
 
         mappedGpuAddress = gmmHelper->canonize(mapGPUVA.VirtualAddress);
 
-        if (!wddm.mapGpuVirtualAddressOnPeerAdapters(mapGPUVA, physicalGmm)) {
-            if (!isSvmReservation) {
-                wddm.freeGmmGpuVirtualAddress(physicalGmm, mappedGpuAddress, bufferSize, true);
-                uint64_t reservedAddress = 0u;
-                wddm.reserveGpuVirtualAddress(decanonizedAddress, minimumAddress, maximumAddress, bufferSize, &reservedAddress);
-            }
-            cleanupMappedAllocations();
-            return false;
-        }
-
         auto mappingAlloc = std::make_unique<WddmAllocation>(
             rootDeviceIndex, 1u, physicalAllocation->getAllocationType(),
             nullptr, 0, bufferSize, nullptr,
@@ -388,6 +378,11 @@ bool WddmMemoryManager::mapPhysicalHostMemoryToVirtualMemory(RootDeviceIndicesCo
 
         this->registerPhysicalMemoryMapping(*physicalAllocation);
         multiGraphicsAllocation.addAllocation(mappingAlloc.release());
+
+        if (!wddm.mapGpuVirtualAddressOnPeerAdapters(mapGPUVA, physicalGmm)) {
+            cleanupMappedAllocations();
+            return false;
+        }
     }
 
     if (isSvmReservation) {

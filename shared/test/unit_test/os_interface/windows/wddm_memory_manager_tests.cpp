@@ -3178,6 +3178,7 @@ TEST_F(WddmMemoryManagerPeerPagingQueueHostMapTest, givenPeerPagingQueueWhenMapp
     EXPECT_EQ(rootDeviceEnvironment->getGmmHelper()->decanonize(gpuRange), reserveArg->BaseAddress);
     EXPECT_EQ(MemoryConstants::pageSize64k, reserveArg->Size);
     EXPECT_EQ(nullptr, multiGraphicsAllocations.getGraphicsAllocation(0));
+    EXPECT_EQ(0u, allocation->getPhysicalMappingsInfo().liveMappingsCount);
     memoryManager->freeGraphicsMemory(allocation);
 }
 
@@ -3197,6 +3198,7 @@ TEST_F(WddmMemoryManagerPeerPagingQueueHostMapTest, givenPeerPagingQueueAndSvmRe
     EXPECT_EQ(gmmFreeGpuVirtualAddressCalledBefore, getMockGmmClientContext(0u)->freeGpuVirtualAddressCalled);
     EXPECT_EQ(reserveGpuVirtualAddressCalledBefore, wddm->reserveGpuVirtualAddressResult.called);
     EXPECT_EQ(nullptr, multiGraphicsAllocations.getGraphicsAllocation(0));
+    EXPECT_EQ(0u, allocation->getPhysicalMappingsInfo().liveMappingsCount);
     memoryManager->freeGraphicsMemory(allocation);
 }
 
