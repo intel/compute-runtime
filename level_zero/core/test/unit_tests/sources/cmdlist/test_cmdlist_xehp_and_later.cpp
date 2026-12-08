@@ -3257,6 +3257,7 @@ HWTEST2_F(ContainsAllocationHelpersTest, givenAllocationTypeWhenCheckingIsUsingS
     EXPECT_TRUE(CommandListType::isUsingSystemAllocation(NEO::AllocationType::svmCpu));
     EXPECT_TRUE(CommandListType::isUsingSystemAllocation(NEO::AllocationType::svmZeroCopy));
     EXPECT_TRUE(CommandListType::isUsingSystemAllocation(NEO::AllocationType::externalHostPtr));
+    EXPECT_TRUE(CommandListType::isUsingSystemAllocation(NEO::AllocationType::printfSurface));
 
     EXPECT_FALSE(CommandListType::isUsingSystemAllocation(NEO::AllocationType::buffer));
     EXPECT_FALSE(CommandListType::isUsingSystemAllocation(NEO::AllocationType::svmGpu));

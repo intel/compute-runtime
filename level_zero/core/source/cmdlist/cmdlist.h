@@ -113,7 +113,8 @@ struct CommandList : _ze_command_list_handle_t {
         return ((allocType == NEO::AllocationType::bufferHostMemory) ||
                 (allocType == NEO::AllocationType::svmCpu) ||
                 (allocType == NEO::AllocationType::svmZeroCopy) ||
-                (allocType == NEO::AllocationType::externalHostPtr));
+                (allocType == NEO::AllocationType::externalHostPtr) ||
+                (allocType == NEO::AllocationType::printfSurface));
     }
 
     static bool containsSystemAllocation(const NEO::ResidencyContainer &residencyContainer);
