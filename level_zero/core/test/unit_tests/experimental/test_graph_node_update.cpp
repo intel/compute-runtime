@@ -23,7 +23,7 @@ namespace ult {
 TEST(GraphNodesUpdateTest, GivenInvalidParametersWhenUpdatingNodesThroughApiThenInvalidArgumentIsReturned) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, true};
+    MockGraph graph{&ctx, {.preallocated = true, .mutableGraph = true}};
     graph.stopCapturing();
 
     ze_graph_node_handle_t hNode = nullptr;
@@ -38,7 +38,7 @@ TEST(GraphNodesUpdateTest, GivenInvalidParametersWhenUpdatingNodesThroughApiThen
 TEST(GraphNodesUpdateTest, GivenNotMutableGraphWhenUpdatingNodesThenInvalidArgumentIsReturned) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, false};
+    MockGraph graph{&ctx, {.preallocated = true}};
     graph.stopCapturing();
 
     ze_graph_node_handle_t hNode = nullptr;
@@ -49,7 +49,7 @@ TEST(GraphNodesUpdateTest, GivenNotMutableGraphWhenUpdatingNodesThenInvalidArgum
 TEST(GraphNodesUpdateTest, GivenMutableGraphStillRecordingWhenUpdatingNodesThenNotReadyIsReturned) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, true};
+    MockGraph graph{&ctx, {.preallocated = true, .mutableGraph = true}};
 
     ze_graph_node_handle_t hNode = nullptr;
     const void *updateDesc = nullptr;
@@ -59,7 +59,7 @@ TEST(GraphNodesUpdateTest, GivenMutableGraphStillRecordingWhenUpdatingNodesThenN
 TEST(GraphNodesUpdateTest, GivenNodeNotOwnedByGraphWhenUpdatingNodesThenInvalidArgumentIsReturnedAndNodeIsNotUpdated) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, true};
+    MockGraph graph{&ctx, {.preallocated = true, .mutableGraph = true}};
     graph.stopCapturing();
 
     L0::GraphNode foreignNode{ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT};
@@ -77,7 +77,7 @@ TEST(GraphNodesUpdateTest, GivenNodeNotOwnedByGraphWhenUpdatingNodesThenInvalidA
 TEST(GraphNodesUpdateTest, GivenNullUpdateDescriptorWhenUpdatingNodesThenInvalidArgumentIsReturned) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, true};
+    MockGraph graph{&ctx, {.preallocated = true, .mutableGraph = true}};
     graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT));
     graph.stopCapturing();
 
@@ -89,7 +89,7 @@ TEST(GraphNodesUpdateTest, GivenNullUpdateDescriptorWhenUpdatingNodesThenInvalid
 TEST(GraphNodesUpdateTest, GivenChainedGroupCountAndGroupSizeDescriptorsWhenUpdatingNodeThenGroupCountAndGroupSizeAreUpdated) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, true};
+    MockGraph graph{&ctx, {.preallocated = true, .mutableGraph = true}};
     graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT | ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_SIZE));
     graph.stopCapturing();
 
@@ -122,7 +122,7 @@ TEST(GraphNodesUpdateTest, GivenChainedGroupCountAndGroupSizeDescriptorsWhenUpda
 TEST(GraphNodesUpdateTest, GivenNodeWithZeroFlagsWhenUpdatingGroupCountThenGroupCountIsUpdated) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, true};
+    MockGraph graph{&ctx, {.preallocated = true, .mutableGraph = true}};
     graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, 0U));
     graph.stopCapturing();
 
@@ -143,7 +143,7 @@ TEST(GraphNodesUpdateTest, GivenNodeWithZeroFlagsWhenUpdatingGroupCountThenGroup
 TEST(GraphNodesUpdateTest, GivenDescriptorForFlagNotSelectedOnNodeWhenUpdatingNodeThenInvalidArgumentIsReturnedAndNodeIsNotUpdated) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, true};
+    MockGraph graph{&ctx, {.preallocated = true, .mutableGraph = true}};
     graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_SIZE));
     graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT));
     graph.stopCapturing();
@@ -173,7 +173,7 @@ TEST(GraphNodesUpdateTest, GivenDescriptorForFlagNotSelectedOnNodeWhenUpdatingNo
 TEST(GraphNodesUpdateTest, GivenUnsupportedUpdateDescriptorWhenUpdatingNodeThenUnsupportedFeatureIsReturned) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, true};
+    MockGraph graph{&ctx, {.preallocated = true, .mutableGraph = true}};
     graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, 0U));
     graph.stopCapturing();
 
@@ -186,7 +186,7 @@ TEST(GraphNodesUpdateTest, GivenUnsupportedUpdateDescriptorWhenUpdatingNodeThenU
 TEST(GraphNodesUpdateTest, GivenLaunchKernelDescriptorWhenUpdatingNodesThenOnlyGroupCountAndGroupSizeSelectedByNodeFlagsAreUpdated) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, true};
+    MockGraph graph{&ctx, {.preallocated = true, .mutableGraph = true}};
     graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT));
     graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_SIZE));
     graph.stopCapturing();
@@ -221,7 +221,7 @@ TEST(GraphNodesUpdateTest, GivenLaunchKernelDescriptorWhenUpdatingNodesThenOnlyG
 TEST(GraphNodesUpdateTest, GivenLaunchKernelDescriptorWithoutKernelAndNodeWithKernelInstructionFlagWhenUpdatingNodeThenGroupCountIsUpdated) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, true};
+    MockGraph graph{&ctx, {.preallocated = true, .mutableGraph = true}};
     graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT | ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_INSTRUCTION));
     graph.stopCapturing();
     ze_group_count_t capturedGroupCount = {1, 1, 1};
@@ -240,7 +240,7 @@ TEST(GraphNodesUpdateTest, GivenLaunchKernelDescriptorWithoutKernelAndNodeWithKe
 TEST(GraphNodesUpdateTest, GivenLaunchKernelDescriptorWithKernelAndNodeWithoutKernelInstructionFlagWhenUpdatingNodeThenKernelIsIgnoredAndGroupCountIsUpdated) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, true};
+    MockGraph graph{&ctx, {.preallocated = true, .mutableGraph = true}};
     graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT));
     graph.stopCapturing();
     ze_group_count_t capturedGroupCount = {1, 1, 1};
@@ -260,7 +260,7 @@ TEST(GraphNodesUpdateTest, GivenLaunchKernelDescriptorWithKernelAndNodeWithoutKe
 TEST(GraphNodesUpdateTest, GivenLaunchKernelDescriptorAfterKernelUpdateDescriptorWhenUpdatingNodeThenInvalidDescriptorChainIsReturnedAndGroupCountIsNotUpdated) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, true};
+    MockGraph graph{&ctx, {.preallocated = true, .mutableGraph = true}};
     graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT));
     graph.stopCapturing();
     ze_group_count_t capturedGroupCount = {1, 1, 1};
@@ -290,7 +290,7 @@ TEST(GraphNodesUpdateTest, GivenLaunchKernelDescriptorAfterKernelUpdateDescripto
 TEST(GraphNodesUpdateTest, GivenInvalidDescriptorForSecondNodeWhenUpdatingNodesThenErrorIsReturnedAndFirstNodeIsNotUpdated) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, true};
+    MockGraph graph{&ctx, {.preallocated = true, .mutableGraph = true}};
     graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT));
     graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT));
     graph.stopCapturing();

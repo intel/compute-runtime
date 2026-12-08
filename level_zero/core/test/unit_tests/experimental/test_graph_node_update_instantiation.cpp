@@ -300,7 +300,7 @@ using GraphNodeGroupCountUpdateInstantiationTest = Test<GraphNodeUpdateInstantia
 HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeGroupCountUpdateInstantiationTest, givenGroupCountOfGraphNodesUpdatedWhenInstantiatingExecutableGraphThenMutableCommandsUseUpdatedGroupCount) {
     this->setupDispatchTraitsCrossThreadDataOffsets();
 
-    L0::Graph srcGraph(this->context, true, true);
+    L0::Graph srcGraph(this->context, {.preallocated = true, .mutableGraph = true});
     auto nodeHandles = this->captureLaunchKernelNodes(srcGraph, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT, nullptr);
     ASSERT_NE(nullptr, nodeHandles[argumentsAppendIndex]);
     ASSERT_NE(nullptr, nodeHandles[parametersAppendIndex]);
@@ -332,7 +332,7 @@ using GraphNodeGroupSizeUpdateInstantiationTest = Test<GraphNodeUpdateInstantiat
 HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeGroupSizeUpdateInstantiationTest, givenGroupSizeOfGraphNodesUpdatedWhenInstantiatingExecutableGraphThenMutableCommandsUseUpdatedGroupSize) {
     this->setupDispatchTraitsCrossThreadDataOffsets();
 
-    L0::Graph srcGraph(this->context, true, true);
+    L0::Graph srcGraph(this->context, {.preallocated = true, .mutableGraph = true});
     auto nodeHandles = this->captureLaunchKernelNodes(srcGraph, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_SIZE, nullptr);
     ASSERT_NE(nullptr, nodeHandles[argumentsAppendIndex]);
     ASSERT_NE(nullptr, nodeHandles[parametersAppendIndex]);
@@ -364,7 +364,7 @@ using GraphNodeGlobalOffsetUpdateInstantiationTest = Test<GraphNodeUpdateInstant
 HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeGlobalOffsetUpdateInstantiationTest, givenGlobalOffsetOfGraphNodesUpdatedWhenInstantiatingExecutableGraphThenMutableCommandsUseUpdatedGlobalOffset) {
     this->setupDispatchTraitsCrossThreadDataOffsets();
 
-    L0::Graph srcGraph(this->context, true, true);
+    L0::Graph srcGraph(this->context, {.preallocated = true, .mutableGraph = true});
     auto nodeHandles = this->captureLaunchKernelNodes(srcGraph, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GLOBAL_OFFSET, nullptr);
     ASSERT_NE(nullptr, nodeHandles[argumentsAppendIndex]);
     ASSERT_NE(nullptr, nodeHandles[parametersAppendIndex]);
@@ -391,7 +391,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeKernelArgumentUpdateInstantiationTest, giv
     this->setupKernelArguments();
     this->setupDispatchTraitsCrossThreadDataOffsets();
 
-    L0::Graph srcGraph(this->context, true, true);
+    L0::Graph srcGraph(this->context, {.preallocated = true, .mutableGraph = true});
     auto nodeHandles = this->captureLaunchKernelNodes(srcGraph, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT, this->capturedArguments.data());
     ASSERT_NE(nullptr, nodeHandles[argumentsAppendIndex]);
     ASSERT_NE(nullptr, nodeHandles[parametersAppendIndex]);
@@ -437,7 +437,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeAllUpdatesInstantiationTest, givenGraphNod
     this->setupKernelArguments();
     this->setupDispatchTraitsCrossThreadDataOffsets();
 
-    L0::Graph srcGraph(this->context, true, true);
+    L0::Graph srcGraph(this->context, {.preallocated = true, .mutableGraph = true});
     auto nodeHandles = this->captureLaunchKernelNodes(srcGraph, allMutableGraphNodeFlagsExceptKernelInstruction, this->capturedArguments.data());
     ASSERT_NE(nullptr, nodeHandles[argumentsAppendIndex]);
     ASSERT_NE(nullptr, nodeHandles[parametersAppendIndex]);
@@ -493,7 +493,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeAllUpdatesInstantiationTest, givenGraphNod
     this->setupKernelArguments();
     this->setupDispatchTraitsCrossThreadDataOffsets();
 
-    L0::Graph srcGraph(this->context, true, true);
+    L0::Graph srcGraph(this->context, {.preallocated = true, .mutableGraph = true});
     auto nodeHandles = this->captureLaunchKernelNodes(srcGraph, allMutableGraphNodeFlagsExceptKernelInstruction, this->capturedArguments.data());
     ASSERT_NE(nullptr, nodeHandles[argumentsAppendIndex]);
     ASSERT_NE(nullptr, nodeHandles[parametersAppendIndex]);
@@ -587,7 +587,7 @@ struct GraphNodeKernelGroupFixture : public GraphNodeUpdateInstantiationFixture<
 using GraphNodeKernelGroupTest = Test<GraphNodeKernelGroupFixture>;
 
 HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeKernelGroupTest, givenKernelInstructionGraphNodesWithKernelGroupWhenInstantiatingExecutableGraphThenMutableCommandsGetCloneOfEachGroupKernelAndAppendedCloneIsCurrentKernel) {
-    L0::Graph srcGraph(this->context, true, true);
+    L0::Graph srcGraph(this->context, {.preallocated = true, .mutableGraph = true});
     auto nodeHandles = this->captureKernelGroupNodes(srcGraph, nullptr);
     ASSERT_NE(nullptr, nodeHandles[argumentsAppendIndex]);
     ASSERT_NE(nullptr, nodeHandles[parametersAppendIndex]);
@@ -624,7 +624,7 @@ static ze_result_t ZE_VISITOR_CCONV launchKernelWithParametersKernelVisitor(ze_c
 }
 
 HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeKernelGroupTest, givenKernelInstructionGraphNodesSwitchedToOtherGroupKernelWhenInstantiatingExecutableGraphThenMutableCommandsAppendCloneOfThatKernel) {
-    L0::Graph srcGraph(this->context, true, true);
+    L0::Graph srcGraph(this->context, {.preallocated = true, .mutableGraph = true});
     auto nodeHandles = this->captureKernelGroupNodes(srcGraph, nullptr);
     ASSERT_NE(nullptr, nodeHandles[argumentsAppendIndex]);
     ASSERT_NE(nullptr, nodeHandles[parametersAppendIndex]);
@@ -651,7 +651,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeKernelGroupTest, givenKernelInstructionGra
 }
 
 HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeKernelGroupTest, givenKernelInstructionGraphNodesSwitchedToOtherGroupKernelWhenInvokingVisitorThenCloneOfThatKernelIsReported) {
-    L0::Graph srcGraph(this->context, true, true);
+    L0::Graph srcGraph(this->context, {.preallocated = true, .mutableGraph = true});
     auto nodeHandles = this->captureKernelGroupNodes(srcGraph, nullptr);
     ASSERT_NE(nullptr, nodeHandles[argumentsAppendIndex]);
     ASSERT_NE(nullptr, nodeHandles[parametersAppendIndex]);
@@ -678,7 +678,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeKernelGroupTest, givenKernelInstructionGra
 }
 
 HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeKernelGroupTest, givenKernelInstructionGraphNodesSwitchedToOtherGroupKernelAndBackWhenUpdatingNodesThenAppendedKernelIsCurrentAgain) {
-    L0::Graph srcGraph(this->context, true, true);
+    L0::Graph srcGraph(this->context, {.preallocated = true, .mutableGraph = true});
     auto nodeHandles = this->captureKernelGroupNodes(srcGraph, nullptr);
     ASSERT_NE(nullptr, nodeHandles[argumentsAppendIndex]);
     ASSERT_NE(nullptr, nodeHandles[parametersAppendIndex]);
@@ -700,7 +700,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeKernelGroupTest, givenKernelInstructionGra
 }
 
 HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeKernelGroupTest, givenKernelNotInKernelGroupWhenUpdatingKernelInstructionGraphNodesThenInvalidKernelHandleIsReturnedAndKernelIsNotSwitched) {
-    L0::Graph srcGraph(this->context, true, true);
+    L0::Graph srcGraph(this->context, {.preallocated = true, .mutableGraph = true});
     auto nodeHandles = this->captureKernelGroupNodes(srcGraph, nullptr);
     ASSERT_NE(nullptr, nodeHandles[argumentsAppendIndex]);
     ASSERT_NE(nullptr, nodeHandles[parametersAppendIndex]);
@@ -718,7 +718,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeKernelGroupTest, givenKernelNotInKernelGro
 }
 
 HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeKernelGroupTest, givenLaunchKernelDescriptorWithKernelAfterGroupCountDescriptorWhenUpdatingKernelInstructionGraphNodesThenInvalidDescriptorChainIsReturnedAndKernelIsNotSwitched) {
-    L0::Graph srcGraph(this->context, true, true);
+    L0::Graph srcGraph(this->context, {.preallocated = true, .mutableGraph = true});
     auto nodeHandles = this->captureKernelGroupNodes(srcGraph, nullptr);
     ASSERT_NE(nullptr, nodeHandles[argumentsAppendIndex]);
     ASSERT_NE(nullptr, nodeHandles[parametersAppendIndex]);
@@ -748,7 +748,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeKernelGroupTest, givenKernelArgumentDescri
     switchedKernelArgumentElements.push_back({.offset = secondElementOffset, .size = sizeof(uint32_t), .sourceOffset = sizeof(uint32_t)});
     std::array<void *, 1> capturedKernelArguments = {&this->capturedValue};
 
-    L0::Graph srcGraph(this->context, true, true);
+    L0::Graph srcGraph(this->context, {.preallocated = true, .mutableGraph = true});
     auto nodeHandles = this->captureKernelGroupNodes(srcGraph, capturedKernelArguments.data());
     ASSERT_NE(nullptr, nodeHandles[argumentsAppendIndex]);
     ASSERT_NE(nullptr, nodeHandles[parametersAppendIndex]);
@@ -782,7 +782,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeKernelGroupTest, givenLaunchKernelDescript
     this->prepareKernelArg(0U, L0::MCL::VariableType::value, kernelAllMask);
     std::array<void *, 1> capturedKernelArguments = {&this->capturedValue};
 
-    L0::Graph srcGraph(this->context, true, true);
+    L0::Graph srcGraph(this->context, {.preallocated = true, .mutableGraph = true});
     auto nodeHandles = this->captureKernelGroupNodes(srcGraph, capturedKernelArguments.data());
     ASSERT_NE(nullptr, nodeHandles[argumentsAppendIndex]);
     ASSERT_NE(nullptr, nodeHandles[parametersAppendIndex]);
@@ -820,7 +820,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeKernelGroupTest, givenLaunchKernelDescript
     uint64_t appendedKernelValue = 1U;
     std::array<void *, 1> capturedKernelArguments = {&appendedKernelValue};
 
-    L0::Graph srcGraph(this->context, true, true);
+    L0::Graph srcGraph(this->context, {.preallocated = true, .mutableGraph = true});
     auto nodeHandles = this->captureKernelGroupNodes(srcGraph, capturedKernelArguments.data());
     ASSERT_NE(nullptr, nodeHandles[argumentsAppendIndex]);
     ASSERT_NE(nullptr, nodeHandles[parametersAppendIndex]);
@@ -843,7 +843,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeKernelGroupTest, givenLaunchKernelDescript
 }
 
 HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeKernelGroupTest, givenKernelInstructionGraphNodesWhenUpdatingExecutableGraphNodesWithOtherGroupKernelThenMutableCommandsSwitchToItsCloneWithGroupCountOfDescriptorAndSourceNodesKeepAppendedKernel) {
-    L0::Graph srcGraph(this->context, true, true);
+    L0::Graph srcGraph(this->context, {.preallocated = true, .mutableGraph = true});
     auto nodeHandles = this->captureKernelGroupNodes(srcGraph, nullptr);
     ASSERT_NE(nullptr, nodeHandles[argumentsAppendIndex]);
     ASSERT_NE(nullptr, nodeHandles[parametersAppendIndex]);
@@ -876,7 +876,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeKernelGroupTest, givenKernelInstructionGra
 }
 
 HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeKernelGroupTest, givenKernelNotInKernelGroupWhenUpdatingExecutableGraphNodesThenInvalidKernelHandleIsReturnedAndMutableCommandsKeepAppendedKernel) {
-    L0::Graph srcGraph(this->context, true, true);
+    L0::Graph srcGraph(this->context, {.preallocated = true, .mutableGraph = true});
     auto nodeHandles = this->captureKernelGroupNodes(srcGraph, nullptr);
     ASSERT_NE(nullptr, nodeHandles[argumentsAppendIndex]);
     ASSERT_NE(nullptr, nodeHandles[parametersAppendIndex]);
@@ -909,7 +909,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeKernelGroupTest, givenExecutableGraphNodes
     switchedKernelArgumentElements.push_back({.offset = secondElementOffset, .size = sizeof(uint32_t), .sourceOffset = sizeof(uint32_t)});
     std::array<void *, 1> capturedKernelArguments = {&this->capturedValue};
 
-    L0::Graph srcGraph(this->context, true, true);
+    L0::Graph srcGraph(this->context, {.preallocated = true, .mutableGraph = true});
     auto nodeHandles = this->captureKernelGroupNodes(srcGraph, capturedKernelArguments.data());
     ASSERT_NE(nullptr, nodeHandles[argumentsAppendIndex]);
     ASSERT_NE(nullptr, nodeHandles[parametersAppendIndex]);

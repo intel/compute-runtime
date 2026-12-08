@@ -112,10 +112,20 @@ typedef struct _ze_graph_node_exp_properties_t {
     ze_mutable_graph_node_exp_flags_t flags; ///< [out] combination of flags used at graph node creation
 } ze_graph_node_exp_properties_t;
 
+typedef uint32_t ze_mutable_graph_exp_flags_t;
+typedef enum _ze_mutable_graph_exp_flag_t {
+    ZE_MUTABLE_GRAPH_EXP_FLAG_LAUNCH_KERNEL_IMPLICIT_NODE = ZE_BIT(0), ///< node is implicitly created on all supported launch kernel commands, with all mutable flags
+                                                                       ///< reported by the device in ze_mutable_graph_exp_properties_t except kernel instruction;
+                                                                       ///< supported: zeCommandListAppendLaunchKernel, zeCommandListAppendLaunchCooperativeKernel,
+                                                                       ///< zeCommandListAppendLaunchKernelWithParameters, zeCommandListAppendLaunchKernelWithArguments
+    ZE_MUTABLE_GRAPH_EXP_FLAG_FORCE_UINT32 = 0x7fffffff,               ///< Value marking end of ZE_MUTABLE_GRAPH_EXP_FLAG_* ENUMs
+} ze_mutable_graph_exp_flag_t;
+
 typedef struct _ze_mutable_graph_exp_desc_t {
-    ze_structure_type_ext_t stype; ///< [in] type of this structure ZE_STRUCTURE_TYPE_MUTABLE_GRAPH_EXP_DESC
-    const void *pNext;             ///< [in][optional] must be null or a pointer to an extension-specific
-                                   ///< structure (i.e. contains stype and pNext).
+    ze_structure_type_ext_t stype;      ///< [in] type of this structure ZE_STRUCTURE_TYPE_MUTABLE_GRAPH_EXP_DESC
+    const void *pNext;                  ///< [in][optional] must be null or a pointer to an extension-specific
+                                        ///< structure (i.e. contains stype and pNext).
+    ze_mutable_graph_exp_flags_t flags; ///< [in] must be 0 or a valid combination of ze_mutable_graph_exp_flag_t
 } ze_mutable_graph_exp_desc_t;
 
 typedef struct _ze_graph_node_exp_desc_t {

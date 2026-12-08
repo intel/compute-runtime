@@ -469,26 +469,33 @@ struct GraphNodeUpdatePlan {
     std::optional<uint32_t> kernelEntryIndex;
 };
 
+struct GraphCreationParams {
+    bool preallocated = false;
+    bool mutableGraph = false;
+    bool launchKernelImplicitNodes = false;
+};
+
 struct Graph : _ze_graph_handle_t {
-    Graph(L0::Context *ctx, bool preallocated, bool mutableGraph, WeaklyShared<OrderedCommandsRegistry> &&orderedCommandsRegistry, WeaklyShared<GraphNodesContainer> &&graphNodesContainer)
+    Graph(L0::Context *ctx, const GraphCreationParams &creationParams, WeaklyShared<OrderedCommandsRegistry> &&orderedCommandsRegistry, WeaklyShared<GraphNodesContainer> &&graphNodesContainer)
         : ctx(ctx),
           orderedCommands(std::move(orderedCommandsRegistry)),
           graphNodes(std::move(graphNodesContainer)),
-          preallocated(preallocated),
-          mutableGraph(mutableGraph) {
+          preallocated(creationParams.preallocated),
+          mutableGraph(creationParams.mutableGraph),
+          launchKernelImplicitNodes(creationParams.launchKernelImplicitNodes) {
         if (orderedCommands.empty()) {
             orderedCommands = WeaklyShared<OrderedCommandsRegistry>(new OrderedCommandsRegistry);
             graphNodes = WeaklyShared<GraphNodesContainer>(new GraphNodesContainer);
             internalEvents = std::make_shared<GraphInternalEvents>();
         }
-        this->recordedApiCommands.externalStorage.graphNodeCreationEnabled = mutableGraph;
-        if (mutableGraph) {
+        this->recordedApiCommands.externalStorage.graphNodeCreationEnabled = this->mutableGraph;
+        if (this->mutableGraph) {
             enableMutableCommandList();
         }
         enabledGraphs();
     }
 
-    Graph(L0::Context *ctx, bool preallocated, bool mutableGraph) : Graph(ctx, preallocated, mutableGraph, {}, {}) {
+    Graph(L0::Context *ctx, const GraphCreationParams &creationParams) : Graph(ctx, creationParams, {}, {}) {
     }
 
     MOCKABLE_VIRTUAL ~Graph();
@@ -508,6 +515,10 @@ struct Graph : _ze_graph_handle_t {
 
     bool isMutableGraph() const {
         return mutableGraph;
+    }
+
+    bool isLaunchKernelImplicitNodeCreationEnabled() const {
+        return this->launchKernelImplicitNodes;
     }
 
     void startCapturingFrom(L0::CommandList &captureSrc, bool isSubGraph);
@@ -783,6 +794,7 @@ struct Graph : _ze_graph_handle_t {
 
     bool preallocated = false;
     bool mutableGraph = false;
+    bool launchKernelImplicitNodes = false;
     bool wasCapturingStopped = false;
     bool multiEngineGraph = false;
     bool mutableCmdlist = false;

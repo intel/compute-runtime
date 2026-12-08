@@ -34,22 +34,23 @@ bool isMutableGraphSupported(L0::Context &ctx) {
     return true;
 }
 
-ze_result_t obtainGraphCreationParamsFromExtensions(const void *pNext, L0::Context *ctx, bool &mutableGraph) {
-    mutableGraph = false;
+ze_result_t obtainGraphCreationParamsFromExtensions(const void *pNext, L0::Context *ctx, GraphCreationParams &creationParams) {
     if (nullptr == pNext) {
         return ZE_RESULT_SUCCESS;
     }
 
     auto extension = reinterpret_cast<const ze_base_desc_t *>(pNext);
-    if (ZE_STRUCTURE_TYPE_MUTABLE_GRAPH_EXP_DESC != extension->stype) {
+    if (ZE_STRUCTURE_TYPE_MUTABLE_GRAPH_EXP_DESC == extension->stype) {
+        if (false == isMutableGraphSupported(*ctx)) {
+            return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+        }
+        creationParams.mutableGraph = true;
+        const auto mutableGraphDesc = reinterpret_cast<const ze_mutable_graph_exp_desc_t *>(pNext);
+        creationParams.launchKernelImplicitNodes = 0u != (mutableGraphDesc->flags & ZE_MUTABLE_GRAPH_EXP_FLAG_LAUNCH_KERNEL_IMPLICIT_NODE);
+    } else {
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
-    if (false == isMutableGraphSupported(*ctx)) {
-        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
-    }
-
-    mutableGraph = true;
     return ZE_RESULT_SUCCESS;
 }
 
@@ -65,12 +66,12 @@ ze_result_t ZE_APICALL zeGraphCreateExt(ze_context_handle_t hContext, const void
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
-    bool mutableGraph = false;
-    if (auto ret = obtainGraphCreationParamsFromExtensions(pNext, ctx, mutableGraph); ZE_RESULT_SUCCESS != ret) {
+    GraphCreationParams creationParams{.preallocated = true};
+    if (auto ret = obtainGraphCreationParamsFromExtensions(pNext, ctx, creationParams); ZE_RESULT_SUCCESS != ret) {
         return ret;
     }
 
-    *phGraph = new Graph(ctx, true, mutableGraph);
+    *phGraph = new Graph(ctx, creationParams);
 
     return ZE_RESULT_SUCCESS;
 }
@@ -89,12 +90,12 @@ ze_result_t ZE_APICALL zeCommandListBeginGraphCaptureExt(ze_command_list_handle_
     cmdList->getContextHandle(&hCtx);
     auto ctx = L0::Context::fromHandle(hCtx);
 
-    bool mutableGraph = false;
-    if (auto ret = obtainGraphCreationParamsFromExtensions(pNext, ctx, mutableGraph); ZE_RESULT_SUCCESS != ret) {
+    GraphCreationParams creationParams{};
+    if (auto ret = obtainGraphCreationParamsFromExtensions(pNext, ctx, creationParams); ZE_RESULT_SUCCESS != ret) {
         return ret;
     }
 
-    auto graph = new Graph(ctx, false, mutableGraph);
+    auto graph = new Graph(ctx, creationParams);
     cmdList->setGraphCaptureTarget(graph);
     graph->startCapturingFrom(*cmdList, false);
 

@@ -106,7 +106,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
     EXPECT_EQ(ZE_RESULT_SUCCESS, zeEventCounterBasedCreate(context->toHandle(), device->toHandle(), &eventDesc, &eventHandle));
     auto event = L0::Event::fromHandle(eventHandle);
 
-    std::unique_ptr<L0::Graph> srcGraph = std::make_unique<L0::Graph>(context, true, false);
+    std::unique_ptr<L0::Graph> srcGraph = std::make_unique<L0::Graph>(context, L0::GraphCreationParams{.preallocated = true});
     ze_graph_handle_t graphHandle = srcGraph->toHandle();
 
     ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListBeginCaptureIntoGraphExp(commandListHandle, graphHandle, nullptr));
@@ -184,7 +184,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
 
     auto immCmdListHw = static_cast<CommandListCoreFamilyImmediate<FamilyType::gfxCoreFamily> *>(L0::CommandList::fromHandle(immCmdListHandle));
 
-    Graph srcGraph(context, true, false);
+    Graph srcGraph(context, {.preallocated = true});
     immCmdListHw->setGraphCaptureTarget(&srcGraph);
     srcGraph.startCapturingFrom(*immCmdListHw, false);
     EXPECT_EQ(ZE_RESULT_SUCCESS, zeCommandListAppendBarrier(immCmdListHandle, nullptr, 0U, nullptr));
@@ -232,7 +232,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
             GivenUpdatedNodeCommandListWhenExecutingExecutableGraphThenCommandListIsClosedOnlyOnce) {
     GraphsCleanupGuard graphCleanup;
 
-    Graph srcGraph(context, true, false);
+    Graph srcGraph(context, {.preallocated = true});
     immCmdList->setGraphCaptureTarget(&srcGraph);
     srcGraph.startCapturingFrom(*immCmdList, false);
     EXPECT_EQ(ZE_RESULT_SUCCESS, zeCommandListAppendBarrier(immCmdListHandle, nullptr, 0U, nullptr));
@@ -268,7 +268,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
     GraphsCleanupGuard graphCleanup;
 
     auto immCmdListHw = static_cast<CommandListCoreFamilyImmediate<FamilyType::gfxCoreFamily> *>(L0::CommandList::fromHandle(immCmdListHandleMultiEngine));
-    Graph srcGraph(context, true, false);
+    Graph srcGraph(context, {.preallocated = true});
     immCmdListHw->setGraphCaptureTarget(&srcGraph);
     srcGraph.startCapturingFrom(*immCmdListHw, false);
     EXPECT_EQ(ZE_RESULT_SUCCESS, zeCommandListAppendBarrier(immCmdListHandleMultiEngine, nullptr, 0U, nullptr));
@@ -333,7 +333,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
 
     ze_event_ext_flags_desc_t eventFlagsDesc = {ZE_STRUCTURE_TYPE_EVENT_EXT_FLAGS_DESC, nullptr, ZE_EVENT_EXT_FLAG_APPEND_GRAPH_EXTERNAL};
 
-    std::unique_ptr<L0::Graph> outsideGraph = std::make_unique<L0::Graph>(context, true, false);
+    std::unique_ptr<L0::Graph> outsideGraph = std::make_unique<L0::Graph>(context, L0::GraphCreationParams{.preallocated = true});
     ze_graph_handle_t outsideGraphHandle = outsideGraph->toHandle();
 
     // attach event to the outside graph, so when it runs, it will have its own patch preamble and in order counter when the outside graph is executed
@@ -354,7 +354,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
     EXPECT_TRUE((*itSignalOutside).apiRequiredSignalEvent);
 
     // now record wait and signal on event with external flag
-    std::unique_ptr<L0::Graph> srcGraph = std::make_unique<L0::Graph>(context, true, false);
+    std::unique_ptr<L0::Graph> srcGraph = std::make_unique<L0::Graph>(context, L0::GraphCreationParams{.preallocated = true});
     ze_graph_handle_t graphHandle = srcGraph->toHandle();
 
     ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListBeginCaptureIntoGraphExp(commandListHandle, graphHandle, nullptr));
@@ -480,7 +480,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
 
     ze_event_exp_flags_desc_t eventFlagsDesc = {ZE_STRUCTURE_TYPE_EVENT_EXP_FLAGS_DESC, nullptr, ZE_EVENT_EXP_FLAG_APPEND_GRAPH_EXTERNAL};
 
-    std::unique_ptr<L0::Graph> graph = std::make_unique<L0::Graph>(context, true, false);
+    std::unique_ptr<L0::Graph> graph = std::make_unique<L0::Graph>(context, L0::GraphCreationParams{.preallocated = true});
     ze_graph_handle_t graphHandle = graph->toHandle();
 
     ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListBeginCaptureIntoGraphExp(rootCommandListHandle, graphHandle, nullptr));
@@ -530,7 +530,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
 
     ze_event_exp_flags_desc_t eventFlagsDesc = {ZE_STRUCTURE_TYPE_EVENT_EXP_FLAGS_DESC, nullptr, ZE_EVENT_EXP_FLAG_APPEND_GRAPH_EXTERNAL};
 
-    std::unique_ptr<L0::Graph> graph = std::make_unique<L0::Graph>(context, true, false);
+    std::unique_ptr<L0::Graph> graph = std::make_unique<L0::Graph>(context, L0::GraphCreationParams{.preallocated = true});
     ze_graph_handle_t graphHandle = graph->toHandle();
 
     ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListBeginCaptureIntoGraphExp(rootCommandListHandle, graphHandle, nullptr));
@@ -585,7 +585,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
     ze_event_exp_flags_desc_t eventFlagsDesc = {ZE_STRUCTURE_TYPE_EVENT_EXP_FLAGS_DESC, nullptr, ZE_EVENT_EXP_FLAG_APPEND_GRAPH_EXTERNAL};
 
     // now record wait and signal on event with external flag
-    std::unique_ptr<L0::Graph> srcGraph = std::make_unique<L0::Graph>(context, true, false);
+    std::unique_ptr<L0::Graph> srcGraph = std::make_unique<L0::Graph>(context, L0::GraphCreationParams{.preallocated = true});
     ze_graph_handle_t graphHandle = srcGraph->toHandle();
 
     ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListBeginCaptureIntoGraphExp(commandListHandle, graphHandle, nullptr));
@@ -699,7 +699,7 @@ struct ForkedGraphWithExternalSignalEventsTest {
         ASSERT_EQ(ZE_RESULT_SUCCESS, zeEventCounterBasedCreate(context->toHandle(), device->toHandle(), &eventDesc, &signalFromRootExternalEvent));
         ASSERT_EQ(ZE_RESULT_SUCCESS, zeEventCounterBasedCreate(context->toHandle(), device->toHandle(), &eventDesc, &signalFromForkExternalEvent));
 
-        srcGraph = std::make_unique<L0::Graph>(context, true, false);
+        srcGraph = std::make_unique<L0::Graph>(context, L0::GraphCreationParams{.preallocated = true});
         ze_graph_handle_t graphHandle = srcGraph->toHandle();
         ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListBeginCaptureIntoGraphExp(root->toHandle(), graphHandle, nullptr));
         EXPECT_EQ(ZE_RESULT_SUCCESS, zeCommandListAppendBarrier(root->toHandle(), internalEvent, 0U, nullptr));
@@ -813,7 +813,7 @@ struct ForkedGraphForBarrierTest {
             EXPECT_EQ(ZE_RESULT_SUCCESS, zeEventCounterBasedCreate(context->toHandle(), device->toHandle(), &eventDesc, &joinEvent));
         }
 
-        srcGraph = std::make_unique<L0::Graph>(context, true, false);
+        srcGraph = std::make_unique<L0::Graph>(context, L0::GraphCreationParams{.preallocated = true});
         ze_graph_handle_t graphHandle = srcGraph->toHandle();
         EXPECT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListBeginCaptureIntoGraphExp(root->toHandle(), graphHandle, nullptr));
         EXPECT_EQ(ZE_RESULT_SUCCESS, zeCommandListAppendBarrier(root->toHandle(), forkEvent, 0U, nullptr));
@@ -1292,7 +1292,7 @@ TEST_F(GraphTestInstantiationTest, givenInOrderCmdListAndRegularCbEventRecordedW
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, zeEventCounterBasedCreate(context->toHandle(), device->toHandle(), &eventDesc, &eventHandle));
 
-    std::unique_ptr<L0::Graph> srcGraph = std::make_unique<L0::Graph>(context, true, false);
+    std::unique_ptr<L0::Graph> srcGraph = std::make_unique<L0::Graph>(context, L0::GraphCreationParams{.preallocated = true});
     ze_graph_handle_t graphHandle = srcGraph->toHandle();
 
     ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListBeginCaptureIntoGraphExp(commandListHandle, graphHandle, nullptr));
@@ -1368,7 +1368,7 @@ TEST_F(GraphExecution, GivenExecutableGraphWhenSubmittingItToCommandListThenAppe
 
     ctx.cmdListsToReturn.push_back(new Mock<CommandList>());
 
-    MockGraph srcGraph(&ctx, true, false);
+    MockGraph srcGraph(&ctx, {.preallocated = true});
     cmdlist.setGraphCaptureTarget(&srcGraph);
     srcGraph.startCapturingFrom(cmdlist, false);
     cmdlist.capture<CaptureApi::zeCommandListAppendBarrier>(cmdListHandle, nullptr, 0U, nullptr);
@@ -1409,7 +1409,7 @@ TEST_F(GraphExecution, GivenExecutableGraphWithSubGraphsWhenSubmittingItToComman
     ze_event_handle_t signalEventParentHandle = signalEventParent.toHandle();
     ze_event_handle_t signalEventChildHandle = signalEventChild.toHandle();
 
-    MockGraph srcGraph(&ctx, true, false);
+    MockGraph srcGraph(&ctx, {.preallocated = true});
     mainRecordCmdlist.setGraphCaptureTarget(&srcGraph);
     auto mainRecordCmdlistHandle = mainRecordCmdlist.toHandle();
     srcGraph.startCapturingFrom(mainRecordCmdlist, false);
@@ -1471,7 +1471,7 @@ TEST_F(GraphExecution, GivenMonolithicGraphWithoutPostJoinCommandsWhenInstantiat
     auto forkEventHandle = forkEvent.toHandle();
     auto joinEventHandle = joinEvent.toHandle();
 
-    MockGraph srcGraph(&ctx, true, false);
+    MockGraph srcGraph(&ctx, {.preallocated = true});
     auto rootRecordCmdListHandle = rootRecordCmdList.toHandle();
     auto childRecordCmdListHandle = childRecordCmdList.toHandle();
     rootRecordCmdList.setGraphCaptureTarget(&srcGraph);
@@ -1519,7 +1519,7 @@ TEST_F(GraphExecution, GivenMonolithicGraphWithSingleForkEventAwaitedByMultipleC
     auto firstJoinEventHandle = firstJoinEvent.toHandle();
     auto secondJoinEventHandle = secondJoinEvent.toHandle();
 
-    MockGraph srcGraph(&ctx, true, false);
+    MockGraph srcGraph(&ctx, {.preallocated = true});
     auto rootRecordCmdListHandle = rootRecordCmdList.toHandle();
     auto firstChildRecordCmdListHandle = firstChildRecordCmdList.toHandle();
     auto secondChildRecordCmdListHandle = secondChildRecordCmdList.toHandle();
@@ -1565,7 +1565,7 @@ TEST_F(GraphExecution, GivenMonolithicGraphWithPostJoinCommandsWhenInstantiatedT
     auto joinEventHandle = joinEvent.toHandle();
     auto postJoinSignalEventHandle = postJoinSignalEvent.toHandle();
 
-    MockGraph srcGraph(&ctx, true, false);
+    MockGraph srcGraph(&ctx, {.preallocated = true});
     auto rootRecordCmdListHandle = rootRecordCmdList.toHandle();
     auto childRecordCmdListHandle = childRecordCmdList.toHandle();
     rootRecordCmdList.setGraphCaptureTarget(&srcGraph);
@@ -1624,7 +1624,7 @@ TEST_F(GraphExecution, GivenNestedPostJoinSubGraphsWhenInstantiatedMonolithicall
     auto childPostJoinSignalEventHandle = childPostJoinSignalEvent.toHandle();
     auto grandChildPostJoinSignalEventHandle = grandChildPostJoinSignalEvent.toHandle();
 
-    MockGraph srcGraph(&ctx, true, false);
+    MockGraph srcGraph(&ctx, {.preallocated = true});
     auto rootRecordCmdListHandle = rootRecordCmdList.toHandle();
     auto childRecordCmdListHandle = childRecordCmdList.toHandle();
     auto grandChildRecordCmdListHandle = grandChildRecordCmdList.toHandle();
@@ -1684,7 +1684,7 @@ TEST_F(GraphExecution, GivenGraphWithForkWhenInstantiatingToExecutableAndAppendR
     ze_event_handle_t signalEventParentHandle = signalEventParent.toHandle();
     ze_event_handle_t signalEventChildHandle = signalEventChild.toHandle();
 
-    MockGraph srcGraph(&ctx, true, false);
+    MockGraph srcGraph(&ctx, {.preallocated = true});
     mainRecordCmdlist.setGraphCaptureTarget(&srcGraph);
     auto mainRecordCmdlistHandle = mainRecordCmdlist.toHandle();
     srcGraph.startCapturingFrom(mainRecordCmdlist, false);
@@ -1769,7 +1769,7 @@ TEST_F(GraphExecution, GivenExecutableGraphWithSubGraphsWhenSubmittingItToComman
     ze_event_handle_t signalEventParentHandle = signalEventParent.toHandle();
     ze_event_handle_t signalEventChildHandle = signalEventChild.toHandle();
 
-    MockGraph srcGraph(&ctx, true, false);
+    MockGraph srcGraph(&ctx, {.preallocated = true});
     mainRecordCmdlist.setGraphCaptureTarget(&srcGraph);
     auto mainRecordCmdlistHandle = mainRecordCmdlist.toHandle();
     srcGraph.startCapturingFrom(mainRecordCmdlist, false);
@@ -1848,7 +1848,7 @@ TEST_F(GraphExecution, GivenExecutableGraphWithSingleSegmentWhenSegmentSubmissio
 
     ctx.cmdListsToReturn.push_back(new Mock<CommandList>());
 
-    MockGraph srcGraph(&ctx, true, false);
+    MockGraph srcGraph(&ctx, {.preallocated = true});
     cmdlist.setGraphCaptureTarget(&srcGraph);
     srcGraph.startCapturingFrom(cmdlist, false);
     cmdlist.capture<CaptureApi::zeCommandListAppendBarrier>(cmdListHandle, nullptr, 0U, nullptr);
@@ -1889,7 +1889,7 @@ TEST_F(GraphExecution, GivenExecutableGraphWithSubGraphsWhenFirstSegmentSubmissi
     ze_event_handle_t signalEventParentHandle = signalEventParent.toHandle();
     ze_event_handle_t signalEventChildHandle = signalEventChild.toHandle();
 
-    MockGraph srcGraph(&ctx, true, false);
+    MockGraph srcGraph(&ctx, {.preallocated = true});
     mainRecordCmdlist.setGraphCaptureTarget(&srcGraph);
     auto mainRecordCmdlistHandle = mainRecordCmdlist.toHandle();
     srcGraph.startCapturingFrom(mainRecordCmdlist, false);
@@ -1939,7 +1939,7 @@ TEST_F(GraphExecution, GivenExecutableGraphWithSubGraphsWhenSubGraphSegmentSubmi
     ze_event_handle_t signalEventParentHandle = signalEventParent.toHandle();
     ze_event_handle_t signalEventChildHandle = signalEventChild.toHandle();
 
-    MockGraph srcGraph(&ctx, true, false);
+    MockGraph srcGraph(&ctx, {.preallocated = true});
     mainRecordCmdlist.setGraphCaptureTarget(&srcGraph);
     auto mainRecordCmdlistHandle = mainRecordCmdlist.toHandle();
     srcGraph.startCapturingFrom(mainRecordCmdlist, false);
@@ -1989,7 +1989,7 @@ TEST_F(GraphExecution, GivenExecutableGraphSplitIntoThreeSegmentsWhenMiddleSegme
     ze_event_handle_t signalEventParentHandle = signalEventParent.toHandle();
     ze_event_handle_t signalEventChildHandle = signalEventChild.toHandle();
 
-    MockGraph srcGraph(&ctx, true, false);
+    MockGraph srcGraph(&ctx, {.preallocated = true});
     mainRecordCmdlist.setGraphCaptureTarget(&srcGraph);
     auto mainRecordCmdlistHandle = mainRecordCmdlist.toHandle();
     srcGraph.startCapturingFrom(mainRecordCmdlist, false);
@@ -2055,7 +2055,7 @@ TEST_F(GraphExecution, GivenExecutableGraphSplitIntoThreeSegmentsWhenLastSegment
     ze_event_handle_t signalEventParentHandle = signalEventParent.toHandle();
     ze_event_handle_t signalEventChildHandle = signalEventChild.toHandle();
 
-    MockGraph srcGraph(&ctx, true, false);
+    MockGraph srcGraph(&ctx, {.preallocated = true});
     mainRecordCmdlist.setGraphCaptureTarget(&srcGraph);
     auto mainRecordCmdlistHandle = mainRecordCmdlist.toHandle();
     srcGraph.startCapturingFrom(mainRecordCmdlist, false);
@@ -2202,7 +2202,7 @@ TEST_F(GraphTestCaptureRestrictions, GivenGraphWithUnjoinedForksWhenEndGraphCapt
     auto mainCmdlistHandle = mainCmdlist.toHandle();
     auto forkEventHandle = forkEvent.toHandle();
 
-    Graph srcGraph(&ctx, true, false);
+    Graph srcGraph(&ctx, {.preallocated = true});
     mainCmdlist.setGraphCaptureTarget(&srcGraph);
     srcGraph.startCapturingFrom(mainCmdlist, false);
 
@@ -2243,7 +2243,7 @@ TEST_F(GraphTestCaptureRestrictions, GivenGraphWithUnjoinedForksWhenEndGraphCapt
     auto mainCmdlistHandle = mainCmdlist.toHandle();
     auto forkEventHandle = forkEvent.toHandle();
 
-    Graph srcGraph(&ctx, true, false); // preallocated, so that no output handle is needed when ending capture
+    Graph srcGraph(&ctx, {.preallocated = true}); // preallocated, so that no output handle is needed when ending capture
     ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListBeginCaptureIntoGraphExt(mainCmdlistHandle, srcGraph.toHandle(), nullptr));
 
     Graph *mainCaptureTarget = &srcGraph;
@@ -2278,7 +2278,7 @@ TEST_F(GraphTestCaptureRestrictions, GivenSubgraphWithUnjoinedForksWhenEndGraphC
     auto forkToGrandChildEventHandle = forkToGrandChildEvent.toHandle();
     auto joinChildEventHandle = joinChildEvent.toHandle();
 
-    Graph srcGraph(&ctx, true, false);
+    Graph srcGraph(&ctx, {.preallocated = true});
     Graph *mainCaptureTarget = &srcGraph;
     mainCmdlist.setGraphCaptureTarget(&srcGraph);
     srcGraph.startCapturingFrom(mainCmdlist, false);
@@ -2328,7 +2328,7 @@ TEST_F(GraphTestCaptureRestrictions, GivenGrandchildForkJoinedTransitivelyToGran
     auto joinGrandChildToMainEventHandle = joinGrandChildToMainEvent.toHandle();
     auto joinChildToMainEventHandle = joinChildToMainEvent.toHandle();
 
-    Graph srcGraph(&ctx, true, false);
+    Graph srcGraph(&ctx, {.preallocated = true});
     Graph *mainCaptureTarget = &srcGraph;
     mainCmdlist.setGraphCaptureTarget(&srcGraph);
     srcGraph.startCapturingFrom(mainCmdlist, false);
@@ -2393,7 +2393,7 @@ TEST_F(GraphTestCaptureRestrictions, GivenForkJoinedTransitivelyThroughSiblingWh
     auto e3Handle = e3.toHandle();
     auto e4Handle = e4.toHandle();
 
-    Graph srcGraph(&ctx, true, false);
+    Graph srcGraph(&ctx, {.preallocated = true});
     Graph *qcapCaptureTarget = &srcGraph;
     qcap.setGraphCaptureTarget(&srcGraph);
     srcGraph.startCapturingFrom(qcap, false);
@@ -2451,12 +2451,12 @@ TEST_F(GraphTestCaptureRestrictions, GivenEventFromOtherCaptureSessionWhenCaptur
     auto eventFromBHandle = eventFromB.toHandle();
 
     // two independent capture sessions, each with its own primary command list
-    Graph graphA(&ctx, true, false);
+    Graph graphA(&ctx, {.preallocated = true});
     Graph *captureTargetA = &graphA;
     cmdlistA.setGraphCaptureTarget(&graphA);
     graphA.startCapturingFrom(cmdlistA, false);
 
-    Graph graphB(&ctx, true, false);
+    Graph graphB(&ctx, {.preallocated = true});
     Graph *captureTargetB = &graphB;
     cmdlistB.setGraphCaptureTarget(&graphB);
     graphB.startCapturingFrom(cmdlistB, false);
@@ -2490,12 +2490,12 @@ TEST_F(GraphTestCaptureRestrictions, GivenEventsFromOwnAndOtherCaptureSessionWhe
     auto eventFromAHandle = eventFromA.toHandle();
     auto eventFromBHandle = eventFromB.toHandle();
 
-    Graph graphA(&ctx, true, false);
+    Graph graphA(&ctx, {.preallocated = true});
     Graph *captureTargetA = &graphA;
     cmdlistA.setGraphCaptureTarget(&graphA);
     graphA.startCapturingFrom(cmdlistA, false);
 
-    Graph graphB(&ctx, true, false);
+    Graph graphB(&ctx, {.preallocated = true});
     Graph *captureTargetB = &graphB;
     cmdlistB.setGraphCaptureTarget(&graphB);
     graphB.startCapturingFrom(cmdlistB, false);
@@ -2533,7 +2533,7 @@ TEST_F(GraphTestCaptureRestrictions, GivenEventFromSameCaptureSessionWhenChildCo
     auto nextParentEventHandle = nextParentEvent.toHandle();
     auto joinEventHandle = joinEvent.toHandle();
 
-    Graph srcGraph(&ctx, true, false);
+    Graph srcGraph(&ctx, {.preallocated = true});
     Graph *parentCaptureTarget = &srcGraph;
     parentCmdlist.setGraphCaptureTarget(&srcGraph);
     srcGraph.startCapturingFrom(parentCmdlist, false);
@@ -2577,7 +2577,7 @@ TEST_F(GraphTestCaptureRestrictions, GivenCommandListAlreadyCapturingWhenBeginGr
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, err);
 
     // check also zeCommandListBeginCaptureIntoGraphExp
-    Graph graph(&ctx, true, false);
+    Graph graph(&ctx, {.preallocated = true});
     auto graphHandle = graph.toHandle();
     err = L0::zeCommandListBeginCaptureIntoGraphExp(cmdListHandle, graphHandle, nullptr);
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, err);
@@ -3011,7 +3011,7 @@ TEST(GraphTestZeCommandListGetGraphExp, GivenInvalidParametersThenReturnsAppropr
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
     MockCommandList cmdlist;
-    MockGraph graph{&ctx, true, false};
+    MockGraph graph{&ctx, {.preallocated = true}};
     ze_graph_handle_t queryResult = {};
 
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, L0::zeCommandListGetGraphExp(nullptr, &queryResult)) << "Empty cmdlist is invalid";
@@ -3027,7 +3027,7 @@ TEST(GraphTestZeCommandListGetGraphExp, GivenValidParametersThenReturnsUnderlyin
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
     MockCommandList cmdlist;
-    MockGraph graph{&ctx, true, false};
+    MockGraph graph{&ctx, {.preallocated = true}};
     ze_graph_handle_t queryResult = {};
 
     cmdlist.setGraphCaptureTarget(&graph);
@@ -3051,8 +3051,8 @@ struct TestableGraphForCmdListQuery : public L0::Graph {
 TEST(GraphTestZeCommandListGetGraphExp, GivenForkedCommandListThenReturnsParentGraph) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph parentGraph{&ctx, true, false};
-    TestableGraphForCmdListQuery subgraph{&ctx, true, false};
+    MockGraph parentGraph{&ctx, {.preallocated = true}};
+    TestableGraphForCmdListQuery subgraph{&ctx, {.preallocated = true}};
     MockCommandList parentCmdlist;
     MockCommandList childCmdlist;
     ze_graph_handle_t queryResult = {};
@@ -3080,9 +3080,9 @@ TEST(GraphTestZeCommandListGetGraphExp, GivenForkedCommandListThenReturnsParentG
 TEST(GraphTestZeCommandListGetGraphExp, GivenNestedSubgraphsThenReturnsRootParentGraph) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph rootGraph{&ctx, true, false};
-    TestableGraphForCmdListQuery subgraph1{&ctx, true, false};
-    TestableGraphForCmdListQuery subgraph2{&ctx, true, false};
+    MockGraph rootGraph{&ctx, {.preallocated = true}};
+    TestableGraphForCmdListQuery subgraph1{&ctx, {.preallocated = true}};
+    TestableGraphForCmdListQuery subgraph2{&ctx, {.preallocated = true}};
     MockCommandList rootCmdlist;
     MockCommandList level1Cmdlist;
     MockCommandList level2Cmdlist;
@@ -3121,7 +3121,7 @@ TEST(GraphTestZeCommandListGetGraphExp, GivenNestedSubgraphsThenReturnsRootParen
 TEST(GraphTestZeGraphGetPrimaryCommandListExt, GivenInvalidParametersThenReturnsAppropriateErrorCode) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, false};
+    MockGraph graph{&ctx, {.preallocated = true}};
     ze_command_list_handle_t queryResult = nullptr;
 
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, L0::zeGraphGetPrimaryCommandListExt(nullptr, &queryResult));
@@ -3144,7 +3144,7 @@ struct TestableGraphForPrimaryCommandListQuery : public L0::Graph {
 TEST(GraphTestZeGraphGetPrimaryCommandListExt, GivenActiveGraphCaptureWhenQueryingPrimaryCommandListThenReturnsCaptureSource) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    TestableGraphForPrimaryCommandListQuery graph{&ctx, true, false};
+    TestableGraphForPrimaryCommandListQuery graph{&ctx, {.preallocated = true}};
     MockCommandList cmdlist;
     ze_command_list_handle_t queryResult = nullptr;
 
@@ -3157,7 +3157,7 @@ TEST(GraphTestZeGraphGetPrimaryCommandListExt, GivenActiveGraphCaptureWhenQueryi
 TEST(GraphTestZeGraphGetPrimaryCommandListExt, GivenStoppedGraphCaptureWhenQueryingPrimaryCommandListThenReturnsCaptureSource) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    TestableGraphForPrimaryCommandListQuery graph{&ctx, true, false};
+    TestableGraphForPrimaryCommandListQuery graph{&ctx, {.preallocated = true}};
     MockCommandList cmdlist;
     ze_command_list_handle_t queryResult = nullptr;
 
@@ -3185,7 +3185,7 @@ struct TestableGraphForVisitApi : public L0::Graph {
 TEST(GraphTestZeGraphVisitExt, GivenInvalidParametersThenReturnsAppropriateErrorCode) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    TestableGraphForVisitApi graph{&ctx, true, false};
+    TestableGraphForVisitApi graph{&ctx, {.preallocated = true}};
     ze_command_visit_ext_desc_t desc{};
 
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_NULL_HANDLE, L0::zeGraphVisitExt(nullptr, &desc));
@@ -3195,7 +3195,7 @@ TEST(GraphTestZeGraphVisitExt, GivenInvalidParametersThenReturnsAppropriateError
 TEST(GraphTestZeGraphVisitExt, GivenValidParametersThenForwardsToGraphVisitAndReturnsItsStatus) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    TestableGraphForVisitApi graph{&ctx, true, false};
+    TestableGraphForVisitApi graph{&ctx, {.preallocated = true}};
     ze_command_visit_ext_desc_t desc{};
     desc.stype = ZE_STRUCTURE_TYPE_COMMAND_VISIT_EXT_DESC;
 
@@ -3225,7 +3225,7 @@ TEST(GraphTestEagerSubmit, GivenGraphEagerSubmitEnabledWhenAppendingGraphThenSou
 
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    TestableGraphForEagerSubmit srcGraph{&ctx, true, false};
+    TestableGraphForEagerSubmit srcGraph{&ctx, {.preallocated = true}};
     MockExecutableGraph execGraph;
     execGraph.src = &srcGraph;
     Mock<CommandList> cmdlist;
@@ -3249,7 +3249,7 @@ TEST(GraphTestEagerSubmit, GivenGraphEagerSubmitEnabledWhenAppendingGraphWithEve
 
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    TestableGraphForEagerSubmit srcGraph{&ctx, true, false};
+    TestableGraphForEagerSubmit srcGraph{&ctx, {.preallocated = true}};
     MockExecutableGraph execGraph;
     execGraph.src = &srcGraph;
     Mock<CommandList> cmdlist;
@@ -3270,7 +3270,7 @@ TEST(GraphTestEagerSubmit, GivenGraphEagerSubmitEnabledWhenWaitOnEventsFailsThen
 
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    TestableGraphForEagerSubmit srcGraph{&ctx, true, false};
+    TestableGraphForEagerSubmit srcGraph{&ctx, {.preallocated = true}};
     MockExecutableGraph execGraph;
     execGraph.src = &srcGraph;
     Mock<CommandList> cmdlist;
@@ -3290,7 +3290,7 @@ TEST(GraphTestEagerSubmit, GivenGraphEagerSubmitEnabledWhenVisitFailsThenSignalE
 
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    TestableGraphForEagerSubmit srcGraph{&ctx, true, false};
+    TestableGraphForEagerSubmit srcGraph{&ctx, {.preallocated = true}};
     srcGraph.returnValue = ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
     MockExecutableGraph execGraph;
     execGraph.src = &srcGraph;
@@ -3321,7 +3321,7 @@ TEST(GraphTestEagerSubmit, GivenGraphEagerSubmitDisabledWhenAppendingGraphThenSo
 
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    TestableGraphForEagerSubmit srcGraph{&ctx, true, false};
+    TestableGraphForEagerSubmit srcGraph{&ctx, {.preallocated = true}};
     MockExecutableGraph execGraph;
     execGraph.src = &srcGraph;
     Mock<CommandList> cmdlist;
@@ -3424,7 +3424,7 @@ TEST(GraphTestVisit, GivenExternalCbEventsWhenReappendingThenPreserveEventsWitho
 TEST(GraphTestVisit, GivenInvalidPnextStypeWhenVisitingThenReturnsInvalidEnumeration) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, false};
+    MockGraph graph{&ctx, {.preallocated = true}};
     ze_base_desc_t invalidDesc{};
     invalidDesc.stype = ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES;
     ze_command_visit_ext_desc_t desc{};
@@ -3437,7 +3437,7 @@ TEST(GraphTestVisit, GivenInvalidPnextStypeWhenVisitingThenReturnsInvalidEnumera
 TEST(GraphTestVisit, GivenConcreteVisitorWithNullFunctionNameWhenVisitingThenReturnsInvalidNullPointer) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, false};
+    MockGraph graph{&ctx, {.preallocated = true}};
     ze_concrete_visitor_ext_desc_t concreteVisitor{};
     concreteVisitor.stype = ZE_STRUCTURE_TYPE_CONCRETE_VISITOR_EXT_DESC;
     concreteVisitor.fname = nullptr;
@@ -3451,7 +3451,7 @@ TEST(GraphTestVisit, GivenConcreteVisitorWithNullFunctionNameWhenVisitingThenRet
 TEST(GraphTestVisit, GivenConcreteVisitorWithUnknownFunctionNameWhenVisitingThenVisitorIsIgnoredAndVisitSucceeds) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, false};
+    MockGraph graph{&ctx, {.preallocated = true}};
     graph.stopCapturing();
     ze_concrete_visitor_ext_desc_t concreteVisitor{};
     concreteVisitor.stype = ZE_STRUCTURE_TYPE_CONCRETE_VISITOR_EXT_DESC;
@@ -3467,7 +3467,7 @@ TEST(GraphTestVisit, GivenConcreteVisitorWithUnknownFunctionNameWhenVisitingThen
 TEST(GraphTestVisit, GivenConcreteVisitorForGetNextCommandIdWhenVisitingThenInitializationSucceeds) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, false};
+    MockGraph graph{&ctx, {.preallocated = true}};
     graph.stopCapturing();
     ze_concrete_visitor_ext_desc_t concreteVisitor{};
     concreteVisitor.stype = ZE_STRUCTURE_TYPE_CONCRETE_VISITOR_EXT_DESC;
@@ -3483,7 +3483,7 @@ TEST(GraphTestVisit, GivenConcreteVisitorForGetNextCommandIdWhenVisitingThenInit
 TEST(GraphTestVisit, GivenConcreteVisitorForGetNextCommandIdExtWhenVisitingThenInitializationSucceeds) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, false};
+    MockGraph graph{&ctx, {.preallocated = true}};
     graph.stopCapturing();
     ze_concrete_visitor_ext_desc_t concreteVisitor{};
     concreteVisitor.stype = ZE_STRUCTURE_TYPE_CONCRETE_VISITOR_EXT_DESC;
@@ -3499,7 +3499,7 @@ TEST(GraphTestVisit, GivenConcreteVisitorForGetNextCommandIdExtWhenVisitingThenI
 TEST(GraphTestVisit, GivenConcreteVisitorWithLegacyStypeWhenVisitingThenInitializationSucceeds) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, false};
+    MockGraph graph{&ctx, {.preallocated = true}};
     graph.stopCapturing();
     ze_concrete_visitor_ext_desc_t concreteVisitor{};
     concreteVisitor.stype = static_cast<ze_structure_type_t>(ZEX_STRUCTURE_TYPE_CONCRETE_VISITOR_EXT_DESC);
@@ -3515,7 +3515,7 @@ TEST(GraphTestVisit, GivenConcreteVisitorWithLegacyStypeWhenVisitingThenInitiali
 TEST(GraphTestVisit, GivenConcreteVisitorWithLegacyStypeAndExtWhenVisitingThenInitializationSucceeds) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, false};
+    MockGraph graph{&ctx, {.preallocated = true}};
     graph.stopCapturing();
     ze_concrete_visitor_ext_desc_t concreteVisitor{};
     concreteVisitor.stype = static_cast<ze_structure_type_t>(ZEX_STRUCTURE_TYPE_CONCRETE_VISITOR_EXT_DESC);
@@ -3531,7 +3531,7 @@ TEST(GraphTestVisit, GivenConcreteVisitorWithLegacyStypeAndExtWhenVisitingThenIn
 TEST(GraphTestVisit, GivenConcreteVisitorForGetNextCommandIdWithKernelsWhenVisitingThenInitializationSucceeds) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, false};
+    MockGraph graph{&ctx, {.preallocated = true}};
     graph.stopCapturing();
     ze_concrete_visitor_ext_desc_t concreteVisitor{};
     concreteVisitor.stype = ZE_STRUCTURE_TYPE_CONCRETE_VISITOR_EXT_DESC;
@@ -3547,7 +3547,7 @@ TEST(GraphTestVisit, GivenConcreteVisitorForGetNextCommandIdWithKernelsWhenVisit
 TEST(GraphTestVisit, GivenConcreteVisitorForGetNextCommandIdWithKernelsExtWhenVisitingThenInitializationSucceeds) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, false};
+    MockGraph graph{&ctx, {.preallocated = true}};
     graph.stopCapturing();
     ze_concrete_visitor_ext_desc_t concreteVisitor{};
     concreteVisitor.stype = ZE_STRUCTURE_TYPE_CONCRETE_VISITOR_EXT_DESC;
@@ -3567,7 +3567,7 @@ struct TestableExecutableGraphForSourceGraphQuery : public L0::ExecutableGraph {
 TEST(GraphTestZeExecutableGraphGetSourceGraphExt, GivenInvalidParametersThenReturnsAppropriateErrorCode) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, false};
+    MockGraph graph{&ctx, {.preallocated = true}};
     TestableExecutableGraphForSourceGraphQuery execGraph;
     ze_graph_handle_t queryResult = nullptr;
 
@@ -3583,7 +3583,7 @@ TEST(GraphTestZeExecutableGraphGetSourceGraphExt, GivenInvalidParametersThenRetu
 TEST(GraphTestZeGraphGetIdExt, GivenInvalidParametersThenReturnsInvalidArgument) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, false};
+    MockGraph graph{&ctx, {.preallocated = true}};
     uint64_t graphId = 0;
 
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_NULL_HANDLE, L0::zeGraphGetIdExt(nullptr, &graphId));
@@ -3593,7 +3593,7 @@ TEST(GraphTestZeGraphGetIdExt, GivenInvalidParametersThenReturnsInvalidArgument)
 TEST(GraphTestZeGraphGetIdExt, GivenValidGraphThenReturnsNonZeroStableId) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, false};
+    MockGraph graph{&ctx, {.preallocated = true}};
     auto hGraph = graph.toHandle();
 
     uint64_t firstQuery = 0;
@@ -3608,8 +3608,8 @@ TEST(GraphTestZeGraphGetIdExt, GivenValidGraphThenReturnsNonZeroStableId) {
 TEST(GraphTestZeGraphGetIdExt, GivenMultipleGraphsThenIdsAreUniqueAndMonotonicallyIncreasing) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph firstGraph{&ctx, true, false};
-    MockGraph secondGraph{&ctx, true, false};
+    MockGraph firstGraph{&ctx, {.preallocated = true}};
+    MockGraph secondGraph{&ctx, {.preallocated = true}};
 
     uint64_t firstQuery = 0;
     uint64_t secondQuery = 0;
@@ -3622,9 +3622,9 @@ TEST(GraphTestZeGraphGetIdExt, GivenMultipleGraphsThenIdsAreUniqueAndMonotonical
 TEST(GraphTestZeGraphGetIdExt, GivenSubgraphThenReturnsRootGraphId) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph rootGraph{&ctx, true, false};
-    TestableGraphForCmdListQuery subgraph1{&ctx, true, false};
-    TestableGraphForCmdListQuery subgraph2{&ctx, true, false};
+    MockGraph rootGraph{&ctx, {.preallocated = true}};
+    TestableGraphForCmdListQuery subgraph1{&ctx, {.preallocated = true}};
+    TestableGraphForCmdListQuery subgraph2{&ctx, {.preallocated = true}};
     subgraph1.setParentGraph(&rootGraph);
     subgraph2.setParentGraph(&subgraph1);
 
@@ -3644,7 +3644,7 @@ TEST(GraphTestZeGraphSetDestructionCallbackExp, GivenInvalidParametersThenReturn
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
     MockCommandList cmdlist;
-    MockGraph graph{&ctx, true, false};
+    MockGraph graph{&ctx, {.preallocated = true}};
     ze_module_program_exp_desc_t progExp = {ZE_STRUCTURE_TYPE_MODULE_PROGRAM_EXP_DESC, nullptr};
 
     zex_mem_graph_free_callback_fn_t clb = +[](void *) {};
@@ -3667,7 +3667,7 @@ TEST(GraphTestZeGraphSetDestructionCallbackExp, GivenValidCallbacksThenInvokesTh
     zex_mem_graph_free_callback_fn_t clbMul2 = +[](void *p) { reinterpret_cast<UserDataT *>(p)[0] *= 2; };
     zex_mem_graph_free_callback_fn_t clbAdd1 = +[](void *p) { reinterpret_cast<UserDataT *>(p)[0] += 1; };
     {
-        MockGraph graph{&ctx, true, false};
+        MockGraph graph{&ctx, {.preallocated = true}};
         EXPECT_EQ(ZE_RESULT_SUCCESS, L0::zeGraphSetDestructionCallbackExp(&graph, clbAdd1, &userData, nullptr)); // 0+1
         EXPECT_EQ(ZE_RESULT_SUCCESS, L0::zeGraphSetDestructionCallbackExp(&graph, clbMul2, &userData, nullptr)); // 1*2
         EXPECT_EQ(ZE_RESULT_SUCCESS, L0::zeGraphSetDestructionCallbackExp(&graph, clbAdd1, &userData, nullptr)); // 2+1
@@ -4085,7 +4085,7 @@ TEST(GraphNodeTest, GivenGraphNodeWhenGettingNodePropertiesThroughApiThenCreatio
 TEST(GraphGetNodesTest, GivenInvalidParametersWhenGettingNodesThroughApiThenInvalidArgumentIsReturned) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, true};
+    MockGraph graph{&ctx, {.preallocated = true, .mutableGraph = true}};
     graph.stopCapturing();
 
     uint32_t graphNodesCount = 0U;
@@ -4096,7 +4096,7 @@ TEST(GraphGetNodesTest, GivenInvalidParametersWhenGettingNodesThroughApiThenInva
 TEST(GraphGetNodesTest, GivenMutableGraphWithNodesWhenGettingNodesThroughApiThenNodesAreReturned) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, true};
+    MockGraph graph{&ctx, {.preallocated = true, .mutableGraph = true}};
     graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, 0U));
     graph.stopCapturing();
 
@@ -4125,7 +4125,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenNodesWithAndWithoutStoredKernelArgume
 
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, true};
+    MockGraph graph{&ctx, {.preallocated = true, .mutableGraph = true}};
     auto &storage = graph.recordedApiCommands.externalStorage;
     auto argumentsId = storage.registerKernelArguments(std::span(argumentsExplicitArgs.begin(), argumentsExplicitArgs.end()), capturedArguments.data());
     graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT));
@@ -4175,7 +4175,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenKernelArgumentDescriptorForNodeWithou
 
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, true};
+    MockGraph graph{&ctx, {.preallocated = true, .mutableGraph = true}};
     graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT));
     graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT));
     graph.stopCapturing();
@@ -4209,7 +4209,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenLaunchKernelDescriptorWithoutArgument
 
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, true};
+    MockGraph graph{&ctx, {.preallocated = true, .mutableGraph = true}};
     graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT));
     graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT));
     graph.stopCapturing();
@@ -4254,7 +4254,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenKernelWithTwoArgumentsOfDifferentSize
 
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, true};
+    MockGraph graph{&ctx, {.preallocated = true, .mutableGraph = true}};
     auto &storage = graph.recordedApiCommands.externalStorage;
     auto argumentsId = storage.registerKernelArguments(std::span(argumentsExplicitArgs.begin(), argumentsExplicitArgs.end()), capturedArguments.data());
     graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT));
@@ -4304,7 +4304,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenArgumentValueTooSmallForSecondNodeWhe
 
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, true};
+    MockGraph graph{&ctx, {.preallocated = true, .mutableGraph = true}};
     graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT));
     graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT));
     graph.stopCapturing();
@@ -4340,7 +4340,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenNodeWithDefaultFlagsWhenUpdatingNodeW
 
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, true};
+    MockGraph graph{&ctx, {.preallocated = true, .mutableGraph = true}};
     graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, 0U));
     graph.stopCapturing();
     auto &node = *(*graph.graphNodes)[0];
@@ -4392,7 +4392,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenKernelArgumentRejectedByKernelWhenUpd
 
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, true};
+    MockGraph graph{&ctx, {.preallocated = true, .mutableGraph = true}};
     graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT));
     graph.stopCapturing();
     (*graph.graphNodes)[0]->setKernel(&kernel);
@@ -4422,7 +4422,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenGlobalOffsetDescriptorForNodeWithoutG
 
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, true};
+    MockGraph graph{&ctx, {.preallocated = true, .mutableGraph = true}};
     graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT));
     graph.stopCapturing();
     (*graph.graphNodes)[0]->setKernel(&kernel);
@@ -4454,7 +4454,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenGlobalOffsetRejectedByKernelWhenUpdat
 
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, true};
+    MockGraph graph{&ctx, {.preallocated = true, .mutableGraph = true}};
     graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GLOBAL_OFFSET));
     graph.stopCapturing();
     (*graph.graphNodes)[0]->setKernel(&kernel);
@@ -4472,7 +4472,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenGroupSizeRejectedByKernelWhenUpdating
 
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, true};
+    MockGraph graph{&ctx, {.preallocated = true, .mutableGraph = true}};
     graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_SIZE));
     graph.stopCapturing();
     (*graph.graphNodes)[0]->setKernel(&kernel);
@@ -4503,7 +4503,7 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenNodesWithAndWithoutGroupSizeReference
     for (const void *updateDesc : {static_cast<const void *>(&groupSizeDesc), static_cast<const void *>(&launchKernelDesc)}) {
         GraphsCleanupGuard graphCleanup;
         ContextStubMock ctx;
-        MockGraph graph{&ctx, true, true};
+        MockGraph graph{&ctx, {.preallocated = true, .mutableGraph = true}};
         graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_SIZE));
         graph.addGraphNode(std::make_unique<L0::GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_SIZE));
         graph.stopCapturing();
@@ -4566,7 +4566,7 @@ TEST_F(GraphTestInstantiationTest, GivenCapturedAppendKernelsWithGraphNodeDescri
     ze_group_count_t groupCount = {1, 1, 1};
     ze_group_size_t groupSize = {1, 1, 1};
 
-    MockGraph srcGraph(&ctx, true, true);
+    MockGraph srcGraph(&ctx, {.preallocated = true, .mutableGraph = true});
     auto srcGraphHandle = srcGraph.toHandle();
     ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListBeginCaptureIntoGraphExp(immCmdListHandle, srcGraphHandle, nullptr));
     EXPECT_EQ(ZE_RESULT_SUCCESS, zeCommandListAppendLaunchKernelWithParameters(immCmdListHandle, kernelHandle, &groupCount, &parametersNodeDesc, nullptr, 0, nullptr));
@@ -4635,7 +4635,7 @@ TEST_F(GraphTestInstantiationTest, GivenCapturedAppendKernelsWithGraphNodeDescri
     ze_group_count_t groupCount = {1, 1, 1};
     ze_group_size_t groupSize = {1, 1, 1};
 
-    MockGraph srcGraph(&ctx, true, true);
+    MockGraph srcGraph(&ctx, {.preallocated = true, .mutableGraph = true});
     auto srcGraphHandle = srcGraph.toHandle();
     ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListBeginCaptureIntoGraphExp(immCmdListHandle, srcGraphHandle, nullptr));
     EXPECT_EQ(ZE_RESULT_SUCCESS, zeCommandListAppendLaunchKernelWithParameters(immCmdListHandle, kernelHandle, &groupCount, &parametersNodeDesc, nullptr, 0, nullptr));
@@ -4677,7 +4677,7 @@ TEST(GraphTestCommandListDestruction, GivenPreallocatedCaptureTargetWhenCommandL
     ContextStubMock ctx;
     bool graphDestroyed = false;
     zex_mem_graph_free_callback_fn_t markGraphDestroyed = +[](void *userData) { *static_cast<bool *>(userData) = true; };
-    Graph graph{&ctx, true, false};
+    Graph graph{&ctx, {.preallocated = true}};
     EXPECT_EQ(ZE_RESULT_SUCCESS, L0::zeGraphSetDestructionCallbackExp(&graph, markGraphDestroyed, &graphDestroyed, nullptr));
     {
         MockCommandList cmdlist;
@@ -4691,7 +4691,7 @@ TEST(GraphTestCommandListDestruction, GivenNotPreallocatedCaptureTargetWhenComma
     ContextStubMock ctx;
     bool graphDestroyed = false;
     zex_mem_graph_free_callback_fn_t markGraphDestroyed = +[](void *userData) { *static_cast<bool *>(userData) = true; };
-    auto graph = std::make_unique<Graph>(&ctx, false, false);
+    auto graph = std::make_unique<Graph>(&ctx, L0::GraphCreationParams{});
     EXPECT_EQ(ZE_RESULT_SUCCESS, L0::zeGraphSetDestructionCallbackExp(graph.get(), markGraphDestroyed, &graphDestroyed, nullptr));
     {
         MockCommandList cmdlist;
@@ -4706,7 +4706,7 @@ TEST(CaptureTestMclIdMapping, GivenGetNextCommandIdFollowedByAppendBarrierWhenGe
     Mock<CommandList> cmdlist;
     cmdlist.device = nullptr;
 
-    MockGraph graph{&ctx, true, false};
+    MockGraph graph{&ctx, {.preallocated = true}};
 
     ze_mutable_command_id_exp_desc_t desc{};
     uint64_t commandId = 0U;
@@ -4727,7 +4727,7 @@ TEST(CaptureTestMclIdMapping, GivenGetNextCommandExtIdFollowedByAppendBarrierWhe
     Mock<CommandList> cmdlist;
     cmdlist.device = nullptr;
 
-    MockGraph graph{&ctx, true, false};
+    MockGraph graph{&ctx, {.preallocated = true}};
 
     ze_mutable_command_id_ext_desc_t desc{};
     uint64_t commandId = 0U;
@@ -4748,7 +4748,7 @@ TEST(CaptureTestMclIdMapping, GivenMultipleMutableCommandsWithDifferentFollowing
     Mock<CommandList> cmdlist;
     cmdlist.device = nullptr;
 
-    MockGraph graph{&ctx, true, false};
+    MockGraph graph{&ctx, {.preallocated = true}};
 
     ze_mutable_command_id_exp_desc_t desc1{};
     uint64_t mclId1 = 100U;
@@ -4783,7 +4783,7 @@ TEST(CaptureTestMclIdMapping, GivenGetNextCommandIdWithKernelsFollowedByLaunchKe
     Mock<CommandList> cmdlist;
     cmdlist.device = nullptr;
 
-    MockGraph graph{&ctx, true, false};
+    MockGraph graph{&ctx, {.preallocated = true}};
 
     ze_mutable_command_id_exp_desc_t desc{};
     ze_kernel_handle_t kernels[] = {nullptr};
@@ -4805,7 +4805,7 @@ TEST(CaptureTestMclIdMapping, GivenGetNextCommandIdWithKernelExtsFollowedByLaunc
     Mock<CommandList> cmdlist;
     cmdlist.device = nullptr;
 
-    MockGraph graph{&ctx, true, false};
+    MockGraph graph{&ctx, {.preallocated = true}};
 
     ze_mutable_command_id_ext_desc_t desc{};
     ze_kernel_handle_t kernels[] = {nullptr};
@@ -4824,7 +4824,7 @@ TEST(CaptureTestMclIdMapping, GivenGetNextCommandIdWithKernelExtsFollowedByLaunc
 TEST(CaptureTestMclIdMapping, GivenInvalidMclIdWhenGettingCommandByMclIdThenReturnsNull) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, false};
+    MockGraph graph{&ctx, {.preallocated = true}};
 
     uint64_t nonExistentMclId = 999U;
     auto *cmd = graph.recordedApiCommands.getCommandByMclId(nonExistentMclId);
@@ -4837,7 +4837,7 @@ TEST(CaptureTestMclIdMapping, GivenMutableCommandsBetweenRegularCommandsWhenMapp
     Mock<CommandList> cmdlist;
     cmdlist.device = nullptr;
 
-    MockGraph graph{&ctx, true, false};
+    MockGraph graph{&ctx, {.preallocated = true}};
 
     for (int i = 0; i < 2; ++i) {
         EXPECT_EQ(ZE_RESULT_SUCCESS, graph.recordedApiCommands.capture<L0::CaptureApi::zeCommandListAppendBarrier>(
@@ -4870,7 +4870,7 @@ TEST(CaptureTestMclIdMapping, GivenGetNextCommandIdFollowedBySpecificCommandWhen
     Mock<CommandList> cmdlist;
     cmdlist.device = nullptr;
 
-    MockGraph graph{&ctx, true, false};
+    MockGraph graph{&ctx, {.preallocated = true}};
 
     ze_mutable_command_id_exp_desc_t desc{};
     desc.flags = 42U;
@@ -4892,7 +4892,7 @@ TEST(CaptureTestMclIdMapping, GivenSequenceOfMutableCommandsWithFollowingCommand
     Mock<CommandList> cmdlist;
     cmdlist.device = nullptr;
 
-    MockGraph graph{&ctx, true, false};
+    MockGraph graph{&ctx, {.preallocated = true}};
 
     std::vector<uint64_t> mclIds;
     for (int i = 0; i < 3; ++i) {
@@ -4924,7 +4924,7 @@ TEST(CaptureTestMclIdMapping, GivenBothMutableVariantsWithFollowingCommandsWhenM
     Mock<CommandList> cmdlist;
     cmdlist.device = nullptr;
 
-    MockGraph graph{&ctx, true, false};
+    MockGraph graph{&ctx, {.preallocated = true}};
 
     ze_mutable_command_id_exp_desc_t desc1{};
     uint64_t mclId1 = 500U;
@@ -5001,7 +5001,7 @@ TEST_F(GraphTestApiPauseResume, GivenGraphNotCapturingWhenCallingGraphPauseResum
     GraphsCleanupGuard graphCleanup;
 
     ContextStubMock ctx;
-    MockGraph graph{&ctx, true, false};
+    MockGraph graph{&ctx, {.preallocated = true}};
     auto hGraph = graph.toHandle();
 
     EXPECT_EQ(ZE_RESULT_ERROR_COMMAND_LIST_NOT_CAPTURING, L0::zeGraphPauseCaptureExt(hGraph));
@@ -5013,7 +5013,7 @@ TEST_F(GraphTestApiPauseResume, GivenActiveCaptureWhenPausingAndResumingThenComm
 
     ContextStubMock ctx;
     MockCommandList cmdList;
-    TestableGraphForPrimaryCommandListQuery graph{&ctx, true, false};
+    TestableGraphForPrimaryCommandListQuery graph{&ctx, {.preallocated = true}};
     auto hGraph = graph.toHandle();
 
     graph.setCaptureSource(&cmdList);
@@ -5040,7 +5040,7 @@ TEST_F(GraphTestApiPauseResume, GivenRootGraphWithSubgraphWhenPausingRootThenAll
     MockCommandList childCmdlist;
     childCmdlist.device = this->device;
 
-    Graph rootGraph{&ctx, true, false};
+    Graph rootGraph{&ctx, {.preallocated = true}};
     rootGraph.startCapturingFrom(rootCmdlist, false);
 
     Mock<Event> forkEvent;
@@ -5085,7 +5085,7 @@ TEST_F(GraphTestApiPauseResume, GivenRootGraphWithSubgraphWhenPausingSubgraphOnl
     MockCommandList childCmdlist;
     childCmdlist.device = this->device;
 
-    Graph rootGraph{&ctx, true, false};
+    Graph rootGraph{&ctx, {.preallocated = true}};
     rootGraph.startCapturingFrom(rootCmdlist, false);
 
     Mock<Event> forkEvent;
@@ -5128,7 +5128,7 @@ TEST_F(GraphTestApiCaptureBeginEnd, GivenStoppedGraphWithSubgraphWhenSignallingE
     childCmdlist.device = this->device;
     MockCommandList unrelatedCmdlist;
 
-    auto rootGraph = std::make_unique<Graph>(&ctx, true, false);
+    auto rootGraph = std::make_unique<Graph>(&ctx, L0::GraphCreationParams{.preallocated = true});
     rootGraph->startCapturingFrom(rootCmdlist, false);
     rootCmdlist.setGraphCaptureTarget(rootGraph.get());
 
@@ -5166,7 +5166,7 @@ TEST_F(GraphTestApiCaptureBeginEnd, GivenGraphStillCapturingWhenGraphIsDestroyed
     MockCommandList cmdlist;
     cmdlist.device = this->device;
 
-    auto graph = std::make_unique<Graph>(&ctx, true, false);
+    auto graph = std::make_unique<Graph>(&ctx, L0::GraphCreationParams{.preallocated = true});
     graph->startCapturingFrom(cmdlist, false);
 
     Mock<Event> signalEvent;

@@ -2811,7 +2811,7 @@ HWTEST2_F(CopyOffloadWriteEngineWithoutHpCopyEngineInOrderTests, givenImmCmdList
         ASSERT_NE(nullptr, immCmdList);
         auto cmdListHandle = immCmdList->toHandle();
 
-        MockGraph graph(context, true, false);
+        MockGraph graph(context, {.preallocated = true});
         ze_graph_handle_t graphHandle = graph.toHandle();
         ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListBeginCaptureIntoGraphExp(cmdListHandle, graphHandle, nullptr));
         ASSERT_EQ(ZE_RESULT_SUCCESS, zeCommandListAppendMemoryCopy(cmdListHandle, &copyData1, &copyData2, sizeof(copyData1), nullptr, 0, nullptr));

@@ -71,7 +71,7 @@ struct ExecutableGraphNodesUpdateFixture : public DeviceFixture {
     std::unique_ptr<Mock<Module>> module;
     std::unique_ptr<Mock<KernelImp>> kernel;
     ContextStubMock context;
-    MockGraph sourceGraph{&context, true, true};
+    MockGraph sourceGraph{&context, {.preallocated = true, .mutableGraph = true}};
     MockExecutableGraph executableGraph;
     const size_t kernelArgumentSize = sizeof(uint32_t);
     const uint32_t kernelArgumentValue = 1u;
@@ -493,7 +493,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, ExecutableGraphNodesUpdateTest, givenGraphOtherThan
     ze_group_count_t groupCount = {2u, 3u, 4u};
     auto node = createInstantiatedNode(ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT, 1u, &commandList);
     node->setGroupCounts(&groupCount);
-    MockGraph otherGraph{&context, true, true};
+    MockGraph otherGraph{&context, {.preallocated = true, .mutableGraph = true}};
 
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, executableGraph.update(otherGraph));
     EXPECT_TRUE(commandList.mutableCommandList.recordedGroupCountMutations.empty());
@@ -580,7 +580,7 @@ TEST_F(ExecutableGraphNodesUpdateTest, givenNullHandlesWhenUpdatingExecutableGra
 }
 
 TEST_F(ExecutableGraphNodesUpdateTest, givenSourceGraphAndOtherGraphHandlesWhenUpdatingExecutableGraphThenSuccessIsReturnedOnlyForSourceGraph) {
-    MockGraph otherGraph{&context, true, true};
+    MockGraph otherGraph{&context, {.preallocated = true, .mutableGraph = true}};
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, L0::zeExecutableGraphUpdateExp(executableGraph.toHandle(), sourceGraph.toHandle(), nullptr));
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, L0::zeExecutableGraphUpdateExp(executableGraph.toHandle(), otherGraph.toHandle(), nullptr));
@@ -682,7 +682,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, ExecutableGraphNodesUpdateTest, givenImplicitSyncMu
 }
 
 HWCMDTEST_F(IGFX_XE_HP_CORE, ExecutableGraphNodesUpdateTest, givenImplicitSyncMutationAndOtherSourceGraphWhenUpdatingExecutableGraphThenUnsupportedFeatureIsReturnedAndLastExecutionIsNotWaitedFor) {
-    MockGraph otherGraph{&context, true, true};
+    MockGraph otherGraph{&context, {.preallocated = true, .mutableGraph = true}};
     auto &ultCsr = recordLastExecution<FamilyType>(true);
     const auto waitCallsBefore = ultCsr.waitForCompletionWithTimeoutTaskCountCalled.load();
 

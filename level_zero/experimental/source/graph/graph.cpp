@@ -781,7 +781,7 @@ void Graph::tryJoinOnNextCommand(L0::CommandList &childCmdList, L0::Event &joinE
 
 void Graph::forkTo(L0::CommandList &childCmdList, Graph *&child, L0::Event &forkEvent) {
     UNRECOVERABLE_IF(child || childCmdList.getGraphCaptureTarget()); // should not be capturing already
-    child = new Graph(this->ctx, false, this->mutableGraph, this->orderedCommands.share(), this->graphNodes.share());
+    child = new Graph(this->ctx, {.preallocated = false, .mutableGraph = this->mutableGraph, .launchKernelImplicitNodes = this->launchKernelImplicitNodes}, this->orderedCommands.share(), this->graphNodes.share());
     child->parentGraph = this;
     child->startCapturingFrom(childCmdList, true);
     childCmdList.setGraphCaptureTarget(child);
