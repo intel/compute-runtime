@@ -355,6 +355,29 @@ TEST_F(SysmanDeviceFixture, GivenInvalidPathnameWhenCallingFsAccessExistsThenErr
     EXPECT_FALSE(fsAccess.fileExists(path));
 }
 
+TEST(SysmanSysfsAccessTest, GivenDeviceNodeOfThisDeviceUnderDevDriWhenCallingIsMyDeviceFileThenTrueIsReturned) {
+    PublicSysfsAccess sysfsAccess;
+    sysfsAccess.deviceNames = {"card0", "renderD128"};
+    EXPECT_TRUE(sysfsAccess.isMyDeviceFile("/dev/dri/card0"));
+    EXPECT_TRUE(sysfsAccess.isMyDeviceFile("/dev/dri/renderD128"));
+}
+
+TEST(SysmanSysfsAccessTest, GivenDeviceNodeOfAnotherDeviceUnderDevDriWhenCallingIsMyDeviceFileThenFalseIsReturned) {
+    PublicSysfsAccess sysfsAccess;
+    sysfsAccess.deviceNames = {"card0", "renderD128"};
+    EXPECT_FALSE(sysfsAccess.isMyDeviceFile("/dev/dri/card1"));
+    EXPECT_FALSE(sysfsAccess.isMyDeviceFile("/dev/dri/renderD129"));
+}
+
+TEST(SysmanSysfsAccessTest, GivenFileNamedAsThisDeviceNodeOutsideDevDriWhenCallingIsMyDeviceFileThenFalseIsReturned) {
+    PublicSysfsAccess sysfsAccess;
+    sysfsAccess.deviceNames = {"card0", "renderD128"};
+    EXPECT_FALSE(sysfsAccess.isMyDeviceFile("/tmp/card0"));
+    EXPECT_FALSE(sysfsAccess.isMyDeviceFile("/sys/class/drm/card0"));
+    EXPECT_FALSE(sysfsAccess.isMyDeviceFile("/dev/dri/by-path/renderD128"));
+    EXPECT_FALSE(sysfsAccess.isMyDeviceFile("renderD128"));
+}
+
 TEST_F(SysmanDeviceFixture, GivenSysfsAccessAndValidDeviceNameWhenCallingBindDeviceThenSuccessIsReturned) {
 
     std::string deviceName = "card0";

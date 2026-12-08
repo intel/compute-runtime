@@ -178,6 +178,7 @@ class PublicFsAccess : public L0::FsAccess {
 class PublicSysfsAccess : public L0::SysfsAccess {
   public:
     using SysfsAccess::accessSyscall;
+    using SysfsAccess::deviceNames;
     using SysfsAccess::statSyscall;
 };
 

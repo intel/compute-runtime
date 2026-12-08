@@ -9,6 +9,7 @@
 
 #include <climits>
 
+#include <algorithm>
 #include <cctype>
 #include <cerrno>
 #include <csignal>
@@ -325,7 +326,6 @@ std::string FsAccess::getDirName(const std::string path) {
     if (std::string::npos == pos) {
         return std::string("");
     }
-    // Include trailing slash
     return path.substr(0, pos);
 }
 
@@ -434,7 +434,7 @@ void ProcfsAccess::kill(const ::pid_t pid) {
 const std::string SysfsAccess::drmPath = "/sys/class/drm/";
 const std::string SysfsAccess::devicesPath = "device/drm/";
 const std::string SysfsAccess::primaryDevName = "card";
-const std::string SysfsAccess::drmDriverDevNodeDir = "/dev/dri/";
+const std::string SysfsAccess::drmDriverDevNodeDir = "/dev/dri";
 const std::string SysfsAccess::intelGpuBindEntry = "/sys/bus/pci/drivers/i915/bind";
 const std::string SysfsAccess::intelGpuUnbindEntry = "/sys/bus/pci/drivers/i915/unbind";
 
@@ -569,15 +569,10 @@ bool SysfsAccess::directoryExists(const std::string path) {
 }
 
 bool SysfsAccess::isMyDeviceFile(const std::string dev) {
-    // dev is a full pathname.
-    if (getDirName(dev).compare(drmDriverDevNodeDir)) {
-        for (auto &&next : deviceNames) {
-            if (!getBaseName(dev).compare(next)) {
-                return true;
-            }
-        }
+    if (getDirName(dev) != drmDriverDevNodeDir) {
+        return false;
     }
-    return false;
+    return std::find(deviceNames.begin(), deviceNames.end(), getBaseName(dev)) != deviceNames.end();
 }
 
 bool SysfsAccess::isRootUser() {

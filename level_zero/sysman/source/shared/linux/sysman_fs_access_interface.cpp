@@ -9,6 +9,7 @@
 
 #include "level_zero/sysman/source/shared/linux/zes_os_sysman_imp.h"
 
+#include <algorithm>
 #include <cctype>
 #include <csignal>
 #include <cstring>
@@ -339,7 +340,6 @@ std::string FsAccessInterface::getDirName(const std::string path) {
     if (std::string::npos == pos) {
         return std::string("");
     }
-    // Include trailing slash
     return path.substr(0, pos);
 }
 
@@ -454,7 +454,7 @@ SysFsAccessInterface::~SysFsAccessInterface() = default;
 const std::string SysFsAccessInterface::drmPath = "/sys/class/drm/";
 const std::string SysFsAccessInterface::devicesPath = "device/drm/";
 const std::string SysFsAccessInterface::primaryDevName = "card";
-const std::string SysFsAccessInterface::drmDriverDevNodeDir = "/dev/dri/";
+const std::string SysFsAccessInterface::drmDriverDevNodeDir = "/dev/dri";
 
 std::string SysFsAccessInterface::fullPath(const std::string &file) {
     // Prepend sysfs directory path for this device
@@ -600,15 +600,10 @@ bool SysFsAccessInterface::directoryExists(const std::string path) {
 }
 
 bool SysFsAccessInterface::isMyDeviceFile(const std::string dev) {
-    // dev is a full pathname.
-    if (getDirName(dev).compare(drmDriverDevNodeDir)) {
-        for (auto &&next : deviceNames) {
-            if (!getBaseName(dev).compare(next)) {
-                return true;
-            }
-        }
+    if (getDirName(dev) != drmDriverDevNodeDir) {
+        return false;
     }
-    return false;
+    return std::find(deviceNames.begin(), deviceNames.end(), getBaseName(dev)) != deviceNames.end();
 }
 
 bool SysFsAccessInterface::isRootUser() {

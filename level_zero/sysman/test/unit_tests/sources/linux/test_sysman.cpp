@@ -1077,6 +1077,29 @@ TEST_F(SysmanDeviceFixture, GivenValidPathWithoutSlashWhenCallingGetDirNameThenE
     EXPECT_EQ("", dirName);
 }
 
+TEST(SysmanSysFsAccessInterfaceTest, GivenDeviceNodeOfThisDeviceUnderDevDriWhenCallingIsMyDeviceFileThenTrueIsReturned) {
+    PublicSysFsAccessInterface sysFsAccess;
+    sysFsAccess.deviceNames = {"card0", "renderD128"};
+    EXPECT_TRUE(sysFsAccess.isMyDeviceFile("/dev/dri/card0"));
+    EXPECT_TRUE(sysFsAccess.isMyDeviceFile("/dev/dri/renderD128"));
+}
+
+TEST(SysmanSysFsAccessInterfaceTest, GivenDeviceNodeOfAnotherDeviceUnderDevDriWhenCallingIsMyDeviceFileThenFalseIsReturned) {
+    PublicSysFsAccessInterface sysFsAccess;
+    sysFsAccess.deviceNames = {"card0", "renderD128"};
+    EXPECT_FALSE(sysFsAccess.isMyDeviceFile("/dev/dri/card1"));
+    EXPECT_FALSE(sysFsAccess.isMyDeviceFile("/dev/dri/renderD129"));
+}
+
+TEST(SysmanSysFsAccessInterfaceTest, GivenFileNamedAsThisDeviceNodeOutsideDevDriWhenCallingIsMyDeviceFileThenFalseIsReturned) {
+    PublicSysFsAccessInterface sysFsAccess;
+    sysFsAccess.deviceNames = {"card0", "renderD128"};
+    EXPECT_FALSE(sysFsAccess.isMyDeviceFile("/tmp/card0"));
+    EXPECT_FALSE(sysFsAccess.isMyDeviceFile("/sys/class/drm/card0"));
+    EXPECT_FALSE(sysFsAccess.isMyDeviceFile("/dev/dri/by-path/renderD128"));
+    EXPECT_FALSE(sysFsAccess.isMyDeviceFile("renderD128"));
+}
+
 TEST_F(SysmanDeviceFixture, GivenValidLinuxSysmanImpWhenCallingGetDevicePciBdfThenBdfStringIsReturned) {
     std::string bdf = pLinuxSysmanImp->getDevicePciBdf();
     EXPECT_FALSE(bdf.empty());
