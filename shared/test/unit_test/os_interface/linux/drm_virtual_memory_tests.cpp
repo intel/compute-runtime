@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/source/unified_memory/usm_memory_support.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/mocks/linux/mock_ioctl_helper_with_capture.h"
@@ -184,4 +185,22 @@ TEST(DrmVirtualMemoryTest, givenPageFaultSupportedWhenVmBindIsAvailableThenEnabl
         drm.destroyDrmVirtualMemory(vmId);
         EXPECT_EQ(1, drm.ioctlCount.gemVmDestroy.load());
     }
+}
+
+TEST(DrmVirtualMemoryTest, givenSharedSystemAllocEnabledWhenCpuAddressMirrorBindFailsThenSharedSystemUsmIsDisabledAndNotReported) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.EnableSharedSystemUsmSupport.set(1);
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    auto &capabilityTable = executionEnvironment->rootDeviceEnvironments[0]->getMutableHardwareInfo()->capabilityTable;
+    DrmMockWithCaptureHelper drm{*executionEnvironment->rootDeviceEnvironments[0]};
+    drm.setSharedSystemAllocEnable(true);
+    capabilityTable.sharedSystemMemCapabilities = UnifiedSharedMemoryFlags::access | UnifiedSharedMemoryFlags::concurrentAccess;
+    drm.getMockIoctlHelper()->vmBindResult = -1;
+
+    uint32_t vmId = 0;
+    EXPECT_EQ(0, drm.createDrmVirtualMemory(vmId));
+
+    EXPECT_EQ(1u, drm.getMockIoctlHelper()->vmBindCalled);
+    EXPECT_FALSE(drm.isSharedSystemAllocEnabled());
+    EXPECT_EQ(0u, capabilityTable.sharedSystemMemCapabilities);
 }

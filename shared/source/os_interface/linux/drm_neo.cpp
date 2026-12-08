@@ -2087,7 +2087,7 @@ int Drm::createDrmVirtualMemory(uint32_t &drmVmId) {
             ioctlHelper->setVmBindUserFence(vmBind, vmBindExtUserFence);
 
             if (ioctlHelper->vmBind(vmBind)) {
-                setSharedSystemAllocEnable(false);
+                this->disableSharedSystemUsm();
                 PRINT_STRING(debugManager.flags.PrintDebugMessages.get(), stderr,
                              "INFO:  Shared System USM capability not detected\n");
             }
@@ -2338,9 +2338,13 @@ void Drm::adjustSharedSystemMemCapabilities() {
     }
 
     if (!requestSharedSystemUsm) {
-        this->getRootDeviceEnvironment().getMutableHardwareInfo()->capabilityTable.sharedSystemMemCapabilities = 0;
-        this->setSharedSystemAllocEnable(false);
+        this->disableSharedSystemUsm();
     }
+}
+
+void Drm::disableSharedSystemUsm() {
+    this->getRootDeviceEnvironment().getMutableHardwareInfo()->capabilityTable.sharedSystemMemCapabilities = 0;
+    this->setSharedSystemAllocEnable(false);
 }
 
 uint64_t Drm::getSharedSystemBindFlags() {
