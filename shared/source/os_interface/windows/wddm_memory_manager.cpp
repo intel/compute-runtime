@@ -470,6 +470,9 @@ GraphicsAllocation *WddmMemoryManager::allocateGraphicsMemoryForImageImpl(const 
 }
 
 GraphicsAllocation *WddmMemoryManager::allocateGraphicsMemory64kb(const AllocationData &allocationData) {
+    if (allocationData.type == AllocationType::bufferHostMemory && allocationData.alignment > MemoryConstants::pageSize64k && !allocationData.flags.shareable) {
+        return allocateGraphicsMemoryWithAlignment(allocationData);
+    }
     AllocationData allocationData64KbAlignment = allocationData;
     allocationData64KbAlignment.alignment = MemoryConstants::pageSize64k > allocationData64KbAlignment.alignment ? MemoryConstants::pageSize64k : allocationData64KbAlignment.alignment;
     return allocateGraphicsMemoryUsingKmdAndMapItToCpuVA(allocationData64KbAlignment, true);
@@ -576,7 +579,7 @@ GraphicsAllocation *WddmMemoryManager::allocateHugeGraphicsMemory(const Allocati
     } else {
         alignedSize = alignUp(allocationData.size, MemoryConstants::pageSize64k);
         uncacheable = false;
-        hostPtr = alignedPtr = allocateSystemMemory(alignedSize, MemoryConstants::pageSize2M);
+        hostPtr = alignedPtr = allocateSystemMemory(alignedSize, std::max(MemoryConstants::pageSize2M, allocationData.alignment));
         if (nullptr == hostPtr) {
             return nullptr;
         }

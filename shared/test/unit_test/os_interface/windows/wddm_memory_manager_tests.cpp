@@ -54,7 +54,9 @@ extern bool returnEmptyFilesVector;
 
 class MockAllocateGraphicsMemoryWithAlignmentWddm : public MemoryManagerCreate<WddmMemoryManager> {
   public:
+    using WddmMemoryManager::allocateGraphicsMemory64kb;
     using WddmMemoryManager::allocateGraphicsMemoryWithAlignment;
+    using WddmMemoryManager::allocateHugeGraphicsMemory;
     using WddmMemoryManager::getPreferredAllocationMethod;
 
     MockAllocateGraphicsMemoryWithAlignmentWddm(ExecutionEnvironment &executionEnvironment) : MemoryManagerCreate(false, false, executionEnvironment) {}
@@ -62,9 +64,19 @@ class MockAllocateGraphicsMemoryWithAlignmentWddm : public MemoryManagerCreate<W
     bool allocateGraphicsMemoryUsingKmdAndMapItToCpuVACalled = false;
     bool callBaseAllocateGraphicsMemoryUsingKmdAndMapItToCpuVA = false;
     bool mapGpuVirtualAddressWithCpuPtr = false;
+    bool callBaseAllocateSystemMemoryAndCreateGraphicsAllocationFromIt = false;
+    std::vector<size_t> allocateSystemMemoryAlignments;
+
+    void *allocateSystemMemory(size_t size, size_t alignment) override {
+        allocateSystemMemoryAlignments.push_back(alignment);
+        return WddmMemoryManager::allocateSystemMemory(size, alignment);
+    }
 
     GraphicsAllocation *allocateSystemMemoryAndCreateGraphicsAllocationFromIt(const AllocationData &allocationData) override {
         allocateSystemMemoryAndCreateGraphicsAllocationFromItCalled = true;
+        if (callBaseAllocateSystemMemoryAndCreateGraphicsAllocationFromIt) {
+            return WddmMemoryManager::allocateSystemMemoryAndCreateGraphicsAllocationFromIt(allocationData);
+        }
 
         return nullptr;
     }
@@ -283,6 +295,73 @@ TEST_F(WddmMemoryManagerTests, givenMemoryManagerWith64KBPagesEnabledWhenAllocat
     auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation->getDefaultGmm()->resourceParamsData.data());
     EXPECT_EQ(gmmResourceParams->BaseAlignment, allocationData.alignment);
     memoryManager.freeGraphicsMemory(allocation);
+}
+
+struct WddmMemoryManager64kbLargeAlignmentTests : public WddmMemoryManagerTests {
+    void SetUp() override {
+        WddmMemoryManagerTests::SetUp();
+        memoryManager->callBaseAllocateGraphicsMemoryUsingKmdAndMapItToCpuVA = true;
+        memoryManager->callBaseAllocateSystemMemoryAndCreateGraphicsAllocationFromIt = true;
+        allocationData.type = AllocationType::bufferHostMemory;
+        allocationData.size = 4096u;
+        allocationData.alignment = largeAlignment;
+    }
+
+    static constexpr size_t largeAlignment = 2 * MemoryConstants::pageSize64k;
+    AllocationData allocationData;
+};
+
+TEST_F(WddmMemoryManager64kbLargeAlignmentTests, givenHostMemoryWithAlignmentAbove64KBWhenAllocatingGraphicsMemory64kbThenAlignedSystemMemoryAllocationIsReturned) {
+    auto allocation = memoryManager->allocateGraphicsMemory64kb(allocationData);
+    ASSERT_NE(nullptr, allocation);
+
+    EXPECT_TRUE(memoryManager->allocateSystemMemoryAndCreateGraphicsAllocationFromItCalled);
+    EXPECT_FALSE(memoryManager->allocateGraphicsMemoryUsingKmdAndMapItToCpuVACalled);
+    EXPECT_EQ(MemoryPool::system4KBPages, allocation->getMemoryPool());
+    EXPECT_TRUE(isAligned(castToUint64(allocation->getUnderlyingBuffer()), largeAlignment));
+    EXPECT_EQ(castToUint64(allocation->getUnderlyingBuffer()), allocation->getGpuAddress());
+    memoryManager->freeGraphicsMemory(allocation);
+}
+
+TEST_F(WddmMemoryManager64kbLargeAlignmentTests, givenHostMemoryWithAlignmentUpTo64KBOrShareableOrNonHostTypeWhenAllocatingGraphicsMemory64kbThenKmdAllocationIsReturned) {
+    AllocationData noAlignmentHostMemory = allocationData;
+    noAlignmentHostMemory.alignment = 0u;
+    AllocationData alignment64KBHostMemory = allocationData;
+    alignment64KBHostMemory.alignment = MemoryConstants::pageSize64k;
+    AllocationData shareableHostMemory = allocationData;
+    shareableHostMemory.flags.shareable = true;
+    AllocationData bufferMemory = allocationData;
+    bufferMemory.type = AllocationType::buffer;
+    AllocationData preemptionMemory = allocationData;
+    preemptionMemory.type = AllocationType::preemption;
+
+    for (const auto &kmdAllocationData : {noAlignmentHostMemory, alignment64KBHostMemory, shareableHostMemory, bufferMemory, preemptionMemory}) {
+        memoryManager->allocateGraphicsMemoryUsingKmdAndMapItToCpuVACalled = false;
+
+        auto allocation = memoryManager->allocateGraphicsMemory64kb(kmdAllocationData);
+        ASSERT_NE(nullptr, allocation);
+
+        EXPECT_TRUE(memoryManager->allocateGraphicsMemoryUsingKmdAndMapItToCpuVACalled);
+        EXPECT_FALSE(memoryManager->allocateSystemMemoryAndCreateGraphicsAllocationFromItCalled);
+        EXPECT_EQ(MemoryPool::system64KBPages, allocation->getMemoryPool());
+        memoryManager->freeGraphicsMemory(allocation);
+    }
+}
+
+TEST_F(WddmMemoryManagerTests, givenAlignmentWhenAllocatingHugeGraphicsMemoryThenSystemMemoryIsAllocatedWithAtLeast2MBAlignment) {
+    for (const auto &[alignment, expectedAlignment] : {std::pair<size_t, size_t>{MemoryConstants::pageSize64k, MemoryConstants::pageSize2M}, {2 * MemoryConstants::pageSize2M, 2 * MemoryConstants::pageSize2M}}) {
+        AllocationData allocationData;
+        allocationData.size = MemoryConstants::pageSize64k;
+        allocationData.alignment = alignment;
+        memoryManager->allocateSystemMemoryAlignments.clear();
+
+        auto allocation = memoryManager->allocateHugeGraphicsMemory(allocationData, false);
+        ASSERT_NE(nullptr, allocation);
+
+        EXPECT_EQ(std::vector<size_t>{expectedAlignment}, memoryManager->allocateSystemMemoryAlignments);
+        EXPECT_TRUE(isAligned(castToUint64(allocation->getUnderlyingBuffer()), expectedAlignment));
+        memoryManager->freeGraphicsMemory(allocation);
+    }
 }
 class MockAllocateGraphicsMemoryUsingKmdAndMapItToCpuVAWddm : public MemoryManagerCreate<WddmMemoryManager> {
   public:
