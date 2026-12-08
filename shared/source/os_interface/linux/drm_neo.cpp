@@ -1046,6 +1046,15 @@ bool Drm::createVirtualMemoryAddressSpace(uint32_t vmCount) {
     return true;
 }
 
+void Drm::initVirtualMemory() {
+    if (this->isPerContextVMRequired() || !this->virtualMemoryIds.empty()) {
+        return;
+    }
+    if (!this->createVirtualMemoryAddressSpace(GfxCoreHelper::getSubDevicesCount(this->rootDeviceEnvironment.getHardwareInfo()))) {
+        PRINT_STRING(debugManager.flags.PrintDebugMessages.get(), stderr, "%s", "INFO: Device doesn't support GEM Virtual Memory\n");
+    }
+}
+
 void Drm::destroyVirtualMemoryAddressSpace() {
     for (auto id : virtualMemoryIds) {
         destroyDrmVirtualMemory(id);
@@ -2067,7 +2076,7 @@ int Drm::createDrmVirtualMemory(uint32_t &drmVmId) {
             vmBind.length = this->getSharedSystemAllocAddressRange();
             vmBind.sharedSystemUsmEnabled = true;
             vmBind.sharedSystemUsmBind = true;
-            vmBind.patIndex = rootDeviceEnvironment.getProductHelper().getSharedSystemPatIndex();
+            vmBind.patIndex = this->getSharedSystemPatIndex();
             UNRECOVERABLE_IF(vmBind.patIndex == CommonConstants::unsupportedPatIndex);
             VmBindExtUserFenceT vmBindExtUserFence{};
             ioctlHelper->fillVmBindExtUserFence(vmBindExtUserFence,
@@ -2093,6 +2102,10 @@ int Drm::createDrmVirtualMemory(uint32_t &drmVmId) {
                      memoryBank, memoryInfo != nullptr, ret);
     }
     return ret;
+}
+
+uint64_t Drm::getSharedSystemPatIndex() const {
+    return this->rootDeviceEnvironment.getProductHelper().getSharedSystemPatIndex();
 }
 
 PhysicalDevicePciSpeedInfo Drm::getPciSpeedInfo() const {

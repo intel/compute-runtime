@@ -116,6 +116,7 @@ void DrmMemoryManager::initialize(GemCloseWorkerMode mode) {
 
     localMemBanksCount.resize(localMemorySupported.size());
     for (uint32_t rootDeviceIndex = 0; rootDeviceIndex < gfxPartitions.size(); ++rootDeviceIndex) {
+        this->getDrm(rootDeviceIndex).initVirtualMemory();
         auto &productHelper = executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->getHelper<ProductHelper>();
         auto gpuAddressSpace = executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->getHardwareInfo()->capabilityTable.gpuAddressSpace;
         uint64_t gfxTop{};
@@ -193,6 +194,7 @@ BufferObject *DrmMemoryManager::createRootDeviceBufferObject(uint32_t rootDevice
 }
 
 void DrmMemoryManager::createDeviceSpecificMemResources(uint32_t rootDeviceIndex) {
+    this->getDrm(rootDeviceIndex).initVirtualMemory();
     pinBBs[rootDeviceIndex] = createRootDeviceBufferObject(rootDeviceIndex);
 }
 

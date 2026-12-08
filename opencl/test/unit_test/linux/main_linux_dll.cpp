@@ -729,12 +729,13 @@ TEST(DrmMemoryManagerCreate, givenEnableHostPtrValidationSetToZeroWhenCreateDrmM
     mockExecutionEnvironment.memoryManager = std::move(drmMemoryManager);
 }
 
-TEST_F(DrmTests, whenDrmIsCreatedWithMultipleSubDevicesThenCreateMultipleVirtualMemoryAddressSpaces) {
+TEST_F(DrmTests, givenMultipleSubDevicesWhenVirtualMemoryIsInitializedThenCreateMultipleVirtualMemoryAddressSpaces) {
     DebugManagerStateRestore restore;
     debugManager.flags.CreateMultipleSubDevices.set(2);
 
     auto drm = DrmWrap::createDrm(*mockRootDeviceEnvironment);
-    EXPECT_NE(drm, nullptr);
+    ASSERT_NE(drm, nullptr);
+    drm->initVirtualMemory();
 
     if (drm->isPerContextVMRequired()) {
         GTEST_SKIP();
@@ -746,7 +747,7 @@ TEST_F(DrmTests, whenDrmIsCreatedWithMultipleSubDevicesThenCreateMultipleVirtual
     }
 }
 
-TEST_F(DrmTests, givenDebuggingEnabledWhenDrmIsCreatedThenPerContextVMIsTrueGetVirtualMemoryAddressSpaceReturnsZeroAndVMsAreNotCreated) {
+TEST_F(DrmTests, givenDebuggingEnabledWhenVirtualMemoryIsInitializedThenPerContextVMIsTrueGetVirtualMemoryAddressSpaceReturnsZeroAndVMsAreNotCreated) {
     DebugManagerStateRestore restore;
 
     debugManager.flags.CreateMultipleSubDevices.set(2);
@@ -755,11 +756,12 @@ TEST_F(DrmTests, givenDebuggingEnabledWhenDrmIsCreatedThenPerContextVMIsTrueGetV
     mockExecutionEnvironment.setDebuggingMode(NEO::DebuggingMode::online);
 
     auto drm = DrmWrap::createDrm(*mockRootDeviceEnvironment);
+    ASSERT_NE(drm, nullptr);
+    drm->initVirtualMemory();
     auto &compilerProductHelper = drm->getRootDeviceEnvironment().getHelper<CompilerProductHelper>();
 
     bool heapless = compilerProductHelper.isHeaplessModeEnabled(*drm->getRootDeviceEnvironment().getHardwareInfo());
 
-    ASSERT_NE(drm, nullptr);
     if (drm->isVmBindAvailable()) {
         if (heapless) {
             EXPECT_FALSE(drm->isPerContextVMRequired());
@@ -785,7 +787,7 @@ TEST_F(DrmTests, givenDebuggingEnabledWhenDrmIsCreatedThenPerContextVMIsTrueGetV
     }
 }
 
-TEST_F(DrmTests, givenEnabledDebuggingAndVmBindNotAvailableWhenDrmIsCreatedThenPerContextVMIsFalseVMsAreCreatedAndDebugMessageIsPrinted) {
+TEST_F(DrmTests, givenEnabledDebuggingAndVmBindNotAvailableWhenVirtualMemoryIsInitializedThenPerContextVMIsFalseVMsAreCreatedAndDebugMessageIsPrinted) {
     DebugManagerStateRestore restore;
 
     StreamCapture capture;
@@ -799,7 +801,8 @@ TEST_F(DrmTests, givenEnabledDebuggingAndVmBindNotAvailableWhenDrmIsCreatedThenP
     mockRootDeviceEnvironment->executionEnvironment.setDebuggingMode(NEO::DebuggingMode::online);
 
     auto drm = DrmWrap::createDrm(*mockRootDeviceEnvironment);
-    EXPECT_NE(drm, nullptr);
+    ASSERT_NE(drm, nullptr);
+    drm->initVirtualMemory();
 
     if (drm->isPerContextVMRequired()) {
         capture.getCapturedStdout();
@@ -842,7 +845,7 @@ TEST_F(DrmTests, givenEnabledDebuggingAndHeaplessModeWhenDrmIsCreatedThenPerCont
     EXPECT_FALSE(drm->isPerContextVMRequired());
 }
 
-TEST_F(DrmTests, givenDrmIsCreatedWhenCreateVirtualMemoryFailsThenReturnVirtualMemoryIdZeroAndPrintDebugMessage) {
+TEST_F(DrmTests, givenCreateVirtualMemoryFailsWhenVirtualMemoryIsInitializedThenReturnVirtualMemoryIdZeroAndPrintDebugMessage) {
     DebugManagerStateRestore dbgRestorer;
     debugManager.flags.PrintDebugMessages.set(true);
 
@@ -854,7 +857,8 @@ TEST_F(DrmTests, givenDrmIsCreatedWhenCreateVirtualMemoryFailsThenReturnVirtualM
     capture.captureStderr();
     capture.captureStdout();
     auto drm = DrmWrap::createDrm(*mockRootDeviceEnvironment);
-    EXPECT_NE(drm, nullptr);
+    ASSERT_NE(drm, nullptr);
+    drm->initVirtualMemory();
 
     EXPECT_EQ(0u, drm->getVirtualMemoryAddressSpace(0));
     EXPECT_EQ(0u, static_cast<DrmWrap *>(drm.get())->virtualMemoryIds.size());

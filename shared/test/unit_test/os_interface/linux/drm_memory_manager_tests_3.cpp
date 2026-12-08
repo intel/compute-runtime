@@ -6271,3 +6271,23 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenValidProcMeminfoDataWhenReadingPro
     EXPECT_EQ((1024 - 640) * MemoryConstants::kiloByte, usedMemory);
     EXPECT_EQ(closeCallsBefore + 1, SysCalls::closeFuncCalled);
 }
+
+TEST_F(DrmMemoryManagerBasic, givenDrmWithoutSharedVirtualMemoryWhenDrmMemoryManagerIsCreatedThenSharedVirtualMemoryIsCreated) {
+    auto drm = static_cast<DrmMock *>(this->executionEnvironment.rootDeviceEnvironments[this->rootDeviceIndex]->osInterface->getDriverModel()->as<Drm>());
+    drm->destroyVirtualMemoryAddressSpace();
+
+    TestedDrmMemoryManager memoryManager(this->executionEnvironment);
+
+    EXPECT_EQ(GfxCoreHelper::getSubDevicesCount(this->executionEnvironment.rootDeviceEnvironments[this->rootDeviceIndex]->getHardwareInfo()), drm->virtualMemoryIds.size());
+}
+
+TEST_F(DrmMemoryManagerBasic, givenDrmWithoutSharedVirtualMemoryWhenDeviceSpecificMemResourcesAreCreatedThenSharedVirtualMemoryIsCreated) {
+    auto drm = static_cast<DrmMock *>(this->executionEnvironment.rootDeviceEnvironments[this->rootDeviceIndex]->osInterface->getDriverModel()->as<Drm>());
+    TestedDrmMemoryManager memoryManager(this->executionEnvironment);
+    memoryManager.releaseDeviceSpecificMemResources(this->rootDeviceIndex);
+    drm->destroyVirtualMemoryAddressSpace();
+
+    memoryManager.createDeviceSpecificMemResources(this->rootDeviceIndex);
+
+    EXPECT_EQ(GfxCoreHelper::getSubDevicesCount(this->executionEnvironment.rootDeviceEnvironments[this->rootDeviceIndex]->getHardwareInfo()), drm->virtualMemoryIds.size());
+}

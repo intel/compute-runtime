@@ -560,6 +560,40 @@ TEST(DrmTest, whenCreatingDrmContextWithNoVirtualMemoryAddressSpaceThenProperCon
     EXPECT_EQ(1u, drmMock.receivedContextParamRequestCount); // unrecoverable context
 }
 
+TEST(DrmTest, givenPerContextVmNotRequiredWhenVirtualMemoryIsInitializedThenVirtualMemoryIsCreatedForEachSubDevice) {
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    DrmMock drmMock(*executionEnvironment->rootDeviceEnvironments[0]);
+    drmMock.destroyVirtualMemoryAddressSpace();
+    ASSERT_FALSE(drmMock.isPerContextVMRequired());
+
+    drmMock.initVirtualMemory();
+
+    EXPECT_EQ(GfxCoreHelper::getSubDevicesCount(executionEnvironment->rootDeviceEnvironments[0]->getHardwareInfo()), drmMock.virtualMemoryIds.size());
+    EXPECT_NE(0u, drmMock.getVirtualMemoryAddressSpace(0u));
+}
+
+TEST(DrmTest, givenVirtualMemoryAlreadyCreatedWhenVirtualMemoryIsInitializedThenNoVirtualMemoryIsAdded) {
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    DrmMock drmMock(*executionEnvironment->rootDeviceEnvironments[0]);
+    const auto virtualMemoryIds = drmMock.virtualMemoryIds;
+    ASSERT_FALSE(virtualMemoryIds.empty());
+
+    drmMock.initVirtualMemory();
+
+    EXPECT_EQ(virtualMemoryIds, drmMock.virtualMemoryIds);
+}
+
+TEST(DrmTest, givenPerContextVmRequiredWhenVirtualMemoryIsInitializedThenNoVirtualMemoryIsCreated) {
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    executionEnvironment->setDebuggingMode(DebuggingMode::online);
+    DrmMock drmMock(*executionEnvironment->rootDeviceEnvironments[0]);
+    ASSERT_TRUE(drmMock.isPerContextVMRequired());
+
+    drmMock.initVirtualMemory();
+
+    EXPECT_TRUE(drmMock.virtualMemoryIds.empty());
+}
+
 TEST(DrmTest, givenDrmAndNegativeCheckNonPersistentContextsSupportWhenOsContextIsCreatedThenReceivedContextParamRequestCountReturnsCorrectValue) {
     auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
     executionEnvironment->rootDeviceEnvironments[0]->setHwInfoAndInitHelpers(defaultHwInfo.get());

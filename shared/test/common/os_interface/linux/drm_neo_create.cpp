@@ -8,7 +8,6 @@
 #include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/execution_environment/execution_environment.h"
 #include "shared/source/execution_environment/root_device_environment.h"
-#include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/os_interface/linux/drm_memory_manager.h"
 #include "shared/test//common/helpers/ult_hw_config.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
@@ -60,10 +59,6 @@ Drm *Drm::create(std::unique_ptr<HwDeviceIdDrm> &&hwDeviceId, RootDeviceEnvironm
                 drm->setPerContextVMRequired(true);
             }
         }
-    }
-
-    if (!drm->isPerContextVMRequired()) {
-        drm->createVirtualMemoryAddressSpace(GfxCoreHelper::getSubDevicesCount(hwInfo));
     }
 
     return drm;
