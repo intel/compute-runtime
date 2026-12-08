@@ -7,13 +7,14 @@
 
 #pragma once
 #include "shared/source/built_ins/sip_kernel_type.h"
-#include "shared/source/helpers/affinity_mask.h"
+#include "shared/source/helpers/device_bitfield.h"
 #include "shared/source/helpers/non_copyable_or_moveable.h"
 #include "shared/source/helpers/options.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 
 #include <memory>
 #include <mutex>
+#include <string>
 
 namespace NEO {
 class AssertHandler;
@@ -148,7 +149,7 @@ struct RootDeviceEnvironment : NonCopyableClass {
 
     ExecutionEnvironment &executionEnvironment;
 
-    AffinityMaskHelper deviceAffinityMask{true};
+    DeviceBitfield deviceAffinityMask = DeviceBitfield{}.set();
 
   protected:
     struct DummyAllocationDeleter {

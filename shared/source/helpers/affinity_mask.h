@@ -25,17 +25,7 @@ class AffinityMaskHelper {
   public:
     using AffinityMaskContainer = std::vector<std::bitset<4>>;
 
-    AffinityMaskHelper(bool allSubdevicesActive) {
-        if (!allSubdevicesActive) {
-            return;
-        }
-
-        constexpr size_t maxInitialSubdeviceCount = 4;
-
-        enableAllGenericSubDevices(maxInitialSubdeviceCount);
-    }
-
-    AffinityMaskHelper() : AffinityMaskHelper(false) {}
+    AffinityMaskHelper() = default;
 
     void enableGenericSubDevice(uint32_t subDeviceIndex) {
         enableGenericSubDevice(subDeviceIndex, std::numeric_limits<uint32_t>::max());

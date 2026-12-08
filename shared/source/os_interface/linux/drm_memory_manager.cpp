@@ -542,7 +542,7 @@ StorageInfo DrmMemoryManager::createStorageInfoFromProperties(const AllocationPr
     DeviceBitfield allMemoryBanks{0b0};
     if (storageInfo.tileInstanced) {
         const auto deviceCount = GfxCoreHelper::getSubDevicesCount(executionEnvironment.rootDeviceEnvironments[properties.rootDeviceIndex]->getHardwareInfo());
-        const auto subDevicesMask = executionEnvironment.rootDeviceEnvironments[properties.rootDeviceIndex]->deviceAffinityMask.getGenericSubDevicesMask().to_ulong();
+        const auto subDevicesMask = executionEnvironment.rootDeviceEnvironments[properties.rootDeviceIndex]->deviceAffinityMask.to_ulong();
         const DeviceBitfield allTilesValue(properties.subDevicesBitfield.count() == 1 ? maxNBitValue(deviceCount) & subDevicesMask : properties.subDevicesBitfield);
 
         allMemoryBanks = allTilesValue;

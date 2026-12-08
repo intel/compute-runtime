@@ -10,6 +10,7 @@
 #include "shared/source/command_stream/tag_allocation_layout.h"
 #include "shared/source/gmm_helper/cache_settings_helper.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
+#include "shared/source/helpers/affinity_mask.h"
 #include "shared/source/helpers/basic_math.h"
 #include "shared/source/helpers/bit_helpers.h"
 #include "shared/source/helpers/common_types.h"
@@ -5370,7 +5371,7 @@ TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenAffinityMaskDeviceWith
     AffinityMaskHelper affinityMask;
     affinityMask.enableGenericSubDevice(1);
 
-    executionEnvironment->rootDeviceEnvironments[0]->deviceAffinityMask = affinityMask;
+    executionEnvironment->rootDeviceEnvironments[0]->deviceAffinityMask = affinityMask.getGenericSubDevicesMask();
     AllocationProperties debugSurfaceProperties{0, true, MemoryConstants::pageSize, NEO::AllocationType::debugContextSaveArea, false, false, 0b0010};
     auto debugSurface = static_cast<DrmAllocation *>(memoryManager->allocateGraphicsMemoryWithProperties(debugSurfaceProperties));
 

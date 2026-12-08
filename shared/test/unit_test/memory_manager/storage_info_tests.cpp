@@ -9,6 +9,7 @@
 #include "shared/source/command_stream/linear_stream.h"
 #include "shared/source/device/root_device.h"
 #include "shared/source/device/sub_device.h"
+#include "shared/source/helpers/affinity_mask.h"
 #include "shared/source/indirect_heap/indirect_heap.h"
 #include "shared/source/memory_manager/local_memory_usage.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
@@ -686,12 +687,12 @@ TEST_F(MultiDeviceStorageInfoTest, givenMultiTileWhenCreatingStorageInfoForSemap
     memoryManager->internalLocalMemoryUsageBankSelector[mockRootDeviceIndex]->reserveOnBanks(firstAvailableTileMask, MemoryConstants::pageSize2M);
     EXPECT_NE(1u, memoryManager->internalLocalMemoryUsageBankSelector[mockRootDeviceIndex]->getLeastOccupiedBank(allTilesMask));
 
-    AffinityMaskHelper affinityMaskHelper{false};
+    AffinityMaskHelper affinityMaskHelper{};
     affinityMaskHelper.enableGenericSubDevice(1);
     affinityMaskHelper.enableGenericSubDevice(2);
     affinityMaskHelper.enableGenericSubDevice(3);
 
-    memoryManager->peekExecutionEnvironment().rootDeviceEnvironments[mockRootDeviceIndex]->deviceAffinityMask = affinityMaskHelper;
+    memoryManager->peekExecutionEnvironment().rootDeviceEnvironments[mockRootDeviceIndex]->deviceAffinityMask = affinityMaskHelper.getGenericSubDevicesMask();
 
     AllocationProperties properties{mockRootDeviceIndex, false, numDevices * MemoryConstants::pageSize64k, AllocationType::semaphoreBuffer, false, affinityMaskHelper.getGenericSubDevicesMask()};
     properties.flags.multiOsContextCapable = true;
@@ -705,12 +706,12 @@ TEST_F(MultiDeviceStorageInfoTest, givenMultiTileWhenCreatingStorageInfoForComma
     memoryManager->internalLocalMemoryUsageBankSelector[mockRootDeviceIndex]->reserveOnBanks(firstAvailableTileMask, MemoryConstants::pageSize2M);
     EXPECT_NE(1u, memoryManager->internalLocalMemoryUsageBankSelector[mockRootDeviceIndex]->getLeastOccupiedBank(allTilesMask));
 
-    AffinityMaskHelper affinityMaskHelper{false};
+    AffinityMaskHelper affinityMaskHelper{};
     affinityMaskHelper.enableGenericSubDevice(1);
     affinityMaskHelper.enableGenericSubDevice(2);
     affinityMaskHelper.enableGenericSubDevice(3);
 
-    memoryManager->peekExecutionEnvironment().rootDeviceEnvironments[mockRootDeviceIndex]->deviceAffinityMask = affinityMaskHelper;
+    memoryManager->peekExecutionEnvironment().rootDeviceEnvironments[mockRootDeviceIndex]->deviceAffinityMask = affinityMaskHelper.getGenericSubDevicesMask();
 
     AllocationProperties properties{mockRootDeviceIndex, false, numDevices * MemoryConstants::pageSize64k, AllocationType::commandBuffer, false, affinityMaskHelper.getGenericSubDevicesMask()};
     properties.flags.multiOsContextCapable = true;
@@ -724,12 +725,12 @@ TEST_F(MultiDeviceStorageInfoTest, givenMultiTileWhenCreatingStorageInfoForRingB
     memoryManager->internalLocalMemoryUsageBankSelector[mockRootDeviceIndex]->reserveOnBanks(firstAvailableTileMask, MemoryConstants::pageSize2M);
     EXPECT_NE(1u, memoryManager->internalLocalMemoryUsageBankSelector[mockRootDeviceIndex]->getLeastOccupiedBank(allTilesMask));
 
-    AffinityMaskHelper affinityMaskHelper{false};
+    AffinityMaskHelper affinityMaskHelper{};
     affinityMaskHelper.enableGenericSubDevice(1);
     affinityMaskHelper.enableGenericSubDevice(2);
     affinityMaskHelper.enableGenericSubDevice(3);
 
-    memoryManager->peekExecutionEnvironment().rootDeviceEnvironments[mockRootDeviceIndex]->deviceAffinityMask = affinityMaskHelper;
+    memoryManager->peekExecutionEnvironment().rootDeviceEnvironments[mockRootDeviceIndex]->deviceAffinityMask = affinityMaskHelper.getGenericSubDevicesMask();
 
     AllocationProperties properties{mockRootDeviceIndex, false, numDevices * MemoryConstants::pageSize64k, AllocationType::ringBuffer, false, affinityMaskHelper.getGenericSubDevicesMask()};
     properties.flags.multiOsContextCapable = true;
@@ -746,11 +747,11 @@ TEST_F(MultiDeviceStorageInfoTest, givenDirectSubmissionForceLocalMemoryStorageD
     memoryManager->internalLocalMemoryUsageBankSelector[mockRootDeviceIndex]->reserveOnBanks(firstAvailableTileMask, MemoryConstants::pageSize2M);
     EXPECT_NE(1u, memoryManager->internalLocalMemoryUsageBankSelector[mockRootDeviceIndex]->getLeastOccupiedBank(allTilesMask));
 
-    AffinityMaskHelper affinityMaskHelper{false};
+    AffinityMaskHelper affinityMaskHelper{};
     affinityMaskHelper.enableGenericSubDevice(1);
     affinityMaskHelper.enableGenericSubDevice(2);
     affinityMaskHelper.enableGenericSubDevice(3);
-    memoryManager->peekExecutionEnvironment().rootDeviceEnvironments[mockRootDeviceIndex]->deviceAffinityMask = affinityMaskHelper;
+    memoryManager->peekExecutionEnvironment().rootDeviceEnvironments[mockRootDeviceIndex]->deviceAffinityMask = affinityMaskHelper.getGenericSubDevicesMask();
 
     for (auto &multiTile : ::testing::Bool()) {
         for (auto &allocationType : {AllocationType::commandBuffer, AllocationType::ringBuffer, AllocationType::semaphoreBuffer}) {
@@ -771,11 +772,11 @@ TEST_F(MultiDeviceStorageInfoTest, givenDirectSubmissionForceLocalMemoryStorageE
     memoryManager->internalLocalMemoryUsageBankSelector[mockRootDeviceIndex]->reserveOnBanks(firstAvailableTileMask, MemoryConstants::pageSize2M);
     EXPECT_NE(1u, memoryManager->internalLocalMemoryUsageBankSelector[mockRootDeviceIndex]->getLeastOccupiedBank(allTilesMask));
 
-    AffinityMaskHelper affinityMaskHelper{false};
+    AffinityMaskHelper affinityMaskHelper{};
     affinityMaskHelper.enableGenericSubDevice(1);
     affinityMaskHelper.enableGenericSubDevice(2);
     affinityMaskHelper.enableGenericSubDevice(3);
-    memoryManager->peekExecutionEnvironment().rootDeviceEnvironments[mockRootDeviceIndex]->deviceAffinityMask = affinityMaskHelper;
+    memoryManager->peekExecutionEnvironment().rootDeviceEnvironments[mockRootDeviceIndex]->deviceAffinityMask = affinityMaskHelper.getGenericSubDevicesMask();
 
     for (auto &multiTile : ::testing::Bool()) {
         for (auto &allocationType : {AllocationType::commandBuffer, AllocationType::ringBuffer, AllocationType::semaphoreBuffer}) {
@@ -801,11 +802,11 @@ TEST_F(MultiDeviceStorageInfoTest, givenDirectSubmissionForceLocalMemoryStorageE
     memoryManager->internalLocalMemoryUsageBankSelector[mockRootDeviceIndex]->reserveOnBanks(firstAvailableTileMask, MemoryConstants::pageSize2M);
     EXPECT_NE(1u, memoryManager->internalLocalMemoryUsageBankSelector[mockRootDeviceIndex]->getLeastOccupiedBank(allTilesMask));
 
-    AffinityMaskHelper affinityMaskHelper{false};
+    AffinityMaskHelper affinityMaskHelper{};
     affinityMaskHelper.enableGenericSubDevice(1);
     affinityMaskHelper.enableGenericSubDevice(2);
     affinityMaskHelper.enableGenericSubDevice(3);
-    memoryManager->peekExecutionEnvironment().rootDeviceEnvironments[mockRootDeviceIndex]->deviceAffinityMask = affinityMaskHelper;
+    memoryManager->peekExecutionEnvironment().rootDeviceEnvironments[mockRootDeviceIndex]->deviceAffinityMask = affinityMaskHelper.getGenericSubDevicesMask();
 
     for (auto &multiTile : ::testing::Bool()) {
         for (auto &allocationType : {AllocationType::commandBuffer, AllocationType::ringBuffer, AllocationType::semaphoreBuffer}) {

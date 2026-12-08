@@ -172,7 +172,7 @@ bool RootDeviceEnvironment::isRootLowPriorityContextGroupSupported(const DeviceB
 DeviceBitfield RootDeviceEnvironment::getRootDeviceBitfield() const {
     DeviceBitfield rootDeviceBitfield = maxNBitValue(GfxCoreHelper::getSubDevicesCount(this->getHardwareInfo()));
     if (!this->isExposeSingleDeviceMode()) {
-        rootDeviceBitfield &= this->deviceAffinityMask.getGenericSubDevicesMask();
+        rootDeviceBitfield &= this->deviceAffinityMask;
     }
     return rootDeviceBitfield;
 }

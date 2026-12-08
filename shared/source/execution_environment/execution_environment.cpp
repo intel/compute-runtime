@@ -357,7 +357,7 @@ void ExecutionEnvironment::parseAffinityMask() {
             continue;
         }
 
-        rootDeviceEnvironments[i]->deviceAffinityMask = affinityMaskHelper[i];
+        rootDeviceEnvironments[i]->deviceAffinityMask = affinityMaskHelper[i].getGenericSubDevicesMask();
         filteredEnvironments.emplace_back(rootDeviceEnvironments[i].release());
     }
 

@@ -2886,9 +2886,7 @@ HWTEST_F(LowPriorityContextGroupMaxOsContextCountTests, givenImplicitScalingEnab
     }
     const auto maxOsContextCountWithoutRootLowPriorityContextGroup = calculateMaxOsContextCount();
 
-    auto &deviceAffinityMask = executionEnvironment->rootDeviceEnvironments[0]->deviceAffinityMask;
-    deviceAffinityMask = AffinityMaskHelper(false);
-    deviceAffinityMask.enableGenericSubDevice(0);
+    executionEnvironment->rootDeviceEnvironments[0]->deviceAffinityMask = DeviceBitfield{1u};
     EXPECT_EQ(maxOsContextCountWithoutRootLowPriorityContextGroup + contextGroupSize, calculateMaxOsContextCount());
 }
 

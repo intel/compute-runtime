@@ -44,7 +44,7 @@ StorageInfo MemoryManager::createStorageInfoFromProperties(const AllocationPrope
     const auto &multiTileArchInfo = hwInfo.gtSystemInfo.MultiTileArchInfo;
     const bool isMultiTilePlatform = multiTileArchInfo.IsValid && multiTileArchInfo.TileCount > 1;
     const auto leastOccupiedBank = getLocalMemoryUsageBankSelector(properties.allocationType, properties.rootDeviceIndex)->getLeastOccupiedBank(properties.subDevicesBitfield);
-    const auto subDevicesMask = rootDeviceEnv->deviceAffinityMask.getGenericSubDevicesMask().to_ulong();
+    const auto subDevicesMask = rootDeviceEnv->deviceAffinityMask.to_ulong();
 
     const DeviceBitfield allTilesValue(properties.subDevicesBitfield.count() == 1 ? maxNBitValue(deviceCount) & subDevicesMask : properties.subDevicesBitfield);
     DeviceBitfield preferredTile;
