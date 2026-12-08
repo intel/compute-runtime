@@ -51,28 +51,8 @@ TCompletionCode MockMetricsDiscoveryApi::openAdapterGroup(IAdapterGroupLatest **
 }
 
 void Mock<MetricEnumeration>::setMockedApi(MockMetricsDiscoveryApi *mockedApi) {
-
-    if (mockedApi) {
-
-        //  Mock class used to communicate with metrics library.
-        metricEnumeration = &metricSource.getMetricEnumeration();
-        auto &actualMetricEnumeration = metricSource.getMetricEnumerationObject();
-        actualMetricEnumeration.release();
-        actualMetricEnumeration.reset(this);
-
-        // Mock metrics library api functions.
-        openAdapterGroup = mockedApi->openAdapterGroup;
-
-        // Mock metrics library api.
-        Mock<MetricEnumeration>::globalMockApi = mockedApi;
-
-    } else {
-
-        // Restore an original class used to communicate with metrics library.
-        auto &actualMetricEnumeration = metricSource.getMetricEnumerationObject();
-        actualMetricEnumeration.release();
-        actualMetricEnumeration.reset(metricEnumeration);
-    }
+    openAdapterGroup = mockedApi->openAdapterGroup;
+    Mock<MetricEnumeration>::globalMockApi = mockedApi;
 }
 
 } // namespace ult

@@ -42,8 +42,6 @@ class OaMetricSourceImp : public MetricSource {
     MetricStreamer *getMetricStreamer(const uint32_t domain) const;
     void setMetricStreamer(const uint32_t domain, MetricStreamer *pMetricStreamer);
     bool isOaOrOaMertMetricStreamerOpen() const;
-    std::unique_ptr<MetricsLibrary> &getMetricsLibraryObject() { return metricsLibrary; }
-    std::unique_ptr<MetricEnumeration> &getMetricEnumerationObject() { return metricEnumeration; }
 
     ze_result_t activateMetricGroupsAlreadyDeferred() override;
     ze_result_t activateMetricGroupsPreferDeferred(const uint32_t count,

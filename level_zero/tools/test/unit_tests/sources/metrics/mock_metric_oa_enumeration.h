@@ -317,7 +317,6 @@ struct Mock<MetricEnumeration> : public MetricEnumeration {
     using MetricEnumeration::openAdapterGroup;
     using MetricEnumeration::openMetricsDiscovery;
 
-    // Api mock enable/disable.
     void setMockedApi(MockMetricsDiscoveryApi *mockedApi);
 
     // Mock metric enumeration functions.
@@ -343,9 +342,6 @@ struct Mock<MetricEnumeration> : public MetricEnumeration {
 
     // Mock metrics discovery api.
     static MockMetricsDiscoveryApi *globalMockApi;
-
-    // Original metric enumeration obtained from metric context.
-    ::L0::MetricEnumeration *metricEnumeration = nullptr;
 
     uint32_t getAdapterIdOutMajor = 0u;
     uint32_t getAdapterIdOutMinor = 0u;

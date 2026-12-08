@@ -32,6 +32,13 @@ struct WhiteBox<::L0::MetricQueryPool> : public ::L0::MetricQueryPool {
     using BaseClass = ::L0::MetricQuery;
 };
 
+template <>
+struct WhiteBox<::L0::OaMetricSourceImp> : public ::L0::OaMetricSourceImp {
+    using BaseClass = ::L0::OaMetricSourceImp;
+    using BaseClass::metricEnumeration;
+    using BaseClass::metricsLibrary;
+};
+
 using MetricQuery = WhiteBox<::L0::MetricQuery>;
 using MetricQueryPool = WhiteBox<::L0::MetricQueryPool>;
 
@@ -186,7 +193,6 @@ struct Mock<MetricsLibrary> : public MetricsLibrary {
     using MetricsLibrary::handle;
     using MetricsLibrary::initializationState;
 
-    // Api mock enable/disable.
     void setMockedApi(MockMetricsLibraryApi *mockedApi);
 
     ADDMETHOD_NOBASE(load, bool, true, ());
@@ -200,9 +206,6 @@ struct Mock<MetricsLibrary> : public MetricsLibrary {
     // Not mocked metrics library functions.
     bool metricsLibraryGetContextData(::L0::Device &device, ContextCreateData_1_0 &contextData) { return MetricsLibrary::getContextData(device, contextData); }
     ClientCallbacks_1_0 &metricsLibraryGetCallbacks() { return callbacks; }
-
-    // Original metrics library implementation used by metric context.
-    ::L0::MetricsLibrary *metricsLibrary = nullptr;
 
     // Mocked metrics library api version.
     // We cannot use a static instance here since the gtest validates memory usage,
@@ -256,15 +259,14 @@ class MetricContextFixture : public DeviceFixture {
 
   protected:
     void setUp();
-    void tearDown();
     void openMetricsAdapter();
     void openMetricsAdapterGroup();
     DebugManagerStateRestore restorer;
 
   public:
     // Mocked objects.
-    std::unique_ptr<Mock<MetricEnumeration>> mockMetricEnumeration = nullptr;
-    std::unique_ptr<Mock<MetricsLibrary>> mockMetricsLibrary = nullptr;
+    Mock<MetricEnumeration> *mockMetricEnumeration = nullptr;
+    Mock<MetricsLibrary> *mockMetricsLibrary = nullptr;
 
     // Mocked metrics library/discovery APIs.
     MockMetricsLibraryApi mockMetricsLibraryApi = {};
@@ -296,11 +298,11 @@ class MetricMultiDeviceFixture : public MultiDeviceFixture {
     std::vector<L0::Device *> devices;
 
     // Mocked objects.
-    std::unique_ptr<Mock<MetricEnumeration>> mockMetricEnumeration = nullptr;
-    std::unique_ptr<Mock<MetricsLibrary>> mockMetricsLibrary = nullptr;
+    Mock<MetricEnumeration> *mockMetricEnumeration = nullptr;
+    Mock<MetricsLibrary> *mockMetricsLibrary = nullptr;
 
-    std::vector<std::unique_ptr<Mock<MetricEnumeration>>> mockMetricEnumerationSubDevices;
-    std::vector<std::unique_ptr<Mock<MetricsLibrary>>> mockMetricsLibrarySubDevices;
+    std::vector<Mock<MetricEnumeration> *> mockMetricEnumerationSubDevices;
+    std::vector<Mock<MetricsLibrary> *> mockMetricsLibrarySubDevices;
 
     // Mocked metrics library/discovery APIs.
     MockMetricsLibraryApi mockMetricsLibraryApi = {};

@@ -40,32 +40,20 @@ void MetricContextFixture::setUp() {
     device->getMetricDeviceContext().setMetricsCollectionAllowed(true);
 
     // Mock metrics library.
-    mockMetricsLibrary = std::unique_ptr<Mock<MetricsLibrary>>(new (std::nothrow) Mock<MetricsLibrary>(metricSource));
+    mockMetricsLibrary = new (std::nothrow) Mock<MetricsLibrary>(metricSource);
+    whiteboxCast(metricSource).metricsLibrary.reset(mockMetricsLibrary);
     mockMetricsLibrary->setMockedApi(&mockMetricsLibraryApi);
     mockMetricsLibrary->handle = std::make_unique<MockOsLibrary>();
 
     //  Mock metric enumeration.
-    mockMetricEnumeration = std::unique_ptr<Mock<MetricEnumeration>>(new (std::nothrow) Mock<MetricEnumeration>(metricSource));
+    mockMetricEnumeration = new (std::nothrow) Mock<MetricEnumeration>(metricSource);
+    whiteboxCast(metricSource).metricEnumeration.reset(mockMetricEnumeration);
     mockMetricEnumeration->setMockedApi(&mockMetricsDiscoveryApi);
     mockMetricEnumeration->hMetricsDiscovery = std::make_unique<MockOsLibrary>();
 
     // Metrics Discovery device common settings.
     metricsDeviceParams.Version.MajorNumber = MetricEnumeration::requiredMetricsDiscoveryMajorVersion;
     metricsDeviceParams.Version.MinorNumber = MetricEnumeration::requiredMetricsDiscoveryMinorVersion;
-}
-
-void MetricContextFixture::tearDown() {
-
-    // Restore original metrics library
-    mockMetricsLibrary->setMockedApi(nullptr);
-    mockMetricsLibrary.reset();
-
-    // Restore original metric enumeration.
-    mockMetricEnumeration->setMockedApi(nullptr);
-    mockMetricEnumeration.reset();
-
-    // Call base class.
-    DeviceFixture::tearDown();
 }
 
 void MetricContextFixture::openMetricsAdapter() {
@@ -109,12 +97,14 @@ void MetricMultiDeviceFixture::setUp() {
     devices[0]->getMetricDeviceContext().setMetricsCollectionAllowed(true);
 
     // Mock metrics library.
-    mockMetricsLibrary = std::unique_ptr<Mock<MetricsLibrary>>(new (std::nothrow) Mock<MetricsLibrary>(metricSource));
+    mockMetricsLibrary = new (std::nothrow) Mock<MetricsLibrary>(metricSource);
+    whiteboxCast(metricSource).metricsLibrary.reset(mockMetricsLibrary);
     mockMetricsLibrary->setMockedApi(&mockMetricsLibraryApi);
     mockMetricsLibrary->handle = std::make_unique<MockOsLibrary>();
 
     //  Mock metric enumeration.
-    mockMetricEnumeration = std::unique_ptr<Mock<MetricEnumeration>>(new (std::nothrow) Mock<MetricEnumeration>(metricSource));
+    mockMetricEnumeration = new (std::nothrow) Mock<MetricEnumeration>(metricSource);
+    whiteboxCast(metricSource).metricEnumeration.reset(mockMetricEnumeration);
     mockMetricEnumeration->setMockedApi(&mockMetricsDiscoveryApi);
     mockMetricEnumeration->hMetricsDiscovery = std::make_unique<MockOsLibrary>();
 
@@ -125,11 +115,13 @@ void MetricMultiDeviceFixture::setUp() {
 
     for (uint32_t i = 0; i < subDeviceCount; i++) {
         auto &metricsSubDeviceContext = l0Device.subDevices[i]->getMetricDeviceContext().getMetricSource<OaMetricSourceImp>();
-        mockMetricEnumerationSubDevices[i] = std::unique_ptr<Mock<MetricEnumeration>>(new (std::nothrow) Mock<MetricEnumeration>(metricsSubDeviceContext));
+        mockMetricEnumerationSubDevices[i] = new (std::nothrow) Mock<MetricEnumeration>(metricsSubDeviceContext);
+        whiteboxCast(metricsSubDeviceContext).metricEnumeration.reset(mockMetricEnumerationSubDevices[i]);
         mockMetricEnumerationSubDevices[i]->setMockedApi(&mockMetricsDiscoveryApi);
         mockMetricEnumerationSubDevices[i]->hMetricsDiscovery = std::make_unique<MockOsLibrary>();
 
-        mockMetricsLibrarySubDevices[i] = std::unique_ptr<Mock<MetricsLibrary>>(new (std::nothrow) Mock<MetricsLibrary>(metricsSubDeviceContext));
+        mockMetricsLibrarySubDevices[i] = new (std::nothrow) Mock<MetricsLibrary>(metricsSubDeviceContext);
+        whiteboxCast(metricsSubDeviceContext).metricsLibrary.reset(mockMetricsLibrarySubDevices[i]);
         mockMetricsLibrarySubDevices[i]->setMockedApi(&mockMetricsLibraryApi);
         mockMetricsLibrarySubDevices[i]->handle = std::make_unique<MockOsLibrary>();
 
@@ -143,30 +135,8 @@ void MetricMultiDeviceFixture::setUp() {
 
 void MetricMultiDeviceFixture::tearDown() {
 
-    auto &l0Device = *static_cast<Device *>(devices[0]);
-    const uint32_t subDeviceCount = static_cast<uint32_t>(l0Device.subDevices.size());
-
-    for (uint32_t i = 0; i < subDeviceCount; i++) {
-
-        mockMetricEnumerationSubDevices[i]->setMockedApi(nullptr);
-        mockMetricEnumerationSubDevices[i].reset();
-
-        mockMetricsLibrarySubDevices[i]->setMockedApi(nullptr);
-        mockMetricsLibrarySubDevices[i].reset();
-    }
-
-    mockMetricEnumerationSubDevices.clear();
-    mockMetricsLibrarySubDevices.clear();
-
-    // Restore original metrics library
-    mockMetricsLibrary->setMockedApi(nullptr);
-    mockMetricsLibrary.reset();
-
-    // Restore original metric enumeration.
-    mockMetricEnumeration->setMockedApi(nullptr);
-    mockMetricEnumeration.reset();
-
     MultiDeviceFixture::tearDown();
+    driverHandle.reset();
 }
 
 void MetricMultiDeviceFixture::openMetricsAdapter() {
@@ -241,50 +211,31 @@ Mock<MetricsLibrary>::~Mock() {
 MockMetricsLibraryApi *Mock<MetricsLibrary>::g_mockApi = nullptr;
 
 void Mock<MetricsLibrary>::setMockedApi(MockMetricsLibraryApi *mockedApi) {
+    contextCreateFunction = mockedApi->contextCreate;
+    contextDeleteFunction = mockedApi->contextDelete;
 
-    if (mockedApi) {
+    api.GetParameter = mockedApi->getParameter;
 
-        //  Mock class used to communicate with metrics library.
-        metricsLibrary = &metricSource.getMetricsLibrary();
-        auto &actualMetricsLibrary = metricSource.getMetricsLibraryObject();
-        actualMetricsLibrary.release();
-        actualMetricsLibrary.reset(this);
+    api.CommandBufferGet = mockedApi->commandBufferGet;
+    api.CommandBufferGetSize = mockedApi->commandBufferGetSize;
 
-        // Mock metrics library api functions.
-        contextCreateFunction = mockedApi->contextCreate;
-        contextDeleteFunction = mockedApi->contextDelete;
+    api.QueryCreate = mockedApi->queryCreate;
+    api.QueryDelete = mockedApi->queryDelete;
 
-        api.GetParameter = mockedApi->getParameter;
+    api.OverrideCreate = mockedApi->overrideCreate;
+    api.OverrideDelete = mockedApi->overrideDelete;
 
-        api.CommandBufferGet = mockedApi->commandBufferGet;
-        api.CommandBufferGetSize = mockedApi->commandBufferGetSize;
+    api.MarkerCreate = mockedApi->markerCreate;
+    api.MarkerDelete = mockedApi->markerDelete;
 
-        api.QueryCreate = mockedApi->queryCreate;
-        api.QueryDelete = mockedApi->queryDelete;
+    api.ConfigurationCreate = mockedApi->configurationCreate;
+    api.ConfigurationActivate = mockedApi->configurationActivate;
+    api.ConfigurationDeactivate = mockedApi->configurationDeactivate;
+    api.ConfigurationDelete = mockedApi->configurationDelete;
 
-        api.OverrideCreate = mockedApi->overrideCreate;
-        api.OverrideDelete = mockedApi->overrideDelete;
+    api.GetData = mockedApi->getData;
 
-        api.MarkerCreate = mockedApi->markerCreate;
-        api.MarkerDelete = mockedApi->markerDelete;
-
-        api.ConfigurationCreate = mockedApi->configurationCreate;
-        api.ConfigurationActivate = mockedApi->configurationActivate;
-        api.ConfigurationDeactivate = mockedApi->configurationDeactivate;
-        api.ConfigurationDelete = mockedApi->configurationDelete;
-
-        api.GetData = mockedApi->getData;
-
-        // Mock metrics library api.
-        Mock<MetricsLibrary>::g_mockApi = mockedApi;
-
-    } else {
-
-        // Restore an original class used to communicate with metrics library.
-        auto &actualMetricsLibrary = metricSource.getMetricsLibraryObject();
-        actualMetricsLibrary.release();
-        actualMetricsLibrary.reset(metricsLibrary);
-    }
+    Mock<MetricsLibrary>::g_mockApi = mockedApi;
 }
 
 StatusCode MockMetricsLibraryApi::contextCreate(ClientType_1_0 clientType, ContextCreateData_1_0 *createData, ContextHandle_1_0 *handle) {
