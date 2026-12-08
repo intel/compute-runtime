@@ -88,18 +88,22 @@ Program::~Program() {
 }
 
 void Program::resetModules() {
-    for (auto &[rootDeviceIndex, moduleHandle] : this->moduleHandles) {
-        if (moduleHandle) {
-            zeModuleDestroy(moduleHandle);
-        }
-    }
+    this->destroyModules();
     for (auto &[rootDeviceIndex, buildLogHandle] : this->buildLogHandles) {
         if (buildLogHandle) {
             zeModuleBuildLogDestroy(buildLogHandle);
         }
     }
-    this->moduleHandles.clear();
     this->buildLogHandles.clear();
+}
+
+void Program::destroyModules() {
+    for (auto &[rootDeviceIndex, moduleHandle] : this->moduleHandles) {
+        if (moduleHandle) {
+            zeModuleDestroy(moduleHandle);
+        }
+    }
+    this->moduleHandles.clear();
 }
 
 ze_module_handle_t Program::getModuleHandle() const {
@@ -250,6 +254,7 @@ cl_int Program::buildModulesForContextDevices(ze_module_desc_t &moduleDescriptio
         ret = zeModuleCreate(this->context->getL0ContextHandle(), clDevice->getL0Handle(), &moduleDescription, &moduleHandle, &buildLogHandle);
         this->buildLogHandles[rootDeviceIndex] = buildLogHandle;
         if (ZE_RESULT_SUCCESS != ret) {
+            this->destroyModules();
             this->programBinaryType = CL_PROGRAM_BINARY_TYPE_NONE;
             return mapModuleBuildResult(ret, buildFailureCode);
         }

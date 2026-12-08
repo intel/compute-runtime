@@ -20,6 +20,7 @@
 #include "level_zero/api/opencl/test/common/fixtures/capturing_context.h"
 #include "level_zero/core/source/context/context.h"
 #include "level_zero/core/test/unit_tests/fixtures/device_fixture_extended.h"
+#include "level_zero/core/test/unit_tests/mocks/mock_module.h"
 
 #include "CL/cl.h"
 #include "CL/cl_ext.h"
@@ -166,6 +167,45 @@ TEST_F(LeoMultiDeviceContextTests, givenDeviceOutsideProgramContextOrNullDeviceW
     EXPECT_EQ(CL_BUILD_NONE, buildStatus);
     EXPECT_EQ(CL_INVALID_DEVICE, clGetProgramBuildInfo(program, clDevices[1], CL_PROGRAM_BUILD_STATUS, sizeof(buildStatus), &buildStatus, nullptr));
     EXPECT_EQ(CL_INVALID_DEVICE, clGetProgramBuildInfo(program, nullptr, CL_PROGRAM_BUILD_STATUS, sizeof(buildStatus), &buildStatus, nullptr));
+
+    clReleaseProgram(program);
+    clReleaseContext(clContext);
+}
+
+struct FailOnSecondDeviceModuleCreate {
+    static ze_result_t ZE_APICALL moduleCreate(ze_context_handle_t, ze_device_handle_t, const ze_module_desc_t *, ze_module_handle_t *phModule, ze_module_build_log_handle_t *phBuildLog) {
+        *phBuildLog = nullptr;
+        if (0u == createCalls++) {
+            *phModule = firstModule->toHandle();
+            return ZE_RESULT_SUCCESS;
+        }
+        *phModule = nullptr;
+        return ZE_RESULT_ERROR_MODULE_BUILD_FAILURE;
+    }
+
+    static inline uint32_t createCalls = 0u;
+    static inline L0::Module *firstModule = nullptr;
+};
+
+TEST_F(LeoMultiDeviceContextTests, givenModuleBuildFailingOnSecondDeviceWhenBuildProgramThenModuleOfFirstDeviceIsReleased) {
+    auto clDevices = getClDeviceIds();
+    ASSERT_GT(clDevices.size(), 1u);
+    cl_int errcode = CL_SUCCESS;
+    auto clContext = clCreateContext(nullptr, 2u, clDevices.data(), nullptr, nullptr, &errcode);
+    ASSERT_EQ(CL_SUCCESS, errcode);
+    const char *source = "kernel void foo() {}";
+    auto program = clCreateProgramWithSource(clContext, 1, &source, nullptr, &errcode);
+    ASSERT_EQ(CL_SUCCESS, errcode);
+
+    L0::ult::Mock<L0::ult::Module> firstModule(driverHandle->devices[0], nullptr);
+    VariableBackup<L0::Module *> firstModuleBackup(&FailOnSecondDeviceModuleCreate::firstModule, &firstModule);
+    VariableBackup<uint32_t> createCallsBackup(&FailOnSecondDeviceModuleCreate::createCalls, 0u);
+    VariableBackup<decltype(NEO::LEO::zeModuleCreate)> moduleCreateBackup(&NEO::LEO::zeModuleCreate, &FailOnSecondDeviceModuleCreate::moduleCreate);
+
+    EXPECT_EQ(CL_BUILD_PROGRAM_FAILURE, clBuildProgram(program, 0, nullptr, nullptr, nullptr, nullptr));
+    EXPECT_EQ(2u, FailOnSecondDeviceModuleCreate::createCalls);
+    EXPECT_EQ(1u, firstModule.destroyCalled);
+    EXPECT_TRUE(castToObject<Program>(program)->getModuleHandles().empty());
 
     clReleaseProgram(program);
     clReleaseContext(clContext);

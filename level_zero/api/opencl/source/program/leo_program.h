@@ -143,6 +143,7 @@ class Program : public BaseObject<_cl_program> {
     // outSize always receives the size; when outBinary is non-null the bytes are copied out.
     cl_int getDeviceBinary(uint32_t rootDeviceIndex, std::span<const uint8_t> packedIrBinary, size_t *outSize, unsigned char *outBinary);
     void resetModules();
+    void destroyModules();
 
     specConstValuesMap specConstantsValues;
     // Snapshot taken by clCompileProgram; clLinkProgram uses it instead of the current values.
