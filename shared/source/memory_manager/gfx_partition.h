@@ -115,6 +115,10 @@ class GfxPartition {
         return getHeap(heapIndex).isInitialized();
     }
 
+    bool isAddressInHeapRange(HeapIndex heapIndex, uint64_t ptr) {
+        return (ptr >= getHeap(heapIndex).getBase()) && (ptr <= getHeap(heapIndex).getLimit());
+    }
+
     uint64_t getHeapMinimalAddress(HeapIndex heapIndex);
 
     MOCKABLE_VIRTUAL bool getHeapIndexAndPageSizeBasedOnAddress(uint64_t ptr, HeapIndex &heapIndex, size_t &pageSize) {
@@ -180,10 +184,6 @@ class GfxPartition {
 
     Heap &getHeap(HeapIndex heapIndex) {
         return heaps[static_cast<uint32_t>(heapIndex)];
-    }
-
-    bool isAddressInHeapRange(HeapIndex heapIndex, uint64_t ptr) {
-        return (ptr >= getHeap(heapIndex).getBase()) && (ptr <= getHeap(heapIndex).getLimit());
     }
 
     std::array<Heap, static_cast<uint32_t>(HeapIndex::totalHeaps)> heaps;

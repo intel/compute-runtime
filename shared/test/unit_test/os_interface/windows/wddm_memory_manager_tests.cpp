@@ -3521,6 +3521,27 @@ struct WddmMemoryManagerReserveOnRootDevicesTest : public WddmMemoryManagerSimpl
     RootDeviceIndicesContainer reservedOnRootDeviceIndices;
 };
 
+TEST_F(WddmMemoryManagerReserveOnRootDevicesTest, givenSvmHeapOverlappingStandard64KBHeapWhenSelectingAlignmentAndHeapForAddressOfOtherRootDeviceThenStandard64KBHeapAndAlignmentBasedOnSizeAreReturned) {
+    auto gfxPartition = std::make_unique<MockGfxPartition>();
+    gfxPartition->callBaseGetHeapIndexAndPageSizeBasedOnAddress = true;
+    gfxPartition->initHeap(HeapIndex::heapSvm, 0ull, this->wddm->getGfxPartition().Standard64KB.Limit + 1, MemoryConstants::pageSize);
+    this->memoryManager->gfxPartitions[0] = std::move(gfxPartition);
+
+    const auto requiredStartAddress = this->memoryManager->getGfxPartition(1)->getHeapBase(HeapIndex::heapStandard64KB) + MemoryConstants::pageSize64k;
+    HeapIndex heap = HeapIndex::heapStandard;
+    const auto alignment = this->memoryManager->selectAlignmentAndHeap(requiredStartAddress, MemoryConstants::pageSize64k, &heap);
+    EXPECT_EQ(HeapIndex::heapStandard64KB, heap);
+    EXPECT_EQ(MemoryConstants::pageSize64k, alignment);
+}
+
+TEST_F(WddmMemoryManagerReserveOnRootDevicesTest, givenAddressInOwnStandard64KBHeapWhenSelectingAlignmentAndHeapThenStandard64KBHeapAndItsAllocationAlignmentAreReturned) {
+    const auto requiredStartAddress = this->memoryManager->getGfxPartition(0)->getHeapBase(HeapIndex::heapStandard64KB) + MemoryConstants::pageSize64k;
+    HeapIndex heap = HeapIndex::heapStandard;
+    const auto alignment = this->memoryManager->selectAlignmentAndHeap(requiredStartAddress, MemoryConstants::pageSize64k, &heap);
+    EXPECT_EQ(HeapIndex::heapStandard64KB, heap);
+    EXPECT_EQ(MemoryConstants::pageSize, alignment);
+}
+
 TEST_F(WddmMemoryManagerReserveOnRootDevicesTest, givenRootDevicesWhenReservingGpuAddressOnRootDevicesThenOtherRootDeviceReservesSameAddressWithinAdapterStandard64KBLimits) {
     const auto addressRange = this->reserveOnRootDevices(HeapIndex::heapStandard64KB);
     ASSERT_NE(0u, addressRange.address);

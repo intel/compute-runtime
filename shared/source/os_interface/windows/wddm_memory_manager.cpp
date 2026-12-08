@@ -1379,6 +1379,11 @@ size_t WddmMemoryManager::selectAlignmentAndHeap(const uint64_t requiredStartAdd
     if (requiredStartAddress != 0ull) {
         auto rootDeviceIndex = 0u;
         auto gfxPartition = getGfxPartition(rootDeviceIndex);
+        const auto [adapterStandard64KBMinimum, adapterStandard64KBMaximum] = this->getGpuVaLimitsOfHeap(rootDeviceIndex, HeapIndex::heapStandard64KB);
+        const bool isInAdapterStandard64KB = requiredStartAddress >= adapterStandard64KBMinimum && requiredStartAddress <= adapterStandard64KBMaximum;
+        if (isInAdapterStandard64KB && !gfxPartition->isAddressInHeapRange(HeapIndex::heapStandard64KB, requiredStartAddress)) {
+            return pageSizeAlignment;
+        }
         if (gfxPartition->getHeapIndexAndPageSizeBasedOnAddress(requiredStartAddress, *heap, pageSizeAlignment)) {
             return pageSizeAlignment;
         }
