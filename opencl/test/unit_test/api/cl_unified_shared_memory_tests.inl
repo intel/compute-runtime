@@ -1706,3 +1706,20 @@ TEST_F(ClUnifiedSharedMemoryTests, givenForceExtendedUsmBufferSizeAndDeviceMemPo
     mockContext->getDeviceMemAllocPoolsManager().cleanup();
     mockContext->usmPoolInitialized = false;
 }
+
+TEST_F(ClUnifiedSharedMemoryTests, givenExportHandleTypePropertyWhenAllocatingUsmThenInvalidValueIsReturned) {
+    deviceFactory->rootDevices[0]->deviceInfo.externalMemoryExportHandleTypes = {CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR};
+    cl_int retVal = CL_SUCCESS;
+
+    for (const cl_external_memory_handle_type_khr exportHandleType : {static_cast<cl_external_memory_handle_type_khr>(CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR), 0u}) {
+        cl_mem_properties_intel properties[] = {CL_MEM_EXTERNAL_MEMORY_EXPORT_HANDLE_TYPE_INTEL, exportHandleType, 0};
+
+        EXPECT_EQ(nullptr, clHostMemAllocINTEL(mockContext.get(), properties, MemoryConstants::pageSize, 0u, &retVal));
+        EXPECT_EQ(CL_INVALID_VALUE, retVal);
+        EXPECT_EQ(nullptr, clDeviceMemAllocINTEL(mockContext.get(), mockContext->getDevice(0u), properties, MemoryConstants::pageSize, 0u, &retVal));
+        EXPECT_EQ(CL_INVALID_VALUE, retVal);
+        EXPECT_EQ(nullptr, clSharedMemAllocINTEL(mockContext.get(), mockContext->getDevice(0u), properties, MemoryConstants::pageSize, 0u, &retVal));
+        EXPECT_EQ(CL_INVALID_VALUE, retVal);
+    }
+    EXPECT_EQ(0u, mockContext->getSVMAllocsManager()->getNumAllocs());
+}

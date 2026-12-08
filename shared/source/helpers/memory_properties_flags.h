@@ -49,6 +49,7 @@ struct MemoryAllocFlags {
 struct MemoryProperties {
     uint64_t handle = 0;
     uint64_t handleType = 0;
+    uint64_t exportHandleType = 0;
     uintptr_t hostptr = 0;
     const Device *pDevice = nullptr;
     std::vector<Device *> associatedDevices;

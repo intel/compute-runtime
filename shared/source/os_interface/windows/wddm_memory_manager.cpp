@@ -457,7 +457,7 @@ GraphicsAllocation *WddmMemoryManager::allocateGraphicsMemoryForImageImpl(const 
                                                        1u, // numGmms
                                                        allocationData.type, nullptr, 0, allocationData.imgInfo->size,
                                                        nullptr, MemoryPool::systemCpuInaccessible,
-                                                       0u, // shareable
+                                                       allocationData.flags.shareable,
                                                        maxOsContextCount);
     allocation->setDefaultGmm(std::move(gmm));
     if (!createWddmAllocation(allocation.get(), nullptr)) {

@@ -6,13 +6,17 @@
  */
 
 #include "shared/source/device/device.h"
+#include "shared/source/helpers/driver_model_type.h"
 #include "shared/source/helpers/get_info.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/os_interface/device_factory.h"
+#include "shared/source/os_interface/os_interface.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/gtest_helpers.h"
 #include "shared/test/common/helpers/ult_hw_config.h"
 #include "shared/test/common/mocks/mock_device.h"
+#include "shared/test/common/mocks/mock_driver_model.h"
+#include "shared/test/common/mocks/mock_wddm.h"
 
 #include "opencl/source/sharings/d3d/cl_d3d_api.h"
 #include "opencl/test/unit_test/mocks/mock_cl_device.h"
@@ -70,6 +74,74 @@ TEST(DeviceOsTest, GivenDefaultClDeviceWhenCheckingForOsSpecificExtensionsThenDe
     EXPECT_EQ(pClDevice->getDeviceInfo().externalMemorySharing, static_cast<cl_uint>(CL_EXTERNAL_MEMORY_HANDLE_OPAQUE_WIN32_KHR));
 
     delete pClDevice;
+}
+
+TEST(DeviceOsTest, GivenWddmDriverModelWhenQueryingExportHandleTypesThenOpaqueWin32HandleIsTheOnlyTypeReturned) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.ClIntelExternalMemoryExportExtension.set(true);
+    auto device = std::make_unique<MockClDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(defaultHwInfo.get()));
+    auto &rootDeviceEnvironment = device->getDevice().getRootDeviceEnvironmentRef();
+    rootDeviceEnvironment.osInterface = std::make_unique<OSInterface>();
+    rootDeviceEnvironment.osInterface->setDriverModel(std::make_unique<MockDriverModel>(DriverModelType::wddm));
+    device->deviceInfo.externalMemoryExportHandleTypes.clear();
+    device->deviceExtensions.clear();
+    device->initializeOsSpecificCaps();
+
+    cl_external_memory_handle_type_khr handleTypes[2] = {};
+    size_t paramValueSizeRet = 0;
+    EXPECT_EQ(CL_SUCCESS, device->getDeviceInfo(CL_DEVICE_EXTERNAL_MEMORY_EXPORT_HANDLE_TYPES_INTEL, sizeof(handleTypes), handleTypes, &paramValueSizeRet));
+    EXPECT_EQ(sizeof(cl_external_memory_handle_type_khr), paramValueSizeRet);
+    EXPECT_EQ(static_cast<cl_external_memory_handle_type_khr>(CL_EXTERNAL_MEMORY_HANDLE_OPAQUE_WIN32_KHR), handleTypes[0]);
+    EXPECT_TRUE(hasSubstr(device->deviceExtensions, std::string("cl_intel_external_memory_export cl_intel_external_memory_export_win32 ")));
+}
+
+TEST(DeviceOsTest, GivenWddmDriverModelWhenDeviceIsCreatedThenReportedExtensionsContainExportExtension) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.ClIntelExternalMemoryExportExtension.set(true);
+    auto device = MockDevice::createWithNewExecutionEnvironment<MockDevice>(defaultHwInfo.get());
+    auto &rootDeviceEnvironment = device->getRootDeviceEnvironmentRef();
+    rootDeviceEnvironment.osInterface = std::make_unique<OSInterface>();
+    rootDeviceEnvironment.osInterface->setDriverModel(std::unique_ptr<DriverModel>(new WddmMock(rootDeviceEnvironment)));
+    auto clDevice = std::make_unique<MockClDevice>(device);
+
+    const auto &deviceExtensions = clDevice->getDeviceInfo().deviceExtensions;
+    EXPECT_EQ(clDevice->deviceExtensions.c_str(), deviceExtensions);
+    EXPECT_TRUE(hasSubstr(std::string(deviceExtensions), std::string("cl_intel_external_memory_export cl_intel_external_memory_export_win32 ")));
+}
+
+TEST(DeviceOsTest, GivenExportExtensionNotEnabledWhenQueryingExportHandleTypesThenNoTypeIsReturned) {
+    DebugManagerStateRestore restorer;
+    auto device = std::make_unique<MockClDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(defaultHwInfo.get()));
+    auto &rootDeviceEnvironment = device->getDevice().getRootDeviceEnvironmentRef();
+    rootDeviceEnvironment.osInterface = std::make_unique<OSInterface>();
+    rootDeviceEnvironment.osInterface->setDriverModel(std::make_unique<MockDriverModel>(DriverModelType::wddm));
+    device->deviceInfo.externalMemoryExportHandleTypes.clear();
+    device->deviceExtensions.clear();
+    device->initializeOsSpecificCaps();
+
+    size_t paramValueSizeRet = 1;
+    EXPECT_EQ(CL_SUCCESS, device->getDeviceInfo(CL_DEVICE_EXTERNAL_MEMORY_EXPORT_HANDLE_TYPES_INTEL, 0, nullptr, &paramValueSizeRet));
+    EXPECT_EQ(0u, paramValueSizeRet);
+    EXPECT_FALSE(hasSubstr(device->deviceExtensions, std::string("cl_intel_external_memory_export")));
+    EXPECT_EQ(static_cast<cl_uint>(CL_EXTERNAL_MEMORY_HANDLE_OPAQUE_WIN32_KHR), device->deviceInfo.externalMemorySharing);
+}
+
+TEST(DeviceOsTest, GivenUnknownDriverModelWhenQueryingExportHandleTypesThenNoTypeIsReturned) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.ClIntelExternalMemoryExportExtension.set(true);
+    auto device = std::make_unique<MockClDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(defaultHwInfo.get()));
+    auto &rootDeviceEnvironment = device->getDevice().getRootDeviceEnvironmentRef();
+    rootDeviceEnvironment.osInterface = std::make_unique<OSInterface>();
+    rootDeviceEnvironment.osInterface->setDriverModel(std::make_unique<MockDriverModel>(DriverModelType::unknown));
+    device->deviceInfo.externalMemoryExportHandleTypes.clear();
+    device->deviceExtensions.clear();
+    device->initializeOsSpecificCaps();
+
+    size_t paramValueSizeRet = 1;
+    EXPECT_EQ(CL_SUCCESS, device->getDeviceInfo(CL_DEVICE_EXTERNAL_MEMORY_EXPORT_HANDLE_TYPES_INTEL, 0, nullptr, &paramValueSizeRet));
+    EXPECT_EQ(0u, paramValueSizeRet);
+    EXPECT_FALSE(hasSubstr(device->deviceExtensions, std::string("cl_intel_external_memory_export")));
+    EXPECT_EQ(static_cast<cl_uint>(CL_EXTERNAL_MEMORY_HANDLE_OPAQUE_WIN32_KHR), device->deviceInfo.externalMemorySharing);
 }
 
 TEST(DeviceOsTest, WhenCreatingDeviceThenSimultaneousInteropsIsSupported) {

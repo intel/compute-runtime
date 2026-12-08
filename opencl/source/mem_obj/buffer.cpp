@@ -131,6 +131,11 @@ cl_mem Buffer::validateInputAndCreateBuffer(cl_context context,
         return nullptr;
     }
 
+    if (memoryProperties.flags.shareable && !MemObjHelper::isExportDeviceSetSupported(memoryProperties, *pContext)) {
+        retVal = CL_INVALID_DEVICE;
+        return nullptr;
+    }
+
     auto pDevice = pContext->getDevice(0);
     bool allowCreateBuffersWithUnrestrictedSize = isValueSet(flags, CL_MEM_ALLOW_UNRESTRICTED_SIZE_INTEL) ||
                                                   isValueSet(flagsIntel, CL_MEM_ALLOW_UNRESTRICTED_SIZE_INTEL) ||
@@ -244,7 +249,8 @@ bool inline copyHostPointer(Buffer *buffer,
     auto memory = buffer->getGraphicsAllocation(rootDeviceIndex);
     auto isCompressionEnabled = memory->isCompressionEnabled();
     const bool isLocalMemory = memory->isAllocatedInLocalMemoryPool();
-    const bool gpuCopyRequired = isCompressionEnabled || isLocalMemory;
+    const bool isCpuInaccessible = (memory->getUnderlyingBuffer() == nullptr);
+    const bool gpuCopyRequired = isCompressionEnabled || isLocalMemory || isCpuInaccessible;
     if (gpuCopyRequired) {
         auto &hwInfo = device.getHardwareInfo();
 
@@ -342,6 +348,7 @@ Buffer *Buffer::create(Context *context,
     if (implicitScalingEnabled == false &&
         useHostPtr == false &&
         memoryProperties.flags.forceHostMemory == false &&
+        memoryProperties.flags.shareable == false &&
         bufferCreateArgs.isAllocationForPool == false &&
         memoryProperties.associatedDevices.empty()) {
         cl_int poolAllocRet = CL_SUCCESS;
@@ -838,6 +845,10 @@ bool Buffer::isReadWriteOnCpuAllowed(const Device &device) {
     }
 
     if (graphicsAllocation->isAllocatedInLocalMemoryPool()) {
+        return false;
+    }
+
+    if (graphicsAllocation->getUnderlyingBuffer() == nullptr) {
         return false;
     }
 

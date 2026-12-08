@@ -53,6 +53,10 @@ bool MemObjHelper::validateMemoryPropertiesForImage(const MemoryProperties &memo
         return false;
     }
 
+    if (memoryProperties.flags.shareable && parent != nullptr) {
+        return false;
+    }
+
     auto parentMemObj = castToObject<MemObj>(parent);
     if (parentMemObj != nullptr && flags) {
         auto parentFlags = parentMemObj->getFlags();
@@ -84,6 +88,7 @@ AllocationProperties MemObjHelper::getAllocationPropertiesWithImageInfo(
 
     auto deviceBitfield = MemoryPropertiesHelper::adjustDeviceBitfield(rootDeviceIndex, memoryProperties, subDevicesBitfieldParam);
     AllocationProperties allocationProperties{rootDeviceIndex, allocateMemory, &imgInfo, AllocationType::image, deviceBitfield};
+    allocationProperties.flags.shareable = memoryProperties.flags.shareable;
     MemoryPropertiesHelper::fillPoliciesInProperties(allocationProperties, memoryProperties, hwInfo, deviceOnlyVisibilty);
     return allocationProperties;
 }
@@ -106,6 +111,9 @@ SVMAllocsManager::SvmAllocationProperties MemObjHelper::getSvmAllocationProperti
 
 bool MemObjHelper::isSuitableForCompression(bool compressionSupported, const MemoryProperties &properties, Context &context, bool preferCompression, bool isImageAllocation) {
     if (!compressionSupported) {
+        return false;
+    }
+    if (!context.getMemoryManager()->isCompressionSupportedForShareable(properties.flags.shareable)) {
         return false;
     }
     if (context.getRootDeviceIndices().size() > 1u) {
@@ -138,12 +146,24 @@ bool MemObjHelper::isSuitableForCompression(bool compressionSupported, const Mem
     return properties.flags.compressedHint;
 }
 
+bool MemObjHelper::isExportDeviceSetSupported(const MemoryProperties &memoryProperties, const Context &context) {
+    const auto &devices = memoryProperties.associatedDevices;
+    if (devices.empty()) {
+        return context.getNumDevices() == 1u;
+    }
+    return devices.size() == 1u;
+}
+
 bool MemObjHelper::validateExtraMemoryProperties(const MemoryProperties &memoryProperties, cl_mem_flags flags, cl_mem_flags_intel flagsIntel, const Context &context) {
     bool compressedFlagSet = isValueSet(flags, CL_MEM_COMPRESSED_HINT_INTEL) ||
                              isValueSet(flagsIntel, CL_MEM_COMPRESSED_HINT_INTEL);
     bool uncompressedFlagSet = isValueSet(flags, CL_MEM_UNCOMPRESSED_HINT_INTEL) ||
                                isValueSet(flagsIntel, CL_MEM_UNCOMPRESSED_HINT_INTEL);
     if (compressedFlagSet && uncompressedFlagSet) {
+        return false;
+    }
+
+    if (memoryProperties.flags.shareable && isValueSet(flags, CL_MEM_USE_HOST_PTR)) {
         return false;
     }
 

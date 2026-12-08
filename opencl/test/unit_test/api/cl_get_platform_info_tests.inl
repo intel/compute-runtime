@@ -212,6 +212,10 @@ TEST_F(ClGetPlatformInfoTests, WhenCheckingPlatformExtensionsWithVersionThenThey
             EXPECT_EQ(CL_MAKE_VERSION(1u, 2u, 0), platformExtensionsWithVersion[i].version);
         } else if (strcmp(platformExtensionsWithVersion[i].name, "cl_khr_external_memory") == 0) {
             EXPECT_EQ(CL_MAKE_VERSION(0, 9u, 1u), platformExtensionsWithVersion[i].version);
+        } else if ((strcmp(platformExtensionsWithVersion[i].name, "cl_intel_external_memory_export") == 0) ||
+                   (strcmp(platformExtensionsWithVersion[i].name, "cl_intel_external_memory_export_dma_buf") == 0) ||
+                   (strcmp(platformExtensionsWithVersion[i].name, "cl_intel_external_memory_export_win32") == 0)) {
+            EXPECT_EQ(CL_MAKE_VERSION(0, 9u, 0), platformExtensionsWithVersion[i].version);
         } else {
             EXPECT_EQ(CL_MAKE_VERSION(1u, 0, 0), platformExtensionsWithVersion[i].version);
         }
@@ -220,6 +224,31 @@ TEST_F(ClGetPlatformInfoTests, WhenCheckingPlatformExtensionsWithVersionThenThey
     }
 
     EXPECT_STREQ(pPlatform->getPlatformInfo().extensions.c_str(), allExtensions.c_str());
+}
+
+TEST_F(ClGetPlatformInfoTests, GivenExternalMemoryExportHandleTypesWhenGettingPlatformInfoThenDeviceValueIsReturned) {
+    auto &exportHandleTypes = static_cast<MockClDevice *>(pPlatform->getClDevice(0))->deviceInfo.externalMemoryExportHandleTypes;
+    VariableBackup<StackVec<cl_external_memory_handle_type_khr, 1>> exportHandleTypesBackup{&exportHandleTypes};
+    exportHandleTypes = {CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR};
+
+    cl_external_memory_handle_type_khr handleType = 0;
+    cl_int retVal = clGetPlatformInfo(pPlatform, CL_PLATFORM_EXTERNAL_MEMORY_EXPORT_HANDLE_TYPES_INTEL, sizeof(handleType), &handleType, &retSize);
+    EXPECT_EQ(CL_SUCCESS, retVal);
+    EXPECT_EQ(sizeof(cl_external_memory_handle_type_khr), retSize);
+    EXPECT_EQ(static_cast<cl_external_memory_handle_type_khr>(CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR), handleType);
+}
+
+TEST_F(ClGetPlatformInfoTests, GivenSeveralExternalMemoryExportHandleTypesWhenGettingPlatformInfoThenAllAreReturned) {
+    auto &exportHandleTypes = static_cast<MockClDevice *>(pPlatform->getClDevice(0))->deviceInfo.externalMemoryExportHandleTypes;
+    VariableBackup<StackVec<cl_external_memory_handle_type_khr, 1>> exportHandleTypesBackup{&exportHandleTypes};
+    exportHandleTypes = {CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR, CL_EXTERNAL_MEMORY_HANDLE_OPAQUE_FD_KHR};
+
+    cl_external_memory_handle_type_khr handleTypes[2] = {};
+    cl_int retVal = clGetPlatformInfo(pPlatform, CL_PLATFORM_EXTERNAL_MEMORY_EXPORT_HANDLE_TYPES_INTEL, sizeof(handleTypes), handleTypes, &retSize);
+    EXPECT_EQ(CL_SUCCESS, retVal);
+    EXPECT_EQ(sizeof(handleTypes), retSize);
+    EXPECT_EQ(static_cast<cl_external_memory_handle_type_khr>(CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR), handleTypes[0]);
+    EXPECT_EQ(static_cast<cl_external_memory_handle_type_khr>(CL_EXTERNAL_MEMORY_HANDLE_OPAQUE_FD_KHR), handleTypes[1]);
 }
 
 class GetPlatformInfoTests : public PlatformFixture,

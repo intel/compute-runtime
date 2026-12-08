@@ -991,6 +991,26 @@ TEST_F(WddmMemoryManagerSimpleTest, givenMemoryManagerWhenAllocateGraphicsMemory
     EXPECT_EQ(0u, memoryManager->getUsedSystemMemorySize());
 }
 
+TEST_F(WddmMemoryManagerSimpleTest, givenShareableFlagWhenAllocatingImageInSystemMemoryThenAllocationIsShareableOnlyIfRequested) {
+    memoryManager.reset(new MockWddmMemoryManager(false, false, executionEnvironment));
+    ImageDescriptor imgDesc = {};
+    imgDesc.imageWidth = 16;
+    imgDesc.imageHeight = 16;
+    imgDesc.imageType = ImageType::image2D;
+    auto imgInfo = MockGmm::initImgInfo(imgDesc, 0, nullptr);
+
+    for (const bool shareable : {false, true}) {
+        AllocationProperties properties{csr->getRootDeviceIndex(), true, &imgInfo, AllocationType::image, mockDeviceBitfield};
+        properties.flags.shareable = shareable;
+
+        auto allocation = static_cast<WddmAllocation *>(memoryManager->allocateGraphicsMemoryWithProperties(properties));
+        ASSERT_NE(nullptr, allocation);
+        EXPECT_EQ(MemoryPool::systemCpuInaccessible, allocation->getMemoryPool());
+        EXPECT_EQ(shareable, allocation->isShareable());
+        memoryManager->freeGraphicsMemory(allocation);
+    }
+}
+
 class MockCreateWddmAllocationMemoryManager : public MockWddmMemoryManager {
   public:
     MockCreateWddmAllocationMemoryManager(NEO::ExecutionEnvironment &execEnv) : MockWddmMemoryManager(execEnv) {}

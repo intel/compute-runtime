@@ -252,6 +252,10 @@ cl_int ClDevice::getDeviceInfo(cl_device_info paramName,
         src = deviceInfo.extensionsWithVersion.data();
         retSize = srcSize = deviceInfo.extensionsWithVersion.size() * sizeof(cl_name_version);
         break;
+    case CL_DEVICE_EXTERNAL_MEMORY_EXPORT_HANDLE_TYPES_INTEL:
+        src = deviceInfo.externalMemoryExportHandleTypes.data();
+        retSize = srcSize = deviceInfo.externalMemoryExportHandleTypes.size() * sizeof(cl_external_memory_handle_type_khr);
+        break;
     case CL_DEVICE_SUPPORTED_THREAD_ARBITRATION_POLICY_INTEL:
         src = deviceInfo.supportedThreadArbitrationPolicies.data();
         retSize = srcSize = deviceInfo.supportedThreadArbitrationPolicies.size() * sizeof(cl_uint);

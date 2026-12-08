@@ -51,8 +51,10 @@ class MockClDevice : public ClDevice {
     using ClDevice::getQueueFamilyCapabilities;
     using ClDevice::getQueueFamilyCapabilitiesAll;
     using ClDevice::initializeCaps;
+    using ClDevice::initializeOsSpecificCaps;
     using ClDevice::loadRequiredLibBinary;
     using ClDevice::name;
+    using ClDevice::platformId;
     using ClDevice::requiredLibsRegistry;
     using ClDevice::simultaneousInterops;
     using ClDevice::subDevices;

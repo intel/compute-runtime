@@ -11,11 +11,13 @@
 #include "shared/source/helpers/image_plane.h"
 #include "shared/source/os_interface/linux/drm_allocation.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
+#include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/mocks/linux/mock_drm_memory_manager.h"
 #include "shared/test/common/mocks/mock_gmm.h"
 #include "shared/test/common/mocks/mock_sip.h"
 #include "shared/test/common/mocks/mock_sip_wrapper.h"
 #include "shared/test/common/os_interface/linux/drm_memory_manager_fixture.h"
+#include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
 #include "shared/test/common/test_macros/hw_test.h"
 #include "shared/test/common/utilities/base_object_utils.h"
 
@@ -44,6 +46,7 @@ struct ClDrmMemoryManagerTest : public DrmMemoryManagerTest {
 
         executionEnvironment = MockClDevice::prepareExecutionEnvironment(defaultHwInfo.get(), numRootDevices - 1);
         DrmMemoryManagerFixture::setUpT<GfxFamily>(DrmMockCustom::create(*executionEnvironment->rootDeviceEnvironments[0]).release(), false);
+        debugManager.flags.ClIntelExternalMemoryExportExtension.set(true);
         pClDevice = new MockClDevice{device};
         device->incRefInternal();
     }
@@ -78,6 +81,120 @@ HWTEST_TEMPLATED_F(ClDrmMemoryManagerTest, givenDrmBufferWhenItIsQueriedForInter
     EXPECT_EQ(retVal, CL_SUCCESS);
 
     EXPECT_EQ(static_cast<uint64_t>(1337), handle);
+}
+
+HWTEST_TEMPLATED_F(ClDrmMemoryManagerTest, givenShareableBufferWhenQueriedForDmaBufThenDuplicateIsReturnedAndInternalFdIsClosedOnRelease) {
+    static int dupCalls = 0;
+    dupCalls = 0;
+    VariableBackup<int (*)(int)> dupBackup{&SysCalls::sysCallsDup, [](int fd) -> int {
+                                               ++dupCalls;
+                                               return (fd == 1337) ? 1338 : -1;
+                                           }};
+    mock->ioctlExpected.total = -1;
+    mock->outputFd = 1337;
+    MockContext context(pClDevice);
+
+    cl_mem_properties properties[] = {CL_MEM_EXTERNAL_MEMORY_EXPORT_HANDLE_TYPE_INTEL, CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR, 0};
+    auto retVal = CL_SUCCESS;
+    auto buffer = clCreateBufferWithProperties(&context, properties, CL_MEM_READ_WRITE, MemoryConstants::pageSize, nullptr, &retVal);
+    ASSERT_EQ(CL_SUCCESS, retVal);
+
+    const int closesBefore = closeCalledCount;
+    size_t sizeRet = 0u;
+    EXPECT_EQ(CL_SUCCESS, clGetMemObjectInfo(buffer, CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR, 0u, nullptr, &sizeRet));
+    char tooSmall = 0;
+    EXPECT_EQ(CL_INVALID_VALUE, clGetMemObjectInfo(buffer, CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR, sizeof(tooSmall), &tooSmall, nullptr));
+    EXPECT_EQ(0, dupCalls);
+
+    int fd = -1;
+    EXPECT_EQ(CL_SUCCESS, clGetMemObjectInfo(buffer, CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR, sizeof(fd), &fd, nullptr));
+    EXPECT_EQ(1338, fd);
+    EXPECT_EQ(1, dupCalls);
+    EXPECT_EQ(closesBefore, closeCalledCount);
+
+    EXPECT_EQ(CL_SUCCESS, clReleaseMemObject(buffer));
+    EXPECT_EQ(closesBefore + 1, closeCalledCount);
+    EXPECT_EQ(1337, closeInputFd);
+}
+
+HWTEST_TEMPLATED_F(ClDrmMemoryManagerTest, givenExportedBufferWhoseDmaBufCannotBeObtainedAnymoreWhenReleasedThenNothingIsClosed) {
+    VariableBackup<int (*)(int)> dupBackup{&SysCalls::sysCallsDup, [](int fd) -> int { return 1338; }};
+    mock->ioctlExpected.total = -1;
+    mock->outputFd = 1337;
+    MockContext context(pClDevice);
+
+    cl_mem_properties properties[] = {CL_MEM_EXTERNAL_MEMORY_EXPORT_HANDLE_TYPE_INTEL, CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR, 0};
+    auto retVal = CL_SUCCESS;
+    auto buffer = clCreateBufferWithProperties(&context, properties, CL_MEM_READ_WRITE, MemoryConstants::pageSize, nullptr, &retVal);
+    ASSERT_EQ(CL_SUCCESS, retVal);
+    int fd = -1;
+    ASSERT_EQ(CL_SUCCESS, clGetMemObjectInfo(buffer, CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR, sizeof(fd), &fd, nullptr));
+    castToObject<Buffer>(buffer)->getGraphicsAllocation(pClDevice->getRootDeviceIndex())->clearInternalHandle(0u);
+    mock->failOnPrimeHandleToFd = true;
+
+    const int closesBefore = closeCalledCount;
+    EXPECT_EQ(CL_SUCCESS, clReleaseMemObject(buffer));
+    EXPECT_EQ(closesBefore, closeCalledCount);
+}
+
+HWTEST_TEMPLATED_F(ClDrmMemoryManagerTest, givenShareableBufferNeverQueriedForHandleWhenReleasedThenNothingIsClosed) {
+    mock->ioctlExpected.total = -1;
+    MockContext context(pClDevice);
+
+    cl_mem_properties properties[] = {CL_MEM_EXTERNAL_MEMORY_EXPORT_HANDLE_TYPE_INTEL, CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR, 0};
+    auto retVal = CL_SUCCESS;
+    auto buffer = clCreateBufferWithProperties(&context, properties, CL_MEM_READ_WRITE, MemoryConstants::pageSize, nullptr, &retVal);
+    ASSERT_EQ(CL_SUCCESS, retVal);
+
+    const int closesBefore = closeCalledCount;
+    EXPECT_EQ(CL_SUCCESS, clReleaseMemObject(buffer));
+    EXPECT_EQ(closesBefore, closeCalledCount);
+}
+
+HWTEST_TEMPLATED_F(ClDrmMemoryManagerTest, givenDmaBufThatCannotBeDuplicatedWhenQueryingShareableBufferThenOutOfResourcesIsReturned) {
+    VariableBackup<int (*)(int)> dupBackup{&SysCalls::sysCallsDup, [](int fd) -> int { return -1; }};
+    mock->ioctlExpected.total = -1;
+    mock->outputFd = 1337;
+    MockContext context(pClDevice);
+
+    cl_mem_properties properties[] = {CL_MEM_EXTERNAL_MEMORY_EXPORT_HANDLE_TYPE_INTEL, CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR, 0};
+    auto retVal = CL_SUCCESS;
+    auto buffer = clCreateBufferWithProperties(&context, properties, CL_MEM_READ_WRITE, MemoryConstants::pageSize, nullptr, &retVal);
+    ASSERT_EQ(CL_SUCCESS, retVal);
+
+    int fd = -1;
+    EXPECT_EQ(CL_OUT_OF_RESOURCES, clGetMemObjectInfo(buffer, CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR, sizeof(fd), &fd, nullptr));
+    EXPECT_EQ(-1, fd);
+
+    EXPECT_EQ(CL_SUCCESS, clReleaseMemObject(buffer));
+}
+
+HWTEST_TEMPLATED_F(ClDrmMemoryManagerTest, givenShareableImageWhenQueriedForDmaBufThenDuplicateIsReturned) {
+    if (!defaultHwInfo->capabilityTable.supportsImages) {
+        GTEST_SKIP();
+    }
+    VariableBackup<int (*)(int)> dupBackup{&SysCalls::sysCallsDup, [](int fd) -> int {
+                                               return (fd == 7331) ? 7332 : -1;
+                                           }};
+    mock->ioctlExpected.total = -1;
+    mock->outputFd = 7331;
+    MockContext context(pClDevice);
+
+    cl_image_format imageFormat = {CL_R, CL_UNORM_INT8};
+    cl_image_desc imageDesc = {};
+    imageDesc.image_type = CL_MEM_OBJECT_IMAGE2D;
+    imageDesc.image_width = 64u;
+    imageDesc.image_height = 64u;
+    cl_mem_properties properties[] = {CL_MEM_EXTERNAL_MEMORY_EXPORT_HANDLE_TYPE_INTEL, CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR, 0};
+    auto retVal = CL_SUCCESS;
+    auto image = clCreateImageWithProperties(&context, properties, CL_MEM_READ_WRITE, &imageFormat, &imageDesc, nullptr, &retVal);
+    ASSERT_EQ(CL_SUCCESS, retVal);
+
+    int fd = -1;
+    EXPECT_EQ(CL_SUCCESS, clGetMemObjectInfo(image, CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR, sizeof(fd), &fd, nullptr));
+    EXPECT_EQ(7332, fd);
+
+    EXPECT_EQ(CL_SUCCESS, clReleaseMemObject(image));
 }
 
 HWTEST_TEMPLATED_F(ClDrmMemoryManagerTest, givenDrmMemoryManagerWhenTiledImageWithMipCountZeroIsBeingCreatedThenallocateGraphicsMemoryForImageIsUsed) {

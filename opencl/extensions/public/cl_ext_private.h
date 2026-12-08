@@ -428,3 +428,40 @@ typedef struct _cl_kernel_allocation_info_intel {
 #if !defined(CL_DEVICE_BFLOAT16_FP_ATOMIC_CAPABILITIES_EXT)
 #define CL_DEVICE_BFLOAT16_FP_ATOMIC_CAPABILITIES_EXT 0x10012
 #endif
+
+/***************************************************************
+ * cl_intel_external_memory_export
+ ***************************************************************/
+#define cl_intel_external_memory_export 1
+#define CL_INTEL_EXTERNAL_MEMORY_EXPORT_EXTENSION_NAME \
+    "cl_intel_external_memory_export"
+
+// cl_platform_info
+#define CL_PLATFORM_EXTERNAL_MEMORY_EXPORT_HANDLE_TYPES_INTEL 0x4260
+
+// cl_device_info
+#define CL_DEVICE_EXTERNAL_MEMORY_EXPORT_HANDLE_TYPES_INTEL 0x4261
+
+// cl_mem_info
+#define CL_MEM_EXTERNAL_MEMORY_EXPORT_HANDLE_TYPE_INTEL 0x4262
+
+/***************************************************************
+ * cl_intel_external_memory_export_dma_buf
+ ***************************************************************/
+#define cl_intel_external_memory_export_dma_buf 1
+#define CL_INTEL_EXTERNAL_MEMORY_EXPORT_DMA_BUF_EXTENSION_NAME \
+    "cl_intel_external_memory_export_dma_buf"
+
+/***************************************************************
+ * cl_intel_external_memory_export_opaque_fd
+ ***************************************************************/
+#define cl_intel_external_memory_export_opaque_fd 1
+#define CL_INTEL_EXTERNAL_MEMORY_EXPORT_OPAQUE_FD_EXTENSION_NAME \
+    "cl_intel_external_memory_export_opaque_fd"
+
+/***************************************************************
+ * cl_intel_external_memory_export_win32
+ ***************************************************************/
+#define cl_intel_external_memory_export_win32 1
+#define CL_INTEL_EXTERNAL_MEMORY_EXPORT_WIN32_EXTENSION_NAME \
+    "cl_intel_external_memory_export_win32"

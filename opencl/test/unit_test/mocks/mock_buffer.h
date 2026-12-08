@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2018-2025 Intel Corporation
+ * Copyright (C) 2018-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -48,6 +48,7 @@ class MockBuffer : public MockBufferStorage, public Buffer {
     using MemObj::isZeroCopy;
     using MemObj::memObjectType;
     using MemObj::memoryStorage;
+    using MemObj::multiGraphicsAllocation;
     using MemObj::sizeInPoolAllocator;
     using MockBufferStorage::device;
 

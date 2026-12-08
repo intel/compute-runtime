@@ -436,7 +436,8 @@ TEST(Buffer, givenBufferWithoutContextWhenCheckingTailPatternThenTailIsReportedV
 }
 
 TEST(Buffer, whenBufferAllocatedInLocalMemoryThenCpuCopyIsDisallowed) {
-    MockGraphicsAllocation allocation{};
+    uint8_t storage[MemoryConstants::cacheLineSize] = {};
+    MockGraphicsAllocation allocation{storage, sizeof(storage)};
     MockBuffer buffer(allocation);
     UltDeviceFactory factory{1, 0};
     auto &device = *factory.rootDevices[0];
@@ -449,7 +450,8 @@ TEST(Buffer, whenBufferAllocatedInLocalMemoryThenCpuCopyIsDisallowed) {
 }
 
 TEST(Buffer, givenNoCpuAccessWhenIsReadWriteOnCpuAllowedIsCalledThenReturnFalse) {
-    MockGraphicsAllocation allocation{};
+    uint8_t storage[MemoryConstants::cacheLineSize] = {};
+    MockGraphicsAllocation allocation{storage, sizeof(storage)};
     MockBuffer buffer(allocation);
     UltDeviceFactory factory{1, 0};
     auto &device = *factory.rootDevices[0];
@@ -1236,6 +1238,84 @@ TEST_F(CompressedBuffersCopyHostMemoryTests, givenCompressedBufferWhenWriteBuffe
     buffer.reset(Buffer::create(context.get(), CL_MEM_COPY_HOST_PTR, bufferSize, hostPtr, retVal));
     EXPECT_EQ(CL_OUT_OF_RESOURCES, retVal);
     EXPECT_EQ(nullptr, buffer.get());
+}
+
+struct CpuInaccessibleBufferMemoryManager : MockMemoryManager {
+    using MockMemoryManager::MockMemoryManager;
+
+    GraphicsAllocation *allocateGraphicsMemoryWithProperties(const AllocationProperties &properties, const void *ptr) override {
+        auto allocation = MockMemoryManager::allocateGraphicsMemoryWithProperties(properties, ptr);
+        if (allocation && properties.allocationType == AllocationType::buffer) {
+            allocation->setCpuPtrAndGpuAddress(nullptr, allocation->getGpuAddress());
+        }
+        return allocation;
+    }
+
+    void *lockResourceImpl(GraphicsAllocation &gfxAllocation) override {
+        lockResourceCalled++;
+        return lockedStorage;
+    }
+
+    void *lockedStorage = nullptr;
+};
+
+struct CpuInaccessibleBufferCopyHostMemoryTests : public CompressedBuffersTests {
+    void SetUp() override {
+        CompressedBuffersTests::SetUp();
+        memoryManager = new CpuInaccessibleBufferMemoryManager(false, *device->getExecutionEnvironment());
+        device->injectMemoryManager(memoryManager);
+        context->memoryManager = device->getMemoryManager();
+        mockCmdQ = new MockCommandQueue();
+        context->setSpecialQueue(mockCmdQ, device->getRootDeviceIndex());
+    }
+
+    DebugManagerStateRestore restorer;
+    CpuInaccessibleBufferMemoryManager *memoryManager = nullptr;
+    MockCommandQueue *mockCmdQ = nullptr;
+};
+
+TEST_F(CpuInaccessibleBufferCopyHostMemoryTests, givenBufferWithoutCpuPointerWhenCopyingHostPtrThenItIsWrittenByTheGpu) {
+    debugManager.flags.CopyHostPtrOnCpu.set(0);
+
+    buffer.reset(Buffer::create(context.get(), CL_MEM_COPY_HOST_PTR, bufferSize, hostPtr, retVal));
+    ASSERT_EQ(CL_SUCCESS, retVal);
+    ASSERT_EQ(nullptr, buffer->getGraphicsAllocation(device->getRootDeviceIndex())->getUnderlyingBuffer());
+
+    EXPECT_EQ(0u, memoryManager->lockResourceCalled);
+    EXPECT_EQ(1u, mockCmdQ->writeBufferCounter);
+    EXPECT_TRUE(mockCmdQ->writeBufferBlocking);
+    EXPECT_EQ(bufferSize, mockCmdQ->writeBufferSize);
+    EXPECT_EQ(hostPtr, mockCmdQ->writeBufferPtr);
+}
+
+TEST_F(CpuInaccessibleBufferCopyHostMemoryTests, givenBufferWithoutCpuPointerAndCpuCopyAllowedWhenCopyingHostPtrThenItIsCopiedThroughTheLockedPointer) {
+    debugManager.flags.CopyHostPtrOnCpu.set(1);
+    for (size_t i = 0; i < arrayCount(hostPtr); i++) {
+        hostPtr[i] = static_cast<uint32_t>(i);
+    }
+    std::vector<uint32_t> lockedStorage(arrayCount(hostPtr), 0u);
+    memoryManager->lockedStorage = lockedStorage.data();
+
+    buffer.reset(Buffer::create(context.get(), CL_MEM_COPY_HOST_PTR, bufferSize, hostPtr, retVal));
+    ASSERT_EQ(CL_SUCCESS, retVal);
+    ASSERT_EQ(nullptr, buffer->getGraphicsAllocation(device->getRootDeviceIndex())->getUnderlyingBuffer());
+
+    EXPECT_EQ(1u, memoryManager->lockResourceCalled);
+    EXPECT_EQ(0u, mockCmdQ->writeBufferCounter);
+    EXPECT_EQ(0, memcmp(lockedStorage.data(), hostPtr, bufferSize));
+}
+
+TEST_F(CpuInaccessibleBufferCopyHostMemoryTests, givenBufferWithoutCpuPointerWhenCpuCopyIsRequiredForReadOrWriteThenItIsNotAllowed) {
+    buffer.reset(Buffer::create(context.get(), CL_MEM_READ_WRITE, bufferSize, nullptr, retVal));
+    ASSERT_EQ(CL_SUCCESS, retVal);
+    ASSERT_EQ(nullptr, buffer->getGraphicsAllocation(device->getRootDeviceIndex())->getUnderlyingBuffer());
+    memoryManager->cpuCopyRequired = true;
+    MockCommandQueue cmdQ(*context);
+
+    EXPECT_FALSE(buffer->isReadWriteOnCpuAllowed(device->getDevice()));
+    for (const cl_command_type commandType : {static_cast<cl_command_type>(CL_COMMAND_READ_BUFFER), static_cast<cl_command_type>(CL_COMMAND_WRITE_BUFFER)}) {
+        EXPECT_FALSE(cmdQ.bufferCpuCopyAllowed(buffer.get(), commandType, CL_TRUE, bufferSize, hostPtr, 0u, nullptr));
+    }
 }
 
 class BufferTest : public ClDeviceFixture,

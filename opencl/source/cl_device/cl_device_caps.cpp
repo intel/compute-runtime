@@ -178,7 +178,6 @@ void ClDevice::initializeCaps() {
         deviceExtensions += "cl_khr_pci_bus_info ";
     }
 
-    deviceInfo.deviceExtensions = deviceExtensions.c_str();
     deviceInfo.builtInKernels = "";
 
     deviceInfo.deviceType = CL_DEVICE_TYPE_GPU;
@@ -347,6 +346,8 @@ void ClDevice::initializeCaps() {
 
     initializeOsSpecificCaps();
     getOpenclCFeaturesList(hwInfo, deviceInfo.openclCFeatures);
+
+    deviceInfo.deviceExtensions = deviceExtensions.c_str();
 }
 
 void ClDevice::initializeExtensionsWithVersion() {

@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2021-2024 Intel Corporation
+ * Copyright (C) 2021-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -22,6 +22,8 @@ bool ClMemoryPropertiesHelper::parseMemoryProperties(const cl_mem_properties_int
     Device *pDevice = context.getDevice(0)->getDevice().getRootDevice();
     uint64_t handle = 0;
     uint64_t handleType = 0;
+    cl_external_memory_handle_type_khr exportHandleType = 0;
+    int externalMemoryPropertyCount = 0;
     uintptr_t hostptr = 0;
     std::vector<Device *> devices;
 
@@ -55,10 +57,12 @@ bool ClMemoryPropertiesHelper::parseMemoryProperties(const cl_mem_properties_int
                 hostptr = static_cast<uintptr_t>(properties[i + 1]);
                 break;
             case CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR:
+                externalMemoryPropertyCount += 1;
                 handle = static_cast<uint64_t>(properties[i + 1]);
                 handleType = static_cast<uint64_t>(UnifiedSharingHandleType::linuxFd);
                 break;
             case CL_EXTERNAL_MEMORY_HANDLE_OPAQUE_WIN32_KHR:
+                externalMemoryPropertyCount += 1;
                 handle = static_cast<uint64_t>(properties[i + 1]);
                 handleType = static_cast<uint64_t>(UnifiedSharingHandleType::win32Nt);
                 break;
@@ -73,10 +77,26 @@ bool ClMemoryPropertiesHelper::parseMemoryProperties(const cl_mem_properties_int
                     i++;
                 }
                 break;
+            case CL_MEM_EXTERNAL_MEMORY_EXPORT_HANDLE_TYPE_INTEL: {
+                if (objectType == ClMemoryPropertiesHelper::ObjType::unknown) {
+                    return false;
+                }
+                exportHandleType = static_cast<cl_external_memory_handle_type_khr>(properties[i + 1]);
+                externalMemoryPropertyCount += (exportHandleType != 0) ? 1 : 0;
+                const auto &exportHandleTypes = context.getDevice(0)->getDeviceInfo().externalMemoryExportHandleTypes;
+                if ((exportHandleType != 0) && (std::find(exportHandleTypes.begin(), exportHandleTypes.end(), exportHandleType) == exportHandleTypes.end())) {
+                    return false;
+                }
+                break;
+            }
             default:
                 return false;
             }
         }
+    }
+
+    if (externalMemoryPropertyCount > 1) {
+        return false;
     }
 
     memoryProperties = ClMemoryPropertiesHelper::createMemoryProperties(flags, flagsIntel, allocflags, pDevice);
@@ -84,6 +104,8 @@ bool ClMemoryPropertiesHelper::parseMemoryProperties(const cl_mem_properties_int
     memoryProperties.handle = handle;
     memoryProperties.hostptr = hostptr;
     memoryProperties.associatedDevices = devices;
+    memoryProperties.exportHandleType = exportHandleType;
+    memoryProperties.flags.shareable = !!exportHandleType;
 
     switch (objectType) {
     case ClMemoryPropertiesHelper::ObjType::buffer:

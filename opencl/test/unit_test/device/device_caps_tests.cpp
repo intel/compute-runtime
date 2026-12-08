@@ -990,6 +990,10 @@ TEST_F(DeviceGetCapsTest, givenDefaultDeviceWhenQueriedForExtensionsWithVersionT
             EXPECT_EQ(CL_MAKE_VERSION(1u, 2u, 0), extensionWithVersion.version);
         } else if (strcmp(extensionWithVersion.name, "cl_khr_external_memory") == 0) {
             EXPECT_EQ(CL_MAKE_VERSION(0, 9u, 1u), extensionWithVersion.version);
+        } else if ((strcmp(extensionWithVersion.name, "cl_intel_external_memory_export") == 0) ||
+                   (strcmp(extensionWithVersion.name, "cl_intel_external_memory_export_dma_buf") == 0) ||
+                   (strcmp(extensionWithVersion.name, "cl_intel_external_memory_export_win32") == 0)) {
+            EXPECT_EQ(CL_MAKE_VERSION(0, 9u, 0), extensionWithVersion.version);
         } else {
             EXPECT_EQ(CL_MAKE_VERSION(1u, 0, 0), extensionWithVersion.version);
         }
@@ -1011,6 +1015,10 @@ TEST_F(DeviceGetCapsTest, givenClDeviceWhenGetExtensionsVersionCalledThenCorrect
             EXPECT_EQ(CL_MAKE_VERSION(1u, 2u, 0), pClDevice->getExtensionVersion(std::string(extensionWithVersion.name)));
         } else if (strcmp(extensionWithVersion.name, "cl_khr_external_memory") == 0) {
             EXPECT_EQ(CL_MAKE_VERSION(0, 9u, 1u), pClDevice->getExtensionVersion(std::string(extensionWithVersion.name)));
+        } else if ((strcmp(extensionWithVersion.name, "cl_intel_external_memory_export") == 0) ||
+                   (strcmp(extensionWithVersion.name, "cl_intel_external_memory_export_dma_buf") == 0) ||
+                   (strcmp(extensionWithVersion.name, "cl_intel_external_memory_export_win32") == 0)) {
+            EXPECT_EQ(CL_MAKE_VERSION(0, 9u, 0), pClDevice->getExtensionVersion(std::string(extensionWithVersion.name)));
         } else {
             EXPECT_EQ(CL_MAKE_VERSION(1u, 0, 0), pClDevice->getExtensionVersion(std::string(extensionWithVersion.name)));
         }
@@ -1599,6 +1607,35 @@ TEST_F(DeviceGetCapsTest, givenMultiplePhysicalAdaptersWhenQueryingRootDeviceRes
 TEST_F(DeviceGetCapsTest, givenClKhrExternalMemoryExtensionEnabledWhenCapsAreCreatedThenDeviceInfoReportsSupportOfExternalMemorySharing) {
     auto device = std::make_unique<MockClDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(defaultHwInfo.get()));
     EXPECT_TRUE(device->deviceInfo.externalMemorySharing);
+}
+
+TEST_F(DeviceGetCapsTest, givenExternalMemoryExportExtensionDisabledWhenQueryingExportHandleTypesThenEmptyListIsReturned) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.ClIntelExternalMemoryExportExtension.set(false);
+    auto device = std::make_unique<MockClDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(defaultHwInfo.get()));
+
+    cl_external_memory_handle_type_khr handleType = 0xdead;
+    size_t paramValueSizeRet = 1;
+    auto retVal = device->getDeviceInfo(CL_DEVICE_EXTERNAL_MEMORY_EXPORT_HANDLE_TYPES_INTEL, sizeof(handleType), &handleType, &paramValueSizeRet);
+    EXPECT_EQ(CL_SUCCESS, retVal);
+    EXPECT_EQ(0u, paramValueSizeRet);
+    EXPECT_EQ(0xdeadu, handleType);
+}
+
+TEST_F(DeviceGetCapsTest, givenSeveralExportHandleTypesWhenQueryingExportHandleTypesThenAllAreReturned) {
+    auto device = std::make_unique<MockClDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(defaultHwInfo.get()));
+    device->deviceInfo.externalMemoryExportHandleTypes = {CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR, CL_EXTERNAL_MEMORY_HANDLE_OPAQUE_FD_KHR};
+
+    size_t paramValueSizeRet = 0;
+    EXPECT_EQ(CL_SUCCESS, device->getDeviceInfo(CL_DEVICE_EXTERNAL_MEMORY_EXPORT_HANDLE_TYPES_INTEL, 0, nullptr, &paramValueSizeRet));
+    EXPECT_EQ(2 * sizeof(cl_external_memory_handle_type_khr), paramValueSizeRet);
+
+    cl_external_memory_handle_type_khr handleTypes[2] = {};
+    EXPECT_EQ(CL_SUCCESS, device->getDeviceInfo(CL_DEVICE_EXTERNAL_MEMORY_EXPORT_HANDLE_TYPES_INTEL, sizeof(handleTypes), handleTypes, nullptr));
+    EXPECT_EQ(static_cast<cl_external_memory_handle_type_khr>(CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR), handleTypes[0]);
+    EXPECT_EQ(static_cast<cl_external_memory_handle_type_khr>(CL_EXTERNAL_MEMORY_HANDLE_OPAQUE_FD_KHR), handleTypes[1]);
+
+    EXPECT_EQ(CL_INVALID_VALUE, device->getDeviceInfo(CL_DEVICE_EXTERNAL_MEMORY_EXPORT_HANDLE_TYPES_INTEL, sizeof(handleTypes[0]), handleTypes, nullptr));
 }
 
 TEST_F(DeviceGetCapsTest, whenInitializeCapsThenVmeIsNotSupported) {

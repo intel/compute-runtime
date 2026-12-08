@@ -12,10 +12,12 @@
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/execution_environment_helper.h"
 #include "shared/test/common/helpers/ult_hw_config.h"
+#include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/mocks/mock_deferred_deleter.h"
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/mocks/mock_gmm.h"
 #include "shared/test/common/mocks/ult_device_factory.h"
+#include "shared/test/common/os_interface/windows/mock_sys_calls.h"
 #include "shared/test/common/test_macros/hw_test.h"
 
 #include "opencl/source/helpers/cl_memory_properties_helpers.h"
@@ -24,6 +26,7 @@
 #include "opencl/source/mem_obj/mem_obj_helper.h"
 #include "opencl/test/unit_test/mocks/mock_cl_device.h"
 #include "opencl/test/unit_test/mocks/mock_platform.h"
+#include "opencl/test/unit_test/mocks/ult_cl_device_factory_with_platform.h"
 #include "opencl/test/unit_test/os_interface/windows/wddm_memory_manager_tests.h"
 
 using namespace NEO;
@@ -484,4 +487,59 @@ TEST_F(PlatformWithFourDevicesTest, whenCreateScratchSpaceInSingleTileQueueThenT
     auto allocation = static_cast<WddmAllocation *>(memoryManager.allocateGraphicsMemoryWithProperties(properties));
     EXPECT_EQ(1u, allocation->getNumGmms());
     memoryManager.freeGraphicsMemory(allocation);
+}
+
+struct ClNtHandleExportTests : ::testing::Test {
+    void SetUp() override {
+        deviceFactory.rootDevices[0]->deviceInfo.externalMemoryExportHandleTypes = {CL_EXTERNAL_MEMORY_HANDLE_OPAQUE_WIN32_KHR};
+    }
+
+    UltClDeviceFactoryWithPlatform deviceFactory{1, 0};
+    MockContext context{deviceFactory.rootDevices[0]};
+};
+
+TEST_F(ClNtHandleExportTests, givenShareableBufferWhenQueriedForNtHandleThenDuplicateIsReturned) {
+    static HANDLE duplicatedHandle = nullptr;
+    static int duplicateCalls = 0;
+    duplicateCalls = 0;
+    VariableBackup<decltype(SysCalls::sysCallsDuplicateHandle)> duplicateBackup{&SysCalls::sysCallsDuplicateHandle, [](HANDLE, HANDLE source, HANDLE, LPHANDLE target, DWORD, BOOL, DWORD options) -> BOOL {
+                                                                                    ++duplicateCalls;
+                                                                                    duplicatedHandle = source;
+                                                                                    *target = reinterpret_cast<HANDLE>(0x5678);
+                                                                                    return options == DUPLICATE_SAME_ACCESS;
+                                                                                }};
+    cl_mem_properties properties[] = {CL_MEM_EXTERNAL_MEMORY_EXPORT_HANDLE_TYPE_INTEL, CL_EXTERNAL_MEMORY_HANDLE_OPAQUE_WIN32_KHR, 0};
+    cl_int retVal = CL_SUCCESS;
+    auto buffer = clCreateBufferWithProperties(&context, properties, CL_MEM_READ_WRITE, MemoryConstants::pageSize, nullptr, &retVal);
+    ASSERT_EQ(CL_SUCCESS, retVal);
+    uint64_t internalHandle = 0u;
+    auto allocation = castToObject<Buffer>(buffer)->getGraphicsAllocation(context.getDevice(0u)->getRootDeviceIndex());
+    ASSERT_EQ(0, allocation->peekInternalHandle(context.getMemoryManager(), internalHandle, nullptr));
+
+    size_t sizeRet = 0u;
+    EXPECT_EQ(CL_SUCCESS, clGetMemObjectInfo(buffer, CL_EXTERNAL_MEMORY_HANDLE_OPAQUE_WIN32_KHR, 0u, nullptr, &sizeRet));
+    EXPECT_EQ(sizeof(void *), sizeRet);
+    EXPECT_EQ(0, duplicateCalls);
+
+    void *handle = nullptr;
+    EXPECT_EQ(CL_SUCCESS, clGetMemObjectInfo(buffer, CL_EXTERNAL_MEMORY_HANDLE_OPAQUE_WIN32_KHR, sizeof(handle), &handle, nullptr));
+    EXPECT_EQ(reinterpret_cast<void *>(0x5678), handle);
+    EXPECT_EQ(reinterpret_cast<HANDLE>(internalHandle), duplicatedHandle);
+    EXPECT_EQ(1, duplicateCalls);
+
+    EXPECT_EQ(CL_SUCCESS, clReleaseMemObject(buffer));
+}
+
+TEST_F(ClNtHandleExportTests, givenNtHandleThatCannotBeDuplicatedWhenQueryingShareableBufferThenOutOfResourcesIsReturned) {
+    VariableBackup<decltype(SysCalls::sysCallsDuplicateHandle)> duplicateBackup{&SysCalls::sysCallsDuplicateHandle, [](HANDLE, HANDLE, HANDLE, LPHANDLE, DWORD, BOOL, DWORD) -> BOOL { return FALSE; }};
+    cl_mem_properties properties[] = {CL_MEM_EXTERNAL_MEMORY_EXPORT_HANDLE_TYPE_INTEL, CL_EXTERNAL_MEMORY_HANDLE_OPAQUE_WIN32_KHR, 0};
+    cl_int retVal = CL_SUCCESS;
+    auto buffer = clCreateBufferWithProperties(&context, properties, CL_MEM_READ_WRITE, MemoryConstants::pageSize, nullptr, &retVal);
+    ASSERT_EQ(CL_SUCCESS, retVal);
+
+    void *handle = nullptr;
+    EXPECT_EQ(CL_OUT_OF_RESOURCES, clGetMemObjectInfo(buffer, CL_EXTERNAL_MEMORY_HANDLE_OPAQUE_WIN32_KHR, sizeof(handle), &handle, nullptr));
+    EXPECT_EQ(nullptr, handle);
+
+    EXPECT_EQ(CL_SUCCESS, clReleaseMemObject(buffer));
 }

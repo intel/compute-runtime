@@ -29,6 +29,7 @@ set(RUNTIME_SRCS_HELPERS_BASE
     ${CMAKE_CURRENT_SOURCE_DIR}/enable_family_full_ocl.h
     ${CMAKE_CURRENT_SOURCE_DIR}/enqueue_properties.h
     ${CMAKE_CURRENT_SOURCE_DIR}/error_mappers.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/external_memory_export.h
     ${CMAKE_CURRENT_SOURCE_DIR}/get_info_status_mapper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/gl_helper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/gmm_types_converter.cpp

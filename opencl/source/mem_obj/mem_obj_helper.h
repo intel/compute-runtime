@@ -45,6 +45,7 @@ class MemObjHelper {
     static SVMAllocsManager::SvmAllocationProperties getSvmAllocationProperties(cl_mem_flags flags);
     static bool isSuitableForCompression(bool compressionSupported, const MemoryProperties &properties, Context &context,
                                          bool preferCompression, bool isImageAllocation);
+    static bool isExportDeviceSetSupported(const MemoryProperties &memoryProperties, const Context &context);
 
   protected:
     static bool validateExtraMemoryProperties(const MemoryProperties &memoryProperties, cl_mem_flags flags,

@@ -207,6 +207,8 @@ class MemObj : public BaseObject<_cl_mem> {
     MultiGraphicsAllocation mapAllocations;
     std::shared_ptr<SharingHandler> sharingHandler;
     std::vector<uint64_t> propertiesVector;
+    cl_external_memory_handle_type_khr exportHandleType = 0;
+    bool internalExportHandleCreated = false;
 
     MemObjDestructorCallbacks destructorCallbacks;
 };

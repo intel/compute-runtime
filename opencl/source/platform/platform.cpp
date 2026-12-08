@@ -116,6 +116,12 @@ cl_int Platform::getInfo(cl_platform_info paramName,
         getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, &this->clDevices[0]->getDeviceInfo().externalMemorySharing, paramSize);
         break;
     }
+    case CL_PLATFORM_EXTERNAL_MEMORY_EXPORT_HANDLE_TYPES_INTEL: {
+        const auto &exportHandleTypes = this->clDevices[0]->getDeviceInfo().externalMemoryExportHandleTypes;
+        paramSize = exportHandleTypes.size() * sizeof(cl_external_memory_handle_type_khr);
+        getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, exportHandleTypes.data(), paramSize);
+        break;
+    }
     case CL_PLATFORM_UNLOADABLE_KHR: {
         cl_bool unloadable = CL_TRUE;
         paramSize = sizeof(unloadable);

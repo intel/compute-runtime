@@ -168,6 +168,10 @@ cl_version getOclCExtensionVersion(ConstStringRef name, cl_version defaultVer) {
         return CL_MAKE_VERSION(1u, 2u, 0);
     } else if (name == "cl_khr_external_memory") {
         return CL_MAKE_VERSION(0, 9u, 1u);
+    } else if ((name == "cl_intel_external_memory_export") ||
+               (name == "cl_intel_external_memory_export_dma_buf") ||
+               (name == "cl_intel_external_memory_export_win32")) {
+        return CL_MAKE_VERSION(0, 9u, 0);
     } else if (name == "cl_khr_command_buffer") {
         return CL_MAKE_VERSION(1u, 0, 0);
     } else {

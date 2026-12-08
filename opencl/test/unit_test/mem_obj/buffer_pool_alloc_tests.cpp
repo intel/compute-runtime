@@ -239,6 +239,33 @@ TEST_F(AggregatedSmallBuffersEnabledTest, givenAggregatedSmallBuffersEnabledAndF
     EXPECT_EQ(0u, poolAllocator->bufferPools[0].chunkAllocator->getUsedSize());
 }
 
+TEST_F(AggregatedSmallBuffersEnabledTest, givenShareableBufferRequestedWhenBufferCreateCalledThenDoNotUsePoolAndAllocationIsShareable) {
+    EXPECT_TRUE(poolAllocator->isAggregatedSmallBuffersEnabled(context.get()));
+    EXPECT_EQ(1u, poolAllocator->bufferPools.size());
+    EXPECT_NE(nullptr, poolAllocator->bufferPools[0].mainStorage.get());
+    device->deviceInfo.externalMemoryExportHandleTypes = {CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR};
+
+    cl_mem_properties properties[] = {
+        CL_MEM_EXTERNAL_MEMORY_EXPORT_HANDLE_TYPE_INTEL,
+        CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR,
+        0};
+
+    auto clBuffer = clCreateBufferWithProperties(context.get(), properties, flags, size, nullptr, &retVal);
+    ASSERT_EQ(CL_SUCCESS, retVal);
+    ASSERT_NE(nullptr, clBuffer);
+
+    auto buffer = static_cast<MockBuffer *>(castToObject<Buffer>(clBuffer));
+    ASSERT_NE(nullptr, buffer);
+    EXPECT_FALSE(buffer->isSubBuffer());
+    EXPECT_EQ(0u, buffer->sizeInPoolAllocator);
+    EXPECT_EQ(nullptr, buffer->associatedMemObject);
+
+    ASSERT_NE(nullptr, mockMemoryManager->lastAllocationProperties);
+    EXPECT_TRUE(mockMemoryManager->lastAllocationProperties->flags.shareable);
+
+    EXPECT_EQ(CL_SUCCESS, clReleaseMemObject(clBuffer));
+}
+
 TEST_F(AggregatedSmallBuffersEnabledTest, givenAggregatedSmallBuffersEnabledAndSizeLowerThenChunkAlignmentWhenBufferCreatedAndDestroyedThenSizeIsAsRequestedAndCorrectSizeIsNotFreed) {
     EXPECT_TRUE(poolAllocator->isAggregatedSmallBuffersEnabled(context.get()));
     EXPECT_EQ(1u, poolAllocator->bufferPools.size());

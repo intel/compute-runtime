@@ -7,6 +7,8 @@
 
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/mocks/mock_device.h"
+#include "shared/test/common/mocks/mock_graphics_allocation.h"
+#include "shared/test/common/mocks/mock_memory_manager.h"
 #include "shared/test/common/mocks/ult_device_factory.h"
 #include "shared/test/common/utilities/base_object_utils.h"
 
@@ -14,6 +16,7 @@
 #include "opencl/source/mem_obj/mem_obj_helper.h"
 #include "opencl/test/unit_test/fixtures/image_fixture.h"
 #include "opencl/test/unit_test/mocks/mock_cl_device.h"
+#include "opencl/test/unit_test/mocks/mock_cl_execution_environment.h"
 #include "opencl/test/unit_test/mocks/mock_context.h"
 #include "opencl/test/unit_test/mocks/mock_platform.h"
 
@@ -223,6 +226,38 @@ TEST(MemObjHelper, givenCompressionWhenCL_MEM_COMPRESSEDThenTrueIsReturned) {
     MemoryProperties memoryProperties = ClMemoryPropertiesHelper::createMemoryProperties(flags, flagsIntel, 0, &context.getDevice(0)->getDevice());
     context.contextType = ContextType::CONTEXT_TYPE_DEFAULT;
     EXPECT_TRUE(MemObjHelper::isSuitableForCompression(true, memoryProperties, context, true, false));
+}
+
+TEST(MemObjHelper, givenShareableMemoryThatCannotBeCompressedWhenIsSuitableForCompressionIsCalledThenFalseIsReturned) {
+    struct NoShareableCompressionMemoryManager : MockMemoryManager {
+        using MockMemoryManager::MockMemoryManager;
+        bool isCompressionSupportedForShareable(bool isShareable) override { return !isShareable; }
+    };
+    auto executionEnvironment = MockClDevice::prepareExecutionEnvironment(defaultHwInfo.get(), 0u);
+    executionEnvironment->memoryManager.reset(new NoShareableCompressionMemoryManager(*executionEnvironment));
+    MockClDevice device{MockDevice::createWithExecutionEnvironment<MockDevice>(defaultHwInfo.get(), executionEnvironment, 0u)};
+    MockContext context(&device);
+    context.contextType = ContextType::CONTEXT_TYPE_DEFAULT;
+
+    MemoryProperties memoryProperties = ClMemoryPropertiesHelper::createMemoryProperties(CL_MEM_COMPRESSED_HINT_INTEL, 0, 0, &device.getDevice());
+    EXPECT_TRUE(MemObjHelper::isSuitableForCompression(true, memoryProperties, context, true, false));
+
+    memoryProperties.flags.shareable = true;
+    EXPECT_FALSE(MemObjHelper::isSuitableForCompression(true, memoryProperties, context, true, false));
+    EXPECT_FALSE(MemObjHelper::isSuitableForCompression(true, memoryProperties, context, true, true));
+}
+
+TEST(MemObjHelper, givenShareableMemoryPropertiesWhenGettingAllocationPropertiesWithImageInfoThenShareableIsPassed) {
+    UltDeviceFactory deviceFactory{1, 0};
+    ImageInfo imgInfo = {};
+
+    for (const bool shareable : {false, true}) {
+        auto memoryProperties = ClMemoryPropertiesHelper::createMemoryProperties(0, 0, 0, deviceFactory.rootDevices[0]);
+        memoryProperties.flags.shareable = shareable;
+
+        auto allocationProperties = MemObjHelper::getAllocationPropertiesWithImageInfo(0, imgInfo, true, memoryProperties, *defaultHwInfo, mockDeviceBitfield, true);
+        EXPECT_EQ(shareable, allocationProperties.flags.shareable);
+    }
 }
 
 TEST(MemObjHelperMultiTile, givenValidExtraPropertiesWhenValidatingExtraPropertiesThenTrueIsReturned) {

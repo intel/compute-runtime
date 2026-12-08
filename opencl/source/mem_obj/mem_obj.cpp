@@ -19,6 +19,7 @@
 
 #include "opencl/source/cl_device/cl_device.h"
 #include "opencl/source/context/context.h"
+#include "opencl/source/helpers/external_memory_export.h"
 #include "opencl/source/helpers/get_info_status_mapper.h"
 #include "opencl/source/helpers/mipmap.h"
 #include "opencl/source/mem_obj/buffer.h"
@@ -44,7 +45,8 @@ MemObj::MemObj(Context *context,
       memoryStorage(memoryStorage), hostPtr(hostPtr),
       isZeroCopy(zeroCopy), isHostPtrSVM(isHostPtrSVM), isObjectRedescribed(isObjectRedescribed),
       multiGraphicsAllocation(std::move(multiGraphicsAllocation)),
-      mapAllocations(static_cast<uint32_t>(this->multiGraphicsAllocation.getGraphicsAllocations().size() - 1)) {
+      mapAllocations(static_cast<uint32_t>(this->multiGraphicsAllocation.getGraphicsAllocations().size() - 1)),
+      exportHandleType(static_cast<cl_external_memory_handle_type_khr>(memoryProperties.exportHandleType)) {
     if (context) {
         context->incRefInternal();
         memoryManager = context->getMemoryManager();
@@ -78,6 +80,10 @@ MemObj::~MemObj() {
     if (!isObjectRedescribed) {
         if (peekSharingHandler()) {
             peekSharingHandler()->releaseReusedGraphicsAllocation();
+        }
+
+        if (internalExportHandleCreated) {
+            ExternalMemoryExport::releaseInternalHandle(*memoryManager, *multiGraphicsAllocation.getDefaultGraphicsAllocation());
         }
 
         const auto &graphicsAllocations = multiGraphicsAllocation.getGraphicsAllocations();
@@ -144,6 +150,9 @@ cl_int MemObj::getMemObjectInfo(cl_mem_info paramName,
     cl_bool usesCompression;
     size_t extendedSize = 0;
     size_t extendedTailSize = 0;
+    cl_external_memory_handle_type_khr exportHandleTypeRet = 0;
+    int exportFdRet = -1;
+    void *exportNtHandleRet = nullptr;
 
     switch (paramName) {
     case CL_MEM_TYPE:
@@ -221,6 +230,35 @@ cl_int MemObj::getMemObjectInfo(cl_mem_info paramName,
         }
         srcParamSize = sizeof(internalHandle);
         srcParam = &internalHandle;
+        break;
+    }
+
+    case CL_MEM_EXTERNAL_MEMORY_EXPORT_HANDLE_TYPE_INTEL:
+        exportHandleTypeRet = exportHandleType;
+        srcParamSize = sizeof(exportHandleTypeRet);
+        srcParam = &exportHandleTypeRet;
+        break;
+
+    case CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR:
+    case CL_EXTERNAL_MEMORY_HANDLE_OPAQUE_WIN32_KHR: {
+        if (exportHandleType != paramName) {
+            return CL_INVALID_VALUE;
+        }
+        {
+            TakeOwnershipWrapper<MemObj> lock(*this);
+            if (allocation->peekInternalHandle(this->memoryManager, internalHandle, nullptr) != 0) {
+                return CL_OUT_OF_RESOURCES;
+            }
+            internalExportHandleCreated = true;
+        }
+        const bool isFd = (paramName == CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR);
+        srcParamSize = isFd ? sizeof(exportFdRet) : sizeof(exportNtHandleRet);
+        if ((paramValue != nullptr) && (paramValueSize >= srcParamSize) && !ExternalMemoryExport::duplicateHandle(internalHandle, internalHandle)) {
+            return CL_OUT_OF_RESOURCES;
+        }
+        exportFdRet = static_cast<int>(internalHandle);
+        exportNtHandleRet = reinterpret_cast<void *>(internalHandle);
+        srcParam = isFd ? static_cast<void *>(&exportFdRet) : static_cast<void *>(&exportNtHandleRet);
         break;
     }
 

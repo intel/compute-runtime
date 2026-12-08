@@ -136,6 +136,7 @@ struct ClDeviceInfo {
     bool                                                                          platformLP;
     bool                                                                          packedYuvExtension;
     cl_uint                                                                       externalMemorySharing;
+    StackVec<cl_external_memory_handle_type_khr, 1>                               externalMemoryExportHandleTypes;
     /*Unified Shared Memory Capabilities*/
     cl_unified_shared_memory_capabilities_intel                                   hostMemCapabilities;
     cl_unified_shared_memory_capabilities_intel                                   deviceMemCapabilities;

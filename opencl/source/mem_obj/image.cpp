@@ -1354,6 +1354,11 @@ cl_mem Image::validateAndCreateImage(cl_context context,
         return nullptr;
     }
 
+    if (memoryProperties.flags.shareable && !MemObjHelper::isExportDeviceSetSupported(memoryProperties, *pContext)) {
+        errcodeRet = CL_INVALID_DEVICE;
+        return nullptr;
+    }
+
     bool isHostPtrUsed = (hostPtr != nullptr);
     bool areHostPtrFlagsUsed = memoryProperties.flags.copyHostPtr || memoryProperties.flags.useHostPtr;
     if (isHostPtrUsed != areHostPtrFlagsUsed) {

@@ -99,6 +99,7 @@ DECLARE_DEBUG_VARIABLE(bool, EnableIpcSocketFallback, true, "Enable Unix socket 
 DECLARE_DEBUG_VARIABLE(int32_t, MapImportedHostMemoryThroughDmaBuf, -1, "CPU-map imported host memory through its dma-buf fd before the device mmap offset, -1: default (xe only), 0: disabled, 1: enabled")
 DECLARE_DEBUG_VARIABLE(int32_t, IpcFdPreallocationCount, -1, "Override FD preallocation count for IPC opaque handles (default -1: use 10 percent of ulimit, valid range: 1 to ulimit)")
 DECLARE_DEBUG_VARIABLE(bool, ClKhrExternalMemoryExtension, true, "Enable cl_khr_external_memory extension")
+DECLARE_DEBUG_VARIABLE(bool, ClIntelExternalMemoryExportExtension, false, "Enable cl_intel_external_memory_export extensions")
 DECLARE_DEBUG_VARIABLE(bool, WaitForMemoryRelease, false, "Wait for memory release when out of memory")
 DECLARE_DEBUG_VARIABLE(bool, RemoveRestrictionsOnNumberOfThreadsInGpgpuThreadGroup, 0, "0 - default disabled, 1- remove restrictions on NumberOfThreadsInGpgpuThreadGroup in INTERFACE_DESCRIPTOR_DATA")
 DECLARE_DEBUG_VARIABLE(bool, DisableGemCreateExtSetPat, false, "Do not use I915_GEM_CREATE_EXT_SET_PAT extension when gem create ext is called")
