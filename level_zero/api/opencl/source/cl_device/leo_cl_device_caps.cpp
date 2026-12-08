@@ -213,7 +213,7 @@ void ClDevice::initializeCaps() {
     // copy system info to prevent misaligned reads
     const auto systemInfo = hwInfo.gtSystemInfo;
 
-    const auto subDevicesCount = std::max(getNumGenericSubDevices(), 1u);
+    const auto subDevicesCount = getDevice().getNumAggregatedSubDevices();
     deviceInfo.globalMemCacheSize = systemInfo.L3CacheSizeInKb * MemoryConstants::kiloByte * subDevicesCount;
 
     deviceInfo.globalMemCacheType = CL_READ_WRITE_CACHE;

@@ -4482,6 +4482,16 @@ HWTEST_F(DeviceTests, givenDeviceWithNoEnginesWhenPollForCompletionIsCalledThenE
     EXPECT_NO_THROW(device->pollForCompletion());
 }
 
+TEST_F(DeviceTests, givenRootDeviceWithSubDevicesWhenGettingNumAggregatedSubDevicesThenSubDevicesAreCountedUnlessTheyArePhysicalAdapters) {
+    UltDeviceFactory deviceFactory{1, 2};
+    auto &rootDevice = *deviceFactory.rootDevices[0];
+    EXPECT_EQ(2u, rootDevice.getNumAggregatedSubDevices());
+    EXPECT_EQ(1u, deviceFactory.subDevices[0]->getNumAggregatedSubDevices());
+
+    rootDevice.getRootDeviceEnvironmentRef().getMutableHardwareInfo()->capabilityTable.numPhysicalAdapters = 2u;
+    EXPECT_EQ(1u, rootDevice.getNumAggregatedSubDevices());
+}
+
 TEST_F(DeviceTests, givenMultiplePhysicalAdaptersWhenRootDeviceIsCreatedThenRootEngineUsesOnlyFirstPhysicalAdapter) {
     VariableBackup<bool> mockDeviceFlagBackup(&MockDevice::createSingleDevice, false);
     auto hwInfo = *defaultHwInfo;

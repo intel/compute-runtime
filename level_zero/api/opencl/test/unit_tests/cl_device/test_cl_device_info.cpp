@@ -14,6 +14,8 @@
 #include "level_zero/api/opencl/source/cl_device/leo_cl_device.h"
 #include "level_zero/api/opencl/source/platform/leo_platform.h"
 #include "level_zero/api/opencl/test/common/fixtures/ocl_fixture.h"
+#include "level_zero/core/source/device/device.h"
+#include "level_zero/core/test/unit_tests/fixtures/device_fixture_extended.h"
 
 #include "CL/cl.h"
 #include "CL/cl_ext.h"
@@ -21,6 +23,7 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <memory>
 #include <vector>
 
 namespace NEO {
@@ -498,6 +501,44 @@ TEST_F(ClDeviceDefaultNonUniformWorkGroupInfoTest, givenDefaultLeoEnableNonUnifo
 
 TEST_F(ClDeviceEnabledNonUniformWorkGroupInfoTest, givenLeoEnableNonUniformWorkGroupsEnabledWhenQueryingNonUniformWorkGroupSupportThenFalseIsStillReturned) {
     EXPECT_EQ(static_cast<cl_bool>(CL_FALSE), queryNonUniformWorkGroupSupport());
+}
+
+struct ClRootDeviceWithPhysicalAdaptersFixture : public L0::ult::SingleRootMultiSubDeviceFixture {
+    void setUp() {
+        L0::ult::SingleRootMultiSubDeviceFixture::setUp();
+        this->neoDevice->getRootDeviceEnvironmentRef().getMutableHardwareInfo()->capabilityTable.numPhysicalAdapters = this->numSubDevices;
+        this->platform = std::make_unique<Platform>(this->driverHandle->toHandle());
+
+        uint32_t subDeviceCount = 1u;
+        ze_device_handle_t subDeviceHandle = nullptr;
+        ASSERT_EQ(ZE_RESULT_SUCCESS, this->device->getSubDevices(&subDeviceCount, &subDeviceHandle));
+        this->rootClDevice = this->platform->getDevices()[0].get();
+        this->subClDevice = std::make_unique<ClDevice>(this->platform.get(), subDeviceHandle);
+    }
+
+    void tearDown() {
+        this->subClDevice.reset();
+        this->platform.reset();
+        L0::ult::SingleRootMultiSubDeviceFixture::tearDown();
+    }
+
+    template <typename T>
+    T query(ClDevice &clDevice, cl_device_info paramName) {
+        T value{};
+        EXPECT_EQ(CL_SUCCESS, clDevice.getDeviceInfo(paramName, sizeof(value), &value, nullptr));
+        return value;
+    }
+
+    std::unique_ptr<Platform> platform;
+    ClDevice *rootClDevice = nullptr;
+    std::unique_ptr<ClDevice> subClDevice;
+};
+
+using ClRootDeviceWithPhysicalAdaptersTest = Test<ClRootDeviceWithPhysicalAdaptersFixture>;
+TEST_F(ClRootDeviceWithPhysicalAdaptersTest, givenMultiplePhysicalAdaptersWhenQueryingRootDeviceResourcesThenResourcesOfOneSubDeviceAreReported) {
+    EXPECT_EQ(query<cl_uint>(*subClDevice, CL_DEVICE_MAX_COMPUTE_UNITS), query<cl_uint>(*rootClDevice, CL_DEVICE_MAX_COMPUTE_UNITS));
+    EXPECT_EQ(query<cl_ulong>(*subClDevice, CL_DEVICE_GLOBAL_MEM_CACHE_SIZE), query<cl_ulong>(*rootClDevice, CL_DEVICE_GLOBAL_MEM_CACHE_SIZE));
+    EXPECT_EQ(query<cl_uint>(*subClDevice, CL_DEVICE_NUM_SLICES_INTEL), query<cl_uint>(*rootClDevice, CL_DEVICE_NUM_SLICES_INTEL));
 }
 
 } // namespace ult

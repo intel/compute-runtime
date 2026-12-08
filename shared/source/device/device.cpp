@@ -23,6 +23,7 @@
 #include "shared/source/helpers/api_specific_config.h"
 #include "shared/source/helpers/compiler_product_helper.h"
 #include "shared/source/helpers/gfx_core_helper.h"
+#include "shared/source/helpers/hw_info.h"
 #include "shared/source/helpers/ray_tracing_helper.h"
 #include "shared/source/memory_manager/allocation_properties.h"
 #include "shared/source/memory_manager/graphics_allocation.h"
@@ -42,6 +43,7 @@
 #include "shared/source/utilities/isa_pool_allocator.h"
 #include "shared/source/utilities/software_tags_manager.h"
 
+#include <algorithm>
 #include <sstream>
 #include <tuple>
 
@@ -934,6 +936,13 @@ bool Device::getHostTimer(uint64_t *hostTimestamp) const {
 
 uint32_t Device::getNumGenericSubDevices() const {
     return (hasRootCsr() ? getNumSubDevices() : 0);
+}
+
+uint32_t Device::getNumAggregatedSubDevices() const {
+    if (this->getHardwareInfo().capabilityTable.numPhysicalAdapters > 1u) {
+        return 1u;
+    }
+    return std::max(this->getNumGenericSubDevices(), 1u);
 }
 
 Device *Device::getSubDevice(uint32_t deviceId) const {

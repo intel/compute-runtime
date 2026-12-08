@@ -192,6 +192,7 @@ class Device : public ReferenceTrackedObject<Device>, NEO::NonCopyableAndNonMova
         return this->rootDeviceIndex;
     }
     uint32_t getNumGenericSubDevices() const;
+    uint32_t getNumAggregatedSubDevices() const;
     Device *getSubDevice(uint32_t deviceId) const;
     Device *getNearestGenericSubDevice(uint32_t deviceId);
     virtual Device *getRootDevice() const = 0;

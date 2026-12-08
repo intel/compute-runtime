@@ -11,12 +11,14 @@
 #include "shared/source/helpers/bit_helpers.h"
 #include "shared/source/helpers/compiler_product_helper.h"
 #include "shared/source/helpers/gfx_core_helper.h"
+#include "shared/source/helpers/hw_info.h"
 #include "shared/source/kernel/kernel_properties.h"
 #include "shared/source/memory_manager/os_agnostic_memory_manager.h"
 #include "shared/source/os_interface/product_helper.h"
 #include "shared/source/unified_memory/usm_memory_support.h"
 #include "shared/test/common/compiler_interface/spirv_extensions_yaml_igc_sample.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
+#include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/helpers/gtest_helpers.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/mocks/mock_compiler_interface.h"
@@ -1574,6 +1576,24 @@ TEST_F(DeviceGetCapsTest, givenRootDeviceWithSubDevicesWhenQueriedForCacheSizeTh
             EXPECT_EQ(rootDeviceCacheSize, subDevice->getDeviceInfo().globalMemCacheSize * subDevicesCount);
         }
     }
+}
+
+TEST_F(DeviceGetCapsTest, givenMultiplePhysicalAdaptersWhenQueryingRootDeviceResourcesThenResourcesOfOneSubDeviceAreReported) {
+    VariableBackup<bool> createSingleDeviceBackup(&MockDevice::createSingleDevice, false);
+    auto hwInfo = *defaultHwInfo;
+    hwInfo.capabilityTable.numPhysicalAdapters = 2u;
+    auto rootDevice = std::make_unique<MockClDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(&hwInfo, 0));
+    auto subDevice = rootDevice->getSubDevice(1u);
+    ASSERT_NE(nullptr, subDevice);
+
+    EXPECT_EQ(subDevice->getDeviceInfo().globalMemCacheSize, rootDevice->getDeviceInfo().globalMemCacheSize);
+    EXPECT_EQ(subDevice->getDeviceInfo().maxComputUnits, rootDevice->getDeviceInfo().maxComputUnits);
+
+    cl_uint rootNumSlices = 0;
+    cl_uint subDeviceNumSlices = 0;
+    EXPECT_EQ(CL_SUCCESS, rootDevice->getDeviceInfo(CL_DEVICE_NUM_SLICES_INTEL, sizeof(rootNumSlices), &rootNumSlices, nullptr));
+    EXPECT_EQ(CL_SUCCESS, subDevice->getDeviceInfo(CL_DEVICE_NUM_SLICES_INTEL, sizeof(subDeviceNumSlices), &subDeviceNumSlices, nullptr));
+    EXPECT_EQ(subDeviceNumSlices, rootNumSlices);
 }
 
 TEST_F(DeviceGetCapsTest, givenClKhrExternalMemoryExtensionEnabledWhenCapsAreCreatedThenDeviceInfoReportsSupportOfExternalMemorySharing) {

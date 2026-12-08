@@ -1470,6 +1470,16 @@ TEST_F(MultiSubDeviceCachePropertiesTest, givenDeviceWithSubDevicesWhenQueriedFo
     EXPECT_EQ(deviceCacheProperties.cacheSize, singleRootDeviceCacheSize);
 }
 
+TEST_F(MultiSubDeviceCachePropertiesTest, givenMultiplePhysicalAdaptersWhenQueriedForCacheSizeThenCacheOfOneSubDeviceIsReported) {
+    auto &hwInfo = *neoDevice->getRootDeviceEnvironmentRef().getMutableHardwareInfo();
+    hwInfo.capabilityTable.numPhysicalAdapters = numSubDevices;
+
+    uint32_t count = 1;
+    ze_device_cache_properties_t deviceCacheProperties = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, device->getCacheProperties(&count, &deviceCacheProperties));
+    EXPECT_EQ(hwInfo.gtSystemInfo.L3CacheSizeInKb * MemoryConstants::kiloByte, deviceCacheProperties.cacheSize);
+}
+
 TEST_F(DeviceTest, givenDevicePropertiesStructureWhenDevicePropertiesCalledThenAllPropertiesAreAssigned) {
 
     auto &hwInfo = *neoDevice->getRootDeviceEnvironment().getMutableHardwareInfo();

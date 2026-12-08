@@ -1315,7 +1315,7 @@ ze_result_t Device::getCacheProperties(uint32_t *pCount, ze_device_cache_propert
     }
 
     const auto &hardwareInfo = this->getHwInfo();
-    uint32_t subDeviceCount = std::max(this->numSubDevices, 1u);
+    const uint32_t subDeviceCount = this->getNEODevice()->getNumAggregatedSubDevices();
     pCacheProperties[0].cacheSize = hardwareInfo.gtSystemInfo.L3CacheSizeInKb * subDeviceCount * MemoryConstants::kiloByte;
     pCacheProperties[0].flags = 0;
 

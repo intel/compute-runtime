@@ -277,7 +277,7 @@ cl_int ClDevice::getDeviceInfo(cl_device_info paramName,
         retSize = srcSize = sizeof(cl_uint);
         break;
     case CL_DEVICE_NUM_SLICES_INTEL:
-        param.uint = static_cast<cl_uint>(getHardwareInfo().gtSystemInfo.SliceCount * std::max(getDevice().getNumGenericSubDevices(), 1u));
+        param.uint = static_cast<cl_uint>(getHardwareInfo().gtSystemInfo.SliceCount * getDevice().getNumAggregatedSubDevices());
         src = &param.uint;
         retSize = srcSize = sizeof(cl_uint);
         break;
