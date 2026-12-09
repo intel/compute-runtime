@@ -20,6 +20,7 @@
 #include "level_zero/api/opencl/source/sharings/va/leo_cl_va_api.h"
 #include "level_zero/api/opencl/source/sharings/va/leo_va_surface.h"
 #include "level_zero/api/opencl/test/common/fixtures/capturing_context.h"
+#include "level_zero/api/opencl/test/common/fixtures/image_destroy_fixture.h"
 #include "level_zero/api/opencl/test/common/fixtures/ocl_fixture.h"
 #include "level_zero/core/source/image/image_imp.h"
 
@@ -39,7 +40,7 @@ struct VaContextFixture : public Test<OclFixture> {
         Test<OclFixture>::SetUp();
         clDevice = platform->getDevices()[0].get();
         cl_device_id clDeviceId = clDevice;
-        capturingContext = std::make_unique<CapturingContext>(driverHandle.get(), clDevice->getL0Handle());
+        capturingContext = std::make_unique<ViewFailingImageContext>(driverHandle.get(), clDevice->getL0Handle());
         leoContext = std::make_unique<Context>(nullptr, capturingContext->toHandle(), 1, &clDeviceId, true);
     }
 
@@ -50,7 +51,7 @@ struct VaContextFixture : public Test<OclFixture> {
     }
 
     ClDevice *clDevice = nullptr;
-    std::unique_ptr<CapturingContext> capturingContext;
+    std::unique_ptr<ViewFailingImageContext> capturingContext;
     std::unique_ptr<Context> leoContext;
 };
 
@@ -284,6 +285,47 @@ TEST_F(VaSurfaceErrorPathTest, givenExportedSurfaceWithUnsupportedFormatWhenCrea
     EXPECT_EQ(static_cast<cl_int>(VA_STATUS_ERROR_INVALID_PARAMETER), retVal);
     EXPECT_EQ(1u, SysCalls::closeFuncCalled);
     EXPECT_EQ(sharingFunctions->exportedFd, SysCalls::closeFuncArgPassed);
+}
+
+TEST_F(VaSurfaceErrorPathTest, givenExportedPackedSurfaceWhenImageImportFailsThenExportedFdIsClosedAndErrorIsReturned) {
+    sharingFunctions->fourcc = VA_FOURCC_ARGB;
+
+    EXPECT_EQ(nullptr, createSurface(0));
+
+    EXPECT_EQ(CL_INVALID_VALUE, retVal);
+    EXPECT_EQ(1u, capturingContext->capturedImageDescs.size());
+    EXPECT_EQ(1u, SysCalls::closeFuncCalled);
+    EXPECT_EQ(sharingFunctions->exportedFd, SysCalls::closeFuncArgPassed);
+}
+
+TEST_F(VaSurfaceErrorPathTest, givenExportedPlanarSurfaceWhenBaseImageImportFailsThenExportedFdIsClosedAndErrorIsReturned) {
+    EXPECT_EQ(nullptr, createSurface(0));
+
+    EXPECT_EQ(CL_INVALID_VALUE, retVal);
+    EXPECT_EQ(1u, capturingContext->capturedImageDescs.size());
+    EXPECT_EQ(1u, SysCalls::closeFuncCalled);
+    EXPECT_EQ(sharingFunctions->exportedFd, SysCalls::closeFuncArgPassed);
+}
+
+TEST_F(VaSurfaceErrorPathTest, givenExportedPlanarSurfaceWhenPlaneViewCreationFailsThenBaseImageIsDestroyedAndExportedFdIsNotClosed) {
+    capturingContext->createImageSucceeds = true;
+
+    EXPECT_EQ(nullptr, createSurface(0));
+
+    EXPECT_EQ(CL_INVALID_VALUE, retVal);
+    EXPECT_EQ(1u, capturingContext->baseImageDestroyCount);
+    EXPECT_EQ(0u, SysCalls::closeFuncCalled);
+}
+
+TEST_F(VaSurfaceErrorPathTest, givenDerivedPackedImageWhenImageImportFailsThenSurfaceHandleIsClosedAndErrorIsReturned) {
+    sharingFunctions->exportSupported = false;
+    sharingFunctions->fourcc = VA_FOURCC_ARGB;
+
+    EXPECT_EQ(nullptr, createSurface(0));
+
+    EXPECT_EQ(CL_INVALID_VALUE, retVal);
+    EXPECT_EQ(1u, SysCalls::closeFuncCalled);
+    EXPECT_EQ(5, SysCalls::closeFuncArgPassed);
 }
 
 } // namespace ult

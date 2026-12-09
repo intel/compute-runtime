@@ -215,6 +215,7 @@ Image *VASurface::createSharedVaSurface(Context *context, VASharingFunctions *sh
         l0imageDesc.format.layout = *viewLayout;
         const auto ret = zeImageCreate(hContext, hDevice, &l0imageDesc, &baseImageHandle);
         if (ret != ZE_RESULT_SUCCESS) {
+            SysCalls::close(static_cast<int>(sharedSurfaceInfo.sharedHandle));
             errorCode.set(L0ToClResultMapper(ret));
             return nullptr;
         }
@@ -233,6 +234,9 @@ Image *VASurface::createSharedVaSurface(Context *context, VASharingFunctions *sh
     ze_image_handle_t imageHandle{};
     const auto ret = createSharedImage(context, l0imageDesc, imgFormat, baseImageHandle, imageHandle);
     if (ret != ZE_RESULT_SUCCESS) {
+        if (!needsView) {
+            SysCalls::close(static_cast<int>(sharedSurfaceInfo.sharedHandle));
+        }
         errorCode.set(L0ToClResultMapper(ret));
         return nullptr;
     }
