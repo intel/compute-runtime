@@ -135,6 +135,7 @@ class Context : public BaseObject<_cl_context> {
 
     ClDevice *getClDevice() const { return this->clDevices[0]; };
     const std::vector<ClDevice *> &getClDevices() const { return this->clDevices; };
+    bool isDeviceAssociated(const ClDevice &clDevice) const;
     ClDevice *findClDevice(ze_device_handle_t l0Device) const;
     ClDevice *getClDeviceByRootDeviceIndex(uint32_t rootDeviceIndex) const;
 

@@ -510,5 +510,9 @@ L0::Context *Context::getL0Object() const { return L0::Context::fromHandle(this-
 
 SVMAllocsManager *Context::getSvmAllocsManager() const { return this->getL0Object()->getDriverHandle()->getSvmAllocsManager(); }
 
+bool Context::isDeviceAssociated(const ClDevice &clDevice) const {
+    return std::ranges::find(this->clDevices, &clDevice) != this->clDevices.end();
+}
+
 } // namespace LEO
 } // namespace NEO

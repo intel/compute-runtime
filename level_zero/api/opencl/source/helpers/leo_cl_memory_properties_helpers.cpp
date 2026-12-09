@@ -20,8 +20,6 @@
 
 #include "CL/cl_ext.h"
 
-#include <algorithm>
-
 namespace NEO {
 namespace LEO {
 
@@ -79,10 +77,9 @@ bool ClMemoryPropertiesHelper::parseMemoryProperties(const cl_mem_properties_int
                 }
                 const auto listEnd = MemObj::getHandleListEnd(properties, i);
                 if (propertyName == CL_MEM_DEVICE_HANDLE_LIST_KHR) {
-                    const auto &contextDevices = context.getClDevices();
                     for (auto entry = i + 1; entry < listEnd; entry++) {
                         auto pClDevice = castToObject<ClDevice>(reinterpret_cast<cl_device_id>(properties[entry]));
-                        if ((pClDevice == nullptr) || (std::ranges::find(contextDevices, pClDevice) == contextDevices.end())) {
+                        if ((pClDevice == nullptr) || !context.isDeviceAssociated(*pClDevice)) {
                             return false;
                         }
                         devices.push_back(&pClDevice->getDevice());

@@ -20,8 +20,6 @@
 
 #include "CL/cl.h"
 
-#include <algorithm>
-
 cl_program CL_API_CALL clCreateProgramWithSource(cl_context context,
                                                  cl_uint count,
                                                  const char **strings,
@@ -279,8 +277,7 @@ cl_int CL_API_CALL clGetProgramBuildInfo(cl_program program,
         return tracingScope.exit(retVal);
     }
 
-    const auto &programDevices = pProgram->getContext()->getClDevices();
-    if (std::ranges::find(programDevices, pDevice) == programDevices.end()) [[unlikely]] {
+    if (!pProgram->getContext()->isDeviceAssociated(*pDevice)) [[unlikely]] {
         return tracingScope.exit(CL_INVALID_DEVICE);
     }
 

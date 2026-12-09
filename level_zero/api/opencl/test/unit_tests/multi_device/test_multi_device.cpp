@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/source/helpers/constants.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/test_macros/test.h"
@@ -280,6 +281,17 @@ TEST_F(LeoMultiDevicePlatformTests, givenDeviceHandleListWithDeviceOutsideContex
 
     EXPECT_FALSE(ClMemoryPropertiesHelper::parseMemoryProperties(properties, memoryProperties, flags, flagsIntel, allocFlags,
                                                                  ClMemoryPropertiesHelper::ObjType::buffer, *leoContext));
+}
+
+TEST_F(LeoMultiDevicePlatformTests, givenDeviceOutsideContextWhenClSharedMemAllocIntelThenInvalidDeviceIsReturned) {
+    auto clDeviceIds = getClDeviceIds();
+    ASSERT_LE(2u, clDeviceIds.size());
+    auto leoContext = std::make_unique<Context>(nullptr, context->toHandle(), 1, clDeviceIds.data(), true);
+    cl_int retVal = CL_SUCCESS;
+
+    auto ptr = clSharedMemAllocINTEL(leoContext.get(), clDeviceIds[1], nullptr, MemoryConstants::pageSize, 0, &retVal);
+    EXPECT_EQ(CL_INVALID_DEVICE, retVal);
+    EXPECT_EQ(nullptr, ptr);
 }
 
 using LeoMultiDevicePeerInfoTests = Test<MultiDeviceOclFixture>;

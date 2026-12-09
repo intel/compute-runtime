@@ -213,6 +213,15 @@ CL_API_ENTRY void *CL_API_CALL clSharedMemAllocINTEL(
         return tracingScope.exit(nullptr);
     }
 
+    NEO::LEO::ClDevice *pDevice = nullptr;
+    if (device != nullptr) {
+        pDevice = NEO::LEO::castToObject<NEO::LEO::ClDevice>(device);
+        if (pDevice == nullptr || !pContext->isDeviceAssociated(*pDevice)) [[unlikely]] {
+            err.set(CL_INVALID_DEVICE);
+            return tracingScope.exit(nullptr);
+        }
+    }
+
     NEO::LEO::MemoryProperties memoryProperties{};
     cl_mem_flags flags = 0;
     cl_mem_flags_intel flagsIntel = 0;
@@ -241,7 +250,7 @@ CL_API_ENTRY void *CL_API_CALL clSharedMemAllocINTEL(
     }
 
     void *ptr = reinterpret_cast<void *>(memoryProperties.hostptr);
-    ze_result_t ret = zeMemAllocShared(pContext->getL0ContextHandle(), &deviceDesc, &hostDesc, size, alignment, device ? NEO::LEO::castToObject<NEO::LEO::ClDevice>(device)->getL0Handle() : nullptr, &ptr);
+    ze_result_t ret = zeMemAllocShared(pContext->getL0ContextHandle(), &deviceDesc, &hostDesc, size, alignment, pDevice != nullptr ? pDevice->getL0Handle() : nullptr, &ptr);
     if (ret != ZE_RESULT_SUCCESS) {
         ptr = nullptr;
     }

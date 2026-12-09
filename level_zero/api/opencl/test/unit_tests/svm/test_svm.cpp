@@ -218,6 +218,26 @@ TEST_F(ClSvmAllocTest, givenNoUseHostPtrPropertyWhenClSharedMemAllocIntelThenNoE
     EXPECT_EQ(CL_SUCCESS, clMemBlockingFreeINTEL(getContext(), ptr));
 }
 
+TEST_F(ClSvmAllocTest, givenNullDeviceWhenClSharedMemAllocIntelThenAllocationSucceeds) {
+    cl_int retVal = CL_INVALID_VALUE;
+
+    auto ptr = clSharedMemAllocINTEL(getContext(), nullptr, nullptr, validSize, 0, &retVal);
+    EXPECT_EQ(CL_SUCCESS, retVal);
+    EXPECT_NE(nullptr, ptr);
+
+    EXPECT_EQ(CL_SUCCESS, clMemBlockingFreeINTEL(getContext(), ptr));
+}
+
+TEST_F(ClSvmAllocTest, givenInvalidDeviceHandleWhenClSharedMemAllocIntelThenInvalidDeviceIsReturned) {
+    std::vector<uint64_t> zeroedStorage(512, 0u);
+    auto invalidDevice = reinterpret_cast<cl_device_id>(zeroedStorage.data());
+    cl_int retVal = CL_SUCCESS;
+
+    auto ptr = clSharedMemAllocINTEL(getContext(), invalidDevice, nullptr, validSize, 0, &retVal);
+    EXPECT_EQ(CL_INVALID_DEVICE, retVal);
+    EXPECT_EQ(nullptr, ptr);
+}
+
 TEST_F(ClSvmAllocTest, givenUseHostPtrPropertyWhenClHostMemAllocIntelFailsThenNullIsReturned) {
     auto memoryManager = static_cast<MockMemoryManager *>(driverHandle->getMemoryManager());
     memoryManager->isMockHostMemoryManager = true;
