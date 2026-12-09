@@ -32,6 +32,38 @@ TEST_F(CompilerProductHelperFixture, givenIpVersionOverrideExposedToTheApplicati
     EXPECT_EQ(hwInfo.ipVersionOverrideExposedToTheApplication.value, compilerProductHelper.getExposedHwIpVersion(hwInfo));
 }
 
+TEST(CompilerProductHelperTest, givenFp64CapabilitiesWhenGettingFp64SupportThenNativeIsPreferredOverEmulation) {
+    DebugManagerStateRestore restorer;
+    HardwareInfo hwInfo = *defaultHwInfo;
+    hwInfo.capabilityTable.ftrSupportsFP64 = true;
+    hwInfo.capabilityTable.ftrSupportsFP64Emulation = true;
+    debugManager.flags.NEO_FP64_EMULATION.set(true);
+    EXPECT_EQ(Fp64Support::native, CompilerProductHelper::getFp64Support(hwInfo));
+
+    hwInfo.capabilityTable.ftrSupportsFP64 = false;
+    EXPECT_EQ(Fp64Support::emulated, CompilerProductHelper::getFp64Support(hwInfo));
+
+    debugManager.flags.NEO_FP64_EMULATION.set(false);
+    EXPECT_EQ(Fp64Support::none, CompilerProductHelper::getFp64Support(hwInfo));
+
+    debugManager.flags.NEO_FP64_EMULATION.set(true);
+    hwInfo.capabilityTable.ftrSupportsFP64Emulation = false;
+    EXPECT_EQ(Fp64Support::none, CompilerProductHelper::getFp64Support(hwInfo));
+}
+
+TEST(CompilerProductHelperTest, givenOverrideDefaultFp64SettingsWhenGettingFp64SupportThenOnlyEnablingOverridesHwCapabilities) {
+    DebugManagerStateRestore restorer;
+    HardwareInfo hwInfo = *defaultHwInfo;
+    hwInfo.capabilityTable.ftrSupportsFP64 = false;
+    hwInfo.capabilityTable.ftrSupportsFP64Emulation = false;
+    debugManager.flags.OverrideDefaultFP64Settings.set(1);
+    EXPECT_EQ(Fp64Support::native, CompilerProductHelper::getFp64Support(hwInfo));
+
+    hwInfo.capabilityTable.ftrSupportsFP64 = true;
+    debugManager.flags.OverrideDefaultFP64Settings.set(0);
+    EXPECT_EQ(Fp64Support::native, CompilerProductHelper::getFp64Support(hwInfo));
+}
+
 TEST(CompilerProductHelperTest, GivenIgcLibraryNameDebugKeyWhenQueryingForCustomIgcLibraryNameThenDebugKeyValueisReturned) {
     DebugManagerStateRestore restorer;
 

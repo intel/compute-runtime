@@ -11,6 +11,7 @@
 #include "shared/source/helpers/hw_info.h"
 #include "shared/test/common/compiler_interface/spirv_extensions_yaml_igc_sample.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
+#include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/mocks/mock_compiler_interface.h"
 #include "shared/test/common/test_macros/test.h"
 
@@ -349,6 +350,84 @@ TEST_F(LeoPeerAccessEnabledTest, givenFlagEnabledWhenQueryingExtensionsThenPeerA
     EXPECT_TRUE(deviceExtensionsWithVersionContainPeerAccess());
     EXPECT_TRUE(platformExtensionsContainPeerAccess());
     EXPECT_TRUE(platformExtensionsWithVersionContainPeerAccess());
+}
+
+struct LeoFp64CapsTest : public ::testing::Test, public OclFixture {
+    void SetUp() override {
+        hwInfo = *defaultHwInfo;
+        hwInfo.capabilityTable.ftrSupportsFP64 = false;
+        hwInfo.capabilityTable.ftrSupportsFP64Emulation = false;
+        hwInfo.capabilityTable.ftrSupports64BitMath = false;
+    }
+
+    void TearDown() override {
+        if (platform) {
+            OclFixture::tearDown();
+        }
+    }
+
+    const ClDeviceInfo &createDeviceInfo() {
+        DeviceFixture::setUpImpl(&hwInfo);
+        platform = new Platform(driverHandle->toHandle());
+        return platform->getDevices()[0]->getDeviceInfo();
+    }
+
+    DebugManagerStateRestore restorer;
+    HardwareInfo hwInfo{};
+};
+
+TEST_F(LeoFp64CapsTest, givenNativeFp64And64BitMathWhenCreatingDeviceThenDoubleAndCorrectlyRoundedSingleAreReported) {
+    hwInfo.capabilityTable.ftrSupportsFP64 = true;
+    hwInfo.capabilityTable.ftrSupports64BitMath = true;
+    const auto &deviceInfo = createDeviceInfo();
+    EXPECT_NE(0u, deviceInfo.doubleFpConfig);
+    EXPECT_EQ(0u, deviceInfo.doubleFpConfig & CL_FP_SOFT_FLOAT);
+    EXPECT_NE(0u, deviceInfo.singleFpConfig & CL_FP_CORRECTLY_ROUNDED_DIVIDE_SQRT);
+    EXPECT_EQ(1u, deviceInfo.nativeVectorWidthDouble);
+    EXPECT_EQ(1u, deviceInfo.preferredVectorWidthDouble);
+}
+
+TEST_F(LeoFp64CapsTest, givenFp64EmulationEnabledWhenCreatingDeviceThenSoftFloatDoubleIsReported) {
+    debugManager.flags.NEO_FP64_EMULATION.set(true);
+    hwInfo.capabilityTable.ftrSupportsFP64Emulation = true;
+    const auto &deviceInfo = createDeviceInfo();
+    EXPECT_NE(0u, deviceInfo.doubleFpConfig & CL_FP_SOFT_FLOAT);
+    EXPECT_EQ(1u, deviceInfo.nativeVectorWidthDouble);
+    EXPECT_EQ(1u, deviceInfo.preferredVectorWidthDouble);
+}
+
+TEST_F(LeoFp64CapsTest, givenFp64EmulationSupportedButNotEnabledWhenCreatingDeviceThenDoubleIsNotReported) {
+    hwInfo.capabilityTable.ftrSupportsFP64Emulation = true;
+    const auto &deviceInfo = createDeviceInfo();
+    EXPECT_EQ(0u, deviceInfo.doubleFpConfig);
+    EXPECT_EQ(0u, deviceInfo.nativeVectorWidthDouble);
+    EXPECT_EQ(0u, deviceInfo.preferredVectorWidthDouble);
+}
+
+TEST_F(LeoFp64CapsTest, givenNoFp64But64BitMathWhenCreatingDeviceThenOnlyCorrectlyRoundedSingleIsReported) {
+    hwInfo.capabilityTable.ftrSupports64BitMath = true;
+    const auto &deviceInfo = createDeviceInfo();
+    EXPECT_EQ(0u, deviceInfo.doubleFpConfig);
+    EXPECT_NE(0u, deviceInfo.singleFpConfig & CL_FP_CORRECTLY_ROUNDED_DIVIDE_SQRT);
+}
+
+TEST_F(LeoFp64CapsTest, givenFp64ForcedByDebugFlagWhenCreatingDeviceWithoutFp64ThenDoubleAndCorrectlyRoundedSingleAreReported) {
+    debugManager.flags.OverrideDefaultFP64Settings.set(1);
+    const auto &deviceInfo = createDeviceInfo();
+    EXPECT_NE(0u, deviceInfo.doubleFpConfig);
+    EXPECT_EQ(0u, deviceInfo.doubleFpConfig & CL_FP_SOFT_FLOAT);
+    EXPECT_NE(0u, deviceInfo.singleFpConfig & CL_FP_CORRECTLY_ROUNDED_DIVIDE_SQRT);
+    EXPECT_EQ(1u, deviceInfo.nativeVectorWidthDouble);
+}
+
+TEST_F(LeoFp64CapsTest, givenFp64DisabledByDebugFlagWhenCreatingDeviceWithFp64ThenNeitherDoubleNorCorrectlyRoundedSingleIsReported) {
+    debugManager.flags.OverrideDefaultFP64Settings.set(0);
+    hwInfo.capabilityTable.ftrSupportsFP64 = true;
+    hwInfo.capabilityTable.ftrSupports64BitMath = true;
+    const auto &deviceInfo = createDeviceInfo();
+    EXPECT_EQ(0u, deviceInfo.doubleFpConfig);
+    EXPECT_EQ(0u, deviceInfo.singleFpConfig & CL_FP_CORRECTLY_ROUNDED_DIVIDE_SQRT);
+    EXPECT_EQ(0u, deviceInfo.nativeVectorWidthDouble);
 }
 
 } // namespace ult

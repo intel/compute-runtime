@@ -43,6 +43,12 @@ constexpr bool operator>=(OclCVersion lhs, OclCVersion rhs) {
     return (lhs > rhs) || (lhs == rhs);
 }
 
+enum class Fp64Support : uint8_t {
+    none,
+    native,
+    emulated
+};
+
 using CompilerProductHelperCreateFunctionType = std::unique_ptr<CompilerProductHelper> (*)();
 extern CompilerProductHelperCreateFunctionType compilerProductHelperFactory[NEO::maxProductEnumValue];
 
@@ -84,6 +90,7 @@ class CompilerProductHelper {
     virtual ~CompilerProductHelper() = default;
     uint32_t getHwIpVersion(const HardwareInfo &hwInfo) const;
     uint32_t getExposedHwIpVersion(const HardwareInfo &hwInfo) const;
+    static Fp64Support getFp64Support(const HardwareInfo &hwInfo);
     bool isAvailableSemaphore64(const HardwareInfo &hwInfo) const;
 
   protected:

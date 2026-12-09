@@ -843,25 +843,18 @@ ze_result_t Device::getKernelProperties(ze_device_module_properties_t *pKernelPr
     pKernelProperties->fp16flags = defaultFpFlags;
     pKernelProperties->fp32flags = defaultFpFlags;
 
-    if (NEO::debugManager.flags.OverrideDefaultFP64Settings.get() == 1) {
+    pKernelProperties->fp64flags = 0;
+    const auto fp64Support = NEO::CompilerProductHelper::getFp64Support(hardwareInfo);
+    if (fp64Support == NEO::Fp64Support::native) {
         pKernelProperties->flags |= ZE_DEVICE_MODULE_FLAG_FP64;
-        pKernelProperties->fp64flags = defaultFpFlags | ZE_DEVICE_FP_FLAG_ROUNDED_DIVIDE_SQRT;
-        pKernelProperties->fp32flags |= ZE_DEVICE_FP_FLAG_ROUNDED_DIVIDE_SQRT;
-    } else {
-        pKernelProperties->fp64flags = 0;
-        if (hardwareInfo.capabilityTable.ftrSupportsFP64) {
-            pKernelProperties->flags |= ZE_DEVICE_MODULE_FLAG_FP64;
-            pKernelProperties->fp64flags |= defaultFpFlags;
-            if (hardwareInfo.capabilityTable.ftrSupports64BitMath) {
-                pKernelProperties->fp64flags |= ZE_DEVICE_FP_FLAG_ROUNDED_DIVIDE_SQRT;
-                pKernelProperties->fp32flags |= ZE_DEVICE_FP_FLAG_ROUNDED_DIVIDE_SQRT;
-            }
-        } else if (hardwareInfo.capabilityTable.ftrSupportsFP64Emulation) {
-            if (NEO::debugManager.flags.NEO_FP64_EMULATION.get()) {
-                pKernelProperties->flags |= ZE_DEVICE_MODULE_FLAG_FP64;
-                pKernelProperties->fp64flags = defaultFpFlags | ZE_DEVICE_FP_FLAG_SOFT_FLOAT;
-            }
+        pKernelProperties->fp64flags = defaultFpFlags;
+        if (NEO::debugManager.flags.OverrideDefaultFP64Settings.get() == 1 || hardwareInfo.capabilityTable.ftrSupports64BitMath) {
+            pKernelProperties->fp64flags |= ZE_DEVICE_FP_FLAG_ROUNDED_DIVIDE_SQRT;
+            pKernelProperties->fp32flags |= ZE_DEVICE_FP_FLAG_ROUNDED_DIVIDE_SQRT;
         }
+    } else if (fp64Support == NEO::Fp64Support::emulated) {
+        pKernelProperties->flags |= ZE_DEVICE_MODULE_FLAG_FP64;
+        pKernelProperties->fp64flags = defaultFpFlags | ZE_DEVICE_FP_FLAG_SOFT_FLOAT;
     }
 
     pKernelProperties->nativeKernelSupported.id[0] = 0;

@@ -47,36 +47,22 @@ static constexpr cl_device_fp_atomic_capabilities_ext defaultFpAtomicCapabilitie
 
 void ClDevice::setupFp64Flags() {
     auto &hwInfo = getHardwareInfo();
+    const auto overrideFp64 = debugManager.flags.OverrideDefaultFP64Settings.get();
+    if (overrideFp64 != -1 && overrideFp64 != 1) {
+        return;
+    }
 
-    if (debugManager.flags.OverrideDefaultFP64Settings.get() == 1) {
-        deviceInfo.singleFpConfig = static_cast<cl_device_fp_config>(CL_FP_CORRECTLY_ROUNDED_DIVIDE_SQRT);
-        deviceInfo.doubleFpConfig = defaultFpFlags;
+    const auto fp64Support = CompilerProductHelper::getFp64Support(hwInfo);
+    if (fp64Support != Fp64Support::none) {
+        deviceInfo.doubleFpConfig = fp64Support == Fp64Support::emulated ? defaultFpFlags | CL_FP_SOFT_FLOAT : defaultFpFlags;
         deviceInfo.nativeVectorWidthDouble = 1;
         deviceInfo.preferredVectorWidthDouble = 1;
-    } else if (debugManager.flags.OverrideDefaultFP64Settings.get() == -1) {
-        if (hwInfo.capabilityTable.ftrSupportsFP64) {
-            deviceInfo.doubleFpConfig = defaultFpFlags;
-            deviceInfo.nativeVectorWidthDouble = 1;
-            deviceInfo.preferredVectorWidthDouble = 1;
-        } else {
-            if (hwInfo.capabilityTable.ftrSupportsFP64Emulation) {
-                if (debugManager.flags.NEO_FP64_EMULATION.get()) {
-                    deviceInfo.doubleFpConfig = defaultFpFlags | CL_FP_SOFT_FLOAT;
-                    deviceInfo.nativeVectorWidthDouble = 1;
-                    deviceInfo.preferredVectorWidthDouble = 1;
-                }
-            } else {
-                deviceInfo.doubleFpConfig = 0;
-                deviceInfo.nativeVectorWidthDouble = 0;
-                deviceInfo.preferredVectorWidthDouble = 0;
-            }
-        }
-
-        deviceInfo.singleFpConfig = static_cast<cl_device_fp_config>(
-            hwInfo.capabilityTable.ftrSupports64BitMath
-                ? CL_FP_CORRECTLY_ROUNDED_DIVIDE_SQRT
-                : 0);
     }
+
+    deviceInfo.singleFpConfig = static_cast<cl_device_fp_config>(
+        overrideFp64 == 1 || hwInfo.capabilityTable.ftrSupports64BitMath
+            ? CL_FP_CORRECTLY_ROUNDED_DIVIDE_SQRT
+            : 0);
 }
 
 void ClDevice::initializeCaps() {
