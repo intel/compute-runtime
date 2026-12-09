@@ -3451,6 +3451,26 @@ TEST_F(MultipleDevicesP2PDevice0Access1Atomic0Device1Access1Atomic0Test, WhenCal
     EXPECT_FALSE(p2pProperties.flags & ZE_DEVICE_P2P_PROPERTY_FLAG_ATOMICS);
 }
 
+TEST_F(MultipleDevicesP2PDevice0Access1Atomic0Device1Access1Atomic0Test, givenDirectXeLinkEdgeWithoutBandwidthWhenGettingP2PPropertiesThenOnlyAccessIsReturned) {
+    L0::Device *device0 = driverHandle->devices[0];
+    L0::Device *device1 = driverHandle->devices[1];
+    driverHandle->initializeVertexes();
+    ASSERT_NE(nullptr, device0->fabricVertex);
+    ASSERT_NE(nullptr, device1->fabricVertex);
+
+    FabricEdge edge{};
+    edge.vertexA = device0->fabricVertex;
+    edge.vertexB = device1->fabricVertex;
+    edge.linkType = NEO::FabricLinkTypes::xeLink;
+    driverHandle->fabricEdges.push_back(&edge);
+
+    ze_device_p2p_properties_t p2pProperties = {};
+    device0->getP2PProperties(device1, &p2pProperties);
+    driverHandle->fabricEdges.pop_back();
+
+    EXPECT_EQ(static_cast<ze_device_p2p_property_flags_t>(ZE_DEVICE_P2P_PROPERTY_FLAG_ACCESS), p2pProperties.flags);
+}
+
 using MultipleDevicesP2PDevice0Access1Atomic1Device1Access1Atomic1Test = MultipleDevicesP2PFixture<1, 1>;
 TEST_F(MultipleDevicesP2PDevice0Access1Atomic1Device1Access1Atomic1Test, WhenCallingGetP2PPropertiesWithBothDevicesHavingAccessAndAtomicSupportThenSupportIsReturnedOnlyForAccess) {
     L0::Device *device0 = driverHandle->devices[0];
@@ -7047,6 +7067,23 @@ TEST(L0DeviceTest, givenEmptyModelWhenFabricEdgeSupportsBandwidthAndLatencyThenR
 
     FabricEdge edge;
     EXPECT_FALSE(mockDevice.fabricEdgeSupportsBandwidthAndLatency(edge));
+}
+
+TEST(L0DeviceTest, givenXeLinkLinkTypeWhenFabricEdgeSupportsAtomicsThenReturnTrue) {
+    auto *neoMockDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(NEO::defaultHwInfo.get(), 0);
+    MockDeviceImp mockDevice(neoMockDevice);
+
+    FabricEdge edge;
+    edge.linkType = NEO::FabricLinkTypes::xeLink;
+    EXPECT_TRUE(mockDevice.fabricEdgeSupportsAtomics(edge));
+}
+
+TEST(L0DeviceTest, givenUnknownLinkTypeWhenFabricEdgeSupportsAtomicsThenReturnFalse) {
+    auto *neoMockDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(NEO::defaultHwInfo.get(), 0);
+    MockDeviceImp mockDevice(neoMockDevice);
+
+    FabricEdge edge;
+    EXPECT_FALSE(mockDevice.fabricEdgeSupportsAtomics(edge));
 }
 
 using CommandQueueGroupTest = Test<DeviceFixture>;

@@ -513,7 +513,7 @@ CommandList *Device::getPageFaultCommandList() {
     return this->pageFaultCommandList;
 }
 
-void Device::getP2PPropertiesDirectFabricConnection(Device *peerDevice,
+bool Device::getP2PPropertiesDirectFabricConnection(Device *peerDevice,
                                                     ze_device_p2p_bandwidth_exp_properties_t *bandwidthPropertiesDesc) {
 
     auto driverHandle = getDriverHandle();
@@ -548,11 +548,12 @@ void Device::getP2PPropertiesDirectFabricConnection(Device *peerDevice,
                     bandwidthPropertiesDesc->logicalLatency = edgeProperties.latency;
                     bandwidthPropertiesDesc->physicalLatency = edgeProperties.latency;
                     bandwidthPropertiesDesc->latencyUnit = edgeProperties.latencyUnit;
-                    break;
+                    return fabricEdgeSupportsAtomics(*fabricEdge);
                 }
             }
         }
     }
+    return false;
 }
 
 ze_result_t Device::getP2PProperties(ze_device_handle_t hPeerDevice,
@@ -567,8 +568,8 @@ ze_result_t Device::getP2PProperties(ze_device_handle_t hPeerDevice,
         if (peerAccessAvaiable) {
             pP2PProperties->flags = ZE_DEVICE_P2P_PROPERTY_FLAG_ACCESS;
             ze_device_p2p_bandwidth_exp_properties_t p2pBandwidthProperties{};
-            getP2PPropertiesDirectFabricConnection(peerDevice, &p2pBandwidthProperties);
-            if (std::max(p2pBandwidthProperties.physicalBandwidth, p2pBandwidthProperties.logicalBandwidth) > 0u) {
+            const bool directEdgeSupportsAtomics = getP2PPropertiesDirectFabricConnection(peerDevice, &p2pBandwidthProperties);
+            if (directEdgeSupportsAtomics && std::max(p2pBandwidthProperties.physicalBandwidth, p2pBandwidthProperties.logicalBandwidth) > 0u) {
                 pP2PProperties->flags |= ZE_DEVICE_P2P_PROPERTY_FLAG_ATOMICS;
             }
         }

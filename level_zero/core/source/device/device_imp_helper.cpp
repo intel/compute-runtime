@@ -14,6 +14,10 @@ bool Device::fabricEdgeSupportsBandwidthAndLatency(const FabricEdge &edge) {
     return edge.linkType == NEO::FabricLinkTypes::xeLink;
 }
 
+bool Device::fabricEdgeSupportsAtomics(const FabricEdge &edge) const {
+    return edge.linkType == NEO::FabricLinkTypes::xeLink;
+}
+
 uint32_t Device::getAdditionalEngines(uint32_t numAdditionalEnginesRequested,
                                       ze_command_queue_group_properties_t *pCommandQueueGroupProperties) {
     return 0;
