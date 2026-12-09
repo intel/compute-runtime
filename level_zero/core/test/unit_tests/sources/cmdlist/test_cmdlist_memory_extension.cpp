@@ -18,6 +18,7 @@
 #include "shared/test/common/helpers/unit_test_helper.h"
 #include "shared/test/common/libult/ult_command_stream_receiver.h"
 #include "shared/test/common/mocks/mock_graphics_allocation.h"
+#include "shared/test/common/mocks/mock_memory_manager.h"
 #include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/api/internal/l0_cmdlist.h"
@@ -441,6 +442,28 @@ HWTEST_F(CommandListAppendWaitOnMem, givenCommandListWaitOnMemoryCalledWithNullP
     void *badPtr = nullptr;
     result = cmdList.appendWaitOnMemory(reinterpret_cast<void *>(&desc), badPtr, waitMemData, nullptr, false);
     EXPECT_EQ(ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY, result);
+}
+
+HWTEST_F(CommandListAppendWaitOnMem, givenHostPtrNotAcceptedAsExternalAllocationWhenAppendWaitOnMemoryThenErrorIsReturnedAndHostCopyIsNotUsed) {
+    auto memoryManager = static_cast<NEO::MockMemoryManager *>(driverHandle->getMemoryManager());
+    memoryManager->isMockHostMemoryManager = true;
+    memoryManager->forceFailureInAllocationWithHostPointer = true;
+
+    auto cmdStream = commandList->commandContainer.getCommandStream();
+    auto usedBefore = cmdStream->getUsed();
+    auto allocationsWithoutHostPtrBefore = memoryManager->allocateGraphicsMemoryWithPropertiesCalledCount.load();
+
+    uint32_t hostWord = 0u;
+    zex_wait_on_mem_desc_t desc = {ZEX_WAIT_ON_MEMORY_FLAG_EQUAL, 0};
+    auto result = commandList->appendWaitOnMemory(reinterpret_cast<void *>(&desc), &hostWord, waitMemData, nullptr, false);
+
+    EXPECT_EQ(ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY, result);
+    EXPECT_EQ(allocationsWithoutHostPtrBefore, memoryManager->allocateGraphicsMemoryWithPropertiesCalledCount);
+    EXPECT_TRUE(commandList->commandContainer.getDeallocationContainer().empty());
+    EXPECT_EQ(usedBefore, cmdStream->getUsed());
+
+    memoryManager->isMockHostMemoryManager = false;
+    memoryManager->forceFailureInAllocationWithHostPointer = false;
 }
 
 HWTEST_F(CommandListAppendWaitOnMem, givenAppendWaitOnMemWithValidAddressAndDataAndEqualOpThenSemaphoreWaitProgrammedCorrectly) {
