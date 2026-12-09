@@ -21,29 +21,16 @@
 #include <utility>
 #include <vector>
 
-template <size_t onStackCapacity>
-struct StackVecSize {
-    static constexpr size_t max32 = std::numeric_limits<uint32_t>::max();
-    static constexpr size_t max16 = std::numeric_limits<uint16_t>::max();
-    static constexpr size_t max8 = std::numeric_limits<uint8_t>::max();
-
-    using SizeT = std::conditional_t<(onStackCapacity < max8), uint8_t,
-                                     std::conditional_t<(onStackCapacity < max16), uint16_t,
-                                                        std::conditional_t<(onStackCapacity < max32), uint32_t, size_t>>>;
-};
-
-template <typename DataType, size_t onStackCapacity,
-          typename StackSizeT = typename StackVecSize<onStackCapacity>::SizeT>
+template <typename DataType, size_t onStackCapacity>
 class StackVec { // NOLINT(clang-analyzer-optin.performance.Padding)
   public:
-    using value_type = DataType; // NOLINT(readability-identifier-naming)
-    using SizeT = StackSizeT;
+    using value_type = DataType;                                          // NOLINT(readability-identifier-naming)
     using iterator = DataType *;                                          // NOLINT(readability-identifier-naming)
     using const_iterator = const DataType *;                              // NOLINT(readability-identifier-naming)
     using reverse_iterator = std::reverse_iterator<iterator>;             // NOLINT(readability-identifier-naming)
     using const_reverse_iterator = std::reverse_iterator<const_iterator>; // NOLINT(readability-identifier-naming)
 
-    static constexpr SizeT onStackCaps = onStackCapacity;
+    static constexpr size_t onStackCaps = onStackCapacity;
 
     StackVec() {}
 
@@ -272,7 +259,7 @@ class StackVec { // NOLINT(clang-analyzer-optin.performance.Padding)
     }
 
   private:
-    template <typename RhsDataType, size_t rhsOnStackCapacity, typename RhsStackSizeT>
+    template <typename RhsDataType, size_t rhsOnStackCapacity>
     friend class StackVec;
 
     template <typename ItType>
@@ -390,7 +377,6 @@ class StackVec { // NOLINT(clang-analyzer-optin.performance.Padding)
 };
 
 namespace {
-static_assert(sizeof(StackVec<char, 1U>::SizeT) == 1u, "");
 static_assert(sizeof(StackVec<char, 7U>) <= 24u, "");
 static_assert(sizeof(StackVec<uint32_t, 3U>) <= 32u, "");
 } // namespace
@@ -426,12 +412,11 @@ class RootDeviceIndicesContainer : protected StackVec<uint32_t, maxRootDeviceInd
 };
 using RootDeviceIndicesMap = StackVec<std::tuple<uint32_t, uint32_t>, maxRootDeviceIndices>;
 
-template <typename DataType, size_t onStackCapacity,
-          typename StackSizeT = typename StackVecSize<onStackCapacity>::SizeT>
-class ConstrainedStackVec : public StackVec<DataType, onStackCapacity, StackSizeT> {
+template <typename DataType, size_t onStackCapacity>
+class ConstrainedStackVec : public StackVec<DataType, onStackCapacity> {
   public:
     template <std::same_as<DataType>... Args>
-    ConstrainedStackVec(Args &&...args) : StackVec<DataType, onStackCapacity, StackSizeT>({std::forward<Args>(args)...}) {
+    ConstrainedStackVec(Args &&...args) : StackVec<DataType, onStackCapacity>({std::forward<Args>(args)...}) {
         static_assert(sizeof...(Args) <= onStackCapacity, "Initializer size exceeds ConstrainedStackVec capacity");
     }
 };
