@@ -24,6 +24,7 @@
 #include "level_zero/api/opencl/test/common/fixtures/ocl_fixture.h"
 #include "level_zero/core/source/device/device.h"
 #include "level_zero/core/source/module/module.h"
+#include "level_zero/core/source/module/module_build_log.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_module.h"
 
 #include "CL/cl.h"
@@ -115,9 +116,9 @@ struct WhiteBoxProgram : public Program {
     using Program::buildModulesForContextDevices;
     using Program::buildStatus;
     using Program::createdFrom;
+    using Program::deviceModules;
     using Program::linkModulesFully;
     using Program::mapModuleBuildResult;
-    using Program::moduleHandles;
     using Program::populateIrBinaryFromModule;
     using Program::Program;
     using Program::programBinaryType;
@@ -502,7 +503,7 @@ TEST(ProgramRebuildTests, givenProgramWithExistingModuleWhenBuildModulesForConte
 
     EXPECT_EQ(CL_SUCCESS, result);
     EXPECT_EQ(1u, staleModule.destroyCalled);
-    EXPECT_TRUE(program.moduleHandles.empty());
+    EXPECT_TRUE(program.deviceModules.empty());
     EXPECT_EQ(nullptr, program.getModuleHandle());
 }
 
@@ -517,6 +518,25 @@ TEST(ProgramRebuildTests, givenSourceCompileWhenIrCaptureFailsThenBinaryTypeStay
 
     EXPECT_EQ(CL_INVALID_OPERATION, result);
     EXPECT_EQ(static_cast<cl_program_binary_type>(CL_PROGRAM_BINARY_TYPE_NONE), program.programBinaryType);
+}
+
+TEST(ProgramModuleHandlesTests, givenDeviceWithBuildLogOnlyWhenQueryingModuleHandlesThenOnlyDevicesWithModuleAreReturned) {
+    MockTrackedModule module;
+    MockEmptyContext context;
+    WhiteBoxProgram program(&context);
+    program.setBuildLogHandle(0u, L0::ModuleBuildLog::create()->toHandle());
+    program.setModuleHandle(1u, module.toHandle());
+
+    EXPECT_EQ(module.toHandle(), program.getModuleHandle());
+    EXPECT_EQ(nullptr, program.getModuleHandle(0u));
+    EXPECT_EQ(module.toHandle(), program.getModuleHandle(1u));
+    std::vector<std::pair<uint32_t, ze_module_handle_t>> moduleHandles;
+    for (const auto &entry : program.getModuleHandles()) {
+        moduleHandles.push_back(entry);
+    }
+    ASSERT_EQ(1u, moduleHandles.size());
+    EXPECT_EQ(1u, moduleHandles[0].first);
+    EXPECT_EQ(module.toHandle(), moduleHandles[0].second);
 }
 
 TEST(ProgramLinkModulesTests, givenFullyLinkedModulesWhenLinkModulesFullyThenProgramIsExecutable) {

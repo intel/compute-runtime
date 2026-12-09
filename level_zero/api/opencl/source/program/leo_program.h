@@ -15,6 +15,7 @@
 
 #include <atomic>
 #include <map>
+#include <ranges>
 #include <span>
 #include <vector>
 
@@ -79,8 +80,8 @@ class Program : public BaseObject<_cl_program> {
     cl_int setProgramSpecializationConstant(cl_uint specId, size_t specSize, const void *specValue);
     void setProgramBinaryType(cl_program_binary_type programBinaryType) { this->programBinaryType = programBinaryType; }
     void setBuildStatus(cl_build_status buildStatus) { this->buildStatus = buildStatus; }
-    void setBuildLogHandle(uint32_t rootDeviceIndex, ze_module_build_log_handle_t buildLogHandle) { this->buildLogHandles[rootDeviceIndex] = buildLogHandle; }
-    void setModuleHandle(uint32_t rootDeviceIndex, ze_module_handle_t moduleHandle) { this->moduleHandles[rootDeviceIndex] = moduleHandle; }
+    void setBuildLogHandle(uint32_t rootDeviceIndex, ze_module_build_log_handle_t buildLogHandle) { this->deviceModules[rootDeviceIndex].buildLog = buildLogHandle; }
+    void setModuleHandle(uint32_t rootDeviceIndex, ze_module_handle_t moduleHandle) { this->deviceModules[rootDeviceIndex].module = moduleHandle; }
     void retainForKernel() { this->attachedKernelsCount++; }
     void releaseForKernel() {
         UNRECOVERABLE_IF(0u == this->attachedKernelsCount);
@@ -96,7 +97,11 @@ class Program : public BaseObject<_cl_program> {
     bool getAllowNonUniform() const { return this->allowNonUniform; }
     ze_module_handle_t getModuleHandle() const;
     ze_module_handle_t getModuleHandle(uint32_t rootDeviceIndex) const;
-    const std::map<uint32_t, ze_module_handle_t> &getModuleHandles() const { return this->moduleHandles; }
+    auto getModuleHandles() const {
+        return this->deviceModules |
+               std::views::filter([](const auto &entry) { return nullptr != entry.second.module; }) |
+               std::views::transform([](const auto &entry) { return std::pair{entry.first, entry.second.module}; });
+    }
     std::vector<ConstStringRef> getUserKernelNames() const;
     L0::ModuleImp *getL0Object() const { return static_cast<L0::ModuleImp *>(L0::Module::fromHandle(this->getModuleHandle())); }
     L0::ModuleImp *getL0Object(uint32_t rootDeviceIndex) const { return static_cast<L0::ModuleImp *>(L0::Module::fromHandle(this->getModuleHandle(rootDeviceIndex))); }
@@ -112,6 +117,11 @@ class Program : public BaseObject<_cl_program> {
                    void(CL_CALLBACK *funcNotify)(cl_program program, void *userData), void *userData);
 
   protected:
+    struct DeviceModule {
+        ze_module_handle_t module = nullptr;
+        ze_module_build_log_handle_t buildLog = nullptr;
+    };
+
     // ze_module_constants_t together with the arrays it points at; L0 takes each value by pointer.
     struct ModuleConstants : NonCopyableClass {
         explicit ModuleConstants(const specConstValuesMap &specConstantsValues);
@@ -144,6 +154,7 @@ class Program : public BaseObject<_cl_program> {
     cl_int getDeviceBinary(uint32_t rootDeviceIndex, std::span<const uint8_t> packedIrBinary, size_t *outSize, unsigned char *outBinary);
     void resetModules();
     void destroyModules();
+    DeviceModule getDeviceModule(uint32_t rootDeviceIndex) const;
 
     specConstValuesMap specConstantsValues;
     // Snapshot taken by clCompileProgram; clLinkProgram uses it instead of the current values.
@@ -152,8 +163,7 @@ class Program : public BaseObject<_cl_program> {
     std::string source{};
     std::string options{};
     Context *context = nullptr;
-    std::map<uint32_t, ze_module_handle_t> moduleHandles{};
-    std::map<uint32_t, ze_module_build_log_handle_t> buildLogHandles{};
+    std::map<uint32_t, DeviceModule> deviceModules{};
     std::vector<uint8_t> irBinary;
     cl_program_binary_type programBinaryType = CL_PROGRAM_BINARY_TYPE_NONE;
     CreatedFrom createdFrom = CreatedFrom::unknown;

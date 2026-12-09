@@ -36,12 +36,6 @@ namespace LEO {
 
 namespace {
 
-template <typename HandleT>
-HandleT findHandle(const std::map<uint32_t, HandleT> &handles, uint32_t rootDeviceIndex) {
-    const auto it = handles.find(rootDeviceIndex);
-    return it == handles.end() ? nullptr : it->second;
-}
-
 const char *optionsOrEmpty(const char *options) {
     return options ? options : "";
 }
@@ -89,29 +83,35 @@ Program::~Program() {
 
 void Program::resetModules() {
     this->destroyModules();
-    for (auto &[rootDeviceIndex, buildLogHandle] : this->buildLogHandles) {
-        if (buildLogHandle) {
-            zeModuleBuildLogDestroy(buildLogHandle);
+    for (const auto &[rootDeviceIndex, deviceModule] : this->deviceModules) {
+        if (deviceModule.buildLog) {
+            zeModuleBuildLogDestroy(deviceModule.buildLog);
         }
     }
-    this->buildLogHandles.clear();
+    this->deviceModules.clear();
 }
 
 void Program::destroyModules() {
-    for (auto &[rootDeviceIndex, moduleHandle] : this->moduleHandles) {
-        if (moduleHandle) {
-            zeModuleDestroy(moduleHandle);
+    for (auto &[rootDeviceIndex, deviceModule] : this->deviceModules) {
+        if (deviceModule.module) {
+            zeModuleDestroy(deviceModule.module);
+            deviceModule.module = nullptr;
         }
     }
-    this->moduleHandles.clear();
 }
 
 ze_module_handle_t Program::getModuleHandle() const {
-    return this->moduleHandles.empty() ? nullptr : this->moduleHandles.begin()->second;
+    auto moduleHandles = this->getModuleHandles();
+    return moduleHandles.empty() ? nullptr : moduleHandles.front().second;
 }
 
 ze_module_handle_t Program::getModuleHandle(uint32_t rootDeviceIndex) const {
-    return findHandle(this->moduleHandles, rootDeviceIndex);
+    return this->getDeviceModule(rootDeviceIndex).module;
+}
+
+Program::DeviceModule Program::getDeviceModule(uint32_t rootDeviceIndex) const {
+    const auto it = this->deviceModules.find(rootDeviceIndex);
+    return it == this->deviceModules.end() ? DeviceModule{} : it->second;
 }
 
 std::vector<ConstStringRef> Program::getUserKernelNames() const {
@@ -222,7 +222,7 @@ cl_int Program::createFromBinaryOrIl(cl_device_id device, size_t length, const u
     ze_module_build_log_handle_t buildLogHandle{};
     ze_result_t ret = zeModuleCreate(this->context->getL0ContextHandle(), deviceHandle, &moduleDescription, &moduleHandle, &buildLogHandle);
     if (ZE_RESULT_SUCCESS == ret) {
-        this->moduleHandles[rootDeviceIndex] = moduleHandle;
+        this->deviceModules[rootDeviceIndex].module = moduleHandle;
         this->populateIrBinaryFromModule();
         this->programBinaryType = CL_PROGRAM_BINARY_TYPE_EXECUTABLE;
         this->allowNonUniform = NEO::isNonUniformWorkGroupAllowed(this->getL0Object(rootDeviceIndex)->getTranslationUnit()->options);
@@ -230,7 +230,7 @@ cl_int Program::createFromBinaryOrIl(cl_device_id device, size_t length, const u
     } else {
         this->programBinaryType = CL_PROGRAM_BINARY_TYPE_NONE;
     }
-    this->buildLogHandles[rootDeviceIndex] = buildLogHandle;
+    this->deviceModules[rootDeviceIndex].buildLog = buildLogHandle;
     this->createdFrom = CreatedFrom::binary;
     return L0ToClResultMapper(ret);
 }
@@ -252,13 +252,13 @@ cl_int Program::buildModulesForContextDevices(ze_module_desc_t &moduleDescriptio
         ze_module_handle_t moduleHandle{};
         ze_module_build_log_handle_t buildLogHandle{};
         ret = zeModuleCreate(this->context->getL0ContextHandle(), clDevice->getL0Handle(), &moduleDescription, &moduleHandle, &buildLogHandle);
-        this->buildLogHandles[rootDeviceIndex] = buildLogHandle;
+        this->deviceModules[rootDeviceIndex].buildLog = buildLogHandle;
         if (ZE_RESULT_SUCCESS != ret) {
             this->destroyModules();
             this->programBinaryType = CL_PROGRAM_BINARY_TYPE_NONE;
             return mapModuleBuildResult(ret, buildFailureCode);
         }
-        this->moduleHandles[rootDeviceIndex] = moduleHandle;
+        this->deviceModules[rootDeviceIndex].module = moduleHandle;
     }
     // Binary type is owned by the caller: this loop only manages module/build-log handles.
     return CL_SUCCESS;
@@ -302,7 +302,7 @@ cl_int Program::compileFromSourceWithHeaders(const char *options, cl_uint numInp
         return ret;
     }
     const bool isLibrary = NEO::CompilerOptions::contains(this->options, NEO::CompilerOptions::createLibrary);
-    // IR is copied out, but the L0 module(s) are kept in moduleHandles (released on the next
+    // IR is copied out, but the L0 module(s) are kept in deviceModules (released on the next
     // rebuild via resetModules, or at ~Program). Set the binary type only after IR capture
     // succeeds so a failed capture leaves the program in a consistent NONE state.
     return this->captureIrAs(isLibrary ? CL_PROGRAM_BINARY_TYPE_LIBRARY : CL_PROGRAM_BINARY_TYPE_COMPILED_OBJECT);
@@ -520,7 +520,7 @@ cl_int Program::link(const char *options, cl_uint numInputPrograms, const cl_pro
 
 // zeModuleCreate accepts modules with unresolved imports
 bool Program::areModulesLinkedFully() const {
-    return std::ranges::all_of(this->moduleHandles, [](const auto &entry) { return L0::Module::fromHandle(entry.second)->isLinkedFully(); });
+    return std::ranges::all_of(this->getModuleHandles(), [](const auto &entry) { return L0::Module::fromHandle(entry.second)->isLinkedFully(); });
 }
 
 cl_int Program::linkModulesFully() {
@@ -728,7 +728,7 @@ cl_int Program::getBuildInfo(const ClDevice &device, cl_program_build_info param
         pSrc = options.c_str();
         break;
     case CL_PROGRAM_BUILD_LOG: {
-        const auto l0BuildLog = L0::ModuleBuildLog::fromHandle(findHandle(this->buildLogHandles, rootDeviceIndex));
+        const auto l0BuildLog = L0::ModuleBuildLog::fromHandle(this->getDeviceModule(rootDeviceIndex).buildLog);
         const char *buildLog = l0BuildLog ? l0BuildLog->getBuildLog() : "";
         pSrc = buildLog;
         srcSize = retSize = strlen(buildLog) + 1;

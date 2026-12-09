@@ -136,7 +136,7 @@ struct MockProgramForKernelNames : public Program {
         this->setModuleHandle(0u, moduleHandle);
     }
     ~MockProgramForKernelNames() override {
-        this->moduleHandles.clear();
+        this->deviceModules.clear();
     }
 };
 
