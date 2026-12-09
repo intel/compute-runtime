@@ -206,6 +206,7 @@ void ExecutionEnvironment::prepareRootDeviceEnvironments(uint32_t numRootDevices
 }
 
 void ExecutionEnvironment::prepareForCleanup() const {
+    this->markCleanupInProgress();
     if (unifiedMemoryReuseCleaner) {
         unifiedMemoryReuseCleaner->stopThread();
     }

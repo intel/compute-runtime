@@ -249,6 +249,9 @@ ze_result_t DriverHandle::getExtensionProperties(uint32_t *pCount,
 }
 
 DriverHandle::~DriverHandle() {
+    if (memoryManager != nullptr) {
+        memoryManager->peekExecutionEnvironment().markCleanupInProgress();
+    }
     if (this->imageAllocationCache) {
         this->imageAllocationCache->cleanup();
     }

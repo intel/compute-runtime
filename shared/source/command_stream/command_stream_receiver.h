@@ -529,6 +529,7 @@ class CommandStreamReceiver : NEO::NonCopyableAndNonMovableClass {
 
     MOCKABLE_VIRTUAL bool isGpuHangDetected() const;
     MOCKABLE_VIRTUAL bool checkGpuHangDetected(TimeType currentTime, TimeType &lastHangCheckTime) const;
+    bool hasDriverUnloadWaitTimedOut(HostClock::TimestampNs waitStartTimeNs);
 
     uint64_t getCompletionAddress() const;
 
@@ -749,6 +750,8 @@ class CommandStreamReceiver : NEO::NonCopyableAndNonMovableClass {
                                              TaskCountType taskLevel, DispatchFlags &dispatchFlags, Device &device) = 0;
 
     void cleanupResources();
+    WaitStatus waitForFlushedTaskCount(TaskCountType taskCountToWait);
+    bool ensureTaskCountFlushed(TaskCountType taskCountToWait);
     void releaseGlobalStatelessHeap();
     void cleanupHostFunctionWorker();
     void printDeviceIndex();
@@ -849,6 +852,7 @@ class CommandStreamReceiver : NEO::NonCopyableAndNonMovableClass {
     PreemptionMode lastPreemptionMode = PreemptionMode::Initial;
 
     int64_t gpuHangCheckPeriodUs{CommonConstants::gpuHangCheckTimeInUS};
+    std::atomic<bool> driverUnloadWaitTimedOut{false};
     uint32_t latestSentStatelessMocsConfig;
     uint64_t lastSentSliceCount;
     HostFunctionWorkerMode hostFunctionWorkerMode = HostFunctionWorkerMode::countingSemaphore;

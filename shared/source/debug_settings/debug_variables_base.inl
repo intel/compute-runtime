@@ -55,6 +55,7 @@ DECLARE_DEBUG_VARIABLE(bool, SetBufferHostMemoryAlwaysAubWritable, false, "Make 
 DECLARE_DEBUG_VARIABLE(bool, CopyLockedMemoryBeforeWrite, false, "Copy memory before writing to aub")
 DECLARE_DEBUG_VARIABLE(int32_t, EnableTbxPageFaultManager, -1, "Enable/Disable TbxPageFaultManager, overrides SetBufferHostMemoryAlwaysAubWritable to false if enabled: default 1, 0 - disable, 1 - enable")
 DECLARE_DEBUG_VARIABLE(bool, TbxDownloadAllAllocations, false, "Download all allocation types in TBX mode; by default GPU read-only allocations (commandBuffer, linearStream, fillPattern, kernelIsa, etc.) are skipped")
+DECLARE_DEBUG_VARIABLE(int64_t, DriverUnloadWaitTimeoutMs, -1, "Limit of waiting for GPU completion during driver unload, for use in AUB/TBX: -1 - no limit, >=0 - time in milliseconds after which waits for completion during driver unload stop and further waits on the same command stream receiver are skipped")
 
 /*DEBUG FLAGS*/
 DECLARE_DEBUG_VARIABLE(bool, EnableSWTags, false, "Enable software tagging in batch buffer")

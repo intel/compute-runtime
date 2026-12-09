@@ -11,6 +11,7 @@
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 #include "shared/source/utilities/reference_tracked_object.h"
 
+#include <atomic>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -52,6 +53,8 @@ class ExecutionEnvironment : public ReferenceTrackedObject<ExecutionEnvironment>
     DeviceHierarchyMode getDeviceHierarchyMode() const { return deviceHierarchyMode; }
     void adjustRootDeviceEnvironments();
     void prepareForCleanup() const;
+    void markCleanupInProgress() const { this->cleanupInProgress = true; }
+    bool isCleanupInProgress() const { return this->cleanupInProgress; }
     MOCKABLE_VIRTUAL void configureCcsMode();
     void setDebuggingMode(DebuggingMode debuggingMode) {
         debuggingEnabledMode = debuggingMode;
@@ -116,6 +119,7 @@ class ExecutionEnvironment : public ReferenceTrackedObject<ExecutionEnvironment>
     bool devicePermissionError = false;
     std::optional<bool> resourceDecompressionEnabled;
     bool rootDevicesHiddenByAffinityMask = false;
+    mutable std::atomic<bool> cleanupInProgress{false};
 
     DeviceHierarchyMode deviceHierarchyMode = DeviceHierarchyMode::composite;
     DebuggingMode debuggingEnabledMode = DebuggingMode::disabled;

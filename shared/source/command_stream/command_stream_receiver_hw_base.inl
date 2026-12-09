@@ -927,7 +927,7 @@ inline WaitStatus CommandStreamReceiverHw<GfxFamily>::waitForTaskCountWithKmdNot
                                                              this->isAnyDirectSubmissionEnabled());
 
     auto status = waitForCompletionWithTimeout(params, taskCountToWait);
-    if (status == WaitStatus::notReady) {
+    if (status == WaitStatus::notReady && !this->driverUnloadWaitTimedOut) {
         waitForFlushStamp(flushStampToWait);
         // now call blocking wait, this is to ensure that task count is reached
         status = waitForCompletionWithTimeout(WaitParams{false, false, false, 0}, taskCountToWait);
@@ -935,6 +935,10 @@ inline WaitStatus CommandStreamReceiverHw<GfxFamily>::waitForTaskCountWithKmdNot
 
     // If GPU hang occurred, then propagate it to the caller.
     if (status == WaitStatus::gpuHang) {
+        return status;
+    }
+
+    if (status == WaitStatus::notReady && this->driverUnloadWaitTimedOut) {
         return status;
     }
 

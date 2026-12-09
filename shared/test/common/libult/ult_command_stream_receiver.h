@@ -162,6 +162,7 @@ class UltCommandStreamReceiver : public CommandStreamReceiverHw<GfxFamily> {
     using BaseClass::streamProperties;
     using BaseClass::submitLateMidThreadPreemptionStart;
     using BaseClass::ucResourceRequiresTagUpdate;
+    using BaseClass::waitForFlushStamp;
     using BaseClass::wasSubmittedToSingleSubdevice;
     using BaseClass::CommandStreamReceiver::activePartitions;
     using BaseClass::CommandStreamReceiver::activePartitionsConfig;
@@ -443,6 +444,11 @@ class UltCommandStreamReceiver : public CommandStreamReceiverHw<GfxFamily> {
         }
 
         return BaseClass::waitForTaskCountWithKmdNotifyFallback(taskCountToWait, flushStampToWait, useQuickKmdSleep, throttle, timeoutNanoseconds);
+    }
+
+    bool waitForFlushStamp(FlushStamp &flushStampToWait) override {
+        waitForFlushStampCalled++;
+        return BaseClass::waitForFlushStamp(flushStampToWait);
     }
 
     std::unique_ptr<KmdWaiter> createKmdWaiter(FlushStamp flushStamp, TaskCountType taskCount) override {
@@ -835,6 +841,7 @@ class UltCommandStreamReceiver : public CommandStreamReceiverHw<GfxFamily> {
     uint32_t fillReusableAllocationsListCalled = 0;
     uint32_t pollForCompletionCalled = 0;
     std::atomic<uint32_t> pollForAubCompletionCalled = 0;
+    uint32_t waitForFlushStampCalled = 0;
     uint32_t initializeDeviceWithFirstSubmissionCalled = 0;
     uint32_t drainPagingFenceQueueCalled = 0;
     uint32_t flushHandlerCalled = 0;

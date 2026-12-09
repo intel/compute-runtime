@@ -357,7 +357,7 @@ void TbxCommandStreamReceiverHw<GfxFamily>::submitBatchBufferTbx(uint64_t batchB
 
 template <typename GfxFamily>
 void TbxCommandStreamReceiverHw<GfxFamily>::pollForCompletion(bool skipTaskCountCheck) {
-    if (hardwareContextController && this->pollForCompletionEnabled) {
+    if (hardwareContextController && this->pollForCompletionEnabled && !this->driverUnloadWaitTimedOut) {
         hardwareContextController->pollForCompletion();
     }
 }
@@ -474,12 +474,15 @@ TaskCountType TbxCommandStreamReceiverHw<GfxFamily>::waitForCompletionOfTaskCoun
     this->flushTagUpdateIfRequired(taskCountToWait);
 
     volatile TagAddressType *pollAddress = this->getTagAddress();
-    auto startTime = std::chrono::high_resolution_clock::now();
+    const auto waitStartTime = HostClock::getCurrentTimeInNs();
     for (uint32_t i = 0; i < this->activePartitions; i++) {
         while (*pollAddress < taskCountToWait) {
+            if (this->hasDriverUnloadWaitTimedOut(waitStartTime)) {
+                return this->peekCompletedTaskCount();
+            }
             this->downloadAllocation(*this->getTagAllocation());
-            auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::high_resolution_clock::now() - startTime).count();
-            if (static_cast<uint64_t>(elapsedMs) > this->getNonBlockingDownloadTimeoutMs()) {
+            const auto elapsedMs = static_cast<uint64_t>(HostClock::getElapsedTimeInMs(waitStartTime, HostClock::getCurrentTimeInNs()));
+            if (elapsedMs > this->getNonBlockingDownloadTimeoutMs()) {
                 break;
             }
         }
@@ -529,7 +532,7 @@ void TbxCommandStreamReceiverHw<GfxFamily>::executeDownloadAllocations(TaskCount
             } else {
                 PRINT_STRING(debugManager.flags.PrintDebugMessages.get(), stdout, "Allocation %p is not completed yet and in effect not downloaded, taskCount: %llu, completedTaskCount: %llu\n",
                              graphicsAllocation, allocationTaskCount, completedTaskCount);
-                DEBUG_BREAK_IF(true);
+                DEBUG_BREAK_IF(!this->driverUnloadWaitTimedOut);
                 ++it;
             }
         }
@@ -561,8 +564,12 @@ void TbxCommandStreamReceiverHw<GfxFamily>::flushSubmissionsAndDownloadAllocatio
     }
 
     volatile TagAddressType *pollAddress = this->getTagAddress();
+    const auto waitStartTime = HostClock::getCurrentTimeInNs();
     for (uint32_t i = 0; i < this->activePartitions; i++) {
         while (*pollAddress < this->latestFlushedTaskCount) {
+            if (this->hasDriverUnloadWaitTimedOut(waitStartTime)) {
+                return;
+            }
             this->downloadAllocation(*this->getTagAllocation());
         }
         pollAddress = ptrOffset(pollAddress, this->immWritePostSyncWriteOffset);
@@ -662,13 +669,15 @@ void TbxCommandStreamReceiverHw<GfxFamily>::downloadAllocations(bool blockingWai
         if (*pollAddress < waitTaskCount) {
             this->downloadAllocation(*this->getTagAllocation());
 
-            auto startTime = std::chrono::high_resolution_clock::now();
-            uint64_t timeDiff = 0;
+            const auto waitStartTime = HostClock::getCurrentTimeInNs();
 
             while (*pollAddress < waitTaskCount) {
+                if (this->hasDriverUnloadWaitTimedOut(waitStartTime)) {
+                    return;
+                }
                 if (!blockingWait) {
                     // Additional delay to reach PC in case of Event wait
-                    timeDiff = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::high_resolution_clock::now() - startTime).count();
+                    const auto timeDiff = static_cast<uint64_t>(HostClock::getElapsedTimeInMs(waitStartTime, HostClock::getCurrentTimeInNs()));
                     if (timeDiff > getNonBlockingDownloadTimeoutMs()) {
                         auto lockCSR = this->obtainUniqueOwnership();
                         this->downloadSubmittedAllocationsWithoutRetiring(waitTaskCount);

@@ -296,13 +296,28 @@ void CommandStreamReceiver::makeResidentPreemptionAllocation() {
 }
 
 WaitStatus CommandStreamReceiver::waitForTaskCount(TaskCountType requiredTaskCount) {
+    if (skipResourceCleanup() || !getTagAddress()) {
+        return WaitStatus::ready;
+    }
+    if (!this->ensureTaskCountFlushed(requiredTaskCount)) {
+        return WaitStatus::notReady;
+    }
+
+    return this->waitForFlushedTaskCount(requiredTaskCount);
+}
+
+WaitStatus CommandStreamReceiver::waitForFlushedTaskCount(TaskCountType taskCountToWait) {
     auto address = getTagAddress();
     if (!skipResourceCleanup() && address) {
-        this->downloadTagAllocation(requiredTaskCount);
-        return baseWaitFunction(address, WaitParams{false, false, false, 0}, requiredTaskCount);
+        this->downloadTagAllocation(taskCountToWait);
+        return baseWaitFunction(address, WaitParams{false, false, false, 0}, taskCountToWait);
     }
 
     return WaitStatus::ready;
+}
+
+bool CommandStreamReceiver::ensureTaskCountFlushed(TaskCountType taskCountToWait) {
+    return this->peekLatestFlushedTaskCount() >= taskCountToWait || this->flushTagUpdate() == SubmissionStatus::success;
 }
 
 WaitStatus CommandStreamReceiver::waitForTaskCountAndCleanAllocationList(TaskCountType requiredTaskCount, uint32_t allocationUsage) {
@@ -542,8 +557,13 @@ bool CommandStreamReceiver::isGpuHangDetected() const {
 }
 
 void CommandStreamReceiver::cleanupResources() {
-    waitForTaskCountAndCleanAllocationList(this->latestFlushedTaskCount, TEMPORARY_ALLOCATION);
-    waitForTaskCountAndCleanAllocationList(this->latestFlushedTaskCount, REUSABLE_ALLOCATION);
+    const TaskCountType flushedTaskCount = this->latestFlushedTaskCount;
+    if (!internalAllocationStorage->getTemporaryAllocations().peekIsEmpty() || !internalAllocationStorage->getAllocationsForReuse().peekIsEmpty()) {
+        this->waitForFlushedTaskCount(flushedTaskCount);
+    }
+    internalAllocationStorage->cleanAllocationList(flushedTaskCount, TEMPORARY_ALLOCATION);
+    internalAllocationStorage->cleanAllocationList(flushedTaskCount, DEFERRED_DEALLOCATION);
+    internalAllocationStorage->cleanAllocationList(flushedTaskCount, REUSABLE_ALLOCATION);
 
     if (debugSurface) {
         getMemoryManager()->freeGraphicsMemory(debugSurface);
@@ -645,7 +665,7 @@ WaitStatus CommandStreamReceiver::waitForCompletionWithTimeout(const WaitParams 
         }
     }
 
-    auto retCode = baseWaitFunction(getTagAddress(), params, taskCountToWait);
+    const auto retCode = this->ensureTaskCountFlushed(taskCountToWait) ? baseWaitFunction(getTagAddress(), params, taskCountToWait) : WaitStatus::notReady;
     if (printWaitForCompletion) {
         printTagAddressContent(taskCountToWait, params.waitTimeout, false);
     }
@@ -664,21 +684,35 @@ bool CommandStreamReceiver::checkGpuHangDetected(TimeType currentTime, TimeType 
     return false;
 }
 
+bool CommandStreamReceiver::hasDriverUnloadWaitTimedOut(HostClock::TimestampNs waitStartTimeNs) {
+    const auto timeoutMs = debugManager.flags.DriverUnloadWaitTimeoutMs.get();
+    if (timeoutMs < 0 || !this->executionEnvironment.isCleanupInProgress()) {
+        return false;
+    }
+    if (this->driverUnloadWaitTimedOut) {
+        return true;
+    }
+    if (HostClock::getElapsedTimeInMs(waitStartTimeNs, HostClock::getCurrentTimeInNs()) < timeoutMs) {
+        return false;
+    }
+    if (!this->driverUnloadWaitTimedOut.exchange(true)) {
+        PRINT_STRING(true, stderr, "Waiting for completion during driver unload exceeded %lld ms, further waits on this command stream receiver are skipped\n", static_cast<long long>(timeoutMs));
+    }
+    return true;
+}
+
 WaitStatus CommandStreamReceiver::baseWaitFunction(volatile TagAddressType *pollAddress, const WaitParams &params, TaskCountType taskCountToWait) {
     int64_t timeDiff = 0;
 
-    TaskCountType latestSentTaskCount = this->latestFlushedTaskCount;
-    if (latestSentTaskCount < taskCountToWait) {
-        if (this->flushTagUpdate() != NEO::SubmissionStatus::success) {
-            return WaitStatus::notReady;
-        }
-    }
     volatile TagAddressType *partitionAddress = pollAddress;
 
     const auto waitStartTime = HostClock::getCurrentTimeInNs();
     auto lastHangCheckTime = waitStartTime;
     for (uint32_t i = 0; i < activePartitions; i++) {
         while (*partitionAddress < taskCountToWait && (!params.enableTimeout || timeDiff <= params.waitTimeout)) {
+            if (this->hasDriverUnloadWaitTimedOut(waitStartTime)) {
+                return WaitStatus::notReady;
+            }
             this->downloadTagAllocation(taskCountToWait);
 
             if (!params.indefinitelyPoll && WaitUtils::waitFunction(partitionAddress, taskCountToWait, timeDiff)) {

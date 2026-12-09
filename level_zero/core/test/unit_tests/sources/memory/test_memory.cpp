@@ -3339,6 +3339,40 @@ TEST_F(FreeExtTests,
     EXPECT_EQ(0u, memManager->blockingCallsMade);
 }
 
+TEST(DriverHandleTeardownTest, givenDeferredFreeAllocationWhenDriverHandleIsDestroyedThenCleanupIsInProgressWhenDefaultContextWaitsForEngines) {
+    DebugManagerStateRestore restorer;
+    NEO::debugManager.flags.EnableHostUsmAllocationPool.set(0);
+    NEO::debugManager.flags.ExperimentalEnableHostAllocationCache.set(0);
+    auto neoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(NEO::defaultHwInfo.get());
+    MockRootDeviceEnvironment::resetBuiltins(neoDevice->executionEnvironment->rootDeviceEnvironments[0].get(), new MockBuiltins());
+    auto executionEnvironment = neoDevice->executionEnvironment;
+    NEO::DeviceVector devices;
+    devices.push_back(std::unique_ptr<NEO::Device>(neoDevice));
+    auto driverHandle = std::make_unique<DriverHandle>();
+    driverHandle->initialize(std::move(devices));
+    auto context = Context::fromHandle(driverHandle->getDefaultContext());
+    auto memoryManager = static_cast<MockMemoryManager *>(driverHandle->getMemoryManager());
+
+    memoryManager->deferAllocInUse = true;
+    void *ptr = nullptr;
+    ze_host_mem_alloc_desc_t hostDesc = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->allocHostMem(&hostDesc, 1024u, 1u, &ptr));
+    ze_memory_free_ext_desc_t memFreeDesc = {};
+    memFreeDesc.freePolicy = ZE_DRIVER_MEMORY_FREE_POLICY_EXT_FLAG_DEFER_FREE;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMemExt(&memFreeDesc, ptr));
+    EXPECT_EQ(1u, driverHandle->getSvmAllocsManager()->getNumDeferFreeAllocs());
+    memoryManager->deferAllocInUse = false;
+
+    std::vector<bool> cleanupInProgressDuringWaits;
+    memoryManager->waitForEnginesCompletionCallback = [&]() {
+        cleanupInProgressDuringWaits.push_back(executionEnvironment->isCleanupInProgress());
+    };
+    driverHandle.reset();
+
+    ASSERT_FALSE(cleanupInProgressDuringWaits.empty());
+    EXPECT_TRUE(cleanupInProgressDuringWaits[0]);
+}
+
 struct SVMAllocsManagerOutOFMemoryMock : public NEO::SVMAllocsManager {
     SVMAllocsManagerOutOFMemoryMock(MemoryManager *memoryManager) : NEO::SVMAllocsManager(memoryManager) {}
     void *createUnifiedMemoryAllocation(size_t size,

@@ -30,6 +30,7 @@
 #include "shared/test/common/helpers/batch_buffer_helper.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/engine_descriptor_helper.h"
+#include "shared/test/common/helpers/stream_capture.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/mocks/mock_allocation_properties.h"
 #include "shared/test/common/mocks/mock_aub_center.h"
@@ -659,6 +660,100 @@ HWTEST_F(TbxCommandSteamSimpleTest, givenLatestFlushedTaskCountLowerThanTagWhenF
     EXPECT_EQ(1u, tbxCsr.obtainUniqueOwnershipCalled);
 
     EXPECT_TRUE(tbxCsr.flushTagCalled);
+}
+
+struct TbxDriverUnloadWaitTimeoutTest : public TbxCommandSteamSimpleTest {
+    template <typename FamilyType>
+    void prepareCsrWithNotReachedTag(MockTbxCsrRegisterDownloadedAllocations<FamilyType> &tbxCsr) {
+        tbxCsr.setupContext(osContext);
+        tbxCsr.initializeTagAllocation();
+        *tbxCsr.getTagAddress() = 0u;
+        tbxCsr.latestFlushedTaskCount = 1u;
+        tbxCsr.downloadAllocationImpl = [this](GraphicsAllocation &, uint64_t, size_t) { downloadCount++; };
+        tbxCsr.allocationsForDownload = {&pendingAllocation};
+        debugManager.flags.DriverUnloadWaitTimeoutMs.set(0);
+        pDevice->executionEnvironment->prepareForCleanup();
+    }
+
+    DebugManagerStateRestore restorer;
+    MockOsContext osContext{0, EngineDescriptorHelper::getDefaultDescriptor()};
+    MockGraphicsAllocation pendingAllocation;
+    StreamCapture capture;
+    uint32_t downloadCount = 0;
+};
+
+HWTEST_F(TbxDriverUnloadWaitTimeoutTest, givenTimeoutExceededDuringCleanupWhenFlushingSubmissionsAndDownloadingAllocationsThenTagPollingStopsAndAllocationsAreNotDownloaded) {
+    MockTbxCsrRegisterDownloadedAllocations<FamilyType> tbxCsr{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
+    prepareCsrWithNotReachedTag(tbxCsr);
+
+    capture.captureStderr();
+    tbxCsr.flushSubmissionsAndDownloadAllocations(1u, false);
+    const auto output = capture.getCapturedStderr();
+
+    EXPECT_EQ(0u, downloadCount);
+    EXPECT_EQ(std::set<GraphicsAllocation *>({&pendingAllocation}), tbxCsr.allocationsForDownload);
+    EXPECT_NE(std::string::npos, output.find("driver unload"));
+}
+
+HWTEST_F(TbxDriverUnloadWaitTimeoutTest, givenTimeoutExceededDuringCleanupWhenDownloadingAllocationsWithBlockingWaitThenTagPollingStopsAndAllocationsAreNotDownloaded) {
+    MockTbxCsrRegisterDownloadedAllocations<FamilyType> tbxCsr{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
+    prepareCsrWithNotReachedTag(tbxCsr);
+
+    capture.captureStderr();
+    tbxCsr.downloadAllocations(true, 1u);
+    capture.getCapturedStderr();
+
+    EXPECT_EQ(1u, downloadCount);
+    EXPECT_EQ(std::set<GraphicsAllocation *>({&pendingAllocation}), tbxCsr.allocationsForDownload);
+}
+
+HWTEST_F(TbxDriverUnloadWaitTimeoutTest, givenTimeoutExceededDuringCleanupWhenPollingForCompletionThenHardwareContextIsNotPolled) {
+    MockTbxCsrRegisterDownloadedAllocations<FamilyType> tbxCsr{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
+    prepareCsrWithNotReachedTag(tbxCsr);
+    auto mockHardwareContext = static_cast<MockHardwareContext *>(tbxCsr.hardwareContextController->hardwareContexts[0].get());
+
+    capture.captureStderr();
+    tbxCsr.flushSubmissionsAndDownloadAllocations(1u, false);
+    capture.getCapturedStderr();
+    tbxCsr.pollForCompletion(false);
+
+    EXPECT_FALSE(mockHardwareContext->pollForCompletionCalled);
+}
+
+HWTEST_F(TbxDriverUnloadWaitTimeoutTest, givenTimeoutNotExceededWhenPollingForCompletionThenHardwareContextIsPolled) {
+    MockTbxCsrRegisterDownloadedAllocations<FamilyType> tbxCsr{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
+    prepareCsrWithNotReachedTag(tbxCsr);
+    auto mockHardwareContext = static_cast<MockHardwareContext *>(tbxCsr.hardwareContextController->hardwareContexts[0].get());
+
+    tbxCsr.pollForCompletion(false);
+
+    EXPECT_TRUE(mockHardwareContext->pollForCompletionCalled);
+}
+
+HWTEST_F(TbxDriverUnloadWaitTimeoutTest, givenTimeoutExceededDuringCleanupWhenWaitingForTaskCountWithKmdNotifyFallbackThenNotReadyIsReturned) {
+    MockTbxCsrRegisterDownloadedAllocations<FamilyType> tbxCsr{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
+    prepareCsrWithNotReachedTag(tbxCsr);
+
+    capture.captureStderr();
+    const auto waitStatus = tbxCsr.waitForTaskCountWithKmdNotifyFallback(1u, 0u, false, QueueThrottle::MEDIUM);
+    capture.getCapturedStderr();
+
+    EXPECT_EQ(WaitStatus::notReady, waitStatus);
+}
+
+HWTEST_F(TbxDriverUnloadWaitTimeoutTest, givenTimeoutExceededDuringCleanupWhenWaitingForPendingAllocationTaskCountThenTagPollingStopsAndAllocationIsNotDownloaded) {
+    MockTbxCsrRegisterDownloadedAllocations<FamilyType> tbxCsr{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
+    prepareCsrWithNotReachedTag(tbxCsr);
+    *tbxCsr.getTagAddress() = 1u;
+    pendingAllocation.updateTaskCount(2u, osContext.getContextId());
+
+    capture.captureStderr();
+    tbxCsr.downloadAllocations(true, 1u);
+    const auto output = capture.getCapturedStderr();
+
+    EXPECT_EQ(0u, downloadCount);
+    EXPECT_EQ(std::set<GraphicsAllocation *>({&pendingAllocation}), tbxCsr.allocationsForDownload);
+    EXPECT_NE(std::string::npos, output.find("driver unload"));
 }
 
 HWTEST_F(TbxCommandSteamSimpleTest, givenTbxCsrWhenDownloadAllocatoinsCalledThenTagAndScheduledAllocationsAreDownloadedAndRemovedFromContainer) {

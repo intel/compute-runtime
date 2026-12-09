@@ -1082,6 +1082,123 @@ HWTEST_F(CommandStreamReceiverTest, givenGpuHangWhenWaitingForTaskCountThenGpuHa
     EXPECT_TRUE(csr.downloadAllocationCalled);
 }
 
+struct DriverUnloadWaitTimeoutTest : public CommandStreamReceiverTest {
+    template <typename FamilyType>
+    UltCommandStreamReceiver<FamilyType> &prepareCsrWithNotReachedTag() {
+        auto &csr = pDevice->getUltCommandStreamReceiver<FamilyType>();
+        csr.activePartitions = 1;
+        csr.callBaseWaitForCompletionWithTimeout = true;
+        csr.tagAddress = tasksCount;
+        return csr;
+    }
+
+    DebugManagerStateRestore restorer;
+    TagAddressType tasksCount[16] = {};
+    StreamCapture capture;
+    static constexpr TaskCountType taskCountToWait = 1;
+};
+
+HWTEST_F(DriverUnloadWaitTimeoutTest, givenTimeoutExceededDuringCleanupWhenWaitingForCompletionThenNotReadyIsReturnedWithoutDownloadAndMessageIsPrinted) {
+    debugManager.flags.DriverUnloadWaitTimeoutMs.set(0);
+    auto &csr = prepareCsrWithNotReachedTag<FamilyType>();
+    csr.executionEnvironment.prepareForCleanup();
+
+    capture.captureStderr();
+    const auto waitStatus = csr.waitForCompletionWithTimeout(true, 0, taskCountToWait);
+    const auto output = capture.getCapturedStderr();
+
+    EXPECT_EQ(WaitStatus::notReady, waitStatus);
+    EXPECT_FALSE(csr.downloadAllocationCalled);
+    EXPECT_NE(std::string::npos, output.find("driver unload"));
+}
+
+HWTEST_F(DriverUnloadWaitTimeoutTest, givenTimeoutDisabledDuringCleanupWhenWaitingForCompletionThenTagIsPolledAndNoMessageIsPrinted) {
+    debugManager.flags.DriverUnloadWaitTimeoutMs.set(-1);
+    auto &csr = prepareCsrWithNotReachedTag<FamilyType>();
+    csr.executionEnvironment.prepareForCleanup();
+
+    capture.captureStderr();
+    const auto waitStatus = csr.waitForCompletionWithTimeout(true, 0, taskCountToWait);
+    const auto output = capture.getCapturedStderr();
+
+    EXPECT_EQ(WaitStatus::notReady, waitStatus);
+    EXPECT_TRUE(csr.downloadAllocationCalled);
+    EXPECT_TRUE(output.empty());
+}
+
+HWTEST_F(DriverUnloadWaitTimeoutTest, givenTimeoutNotReachedDuringCleanupWhenWaitingForCompletionThenTagIsPolledAndNoMessageIsPrinted) {
+    debugManager.flags.DriverUnloadWaitTimeoutMs.set(std::numeric_limits<int32_t>::max());
+    auto &csr = prepareCsrWithNotReachedTag<FamilyType>();
+    csr.executionEnvironment.prepareForCleanup();
+
+    capture.captureStderr();
+    const auto waitStatus = csr.waitForCompletionWithTimeout(true, 0, taskCountToWait);
+    const auto output = capture.getCapturedStderr();
+
+    EXPECT_EQ(WaitStatus::notReady, waitStatus);
+    EXPECT_TRUE(csr.downloadAllocationCalled);
+    EXPECT_TRUE(output.empty());
+}
+
+HWTEST_F(DriverUnloadWaitTimeoutTest, givenTimeoutSetWithoutCleanupWhenWaitingForCompletionThenTagIsPolledAndNoMessageIsPrinted) {
+    debugManager.flags.DriverUnloadWaitTimeoutMs.set(0);
+    auto &csr = prepareCsrWithNotReachedTag<FamilyType>();
+
+    capture.captureStderr();
+    const auto waitStatus = csr.waitForCompletionWithTimeout(true, 0, taskCountToWait);
+    const auto output = capture.getCapturedStderr();
+
+    EXPECT_EQ(WaitStatus::notReady, waitStatus);
+    EXPECT_TRUE(csr.downloadAllocationCalled);
+    EXPECT_TRUE(output.empty());
+}
+
+HWTEST_F(DriverUnloadWaitTimeoutTest, givenTimeoutAlreadyExceededOnCsrWhenWaitingAgainWithLongerTimeoutThenWaitEndsWithoutDownloadAndMessageIsNotRepeated) {
+    debugManager.flags.DriverUnloadWaitTimeoutMs.set(0);
+    auto &csr = prepareCsrWithNotReachedTag<FamilyType>();
+    csr.executionEnvironment.prepareForCleanup();
+
+    capture.captureStderr();
+    EXPECT_EQ(WaitStatus::notReady, csr.waitForCompletionWithTimeout(true, 0, taskCountToWait));
+    capture.getCapturedStderr();
+
+    debugManager.flags.DriverUnloadWaitTimeoutMs.set(std::numeric_limits<int32_t>::max());
+    csr.downloadAllocationCalled = false;
+
+    capture.captureStderr();
+    const auto waitStatus = csr.waitForCompletionWithTimeout(true, 0, taskCountToWait);
+    const auto output = capture.getCapturedStderr();
+
+    EXPECT_EQ(WaitStatus::notReady, waitStatus);
+    EXPECT_FALSE(csr.downloadAllocationCalled);
+    EXPECT_TRUE(output.empty());
+}
+
+HWTEST_F(DriverUnloadWaitTimeoutTest, givenTimeoutSetDuringCleanupWhenWaitingForNotReachedTaskCountThenNotReadyIsReturned) {
+    debugManager.flags.DriverUnloadWaitTimeoutMs.set(0);
+    auto &csr = prepareCsrWithNotReachedTag<FamilyType>();
+    csr.executionEnvironment.prepareForCleanup();
+
+    capture.captureStderr();
+    const auto waitStatus = csr.waitForTaskCount(taskCountToWait);
+    capture.getCapturedStderr();
+
+    EXPECT_EQ(WaitStatus::notReady, waitStatus);
+}
+
+HWTEST_F(DriverUnloadWaitTimeoutTest, givenTimeoutExceededDuringCleanupWhenWaitingForTaskCountWithKmdNotifyFallbackThenFlushStampIsNotWaitedAndNotReadyIsReturned) {
+    debugManager.flags.DriverUnloadWaitTimeoutMs.set(0);
+    auto &csr = prepareCsrWithNotReachedTag<FamilyType>();
+    csr.executionEnvironment.prepareForCleanup();
+
+    capture.captureStderr();
+    const auto waitStatus = csr.waitForTaskCountWithKmdNotifyFallback(taskCountToWait, 0u, false, QueueThrottle::MEDIUM);
+    capture.getCapturedStderr();
+
+    EXPECT_EQ(WaitStatus::notReady, waitStatus);
+    EXPECT_EQ(0u, csr.waitForFlushStampCalled);
+}
+
 HWTEST_F(CommandStreamReceiverTest, givenFlushUnsuccessWhenWaitingForTaskCountThenNotReadyIsReturned) {
     auto &csr = pDevice->getUltCommandStreamReceiver<FamilyType>();
     csr.activePartitions = 1;
@@ -1106,6 +1223,34 @@ HWTEST_F(CommandStreamReceiverTest, givenFlushUnsuccessWhenWaitingForTaskCountTh
     csr.flushReturnValue = SubmissionStatus::deviceUninitialized;
     waitStatus = csr.waitForTaskCount(taskCountToWait);
     EXPECT_EQ(WaitStatus::notReady, waitStatus);
+}
+
+HWTEST_F(CommandStreamReceiverTest, givenTaskCountNotFlushedAndFlushUnsuccessWhenWaitingForCompletionWithTimeoutThenTagUpdateIsFlushedAndNotReadyIsReturned) {
+    auto &csr = pDevice->getUltCommandStreamReceiver<FamilyType>();
+    csr.activePartitions = 1;
+    csr.flushTagUpdateCalled = false;
+    csr.flushReturnValue = SubmissionStatus::failed;
+
+    const auto waitStatus = csr.waitForCompletionWithTimeout(false, 0, csr.peekLatestFlushedTaskCount() + 1);
+
+    EXPECT_EQ(WaitStatus::notReady, waitStatus);
+    EXPECT_TRUE(csr.flushTagUpdateCalled);
+}
+
+HWTEST_F(CommandStreamReceiverTest, givenAllocationsWaitingForCleanupWhenCleaningUpResourcesThenTagUpdateIsNotFlushedAndListsAreCleaned) {
+    auto &csr = pDevice->getUltCommandStreamReceiver<FamilyType>();
+    csr.activePartitions = 1;
+    csr.getInternalAllocationStorage()->storeAllocationWithTaskCount(std::make_unique<MockGraphicsAllocation>(), TEMPORARY_ALLOCATION, 3u);
+    csr.getInternalAllocationStorage()->storeAllocationWithTaskCount(std::make_unique<MockGraphicsAllocation>(), REUSABLE_ALLOCATION, 3u);
+    csr.latestFlushedTaskCount = 3u;
+    *csr.getTagAddress() = 3u;
+    csr.flushTagUpdateCalled = false;
+
+    csr.cleanupResources();
+
+    EXPECT_FALSE(csr.flushTagUpdateCalled);
+    EXPECT_TRUE(csr.getTemporaryAllocations().peekIsEmpty());
+    EXPECT_TRUE(csr.getAllocationsForReuse().peekIsEmpty());
 }
 
 HWTEST_F(CommandStreamReceiverTest, whenDownloadTagAllocationThenDonwloadOnlyIfTagAllocationWasFlushed) {
@@ -3394,6 +3539,7 @@ template <typename GfxFamily>
 struct BoundedKmdWaitCsr : UltCommandStreamReceiver<GfxFamily> {
     using BaseClass = UltCommandStreamReceiver<GfxFamily>;
     using BaseClass::BaseClass;
+    using BaseClass::waitForFlushStamp;
 
     WaitStatus waitForCompletionWithTimeout(const WaitParams &params, TaskCountType taskCountToWait) override {
         this->completionWaitParams.push_back(params);
