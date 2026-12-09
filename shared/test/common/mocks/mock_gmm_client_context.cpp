@@ -9,8 +9,8 @@
 
 namespace NEO {
 
-MEMORY_OBJECT_CONTROL_STATE MockGmmClientContextBase::cachePolicyGetMemoryObject(GMM_RESOURCE_INFO *pResInfo, GmmResourceUsageType usage) {
-    passedResourceInfoForGetMemoryObjectQuery = pResInfo;
+MEMORY_OBJECT_CONTROL_STATE MockGmmClientContextBase::cachePolicyGetMemoryObject(GMM_RESOURCE_INFO &gmmResourceInfo, GmmResourceUsageType usage) {
+    passedResourceInfoForGetMemoryObjectQuery = &gmmResourceInfo;
     passedUsageTypeForGetMemoryObjectQuery = usage;
 
     MEMORY_OBJECT_CONTROL_STATE retVal = {};

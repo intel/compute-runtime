@@ -54,7 +54,7 @@ uint32_t GmmHelper::getMOCS(const Gmm &gmm, GmmResourceUsageType type) const {
         return 0u;
     }
 
-    MEMORY_OBJECT_CONTROL_STATE mocs = this->gmmClientContext->cachePolicyGetMemoryObject(gmm.gmmResourceInfo->peekGmmResourceInfo(), type);
+    MEMORY_OBJECT_CONTROL_STATE mocs = this->gmmClientContext->cachePolicyGetMemoryObject(*gmm.gmmResourceInfo->peekGmmResourceInfo(), type);
 
     return static_cast<uint32_t>(mocs.DwordValue);
 }

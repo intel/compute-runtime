@@ -1347,10 +1347,10 @@ TEST_F(MockExecutionEnvironmentGmmFixtureTest, givenGmmWhenGettingMocsThenResour
 }
 
 struct MocsQueryCapturingGmmClientContext : MockGmmClientContext {
-    MEMORY_OBJECT_CONTROL_STATE cachePolicyGetMemoryObject(GMM_RESOURCE_INFO *pResInfo, GmmResourceUsageType usage) override {
-        auto resourceInfo = reinterpret_cast<MockGmmResourceInfo *>(pResInfo);
+    MEMORY_OBJECT_CONTROL_STATE cachePolicyGetMemoryObject(GMM_RESOURCE_INFO &gmmResourceInfo, GmmResourceUsageType usage) override {
+        auto resourceInfo = reinterpret_cast<MockGmmResourceInfo *>(&gmmResourceInfo);
         mocsQueries.push_back({usage, static_cast<GmmResourceUsageType>(resourceInfo->getResourceUsage()), resourceInfo->isCacheable()});
-        return MockGmmClientContext::cachePolicyGetMemoryObject(pResInfo, usage);
+        return MockGmmClientContext::cachePolicyGetMemoryObject(gmmResourceInfo, usage);
     }
 
     struct MocsQuery {

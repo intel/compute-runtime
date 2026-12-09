@@ -79,8 +79,8 @@ GmmResourceInfo *GmmClientContext::createResInfoFromWddmPrivateData(const void *
     return GmmResourceInfo::create(this, static_cast<GMM_RESOURCE_INFO *>(const_cast<void *>(pPrivateDriverData)));
 }
 
-MEMORY_OBJECT_CONTROL_STATE GmmClientContext::cachePolicyGetMemoryObject(GMM_RESOURCE_INFO *pResInfo, GmmResourceUsageType usage) {
-    return clientContext->CachePolicyGetMemoryObject(pResInfo, static_cast<GMM_RESOURCE_USAGE_TYPE_ENUM>(usage));
+MEMORY_OBJECT_CONTROL_STATE GmmClientContext::cachePolicyGetMemoryObject(GMM_RESOURCE_INFO &gmmResourceInfo, GmmResourceUsageType usage) {
+    return clientContext->CachePolicyGetMemoryObject(&gmmResourceInfo, static_cast<GMM_RESOURCE_USAGE_TYPE_ENUM>(usage));
 }
 
 uint32_t GmmClientContext::cachePolicyGetPATIndex(GMM_RESOURCE_INFO &gmmResourceInfo, GmmResourceUsageType usage, bool compressed, bool cpuCacheable) {
