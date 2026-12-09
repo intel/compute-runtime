@@ -5938,6 +5938,23 @@ TEST(DrmMemoryManagerReservedHandleDataTest, givenAvailableFabricWhenCheckingIsR
     EXPECT_FALSE(memoryManager.isReservedHandleDataExportUnsupported(0u));
 }
 
+TEST(DrmMemoryManagerReservedHandleDataTest, givenFabricWhenCheckingIsRemoteReadAllowedForReservedHandleDataThenFabricResultIsReturned) {
+    MockExecutionEnvironment executionEnvironment;
+    executionEnvironment.rootDeviceEnvironments[0]->osInterface = std::make_unique<OSInterface>();
+    auto drm = new DrmMock(*executionEnvironment.rootDeviceEnvironments[0]);
+    executionEnvironment.rootDeviceEnvironments[0]->osInterface->setDriverModel(std::unique_ptr<DriverModel>(drm));
+    auto mockFabric = new MockDrmFabric();
+    drm->drmFabric.reset(mockFabric);
+    TestedDrmMemoryManager memoryManager(executionEnvironment);
+    uint8_t reservedHandleData[32] = {};
+
+    mockFabric->isRemoteReadAllowedResult = false;
+    EXPECT_FALSE(memoryManager.isRemoteReadAllowedForReservedHandleData(reservedHandleData, 0u));
+    mockFabric->isRemoteReadAllowedResult = true;
+    EXPECT_TRUE(memoryManager.isRemoteReadAllowedForReservedHandleData(reservedHandleData, 0u));
+    EXPECT_EQ(2u, mockFabric->isRemoteReadAllowedCalled);
+}
+
 TEST(DrmMemoryManagerReservedHandleDataTest, givenNullReservedHandleDataWhenCloseInternalHandleWithReservedDataThenClosesInternalHandleButNotFabricHandle) {
     MockExecutionEnvironment executionEnvironment;
     executionEnvironment.rootDeviceEnvironments[0]->osInterface = std::make_unique<OSInterface>();

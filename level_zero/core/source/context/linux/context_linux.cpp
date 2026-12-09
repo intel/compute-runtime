@@ -155,10 +155,6 @@ Context::OpaqueHandleImportResult Context::importOpaqueHandleWithFallback(uint64
 
 std::pair<NEO::GraphicsAllocation *, void *> Context::importOpaqueFdHandle(NEO::Device *neoDevice, uint64_t handle, NEO::AllocationType allocationType, bool isHostIpcAllocation, unsigned int processId, ze_ipc_memory_flags_t flags, void *reservedHandleData, bool compressedMemory, uint64_t physicalOffset, NEO::SvmAllocationData &importedAllocData) {
     const auto imported = importOpaqueHandleWithFallback(handle, processId, std::nullopt, reservedHandleData, neoDevice);
-    if (!imported.success) {
-        return {nullptr, nullptr};
-    }
-
     auto importOnce = [&](uint64_t fd) {
         struct ScopedImportFd : NEO::NonCopyableAndNonMovableClass {
             ScopedImportFd(int fd, bool owned) : fd(fd), owned(owned) {}
@@ -181,11 +177,18 @@ std::pair<NEO::GraphicsAllocation *, void *> Context::importOpaqueFdHandle(NEO::
         return std::make_pair(alloc, ptr);
     };
 
-    auto result = importOnce(imported.importHandle);
+    std::pair<NEO::GraphicsAllocation *, void *> result = {nullptr, nullptr};
+    if (imported.success) {
+        result = importOnce(imported.importHandle);
+    }
     if (!result.first && reservedHandleData) {
-        const int reservedFd = driverHandle->getMemoryManager()->getImportHandleFromReservedHandleData(reservedHandleData, neoDevice->getRootDeviceIndex());
+        auto memoryManager = driverHandle->getMemoryManager();
+        const int reservedFd = memoryManager->getImportHandleFromReservedHandleData(reservedHandleData, neoDevice->getRootDeviceIndex());
         if (reservedFd != -1) {
             result = importOnce(static_cast<uint64_t>(reservedFd));
+            if (result.first) {
+                importedAllocData.remoteReadDenied = !memoryManager->isRemoteReadAllowedForReservedHandleData(reservedHandleData, neoDevice->getRootDeviceIndex());
+            }
         }
     }
     return result;

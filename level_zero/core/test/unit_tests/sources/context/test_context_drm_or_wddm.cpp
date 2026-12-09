@@ -204,6 +204,75 @@ TEST_F(IpcImportFdLifetimeTest, givenFailedImportAndFailedReservedRetryThenBothO
     EXPECT_TRUE(driverHandle->opaqueHandleImportCache.empty());
 }
 
+struct RemoteReadMemoryManager : IpcImportFdLifetimeFixture::ScopedReservedMemoryManager {
+    using ScopedReservedMemoryManager::ScopedReservedMemoryManager;
+    bool isRemoteReadAllowedForReservedHandleData(const void *reservedHandleData, uint32_t rootDeviceIndex) override {
+        isRemoteReadAllowedCalled++;
+        lastReservedHandleData = reservedHandleData;
+        return remoteReadAllowed;
+    }
+    bool remoteReadAllowed = true;
+    uint32_t isRemoteReadAllowedCalled = 0;
+    const void *lastReservedHandleData = nullptr;
+};
+
+struct IpcImportRemoteReadFixture : IpcImportFdLifetimeFixture {
+    auto importWithReservedHandleData() {
+        return context->importMemHandle(device, 42, NEO::AllocationType::buffer, false, 1234, 0, reservedHandleData, false, true, 0, importedAllocData);
+    }
+    char reservedHandleData[32] = {1};
+    NEO::SvmAllocationData importedAllocData{0u};
+};
+using IpcImportRemoteReadTest = Test<IpcImportRemoteReadFixture>;
+
+TEST_F(IpcImportRemoteReadTest, givenFdImportFailsAndReservedHandleImportSucceedsWhenRemoteReadIsNotAllowedThenImportedAllocationDeniesRemoteRead) {
+    RemoteReadMemoryManager memoryManager(*driverHandle);
+    memoryManager.remoteReadAllowed = false;
+    driverHandle->remainingFdImportFailures = 1;
+
+    EXPECT_NE(nullptr, importWithReservedHandleData().second);
+    EXPECT_TRUE(importedAllocData.remoteReadDenied);
+    EXPECT_EQ(1u, memoryManager.isRemoteReadAllowedCalled);
+    EXPECT_EQ(static_cast<const void *>(reservedHandleData), memoryManager.lastReservedHandleData);
+}
+
+TEST_F(IpcImportRemoteReadTest, givenFdImportFailsAndReservedHandleImportSucceedsWhenRemoteReadIsAllowedThenImportedAllocationAllowsRemoteRead) {
+    RemoteReadMemoryManager memoryManager(*driverHandle);
+    driverHandle->remainingFdImportFailures = 1;
+
+    EXPECT_NE(nullptr, importWithReservedHandleData().second);
+    EXPECT_FALSE(importedAllocData.remoteReadDenied);
+    EXPECT_EQ(1u, memoryManager.isRemoteReadAllowedCalled);
+}
+
+TEST_F(IpcImportRemoteReadTest, givenFdImportSucceedsWhenReservedHandleDataIsProvidedThenRemoteReadIsNotChecked) {
+    RemoteReadMemoryManager memoryManager(*driverHandle);
+    memoryManager.remoteReadAllowed = false;
+
+    EXPECT_NE(nullptr, importWithReservedHandleData().second);
+    EXPECT_FALSE(importedAllocData.remoteReadDenied);
+    EXPECT_EQ(0u, memoryManager.isRemoteReadAllowedCalled);
+}
+
+TEST_F(IpcImportRemoteReadTest, givenFdAndReservedHandleImportsFailWhenImportingThenRemoteReadIsNotChecked) {
+    RemoteReadMemoryManager memoryManager(*driverHandle);
+    driverHandle->remainingFdImportFailures = 2;
+
+    EXPECT_EQ(nullptr, importWithReservedHandleData().second);
+    EXPECT_EQ(0u, memoryManager.isRemoteReadAllowedCalled);
+}
+
+TEST_F(IpcImportRemoteReadTest, givenPidfdOpenFailsWhenReservedHandleDataIsProvidedThenReservedHandleIsImportedAndRemoteReadIsChecked) {
+    RemoteReadMemoryManager memoryManager(*driverHandle);
+    closedFds.clear();
+    memoryManager.remoteReadAllowed = false;
+    NEO::SysCalls::sysCallsPidfdOpen = [](pid_t, unsigned int) { return -1; };
+
+    EXPECT_NE(nullptr, importWithReservedHandleData().second);
+    EXPECT_TRUE(importedAllocData.remoteReadDenied);
+    EXPECT_EQ((std::vector<int>{701}), closedFds);
+}
+
 TEST_F(IpcImportFdLifetimeTest, givenFailedPidfdGetfdWhenSocketFallbackSucceedsThenReceivedFdIsClosed) {
     context->settings.useOpaqueHandle = OpaqueHandlingType::pidfd | OpaqueHandlingType::sockets;
     NEO::SysCalls::sysCallsPidfdGetfd = [](int, int, unsigned int) { return -1; };

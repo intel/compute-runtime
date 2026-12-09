@@ -39,6 +39,11 @@ struct MockDrmFabric : public DrmFabric {
         return handleCloseReturnValue;
     }
 
+    bool isRemoteReadAllowed(const void *reservedHandleData) override {
+        isRemoteReadAllowedCalled++;
+        return isRemoteReadAllowedResult;
+    }
+
     bool queryVertexList(std::vector<FabricVertexInfo> &vertices) override {
         queryVertexListCalled++;
         if (!queryVertexListResult) {
@@ -86,6 +91,9 @@ struct MockDrmFabric : public DrmFabric {
 
     int handleCloseReturnValue = -1;
     uint32_t handleCloseCalled = 0;
+
+    bool isRemoteReadAllowedResult = true;
+    uint32_t isRemoteReadAllowedCalled = 0;
 
     bool queryVertexListResult = true;
     uint32_t queryVertexListCalled = 0;

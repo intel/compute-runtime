@@ -361,6 +361,7 @@ class MemoryManager {
         return -1;
     };
     virtual bool isReservedHandleDataExportUnsupported(uint32_t rootDeviceIndex) const { return false; }
+    virtual bool isRemoteReadAllowedForReservedHandleData(const void *reservedHandleData, uint32_t rootDeviceIndex) { return true; }
     virtual AddressRange reserveCpuAddress(const uint64_t requiredStartAddress, size_t size) = 0;
     AddressRange reserveCpuAddressWithZeroBaseRetry(const uint64_t requiredStartAddress, size_t size);
     virtual void freeCpuAddress(AddressRange addressRange) = 0;
