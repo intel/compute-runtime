@@ -106,6 +106,8 @@ struct VirtualMemoryReservation {
     // Bytes below virtualAddressRange backing a folded offset; only the part beyond foldHeadroomSize is claimed.
     size_t foldPrefixSize = 0u;
     size_t foldHeadroomSize = 0u;
+    // Never decreased; every insert into mappedAllocations must raise it, as overlap scans start this far before a range.
+    size_t largestMappedRangeSize = 0u;
 };
 
 struct CustomHeapAllocatorConfig {

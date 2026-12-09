@@ -8327,6 +8327,59 @@ TEST_F(ContextTest, givenMappingStartingBeforeRequestedRangeAndAppliedAccessFlag
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
+TEST_F(ContextTest, givenLongMappingCoveringRangeAndShorterMappingStartingCloserBeforeRangeWhenSettingAccessAttributeThenLongMappingIsConsidered) {
+    Context *contextImp = createTestContext(driverHandle.get());
+
+    device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
+        std::make_unique<NEO::MockMemoryOperations>();
+    static_cast<NEO::MockMemoryManager *>(driverHandle->getMemoryManager())->appliesVirtualMemoryAccessFlagsResult = true;
+
+    size_t pagesize = 0u;
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, 4096u, &pagesize);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    void *ptr = nullptr;
+    res = contextImp->reserveVirtualMem(nullptr, pagesize * 4, &ptr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    void *shortMappingPtr = ptrOffset(ptr, pagesize);
+    void *rangePtr = ptrOffset(ptr, pagesize * 3);
+
+    ze_physical_mem_desc_t longDesc = {ZE_STRUCTURE_TYPE_PHYSICAL_MEM_DESC, nullptr, 0, pagesize * 4};
+    ze_physical_mem_handle_t longMem = {};
+    res = contextImp->createPhysicalMem(device, &longDesc, &longMem);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    ze_physical_mem_desc_t shortDesc = {ZE_STRUCTURE_TYPE_PHYSICAL_MEM_DESC, nullptr, 0, pagesize};
+    ze_physical_mem_handle_t shortMem = {};
+    res = contextImp->createPhysicalMem(device, &shortDesc, &shortMem);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    res = contextImp->mapVirtualMem(ptr, pagesize * 4, longMem, 0, ZE_MEMORY_ACCESS_ATTRIBUTE_READWRITE);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    res = contextImp->mapVirtualMem(shortMappingPtr, pagesize, shortMem, 0, ZE_MEMORY_ACCESS_ATTRIBUTE_READWRITE);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    res = contextImp->setVirtualMemAccessAttribute(rangePtr, pagesize, ZE_MEMORY_ACCESS_ATTRIBUTE_READONLY);
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, res);
+
+    ze_memory_access_attribute_t outAccess = {};
+    size_t outSize = 0;
+    res = contextImp->getVirtualMemAccessAttribute(ptr, pagesize, &outAccess, &outSize);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    EXPECT_EQ(ZE_MEMORY_ACCESS_ATTRIBUTE_READWRITE, outAccess);
+
+    res = contextImp->unMapVirtualMem(shortMappingPtr, pagesize);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    res = contextImp->unMapVirtualMem(ptr, pagesize * 4);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    res = contextImp->destroyPhysicalMem(shortMem);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    res = contextImp->destroyPhysicalMem(longMem);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    res = contextImp->freeVirtualMem(ptr, pagesize * 4);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+    res = contextImp->destroy();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+}
+
 TEST_F(ContextTest, givenInvalidAccessAttributeAndMappedAllocationWhenSettingVirtualMemAccessAttributeThenInvalidEnumerationIsReturned) {
     auto ctx = std::make_unique<Mock<Context>>(driverHandle.get());
     ctx->queryVirtualMemPageSizeCallBase = true;

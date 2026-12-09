@@ -2892,6 +2892,7 @@ ze_result_t Context::mapVirtualMem(const void *ptr,
         mappedRange->mappedPhysicalOffset = offset;
         mappedRange->flags = mappingFlags;
         virtualMemoryReservation->mappedAllocations.emplace(const_cast<void *>(ptr), mappedRange);
+        virtualMemoryReservation->largestMappedRangeSize = std::max(virtualMemoryReservation->largestMappedRangeSize, size);
         this->driverHandle->getSvmAllocsManager()->insertSVMAlloc(allocData);
         return ZE_RESULT_SUCCESS;
     } else {
@@ -2936,6 +2937,7 @@ ze_result_t Context::mapVirtualMem(const void *ptr,
         mappedRange->mappedPhysicalOffset = offset;
         mappedRange->flags = mappingFlags;
         virtualMemoryReservation->mappedAllocations.emplace(const_cast<void *>(ptr), mappedRange);
+        virtualMemoryReservation->largestMappedRangeSize = std::max(virtualMemoryReservation->largestMappedRangeSize, size);
         this->driverHandle->getSvmAllocsManager()->insertSVMAlloc(allocData);
         return ZE_RESULT_SUCCESS;
     }
@@ -3129,10 +3131,14 @@ ze_result_t Context::setVirtualMemAccessAttribute(const void *ptr,
     StackVec<MappingToUpdate, 4> mappingsToUpdate;
     const uint64_t rangeStart = castToUint64(ptr);
     const uint64_t rangeEnd = rangeStart + size;
-    for (auto &[mappedPtr, mappedRange] : virtualMemoryReservation->mappedAllocations) {
+    auto &mappedAllocations = virtualMemoryReservation->mappedAllocations;
+    const uint64_t firstCandidateMappingStart = rangeStart - std::min<uint64_t>(rangeStart, virtualMemoryReservation->largestMappedRangeSize);
+    const auto candidatesEnd = mappedAllocations.lower_bound(addrToPtr(rangeEnd));
+    for (auto mappingIt = mappedAllocations.lower_bound(addrToPtr(firstCandidateMappingStart)); mappingIt != candidatesEnd; ++mappingIt) {
+        auto &[mappedPtr, mappedRange] = *mappingIt;
         const uint64_t mappingStart = castToUint64(mappedPtr);
         const uint64_t mappingEnd = mappingStart + mappedRange->size;
-        if (mappingEnd <= rangeStart || mappingStart >= rangeEnd) {
+        if (mappingEnd <= rangeStart) {
             continue;
         }
         NEO::MemoryFlags newFlags = mappedRange->flags;
