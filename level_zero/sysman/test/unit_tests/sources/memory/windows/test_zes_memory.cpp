@@ -115,6 +115,16 @@ TEST_F(SysmanDeviceMemoryFixture, GivenValidMemoryHandleWhenCallingGettingProper
     }
 }
 
+TEST_F(SysmanDeviceMemoryFixture, GivenDiscreteDeviceAndKmdReportsLpddr5xMemoryTypeWhenGettingPropertiesThenLpddr5xTypeIsReturned) {
+    pSysmanDeviceImp->getRootDeviceEnvironment().getMutableHardwareInfo()->capabilityTable.isIntegratedDevice = false;
+    pKmdSysManager->mockMemoryType = KmdSysman::MemoryType::LPDDR5X;
+    auto pWddmMemoryImp = std::make_unique<WddmMemoryImp>(pOsSysman, false, 0);
+
+    zes_mem_properties_t properties{};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pWddmMemoryImp->getProperties(&properties));
+    EXPECT_EQ(ZES_MEM_TYPE_LPDDR5X, properties.type);
+}
+
 TEST_F(SysmanDeviceMemoryFixture, GivenIntegratedDeviceWhenGettingPropertiesThenPhysicalSizeIsInstalledSystemMemory) {
     VariableBackup<ULONGLONG> installedMemoryBackup(&NEO::SysCalls::physicallyInstalledSystemMemoryInKilobytes, 12345678u);
     pSysmanDeviceImp->getRootDeviceEnvironment().getMutableHardwareInfo()->capabilityTable.isIntegratedDevice = true;

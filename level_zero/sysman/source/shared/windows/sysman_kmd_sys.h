@@ -414,6 +414,7 @@ enum MemoryType {
     GDDR6,
     GDDR6X,
     GDDR7,
+    LPDDR5X,
     UknownMemType,
 
     MaxMemoryTypes,

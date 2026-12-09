@@ -164,6 +164,9 @@ ze_result_t WddmMemoryImp::getProperties(zes_mem_properties_t *pProperties) {
         case KmdSysman::MemoryType::GDDR7: {
             pProperties->type = ZES_MEM_TYPE_GDDR7;
         } break;
+        case KmdSysman::MemoryType::LPDDR5X: {
+            pProperties->type = ZES_MEM_TYPE_LPDDR5X;
+        } break;
         default: {
             pProperties->type = ZES_MEM_TYPE_FORCE_UINT32;
         } break;
