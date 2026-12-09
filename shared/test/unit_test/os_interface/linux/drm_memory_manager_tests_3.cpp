@@ -114,10 +114,12 @@ HWTEST2_TEMPLATED_F(DrmMemoryManagerTest, givenDrmMemoryManagerWhenSetSharedSyst
         bool setVmSharedSystemMemAdvise(uint64_t handle, const size_t size, const uint32_t attribute, const uint64_t param, const StackVec<uint32_t, 2> &vmIds, uint32_t numSubDevices) override {
             setVmSharedSystemMemAdviseCalled++;
             numSubDevicesCalled = numSubDevices;
+            vmIdsSizeCalled = vmIds.size();
             return true;
         }
         uint32_t setVmSharedSystemMemAdviseCalled = 0;
         uint32_t numSubDevicesCalled = 0;
+        size_t vmIdsSizeCalled = 0;
     };
 
     auto mockIoctlHelper = new MyMockIoctlHelper(*mock);
@@ -141,6 +143,7 @@ HWTEST2_TEMPLATED_F(DrmMemoryManagerTest, givenDrmMemoryManagerWhenSetSharedSyst
     EXPECT_TRUE(memoryManager.setSharedSystemMemAdvise(nullptr, 0u, memAdviseOp, *device0.get(), *device1.get()));
     EXPECT_EQ(1u, mockIoctlHelper->setVmSharedSystemMemAdviseCalled);
     EXPECT_EQ(2u, mockIoctlHelper->numSubDevicesCalled);
+    EXPECT_EQ(2u, mockIoctlHelper->vmIdsSizeCalled);
 }
 
 HWTEST2_TEMPLATED_F(DrmMemoryManagerTest, givenDrmMemoryManagerWhenSetSharedSystemMemAdviseIsCalledWithIncorrectNumberSubdevicesThenAdviceNotSentToIoctlHelper, IsPVC) {
@@ -160,10 +163,12 @@ HWTEST2_TEMPLATED_F(DrmMemoryManagerTest, givenDrmMemoryManagerWhenSetSharedSyst
         bool setVmSharedSystemMemAdvise(uint64_t handle, const size_t size, const uint32_t attribute, const uint64_t param, const StackVec<uint32_t, 2> &vmIds, uint32_t numSubDevices) override {
             setVmSharedSystemMemAdviseCalled++;
             numSubDevicesCalled = numSubDevices;
+            vmIdsSizeCalled = vmIds.size();
             return true;
         }
         uint32_t setVmSharedSystemMemAdviseCalled = 0;
         uint32_t numSubDevicesCalled = 0;
+        size_t vmIdsSizeCalled = 0;
     };
 
     auto mockIoctlHelper = new MyMockIoctlHelper(*mock);
@@ -198,10 +203,12 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenDrmMemoryManagerWhenSetSharedSyste
         bool setVmSharedSystemMemAdvise(uint64_t handle, const size_t size, const uint32_t attribute, const uint64_t param, const StackVec<uint32_t, 2> &vmIds, uint32_t numSubDevices) override {
             setVmSharedSystemMemAdviseCalled++;
             numSubDevicesCalled = numSubDevices;
+            vmIdsSizeCalled = vmIds.size();
             return true;
         }
         uint32_t setVmSharedSystemMemAdviseCalled = 0;
         uint32_t numSubDevicesCalled = 0;
+        size_t vmIdsSizeCalled = 0;
     };
 
     auto mockIoctlHelper = new MyMockIoctlHelper(*mock);
@@ -214,26 +221,31 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenDrmMemoryManagerWhenSetSharedSyste
     EXPECT_TRUE(memoryManager.setSharedSystemAtomicAccess(nullptr, 0u, mode, subDeviceIds, 0u));
     EXPECT_EQ(1u, mockIoctlHelper->setVmSharedSystemMemAdviseCalled);
     EXPECT_EQ(1u, mockIoctlHelper->numSubDevicesCalled);
+    EXPECT_EQ(1u, mockIoctlHelper->vmIdsSizeCalled);
 
     mode = AtomicAccessMode::system;
     EXPECT_TRUE(memoryManager.setSharedSystemAtomicAccess(nullptr, 0u, mode, subDeviceIds, 0u));
     EXPECT_EQ(2u, mockIoctlHelper->setVmSharedSystemMemAdviseCalled);
     EXPECT_EQ(1u, mockIoctlHelper->numSubDevicesCalled);
+    EXPECT_EQ(1u, mockIoctlHelper->vmIdsSizeCalled);
 
     mode = AtomicAccessMode::host;
     EXPECT_TRUE(memoryManager.setSharedSystemAtomicAccess(nullptr, 0u, mode, subDeviceIds, 0u));
     EXPECT_EQ(3u, mockIoctlHelper->setVmSharedSystemMemAdviseCalled);
     EXPECT_EQ(1u, mockIoctlHelper->numSubDevicesCalled);
+    EXPECT_EQ(1u, mockIoctlHelper->vmIdsSizeCalled);
 
     mode = AtomicAccessMode::none;
     EXPECT_TRUE(memoryManager.setSharedSystemAtomicAccess(nullptr, 0u, mode, subDeviceIds, 0u));
     EXPECT_EQ(4u, mockIoctlHelper->setVmSharedSystemMemAdviseCalled);
     EXPECT_EQ(1u, mockIoctlHelper->numSubDevicesCalled);
+    EXPECT_EQ(1u, mockIoctlHelper->vmIdsSizeCalled);
 
     mode = AtomicAccessMode::invalid;
     EXPECT_TRUE(memoryManager.setSharedSystemAtomicAccess(nullptr, 0u, mode, subDeviceIds, 0u));
     EXPECT_EQ(5u, mockIoctlHelper->setVmSharedSystemMemAdviseCalled);
     EXPECT_EQ(1u, mockIoctlHelper->numSubDevicesCalled);
+    EXPECT_EQ(1u, mockIoctlHelper->vmIdsSizeCalled);
 }
 
 HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenDrmMemoryManagerWhenSetSharedSystemAtomicAccessIsCalledForTwoSubdevicesThenAdviceSentToIoctlHelper) {
@@ -246,10 +258,12 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenDrmMemoryManagerWhenSetSharedSyste
         bool setVmSharedSystemMemAdvise(uint64_t handle, const size_t size, const uint32_t attribute, const uint64_t param, const StackVec<uint32_t, 2> &vmIds, uint32_t numSubDevices) override {
             setVmSharedSystemMemAdviseCalled++;
             numSubDevicesCalled = numSubDevices;
+            vmIdsSizeCalled = vmIds.size();
             return true;
         }
         uint32_t setVmSharedSystemMemAdviseCalled = 0;
         uint32_t numSubDevicesCalled = 0;
+        size_t vmIdsSizeCalled = 0;
     };
 
     auto mockIoctlHelper = new MyMockIoctlHelper(*mock);
@@ -262,26 +276,31 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenDrmMemoryManagerWhenSetSharedSyste
     EXPECT_TRUE(memoryManager.setSharedSystemAtomicAccess(nullptr, 0u, mode, subDeviceIds, 0u));
     EXPECT_EQ(1u, mockIoctlHelper->setVmSharedSystemMemAdviseCalled);
     EXPECT_EQ(2u, mockIoctlHelper->numSubDevicesCalled);
+    EXPECT_EQ(2u, mockIoctlHelper->vmIdsSizeCalled);
 
     mode = AtomicAccessMode::system;
     EXPECT_TRUE(memoryManager.setSharedSystemAtomicAccess(nullptr, 0u, mode, subDeviceIds, 0u));
     EXPECT_EQ(2u, mockIoctlHelper->setVmSharedSystemMemAdviseCalled);
     EXPECT_EQ(2u, mockIoctlHelper->numSubDevicesCalled);
+    EXPECT_EQ(2u, mockIoctlHelper->vmIdsSizeCalled);
 
     mode = AtomicAccessMode::host;
     EXPECT_TRUE(memoryManager.setSharedSystemAtomicAccess(nullptr, 0u, mode, subDeviceIds, 0u));
     EXPECT_EQ(3u, mockIoctlHelper->setVmSharedSystemMemAdviseCalled);
     EXPECT_EQ(2u, mockIoctlHelper->numSubDevicesCalled);
+    EXPECT_EQ(2u, mockIoctlHelper->vmIdsSizeCalled);
 
     mode = AtomicAccessMode::none;
     EXPECT_TRUE(memoryManager.setSharedSystemAtomicAccess(nullptr, 0u, mode, subDeviceIds, 0u));
     EXPECT_EQ(4u, mockIoctlHelper->setVmSharedSystemMemAdviseCalled);
     EXPECT_EQ(2u, mockIoctlHelper->numSubDevicesCalled);
+    EXPECT_EQ(2u, mockIoctlHelper->vmIdsSizeCalled);
 
     mode = AtomicAccessMode::invalid;
     EXPECT_TRUE(memoryManager.setSharedSystemAtomicAccess(nullptr, 0u, mode, subDeviceIds, 0u));
     EXPECT_EQ(5u, mockIoctlHelper->setVmSharedSystemMemAdviseCalled);
     EXPECT_EQ(2u, mockIoctlHelper->numSubDevicesCalled);
+    EXPECT_EQ(2u, mockIoctlHelper->vmIdsSizeCalled);
 }
 
 HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenDrmMemoryManagerWhenSetSharedSystemAtomicAccessIsCalledForIncorrectNumberSubdevicesThenAdviceNotSentToIoctlHelper) {
@@ -294,10 +313,12 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenDrmMemoryManagerWhenSetSharedSyste
         bool setVmSharedSystemMemAdvise(uint64_t handle, const size_t size, const uint32_t attribute, const uint64_t param, const StackVec<uint32_t, 2> &vmIds, uint32_t numSubDevices) override {
             setVmSharedSystemMemAdviseCalled++;
             numSubDevicesCalled = numSubDevices;
+            vmIdsSizeCalled = vmIds.size();
             return true;
         }
         uint32_t setVmSharedSystemMemAdviseCalled = 0;
         uint32_t numSubDevicesCalled = 0;
+        size_t vmIdsSizeCalled = 0;
     };
 
     auto mockIoctlHelper = new MyMockIoctlHelper(*mock);

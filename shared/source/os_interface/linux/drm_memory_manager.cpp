@@ -352,13 +352,11 @@ bool DrmMemoryManager::setSharedSystemMemAdvise(const void *ptr, const size_t si
     auto callingDeviceIoctlHelper = callingDeviceDrm.getIoctlHelper();
     StackVec<uint32_t, 2> vmIds;
     if (targetDevice.getNumSubDevices() == 0) {
-        vmIds[0] = targetDeviceDrm.getVirtualMemoryAddressSpace(NEO::SubDevice::getSubDeviceId(targetDevice));
+        vmIds.push_back(targetDeviceDrm.getVirtualMemoryAddressSpace(NEO::SubDevice::getSubDeviceId(targetDevice)));
         result = callingDeviceIoctlHelper->setVmSharedSystemMemAdvise(reinterpret_cast<uint64_t>(ptr), size, attribute, param, vmIds, 1u);
     } else if (targetDevice.getNumSubDevices() == 2) {
-        uint32_t i = 0;
         for (auto &subDevice : targetDevice.getSubDevices()) {
-            vmIds[i] = targetDeviceDrm.getVirtualMemoryAddressSpace(NEO::SubDevice::getSubDeviceId(*subDevice));
-            i++;
+            vmIds.push_back(targetDeviceDrm.getVirtualMemoryAddressSpace(NEO::SubDevice::getSubDeviceId(*subDevice)));
         }
         result = callingDeviceIoctlHelper->setVmSharedSystemMemAdvise(reinterpret_cast<uint64_t>(ptr), size, attribute, param, vmIds, 2u);
     }
@@ -373,11 +371,11 @@ bool DrmMemoryManager::setSharedSystemAtomicAccess(const void *ptr, const size_t
     uint64_t param = static_cast<uint64_t>(ioctlHelper->getAtomicAccess(mode));
     StackVec<uint32_t, 2> vmIds;
     if (subDeviceIds.size() == 1) {
-        vmIds[0] = drm.getVirtualMemoryAddressSpace(subDeviceIds[0]);
+        vmIds.push_back(drm.getVirtualMemoryAddressSpace(subDeviceIds[0]));
         result = ioctlHelper->setVmSharedSystemMemAdvise(reinterpret_cast<uint64_t>(ptr), size, attribute, param, vmIds, 1u);
     } else if (subDeviceIds.size() == 2) {
-        for (uint32_t i = 0; i < 2; i++) {
-            vmIds[i] = drm.getVirtualMemoryAddressSpace(subDeviceIds[i]);
+        for (const auto subDeviceId : subDeviceIds) {
+            vmIds.push_back(drm.getVirtualMemoryAddressSpace(subDeviceId));
         }
         result = ioctlHelper->setVmSharedSystemMemAdvise(reinterpret_cast<uint64_t>(ptr), size, attribute, param, vmIds, 2u);
     }
@@ -3899,9 +3897,9 @@ bool DrmMemoryManager::createDrmAllocation(Drm *drm, DrmAllocation *allocation, 
     if (storageInfo.colouringPolicy == ColouringPolicy::chunkSizeBased) {
         handles = allocation->getNumGmms();
         allocation->resizeBufferObjects(handles);
-        bos.resize(handles);
     }
     allocation->setNumHandles(handles);
+    bos.resize(handles);
 
     auto getBoSize = [&](uint32_t handleId) {
         return alignUp(allocation->getGmm(handleId)->gmmResourceInfo->getSizeAllocation(), preferredAlignment);
