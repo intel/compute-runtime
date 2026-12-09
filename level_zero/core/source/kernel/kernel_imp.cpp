@@ -1158,8 +1158,11 @@ void KernelImp::patchCrossthreadDataWithPrivateAllocation(NEO::GraphicsAllocatio
 }
 
 void KernelImp::setInlineSamplers() {
+    const auto &kernelDescriptor = getKernelDescriptor();
     auto device = module->getDevice();
-    for (auto &inlineSampler : getKernelDescriptor().inlineSamplers) {
+    const auto samplerTableOffset = kernelDescriptor.payloadMappings.samplerTable.tableOffset;
+    const auto samplerStateSize = static_cast<uint32_t>(device->getGfxCoreHelper().getSamplerStateSize());
+    for (auto &inlineSampler : kernelDescriptor.inlineSamplers) {
         ze_sampler_desc_t samplerDesc = {};
         samplerDesc.addressMode = static_cast<ze_sampler_address_mode_t>(inlineSampler.addrMode);
         samplerDesc.filterMode = static_cast<ze_sampler_filter_mode_t>(inlineSampler.filterMode);
@@ -1168,18 +1171,8 @@ void KernelImp::setInlineSamplers() {
         auto sampler = std::unique_ptr<L0::Sampler>(L0::Sampler::create(device, &samplerDesc));
         UNRECOVERABLE_IF(sampler.get() == nullptr);
 
-        if (NEO::isValidOffset(inlineSampler.bindless)) {
-            auto samplerStateIndex = inlineSampler.bindlessSlot;
-            auto &gfxCoreHelper = device->getGfxCoreHelper();
-            auto samplerStateSize = gfxCoreHelper.getSamplerStateSize();
-            uint32_t offset = inlineSampler.borderColorStateSize;
-            offset += static_cast<uint32_t>(samplerStateSize) * samplerStateIndex;
-            sampler->copySamplerStateToDSH(getDynamicStateHeapDataSpan(), offset);
-
-        } else {
-
-            sampler->copySamplerStateToDSH(getDynamicStateHeapDataSpan(), inlineSampler.getSamplerBindfulOffset());
-        }
+        const auto samplerStateIndex = NEO::isValidOffset(inlineSampler.bindless) ? inlineSampler.bindlessSlot : inlineSampler.samplerIndex;
+        sampler->copySamplerStateToDSH(getDynamicStateHeapDataSpan(), samplerTableOffset + samplerStateSize * samplerStateIndex);
     }
 }
 

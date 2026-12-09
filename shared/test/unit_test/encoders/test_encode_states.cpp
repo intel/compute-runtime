@@ -9,7 +9,6 @@
 #include "shared/source/command_stream/stream_properties.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/source/helpers/bindless_heaps_helper.h"
-#include "shared/source/helpers/compiler_product_helper.h"
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/ptr_math.h"
 #include "shared/source/indirect_heap/indirect_heap.h"
@@ -36,7 +35,9 @@ using namespace NEO;
 
 using CommandEncodeStatesTest = Test<CommandEncodeStatesFixture>;
 
-HWTEST2_F(CommandEncodeStatesTest, GivenCommandStreamWhenEncodeCopySamplerStateThenIndirectStatePointerIsCorrect, HasSamplerIndirectStatePointer) {
+using IsHeapfulRequiredWithSamplerIndirectStatePointer = IsHeapfulRequiredAnd<HasSamplerIndirectStatePointer>;
+
+HWTEST2_F(CommandEncodeStatesTest, GivenCommandStreamWhenEncodeCopySamplerStateThenIndirectStatePointerIsCorrect, IsHeapfulRequiredWithSamplerIndirectStatePointer) {
     bool deviceUsesDsh = pDevice->getHardwareInfo().capabilityTable.supportsImages;
     if (!deviceUsesDsh) {
         GTEST_SKIP();
@@ -85,31 +86,6 @@ HWTEST2_F(CommandEncodeStatesTest, givenBorderColorOffsetWhenSetInSamplerStateTh
     EXPECT_EQ(borderColorOffset, EncodeStates<FamilyType>::getSamplerStateBorderColorOffset(samplerState));
 }
 
-HWTEST2_F(CommandEncodeStatesTest, givenBorderColorAlphaWhenGettingBindlessBorderColorOffsetThenOffsetMatchesAlpha, HasSamplerBorderColorState) {
-    float borderColor[4] = {};
-    constexpr uint32_t defaultBorderColorOffset = 0x40u;
-    constexpr uint32_t alphaBorderColorOffset = 0x80u;
-
-    auto zeroAlphaOffset = EncodeStates<FamilyType>::getBindlessBorderColorOffset(borderColor, defaultBorderColorOffset, alphaBorderColorOffset);
-    borderColor[3] = 1.0f;
-    auto oneAlphaOffset = EncodeStates<FamilyType>::getBindlessBorderColorOffset(borderColor, defaultBorderColorOffset, alphaBorderColorOffset);
-
-    EXPECT_EQ(defaultBorderColorOffset, zeroAlphaOffset);
-    EXPECT_EQ(alphaBorderColorOffset, oneAlphaOffset);
-}
-
-HWTEST2_F(CommandEncodeStatesTest, givenHeapAddressingWhenAdjustingSamplerStateBorderColorThenSamplerStateIsUnchanged, IsAtMostXe3Core) {
-    uint8_t samplerState[64];
-    memset(samplerState, 0xab, sizeof(samplerState));
-    uint8_t expectedSamplerState[64];
-    memcpy(expectedSamplerState, samplerState, sizeof(samplerState));
-    float borderColor[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-
-    EncodeStates<FamilyType>::adjustSamplerStateBorderColor(samplerState, borderColor);
-
-    EXPECT_EQ(0, memcmp(expectedSamplerState, samplerState, sizeof(samplerState)));
-}
-
 using BindlessCommandEncodeStatesTest = Test<BindlessCommandEncodeStatesFixture>;
 
 using HasSamplerBorderColorStateAndIndirectStatePointer = MatchAll<HasSamplerBorderColorState, HasSamplerIndirectStatePointer>;
@@ -126,8 +102,6 @@ HWTEST2_F(BindlessCommandEncodeStatesTest, GivenBindlessEnabledWhenBorderColorWi
 
     pDevice->getExecutionEnvironment()->rootDeviceEnvironments[pDevice->getRootDeviceIndex()]->bindlessHeapsHelper.reset(mockHelper.release());
 
-    auto &compilerProductHelper = pDevice->getCompilerProductHelper();
-    auto heaplessEnabled = compilerProductHelper.isHeaplessModeEnabled(*defaultHwInfo);
     uint32_t borderColorSize = 0x40;
     SAMPLER_BORDER_COLOR_STATE samplerState;
     samplerState.init();
@@ -139,9 +113,7 @@ HWTEST2_F(BindlessCommandEncodeStatesTest, GivenBindlessEnabledWhenBorderColorWi
 
     auto pSmplr = reinterpret_cast<SAMPLER_STATE *>(dsh->getGraphicsAllocation()->getUnderlyingBuffer());
 
-    if (!heaplessEnabled) {
-        EXPECT_EQ(pSmplr->getIndirectStatePointer(), expectedValue);
-    }
+    EXPECT_EQ(pSmplr->getIndirectStatePointer(), expectedValue);
 }
 
 HWTEST2_F(BindlessCommandEncodeStatesTest, GivenBindlessEnabledWhenBorderColorWithAlphaThenBorderColorPtrOffset, HasSamplerBorderColorStateAndIndirectStatePointer) {
@@ -153,9 +125,6 @@ HWTEST2_F(BindlessCommandEncodeStatesTest, GivenBindlessEnabledWhenBorderColorWi
     auto mockHelper = std::make_unique<MockBindlesHeapsHelper>(pDevice,
                                                                pDevice->getNumGenericSubDevices() > 1);
     mockHelper->globalBindlessDsh = true;
-
-    auto &compilerProductHelper = pDevice->getCompilerProductHelper();
-    auto heaplessEnabled = compilerProductHelper.isHeaplessModeEnabled(*defaultHwInfo);
 
     pDevice->getExecutionEnvironment()->rootDeviceEnvironments[pDevice->getRootDeviceIndex()]->bindlessHeapsHelper.reset(mockHelper.release());
 
@@ -176,11 +145,7 @@ HWTEST2_F(BindlessCommandEncodeStatesTest, GivenBindlessEnabledWhenBorderColorWi
 
     auto pSmplr = reinterpret_cast<SAMPLER_STATE *>(dsh->getGraphicsAllocation()->getUnderlyingBuffer());
 
-    if (heaplessEnabled) {
-        EXPECT_EQ(pSmplr->getIndirectStatePointer(), 0u);
-    } else {
-        EXPECT_EQ(pSmplr->getIndirectStatePointer(), expectedValue);
-    }
+    EXPECT_EQ(pSmplr->getIndirectStatePointer(), expectedValue);
 
     alignedFree(memory);
 }
@@ -199,9 +164,6 @@ HWTEST2_F(BindlessCommandEncodeStatesTest, GivenBindlessHeapHelperAndGlobalDshNo
     auto globalBase = mockHelper->getGlobalHeapsBase();
 
     pDevice->getExecutionEnvironment()->rootDeviceEnvironments[pDevice->getRootDeviceIndex()]->bindlessHeapsHelper.reset(mockHelper.release());
-
-    auto &compilerProductHelper = pDevice->getCompilerProductHelper();
-    auto heaplessEnabled = compilerProductHelper.isHeaplessModeEnabled(*defaultHwInfo);
 
     SAMPLER_BORDER_COLOR_STATE borderColorState;
     borderColorState.init();
@@ -225,11 +187,7 @@ HWTEST2_F(BindlessCommandEncodeStatesTest, GivenBindlessHeapHelperAndGlobalDshNo
 
     auto pSmplr = reinterpret_cast<SAMPLER_STATE *>(ptrDiff(dsh->getSpace(0), sizeof(SAMPLER_STATE)));
 
-    if (heaplessEnabled) {
-        EXPECT_EQ(pSmplr->getIndirectStatePointer(), 0u);
-    } else {
-        EXPECT_EQ(pSmplr->getIndirectStatePointer(), expectedValue);
-    }
+    EXPECT_EQ(pSmplr->getIndirectStatePointer(), expectedValue);
 
     alignedFree(memory);
 }

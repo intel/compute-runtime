@@ -7654,59 +7654,6 @@ typedef struct tagSTATE_SIP {
 } STATE_SIP;
 STATIC_ASSERT(12 == sizeof(STATE_SIP));
 
-typedef struct tagSAMPLER_BORDER_COLOR_STATE {
-    union tagTheStructure {
-        struct tagCommon {
-            // DWORD 0
-            uint32_t BorderColorRed;
-            // DWORD 1
-            uint32_t BorderColorGreen;
-            // DWORD 2
-            uint32_t BorderColorBlue;
-            // DWORD 3
-            uint32_t BorderColorAlpha;
-        } Common;
-        uint32_t RawData[4];
-    } TheStructure;
-    inline void init() {
-        memset(&TheStructure, 0, sizeof(TheStructure));
-    }
-    static tagSAMPLER_BORDER_COLOR_STATE sInit() {
-        SAMPLER_BORDER_COLOR_STATE state;
-        state.init();
-        return state;
-    }
-    inline uint32_t &getRawData(const uint32_t index) {
-        UNRECOVERABLE_IF(index >= 4);
-        return TheStructure.RawData[index];
-    }
-    inline void setBorderColorRed(const uint32_t value) {
-        TheStructure.Common.BorderColorRed = value;
-    }
-    inline uint32_t getBorderColorRed() const {
-        return TheStructure.Common.BorderColorRed;
-    }
-    inline void setBorderColorGreen(const uint32_t value) {
-        TheStructure.Common.BorderColorGreen = value;
-    }
-    inline uint32_t getBorderColorGreen() const {
-        return TheStructure.Common.BorderColorGreen;
-    }
-    inline void setBorderColorBlue(const uint32_t value) {
-        TheStructure.Common.BorderColorBlue = value;
-    }
-    inline uint32_t getBorderColorBlue() const {
-        return TheStructure.Common.BorderColorBlue;
-    }
-    inline void setBorderColorAlpha(const uint32_t value) {
-        TheStructure.Common.BorderColorAlpha = value;
-    }
-    inline uint32_t getBorderColorAlpha() const {
-        return TheStructure.Common.BorderColorAlpha;
-    }
-} SAMPLER_BORDER_COLOR_STATE;
-STATIC_ASSERT(16 == sizeof(SAMPLER_BORDER_COLOR_STATE));
-
 typedef struct tagSTATE_CONTEXT_DATA_BASE_ADDRESS {
     union tagTheStructure {
         struct tagCommon {

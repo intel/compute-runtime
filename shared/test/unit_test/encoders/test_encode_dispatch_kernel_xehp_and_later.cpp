@@ -11,7 +11,6 @@
 #include "shared/source/command_container/walker_partition_xehp_and_later.h"
 #include "shared/source/command_stream/stream_properties.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
-#include "shared/source/helpers/compiler_product_helper.h"
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/ptr_math.h"
 #include "shared/source/helpers/simd_helper.h"
@@ -402,9 +401,8 @@ HWTEST2_F(CommandEncodeStatesTest, giveNumSamplersOneWhenDispatchKernelThensampl
     uint32_t dims[] = {2, 1, 1};
     std::unique_ptr<MockDispatchKernelEncoder> dispatchInterface(new MockDispatchKernelEncoder());
 
-    constexpr auto samplerTableBorderColorOffset = 0u;
     dispatchInterface->kernelDescriptor.payloadMappings.samplerTable.numSamplers = numSamplers;
-    dispatchInterface->kernelDescriptor.payloadMappings.samplerTable.borderColor = samplerTableBorderColorOffset;
+    dispatchInterface->kernelDescriptor.payloadMappings.samplerTable.borderColor = 0;
     dispatchInterface->kernelDescriptor.payloadMappings.samplerTable.tableOffset = 0;
 
     unsigned char *samplerStateRaw = reinterpret_cast<unsigned char *>(&samplerState);
@@ -426,10 +424,7 @@ HWTEST2_F(CommandEncodeStatesTest, giveNumSamplersOneWhenDispatchKernelThensampl
     auto cmd = genCmdCast<DefaultWalkerType *>(*itor);
     auto &idd = cmd->getInterfaceDescriptor();
 
-    if (pDevice->getCompilerProductHelper().isHeaplessModeEnabled(*defaultHwInfo)) {
-        auto borderColor = ptrOffset(dispatchInterface->getDynamicStateHeapData(), samplerTableBorderColorOffset);
-        EncodeStates<FamilyType>::adjustSamplerStateBorderColor(&samplerState, borderColor);
-    } else {
+    if constexpr (!FamilyType::isHeaplessRequired()) {
         EncodeStates<FamilyType>::setSamplerStateBorderColorOffset(&samplerState, static_cast<uint32_t>(usedBefore));
     }
 

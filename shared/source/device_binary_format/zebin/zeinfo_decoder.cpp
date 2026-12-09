@@ -14,6 +14,7 @@
 #include "shared/source/device_binary_format/zebin/zeinfo_enum_lookup.h"
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/basic_math.h"
+#include "shared/source/helpers/constants.h"
 #include "shared/source/helpers/product_config_helper.h"
 #include "shared/source/kernel/kernel_arg_descriptor.h"
 #include "shared/source/kernel/kernel_descriptor.h"
@@ -1355,10 +1356,8 @@ DecodeError populateKernelPayloadArgument(NEO::KernelDescriptor &dst, const Kern
             return DecodeError::invalidBinary;
         case Types::Kernel::PayloadArgument::memoryAddressingModeStateful:
             if (dst.payloadMappings.explicitArgs[src.argIndex].is<NEO::ArgDescriptor::argTSampler>()) {
-                static constexpr auto maxSamplerStateSize = 16U;
-                static constexpr auto maxIndirectSamplerStateSize = 64U;
                 auto &sampler = dst.payloadMappings.explicitArgs[src.argIndex].as<ArgDescSampler>();
-                sampler.bindful = maxIndirectSamplerStateSize + maxSamplerStateSize * src.samplerIndex;
+                sampler.bindful = 0U;
                 sampler.index = src.samplerIndex;
                 dst.payloadMappings.samplerTable.numSamplers = std::max<uint8_t>(dst.payloadMappings.samplerTable.numSamplers, static_cast<uint8_t>(src.samplerIndex + 1));
             } else {
@@ -1878,9 +1877,19 @@ void generateDSH(KernelDescriptor &dst, uint32_t samplerStateSize, uint32_t samp
     samplerTable.tableOffset = samplerBorderColorStateSize;
 
     size_t dshSize = samplerBorderColorStateSize + samplerTable.numSamplers * samplerStateSize;
-    auto dshSizeAligned = samplerBorderColorStateSize > 0 ? alignUp(dshSize, samplerBorderColorStateSize) : dshSize;
+    auto dshSizeAligned = alignUp(dshSize, MemoryConstants::cacheLineSize);
 
     dst.generatedDsh.resize(dshSizeAligned, 0U);
+
+    for (auto &arg : dst.payloadMappings.explicitArgs) {
+        if (!arg.is<ArgDescriptor::argTSampler>()) {
+            continue;
+        }
+        auto &sampler = arg.as<ArgDescSampler>();
+        if (isValidOffset(sampler.bindful)) {
+            sampler.bindful = samplerTable.tableOffset + samplerStateSize * sampler.index;
+        }
+    }
 }
 
 DecodeError decodeZeInfoRequiredLibs(ProgramInfo &dst, Yaml::YamlParser &parser, const ZeInfoSections &zeInfoSections, std::string &outErrReason, std::string &outWarning) {

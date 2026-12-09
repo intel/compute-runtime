@@ -9,7 +9,6 @@
 
 #include "shared/source/command_stream/thread_arbitration_policy.h"
 #include "shared/source/device_binary_format/device_binary_format.h"
-#include "shared/source/helpers/constants.h"
 #include "shared/source/helpers/non_copyable_or_moveable.h"
 #include "shared/source/kernel/grf_config.h"
 #include "shared/source/kernel/kernel_arg_descriptor.h"
@@ -18,6 +17,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <mutex>
 #include <unordered_map>
@@ -248,9 +248,6 @@ struct KernelDescriptor : NEO::NonCopyableAndNonMovableClass {
             nearest,
             linear
         };
-        static constexpr size_t borderColorStateSize = SamplerConstants::borderColorStateSize;
-        static constexpr size_t samplerStateSize = 16U;
-
         uint32_t samplerIndex;
         bool isNormalized;
         AddrMode addrMode;
@@ -258,10 +255,6 @@ struct KernelDescriptor : NEO::NonCopyableAndNonMovableClass {
         CrossThreadDataOffset bindless = undefined<CrossThreadDataOffset>;
         uint8_t size = undefined<uint8_t>;
         uint8_t bindlessSlot = undefined<uint8_t>;
-
-        constexpr uint32_t getSamplerBindfulOffset() const {
-            return borderColorStateSize + samplerStateSize * samplerIndex;
-        }
     };
     std::vector<InlineSampler> inlineSamplers;
 

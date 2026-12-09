@@ -623,12 +623,12 @@ HWTEST2_F(BindlessKernelTests, givenBindlessKernelAndSamplersWhenPatchBindlessSa
     inlineSampler.samplerIndex = 2;
     inlineSampler.size = 8;
 
-    const uint32_t borderColorSize = inlineSampler.borderColorStateSize;
+    constexpr uint32_t borderColorSize = SamplerConstants::borderColorStateSize;
     pProgram->mockKernelInfo.kernelDescriptor.payloadMappings.samplerTable.tableOffset = borderColorSize;
 
     MockKernel mockKernel(pProgram, pProgram->mockKernelInfo, *pClDevice);
     using SamplerState = typename FamilyType::SAMPLER_STATE;
-    std::array<uint8_t, 64 + 3 * sizeof(SamplerState)> dsh = {0};
+    std::array<uint8_t, borderColorSize + 3 * sizeof(SamplerState)> dsh = {0};
     pProgram->mockKernelInfo.heapInfo.pDsh = dsh.data();
     pProgram->mockKernelInfo.heapInfo.dynamicStateHeapSize = static_cast<uint32_t>(dsh.size());
     mockKernel.crossThreadData = new char[3 * sizeof(uint64_t)];
@@ -3941,14 +3941,17 @@ HWTEST2_F(KernelTest, GivenInlineSamplersWhenSettingInlineSamplerThenDshIsPatche
     inlineSampler.addrMode = NEO::KernelDescriptor::InlineSampler::AddrMode::repeat;
     inlineSampler.filterMode = NEO::KernelDescriptor::InlineSampler::FilterMode::nearest;
     inlineSampler.isNormalized = false;
+    inlineSampler.samplerIndex = 1u;
+    constexpr uint32_t samplerTableOffset = 128u;
+    kernel.kernelInfo.kernelDescriptor.payloadMappings.samplerTable.tableOffset = samplerTableOffset;
 
     using SamplerState = typename FamilyType::SAMPLER_STATE;
-    std::array<uint8_t, 64 + sizeof(SamplerState)> dsh = {0};
+    std::array<uint8_t, samplerTableOffset + 2 * sizeof(SamplerState)> dsh = {0};
     kernel.kernelInfo.heapInfo.pDsh = dsh.data();
     kernel.kernelInfo.heapInfo.dynamicStateHeapSize = static_cast<uint32_t>(dsh.size());
     kernel.mockKernel->setInlineSamplers();
 
-    auto samplerState = reinterpret_cast<const SamplerState *>(dsh.data() + 64U);
+    auto samplerState = reinterpret_cast<const SamplerState *>(dsh.data() + samplerTableOffset + sizeof(SamplerState));
     EXPECT_TRUE(samplerState->getNonNormalizedCoordinateEnable());
     EXPECT_EQ(SamplerState::TEXTURE_COORDINATE_MODE_WRAP, samplerState->getTcxAddressControlMode());
     EXPECT_EQ(SamplerState::TEXTURE_COORDINATE_MODE_WRAP, samplerState->getTcyAddressControlMode());

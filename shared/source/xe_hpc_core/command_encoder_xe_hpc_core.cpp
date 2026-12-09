@@ -32,7 +32,7 @@ uint32_t EncodeStates<Family>::copySamplerState(IndirectHeap *dsh,
                                                 uint32_t samplerStateOffset,
                                                 uint32_t samplerCount,
                                                 uint32_t borderColorOffset,
-                                                const void *fnDynamicStateHeap,
+                                                const void *kernelDynamicStateHeap,
                                                 BindlessHeapsHelper *bindlessHeapHelper,
                                                 const RootDeviceEnvironment &rootDeviceEnvironment) {
     return 0;
@@ -44,11 +44,6 @@ void EncodeStates<Family>::setSamplerStateBorderColorOffset(void *samplerState, 
 
 template <>
 uint32_t EncodeStates<Family>::getSamplerStateBorderColorOffset(const void *samplerState) {
-    return 0;
-}
-
-template <>
-uint32_t EncodeStates<Family>::getBindlessBorderColorOffset(const void *borderColor, uint32_t defaultBorderColorOffset, uint32_t alphaBorderColorOffset) {
     return 0;
 }
 

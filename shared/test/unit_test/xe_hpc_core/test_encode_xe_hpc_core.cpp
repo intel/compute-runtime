@@ -574,12 +574,6 @@ XE_HPC_CORETEST_F(XeHpcCoreSamplerStateTest, whenSettingSamplerStateBorderColorO
     EXPECT_EQ(0u, EncodeStates<FamilyType>::getSamplerStateBorderColorOffset(samplerState));
 }
 
-XE_HPC_CORETEST_F(XeHpcCoreSamplerStateTest, whenGettingBindlessBorderColorOffsetThenZeroIsReturned) {
-    float borderColor[4] = {0.0f, 0.0f, 0.0f, 1.0f};
-
-    EXPECT_EQ(0u, EncodeStates<FamilyType>::getBindlessBorderColorOffset(borderColor, 0x40u, 0x80u));
-}
-
 XE_HPC_CORETEST_F(XeHpcCoreSamplerStateTest, whenGettingSamplerStateSizeThenZeroIsReturned) {
     MockExecutionEnvironment mockExecutionEnvironment{};
     auto &rootDeviceEnvironment = *mockExecutionEnvironment.rootDeviceEnvironments[0];

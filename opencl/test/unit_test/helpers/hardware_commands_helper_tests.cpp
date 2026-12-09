@@ -1122,6 +1122,19 @@ HWTEST_F(HardwareCommandsTest, whenNumLocalIdsIsZeroThenExpectLocalIdsInUseIsFal
     EXPECT_FALSE(HardwareCommandsHelper<FamilyType>::kernelUsesLocalIds(*mockKernelWithInternal->mockKernel));
 }
 
+using IsHeapfulRequiredAndAtLeastXeCoreWithSamplerState = MatchAll<IsHeapfulRequiredAndAtLeastXeCore, HasSamplerState>;
+
+HWTEST2_F(HardwareCommandsTest, givenKernelWithSamplersWhenGettingRequiredDshSizeThenBorderColorStateIsCounted, IsHeapfulRequiredAndAtLeastXeCoreWithSamplerState) {
+    using SAMPLER_STATE = typename FamilyType::SAMPLER_STATE;
+    auto &samplerTable = mockKernelWithInternal->kernelInfo.kernelDescriptor.payloadMappings.samplerTable;
+    samplerTable.numSamplers = 3;
+    samplerTable.borderColor = 0;
+    samplerTable.tableOffset = SamplerConstants::borderColorStateSize;
+
+    auto expectedSize = alignUp(SamplerConstants::borderColorStateSize + 3 * sizeof(SAMPLER_STATE), MemoryConstants::cacheLineSize);
+    EXPECT_EQ(expectedSize, HardwareCommandsHelper<FamilyType>::getSizeRequiredDSH(*mockKernelWithInternal->mockKernel));
+}
+
 struct HardwareCommandsImplicitArgsTests : Test<ClDeviceFixture> {
 
     void SetUp() override {

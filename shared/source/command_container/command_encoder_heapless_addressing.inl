@@ -75,13 +75,49 @@ void EncodeDispatchKernel<Family>::patchScratchAddressInImplicitArgs(ImplicitArg
 }
 
 template <typename Family>
-void EncodeStates<Family>::adjustSamplerStateBorderColor(void *samplerState, const void *borderColorState) {
+uint32_t EncodeStates<Family>::copySamplerState(IndirectHeap *dsh,
+                                                uint32_t samplerStateOffset,
+                                                uint32_t samplerCount,
+                                                uint32_t borderColorOffset,
+                                                const void *kernelDynamicStateHeap,
+                                                BindlessHeapsHelper *bindlessHeapHelper,
+                                                const RootDeviceEnvironment &rootDeviceEnvironment) {
     using SAMPLER_STATE = typename Family::SAMPLER_STATE;
-    constexpr auto borderColorOffsetInSamplerState = 16u;
+    const auto sizeSamplerState = sizeof(SAMPLER_STATE) * samplerCount;
+    SAMPLER_STATE *dstSamplerState = nullptr;
+    uint32_t samplerStateOffsetInDsh = 0;
 
-    constexpr auto borderColorSize = sizeof(SAMPLER_STATE) - borderColorOffsetInSamplerState;
-    void *borderColorStateInSamplerState = ptrOffset(samplerState, borderColorOffsetInSamplerState);
-    memcpy_s(borderColorStateInSamplerState, borderColorSize, borderColorState, borderColorSize);
+    if (bindlessHeapHelper && bindlessHeapHelper->isGlobalDshSupported()) {
+        auto samplerStateInDsh = bindlessHeapHelper->allocateSSInHeap(sizeSamplerState, nullptr, BindlessHeapsHelper::BindlesHeapType::globalDsh);
+        UNRECOVERABLE_IF(samplerStateInDsh.ssPtr == nullptr);
+        dstSamplerState = reinterpret_cast<SAMPLER_STATE *>(samplerStateInDsh.ssPtr);
+        samplerStateOffsetInDsh = static_cast<uint32_t>(samplerStateInDsh.surfaceStateOffset);
+    } else {
+        dsh->align(NEO::EncodeDispatchKernel<Family>::getDefaultDshAlignment());
+        samplerStateOffsetInDsh = static_cast<uint32_t>(dsh->getUsed());
+        dstSamplerState = reinterpret_cast<SAMPLER_STATE *>(dsh->getSpace(sizeSamplerState));
+    }
+
+    const auto &productHelper = rootDeviceEnvironment.getHelper<ProductHelper>();
+    const auto &hwInfo = *rootDeviceEnvironment.getHardwareInfo();
+    const auto srcSamplerState = reinterpret_cast<const SAMPLER_STATE *>(ptrOffset(kernelDynamicStateHeap, samplerStateOffset));
+    for (uint32_t i = 0; i < samplerCount; i++) {
+        SAMPLER_STATE state = srcSamplerState[i];
+        productHelper.adjustSamplerState(&state, hwInfo);
+        dstSamplerState[i] = state;
+    }
+
+    return samplerStateOffsetInDsh;
+}
+
+template <typename Family>
+size_t EncodeStates<Family>::getSizeRequiredSamplerStates(const KernelDescriptor &kernelDescriptor) {
+    return alignUp(kernelDescriptor.payloadMappings.samplerTable.numSamplers * getSamplerStateSize(), EncodeDispatchKernel<Family>::getDefaultDshAlignment());
+}
+
+template <typename Family>
+uint32_t EncodeStates<Family>::getSamplerBorderColorStateSize() {
+    return 0u;
 }
 
 } // namespace NEO

@@ -1193,7 +1193,10 @@ bool Kernel::isSingleSubdevicePreferred() const {
 }
 
 void Kernel::setInlineSamplers() {
-    for (auto &inlineSampler : getDescriptor().inlineSamplers) {
+    const auto &kernelDescriptor = getDescriptor();
+    const auto samplerTableOffset = kernelDescriptor.payloadMappings.samplerTable.tableOffset;
+    const auto samplerStateSize = this->getGfxCoreHelper().getSamplerStateSize();
+    for (auto &inlineSampler : kernelDescriptor.inlineSamplers) {
         using AddrMode = NEO::KernelDescriptor::InlineSampler::AddrMode;
         constexpr LookupArray<AddrMode, cl_addressing_mode, 5> addressingModes({{{AddrMode::none, CL_ADDRESS_NONE},
                                                                                  {AddrMode::repeat, CL_ADDRESS_REPEAT},
@@ -1213,19 +1216,8 @@ void Kernel::setInlineSamplers() {
                                                                 errCode));
         UNRECOVERABLE_IF(errCode != CL_SUCCESS);
 
-        void *samplerState = nullptr;
-        auto dsh = const_cast<void *>(getDynamicStateHeap());
-
-        if (isValidOffset(inlineSampler.bindless)) {
-            auto samplerStateIndex = inlineSampler.samplerIndex;
-            auto &gfxCoreHelper = this->getGfxCoreHelper();
-            auto samplerStateSize = gfxCoreHelper.getSamplerStateSize();
-            auto offset = inlineSampler.borderColorStateSize;
-            samplerState = ptrOffset(dsh, (samplerStateIndex * samplerStateSize) + offset);
-        } else {
-            samplerState = ptrOffset(dsh, static_cast<size_t>(inlineSampler.getSamplerBindfulOffset()));
-        }
-        sampler->setArg(const_cast<void *>(samplerState), clDevice.getRootDeviceEnvironment());
+        auto samplerState = ptrOffset(const_cast<void *>(getDynamicStateHeap()), samplerTableOffset + inlineSampler.samplerIndex * samplerStateSize);
+        sampler->setArg(samplerState, clDevice.getRootDeviceEnvironment());
     }
 }
 

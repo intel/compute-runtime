@@ -8361,7 +8361,7 @@ TEST(GenerateDsh, given4SamplersWhenGenerateDSHIsCalledThenDshIsGeneratedCorrect
     EXPECT_EQ(0u, kd.payloadMappings.samplerTable.borderColor);
 
     size_t dshSize = samplerBorderColorStateSize + numSamplers * samplerStateSize;
-    auto expectedSize = samplerBorderColorStateSize > 0 ? alignUp(dshSize, samplerBorderColorStateSize) : dshSize;
+    auto expectedSize = alignUp(dshSize, MemoryConstants::cacheLineSize);
     EXPECT_EQ(expectedSize, kd.generatedDsh.size());
 }
 
@@ -8379,8 +8379,33 @@ TEST(GenerateDsh, given4SamplersWithoutSamplerBorderColorStateWhenGenerateDSHIsC
     EXPECT_EQ(0u, kd.payloadMappings.samplerTable.borderColor);
 
     size_t dshSize = samplerBorderColorStateSize + numSamplers * samplerStateSize;
-    auto expectedSize = samplerBorderColorStateSize > 0 ? alignUp(dshSize, samplerBorderColorStateSize) : dshSize;
+    auto expectedSize = alignUp(dshSize, MemoryConstants::cacheLineSize);
     EXPECT_EQ(expectedSize, kd.generatedDsh.size());
+}
+
+TEST(GenerateDsh, givenStatefulSamplerArgWhenGenerateDSHIsCalledThenBindfulOffsetPointsToSamplerStateInSamplerTable) {
+    NEO::KernelDescriptor kd;
+    kd.payloadMappings.samplerTable.numSamplers = 2u;
+    kd.payloadMappings.explicitArgs.push_back(NEO::ArgDescriptor(NEO::ArgDescriptor::argTSampler));
+    auto &samplerArg = kd.payloadMappings.explicitArgs[0].as<NEO::ArgDescSampler>();
+    samplerArg.bindful = 0u;
+    samplerArg.index = 1u;
+    uint32_t samplerBorderColorStateSize = 0u;
+    uint32_t samplerStateSize = 32u;
+    NEO::Zebin::ZeInfo::generateDSH(kd, samplerStateSize, samplerBorderColorStateSize);
+
+    EXPECT_EQ(samplerStateSize, samplerArg.bindful);
+}
+
+TEST(GenerateDsh, givenSamplerStatesNotFillingCacheLineWithoutSamplerBorderColorStateWhenGenerateDSHIsCalledThenDshSizeIsAlignedToCacheLine) {
+    NEO::KernelDescriptor kd;
+    kd.payloadMappings.samplerTable.numSamplers = 1u;
+    uint32_t samplerBorderColorStateSize = 0u;
+    uint32_t samplerStateSize = 32u;
+    NEO::Zebin::ZeInfo::generateDSH(kd, samplerStateSize, samplerBorderColorStateSize);
+
+    EXPECT_EQ(0u, kd.payloadMappings.samplerTable.tableOffset);
+    EXPECT_EQ(MemoryConstants::cacheLineSize, kd.generatedDsh.size());
 }
 
 TEST(PopulateInlineSamplers, GivenInvalidAddrModeThenPopulateInlineSamplersFails) {

@@ -805,6 +805,7 @@ HWTEST2_F(KernelImpSuggestMaxCooperativeGroupCountTests, GivenUsedSlmSizeNotDivi
 using KernelTest = Test<DeviceFixture>;
 HWTEST2_F(KernelTest, GivenInlineSamplersWhenSettingInlineSamplerThenDshIsPatched, SupportsSampler) {
     using SamplerState = typename FamilyType::SAMPLER_STATE;
+    constexpr uint32_t samplerTableOffset = 128u;
     WhiteBox<::L0::KernelImmutableData> kernelImmData = {};
     NEO::KernelDescriptor descriptor;
     kernelImmData.kernelDescriptor = &descriptor;
@@ -813,16 +814,18 @@ HWTEST2_F(KernelTest, GivenInlineSamplersWhenSettingInlineSamplerThenDshIsPatche
     inlineSampler.addrMode = NEO::KernelDescriptor::InlineSampler::AddrMode::repeat;
     inlineSampler.filterMode = NEO::KernelDescriptor::InlineSampler::FilterMode::nearest;
     inlineSampler.isNormalized = false;
+    inlineSampler.samplerIndex = 1u;
+    descriptor.payloadMappings.samplerTable.tableOffset = samplerTableOffset;
 
     Mock<Module> module(device, nullptr);
     Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = &module;
     kernel.sharedState->kernelImmData = &kernelImmData;
-    kernel.privateState.dynamicStateHeapData.resize(64 + sizeof(SamplerState));
+    kernel.privateState.dynamicStateHeapData.resize(samplerTableOffset + 2 * sizeof(SamplerState));
 
     kernel.setInlineSamplers();
 
-    auto samplerState = reinterpret_cast<const SamplerState *>(&kernel.getDynamicStateHeapDataSpan()[64U]);
+    auto samplerState = reinterpret_cast<const SamplerState *>(&kernel.getDynamicStateHeapDataSpan()[samplerTableOffset + sizeof(SamplerState)]);
     EXPECT_TRUE(samplerState->getNonNormalizedCoordinateEnable());
     EXPECT_EQ(SamplerState::TEXTURE_COORDINATE_MODE_WRAP, samplerState->getTcxAddressControlMode());
     EXPECT_EQ(SamplerState::TEXTURE_COORDINATE_MODE_WRAP, samplerState->getTcyAddressControlMode());
@@ -833,7 +836,7 @@ HWTEST2_F(KernelTest, GivenInlineSamplersWhenSettingInlineSamplerThenDshIsPatche
 
 HWTEST2_F(KernelTest, givenTwoInlineSamplersWithBindlessAddressingWhenSettingInlineSamplerThenDshIsPatchedCorrectly, SupportsSampler) {
     using SamplerState = typename FamilyType::SAMPLER_STATE;
-    constexpr auto borderColorStateSize = 64u;
+    constexpr auto samplerTableOffset = 64u;
 
     WhiteBox<::L0::KernelImmutableData> kernelImmData = {};
     NEO::KernelDescriptor descriptor;
@@ -860,18 +863,19 @@ HWTEST2_F(KernelTest, givenTwoInlineSamplersWithBindlessAddressingWhenSettingInl
     ASSERT_TRUE(NEO::isValidOffset(inlineSampler.bindless));
 
     descriptor.payloadMappings.samplerTable.numSamplers = 2;
+    descriptor.payloadMappings.samplerTable.tableOffset = samplerTableOffset;
     descriptor.initBindlessSamplerSlots();
 
     Mock<Module> module(device, nullptr);
     Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = &module;
     kernel.sharedState->kernelImmData = &kernelImmData;
-    kernel.privateState.dynamicStateHeapData.resize(borderColorStateSize + 2 * sizeof(SamplerState));
+    kernel.privateState.dynamicStateHeapData.resize(samplerTableOffset + 2 * sizeof(SamplerState));
 
     kernel.setInlineSamplers();
 
-    const SamplerState *samplerState = reinterpret_cast<const SamplerState *>(&kernel.getDynamicStateHeapDataSpan()[borderColorStateSize]);
-    const SamplerState *samplerState2 = reinterpret_cast<const SamplerState *>(&kernel.getDynamicStateHeapDataSpan()[sizeof(SamplerState) + borderColorStateSize]);
+    const SamplerState *samplerState = reinterpret_cast<const SamplerState *>(&kernel.getDynamicStateHeapDataSpan()[samplerTableOffset]);
+    const SamplerState *samplerState2 = reinterpret_cast<const SamplerState *>(&kernel.getDynamicStateHeapDataSpan()[sizeof(SamplerState) + samplerTableOffset]);
 
     EXPECT_TRUE(samplerState->getNonNormalizedCoordinateEnable());
     EXPECT_EQ(SamplerState::TEXTURE_COORDINATE_MODE_CLAMP, samplerState->getTcxAddressControlMode());
@@ -890,7 +894,7 @@ HWTEST2_F(KernelTest, givenTwoInlineSamplersWithBindlessAddressingWhenSettingInl
 
 HWTEST2_F(KernelTest, givenBindlessInlineSamplerWithNonZeroSamplerIndexWhenSettingInlineSamplerThenFirstDshSlotIsPatched, SupportsSampler) {
     using SamplerState = typename FamilyType::SAMPLER_STATE;
-    constexpr auto borderColorStateSize = 64u;
+    constexpr auto samplerTableOffset = 128u;
     constexpr uint32_t samplerIndex = 2u;
 
     WhiteBox<::L0::KernelImmutableData> kernelImmData = {};
@@ -905,25 +909,26 @@ HWTEST2_F(KernelTest, givenBindlessInlineSamplerWithNonZeroSamplerIndexWhenSetti
     inlineSampler.samplerIndex = samplerIndex;
 
     descriptor.payloadMappings.samplerTable.numSamplers = static_cast<uint8_t>(samplerIndex + 1);
+    descriptor.payloadMappings.samplerTable.tableOffset = samplerTableOffset;
     descriptor.initBindlessSamplerSlots();
 
     Mock<Module> module(device, nullptr);
     Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
     kernel.module = &module;
     kernel.sharedState->kernelImmData = &kernelImmData;
-    kernel.privateState.dynamicStateHeapData.resize(borderColorStateSize + (samplerIndex + 1) * sizeof(SamplerState), 0);
+    kernel.privateState.dynamicStateHeapData.resize(samplerTableOffset + (samplerIndex + 1) * sizeof(SamplerState), 0);
 
     kernel.setInlineSamplers();
 
     auto dsh = kernel.getDynamicStateHeapDataSpan();
-    const SamplerState *firstSlot = reinterpret_cast<const SamplerState *>(&dsh[borderColorStateSize]);
+    const SamplerState *firstSlot = reinterpret_cast<const SamplerState *>(&dsh[samplerTableOffset]);
 
     EXPECT_TRUE(firstSlot->getNonNormalizedCoordinateEnable());
     EXPECT_EQ(SamplerState::TEXTURE_COORDINATE_MODE_CLAMP_BORDER, firstSlot->getTcxAddressControlMode());
     EXPECT_EQ(SamplerState::MIN_MODE_FILTER_LINEAR, firstSlot->getMinModeFilter());
     EXPECT_EQ(SamplerState::MAG_MODE_FILTER_LINEAR, firstSlot->getMagModeFilter());
 
-    const auto slotAtSamplerIndex = borderColorStateSize + samplerIndex * sizeof(SamplerState);
+    const auto slotAtSamplerIndex = samplerTableOffset + samplerIndex * sizeof(SamplerState);
     for (size_t i = slotAtSamplerIndex; i < slotAtSamplerIndex + sizeof(SamplerState); i++) {
         EXPECT_EQ(0u, dsh[i]);
     }

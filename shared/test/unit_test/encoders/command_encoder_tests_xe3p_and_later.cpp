@@ -16,10 +16,12 @@
 #include "shared/test/common/cmd_parse/hw_parse.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/libult/ult_command_stream_receiver.h"
+#include "shared/test/common/mocks/mock_bindless_heaps_helper.h"
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/mocks/mock_direct_submission_hw.h"
 #include "shared/test/common/mocks/mock_execution_environment.h"
 #include "shared/test/common/mocks/mock_timestamp_container.h"
+#include "shared/test/common/test_macros/heapless_matchers.h"
 #include "shared/test/common/test_macros/hw_test.h"
 #include "shared/test/common/test_macros/test.h"
 #include "shared/test/unit_test/encoders/test_encode_dispatch_kernel_dg2_and_later.h"
@@ -27,8 +29,6 @@
 #include "shared/test/unit_test/mocks/mock_dispatch_kernel_encoder_interface.h"
 
 #include "implicit_args.h"
-
-#include <bit>
 
 using namespace NEO;
 
@@ -334,44 +334,73 @@ HWTEST2_F(CommandEncodeStatesTestXe3pAndLater, givenDebugFlagWhenProgrammingStat
     }
 }
 
-using IsAtLeastXe3pCoreWithSamplerBorderColorState = MatchAll<IsAtLeastXe3pCore, HasSamplerBorderColorState>;
-
-HWTEST2_F(CommandEncodeStatesTestXe3pAndLater, whenAdjustSamplerStateBorderColorIsCalledThenBorderColorInSamplerStateIsCorrect, IsAtLeastXe3pCoreWithSamplerBorderColorState) {
-
+template <typename FamilyType>
+struct KernelDshWithBorderColorAndSamplers {
     using SAMPLER_STATE = typename FamilyType::SAMPLER_STATE;
-    using SAMPLER_BORDER_COLOR_STATE = typename FamilyType::SAMPLER_BORDER_COLOR_STATE;
+    static constexpr uint32_t numSamplers = 2;
+    static constexpr uint32_t borderColorSize = MemoryConstants::cacheLineSize;
+    static constexpr size_t samplerStatesSize = numSamplers * sizeof(SAMPLER_STATE);
 
-    {
-        SAMPLER_STATE samplerState{};
-        SAMPLER_BORDER_COLOR_STATE borderColorState{};
-        borderColorState.setBorderColorRed(std::bit_cast<decltype(borderColorState.getBorderColorRed())>(0.0f));
-        borderColorState.setBorderColorGreen(std::bit_cast<decltype(borderColorState.getBorderColorGreen())>(0.0f));
-        borderColorState.setBorderColorBlue(std::bit_cast<decltype(borderColorState.getBorderColorBlue())>(0.0f));
-        borderColorState.setBorderColorAlpha(std::bit_cast<decltype(borderColorState.getBorderColorAlpha())>(1.0f));
-
-        EncodeStates<FamilyType>::adjustSamplerStateBorderColor(&samplerState, &borderColorState);
-
-        EXPECT_EQ(0.0f, std::bit_cast<float>(samplerState.getBorderColorRed()));
-        EXPECT_EQ(0.0f, std::bit_cast<float>(samplerState.getBorderColorGreen()));
-        EXPECT_EQ(0.0f, std::bit_cast<float>(samplerState.getBorderColorBlue()));
-        EXPECT_EQ(1.0f, std::bit_cast<float>(samplerState.getBorderColorAlpha()));
+    explicit KernelDshWithBorderColorAndSamplers(const Device &device) {
+        memset(kernelDsh.data(), 0xFF, borderColorSize);
+        for (uint32_t i = 0; i < numSamplers; i++) {
+            auto samplerState = FamilyType::cmdInitSamplerState;
+            samplerState.setMaxLod(i + 1);
+            memcpy_s(ptrOffset(kernelDsh.data(), borderColorSize + i * sizeof(SAMPLER_STATE)), sizeof(SAMPLER_STATE), &samplerState, sizeof(SAMPLER_STATE));
+            device.getProductHelper().adjustSamplerState(&samplerState, device.getHardwareInfo());
+            expectedSamplerStates[i] = samplerState;
+        }
     }
 
-    {
-        SAMPLER_STATE samplerState{};
-        SAMPLER_BORDER_COLOR_STATE borderColorState{};
-        borderColorState.setBorderColorRed(std::bit_cast<decltype(borderColorState.getBorderColorRed())>(0.0f));
-        borderColorState.setBorderColorGreen(std::bit_cast<decltype(borderColorState.getBorderColorGreen())>(0.0f));
-        borderColorState.setBorderColorBlue(std::bit_cast<decltype(borderColorState.getBorderColorBlue())>(0.0f));
-        borderColorState.setBorderColorAlpha(std::bit_cast<decltype(borderColorState.getBorderColorAlpha())>(0.0f));
+    alignas(MemoryConstants::cacheLineSize) std::array<uint8_t, borderColorSize + samplerStatesSize> kernelDsh{};
+    std::array<SAMPLER_STATE, numSamplers> expectedSamplerStates{};
+};
 
-        EncodeStates<FamilyType>::adjustSamplerStateBorderColor(&samplerState, &borderColorState);
+HWTEST2_F(CommandEncodeStatesTestXe3pAndLater, givenBorderColorBeforeSamplerTableWhenCopyingSamplerStateThenOnlySamplerStatesAreCopiedToDsh, IsHeaplessRequired) {
+    using KernelDsh = KernelDshWithBorderColorAndSamplers<FamilyType>;
+    KernelDsh input(*pDevice);
 
-        EXPECT_EQ(0.0f, std::bit_cast<float>(samplerState.getBorderColorRed()));
-        EXPECT_EQ(0.0f, std::bit_cast<float>(samplerState.getBorderColorGreen()));
-        EXPECT_EQ(0.0f, std::bit_cast<float>(samplerState.getBorderColorBlue()));
-        EXPECT_EQ(0.0f, std::bit_cast<float>(samplerState.getBorderColorAlpha()));
-    }
+    alignas(MemoryConstants::pageSize) std::array<uint8_t, MemoryConstants::pageSize> dshBuffer{};
+    IndirectHeap dsh(dshBuffer.data(), dshBuffer.size());
+    dsh.getSpace(sizeof(uint32_t));
+
+    auto samplerStateOffset = EncodeStates<FamilyType>::copySamplerState(&dsh, KernelDsh::borderColorSize, KernelDsh::numSamplers, 0, input.kernelDsh.data(), nullptr, pDevice->getRootDeviceEnvironment());
+
+    EXPECT_EQ(EncodeDispatchKernel<FamilyType>::getDefaultDshAlignment(), samplerStateOffset);
+    EXPECT_EQ(samplerStateOffset + KernelDsh::samplerStatesSize, dsh.getUsed());
+    EXPECT_EQ(0, memcmp(input.expectedSamplerStates.data(), ptrOffset(dshBuffer.data(), samplerStateOffset), KernelDsh::samplerStatesSize));
+}
+
+HWTEST2_F(CommandEncodeStatesTestXe3pAndLater, givenGlobalBindlessDshWhenCopyingSamplerStateThenSamplerStatesAreCopiedToGlobalDsh, IsHeaplessRequired) {
+    using KernelDsh = KernelDshWithBorderColorAndSamplers<FamilyType>;
+    KernelDsh input(*pDevice);
+
+    MockBindlesHeapsHelper bindlessHeapsHelper(pDevice, false);
+    bindlessHeapsHelper.globalBindlessDsh = true;
+    auto globalDsh = bindlessHeapsHelper.getHeap(BindlessHeapsHelper::BindlesHeapType::globalDsh);
+    ASSERT_NE(nullptr, globalDsh);
+
+    alignas(MemoryConstants::pageSize) std::array<uint8_t, MemoryConstants::pageSize> dshBuffer{};
+    IndirectHeap dsh(dshBuffer.data(), dshBuffer.size());
+
+    auto samplerStateOffset = EncodeStates<FamilyType>::copySamplerState(&dsh, KernelDsh::borderColorSize, KernelDsh::numSamplers, 0, input.kernelDsh.data(), &bindlessHeapsHelper, pDevice->getRootDeviceEnvironment());
+
+    EXPECT_EQ(0u, dsh.getUsed());
+    ASSERT_EQ(KernelDsh::samplerStatesSize, globalDsh->getUsed());
+    EXPECT_EQ(static_cast<uint32_t>(globalDsh->getGraphicsAllocation()->getGpuAddress()), samplerStateOffset);
+    EXPECT_EQ(0, memcmp(input.expectedSamplerStates.data(), globalDsh->getCpuBase(), KernelDsh::samplerStatesSize));
+}
+
+HWTEST2_F(CommandEncodeStatesTestXe3pAndLater, givenBorderColorBeforeSamplerTableWhenGettingRequiredDshSizeThenOnlySamplerStatesAreCounted, IsHeaplessRequired) {
+    using SAMPLER_STATE = typename FamilyType::SAMPLER_STATE;
+
+    KernelDescriptor kernelDescriptor{};
+    kernelDescriptor.payloadMappings.samplerTable.numSamplers = 3;
+    kernelDescriptor.payloadMappings.samplerTable.borderColor = 0;
+    kernelDescriptor.payloadMappings.samplerTable.tableOffset = MemoryConstants::cacheLineSize;
+
+    auto expectedSize = alignUp(3 * sizeof(SAMPLER_STATE), EncodeDispatchKernel<FamilyType>::getDefaultDshAlignment());
+    EXPECT_EQ(expectedSize, EncodeDispatchKernel<FamilyType>::getSizeRequiredDsh(kernelDescriptor, 0));
 }
 
 HWTEST2_F(CommandEncodeStatesTestXe3pAndLater, GivenComputeWalker2AndArgsWithL3FlushRequiredWhencallingEncodeL3FlushThenCorrectValuesAreSet, IsAtLeastXe3pCore) {

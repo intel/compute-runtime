@@ -18,6 +18,8 @@
 #include "shared/test/common/mocks/mock_ail_configuration.h"
 #include "shared/test/common/mocks/mock_execution_environment.h"
 #include "shared/test/common/mocks/mock_modules_zebin.h"
+#include "shared/test/common/test_macros/heapless_matchers.h"
+#include "shared/test/common/test_macros/hw_test.h"
 #include "shared/test/common/test_macros/test.h"
 
 TEST(DecodeError, WhenStringRepresentationIsNeededThenAsStringEncodesProperly) {
@@ -73,6 +75,20 @@ TEST(GetTargetDeviceTests, givenDoNotUseProductConfigForValidationWaFlagSetToTru
     NEO::debugManager.flags.DoNotUseProductConfigForValidationWa.set(true);
     targetDevice = getTargetDevice(rootDeviceEnvironment);
     EXPECT_TRUE(targetDevice.applyValidationWorkaround);
+}
+
+using GetTargetDeviceHwTests = ::testing::Test;
+
+HWTEST2_F(GetTargetDeviceHwTests, whenGettingTargetDeviceThenSamplerBorderColorStateSizeIsSet, IsHeapfulRequired) {
+    MockExecutionEnvironment executionEnvironment;
+    auto targetDevice = getTargetDevice(*executionEnvironment.rootDeviceEnvironments[0]);
+    EXPECT_EQ(SamplerConstants::borderColorStateSize, targetDevice.samplerBorderColorStateSize);
+}
+
+HWTEST2_F(GetTargetDeviceHwTests, whenGettingTargetDeviceThenSamplerBorderColorStateSizeIsZero, IsHeaplessRequired) {
+    MockExecutionEnvironment executionEnvironment;
+    auto targetDevice = getTargetDevice(*executionEnvironment.rootDeviceEnvironments[0]);
+    EXPECT_EQ(0u, targetDevice.samplerBorderColorStateSize);
 }
 
 TEST(UnpackSingleDeviceBinary, GivenUnknownBinaryThenReturnError) {

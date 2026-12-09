@@ -349,14 +349,14 @@ struct EncodeStates {
                                      uint32_t samplerStateOffset,
                                      uint32_t samplerCount,
                                      uint32_t borderColorOffset,
-                                     const void *fnDynamicStateHeap,
+                                     const void *kernelDynamicStateHeap,
                                      BindlessHeapsHelper *bindlessHeapHelper,
                                      const RootDeviceEnvironment &rootDeviceEnvironment);
+    static size_t getSizeRequiredSamplerStates(const KernelDescriptor &kernelDescriptor);
+    static uint32_t getSamplerBorderColorStateSize();
 
-    static void adjustSamplerStateBorderColor(void *samplerState, const void *borderColorState);
     static void setSamplerStateBorderColorOffset(void *samplerState, uint32_t borderColorOffset);
     static uint32_t getSamplerStateBorderColorOffset(const void *samplerState);
-    static uint32_t getBindlessBorderColorOffset(const void *borderColor, uint32_t defaultBorderColorOffset, uint32_t alphaBorderColorOffset);
     static size_t getSshHeapSize();
     static void dshAlign(IndirectHeap *dsh);
 };

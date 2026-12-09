@@ -19,7 +19,6 @@
 #include "shared/source/helpers/bindless_heaps_helper.h"
 #include "shared/source/helpers/blit_commands_helper.h"
 #include "shared/source/helpers/common_types.h"
-#include "shared/source/helpers/compiler_product_helper.h"
 #include "shared/source/helpers/definitions/command_encoder_args.h"
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/hw_info.h"
@@ -43,89 +42,12 @@
 #include "encode_surface_state_args.h"
 
 #include <algorithm>
-#include <bit>
 
 namespace NEO {
 
 template <typename Family>
 void EncodeStates<Family>::dshAlign(IndirectHeap *dsh) {
     dsh->align(InterfaceDescriptorTraits<INTERFACE_DESCRIPTOR_DATA>::samplerStatePointerAlignSize);
-}
-
-template <typename Family>
-uint32_t EncodeStates<Family>::copySamplerState(IndirectHeap *dsh,
-                                                uint32_t samplerStateOffset,
-                                                uint32_t samplerCount,
-                                                uint32_t borderColorOffset,
-                                                const void *fnDynamicStateHeap,
-                                                BindlessHeapsHelper *bindlessHeapHelper,
-                                                const RootDeviceEnvironment &rootDeviceEnvironment) {
-    using SAMPLER_STATE = typename Family::SAMPLER_STATE;
-    auto sizeSamplerState = sizeof(SAMPLER_STATE) * samplerCount;
-    auto borderColorSize = samplerStateOffset - borderColorOffset;
-
-    SAMPLER_STATE *dstSamplerState = nullptr;
-    uint32_t samplerStateOffsetInDsh = 0;
-
-    dsh->align(NEO::EncodeDispatchKernel<Family>::getDefaultDshAlignment());
-    uint32_t borderColorOffsetInDsh = 0;
-    auto borderColor = ptrOffset(fnDynamicStateHeap, borderColorOffset);
-
-    auto &compilerProductHelper = rootDeviceEnvironment.getHelper<CompilerProductHelper>();
-    auto &hwInfo = *rootDeviceEnvironment.getHardwareInfo();
-    bool heaplessEnabled = compilerProductHelper.isHeaplessModeEnabled(hwInfo);
-
-    if (!bindlessHeapHelper || (!bindlessHeapHelper->isGlobalDshSupported())) {
-        borderColorOffsetInDsh = static_cast<uint32_t>(dsh->getUsed());
-        // add offset of graphics allocation base address relative to heap base address
-        if (bindlessHeapHelper) {
-            borderColorOffsetInDsh += static_cast<uint32_t>(ptrDiff(dsh->getGpuBase(), bindlessHeapHelper->getGlobalHeapsBase()));
-        }
-        auto borderColorDst = dsh->getSpace(borderColorSize);
-        memcpy_s(borderColorDst, borderColorSize, borderColor, borderColorSize);
-
-        dsh->align(InterfaceDescriptorTraits<INTERFACE_DESCRIPTOR_DATA>::samplerStatePointerAlignSize);
-        samplerStateOffsetInDsh = static_cast<uint32_t>(dsh->getUsed());
-
-        dstSamplerState = reinterpret_cast<SAMPLER_STATE *>(dsh->getSpace(sizeSamplerState));
-    } else {
-        borderColorOffsetInDsh = getBindlessBorderColorOffset(borderColor, bindlessHeapHelper->getDefaultBorderColorOffset(), bindlessHeapHelper->getAlphaBorderColorOffset());
-        dshAlign(dsh);
-        auto samplerStateInDsh = bindlessHeapHelper->allocateSSInHeap(sizeSamplerState, nullptr, BindlessHeapsHelper::BindlesHeapType::globalDsh);
-        UNRECOVERABLE_IF(samplerStateInDsh.ssPtr == nullptr);
-        dstSamplerState = reinterpret_cast<SAMPLER_STATE *>(samplerStateInDsh.ssPtr);
-        samplerStateOffsetInDsh = static_cast<uint32_t>(samplerStateInDsh.surfaceStateOffset);
-    }
-
-    auto &helper = rootDeviceEnvironment.getHelper<ProductHelper>();
-    auto srcSamplerState = reinterpret_cast<const SAMPLER_STATE *>(ptrOffset(fnDynamicStateHeap, samplerStateOffset));
-    SAMPLER_STATE state = {};
-    for (uint32_t i = 0; i < samplerCount; i++) {
-        state = srcSamplerState[i];
-
-        if (heaplessEnabled) {
-            EncodeStates<Family>::adjustSamplerStateBorderColor(&state, borderColor);
-        } else {
-            EncodeStates<Family>::setSamplerStateBorderColorOffset(&state, borderColorOffsetInDsh);
-        }
-        helper.adjustSamplerState(&state, hwInfo);
-        dstSamplerState[i] = state;
-    }
-
-    return samplerStateOffsetInDsh;
-}
-
-template <typename Family>
-uint32_t EncodeStates<Family>::getBindlessBorderColorOffset(const void *borderColor, uint32_t defaultBorderColorOffset, uint32_t alphaBorderColorOffset) {
-    auto borderColorState = static_cast<const typename Family::SAMPLER_BORDER_COLOR_STATE *>(borderColor);
-    const auto borderColorAlpha = std::bit_cast<float>(borderColorState->getBorderColorAlpha());
-    if (std::bit_cast<float>(borderColorState->getBorderColorRed()) != 0.0f ||
-        std::bit_cast<float>(borderColorState->getBorderColorGreen()) != 0.0f ||
-        std::bit_cast<float>(borderColorState->getBorderColorBlue()) != 0.0f ||
-        (borderColorAlpha != 0.0f && borderColorAlpha != 1.0f)) {
-        UNRECOVERABLE_IF(true);
-    }
-    return borderColorAlpha == 0.0f ? defaultBorderColorOffset : alphaBorderColorOffset;
 }
 
 template <typename Family>
@@ -853,19 +775,13 @@ void EncodeDispatchKernelWithHeap<Family>::adjustBindingTablePrefetch(InterfaceD
 
 template <typename Family>
 size_t EncodeDispatchKernel<Family>::getSizeRequiredDsh(const KernelDescriptor &kernelDescriptor, uint32_t iddCount) {
-    constexpr auto samplerStateSize = EncodeStates<Family>::getSamplerStateSize();
     const auto numSamplers = kernelDescriptor.payloadMappings.samplerTable.numSamplers;
     const auto additionalDshSize = additionalSizeRequiredDsh(iddCount);
     if (numSamplers == 0U) {
         return alignUp(additionalDshSize, EncodeDispatchKernel<Family>::getDefaultDshAlignment());
     }
 
-    size_t size = kernelDescriptor.payloadMappings.samplerTable.tableOffset -
-                  kernelDescriptor.payloadMappings.samplerTable.borderColor;
-    size = alignUp(size, EncodeDispatchKernel<Family>::getDefaultDshAlignment());
-
-    size += numSamplers * samplerStateSize;
-    size = alignUp(size, InterfaceDescriptorTraits<INTERFACE_DESCRIPTOR_DATA>::samplerStatePointerAlignSize);
+    size_t size = EncodeStates<Family>::getSizeRequiredSamplerStates(kernelDescriptor);
 
     if (additionalDshSize > 0) {
         size = alignUp(size, EncodeStates<Family>::alignInterfaceDescriptorData);

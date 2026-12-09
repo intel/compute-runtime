@@ -5000,43 +5000,6 @@ XE3P_CORETEST_F(CommandsXe3pCoreTest, GivenStateSipWhenSetterUsedThenGetterRetur
     EXPECT_EQ(0xfffffffffffffff0ull, cmd.getSystemInstructionPointer());
 }
 
-XE3P_CORETEST_F(CommandsXe3pCoreTest, GivenSamplerBorderColorStateWhenInitCalledThenFieldsSetToDefault) {
-    using SAMPLER_BORDER_COLOR_STATE = NEO::Xe3pCoreFamily::SAMPLER_BORDER_COLOR_STATE;
-    SAMPLER_BORDER_COLOR_STATE cmd;
-    cmd.init();
-
-    EXPECT_EQ(0x0u, cmd.TheStructure.Common.BorderColorRed);
-    EXPECT_EQ(0x0u, cmd.TheStructure.Common.BorderColorGreen);
-    EXPECT_EQ(0x0u, cmd.TheStructure.Common.BorderColorBlue);
-    EXPECT_EQ(0x0u, cmd.TheStructure.Common.BorderColorAlpha);
-}
-
-XE3P_CORETEST_F(CommandsXe3pCoreTest, GivenSamplerBorderColorStateWhenSetterUsedThenGetterReturnsValidValue) {
-    using SAMPLER_BORDER_COLOR_STATE = NEO::Xe3pCoreFamily::SAMPLER_BORDER_COLOR_STATE;
-    SAMPLER_BORDER_COLOR_STATE cmd;
-    cmd.init();
-
-    cmd.setBorderColorRed(0x0u);
-    EXPECT_EQ(0x0u, cmd.getBorderColorRed());
-    cmd.setBorderColorRed(0xffffffffu);
-    EXPECT_EQ(0xffffffffu, cmd.getBorderColorRed());
-
-    cmd.setBorderColorGreen(0x0u);
-    EXPECT_EQ(0x0u, cmd.getBorderColorGreen());
-    cmd.setBorderColorGreen(0xffffffffu);
-    EXPECT_EQ(0xffffffffu, cmd.getBorderColorGreen());
-
-    cmd.setBorderColorBlue(0x0u);
-    EXPECT_EQ(0x0u, cmd.getBorderColorBlue());
-    cmd.setBorderColorBlue(0xffffffffu);
-    EXPECT_EQ(0xffffffffu, cmd.getBorderColorBlue());
-
-    cmd.setBorderColorAlpha(0x0u);
-    EXPECT_EQ(0x0u, cmd.getBorderColorAlpha());
-    cmd.setBorderColorAlpha(0xffffffffu);
-    EXPECT_EQ(0xffffffffu, cmd.getBorderColorAlpha());
-}
-
 XE3P_CORETEST_F(CommandsXe3pCoreTest, GivenStateContextDataBaseAddressWhenInitCalledThenFieldsSetToDefault) {
     using STATE_CONTEXT_DATA_BASE_ADDRESS = NEO::Xe3pCoreFamily::STATE_CONTEXT_DATA_BASE_ADDRESS;
     STATE_CONTEXT_DATA_BASE_ADDRESS cmd;

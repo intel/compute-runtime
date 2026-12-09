@@ -84,6 +84,11 @@ size_t GfxCoreHelperHw<Family>::getSamplerStateSize() const {
 }
 
 template <typename Family>
+uint32_t GfxCoreHelperHw<Family>::getSamplerBorderColorStateSize() const {
+    return EncodeStates<Family>::getSamplerBorderColorStateSize();
+}
+
+template <typename Family>
 void GfxCoreHelperHw<Family>::setRenderSurfaceStateForScratchResource(const RootDeviceEnvironment &rootDeviceEnvironment,
                                                                       void *surfaceStateBuffer,
                                                                       size_t bufferSize,

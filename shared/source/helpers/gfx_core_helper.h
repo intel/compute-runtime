@@ -137,6 +137,7 @@ class GfxCoreHelper {
     static uint32_t getSubDevicesCount(const HardwareInfo *pHwInfo);
 
     virtual size_t getSamplerStateSize() const = 0;
+    virtual uint32_t getSamplerBorderColorStateSize() const = 0;
     virtual bool preferInternalBcsEngine() const = 0;
     virtual bool isScratchSpaceSurfaceStateAccessible() const = 0;
     virtual uint32_t getMaxScratchSize(const NEO::ProductHelper &productHelper) const = 0;
@@ -234,6 +235,8 @@ class GfxCoreHelperHw : public GfxCoreHelper {
     size_t getScratchSurfaceStateSize(const RootDeviceEnvironment &rootDeviceEnvironment) const override;
 
     size_t getSamplerStateSize() const override;
+
+    uint32_t getSamplerBorderColorStateSize() const override;
 
     uint32_t getBindlessSurfaceExtendedMessageDescriptorValue(uint32_t surfStateOffset) const override {
         using DataPortBindlessSurfaceExtendedMessageDescriptor = typename GfxFamily::DataPortBindlessSurfaceExtendedMessageDescriptor;
