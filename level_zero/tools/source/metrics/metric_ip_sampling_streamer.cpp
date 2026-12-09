@@ -348,24 +348,15 @@ ze_result_t IpSamplingMetricCalcOpImp::updateCachesForMultiScopes(const size_t r
             // Process data for the sub-devices not already processed above.
             std::map<uint64_t, void *> *aggregatedScopeCache = perScopeIpDataCaches[aggregatedScope->getId()];
             Device *device = &metricSource.getMetricDeviceContext().getDevice();
-            uint32_t subDeviceCount = device->numSubDevices;
-            std::vector<ze_device_handle_t> subDevices(subDeviceCount);
-            device->getSubDevices(&subDeviceCount, subDevices.data());
-
-            std::vector<uint32_t> pendingSubDeviceIndexes{};
-            for (auto &subDeviceHandle : subDevices) {
-                auto neoSubDevice = static_cast<NEO::SubDevice *>(Device::fromHandle(subDeviceHandle)->getNEODevice());
+            for (auto subDevice : device->subDevices) {
+                auto neoSubDevice = static_cast<NEO::SubDevice *>(subDevice->getNEODevice());
                 uint32_t subdevIndex = neoSubDevice->getSubDeviceIndex();
                 if (std::find(subDevIndexesForComputeScopes.begin(), subDevIndexesForComputeScopes.end(), subdevIndex) == subDevIndexesForComputeScopes.end()) {
-                    pendingSubDeviceIndexes.push_back(subdevIndex);
-                }
-            }
-
-            for (auto &subDeviceIndex : pendingSubDeviceIndexes) {
-                status = traverseDataAndUpdateCache(subDeviceIndex, *aggregatedScopeCache);
-                if (status != ZE_RESULT_SUCCESS) {
-                    clearTempCaches();
-                    return status;
+                    status = traverseDataAndUpdateCache(subdevIndex, *aggregatedScopeCache);
+                    if (status != ZE_RESULT_SUCCESS) {
+                        clearTempCaches();
+                        return status;
+                    }
                 }
             }
 

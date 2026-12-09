@@ -754,6 +754,39 @@ HWTEST2_PRODUCT_F(MetricIpSamplingCalcAggregationTest, GivenIpSamplingCalcOpOnRo
     }
 }
 
+HWTEST2_PRODUCT_F(MetricIpSamplingCalcAggregationTest, GivenExposeSingleDeviceModeWhenCalculatingAggregatedScopeOnRootDeviceThenDataOfAllHwSubDevicesIsAggregated, IsAtLeastXe2HpgCore) {
+    rootDevice->getNEODevice()->getRootDeviceEnvironmentRef().setExposeSingleDeviceMode(true);
+    uint32_t subDeviceCount = 0;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, rootDevice->getSubDevices(&subDeviceCount, nullptr));
+    EXPECT_EQ(0u, subDeviceCount);
+
+    size_t rawDataSize = sizeof(IpSamplingMultiDevDataHeader) + rawReportsBytesSize + sizeof(IpSamplingMultiDevDataHeader) + rawReports2BytesSize;
+    std::vector<uint8_t> rawDataWithHeader(rawDataSize);
+    MockRawDataHelper::addMultiSubDevHeader(rawDataWithHeader.data(), rawDataWithHeader.size(), reinterpret_cast<uint8_t *>(rawReports.data()), rawReportsBytesSize, 0);
+    MockRawDataHelper::addMultiSubDevHeader(rawDataWithHeader.data() + rawReportsBytesSize + sizeof(IpSamplingMultiDevDataHeader),
+                                            rawDataWithHeader.size() - (rawReportsBytesSize + sizeof(IpSamplingMultiDevDataHeader)),
+                                            reinterpret_cast<uint8_t *>(rawReports2.data()), rawReports2BytesSize, 1);
+
+    uint32_t metricsInReportCount = 0;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zetIntelMetricCalculationOperationGetReportFormatExp(hCalcOpAggScope, &metricsInReportCount, nullptr, nullptr));
+
+    constexpr uint32_t uniqueIpsAcrossSubDevices = 4u;
+    uint32_t totalMetricReportCount = uniqueIpsAcrossSubDevices;
+    std::vector<zet_intel_metric_result_exp_t> metricResults(totalMetricReportCount * metricsInReportCount);
+    ASSERT_EQ(expectedMetricValuesCalcOpAggScopeXe2AndLater.size(), metricResults.size());
+
+    size_t usedSize = 0;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zetIntelMetricCalculateValuesExp(rawDataSize, rawDataWithHeader.data(), hCalcOpAggScope, false, &usedSize,
+                                                                  &totalMetricReportCount, metricResults.data()));
+    EXPECT_EQ(rawDataSize, usedSize);
+    EXPECT_EQ(uniqueIpsAcrossSubDevices, totalMetricReportCount);
+
+    for (size_t i = 0; i < metricResults.size(); i++) {
+        EXPECT_EQ(expectedMetricValuesCalcOpAggScopeXe2AndLater[i], metricResults[i].value.ui64);
+        EXPECT_EQ(ZET_INTEL_METRIC_CALCULATION_EXP_RESULT_VALID, metricResults[i].resultStatus);
+    }
+}
+
 HWTEST2_PRODUCT_F(MetricIpSamplingCalcAggregationTest, GivenMetricsSupportingDifferentScopesWhenCalculatingThenResultsFollowThePerScopeReportFormat, IsAtLeastXe2HpgCore) {
 
     uint32_t expectedMetricsInGroup = 0;
