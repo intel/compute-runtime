@@ -271,6 +271,11 @@ TEST_F(SysmanDriverTestSurvivabilityDevice, GivenSurvivabilityModeConditionWhenS
     EXPECT_EQ(ZE_RESULT_ERROR_SURVIVABILITY_MODE_DETECTED, SysmanDevice::deviceEnumEnabledVF(phDevices[0], &count, nullptr));
     EXPECT_EQ(ZE_RESULT_ERROR_SURVIVABILITY_MODE_DETECTED, SysmanDevice::memoryGetPageOfflineStateExp(phDevices[0], zes_intel_mem_page_status_exp_t(1), &count, nullptr));
     EXPECT_EQ(ZE_RESULT_ERROR_SURVIVABILITY_MODE_DETECTED, SysmanDevice::memoryGetPageOfflineStateExp2(phDevices[0], &count, nullptr));
+    EXPECT_EQ(ZE_RESULT_ERROR_SURVIVABILITY_MODE_DETECTED, SysmanDevice::deviceReset(phDevices[0], true));
+    zes_reset_properties_t resetProperties = {ZES_STRUCTURE_TYPE_RESET_PROPERTIES};
+    resetProperties.force = true;
+    resetProperties.resetType = ZES_RESET_TYPE_COLD;
+    EXPECT_EQ(ZE_RESULT_ERROR_SURVIVABILITY_MODE_DETECTED, SysmanDevice::deviceResetExt(phDevices[0], &resetProperties));
 
     delete sysmanDriverHandle;
     globalSysmanDriver = nullptr;

@@ -199,7 +199,9 @@ ze_result_t SysmanDevice::deviceReset(zes_device_handle_t hDevice, ze_bool_t for
     if (pSysmanDevice == nullptr) {
         return getUnresolvedHandleResult(hDevice);
     }
-
+    if (pSysmanDevice->isDeviceInBootSurvivabilityMode) {
+        return ZE_RESULT_ERROR_SURVIVABILITY_MODE_DETECTED;
+    }
     return pSysmanDevice->deviceReset(force);
 }
 
@@ -208,7 +210,9 @@ ze_result_t SysmanDevice::deviceResetExt(zes_device_handle_t hDevice, zes_reset_
     if (pSysmanDevice == nullptr) {
         return getUnresolvedHandleResult(hDevice);
     }
-
+    if (pSysmanDevice->isDeviceInBootSurvivabilityMode) {
+        return ZE_RESULT_ERROR_SURVIVABILITY_MODE_DETECTED;
+    }
     return pSysmanDevice->deviceResetExt(pProperties);
 }
 

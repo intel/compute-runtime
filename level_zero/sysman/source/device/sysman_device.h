@@ -170,6 +170,7 @@ struct SysmanDevice : _ze_device_handle_t {
     virtual OsSysman *deviceGetOsInterface() = 0;
     virtual void getDeviceUuids(std::vector<std::string> &deviceUuids) = 0;
     std::atomic<bool> isDeviceInSurvivabilityMode = false;
+    bool isDeviceInBootSurvivabilityMode = false;
 };
 
 } // namespace Sysman

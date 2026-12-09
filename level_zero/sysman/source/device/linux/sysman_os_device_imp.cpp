@@ -20,6 +20,7 @@ SysmanDevice *OsSysmanSurvivabilityDevice::createSurvivabilityDevice(std::unique
     DEBUG_BREAK_IF(!pSysmanDevice);
     ze_result_t result = pSysmanDevice->pOsSysman->initSurvivabilityMode(std::move(hwDeviceId));
     pSysmanDevice->isDeviceInSurvivabilityMode = true;
+    pSysmanDevice->isDeviceInBootSurvivabilityMode = true;
     if (result != ZE_RESULT_SUCCESS) {
         delete pSysmanDevice;
         pSysmanDevice = nullptr;
