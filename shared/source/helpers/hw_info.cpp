@@ -10,6 +10,7 @@
 #include "shared/source/command_stream/linear_stream.h"
 #include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/helpers/basic_math.h"
+#include "shared/source/helpers/constants.h"
 #include "shared/source/helpers/gfx_core_helper.h"
 
 #include "legacy_product_abbreviations.h"
@@ -208,6 +209,12 @@ void applyDebugOverrides(HardwareInfo &hwInfo) {
 
 uint32_t getNumSubSlicesPerSlice(const HardwareInfo &hwInfo) {
     return static_cast<uint32_t>(Math::divideAndRoundUp(hwInfo.gtSystemInfo.SubSliceCount, hwInfo.gtSystemInfo.SliceCount));
+}
+
+uint32_t getSimdSizeForMaxWorkGroupSize(const HardwareInfo &hwInfo) {
+    return debugManager.flags.UseMaxSimdSizeToDeduceMaxWorkgroupSize.get()
+               ? CommonConstants::maximalSimdSize
+               : hwInfo.caps.minimalSimdSize;
 }
 
 } // namespace NEO

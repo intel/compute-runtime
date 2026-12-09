@@ -115,9 +115,7 @@ void ClDevice::initializeCaps() {
 
     deviceInfo.independentForwardProgress = hwInfo.capabilityTable.supportsIndependentForwardProgress;
 
-    auto simdSizeUsed = debugManager.flags.UseMaxSimdSizeToDeduceMaxWorkgroupSize.get()
-                            ? CommonConstants::maximalSimdSize
-                            : hwInfo.caps.minimalSimdSize;
+    auto simdSizeUsed = getSimdSizeForMaxWorkGroupSize(hwInfo);
 
     // calculate a maximum number of subgroups in a workgroup (for the required SIMD size)
     deviceInfo.maxNumOfSubGroups = static_cast<uint32_t>(sharedDeviceInfo.maxWorkGroupSize / simdSizeUsed);

@@ -7,6 +7,7 @@
 
 #include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/helpers/compiler_product_helper.h"
+#include "shared/source/helpers/constants.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/release_helpers/caps/caps_setup.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
@@ -54,6 +55,22 @@ TEST(HwInfoTest, givenHwInfoWhenQueryNumSubSlicesPerSliceThenCorrectNumberIsRetu
     hwInfo.gtSystemInfo.SubSliceCount = 7;
     uint32_t expectedNumSubSlicesPerSlice = 4;
     EXPECT_EQ(getNumSubSlicesPerSlice(hwInfo), expectedNumSubSlicesPerSlice);
+}
+
+TEST(HwInfoTest, givenUseMaxSimdSizeToDeduceMaxWorkgroupSizeDisabledWhenGettingSimdSizeForMaxWorkGroupSizeThenMinimalSimdSizeIsReturned) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.UseMaxSimdSizeToDeduceMaxWorkgroupSize.set(false);
+    HardwareInfo hwInfo{};
+    hwInfo.caps.minimalSimdSize = 16u;
+    EXPECT_EQ(16u, getSimdSizeForMaxWorkGroupSize(hwInfo));
+}
+
+TEST(HwInfoTest, givenUseMaxSimdSizeToDeduceMaxWorkgroupSizeEnabledWhenGettingSimdSizeForMaxWorkGroupSizeThenMaximalSimdSizeIsReturned) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.UseMaxSimdSizeToDeduceMaxWorkgroupSize.set(true);
+    HardwareInfo hwInfo{};
+    hwInfo.caps.minimalSimdSize = 16u;
+    EXPECT_EQ(CommonConstants::maximalSimdSize, getSimdSizeForMaxWorkGroupSize(hwInfo));
 }
 
 TEST(HwInfoTest, whenGettingHwInfoForUnspecifiedPlatformStringThenSuccessIsReturned) {

@@ -118,9 +118,7 @@ void Device::initializeCaps() {
 
     deviceInfo.maxNumEUsPerSubSlice = 0;
     deviceInfo.numThreadsPerEU = 0;
-    auto simdSizeUsed = debugManager.flags.UseMaxSimdSizeToDeduceMaxWorkgroupSize.get()
-                            ? CommonConstants::maximalSimdSize
-                            : hwInfo.caps.minimalSimdSize;
+    auto simdSizeUsed = getSimdSizeForMaxWorkGroupSize(hwInfo);
 
     deviceInfo.maxNumEUsPerSubSlice = (systemInfo.EuCountPerPoolMin == 0 || hwInfo.featureTable.flags.ftrPooledEuEnabled == 0)
                                           ? (systemInfo.EUCount / systemInfo.SubSliceCount)

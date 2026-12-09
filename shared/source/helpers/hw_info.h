@@ -99,6 +99,7 @@ aub_stream::EngineType getChosenEngineType(const HardwareInfo &hwInfo);
 void setupDefaultGtSysInfo(HardwareInfo *hwInfo);
 void setupDefaultFeatureTableAndWorkaroundTable(HardwareInfo *hwInfo);
 uint32_t getNumSubSlicesPerSlice(const HardwareInfo &hwInfo);
+uint32_t getSimdSizeForMaxWorkGroupSize(const HardwareInfo &hwInfo);
 void applyDebugOverrides(HardwareInfo &hwInfo);
 
 } // namespace NEO
