@@ -6,67 +6,35 @@
  */
 
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
-#include "shared/test/common/test_macros/test.h"
 
-#include "level_zero/api/opencl/source/context/leo_context.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_buffer.h"
 #include "level_zero/api/opencl/source/sharings/unified/leo_unified_buffer.h"
 #include "level_zero/api/opencl/source/sharings/unified/leo_unified_sharing.h"
-#include "level_zero/api/opencl/source/sharings/unified/leo_unified_sharing_types.h"
-#include "level_zero/api/opencl/test/common/fixtures/capturing_context.h"
-#include "level_zero/api/opencl/test/common/fixtures/ocl_fixture.h"
+#include "level_zero/api/opencl/test/unit_tests/sharings/unified/unified_sharing_fixture.h"
 #include "level_zero/core/source/context/context.h"
 #include "level_zero/core/source/device/device.h"
 #include "level_zero/core/source/driver/driver_handle.h"
-
-#include "CL/cl.h"
-
-#include <memory>
 
 namespace NEO {
 namespace LEO {
 namespace ult {
 
-struct UnifiedBufferTest : public Test<OclFixture> {
+struct UnifiedBufferTest : public UnifiedSharingFixture {
     void SetUp() override {
         // The import target must be its own allocation: a pooled chunk shares the pool's SVM data, which the buffer frees.
         debugManager.flags.EnableDeviceUsmAllocationPool.set(0);
-        Test<OclFixture>::SetUp();
-        clDevice = platform->getDevices()[0].get();
-        cl_device_id clDeviceId = clDevice;
-        capturingContext = std::make_unique<CapturingContext>(driverHandle.get(), clDevice->getL0Handle());
-        capturingContext->getDriverHandleCallBase = true;
-        leoContext = std::make_unique<Context>(nullptr, capturingContext->toHandle(), 1, &clDeviceId, true);
-        ASSERT_EQ(CL_SUCCESS, leoContext->initialize());
+        UnifiedSharingFixture::SetUp();
         leoContext->registerSharing(new UnifiedSharingFunctions());
-    }
-
-    void TearDown() override {
-        leoContext.reset();
-        capturingContext.reset();
-        Test<OclFixture>::TearDown();
     }
 
     void *allocateImportTarget() {
         ze_device_mem_alloc_desc_t deviceAllocDesc{ZE_STRUCTURE_TYPE_DEVICE_MEM_ALLOC_DESC};
         void *ptr = nullptr;
-        EXPECT_EQ(ZE_RESULT_SUCCESS, zeMemAllocDevice(context->toHandle(), &deviceAllocDesc, bufferSize, 0, device->toHandle(), &ptr));
+        EXPECT_EQ(ZE_RESULT_SUCCESS, zeMemAllocDevice(context->toHandle(), &deviceAllocDesc, memorySize, 0, device->toHandle(), &ptr));
         return ptr;
     }
 
-    UnifiedSharingMemoryDescription description(UnifiedSharingHandleType type) const {
-        UnifiedSharingMemoryDescription extMem{};
-        extMem.type = type;
-        extMem.handle = reinterpret_cast<void *>(0x10);
-        extMem.size = bufferSize;
-        return extMem;
-    }
-
-    static constexpr size_t bufferSize = 64u;
     DebugManagerStateRestore restorer;
-    ClDevice *clDevice = nullptr;
-    std::unique_ptr<CapturingContext> capturingContext;
-    std::unique_ptr<Context> leoContext;
 };
 
 TEST_F(UnifiedBufferTest, givenLinuxFdHandleWhenCreatingSharedUnifiedBufferThenFileDescriptorIsImportedOnDefaultDeviceAndUnifiedBufferHandlerIsAttached) {
@@ -83,7 +51,7 @@ TEST_F(UnifiedBufferTest, givenLinuxFdHandleWhenCreatingSharedUnifiedBufferThenF
     ASSERT_EQ(1u, capturingContext->allocDeviceMemArgs.count());
     const auto &args = capturingContext->allocDeviceMemArgs[0];
     EXPECT_EQ(clDevice->getL0Handle(), args.hDevice);
-    EXPECT_EQ(bufferSize, args.size);
+    EXPECT_EQ(memorySize, args.size);
     EXPECT_TRUE(args.fdImport);
     EXPECT_FALSE(args.win32Import);
     EXPECT_EQ(0x10, args.fd);
@@ -105,7 +73,7 @@ TEST_F(UnifiedBufferTest, givenWin32HandleWhenCreatingSharedUnifiedBufferThenWin
     ASSERT_EQ(1u, capturingContext->allocDeviceMemArgs.count());
     const auto &args = capturingContext->allocDeviceMemArgs[0];
     EXPECT_EQ(clDevice->getL0Handle(), args.hDevice);
-    EXPECT_EQ(bufferSize, args.size);
+    EXPECT_EQ(memorySize, args.size);
     EXPECT_TRUE(args.win32Import);
     EXPECT_FALSE(args.fdImport);
     EXPECT_EQ(reinterpret_cast<void *>(0x10), args.win32Handle);
