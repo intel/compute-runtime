@@ -352,6 +352,12 @@ DecodeError readKernelMiscArgumentInfos(const NEO::Yaml::YamlParser &parser, con
             return DecodeError::invalidBinary;
         }
     }
+    for (const auto &argInfo : kernelMiscArgInfosVec) {
+        if (argInfo.index < 0 || static_cast<size_t>(argInfo.index) >= kernelMiscArgInfosVec.size()) {
+            outErrReason.append("DeviceBinaryFormat::zebin : Error : KernelMiscInfo : ArgInfo index " + std::to_string(argInfo.index) + " out of range (number of args_info entries: " + std::to_string(kernelMiscArgInfosVec.size()) + ")\n");
+            return DecodeError::invalidBinary;
+        }
+    }
     return validArgInfo ? DecodeError::success : DecodeError::invalidBinary;
 }
 

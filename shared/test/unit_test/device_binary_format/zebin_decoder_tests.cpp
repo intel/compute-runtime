@@ -1182,6 +1182,68 @@ kernels_misc_info:
     EXPECT_STREQ(outErrors.c_str(), expectedError);
 }
 
+TEST(DecodeKernelMiscInfo, givenArgsInfoIndexNotLessThanNumberOfEntriesWhenDecodingKernelsMiscInfoSectionThenReturnError) {
+    NEO::ConstStringRef kernelMiscInfo = R"===(---
+kernels_misc_info:
+  - name:            some_kernel
+    args_info:
+      - index:           0
+        name:            a
+        address_qualifier: __global
+        access_qualifier: NONE
+        type_name:       'int*;8'
+        type_qualifiers: NONE
+      - index:           2
+        name:            b
+        address_qualifier: __global
+        access_qualifier: NONE
+        type_name:       'int*;8'
+        type_qualifiers: NONE
+...
+)===";
+
+    auto kernelInfo = new KernelInfo();
+    kernelInfo->kernelDescriptor.kernelMetadata.kernelName = "some_kernel";
+
+    NEO::ProgramInfo programInfo;
+    programInfo.kernelMiscInfoPos = 0u;
+    programInfo.kernelInfos.push_back(kernelInfo);
+
+    std::string outWarnings, outErrors;
+    auto res = NEO::Zebin::ZeInfo::decodeAndPopulateKernelMiscInfo(programInfo.kernelMiscInfoPos, programInfo.kernelInfos, kernelMiscInfo, outErrors, outWarnings);
+    EXPECT_EQ(DecodeError::invalidBinary, res);
+    EXPECT_STREQ("DeviceBinaryFormat::zebin : Error : KernelMiscInfo : ArgInfo index 2 out of range (number of args_info entries: 2)\n", outErrors.c_str());
+    EXPECT_TRUE(kernelInfo->kernelDescriptor.explicitArgsExtendedMetadata.empty());
+}
+
+TEST(DecodeKernelMiscInfo, givenNegativeArgsInfoIndexWhenDecodingKernelsMiscInfoSectionThenReturnError) {
+    NEO::ConstStringRef kernelMiscInfo = R"===(---
+kernels_misc_info:
+  - name:            some_kernel
+    args_info:
+      - index:           -2
+        name:            a
+        address_qualifier: __global
+        access_qualifier: NONE
+        type_name:       'int*;8'
+        type_qualifiers: NONE
+...
+)===";
+
+    auto kernelInfo = new KernelInfo();
+    kernelInfo->kernelDescriptor.kernelMetadata.kernelName = "some_kernel";
+
+    NEO::ProgramInfo programInfo;
+    programInfo.kernelMiscInfoPos = 0u;
+    programInfo.kernelInfos.push_back(kernelInfo);
+
+    std::string outWarnings, outErrors;
+    auto res = NEO::Zebin::ZeInfo::decodeAndPopulateKernelMiscInfo(programInfo.kernelMiscInfoPos, programInfo.kernelInfos, kernelMiscInfo, outErrors, outWarnings);
+    EXPECT_EQ(DecodeError::invalidBinary, res);
+    EXPECT_STREQ("DeviceBinaryFormat::zebin : Error : KernelMiscInfo : ArgInfo index -2 out of range (number of args_info entries: 1)\n", outErrors.c_str());
+    EXPECT_TRUE(kernelInfo->kernelDescriptor.explicitArgsExtendedMetadata.empty());
+}
+
 TEST(DecodeKernelMiscInfo, whenDecodingKernelsMiscInfoSectionAndParsingErrorIsEncounteredThenReturnError) {
     NEO::ConstStringRef kernelMiscInfo = R"===(---
 kernels_misc_info:
