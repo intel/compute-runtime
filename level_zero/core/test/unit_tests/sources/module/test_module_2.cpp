@@ -22,6 +22,7 @@
 #include "shared/test/common/test_macros/hw_test.h"
 #include "shared/test/common/test_macros/test.h"
 
+#include "level_zero/core/source/driver/driver_handle.h"
 #include "level_zero/core/source/kernel/kernel.h"
 #include "level_zero/core/source/module/internal_core_program_ext.h"
 #include "level_zero/core/source/module/module_build_log.h"
@@ -29,6 +30,8 @@
 #include "level_zero/core/test/unit_tests/mocks/mock_device.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_module.h"
 #include "level_zero/ze_intel_gpu.h"
+
+#include "platforms.h"
 
 #include <string_view>
 
@@ -898,8 +901,11 @@ struct ModuleIgcaTargetTest : Test<DeviceFixture> {
         using MockModuleTranslationUnit::MockModuleTranslationUnit;
 
         ze_result_t compileGenBinary(NEO::TranslationInput &inputArgs, CompilationMode compilationMode) override {
+            ++compileGenBinaryCalled;
             return ZE_RESULT_SUCCESS;
         }
+
+        uint32_t compileGenBinaryCalled = 0u;
     };
 
     void SetUp() override {
@@ -908,6 +914,9 @@ struct ModuleIgcaTargetTest : Test<DeviceFixture> {
         auto hwInfo = this->device->getHwInfo();
         this->device->getCompilerProductHelper().adjustHwInfoForIgc(hwInfo);
         this->machine = static_cast<uint16_t>(hwInfo.platform.eProductFamily);
+        NEO::HardwareIpVersion ipVersionWithoutIgcaTarget(AOT::TGL);
+        ipVersionWithoutIgcaTarget.architecture = 0x3ff;
+        debugManager.flags.OverrideHwIpVersion.set(static_cast<int32_t>(ipVersionWithoutIgcaTarget.value));
     }
 
     std::unique_ptr<MockModule> createModule() {
@@ -916,6 +925,31 @@ struct ModuleIgcaTargetTest : Test<DeviceFixture> {
         translationUnit->processUnpackedBinaryCallBase = false;
         module->translationUnit = std::move(translationUnit);
         return module;
+    }
+
+    static TranslationUnitWithoutCompilation &getTranslationUnit(MockModule &module) {
+        return static_cast<TranslationUnitWithoutCompilation &>(*module.translationUnit);
+    }
+
+    ze_result_t initializeModule(MockModule &module, ze_module_format_t format, ArrayRef<const uint8_t> input) {
+        ze_module_desc_t desc = {.stype = ZE_STRUCTURE_TYPE_MODULE_DESC, .format = format, .inputSize = input.size(), .pInputModule = input.begin()};
+        return module.initialize(&desc, this->device->getNEODevice());
+    }
+
+    void expectIncompatibleIgcaTargetReported(MockModule &module, const std::string &igcaTargetName) {
+        const auto expectedMessage = "IGCA target " + igcaTargetName + " of the module is not supported by the device\n";
+        EXPECT_NE(std::string::npos, module.translationUnit->buildLog.find(expectedMessage));
+        const char *errorDescription = nullptr;
+        EXPECT_EQ(ZE_RESULT_SUCCESS, this->device->getDriverHandle()->getErrorDescription(&errorDescription));
+        EXPECT_STREQ(expectedMessage.c_str(), errorDescription);
+    }
+
+    static ArrayRef<const uint8_t> toBytes(const std::vector<uint32_t> &spirv) {
+        return ArrayRef<const uint32_t>(spirv.data(), spirv.size()).toArrayRef<const uint8_t>();
+    }
+
+    static ArrayRef<const uint8_t> toBytes(std::string_view pisa) {
+        return ArrayRef<const char>(pisa.data(), pisa.size()).toArrayRef<const uint8_t>();
     }
 
     IgcaTarget getIgcaTarget(MockModule &module) {
@@ -1072,6 +1106,118 @@ TEST_F(ModuleIgcaTargetTest, GivenIgcaTargetPropertiesDisabledWhenCreatingModule
         moduleProperties.pNext = nullptr;
         EXPECT_EQ(ZE_RESULT_SUCCESS, module->getProperties(&moduleProperties));
     }
+}
+
+TEST_F(ModuleIgcaTargetTest, GivenSpirvOrPisaWhenCreatingModuleOnDeviceWithIgcaTargetThenOnlyModuleWithCompatibleIgcaTargetIsBuilt) {
+    auto neoDevice = this->device->getNEODevice();
+    auto mockCompiler = new MockCompilerInterfaceWithSpecConstants<uint32_t, uint64_t>(1u);
+    neoDevice->getExecutionEnvironment()->rootDeviceEnvironments[neoDevice->getRootDeviceIndex()]->compilerInterface.reset(mockCompiler);
+    uint32_t constantId = mockCompiler->moduleSpecConstantsIds[0];
+    uint64_t constantValue = 42u;
+    const void *constantValuePtr = &constantValue;
+    ze_module_constants_t specConstants = {1u, &constantId, &constantValuePtr};
+
+    debugManager.flags.OverrideHwIpVersion.set(static_cast<int32_t>(AOT::BMG_G21_A0));
+    const auto spirv10 = NEO::createSpirvWithIgcaTarget(10, std::nullopt);
+    const auto spirv40r = NEO::createSpirvWithIgcaTarget(40, 0x2);
+    const auto spirv40ra = NEO::createSpirvWithIgcaTarget(40, 0x3);
+    const auto spirvWithoutIgcaTarget = NEO::createSpirvWithIgcaTarget(50, 0x2, NEO::IgcaInstructionPlacement::insideFunction);
+    const auto spirv50r = NEO::createSpirvWithIgcaTarget(50, 0x2);
+    const auto spirv20c = NEO::createSpirvWithIgcaTarget(20, 0x4);
+    const auto spirv15ra = NEO::createSpirvWithIgcaTarget(15, 0x3);
+    const struct {
+        ze_module_format_t format;
+        ArrayRef<const uint8_t> input;
+        std::string incompatibleIgcaTarget;
+    } testCases[] = {
+        {ZE_MODULE_FORMAT_IL_SPIRV, toBytes(spirv10), ""},
+        {ZE_MODULE_FORMAT_IL_SPIRV, toBytes(spirv40r), ""},
+        {ZE_MODULE_FORMAT_IL_SPIRV, toBytes(spirv40ra), ""},
+        {ZE_MODULE_FORMAT_IL_SPIRV, toBytes(spirvWithoutIgcaTarget), ""},
+        {ZE_MODULE_FORMAT_PISA, toBytes(".version 1.0;\n.target 40r;\n"), ""},
+        {ZE_MODULE_FORMAT_IL_SPIRV, toBytes(spirv50r), "50r"},
+        {ZE_MODULE_FORMAT_IL_SPIRV, toBytes(spirv20c), "20c"},
+        {ZE_MODULE_FORMAT_IL_SPIRV, toBytes(spirv15ra), "15ra"},
+        {ZE_MODULE_FORMAT_PISA, toBytes(".version 1.0;\n.target 50r;\n"), "50r"},
+    };
+
+    for (const auto &testCase : testCases) {
+        auto module = createModule();
+        mockCompiler->getSpecConstantsInfoCalled = 0u;
+        ze_module_desc_t desc = {.stype = ZE_STRUCTURE_TYPE_MODULE_DESC, .format = testCase.format, .inputSize = testCase.input.size(), .pInputModule = testCase.input.begin(), .pConstants = &specConstants};
+        const bool isCompatible = testCase.incompatibleIgcaTarget.empty();
+        EXPECT_EQ(isCompatible ? ZE_RESULT_SUCCESS : ZE_RESULT_ERROR_MODULE_BUILD_FAILURE, module->initialize(&desc, neoDevice));
+        EXPECT_EQ(isCompatible ? 1u : 0u, getTranslationUnit(*module).compileGenBinaryCalled);
+        EXPECT_EQ(isCompatible ? 1u : 0u, mockCompiler->getSpecConstantsInfoCalled);
+        if (false == isCompatible) {
+            expectIncompatibleIgcaTargetReported(*module, testCase.incompatibleIgcaTarget);
+        }
+    }
+}
+
+TEST_F(ModuleIgcaTargetTest, GivenSeveralSpirvInputsWhenStaticLinkingOnDeviceWithIgcaTargetThenModuleIsLinkedOnlyIfAllInputsHaveCompatibleIgcaTarget) {
+    debugManager.flags.OverrideHwIpVersion.set(static_cast<int32_t>(AOT::BMG_G21_A0));
+    const auto spirv40r = NEO::createSpirvWithIgcaTarget(40, 0x2);
+    const auto spirv50r = NEO::createSpirvWithIgcaTarget(50, 0x2);
+    const auto spirvWithoutIgcaTarget = NEO::createSpirvWithIgcaTarget(50, 0x2, NEO::IgcaInstructionPlacement::insideFunction);
+    const struct {
+        std::vector<const std::vector<uint32_t> *> spirvs;
+        bool isCompatible;
+    } testCases[] = {
+        {{&spirv40r, &spirvWithoutIgcaTarget}, true},
+        {{&spirv40r, &spirv50r}, false},
+    };
+
+    for (const auto &testCase : testCases) {
+        std::vector<const char *> inputSpirvs;
+        std::vector<uint32_t> inputSpirvSizes;
+        for (const auto spirv : testCase.spirvs) {
+            inputSpirvs.push_back(reinterpret_cast<const char *>(spirv->data()));
+            inputSpirvSizes.push_back(static_cast<uint32_t>(spirv->size() * sizeof(uint32_t)));
+        }
+        auto module = createModule();
+        EXPECT_EQ(testCase.isCompatible ? ZE_RESULT_SUCCESS : ZE_RESULT_ERROR_MODULE_BUILD_FAILURE, module->translationUnit->staticLinkSpirV(inputSpirvs, inputSpirvSizes, "", "", {}));
+        EXPECT_EQ(testCase.isCompatible ? 1u : 0u, getTranslationUnit(*module).compileGenBinaryCalled);
+        if (false == testCase.isCompatible) {
+            expectIncompatibleIgcaTargetReported(*module, "50r");
+        }
+    }
+}
+
+TEST_F(ModuleIgcaTargetTest, GivenNativeBinaryWithIrOnlyWhenCreatingModuleOnDeviceWithIgcaTargetThenItIsRebuiltOnlyFromIrWithCompatibleIgcaTarget) {
+    debugManager.flags.OverrideHwIpVersion.set(static_cast<int32_t>(AOT::BMG_G21_A0));
+    for (const auto isCompatible : {true, false}) {
+        const auto spirv = NEO::createSpirvWithIgcaTarget(isCompatible ? 40 : 50, 0x2);
+        NEO::Elf::ElfEncoder<NEO::Elf::EI_CLASS_64> elfEncoder;
+        elfEncoder.getElfFileHeader().type = NEO::Elf::ET_OPENCL_OBJECTS;
+        elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, NEO::Elf::SectionNamesOpenCl::spirvObject, toBytes(spirv));
+        const auto elf = elfEncoder.encode();
+
+        auto module = createModule();
+        EXPECT_EQ(isCompatible ? ZE_RESULT_SUCCESS : ZE_RESULT_ERROR_MODULE_BUILD_FAILURE, module->translationUnit->createFromNativeBinary(reinterpret_cast<const char *>(elf.data()), elf.size(), ""));
+        EXPECT_EQ(isCompatible ? 1u : 0u, getTranslationUnit(*module).compileGenBinaryCalled);
+        if (false == isCompatible) {
+            expectIncompatibleIgcaTargetReported(*module, "50r");
+        }
+    }
+}
+
+TEST_F(ModuleIgcaTargetTest, GivenIgcaTargetPropertiesDisabledWhenCreatingModuleWithIncompatibleIgcaTargetThenModuleIsBuilt) {
+    debugManager.flags.OverrideHwIpVersion.set(static_cast<int32_t>(AOT::BMG_G21_A0));
+    const auto spirv = NEO::createSpirvWithIgcaTarget(50, 0x2);
+    for (const auto enableIgcaTargetProperties : {-1, 0}) {
+        debugManager.flags.EnableIgcaTargetProperties.set(enableIgcaTargetProperties);
+        auto module = createModule();
+        EXPECT_EQ(ZE_RESULT_SUCCESS, initializeModule(*module, ZE_MODULE_FORMAT_IL_SPIRV, toBytes(spirv)));
+        EXPECT_EQ(1u, getTranslationUnit(*module).compileGenBinaryCalled);
+    }
+}
+
+TEST_F(ModuleIgcaTargetTest, GivenDeviceWithoutIgcaTargetWhenCreatingModuleWithIgcaTargetThenModuleIsBuilt) {
+    const auto spirv = NEO::createSpirvWithIgcaTarget(50, 0x2);
+    auto module = createModule();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, initializeModule(*module, ZE_MODULE_FORMAT_IL_SPIRV, toBytes(spirv)));
+    EXPECT_EQ(1u, getTranslationUnit(*module).compileGenBinaryCalled);
 }
 
 HWTEST2_F(ModuleTests, givenKernelExtendedPropertiesStructureWhenKernelPropertiesCalledThenPropertiesAreCorrectlySet, IsAtMostXe3Core) {

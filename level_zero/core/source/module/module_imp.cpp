@@ -93,17 +93,51 @@ NEO::ConstStringRef registerFileSize = "-ze-exp-register-file-size";
 } // namespace BuildOptions
 
 namespace {
+std::string getIgcaTargetName(IGC::CodeType::CodeType_t intermediateType, ArrayRef<const uint8_t> intermediateRepresentation) {
+    if (IGC::CodeType::spirV == intermediateType) {
+        return NEO::getIgcaTargetFromSpirv(intermediateRepresentation);
+    }
+    if (NEO::pisaCodeType == intermediateType) {
+        return NEO::getIgcaTargetFromPisa(intermediateRepresentation);
+    }
+    return {};
+}
+
 IgcaTarget getIgcaTarget(IGC::CodeType::CodeType_t intermediateType, ArrayRef<const uint8_t> intermediateRepresentation) {
     if (false == Device::isIgcaTargetPropertiesEnabled()) {
         return {};
     }
-    if (IGC::CodeType::spirV == intermediateType) {
-        return ProductConfigHelper::parseIgcaTarget(NEO::getIgcaTargetFromSpirv(intermediateRepresentation));
+    return ProductConfigHelper::parseIgcaTarget(getIgcaTargetName(intermediateType, intermediateRepresentation));
+}
+
+bool isIgcaTargetCompatibleWithDevice(const Device &device, const IgcaTarget &moduleIgcaTarget) {
+    if (0u == moduleIgcaTarget.target) {
+        return true;
     }
-    if (NEO::pisaCodeType == intermediateType) {
-        return ProductConfigHelper::parseIgcaTarget(NEO::getIgcaTargetFromPisa(intermediateRepresentation));
+    IgcaTarget deviceIgcaTarget{};
+    const auto ipVersion = device.getNEODevice()->getCompilerProductHelper().getHwIpVersion(device.getHwInfo());
+    if (false == ProductConfigHelper::getIgcaTarget(ipVersion, deviceIgcaTarget)) {
+        return true;
     }
-    return {};
+    return ProductConfigHelper::isIgcaTargetCompatible(moduleIgcaTarget, deviceIgcaTarget);
+}
+
+ze_result_t checkIntermediateIgcaTarget(ModuleTranslationUnit &translationUnit, IGC::CodeType::CodeType_t intermediateType, ArrayRef<const uint8_t> intermediateRepresentation,
+                                        IgcaTarget &outModuleIgcaTarget) {
+    if (false == Device::isIgcaTargetPropertiesEnabled()) {
+        return ZE_RESULT_SUCCESS;
+    }
+    const auto igcaTargetName = getIgcaTargetName(intermediateType, intermediateRepresentation);
+    const auto moduleIgcaTarget = ProductConfigHelper::parseIgcaTarget(igcaTargetName);
+    if (false == isIgcaTargetCompatibleWithDevice(*translationUnit.device, moduleIgcaTarget)) {
+        CREATE_DEBUG_STRING(str, "IGCA target %s of the module is not supported by the device\n", igcaTargetName.c_str());
+        translationUnit.device->getDriverHandle()->setErrorDescription(std::string(str.get()));
+        translationUnit.updateBuildLog(std::string(str.get()));
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "%s", str.get());
+        return ZE_RESULT_ERROR_MODULE_BUILD_FAILURE;
+    }
+    outModuleIgcaTarget = moduleIgcaTarget;
+    return ZE_RESULT_SUCCESS;
 }
 
 IgcaTarget getIgcaTarget(NEO::ConstStringRef zeInfo) {
@@ -362,6 +396,17 @@ ze_result_t ModuleTranslationUnit::staticLinkSpirVAndLlvmBc(const std::vector<co
                                                             const std::vector<const ze_module_constants_t *> &specConstants,
                                                             const std::vector<const char *> &inputLlvmBcs,
                                                             const std::vector<uint32_t> &inputLlvmBcSizes) {
+    // LLVM bitcode inputs have no IGCA target.
+    std::vector<IgcaTarget> inputIgcaTargets(inputLlvmBcs.size());
+    for (size_t i = 0; i < inputSpirVs.size(); i++) {
+        IgcaTarget inputIgcaTarget{};
+        if (auto result = checkIntermediateIgcaTarget(*this, IGC::CodeType::spirV, ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(inputSpirVs[i]), inputModuleSizes[i]), inputIgcaTarget);
+            ZE_RESULT_SUCCESS != result) {
+            return result;
+        }
+        inputIgcaTargets.push_back(inputIgcaTarget);
+    }
+
     auto compilerInterface = device->getNEODevice()->getCompilerInterface();
     const auto driverHandle = device->getDriverHandle();
     if (!compilerInterface) {
@@ -370,11 +415,6 @@ ze_result_t ModuleTranslationUnit::staticLinkSpirVAndLlvmBc(const std::vector<co
     }
 
     std::string internalOptions = this->generateCompilerOptions(buildOptions, internalBuildOptions);
-    // LLVM bitcode inputs have no IGCA target.
-    std::vector<IgcaTarget> inputIgcaTargets(inputLlvmBcs.size());
-    for (size_t i = 0; i < inputSpirVs.size(); i++) {
-        inputIgcaTargets.push_back(getIgcaTarget(IGC::CodeType::spirV, ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(inputSpirVs[i]), inputModuleSizes[i])));
-    }
     this->igcaTarget = getCommonIgcaTarget(inputIgcaTargets);
 
     std::vector<NEO::specConstValuesMap> inputSpecConstantsValues(specConstants.size());
@@ -490,6 +530,12 @@ ze_result_t ModuleTranslationUnit::buildFromSourceWithHeaders(ze_module_format_t
 
 ze_result_t ModuleTranslationUnit::buildFromIntermediate(IGC::CodeType::CodeType_t intermediateType, const char *input, uint32_t inputSize, const char *buildOptions, const char *internalBuildOptions,
                                                          const ze_module_constants_t *pConstants) {
+    IgcaTarget moduleIgcaTarget{};
+    if (auto result = checkIntermediateIgcaTarget(*this, intermediateType, ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(input), inputSize), moduleIgcaTarget);
+        ZE_RESULT_SUCCESS != result) {
+        return result;
+    }
+
     const auto &neoDevice = device->getNEODevice();
     auto compilerInterface = neoDevice->getCompilerInterface();
     const auto driverHandle = device->getDriverHandle();
@@ -505,7 +551,7 @@ ze_result_t ModuleTranslationUnit::buildFromIntermediate(IGC::CodeType::CodeType
     }
 
     std::string internalOptions = this->generateCompilerOptions(buildOptions, internalBuildOptions);
-    this->igcaTarget = getIgcaTarget(intermediateType, ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(input), inputSize));
+    this->igcaTarget = moduleIgcaTarget;
 
     NEO::TranslationInput inputArgs = {intermediateType, IGC::CodeType::oclGenBin};
 
