@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2020-2025 Intel Corporation
+ * Copyright (C) 2020-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -237,6 +237,50 @@ TEST_F(SysmanKmdManagerFixture, GivenAllowSetCallsFalseAndTDROccurredWhenRequest
 
     result = pKmdSysManager->requestMultiple(vRequests, vResponses);
     EXPECT_EQ(ZE_RESULT_ERROR_DEVICE_LOST, result);
+}
+
+struct MockKmdSysManagerDeviceUnavailable : public MockKmdSysManager {
+    void getPowerProperty(KmdSysman::GfxSysmanReqHeaderIn *pRequest, KmdSysman::GfxSysmanReqHeaderOut *pResponse) override {
+        pResponse->outDataSize = 0;
+        pResponse->outReturnCode = KmdSysman::ReturnCodes::DeviceUnavailable;
+    }
+
+    void getMemoryProperty(KmdSysman::GfxSysmanReqHeaderIn *pRequest, KmdSysman::GfxSysmanReqHeaderOut *pResponse) override {
+        pResponse->outDataSize = 0;
+        pResponse->outReturnCode = KmdSysman::ReturnCodes::DeviceUnavailable;
+    }
+};
+
+TEST(SysmanKmdManagerTest, GivenKmdReturnsDeviceUnavailableWhenRequestSingleIsCalledThenErrorDeviceInLowPowerStateIsReturned) {
+    auto pKmdSysManager = std::make_unique<MockKmdSysManagerDeviceUnavailable>();
+
+    KmdSysman::RequestProperty request;
+    KmdSysman::ResponseProperty response;
+
+    request.commandId = KmdSysman::Command::Get;
+    request.componentId = KmdSysman::Component::PowerComponent;
+    request.requestId = KmdSysman::Requests::Power::CurrentPowerLimit1;
+
+    EXPECT_EQ(ZE_RESULT_ERROR_DEVICE_IN_LOW_POWER_STATE, pKmdSysManager->requestSingle(request, response));
+}
+
+TEST(SysmanKmdManagerTest, GivenKmdReturnsDeviceUnavailableWhenRequestMultipleIsCalledThenErrorDeviceInLowPowerStateIsReturned) {
+    auto pKmdSysManager = std::make_unique<MockKmdSysManagerDeviceUnavailable>();
+
+    std::vector<KmdSysman::RequestProperty> vRequests = {};
+    std::vector<KmdSysman::ResponseProperty> vResponses = {};
+    KmdSysman::RequestProperty request = {};
+
+    request.commandId = KmdSysman::Command::Get;
+    request.componentId = KmdSysman::Component::MemoryComponent;
+
+    request.requestId = KmdSysman::Requests::Memory::MaxBandwidth;
+    vRequests.push_back(request);
+
+    request.requestId = KmdSysman::Requests::Memory::CurrentBandwidthRead;
+    vRequests.push_back(request);
+
+    EXPECT_EQ(ZE_RESULT_ERROR_DEVICE_IN_LOW_POWER_STATE, pKmdSysManager->requestMultiple(vRequests, vResponses));
 }
 
 } // namespace ult

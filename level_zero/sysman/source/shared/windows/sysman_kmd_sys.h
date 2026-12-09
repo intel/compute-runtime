@@ -493,6 +493,14 @@ enum ReturnCodes {
     NotInitialized,
     PropertyNotSet,
     InvalidFlipType,
+    VfNotSupported,
+    EngineInstanceNotSpecified,
+    OcPropertyOutOfRange,
+    InvalidVfCurveSet,
+    InvalidEngineInstance,
+    InvalidCommandParam,
+    EngineDomainInstanceNotSupported,
+    DeviceUnavailable,
 };
 
 enum PciLinkWidthType {

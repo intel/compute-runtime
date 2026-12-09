@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2020-2023 Intel Corporation
+ * Copyright (C) 2020-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -91,6 +91,10 @@ ze_result_t KmdSysManager::requestSingle(KmdSysman::RequestProperty &inputReques
             return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
         }
 
+        if (outputResponse.returnCode == KmdSysman::ReturnCodes::DeviceUnavailable) {
+            return ZE_RESULT_ERROR_DEVICE_IN_LOW_POWER_STATE;
+        }
+
         return (outputResponse.returnCode == KmdSysman::KmdSysmanSuccess) ? ZE_RESULT_SUCCESS : ZE_RESULT_ERROR_NOT_AVAILABLE;
     } else if (status == STATUS_DEVICE_REMOVED) {
         return ZE_RESULT_ERROR_DEVICE_LOST;
@@ -133,6 +137,12 @@ ze_result_t KmdSysManager::requestMultiple(std::vector<KmdSysman::RequestPropert
 
         if (outputResponse.size() == 0) {
             return ZE_RESULT_ERROR_INVALID_SIZE;
+        }
+
+        for (const auto &response : outputResponse) {
+            if (response.returnCode == KmdSysman::ReturnCodes::DeviceUnavailable) {
+                return ZE_RESULT_ERROR_DEVICE_IN_LOW_POWER_STATE;
+            }
         }
         return ZE_RESULT_SUCCESS;
     } else if (status == STATUS_DEVICE_REMOVED) {
