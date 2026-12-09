@@ -9,6 +9,7 @@
 #include "shared/source/utilities/bitcontainers.h"
 #include "shared/source/utilities/iflist.h"
 #include "shared/source/utilities/lookup_array.h"
+#include "shared/source/utilities/span_helper.h"
 #include "shared/source/utilities/stackvec.h"
 #include "shared/test/unit_test/utilities/containers_tests_helpers.h"
 
@@ -1328,6 +1329,20 @@ TEST(ArrayRef, WhenClearedThenEmpty) {
     auto arrayRefU32 = ArrayRef<const uint32_t>::fromAny(x, 2);
     arrayRefU32.clear();
     EXPECT_TRUE(arrayRefU32.empty());
+}
+
+TEST(ReinterpretSpan, givenPointerAndCountWhenReinterpretingToSmallerTypeThenSizeIsScaledAndDataIsUnchanged) {
+    uint32_t data[2] = {};
+    auto bytes = reinterpretSpan<const uint8_t>(data, 2);
+    EXPECT_EQ(sizeof(data), bytes.size());
+    EXPECT_EQ(reinterpret_cast<const uint8_t *>(data), bytes.data());
+}
+
+TEST(ReinterpretSpan, givenSpanWhenReinterpretingToSmallerTypeThenSizeIsScaledAndDataIsUnchanged) {
+    uint32_t data[2] = {};
+    auto bytes = reinterpretSpan<const uint8_t>(std::span<const uint32_t>(data));
+    EXPECT_EQ(sizeof(data), bytes.size());
+    EXPECT_EQ(reinterpret_cast<const uint8_t *>(data), bytes.data());
 }
 
 TEST(LookupArrayFindGreaterEqual, WhenLookingForElementThenReturnFirstThatIsEqualOrGreater) {

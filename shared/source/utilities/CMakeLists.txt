@@ -53,6 +53,7 @@ set(NEO_CORE_UTILITIES
     ${CMAKE_CURRENT_SOURCE_DIR}/software_tags_manager.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/software_tags_manager.h
     ${CMAKE_CURRENT_SOURCE_DIR}/sorted_vector.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/span_helper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/spinlock.h
     ${CMAKE_CURRENT_SOURCE_DIR}/stackvec.h
     ${CMAKE_CURRENT_SOURCE_DIR}/tag_allocator.cpp
