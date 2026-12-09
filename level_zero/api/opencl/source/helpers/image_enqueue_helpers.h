@@ -17,6 +17,9 @@
 #include <cstddef>
 #include <cstdint>
 
+namespace NEO {
+namespace LEO {
+
 // The shared built-in image<->buffer copy kernels address the host buffer using the row-pitch
 // kernel argument for the work-item Y dimension. For a 1D image array the Y dimension is the
 // array-layer index, so the distance between consecutive array elements (the slice pitch) must be
@@ -33,84 +36,37 @@ inline uint32_t getL0ImageRowPitch(cl_mem_object_type imageType, size_t rowPitch
 
 inline void resolveHostPitchesForCustomPitchImage(bool imageHasCustomPitch, size_t elementSize,
                                                   const size_t *region, size_t &rowPitch, size_t &slicePitch) {
-    if (!imageHasCustomPitch) {
-        return;
-    }
-    if (rowPitch == 0) {
-        rowPitch = region[0] * elementSize;
-    }
-    if (slicePitch == 0) {
-        slicePitch = region[1] * rowPitch;
+    if (imageHasCustomPitch) {
+        applyDefaultRectPitches(region, rowPitch, slicePitch, elementSize);
     }
 }
 
-namespace NEO {
-namespace LEO {
-
-inline uint32_t getOclMipLevel(NEO::LEO::Image *pImage, const size_t *origin) {
+inline uint32_t getOclMipLevel(Image *pImage, const size_t *origin) {
     if (pImage == nullptr || origin == nullptr) {
         return 0u;
     }
-    auto numMipLevels = pImage->getL0Object()->getImageInfo().imgDesc.numMipLevels;
-    if (numMipLevels <= 1u) {
+    if (pImage->getL0Object()->getImageInfo().imgDesc.numMipLevels <= 1u) {
         return 0u;
     }
     return static_cast<uint32_t>(origin[getMipLevelOriginIndex(pImage->getClObjectType())]);
 }
 
-inline L0::ze_image_region_mip_level_exp_desc_t createZeImageRegionWithMipLevel(
-    NEO::LEO::Image *pImage,
-    const size_t *origin,
-    const size_t *region) {
+inline L0::ze_image_region_mip_level_exp_desc_t createZeImageRegionWithMipLevel(Image *pImage,
+                                                                                const size_t *origin,
+                                                                                const size_t *region) {
+    const uint32_t dimensions = getUsedImageDimensions(pImage->getClObjectType());
+    auto valueInDimension = [dimensions](const size_t *values, uint32_t dimension, uint32_t valueOutsideImage) {
+        return dimension < dimensions ? static_cast<uint32_t>(values[dimension]) : valueOutsideImage;
+    };
 
     L0::ze_image_region_mip_level_exp_desc_t desc{};
-    uint32_t mipLevel = getOclMipLevel(pImage, origin);
-
-    switch (pImage->getClObjectType()) {
-    case CL_MEM_OBJECT_IMAGE1D:
-    case CL_MEM_OBJECT_IMAGE1D_BUFFER:
-        desc.originX = static_cast<uint32_t>(origin[0]);
-        desc.originY = 0u;
-        desc.originZ = 0u;
-        desc.width = static_cast<uint32_t>(region[0]);
-        desc.height = 1u;
-        desc.depth = 1u;
-        break;
-    case CL_MEM_OBJECT_IMAGE2D:
-        desc.originX = static_cast<uint32_t>(origin[0]);
-        desc.originY = static_cast<uint32_t>(origin[1]);
-        desc.originZ = 0u;
-        desc.width = static_cast<uint32_t>(region[0]);
-        desc.height = static_cast<uint32_t>(region[1]);
-        desc.depth = 1u;
-        break;
-    case CL_MEM_OBJECT_IMAGE1D_ARRAY:
-        desc.originX = static_cast<uint32_t>(origin[0]);
-        desc.originY = static_cast<uint32_t>(origin[1]);
-        desc.originZ = 0u;
-        desc.width = static_cast<uint32_t>(region[0]);
-        desc.height = static_cast<uint32_t>(region[1]);
-        desc.depth = 1u;
-        break;
-    case CL_MEM_OBJECT_IMAGE3D:
-    case CL_MEM_OBJECT_IMAGE2D_ARRAY:
-        desc.originX = static_cast<uint32_t>(origin[0]);
-        desc.originY = static_cast<uint32_t>(origin[1]);
-        desc.originZ = static_cast<uint32_t>(origin[2]);
-        desc.width = static_cast<uint32_t>(region[0]);
-        desc.height = static_cast<uint32_t>(region[1]);
-        desc.depth = static_cast<uint32_t>(region[2]);
-        break;
-    default:
-        desc.originX = static_cast<uint32_t>(origin[0]);
-        desc.originY = static_cast<uint32_t>(origin[1]);
-        desc.originZ = static_cast<uint32_t>(origin[2]);
-        desc.width = static_cast<uint32_t>(region[0]);
-        desc.height = static_cast<uint32_t>(region[1]);
-        desc.depth = static_cast<uint32_t>(region[2]);
-        break;
-    }
-    desc.mipLevel = mipLevel;
+    desc.originX = valueInDimension(origin, 0u, 0u);
+    desc.originY = valueInDimension(origin, 1u, 0u);
+    desc.originZ = valueInDimension(origin, 2u, 0u);
+    desc.width = valueInDimension(region, 0u, 1u);
+    desc.height = valueInDimension(region, 1u, 1u);
+    desc.depth = valueInDimension(region, 2u, 1u);
+    desc.mipLevel = getOclMipLevel(pImage, origin);
     return desc;
 }
 

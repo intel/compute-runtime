@@ -15,7 +15,6 @@ namespace LEO {
 
 class Context;
 
-using Device = NEO::Device;
 using MemoryProperties = NEO::MemoryProperties;
 
 class ClMemoryPropertiesHelper {

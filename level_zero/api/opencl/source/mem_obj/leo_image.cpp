@@ -516,7 +516,7 @@ void Image::migrateMultiDeviceImageTo(ze_command_list_handle_t cmdList, uint32_t
 
 static void packFillColor(const ImageInfo &imgInfo, const cl_image_format &originalFormat, const void *fillColor, uint8_t (&packedFillColor)[16]) {
     int32_t convertedFillColor[4] = {0};
-    NEO::convertFillColor(fillColor, convertedFillColor, originalFormat, NEO::redescribeFillColor(imgInfo));
+    convertFillColor(fillColor, convertedFillColor, originalFormat, redescribeFillColor(imgInfo));
 
     auto numChannels = imgInfo.surfaceFormat->numChannels;
     auto perChannelSize = imgInfo.surfaceFormat->perChannelSizeInBytes;

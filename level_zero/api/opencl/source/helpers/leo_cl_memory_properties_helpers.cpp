@@ -61,7 +61,7 @@ MemoryProperties ClMemoryPropertiesHelper::createMemoryProperties(cl_mem_flags f
 
 bool ClMemoryPropertiesHelper::parseMemoryProperties(const cl_mem_properties_intel *properties, MemoryProperties &memoryProperties,
                                                      cl_mem_flags &flags, cl_mem_flags_intel &flagsIntel,
-                                                     cl_mem_alloc_flags_intel &allocflags, ClMemoryPropertiesHelper::ObjType objectType, Context &context) {
+                                                     cl_mem_alloc_flags_intel &allocflags, ObjType objectType, Context &context) {
     NEO::Device *pDevice = L0::Device::fromHandle(context.getL0Object()->getDevices().begin()->second)->getNEODevice();
     uint64_t handle = 0;
     uint64_t handleType = 0;
@@ -74,7 +74,7 @@ bool ClMemoryPropertiesHelper::parseMemoryProperties(const cl_mem_properties_int
             const auto propertyName = properties[i];
 
             if (MemObj::isHandleListProperty(propertyName)) {
-                if ((propertyName == CL_IMAGE_L0_HANDLE_INTEL) && (objectType != ClMemoryPropertiesHelper::ObjType::image)) {
+                if ((propertyName == CL_IMAGE_L0_HANDLE_INTEL) && (objectType != ObjType::image)) {
                     return false;
                 }
                 const auto listEnd = MemObj::getHandleListEnd(properties, i);
@@ -82,7 +82,7 @@ bool ClMemoryPropertiesHelper::parseMemoryProperties(const cl_mem_properties_int
                     const auto &contextDevices = context.getClDevices();
                     for (auto entry = i + 1; entry < listEnd; entry++) {
                         auto pClDevice = castToObject<ClDevice>(reinterpret_cast<cl_device_id>(properties[entry]));
-                        if ((pClDevice == nullptr) || (std::find(contextDevices.begin(), contextDevices.end(), pClDevice) == contextDevices.end())) {
+                        if ((pClDevice == nullptr) || (std::ranges::find(contextDevices, pClDevice) == contextDevices.end())) {
                             return false;
                         }
                         devices.push_back(&pClDevice->getDevice());
@@ -106,13 +106,13 @@ bool ClMemoryPropertiesHelper::parseMemoryProperties(const cl_mem_properties_int
                 hostptr = static_cast<uintptr_t>(properties[i + 1]);
                 break;
             case CL_MEM_L0_HANDLE_INTEL:
-                if (objectType != ClMemoryPropertiesHelper::ObjType::buffer) {
+                if (objectType != ObjType::buffer) {
                     return false;
                 }
                 break;
             case CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR:
             case CL_EXTERNAL_MEMORY_HANDLE_OPAQUE_WIN32_KHR:
-                if (objectType != ClMemoryPropertiesHelper::ObjType::buffer) {
+                if (objectType != ObjType::buffer) {
                     return false;
                 }
                 handle = static_cast<uint64_t>(properties[i + 1]);

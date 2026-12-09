@@ -6,18 +6,20 @@
  */
 
 #pragma once
+#include "shared/source/helpers/basic_math.h"
+
 #include "level_zero/api/opencl/source/helpers/leo_base_object.h"
-#include "level_zero/api/opencl/source/helpers/leo_error_mappers.h"
 
 #include "CL/cl_ext.h"
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <span>
 #include <tuple>
 #include <type_traits>
-#include <utility>
 
 namespace NEO {
 
@@ -42,10 +44,8 @@ using EventWaitList = std::span<const cl_event>;
 using DeviceList = std::span<const cl_device_id>;
 using MemObjList = std::span<const cl_mem>;
 
-enum class NonZeroBufferSize : size_t {};
 enum class PatternSize : size_t {};
 
-// TypedMemObj wrapper for type-specific mem object validation
 template <typename T>
 struct TypedMemObj {
     const cl_mem memObj;
@@ -53,161 +53,109 @@ struct TypedMemObj {
     constexpr explicit TypedMemObj(cl_mem memObj) noexcept : memObj(memObj) {}
 };
 
-// Convenience type aliases
 using BufferObj = TypedMemObj<Buffer>;
 using ImageObj = TypedMemObj<Image>;
 
-[[nodiscard]] inline constexpr cl_int validateObject(void *ptr) noexcept {
+template <typename Handle>
+struct ClObjectTraits;
+
+template <typename InternalType, cl_int invalidObjectError>
+struct ClObjectTraitsBase {
+    using type = InternalType;
+    static constexpr cl_int invalidError = invalidObjectError;
+};
+
+// clang-format off
+template <> struct ClObjectTraits<cl_context> : ClObjectTraitsBase<Context, CL_INVALID_CONTEXT> {};
+template <> struct ClObjectTraits<cl_device_id> : ClObjectTraitsBase<ClDevice, CL_INVALID_DEVICE> {};
+template <> struct ClObjectTraits<cl_platform_id> : ClObjectTraitsBase<Platform, CL_INVALID_PLATFORM> {};
+template <> struct ClObjectTraits<cl_command_queue> : ClObjectTraitsBase<CommandQueue, CL_INVALID_COMMAND_QUEUE> {};
+template <> struct ClObjectTraits<cl_command_buffer_khr> : ClObjectTraitsBase<CommandBuffer, CL_INVALID_COMMAND_BUFFER_KHR> {};
+template <> struct ClObjectTraits<cl_event> : ClObjectTraitsBase<Event, CL_INVALID_EVENT> {};
+template <> struct ClObjectTraits<cl_mem> : ClObjectTraitsBase<MemObj, CL_INVALID_MEM_OBJECT> {};
+template <> struct ClObjectTraits<cl_sampler> : ClObjectTraitsBase<Sampler, CL_INVALID_SAMPLER> {};
+template <> struct ClObjectTraits<cl_program> : ClObjectTraitsBase<Program, CL_INVALID_PROGRAM> {};
+template <> struct ClObjectTraits<cl_kernel> : ClObjectTraitsBase<Kernel, CL_INVALID_KERNEL> {};
+template <typename T> struct ClObjectTraits<TypedMemObj<T>> : ClObjectTraitsBase<T, CL_INVALID_MEM_OBJECT> {};
+// clang-format on
+
+template <typename Handle>
+concept ClHandle = std::is_pointer_v<Handle> && requires { typename ClObjectTraits<Handle>::type; };
+
+template <typename T>
+using InternalObjectType = typename ClObjectTraits<std::decay_t<T>>::type;
+
+[[nodiscard]] inline constexpr cl_int validateObject(const void *ptr) noexcept {
     return ptr != nullptr ? CL_SUCCESS : CL_INVALID_VALUE;
-}
-
-[[nodiscard]] inline constexpr cl_int validateObject(bool isValid) noexcept {
-    return isValid ? CL_SUCCESS : CL_INVALID_VALUE;
-}
-
-[[nodiscard]] inline constexpr cl_int validateObject(NonZeroBufferSize size) noexcept {
-    return static_cast<size_t>(size) != 0 ? CL_SUCCESS : CL_INVALID_BUFFER_SIZE;
 }
 
 [[nodiscard]] inline constexpr cl_int validateObject(PatternSize ps) noexcept {
     const auto size = static_cast<size_t>(ps);
-    return (size >= 1 && size <= 128 && (size & (size - 1)) == 0)
-               ? CL_SUCCESS
-               : CL_INVALID_VALUE;
+    return (size <= 128 && Math::isPow2(size)) ? CL_SUCCESS : CL_INVALID_VALUE;
 }
 
-[[nodiscard]] cl_int validateObject(cl_context object) noexcept;
-[[nodiscard]] cl_int validateObject(cl_device_id object) noexcept;
-[[nodiscard]] cl_int validateObject(cl_platform_id object) noexcept;
-[[nodiscard]] cl_int validateObject(cl_command_queue object) noexcept;
-[[nodiscard]] cl_int validateObject(cl_command_buffer_khr object) noexcept;
-[[nodiscard]] cl_int validateObject(cl_event object) noexcept;
-[[nodiscard]] cl_int validateObject(cl_mem object) noexcept;
-[[nodiscard]] cl_int validateObject(cl_sampler object) noexcept;
-[[nodiscard]] cl_int validateObject(cl_program object) noexcept;
-[[nodiscard]] cl_int validateObject(cl_kernel object) noexcept;
+template <ClHandle Handle>
+[[nodiscard]] cl_int validateObject(Handle object) noexcept;
 
 [[nodiscard]] cl_int validateObject(EventWaitList eventWaitList) noexcept;
 [[nodiscard]] cl_int validateObject(DeviceList deviceList) noexcept;
 [[nodiscard]] cl_int validateObject(MemObjList memObjList) noexcept;
 
-// Validate TypedMemObj
+template <typename T>
+[[nodiscard]] inline T *castToInternalObject(TypedMemObj<T> typedMemObj) noexcept {
+    return castToObject<T>(typedMemObj.memObj);
+}
+
+template <ClHandle Handle>
+[[nodiscard]] inline InternalObjectType<Handle> *castToInternalObject(Handle object) noexcept {
+    return castToObject<InternalObjectType<Handle>>(object);
+}
+
 template <typename T>
 [[nodiscard]] inline cl_int validateObject(TypedMemObj<T> typedMemObj) noexcept {
-    return castToObject<T>(typedMemObj.memObj) ? CL_SUCCESS : CL_INVALID_MEM_OBJECT;
+    return castToInternalObject(typedMemObj) ? CL_SUCCESS : CL_INVALID_MEM_OBJECT;
 }
 
 namespace detail {
 
-template <typename T>
-struct InternalObjectTypeHelper;
-
-template <>
-struct InternalObjectTypeHelper<cl_command_queue> {
-    using type = CommandQueue;
-};
-
-template <>
-struct InternalObjectTypeHelper<cl_command_buffer_khr> {
-    using type = CommandBuffer;
-};
-
-template <>
-struct InternalObjectTypeHelper<cl_mem> {
-    using type = MemObj;
-};
-
-template <>
-struct InternalObjectTypeHelper<cl_kernel> {
-    using type = Kernel;
-};
-
-template <>
-struct InternalObjectTypeHelper<cl_event> {
-    using type = Event;
-};
-
-template <>
-struct InternalObjectTypeHelper<cl_context> {
-    using type = Context;
-};
-
-template <>
-struct InternalObjectTypeHelper<cl_device_id> {
-    using type = ClDevice;
-};
-
-template <>
-struct InternalObjectTypeHelper<cl_platform_id> {
-    using type = Platform;
-};
-
-template <>
-struct InternalObjectTypeHelper<cl_program> {
-    using type = Program;
-};
-
-template <>
-struct InternalObjectTypeHelper<cl_sampler> {
-    using type = Sampler;
-};
-
-template <typename T>
-struct InternalObjectTypeHelper<TypedMemObj<T>> {
-    using type = T;
-};
-
-template <typename T>
-using InternalObjectType = typename InternalObjectTypeHelper<std::decay_t<T>>::type;
-
-template <typename InternalType, typename T>
-[[nodiscard]] inline InternalType *castToInternalObject(T object) noexcept {
-    return castToObject<InternalType>(object);
-}
-
-template <typename InternalType, typename T>
-[[nodiscard]] inline InternalType *castToInternalObject(TypedMemObj<T> typedMemObj) noexcept {
-    return castToObject<T>(typedMemObj.memObj);
+template <typename CastObj>
+[[nodiscard]] inline InternalObjectType<CastObj> *castAndRecordFirstError(CastObj castObj, cl_int &errCode) noexcept {
+    auto object = castToInternalObject(castObj);
+    if (object == nullptr && errCode == CL_SUCCESS) [[unlikely]] {
+        errCode = ClObjectTraits<CastObj>::invalidError;
+    }
+    return object;
 }
 
 template <typename... CastObjs>
-[[nodiscard]] inline std::tuple<cl_int, InternalObjectType<CastObjs> *...> validateAndCastImpl(CastObjs... castObjs) noexcept {
-    cl_int errCode = CL_SUCCESS;
-
-    if constexpr (sizeof...(CastObjs) > 0) {
-        ((errCode == CL_SUCCESS ? errCode = validateObject(castObjs) : errCode), ...);
+[[nodiscard]] inline auto validateAndCastImpl(cl_int errCode, CastObjs... castObjs) noexcept {
+    using Result = std::tuple<cl_int, InternalObjectType<CastObjs> *...>;
+    if (errCode == CL_SUCCESS) [[likely]] {
+        Result result{CL_SUCCESS, castAndRecordFirstError(castObjs, errCode)...};
+        if (errCode == CL_SUCCESS) [[likely]] {
+            return result;
+        }
     }
-
-    if (errCode != CL_SUCCESS) [[unlikely]] {
-        return {errCode, static_cast<InternalObjectType<CastObjs> *>(nullptr)...};
-    }
-
-    return {CL_SUCCESS, castToInternalObject<InternalObjectType<CastObjs>>(castObjs)...};
+    return Result{errCode, static_cast<InternalObjectType<CastObjs> *>(nullptr)...};
 }
 
 } // namespace detail
 
 template <typename... CastObjs, typename... NonCastObjs>
 [[nodiscard]] inline auto validateAndCast(std::tuple<CastObjs...> castObjs, std::tuple<NonCastObjs...> nonCastObjs) noexcept {
-    cl_int errCode = CL_SUCCESS;
+    const cl_int errCode = std::apply([](const auto &...args) {
+        cl_int firstError = CL_SUCCESS;
+        static_cast<void>((((firstError = validateObject(args)) == CL_SUCCESS) && ...));
+        return firstError;
+    },
+                                      nonCastObjs);
 
-    if constexpr (sizeof...(NonCastObjs) > 0) {
-        std::apply([&errCode](auto &&...args) {
-            ((errCode == CL_SUCCESS ? errCode = validateObject(std::forward<decltype(args)>(args)) : errCode), ...);
-        },
-                   nonCastObjs);
-    }
-
-    if (errCode != CL_SUCCESS) [[unlikely]] {
-        return std::tuple_cat(std::make_tuple(errCode), std::apply([](auto &&...args) { return std::make_tuple(static_cast<detail::InternalObjectType<std::decay_t<decltype(args)>> *>(nullptr)...); }, castObjs));
-    }
-
-    return std::apply([](auto &&...args) { return detail::validateAndCastImpl(std::forward<decltype(args)>(args)...); }, castObjs);
+    return std::apply([errCode](auto... args) { return detail::validateAndCastImpl(errCode, args...); }, castObjs);
 }
 
 template <typename... CastObjs>
 [[nodiscard]] inline auto validateAndCast(std::tuple<CastObjs...> castObjs) noexcept {
-    return std::apply([](auto &&...args) { return detail::validateAndCastImpl(std::forward<decltype(args)>(args)...); }, castObjs);
+    return validateAndCast(castObjs, std::tuple<>{});
 }
 
 // Level Zero expresses copy regions and pitches in 32 bits (ze_copy_region_t and the pitch arguments of
@@ -220,21 +168,19 @@ template <typename... CastObjs>
 
 [[nodiscard]] inline constexpr bool rectArgsFitInUint32(const size_t *origin, const size_t *region,
                                                         size_t rowPitch, size_t slicePitch) noexcept {
-    return fitsInUint32(origin[0]) && fitsInUint32(origin[1]) && fitsInUint32(origin[2]) &&
-           fitsInUint32(region[0]) && fitsInUint32(region[1]) && fitsInUint32(region[2]) &&
-           fitsInUint32(rowPitch) && fitsInUint32(slicePitch);
+    return std::ranges::all_of(std::array{origin[0], origin[1], origin[2], region[0], region[1], region[2], rowPitch, slicePitch}, fitsInUint32);
 }
 
-inline void applyDefaultRectPitches(const size_t *region, size_t &rowPitch, size_t &slicePitch) {
+inline void applyDefaultRectPitches(const size_t *region, size_t &rowPitch, size_t &slicePitch, size_t elementSize) {
     if (rowPitch == 0) {
-        rowPitch = region[0];
+        rowPitch = region[0] * elementSize;
     }
     if (slicePitch == 0) {
         slicePitch = region[1] * rowPitch;
     }
 }
 
-inline uint32_t getMipLevelOriginIndex(cl_mem_object_type imageType) {
+inline uint32_t getUsedImageDimensions(cl_mem_object_type imageType) {
     switch (imageType) {
     case CL_MEM_OBJECT_IMAGE1D:
     case CL_MEM_OBJECT_IMAGE1D_BUFFER:
@@ -245,6 +191,10 @@ inline uint32_t getMipLevelOriginIndex(cl_mem_object_type imageType) {
     default:
         return 3u;
     }
+}
+
+inline uint32_t getMipLevelOriginIndex(cl_mem_object_type imageType) {
+    return getUsedImageDimensions(imageType);
 }
 
 [[nodiscard]] cl_int validateImageRegionAndOrigin(const size_t *origin, const size_t *region, const cl_image_desc &imageDesc) noexcept;

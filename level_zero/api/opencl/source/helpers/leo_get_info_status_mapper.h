@@ -10,17 +10,20 @@
 
 #include <CL/cl.h>
 
-static inline cl_int changeGetInfoStatusToCLResultType(GetInfoStatus status) {
+namespace NEO {
+namespace LEO {
+
+[[nodiscard]] constexpr cl_int changeGetInfoStatusToCLResultType(GetInfoStatus status) noexcept {
     switch (status) {
     case GetInfoStatus::success:
         return CL_SUCCESS;
-
     case GetInfoStatus::invalidContext:
         return CL_INVALID_CONTEXT;
-
     case GetInfoStatus::invalidValue:
         return CL_INVALID_VALUE;
     }
-
     return CL_INVALID_VALUE;
 }
+
+} // namespace LEO
+} // namespace NEO

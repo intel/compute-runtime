@@ -6,99 +6,92 @@
  */
 
 #pragma once
-#include "shared/source/helpers/basic_math.h"
 #include "shared/source/helpers/basic_math_float.h"
 #include "shared/source/helpers/string.h"
 #include "shared/source/helpers/surface_format_info.h"
 
 #include "CL/cl.h"
 
+#include <algorithm>
+#include <array>
 #include <utility>
 
 namespace NEO {
+namespace LEO {
 
-inline int32_t selectNormalizingFactor(const cl_channel_type &channelType) {
-    if (channelType == CL_UNORM_INT8) {
+[[nodiscard]] constexpr int32_t selectNormalizingFactor(cl_channel_type channelType) noexcept {
+    switch (channelType) {
+    case CL_UNORM_INT8:
         return 0xFF;
-    }
-    if (channelType == CL_SNORM_INT8) {
+    case CL_SNORM_INT8:
         return 0x7F;
-    }
-    if (channelType == CL_UNORM_INT16) {
+    case CL_UNORM_INT16:
         return 0xFFFF;
+    case CL_SNORM_INT16:
+        return 0x7FFF;
+    default:
+        return 0;
     }
-    if (channelType == CL_SNORM_INT16) {
-        return 0x7fFF;
+}
+
+[[nodiscard]] inline float linearToSrgb(float value) {
+    if (value != value) {
+        return 0.0f;
     }
-    return 0;
+    if (value > 1.0f) {
+        return 1.0f;
+    }
+    if (value < 0.0f) {
+        return 0.0f;
+    }
+    if (value < 0.0031308f) {
+        return 12.92f * value;
+    }
+    return 1.055f * pow(value, 1.0f / 2.4f) - 0.055f;
 }
 
 inline void convertFillColor(const void *fillColor,
                              int32_t *iFillColor,
                              const cl_image_format &oldImageFormat,
                              const cl_image_format &newImageFormat) {
-    float fFillColor[4] = {0.0f};
+    std::array<float, 4> fFillColor{};
 
     memcpy_s(iFillColor, 4 * sizeof(int32_t), fillColor, 4 * sizeof(int32_t));
-    memcpy_s(fFillColor, sizeof(fFillColor), fillColor, sizeof(fFillColor));
+    memcpy_s(fFillColor.data(), sizeof(fFillColor), fillColor, sizeof(fFillColor));
 
-    if (oldImageFormat.image_channel_order == CL_A) {
-        std::swap(iFillColor[0], iFillColor[3]);
-        std::swap(fFillColor[0], fFillColor[3]);
-    } else if (oldImageFormat.image_channel_order == CL_BGRA || oldImageFormat.image_channel_order == CL_sBGRA) {
-        std::swap(iFillColor[0], iFillColor[2]);
-        std::swap(fFillColor[0], fFillColor[2]);
+    const auto oldOrder = oldImageFormat.image_channel_order;
+    const bool isSrgb = oldOrder == CL_sRGBA || oldOrder == CL_sBGRA;
+
+    auto swapChannels = [&](size_t first, size_t second) {
+        std::swap(iFillColor[first], iFillColor[second]);
+        std::swap(fFillColor[first], fFillColor[second]);
+    };
+    if (oldOrder == CL_A) {
+        swapChannels(0, 3);
+    } else if (oldOrder == CL_BGRA || oldOrder == CL_sBGRA) {
+        swapChannels(0, 2);
     }
 
-    if (oldImageFormat.image_channel_order == CL_sRGBA || oldImageFormat.image_channel_order == CL_sBGRA) {
-        for (auto i = 0; i < 3; i++) {
-            if (fFillColor[i] != fFillColor[i]) {
-                fFillColor[i] = 0.0f;
-            }
-            if (fFillColor[i] > 1.0f) {
-                fFillColor[i] = 1.0f;
-            } else if (fFillColor[i] < 0.0f) {
-                fFillColor[i] = 0.0f;
-            } else if (fFillColor[i] < 0.0031308f) {
-                fFillColor[i] = 12.92f * fFillColor[i];
-            } else {
-                fFillColor[i] = 1.055f * pow(fFillColor[i], 1.0f / 2.4f) - 0.055f;
-            }
-        }
+    if (isSrgb) {
+        std::ranges::transform(fFillColor.begin(), fFillColor.begin() + 3, fFillColor.begin(), linearToSrgb);
     }
 
-    if (newImageFormat.image_channel_data_type == CL_UNSIGNED_INT8) {
-        auto normalizingFactor = selectNormalizingFactor(oldImageFormat.image_channel_data_type);
-        if (normalizingFactor > 0) {
-            for (auto i = 0; i < 4; i++) {
-                if ((oldImageFormat.image_channel_order == CL_sRGBA || oldImageFormat.image_channel_order == CL_sBGRA) && i < 3) {
-                    iFillColor[i] = static_cast<int32_t>(normalizingFactor * fFillColor[i] + 0.5f);
-                } else {
-                    iFillColor[i] = static_cast<int32_t>(normalizingFactor * fFillColor[i]);
-                }
-            }
-        }
+    const auto newType = newImageFormat.image_channel_data_type;
+    if (newType != CL_UNSIGNED_INT8 && newType != CL_UNSIGNED_INT16) {
+        return;
+    }
 
-        for (auto i = 0; i < 4; i++) {
-            iFillColor[i] = iFillColor[i] & 0xFF;
-        }
-    } else if (newImageFormat.image_channel_data_type == CL_UNSIGNED_INT16) {
-        auto normalizingFactor = selectNormalizingFactor(oldImageFormat.image_channel_data_type);
+    const auto oldType = oldImageFormat.image_channel_data_type;
+    const int32_t channelMask = (newType == CL_UNSIGNED_INT8) ? 0xFF : 0xFFFF;
+    const auto normalizingFactor = selectNormalizingFactor(oldType);
+    for (auto i = 0; i < 4; i++) {
         if (normalizingFactor > 0) {
-            for (auto i = 0; i < 4; i++) {
-                iFillColor[i] = static_cast<int32_t>(normalizingFactor * fFillColor[i]);
-            }
-        } else if (oldImageFormat.image_channel_data_type == CL_HALF_FLOAT) {
-            // float to half convert.
-            for (auto i = 0; i < 4; i++) {
-                uint16_t temp = Math::float2Half(fFillColor[i]);
-                iFillColor[i] = temp;
-            }
+            const float rounding = (newType == CL_UNSIGNED_INT8 && isSrgb && i < 3) ? 0.5f : 0.0f;
+            iFillColor[i] = static_cast<int32_t>(normalizingFactor * fFillColor[i] + rounding);
+        } else if (newType == CL_UNSIGNED_INT16 && oldType == CL_HALF_FLOAT) {
+            iFillColor[i] = Math::float2Half(fFillColor[i]);
         }
-
-        for (auto i = 0; i < 4; i++) {
-            iFillColor[i] = iFillColor[i] & 0xFFFF;
-        }
+        iFillColor[i] &= channelMask;
     }
 }
 
@@ -112,4 +105,6 @@ inline cl_image_format redescribeFillColor(const ImageInfo &imageInfo) {
                                                                                                        : CL_UNSIGNED_INT32;
     return cl_image_format{redescribedOrder, redescribedType};
 }
+
+} // namespace LEO
 } // namespace NEO

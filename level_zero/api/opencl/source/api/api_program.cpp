@@ -30,7 +30,7 @@ cl_program CL_API_CALL clCreateProgramWithSource(cl_context context,
     TRACING_ENTER(ClCreateProgramWithSource, &context, &count, &strings, &lengths, &errcodeRet);
     ErrorCodeHelper err(errcodeRet, CL_SUCCESS);
 
-    auto [retVal, pContext] = NEO::LEO::validateAndCast(std::make_tuple(context), std::make_tuple(const_cast<char **>(strings)));
+    auto [retVal, pContext] = NEO::LEO::validateAndCast(std::make_tuple(context), std::make_tuple(strings));
     if (retVal != CL_SUCCESS) [[unlikely]] {
         err.set(retVal);
         return tracingScope.exit(nullptr);
@@ -296,7 +296,7 @@ cl_int CL_API_CALL clSetProgramReleaseCallback(cl_program program,
 
 cl_int CL_API_CALL clSetProgramSpecializationConstant(cl_program program, cl_uint specId, size_t specSize, const void *specValue) {
     TRACING_ENTER(ClSetProgramSpecializationConstant, &program, &specId, &specSize, &specValue);
-    auto [retVal, pProgram] = NEO::LEO::validateAndCast(std::make_tuple(program), std::make_tuple(const_cast<void *>(specValue)));
+    auto [retVal, pProgram] = NEO::LEO::validateAndCast(std::make_tuple(program), std::make_tuple(specValue));
     if (retVal != CL_SUCCESS) [[unlikely]] {
         return tracingScope.exit(retVal);
     }

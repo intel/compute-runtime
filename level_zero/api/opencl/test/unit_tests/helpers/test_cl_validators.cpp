@@ -38,23 +38,6 @@ TEST(ValidateVoidPtrTests, givenNonNullPtrWhenValidateObjectThenReturnsSuccess) 
     EXPECT_EQ(CL_SUCCESS, validateObject(static_cast<void *>(&dummy)));
 }
 
-TEST(ValidateBoolTests, givenFalseWhenValidateObjectThenReturnsCLInvalidValue) {
-    EXPECT_EQ(CL_INVALID_VALUE, validateObject(false));
-}
-
-TEST(ValidateBoolTests, givenTrueWhenValidateObjectThenReturnsSuccess) {
-    EXPECT_EQ(CL_SUCCESS, validateObject(true));
-}
-
-TEST(ValidateNonZeroBufferSizeTests, givenZeroSizeWhenValidateObjectThenReturnsCLInvalidBufferSize) {
-    EXPECT_EQ(CL_INVALID_BUFFER_SIZE, validateObject(static_cast<NonZeroBufferSize>(0)));
-}
-
-TEST(ValidateNonZeroBufferSizeTests, givenNonZeroSizeWhenValidateObjectThenReturnsSuccess) {
-    EXPECT_EQ(CL_SUCCESS, validateObject(static_cast<NonZeroBufferSize>(1)));
-    EXPECT_EQ(CL_SUCCESS, validateObject(static_cast<NonZeroBufferSize>(1024)));
-}
-
 TEST(ValidatePatternSizeTests, givenZeroSizeWhenValidateObjectThenReturnsCLInvalidValue) {
     EXPECT_EQ(CL_INVALID_VALUE, validateObject(static_cast<PatternSize>(0)));
 }
@@ -574,7 +557,7 @@ TEST(ValidateAndCastTests, givenFailingNonCastObjectWhenValidateAndCastThenCastO
 TEST(ValidateAndCastTests, givenPassingNonCastObjectsAndFailingCastObjectWhenValidateAndCastThenCastErrorIsReported) {
     int dummy = 0;
     auto [errCode, context] = validateAndCast(std::make_tuple(static_cast<cl_context>(nullptr)),
-                                              std::make_tuple(static_cast<void *>(&dummy), true));
+                                              std::make_tuple(static_cast<void *>(&dummy), static_cast<PatternSize>(1)));
     EXPECT_EQ(CL_INVALID_CONTEXT, errCode);
     EXPECT_EQ(nullptr, context);
 }
@@ -582,14 +565,14 @@ TEST(ValidateAndCastTests, givenPassingNonCastObjectsAndFailingCastObjectWhenVal
 TEST(ValidateAndCastTests, givenFirstFailingNonCastObjectWhenValidateAndCastThenItsErrorIsReported) {
     int dummy = 0;
     auto [errCode, context] = validateAndCast(std::make_tuple(static_cast<cl_context>(nullptr)),
-                                              std::make_tuple(static_cast<NonZeroBufferSize>(0),
+                                              std::make_tuple(static_cast<PatternSize>(3),
                                                               static_cast<void *>(&dummy)));
-    EXPECT_EQ(CL_INVALID_BUFFER_SIZE, errCode);
+    EXPECT_EQ(CL_INVALID_VALUE, errCode);
     EXPECT_EQ(nullptr, context);
 }
 
 TEST(ValidateAndCastTests, givenNoCastObjectsAndPassingNonCastObjectsWhenValidateAndCastThenReturnsSuccess) {
-    auto result = validateAndCast(std::make_tuple(), std::make_tuple(true));
+    auto result = validateAndCast(std::make_tuple(), std::make_tuple(static_cast<PatternSize>(1)));
     EXPECT_EQ(CL_SUCCESS, std::get<0>(result));
 }
 

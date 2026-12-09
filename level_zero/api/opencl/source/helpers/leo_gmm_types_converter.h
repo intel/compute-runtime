@@ -10,13 +10,13 @@
 
 namespace NEO {
 enum class ImagePlane;
-class GraphicsAllocation;
-struct ImageInfo;
+
+namespace LEO {
 
 struct GmmTypesConverter {
-    static void queryImgFromBufferParams(ImageInfo &imgInfo, GraphicsAllocation *gfxAlloc);
     static GmmCubeFace getCubeFaceIndex(uint32_t target);
-    static uint32_t getRenderMultisamplesCount(uint32_t numSamples);
     static ImagePlane convertPlane(ImagePlane imagePlane);
 };
+
+} // namespace LEO
 } // namespace NEO

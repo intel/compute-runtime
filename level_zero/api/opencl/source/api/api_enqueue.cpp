@@ -110,8 +110,8 @@ cl_int CL_API_CALL clEnqueueReadBufferRect(cl_command_queue commandQueue,
 
     auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_READ_BUFFER_RECT, pCommandQueue);
 
-    applyDefaultRectPitches(region, bufferRowPitch, bufferSlicePitch);
-    applyDefaultRectPitches(region, hostRowPitch, hostSlicePitch);
+    applyDefaultRectPitches(region, bufferRowPitch, bufferSlicePitch, 1u);
+    applyDefaultRectPitches(region, hostRowPitch, hostSlicePitch, 1u);
 
     UNRECOVERABLE_IF(!NEO::LEO::rectArgsFitInUint32(bufferOrigin, region, bufferRowPitch, bufferSlicePitch));
     UNRECOVERABLE_IF(!NEO::LEO::rectArgsFitInUint32(hostOrigin, region, hostRowPitch, hostSlicePitch));
@@ -152,7 +152,7 @@ cl_int CL_API_CALL clEnqueueWriteBuffer(cl_command_queue commandQueue,
     TRACING_ENTER(ClEnqueueWriteBuffer, &commandQueue, &buffer, &blockingWrite, &offset, &cb, &ptr, &numEventsInWaitList, &eventWaitList, &event);
     auto [retVal, pCommandQueue, pBuffer] = NEO::LEO::validateAndCast(
         std::make_tuple(commandQueue, NEO::LEO::BufferObj{buffer}),
-        std::make_tuple(const_cast<void *>(ptr), NEO::LEO::EventWaitList{eventWaitList, numEventsInWaitList}));
+        std::make_tuple(ptr, NEO::LEO::EventWaitList{eventWaitList, numEventsInWaitList}));
     if (retVal != CL_SUCCESS) [[unlikely]] {
         return tracingScope.exit(retVal);
     }
@@ -195,7 +195,7 @@ cl_int CL_API_CALL clEnqueueWriteBufferRect(cl_command_queue commandQueue,
     TRACING_ENTER(ClEnqueueWriteBufferRect, &commandQueue, &buffer, &blockingWrite, &bufferOrigin, &hostOrigin, &region, &bufferRowPitch, &bufferSlicePitch, &hostRowPitch, &hostSlicePitch, &ptr, &numEventsInWaitList, &eventWaitList, &event);
     auto [retVal, pCommandQueue, pBuffer] = NEO::LEO::validateAndCast(
         std::make_tuple(commandQueue, NEO::LEO::BufferObj{buffer}),
-        std::make_tuple(const_cast<void *>(ptr), NEO::LEO::EventWaitList{eventWaitList, numEventsInWaitList}));
+        std::make_tuple(ptr, NEO::LEO::EventWaitList{eventWaitList, numEventsInWaitList}));
     if (retVal != CL_SUCCESS) [[unlikely]] {
         return tracingScope.exit(retVal);
     }
@@ -206,8 +206,8 @@ cl_int CL_API_CALL clEnqueueWriteBufferRect(cl_command_queue commandQueue,
 
     auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_WRITE_BUFFER_RECT, pCommandQueue);
 
-    applyDefaultRectPitches(region, bufferRowPitch, bufferSlicePitch);
-    applyDefaultRectPitches(region, hostRowPitch, hostSlicePitch);
+    applyDefaultRectPitches(region, bufferRowPitch, bufferSlicePitch, 1u);
+    applyDefaultRectPitches(region, hostRowPitch, hostSlicePitch, 1u);
 
     UNRECOVERABLE_IF(!NEO::LEO::rectArgsFitInUint32(bufferOrigin, region, bufferRowPitch, bufferSlicePitch));
     UNRECOVERABLE_IF(!NEO::LEO::rectArgsFitInUint32(hostOrigin, region, hostRowPitch, hostSlicePitch));
@@ -248,7 +248,7 @@ cl_int CL_API_CALL clEnqueueFillBuffer(cl_command_queue commandQueue,
     TRACING_ENTER(ClEnqueueFillBuffer, &commandQueue, &buffer, &pattern, &patternSize, &offset, &size, &numEventsInWaitList, &eventWaitList, &event);
     auto [retVal, pCommandQueue, pBuffer] = NEO::LEO::validateAndCast(
         std::make_tuple(commandQueue, NEO::LEO::BufferObj{buffer}),
-        std::make_tuple(const_cast<void *>(pattern), NEO::LEO::EventWaitList{eventWaitList, numEventsInWaitList}));
+        std::make_tuple(pattern, NEO::LEO::EventWaitList{eventWaitList, numEventsInWaitList}));
     if (retVal != CL_SUCCESS) [[unlikely]] {
         return tracingScope.exit(retVal);
     }
@@ -320,8 +320,8 @@ cl_int CL_API_CALL clEnqueueCopyBufferRect(cl_command_queue commandQueue,
 
     auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_COPY_BUFFER_RECT, pCommandQueue);
 
-    applyDefaultRectPitches(region, srcRowPitch, srcSlicePitch);
-    applyDefaultRectPitches(region, dstRowPitch, dstSlicePitch);
+    applyDefaultRectPitches(region, srcRowPitch, srcSlicePitch, 1u);
+    applyDefaultRectPitches(region, dstRowPitch, dstSlicePitch, 1u);
 
     UNRECOVERABLE_IF(!NEO::LEO::rectArgsFitInUint32(srcOrigin, region, srcRowPitch, srcSlicePitch));
     UNRECOVERABLE_IF(!NEO::LEO::rectArgsFitInUint32(dstOrigin, region, dstRowPitch, dstSlicePitch));
@@ -417,7 +417,7 @@ cl_int CL_API_CALL clEnqueueWriteImage(cl_command_queue commandQueue,
     TRACING_ENTER(ClEnqueueWriteImage, &commandQueue, &image, &blockingWrite, &origin, &region, &inputRowPitch, &inputSlicePitch, &ptr, &numEventsInWaitList, &eventWaitList, &event);
     auto [retVal, pCommandQueue, pImage] = NEO::LEO::validateAndCast(
         std::make_tuple(commandQueue, NEO::LEO::ImageObj{image}),
-        std::make_tuple(const_cast<void *>(ptr), NEO::LEO::EventWaitList{eventWaitList, numEventsInWaitList}));
+        std::make_tuple(ptr, NEO::LEO::EventWaitList{eventWaitList, numEventsInWaitList}));
     if (retVal != CL_SUCCESS) [[unlikely]] {
         return tracingScope.exit(retVal);
     }
@@ -471,7 +471,7 @@ cl_int CL_API_CALL clEnqueueFillImage(cl_command_queue commandQueue,
     TRACING_ENTER(ClEnqueueFillImage, &commandQueue, &image, &fillColor, &origin, &region, &numEventsInWaitList, &eventWaitList, &event);
     auto [retVal, pCommandQueue, pImage] = NEO::LEO::validateAndCast(
         std::make_tuple(commandQueue, NEO::LEO::ImageObj{image}),
-        std::make_tuple(const_cast<void *>(fillColor), NEO::LEO::EventWaitList{eventWaitList, numEventsInWaitList}));
+        std::make_tuple(fillColor, NEO::LEO::EventWaitList{eventWaitList, numEventsInWaitList}));
     if (retVal != CL_SUCCESS) [[unlikely]] {
         return tracingScope.exit(retVal);
     }
@@ -836,22 +836,7 @@ cl_int CL_API_CALL clEnqueueUnmapMemObject(cl_command_queue commandQueue,
         size_t region[3] = {mapInfo.size[0], mapInfo.size[1], mapInfo.size[2]};
 
         if (mapInfo.mipLevel != 0) {
-            switch (pImage->getClObjectType()) {
-            case CL_MEM_OBJECT_IMAGE1D:
-            case CL_MEM_OBJECT_IMAGE1D_BUFFER:
-                origin[1] = mapInfo.mipLevel;
-                break;
-            case CL_MEM_OBJECT_IMAGE2D:
-            case CL_MEM_OBJECT_IMAGE1D_ARRAY:
-                origin[2] = mapInfo.mipLevel;
-                break;
-            case CL_MEM_OBJECT_IMAGE3D:
-            case CL_MEM_OBJECT_IMAGE2D_ARRAY:
-                origin[3] = mapInfo.mipLevel;
-                break;
-            default:
-                break;
-            }
+            origin[getMipLevelOriginIndex(pImage->getClObjectType())] = mapInfo.mipLevel;
         }
 
         const auto mipLevelHostLayout = pImage->getMipLevelHostLayout(mapInfo.mipLevel);
@@ -1211,7 +1196,7 @@ CL_API_ENTRY cl_int CL_API_CALL clEnqueueMemFillINTEL(
     const cl_event *eventWaitList,
     cl_event *event) {
     TRACING_ENTER(ClEnqueueMemFillINTEL, &commandQueue, &dstPtr, &pattern, &patternSize, &size, &numEventsInWaitList, &eventWaitList, &event);
-    auto [retVal, pCommandQueue] = NEO::LEO::validateAndCast(std::make_tuple(commandQueue), std::make_tuple(dstPtr, const_cast<void *>(pattern), NEO::LEO::EventWaitList{eventWaitList, numEventsInWaitList}));
+    auto [retVal, pCommandQueue] = NEO::LEO::validateAndCast(std::make_tuple(commandQueue), std::make_tuple(dstPtr, pattern, NEO::LEO::EventWaitList{eventWaitList, numEventsInWaitList}));
     if (retVal != CL_SUCCESS) [[unlikely]] {
         return tracingScope.exit(retVal);
     }
@@ -1240,7 +1225,7 @@ CL_API_ENTRY cl_int CL_API_CALL clEnqueueMemcpyINTEL(
     const cl_event *eventWaitList,
     cl_event *event) {
     TRACING_ENTER(ClEnqueueMemcpyINTEL, &commandQueue, &blocking, &dstPtr, &srcPtr, &size, &numEventsInWaitList, &eventWaitList, &event);
-    auto [retVal, pCommandQueue] = NEO::LEO::validateAndCast(std::make_tuple(commandQueue), std::make_tuple(dstPtr, const_cast<void *>(srcPtr), NEO::LEO::EventWaitList{eventWaitList, numEventsInWaitList}));
+    auto [retVal, pCommandQueue] = NEO::LEO::validateAndCast(std::make_tuple(commandQueue), std::make_tuple(dstPtr, srcPtr, NEO::LEO::EventWaitList{eventWaitList, numEventsInWaitList}));
     if (retVal != CL_SUCCESS) [[unlikely]] {
         return tracingScope.exit(retVal);
     }

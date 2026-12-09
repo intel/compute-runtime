@@ -11,6 +11,8 @@
 #include "leo_gl_types.h"
 
 namespace NEO {
+namespace LEO {
+
 class GlFunctionHelper {
   public:
     GlFunctionHelper(OsLibrary *glLibrary, const std::string &functionName) {
@@ -27,4 +29,6 @@ class GlFunctionHelper {
   protected:
     GLFunctionType glFunctionPtr = nullptr;
 };
+
+} // namespace LEO
 } // namespace NEO

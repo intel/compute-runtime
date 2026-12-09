@@ -28,95 +28,45 @@
 namespace NEO {
 namespace LEO {
 
-cl_int validateObject(cl_context object) noexcept {
-    return castToObject<Context>(object) != nullptr ? CL_SUCCESS : CL_INVALID_CONTEXT;
+template <ClHandle Handle>
+cl_int validateObject(Handle object) noexcept {
+    return castToInternalObject(object) != nullptr ? CL_SUCCESS : ClObjectTraits<Handle>::invalidError;
 }
 
-cl_int validateObject(cl_device_id object) noexcept {
-    return castToObject<ClDevice>(object) != nullptr ? CL_SUCCESS : CL_INVALID_DEVICE;
+template cl_int validateObject(cl_context) noexcept;
+template cl_int validateObject(cl_device_id) noexcept;
+template cl_int validateObject(cl_platform_id) noexcept;
+template cl_int validateObject(cl_command_queue) noexcept;
+template cl_int validateObject(cl_command_buffer_khr) noexcept;
+template cl_int validateObject(cl_event) noexcept;
+template cl_int validateObject(cl_mem) noexcept;
+template cl_int validateObject(cl_sampler) noexcept;
+template cl_int validateObject(cl_program) noexcept;
+template cl_int validateObject(cl_kernel) noexcept;
+
+namespace {
+
+template <ClHandle Handle>
+cl_int validateList(std::span<const Handle> list, cl_int invalidListError, cl_int invalidElementError) noexcept {
+    if (list.empty() != (list.data() == nullptr)) {
+        return invalidListError;
+    }
+    const bool hasInvalidElement = std::ranges::any_of(list, [](Handle handle) { return validateObject(handle) != CL_SUCCESS; });
+    return hasInvalidElement ? invalidElementError : CL_SUCCESS;
 }
 
-cl_int validateObject(cl_platform_id object) noexcept {
-    return castToObject<Platform>(object) != nullptr ? CL_SUCCESS : CL_INVALID_PLATFORM;
-}
-
-cl_int validateObject(cl_command_queue object) noexcept {
-    return castToObject<CommandQueue>(object) != nullptr ? CL_SUCCESS : CL_INVALID_COMMAND_QUEUE;
-}
-
-cl_int validateObject(cl_command_buffer_khr object) noexcept {
-    return castToObject<CommandBuffer>(object) != nullptr ? CL_SUCCESS : CL_INVALID_COMMAND_BUFFER_KHR;
-}
-
-cl_int validateObject(cl_event object) noexcept {
-    return castToObject<Event>(object) != nullptr ? CL_SUCCESS : CL_INVALID_EVENT;
-}
-
-cl_int validateObject(cl_mem object) noexcept {
-    return castToObject<MemObj>(object) != nullptr ? CL_SUCCESS : CL_INVALID_MEM_OBJECT;
-}
-
-cl_int validateObject(cl_sampler object) noexcept {
-    return castToObject<Sampler>(object) != nullptr ? CL_SUCCESS : CL_INVALID_SAMPLER;
-}
-
-cl_int validateObject(cl_program object) noexcept {
-    return castToObject<Program>(object) != nullptr ? CL_SUCCESS : CL_INVALID_PROGRAM;
-}
-
-cl_int validateObject(cl_kernel object) noexcept {
-    return castToObject<Kernel>(object) != nullptr ? CL_SUCCESS : CL_INVALID_KERNEL;
-}
+} // namespace
 
 cl_int validateObject(EventWaitList eventWaitList) noexcept {
-    if (eventWaitList.empty() && eventWaitList.data() != nullptr) {
-        return CL_INVALID_EVENT_WAIT_LIST;
-    }
-
-    if (eventWaitList.data() == nullptr && !eventWaitList.empty()) {
-        return CL_INVALID_EVENT_WAIT_LIST;
-    }
-
-    for (auto event : eventWaitList) {
-        if (validateObject(event) != CL_SUCCESS) {
-            return CL_INVALID_EVENT_WAIT_LIST;
-        }
-    }
-    return CL_SUCCESS;
+    return validateList(eventWaitList, CL_INVALID_EVENT_WAIT_LIST, CL_INVALID_EVENT_WAIT_LIST);
 }
 
 cl_int validateObject(DeviceList deviceList) noexcept {
-    if (deviceList.empty() && deviceList.data() != nullptr) {
-        return CL_INVALID_VALUE;
-    }
-
-    if (deviceList.data() == nullptr && !deviceList.empty()) {
-        return CL_INVALID_VALUE;
-    }
-
-    for (auto device : deviceList) {
-        if (validateObject(device) != CL_SUCCESS) {
-            return CL_INVALID_DEVICE;
-        }
-    }
-    return CL_SUCCESS;
+    return validateList(deviceList, CL_INVALID_VALUE, CL_INVALID_DEVICE);
 }
 
 cl_int validateObject(MemObjList memObjList) noexcept {
-    if (memObjList.empty() && memObjList.data() != nullptr) {
-        return CL_INVALID_VALUE;
-    }
-
-    if (memObjList.data() == nullptr && !memObjList.empty()) {
-        return CL_INVALID_VALUE;
-    }
-
-    for (auto memObj : memObjList) {
-        if (validateObject(memObj) != CL_SUCCESS) {
-            return CL_INVALID_MEM_OBJECT;
-        }
-    }
-    return CL_SUCCESS;
+    return validateList(memObjList, CL_INVALID_VALUE, CL_INVALID_MEM_OBJECT);
 }
 
 cl_int validateYuvOperation(const size_t *origin, const size_t *region) noexcept {
@@ -130,11 +80,15 @@ bool isPackedYuvImage(const cl_image_format *imageFormat) noexcept {
     if (!imageFormat) {
         return false;
     }
-    const auto channelOrder = imageFormat->image_channel_order;
-    return (channelOrder == CL_YUYV_INTEL) ||
-           (channelOrder == CL_UYVY_INTEL) ||
-           (channelOrder == CL_YVYU_INTEL) ||
-           (channelOrder == CL_VYUY_INTEL);
+    switch (imageFormat->image_channel_order) {
+    case CL_YUYV_INTEL:
+    case CL_UYVY_INTEL:
+    case CL_YVYU_INTEL:
+    case CL_VYUY_INTEL:
+        return true;
+    default:
+        return false;
+    }
 }
 
 bool isNV12Image(const cl_image_format *imageFormat) noexcept {
@@ -350,15 +304,13 @@ cl_int validateImageCopy(const cl_image_format &srcFormat,
     }
 
     if (isPackedYuvImage(&srcFormat)) {
-        const auto retVal = validateYuvOperation(srcOrigin, region);
-        if (retVal != CL_SUCCESS) {
+        if (const auto retVal = validateYuvOperation(srcOrigin, region); retVal != CL_SUCCESS) {
             return retVal;
         }
     }
 
     if (isPackedYuvImage(&dstFormat)) {
-        const auto retVal = validateYuvOperation(dstOrigin, region);
-        if (retVal != CL_SUCCESS) {
+        if (const auto retVal = validateYuvOperation(dstOrigin, region); retVal != CL_SUCCESS) {
             return retVal;
         }
         // A packed YUV image is always 2D - creation rejects any other type - so a non-zero

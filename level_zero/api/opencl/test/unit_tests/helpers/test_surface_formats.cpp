@@ -137,20 +137,6 @@ TEST(SurfaceFormatsIsImage2dTests, givenImageTypesWhenCheckingIsImage2dOr2dArray
     EXPECT_FALSE(SurfaceFormats::isImage2dOr2dArray(CL_MEM_OBJECT_IMAGE1D_ARRAY));
 }
 
-TEST(SurfaceFormatsIsImage2dTests, givenImageTypesWhenCheckingIsImage3dThenOnlyImage3dMatches) {
-    EXPECT_TRUE(SurfaceFormats::isImage3d(CL_MEM_OBJECT_IMAGE3D));
-    EXPECT_FALSE(SurfaceFormats::isImage3d(CL_MEM_OBJECT_IMAGE2D));
-    EXPECT_FALSE(SurfaceFormats::isImage3d(CL_MEM_OBJECT_IMAGE2D_ARRAY));
-}
-
-TEST(SurfaceFormatsIsImage2dTests, givenImageTypesWhenCheckingIsImageArrayThenOnlyArrayTypesMatch) {
-    EXPECT_TRUE(SurfaceFormats::isImageArray(CL_MEM_OBJECT_IMAGE1D_ARRAY));
-    EXPECT_TRUE(SurfaceFormats::isImageArray(CL_MEM_OBJECT_IMAGE2D_ARRAY));
-    EXPECT_FALSE(SurfaceFormats::isImageArray(CL_MEM_OBJECT_IMAGE1D));
-    EXPECT_FALSE(SurfaceFormats::isImageArray(CL_MEM_OBJECT_IMAGE2D));
-    EXPECT_FALSE(SurfaceFormats::isImageArray(CL_MEM_OBJECT_IMAGE3D));
-}
-
 TEST(SurfaceFormatsIsDepthFormatTests, givenChannelOrdersWhenCheckingIsDepthFormatThenOnlyDepthOrdersMatch) {
     EXPECT_TRUE(SurfaceFormats::isDepthFormat(cl_image_format{CL_DEPTH, CL_FLOAT}));
     EXPECT_TRUE(SurfaceFormats::isDepthFormat(cl_image_format{CL_DEPTH_STENCIL, CL_UNORM_INT24}));

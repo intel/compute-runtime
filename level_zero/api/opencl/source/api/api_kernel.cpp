@@ -75,7 +75,7 @@ cl_kernel CL_API_CALL clCreateKernel(cl_program clProgram,
     TRACING_ENTER(ClCreateKernel, &clProgram, &kernelName, &errcodeRet);
     ErrorCodeHelper err(errcodeRet, CL_SUCCESS);
 
-    auto [retVal, pProgram] = NEO::LEO::validateAndCast(std::make_tuple(clProgram), std::make_tuple(const_cast<char *>(kernelName)));
+    auto [retVal, pProgram] = NEO::LEO::validateAndCast(std::make_tuple(clProgram), std::make_tuple(kernelName));
     if (retVal != CL_SUCCESS) [[unlikely]] {
         err.set(retVal);
         return tracingScope.exit(nullptr);

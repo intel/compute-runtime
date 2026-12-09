@@ -13,7 +13,7 @@ set(LEO_HELPERS_SRCS
     ${CMAKE_CURRENT_SOURCE_DIR}/cl_to_l0_handles.h
     ${CMAKE_CURRENT_SOURCE_DIR}/leo_cl_validators.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/leo_cl_validators.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/leo_error_mappers.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/leo_convert_color.h
     ${CMAKE_CURRENT_SOURCE_DIR}/leo_get_info_status_mapper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/leo_gl_helper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/leo_gmm_types_converter.cpp

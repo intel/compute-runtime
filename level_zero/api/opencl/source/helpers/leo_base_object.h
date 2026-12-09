@@ -65,9 +65,8 @@ inline DerivedType *castToObject(const void *object) {
 template <typename B>
 class BaseObject : public B, public ReferenceTrackedObject<DerivedType_t<B>>, NEO::NonCopyableAndNonMovableClass {
   public:
-    typedef BaseObject<B> ThisType;
-    typedef B BaseType;
-    typedef DerivedType_t<B> DerivedType;
+    using BaseType = B;
+    using DerivedType = DerivedType_t<B>;
 
     constexpr static cl_ulong maskMagic = 0xFFFFFFFFFFFFFFFFLL;
     constexpr static cl_ulong deadMagic = maskMagic;

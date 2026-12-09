@@ -21,16 +21,6 @@ struct ClSurfaceFormatInfo {
 };
 
 class SurfaceFormats {
-  private:
-    static const ClSurfaceFormatInfo readOnlySurfaceFormats[];
-    static const ClSurfaceFormatInfo writeOnlySurfaceFormats[];
-    static const ClSurfaceFormatInfo readWriteSurfaceFormats[];
-    static const ClSurfaceFormatInfo readOnlyDepthSurfaceFormats[];
-    static const ClSurfaceFormatInfo readWriteDepthSurfaceFormats[];
-
-    static const ClSurfaceFormatInfo packedYuvSurfaceFormats[];
-    static const ClSurfaceFormatInfo planarYuvSurfaceFormats[];
-
   public:
     static ArrayRef<const ClSurfaceFormatInfo> readOnly() noexcept;
     static ArrayRef<const ClSurfaceFormatInfo> writeOnly() noexcept;
@@ -48,14 +38,6 @@ class SurfaceFormats {
 
     static bool isImage2dOr2dArray(cl_mem_object_type imageType) {
         return imageType == CL_MEM_OBJECT_IMAGE2D || imageType == CL_MEM_OBJECT_IMAGE2D_ARRAY;
-    }
-
-    static bool isImage3d(cl_mem_object_type imageType) {
-        return imageType == CL_MEM_OBJECT_IMAGE3D;
-    }
-
-    static bool isImageArray(cl_mem_object_type imageType) {
-        return (imageType == CL_MEM_OBJECT_IMAGE1D_ARRAY || imageType == CL_MEM_OBJECT_IMAGE2D_ARRAY);
     }
 
     static bool isDepthFormat(const cl_image_format &imageFormat) {

@@ -336,8 +336,8 @@ CL_API_ENTRY cl_int CL_API_CALL clCommandCopyBufferRectKHR(
         return CL_INVALID_CONTEXT;
     }
 
-    NEO::LEO::applyDefaultRectPitches(region, srcRowPitch, srcSlicePitch);
-    NEO::LEO::applyDefaultRectPitches(region, dstRowPitch, dstSlicePitch);
+    NEO::LEO::applyDefaultRectPitches(region, srcRowPitch, srcSlicePitch, 1u);
+    NEO::LEO::applyDefaultRectPitches(region, dstRowPitch, dstSlicePitch, 1u);
 
     UNRECOVERABLE_IF(!NEO::LEO::rectArgsFitInUint32(srcOrigin, region, srcRowPitch, srcSlicePitch));
     UNRECOVERABLE_IF(!NEO::LEO::rectArgsFitInUint32(dstOrigin, region, dstRowPitch, dstSlicePitch));
@@ -378,7 +378,7 @@ CL_API_ENTRY cl_int CL_API_CALL clCommandFillBufferKHR(
     cl_mutable_command_khr *mutableHandle) {
     auto [retVal, pCommandBuffer, pBuffer] = NEO::LEO::validateAndCast(
         std::make_tuple(commandBuffer, NEO::LEO::BufferObj{buffer}),
-        std::make_tuple(const_cast<void *>(pattern)));
+        std::make_tuple(pattern));
     if (retVal != CL_SUCCESS) [[unlikely]] {
         return retVal;
     }
@@ -564,7 +564,7 @@ CL_API_ENTRY cl_int CL_API_CALL clCommandFillImageKHR(
     cl_mutable_command_khr *mutableHandle) {
     auto [retVal, pCommandBuffer, pImage] = NEO::LEO::validateAndCast(
         std::make_tuple(commandBuffer, NEO::LEO::ImageObj{image}),
-        std::make_tuple(const_cast<void *>(fillColor)));
+        std::make_tuple(fillColor));
     if (retVal != CL_SUCCESS) [[unlikely]] {
         return retVal;
     }
@@ -606,7 +606,7 @@ CL_API_ENTRY cl_int CL_API_CALL clCommandSVMMemcpyKHR(
     cl_sync_point_khr *syncPoint,
     cl_mutable_command_khr *mutableHandle) {
     auto [retVal, pCommandBuffer] = NEO::LEO::validateAndCast(std::make_tuple(commandBuffer),
-                                                              std::make_tuple(dstPtr, const_cast<void *>(srcPtr)));
+                                                              std::make_tuple(dstPtr, srcPtr));
     if (retVal != CL_SUCCESS) [[unlikely]] {
         return retVal;
     }
@@ -639,7 +639,7 @@ CL_API_ENTRY cl_int CL_API_CALL clCommandSVMMemFillKHR(
     cl_sync_point_khr *syncPoint,
     cl_mutable_command_khr *mutableHandle) {
     auto [retVal, pCommandBuffer] = NEO::LEO::validateAndCast(std::make_tuple(commandBuffer),
-                                                              std::make_tuple(svmPtr, const_cast<void *>(pattern)));
+                                                              std::make_tuple(svmPtr, pattern));
     if (retVal != CL_SUCCESS) [[unlikely]] {
         return retVal;
     }
