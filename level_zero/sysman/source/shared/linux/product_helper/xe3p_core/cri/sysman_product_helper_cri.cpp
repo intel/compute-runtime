@@ -1969,6 +1969,10 @@ ze_result_t SysmanProductHelperHw<gfxProduct>::getSocUid(SysFsAccessInterface *p
         return result;
     }
 
+    if (socUidStr.starts_with("0x") || socUidStr.starts_with("0X")) {
+        socUidStr.erase(0, 2);
+    }
+
     constexpr size_t socUidHexCharCount = 2 * sizeof(uint64_t);
     if (socUidStr.length() != socUidHexCharCount) {
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Invalid length of SOC UID:%s and returning error:0x%x \n", NEO_FUNCTION_NAME, socUidStr.c_str(), ZE_RESULT_ERROR_UNKNOWN);

@@ -2239,6 +2239,35 @@ HWTEST2_F(SysmanGlobalOperationsFixture,
 }
 
 HWTEST2_F(SysmanGlobalOperationsFixture,
+          GivenDeviceUidWithHexPrefixWhenCallingZesDeviceGetPropertiesForSocUidPropertiesThenValidSocUidIsReturned, IsCRI) {
+    const std::vector<std::string> prefixedSocUids = {"0x76f7020e2140765b", "0X76f7020e2140765b"};
+    const uint8_t expectedSocUid[ZES_MAX_UUID_SIZE] = {0x76, 0xf7, 0x02, 0x0e, 0x21, 0x40, 0x76, 0x5b};
+    for (const auto &prefixedSocUid : prefixedSocUids) {
+        pSysfsAccess->mockSocUidVal = prefixedSocUid;
+        zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES};
+        zes_device_soc_uid_ext_properties_t socUidProperties = {ZES_STRUCTURE_TYPE_DEVICE_SOC_UID_EXT_PROPERTIES};
+        memset(socUidProperties.socUid.id, 0xff, ZES_MAX_UUID_SIZE);
+        properties.pNext = &socUidProperties;
+
+        EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceGetProperties(device, &properties));
+        EXPECT_EQ(0, memcmp(expectedSocUid, socUidProperties.socUid.id, ZES_MAX_UUID_SIZE)) << "device_uid = \"" << prefixedSocUid << "\"";
+    }
+}
+
+HWTEST2_F(SysmanGlobalOperationsFixture,
+          GivenDeviceUidStartingWithZeroWithoutHexPrefixWhenCallingZesDeviceGetPropertiesForSocUidPropertiesThenLeadingZeroIsNotStripped, IsCRI) {
+    pSysfsAccess->mockSocUidVal = "0b6a94a568e59f76";
+    zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES};
+    zes_device_soc_uid_ext_properties_t socUidProperties = {ZES_STRUCTURE_TYPE_DEVICE_SOC_UID_EXT_PROPERTIES};
+    memset(socUidProperties.socUid.id, 0xff, ZES_MAX_UUID_SIZE);
+    properties.pNext = &socUidProperties;
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceGetProperties(device, &properties));
+    const uint8_t expectedSocUid[ZES_MAX_UUID_SIZE] = {0x0b, 0x6a, 0x94, 0xa5, 0x68, 0xe5, 0x9f, 0x76};
+    EXPECT_EQ(0, memcmp(expectedSocUid, socUidProperties.socUid.id, ZES_MAX_UUID_SIZE));
+}
+
+HWTEST2_F(SysmanGlobalOperationsFixture,
           GivenDeviceUidSysfsReadFailsWhenCallingZesDeviceGetPropertiesForSocUidPropertiesThenSocUidIsZero, IsCRI) {
     pSysfsAccess->mockSocUidReadResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
     zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES};
