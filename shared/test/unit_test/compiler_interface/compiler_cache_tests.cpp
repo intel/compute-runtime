@@ -634,6 +634,67 @@ TEST_F(CompilerInterfaceOclElfCacheTest, GivenBinaryWhenBuildingThenPackBinaryOn
     NEO::fclPopDebugVars();
 }
 
+TEST_F(CompilerInterfaceOclElfCacheTest, givenEnabledCacheWhenLinkingSameInputTwiceThenSecondLinkIsLoadedFromCacheWithoutTranslation) {
+    TranslationInput inputArgs{IGC::CodeType::elf, IGC::CodeType::oclGenBin};
+    auto src = "elf with linked modules";
+    inputArgs.src = ArrayRef<const char>(src, strlen(src));
+    MockDevice device;
+
+    NEO::igcPushDebugVars(igcDebugVarsDeviceBinary);
+    TranslationOutput outputFromCompilation;
+    auto err = compilerInterface->link(device, inputArgs, outputFromCompilation);
+    NEO::igcPopDebugVars();
+
+    EXPECT_EQ(TranslationErrorCode::success, err);
+    EXPECT_EQ(1u, compilerInterface->requestedTranslationCtxs.size());
+    EXPECT_EQ(1u, mockCompilerCache->hashToBinaryMap.size());
+
+    compilerInterface->requestedTranslationCtxs.clear();
+    TranslationOutput outputFromCache;
+    err = compilerInterface->link(device, inputArgs, outputFromCache);
+
+    EXPECT_EQ(TranslationErrorCode::success, err);
+    EXPECT_TRUE(compilerInterface->requestedTranslationCtxs.empty());
+    EXPECT_EQ(1u, mockCompilerCache->cacheInvoked);
+    ASSERT_EQ(deviceBinaryData.size(), outputFromCache.deviceBinary.size);
+    EXPECT_EQ(0, memcmp(deviceBinaryData.data(), outputFromCache.deviceBinary.mem.get(), outputFromCache.deviceBinary.size));
+}
+
+TEST_F(CompilerInterfaceOclElfCacheTest, givenEnabledCacheWhenLinkFailsThenNothingIsCached) {
+    TranslationInput inputArgs{IGC::CodeType::elf, IGC::CodeType::oclGenBin};
+    auto src = "elf with linked modules";
+    inputArgs.src = ArrayRef<const char>(src, strlen(src));
+    MockDevice device;
+
+    NEO::igcPushDebugVars(igcFclDebugVarsForceBuildFailure);
+    TranslationOutput output;
+    auto err = compilerInterface->link(device, inputArgs, output);
+    NEO::igcPopDebugVars();
+
+    EXPECT_EQ(TranslationErrorCode::linkFailure, err);
+    EXPECT_EQ(0u, mockCompilerCache->cacheInvoked);
+    EXPECT_TRUE(mockCompilerCache->hashToBinaryMap.empty());
+}
+
+TEST_F(CompilerInterfaceOclElfCacheTest, givenEnabledCacheWhenLinkingToOutputOtherThanDeviceBinaryThenCacheIsNotUsed) {
+    TranslationInput inputArgs{IGC::CodeType::elf, IGC::CodeType::llvmBc};
+    auto src = "elf with linked modules";
+    inputArgs.src = ArrayRef<const char>(src, strlen(src));
+    MockDevice device;
+    mockCompilerCache->loadResult = true;
+
+    NEO::igcPushDebugVars(igcDebugVarsDeviceBinary);
+    TranslationOutput output;
+    auto err = compilerInterface->link(device, inputArgs, output);
+    NEO::igcPopDebugVars();
+
+    EXPECT_EQ(TranslationErrorCode::success, err);
+    EXPECT_EQ(1u, compilerInterface->requestedTranslationCtxs.size());
+    EXPECT_EQ(0u, mockCompilerCache->cacheInvoked);
+    ASSERT_EQ(deviceBinaryData.size(), output.deviceBinary.size);
+    EXPECT_EQ(0, memcmp(deviceBinaryData.data(), output.deviceBinary.mem.get(), output.deviceBinary.size));
+}
+
 class CompilerCacheHelperWhitelistedTest : public ::testing::Test, public CompilerCacheHelper {
   public:
     using CompilerCacheHelper::whitelistedIncludes;

@@ -266,7 +266,23 @@ TranslationErrorCode CompilerInterface::link(
         return TranslationErrorCode::compilerNotAvailable;
     }
 
-    auto *igcMain = getIgc(&device)->entryPoint.get();
+    const auto &igc = *getIgc(&device);
+    const bool useCache = cache != nullptr && cache->getConfig().enabled && input.outType == IGC::CodeType::oclGenBin;
+
+    std::string kernelFileHash;
+    if (useCache) {
+        kernelFileHash = cache->getCachedFileName(device.getHardwareInfo(),
+                                                  input.src,
+                                                  input.apiOptions,
+                                                  input.internalOptions, ArrayRef<const char>(), ArrayRef<const char>(), igc.revision, igc.igcRegKeys, igc.libSize, igc.libMTime);
+
+        bool success = CompilerCacheHelper::loadCacheAndSetOutput(*cache, kernelFileHash, output);
+        if (success) {
+            return TranslationErrorCode::success;
+        }
+    }
+
+    auto *igcMain = igc.entryPoint.get();
     auto inSrc = CIF::Builtins::CreateConstBuffer(igcMain, input.src.begin(), input.src.size());
     auto igcOptions = CIF::Builtins::CreateConstBuffer(igcMain, input.apiOptions.begin(), input.apiOptions.size());
     auto igcInternalOptions = CIF::Builtins::CreateConstBuffer(igcMain, input.internalOptions.begin(), input.internalOptions.size());
@@ -304,6 +320,10 @@ TranslationErrorCode CompilerInterface::link(
     TranslationOutput::makeCopy(output.backendCompilerLog, currOut->GetBuildLog());
     TranslationOutput::makeCopy(output.deviceBinary, currOut->GetOutput());
     TranslationOutput::makeCopy(output.debugData, currOut->GetDebugData());
+
+    if (useCache) {
+        CompilerCacheHelper::packAndCacheBinary(*cache, kernelFileHash, NEO::getTargetDevice(device.getRootDeviceEnvironment()), output);
+    }
 
     return TranslationErrorCode::success;
 }
