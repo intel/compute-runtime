@@ -14,6 +14,7 @@
 #include "shared/source/helpers/non_copyable_or_moveable.h"
 #include "shared/source/utilities/stackvec.h"
 
+#include <array>
 #include <functional>
 #include <map>
 #include <memory>
@@ -86,7 +87,7 @@ struct StagingTransferStatus {
 
 constexpr size_t maxInFlightReads = 2u;
 constexpr int32_t stagingBufferAllocationFailedStatus = -1;
-using StagingQueue = StackVec<std::pair<UserData, StagingBufferTracker>, maxInFlightReads>;
+using StagingQueue = std::array<std::pair<UserData, StagingBufferTracker>, maxInFlightReads>;
 
 class StagingBufferManager : NEO::NonCopyableAndNonMovableClass {
   public:
