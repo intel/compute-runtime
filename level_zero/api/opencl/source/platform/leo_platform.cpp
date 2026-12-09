@@ -8,7 +8,6 @@
 #include "level_zero/api/opencl/source/platform/leo_platform.h"
 
 #include "shared/source/debug_settings/debug_settings_manager.h"
-#include "shared/source/device/device_info.h"
 #include "shared/source/helpers/get_info.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/pin/pin.h"
@@ -19,7 +18,7 @@
 #include "level_zero/core/source/device/device.h"
 #include "level_zero/core/source/driver/driver_handle.h"
 
-#include <string>
+#include <string_view>
 
 namespace NEO {
 namespace LEO {
@@ -28,41 +27,29 @@ std::vector<std::unique_ptr<Platform>> *platformsImpl = nullptr;
 
 bool platformsInitAttempted = false;
 
-std::mutex Platform::platformsMutex;
+namespace {
+constexpr std::string_view platformVersion = "OpenCL 3.1 ";
+constexpr std::string_view platformIcdSuffixKhr = "INTEL";
+constexpr cl_bool platformUnloadable = CL_TRUE;
+} // namespace
 
-Platform::Platform(ze_driver_handle_t driverHandle) : platformInfo(new PlatformInfo), asyncEventsHandler(new AsyncEventsHandler), driverHandle(driverHandle) {
+Platform::Platform(ze_driver_handle_t driverHandle) : driverHandle(driverHandle) {
     const auto &deviceHandles = L0::DriverHandle::fromHandle(driverHandle)->devicesToExpose;
-    clDevices.reserve(deviceHandles.size());
-    for (const auto &deviceHandle : deviceHandles) {
-        clDevices.emplace_back(new ClDevice(this, deviceHandle));
-        this->rootDeviceIndices.pushUnique(clDevices.back()->getRootDeviceIndex());
+    this->clDevices.reserve(deviceHandles.size());
+    for (auto deviceHandle : deviceHandles) {
+        this->clDevices.push_back(std::make_unique<ClDevice>(this, deviceHandle));
     }
-
-    for (const auto &rootDeviceIndex : this->rootDeviceIndices) {
-        DeviceBitfield deviceBitfield{};
-        for (const auto &clDevice : this->clDevices) {
-            if (clDevice->getRootDeviceIndex() == rootDeviceIndex) {
-                deviceBitfield |= clDevice->getDevice().getDeviceBitfield();
-            }
-        }
-        this->deviceBitfields.emplace(rootDeviceIndex, deviceBitfield);
-    }
-
-    this->platformInfo->extensions = this->clDevices[0]->getDeviceInfo().deviceExtensions;
 
     const auto &capabilityTable = this->clDevices[0]->getHardwareInfo().capabilityTable;
     if (capabilityTable.preferredPlatformName != nullptr) {
-        this->platformInfo->name = capabilityTable.preferredPlatformName;
+        this->name = capabilityTable.preferredPlatformName;
     } else {
-        this->platformInfo->name += capabilityTable.isIntegratedDevice ? " (integrated)" : " (discrete)";
+        this->name += capabilityTable.isIntegratedDevice ? " (integrated)" : " (discrete)";
     }
 
-    if (debugManager.flags.OverridePlatformName.get() != "unk") {
-        this->platformInfo->name.assign(debugManager.flags.OverridePlatformName.get().c_str());
+    if (auto overrideName = debugManager.flags.OverridePlatformName.get(); overrideName != "unk") {
+        this->name = std::move(overrideName);
     }
-
-    this->platformInfo->version = "OpenCL 3.1 ";
-    this->platformInfo->numericVersion = CL_MAKE_VERSION(3, 1, 0);
 
     sharingFactory.fillGlobalDispatchTable();
 }
@@ -71,91 +58,73 @@ Platform::~Platform() {
     this->asyncEventsHandler->closeThread();
 }
 
-AsyncEventsHandler &Platform::getAsyncEventsHandler() const {
-    return *this->asyncEventsHandler;
-}
-
 cl_int Platform::getInfo(cl_platform_info paramName,
                          size_t paramValueSize,
                          void *paramValue,
                          size_t *paramValueSizeRet) {
-    auto retVal = CL_INVALID_VALUE;
-    const std::string *param = nullptr;
-    size_t paramSize = GetInfo::invalidSourceSize;
-    auto getInfoStatus = GetInfoStatus::invalidValue;
+    auto &device = *this->clDevices[0];
+    const auto &deviceInfo = device.getDeviceInfo();
+    const void *src = nullptr;
+    size_t srcSize = GetInfo::invalidSourceSize;
+    uint64_t hostTimerResolution = 0;
+
+    const auto setString = [&](std::string_view value) {
+        src = value.data();
+        srcSize = value.size() + 1;
+    };
+    const auto setValue = [&](const auto &value) {
+        src = &value;
+        srcSize = sizeof(value);
+    };
 
     switch (paramName) {
-    case CL_PLATFORM_HOST_TIMER_RESOLUTION: {
-        auto pVal = static_cast<uint64_t>(this->clDevices[0]->getPlatformHostTimerResolution());
-        paramSize = sizeof(uint64_t);
-        getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, &pVal, paramSize);
+    case CL_PLATFORM_HOST_TIMER_RESOLUTION:
+        hostTimerResolution = static_cast<uint64_t>(device.getPlatformHostTimerResolution());
+        setValue(hostTimerResolution);
         break;
-    }
-    case CL_PLATFORM_NUMERIC_VERSION: {
-        auto pVal = platformInfo->numericVersion;
-        paramSize = sizeof(pVal);
-        getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, &pVal, paramSize);
+    case CL_PLATFORM_NUMERIC_VERSION:
+        setValue(deviceInfo.numericClVersion);
         break;
-    }
     case CL_PLATFORM_EXTENSIONS_WITH_VERSION: {
-        std::call_once(initializeExtensionsWithVersionOnce, [this]() {
-            this->clDevices[0]->getDeviceInfo(CL_DEVICE_EXTENSIONS_WITH_VERSION, 0, nullptr, nullptr);
-            this->platformInfo->extensionsWithVersion = this->clDevices[0]->getDeviceInfo().extensionsWithVersion;
-        });
-
-        auto pVal = platformInfo->extensionsWithVersion.data();
-        paramSize = platformInfo->extensionsWithVersion.size() * sizeof(cl_name_version);
-        getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, pVal, paramSize);
+        const auto &extensionsWithVersion = device.getExtensionsWithVersion();
+        src = extensionsWithVersion.data();
+        srcSize = extensionsWithVersion.size() * sizeof(cl_name_version);
         break;
     }
     case CL_PLATFORM_PROFILE:
-        param = &platformInfo->profile;
+        setString(deviceInfo.profile);
         break;
     case CL_PLATFORM_VERSION:
-        param = &platformInfo->version;
+        setString(platformVersion);
         break;
     case CL_PLATFORM_NAME:
-        param = &platformInfo->name;
+        setString(this->name);
         break;
     case CL_PLATFORM_VENDOR:
-        param = &platformInfo->vendor;
+        setString(deviceInfo.vendor);
         break;
     case CL_PLATFORM_EXTENSIONS:
-        param = &platformInfo->extensions;
+        setString(deviceInfo.deviceExtensions);
         break;
     case CL_PLATFORM_ICD_SUFFIX_KHR:
-        param = &platformInfo->icdSuffixKhr;
+        setString(platformIcdSuffixKhr);
         break;
-    case CL_PLATFORM_EXTERNAL_MEMORY_IMPORT_HANDLE_TYPES_KHR: {
-        paramSize = sizeof(this->clDevices[0]->getDeviceInfo().externalMemorySharing);
-        getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, &this->clDevices[0]->getDeviceInfo().externalMemorySharing, paramSize);
+    case CL_PLATFORM_EXTERNAL_MEMORY_IMPORT_HANDLE_TYPES_KHR:
+        setValue(deviceInfo.externalMemorySharing);
         break;
-    }
-    case CL_PLATFORM_UNLOADABLE_KHR: {
-        cl_bool unloadable = CL_TRUE;
-        paramSize = sizeof(unloadable);
-        getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, &unloadable, paramSize);
+    case CL_PLATFORM_UNLOADABLE_KHR:
+        setValue(platformUnloadable);
         break;
-    }
-    case CL_PLATFORM_L0_DRIVER_HANDLE_INTEL: {
-        paramSize = sizeof(ze_driver_handle_t);
-        getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, &this->driverHandle, paramSize);
+    case CL_PLATFORM_L0_DRIVER_HANDLE_INTEL:
+        setValue(this->driverHandle);
         break;
-    }
     default:
         break;
     }
 
-    // Case for string parameters
-    if (param) {
-        paramSize = param->length() + 1;
-        getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, param->c_str(), paramSize);
-    }
-
-    retVal = changeGetInfoStatusToCLResultType(getInfoStatus);
-    GetInfo::setParamValueReturnSize(paramValueSizeRet, paramSize, getInfoStatus);
-
-    return retVal;
+    const auto getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, src, srcSize);
+    GetInfo::setParamValueReturnSize(paramValueSizeRet, srcSize, getInfoStatus);
+    return changeGetInfoStatusToCLResultType(getInfoStatus);
 }
 
 bool isLeoExposedDriver(ze_driver_handle_t driverHandle) {
@@ -171,10 +140,9 @@ bool isLeoExposedDriver(ze_driver_handle_t driverHandle) {
 }
 
 void Platform::tryNotifyGtpinInit() {
-    std::call_once(oclInitGtpinOnce, []() {
-        if (NEO::debugManager.flags.ZET_ENABLE_PROGRAM_INSTRUMENTATION.get()) {
-            const std::string gtpinFuncName{"OpenGTPinOCL"};
-            PinContext::init(gtpinFuncName);
+    std::call_once(this->gtpinInitOnce, []() {
+        if (debugManager.flags.ZET_ENABLE_PROGRAM_INSTRUMENTATION.get()) {
+            PinContext::init("OpenGTPinOCL");
         }
     });
 }

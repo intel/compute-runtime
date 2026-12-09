@@ -351,6 +351,11 @@ void ClDevice::initializeExtensionsWithVersion() {
     }
 }
 
+const std::vector<cl_name_version> &ClDevice::getExtensionsWithVersion() {
+    std::call_once(initializeExtensionsWithVersionOnce, [this]() { initializeExtensionsWithVersion(); });
+    return deviceInfo.extensionsWithVersion;
+}
+
 void ClDevice::initializeOpenclCAllVersions() {
     auto deviceOpenCLCVersions = this->getCompilerProductHelper().getDeviceOpenCLCVersions({3, 1});
     cl_name_version openClCVersion;

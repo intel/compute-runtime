@@ -8,6 +8,7 @@
 #pragma once
 
 #include "level_zero/api/opencl/source/platform/leo_platform.h"
+#include "level_zero/core/source/driver/driver_handle.h"
 #include "level_zero/core/test/unit_tests/fixtures/device_fixture.h"
 
 namespace NEO {

@@ -27,6 +27,7 @@
 
 #include <limits>
 #include <memory>
+#include <set>
 #include <vector>
 
 namespace NEO {
@@ -61,14 +62,13 @@ TEST_F(LeoMultiDevicePlatformTests, givenMultiRootDeviceDriverWhenCreatingPlatfo
     EXPECT_EQ(numRootDevices, static_cast<uint32_t>(platform->getDevices().size()));
 }
 
-TEST_F(LeoMultiDevicePlatformTests, givenMultiRootDeviceDriverWhenCreatingPlatformThenRootDeviceIndicesAndBitfieldsAreGrouped) {
-    EXPECT_EQ(numRootDevices, static_cast<uint32_t>(platform->getRootDeviceIndices().size()));
-    EXPECT_EQ(numRootDevices, static_cast<uint32_t>(platform->getDeviceBitfields().size()));
-
+TEST_F(LeoMultiDevicePlatformTests, givenMultiRootDeviceDriverWhenCreatingPlatformThenEachDeviceIsDistinctRootDevice) {
+    std::set<uint32_t> rootDeviceIndices;
     for (auto &clDevice : platform->getDevices()) {
         EXPECT_FALSE(clDevice->getIsSubdevice());
-        EXPECT_TRUE(platform->getDeviceBitfields().contains(clDevice->getRootDeviceIndex()));
+        rootDeviceIndices.insert(clDevice->getRootDeviceIndex());
     }
+    EXPECT_EQ(numRootDevices, static_cast<uint32_t>(rootDeviceIndices.size()));
 }
 
 TEST_F(LeoMultiDevicePlatformTests, givenMultiDevicePlatformWhenClGetDeviceIDsThenAllRootDevicesAreReturned) {

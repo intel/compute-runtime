@@ -76,6 +76,7 @@ class ClDevice : public BaseObject<_cl_device_id> {
     double getPlatformHostTimerResolution() const { return getDevice().getPlatformHostTimerResolution(); };
     const DeviceInfo &getSharedDeviceInfo() const { return getDevice().getDeviceInfo(); };
     const ClDeviceInfo &getDeviceInfo() const { return deviceInfo; }
+    const std::vector<cl_name_version> &getExtensionsWithVersion();
     bool getIsSubdevice() const { return getDevice().isSubDevice(); };
 
     ze_device_handle_t getL0Handle() const { return this->deviceHandle; }

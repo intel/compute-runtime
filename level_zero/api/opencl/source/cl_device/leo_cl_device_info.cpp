@@ -254,13 +254,12 @@ cl_int ClDevice::getDeviceInfo(cl_device_info paramName,
         src = deviceInfo.openclCAllVersions.data();
         retSize = srcSize = deviceInfo.openclCAllVersions.size() * sizeof(cl_name_version);
         break;
-    case CL_DEVICE_EXTENSIONS_WITH_VERSION:
-        std::call_once(initializeExtensionsWithVersionOnce, [this]() {
-            this->initializeExtensionsWithVersion();
-        });
-        src = deviceInfo.extensionsWithVersion.data();
-        retSize = srcSize = deviceInfo.extensionsWithVersion.size() * sizeof(cl_name_version);
+    case CL_DEVICE_EXTENSIONS_WITH_VERSION: {
+        const auto &extensionsWithVersion = getExtensionsWithVersion();
+        src = extensionsWithVersion.data();
+        retSize = srcSize = extensionsWithVersion.size() * sizeof(cl_name_version);
         break;
+    }
     case CL_DEVICE_SUPPORTED_THREAD_ARBITRATION_POLICY_INTEL:
         src = deviceInfo.supportedThreadArbitrationPolicies.data();
         retSize = srcSize = deviceInfo.supportedThreadArbitrationPolicies.size() * sizeof(cl_uint);

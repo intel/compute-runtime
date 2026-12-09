@@ -8,11 +8,13 @@
 #include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/api/opencl/extensions/public/cl_ext_private.h"
+#include "level_zero/api/opencl/source/cl_device/leo_cl_device.h"
 #include "level_zero/api/opencl/source/platform/leo_platform.h"
 #include "level_zero/api/opencl/test/common/fixtures/ocl_fixture.h"
 
 #include "CL/cl_ext.h"
 
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -139,6 +141,28 @@ TEST_F(PlatformGetInfoTests, givenPlatformWhenGetInfoExtensionsWithVersionThenSi
 
     std::vector<cl_name_version> extensions(retSize / sizeof(cl_name_version));
     EXPECT_EQ(CL_SUCCESS, platform->getInfo(CL_PLATFORM_EXTENSIONS_WITH_VERSION, retSize, extensions.data(), nullptr));
+}
+
+TEST_F(PlatformGetInfoTests, givenPlatformWhenGetInfoExtensionsThenFirstDeviceExtensionsAreReturned) {
+    auto &device = *platform->getDevices()[0];
+
+    size_t retSize = 0;
+    ASSERT_EQ(CL_SUCCESS, platform->getInfo(CL_PLATFORM_EXTENSIONS, 0, nullptr, &retSize));
+    std::string extensions(retSize, '\0');
+    ASSERT_EQ(CL_SUCCESS, platform->getInfo(CL_PLATFORM_EXTENSIONS, retSize, extensions.data(), nullptr));
+    EXPECT_STREQ(device.getDeviceInfo().deviceExtensions, extensions.c_str());
+}
+
+TEST_F(PlatformGetInfoTests, givenPlatformWhenGetInfoExtensionsWithVersionThenFirstDeviceExtensionsWithVersionAreReturned) {
+    auto &device = *platform->getDevices()[0];
+
+    size_t retSize = 0;
+    ASSERT_EQ(CL_SUCCESS, platform->getInfo(CL_PLATFORM_EXTENSIONS_WITH_VERSION, 0, nullptr, &retSize));
+    std::vector<cl_name_version> extensionsWithVersion(retSize / sizeof(cl_name_version));
+    ASSERT_EQ(CL_SUCCESS, platform->getInfo(CL_PLATFORM_EXTENSIONS_WITH_VERSION, retSize, extensionsWithVersion.data(), nullptr));
+    const auto &deviceExtensionsWithVersion = device.getExtensionsWithVersion();
+    ASSERT_EQ(deviceExtensionsWithVersion.size(), extensionsWithVersion.size());
+    EXPECT_EQ(0, std::memcmp(deviceExtensionsWithVersion.data(), extensionsWithVersion.data(), retSize));
 }
 
 TEST_F(PlatformGetInfoTests, givenPlatformWhenGetInfoExtensionsWithVersionTwiceThenSizeIsStable) {
