@@ -30,29 +30,109 @@
 #include "level_zero/core/source/device/device.h"
 
 #include <algorithm>
+#include <array>
+#include <functional>
+#include <numeric>
+#include <ranges>
+#include <string>
 
 namespace NEO {
 namespace LEO {
 
+namespace {
+
+class InfoWriter {
+  public:
+    InfoWriter(void *paramValue, size_t paramValueSize, size_t *paramValueSizeRet)
+        : paramValue(paramValue), paramValueSize(paramValueSize), paramValueSizeRet(paramValueSizeRet) {}
+
+    cl_int writeBytes(const void *src, size_t srcSize) const {
+        const auto getInfoStatus = GetInfo::getInfo(this->paramValue, this->paramValueSize, src, srcSize);
+        GetInfo::setParamValueReturnSize(this->paramValueSizeRet, srcSize, getInfoStatus);
+        return changeGetInfoStatusToCLResultType(getInfoStatus);
+    }
+
+    template <typename DataType>
+    cl_int writeValue(const DataType &value) const {
+        return this->writeBytes(&value, sizeof(value));
+    }
+
+    cl_int writeString(const std::string &value) const {
+        return this->writeBytes(value.c_str(), value.length() + 1);
+    }
+
+  private:
+    void *paramValue;
+    size_t paramValueSize;
+    size_t *paramValueSizeRet;
+};
+
+template <typename SourceT>
+std::array<uint32_t, 3> toUint32Dims(cl_uint workDim, const SourceT *values, uint32_t defaultValue) {
+    std::array<uint32_t, 3> dims{defaultValue, defaultValue, defaultValue};
+    for (cl_uint dim = 0; dim < workDim; ++dim) {
+        dims[dim] = static_cast<uint32_t>(values[dim]);
+    }
+    return dims;
+}
+
+template <typename CallT>
+cl_int callForEachKernelHandle(const std::map<uint32_t, ze_kernel_handle_t> &kernelHandles, CallT &&call) {
+    cl_int result = CL_SUCCESS;
+    for (const auto kernelHandle : kernelHandles | std::views::values) {
+        const auto ret = L0ToClResultMapper(call(kernelHandle));
+        if (ret != CL_SUCCESS) {
+            result = ret;
+        }
+    }
+    return result;
+}
+
+bool hasZeroSize(const size_t *sizes, cl_uint workDim) {
+    return std::find(sizes, sizes + workDim, size_t{0}) != sizes + workDim;
+}
+
+cl_int validateNumDimensions(const ClDevice *clDevice, size_t numDimensions) {
+    if (nullptr == clDevice) {
+        return CL_INVALID_DEVICE;
+    }
+    if (numDimensions == 0 ||
+        numDimensions > static_cast<size_t>(clDevice->getDeviceInfo().maxWorkItemDimensions)) {
+        return CL_INVALID_VALUE;
+    }
+    return CL_SUCCESS;
+}
+
+} // namespace
+
 Kernel::Kernel(std::map<uint32_t, ze_kernel_handle_t> kernelHandles, Program *program)
-    : argsSet(static_cast<L0::KernelImp *>(L0::Kernel::fromHandle(kernelHandles.begin()->second))->getPrivateState().kernelArgHandlers.size(), false),
+    : argsSet(toL0Object(kernelHandles.begin()->second)->getPrivateState().kernelArgHandlers.size(), false),
       kernelHandles(std::move(kernelHandles)), program(program) {
     program->incRefInternal();
     program->retainForKernel();
 }
 
-Kernel::Kernel(Kernel *sourceKernel) : argsSet(sourceKernel->argsSet), imageArgs(sourceKernel->imageArgs), sharedObjArgs(sourceKernel->sharedObjArgs), svmExecInfoAllocations(sourceKernel->svmExecInfoAllocations), usmExecInfoAllocations(sourceKernel->usmExecInfoAllocations), svmExecInfoHasSharedSystemPointer(sourceKernel->svmExecInfoHasSharedSystemPointer), usmExecInfoHasSharedSystemPointer(sourceKernel->usmExecInfoHasSharedSystemPointer), program(sourceKernel->program), executionType(sourceKernel->executionType) {
+Kernel::Kernel(Kernel *sourceKernel)
+    : clonedFromKernel(sourceKernel),
+      argsSet(sourceKernel->argsSet),
+      imageArgs(sourceKernel->imageArgs),
+      sharedObjArgs(sourceKernel->sharedObjArgs),
+      svmExecInfoAllocations(sourceKernel->svmExecInfoAllocations),
+      usmExecInfoAllocations(sourceKernel->usmExecInfoAllocations),
+      svmExecInfoHasSharedSystemPointer(sourceKernel->svmExecInfoHasSharedSystemPointer),
+      usmExecInfoHasSharedSystemPointer(sourceKernel->usmExecInfoHasSharedSystemPointer),
+      program(sourceKernel->program),
+      executionType(sourceKernel->executionType) {
     for (const auto &[rootDeviceIndex, kernelHandle] : sourceKernel->kernelHandles) {
-        this->kernelHandles[rootDeviceIndex] = static_cast<L0::KernelImp *>(L0::Kernel::fromHandle(kernelHandle))->makeDependentClone().release();
+        this->kernelHandles[rootDeviceIndex] = toL0Object(kernelHandle)->makeDependentClone().release();
     }
-    this->clonedFromKernel = sourceKernel;
     this->clonedFromKernel->incRefInternal();
     program->incRefInternal();
     program->retainForKernel();
 }
 
 Kernel::~Kernel() {
-    for (auto &[rootDeviceIndex, kernelHandle] : this->kernelHandles) {
+    for (const auto kernelHandle : this->kernelHandles | std::views::values) {
         zeKernelDestroy(kernelHandle);
     }
     if (this->clonedFromKernel) {
@@ -64,74 +144,42 @@ Kernel::~Kernel() {
 
 cl_int Kernel::getInfo(cl_kernel_info paramName, size_t paramValueSize,
                        void *paramValue, size_t *paramValueSizeRet) const {
-    cl_int retVal;
-    const void *pSrc = nullptr;
-    size_t srcSize = GetInfo::invalidSourceSize;
-    cl_uint numArgs = 0;
-    const _cl_program *prog;
-    const _cl_context *ctxt;
-    cl_uint refCount = 0;
-    uint64_t nonCannonizedGpuAddress = 0llu;
-    auto gmmHelper = program->getContext()->getClDevice()->getL0Object()->getNEODevice()->getGmmHelper();
+    const InfoWriter infoWriter(paramValue, paramValueSize, paramValueSizeRet);
     const auto &kernelImmData = *getL0Object()->getImmutableData();
     const auto &kernelInfo = *kernelImmData.getKernelInfo();
+    const auto &kernelMetadata = kernelInfo.kernelDescriptor.kernelMetadata;
 
     switch (paramName) {
     case CL_KERNEL_FUNCTION_NAME:
-        pSrc = kernelInfo.kernelDescriptor.kernelMetadata.kernelName.c_str();
-        srcSize = kernelInfo.kernelDescriptor.kernelMetadata.kernelName.length() + 1;
-        break;
+        return infoWriter.writeString(kernelMetadata.kernelName);
 
     case CL_KERNEL_NUM_ARGS:
-        srcSize = sizeof(cl_uint);
-        numArgs = static_cast<cl_uint>(kernelInfo.kernelDescriptor.payloadMappings.explicitArgs.size());
-        pSrc = &numArgs;
-        break;
+        return infoWriter.writeValue(static_cast<cl_uint>(kernelInfo.kernelDescriptor.payloadMappings.explicitArgs.size()));
 
     case CL_KERNEL_CONTEXT:
-        ctxt = program->getContext();
-        srcSize = sizeof(ctxt);
-        pSrc = &ctxt;
-        break;
+        return infoWriter.writeValue<const _cl_context *>(program->getContext());
 
     case CL_KERNEL_PROGRAM:
-        prog = program;
-        srcSize = sizeof(prog);
-        pSrc = &prog;
-        break;
+        return infoWriter.writeValue<const _cl_program *>(program);
 
     case CL_KERNEL_REFERENCE_COUNT:
-        refCount = static_cast<cl_uint>(this->getRefApiCount());
-        srcSize = sizeof(refCount);
-        pSrc = &refCount;
-        break;
+        return infoWriter.writeValue(static_cast<cl_uint>(this->getRefApiCount()));
 
     case CL_KERNEL_ATTRIBUTES:
-        pSrc = kernelInfo.kernelDescriptor.kernelMetadata.kernelLanguageAttributes.c_str();
-        srcSize = kernelInfo.kernelDescriptor.kernelMetadata.kernelLanguageAttributes.length() + 1;
-        break;
+        return infoWriter.writeString(kernelMetadata.kernelLanguageAttributes);
 
     case CL_KERNEL_BINARY_PROGRAM_INTEL:
-        pSrc = kernelInfo.heapInfo.pKernelHeap;
-        srcSize = kernelInfo.heapInfo.kernelHeapSize;
-        break;
+        return infoWriter.writeBytes(kernelInfo.heapInfo.pKernelHeap, kernelInfo.heapInfo.kernelHeapSize);
 
-    case CL_KERNEL_BINARY_GPU_ADDRESS_INTEL:
-        nonCannonizedGpuAddress = gmmHelper->decanonize(kernelImmData.getIsaGraphicsAllocation()->getGpuAddress() + kernelImmData.getIsaOffsetInParentAllocation());
-        pSrc = &nonCannonizedGpuAddress;
-        srcSize = sizeof(nonCannonizedGpuAddress);
-        break;
+    case CL_KERNEL_BINARY_GPU_ADDRESS_INTEL: {
+        const auto gmmHelper = program->getContext()->getClDevice()->getL0Object()->getNEODevice()->getGmmHelper();
+        const uint64_t nonCanonizedGpuAddress = gmmHelper->decanonize(kernelImmData.getIsaGraphicsAllocation()->getGpuAddress() + kernelImmData.getIsaOffsetInParentAllocation());
+        return infoWriter.writeValue(nonCanonizedGpuAddress);
+    }
 
     default:
         return CL_INVALID_VALUE;
-        break;
     }
-
-    auto getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, pSrc, srcSize);
-    retVal = changeGetInfoStatusToCLResultType(getInfoStatus);
-    GetInfo::setParamValueReturnSize(paramValueSizeRet, srcSize, getInfoStatus);
-
-    return retVal;
 }
 
 cl_int Kernel::getWorkGroupInfo(cl_device_id device,
@@ -141,18 +189,10 @@ cl_int Kernel::getWorkGroupInfo(cl_device_id device,
                                 size_t paramValueSize,
                                 void *paramValue,
                                 size_t *paramValueSizeRet) const {
-    cl_int retVal = CL_INVALID_VALUE;
-    const void *pSrc = nullptr;
-    size_t srcSize = GetInfo::invalidSourceSize;
+    const InfoWriter infoWriter(paramValue, paramValueSize, paramValueSizeRet);
     const auto &kernelInfo = *getL0Object()->getImmutableData()->getKernelInfo();
     const auto maxSimdSize = static_cast<size_t>(kernelInfo.getMaxSimdSize());
-    size_t subGroupCountForNdrange = 0u;
     size_t numDimensions = 0u;
-    size_t wgs = 1u;
-    cl_uint regCount = 0u;
-    cl_ulong memorySize = 0u;
-    size_t maxWorkGroupSize = 0u;
-    size_t preferredWorkGroupSizeMultiple = 0u;
 
     auto pDevice = NEO::LEO::castToObject<NEO::LEO::ClDevice>(device);
     if ((paramName == CL_KERNEL_MAX_SUB_GROUP_SIZE_FOR_NDRANGE_KHR) ||
@@ -163,13 +203,9 @@ cl_int Kernel::getWorkGroupInfo(cl_device_id device,
         if (inputValueSize % sizeof(size_t) != 0) {
             return CL_INVALID_VALUE;
         }
-        if (nullptr == pDevice) {
-            return CL_INVALID_DEVICE;
-        }
         numDimensions = inputValueSize / sizeof(size_t);
-        if (numDimensions == 0 ||
-            numDimensions > static_cast<size_t>(pDevice->getDeviceInfo().maxWorkItemDimensions)) {
-            return CL_INVALID_VALUE;
+        if (const auto ret = validateNumDimensions(pDevice, numDimensions); ret != CL_SUCCESS) {
+            return ret;
         }
     }
 
@@ -184,12 +220,8 @@ cl_int Kernel::getWorkGroupInfo(cl_device_id device,
             return CL_INVALID_VALUE;
         }
         numDimensions = paramValueSize / sizeof(size_t);
-        if (nullptr == pDevice) {
-            return CL_INVALID_DEVICE;
-        }
-        if (numDimensions == 0 ||
-            numDimensions > static_cast<size_t>(pDevice->getDeviceInfo().maxWorkItemDimensions)) {
-            return CL_INVALID_VALUE;
+        if (const auto ret = validateNumDimensions(pDevice, numDimensions); ret != CL_SUCCESS) {
+            return ret;
         }
     }
 
@@ -201,170 +233,102 @@ cl_int Kernel::getWorkGroupInfo(cl_device_id device,
     const auto rootDeviceIndex = pDevice ? pDevice->getRootDeviceIndex() : this->program->getContext()->getDefaultRootDeviceIndex();
     zeKernelGetProperties(this->getL0Handle(rootDeviceIndex), &kernelProperties);
 
-    size_t requiredWorkgroupSize[3] = {kernelProperties.requiredGroupSizeX, kernelProperties.requiredGroupSizeY, kernelProperties.requiredGroupSizeZ};
-    size_t requiredSubgroupSize = kernelProperties.requiredSubgroupSize;
-    size_t maxNumSubGroups = kernelProperties.maxNumSubgroups;
-    size_t compileNumSubGroups = kernelProperties.requiredNumSubGroups;
-    std::array<size_t, 3> localSizeForSubGroupCount = {0u, 0u, 0u};
     switch (paramName) {
     case CL_KERNEL_WORK_GROUP_SIZE:
-        maxWorkGroupSize = static_cast<size_t>(kernelMaxGroupSizeProperties.maxGroupSize);
-        srcSize = sizeof(maxWorkGroupSize);
-        pSrc = &maxWorkGroupSize;
-        break;
+        return infoWriter.writeValue(static_cast<size_t>(kernelMaxGroupSizeProperties.maxGroupSize));
 
     case CL_KERNEL_COMPILE_WORK_GROUP_SIZE:
-        srcSize = sizeof(requiredWorkgroupSize);
-        pSrc = requiredWorkgroupSize;
-        break;
+        return infoWriter.writeValue(std::array<size_t, 3>{kernelProperties.requiredGroupSizeX, kernelProperties.requiredGroupSizeY, kernelProperties.requiredGroupSizeZ});
 
     case CL_KERNEL_PREFERRED_WORK_GROUP_SIZE_MULTIPLE:
-        preferredWorkGroupSizeMultiple = static_cast<size_t>(kernelPreferredGroupSizeProperties.preferredMultiple);
-        srcSize = sizeof(preferredWorkGroupSizeMultiple);
-        pSrc = &preferredWorkGroupSizeMultiple;
-        break;
+        return infoWriter.writeValue(static_cast<size_t>(kernelPreferredGroupSizeProperties.preferredMultiple));
 
     case CL_KERNEL_LOCAL_MEM_SIZE:
-        memorySize = kernelProperties.localMemSize;
-        srcSize = sizeof(memorySize);
-        pSrc = &memorySize;
-        break;
+        return infoWriter.writeValue(static_cast<cl_ulong>(kernelProperties.localMemSize));
 
     case CL_KERNEL_SPILL_MEM_SIZE_INTEL:
-        memorySize = kernelProperties.spillMemSize;
-        srcSize = sizeof(memorySize);
-        pSrc = &memorySize;
-        break;
+        return infoWriter.writeValue(static_cast<cl_ulong>(kernelProperties.spillMemSize));
 
     case CL_KERNEL_PRIVATE_MEM_SIZE:
-        memorySize = kernelProperties.privateMemSize;
-        srcSize = sizeof(memorySize);
-        pSrc = &memorySize;
-        break;
+        return infoWriter.writeValue(static_cast<cl_ulong>(kernelProperties.privateMemSize));
 
     case CL_KERNEL_MAX_NUM_SUB_GROUPS:
-        srcSize = sizeof(maxNumSubGroups);
-        pSrc = &maxNumSubGroups;
-        break;
+        return infoWriter.writeValue(static_cast<size_t>(kernelProperties.maxNumSubgroups));
 
     case CL_KERNEL_COMPILE_NUM_SUB_GROUPS:
-        srcSize = sizeof(compileNumSubGroups);
-        pSrc = &compileNumSubGroups;
-        break;
+        return infoWriter.writeValue(static_cast<size_t>(kernelProperties.requiredNumSubGroups));
 
     case CL_KERNEL_COMPILE_SUB_GROUP_SIZE_INTEL:
-        srcSize = sizeof(requiredSubgroupSize);
-        pSrc = &requiredSubgroupSize;
-        break;
+        return infoWriter.writeValue(static_cast<size_t>(kernelProperties.requiredSubgroupSize));
 
     case CL_KERNEL_MAX_SUB_GROUP_SIZE_FOR_NDRANGE_KHR:
-        srcSize = sizeof(maxSimdSize);
-        pSrc = &maxSimdSize;
-        break;
+        return infoWriter.writeValue(maxSimdSize);
 
-    case CL_KERNEL_SUB_GROUP_COUNT_FOR_NDRANGE_KHR:
-        for (size_t i = 0; i < numDimensions; i++) {
-            wgs *= reinterpret_cast<const size_t *>(inputValue)[i];
-        }
-        subGroupCountForNdrange = (wgs / maxSimdSize) + std::min(static_cast<size_t>(1), wgs % maxSimdSize); // add 1 if WGS % maxSimdSize != 0
-        srcSize = sizeof(subGroupCountForNdrange);
-        pSrc = &subGroupCountForNdrange;
-        break;
+    case CL_KERNEL_SUB_GROUP_COUNT_FOR_NDRANGE_KHR: {
+        const auto ndrangeSizes = static_cast<const size_t *>(inputValue);
+        const auto wgs = std::reduce(ndrangeSizes, ndrangeSizes + numDimensions, size_t{1}, std::multiplies<>{});
+        return infoWriter.writeValue((wgs / maxSimdSize) + std::min(static_cast<size_t>(1), wgs % maxSimdSize)); // add 1 if WGS % maxSimdSize != 0
+    }
 
     case CL_KERNEL_EU_THREAD_COUNT_INTEL:
-        srcSize = sizeof(kernelInfo.kernelDescriptor.kernelAttributes.numThreadsRequired);
-        pSrc = &kernelInfo.kernelDescriptor.kernelAttributes.numThreadsRequired;
-        break;
+        return infoWriter.writeValue(kernelInfo.kernelDescriptor.kernelAttributes.numThreadsRequired);
+
     case CL_KERNEL_REGISTER_COUNT_INTEL:
-        regCount = kernelInfo.kernelDescriptor.kernelAttributes.numGrfRequired;
-        srcSize = sizeof(regCount);
-        pSrc = &regCount;
-        break;
+        return infoWriter.writeValue(static_cast<cl_uint>(kernelInfo.kernelDescriptor.kernelAttributes.numGrfRequired));
+
     case CL_KERNEL_LOCAL_SIZE_FOR_SUB_GROUP_COUNT: {
-        auto largestCompiledSIMDSize = static_cast<size_t>(kernelInfo.getMaxSimdSize());
-        auto maxRequiredWorkGroupSize = static_cast<size_t>(kernelInfo.getMaxRequiredWorkGroupSize(kernelMaxGroupSizeProperties.maxGroupSize));
-        auto subGroupsNum = *reinterpret_cast<const size_t *>(inputValue);
-        auto workGroupSize = subGroupsNum * largestCompiledSIMDSize;
+        const auto maxRequiredWorkGroupSize = static_cast<size_t>(kernelInfo.getMaxRequiredWorkGroupSize(kernelMaxGroupSizeProperties.maxGroupSize));
+        const auto subGroupsNum = *static_cast<const size_t *>(inputValue);
+        auto workGroupSize = subGroupsNum * maxSimdSize;
         // return workgroup size in first dimension, the rest shall be 1 in positive case
         if (workGroupSize > maxRequiredWorkGroupSize) {
             workGroupSize = 0;
         }
         // If no work group size can accommodate the requested number of subgroups, return 0 in each element of the returned array.
-        localSizeForSubGroupCount = {workGroupSize, (workGroupSize > 0) ? 1u : 0u, (workGroupSize > 0) ? 1u : 0u};
-        srcSize = sizeof(size_t) * numDimensions;
-        pSrc = localSizeForSubGroupCount.data();
-    } break;
+        const size_t remainingDimensionsSize = (workGroupSize > 0) ? 1u : 0u;
+        const std::array<size_t, 3> localSizeForSubGroupCount = {workGroupSize, remainingDimensionsSize, remainingDimensionsSize};
+        return infoWriter.writeBytes(localSizeForSubGroupCount.data(), sizeof(size_t) * numDimensions);
+    }
+
     default:
         return CL_INVALID_VALUE;
     }
-
-    auto getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, pSrc, srcSize);
-    retVal = changeGetInfoStatusToCLResultType(getInfoStatus);
-    GetInfo::setParamValueReturnSize(paramValueSizeRet, srcSize, getInfoStatus);
-
-    return retVal;
 }
 
 cl_int Kernel::getArgInfo(cl_uint argIndex, cl_kernel_arg_info paramName, size_t paramValueSize,
                           void *paramValue, size_t *paramValueSizeRet) const {
-    cl_int retVal;
-    const void *pSrc = nullptr;
-    size_t srcSize = GetInfo::invalidSourceSize;
     const auto &kernelInfo = *getL0Object()->getImmutableData()->getKernelInfo();
     const auto &args = kernelInfo.kernelDescriptor.payloadMappings.explicitArgs;
 
     if (argIndex >= args.size()) {
-        retVal = CL_INVALID_ARG_INDEX;
-        return retVal;
+        return CL_INVALID_ARG_INDEX;
     }
 
     getL0Object()->populateMetadata();
 
+    const InfoWriter infoWriter(paramValue, paramValueSize, paramValueSizeRet);
     const auto &argTraits = args[argIndex].getTraits();
     const auto &argMetadata = kernelInfo.kernelDescriptor.explicitArgsExtendedMetadata[argIndex];
 
-    cl_kernel_arg_address_qualifier addressQualifier;
-    cl_kernel_arg_access_qualifier accessQualifier;
-    cl_kernel_arg_type_qualifier typeQualifier;
-
     switch (paramName) {
     case CL_KERNEL_ARG_ADDRESS_QUALIFIER:
-        addressQualifier = asClKernelArgAddressQualifier(argTraits.getAddressQualifier());
-        srcSize = sizeof(addressQualifier);
-        pSrc = &addressQualifier;
-        break;
+        return infoWriter.writeValue(asClKernelArgAddressQualifier(argTraits.getAddressQualifier()));
 
     case CL_KERNEL_ARG_ACCESS_QUALIFIER:
-        accessQualifier = asClKernelArgAccessQualifier(argTraits.getAccessQualifier());
-        srcSize = sizeof(accessQualifier);
-        pSrc = &accessQualifier;
-        break;
+        return infoWriter.writeValue(asClKernelArgAccessQualifier(argTraits.getAccessQualifier()));
 
     case CL_KERNEL_ARG_TYPE_QUALIFIER:
-        typeQualifier = asClKernelArgTypeQualifier(argTraits.typeQualifiers);
-        srcSize = sizeof(typeQualifier);
-        pSrc = &typeQualifier;
-        break;
+        return infoWriter.writeValue(asClKernelArgTypeQualifier(argTraits.typeQualifiers));
 
     case CL_KERNEL_ARG_TYPE_NAME:
-        srcSize = argMetadata.type.length() + 1;
-        pSrc = argMetadata.type.c_str();
-        break;
+        return infoWriter.writeString(argMetadata.type);
 
     case CL_KERNEL_ARG_NAME:
-        srcSize = argMetadata.argName.length() + 1;
-        pSrc = argMetadata.argName.c_str();
-        break;
+        return infoWriter.writeString(argMetadata.argName);
 
     default:
-        break;
+        return CL_INVALID_VALUE;
     }
-
-    auto getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, pSrc, srcSize);
-    retVal = changeGetInfoStatusToCLResultType(getInfoStatus);
-    GetInfo::setParamValueReturnSize(paramValueSizeRet, srcSize, getInfoStatus);
-
-    return retVal;
 }
 
 cl_int Kernel::getSuggestedLocalWorkSize(const ClDevice &clDevice, cl_uint workDim, const size_t *globalWorkSize,
@@ -383,7 +347,7 @@ cl_int Kernel::getSuggestedLocalWorkSize(const ClDevice &clDevice, cl_uint workD
     }
     auto lock = this->takeOwnership();
 
-    uint32_t globalSize[3] = {1, 1, 1};
+    std::array<uint32_t, 3> globalSize = {1, 1, 1};
     for (auto dim = 0u; dim < workDim; ++dim) {
         if (0u == globalWorkSize[dim] ||
             globalWorkSize[dim] > std::numeric_limits<uint32_t>::max()) {
@@ -395,11 +359,9 @@ cl_int Kernel::getSuggestedLocalWorkSize(const ClDevice &clDevice, cl_uint workD
     auto l0Kernel = this->getL0Object(clDevice.getRootDeviceIndex());
     const auto &requiredWorkgroupSize = l0Kernel->getKernelDescriptor().kernelAttributes.requiredWorkgroupSize;
 
-    uint32_t suggestedGroupSize[3] = {1, 1, 1};
+    std::array<uint32_t, 3> suggestedGroupSize = {1, 1, 1};
     if (0u != requiredWorkgroupSize[0]) {
-        suggestedGroupSize[0] = requiredWorkgroupSize[0];
-        suggestedGroupSize[1] = requiredWorkgroupSize[1];
-        suggestedGroupSize[2] = requiredWorkgroupSize[2];
+        suggestedGroupSize = toUint32Dims(workDim, requiredWorkgroupSize, 1u);
     } else {
         auto ret = l0Kernel->suggestGroupSize(globalSize[0], globalSize[1], globalSize[2], workDim,
                                               &suggestedGroupSize[0], &suggestedGroupSize[1], &suggestedGroupSize[2]);
@@ -408,9 +370,7 @@ cl_int Kernel::getSuggestedLocalWorkSize(const ClDevice &clDevice, cl_uint workD
         }
     }
 
-    for (auto dim = 0u; dim < workDim; ++dim) {
-        suggestedLocalWorkSize[dim] = suggestedGroupSize[dim];
-    }
+    std::copy_n(suggestedGroupSize.begin(), workDim, suggestedLocalWorkSize);
     return CL_SUCCESS;
 }
 
@@ -421,35 +381,19 @@ cl_int Kernel::setupDispatch(const ClDevice &clDevice, cl_uint workDim, const si
     const auto rootDeviceIndex = clDevice.getRootDeviceIndex();
     auto kernelHandle = this->getL0Handle(rootDeviceIndex);
 
-    uint32_t gwo[3] = {globalWorkOffset ? static_cast<uint32_t>(globalWorkOffset[0]) : 0,
-                       workDim > 1 ? static_cast<uint32_t>(globalWorkOffset ? globalWorkOffset[1] : 0) : 0,
-                       workDim > 2 ? static_cast<uint32_t>(globalWorkOffset ? globalWorkOffset[2] : 0) : 0};
-
+    const auto gwo = globalWorkOffset ? toUint32Dims(workDim, globalWorkOffset, 0u) : std::array<uint32_t, 3>{};
     zeKernelSetGlobalOffsetExp(kernelHandle, gwo[0], gwo[1], gwo[2]);
 
-    uint32_t lws[3] = {1, 1, 1};
-
+    std::array<uint32_t, 3> lws = {1, 1, 1};
     if (localWorkSize) {
-        for (cl_uint i = 0; i < workDim; ++i) {
-            if (localWorkSize[i] == 0) [[unlikely]] {
-                return CL_INVALID_WORK_GROUP_SIZE;
-            }
+        if (hasZeroSize(localWorkSize, workDim)) [[unlikely]] {
+            return CL_INVALID_WORK_GROUP_SIZE;
         }
-        lws[0] = static_cast<uint32_t>(localWorkSize[0]);
-        if (workDim > 1) {
-            lws[1] = static_cast<uint32_t>(localWorkSize[1]);
-        }
-        if (workDim > 2) {
-            lws[2] = static_cast<uint32_t>(localWorkSize[2]);
-        }
-    } else if (this->getL0Object()->getKernelDescriptor().kernelAttributes.requiredWorkgroupSize[0]) {
-        lws[0] = this->getL0Object()->getKernelDescriptor().kernelAttributes.requiredWorkgroupSize[0];
-        lws[1] = workDim > 1 ? this->getL0Object()->getKernelDescriptor().kernelAttributes.requiredWorkgroupSize[1] : 1u;
-        lws[2] = workDim > 2 ? this->getL0Object()->getKernelDescriptor().kernelAttributes.requiredWorkgroupSize[2] : 1u;
+        lws = toUint32Dims(workDim, localWorkSize, 1u);
+    } else if (const auto &requiredWorkgroupSize = this->getL0Object()->getKernelDescriptor().kernelAttributes.requiredWorkgroupSize; requiredWorkgroupSize[0]) {
+        lws = toUint32Dims(workDim, requiredWorkgroupSize, 1u);
     } else {
-        uint32_t gws[3] = {static_cast<uint32_t>(globalWorkSize[0]),
-                           workDim > 1 ? static_cast<uint32_t>(globalWorkSize[1]) : 1u,
-                           workDim > 2 ? static_cast<uint32_t>(globalWorkSize[2]) : 1u};
+        const auto gws = toUint32Dims(workDim, globalWorkSize, 1u);
         auto ret = this->getL0Object(rootDeviceIndex)->suggestGroupSize(gws[0], gws[1], gws[2], workDim, &lws[0], &lws[1], &lws[2]);
         if (ret != ZE_RESULT_SUCCESS) {
             return L0ToClResultMapper(ret);
@@ -461,16 +405,18 @@ cl_int Kernel::setupDispatch(const ClDevice &clDevice, cl_uint workDim, const si
         return L0ToClResultMapper(ret);
     }
 
-    groupCount = {static_cast<uint32_t>(globalWorkSize[0] / lws[0]),
-                  workDim > 1 ? static_cast<uint32_t>(globalWorkSize[1] / lws[1]) : 1u,
-                  workDim > 2 ? static_cast<uint32_t>(globalWorkSize[2] / lws[2]) : 1u};
+    std::array<size_t, 3> groupCounts = {1, 1, 1};
+    for (cl_uint i = 0; i < workDim; ++i) {
+        groupCounts[i] = globalWorkSize[i] / lws[i];
+    }
+    groupCount = {static_cast<uint32_t>(groupCounts[0]), static_cast<uint32_t>(groupCounts[1]), static_cast<uint32_t>(groupCounts[2])};
 
     for (cl_uint i = 0; i < workDim; ++i) {
         if (globalWorkSize[i] % lws[i] != 0) [[unlikely]] {
-            return nonUniformLaunchArgs ? this->setupNonUniformDispatch(workDim, globalWorkSize, lws, *nonUniformLaunchArgs) : CL_INVALID_WORK_GROUP_SIZE;
+            return nonUniformLaunchArgs ? this->setupNonUniformDispatch(workDim, globalWorkSize, lws.data(), *nonUniformLaunchArgs) : CL_INVALID_WORK_GROUP_SIZE;
         }
         // ze_group_count_t is 32 bit, so a group count that does not fit cannot be dispatched
-        if (!NEO::LEO::fitsInUint32(globalWorkSize[i] / lws[i])) [[unlikely]] {
+        if (!NEO::LEO::fitsInUint32(groupCounts[i])) [[unlikely]] {
             return CL_OUT_OF_RESOURCES;
         }
     }
@@ -497,14 +443,9 @@ cl_int Kernel::setupNonUniformDispatch(cl_uint workDim, const size_t *globalWork
 }
 
 cl_int Kernel::setArgumentValue(uint32_t argIndex, size_t argSize, const void *argValue) {
-    cl_int result = CL_SUCCESS;
-    for (const auto &[rootDeviceIndex, kernelHandle] : this->kernelHandles) {
-        auto ret = L0ToClResultMapper(zeKernelSetArgumentValue(kernelHandle, argIndex, argSize, argValue));
-        if (ret != CL_SUCCESS) {
-            result = ret;
-        }
-    }
-    return result;
+    return callForEachKernelHandle(this->kernelHandles, [&](ze_kernel_handle_t kernelHandle) {
+        return zeKernelSetArgumentValue(kernelHandle, argIndex, argSize, argValue);
+    });
 }
 
 void Kernel::setSharedObjArg(uint32_t argIndex, Buffer *buffer) {
@@ -541,16 +482,12 @@ cl_int Kernel::validateImmediateArgSize(uint32_t argIndex, size_t argSize) const
 
 cl_int Kernel::setIndirectAccess(cl_kernel_exec_info flag, cl_bool val) {
     auto lock = this->takeOwnership();
-    cl_int result = CL_SUCCESS;
-    if (CL_TRUE == val) {
-        for (const auto &[rootDeviceIndex, kernelHandle] : this->kernelHandles) {
-            auto ret = L0ToClResultMapper(zeKernelSetIndirectAccess(kernelHandle, NEO::LEO::Kernel::indirectAccessFlagToL0(flag)));
-            if (ret != CL_SUCCESS) {
-                result = ret;
-            }
-        }
+    if (CL_TRUE != val) {
+        return CL_SUCCESS;
     }
-    return result;
+    return callForEachKernelHandle(this->kernelHandles, [flag](ze_kernel_handle_t kernelHandle) {
+        return zeKernelSetIndirectAccess(kernelHandle, NEO::LEO::Kernel::indirectAccessFlagToL0(flag));
+    });
 }
 
 void Kernel::setExecInfoAllocations(cl_kernel_exec_info paramName, void *const *pointers, size_t numPointers) {
@@ -561,7 +498,7 @@ void Kernel::setExecInfoAllocations(cl_kernel_exec_info paramName, void *const *
     execInfoAllocations.clear();
     execInfoHasSharedSystemPointer = false;
     auto svmAllocsManager = this->getContext()->getSvmAllocsManager();
-    for (const auto &[rootDeviceIndex, kernelHandle] : this->kernelHandles) {
+    for (const auto rootDeviceIndex : this->kernelHandles | std::views::keys) {
         std::vector<GraphicsAllocation *> rootDeviceAllocations;
         for (size_t i = 0; i < numPointers; i++) {
             auto allocationData = svmAllocsManager ? svmAllocsManager->getSVMAlloc(pointers[i]) : nullptr;
@@ -578,7 +515,7 @@ void Kernel::setExecInfoAllocations(cl_kernel_exec_info paramName, void *const *
         }
     }
 
-    for (const auto &[rootDeviceIndex, kernelHandle] : this->kernelHandles) {
+    for (const auto rootDeviceIndex : this->kernelHandles | std::views::keys) {
         auto &l0KernelState = this->getL0Object(rootDeviceIndex)->getPrivateState();
         l0KernelState.execInfoUsesSystemMemory = this->svmExecInfoHasSharedSystemPointer || this->usmExecInfoHasSharedSystemPointer;
         l0KernelState.execInfoUsesImportedAllocation = false;
@@ -613,14 +550,9 @@ void Kernel::addExecInfoAllocationsToResidency(ze_command_list_handle_t commandL
 cl_int Kernel::setThreadArbitrationPolicy(uint32_t flag) {
     auto lock = this->takeOwnership();
     ze_scheduling_hint_exp_desc_t schedulingDesc{ZE_STRUCTURE_TYPE_SCHEDULING_HINT_EXP_DESC, nullptr, NEO::LEO::Kernel::schedulingHintToL0(flag)};
-    cl_int result = CL_SUCCESS;
-    for (const auto &[rootDeviceIndex, kernelHandle] : this->kernelHandles) {
-        auto ret = L0ToClResultMapper(zeKernelSchedulingHintExp(kernelHandle, &schedulingDesc));
-        if (ret != CL_SUCCESS) {
-            result = ret;
-        }
-    }
-    return result;
+    return callForEachKernelHandle(this->kernelHandles, [&schedulingDesc](ze_kernel_handle_t kernelHandle) {
+        return zeKernelSchedulingHintExp(kernelHandle, &schedulingDesc);
+    });
 }
 
 ze_kernel_indirect_access_flags_t Kernel::indirectAccessFlagToL0(cl_kernel_exec_info clFlag) {
@@ -680,10 +612,8 @@ cl_int Kernel::getMaxConcurrentWorkGroupCount(cl_uint workDim, const size_t *loc
     if (this->kernelHandles.empty()) {
         return CL_INVALID_KERNEL;
     }
-    for (cl_uint i = 0; i < workDim; i++) {
-        if (localWorkSize[i] == 0) {
-            return CL_INVALID_WORK_GROUP_SIZE;
-        }
+    if (hasZeroSize(localWorkSize, workDim)) {
+        return CL_INVALID_WORK_GROUP_SIZE;
     }
 
     auto *l0Kernel = getL0Object();

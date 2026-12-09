@@ -66,10 +66,10 @@ class Kernel : public BaseObject<_cl_kernel> {
     Context *getContext() const { return this->program->getContext(); }
 
     bool areAllArgsSet() const {
-        return std::all_of(argsSet.begin(), argsSet.end(), [](bool val) { return val; });
-    };
-    void markArgAsSet(cl_uint argIndex) { this->argsSet[argIndex] = true; };
-    size_t getNumArgs() const { return this->argsSet.size(); };
+        return std::all_of(this->argsSet.begin(), this->argsSet.end(), [](bool val) { return val; });
+    }
+    void markArgAsSet(cl_uint argIndex) { this->argsSet[argIndex] = true; }
+    size_t getNumArgs() const { return this->argsSet.size(); }
 
     cl_int setIndirectAccess(cl_kernel_exec_info flag, cl_bool val);
     void setExecInfoAllocations(cl_kernel_exec_info paramName, void *const *pointers, size_t numPointers);
@@ -90,16 +90,18 @@ class Kernel : public BaseObject<_cl_kernel> {
     bool isUsingSharedObjArgs() const { return !this->sharedObjArgs.empty(); }
     void resetSharedObjectsPatchAddresses();
 
-    ze_kernel_handle_t getL0Handle() const { return this->kernelHandles.begin()->second; };
+    ze_kernel_handle_t getL0Handle() const { return this->kernelHandles.begin()->second; }
     ze_kernel_handle_t getL0Handle(uint32_t rootDeviceIndex) const {
-        auto it = this->kernelHandles.find(rootDeviceIndex);
-        return it == this->kernelHandles.end() ? this->kernelHandles.begin()->second : it->second;
-    };
-    L0::KernelImp *getL0Object() const { return static_cast<L0::KernelImp *>(L0::Kernel::fromHandle(this->getL0Handle())); };
-    L0::KernelImp *getL0Object(uint32_t rootDeviceIndex) const { return static_cast<L0::KernelImp *>(L0::Kernel::fromHandle(this->getL0Handle(rootDeviceIndex))); };
-    const std::map<uint32_t, ze_kernel_handle_t> &getKernelHandles() const { return this->kernelHandles; };
+        const auto it = this->kernelHandles.find(rootDeviceIndex);
+        return it == this->kernelHandles.end() ? this->getL0Handle() : it->second;
+    }
+    L0::KernelImp *getL0Object() const { return toL0Object(this->getL0Handle()); }
+    L0::KernelImp *getL0Object(uint32_t rootDeviceIndex) const { return toL0Object(this->getL0Handle(rootDeviceIndex)); }
+    const std::map<uint32_t, ze_kernel_handle_t> &getKernelHandles() const { return this->kernelHandles; }
 
   protected:
+    static L0::KernelImp *toL0Object(ze_kernel_handle_t kernelHandle) { return static_cast<L0::KernelImp *>(L0::Kernel::fromHandle(kernelHandle)); }
+
     cl_int setupNonUniformDispatch(cl_uint workDim, const size_t *globalWorkSize, const uint32_t *groupSize,
                                    std::optional<L0::CmdListNonUniformLaunchArgs> &nonUniformLaunchArgs) const;
 

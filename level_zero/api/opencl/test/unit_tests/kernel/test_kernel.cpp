@@ -696,7 +696,7 @@ TEST_F(LeoKernelQueryFixture, givenLocalSizeWhenQueryingSubGroupCountForNdrangeT
     struct {
         std::vector<size_t> localSize;
         size_t expectedSubGroupCount;
-    } cases[] = {{{8u, 4u, 2u}, 4u}, {{33u}, 3u}, {{3u, 5u}, 1u}};
+    } cases[] = {{{8u, 4u, 2u}, 4u}, {{33u}, 3u}, {{3u, 5u}, 1u}, {{std::numeric_limits<size_t>::max()}, std::numeric_limits<size_t>::max() / simdSize + 1u}};
     for (const auto &testCase : cases) {
         size_t subGroupCount = 0u;
         EXPECT_EQ(CL_SUCCESS, getSubGroupInfo(CL_KERNEL_SUB_GROUP_COUNT_FOR_NDRANGE_KHR, testCase.localSize.size() * sizeof(size_t), testCase.localSize.data(), sizeof(subGroupCount), &subGroupCount, nullptr));
