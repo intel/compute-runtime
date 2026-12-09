@@ -23,7 +23,6 @@ WddmMemoryOperationsHandler::WddmMemoryOperationsHandler(Wddm *wddm) : wddm(wddm
 WddmMemoryOperationsHandler::~WddmMemoryOperationsHandler() = default;
 
 MemoryOperationsStatus WddmMemoryOperationsHandler::makeResident(Device *device, ArrayRef<GraphicsAllocation *> gfxAllocations, bool isDummyExecNeeded, const bool forcePagingFence) {
-    uint32_t totalHandlesCount = 0;
     constexpr uint32_t stackAllocations = 64;
     constexpr uint32_t stackHandlesCount = NEO::maxFragmentsCount * EngineLimits::maxHandleCount * stackAllocations;
     StackVec<D3DKMT_HANDLE, stackHandlesCount> handlesForResidency;
@@ -36,18 +35,16 @@ MemoryOperationsStatus WddmMemoryOperationsHandler::makeResident(Device *device,
 
         if (wddmAllocation->getFragmentCount() > 0) {
             for (uint32_t allocationId = 0; allocationId < wddmAllocation->getFragmentCount(); allocationId++) {
-                handlesForResidency[totalHandlesCount++] =
-                    static_cast<OsHandleWin *>(wddmAllocation->fragmentsStorage->fragmentStorageData[allocationId].osHandleStorage)->handle;
+                handlesForResidency.push_back(static_cast<OsHandleWin *>(wddmAllocation->fragmentsStorage->fragmentStorageData[allocationId].osHandleStorage)->handle);
             }
         } else {
-            memcpy_s(&handlesForResidency[totalHandlesCount],
-                     wddmAllocation->getNumGmms() * sizeof(D3DKMT_HANDLE),
-                     &wddmAllocation->getHandles()[0],
-                     wddmAllocation->getNumGmms() * sizeof(D3DKMT_HANDLE));
-            totalHandlesCount += wddmAllocation->getNumGmms();
+            const auto &handles = wddmAllocation->getHandles();
+            for (uint32_t handleId = 0; handleId < wddmAllocation->getNumGmms(); handleId++) {
+                handlesForResidency.push_back(handles[handleId]);
+            }
         }
     }
-    return residentAllocations->makeResidentResources(handlesForResidency.begin(), totalHandlesCount, totalSize);
+    return residentAllocations->makeResidentResources(handlesForResidency.data(), static_cast<uint32_t>(handlesForResidency.size()), totalSize);
 }
 
 MemoryOperationsStatus WddmMemoryOperationsHandler::evict(Device *device, GraphicsAllocation &gfxAllocation) {

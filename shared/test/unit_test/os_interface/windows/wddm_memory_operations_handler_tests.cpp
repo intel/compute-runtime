@@ -76,6 +76,27 @@ TEST_F(WddmMemoryOperationsHandlerTest, givenVariousAllocationsWhenMakingResiden
     }
 }
 
+TEST_F(WddmMemoryOperationsHandlerTest, givenAllocationsWithMoreHandlesThanOnStackCapacityWhenMakingResidentThenAllHandlesArePassedToWddm) {
+    constexpr uint32_t allocationsCount = 256u;
+    std::vector<std::unique_ptr<MockWddmAllocation>> allocations;
+    std::vector<GraphicsAllocation *> allocationPtrs;
+    std::vector<D3DKMT_HANDLE> expectedHandles;
+    D3DKMT_HANDLE nextHandle = 0x100u;
+    for (uint32_t allocationId = 0; allocationId < allocationsCount; allocationId++) {
+        auto allocation = std::make_unique<MockWddmAllocation>(rootDeviceEnvironment->getGmmHelper());
+        for (auto &handle : allocation->handles) {
+            handle = nextHandle++;
+            expectedHandles.push_back(handle);
+        }
+        allocationPtrs.push_back(allocation.get());
+        allocations.push_back(std::move(allocation));
+    }
+
+    EXPECT_EQ(MemoryOperationsStatus::success, wddmMemoryOperationsHandler->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(allocationPtrs), false, false));
+    EXPECT_EQ(expectedHandles.size(), wddm->makeResidentResult.handleCount);
+    EXPECT_EQ(expectedHandles, wddm->makeResidentResult.handlePack);
+}
+
 TEST_F(WddmMemoryOperationsHandlerTest, givenRegularAllocationWhenEvictingResidentAllocationThenEvictCalled) {
     wddm->callBaseEvict = true;
     allocationPtr->setExplicitlyMadeResident(false);
