@@ -89,6 +89,12 @@ TEST(MemoryManagerTest, WhenCallingSetSharedSystemAtomicAccessThenReturnTrue) {
     EXPECT_TRUE(memoryManager.setSharedSystemAtomicAccess(nullptr, 0u, AtomicAccessMode::none, subDeviceId, 0u));
 }
 
+TEST(MemoryManagerTest, givenOsAgnosticMemoryManagerWhenCheckingIfCachelineMisalignedHostMemoryIsMappableThenTrueIsReturned) {
+    MockExecutionEnvironment executionEnvironment(defaultHwInfo.get());
+    OsAgnosticMemoryManager memoryManager(executionEnvironment);
+    EXPECT_TRUE(memoryManager.isCachelineMisalignedHostMemoryMappable(0u));
+}
+
 TEST(MemoryManagerTest, givenNameWhenCreatingAllocationFromSharedNameThenNullptrAndInvalidNameAreReturned) {
     MockExecutionEnvironment executionEnvironment(defaultHwInfo.get());
     OsAgnosticMemoryManager memoryManager(executionEnvironment);

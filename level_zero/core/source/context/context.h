@@ -437,6 +437,7 @@ struct Context : _ze_context_handle_t, NEO::NonCopyableAndNonMovableClass {
     template <typename IpcDataT>
     void setIPCHandleData(const IpcHandleExportData &exportData, IpcDataT &ipcData);
     bool isAllocationSuitableForCompression(const StructuresLookupTable &structuresLookupTable, Device &device, size_t allocSize);
+    bool isHostPtrImportMappable(const void *hostPtr, size_t size, const RootDeviceIndicesContainer &importRootDeviceIndices) const;
     size_t getPageAlignedSizeRequired(size_t size, NEO::HeapIndex *heapRequired, size_t *pageSizeRequired) {
         return getPageAlignedSizeRequired(nullptr, size, heapRequired, pageSizeRequired);
     }

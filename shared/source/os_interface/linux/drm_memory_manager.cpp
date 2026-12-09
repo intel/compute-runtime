@@ -2921,6 +2921,10 @@ bool DrmMemoryManager::isCpuMappingCoherent(const GraphicsAllocation &graphicsAl
     return bo != nullptr && productHelper.isCoherentAllocation(bo->peekPatIndex()).value_or(false);
 }
 
+bool DrmMemoryManager::isCachelineMisalignedHostMemoryMappable(uint32_t rootDeviceIndex) const {
+    return !executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->getHelper<ProductHelper>().isL3FlushAfterPostSyncSupported();
+}
+
 int DrmMemoryManager::obtainFdFromHandle(int boHandle, uint32_t rootDeviceIndex) {
     auto &drm = this->getDrm(rootDeviceIndex);
     auto ioctlHelper = drm.getIoctlHelper();

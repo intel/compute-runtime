@@ -13,6 +13,7 @@
 #include "shared/source/execution_environment/root_device_environment.h"
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/bindless_heaps_helper.h"
+#include "shared/source/helpers/cache_policy.h"
 #include "shared/source/helpers/debug_helpers.h"
 #include "shared/source/helpers/driver_model_type.h"
 #include "shared/source/helpers/gfx_core_helper.h"
@@ -44,6 +45,7 @@
 #include "level_zero/driver_experimental/zex_memory.h"
 #include "level_zero/zer_api.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstring>
 
@@ -248,6 +250,9 @@ ze_result_t Context::allocHostMem(const ze_host_mem_alloc_desc_t *hostMemDesc,
             if (requestedSize != lookupTable.externalMemmapSystem.size) {
                 return ZE_RESULT_ERROR_INVALID_ARGUMENT;
             }
+            if (!isHostPtrImportMappable(lookupTable.externalMemmapSystem.systemMemory, lookupTable.externalMemmapSystem.size, this->rootDeviceIndices)) {
+                return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+            }
         }
         if (!this->driverHandle->getMemoryManager()->isHostMemoryMappable(lookupTable.externalMemmapSystem.systemMemory, lookupTable.externalMemmapSystem.size,
                                                                           !unifiedMemoryProperties.allocationFlags.flags.readOnly)) {
@@ -262,6 +267,10 @@ ze_result_t Context::allocHostMem(const ze_host_mem_alloc_desc_t *hostMemDesc,
             return ZE_RESULT_SUCCESS;
         }
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+    }
+
+    if ((hostMemDesc->flags & ZEX_HOST_MEM_ALLOC_FLAG_USE_HOST_PTR) && !isHostPtrImportMappable(*ptr, size, this->rootDeviceIndices)) {
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
     }
 
     unifiedMemoryProperties.allocationFlags.flags.ipcSupportedAllocationByDefault = 0;
@@ -300,6 +309,16 @@ ze_result_t Context::allocHostMem(const ze_host_mem_alloc_desc_t *hostMemDesc,
     *ptr = usmPtr;
 
     return ZE_RESULT_SUCCESS;
+}
+
+bool Context::isHostPtrImportMappable(const void *hostPtr, size_t size, const RootDeviceIndicesContainer &importRootDeviceIndices) const {
+    if (NEO::debugManager.flags.EnableUsmHostPtrFragments.get() != 1 || NEO::isL3Capable(hostPtr, size)) {
+        return true;
+    }
+    const auto memoryManager = this->driverHandle->getMemoryManager();
+    return std::all_of(importRootDeviceIndices.begin(), importRootDeviceIndices.end(), [memoryManager](const uint32_t rootDeviceIndex) {
+        return memoryManager->isCachelineMisalignedHostMemoryMappable(rootDeviceIndex);
+    });
 }
 
 bool Context::isDeviceDefinedForThisContext(Device *inDevice) {
@@ -547,6 +566,10 @@ ze_result_t Context::allocSharedMem(ze_device_handle_t hDevice,
     }
 
     if (hostMemDesc->flags & ZEX_HOST_MEM_ALLOC_FLAG_USE_HOST_PTR) {
+        const auto importRootDeviceIndices = unifiedMemoryProperties.device ? RootDeviceIndicesContainer{unifiedMemoryProperties.getRootDeviceIndex()} : unifiedMemoryProperties.rootDeviceIndices;
+        if (!isHostPtrImportMappable(*ptr, size, importRootDeviceIndices)) {
+            return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+        }
         unifiedMemoryProperties.allocationFlags.hostptr = reinterpret_cast<uintptr_t>(*ptr);
     }
 

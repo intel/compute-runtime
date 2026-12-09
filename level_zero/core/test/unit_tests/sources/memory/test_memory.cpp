@@ -1286,6 +1286,77 @@ TEST_F(MemoryTest, givenUsmHostPtrFragmentsEnabledWhenAllocatingHostMemoryWithUn
     alignedFree(buffer);
 }
 
+TEST_F(MemoryTest, givenCachelineMisalignedHostMemoryNotMappableWhenImportingHostMemoryNotAlignedToCachelineThenImportIsRejectedWithUnsupportedFeatureOnlyWithUsmHostPtrFragmentsEnabled) {
+    enum class ImportType { externalMemmap,
+                            hostUseHostPtr,
+                            sharedUseHostPtr };
+    DebugManagerStateRestore restorer;
+    auto memoryManager = static_cast<MockMemoryManager *>(driverHandle->getMemoryManager());
+    auto buffer = alignedMalloc(2 * MemoryConstants::pageSize, MemoryConstants::pageSize);
+    ze_external_memmap_sysmem_ext_desc_t sysMemDesc = {ZE_STRUCTURE_TYPE_EXTERNAL_MEMMAP_SYSMEM_EXT_DESC};
+    ze_host_mem_alloc_desc_t externalMemmapDesc = {};
+    externalMemmapDesc.pNext = &sysMemDesc;
+    ze_host_mem_alloc_desc_t useHostPtrDesc = {};
+    useHostPtrDesc.flags = ZEX_HOST_MEM_ALLOC_FLAG_USE_HOST_PTR;
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    const auto importHostMemory = [&](ImportType importType, void *hostPtr, size_t size) {
+        sysMemDesc.pSystemMemory = hostPtr;
+        sysMemDesc.size = size;
+        void *const initialPtr = importType == ImportType::externalMemmap ? nullptr : hostPtr;
+        void *ptr = initialPtr;
+        ze_result_t result = ZE_RESULT_SUCCESS;
+        switch (importType) {
+        case ImportType::externalMemmap:
+            result = context->allocHostMem(&externalMemmapDesc, size, 0u, &ptr);
+            break;
+        case ImportType::hostUseHostPtr:
+            result = context->allocHostMem(&useHostPtrDesc, size, 0u, &ptr);
+            break;
+        case ImportType::sharedUseHostPtr:
+            result = context->allocSharedMem(device->toHandle(), &deviceDesc, &useHostPtrDesc, size, 0u, &ptr);
+            break;
+        }
+        if (result == ZE_RESULT_SUCCESS) {
+            EXPECT_EQ(hostPtr, ptr);
+            EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
+        } else {
+            EXPECT_EQ(initialPtr, ptr);
+        }
+        return result;
+    };
+    const std::pair<void *, size_t> cachelineMisalignedRanges[] = {{ptrOffset(buffer, 0x10), MemoryConstants::pageSize}, {buffer, 100u}};
+
+    for (const auto importType : {ImportType::externalMemmap, ImportType::hostUseHostPtr, ImportType::sharedUseHostPtr}) {
+        for (const auto usmHostPtrFragments : {-1, 0, 1}) {
+            debugManager.flags.EnableUsmHostPtrFragments.set(usmHostPtrFragments);
+            const ze_result_t expectedResult = usmHostPtrFragments == 1 ? ZE_RESULT_ERROR_UNSUPPORTED_FEATURE : ZE_RESULT_SUCCESS;
+            for (const auto &[hostPtr, size] : cachelineMisalignedRanges) {
+                memoryManager->cachelineMisalignedHostMemoryNotMappableRootDevices.set();
+                EXPECT_EQ(expectedResult, importHostMemory(importType, hostPtr, size));
+
+                memoryManager->cachelineMisalignedHostMemoryNotMappableRootDevices.reset();
+                EXPECT_EQ(ZE_RESULT_SUCCESS, importHostMemory(importType, hostPtr, size));
+            }
+
+            memoryManager->cachelineMisalignedHostMemoryNotMappableRootDevices.set();
+            EXPECT_EQ(ZE_RESULT_SUCCESS, importHostMemory(importType, ptrOffset(buffer, MemoryConstants::cacheLineSize), MemoryConstants::pageSize));
+        }
+    }
+    alignedFree(buffer);
+}
+
+TEST_F(MemoryTest, givenUsmHostPtrFragmentsEnabledAndCachelineMisalignedHostMemoryNotMappableWhenAllocatingHostMemoryOfCachelineMisalignedSizeWithoutHostPtrThenAllocationIsNotRejected) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.EnableUsmHostPtrFragments.set(1);
+    static_cast<MockMemoryManager *>(driverHandle->getMemoryManager())->cachelineMisalignedHostMemoryNotMappableRootDevices.set();
+    ze_host_mem_alloc_desc_t hostDesc = {};
+    void *ptr = nullptr;
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->allocHostMem(&hostDesc, 100u, 0u, &ptr));
+    EXPECT_NE(nullptr, ptr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
+}
+
 TEST_F(MemoryTest, givenPageAlignedExternalMemmapOrUsmHostPtrFragmentsDisabledWhenAllocatingHostMemoryWithSizeDifferentFromDescriptorSizeThenAllocationIsNotRejected) {
     DebugManagerStateRestore restorer;
     auto buffer = alignedMalloc(2 * MemoryConstants::pageSize, MemoryConstants::pageSize);
@@ -6844,6 +6915,26 @@ struct AllocHostMemoryTest : public ::testing::Test {
     const uint32_t numRootDevices = 2u;
     L0::Context *context = nullptr;
 };
+
+TEST_F(AllocHostMemoryTest, givenUsmHostPtrFragmentsEnabledAndCachelineMisalignedHostMemoryNotMappableOnSecondRootDeviceWhenImportingHostPtrNotAlignedToCachelineThenOnlyImportBoundOnSecondRootDeviceIsRejectedWithUnsupportedFeature) {
+    debugManager.flags.EnableUsmHostPtrFragments.set(1);
+    static_cast<MockMemoryManager *>(driverHandle->getMemoryManager())->cachelineMisalignedHostMemoryNotMappableRootDevices.set(1u);
+    auto buffer = alignedMalloc(2 * MemoryConstants::pageSize, MemoryConstants::pageSize);
+    void *const hostPtr = ptrOffset(buffer, 0x10);
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    ze_host_mem_alloc_desc_t hostDesc = {};
+    hostDesc.flags = ZEX_HOST_MEM_ALLOC_FLAG_USE_HOST_PTR;
+    void *ptr = hostPtr;
+
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, context->allocHostMem(&hostDesc, MemoryConstants::pageSize, 0u, &ptr));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, context->allocSharedMem(nullptr, &deviceDesc, &hostDesc, MemoryConstants::pageSize, 0u, &ptr));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, context->allocSharedMem(driverHandle->devices[1]->toHandle(), &deviceDesc, &hostDesc, MemoryConstants::pageSize, 0u, &ptr));
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->allocSharedMem(driverHandle->devices[0]->toHandle(), &deviceDesc, &hostDesc, MemoryConstants::pageSize, 0u, &ptr));
+    EXPECT_EQ(hostPtr, ptr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
+    alignedFree(buffer);
+}
 
 TEST_F(AllocHostMemoryTest,
        whenCallingAllocHostMemThenAllocateGraphicsMemoryWithPropertiesIsCalledTheNumberOfTimesOfRootDevices) {

@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <bitset>
 #include <functional>
 #include <mutex>
 
@@ -173,6 +174,8 @@ class MockMemoryManager : public MemoryManagerCreate<OsAgnosticMemoryManager> {
     }
     bool isHostMemoryMappableResult = true;
     bool isHostMemoryMappableWritable = false;
+    bool isCachelineMisalignedHostMemoryMappable(uint32_t rootDeviceIndex) const override { return !cachelineMisalignedHostMemoryNotMappableRootDevices.test(rootDeviceIndex); }
+    std::bitset<maxRootDeviceIndices> cachelineMisalignedHostMemoryNotMappableRootDevices;
 
     GraphicsAllocation *allocate32BitGraphicsMemory(uint32_t rootDeviceIndex, size_t size, const void *ptr, AllocationType allocationType);
     GraphicsAllocation *allocate32BitGraphicsMemoryImpl(const AllocationData &allocationData) override;

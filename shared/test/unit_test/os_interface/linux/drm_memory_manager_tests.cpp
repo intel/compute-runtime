@@ -2810,6 +2810,21 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenLockableBufferWhenAllocatingMemory
     std::swap(rootDeviceEnvironment.productHelper, productHelper);
 }
 
+HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenL3FlushAfterPostSyncSupportWhenCheckingIfCachelineMisalignedHostMemoryIsMappableThenFalseIsReturnedOnlyIfL3FlushAfterPostSyncIsSupported) {
+    auto &rootDeviceEnvironment = *executionEnvironment->rootDeviceEnvironments[rootDeviceIndex];
+    std::unique_ptr<ProductHelper> productHelper = std::make_unique<MockProductHelper>();
+    auto mockProductHelper = static_cast<MockProductHelper *>(productHelper.get());
+    std::swap(rootDeviceEnvironment.productHelper, productHelper);
+
+    mockProductHelper->isL3FlushAfterPostSyncSupportedResult = false;
+    EXPECT_TRUE(memoryManager->isCachelineMisalignedHostMemoryMappable(rootDeviceIndex));
+
+    mockProductHelper->isL3FlushAfterPostSyncSupportedResult = true;
+    EXPECT_FALSE(memoryManager->isCachelineMisalignedHostMemoryMappable(rootDeviceIndex));
+
+    std::swap(rootDeviceEnvironment.productHelper, productHelper);
+}
+
 struct CoherentPat19ProductHelper : MockProductHelper {
     std::optional<bool> isCoherentAllocation(uint64_t patIndex) const override { return patIndex == 19u; }
 };
