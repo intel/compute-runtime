@@ -8,6 +8,7 @@
 #include "shared/source/device/device.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
+#include "shared/test/common/mocks/mock_driver_info.h"
 #include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/api/opencl/extensions/public/cl_ext_private.h"
@@ -501,6 +502,39 @@ TEST_F(ClDeviceDefaultNonUniformWorkGroupInfoTest, givenDefaultLeoEnableNonUnifo
 
 TEST_F(ClDeviceEnabledNonUniformWorkGroupInfoTest, givenLeoEnableNonUniformWorkGroupsEnabledWhenQueryingNonUniformWorkGroupSupportThenFalseIsStillReturned) {
     EXPECT_EQ(static_cast<cl_bool>(CL_FALSE), queryNonUniformWorkGroupSupport());
+}
+
+struct ClDevicePciBusInfoTest : public ClDeviceInfoTest {
+    std::unique_ptr<ClDevice> createClDeviceWithPciBusInfo(const PhysicalDevicePciBusInfo &pciBusInfo) {
+        auto driverInfo = std::make_unique<DriverInfoMock>();
+        driverInfo->setPciBusInfo(pciBusInfo);
+        auto l0Device = clDevice->getL0Object();
+        auto originalDriverInfo = std::move(l0Device->driverInfo);
+        l0Device->driverInfo = std::move(driverInfo);
+        auto newClDevice = std::make_unique<ClDevice>(platform, clDevice->getL0Handle());
+        l0Device->driverInfo = std::move(originalDriverInfo);
+        return newClDevice;
+    }
+};
+
+TEST_F(ClDevicePciBusInfoTest, givenValidPciBusInfoWhenQueryingPciBusInfoThenItIsReturned) {
+    auto deviceWithPciBusInfo = createClDeviceWithPciBusInfo(PhysicalDevicePciBusInfo(1, 2, 3, 4));
+
+    cl_device_pci_bus_info_khr pciBusInfo{};
+    size_t retSize = 0;
+    EXPECT_EQ(CL_SUCCESS, deviceWithPciBusInfo->getDeviceInfo(CL_DEVICE_PCI_BUS_INFO_KHR, sizeof(pciBusInfo), &pciBusInfo, &retSize));
+    EXPECT_EQ(sizeof(pciBusInfo), retSize);
+    EXPECT_EQ(1u, pciBusInfo.pci_domain);
+    EXPECT_EQ(2u, pciBusInfo.pci_bus);
+    EXPECT_EQ(3u, pciBusInfo.pci_device);
+    EXPECT_EQ(4u, pciBusInfo.pci_function);
+}
+
+TEST_F(ClDevicePciBusInfoTest, givenInvalidPciBusInfoWhenQueryingPciBusInfoThenInvalidValueIsReturned) {
+    auto deviceWithoutPciBusInfo = createClDeviceWithPciBusInfo(PhysicalDevicePciBusInfo::invalid());
+
+    cl_device_pci_bus_info_khr pciBusInfo{};
+    EXPECT_EQ(CL_INVALID_VALUE, deviceWithoutPciBusInfo->getDeviceInfo(CL_DEVICE_PCI_BUS_INFO_KHR, sizeof(pciBusInfo), &pciBusInfo, nullptr));
 }
 
 struct ClRootDeviceWithPhysicalAdaptersFixture : public L0::ult::SingleRootMultiSubDeviceFixture {
