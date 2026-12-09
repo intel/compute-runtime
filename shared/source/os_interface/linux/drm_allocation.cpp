@@ -108,6 +108,13 @@ void DrmAllocation::clearInternalHandle(uint32_t handleId) {
     handles[handleId] = std::numeric_limits<uint64_t>::max();
 }
 
+bool DrmAllocation::hasInternalHandle(uint32_t handleId) const {
+    if (parentAllocation) {
+        return static_cast<const DrmAllocation *>(parentAllocation)->hasInternalHandle(handleId);
+    }
+    return handles[handleId] != std::numeric_limits<uint64_t>::max();
+}
+
 int DrmAllocation::createInternalHandle(MemoryManager *memoryManager, uint32_t handleId, uint64_t &handle, void *reservedHandleData) {
     return peekInternalHandle(memoryManager, handleId, handle, reservedHandleData);
 }

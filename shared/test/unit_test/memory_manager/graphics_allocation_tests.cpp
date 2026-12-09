@@ -147,6 +147,11 @@ TEST(GraphicsAllocationTest, givenGraphicsAllocationWhenCheckingPartialObjectMap
     EXPECT_FALSE(graphicsAllocation.isPartialObjectMapping());
 }
 
+TEST(GraphicsAllocationTest, givenGraphicsAllocationWhenCheckingInternalHandleThenDefaultImplementationReturnsFalse) {
+    MockGraphicsAllocation graphicsAllocation;
+    EXPECT_FALSE(graphicsAllocation.hasInternalHandle(0u));
+}
+
 TEST(GraphicsAllocationTest, givenGraphicsAllocationWhenUpdatedTaskCountThenOnlyOneTaskCountIsUpdated) {
     MockGraphicsAllocation graphicsAllocation;
     graphicsAllocation.updateTaskCount(1u, 0u);

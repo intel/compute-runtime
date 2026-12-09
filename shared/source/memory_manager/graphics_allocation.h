@@ -368,6 +368,7 @@ class GraphicsAllocation : NEO::NonCopyableAndNonMovableClass {
     virtual int createInternalHandle(MemoryManager *memoryManager, uint32_t handleId, uint64_t &handle, void *reservedHandleData) { return 0; }
     virtual int peekInternalHandle(MemoryManager *memoryManager, uint64_t &handle, void *reservedHandleData) { return 0; }
     virtual void clearInternalHandle(uint32_t handleId) { return; }
+    virtual bool hasInternalHandle(uint32_t handleId) const { return false; }
 
     virtual int peekInternalHandle(MemoryManager *memoryManager, uint32_t handleId, uint64_t &handle, void *reservedHandleData) {
         return 0;

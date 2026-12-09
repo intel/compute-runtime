@@ -25,6 +25,7 @@
 #include "level_zero/core/test/unit_tests/fixtures/memory_ipc_fixture.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_event.h"
 
+#include <array>
 #include <memory>
 #include <vector>
 
@@ -65,6 +66,8 @@ class IpcImplicitScalingObtainFdMockGraphicsAllocation : public NEO::DrmAllocati
 
 class MemoryManagerIpcImplicitScalingObtainFdMock : public NEO::DrmMemoryManager {
   public:
+    using NEO::DrmMemoryManager::closeFunction;
+
     MemoryManagerIpcImplicitScalingObtainFdMock(NEO::ExecutionEnvironment &executionEnvironment) : NEO::DrmMemoryManager(GemCloseWorkerMode::gemCloseWorkerInactive, false, false, executionEnvironment) {}
 
     NEO::GraphicsAllocation *createGraphicsAllocationFromSharedHandle(const OsHandleData &osHandleData, const AllocationProperties &properties, bool requireSpecificBitness, bool isHostIpcAllocation, bool reuseSharedAllocation, void *mapPointer) override { return nullptr; }
@@ -1107,6 +1110,92 @@ TEST_F(MemoryExportImportImplicitScalingTest,
 
     result = context->freeMem(ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+}
+
+namespace {
+constexpr int firstExportedFd = 100;
+std::array<uint32_t, 4> closeCountsPerExportedFd{};
+
+int countExportedFdClose(int fd) {
+    const auto index = fd - firstExportedFd;
+    if (index >= 0 && static_cast<size_t>(index) < closeCountsPerExportedFd.size()) {
+        closeCountsPerExportedFd[index]++;
+    }
+    return 0;
+}
+} // namespace
+
+struct MemoryExportImportObtainFdCloseTest : public MemoryExportImportObtainFdTest {
+    void SetUp() override {
+        MemoryExportImportObtainFdTest::SetUp();
+        auto drm = static_cast<DrmMockResources *>(executionEnvironment->rootDeviceEnvironments[0]->osInterface->getDriverModel()->as<NEO::Drm>());
+        drm->outputFd = firstExportedFd;
+        drm->incrementOutputFdAfterCall = true;
+        closeCountsPerExportedFd.fill(0u);
+        currMemoryManager->closeFunction = countExportedFdClose;
+        ze_device_mem_alloc_desc_t deviceDesc = {};
+        ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocDeviceMem(driverHandle->devices[0]->toHandle(), &deviceDesc, 1024u, 1u, &ptr));
+    }
+
+    void exportIpcHandles() {
+        uint32_t numIpcHandles = 2u;
+        std::vector<ze_ipc_mem_handle_t> ipcHandles(numIpcHandles);
+        ASSERT_EQ(ZE_RESULT_SUCCESS, context->getIpcMemHandles(ptr, &numIpcHandles, ipcHandles.data()));
+    }
+
+    void importPeerAllocation() {
+        uintptr_t peerGpuAddress = 0u;
+        auto allocData = driverHandle->getSvmAllocsManager()->getSVMAlloc(ptr);
+        ASSERT_NE(nullptr, allocData);
+        EXPECT_NE(nullptr, driverHandle->getPeerAllocation(driverHandle->devices[1], allocData, ptr, &peerGpuAddress, nullptr, false));
+    }
+
+    void *ptr = nullptr;
+};
+
+TEST_F(MemoryExportImportObtainFdCloseTest, givenIpcExportedAllocationWhenPeerAllocationIsImportedAndMemoryIsFreedThenEachExportedFdIsClosedOnce) {
+    exportIpcHandles();
+    importPeerAllocation();
+    EXPECT_EQ(0u, closeCountsPerExportedFd[0]);
+    EXPECT_EQ(0u, closeCountsPerExportedFd[1]);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
+
+    EXPECT_EQ(1u, closeCountsPerExportedFd[0]);
+    EXPECT_EQ(1u, closeCountsPerExportedFd[1]);
+    EXPECT_EQ(0u, closeCountsPerExportedFd[2]);
+}
+
+TEST_F(MemoryExportImportObtainFdCloseTest, givenPeerAllocationImportedBeforeIpcExportWhenMemoryIsFreedThenEachExportedFdIsClosedOnce) {
+    importPeerAllocation();
+    EXPECT_EQ(1u, closeCountsPerExportedFd[0]);
+    EXPECT_EQ(1u, closeCountsPerExportedFd[1]);
+
+    exportIpcHandles();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
+
+    EXPECT_EQ(1u, closeCountsPerExportedFd[0]);
+    EXPECT_EQ(1u, closeCountsPerExportedFd[1]);
+    EXPECT_EQ(1u, closeCountsPerExportedFd[2]);
+    EXPECT_EQ(1u, closeCountsPerExportedFd[3]);
+}
+
+TEST_F(MemoryExportImportObtainFdCloseTest, givenIpcExportedAllocationWithoutPeerImportWhenMemoryIsFreedThenEachExportedFdIsClosedOnce) {
+    exportIpcHandles();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
+
+    EXPECT_EQ(1u, closeCountsPerExportedFd[0]);
+    EXPECT_EQ(1u, closeCountsPerExportedFd[1]);
+    EXPECT_EQ(0u, closeCountsPerExportedFd[2]);
+}
+
+TEST_F(MemoryExportImportObtainFdCloseTest, givenPeerAllocationWithoutIpcExportWhenMemoryIsFreedThenEachExportedFdIsClosedOnce) {
+    importPeerAllocation();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
+
+    EXPECT_EQ(1u, closeCountsPerExportedFd[0]);
+    EXPECT_EQ(1u, closeCountsPerExportedFd[1]);
+    EXPECT_EQ(0u, closeCountsPerExportedFd[2]);
 }
 
 } // namespace ult

@@ -83,6 +83,37 @@ TEST_F(DrmAllocationViewTest, whenClearInternalHandleOnViewThenDelegatesToParent
     parentAllocation->getBufferObjectToModify(0) = nullptr;
 }
 
+TEST_F(DrmAllocationViewTest, givenAllocationWhenInternalHandleIsPeekedAndClearedThenHasInternalHandleFollowsIt) {
+    auto bo = std::make_unique<BufferObject>(0u, drm, 3u, 0, 0, 1);
+    parentAllocation->getBufferObjectToModify(0) = bo.get();
+
+    EXPECT_FALSE(parentAllocation->hasInternalHandle(0u));
+
+    uint64_t handle = 0;
+    EXPECT_EQ(0, parentAllocation->peekInternalHandle(memoryManager.get(), 0u, handle, nullptr));
+    EXPECT_TRUE(parentAllocation->hasInternalHandle(0u));
+
+    parentAllocation->clearInternalHandle(0u);
+    EXPECT_FALSE(parentAllocation->hasInternalHandle(0u));
+
+    parentAllocation->getBufferObjectToModify(0) = nullptr;
+}
+
+TEST_F(DrmAllocationViewTest, whenHasInternalHandleOnViewThenDelegatesToParent) {
+    auto bo = std::make_unique<BufferObject>(0u, drm, 3u, 0, 0, 1);
+    parentAllocation->getBufferObjectToModify(0) = bo.get();
+
+    auto view = std::unique_ptr<DrmAllocation>(static_cast<DrmAllocation *>(parentAllocation->createView(viewOffset, viewSize)));
+    EXPECT_FALSE(view->hasInternalHandle(0u));
+
+    uint64_t handle = 0;
+    EXPECT_EQ(0, parentAllocation->peekInternalHandle(memoryManager.get(), 0u, handle, nullptr));
+    EXPECT_TRUE(view->hasInternalHandle(0u));
+
+    parentAllocation->clearInternalHandle(0u);
+    parentAllocation->getBufferObjectToModify(0) = nullptr;
+}
+
 TEST_F(DrmAllocationViewTest, whenFreeingViewAllocationThenMemoryManagerReturnsEarly) {
     auto view = parentAllocation->createView(viewOffset, viewSize);
 

@@ -101,6 +101,8 @@ class DrmAllocation : public GraphicsAllocation {
 
     void clearInternalHandle(uint32_t handleId) override;
 
+    bool hasInternalHandle(uint32_t handleId) const override;
+
     int peekInternalHandle(MemoryManager *memoryManager, uint64_t &handle, void *reservedHandleData) override;
 
     int peekInternalHandle(MemoryManager *memoryManager, uint32_t handleId, uint64_t &handle, void *reservedHandleData) override;

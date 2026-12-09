@@ -28,6 +28,10 @@ class MockMultiHandleGraphicsAllocation : public MockGraphicsAllocation {
 
     uint32_t getNumHandles() override { return numHandles; }
 
+    bool hasInternalHandle(uint32_t handleId) const override {
+        return handleId < exportedHandles.size() && exportedHandles[handleId];
+    }
+
     int peekInternalHandle(MemoryManager *memoryManager, uint32_t handleId, uint64_t &handle, void *reservedHandleData) override {
         peekInternalHandleIndexedCalls++;
         lastRequestedHandleId = handleId;
@@ -43,6 +47,7 @@ class MockMultiHandleGraphicsAllocation : public MockGraphicsAllocation {
     uint32_t lastRequestedHandleId = 0u;
     int peekInternalHandleIndexedResult = 0;
     uint32_t peekFailAfterCalls = std::numeric_limits<uint32_t>::max();
+    std::vector<bool> exportedHandles;
 };
 
 class FdTrackingMemoryManager : public MockMemoryManager {
@@ -627,6 +632,108 @@ TEST_F(PeerAllocationFdTrackingTest, givenSingleHandleImportSucceedsWhenGettingP
     EXPECT_EQ(0xDEADBEEFull, memoryManager->closeCalls[0].handle);
     EXPECT_EQ(0u, memoryManager->closeCalls[0].handleId);
     EXPECT_EQ(&source, memoryManager->closeCalls[0].alloc);
+}
+
+TEST_F(PeerAllocationFdTrackingTest, givenMultiHandleAllocationWithHandleExportedBeforeImportWhenImportSucceedsThenOnlyHandlesNotExportedBeforeAreClosed) {
+    SVMAllocsManager::MapBasedAllocationTracker storage;
+    MockMultiHandleGraphicsAllocation source;
+    source.numHandles = 3u;
+    source.exportedHandles = {false, true, false};
+
+    SvmAllocationData sourceData(numRootDevices);
+    sourceData.gpuAllocations.addAllocation(&source);
+
+    PeerAllocationDeps deps{};
+    deps.importFd = [](Device *, uint64_t, AllocationType, void *, GraphicsAllocation **,
+                       SvmAllocationData &, bool) -> void * { return nullptr; };
+    deps.importFds = [](Device *, const std::vector<osHandle> &, void *,
+                        GraphicsAllocation **, SvmAllocationData &, bool) -> void * {
+        return reinterpret_cast<void *>(0xBADC0FFEULL);
+    };
+    deps.decompressP2P = [](GraphicsAllocation *) {};
+
+    void *basePtr = reinterpret_cast<void *>(0x13000);
+    uintptr_t peerGpuAddress = 0;
+    SvmAllocationData *peerData = nullptr;
+
+    auto result = memoryManager->getOrImportPeerAllocation(device1.get(), svmAllocsManager.get(),
+                                                           storage, &sourceData, basePtr,
+                                                           &peerGpuAddress, &peerData, false, deps);
+
+    EXPECT_NE(nullptr, result);
+    ASSERT_EQ(2u, memoryManager->closeCalls.size());
+    EXPECT_EQ(0u, memoryManager->closeCalls[0].handleId);
+    EXPECT_EQ(2u, memoryManager->closeCalls[1].handleId);
+    EXPECT_EQ(0x1000ull, memoryManager->closeCalls[0].handle);
+    EXPECT_EQ(0x1002ull, memoryManager->closeCalls[1].handle);
+}
+
+TEST_F(PeerAllocationFdTrackingTest, givenMultiHandlePeekFailsMidWayWhenFirstHandleWasExportedBeforeImportThenNoHandleIsClosed) {
+    SVMAllocsManager::MapBasedAllocationTracker storage;
+    MockMultiHandleGraphicsAllocation source;
+    source.numHandles = 3u;
+    source.peekFailAfterCalls = 1u;
+    source.exportedHandles = {true, false, false};
+
+    SvmAllocationData sourceData(numRootDevices);
+    sourceData.gpuAllocations.addAllocation(&source);
+
+    PeerAllocationDeps deps{};
+    deps.importFd = [](Device *, uint64_t, AllocationType, void *, GraphicsAllocation **,
+                       SvmAllocationData &, bool) -> void * { return nullptr; };
+    deps.importFds = [](Device *, const std::vector<osHandle> &, void *,
+                        GraphicsAllocation **, SvmAllocationData &, bool) -> void * {
+        return reinterpret_cast<void *>(0xBADC0FFEULL);
+    };
+    deps.decompressP2P = [](GraphicsAllocation *) {};
+
+    void *basePtr = reinterpret_cast<void *>(0x14000);
+    uintptr_t peerGpuAddress = 0;
+    SvmAllocationData *peerData = nullptr;
+
+    auto result = memoryManager->getOrImportPeerAllocation(device1.get(), svmAllocsManager.get(),
+                                                           storage, &sourceData, basePtr,
+                                                           &peerGpuAddress, &peerData, false, deps);
+
+    EXPECT_EQ(nullptr, result);
+    EXPECT_TRUE(memoryManager->closeCalls.empty());
+}
+
+TEST_F(PeerAllocationFdTrackingTest, givenSingleHandleExportedBeforeImportWhenImportSucceedsThenSourceHandleIsNotClosed) {
+    SVMAllocsManager::MapBasedAllocationTracker storage;
+    MockMultiHandleGraphicsAllocation source;
+    source.numHandles = 0u;
+    source.internalHandle = 0xDEADBEEFull;
+    source.exportedHandles = {true};
+
+    SvmAllocationData sourceData(numRootDevices);
+    sourceData.gpuAllocations.addAllocation(&source);
+
+    MockGraphicsAllocation peerAlloc;
+    peerAlloc.gpuAddress = 0xC0FFEE000ull;
+
+    PeerAllocationDeps deps{};
+    deps.importFd = [&peerAlloc](Device *, uint64_t, AllocationType, void *, GraphicsAllocation **pAlloc,
+                                 SvmAllocationData &, bool) -> void * {
+        if (pAlloc) {
+            *pAlloc = &peerAlloc;
+        }
+        return reinterpret_cast<void *>(peerAlloc.gpuAddress);
+    };
+    deps.importFds = [](Device *, const std::vector<osHandle> &, void *, GraphicsAllocation **,
+                        SvmAllocationData &, bool) -> void * { return nullptr; };
+    deps.decompressP2P = [](GraphicsAllocation *) {};
+
+    void *basePtr = reinterpret_cast<void *>(0x15000);
+    uintptr_t peerGpuAddress = 0;
+    SvmAllocationData *peerData = nullptr;
+
+    auto result = memoryManager->getOrImportPeerAllocation(device1.get(), svmAllocsManager.get(),
+                                                           storage, &sourceData, basePtr,
+                                                           &peerGpuAddress, &peerData, false, deps);
+
+    EXPECT_EQ(&peerAlloc, result);
+    EXPECT_TRUE(memoryManager->closeCalls.empty());
 }
 
 TEST_F(PeerAllocationFdTrackingTest, givenSingleHandleImportFailsWhenGettingPeerAllocationThenOriginalAllocSharedHandleIsNotMutated) {

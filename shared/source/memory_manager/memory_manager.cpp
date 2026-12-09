@@ -1917,12 +1917,16 @@ GraphicsAllocation *MemoryManager::getOrImportPeerAllocation(Device *device,
         if (numHandles > 1) {
             UNRECOVERABLE_IF(numHandles == 0);
             std::vector<osHandle> handles;
+            std::vector<bool> handlesExportedBeforeImport;
             std::vector<uint8_t> reservedHandleDataStorage;
             if (deps.reservedHandleDataAvailable) {
                 reservedHandleDataStorage.resize(numHandles * reservedHandleDataSize, 0u);
             }
             auto closeImportedHandles = [&]() {
                 for (uint32_t handleId = 0; handleId < handles.size(); handleId++) {
+                    if (handlesExportedBeforeImport[handleId]) {
+                        continue;
+                    }
                     uint64_t handle = handles[handleId];
                     this->closeInternalHandle(handle, handleId, originalAlloc);
                 }
@@ -1932,12 +1936,14 @@ GraphicsAllocation *MemoryManager::getOrImportPeerAllocation(Device *device,
                 void *reservedHandleData = deps.reservedHandleDataAvailable
                                                ? reservedHandleDataStorage.data() + i * reservedHandleDataSize
                                                : nullptr;
+                const bool handleExportedBeforeImport = alloc->hasInternalHandle(i);
                 int ret = alloc->peekInternalHandle(this, i, handle, reservedHandleData);
                 if (ret < 0) {
                     closeImportedHandles();
                     return nullptr;
                 }
                 handles.push_back(static_cast<osHandle>(handle));
+                handlesExportedBeforeImport.push_back(handleExportedBeforeImport);
             }
             auto neoDevice = device->getRootDevice();
             // Prefer the fd handles; fall back to the reserved handle data only if the fd import fails.
@@ -1972,6 +1978,7 @@ GraphicsAllocation *MemoryManager::getOrImportPeerAllocation(Device *device,
             if (deps.reservedHandleDataAvailable) {
                 reservedHandleData = reservedHandleDataStorage;
             }
+            const bool handleExportedBeforeImport = alloc->hasInternalHandle(0u);
             int ret = alloc->peekInternalHandle(this, handle, reservedHandleData);
             if (ret < 0) {
                 return nullptr;
@@ -1990,7 +1997,9 @@ GraphicsAllocation *MemoryManager::getOrImportPeerAllocation(Device *device,
             if (alloc != originalAlloc) {
                 alloc->setSharedHandle(std::numeric_limits<osHandle>::max());
             }
-            this->closeInternalHandle(handle, 0u, originalAlloc);
+            if (!handleExportedBeforeImport) {
+                this->closeInternalHandle(handle, 0u, originalAlloc);
+            }
         }
 
         if (peerPtr == nullptr) {
