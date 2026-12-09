@@ -233,9 +233,6 @@ Image *VASurface::createSharedVaSurface(Context *context, VASharingFunctions *sh
     ze_image_handle_t imageHandle{};
     const auto ret = createSharedImage(context, l0imageDesc, imgFormat, baseImageHandle, imageHandle);
     if (ret != ZE_RESULT_SUCCESS) {
-        if (baseImageHandle != nullptr) {
-            zeImageDestroy(baseImageHandle);
-        }
         errorCode.set(L0ToClResultMapper(ret));
         return nullptr;
     }

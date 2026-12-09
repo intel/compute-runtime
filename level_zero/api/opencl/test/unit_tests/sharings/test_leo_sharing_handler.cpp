@@ -15,6 +15,7 @@
 #include "level_zero/api/opencl/source/mem_obj/leo_buffer.h"
 #include "level_zero/api/opencl/source/sharings/leo_sharing.h"
 #include "level_zero/api/opencl/test/common/fixtures/capturing_context.h"
+#include "level_zero/api/opencl/test/common/fixtures/image_destroy_fixture.h"
 #include "level_zero/api/opencl/test/common/fixtures/ocl_fixture.h"
 #include "level_zero/core/source/driver/driver_handle.h"
 
@@ -362,6 +363,24 @@ TEST_F(SharingHandlerFixture, givenUpdateDataWhenConstructedThenDefaultsAreNeutr
     EXPECT_EQ(0u, updateData.sharedHandle);
     EXPECT_EQ(nullptr, updateData.memObject);
     EXPECT_EQ(nullptr, updateData.updateData);
+}
+
+TEST_F(SharingHandlerFixture, givenBaseImageWhenSharedImageViewCreationFailsThenBaseImageIsDestroyed) {
+    uint32_t baseImageDestroyCount = 0u;
+    auto baseImageHandle = (new ViewFailingL0Image(baseImageDestroyCount))->toHandle();
+    ze_image_desc_t imageDesc{ZE_STRUCTURE_TYPE_IMAGE_DESC};
+    imageDesc.type = ZE_IMAGE_TYPE_2D;
+    imageDesc.width = 4u;
+    imageDesc.height = 4u;
+    imageDesc.depth = 1u;
+    const cl_image_format imageFormat{CL_R, CL_UNORM_INT8};
+    ze_image_handle_t imageHandle = nullptr;
+
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, createSharedImage(leoContext.get(), imageDesc, imageFormat, baseImageHandle, imageHandle));
+
+    EXPECT_EQ(nullptr, imageHandle);
+    EXPECT_EQ(1u, baseImageDestroyCount);
+    EXPECT_EQ(nullptr, imageDesc.pNext);
 }
 
 } // namespace ult

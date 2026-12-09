@@ -84,6 +84,29 @@ struct DestroyCountingL0Image : public L0::ImageImp {
     uint32_t &destroyCount;
 };
 
+struct ViewFailingL0Image : public DestroyCountingL0Image {
+    explicit ViewFailingL0Image(uint32_t &destroyCount) : DestroyCountingL0Image(nullptr, destroyCount) {}
+
+    ze_result_t createView(L0::Device *device, const ze_image_desc_t *desc, ze_image_handle_t *pImage) override {
+        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+    }
+};
+
+struct ViewFailingImageContext : public ImageDescCapturingContext {
+    using ImageDescCapturingContext::ImageDescCapturingContext;
+
+    ze_result_t createImage(ze_device_handle_t hDevice, const ze_image_desc_t *desc, ze_image_handle_t *phImage) override {
+        if (!createImageSucceeds) {
+            return ImageDescCapturingContext::createImage(hDevice, desc, phImage);
+        }
+        *phImage = (new ViewFailingL0Image(baseImageDestroyCount))->toHandle();
+        return ZE_RESULT_SUCCESS;
+    }
+
+    bool createImageSucceeds = false;
+    uint32_t baseImageDestroyCount = 0u;
+};
+
 struct ImageDeferredDestroyTest : public ImageDestructorTest {
     void SetUp() override {
         ImageDestructorTest::SetUp();

@@ -220,9 +220,6 @@ Image *D3DTexture<D3D>::create2d(Context *context, D3DTexture2d *d3dTexture, cl_
 
     ze_image_handle_t baseImageHandle{};
     const auto releaseOnFailure = [&](ze_result_t result) -> Image * {
-        if (baseImageHandle != nullptr) {
-            zeImageDestroy(baseImageHandle);
-        }
         if (!sharedResource) {
             sharingFcns->release(textureStaging);
         }

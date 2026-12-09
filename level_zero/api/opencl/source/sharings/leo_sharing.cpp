@@ -45,6 +45,9 @@ ze_result_t createSharedImage(Context *context, ze_image_desc_t &imageDesc, cons
     const auto result = baseImageHandle ? zeImageViewCreateExp(l0Context, l0Device, &imageDesc, baseImageHandle, &imageHandle)
                                         : zeImageCreate(l0Context, l0Device, &imageDesc, &imageHandle);
     imageDesc.pNext = srgbExtDesc.pNext;
+    if (result != ZE_RESULT_SUCCESS && baseImageHandle != nullptr) {
+        zeImageDestroy(baseImageHandle);
+    }
     return result;
 }
 
