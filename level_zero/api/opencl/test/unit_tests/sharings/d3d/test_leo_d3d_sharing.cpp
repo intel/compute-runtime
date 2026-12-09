@@ -6,13 +6,13 @@
  */
 
 #include "shared/source/helpers/image_plane.h"
-#include "shared/test/common/test_macros/mock_method_macros.h"
 #include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/api/opencl/source/context/leo_context.h"
 #include "level_zero/api/opencl/source/sharings/d3d/leo_d3d_sharing.h"
 #include "level_zero/api/opencl/source/sharings/d3d/leo_d3d_texture.h"
 #include "level_zero/api/opencl/source/sharings/leo_sharing_factory.h"
+#include "level_zero/api/opencl/test/unit_tests/sharings/d3d/d3d_sharing_fixture.h"
 
 #include "CL/cl.h"
 
@@ -23,61 +23,6 @@
 namespace NEO {
 namespace LEO {
 namespace ult {
-
-template <typename D3D>
-class MockD3DSharingFunctions : public D3DSharingFunctions<D3D> {
-    typedef typename D3D::D3DDevice D3DDevice;
-    typedef typename D3D::D3DQuery D3DQuery;
-    typedef typename D3D::D3DFence D3DFence;
-    typedef typename D3D::D3DResource D3DResource;
-
-  public:
-    MockD3DSharingFunctions() : D3DSharingFunctions<D3D>(reinterpret_cast<D3DDevice *>(0x1)) {}
-
-    void createQuery(D3DQuery **query) override {
-        createQueryCalled++;
-        *query = queryToReturn;
-    }
-
-    void createFence(D3DFence **fence) override {
-        createFenceCalled++;
-        *fence = fenceToReturn;
-    }
-
-    void addRef(D3DResource *resource) override {
-        addRefCalled++;
-    }
-
-    void release(IUnknown *resource) override {
-        releaseCalled++;
-        releaseParamsPassed.push_back(resource);
-    }
-
-    void copySubresourceRegion(D3DResource *dst, cl_uint dstSubresource, D3DResource *src, cl_uint srcSubresource) override {
-        copySubresourceRegionCalled++;
-    }
-
-    bool checkFormatSupport(DXGI_FORMAT format, UINT *pFormat) override {
-        *pFormat = formatSupportToReturn;
-        return true;
-    }
-
-    ADDMETHOD_NOBASE_VOIDRETURN(flushAndWait, (D3DQuery * query));
-    ADDMETHOD_NOBASE_VOIDRETURN(signalAndWait, (D3DFence * fence));
-    ADDMETHOD_NOBASE_VOIDRETURN(getDeviceContext, (D3DQuery * query));
-    ADDMETHOD_NOBASE_VOIDRETURN(releaseDeviceContext, (D3DQuery * query));
-
-    D3DQuery *queryToReturn = nullptr;
-    D3DFence *fenceToReturn = nullptr;
-    UINT formatSupportToReturn = D3D11_FORMAT_SUPPORT_TEXTURE2D | D3D11_FORMAT_SUPPORT_TEXTURE3D;
-
-    uint32_t createQueryCalled = 0u;
-    uint32_t createFenceCalled = 0u;
-    uint32_t addRefCalled = 0u;
-    uint32_t releaseCalled = 0u;
-    uint32_t copySubresourceRegionCalled = 0u;
-    StackVec<IUnknown *, 4> releaseParamsPassed{};
-};
 
 struct MockD3DContext : public Context {
     MockD3DContext() : Context(nullptr, nullptr, 0, nullptr, false) {
@@ -229,11 +174,11 @@ TEST_F(D3D11SharingTest, givenNonSharedResourceWhenSharingIsDestroyedThenStaging
         auto sharing = createSharing(false);
     }
 
-    ASSERT_EQ(4u, mockSharingFcns->releaseCalled);
-    EXPECT_EQ(reinterpret_cast<IUnknown *>(&dummyResourceStaging), mockSharingFcns->releaseParamsPassed[0]);
-    EXPECT_EQ(reinterpret_cast<IUnknown *>(&dummyResource), mockSharingFcns->releaseParamsPassed[1]);
-    EXPECT_EQ(reinterpret_cast<IUnknown *>(mockSharingFcns->queryToReturn), mockSharingFcns->releaseParamsPassed[2]);
-    EXPECT_EQ(reinterpret_cast<IUnknown *>(mockSharingFcns->fenceToReturn), mockSharingFcns->releaseParamsPassed[3]);
+    ASSERT_EQ(4u, mockSharingFcns->releasedResources.size());
+    EXPECT_EQ(reinterpret_cast<IUnknown *>(&dummyResourceStaging), mockSharingFcns->releasedResources[0]);
+    EXPECT_EQ(reinterpret_cast<IUnknown *>(&dummyResource), mockSharingFcns->releasedResources[1]);
+    EXPECT_EQ(reinterpret_cast<IUnknown *>(mockSharingFcns->queryToReturn), mockSharingFcns->releasedResources[2]);
+    EXPECT_EQ(reinterpret_cast<IUnknown *>(mockSharingFcns->fenceToReturn), mockSharingFcns->releasedResources[3]);
 }
 
 TEST_F(D3D11SharingTest, givenSharedResourceWhenSharingIsDestroyedThenResourceQueryAndFenceAreReleased) {
@@ -241,10 +186,10 @@ TEST_F(D3D11SharingTest, givenSharedResourceWhenSharingIsDestroyedThenResourceQu
         auto sharing = createSharing(true);
     }
 
-    ASSERT_EQ(3u, mockSharingFcns->releaseCalled);
-    EXPECT_EQ(reinterpret_cast<IUnknown *>(&dummyResource), mockSharingFcns->releaseParamsPassed[0]);
-    EXPECT_EQ(reinterpret_cast<IUnknown *>(mockSharingFcns->queryToReturn), mockSharingFcns->releaseParamsPassed[1]);
-    EXPECT_EQ(reinterpret_cast<IUnknown *>(mockSharingFcns->fenceToReturn), mockSharingFcns->releaseParamsPassed[2]);
+    ASSERT_EQ(3u, mockSharingFcns->releasedResources.size());
+    EXPECT_EQ(reinterpret_cast<IUnknown *>(&dummyResource), mockSharingFcns->releasedResources[0]);
+    EXPECT_EQ(reinterpret_cast<IUnknown *>(mockSharingFcns->queryToReturn), mockSharingFcns->releasedResources[1]);
+    EXPECT_EQ(reinterpret_cast<IUnknown *>(mockSharingFcns->fenceToReturn), mockSharingFcns->releasedResources[2]);
 }
 
 TEST_F(D3D11SharingTest, givenNoD3DFenceWhenSharingIsDestroyedThenNullFenceIsPassedToRelease) {
@@ -254,8 +199,8 @@ TEST_F(D3D11SharingTest, givenNoD3DFenceWhenSharingIsDestroyedThenNullFenceIsPas
         auto sharing = createSharing(true);
     }
 
-    ASSERT_EQ(3u, mockSharingFcns->releaseCalled);
-    EXPECT_EQ(nullptr, mockSharingFcns->releaseParamsPassed[2]);
+    ASSERT_EQ(3u, mockSharingFcns->releasedResources.size());
+    EXPECT_EQ(nullptr, mockSharingFcns->releasedResources[2]);
 }
 
 TEST_F(D3D10SharingTest, givenD3D10SharingWhenSynchronizingObjectThenFlushAndWaitIsUsedInsteadOfSignalAndWait) {
@@ -278,8 +223,8 @@ TEST_F(D3D10SharingTest, givenD3D10SharingWhenDestroyedThenFenceIsReleased) {
     }
 
     EXPECT_EQ(1u, mockSharingFcns->createFenceCalled);
-    ASSERT_EQ(3u, mockSharingFcns->releaseCalled);
-    EXPECT_EQ(reinterpret_cast<IUnknown *>(mockSharingFcns->fenceToReturn), mockSharingFcns->releaseParamsPassed[2]);
+    ASSERT_EQ(3u, mockSharingFcns->releasedResources.size());
+    EXPECT_EQ(reinterpret_cast<IUnknown *>(mockSharingFcns->fenceToReturn), mockSharingFcns->releasedResources[2]);
 }
 
 TEST_F(D3D9SharingTest, givenD3D9SharingWhenSynchronizingObjectThenFlushAndWaitIsUsedInsteadOfSignalAndWait) {

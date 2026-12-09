@@ -15,66 +15,17 @@
 #include "level_zero/api/opencl/source/sharings/d3d/leo_d3d_texture.h"
 #include "level_zero/api/opencl/test/common/fixtures/capturing_context.h"
 #include "level_zero/api/opencl/test/common/fixtures/image_destroy_fixture.h"
-#include "level_zero/api/opencl/test/common/fixtures/ocl_fixture.h"
+#include "level_zero/api/opencl/test/unit_tests/sharings/d3d/d3d_sharing_fixture.h"
 
 #include "CL/cl.h"
-
-#include <memory>
-#include <vector>
 
 namespace NEO {
 namespace LEO {
 namespace ult {
 
-class MockD3D11SharingFunctions : public D3DSharingFunctions<D3DTypesHelper::D3D11> {
-  public:
-    MockD3D11SharingFunctions() : D3DSharingFunctions<D3DTypesHelper::D3D11>(reinterpret_cast<ID3D11Device *>(0x1)) {}
-
-    void getBufferDesc(D3D11_BUFFER_DESC *bufferDesc, ID3D11Buffer *buffer) override {
-        *bufferDesc = bufferDescToReturn;
-    }
-
-    void createBuffer(ID3D11Buffer **buffer, unsigned int width) override {
-        *buffer = bufferStagingToReturn;
-    }
-
-    void getTexture2dDesc(D3D11_TEXTURE2D_DESC *textureDesc, ID3D11Texture2D *texture) override {
-        *textureDesc = texture2dDescToReturn;
-    }
-
-    void createTexture2d(ID3D11Texture2D **texture, D3D11_TEXTURE2D_DESC *desc, cl_uint subresource) override {
-        *texture = textureStagingToReturn;
-    }
-
-    cl_int validateFormatSupport(DXGI_FORMAT format, cl_mem_object_type type) override {
-        return CL_SUCCESS;
-    }
-
-    void getSharedHandle(ID3D11Resource *resource, void **handle) override {
-        *handle = reinterpret_cast<void *>(0x400);
-    }
-
-    void addRef(ID3D11Resource *resource) override {}
-
-    void release(IUnknown *resource) override {
-        releasedResources.push_back(resource);
-    }
-
-    D3D11_BUFFER_DESC bufferDescToReturn = {};
-    ID3D11Buffer *bufferStagingToReturn = reinterpret_cast<ID3D11Buffer *>(0x200);
-    D3D11_TEXTURE2D_DESC texture2dDescToReturn = {};
-    ID3D11Texture2D *textureStagingToReturn = reinterpret_cast<ID3D11Texture2D *>(0x300);
-    std::vector<IUnknown *> releasedResources;
-};
-
-struct D3D11CreateErrorTest : public Test<OclFixture> {
+struct D3D11CreateErrorTest : public D3DCreateTest<D3DTypesHelper::D3D11, ViewFailingImageContext> {
     void SetUp() override {
-        Test<OclFixture>::SetUp();
-        cl_device_id clDeviceId = platform->getDevices()[0].get();
-        capturingContext = std::make_unique<ViewFailingImageContext>(driverHandle.get(), platform->getDevices()[0]->getL0Handle());
-        leoContext = std::make_unique<Context>(nullptr, capturingContext->toHandle(), 1, &clDeviceId, true);
-        ASSERT_EQ(CL_SUCCESS, leoContext->initialize());
-        sharingFcns = new MockD3D11SharingFunctions();
+        D3DCreateTest::SetUp();
         sharingFcns->bufferDescToReturn.ByteWidth = 64u;
         sharingFcns->texture2dDescToReturn.Width = 64u;
         sharingFcns->texture2dDescToReturn.Height = 32u;
@@ -82,20 +33,10 @@ struct D3D11CreateErrorTest : public Test<OclFixture> {
         sharingFcns->texture2dDescToReturn.ArraySize = 1u;
         sharingFcns->texture2dDescToReturn.SampleDesc.Count = 1u;
         sharingFcns->texture2dDescToReturn.Format = DXGI_FORMAT_NV12;
-        leoContext->registerSharing(sharingFcns);
-    }
-
-    void TearDown() override {
-        leoContext.reset();
-        capturingContext.reset();
-        Test<OclFixture>::TearDown();
     }
 
     ID3D11Buffer *d3dBuffer = reinterpret_cast<ID3D11Buffer *>(0x100);
     ID3D11Texture2D *d3dTexture = reinterpret_cast<ID3D11Texture2D *>(0x100);
-    std::unique_ptr<ViewFailingImageContext> capturingContext;
-    std::unique_ptr<Context> leoContext;
-    MockD3D11SharingFunctions *sharingFcns = nullptr;
 };
 
 TEST_F(D3D11CreateErrorTest, givenNonSharedBufferWhenDeviceAllocationFailsThenErrorIsReturnedAndStagingBufferIsReleased) {
@@ -130,7 +71,7 @@ TEST_F(D3D11CreateErrorTest, givenNonSharedPlanarTextureWhenBaseImageCreationFai
     EXPECT_EQ(CL_INVALID_VALUE, retCode);
     EXPECT_EQ(0u, capturingContext->baseImageDestroyCount);
     ASSERT_EQ(1u, sharingFcns->releasedResources.size());
-    EXPECT_EQ(reinterpret_cast<IUnknown *>(sharingFcns->textureStagingToReturn), sharingFcns->releasedResources[0]);
+    EXPECT_EQ(reinterpret_cast<IUnknown *>(sharingFcns->texture2dStagingToReturn), sharingFcns->releasedResources[0]);
 }
 
 TEST_F(D3D11CreateErrorTest, givenNonSharedPlanarTextureWhenPlaneViewCreationFailsThenBaseImageIsDestroyedAndStagingTextureIsReleased) {
@@ -143,64 +84,24 @@ TEST_F(D3D11CreateErrorTest, givenNonSharedPlanarTextureWhenPlaneViewCreationFai
     EXPECT_EQ(CL_INVALID_VALUE, retCode);
     EXPECT_EQ(1u, capturingContext->baseImageDestroyCount);
     ASSERT_EQ(1u, sharingFcns->releasedResources.size());
-    EXPECT_EQ(reinterpret_cast<IUnknown *>(sharingFcns->textureStagingToReturn), sharingFcns->releasedResources[0]);
+    EXPECT_EQ(reinterpret_cast<IUnknown *>(sharingFcns->texture2dStagingToReturn), sharingFcns->releasedResources[0]);
 }
 
-class MockD3D9SurfaceSharingFunctions : public D3DSharingFunctions<D3DTypesHelper::D3D9> {
-  public:
-    MockD3D9SurfaceSharingFunctions() : D3DSharingFunctions<D3DTypesHelper::D3D9>(reinterpret_cast<IDirect3DDevice9 *>(0x1)) {}
-
-    void updateDevice(IDirect3DResource9 *resource) override {}
-
-    void getTexture2dDesc(D3DSURFACE_DESC *textureDesc, IDirect3DSurface9 *texture) override {
-        *textureDesc = surfaceDescToReturn;
-    }
-
-    void createTexture2d(IDirect3DSurface9 **texture, D3DSURFACE_DESC *desc, cl_uint subresource) override {
-        *texture = surfaceStagingToReturn;
-    }
-
-    void addRef(IDirect3DResource9 *resource) override {}
-
-    void release(IUnknown *resource) override {
-        releasedResources.push_back(resource);
-    }
-
-    D3DSURFACE_DESC surfaceDescToReturn = {};
-    IDirect3DSurface9 *surfaceStagingToReturn = reinterpret_cast<IDirect3DSurface9 *>(0x200);
-    std::vector<IUnknown *> releasedResources;
-};
-
-struct D3D9SurfaceCreateTest : public Test<OclFixture> {
+struct D3D9SurfaceCreateTest : public D3DCreateTest<D3DTypesHelper::D3D9, ViewFailingImageContext> {
     void SetUp() override {
-        Test<OclFixture>::SetUp();
-        cl_device_id clDeviceId = platform->getDevices()[0].get();
-        capturingContext = std::make_unique<ViewFailingImageContext>(driverHandle.get(), platform->getDevices()[0]->getL0Handle());
-        leoContext = std::make_unique<Context>(nullptr, capturingContext->toHandle(), 1, &clDeviceId, true);
-        ASSERT_EQ(CL_SUCCESS, leoContext->initialize());
-        sharingFcns = new MockD3D9SurfaceSharingFunctions();
-        sharingFcns->surfaceDescToReturn.Width = 64u;
-        sharingFcns->surfaceDescToReturn.Height = 32u;
-        sharingFcns->surfaceDescToReturn.Pool = D3DPOOL_DEFAULT;
-        leoContext->registerSharing(sharingFcns);
+        D3DCreateTest::SetUp();
+        sharingFcns->texture2dDescToReturn.Width = 64u;
+        sharingFcns->texture2dDescToReturn.Height = 32u;
+        sharingFcns->texture2dDescToReturn.Pool = D3DPOOL_DEFAULT;
         surfaceInfo.resource = reinterpret_cast<IDirect3DSurface9 *>(0x100);
     }
 
-    void TearDown() override {
-        leoContext.reset();
-        capturingContext.reset();
-        Test<OclFixture>::TearDown();
-    }
-
     cl_dx9_surface_info_khr surfaceInfo = {};
-    std::unique_ptr<ViewFailingImageContext> capturingContext;
-    std::unique_ptr<Context> leoContext;
-    MockD3D9SurfaceSharingFunctions *sharingFcns = nullptr;
 };
 
 TEST_F(D3D9SurfaceCreateTest, givenSharedPlanarSurfaceWhenPlaneViewCreationFailsThenBaseImageIsDestroyedAndErrorIsReturned) {
     capturingContext->createImageSucceeds = true;
-    sharingFcns->surfaceDescToReturn.Format = static_cast<D3DFORMAT>(MAKEFOURCC('N', 'V', '1', '2'));
+    sharingFcns->texture2dDescToReturn.Format = static_cast<D3DFORMAT>(MAKEFOURCC('N', 'V', '1', '2'));
     surfaceInfo.shared_handle = reinterpret_cast<HANDLE>(0x300);
 
     cl_int retCode = CL_SUCCESS;
@@ -213,8 +114,8 @@ TEST_F(D3D9SurfaceCreateTest, givenSharedPlanarSurfaceWhenPlaneViewCreationFails
 }
 
 TEST_F(D3D9SurfaceCreateTest, givenNonSharedRenderTargetSurfaceWhenImageCreationFailsThenStagingSurfaceIsReleasedAndErrorIsReturned) {
-    sharingFcns->surfaceDescToReturn.Format = D3DFMT_A8R8G8B8;
-    sharingFcns->surfaceDescToReturn.Usage = D3DResourceFlags::USAGE_RENDERTARGET;
+    sharingFcns->texture2dDescToReturn.Format = D3DFMT_A8R8G8B8;
+    sharingFcns->texture2dDescToReturn.Usage = D3DResourceFlags::USAGE_RENDERTARGET;
 
     cl_int retCode = CL_SUCCESS;
     auto image = D3DSurface::create(leoContext.get(), &surfaceInfo, CL_MEM_READ_WRITE, CL_ADAPTER_D3D9EX_KHR, 0u, &retCode);
@@ -223,7 +124,7 @@ TEST_F(D3D9SurfaceCreateTest, givenNonSharedRenderTargetSurfaceWhenImageCreation
     EXPECT_EQ(CL_INVALID_VALUE, retCode);
     EXPECT_EQ(1u, capturingContext->capturedImageDescs.size());
     ASSERT_EQ(1u, sharingFcns->releasedResources.size());
-    EXPECT_EQ(reinterpret_cast<IUnknown *>(sharingFcns->surfaceStagingToReturn), sharingFcns->releasedResources[0]);
+    EXPECT_EQ(reinterpret_cast<IUnknown *>(sharingFcns->texture2dStagingToReturn), sharingFcns->releasedResources[0]);
 }
 
 } // namespace ult

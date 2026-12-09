@@ -15,13 +15,11 @@
 #include "level_zero/api/opencl/source/os_interface/windows/leo_d3d_sharing_functions.h"
 #include "level_zero/api/opencl/source/sharings/d3d/leo_d3d_texture.h"
 #include "level_zero/api/opencl/test/common/fixtures/capturing_context.h"
-#include "level_zero/api/opencl/test/common/fixtures/ocl_fixture.h"
+#include "level_zero/api/opencl/test/unit_tests/sharings/d3d/d3d_sharing_fixture.h"
 
 #include "CL/cl.h"
 
-#include <memory>
 #include <utility>
-#include <vector>
 
 namespace NEO {
 namespace LEO {
@@ -116,69 +114,9 @@ TEST(D3DTextureFormatConversionTest, givenUnsupportedFormatWhenConvertingThenZer
     EXPECT_EQ(static_cast<cl_channel_type>(0), format.second);
 }
 
-class MockD3D11TextureSharingFunctions : public D3DSharingFunctions<D3DTypesHelper::D3D11> {
-  public:
-    MockD3D11TextureSharingFunctions() : D3DSharingFunctions<D3DTypesHelper::D3D11>(reinterpret_cast<ID3D11Device *>(0x1)) {}
-
-    void getTexture2dDesc(D3D11_TEXTURE2D_DESC *textureDesc, ID3D11Texture2D *texture) override {
-        *textureDesc = texture2dDescToReturn;
-    }
-
-    void getTexture3dDesc(D3D11_TEXTURE3D_DESC *textureDesc, ID3D11Texture3D *texture) override {
-        *textureDesc = texture3dDescToReturn;
-    }
-
-    void createTexture2d(ID3D11Texture2D **texture, D3D11_TEXTURE2D_DESC *desc, cl_uint subresource) override {
-        createTexture2dCalled++;
-        *texture = reinterpret_cast<ID3D11Texture2D *>(0x200);
-    }
-
-    void createTexture3d(ID3D11Texture3D **texture, D3D11_TEXTURE3D_DESC *desc, cl_uint subresource) override {
-        createTexture3dCalled++;
-        *texture = reinterpret_cast<ID3D11Texture3D *>(0x300);
-    }
-
-    void getSharedHandle(ID3D11Resource *resource, void **handle) override {
-        *handle = reinterpret_cast<void *>(0x400);
-    }
-
-    cl_int validateFormatSupport(DXGI_FORMAT format, cl_mem_object_type type) override {
-        return CL_SUCCESS;
-    }
-
-    void release(IUnknown *resource) override {
-        releasedResources.push_back(resource);
-    }
-
-    D3D11_TEXTURE2D_DESC texture2dDescToReturn = {};
-    D3D11_TEXTURE3D_DESC texture3dDescToReturn = {};
-    uint32_t createTexture2dCalled = 0u;
-    uint32_t createTexture3dCalled = 0u;
-    std::vector<IUnknown *> releasedResources;
-};
-
-struct D3D11TextureCreateTest : public Test<OclFixture> {
-    void SetUp() override {
-        Test<OclFixture>::SetUp();
-        cl_device_id clDeviceId = platform->getDevices()[0].get();
-        capturingContext = std::make_unique<ImageDescCapturingContext>(driverHandle.get(), platform->getDevices()[0]->getL0Handle());
-        leoContext = std::make_unique<Context>(nullptr, capturingContext->toHandle(), 1, &clDeviceId, true);
-        ASSERT_EQ(CL_SUCCESS, leoContext->initialize());
-        sharingFcns = new MockD3D11TextureSharingFunctions();
-        leoContext->registerSharing(sharingFcns);
-    }
-
-    void TearDown() override {
-        leoContext.reset();
-        capturingContext.reset();
-        Test<OclFixture>::TearDown();
-    }
-
+struct D3D11TextureCreateTest : public D3DCreateTest<D3DTypesHelper::D3D11, ImageDescCapturingContext> {
     ID3D11Texture2D *d3dTexture2d = reinterpret_cast<ID3D11Texture2D *>(0x100);
     ID3D11Texture3D *d3dTexture3d = reinterpret_cast<ID3D11Texture3D *>(0x100);
-    std::unique_ptr<ImageDescCapturingContext> capturingContext;
-    std::unique_ptr<Context> leoContext;
-    MockD3D11TextureSharingFunctions *sharingFcns = nullptr;
 };
 
 TEST_F(D3D11TextureCreateTest, givenNonSharedTexture2dWithMipLevelsWhenCreatingImageFromMipSubresourceThenImageHasMipLevelDimensions) {
@@ -198,7 +136,7 @@ TEST_F(D3D11TextureCreateTest, givenNonSharedTexture2dWithMipLevelsWhenCreatingI
     EXPECT_EQ(64u, capturingContext->capturedImageDescs[0].width);
     EXPECT_EQ(32u, capturingContext->capturedImageDescs[0].height);
     ASSERT_EQ(1u, sharingFcns->releasedResources.size());
-    EXPECT_EQ(reinterpret_cast<IUnknown *>(0x200), sharingFcns->releasedResources[0]);
+    EXPECT_EQ(reinterpret_cast<IUnknown *>(sharingFcns->texture2dStagingToReturn), sharingFcns->releasedResources[0]);
 }
 
 TEST_F(D3D11TextureCreateTest, givenSharedTexture2dWithMipLevelsWhenCreatingImageFromFirstMipSubresourceThenImageHasTextureDimensions) {
@@ -238,7 +176,7 @@ TEST_F(D3D11TextureCreateTest, givenTexture3dWithMipLevelsWhenCreatingImageFromM
     EXPECT_EQ(16u, capturingContext->capturedImageDescs[0].height);
     EXPECT_EQ(8u, capturingContext->capturedImageDescs[0].depth);
     ASSERT_EQ(1u, sharingFcns->releasedResources.size());
-    EXPECT_EQ(reinterpret_cast<IUnknown *>(0x300), sharingFcns->releasedResources[0]);
+    EXPECT_EQ(reinterpret_cast<IUnknown *>(sharingFcns->texture3dStagingToReturn), sharingFcns->releasedResources[0]);
 }
 
 } // namespace ult
