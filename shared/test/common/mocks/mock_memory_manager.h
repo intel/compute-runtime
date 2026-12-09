@@ -107,6 +107,9 @@ class MockMemoryManager : public MemoryManagerCreate<OsAgnosticMemoryManager> {
     GraphicsAllocation *allocateGraphicsMemoryWithProperties(const AllocationProperties &properties, const void *ptr) override;
     GraphicsAllocation *createGraphicsAllocationFromExistingStorage(AllocationProperties &properties, void *ptr, MultiGraphicsAllocation &multiGraphicsAllocation) override;
     GraphicsAllocation *createGraphicsAllocationFromSharedHandle(const OsHandleData &osHandleData, const AllocationProperties &properties, bool requireSpecificBitness, bool isHostIpcAllocation, bool reuseSharedAllocation, void *mapPointer) override;
+    void closeSharedHandle(GraphicsAllocation *graphicsAllocation) override {
+        closeSharedHandleCalled++;
+    }
 
     void *allocateSystemMemory(size_t size, size_t alignment) override;
 
@@ -275,6 +278,7 @@ class MockMemoryManager : public MemoryManagerCreate<OsAgnosticMemoryManager> {
     std::atomic<uint32_t> allocateGraphicsMemoryWithPropertiesCalledCount{0};
     osHandle capturedSharedHandle = 0u;
     uint32_t createGraphicsAllocationFromSharedHandleCalled = 0u;
+    uint32_t closeSharedHandleCalled = 0u;
     uint32_t createGraphicsAllocationFromSharedHandleFailingRootDeviceIndex = std::numeric_limits<uint32_t>::max();
     uint64_t capturedPhysicalOffset = std::numeric_limits<uint64_t>::max();
     std::vector<bool> capturedIsHostIpcAllocation;

@@ -49,6 +49,7 @@ static_assert(ImageFormats::maxLayoutCount == static_cast<uint32_t>(ZE_IMAGE_FOR
 template <GFXCORE_FAMILY gfxCoreFamily>
 ze_result_t ImageCoreFamily<gfxCoreFamily>::initialize(Device *device, const ze_image_desc_t *desc) {
     bool adoptedBindlessState = false;
+    NEO::osHandle importedSharedHandle = NEO::Sharing::nonSharedResource;
     using RENDER_SURFACE_STATE = typename GfxFamily::RENDER_SURFACE_STATE;
 
     const auto &rootDeviceEnvironment = device->getNEODevice()->getRootDeviceEnvironment();
@@ -194,7 +195,10 @@ ze_result_t ImageCoreFamily<gfxCoreFamily>::initialize(Device *device, const ze_
                 NEO::MemoryManager::OsHandleData osHandleData{static_cast<NEO::osHandle>(lookupTable.sharedHandleType.fd)};
                 NEO::AllocationProperties properties(device->getRootDeviceIndex(), true, &imgInfo, NEO::AllocationType::sharedImage, device->getNEODevice()->getDeviceBitfield());
                 allocation = device->getNEODevice()->getMemoryManager()->createGraphicsAllocationFromSharedHandle(osHandleData, properties, false, false, true, nullptr);
-                device->getNEODevice()->getMemoryManager()->closeSharedHandle(allocation);
+                if (allocation != nullptr) {
+                    importedSharedHandle = allocation->peekSharedHandle();
+                    allocation->setSharedHandle(NEO::Sharing::nonSharedResource);
+                }
             } else if (lookupTable.sharedHandleType.isNTHandle) {
                 const uint32_t importArrayIndex = lookupTable.d3dTextureExt.present
                                                       ? lookupTable.d3dTextureExt.arrayIndex
@@ -499,6 +503,11 @@ ze_result_t ImageCoreFamily<gfxCoreFamily>::initialize(Device *device, const ze_
             this->encodeImplicitArgsSurfaceState();
         }
         writeMainBindlessSlots();
+    }
+
+    if (importedSharedHandle != NEO::Sharing::nonSharedResource) {
+        this->allocation->setSharedHandle(importedSharedHandle);
+        device->getNEODevice()->getMemoryManager()->closeSharedHandle(this->allocation);
     }
 
     return ZE_RESULT_SUCCESS;

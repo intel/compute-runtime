@@ -1587,6 +1587,7 @@ HWTEST_F(ImageCreate, givenFDWhenCreatingImageThenSuccessIsReturned) {
     auto ret = imageHW->initialize(device, &desc);
     ASSERT_EQ(ZE_RESULT_SUCCESS, ret);
     ASSERT_EQ(static_cast<int>(imageHW->getAllocation()->peekSharedHandle()), importFd.fd);
+    EXPECT_EQ(1u, static_cast<MockMemoryManager *>(neoDevice->getMemoryManager())->closeSharedHandleCalled);
 }
 
 HWTEST_F(ImageCreate, givenOpaqueFdWhenCreatingImageThenSuccessIsReturned) {
@@ -1614,6 +1615,40 @@ HWTEST_F(ImageCreate, givenOpaqueFdWhenCreatingImageThenSuccessIsReturned) {
     auto imageHW = std::make_unique<WhiteBox<::L0::ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
     auto ret = imageHW->initialize(device, &desc);
     ASSERT_EQ(ZE_RESULT_SUCCESS, ret);
+}
+
+HWTEST_F(ImageCreate, givenFdImportFailsWhenCreatingImageThenOutOfDeviceMemoryIsReturnedAndSharedHandleIsNotClosed) {
+    auto desc = createUint32Image2dDesc();
+    ze_external_memory_import_fd_t importFd = {ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMPORT_FD};
+    importFd.fd = static_cast<int>(MockMemoryManager::invalidSharedHandle);
+    importFd.flags = ZE_EXTERNAL_MEMORY_TYPE_FLAG_DMA_BUF;
+    desc.pNext = &importFd;
+
+    auto imageHW = std::make_unique<WhiteBox<::L0::ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
+    EXPECT_EQ(ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY, imageHW->initialize(device, &desc));
+    EXPECT_EQ(nullptr, imageHW->getAllocation());
+    EXPECT_EQ(0u, static_cast<MockMemoryManager *>(neoDevice->getMemoryManager())->closeSharedHandleCalled);
+}
+
+HWTEST2_F(ImageCreate, givenFdImportWhenImageInitializationFailsAfterImportThenSharedHandleIsNotClosedAndIsDetachedFromAllocation, ImageSupport) {
+    auto bindlessHelper = new MockBindlesHeapsHelper(neoDevice, neoDevice->getNumGenericSubDevices() > 1);
+    neoDevice->getExecutionEnvironment()->rootDeviceEnvironments[neoDevice->getRootDeviceIndex()]->bindlessHeapsHelper.reset(bindlessHelper);
+    bindlessHelper->failAllocateSS = true;
+    auto globalSsh = bindlessHelper->getHeap(NEO::BindlessHeapsHelper::globalSsh);
+    globalSsh->getSpace(globalSsh->getAvailableSpace());
+
+    ze_external_memory_import_fd_t importFd = {ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMPORT_FD};
+    importFd.fd = 1;
+    importFd.flags = ZE_EXTERNAL_MEMORY_TYPE_FLAG_DMA_BUF;
+    ze_image_bindless_exp_desc_t bindlessExtDesc = {ZE_STRUCTURE_TYPE_BINDLESS_IMAGE_EXP_DESC, &importFd, ZE_IMAGE_BINDLESS_EXP_FLAG_BINDLESS};
+    auto desc = createUint32Image2dDesc();
+    desc.pNext = &bindlessExtDesc;
+
+    auto imageHW = std::make_unique<WhiteBox<::L0::ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
+    EXPECT_EQ(ZE_RESULT_ERROR_OUT_OF_HOST_MEMORY, imageHW->initialize(device, &desc));
+    ASSERT_NE(nullptr, imageHW->getAllocation());
+    EXPECT_EQ(NEO::Sharing::nonSharedResource, imageHW->getAllocation()->peekSharedHandle());
+    EXPECT_EQ(0u, static_cast<MockMemoryManager *>(neoDevice->getMemoryManager())->closeSharedHandleCalled);
 }
 
 HWTEST_F(ImageCreate, givenExportStructWhenCreatingImageThenUnsupportedErrorIsReturned) {
