@@ -8,7 +8,7 @@
 #pragma once
 
 #include "shared/source/memory_manager/engine_completion_snapshot.h"
-#include "shared/source/utilities/device_buffers_pool.h"
+#include "shared/source/utilities/buffer_pool_allocator.h"
 #include "shared/source/utilities/pool_allocator_traits.h"
 #include "shared/source/utilities/stackvec.h"
 
@@ -32,24 +32,13 @@ struct DeferredChunk {
 };
 
 template <PoolTraits Traits>
-class GenericPool : public DeviceBuffersPool<GenericPool<Traits>> {
-    using BaseType = DeviceBuffersPool<GenericPool<Traits>>;
-
-  public:
-    GenericPool(Device *device, size_t poolSize);
-
-    GenericPool(GenericPool &&pool) noexcept = default;
-    GenericPool &operator=(GenericPool &&) = delete;
-
-    ~GenericPool() override = default;
-
-    [[nodiscard]] SharedPoolAllocation *allocate(size_t size);
-};
+class GenericPool;
 
 template <PoolTraits Traits>
 class GenericPoolAllocator : public AbstractBuffersAllocator<GenericPool<Traits>, GraphicsAllocation> {
   public:
     explicit GenericPoolAllocator(Device *device);
+    ~GenericPoolAllocator();
 
     [[nodiscard]] SharedPoolAllocation *allocate(size_t size);
     void free(SharedPoolAllocation *allocation);
@@ -65,24 +54,13 @@ class GenericPoolAllocator : public AbstractBuffersAllocator<GenericPool<Traits>
 };
 
 template <PoolTraits Traits>
-class GenericViewPool : public DeviceBuffersPool<GenericViewPool<Traits>> {
-    using BaseType = DeviceBuffersPool<GenericViewPool<Traits>>;
-
-  public:
-    GenericViewPool(Device *device, size_t poolSize);
-
-    GenericViewPool(GenericViewPool &&pool) noexcept = default;
-    GenericViewPool &operator=(GenericViewPool &&) = delete;
-
-    ~GenericViewPool() override = default;
-
-    [[nodiscard]] GraphicsAllocation *allocate(size_t size);
-};
+class GenericViewPool;
 
 template <PoolTraits Traits>
 class GenericViewPoolAllocator : public AbstractBuffersAllocator<GenericViewPool<Traits>, GraphicsAllocation> {
   public:
     explicit GenericViewPoolAllocator(Device *device);
+    ~GenericViewPoolAllocator();
 
     [[nodiscard]] GraphicsAllocation *allocate(size_t size);
     void free(GraphicsAllocation *allocation);

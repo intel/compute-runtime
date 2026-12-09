@@ -16,11 +16,18 @@
 #include "shared/source/memory_manager/memory_manager.h"
 #include "shared/source/memory_manager/memory_operations_handler.h"
 #include "shared/source/utilities/device_buffers_pool.inl"
+#include "shared/source/utilities/generic_pool.h"
 #include "shared/source/utilities/generic_pool_allocator.h"
 #include "shared/source/utilities/heap_allocator.h"
 #include "shared/source/utilities/shared_pool_allocation.h"
 
 namespace NEO {
+
+template <PoolTraits Traits>
+GenericPoolAllocator<Traits>::~GenericPoolAllocator() = default;
+
+template <PoolTraits Traits>
+GenericViewPoolAllocator<Traits>::~GenericViewPoolAllocator() = default;
 
 template <PoolTraits Traits>
 GenericPool<Traits>::GenericPool(Device *device, size_t poolSize)

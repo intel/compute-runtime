@@ -29,6 +29,7 @@
 #include "shared/source/os_interface/os_context.h"
 #include "shared/source/os_interface/product_helper.h"
 #include "shared/source/utilities/buffer_pool_allocator.inl"
+#include "shared/source/utilities/generic_pool.h"
 #include "shared/source/utilities/kernel_dispatch_stats.h"
 #include "shared/source/utilities/pool_allocator_traits.h"
 #include "shared/source/utilities/pool_allocators.h"

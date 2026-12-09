@@ -10,6 +10,7 @@
 #include "shared/source/memory_manager/allocation_properties.h"
 #include "shared/source/memory_manager/memory_manager.h"
 #include "shared/source/memory_manager/os_agnostic_memory_manager.h"
+#include "shared/source/utilities/generic_pool.h"
 #include "shared/source/utilities/generic_pool_allocator.inl"
 #include "shared/source/utilities/heap_allocator.h"
 #include "shared/test/common/fixtures/device_fixture.h"

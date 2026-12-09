@@ -37,6 +37,7 @@
 #include "shared/source/program/kernel_info.h"
 #include "shared/source/program/metadata_generation.h"
 #include "shared/source/utilities/buffer_pool_allocator.inl"
+#include "shared/source/utilities/generic_pool.h"
 #include "shared/source/utilities/isa_pool_allocator.h"
 
 #include "opencl/source/cl_device/cl_device.h"

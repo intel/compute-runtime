@@ -20,6 +20,7 @@ set(NEO_CORE_UTILITIES
     ${CMAKE_CURRENT_SOURCE_DIR}/debug_settings_reader.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/debug_settings_reader.h
     ${CMAKE_CURRENT_SOURCE_DIR}/directory.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/generic_pool.h
     ${CMAKE_CURRENT_SOURCE_DIR}/generic_pool_allocator.h
     ${CMAKE_CURRENT_SOURCE_DIR}/generic_pool_allocator.inl
     ${CMAKE_CURRENT_SOURCE_DIR}/heap_allocator.cpp

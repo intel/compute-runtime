@@ -31,6 +31,7 @@
 #include "shared/source/os_interface/os_interface.h"
 #include "shared/source/os_interface/os_thread.h"
 #include "shared/source/os_interface/product_helper.h"
+#include "shared/source/utilities/generic_pool.h"
 #include "shared/source/utilities/pool_allocators.h"
 #include "shared/source/utilities/software_tags_manager.h"
 #include "shared/source/utilities/tag_allocator.h"
