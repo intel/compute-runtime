@@ -113,6 +113,7 @@ class WddmMemoryManager : public MemoryManager, NEO::NonCopyableAndNonMovableCla
     bool mapPhysicalHostMemoryToVirtualMemory(RootDeviceIndicesContainer &rootDeviceIndices, MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, size_t offset, bool isSvmReservation) override;
     std::pair<D3DGPU_VIRTUAL_ADDRESS, D3DGPU_VIRTUAL_ADDRESS> getGpuVaLimitsForPhysicalHostMemoryMapping(uint32_t rootDeviceIndex, uint64_t decanonizedGpuAddress);
     std::pair<D3DGPU_VIRTUAL_ADDRESS, D3DGPU_VIRTUAL_ADDRESS> getGpuVaLimitsOfHeap(uint32_t rootDeviceIndex, HeapIndex heap);
+    bool isAddressInAdapterStandard64KB(uint32_t rootDeviceIndex, uint64_t address);
     AddressRange reserveSameGpuAddressOnRootDevices(const uint64_t requiredStartAddress, size_t size, const RootDeviceIndicesContainer &rootDeviceIndices, RootDeviceIndicesContainer &reservedOnRootDeviceIndices, HeapIndex heap, size_t alignment);
     bool destroyPhysicalHostMemoryMapping(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation &mappedAllocation, size_t size, bool isSvmReservation);
     std::unique_ptr<WddmAllocation> createPhysicalHostAllocation(const AllocationData &allocationData, void *systemMemory);

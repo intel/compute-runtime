@@ -180,13 +180,16 @@ void WddmMemoryManager::destroyParkedPhysicalMemoryMapping(GraphicsAllocation &m
 
 std::pair<D3DGPU_VIRTUAL_ADDRESS, D3DGPU_VIRTUAL_ADDRESS> WddmMemoryManager::getGpuVaLimitsForPhysicalHostMemoryMapping(uint32_t rootDeviceIndex, uint64_t decanonizedGpuAddress) {
     auto heapIndex = HeapIndex::heapStandard64KB;
-    const auto standard64KBLimits = this->getGpuVaLimitsOfHeap(rootDeviceIndex, heapIndex);
-    if (decanonizedGpuAddress >= standard64KBLimits.first && decanonizedGpuAddress <= standard64KBLimits.second) {
-        return standard64KBLimits;
+    if (!this->isAddressInAdapterStandard64KB(rootDeviceIndex, decanonizedGpuAddress)) {
+        size_t pageSize = 0u;
+        this->getGfxPartition(rootDeviceIndex)->getHeapIndexAndPageSizeBasedOnAddress(decanonizedGpuAddress, heapIndex, pageSize);
     }
-    size_t pageSize = 0u;
-    this->getGfxPartition(rootDeviceIndex)->getHeapIndexAndPageSizeBasedOnAddress(decanonizedGpuAddress, heapIndex, pageSize);
     return this->getGpuVaLimitsOfHeap(rootDeviceIndex, heapIndex);
+}
+
+bool WddmMemoryManager::isAddressInAdapterStandard64KB(uint32_t rootDeviceIndex, uint64_t address) {
+    const auto [minimumAddress, maximumAddress] = this->getGpuVaLimitsOfHeap(rootDeviceIndex, HeapIndex::heapStandard64KB);
+    return address >= minimumAddress && address <= maximumAddress;
 }
 
 std::pair<D3DGPU_VIRTUAL_ADDRESS, D3DGPU_VIRTUAL_ADDRESS> WddmMemoryManager::getGpuVaLimitsOfHeap(uint32_t rootDeviceIndex, HeapIndex heap) {
@@ -1379,9 +1382,7 @@ size_t WddmMemoryManager::selectAlignmentAndHeap(const uint64_t requiredStartAdd
     if (requiredStartAddress != 0ull) {
         auto rootDeviceIndex = 0u;
         auto gfxPartition = getGfxPartition(rootDeviceIndex);
-        const auto [adapterStandard64KBMinimum, adapterStandard64KBMaximum] = this->getGpuVaLimitsOfHeap(rootDeviceIndex, HeapIndex::heapStandard64KB);
-        const bool isInAdapterStandard64KB = requiredStartAddress >= adapterStandard64KBMinimum && requiredStartAddress <= adapterStandard64KBMaximum;
-        if (isInAdapterStandard64KB && !gfxPartition->isAddressInHeapRange(HeapIndex::heapStandard64KB, requiredStartAddress)) {
+        if (this->isAddressInAdapterStandard64KB(rootDeviceIndex, requiredStartAddress) && !gfxPartition->isAddressInHeapRange(HeapIndex::heapStandard64KB, requiredStartAddress)) {
             return pageSizeAlignment;
         }
         if (gfxPartition->getHeapIndexAndPageSizeBasedOnAddress(requiredStartAddress, *heap, pageSizeAlignment)) {
