@@ -15,6 +15,7 @@
 #include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/source/gmm_helper/resource_info.h"
 #include "shared/source/helpers/aligned_memory.h"
+#include "shared/source/helpers/basic_math.h"
 #include "shared/source/helpers/debug_helpers.h"
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/hw_info.h"
@@ -46,8 +47,7 @@ Gmm::Gmm(GmmHelper *gmmHelper, const void *alignedPtr, size_t alignedSize, size_
     resourceParams->Flags.Info.Linear = 1;
 
     this->preferNoCpuAccess = CacheSettingsHelper::preferNoCpuAccess(gmmResourceUsage, gmmHelper->getRootDeviceEnvironment());
-    const bool isLocalMemoryPlacement = gmmHelper->getRootDeviceEnvironment().getHelper<GfxCoreHelper>().getEnableLocalMemory(*gmmHelper->getHardwareInfo()) && !storageInfo.systemMemoryPlacement;
-    bool cpuCacheable = !this->preferNoCpuAccess && !isLocalMemoryPlacement && !CacheSettingsHelper::isUncachedType(gmmResourceUsage);
+    bool cpuCacheable = !this->preferNoCpuAccess && !this->isLocalMemoryPlacement(storageInfo) && !CacheSettingsHelper::isUncachedType(gmmResourceUsage);
 
     gmmRequirements.overriderPreferNoCpuAccess.doOverride(this->preferNoCpuAccess);
     gmmRequirements.overriderCpuCacheable.doOverride(cpuCacheable);
@@ -78,6 +78,7 @@ Gmm::Gmm(GmmHelper *gmmHelper, const void *alignedPtr, size_t alignedSize, size_
     applyDebugOverrides();
 
     gmmResourceInfo.reset(GmmResourceInfo::create(gmmHelper->getClientContext(), resourceParams));
+    applyPhysicalAdapterIndex(storageInfo);
 }
 
 Gmm::Gmm(GmmHelper *gmmHelper, GmmResourceInfo *inputGmm) : Gmm(gmmHelper, inputGmm, false) {}
@@ -101,6 +102,7 @@ Gmm::Gmm(GmmHelper *gmmHelper, ImageInfo &inputOutputImgInfo, const StorageInfo 
 
     this->gmmResourceInfo.reset(GmmResourceInfo::create(gmmHelper->getClientContext(), resourceParams));
     UNRECOVERABLE_IF(this->gmmResourceInfo == nullptr);
+    applyPhysicalAdapterIndex(storageInfo);
 
     queryImageParams(inputOutputImgInfo);
 }
@@ -473,6 +475,25 @@ void Gmm::applyMemoryFlags(const StorageInfo &storageInfo) {
             resourceParams->MultiTileArch.LocalMemPreferredSet = static_cast<uint8_t>(tileSelected);
             resourceParams->MultiTileArch.LocalMemEligibilitySet = static_cast<uint8_t>(tileSelected);
         }
+    }
+}
+
+bool Gmm::isLocalMemoryPlacement(const StorageInfo &storageInfo) const {
+    return this->gmmHelper->getRootDeviceEnvironment().getHelper<GfxCoreHelper>().getEnableLocalMemory(*this->gmmHelper->getHardwareInfo()) && !storageInfo.systemMemoryPlacement;
+}
+
+void Gmm::applyPhysicalAdapterIndex(const StorageInfo &storageInfo) {
+    const auto hardwareInfo = this->gmmHelper->getHardwareInfo();
+    if (hardwareInfo->capabilityTable.numPhysicalAdapters <= 1u) {
+        return;
+    }
+    const auto *resourceParams = reinterpret_cast<const GMM_RESCREATE_PARAMS *>(this->resourceParamsData.data());
+    if (!this->isLocalMemoryPlacement(storageInfo) || resourceParams->Flags.Info.ExistingSysMem || storageInfo.subDeviceBitfield.count() != 1u) {
+        return;
+    }
+    const auto physicalAdapterIndex = Math::getMinLsbSet(static_cast<uint32_t>(storageInfo.subDeviceBitfield.to_ulong()));
+    if (physicalAdapterIndex < hardwareInfo->capabilityTable.numPhysicalAdapters) {
+        this->gmmResourceInfo->setPhysicalAdapterIndex(physicalAdapterIndex);
     }
 }
 

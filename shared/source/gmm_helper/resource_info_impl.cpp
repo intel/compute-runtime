@@ -67,6 +67,8 @@ void GmmResourceInfo::refreshHandle() {
     }
 }
 
+void GmmResourceInfo::setPhysicalAdapterIndex(uint32_t physicalAdapterIndex) {}
+
 size_t GmmResourceInfo::getSizeAllocation() { return static_cast<size_t>(resourceInfo->GetSize(GMM_TOTAL_SURF)); }
 
 size_t GmmResourceInfo::getBaseWidth() { return static_cast<size_t>(resourceInfo->GetBaseWidth()); }

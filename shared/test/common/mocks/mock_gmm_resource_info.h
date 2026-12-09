@@ -128,10 +128,16 @@ class MockGmmResourceInfo : public GmmResourceInfo {
         GmmResourceInfo::refreshHandle();
     };
 
+    void setPhysicalAdapterIndex(uint32_t physicalAdapterIndex) override {
+        setPhysicalAdapterIndexCalled++;
+        this->physicalAdapterIndex = physicalAdapterIndex;
+    }
+
     using GmmResourceInfo::clientContext;
     using GmmResourceInfo::createResourceInfo;
     using GmmResourceInfo::decodeResourceInfo;
     using GmmResourceInfo::gmmResourceHandle;
+    using GmmResourceInfo::resourceInfo;
 
     uint64_t driverProtectionBits = 0;
     uint64_t renderOffset = 0;
@@ -147,6 +153,8 @@ class MockGmmResourceInfo : public GmmResourceInfo {
     static constexpr uint32_t yMajorTileModeValue = 3u;
     static std::atomic<uint32_t> createdFromParamsCount;
     uint32_t refreshHandleCalled = 0u;
+    uint32_t setPhysicalAdapterIndexCalled = 0u;
+    uint32_t physicalAdapterIndex = 0u;
     GMM_RESOURCE_USAGE_TYPE usageType = GMM_RESOURCE_USAGE_OCL_BUFFER;
     GmmClientContext *compressionFormatClientContext = nullptr;
 

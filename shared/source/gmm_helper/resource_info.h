@@ -126,6 +126,8 @@ class GmmResourceInfo : NonCopyableAndNonMovableClass {
 
     MOCKABLE_VIRTUAL void refreshHandle();
 
+    MOCKABLE_VIRTUAL void setPhysicalAdapterIndex(uint32_t physicalAdapterIndex);
+
   protected:
     friend class GmmClientContext;
 

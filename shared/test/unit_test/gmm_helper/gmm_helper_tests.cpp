@@ -1994,6 +1994,96 @@ TEST_F(MultiTileGmmTests, whenAllocationIsTileInstancedWithClonningPageTablesThe
     EXPECT_EQ(0u, gmmResourceParams->MultiTileArch.TileInstanced);
 }
 
+struct PhysicalAdaptersGmmTests : GmmLocalMemoryTests {
+    PhysicalAdaptersGmmTests() {
+        localPlatformDevice.capabilityTable.numPhysicalAdapters = 2u;
+    }
+
+    StorageInfo createLocalStorageInfo(uint32_t subDeviceBitfield) {
+        StorageInfo storageInfo;
+        storageInfo.subDeviceBitfield = subDeviceBitfield;
+        storageInfo.memoryBanks = subDeviceBitfield;
+        storageInfo.systemMemoryPlacement = false;
+        return storageInfo;
+    }
+
+    GmmRequirements gmmRequirements{};
+};
+
+TEST_F(PhysicalAdaptersGmmTests, givenMultiplePhysicalAdaptersWhenBufferGmmOfSubDeviceIsCreatedInLocalMemoryThenPhysicalAdapterIndexOfThatSubDeviceIsSet) {
+    const std::pair<uint32_t, uint32_t> subDeviceBitfieldsAndAdapterIndices[] = {{0b10u, 1u}, {0b01u, 0u}};
+    for (const auto &[subDeviceBitfield, expectedAdapterIndex] : subDeviceBitfieldsAndAdapterIndices) {
+        Gmm gmm(getGmmHelper(), nullptr, 1, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, createLocalStorageInfo(subDeviceBitfield), gmmRequirements);
+
+        auto mockResourceInfo = static_cast<MockGmmResourceInfo *>(gmm.gmmResourceInfo.get());
+        EXPECT_EQ(1u, mockResourceInfo->setPhysicalAdapterIndexCalled);
+        EXPECT_EQ(expectedAdapterIndex, mockResourceInfo->physicalAdapterIndex);
+    }
+}
+
+TEST_F(PhysicalAdaptersGmmTests, givenMultiplePhysicalAdaptersWhenImageGmmOfSubDeviceIsCreatedInLocalMemoryThenPhysicalAdapterIndexOfThatSubDeviceIsSet) {
+    ImageDescriptor imgDesc = {};
+    imgDesc.imageType = ImageType::image2D;
+    imgDesc.imageWidth = 4;
+    imgDesc.imageHeight = 4;
+    imgDesc.imageDepth = 1;
+    auto imgInfo = MockGmm::initImgInfo(imgDesc, 0, nullptr);
+    Gmm gmm(getGmmHelper(), imgInfo, createLocalStorageInfo(0b10u), false);
+
+    auto mockResourceInfo = static_cast<MockGmmResourceInfo *>(gmm.gmmResourceInfo.get());
+    EXPECT_EQ(1u, mockResourceInfo->setPhysicalAdapterIndexCalled);
+    EXPECT_EQ(1u, mockResourceInfo->physicalAdapterIndex);
+}
+
+TEST_F(PhysicalAdaptersGmmTests, givenMultiplePhysicalAdaptersWhenGmmOfRootDeviceIsCreatedInLocalMemoryOfOneBankThenPhysicalAdapterIndexIsNotSet) {
+    for (const auto subDeviceBitfield : {0b11u, 0u}) {
+        auto storageInfo = createLocalStorageInfo(subDeviceBitfield);
+        storageInfo.memoryBanks = 0b10u;
+        Gmm gmm(getGmmHelper(), nullptr, 1, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, storageInfo, gmmRequirements);
+
+        EXPECT_EQ(0u, static_cast<MockGmmResourceInfo *>(gmm.gmmResourceInfo.get())->setPhysicalAdapterIndexCalled);
+    }
+}
+
+TEST_F(PhysicalAdaptersGmmTests, givenMultiplePhysicalAdaptersWhenGmmOfSubDeviceBeyondPhysicalAdaptersIsCreatedThenPhysicalAdapterIndexIsNotSet) {
+    Gmm gmm(getGmmHelper(), nullptr, 1, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, createLocalStorageInfo(0b100u), gmmRequirements);
+
+    EXPECT_EQ(0u, static_cast<MockGmmResourceInfo *>(gmm.gmmResourceInfo.get())->setPhysicalAdapterIndexCalled);
+}
+
+TEST_F(PhysicalAdaptersGmmTests, givenMultiplePhysicalAdaptersWhenGmmIsCreatedInSystemMemoryThenPhysicalAdapterIndexIsNotSet) {
+    StorageInfo storageInfo;
+    storageInfo.subDeviceBitfield = 0b10u;
+    storageInfo.memoryBanks = 0b10u;
+    Gmm gmm(getGmmHelper(), nullptr, 1, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, storageInfo, gmmRequirements);
+
+    EXPECT_EQ(0u, static_cast<MockGmmResourceInfo *>(gmm.gmmResourceInfo.get())->setPhysicalAdapterIndexCalled);
+}
+
+TEST_F(PhysicalAdaptersGmmTests, givenMultiplePhysicalAdaptersWhenGmmIsCreatedForHostPointerThenPhysicalAdapterIndexIsNotSet) {
+    alignas(MemoryConstants::pageSize) uint8_t hostMemory[MemoryConstants::pageSize];
+    Gmm gmm(getGmmHelper(), hostMemory, sizeof(hostMemory), 0, GMM_RESOURCE_USAGE_OCL_BUFFER, createLocalStorageInfo(0b10u), gmmRequirements);
+
+    EXPECT_EQ(0u, static_cast<MockGmmResourceInfo *>(gmm.gmmResourceInfo.get())->setPhysicalAdapterIndexCalled);
+}
+
+TEST_F(PhysicalAdaptersGmmTests, givenMultiplePhysicalAdaptersAndLocalMemoryDisabledWhenGmmIsCreatedThenPhysicalAdapterIndexIsNotSet) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.EnableLocalMemory.set(0);
+    Gmm gmm(getGmmHelper(), nullptr, 1, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, createLocalStorageInfo(0b10u), gmmRequirements);
+
+    EXPECT_EQ(0u, static_cast<MockGmmResourceInfo *>(gmm.gmmResourceInfo.get())->setPhysicalAdapterIndexCalled);
+}
+
+TEST_F(PhysicalAdaptersGmmTests, givenSinglePhysicalAdapterWhenGmmIsCreatedInLocalMemoryThenPhysicalAdapterIndexIsNotSet) {
+    for (const auto numPhysicalAdapters : {0u, 1u}) {
+        executionEnvironment->rootDeviceEnvironments[0]->getMutableHardwareInfo()->capabilityTable.numPhysicalAdapters = numPhysicalAdapters;
+        Gmm gmm(getGmmHelper(), nullptr, 1, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, createLocalStorageInfo(0b10u), gmmRequirements);
+
+        EXPECT_EQ(0u, static_cast<MockGmmResourceInfo *>(gmm.gmmResourceInfo.get())->setPhysicalAdapterIndexCalled);
+    }
+}
+
 TEST(GmmFormatTest, givenEachGmmFormatWhenTranslatingToGmmResourceFormatThenFormatWithSameNameIsReturned) {
 #define NEO_GMM_FORMAT(neoName, gmmName) \
     EXPECT_EQ(GMM_FORMAT_##gmmName, toGmmResourceFormat(GmmFormat::neoName));
