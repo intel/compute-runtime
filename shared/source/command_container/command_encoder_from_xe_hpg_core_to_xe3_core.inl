@@ -61,6 +61,11 @@ void EncodeSemaphore<Family>::deallocateSemaphoreWaitCommand(void *cmdBuffer, bo
 }
 
 template <typename Family>
+size_t EncodeSemaphore<Family>::getMiSemaphoreWaitAddressOffset(bool native64bCmd) {
+    return getSemaphoreAddressOffset<MI_SEMAPHORE_WAIT>();
+}
+
+template <typename Family>
 bool EncodeDispatchKernel<Family>::setScratchAddress(uint64_t &scratchAddress, uint32_t requiredScratchSlot0Size, uint32_t requiredScratchSlot1Size, IndirectHeap *ssh, CommandStreamReceiver &submissionCsr) {
     return true;
 }

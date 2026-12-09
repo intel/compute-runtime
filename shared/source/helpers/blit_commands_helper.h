@@ -29,6 +29,12 @@ struct BlitCommandsResult {
 };
 
 template <typename GfxFamily>
+struct QueueSwitchPointSemaphore {
+    typename GfxFamily::MI_SEMAPHORE_WAIT cmd = GfxFamily::cmdInitMiSemaphoreWait;
+    size_t addressOffset = 0;
+};
+
+template <typename GfxFamily>
 struct BlitCommandsHelper {
     using COLOR_DEPTH = typename GfxFamily::XY_COLOR_BLT::COLOR_DEPTH;
     static uint64_t getMaxBlitWidth(const RootDeviceEnvironment &rootDeviceEnvironment);
@@ -45,9 +51,11 @@ struct BlitCommandsHelper {
     static void dispatchPreBlitCommand(LinearStream &linearStream, RootDeviceEnvironment &rootDeviceEnvironment);
     static size_t estimatePreBlitCommandSize();
     static bool isFlushBetweenBlitsRequired(const RootDeviceEnvironment &rootDeviceEnvironment, bool isDstRemoteMemory);
-    static void dispatchPostBlitCommand(LinearStream &linearStream, RootDeviceEnvironment &rootDeviceEnvironment, bool hasAdditionalBlitProperties, bool isLastCmd, bool writeSplitFlushRequired, bool programQueueSwitchPoint);
+    static void dispatchPostBlitCommand(LinearStream &linearStream, RootDeviceEnvironment &rootDeviceEnvironment, bool hasAdditionalBlitProperties, bool isLastCmd, bool writeSplitFlushRequired, const QueueSwitchPointSemaphore<GfxFamily> *queueSwitchPointSemaphore);
     static bool isQueueSwitchPointAfterBlitRequired(const RootDeviceEnvironment &rootDeviceEnvironment);
     static void dispatchQueueSwitchPointSemaphore(LinearStream &linearStream, const RootDeviceEnvironment &rootDeviceEnvironment);
+    static void initQueueSwitchPointSemaphore(QueueSwitchPointSemaphore<GfxFamily> &semaphore, const RootDeviceEnvironment &rootDeviceEnvironment);
+    static void dispatchQueueSwitchPointSemaphore(LinearStream &linearStream, const QueueSwitchPointSemaphore<GfxFamily> &semaphore);
     static size_t estimateQueueSwitchPointsAfterBlitsSize(const RootDeviceEnvironment &rootDeviceEnvironment, size_t nBlits);
     static size_t estimatePostBlitCommandSize(bool withFlush);
     static size_t estimatePostBlitsCommandsSize(size_t nBlitsWithFlushes, size_t nBlitsWithoutFlushes, const RootDeviceEnvironment &rootDeviceEnvironment);

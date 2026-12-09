@@ -22,6 +22,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <type_traits>
 #include <vector>
 
 namespace NEO {
@@ -591,9 +592,18 @@ struct EncodeSemaphore {
 
     static void *allocateSemaphoreWaitCommand(bool native64bCmd);
     static void deallocateSemaphoreWaitCommand(void *cmdBuffer, bool native64bCmd);
+    static size_t getMiSemaphoreWaitAddressOffset(bool native64bCmd);
 
     static constexpr size_t getSizeMiSemaphoreWait() {
         return sizeof(MI_SEMAPHORE_WAIT);
+    }
+
+    template <typename SemaphoreCmdT>
+        requires std::is_standard_layout_v<SemaphoreCmdT> && std::is_same_v<decltype(SemaphoreCmdT::TheStructure.Common.SemaphoreAddress), uint64_t>
+    static constexpr size_t getSemaphoreAddressOffset() {
+        constexpr size_t addressOffset = offsetof(SemaphoreCmdT, TheStructure.Common.SemaphoreDataDword) + sizeof(SemaphoreCmdT::TheStructure.Common.SemaphoreDataDword);
+        static_assert(addressOffset + sizeof(uint64_t) <= sizeof(SemaphoreCmdT));
+        return addressOffset;
     }
 };
 

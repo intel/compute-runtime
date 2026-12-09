@@ -320,4 +320,9 @@ void EncodeSemaphore<Family>::deallocateSemaphoreWaitCommand(void *cmdBuffer, bo
     }
 }
 
+template <typename Family>
+size_t EncodeSemaphore<Family>::getMiSemaphoreWaitAddressOffset(bool native64bCmd) {
+    return native64bCmd ? getSemaphoreAddressOffset<MI_SEMAPHORE_WAIT>() : getSemaphoreAddressOffset<typename Family::MI_SEMAPHORE_WAIT_LEGACY>();
+}
+
 } // namespace NEO

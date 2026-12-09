@@ -142,14 +142,31 @@ size_t BlitCommandsHelper<GfxFamily>::estimateQueueSwitchPointsAfterBlitsSize(co
 }
 
 template <typename GfxFamily>
-void BlitCommandsHelper<GfxFamily>::dispatchQueueSwitchPointSemaphore(LinearStream &linearStream, const RootDeviceEnvironment &rootDeviceEnvironment) {
+void BlitCommandsHelper<GfxFamily>::initQueueSwitchPointSemaphore(QueueSwitchPointSemaphore<GfxFamily> &semaphore, const RootDeviceEnvironment &rootDeviceEnvironment) {
     using COMPARE_OPERATION = typename GfxFamily::MI_SEMAPHORE_WAIT::COMPARE_OPERATION;
     const bool useSemaphore64bCmd = rootDeviceEnvironment.getHelper<CompilerProductHelper>().isAvailableSemaphore64(*rootDeviceEnvironment.getHardwareInfo());
-    EncodeSemaphore<GfxFamily>::addMiSemaphoreWaitCommand(linearStream, linearStream.getCurrentGpuAddressPosition(), 0u, COMPARE_OPERATION::COMPARE_OPERATION_SAD_GREATER_THAN_OR_EQUAL_SDD, false, false, false, false, useSemaphore64bCmd, nullptr);
+    EncodeSemaphore<GfxFamily>::programMiSemaphoreWait(&semaphore.cmd, 0u, 0u, COMPARE_OPERATION::COMPARE_OPERATION_SAD_GREATER_THAN_OR_EQUAL_SDD, false, true, false, false, false, useSemaphore64bCmd);
+    semaphore.addressOffset = EncodeSemaphore<GfxFamily>::getMiSemaphoreWaitAddressOffset(useSemaphore64bCmd);
 }
 
 template <typename GfxFamily>
-void BlitCommandsHelper<GfxFamily>::dispatchPostBlitCommand(LinearStream &linearStream, RootDeviceEnvironment &rootDeviceEnvironment, bool hasAdditionalBlitProperties, bool isLastCmd, bool writeSplitFlushRequired, bool programQueueSwitchPoint) {
+void BlitCommandsHelper<GfxFamily>::dispatchQueueSwitchPointSemaphore(LinearStream &linearStream, const QueueSwitchPointSemaphore<GfxFamily> &semaphore) {
+    using MI_SEMAPHORE_WAIT = typename GfxFamily::MI_SEMAPHORE_WAIT;
+    const uint64_t gpuAddress = alignDown(linearStream.getCurrentGpuAddressPosition(), MI_SEMAPHORE_WAIT::SEMAPHOREADDRESS_ALIGN_SIZE);
+    auto cmd = linearStream.getSpaceForCmd<MI_SEMAPHORE_WAIT>();
+    *cmd = semaphore.cmd;
+    memcpy(ptrOffset(cmd, semaphore.addressOffset), &gpuAddress, sizeof(gpuAddress));
+}
+
+template <typename GfxFamily>
+void BlitCommandsHelper<GfxFamily>::dispatchQueueSwitchPointSemaphore(LinearStream &linearStream, const RootDeviceEnvironment &rootDeviceEnvironment) {
+    QueueSwitchPointSemaphore<GfxFamily> semaphore;
+    initQueueSwitchPointSemaphore(semaphore, rootDeviceEnvironment);
+    dispatchQueueSwitchPointSemaphore(linearStream, semaphore);
+}
+
+template <typename GfxFamily>
+void BlitCommandsHelper<GfxFamily>::dispatchPostBlitCommand(LinearStream &linearStream, RootDeviceEnvironment &rootDeviceEnvironment, bool hasAdditionalBlitProperties, bool isLastCmd, bool writeSplitFlushRequired, const QueueSwitchPointSemaphore<GfxFamily> *queueSwitchPointSemaphore) {
     EncodeDummyBlitWaArgs waArgs{false, &rootDeviceEnvironment};
     MiFlushArgs args{waArgs};
     if (debugManager.flags.PostBlitCommand.get() != BlitterConstants::PostBlitMode::defaultMode) {
@@ -168,8 +185,8 @@ void BlitCommandsHelper<GfxFamily>::dispatchPostBlitCommand(LinearStream &linear
         }
     }
 
-    if (programQueueSwitchPoint) {
-        dispatchQueueSwitchPointSemaphore(linearStream, rootDeviceEnvironment);
+    if (queueSwitchPointSemaphore) {
+        dispatchQueueSwitchPointSemaphore(linearStream, *queueSwitchPointSemaphore);
     }
 
     const bool flushRequired = writeSplitFlushRequired ||
@@ -332,6 +349,10 @@ BlitCommandsResult BlitCommandsHelper<GfxFamily>::dispatchBlitCommandsForBufferP
 
     const bool hasAdditionalBlitProperties = rootDeviceEnvironment.getHelper<ProductHelper>().useAdditionalBlitProperties(blitProperties);
     const bool programQueueSwitchPoint = !blitProperties.highPriority && isQueueSwitchPointAfterBlitRequired(rootDeviceEnvironment);
+    QueueSwitchPointSemaphore<GfxFamily> queueSwitchPointSemaphore;
+    if (programQueueSwitchPoint) {
+        initQueueSwitchPointSemaphore(queueSwitchPointSemaphore, rootDeviceEnvironment);
+    }
     const bool writeSplitRequired = rootDeviceEnvironment.getProductHelper().isWriteSplitRequired(blitProperties.isDstRemoteMemory);
     const auto writeSplitHeight = getMaxBlitHeightForCopy(rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, blitProperties.isDstRemoteMemory, true, maxWidth);
     const uint64_t blitsPerFlush = std::max<uint64_t>(writeSplitHeight / maxHeight, 1u);
@@ -385,7 +406,7 @@ BlitCommandsResult BlitCommandsHelper<GfxFamily>::dispatchBlitCommandsForBufferP
                 }
                 blitsSinceLastFlush++;
                 const bool isFlushRequired = writeSplitRequired && (lastCommand || blitsSinceLastFlush == blitsPerFlush);
-                dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, hasAdditionalBlitProperties, lastCommand, isFlushRequired, programQueueSwitchPoint);
+                dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, hasAdditionalBlitProperties, lastCommand, isFlushRequired, programQueueSwitchPoint ? &queueSwitchPointSemaphore : nullptr);
                 if (isFlushRequired) {
                     blitsSinceLastFlush = 0;
                 }
@@ -429,6 +450,10 @@ BlitCommandsResult BlitCommandsHelper<GfxFamily>::dispatchBlitCommandsForImageRe
     dispatchPreBlitCommand(linearStream, rootDeviceEnvironment);
     const bool hasAdditionalBlitProperties = rootDeviceEnvironment.getHelper<ProductHelper>().useAdditionalBlitProperties(blitProperties);
     const bool programQueueSwitchPoint = !blitProperties.highPriority && isQueueSwitchPointAfterBlitRequired(rootDeviceEnvironment);
+    QueueSwitchPointSemaphore<GfxFamily> queueSwitchPointSemaphore;
+    if (programQueueSwitchPoint) {
+        initQueueSwitchPointSemaphore(queueSwitchPointSemaphore, rootDeviceEnvironment);
+    }
 
     BlitCommandsResult result{};
     for (uint32_t i = 0; i < blitProperties.copySize.z; i++) {
@@ -448,7 +473,7 @@ BlitCommandsResult BlitCommandsHelper<GfxFamily>::dispatchBlitCommandsForImageRe
         if (lastCommand) {
             result.lastBlitCommand = cmd;
         }
-        dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, hasAdditionalBlitProperties, lastCommand, false, programQueueSwitchPoint);
+        dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, hasAdditionalBlitProperties, lastCommand, false, programQueueSwitchPoint ? &queueSwitchPointSemaphore : nullptr);
     }
     return result;
 }
@@ -556,6 +581,10 @@ BlitCommandsResult BlitCommandsHelper<GfxFamily>::dispatchBlitCommandsForBufferR
 
     const bool hasAdditionalBlitProperties = rootDeviceEnvironment.getHelper<ProductHelper>().useAdditionalBlitProperties(blitProperties);
     const bool programQueueSwitchPoint = !blitProperties.highPriority && isQueueSwitchPointAfterBlitRequired(rootDeviceEnvironment);
+    QueueSwitchPointSemaphore<GfxFamily> queueSwitchPointSemaphore;
+    if (programQueueSwitchPoint) {
+        initQueueSwitchPointSemaphore(queueSwitchPointSemaphore, rootDeviceEnvironment);
+    }
     const bool writeSplitRequired = rootDeviceEnvironment.getProductHelper().isWriteSplitRequired(blitProperties.isDstRemoteMemory);
     const auto writeSplitHeight = getMaxBlitHeightForCopy(rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, blitProperties.isDstRemoteMemory, true, blitWidth);
     const uint64_t blitsPerFlush = std::max<uint64_t>(writeSplitHeight / maxHeightToCopy, 1u);
@@ -599,7 +628,7 @@ BlitCommandsResult BlitCommandsHelper<GfxFamily>::dispatchBlitCommandsForBufferR
                 }
                 blitsSinceLastFlush++;
                 const bool isFlushRequired = writeSplitRequired && (lastCommand || blitsSinceLastFlush == blitsPerFlush);
-                dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, hasAdditionalBlitProperties, lastCommand, isFlushRequired, programQueueSwitchPoint);
+                dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, hasAdditionalBlitProperties, lastCommand, isFlushRequired, programQueueSwitchPoint ? &queueSwitchPointSemaphore : nullptr);
                 if (isFlushRequired) {
                     blitsSinceLastFlush = 0;
                 }

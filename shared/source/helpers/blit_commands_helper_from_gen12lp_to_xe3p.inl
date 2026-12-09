@@ -52,6 +52,10 @@ BlitCommandsResult BlitCommandsHelper<GfxFamily>::dispatchBlitMemoryColorFill(co
     blitCmd.setColorDepth(colorDepth);
     const bool hasAdditionalBlitProperties = rootDeviceEnvironment.getHelper<ProductHelper>().useAdditionalBlitProperties();
     const bool programQueueSwitchPoint = !blitProperties.highPriority && isQueueSwitchPointAfterBlitRequired(rootDeviceEnvironment);
+    QueueSwitchPointSemaphore<GfxFamily> queueSwitchPointSemaphore;
+    if (programQueueSwitchPoint) {
+        initQueueSwitchPointSemaphore(queueSwitchPointSemaphore, rootDeviceEnvironment);
+    }
 
     BlitCommandsResult result{};
     bool firstCommand = true;
@@ -92,7 +96,7 @@ BlitCommandsResult BlitCommandsHelper<GfxFamily>::dispatchBlitMemoryColorFill(co
         if (lastCommand) {
             result.lastBlitCommand = cmd;
         } else if (programQueueSwitchPoint) {
-            dispatchQueueSwitchPointSemaphore(linearStream, rootDeviceEnvironment);
+            dispatchQueueSwitchPointSemaphore(linearStream, queueSwitchPointSemaphore);
         }
         offset += (blitSize * patternSize);
         sizeToFill -= blitSize;

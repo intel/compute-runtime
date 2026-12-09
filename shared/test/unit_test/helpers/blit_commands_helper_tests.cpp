@@ -340,7 +340,7 @@ HWTEST_F(BlitTests, givenDebugVariableWhenDispatchingPostBlitsCommandThenUseCorr
         }
 
         // -1: default
-        BlitCommandsHelper<FamilyType>::dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, false, false, false, false);
+        BlitCommandsHelper<FamilyType>::dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, false, false, false, nullptr);
 
         EXPECT_EQ(expectedDefaultSize, linearStream.getUsed());
         CmdParse<FamilyType>::parseCommandBuffer(commands, linearStream.getCpuBase(), linearStream.getUsed());
@@ -364,7 +364,7 @@ HWTEST_F(BlitTests, givenDebugVariableWhenDispatchingPostBlitsCommandThenUseCorr
         commands.clear();
         debugManager.flags.PostBlitCommand.set(BlitterConstants::PostBlitMode::miArbCheck);
         waArgs.isWaRequired = true;
-        BlitCommandsHelper<FamilyType>::dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, false, false, false, false);
+        BlitCommandsHelper<FamilyType>::dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, false, false, false, nullptr);
 
         CmdParse<FamilyType>::parseCommandBuffer(commands, linearStream.getCpuBase(), linearStream.getUsed());
         arbCheck = find<MI_ARB_CHECK *>(commands.begin(), commands.end());
@@ -376,7 +376,7 @@ HWTEST_F(BlitTests, givenDebugVariableWhenDispatchingPostBlitsCommandThenUseCorr
         commands.clear();
         debugManager.flags.PostBlitCommand.set(BlitterConstants::PostBlitMode::miFlush);
         waArgs.isWaRequired = true;
-        BlitCommandsHelper<FamilyType>::dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, false, false, false, false);
+        BlitCommandsHelper<FamilyType>::dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, false, false, false, nullptr);
 
         CmdParse<FamilyType>::parseCommandBuffer(commands, linearStream.getCpuBase(), linearStream.getUsed());
         auto miFlush = find<MI_FLUSH_DW *>(commands.begin(), commands.end());
@@ -388,7 +388,7 @@ HWTEST_F(BlitTests, givenDebugVariableWhenDispatchingPostBlitsCommandThenUseCorr
         commands.clear();
         debugManager.flags.PostBlitCommand.set(BlitterConstants::PostBlitMode::none);
         waArgs.isWaRequired = true;
-        BlitCommandsHelper<FamilyType>::dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, false, false, false, false);
+        BlitCommandsHelper<FamilyType>::dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, false, false, false, nullptr);
 
         EXPECT_EQ(0u, linearStream.getUsed());
 
@@ -398,7 +398,7 @@ HWTEST_F(BlitTests, givenDebugVariableWhenDispatchingPostBlitsCommandThenUseCorr
         constexpr uint64_t streamGpuBase = 0x10000;
         linearStream.setGpuBase(streamGpuBase);
         debugManager.flags.PostBlitCommand.set(BlitterConstants::PostBlitMode::semaphore);
-        BlitCommandsHelper<FamilyType>::dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, false, false, false, false);
+        BlitCommandsHelper<FamilyType>::dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, false, false, false, nullptr);
 
         EXPECT_EQ(EncodeSemaphore<FamilyType>::getSizeMiSemaphoreWait(), linearStream.getUsed());
         EXPECT_EQ(BlitCommandsHelper<FamilyType>::estimatePostBlitCommandSize(isFlushBetweenBlitsRequired), linearStream.getUsed());
@@ -426,7 +426,7 @@ HWTEST_F(BlitTests, givenFlushBetweenBlitsRequiredWhenDispatchPostBlitCommandWit
         uint32_t streamBuffer[100] = {};
         LinearStream linearStream(streamBuffer, sizeof(streamBuffer));
 
-        BlitCommandsHelper<FamilyType>::dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, false, false, false, false);
+        BlitCommandsHelper<FamilyType>::dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, false, false, false, nullptr);
 
         HardwareParse hwParserWithoutAdditionalProps;
         hwParserWithoutAdditionalProps.parseCommands<FamilyType>(linearStream, 0);
@@ -441,7 +441,7 @@ HWTEST_F(BlitTests, givenFlushBetweenBlitsRequiredWhenDispatchPostBlitCommandWit
         uint32_t streamBuffer[100] = {};
         LinearStream linearStream(streamBuffer, sizeof(streamBuffer));
 
-        BlitCommandsHelper<FamilyType>::dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, true, false, false, false);
+        BlitCommandsHelper<FamilyType>::dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, true, false, false, nullptr);
 
         HardwareParse hwParserWithAdditionalProps;
         hwParserWithAdditionalProps.parseCommands<FamilyType>(linearStream, 0);
@@ -469,7 +469,7 @@ HWTEST_F(BlitTests, givenIsLastCmdTrueWhenDispatchPostBlitCommandThenFlushEmitte
         uint32_t streamBuffer[100] = {};
         LinearStream linearStream(streamBuffer, sizeof(streamBuffer));
 
-        BlitCommandsHelper<FamilyType>::dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, false, true, false, false);
+        BlitCommandsHelper<FamilyType>::dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, false, true, false, nullptr);
 
         HardwareParse hwParser;
         hwParser.parseCommands<FamilyType>(linearStream, 0);
@@ -482,7 +482,7 @@ HWTEST_F(BlitTests, givenIsLastCmdTrueWhenDispatchPostBlitCommandThenFlushEmitte
         uint32_t streamBuffer[100] = {};
         LinearStream linearStream(streamBuffer, sizeof(streamBuffer));
 
-        BlitCommandsHelper<FamilyType>::dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, true, true, false, false);
+        BlitCommandsHelper<FamilyType>::dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, true, true, false, nullptr);
 
         HardwareParse hwParser;
         hwParser.parseCommands<FamilyType>(linearStream, 0);
@@ -495,7 +495,7 @@ HWTEST_F(BlitTests, givenIsLastCmdTrueWhenDispatchPostBlitCommandThenFlushEmitte
         uint32_t streamBuffer[100] = {};
         LinearStream linearStream(streamBuffer, sizeof(streamBuffer));
 
-        BlitCommandsHelper<FamilyType>::dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, false, false, false, false);
+        BlitCommandsHelper<FamilyType>::dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, false, false, false, nullptr);
 
         HardwareParse hwParser;
         hwParser.parseCommands<FamilyType>(linearStream, 0);
@@ -543,7 +543,7 @@ HWTEST_F(BlitTests, givenFlushBetweenBlitsNotRequiredWhenDispatchPostBlitCommand
         uint32_t streamBuffer[100] = {};
         LinearStream linearStream(streamBuffer, sizeof(streamBuffer));
 
-        BlitCommandsHelper<FamilyType>::dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, false, false, writeSplitFlushRequired, false);
+        BlitCommandsHelper<FamilyType>::dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, false, false, writeSplitFlushRequired, nullptr);
 
         HardwareParse hwParser;
         hwParser.parseCommands<FamilyType>(linearStream, 0);
@@ -2495,11 +2495,14 @@ HWTEST2_F(BlitTests, givenNoDedicatedHpCopyEngineAndContextGroupWhenDispatchingP
     EXPECT_TRUE(BlitCommandsHelper<FamilyType>::isQueueSwitchPointAfterBlitRequired(rootDeviceEnvironment));
     EXPECT_EQ(3 * sizeof(MI_SEMAPHORE_WAIT), BlitCommandsHelper<FamilyType>::estimateQueueSwitchPointsAfterBlitsSize(rootDeviceEnvironment, 3));
 
+    QueueSwitchPointSemaphore<FamilyType> queueSwitchPointSemaphore;
+    BlitCommandsHelper<FamilyType>::initQueueSwitchPointSemaphore(queueSwitchPointSemaphore, rootDeviceEnvironment);
+
     for (bool highPriority : {false, true}) {
         uint32_t streamBuffer[100] = {};
         LinearStream linearStream{streamBuffer, sizeof(streamBuffer)};
 
-        BlitCommandsHelper<FamilyType>::dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, true, false, false, !highPriority);
+        BlitCommandsHelper<FamilyType>::dispatchPostBlitCommand(linearStream, rootDeviceEnvironment, true, false, false, highPriority ? nullptr : &queueSwitchPointSemaphore);
 
         GenCmdList commands{};
         CmdParse<FamilyType>::parseCommandBuffer(commands, linearStream.getCpuBase(), linearStream.getUsed());
@@ -2515,6 +2518,37 @@ HWTEST2_F(BlitTests, givenNoDedicatedHpCopyEngineAndContextGroupWhenDispatchingP
             EXPECT_EQ(commands.begin(), semaphore);
             EXPECT_EQ(std::next(semaphore), arbCheck);
             EXPECT_EQ(sizeof(MI_SEMAPHORE_WAIT) + sizeof(MI_ARB_CHECK), linearStream.getUsed());
+        }
+    }
+}
+
+HWTEST_F(BlitTests, givenQueueSwitchPointSemaphoreWhenDispatchingThenSemaphoreMatchesEncoderSemaphoreWaitingOnItsOwnGpuAddress) {
+    using MI_SEMAPHORE_WAIT = typename FamilyType::MI_SEMAPHORE_WAIT;
+    using COMPARE_OPERATION = typename MI_SEMAPHORE_WAIT::COMPARE_OPERATION;
+
+    DebugManagerStateRestore restore{};
+    auto &rootDeviceEnvironment = pDevice->getRootDeviceEnvironmentRef();
+
+    for (const int32_t enable64BitSemaphore : {0, 1}) {
+        for (const size_t streamOffset : {sizeof(uint32_t), sizeof(uint16_t)}) {
+            debugManager.flags.Enable64BitSemaphore.set(enable64BitSemaphore);
+
+            uint32_t streamBuffer[64] = {};
+            MockGraphicsAllocation streamAllocation(streamBuffer, 0x123456780000ull, sizeof(streamBuffer));
+            LinearStream linearStream(&streamAllocation);
+            linearStream.getSpace(streamOffset);
+            const uint64_t semaphoreGpuAddress = linearStream.getCurrentGpuAddressPosition();
+
+            QueueSwitchPointSemaphore<FamilyType> queueSwitchPointSemaphore;
+            BlitCommandsHelper<FamilyType>::initQueueSwitchPointSemaphore(queueSwitchPointSemaphore, rootDeviceEnvironment);
+            BlitCommandsHelper<FamilyType>::dispatchQueueSwitchPointSemaphore(linearStream, queueSwitchPointSemaphore);
+
+            MI_SEMAPHORE_WAIT expectedSemaphore = FamilyType::cmdInitMiSemaphoreWait;
+            EncodeSemaphore<FamilyType>::programMiSemaphoreWait(&expectedSemaphore, semaphoreGpuAddress, 0u, COMPARE_OPERATION::COMPARE_OPERATION_SAD_GREATER_THAN_OR_EQUAL_SDD,
+                                                                false, true, false, false, false, enable64BitSemaphore == 1);
+
+            EXPECT_EQ(streamOffset + sizeof(MI_SEMAPHORE_WAIT), linearStream.getUsed());
+            EXPECT_EQ(0, memcmp(&expectedSemaphore, ptrOffset(streamBuffer, streamOffset), sizeof(MI_SEMAPHORE_WAIT))) << enable64BitSemaphore << " " << streamOffset;
         }
     }
 }

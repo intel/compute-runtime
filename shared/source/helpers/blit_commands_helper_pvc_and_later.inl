@@ -66,6 +66,10 @@ BlitCommandsResult BlitCommandsHelper<GfxFamily>::dispatchBlitMemoryByteFill(con
 
     const bool useAdditionalBlitProperties = rootDeviceEnvironment.getHelper<ProductHelper>().useAdditionalBlitProperties(blitProperties);
     const bool programQueueSwitchPoint = !blitProperties.highPriority && isQueueSwitchPointAfterBlitRequired(rootDeviceEnvironment);
+    QueueSwitchPointSemaphore<GfxFamily> queueSwitchPointSemaphore;
+    if (programQueueSwitchPoint) {
+        initQueueSwitchPointSemaphore(queueSwitchPointSemaphore, rootDeviceEnvironment);
+    }
 
     uint64_t sizeToFill = blitProperties.copySize.x;
     uint64_t offset = blitProperties.dstOffset.x;
@@ -106,7 +110,7 @@ BlitCommandsResult BlitCommandsHelper<GfxFamily>::dispatchBlitMemoryByteFill(con
         if (lastCommand) {
             result.lastBlitCommand = cmd;
         } else if (programQueueSwitchPoint) {
-            dispatchQueueSwitchPointSemaphore(linearStream, rootDeviceEnvironment);
+            dispatchQueueSwitchPointSemaphore(linearStream, queueSwitchPointSemaphore);
         }
         offset += blitSize;
         sizeToFill -= blitSize;
