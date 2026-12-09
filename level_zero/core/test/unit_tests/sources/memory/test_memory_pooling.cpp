@@ -546,9 +546,22 @@ TEST_F(AllocUsmDeviceDefaultSinglePoolMemoryTest, givenDeviceWhenCallingInitDevi
 }
 
 using AllocUsmMultiDeviceDefaultSinglePoolMemoryTest = AllocUsmPoolMemoryTest<-1, -1, 0, true, false>;
-TEST_F(AllocUsmMultiDeviceDefaultSinglePoolMemoryTest, givenMultiDeviceWhenInitializingDriverHandleThenDeviceUsmPoolIsNotInitialized) {
+TEST_F(AllocUsmMultiDeviceDefaultSinglePoolMemoryTest, givenMultiDeviceWhenInitializingDriverHandleThenDeviceUsmPoolIsInitialized) {
     mockProductHelpers[0]->isDeviceUsmPoolAllocatorSupportedResult = true;
     mockProductHelpers[1]->isDeviceUsmPoolAllocatorSupportedResult = true;
+    initDriverImp();
+    {
+        EXPECT_NE(nullptr, l0Devices[0]->getNEODevice()->getDeviceUsmMemAllocPoolFacade().getPool());
+        EXPECT_NE(nullptr, l0Devices[1]->getNEODevice()->getDeviceUsmMemAllocPoolFacade().getPool());
+    }
+    context->destroy();
+}
+
+TEST_F(AllocUsmMultiDeviceDefaultSinglePoolMemoryTest, givenMultiDeviceUsmPoolAllocatorNotSupportedWhenInitializingDriverHandleThenDeviceUsmPoolIsNotInitialized) {
+    for (auto &mockProductHelper : mockProductHelpers) {
+        mockProductHelper->isDeviceUsmPoolAllocatorSupportedResult = true;
+        mockProductHelper->isMultiDeviceUsmPoolAllocatorSupportedResult = false;
+    }
     initDriverImp();
     {
         EXPECT_EQ(nullptr, l0Devices[0]->getNEODevice()->getDeviceUsmMemAllocPoolFacade().getPool());
@@ -562,6 +575,18 @@ using AllocUsmMultiDeviceNoPeerImportSinglePoolMemoryTest = AllocUsmPoolMemoryTe
 TEST_F(AllocUsmMultiDeviceEnabledSinglePoolMemoryTest, givenMultiDeviceWhenInitializingDriverHandleThenDeviceUsmPoolInitialized) {
     mockProductHelpers[0]->isDeviceUsmPoolAllocatorSupportedResult = true;
     mockProductHelpers[1]->isDeviceUsmPoolAllocatorSupportedResult = true;
+    initDriverImp();
+    {
+        EXPECT_NE(nullptr, l0Devices[0]->getNEODevice()->getDeviceUsmMemAllocPoolFacade().getPool());
+        EXPECT_NE(nullptr, l0Devices[1]->getNEODevice()->getDeviceUsmMemAllocPoolFacade().getPool());
+    }
+    context->destroy();
+}
+
+TEST_F(AllocUsmMultiDeviceEnabledSinglePoolMemoryTest, givenMultiDeviceUsmPoolAllocatorNotSupportedAndPoolingForcedWhenInitializingDriverHandleThenDeviceUsmPoolIsInitialized) {
+    for (auto &mockProductHelper : mockProductHelpers) {
+        mockProductHelper->isMultiDeviceUsmPoolAllocatorSupportedResult = false;
+    }
     initDriverImp();
     {
         EXPECT_NE(nullptr, l0Devices[0]->getNEODevice()->getDeviceUsmMemAllocPoolFacade().getPool());

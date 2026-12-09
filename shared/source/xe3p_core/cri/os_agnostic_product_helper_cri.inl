@@ -183,6 +183,11 @@ bool ProductHelperHw<gfxProduct>::isStagingFor2MBAlignedHostPtrAllowed() const {
 }
 
 template <>
+bool ProductHelperHw<gfxProduct>::isMultiDeviceUsmPoolAllocatorSupported() const {
+    return false;
+}
+
+template <>
 bool ProductHelperHw<gfxProduct>::isDualStreamCopyOffloadForRegularCmdListSupported() const {
     if (debugManager.flags.OverrideDualStreamCopyOffloadForRegularSupport.get() != -1) {
         return (debugManager.flags.OverrideDualStreamCopyOffloadForRegularSupport.get() == 1);

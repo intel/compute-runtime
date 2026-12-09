@@ -860,6 +860,10 @@ HWTEST2_F(ProductHelperTest, givenProductHelperWhenCheckingIsUsmPoolAllocatorSup
     EXPECT_TRUE(productHelper->isHostUsmPoolAllocatorSupported());
 }
 
+HWTEST2_F(ProductHelperTest, givenProductHelperWhenCheckingIsMultiDeviceUsmPoolAllocatorSupportedThenTrueIsReturned, IsNotCRI) {
+    EXPECT_TRUE(productHelper->isMultiDeviceUsmPoolAllocatorSupported());
+}
+
 HWTEST2_F(ProductHelperTest, givenProductHelperWhenCheckingIsUsmAllocationReuseSupportedThenCorrectValueIsReturned, IsGen12LP) {
     {
         VariableBackup<ApiSpecificConfig::ApiType> backup(&apiTypeForUlts, ApiSpecificConfig::OCL);

@@ -538,7 +538,7 @@ void DriverHandle::initDeviceUsmAllocPool(NEO::Device &device, bool multiDevice)
                                                                          device.getProductHelper().isDeviceUsmPoolAllocatorSupported() &&
                                                                          nullptr == device.getL0Debugger() &&
                                                                          NEO::DeviceFactory::isHwModeSelected() &&
-                                                                         !multiDevice);
+                                                                         (!multiDevice || device.getProductHelper().isMultiDeviceUsmPoolAllocatorSupported()));
 
     if (enabled) {
         const bool uncompressedPool = isAccessedByAnyPeer(this->devices, device);

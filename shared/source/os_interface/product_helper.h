@@ -169,6 +169,7 @@ class ProductHelper {
     virtual bool isResolveDependenciesByPipeControlsSupported() const = 0;
     virtual bool isHostUsmPoolAllocatorSupported() const = 0;
     virtual bool isDeviceUsmPoolAllocatorSupported() const = 0;
+    virtual bool isMultiDeviceUsmPoolAllocatorSupported() const = 0;
     virtual bool isDeviceUsmAllocationReuseSupported() const = 0;
     virtual bool isHostUsmAllocationReuseSupported() const = 0;
     virtual bool useGemCreateExtInAllocateMemoryByKMD() const = 0;

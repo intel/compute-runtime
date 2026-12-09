@@ -103,6 +103,7 @@ class ProductHelperHw : public ProductHelper {
     bool isResolveDependenciesByPipeControlsSupported() const override;
     bool isHostUsmPoolAllocatorSupported() const override;
     bool isDeviceUsmPoolAllocatorSupported() const override;
+    bool isMultiDeviceUsmPoolAllocatorSupported() const override;
     bool isDeviceUsmAllocationReuseSupported() const override;
     bool isHostUsmAllocationReuseSupported() const override;
     bool useGemCreateExtInAllocateMemoryByKMD() const override;

@@ -210,6 +210,10 @@ CRITEST_F(CriProductHelper, givenProductHelperWhenCheckingStagingBuffersThenEnab
     EXPECT_FALSE(productHelper->isStagingFor2MBAlignedHostPtrAllowed());
 }
 
+CRITEST_F(CriProductHelper, givenProductHelperWhenCheckingIsMultiDeviceUsmPoolAllocatorSupportedThenFalseIsReturned) {
+    EXPECT_FALSE(productHelper->isMultiDeviceUsmPoolAllocatorSupported());
+}
+
 CRITEST_F(CriProductHelper, givenProductHelperWhenGetCpuCopyThresholdThenReturnCriThresholds) {
     EXPECT_EQ(0u, productHelper->getCpuCopyThreshold(TransferType::unknown));
 
