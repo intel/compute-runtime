@@ -909,9 +909,8 @@ ze_result_t EventImp<TagSizeT>::hostEventSetValue(Event::State eventState) {
     if (packets > 0) {
         const size_t numElements = totalSizeToCopy / sizeof(uint64_t);
         StackVec<uint64_t, 16 * 4> tempCopyData; // 16 packets, 4 timestamps
-        tempCopyData.reserve(numElements);
-        std::fill_n(tempCopyData.begin(), numElements, static_cast<uint64_t>(eventVal));
-        copyDataToEventAlloc(basePacketHostAddr, basePacketGpuAddr, totalSizeToCopy, &tempCopyData[0]);
+        tempCopyData.resize(numElements, static_cast<uint64_t>(eventVal));
+        copyDataToEventAlloc(basePacketHostAddr, basePacketGpuAddr, totalSizeToCopy, tempCopyData.data());
     }
     setRemainingPackets(eventVal, packetGpuAddr, packetHostAddr, packets);
 
