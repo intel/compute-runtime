@@ -11,6 +11,7 @@
 #include "shared/source/os_interface/linux/drm_memory_operations_handler.h"
 
 namespace NEO {
+class DrmAllocation;
 struct RootDeviceEnvironment;
 class DrmMemoryOperationsHandlerBind : public DrmMemoryOperationsHandler {
   public:
@@ -35,6 +36,7 @@ class DrmMemoryOperationsHandlerBind : public DrmMemoryOperationsHandler {
     MemoryOperationsStatus waitForAsyncResidency(OsContext *osContext, GraphicsAllocation *gfxAllocation) override;
 
     void setKeepDriverAllocationsResidentByDefault(bool keepResident);
+    MemoryOperationsStatus changeVirtualMemoryAccess(DrmAllocation &drmAllocation, bool readOnly, bool accessDenied);
 
   protected:
     const EngineControlContainer &getEnginesForResidency(Device *device) const;

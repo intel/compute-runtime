@@ -137,6 +137,60 @@ MemoryOperationsStatus DrmMemoryOperationsHandlerBind::decompress(Device *device
     return MemoryOperationsStatus::success;
 }
 
+static bool isBoundInVm(BufferObject &bo, OsContext *osContext, uint32_t vmHandleId) {
+    return bo.getBindInfo()[bo.getOsContextId(osContext)][vmHandleId];
+}
+
+MemoryOperationsStatus DrmMemoryOperationsHandlerBind::changeVirtualMemoryAccess(DrmAllocation &drmAllocation, bool readOnly, bool accessDenied) {
+    std::lock_guard<std::mutex> lock(this->mutex);
+
+    struct ResidentVm {
+        OsContext *osContext;
+        uint32_t vmHandleId;
+    };
+    StackVec<ResidentVm, 8> residentVms;
+    for (const auto &engine : this->rootDeviceEnvironment.executionEnvironment.memoryManager->getRegisteredEngines(this->rootDeviceIndex)) {
+        auto osContext = engine.osContext;
+        const bool alwaysResident = drmAllocation.isAlwaysResident(osContext->getContextId());
+        const auto &deviceBitfield = osContext->getDeviceBitfield();
+        for (uint32_t vmHandleId = 0u; vmHandleId < deviceBitfield.size(); vmHandleId++) {
+            if (!deviceBitfield.test(vmHandleId)) {
+                continue;
+            }
+            const auto bufferObjects = drmAllocation.getBOsForResidency(vmHandleId);
+            if (alwaysResident || std::any_of(bufferObjects.begin(), bufferObjects.end(), [&](BufferObject *bo) { return isBoundInVm(*bo, osContext, vmHandleId); })) {
+                residentVms.push_back({osContext, vmHandleId});
+            }
+        }
+    }
+
+    auto changeBindings = [&](bool bind) {
+        bool success = true;
+        for (const auto &residentVm : residentVms) {
+            if (drmAllocation.makeBOsResident(residentVm.osContext, residentVm.vmHandleId, nullptr, bind, false) != 0) {
+                success = false;
+            }
+        }
+        return success;
+    };
+
+    // A VM binding keeps the access it was bound with, so the range is unbound before the access changes.
+    const bool previousReadOnly = drmAllocation.isVirtualMemoryReadOnly();
+    const bool previousAccessDenied = drmAllocation.isGpuAccessDenied();
+    if (!changeBindings(false)) {
+        changeBindings(true);
+        return MemoryOperationsStatus::failed;
+    }
+    drmAllocation.setVirtualMemoryAccess(readOnly, accessDenied);
+    if (!changeBindings(true)) {
+        changeBindings(false);
+        drmAllocation.setVirtualMemoryAccess(previousReadOnly, previousAccessDenied);
+        changeBindings(true);
+        return MemoryOperationsStatus::failed;
+    }
+    return MemoryOperationsStatus::success;
+}
+
 MemoryOperationsStatus DrmMemoryOperationsHandlerBind::lock(Device *device, ArrayRef<GraphicsAllocation *> gfxAllocations) {
     for (auto gfxAllocation = gfxAllocations.begin(); gfxAllocation != gfxAllocations.end(); gfxAllocation++) {
         (*gfxAllocation)->setLockedMemory(true);
@@ -159,7 +213,7 @@ MemoryOperationsStatus DrmMemoryOperationsHandlerBind::makeResidentWithinOsConte
             auto drmAllocation = static_cast<DrmAllocation *>(*gfxAllocation);
             const auto bufferObjects = drmAllocation->getBOsForResidency(drmIterator);
             const bool allBound = std::all_of(bufferObjects.begin(), bufferObjects.end(), [&](BufferObject *bo) {
-                return bo->getBindInfo()[bo->getOsContextId(osContext)][drmIterator];
+                return isBoundInVm(*bo, osContext, drmIterator);
             });
 
             if (!allBound) {

@@ -2861,7 +2861,7 @@ ze_result_t Context::mapVirtualMem(const void *ptr,
         if (res == ZE_RESULT_SUCCESS) {
             mappedAllocation->setUserManagedResidency(true);
             allocData.gpuAllocations.setStorageOwnerRootDeviceIndex(rootDeviceIndex);
-            res = this->mapPhysicalDeviceMemoryToPeers(allocData.gpuAllocations, *allocationNode, *virtualMemoryReservation, castToUint64(ptr), size, offset);
+            res = this->mapPhysicalDeviceMemoryToPeers(allocData.gpuAllocations, *allocationNode, *virtualMemoryReservation, castToUint64(ptr), size, offset, mappingFlags);
         }
         if (res != ZE_RESULT_SUCCESS) {
             NEO::OsContext *osContext = &allocationNode->device->getDefaultEngine().commandStreamReceiver->getOsContext();
@@ -2926,7 +2926,7 @@ ze_result_t Context::mapVirtualMem(const void *ptr,
     }
 }
 
-ze_result_t Context::mapPhysicalDeviceMemoryToPeers(NEO::MultiGraphicsAllocation &gpuAllocations, const NEO::PhysicalMemoryAllocation &physicalAllocation, const NEO::VirtualMemoryReservation &reservation, uint64_t gpuRange, size_t size, size_t offset) {
+ze_result_t Context::mapPhysicalDeviceMemoryToPeers(NEO::MultiGraphicsAllocation &gpuAllocations, const NEO::PhysicalMemoryAllocation &physicalAllocation, const NEO::VirtualMemoryReservation &reservation, uint64_t gpuRange, size_t size, size_t offset, const NEO::MemoryFlags &mappingFlags) {
     const auto ownerRootDeviceIndex = physicalAllocation.allocation->getRootDeviceIndex();
     const auto isRangeReservedOnRootDevice = [&reservation](uint32_t rootDeviceIndex) {
         return reservation.isSvmReservation || std::find(reservation.rootDeviceIndices.begin(), reservation.rootDeviceIndices.end(), rootDeviceIndex) != reservation.rootDeviceIndices.end();
@@ -2945,7 +2945,7 @@ ze_result_t Context::mapPhysicalDeviceMemoryToPeers(NEO::MultiGraphicsAllocation
         return ZE_RESULT_SUCCESS;
     }
 
-    if (!this->driverHandle->getMemoryManager()->mapPhysicalDeviceMemoryToPeerVirtualMemory(peerRootDeviceIndices, gpuAllocations, physicalAllocation.allocation, gpuRange, size, offset)) {
+    if (!this->driverHandle->getMemoryManager()->mapPhysicalDeviceMemoryToPeerVirtualMemory(peerRootDeviceIndices, gpuAllocations, physicalAllocation.allocation, gpuRange, size, &mappingFlags, offset)) {
         return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
     }
     for (const auto rootDeviceIndex : peerRootDeviceIndices) {
@@ -3108,7 +3108,7 @@ ze_result_t Context::setVirtualMemAccessAttribute(const void *ptr,
         NEO::MemoryMappedRange *mappedRange;
         NEO::MemoryFlags previousFlags;
         NEO::MemoryFlags newFlags;
-        bool reapplyAccessFlags;
+        NEO::MultiGraphicsAllocation *allocationsToReapplyAccess;
     };
     auto memoryManager = this->driverHandle->getMemoryManager();
     StackVec<MappingToUpdate, 4> mappingsToUpdate;
@@ -3128,19 +3128,35 @@ ze_result_t Context::setVirtualMemAccessAttribute(const void *ptr,
             continue;
         }
         const bool reapplyAccessFlags = memoryManager->appliesVirtualMemoryAccessFlags(*mappedRange->mappedAllocation.allocation);
+        if (!memoryManager->allowsPeerImportOfVirtualMemory(*mappedRange->mappedAllocation.allocation, newFlags) && !this->driverHandle->getPeerAllocationsFn()(mappedPtr).empty()) {
+            PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "%s",
+                         "Restricting the access of a virtual memory mapping that a peer device has imported is unsupported. Returning ZE_RESULT_ERROR_UNSUPPORTED_FEATURE.\n");
+            return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+        }
         // A fragment of a mapping cannot be remapped on its own; without a remap only the recorded flags change.
         if (reapplyAccessFlags && (mappingStart < rangeStart || mappingEnd > rangeEnd)) {
             return ZE_RESULT_ERROR_INVALID_ARGUMENT;
         }
-        mappingsToUpdate.push_back({mappedPtr, mappedRange, mappedRange->flags, newFlags, reapplyAccessFlags});
+        NEO::MultiGraphicsAllocation *allocationsToReapplyAccess = nullptr;
+        if (reapplyAccessFlags) {
+            auto allocData = this->driverHandle->getSvmAllocsManager()->getSVMAlloc(mappedPtr);
+            UNRECOVERABLE_IF(allocData == nullptr);
+            allocationsToReapplyAccess = &allocData->gpuAllocations;
+        }
+        mappingsToUpdate.push_back({mappedPtr, mappedRange, mappedRange->flags, newFlags, allocationsToReapplyAccess});
     }
 
     auto updateMappingAccess = [&](const MappingToUpdate &mapping, const NEO::MemoryFlags &flags) {
-        if (!mapping.reapplyAccessFlags) {
+        if (mapping.allocationsToReapplyAccess == nullptr) {
             return true;
         }
-        return memoryManager->updatePhysicalDeviceMemoryMappingAccess(*mapping.mappedRange->mappedAllocation.allocation, castToUint64(mapping.ptr),
-                                                                      &flags, static_cast<size_t>(mapping.mappedRange->mappedPhysicalOffset));
+        for (auto allocation : mapping.allocationsToReapplyAccess->getGraphicsAllocations()) {
+            if (allocation != nullptr && memoryManager->appliesVirtualMemoryAccessFlags(*allocation) &&
+                !memoryManager->updatePhysicalDeviceMemoryMappingAccess(*allocation, castToUint64(mapping.ptr), &flags, static_cast<size_t>(mapping.mappedRange->mappedPhysicalOffset))) {
+                return false;
+            }
+        }
+        return true;
     };
     auto restoreMappingAccess = [&](const MappingToUpdate &mapping) {
         if (updateMappingAccess(mapping, mapping.previousFlags)) {

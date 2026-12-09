@@ -500,6 +500,32 @@ TEST_F(PeerAllocationTest, givenImportReturnsNullptrWhenGettingPeerAllocationThe
     EXPECT_EQ(0u, storage.allocations.count(basePtr));
 }
 
+TEST_F(PeerAllocationTest, givenMappingWithRestrictedAccessWhenGettingPeerAllocationThenNothingIsImported) {
+    class RestrictedAccessMapping : public MockMultiHandleGraphicsAllocation {
+      public:
+        using MockMultiHandleGraphicsAllocation::MockMultiHandleGraphicsAllocation;
+        bool isVirtualMemoryAccessRestricted() const override { return true; }
+    };
+    SVMAllocsManager::MapBasedAllocationTracker storage;
+    RestrictedAccessMapping source;
+
+    SvmAllocationData sourceData(numRootDevices);
+    sourceData.gpuAllocations.addAllocation(&source);
+
+    uint32_t importFdCalls = 0, importFdsCalls = 0, decompressCalls = 0;
+    auto deps = makeCountingDeps(importFdCalls, importFdsCalls, decompressCalls);
+
+    void *basePtr = reinterpret_cast<void *>(0x7000);
+    auto result = memoryManager->getOrImportPeerAllocation(device1.get(), svmAllocsManager.get(),
+                                                           storage, &sourceData, basePtr,
+                                                           nullptr, nullptr, false, deps);
+
+    EXPECT_EQ(nullptr, result);
+    EXPECT_EQ(0u, source.peekInternalHandleIndexedCalls);
+    EXPECT_EQ(0u, importFdCalls);
+    EXPECT_FALSE(storage.allocations.contains(basePtr));
+}
+
 struct PeerAllocationFdTrackingTest : public ::testing::Test {
     void SetUp() override {
         executionEnvironment = new MockExecutionEnvironment(defaultHwInfo.get(), false, numRootDevices);

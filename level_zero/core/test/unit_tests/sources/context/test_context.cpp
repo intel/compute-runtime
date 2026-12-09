@@ -2822,8 +2822,9 @@ class PeerMappingDeviceMemoryManagerMock : public MultiMappingDeviceMemoryManage
   public:
     using MultiMappingDeviceMemoryManagerMock::MultiMappingDeviceMemoryManagerMock;
 
-    bool mapPhysicalDeviceMemoryToPeerVirtualMemory(const RootDeviceIndicesContainer &peerRootDeviceIndices, MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, size_t offset) override {
+    bool mapPhysicalDeviceMemoryToPeerVirtualMemory(const RootDeviceIndicesContainer &peerRootDeviceIndices, MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, const MemoryFlags *memoryFlags, size_t offset) override {
         this->peerMapCalledCount++;
+        this->peerMapFlags = *memoryFlags;
         this->requestedPeerRootDeviceIndices.assign(peerRootDeviceIndices.begin(), peerRootDeviceIndices.end());
         if (this->failPeerMap) {
             return false;
@@ -2850,11 +2851,20 @@ class PeerMappingDeviceMemoryManagerMock : public MultiMappingDeviceMemoryManage
         return MultiMappingDeviceMemoryManagerMock::unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocationToRemove, gpuRange, bufferSize, osContext);
     }
 
+    bool updatePhysicalDeviceMemoryMappingAccess(GraphicsAllocation &mappedAllocation, uint64_t gpuRange, const MemoryFlags *memoryFlags, size_t offset) override {
+        const size_t callIndex = this->accessUpdates.size();
+        this->accessUpdates.push_back({mappedAllocation.getRootDeviceIndex(), memoryFlags->readOnly});
+        return !this->failingAccessUpdateCalls.contains(callIndex);
+    }
+
     bool failPeerMap = false;
     bool importPeers = true;
     uint32_t peerMapCalledCount = 0;
     uint32_t peerAllocationsPassedToUnmap = 0;
     std::vector<uint32_t> requestedPeerRootDeviceIndices;
+    MemoryFlags peerMapFlags{};
+    std::vector<std::pair<uint32_t, bool>> accessUpdates;
+    std::set<size_t> failingAccessUpdateCalls;
 };
 
 struct PeerMappedPhysicalDeviceMemoryTest : public Test<MultiDeviceFixture> {
@@ -2885,7 +2895,18 @@ struct PeerMappedPhysicalDeviceMemoryTest : public Test<MultiDeviceFixture> {
     }
 
     ze_result_t mapPhysicalMemory() {
-        return this->context->mapVirtualMem(this->ptr, this->pageSize, this->physicalMemory, 0, ZE_MEMORY_ACCESS_ATTRIBUTE_READWRITE);
+        return this->mapPhysicalMemoryWithAccess(ZE_MEMORY_ACCESS_ATTRIBUTE_READWRITE);
+    }
+
+    ze_result_t mapPhysicalMemoryWithAccess(ze_memory_access_attribute_t access) {
+        return this->context->mapVirtualMem(this->ptr, this->pageSize, this->physicalMemory, 0, access);
+    }
+
+    ze_memory_access_attribute_t getAccess() {
+        ze_memory_access_attribute_t access = ZE_MEMORY_ACCESS_ATTRIBUTE_FORCE_UINT32;
+        size_t outSize = 0u;
+        EXPECT_EQ(ZE_RESULT_SUCCESS, this->context->getVirtualMemAccessAttribute(this->ptr, this->pageSize, &access, &outSize));
+        return access;
     }
 
     static constexpr uint32_t ownerRootDeviceIndex = 1u;
@@ -3003,6 +3024,43 @@ TEST_F(PeerMappedPhysicalDeviceMemoryTest, givenMemoryManagerImportingNoPeerWhen
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, context->unMapVirtualMem(ptr, pageSize));
     EXPECT_EQ(0u, memoryManager->peerAllocationsPassedToUnmap);
+}
+
+TEST_F(PeerMappedPhysicalDeviceMemoryTest, givenReadOnlyAccessWhenMappingPhysicalDeviceMemoryThenAccessIsPassedToPeerMappings) {
+    debugManager.flags.ForceZeDeviceCanAccessPerReturnValue.set(1);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, mapPhysicalMemoryWithAccess(ZE_MEMORY_ACCESS_ATTRIBUTE_READONLY));
+    EXPECT_TRUE(memoryManager->peerMapFlags.readOnly);
+    EXPECT_FALSE(memoryManager->peerMapFlags.readWrite);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->unMapVirtualMem(ptr, pageSize));
+}
+
+TEST_F(PeerMappedPhysicalDeviceMemoryTest, givenAppliedAccessFlagsAndPeerMappingsWhenSettingAccessAttributeThenOwnerAndEveryPeerMappingAreUpdated) {
+    debugManager.flags.ForceZeDeviceCanAccessPerReturnValue.set(1);
+    memoryManager->appliesVirtualMemoryAccessFlagsResult = true;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, mapPhysicalMemory());
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->setVirtualMemAccessAttribute(ptr, pageSize, ZE_MEMORY_ACCESS_ATTRIBUTE_READONLY));
+    const std::vector<std::pair<uint32_t, bool>> expectedAccessUpdates = {{0u, true}, {1u, true}, {2u, true}, {3u, true}};
+    EXPECT_EQ(expectedAccessUpdates, memoryManager->accessUpdates);
+    EXPECT_EQ(ZE_MEMORY_ACCESS_ATTRIBUTE_READONLY, getAccess());
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->unMapVirtualMem(ptr, pageSize));
+}
+
+TEST_F(PeerMappedPhysicalDeviceMemoryTest, givenPeerAccessUpdateFailsWhenSettingAccessAttributeThenErrorIsReturnedAndEveryMappingIsRestored) {
+    debugManager.flags.ForceZeDeviceCanAccessPerReturnValue.set(1);
+    memoryManager->appliesVirtualMemoryAccessFlagsResult = true;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, mapPhysicalMemory());
+    memoryManager->failingAccessUpdateCalls = {2u};
+
+    EXPECT_EQ(ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY, context->setVirtualMemAccessAttribute(ptr, pageSize, ZE_MEMORY_ACCESS_ATTRIBUTE_READONLY));
+    const std::vector<std::pair<uint32_t, bool>> expectedAccessUpdates = {{0u, true}, {1u, true}, {2u, true}, {0u, false}, {1u, false}, {2u, false}, {3u, false}};
+    EXPECT_EQ(expectedAccessUpdates, memoryManager->accessUpdates);
+    EXPECT_EQ(ZE_MEMORY_ACCESS_ATTRIBUTE_READWRITE, getAccess());
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->unMapVirtualMem(ptr, pageSize));
 }
 
 TEST_F(ContextTest, whenMappingSamePhysicalDeviceMemoryToMoreThanOneVirtualAddressThenBothMappingsSucceedAndCoexist) {
@@ -5431,6 +5489,57 @@ TEST_F(ContextTest, givenMappingLargerThanRequestedSizeAndAppliedAccessFlagsWhen
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     res = contextImp->destroy();
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+}
+
+struct ContextMappedVirtualMemTest : public ContextTest {
+    void SetUp() override {
+        ContextTest::SetUp();
+        contextImp = createTestContext(driverHandle.get());
+        device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
+            std::make_unique<NEO::MockMemoryOperations>();
+        memoryManager = static_cast<NEO::MockMemoryManager *>(driverHandle->getMemoryManager());
+
+        EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->queryVirtualMemPageSize(device, 4096u, &pagesize));
+        EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->reserveVirtualMem(nullptr, pagesize, &ptr));
+        ze_physical_mem_desc_t descMem = {ZE_STRUCTURE_TYPE_PHYSICAL_MEM_DESC, nullptr, 0, pagesize};
+        EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->createPhysicalMem(device, &descMem, &mem));
+        EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->mapVirtualMem(ptr, pagesize, mem, 0, ZE_MEMORY_ACCESS_ATTRIBUTE_READWRITE));
+    }
+
+    void TearDown() override {
+        EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->unMapVirtualMem(ptr, pagesize));
+        EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->destroyPhysicalMem(mem));
+        EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->freeVirtualMem(ptr, pagesize));
+        EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->destroy());
+        ContextTest::TearDown();
+    }
+
+    Context *contextImp = nullptr;
+    NEO::MockMemoryManager *memoryManager = nullptr;
+    void *ptr = nullptr;
+    size_t pagesize = 0u;
+    ze_physical_mem_handle_t mem = {};
+};
+
+TEST_F(ContextMappedVirtualMemTest, givenPeerImportOfMappingWhenSettingAccessThatPeersCannotHaveThenUnsupportedFeatureIsReturnedAndAccessIsUnchanged) {
+    auto allocData = driverHandle->getSvmAllocsManager()->getSVMAlloc(ptr);
+    ASSERT_NE(nullptr, allocData);
+    uintptr_t peerGpuAddress = 0u;
+    ASSERT_NE(nullptr, driverHandle->getPeerAllocation(device, allocData, ptr, &peerGpuAddress, nullptr, false));
+    memoryManager->allowsPeerImportOfVirtualMemoryResult = false;
+
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, contextImp->setVirtualMemAccessAttribute(ptr, pagesize, ZE_MEMORY_ACCESS_ATTRIBUTE_READONLY));
+
+    ze_memory_access_attribute_t outAccess = {};
+    size_t outSize = 0;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->getVirtualMemAccessAttribute(ptr, pagesize, &outAccess, &outSize));
+    EXPECT_EQ(ZE_MEMORY_ACCESS_ATTRIBUTE_READWRITE, outAccess);
+}
+
+TEST_F(ContextMappedVirtualMemTest, givenMappingWithoutPeerImportsWhenSettingAccessThatPeersCannotHaveThenSuccessIsReturned) {
+    memoryManager->allowsPeerImportOfVirtualMemoryResult = false;
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->setVirtualMemAccessAttribute(ptr, pagesize, ZE_MEMORY_ACCESS_ATTRIBUTE_READONLY));
 }
 
 TEST_F(ContextTest, givenMappingLargerThanRequestedSizeAndAppliedAccessFlagsWhenSettingUnchangedAccessAttributeOverPartOfItThenSuccessIsReturned) {

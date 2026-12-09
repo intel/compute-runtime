@@ -32,6 +32,7 @@
 #include "shared/test/common/mocks/linux/mock_drm_fabric.h"
 #include "shared/test/common/mocks/linux/mock_drm_memory_manager.h"
 #include "shared/test/common/mocks/linux/mock_ioctl_helper.h"
+#include "shared/test/common/mocks/linux/mock_ioctl_helper_with_capture.h"
 #include "shared/test/common/mocks/linux/mock_os_context_linux.h"
 #include "shared/test/common/mocks/mock_allocation_properties.h"
 #include "shared/test/common/mocks/mock_execution_environment.h"
@@ -1552,6 +1553,277 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenPhysical
     EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, gpuRange, allocData.size, osContext));
     mock->isVmBindAvailableCall.callParent = true;
     memoryManager->freeGraphicsMemory(allocation);
+}
+
+class DrmMemoryManagerVirtualMemoryAccessTest : public DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest {
+  public:
+    void SetUp() override {
+        DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest::SetUp();
+        mock->isVmBindAvailableCall.callParent = false;
+        mock->isVmBindAvailableCall.returnValue = true;
+
+        MemoryManager::AllocationStatus status = MemoryManager::AllocationStatus::Success;
+        AllocationData allocData;
+        allocData.allFlags = 0;
+        allocData.size = mappingSize;
+        allocData.flags.allocateMemory = true;
+        allocData.type = AllocationType::buffer;
+        allocData.storageInfo.memoryBanks = 0b0001;
+        allocData.storageInfo.multiStorage = false;
+        allocData.rootDeviceIndex = rootDeviceIndex;
+        physicalAllocation = static_cast<DrmAllocation *>(memoryManager->allocatePhysicalLocalDeviceMemory(allocData, status));
+        ASSERT_NE(nullptr, physicalAllocation);
+
+        ioctlHelper = new MockIoctlHelperWithCapture(*mock);
+        mock->ioctlHelper.reset(ioctlHelper);
+        auto &rootDeviceEnvironment = *executionEnvironment->rootDeviceEnvironments[rootDeviceIndex];
+        rootDeviceEnvironment.memoryOperationsInterface = std::make_unique<DrmMemoryOperationsHandlerBind>(rootDeviceEnvironment, rootDeviceIndex);
+        memoryOperationsHandler = static_cast<DrmMemoryOperationsHandlerBind *>(rootDeviceEnvironment.memoryOperationsInterface.get());
+        osContext = device->getDefaultEngine().osContext;
+    }
+
+    void TearDown() override {
+        if (mappedAllocation) {
+            memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mapping, mappedAllocation, gpuRange, mappingSize, osContext);
+        }
+        memoryManager->freeGraphicsMemory(physicalAllocation);
+        mock->isVmBindAvailableCall.callParent = true;
+        DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest::TearDown();
+    }
+
+    BufferObject *map(const MemoryFlags *flags) {
+        EXPECT_TRUE(memoryManager->mapPhysicalDeviceMemoryToVirtualMemory(mapping, physicalAllocation, gpuRange, mappingSize, flags, 0u));
+        mappedAllocation = static_cast<DrmAllocation *>(mapping.getGraphicsAllocation(rootDeviceIndex));
+        return mappedAllocation->getBOs()[0];
+    }
+
+    void unmap() {
+        EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mapping, mappedAllocation, gpuRange, mappingSize, osContext));
+        mappedAllocation = nullptr;
+    }
+
+    void makeResident(OsContext *residencyOsContext) {
+        GraphicsAllocation *allocation = mappedAllocation;
+        EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsHandler->makeResidentWithinOsContext(residencyOsContext, ArrayRef<GraphicsAllocation *>(&allocation, 1), false, false, true));
+    }
+
+    bool changeAccess(const MemoryFlags &flags) {
+        return memoryManager->updatePhysicalDeviceMemoryMappingAccess(*mappedAllocation, gpuRange, &flags, 0u);
+    }
+
+    bool isBound(BufferObject *bo) const {
+        return bo->getBindInfo()[bo->getOsContextId(osContext)][0];
+    }
+
+    bool lastBindWasReadOnly() const {
+        return (this->ioctlHelper->receivedVmBind->flags & MockIoctlHelperWithCapture::vmBindFlagReadOnly) != 0u;
+    }
+
+    static MemoryFlags accessFlags(bool readWrite, bool readOnly, bool noAccess) {
+        MemoryFlags flags{};
+        flags.readWrite = readWrite;
+        flags.readOnly = readOnly;
+        flags.noAccess = noAccess;
+        return flags;
+    }
+
+    static constexpr uint32_t bindAttemptsPerFailedBind = 2u;
+    const MemoryFlags readWriteAccess = accessFlags(true, false, false);
+    const MemoryFlags readOnlyAccess = accessFlags(false, true, false);
+    const MemoryFlags noAccess = accessFlags(false, false, true);
+    const size_t mappingSize = MemoryConstants::pageSize64k;
+    const uint64_t gpuRange = 0x100000;
+    DrmAllocation *physicalAllocation = nullptr;
+    DrmAllocation *mappedAllocation = nullptr;
+    MultiGraphicsAllocation mapping{rootDeviceIndex};
+    MockIoctlHelperWithCapture *ioctlHelper = nullptr;
+    DrmMemoryOperationsHandlerBind *memoryOperationsHandler = nullptr;
+    OsContext *osContext = nullptr;
+};
+
+TEST_F(DrmMemoryManagerVirtualMemoryAccessTest, givenDefaultEnforcementKeyAndVmBindWhenQueryingWhetherAccessFlagsApplyThenOnlyEnabledKeyWithVmBindAppliesThemToBufferMappings) {
+    EXPECT_TRUE(memoryManager->appliesVirtualMemoryAccessFlags(*physicalAllocation));
+
+    MockDrmAllocation kernelIsaAllocation(rootDeviceIndex, AllocationType::kernelIsa, MemoryPool::localMemory);
+    EXPECT_FALSE(memoryManager->appliesVirtualMemoryAccessFlags(kernelIsaAllocation));
+
+    mock->isVmBindAvailableCall.returnValue = false;
+    EXPECT_FALSE(memoryManager->appliesVirtualMemoryAccessFlags(*physicalAllocation));
+    mock->isVmBindAvailableCall.returnValue = true;
+
+    debugManager.flags.EnforceVirtualMemoryAccessAttributes.set(false);
+    EXPECT_FALSE(memoryManager->appliesVirtualMemoryAccessFlags(*physicalAllocation));
+}
+
+TEST_F(DrmMemoryManagerVirtualMemoryAccessTest, givenEnforcedAccessWhenQueryingPeerImportThenOnlyReadWriteMappingsAllowIt) {
+    map(&readWriteAccess);
+
+    EXPECT_TRUE(memoryManager->allowsPeerImportOfVirtualMemory(*mappedAllocation, readWriteAccess));
+    EXPECT_FALSE(memoryManager->allowsPeerImportOfVirtualMemory(*mappedAllocation, readOnlyAccess));
+    EXPECT_FALSE(memoryManager->allowsPeerImportOfVirtualMemory(*mappedAllocation, noAccess));
+
+    debugManager.flags.EnforceVirtualMemoryAccessAttributes.set(false);
+    EXPECT_TRUE(memoryManager->allowsPeerImportOfVirtualMemory(*mappedAllocation, readOnlyAccess));
+}
+
+TEST_F(DrmMemoryManagerVirtualMemoryAccessTest, givenMappingWhenAccessChangesThenAccessIsRestrictedOnlyWhileNotReadWrite) {
+    map(&readWriteAccess);
+    EXPECT_FALSE(mappedAllocation->isVirtualMemoryAccessRestricted());
+
+    EXPECT_TRUE(changeAccess(readOnlyAccess));
+    EXPECT_TRUE(mappedAllocation->isVirtualMemoryAccessRestricted());
+    EXPECT_TRUE(changeAccess(noAccess));
+    EXPECT_TRUE(mappedAllocation->isVirtualMemoryAccessRestricted());
+    EXPECT_TRUE(changeAccess(readWriteAccess));
+    EXPECT_FALSE(mappedAllocation->isVirtualMemoryAccessRestricted());
+}
+
+TEST_F(DrmMemoryManagerVirtualMemoryAccessTest, givenReadOnlyAccessWhenMappingIsMadeResidentThenOnlyTheMappingIsBoundReadOnly) {
+    map(&readOnlyAccess);
+    makeResident(osContext);
+
+    EXPECT_EQ(1u, ioctlHelper->vmBindCalled);
+    EXPECT_TRUE(lastBindWasReadOnly());
+    EXPECT_FALSE(physicalAllocation->getBOs()[0]->isReadOnlyGpuResource());
+}
+
+TEST_F(DrmMemoryManagerVirtualMemoryAccessTest, givenEnforcementDisabledWhenReadOnlyMappingIsMadeResidentThenItIsBoundReadWrite) {
+    debugManager.flags.EnforceVirtualMemoryAccessAttributes.set(false);
+    map(&readOnlyAccess);
+    makeResident(osContext);
+
+    EXPECT_EQ(1u, ioctlHelper->vmBindCalled);
+    EXPECT_FALSE(lastBindWasReadOnly());
+}
+
+TEST_F(DrmMemoryManagerVirtualMemoryAccessTest, givenNoAccessWhenMappingIsMadeResidentThenItIsResidentButNotBound) {
+    auto bo = map(&noAccess);
+    makeResident(osContext);
+
+    EXPECT_EQ(0u, ioctlHelper->vmBindCalled);
+    EXPECT_FALSE(isBound(bo));
+    EXPECT_TRUE(mappedAllocation->isAlwaysResident(osContext->getContextId()));
+}
+
+TEST_F(DrmMemoryManagerVirtualMemoryAccessTest, givenReadOnlyMappingWhenUnmappedAndMappedAgainWithoutAccessFlagsThenParkedMappingIsBoundReadWrite) {
+    auto bo = map(&readOnlyAccess);
+    unmap();
+    EXPECT_FALSE(bo->isReadOnlyGpuResource());
+
+    EXPECT_EQ(bo, map(nullptr));
+    makeResident(osContext);
+    EXPECT_EQ(1u, ioctlHelper->vmBindCalled);
+    EXPECT_FALSE(lastBindWasReadOnly());
+}
+
+TEST_F(DrmMemoryManagerVirtualMemoryAccessTest, givenReadWriteMappingWhenUnmappedAndMappedAgainReadOnlyThenParkedMappingIsBoundReadOnly) {
+    auto bo = map(&readWriteAccess);
+    unmap();
+
+    EXPECT_EQ(bo, map(&readOnlyAccess));
+    EXPECT_TRUE(mappedAllocation->isVirtualMemoryReadOnly());
+    makeResident(osContext);
+    EXPECT_EQ(1u, ioctlHelper->vmBindCalled);
+    EXPECT_TRUE(lastBindWasReadOnly());
+}
+
+TEST_F(DrmMemoryManagerVirtualMemoryAccessTest, givenResidentMappingWhenAccessChangedToReadOnlyThenRangeIsBoundAgainReadOnly) {
+    auto bo = map(&readWriteAccess);
+    makeResident(osContext);
+
+    EXPECT_TRUE(changeAccess(readOnlyAccess));
+
+    EXPECT_EQ(1u, ioctlHelper->vmUnbindCalled);
+    EXPECT_EQ(2u, ioctlHelper->vmBindCalled);
+    EXPECT_TRUE(lastBindWasReadOnly());
+    EXPECT_TRUE(isBound(bo));
+}
+
+TEST_F(DrmMemoryManagerVirtualMemoryAccessTest, givenMappingResidentOnEnginesSharingVmWhenAccessChangedThenSharedVmIsBoundAgainOnce) {
+    const auto &engines = memoryManager->getRegisteredEngines(rootDeviceIndex);
+    ASSERT_LE(2u, engines.size());
+    map(&readWriteAccess);
+    makeResident(engines[0].osContext);
+    makeResident(engines[1].osContext);
+
+    EXPECT_TRUE(changeAccess(readOnlyAccess));
+
+    EXPECT_EQ(1u, ioctlHelper->vmUnbindCalled);
+    EXPECT_EQ(2u, ioctlHelper->vmBindCalled);
+}
+
+TEST_F(DrmMemoryManagerVirtualMemoryAccessTest, givenResidentMappingWhenAccessChangedToNoAccessThenRangeIsUnboundAndResidencyDoesNotBindIt) {
+    auto bo = map(&readWriteAccess);
+    makeResident(osContext);
+
+    EXPECT_TRUE(changeAccess(noAccess));
+    EXPECT_EQ(1u, ioctlHelper->vmUnbindCalled);
+    EXPECT_FALSE(isBound(bo));
+
+    makeResident(osContext);
+    EXPECT_EQ(1u, ioctlHelper->vmBindCalled);
+}
+
+TEST_F(DrmMemoryManagerVirtualMemoryAccessTest, givenNoAccessResidentMappingWhenAccessChangedToReadWriteThenRangeIsBound) {
+    auto bo = map(&noAccess);
+    makeResident(osContext);
+
+    EXPECT_TRUE(changeAccess(readWriteAccess));
+
+    EXPECT_EQ(1u, ioctlHelper->vmBindCalled);
+    EXPECT_FALSE(lastBindWasReadOnly());
+    EXPECT_TRUE(isBound(bo));
+}
+
+TEST_F(DrmMemoryManagerVirtualMemoryAccessTest, givenMappingEvictedAndBoundAgainBySubmissionWhenAccessChangedToReadOnlyThenRangeIsBoundAgainReadOnly) {
+    auto bo = map(&readWriteAccess);
+    makeResident(osContext);
+    EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsHandler->evictWithinOsContext(osContext, *mappedAllocation));
+    ResidencyContainer residencyContainer{mappedAllocation};
+    EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsHandler->mergeWithResidencyContainer(osContext, residencyContainer));
+    ASSERT_TRUE(isBound(bo));
+    ASSERT_FALSE(mappedAllocation->isAlwaysResident(osContext->getContextId()));
+
+    EXPECT_TRUE(changeAccess(readOnlyAccess));
+
+    EXPECT_EQ(3u, ioctlHelper->vmBindCalled);
+    EXPECT_TRUE(lastBindWasReadOnly());
+    EXPECT_TRUE(isBound(bo));
+}
+
+TEST_F(DrmMemoryManagerVirtualMemoryAccessTest, givenMappingNotMadeResidentWhenAccessChangedThenNothingIsBound) {
+    auto bo = map(&readWriteAccess);
+
+    EXPECT_TRUE(changeAccess(readOnlyAccess));
+
+    EXPECT_EQ(0u, ioctlHelper->vmUnbindCalled);
+    EXPECT_EQ(0u, ioctlHelper->vmBindCalled);
+    EXPECT_TRUE(bo->isReadOnlyGpuResource());
+}
+
+TEST_F(DrmMemoryManagerVirtualMemoryAccessTest, givenRebindFailsWhenAccessChangedThenRangeIsBoundAgainWithPreviousAccessAndFailureIsReturned) {
+    auto bo = map(&readWriteAccess);
+    makeResident(osContext);
+    ioctlHelper->vmBindFailuresToInject = bindAttemptsPerFailedBind;
+
+    EXPECT_FALSE(changeAccess(readOnlyAccess));
+
+    EXPECT_FALSE(bo->isReadOnlyGpuResource());
+    EXPECT_FALSE(lastBindWasReadOnly());
+    EXPECT_TRUE(isBound(bo));
+}
+
+TEST_F(DrmMemoryManagerVirtualMemoryAccessTest, givenUnbindFailsWhenAccessChangedThenAccessIsUnchangedAndFailureIsReturned) {
+    auto bo = map(&readWriteAccess);
+    makeResident(osContext);
+    ioctlHelper->vmUnbindResult = -1;
+
+    EXPECT_FALSE(changeAccess(readOnlyAccess));
+
+    EXPECT_FALSE(bo->isReadOnlyGpuResource());
+    EXPECT_EQ(1u, ioctlHelper->vmBindCalled);
+    EXPECT_TRUE(isBound(bo));
+    ioctlHelper->vmUnbindResult = 0;
 }
 
 TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenUnmappedPhysicalDeviceMemoryWhenMappedAtAnotherVirtualAddressThenParkedMappingIsPlacedThereWithAndWithoutVmBind) {
@@ -6409,7 +6681,11 @@ struct DrmMemoryManagerPeerDeviceMappingTest : public DrmMemoryManagerWithLocalM
     }
 
     bool mapOnPeers(MultiGraphicsAllocation &multiGraphicsAllocation, uint64_t mappingGpuRange) {
-        return this->memoryManager->mapPhysicalDeviceMemoryToPeerVirtualMemory(this->peerRootDeviceIndices, multiGraphicsAllocation, this->physicalAllocation, mappingGpuRange, mappingSize, mappingOffset);
+        return this->mapOnPeersWithAccess(multiGraphicsAllocation, mappingGpuRange, nullptr);
+    }
+
+    bool mapOnPeersWithAccess(MultiGraphicsAllocation &multiGraphicsAllocation, uint64_t mappingGpuRange, const MemoryFlags *memoryFlags) {
+        return this->memoryManager->mapPhysicalDeviceMemoryToPeerVirtualMemory(this->peerRootDeviceIndices, multiGraphicsAllocation, this->physicalAllocation, mappingGpuRange, mappingSize, memoryFlags, mappingOffset);
     }
 
     bool unmap(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *mappedAllocation, uint64_t mappingGpuRange) {
@@ -6429,6 +6705,48 @@ struct DrmMemoryManagerPeerDeviceMappingTest : public DrmMemoryManagerWithLocalM
     RootDeviceIndicesContainer peerRootDeviceIndices;
     DrmAllocation *physicalAllocation = nullptr;
 };
+
+TEST_F(DrmMemoryManagerPeerDeviceMappingTest, givenEnforcedReadOnlyAccessWhenMappingPhysicalDeviceMemoryToPeersThenEachPeerMappingIsBoundReadOnly) {
+    mock->isVmBindAvailableCall.callParent = false;
+    mock->isVmBindAvailableCall.returnValue = true;
+    MemoryFlags readOnlyAccess{};
+    readOnlyAccess.readOnly = true;
+
+    MultiGraphicsAllocation multiGraphicsAllocation{numRootDevices - 1};
+    auto mappedAllocation = mapOnOwner(multiGraphicsAllocation, gpuRange);
+    ASSERT_NE(nullptr, mappedAllocation);
+    EXPECT_TRUE(mapOnPeersWithAccess(multiGraphicsAllocation, gpuRange, &readOnlyAccess));
+    for (const auto peerRootDeviceIndex : peerRootDeviceIndices) {
+        auto peerAllocation = static_cast<DrmAllocation *>(multiGraphicsAllocation.getGraphicsAllocation(peerRootDeviceIndex));
+        ASSERT_NE(nullptr, peerAllocation);
+        EXPECT_TRUE(peerAllocation->isVirtualMemoryReadOnly());
+        EXPECT_TRUE(peerAllocation->getBO()->isReadOnlyGpuResource());
+    }
+
+    EXPECT_TRUE(unmap(multiGraphicsAllocation, mappedAllocation, gpuRange));
+    mock->isVmBindAvailableCall.callParent = true;
+}
+
+TEST_F(DrmMemoryManagerPeerDeviceMappingTest, givenAccessEnforcementDisabledWhenMappingPhysicalDeviceMemoryToPeersReadOnlyThenPeerMappingsKeepReadWriteAccess) {
+    debugManager.flags.EnforceVirtualMemoryAccessAttributes.set(false);
+    mock->isVmBindAvailableCall.callParent = false;
+    mock->isVmBindAvailableCall.returnValue = true;
+    MemoryFlags readOnlyAccess{};
+    readOnlyAccess.readOnly = true;
+
+    MultiGraphicsAllocation multiGraphicsAllocation{numRootDevices - 1};
+    auto mappedAllocation = mapOnOwner(multiGraphicsAllocation, gpuRange);
+    ASSERT_NE(nullptr, mappedAllocation);
+    EXPECT_TRUE(mapOnPeersWithAccess(multiGraphicsAllocation, gpuRange, &readOnlyAccess));
+    for (const auto peerRootDeviceIndex : peerRootDeviceIndices) {
+        auto peerAllocation = static_cast<DrmAllocation *>(multiGraphicsAllocation.getGraphicsAllocation(peerRootDeviceIndex));
+        ASSERT_NE(nullptr, peerAllocation);
+        EXPECT_FALSE(peerAllocation->isVirtualMemoryAccessRestricted());
+    }
+
+    EXPECT_TRUE(unmap(multiGraphicsAllocation, mappedAllocation, gpuRange));
+    mock->isVmBindAvailableCall.callParent = true;
+}
 
 TEST_F(DrmMemoryManagerPeerDeviceMappingTest, givenPeersWithVmBindWhenMappingPhysicalDeviceMemoryToPeersThenEachPeerImportsTemporaryFdAtSameAddressWithCoherentPatAndUnmapRemovesThem) {
     debugManager.flags.OverridePatIndexForSystemMemory.set(3);
@@ -6620,7 +6938,7 @@ TEST_F(DrmMemoryManagerPeerDeviceMappingTest, givenParkedPeerImportWhenExportFor
     ASSERT_NE(nullptr, firstMappedAllocation);
     RootDeviceIndicesContainer firstPeer;
     firstPeer.pushUnique(0u);
-    EXPECT_TRUE(memoryManager->mapPhysicalDeviceMemoryToPeerVirtualMemory(firstPeer, firstMapping, physicalAllocation, gpuRange, mappingSize, mappingOffset));
+    EXPECT_TRUE(memoryManager->mapPhysicalDeviceMemoryToPeerVirtualMemory(firstPeer, firstMapping, physicalAllocation, gpuRange, mappingSize, nullptr, mappingOffset));
     auto peerAllocation = firstMapping.getGraphicsAllocation(0u);
     ASSERT_NE(nullptr, peerAllocation);
     EXPECT_TRUE(unmap(firstMapping, firstMappedAllocation, gpuRange));
@@ -6652,7 +6970,7 @@ TEST_F(DrmMemoryManagerPeerDeviceMappingTest, givenPhysicalDeviceMemoryWithMulti
     for (auto bos : bufferObjectLayouts) {
         MockDrmAllocation multiBoAllocation(AllocationType::buffer, MemoryPool::systemCpuInaccessible, bos);
         MultiGraphicsAllocation multiGraphicsAllocation{numRootDevices - 1};
-        EXPECT_TRUE(memoryManager->mapPhysicalDeviceMemoryToPeerVirtualMemory(peerRootDeviceIndices, multiGraphicsAllocation, &multiBoAllocation, gpuRange, mappingSize, 0u));
+        EXPECT_TRUE(memoryManager->mapPhysicalDeviceMemoryToPeerVirtualMemory(peerRootDeviceIndices, multiGraphicsAllocation, &multiBoAllocation, gpuRange, mappingSize, nullptr, 0u));
         EXPECT_EQ(0, mock->ioctlCnt.handleToPrimeFd.load());
         expectNoAllocations(multiGraphicsAllocation);
     }
@@ -6664,7 +6982,7 @@ TEST_F(DrmMemoryManagerPeerDeviceMappingTest, givenPhysicalDeviceMemoryWithSingl
     MockDrmAllocation singleBoAllocation(AllocationType::buffer, MemoryPool::systemCpuInaccessible, bos);
 
     MultiGraphicsAllocation multiGraphicsAllocation{numRootDevices - 1};
-    EXPECT_TRUE(memoryManager->mapPhysicalDeviceMemoryToPeerVirtualMemory(peerRootDeviceIndices, multiGraphicsAllocation, &singleBoAllocation, gpuRange, mappingSize, 0u));
+    EXPECT_TRUE(memoryManager->mapPhysicalDeviceMemoryToPeerVirtualMemory(peerRootDeviceIndices, multiGraphicsAllocation, &singleBoAllocation, gpuRange, mappingSize, nullptr, 0u));
     EXPECT_EQ(0, mock->ioctlCnt.handleToPrimeFd.load());
     expectNoAllocations(multiGraphicsAllocation);
 }

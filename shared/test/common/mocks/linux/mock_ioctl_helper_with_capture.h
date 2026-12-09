@@ -233,6 +233,10 @@ class MockIoctlHelperWithCapture : public IoctlHelperUpstream {
         if (filledVmBindExtUserFence) {
             receivedVmBindUserFence = std::exchange(filledVmBindExtUserFence, std::nullopt);
         }
+        if (vmBindFailuresToInject > 0u) {
+            vmBindFailuresToInject--;
+            return -1;
+        }
         return vmBindResult;
     }
 
@@ -335,6 +339,7 @@ class MockIoctlHelperWithCapture : public IoctlHelperUpstream {
     std::optional<uint64_t> receivedVmUnbindPatIndex;
     uint32_t vmBindCalled = 0u;
     int vmBindResult = 0;
+    uint32_t vmBindFailuresToInject = 0u;
     uint32_t vmUnbindCalled = 0u;
     int vmUnbindResult = 0;
     uint32_t waitUserFenceCalled = 0u;

@@ -135,7 +135,7 @@ TEST(MemoryManagerTest, givenOsAgnosticMemoryManagerWhenMappingPhysicalDeviceMem
     peerRootDeviceIndices.pushUnique(1u);
     MultiGraphicsAllocation multiGraphicsAllocation{1u};
 
-    EXPECT_TRUE(memoryManager.mapPhysicalDeviceMemoryToPeerVirtualMemory(peerRootDeviceIndices, multiGraphicsAllocation, &physicalAllocation, 0x100000, MemoryConstants::pageSize, 0u));
+    EXPECT_TRUE(memoryManager.mapPhysicalDeviceMemoryToPeerVirtualMemory(peerRootDeviceIndices, multiGraphicsAllocation, &physicalAllocation, 0x100000, MemoryConstants::pageSize, nullptr, 0u));
     EXPECT_EQ(nullptr, multiGraphicsAllocation.getGraphicsAllocation(1u));
 }
 
@@ -679,6 +679,19 @@ TEST(MemoryManagerTest, givenPhysicalAllocationWhoseParkedMappingsWereReleasedWh
 
     memoryManager.freeGraphicsMemory(physicalAllocation);
     EXPECT_EQ(1u, memoryManager.destroyedParkedMappings.size());
+}
+
+TEST(MemoryManagerTest, givenMemoryManagerWithoutVirtualMemoryAccessFlagsWhenQueryingPeerImportOfRestrictedMappingThenImportIsAllowed) {
+    MockExecutionEnvironment executionEnvironment(defaultHwInfo.get());
+    OsAgnosticMemoryManager memoryManager(executionEnvironment);
+    MockGraphicsAllocation mappedAllocation{nullptr, MemoryConstants::pageSize};
+    MemoryFlags readOnlyAccess{};
+    readOnlyAccess.readOnly = true;
+    MemoryFlags noAccess{};
+    noAccess.noAccess = true;
+
+    EXPECT_TRUE(memoryManager.allowsPeerImportOfVirtualMemory(mappedAllocation, readOnlyAccess));
+    EXPECT_TRUE(memoryManager.allowsPeerImportOfVirtualMemory(mappedAllocation, noAccess));
 }
 
 TEST(MemoryManagerTest, givenMemoryManagerWithoutVirtualMemoryAccessFlagsWhenUpdatingAccessOfPhysicalDeviceMemoryMappingThenMappingIsKeptAndUpdateSucceeds) {

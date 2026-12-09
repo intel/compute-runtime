@@ -52,6 +52,8 @@ class TestedDrmMemoryManager : public MemoryManagerCreate<DrmMemoryManager> {
     using DrmMemoryManager::allocatePhysicalLocalDeviceMemory;
     using DrmMemoryManager::allocationTypeForCompletionFence;
     using DrmMemoryManager::allocUserptr;
+    using DrmMemoryManager::allowsPeerImportOfVirtualMemory;
+    using DrmMemoryManager::appliesVirtualMemoryAccessFlags;
     using DrmMemoryManager::cachedMaxLocalMemory;
     using DrmMemoryManager::checkUnexpectedGpuPageFault;
     using DrmMemoryManager::createAllocWithAlignmentFromUserptr;
@@ -101,6 +103,7 @@ class TestedDrmMemoryManager : public MemoryManagerCreate<DrmMemoryManager> {
     using DrmMemoryManager::unlockBufferObject;
     using DrmMemoryManager::unMapPhysicalDeviceMemoryFromVirtualMemory;
     using DrmMemoryManager::unMapPhysicalHostMemoryFromVirtualMemory;
+    using DrmMemoryManager::updatePhysicalDeviceMemoryMappingAccess;
     using DrmMemoryManager::waitOnCompletionFence;
     using MemoryManager::allocateGraphicsMemoryInDevicePool;
     using MemoryManager::allRegisteredEngines;

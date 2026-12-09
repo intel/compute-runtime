@@ -391,6 +391,7 @@ class GraphicsAllocation : NEO::NonCopyableAndNonMovableClass {
     virtual bool isMapped() { return false; }
     // True when the GPU address range maps only part of the backing object or starts past its beginning.
     virtual bool isPartialObjectMapping() const { return false; }
+    virtual bool isVirtualMemoryAccessRestricted() const { return false; }
 
     static bool isCpuAccessRequired(AllocationType allocationType) {
         return allocationType == AllocationType::commandBuffer ||

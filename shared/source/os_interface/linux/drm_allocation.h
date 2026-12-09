@@ -161,6 +161,10 @@ class DrmAllocation : public GraphicsAllocation {
     void setIsaDebugDataHandle(uint32_t handle);
     void setDrmResourceClass(DrmResourceClass resourceClassToSet);
     void deferSharedBoUnbind() { sharedBoUnbindDeferred = true; }
+    void setVirtualMemoryAccess(bool readOnly, bool accessDenied);
+    bool isVirtualMemoryReadOnly() const { return this->virtualMemoryReadOnly; }
+    bool isGpuAccessDenied() const { return this->gpuAccessDenied; }
+    bool isVirtualMemoryAccessRestricted() const override { return this->virtualMemoryReadOnly || this->gpuAccessDenied; }
 
   protected:
     OsContextLinux *osContext = nullptr;
@@ -177,5 +181,7 @@ class DrmAllocation : public GraphicsAllocation {
     bool usmHostAllocation = false;
     bool localMemoryReserved = false;
     bool sharedBoUnbindDeferred = false;
+    std::atomic<bool> virtualMemoryReadOnly = false;
+    std::atomic<bool> gpuAccessDenied = false;
 };
 } // namespace NEO

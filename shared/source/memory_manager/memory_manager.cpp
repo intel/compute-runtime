@@ -1894,6 +1894,10 @@ GraphicsAllocation *MemoryManager::getOrImportPeerAllocation(Device *device,
     } else {
         alloc = allocData->gpuAllocations.getDefaultGraphicsAllocation();
         UNRECOVERABLE_IF(alloc == nullptr);
+        // A peer import binds the physical memory again in the peer VM with full access.
+        if (alloc->isVirtualMemoryAccessRestricted()) {
+            return nullptr;
+        }
         uint32_t numHandles = alloc->getNumHandles();
 
         if (allocData->memoryType == InternalMemoryType::reservedDeviceMemory) {

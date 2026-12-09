@@ -37,6 +37,7 @@
 #include "shared/source/os_interface/linux/drm_buffer_object.h"
 #include "shared/source/os_interface/linux/drm_gem_close_worker.h"
 #include "shared/source/os_interface/linux/drm_memory_operations_handler.h"
+#include "shared/source/os_interface/linux/drm_memory_operations_handler_bind.h"
 #include "shared/source/os_interface/linux/drm_neo.h"
 #include "shared/source/os_interface/linux/drm_wrappers.h"
 #include "shared/source/os_interface/linux/i915_prelim.h"
@@ -997,6 +998,7 @@ static void resetMappingBufferObjectsPlacement(DrmAllocation &mappedAllocation) 
             bo->setPhysicalMemoryOffset(0u);
         }
     }
+    mappedAllocation.setVirtualMemoryAccess(false, false);
 }
 
 bool DrmMemoryManager::unMapPhysicalDeviceMemoryFromVirtualMemory(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, OsContext *osContext) {
@@ -1096,6 +1098,21 @@ bool DrmMemoryManager::supportsPhysicalDeviceMemoryMultiMapping(uint32_t rootDev
     return getDrm(rootDeviceIndex).isVmBindAvailable();
 }
 
+bool DrmMemoryManager::appliesVirtualMemoryAccessFlags(const GraphicsAllocation &physicalAllocation) {
+    return debugManager.flags.EnforceVirtualMemoryAccessAttributes.get() &&
+           physicalAllocation.getAllocationType() == AllocationType::buffer &&
+           this->getDrm(physicalAllocation.getRootDeviceIndex()).isVmBindAvailable();
+}
+
+bool DrmMemoryManager::allowsPeerImportOfVirtualMemory(const GraphicsAllocation &mappedAllocation, const MemoryFlags &access) {
+    return !(access.readOnly || access.noAccess) || !this->appliesVirtualMemoryAccessFlags(mappedAllocation);
+}
+
+bool DrmMemoryManager::updatePhysicalDeviceMemoryMappingAccess(GraphicsAllocation &mappedAllocation, uint64_t gpuRange, const MemoryFlags *memoryFlags, size_t offset) {
+    auto memoryOperationsInterface = static_cast<DrmMemoryOperationsHandlerBind *>(this->executionEnvironment.rootDeviceEnvironments[mappedAllocation.getRootDeviceIndex()]->memoryOperationsInterface.get());
+    return memoryOperationsInterface->changeVirtualMemoryAccess(static_cast<DrmAllocation &>(mappedAllocation), memoryFlags->readOnly, memoryFlags->noAccess) == MemoryOperationsStatus::success;
+}
+
 bool DrmMemoryManager::mapPhysicalDeviceMemoryToVirtualMemory(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, const MemoryFlags *memoryflags, size_t offset) {
     auto drmPhysicalAllocation = static_cast<DrmAllocation *>(physicalAllocation);
     const auto rootDeviceIndex = drmPhysicalAllocation->getRootDeviceIndex();
@@ -1116,6 +1133,8 @@ bool DrmMemoryManager::mapPhysicalDeviceMemoryToVirtualMemory(MultiGraphicsAlloc
         DEBUG_BREAK_IF(true);
         return false;
     }
+
+    const bool enforceAccess = (memoryflags != nullptr) && this->appliesVirtualMemoryAccessFlags(*physicalAllocation);
 
     // The BOs are only placed at the reserved VA here; binding is left to makeResident in
     // Context::mapVirtualMem, as a bind issued here would cover a single OS context / vmHandleId only.
@@ -1145,6 +1164,9 @@ bool DrmMemoryManager::mapPhysicalDeviceMemoryToVirtualMemory(MultiGraphicsAlloc
     if (auto parkedAllocation = takeParkedPhysicalMemoryMapping(*physicalAllocation, rootDeviceIndex, gpuRange, bufferSize)) {
         auto drmParkedAllocation = static_cast<DrmAllocation *>(parkedAllocation);
         placeMappingBufferObjects(drmParkedAllocation->getBOs());
+        if (enforceAccess) {
+            drmParkedAllocation->setVirtualMemoryAccess(memoryflags->readOnly, memoryflags->noAccess);
+        }
         drmParkedAllocation->setCpuPtrAndGpuAddress(nullptr, getGmmHelper(rootDeviceIndex)->canonize(gpuRange));
         drmParkedAllocation->setSize(bufferSize);
         const auto registerStatus = drmParkedAllocation->isAllocatedInLocalMemoryPool() ? registerLocalMemAlloc(drmParkedAllocation, rootDeviceIndex) : registerSysMemAlloc(drmParkedAllocation);
@@ -1182,6 +1204,9 @@ bool DrmMemoryManager::mapPhysicalDeviceMemoryToVirtualMemory(MultiGraphicsAlloc
     drmAllocation->setNumHandles(drmPhysicalAllocation->getNumHandles());
     drmAllocation->setSharedPhysicalMemoryMapping(true);
     drmAllocation->setMappedPhysicalAllocation(physicalAllocation);
+    if (enforceAccess) {
+        drmAllocation->setVirtualMemoryAccess(memoryflags->readOnly, memoryflags->noAccess);
+    }
     // gpuRange is owned by the caller's virtual-memory reservation, so it is deliberately not
     // tracked as a reserved address range here.
 
@@ -1325,7 +1350,7 @@ bool DrmMemoryManager::mapPhysicalHostMemoryToVirtualMemory(RootDeviceIndicesCon
     return true;
 }
 
-bool DrmMemoryManager::mapPhysicalDeviceMemoryToPeerVirtualMemory(const RootDeviceIndicesContainer &peerRootDeviceIndices, MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, size_t offset) {
+bool DrmMemoryManager::mapPhysicalDeviceMemoryToPeerVirtualMemory(const RootDeviceIndicesContainer &peerRootDeviceIndices, MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, const MemoryFlags *memoryFlags, size_t offset) {
     const auto drmPhysicalAllocation = static_cast<DrmAllocation *>(physicalAllocation);
     const auto &physicalBufferObjects = drmPhysicalAllocation->getBOs();
     // obtainDmaBufFd exports only the BO in slot 0; peers of any other layout keep importing on demand in getOrImportPeerAllocation
@@ -1335,6 +1360,7 @@ bool DrmMemoryManager::mapPhysicalDeviceMemoryToPeerVirtualMemory(const RootDevi
         return true;
     }
 
+    const bool enforceAccess = (memoryFlags != nullptr) && this->appliesVirtualMemoryAccessFlags(*physicalAllocation);
     const auto placePeerMapping = [&](DrmAllocation &peerAllocation) {
         auto bo = peerAllocation.getBO();
         bo->setAddress(gpuRange);
@@ -1343,6 +1369,9 @@ bool DrmMemoryManager::mapPhysicalDeviceMemoryToPeerVirtualMemory(const RootDevi
         bo->resetBindInfo();
         peerAllocation.setCpuPtrAndGpuAddress(nullptr, this->getGmmHelper(peerAllocation.getRootDeviceIndex())->canonize(gpuRange));
         peerAllocation.setSize(bufferSize);
+        if (enforceAccess) {
+            peerAllocation.setVirtualMemoryAccess(memoryFlags->readOnly, memoryFlags->noAccess);
+        }
         multiGraphicsAllocation.addAllocation(&peerAllocation);
     };
 

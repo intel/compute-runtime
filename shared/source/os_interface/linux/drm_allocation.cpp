@@ -358,6 +358,9 @@ int DrmAllocation::makeBOsResident(OsContext *osContext, uint32_t vmHandleId, st
 
 int DrmAllocation::bindBO(BufferObject *bo, OsContext *osContext, uint32_t vmHandleId, std::vector<BufferObject *> *bufferObjects, bool bind, const bool forcePagingFence) {
     auto retVal = 0;
+    if (bind && this->gpuAccessDenied) {
+        return retVal;
+    }
     if (bo) {
         bo->requireExplicitResidency(bo->peekDrm()->hasPageFaultSupport() && !shouldAllocationPageFault(bo->peekDrm()));
         if (bufferObjects) {
@@ -382,6 +385,16 @@ int DrmAllocation::bindBO(BufferObject *bo, OsContext *osContext, uint32_t vmHan
         }
     }
     return retVal;
+}
+
+void DrmAllocation::setVirtualMemoryAccess(bool readOnly, bool accessDenied) {
+    this->virtualMemoryReadOnly = readOnly;
+    this->gpuAccessDenied = accessDenied;
+    for (auto bo : this->bufferObjects) {
+        if (bo) {
+            bo->setAsReadOnly(readOnly);
+        }
+    }
 }
 
 int DrmAllocation::bindBOs(OsContext *osContext, uint32_t vmHandleId, std::vector<BufferObject *> *bufferObjects, bool bind, const bool forcePagingFence) {

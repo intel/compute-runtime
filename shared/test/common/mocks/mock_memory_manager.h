@@ -226,6 +226,7 @@ class MockMemoryManager : public MemoryManagerCreate<OsAgnosticMemoryManager> {
     bool allowIndirectAllocationsAsPack(uint32_t rootDeviceIndex) override;
 
     bool appliesVirtualMemoryAccessFlags(const GraphicsAllocation &physicalAllocation) override { return appliesVirtualMemoryAccessFlagsResult; }
+    bool allowsPeerImportOfVirtualMemory(const GraphicsAllocation &mappedAllocation, const MemoryFlags &access) override { return allowsPeerImportOfVirtualMemoryResult; }
 
     bool mapPhysicalDeviceMemoryToVirtualMemory(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, const MemoryFlags *memoryflags, size_t offset) override;
 
@@ -333,6 +334,7 @@ class MockMemoryManager : public MemoryManagerCreate<OsAgnosticMemoryManager> {
     bool callBasePopulateOsHandles = true;
     bool callBaseAllocateGraphicsMemoryForNonSvmHostPtr = true;
     bool appliesVirtualMemoryAccessFlagsResult = false;
+    bool allowsPeerImportOfVirtualMemoryResult = true;
     bool failMapPhysicalToVirtualMemory = false;
     bool failUnMapPhysicalToVirtualMemory = false;
     bool mockSupportsPhysicalDeviceMemoryMultiMapping = true;

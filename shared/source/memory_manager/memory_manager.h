@@ -371,6 +371,7 @@ class MemoryManager {
     virtual void freeCpuAddress(AddressRange addressRange) = 0;
     virtual bool isPhysicalHostMemoryOffsetFoldRequired(uint32_t rootDeviceIndex) { return false; }
     virtual bool appliesVirtualMemoryAccessFlags(const GraphicsAllocation &physicalAllocation) { return false; }
+    virtual bool allowsPeerImportOfVirtualMemory(const GraphicsAllocation &mappedAllocation, const MemoryFlags &access) { return true; }
     // Re-applies access flags to a live mapping in place, so the mapping allocation that kernels and
     // command lists may already reference stays valid.
     virtual bool updatePhysicalDeviceMemoryMappingAccess(GraphicsAllocation &mappedAllocation, uint64_t gpuRange, const MemoryFlags *memoryFlags, size_t offset) { return true; }
@@ -435,7 +436,7 @@ class MemoryManager {
     virtual bool mapPhysicalHostMemoryToVirtualMemory(RootDeviceIndicesContainer &rootDeviceIndices, MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, size_t offset, bool isSvmReservation) = 0;
     virtual bool unMapPhysicalDeviceMemoryFromVirtualMemory(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, OsContext *osContext) = 0;
     virtual bool unMapPhysicalHostMemoryFromVirtualMemory(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, bool isSvmReservation) = 0;
-    virtual bool mapPhysicalDeviceMemoryToPeerVirtualMemory(const RootDeviceIndicesContainer &peerRootDeviceIndices, MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, size_t offset) { return true; }
+    virtual bool mapPhysicalDeviceMemoryToPeerVirtualMemory(const RootDeviceIndicesContainer &peerRootDeviceIndices, MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, const MemoryFlags *memoryFlags, size_t offset) { return true; }
     // False when one GEM handle cannot be placed at several VAs at once, i.e. vm_bind is unavailable.
     virtual bool supportsPhysicalDeviceMemoryMultiMapping(uint32_t rootDeviceIndex) const { return true; }
     void releaseParkedPhysicalMemoryMappings(uint64_t rangeStart, uint64_t rangeEnd);
