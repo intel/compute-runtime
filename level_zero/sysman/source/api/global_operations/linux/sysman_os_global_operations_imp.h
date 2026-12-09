@@ -12,6 +12,7 @@
 #include "shared/source/os_interface/driver_info.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 
+#include "level_zero/sysman/source/api/global_operations/linux/sysman_page_offline_util.h"
 #include "level_zero/sysman/source/api/global_operations/sysman_os_global_operations.h"
 #include "level_zero/sysman/source/shared/linux/zes_os_sysman_imp.h"
 
@@ -60,6 +61,8 @@ class LinuxGlobalOperationsImp : public OsGlobalOperations, NEO::NonCopyableAndN
     ze_result_t getSubDeviceProperties(uint32_t *pCount, zes_subdevice_exp_properties_t *pSubdeviceProps) override;
     ze_result_t memoryGetPageOfflineStateExp(zes_intel_mem_page_status_exp_t pageStatus, uint32_t *pCount, zes_intel_mem_page_info_exp_t *pPageOfflineInfo) override;
     ze_result_t getMaxMemoryOfflinePages(uint32_t *pMaxOfflinePages) override;
+    ze_result_t memoryGetPageOfflineStateExp2(uint32_t *pCount, zes_intel_mem_page_info_exp2_t *pPageOfflineInfo) override;
+    ze_result_t getMaxMemoryOfflinePagesExp2(uint64_t *pMaxOfflinePages) override;
     ze_result_t getSocUid(zes_uuid_t *pSocUid) override;
     ze_result_t getDeviceHealthStatus(zes_device_health_status_ext_t *pHealth) override;
     ze_result_t setDeviceHealthStatus(zes_device_health_status_ext_t health) override;
@@ -91,6 +94,7 @@ class LinuxGlobalOperationsImp : public OsGlobalOperations, NEO::NonCopyableAndN
     LinuxSysmanImp *pLinuxSysmanImp = nullptr;
     SysmanProductHelper *pSysmanProductHelper = nullptr;
     std::vector<MemPageInfo> memPageInfoList = {};
+    std::unique_ptr<NetlinkPageOfflineUtil> pPageOfflineUtil;
     int resetTimeout = 10000; // in milliseconds
     void releaseSysmanDeviceResources();
     void releaseDeviceResources();

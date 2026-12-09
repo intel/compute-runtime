@@ -9,6 +9,8 @@
 
 #include "level_zero/sysman/source/shared/linux/nl_api/sysman_drm_nl_api.h"
 
+#include <map>
+
 namespace L0 {
 namespace Sysman {
 namespace ult {
@@ -38,6 +40,12 @@ class MockDrmNlApi : public L0::Sysman::DrmNlApi {
     ze_result_t setErrorThresholdReturnStatus = ZE_RESULT_SUCCESS;
     ze_result_t getErrorThresholdReturnStatus = ZE_RESULT_SUCCESS;
     DrmErrorThreshold mockThresholdResponse = {};
+    ze_result_t getRetiredPagesReturnStatus = ZE_RESULT_SUCCESS;
+    ze_result_t getMaxRetiredPagesReturnStatus = ZE_RESULT_SUCCESS;
+    std::map<uint32_t, std::vector<DrmRetiredPage>> mockRetiredPagesPerNode = {};
+    std::map<uint32_t, uint64_t> mockRetiredPagesMaxPerNode = {};
+    bool callRealGetRetiredPages = false;
+    bool callRealGetMaxRetiredPages = false;
     bool getMockErrorList = false;
     bool callRealListNodes = false;
     bool returnEmptyErrorList = false;
@@ -120,6 +128,34 @@ class MockDrmNlApi : public L0::Sysman::DrmNlApi {
 
         nodeList.push_back(node1);
         nodeList.push_back(node2);
+
+        return ZE_RESULT_SUCCESS;
+    }
+
+    ze_result_t getRetiredPages(const uint32_t &nodeId, std::vector<DrmRetiredPage> &pageList) override {
+        if (callRealGetRetiredPages) {
+            return DrmNlApi::getRetiredPages(nodeId, pageList);
+        }
+
+        if (getRetiredPagesReturnStatus != ZE_RESULT_SUCCESS) {
+            return getRetiredPagesReturnStatus;
+        }
+
+        pageList = mockRetiredPagesPerNode[nodeId];
+
+        return ZE_RESULT_SUCCESS;
+    }
+
+    ze_result_t getMaxRetiredPages(const uint32_t &nodeId, uint64_t &maxPages) override {
+        if (callRealGetMaxRetiredPages) {
+            return DrmNlApi::getMaxRetiredPages(nodeId, maxPages);
+        }
+
+        if (getMaxRetiredPagesReturnStatus != ZE_RESULT_SUCCESS) {
+            return getMaxRetiredPagesReturnStatus;
+        }
+
+        maxPages = mockRetiredPagesMaxPerNode[nodeId];
 
         return ZE_RESULT_SUCCESS;
     }

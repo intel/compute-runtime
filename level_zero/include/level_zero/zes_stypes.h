@@ -30,5 +30,7 @@ using zes_structure_type_ext_t = uint32_t;
 #define ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_PROPERTIES_EXP static_cast<zes_structure_type_ext_t>(0x0004001E)
 #define ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_EXP static_cast<zes_structure_type_ext_t>(0x0004001F)
 #define ZES_INTEL_STRUCTURE_TYPE_TEMP_CRITICAL_EXP_PROPERTIES static_cast<zes_structure_type_ext_t>(0x00040020)
+#define ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_INFO_EXP2 static_cast<zes_structure_type_ext_t>(0x00040021)
+#define ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_OFFLINE_PROPERTIES_EXP2 static_cast<zes_structure_type_ext_t>(0x00040022)
 
 #endif

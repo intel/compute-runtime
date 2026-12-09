@@ -968,6 +968,14 @@ ze_result_t LinuxGlobalOperationsImp::getMaxMemoryOfflinePages(uint32_t *pMaxOff
     return pSysmanProductHelper->getMaxMemoryOfflinePages(pSysfsAccess, pMaxOfflinePages);
 }
 
+ze_result_t LinuxGlobalOperationsImp::memoryGetPageOfflineStateExp2(uint32_t *pCount, zes_intel_mem_page_info_exp2_t *pPageOfflineInfo) {
+    return pPageOfflineUtil->getPageOfflineState(pCount, pPageOfflineInfo);
+}
+
+ze_result_t LinuxGlobalOperationsImp::getMaxMemoryOfflinePagesExp2(uint64_t *pMaxOfflinePages) {
+    return pPageOfflineUtil->getMaxOfflinePages(pMaxOfflinePages);
+}
+
 ze_result_t LinuxGlobalOperationsImp::getSocUid(zes_uuid_t *pSocUid) {
     return pSysmanProductHelper->getSocUid(pSysfsAccess, pSocUid);
 }
@@ -1020,6 +1028,7 @@ LinuxGlobalOperationsImp::LinuxGlobalOperationsImp(OsSysman *pOsSysman) {
     pProcfsAccess = &pLinuxSysmanImp->getProcfsAccess();
     pFsAccess = &pLinuxSysmanImp->getFsAccess();
     pSysmanProductHelper = pLinuxSysmanImp->getSysmanProductHelper();
+    pPageOfflineUtil = std::make_unique<NetlinkPageOfflineUtil>(pLinuxSysmanImp);
 }
 
 OsGlobalOperations *OsGlobalOperations::create(OsSysman *pOsSysman) {

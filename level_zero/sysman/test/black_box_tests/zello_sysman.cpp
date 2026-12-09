@@ -2503,8 +2503,48 @@ typedef ze_result_t(ZE_APICALL *zesIntelDeviceMemoryGetPageOfflineStateExp_pfn)(
 
 zesIntelDeviceMemoryGetPageOfflineStateExp_pfn zesIntelDeviceMemoryGetPageOfflineStateExpPtr = nullptr;
 
+typedef ze_result_t(ZE_APICALL *zesIntelDeviceMemoryGetPageOfflineStateExp2_pfn)(
+    zes_device_handle_t hDevice,
+    uint32_t *pCount,
+    zes_intel_mem_page_info_exp2_t *pPageOfflineInfo);
+
+zesIntelDeviceMemoryGetPageOfflineStateExp2_pfn zesIntelDeviceMemoryGetPageOfflineStateExp2Ptr = nullptr;
+
+std::string getMemPageStatusString(zes_intel_mem_page_status_exp_t status) {
+    static const std::map<zes_intel_mem_page_status_exp_t, std::string> memPageStatusMap{
+        {ZES_INTEL_MEM_PAGE_STATUS_EXP_UNKNOWN, "ZES_INTEL_MEM_PAGE_STATUS_EXP_UNKNOWN"},
+        {ZES_INTEL_MEM_PAGE_STATUS_EXP_OFFLINE, "ZES_INTEL_MEM_PAGE_STATUS_EXP_OFFLINE"},
+        {ZES_INTEL_MEM_PAGE_STATUS_EXP_PENDING_OFFLINE, "ZES_INTEL_MEM_PAGE_STATUS_EXP_PENDING_OFFLINE"},
+        {ZES_INTEL_MEM_PAGE_STATUS_EXP_ERROR_OFFLINE, "ZES_INTEL_MEM_PAGE_STATUS_EXP_ERROR_OFFLINE"}};
+    auto it = memPageStatusMap.find(status);
+    if (it == memPageStatusMap.end()) {
+        return "Unknown memory page status " + std::to_string(status);
+    }
+    return it->second;
+}
+
+std::string getMemPageOfflineCauseString(zes_intel_mem_page_offline_cause_exp_t cause) {
+    static const std::map<zes_intel_mem_page_offline_cause_exp_t, std::string> memPageOfflineCauseMap{
+        {ZES_INTEL_MEM_PAGE_OFFLINE_CAUSE_EXP_UNKNOWN, "ZES_INTEL_MEM_PAGE_OFFLINE_CAUSE_EXP_UNKNOWN"},
+        {ZES_INTEL_MEM_PAGE_OFFLINE_CAUSE_EXP_SINGLE_BIT_ECC_ERROR, "ZES_INTEL_MEM_PAGE_OFFLINE_CAUSE_EXP_SINGLE_BIT_ECC_ERROR"},
+        {ZES_INTEL_MEM_PAGE_OFFLINE_CAUSE_EXP_DOUBLE_BIT_ECC_ERROR, "ZES_INTEL_MEM_PAGE_OFFLINE_CAUSE_EXP_DOUBLE_BIT_ECC_ERROR"}};
+    auto it = memPageOfflineCauseMap.find(cause);
+    if (it == memPageOfflineCauseMap.end()) {
+        return "Unknown memory page offline cause " + std::to_string(cause);
+    }
+    return it->second;
+}
+
+void printMemPageInfo(const zes_intel_mem_page_info_exp2_t &page) {
+    std::cout << "Page Device Address = 0x" << std::hex << page.pageAddress << std::dec << std::endl;
+    std::cout << "Page Size = " << page.pageSize << std::endl;
+    std::cout << "Page Status = " << getMemPageStatusString(page.pageStatus) << std::endl;
+    std::cout << "Page Offline Cause = " << getMemPageOfflineCauseString(page.pageOfflineCause) << std::endl;
+}
+
 void getGlobalOperationsExpFunctionPointers(zes_driver_handle_t driverHandle) {
     VALIDATECALL(zesDriverGetExtensionFunctionAddress(driverHandle, "zesIntelDeviceMemoryGetPageOfflineStateExp", reinterpret_cast<void **>(&zesIntelDeviceMemoryGetPageOfflineStateExpPtr)));
+    VALIDATECALL(zesDriverGetExtensionFunctionAddress(driverHandle, "zesIntelDeviceMemoryGetPageOfflineStateExp2", reinterpret_cast<void **>(&zesIntelDeviceMemoryGetPageOfflineStateExp2Ptr)));
     VALIDATECALL(zesDriverGetExtensionFunctionAddress(driverHandle, "zesIntelDeviceGetPowerOffReasonExp", reinterpret_cast<void **>(&zesIntelDeviceGetPowerOffReasonExpPtr)));
 }
 
@@ -2629,12 +2669,29 @@ void testSysmanGlobalOperations(ze_device_handle_t &device) {
         }
     }
 
+    if (zesIntelDeviceMemoryGetPageOfflineStateExp2Ptr) {
+        uint32_t pageCount = 0;
+        VALIDATECALL(zesIntelDeviceMemoryGetPageOfflineStateExp2Ptr(device, &pageCount, nullptr));
+        std::vector<zes_intel_mem_page_info_exp2_t> pageInfo(pageCount, {ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_INFO_EXP2, nullptr});
+        VALIDATECALL(zesIntelDeviceMemoryGetPageOfflineStateExp2Ptr(device, &pageCount, pageInfo.data()));
+        pageInfo.resize(pageCount);
+        if (verbose) {
+            std::cout << "Number of pages in any status = " << pageCount << std::endl;
+            for (const auto &page : pageInfo) {
+                printMemPageInfo(page);
+            }
+        }
+    }
+
     zes_intel_mem_page_offline_properties_exp_t pageOfflineProperties = {ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_OFFLINE_PROPERTIES_EXP};
+    zes_intel_mem_page_offline_properties_exp2_t pageOfflinePropertiesExp2 = {ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_OFFLINE_PROPERTIES_EXP2};
+    pageOfflineProperties.pNext = &pageOfflinePropertiesExp2;
     properties.pNext = &pageOfflineProperties;
     VALIDATECALL(zesDeviceGetProperties(device, &properties));
     if (verbose) {
         std::cout << "Page Offline Properties:" << std::endl;
         std::cout << "Maximum Number of Pages allowed to be offline = " << pageOfflineProperties.maxOfflinePages << std::endl;
+        std::cout << "Maximum Number of Pages allowed to be offline (Exp2) = " << pageOfflinePropertiesExp2.maxOfflinePages << std::endl;
     }
 }
 

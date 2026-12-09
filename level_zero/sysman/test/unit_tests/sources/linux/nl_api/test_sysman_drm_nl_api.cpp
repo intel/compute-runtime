@@ -75,6 +75,24 @@ class SysmanDrmNlApiFixture : public ::testing::Test {
         return pNlApi;
     }
 
+    std::unique_ptr<MockNlApi> setupMockNlApiForRetiredPagesOperation() {
+        auto pNlApi = setupInitConnectionSuccess();
+        pNlApi->mockGenlmsgPutReturnValue.push_back(pNlApi.get());
+        pNlApi->mockNlSendAutoReturnValue.push_back(1);
+        pNlApi->mockNlRecvmsgsDefaultReturnValue.push_back(0);
+        pNlApi->queryRetiredPages = true;
+        return pNlApi;
+    }
+
+    std::unique_ptr<MockNlApi> setupMockNlApiForMaxRetiredPagesOperation() {
+        auto pNlApi = setupInitConnectionSuccess();
+        pNlApi->mockGenlmsgPutReturnValue.push_back(pNlApi.get());
+        pNlApi->mockNlSendAutoReturnValue.push_back(1);
+        pNlApi->mockNlRecvmsgsDefaultReturnValue.push_back(0);
+        pNlApi->queryMaxRetiredPages = true;
+        return pNlApi;
+    }
+
     std::unique_ptr<MockNlApi> setupMockNlApiForClearOperation(bool errorDataInvalid = false) {
         auto pNlApi = setupInitConnectionSuccess();
         pNlApi->mockGenlmsgPutReturnValue.push_back(pNlApi.get());
@@ -191,6 +209,16 @@ TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndGenlCtrlResolveFailsWhenCa
     pNlApi->mockGenCtrlResolveReturnValue.push_back(-1);
     drmNlApi->pNlApi = std::move(pNlApi);
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->initConnection());
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndDrmRasFamilyIsNotFoundWhenCallingInitConnectionThenUnsupportedFeatureIsReturned) {
+    auto pNlApi = std::make_unique<MockNlApi>();
+    pNlApi->mockLoadEntryPointsReturnValue.push_back(true);
+    pNlApi->mockNlSocketAllocReturnValue.push_back(&nlSock);
+    pNlApi->mockGenlConnectReturnValue.push_back(0);
+    pNlApi->mockGenCtrlResolveReturnValue.push_back(-NLE_OBJ_NOTFOUND);
+    drmNlApi->pNlApi = std::move(pNlApi);
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, drmNlApi->initConnection());
 }
 
 TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndNlSocketModifyCbFailsWhenCallingInitConnectionThenErrorIsReturned) {
@@ -372,6 +400,280 @@ TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWhenCallingListNodesThenSucce
     std::vector<DrmRasNode> nodeList = {};
     EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->listNodes(nodeList));
     EXPECT_EQ(1u, nodeList.size());
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndLoadEntryPointsFailsWhenCallingGetRetiredPagesThenErrorIsReturned) {
+    auto pNlApi = std::make_unique<MockNlApi>();
+    pNlApi->mockLoadEntryPointsReturnValue.push_back(false);
+    drmNlApi->pNlApi = std::move(pNlApi);
+    drmNlApi->callRealGetRetiredPages = true;
+    std::vector<DrmRetiredPage> pages = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_DEPENDENCY_UNAVAILABLE, drmNlApi->getRetiredPages(0, pages));
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndAllocMsgFailsWhenCallingGetRetiredPagesThenErrorIsReturned) {
+    auto pNlApi = setupInitConnectionSuccess();
+    pNlApi->mockNlmsgAllocReturnValue.push_back(nullptr);
+    drmNlApi->pNlApi = std::move(pNlApi);
+    drmNlApi->callRealGetRetiredPages = true;
+    std::vector<DrmRetiredPage> pages = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->getRetiredPages(0, pages));
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndGenlmsgPutFailsWhenCallingGetMaxRetiredPagesThenErrorIsReturned) {
+    auto pNlApi = setupInitConnectionSuccess(true);
+    pNlApi->mockGenlmsgPutReturnValue.push_back(nullptr);
+    drmNlApi->pNlApi = std::move(pNlApi);
+    drmNlApi->callRealGetMaxRetiredPages = true;
+    uint64_t maxPages = 0;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->getMaxRetiredPages(0, maxPages));
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndNlSendAutoFailsWhenCallingGetRetiredPagesThenErrorIsReturned) {
+    auto pNlApi = setupInitConnectionSuccess();
+    pNlApi->mockGenlmsgPutReturnValue.push_back(pNlApi.get());
+    pNlApi->mockNlSendAutoReturnValue.push_back(-1);
+    pNlApi->mockNlRecvmsgsDefaultReturnValue.push_back(0);
+    drmNlApi->pNlApi = std::move(pNlApi);
+    drmNlApi->callRealGetRetiredPages = true;
+    std::vector<DrmRetiredPage> pages = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS, drmNlApi->getRetiredPages(0, pages));
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndKernelDeniesTheDumpWhenCallingGetRetiredPagesThenInsufficientPermissionsIsReturned) {
+    auto pNlApi = setupInitConnectionSuccess();
+    pNlApi->mockGenlmsgPutReturnValue.push_back(pNlApi.get());
+    pNlApi->mockNlSendAutoReturnValue.push_back(1);
+    pNlApi->mockNlRecvmsgsDefaultReturnValue.push_back(-NLE_PERM);
+    drmNlApi->pNlApi = std::move(pNlApi);
+    drmNlApi->callRealGetRetiredPages = true;
+    std::vector<DrmRetiredPage> pages = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS, drmNlApi->getRetiredPages(0, pages));
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndKernelDeniesTheRequestWhenCallingGetMaxRetiredPagesThenInsufficientPermissionsIsReturned) {
+    auto pNlApi = setupInitConnectionSuccess();
+    pNlApi->mockGenlmsgPutReturnValue.push_back(pNlApi.get());
+    pNlApi->mockNlSendAutoReturnValue.push_back(1);
+    pNlApi->mockNlRecvmsgsDefaultReturnValue.push_back(-NLE_PERM);
+    drmNlApi->pNlApi = std::move(pNlApi);
+    drmNlApi->callRealGetMaxRetiredPages = true;
+    uint64_t maxPages = 0;
+    EXPECT_EQ(ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS, drmNlApi->getMaxRetiredPages(0, maxPages));
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndNlRecvmsgsDefaultFailsWithNonPermErrorWhenCallingGetRetiredPagesThenUnknownErrorIsReturned) {
+    auto pNlApi = setupInitConnectionSuccess();
+    pNlApi->mockGenlmsgPutReturnValue.push_back(pNlApi.get());
+    pNlApi->mockNlSendAutoReturnValue.push_back(1);
+    pNlApi->mockNlRecvmsgsDefaultReturnValue.push_back(-NLE_OBJ_NOTFOUND);
+    drmNlApi->pNlApi = std::move(pNlApi);
+    drmNlApi->callRealGetRetiredPages = true;
+    std::vector<DrmRetiredPage> pages = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->getRetiredPages(0, pages));
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenDumpCarriesPagesOfEveryStatusWhenCallingGetRetiredPagesThenEveryPageIsReported) {
+    auto pNlApi = setupMockNlApiForRetiredPagesOperation();
+    pNlApi->mockRetiredPages = {
+        {0x2fc000000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_RETIRED},
+        {0x2fc001000, 0x2000, DRM_RAS_RETIRED_PAGE_STATUS_PENDING},
+        {0x2fc003000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_FAILED}};
+    drmNlApi->pNlApi = std::move(pNlApi);
+    drmNlApi->callRealGetRetiredPages = true;
+    std::vector<DrmRetiredPage> pages = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->getRetiredPages(0, pages));
+    ASSERT_EQ(3u, pages.size());
+    EXPECT_EQ(0x2fc000000u, pages[0].address);
+    EXPECT_EQ(0x1000u, pages[0].size);
+    EXPECT_EQ(DRM_RAS_RETIRED_PAGE_STATUS_RETIRED, pages[0].status);
+    EXPECT_EQ(0x2fc001000u, pages[1].address);
+    EXPECT_EQ(0x2000u, pages[1].size);
+    EXPECT_EQ(DRM_RAS_RETIRED_PAGE_STATUS_PENDING, pages[1].status);
+    EXPECT_EQ(0x2fc003000u, pages[2].address);
+    EXPECT_EQ(DRM_RAS_RETIRED_PAGE_STATUS_FAILED, pages[2].status);
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenUintAttributesOfBothWidthsWhenCallingGetRetiredPagesThenEachValueIsReadAtItsWidth) {
+    auto pNlApi = setupMockNlApiForRetiredPagesOperation();
+    pNlApi->mockRetiredPages = {
+        {0x2fc000000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_RETIRED},
+        {0x80000, 0x100000000, DRM_RAS_RETIRED_PAGE_STATUS_RETIRED}};
+    drmNlApi->pNlApi = std::move(pNlApi);
+    drmNlApi->callRealGetRetiredPages = true;
+    std::vector<DrmRetiredPage> pages = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->getRetiredPages(0, pages));
+    ASSERT_EQ(2u, pages.size());
+    EXPECT_EQ(0x2fc000000u, pages[0].address);
+    EXPECT_EQ(0x1000u, pages[0].size);
+    EXPECT_EQ(0x80000u, pages[1].address);
+    EXPECT_EQ(0x100000000u, pages[1].size);
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenDumpCarriesNoPagesWhenCallingGetRetiredPagesThenSuccessAndNoPagesAreReturned) {
+    drmNlApi->pNlApi = setupMockNlApiForRetiredPagesOperation();
+    drmNlApi->callRealGetRetiredPages = true;
+    std::vector<DrmRetiredPage> pages = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->getRetiredPages(0, pages));
+    EXPECT_TRUE(pages.empty());
+}
+
+struct DoneMessageWithDumpError {
+    struct nlmsghdr hdr = {NLMSG_LENGTH(sizeof(int)), NLMSG_DONE, 0, 0, 0};
+    int dumpError = 0;
+};
+
+TEST_F(SysmanDrmNlApiFixture, GivenDumpEndsWithAnErrorInTheDoneMessageWhenCallingGetRetiredPagesThenUnknownErrorIsReturned) {
+    DoneMessageWithDumpError doneMessage = {};
+    doneMessage.dumpError = -ENOENT;
+
+    auto pNlApi = setupMockNlApiForRetiredPagesOperation();
+    pNlApi->nlmsgHdrResult = &doneMessage.hdr;
+    drmNlApi->pNlApi = std::move(pNlApi);
+    drmNlApi->callRealGetRetiredPages = true;
+    std::vector<DrmRetiredPage> pages = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->getRetiredPages(0, pages));
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenDumpEndsWithAPermissionErrorInTheDoneMessageWhenCallingGetRetiredPagesThenInsufficientPermissionsIsReturned) {
+    DoneMessageWithDumpError doneMessage = {};
+    doneMessage.dumpError = -EPERM;
+
+    auto pNlApi = setupMockNlApiForRetiredPagesOperation();
+    pNlApi->nlmsgHdrResult = &doneMessage.hdr;
+    drmNlApi->pNlApi = std::move(pNlApi);
+    drmNlApi->callRealGetRetiredPages = true;
+    std::vector<DrmRetiredPage> pages = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS, drmNlApi->getRetiredPages(0, pages));
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenDoneMessageWithoutPayloadWhenCallingGetRetiredPagesThenSuccessIsReturned) {
+    DoneMessageWithDumpError doneMessage = {};
+    doneMessage.hdr.nlmsg_len = NLMSG_LENGTH(0);
+    doneMessage.dumpError = -ENOENT;
+
+    auto pNlApi = setupMockNlApiForRetiredPagesOperation();
+    pNlApi->nlmsgHdrResult = &doneMessage.hdr;
+    drmNlApi->pNlApi = std::move(pNlApi);
+    drmNlApi->callRealGetRetiredPages = true;
+    std::vector<DrmRetiredPage> pages = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->getRetiredPages(0, pages));
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenAPageIsMissingItsAddressWhenCallingGetRetiredPagesThenUnknownErrorIsReturned) {
+    auto pNlApi = setupMockNlApiForRetiredPagesOperation();
+    MockNlApi::MockRetiredPageEntry noAddress = {0x2fc000000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_RETIRED};
+    noAddress.omitAddress = true;
+    pNlApi->mockRetiredPages = {noAddress, {0x2fc001000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_RETIRED}};
+    drmNlApi->pNlApi = std::move(pNlApi);
+    drmNlApi->callRealGetRetiredPages = true;
+    std::vector<DrmRetiredPage> pages = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->getRetiredPages(0, pages));
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenAPageIsMissingItsSizeWhenCallingGetRetiredPagesThenUnknownErrorIsReturned) {
+    auto pNlApi = setupMockNlApiForRetiredPagesOperation();
+    MockNlApi::MockRetiredPageEntry noSize = {0x2fc000000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_RETIRED};
+    noSize.omitSize = true;
+    pNlApi->mockRetiredPages = {noSize, {0x2fc001000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_RETIRED}};
+    drmNlApi->pNlApi = std::move(pNlApi);
+    drmNlApi->callRealGetRetiredPages = true;
+    std::vector<DrmRetiredPage> pages = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->getRetiredPages(0, pages));
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenAPageIsMissingItsStatusWhenCallingGetRetiredPagesThenUnknownErrorIsReturned) {
+    auto pNlApi = setupMockNlApiForRetiredPagesOperation();
+    MockNlApi::MockRetiredPageEntry noStatus = {0x2fc000000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_RETIRED};
+    noStatus.omitStatus = true;
+    pNlApi->mockRetiredPages = {noStatus, {0x2fc001000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_RETIRED}};
+    drmNlApi->pNlApi = std::move(pNlApi);
+    drmNlApi->callRealGetRetiredPages = true;
+    std::vector<DrmRetiredPage> pages = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->getRetiredPages(0, pages));
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenAPageAddressHasAnUnexpectedLengthWhenCallingGetRetiredPagesThenUnknownErrorIsReturned) {
+    auto pNlApi = setupMockNlApiForRetiredPagesOperation();
+    MockNlApi::MockRetiredPageEntry malformedAddress = {0x2fc000000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_RETIRED};
+    malformedAddress.addressPayloadLengthOverride = sizeof(uint16_t);
+    pNlApi->mockRetiredPages = {malformedAddress, {0x2fc001000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_RETIRED}};
+    drmNlApi->pNlApi = std::move(pNlApi);
+    drmNlApi->callRealGetRetiredPages = true;
+    std::vector<DrmRetiredPage> pages = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->getRetiredPages(0, pages));
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenAPageSizeHasAnUnexpectedLengthWhenCallingGetRetiredPagesThenUnknownErrorIsReturned) {
+    auto pNlApi = setupMockNlApiForRetiredPagesOperation();
+    MockNlApi::MockRetiredPageEntry malformedSize = {0x2fc000000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_RETIRED};
+    malformedSize.sizePayloadLengthOverride = sizeof(uint16_t);
+    pNlApi->mockRetiredPages = {malformedSize, {0x2fc001000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_RETIRED}};
+    drmNlApi->pNlApi = std::move(pNlApi);
+    drmNlApi->callRealGetRetiredPages = true;
+    std::vector<DrmRetiredPage> pages = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->getRetiredPages(0, pages));
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenAPageCarriesAnUnknownStatusWhenCallingGetRetiredPagesThenTheRawStatusIsReported) {
+    auto pNlApi = setupMockNlApiForRetiredPagesOperation();
+    const uint32_t unknownStatus = 0xabcdu;
+    pNlApi->mockRetiredPages = {{0x2fc000000, 0x1000, unknownStatus}};
+    drmNlApi->pNlApi = std::move(pNlApi);
+    drmNlApi->callRealGetRetiredPages = true;
+    std::vector<DrmRetiredPage> pages = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->getRetiredPages(0, pages));
+    ASSERT_EQ(1u, pages.size());
+    EXPECT_EQ(unknownStatus, pages[0].status);
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWhenCallingGetMaxRetiredPagesThenMaxPagesIsReturned) {
+    auto pNlApi = setupMockNlApiForMaxRetiredPagesOperation();
+    pNlApi->mockRetiredPagesMax = 64;
+    drmNlApi->pNlApi = std::move(pNlApi);
+    drmNlApi->callRealGetMaxRetiredPages = true;
+    uint64_t maxPages = 0;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->getMaxRetiredPages(0, maxPages));
+    EXPECT_EQ(64u, maxPages);
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenMaxPagesDoesNotFitIn32BitsWhenCallingGetMaxRetiredPagesThenTheFullValueIsReturned) {
+    auto pNlApi = setupMockNlApiForMaxRetiredPagesOperation();
+    pNlApi->mockRetiredPagesMax = 0x100000040;
+    drmNlApi->pNlApi = std::move(pNlApi);
+    drmNlApi->callRealGetMaxRetiredPages = true;
+    uint64_t maxPages = 0;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->getMaxRetiredPages(0, maxPages));
+    EXPECT_EQ(0x100000040u, maxPages);
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenReplyCarriesNoMaxPagesWhenCallingGetMaxRetiredPagesThenUnknownErrorIsReturnedAndMaxPagesIsUnchanged) {
+    auto pNlApi = setupMockNlApiForMaxRetiredPagesOperation();
+    pNlApi->omitRetiredPagesMax = true;
+    drmNlApi->pNlApi = std::move(pNlApi);
+    drmNlApi->callRealGetMaxRetiredPages = true;
+    uint64_t maxPages = 0;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->getMaxRetiredPages(0, maxPages));
+    EXPECT_EQ(0u, maxPages);
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenMaxPagesHasAnUnexpectedLengthWhenCallingGetMaxRetiredPagesThenUnknownErrorIsReturnedAndMaxPagesIsUnchanged) {
+    auto pNlApi = setupMockNlApiForMaxRetiredPagesOperation();
+    pNlApi->mockRetiredPagesMaxPayloadLengthOverride = sizeof(uint16_t);
+    drmNlApi->pNlApi = std::move(pNlApi);
+    drmNlApi->callRealGetMaxRetiredPages = true;
+    uint64_t maxPages = 0;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->getMaxRetiredPages(0, maxPages));
+    EXPECT_EQ(0u, maxPages);
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenNlSocketModifyCbFailsForTheFinishCallbackWhenCallingInitConnectionThenErrorIsReturned) {
+    auto pNlApi = setupInitConnectionSuccess();
+    pNlApi->mockNlSocketModifyCbReturnValue.push_back(0);
+    pNlApi->mockNlSocketModifyCbReturnValue.push_back(-1);
+    drmNlApi->pNlApi = std::move(pNlApi);
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->initConnection());
+    EXPECT_FALSE(drmNlApi->isDrmRasFamilyRegistered);
 }
 
 TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndKernelReturnsErrorWhenCallingClearErrorCounterThenErrorIsReturned) {

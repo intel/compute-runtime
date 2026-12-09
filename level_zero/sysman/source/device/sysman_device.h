@@ -149,6 +149,9 @@ struct SysmanDevice : _ze_device_handle_t {
     virtual ze_result_t memoryGetPageOfflineStateExp(zes_intel_mem_page_status_exp_t pageStatus, uint32_t *pCount, zes_intel_mem_page_info_exp_t *pPageOfflineInfo) = 0;
     static ze_result_t memoryGetPageOfflineStateExp(zes_device_handle_t hDevice, zes_intel_mem_page_status_exp_t pageStatus, uint32_t *pCount, zes_intel_mem_page_info_exp_t *pPageOfflineInfo);
 
+    virtual ze_result_t memoryGetPageOfflineStateExp2(uint32_t *pCount, zes_intel_mem_page_info_exp2_t *pPageOfflineInfo) = 0;
+    static ze_result_t memoryGetPageOfflineStateExp2(zes_device_handle_t hDevice, uint32_t *pCount, zes_intel_mem_page_info_exp2_t *pPageOfflineInfo);
+
     virtual ze_result_t getDeviceHealthStatus(zes_device_health_status_ext_t *pHealth) = 0;
     static ze_result_t getDeviceHealthStatus(zes_device_handle_t hDevice, zes_device_health_status_ext_t *pHealth);
 

@@ -12,6 +12,7 @@
 #include "gtest/gtest.h"
 #include "third_party/uapi/drm-next/drm/drm_ras.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <errno.h>
@@ -61,6 +62,12 @@ MyNlattr *MockNlApi::addAttrib(struct genl_info &info, MyNlattr *next, uint16_t 
     return next->addNext();
 }
 
+MyNlattr *MockNlApi::addUintAttrib(struct genl_info &info, MyNlattr *next, uint16_t type, uint64_t content, uint32_t payloadLengthOverride) {
+    const uint32_t payloadLength = (content == static_cast<uint32_t>(content)) ? sizeof(uint32_t) : sizeof(uint64_t);
+    next->payloadLength = (payloadLengthOverride != noPayloadLengthOverride) ? payloadLengthOverride : payloadLength;
+    return addAttrib(info, next, type, content);
+}
+
 MyNlattr *MockNlApi::addNested(struct genl_info &info, MyNlattr *next, uint16_t type, MyNlattr *nested) {
     next->type = type;
     next->nested = nested;
@@ -106,6 +113,7 @@ void *MockNlApi::genlmsgPut(struct nl_msg *msg, uint32_t port, uint32_t seq, int
     };
 
     const bool isDrmFamily = (pOps->o_name != nullptr) && (0 == std::strcmp(pOps->o_name, DRM_RAS_FAMILY_NAME));
+    isDumpRequest = (flags & NLM_F_DUMP) == NLM_F_DUMP;
 
     if (!mockGenlmsgPutReturnValue.empty()) {
         // Keep legacy IAF test behavior for mocked genlmsgPut return paths,
@@ -336,6 +344,36 @@ int MockNlApi::genlHandleMsg(struct nl_msg *msg, void *arg) {
                 }
             }
         }
+    } else if (queryRetiredPages) {
+        for (const auto &page : mockRetiredPages) {
+            std::fill_n(info.attrs, _IAF_ATTR_COUNT, nullptr);
+            if (!page.omitAddress) {
+                next = addUintAttrib(info, next, DRM_RAS_A_RETIRED_PAGE_ATTRS_ADDRESS, page.address, page.addressPayloadLengthOverride);
+            }
+            if (!page.omitSize) {
+                next = addUintAttrib(info, next, DRM_RAS_A_RETIRED_PAGE_ATTRS_SIZE, page.size, page.sizePayloadLengthOverride);
+            }
+            if (!page.omitStatus) {
+                next = addAttrib(info, next, DRM_RAS_A_RETIRED_PAGE_ATTRS_STATUS, page.status);
+            }
+            for (int i = 0; i < pOps->o_ncmds; i++) {
+                if (pOps->o_cmds[i].c_id == DRM_RAS_CMD_GET_RETIRED_PAGES) {
+                    (pOps->o_cmds[i].c_msg_parser)(reinterpret_cast<struct nl_cache_ops *>(this), &pOps->o_cmds[i], &info, arg);
+                }
+            }
+        }
+        succeeded = true;
+    } else if (queryMaxRetiredPages) {
+        if (!omitRetiredPagesMax) {
+            addUintAttrib(info, next, DRM_RAS_A_RETIRED_PAGE_ATTRS_MAX_PAGES, mockRetiredPagesMax, mockRetiredPagesMaxPayloadLengthOverride);
+        }
+        for (int i = 0; i < pOps->o_ncmds; i++) {
+            if (pOps->o_cmds[i].c_id == DRM_RAS_CMD_GET_RETIRED_PAGES_INFO) {
+                if (0 == (pOps->o_cmds[i].c_msg_parser)(reinterpret_cast<struct nl_cache_ops *>(this), &pOps->o_cmds[i], &info, arg)) {
+                    succeeded = true;
+                }
+            }
+        }
     } else if (getThreshold) {
         next = addAttrib(info, next, DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_ID, 1);
         next = addAttrib(info, next, DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_NAME, 7);
@@ -479,6 +517,10 @@ int MockNlApi::nlRecvmsgsDefault(struct nl_sock *sock) {
             callbackResult = myValidCallback(msg, myArgP);
         }
 
+        if (isDumpRequest && !isEventSocket && myFinishCallback != nullptr) {
+            myFinishCallback(msg, myArgP);
+        }
+
         nlmsgFree(msg);
         callbackInvoked = true;
 
@@ -520,6 +562,9 @@ uint64_t MockNlApi::nlaGetU64(const struct nlattr *attr) {
         return 0; // Not a real MyNlattr
     }
     const MyNlattr *pAttr = reinterpret_cast<const MyNlattr *>(attr);
+    if (pAttr->payloadLength == sizeof(uint32_t)) {
+        return 0;
+    }
     return pAttr->content;
 }
 
@@ -553,6 +598,9 @@ int MockNlApi::nlaLen(const struct nlattr *attr) {
 
     // Safe to access as MyNlattr since magic number is valid
     const MyNlattr *pAttr = reinterpret_cast<const MyNlattr *>(attr);
+    if (pAttr->payloadLength != 0) {
+        return pAttr->payloadLength;
+    }
     return sizeof(MyNlattr) + nlaLen(reinterpret_cast<const struct nlattr *>(pAttr->next)) + nlaLen(reinterpret_cast<const struct nlattr *>(pAttr->nested));
 }
 
@@ -740,6 +788,8 @@ int MockNlApi::nlSocketModifyCb(struct nl_sock *sock, enum nl_cb_type type, enum
         myValidCallback = cb;
     } else if (type == NL_CB_ACK) {
         myAckCallback = cb;
+    } else if (type == NL_CB_FINISH) {
+        myFinishCallback = cb;
     }
     myArgP = arg;
     if (!mockNlSocketModifyCbReturnValue.empty()) {

@@ -173,6 +173,12 @@ ze_result_t GlobalOperationsImp::deviceGetProperties(zes_device_properties_t *pP
             if (result != ZE_RESULT_SUCCESS) {
                 memPageOfflineProperties->maxOfflinePages = 0;
             }
+        } else if (pNext->stype == ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_OFFLINE_PROPERTIES_EXP2) {
+            auto memPageOfflineProperties = reinterpret_cast<zes_intel_mem_page_offline_properties_exp2_t *>(pNext);
+            ze_result_t result = pOsGlobalOperations->getMaxMemoryOfflinePagesExp2(&memPageOfflineProperties->maxOfflinePages);
+            if (result != ZE_RESULT_SUCCESS) {
+                memPageOfflineProperties->maxOfflinePages = 0;
+            }
         } else if (pNext->stype == ZES_STRUCTURE_TYPE_DEVICE_SOC_UID_EXT_PROPERTIES) {
             auto socUidProperties = reinterpret_cast<zes_device_soc_uid_ext_properties_t *>(pNext);
             socUidProperties->socUid = {};
@@ -226,6 +232,11 @@ ze_result_t GlobalOperationsImp::deviceGetState(zes_device_state_t *pState) {
 ze_result_t GlobalOperationsImp::memoryGetPageOfflineStateExp(zes_intel_mem_page_status_exp_t pageStatus, uint32_t *pCount, zes_intel_mem_page_info_exp_t *pPageOfflineInfo) {
     initGlobalOperations();
     return pOsGlobalOperations->memoryGetPageOfflineStateExp(pageStatus, pCount, pPageOfflineInfo);
+}
+
+ze_result_t GlobalOperationsImp::memoryGetPageOfflineStateExp2(uint32_t *pCount, zes_intel_mem_page_info_exp2_t *pPageOfflineInfo) {
+    initGlobalOperations();
+    return pOsGlobalOperations->memoryGetPageOfflineStateExp2(pCount, pPageOfflineInfo);
 }
 
 ze_result_t GlobalOperationsImp::getDeviceHealthStatus(zes_device_health_status_ext_t *pHealth) {

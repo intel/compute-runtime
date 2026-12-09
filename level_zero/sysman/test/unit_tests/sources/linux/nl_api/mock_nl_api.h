@@ -27,6 +27,7 @@ class alignas(8) MyNlattr {
     uint64_t content = 0;
     MyNlattr *next = nullptr;
     MyNlattr *nested = nullptr;
+    uint32_t payloadLength = 0;
 
     MyNlattr *addNext() {
         next = new MyNlattr;
@@ -88,6 +89,24 @@ class MockNlApi : public L0::Sysman::NlApi {
     bool setThreshold = false;
     bool getThreshold = false;
     bool isErrorDataInvalid = false;
+    static constexpr uint32_t noPayloadLengthOverride = 0u;
+    struct MockRetiredPageEntry {
+        uint64_t address = 0;
+        uint64_t size = 0;
+        uint32_t status = 0;
+        bool omitAddress = false;
+        bool omitSize = false;
+        bool omitStatus = false;
+        uint32_t addressPayloadLengthOverride = noPayloadLengthOverride;
+        uint32_t sizePayloadLengthOverride = noPayloadLengthOverride;
+    };
+    bool isDumpRequest = false;
+    bool queryRetiredPages = false;
+    bool queryMaxRetiredPages = false;
+    bool omitRetiredPagesMax = false;
+    uint64_t mockRetiredPagesMax = 100;
+    uint32_t mockRetiredPagesMaxPayloadLengthOverride = noPayloadLengthOverride;
+    std::vector<MockRetiredPageEntry> mockRetiredPages = {};
     bool callbackInvoked = false;
     bool receiveEventData = false;
     uint32_t eventNodeId = 0;
@@ -164,6 +183,7 @@ class MockNlApi : public L0::Sysman::NlApi {
 
     nl_recvmsg_msg_cb_t myValidCallback = nullptr;
     nl_recvmsg_msg_cb_t myAckCallback = nullptr;
+    nl_recvmsg_msg_cb_t myFinishCallback = nullptr;
     void *myArgP = nullptr;
 
     static constexpr L0::Sysman::IafPortId testPortId{0x10000000U, 0x1U, 7};
@@ -225,6 +245,7 @@ class MockNlApi : public L0::Sysman::NlApi {
     void validateId(bool checkFabricId, bool checkAttachId, bool checkPortNumber);
     MyNlattr *copyId(struct genl_info &info, MyNlattr *next, bool checkFabricId, bool checkAttachId, bool checkPortNumber);
     MyNlattr *addAttrib(struct genl_info &info, MyNlattr *next, uint16_t type, uint64_t content);
+    MyNlattr *addUintAttrib(struct genl_info &info, MyNlattr *next, uint16_t type, uint64_t content, uint32_t payloadLengthOverride);
     MyNlattr *addNested(struct genl_info &info, MyNlattr *next, uint16_t type, MyNlattr *nested);
     MyNlattr *addDefaultAttribs(struct genl_info &info, MyNlattr *next);
     MyNlattr *addPort(struct genl_info &info, MyNlattr *next, zes_fabric_port_id_t *port);

@@ -187,6 +187,14 @@ ze_result_t WddmGlobalOperationsImp::getMaxMemoryOfflinePages(uint32_t *pMaxOffl
     return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
 }
 
+ze_result_t WddmGlobalOperationsImp::memoryGetPageOfflineStateExp2(uint32_t *pCount, zes_intel_mem_page_info_exp2_t *pPageOfflineInfo) {
+    return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+}
+
+ze_result_t WddmGlobalOperationsImp::getMaxMemoryOfflinePagesExp2(uint64_t *pMaxOfflinePages) {
+    return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+}
+
 ze_result_t WddmGlobalOperationsImp::getSocUid(zes_uuid_t *pSocUid) {
     return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
 }

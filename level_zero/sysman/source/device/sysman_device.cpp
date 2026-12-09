@@ -406,6 +406,17 @@ ze_result_t SysmanDevice::memoryGetPageOfflineStateExp(zes_device_handle_t hDevi
     return pSysmanDevice->memoryGetPageOfflineStateExp(pageStatus, pCount, pPageOfflineInfo);
 }
 
+ze_result_t SysmanDevice::memoryGetPageOfflineStateExp2(zes_device_handle_t hDevice, uint32_t *pCount, zes_intel_mem_page_info_exp2_t *pPageOfflineInfo) {
+    auto pSysmanDevice = L0::Sysman::SysmanDevice::fromHandle(hDevice);
+    if (pSysmanDevice == nullptr) {
+        return getUnresolvedHandleResult(hDevice);
+    }
+    if (pSysmanDevice->isDeviceInSurvivabilityMode) {
+        return ZE_RESULT_ERROR_SURVIVABILITY_MODE_DETECTED;
+    }
+    return pSysmanDevice->memoryGetPageOfflineStateExp2(pCount, pPageOfflineInfo);
+}
+
 ze_result_t SysmanDevice::getDeviceHealthStatus(zes_device_handle_t hDevice, zes_device_health_status_ext_t *pHealth) {
     auto pSysmanDevice = L0::Sysman::SysmanDevice::fromHandle(hDevice);
     if (pSysmanDevice == nullptr) {

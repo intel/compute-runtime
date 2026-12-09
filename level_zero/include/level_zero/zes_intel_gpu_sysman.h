@@ -293,18 +293,35 @@ typedef struct _zes_intel_freq_throttle_detailed_reason_exp_t {
 ///////////////////////////////////////////////////////////////////////////////
 /// @brief Memory offline extension Version(s)
 typedef enum _zes_intel_memory_page_offline_exp_version_t {
-    ZES_INTEL_MEMORY_PAGE_OFFLINE_EXP_VERSION_1_0 = ZE_MAKE_VERSION(1, 0),     ///< version 1.0
-    ZES_INTEL_MEMORY_PAGE_OFFLINE_EXP_VERSION_CURRENT = ZE_MAKE_VERSION(1, 0), ///< latest known version
+    ZES_INTEL_MEMORY_PAGE_OFFLINE_EXP_VERSION_1_0 = ZE_MAKE_VERSION(1, 0),                             ///< version 1.0
+    ZES_INTEL_MEMORY_PAGE_OFFLINE_EXP_VERSION_1_1 = ZE_MAKE_VERSION(1, 1),                             ///< version 1.1, adds ::zesIntelDeviceMemoryGetPageOfflineStateExp2,
+                                                                                                       ///< ::zes_intel_mem_page_info_exp2_t, ::zes_intel_mem_page_offline_cause_exp_t,
+                                                                                                       ///< ::ZES_INTEL_MEM_PAGE_STATUS_EXP_UNKNOWN and
+                                                                                                       ///< ::ZES_INTEL_MEM_PAGE_STATUS_EXP_ERROR_OFFLINE
+    ZES_INTEL_MEMORY_PAGE_OFFLINE_EXP_VERSION_CURRENT = ZES_INTEL_MEMORY_PAGE_OFFLINE_EXP_VERSION_1_1, ///< latest known version
     ZES_INTEL_MEMORY_PAGE_OFFLINE_EXP_VERSION_FORCE_UINT32 = 0x7fffffff
 } zes_intel_memory_page_offline_exp_version_t;
 
 ///////////////////////////////////////////////////////////////////////////////
 /// @brief Memory Page status
 typedef enum _zes_intel_mem_page_status_exp_t {
+    ZES_INTEL_MEM_PAGE_STATUS_EXP_UNKNOWN = 0, ///< The status of the page is unknown. Reported only by
+                                               ///< ::zesIntelDeviceMemoryGetPageOfflineStateExp2.
     ZES_INTEL_MEM_PAGE_STATUS_EXP_OFFLINE = 1,
     ZES_INTEL_MEM_PAGE_STATUS_EXP_PENDING_OFFLINE = 2,
+    ZES_INTEL_MEM_PAGE_STATUS_EXP_ERROR_OFFLINE = 3, ///< The page could not be offlined, so it may still be in use.
+                                                     ///< Reported only by ::zesIntelDeviceMemoryGetPageOfflineStateExp2.
     ZES_INTEL_MEM_PAGE_STATUS_EXP_FORCE_UINT32 = 0x7fffffff
 } zes_intel_mem_page_status_exp_t;
+
+///////////////////////////////////////////////////////////////////////////////
+/// @brief Memory Page offline cause
+typedef enum _zes_intel_mem_page_offline_cause_exp_t {
+    ZES_INTEL_MEM_PAGE_OFFLINE_CAUSE_EXP_UNKNOWN = 0,              ///< The cause for which the page was offlined could not be determined
+    ZES_INTEL_MEM_PAGE_OFFLINE_CAUSE_EXP_SINGLE_BIT_ECC_ERROR = 1, ///< Page offlined due to single-bit ECC error
+    ZES_INTEL_MEM_PAGE_OFFLINE_CAUSE_EXP_DOUBLE_BIT_ECC_ERROR = 2, ///< Page offlined due to double-bit ECC error
+    ZES_INTEL_MEM_PAGE_OFFLINE_CAUSE_EXP_FORCE_UINT32 = 0x7fffffff
+} zes_intel_mem_page_offline_cause_exp_t;
 
 ///////////////////////////////////////////////////////////////////////////////
 /// @brief Memory Page information structure
@@ -348,6 +365,75 @@ ze_result_t ZE_APICALL zesIntelDeviceMemoryGetPageOfflineStateExp(
     zes_intel_mem_page_info_exp_t *pPageOfflineInfo ///< [in,out][optional] array of memory page information structure.
                                                     ///< if count is less than the number of memory pages in the given status, then
                                                     ///< driver shall only retrieve that number of memory pages in the given status.
+);
+
+///////////////////////////////////////////////////////////////////////////////
+/// @brief Memory Page information structure, version 2
+///
+/// @details
+///     - An array of these structures is returned by
+///       ::zesIntelDeviceMemoryGetPageOfflineStateExp2, one element per memory page.
+typedef struct _zes_intel_mem_page_info_exp2_t {
+    zes_structure_type_ext_t stype;                          ///< [in] type of this structure
+    void *pNext;                                             ///< [in,out][optional] pointer to extension-specific structure
+    uint64_t pageAddress;                                    ///< [out] Device physical address of the memory page in bytes
+    uint64_t pageSize;                                       ///< [out] Size of the page in bytes
+    zes_intel_mem_page_status_exp_t pageStatus;              ///< [out] Offline status of the memory page
+    zes_intel_mem_page_offline_cause_exp_t pageOfflineCause; ///< [out] Cause for which the memory page was offlined.
+                                                             ///< ::ZES_INTEL_MEM_PAGE_OFFLINE_CAUSE_EXP_UNKNOWN indicates
+                                                             ///< that the cause could not be determined.
+} zes_intel_mem_page_info_exp2_t;
+
+///////////////////////////////////////////////////////////////////////////////
+/// @brief Get memory page offline state, version 2
+///
+/// @details
+///     - This function retrieves information about the memory pages that are offline,
+///       pending offline, or could not be offlined.
+///     - The offline status of each page is reported in `pageStatus`, and the cause for
+///       which it was offlined in `pageOfflineCause`, of the corresponding
+///       ::zes_intel_mem_page_info_exp2_t element. The application filters the returned
+///       pages on those members.
+///     - The caller must have the privileges required to query the retired memory pages of
+///       the device, otherwise ::ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS is returned.
+///     - `zes_intel_mem_page_info_exp2_t.pageAddress` is a device physical address in
+///       **bytes**, not a page frame number.
+///     - Each call reads the pages of the device anew, so the number of pages can change
+///       between the call which queries it and the call which fills the array.
+/// @returns
+///     - ::ZE_RESULT_SUCCESS
+///     - ::ZE_RESULT_ERROR_UNINITIALIZED
+///     - ::ZE_RESULT_ERROR_DEVICE_LOST
+///     - ::ZE_RESULT_ERROR_OUT_OF_HOST_MEMORY
+///     - ::ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY
+///     - ::ZE_RESULT_ERROR_INVALID_ARGUMENT
+///         + `nullptr != pPageOfflineInfo[i].pNext` for an element which is filled
+///     - ::ZE_RESULT_ERROR_UNSUPPORTED_FEATURE
+///     - ::ZE_RESULT_ERROR_DEPENDENCY_UNAVAILABLE
+///     - ::ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS
+///     - ::ZE_RESULT_ERROR_NOT_AVAILABLE
+///     - ::ZE_RESULT_ERROR_DEVICE_REQUIRES_RESET
+///     - ::ZE_RESULT_ERROR_DEVICE_IN_LOW_POWER_STATE
+///     - ::ZE_RESULT_ERROR_UNKNOWN
+///     - ::ZE_RESULT_ERROR_SURVIVABILITY_MODE_DETECTED
+///     - ::ZE_RESULT_ERROR_INVALID_NULL_HANDLE
+///         + `nullptr == hDevice`
+///     - ::ZE_RESULT_NOT_READY
+///         + the memory page offline state cannot be read at this time; the application may retry
+ze_result_t ZE_APICALL zesIntelDeviceMemoryGetPageOfflineStateExp2(
+    zes_device_handle_t hDevice,                     ///< [in] handle of the device
+    uint32_t *pCount,                                ///< [in,out] pointer to the number of memory pages.
+                                                     ///< if *pCount is zero, then the driver shall update the value with the
+                                                     ///< total number of memory pages.
+                                                     ///< if *pCount is non-zero, then driver shall only retrieve that number
+                                                     ///< of memory pages.
+                                                     ///< if *pCount is greater than the number of memory pages, then the driver
+                                                     ///< shall update *pCount with the total number of memory pages.
+    zes_intel_mem_page_info_exp2_t *pPageOfflineInfo ///< [in,out][optional][range(0, *pCount)] array of memory page information
+                                                     ///< structures.
+                                                     ///< if *pCount is less than the number of memory pages, then driver shall
+                                                     ///< only retrieve that number of memory pages.
+                                                     ///< Caller must initialize stype for each element in the array.
 );
 #ifndef ZES_INTEL_DEVICE_STATE_PENDING_ACTION_EXP_NAME
 /// @brief Device state extension name
@@ -491,8 +577,9 @@ ze_result_t ZE_APICALL zesIntelDeviceGetPowerOffReasonExp(
 ///////////////////////////////////////////////////////////////////////////////
 /// @brief Memory Page Offline Property extension Version(s)
 typedef enum _zes_intel_mem_page_offline_properties_exp_version_t {
-    ZES_INTEL_MEM_PAGE_OFFLINE_PROPERTIES_EXP_VERSION_1_0 = ZE_MAKE_VERSION(1, 0),     ///< version 1.0
-    ZES_INTEL_MEM_PAGE_OFFLINE_PROPERTIES_EXP_VERSION_CURRENT = ZE_MAKE_VERSION(1, 0), ///< latest known version
+    ZES_INTEL_MEM_PAGE_OFFLINE_PROPERTIES_EXP_VERSION_1_0 = ZE_MAKE_VERSION(1, 0),                                     ///< version 1.0
+    ZES_INTEL_MEM_PAGE_OFFLINE_PROPERTIES_EXP_VERSION_1_1 = ZE_MAKE_VERSION(1, 1),                                     ///< version 1.1, adds ::zes_intel_mem_page_offline_properties_exp2_t
+    ZES_INTEL_MEM_PAGE_OFFLINE_PROPERTIES_EXP_VERSION_CURRENT = ZES_INTEL_MEM_PAGE_OFFLINE_PROPERTIES_EXP_VERSION_1_1, ///< latest known version
     ZES_INTEL_MEM_PAGE_OFFLINE_PROPERTIES_EXP_VERSION_FORCE_UINT32 = 0x7fffffff
 } zes_intel_mem_page_offline_properties_exp_version_t;
 
@@ -504,6 +591,22 @@ typedef struct _zes_intel_mem_page_offline_properties_exp_t {
     uint32_t maxOfflinePages;       ///< [out] Maximum number of pages that can be offlined.
                                     ///< Returns 0 if page offline is not supported.
 } zes_intel_mem_page_offline_properties_exp_t;
+
+///////////////////////////////////////////////////////////////////////////////
+/// @brief Memory Page Offline Properties structure, version 2
+///
+/// @details
+///     - This structure can be passed in the 'pNext' of ::zes_device_properties_t
+///     - The maximum applies to the pages reported by
+///       ::zesIntelDeviceMemoryGetPageOfflineStateExp2.
+typedef struct _zes_intel_mem_page_offline_properties_exp2_t {
+    zes_structure_type_ext_t stype; ///< [in] type of this structure
+    void *pNext;                    ///< [in,out][optional] must be null or a pointer to an extension-specific
+                                    ///< structure (i.e. contains stype and pNext).
+    uint64_t maxOfflinePages;       ///< [out] Maximum number of pages that can be offlined.
+                                    ///< Returns 0 if page offline is not supported, or if the
+                                    ///< maximum could not be read.
+} zes_intel_mem_page_offline_properties_exp2_t;
 
 ///////////////////////////////////////////////////////////////////////////////
 #ifndef ZES_INTEL_TEMP_CRITICAL_EXP_PROPERTIES_NAME

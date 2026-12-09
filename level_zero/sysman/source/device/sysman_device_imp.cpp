@@ -236,6 +236,10 @@ ze_result_t SysmanDeviceImp::memoryGetPageOfflineStateExp(zes_intel_mem_page_sta
     return pGlobalOperations->memoryGetPageOfflineStateExp(pageStatus, pCount, pPageOfflineInfo);
 }
 
+ze_result_t SysmanDeviceImp::memoryGetPageOfflineStateExp2(uint32_t *pCount, zes_intel_mem_page_info_exp2_t *pPageOfflineInfo) {
+    return pGlobalOperations->memoryGetPageOfflineStateExp2(pCount, pPageOfflineInfo);
+}
+
 ze_result_t SysmanDeviceImp::getDeviceHealthStatus(zes_device_health_status_ext_t *pHealth) {
     return pGlobalOperations->getDeviceHealthStatus(pHealth);
 }
