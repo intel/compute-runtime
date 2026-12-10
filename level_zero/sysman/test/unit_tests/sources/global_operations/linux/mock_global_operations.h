@@ -19,6 +19,7 @@
 #include "level_zero/sysman/source/shared/linux/sysman_fs_access_interface.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_hw_device_id.h"
 
+#include <map>
 #include <sstream>
 
 namespace L0 {
@@ -128,6 +129,8 @@ struct MockGlobalOperationsSysfsAccess : public L0::Sysman::SysFsAccessInterface
     std::string mockGpuHealthWrittenVal;
     std::string mockSocUidVal = "76f7020e2140765b";
     ze_result_t mockSocUidReadResult = ZE_RESULT_SUCCESS;
+    std::map<std::string, std::string> mockFileValues;
+    std::map<std::string, std::vector<std::string>> mockDirEntries;
 
     ze_result_t getRealPath(const std::string &file, std::string &val) override {
         if (file.compare(deviceDir) == 0) {
@@ -165,6 +168,8 @@ struct MockGlobalOperationsSysfsAccess : public L0::Sysman::SysFsAccessInterface
         } else if (file.compare("device/device_uid") == 0) {
             val = mockSocUidVal;
             return mockSocUidReadResult;
+        } else if (auto it = mockFileValues.find(file); it != mockFileValues.end()) {
+            val = it->second;
         } else {
             return ZE_RESULT_ERROR_NOT_AVAILABLE;
         }
@@ -312,6 +317,11 @@ struct MockGlobalOperationsSysfsAccess : public L0::Sysman::SysFsAccessInterface
 
         if (mockGetScannedDirPidEntriesForClientsStatus == true) {
             return getScannedDirPidEntiresForClients(path, list);
+        }
+
+        if (auto it = mockDirEntries.find(path); it != mockDirEntries.end()) {
+            list = it->second;
+            return ZE_RESULT_SUCCESS;
         }
 
         if (path.compare(clientsDir) == 0) {

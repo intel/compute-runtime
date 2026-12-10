@@ -758,6 +758,9 @@ void printDeviceExtStateFlags(ze_device_handle_t &device, zes_device_state_ext_f
     if (flags & ZES_INTEL_DEVICE_STATE_EXP_FLAG_DRIVER_NOT_LOADED) {
         std::cout << "Device has NO DRIVER loaded" << std::endl;
     }
+    if (flags & ZES_INTEL_DEVICE_STATE_EXP_FLAG_LOW_POWER) {
+        std::cout << "Device is in LOW POWER state" << std::endl;
+    }
     if (flags & ZES_INTEL_DEVICE_STATE_EXP_FLAG_POWER_OFF_PENDING) {
         std::cout << "Device is about to be POWERED OFF" << std::endl;
         if (zesIntelDeviceGetPowerOffReasonExpPtr == nullptr) {

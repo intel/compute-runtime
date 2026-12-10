@@ -935,14 +935,26 @@ zes_device_state_ext_flags_t LinuxGlobalOperationsImp::getDeviceStateExtFlags() 
         return ZES_INTEL_DEVICE_STATE_EXP_FLAG_DRIVER_NOT_LOADED;
     }
 
-    // PCI path is available: probe the device with a DRM get-version IOCTL.
-    // If it fails (or the device was already flagged wedged), the device is wedged;
-    // otherwise it is operating normally.
-    if (pLinuxSysmanImp->isDeviceInWedgedState || !isDrmIoctlOk()) {
+    if (pLinuxSysmanImp->isDeviceInWedgedState) {
         return ZES_DEVICE_STATE_EXT_FLAG_WEDGED;
     }
 
-    return ZES_DEVICE_STATE_EXT_FLAG_NORMAL;
+    // The isDrmIoctlOk below resumes a runtime suspended device, so check runtime suspend before it.
+    const bool isLowPowerStateSupported = pSysmanKmdInterface->isLowPowerStateSupported();
+    if (isLowPowerStateSupported && pSysmanKmdInterface->isDeviceRuntimeSuspended()) {
+        return ZES_DEVICE_STATE_EXT_FLAG_NORMAL | ZES_INTEL_DEVICE_STATE_EXP_FLAG_LOW_POWER;
+    }
+
+    if (!isDrmIoctlOk()) {
+        return ZES_DEVICE_STATE_EXT_FLAG_WEDGED;
+    }
+
+    // Check if all GTs are in low power state
+    zes_device_state_ext_flags_t flags = ZES_DEVICE_STATE_EXT_FLAG_NORMAL;
+    if (isLowPowerStateSupported && pSysmanKmdInterface->areAllGtsInLowPower(pLinuxSysmanImp->getSubDeviceCount())) {
+        flags |= ZES_INTEL_DEVICE_STATE_EXP_FLAG_LOW_POWER;
+    }
+    return flags;
 }
 
 ze_result_t LinuxGlobalOperationsImp::getPowerOffReasonExp(zes_intel_device_power_off_reason_exp_t *pReason) {

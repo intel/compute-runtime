@@ -6,6 +6,8 @@
  */
 
 #pragma once
+#include "shared/test/common/test_macros/mock_method_macros.h"
+
 #include "level_zero/sysman/source/shared/linux/kmd_interface/sysman_kmd_interface.h"
 
 namespace L0 {
@@ -14,6 +16,7 @@ namespace ult {
 class MockSysmanKmdInterfaceXe : public L0::Sysman::SysmanKmdInterfaceXe {
 
   public:
+    using BaseClass = L0::Sysman::SysmanKmdInterfaceXe;
     using L0::Sysman::SysmanKmdInterface::pFsAccess;
     using L0::Sysman::SysmanKmdInterface::pProcfsAccess;
     using L0::Sysman::SysmanKmdInterface::pSysfsAccess;
@@ -28,6 +31,10 @@ class MockSysmanKmdInterfaceXe : public L0::Sysman::SysmanKmdInterfaceXe {
         }
         return SysmanKmdInterfaceXe::getNodeFileName(nodeName);
     }
+
+    ADDMETHOD_CONST(isLowPowerStateSupported, bool, true, true, (), ());
+    ADDMETHOD(isDeviceRuntimeSuspended, bool, true, false, (), ());
+    ADDMETHOD(areAllGtsInLowPower, bool, true, false, (uint32_t subDeviceCount), (subDeviceCount));
 };
 
 } // namespace ult

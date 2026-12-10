@@ -220,6 +220,9 @@ class SysmanKmdInterface {
     virtual bool isLateBindingVersionAvailable(std::string fwType, std::string &fwVersion) { return false; }
     virtual bool isDeviceInFdoMode() { return false; }
     virtual bool isDeviceInSurvivabilityMode() { return false; }
+    virtual bool isLowPowerStateSupported() const { return false; }
+    virtual bool isDeviceRuntimeSuspended() { return false; }
+    virtual bool areAllGtsInLowPower(uint32_t subDeviceCount) { return false; }
     MOCKABLE_VIRTUAL bool isDriverLoaded();
     virtual std::string getFanInputNode(const std::string &hwmonDir, uint32_t channel) { return {}; }
     virtual std::string getFanMaxNode(const std::string &hwmonDir, uint32_t channel) { return {}; }
@@ -460,6 +463,9 @@ class SysmanKmdInterfaceXe : public SysmanKmdInterface {
     bool isLateBindingVersionAvailable(std::string fwType, std::string &fwVersion) override;
     bool isDeviceInFdoMode() override;
     bool isDeviceInSurvivabilityMode() override;
+    bool isLowPowerStateSupported() const override { return true; }
+    bool isDeviceRuntimeSuspended() override;
+    bool areAllGtsInLowPower(uint32_t subDeviceCount) override;
     ze_result_t getVfLocalMemoryQuota(uint64_t &lMemQuota, const uint32_t vfId) override;
     std::string getFanInputNode(const std::string &hwmonDir, uint32_t channel) override;
     std::string getFanMaxNode(const std::string &hwmonDir, uint32_t channel) override;

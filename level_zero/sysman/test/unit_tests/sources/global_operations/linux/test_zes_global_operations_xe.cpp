@@ -23,6 +23,19 @@ namespace L0 {
 namespace Sysman {
 
 namespace ult {
+
+static int mockDrmVersionIoctl(int fileDescriptor, unsigned long int request, void *arg) {
+    const char *drmVersion = "xe";
+    if (fileDescriptor < 0) {
+        return -1;
+    }
+    if (request == DRM_IOCTL_VERSION) {
+        auto pVersion = static_cast<NEO::DrmVersion *>(arg);
+        memcpy_s(pVersion->name, pVersion->nameLen, drmVersion, std::min(pVersion->nameLen, strlen(drmVersion) + 1));
+    }
+    return 0;
+}
+
 class SysmanGlobalOperationsFixtureXe : public SysmanDeviceFixture {
   protected:
     MockGlobalOperationsFsAccess *pFsAccess = nullptr;
@@ -477,17 +490,7 @@ TEST_F(SysmanGlobalOperationsFixtureXe, GivenPciPathAccessibleAndSampleIoctlSucc
     // DRM get-version IOCTL succeeds and reports a supported driver.
     // The IOCTL only succeeds on a valid descriptor, mirroring the kernel: sysman
     // keeps the device node closed while idle, so the probe must open it first.
-    VariableBackup<decltype(NEO::SysCalls::sysCallsIoctl)> mockIoctl(&NEO::SysCalls::sysCallsIoctl, [](int fileDescriptor, unsigned long int request, void *arg) -> int {
-        const char *drmVersion = "xe";
-        if (fileDescriptor < 0) {
-            return -1;
-        }
-        if (request == DRM_IOCTL_VERSION) {
-            auto pVersion = static_cast<NEO::DrmVersion *>(arg);
-            memcpy_s(pVersion->name, pVersion->nameLen, drmVersion, std::min(pVersion->nameLen, strlen(drmVersion) + 1));
-        }
-        return 0;
-    });
+    VariableBackup<decltype(NEO::SysCalls::sysCallsIoctl)> mockIoctl(&NEO::SysCalls::sysCallsIoctl, mockDrmVersionIoctl);
 
     zes_device_state_t deviceState = {};
     deviceState.stype = ZES_STRUCTURE_TYPE_DEVICE_STATE;
@@ -501,6 +504,153 @@ TEST_F(SysmanGlobalOperationsFixtureXe, GivenPciPathAccessibleAndSampleIoctlSucc
 
     // Only normal flag should be set in normal state
     EXPECT_EQ(static_cast<uint32_t>(ZES_DEVICE_STATE_EXT_FLAG_NORMAL), extState.flags);
+}
+
+static MockSysmanKmdInterfaceXe *pKmdInterfaceForIoctlCheck = nullptr;
+
+static int mockDrmVersionIoctlPuttingGtsInLowPower(int fileDescriptor, unsigned long int request, void *arg) {
+    if (request == DRM_IOCTL_VERSION) {
+        pKmdInterfaceForIoctlCheck->areAllGtsInLowPowerResult = true;
+    }
+    return mockDrmVersionIoctl(fileDescriptor, request, arg);
+}
+
+static int mockFailingIoctl(int fileDescriptor, unsigned long int request, void *arg) {
+    return -1;
+}
+
+class SysmanGlobalOperationsLowPowerStateFixtureXe : public SysmanGlobalOperationsFixtureXe {
+  protected:
+    VariableBackup<decltype(NEO::SysCalls::sysCallsIoctl)> mockIoctl{&NEO::SysCalls::sysCallsIoctl};
+
+    void SetUp() override {
+        SysmanGlobalOperationsFixtureXe::SetUp();
+        mockIoctl = mockDrmVersionIoctl;
+        pSysmanKmdInterface->isDeviceRuntimeSuspendedCallBase = false;
+        pSysmanKmdInterface->areAllGtsInLowPowerCallBase = false;
+        pSysmanKmdInterface->areAllGtsInLowPowerResult = true;
+    }
+};
+
+TEST_F(SysmanGlobalOperationsLowPowerStateFixtureXe, GivenRuntimeSuspendedDeviceWhenCallingDeviceGetStateWithExtensionThenNormalAndLowPowerFlagsAreSetWithoutDrmIoctl) {
+    mockIoctl = mockFailingIoctl;
+    pSysmanKmdInterface->isDeviceRuntimeSuspendedResult = true;
+    constexpr uint32_t expectedFlags = ZES_DEVICE_STATE_EXT_FLAG_NORMAL | ZES_INTEL_DEVICE_STATE_EXP_FLAG_LOW_POWER;
+    EXPECT_EQ(expectedFlags, getDeviceStateExtFlags());
+    EXPECT_EQ(0u, pSysmanKmdInterface->areAllGtsInLowPowerCalled);
+}
+
+TEST_F(SysmanGlobalOperationsLowPowerStateFixtureXe, GivenActiveDeviceWithGtNotInC6WhenCallingDeviceGetStateWithExtensionThenOnlyNormalFlagIsSet) {
+    pSysmanKmdInterface->areAllGtsInLowPowerResult = false;
+    EXPECT_EQ(static_cast<uint32_t>(ZES_DEVICE_STATE_EXT_FLAG_NORMAL), getDeviceStateExtFlags());
+}
+
+TEST_F(SysmanGlobalOperationsLowPowerStateFixtureXe, GivenActiveDeviceWithGtsInC6AfterDrmVersionIoctlWhenCallingDeviceGetStateWithExtensionThenNormalAndLowPowerFlagsAreSet) {
+    VariableBackup<MockSysmanKmdInterfaceXe *> kmdInterfaceBackup(&pKmdInterfaceForIoctlCheck, pSysmanKmdInterface);
+    mockIoctl = mockDrmVersionIoctlPuttingGtsInLowPower;
+    pSysmanKmdInterface->areAllGtsInLowPowerResult = false;
+    constexpr uint32_t expectedFlags = ZES_DEVICE_STATE_EXT_FLAG_NORMAL | ZES_INTEL_DEVICE_STATE_EXP_FLAG_LOW_POWER;
+    EXPECT_EQ(expectedFlags, getDeviceStateExtFlags());
+}
+
+TEST_F(SysmanGlobalOperationsLowPowerStateFixtureXe, GivenActiveDeviceWithAllGtsInC6AndDrmIoctlFailsWhenCallingDeviceGetStateWithExtensionThenOnlyWedgedFlagIsSet) {
+    mockIoctl = mockFailingIoctl;
+    EXPECT_EQ(static_cast<uint32_t>(ZES_DEVICE_STATE_EXT_FLAG_WEDGED), getDeviceStateExtFlags());
+}
+
+TEST_F(SysmanGlobalOperationsLowPowerStateFixtureXe, GivenLowPowerStateIsNotSupportedWhenCallingDeviceGetStateWithExtensionThenOnlyNormalFlagIsSetAndLowPowerStateIsNotQueried) {
+    pSysmanKmdInterface->isLowPowerStateSupportedCallBase = false;
+    pSysmanKmdInterface->isLowPowerStateSupportedResult = false;
+    pSysmanKmdInterface->isDeviceRuntimeSuspendedResult = true;
+    EXPECT_EQ(static_cast<uint32_t>(ZES_DEVICE_STATE_EXT_FLAG_NORMAL), getDeviceStateExtFlags());
+    EXPECT_EQ(0u, pSysmanKmdInterface->isDeviceRuntimeSuspendedCalled);
+    EXPECT_EQ(0u, pSysmanKmdInterface->areAllGtsInLowPowerCalled);
+}
+
+TEST_F(SysmanGlobalOperationsLowPowerStateFixtureXe, GivenDeviceFlaggedWedgedWhenCallingDeviceGetStateWithExtensionThenOnlyWedgedFlagIsSetAndLowPowerStateIsNotQueried) {
+    pLinuxSysmanImp->isDeviceInWedgedState = true;
+    pSysmanKmdInterface->isDeviceRuntimeSuspendedResult = true;
+    EXPECT_EQ(static_cast<uint32_t>(ZES_DEVICE_STATE_EXT_FLAG_WEDGED), getDeviceStateExtFlags());
+    EXPECT_EQ(0u, pSysmanKmdInterface->isDeviceRuntimeSuspendedCalled);
+    EXPECT_EQ(0u, pSysmanKmdInterface->areAllGtsInLowPowerCalled);
+}
+
+TEST_F(SysmanGlobalOperationsLowPowerStateFixtureXe, GivenNoExtensionStructureWhenCallingDeviceGetStateThenLowPowerStateIsNotQueried) {
+    zes_device_state_t deviceState = {ZES_STRUCTURE_TYPE_DEVICE_STATE};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceGetState(device, &deviceState));
+    EXPECT_EQ(0u, pSysmanKmdInterface->isDeviceRuntimeSuspendedCalled);
+    EXPECT_EQ(0u, pSysmanKmdInterface->areAllGtsInLowPowerCalled);
+}
+
+class SysmanKmdInterfaceXeLowPowerStateTest : public SysmanGlobalOperationsFixtureXe {
+  protected:
+    void setGtIdleStatus(uint32_t tileId, const std::vector<std::pair<std::string, std::string>> &gtIdleStatuses) {
+        const std::string tileDir = "device/tile" + std::to_string(tileId) + "/";
+        auto &tileEntries = pSysfsAccess->mockDirEntries[tileDir];
+        for (const auto &[gtName, idleStatus] : gtIdleStatuses) {
+            tileEntries.push_back(gtName);
+            pSysfsAccess->mockFileValues[tileDir + gtName + "/gtidle/idle_status"] = idleStatus;
+        }
+    }
+};
+
+TEST_F(SysmanKmdInterfaceXeLowPowerStateTest, GivenRuntimeStatusIsSuspendedWhenCheckingIfDeviceIsRuntimeSuspendedThenTrueIsReturned) {
+    pSysfsAccess->mockFileValues["device/power/runtime_status"] = "suspended";
+    EXPECT_TRUE(pSysmanKmdInterface->isDeviceRuntimeSuspended());
+}
+
+TEST_F(SysmanKmdInterfaceXeLowPowerStateTest, GivenRuntimeStatusIsActiveWhenCheckingIfDeviceIsRuntimeSuspendedThenFalseIsReturned) {
+    pSysfsAccess->mockFileValues["device/power/runtime_status"] = "active";
+    EXPECT_FALSE(pSysmanKmdInterface->isDeviceRuntimeSuspended());
+}
+
+TEST_F(SysmanKmdInterfaceXeLowPowerStateTest, GivenRuntimeStatusIsUnreadableWhenCheckingIfDeviceIsRuntimeSuspendedThenFalseIsReturned) {
+    EXPECT_FALSE(pSysmanKmdInterface->isDeviceRuntimeSuspended());
+}
+
+TEST_F(SysmanKmdInterfaceXeLowPowerStateTest, GivenAllGtsAreInC6WhenCheckingIfAllGtsAreInLowPowerThenTrueIsReturned) {
+    setGtIdleStatus(0, {{"gt0", "gt-c6"}, {"gt1", "gt-c6"}});
+    EXPECT_TRUE(pSysmanKmdInterface->areAllGtsInLowPower(0));
+}
+
+TEST_F(SysmanKmdInterfaceXeLowPowerStateTest, GivenTileHasNonGtEntriesWhenCheckingIfAllGtsAreInLowPowerThenOnlyGtEntriesAreChecked) {
+    setGtIdleStatus(0, {{"gt0", "gt-c6"}});
+    auto &tileEntries = pSysfsAccess->mockDirEntries["device/tile0/"];
+    tileEntries.insert(tileEntries.end(), {"gt", "gtx", "gt1a", "physical_vram_size_bytes"});
+    EXPECT_TRUE(pSysmanKmdInterface->areAllGtsInLowPower(0));
+}
+
+TEST_F(SysmanKmdInterfaceXeLowPowerStateTest, GivenOneGtIsInC0WhenCheckingIfAllGtsAreInLowPowerThenFalseIsReturned) {
+    setGtIdleStatus(0, {{"gt0", "gt-c6"}, {"gt1", "gt-c0"}});
+    EXPECT_FALSE(pSysmanKmdInterface->areAllGtsInLowPower(0));
+}
+
+TEST_F(SysmanKmdInterfaceXeLowPowerStateTest, GivenGtIdleStatusIsUnknownWhenCheckingIfAllGtsAreInLowPowerThenFalseIsReturned) {
+    setGtIdleStatus(0, {{"gt0", "unknown"}});
+    EXPECT_FALSE(pSysmanKmdInterface->areAllGtsInLowPower(0));
+}
+
+TEST_F(SysmanKmdInterfaceXeLowPowerStateTest, GivenGtIdleStatusIsUnreadableWhenCheckingIfAllGtsAreInLowPowerThenFalseIsReturned) {
+    pSysfsAccess->mockDirEntries["device/tile0/"] = {"gt0"};
+    EXPECT_FALSE(pSysmanKmdInterface->areAllGtsInLowPower(0));
+}
+
+TEST_F(SysmanKmdInterfaceXeLowPowerStateTest, GivenTileDirectoryScanFailsWhenCheckingIfAllGtsAreInLowPowerThenFalseIsReturned) {
+    EXPECT_FALSE(pSysmanKmdInterface->areAllGtsInLowPower(0));
+}
+
+TEST_F(SysmanKmdInterfaceXeLowPowerStateTest, GivenTileHasNoGtEntriesWhenCheckingIfAllGtsAreInLowPowerThenFalseIsReturned) {
+    pSysfsAccess->mockDirEntries["device/tile0/"] = {"physical_vram_size_bytes"};
+    EXPECT_FALSE(pSysmanKmdInterface->areAllGtsInLowPower(0));
+}
+
+TEST_F(SysmanKmdInterfaceXeLowPowerStateTest, GivenMultipleTilesWhenCheckingIfAllGtsAreInLowPowerThenTrueIsReturnedOnlyIfGtsOfAllTilesAreInC6) {
+    setGtIdleStatus(0, {{"gt0", "gt-c6"}});
+    setGtIdleStatus(1, {{"gt0", "gt-c0"}});
+    EXPECT_FALSE(pSysmanKmdInterface->areAllGtsInLowPower(2));
+
+    pSysfsAccess->mockFileValues["device/tile1/gt0/gtidle/idle_status"] = "gt-c6";
+    EXPECT_TRUE(pSysmanKmdInterface->areAllGtsInLowPower(2));
 }
 
 TEST_F(SysmanGlobalOperationsFixtureXe, GivenNullExtensionPointerWhenCallingDeviceGetStateThenSuccessIsReturned) {
@@ -727,17 +877,7 @@ TEST_F(SysmanGlobalOperationsFixtureXe, GivenEachSupportedAlertReasonWhenCalling
 TEST_F(SysmanGlobalOperationsFixtureXe, GivenAlertReasonIsReportedOnAnOtherwiseHealthyDeviceWhenCallingDeviceGetStateWithExtensionThenNormalFlagIsNotSet) {
     pFsAccess->mockAlertReason = "Thermal Trip";
 
-    VariableBackup<decltype(NEO::SysCalls::sysCallsIoctl)> mockIoctl(&NEO::SysCalls::sysCallsIoctl, [](int fileDescriptor, unsigned long int request, void *arg) -> int {
-        const char *drmVersion = "xe";
-        if (fileDescriptor < 0) {
-            return -1;
-        }
-        if (request == DRM_IOCTL_VERSION) {
-            auto pVersion = static_cast<NEO::DrmVersion *>(arg);
-            memcpy_s(pVersion->name, pVersion->nameLen, drmVersion, std::min(pVersion->nameLen, strlen(drmVersion) + 1));
-        }
-        return 0;
-    });
+    VariableBackup<decltype(NEO::SysCalls::sysCallsIoctl)> mockIoctl(&NEO::SysCalls::sysCallsIoctl, mockDrmVersionIoctl);
 
     uint32_t expectedFlags = ZES_DEVICE_STATE_EXT_FLAG_WEDGED | ZES_INTEL_DEVICE_STATE_EXP_FLAG_POWER_OFF_PENDING;
     EXPECT_EQ(expectedFlags, getDeviceStateExtFlags());

@@ -473,6 +473,8 @@ typedef struct _zes_intel_device_state_pending_action_exp_t {
 #define ZES_INTEL_DEVICE_STATE_EXP_FLAG_DRIVER_NOT_LOADED ZE_BIT(5) ///< No kernel driver is bound to the device
 #define ZES_INTEL_DEVICE_STATE_EXP_FLAG_POWER_OFF_PENDING ZE_BIT(6) ///< The device is about to be powered off. Use
                                                                     ///< ::zesIntelDeviceGetPowerOffReasonExp() to read the reason.
+#define ZES_INTEL_DEVICE_STATE_EXP_FLAG_LOW_POWER ZE_BIT(7)         ///< The device is idle and in its lowest power state. Reported
+                                                                    ///< together with ::ZES_DEVICE_STATE_EXT_FLAG_NORMAL.
 
 ///////////////////////////////////////////////////////////////////////////////
 #ifndef ZES_INTEL_DEVICE_POWER_OFF_REASON_EXP_NAME

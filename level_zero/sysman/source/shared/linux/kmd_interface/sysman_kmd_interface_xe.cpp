@@ -21,6 +21,9 @@
 #include "level_zero/sysman/source/shared/linux/zes_os_sysman_imp.h"
 #include "level_zero/sysman/source/sysman_const.h"
 
+#include <algorithm>
+#include <cctype>
+
 namespace L0 {
 namespace Sysman {
 
@@ -549,6 +552,59 @@ bool SysmanKmdInterfaceXe::isDeviceInSurvivabilityMode() {
         return false;
     }
     return (survivabilityModeVal == "Boot" || survivabilityModeVal == "Runtime");
+}
+
+static bool isGtDirectoryName(const std::string &name) {
+    constexpr std::string_view gtDirectoryPrefix = "gt";
+    return (name.size() > gtDirectoryPrefix.size()) && name.starts_with(gtDirectoryPrefix) &&
+           std::all_of(name.begin() + gtDirectoryPrefix.size(), name.end(), [](unsigned char c) { return std::isdigit(c); });
+}
+
+bool SysmanKmdInterfaceXe::isDeviceRuntimeSuspended() {
+    constexpr const char *runtimePmStatusFile = "device/power/runtime_status";
+    constexpr std::string_view runtimePmStatusSuspended = "suspended";
+    std::string runtimePmStatus;
+    const ze_result_t result = this->pSysfsAccess->read(runtimePmStatusFile, runtimePmStatus);
+    if (result != ZE_RESULT_SUCCESS) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): SysfsAccess->read() failed to read %s and returning error:0x%x \n", NEO_FUNCTION_NAME, runtimePmStatusFile, result);
+        return false;
+    }
+    return (runtimePmStatus == runtimePmStatusSuspended);
+}
+
+bool SysmanKmdInterfaceXe::areAllGtsInLowPower(uint32_t subDeviceCount) {
+    constexpr const char *gtIdleStatusFile = "/gtidle/idle_status";
+    constexpr std::string_view gtIdleStatusC6 = "gt-c6";
+
+    bool isGtFound = false;
+    const uint32_t tileCount = std::max(1u, subDeviceCount);
+    for (uint32_t tileId = 0; tileId < tileCount; tileId++) {
+        const std::string tileDir = this->getTileBasePath(tileId);
+        std::vector<std::string> tileEntries;
+        ze_result_t result = this->pSysfsAccess->scanDirEntries(tileDir, tileEntries);
+        if (result != ZE_RESULT_SUCCESS) {
+            PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): SysfsAccess->scanDirEntries() failed to scan %s and returning error:0x%x \n", NEO_FUNCTION_NAME, tileDir.c_str(), result);
+            return false;
+        }
+
+        for (const auto &entry : tileEntries) {
+            if (!isGtDirectoryName(entry)) {
+                continue;
+            }
+            const std::string gtIdleStatusPath = tileDir + entry + gtIdleStatusFile;
+            std::string gtIdleStatus;
+            result = this->pSysfsAccess->read(gtIdleStatusPath, gtIdleStatus);
+            if (result != ZE_RESULT_SUCCESS) {
+                PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): SysfsAccess->read() failed to read %s and returning error:0x%x \n", NEO_FUNCTION_NAME, gtIdleStatusPath.c_str(), result);
+                return false;
+            }
+            if (gtIdleStatus != gtIdleStatusC6) {
+                return false;
+            }
+            isGtFound = true;
+        }
+    }
+    return isGtFound;
 }
 
 ze_result_t SysmanKmdInterfaceXe::getVfLocalMemoryQuota(uint64_t &lMemQuota, const uint32_t vfId) {
