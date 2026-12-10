@@ -14,12 +14,22 @@
 
 #include <string>
 
-#if defined(__linux__)
-#include <csignal>
-#endif
-
 StreamCapture capture;
 extern int generateSegfaultWithSafetyGuard(SegfaultHelper *segfaultHelper);
+extern bool isSegfaultSignalBlocked();
+
+namespace {
+#if !defined(SKIP_SEGFAULT_TEST)
+constexpr bool skipSegfaultTest = false;
+#else
+constexpr bool skipSegfaultTest = true;
+#endif
+
+int recoveredCrashesCount = 0;
+void countRecoveredCrash() {
+    ++recoveredCrashesCount;
+}
+} // namespace
 
 int main(int argc, char **argv) {
     int retVal = 0;
@@ -52,27 +62,21 @@ void captureAndCheckStdOut() {
 }
 
 TEST(SegFault, givenCallWithSafetyGuardWhenSegfaultHappensThenCallstackIsPrintedToStdOut) {
-#if !defined(SKIP_SEGFAULT_TEST)
+    if (skipSegfaultTest) {
+        GTEST_SKIP();
+    }
     capture.captureStdout();
     SegfaultHelper segfault;
     segfault.segfaultHandlerCallback = captureAndCheckStdOut;
 
     auto retVal = generateSegfaultWithSafetyGuard(&segfault);
     EXPECT_EQ(-60, retVal);
-#else
-    GTEST_SKIP();
-#endif
 }
-
-namespace {
-int recoveredCrashesCount = 0;
-void countRecoveredCrash() {
-    ++recoveredCrashesCount;
-}
-} // namespace
 
 TEST(SegFault, givenCallWithSafetyGuardWhenSegfaultHappensTwiceThenBothAreRecovered) {
-#if !defined(SKIP_SEGFAULT_TEST)
+    if (skipSegfaultTest) {
+        GTEST_SKIP();
+    }
     capture.captureStdout();
     recoveredCrashesCount = 0;
     SegfaultHelper segfault;
@@ -82,21 +86,13 @@ TEST(SegFault, givenCallWithSafetyGuardWhenSegfaultHappensTwiceThenBothAreRecove
     EXPECT_EQ(-60, retVal);
     EXPECT_EQ(1, recoveredCrashesCount);
 
-#if defined(__linux__)
-    sigset_t blockedSignals;
-    sigemptyset(&blockedSignals);
-    sigprocmask(SIG_BLOCK, nullptr, &blockedSignals);
-    if (sigismember(&blockedSignals, SIGSEGV) == 1) {
+    if (isSegfaultSignalBlocked()) {
         capture.getCapturedStdout();
         FAIL() << "SIGSEGV is still blocked after recovery";
     }
-#endif
 
     retVal = generateSegfaultWithSafetyGuard(&segfault);
     EXPECT_EQ(-60, retVal);
     EXPECT_EQ(2, recoveredCrashesCount);
     capture.getCapturedStdout();
-#else
-    GTEST_SKIP();
-#endif
 }
