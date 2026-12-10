@@ -163,7 +163,9 @@ XE2_HPG_CORETEST_F(SystemMemoryFenceViaMiMemFenceTestXe2HpgCore, givenSystemMemo
 
     EXPECT_FALSE(commandStreamReceiver.isEnginePrologueSent);
 
+    MockGraphicsAllocation blitAllocation(reinterpret_cast<void *>(0x1000), 0);
     BlitPropertiesContainer blitPropertiesContainer;
+    blitPropertiesContainer.push_back(BlitProperties::constructPropertiesForCopy(&blitAllocation, 0, &blitAllocation, 0, 0, 0, 0, 0, 0, 0, 0, commandStreamReceiver.getClearColorAllocation(), false));
     commandStreamReceiver.flushBcsTask(blitPropertiesContainer, false, *pDevice);
     EXPECT_TRUE(commandStreamReceiver.isEnginePrologueSent);
 

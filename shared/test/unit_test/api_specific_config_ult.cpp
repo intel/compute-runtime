@@ -18,6 +18,7 @@ ApiSpecificConfig::ApiType apiTypeForUlts = ApiSpecificConfig::OCL;
 
 bool isDeviceUsmPoolingEnabledForUlts = true;
 
+const StackVec<const char *, 4> *validUltPrefixStringsOverride = nullptr;
 const StackVec<DebugVarPrefix, 4> *validUltPrefixTypesOverride = nullptr;
 StackVec<const char *, 4> validUltL0Prefixes = {"NEO_L0_", "NEO_", ""};
 StackVec<NEO::DebugVarPrefix, 4> validUltL0PrefixTypes = {DebugVarPrefix::neoL0, DebugVarPrefix::neo, DebugVarPrefix::none};
@@ -78,6 +79,9 @@ const char *ApiSpecificConfig::getRegistryPath() {
 }
 
 const StackVec<const char *, 4> &ApiSpecificConfig::getPrefixStrings() {
+    if (validUltPrefixStringsOverride) {
+        return *validUltPrefixStringsOverride;
+    }
     if (apiTypeForUlts == ApiSpecificConfig::L0) {
         return validUltL0Prefixes;
     } else {

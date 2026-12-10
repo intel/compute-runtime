@@ -1113,6 +1113,7 @@ HWTEST_F(AppendQueryKernelTimestampsImmediate, givenImmediateCommandListWhenAppe
     MockEvent signalEvent;
     signalEvent.waitScope = ZE_EVENT_SCOPE_FLAG_HOST;
     signalEvent.signalScope = ZE_EVENT_SCOPE_FLAG_HOST;
+    signalEvent.setCsr(device->getNEODevice()->getDefaultEngine().commandStreamReceiver, true);
 
     void *dstPtr;
     ze_device_mem_alloc_desc_t deviceDesc = {};
@@ -1193,6 +1194,7 @@ HWTEST_F(AppendQueryKernelTimestampsImmediate, givenImmediateCommandListWhenAppe
     MockEvent signalEvent;
     signalEvent.waitScope = ZE_EVENT_SCOPE_FLAG_HOST;
     signalEvent.signalScope = ZE_EVENT_SCOPE_FLAG_HOST;
+    signalEvent.setCsr(device->getNEODevice()->getDefaultEngine().commandStreamReceiver, true);
 
     void *dstPtr;
     ze_device_mem_alloc_desc_t deviceDesc = {};

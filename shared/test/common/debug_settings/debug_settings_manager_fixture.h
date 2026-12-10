@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2019-2025 Intel Corporation
+ * Copyright (C) 2019-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -20,6 +20,7 @@ using namespace NEO;
 
 namespace NEO {
 extern std::unique_ptr<SettingsReader> mockSettingsReader;
+extern const StackVec<const char *, 4> *validUltPrefixStringsOverride;
 extern const StackVec<DebugVarPrefix, 4> *validUltPrefixTypesOverride;
 } // namespace NEO
 

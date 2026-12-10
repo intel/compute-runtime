@@ -436,7 +436,9 @@ HWTEST_F(DispatchFlagsBlitTests, givenBlitOperationWhenEnqueueCommandWithoutKern
     CsrDependencies csrDeps;
     mockCmdQ->setStallingCommandsOnNextFlush(true);
 
+    MockGraphicsAllocation blitAllocation(reinterpret_cast<void *>(0x1000), 0);
     BlitPropertiesContainer blitPropertiesContainer;
+    blitPropertiesContainer.push_back(BlitProperties::constructPropertiesForCopy(&blitAllocation, 0, &blitAllocation, 0, 0, 0, 0, 0, 0, 0, 0, bcsCsr.getClearColorAllocation(), false));
 
     EnqueueProperties enqueueProperties(true, false, false, false, false, false, &blitPropertiesContainer);
     mockCmdQ->enqueueCommandWithoutKernel(nullptr, 0, &mockCmdQ->getCS(0), 0, blocking, enqueueProperties, timestampPacketDependencies,
@@ -461,7 +463,9 @@ HWTEST_F(DispatchFlagsBlitTests, givenBlitOperationAndProfilingEnabledAndTimeSta
     ev->setProfilingEnabled(true);
 
     CsrDependencies csrDeps;
+    MockGraphicsAllocation blitAllocation(reinterpret_cast<void *>(0x1000), 0);
     BlitPropertiesContainer blitPropertiesContainer;
+    blitPropertiesContainer.push_back(BlitProperties::constructPropertiesForCopy(&blitAllocation, 0, &blitAllocation, 0, 0, 0, 0, 0, 0, 0, 0, bcsCsr.getClearColorAllocation(), false));
     EnqueueProperties enqueueProperties(true, false, false, false, false, false, &blitPropertiesContainer);
 
     EXPECT_EQ(ev->submitTimeStamp.cpuTimeInNs, 0u);
@@ -503,7 +507,9 @@ HWTEST_F(DispatchFlagsBlitTests, givenBlitOperationAndProfilingEnabledAndTimeSta
     ev->setProfilingEnabled(true);
 
     CsrDependencies csrDeps;
+    MockGraphicsAllocation blitAllocation(reinterpret_cast<void *>(0x1000), 0);
     BlitPropertiesContainer blitPropertiesContainer;
+    blitPropertiesContainer.push_back(BlitProperties::constructPropertiesForCopy(&blitAllocation, 0, &blitAllocation, 0, 0, 0, 0, 0, 0, 0, 0, bcsCsr.getClearColorAllocation(), false));
     EnqueueProperties enqueueProperties(true, false, false, false, false, false, &blitPropertiesContainer);
 
     EXPECT_EQ(ev->submitTimeStamp.cpuTimeInNs, 0u);

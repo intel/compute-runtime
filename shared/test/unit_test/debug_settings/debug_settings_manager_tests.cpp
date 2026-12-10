@@ -631,6 +631,7 @@ TEST(DebugSettingsManager, whenDebugVariableDoesntMatchScopeThenIgnoreIt) {
     };
 
     VariableBackup<decltype(mockSettingsReader)> backupReader(&mockSettingsReader, {});
+    VariableBackup backupPrefixStrings(&validUltPrefixStringsOverride);
     VariableBackup backupPrefixes(&validUltPrefixTypesOverride);
 
     // EnvCachePersistent is a raw env variable - it is always read from the real OS environment,
@@ -656,10 +657,21 @@ TEST(DebugSettingsManager, whenDebugVariableDoesntMatchScopeThenIgnoreIt) {
 
     {
         mockSettingsReader = std::make_unique<MockSettingFileReader>();
-        StackVec<DebugVarPrefix, 4> prefixes = {};
+        StackVec<const char *, 4> prefixStrings = {"NEO_"};
+        StackVec<DebugVarPrefix, 4> prefixes = {DebugVarPrefix::neo};
+        validUltPrefixStringsOverride = &prefixStrings;
         validUltPrefixTypesOverride = &prefixes;
         FullyEnabledTestDebugManager debugManager;
         EXPECT_EQ(defaultValue, debugManager.flags.TbxPort.get());
+    }
+
+    {
+        mockSettingsReader = std::make_unique<MockSettingFileReader>();
+        StackVec<const char *, 4> prefixStrings = {};
+        StackVec<DebugVarPrefix, 4> prefixes = {};
+        validUltPrefixStringsOverride = &prefixStrings;
+        validUltPrefixTypesOverride = &prefixes;
+        FullyEnabledTestDebugManager debugManager;
         EXPECT_EQ(-1, debugManager.flags.EnvCachePersistent.get());
     }
 }
