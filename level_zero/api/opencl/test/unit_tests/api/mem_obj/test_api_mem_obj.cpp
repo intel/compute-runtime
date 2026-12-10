@@ -61,6 +61,20 @@ struct LeoMemObjApiFixture : public Test<OclFixture> {
     std::unique_ptr<Context> context;
 };
 
+TEST(CreateBufferTests, givenNullContextWhenCreateBufferThenInvalidContextIsReturnedAndNoBufferIsCreated) {
+    const cl_mem_properties properties[] = {CL_MEM_FLAGS, CL_MEM_READ_WRITE, 0};
+
+    cl_int retVal = CL_SUCCESS;
+    EXPECT_EQ(nullptr, clCreateBuffer(nullptr, CL_MEM_READ_WRITE, MemoryConstants::pageSize, nullptr, &retVal));
+    EXPECT_EQ(CL_INVALID_CONTEXT, retVal);
+
+    retVal = CL_SUCCESS;
+    EXPECT_EQ(nullptr, clCreateBufferWithProperties(nullptr, properties, 0, MemoryConstants::pageSize, nullptr, &retVal));
+    EXPECT_EQ(CL_INVALID_CONTEXT, retVal);
+
+    EXPECT_EQ(nullptr, clCreateBufferWithProperties(nullptr, nullptr, 0, MemoryConstants::pageSize, nullptr, nullptr));
+}
+
 struct CreateBufferWithUnalignedHostPtrTest : public Test<OclFixture> {
     void SetUp() override {
         Test<OclFixture>::SetUp();

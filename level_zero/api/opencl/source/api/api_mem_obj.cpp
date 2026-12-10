@@ -63,7 +63,13 @@ cl_mem CL_API_CALL clCreateBufferWithProperties(cl_context context,
     NEO::LEO::MemoryProperties memoryProperties{};
     cl_mem_flags_intel flagsIntel = 0;
     cl_mem_alloc_flags_intel allocflags = 0;
-    auto pContext = NEO::LEO::castToObject<NEO::LEO::Context>(context);
+    auto [retVal, pContext] = NEO::LEO::validateAndCast(std::make_tuple(context));
+    if (retVal != CL_SUCCESS) [[unlikely]] {
+        if (errcodeRet) {
+            *errcodeRet = retVal;
+        }
+        return tracingScope.exit(nullptr);
+    }
     if ((false == NEO::LEO::ClMemoryPropertiesHelper::parseMemoryProperties(properties, memoryProperties, flags, flagsIntel, allocflags,
                                                                             NEO::LEO::ClMemoryPropertiesHelper::ObjType::buffer, *pContext))) {
         if (errcodeRet) {
@@ -76,7 +82,7 @@ cl_mem CL_API_CALL clCreateBufferWithProperties(cl_context context,
     auto inputMemObjHandle = NEO::LEO::MemObj::getMemObjProperties<uintptr_t>(properties, CL_MEM_L0_HANDLE_INTEL, &inputMemObjFound);
 
     if (memoryProperties.handleType) {
-        cl_int retVal = CL_INVALID_PROPERTY;
+        retVal = CL_INVALID_PROPERTY;
         cl_mem tracingRetVal = nullptr;
         NEO::LEO::UnifiedSharingMemoryDescription extMem{};
         const auto &clDevices = pContext->getClDevices();
@@ -233,11 +239,10 @@ cl_mem CL_API_CALL clCreateSubBuffer(cl_mem buffer,
                                      const void *bufferCreateInfo,
                                      cl_int *errcodeRet) {
     TRACING_ENTER(ClCreateSubBuffer, &buffer, &flags, &bufferCreateType, &bufferCreateInfo, &errcodeRet);
-    auto parentBuffer = NEO::LEO::castToObject<NEO::LEO::Buffer>(buffer);
+    auto [ret, parentBuffer] = NEO::LEO::validateAndCast(std::make_tuple(NEO::LEO::BufferObj{buffer}));
     const cl_buffer_region *region = reinterpret_cast<const cl_buffer_region *>(bufferCreateInfo);
     NEO::LEO::Buffer *subBuffer = nullptr;
-    cl_int ret = CL_INVALID_MEM_OBJECT;
-    if (parentBuffer && CL_SUCCESS == (ret = parentBuffer->validateSubBufferRegion(region))) {
+    if (ret == CL_SUCCESS && CL_SUCCESS == (ret = parentBuffer->validateSubBufferRegion(region))) {
         cl_mem_flags_intel emptyFlagsIntel = 0;
         subBuffer = parentBuffer->createSubBuffer(flags, emptyFlagsIntel, region);
     }
@@ -267,9 +272,9 @@ cl_mem CL_API_CALL clCreateImageWithProperties(cl_context context,
     TRACING_ENTER(ClCreateImageWithProperties, &context, &properties, &flags, &imageFormat, &imageDesc, &hostPtr, &errcodeRet);
     ErrorCodeHelper err(errcodeRet, CL_SUCCESS);
 
-    auto pContext = NEO::LEO::castToObject<NEO::LEO::Context>(context);
-    if (!pContext) [[unlikely]] {
-        err.set(CL_INVALID_CONTEXT);
+    auto [retVal, pContext] = NEO::LEO::validateAndCast(std::make_tuple(context));
+    if (retVal != CL_SUCCESS) [[unlikely]] {
+        err.set(retVal);
         return tracingScope.exit(nullptr);
     }
 
@@ -506,6 +511,7 @@ cl_mem CL_API_CALL clCreateImageWithProperties(cl_context context,
             auto lock = pContext->lockInternalCopy();
             if (NEO::LEO::isNV12Image(imageFormat)) {
                 auto device = pContext->getL0Object()->getDevices().begin()->second;
+                const auto l0ContextHandle = pContext->getL0ContextHandle();
                 const uint32_t nv12Width = static_cast<uint32_t>(l0imageDesc.width);
                 const uint32_t nv12Height = l0imageDesc.height;
                 const uint32_t rowPitch = imageDesc->image_row_pitch != 0 ? static_cast<uint32_t>(imageDesc->image_row_pitch) : nv12Width;
@@ -523,7 +529,7 @@ cl_mem CL_API_CALL clCreateImageWithProperties(cl_context context,
                     planeDesc.pNext = &planarDesc;
 
                     ze_image_handle_t planeHandle{};
-                    if (zeImageViewCreateExp(pContext->getL0ContextHandle(), device, &planeDesc, imageHandle, &planeHandle) == ZE_RESULT_SUCCESS) {
+                    if (zeImageViewCreateExp(l0ContextHandle, device, &planeDesc, imageHandle, &planeHandle) == ZE_RESULT_SUCCESS) {
                         ze_image_region_t planeRegion{0u, 0u, 0u, planeWidth, planeHeight, 1u};
                         ret = zeCommandListAppendImageCopyFromMemoryExt(internalCopyCmdList, planeHandle, planePtr, &planeRegion, rowPitch, 0, nullptr, 0, nullptr);
                         zeImageDestroy(planeHandle);
