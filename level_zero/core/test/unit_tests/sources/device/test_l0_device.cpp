@@ -3260,6 +3260,65 @@ TEST(MultipleSubDevicesP2PTest, whenGettingP2PPropertiesBetweenSubDevicesThenPee
     EXPECT_TRUE(p2pProperties.flags & ZE_DEVICE_P2P_PROPERTY_FLAG_ATOMICS);
 }
 
+struct PhysicalAdaptersAtomicsTest : public Test<SingleRootMultiSubDeviceFixture> {
+    void SetUp() override {
+        Test<SingleRootMultiSubDeviceFixture>::SetUp();
+        ASSERT_EQ(numSubDevices, device->numSubDevices);
+        neoDevice->getRootDeviceEnvironmentRef().getMutableHardwareInfo()->capabilityTable.numPhysicalAdapters = numSubDevices;
+    }
+};
+
+TEST_F(PhysicalAdaptersAtomicsTest, givenMultiplePhysicalAdaptersWhenGettingP2PPropertiesBetweenDifferentDevicesOfRootDeviceThenAccessWithoutAtomicsIsReported) {
+    std::vector<std::pair<L0::Device *, L0::Device *>> devicePairs = {
+        {device->subDevices[0], device->subDevices[1]},
+        {device->subDevices[1], device->subDevices[0]},
+        {device, device->subDevices[1]},
+        {device->subDevices[1], device}};
+
+    for (const auto &[srcDevice, peerDevice] : devicePairs) {
+        ze_device_p2p_properties_t p2pProperties = {};
+        EXPECT_EQ(ZE_RESULT_SUCCESS, srcDevice->getP2PProperties(peerDevice, &p2pProperties));
+        EXPECT_EQ(static_cast<ze_device_p2p_property_flags_t>(ZE_DEVICE_P2P_PROPERTY_FLAG_ACCESS), p2pProperties.flags);
+    }
+}
+
+TEST_F(PhysicalAdaptersAtomicsTest, givenMultiplePhysicalAdaptersWhenGettingP2PPropertiesOfDeviceWithItselfThenAccessAndAtomicsAreReported) {
+    for (const auto testedDevice : {device, device->subDevices[0], device->subDevices[1]}) {
+        ze_device_p2p_properties_t p2pProperties = {};
+        EXPECT_EQ(ZE_RESULT_SUCCESS, testedDevice->getP2PProperties(testedDevice, &p2pProperties));
+        EXPECT_EQ(static_cast<ze_device_p2p_property_flags_t>(ZE_DEVICE_P2P_PROPERTY_FLAG_ACCESS | ZE_DEVICE_P2P_PROPERTY_FLAG_ATOMICS), p2pProperties.flags);
+    }
+}
+
+TEST_F(PhysicalAdaptersAtomicsTest, givenMultiplePhysicalAdaptersWhenGettingMemoryAccessPropertiesOfSubDeviceThenSharedCrossDeviceAccessWithoutAtomicsIsReported) {
+    for (const auto subDevice : device->subDevices) {
+        ze_device_memory_access_properties_t properties = {};
+        EXPECT_EQ(ZE_RESULT_SUCCESS, subDevice->getMemoryAccessProperties(&properties));
+        EXPECT_EQ(static_cast<ze_memory_access_cap_flags_t>(ZE_MEMORY_ACCESS_CAP_FLAG_RW | ZE_MEMORY_ACCESS_CAP_FLAG_CONCURRENT), properties.sharedCrossDeviceAllocCapabilities);
+    }
+}
+
+TEST_F(PhysicalAdaptersAtomicsTest, givenMultiplePhysicalAdaptersAndNoSingleDeviceConcurrentAtomicsWhenSettingSystemAtomicsOnSharedAllocationThenInvalidArgumentIsReturned) {
+    struct MockProductHelperNoConcurrentAtomics : NEO::ProductHelperHw<IGFX_UNKNOWN> {
+        uint64_t getSingleDeviceSharedMemCapabilities(bool) const override {
+            return UnifiedSharedMemoryFlags::access | UnifiedSharedMemoryFlags::atomicAccess | UnifiedSharedMemoryFlags::concurrentAccess;
+        }
+    };
+    std::unique_ptr<NEO::ProductHelper> productHelper = std::make_unique<MockProductHelperNoConcurrentAtomics>();
+    std::swap(neoDevice->getRootDeviceEnvironmentRef().productHelper, productHelper);
+
+    auto subDevice = device->subDevices[0];
+    constexpr size_t size = 10u;
+    void *ptr = nullptr;
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    ze_host_mem_alloc_desc_t hostDesc = {};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocSharedMem(subDevice->toHandle(), &deviceDesc, &hostDesc, size, 1u, &ptr));
+
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, context->setAtomicAccessAttribute(subDevice->toHandle(), ptr, size, ZE_MEMORY_ATOMIC_ATTR_EXP_FLAG_SYSTEM_ATOMICS));
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
+}
+
 template <bool p2pAccess, bool p2pAtomicAccess>
 struct MultipleDevicesP2PFixture : public ::testing::Test {
     void SetUp() override {

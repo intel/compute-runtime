@@ -19,6 +19,7 @@
 #include "shared/source/kernel/kernel_properties.h"
 #include "shared/source/memory_manager/memory_manager.h"
 #include "shared/source/os_interface/driver_info.h"
+#include "shared/source/unified_memory/usm_memory_support.h"
 #include "shared/source/utilities/buffer_pool_allocator.inl"
 
 #include "level_zero/api/opencl/source/cl_device/leo_cl_device.h"
@@ -298,6 +299,9 @@ void ClDevice::initializeCaps() {
     const bool isKmdMigrationAvailable{getMemoryManager()->isKmdMigrationAvailable(getRootDeviceIndex())};
     deviceInfo.singleDeviceSharedMemCapabilities = productHelper.getSingleDeviceSharedMemCapabilities(isKmdMigrationAvailable);
     deviceInfo.crossDeviceSharedMemCapabilities = productHelper.getCrossDeviceSharedMemCapabilities();
+    if (hwInfo.capabilityTable.numPhysicalAdapters > 1u) {
+        deviceInfo.crossDeviceSharedMemCapabilities &= ~(UnifiedSharedMemoryFlags::atomicAccess | UnifiedSharedMemoryFlags::concurrentAtomicAccess);
+    }
     deviceInfo.sharedSystemMemCapabilities = productHelper.getSharedSystemMemCapabilities(&hwInfo);
 
     deviceInfo.integerDotCapabilities = CL_DEVICE_INTEGER_DOT_PRODUCT_INPUT_4x8BIT_KHR | CL_DEVICE_INTEGER_DOT_PRODUCT_INPUT_4x8BIT_PACKED_KHR;

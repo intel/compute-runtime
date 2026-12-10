@@ -561,7 +561,11 @@ ze_result_t Device::getP2PProperties(ze_device_handle_t hPeerDevice,
 
     Device *peerDevice = Device::fromHandle(hPeerDevice);
     if (this->getNEODevice()->getRootDeviceIndex() == peerDevice->getNEODevice()->getRootDeviceIndex()) {
-        pP2PProperties->flags = ZE_DEVICE_P2P_PROPERTY_FLAG_ACCESS | ZE_DEVICE_P2P_PROPERTY_FLAG_ATOMICS;
+        pP2PProperties->flags = ZE_DEVICE_P2P_PROPERTY_FLAG_ACCESS;
+        const bool atomicsSupported = peerDevice == this || this->getHwInfo().capabilityTable.numPhysicalAdapters <= 1u;
+        if (atomicsSupported) {
+            pP2PProperties->flags |= ZE_DEVICE_P2P_PROPERTY_FLAG_ATOMICS;
+        }
     } else {
         ze_bool_t peerAccessAvaiable = false;
         canAccessPeer(hPeerDevice, &peerAccessAvaiable);
@@ -759,9 +763,11 @@ ze_result_t Device::getMemoryAccessProperties(ze_device_memory_access_properties
                                       memoryManager->hasPageFaultsEnabled(*this->getNEODevice()) &&
                                       NEO::debugManager.flags.EnableConcurrentSharedCrossP2PDeviceAccess.get() == 1)) {
         pMemAccessProperties->sharedCrossDeviceAllocCapabilities = ZE_MEMORY_ACCESS_CAP_FLAG_RW |
-                                                                   ZE_MEMORY_ACCESS_CAP_FLAG_CONCURRENT |
-                                                                   ZE_MEMORY_ACCESS_CAP_FLAG_ATOMIC |
-                                                                   ZE_MEMORY_ACCESS_CAP_FLAG_CONCURRENT_ATOMIC;
+                                                                   ZE_MEMORY_ACCESS_CAP_FLAG_CONCURRENT;
+        if (hwInfo.capabilityTable.numPhysicalAdapters <= 1u) {
+            pMemAccessProperties->sharedCrossDeviceAllocCapabilities |= ZE_MEMORY_ACCESS_CAP_FLAG_ATOMIC |
+                                                                        ZE_MEMORY_ACCESS_CAP_FLAG_CONCURRENT_ATOMIC;
+        }
     }
 
     pMemAccessProperties->sharedSystemAllocCapabilities =

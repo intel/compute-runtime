@@ -575,6 +575,13 @@ TEST_F(ClRootDeviceWithPhysicalAdaptersTest, givenMultiplePhysicalAdaptersWhenQu
     EXPECT_EQ(query<cl_uint>(*subClDevice, CL_DEVICE_NUM_SLICES_INTEL), query<cl_uint>(*rootClDevice, CL_DEVICE_NUM_SLICES_INTEL));
 }
 
+TEST_F(ClRootDeviceWithPhysicalAdaptersTest, givenMultiplePhysicalAdaptersWhenQueryingCrossDeviceSharedMemCapabilitiesThenAccessWithoutAtomicsIsReported) {
+    for (const auto clDevice : {rootClDevice, subClDevice.get()}) {
+        const auto capabilities = query<cl_device_unified_shared_memory_capabilities_intel>(*clDevice, CL_DEVICE_CROSS_DEVICE_SHARED_MEM_CAPABILITIES_INTEL);
+        EXPECT_EQ(0u, capabilities & (CL_UNIFIED_SHARED_MEMORY_ATOMIC_ACCESS_INTEL | CL_UNIFIED_SHARED_MEMORY_CONCURRENT_ATOMIC_ACCESS_INTEL));
+    }
+}
+
 } // namespace ult
 } // namespace LEO
 } // namespace NEO

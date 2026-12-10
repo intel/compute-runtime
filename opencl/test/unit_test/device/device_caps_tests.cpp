@@ -1604,6 +1604,20 @@ TEST_F(DeviceGetCapsTest, givenMultiplePhysicalAdaptersWhenQueryingRootDeviceRes
     EXPECT_EQ(subDeviceNumSlices, rootNumSlices);
 }
 
+TEST_F(DeviceGetCapsTest, givenMultiplePhysicalAdaptersWhenCapsAreCreatedThenCrossDeviceSharedMemCapabilitiesHaveNoAtomics) {
+    VariableBackup<bool> createSingleDeviceBackup(&MockDevice::createSingleDevice, false);
+    auto hwInfo = *defaultHwInfo;
+    hwInfo.capabilityTable.numPhysicalAdapters = 2u;
+    auto rootDevice = std::make_unique<MockClDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(&hwInfo, 0));
+    auto subDevice = rootDevice->getSubDevice(1u);
+    ASSERT_NE(nullptr, subDevice);
+
+    for (const auto clDevice : {static_cast<ClDevice *>(rootDevice.get()), subDevice}) {
+        const auto capabilities = clDevice->getDeviceInfo().crossDeviceSharedMemCapabilities;
+        EXPECT_EQ(0u, capabilities & (CL_UNIFIED_SHARED_MEMORY_ATOMIC_ACCESS_INTEL | CL_UNIFIED_SHARED_MEMORY_CONCURRENT_ATOMIC_ACCESS_INTEL));
+    }
+}
+
 TEST_F(DeviceGetCapsTest, givenClKhrExternalMemoryExtensionEnabledWhenCapsAreCreatedThenDeviceInfoReportsSupportOfExternalMemorySharing) {
     auto device = std::make_unique<MockClDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(defaultHwInfo.get()));
     EXPECT_TRUE(device->deviceInfo.externalMemorySharing);
