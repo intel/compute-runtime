@@ -16,6 +16,8 @@ if(NEO_ENABLE_XE_EU_DEBUG_SUPPORT)
   if(NEO_ENABLE_XE_PRELIM_DETECTION)
     list(APPEND NEO_CORE_OS_INTERFACE_TESTS_LINUX_XE_EUDEBUG
          ${CMAKE_CURRENT_SOURCE_DIR}/eudebug_interface_prelim_tests.cpp
+         ${CMAKE_CURRENT_SOURCE_DIR}/eudebug_interface_prelim_v11_tests.cpp
+         ${CMAKE_CURRENT_SOURCE_DIR}/create_eudebug_interface_prelim_tests.cpp
     )
   endif()
 endif()

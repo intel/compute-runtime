@@ -5150,6 +5150,47 @@ TEST_F(DebugApiLinuxTestXe, GivenEuDebugSyncHostEventWithEventCreateFlagWhenHand
     EXPECT_EQ(session->updateStoppedThreadsAndCheckTriggerEventsCount, 1);
 }
 
+TEST_F(DebugApiLinuxTestXe, GivenUpstreamInterfaceWithSyncHostEventTypeWhenSyncHostEventForDefaultClientIsHandledThenReadFifoIsCalled) {
+    struct MockDebugSessionLinuxXeExt : public MockDebugSessionLinuxXe {
+        MockDebugSessionLinuxXeExt(const zet_debug_config_t &config, L0::Device *device, int debugFd) : MockDebugSessionLinuxXe(config, device, debugFd) {}
+        ze_result_t readFifo(uint64_t vmHandle, std::vector<EuThread::ThreadId> &threadsWithAttention) override {
+            readFifoCount++;
+            readFifoVmHandle = vmHandle;
+            return ZE_RESULT_SUCCESS;
+        }
+        ze_result_t updateStoppedThreadsAndCheckTriggerEvents(const AttentionEventFields &attention, uint32_t tileIndex, std::vector<EuThread::ThreadId> &threadsWithAttention) override {
+            return ZE_RESULT_SUCCESS;
+        }
+        int readFifoCount = 0;
+        uint64_t readFifoVmHandle = 0;
+    };
+    zet_debug_config_t config = {};
+    config.pid = 0x1234;
+
+    auto session = std::make_unique<MockDebugSessionLinuxXeExt>(config, device, 10);
+    ASSERT_NE(nullptr, session);
+    session->setCurrentInterfaceType(EuDebugInterfaceType::upstream);
+    session->ioctlHandler = std::make_unique<MockIoctlHandlerXe>();
+    session->clientHandleToConnection.clear();
+    session->initialize();
+
+    ASSERT_TRUE(session->clientHandleToConnection.contains(EuDebugInterfaceUpstream::defaultClientHandle));
+
+    constexpr uint64_t lrcHandle = 10u;
+    constexpr uint64_t vmHandle = 100u;
+    session->clientHandleToConnection[EuDebugInterfaceUpstream::defaultClientHandle]->lrcHandleToVmHandle[lrcHandle] = vmHandle;
+
+    NEO::EuDebugEventSyncHost syncHost = {};
+    syncHost.base.type = static_cast<uint16_t>(NEO::EuDebugParam::eventTypeSyncHost);
+    syncHost.base.len = sizeof(NEO::EuDebugEventSyncHost);
+    syncHost.clientHandle = EuDebugInterfaceUpstream::defaultClientHandle;
+    syncHost.lrcHandle = lrcHandle;
+
+    session->handleEvent(reinterpret_cast<NEO::EuDebugEvent *>(&syncHost.base));
+    EXPECT_EQ(1, session->readFifoCount);
+    EXPECT_EQ(vmHandle, session->readFifoVmHandle);
+}
+
 TEST_F(DebugApiLinuxTestXe, GivenSyncHostEventAndLrcHandleNotFoundWhenHandleEventThenReadFifoIsNotCalled) {
     struct MockDebugSessionLinuxXeExt : public MockDebugSessionLinuxXe {
         MockDebugSessionLinuxXeExt(const zet_debug_config_t &config, L0::Device *device, int debugFd) : MockDebugSessionLinuxXe(config, device, debugFd) {}

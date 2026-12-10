@@ -21,6 +21,10 @@ if(NEO_ENABLE_XE_EU_DEBUG_SUPPORT)
     list(APPEND NEO_CORE_OS_INTERFACE_LINUX_XE_EUDEBUG
          ${CMAKE_CURRENT_SOURCE_DIR}/eudebug_interface_prelim.h
          ${CMAKE_CURRENT_SOURCE_DIR}/eudebug_interface_prelim.cpp
+         ${CMAKE_CURRENT_SOURCE_DIR}/create_eudebug_interface_prelim.cpp
+         ${CMAKE_CURRENT_SOURCE_DIR}/eudebug_interface_prelim_v11.h
+         ${CMAKE_CURRENT_SOURCE_DIR}/eudebug_interface_prelim_v11.cpp
+         ${CMAKE_CURRENT_SOURCE_DIR}/eudebug_uapi_prelim_v11.h
     )
   endif()
 endif()

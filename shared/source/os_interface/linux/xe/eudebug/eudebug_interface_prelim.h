@@ -36,4 +36,6 @@ class EuDebugInterfacePrelim : public EuDebugInterface {
     std::unique_ptr<void, void (*)(void *)> toDrmEuDebugVmOpen(const EuDebugVmOpen &vmOpen) override;
     std::unique_ptr<void, void (*)(void *)> toDrmEuDebugAckEvent(const EuDebugAckEvent &ackEvent) override;
 };
+
+std::unique_ptr<EuDebugInterface> createEuDebugInterfacePrelim();
 } // namespace NEO
