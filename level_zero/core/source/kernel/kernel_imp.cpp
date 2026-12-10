@@ -466,15 +466,12 @@ ze_result_t KernelImp::applyGroupSize(uint32_t groupSizeX, uint32_t groupSizeY,
         return ZE_RESULT_ERROR_INVALID_GROUP_SIZE_DIMENSION;
     }
 
-    this->privateState.groupSize[0] = groupSizeX;
-    this->privateState.groupSize[1] = groupSizeY;
-    this->privateState.groupSize[2] = groupSizeZ;
     for (uint32_t i = 0u; i < 3u && validateRequiredWorkgroupSize; i++) {
         if (kernelDescriptor.kernelAttributes.requiredWorkgroupSize[i] != 0 &&
-            kernelDescriptor.kernelAttributes.requiredWorkgroupSize[i] != this->privateState.groupSize[i]) {
+            kernelDescriptor.kernelAttributes.requiredWorkgroupSize[i] != groupSize[i]) {
             PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr,
                          "Invalid group size {%d, %d, %d} specified, requiredWorkGroupSize = {%d, %d, %d}\n",
-                         this->privateState.groupSize[0], this->privateState.groupSize[1], this->privateState.groupSize[2],
+                         groupSizeX, groupSizeY, groupSizeZ,
                          kernelDescriptor.kernelAttributes.requiredWorkgroupSize[0],
                          kernelDescriptor.kernelAttributes.requiredWorkgroupSize[1],
                          kernelDescriptor.kernelAttributes.requiredWorkgroupSize[2]);
@@ -482,19 +479,23 @@ ze_result_t KernelImp::applyGroupSize(uint32_t groupSizeX, uint32_t groupSizeY,
         }
     }
 
-    patchWorkgroupSizeInCrossThreadData(groupSizeX, groupSizeY, groupSizeZ);
-
     auto simdSize = kernelDescriptor.kernelAttributes.simdSize;
     auto grfCount = kernelDescriptor.kernelAttributes.numGrfRequired;
     auto neoDevice = module->getDevice()->getNEODevice();
     auto &rootDeviceEnvironment = neoDevice->getRootDeviceEnvironment();
     auto &gfxCoreHelper = rootDeviceEnvironment.getHelper<NEO::GfxCoreHelper>();
-    this->privateState.numThreadsPerThreadGroup = gfxCoreHelper.calculateNumThreadsPerThreadGroup(
+    auto numThreadsPerThreadGroup = gfxCoreHelper.calculateNumThreadsPerThreadGroup(
         simdSize, static_cast<uint32_t>(itemsInGroup), grfCount, rootDeviceEnvironment);
 
-    if (auto wgSizeRet = validateWorkgroupSize(); wgSizeRet != ZE_RESULT_SUCCESS) {
+    if (auto wgSizeRet = validateWorkgroupSize(numThreadsPerThreadGroup); wgSizeRet != ZE_RESULT_SUCCESS) {
         return wgSizeRet;
     }
+
+    this->privateState.numThreadsPerThreadGroup = numThreadsPerThreadGroup;
+    this->privateState.groupSize[0] = groupSizeX;
+    this->privateState.groupSize[1] = groupSizeY;
+    this->privateState.groupSize[2] = groupSizeZ;
+    patchWorkgroupSizeInCrossThreadData(groupSizeX, groupSizeY, groupSizeZ);
 
     auto remainderSimdLanes = itemsInGroup & (simdSize - 1u);
     privateState.threadExecutionMask = static_cast<uint32_t>(maxNBitValue(remainderSimdLanes));

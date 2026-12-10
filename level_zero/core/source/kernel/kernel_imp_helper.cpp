@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022-2025 Intel Corporation
+ * Copyright (C) 2022-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -14,7 +14,7 @@ namespace L0 {
 
 void KernelImp::patchRegionParams(const CmdListKernelLaunchParams &launchParams, const ze_group_count_t &threadGroupDimensions) {}
 
-ze_result_t KernelImp::validateWorkgroupSize() const {
+ze_result_t KernelImp::validateWorkgroupSize(uint32_t) const {
     return ZE_RESULT_SUCCESS;
 }
 } // namespace L0

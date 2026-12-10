@@ -534,6 +534,28 @@ TEST_F(KernelImpSetGroupSizeTest, givenIncorrectGroupSizeDimensionWhenSettingGro
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_GROUP_SIZE_DIMENSION, ret);
 }
 
+TEST_F(KernelImpSetGroupSizeTest, givenRequiredGroupSizeWhenSettingMismatchedGroupSizeRepeatedlyThenErrorIsReturnedEachTimeAndAcceptedGroupSizeIsKept) {
+    Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
+    Mock<Module> mockModule(this->device, nullptr);
+    mockKernel.descriptor.kernelAttributes.requiredWorkgroupSize[0] = 8;
+    mockKernel.descriptor.kernelAttributes.requiredWorkgroupSize[1] = 1;
+    mockKernel.descriptor.kernelAttributes.requiredWorkgroupSize[2] = 1;
+    mockKernel.setModule(&mockModule);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, mockKernel.setGroupSize(8u, 1u, 1u));
+    const auto numThreadsPerThreadGroup = mockKernel.getNumThreadsPerThreadGroup();
+    const auto threadExecutionMask = mockKernel.getThreadExecutionMask();
+
+    for (auto call = 0u; call < 2u; call++) {
+        EXPECT_EQ(ZE_RESULT_ERROR_INVALID_GROUP_SIZE_DIMENSION, mockKernel.setGroupSize(1u, 1u, 1u)) << " call : " << call;
+        EXPECT_EQ(8u, mockKernel.getGroupSize()[0]) << " call : " << call;
+        EXPECT_EQ(1u, mockKernel.getGroupSize()[1]) << " call : " << call;
+        EXPECT_EQ(1u, mockKernel.getGroupSize()[2]) << " call : " << call;
+        EXPECT_EQ(numThreadsPerThreadGroup, mockKernel.getNumThreadsPerThreadGroup()) << " call : " << call;
+        EXPECT_EQ(threadExecutionMask, mockKernel.getThreadExecutionMask()) << " call : " << call;
+    }
+}
+
 TEST_F(KernelImpSetGroupSizeTest, givenZeroGroupSizeWhenSettingGroupSizeThenInvalidArgumentErrorIsReturned) {
     Mock<KernelImp> mockKernel(device->getNEODevice()->getGmmHelper());
     Mock<Module> mockModule(this->device, nullptr);

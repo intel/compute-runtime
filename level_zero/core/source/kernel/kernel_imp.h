@@ -262,7 +262,7 @@ struct KernelImp : Kernel {
     MOCKABLE_VIRTUAL void evaluateIfRequiresGenerationOfLocalIdsByRuntime(const NEO::KernelDescriptor &kernelDescriptor);
     void *patchBindlessSurfaceState(NEO::GraphicsAllocation *alloc, uint32_t bindless);
     uint32_t getSurfaceStateIndexForBindlessOffset(NEO::CrossThreadDataOffset bindlessOffset) const;
-    ze_result_t validateWorkgroupSize() const;
+    ze_result_t validateWorkgroupSize(uint32_t numThreadsPerThreadGroup) const;
     ze_result_t applyGroupSize(uint32_t groupSizeX, uint32_t groupSizeY, uint32_t groupSizeZ, bool validateRequiredWorkgroupSize);
     ze_result_t setArgSystemPointer(uint32_t argIndex, const void *requestedAddress, uint32_t allocId, uint32_t allocationsCounter);
     std::span<uint8_t> getCrossThreadDataSpan() { return privateState.crossThreadData; }
