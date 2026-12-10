@@ -13,7 +13,6 @@
 #include "shared/source/helpers/debug_helpers.h"
 #include "shared/source/utilities/directory.h"
 
-#include "level_zero/include/level_zero/zes_intel_gpu_sysman.h"
 #include "level_zero/sysman/source/api/pci/sysman_pci_utils.h"
 #include "level_zero/sysman/source/device/sysman_device_imp.h"
 #include "level_zero/sysman/source/shared/firmware_util/sysman_firmware_util.h"
@@ -23,6 +22,7 @@
 #include "level_zero/sysman/source/shared/linux/sysman_sys_calls_wrapper.h"
 #include "level_zero/sysman/source/shared/linux/zes_os_sysman_imp.h"
 #include "level_zero/sysman/source/sysman_const.h"
+#include "level_zero/zes_intel_gpu_sysman.h"
 
 #include <sstream>
 

@@ -8,7 +8,6 @@
 #pragma once
 
 #include "level_zero/core/source/device/device_handle.h"
-#include "level_zero/include/level_zero/zes_intel_gpu_sysman.h"
 #include "level_zero/sysman/source/api/diagnostics/sysman_diagnostics.h"
 #include "level_zero/sysman/source/api/engine/sysman_engine.h"
 #include "level_zero/sysman/source/api/fabric_port/sysman_fabric_port.h"
@@ -23,6 +22,7 @@
 #include "level_zero/sysman/source/api/standby/sysman_standby.h"
 #include "level_zero/sysman/source/api/temperature/sysman_temperature.h"
 #include "level_zero/sysman/source/api/vf_management/sysman_vf_management.h"
+#include "level_zero/zes_intel_gpu_sysman.h"
 #include <level_zero/ze_api.h>
 #include <level_zero/zes_api.h>
 

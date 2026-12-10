@@ -255,6 +255,7 @@ if(BUILD_WITH_L0)
   target_include_directories(${TARGET_NAME_L0}
                              PRIVATE
                              ${CMAKE_CURRENT_SOURCE_DIR}/include
+                             ${CMAKE_CURRENT_SOURCE_DIR}/sysman/include
   )
 
   hide_subdir(api)
@@ -281,6 +282,7 @@ if(BUILD_WITH_L0)
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/experimental "${NEO_BUILD_DIR}/${LIB_NAME}/experimental")
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/include "${NEO_BUILD_DIR}/${LIB_NAME}/include")
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/tools/source "${NEO_BUILD_DIR}/${LIB_NAME}tools/source")
+    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/sysman/include "${NEO_BUILD_DIR}/${LIB_NAME}sysman/include")
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/sysman/source "${NEO_BUILD_DIR}/${LIB_NAME}sysman/source")
 
     set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/core/source/driver/driver_handle.cpp
@@ -327,6 +329,7 @@ if(BUILD_WITH_L0)
                                ${KHRONOS_SPIRV_HEADERS_DIR}
                                ${NEO_IGSC_HEADERS_DIR}
                                ${CMAKE_CURRENT_SOURCE_DIR}/include
+                               ${CMAKE_CURRENT_SOURCE_DIR}/sysman/include
     )
 
     if(WIN32 OR NOT DISABLE_WDDM_LINUX)

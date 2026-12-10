@@ -12,9 +12,9 @@
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/helpers/string.h"
 
-#include "level_zero/include/level_zero/zes_intel_gpu_sysman.h"
 #include "level_zero/sysman/source/shared/firmware_util/sysman_igsc_wrapper.h"
 #include "level_zero/sysman/source/sysman_const.h"
+#include "level_zero/zes_intel_gpu_sysman.h"
 
 #include <algorithm>
 #include <cctype>

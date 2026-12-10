@@ -12,11 +12,11 @@
 #include "shared/source/os_interface/linux/sys_calls.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 
-#include "level_zero/include/level_zero/zes_intel_gpu_sysman.h"
 #include "level_zero/sysman/source/device/os_sysman.h"
 #include "level_zero/sysman/source/shared/linux/pmt/sysman_pmt.h"
 #include "level_zero/sysman/source/shared/linux/sysman_hw_device_id_linux.h"
 #include "level_zero/sysman/source/sysman_const.h"
+#include "level_zero/zes_intel_gpu_sysman.h"
 
 #include "neo_igfxfmid.h"
 

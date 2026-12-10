@@ -21,7 +21,7 @@ if(UNIX)
     )
 
     target_include_directories(${TEST_NAME} PUBLIC
-                               ${NEO_SOURCE_DIR}/level_zero/include
+                               ${NEO_SOURCE_DIR}/level_zero/sysman/include
     )
 
     target_link_libraries(${TEST_NAME} PUBLIC ${L0_LOADER_LIBRARY} pthread)
@@ -45,7 +45,7 @@ if(WIN32)
     )
 
     target_include_directories(${TEST_NAME} PUBLIC
-                               ${NEO_SOURCE_DIR}/level_zero/include
+                               ${NEO_SOURCE_DIR}/level_zero/sysman/include
     )
 
     target_link_libraries(${TEST_NAME} PUBLIC ${L0_LOADER_LIBRARY})
