@@ -26,15 +26,6 @@ bool KernelDescriptor::isBindlessAddressingKernel(const KernelDescriptor &desc) 
     return bindlessBuffers || bindlessImages;
 }
 
-bool KernelDescriptor::hasMsaaImageArg(const KernelDescriptor &desc) {
-    for (const auto &arg : desc.payloadMappings.explicitArgs) {
-        if (arg.type == ArgDescriptor::ArgType::argTImage && arg.as<ArgDescImage>().isMsaa()) {
-            return true;
-        }
-    }
-    return false;
-}
-
 void KernelDescriptor::initBindlessSamplerSlots() {
     std::call_once(initBindlessSamplerSlotsOnce, [this]() {
         StackVec<uint32_t, 8> usedIndices;
