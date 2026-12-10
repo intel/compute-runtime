@@ -15,6 +15,8 @@
 #include "level_zero/api/opencl/source/kernel/leo_kernel.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_image.h"
 #include "level_zero/api/opencl/source/program/leo_program.h"
+#include "level_zero/api/opencl/source/sampler/leo_sampler.h"
+#include "level_zero/api/opencl/test/common/fixtures/mock_l0_sampler.h"
 #include "level_zero/api/opencl/test/common/fixtures/ocl_fixture.h"
 #include "level_zero/core/source/device/device.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_kernel.h"
@@ -235,7 +237,6 @@ TEST_F(LeoKernelFixture, givenSingleDeviceKernelWhenQueryingHandlesThenTheOnlyHa
     EXPECT_EQ(l0Kernels[0]->toHandle(), kernel->getL0Handle());
     EXPECT_EQ(l0Kernels[0]->toHandle(), kernel->getL0Handle(0));
     EXPECT_EQ(l0Kernels[0].get(), kernel->getL0Object());
-    EXPECT_EQ(1u, kernel->getKernelHandles().size());
 }
 
 TEST_F(LeoKernelFixture, givenMultiDeviceKernelWhenQueryingHandleByRootDeviceIndexThenMatchingHandleIsReturned) {
@@ -245,7 +246,6 @@ TEST_F(LeoKernelFixture, givenMultiDeviceKernelWhenQueryingHandleByRootDeviceInd
     EXPECT_EQ(l0Kernels[1]->toHandle(), kernel->getL0Handle(1));
     EXPECT_EQ(l0Kernels[2]->toHandle(), kernel->getL0Handle(2));
     EXPECT_EQ(l0Kernels[1].get(), kernel->getL0Object(1));
-    EXPECT_EQ(3u, kernel->getKernelHandles().size());
 }
 
 TEST_F(LeoKernelFixture, givenMultiDeviceKernelWhenQueryingUnknownRootDeviceIndexThenFirstHandleIsReturned) {
@@ -290,6 +290,77 @@ TEST_F(LeoKernelFixture, givenNullArgValueWhenSettingArgumentValueThenItIsForwar
     EXPECT_EQ(1u, l0Kernels[0]->setArgumentValueCalled);
     EXPECT_EQ(8u, l0Kernels[0]->lastArgSize);
     EXPECT_TRUE(l0Kernels[0]->lastArgValue.empty());
+}
+
+struct LeoKernelHandleArgumentTests : public LeoKernelFixture {
+    std::unique_ptr<Image> createImage(ze_image_handle_t defaultHandle, ze_image_handle_t secondDeviceHandle) {
+        MemoryProperties properties{};
+        cl_image_format format{CL_R, CL_UNORM_INT8};
+        auto image = std::make_unique<Image>(context.get(), properties, CL_MEM_READ_WRITE, defaultHandle, nullptr, nullptr, true, format, nullptr);
+        image->addPerDeviceHandle(1u, secondDeviceHandle);
+        return image;
+    }
+
+    std::unique_ptr<Sampler> createSampler() {
+        std::map<uint32_t, ze_sampler_handle_t> samplerHandles{};
+        for (uint32_t rootDeviceIndex = 0; rootDeviceIndex < 2u; rootDeviceIndex++) {
+            l0Samplers.push_back(std::make_unique<MockL0Sampler>(ZE_SAMPLER_ADDRESS_MODE_NONE, ZE_SAMPLER_FILTER_MODE_NEAREST, false));
+            samplerHandles[rootDeviceIndex] = l0Samplers.back()->toHandle();
+        }
+        return std::make_unique<Sampler>(context.get(), std::move(samplerHandles), nullptr);
+    }
+
+    template <typename HandleT>
+    void expectHandleArgument(const MockL0KernelForLeoKernel &l0Kernel, uint32_t argIndex, HandleT expectedHandle) const {
+        EXPECT_EQ(1u, l0Kernel.setArgumentValueCalled);
+        EXPECT_EQ(argIndex, l0Kernel.lastArgIndex);
+        ASSERT_EQ(sizeof(expectedHandle), l0Kernel.lastArgValue.size());
+        HandleT actualHandle{};
+        std::memcpy(&actualHandle, l0Kernel.lastArgValue.data(), sizeof(actualHandle));
+        EXPECT_EQ(expectedHandle, actualHandle);
+    }
+
+    std::vector<std::unique_ptr<MockL0Sampler>> l0Samplers{};
+};
+
+TEST_F(LeoKernelHandleArgumentTests, givenMultiDeviceKernelWhenSettingImageArgumentThenEveryL0KernelGetsItsDeviceImageHandleAndImageIsTracked) {
+    auto kernel = createKernel(2u, 2u);
+    const auto firstDeviceHandle = reinterpret_cast<ze_image_handle_t>(0x1000u);
+    const auto secondDeviceHandle = reinterpret_cast<ze_image_handle_t>(0x2000u);
+    auto image = createImage(firstDeviceHandle, secondDeviceHandle);
+
+    EXPECT_EQ(CL_SUCCESS, kernel->setImageArgument(1u, *image));
+
+    expectHandleArgument(*l0Kernels[0], 1u, firstDeviceHandle);
+    expectHandleArgument(*l0Kernels[1], 1u, secondDeviceHandle);
+    const auto &imageArgs = kernel->getImageArgs();
+    const auto imageArg = imageArgs.find(1u);
+    ASSERT_NE(imageArgs.end(), imageArg);
+    EXPECT_EQ(image.get(), imageArg->second);
+}
+
+TEST_F(LeoKernelHandleArgumentTests, givenMultiDeviceKernelWhenSettingSamplerArgumentThenEveryL0KernelGetsItsDeviceSamplerHandle) {
+    auto kernel = createKernel(2u, 2u);
+    auto sampler = createSampler();
+
+    EXPECT_EQ(CL_SUCCESS, kernel->setSamplerArgument(0u, *sampler));
+
+    expectHandleArgument(*l0Kernels[0], 0u, l0Samplers[0]->toHandle());
+    expectHandleArgument(*l0Kernels[1], 0u, l0Samplers[1]->toHandle());
+}
+
+TEST_F(LeoKernelHandleArgumentTests, givenOneFailingL0KernelWhenSettingImageAndSamplerArgumentsThenTheFailureIsReportedAndAllAreStillCalled) {
+    auto kernel = createKernel(1u, 2u);
+    l0Kernels[0]->setArgumentValueResult = ZE_RESULT_ERROR_INVALID_KERNEL_ARGUMENT_SIZE;
+    auto image = createImage(reinterpret_cast<ze_image_handle_t>(0x1000u), reinterpret_cast<ze_image_handle_t>(0x2000u));
+    auto sampler = createSampler();
+
+    EXPECT_EQ(CL_INVALID_ARG_SIZE, kernel->setImageArgument(0u, *image));
+    EXPECT_EQ(CL_INVALID_ARG_SIZE, kernel->setSamplerArgument(0u, *sampler));
+
+    for (const auto &l0Kernel : l0Kernels) {
+        EXPECT_EQ(2u, l0Kernel->setArgumentValueCalled);
+    }
 }
 
 TEST_F(LeoKernelFixture, givenNewKernelThenExecutionTypeIsDefault) {

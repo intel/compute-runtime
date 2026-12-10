@@ -10,6 +10,7 @@
 #include "level_zero/api/opencl/source/context/leo_context.h"
 #include "level_zero/api/opencl/source/sampler/leo_sampler.h"
 #include "level_zero/api/opencl/test/common/fixtures/capturing_context.h"
+#include "level_zero/api/opencl/test/common/fixtures/mock_l0_sampler.h"
 #include "level_zero/api/opencl/test/common/fixtures/ocl_fixture.h"
 #include "level_zero/core/source/driver/driver_handle.h"
 #include "level_zero/core/source/sampler/sampler.h"
@@ -24,24 +25,6 @@
 namespace NEO {
 namespace LEO {
 namespace ult {
-
-struct MockL0Sampler : public L0::Sampler {
-    MockL0Sampler(ze_sampler_address_mode_t addressMode, ze_sampler_filter_mode_t filterMode, ze_bool_t isNormalized) {
-        this->samplerDesc.stype = ZE_STRUCTURE_TYPE_SAMPLER_DESC;
-        this->samplerDesc.addressMode = addressMode;
-        this->samplerDesc.filterMode = filterMode;
-        this->samplerDesc.isNormalized = isNormalized;
-    }
-
-    ze_result_t destroy() override {
-        destroyCalled++;
-        return ZE_RESULT_SUCCESS;
-    }
-
-    void copySamplerStateToDSH(ArrayRef<uint8_t>, const uint32_t) override {}
-
-    uint32_t destroyCalled = 0u;
-};
 
 struct SamplerDescCapturingContext : public CapturingContext {
     using CapturingContext::CapturingContext;

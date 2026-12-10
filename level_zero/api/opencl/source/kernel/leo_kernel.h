@@ -25,6 +25,7 @@ namespace LEO {
 class Buffer;
 class ClDevice;
 class Image;
+class Sampler;
 
 template <>
 struct OpenCLObjectMapper<_cl_kernel> {
@@ -79,6 +80,8 @@ class Kernel : public BaseObject<_cl_kernel> {
     NEO::KernelExecutionType getExecutionType() const { return this->executionType; }
 
     cl_int setArgumentValue(uint32_t argIndex, size_t argSize, const void *argValue);
+    cl_int setImageArgument(uint32_t argIndex, Image &image);
+    cl_int setSamplerArgument(uint32_t argIndex, const Sampler &sampler);
     cl_int validateImmediateArgSize(uint32_t argIndex, size_t argSize) const;
 
     void setImageArg(uint32_t argIndex, Image *image) { this->imageArgs[argIndex] = image; }
@@ -97,7 +100,6 @@ class Kernel : public BaseObject<_cl_kernel> {
     }
     L0::KernelImp *getL0Object() const { return toL0Object(this->getL0Handle()); }
     L0::KernelImp *getL0Object(uint32_t rootDeviceIndex) const { return toL0Object(this->getL0Handle(rootDeviceIndex)); }
-    const std::map<uint32_t, ze_kernel_handle_t> &getKernelHandles() const { return this->kernelHandles; }
 
   protected:
     static L0::KernelImp *toL0Object(ze_kernel_handle_t kernelHandle) { return static_cast<L0::KernelImp *>(L0::Kernel::fromHandle(kernelHandle)); }

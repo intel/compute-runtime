@@ -238,16 +238,7 @@ cl_int CL_API_CALL clSetKernelArg(cl_kernel kernel,
             return tracingScope.exit(CL_INVALID_ARG_VALUE);
         }
 
-        cl_int result = CL_SUCCESS;
-        for (const auto &[rootDeviceIndex, kernelHandle] : pKernel->getKernelHandles()) {
-            const auto imageHandle = pImage->getL0Handle(rootDeviceIndex);
-            auto ret = L0ToClResultMapper(zeKernelSetArgumentValue(kernelHandle, argIndex, sizeof(imageHandle), &imageHandle));
-            if (ret != CL_SUCCESS) {
-                result = ret;
-            }
-        }
-        pKernel->setImageArg(argIndex, pImage);
-        return tracingScope.exit(result);
+        return tracingScope.exit(pKernel->setImageArgument(argIndex, *pImage));
     } else if (argDescriptor.type == NEO::ArgDescriptor::argTSampler) {
         if (argSize != sizeof(cl_sampler)) [[unlikely]] {
             return tracingScope.exit(CL_INVALID_ARG_SIZE);
@@ -262,15 +253,7 @@ cl_int CL_API_CALL clSetKernelArg(cl_kernel kernel,
             return tracingScope.exit(CL_INVALID_SAMPLER);
         }
 
-        cl_int result = CL_SUCCESS;
-        for (const auto &[rootDeviceIndex, kernelHandle] : pKernel->getKernelHandles()) {
-            const auto samplerHandle = pSampler->getL0Handle(rootDeviceIndex);
-            auto ret = L0ToClResultMapper(zeKernelSetArgumentValue(kernelHandle, argIndex, sizeof(samplerHandle), &samplerHandle));
-            if (ret != CL_SUCCESS) {
-                result = ret;
-            }
-        }
-        return tracingScope.exit(result);
+        return tracingScope.exit(pKernel->setSamplerArgument(argIndex, *pSampler));
     } else {
         return tracingScope.exit(pKernel->setArgumentValue(argIndex, argSize, argValue));
     }

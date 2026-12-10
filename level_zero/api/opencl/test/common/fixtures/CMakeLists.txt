@@ -18,6 +18,7 @@ set_property(GLOBAL APPEND PROPERTY LEO_TEST_SOURCES
              ${CMAKE_CURRENT_SOURCE_DIR}/leo_capture_fixture.cpp
              ${CMAKE_CURRENT_SOURCE_DIR}/leo_context_fixture.h
              ${CMAKE_CURRENT_SOURCE_DIR}/leo_event_callbacks_fixture.h
+             ${CMAKE_CURRENT_SOURCE_DIR}/mock_l0_sampler.h
              ${CMAKE_CURRENT_SOURCE_DIR}/ocl_fixture.h
              ${CMAKE_CURRENT_SOURCE_DIR}/ocl_fixture.cpp
 )

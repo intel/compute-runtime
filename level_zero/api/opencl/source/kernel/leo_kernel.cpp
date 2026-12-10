@@ -26,6 +26,8 @@
 #include "level_zero/api/opencl/source/kernel/leo_kernel_info_cl.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_buffer.h"
+#include "level_zero/api/opencl/source/mem_obj/leo_image.h"
+#include "level_zero/api/opencl/source/sampler/leo_sampler.h"
 #include "level_zero/core/source/cmdlist/cmdlist.h"
 #include "level_zero/core/source/device/device.h"
 
@@ -53,13 +55,21 @@ std::array<uint32_t, 3> toUint32Dims(cl_uint workDim, const SourceT *values, uin
 template <typename CallT>
 cl_int callForEachKernelHandle(const std::map<uint32_t, ze_kernel_handle_t> &kernelHandles, CallT &&call) {
     cl_int result = CL_SUCCESS;
-    for (const auto kernelHandle : kernelHandles | std::views::values) {
-        const auto ret = L0ToClResultMapper(call(kernelHandle));
+    for (const auto &[rootDeviceIndex, kernelHandle] : kernelHandles) {
+        const auto ret = L0ToClResultMapper(call(rootDeviceIndex, kernelHandle));
         if (ret != CL_SUCCESS) {
             result = ret;
         }
     }
     return result;
+}
+
+template <typename ObjectT>
+cl_int setPerDeviceHandleArgument(const std::map<uint32_t, ze_kernel_handle_t> &kernelHandles, uint32_t argIndex, const ObjectT &object) {
+    return callForEachKernelHandle(kernelHandles, [&object, argIndex](uint32_t rootDeviceIndex, ze_kernel_handle_t kernelHandle) {
+        const auto objectHandle = object.getL0Handle(rootDeviceIndex);
+        return zeKernelSetArgumentValue(kernelHandle, argIndex, sizeof(objectHandle), &objectHandle);
+    });
 }
 
 bool hasZeroSize(const size_t *sizes, cl_uint workDim) {
@@ -421,9 +431,19 @@ cl_int Kernel::setupNonUniformDispatch(const ClDevice &clDevice, cl_uint workDim
 }
 
 cl_int Kernel::setArgumentValue(uint32_t argIndex, size_t argSize, const void *argValue) {
-    return callForEachKernelHandle(this->kernelHandles, [&](ze_kernel_handle_t kernelHandle) {
+    return callForEachKernelHandle(this->kernelHandles, [&](uint32_t, ze_kernel_handle_t kernelHandle) {
         return zeKernelSetArgumentValue(kernelHandle, argIndex, argSize, argValue);
     });
+}
+
+cl_int Kernel::setImageArgument(uint32_t argIndex, Image &image) {
+    const auto result = setPerDeviceHandleArgument(this->kernelHandles, argIndex, image);
+    this->setImageArg(argIndex, &image);
+    return result;
+}
+
+cl_int Kernel::setSamplerArgument(uint32_t argIndex, const Sampler &sampler) {
+    return setPerDeviceHandleArgument(this->kernelHandles, argIndex, sampler);
 }
 
 void Kernel::setSharedObjArg(uint32_t argIndex, Buffer *buffer) {
@@ -463,7 +483,7 @@ cl_int Kernel::setIndirectAccess(cl_kernel_exec_info flag, cl_bool val) {
     if (CL_TRUE != val) {
         return CL_SUCCESS;
     }
-    return callForEachKernelHandle(this->kernelHandles, [flag](ze_kernel_handle_t kernelHandle) {
+    return callForEachKernelHandle(this->kernelHandles, [flag](uint32_t, ze_kernel_handle_t kernelHandle) {
         return zeKernelSetIndirectAccess(kernelHandle, NEO::LEO::Kernel::indirectAccessFlagToL0(flag));
     });
 }
@@ -528,7 +548,7 @@ void Kernel::addExecInfoAllocationsToResidency(ze_command_list_handle_t commandL
 cl_int Kernel::setThreadArbitrationPolicy(uint32_t flag) {
     auto lock = this->takeOwnership();
     ze_scheduling_hint_exp_desc_t schedulingDesc{ZE_STRUCTURE_TYPE_SCHEDULING_HINT_EXP_DESC, nullptr, NEO::LEO::Kernel::schedulingHintToL0(flag)};
-    return callForEachKernelHandle(this->kernelHandles, [&schedulingDesc](ze_kernel_handle_t kernelHandle) {
+    return callForEachKernelHandle(this->kernelHandles, [&schedulingDesc](uint32_t, ze_kernel_handle_t kernelHandle) {
         return zeKernelSchedulingHintExp(kernelHandle, &schedulingDesc);
     });
 }
