@@ -1045,6 +1045,11 @@ std::optional<uint8_t> ProductHelperHw<gfxProduct>::getBcsCompressionFormat() co
 }
 
 template <PRODUCT_FAMILY gfxProduct>
+std::optional<uint8_t> ProductHelperHw<gfxProduct>::getBufferCompressionFormat() const {
+    return std::nullopt;
+}
+
+template <PRODUCT_FAMILY gfxProduct>
 bool ProductHelperHw<gfxProduct>::isProgramAdditionalEngineMMIORequired(const HardwareInfo &hwInfo) const {
     return false;
 }

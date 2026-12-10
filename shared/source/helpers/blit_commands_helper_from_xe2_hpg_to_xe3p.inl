@@ -37,6 +37,15 @@ void BlitCommandsHelper<Family>::appendBlitCommandsBlockCopy(const BlitPropertie
         }
     }
 
+    if (debugManager.flags.BcsCompressionFormatForXe2Plus.get() != -1) {
+        if (srcAllocation && srcAllocation->isCompressionEnabled()) {
+            srcCompressionFormat = static_cast<uint8_t>(debugManager.flags.BcsCompressionFormatForXe2Plus.get());
+        }
+        if (dstAllocation && dstAllocation->isCompressionEnabled()) {
+            dstCompressionFormat = static_cast<uint8_t>(debugManager.flags.BcsCompressionFormatForXe2Plus.get());
+        }
+    }
+
     DEBUG_BREAK_IF((AuxTranslationDirection::none != blitProperties.auxTranslationDirection) &&
                    (blitProperties.dstAllocation != blitProperties.srcAllocation || (blitProperties.dstAllocation && !blitProperties.dstAllocation->isCompressionEnabled())));
 

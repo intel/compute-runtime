@@ -223,6 +223,10 @@ aub_stream::MMIOList GfxCoreHelperHw<Family>::getExtraMmioList(const HardwareInf
     if (compressedBuffersSupported(hwInfo) || compressedImagesSupported(hwInfo)) {
         uint32_t format = gmmHelper.getClientContext()->getSurfaceStateCompressionFormat(GmmFormat::generic8bit);
 
+        if (auto bufferCompressionFormat = gmmHelper.getRootDeviceEnvironment().getHelper<ProductHelper>().getBufferCompressionFormat()) {
+            format = *bufferCompressionFormat;
+        }
+
         if (debugManager.flags.ForceBufferCompressionFormat.get() != -1) {
             format = static_cast<uint32_t>(debugManager.flags.ForceBufferCompressionFormat.get());
         }

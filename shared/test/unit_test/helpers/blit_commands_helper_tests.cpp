@@ -1636,6 +1636,58 @@ HWTEST2_F(BlitTests, givenXe3CoreWhenDstAllocationCompressedWhenAppendBlitComman
     EXPECT_EQ(0x2u, bltCmd.getDestinationCompressionFormat());
 }
 
+HWTEST2_F(BlitTests, givenBothAllocationsCompressedAndBcsCompressionFormatForXe2PlusSetWhenAppendBlitCommandsBlockCopyThenDebugFlagOverridesBothFormats, IsWithinXe2HpgCoreAndXe3pCore) {
+    auto bltCmd = FamilyType::cmdInitXyBlockCopyBlt;
+    bltCmd.setDestinationX2CoordinateRight(1);
+    bltCmd.setDestinationY2CoordinateBottom(1);
+    BlitProperties properties = {};
+    DebugManagerStateRestore dbgRestore;
+
+    constexpr int32_t bcsCompressionFormat = 6;
+    constexpr int32_t bufferCompressionFormat = 7;
+    debugManager.flags.BcsCompressionFormatForXe2Plus.set(bcsCompressionFormat);
+    debugManager.flags.ForceBufferCompressionFormat.set(bufferCompressionFormat);
+
+    MockGraphicsAllocation mockSrcAllocation(0, 1u /*num gmms*/, AllocationType::internalHostMemory, reinterpret_cast<void *>(0x1234),
+                                             0x1000, 0, sizeof(uint32_t), MemoryPool::localMemory, MemoryManager::maxOsContextCount);
+    MockGraphicsAllocation mockDstAllocation(0, 1u /*num gmms*/, AllocationType::internalHostMemory, reinterpret_cast<void *>(0x2345),
+                                             0x1000, 0, sizeof(uint32_t), MemoryPool::localMemory, MemoryManager::maxOsContextCount);
+    for (auto mockAllocation : {&mockSrcAllocation, &mockDstAllocation}) {
+        auto gmm = std::make_unique<MockGmm>(pDevice->getGmmHelper());
+        gmm->setCompressionEnabled(true);
+        mockAllocation->setGmm(std::move(gmm), 0);
+    }
+
+    properties.srcAllocation = &mockSrcAllocation;
+    properties.dstAllocation = &mockDstAllocation;
+    NEO::BlitCommandsHelper<FamilyType>::appendBlitCommandsBlockCopy(properties, bltCmd, pDevice->getRootDeviceEnvironment());
+    EXPECT_EQ(static_cast<uint32_t>(bcsCompressionFormat), bltCmd.getSourceCompressionFormat());
+    EXPECT_EQ(static_cast<uint32_t>(bcsCompressionFormat), bltCmd.getDestinationCompressionFormat());
+}
+
+HWTEST2_F(BlitTests, givenNullOrUncompressedAllocationsAndBcsCompressionFormatForXe2PlusSetWhenAppendBlitCommandsBlockCopyThenCompressionFormatsAreNotProgrammed, IsWithinXe2HpgCoreAndXe3pCore) {
+    DebugManagerStateRestore dbgRestore;
+    debugManager.flags.BcsCompressionFormatForXe2Plus.set(8);
+
+    MockGraphicsAllocation mockSrcAllocation(0, 1u /*num gmms*/, AllocationType::internalHostMemory, reinterpret_cast<void *>(0x1234),
+                                             0x1000, 0, sizeof(uint32_t), MemoryPool::localMemory, MemoryManager::maxOsContextCount);
+    MockGraphicsAllocation mockDstAllocation(0, 1u /*num gmms*/, AllocationType::internalHostMemory, reinterpret_cast<void *>(0x2345),
+                                             0x1000, 0, sizeof(uint32_t), MemoryPool::localMemory, MemoryManager::maxOsContextCount);
+
+    for (auto useNullAllocations : {true, false}) {
+        auto bltCmd = FamilyType::cmdInitXyBlockCopyBlt;
+        bltCmd.setDestinationX2CoordinateRight(1);
+        bltCmd.setDestinationY2CoordinateBottom(1);
+        BlitProperties properties = {};
+        properties.srcAllocation = useNullAllocations ? nullptr : &mockSrcAllocation;
+        properties.dstAllocation = useNullAllocations ? nullptr : &mockDstAllocation;
+
+        NEO::BlitCommandsHelper<FamilyType>::appendBlitCommandsBlockCopy(properties, bltCmd, pDevice->getRootDeviceEnvironment());
+        EXPECT_EQ(0u, bltCmd.getSourceCompressionFormat()) << useNullAllocations;
+        EXPECT_EQ(0u, bltCmd.getDestinationCompressionFormat()) << useNullAllocations;
+    }
+}
+
 HWTEST_F(BlitTests, givenXyBlockCopyBltCommandAndSliceIndex0WhenAppendBaseAddressOffsetIsCalledThenNothingChanged) {
     using XY_BLOCK_COPY_BLT = typename FamilyType::XY_BLOCK_COPY_BLT;
     auto bltCmd = FamilyType::cmdInitXyBlockCopyBlt;

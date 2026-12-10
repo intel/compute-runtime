@@ -18,6 +18,7 @@
 #include "shared/source/debugger/debugger_l0.h"
 #include "shared/source/execution_environment/root_device_environment.h"
 #include "shared/source/gmm_helper/gmm.h"
+#include "shared/source/gmm_helper/gmm_format.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/source/gmm_helper/resource_info.h"
 #include "shared/source/helpers/basic_math.h"
@@ -872,6 +873,11 @@ void EncodeSurfaceState<Family>::encodeExtraBufferParams(EncodeSurfaceStateArgs 
 
     if (EncodeSurfaceState<Family>::isAuxModeEnabled(surfaceState, gmm)) {
         compressionFormat = gmm->gmmResourceInfo->getSurfaceStateCompressionFormat();
+
+        auto bufferCompressionFormat = args.gmmHelper->getRootDeviceEnvironment().getHelper<ProductHelper>().getBufferCompressionFormat();
+        if (bufferCompressionFormat && gmm->gmmResourceInfo->hasFormat(GmmFormat::generic8bit)) {
+            compressionFormat = *bufferCompressionFormat;
+        }
 
         if (debugManager.flags.ForceBufferCompressionFormat.get() != -1) {
             compressionFormat = debugManager.flags.ForceBufferCompressionFormat.get();

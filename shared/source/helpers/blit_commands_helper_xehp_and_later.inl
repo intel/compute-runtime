@@ -48,12 +48,15 @@ template <typename GfxFamily>
 void BlitCommandsHelper<GfxFamily>::appendBlitMemoryOptionsForFillBuffer(NEO::GraphicsAllocation *dstAlloc, typename GfxFamily::XY_COLOR_BLT &blitCmd, const RootDeviceEnvironment &rootDeviceEnvironment) {
     using XY_COLOR_BLT = typename GfxFamily::XY_COLOR_BLT;
 
-    uint32_t compressionFormat = rootDeviceEnvironment.getGmmClientContext()->getSurfaceStateCompressionFormat(GmmFormat::generic8bit);
-    if (debugManager.flags.ForceBufferCompressionFormat.get() != -1) {
-        compressionFormat = debugManager.flags.ForceBufferCompressionFormat.get();
-    }
-
     if (dstAlloc->isCompressionEnabled()) {
+        uint32_t compressionFormat = rootDeviceEnvironment.getGmmClientContext()->getSurfaceStateCompressionFormat(GmmFormat::generic8bit);
+        if (auto bufferCompressionFormat = rootDeviceEnvironment.getHelper<ProductHelper>().getBufferCompressionFormat()) {
+            compressionFormat = *bufferCompressionFormat;
+        }
+        if (debugManager.flags.ForceBufferCompressionFormat.get() != -1) {
+            compressionFormat = debugManager.flags.ForceBufferCompressionFormat.get();
+        }
+
         setCompressionParamsForFillOperation<GfxFamily>(blitCmd);
         blitCmd.setDestinationCompressionFormat(compressionFormat);
     }

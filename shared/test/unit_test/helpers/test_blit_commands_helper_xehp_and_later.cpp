@@ -116,7 +116,7 @@ HWTEST2_F(BlitTests, givenGmmWithEnabledCompresionWhenAppendBlitCommandsForFillB
                                           0x1000, 0, sizeof(uint32_t), MemoryPool::localMemory, MemoryManager::maxOsContextCount);
     mockAllocation.setGmm(std::move(gmm), 0);
 
-    uint32_t compressionFormat = gmmContext->getClientContext()->getSurfaceStateCompressionFormat(GmmFormat::generic8bit);
+    uint32_t compressionFormat = pDevice->getProductHelper().getBufferCompressionFormat().value_or(gmmContext->getClientContext()->getSurfaceStateCompressionFormat(GmmFormat::generic8bit));
 
     BlitCommandsHelper<FamilyType>::appendBlitMemoryOptionsForFillBuffer(&mockAllocation, blitCmd, *pDevice->getExecutionEnvironment()->rootDeviceEnvironments[pDevice->getRootDeviceIndex()]);
     EXPECT_EQ(compressionFormat, blitCmd.getDestinationCompressionFormat());

@@ -10,6 +10,7 @@
 #include "shared/source/gmm_helper/gmm_format.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/source/helpers/hw_info.h"
+#include "shared/source/os_interface/product_helper.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/helpers/variable_backup.h"
@@ -33,11 +34,16 @@ HWTEST2_F(AubHelperCompressionXe2AndLaterTests, givenCompressionEnabledAndWhenCr
     debugManager.flags.RenderCompressedBuffersEnabled.set(true);
     MockExecutionEnvironment executionEnvironment{};
     RootDeviceEnvironment &rootDeviceEnvironment = *executionEnvironment.rootDeviceEnvironments[0];
+    auto &gmmHelper = *rootDeviceEnvironment.getGmmHelper();
+    uint32_t defaultCompressionFormat = rootDeviceEnvironment.getHelper<ProductHelper>().getBufferCompressionFormat().value_or(gmmHelper.getClientContext()->getSurfaceStateCompressionFormat(GmmFormat::generic8bit));
+
+    constexpr uint32_t forcedCompressionFormat = 0xA;
+    ASSERT_NE(forcedCompressionFormat, defaultCompressionFormat);
 
     const std::string aubName("file.aub");
 
     {
-        debugManager.flags.ForceBufferCompressionFormat.set(0xE);
+        debugManager.flags.ForceBufferCompressionFormat.set(static_cast<int32_t>(forcedCompressionFormat));
 
         VariableBackup<aub_stream::MMIOList> backup(&aub_stream_stubs::mmioListInjected);
         AubCenter aubCenter(rootDeviceEnvironment, false, aubName, CommandStreamReceiverType::aub);
@@ -45,7 +51,7 @@ HWTEST2_F(AubHelperCompressionXe2AndLaterTests, givenCompressionEnabledAndWhenCr
         ASSERT_EQ(1u, aub_stream_stubs::mmioListInjected.size());
 
         EXPECT_EQ(0x4148u, aub_stream_stubs::mmioListInjected[0].first);
-        EXPECT_EQ(0xEu, aub_stream_stubs::mmioListInjected[0].second);
+        EXPECT_EQ(forcedCompressionFormat, aub_stream_stubs::mmioListInjected[0].second);
     }
 }
 
@@ -58,7 +64,7 @@ HWTEST2_F(AubHelperCompressionXe2AndLaterTests, givenCompressionEnabledAndAddMmi
     MockExecutionEnvironment executionEnvironment{};
     RootDeviceEnvironment &rootDeviceEnvironment = *executionEnvironment.rootDeviceEnvironments[0];
     auto &gmmHelper = *rootDeviceEnvironment.getGmmHelper();
-    uint32_t compressionFormat = gmmHelper.getClientContext()->getSurfaceStateCompressionFormat(GmmFormat::generic8bit);
+    uint32_t compressionFormat = rootDeviceEnvironment.getHelper<ProductHelper>().getBufferCompressionFormat().value_or(gmmHelper.getClientContext()->getSurfaceStateCompressionFormat(GmmFormat::generic8bit));
 
     {
         VariableBackup<aub_stream::MMIOList> backup(&aub_stream_stubs::mmioListInjected);
@@ -94,7 +100,7 @@ HWTEST2_F(AubHelperCompressionXe2AndLaterTests, givenCompressionDisabledWhenCrea
     MockExecutionEnvironment executionEnvironment{};
     RootDeviceEnvironment &rootDeviceEnvironment = *executionEnvironment.rootDeviceEnvironments[0];
     auto &gmmHelper = *rootDeviceEnvironment.getGmmHelper();
-    uint32_t compressionFormat = gmmHelper.getClientContext()->getSurfaceStateCompressionFormat(GmmFormat::generic8bit);
+    uint32_t compressionFormat = rootDeviceEnvironment.getHelper<ProductHelper>().getBufferCompressionFormat().value_or(gmmHelper.getClientContext()->getSurfaceStateCompressionFormat(GmmFormat::generic8bit));
 
     for (auto &param : params) {
         VariableBackup<aub_stream::MMIOList> backup(&aub_stream_stubs::mmioListInjected);

@@ -189,6 +189,7 @@ class ProductHelperHw : public ProductHelper {
     bool sipUsesSubslicePools() const override;
     bool scanFullTopologyBitmap() const override;
     std::optional<uint8_t> getBcsCompressionFormat() const override;
+    std::optional<uint8_t> getBufferCompressionFormat() const override;
     bool isProgramAdditionalEngineMMIORequired(const HardwareInfo &hwInfo) const override;
     bool isFrontEndControllerEnabled() const override;
 
