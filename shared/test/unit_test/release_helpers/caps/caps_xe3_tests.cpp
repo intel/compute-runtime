@@ -107,6 +107,7 @@ TEST(CapsXe3Test, givenPtlHReleaseWhenMaterializingCapsThenCapabilitiesAreCorrec
     EXPECT_FALSE(capsPtlHA0.initBuiltinAsyncSupported);
     EXPECT_FALSE(capsPtlHA0.initDeviceWithFirstSubmissionRequired);
     EXPECT_TRUE(capsPtlHA0.latePreemptionStartSupported);
+    EXPECT_TRUE(capsPtlHA0.leoNonUniformWorkGroupsEnabled);
     EXPECT_FALSE(capsPtlHA0.leoSupported);
     EXPECT_FALSE(capsPtlHA0.localOnlyAllowed);
     EXPECT_FALSE(capsPtlHA0.memSetExtendedPayloadSupported);
@@ -184,6 +185,7 @@ TEST(CapsXe3Test, givenPtlHReleaseWhenMaterializingCapsThenCapabilitiesAreCorrec
     EXPECT_FALSE(capsPtlHB0.initBuiltinAsyncSupported);
     EXPECT_FALSE(capsPtlHB0.initDeviceWithFirstSubmissionRequired);
     EXPECT_TRUE(capsPtlHB0.latePreemptionStartSupported);
+    EXPECT_TRUE(capsPtlHB0.leoNonUniformWorkGroupsEnabled);
     EXPECT_FALSE(capsPtlHB0.leoSupported);
     EXPECT_FALSE(capsPtlHB0.localOnlyAllowed);
     EXPECT_TRUE(capsPtlHB0.misalignedUserPtr2WayCoherent);
@@ -263,6 +265,7 @@ TEST(CapsXe3Test, givenPtlUReleaseWhenMaterializingCapsThenCapabilitiesAreCorrec
     EXPECT_FALSE(capsPtlU.initBuiltinAsyncSupported);
     EXPECT_FALSE(capsPtlU.initDeviceWithFirstSubmissionRequired);
     EXPECT_TRUE(capsPtlU.latePreemptionStartSupported);
+    EXPECT_TRUE(capsPtlU.leoNonUniformWorkGroupsEnabled);
     EXPECT_FALSE(capsPtlU.leoSupported);
     EXPECT_FALSE(capsPtlU.localOnlyAllowed);
     EXPECT_FALSE(capsPtlU.memSetExtendedPayloadSupported);
@@ -344,6 +347,7 @@ TEST(CapsXe3Test, givenWclReleaseWhenMaterializingCapsThenCapabilitiesAreCorrect
     EXPECT_FALSE(capsWcl.initBuiltinAsyncSupported);
     EXPECT_FALSE(capsWcl.initDeviceWithFirstSubmissionRequired);
     EXPECT_TRUE(capsWcl.latePreemptionStartSupported);
+    EXPECT_TRUE(capsWcl.leoNonUniformWorkGroupsEnabled);
     EXPECT_FALSE(capsWcl.leoSupported);
     EXPECT_FALSE(capsWcl.localOnlyAllowed);
     EXPECT_FALSE(capsWcl.memSetExtendedPayloadSupported);
@@ -425,6 +429,7 @@ TEST(CapsXe3Test, givenNvlSReleaseWhenMaterializingCapsThenCapabilitiesAreCorrec
     EXPECT_FALSE(capsNvlS.initBuiltinAsyncSupported);
     EXPECT_FALSE(capsNvlS.initDeviceWithFirstSubmissionRequired);
     EXPECT_TRUE(capsNvlS.latePreemptionStartSupported);
+    EXPECT_FALSE(capsNvlS.leoNonUniformWorkGroupsEnabled);
     EXPECT_TRUE(capsNvlS.leoSupported);
     EXPECT_FALSE(capsNvlS.localOnlyAllowed);
     EXPECT_FALSE(capsNvlS.memSetExtendedPayloadSupported);
@@ -506,6 +511,7 @@ TEST(CapsXe3Test, givenNvlUReleaseWhenMaterializingCapsThenCapabilitiesAreCorrec
     EXPECT_FALSE(capsNvlU.initBuiltinAsyncSupported);
     EXPECT_FALSE(capsNvlU.initDeviceWithFirstSubmissionRequired);
     EXPECT_TRUE(capsNvlU.latePreemptionStartSupported);
+    EXPECT_FALSE(capsNvlU.leoNonUniformWorkGroupsEnabled);
     EXPECT_TRUE(capsNvlU.leoSupported);
     EXPECT_FALSE(capsNvlU.localOnlyAllowed);
     EXPECT_FALSE(capsNvlU.memSetExtendedPayloadSupported);

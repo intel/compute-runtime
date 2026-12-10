@@ -102,7 +102,7 @@ class Kernel : public BaseObject<_cl_kernel> {
   protected:
     static L0::KernelImp *toL0Object(ze_kernel_handle_t kernelHandle) { return static_cast<L0::KernelImp *>(L0::Kernel::fromHandle(kernelHandle)); }
 
-    cl_int setupNonUniformDispatch(cl_uint workDim, const size_t *globalWorkSize, const uint32_t *groupSize,
+    cl_int setupNonUniformDispatch(const ClDevice &clDevice, cl_uint workDim, const size_t *globalWorkSize, const uint32_t *groupSize,
                                    std::optional<L0::CmdListNonUniformLaunchArgs> &nonUniformLaunchArgs) const;
 
     Kernel *clonedFromKernel = nullptr;

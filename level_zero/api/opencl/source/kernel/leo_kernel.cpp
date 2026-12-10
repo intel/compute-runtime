@@ -14,6 +14,7 @@
 #include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/source/helpers/get_info.h"
 #include "shared/source/helpers/gfx_core_helper.h"
+#include "shared/source/helpers/hw_info.h"
 #include "shared/source/helpers/kernel_helpers.h"
 #include "shared/source/memory_manager/unified_memory_manager.h"
 #include "shared/source/program/kernel_info.h"
@@ -413,7 +414,7 @@ cl_int Kernel::setupDispatch(const ClDevice &clDevice, cl_uint workDim, const si
 
     for (cl_uint i = 0; i < workDim; ++i) {
         if (globalWorkSize[i] % lws[i] != 0) [[unlikely]] {
-            return nonUniformLaunchArgs ? this->setupNonUniformDispatch(workDim, globalWorkSize, lws.data(), *nonUniformLaunchArgs) : CL_INVALID_WORK_GROUP_SIZE;
+            return nonUniformLaunchArgs ? this->setupNonUniformDispatch(clDevice, workDim, globalWorkSize, lws.data(), *nonUniformLaunchArgs) : CL_INVALID_WORK_GROUP_SIZE;
         }
         // ze_group_count_t is 32 bit, so a group count that does not fit cannot be dispatched
         if (!NEO::LEO::fitsInUint32(groupCounts[i])) [[unlikely]] {
@@ -423,9 +424,13 @@ cl_int Kernel::setupDispatch(const ClDevice &clDevice, cl_uint workDim, const si
     return CL_SUCCESS;
 }
 
-cl_int Kernel::setupNonUniformDispatch(cl_uint workDim, const size_t *globalWorkSize, const uint32_t *groupSize,
+cl_int Kernel::setupNonUniformDispatch(const ClDevice &clDevice, cl_uint workDim, const size_t *globalWorkSize, const uint32_t *groupSize,
                                        std::optional<L0::CmdListNonUniformLaunchArgs> &nonUniformLaunchArgs) const {
-    if (NEO::debugManager.flags.LeoEnableNonUniformWorkGroups.get() != 1 || !this->program->getAllowNonUniform()) {
+    bool nonUniformWorkGroupsEnabled = clDevice.getHardwareInfo().caps.leoNonUniformWorkGroupsEnabled;
+    if (NEO::debugManager.flags.LeoEnableNonUniformWorkGroups.get() != -1) {
+        nonUniformWorkGroupsEnabled = NEO::debugManager.flags.LeoEnableNonUniformWorkGroups.get() == 1;
+    }
+    if (!nonUniformWorkGroupsEnabled || !this->program->getAllowNonUniform()) {
         return CL_INVALID_WORK_GROUP_SIZE;
     }
 

@@ -64,6 +64,7 @@ struct Caps {
     bool initBuiltinAsyncSupported = false;
     bool initDeviceWithFirstSubmissionRequired = false;
     bool latePreemptionStartSupported = false;
+    bool leoNonUniformWorkGroupsEnabled = false;
     bool leoSupported = false;
     bool localOnlyAllowed = false;
     bool memSetExtendedPayloadSupported = false;

@@ -296,6 +296,10 @@ struct EnqueueNonUniformKernelFixture : public Test<LeoCaptureFixture> {
         Test<LeoCaptureFixture>::TearDown();
     }
 
+    void setNonUniformWorkGroupsCap(bool enabled) {
+        device->getNEODevice()->getRootDeviceEnvironmentRef().getMutableHardwareInfo()->caps.leoNonUniformWorkGroupsEnabled = enabled;
+    }
+
     cl_int enqueue(const size_t *globalWorkSize) {
         return clEnqueueNDRangeKernel(getCommandQueue(), kernel.get(), 2, nullptr, globalWorkSize, localWorkSize, 0, nullptr, nullptr);
     }
@@ -312,11 +316,32 @@ struct EnqueueNonUniformKernelFixture : public Test<LeoCaptureFixture> {
 };
 
 using EnqueueNonUniformKernelDefaultFixture = EnqueueNonUniformKernelFixture<-1>;
+using EnqueueNonUniformKernelDisabledFixture = EnqueueNonUniformKernelFixture<0>;
 using EnqueueNonUniformKernelEnabledFixture = EnqueueNonUniformKernelFixture<1>;
 
-TEST_F(EnqueueNonUniformKernelDefaultFixture, givenDefaultLeoEnableNonUniformWorkGroupsWhenEnqueueNDRangeKernelWithNonUniformRangeThenInvalidWorkGroupSizeIsReturned) {
+TEST_F(EnqueueNonUniformKernelDefaultFixture, givenDefaultLeoEnableNonUniformWorkGroupsAndCapDisabledWhenEnqueueNDRangeKernelWithNonUniformRangeThenInvalidWorkGroupSizeIsReturned) {
+    setNonUniformWorkGroupsCap(false);
     EXPECT_EQ(CL_INVALID_WORK_GROUP_SIZE, enqueue(nonUniformGlobalWorkSize));
     EXPECT_EQ(0u, capturingCmdList.totalCalls());
+}
+
+TEST_F(EnqueueNonUniformKernelDefaultFixture, givenDefaultLeoEnableNonUniformWorkGroupsAndCapEnabledWhenEnqueueNDRangeKernelWithNonUniformRangeThenNonUniformLaunchIsAppended) {
+    setNonUniformWorkGroupsCap(true);
+    EXPECT_EQ(CL_SUCCESS, enqueue(nonUniformGlobalWorkSize));
+    EXPECT_FALSE(capturingCmdList.appendLaunchKernelArgs.wasCalled());
+    EXPECT_EQ(1u, capturingCmdList.appendLaunchKernelNonUniformArgs.count());
+}
+
+TEST_F(EnqueueNonUniformKernelDisabledFixture, givenLeoEnableNonUniformWorkGroupsDisabledAndCapEnabledWhenEnqueueNDRangeKernelWithNonUniformRangeThenInvalidWorkGroupSizeIsReturned) {
+    setNonUniformWorkGroupsCap(true);
+    EXPECT_EQ(CL_INVALID_WORK_GROUP_SIZE, enqueue(nonUniformGlobalWorkSize));
+    EXPECT_EQ(0u, capturingCmdList.totalCalls());
+}
+
+TEST_F(EnqueueNonUniformKernelEnabledFixture, givenLeoEnableNonUniformWorkGroupsAndCapDisabledWhenEnqueueNDRangeKernelWithNonUniformRangeThenNonUniformLaunchIsAppended) {
+    setNonUniformWorkGroupsCap(false);
+    EXPECT_EQ(CL_SUCCESS, enqueue(nonUniformGlobalWorkSize));
+    EXPECT_EQ(1u, capturingCmdList.appendLaunchKernelNonUniformArgs.count());
 }
 
 TEST_F(EnqueueNonUniformKernelEnabledFixture, givenProgramNotAllowingNonUniformWhenEnqueueNDRangeKernelWithNonUniformRangeThenInvalidWorkGroupSizeIsReturned) {

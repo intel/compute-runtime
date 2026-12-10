@@ -96,6 +96,7 @@ TEST(CapsXe2HpgTest, givenBmgG21ReleaseWhenMaterializingCapsThenCapabilitiesAreC
     EXPECT_FALSE(capsBmgG21.initBuiltinAsyncSupported);
     EXPECT_FALSE(capsBmgG21.initDeviceWithFirstSubmissionRequired);
     EXPECT_TRUE(capsBmgG21.latePreemptionStartSupported);
+    EXPECT_FALSE(capsBmgG21.leoNonUniformWorkGroupsEnabled);
     EXPECT_FALSE(capsBmgG21.leoSupported);
     EXPECT_FALSE(capsBmgG21.localOnlyAllowed);
     EXPECT_FALSE(capsBmgG21.memSetExtendedPayloadSupported);
@@ -177,6 +178,7 @@ TEST(CapsXe2HpgTest, givenBmgG31ReleaseWhenMaterializingCapsThenCapabilitiesAreC
     EXPECT_FALSE(capsBmgG31.initBuiltinAsyncSupported);
     EXPECT_FALSE(capsBmgG31.initDeviceWithFirstSubmissionRequired);
     EXPECT_TRUE(capsBmgG31.latePreemptionStartSupported);
+    EXPECT_FALSE(capsBmgG31.leoNonUniformWorkGroupsEnabled);
     EXPECT_FALSE(capsBmgG31.leoSupported);
     EXPECT_FALSE(capsBmgG31.localOnlyAllowed);
     EXPECT_FALSE(capsBmgG31.memSetExtendedPayloadSupported);
@@ -258,6 +260,7 @@ TEST(CapsXe2HpgTest, givenLnlReleaseWhenMaterializingCapsThenCapabilitiesAreCorr
     EXPECT_FALSE(capsLnl.initBuiltinAsyncSupported);
     EXPECT_FALSE(capsLnl.initDeviceWithFirstSubmissionRequired);
     EXPECT_TRUE(capsLnl.latePreemptionStartSupported);
+    EXPECT_FALSE(capsLnl.leoNonUniformWorkGroupsEnabled);
     EXPECT_FALSE(capsLnl.leoSupported);
     EXPECT_FALSE(capsLnl.localOnlyAllowed);
     EXPECT_FALSE(capsLnl.memSetExtendedPayloadSupported);

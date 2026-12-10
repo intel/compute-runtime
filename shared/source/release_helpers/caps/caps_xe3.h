@@ -57,6 +57,7 @@ struct CapsXe3Core {
 };
 
 struct CapsPtlH : CapsXe3Core {
+    static constexpr bool leoNonUniformWorkGroupsEnabled = true;
     static constexpr bool rayTracingSupported = true;
     static constexpr bool sharedUsmAllocationReuseSupported = true;
 };
@@ -67,12 +68,14 @@ struct CapsPtlHB0 : CapsPtlH {
 
 struct CapsPtlU : CapsXe3Core {
     static constexpr bool ftrXe2Compression = true;
+    static constexpr bool leoNonUniformWorkGroupsEnabled = true;
     static constexpr bool rayTracingSupported = true;
     static constexpr bool sharedUsmAllocationReuseSupported = true;
 };
 
 struct CapsWcl : CapsXe3Core {
     static constexpr bool ftrXe2Compression = true;
+    static constexpr bool leoNonUniformWorkGroupsEnabled = true;
     static constexpr bool sharedUsmAllocationReuseSupported = true;
 };
 
