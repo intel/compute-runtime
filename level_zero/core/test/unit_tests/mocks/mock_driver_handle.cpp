@@ -7,6 +7,7 @@
 
 #include "level_zero/core/test/unit_tests/mocks/mock_driver_handle.h"
 
+#include "shared/source/memory_manager/unified_memory_manager.h"
 #include "shared/source/memory_manager/unified_memory_properties.h"
 #include "shared/source/utilities/tag_allocator.h"
 

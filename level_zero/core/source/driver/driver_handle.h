@@ -10,7 +10,6 @@
 #include "shared/source/debugger/debugger.h"
 #include "shared/source/helpers/non_copyable_or_moveable.h"
 #include "shared/source/memory_manager/graphics_allocation.h"
-#include "shared/source/memory_manager/unified_memory_manager.h"
 #include "shared/source/memory_manager/unified_memory_pooling_facade.h"
 #include "shared/source/memory_manager/unified_memory_properties.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
@@ -32,6 +31,7 @@ class Device;
 class MemoryManager;
 class OsLibrary;
 class SVMAllocsManager;
+class SvmMapBasedAllocationTracker;
 class GraphicsAllocation;
 class StagingBufferManager;
 class IpcSocketServer;
@@ -243,7 +243,7 @@ class DriverHandle : public BaseDriver, public NEO::NonCopyableAndNonMovableClas
 
   protected:
     NEO::GraphicsAllocation *getPeerAllocation(Device *device,
-                                               NEO::SVMAllocsManager::MapBasedAllocationTracker &storage,
+                                               NEO::SvmMapBasedAllocationTracker &storage,
                                                NEO::SvmAllocationData *allocData,
                                                void *basePtr,
                                                uintptr_t *peerGpuAddress,

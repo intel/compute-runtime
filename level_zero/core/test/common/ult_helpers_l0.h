@@ -8,6 +8,7 @@
 #pragma once
 
 #include "shared/source/device/device.h"
+#include "shared/source/memory_manager/unified_memory_manager.h"
 #include "shared/source/memory_manager/unified_memory_pooling.h"
 
 #include "level_zero/core/source/device/device.h"

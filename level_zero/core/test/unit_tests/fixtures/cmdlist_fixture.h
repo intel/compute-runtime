@@ -8,6 +8,7 @@
 #pragma once
 
 #include "shared/source/command_stream/csr_definitions.h"
+#include "shared/source/memory_manager/svm_allocation_data.h"
 #include "shared/test/common/cmd_parse/gen_cmd_parse.h"
 #include "shared/test/common/helpers/variable_backup.h"
 

@@ -24,6 +24,7 @@
 #include "shared/source/helpers/product_config_helper.h"
 #include "shared/source/kernel/implicit_args_helper.h"
 #include "shared/source/memory_manager/allocation_properties.h"
+#include "shared/source/memory_manager/unified_memory_manager.h"
 #include "shared/source/os_interface/os_inc_base.h"
 #include "shared/source/program/kernel_info.h"
 #include "shared/source/program/program_initialization.h"

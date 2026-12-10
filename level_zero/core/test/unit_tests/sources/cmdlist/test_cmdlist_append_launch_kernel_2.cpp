@@ -25,6 +25,7 @@
 #include "shared/source/indirect_heap/indirect_heap_type.h"
 #include "shared/source/kernel/implicit_args_helper.h"
 #include "shared/source/memory_manager/graphics_allocation.h"
+#include "shared/source/memory_manager/unified_memory_manager.h"
 #include "shared/source/utilities/software_tags.h"
 #include "shared/test/common/cmd_parse/gen_cmd_parse.h"
 #include "shared/test/common/helpers/default_hw_info.h"

@@ -10,6 +10,7 @@
 #include "shared/source/memory_manager/external_memory_type.h"
 #include "shared/source/memory_manager/memory_allocation.h"
 #include "shared/source/memory_manager/os_agnostic_memory_manager.h"
+#include "shared/source/memory_manager/unified_memory_manager.h"
 #include "shared/source/os_interface/os_inc_base.h"
 #include "shared/source/os_interface/product_helper.h"
 #include "shared/source/utilities/kernel_dispatch_stats.h"

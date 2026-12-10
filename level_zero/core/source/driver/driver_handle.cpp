@@ -878,7 +878,7 @@ NEO::GraphicsAllocation *DriverHandle::getCounterPeerAllocation(Device *device, 
 }
 
 NEO::GraphicsAllocation *DriverHandle::getPeerAllocation(Device *device,
-                                                         NEO::SVMAllocsManager::MapBasedAllocationTracker &storage,
+                                                         NEO::SvmMapBasedAllocationTracker &storage,
                                                          NEO::SvmAllocationData *allocData,
                                                          void *basePtr,
                                                          uintptr_t *peerGpuAddress,

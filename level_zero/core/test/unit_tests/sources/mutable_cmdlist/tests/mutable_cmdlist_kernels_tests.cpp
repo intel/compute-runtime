@@ -15,6 +15,7 @@
 #include "shared/source/helpers/kernel_helpers.h"
 #include "shared/source/indirect_heap/indirect_heap.h"
 #include "shared/source/memory_manager/graphics_allocation.h"
+#include "shared/source/memory_manager/unified_memory_manager.h"
 #include "shared/source/os_interface/product_helper.h"
 #include "shared/source/utilities/software_tags.h"
 #include "shared/source/utilities/stackvec.h"

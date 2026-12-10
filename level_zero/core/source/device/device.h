@@ -12,7 +12,7 @@
 #include "shared/source/helpers/non_copyable_or_moveable.h"
 #include "shared/source/helpers/topology_map.h"
 #include "shared/source/memory_manager/memadvise_flags.h"
-#include "shared/source/memory_manager/unified_memory_manager.h"
+#include "shared/source/memory_manager/svm_allocation_data.h"
 #include "shared/source/utilities/lockable.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 
@@ -270,8 +270,8 @@ struct Device : _ze_device_handle_t, NEO::NonCopyableAndNonMovableClass {
     bool resourcesReleased = false;
     bool calculationForDisablingEuFusionWithDpasNeeded = false;
 
-    NEO::SVMAllocsManager::MapBasedAllocationTracker peerAllocations;
-    NEO::SVMAllocsManager::MapBasedAllocationTracker peerCounterAllocations;
+    NEO::SvmMapBasedAllocationTracker peerAllocations;
+    NEO::SvmMapBasedAllocationTracker peerCounterAllocations;
     std::unordered_map<const void *, L0::Image *> peerImageAllocations;
     std::mutex globalTimestampMutex;
     std::mutex printfKernelMutex;
