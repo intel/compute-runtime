@@ -47,7 +47,8 @@ Device-local memory passes through four layers, each of which subtracts a reserv
 [3] UMD-advertised total (ze_device_memory_properties_t.totalSize / CL global mem size)
         |  minus currently allocated memory (accounted across all processes)
         v
-[4] Free / usable right now (zesMemoryGetState().free; currUsableMemSize extension)
+[4] Free / usable right now (currUsableMemSize extension: [3] minus allocated;
+                             zesMemoryGetState().free: [2] minus allocated)
 ```
 
 The value that each layer corresponds to, and the API that exposes it:
@@ -58,8 +59,8 @@ The value that each layer corresponds to, and the API that exposes it:
 | [2] | KMD usable total (per memory module) | `zesMemoryGetState().size` |
 | [2] | Reported physical size | `zesMemoryGetProperties().physicalSize` (equals usable size on Xe; true physical capacity on Windows and i915-prelim) |
 | [3] | UMD-advertised total | `zeDeviceGetMemoryProperties().totalSize` (OpenCL: global memory size) |
-| [4] | Currently free | `zesMemoryGetState().free` |
-| [4] | Live usable right now | `currUsableMemSize` (usable-memory extension on `zeDeviceGetProperties`, see below) |
+| [4] | Currently free, from layer [2] | `zesMemoryGetState().free` |
+| [4] | Live usable right now, from layer [3] | `currUsableMemSize` (usable-memory extension on `zeDeviceGetProperties`, see below) |
 
 There is no single "reserved memory list" because the reservations live in different
 components and most are netted out before the UMD sees them. The gap between two adjacent
@@ -105,6 +106,7 @@ internal heaps, and debug surfaces. The fraction depends on the OS and the kerne
 | Linux / Xe | 0.98 | 0.94 |
 | Linux / i915 | 0.95 | 0.94 |
 | Windows / WDDM | 0.98 | 0.94 |
+| Simulation mode (TBX, AUB) | 0.8 | 0.8 |
 
 The Xe KMD reports the region size already net of the firmware and ECC
 reservations, so on Xe the same fraction as on Windows is applied.
@@ -122,8 +124,8 @@ values at runtime on each SKU rather than hardcoding constants.
 # Querying memory at runtime
 
 * `zesMemoryGetState()` returns, per memory module, `.size` (the KMD-usable total) and
-  `.free` (currently unallocated). This is the most direct "how much is really there / how
-  much is left" signal.
+  `.free` (currently unallocated device-local memory: `.size` minus the allocated memory). This
+  is the most direct "how much is really there / how much is left" signal.
 * `zeDeviceGetMemoryProperties()` returns `.totalSize`, the UMD-advertised total (i.e.
   after the headroom fraction above).
 * The **usable-memory extension** returns the live usable figure in a single Level Zero
@@ -182,6 +184,12 @@ installed system memory on integrated parts), so the layer 1 -> 2 "physical minu
 calculation is meaningful there. `zesMemoryGetState()` reports `.size` (the KMD-reported
 total) and `.free` (that size minus what is currently used), and the `currUsableMemSize`
 extension is available as on Linux.
+
+**Simulation mode (TBX, AUB):** when the driver runs on a simulator, there is no KMD, so layers
+[1] and [2] do not exist. On discrete devices the UMD takes the device-memory size from the
+product configuration; on integrated devices it uses a fixed 16 GB of system memory. It applies
+a headroom factor of 0.8. It always reports zero allocated memory, so `currUsableMemSize` equals
+`totalSize`. `ze_device_memory_ext_properties_t.physicalSize` is 0.
 
 # Itemizing UMD allocations (Debug Keys)
 
