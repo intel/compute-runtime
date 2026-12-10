@@ -1036,7 +1036,7 @@ ze_result_t Device::getProperties(ze_device_properties_t *pDeviceProperties) {
 
     pDeviceProperties->numSlices = hardwareInfo.gtSystemInfo.SliceCount;
 
-    if (isImplicitScalingCapable()) {
+    if (isImplicitScalingCapable() && neoDevice->getNumGenericSubDevices() > 0) {
         pDeviceProperties->numSlices *= neoDevice->getNumGenericSubDevices();
     }
 
@@ -1089,7 +1089,7 @@ ze_result_t Device::getProperties(ze_device_properties_t *pDeviceProperties) {
                 ze_eu_count_ext_t *zeEuCountDesc = reinterpret_cast<ze_eu_count_ext_t *>(extendedProperties);
                 uint32_t numTotalEUs = hardwareInfo.gtSystemInfo.EUCount;
 
-                if (isImplicitScalingCapable()) {
+                if (isImplicitScalingCapable() && neoDevice->getNumGenericSubDevices() > 0) {
                     numTotalEUs *= neoDevice->getNumGenericSubDevices();
                 }
                 zeEuCountDesc->numTotalEUs = numTotalEUs;
@@ -1654,7 +1654,7 @@ Device *Device::create(DriverHandle *driverHandle, NEO::Device *neoDevice, bool 
     }
 
     if (supportDualStorageSharedMemory) {
-        device->pageFaultDevice = device->implicitScalingCapable ? device->subDevices[0] : device;
+        device->pageFaultDevice = (device->implicitScalingCapable && device->numSubDevices > 0) ? device->subDevices[0] : device;
     }
 
     if (osInterface) {

@@ -151,7 +151,7 @@ MetricDeviceContext::MetricDeviceContext(Device &inputDevice) : device(inputDevi
                              ? static_cast<NEO::SubDevice *>(deviceNeo)->getSubDeviceIndex()
                              : 0;
 
-        multiDeviceCapable = !isSubDevice && device.isImplicitScalingCapable();
+        multiDeviceCapable = !isSubDevice && device.isImplicitScalingCapable() && deviceNeo->getNumGenericSubDevices() > 0;
     }
     metricSources[MetricSource::metricSourceTypeOa] = OaMetricSourceImp::create(*this);
     metricSources[MetricSource::metricSourceTypeIpSampling] = IpSamplingMetricSourceImp::create(*this);

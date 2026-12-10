@@ -2997,6 +2997,31 @@ TEST_F(MultipleDevicesEnabledImplicitScalingTest, GivenImplicitScalingEnabledWhe
     EXPECT_EQ((gtSysInfo.SliceCount * numSubDevices), deviceProperties.numSlices);
 }
 
+struct WalkerPartitionOnSingleTileDeviceFixture : public DeviceFixture {
+    void setUp() {
+        debugManager.flags.EnableWalkerPartition.set(1);
+        debugManager.flags.AllocateSharedAllocationsWithCpuAndGpuStorage.set(1);
+        DeviceFixture::setUp();
+    }
+
+    DebugManagerStateRestore restorer;
+};
+using WalkerPartitionOnSingleTileDeviceTest = Test<WalkerPartitionOnSingleTileDeviceFixture>;
+
+TEST_F(WalkerPartitionOnSingleTileDeviceTest, givenWalkerPartitionForcedOnSingleTileRootWhenDeviceIsCreatedThenItHandlesPageFaultsAndReportsSlicesAndEusOfItsOwnTile) {
+    EXPECT_TRUE(device->isImplicitScalingCapable());
+    EXPECT_EQ(0u, device->numSubDevices);
+    EXPECT_EQ(device, device->pageFaultDevice);
+
+    ze_eu_count_ext_t euCount = {ZE_STRUCTURE_TYPE_EU_COUNT_EXT};
+    ze_device_properties_t deviceProperties = {ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES, &euCount};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, device->getProperties(&deviceProperties));
+
+    auto &gtSystemInfo = device->getNEODevice()->getHardwareInfo().gtSystemInfo;
+    EXPECT_EQ(gtSystemInfo.SliceCount, deviceProperties.numSlices);
+    EXPECT_EQ(gtSystemInfo.EUCount, euCount.numTotalEUs);
+}
+
 HWTEST2_PRODUCT_F(MultipleDevicesEnabledImplicitScalingTest, GivenImplicitScalingEnabledDeviceWhenCallingGetMemoryPropertiesForMemoryExtPropertiesThenPropertiesAreReturned, MatchAny) {
     const std::array<ze_device_memory_ext_type_t, 10> sysInfoMemType = {
         ZE_DEVICE_MEMORY_EXT_TYPE_LPDDR4,

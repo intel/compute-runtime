@@ -119,6 +119,30 @@ TEST_F(MetricEnumerationTest, givenTwoConcurrentMetricGroupsWhenZetGetMetricGrou
     EXPECT_NE(metricGroups[1], nullptr);
 }
 
+struct MetricEnumerationWalkerPartitionOnSingleTileFixture : public MetricContextFixture {
+    void setUp() {
+        debugManager.flags.EnableWalkerPartition.set(1);
+        MetricContextFixture::setUp();
+    }
+};
+using MetricEnumerationWalkerPartitionOnSingleTileTest = Test<MetricEnumerationWalkerPartitionOnSingleTileFixture>;
+
+TEST_F(MetricEnumerationWalkerPartitionOnSingleTileTest, givenWalkerPartitionForcedOnSingleTileRootWhenZetGetMetricGroupIsCalledThenMetricGroupsOfTheDeviceAreReturned) {
+    ASSERT_TRUE(device->isImplicitScalingCapable());
+    ASSERT_EQ(0u, device->numSubDevices);
+
+    MockOaConcurrentGroup oaConcurrentGroup;
+    oaConcurrentGroup.metricSetParams.ApiMask = MetricsDiscovery::API_TYPE_OCL;
+
+    openMetricsAdapter();
+    setupDefaultMocksForMetricDevice(metricsDevice);
+    addConcurrentGroup(oaConcurrentGroup);
+
+    uint32_t metricGroupCount = 0;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zetMetricGroupGet(device->toHandle(), &metricGroupCount, nullptr));
+    EXPECT_EQ(1u, metricGroupCount);
+}
+
 class MetricEnumerationTestOaMConcurrentGroups : public MetricEnumerationTest,
                                                  public ::testing::WithParamInterface<const char *> {
   public:
