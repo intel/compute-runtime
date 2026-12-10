@@ -41,8 +41,6 @@ DrmCommandStreamReceiver<GfxFamily>::DrmCommandStreamReceiver(ExecutionEnvironme
 
     this->drm = rootDeviceEnvironment->osInterface->getDriverModel()->as<Drm>();
     this->residencyContainerDuplicateRemovalRequired = !this->vmBindAvailable;
-    residency.reserve(512);
-    execObjectsStorage.reserve(512);
 
     auto hwInfo = rootDeviceEnvironment->getHardwareInfo();
     auto &gfxCoreHelper = rootDeviceEnvironment->getHelper<GfxCoreHelper>();
@@ -293,6 +291,8 @@ SubmissionStatus DrmCommandStreamReceiver<GfxFamily>::processResidency(Residency
     if (this->vmBindAvailable) {
         return SubmissionStatus::success;
     }
+    this->residency.reserve(initialExecStorageSize);
+    this->execObjectsStorage.reserve(initialExecStorageSize);
     int ret = 0;
     for (auto &alloc : inputAllocationsForResidency) {
         auto drmAlloc = static_cast<DrmAllocation *>(alloc);

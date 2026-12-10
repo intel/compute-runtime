@@ -213,6 +213,28 @@ HWTEST_TEMPLATED_F(DrmCommandStreamEnhancedTest, givenTaskThatRequiresLargeResou
     EXPECT_EQ(11u, execStorage.size());
 }
 
+HWTEST_TEMPLATED_F(DrmCommandStreamEnhancedTest, givenVmBindNotAvailableWhenResidencyIsProcessedThenResidencyAndExecStorageAreReserved) {
+    auto testedCsr = static_cast<TestedDrmCommandStreamReceiver<FamilyType> *>(csr);
+    *const_cast<bool *>(&testedCsr->vmBindAvailable) = false;
+    ASSERT_EQ(0u, testedCsr->residency.capacity());
+    ASSERT_EQ(0u, testedCsr->execObjectsStorage.capacity());
+
+    EXPECT_EQ(SubmissionStatus::success, testedCsr->processResidency(testedCsr->getResidencyAllocations(), 0u));
+
+    EXPECT_EQ(TestedDrmCommandStreamReceiver<FamilyType>::initialExecStorageSize, testedCsr->residency.capacity());
+    EXPECT_EQ(TestedDrmCommandStreamReceiver<FamilyType>::initialExecStorageSize, testedCsr->execObjectsStorage.capacity());
+}
+
+HWTEST_TEMPLATED_F(DrmCommandStreamEnhancedTest, givenVmBindAvailableWhenResidencyIsProcessedThenResidencyAndExecStorageAreNotReserved) {
+    auto testedCsr = static_cast<TestedDrmCommandStreamReceiver<FamilyType> *>(csr);
+    *const_cast<bool *>(&testedCsr->vmBindAvailable) = true;
+
+    EXPECT_EQ(SubmissionStatus::success, testedCsr->processResidency(testedCsr->getResidencyAllocations(), 0u));
+
+    EXPECT_EQ(0u, testedCsr->residency.capacity());
+    EXPECT_EQ(0u, testedCsr->execObjectsStorage.capacity());
+}
+
 HWTEST_TEMPLATED_F(DrmCommandStreamEnhancedTest, givenGemCloseWorkerInactiveModeWhenMakeResidentIsCalledThenRefCountsAreNotUpdated) {
     auto dummyAllocation = static_cast<DrmAllocation *>(mm->allocateGraphicsMemoryWithProperties(MockAllocationProperties{csr->getRootDeviceIndex(), MemoryConstants::pageSize}));
 

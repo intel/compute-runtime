@@ -21,6 +21,7 @@ class TestedDrmCommandStreamReceiver : public DrmCommandStreamReceiver<GfxFamily
     using BaseClass::drm;
     using BaseClass::exec;
     using BaseClass::execObjectsStorage;
+    using BaseClass::initialExecStorageSize;
     using BaseClass::isPerQueuePrologueEnabled;
     using BaseClass::residency;
     using BaseClass::useUserFenceWait;

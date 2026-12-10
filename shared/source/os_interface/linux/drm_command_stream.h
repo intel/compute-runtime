@@ -69,6 +69,8 @@ class DrmCommandStreamReceiver : public DeviceCommandStreamReceiver<GfxFamily> {
     MOCKABLE_VIRTUAL void readBackAllocation(void *source);
     bool isUserFenceWaitActive();
 
+    static constexpr size_t initialExecStorageSize = 512;
+
     std::vector<BufferObject *> residency;
     std::vector<ExecObject> execObjectsStorage;
     Drm *drm;
