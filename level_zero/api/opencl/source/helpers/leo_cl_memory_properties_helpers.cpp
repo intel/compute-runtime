@@ -14,6 +14,7 @@
 #include "level_zero/api/opencl/source/cl_device/leo_cl_device.h"
 #include "level_zero/api/opencl/source/context/leo_context.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_mem_obj.h"
+#include "level_zero/api/opencl/source/mem_obj/leo_mem_obj_helper.h"
 #include "level_zero/api/opencl/source/sharings/unified/leo_unified_sharing_types.h"
 #include "level_zero/core/source/context/context.h"
 #include "level_zero/core/source/device/device.h"
@@ -131,7 +132,17 @@ bool ClMemoryPropertiesHelper::parseMemoryProperties(const cl_mem_properties_int
     memoryProperties.handle = handle;
     memoryProperties.hostptr = hostptr;
     memoryProperties.associatedDevices = std::move(devices);
-    return true;
+
+    switch (objectType) {
+    case ObjType::buffer:
+        return isFieldValid(flags, MemObjHelper::validFlagsForBuffer) &&
+               isFieldValid(flagsIntel, MemObjHelper::validFlagsForBufferIntel);
+    case ObjType::image:
+        return isFieldValid(flags, MemObjHelper::validFlagsForImage) &&
+               isFieldValid(flagsIntel, MemObjHelper::validFlagsForImageIntel);
+    default:
+        return true;
+    }
 }
 
 } // namespace LEO

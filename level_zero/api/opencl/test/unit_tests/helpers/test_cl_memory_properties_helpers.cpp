@@ -441,6 +441,50 @@ TEST_F(ParseMemoryPropertiesFixture, givenUnknownObjectTypeWhenParsingThenProper
     EXPECT_TRUE(memoryProperties.flags.writeOnly);
 }
 
+TEST_F(ParseMemoryPropertiesFixture, givenKernelReadAndWriteFlagInPropertiesWhenParsingForBufferOrImageThenReturnsFalse) {
+    cl_mem_properties_intel properties[] = {CL_MEM_FLAGS, CL_MEM_READ_WRITE | CL_MEM_KERNEL_READ_AND_WRITE, 0};
+
+    for (auto objType : {ClMemoryPropertiesHelper::ObjType::buffer, ClMemoryPropertiesHelper::ObjType::image}) {
+        EXPECT_FALSE(parse(properties, objType));
+    }
+}
+
+TEST_F(ParseMemoryPropertiesFixture, givenFlagsOutsideBufferMasksWhenParsingForBufferThenReturnsFalse) {
+    flags = CL_MEM_NO_ACCESS_INTEL;
+    EXPECT_FALSE(parse(nullptr, ClMemoryPropertiesHelper::ObjType::buffer));
+
+    flags = 0;
+    flagsIntel = CL_MEM_FORCE_LINEAR_STORAGE_INTEL;
+    EXPECT_FALSE(parse(nullptr, ClMemoryPropertiesHelper::ObjType::buffer));
+}
+
+TEST_F(ParseMemoryPropertiesFixture, givenFlagsOutsideImageMasksWhenParsingForImageThenReturnsFalse) {
+    flags = CL_MEM_FORCE_HOST_MEMORY_INTEL;
+    EXPECT_FALSE(parse(nullptr, ClMemoryPropertiesHelper::ObjType::image));
+
+    flags = 0;
+    flagsIntel = CL_MEM_ALLOW_UNRESTRICTED_SIZE_INTEL;
+    EXPECT_FALSE(parse(nullptr, ClMemoryPropertiesHelper::ObjType::image));
+}
+
+TEST_F(ParseMemoryPropertiesFixture, givenObjectTypeSpecificFlagsWhenParsingForMatchingObjectTypeThenSucceeds) {
+    flags = CL_MEM_FORCE_HOST_MEMORY_INTEL;
+    flagsIntel = CL_MEM_ALLOW_UNRESTRICTED_SIZE_INTEL;
+    EXPECT_TRUE(parse(nullptr, ClMemoryPropertiesHelper::ObjType::buffer));
+
+    flags = CL_MEM_NO_ACCESS_INTEL | CL_MEM_FORCE_LINEAR_STORAGE_INTEL;
+    flagsIntel = 0;
+    EXPECT_TRUE(parse(nullptr, ClMemoryPropertiesHelper::ObjType::image));
+}
+
+TEST_F(ParseMemoryPropertiesFixture, givenFlagsOutsideBufferAndImageMasksWhenParsingForUnknownObjectTypeThenSucceeds) {
+    flags = CL_MEM_KERNEL_READ_AND_WRITE | CL_MEM_NO_ACCESS_INTEL | CL_MEM_FORCE_HOST_MEMORY_INTEL;
+    flagsIntel = CL_MEM_FORCE_LINEAR_STORAGE_INTEL;
+
+    EXPECT_TRUE(parse(nullptr, ClMemoryPropertiesHelper::ObjType::unknown));
+    EXPECT_TRUE(memoryProperties.flags.kernelReadAndWrite);
+}
+
 TEST_F(ParseMemoryPropertiesFixture, givenContextDeviceWhenParsingThenMemoryPropertiesPointAtTheContextDevice) {
     ASSERT_TRUE(parse(nullptr));
 
