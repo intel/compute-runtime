@@ -35,6 +35,10 @@ bool DrmMemoryManager::isRemoteReadAllowedForReservedHandleData(const void *rese
     return getDrm(rootDeviceIndex).getDrmFabric()->isRemoteReadAllowed(reservedHandleData);
 }
 
+bool DrmMemoryManager::isReservedHandleDataExporterRemote(const void *reservedHandleData, uint32_t rootDeviceIndex) {
+    return getDrm(rootDeviceIndex).getDrmFabric()->isExporterRemote(reservedHandleData);
+}
+
 int DrmMemoryManager::getImportHandleFromReservedHandleData(void *reservedHandleData, uint32_t rootDeviceIndex) {
     if (!reservedHandleData) {
         return -1;

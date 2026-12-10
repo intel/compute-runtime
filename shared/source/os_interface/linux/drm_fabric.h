@@ -27,6 +27,7 @@ class DrmFabric {
     virtual int handleToFd(const void *reservedHandleData, int32_t &dmabufFd) = 0;
     virtual int handleClose(const void *reservedHandleData) = 0;
     virtual bool isRemoteReadAllowed(const void *reservedHandleData) { return true; }
+    virtual bool isExporterRemote(const void *reservedHandleData) { return false; }
 
     virtual bool queryVertexList(std::vector<FabricVertexInfo> &vertices) { return false; }
     virtual bool queryEdgeList(std::vector<FabricEdgeInfo> &edges) { return false; }

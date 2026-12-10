@@ -84,6 +84,11 @@ Context::OpaqueHandleImportResult Context::importOpaqueHandleWithFallback(uint64
     bool socketFallbackSuccess = false;
     bool opaqueHandlesAttempted = false;
 
+    // The import cache, pidfd and sockets all key on the exporter pid, which for a remote exporter can match an unrelated local process
+    if (reservedHandleData && this->driverHandle->getMemoryManager()->isReservedHandleDataExporterRemote(reservedHandleData, neoDevice->getRootDeviceIndex())) {
+        return {0, false, false};
+    }
+
     // Check cache first for opaque handles
     if (cacheID && this->driverHandle->tryGetCachedImportHandle(*cacheID, importHandle)) {
         handleRetrieved = true; // Mark as successful to skip import logic

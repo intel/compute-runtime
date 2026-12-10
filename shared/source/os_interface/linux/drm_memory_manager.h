@@ -92,6 +92,7 @@ class DrmMemoryManager : public MemoryManager {
     int getImportHandleFromReservedHandleData(void *reservedHandleData, uint32_t rootDeviceIndex) override;
     bool isReservedHandleDataExportUnsupported(uint32_t rootDeviceIndex) const override;
     bool isRemoteReadAllowedForReservedHandleData(const void *reservedHandleData, uint32_t rootDeviceIndex) override;
+    bool isReservedHandleDataExporterRemote(const void *reservedHandleData, uint32_t rootDeviceIndex) override;
     AddressRange reserveGpuAddress(const uint64_t requiredStartAddress, size_t size, const RootDeviceIndicesContainer &rootDeviceIndices, uint32_t *reservedOnRootDeviceIndex) override;
     AddressRange reserveGpuAddressOnHeap(const uint64_t requiredStartAddress, size_t size, const RootDeviceIndicesContainer &rootDeviceIndices, uint32_t *reservedOnRootDeviceIndex, HeapIndex heap, size_t alignment) override;
     size_t selectAlignmentAndHeap(size_t size, HeapIndex *heap) override;

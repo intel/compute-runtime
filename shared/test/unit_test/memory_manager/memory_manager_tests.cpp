@@ -245,6 +245,14 @@ TEST(MemoryManagerTest, whenCheckingIsRemoteReadAllowedForReservedHandleDataThen
     EXPECT_TRUE(memoryManager.isRemoteReadAllowedForReservedHandleData(reservedHandleData, 0u));
 }
 
+TEST(MemoryManagerTest, whenCheckingIsReservedHandleDataExporterRemoteThenDefaultImplementationReturnsFalse) {
+    MockExecutionEnvironment executionEnvironment(defaultHwInfo.get());
+    OsAgnosticMemoryManager memoryManager(executionEnvironment);
+    uint8_t reservedHandleData[32] = {};
+
+    EXPECT_FALSE(memoryManager.isReservedHandleDataExporterRemote(reservedHandleData, 0u));
+}
+
 TEST(MemoryManagerTest, whenObtainingDmaBufFdThenDefaultImplementationReturnsFailure) {
     MockExecutionEnvironment executionEnvironment(defaultHwInfo.get());
     OsAgnosticMemoryManager memoryManager(executionEnvironment);

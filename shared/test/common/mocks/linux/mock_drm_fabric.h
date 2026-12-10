@@ -44,6 +44,11 @@ struct MockDrmFabric : public DrmFabric {
         return isRemoteReadAllowedResult;
     }
 
+    bool isExporterRemote(const void *reservedHandleData) override {
+        isExporterRemoteCalled++;
+        return isExporterRemoteResult;
+    }
+
     bool queryVertexList(std::vector<FabricVertexInfo> &vertices) override {
         queryVertexListCalled++;
         if (!queryVertexListResult) {
@@ -94,6 +99,9 @@ struct MockDrmFabric : public DrmFabric {
 
     bool isRemoteReadAllowedResult = true;
     uint32_t isRemoteReadAllowedCalled = 0;
+
+    bool isExporterRemoteResult = false;
+    uint32_t isExporterRemoteCalled = 0;
 
     bool queryVertexListResult = true;
     uint32_t queryVertexListCalled = 0;

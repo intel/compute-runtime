@@ -42,6 +42,13 @@ TEST(DrmFabricStubTest, givenDrmFabricStubWhenIsRemoteReadAllowedCalledThenRetur
     EXPECT_TRUE(fabricStub.isRemoteReadAllowed(handleData));
 }
 
+TEST(DrmFabricStubTest, givenDrmFabricStubWhenIsExporterRemoteCalledThenReturnsFalse) {
+    DrmFabricStub fabricStub;
+    uint8_t handleData[32] = {1, 2, 3};
+
+    EXPECT_FALSE(fabricStub.isExporterRemote(handleData));
+}
+
 TEST(DrmFabricStubTest, givenDrmFabricStubWhenHandleToFdCalledThenReturnsMinusOne) {
     DrmFabricStub fabricStub;
     uint8_t handleData[32] = {1, 2, 3};
