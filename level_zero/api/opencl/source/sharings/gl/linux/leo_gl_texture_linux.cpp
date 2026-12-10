@@ -9,6 +9,7 @@
 #include "shared/source/helpers/get_info.h"
 #include "shared/source/helpers/surface_format_info.h"
 #include "shared/source/os_interface/gl_wrapper.h"
+#include "shared/source/os_interface/linux/sys_calls.h"
 
 #include "level_zero/api/opencl/source/context/leo_context.h"
 #include "level_zero/api/opencl/source/helpers/l0_to_cl_return_types_mapper.h"
@@ -82,15 +83,19 @@ Image *GlTexture::createSharedGlTexture(Context *context, cl_mem_flags flags, cl
         return nullptr;
     }
 
+    const int exportedFd = static_cast<int>(texOut.dmabuf_fd);
+    const auto closeExportedFd = [exportedFd]() { SysCalls::close(exportedFd); };
+
     CL_GL_RESOURCE_INFO texInfo = {};
     texInfo.name = texIn.obj;
-    texInfo.globalShareHandle = static_cast<unsigned int>(texOut.dmabuf_fd);
+    texInfo.globalShareHandle = static_cast<unsigned int>(exportedFd);
     texInfo.glInternalFormat = static_cast<GLint>(texOut.internal_format);
     texInfo.textureBufferSize = static_cast<GLint>(texOut.buf_size);
     texInfo.textureBufferOffset = static_cast<GLint>(texOut.buf_offset);
 
     cl_image_format imgFormat{};
     if (!setClImageFormat(texInfo.glInternalFormat, imgFormat)) {
+        closeExportedFd();
         errorCode.set(CL_INVALID_GL_OBJECT);
         return nullptr;
     }
@@ -116,13 +121,14 @@ Image *GlTexture::createSharedGlTexture(Context *context, cl_mem_flags flags, cl
         PRINT_STRING(debugManager.flags.PrintDebugMessages.get(), stderr,
                      "Unsupported DRM format modifier 0x%llx in CL-GL sharing\n",
                      static_cast<unsigned long long>(texOut.modifier));
+        closeExportedFd();
         errorCode.set(CL_INVALID_GL_OBJECT);
         return nullptr;
     }
     l0TilingDesc.rowPitch = static_cast<uint64_t>(texOut.stride);
 
     ze_external_memory_import_fd_t l0imageHandleDesc{ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMPORT_FD};
-    l0imageHandleDesc.fd = static_cast<int>(texOut.dmabuf_fd);
+    l0imageHandleDesc.fd = exportedFd;
     l0imageHandleDesc.flags = ZE_EXTERNAL_MEMORY_TYPE_FLAG_DMA_BUF;
     l0imageHandleDesc.pNext = &l0TilingDesc;
 
@@ -175,6 +181,7 @@ Image *GlTexture::createSharedGlTexture(Context *context, cl_mem_flags flags, cl
     ze_result_t result = ZE_RESULT_SUCCESS;
     auto image = createImage(context, flags, l0imageDesc, imgFormat, result);
     if (image == nullptr) {
+        closeExportedFd();
         errorCode.set(L0ToClResultMapper(result));
         return nullptr;
     }
