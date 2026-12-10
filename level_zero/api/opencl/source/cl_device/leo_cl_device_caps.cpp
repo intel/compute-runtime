@@ -48,10 +48,6 @@ static constexpr cl_device_fp_atomic_capabilities_ext defaultFpAtomicCapabilitie
 void ClDevice::setupFp64Flags() {
     auto &hwInfo = getHardwareInfo();
     const auto overrideFp64 = debugManager.flags.OverrideDefaultFP64Settings.get();
-    if (overrideFp64 != -1 && overrideFp64 != 1) {
-        return;
-    }
-
     const auto fp64Support = CompilerProductHelper::getFp64Support(hwInfo);
     if (fp64Support != Fp64Support::none) {
         deviceInfo.doubleFpConfig = fp64Support == Fp64Support::emulated ? defaultFpFlags | CL_FP_SOFT_FLOAT : defaultFpFlags;
@@ -60,7 +56,7 @@ void ClDevice::setupFp64Flags() {
     }
 
     deviceInfo.singleFpConfig = static_cast<cl_device_fp_config>(
-        overrideFp64 == 1 || hwInfo.capabilityTable.ftrSupports64BitMath
+        overrideFp64 == 1 || (overrideFp64 != 0 && hwInfo.capabilityTable.ftrSupports64BitMath)
             ? CL_FP_CORRECTLY_ROUNDED_DIVIDE_SQRT
             : 0);
 }

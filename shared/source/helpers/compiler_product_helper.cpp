@@ -31,7 +31,11 @@ uint32_t CompilerProductHelper::getExposedHwIpVersion(const HardwareInfo &hwInfo
 }
 
 Fp64Support CompilerProductHelper::getFp64Support(const HardwareInfo &hwInfo) {
-    if (debugManager.flags.OverrideDefaultFP64Settings.get() == 1 || hwInfo.capabilityTable.ftrSupportsFP64) {
+    const auto overrideFp64 = debugManager.flags.OverrideDefaultFP64Settings.get();
+    if (overrideFp64 == 0) {
+        return Fp64Support::none;
+    }
+    if (overrideFp64 == 1 || hwInfo.capabilityTable.ftrSupportsFP64) {
         return Fp64Support::native;
     }
     if (hwInfo.capabilityTable.ftrSupportsFP64Emulation && debugManager.flags.NEO_FP64_EMULATION.get()) {
@@ -100,7 +104,7 @@ std::string CompilerProductHelper::getDeviceExtensions(const HardwareInfo &hwInf
                              "cl_intel_kernel_allocations_info "
                              "cl_intel_concurrent_dispatch ";
 
-    if (debugManager.flags.OverrideDefaultFP64Settings.get() != 0 && getFp64Support(hwInfo) == Fp64Support::native) {
+    if (getFp64Support(hwInfo) == Fp64Support::native) {
         extensions += "cl_khr_fp64 ";
     }
 

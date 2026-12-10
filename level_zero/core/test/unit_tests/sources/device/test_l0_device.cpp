@@ -2798,6 +2798,17 @@ TEST_F(DeviceHasFp64Test, givenDeviceWithFp64ThenReportCorrectFp64Flags) {
     EXPECT_TRUE(kernelProperties.fp32flags & ZE_DEVICE_FP_FLAG_FMA);
 }
 
+TEST_F(DeviceHasFp64Test, givenFp64DisabledByDebugFlagWhenGettingKernelPropertiesThenFp64IsNotReported) {
+    debugManager.flags.OverrideDefaultFP64Settings.set(0);
+    ze_device_module_properties_t kernelProperties = {};
+    kernelProperties.pNext = nullptr;
+
+    device->getKernelProperties(&kernelProperties);
+    EXPECT_FALSE(kernelProperties.flags & ZE_DEVICE_MODULE_FLAG_FP64);
+    EXPECT_EQ(0u, kernelProperties.fp64flags);
+    EXPECT_FALSE(kernelProperties.fp32flags & ZE_DEVICE_FP_FLAG_ROUNDED_DIVIDE_SQRT);
+}
+
 struct DeviceHasFp64ButNoBitMathTest : public ::testing::Test {
     void SetUp() override {
         debugManager.flags.CreateMultipleRootDevices.set(numRootDevices);

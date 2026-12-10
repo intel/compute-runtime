@@ -51,7 +51,7 @@ TEST(CompilerProductHelperTest, givenFp64CapabilitiesWhenGettingFp64SupportThenN
     EXPECT_EQ(Fp64Support::none, CompilerProductHelper::getFp64Support(hwInfo));
 }
 
-TEST(CompilerProductHelperTest, givenOverrideDefaultFp64SettingsWhenGettingFp64SupportThenOnlyEnablingOverridesHwCapabilities) {
+TEST(CompilerProductHelperTest, givenOverrideDefaultFp64SettingsWhenGettingFp64SupportThenOverrideTakesPrecedenceOverHwCapabilities) {
     DebugManagerStateRestore restorer;
     HardwareInfo hwInfo = *defaultHwInfo;
     hwInfo.capabilityTable.ftrSupportsFP64 = false;
@@ -61,7 +61,12 @@ TEST(CompilerProductHelperTest, givenOverrideDefaultFp64SettingsWhenGettingFp64S
 
     hwInfo.capabilityTable.ftrSupportsFP64 = true;
     debugManager.flags.OverrideDefaultFP64Settings.set(0);
-    EXPECT_EQ(Fp64Support::native, CompilerProductHelper::getFp64Support(hwInfo));
+    EXPECT_EQ(Fp64Support::none, CompilerProductHelper::getFp64Support(hwInfo));
+
+    hwInfo.capabilityTable.ftrSupportsFP64 = false;
+    hwInfo.capabilityTable.ftrSupportsFP64Emulation = true;
+    debugManager.flags.NEO_FP64_EMULATION.set(true);
+    EXPECT_EQ(Fp64Support::none, CompilerProductHelper::getFp64Support(hwInfo));
 }
 
 TEST(CompilerProductHelperTest, GivenIgcLibraryNameDebugKeyWhenQueryingForCustomIgcLibraryNameThenDebugKeyValueisReturned) {

@@ -7,7 +7,6 @@
 
 #include "shared/source/compiler_interface/oclc_extensions.h"
 
-#include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/helpers/bit_helpers.h"
 #include "shared/source/helpers/compiler_product_helper.h"
 #include "shared/source/helpers/hw_info.h"
@@ -86,7 +85,7 @@ void getOpenclCFeaturesList(const HardwareInfo &hwInfo, OpenClCFeaturesContainer
     strcpy_s(openClCFeature.name, CL_NAME_VERSION_MAX_NAME_SIZE, "__opencl_c_ext_fp16_local_atomic_min_max");
     openclCFeatures.push_back(openClCFeature);
 
-    if (debugManager.flags.OverrideDefaultFP64Settings.get() != 0 && CompilerProductHelper::getFp64Support(hwInfo) == Fp64Support::native) {
+    if (CompilerProductHelper::getFp64Support(hwInfo) == Fp64Support::native) {
         strcpy_s(openClCFeature.name, CL_NAME_VERSION_MAX_NAME_SIZE, "__opencl_c_fp64");
         openclCFeatures.push_back(openClCFeature);
 
