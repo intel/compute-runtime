@@ -95,23 +95,60 @@ TEST_F(CommandQueueSharingTest, givenHostFunctionModeWhenAcquiringAndReleasingSh
     EXPECT_FALSE(capturingCmdList.appendBarrierArgs.wasCalled());
 }
 
-TEST_F(CommandQueueSharingTest, givenInPlaceModeAndObjectWithoutSharingHandlerWhenAcquiringOrReleasingThenInvalidMemObjectIsReturned) {
-    debugManager.flags.LeoInPlaceSharingAcquireRelease.set(1);
-
-    EXPECT_EQ(CL_INVALID_MEM_OBJECT, acquire(1, &plainBuffer));
-    EXPECT_EQ(CL_INVALID_MEM_OBJECT, release(1, &plainBuffer));
-    EXPECT_FALSE(capturingCmdList.appendBarrierArgs.wasCalled());
+TEST_F(CommandQueueSharingTest, givenNullObjectOrObjectWithoutSharingHandlerWhenAcquiringOrReleasingInEitherModeThenInvalidMemObjectIsReturned) {
+    const cl_mem nullObject = nullptr;
+    for (const int32_t inPlaceMode : {0, 1}) {
+        debugManager.flags.LeoInPlaceSharingAcquireRelease.set(inPlaceMode);
+        for (const cl_mem object : {nullObject, plainBuffer}) {
+            EXPECT_EQ(CL_INVALID_MEM_OBJECT, acquire(1, &object)) << "in-place mode: " << inPlaceMode;
+            EXPECT_EQ(CL_INVALID_MEM_OBJECT, release(1, &object)) << "in-place mode: " << inPlaceMode;
+        }
+        EXPECT_FALSE(capturingCmdList.appendBarrierArgs.wasCalled());
+        EXPECT_FALSE(capturingCmdList.appendHostFunctionArgs.wasCalled());
+    }
 }
 
-TEST_F(CommandQueueSharingTest, givenInPlaceModeAndObjectListNotMatchingObjectCountWhenAcquiringOrReleasingThenInvalidValueIsReturned) {
-    debugManager.flags.LeoInPlaceSharingAcquireRelease.set(1);
+TEST_F(CommandQueueSharingTest, givenObjectListNotMatchingObjectCountWhenAcquiringOrReleasingInEitherModeThenInvalidValueIsReturned) {
+    for (const int32_t inPlaceMode : {0, 1}) {
+        debugManager.flags.LeoInPlaceSharingAcquireRelease.set(inPlaceMode);
 
-    EXPECT_EQ(CL_INVALID_VALUE, acquire(1, nullptr));
-    EXPECT_EQ(CL_INVALID_VALUE, release(1, nullptr));
-    EXPECT_EQ(CL_INVALID_VALUE, acquire(0, &sharedBuffer));
-    EXPECT_EQ(CL_INVALID_VALUE, release(0, &sharedBuffer));
-    EXPECT_EQ(0u, getSharedMemObj()->acquireCount.load());
-    EXPECT_FALSE(capturingCmdList.appendBarrierArgs.wasCalled());
+        EXPECT_EQ(CL_INVALID_VALUE, acquire(1, nullptr)) << "in-place mode: " << inPlaceMode;
+        EXPECT_EQ(CL_INVALID_VALUE, release(1, nullptr)) << "in-place mode: " << inPlaceMode;
+        EXPECT_EQ(CL_INVALID_VALUE, acquire(0, &sharedBuffer)) << "in-place mode: " << inPlaceMode;
+        EXPECT_EQ(CL_INVALID_VALUE, release(0, &sharedBuffer)) << "in-place mode: " << inPlaceMode;
+        EXPECT_EQ(0u, getSharedMemObj()->acquireCount.load());
+        EXPECT_FALSE(capturingCmdList.appendBarrierArgs.wasCalled());
+        EXPECT_FALSE(capturingCmdList.appendHostFunctionArgs.wasCalled());
+    }
+}
+
+TEST_F(CommandQueueSharingTest, givenObjectWithoutSharingHandlerAfterSharedObjectWhenAcquiringThenInvalidMemObjectIsReturnedAndNothingIsAcquired) {
+    const cl_mem memObjects[] = {sharedBuffer, plainBuffer};
+    for (const int32_t inPlaceMode : {0, 1}) {
+        debugManager.flags.LeoInPlaceSharingAcquireRelease.set(inPlaceMode);
+
+        EXPECT_EQ(CL_INVALID_MEM_OBJECT, acquire(2, memObjects)) << "in-place mode: " << inPlaceMode;
+        EXPECT_EQ(0u, getSharedMemObj()->acquireCount.load());
+        EXPECT_EQ(0u, sharingHandler->synchronizeObjectCalled);
+        EXPECT_FALSE(capturingCmdList.appendBarrierArgs.wasCalled());
+        EXPECT_FALSE(capturingCmdList.appendHostFunctionArgs.wasCalled());
+    }
+}
+
+TEST_F(CommandQueueSharingTest, givenObjectWithoutSharingHandlerAfterSharedObjectWhenReleasingThenInvalidMemObjectIsReturnedAndNothingIsReleased) {
+    const cl_mem memObjects[] = {sharedBuffer, plainBuffer};
+    getSharedMemObj()->acquireCount = 1u;
+    for (const int32_t inPlaceMode : {0, 1}) {
+        debugManager.flags.LeoInPlaceSharingAcquireRelease.set(inPlaceMode);
+
+        EXPECT_EQ(CL_INVALID_MEM_OBJECT, release(2, memObjects)) << "in-place mode: " << inPlaceMode;
+        EXPECT_EQ(1u, getSharedMemObj()->acquireCount.load());
+        EXPECT_EQ(0u, sharingHandler->releaseResourceCalled);
+        EXPECT_FALSE(capturingCmdList.appendBarrierArgs.wasCalled());
+        EXPECT_FALSE(capturingCmdList.appendHostFunctionArgs.wasCalled());
+        EXPECT_FALSE(capturingCmdList.hostSynchronizeArgs.wasCalled());
+    }
+    getSharedMemObj()->acquireCount = 0u;
 }
 
 } // namespace ult

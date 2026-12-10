@@ -22,6 +22,7 @@
 #include "level_zero/api/opencl/source/event/leo_event.h"
 #include "level_zero/api/opencl/source/helpers/cl_to_l0_handles.h"
 #include "level_zero/api/opencl/source/helpers/l0_to_cl_return_types_mapper.h"
+#include "level_zero/api/opencl/source/helpers/leo_cl_validators.h"
 #include "level_zero/api/opencl/source/helpers/leo_get_info_status_mapper.h"
 #include "level_zero/api/opencl/source/helpers/leo_info_writer.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
@@ -43,13 +44,15 @@ bool isAllocationDisplayable(const NEO::GraphicsAllocation &graphicsAllocation) 
     return (gmm != nullptr) && (gmm->gmmResourceInfo != nullptr) && gmm->gmmResourceInfo->isDisplayable();
 }
 
-bool isValidMemObjectList(cl_uint numObjects, const cl_mem *memObjects) {
-    return (memObjects == nullptr) == (numObjects == 0);
-}
-
-MemObj *toSharedMemObject(cl_mem object) {
-    auto memObject = castToObject<MemObj>(object);
-    return (memObject != nullptr && memObject->peekSharingHandler() != nullptr) ? memObject : nullptr;
+cl_int validateSharedMemObjects(cl_uint numObjects, const cl_mem *memObjects) {
+    const MemObjList memObjList{memObjects, numObjects};
+    if (const auto listResult = validateObject(memObjList); listResult != CL_SUCCESS) {
+        return listResult;
+    }
+    const bool allShared = std::ranges::all_of(memObjList, [](cl_mem object) {
+        return castToObject<MemObj>(object)->peekSharingHandler() != nullptr;
+    });
+    return allShared ? CL_SUCCESS : CL_INVALID_MEM_OBJECT;
 }
 
 ze_command_queue_priority_t toL0Priority(cl_queue_priority_khr priority) {
@@ -238,10 +241,6 @@ cl_int CommandQueue::acquireSharedObjectsInPlace(cl_uint numObjects,
                                                  const cl_event *eventWaitList,
                                                  cl_event *oclEvent,
                                                  cl_uint cmdType) {
-    if (!isValidMemObjectList(numObjects, memObjects)) {
-        return CL_INVALID_VALUE;
-    }
-
     std::unique_ptr<Event> signalEvent;
     if (const auto result = Event::createIfRequested(oclEvent, cmdType, this, signalEvent); result != CL_SUCCESS) [[unlikely]] {
         return result;
@@ -249,11 +248,7 @@ cl_int CommandQueue::acquireSharedObjectsInPlace(cl_uint numObjects,
 
     const auto rootDeviceIndex = this->clDevice->getDevice().getRootDeviceIndex();
     for (const auto object : std::span{memObjects, numObjects}) {
-        auto memObject = toSharedMemObject(object);
-        if (memObject == nullptr) {
-            return CL_INVALID_MEM_OBJECT;
-        }
-
+        auto memObject = castToObject<MemObj>(object);
         auto result = memObject->peekSharingHandler()->acquire(memObject, rootDeviceIndex);
         if (result != CL_SUCCESS) {
             return result;
@@ -270,10 +265,6 @@ cl_int CommandQueue::releaseSharedObjectsInPlace(cl_uint numObjects,
                                                  const cl_event *eventWaitList,
                                                  cl_event *oclEvent,
                                                  cl_uint cmdType) {
-    if (!isValidMemObjectList(numObjects, memObjects)) {
-        return CL_INVALID_VALUE;
-    }
-
     std::unique_ptr<Event> signalEvent;
     if (const auto result = Event::createIfRequested(oclEvent, cmdType, this, signalEvent); result != CL_SUCCESS) [[unlikely]] {
         return result;
@@ -305,11 +296,7 @@ cl_int CommandQueue::releaseSharedObjectsInPlace(cl_uint numObjects,
     bool isDisplayableReleased = false;
     const auto rootDeviceIndex = this->clDevice->getDevice().getRootDeviceIndex();
     for (const auto object : std::span{memObjects, numObjects}) {
-        auto memObject = toSharedMemObject(object);
-        if (memObject == nullptr) {
-            return CL_INVALID_MEM_OBJECT;
-        }
-
+        auto memObject = castToObject<MemObj>(object);
         auto graphicsAllocation = memObject->getGraphicsAllocation(rootDeviceIndex);
         if (graphicsAllocation != nullptr) {
             isImageReleased |= graphicsAllocation->getAllocationType() == NEO::AllocationType::sharedImage;
@@ -373,6 +360,10 @@ cl_int CommandQueue::enqueueSharingOperation(cl_uint numObjects,
                                              const cl_event *eventWaitList,
                                              cl_event *oclEvent,
                                              cl_uint cmdType) {
+    if (const auto validationResult = validateSharedMemObjects(numObjects, memObjects); validationResult != CL_SUCCESS) {
+        return validationResult;
+    }
+
     if (isInPlaceSharingAcquireReleaseEnabled(cmdType)) {
         if constexpr (operation == SharingOperation::acquire) {
             return this->acquireSharedObjectsInPlace(numObjects, memObjects, numEventsInWaitList, eventWaitList, oclEvent, cmdType);
