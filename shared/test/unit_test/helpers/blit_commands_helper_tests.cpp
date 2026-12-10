@@ -1799,6 +1799,63 @@ HWTEST_F(BlitTests, givenBlitPropertiesContainerWithNullSrcOrDstAllocationWhenEs
     }
 }
 
+HWTEST_F(BlitTests, givenCopySplitIntoManyBlitsAcrossRowsWhenDispatchBlitCommandsForBufferPerRowThenBlitsOfSameSizeDifferOnlyInAddresses) {
+    using XY_COPY_BLT = typename FamilyType::XY_COPY_BLT;
+    DebugManagerStateRestore restorer;
+    constexpr size_t copyChunkSize = 512 * MemoryConstants::kiloByte;
+    debugManager.flags.OverrideBcsCopyChunkSize.set(static_cast<int32_t>(copyChunkSize));
+    auto &rootDeviceEnvironment = pDevice->getRootDeviceEnvironmentRef();
+
+    MockGraphicsAllocation srcAlloc(nullptr, 0x100000, 0);
+    MockGraphicsAllocation dstAlloc(nullptr, 0x40000000, 0);
+    constexpr size_t rowSize = 3 * copyChunkSize + 1;
+    constexpr size_t rowCount = 2;
+    auto blitProperties = BlitProperties::constructPropertiesForCopy(&dstAlloc, 0, &srcAlloc, 0,
+                                                                     0, 0, {rowSize, rowCount, 1}, rowSize, 0, rowSize, 0, nullptr, false);
+
+    uint32_t streamBuffer[1024] = {};
+    LinearStream stream(streamBuffer, sizeof(streamBuffer));
+    BlitCommandsHelper<FamilyType>::dispatchBlitCommandsForBufferPerRow(blitProperties, stream, rootDeviceEnvironment);
+
+    GenCmdList cmdList;
+    ASSERT_TRUE(FamilyType::Parse::parseCommandBuffer(cmdList, stream.getCpuBase(), stream.getUsed()));
+    auto blits = findAll<XY_COPY_BLT *>(cmdList.begin(), cmdList.end());
+
+    auto withoutAddresses = [](const XY_COPY_BLT &blit) {
+        auto blitWithoutAddresses = blit;
+        blitWithoutAddresses.setSourceBaseAddress(0);
+        blitWithoutAddresses.setDestinationBaseAddress(0);
+        return blitWithoutAddresses;
+    };
+
+    std::vector<XY_COPY_BLT> firstBlitOfEachSize;
+    size_t blitIndex = 0;
+    for (size_t row = 0; row < rowCount; row++) {
+        uint64_t offsetInRow = 0;
+        while (offsetInRow < rowSize) {
+            ASSERT_LT(blitIndex, blits.size());
+            const auto blit = genCmdCast<XY_COPY_BLT *>(*blits[blitIndex++]);
+            EXPECT_EQ(blitProperties.srcGpuAddress + row * blitProperties.srcRowPitch + offsetInRow, blit->getSourceBaseAddress());
+            EXPECT_EQ(blitProperties.dstGpuAddress + row * blitProperties.dstRowPitch + offsetInRow, blit->getDestinationBaseAddress());
+
+            const auto blitWithoutAddresses = withoutAddresses(*blit);
+            auto sameSizeBlit = std::find_if(firstBlitOfEachSize.begin(), firstBlitOfEachSize.end(), [&](const XY_COPY_BLT &firstBlit) {
+                return firstBlit.getDestinationX2CoordinateRight() == blit->getDestinationX2CoordinateRight() &&
+                       firstBlit.getDestinationY2CoordinateBottom() == blit->getDestinationY2CoordinateBottom();
+            });
+            if (sameSizeBlit == firstBlitOfEachSize.end()) {
+                firstBlitOfEachSize.push_back(blitWithoutAddresses);
+            } else {
+                EXPECT_EQ(0, memcmp(&*sameSizeBlit, &blitWithoutAddresses, sizeof(XY_COPY_BLT))) << blitIndex;
+            }
+            offsetInRow += static_cast<uint64_t>(blit->getDestinationX2CoordinateRight()) * blit->getDestinationY2CoordinateBottom();
+        }
+        EXPECT_EQ(rowSize, offsetInRow);
+    }
+    EXPECT_EQ(blits.size(), blitIndex);
+    EXPECT_LT(firstBlitOfEachSize.size() + rowCount, blits.size());
+}
+
 HWTEST2_PRODUCT_F(BlitTests, givenPlatformWithBlitSyncPropertiesWithAndWithoutUseAdditionalPropertiesWhenCallingDispatchBlitCommandForBufferPerRowThenValidateMiFlushBehavior, WithoutGen12Lp) {
     using MI_FLUSH_DW = typename FamilyType::MI_FLUSH_DW;
     uint32_t src[] = {1, 2, 3, 4};
@@ -1851,6 +1908,48 @@ HWTEST2_PRODUCT_F(BlitTests, givenPlatformWithBlitSyncPropertiesWithAndWithoutUs
     EXPECT_EQ(0u, miFlushCountWithAdditionalProps);
     EXPECT_GT(miFlushCountWithoutAdditionalProps, 0u);
     EXPECT_LT(streamWithAdditionalProps.getUsed(), streamWithoutAdditionalProps.getUsed());
+}
+
+HWTEST2_PRODUCT_F(BlitTests, givenAdditionalBlitPropertiesWhenDispatchBlitCommandsForBufferPerRowWithManyBlitsThenMiddleBlitsMatchBlitsDispatchedWithoutAdditionalProperties, WithoutGen12Lp) {
+    using XY_COPY_BLT = typename FamilyType::XY_COPY_BLT;
+    DebugManagerStateRestore restorer;
+    constexpr size_t copyChunkSize = 512 * MemoryConstants::kiloByte;
+    debugManager.flags.OverrideBcsCopyChunkSize.set(static_cast<int32_t>(copyChunkSize));
+    auto &rootDeviceEnvironment = pDevice->getRootDeviceEnvironmentRef();
+
+    MockGraphicsAllocation srcAlloc(nullptr, 0x100000, 0);
+    MockGraphicsAllocation dstAlloc(nullptr, 0x40000000, 0);
+    auto blitProperties = BlitProperties::constructPropertiesForCopy(&dstAlloc, 0, &srcAlloc, 0,
+                                                                     0, 0, {4 * copyChunkSize, 1, 1}, 0, 0, 0, 0, nullptr, false);
+
+    auto dispatchBlits = [&](uint32_t *streamBuffer, size_t streamBufferSize) {
+        LinearStream stream(streamBuffer, streamBufferSize);
+        BlitCommandsHelper<FamilyType>::dispatchBlitCommandsForBufferPerRow(blitProperties, stream, rootDeviceEnvironment);
+
+        GenCmdList cmdList;
+        EXPECT_TRUE(FamilyType::Parse::parseCommandBuffer(cmdList, stream.getCpuBase(), stream.getUsed()));
+        std::vector<XY_COPY_BLT> blits;
+        for (auto &blit : findAll<XY_COPY_BLT *>(cmdList.begin(), cmdList.end())) {
+            blits.push_back(*genCmdCast<XY_COPY_BLT *>(*blit));
+        }
+        return blits;
+    };
+
+    uint32_t streamBufferWithoutAdditionalProps[1024] = {};
+    const auto blitsWithoutAdditionalProps = dispatchBlits(streamBufferWithoutAdditionalProps, sizeof(streamBufferWithoutAdditionalProps));
+
+    rootDeviceEnvironment.productHelper.reset(new MockProductHelperHw<productFamily>);
+    static_cast<MockProductHelperHw<productFamily> *>(rootDeviceEnvironment.productHelper.get())->enableAdditionalBlitProperties = true;
+    ASSERT_TRUE(rootDeviceEnvironment.getProductHelper().useAdditionalBlitProperties(blitProperties));
+
+    uint32_t streamBufferWithAdditionalProps[1024] = {};
+    const auto blitsWithAdditionalProps = dispatchBlits(streamBufferWithAdditionalProps, sizeof(streamBufferWithAdditionalProps));
+
+    ASSERT_EQ(blitsWithoutAdditionalProps.size(), blitsWithAdditionalProps.size());
+    ASSERT_LE(4u, blitsWithAdditionalProps.size());
+    for (size_t i = 1; i < blitsWithAdditionalProps.size() - 1; i++) {
+        EXPECT_EQ(0, memcmp(&blitsWithoutAdditionalProps[i], &blitsWithAdditionalProps[i], sizeof(XY_COPY_BLT))) << i;
+    }
 }
 
 HWTEST2_PRODUCT_F(BlitTests, givenPlatformWithBlitSyncPropertiesWithAndWithoutUseAdditionalPropertiesWhenCallingDispatchBlitCommandForBufferRegionThenValidateMiFlushBehavior, WithoutGen12Lp) {

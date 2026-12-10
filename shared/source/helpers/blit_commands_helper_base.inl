@@ -358,6 +358,11 @@ BlitCommandsResult BlitCommandsHelper<GfxFamily>::dispatchBlitCommandsForBufferP
     const uint64_t blitsPerFlush = std::max<uint64_t>(writeSplitHeight / maxHeight, 1u);
     uint64_t blitsSinceLastFlush = 0;
 
+    using XY_COPY_BLT = typename GfxFamily::XY_COPY_BLT;
+    auto cachedCmd = bltCmd;
+    uint64_t cachedWidth = 0;
+    uint64_t cachedHeight = 0;
+
     BlitCommandsResult result{};
     bool firstCommand = true;
     for (uint64_t slice = 0; slice < blitProperties.copySize.z; slice++) {
@@ -366,7 +371,6 @@ BlitCommandsResult BlitCommandsHelper<GfxFamily>::dispatchBlitCommandsForBufferP
             uint64_t sizeToBlit = blitProperties.copySize.x;
             bool lastIteration = (slice == blitProperties.copySize.z - 1) && (row == blitProperties.copySize.y - 1);
             while (sizeToBlit != 0) {
-                auto tmpCmd = bltCmd;
                 if (sizeToBlit > maxWidth) {
                     // dispatch 2D blit: maxBlitWidth x (1 .. maxBlitHeight)
                     width = maxWidth;
@@ -379,28 +383,40 @@ BlitCommandsResult BlitCommandsHelper<GfxFamily>::dispatchBlitCommandsForBufferP
                 auto blitSize = width * height;
                 bool lastCommand = lastIteration && (sizeToBlit - blitSize == 0);
 
-                tmpCmd.setDestinationX2CoordinateRight(static_cast<uint32_t>(width));
-                tmpCmd.setDestinationY2CoordinateBottom(static_cast<uint32_t>(height));
-                tmpCmd.setDestinationPitch(static_cast<uint32_t>(width));
-                tmpCmd.setSourcePitch(static_cast<uint32_t>(width));
-
-                auto dstAddr = calculateBlitCommandDestinationBaseAddress(blitProperties, offset, row, slice);
-                auto srcAddr = calculateBlitCommandSourceBaseAddress(blitProperties, offset, row, slice);
+                const uint64_t dstAddr = calculateBlitCommandDestinationBaseAddress(blitProperties, offset, row, slice);
+                const uint64_t srcAddr = calculateBlitCommandSourceBaseAddress(blitProperties, offset, row, slice);
 
                 PRINT_STRING(debugManager.flags.PrintBlitDispatchDetails.get(), stdout,
                              "\nBlit command. width: %u, height: %u, srcAddr: %#llx, dstAddr: %#llx ", width, height, srcAddr, dstAddr);
 
-                tmpCmd.setDestinationBaseAddress(dstAddr);
-                tmpCmd.setSourceBaseAddress(srcAddr);
-                if (hasAdditionalBlitProperties && (firstCommand || lastCommand)) {
-                    applyAdditionalBlitProperties(blitProperties, tmpCmd, rootDeviceEnvironment, lastCommand, firstCommand);
-                    firstCommand = false;
+                const bool applyAdditionalProperties = hasAdditionalBlitProperties && (firstCommand || lastCommand);
+                auto bltStream = linearStream.getSpaceForCmd<XY_COPY_BLT>();
+                if (!applyAdditionalProperties && width == cachedWidth && height == cachedHeight) {
+                    *bltStream = cachedCmd;
+                    bltStream->setSourceBaseAddress(srcAddr);
+                    bltStream->setDestinationBaseAddress(dstAddr);
+                } else {
+                    auto tmpCmd = bltCmd;
+                    tmpCmd.setDestinationX2CoordinateRight(static_cast<uint32_t>(width));
+                    tmpCmd.setDestinationY2CoordinateBottom(static_cast<uint32_t>(height));
+                    tmpCmd.setDestinationPitch(static_cast<uint32_t>(width));
+                    tmpCmd.setSourcePitch(static_cast<uint32_t>(width));
+                    tmpCmd.setDestinationBaseAddress(dstAddr);
+                    tmpCmd.setSourceBaseAddress(srcAddr);
+                    if (applyAdditionalProperties) {
+                        applyAdditionalBlitProperties(blitProperties, tmpCmd, rootDeviceEnvironment, lastCommand, firstCommand);
+                        firstCommand = false;
+                    }
+
+                    appendBlitCommandsForBuffer(blitProperties, tmpCmd, rootDeviceEnvironment);
+                    *bltStream = tmpCmd;
+
+                    if (!applyAdditionalProperties) {
+                        cachedCmd = tmpCmd;
+                        cachedWidth = width;
+                        cachedHeight = height;
+                    }
                 }
-
-                appendBlitCommandsForBuffer(blitProperties, tmpCmd, rootDeviceEnvironment);
-
-                auto bltStream = linearStream.getSpaceForCmd<typename GfxFamily::XY_COPY_BLT>();
-                *bltStream = tmpCmd;
                 if (lastCommand) {
                     result.lastBlitCommand = bltStream;
                 }
