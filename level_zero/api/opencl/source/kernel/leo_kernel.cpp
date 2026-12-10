@@ -12,7 +12,6 @@
 #include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/execution_environment/root_device_environment.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
-#include "shared/source/helpers/get_info.h"
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/helpers/kernel_helpers.h"
@@ -23,7 +22,7 @@
 #include "level_zero/api/opencl/source/context/leo_context.h"
 #include "level_zero/api/opencl/source/helpers/l0_to_cl_return_types_mapper.h"
 #include "level_zero/api/opencl/source/helpers/leo_cl_validators.h"
-#include "level_zero/api/opencl/source/helpers/leo_get_info_status_mapper.h"
+#include "level_zero/api/opencl/source/helpers/leo_info_writer.h"
 #include "level_zero/api/opencl/source/kernel/leo_kernel_info_cl.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_buffer.h"
@@ -41,32 +40,6 @@ namespace NEO {
 namespace LEO {
 
 namespace {
-
-class InfoWriter {
-  public:
-    InfoWriter(void *paramValue, size_t paramValueSize, size_t *paramValueSizeRet)
-        : paramValue(paramValue), paramValueSize(paramValueSize), paramValueSizeRet(paramValueSizeRet) {}
-
-    cl_int writeBytes(const void *src, size_t srcSize) const {
-        const auto getInfoStatus = GetInfo::getInfo(this->paramValue, this->paramValueSize, src, srcSize);
-        GetInfo::setParamValueReturnSize(this->paramValueSizeRet, srcSize, getInfoStatus);
-        return changeGetInfoStatusToCLResultType(getInfoStatus);
-    }
-
-    template <typename DataType>
-    cl_int writeValue(const DataType &value) const {
-        return this->writeBytes(&value, sizeof(value));
-    }
-
-    cl_int writeString(const std::string &value) const {
-        return this->writeBytes(value.c_str(), value.length() + 1);
-    }
-
-  private:
-    void *paramValue;
-    size_t paramValueSize;
-    size_t *paramValueSizeRet;
-};
 
 template <typename SourceT>
 std::array<uint32_t, 3> toUint32Dims(cl_uint workDim, const SourceT *values, uint32_t defaultValue) {

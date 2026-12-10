@@ -29,6 +29,8 @@ class AsyncEventsHandler {
     void closeThread();
 
   protected:
+    static constexpr size_t initialListCapacity = 64u;
+
     Event *processList();
     static void *asyncProcess(void *arg);
     void drainAndReleaseEvents(std::unique_lock<std::mutex> &lock);
@@ -42,7 +44,7 @@ class AsyncEventsHandler {
     std::unique_ptr<Thread> thread;
     std::mutex asyncMtx;
     std::condition_variable asyncCond;
-    std::atomic<bool> allowAsyncProcess;
+    std::atomic<bool> allowAsyncProcess = false;
 };
 
 } // namespace LEO

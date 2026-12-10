@@ -33,7 +33,7 @@ RegularEventsManager::~RegularEventsManager() {
 }
 
 ze_event_handle_t RegularEventsManager::obtainEvent(bool timestamp) {
-    std::lock_guard<std::mutex> lock(this->mtx);
+    std::lock_guard lock{this->mtx};
 
     auto &group = this->getGroup(timestamp);
     if (auto event = this->reuseFreeEvent(group)) {
@@ -65,7 +65,7 @@ ze_event_handle_t RegularEventsManager::reuseFreeEvent(EventPoolGroup &group) {
 }
 
 void RegularEventsManager::returnEvent(ze_event_handle_t event, bool timestamp) {
-    std::lock_guard<std::mutex> lock(this->mtx);
+    std::lock_guard lock{this->mtx};
 
     auto &group = this->getGroup(timestamp);
     if (zeEventQueryStatus(event) == ZE_RESULT_SUCCESS) {
@@ -77,11 +77,11 @@ void RegularEventsManager::returnEvent(ze_event_handle_t event, bool timestamp) 
 
 ze_event_handle_t RegularEventsManager::takeCompletedPendingEvent(EventPoolGroup &group) {
     auto isCompleted = [](ze_event_handle_t event) { return zeEventQueryStatus(event) == ZE_RESULT_SUCCESS; };
-    auto completedBegin = std::find_if(group.pendingEvents.begin(), group.pendingEvents.end(), isCompleted);
+    auto completedBegin = std::ranges::find_if(group.pendingEvents, isCompleted);
     if (completedBegin == group.pendingEvents.end()) {
         return nullptr;
     }
-    auto completedEnd = std::find_if_not(std::next(completedBegin), group.pendingEvents.end(), isCompleted);
+    auto completedEnd = std::ranges::find_if_not(std::next(completedBegin), group.pendingEvents.end(), isCompleted);
     group.freeEvents.insert(group.freeEvents.end(), completedBegin, completedEnd);
     group.pendingEvents.erase(completedBegin, completedEnd);
 

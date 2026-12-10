@@ -24,11 +24,14 @@
 #include "level_zero/api/opencl/source/event/leo_async_events_handler.h"
 #include "level_zero/api/opencl/source/helpers/l0_to_cl_return_types_mapper.h"
 #include "level_zero/api/opencl/source/helpers/leo_get_info_status_mapper.h"
+#include "level_zero/api/opencl/source/helpers/leo_info_writer.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/api/opencl/source/platform/leo_platform.h"
 #include "level_zero/core/source/cmdlist/cmdlist.h"
 #include "level_zero/core/source/device/device.h"
 #include "level_zero/core/source/event/event.h"
+
+#include <utility>
 
 namespace NEO {
 namespace LEO {
@@ -62,19 +65,15 @@ Event::Event(cl_command_type commandType, NEO::LEO::CommandQueue *commandQueue) 
     this->perfCountersEnabled = commandQueue->isPerfCountersEnabled();
 }
 
-Event::Event(NEO::LEO::Context *context) : commandType(CL_COMMAND_USER), context(context) {
+Event::Event(NEO::LEO::Context *context) : commandType(CL_COMMAND_USER), backing(EventBacking::regular), context(context) {
     UNRECOVERABLE_IF(!context);
     context->incRefInternal();
-    this->backing = EventBacking::regular;
     this->eventHandle = context->obtainRegularEvent(false);
 }
 
 Event::~Event() {
-    auto lastStatus = this->eventStatus.load();
-    if (lastStatus > CL_COMPLETE) {
-        lastStatus = executionTerminatedOnDestruction;
-    }
-    this->completeExecution(lastStatus);
+    const auto lastStatus = this->eventStatus.load();
+    this->completeExecution(lastStatus > CL_COMPLETE ? executionTerminatedOnDestruction : lastStatus);
 
     this->arbEvent.reset();
 
@@ -104,42 +103,34 @@ cl_int Event::getProfilingInfo(cl_profiling_info paramName, size_t paramValueSiz
         return CL_PROFILING_INFO_NOT_AVAILABLE;
     }
 
-    auto device = getL0Object()->getDevice();
-    auto neoDevice = device->getNEODevice();
-    auto resolution = neoDevice->getDeviceInfo().profilingTimerResolution;
-
     const ProfilingInfo *anchor = nullptr;
     switch (paramName) {
     case CL_PROFILING_COMMAND_QUEUED:
-        anchor = &queueTimeStamp;
+        anchor = &this->queueTimeStamp;
         break;
     case CL_PROFILING_COMMAND_SUBMIT:
-        anchor = &submitTimeStamp;
+        anchor = &this->submitTimeStamp;
         break;
     case CL_PROFILING_COMMAND_START:
-        anchor = &startTimeStamp;
+        anchor = &this->startTimeStamp;
         break;
     case CL_PROFILING_COMMAND_END:
     case CL_PROFILING_COMMAND_COMPLETE:
-        anchor = &endTimeStamp;
+        anchor = &this->endTimeStamp;
         break;
-    case CL_PROFILING_COMMAND_PERFCOUNTERS_INTEL: {
-        if (!this->perfCountersEnabled) {
-            return CL_INVALID_VALUE;
-        }
-        if (!this->cmdQueue->getPerfCounters()->getApiReport(this->perfCounterNode, paramValueSize, paramValue, paramValueSizeRet,
-                                                             this->queryAndUpdateEventStatus() == CL_COMPLETE)) {
-            return CL_PROFILING_INFO_NOT_AVAILABLE;
-        }
-        return CL_SUCCESS;
-    }
+    case CL_PROFILING_COMMAND_PERFCOUNTERS_INTEL:
+        return this->getPerfCountersReport(paramValueSize, paramValue, paramValueSizeRet);
     default:
         return CL_INVALID_VALUE;
     }
 
+    auto device = this->getL0Object()->getDevice();
+    auto neoDevice = device->getNEODevice();
+    const auto resolution = neoDevice->getDeviceInfo().profilingTimerResolution;
+
     // calculateProfilingData can move the submit/queue anchors, so a second pass would shift them again.
     // The query can wait for the timestamp writeback, so it runs before ownership is taken.
-    if (!dataCalculated.load(std::memory_order_acquire)) {
+    if (!this->dataCalculated.load(std::memory_order_acquire)) {
         ze_kernel_timestamp_result_t ts{};
         auto queryResult = this->queryKernelTimestamp(ts);
         if (queryResult != ZE_RESULT_SUCCESS) {
@@ -147,38 +138,42 @@ cl_int Event::getProfilingInfo(cl_profiling_info paramName, size_t paramValueSiz
         }
 
         auto lock = this->takeOwnership();
-        if (!dataCalculated) {
+        if (!this->dataCalculated) {
             auto &gfxCoreHelper = neoDevice->getGfxCoreHelper();
             const uint32_t kernelTimestampValidBits = neoDevice->getHardwareInfo().capabilityTable.kernelTimestampValidBits;
             uint64_t contextCompleteTS = 0; // no separate device-enqueue completion writeback -> complete == end
             NEO::calculateProfilingData(gfxCoreHelper, *neoDevice->getOSTime(), resolution, kernelTimestampValidBits,
-                                        queueTimeStamp, submitTimeStamp, startTimeStamp, endTimeStamp, completeTimeStamp,
+                                        this->queueTimeStamp, this->submitTimeStamp, this->startTimeStamp, this->endTimeStamp, this->completeTimeStamp,
                                         ts.global.kernelStart, ts.global.kernelEnd, &contextCompleteTS, ts.global.kernelStart);
-            dataCalculated.store(true, std::memory_order_release);
+            this->dataCalculated.store(true, std::memory_order_release);
         }
     }
 
     const uint64_t timestamp = device->getGfxCoreHelper().getGpuTimeStampInNS(anchor->gpuTimeStamp, resolution);
+    return InfoWriter(paramValue, paramValueSize, paramValueSizeRet).writeValue(timestamp);
+}
 
-    auto getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, &timestamp, sizeof(timestamp));
-    GetInfo::setParamValueReturnSize(paramValueSizeRet, sizeof(timestamp), getInfoStatus);
-
-    return changeGetInfoStatusToCLResultType(getInfoStatus);
+cl_int Event::getPerfCountersReport(size_t paramValueSize, void *paramValue, size_t *paramValueSizeRet) {
+    if (!this->perfCountersEnabled) {
+        return CL_INVALID_VALUE;
+    }
+    const bool isEventCompleted = this->queryAndUpdateEventStatus() == CL_COMPLETE;
+    if (!this->cmdQueue->getPerfCounters()->getApiReport(this->perfCounterNode, paramValueSize, paramValue, paramValueSizeRet, isEventCompleted)) {
+        return CL_PROFILING_INFO_NOT_AVAILABLE;
+    }
+    return CL_SUCCESS;
 }
 
 ze_result_t Event::queryKernelTimestamp(ze_kernel_timestamp_result_t &result) {
-    return zeEventQueryKernelTimestamp(eventHandle, &result);
+    return zeEventQueryKernelTimestamp(this->eventHandle, &result);
 }
 
 cl_int Event::getEventInfo(cl_event_info paramName, size_t paramValueSize, void *paramValue, size_t *paramValueSizeRet) {
     GetInfoHelper info(paramValue, paramValueSize, paramValueSizeRet);
 
     switch (paramName) {
-    case CL_EVENT_L0_HANDLE_INTEL: {
-        const auto getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, &this->eventHandle, sizeof(this->eventHandle));
-        GetInfo::setParamValueReturnSize(paramValueSizeRet, sizeof(this->eventHandle), getInfoStatus);
-        return changeGetInfoStatusToCLResultType(getInfoStatus);
-    }
+    case CL_EVENT_L0_HANDLE_INTEL:
+        return InfoWriter(paramValue, paramValueSize, paramValueSizeRet).writeValue(this->eventHandle);
     case CL_EVENT_COMMAND_QUEUE:
         return changeGetInfoStatusToCLResultType(info.set<cl_command_queue>(this->cmdQueue));
     case CL_EVENT_CONTEXT:
@@ -218,29 +213,29 @@ void Event::abortExecutionDueToGpuHang() {
 }
 
 void Event::completeExecution(cl_int executionStatus) {
-    this->eventStatus.store(executionStatus, std::memory_order_seq_cst);
+    this->eventStatus.store(executionStatus);
     this->executeCallbacks(executionStatus);
 }
 
 bool Event::peekHasCallbacks() const {
-    return this->hasCallbacks.load(std::memory_order_seq_cst);
+    return this->hasCallbacks.load();
 }
 
 void Event::addCallback(Callback::ClbFuncT fn, cl_int type, void *data) {
     DEBUG_BREAK_IF((type != CL_RUNNING) && (type != CL_COMPLETE));
     {
-        auto lock = std::unique_lock<std::mutex>(callbacksMtx);
-        callbacks.emplace_back(this, fn, type, data);
-        this->hasCallbacks.store(true, std::memory_order_seq_cst);
+        std::lock_guard lock{this->callbacksMtx};
+        this->callbacks.emplace_back(this, fn, type, data);
+        this->hasCallbacks.store(true);
     }
 
-    auto status = this->peekExecutionStatus();
+    const auto status = this->peekExecutionStatus();
     if (status <= CL_COMPLETE) {
         this->executeCallbacks(status);
     }
 
-    if (!isUserEvent()) {
-        getContext()->getClDevice()->getPlatform()->getAsyncEventsHandler().registerEvent(this);
+    if (!this->isUserEvent()) {
+        this->context->getClDevice()->getPlatform()->getAsyncEventsHandler().registerEvent(this);
     }
 }
 
@@ -251,16 +246,16 @@ void Event::makeResultsVisibleToHost() {
 }
 
 void Event::executeCallbacks(cl_int executionStatus) {
-    if (!this->hasCallbacks.load(std::memory_order_seq_cst)) {
+    if (!this->hasCallbacks.load()) {
         return;
     }
-    bool terminated = executionStatus < 0;
+    const bool terminated = executionStatus < 0;
 
     std::vector<Callback> detachedCallbacks;
     {
-        auto lock = std::unique_lock<std::mutex>(callbacksMtx);
-        detachedCallbacks.swap(callbacks);
-        this->hasCallbacks.store(false, std::memory_order_seq_cst);
+        std::lock_guard lock{this->callbacksMtx};
+        detachedCallbacks.swap(this->callbacks);
+        this->hasCallbacks.store(false);
     }
 
     if ((executionStatus == CL_COMPLETE) && !detachedCallbacks.empty()) {
@@ -285,7 +280,7 @@ cl_int Event::queryAndUpdateEventStatus() {
         return this->eventStatus.load();
     }
 
-    if (!this->eventStatus.compare_exchange_strong(status, CL_COMPLETE, std::memory_order_seq_cst)) {
+    if (!this->eventStatus.compare_exchange_strong(status, CL_COMPLETE)) {
         return status;
     }
 
@@ -324,14 +319,14 @@ std::pair<EventHandleSpan, ze_event_handle_t> Event::setupEvents(cl_uint numEven
     ze_event_handle_t signalEvent = nullptr;
 
     if (event) {
-        auto e = std::make_unique<NEO::LEO::Event>(commandType, commandQueue);
-        signalEvent = e->eventHandle;
+        auto newEvent = std::make_unique<NEO::LEO::Event>(commandType, commandQueue);
+        signalEvent = newEvent->getL0Handle();
 
         if (commandQueue->isProfilingEnabled()) {
-            e->setSubmitTimeStamp();
+            newEvent->setSubmitTimeStamp();
         }
 
-        *event = e.release();
+        *event = newEvent.release();
     }
 
     return {std::move(waitEvents), signalEvent};

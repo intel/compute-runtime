@@ -75,7 +75,7 @@ class Event : public BaseObject<_cl_event> {
             : event(event), callbackFunction(clb), callbackExecutionStatusTarget(type), userData(data) {
         }
 
-        void execute() {
+        void execute() const {
             callbackFunction(event, callbackExecutionStatusTarget, userData);
         }
 
@@ -90,8 +90,6 @@ class Event : public BaseObject<_cl_event> {
         cl_int callbackExecutionStatusTarget;
         void *userData;
     };
-
-    using ProfilingInfo = NEO::ProfilingInfo;
 
     explicit Event(cl_command_type commandType, NEO::LEO::CommandQueue *commandQueue);
     explicit Event(NEO::LEO::Context *context);
@@ -146,6 +144,7 @@ class Event : public BaseObject<_cl_event> {
                               regular,
                               regularTimestamp };
 
+    cl_int getPerfCountersReport(size_t paramValueSize, void *paramValue, size_t *paramValueSizeRet);
     void setQueueTimeStamp();
     void setSubmitTimeStamp();
 
@@ -166,7 +165,7 @@ class Event : public BaseObject<_cl_event> {
     cl_command_type commandType = 0;
     std::atomic<cl_int> eventStatus = CL_SUBMITTED;
 
-    std::unique_ptr<GlArbSyncEvent> arbEvent = nullptr;
+    std::unique_ptr<GlArbSyncEvent> arbEvent;
 
     ze_event_handle_t eventHandle = nullptr;
     EventBacking backing = EventBacking::counterBased;

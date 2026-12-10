@@ -19,33 +19,32 @@ namespace NEO {
 namespace LEO {
 
 AsyncEventsHandler::AsyncEventsHandler() {
-    allowAsyncProcess = false;
-    registerList.reserve(64);
-    list.reserve(64);
-    pendingList.reserve(64);
+    this->registerList.reserve(initialListCapacity);
+    this->list.reserve(initialListCapacity);
+    this->pendingList.reserve(initialListCapacity);
 }
 
 AsyncEventsHandler::~AsyncEventsHandler() {
-    closeThread();
+    this->closeThread();
 }
 
 void AsyncEventsHandler::registerEvent(Event *event) {
-    std::unique_lock<std::mutex> lock(asyncMtx);
-    openThread();
+    std::lock_guard lock{this->asyncMtx};
+    this->openThread();
 
     event->incRefInternal();
-    registerList.push_back(event);
-    asyncCond.notify_one();
+    this->registerList.push_back(event);
+    this->asyncCond.notify_one();
 }
 
 Event *AsyncEventsHandler::processList() {
     Event *sleepCandidate = nullptr;
-    pendingList.clear();
+    this->pendingList.clear();
 
-    for (auto event : list) {
+    for (auto event : this->list) {
         event->updateExecutionStatus();
         if (event->peekHasCallbacks()) {
-            pendingList.push_back(event);
+            this->pendingList.push_back(event);
             if (sleepCandidate == nullptr) {
                 sleepCandidate = event;
             }
@@ -54,13 +53,13 @@ Event *AsyncEventsHandler::processList() {
         }
     }
 
-    list.swap(pendingList);
+    this->list.swap(this->pendingList);
     return sleepCandidate;
 }
 
 void *AsyncEventsHandler::asyncProcess(void *arg) {
     auto self = static_cast<AsyncEventsHandler *>(arg);
-    std::unique_lock<std::mutex> lock(self->asyncMtx, std::defer_lock);
+    std::unique_lock lock{self->asyncMtx, std::defer_lock};
 
     while (true) {
         lock.lock();
@@ -75,7 +74,7 @@ void *AsyncEventsHandler::asyncProcess(void *arg) {
         lock.unlock();
 
         if (auto sleepCandidate = self->processList()) {
-            auto result = sleepCandidate->wait(Event::asyncCompletionWaitTimeoutNs);
+            const auto result = sleepCandidate->wait(Event::asyncCompletionWaitTimeoutNs);
             if ((result != ZE_RESULT_SUCCESS) && (result != ZE_RESULT_NOT_READY)) {
                 sleepCandidate->abortExecutionDueToGpuHang();
             }
@@ -86,42 +85,42 @@ void *AsyncEventsHandler::asyncProcess(void *arg) {
 }
 
 void AsyncEventsHandler::closeThread() {
-    std::unique_lock<std::mutex> lock(asyncMtx);
-    if (allowAsyncProcess) {
-        allowAsyncProcess = false;
-        asyncCond.notify_one();
+    std::unique_lock lock{this->asyncMtx};
+    if (this->allowAsyncProcess) {
+        this->allowAsyncProcess = false;
+        this->asyncCond.notify_one();
         lock.unlock();
-        thread->join();
-        thread.reset();
+        this->thread->join();
+        this->thread.reset();
     }
 }
 
 void AsyncEventsHandler::openThread() {
-    if (!thread) {
-        DEBUG_BREAK_IF(allowAsyncProcess);
-        allowAsyncProcess = true;
-        thread = Thread::createFunc(asyncProcess, this);
+    if (!this->thread) {
+        DEBUG_BREAK_IF(this->allowAsyncProcess);
+        this->allowAsyncProcess = true;
+        this->thread = Thread::createFunc(asyncProcess, this);
     }
 }
 
 void AsyncEventsHandler::transferRegisterList() {
     // An event is registered once per added callback, so the same event can show up here more than
     // once - either several times within this batch or again while it is already being tracked.
-    for (auto event : registerList) {
-        if (std::find(list.begin(), list.end(), event) == list.end()) {
-            list.push_back(event); // adopt the reference registerEvent() took
+    for (auto event : this->registerList) {
+        if (std::ranges::find(this->list, event) == this->list.end()) {
+            this->list.push_back(event); // adopt the reference registerEvent() took
         } else {
             event->decRefInternal(); // already tracked - hand the reference back
         }
     }
-    registerList.clear();
+    this->registerList.clear();
 }
 
 void AsyncEventsHandler::drainAndReleaseEvents(std::unique_lock<std::mutex> &lock) {
     DEBUG_BREAK_IF(!lock.owns_lock());
 
-    auto detachedList = std::exchange(list, {});
-    UNRECOVERABLE_IF(!registerList.empty())
+    auto detachedList = std::exchange(this->list, {});
+    UNRECOVERABLE_IF(!this->registerList.empty());
 
     lock.unlock();
 

@@ -15,6 +15,7 @@ set(LEO_HELPERS_SRCS
     ${CMAKE_CURRENT_SOURCE_DIR}/leo_cl_validators.h
     ${CMAKE_CURRENT_SOURCE_DIR}/leo_convert_color.h
     ${CMAKE_CURRENT_SOURCE_DIR}/leo_get_info_status_mapper.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/leo_info_writer.h
     ${CMAKE_CURRENT_SOURCE_DIR}/leo_gl_helper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/leo_gmm_types_converter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/leo_gmm_types_converter.h

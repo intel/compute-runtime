@@ -116,25 +116,23 @@ cl_int CL_API_CALL clSetEventCallback(cl_event event,
     }
 
     switch (commandExecCallbackType) {
-    default: {
-        return tracingScope.exit(CL_INVALID_VALUE);
-    }
     case CL_QUEUED:
-    case CL_SUBMITTED: {
+    case CL_SUBMITTED:
         funcNotify(event, commandExecCallbackType, userData);
-        return tracingScope.exit(CL_SUCCESS);
-    }
+        break;
     case CL_RUNNING:
-    case CL_COMPLETE: {
-        if (pEvent->queryAndUpdateEventStatus() == CL_COMPLETE) {
-            if (commandExecCallbackType == CL_COMPLETE) {
-                pEvent->makeResultsVisibleToHost();
-            }
-            funcNotify(event, commandExecCallbackType, userData);
-        } else {
+    case CL_COMPLETE:
+        if (pEvent->queryAndUpdateEventStatus() != CL_COMPLETE) {
             pEvent->addCallback(funcNotify, commandExecCallbackType, userData);
+            break;
         }
-    }
+        if (commandExecCallbackType == CL_COMPLETE) {
+            pEvent->makeResultsVisibleToHost();
+        }
+        funcNotify(event, commandExecCallbackType, userData);
+        break;
+    default:
+        return tracingScope.exit(CL_INVALID_VALUE);
     }
     return tracingScope.exit(CL_SUCCESS);
 }
