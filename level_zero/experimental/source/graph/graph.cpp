@@ -1609,10 +1609,6 @@ ze_result_t Closure<CaptureApi::zetCommandListAppendMetricMemoryBarrier>::instan
     return target->appendMetricMemoryBarrier();
 }
 
-ze_result_t Closure<CaptureApi::zetCommandListAppendMarkerExp>::instantiateTo(L0::CommandList *executionTarget, ClosureExternalStorage &, ClosureInstantiateContext &, std::optional<EventParams>) const {
-    return L0::metricAppendMarker(resolveExecutionTargetForInstantiate(executionTarget, apiArgs.hCommandList), apiArgs.hMetricGroup, apiArgs.value);
-}
-
 Closure<CaptureApi::zeCommandListAppendLaunchKernel>::IndirectArgs::IndirectArgs(const ApiArgs &apiArgs, ClosureExternalStorage &externalStorage) : IndirectArgsWithWaitEvents(apiArgs, externalStorage) {
     this->launchKernelArgs = *apiArgs.launchKernelArgs;
     auto kernel = static_cast<KernelImp *>(Kernel::fromHandle(apiArgs.kernelHandle));
@@ -2068,11 +2064,6 @@ ze_result_t Closure<CaptureApi::zetCommandListAppendMetricQueryEnd>::invokeVisit
 ze_result_t Closure<CaptureApi::zetCommandListAppendMetricMemoryBarrier>::invokeVisitor(void *visitorCallback, void *userData, ClosureExternalStorage &externalStorage) const {
     auto cb = reinterpret_cast<ze_result_t(ZE_VISITOR_CCONV *)(zet_command_list_handle_t, void *)>(visitorCallback);
     return cb(apiArgs.hCommandList, userData);
-}
-
-ze_result_t Closure<CaptureApi::zetCommandListAppendMarkerExp>::invokeVisitor(void *visitorCallback, void *userData, ClosureExternalStorage &externalStorage) const {
-    auto cb = reinterpret_cast<ze_result_t(ZE_VISITOR_CCONV *)(zet_command_list_handle_t, zet_metric_group_handle_t, uint32_t, void *)>(visitorCallback);
-    return cb(apiArgs.hCommandList, apiArgs.hMetricGroup, apiArgs.value, userData);
 }
 
 ze_result_t Closure<CaptureApi::zeCommandListAppendMemoryCopyWithParameters>::invokeVisitor(void *visitorCallback, void *userData, ClosureExternalStorage &externalStorage) const {

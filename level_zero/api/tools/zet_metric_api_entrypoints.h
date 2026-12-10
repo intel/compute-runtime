@@ -437,15 +437,7 @@ zetCommandListAppendMarkerExp(
     zet_command_list_handle_t hCommandList,
     zet_metric_group_handle_t hMetricGroup,
     uint32_t value) {
-    if (nullptr != hCommandList) {
-        auto cmdList = L0::CommandList::fromHandle(hCommandList);
-        auto ret = cmdList->capture<CaptureApi::zetCommandListAppendMarkerExp>(hCommandList, hMetricGroup, value);
-        if (ret != ZE_RESULT_ERROR_NOT_AVAILABLE) {
-            return ret;
-        }
-    }
-
-    return L0::metricAppendMarker(hCommandList, hMetricGroup, value);
+    return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
 }
 
 } // namespace L0
