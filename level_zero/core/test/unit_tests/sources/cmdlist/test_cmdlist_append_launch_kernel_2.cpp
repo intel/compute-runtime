@@ -1750,7 +1750,8 @@ HWTEST2_F(CommandListAppendLaunchKernel, GivenDebugToggleSetWhenUpdateStreamProp
 
     // policy changed to non-default state
     pCommandList->finalStreamState.stateComputeMode.threadArbitrationPolicy.value = nonDefaultThreadArbitrationPolicy;
-    // another kernel with no policy preference - do not update policy
+    // another kernel with no policy preference, debug toggle disabled - do not update policy
+    debugManager.flags.ForceDefaultThreadArbitrationPolicyIfNotSpecified.set(false);
     pCommandList->updateStreamProperties(kernel, false, launchKernelArgs, false);
     EXPECT_EQ(nonDefaultThreadArbitrationPolicy, pCommandList->finalStreamState.stateComputeMode.threadArbitrationPolicy.value);
 

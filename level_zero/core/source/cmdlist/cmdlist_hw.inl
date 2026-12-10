@@ -4917,12 +4917,21 @@ inline bool getFusedEuDisabled(Kernel &kernel, Device *device, const ze_group_co
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
+int32_t CommandListCoreFamily<gfxCoreFamily>::getKernelThreadArbitrationPolicy(const Kernel &kernel) const {
+    int32_t threadArbitrationPolicy = kernel.getThreadArbitrationPolicy();
+    if (threadArbitrationPolicy == NEO::ThreadArbitrationPolicy::NotPresent && NEO::debugManager.flags.ForceDefaultThreadArbitrationPolicyIfNotSpecified.get()) {
+        threadArbitrationPolicy = device->getHwInfo().caps.defaultThreadArbitrationPolicy;
+    }
+    return threadArbitrationPolicy;
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
 void CommandListCoreFamily<gfxCoreFamily>::updateStreamPropertiesForFlushTaskDispatchFlags(Kernel &kernel, bool isCooperative, const ze_group_count_t &threadGroupDimensions, bool isIndirect) {
     auto &kernelAttributes = kernel.getKernelDescriptor().kernelAttributes;
 
     bool fusedEuDisabled = getFusedEuDisabled<gfxCoreFamily>(kernel, this->device, threadGroupDimensions, isIndirect);
 
-    requiredStreamState.stateComputeMode.setPropertiesGrfNumberThreadArbitration(kernelAttributes.numGrfRequired, kernel.getThreadArbitrationPolicy());
+    requiredStreamState.stateComputeMode.setPropertiesGrfNumberThreadArbitration(kernelAttributes.numGrfRequired, getKernelThreadArbitrationPolicy(kernel));
 
     requiredStreamState.frontEndState.setPropertiesComputeDispatchAllWalkerEnableDisableEuFusion(isCooperative, fusedEuDisabled);
 
@@ -5023,11 +5032,11 @@ void CommandListCoreFamily<gfxCoreFamily>::updateStreamPropertiesForRegularComma
         requiredStreamState.stateBaseAddress.setPropertiesIndirectState(currentIndirectObjectBaseAddress, currentIndirectObjectSize);
 
         if (this->stateComputeModeTracking) {
-            requiredStreamState.stateComputeMode.setPropertiesGrfNumberThreadArbitration(kernelAttributes.numGrfRequired, kernel.getThreadArbitrationPolicy());
+            requiredStreamState.stateComputeMode.setPropertiesGrfNumberThreadArbitration(kernelAttributes.numGrfRequired, getKernelThreadArbitrationPolicy(kernel));
             finalStreamState = requiredStreamState;
         } else {
             finalStreamState = requiredStreamState;
-            requiredStreamState.stateComputeMode.setPropertiesAll(kernelAttributes.numGrfRequired, kernel.getThreadArbitrationPolicy(), device->getNEODevice()->hasAnyPeerAccess());
+            requiredStreamState.stateComputeMode.setPropertiesAll(kernelAttributes.numGrfRequired, getKernelThreadArbitrationPolicy(kernel), device->getNEODevice()->hasAnyPeerAccess());
         }
         containsAnyKernel = true;
     }
@@ -5064,9 +5073,9 @@ void CommandListCoreFamily<gfxCoreFamily>::updateStreamPropertiesForRegularComma
     }
 
     if (this->stateComputeModeTracking) {
-        finalStreamState.stateComputeMode.setPropertiesGrfNumberThreadArbitration(kernelAttributes.numGrfRequired, kernel.getThreadArbitrationPolicy());
+        finalStreamState.stateComputeMode.setPropertiesGrfNumberThreadArbitration(kernelAttributes.numGrfRequired, getKernelThreadArbitrationPolicy(kernel));
     } else {
-        finalStreamState.stateComputeMode.setPropertiesAll(kernelAttributes.numGrfRequired, kernel.getThreadArbitrationPolicy(), device->getNEODevice()->hasAnyPeerAccess());
+        finalStreamState.stateComputeMode.setPropertiesAll(kernelAttributes.numGrfRequired, getKernelThreadArbitrationPolicy(kernel), device->getNEODevice()->hasAnyPeerAccess());
     }
     if (finalStreamState.stateComputeMode.isDirty()) {
         bool isRcs = (this->engineGroupType == NEO::EngineGroupType::renderCompute);

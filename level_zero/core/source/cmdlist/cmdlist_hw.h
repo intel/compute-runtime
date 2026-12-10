@@ -420,6 +420,7 @@ struct CommandListCoreFamily : public CommandList {
     void updateStreamPropertiesForRegularCommandLists(Kernel &kernel, bool isCooperative, const ze_group_count_t &threadGroupDimensions, bool isIndirect);
     void appendVfeStateCmdToPatch();
     void updateStreamPropertiesForFlushTaskDispatchFlags(Kernel &kernel, bool isCooperative, const ze_group_count_t &threadGroupDimensions, bool isIndirect);
+    int32_t getKernelThreadArbitrationPolicy(const Kernel &kernel) const;
     void updateStreamProperties(Kernel &kernel, bool isCooperative, const ze_group_count_t &threadGroupDimensions, bool isIndirect);
     void clearCommandsToPatch();
 

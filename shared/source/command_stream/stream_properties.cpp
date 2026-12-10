@@ -146,8 +146,7 @@ void StateComputeModeProperties::setGrfNumberProperty(uint32_t numGrfRequired) {
 void StateComputeModeProperties::setThreadArbitrationProperty(int32_t threadArbitrationPolicy) {
     if (this->scmPropertiesSupport.threadArbitrationPolicy) {
         bool setDefaultThreadArbitrationPolicy = (threadArbitrationPolicy == ThreadArbitrationPolicy::NotPresent) &&
-                                                 (NEO::debugManager.flags.ForceDefaultThreadArbitrationPolicyIfNotSpecified.get() ||
-                                                  (this->threadArbitrationPolicy.value == ThreadArbitrationPolicy::NotPresent));
+                                                 (this->threadArbitrationPolicy.value == ThreadArbitrationPolicy::NotPresent);
         if (setDefaultThreadArbitrationPolicy) {
             threadArbitrationPolicy = this->defaultThreadArbitrationPolicy;
         }

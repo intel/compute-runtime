@@ -1037,6 +1037,39 @@ HWTEST2_F(CmdListThreadArbitrationTest,
     testBody<FamilyType>();
 }
 
+HWTEST2_F(CmdListThreadArbitrationTest,
+          givenHintedKernelFollowedByKernelWithoutHintWhenAppendingToRegularCmdListThenStateComputeModeWithDefaultThreadArbitrationPolicyIsProgrammed,
+          IsWithinXeHpcCoreAndXe2HpgCore) {
+    using STATE_COMPUTE_MODE = typename FamilyType::STATE_COMPUTE_MODE;
+
+    const auto defaultThreadArbitrationPolicy = neoDevice->getHardwareInfo().caps.defaultThreadArbitrationPolicy;
+    ASSERT_NE(NEO::ThreadArbitrationPolicy::AgeBased, defaultThreadArbitrationPolicy);
+
+    const auto &cmdListFinalState = commandList->getFinalStreamState();
+    auto &commandListStream = *commandList->commandContainer.getCommandStream();
+    const ze_group_count_t groupCount{1, 1, 1};
+    CmdListKernelLaunchParams launchParams = {};
+    GenCmdList cmdList;
+    auto appendKernelAndCountStateComputeModeCommands = [&]() {
+        size_t sizeBefore = commandListStream.getUsed();
+        EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->appendLaunchKernel(kernel->toHandle(), groupCount, nullptr, 0, nullptr, launchParams));
+        cmdList.clear();
+        EXPECT_TRUE(FamilyType::Parse::parseCommandBuffer(cmdList, ptrOffset(commandListStream.getCpuBase(), sizeBefore), commandListStream.getUsed() - sizeBefore));
+        return findAll<STATE_COMPUTE_MODE *>(cmdList.begin(), cmdList.end()).size();
+    };
+
+    kernel->privateState.threadArbitrationPolicy = NEO::ThreadArbitrationPolicy::AgeBased;
+    EXPECT_EQ(0u, appendKernelAndCountStateComputeModeCommands());
+    EXPECT_EQ(NEO::ThreadArbitrationPolicy::AgeBased, cmdListFinalState.stateComputeMode.threadArbitrationPolicy.value);
+
+    kernel->privateState.threadArbitrationPolicy = NEO::ThreadArbitrationPolicy::NotPresent;
+    EXPECT_EQ(1u, appendKernelAndCountStateComputeModeCommands());
+    EXPECT_EQ(defaultThreadArbitrationPolicy, cmdListFinalState.stateComputeMode.threadArbitrationPolicy.value);
+
+    EXPECT_EQ(0u, appendKernelAndCountStateComputeModeCommands());
+    EXPECT_EQ(defaultThreadArbitrationPolicy, cmdListFinalState.stateComputeMode.threadArbitrationPolicy.value);
+}
+
 using CmdListLargeGrfTest = Test<CmdListLargeGrfFixture>;
 
 struct LargeGrfSupport {

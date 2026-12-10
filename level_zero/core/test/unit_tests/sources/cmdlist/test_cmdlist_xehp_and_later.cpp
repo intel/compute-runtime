@@ -2318,6 +2318,58 @@ HWTEST2_F(ImmediateFlushTaskCsrSharedHeapCmdListTest,
     EXPECT_EQ(dsShareBaseAddress, sbaCmd->getDynamicStateBaseAddress());
 }
 
+HWTEST2_F(ImmediateFlushTaskCsrSharedHeapCmdListTest,
+          givenHintedKernelFollowedByKernelWithoutHintWhenAppendingToImmediateCmdListThenStateComputeModeWithDefaultThreadArbitrationPolicyIsDispatched,
+          IsWithinXeHpcCoreAndXe2HpgCore) {
+    using STATE_COMPUTE_MODE = typename FamilyType::STATE_COMPUTE_MODE;
+
+    auto &csrImmediate = neoDevice->getUltCommandStreamReceiver<FamilyType>();
+    auto &csrStream = csrImmediate.commandStream;
+    auto &csrStateComputeMode = csrImmediate.getStreamProperties().stateComputeMode;
+    const auto defaultThreadArbitrationPolicy = neoDevice->getHardwareInfo().caps.defaultThreadArbitrationPolicy;
+    ASSERT_NE(NEO::ThreadArbitrationPolicy::AgeBased, defaultThreadArbitrationPolicy);
+
+    const ze_group_count_t groupCount{1, 1, 1};
+    CmdListKernelLaunchParams launchParams = {};
+    GenCmdList cmdList;
+    auto appendKernelAndCountStateComputeModeCommands = [&]() {
+        size_t csrUsedBefore = csrStream.getUsed();
+        EXPECT_EQ(ZE_RESULT_SUCCESS, commandListImmediate->appendLaunchKernel(kernel->toHandle(), groupCount, nullptr, 0, nullptr, launchParams));
+        cmdList.clear();
+        EXPECT_TRUE(FamilyType::Parse::parseCommandBuffer(cmdList, ptrOffset(csrStream.getCpuBase(), csrUsedBefore), csrStream.getUsed() - csrUsedBefore));
+        return findAll<STATE_COMPUTE_MODE *>(cmdList.begin(), cmdList.end()).size();
+    };
+
+    kernel->privateState.threadArbitrationPolicy = NEO::ThreadArbitrationPolicy::AgeBased;
+    EXPECT_EQ(1u, appendKernelAndCountStateComputeModeCommands());
+    EXPECT_EQ(NEO::ThreadArbitrationPolicy::AgeBased, csrStateComputeMode.threadArbitrationPolicy.value);
+
+    CmdListWaitEventParameters waitEventsParameters = {
+        .outWaitCmds = nullptr,
+        .relaxedOrderingAllowed = false,
+        .trackDependencies = true,
+        .waitForImplicitInOrderDependency = true,
+        .skipAddingWaitEventsToResidency = false,
+        .dualStreamCopyOffloadOperation = false,
+    };
+    CmdListSignalEventParameters signalEventParameters = {
+        .relaxedOrderingDispatch = false,
+    };
+    size_t csrUsedBeforeBarrier = csrStream.getUsed();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandListImmediate->appendBarrier(nullptr, 0, nullptr, waitEventsParameters, signalEventParameters));
+    cmdList.clear();
+    EXPECT_TRUE(FamilyType::Parse::parseCommandBuffer(cmdList, ptrOffset(csrStream.getCpuBase(), csrUsedBeforeBarrier), csrStream.getUsed() - csrUsedBeforeBarrier));
+    EXPECT_EQ(0u, findAll<STATE_COMPUTE_MODE *>(cmdList.begin(), cmdList.end()).size());
+    EXPECT_EQ(NEO::ThreadArbitrationPolicy::AgeBased, csrStateComputeMode.threadArbitrationPolicy.value);
+
+    kernel->privateState.threadArbitrationPolicy = NEO::ThreadArbitrationPolicy::NotPresent;
+    EXPECT_EQ(1u, appendKernelAndCountStateComputeModeCommands());
+    EXPECT_EQ(defaultThreadArbitrationPolicy, csrStateComputeMode.threadArbitrationPolicy.value);
+
+    EXPECT_EQ(0u, appendKernelAndCountStateComputeModeCommands());
+    EXPECT_EQ(defaultThreadArbitrationPolicy, csrStateComputeMode.threadArbitrationPolicy.value);
+}
+
 using ImmediateFlushTaskPrivateHeapCmdListTest = Test<ImmediateFlushTaskPrivateHeapCmdListFixture>;
 
 HWTEST2_F(ImmediateFlushTaskPrivateHeapCmdListTest,

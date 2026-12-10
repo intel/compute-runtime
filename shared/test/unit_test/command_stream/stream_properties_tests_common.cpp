@@ -601,9 +601,7 @@ TEST(StreamPropertiesTests, givenPipelineThreadArbitrationStateComputeModeProper
     EXPECT_FALSE(scmProperties.pipelinedEuThreadArbitration.isDirty);
 }
 
-TEST(StreamPropertiesTests, givenForceDebugDefaultThreadArbitrationStateComputeModePropertyWhenSettingPropertyAndCheckIfSupportedThenExpectCorrectState) {
-    DebugManagerStateRestore restorer;
-
+TEST(StreamPropertiesTests, givenThreadArbitrationStateComputeModePropertySetWhenSettingNotPresentPolicyThenCurrentPolicyIsKept) {
     MockExecutionEnvironment mockExecutionEnvironment{};
     auto &rootDeviceEnvironment = *mockExecutionEnvironment.rootDeviceEnvironments[0];
 
@@ -623,16 +621,11 @@ TEST(StreamPropertiesTests, givenForceDebugDefaultThreadArbitrationStateComputeM
     EXPECT_EQ(-1, scmProperties.largeGrfMode.value);
     EXPECT_EQ(requestedThreadArbitration, scmProperties.threadArbitrationPolicy.value);
 
-    debugManager.flags.ForceDefaultThreadArbitrationPolicyIfNotSpecified.set(true);
     threadArbitration = ThreadArbitrationPolicy::NotPresent;
     scmProperties.setPropertiesGrfNumberThreadArbitration(static_cast<uint32_t>(grfNumber), threadArbitration);
-    if (defaultThreadArbitrationPolicy == requestedThreadArbitration) {
-        EXPECT_FALSE(scmProperties.isDirty());
-    } else {
-        EXPECT_TRUE(scmProperties.isDirty());
-    }
+    EXPECT_FALSE(scmProperties.isDirty());
     EXPECT_EQ(-1, scmProperties.largeGrfMode.value);
-    EXPECT_EQ(defaultThreadArbitrationPolicy, scmProperties.threadArbitrationPolicy.value);
+    EXPECT_EQ(requestedThreadArbitration, scmProperties.threadArbitrationPolicy.value);
 }
 
 TEST(StreamPropertiesTests, givenSingleDispatchCcsFrontEndPropertyWhenSettingPropertyAndCheckIfSupportedThenExpectCorrectState) {
