@@ -9376,34 +9376,20 @@ TEST_F(ContextTest, givenFabricAccessibleIpcHandleTypeInPhysicalMemDescAndNoFabr
     EXPECT_EQ(nullptr, mem);
 }
 
-TEST_F(ContextTest, givenFabricAccessibleIpcHandleTypeInHostMemAllocDescWhenGettingIpcHandleWithNullpNextThenFabricFlagPropagatedAndSuccessReturned) {
+TEST_F(ContextTest, givenFabricAccessibleIpcHandleTypeInHostMemAllocDescAndFabricAccessSupportWhenAllocatingHostMemThenUnsupportedFeatureIsReturned) {
     context->settings.fabricAccessSupported = true;
 
     ze_ipc_mem_handle_type_ext_desc_t ipcHandleTypeDesc = {};
     ipcHandleTypeDesc.stype = ZE_STRUCTURE_TYPE_IPC_MEM_HANDLE_TYPE_EXT_DESC;
-    ipcHandleTypeDesc.pNext = nullptr;
     ipcHandleTypeDesc.typeFlags = ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE;
 
     ze_host_mem_alloc_desc_t hostDesc = {};
     hostDesc.stype = ZE_STRUCTURE_TYPE_HOST_MEM_ALLOC_DESC;
     hostDesc.pNext = &ipcHandleTypeDesc;
 
-    size_t size = 4096u;
     void *ptr = nullptr;
-    ze_result_t result = context->allocHostMem(&hostDesc, size, 1u, &ptr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
-    ASSERT_NE(nullptr, ptr);
-
-    auto allocData = driverHandle->svmAllocsManager->getSVMAlloc(ptr);
-    ASSERT_NE(nullptr, allocData);
-    EXPECT_TRUE(allocData->ipcHandleTypeFlags & ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE);
-
-    ze_ipc_mem_handle_t ipcHandle = {};
-    result = context->getIpcMemHandle(ptr, nullptr, &ipcHandle);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
-
-    result = context->freeMem(ptr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, context->allocHostMem(&hostDesc, 4096u, 1u, &ptr));
+    EXPECT_EQ(nullptr, ptr);
 }
 
 TEST_F(ContextTest, givenFabricAccessibleIpcHandleTypeInDeviceMemAllocDescWhenGettingIpcHandleWithNullpNextThenFabricFlagPropagatedAndSuccessReturned) {

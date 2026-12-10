@@ -178,7 +178,7 @@ ze_result_t Context::allocHostMem(const ze_host_mem_alloc_desc_t *hostMemDesc,
         return parseResult;
     }
 
-    if (!isFabricAccessRequestSupported(lookupTable.ipcHandleTypeFlags)) {
+    if (lookupTable.ipcHandleTypeFlags & ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE) {
         return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
     }
 
