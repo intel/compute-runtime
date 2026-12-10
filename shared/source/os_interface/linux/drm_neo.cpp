@@ -2106,7 +2106,13 @@ int Drm::createDrmVirtualMemory(uint32_t &drmVmId) {
 }
 
 uint64_t Drm::getSharedSystemPatIndex() const {
-    return this->rootDeviceEnvironment.getProductHelper().getSharedSystemPatIndex();
+    if (const auto &forcedSharedSystemPatIndex = this->getHardwareInfo()->caps.forcedSharedSystemPatIndex) {
+        return *forcedSharedSystemPatIndex;
+    }
+    if (debugManager.flags.EnableSharedSystemUsmSupport.get() == 1) {
+        return CommonConstants::unvalidatedPatIndex;
+    }
+    return CommonConstants::unsupportedPatIndex;
 }
 
 PhysicalDevicePciSpeedInfo Drm::getPciSpeedInfo() const {

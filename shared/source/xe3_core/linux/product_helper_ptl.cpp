@@ -35,11 +35,6 @@ bool ProductHelperHw<gfxProduct>::isTlbFlushRequired() const {
 }
 
 template <>
-uint64_t ProductHelperHw<gfxProduct>::getSharedSystemPatIndex() const {
-    return 1;
-}
-
-template <>
 bool ProductHelperHw<gfxProduct>::useSharedSystemUsm() const {
     return true;
 }

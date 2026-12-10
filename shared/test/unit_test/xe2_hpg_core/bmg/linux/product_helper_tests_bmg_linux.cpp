@@ -61,10 +61,6 @@ BMGTEST_F(BmgProductHelperLinux, givenProductHelperWhenAskedIsPageFaultSupported
     EXPECT_FALSE(productHelper->isPageFaultSupported());
 }
 
-BMGTEST_F(BmgProductHelperLinux, givenProductHelperWhenAskedGetSharedSystemPatIndexThenReturnCorrectValue) {
-    EXPECT_EQ(0ull, productHelper->getSharedSystemPatIndex());
-}
-
 BMGTEST_F(BmgProductHelperLinux, givenProductHelperWhenAskedUseSharedSystemUsmThenReturnCorrectValue) {
     EXPECT_TRUE(productHelper->useSharedSystemUsm());
 }

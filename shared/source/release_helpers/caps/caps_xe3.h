@@ -57,6 +57,8 @@ struct CapsXe3Core {
 };
 
 struct CapsPtlH : CapsXe3Core {
+    static constexpr uint64_t forcedSharedSystemPatIndex = 1u;
+
     static constexpr bool leoNonUniformWorkGroupsEnabled = true;
     static constexpr bool rayTracingSupported = true;
     static constexpr bool sharedUsmAllocationReuseSupported = true;
@@ -67,6 +69,8 @@ struct CapsPtlHB0 : CapsPtlH {
 };
 
 struct CapsPtlU : CapsXe3Core {
+    static constexpr uint64_t forcedSharedSystemPatIndex = 1u;
+
     static constexpr bool ftrXe2Compression = true;
     static constexpr bool leoNonUniformWorkGroupsEnabled = true;
     static constexpr bool rayTracingSupported = true;
@@ -74,17 +78,23 @@ struct CapsPtlU : CapsXe3Core {
 };
 
 struct CapsWcl : CapsXe3Core {
+    static constexpr uint64_t forcedSharedSystemPatIndex = 1u;
+
     static constexpr bool ftrXe2Compression = true;
     static constexpr bool leoNonUniformWorkGroupsEnabled = true;
     static constexpr bool sharedUsmAllocationReuseSupported = true;
 };
 
 struct CapsNvlS : CapsXe3Core {
+    static constexpr uint64_t forcedSharedSystemPatIndex = 1u;
+
     static constexpr bool ftrXe2Compression = true;
     static constexpr bool leoSupported = true;
 };
 
 struct CapsNvlU : CapsXe3Core {
+    static constexpr uint64_t forcedSharedSystemPatIndex = 1u;
+
     static constexpr bool ftrXe2Compression = true;
     static constexpr bool leoSupported = true;
     static constexpr bool rayTracingSupported = true;

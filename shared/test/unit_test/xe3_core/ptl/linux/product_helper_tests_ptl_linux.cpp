@@ -25,10 +25,6 @@ struct PtlProductHelperLinux : ProductHelperTestLinux {
     }
 };
 
-PTLTEST_F(PtlProductHelperLinux, givenProductHelperWhenAskedGetSharedSystemPatIndexThenReturnCorrectValue) {
-    EXPECT_EQ(1ull, productHelper->getSharedSystemPatIndex());
-}
-
 PTLTEST_F(PtlProductHelperLinux, givenProductHelperWhenAskedUseSharedSystemUsmThenReturnCorrectValue) {
     EXPECT_TRUE(productHelper->useSharedSystemUsm());
 }

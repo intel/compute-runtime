@@ -2923,6 +2923,28 @@ TEST(DrmTest, GivenSharedSystemAllocNotEnabledByKmdSharedSystemAllocAddressRange
     EXPECT_EQ(0lu, sharedSystemRange);
 }
 
+TEST(DrmTest, givenForcedSharedSystemPatIndexWhenGettingSharedSystemPatIndexThenForcedPatIndexIsReturned) {
+    DebugManagerStateRestore restore;
+    debugManager.flags.EnableSharedSystemUsmSupport.set(1);
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    DrmMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
+    executionEnvironment->rootDeviceEnvironments[0]->getMutableHardwareInfo()->caps.forcedSharedSystemPatIndex = 7u;
+    EXPECT_EQ(7u, drm.getSharedSystemPatIndex());
+}
+
+TEST(DrmTest, givenNoForcedSharedSystemPatIndexWhenGettingSharedSystemPatIndexThenFallbackDependsOnSharedSystemUsmSupportFlag) {
+    DebugManagerStateRestore restore;
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    DrmMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
+    executionEnvironment->rootDeviceEnvironments[0]->getMutableHardwareInfo()->caps.forcedSharedSystemPatIndex = std::nullopt;
+
+    debugManager.flags.EnableSharedSystemUsmSupport.set(-1);
+    EXPECT_EQ(CommonConstants::unsupportedPatIndex, drm.getSharedSystemPatIndex());
+
+    debugManager.flags.EnableSharedSystemUsmSupport.set(1);
+    EXPECT_EQ(CommonConstants::unvalidatedPatIndex, drm.getSharedSystemPatIndex());
+}
+
 TEST(DrmTest, GivenDefaultAndCallgetSharedSytemBindFlagsThenAutoresetIsSet) {
     auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
     DrmMock drm{*executionEnvironment->rootDeviceEnvironments[0]};

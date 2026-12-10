@@ -56,10 +56,6 @@ NVLPTEST_F(NvlProductHelperLinux, givenProductHelperWhenAskedIsPageFaultSupporte
     EXPECT_FALSE(productHelper->isPageFaultSupported());
 }
 
-NVLPTEST_F(NvlProductHelperLinux, givenProductHelperWhenAskedGetSharedSystemPatIndexThenReturnCorrectValue) {
-    EXPECT_EQ(19ull, productHelper->getSharedSystemPatIndex());
-}
-
 NVLPTEST_F(NvlProductHelperLinux, givenProductHelperWhenAskedUseSharedSystemUsmThenReturnCorrectValue) {
     EXPECT_FALSE(productHelper->useSharedSystemUsm());
 }

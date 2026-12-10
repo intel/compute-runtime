@@ -9,10 +9,13 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 namespace NEO {
 
 struct Caps {
+    std::optional<uint64_t> forcedSharedSystemPatIndex;
+
     uint32_t blockScaledSystolicDotProductInputTypes = 0u;
     uint32_t blockScaledSystolicDotProductOutputTypes = 0u;
     uint32_t cacheLineSize = 0u;

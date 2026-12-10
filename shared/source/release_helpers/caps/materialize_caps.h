@@ -15,6 +15,8 @@
 namespace NEO {
 
 #define NEO_CAP_FIELDS(NEO_COPY_CAP_FUNC)                                        \
+    NEO_COPY_CAP_FUNC(forcedSharedSystemPatIndex)                                \
+                                                                                 \
     NEO_COPY_CAP_FUNC(blockScaledSystolicDotProductInputTypes)                   \
     NEO_COPY_CAP_FUNC(blockScaledSystolicDotProductOutputTypes)                  \
     NEO_COPY_CAP_FUNC(cacheLineSize)                                             \

@@ -7,7 +7,6 @@
 
 #include "shared/source/os_interface/os_interface.h"
 #include "shared/source/xe_hpg_core/hw_info_xe_hpg_core.h"
-#include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/helpers/gtest_helpers.h"
 #include "shared/test/common/libult/linux/drm_mock.h"
@@ -37,14 +36,6 @@ DG2TEST_F(Dg2ProductHelperLinux, WhenConfiguringHwInfoThenZeroIsReturned) {
 
 DG2TEST_F(Dg2ProductHelperLinux, givenProductHelperWhenCheckDirectSubmissionSupportedThenTrueIsReturned) {
     EXPECT_TRUE(productHelper->isDirectSubmissionSupported());
-}
-
-DG2TEST_F(Dg2ProductHelperLinux, givenProductHelperWhenAskedGetSharedSystemPatIndexThenReturnCorrectValue) {
-    DebugManagerStateRestore restorer;
-    debugManager.flags.EnableSharedSystemUsmSupport.set(-1);
-    EXPECT_EQ(CommonConstants::unsupportedPatIndex, productHelper->getSharedSystemPatIndex());
-    debugManager.flags.EnableSharedSystemUsmSupport.set(1);
-    EXPECT_EQ(CommonConstants::unvalidatedPatIndex, productHelper->getSharedSystemPatIndex());
 }
 
 DG2TEST_F(Dg2ProductHelperLinux, givenProductHelperWhenAskedUseSharedSystemUsmThenReturnCorrectValue) {

@@ -30,11 +30,6 @@ int ProductHelperHw<gfxProduct>::configureHardwareCustom(HardwareInfo *hwInfo, O
 }
 
 template <>
-uint64_t ProductHelperHw<gfxProduct>::getSharedSystemPatIndex() const {
-    return 1;
-}
-
-template <>
 bool ProductHelperHw<gfxProduct>::useSharedSystemUsm() const {
     return true;
 }

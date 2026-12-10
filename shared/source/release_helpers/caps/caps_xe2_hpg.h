@@ -59,6 +59,8 @@ struct CapsXe2HpgCore {
 };
 
 struct CapsBmg : CapsXe2HpgCore {
+    static constexpr uint64_t forcedSharedSystemPatIndex = 0u;
+
     static constexpr uint32_t defaultMidthreadPreemptionDelayTimer = 3u; // MTP_TIMER_VAL_150 - give threads about to exit 150 us to retire instead of saving their state
     static constexpr bool ftrXe2Compression = true;
     static constexpr bool programAdditionalStallPriorToBarrierWithTimestamp = true;
@@ -70,6 +72,8 @@ struct CapsBmgG21 : CapsBmg {};
 struct CapsBmgG31 : CapsBmg {};
 
 struct CapsLnl : CapsXe2HpgCore {
+    static constexpr uint64_t forcedSharedSystemPatIndex = 1u;
+
     static constexpr bool misalignedUserPtr2WayCoherent = true;
     static constexpr bool sharedUsmAllocationReuseSupported = true;
 };

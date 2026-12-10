@@ -80,10 +80,6 @@ LNLTEST_F(LnlProductHelperLinux, givenProductHelperWhenCallDeferMOCSToPatOnWSLTh
     EXPECT_FALSE(productHelper.deferMOCSToPatIndex(true));
 }
 
-LNLTEST_F(LnlProductHelperLinux, givenProductHelperWhenAskedGetSharedSystemPatIndexThenReturnCorrectValue) {
-    EXPECT_EQ(1ull, productHelper->getSharedSystemPatIndex());
-}
-
 LNLTEST_F(LnlProductHelperLinux, givenProductHelperWhenAskedUseSharedSystemUsmThenReturnCorrectValue) {
     EXPECT_TRUE(productHelper->useSharedSystemUsm());
 }

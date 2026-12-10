@@ -26,10 +26,6 @@ struct NvlsProductHelperLinux : ProductHelperTestLinux {
     }
 };
 
-NVLSTEST_F(NvlsProductHelperLinux, givenProductHelperWhenAskedGetSharedSystemPatIndexThenReturnCorrectValue) {
-    EXPECT_EQ(1ull, productHelper->getSharedSystemPatIndex());
-}
-
 NVLSTEST_F(NvlsProductHelperLinux, givenProductHelperWhenAskedUseSharedSystemUsmThenReturnCorrectValue) {
     EXPECT_TRUE(productHelper->useSharedSystemUsm());
 }

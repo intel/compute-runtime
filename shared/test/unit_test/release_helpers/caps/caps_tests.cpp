@@ -37,6 +37,7 @@ TEST(CapsSetupTest, givenEveryEnabledProductConfigWhenSettingUpCapsThenHwInfoIsI
 
         auto expectedCaps = resolveCaps(deviceAotInfo.aotConfig);
         ASSERT_TRUE(expectedCaps.has_value());
+        EXPECT_EQ(expectedCaps->forcedSharedSystemPatIndex, hwInfo.caps.forcedSharedSystemPatIndex);
         EXPECT_EQ(expectedCaps->blockScaledSystolicDotProductInputTypes, hwInfo.caps.blockScaledSystolicDotProductInputTypes);
         EXPECT_EQ(expectedCaps->blockScaledSystolicDotProductOutputTypes, hwInfo.caps.blockScaledSystolicDotProductOutputTypes);
         EXPECT_EQ(expectedCaps->cacheLineSize, hwInfo.caps.cacheLineSize);
@@ -129,6 +130,7 @@ TEST(CapsSetupTest, givenUnknownIpVersionWhenResolvingCapsThenNulloptIsReturned)
 TEST(CapsTest, givenDefaultCapsThenValuesAreCorrect) {
     constexpr Caps caps{};
 
+    EXPECT_FALSE(caps.forcedSharedSystemPatIndex.has_value());
     EXPECT_EQ(0u, caps.blockScaledSystolicDotProductInputTypes);
     EXPECT_EQ(0u, caps.blockScaledSystolicDotProductOutputTypes);
     EXPECT_EQ(0u, caps.cacheLineSize);

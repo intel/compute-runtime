@@ -232,7 +232,6 @@ class ProductHelper {
     virtual size_t getCpuCopyThresholdForNonStagedHostPtr(TransferType transferType) const = 0;
     virtual uint32_t adjustMaxThreadsPerThreadGroup(const HardwareInfo &hwInfo, uint32_t maxThreadsPerThreadGroup, uint32_t simt, uint32_t grfCount) const = 0;
     virtual uint64_t getPatIndex(CacheRegion cacheRegion, CachePolicy cachePolicy) const = 0;
-    virtual uint64_t getSharedSystemPatIndex() const = 0;
     virtual bool useSharedSystemUsm() const = 0;
     virtual bool isL3FlushAfterPostSyncSupported() const = 0;
     virtual bool isWalkerPreemptionFallbackRequired(PreemptionMode preemptionMode, bool hostWaitablePostSync) const = 0;

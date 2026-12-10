@@ -47,6 +47,7 @@ TEST(CapsXe2HpgTest, givenLnlIpVersionWhenResolvingCapsThenReleaseCapsAreReturne
 TEST(CapsXe2HpgTest, givenBmgG21ReleaseWhenMaterializingCapsThenCapabilitiesAreCorrect) {
     constexpr auto capsBmgG21 = materializeCaps<CapsBmgG21>();
 
+    EXPECT_EQ(0u, capsBmgG21.forcedSharedSystemPatIndex);
     EXPECT_EQ(0u, capsBmgG21.blockScaledSystolicDotProductInputTypes);
     EXPECT_EQ(0u, capsBmgG21.blockScaledSystolicDotProductOutputTypes);
     EXPECT_EQ(256u, capsBmgG21.cacheLineSize);
@@ -129,6 +130,7 @@ TEST(CapsXe2HpgTest, givenBmgG21ReleaseWhenMaterializingCapsThenCapabilitiesAreC
 TEST(CapsXe2HpgTest, givenBmgG31ReleaseWhenMaterializingCapsThenCapabilitiesAreCorrect) {
     constexpr auto capsBmgG31 = materializeCaps<CapsBmgG31>();
 
+    EXPECT_EQ(0u, capsBmgG31.forcedSharedSystemPatIndex);
     EXPECT_EQ(0u, capsBmgG31.blockScaledSystolicDotProductInputTypes);
     EXPECT_EQ(0u, capsBmgG31.blockScaledSystolicDotProductOutputTypes);
     EXPECT_EQ(256u, capsBmgG31.cacheLineSize);
@@ -211,6 +213,7 @@ TEST(CapsXe2HpgTest, givenBmgG31ReleaseWhenMaterializingCapsThenCapabilitiesAreC
 TEST(CapsXe2HpgTest, givenLnlReleaseWhenMaterializingCapsThenCapabilitiesAreCorrect) {
     constexpr auto capsLnl = materializeCaps<CapsLnl>();
 
+    EXPECT_EQ(1u, capsLnl.forcedSharedSystemPatIndex);
     EXPECT_EQ(0u, capsLnl.blockScaledSystolicDotProductInputTypes);
     EXPECT_EQ(0u, capsLnl.blockScaledSystolicDotProductOutputTypes);
     EXPECT_EQ(256u, capsLnl.cacheLineSize);

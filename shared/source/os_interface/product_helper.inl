@@ -845,14 +845,6 @@ uint64_t ProductHelperHw<gfxProduct>::getPatIndex(CacheRegion cacheRegion, Cache
 }
 
 template <PRODUCT_FAMILY gfxProduct>
-uint64_t ProductHelperHw<gfxProduct>::getSharedSystemPatIndex() const {
-    if (debugManager.flags.EnableSharedSystemUsmSupport.get() == 1) {
-        return CommonConstants::unvalidatedPatIndex;
-    }
-    return CommonConstants::unsupportedPatIndex;
-}
-
-template <PRODUCT_FAMILY gfxProduct>
 bool ProductHelperHw<gfxProduct>::isPatIndexValidForUserptr(uint64_t patIndex) const {
     return true;
 }

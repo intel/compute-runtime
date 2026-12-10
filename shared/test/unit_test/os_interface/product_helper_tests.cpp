@@ -537,14 +537,6 @@ HWTEST2_F(ProductHelperTest, givenProductHelperAndForceTlbFlushNotSetWhenAskedIf
     EXPECT_FALSE(productHelper->isTlbFlushRequired());
 }
 
-HWTEST2_F(ProductHelperTest, givenProductHelperWhenAskedGetSharedSystemPatIndexThenReturnDefaultValue, IsPVC) {
-    DebugManagerStateRestore restorer;
-    debugManager.flags.EnableSharedSystemUsmSupport.set(-1);
-    EXPECT_EQ(CommonConstants::unsupportedPatIndex, productHelper->getSharedSystemPatIndex());
-    debugManager.flags.EnableSharedSystemUsmSupport.set(1);
-    EXPECT_EQ(CommonConstants::unvalidatedPatIndex, productHelper->getSharedSystemPatIndex());
-}
-
 HWTEST2_F(ProductHelperTest, givenProductHelperWhenAskedUseSharedSystemUsmThenReturnDefaultValue, IsPVC) {
     EXPECT_FALSE(productHelper->useSharedSystemUsm());
 }

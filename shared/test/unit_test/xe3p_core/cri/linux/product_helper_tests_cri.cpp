@@ -75,10 +75,6 @@ CRITEST_F(CriProductHelperLinux, givenProductHelperWhenAskedIsEuDebugPageFaultSu
     EXPECT_TRUE(productHelper->isEuDebugPageFaultSupported());
 }
 
-CRITEST_F(CriProductHelperLinux, givenProductHelperWhenAskedGetSharedSystemPatIndexThenReturnCorrectValue) {
-    EXPECT_EQ(0ull, productHelper->getSharedSystemPatIndex());
-}
-
 CRITEST_F(CriProductHelperLinux, givenProductHelperWhenAskedUseSharedSystemUsmThenReturnCorrectValue) {
     EXPECT_TRUE(productHelper->useSharedSystemUsm());
 }

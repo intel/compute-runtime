@@ -58,6 +58,8 @@ struct CapsXe3pCore {
 };
 
 struct CapsCri : CapsXe3pCore {
+    static constexpr uint64_t forcedSharedSystemPatIndex = 0u;
+
     static constexpr uint32_t numCacheRegions = toUnderlying(CacheRegion::count);
 
     static constexpr bool bcsSplitAggregatedModeEnabled = true;
@@ -68,6 +70,8 @@ struct CapsCri : CapsXe3pCore {
     static constexpr bool readOnlyAllocationsSupported = true;
 };
 struct CapsNvlP : CapsXe3pCore {
+    static constexpr uint64_t forcedSharedSystemPatIndex = 19u;
+
     static constexpr uint32_t maxNumSamplers = 16u;
     static constexpr uint32_t rtasFormat = 3u;
 

@@ -32,11 +32,6 @@ int ProductHelperHw<gfxProduct>::configureHardwareCustom(HardwareInfo *hwInfo, O
 }
 
 template <>
-uint64_t ProductHelperHw<gfxProduct>::getSharedSystemPatIndex() const {
-    return 19;
-}
-
-template <>
 bool ProductHelperHw<gfxProduct>::areSecondaryContextsSupported() const {
     return true;
 }
