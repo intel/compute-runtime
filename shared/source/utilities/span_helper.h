@@ -19,7 +19,6 @@ std::span<DataType> reinterpretSpan(AnyT *any, size_t anyCount) {
 }
 
 template <typename DataType, std::ranges::contiguous_range RangeT>
-    requires std::ranges::borrowed_range<RangeT>
 std::span<DataType> reinterpretSpan(RangeT &&range) {
     return reinterpretSpan<DataType>(std::ranges::data(range), std::ranges::size(range));
 }

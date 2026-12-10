@@ -2971,7 +2971,7 @@ Drm &DrmMemoryManager::getDrm(uint32_t rootDeviceIndex) const {
 void DrmMemoryManager::makeAllocationResidentInDefaultContext(GraphicsAllocation *allocation) {
     auto rootDeviceIndex = allocation->getRootDeviceIndex();
     auto memoryOperationsInterface = executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->memoryOperationsInterface.get();
-    [[maybe_unused]] auto ret = memoryOperationsInterface->makeResidentWithinOsContext(getDefaultOsContext(rootDeviceIndex), ArrayRef<NEO::GraphicsAllocation *>(&allocation, 1), false, false, true) == MemoryOperationsStatus::success;
+    [[maybe_unused]] auto ret = memoryOperationsInterface->makeResidentWithinOsContext(getDefaultOsContext(rootDeviceIndex), std::span<NEO::GraphicsAllocation *>(&allocation, 1), false, false, true) == MemoryOperationsStatus::success;
     DEBUG_BREAK_IF(!ret);
 }
 
@@ -3186,7 +3186,7 @@ bool DrmMemoryManager::makeAllocationResident(GraphicsAllocation *allocation) {
         if (engine.osContext->isDirectSubmissionLightActive() &&
             allocation->getAllocationType() != AllocationType::ringBuffer &&
             allocation->getAllocationType() != AllocationType::semaphoreBuffer) {
-            memoryOperationsInterface->makeResidentWithinOsContext(engine.osContext, ArrayRef<NEO::GraphicsAllocation *>(&allocation, 1), false, false, true);
+            memoryOperationsInterface->makeResidentWithinOsContext(engine.osContext, std::span<NEO::GraphicsAllocation *>(&allocation, 1), false, false, true);
         }
     }
 

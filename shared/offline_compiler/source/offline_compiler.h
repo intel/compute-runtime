@@ -15,6 +15,7 @@
 #include "shared/source/utilities/arrayref.h"
 #include "shared/source/utilities/const_stringref.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
+#include "shared/source/utilities/span_helper.h"
 
 #include "ocl_igc_interface/code_type.h"
 
@@ -163,8 +164,8 @@ All supported acronyms: %s.
 
     static bool readOptionsFromFile(std::string &optionsOut, const std::string &file, OclocArgHelper *helper);
 
-    ArrayRef<const uint8_t> getPackedDeviceBinaryOutput() {
-        return ArrayRef<const uint8_t>::fromAny(this->genBinary, this->genBinarySize);
+    std::span<const uint8_t> getPackedDeviceBinaryOutput() {
+        return reinterpretSpan<const uint8_t>(this->genBinary, this->genBinarySize);
     }
 
     static std::string getFileNameTrunk(std::string &filePath);

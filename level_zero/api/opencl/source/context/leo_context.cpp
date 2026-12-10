@@ -443,7 +443,7 @@ cl_int Context::getSupportedImageFormats(
     const bool nv12ExtensionEnabled = getClDevice()->getDeviceInfo().nv12Extension;
     const bool packedYuvExtensionEnabled = getClDevice()->getDeviceInfo().packedYuvExtension;
 
-    auto appendImageFormats = [&](ArrayRef<const ClSurfaceFormatInfo> formats) {
+    auto appendImageFormats = [&](std::span<const ClSurfaceFormatInfo> formats) {
         if (imageFormats) {
             size_t offset = numImageFormats;
             for (size_t i = 0; i < formats.size() && offset < numEntries; ++i) {

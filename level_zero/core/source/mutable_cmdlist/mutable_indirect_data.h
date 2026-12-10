@@ -12,6 +12,7 @@
 #include "level_zero/core/source/mutable_cmdlist/mcl_types.h"
 
 #include <memory>
+#include <span>
 
 namespace NEO {
 struct KernelDescriptor;
@@ -32,8 +33,8 @@ class MutableIndirectData {
     static std::unique_ptr<Offsets> createOffsets(const NEO::KernelDescriptor &kernelDescriptor);
 
     MutableIndirectData(std::unique_ptr<Offsets> offsets,
-                        ArrayRef<uint8_t> crossThreadData, ArrayRef<uint8_t> perThreadData,
-                        ArrayRef<uint8_t> inlineData)
+                        std::span<uint8_t> crossThreadData, std::span<uint8_t> perThreadData,
+                        std::span<uint8_t> inlineData)
         : offsets(std::move(offsets)), crossThreadData(crossThreadData), perThreadData(perThreadData), inlineData(inlineData) {};
 
     inline void setIfDefined(const CrossThreadDataOffset (&offsets)[3], MaxChannelsArray data);
@@ -44,8 +45,8 @@ class MutableIndirectData {
     void setWorkDimensions(uint32_t workDimensions);
     void setGlobalWorkOffset(MaxChannelsArray globalWorkOffset);
 
-    void setPerThreadData(ArrayRef<const uint8_t> perThreadData);
-    void setCrossThreadData(ArrayRef<const uint8_t> crossThreadData);
+    void setPerThreadData(std::span<const uint8_t> perThreadData);
+    void setCrossThreadData(std::span<const uint8_t> crossThreadData);
 
     size_t getCrossThreadDataSize() const {
         return crossThreadData.size();
@@ -63,14 +64,14 @@ class MutableIndirectData {
     void setAddress(CrossThreadDataOffset offset, uint64_t address, size_t addressSize);
 
     void *getCrossThreadDataBaseAddress() {
-        return crossThreadData.begin();
+        return crossThreadData.data();
     }
 
   protected:
     IndirectObjectHeapOffset offsetInHeap{};
     std::unique_ptr<Offsets> offsets;
-    ArrayRef<uint8_t> crossThreadData;
-    ArrayRef<uint8_t> perThreadData;
-    ArrayRef<uint8_t> inlineData;
+    std::span<uint8_t> crossThreadData;
+    std::span<uint8_t> perThreadData;
+    std::span<uint8_t> inlineData;
 };
 } // namespace L0::MCL

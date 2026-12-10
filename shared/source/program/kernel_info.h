@@ -12,6 +12,7 @@
 #include "shared/source/utilities/arrayref.h"
 
 #include <cstdint>
+#include <span>
 #include <string>
 
 namespace NEO {
@@ -99,6 +100,6 @@ struct KernelInfo : NEO::NonCopyableAndNonMovableClass {
 
 static_assert(NEO::NonCopyableAndNonMovable<KernelInfo>);
 
-std::string concatenateKernelNames(ArrayRef<KernelInfo *> kernelInfos);
+std::string concatenateKernelNames(std::span<KernelInfo *> kernelInfos);
 
 } // namespace NEO

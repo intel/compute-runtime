@@ -143,7 +143,7 @@ class Program : public BaseObject<_cl_program> {
     cl_int populateIrBinaryFromModule();
     cl_int captureIrAs(cl_program_binary_type binaryType);
     bool areModulesLinkedFully() const;
-    cl_int createFromIr(ArrayRef<const uint8_t> ir, cl_program_binary_type binaryType, CreatedFrom irCreatedFrom);
+    cl_int createFromIr(std::span<const uint8_t> ir, cl_program_binary_type binaryType, CreatedFrom irCreatedFrom);
     cl_int finishBuild(cl_int retVal, const char *options,
                        void(CL_CALLBACK *funcNotify)(cl_program program, void *userData), void *userData);
     std::vector<uint8_t> packIrBinary() const;

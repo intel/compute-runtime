@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2025 Intel Corporation
+ * Copyright (C) 2025-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -12,6 +12,7 @@
 #include "level_zero/experimental/source/mutable_cmdlist/program/mcl_program.h"
 
 #include <memory>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -33,8 +34,8 @@ using ConstStringRef = NEO::ConstStringRef;
 class MclEncoder {
   public:
     struct MclEncoderArgs {
-        ArrayRef<const uint8_t> cmdBuffer;
-        ArrayRef<const uint8_t> module;
+        std::span<const uint8_t> cmdBuffer;
+        std::span<const uint8_t> module;
         const std::vector<std::unique_ptr<KernelData>> *kernelData;
         const std::vector<StateBaseAddressOffsets> *sba;
         const std::vector<std::unique_ptr<KernelDispatch>> *dispatches;
@@ -46,10 +47,10 @@ class MclEncoder {
 
     MclEncoder();
     void parseKernelData(const std::vector<std::unique_ptr<KernelData>> &kernelData);
-    void parseCS(ArrayRef<const uint8_t> cmdBuffer, const std::vector<StateBaseAddressOffsets> &sba);
+    void parseCS(std::span<const uint8_t> cmdBuffer, const std::vector<StateBaseAddressOffsets> &sba);
     void parseDispatches(const std::vector<std::unique_ptr<KernelDispatch>> &dispatches);
     void parseVars(const std::vector<std::unique_ptr<Variable>> &vars);
-    void parseZebin(ArrayRef<const uint8_t> zebin);
+    void parseZebin(std::span<const uint8_t> zebin);
     std::vector<uint8_t> encodeProgram();
 
   protected:

@@ -34,6 +34,7 @@
 #include "shared/source/helpers/string.h"
 #include "shared/source/helpers/validators.h"
 #include "shared/source/utilities/io_functions.h"
+#include "shared/source/utilities/span_helper.h"
 
 #include "platforms.h"
 
@@ -724,7 +725,7 @@ int OfflineCompiler::buildToIrBinary() {
         irHash = cache->getCachedFileName(getHardwareInfo(),
                                           sourceCode,
                                           options,
-                                          internalOptions, ArrayRef<const char>(), ArrayRef<const char>(), igcRevision, igcRegKeys, igcLibSize, igcLibMTime);
+                                          internalOptions, std::span<const char>(), std::span<const char>(), igcRevision, igcRegKeys, igcLibSize, igcLibMTime);
         irBinary = cache->loadCachedBinary(irHash, irBinarySize).release();
         if (irBinary) {
             return retVal;
@@ -749,7 +750,7 @@ int OfflineCompiler::buildToIrBinary() {
         elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_SOURCE, "CLMain", sourceCode);
 
         for (const auto &header : this->argHelper->getHeaders()) {
-            ArrayRef<const uint8_t> headerData(header.data, header.length);
+            std::span<const uint8_t> headerData(header.data, header.length);
             ConstStringRef headerName = header.name;
 
             elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_HEADER, headerName, headerData);
@@ -803,7 +804,7 @@ int OfflineCompiler::buildToIrBinary() {
 }
 
 std::string OfflineCompiler::validateInputType(const std::string &input, bool isLlvm, bool isSpirv) {
-    auto asBitcode = ArrayRef<const uint8_t>::fromAny(input.data(), input.size());
+    auto asBitcode = reinterpretSpan<const uint8_t>(input);
     if (isSpirv) {
         if (NEO::isSpirVBitcode(asBitcode)) {
             return "";
@@ -885,16 +886,16 @@ int OfflineCompiler::buildSourceCode() {
     }
 
     if (allowCaching) {
-        ArrayRef<const char> specIdsRef = useSpecConsts ? ArrayRef<const char>(reinterpret_cast<const char *>(specConstantIds.data()),
-                                                                               specConstantIds.size() * sizeof(uint32_t))
-                                                        : ArrayRef<const char>();
+        std::span<const char> specIdsRef = useSpecConsts ? std::span<const char>(reinterpret_cast<const char *>(specConstantIds.data()),
+                                                                                 specConstantIds.size() * sizeof(uint32_t))
+                                                         : std::span<const char>();
 
-        ArrayRef<const char> specValuesRef = useSpecConsts ? ArrayRef<const char>(reinterpret_cast<const char *>(specConstantValues.data()),
-                                                                                  specConstantValues.size() * sizeof(uint64_t))
-                                                           : ArrayRef<const char>();
+        std::span<const char> specValuesRef = useSpecConsts ? std::span<const char>(reinterpret_cast<const char *>(specConstantValues.data()),
+                                                                                    specConstantValues.size() * sizeof(uint64_t))
+                                                            : std::span<const char>();
 
         genHash = cache->getCachedFileName(getHardwareInfo(),
-                                           ArrayRef<const char>(irBinary, irBinarySize),
+                                           std::span<const char>(irBinary, irBinarySize),
                                            options, internalOptions,
                                            specIdsRef, specValuesRef,
                                            igcRevision, igcRegKeys, igcLibSize, igcLibMTime);
@@ -909,7 +910,7 @@ int OfflineCompiler::buildSourceCode() {
 
         genBinary = cache->loadCachedBinary(genHash, genBinarySize).release();
         if (genBinary) {
-            bool isZebin = isDeviceBinaryFormat<DeviceBinaryFormat::zebin>(ArrayRef<uint8_t>(reinterpret_cast<uint8_t *>(genBinary), genBinarySize));
+            bool isZebin = isDeviceBinaryFormat<DeviceBinaryFormat::zebin>(std::span<uint8_t>(reinterpret_cast<uint8_t *>(genBinary), genBinarySize));
 
             if (!generateDebugInfo || isZebin) {
                 return retVal;

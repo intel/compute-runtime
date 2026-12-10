@@ -41,6 +41,8 @@
 
 #include "encode_surface_state_args.h"
 
+#include <span>
+
 namespace L0 {
 
 static_assert(ImageFormats::maxTypeCount == static_cast<uint32_t>(ZE_IMAGE_FORMAT_TYPE_FLOAT) + 1u);
@@ -483,7 +485,7 @@ ze_result_t ImageCoreFamily<gfxCoreFamily>::initialize(Device *device, const ze_
             }
             auto samplerStateOffset = static_cast<uint32_t>(NEO::BindlessImageSlot::sampler * surfaceStateSize);
 
-            ArrayRef<uint8_t> ssInHeapSpan{reinterpret_cast<uint8_t *>(ssInHeap->ssPtr), ssInHeap->ssSize};
+            std::span<uint8_t> ssInHeapSpan{reinterpret_cast<uint8_t *>(ssInHeap->ssPtr), ssInHeap->ssSize};
             sampler->copySamplerStateToDSH(ssInHeapSpan, samplerStateOffset);
             sampler->destroy();
 

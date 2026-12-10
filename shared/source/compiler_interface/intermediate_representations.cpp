@@ -21,8 +21,8 @@
 
 namespace NEO {
 namespace {
-std::string_view asText(ArrayRef<const uint8_t> binary) {
-    return std::string_view(reinterpret_cast<const char *>(binary.begin()), binary.size());
+std::string_view asText(std::span<const uint8_t> binary) {
+    return std::string_view(reinterpret_cast<const char *>(binary.data()), binary.size());
 }
 
 bool isCommentStart(std::string_view text) {
@@ -74,7 +74,7 @@ bool isValidPisaTarget(std::string_view target) {
 }
 } // namespace
 
-std::string getIgcaTargetFromPisa(ArrayRef<const uint8_t> pisa) {
+std::string getIgcaTargetFromPisa(std::span<const uint8_t> pisa) {
     auto text = asText(pisa);
     if (takePisaToken(text) != ".version") {
         return {};
@@ -94,7 +94,7 @@ std::string getIgcaTargetFromPisa(ArrayRef<const uint8_t> pisa) {
     return std::string(target);
 }
 
-std::string getIgcaTargetFromSpirv(ArrayRef<const uint8_t> spirv) {
+std::string getIgcaTargetFromSpirv(std::span<const uint8_t> spirv) {
     constexpr size_t headerSizeInWords = 5;
     constexpr uint32_t targetArchitecture = 1;
     // TargetArchitecture operands follow the result type, result id, set id and instruction number:
@@ -110,7 +110,7 @@ std::string getIgcaTargetFromSpirv(ArrayRef<const uint8_t> spirv) {
     if ((words.size() < headerSizeInWords) || (false == isSpirVBitcode(spirv))) {
         return {};
     }
-    memcpy_s(words.data(), words.size() * sizeof(uint32_t), spirv.begin(), words.size() * sizeof(uint32_t));
+    memcpy_s(words.data(), words.size() * sizeof(uint32_t), spirv.data(), words.size() * sizeof(uint32_t));
     if (spv::MagicNumber != words[0]) {
         for (auto &word : words) {
             word = (word >> 24) | ((word >> 8) & 0xff00) | ((word << 8) & 0xff0000) | (word << 24);

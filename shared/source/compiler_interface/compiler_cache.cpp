@@ -28,28 +28,28 @@ namespace NEO {
 
 std::mutex CompilerCache::cacheAccessMtx;
 
-const std::string CompilerCache::getCachedFileName(const HardwareInfo &hwInfo, const ArrayRef<const char> input,
-                                                   const ArrayRef<const char> options, const ArrayRef<const char> internalOptions,
-                                                   const ArrayRef<const char> specIds, const ArrayRef<const char> specValues,
-                                                   const ArrayRef<const char> igcRevision, const ArrayRef<const char> igcRegKeys, size_t igcLibSize, time_t igcLibMTime) {
+const std::string CompilerCache::getCachedFileName(const HardwareInfo &hwInfo, const std::span<const char> input,
+                                                   const std::span<const char> options, const std::span<const char> internalOptions,
+                                                   const std::span<const char> specIds, const std::span<const char> specValues,
+                                                   const std::span<const char> igcRevision, const std::span<const char> igcRegKeys, size_t igcLibSize, time_t igcLibMTime) {
     Hash hash;
 
     hash.update("----", 4);
-    hash.update(&*igcRevision.begin(), igcRevision.size());
+    hash.update(igcRevision.data(), igcRevision.size());
     hash.update(safePodCast<const char *>(&igcLibSize), sizeof(igcLibSize));
     hash.update(safePodCast<const char *>(&igcLibMTime), sizeof(igcLibMTime));
     hash.update("----", 4);
-    hash.update(&*igcRegKeys.begin(), igcRegKeys.size());
+    hash.update(igcRegKeys.data(), igcRegKeys.size());
 
     hash.update("----", 4);
-    hash.update(&*input.begin(), input.size());
+    hash.update(input.data(), input.size());
     hash.update("----", 4);
-    hash.update(&*options.begin(), options.size());
+    hash.update(options.data(), options.size());
     hash.update("----", 4);
-    hash.update(&*internalOptions.begin(), internalOptions.size());
+    hash.update(internalOptions.data(), internalOptions.size());
     hash.update("----", 4);
-    hash.update(&*specIds.begin(), specIds.size());
-    hash.update(&*specValues.begin(), specValues.size());
+    hash.update(specIds.data(), specIds.size());
+    hash.update(specValues.data(), specValues.size());
     hash.update("----", 4);
     hash.update(safePodCast<const char *>(&hwInfo.platform), sizeof(hwInfo.platform));
     hash.update("----", 4);
@@ -78,17 +78,17 @@ const std::string CompilerCache::getCachedFileName(const HardwareInfo &hwInfo, c
         auto fp = NEO::IoFunctions::fopenPtr(traceFilePath.c_str(), "w");
         if (fp) {
             NEO::IoFunctions::fprintf(fp, "---- igcRevision ----\n");
-            NEO::IoFunctions::fprintf(fp, "%s\n", &*igcRevision.begin());
+            NEO::IoFunctions::fprintf(fp, "%s\n", igcRevision.data());
             NEO::IoFunctions::fprintf(fp, "  libSize=%llu\n", igcLibSize);
             NEO::IoFunctions::fprintf(fp, "  libMTime=%llu\n", igcLibMTime);
             NEO::IoFunctions::fprintf(fp, "---- igcRegKeys ----\n");
-            NEO::IoFunctions::fprintf(fp, "%s\n", igcRegKeys.size() > 0 ? &*igcRegKeys.begin() : "");
+            NEO::IoFunctions::fprintf(fp, "%s\n", igcRegKeys.size() > 0 ? igcRegKeys.data() : "");
             NEO::IoFunctions::fprintf(fp, "---- input ----\n");
             NEO::IoFunctions::fprintf(fp, "<%s>\n", inputFilePath.c_str());
             NEO::IoFunctions::fprintf(fp, "---- options ----\n");
-            NEO::IoFunctions::fprintf(fp, "%s\n", &*options.begin());
+            NEO::IoFunctions::fprintf(fp, "%s\n", options.data());
             NEO::IoFunctions::fprintf(fp, "---- internal options ----\n");
-            NEO::IoFunctions::fprintf(fp, "%s\n", &*internalOptions.begin());
+            NEO::IoFunctions::fprintf(fp, "%s\n", internalOptions.data());
             NEO::IoFunctions::fprintf(fp, "---- specialization constants ----\n");
             NEO::IoFunctions::fprintf(fp, "specIds=");
             for (size_t idx = 0; idx < specIds.size(); idx++) {
@@ -131,7 +131,7 @@ const std::string CompilerCache::getCachedFileName(const HardwareInfo &hwInfo, c
         }
         fp = NEO::IoFunctions::fopenPtr(inputFilePath.c_str(), "w");
         if (fp) {
-            NEO::IoFunctions::fwritePtr(&*input.begin(), input.size(), 1, fp);
+            NEO::IoFunctions::fwritePtr(input.data(), input.size(), 1, fp);
             NEO::IoFunctions::fclosePtr(fp);
         }
     }

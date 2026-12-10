@@ -167,10 +167,10 @@ bool MutableCommandListImp::readKernelIsaFromAllocations() {
     return true;
 }
 
-void MutableCommandListImp::createNativeBinary(ArrayRef<const uint8_t> module) {
+void MutableCommandListImp::createNativeBinary(std::span<const uint8_t> module) {
     using namespace Program::Encoder;
     auto cs = base->getCmdContainer().getCommandStream();
-    ArrayRef<const uint8_t> cmdBuffer{reinterpret_cast<const uint8_t *>(cs->getCpuBase()), cs->getUsed()};
+    std::span<const uint8_t> cmdBuffer{reinterpret_cast<const uint8_t *>(cs->getCpuBase()), cs->getUsed()};
 
     MclEncoder::MclEncoderArgs args;
     if (base->getCmdListStateBaseAddressTracking()) {
@@ -193,7 +193,7 @@ ze_result_t MutableCommandListImp::getNativeBinary(uint8_t *pBinary, size_t *pBi
         if (!readKernelIsaFromAllocations()) {
             return ZE_RESULT_ERROR_UNKNOWN;
         }
-        ArrayRef<const uint8_t> module = {pModule, moduleSize};
+        std::span<const uint8_t> module = {pModule, moduleSize};
         createNativeBinary(module);
     }
 
@@ -207,7 +207,7 @@ ze_result_t MutableCommandListImp::getNativeBinary(uint8_t *pBinary, size_t *pBi
 
 ze_result_t MutableCommandListImp::loadFromBinary(const uint8_t *pBinary, const size_t binarySize) {
     Program::Decoder::MclDecoderArgs args;
-    args.binary = ArrayRef<const uint8_t>{pBinary, binarySize};
+    args.binary = std::span<const uint8_t>{pBinary, binarySize};
     args.variableStorage = &variableStorage;
     args.variableMap = &variableMap;
     args.tempVariables = &tempMem.variables;

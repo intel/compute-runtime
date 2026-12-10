@@ -112,8 +112,8 @@ class Kernel : public ReferenceTrackedObject<Kernel>, NEO::NonCopyableAndNonMova
 
     bool isAuxTranslationRequired() const { return auxTranslationRequired; }
 
-    ArrayRef<uint8_t> getCrossThreadDataRef() {
-        return ArrayRef<uint8_t>(reinterpret_cast<uint8_t *>(crossThreadData), crossThreadDataSize);
+    std::span<uint8_t> getCrossThreadDataRef() {
+        return std::span<uint8_t>(reinterpret_cast<uint8_t *>(crossThreadData), crossThreadDataSize);
     }
 
     char *getCrossThreadData() const {

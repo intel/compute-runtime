@@ -24,7 +24,7 @@
 
 namespace NEO {
 template <>
-bool isDeviceBinaryFormat<NEO::DeviceBinaryFormat::zebin>(const ArrayRef<const uint8_t> binary) {
+bool isDeviceBinaryFormat<NEO::DeviceBinaryFormat::zebin>(const std::span<const uint8_t> binary) {
     return Zebin::isZebin<Elf::EI_CLASS_64>(binary) || Zebin::isZebin<Elf::EI_CLASS_32>(binary);
 };
 
@@ -42,10 +42,10 @@ bool isRequiredLibsTagAfterKernelMiscInfoTag(ConstStringRef metadata, NEO::Progr
     return (dst.kernelMiscInfoPos < requiredLibsPos);
 }
 
-template bool isZebin<Elf::EI_CLASS_32>(ArrayRef<const uint8_t> binary);
-template bool isZebin<Elf::EI_CLASS_64>(ArrayRef<const uint8_t> binary);
+template bool isZebin<Elf::EI_CLASS_32>(std::span<const uint8_t> binary);
+template bool isZebin<Elf::EI_CLASS_64>(std::span<const uint8_t> binary);
 template <Elf::ElfIdentifierClass numBits>
-bool isZebin(ArrayRef<const uint8_t> binary) {
+bool isZebin(std::span<const uint8_t> binary) {
     auto fileHeader = Elf::decodeElfFileHeader<numBits>(binary);
     return fileHeader != nullptr &&
            (fileHeader->type == Elf::ET_REL ||
@@ -183,12 +183,14 @@ bool validateTargetDevice(const Elf::Elf<numBits> &elf, const TargetDevice &targ
     return validateTargetDevice(targetDevice, numBits, productFamily, gfxCore, productConfig, targetMetadata);
 }
 
+template DecodeError decodeIntelGTNoteSection<Elf::EI_CLASS_32>(std::span<const uint8_t> intelGTNotesSection, std::vector<Elf::IntelGTNote> &intelGTNotes, std::string &outErrReason, std::string &outWarning);
+template DecodeError decodeIntelGTNoteSection<Elf::EI_CLASS_64>(std::span<const uint8_t> intelGTNotesSection, std::vector<Elf::IntelGTNote> &intelGTNotes, std::string &outErrReason, std::string &outWarning);
 template <Elf::ElfIdentifierClass numBits>
-DecodeError decodeIntelGTNoteSection(ArrayRef<const uint8_t> intelGTNotesSection, std::vector<Elf::IntelGTNote> &intelGTNotes, std::string &outErrReason, std::string &outWarning) {
+DecodeError decodeIntelGTNoteSection(std::span<const uint8_t> intelGTNotesSection, std::vector<Elf::IntelGTNote> &intelGTNotes, std::string &outErrReason, std::string &outWarning) {
     uint64_t currentPos = 0;
     auto sectionSize = intelGTNotesSection.size();
     while (currentPos < sectionSize) {
-        auto intelGTNote = reinterpret_cast<const Elf::ElfNoteSection *>(intelGTNotesSection.begin() + currentPos);
+        auto intelGTNote = reinterpret_cast<const Elf::ElfNoteSection *>(intelGTNotesSection.data() + currentPos);
         auto nameSz = intelGTNote->nameSize;
         auto descSz = intelGTNote->descSize;
 
@@ -214,11 +216,11 @@ DecodeError decodeIntelGTNoteSection(ArrayRef<const uint8_t> intelGTNotesSection
             }
             continue;
         }
-        auto notesData = ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(ptrOffset(ownerName, nameSz)), descSz);
+        auto notesData = std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(ptrOffset(ownerName, nameSz)), descSz);
         if (intelGTNote->type == Elf::IntelGTSectionType::zebinVersion) {
             isValidGTNote &= notesData[descSz - 1] == '\0';
             if (false == isValidGTNote) {
-                outWarning.append("DeviceBinaryFormat::zebin :  Versioning string is not null-terminated: " + ConstStringRef(reinterpret_cast<const char *>(notesData.begin()), descSz).str() + " - note will not be used.\n");
+                outWarning.append("DeviceBinaryFormat::zebin :  Versioning string is not null-terminated: " + ConstStringRef(reinterpret_cast<const char *>(notesData.data()), descSz).str() + " - note will not be used.\n");
                 continue;
             }
         }
@@ -227,6 +229,8 @@ DecodeError decodeIntelGTNoteSection(ArrayRef<const uint8_t> intelGTNotesSection
     return DecodeError::success;
 }
 
+template DecodeError getIntelGTNotes<Elf::EI_CLASS_32>(const Elf::Elf<Elf::EI_CLASS_32> &elf, std::vector<Elf::IntelGTNote> &intelGTNotes, std::string &outErrReason, std::string &outWarning);
+template DecodeError getIntelGTNotes<Elf::EI_CLASS_64>(const Elf::Elf<Elf::EI_CLASS_64> &elf, std::vector<Elf::IntelGTNote> &intelGTNotes, std::string &outErrReason, std::string &outWarning);
 template <Elf::ElfIdentifierClass numBits>
 DecodeError getIntelGTNotes(const Elf::Elf<numBits> &elf, std::vector<Elf::IntelGTNote> &intelGTNotes, std::string &outErrReason, std::string &outWarning) {
     for (size_t i = 0; i < elf.sectionHeaders.size(); i++) {
@@ -238,6 +242,8 @@ DecodeError getIntelGTNotes(const Elf::Elf<numBits> &elf, std::vector<Elf::Intel
     return DecodeError::success;
 }
 
+template DecodeError extractZebinSections<Elf::EI_CLASS_32>(NEO::Elf::Elf<Elf::EI_CLASS_32> &elf, ZebinSections<Elf::EI_CLASS_32> &out, std::string &outErrReason, std::string &outWarning);
+template DecodeError extractZebinSections<Elf::EI_CLASS_64>(NEO::Elf::Elf<Elf::EI_CLASS_64> &elf, ZebinSections<Elf::EI_CLASS_64> &out, std::string &outErrReason, std::string &outWarning);
 template <Elf::ElfIdentifierClass numBits>
 DecodeError extractZebinSections(NEO::Elf::Elf<numBits> &elf, ZebinSections<numBits> &out, std::string &outErrReason, std::string &outWarning) {
     if ((elf.elfFileHeader->shStrNdx >= elf.sectionHeaders.size()) || (NEO::Elf::SHN_UNDEF == elf.elfFileHeader->shStrNdx)) {
@@ -371,7 +377,7 @@ DecodeError validateZebinSectionsCount(const ZebinSections<numBits> &sections, s
 }
 
 template <Elf::ElfIdentifierClass numBits>
-ConstStringRef extractZeInfoMetadataString(const ArrayRef<const uint8_t> zebin, std::string &outErrReason, std::string &outWarning) {
+ConstStringRef extractZeInfoMetadataString(const std::span<const uint8_t> zebin, std::string &outErrReason, std::string &outWarning) {
     auto decodedElf = NEO::Elf::decodeElf<numBits>(zebin, outErrReason, outWarning);
     for (const auto &sectionHeader : decodedElf.sectionHeaders) {
         if (sectionHeader.header->type == Elf::SHT_ZEBIN_ZEINFO) {
@@ -382,7 +388,7 @@ ConstStringRef extractZeInfoMetadataString(const ArrayRef<const uint8_t> zebin, 
     return ConstStringRef{};
 }
 
-ConstStringRef getZeInfoFromZebin(const ArrayRef<const uint8_t> zebin, std::string &outErrReason, std::string &outWarning) {
+ConstStringRef getZeInfoFromZebin(const std::span<const uint8_t> zebin, std::string &outErrReason, std::string &outWarning) {
     return Elf::isElf<Elf::EI_CLASS_32>(zebin)
                ? extractZeInfoMetadataString<Elf::EI_CLASS_32>(zebin, outErrReason, outWarning)
                : extractZeInfoMetadataString<Elf::EI_CLASS_64>(zebin, outErrReason, outWarning);
@@ -484,7 +490,7 @@ DecodeError decodeZebin(ProgramInfo &dst, NEO::Elf::Elf<numBits> &elf, std::stri
             return DecodeError::invalidBinary;
         }
 
-        kernelInfo->heapInfo.pKernelHeap = kernelInstructions.begin();
+        kernelInfo->heapInfo.pKernelHeap = kernelInstructions.data();
         kernelInfo->heapInfo.kernelHeapSize = static_cast<uint32_t>(kernelInstructions.size());
 
         auto &kernelSSH = kernelInfo->kernelDescriptor.generatedSsh;
@@ -499,10 +505,10 @@ DecodeError decodeZebin(ProgramInfo &dst, NEO::Elf::Elf<numBits> &elf, std::stri
     return DecodeError::success;
 }
 
-template ArrayRef<const uint8_t> getKernelHeap<Elf::EI_CLASS_32>(ConstStringRef &kernelName, Elf::Elf<Elf::EI_CLASS_32> &elf, const ZebinSections<Elf::EI_CLASS_32> &zebinSections);
-template ArrayRef<const uint8_t> getKernelHeap<Elf::EI_CLASS_64>(ConstStringRef &kernelName, Elf::Elf<Elf::EI_CLASS_64> &elf, const ZebinSections<Elf::EI_CLASS_64> &zebinSections);
+template std::span<const uint8_t> getKernelHeap<Elf::EI_CLASS_32>(ConstStringRef &kernelName, Elf::Elf<Elf::EI_CLASS_32> &elf, const ZebinSections<Elf::EI_CLASS_32> &zebinSections);
+template std::span<const uint8_t> getKernelHeap<Elf::EI_CLASS_64>(ConstStringRef &kernelName, Elf::Elf<Elf::EI_CLASS_64> &elf, const ZebinSections<Elf::EI_CLASS_64> &zebinSections);
 template <Elf::ElfIdentifierClass numBits>
-ArrayRef<const uint8_t> getKernelHeap(ConstStringRef &kernelName, Elf::Elf<numBits> &elf, const ZebinSections<numBits> &zebinSections) {
+std::span<const uint8_t> getKernelHeap(ConstStringRef &kernelName, Elf::Elf<numBits> &elf, const ZebinSections<numBits> &zebinSections) {
     auto sectionHeaderNamesData = elf.sectionHeaders[elf.elfFileHeader->shStrNdx].data;
     ConstStringRef sectionHeaderNamesString(reinterpret_cast<const char *>(sectionHeaderNamesData.begin()), sectionHeaderNamesData.size());
     for (auto *textSection : zebinSections.textKernelSections) {

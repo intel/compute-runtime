@@ -13,6 +13,7 @@
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 
 #include <memory>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -77,11 +78,11 @@ class ZebinDecoder {
 
   protected:
     MOCKABLE_VIRTUAL ErrorCode decodeZebin(ArrayRef<const uint8_t> zebin, ElfT &outElf);
-    MOCKABLE_VIRTUAL void dump(ConstStringRef name, ArrayRef<const uint8_t> data);
-    MOCKABLE_VIRTUAL void dumpKernelData(ConstStringRef name, ArrayRef<const uint8_t> data);
-    MOCKABLE_VIRTUAL void dumpRel(ConstStringRef name, ArrayRef<const uint8_t> data);
-    MOCKABLE_VIRTUAL void dumpRela(ConstStringRef name, ArrayRef<const uint8_t> data);
-    MOCKABLE_VIRTUAL void dumpSymtab(ElfT &elf, ArrayRef<const uint8_t> symtabData);
+    MOCKABLE_VIRTUAL void dump(ConstStringRef name, std::span<const uint8_t> data);
+    MOCKABLE_VIRTUAL void dumpKernelData(ConstStringRef name, std::span<const uint8_t> data);
+    MOCKABLE_VIRTUAL void dumpRel(ConstStringRef name, std::span<const uint8_t> data);
+    MOCKABLE_VIRTUAL void dumpRela(ConstStringRef name, std::span<const uint8_t> data);
+    MOCKABLE_VIRTUAL void dumpSymtab(ElfT &elf, std::span<const uint8_t> symtabData);
     MOCKABLE_VIRTUAL std::vector<SectionInfo> dumpElfSections(ElfT &elf);
     MOCKABLE_VIRTUAL void dumpSectionInfo(const std::vector<SectionInfo> &sectionInfos);
     MOCKABLE_VIRTUAL std::vector<Elf::IntelGTNote> getIntelGTNotes(ElfT &elf);

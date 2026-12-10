@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2018-2025 Intel Corporation
+ * Copyright (C) 2018-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -140,7 +140,7 @@ cl_int Program::getInfo(cl_program_info paramName, size_t paramValueSize,
         for (auto i = 0u; i < clDevices.size(); i++) {
             auto rootDeviceIndex = clDevices[i]->getRootDeviceIndex();
             if (nullptr == buildInfos[rootDeviceIndex].debugData) {
-                auto refBin = ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(buildInfos[rootDeviceIndex].unpackedDeviceBinary.get()), buildInfos[rootDeviceIndex].unpackedDeviceBinarySize);
+                auto refBin = std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(buildInfos[rootDeviceIndex].unpackedDeviceBinary.get()), buildInfos[rootDeviceIndex].unpackedDeviceBinarySize);
                 if (isDeviceBinaryFormat<DeviceBinaryFormat::zebin>(refBin)) {
                     createDebugZebin(rootDeviceIndex);
                 } else {
@@ -168,7 +168,7 @@ cl_int Program::getInfo(cl_program_info paramName, size_t paramValueSize,
         for (auto i = 0u; i < clDevices.size(); i++) {
             auto rootDeviceIndex = clDevices[i]->getRootDeviceIndex();
             if (nullptr == buildInfos[rootDeviceIndex].debugData) {
-                auto refBin = ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(buildInfos[rootDeviceIndex].unpackedDeviceBinary.get()), buildInfos[rootDeviceIndex].unpackedDeviceBinarySize);
+                auto refBin = std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(buildInfos[rootDeviceIndex].unpackedDeviceBinary.get()), buildInfos[rootDeviceIndex].unpackedDeviceBinarySize);
                 if (isDeviceBinaryFormat<DeviceBinaryFormat::zebin>(refBin)) {
                     createDebugZebin(rootDeviceIndex);
                 } else {

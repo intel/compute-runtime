@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <span>
 #include <string>
 
 namespace NEO {
@@ -24,23 +25,23 @@ inline constexpr ConstStringRef spirvMagicInv = "\x03\x02\x23\x07";
 
 inline constexpr IGC::CodeType::CodeType_t pisaCodeType = IGC::CodeType::CodeTypeCoder::Enc("PISA");
 
-inline bool hasSameMagic(ConstStringRef expectedMagic, ArrayRef<const uint8_t> binary) {
+inline bool hasSameMagic(ConstStringRef expectedMagic, std::span<const uint8_t> binary) {
     auto binaryMagicLen = std::min(expectedMagic.size(), binary.size());
-    ConstStringRef binaryMagic(reinterpret_cast<const char *>(binary.begin()), binaryMagicLen);
+    ConstStringRef binaryMagic(reinterpret_cast<const char *>(binary.data()), binaryMagicLen);
     return expectedMagic == binaryMagic;
 }
 
-inline bool isLlvmBitcode(ArrayRef<const uint8_t> binary) {
+inline bool isLlvmBitcode(std::span<const uint8_t> binary) {
     return hasSameMagic(llvmBcMagic, binary);
 }
 
-inline bool isSpirVBitcode(ArrayRef<const uint8_t> binary) {
+inline bool isSpirVBitcode(std::span<const uint8_t> binary) {
     return hasSameMagic(spirvMagic, binary) || hasSameMagic(spirvMagicInv, binary);
 }
 
 // Return the IGCA target, e.g. "15ra" or "60c", declared by the NonSemantic.IGCA TargetArchitecture instruction in
 // SPIR-V or by the ".target" directive in pISA, or an empty string when the module declares none.
-std::string getIgcaTargetFromSpirv(ArrayRef<const uint8_t> spirv);
-std::string getIgcaTargetFromPisa(ArrayRef<const uint8_t> pisa);
+std::string getIgcaTargetFromSpirv(std::span<const uint8_t> spirv);
+std::string getIgcaTargetFromPisa(std::span<const uint8_t> pisa);
 
 } // namespace NEO

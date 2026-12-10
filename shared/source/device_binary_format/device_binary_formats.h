@@ -18,6 +18,7 @@
 
 #include <cstdint>
 #include <igfxfmid.h>
+#include <span>
 #include <vector>
 
 namespace NEO {
@@ -84,7 +85,7 @@ struct SingleDeviceBinary {
     ArrayRef<const uint8_t> intermediateRepresentation;
     IGC::CodeType::CodeType_t intermediateRepresentationCodeType = IGC::CodeType::spirV;
     bool isIntermediateRepresentationFromGenericIr = false;
-    ArrayRef<const uint8_t> packedTargetDeviceBinary;
+    std::span<const uint8_t> packedTargetDeviceBinary;
     ConstStringRef buildOptions;
     ArrayRef<const uint8_t> specConstantsIds;
     ArrayRef<const uint8_t> specConstantsValues;
@@ -109,16 +110,16 @@ inline specConstValuesMap getSpecConstantsFromBinary(const SingleDeviceBinary &b
 }
 
 template <DeviceBinaryFormat format>
-bool isDeviceBinaryFormat(const ArrayRef<const uint8_t> binary);
+bool isDeviceBinaryFormat(const std::span<const uint8_t> binary);
 
 template <>
-bool isDeviceBinaryFormat<DeviceBinaryFormat::oclElf>(const ArrayRef<const uint8_t>);
+bool isDeviceBinaryFormat<DeviceBinaryFormat::oclElf>(const std::span<const uint8_t>);
 template <>
-bool isDeviceBinaryFormat<DeviceBinaryFormat::archive>(const ArrayRef<const uint8_t>);
+bool isDeviceBinaryFormat<DeviceBinaryFormat::archive>(const std::span<const uint8_t>);
 template <>
-bool isDeviceBinaryFormat<DeviceBinaryFormat::zebin>(const ArrayRef<const uint8_t>);
+bool isDeviceBinaryFormat<DeviceBinaryFormat::zebin>(const std::span<const uint8_t>);
 
-inline bool isAnyDeviceBinaryFormat(const ArrayRef<const uint8_t> binary) {
+inline bool isAnyDeviceBinaryFormat(const std::span<const uint8_t> binary) {
     if (isDeviceBinaryFormat<DeviceBinaryFormat::oclElf>(binary)) {
         return true;
     }
@@ -132,17 +133,17 @@ inline bool isAnyDeviceBinaryFormat(const ArrayRef<const uint8_t> binary) {
 }
 
 template <DeviceBinaryFormat format>
-SingleDeviceBinary unpackSingleDeviceBinary(const ArrayRef<const uint8_t> archive, const ConstStringRef requestedProductAbbreviation, const TargetDevice &requestedTargetDevice,
+SingleDeviceBinary unpackSingleDeviceBinary(const std::span<const uint8_t> archive, const ConstStringRef requestedProductAbbreviation, const TargetDevice &requestedTargetDevice,
                                             std::string &outErrReason, std::string &outWarning);
 
 template <>
-SingleDeviceBinary unpackSingleDeviceBinary<DeviceBinaryFormat::oclElf>(const ArrayRef<const uint8_t>, const ConstStringRef, const TargetDevice &, std::string &, std::string &);
+SingleDeviceBinary unpackSingleDeviceBinary<DeviceBinaryFormat::oclElf>(const std::span<const uint8_t>, const ConstStringRef, const TargetDevice &, std::string &, std::string &);
 template <>
-SingleDeviceBinary unpackSingleDeviceBinary<DeviceBinaryFormat::archive>(const ArrayRef<const uint8_t>, const ConstStringRef, const TargetDevice &, std::string &, std::string &);
+SingleDeviceBinary unpackSingleDeviceBinary<DeviceBinaryFormat::archive>(const std::span<const uint8_t>, const ConstStringRef, const TargetDevice &, std::string &, std::string &);
 template <>
-SingleDeviceBinary unpackSingleDeviceBinary<DeviceBinaryFormat::zebin>(const ArrayRef<const uint8_t>, const ConstStringRef, const TargetDevice &, std::string &, std::string &);
+SingleDeviceBinary unpackSingleDeviceBinary<DeviceBinaryFormat::zebin>(const std::span<const uint8_t>, const ConstStringRef, const TargetDevice &, std::string &, std::string &);
 
-inline SingleDeviceBinary unpackSingleDeviceBinary(const ArrayRef<const uint8_t> archive, const ConstStringRef requestedProductAbbreviation, const TargetDevice &requestedTargetDevice,
+inline SingleDeviceBinary unpackSingleDeviceBinary(const std::span<const uint8_t> archive, const ConstStringRef requestedProductAbbreviation, const TargetDevice &requestedTargetDevice,
                                                    std::string &outErrReason, std::string &outWarning) {
     SingleDeviceBinary ret = {};
     ret.format = DeviceBinaryFormat::unknown;
@@ -166,7 +167,7 @@ std::vector<uint8_t> packDeviceBinary<DeviceBinaryFormat::oclElf>(const SingleDe
 
 std::vector<uint8_t> packDeviceBinary(const SingleDeviceBinary &binary, std::string &outErrReason, std::string &outWarning);
 
-inline bool isAnyPackedDeviceBinaryFormat(const ArrayRef<const uint8_t> binary) {
+inline bool isAnyPackedDeviceBinaryFormat(const std::span<const uint8_t> binary) {
     if (isDeviceBinaryFormat<DeviceBinaryFormat::oclElf>(binary)) {
         return true;
     }

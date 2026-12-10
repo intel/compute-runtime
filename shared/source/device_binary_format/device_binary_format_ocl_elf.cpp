@@ -14,7 +14,7 @@
 namespace NEO {
 
 template <>
-bool isDeviceBinaryFormat<NEO::DeviceBinaryFormat::oclElf>(const ArrayRef<const uint8_t> binary) {
+bool isDeviceBinaryFormat<NEO::DeviceBinaryFormat::oclElf>(const std::span<const uint8_t> binary) {
     auto header = Elf::decodeElfFileHeader<Elf::EI_CLASS_64>(binary);
     if (nullptr == header) {
         return false;
@@ -31,7 +31,7 @@ bool isDeviceBinaryFormat<NEO::DeviceBinaryFormat::oclElf>(const ArrayRef<const 
 }
 
 template <>
-SingleDeviceBinary unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::oclElf>(const ArrayRef<const uint8_t> archive, const ConstStringRef requestedProductAbbreviation, const TargetDevice &requestedTargetDevice,
+SingleDeviceBinary unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::oclElf>(const std::span<const uint8_t> archive, const ConstStringRef requestedProductAbbreviation, const TargetDevice &requestedTargetDevice,
                                                                              std::string &outErrReason, std::string &outWarning) {
     auto elf = Elf::decodeElf<Elf::EI_CLASS_64>(archive, outErrReason, outWarning);
     if (nullptr == elf.elfFileHeader) {
@@ -107,7 +107,7 @@ std::vector<uint8_t> packDeviceBinary<NEO::DeviceBinaryFormat::oclElf>(const Sin
     elfEncoder.getElfFileHeader().type = ET_OPENCL_EXECUTABLE;
     if (binary.buildOptions.empty() == false) {
         elfEncoder.appendSection(SHT_OPENCL_OPTIONS, SectionNamesOpenCl::buildOptions,
-                                 ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(binary.buildOptions.data()), binary.buildOptions.size()));
+                                 std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(binary.buildOptions.data()), binary.buildOptions.size()));
     }
 
     if (binary.intermediateRepresentation.empty() == false) {

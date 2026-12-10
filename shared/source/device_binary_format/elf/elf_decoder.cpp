@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2020-2025 Intel Corporation
+ * Copyright (C) 2020-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -16,10 +16,10 @@ namespace NEO {
 namespace Elf {
 
 template <ElfIdentifierClass numBits>
-bool decodeNoteSection(ArrayRef<const uint8_t> sectionData, std::vector<DecodedNote> &out, std::string &outErrReason, std::string &outWarning) {
+bool decodeNoteSection(std::span<const uint8_t> sectionData, std::vector<DecodedNote> &out, std::string &outErrReason, std::string &outWarning) {
     uint64_t pos = 0;
     auto sectionSize = sectionData.size();
-    auto base = sectionData.begin();
+    auto base = sectionData.data();
     while (pos < sectionSize) {
         auto note = reinterpret_cast<const ElfNoteSection *>(base + pos);
         auto alignedEntrySize = alignUp(sizeof(ElfNoteSection) + note->nameSize + note->descSize, 4);
@@ -36,16 +36,16 @@ bool decodeNoteSection(ArrayRef<const uint8_t> sectionData, std::vector<DecodedN
     return true;
 }
 
-template bool decodeNoteSection<EI_CLASS_32>(ArrayRef<const uint8_t> sectionData, std::vector<DecodedNote> &out, std::string &outErrReason, std::string &outWarning);
-template bool decodeNoteSection<EI_CLASS_64>(ArrayRef<const uint8_t> sectionData, std::vector<DecodedNote> &out, std::string &outErrReason, std::string &outWarning);
+template bool decodeNoteSection<EI_CLASS_32>(std::span<const uint8_t> sectionData, std::vector<DecodedNote> &out, std::string &outErrReason, std::string &outWarning);
+template bool decodeNoteSection<EI_CLASS_64>(std::span<const uint8_t> sectionData, std::vector<DecodedNote> &out, std::string &outErrReason, std::string &outWarning);
 
 template <ElfIdentifierClass numBits>
-const ElfFileHeader<numBits> *decodeElfFileHeader(const ArrayRef<const uint8_t> binary) {
+const ElfFileHeader<numBits> *decodeElfFileHeader(const std::span<const uint8_t> binary) {
     if (binary.size() < sizeof(ElfFileHeader<numBits>)) {
         return nullptr;
     }
 
-    const ElfFileHeader<numBits> *header = reinterpret_cast<const ElfFileHeader<numBits> *>(binary.begin());
+    const ElfFileHeader<numBits> *header = reinterpret_cast<const ElfFileHeader<numBits> *>(binary.data());
     bool validHeader = (header->identity.magic[0] == elfMagic[0]);
     validHeader &= (header->identity.magic[1] == elfMagic[1]);
     validHeader &= (header->identity.magic[2] == elfMagic[2]);
@@ -55,11 +55,11 @@ const ElfFileHeader<numBits> *decodeElfFileHeader(const ArrayRef<const uint8_t> 
     return validHeader ? header : nullptr;
 }
 
-template const ElfFileHeader<EI_CLASS_32> *decodeElfFileHeader<EI_CLASS_32>(const ArrayRef<const uint8_t>);
-template const ElfFileHeader<EI_CLASS_64> *decodeElfFileHeader<EI_CLASS_64>(const ArrayRef<const uint8_t>);
+template const ElfFileHeader<EI_CLASS_32> *decodeElfFileHeader<EI_CLASS_32>(const std::span<const uint8_t>);
+template const ElfFileHeader<EI_CLASS_64> *decodeElfFileHeader<EI_CLASS_64>(const std::span<const uint8_t>);
 
 template <ElfIdentifierClass numBits>
-Elf<numBits> decodeElf(const ArrayRef<const uint8_t> binary, std::string &outErrReason, std::string &outWarning) {
+Elf<numBits> decodeElf(const std::span<const uint8_t> binary, std::string &outErrReason, std::string &outWarning) {
     Elf<numBits> ret = {};
     ret.elfFileHeader = decodeElfFileHeader<numBits>(binary);
     if (nullptr == ret.elfFileHeader) {
@@ -77,26 +77,26 @@ Elf<numBits> decodeElf(const ArrayRef<const uint8_t> binary, std::string &outErr
         return {};
     }
 
-    const ElfProgramHeader<numBits> *programHeader = reinterpret_cast<const ElfProgramHeader<numBits> *>(binary.begin() + ret.elfFileHeader->phOff);
+    const ElfProgramHeader<numBits> *programHeader = reinterpret_cast<const ElfProgramHeader<numBits> *>(binary.data() + ret.elfFileHeader->phOff);
     for (decltype(ret.elfFileHeader->phNum) i = 0; i < ret.elfFileHeader->phNum; ++i) {
         if (programHeader->offset + programHeader->fileSz > binary.size()) {
             outErrReason = "Out of bounds program header offset/filesz, program header idx : " + std::to_string(i);
             return {};
         }
-        ArrayRef<const uint8_t> data(binary.begin() + programHeader->offset, static_cast<size_t>(programHeader->fileSz));
+        std::span<const uint8_t> data(binary.data() + programHeader->offset, static_cast<size_t>(programHeader->fileSz));
         ret.programHeaders.push_back({programHeader, data});
         programHeader = ptrOffset(programHeader, ret.elfFileHeader->phEntSize);
     }
 
-    const ElfSectionHeader<numBits> *sectionHeader = reinterpret_cast<const ElfSectionHeader<numBits> *>(binary.begin() + ret.elfFileHeader->shOff);
+    const ElfSectionHeader<numBits> *sectionHeader = reinterpret_cast<const ElfSectionHeader<numBits> *>(binary.data() + ret.elfFileHeader->shOff);
     for (decltype(ret.elfFileHeader->shNum) i = 0; i < ret.elfFileHeader->shNum; ++i) {
-        ArrayRef<const uint8_t> data;
+        std::span<const uint8_t> data;
         if (SHT_NOBITS != sectionHeader->type) {
             if (sectionHeader->offset + sectionHeader->size > binary.size()) {
                 outErrReason = "Out of bounds section header offset/size, section header idx : " + std::to_string(i);
                 return {};
             }
-            data = ArrayRef<const uint8_t>(binary.begin() + sectionHeader->offset, static_cast<size_t>(sectionHeader->size));
+            data = std::span<const uint8_t>(binary.data() + sectionHeader->offset, static_cast<size_t>(sectionHeader->size));
         }
         ret.sectionHeaders.push_back({sectionHeader, data});
         sectionHeader = ptrOffset(sectionHeader, ret.elfFileHeader->shEntSize);
@@ -261,8 +261,8 @@ template uint32_t Elf<EI_CLASS_64>::extractRelocType(const ElfRel<EI_CLASS_64> &
 template uint32_t Elf<EI_CLASS_32>::extractRelocType(const ElfRela<EI_CLASS_32> &elfReloc) const;
 template uint32_t Elf<EI_CLASS_64>::extractRelocType(const ElfRela<EI_CLASS_64> &elfReloc) const;
 
-template Elf<EI_CLASS_32> decodeElf<EI_CLASS_32>(const ArrayRef<const uint8_t>, std::string &, std::string &);
-template Elf<EI_CLASS_64> decodeElf<EI_CLASS_64>(const ArrayRef<const uint8_t>, std::string &, std::string &);
+template Elf<EI_CLASS_32> decodeElf<EI_CLASS_32>(const std::span<const uint8_t>, std::string &, std::string &);
+template Elf<EI_CLASS_64> decodeElf<EI_CLASS_64>(const std::span<const uint8_t>, std::string &, std::string &);
 
 } // namespace Elf
 

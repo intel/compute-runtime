@@ -12,6 +12,7 @@
 #include "shared/source/kernel/kernel_arg_metadata.h"
 #include "shared/source/utilities/arrayref.h"
 
+#include <span>
 #include <type_traits>
 
 namespace NEO {
@@ -313,25 +314,25 @@ inline void setOffsetsVec(CrossThreadDataOffset (&dst)[vecSize], const T (&src)[
 }
 
 template <typename DstT, typename SrcT>
-inline bool patchNonPointer(ArrayRef<uint8_t> buffer, CrossThreadDataOffset location, const SrcT &value) {
+inline bool patchNonPointer(std::span<uint8_t> buffer, CrossThreadDataOffset location, const SrcT &value) {
     if (undefined<CrossThreadDataOffset> == location) {
         return false;
     }
     DEBUG_BREAK_IF(location + sizeof(DstT) > buffer.size());
     const auto valueToPatch = static_cast<DstT>(value);
-    memcpy_s(buffer.begin() + location, sizeof(DstT), &valueToPatch, sizeof(DstT));
+    memcpy_s(buffer.data() + location, sizeof(DstT), &valueToPatch, sizeof(DstT));
     return true;
 }
 
 template <uint32_t vecSize, typename T>
-inline void patchVecNonPointer(ArrayRef<uint8_t> buffer, const CrossThreadDataOffset (&location)[vecSize], const T (&value)[vecSize]) {
+inline void patchVecNonPointer(std::span<uint8_t> buffer, const CrossThreadDataOffset (&location)[vecSize], const T (&value)[vecSize]) {
     for (uint32_t i = 0; i < vecSize; ++i) {
         patchNonPointer<T, T>(buffer, location[i], value[i]);
     }
     return;
 }
 
-inline bool patchPointer(ArrayRef<uint8_t> buffer, const ArgDescPointer &arg, uintptr_t value) {
+inline bool patchPointer(std::span<uint8_t> buffer, const ArgDescPointer &arg, uintptr_t value) {
     if (arg.pointerSize == 8) {
         return patchNonPointer<uint64_t, uint64_t>(buffer, arg.stateless, static_cast<uint64_t>(value));
     } else {

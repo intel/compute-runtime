@@ -5,7 +5,7 @@
  *
  */
 
-inline void patchWithImplicitSurface(ArrayRef<uint8_t> crossThreadData, ArrayRef<uint8_t> surfaceStateHeap,
+inline void patchWithImplicitSurface(std::span<uint8_t> crossThreadData, std::span<uint8_t> surfaceStateHeap,
                                      uintptr_t ptrToPatchInCrossThreadData, NEO::GraphicsAllocation &allocation, uint64_t addressToPatch, size_t sizeToPatch,
                                      const NEO::ArgDescPointer &ptr, const NEO::Device &device,
                                      bool implicitScaling) {
@@ -14,7 +14,7 @@ inline void patchWithImplicitSurface(ArrayRef<uint8_t> crossThreadData, ArrayRef
     }
 
     if ((false == surfaceStateHeap.empty()) && (NEO::isValidOffset(ptr.bindful))) {
-        auto surfaceState = surfaceStateHeap.begin() + ptr.bindful;
+        auto surfaceState = surfaceStateHeap.data() + ptr.bindful;
 
         auto &gfxCoreHelper = device.getGfxCoreHelper();
         auto isDebuggerActive = device.getDebugger() != nullptr;
@@ -34,7 +34,7 @@ inline void patchWithImplicitSurface(ArrayRef<uint8_t> crossThreadData, ArrayRef
     }
 }
 
-inline void patchWithImplicitSurface(ArrayRef<uint8_t> crossThreadData, ArrayRef<uint8_t> surfaceStateHeap,
+inline void patchWithImplicitSurface(std::span<uint8_t> crossThreadData, std::span<uint8_t> surfaceStateHeap,
                                      uintptr_t ptrToPatchInCrossThreadData, NEO::GraphicsAllocation &allocation,
                                      const NEO::ArgDescPointer &ptr, const NEO::Device &device,
                                      bool implicitScaling) {
@@ -43,7 +43,7 @@ inline void patchWithImplicitSurface(ArrayRef<uint8_t> crossThreadData, ArrayRef
                              ptr, device, implicitScaling);
 }
 
-inline void patchImplicitArgBindlessOffsetAndSetSurfaceState(ArrayRef<uint8_t> crossThreadData, ArrayRef<uint8_t> surfaceStateHeap, NEO::GraphicsAllocation *allocation,
+inline void patchImplicitArgBindlessOffsetAndSetSurfaceState(std::span<uint8_t> crossThreadData, std::span<uint8_t> surfaceStateHeap, NEO::GraphicsAllocation *allocation,
                                                              const NEO::ArgDescPointer &ptr, const NEO::Device &device, bool implicitScaling,
                                                              const NEO::SurfaceStateInHeapInfo &ssInHeap, const NEO::KernelDescriptor &kernelDescriptor) {
     auto &gfxCoreHelper = device.getGfxCoreHelper();
@@ -58,7 +58,7 @@ inline void patchImplicitArgBindlessOffsetAndSetSurfaceState(ArrayRef<uint8_t> c
 
             surfaceStateAddress = ssInHeap.ssPtr;
 
-            auto patchLocation = ptrOffset(crossThreadData.begin(), ptr.bindless);
+            auto patchLocation = ptrOffset(crossThreadData.data(), ptr.bindless);
             auto patchValue = gfxCoreHelper.getBindlessSurfaceExtendedMessageDescriptorValue(static_cast<uint32_t>(ssInHeap.surfaceStateOffset));
             patchWithRequiredSize(const_cast<uint8_t *>(patchLocation), sizeof(patchValue), patchValue);
             useTempBuffer = true;
@@ -70,7 +70,7 @@ inline void patchImplicitArgBindlessOffsetAndSetSurfaceState(ArrayRef<uint8_t> c
             }
 
             if (index < std::numeric_limits<uint32_t>::max()) {
-                surfaceStateAddress = ptrOffset(surfaceStateHeap.begin(), index * bindlessSurfaceStateSize);
+                surfaceStateAddress = ptrOffset(surfaceStateHeap.data(), index * bindlessSurfaceStateSize);
             }
         }
     }

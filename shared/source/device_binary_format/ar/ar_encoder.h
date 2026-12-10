@@ -12,6 +12,7 @@
 #include "shared/source/utilities/const_stringref.h"
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -20,7 +21,7 @@ namespace Ar {
 
 struct ArEncoder {
     ArEncoder(bool padTo8Bytes = false) : padTo8Bytes(padTo8Bytes) {}
-    ArFileEntryHeader *appendFileEntry(const ConstStringRef fileName, const ArrayRef<const uint8_t> fileData);
+    ArFileEntryHeader *appendFileEntry(const ConstStringRef fileName, const std::span<const uint8_t> fileData);
     std::vector<uint8_t> encode() const;
 
   protected:

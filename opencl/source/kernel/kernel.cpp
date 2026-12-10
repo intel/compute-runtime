@@ -361,7 +361,7 @@ cl_int Kernel::initialize() {
 
     program->callPopulateZebinExtendedArgsMetadataOnce(rootDeviceIndex);
 
-    kernelDescriptor.patchOffsetInSlmIfRequired(ArrayRef<uint8_t>(reinterpret_cast<uint8_t *>(crossThreadData), crossThreadDataSize));
+    kernelDescriptor.patchOffsetInSlmIfRequired(std::span<uint8_t>(reinterpret_cast<uint8_t *>(crossThreadData), crossThreadDataSize));
 
     return CL_SUCCESS;
 }

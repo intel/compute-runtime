@@ -56,7 +56,7 @@ MemoryOperationsStatus AubMemoryOperationsHandler::makeResident(Device *device, 
     return makeResidentWithinDevice(gfxAllocations, isDummyExecNeeded, device->getDeviceBitfield(), device->getDefaultEngine().commandStreamReceiver->isMultiOsContextCapable());
 }
 
-MemoryOperationsStatus AubMemoryOperationsHandler::makeResidentWithinDevice(ArrayRef<GraphicsAllocation *> gfxAllocations, bool isDummyExecNeeded, DeviceBitfield deviceBitfield, bool isMultiOsContextCapable) {
+MemoryOperationsStatus AubMemoryOperationsHandler::makeResidentWithinDevice(std::span<GraphicsAllocation *> gfxAllocations, bool isDummyExecNeeded, DeviceBitfield deviceBitfield, bool isMultiOsContextCapable) {
     auto lock = acquireLock(resourcesLock);
     int hint = aub_stream::DataTypeHintValues::TraceNotype;
     for (const auto &allocation : gfxAllocations) {

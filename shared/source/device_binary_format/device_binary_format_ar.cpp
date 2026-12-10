@@ -79,12 +79,12 @@ Ar::ArFileEntryHeaderAndData *searchForBinary(Ar::Ar &archiveData, const ConstSt
 } // namespace
 
 template <>
-bool isDeviceBinaryFormat<NEO::DeviceBinaryFormat::archive>(const ArrayRef<const uint8_t> binary) {
+bool isDeviceBinaryFormat<NEO::DeviceBinaryFormat::archive>(const std::span<const uint8_t> binary) {
     return NEO::Ar::isAr(binary);
 }
 
 template <>
-SingleDeviceBinary unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::archive>(const ArrayRef<const uint8_t> archive,
+SingleDeviceBinary unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::archive>(const std::span<const uint8_t> archive,
                                                                               const ConstStringRef requestedProductAbbreviation,
                                                                               const TargetDevice &requestedTargetDevice,
                                                                               std::string &outErrReason,
@@ -144,8 +144,7 @@ SingleDeviceBinary unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::archive>(co
                         unpacked.isIntermediateRepresentationFromGenericIr = true;
                     }
                 }
-                unpacked.packedTargetDeviceBinary =
-                    ArrayRef<const uint8_t>(matchedFile->fileData.begin(), matchedFile->fileData.size());
+                unpacked.packedTargetDeviceBinary = matchedFile->fileData;
                 return unpacked;
             }
 

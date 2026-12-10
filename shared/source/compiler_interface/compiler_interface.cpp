@@ -76,7 +76,7 @@ TranslationErrorCode CompilerInterface::build(
         kernelFileHash = cache->getCachedFileName(device.getHardwareInfo(),
                                                   input.src,
                                                   input.apiOptions,
-                                                  input.internalOptions, ArrayRef<const char>(), ArrayRef<const char>(), igc.revision, igc.igcRegKeys, igc.libSize, igc.libMTime);
+                                                  input.internalOptions, std::span<const char>(), std::span<const char>(), igc.revision, igc.igcRegKeys, igc.libSize, igc.libMTime);
 
         bool success = CompilerCacheHelper::loadCacheAndSetOutput(*cache, kernelFileHash, output);
         if (success) {
@@ -104,7 +104,7 @@ TranslationErrorCode CompilerInterface::build(
         }
 
         const auto frontendApiOptions = input.getFrontendApiOptions();
-        auto frontendOptions = CIF::Builtins::CreateConstBuffer(igcMain, frontendApiOptions.begin(), frontendApiOptions.size());
+        auto frontendOptions = CIF::Builtins::CreateConstBuffer(igcMain, frontendApiOptions.data(), frontendApiOptions.size());
 
         CIF::RAII::UPtr_t<NEO::OclTranslationOutputTag> fclOutput;
         if (this->useIgcAsFcl(&device)) {
@@ -139,9 +139,9 @@ TranslationErrorCode CompilerInterface::build(
     }
 
     if (cachingMode == CachingMode::preProcess) {
-        const ArrayRef<const char> irRef(intermediateRepresentation->GetMemory<char>(), intermediateRepresentation->GetSize<char>());
-        const ArrayRef<const char> specIdsRef(idsBuffer->GetMemory<char>(), idsBuffer->GetSize<char>());
-        const ArrayRef<const char> specValuesRef(valuesBuffer->GetMemory<char>(), valuesBuffer->GetSize<char>());
+        const std::span<const char> irRef(intermediateRepresentation->GetMemory<char>(), intermediateRepresentation->GetSize<char>());
+        const std::span<const char> specIdsRef(idsBuffer->GetMemory<char>(), idsBuffer->GetSize<char>());
+        const std::span<const char> specValuesRef(valuesBuffer->GetMemory<char>(), valuesBuffer->GetSize<char>());
         const auto &igc = *getIgc(&device);
         kernelFileHash = cache->getCachedFileName(device.getHardwareInfo(), irRef,
                                                   input.apiOptions,
@@ -228,7 +228,7 @@ TranslationErrorCode CompilerInterface::compile(
     }
     auto fclSrc = CIF::Builtins::CreateConstBuffer(fclMain, input.src.begin(), input.src.size());
     const auto frontendApiOptions = input.getFrontendApiOptions();
-    auto fclOptions = CIF::Builtins::CreateConstBuffer(fclMain, frontendApiOptions.begin(), frontendApiOptions.size());
+    auto fclOptions = CIF::Builtins::CreateConstBuffer(fclMain, frontendApiOptions.data(), frontendApiOptions.size());
     auto fclInternalOptions = CIF::Builtins::CreateConstBuffer(fclMain, input.internalOptions.begin(), input.internalOptions.size());
 
     CIF::RAII::UPtr_t<NEO::OclTranslationOutputTag> fclOutput;
@@ -691,9 +691,9 @@ const CompilerInterface::CompilerLibraryEntry *CompilerInterface::getCustomCompi
 void CompilerCacheHelper::packAndCacheBinary(CompilerCache &compilerCache, const std::string &kernelFileHash, const NEO::TargetDevice &targetDevice, const NEO::TranslationOutput &translationOutput) {
     NEO::SingleDeviceBinary singleDeviceBinary = {};
     singleDeviceBinary.targetDevice = targetDevice;
-    singleDeviceBinary.deviceBinary = ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(translationOutput.deviceBinary.mem.get()), translationOutput.deviceBinary.size);
-    singleDeviceBinary.debugData = ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(translationOutput.debugData.mem.get()), translationOutput.debugData.size);
-    singleDeviceBinary.intermediateRepresentation = ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(translationOutput.intermediateRepresentation.mem.get()), translationOutput.intermediateRepresentation.size);
+    singleDeviceBinary.deviceBinary = std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(translationOutput.deviceBinary.mem.get()), translationOutput.deviceBinary.size);
+    singleDeviceBinary.debugData = std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(translationOutput.debugData.mem.get()), translationOutput.debugData.size);
+    singleDeviceBinary.intermediateRepresentation = std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(translationOutput.intermediateRepresentation.mem.get()), translationOutput.intermediateRepresentation.size);
 
     if (NEO::isAnyPackedDeviceBinaryFormat(singleDeviceBinary.deviceBinary)) {
         compilerCache.cacheBinary(kernelFileHash, translationOutput.deviceBinary.mem.get(), translationOutput.deviceBinary.size);
@@ -722,7 +722,7 @@ bool CompilerCacheHelper::loadCacheAndSetOutput(CompilerCache &compilerCache, co
     return false;
 }
 
-CachingMode CompilerCacheHelper::getCachingMode(CompilerCache *compilerCache, IGC::CodeType::CodeType_t srcCodeType, const ArrayRef<const char> source) {
+CachingMode CompilerCacheHelper::getCachingMode(CompilerCache *compilerCache, IGC::CodeType::CodeType_t srcCodeType, const std::span<const char> source) {
     if (compilerCache == nullptr || !compilerCache->getConfig().enabled) {
         return CachingMode::none;
     }
@@ -735,9 +735,9 @@ CachingMode CompilerCacheHelper::getCachingMode(CompilerCache *compilerCache, IG
     return CachingMode::preProcess;
 }
 
-bool CompilerCacheHelper::validateIncludes(const ArrayRef<const char> source, const WhitelistedIncludesVec &whitelistedIncludes) {
-    const char *sourcePtr = source.begin();
-    const char *sourceEnd = source.end();
+bool CompilerCacheHelper::validateIncludes(const std::span<const char> source, const WhitelistedIncludesVec &whitelistedIncludes) {
+    const char *sourcePtr = source.data();
+    const char *sourceEnd = source.data() + source.size();
 
     while (sourcePtr < sourceEnd) {
         const char *includePos = std::strstr(sourcePtr, "#include");

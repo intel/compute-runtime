@@ -265,9 +265,9 @@ struct KernelImp : Kernel {
     ze_result_t validateWorkgroupSize() const;
     ze_result_t applyGroupSize(uint32_t groupSizeX, uint32_t groupSizeY, uint32_t groupSizeZ, bool validateRequiredWorkgroupSize);
     ze_result_t setArgSystemPointer(uint32_t argIndex, const void *requestedAddress, uint32_t allocId, uint32_t allocationsCounter);
-    ArrayRef<uint8_t> getCrossThreadDataSpan() { return ArrayRef<uint8_t>(privateState.crossThreadData.data(), privateState.crossThreadData.size()); }
-    ArrayRef<uint8_t> getSurfaceStateHeapDataSpan() { return ArrayRef<uint8_t>(privateState.surfaceStateHeapData.data(), privateState.surfaceStateHeapData.size()); }
-    ArrayRef<uint8_t> getDynamicStateHeapDataSpan() { return ArrayRef<uint8_t>(privateState.dynamicStateHeapData.data(), privateState.dynamicStateHeapData.size()); }
+    std::span<uint8_t> getCrossThreadDataSpan() { return privateState.crossThreadData; }
+    std::span<uint8_t> getSurfaceStateHeapDataSpan() { return privateState.surfaceStateHeapData; }
+    std::span<uint8_t> getDynamicStateHeapDataSpan() { return privateState.dynamicStateHeapData; }
 
     Module *module = nullptr;
 

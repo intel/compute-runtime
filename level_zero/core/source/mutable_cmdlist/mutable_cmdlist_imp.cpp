@@ -169,16 +169,16 @@ ze_result_t MutableCommandListImp::addVariableDispatch(const NEO::KernelDescript
 
     auto offsets = MutableIndirectData::createOffsets(kernelDescriptor);
 
-    ArrayRef<uint8_t> inlineData;
+    std::span<uint8_t> inlineData;
 
     size_t crossThreadDataSize = kernelDescriptor.kernelAttributes.crossThreadDataSize;
     if (kernelDescriptor.kernelAttributes.flags.passInlineData) {
         crossThreadDataSize -= std::min(crossThreadDataSize, static_cast<size_t>(mutableComputeWalker->getInlineDataSize()));
         inlineData = {reinterpret_cast<uint8_t *>(mutableComputeWalker->getInlineDataPointer()), mutableComputeWalker->getInlineDataSize()};
     }
-    ArrayRef<uint8_t> crossThreadData = {reinterpret_cast<uint8_t *>(ptrOffset(iohCpuBase, kernelDispatch.offsets.crossThreadOffset)), crossThreadDataSize};
+    std::span<uint8_t> crossThreadData = {reinterpret_cast<uint8_t *>(ptrOffset(iohCpuBase, kernelDispatch.offsets.crossThreadOffset)), crossThreadDataSize};
 
-    ArrayRef<uint8_t> perThreadData;
+    std::span<uint8_t> perThreadData;
     if (kernelDispatch.offsets.perThreadOffset != undefined<IndirectObjectHeapOffset>) {
         const size_t perThreadDataSize = kernelDispatch.indirectObjectHeap.size() - crossThreadDataSize;
         perThreadData = {reinterpret_cast<uint8_t *>(ptrOffset(iohCpuBase, kernelDispatch.offsets.perThreadOffset)), perThreadDataSize};
@@ -219,7 +219,7 @@ KernelData *MutableCommandListImp::getKernelData(L0::Kernel *kernel) {
 
         auto isaCpuPtr = reinterpret_cast<const uint8_t *>(isa->getUnderlyingBuffer());
         if (isaCpuPtr != nullptr) {
-            kernelDataEntry->kernelIsa = ArrayRef<const uint8_t>{isaCpuPtr + isaOffsetWithinAllocation, isaSize};
+            kernelDataEntry->kernelIsa = std::span<const uint8_t>{isaCpuPtr + isaOffsetWithinAllocation, isaSize};
         } else {
             kernelDataEntry->isaAllocation = isa;
             kernelDataEntry->isaSize = isaSize;

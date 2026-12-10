@@ -246,7 +246,7 @@ void Image::clToL0ImageFormat(ze_image_format_t &l0Format, cl_channel_order clCh
 }
 
 const ClSurfaceFormatInfo *Image::getSurfaceFormatFromTable(cl_mem_flags flags, const cl_image_format *imageFormat) {
-    ArrayRef<const ClSurfaceFormatInfo> formats = SurfaceFormats::surfaceFormats(flags, imageFormat);
+    std::span<const ClSurfaceFormatInfo> formats = SurfaceFormats::surfaceFormats(flags, imageFormat);
 
     for (auto &format : formats) {
         if (format.oclImageFormat.image_channel_data_type == imageFormat->image_channel_data_type &&

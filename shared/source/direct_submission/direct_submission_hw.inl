@@ -205,7 +205,7 @@ bool DirectSubmissionHw<GfxFamily, Dispatcher>::allocateResources() {
 
 template <typename GfxFamily, typename Dispatcher>
 bool DirectSubmissionHw<GfxFamily, Dispatcher>::makeResourcesResident(DirectSubmissionAllocations &allocations) {
-    auto ret = memoryOperationHandler->makeResidentWithinOsContext(&this->osContext, ArrayRef<GraphicsAllocation *>(allocations), false, false, true) == MemoryOperationsStatus::success;
+    auto ret = memoryOperationHandler->makeResidentWithinOsContext(&this->osContext, std::span<GraphicsAllocation *>(allocations), false, false, true) == MemoryOperationsStatus::success;
 
     return ret;
 }
@@ -870,7 +870,7 @@ inline GraphicsAllocation *DirectSubmissionHw<GfxFamily, Dispatcher>::switchRing
             nextAllocation = this->ringBuffers[this->currentRingBuffer].ringBuffer;
         } else {
             nextAllocation = allocateRingBuffer();
-            auto ret = memoryOperationHandler->makeResidentWithinOsContext(&this->osContext, ArrayRef<GraphicsAllocation *>(&nextAllocation, 1u), false, false, false) == MemoryOperationsStatus::success;
+            auto ret = memoryOperationHandler->makeResidentWithinOsContext(&this->osContext, std::span<GraphicsAllocation *>(&nextAllocation, 1u), false, false, false) == MemoryOperationsStatus::success;
             UNRECOVERABLE_IF(!ret);
             addNewRingBufferToContainer(nextAllocation);
         }

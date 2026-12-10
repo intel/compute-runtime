@@ -53,6 +53,7 @@
 #include "shared/source/utilities/const_stringref.h"
 #include "shared/source/utilities/isa_pool_allocator.h"
 #include "shared/source/utilities/logger.h"
+#include "shared/source/utilities/span_helper.h"
 #include "shared/source/utilities/stackvec.h"
 
 #include "level_zero/core/source/device/device.h"
@@ -93,7 +94,7 @@ NEO::ConstStringRef registerFileSize = "-ze-exp-register-file-size";
 } // namespace BuildOptions
 
 namespace {
-std::string getIgcaTargetName(IGC::CodeType::CodeType_t intermediateType, ArrayRef<const uint8_t> intermediateRepresentation) {
+std::string getIgcaTargetName(IGC::CodeType::CodeType_t intermediateType, std::span<const uint8_t> intermediateRepresentation) {
     if (IGC::CodeType::spirV == intermediateType) {
         return NEO::getIgcaTargetFromSpirv(intermediateRepresentation);
     }
@@ -103,7 +104,7 @@ std::string getIgcaTargetName(IGC::CodeType::CodeType_t intermediateType, ArrayR
     return {};
 }
 
-IgcaTarget getIgcaTarget(IGC::CodeType::CodeType_t intermediateType, ArrayRef<const uint8_t> intermediateRepresentation) {
+IgcaTarget getIgcaTarget(IGC::CodeType::CodeType_t intermediateType, std::span<const uint8_t> intermediateRepresentation) {
     if (false == Device::isIgcaTargetPropertiesEnabled()) {
         return {};
     }
@@ -122,7 +123,7 @@ bool isIgcaTargetCompatibleWithDevice(const Device &device, const IgcaTarget &mo
     return ProductConfigHelper::isIgcaTargetCompatible(moduleIgcaTarget, deviceIgcaTarget);
 }
 
-ze_result_t checkIntermediateIgcaTarget(ModuleTranslationUnit &translationUnit, IGC::CodeType::CodeType_t intermediateType, ArrayRef<const uint8_t> intermediateRepresentation,
+ze_result_t checkIntermediateIgcaTarget(ModuleTranslationUnit &translationUnit, IGC::CodeType::CodeType_t intermediateType, std::span<const uint8_t> intermediateRepresentation,
                                         IgcaTarget &outModuleIgcaTarget) {
     if (false == Device::isIgcaTargetPropertiesEnabled()) {
         return ZE_RESULT_SUCCESS;
@@ -246,20 +247,20 @@ std::vector<uint8_t> ModuleTranslationUnit::generateElfFromSpirVAndLlvmBc(const 
                 specConstValues.push_back(specConst.second);
             }
             elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_SPIRV_SC_IDS, NEO::Elf::SectionNamesOpenCl::spirvSpecConstIds,
-                                     ArrayRef<const uint8_t>::fromAny(specConstIds.begin(), specConstIds.size()));
+                                     reinterpretSpan<const uint8_t>(specConstIds.begin(), specConstIds.size()));
             elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_SPIRV_SC_VALUES, NEO::Elf::SectionNamesOpenCl::spirvSpecConstValues,
-                                     ArrayRef<const uint8_t>::fromAny(specConstValues.begin(), specConstValues.size()));
+                                     reinterpretSpan<const uint8_t>(specConstValues.begin(), specConstValues.size()));
         }
 
         auto sectionType = NEO::Elf::SHT_OPENCL_SPIRV;
         NEO::ConstStringRef sectionName = NEO::Elf::SectionNamesOpenCl::spirvObject;
-        elfEncoder.appendSection(sectionType, sectionName, ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(inputSpirVs[i]), inputModuleSizes[i]));
+        elfEncoder.appendSection(sectionType, sectionName, std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(inputSpirVs[i]), inputModuleSizes[i]));
     }
 
     for (uint32_t i = 0; i < static_cast<uint32_t>(inputLlvmBcs.size()); i++) {
         auto sectionType = NEO::Elf::SHT_OPENCL_LLVM_BINARY;
         NEO::ConstStringRef sectionName = NEO::Elf::SectionNamesOpenCl::llvmObject;
-        elfEncoder.appendSection(sectionType, sectionName, ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(inputLlvmBcs[i]), inputLlvmBcSizes[i]));
+        elfEncoder.appendSection(sectionType, sectionName, std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(inputLlvmBcs[i]), inputLlvmBcSizes[i]));
     }
 
     return elfEncoder.encode();
@@ -294,7 +295,7 @@ bool ModuleTranslationUnit::processSpecConstantInfo(NEO::CompilerInterface *comp
                                                     IGC::CodeType::CodeType_t srcCodeType, NEO::specConstValuesMap &outSpecConstantsValues) {
     if (pConstants && pConstants->numConstants > 0) {
         NEO::SpecConstantInfo specConstInfo;
-        auto retVal = compilerInterface->getSpecConstantsInfo(*device->getNEODevice(), ArrayRef<const char>(input, inputSize), specConstInfo, srcCodeType);
+        auto retVal = compilerInterface->getSpecConstantsInfo(*device->getNEODevice(), std::span<const char>(input, inputSize), specConstInfo, srcCodeType);
         if (retVal != NEO::TranslationErrorCode::success) {
             return false;
         }
@@ -400,7 +401,7 @@ ze_result_t ModuleTranslationUnit::staticLinkSpirVAndLlvmBc(const std::vector<co
     std::vector<IgcaTarget> inputIgcaTargets(inputLlvmBcs.size());
     for (size_t i = 0; i < inputSpirVs.size(); i++) {
         IgcaTarget inputIgcaTarget{};
-        if (auto result = checkIntermediateIgcaTarget(*this, IGC::CodeType::spirV, ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(inputSpirVs[i]), inputModuleSizes[i]), inputIgcaTarget);
+        if (auto result = checkIntermediateIgcaTarget(*this, IGC::CodeType::spirV, std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(inputSpirVs[i]), inputModuleSizes[i]), inputIgcaTarget);
             ZE_RESULT_SUCCESS != result) {
             return result;
         }
@@ -435,9 +436,9 @@ ze_result_t ModuleTranslationUnit::staticLinkSpirVAndLlvmBc(const std::vector<co
 
     auto spirvElfSource = generateElfFromSpirVAndLlvmBc(inputSpirVs, inputModuleSizes, inputSpecConstantsValues, inputLlvmBcs, inputLlvmBcSizes);
 
-    linkInputArgs.src = ArrayRef<const char>(reinterpret_cast<const char *>(spirvElfSource.data()), spirvElfSource.size());
-    linkInputArgs.apiOptions = ArrayRef<const char>(options.c_str(), options.length());
-    linkInputArgs.internalOptions = ArrayRef<const char>(internalOptions.c_str(), internalOptions.length());
+    linkInputArgs.src = std::span<const char>(reinterpret_cast<const char *>(spirvElfSource.data()), spirvElfSource.size());
+    linkInputArgs.apiOptions = std::span<const char>(options.c_str(), options.length());
+    linkInputArgs.internalOptions = std::span<const char>(internalOptions.c_str(), internalOptions.length());
     return this->compileGenBinary(linkInputArgs, compileMode);
 }
 
@@ -486,11 +487,11 @@ ze_result_t ModuleTranslationUnit::buildFromSource(ze_module_format_t inputForma
         inputArgs.outType = IGC::CodeType::llvmBc;
         compileMode = CompilationMode::createLibrary;
     }
-    inputArgs.src = ArrayRef<const char>(input, inputSize);
-    inputArgs.apiOptions = ArrayRef<const char>(this->options.c_str(), this->options.length());
+    inputArgs.src = std::span<const char>(input, inputSize);
+    inputArgs.apiOptions = std::span<const char>(this->options.c_str(), this->options.length());
     const std::string frontendApiOptions = removeBackendOnlyOptions(this->options);
-    inputArgs.frontendApiOptions = ArrayRef<const char>(frontendApiOptions.c_str(), frontendApiOptions.length());
-    inputArgs.internalOptions = ArrayRef<const char>(internalOptions.c_str(), internalOptions.length());
+    inputArgs.frontendApiOptions = std::span<const char>(frontendApiOptions.c_str(), frontendApiOptions.length());
+    inputArgs.internalOptions = std::span<const char>(internalOptions.c_str(), internalOptions.length());
     return this->compileGenBinary(inputArgs, compileMode);
 }
 
@@ -508,18 +509,18 @@ ze_result_t ModuleTranslationUnit::buildFromSourceWithHeaders(ze_module_format_t
 
     NEO::Elf::ElfEncoder<> elfEncoder(true, true, 1U);
     elfEncoder.getElfFileHeader().type = NEO::Elf::ET_OPENCL_SOURCE;
-    elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_SOURCE, "CLMain", ArrayRef<const char>(input, inputSize).toArrayRef<const uint8_t>());
+    elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_SOURCE, "CLMain", reinterpretSpan<const uint8_t>(input, inputSize));
 
     for (auto i = 0u; i < headers.size(); i++) {
-        elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_HEADER, NEO::ConstStringRef(headerNames[i], strlen(headerNames[i])), ArrayRef<const char>(headers[i], headerSizes[i]).toArrayRef<const uint8_t>());
+        elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_HEADER, NEO::ConstStringRef(headerNames[i], strlen(headerNames[i])), reinterpretSpan<const uint8_t>(headers[i], headerSizes[i]));
     }
     std::vector<uint8_t> compileData = elfEncoder.encode();
     NEO::TranslationInput inputArgs = {IGC::CodeType::elf, IGC::CodeType::undefined};
-    inputArgs.src = ArrayRef<const char>(reinterpret_cast<const char *>(compileData.data()), compileData.size());
-    inputArgs.apiOptions = ArrayRef<const char>(this->options.c_str(), this->options.length());
+    inputArgs.src = std::span<const char>(reinterpret_cast<const char *>(compileData.data()), compileData.size());
+    inputArgs.apiOptions = std::span<const char>(this->options.c_str(), this->options.length());
     const std::string frontendApiOptions = removeBackendOnlyOptions(this->options);
-    inputArgs.frontendApiOptions = ArrayRef<const char>(frontendApiOptions.c_str(), frontendApiOptions.length());
-    inputArgs.internalOptions = ArrayRef<const char>(internalOptions.c_str(), internalOptions.length());
+    inputArgs.frontendApiOptions = std::span<const char>(frontendApiOptions.c_str(), frontendApiOptions.length());
+    inputArgs.internalOptions = std::span<const char>(internalOptions.c_str(), internalOptions.length());
     auto compileMode = CompilationMode::compile;
     if (this->hasCreateLibraryOption()) {
         inputArgs.outType = IGC::CodeType::llvmBc;
@@ -531,7 +532,7 @@ ze_result_t ModuleTranslationUnit::buildFromSourceWithHeaders(ze_module_format_t
 ze_result_t ModuleTranslationUnit::buildFromIntermediate(IGC::CodeType::CodeType_t intermediateType, const char *input, uint32_t inputSize, const char *buildOptions, const char *internalBuildOptions,
                                                          const ze_module_constants_t *pConstants) {
     IgcaTarget moduleIgcaTarget{};
-    if (auto result = checkIntermediateIgcaTarget(*this, intermediateType, ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(input), inputSize), moduleIgcaTarget);
+    if (auto result = checkIntermediateIgcaTarget(*this, intermediateType, std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(input), inputSize), moduleIgcaTarget);
         ZE_RESULT_SUCCESS != result) {
         return result;
     }
@@ -555,9 +556,9 @@ ze_result_t ModuleTranslationUnit::buildFromIntermediate(IGC::CodeType::CodeType
 
     NEO::TranslationInput inputArgs = {intermediateType, IGC::CodeType::oclGenBin};
 
-    inputArgs.src = ArrayRef<const char>(input, inputSize);
-    inputArgs.apiOptions = ArrayRef<const char>(this->options.c_str(), this->options.length());
-    inputArgs.internalOptions = ArrayRef<const char>(internalOptions.c_str(), internalOptions.length());
+    inputArgs.src = std::span<const char>(input, inputSize);
+    inputArgs.apiOptions = std::span<const char>(this->options.c_str(), this->options.length());
+    inputArgs.internalOptions = std::span<const char>(internalOptions.c_str(), internalOptions.length());
     return this->compileGenBinary(inputArgs, CompilationMode::build);
 }
 
@@ -568,7 +569,7 @@ ze_result_t ModuleTranslationUnit::createFromNativeBinary(const char *input, siz
     NEO::TargetDevice targetDevice = NEO::getTargetDevice(device->getNEODevice()->getRootDeviceEnvironment());
     std::string decodeErrors;
     std::string decodeWarnings;
-    ArrayRef<const uint8_t> archive(reinterpret_cast<const uint8_t *>(input), inputSize);
+    std::span<const uint8_t> archive(reinterpret_cast<const uint8_t *>(input), inputSize);
     auto singleDeviceBinary = unpackSingleDeviceBinary(archive, NEO::ConstStringRef(productAbbreviation, strlen(productAbbreviation)), targetDevice,
                                                        decodeErrors, decodeWarnings);
     const auto driverHandle = device->getDriverHandle();
@@ -629,10 +630,10 @@ ze_result_t ModuleTranslationUnit::createFromNativeBinary(const char *input, siz
             this->unpackedDeviceBinarySize = singleDeviceBinary.deviceBinary.size();
             // If the Native Binary was an Archive, then packedTargetDeviceBinary will be the packed Binary for the Target Device.
             if (singleDeviceBinary.packedTargetDeviceBinary.size() > 0) {
-                this->packedDeviceBinary = makeCopy<char>(reinterpret_cast<const char *>(singleDeviceBinary.packedTargetDeviceBinary.begin()), singleDeviceBinary.packedTargetDeviceBinary.size());
+                this->packedDeviceBinary = makeCopy<char>(reinterpret_cast<const char *>(singleDeviceBinary.packedTargetDeviceBinary.data()), singleDeviceBinary.packedTargetDeviceBinary.size());
                 this->packedDeviceBinarySize = singleDeviceBinary.packedTargetDeviceBinary.size();
             } else {
-                this->packedDeviceBinary = makeCopy<char>(reinterpret_cast<const char *>(archive.begin()), archive.size());
+                this->packedDeviceBinary = makeCopy<char>(reinterpret_cast<const char *>(archive.data()), archive.size());
                 this->packedDeviceBinarySize = archive.size();
             }
             // IR taken from generic_ir is only for rebuilding, the device binary was not necessarily compiled from it.
@@ -667,7 +668,7 @@ ze_result_t ModuleTranslationUnit::processUnpackedBinary() {
         driverHandle->clearErrorDescription();
         return ZE_RESULT_ERROR_MODULE_BUILD_FAILURE;
     }
-    auto blob = ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(this->unpackedDeviceBinary.get()), this->unpackedDeviceBinarySize);
+    auto blob = std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(this->unpackedDeviceBinary.get()), this->unpackedDeviceBinarySize);
     NEO::SingleDeviceBinary binary = {};
     binary.deviceBinary = blob;
     binary.targetDevice = NEO::getTargetDevice(device->getNEODevice()->getRootDeviceEnvironment());
@@ -690,7 +691,7 @@ ze_result_t ModuleTranslationUnit::processUnpackedBinary() {
     }
 
     if (singleDeviceBinaryFormat == NEO::DeviceBinaryFormat::zebin && NEO::debugManager.flags.DumpZEBin.get() == 1) {
-        NEO::dumpFileIncrement(reinterpret_cast<const char *>(blob.begin()), blob.size(), "dumped_zebin_module", ".elf");
+        NEO::dumpFileIncrement(reinterpret_cast<const char *>(blob.data()), blob.size(), "dumped_zebin_module", ".elf");
     }
 
     size_t slmNeeded = NEO::getMaxInlineSlmNeeded(programInfo);
@@ -724,9 +725,9 @@ ze_result_t ModuleTranslationUnit::processUnpackedBinary() {
     NEO::SingleDeviceBinary singleDeviceBinary = {};
     singleDeviceBinary.targetDevice = NEO::getTargetDevice(device->getNEODevice()->getRootDeviceEnvironment());
     singleDeviceBinary.buildOptions = this->options;
-    singleDeviceBinary.deviceBinary = ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(this->unpackedDeviceBinary.get()), this->unpackedDeviceBinarySize);
-    singleDeviceBinary.intermediateRepresentation = ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(this->irBinary.get()), this->irBinarySize);
-    singleDeviceBinary.debugData = ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(this->debugData.get()), this->debugDataSize);
+    singleDeviceBinary.deviceBinary = std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(this->unpackedDeviceBinary.get()), this->unpackedDeviceBinarySize);
+    singleDeviceBinary.intermediateRepresentation = std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(this->irBinary.get()), this->irBinarySize);
+    singleDeviceBinary.debugData = std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(this->debugData.get()), this->debugDataSize);
     std::string packWarnings;
     std::string packErrors;
     auto packedDeviceBinary = NEO::packDeviceBinary(singleDeviceBinary, packErrors, packWarnings);
@@ -803,13 +804,13 @@ NEO::Zebin::Debug::Segments ModuleImp::getZebinSegments() {
         kernels.emplace_back(data->getDescriptor().kernelMetadata.kernelName, segment);
     }
 
-    ArrayRef<const uint8_t> strings = {reinterpret_cast<const uint8_t *>(translationUnit->programInfo.globalStrings.initData),
-                                       translationUnit->programInfo.globalStrings.size};
+    std::span<const uint8_t> strings = {reinterpret_cast<const uint8_t *>(translationUnit->programInfo.globalStrings.initData),
+                                        translationUnit->programInfo.globalStrings.size};
     return NEO::Zebin::Debug::Segments(translationUnit->globalVarBuffer.get(), translationUnit->globalConstBuffer.get(), strings, kernels);
 }
 
 void ModuleImp::populateZebinExtendedArgsMetadata() {
-    auto refBin = ArrayRef<const uint8_t>::fromAny(translationUnit->unpackedDeviceBinary.get(), translationUnit->unpackedDeviceBinarySize);
+    auto refBin = reinterpretSpan<const uint8_t>(translationUnit->unpackedDeviceBinary.get(), translationUnit->unpackedDeviceBinarySize);
     this->metadataGeneration->callPopulateZebinExtendedArgsMetadataOnce(refBin, this->translationUnit->programInfo.kernelMiscInfoPos, this->translationUnit->programInfo.kernelInfos);
 }
 
@@ -1084,7 +1085,7 @@ inline ze_result_t ModuleImp::initializeTranslationUnit(const ze_module_desc_t *
             if (oclExtensionsInternalOptions != nullptr) {
                 NEO::CompilerOptions::concatenateAppend(internalBuildOptions, oclExtensionsInternalOptions);
             }
-            ArrayRef<const uint8_t> il(reinterpret_cast<const uint8_t *>(desc->pInputModule), desc->inputSize);
+            std::span<const uint8_t> il(reinterpret_cast<const uint8_t *>(desc->pInputModule), desc->inputSize);
             auto ilCodeType = NEO::isLlvmBitcode(il) ? IGC::CodeType::llvmBc : IGC::CodeType::spirV;
             return this->translationUnit->buildFromIntermediate(ilCodeType,
                                                                 reinterpret_cast<const char *>(desc->pInputModule),
@@ -1244,7 +1245,7 @@ void ModuleImp::createDebugZebin() {
     if (translationUnit->debugData) {
         return;
     }
-    auto refBin = ArrayRef<const uint8_t>::fromAny(translationUnit->unpackedDeviceBinary.get(), translationUnit->unpackedDeviceBinarySize);
+    auto refBin = reinterpretSpan<const uint8_t>(translationUnit->unpackedDeviceBinary.get(), translationUnit->unpackedDeviceBinarySize);
     auto segments = getZebinSegments();
     auto debugZebin = NEO::Zebin::Debug::createDebugZebin(refBin, segments);
 
@@ -1438,7 +1439,7 @@ void ModuleImp::copyPatchedSegments(const NEO::Linker::PatchableSegments &isaSeg
                 NEO::MemoryOperationsHandler *memoryOperationsIface = rootDeviceEnvironment.memoryOperationsInterface.get();
                 auto allocation = data->getIsaGraphicsAllocation();
                 if (memoryOperationsIface) {
-                    memoryOperationsIface->makeResident(neoDevice, ArrayRef<NEO::GraphicsAllocation *>(&allocation, 1), false, false);
+                    memoryOperationsIface->makeResident(neoDevice, std::span<NEO::GraphicsAllocation *>(&allocation, 1), false, false);
                 }
             }
         }
@@ -2054,11 +2055,11 @@ void ModuleImp::registerElfInDebuggerL0() {
     }
 
     createDebugZebin();
-    const ArrayRef<const char> debugZebin(translationUnit->debugData.get(), translationUnit->debugDataSize);
+    const std::span<const char> debugZebin(translationUnit->debugData.get(), translationUnit->debugDataSize);
     this->debugElfHandle = debuggerL0->registerElf(debugZebin);
 
     if (NEO::debugManager.flags.DebuggerLogBitmask.get() & NEO::DebugVariables::DEBUGGER_LOG_BITMASK::DUMP_ELF) {
-        NEO::dumpFileIncrement(debugZebin.begin(), debugZebin.size(), "dumped_debug_module", ".elf");
+        NEO::dumpFileIncrement(debugZebin.data(), debugZebin.size(), "dumped_debug_module", ".elf");
     }
 
     StackVec<NEO::GraphicsAllocation *, 32> segmentAllocs;
@@ -2169,7 +2170,7 @@ FORCE_NOINLINE void ModuleImp::dumpKernelInfoToAubComments() {
     auto &options = translationUnit->options;
     auto deviceBinary = translationUnit->unpackedDeviceBinary.get();
     auto deviceBinarySize = translationUnit->unpackedDeviceBinarySize;
-    auto refBin = ArrayRef<const uint8_t>::fromAny(deviceBinary, deviceBinarySize);
+    auto refBin = reinterpretSpan<const uint8_t>(deviceBinary, deviceBinarySize);
     auto &executionEnvironment = *neoDevice->getExecutionEnvironment();
     auto aubCenter = executionEnvironment.rootDeviceEnvironments[neoDevice->getRootDeviceIndex()]->aubCenter.get();
 

@@ -524,7 +524,7 @@ void Linker::patchDataSegments(const SegmentInfo &globalVariablesSegInfo, const 
         }
         uint64_t srcGpuAddressAs64Bit = symbolIt->second.gpuAddress;
 
-        ArrayRef<uint8_t> dst{};
+        std::span<uint8_t> dst{};
         const void *initData = nullptr;
         if (SegmentType::globalConstants == relocation.relocationSegment) {
             dst = {constantsData.data(), constantsInitDataSize};
@@ -555,15 +555,15 @@ void Linker::patchDataSegments(const SegmentInfo &globalVariablesSegInfo, const 
         switch (relocType) {
         default:
             UNRECOVERABLE_IF(RelocationInfo::Type::address != relocType);
-            patchIncrement<uint64_t>(dst.begin(), static_cast<size_t>(relocation.offset), initData, incrementValue);
+            patchIncrement<uint64_t>(dst.data(), static_cast<size_t>(relocation.offset), initData, incrementValue);
             break;
         case RelocationInfo::Type::addressLow:
             incrementValue = incrementValue & 0xffffffff;
-            patchIncrement<uint32_t>(dst.begin(), static_cast<size_t>(relocation.offset), initData, incrementValue);
+            patchIncrement<uint32_t>(dst.data(), static_cast<size_t>(relocation.offset), initData, incrementValue);
             break;
         case RelocationInfo::Type::addressHigh:
             incrementValue = (incrementValue >> 32) & 0xffffffff;
-            patchIncrement<uint32_t>(dst.begin(), static_cast<size_t>(relocation.offset), initData, incrementValue);
+            patchIncrement<uint32_t>(dst.data(), static_cast<size_t>(relocation.offset), initData, incrementValue);
             break;
         }
     }

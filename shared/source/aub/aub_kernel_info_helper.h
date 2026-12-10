@@ -67,7 +67,7 @@ inline void dumpKernelInfoToAubComments(bool useFullAddress,
                                         ContainerT &kernelIsaInfos,
                                         const Linker::RelocatedSymbolsMap &symbols,
                                         const std::string &buildOptions,
-                                        ArrayRef<const uint8_t> deviceBinary,
+                                        std::span<const uint8_t> deviceBinary,
                                         uint32_t implicitArgsVersion) {
 
     bool implicitArgsUsed = false;

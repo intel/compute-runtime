@@ -857,7 +857,7 @@ ze_result_t Context::makeMemoryResident(ze_device_handle_t hDevice, void *ptr, s
     }
 
     NEO::MemoryOperationsHandler *memoryOperationsIface = neoDevice->getRootDeviceEnvironment().memoryOperationsInterface.get();
-    auto success = memoryOperationsIface->makeResident(neoDevice, ArrayRef<NEO::GraphicsAllocation *>(&allocation, 1), true, true);
+    auto success = memoryOperationsIface->makeResident(neoDevice, std::span<NEO::GraphicsAllocation *>(&allocation, 1), true, true);
     ze_result_t res = changeMemoryOperationStatusToL0ResultType(success);
 
     if (ZE_RESULT_SUCCESS == res) {
@@ -916,10 +916,10 @@ ze_result_t Context::makeImageResident(ze_device_handle_t hDevice, ze_image_hand
     if (auto pooledImagePtr = this->getPooledImagePtr(L0::Device::fromHandle(hDevice), *image)) {
         result = this->makeMemoryResident(hDevice, pooledImagePtr, image->getImageInfo().size);
     } else {
-        result = changeMemoryOperationStatusToL0ResultType(memoryOperationsIface->makeResident(neoDevice, ArrayRef<NEO::GraphicsAllocation *>(&alloc, 1), true, true));
+        result = changeMemoryOperationStatusToL0ResultType(memoryOperationsIface->makeResident(neoDevice, std::span<NEO::GraphicsAllocation *>(&alloc, 1), true, true));
     }
     if (implicitArgsAlloc) {
-        memoryOperationsIface->makeResident(neoDevice, ArrayRef<NEO::GraphicsAllocation *>(&implicitArgsAlloc, 1), true, true);
+        memoryOperationsIface->makeResident(neoDevice, std::span<NEO::GraphicsAllocation *>(&implicitArgsAlloc, 1), true, true);
     }
     return result;
 }
@@ -2856,7 +2856,7 @@ ze_result_t Context::mapVirtualMem(const void *ptr,
         // With vm_bind it establishes the binding; without vm_bind it adds the mapping to the
         // persistent residency set.
         NEO::MemoryOperationsHandler *memoryOperationsIface = allocationNode->device->getRootDeviceEnvironment().memoryOperationsInterface.get();
-        auto success = memoryOperationsIface->makeResident(allocationNode->device->getRootDevice(), ArrayRef<NEO::GraphicsAllocation *>(&mappedAllocation, 1), false, true);
+        auto success = memoryOperationsIface->makeResident(allocationNode->device->getRootDevice(), std::span<NEO::GraphicsAllocation *>(&mappedAllocation, 1), false, true);
         ze_result_t res = changeMemoryOperationStatusToL0ResultType(success);
         if (res == ZE_RESULT_SUCCESS) {
             mappedAllocation->setUserManagedResidency(true);
@@ -2954,7 +2954,7 @@ ze_result_t Context::mapPhysicalDeviceMemoryToPeers(NEO::MultiGraphicsAllocation
             continue;
         }
         const auto peerDevice = Device::fromHandle(this->devices.at(rootDeviceIndex))->getNEODevice()->getRootDevice();
-        const auto status = peerDevice->getRootDeviceEnvironment().memoryOperationsInterface->makeResident(peerDevice, ArrayRef<NEO::GraphicsAllocation *>(&peerAllocation, 1), false, true);
+        const auto status = peerDevice->getRootDeviceEnvironment().memoryOperationsInterface->makeResident(peerDevice, std::span<NEO::GraphicsAllocation *>(&peerAllocation, 1), false, true);
         if (status != NEO::MemoryOperationsStatus::success) {
             return changeMemoryOperationStatusToL0ResultType(status);
         }

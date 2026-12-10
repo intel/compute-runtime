@@ -3610,6 +3610,7 @@ HWTEST2_F(SetKernelArg, givenNoGlobalAllocatorAndBindlessKernelWhenSetArgImageTh
     const_cast<NEO::KernelDescriptor::AddressingMode &>(addressingMode) = NEO::KernelDescriptor::Bindless;
     imageArg.bindless = 0x0;
     imageArg.bindful = undefined<SurfaceStateHeapOffset>;
+    const_cast<NEO::KernelDescriptor &>(kernel->getDescriptor()).bindlessArgsMap[imageArg.bindless] = 0;
     ze_image_desc_t desc = {};
     desc.stype = ZE_STRUCTURE_TYPE_IMAGE_DESC;
 
@@ -4614,6 +4615,7 @@ HWTEST2_F(SetKernelArg, givenBindlessKernelWithoutBindlessHelperWhenSetArgImageT
     const_cast<NEO::KernelDescriptor::AddressingMode &>(addressingMode) = NEO::KernelDescriptor::Bindless;
     imageArg.bindless = 0x08;
     imageArg.bindful = undefined<SurfaceStateHeapOffset>;
+    const_cast<NEO::KernelDescriptor &>(kernel->getDescriptor()).bindlessArgsMap[imageArg.bindless] = 0;
 
     ze_image_desc_t desc = {};
     desc.stype = ZE_STRUCTURE_TYPE_IMAGE_DESC;
@@ -4699,6 +4701,7 @@ HWTEST2_F(SetKernelArg, givenBindlessImageWithoutHelperWhenSetArgImageThenImplic
     const_cast<NEO::KernelDescriptor::AddressingMode &>(addressingMode) = NEO::KernelDescriptor::Bindless;
     imageArg.bindless = 0x08;
     imageArg.bindful = undefined<SurfaceStateHeapOffset>;
+    const_cast<NEO::KernelDescriptor &>(kernel->getDescriptor()).bindlessArgsMap[imageArg.bindless] = 0;
 
     auto imageHW = std::make_unique<MyMockImage<FamilyType::gfxCoreFamily>>();
     ze_image_desc_t desc = {};

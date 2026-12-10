@@ -17,7 +17,7 @@
 namespace NEO {
 namespace Ar {
 
-ArFileEntryHeader *ArEncoder::appendFileEntry(const ConstStringRef fileName, const ArrayRef<const uint8_t> fileData) {
+ArFileEntryHeader *ArEncoder::appendFileEntry(const ConstStringRef fileName, const std::span<const uint8_t> fileData) {
     if (fileName.empty()) {
         return nullptr;
     }

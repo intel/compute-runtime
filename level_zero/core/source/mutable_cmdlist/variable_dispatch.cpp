@@ -28,6 +28,8 @@
 #include "level_zero/core/source/mutable_cmdlist/mutable_kernel_dispatch.h"
 #include "level_zero/core/source/mutable_cmdlist/variable.h"
 
+#include <span>
+
 namespace L0::MCL {
 VariableDispatch::VariableDispatch(KernelDispatch *kernelDispatch,
                                    std::unique_ptr<MutableIndirectData> mutableIndirectData, MutableComputeWalker *mutableCommandWalker,
@@ -138,7 +140,7 @@ void VariableDispatch::setGroupSize(const MaxChannelsCArray groupSize, NEO::Devi
 
     if (this->localIdGenerationByRuntime) {
         generateLocalIds(this->totalLwsSize, device.getRootDeviceEnvironment());
-        indirectData->setPerThreadData(ArrayRef<const uint8_t>::fromAny(perThreadData.get(), this->perThreadDataSize));
+        indirectData->setPerThreadData(std::span<const uint8_t>(perThreadData.get(), this->perThreadDataSize));
     } else {
         this->perThreadDataSize = 0;
     }

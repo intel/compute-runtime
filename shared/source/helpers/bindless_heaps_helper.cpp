@@ -146,7 +146,7 @@ GraphicsAllocation *BindlessHeapsHelper::getHeapAllocation(size_t heapSize, size
         return nullptr;
     }
     MemoryOperationsHandler *memoryOperationsIface = rootDevice->getRootDeviceEnvironmentRef().memoryOperationsInterface.get();
-    auto result = memoryOperationsIface->makeResident(rootDevice, ArrayRef<NEO::GraphicsAllocation *>(&allocation, 1), false, false);
+    auto result = memoryOperationsIface->makeResident(rootDevice, std::span<NEO::GraphicsAllocation *>(&allocation, 1), false, false);
     if (result != NEO::MemoryOperationsStatus::success) {
         memManager->freeGraphicsMemory(allocation);
         return nullptr;

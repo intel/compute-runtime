@@ -17,6 +17,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -47,10 +48,10 @@ class CompilerCache : NEO::NonCopyableAndNonMovableClass {
         return config;
     }
 
-    const std::string getCachedFileName(const HardwareInfo &hwInfo, ArrayRef<const char> input,
-                                        ArrayRef<const char> options, ArrayRef<const char> internalOptions,
-                                        ArrayRef<const char> specIds, ArrayRef<const char> specValues,
-                                        ArrayRef<const char> igcRevision, ArrayRef<const char> igcRegKeys, size_t igcLibSize, time_t igcLibMTime);
+    const std::string getCachedFileName(const HardwareInfo &hwInfo, std::span<const char> input,
+                                        std::span<const char> options, std::span<const char> internalOptions,
+                                        std::span<const char> specIds, std::span<const char> specValues,
+                                        std::span<const char> igcRevision, std::span<const char> igcRegKeys, size_t igcLibSize, time_t igcLibMTime);
 
     enum class StatsResult {
         success = 0,

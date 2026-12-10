@@ -16,7 +16,7 @@
 
 namespace NEO {
 
-void populateDefaultMetadata(const ArrayRef<const uint8_t> refBin, size_t kernelMiscInfoOffset, std::vector<NEO::KernelInfo *> &kernelInfos) {
+void populateDefaultMetadata(const std::span<const uint8_t> refBin, size_t kernelMiscInfoOffset, std::vector<NEO::KernelInfo *> &kernelInfos) {
     if (!NEO::isDeviceBinaryFormat<NEO::DeviceBinaryFormat::zebin>(refBin)) {
         return;
     }
@@ -117,7 +117,7 @@ void generateMetadata(std::vector<NEO::KernelInfo *> &kernelInfos) {
     }
 }
 
-void MetadataGeneration::callPopulateZebinExtendedArgsMetadataOnce(const ArrayRef<const uint8_t> refBin, size_t kernelMiscInfoOffset, std::vector<NEO::KernelInfo *> &kernelInfos) {
+void MetadataGeneration::callPopulateZebinExtendedArgsMetadataOnce(const std::span<const uint8_t> refBin, size_t kernelMiscInfoOffset, std::vector<NEO::KernelInfo *> &kernelInfos) {
     auto extractAndDecodeMetadata = [&]() {
         populateDefaultMetadata(refBin, kernelMiscInfoOffset, kernelInfos);
     };

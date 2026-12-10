@@ -12,17 +12,18 @@
 namespace NEO {
 namespace Ar {
 
-Ar decodeAr(const ArrayRef<const uint8_t> binary, std::string &outErrReason, std::string &outWarnings) {
+Ar decodeAr(const std::span<const uint8_t> binary, std::string &outErrReason, std::string &outWarnings) {
     if (false == isAr(binary)) {
         outErrReason = "Not an AR archive - mismatched file signature";
         return {};
     }
 
     Ar ret;
-    ret.magic = reinterpret_cast<const char *>(binary.begin());
+    ret.magic = reinterpret_cast<const char *>(binary.data());
 
-    const uint8_t *decodePos = binary.begin() + arMagic.size();
-    while (decodePos + sizeof(ArFileEntryHeader) <= binary.end()) {
+    const uint8_t *decodePos = binary.data() + arMagic.size();
+    const uint8_t *binaryEnd = binary.data() + binary.size();
+    while (decodePos + sizeof(ArFileEntryHeader) <= binaryEnd) {
         auto fileEntryHeader = reinterpret_cast<const ArFileEntryHeader *>(decodePos);
         auto fileEntryDataPos = decodePos + sizeof(ArFileEntryHeader);
         auto parsedFileSize = readDecimal<sizeof(fileEntryHeader->fileSizeInBytes)>(fileEntryHeader->fileSizeInBytes);
@@ -31,7 +32,7 @@ Ar decodeAr(const ArrayRef<const uint8_t> binary, std::string &outErrReason, std
             return {};
         }
         const uint64_t fileSize = *parsedFileSize;
-        const size_t fileEntryDataOffset = static_cast<size_t>(fileEntryDataPos - binary.begin());
+        const size_t fileEntryDataOffset = static_cast<size_t>(fileEntryDataPos - binary.data());
         if (fileSize > binary.size() - fileEntryDataOffset) {
             outErrReason = "Corrupt AR archive - out of bounds data of file entry with identifier '" + std::string(fileEntryHeader->identifier, sizeof(fileEntryHeader->identifier)) + "'";
             return {};
@@ -44,7 +45,7 @@ Ar decodeAr(const ArrayRef<const uint8_t> binary, std::string &outErrReason, std
         ArFileEntryHeaderAndData fileEntry = {};
         fileEntry.fileName = readUnpaddedString<sizeof(fileEntryHeader->identifier)>(fileEntryHeader->identifier);
         fileEntry.fullHeader = fileEntryHeader;
-        fileEntry.fileData = ArrayRef<const uint8_t>(fileEntryDataPos, static_cast<size_t>(fileSize));
+        fileEntry.fileData = std::span<const uint8_t>(fileEntryDataPos, static_cast<size_t>(fileSize));
 
         if (fileEntry.fileName.empty()) {
             if (SpecialFileNames::longFileNamesFile == ConstStringRef(fileEntryHeader->identifier, 2U)) {

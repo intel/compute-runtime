@@ -15,6 +15,7 @@
 #include "shared/source/device_binary_format/elf/ocl_elf.h"
 #include "shared/source/helpers/compiler_product_helper.h"
 #include "shared/source/helpers/string.h"
+#include "shared/source/utilities/span_helper.h"
 
 #include "cif/common/cif_main.h"
 #include "cif/import/library_api.h"
@@ -182,7 +183,7 @@ int OfflineLinker::loadInputFilesContent() {
 }
 
 IGC::CodeType::CodeType_t OfflineLinker::detectCodeType(char *bytes, size_t size) const {
-    const auto bytesArray = ArrayRef<const uint8_t>::fromAny(bytes, size);
+    const auto bytesArray = reinterpretSpan<const uint8_t>(bytes, size);
     if (isSpirVBitcode(bytesArray)) {
         return IGC::CodeType::spirV;
     }
@@ -299,7 +300,7 @@ std::vector<uint8_t> OfflineLinker::createSingleInputFile() const {
         const auto isSpirv = codeType == IGC::CodeType::spirV;
         const auto sectionType = isSpirv ? Elf::SHT_OPENCL_SPIRV : Elf::SHT_OPENCL_LLVM_BINARY;
         const auto sectionName = isSpirv ? Elf::SectionNamesOpenCl::spirvObject : Elf::SectionNamesOpenCl::llvmObject;
-        const auto bytesArray = ArrayRef<const uint8_t>::fromAny(bytes.get(), size);
+        const auto bytesArray = reinterpretSpan<const uint8_t>(bytes.get(), size);
 
         elfEncoder.appendSection(sectionType, sectionName, bytesArray);
     }

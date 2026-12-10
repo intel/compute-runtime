@@ -29,7 +29,7 @@ ElfEncoder<numBits>::ElfEncoder(bool addUndefSectionHeader, bool addHeaderSectio
 }
 
 template <ElfIdentifierClass numBits>
-ElfSectionHeader<numBits> &ElfEncoder<numBits>::appendSection(const ElfSectionHeader<numBits> &sectionHeader, const ArrayRef<const uint8_t> sectionData) {
+ElfSectionHeader<numBits> &ElfEncoder<numBits>::appendSection(const ElfSectionHeader<numBits> &sectionHeader, const std::span<const uint8_t> sectionData) {
     sectionHeaders.push_back(sectionHeader);
     if ((SHT_NOBITS != sectionHeader.type) && (false == sectionData.empty())) {
         auto sectionDataAlignment = std::min<uint64_t>(defaultDataAlignment, 8U);
@@ -45,7 +45,7 @@ ElfSectionHeader<numBits> &ElfEncoder<numBits>::appendSection(const ElfSectionHe
 }
 
 template <ElfIdentifierClass numBits>
-ElfProgramHeader<numBits> &ElfEncoder<numBits>::appendSegment(const ElfProgramHeader<numBits> &programHeader, const ArrayRef<const uint8_t> segmentData) {
+ElfProgramHeader<numBits> &ElfEncoder<numBits>::appendSegment(const ElfProgramHeader<numBits> &programHeader, const std::span<const uint8_t> segmentData) {
     maxDataAlignmentNeeded = std::max<uint64_t>(maxDataAlignmentNeeded, static_cast<uint64_t>(programHeader.align));
     programHeaders.push_back(programHeader);
     if (false == segmentData.empty()) {
@@ -69,7 +69,7 @@ uint32_t ElfEncoder<numBits>::getSectionHeaderIndex(const ElfSectionHeader<numBi
 }
 
 template <ElfIdentifierClass numBits>
-ElfSectionHeader<numBits> &ElfEncoder<numBits>::appendSection(SectionHeaderType sectionType, ConstStringRef sectionLabel, const ArrayRef<const uint8_t> sectionData) {
+ElfSectionHeader<numBits> &ElfEncoder<numBits>::appendSection(SectionHeaderType sectionType, ConstStringRef sectionLabel, const std::span<const uint8_t> sectionData) {
     ElfSectionHeader<numBits> section = {};
     section.type = static_cast<decltype(section.type)>(sectionType);
     section.flags = static_cast<decltype(section.flags)>(SHF_NONE);
@@ -93,7 +93,7 @@ ElfSectionHeader<numBits> &ElfEncoder<numBits>::appendSection(SectionHeaderType 
 }
 
 template <ElfIdentifierClass numBits>
-ElfProgramHeader<numBits> &ElfEncoder<numBits>::appendSegment(ProgramHeaderType segmentType, const ArrayRef<const uint8_t> segmentData) {
+ElfProgramHeader<numBits> &ElfEncoder<numBits>::appendSegment(ProgramHeaderType segmentType, const std::span<const uint8_t> segmentData) {
     ElfProgramHeader<numBits> segment = {};
     segment.type = static_cast<decltype(segment.type)>(segmentType);
     segment.flags = static_cast<decltype(segment.flags)>(PF_NONE);
@@ -199,7 +199,7 @@ std::vector<uint8_t> ElfEncoder<numBits>::encode() const {
 }
 
 template <ElfIdentifierClass numBits>
-std::vector<uint8_t> encodeNoteSectionData(ArrayRef<const NoteToEncode> notes) {
+std::vector<uint8_t> encodeNoteSectionData(std::span<const NoteToEncode> notes) {
     std::vector<uint8_t> ret;
     {
         size_t dataSize = 0U;
@@ -226,8 +226,8 @@ std::vector<uint8_t> encodeNoteSectionData(ArrayRef<const NoteToEncode> notes) {
     return ret;
 }
 
-template std::vector<uint8_t> encodeNoteSectionData<EI_CLASS_64>(ArrayRef<const NoteToEncode> notes);
-template std::vector<uint8_t> encodeNoteSectionData<EI_CLASS_32>(ArrayRef<const NoteToEncode> notes);
+template std::vector<uint8_t> encodeNoteSectionData<EI_CLASS_64>(std::span<const NoteToEncode> notes);
+template std::vector<uint8_t> encodeNoteSectionData<EI_CLASS_32>(std::span<const NoteToEncode> notes);
 
 template struct ElfEncoder<EI_CLASS_32>;
 template struct ElfEncoder<EI_CLASS_64>;

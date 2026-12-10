@@ -64,6 +64,7 @@
 
 #include <cstdarg>
 #include <limits>
+#include <span>
 
 namespace NEO {
 
@@ -957,7 +958,7 @@ void CommandQueue::enqueueBlockedMapUnmapOperation(const cl_event *eventWaitList
     eventBuilder->getEvent()->setCommand(std::move(cmd));
 
     // bind output event with input events
-    eventBuilder->addParentEvents(ArrayRef<const cl_event>(eventWaitList, numEventsInWaitlist));
+    eventBuilder->addParentEvents(std::span<const cl_event>(eventWaitList, numEventsInWaitlist));
     eventBuilder->addParentEvent(this->virtualEvent);
     eventBuilder->finalize();
 

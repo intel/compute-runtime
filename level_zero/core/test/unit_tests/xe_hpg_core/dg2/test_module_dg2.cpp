@@ -68,7 +68,7 @@ HWTEST2_F(KernelDebugSurfaceDG2Test, givenDebuggerWhenPatchWithImplicitSurfaceCa
 
     kernel.initialize(&desc);
 
-    patchWithImplicitSurface(ArrayRef<uint8_t>(), kernel.getSurfaceStateHeapDataSpan(),
+    patchWithImplicitSurface(std::span<uint8_t>(), kernel.getSurfaceStateHeapDataSpan(),
                              0,
                              *device->getDebugSurface(), kernel.immutableData.kernelDescriptor->payloadMappings.implicitArgs.systemThreadSurfaceAddress,
                              *device->getNEODevice(), device->isImplicitScalingCapable());
@@ -119,7 +119,7 @@ HWTEST2_F(KernelDebugSurfaceDG2Test, givenNoDebuggerWhenPatchWithImplicitSurface
 
     neoDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]->debugger.reset(nullptr);
     neoDevice->setDebugger(nullptr);
-    patchWithImplicitSurface(ArrayRef<uint8_t>(), kernel.getSurfaceStateHeapDataSpan(),
+    patchWithImplicitSurface(std::span<uint8_t>(), kernel.getSurfaceStateHeapDataSpan(),
                              0,
                              *device->getDebugSurface(), kernel.immutableData.kernelDescriptor->payloadMappings.implicitArgs.systemThreadSurfaceAddress,
                              *device->getNEODevice(), device->isImplicitScalingCapable());

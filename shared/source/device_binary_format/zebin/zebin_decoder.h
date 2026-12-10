@@ -49,7 +49,7 @@ struct ZebinSections {
 };
 
 template <Elf::ElfIdentifierClass numBits>
-bool isZebin(ArrayRef<const uint8_t> binary);
+bool isZebin(std::span<const uint8_t> binary);
 
 bool validateTargetDevice(const TargetDevice &targetDevice, Elf::ElfIdentifierClass numBits, PRODUCT_FAMILY productFamily, GFXCORE_FAMILY gfxCore, AOT::PRODUCT_CONFIG productConfig, Zebin::Elf::ZebinTargetFlags targetMetadata);
 
@@ -57,7 +57,7 @@ template <Elf::ElfIdentifierClass numBits>
 bool validateTargetDevice(const Elf::Elf<numBits> &elf, const TargetDevice &targetDevice, std::string &outErrReason, std::string &outWarning, GeneratorFeatureVersions &generatorFeatures, GeneratorType &generator);
 
 template <Elf::ElfIdentifierClass numBits>
-DecodeError decodeIntelGTNoteSection(ArrayRef<const uint8_t> intelGTNotesSection, std::vector<Elf::IntelGTNote> &intelGTNotes, std::string &outErrReason, std::string &outWarning);
+DecodeError decodeIntelGTNoteSection(std::span<const uint8_t> intelGTNotesSection, std::vector<Elf::IntelGTNote> &intelGTNotes, std::string &outErrReason, std::string &outWarning);
 
 template <Elf::ElfIdentifierClass numBits>
 DecodeError getIntelGTNotes(const Elf::Elf<numBits> &elf, std::vector<Elf::IntelGTNote> &intelGTNotes, std::string &outErrReason, std::string &outWarning);
@@ -72,11 +72,11 @@ template <Elf::ElfIdentifierClass numBits>
 DecodeError decodeZebin(ProgramInfo &dst, Elf::Elf<numBits> &elf, std::string &outErrReason, std::string &outWarning);
 
 template <Elf::ElfIdentifierClass numBits>
-ArrayRef<const uint8_t> getKernelHeap(ConstStringRef &kernelName, Elf::Elf<numBits> &elf, const ZebinSections<numBits> &zebinSections);
+std::span<const uint8_t> getKernelHeap(ConstStringRef &kernelName, Elf::Elf<numBits> &elf, const ZebinSections<numBits> &zebinSections);
 
 void setKernelMiscInfoPosition(ConstStringRef metadata, ProgramInfo &dst);
 
-ConstStringRef getZeInfoFromZebin(const ArrayRef<const uint8_t> zebin, std::string &outErrReason, std::string &outWarning);
+ConstStringRef getZeInfoFromZebin(const std::span<const uint8_t> zebin, std::string &outErrReason, std::string &outWarning);
 
 ConstStringRef getKernelNameFromSectionName(ConstStringRef sectionName);
 

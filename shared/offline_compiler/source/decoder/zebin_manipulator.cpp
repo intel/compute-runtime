@@ -17,6 +17,7 @@
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/helpers/product_config_helper.h"
 #include "shared/source/utilities/directory.h"
+#include "shared/source/utilities/span_helper.h"
 
 #include <algorithm>
 
@@ -136,7 +137,7 @@ BinaryFormats getBinaryFormatForDisassemble(OclocArgHelper *argHelper, const std
     auto it = std::find(args.begin(), args.end(), "-file");
     if (it != args.end() && (it + 1) != args.end()) {
         auto file = argHelper->readBinaryFile(*(it + 1));
-        auto fileRef = ArrayRef<const uint8_t>::fromAny(file.data(), file.size());
+        auto fileRef = reinterpretSpan<const uint8_t>(file);
         if (NEO::isDeviceBinaryFormat<DeviceBinaryFormat::zebin>(fileRef)) {
             auto numBits = Elf::getElfNumBits(fileRef);
             return numBits == Elf::EI_CLASS_64 ? BinaryFormats::Zebin64b : BinaryFormats::Zebin32b;
@@ -165,7 +166,7 @@ ErrorCode ZebinDecoder<numBits>::decode() {
     auto zebinBinary = argHelper->readBinaryFile(this->arguments.binaryFile);
 
     ElfT elf;
-    ErrorCode retVal = decodeZebin(ArrayRef<const uint8_t>::fromAny(zebinBinary.data(), zebinBinary.size()), elf);
+    ErrorCode retVal = decodeZebin(reinterpretSpan<const uint8_t>(zebinBinary), elf);
     if (retVal != OCLOC_SUCCESS) {
         argHelper->printf("Error while decoding zebin.\n");
         return retVal;
@@ -227,16 +228,16 @@ Usage: ocloc disasm -file <file> [-dump <dump_dir>] [-device <device_type>] [-sk
 }
 
 template <Elf::ElfIdentifierClass numBits>
-void ZebinDecoder<numBits>::dump(ConstStringRef name, ArrayRef<const uint8_t> data) {
+void ZebinDecoder<numBits>::dump(ConstStringRef name, std::span<const uint8_t> data) {
     auto outPath = arguments.pathToDump + name.str();
-    argHelper->saveOutput(outPath, data.begin(), data.size());
+    argHelper->saveOutput(outPath, data.data(), data.size());
 }
 
 template <Elf::ElfIdentifierClass numBits>
-void ZebinDecoder<numBits>::dumpKernelData(ConstStringRef name, ArrayRef<const uint8_t> data) {
+void ZebinDecoder<numBits>::dumpKernelData(ConstStringRef name, std::span<const uint8_t> data) {
     std::string disassembledKernel;
     if (false == arguments.skipIGAdisassembly &&
-        iga->tryDisassembleGenISA(data.begin(), static_cast<uint32_t>(data.size()), disassembledKernel)) {
+        iga->tryDisassembleGenISA(data.data(), static_cast<uint32_t>(data.size()), disassembledKernel)) {
         dump(name.str() + ".asm", {reinterpret_cast<const uint8_t *>(disassembledKernel.data()), disassembledKernel.length()});
     } else {
         dump(name, data);
@@ -244,9 +245,9 @@ void ZebinDecoder<numBits>::dumpKernelData(ConstStringRef name, ArrayRef<const u
 }
 
 template <Elf::ElfIdentifierClass numBits>
-void ZebinDecoder<numBits>::dumpSymtab(ElfT &elf, ArrayRef<const uint8_t> symtabData) {
-    ArrayRef<const ElfSymT> symbols(reinterpret_cast<const ElfSymT *>(symtabData.begin()),
-                                    symtabData.size() / sizeof(ElfSymT));
+void ZebinDecoder<numBits>::dumpSymtab(ElfT &elf, std::span<const uint8_t> symtabData) {
+    std::span<const ElfSymT> symbols(reinterpret_cast<const ElfSymT *>(symtabData.data()),
+                                     symtabData.size() / sizeof(ElfSymT));
 
     std::stringstream symbolsFile;
     symbolsFile << "Id, Name, Section, Value, Type, Visibility, Binding\n";
@@ -270,7 +271,7 @@ void ZebinDecoder<numBits>::dumpSymtab(ElfT &elf, ArrayRef<const uint8_t> symtab
                     << std::to_string(symbol.getBinding()) << "\n";
     }
     auto symbolsFileStr = symbolsFile.str();
-    dump(Zebin::Elf::SectionNames::symtab, ArrayRef<const uint8_t>::fromAny(symbolsFileStr.data(), symbolsFileStr.size()));
+    dump(Zebin::Elf::SectionNames::symtab, reinterpretSpan<const uint8_t>(symbolsFileStr));
 }
 
 template <Elf::ElfIdentifierClass numBits>
@@ -307,7 +308,7 @@ void ZebinDecoder<numBits>::dumpSectionInfo(const std::vector<SectionInfo> &sect
         sectionsInfoStr << sectionInfo.name << ", " << std::to_string(sectionInfo.type) << std::endl;
     }
     auto sectionInfoStr = sectionsInfoStr.str();
-    dump(sectionsInfoFilename, ArrayRef<const uint8_t>::fromAny(sectionInfoStr.data(), sectionInfoStr.size()));
+    dump(sectionsInfoFilename, reinterpretSpan<const uint8_t>(sectionInfoStr));
 }
 
 template <Elf::ElfIdentifierClass numBits>
@@ -335,9 +336,9 @@ std::vector<NEO::Zebin::Elf::IntelGTNote> ZebinDecoder<numBits>::getIntelGTNotes
 }
 
 template <Elf::ElfIdentifierClass numBits>
-void ZebinDecoder<numBits>::dumpRel(ConstStringRef name, ArrayRef<const uint8_t> data) {
-    ArrayRef<const ElfRelT> relocs = {reinterpret_cast<const ElfRelT *>(data.begin()),
-                                      data.size() / sizeof(ElfRelT)};
+void ZebinDecoder<numBits>::dumpRel(ConstStringRef name, std::span<const uint8_t> data) {
+    std::span<const ElfRelT> relocs = {reinterpret_cast<const ElfRelT *>(data.data()),
+                                       data.size() / sizeof(ElfRelT)};
     std::stringstream relocsFile;
     relocsFile << "Offset, Type, SymbolIdx\n";
     for (auto &reloc : relocs) {
@@ -346,13 +347,13 @@ void ZebinDecoder<numBits>::dumpRel(ConstStringRef name, ArrayRef<const uint8_t>
                    << std::to_string(reloc.getSymbolTableIndex()) << "\n";
     }
     auto relocsFileStr = relocsFile.str();
-    dump(name, ArrayRef<const uint8_t>::fromAny(relocsFileStr.data(), relocsFileStr.length()));
+    dump(name, reinterpretSpan<const uint8_t>(relocsFileStr));
 }
 
 template <Elf::ElfIdentifierClass numBits>
-void ZebinDecoder<numBits>::dumpRela(ConstStringRef name, ArrayRef<const uint8_t> data) {
-    ArrayRef<const ElfRelaT> relocs = {reinterpret_cast<const ElfRelaT *>(data.begin()),
-                                       data.size() / sizeof(ElfRelaT)};
+void ZebinDecoder<numBits>::dumpRela(ConstStringRef name, std::span<const uint8_t> data) {
+    std::span<const ElfRelaT> relocs = {reinterpret_cast<const ElfRelaT *>(data.data()),
+                                        data.size() / sizeof(ElfRelaT)};
     std::stringstream relocsFile;
     relocsFile << "Offset, Type, SymbolIdx, Addend\n";
     for (auto &reloc : relocs) {
@@ -362,7 +363,7 @@ void ZebinDecoder<numBits>::dumpRela(ConstStringRef name, ArrayRef<const uint8_t
                    << std::to_string(reloc.addend) << "\n";
     }
     auto relocsFileStr = relocsFile.str();
-    dump(name, ArrayRef<const uint8_t>::fromAny(relocsFileStr.data(), relocsFileStr.length()));
+    dump(name, reinterpretSpan<const uint8_t>(relocsFileStr));
 }
 
 template ZebinEncoder<Elf::EI_CLASS_32>::ZebinEncoder(OclocArgHelper *argHelper);
@@ -471,7 +472,7 @@ template <Elf::ElfIdentifierClass numBits>
 std::vector<NEO::Zebin::Elf::IntelGTNote> ZebinEncoder<numBits>::getIntelGTNotes(const std::vector<char> &intelGtNotesSection) {
     std::vector<Zebin::Elf::IntelGTNote> intelGTNotes;
     std::string errors, warnings;
-    auto refIntelGTNotesSection = ArrayRef<const uint8_t>::fromAny(intelGtNotesSection.data(), intelGtNotesSection.size());
+    auto refIntelGTNotesSection = reinterpretSpan<const uint8_t>(intelGtNotesSection);
     auto decodeError = NEO::Zebin::decodeIntelGTNoteSection<numBits>(refIntelGTNotesSection, intelGTNotes, errors, warnings);
     argHelper->printf(warnings.c_str());
     if (decodeError != NEO::DecodeError::success) {
@@ -552,7 +553,7 @@ ErrorCode ZebinEncoder<numBits>::appendRel(ElfEncoderT &encoder, const SectionIn
         return OCLOC_INVALID_FILE;
     }
     auto relocs = parseRel(relocationLines);
-    auto &sec = encoder.appendSection(Elf::SHT_REL, section.name, ArrayRef<const uint8_t>::fromAny(relocs.data(), relocs.size()));
+    auto &sec = encoder.appendSection(Elf::SHT_REL, section.name, reinterpretSpan<const uint8_t>(relocs));
     sec.info = static_cast<uint32_t>(targetSecId);
     sec.link = static_cast<uint32_t>(symtabSecId);
     return OCLOC_SUCCESS;
@@ -567,7 +568,7 @@ ErrorCode ZebinEncoder<numBits>::appendRela(ElfEncoderT &encoder, const SectionI
         return OCLOC_INVALID_FILE;
     }
     auto relocs = parseRela(relocationLines);
-    auto &sec = encoder.appendSection(Elf::SHT_RELA, section.name, ArrayRef<const uint8_t>::fromAny(relocs.data(), relocs.size()));
+    auto &sec = encoder.appendSection(Elf::SHT_RELA, section.name, reinterpretSpan<const uint8_t>(relocs));
     sec.info = static_cast<uint32_t>(targetSecId);
     sec.link = static_cast<uint32_t>(symtabSecId);
     return OCLOC_SUCCESS;
@@ -592,12 +593,12 @@ template <Elf::ElfIdentifierClass numBits>
 ErrorCode ZebinEncoder<numBits>::appendKernel(ElfEncoderT &encoder, const SectionInfo &section) {
     if (argHelper->fileExists(getFilePath(section.name + ".asm"))) {
         auto data = argHelper->readBinaryFile(getFilePath(section.name + ".asm"));
-        auto kernelBinary = parseKernelAssembly(ArrayRef<const char>::fromAny(data.data(), data.size()));
-        ArrayRef<const uint8_t> refKernelBinary = {reinterpret_cast<const uint8_t *>(kernelBinary.data()), kernelBinary.size()};
+        auto kernelBinary = parseKernelAssembly(reinterpretSpan<const char>(data));
+        auto refKernelBinary = reinterpretSpan<const uint8_t>(kernelBinary);
         encoder.appendSection(section.type, section.name, refKernelBinary);
     } else {
         auto data = argHelper->readBinaryFile(getFilePath(section.name));
-        encoder.appendSection(Elf::SHT_PROGBITS, section.name, ArrayRef<const uint8_t>::fromAny(data.data(), data.size()));
+        encoder.appendSection(Elf::SHT_PROGBITS, section.name, reinterpretSpan<const uint8_t>(data));
     }
     return OCLOC_SUCCESS;
 }
@@ -614,7 +615,7 @@ ErrorCode ZebinEncoder<numBits>::appendSymtab(ElfEncoderT &encoder, const Sectio
     size_t numLocalSymbols = 0;
     auto symbols = parseSymbols(symTabLines, encoder, numLocalSymbols, std::move(secNameToId));
 
-    auto &symtabSection = encoder.appendSection(section.type, section.name, ArrayRef<const uint8_t>::fromAny(symbols.data(), symbols.size()));
+    auto &symtabSection = encoder.appendSection(section.type, section.name, reinterpretSpan<const uint8_t>(symbols));
     symtabSection.info = static_cast<uint32_t>(numLocalSymbols);
     symtabSection.link = static_cast<uint32_t>(strtabSecId);
     return OCLOC_SUCCESS;
@@ -623,7 +624,7 @@ ErrorCode ZebinEncoder<numBits>::appendSymtab(ElfEncoderT &encoder, const Sectio
 template <Elf::ElfIdentifierClass numBits>
 ErrorCode ZebinEncoder<numBits>::appendOther(ElfEncoderT &encoder, const SectionInfo &section) {
     auto sectionData = argHelper->readBinaryFile(getFilePath(section.name));
-    encoder.appendSection(section.type, section.name, ArrayRef<const uint8_t>::fromAny(sectionData.data(), sectionData.size()));
+    encoder.appendSection(section.type, section.name, reinterpretSpan<const uint8_t>(sectionData));
     return OCLOC_SUCCESS;
 }
 

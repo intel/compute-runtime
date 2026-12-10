@@ -101,7 +101,7 @@ void D3DSharing<D3D>::updateImgInfoAndDesc(Gmm *gmm, ImageInfo &imgInfo, ImagePl
 
 template <typename D3D>
 const ClSurfaceFormatInfo *D3DSharing<D3D>::findSurfaceFormatInfo(const GmmResourceInfo &resourceInfo, cl_mem_flags flags) {
-    ArrayRef<const ClSurfaceFormatInfo> formats = SurfaceFormats::surfaceFormats(flags);
+    std::span<const ClSurfaceFormatInfo> formats = SurfaceFormats::surfaceFormats(flags);
     for (auto &format : formats) {
         if (resourceInfo.hasFormat(format.surfaceFormat.gmmSurfaceFormat)) {
             return &format;

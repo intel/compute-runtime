@@ -145,7 +145,7 @@ void MclEncoder::addSshSymbol() {
     addSymbol(sshBaseSymbol.data(), Section::shtUndef, Symbols::SymbolType::base, 0U, 8U);
 }
 
-void MclEncoder::parseCS(ArrayRef<const uint8_t> cmdBuffer, const std::vector<StateBaseAddressOffsets> &sbaVec) {
+void MclEncoder::parseCS(std::span<const uint8_t> cmdBuffer, const std::vector<StateBaseAddressOffsets> &sbaVec) {
     using SectionType = Sections::SectionType;
     using namespace Symbols::SymbolNames;
 
@@ -232,7 +232,7 @@ void MclEncoder::parseDispatches(const std::vector<std::unique_ptr<KernelDispatc
             dispatchedSshs.push_back(dspSsh);
 
             size_t numEntries = static_cast<size_t>(dispatch.offsets.btOffset >> 6); // bindingTableOffset / 64 -> numEntries
-            ArrayRef<int> bindingTable = {reinterpret_cast<int *>(ptrOffset(program.ssh.data(), sshOffset + dispatch.offsets.btOffset)), numEntries};
+            std::span<int> bindingTable = {reinterpret_cast<int *>(ptrOffset(program.ssh.data(), sshOffset + dispatch.offsets.btOffset)), numEntries};
             for (size_t i = 0; i < bindingTable.size(); i++) {
                 bindingTable[i] = static_cast<int>(sshOffset + i * 64);
             }
@@ -362,7 +362,7 @@ void MclEncoder::parseVars(const std::vector<std::unique_ptr<Variable>> &vars) {
     }
 }
 
-void MclEncoder::parseZebin(ArrayRef<const uint8_t> zebin) {
+void MclEncoder::parseZebin(std::span<const uint8_t> zebin) {
     using namespace NEO::Zebin::Elf;
     using ElfRel = ElfRel<EI_CLASS_64>;
     using ElfSymbol = ElfSymbolEntry<EI_CLASS_64>;
@@ -374,13 +374,13 @@ void MclEncoder::parseZebin(ArrayRef<const uint8_t> zebin) {
         return;
     }
 
-    std::unordered_map<std::string, ArrayRef<const ElfRel>> sectionsElfRelocs;
-    ArrayRef<const ElfSymbol> elfSymbols;
-    ArrayRef<const uint8_t> dataConst;
-    ArrayRef<const uint8_t> dataVar;
-    ArrayRef<const uint8_t> dataString;
+    std::unordered_map<std::string, std::span<const ElfRel>> sectionsElfRelocs;
+    std::span<const ElfSymbol> elfSymbols;
+    std::span<const uint8_t> dataConst;
+    std::span<const uint8_t> dataVar;
+    std::span<const uint8_t> dataString;
 
-    ArrayRef<const uint8_t> refExternalFunctions;
+    std::span<const uint8_t> refExternalFunctions;
 
     for (size_t i = 0; i < elf.sectionHeaders.size(); i++) {
         auto &section = elf.sectionHeaders[i];
@@ -436,7 +436,7 @@ void MclEncoder::parseZebin(ArrayRef<const uint8_t> zebin) {
             // add function to IH
             auto offsetInFunctions = elfSymbol.value;
             auto funcSize = elfSymbol.size;
-            ArrayRef<const uint8_t> refFunc = {ptrOffset(refExternalFunctions.begin(), offsetInFunctions), funcSize};
+            std::span<const uint8_t> refFunc = {ptrOffset(refExternalFunctions.data(), offsetInFunctions), funcSize};
 
             symbolValue = program.ih.size();
             symbolSection = Sections::SectionType::shtIh;

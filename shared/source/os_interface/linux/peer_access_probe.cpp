@@ -25,6 +25,7 @@
 
 #include <fcntl.h>
 #include <limits>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -140,7 +141,7 @@ bool queryPeerAccessDrm(Device &device, Device &peerDevice, GraphicsAllocation *
 
     auto memoryOperationsInterface = peerDevice.getRootDeviceEnvironment().memoryOperationsInterface.get();
     if (memoryOperationsInterface != nullptr) {
-        auto residencyStatus = memoryOperationsInterface->makeResident(&peerDevice, ArrayRef<GraphicsAllocation *>(&importedAlloc, 1), false, false);
+        auto residencyStatus = memoryOperationsInterface->makeResident(&peerDevice, std::span<GraphicsAllocation *>(&importedAlloc, 1), false, false);
         if (residencyStatus != MemoryOperationsStatus::success) {
             memoryManager->freeGraphicsMemory(importedAlloc, true);
             return false;

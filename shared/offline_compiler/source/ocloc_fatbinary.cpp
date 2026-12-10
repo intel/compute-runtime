@@ -24,6 +24,7 @@
 #include "shared/source/helpers/product_config_helper.h"
 #include "shared/source/helpers/product_config_helper_former.h"
 #include "shared/source/utilities/directory.h"
+#include "shared/source/utilities/span_helper.h"
 
 #include "neo_igfxfmid.h"
 #include "platforms.h"
@@ -624,7 +625,7 @@ int buildFatBinaryForFormerTarget(int retVal, const std::vector<std::string> &ar
         for (size_t i = 0; i < numOutputs; ++i) {
             std::string name = nameOutputs[i];
             if (name.find(".bin") != std::string::npos) {
-                const ArrayRef<const uint8_t> fileData(dataOutputs[i], static_cast<size_t>(lenOutputs[i]));
+                const std::span<const uint8_t> fileData(dataOutputs[i], static_cast<size_t>(lenOutputs[i]));
 
                 std::string entryName("");
                 if (product.find('.') != std::string::npos) {
@@ -783,8 +784,8 @@ int appendGenericIr(Ar::ArEncoder &fatbinary, const std::string &inputFile, Oclo
         return OCLOC_INVALID_FILE;
     }
 
-    const auto ir = ArrayRef<const uint8_t>::fromAny(fileContents.get(), fileSize);
-    const auto opt = ArrayRef<const uint8_t>::fromAny(options.data(), options.size());
+    const auto ir = reinterpretSpan<const uint8_t>(fileContents.get(), fileSize);
+    const auto opt = reinterpretSpan<const uint8_t>(options);
     if (!isSpirVBitcode(ir)) {
         argHelper->printf("Error! Input file is not in supported generic IR format! "
                           "Currently supported format is SPIR-V.\n");
@@ -792,13 +793,13 @@ int appendGenericIr(Ar::ArEncoder &fatbinary, const std::string &inputFile, Oclo
     }
 
     const auto encodedElf = createEncodedElfWithSpirv(ir, opt);
-    ArrayRef<const uint8_t> genericIrFile{encodedElf.data(), encodedElf.size()};
+    std::span<const uint8_t> genericIrFile{encodedElf.data(), encodedElf.size()};
 
     fatbinary.appendFileEntry(Ar::SpecialFileNames::genericIr, genericIrFile);
     return OCLOC_SUCCESS;
 }
 
-std::vector<uint8_t> createEncodedElfWithSpirv(const ArrayRef<const uint8_t> &spirv, const ArrayRef<const uint8_t> &options) {
+std::vector<uint8_t> createEncodedElfWithSpirv(const std::span<const uint8_t> &spirv, const std::span<const uint8_t> &options) {
     using namespace NEO::Elf;
     ElfEncoder<EI_CLASS_64> elfEncoder;
     elfEncoder.getElfFileHeader().type = ET_OPENCL_OBJECTS;
@@ -808,7 +809,7 @@ std::vector<uint8_t> createEncodedElfWithSpirv(const ArrayRef<const uint8_t> &sp
     return elfEncoder.encode();
 }
 
-std::vector<uint8_t> createEncodedElfWithPisa(const ArrayRef<const uint8_t> &pisa) {
+std::vector<uint8_t> createEncodedElfWithPisa(const std::span<const uint8_t> &pisa) {
     using namespace NEO::Elf;
     ElfEncoder<EI_CLASS_64> elfEncoder;
     elfEncoder.getElfFileHeader().type = ET_REL;

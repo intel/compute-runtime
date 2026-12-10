@@ -19,7 +19,7 @@ using namespace NEO::Zebin::Elf;
 
 Segments::Segments() {}
 
-Segments::Segments(const SharedPoolAllocation *globalVarAlloc, const SharedPoolAllocation *globalConstAlloc, ArrayRef<const uint8_t> &globalStrings, std::vector<KernelNameIsaTupleT> &kernels) {
+Segments::Segments(const SharedPoolAllocation *globalVarAlloc, const SharedPoolAllocation *globalConstAlloc, std::span<const uint8_t> &globalStrings, std::vector<KernelNameIsaTupleT> &kernels) {
     if (globalVarAlloc) {
         varData = {static_cast<uintptr_t>(globalVarAlloc->getGpuAddress()), globalVarAlloc->getSize()};
     }
@@ -27,14 +27,14 @@ Segments::Segments(const SharedPoolAllocation *globalVarAlloc, const SharedPoolA
         constData = {static_cast<uintptr_t>(globalConstAlloc->getGpuAddress()), globalConstAlloc->getSize()};
     }
     if (false == globalStrings.empty()) {
-        stringData = {reinterpret_cast<uintptr_t>(globalStrings.begin()), globalStrings.size()};
+        stringData = {reinterpret_cast<uintptr_t>(globalStrings.data()), globalStrings.size()};
     }
     for (auto &[kernelName, isaSegment] : kernels) {
         nameToSegMap.emplace(kernelName, isaSegment);
     }
 }
 
-std::vector<uint8_t> createDebugZebin(ArrayRef<const uint8_t> zebinBin, const Segments &gpuSegments) {
+std::vector<uint8_t> createDebugZebin(std::span<const uint8_t> zebinBin, const Segments &gpuSegments) {
     std::string errors, warnings;
     auto zebin = decodeElf(zebinBin, errors, warnings);
     if (false == errors.empty()) {
@@ -60,7 +60,7 @@ void DebugZebinCreator::createDebugZebin() {
         const auto &section = zebin.sectionHeaders[i];
         auto sectionName = zebin.getSectionName(i);
 
-        ArrayRef<const uint8_t> sectionData = section.data;
+        std::span<const uint8_t> sectionData = section.data;
         if (section.header->type == SHT_SYMTAB) {
             symTabShndx = i;
         }
@@ -122,7 +122,7 @@ void DebugZebinCreator::applyRelocations() {
 
     auto symTabSecHdr = elf.sectionHeaders[symTabShndx].header;
     size_t symbolsCount = static_cast<size_t>(symTabSecHdr->size) / static_cast<size_t>(symTabSecHdr->entsize);
-    ArrayRef<ElfSymbolT> symbols = {reinterpret_cast<ElfSymbolT *>(debugZebin.data() + symTabSecHdr->offset), symbolsCount};
+    std::span<ElfSymbolT> symbols = {reinterpret_cast<ElfSymbolT *>(debugZebin.data() + symTabSecHdr->offset), symbolsCount};
     for (auto &symbol : symbols) {
         auto symbolSectionName = elf.getSectionName(symbol.shndx);
         auto symbolName = elf.getSymbolName(symbol.name);

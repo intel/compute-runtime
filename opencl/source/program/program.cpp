@@ -39,6 +39,7 @@
 #include "shared/source/utilities/buffer_pool_allocator.inl"
 #include "shared/source/utilities/generic_pool.h"
 #include "shared/source/utilities/isa_pool_allocator.h"
+#include "shared/source/utilities/span_helper.h"
 
 #include "opencl/source/cl_device/cl_device.h"
 #include "opencl/source/context/context.h"
@@ -198,7 +199,7 @@ FORCE_NOINLINE void Program::dumpKernelInfoToAubComments() {
     auto &buildInfo = buildInfos[rootDeviceIndex];
     auto deviceBinary = buildInfo.unpackedDeviceBinary.get();
     auto deviceBinarySize = buildInfo.unpackedDeviceBinarySize;
-    auto refBin = ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(deviceBinary), deviceBinarySize);
+    auto refBin = std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(deviceBinary), deviceBinarySize);
     auto aubCenter = rootDeviceEnvironment.aubCenter.get();
 
     if (!deviceBinary) {
@@ -231,12 +232,12 @@ cl_int Program::createProgramFromBinary(
     this->buildInfos[rootDeviceIndex].packedDeviceBinarySize = 0U;
     this->createdFrom = CreatedFrom::binary;
 
-    ArrayRef<const uint8_t> archive(reinterpret_cast<const uint8_t *>(pBinary), binarySize);
+    std::span<const uint8_t> archive(reinterpret_cast<const uint8_t *>(pBinary), binarySize);
     bool isSpirV = NEO::isSpirVBitcode(archive);
 
     if (isSpirV || NEO::isLlvmBitcode(archive)) {
         deviceBuildInfos[&clDevice].programBinaryType = CL_PROGRAM_BINARY_TYPE_INTERMEDIATE;
-        retVal = processSpirBinary(archive.begin(), archive.size(), isSpirV);
+        retVal = processSpirBinary(archive.data(), archive.size(), isSpirV);
     } else if (isAnyDeviceBinaryFormat(archive)) {
         deviceBuildInfos[&clDevice].programBinaryType = CL_PROGRAM_BINARY_TYPE_EXECUTABLE;
         this->isCreatedFromBinary = true;
@@ -262,14 +263,14 @@ cl_int Program::createProgramFromBinary(
             retVal = CL_SUCCESS;
             this->irBinary = makeCopy(reinterpret_cast<const char *>(singleDeviceBinary.intermediateRepresentation.begin()), singleDeviceBinary.intermediateRepresentation.size());
             this->irBinarySize = singleDeviceBinary.intermediateRepresentation.size();
-            this->isSpirV = NEO::isSpirVBitcode(ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(this->irBinary.get()), this->irBinarySize));
+            this->isSpirV = NEO::isSpirVBitcode(std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(this->irBinary.get()), this->irBinarySize));
             this->options = singleDeviceBinary.buildOptions.str();
             this->intermediateRepresentation = singleDeviceBinary.intermediateRepresentationCodeType;
 
             this->specConstantsValues = NEO::getSpecConstantsFromBinary(singleDeviceBinary);
 
             auto deviceBinary = makeCopy<char>(reinterpret_cast<const char *>(singleDeviceBinary.deviceBinary.begin()), singleDeviceBinary.deviceBinary.size());
-            auto blob = ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(deviceBinary.get()), singleDeviceBinary.deviceBinary.size());
+            auto blob = std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(deviceBinary.get()), singleDeviceBinary.deviceBinary.size());
             SingleDeviceBinary binary = {};
             binary.deviceBinary = blob;
             binary.targetDevice = NEO::getTargetDevice(clDevice.getRootDeviceEnvironment());
@@ -310,7 +311,7 @@ cl_int Program::createProgramFromBinary(
             if ((false == singleDeviceBinary.deviceBinary.empty()) && (false == rebuild)) {
                 this->buildInfos[rootDeviceIndex].unpackedDeviceBinary = std::move(deviceBinary);
                 this->buildInfos[rootDeviceIndex].unpackedDeviceBinarySize = singleDeviceBinary.deviceBinary.size();
-                this->buildInfos[rootDeviceIndex].packedDeviceBinary = makeCopy<char>(reinterpret_cast<const char *>(archive.begin()), archive.size());
+                this->buildInfos[rootDeviceIndex].packedDeviceBinary = makeCopy<char>(reinterpret_cast<const char *>(archive.data()), archive.size());
                 this->buildInfos[rootDeviceIndex].packedDeviceBinarySize = archive.size();
                 this->decodedSingleDeviceBinary.isSet = true;
             } else {
@@ -511,7 +512,7 @@ cl_int Program::setProgramSpecializationConstant(cl_uint specId, size_t specSize
         }
 
         SpecConstantInfo specConstInfo;
-        auto retVal = pCompilerInterface->getSpecConstantsInfo(device, ArrayRef<const char>(irBinary.get(), irBinarySize), specConstInfo, IGC::CodeType::spirV);
+        auto retVal = pCompilerInterface->getSpecConstantsInfo(device, std::span<const char>(irBinary.get(), irBinarySize), specConstInfo, IGC::CodeType::spirV);
 
         if (retVal != TranslationErrorCode::success) {
             return CL_INVALID_VALUE;
@@ -655,7 +656,7 @@ void Program::updateNonUniformFlag(const Program **inputPrograms, size_t numInpu
 }
 
 void Program::replaceDeviceBinary(std::unique_ptr<char[]> &&newBinary, size_t newBinarySize, uint32_t rootDeviceIndex) {
-    if (isAnyPackedDeviceBinaryFormat(ArrayRef<const uint8_t>(reinterpret_cast<uint8_t *>(newBinary.get()), newBinarySize))) {
+    if (isAnyPackedDeviceBinaryFormat(std::span<const uint8_t>(reinterpret_cast<uint8_t *>(newBinary.get()), newBinarySize))) {
         this->buildInfos[rootDeviceIndex].packedDeviceBinary = std::move(newBinary);
         this->buildInfos[rootDeviceIndex].packedDeviceBinarySize = newBinarySize;
         this->buildInfos[rootDeviceIndex].unpackedDeviceBinary.reset();
@@ -680,9 +681,9 @@ cl_int Program::packDeviceBinary(ClDevice &clDevice) {
         SingleDeviceBinary singleDeviceBinary = {};
         singleDeviceBinary.targetDevice = NEO::getTargetDevice(rootDeviceEnvironment);
         singleDeviceBinary.buildOptions = this->options;
-        singleDeviceBinary.deviceBinary = ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(this->buildInfos[rootDeviceIndex].unpackedDeviceBinary.get()), this->buildInfos[rootDeviceIndex].unpackedDeviceBinarySize);
-        singleDeviceBinary.intermediateRepresentation = ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(this->irBinary.get()), this->irBinarySize);
-        singleDeviceBinary.debugData = ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(this->buildInfos[rootDeviceIndex].debugData.get()), this->buildInfos[rootDeviceIndex].debugDataSize);
+        singleDeviceBinary.deviceBinary = std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(this->buildInfos[rootDeviceIndex].unpackedDeviceBinary.get()), this->buildInfos[rootDeviceIndex].unpackedDeviceBinarySize);
+        singleDeviceBinary.intermediateRepresentation = std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(this->irBinary.get()), this->irBinarySize);
+        singleDeviceBinary.debugData = std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(this->buildInfos[rootDeviceIndex].debugData.get()), this->buildInfos[rootDeviceIndex].debugDataSize);
 
         std::string packWarnings;
         std::string packErrors;
@@ -700,7 +701,7 @@ cl_int Program::packDeviceBinary(ClDevice &clDevice) {
         } else {
             elfEncoder.getElfFileHeader().type = NEO::Elf::ET_OPENCL_OBJECTS;
         }
-        elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, NEO::Elf::SectionNamesOpenCl::spirvObject, ArrayRef<const uint8_t>::fromAny(this->irBinary.get(), this->irBinarySize));
+        elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, NEO::Elf::SectionNamesOpenCl::spirvObject, reinterpretSpan<const uint8_t>(this->irBinary.get(), this->irBinarySize));
         elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_OPTIONS, NEO::Elf::SectionNamesOpenCl::buildOptions, this->options);
         auto elfData = elfEncoder.encode();
         this->buildInfos[rootDeviceIndex].packedDeviceBinary = makeCopy(elfData.data(), elfData.size());
@@ -838,7 +839,7 @@ void Program::notifyModuleCreate() {
             auto &debuggerInfo = this->debuggerInfos[rootDeviceIndex];
 
             createDebugZebin(rootDeviceIndex);
-            const ArrayRef<const char> debugZebin(buildInfo.debugData.get(), buildInfo.debugDataSize);
+            const std::span<const char> debugZebin(buildInfo.debugData.get(), buildInfo.debugDataSize);
             debuggerInfo.debugElfHandle = debuggerL0->registerElf(debugZebin);
 
             auto allocs = getModuleAllocations(rootDeviceIndex);
@@ -900,7 +901,7 @@ StackVec<NEO::GraphicsAllocation *, 32> Program::getModuleAllocations(uint32_t r
 
 void Program::callPopulateZebinExtendedArgsMetadataOnce(uint32_t rootDeviceIndex) {
     auto &buildInfo = this->buildInfos[rootDeviceIndex];
-    auto refBin = ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(buildInfo.unpackedDeviceBinary.get()), buildInfo.unpackedDeviceBinarySize);
+    auto refBin = std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(buildInfo.unpackedDeviceBinary.get()), buildInfo.unpackedDeviceBinarySize);
     metadataGeneration->callPopulateZebinExtendedArgsMetadataOnce(refBin, buildInfo.kernelMiscInfoPos, buildInfo.kernelInfoArray);
 }
 

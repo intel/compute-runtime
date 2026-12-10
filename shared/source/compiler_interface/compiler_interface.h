@@ -21,6 +21,7 @@
 #include "ocl_igc_interface/igc_ocl_device_ctx.h"
 
 #include <optional>
+#include <span>
 #include <unordered_map>
 
 namespace NEO {
@@ -39,7 +40,7 @@ struct TranslationInput {
 
     ArrayRef<const char> src;
     ArrayRef<const char> apiOptions;
-    std::optional<ArrayRef<const char>> frontendApiOptions;
+    std::optional<std::span<const char>> frontendApiOptions;
     ArrayRef<const char> internalOptions;
     const char *tracingOptions = nullptr;
     uint32_t tracingOptionsCount = 0;
@@ -49,7 +50,7 @@ struct TranslationInput {
 
     specConstValuesMap specializedValues;
 
-    ArrayRef<const char> getFrontendApiOptions() const {
+    std::span<const char> getFrontendApiOptions() const {
         return frontendApiOptions.value_or(apiOptions);
     }
 };
@@ -246,11 +247,11 @@ class CompilerCacheHelper {
   public:
     static void packAndCacheBinary(CompilerCache &compilerCache, const std::string &kernelFileHash, const NEO::TargetDevice &targetDevice, const NEO::TranslationOutput &translationOutput);
     static bool loadCacheAndSetOutput(CompilerCache &compilerCache, const std::string &kernelFileHash, NEO::TranslationOutput &output);
-    static CachingMode getCachingMode(CompilerCache *compilerCache, IGC::CodeType::CodeType_t srcCodeType, const ArrayRef<const char> source);
+    static CachingMode getCachingMode(CompilerCache *compilerCache, IGC::CodeType::CodeType_t srcCodeType, const std::span<const char> source);
 
   protected:
     using WhitelistedIncludesVec = StackVec<std::string_view, 2>;
-    static bool validateIncludes(const ArrayRef<const char> source, const WhitelistedIncludesVec &whitelistedIncludes);
+    static bool validateIncludes(const std::span<const char> source, const WhitelistedIncludesVec &whitelistedIncludes);
     static WhitelistedIncludesVec whitelistedIncludes;
 };
 

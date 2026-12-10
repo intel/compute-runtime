@@ -25,6 +25,7 @@
 #include "level_zero/experimental/source/mutable_cmdlist/label.h"
 
 #include <memory>
+#include <span>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -202,7 +203,7 @@ struct MutableCommandListImp : public MutableCommandList {
                                     Variable *lastSlmArgumentVariable, const std::vector<Variable *> *buffersVariables, MutableComputeWalker *mutableComputeWalker, const MutableKernelDispatchParameters &dispatchParams);
 
     bool readKernelIsaFromAllocations();
-    void createNativeBinary(ArrayRef<const uint8_t> module);
+    void createNativeBinary(std::span<const uint8_t> module);
     KernelData *getKernelData(L0::Kernel *kernel);
 
     static MutableCommandList *asMutableCopyOffloadSubCmdList(CommandList *copyOffloadSubCmdList) {

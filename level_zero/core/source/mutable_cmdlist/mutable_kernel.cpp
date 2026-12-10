@@ -45,16 +45,16 @@ void MutableKernel::createHostViewIndirectData(bool copyInlineData) {
 
     auto offsets = MutableIndirectData::createOffsets(kernelDescriptor);
 
-    ArrayRef<uint8_t> inlineData;
+    std::span<uint8_t> inlineData;
 
     size_t crossThreadDataSize = kernel->getCrossThreadDataSize();
     if (kernelDescriptor.kernelAttributes.flags.passInlineData) {
         crossThreadDataSize -= std::min(crossThreadDataSize, static_cast<size_t>(this->inlineDataSize));
         inlineData = {reinterpret_cast<uint8_t *>(this->computeWalker->getHostMemoryInlineDataPointer()), this->inlineDataSize};
     }
-    ArrayRef<uint8_t> crossThreadData = {hostViewIndirectHeap.get(), crossThreadDataSize};
+    std::span<uint8_t> crossThreadData = {hostViewIndirectHeap.get(), crossThreadDataSize};
 
-    ArrayRef<uint8_t> perThreadData;
+    std::span<uint8_t> perThreadData;
     if (this->kernelDispatch->offsets.perThreadOffset != undefined<IndirectObjectHeapOffset>) {
         size_t perThreadDataSize = kernel->getIndirectSize() - crossThreadDataSize;
         perThreadData = {reinterpret_cast<uint8_t *>(ptrOffset(hostViewIndirectHeap.get(), crossThreadDataSize)), (perThreadDataSize + this->maxPerThreadDataSize)};
@@ -65,16 +65,16 @@ void MutableKernel::createHostViewIndirectData(bool copyInlineData) {
     auto srcCrossThreadData = kernel->getCrossThreadData();
     if (kernelDescriptor.kernelAttributes.flags.passInlineData) {
         if (copyInlineData) {
-            memcpy_s(inlineData.begin(), this->inlineDataSize, srcCrossThreadData, this->inlineDataSize);
+            memcpy_s(inlineData.data(), this->inlineDataSize, srcCrossThreadData, this->inlineDataSize);
         }
         srcCrossThreadData = ptrOffset(srcCrossThreadData, this->inlineDataSize);
     }
 
-    memcpy_s(crossThreadData.begin(), crossThreadDataSize, srcCrossThreadData, crossThreadDataSize);
+    memcpy_s(crossThreadData.data(), crossThreadDataSize, srcCrossThreadData, crossThreadDataSize);
 
     if (this->kernelDispatch->offsets.perThreadOffset != undefined<IndirectObjectHeapOffset>) {
         auto srcPerThreadData = kernel->getPerThreadData();
-        memcpy_s(perThreadData.begin(), kernel->getPerThreadDataSizeForWholeThreadGroup(), srcPerThreadData, kernel->getPerThreadDataSizeForWholeThreadGroup());
+        memcpy_s(perThreadData.data(), kernel->getPerThreadDataSizeForWholeThreadGroup(), srcPerThreadData, kernel->getPerThreadDataSizeForWholeThreadGroup());
     }
 }
 

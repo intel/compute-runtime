@@ -13,6 +13,7 @@
 #include "shared/source/device_binary_format/zebin/zebin_decoder.h"
 #include "shared/source/program/kernel_info.h"
 #include "shared/source/program/program_info.h"
+#include "shared/source/utilities/span_helper.h"
 
 namespace NEO {
 ProgramInfo::~ProgramInfo() {
@@ -50,7 +51,7 @@ int validate(const std::vector<std::string> &args, OclocArgHelper *argHelper) {
     auto fileData = argHelper->readBinaryFile(fileName);
     argHelper->printf("Validating : %s (%zd bytes).\n", fileName.c_str(), fileData.size());
 
-    auto deviceBinary = ArrayRef<const uint8_t>::fromAny(fileData.data(), fileData.size());
+    auto deviceBinary = reinterpretSpan<const uint8_t>(fileData);
     if (false == NEO::isDeviceBinaryFormat<DeviceBinaryFormat::zebin>(deviceBinary)) {
         argHelper->printf("Input is not a Zebin file (not elf or wrong elf object file type)\n");
         return -2;

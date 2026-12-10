@@ -111,40 +111,40 @@ const ClSurfaceFormatInfo SurfaceFormats::readOnlyDepthSurfaceFormats[] = { DEPT
 
 const ClSurfaceFormatInfo SurfaceFormats::readWriteDepthSurfaceFormats[] = { DEPTHFORMATS };
 
-ArrayRef<const ClSurfaceFormatInfo> SurfaceFormats::readOnly() noexcept {
-    return ArrayRef<const ClSurfaceFormatInfo>(readOnlySurfaceFormats);
+std::span<const ClSurfaceFormatInfo> SurfaceFormats::readOnly() noexcept {
+    return std::span<const ClSurfaceFormatInfo>(readOnlySurfaceFormats);
 }
 
-ArrayRef<const ClSurfaceFormatInfo> SurfaceFormats::writeOnly() noexcept {
-    return ArrayRef<const ClSurfaceFormatInfo>(writeOnlySurfaceFormats);
+std::span<const ClSurfaceFormatInfo> SurfaceFormats::writeOnly() noexcept {
+    return std::span<const ClSurfaceFormatInfo>(writeOnlySurfaceFormats);
 }
 
-ArrayRef<const ClSurfaceFormatInfo> SurfaceFormats::readWrite() noexcept {
-    return ArrayRef<const ClSurfaceFormatInfo>(readWriteSurfaceFormats);
+std::span<const ClSurfaceFormatInfo> SurfaceFormats::readWrite() noexcept {
+    return std::span<const ClSurfaceFormatInfo>(readWriteSurfaceFormats);
 }
 
-ArrayRef<const ClSurfaceFormatInfo> SurfaceFormats::packedYuv() noexcept {
-    return ArrayRef<const ClSurfaceFormatInfo>(packedYuvSurfaceFormats);
+std::span<const ClSurfaceFormatInfo> SurfaceFormats::packedYuv() noexcept {
+    return std::span<const ClSurfaceFormatInfo>(packedYuvSurfaceFormats);
 }
 
-ArrayRef<const ClSurfaceFormatInfo> SurfaceFormats::planarYuv() noexcept {
-    return ArrayRef<const ClSurfaceFormatInfo>(planarYuvSurfaceFormats);
+std::span<const ClSurfaceFormatInfo> SurfaceFormats::planarYuv() noexcept {
+    return std::span<const ClSurfaceFormatInfo>(planarYuvSurfaceFormats);
 }
 
-ArrayRef<const ClSurfaceFormatInfo> SurfaceFormats::packed() noexcept
+std::span<const ClSurfaceFormatInfo> SurfaceFormats::packed() noexcept
 {
-    return ArrayRef<const ClSurfaceFormatInfo>(packedSurfaceFormats);
+    return std::span<const ClSurfaceFormatInfo>(packedSurfaceFormats);
 }
 
-ArrayRef<const ClSurfaceFormatInfo> SurfaceFormats::readOnlyDepth() noexcept {
-    return ArrayRef<const ClSurfaceFormatInfo>(readOnlyDepthSurfaceFormats);
+std::span<const ClSurfaceFormatInfo> SurfaceFormats::readOnlyDepth() noexcept {
+    return std::span<const ClSurfaceFormatInfo>(readOnlyDepthSurfaceFormats);
 }
 
-ArrayRef<const ClSurfaceFormatInfo> SurfaceFormats::readWriteDepth() noexcept {
-    return ArrayRef<const ClSurfaceFormatInfo>(readWriteDepthSurfaceFormats);
+std::span<const ClSurfaceFormatInfo> SurfaceFormats::readWriteDepth() noexcept {
+    return std::span<const ClSurfaceFormatInfo>(readWriteDepthSurfaceFormats);
 }
 
-ArrayRef<const ClSurfaceFormatInfo> SurfaceFormats::surfaceFormats(cl_mem_flags flags) noexcept {
+std::span<const ClSurfaceFormatInfo> SurfaceFormats::surfaceFormats(cl_mem_flags flags) noexcept {
     if (flags & CL_MEM_READ_ONLY) {
             return readOnly();
     }
@@ -156,7 +156,7 @@ ArrayRef<const ClSurfaceFormatInfo> SurfaceFormats::surfaceFormats(cl_mem_flags 
     }
 }
 
-ArrayRef<const ClSurfaceFormatInfo> SurfaceFormats::surfaceFormats(cl_mem_flags flags, const cl_image_format *imageFormat) noexcept {
+std::span<const ClSurfaceFormatInfo> SurfaceFormats::surfaceFormats(cl_mem_flags flags, const cl_image_format *imageFormat) noexcept {
     if (NEO::isNV12Image(imageFormat)) {
         return planarYuv();
     }

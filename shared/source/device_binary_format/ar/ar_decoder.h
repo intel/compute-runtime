@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <charconv>
 #include <optional>
+#include <span>
 
 namespace NEO {
 namespace Ar {
@@ -32,7 +33,7 @@ struct Ar {
     ArFileEntryHeaderAndData longFileNamesEntry;
 };
 
-inline bool isAr(const ArrayRef<const uint8_t> binary) {
+inline bool isAr(const std::span<const uint8_t> binary) {
     return NEO::hasSameMagic(arMagic, binary);
 }
 
@@ -91,7 +92,7 @@ inline ConstStringRef readLongFileName(ConstStringRef longFileNamesSection, size
     return ConstStringRef(longFileNamesSection.begin() + offset, end - offset);
 }
 
-Ar decodeAr(const ArrayRef<const uint8_t> binary, std::string &outErrReason, std::string &outWarnings);
+Ar decodeAr(const std::span<const uint8_t> binary, std::string &outErrReason, std::string &outWarnings);
 
 } // namespace Ar
 

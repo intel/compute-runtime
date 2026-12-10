@@ -127,9 +127,9 @@ cl_int Program::compile(
             NEO::CompilerOptions::concatenateAppend(internalOptions, NEO::debugManager.flags.InjectInternalBuildOptions.get());
         }
 
-        inputArgs.src = ArrayRef<const char>(reinterpret_cast<const char *>(compileData.data()), compileData.size());
-        inputArgs.apiOptions = ArrayRef<const char>(options.c_str(), options.length());
-        inputArgs.internalOptions = ArrayRef<const char>(internalOptions.c_str(), internalOptions.length());
+        inputArgs.src = std::span<const char>(reinterpret_cast<const char *>(compileData.data()), compileData.size());
+        inputArgs.apiOptions = std::span<const char>(options.c_str(), options.length());
+        inputArgs.internalOptions = std::span<const char>(internalOptions.c_str(), internalOptions.length());
 
         TranslationOutput compilerOuput;
         auto compilerErr = pCompilerInterface->compile(defaultDevice, inputArgs, compilerOuput);

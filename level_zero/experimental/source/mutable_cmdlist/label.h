@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2025 Intel Corporation
+ * Copyright (C) 2025-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -13,6 +13,7 @@
 #include "level_zero/core/source/mutable_cmdlist/usage.h"
 #include "level_zero/experimental/source/mutable_cmdlist/label_handle.h"
 
+#include <span>
 #include <string>
 
 namespace L0::MCL {
@@ -36,7 +37,7 @@ struct Label : public LabelHandle {
     std::string getName() const { return name; }
 
     inline void addUsage(CommandBufferOffset offset) { labelUsages.push_back(offset); }
-    inline ArrayRef<const CommandBufferOffset> getUsages() const { return {labelUsages.begin(), labelUsages.size()}; }
+    inline std::span<const CommandBufferOffset> getUsages() const { return labelUsages; }
 
   protected:
     ze_command_list_handle_t hCmdList;

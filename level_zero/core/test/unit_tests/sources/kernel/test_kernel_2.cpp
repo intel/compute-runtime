@@ -1090,7 +1090,7 @@ HWTEST2_F(KernelImmutableDataBindlessTest, givenImplicitArgBindlessSlotReusedFro
     argDescriptor.bindless = 0x8;
     NEO::KernelDescriptor kernelDescriptor{};
 
-    patchImplicitArgBindlessOffsetAndSetSurfaceState(ArrayRef<uint8_t>(crossThreadData), ArrayRef<uint8_t>(), &allocation, argDescriptor, *neoDevice, false,
+    patchImplicitArgBindlessOffsetAndSetSurfaceState(crossThreadData, {}, &allocation, argDescriptor, *neoDevice, false,
                                                      allocation.getBindlessInfo(), kernelDescriptor);
 
     EXPECT_FALSE(allocation.getBindlessInfo().reusedFromPool);

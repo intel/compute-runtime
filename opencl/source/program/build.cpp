@@ -72,9 +72,9 @@ cl_int Program::build(
                 inputArgs.srcType = (intermediateRepresentation != IGC::CodeType::invalid)
                                         ? intermediateRepresentation
                                         : (isSpirV ? IGC::CodeType::spirV : IGC::CodeType::llvmBc);
-                inputArgs.src = ArrayRef<const char>(irBinary.get(), irBinarySize);
+                inputArgs.src = std::span<const char>(irBinary.get(), irBinarySize);
             } else {
-                inputArgs.src = ArrayRef<const char>(sourceCode.c_str(), sourceCode.size());
+                inputArgs.src = std::span<const char>(sourceCode.c_str(), sourceCode.size());
             }
 
             if (inputArgs.src.size() == 0) {
@@ -102,8 +102,8 @@ cl_int Program::build(
                 NEO::CompilerOptions::concatenateAppend(internalOptions, NEO::debugManager.flags.InjectInternalBuildOptions.get());
             }
 
-            inputArgs.apiOptions = ArrayRef<const char>(options.c_str(), options.length());
-            inputArgs.internalOptions = ArrayRef<const char>(internalOptions.c_str(), internalOptions.length());
+            inputArgs.apiOptions = std::span<const char>(options.c_str(), options.length());
+            inputArgs.internalOptions = std::span<const char>(internalOptions.c_str(), internalOptions.length());
             inputArgs.specializedValues = this->specConstantsValues;
             DBG_LOG(LogApiCalls,
                     "Build Options", inputArgs.apiOptions.begin(),

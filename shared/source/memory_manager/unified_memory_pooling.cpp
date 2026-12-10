@@ -451,7 +451,7 @@ MemoryOperationsStatus UsmMemAllocPool::releasePoolResidency(Device *targetDevic
 MemoryOperationsStatus UsmMemAllocPool::makePoolResident(Device *targetDevice, GraphicsAllocation *targetAllocation) {
     OPTIONAL_UNRECOVERABLE_IF(targetAllocation->getRootDeviceIndex() != targetDevice->getRootDeviceIndex());
     auto memoryOperationsIface = targetDevice->getRootDeviceEnvironment().memoryOperationsInterface.get();
-    return memoryOperationsIface->makeResident(targetDevice, ArrayRef<NEO::GraphicsAllocation *>(&targetAllocation, 1), true, true);
+    return memoryOperationsIface->makeResident(targetDevice, std::span<NEO::GraphicsAllocation *>(&targetAllocation, 1), true, true);
 }
 
 MemoryOperationsStatus UsmMemAllocPool::dropPoolResidency(Device *targetDevice) {

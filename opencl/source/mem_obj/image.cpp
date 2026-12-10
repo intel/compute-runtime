@@ -901,7 +901,7 @@ Image *Image::redescribeFillImage() {
     uint32_t redescribeTableCol = this->surfaceFormatInfo.surfaceFormat.numChannels / 2;
     uint32_t redescribeTableRow = this->surfaceFormatInfo.surfaceFormat.perChannelSizeInBytes / 2;
 
-    ArrayRef<const ClSurfaceFormatInfo> readWriteSurfaceFormats = SurfaceFormats::readWrite();
+    std::span<const ClSurfaceFormatInfo> readWriteSurfaceFormats = SurfaceFormats::readWrite();
 
     uint32_t surfaceFormatIdx = redescribeTable[redescribeTableRow][redescribeTableCol];
     surfaceFormat = &readWriteSurfaceFormats[surfaceFormatIdx];
@@ -946,7 +946,7 @@ Image *Image::redescribe() {
     const uint32_t exponent = Math::log2(bytesPerPixel);
     DEBUG_BREAK_IF(exponent >= 5u);
     const uint32_t surfaceFormatIdx = redescribeTableBytes[exponent % 5];
-    const ArrayRef<const ClSurfaceFormatInfo> readWriteSurfaceFormats = SurfaceFormats::readWrite();
+    const std::span<const ClSurfaceFormatInfo> readWriteSurfaceFormats = SurfaceFormats::readWrite();
     const ClSurfaceFormatInfo *surfaceFormat = &readWriteSurfaceFormats[surfaceFormatIdx];
 
     auto imageFormatNew = this->imageFormat;
@@ -1062,7 +1062,7 @@ const ClSurfaceFormatInfo *Image::getSurfaceFormatFromTable(cl_mem_flags flags, 
         return nullptr;
     }
 
-    ArrayRef<const ClSurfaceFormatInfo> formats = SurfaceFormats::surfaceFormats(flags, imageFormat);
+    std::span<const ClSurfaceFormatInfo> formats = SurfaceFormats::surfaceFormats(flags, imageFormat);
 
     for (auto &format : formats) {
         if (format.oclImageFormat.image_channel_data_type == imageFormat->image_channel_data_type &&

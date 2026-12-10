@@ -15,6 +15,7 @@
 #include "shared/source/device_binary_format/zebin/zebin_elf.h"
 #include "shared/source/helpers/compiler_options_parser.h"
 #include "shared/source/helpers/get_info.h"
+#include "shared/source/utilities/span_helper.h"
 
 #include "level_zero/api/opencl/source/cl_device/leo_cl_device.h"
 #include "level_zero/api/opencl/source/helpers/cl_to_l0_handles.h"
@@ -157,7 +158,7 @@ cl_int Program::populateIrBinaryFromModule() {
     return CL_SUCCESS;
 }
 
-cl_int Program::createFromIr(ArrayRef<const uint8_t> ir, cl_program_binary_type binaryType, CreatedFrom irCreatedFrom) {
+cl_int Program::createFromIr(std::span<const uint8_t> ir, cl_program_binary_type binaryType, CreatedFrom irCreatedFrom) {
     this->irBinary.assign(ir.begin(), ir.end());
     this->setProgramBinaryType(binaryType);
     this->createdFrom = irCreatedFrom;
@@ -179,7 +180,7 @@ std::vector<uint8_t> Program::packIrBinary() const {
         elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_LLVM_BINARY, NEO::Elf::SectionNamesOpenCl::llvmObject, this->irBinary);
     }
     if (false == this->options.empty()) {
-        elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_OPTIONS, NEO::Elf::SectionNamesOpenCl::buildOptions, ArrayRef<const uint8_t>::fromAny(this->options.data(), this->options.size()));
+        elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_OPTIONS, NEO::Elf::SectionNamesOpenCl::buildOptions, reinterpretSpan<const uint8_t>(this->options));
     }
     return elfEncoder.encode();
 }
@@ -190,7 +191,7 @@ cl_int Program::createFromBinaryOrIl(cl_device_id device, size_t length, const u
         return CL_INVALID_DEVICE;
     }
 
-    const ArrayRef<const uint8_t> archive(binary, length);
+    const std::span<const uint8_t> archive(binary, length);
     const bool isSpirV = NEO::isSpirVBitcode(archive);
     if (isSpirV || NEO::isLlvmBitcode(archive)) {
         return this->createFromIr(archive, isSpirV ? CL_PROGRAM_BINARY_TYPE_COMPILED_OBJECT : CL_PROGRAM_BINARY_TYPE_LIBRARY, CreatedFrom::il);

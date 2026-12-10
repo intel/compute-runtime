@@ -13,6 +13,7 @@
 #include "shared/source/utilities/stackvec.h"
 
 #include <cstdint>
+#include <span>
 
 namespace NEO {
 
@@ -120,30 +121,30 @@ struct DecodedNote {
 };
 
 template <ElfIdentifierClass numBits = EI_CLASS_64>
-bool decodeNoteSection(ArrayRef<const uint8_t> sectionData, std::vector<DecodedNote> &out, std::string &outErrReason, std::string &outWarning);
-extern template bool decodeNoteSection<EI_CLASS_32>(ArrayRef<const uint8_t> sectionData, std::vector<DecodedNote> &out, std::string &outErrReason, std::string &outWarning);
-extern template bool decodeNoteSection<EI_CLASS_64>(ArrayRef<const uint8_t> sectionData, std::vector<DecodedNote> &out, std::string &outErrReason, std::string &outWarning);
+bool decodeNoteSection(std::span<const uint8_t> sectionData, std::vector<DecodedNote> &out, std::string &outErrReason, std::string &outWarning);
+extern template bool decodeNoteSection<EI_CLASS_32>(std::span<const uint8_t> sectionData, std::vector<DecodedNote> &out, std::string &outErrReason, std::string &outWarning);
+extern template bool decodeNoteSection<EI_CLASS_64>(std::span<const uint8_t> sectionData, std::vector<DecodedNote> &out, std::string &outErrReason, std::string &outWarning);
 
 template <ElfIdentifierClass numBits = EI_CLASS_64>
-const ElfFileHeader<numBits> *decodeElfFileHeader(const ArrayRef<const uint8_t> binary);
-extern template const ElfFileHeader<EI_CLASS_32> *decodeElfFileHeader<EI_CLASS_32>(const ArrayRef<const uint8_t>);
-extern template const ElfFileHeader<EI_CLASS_64> *decodeElfFileHeader<EI_CLASS_64>(const ArrayRef<const uint8_t>);
+const ElfFileHeader<numBits> *decodeElfFileHeader(const std::span<const uint8_t> binary);
+extern template const ElfFileHeader<EI_CLASS_32> *decodeElfFileHeader<EI_CLASS_32>(const std::span<const uint8_t>);
+extern template const ElfFileHeader<EI_CLASS_64> *decodeElfFileHeader<EI_CLASS_64>(const std::span<const uint8_t>);
 
 template <ElfIdentifierClass numBits = EI_CLASS_64>
-Elf<numBits> decodeElf(const ArrayRef<const uint8_t> binary, std::string &outErrReason, std::string &outWarning);
-extern template Elf<EI_CLASS_32> decodeElf<EI_CLASS_32>(const ArrayRef<const uint8_t>, std::string &, std::string &);
-extern template Elf<EI_CLASS_64> decodeElf<EI_CLASS_64>(const ArrayRef<const uint8_t>, std::string &, std::string &);
+Elf<numBits> decodeElf(const std::span<const uint8_t> binary, std::string &outErrReason, std::string &outWarning);
+extern template Elf<EI_CLASS_32> decodeElf<EI_CLASS_32>(const std::span<const uint8_t>, std::string &, std::string &);
+extern template Elf<EI_CLASS_64> decodeElf<EI_CLASS_64>(const std::span<const uint8_t>, std::string &, std::string &);
 
 template <ElfIdentifierClass numBits>
-inline bool isElf(const ArrayRef<const uint8_t> binary) {
+inline bool isElf(const std::span<const uint8_t> binary) {
     return (nullptr != decodeElfFileHeader<numBits>(binary));
 }
 
-inline bool isElf(const ArrayRef<const uint8_t> binary) {
+inline bool isElf(const std::span<const uint8_t> binary) {
     return isElf<EI_CLASS_32>(binary) || isElf<EI_CLASS_64>(binary);
 }
 
-inline ElfIdentifierClass getElfNumBits(const ArrayRef<const uint8_t> binary) {
+inline ElfIdentifierClass getElfNumBits(const std::span<const uint8_t> binary) {
     if (isElf<EI_CLASS_32>(binary)) {
         return EI_CLASS_32;
     } else if (isElf<EI_CLASS_64>(binary)) {

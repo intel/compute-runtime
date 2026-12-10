@@ -24,7 +24,7 @@
 namespace NEO {
 namespace {
 template <Elf::ElfIdentifierClass numBits>
-std::string getIgcaTargetFromElf(ArrayRef<const uint8_t> binary) {
+std::string getIgcaTargetFromElf(std::span<const uint8_t> binary) {
     std::string errors;
     std::string warnings;
     const auto elf = Elf::decodeElf<numBits>(binary, errors, warnings);
@@ -48,7 +48,7 @@ std::string getIgcaTargetFromElf(ArrayRef<const uint8_t> binary) {
 
 // Reads the IGCA target from the SPIR-V or pISA embedded in a zebin or in a generic_ir OCL ELF (both use the same SPIR-V
 // section type), then from igca_target in .ze_info, or returns an empty string when there is none.
-std::string getIgcaTargetFromElf(ArrayRef<const uint8_t> binary) {
+std::string getIgcaTargetFromElf(std::span<const uint8_t> binary) {
     if (Elf::isElf<Elf::EI_CLASS_64>(binary)) {
         return getIgcaTargetFromElf<Elf::EI_CLASS_64>(binary);
     }
@@ -124,7 +124,7 @@ void OclocConcat::printMsg(ConstStringRef fileName, const std::string &message) 
     }
 }
 
-AOT::PRODUCT_CONFIG OclocConcat::getAOTProductConfigFromBinary(ArrayRef<const uint8_t> binary, std::string &outErrors) {
+AOT::PRODUCT_CONFIG OclocConcat::getAOTProductConfigFromBinary(std::span<const uint8_t> binary, std::string &outErrors) {
     std::vector<Zebin::Elf::IntelGTNote> intelGTNotes;
     if (Zebin::isZebin<Elf::EI_CLASS_64>(binary)) {
         std::string warnings;
@@ -159,7 +159,7 @@ OclocConcat::ErrorCode OclocConcat::concatenate() {
     Entries entries;
     for (auto &fileName : fileNamesToConcat) {
         auto file = argHelper->readBinaryFile(fileName);
-        auto fileRef = ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(file.data()), file.size());
+        auto fileRef = std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(file.data()), file.size());
 
         Entries fileEntries;
         if (NEO::Ar::isAr(fileRef)) {

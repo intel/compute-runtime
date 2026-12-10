@@ -11,6 +11,7 @@
 #include "shared/source/device_binary_format/ar/ar_encoder.h"
 #include "shared/source/device_binary_format/device_binary_formats.h"
 #include "shared/source/device_binary_format/yaml/yaml_parser.h"
+#include "shared/source/utilities/span_helper.h"
 
 #include <memory>
 #include <ranges>
@@ -93,7 +94,7 @@ std::vector<uint8_t> ModulesPackageBinary::encode() {
     }
     std::string manifestStr = manifest.dump();
     arEnc.appendFileEntry(NEO::ConstStringRef(ModulesPackageManifest::packageManifestFileName),
-                          ArrayRef<const uint8_t>::fromAny(manifestStr.data(), manifestStr.size()));
+                          reinterpretSpan<const uint8_t>(manifestStr));
     return arEnc.encode();
 }
 
@@ -137,7 +138,7 @@ std::optional<ModulesPackageBinary> ModulesPackageBinary::decode(std::span<const
             return ret;
         }
 
-        currentUnit.data = std::span<const uint8_t>(unitFileEntry->fileData.begin(), unitFileEntry->fileData.size());
+        currentUnit.data = unitFileEntry->fileData;
     }
 
     return ret;

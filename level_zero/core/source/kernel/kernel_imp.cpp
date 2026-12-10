@@ -62,6 +62,7 @@
 #include "third_party/opencl_headers/CL/cl_gl.h"
 
 #include <memory>
+#include <span>
 
 namespace L0 {
 #include "level_zero/core/source/kernel/patch_with_implicit_surface.inl"
@@ -88,10 +89,10 @@ ze_result_t KernelImmutableData::initialize(NEO::KernelInfo *kernelInfo, Device 
 
     this->crossThreadDataSize = this->kernelDescriptor->kernelAttributes.crossThreadDataSize;
 
-    ArrayRef<uint8_t> crossThreadDataArrayRef;
+    std::span<uint8_t> crossThreadDataSpan;
     if (crossThreadDataSize != 0) {
         crossThreadDataTemplate = std::make_unique<uint8_t[]>(crossThreadDataSize);
-        crossThreadDataArrayRef = ArrayRef<uint8_t>(this->crossThreadDataTemplate.get(), crossThreadDataSize);
+        crossThreadDataSpan = std::span<uint8_t>(this->crossThreadDataTemplate.get(), crossThreadDataSize);
     }
 
     const auto &gfxCoreHelper = device->getNEODevice()->getGfxCoreHelper();
@@ -114,12 +115,12 @@ ze_result_t KernelImmutableData::initialize(NEO::KernelInfo *kernelInfo, Device 
                  kernelInfo->heapInfo.pDsh, dynamicStateHeapSize);
     }
 
-    ArrayRef<uint8_t> surfaceStateHeapArrayRef = ArrayRef<uint8_t>(surfaceStateHeapTemplate.get(), getSurfaceStateHeapSize());
+    std::span<uint8_t> surfaceStateHeapSpan(surfaceStateHeapTemplate.get(), getSurfaceStateHeapSize());
 
     if (NEO::isValidOffset(kernelDescriptor->payloadMappings.implicitArgs.globalConstantsSurfaceAddress.stateless)) {
         UNRECOVERABLE_IF(nullptr == globalConstBuffer);
 
-        patchWithImplicitSurface(crossThreadDataArrayRef, surfaceStateHeapArrayRef,
+        patchWithImplicitSurface(crossThreadDataSpan, surfaceStateHeapSpan,
                                  static_cast<uintptr_t>(globalConstBuffer->getGpuAddressToPatch()),
                                  *globalConstBuffer->getGraphicsAllocation(), globalConstBuffer->getGpuAddress(), globalConstBuffer->getSize(),
                                  kernelDescriptor->payloadMappings.implicitArgs.globalConstantsSurfaceAddress, *neoDevice, device->isImplicitScalingCapable());
@@ -135,7 +136,7 @@ ze_result_t KernelImmutableData::initialize(NEO::KernelInfo *kernelInfo, Device 
         }
         auto &ssInHeap = globalConstBuffer->getGraphicsAllocation()->getBindlessInfo();
 
-        patchImplicitArgBindlessOffsetAndSetSurfaceState(crossThreadDataArrayRef, surfaceStateHeapArrayRef,
+        patchImplicitArgBindlessOffsetAndSetSurfaceState(crossThreadDataSpan, surfaceStateHeapSpan,
                                                          globalConstBuffer->getGraphicsAllocation(), kernelDescriptor->payloadMappings.implicitArgs.globalConstantsSurfaceAddress,
                                                          *neoDevice, device->isImplicitScalingCapable(), ssInHeap, kernelInfo->kernelDescriptor);
     }
@@ -143,7 +144,7 @@ ze_result_t KernelImmutableData::initialize(NEO::KernelInfo *kernelInfo, Device 
     if (NEO::isValidOffset(kernelDescriptor->payloadMappings.implicitArgs.globalVariablesSurfaceAddress.stateless)) {
         UNRECOVERABLE_IF(globalVarBuffer == nullptr);
 
-        patchWithImplicitSurface(crossThreadDataArrayRef, surfaceStateHeapArrayRef,
+        patchWithImplicitSurface(crossThreadDataSpan, surfaceStateHeapSpan,
                                  static_cast<uintptr_t>(globalVarBuffer->getGpuAddressToPatch()),
                                  *globalVarBuffer->getGraphicsAllocation(), globalVarBuffer->getGpuAddress(), globalVarBuffer->getSize(),
                                  kernelDescriptor->payloadMappings.implicitArgs.globalVariablesSurfaceAddress, *neoDevice, device->isImplicitScalingCapable());
@@ -159,12 +160,12 @@ ze_result_t KernelImmutableData::initialize(NEO::KernelInfo *kernelInfo, Device 
         }
         auto &ssInHeap = globalVarBuffer->getGraphicsAllocation()->getBindlessInfo();
 
-        patchImplicitArgBindlessOffsetAndSetSurfaceState(crossThreadDataArrayRef, surfaceStateHeapArrayRef,
+        patchImplicitArgBindlessOffsetAndSetSurfaceState(crossThreadDataSpan, surfaceStateHeapSpan,
                                                          globalVarBuffer->getGraphicsAllocation(), kernelDescriptor->payloadMappings.implicitArgs.globalVariablesSurfaceAddress,
                                                          *neoDevice, device->isImplicitScalingCapable(), ssInHeap, kernelInfo->kernelDescriptor);
     }
 
-    kernelDescriptor->patchOffsetInSlmIfRequired(crossThreadDataArrayRef);
+    kernelDescriptor->patchOffsetInSlmIfRequired(crossThreadDataSpan);
 
     return ZE_RESULT_SUCCESS;
 }

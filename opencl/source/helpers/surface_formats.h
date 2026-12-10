@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2018-2025 Intel Corporation
+ * Copyright (C) 2018-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -10,6 +10,8 @@
 #include "shared/source/utilities/arrayref.h"
 
 #include "CL/cl.h"
+
+#include <span>
 
 namespace NEO {
 
@@ -31,17 +33,17 @@ class SurfaceFormats {
     static const ClSurfaceFormatInfo packedSurfaceFormats[];
 
   public:
-    static ArrayRef<const ClSurfaceFormatInfo> readOnly() noexcept;
-    static ArrayRef<const ClSurfaceFormatInfo> writeOnly() noexcept;
-    static ArrayRef<const ClSurfaceFormatInfo> readWrite() noexcept;
-    static ArrayRef<const ClSurfaceFormatInfo> packedYuv() noexcept;
-    static ArrayRef<const ClSurfaceFormatInfo> planarYuv() noexcept;
-    static ArrayRef<const ClSurfaceFormatInfo> packed() noexcept;
-    static ArrayRef<const ClSurfaceFormatInfo> readOnlyDepth() noexcept;
-    static ArrayRef<const ClSurfaceFormatInfo> readWriteDepth() noexcept;
+    static std::span<const ClSurfaceFormatInfo> readOnly() noexcept;
+    static std::span<const ClSurfaceFormatInfo> writeOnly() noexcept;
+    static std::span<const ClSurfaceFormatInfo> readWrite() noexcept;
+    static std::span<const ClSurfaceFormatInfo> packedYuv() noexcept;
+    static std::span<const ClSurfaceFormatInfo> planarYuv() noexcept;
+    static std::span<const ClSurfaceFormatInfo> packed() noexcept;
+    static std::span<const ClSurfaceFormatInfo> readOnlyDepth() noexcept;
+    static std::span<const ClSurfaceFormatInfo> readWriteDepth() noexcept;
 
-    static ArrayRef<const ClSurfaceFormatInfo> surfaceFormats(cl_mem_flags flags) noexcept;
-    static ArrayRef<const ClSurfaceFormatInfo> surfaceFormats(cl_mem_flags flags, const cl_image_format *imageFormat) noexcept;
+    static std::span<const ClSurfaceFormatInfo> surfaceFormats(cl_mem_flags flags) noexcept;
+    static std::span<const ClSurfaceFormatInfo> surfaceFormats(cl_mem_flags flags, const cl_image_format *imageFormat) noexcept;
 };
 
 } // namespace NEO

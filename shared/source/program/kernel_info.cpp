@@ -99,7 +99,7 @@ size_t KernelInfo::getSurfaceStateHeapSize(size_t surfaceStateSize) const {
     return 0;
 }
 
-std::string concatenateKernelNames(ArrayRef<KernelInfo *> kernelInfos) {
+std::string concatenateKernelNames(std::span<KernelInfo *> kernelInfos) {
     std::string semiColonDelimitedKernelNameStr;
 
     for (const auto &kernelInfo : kernelInfos) {

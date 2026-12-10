@@ -37,7 +37,7 @@ struct ValueUsages;
 namespace L0::MCL::Program::Decoder {
 
 struct MclDecoderArgs {
-    ArrayRef<const uint8_t> binary;
+    std::span<const uint8_t> binary;
     std::vector<std::unique_ptr<Variable>> *variableStorage;
     std::unordered_map<std::string, Variable *> *variableMap;
     std::vector<Variable *> *tempVariables;
@@ -77,12 +77,12 @@ struct KernelDispatchInfo {
 
 class MclDecoder {
     struct Segment {
-        ArrayRef<const uint8_t> initData;
+        std::span<const uint8_t> initData;
         GpuAddress address;
         CpuAddress cpuPtr;
     };
     struct Program {
-        using ElfRelocsT = std::vector<std::pair<Sections::SectionType, ArrayRef<const ElfRela>>>;
+        using ElfRelocsT = std::vector<std::pair<Sections::SectionType, std::span<const ElfRela>>>;
         using ElfSectionHeader = NEO::Elf::ElfSectionHeader<NEO::Elf::EI_CLASS_64>;
         struct Segments {
             Segment cs;
@@ -93,9 +93,9 @@ class MclDecoder {
             Segment vars;
             Segment strings;
         } segments;
-        ArrayRef<const char> elfStrTabData;
-        ArrayRef<const ElfSymbol> elfSymbolData;
-        ArrayRef<const ElfSectionHeader> elfSh;
+        std::span<const char> elfStrTabData;
+        std::span<const ElfSymbol> elfSymbolData;
+        std::span<const ElfSectionHeader> elfSh;
         std::vector<Symbols::Symbol> symbols;
         ElfRelocsT elfRelocs;
     };
@@ -103,7 +103,7 @@ class MclDecoder {
   public:
     static bool decode(const MclDecoderArgs &args);
     MclDecoder() = default;
-    bool decodeElf(ArrayRef<const uint8_t> mclElfBinary);
+    bool decodeElf(std::span<const uint8_t> mclElfBinary);
 
     using AllocPtrT = std::unique_ptr<NEO::GraphicsAllocation>;
     void createRequiredAllocations(NEO::Device *device, NEO::CommandContainer &cmdCtr,
@@ -136,7 +136,7 @@ class MclDecoder {
 
     Segment *getSegmentBySecType(Sections::SectionType type);
 
-    inline NEO::ConstStringRef getSymName(uint64_t offset) { return NEO::ConstStringRef(program.elfStrTabData.begin() + offset); }
+    inline NEO::ConstStringRef getSymName(uint64_t offset) { return NEO::ConstStringRef(program.elfStrTabData.data() + offset); }
     void relocateSymbol(Symbols::Symbol &symbol);
     void parseBaseSymbol(NEO::ConstStringRef symbolName, Symbols::Symbol &symbol);
     void parseVarSymbol(NEO::ConstStringRef symbolName, Symbols::Symbol &symbol);

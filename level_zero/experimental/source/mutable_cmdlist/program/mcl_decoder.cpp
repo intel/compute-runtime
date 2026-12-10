@@ -24,6 +24,8 @@
 #include "level_zero/core/source/mutable_cmdlist/mutable_cmdlist_imp.h"
 #include "level_zero/core/source/mutable_cmdlist/variable.h"
 
+#include <span>
+
 namespace L0::MCL::Program::Decoder {
 
 bool MclDecoder::decode(const MclDecoderArgs &args) {
@@ -65,7 +67,7 @@ bool MclDecoder::decode(const MclDecoderArgs &args) {
         dispatch.surfaceStateHeapSize = di.sshSize;
 
         auto segIoh = decoder.getSegments().ioh;
-        dispatch.indirectObjectHeap = ArrayRef<const uint8_t>::fromAny(reinterpret_cast<const uint8_t *>(segIoh.cpuPtr + dispatch.offsets.crossThreadOffset), di.iohSize);
+        dispatch.indirectObjectHeap = std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(segIoh.cpuPtr + dispatch.offsets.crossThreadOffset), di.iohSize);
 
         UNRECOVERABLE_IF(di.kernelDataId == undefined<size_t>);
         dispatch.kernelData = args.kernelData->at(di.kernelDataId).get();
@@ -98,13 +100,13 @@ bool MclDecoder::decode(const MclDecoderArgs &args) {
             crossThreadSize = di.iohSize - dispatch.offsets.crossThreadOffset;
         }
 
-        ArrayRef<uint8_t> inlineData;
+        std::span<uint8_t> inlineData;
         if (dispatch.kernelData->passInlineData) {
             inlineData = {reinterpret_cast<uint8_t *>(mutableCommandWalker->getInlineDataPointer()), mutableCommandWalker->getInlineDataSize()};
         }
 
-        auto crossThreadData = ArrayRef<uint8_t>::fromAny(reinterpret_cast<uint8_t *>(segIoh.cpuPtr + dispatch.offsets.crossThreadOffset), crossThreadSize);
-        auto perThreadData = ArrayRef<uint8_t>::fromAny(reinterpret_cast<uint8_t *>(perThreadDataAddress), perThreadSize);
+        auto crossThreadData = std::span<uint8_t>(reinterpret_cast<uint8_t *>(segIoh.cpuPtr + dispatch.offsets.crossThreadOffset), crossThreadSize);
+        auto perThreadData = std::span<uint8_t>(reinterpret_cast<uint8_t *>(perThreadDataAddress), perThreadSize);
 
         auto mutableIndirectData = std::make_unique<MutableIndirectData>(std::move(offsets), crossThreadData, perThreadData, inlineData);
 
@@ -198,7 +200,7 @@ void patch(CpuAddress address, uint64_t offset, uint64_t value, int64_t addend, 
     }
 }
 
-bool MclDecoder::decodeElf(ArrayRef<const uint8_t> mclElfBinary) {
+bool MclDecoder::decodeElf(std::span<const uint8_t> mclElfBinary) {
     std::string err, warn;
     auto elf = NEO::Elf::decodeElf(mclElfBinary, err, warn);
     if (false == err.empty()) {
@@ -206,7 +208,7 @@ bool MclDecoder::decodeElf(ArrayRef<const uint8_t> mclElfBinary) {
     }
 
     using ElfSectionHeader = NEO::Elf::ElfSectionHeader<NEO::Elf::EI_CLASS_64>;
-    auto sectionHeaderPtr = reinterpret_cast<const ElfSectionHeader *>(mclElfBinary.begin() + elf.elfFileHeader->shOff);
+    auto sectionHeaderPtr = reinterpret_cast<const ElfSectionHeader *>(mclElfBinary.data() + elf.elfFileHeader->shOff);
     program.elfSh = {sectionHeaderPtr, elf.elfFileHeader->shNum};
 
     for (size_t i = 0U; i < elf.sectionHeaders.size(); i++) {
@@ -313,7 +315,7 @@ void MclDecoder::createRequiredAllocations(NEO::Device *device, NEO::CommandCont
 
     // copy to allocs
     auto copyMemToAlloc = [&memoryManager](auto alloc, const auto &src) {
-        memoryManager->copyMemoryToAllocation(alloc, 0, src.begin(), src.size());
+        memoryManager->copyMemoryToAllocation(alloc, 0, src.data(), src.size());
     };
     copyMemToAlloc(csStream->getGraphicsAllocation(), program.segments.cs.initData);
     UNRECOVERABLE_IF(csStream->getUsed() > program.segments.cs.initData.size());
@@ -334,7 +336,7 @@ void MclDecoder::createRequiredAllocations(NEO::Device *device, NEO::CommandCont
     }
     if (false == program.segments.strings.initData.empty()) {
         memcpy_s(outStringsAlloc.get(), program.segments.strings.initData.size(),
-                 program.segments.strings.initData.begin(), program.segments.strings.initData.size());
+                 program.segments.strings.initData.data(), program.segments.strings.initData.size());
     }
 }
 
@@ -391,7 +393,7 @@ void MclDecoder::parseSymbols() {
                 kernelData.kernelName = symbolName.substr(Symbols::SymbolNames::kernelPrefix.length()).str();
                 kernelData.kernelStartOffset = symbol.value;
                 kernelData.kernelStartAddress = program.segments.ih.address + symbol.value;
-                kernelData.kernelIsa = {program.segments.ih.initData.begin() + symbol.value, symbol.size};
+                kernelData.kernelIsa = {program.segments.ih.initData.data() + symbol.value, symbol.size};
                 kernelDataVec.push_back(std::move(kernelData));
             } else if (symbol.section == Sections::SectionType::shtIoh) {
                 auto dispatchId = std::stoi(symbolName.substr(Symbols::SymbolNames::iohPrefix.length()).str());

@@ -1117,7 +1117,7 @@ void CommandQueueHw<GfxFamily>::enqueueBlocked(
 
     outEvent->setCommand(std::move(command));
 
-    eventBuilder->addParentEvents(ArrayRef<const cl_event>(eventsRequest.eventWaitList, eventsRequest.numEventsInWaitList));
+    eventBuilder->addParentEvents(std::span<const cl_event>(eventsRequest.eventWaitList, eventsRequest.numEventsInWaitList));
     eventBuilder->addParentEvent(this->virtualEvent);
     eventBuilder->finalize();
 

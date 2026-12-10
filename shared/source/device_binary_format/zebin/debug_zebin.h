@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2021-2025 Intel Corporation
+ * Copyright (C) 2021-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -11,6 +11,7 @@
 #include "shared/source/utilities/arrayref.h"
 
 #include <limits>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -36,7 +37,7 @@ struct Segments {
     CPUSegment stringData;
     KernelNameToSegmentMap nameToSegMap;
     Segments();
-    Segments(const SharedPoolAllocation *globalVarAlloc, const SharedPoolAllocation *globalConstAlloc, ArrayRef<const uint8_t> &globalStrings, std::vector<KernelNameIsaTupleT> &kernels);
+    Segments(const SharedPoolAllocation *globalVarAlloc, const SharedPoolAllocation *globalConstAlloc, std::span<const uint8_t> &globalStrings, std::vector<KernelNameIsaTupleT> &kernels);
 };
 
 class DebugZebinCreator {
@@ -65,6 +66,6 @@ class DebugZebinCreator {
 template <typename T>
 void patchWithValue(uintptr_t addr, T value);
 
-std::vector<uint8_t> createDebugZebin(ArrayRef<const uint8_t> zebin, const Segments &segmentData);
+std::vector<uint8_t> createDebugZebin(std::span<const uint8_t> zebin, const Segments &segmentData);
 } // namespace Zebin::Debug
 } // namespace NEO

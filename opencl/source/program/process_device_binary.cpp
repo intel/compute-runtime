@@ -187,7 +187,7 @@ cl_int Program::processGenBinaries(const ClDeviceVector &clDevices, std::unorder
 cl_int Program::processGenBinary(ClDevice &clDevice) {
     auto rootDeviceIndex = clDevice.getRootDeviceIndex();
     if (nullptr == this->buildInfos[rootDeviceIndex].unpackedDeviceBinary) {
-        ArrayRef<const uint8_t> archive(reinterpret_cast<uint8_t *>(this->buildInfos[rootDeviceIndex].packedDeviceBinary.get()), this->buildInfos[rootDeviceIndex].packedDeviceBinarySize);
+        std::span<const uint8_t> archive(reinterpret_cast<uint8_t *>(this->buildInfos[rootDeviceIndex].packedDeviceBinary.get()), this->buildInfos[rootDeviceIndex].packedDeviceBinarySize);
         if (isAnyPackedDeviceBinaryFormat(archive)) {
             std::string outErrReason, outWarning;
             auto productAbbreviation = NEO::hardwarePrefix[clDevice.getHardwareInfo().platform.eProductFamily];
@@ -207,7 +207,7 @@ cl_int Program::processGenBinary(ClDevice &clDevice) {
             return CL_INVALID_BINARY;
         }
     } else {
-        if (NEO::debugManager.flags.DumpZEBin.get() == 1 && isDeviceBinaryFormat<DeviceBinaryFormat::zebin>(ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(this->buildInfos[rootDeviceIndex].unpackedDeviceBinary.get()), this->buildInfos[rootDeviceIndex].unpackedDeviceBinarySize))) {
+        if (NEO::debugManager.flags.DumpZEBin.get() == 1 && isDeviceBinaryFormat<DeviceBinaryFormat::zebin>(std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(this->buildInfos[rootDeviceIndex].unpackedDeviceBinary.get()), this->buildInfos[rootDeviceIndex].unpackedDeviceBinarySize))) {
             NEO::dumpFileIncrement(this->buildInfos[rootDeviceIndex].unpackedDeviceBinary.get(), this->buildInfos[rootDeviceIndex].unpackedDeviceBinarySize, "dumped_zebin_module", ".elf");
         }
     }
@@ -252,7 +252,7 @@ cl_int Program::processGenBinary(ClDevice &clDevice) {
     if (!decodedSingleDeviceBinary.isSet) {
         decodedSingleDeviceBinary.programInfo = {};
 
-        auto blob = ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(buildInfo.unpackedDeviceBinary.get()), buildInfo.unpackedDeviceBinarySize);
+        auto blob = std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(buildInfo.unpackedDeviceBinary.get()), buildInfo.unpackedDeviceBinarySize);
         SingleDeviceBinary binary = {};
         binary.deviceBinary = blob;
         binary.targetDevice = NEO::getTargetDevice(clDevice.getRootDeviceEnvironment());
@@ -397,8 +397,8 @@ cl_int Program::resolveRequiredLibs(ClDevice &clDevice, const ProgramInfo &progr
 }
 
 Zebin::Debug::Segments Program::getZebinSegments(uint32_t rootDeviceIndex) {
-    ArrayRef<const uint8_t> strings = {reinterpret_cast<const uint8_t *>(buildInfos[rootDeviceIndex].constStringSectionData.initData),
-                                       buildInfos[rootDeviceIndex].constStringSectionData.size};
+    std::span<const uint8_t> strings = {reinterpret_cast<const uint8_t *>(buildInfos[rootDeviceIndex].constStringSectionData.initData),
+                                        buildInfos[rootDeviceIndex].constStringSectionData.size};
     std::vector<NEO::Zebin::Debug::Segments::KernelNameIsaTupleT> kernels;
     for (const auto &kernelInfo : buildInfos[rootDeviceIndex].kernelInfoArray) {
         NEO::Zebin::Debug::Segments::Segment segment;
@@ -423,7 +423,7 @@ void Program::createDebugZebin(uint32_t rootDeviceIndex) {
     auto &debugDataRef = this->buildInfos[rootDeviceIndex].debugData;
     auto &debugDataSizeRef = this->buildInfos[rootDeviceIndex].debugDataSize;
 
-    auto refBin = ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(buildInfos[rootDeviceIndex].unpackedDeviceBinary.get()), buildInfos[rootDeviceIndex].unpackedDeviceBinarySize);
+    auto refBin = std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(buildInfos[rootDeviceIndex].unpackedDeviceBinary.get()), buildInfos[rootDeviceIndex].unpackedDeviceBinarySize);
     auto segments = getZebinSegments(rootDeviceIndex);
     auto debugZebin = Zebin::Debug::createDebugZebin(refBin, segments);
 

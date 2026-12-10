@@ -13,6 +13,7 @@
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -45,7 +46,7 @@ pISA files are recognized by the .pisa extension.
   protected:
     ErrorCode checkIfFatBinariesExist();
     MOCKABLE_VIRTUAL Ar::Ar decodeAr(ArrayRef<const uint8_t> arFile, std::string &outErrors, std::string &outWarnings);
-    AOT::PRODUCT_CONFIG getAOTProductConfigFromBinary(ArrayRef<const uint8_t> binary, std::string &outErrors);
+    AOT::PRODUCT_CONFIG getAOTProductConfigFromBinary(std::span<const uint8_t> binary, std::string &outErrors);
     ErrorCode parseArguments(const std::vector<std::string> &args);
     void printMsg(ConstStringRef fileName, const std::string &message);
 

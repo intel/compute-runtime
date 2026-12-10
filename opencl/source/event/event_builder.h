@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2018-2025 Intel Corporation
+ * Copyright (C) 2018-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -12,10 +12,8 @@
 
 #include "CL/cl.h"
 
+#include <span>
 #include <type_traits>
-
-template <typename DataType>
-class ArrayRef;
 
 namespace NEO {
 
@@ -43,7 +41,7 @@ class EventBuilder : NEO::NonCopyableAndNonMovableClass {
         }
     }
 
-    void addParentEvents(ArrayRef<const cl_event> newParentEvents);
+    void addParentEvents(std::span<const cl_event> newParentEvents);
 
     void finalize();
 

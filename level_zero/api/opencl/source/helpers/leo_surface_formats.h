@@ -12,6 +12,8 @@
 #include "CL/cl.h"
 #include "CL/cl_gl.h"
 
+#include <span>
+
 namespace NEO {
 namespace LEO {
 
@@ -22,15 +24,15 @@ struct ClSurfaceFormatInfo {
 
 class SurfaceFormats {
   public:
-    static ArrayRef<const ClSurfaceFormatInfo> readOnly() noexcept;
-    static ArrayRef<const ClSurfaceFormatInfo> writeOnly() noexcept;
-    static ArrayRef<const ClSurfaceFormatInfo> readWrite() noexcept;
-    static ArrayRef<const ClSurfaceFormatInfo> packedYuv() noexcept;
-    static ArrayRef<const ClSurfaceFormatInfo> planarYuv() noexcept;
-    static ArrayRef<const ClSurfaceFormatInfo> readOnlyDepth() noexcept;
-    static ArrayRef<const ClSurfaceFormatInfo> readWriteDepth() noexcept;
+    static std::span<const ClSurfaceFormatInfo> readOnly() noexcept;
+    static std::span<const ClSurfaceFormatInfo> writeOnly() noexcept;
+    static std::span<const ClSurfaceFormatInfo> readWrite() noexcept;
+    static std::span<const ClSurfaceFormatInfo> packedYuv() noexcept;
+    static std::span<const ClSurfaceFormatInfo> planarYuv() noexcept;
+    static std::span<const ClSurfaceFormatInfo> readOnlyDepth() noexcept;
+    static std::span<const ClSurfaceFormatInfo> readWriteDepth() noexcept;
 
-    static ArrayRef<const ClSurfaceFormatInfo> surfaceFormats(cl_mem_flags flags, const cl_image_format *imageFormat) noexcept;
+    static std::span<const ClSurfaceFormatInfo> surfaceFormats(cl_mem_flags flags, const cl_image_format *imageFormat) noexcept;
 
     static bool isImage2d(cl_mem_object_type imageType) {
         return imageType == CL_MEM_OBJECT_IMAGE2D;

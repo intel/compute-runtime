@@ -11,6 +11,7 @@
 #include "shared/source/device_binary_format/elf/elf.h"
 #include "shared/source/device_binary_format/elf/elf_encoder.h"
 #include "shared/source/device_binary_format/elf/ocl_elf.h"
+#include "shared/source/utilities/span_helper.h"
 
 #include "opencl/source/cl_device/cl_device.h"
 #include "opencl/source/program/program.h"
@@ -92,14 +93,14 @@ cl_int Program::link(
                     specConstValues.push_back(specConst.second);
                 }
                 elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_SPIRV_SC_IDS, NEO::Elf::SectionNamesOpenCl::spirvSpecConstIds,
-                                         ArrayRef<const uint8_t>::fromAny(specConstIds.begin(), specConstIds.size()));
+                                         reinterpretSpan<const uint8_t>(specConstIds.begin(), specConstIds.size()));
                 elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_SPIRV_SC_VALUES, NEO::Elf::SectionNamesOpenCl::spirvSpecConstValues,
-                                         ArrayRef<const uint8_t>::fromAny(specConstValues.begin(), specConstValues.size()));
+                                         reinterpretSpan<const uint8_t>(specConstValues.begin(), specConstValues.size()));
             }
 
             auto sectionType = pInputProgObj->getIsSpirV() ? NEO::Elf::SHT_OPENCL_SPIRV : NEO::Elf::SHT_OPENCL_LLVM_BINARY;
             ConstStringRef sectionName = pInputProgObj->getIsSpirV() ? NEO::Elf::SectionNamesOpenCl::spirvObject : NEO::Elf::SectionNamesOpenCl::llvmObject;
-            elfEncoder.appendSection(sectionType, sectionName, ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(pInputProgObj->irBinary.get()), pInputProgObj->irBinarySize));
+            elfEncoder.appendSection(sectionType, sectionName, std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(pInputProgObj->irBinary.get()), pInputProgObj->irBinarySize));
         }
         if (retVal != CL_SUCCESS) {
             break;
@@ -115,9 +116,9 @@ cl_int Program::link(
 
         TranslationInput inputArgs = {IGC::CodeType::elf, IGC::CodeType::undefined};
 
-        inputArgs.src = ArrayRef<const char>(reinterpret_cast<const char *>(clLinkInput.data()), clLinkInput.size());
-        inputArgs.apiOptions = ArrayRef<const char>(options.c_str(), options.length());
-        inputArgs.internalOptions = ArrayRef<const char>(internalOptions.c_str(), internalOptions.length());
+        inputArgs.src = std::span<const char>(reinterpret_cast<const char *>(clLinkInput.data()), clLinkInput.size());
+        inputArgs.apiOptions = std::span<const char>(options.c_str(), options.length());
+        inputArgs.internalOptions = std::span<const char>(internalOptions.c_str(), internalOptions.length());
 
         if (!isCreateLibrary) {
             for (const auto &device : deviceVector) {

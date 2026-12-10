@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2018-2025 Intel Corporation
+ * Copyright (C) 2018-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -32,7 +32,7 @@ void EventBuilder::addParentEvent(Event &newParentEvent) {
     }
 }
 
-void EventBuilder::addParentEvents(ArrayRef<const cl_event> newParentEvents) {
+void EventBuilder::addParentEvents(std::span<const cl_event> newParentEvents) {
     for (cl_event clEv : newParentEvents) {
         auto neoEv = castToObject<Event>(clEv);
         DEBUG_BREAK_IF(neoEv == nullptr);

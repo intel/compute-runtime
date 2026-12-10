@@ -68,7 +68,7 @@ struct KernelDescriptor : NEO::NonCopyableAndNonMovableClass {
         runtimeAdjusted = 1   // Runtime adjusts the offsets (by slm_size) before kernel launch
     };
 
-    void patchOffsetInSlmIfRequired(ArrayRef<uint8_t> crossThreadData) const {
+    void patchOffsetInSlmIfRequired(std::span<uint8_t> crossThreadData) const {
         if (kernelAttributes.slmAllocationMode != KernelDescriptor::SlmAllocationMode::runtimeAdjusted) {
             return;
         }

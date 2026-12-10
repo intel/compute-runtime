@@ -9,6 +9,8 @@
 #include "shared/source/memory_manager/memory_operations_status.h"
 #include "shared/source/utilities/arrayref.h"
 
+#include <span>
+
 namespace NEO {
 class Device;
 class GraphicsAllocation;
@@ -33,7 +35,7 @@ class MemoryOperationsHandler {
     virtual void processFlushResidency(CommandStreamReceiver *csr) {}
 
     virtual MemoryOperationsStatus makeResidentAsync(OsContext *osContext, GraphicsAllocation *gfxAllocation) {
-        return makeResidentWithinOsContext(osContext, ArrayRef<GraphicsAllocation *>(&gfxAllocation, 1u), false, false, true);
+        return makeResidentWithinOsContext(osContext, std::span<GraphicsAllocation *>(&gfxAllocation, 1u), false, false, true);
     }
     virtual MemoryOperationsStatus waitForAsyncResidency(OsContext *osContext, GraphicsAllocation *gfxAllocation) {
         return MemoryOperationsStatus::success;

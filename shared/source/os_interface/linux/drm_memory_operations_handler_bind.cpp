@@ -258,11 +258,11 @@ MemoryOperationsStatus DrmMemoryOperationsHandlerBind::mergeWithResidencyContain
         auto memoryManager = static_cast<DrmMemoryManager *>(this->rootDeviceEnvironment.executionEnvironment.memoryManager.get());
 
         auto allocLock = memoryManager->acquireAllocLock();
-        this->makeResidentWithinOsContext(osContext, ArrayRef<GraphicsAllocation *>(memoryManager->getSysMemAllocs()), true, false, true);
-        this->makeResidentWithinOsContext(osContext, ArrayRef<GraphicsAllocation *>(memoryManager->getLocalMemAllocs(this->rootDeviceIndex)), true, false, true);
+        this->makeResidentWithinOsContext(osContext, std::span<GraphicsAllocation *>(memoryManager->getSysMemAllocs()), true, false, true);
+        this->makeResidentWithinOsContext(osContext, std::span<GraphicsAllocation *>(memoryManager->getLocalMemAllocs(this->rootDeviceIndex)), true, false, true);
     }
 
-    auto retVal = this->makeResidentWithinOsContext(osContext, ArrayRef<GraphicsAllocation *>(residencyContainer), true, false, true);
+    auto retVal = this->makeResidentWithinOsContext(osContext, std::span<GraphicsAllocation *>(residencyContainer), true, false, true);
     if (retVal != MemoryOperationsStatus::success) {
         return retVal;
     }
