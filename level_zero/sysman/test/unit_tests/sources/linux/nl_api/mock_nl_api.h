@@ -87,6 +87,10 @@ class MockNlApi : public L0::Sysman::NlApi {
     bool clearErrorCounter = false;
     bool setThreshold = false;
     bool getThreshold = false;
+    bool queryRetiredPages = false;
+    bool getRetiredPagesInfo = false;
+    uint32_t mockRetiredPagesCount = 2u;
+    uint64_t mockRetiredPagesMax = 64u;
     bool isErrorDataInvalid = false;
     bool callbackInvoked = false;
     bool receiveEventData = false;
@@ -164,6 +168,7 @@ class MockNlApi : public L0::Sysman::NlApi {
 
     nl_recvmsg_msg_cb_t myValidCallback = nullptr;
     nl_recvmsg_msg_cb_t myAckCallback = nullptr;
+    nl_recvmsg_msg_cb_t myFinishCallback = nullptr;
     void *myArgP = nullptr;
 
     static constexpr L0::Sysman::IafPortId testPortId{0x10000000U, 0x1U, 7};

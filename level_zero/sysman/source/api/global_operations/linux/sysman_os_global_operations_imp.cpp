@@ -16,6 +16,7 @@
 #include "shared/source/os_interface/linux/pmt_util.h"
 #include "shared/source/os_interface/product_helper.h"
 
+#include "level_zero/sysman/source/api/global_operations/linux/sysman_os_global_operations_netlink.h"
 #include "level_zero/sysman/source/api/global_operations/sysman_global_operations_imp.h"
 #include "level_zero/sysman/source/device/sysman_device_imp.h"
 #include "level_zero/sysman/source/shared/firmware_util/sysman_firmware_util.h"
@@ -961,11 +962,41 @@ std::string LinuxGlobalOperationsImp::getGpuGeneration() {
 }
 
 ze_result_t LinuxGlobalOperationsImp::memoryGetPageOfflineStateExp(zes_intel_mem_page_status_exp_t pageStatus, uint32_t *pCount, zes_intel_mem_page_info_exp_t *pPageOfflineInfo) {
-    return pSysmanProductHelper->memoryGetPageOfflineStateExp(pSysfsAccess, pageStatus, pCount, memPageInfoList, pPageOfflineInfo);
+    std::vector<MemPageInfo> pageList;
+    ze_result_t result = NetlinkRetiredPages::getPages(pLinuxSysmanImp->getDevicePciBdf(), pageList);
+    if (result == ZE_RESULT_ERROR_UNSUPPORTED_FEATURE) {
+        return pSysmanProductHelper->memoryGetPageOfflineStateExp(pSysfsAccess, pageStatus, pCount, memPageInfoList, pPageOfflineInfo);
+    }
+    if (result != ZE_RESULT_SUCCESS) {
+        return result;
+    }
+
+    uint32_t pageCount = static_cast<uint32_t>(std::count_if(pageList.begin(), pageList.end(),
+                                                             [pageStatus](const MemPageInfo &info) { return info.pageStatus == pageStatus; }));
+    if (*pCount == 0) {
+        *pCount = pageCount;
+        return ZE_RESULT_SUCCESS;
+    }
+    *pCount = std::min(*pCount, pageCount);
+
+    uint32_t index = 0;
+    for (auto it = pageList.begin(); it != pageList.end() && index < *pCount; ++it) {
+        if (it->pageStatus == pageStatus) {
+            pPageOfflineInfo[index].pageAddress = it->pageAddress;
+            pPageOfflineInfo[index].pageSize = it->pageSize;
+            index++;
+        }
+    }
+
+    return ZE_RESULT_SUCCESS;
 }
 
 ze_result_t LinuxGlobalOperationsImp::getMaxMemoryOfflinePages(uint32_t *pMaxOfflinePages) {
-    return pSysmanProductHelper->getMaxMemoryOfflinePages(pSysfsAccess, pMaxOfflinePages);
+    ze_result_t result = NetlinkRetiredPages::getMaxPages(pLinuxSysmanImp->getDevicePciBdf(), pMaxOfflinePages);
+    if (result == ZE_RESULT_ERROR_UNSUPPORTED_FEATURE) {
+        return pSysmanProductHelper->getMaxMemoryOfflinePages(pSysfsAccess, pMaxOfflinePages);
+    }
+    return result;
 }
 
 ze_result_t LinuxGlobalOperationsImp::getSocUid(zes_uuid_t *pSocUid) {
