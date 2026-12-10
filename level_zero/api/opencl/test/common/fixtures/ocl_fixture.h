@@ -15,6 +15,15 @@ namespace NEO {
 namespace LEO {
 namespace ult {
 
+inline constexpr cl_queue_properties profilingQueueProperties[] = {CL_QUEUE_PROPERTIES, CL_QUEUE_PROFILING_ENABLE, 0};
+
+template <typename BaseFixture>
+struct ProfilingQueueFixtureT : public BaseFixture {
+    ProfilingQueueFixtureT() {
+        this->queueProperties = profilingQueueProperties;
+    }
+};
+
 struct OclFixture : public L0::ult::DeviceFixture {
     void setUp();
     void tearDown();

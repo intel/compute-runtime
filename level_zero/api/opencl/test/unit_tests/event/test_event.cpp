@@ -62,7 +62,7 @@ struct QueryAndUpdateEventStatusFixture : public OclFixture {
         ASSERT_NE(nullptr, clContext);
 
         context = castToObject<Context>(clContext);
-        commandQueue = new CommandQueue(context, clDevice, nullptr, mockCmdList.toHandle());
+        commandQueue = new CommandQueue(context, clDevice, this->queueProperties, mockCmdList.toHandle());
     }
 
     void tearDown() {
@@ -71,6 +71,7 @@ struct QueryAndUpdateEventStatusFixture : public OclFixture {
         OclFixture::tearDown();
     }
 
+    const cl_queue_properties *queueProperties = nullptr;
     ClDevice *clDevice = nullptr;
     cl_context clContext = nullptr;
     Context *context = nullptr;
@@ -164,7 +165,7 @@ struct MockEventForProfilingWiring : public NEO::LEO::Event {
     bool markDataCalculatedDuringQuery = false;
 };
 
-using ProfilingInfoWiringTests = Test<QueryAndUpdateEventStatusFixture>;
+using ProfilingInfoWiringTests = Test<ProfilingQueueFixtureT<QueryAndUpdateEventStatusFixture>>;
 
 TEST_F(ProfilingInfoWiringTests, givenProfilingEventWhenGettingProfilingInfoThenPacketIsRebasedAndTimestampsAreMonotonic) {
     MockEventForProfilingWiring event{CL_COMMAND_NDRANGE_KERNEL, commandQueue};
@@ -243,6 +244,23 @@ TEST_F(ProfilingInfoWiringTests, givenParamNotUsingProfilingInfoWhenGettingProfi
     cl_ulong value = 0;
     EXPECT_EQ(CL_INVALID_VALUE, event.getProfilingInfo(0, sizeof(value), &value, nullptr));
     EXPECT_EQ(CL_INVALID_VALUE, event.getProfilingInfo(CL_PROFILING_COMMAND_PERFCOUNTERS_INTEL, sizeof(value), &value, nullptr));
+
+    EXPECT_EQ(0u, event.queryKernelTimestampCalled);
+    EXPECT_FALSE(event.dataCalculated);
+}
+
+TEST_F(QueryAndUpdateEventStatusTests, givenQueueWithoutProfilingWhenGettingProfilingInfoThenProfilingInfoNotAvailableIsReturnedAndTimestampIsNotQueried) {
+    ASSERT_FALSE(commandQueue->isProfilingEnabled());
+    MockEventForProfilingWiring event{CL_COMMAND_NDRANGE_KERNEL, commandQueue};
+
+    for (const auto paramName : {CL_PROFILING_COMMAND_QUEUED, CL_PROFILING_COMMAND_SUBMIT, CL_PROFILING_COMMAND_START,
+                                 CL_PROFILING_COMMAND_END, CL_PROFILING_COMMAND_COMPLETE, CL_PROFILING_COMMAND_PERFCOUNTERS_INTEL}) {
+        cl_ulong value = 0;
+        size_t valueSizeRet = 0;
+        EXPECT_EQ(CL_PROFILING_INFO_NOT_AVAILABLE, event.getProfilingInfo(paramName, sizeof(value), &value, &valueSizeRet));
+        EXPECT_EQ(0u, value);
+        EXPECT_EQ(0u, valueSizeRet);
+    }
 
     EXPECT_EQ(0u, event.queryKernelTimestampCalled);
     EXPECT_FALSE(event.dataCalculated);

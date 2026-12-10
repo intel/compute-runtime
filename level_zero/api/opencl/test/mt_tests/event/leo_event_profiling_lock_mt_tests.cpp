@@ -15,7 +15,7 @@ namespace NEO {
 namespace LEO {
 namespace ult {
 
-using EventProfilingLockMtTests = Test<EventCallbacksFixture>;
+using EventProfilingLockMtTests = Test<ProfilingQueueFixtureT<EventCallbacksFixture>>;
 
 struct MockProfilingEvent : public Event {
     using Event::dataCalculated;

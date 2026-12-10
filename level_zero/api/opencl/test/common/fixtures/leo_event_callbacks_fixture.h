@@ -107,7 +107,7 @@ struct EventCallbacksFixture : public OclFixture {
         ASSERT_NE(nullptr, clContext);
         context = castToObject<Context>(clContext);
 
-        commandQueue = new CommandQueue(context, clDevice, nullptr, mockCmdList.toHandle());
+        commandQueue = new CommandQueue(context, clDevice, this->queueProperties, mockCmdList.toHandle());
     }
 
     void tearDown() {
@@ -134,6 +134,7 @@ struct EventCallbacksFixture : public OclFixture {
         L0::Event::fromHandle(event->getL0Handle())->hostSignal(false);
     }
 
+    const cl_queue_properties *queueProperties = nullptr;
     cl_device_id clDeviceId = nullptr;
     ClDevice *clDevice = nullptr;
     cl_context clContext = nullptr;

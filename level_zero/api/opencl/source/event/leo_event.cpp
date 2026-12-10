@@ -99,7 +99,7 @@ Event::~Event() {
 }
 
 cl_int Event::getProfilingInfo(cl_profiling_info paramName, size_t paramValueSize, void *paramValue, size_t *paramValueSizeRet) {
-    if (this->isUserEvent()) {
+    if (this->isUserEvent() || !this->cmdQueue->isProfilingEnabled()) {
         return CL_PROFILING_INFO_NOT_AVAILABLE;
     }
 
