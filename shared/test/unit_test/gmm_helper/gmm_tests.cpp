@@ -26,10 +26,10 @@ TEST_F(GmmTests, givenResourceUsageTypesCacheableWhenCreateGmmAndFlagEnableCpuCa
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = false;
     gmmRequirements.preferCompressed = false;
-    for (auto resourceUsageType : {GMM_RESOURCE_USAGE_OCL_IMAGE,
-                                   GMM_RESOURCE_USAGE_OCL_STATE_HEAP_BUFFER,
-                                   GMM_RESOURCE_USAGE_OCL_BUFFER_CONST,
-                                   GMM_RESOURCE_USAGE_OCL_BUFFER}) {
+    for (auto resourceUsageType : {GmmResourceUsageType::oclImage,
+                                   GmmResourceUsageType::oclStateHeapBuffer,
+                                   GmmResourceUsageType::oclBufferConst,
+                                   GmmResourceUsageType::oclBuffer}) {
         auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 0, 0, resourceUsageType, storageInfo, gmmRequirements);
         EXPECT_FALSE(CacheSettingsHelper::preferNoCpuAccess(resourceUsageType, getGmmHelper()->getRootDeviceEnvironment()));
         auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
@@ -44,10 +44,10 @@ TEST_F(GmmTests, givenResourceUsageTypesCacheableWhenCreateGmmAndFlagEnableCpuCa
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = false;
     gmmRequirements.preferCompressed = false;
-    for (auto resourceUsageType : {GMM_RESOURCE_USAGE_OCL_IMAGE,
-                                   GMM_RESOURCE_USAGE_OCL_STATE_HEAP_BUFFER,
-                                   GMM_RESOURCE_USAGE_OCL_BUFFER_CONST,
-                                   GMM_RESOURCE_USAGE_OCL_BUFFER}) {
+    for (auto resourceUsageType : {GmmResourceUsageType::oclImage,
+                                   GmmResourceUsageType::oclStateHeapBuffer,
+                                   GmmResourceUsageType::oclBufferConst,
+                                   GmmResourceUsageType::oclBuffer}) {
         auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 0, 0, resourceUsageType, storageInfo, gmmRequirements);
         bool noCpuAccessPreference = !MockCacheSettingsHelper::isCpuCachingOfDeviceBuffersAllowed(*executionEnvironment->rootDeviceEnvironments[0]);
         EXPECT_EQ(noCpuAccessPreference, CacheSettingsHelper::preferNoCpuAccess(resourceUsageType, getGmmHelper()->getRootDeviceEnvironment()));
@@ -60,9 +60,9 @@ TEST_F(GmmTests, givenResourceUsageTypesUnCachedWhenGreateGmmThenFlagCachcableIs
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = false;
     gmmRequirements.preferCompressed = false;
-    for (auto resourceUsageType : {GMM_RESOURCE_USAGE_OCL_BUFFER_CSR_UC,
-                                   GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER_CACHELINE_MISALIGNED,
-                                   GMM_RESOURCE_USAGE_OCL_BUFFER_CACHELINE_MISALIGNED}) {
+    for (auto resourceUsageType : {GmmResourceUsageType::oclBufferCsrUc,
+                                   GmmResourceUsageType::oclSystemMemoryBufferCachelineMisaligned,
+                                   GmmResourceUsageType::oclBufferCachelineMisaligned}) {
         auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 0, 0, resourceUsageType, storageInfo, gmmRequirements);
         auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
         EXPECT_FALSE(gmmResourceParams->Flags.Info.Cacheable);
@@ -84,7 +84,7 @@ HWTEST_F(GmmTests, givenPreferNoCpuAccessSettingWhenDebugKeyUsedThenProperOverri
     EXPECT_FALSE(MockCacheSettingsHelper::isCpuCachingOfDeviceBuffersAllowed(*rootDeviceEnvironment));
 
     // case of preferNoCpuAccess == true
-    GMM_RESOURCE_USAGE_TYPE_ENUM gmmResourceUsageType = GMM_RESOURCE_USAGE_OCL_BUFFER;
+    GmmResourceUsageType gmmResourceUsageType = GmmResourceUsageType::oclBuffer;
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = false;
     gmmRequirements.preferCompressed = false;
@@ -109,25 +109,25 @@ HWTEST_F(GmmTests, givenVariousResourceUsageTypeWhenCreateGmmThenFlagCacheableIs
     gmmRequirements.allowLargePages = false;
     gmmRequirements.preferCompressed = false;
 
-    for (auto regularResourceUsageType : {GMM_RESOURCE_USAGE_OCL_IMAGE,
-                                          GMM_RESOURCE_USAGE_OCL_STATE_HEAP_BUFFER,
-                                          GMM_RESOURCE_USAGE_OCL_BUFFER_CONST,
-                                          GMM_RESOURCE_USAGE_OCL_BUFFER}) {
+    for (auto regularResourceUsageType : {GmmResourceUsageType::oclImage,
+                                          GmmResourceUsageType::oclStateHeapBuffer,
+                                          GmmResourceUsageType::oclBufferConst,
+                                          GmmResourceUsageType::oclBuffer}) {
         auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 0, 0, regularResourceUsageType, storageInfo, gmmRequirements);
 
         auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
         EXPECT_EQ(MockCacheSettingsHelper::isCpuCachingOfDeviceBuffersAllowed(*executionEnvironment->rootDeviceEnvironments[0]), gmmResourceParams->Flags.Info.Cacheable);
     }
 
-    for (auto cpuAccessibleResourceUsageType : {GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER}) {
+    for (auto cpuAccessibleResourceUsageType : {GmmResourceUsageType::oclSystemMemoryBuffer}) {
         auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 0, 0, cpuAccessibleResourceUsageType, storageInfo, gmmRequirements);
         auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
         EXPECT_TRUE(gmmResourceParams->Flags.Info.Cacheable);
     }
 
-    for (auto uncacheableResourceUsageType : {GMM_RESOURCE_USAGE_OCL_BUFFER_CSR_UC,
-                                              GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER_CACHELINE_MISALIGNED,
-                                              GMM_RESOURCE_USAGE_OCL_BUFFER_CACHELINE_MISALIGNED}) {
+    for (auto uncacheableResourceUsageType : {GmmResourceUsageType::oclBufferCsrUc,
+                                              GmmResourceUsageType::oclSystemMemoryBufferCachelineMisaligned,
+                                              GmmResourceUsageType::oclBufferCachelineMisaligned}) {
         auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 0, 0, uncacheableResourceUsageType, storageInfo, gmmRequirements);
         auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
         EXPECT_FALSE(gmmResourceParams->Flags.Info.Cacheable);
@@ -135,20 +135,20 @@ HWTEST_F(GmmTests, givenVariousResourceUsageTypeWhenCreateGmmThenFlagCacheableIs
     {
         gmmRequirements.overriderCpuCacheable.enableOverride = true;
         gmmRequirements.overriderCpuCacheable.value = true;
-        auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 0, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, storageInfo, gmmRequirements);
+        auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 0, 0, GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements);
         auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
         EXPECT_TRUE(gmmResourceParams->Flags.Info.Cacheable);
     }
     {
         gmmRequirements.overriderPreferNoCpuAccess.enableOverride = true;
         gmmRequirements.overriderPreferNoCpuAccess.value = true;
-        auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 0, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, storageInfo, gmmRequirements);
+        auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 0, 0, GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements);
         EXPECT_TRUE(gmm->getPreferNoCpuAccess());
     }
     {
         gmmRequirements.overriderPreferNoCpuAccess.enableOverride = true;
         gmmRequirements.overriderPreferNoCpuAccess.value = false;
-        auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 0, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, storageInfo, gmmRequirements);
+        auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 0, 0, GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements);
         EXPECT_FALSE(gmm->getPreferNoCpuAccess());
     }
 }
@@ -159,15 +159,27 @@ HWTEST_F(GmmTests, givenVariousCacheableDebugSettingsTheCacheableFieldIsProgramm
     StorageInfo storageInfo{};
     GmmRequirements gmmRequirements{};
 
-    auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 0, 0, GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER, storageInfo, gmmRequirements);
+    auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 0, 0, GmmResourceUsageType::oclSystemMemoryBuffer, storageInfo, gmmRequirements);
     auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
     EXPECT_FALSE(gmmResourceParams->Flags.Info.Cacheable);
 
     debugManager.flags.OverrideGmmCacheableField.set(1);
 
-    auto gmm2 = std::make_unique<Gmm>(getGmmHelper(), nullptr, 0, 0, GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER, storageInfo, gmmRequirements);
+    auto gmm2 = std::make_unique<Gmm>(getGmmHelper(), nullptr, 0, 0, GmmResourceUsageType::oclSystemMemoryBuffer, storageInfo, gmmRequirements);
     auto *gmmResourceParams2 = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm2->resourceParamsData.data());
     EXPECT_TRUE(gmmResourceParams2->Flags.Info.Cacheable);
+}
+
+TEST_F(GmmTests, givenOverrideGmmResourceUsageFieldWhenCreatingGmmThenResourceUsageIsOverridden) {
+    DebugManagerStateRestore restore;
+    debugManager.flags.OverrideGmmResourceUsageField.set(GMM_RESOURCE_USAGE_OCL_IMAGE);
+    StorageInfo storageInfo{};
+    GmmRequirements gmmRequirements{};
+
+    auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 0, 0, GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements);
+    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
+    EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_IMAGE, gmmResourceParams->Usage);
+    EXPECT_EQ(GmmResourceUsageType::oclImage, gmm->getResourceUsageType());
 }
 
 TEST_F(GmmTests, givenLocalMemoryPlacementWhenCreateGmmThenFlagCacheableIsFalse) {
@@ -181,7 +193,7 @@ TEST_F(GmmTests, givenLocalMemoryPlacementWhenCreateGmmThenFlagCacheableIsFalse)
 
     for (auto isLockable : {false, true}) {
         storageInfo.isLockable = isLockable;
-        auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 0, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, storageInfo, gmmRequirements);
+        auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 0, 0, GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements);
         auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
         EXPECT_FALSE(gmmResourceParams->Flags.Info.Cacheable);
         EXPECT_FALSE(gmm->getPreferNoCpuAccess());
@@ -196,8 +208,8 @@ TEST_F(GmmTests, givenSystemMemoryPlacementOnDeviceWithLocalMemoryWhenCreateGmmT
     storageInfo.systemMemoryPlacement = true;
     GmmRequirements gmmRequirements{};
 
-    for (auto resourceUsageType : {GMM_RESOURCE_USAGE_OCL_BUFFER,
-                                   GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER}) {
+    for (auto resourceUsageType : {GmmResourceUsageType::oclBuffer,
+                                   GmmResourceUsageType::oclSystemMemoryBuffer}) {
         auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 0, 0, resourceUsageType, storageInfo, gmmRequirements);
         auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
         EXPECT_TRUE(gmmResourceParams->Flags.Info.Cacheable);
@@ -212,7 +224,7 @@ TEST_F(GmmTests, givenLocalMemoryPlacementOnDeviceWithoutLocalMemoryWhenCreateGm
     storageInfo.systemMemoryPlacement = false;
     GmmRequirements gmmRequirements{};
 
-    auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 0, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, storageInfo, gmmRequirements);
+    auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 0, 0, GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements);
     auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
     EXPECT_TRUE(gmmResourceParams->Flags.Info.Cacheable);
 }
@@ -226,7 +238,7 @@ TEST_F(GmmTests, givenLocalMemoryPlacementOnDeviceWithLocalMemoryDisabledWhenCre
     storageInfo.systemMemoryPlacement = false;
     GmmRequirements gmmRequirements{};
 
-    auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 0, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, storageInfo, gmmRequirements);
+    auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 0, 0, GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements);
     auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
     EXPECT_TRUE(gmmResourceParams->Flags.Info.Cacheable);
 }
@@ -241,13 +253,13 @@ TEST_F(GmmTests, givenLocalMemoryPlacementAndCacheableOverrideWhenCreateGmmThenO
     gmmRequirements.overriderCpuCacheable.enableOverride = true;
     gmmRequirements.overriderCpuCacheable.value = true;
 
-    auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 0, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, storageInfo, gmmRequirements);
+    auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 0, 0, GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements);
     auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
     EXPECT_TRUE(gmmResourceParams->Flags.Info.Cacheable);
 
     gmmRequirements.overriderCpuCacheable.enableOverride = false;
     debugManager.flags.OverrideGmmCacheableField.set(1);
-    auto gmm2 = std::make_unique<Gmm>(getGmmHelper(), nullptr, 0, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, storageInfo, gmmRequirements);
+    auto gmm2 = std::make_unique<Gmm>(getGmmHelper(), nullptr, 0, 0, GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements);
     auto *gmmResourceParams2 = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm2->resourceParamsData.data());
     EXPECT_TRUE(gmmResourceParams2->Flags.Info.Cacheable);
 }

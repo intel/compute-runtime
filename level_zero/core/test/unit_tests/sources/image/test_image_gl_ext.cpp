@@ -41,7 +41,7 @@ class MemoryManagerGlExtNTHandleMock : public NEO::OsAgnosticMemoryManager {
         gmmRequirements.preferCompressed = false;
         constexpr size_t importedGmmSize = 1u;
         constexpr size_t importedGmmAlignment = 0u;
-        auto importedGmm = std::make_unique<Gmm>(executionEnvironment.rootDeviceEnvironments[0]->getGmmHelper(), nullptr, importedGmmSize, importedGmmAlignment, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements);
+        auto importedGmm = std::make_unique<Gmm>(executionEnvironment.rootDeviceEnvironments[0]->getGmmHelper(), nullptr, importedGmmSize, importedGmmAlignment, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
         if (importedGmmBaseWidth != 0u) {
             auto mockResourceInfo = static_cast<MockGmmResourceInfo *>(importedGmm->gmmResourceInfo.get());
             mockResourceInfo->mockResourceCreateParams.BaseWidth = importedGmmBaseWidth;

@@ -16,19 +16,16 @@ MEMORY_OBJECT_CONTROL_STATE MockGmmClientContextBase::cachePolicyGetMemoryObject
     MEMORY_OBJECT_CONTROL_STATE retVal = {};
     memset(&retVal, 0, sizeof(MEMORY_OBJECT_CONTROL_STATE));
     switch (usage) {
-    case GMM_RESOURCE_USAGE_OCL_INLINE_CONST_HDC:
-        retVal.DwordValue = 32u;
-        break;
-    case GMM_RESOURCE_USAGE_OCL_BUFFER:
+    case GmmResourceUsageType::oclBuffer:
         retVal.DwordValue = 16u;
         break;
-    case GMM_RESOURCE_USAGE_OCL_BUFFER_CONST:
+    case GmmResourceUsageType::oclBufferConst:
         retVal.DwordValue = 8u;
         break;
-    case GMM_RESOURCE_USAGE_OCL_BUFFER_CACHELINE_MISALIGNED:
+    case GmmResourceUsageType::oclBufferCachelineMisaligned:
         retVal.DwordValue = 6u;
         break;
-    case GMM_RESOURCE_USAGE_OCL_STATE_HEAP_BUFFER:
+    case GmmResourceUsageType::oclStateHeapBuffer:
         retVal.DwordValue = 2u;
         break;
     default:
@@ -49,13 +46,13 @@ uint32_t MockGmmClientContextBase::cachePolicyGetPATIndex(GMM_RESOURCE_INFO &gmm
         return MockPatIndex::error;
     }
 
-    if (usage == GMM_RESOURCE_USAGE_OCL_BUFFER_CACHELINE_MISALIGNED ||
-        usage == GMM_RESOURCE_USAGE_SURFACE_UNCACHED) {
+    if (usage == GmmResourceUsageType::oclBufferCachelineMisaligned ||
+        usage == GmmResourceUsageType::surfaceUncached) {
         return MockPatIndex::uncached;
     }
 
-    if (usage == GMM_RESOURCE_USAGE_HW_CONTEXT ||
-        usage == GMM_RESOURCE_USAGE_FINE_GRAINED_COHERENT) {
+    if (usage == GmmResourceUsageType::hwContext ||
+        usage == GmmResourceUsageType::fineGrainedCoherent) {
         return MockPatIndex::twoWayCoherent;
     }
 

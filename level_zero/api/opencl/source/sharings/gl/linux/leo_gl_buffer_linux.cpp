@@ -103,7 +103,7 @@ GraphicsAllocation *GlBuffer::importGraphicsAllocation(Context &context, const C
         GmmRequirements gmmRequirements{};
 
         constexpr size_t gmmAlignment = 1u;
-        graphicsAllocation->setDefaultGmm(std::make_unique<Gmm>(gmmHelper, nullptr, bufferInfo.bufferSize, gmmAlignment, GMM_RESOURCE_USAGE_UNKNOWN, storageInfo, gmmRequirements));
+        graphicsAllocation->setDefaultGmm(std::make_unique<Gmm>(gmmHelper, nullptr, bufferInfo.bufferSize, gmmAlignment, GmmResourceUsageType::unknown, storageInfo, gmmRequirements));
     }
     return graphicsAllocation;
 }

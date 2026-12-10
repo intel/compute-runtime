@@ -65,7 +65,7 @@ TEST_F(WddmTests, whenCreatingAllocation64kThenDoNotCreateResource) {
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = true;
-    Gmm gmm(executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper(), nullptr, 20, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements);
+    Gmm gmm(executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper(), nullptr, 20, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements);
 
     EXPECT_TRUE(wddm->createAllocation(&gmm, handle));
     auto gdiParam = getMockAllocationFcn();
@@ -1395,7 +1395,7 @@ TEST_F(WddmTests, givenPageMisalignedHostMemoryPassedToCreateAllocationThenAlloc
 
     D3DKMT_HANDLE handle, resHandle;
     GmmRequirements gmmRequirements{};
-    Gmm gmm(executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper(), pageAlignedPtr, 10, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements);
+    Gmm gmm(executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper(), pageAlignedPtr, 10, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements);
 
     EXPECT_EQ(STATUS_SUCCESS, wddm->createAllocation(pageMisalignedPtr, &gmm, handle, resHandle, nullptr));
     D3DKMT_CREATEALLOCATIONFLAGS createAllocationFlags{};
@@ -1414,7 +1414,7 @@ TEST_F(WddmTests, givenPageAlignedReadWriteHostMemoryPassedToCreateAllocationThe
 
     D3DKMT_HANDLE handle, resHandle;
     GmmRequirements gmmRequirements{};
-    Gmm gmm(executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper(), pageAlignedPtr, 10, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements);
+    Gmm gmm(executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper(), pageAlignedPtr, 10, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements);
 
     EXPECT_EQ(STATUS_SUCCESS, wddm->createAllocation(pageAlignedPtr, &gmm, handle, resHandle, nullptr));
     D3DKMT_CREATEALLOCATIONFLAGS createAllocationFlags{};
@@ -1437,7 +1437,7 @@ TEST_F(WddmTests, givenPageAlignedReadOnlyHostMemoryPassedToCreateAllocationWhen
 
     D3DKMT_HANDLE handle, resHandle;
     GmmRequirements gmmRequirements{};
-    Gmm gmm(executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper(), pageAlignedPtr, 10, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements);
+    Gmm gmm(executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper(), pageAlignedPtr, 10, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements);
 
     auto allocationStatus = wddm->createAllocation(pageAlignedPtr, &gmm, handle, resHandle, nullptr);
     D3DKMT_CREATEALLOCATIONFLAGS createAllocationFlags{};
@@ -1468,7 +1468,7 @@ TEST_F(WddmTests, givenPageMisalignedMemoryPassedToCreateAllocationsAndMapGpuVaT
     void *pageMisalignedPtr = reinterpret_cast<void *>(MemoryConstants::pageSize + MemoryConstants::cacheLineSize);
 
     GmmRequirements gmmRequirements{};
-    Gmm gmm(executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper(), pageAlignedPtr, 10, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements);
+    Gmm gmm(executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper(), pageAlignedPtr, 10, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements);
 
     OsHandleStorage handleStorage;
     OsHandleWin osHandle;
@@ -1501,7 +1501,7 @@ TEST_F(WddmTests, givenPageAlignedReadWriteMemoryPassedToCreateAllocationsAndMap
     void *pageAlignedPtr = reinterpret_cast<void *>(MemoryConstants::pageSize);
 
     GmmRequirements gmmRequirements{};
-    Gmm gmm(executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper(), pageAlignedPtr, 10, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements);
+    Gmm gmm(executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper(), pageAlignedPtr, 10, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements);
 
     OsHandleStorage handleStorage;
     OsHandleWin osHandle;
@@ -1538,7 +1538,7 @@ TEST_F(WddmTests, givenPageAlignedReadOnlyMemoryPassedToCreateAllocationsAndMapG
     void *pageAlignedPtr = reinterpret_cast<void *>(MemoryConstants::pageSize);
 
     GmmRequirements gmmRequirements{};
-    Gmm gmm(executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper(), pageAlignedPtr, 10, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements);
+    Gmm gmm(executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper(), pageAlignedPtr, 10, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements);
 
     OsHandleStorage handleStorage;
     OsHandleWin osHandle;
@@ -1660,7 +1660,7 @@ class WddmCreateAllocationNTHandleTests : public WddmTestWithMockGdiDll {
         gmmRequirements.allowLargePages = true;
         gmmRequirements.preferCompressed = true;
         gmm = std::make_unique<Gmm>(executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper(),
-                                    nullptr, 20, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements);
+                                    nullptr, 20, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
     }
 
     WddmCreateNTHandleMock *mockWddm = nullptr;

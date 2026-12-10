@@ -272,7 +272,7 @@ HWTEST_F(AubCommandStreamReceiverTests, givenNoCpuPtrAndNotLockableAllocationWhe
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    auto mockGmm = std::make_unique<MockGmm>(aubExecutionEnvironment->executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper(), nullptr, initSize, initSize, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements);
+    auto mockGmm = std::make_unique<MockGmm>(aubExecutionEnvironment->executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper(), nullptr, initSize, initSize, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
     auto *mockGmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(mockGmm->resourceParamsData.data());
     mockGmmResourceParams->Flags.Info.NotLockable = true;
     allocation.setDefaultGmm(std::move(mockGmm));
@@ -311,7 +311,7 @@ HWTEST_F(AubCommandStreamReceiverTests, givenNoCpuPtrAndLockableAllocationWhenGe
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    auto mockGmm = std::make_unique<MockGmm>(aubExecutionEnvironment->executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper(), nullptr, initSize, initSize, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements);
+    auto mockGmm = std::make_unique<MockGmm>(aubExecutionEnvironment->executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper(), nullptr, initSize, initSize, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
     auto *mockGmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(mockGmm->resourceParamsData.data());
     mockGmmResourceParams->Flags.Info.NotLockable = false;
     allocation.setDefaultGmm(std::move(mockGmm));

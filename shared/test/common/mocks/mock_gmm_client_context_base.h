@@ -58,7 +58,7 @@ class MockGmmClientContextBase : public GmmClientContext {
     GMM_RESOURCE_INFO *passedResourceInfoForGetPatIndexQuery = nullptr;
     uint32_t getPatIndexQueryCalled = 0u;
 
-    std::atomic<GmmResourceUsageType> passedUsageTypeForGetMemoryObjectQuery = GMM_RESOURCE_USAGE_UNKNOWN;
+    std::atomic<GmmResourceUsageType> passedUsageTypeForGetMemoryObjectQuery = GmmResourceUsageType::unknown;
     std::atomic<GMM_RESOURCE_INFO *> passedResourceInfoForGetMemoryObjectQuery = nullptr;
 
   protected:

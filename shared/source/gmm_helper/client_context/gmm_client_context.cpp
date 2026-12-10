@@ -12,6 +12,7 @@
 #include "shared/source/gmm_helper/client_context/gmm_handle_allocator.h"
 #include "shared/source/gmm_helper/gmm_format_helper.h"
 #include "shared/source/gmm_helper/gmm_interface.h"
+#include "shared/source/gmm_helper/gmm_resource_usage_helper.h"
 #include "shared/source/gmm_helper/resource_info.h"
 #include "shared/source/helpers/debug_helpers.h"
 #include "shared/source/helpers/hw_info.h"
@@ -80,12 +81,12 @@ GmmResourceInfo *GmmClientContext::createResInfoFromWddmPrivateData(const void *
 }
 
 MEMORY_OBJECT_CONTROL_STATE GmmClientContext::cachePolicyGetMemoryObject(GMM_RESOURCE_INFO &gmmResourceInfo, GmmResourceUsageType usage) {
-    return clientContext->CachePolicyGetMemoryObject(&gmmResourceInfo, static_cast<GMM_RESOURCE_USAGE_TYPE_ENUM>(usage));
+    return clientContext->CachePolicyGetMemoryObject(&gmmResourceInfo, toGmmResourceUsage(usage));
 }
 
 uint32_t GmmClientContext::cachePolicyGetPATIndex(GMM_RESOURCE_INFO &gmmResourceInfo, GmmResourceUsageType usage, bool compressed, bool cpuCacheable) {
     bool outValue = compressed;
-    uint32_t patIndex = clientContext->CachePolicyGetPATIndex(&gmmResourceInfo, static_cast<GMM_RESOURCE_USAGE_TYPE_ENUM>(usage), &outValue, cpuCacheable);
+    uint32_t patIndex = clientContext->CachePolicyGetPATIndex(&gmmResourceInfo, toGmmResourceUsage(usage), &outValue, cpuCacheable);
 
     DEBUG_BREAK_IF(outValue != compressed);
 

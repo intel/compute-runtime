@@ -1925,7 +1925,7 @@ TEST_F(DrmMemoryOperationsHandlerBindTest, givenPatIndexProgrammingSupportedWhen
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    allocation->setDefaultGmm(std::make_unique<Gmm>(executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper(), nullptr, MemoryConstants::pageSize, 0, GMM_RESOURCE_USAGE_OCL_BUFFER_CACHELINE_MISALIGNED, StorageInfo{}, gmmRequirements));
+    allocation->setDefaultGmm(std::make_unique<Gmm>(executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper(), nullptr, MemoryConstants::pageSize, 0, GmmResourceUsageType::oclBufferCachelineMisaligned, StorageInfo{}, gmmRequirements));
     auto gmm = allocation->getDefaultGmm();
     gmm->setCompressionEnabled(true);
 
@@ -1945,7 +1945,7 @@ TEST_F(DrmMemoryOperationsHandlerBindTest, givenPatIndexProgrammingSupportedWhen
     EXPECT_FALSE(mockClientContext->passedCompressedSettingForGetPatIndexQuery);
     EXPECT_EQ(gmm->gmmResourceInfo->isCacheable(), mockClientContext->passedCpuCacheableSettingForGetPatIndexQuery);
     ASSERT_TRUE(mockClientContext->passedUsageTypeForGetPatIndexQuery.has_value());
-    EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_BUFFER_CACHELINE_MISALIGNED, mockClientContext->passedUsageTypeForGetPatIndexQuery.value());
+    EXPECT_EQ(GmmResourceUsageType::oclBufferCachelineMisaligned, mockClientContext->passedUsageTypeForGetPatIndexQuery.value());
     ASSERT_TRUE(mock->getMockIoctlHelper()->receivedVmBind.has_value());
     EXPECT_EQ(static_cast<uint64_t>(MockGmmClientContextBase::MockPatIndex::uncached), mock->getMockIoctlHelper()->receivedVmBind->patIndex);
     for (auto bo : drmAllocation->getBOs()) {
@@ -1966,7 +1966,7 @@ TEST_F(DrmMemoryOperationsHandlerBindTest, givenCompressedPatWhenDecompressSucce
     auto allocation = memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{device->getRootDeviceIndex(), MemoryConstants::pageSize});
     ASSERT_NE(nullptr, allocation);
     auto bo = static_cast<DrmAllocation *>(allocation)->getBO();
-    const uint64_t noCompressionPat = device->getRootDeviceEnvironment().getGmmClientContext()->cachePolicyGetPATIndex(*allocation->getDefaultGmm()->gmmResourceInfo->peekGmmResourceInfo(), GMM_RESOURCE_USAGE_OCL_BUFFER, false, false);
+    const uint64_t noCompressionPat = device->getRootDeviceEnvironment().getGmmClientContext()->cachePolicyGetPATIndex(*allocation->getDefaultGmm()->gmmResourceInfo->peekGmmResourceInfo(), GmmResourceUsageType::oclBuffer, false, false);
     const uint64_t compressedPat = noCompressionPat + 1;
     bo->setPatIndex(compressedPat);
     markCompressed(*allocation, device->getGmmHelper());

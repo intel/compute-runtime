@@ -147,7 +147,7 @@ uint64_t getCachelineMisalignedUserPtrPatIndex(DrmMemoryManager &memoryManager, 
     const auto &rootDeviceEnvironment = memoryManager.getDrm(rootDeviceIndex).getRootDeviceEnvironment();
     const auto &releaseHelper = rootDeviceEnvironment.getReleaseHelper();
     const auto usageType = CacheSettingsHelper::getGmmUsageTypeForCachelineMisalignedUserPtr(*rootDeviceEnvironment.getHardwareInfo(), releaseHelper);
-    if (usageType == GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER) {
+    if (usageType == GmmResourceUsageType::oclSystemMemoryBuffer) {
         return getDefaultUserPtrPatIndex(memoryManager, rootDeviceIndex, allocationType);
     }
     const auto gmm = memoryManager.createUserptrGmm(allocationType, MemoryConstants::pageSize, rootDeviceIndex);
@@ -481,7 +481,7 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerUsmHostPtrFragmentsTests, givenPartiallyCover
     }
     const auto &rootDeviceEnvironment = memoryManager->getDrm(rootDeviceIndex).getRootDeviceEnvironment();
     const auto usageType = CacheSettingsHelper::getGmmUsageTypeForCachelineMisalignedUserPtr(*rootDeviceEnvironment.getHardwareInfo(), rootDeviceEnvironment.getReleaseHelper());
-    ASSERT_NE(GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER, usageType);
+    ASSERT_NE(GmmResourceUsageType::oclSystemMemoryBuffer, usageType);
     auto mockClientContext = static_cast<MockGmmClientContextBase *>(rootDeviceEnvironment.getGmmClientContext());
 
     OsHandleStorage storage;
@@ -2246,11 +2246,11 @@ TEST_F(DrmMemoryManagerBasic, givenUnalignedHostPtrWithFlushL3RequiredWhenAlloca
     const auto &hwInfo = *executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->getHardwareInfo();
     auto &releaseHelper = executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->getReleaseHelper();
 
-    auto expectedUsage = GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER;
+    auto expectedUsage = GmmResourceUsageType::oclSystemMemoryBuffer;
     if (releaseHelper.isAppTransientCoherentPatRequired()) {
-        expectedUsage = GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER_CACHELINE_MISALIGNED;
+        expectedUsage = GmmResourceUsageType::oclSystemMemoryBufferCachelineMisaligned;
     } else if (hwInfo.caps.misalignedUserPtr2WayCoherent) {
-        expectedUsage = GMM_RESOURCE_USAGE_HW_CONTEXT;
+        expectedUsage = GmmResourceUsageType::hwContext;
     }
     auto mockClientContext = static_cast<MockGmmClientContextBase *>(executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->getGmmClientContext());
     const auto passedUsage = mockClientContext->passedUsageTypeForGetPatIndexQuery;
@@ -4968,7 +4968,7 @@ TEST_F(DrmAllocationTests, givenPatIndexInputsWhenCreatingBufferGmmThenResourceF
         auto gmm = drm.createBufferGmm(AllocationType::buffer, CachePolicy::writeBack, isSystemMemory, MemoryConstants::pageSize);
 
         const auto *resourceParams = reinterpret_cast<const GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-        EXPECT_EQ(expectedUsage, static_cast<GmmResourceUsageType>(resourceParams->Usage));
+        EXPECT_EQ(expectedUsage, gmm->getResourceUsageType());
         EXPECT_EQ(isSystemMemory, static_cast<bool>(resourceParams->Flags.Info.NonLocalOnly));
         EXPECT_FALSE(static_cast<bool>(resourceParams->Flags.Info.NotLockable));
         EXPECT_FALSE(gmm->getPreferNoCpuAccess());
@@ -4981,12 +4981,12 @@ TEST_F(DrmAllocationTests, givenUsageTypeAndCpuCacheableWhenCreatingBufferGmmThe
     rootDeviceEnvironment.getMutableHardwareInfo()->featureTable.flags.ftrLocalMemory = true;
     DrmMock drm(rootDeviceEnvironment);
 
-    for (const GmmResourceUsageType usageType : {GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER_CACHELINE_MISALIGNED, GMM_RESOURCE_USAGE_HW_CONTEXT}) {
+    for (const GmmResourceUsageType usageType : {GmmResourceUsageType::oclSystemMemoryBufferCachelineMisaligned, GmmResourceUsageType::hwContext}) {
         for (const bool cpuCacheable : {false, true}) {
             auto gmm = drm.createBufferGmm(usageType, cpuCacheable, true, MemoryConstants::pageSize);
 
             const auto *resourceParams = reinterpret_cast<const GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-            EXPECT_EQ(usageType, static_cast<GmmResourceUsageType>(resourceParams->Usage));
+            EXPECT_EQ(usageType, gmm->getResourceUsageType());
             EXPECT_EQ(cpuCacheable, static_cast<bool>(resourceParams->Flags.Info.Cacheable));
             EXPECT_TRUE(static_cast<bool>(resourceParams->Flags.Info.NonLocalOnly));
             EXPECT_FALSE(gmm->getPreferNoCpuAccess());
@@ -5019,7 +5019,7 @@ TEST_F(DrmAllocationTests, givenL3FlushAfterPostSyncSupportAndAppTransientUsageW
     const auto patIndex = drm.getPatIndex(*gmm, AllocationType::bufferHostMemory, CachePolicy::writeBack, true);
 
     ASSERT_TRUE(mockClientContext->passedUsageTypeForGetPatIndexQuery.has_value());
-    EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER, mockClientContext->passedUsageTypeForGetPatIndexQuery.value());
+    EXPECT_EQ(GmmResourceUsageType::oclSystemMemoryBuffer, mockClientContext->passedUsageTypeForGetPatIndexQuery.value());
     EXPECT_EQ(MockGmmClientContextBase::MockPatIndex::cached, patIndex);
 }
 
@@ -5035,7 +5035,7 @@ HWTEST2_F(DrmAllocationTests, givenPat19OverrideWhenGettingPatThenOnlyCacheableS
     GmmRequirements gmmRequirements{};
     gmmRequirements.preferCompressed = false;
     auto gmm = std::make_unique<Gmm>(rootDeviceEnvironment.getGmmHelper(), nullptr, 4096, 0,
-                                     GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements);
+                                     GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
 
     debugManager.flags.EnableOverrideToPat19ForSystemMemory.set(1);
     static_cast<MockGmmResourceInfo *>(gmm->gmmResourceInfo.get())->mockResourceCreateParams.Flags.Info.Cacheable = true;
@@ -5065,7 +5065,7 @@ TEST_F(DrmAllocationTests, givenGmmWhenGettingPatIndexThenResourceInfoOfGmmIsPas
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
     auto gmm = std::make_unique<Gmm>(executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]->getGmmHelper(),
-                                     nullptr, 4096, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements);
+                                     nullptr, 4096, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
 
     const auto queriesBefore = mockClientContext->getPatIndexQueryCalled;
     drm.getPatIndex(*gmm, AllocationType::buffer, CachePolicy::writeBack, false);
@@ -5094,7 +5094,7 @@ TEST_F(DrmAllocationTests, givenGmmAndMemoryPropertiesWhenGettingPatThenPreserve
     GmmRequirements gmmRequirements{};
     gmmRequirements.preferCompressed = false;
     auto gmm = std::make_unique<Gmm>(rootDeviceEnvironment.getGmmHelper(), nullptr, 4096, 0,
-                                     GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements);
+                                     GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
 
     for (const bool supports2WayCoherency : {false, true}) {
         releaseHelperPtr->isAppTransientCoherentPatRequiredResult = !supports2WayCoherency;
@@ -5103,8 +5103,8 @@ TEST_F(DrmAllocationTests, givenGmmAndMemoryPropertiesWhenGettingPatThenPreserve
             for (const bool isSystemMemory : {false, true}) {
                 clientContext->passedUsageTypeForGetPatIndexQuery.reset();
                 const bool selectCoherentUsage = isSystemMemory && gmmCacheable;
-                const auto coherentUsage = supports2WayCoherency ? GMM_RESOURCE_USAGE_FINE_GRAINED_COHERENT : GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER;
-                const auto expectedUsage = selectCoherentUsage ? coherentUsage : GMM_RESOURCE_USAGE_OCL_BUFFER;
+                const auto coherentUsage = supports2WayCoherency ? GmmResourceUsageType::fineGrainedCoherent : GmmResourceUsageType::oclSystemMemoryBuffer;
+                const auto expectedUsage = selectCoherentUsage ? coherentUsage : GmmResourceUsageType::oclBuffer;
 
                 const auto patIndex = drm.getPatIndex(*gmm, AllocationType::buffer, CachePolicy::writeBack, isSystemMemory);
 
@@ -5112,7 +5112,7 @@ TEST_F(DrmAllocationTests, givenGmmAndMemoryPropertiesWhenGettingPatThenPreserve
                 EXPECT_EQ(expectedUsage, clientContext->passedUsageTypeForGetPatIndexQuery.value());
                 EXPECT_EQ(gmmCacheable, clientContext->passedCpuCacheableSettingForGetPatIndexQuery);
                 EXPECT_EQ(selectCoherentUsage && supports2WayCoherency ? MockGmmClientContextBase::MockPatIndex::twoWayCoherent : MockGmmClientContextBase::MockPatIndex::cached, patIndex);
-                EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_BUFFER, gmm->getResourceUsageType());
+                EXPECT_EQ(GmmResourceUsageType::oclBuffer, gmm->getResourceUsageType());
                 EXPECT_EQ(gmmCacheable, gmm->gmmResourceInfo->isCacheable());
             }
         }
@@ -5971,7 +5971,7 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenIsaAllocationTypeWhenAllocating32B
         EXPECT_EQ(expectedGpuBaseAddress, allocation->getGpuBaseAddress());
         // the ISA is uploaded by the CPU through the persistent mmap, so it has to stay cacheable and coherent
         ASSERT_NE(nullptr, allocation->getDefaultGmm());
-        EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER, allocation->getDefaultGmm()->getResourceUsageType());
+        EXPECT_EQ(GmmResourceUsageType::oclSystemMemoryBuffer, allocation->getDefaultGmm()->getResourceUsageType());
         EXPECT_FALSE(allocation->getDefaultGmm()->isCompressionEnabled());
         EXPECT_TRUE(allocation->getDefaultGmm()->gmmResourceInfo->isCacheable());
         EXPECT_TRUE(allocation->isAllocationLockable());

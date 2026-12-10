@@ -3575,7 +3575,7 @@ TEST_F(IoctlHelperXeTest, givenLocalMemoryEnabledWhenIsVmBindDecompressAvailable
     ASSERT_TRUE(xeIoctlHelper->vmBindPatResourceCreateParams.has_value());
     EXPECT_EQ(0u, xeIoctlHelper->vmBindPatResourceCreateParams->Flags.Info.NonLocalOnly);
     ASSERT_TRUE(mockClientContext->passedUsageTypeForGetPatIndexQuery.has_value());
-    EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_BUFFER, mockClientContext->passedUsageTypeForGetPatIndexQuery.value());
+    EXPECT_EQ(GmmResourceUsageType::oclBuffer, mockClientContext->passedUsageTypeForGetPatIndexQuery.value());
     EXPECT_FALSE(mockClientContext->passedCompressedSettingForGetPatIndexQuery);
     EXPECT_FALSE(mockClientContext->passedCpuCacheableSettingForGetPatIndexQuery);
 }

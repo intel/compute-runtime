@@ -6,7 +6,6 @@
  */
 
 #include "shared/source/command_stream/command_stream_receiver_simulated_hw.h"
-#include "shared/source/gmm_helper/gmm_lib.h"
 #include "shared/source/helpers/array_count.h"
 #include "shared/source/helpers/hardware_context_controller.h"
 #include "shared/source/helpers/timestamp_packet.h"
@@ -258,7 +257,7 @@ HWTEST_F(CommandStreamSimulatedTests, givenCompressedAllocationWhenCloningPageTa
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    auto gmm = std::make_unique<MockGmm>(csr->peekGmmHelper(), nullptr, 1, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements);
+    auto gmm = std::make_unique<MockGmm>(csr->peekGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
     gmm->setCompressionEnabled(true);
 
     int dummy = 1;
@@ -292,7 +291,7 @@ HWTEST_F(CommandStreamSimulatedTests, givenUncachedAllocationWhenCloningPageTabl
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    auto gmm = std::make_unique<MockGmm>(csr->peekGmmHelper(), nullptr, 1, 0, GMM_RESOURCE_USAGE_OCL_BUFFER_CACHELINE_MISALIGNED, StorageInfo{}, gmmRequirements);
+    auto gmm = std::make_unique<MockGmm>(csr->peekGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBufferCachelineMisaligned, StorageInfo{}, gmmRequirements);
     gmm->setCompressionEnabled(false);
 
     int dummy = 1;
@@ -383,7 +382,7 @@ HWTEST_F(CommandStreamSimulatedTests, givenCompressedTileInstancedAllocationWhen
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    auto gmm = std::make_unique<MockGmm>(csr->peekGmmHelper(), nullptr, 1, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements);
+    auto gmm = std::make_unique<MockGmm>(csr->peekGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
     gmm->setCompressionEnabled(true);
 
     int dummy = 1;
@@ -426,7 +425,7 @@ HWTEST_F(CommandStreamSimulatedTests, givenUncachedTileInstancedAllocationWhenWr
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    auto gmm = std::make_unique<MockGmm>(csr->peekGmmHelper(), nullptr, 1, 0, GMM_RESOURCE_USAGE_OCL_BUFFER_CACHELINE_MISALIGNED, StorageInfo{}, gmmRequirements);
+    auto gmm = std::make_unique<MockGmm>(csr->peekGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBufferCachelineMisaligned, StorageInfo{}, gmmRequirements);
     gmm->setCompressionEnabled(false);
 
     int dummy = 1;

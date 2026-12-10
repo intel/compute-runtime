@@ -1163,7 +1163,7 @@ TEST_F(WddmMemoryManagerSimpleTest, givenMemoryManagerWhenCreateAllocationFromHa
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), nullptr, 0, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements));
+    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), nullptr, 0, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements));
 
     D3DDDI_OPENALLOCATIONINFO allocationInfo;
     allocationInfo.pPrivateDriverData = gmm->gmmResourceInfo->peekHandle();
@@ -1185,7 +1185,7 @@ TEST_F(WddmMemoryManagerSimpleTest, givenReservingCpuRangeFailsWhenCreatingAlloc
     }
     MockWddmMemoryManager::OsHandleData osHandleData{1u};
     VariableBackup<UINT> numAllocationsBackup(&gdi->getQueryResourceInfoArgOut().NumAllocations, 1u);
-    auto gmm = std::make_unique<Gmm>(rootDeviceEnvironment->getGmmHelper(), nullptr, 0, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, GmmRequirements{});
+    auto gmm = std::make_unique<Gmm>(rootDeviceEnvironment->getGmmHelper(), nullptr, 0, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, GmmRequirements{});
     D3DDDI_OPENALLOCATIONINFO allocationInfo = {};
     allocationInfo.pPrivateDriverData = gmm->gmmResourceInfo->peekHandle();
     allocationInfo.hAllocation = ALLOCATION_HANDLE;
@@ -1207,7 +1207,7 @@ TEST_F(WddmMemoryManagerSimpleTest, givenNameWhenCreatingAllocationFromSharedNam
     AllocationProperties properties(0, false, 0, AllocationType::sharedBuffer, false, false, 0);
     auto status = MemoryManager::AllocationStatus::Success;
     VariableBackup<UINT> numAllocationsBackup(&gdi->getQueryResourceInfoArgOut().NumAllocations, 1u);
-    auto gmm = std::make_unique<Gmm>(rootDeviceEnvironment->getGmmHelper(), nullptr, 0, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, GmmRequirements{});
+    auto gmm = std::make_unique<Gmm>(rootDeviceEnvironment->getGmmHelper(), nullptr, 0, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, GmmRequirements{});
     D3DDDI_OPENALLOCATIONINFO allocationInfo = {};
     allocationInfo.pPrivateDriverData = gmm->gmmResourceInfo->peekHandle();
     allocationInfo.hAllocation = ALLOCATION_HANDLE;
@@ -1266,7 +1266,7 @@ TEST_F(WddmMemoryManagerSimpleTest, givenSharedHandleWhenCreateGraphicsAllocatio
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), nullptr, 0, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements));
+    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), nullptr, 0, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements));
 
     D3DDDI_OPENALLOCATIONINFO allocationInfo;
     allocationInfo.pPrivateDriverData = gmm->gmmResourceInfo->peekHandle();
@@ -1288,7 +1288,7 @@ TEST_F(WddmMemoryManagerSimpleTest, givenAllocationPropertiesWhenCreateAllocatio
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), nullptr, 0, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements));
+    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), nullptr, 0, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements));
 
     D3DDDI_OPENALLOCATIONINFO allocationInfo;
     allocationInfo.pPrivateDriverData = gmm->gmmResourceInfo->peekHandle();
@@ -1317,7 +1317,7 @@ TEST_F(WddmMemoryManagerSimpleTest, whenCreateAllocationFromHandleAndMapCallFail
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    auto gmm = std::make_unique<Gmm>(rootDeviceEnvironment->getGmmHelper(), nullptr, 0, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements);
+    auto gmm = std::make_unique<Gmm>(rootDeviceEnvironment->getGmmHelper(), nullptr, 0, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
 
     D3DDDI_OPENALLOCATIONINFO allocationInfo;
     allocationInfo.pPrivateDriverData = gmm->gmmResourceInfo->peekHandle();
@@ -1411,7 +1411,7 @@ TEST_F(WddmMemoryManagerSimpleTest, givenReservingCpuRangeOrMappingFailsWhenAllo
 TEST_F(WddmMemoryManagerSimpleTest, givenOpenedAllocationWithoutGpuVirtualAddressWhenFreeingItThenGpuVirtualAddressIsNotFreed) {
     auto allocation = std::make_unique<WddmAllocation>(0u, 1u /*num gmms*/, AllocationType::sharedBuffer, nullptr, 0u, 0u, nullptr, MemoryPool::systemCpuInaccessible, 0u, 1u);
     allocation->getHandleToModify(0u) = ALLOCATION_HANDLE;
-    allocation->setDefaultGmm(std::make_unique<Gmm>(rootDeviceEnvironment->getGmmHelper(), nullptr, MemoryConstants::pageSize, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, GmmRequirements{}));
+    allocation->setDefaultGmm(std::make_unique<Gmm>(rootDeviceEnvironment->getGmmHelper(), nullptr, MemoryConstants::pageSize, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, GmmRequirements{}));
     auto gmmClientContext = static_cast<MockGmmClientContextBase *>(rootDeviceEnvironment->getGmmClientContext());
     const auto freeGpuVirtualAddressCalledBefore = gmmClientContext->freeGpuVirtualAddressCalled;
 
@@ -1437,11 +1437,11 @@ TEST_F(WddmMemoryManagerSimpleTest, givenAllocateGraphicsMemoryForNonSvmHostPtrI
 
     const auto &hwInfo = *rootDeviceEnvironment->getHardwareInfo();
     const auto &releaseHelper = rootDeviceEnvironment->getReleaseHelper();
-    auto expectedUsage = GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER;
+    auto expectedUsage = GmmResourceUsageType::oclSystemMemoryBuffer;
     if (releaseHelper.isAppTransientCoherentPatRequired()) {
-        expectedUsage = GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER_CACHELINE_MISALIGNED;
+        expectedUsage = GmmResourceUsageType::oclSystemMemoryBufferCachelineMisaligned;
     } else if (hwInfo.caps.misalignedUserPtr2WayCoherent) {
-        expectedUsage = GMM_RESOURCE_USAGE_HW_CONTEXT;
+        expectedUsage = GmmResourceUsageType::hwContext;
     }
     EXPECT_EQ(expectedUsage, allocation->getGmm(0)->getResourceUsageType());
 
@@ -1466,9 +1466,9 @@ TEST_F(WddmMemoryManagerSimpleTest, givenAppTransientCoherentPatRequiredWhenImpo
     EXPECT_EQ(4u, allocation->getAllocationOffset());
     ASSERT_EQ(3u, allocation->getNumGmms());
 
-    const GmmResourceUsageType expectedUsages[] = {GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER_CACHELINE_MISALIGNED,
-                                                   GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER,
-                                                   GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER_CACHELINE_MISALIGNED};
+    const GmmResourceUsageType expectedUsages[] = {GmmResourceUsageType::oclSystemMemoryBufferCachelineMisaligned,
+                                                   GmmResourceUsageType::oclSystemMemoryBuffer,
+                                                   GmmResourceUsageType::oclSystemMemoryBufferCachelineMisaligned};
     for (auto gmmId = 0u; gmmId < 3u; gmmId++) {
         auto gmm = allocation->getGmm(gmmId);
         EXPECT_EQ(expectedUsages[gmmId], gmm->getResourceUsageType());
@@ -1511,7 +1511,7 @@ TEST_F(WddmMemoryManagerSimpleTest, givenAppTransientCoherentPatRequiredWhenImpo
     auto allocation = memoryManager->allocateGraphicsMemoryForNonSvmHostPtr(allocationData);
     ASSERT_NE(nullptr, allocation);
     ASSERT_EQ(1u, allocation->getNumGmms());
-    EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER_CACHELINE_MISALIGNED, allocation->getDefaultGmm()->getResourceUsageType());
+    EXPECT_EQ(GmmResourceUsageType::oclSystemMemoryBufferCachelineMisaligned, allocation->getDefaultGmm()->getResourceUsageType());
 
     memoryManager->freeGraphicsMemory(allocation);
 }
@@ -1530,7 +1530,7 @@ TEST_F(WddmMemoryManagerSimpleTest, givenAppTransientCoherentPatRequiredWhenImpo
     auto allocation = memoryManager->allocateGraphicsMemoryForNonSvmHostPtr(allocationData);
     ASSERT_NE(nullptr, allocation);
     ASSERT_EQ(1u, allocation->getNumGmms());
-    EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER, allocation->getDefaultGmm()->getResourceUsageType());
+    EXPECT_EQ(GmmResourceUsageType::oclSystemMemoryBuffer, allocation->getDefaultGmm()->getResourceUsageType());
 
     memoryManager->freeGraphicsMemory(allocation);
 }
@@ -1548,7 +1548,7 @@ TEST_F(WddmMemoryManagerSimpleTest, givenAppTransientCoherentPatRequiredWhenMisa
     auto allocation = memoryManager->allocateGraphicsMemoryForNonSvmHostPtr(allocationData);
     ASSERT_NE(nullptr, allocation);
     ASSERT_EQ(1u, allocation->getNumGmms());
-    EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER_CACHELINE_MISALIGNED, allocation->getDefaultGmm()->getResourceUsageType());
+    EXPECT_EQ(GmmResourceUsageType::oclSystemMemoryBufferCachelineMisaligned, allocation->getDefaultGmm()->getResourceUsageType());
 
     memoryManager->freeGraphicsMemory(allocation);
 }
@@ -1570,7 +1570,7 @@ TEST_F(WddmMemoryManagerSimpleTest, givenDebugFlagSetWhenNotAlignedPtrIsPassedAn
     EXPECT_EQ(size, allocation->getUnderlyingBufferSize());
     EXPECT_EQ(1u, allocation->getAllocationOffset());
 
-    auto expectedUsage = GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER;
+    auto expectedUsage = GmmResourceUsageType::oclSystemMemoryBuffer;
     EXPECT_EQ(expectedUsage, allocation->getGmm(0)->getResourceUsageType());
 
     memoryManager->freeGraphicsMemory(allocation);
@@ -1588,7 +1588,7 @@ TEST_F(WddmMemoryManagerSimpleTest, givenAllocateGraphicsMemoryForNonSvmHostPtrI
     auto allocation = memoryManager->allocateGraphicsMemoryForNonSvmHostPtr(allocationData);
     EXPECT_NE(nullptr, allocation);
 
-    EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER, allocation->getGmm(0)->getResourceUsageType());
+    EXPECT_EQ(GmmResourceUsageType::oclSystemMemoryBuffer, allocation->getGmm(0)->getResourceUsageType());
     memoryManager->freeGraphicsMemory(allocation);
 }
 
@@ -3208,7 +3208,7 @@ TEST_F(WddmMemoryManagerSimpleTest, givenHostPtrFragmentMappedAtDifferentGpuVaTh
     VariableBackup<MapGpuVirtualAddressFunc> originalBackup(&originalMapGpuVirtualAddressForHostMap, mapGpuVirtualAddressFunc);
     VariableBackup<MapGpuVirtualAddressFunc> gdiBackup(&mapGpuVirtualAddressFunc, &mapGpuVirtualAddressAtShiftedAddressMock);
 
-    auto gmm = std::make_unique<Gmm>(rootDeviceEnvironment->getGmmHelper(), nullptr, MemoryConstants::pageSize, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, GmmRequirements{});
+    auto gmm = std::make_unique<Gmm>(rootDeviceEnvironment->getGmmHelper(), nullptr, MemoryConstants::pageSize, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, GmmRequirements{});
     OsHandleWin osHandle;
     osHandle.gmm = gmm.get();
     osHandle.handle = ALLOCATION_HANDLE;
@@ -3716,7 +3716,7 @@ TEST_F(WddmMemoryManagerSimpleTest, whenAllocationCreatedFromSharedHandleIsDestr
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), nullptr, 0, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements));
+    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), nullptr, 0, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements));
 
     D3DDDI_OPENALLOCATIONINFO allocationInfo;
     allocationInfo.pPrivateDriverData = gmm->gmmResourceInfo->peekHandle();
@@ -5787,7 +5787,7 @@ TEST_F(WddmMemoryManagerTest, givenWddmMemoryManagerWhenCreateFromSharedHandleIs
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), pSysMem, 4096u, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements));
+    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), pSysMem, 4096u, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements));
     void *gmmPtrArray[]{gmm->gmmResourceInfo.get()};
     setSizesFcn(gmmPtrArray, 1u, 1024u, 1u);
 
@@ -5807,8 +5807,8 @@ TEST_F(WddmMemoryManagerTest, givenWddmMemoryManagerWhenCreateFromSharedHandleIs
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), pSysMem, 4096u, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements));
-    std::unique_ptr<Gmm> gmm2(new Gmm(rootDeviceEnvironment->getGmmHelper(), pSysMem, 4096u, 0, GMM_RESOURCE_USAGE_OCL_IMAGE, {}, gmmRequirements));
+    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), pSysMem, 4096u, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements));
+    std::unique_ptr<Gmm> gmm2(new Gmm(rootDeviceEnvironment->getGmmHelper(), pSysMem, 4096u, 0, GmmResourceUsageType::oclImage, {}, gmmRequirements));
     void *gmmPtrArray[]{gmm->gmmResourceInfo.get(), gmm2->gmmResourceInfo.get()};
     setSizesFcn(gmmPtrArray, 2u, 1024u, 1u);
 
@@ -5850,7 +5850,7 @@ TEST_F(WddmMemoryManagerTest, givenWddmMemoryManagerWhenCreateFromSharedHandleIs
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), pSysMem, 4096u, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements));
+    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), pSysMem, 4096u, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements));
     void *gmmPtrArray[]{gmm->gmmResourceInfo.get()};
     setSizesFcn(gmmPtrArray, 1u, 1024u, 1u);
 
@@ -5887,7 +5887,7 @@ TEST_F(WddmMemoryManagerTest, givenWddmMemoryManagerWhenFreeAllocFromSharedHandl
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), pSysMem, 4096u, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements));
+    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), pSysMem, 4096u, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements));
     void *gmmPtrArray[]{gmm->gmmResourceInfo.get()};
     setSizesFcn(gmmPtrArray, 1u, 1024u, 1u);
 
@@ -5925,7 +5925,7 @@ TEST_F(WddmMemoryManagerTest, givenWddmMemoryManagerSizeZeroWhenCreateFromShared
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), pSysMem, size, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements));
+    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), pSysMem, size, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements));
     void *gmmPtrArray[]{gmm->gmmResourceInfo.get()};
     setSizesFcn(gmmPtrArray, 1u, 1024u, 1u);
 
@@ -5943,7 +5943,7 @@ TEST_F(WddmMemoryManagerTest, whenOpenSharedHandleThenRegisterAllocationSize) {
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), pSysMem, size, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements));
+    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), pSysMem, size, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements));
     void *gmmPtrArray[]{gmm->gmmResourceInfo.get()};
     setSizesFcn(gmmPtrArray, 1u, 1024u, 1u);
 
@@ -5998,7 +5998,7 @@ HWTEST_F(WddmMemoryManagerTest, givenInternalHeapOrLinearStreamTypeWhenAllocatin
         auto allocation = memoryManager->allocateGraphicsMemoryWithProperties(properties, nullptr);
 
         ASSERT_NE(nullptr, allocation);
-        EXPECT_TRUE(allocation->getDefaultGmm()->getResourceUsageType() == GMM_RESOURCE_USAGE_TYPE::GMM_RESOURCE_USAGE_OCL_STATE_HEAP_BUFFER);
+        EXPECT_TRUE(allocation->getDefaultGmm()->getResourceUsageType() == GmmResourceUsageType::oclStateHeapBuffer);
 
         memoryManager->freeGraphicsMemory(allocation);
     }
@@ -6009,7 +6009,7 @@ HWTEST_F(WddmMemoryManagerTest, givenInternalHeapOrLinearStreamTypeWhenAllocatin
         auto allocation = memoryManager->allocateGraphicsMemoryWithProperties(properties, nullptr);
 
         ASSERT_NE(nullptr, allocation);
-        EXPECT_TRUE(allocation->getDefaultGmm()->getResourceUsageType() == GMM_RESOURCE_USAGE_TYPE::GMM_RESOURCE_USAGE_OCL_STATE_HEAP_BUFFER);
+        EXPECT_TRUE(allocation->getDefaultGmm()->getResourceUsageType() == GmmResourceUsageType::oclStateHeapBuffer);
 
         memoryManager->freeGraphicsMemory(allocation);
     }
@@ -6046,7 +6046,7 @@ TEST_F(WddmMemoryManagerTest, givenWddmMemoryManagerWhenCreateFromSharedHandleFa
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), pSysMem, size, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements));
+    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), pSysMem, size, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements));
     void *gmmPtrArray[]{gmm->gmmResourceInfo.get()};
     setSizesFcn(gmmPtrArray, 1u, 1024u, 1u);
 
@@ -6243,7 +6243,7 @@ TEST_F(WddmMemoryManagerTest, GivenThreeOsHandlesWhenAskedForDestroyAllocationsT
     gmmRequirements.preferCompressed = false;
     osHandle0->handle = ALLOCATION_HANDLE;
     storage.fragmentStorageData[0].freeTheFragment = true;
-    osHandle0->gmm = new Gmm(rootDeviceEnvironment->getGmmHelper(), pSysMem, 4096u, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements);
+    osHandle0->gmm = new Gmm(rootDeviceEnvironment->getGmmHelper(), pSysMem, 4096u, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements);
 
     storage.fragmentStorageData[1].osHandleStorage = osHandle1;
     osHandle1->handle = ALLOCATION_HANDLE;
@@ -6254,7 +6254,7 @@ TEST_F(WddmMemoryManagerTest, GivenThreeOsHandlesWhenAskedForDestroyAllocationsT
     storage.fragmentStorageData[2].osHandleStorage = osHandle2;
     osHandle2->handle = ALLOCATION_HANDLE;
     storage.fragmentStorageData[2].freeTheFragment = true;
-    osHandle2->gmm = new Gmm(rootDeviceEnvironment->getGmmHelper(), pSysMem, 4096u, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements);
+    osHandle2->gmm = new Gmm(rootDeviceEnvironment->getGmmHelper(), pSysMem, 4096u, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements);
     storage.fragmentStorageData[2].residency = new ResidencyData(maxOsContextCount);
 
     memoryManager->cleanOsHandles(storage, 0);
@@ -6314,7 +6314,7 @@ TEST_F(WddmMemoryManagerTest, givenManagerWithDisabledDeferredDeleterWhenMapGpuV
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), ptr, size, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements));
+    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), ptr, size, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements));
 
     memoryManager->setDeferredDeleter(nullptr);
     setMapGpuVaFailConfigFcn(0, 1);
@@ -6333,7 +6333,7 @@ TEST_F(WddmMemoryManagerTest, givenManagerWithEnabledDeferredDeleterWhenFirstMap
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), ptr, size, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements));
+    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), ptr, size, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements));
 
     MockDeferredDeleter *deleter = new MockDeferredDeleter;
     memoryManager->setDeferredDeleter(deleter);
@@ -6355,7 +6355,7 @@ TEST_F(WddmMemoryManagerTest, givenManagerWithEnabledDeferredDeleterWhenFirstAnd
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), ptr, size, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements));
+    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), ptr, size, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements));
 
     MockDeferredDeleter *deleter = new MockDeferredDeleter;
     memoryManager->setDeferredDeleter(deleter);
@@ -6851,7 +6851,7 @@ TEST_F(MockWddmMemoryManagerTest, givenCompressedAllocationWhenMappedGpuVaAndPag
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), reinterpret_cast<void *>(123), 4096u, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements));
+    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), reinterpret_cast<void *>(123), 4096u, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements));
     gmm->setCompressionEnabled(true);
     D3DGPU_VIRTUAL_ADDRESS gpuVa = 0;
     WddmMock wddm(*executionEnvironment.rootDeviceEnvironments[1].get());
@@ -6888,7 +6888,7 @@ TEST_F(MockWddmMemoryManagerTest, givenCompressedAllocationWhenMappedGpuVaAndPag
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), reinterpret_cast<void *>(123), 4096u, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements));
+    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), reinterpret_cast<void *>(123), 4096u, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements));
     gmm->setCompressionEnabled(true);
     D3DGPU_VIRTUAL_ADDRESS gpuVa = 0;
     WddmMock wddm(*executionEnvironment.rootDeviceEnvironments[1].get());
@@ -6926,7 +6926,7 @@ TEST_F(MockWddmMemoryManagerTest, givenCompressedAllocationWhenMappedGpuVaAndPag
 
 TEST_F(MockWddmMemoryManagerTest, givenCompressedAllocationWhenUpdatingAuxTableFailsWhileMappingGpuVaThenMappingIsUndone) {
     auto rootDeviceEnvironment = executionEnvironment.rootDeviceEnvironments[1].get();
-    auto gmm = std::make_unique<Gmm>(rootDeviceEnvironment->getGmmHelper(), reinterpret_cast<void *>(123), 4096u, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, GmmRequirements{});
+    auto gmm = std::make_unique<Gmm>(rootDeviceEnvironment->getGmmHelper(), reinterpret_cast<void *>(123), 4096u, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, GmmRequirements{});
     gmm->setCompressionEnabled(true);
     WddmMock wddm(*rootDeviceEnvironment);
     wddm.init();
@@ -7053,7 +7053,7 @@ TEST_F(MockWddmMemoryManagerTest, givenNonCompressedAllocationWhenMappedGpuVaThe
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), reinterpret_cast<void *>(123), 4096u, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements));
+    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), reinterpret_cast<void *>(123), 4096u, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements));
     gmm->setCompressionEnabled(false);
     D3DGPU_VIRTUAL_ADDRESS gpuVa = 0;
     WddmMock wddm(*rootDeviceEnvironment);
@@ -7082,7 +7082,7 @@ TEST_F(MockWddmMemoryManagerTest, givenFailingAllocationWhenMappedGpuVaThenRetur
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), reinterpret_cast<void *>(123), 4096u, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements));
+    std::unique_ptr<Gmm> gmm(new Gmm(rootDeviceEnvironment->getGmmHelper(), reinterpret_cast<void *>(123), 4096u, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements));
     gmm->setCompressionEnabled(false);
     D3DGPU_VIRTUAL_ADDRESS gpuVa = 0;
     WddmMock wddm(*rootDeviceEnvironment);
@@ -7113,7 +7113,7 @@ TEST_F(MockWddmMemoryManagerTest, givenCompressedFlagSetWhenInternalIsUnsetThenD
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    auto myGmm = std::make_unique<Gmm>(rootDeviceEnvironment->getGmmHelper(), reinterpret_cast<void *>(123), 4096u, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements);
+    auto myGmm = std::make_unique<Gmm>(rootDeviceEnvironment->getGmmHelper(), reinterpret_cast<void *>(123), 4096u, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
     myGmm->setCompressionEnabled(false);
     static_cast<MockGmmResourceInfo *>(myGmm->gmmResourceInfo.get())->mockResourceCreateParams.Flags.Info.RenderCompressed = 1;
 
@@ -7152,7 +7152,7 @@ HWTEST_F(MockWddmMemoryManagerTest, givenCompressedFlagSetWhenInternalIsSetThenU
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    auto myGmm = std::make_unique<Gmm>(rootDeviceEnvironment->getGmmHelper(), reinterpret_cast<void *>(123), 4096u, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements);
+    auto myGmm = std::make_unique<Gmm>(rootDeviceEnvironment->getGmmHelper(), reinterpret_cast<void *>(123), 4096u, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
     myGmm->setCompressionEnabled(true);
     static_cast<MockGmmResourceInfo *>(myGmm->gmmResourceInfo.get())->mockResourceCreateParams.Flags.Info.RenderCompressed = 1;
 
@@ -7176,7 +7176,7 @@ HWTEST_F(MockWddmMemoryManagerTest, givenCompressedFlagSetWhenInternalIsSetThenU
 
 TEST_F(MockWddmMemoryManagerTest, givenCompressedGmmAndContextWithoutPageTableManagerWhenMappingGpuVaThenAbortIsCalled) {
     auto rootDeviceEnvironment = executionEnvironment.rootDeviceEnvironments[1].get();
-    auto gmm = std::make_unique<Gmm>(rootDeviceEnvironment->getGmmHelper(), reinterpret_cast<void *>(123), 4096u, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, GmmRequirements{});
+    auto gmm = std::make_unique<Gmm>(rootDeviceEnvironment->getGmmHelper(), reinterpret_cast<void *>(123), 4096u, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, GmmRequirements{});
     gmm->setCompressionEnabled(true);
     WddmMock wddm(*rootDeviceEnvironment);
     wddm.init();

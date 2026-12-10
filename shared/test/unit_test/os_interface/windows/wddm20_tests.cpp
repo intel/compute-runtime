@@ -49,7 +49,7 @@ std::unique_ptr<Gmm> getGmm(void *ptr, size_t size, GmmHelper *gmmHelper) {
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    auto gmm = std::make_unique<Gmm>(gmmHelper, alignedPtr, alignedSize, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements);
+    auto gmm = std::make_unique<Gmm>(gmmHelper, alignedPtr, alignedSize, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
     EXPECT_NE(gmm->gmmResourceInfo.get(), nullptr);
     return gmm;
 }
@@ -83,7 +83,7 @@ TEST_F(Wddm20Tests, givenNullPageTableManagerAndCompressedResourceWhenMappingGpu
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    auto gmm = std::unique_ptr<Gmm>(new Gmm(getGmmHelper(), nullptr, 1, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements));
+    auto gmm = std::unique_ptr<Gmm>(new Gmm(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements));
     auto mockGmmRes = reinterpret_cast<MockGmmResourceInfo *>(gmm->gmmResourceInfo.get());
     mockGmmRes->setUnifiedAuxTranslationCapable();
 
@@ -773,8 +773,8 @@ TEST_F(Wddm20WithMockGdiDllTests, givenSharedHandlesWhenCreateGraphicsAllocation
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    std::unique_ptr<Gmm> gmm(new Gmm(getGmmHelper(), pSysMem, 4096u, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements));
-    std::unique_ptr<Gmm> gmm2(new Gmm(getGmmHelper(), pSysMem, 4096u, 0, GMM_RESOURCE_USAGE_OCL_IMAGE, {}, gmmRequirements));
+    std::unique_ptr<Gmm> gmm(new Gmm(getGmmHelper(), pSysMem, 4096u, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements));
+    std::unique_ptr<Gmm> gmm2(new Gmm(getGmmHelper(), pSysMem, 4096u, 0, GmmResourceUsageType::oclImage, {}, gmmRequirements));
     void *gmmPtrArray[]{gmm->gmmResourceInfo.get(), gmm2->gmmResourceInfo.get()};
     auto status = setSizesFcn(gmmPtrArray, 2u, 1024u, 1u);
     EXPECT_EQ(0u, static_cast<uint32_t>(status));
@@ -829,7 +829,7 @@ TEST_F(Wddm20WithMockGdiDllTests, givenSharedHandleWhenCreateGraphicsAllocationF
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    std::unique_ptr<Gmm> gmm(new Gmm(getGmmHelper(), pSysMem, sizeAlignedTo64Kb, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements));
+    std::unique_ptr<Gmm> gmm(new Gmm(getGmmHelper(), pSysMem, sizeAlignedTo64Kb, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements));
     void *gmmPtrArray[]{gmm->gmmResourceInfo.get()};
     auto status = setSizesFcn(gmmPtrArray, 1u, 1024u, 1u);
     EXPECT_EQ(0u, static_cast<uint32_t>(status));
@@ -871,7 +871,7 @@ TEST_F(Wddm20WithMockGdiDllTests, givenSharedHandleWhenCreateGraphicsAllocationF
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    std::unique_ptr<Gmm> gmm(new Gmm(getGmmHelper(), pSysMem, 4096u, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements));
+    std::unique_ptr<Gmm> gmm(new Gmm(getGmmHelper(), pSysMem, 4096u, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements));
     void *gmmPtrArray[]{gmm->gmmResourceInfo.get()};
     auto status = setSizesFcn(gmmPtrArray, 1u, 1024u, 1u);
     EXPECT_EQ(0u, static_cast<uint32_t>(status));
@@ -889,7 +889,7 @@ TEST_F(Wddm20WithMockGdiDllTests, givenSharedHandleWhenCreateGraphicsAllocationF
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    std::unique_ptr<Gmm> gmm(new Gmm(getGmmHelper(), pSysMem, 4096u, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements));
+    std::unique_ptr<Gmm> gmm(new Gmm(getGmmHelper(), pSysMem, 4096u, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements));
     void *gmmPtrArray[]{gmm->gmmResourceInfo.get()};
     auto status = setSizesFcn(gmmPtrArray, 1u, 1024u, 1u);
     EXPECT_EQ(0u, static_cast<uint32_t>(status));
@@ -1280,7 +1280,7 @@ TEST_F(Wddm20Tests, whenCreateAllocation64kFailsThenReturnFalse) {
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    auto gmm = std::make_unique<Gmm>(rootDeviceEnvironment->getGmmHelper(), fakePtr, 100, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements);
+    auto gmm = std::make_unique<Gmm>(rootDeviceEnvironment->getGmmHelper(), fakePtr, 100, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
     WddmAllocation allocation(0, 1u /*num gmms*/, AllocationType::unknown, fakePtr, canonizedAddress, 100, nullptr, MemoryPool::memoryNull, 0u, 1u);
     allocation.setDefaultGmm(std::move(gmm));
 
@@ -2352,7 +2352,7 @@ TEST_F(WddmTestWithMockGdiDll, givenNoPatIndexOverrideWhenMapGpuVirtualAddressTh
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    allocation.setDefaultGmm(std::make_unique<Gmm>(getGmmHelper(), nullptr, 1, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements));
+    allocation.setDefaultGmm(std::make_unique<Gmm>(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements));
     auto status = wddm->createAllocation(&allocation);
     EXPECT_EQ(STATUS_SUCCESS, status);
 
@@ -2363,7 +2363,7 @@ TEST_F(WddmTestWithMockGdiDll, givenNoPatIndexOverrideWhenMapGpuVirtualAddressTh
     GMM_DRIVERPROTECTION expectedDriverProtection = {};
     expectedDriverProtection.Value = gmmResourceInfo->getDriverProtectionBits();
     auto &productHelper = wddm->rootDeviceEnvironment.getHelper<ProductHelper>();
-    expectedDriverProtection.PATIndex = productHelper.overridePatIndex(CacheSettingsHelper::isUncachedType(gmmResourceInfo->getCachePolicyUsage()), expectedDriverProtection.PATIndex, AllocationType::unknown);
+    expectedDriverProtection.PATIndex = productHelper.overridePatIndex(CacheSettingsHelper::isUncachedType(allocation.getDefaultGmm()->getResourceUsageType()), expectedDriverProtection.PATIndex, AllocationType::unknown);
     EXPECT_EQ(expectedDriverProtection.Value, lastCallMapGpuVa->DriverProtection);
     wddm->destroyAllocation(&allocation, nullptr);
 }
@@ -2381,7 +2381,7 @@ TEST_F(WddmTestWithMockGdiDll, givenOverridePatIndexFlagWhenMapGpuVirtualAddress
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    allocation.setDefaultGmm(std::make_unique<Gmm>(getGmmHelper(), nullptr, 1, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements));
+    allocation.setDefaultGmm(std::make_unique<Gmm>(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements));
     auto status = wddm->createAllocation(&allocation);
     EXPECT_EQ(STATUS_SUCCESS, status);
 
@@ -2404,7 +2404,7 @@ TEST_F(WddmTestWithMockGdiDll, givenOverridePatIndexForAllocationsFlagMatchingAl
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    allocation.setDefaultGmm(std::make_unique<Gmm>(getGmmHelper(), nullptr, 1, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements));
+    allocation.setDefaultGmm(std::make_unique<Gmm>(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements));
     auto status = wddm->createAllocation(&allocation);
     EXPECT_EQ(STATUS_SUCCESS, status);
 
@@ -2427,7 +2427,7 @@ TEST_F(WddmTestWithMockGdiDll, givenOverridePatIndexForAllocationsFlagNotMatchin
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    allocation.setDefaultGmm(std::make_unique<Gmm>(getGmmHelper(), nullptr, 1, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements));
+    allocation.setDefaultGmm(std::make_unique<Gmm>(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements));
     auto status = wddm->createAllocation(&allocation);
     EXPECT_EQ(STATUS_SUCCESS, status);
 
@@ -2446,9 +2446,7 @@ TEST_F(WddmTestWithMockGdiDll, givenUncachedUsageWhenMapGpuVirtualAddressThenDri
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    auto gmm = std::unique_ptr<Gmm>(new Gmm(getGmmHelper(), nullptr, 1, 0, GMM_RESOURCE_USAGE_OCL_BUFFER_CACHELINE_MISALIGNED, {}, gmmRequirements));
-    auto mockGmmResourceInfo = reinterpret_cast<MockGmmResourceInfo *>(gmm->gmmResourceInfo.get());
-    mockGmmResourceInfo->usageType = GMM_RESOURCE_USAGE_OCL_BUFFER_CACHELINE_MISALIGNED;
+    auto gmm = std::unique_ptr<Gmm>(new Gmm(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBufferCachelineMisaligned, {}, gmmRequirements));
 
     allocation.setDefaultGmm(std::move(gmm));
     auto status = wddm->createAllocation(&allocation);

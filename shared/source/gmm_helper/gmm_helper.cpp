@@ -39,15 +39,15 @@ const RootDeviceEnvironment &GmmHelper::getRootDeviceEnvironment() const {
 }
 
 void GmmHelper::initMocsDefaults() {
-    this->mocsL1Enabled = this->getDefaultMOCS(GMM_RESOURCE_USAGE_OCL_BUFFER_CONST);
-    this->mocsL3Enabled = this->getDefaultMOCS(GMM_RESOURCE_USAGE_OCL_BUFFER);
-    this->mocsUncached = this->getDefaultMOCS(GMM_RESOURCE_USAGE_OCL_BUFFER_CACHELINE_MISALIGNED);
+    this->mocsL1Enabled = this->getDefaultMOCS(GmmResourceUsageType::oclBufferConst);
+    this->mocsL3Enabled = this->getDefaultMOCS(GmmResourceUsageType::oclBuffer);
+    this->mocsUncached = this->getDefaultMOCS(GmmResourceUsageType::oclBufferCachelineMisaligned);
     rootDeviceEnvironment.getHelper<GfxCoreHelper>().initCommandLevelMocsDefaults(*this);
 }
 
 uint32_t GmmHelper::getMOCS(const Gmm &gmm, GmmResourceUsageType type) const {
     if (this->allResourcesUncached || (debugManager.flags.ForceAllResourcesUncached.get() == true)) {
-        type = GMM_RESOURCE_USAGE_OCL_BUFFER_CACHELINE_MISALIGNED;
+        type = GmmResourceUsageType::oclBufferCachelineMisaligned;
     }
 
     if (this->rootDeviceEnvironment.getProductHelper().deferMOCSToPatIndex(this->rootDeviceEnvironment.isWddmOnLinux())) {

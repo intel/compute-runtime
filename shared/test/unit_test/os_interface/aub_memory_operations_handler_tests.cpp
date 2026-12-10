@@ -8,7 +8,6 @@
 #include "shared/test/unit_test/os_interface/aub_memory_operations_handler_tests.h"
 
 #include "shared/source/aub/aub_helper.h"
-#include "shared/source/gmm_helper/gmm_lib.h"
 #include "shared/test/common/helpers/engine_descriptor_helper.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/mocks/mock_aub_center.h"
@@ -242,7 +241,7 @@ TEST_F(AubMemoryOperationsHandlerTests, givenAubManagerWhenMakeResidentCalledOnU
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    auto gmm = std::make_unique<MockGmm>(executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper(), nullptr, 1, 0, GMM_RESOURCE_USAGE_OCL_BUFFER_CACHELINE_MISALIGNED, StorageInfo{}, gmmRequirements);
+    auto gmm = std::make_unique<MockGmm>(executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBufferCachelineMisaligned, StorageInfo{}, gmmRequirements);
     gmm->setCompressionEnabled(false);
     allocPtr->setDefaultGmm(std::move(gmm));
 

@@ -9,7 +9,6 @@
 
 #include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/gmm_helper/gmm.h"
-#include "shared/source/gmm_helper/gmm_resource_usage_ocl_buffer.h"
 #include "shared/source/helpers/aux_translation.h"
 #include "shared/source/helpers/vec.h"
 #include "shared/test/common/cmd_parse/hw_parse.h"
@@ -169,7 +168,7 @@ struct BlitEnqueueTests : public ::testing::Test {
             GmmRequirements gmmRequirements{};
             gmmRequirements.allowLargePages = true;
             gmmRequirements.preferCompressed = false;
-            graphicsAllocation->setDefaultGmm(std::make_unique<Gmm>(gmmHelper, nullptr, 0, 0, gmmResourceUsageOclBuffer, StorageInfo{}, gmmRequirements));
+            graphicsAllocation->setDefaultGmm(std::make_unique<Gmm>(gmmHelper, nullptr, 0, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements));
         }
 
         if (graphicsAllocation->getDefaultGmm()) {

@@ -7,7 +7,6 @@
 
 #include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/gmm_helper/cache_settings_helper.h"
-#include "shared/source/gmm_helper/gmm_lib.h"
 #include "shared/source/helpers/constants.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/release_helpers/release_helper/release_helper.h"
@@ -43,18 +42,18 @@ TEST(ReleaseHelperPatIndexTests, givenCoherentSystemMemoryWhenSelectingGmmUsageT
     productHelper.isL3FlushAfterPostSyncSupportedResult = true;
 
     releaseHelper.isAppTransientCoherentPatRequiredResult = false;
-    EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER,
-              CacheSettingsHelper::getGmmUsageTypeForCoherentSystemMemory(GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER, productHelper, releaseHelper));
-    EXPECT_EQ(GMM_RESOURCE_USAGE_HW_CONTEXT,
-              CacheSettingsHelper::getGmmUsageTypeForCoherentSystemMemory(GMM_RESOURCE_USAGE_HW_CONTEXT, productHelper, releaseHelper));
-    EXPECT_EQ(GMM_RESOURCE_USAGE_FINE_GRAINED_COHERENT,
-              CacheSettingsHelper::getGmmUsageTypeForCoherentSystemMemory(GMM_RESOURCE_USAGE_FINE_GRAINED_COHERENT, productHelper, releaseHelper));
-    EXPECT_EQ(GMM_RESOURCE_USAGE_FINE_GRAINED_COHERENT,
-              CacheSettingsHelper::getGmmUsageTypeForCoherentSystemMemory(GMM_RESOURCE_USAGE_OCL_BUFFER, productHelper, releaseHelper));
+    EXPECT_EQ(GmmResourceUsageType::oclSystemMemoryBuffer,
+              CacheSettingsHelper::getGmmUsageTypeForCoherentSystemMemory(GmmResourceUsageType::oclSystemMemoryBuffer, productHelper, releaseHelper));
+    EXPECT_EQ(GmmResourceUsageType::hwContext,
+              CacheSettingsHelper::getGmmUsageTypeForCoherentSystemMemory(GmmResourceUsageType::hwContext, productHelper, releaseHelper));
+    EXPECT_EQ(GmmResourceUsageType::fineGrainedCoherent,
+              CacheSettingsHelper::getGmmUsageTypeForCoherentSystemMemory(GmmResourceUsageType::fineGrainedCoherent, productHelper, releaseHelper));
+    EXPECT_EQ(GmmResourceUsageType::fineGrainedCoherent,
+              CacheSettingsHelper::getGmmUsageTypeForCoherentSystemMemory(GmmResourceUsageType::oclBuffer, productHelper, releaseHelper));
 
     releaseHelper.isAppTransientCoherentPatRequiredResult = true;
-    EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER,
-              CacheSettingsHelper::getGmmUsageTypeForCoherentSystemMemory(GMM_RESOURCE_USAGE_FINE_GRAINED_COHERENT, productHelper, releaseHelper));
+    EXPECT_EQ(GmmResourceUsageType::oclSystemMemoryBuffer,
+              CacheSettingsHelper::getGmmUsageTypeForCoherentSystemMemory(GmmResourceUsageType::fineGrainedCoherent, productHelper, releaseHelper));
 }
 
 TEST(ReleaseHelperPatIndexTests, givenNoL3FlushAfterPostSyncSupportWhenSelectingGmmUsageForCoherentSystemMemoryThenPreservePreferredUsage) {
@@ -62,8 +61,8 @@ TEST(ReleaseHelperPatIndexTests, givenNoL3FlushAfterPostSyncSupportWhenSelecting
     MockReleaseHelper releaseHelper;
     productHelper.isL3FlushAfterPostSyncSupportedResult = false;
 
-    EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_BUFFER,
-              CacheSettingsHelper::getGmmUsageTypeForCoherentSystemMemory(GMM_RESOURCE_USAGE_OCL_BUFFER, productHelper, releaseHelper));
+    EXPECT_EQ(GmmResourceUsageType::oclBuffer,
+              CacheSettingsHelper::getGmmUsageTypeForCoherentSystemMemory(GmmResourceUsageType::oclBuffer, productHelper, releaseHelper));
 }
 
 TEST(ReleaseHelperPatIndexTests, givenMisalignedUserPtrDestinationWhenSelectingGmmUsageThenUse2WayCoherencyOrUncachedIfOnlyAppTransientPatIsAvailable) {
@@ -76,11 +75,11 @@ TEST(ReleaseHelperPatIndexTests, givenMisalignedUserPtrDestinationWhenSelectingG
     constexpr size_t size = 13u;
 
     releaseHelper.isAppTransientCoherentPatRequiredResult = false;
-    EXPECT_EQ(GMM_RESOURCE_USAGE_HW_CONTEXT,
+    EXPECT_EQ(GmmResourceUsageType::hwContext,
               CacheSettingsHelper::getGmmUsageTypeForUserPtr(true, userPtr, size, hwInfo, releaseHelper));
 
     releaseHelper.isAppTransientCoherentPatRequiredResult = true;
-    EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER_CACHELINE_MISALIGNED,
+    EXPECT_EQ(GmmResourceUsageType::oclSystemMemoryBufferCachelineMisaligned,
               CacheSettingsHelper::getGmmUsageTypeForUserPtr(true, userPtr, size, hwInfo, releaseHelper));
 }
 
@@ -92,17 +91,17 @@ TEST(ReleaseHelperPatIndexTests, givenCachelineMisalignedUserPtrWhenSelectingGmm
     MockReleaseHelper releaseHelper;
 
     releaseHelper.isAppTransientCoherentPatRequiredResult = false;
-    EXPECT_EQ(GMM_RESOURCE_USAGE_HW_CONTEXT, CacheSettingsHelper::getGmmUsageTypeForCachelineMisalignedUserPtr(hwInfoWith2WayCoherency, releaseHelper));
-    EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER, CacheSettingsHelper::getGmmUsageTypeForCachelineMisalignedUserPtr(hwInfoWithout2WayCoherency, releaseHelper));
+    EXPECT_EQ(GmmResourceUsageType::hwContext, CacheSettingsHelper::getGmmUsageTypeForCachelineMisalignedUserPtr(hwInfoWith2WayCoherency, releaseHelper));
+    EXPECT_EQ(GmmResourceUsageType::oclSystemMemoryBuffer, CacheSettingsHelper::getGmmUsageTypeForCachelineMisalignedUserPtr(hwInfoWithout2WayCoherency, releaseHelper));
 
     releaseHelper.isAppTransientCoherentPatRequiredResult = true;
-    EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER_CACHELINE_MISALIGNED, CacheSettingsHelper::getGmmUsageTypeForCachelineMisalignedUserPtr(hwInfoWith2WayCoherency, releaseHelper));
-    EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER_CACHELINE_MISALIGNED, CacheSettingsHelper::getGmmUsageTypeForCachelineMisalignedUserPtr(hwInfoWithout2WayCoherency, releaseHelper));
+    EXPECT_EQ(GmmResourceUsageType::oclSystemMemoryBufferCachelineMisaligned, CacheSettingsHelper::getGmmUsageTypeForCachelineMisalignedUserPtr(hwInfoWith2WayCoherency, releaseHelper));
+    EXPECT_EQ(GmmResourceUsageType::oclSystemMemoryBufferCachelineMisaligned, CacheSettingsHelper::getGmmUsageTypeForCachelineMisalignedUserPtr(hwInfoWithout2WayCoherency, releaseHelper));
 
     debugManager.flags.Disable2WayCoherencyOverride.set(true);
-    EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER, CacheSettingsHelper::getGmmUsageTypeForCachelineMisalignedUserPtr(hwInfoWith2WayCoherency, releaseHelper));
+    EXPECT_EQ(GmmResourceUsageType::oclSystemMemoryBuffer, CacheSettingsHelper::getGmmUsageTypeForCachelineMisalignedUserPtr(hwInfoWith2WayCoherency, releaseHelper));
     releaseHelper.isAppTransientCoherentPatRequiredResult = false;
-    EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER, CacheSettingsHelper::getGmmUsageTypeForCachelineMisalignedUserPtr(hwInfoWith2WayCoherency, releaseHelper));
+    EXPECT_EQ(GmmResourceUsageType::oclSystemMemoryBuffer, CacheSettingsHelper::getGmmUsageTypeForCachelineMisalignedUserPtr(hwInfoWith2WayCoherency, releaseHelper));
 }
 
 TEST(ReleaseHelperPatIndexTests, givenOnlyAppTransientPatAvailableWhenUserPtrIsNotMisalignedDestinationThenUseAppTransientUsage) {
@@ -114,13 +113,13 @@ TEST(ReleaseHelperPatIndexTests, givenOnlyAppTransientPatAvailableWhenUserPtrIsN
     const auto misalignedPtr = reinterpret_cast<const void *>(0x1001);
     const auto alignedPtr = reinterpret_cast<const void *>(MemoryConstants::cacheLineSize);
 
-    EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER,
+    EXPECT_EQ(GmmResourceUsageType::oclSystemMemoryBuffer,
               CacheSettingsHelper::getGmmUsageTypeForUserPtr(false, misalignedPtr, 13u, hwInfo, releaseHelper));
-    EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER,
+    EXPECT_EQ(GmmResourceUsageType::oclSystemMemoryBuffer,
               CacheSettingsHelper::getGmmUsageTypeForUserPtr(true, alignedPtr, MemoryConstants::cacheLineSize, hwInfo, releaseHelper));
 
     debugManager.flags.Disable2WayCoherencyOverride.set(true);
-    EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER,
+    EXPECT_EQ(GmmResourceUsageType::oclSystemMemoryBuffer,
               CacheSettingsHelper::getGmmUsageTypeForUserPtr(true, misalignedPtr, 13u, hwInfo, releaseHelper));
 }
 
@@ -134,6 +133,6 @@ TEST(ReleaseHelperPatIndexTests, givenCacheLineAlignedUserPtrWhenSelectingGmmUsa
     const auto userPtr = reinterpret_cast<const void *>(MemoryConstants::cacheLineSize);
     constexpr size_t size = MemoryConstants::cacheLineSize;
 
-    EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER,
+    EXPECT_EQ(GmmResourceUsageType::oclSystemMemoryBuffer,
               CacheSettingsHelper::getGmmUsageTypeForUserPtr(true, userPtr, size, hwInfo, releaseHelper));
 }

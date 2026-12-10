@@ -701,7 +701,7 @@ uint64_t getUserPtrPatIndex(const Drm &drm, Gmm &gmm) {
 }
 
 std::unique_ptr<Gmm> overrideUserPtrPatIndex(const Drm &drm, GmmResourceUsageType usageType, BufferObject &bo) {
-    if (usageType == GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER) {
+    if (usageType == GmmResourceUsageType::oclSystemMemoryBuffer) {
         return nullptr;
     }
     auto gmm = drm.createBufferGmm(usageType, userPtrCpuCacheable, userPtrSystemMemory, bo.peekSize());

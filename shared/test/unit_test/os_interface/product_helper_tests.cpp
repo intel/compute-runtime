@@ -603,7 +603,7 @@ HWTEST_F(ProductHelperTest, givenNotLockableAllocationWhenGettingIsBlitCopyRequi
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    auto mockGmm = std::make_unique<MockGmm>(gmmHelper, nullptr, 100, 100, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements);
+    auto mockGmm = std::make_unique<MockGmm>(gmmHelper, nullptr, 100, 100, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
     auto *mockGmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(mockGmm->resourceParamsData.data());
     mockGmmResourceParams->Flags.Info.NotLockable = true;
     graphicsAllocation.setDefaultGmm(std::move(mockGmm));

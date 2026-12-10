@@ -2794,7 +2794,7 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenLockableBufferWhenAllocatingMemory
             ASSERT_NE(nullptr, allocation);
 
             const bool systemMemoryPat = l3FlushAfterPostSyncSupported && lockable;
-            EXPECT_EQ(systemMemoryPat, GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER == allocation->getDefaultGmm()->getResourceUsageType());
+            EXPECT_EQ(systemMemoryPat, GmmResourceUsageType::oclSystemMemoryBuffer == allocation->getDefaultGmm()->getResourceUsageType());
             EXPECT_EQ(systemMemoryPat, 19u == static_cast<DrmAllocation *>(allocation)->getBO()->peekPatIndex());
             memoryManager->freeGraphicsMemory(allocation);
         }
@@ -2958,7 +2958,7 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, GivenMemoryManagerWhenAllocateGraphicsM
     EXPECT_NE(0u, imageGraphicsAllocation->getGpuAddress());
     EXPECT_EQ(nullptr, imageGraphicsAllocation->getUnderlyingBuffer());
 
-    EXPECT_TRUE(imageGraphicsAllocation->getDefaultGmm()->getResourceUsageType() == GMM_RESOURCE_USAGE_TYPE::GMM_RESOURCE_USAGE_OCL_IMAGE);
+    EXPECT_TRUE(imageGraphicsAllocation->getDefaultGmm()->getResourceUsageType() == GmmResourceUsageType::oclImage);
 
     EXPECT_EQ(1u, this->mock->createParamsHandle);
     EXPECT_EQ(imgInfo.size, this->mock->createParamsSize);
@@ -3582,7 +3582,7 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenDrmMemoryManagerAndUnifiedAuxCapab
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    auto gmm = std::make_unique<Gmm>(rootDeviceEnvironment->getGmmHelper(), nullptr, 123, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements);
+    auto gmm = std::make_unique<Gmm>(rootDeviceEnvironment->getGmmHelper(), nullptr, 123, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
     auto allocation = memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{rootDeviceIndex, MemoryConstants::pageSize});
     allocation->setDefaultGmm(std::move(gmm));
 

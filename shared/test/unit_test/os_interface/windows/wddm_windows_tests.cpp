@@ -66,7 +66,7 @@ Gmm *getGmm(void *ptr, size_t size, GmmHelper *gmmHelper) {
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    Gmm *gmm = new Gmm(gmmHelper, alignedPtr, alignedSize, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, {}, gmmRequirements);
+    Gmm *gmm = new Gmm(gmmHelper, alignedPtr, alignedSize, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements);
     EXPECT_NE(gmm->gmmResourceInfo.get(), nullptr);
     return gmm;
 }

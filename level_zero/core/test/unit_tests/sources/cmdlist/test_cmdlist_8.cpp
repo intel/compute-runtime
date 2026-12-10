@@ -6,7 +6,6 @@
  */
 
 #include "shared/source/gmm_helper/gmm.h"
-#include "shared/source/gmm_helper/gmm_resource_usage_ocl_buffer.h"
 #include "shared/source/utilities/wait_util.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/libult/ult_command_stream_receiver.h"
@@ -912,7 +911,7 @@ HWTEST_F(AppendMemoryLockedCopyTest, givenDeviceUsmAllocationWhenPreferCopyThrou
         GmmRequirements gmmRequirements{};
         gmmRequirements.allowLargePages = true;
         gmmRequirements.preferCompressed = false;
-        deviceAllocation->setDefaultGmm(std::make_unique<Gmm>(device->getNEODevice()->getRootDeviceEnvironment().getGmmHelper(), nullptr, 1, 0, gmmResourceUsageOclBuffer, StorageInfo{}, gmmRequirements));
+        deviceAllocation->setDefaultGmm(std::make_unique<Gmm>(device->getNEODevice()->getRootDeviceEnvironment().getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements));
     }
 
     deviceAllocation->getDefaultGmm()->setCompressionEnabled(false);
@@ -944,7 +943,7 @@ HWTEST_F(AppendMemoryLockedCopyTest, givenCompressedSourceUsmAllocationWhenPrefe
         GmmRequirements gmmRequirements{};
         gmmRequirements.allowLargePages = true;
         gmmRequirements.preferCompressed = false;
-        deviceAllocation->setDefaultGmm(std::make_unique<Gmm>(device->getNEODevice()->getRootDeviceEnvironment().getGmmHelper(), nullptr, 1, 0, gmmResourceUsageOclBuffer, StorageInfo{}, gmmRequirements));
+        deviceAllocation->setDefaultGmm(std::make_unique<Gmm>(device->getNEODevice()->getRootDeviceEnvironment().getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements));
     }
 
     deviceAllocation->getDefaultGmm()->setCompressionEnabled(true);

@@ -328,7 +328,7 @@ bool IoctlHelperXe::isVmBindDecompressAvailable(uint32_t vmId) {
             probeStorageInfo.memoryBanks = probeMemoryBanks;
             probeStorageInfo.systemMemoryPlacement = !rootDeviceEnvironment.getHelper<GfxCoreHelper>().getEnableLocalMemory(*rootDeviceEnvironment.getHardwareInfo());
             constexpr size_t probeAlignment = 0u;
-            Gmm probeGmm(gmmHelper, nullptr, MemoryConstants::pageSize, probeAlignment, GMM_RESOURCE_USAGE_OCL_BUFFER, probeStorageInfo, GmmRequirements{});
+            Gmm probeGmm(gmmHelper, nullptr, MemoryConstants::pageSize, probeAlignment, GmmResourceUsageType::oclBuffer, probeStorageInfo, GmmRequirements{});
 
             uint64_t probeAddr = MemoryConstants::pageSize;
 

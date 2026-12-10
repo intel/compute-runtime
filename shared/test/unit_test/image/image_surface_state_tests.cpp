@@ -74,7 +74,7 @@ HWTEST2_PRODUCT_F(ImageSurfaceStateTests, givenImageInfoWhenSetImageSurfaceState
     EXPECT_EQ(castSurfaceState->getSurfaceHorizontalAlignment(), static_cast<typename RENDER_SURFACE_STATE::SURFACE_HORIZONTAL_ALIGNMENT>(mockGmm->gmmResourceInfo->getHAlignSurfaceState()));
     EXPECT_EQ(castSurfaceState->getSurfaceVerticalAlignment(), static_cast<typename RENDER_SURFACE_STATE::SURFACE_VERTICAL_ALIGNMENT>(mockGmm->gmmResourceInfo->getVAlignSurfaceState()));
     EXPECT_EQ(castSurfaceState->getTileMode(), mockGmm->gmmResourceInfo->getTileModeSurfaceState());
-    EXPECT_EQ(castSurfaceState->getMemoryObjectControlState(), gmmHelper->getMOCS(*mockGmm, GMM_RESOURCE_USAGE_OCL_IMAGE));
+    EXPECT_EQ(castSurfaceState->getMemoryObjectControlState(), gmmHelper->getMOCS(*mockGmm, GmmResourceUsageType::oclImage));
     if constexpr (IsAtMostXeCore::isMatched<productFamily>()) {
         EXPECT_EQ(static_cast<uint32_t>(castSurfaceState->getCoherencyType()), UnitTestHelper<FamilyType>::getCoherencyTypeSupported(false));
     }

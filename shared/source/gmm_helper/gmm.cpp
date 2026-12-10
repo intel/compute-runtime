@@ -13,6 +13,7 @@
 #include "shared/source/gmm_helper/gmm_format.h"
 #include "shared/source/gmm_helper/gmm_format_helper.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
+#include "shared/source/gmm_helper/gmm_resource_usage_helper.h"
 #include "shared/source/gmm_helper/resource_info.h"
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/basic_math.h"
@@ -43,7 +44,7 @@ Gmm::Gmm(GmmHelper *gmmHelper, const void *alignedPtr, size_t alignedSize, size_
         }
     }
 
-    resourceParams->Usage = static_cast<GMM_RESOURCE_USAGE_TYPE_ENUM>(gmmResourceUsage);
+    this->setResourceUsageType(gmmResourceUsage);
     resourceParams->Flags.Info.Linear = 1;
 
     this->preferNoCpuAccess = CacheSettingsHelper::preferNoCpuAccess(gmmResourceUsage, gmmHelper->getRootDeviceEnvironment());
@@ -172,7 +173,7 @@ void Gmm::setupImageResourceParams(ImageInfo &imgInfo, bool preferCompressed) {
     auto &productHelper = gmmHelper->getRootDeviceEnvironment().getHelper<ProductHelper>();
     resourceParams->NoGfxMemory = 1; // dont allocate, only query for params
 
-    resourceParams->Usage = static_cast<GMM_RESOURCE_USAGE_TYPE_ENUM>(CacheSettingsHelper::getGmmUsageType(AllocationType::image, false, productHelper, hwInfo));
+    this->setResourceUsageType(CacheSettingsHelper::getGmmUsageType(AllocationType::image, false, productHelper, hwInfo));
 
     resourceParams->Format = toGmmResourceFormat(imgInfo.surfaceFormat->gmmSurfaceFormat);
     resourceParams->Flags.Gpu.Texture = 1;
@@ -499,42 +500,48 @@ void Gmm::applyPhysicalAdapterIndex(const StorageInfo &storageInfo) {
 
 void Gmm::applyDebugOverrides() {
     if (-1 != debugManager.flags.OverrideGmmResourceUsageField.get()) {
+        const auto gmmUsage = static_cast<GMM_RESOURCE_USAGE_TYPE>(debugManager.flags.OverrideGmmResourceUsageField.get());
         auto *resourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(this->resourceParamsData.data());
-        resourceParams->Usage = static_cast<GMM_RESOURCE_USAGE_TYPE>(debugManager.flags.OverrideGmmResourceUsageField.get());
+        resourceParams->Usage = gmmUsage;
+        this->resourceUsageType = fromGmmResourceUsage(gmmUsage);
     }
 
     if (true == (debugManager.flags.ForceAllResourcesUncached.get())) {
-        auto *resourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(this->resourceParamsData.data());
-        resourceParams->Usage = GMM_RESOURCE_USAGE_SURFACE_UNCACHED;
+        this->setResourceUsageType(GmmResourceUsageType::surfaceUncached);
     }
 }
 
 std::string Gmm::getUsageTypeString() {
     switch (this->getResourceUsageType()) {
-    case GMM_RESOURCE_USAGE_TYPE_ENUM::GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER_CACHELINE_MISALIGNED:
+    case GmmResourceUsageType::oclSystemMemoryBufferCachelineMisaligned:
         return "GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER_CACHELINE_MISALIGNED";
-    case GMM_RESOURCE_USAGE_TYPE_ENUM::GMM_RESOURCE_USAGE_OCL_BUFFER_CACHELINE_MISALIGNED:
+    case GmmResourceUsageType::oclBufferCachelineMisaligned:
         return "GMM_RESOURCE_USAGE_OCL_BUFFER_CACHELINE_MISALIGNED";
-    case GMM_RESOURCE_USAGE_TYPE_ENUM::GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER:
+    case GmmResourceUsageType::oclSystemMemoryBuffer:
         return "GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER";
-    case GMM_RESOURCE_USAGE_TYPE_ENUM::GMM_RESOURCE_USAGE_OCL_BUFFER_CSR_UC:
+    case GmmResourceUsageType::oclBufferCsrUc:
         return "GMM_RESOURCE_USAGE_OCL_BUFFER_CSR_UC";
-    case GMM_RESOURCE_USAGE_TYPE_ENUM::GMM_RESOURCE_USAGE_OCL_BUFFER_CONST:
+    case GmmResourceUsageType::oclBufferConst:
         return "GMM_RESOURCE_USAGE_OCL_BUFFER_CONST";
-    case GMM_RESOURCE_USAGE_TYPE_ENUM::GMM_RESOURCE_USAGE_OCL_STATE_HEAP_BUFFER:
+    case GmmResourceUsageType::oclStateHeapBuffer:
         return "GMM_RESOURCE_USAGE_OCL_STATE_HEAP_BUFFER";
-    case GMM_RESOURCE_USAGE_TYPE_ENUM::GMM_RESOURCE_USAGE_OCL_BUFFER:
+    case GmmResourceUsageType::oclBuffer:
         return "GMM_RESOURCE_USAGE_OCL_BUFFER";
-    case GMM_RESOURCE_USAGE_TYPE_ENUM::GMM_RESOURCE_USAGE_OCL_IMAGE:
+    case GmmResourceUsageType::oclImage:
         return "GMM_RESOURCE_USAGE_OCL_IMAGE";
     default:
         return "UNKNOWN GMM USAGE TYPE " + std::to_string(gmmResourceInfo->getCachePolicyUsage());
     }
 }
 
+void Gmm::setResourceUsageType(GmmResourceUsageType usage) {
+    this->resourceUsageType = usage;
+    auto *resourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(this->resourceParamsData.data());
+    resourceParams->Usage = toGmmResourceUsage(usage);
+}
+
 GmmResourceUsageType Gmm::getResourceUsageType() const {
-    auto *resourceParams = reinterpret_cast<const GMM_RESCREATE_PARAMS *>(this->resourceParamsData.data());
-    return static_cast<GmmResourceUsageType>(resourceParams->Usage);
+    return this->resourceUsageType;
 }
 
 } // namespace NEO

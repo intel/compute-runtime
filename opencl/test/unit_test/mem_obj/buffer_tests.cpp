@@ -2081,7 +2081,7 @@ HWTEST2_PRODUCT_F(BufferSetSurfaceTests, givenCompressedGmmResourceWhenSurfaceSt
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    graphicsAllocation->setDefaultGmm(std::make_unique<Gmm>(context.getDevice(0)->getGmmHelper(), nullptr, 1, 0, gmmResourceUsageOclBuffer, StorageInfo{}, gmmRequirements));
+    graphicsAllocation->setDefaultGmm(std::make_unique<Gmm>(context.getDevice(0)->getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements));
     graphicsAllocation->getDefaultGmm()->setCompressionEnabled(true);
 
     buffer->setArgStateful(&surfaceState, false, false, false, false, context.getDevice(0)->getDevice(), false);
@@ -2106,7 +2106,7 @@ HWTEST2_PRODUCT_F(BufferSetSurfaceTests, givenNonCompressedGmmResourceWhenSurfac
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    buffer->getGraphicsAllocation(rootDeviceIndex)->setDefaultGmm(std::make_unique<Gmm>(context.getDevice(0)->getGmmHelper(), nullptr, 1, 0, gmmResourceUsageOclBuffer, StorageInfo{}, gmmRequirements));
+    buffer->getGraphicsAllocation(rootDeviceIndex)->setDefaultGmm(std::make_unique<Gmm>(context.getDevice(0)->getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements));
     buffer->getGraphicsAllocation(rootDeviceIndex)->getDefaultGmm()->setCompressionEnabled(false);
 
     buffer->setArgStateful(&surfaceState, false, false, false, false, context.getDevice(0)->getDevice(), false);

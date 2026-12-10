@@ -9,7 +9,6 @@
 
 #include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/execution_environment/root_device_environment.h"
-#include "shared/source/gmm_helper/gmm_lib.h"
 #include "shared/source/helpers/cache_policy.h"
 #include "shared/source/helpers/debug_helpers.h"
 #include "shared/source/helpers/hw_info.h"
@@ -43,14 +42,14 @@ GmmResourceUsageType CacheSettingsHelper::getGmmUsageTypeForCpuMappedKmdAllocati
     if (isUncachedType(usageType)) {
         return usageType;
     }
-    return GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER;
+    return GmmResourceUsageType::oclSystemMemoryBuffer;
 }
 
 bool CacheSettingsHelper::isUncachedType(GmmResourceUsageType gmmResourceUsageType) {
-    return ((gmmResourceUsageType == GMM_RESOURCE_USAGE_OCL_BUFFER_CSR_UC) ||
-            (gmmResourceUsageType == GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER_CACHELINE_MISALIGNED) ||
-            (gmmResourceUsageType == GMM_RESOURCE_USAGE_OCL_BUFFER_CACHELINE_MISALIGNED) ||
-            (gmmResourceUsageType == GMM_RESOURCE_USAGE_SURFACE_UNCACHED));
+    return ((gmmResourceUsageType == GmmResourceUsageType::oclBufferCsrUc) ||
+            (gmmResourceUsageType == GmmResourceUsageType::oclSystemMemoryBufferCachelineMisaligned) ||
+            (gmmResourceUsageType == GmmResourceUsageType::oclBufferCachelineMisaligned) ||
+            (gmmResourceUsageType == GmmResourceUsageType::surfaceUncached));
 }
 
 bool CacheSettingsHelper::isCpuCachingOfDeviceBuffersAllowed(const RootDeviceEnvironment &rootDeviceEnvironment) {
@@ -68,39 +67,39 @@ bool CacheSettingsHelper::preferNoCpuAccess(GmmResourceUsageType gmmResourceUsag
     if (isCpuCachingOfDeviceBuffersAllowed(rootDeviceEnvironment)) {
         return false;
     }
-    return (gmmResourceUsageType != GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER);
+    return (gmmResourceUsageType != GmmResourceUsageType::oclSystemMemoryBuffer);
 }
 
 GmmResourceUsageType CacheSettingsHelper::getDefaultUsageTypeWithCachingEnabled(AllocationType allocationType, const ProductHelper &productHelper, const HardwareInfo &hwInfo) {
     if (debugManager.flags.ForceGmmSystemMemoryBufferForAllocations.get()) {
         UNRECOVERABLE_IF(allocationType == AllocationType::unknown);
         if ((1llu << (static_cast<int64_t>(allocationType))) & debugManager.flags.ForceGmmSystemMemoryBufferForAllocations.get()) {
-            return GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER;
+            return GmmResourceUsageType::oclSystemMemoryBuffer;
         }
     }
 
     if (hwInfo.capabilityTable.isIntegratedDevice) {
         if (productHelper.isResourceUncachedForCS(allocationType) || AllocationType::tagBuffer == allocationType || AllocationType::hostFunction == allocationType) {
-            return GMM_RESOURCE_USAGE_OCL_BUFFER_CSR_UC;
+            return GmmResourceUsageType::oclBufferCsrUc;
         } else if (AllocationType::semaphoreBuffer == allocationType) {
-            return GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER;
+            return GmmResourceUsageType::oclSystemMemoryBuffer;
         }
     }
 
     switch (allocationType) {
     case AllocationType::image:
-        return GMM_RESOURCE_USAGE_OCL_IMAGE;
+        return GmmResourceUsageType::oclImage;
     case AllocationType::internalHeap:
     case AllocationType::linearStream:
         if (debugManager.flags.DisableCachingForHeaps.get()) {
             return getDefaultUsageTypeWithCachingDisabled(allocationType, hwInfo);
         }
-        return GMM_RESOURCE_USAGE_OCL_STATE_HEAP_BUFFER;
+        return GmmResourceUsageType::oclStateHeapBuffer;
     case AllocationType::constantSurface:
         if (debugManager.flags.ForceL1Caching.get() == 0) {
             return getDefaultUsageTypeWithCachingDisabled(allocationType, hwInfo);
         }
-        return GMM_RESOURCE_USAGE_OCL_BUFFER_CONST;
+        return GmmResourceUsageType::oclBufferConst;
     case AllocationType::buffer:
     case AllocationType::sharedBuffer:
     case AllocationType::svmGpu:
@@ -108,7 +107,7 @@ GmmResourceUsageType CacheSettingsHelper::getDefaultUsageTypeWithCachingEnabled(
         if (debugManager.flags.DisableCachingForStatefulBufferAccess.get()) {
             return getDefaultUsageTypeWithCachingDisabled(allocationType, hwInfo);
         }
-        return GMM_RESOURCE_USAGE_OCL_BUFFER;
+        return GmmResourceUsageType::oclBuffer;
     case AllocationType::bufferHostMemory:
     case AllocationType::externalHostPtr:
     case AllocationType::fillPattern:
@@ -122,27 +121,27 @@ GmmResourceUsageType CacheSettingsHelper::getDefaultUsageTypeWithCachingEnabled(
         if (debugManager.flags.DisableCachingForStatefulBufferAccess.get()) {
             return getDefaultUsageTypeWithCachingDisabled(allocationType, hwInfo);
         }
-        return GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER;
+        return GmmResourceUsageType::oclSystemMemoryBuffer;
     case AllocationType::gpuTimestampDeviceBuffer:
     case AllocationType::timestampPacketTagBuffer:
         if (productHelper.isNonCoherentTimestampsModeEnabled()) {
-            return GMM_RESOURCE_USAGE_OCL_BUFFER;
+            return GmmResourceUsageType::oclBuffer;
         }
         return getDefaultUsageTypeWithCachingDisabled(allocationType, hwInfo);
     default:
-        return GMM_RESOURCE_USAGE_OCL_BUFFER;
+        return GmmResourceUsageType::oclBuffer;
     }
 }
 
 GmmResourceUsageType CacheSettingsHelper::getDefaultUsageTypeWithCachingDisabled(AllocationType allocationType, const HardwareInfo &hwInfo) {
     switch (allocationType) {
     case AllocationType::preemption:
-        return GMM_RESOURCE_USAGE_OCL_BUFFER_CSR_UC;
+        return GmmResourceUsageType::oclBufferCsrUc;
     case AllocationType::internalHeap:
     case AllocationType::linearStream:
-        return GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER_CACHELINE_MISALIGNED;
+        return GmmResourceUsageType::oclSystemMemoryBufferCachelineMisaligned;
     default:
-        return hwInfo.caps.newCoherencyModelSupported ? GMM_RESOURCE_USAGE_OCL_BUFFER_CSR_UC : GMM_RESOURCE_USAGE_OCL_BUFFER_CACHELINE_MISALIGNED;
+        return hwInfo.caps.newCoherencyModelSupported ? GmmResourceUsageType::oclBufferCsrUc : GmmResourceUsageType::oclBufferCachelineMisaligned;
     }
 }
 
@@ -152,24 +151,24 @@ GmmResourceUsageType CacheSettingsHelper::getGmmUsageTypeForUserPtr(bool isCache
     if (isCacheFlushRequired && !isL3Capable(userPtr, size)) {
         return getGmmUsageTypeForCachelineMisalignedUserPtr(hwInfo, releaseHelper);
     }
-    return GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER;
+    return GmmResourceUsageType::oclSystemMemoryBuffer;
 }
 
 GmmResourceUsageType CacheSettingsHelper::getGmmUsageTypeForCachelineMisalignedUserPtr(const HardwareInfo &hwInfo, const ReleaseHelper &releaseHelper) {
     if (debugManager.flags.Disable2WayCoherencyOverride.get()) {
-        return GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER;
+        return GmmResourceUsageType::oclSystemMemoryBuffer;
     }
     if (releaseHelper.isAppTransientCoherentPatRequired()) {
-        return GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER_CACHELINE_MISALIGNED;
+        return GmmResourceUsageType::oclSystemMemoryBufferCachelineMisaligned;
     }
     if (hwInfo.caps.misalignedUserPtr2WayCoherent) {
-        return GMM_RESOURCE_USAGE_HW_CONTEXT;
+        return GmmResourceUsageType::hwContext;
     }
-    return GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER;
+    return GmmResourceUsageType::oclSystemMemoryBuffer;
 }
 
 GmmResourceUsageType CacheSettingsHelper::getGmmUsageTypeForImage() {
-    return GMM_RESOURCE_USAGE_OCL_IMAGE;
+    return GmmResourceUsageType::oclImage;
 }
 
 GmmResourceUsageType CacheSettingsHelper::getGmmUsageTypeForCoherentSystemMemory(GmmResourceUsageType preferredUsageType, const ProductHelper &productHelper, const ReleaseHelper &releaseHelper) {
@@ -180,17 +179,17 @@ GmmResourceUsageType CacheSettingsHelper::getGmmUsageTypeForCoherentSystemMemory
 
     // Use system memory buffer for App-transient coherent PAT if 2-way coherent PAT is not supported
     if (debugManager.flags.Disable2WayCoherencyOverride.get() || releaseHelper.isAppTransientCoherentPatRequired()) {
-        return GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER;
+        return GmmResourceUsageType::oclSystemMemoryBuffer;
     }
 
     // Promote to a 2-way coherent PAT if not App-transient coherent
     switch (preferredUsageType) {
-    case GMM_RESOURCE_USAGE_OCL_SYSTEM_MEMORY_BUFFER:
-    case GMM_RESOURCE_USAGE_HW_CONTEXT:
-    case GMM_RESOURCE_USAGE_FINE_GRAINED_COHERENT:
+    case GmmResourceUsageType::oclSystemMemoryBuffer:
+    case GmmResourceUsageType::hwContext:
+    case GmmResourceUsageType::fineGrainedCoherent:
         return preferredUsageType;
     default:
-        return GMM_RESOURCE_USAGE_FINE_GRAINED_COHERENT;
+        return GmmResourceUsageType::fineGrainedCoherent;
     }
 }
 

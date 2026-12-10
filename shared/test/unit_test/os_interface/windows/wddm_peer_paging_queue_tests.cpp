@@ -175,7 +175,7 @@ struct WddmPeerPagingQueueTest : public WddmTest {
         GmmRequirements gmmRequirements{};
         gmmRequirements.allowLargePages = true;
         gmmRequirements.preferCompressed = false;
-        auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, MemoryConstants::pageSize64k, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements);
+        auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, MemoryConstants::pageSize64k, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
         return wddm->mapGpuVirtualAddress(gmm.get(), ALLOCATION_HANDLE, wddm->getGfxPartition().Standard.Base, wddm->getGfxPartition().Standard.Limit, preferredAddress, gpuVa, AllocationType::unknown, nullptr, 0u);
     }
 

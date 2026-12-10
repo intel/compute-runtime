@@ -8,7 +8,6 @@
 #include "opencl/test/unit_test/mocks/mock_buffer.h"
 
 #include "shared/source/gmm_helper/gmm.h"
-#include "shared/source/gmm_helper/gmm_resource_usage_ocl_buffer.h"
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/memory_manager/memory_manager.h"
 #include "shared/test/common/mocks/mock_device.h"
@@ -49,7 +48,7 @@ void MockBuffer::setAllocationType(GraphicsAllocation *graphicsAllocation, GmmHe
         GmmRequirements gmmRequirements{};
         gmmRequirements.allowLargePages = true;
         gmmRequirements.preferCompressed = compressed;
-        graphicsAllocation->setDefaultGmm(std::make_unique<Gmm>(gmmHelper, nullptr, 0, 0, gmmResourceUsageOclBuffer, StorageInfo{}, gmmRequirements));
+        graphicsAllocation->setDefaultGmm(std::make_unique<Gmm>(gmmHelper, nullptr, 0, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements));
     }
 
     if (graphicsAllocation->getDefaultGmm()) {

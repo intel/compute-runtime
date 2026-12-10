@@ -123,8 +123,8 @@ HWTEST_F(MigrationControllerTests, givenNotLockableBufferAllocationWithDefinedLo
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    auto gmm0 = std::make_unique<Gmm>(context.getDevice(0)->getGmmHelper(), nullptr, 1, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements);
-    auto gmm1 = std::make_unique<Gmm>(context.getDevice(1)->getGmmHelper(), nullptr, 1, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements);
+    auto gmm0 = std::make_unique<Gmm>(context.getDevice(0)->getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
+    auto gmm1 = std::make_unique<Gmm>(context.getDevice(1)->getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
     srcAllocation->setDefaultGmm(std::move(gmm0));
     dstAllocation->setDefaultGmm(std::move(gmm1));
 

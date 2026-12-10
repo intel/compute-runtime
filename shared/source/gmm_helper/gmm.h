@@ -94,11 +94,13 @@ class Gmm {
     MOCKABLE_VIRTUAL bool extraMemoryFlagsRequired();
     void applyExtraMemoryFlags(const StorageInfo &storageInfo);
     void applyDebugOverrides();
+    void setResourceUsageType(GmmResourceUsageType usage);
     bool isLocalMemoryPlacement(const StorageInfo &storageInfo) const;
     void applyPhysicalAdapterIndex(const StorageInfo &storageInfo);
     void initializeResourceParams();
     GmmHelper *gmmHelper = nullptr;
 
+    GmmResourceUsageType resourceUsageType = GmmResourceUsageType::unknown;
     bool compressionEnabled = false;
     bool preferNoCpuAccess = false;
 };

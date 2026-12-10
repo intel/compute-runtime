@@ -21,7 +21,7 @@ std::unique_ptr<Gmm> createGmmWithDriverProtectionBits(GmmHelper *gmmHelper, uin
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
-    auto gmm = std::make_unique<Gmm>(gmmHelper, nullptr, 1, 0, GMM_RESOURCE_USAGE_OCL_BUFFER, StorageInfo{}, gmmRequirements);
+    auto gmm = std::make_unique<Gmm>(gmmHelper, nullptr, 1, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
     static_cast<MockGmmResourceInfo *>(gmm->gmmResourceInfo.get())->driverProtectionBits = driverProtectionBits;
     return gmm;
 }
@@ -57,7 +57,7 @@ TEST_F(WddmApplyAdditionalMapGpuVaFieldsTest, givenDriverProtectionBitsFromResou
     GMM_DRIVERPROTECTION driverProtection = {};
     driverProtection.Value = mapGPUVA.DriverProtection;
     auto &productHelper = wddm->rootDeviceEnvironment.getHelper<ProductHelper>();
-    auto expectedPATIndex = productHelper.overridePatIndex(CacheSettingsHelper::isUncachedType(gmm->gmmResourceInfo->getCachePolicyUsage()),
+    auto expectedPATIndex = productHelper.overridePatIndex(CacheSettingsHelper::isUncachedType(gmm->getResourceUsageType()),
                                                            static_cast<uint64_t>(resourceDriverProtection.PATIndex), AllocationType::buffer);
     EXPECT_EQ(expectedPATIndex, driverProtection.PATIndex);
 }

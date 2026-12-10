@@ -19,7 +19,7 @@ void Wddm::applyAdditionalMapGPUVAFields(D3DDDI_MAPGPUVIRTUALADDRESS &mapGPUVA, 
 
     const auto &productHelper = rootDeviceEnvironment.getProductHelper();
     driverProtection.Value = gmm->gmmResourceInfo->getDriverProtectionBits();
-    driverProtection.PATIndex = productHelper.overridePatIndex(CacheSettingsHelper::isUncachedType(gmm->gmmResourceInfo->getCachePolicyUsage()), driverProtection.PATIndex, type);
+    driverProtection.PATIndex = productHelper.overridePatIndex(CacheSettingsHelper::isUncachedType(gmm->getResourceUsageType()), driverProtection.PATIndex, type);
 
     if (auto overridePatIndex = debugManager.flags.OverridePatIndex.get(); overridePatIndex != -1) {
         if (debugManager.flags.OverridePatIndexForAllocations.get() != 0) {
