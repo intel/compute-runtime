@@ -10,6 +10,8 @@
 
 #include "level_zero/core/source/mutable_cmdlist/mcl_types.h"
 
+#include "encode_dispatch_kernel_args_ext.h"
+
 namespace NEO {
 class Device;
 } // namespace NEO
@@ -80,11 +82,16 @@ struct MutableComputeWalker {
         return scratchOffset;
     }
 
+    void setDispatchKernelArgsExt(const NEO::EncodeKernelArgsExt &argsExt) {
+        this->dispatchKernelArgsExt = argsExt;
+    }
+
     virtual void copyWalkerDataToHostBuffer(MutableComputeWalker *sourceWalker) = 0;
     virtual void updateWalkerScratchPatchAddress(GpuAddress scratchPatchAddress) = 0;
     virtual void saveCpuBufferIntoGpuBuffer(bool useDispatchPart, bool useInlinePostSyncPart) = 0;
 
   protected:
+    NEO::EncodeKernelArgsExt dispatchKernelArgsExt{};
     void *walker;
     uint16_t indirectOffset;
     uint16_t scratchOffset;

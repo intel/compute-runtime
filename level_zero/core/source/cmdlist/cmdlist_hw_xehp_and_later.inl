@@ -434,6 +434,9 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelWithParams(K
         return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
     }
     launchParams.outWalker = dispatchKernelArgs.outWalkerPtr;
+    if (launchParams.outDispatchKernelArgsExt) {
+        *launchParams.outDispatchKernelArgsExt = dispatchKernelArgsExt;
+    }
 
     if (dispatchPerfCounters) {
         appendPerfCountersCommands(*perfCounters, *perfCounterNode, false);

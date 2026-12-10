@@ -199,6 +199,7 @@ void MutableComputeWalkerHw<GfxFamily>::updateSpecificFields(const NEO::Device &
         auto kernelExecutionType = args.cooperativeKernel ? NEO::KernelExecutionType::concurrent : NEO::KernelExecutionType::defaultType;
 
         NEO::EncodeWalkerArgs encodeWalkerArgs{
+            .argsExtended = &this->dispatchKernelArgsExt,
             .kernelExecutionType = kernelExecutionType,
             .requiredDispatchWalkOrder = NEO::RequiredDispatchWalkOrder::none,
             .maxFrontEndThreads = device.getDeviceInfo().maxFrontEndThreads,

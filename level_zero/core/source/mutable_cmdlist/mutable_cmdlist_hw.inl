@@ -339,7 +339,10 @@ inline ze_result_t MutableCommandListCoreFamily<gfxCoreFamily>::appendLaunchKern
         }
     }
     launchParams.cmdWalkerBuffer = MutableComputeWalkerHw<GfxFamily>::createCommandBuffer();
+    NEO::EncodeKernelArgsExt dispatchKernelArgsExt{};
+    launchParams.outDispatchKernelArgsExt = &dispatchKernelArgsExt;
     auto retVal = CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelWithParams(kernel, threadGroupDimensions, event, launchParams);
+    launchParams.outDispatchKernelArgsExt = nullptr;
     if (retVal != ZE_RESULT_SUCCESS) {
         MutableComputeWalkerHw<GfxFamily>::deleteCommandBuffer(launchParams.cmdWalkerBuffer);
         return retVal;
@@ -349,6 +352,7 @@ inline ze_result_t MutableCommandListCoreFamily<gfxCoreFamily>::appendLaunchKern
                                                                          payloadMappings.implicitArgs.scratchPointerAddress.offset,
                                                                          launchParams.cmdWalkerBuffer,
                                                                          this->hasStageCommitVariables);
+    walkerPtr->setDispatchKernelArgsExt(dispatchKernelArgsExt);
     mutableWalkerCmds.emplace_back(std::move(walkerPtr));
     this->appendKernelMutableComputeWalker = (*mutableWalkerCmds.rbegin()).get();
     retVal = this->parseDispatchedKernel(kernel, appendKernelMutableComputeWalker, mutableCmdlistAppendLaunchParams.extraPayloadSpaceForKernelGroup,
@@ -971,6 +975,8 @@ ze_result_t MutableCommandListCoreFamily<gfxCoreFamily>::captureKernelGroupVaria
     launchParams.requiredDispatchWalkOrder = parentMutableAppendLaunchParams.requiredDispatchWalkOrderFromApi;
     launchParams.requiredPartitionDim = parentMutableAppendLaunchParams.requiredPartitionDimFromApi;
     launchParams.isCooperative = parentMutableAppendLaunchParams.isCooperativeFromApi;
+    NEO::EncodeKernelArgsExt dispatchKernelArgsExt{};
+    launchParams.outDispatchKernelArgsExt = &dispatchKernelArgsExt;
 
     auto retVal = CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelWithParams(viewKernel, threadGroupDimensions, event, launchParams);
     if (retVal != ZE_RESULT_SUCCESS) {
@@ -982,6 +988,7 @@ ze_result_t MutableCommandListCoreFamily<gfxCoreFamily>::captureKernelGroupVaria
                                                                          payloadMappings.implicitArgs.scratchPointerAddress.offset,
                                                                          launchParams.cmdWalkerBuffer,
                                                                          this->hasStageCommitVariables);
+    walkerPtr->setDispatchKernelArgsExt(dispatchKernelArgsExt);
     mutableWalkerCmds.emplace_back(std::move(walkerPtr));
     auto viewKernelMutableComputeWalker = (*mutableWalkerCmds.rbegin()).get();
     retVal = this->parseDispatchedKernel(viewKernel,

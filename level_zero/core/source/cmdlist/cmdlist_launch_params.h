@@ -18,6 +18,10 @@
 #include <cstddef>
 #include <cstdint>
 
+namespace NEO {
+struct EncodeKernelArgsExt;
+} // namespace NEO
+
 namespace L0 {
 
 struct CmdListNonUniformLaunchArgs {
@@ -47,6 +51,7 @@ struct CmdListKernelLaunchParams {
     void *outWalker = nullptr;
     void *cmdWalkerBuffer = nullptr;
     void *hostPayloadBuffer = nullptr;
+    NEO::EncodeKernelArgsExt *outDispatchKernelArgsExt = nullptr;
     CommandToPatchInCmdList *outSyncCommand = nullptr;
     CommandToPatchContainer *outListCommands = nullptr;
     CmdListKernelLaunchParamsExt launchParamsExt{};

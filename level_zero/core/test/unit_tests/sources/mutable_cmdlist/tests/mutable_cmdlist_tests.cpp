@@ -2561,6 +2561,14 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
 
 HWCMDTEST_F(IGFX_XE_HP_CORE,
             MutableCommandListTest,
+            givenLaunchParamsWhenAppendingKernelThenOutDispatchKernelArgsExtIsNotLeftSet) {
+    auto result = mutableCommandList->appendLaunchKernel(kernel->toHandle(), this->testGroupCount, nullptr, 0, nullptr, this->testLaunchParams);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_EQ(nullptr, this->testLaunchParams.outDispatchKernelArgsExt);
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE,
+            MutableCommandListTest,
             givenNotSupportedKernelFlagsWhenAppendingKernelThenErrorCodeReturned) {
     mutableCommandIdDesc.flags = 0;
     auto result = mutableCommandList->getNextCommandId(&mutableCommandIdDesc, 0, nullptr, &commandId);
