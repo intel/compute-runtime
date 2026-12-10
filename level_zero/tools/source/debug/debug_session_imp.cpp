@@ -2285,7 +2285,9 @@ ze_result_t DebugSessionImp::readFifo(uint64_t vmHandle, std::vector<EuThread::T
     const uint64_t offsetFifoIndicesEnd = std::max({offsetFifoSize, offsetHead, offsetTail}) + sizeof(uint32_t);
     std::vector<char> fifoIndices(static_cast<size_t>(offsetFifoIndicesEnd - offsetFifoIndicesBegin));
 
-    const bool tailRevertWorkaroundEnabled = NEO::debugManager.flags.DebugUmdFifoTailRevertWorkaround.get() != 0;
+    const int32_t tailRevertWorkaround = NEO::debugManager.flags.DebugUmdFifoTailRevertWorkaround.get();
+    const bool tailRevertWorkaroundEnabled = (tailRevertWorkaround == -1) ? !NEO::isStateSaveAreaV3Minor1Layout(*stateSaveAreaHeader)
+                                                                          : (tailRevertWorkaround != 0);
 
     while (drainRetries--) {
         constexpr uint32_t failsafeTimeoutWait = 50;

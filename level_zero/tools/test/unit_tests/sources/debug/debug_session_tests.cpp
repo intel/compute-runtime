@@ -2983,6 +2983,34 @@ TEST_F(DebugSessionTestSwFifoTailRevertFixture, GivenTailRevertWorkaroundDisable
     EXPECT_EQ(0u, session->writeGpuMemoryCallCount);
 }
 
+using DebugSessionTestSwFifoTailRevertV3Minor1Fixture = DebugSessionTestSwFifoV3Minor1Fixture;
+
+TEST_F(DebugSessionTestSwFifoTailRevertV3Minor1Fixture, GivenV3Minor1HeaderAndDefaultTailRevertWorkaroundWhenReadingSwFifoThenTailIsNotReadBackAndNotTracked) {
+    std::vector<EuThread::ThreadId> threadsWithAttention;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, session->readFifo(0, threadsWithAttention));
+
+    const uint32_t readsWithoutTailReadBack = 4;
+    stateSaveAreaHeaderPtr = reinterpret_cast<NEO::StateSaveAreaHeader *>(session->stateSaveAreaHeader.data());
+    EXPECT_EQ(fifoVecFromTail.size() + fifoVecTillHead.size(), threadsWithAttention.size());
+    EXPECT_EQ(fifoHead, stateSaveAreaHeaderPtr->regHeaderV3Minor1.fifo_tail);
+    EXPECT_EQ(readsWithoutTailReadBack, session->readGpuMemoryCallCount);
+    EXPECT_TRUE(session->fifoTailStates.empty());
+}
+
+TEST_F(DebugSessionTestSwFifoTailRevertV3Minor1Fixture, GivenV3Minor1HeaderAndTailRevertWorkaroundForcedWhenReadingSwFifoThenLastWrittenTailIsTracked) {
+    DebugManagerStateRestore stateRestore;
+    debugManager.flags.DebugUmdFifoTailRevertWorkaround.set(1);
+
+    std::vector<EuThread::ThreadId> threadsWithAttention;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, session->readFifo(0, threadsWithAttention));
+
+    stateSaveAreaHeaderPtr = reinterpret_cast<NEO::StateSaveAreaHeader *>(session->stateSaveAreaHeader.data());
+    EXPECT_EQ(fifoHead, stateSaveAreaHeaderPtr->regHeaderV3Minor1.fifo_tail);
+    ASSERT_EQ(1u, session->fifoTailStates.count(0));
+    EXPECT_EQ(fifoTail, session->fifoTailStates[0].previousTail);
+    EXPECT_EQ(fifoHead, session->fifoTailStates[0].writtenTail);
+}
+
 TEST(DebugSessionTest, GivenSwFifoWhenStateSaveAreaVersionIsLessThanThreeDuringFifoReadThenFifoIsNotReadAndSuccessIsReturned) {
     auto stateSaveAreaHeader = MockSipData::createStateSaveAreaHeader(2);
 
