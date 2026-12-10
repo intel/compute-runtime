@@ -4965,6 +4965,107 @@ TEST_F(ContextTest, givenSizeThatWouldOverflowWhenAddingReservationPageSizeWhenR
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
+struct VirtualMemoryGranularityMemoryManagerMock : public MisalignedBaseReservationMemoryManagerMock {
+    using MisalignedBaseReservationMemoryManagerMock::MisalignedBaseReservationMemoryManagerMock;
+
+    size_t getVirtualMemoryGranularity(const RootDeviceIndicesContainer &rootDeviceIndices, size_t size) override {
+        return virtualMemoryGranularity;
+    }
+
+    size_t virtualMemoryGranularity = MemoryConstants::pageSize64k;
+};
+
+constexpr size_t sizeNotAlignedTo2MB = MemoryConstants::pageSize2M + MemoryConstants::pageSize64k;
+
+TEST_F(ContextTest, givenVirtualMemoryGranularitySmallerThanPreferredPageSizeWhenCreatingPhysicalMemThenSizeIsCheckedAgainstGranularity) {
+    Context *contextImp = createTestContext(driverHandle.get());
+
+    auto memoryManagerMock = std::make_unique<VirtualMemoryGranularityMemoryManagerMock>(*neoDevice->executionEnvironment);
+    auto *savedMemoryManager = driverHandle->getMemoryManager();
+    driverHandle->setMemoryManager(memoryManagerMock.get());
+
+    ze_physical_mem_desc_t descMem = {ZE_STRUCTURE_TYPE_PHYSICAL_MEM_DESC, nullptr, ZE_PHYSICAL_MEM_FLAG_ALLOCATE_ON_DEVICE, sizeNotAlignedTo2MB};
+    ze_physical_mem_handle_t mem = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->createPhysicalMem(device, &descMem, &mem));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->destroyPhysicalMem(mem));
+
+    descMem.size = sizeNotAlignedTo2MB + MemoryConstants::pageSize;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_SIZE, contextImp->createPhysicalMem(device, &descMem, &mem));
+
+    memoryManagerMock->virtualMemoryGranularity = MemoryConstants::pageSize2M;
+    descMem.size = sizeNotAlignedTo2MB;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_SIZE, contextImp->createPhysicalMem(device, &descMem, &mem));
+
+    driverHandle->setMemoryManager(savedMemoryManager);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->destroy());
+}
+
+TEST_F(ContextTest, givenVirtualMemoryGranularitySmallerThanPreferredPageSizeWhenMappingAndUnmappingThenSizePointerAndOffsetAreCheckedAgainstGranularity) {
+    Context *contextImp = createTestContext(driverHandle.get());
+    device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface =
+        std::make_unique<NEO::MockMemoryOperations>();
+
+    auto memoryManagerMock = std::make_unique<VirtualMemoryGranularityMemoryManagerMock>(*neoDevice->executionEnvironment);
+    auto *savedMemoryManager = driverHandle->getMemoryManager();
+    driverHandle->setMemoryManager(memoryManagerMock.get());
+
+    const size_t reservationSize = 2 * MemoryConstants::pageSize2M;
+    void *ptr = nullptr;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, contextImp->reserveVirtualMem(nullptr, reservationSize, &ptr));
+    ze_physical_mem_desc_t descMem = {ZE_STRUCTURE_TYPE_PHYSICAL_MEM_DESC, nullptr, ZE_PHYSICAL_MEM_FLAG_ALLOCATE_ON_DEVICE, sizeNotAlignedTo2MB + MemoryConstants::pageSize64k};
+    ze_physical_mem_handle_t mem = {};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, contextImp->createPhysicalMem(device, &descMem, &mem));
+
+    void *mapPtr = ptrOffset(ptr, MemoryConstants::pageSize64k);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->mapVirtualMem(mapPtr, sizeNotAlignedTo2MB, mem, MemoryConstants::pageSize64k, ZE_MEMORY_ACCESS_ATTRIBUTE_READWRITE));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_SIZE, contextImp->unMapVirtualMem(mapPtr, sizeNotAlignedTo2MB + MemoryConstants::pageSize));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_ALIGNMENT, contextImp->unMapVirtualMem(ptrOffset(mapPtr, MemoryConstants::pageSize), sizeNotAlignedTo2MB));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->unMapVirtualMem(mapPtr, sizeNotAlignedTo2MB));
+
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_ALIGNMENT, contextImp->mapVirtualMem(ptrOffset(mapPtr, MemoryConstants::pageSize), sizeNotAlignedTo2MB, mem, 0, ZE_MEMORY_ACCESS_ATTRIBUTE_READWRITE));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_ALIGNMENT, contextImp->mapVirtualMem(mapPtr, sizeNotAlignedTo2MB, mem, MemoryConstants::pageSize, ZE_MEMORY_ACCESS_ATTRIBUTE_READWRITE));
+
+    memoryManagerMock->virtualMemoryGranularity = MemoryConstants::pageSize2M;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_SIZE, contextImp->mapVirtualMem(ptr, sizeNotAlignedTo2MB, mem, 0, ZE_MEMORY_ACCESS_ATTRIBUTE_READWRITE));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_ALIGNMENT, contextImp->mapVirtualMem(mapPtr, MemoryConstants::pageSize2M, mem, 0, ZE_MEMORY_ACCESS_ATTRIBUTE_READWRITE));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_SIZE, contextImp->unMapVirtualMem(mapPtr, sizeNotAlignedTo2MB));
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->destroyPhysicalMem(mem));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->freeVirtualMem(ptr, reservationSize));
+    driverHandle->setMemoryManager(savedMemoryManager);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->destroy());
+}
+
+TEST_F(ContextTest, givenVirtualMemoryGranularitySmallerThanPreferredPageSizeWhenReservingVirtualMemOnNonSvmHeapThenSizeIsCheckedAgainstGranularity) {
+    DebugManagerStateRestore restorer;
+    NEO::debugManager.flags.EnableReservingInSvmRange.set(false);
+
+    Context *contextImp = createTestContext(driverHandle.get());
+
+    auto memoryManagerMock = std::make_unique<VirtualMemoryGranularityMemoryManagerMock>(*neoDevice->executionEnvironment);
+    auto *savedMemoryManager = driverHandle->getMemoryManager();
+    driverHandle->setMemoryManager(memoryManagerMock.get());
+
+    void *ptr = nullptr;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_SIZE, contextImp->reserveVirtualMem(nullptr, sizeNotAlignedTo2MB + MemoryConstants::pageSize, &ptr));
+    EXPECT_EQ(0u, memoryManagerMock->requestedSize);
+
+    ASSERT_EQ(ZE_RESULT_SUCCESS, contextImp->reserveVirtualMem(nullptr, sizeNotAlignedTo2MB, &ptr));
+    EXPECT_TRUE(isAligned(castToUint64(ptr), MemoryConstants::pageSize2M));
+    EXPECT_EQ(3 * MemoryConstants::pageSize2M, memoryManagerMock->requestedSize);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->freeVirtualMem(ptr, sizeNotAlignedTo2MB));
+
+    const size_t sizeOverflowingWhenAlignedToPageSize = std::numeric_limits<size_t>::max() - MemoryConstants::pageSize64k + 1;
+    memoryManagerMock->requestedSize = 0;
+    ptr = nullptr;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_SIZE, contextImp->reserveVirtualMem(nullptr, sizeOverflowingWhenAlignedToPageSize, &ptr));
+    EXPECT_EQ(nullptr, ptr);
+    EXPECT_EQ(0u, memoryManagerMock->requestedSize);
+
+    driverHandle->setMemoryManager(savedMemoryManager);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, contextImp->destroy());
+}
+
 TEST_F(ContextTest, whenCallingVirtualMemReserveWithPStartAboveSvmRangeWithSuccessfulAllocationThenSuccessReturned) {
     Context *contextImp = createTestContext(driverHandle.get());
 

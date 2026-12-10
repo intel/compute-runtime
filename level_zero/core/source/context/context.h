@@ -438,9 +438,8 @@ struct Context : _ze_context_handle_t, NEO::NonCopyableAndNonMovableClass {
     void setIPCHandleData(const IpcHandleExportData &exportData, IpcDataT &ipcData);
     bool isAllocationSuitableForCompression(const StructuresLookupTable &structuresLookupTable, Device &device, size_t allocSize);
     bool isHostPtrImportMappable(const void *hostPtr, size_t size, const RootDeviceIndicesContainer &importRootDeviceIndices) const;
-    size_t getPageAlignedSizeRequired(size_t size, NEO::HeapIndex *heapRequired, size_t *pageSizeRequired) {
-        return getPageAlignedSizeRequired(nullptr, size, heapRequired, pageSizeRequired);
-    }
+    bool isVirtualMemoryGranularityAligned(size_t value);
+    ze_result_t validateVirtualMemoryRange(const void *ptr, size_t size);
     void initOpaqueHandleResourcesImpl();
     static std::once_flag opaqueHandleResourcesOnceFlag;
 

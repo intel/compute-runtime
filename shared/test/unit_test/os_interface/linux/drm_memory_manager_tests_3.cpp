@@ -3952,6 +3952,51 @@ TEST_F(DrmMemoryManagerLocalMemoryAlignmentTest, Given2MBLocalMemAlignmentEnable
     }
 }
 
+struct DrmMemoryManagerVirtualMemoryGranularityTest : DrmMemoryManagerLocalMemoryAlignmentTest {
+    void SetUp() override {
+        DrmMemoryManagerLocalMemoryAlignmentTest::SetUp();
+        for (auto &rootDeviceEnvironment : this->executionEnvironment->rootDeviceEnvironments) {
+            auto mockProductHelper = new MockProductHelper;
+            mockProductHelper->is2MBLocalMemAlignmentEnabledResult = false;
+            rootDeviceEnvironment->productHelper.reset(mockProductHelper);
+        }
+    }
+
+    static constexpr size_t sizeNotAlignedTo2MB = MemoryConstants::pageSize2M + MemoryConstants::pageSize64k;
+};
+
+TEST_F(DrmMemoryManagerVirtualMemoryGranularityTest, givenNo2MBLocalMemAlignmentWhenGettingVirtualMemoryGranularityThen64KbIsReturnedAlsoForSizesWith2MBPreferredAlignment) {
+    auto memoryManager = createMemoryManager();
+    const RootDeviceIndicesContainer rootDeviceIndices{0u, rootDeviceIndex};
+
+    HeapIndex heap = HeapIndex::heapStandard;
+    EXPECT_EQ(MemoryConstants::pageSize2M, memoryManager->selectAlignmentAndHeap(sizeNotAlignedTo2MB, &heap));
+
+    EXPECT_EQ(MemoryConstants::pageSize64k, memoryManager->getVirtualMemoryGranularity(rootDeviceIndices, MemoryConstants::pageSize64k));
+    EXPECT_EQ(MemoryConstants::pageSize64k, memoryManager->getVirtualMemoryGranularity(rootDeviceIndices, sizeNotAlignedTo2MB));
+}
+
+TEST_F(DrmMemoryManagerVirtualMemoryGranularityTest, given2MBLocalMemAlignmentEnabledOnOneRootDeviceWhenGettingVirtualMemoryGranularityThenPreferredAlignmentIsReturnedOnlyForRootDevicesIncludingIt) {
+    auto &productHelper = static_cast<MockProductHelper &>(*this->executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]->productHelper);
+    productHelper.is2MBLocalMemAlignmentEnabledResult = true;
+    auto memoryManager = createMemoryManager();
+    const RootDeviceIndicesContainer rootDeviceIndicesWith2MBAlignment{0u, rootDeviceIndex};
+    const RootDeviceIndicesContainer rootDeviceIndicesWithout2MBAlignment{0u};
+
+    EXPECT_EQ(MemoryConstants::pageSize64k, memoryManager->getVirtualMemoryGranularity(rootDeviceIndicesWith2MBAlignment, MemoryConstants::pageSize64k));
+    EXPECT_EQ(MemoryConstants::pageSize2M, memoryManager->getVirtualMemoryGranularity(rootDeviceIndicesWith2MBAlignment, sizeNotAlignedTo2MB));
+    EXPECT_EQ(MemoryConstants::pageSize64k, memoryManager->getVirtualMemoryGranularity(rootDeviceIndicesWithout2MBAlignment, sizeNotAlignedTo2MB));
+}
+
+TEST_F(DrmMemoryManagerVirtualMemoryGranularityTest, givenExperimentalAlignLocalMemorySizeTo2MBWhenGettingVirtualMemoryGranularityThenPreferredAlignmentIsReturned) {
+    debugManager.flags.ExperimentalAlignLocalMemorySizeTo2MB.set(true);
+    auto memoryManager = createMemoryManager();
+    const RootDeviceIndicesContainer rootDeviceIndices{0u};
+
+    EXPECT_EQ(MemoryConstants::pageSize64k, memoryManager->getVirtualMemoryGranularity(rootDeviceIndices, MemoryConstants::pageSize64k));
+    EXPECT_EQ(MemoryConstants::pageSize2M, memoryManager->getVirtualMemoryGranularity(rootDeviceIndices, sizeNotAlignedTo2MB));
+}
+
 TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenNotSetUseSystemMemoryWhenGraphicsAllocationInDevicePoolIsAllocatedForBufferThenLocalMemoryAllocationIsReturnedFromStandard64KbHeap) {
     MemoryManager::AllocationStatus status = MemoryManager::AllocationStatus::Success;
     AllocationData allocData;

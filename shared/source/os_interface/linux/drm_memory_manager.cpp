@@ -3115,6 +3115,17 @@ size_t DrmMemoryManager::selectAlignmentAndHeap(const uint64_t requiredStartAddr
     return pageSizeAlignment;
 }
 
+size_t DrmMemoryManager::getVirtualMemoryGranularity(const RootDeviceIndicesContainer &rootDeviceIndices, size_t size) {
+    bool is2MBLocalMemAlignmentEnabled = debugManager.flags.ExperimentalAlignLocalMemorySizeTo2MB.get();
+    for (const auto rootDeviceIndex : rootDeviceIndices) {
+        is2MBLocalMemAlignmentEnabled |= this->executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->getHelper<ProductHelper>().is2MBLocalMemAlignmentEnabled();
+    }
+    if (is2MBLocalMemAlignmentEnabled) {
+        return MemoryManager::getVirtualMemoryGranularity(rootDeviceIndices, size);
+    }
+    return MemoryConstants::pageSize64k;
+}
+
 AddressRange DrmMemoryManager::reserveGpuAddress(const uint64_t requiredStartAddress, size_t size, const RootDeviceIndicesContainer &rootDeviceIndices, uint32_t *reservedOnRootDeviceIndex) {
     return reserveGpuAddressOnHeap(requiredStartAddress, size, rootDeviceIndices, reservedOnRootDeviceIndex, HeapIndex::heapStandard, MemoryConstants::pageSize64k);
 }

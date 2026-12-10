@@ -2445,11 +2445,11 @@ ze_result_t Context::reserveVirtualMem(const void *pStart,
 
         auto alignedSize = getPageAlignedSizeRequired(pStart, size, &heap, &pageSize);
 
-        if (!useStartAddressHint && (alignedSize != size)) {
+        if (!useStartAddressHint && !isVirtualMemoryGranularityAligned(size)) {
             return ZE_RESULT_ERROR_UNSUPPORTED_SIZE;
         }
 
-        if (alignedSize > std::numeric_limits<size_t>::max() - pageSize) {
+        if ((alignedSize < size) || (alignedSize > std::numeric_limits<size_t>::max() - pageSize)) {
             return ZE_RESULT_ERROR_UNSUPPORTED_SIZE;
         }
 
@@ -2563,6 +2563,21 @@ size_t Context::getPageAlignedSizeRequired(const void *pStart, size_t size, NEO:
     return pageSize;
 }
 
+bool Context::isVirtualMemoryGranularityAligned(size_t value) {
+    return (value != 0u) && isAligned(value, this->driverHandle->getMemoryManager()->getVirtualMemoryGranularity(this->rootDeviceIndices, value));
+}
+
+ze_result_t Context::validateVirtualMemoryRange(const void *ptr, size_t size) {
+    const size_t granularity = this->driverHandle->getMemoryManager()->getVirtualMemoryGranularity(this->rootDeviceIndices, size);
+    if ((size == 0u) || !isAligned(size, granularity)) {
+        return ZE_RESULT_ERROR_UNSUPPORTED_SIZE;
+    }
+    if (!isAligned(castToUint64(ptr), granularity)) {
+        return ZE_RESULT_ERROR_UNSUPPORTED_ALIGNMENT;
+    }
+    return ZE_RESULT_SUCCESS;
+}
+
 ze_result_t Context::queryVirtualMemPageSizeWithStartAddress(ze_device_handle_t hDevice,
                                                              const void *pStart,
                                                              size_t size,
@@ -2635,7 +2650,7 @@ ze_result_t Context::createPhysicalMem(ze_device_handle_t hDevice,
         rootDeviceIndex = this->rootDeviceIndices.at(0);
         deviceBitfield = this->deviceBitfields.at(rootDeviceIndex);
     } else {
-        if ((getPageAlignedSizeRequired(desc->size, nullptr, nullptr) != desc->size)) {
+        if (!this->isVirtualMemoryGranularityAligned(desc->size)) {
             return ZE_RESULT_ERROR_UNSUPPORTED_SIZE;
         }
         neoDevice = device->getNEODevice();
@@ -2746,17 +2761,13 @@ ze_result_t Context::mapVirtualMem(const void *ptr,
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
-    size_t pageSizeRequired = 0;
-    if (getPageAlignedSizeRequired(size, nullptr, &pageSizeRequired) != size) {
-        return ZE_RESULT_ERROR_UNSUPPORTED_SIZE;
-    }
-    if (!isAligned(castToUint64(ptr), pageSizeRequired)) {
-        return ZE_RESULT_ERROR_UNSUPPORTED_ALIGNMENT;
+    const ze_result_t rangeResult = this->validateVirtualMemoryRange(ptr, size);
+    if (rangeResult != ZE_RESULT_SUCCESS) {
+        return rangeResult;
     }
 
     if (offset) {
-        size_t alignedOffset = getPageAlignedSizeRequired(offset, nullptr, nullptr);
-        if (alignedOffset != offset) {
+        if (!this->isVirtualMemoryGranularityAligned(offset)) {
             return ZE_RESULT_ERROR_UNSUPPORTED_ALIGNMENT;
         }
 
@@ -2953,13 +2964,9 @@ ze_result_t Context::mapPhysicalDeviceMemoryToPeers(NEO::MultiGraphicsAllocation
 }
 
 ze_result_t Context::unMapVirtualMem(const void *ptr, size_t size) {
-    size_t pageSizeRequired = 0;
-    if (getPageAlignedSizeRequired(size, nullptr, &pageSizeRequired) != size) {
-        return ZE_RESULT_ERROR_UNSUPPORTED_SIZE;
-    }
-
-    if (!isAligned(castToUint64(ptr), pageSizeRequired)) {
-        return ZE_RESULT_ERROR_UNSUPPORTED_ALIGNMENT;
+    const ze_result_t rangeResult = this->validateVirtualMemoryRange(ptr, size);
+    if (rangeResult != ZE_RESULT_SUCCESS) {
+        return rangeResult;
     }
 
     auto memManager = this->driverHandle->getMemoryManager();
