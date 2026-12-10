@@ -1147,6 +1147,14 @@ TEST_F(SVMLocalMemoryAllocatorPeerAccessCompressionTest, givenNoPeerAccessAndNoH
     EXPECT_TRUE(isDeviceUsmCompressed());
 }
 
+TEST_F(SVMLocalMemoryAllocatorPeerAccessCompressionTest, givenPeerAccessNotQueriedAndMultiplePhysicalAdaptersAndResourceDecompressionDisabledWhenAllocatingDeviceUsmWithoutHintThenAllocationIsNotCompressed) {
+    device->hasPeerAccess = std::nullopt;
+    device->getExecutionEnvironment()->setResourceDecompressionEnabled(false);
+    device->getRootDeviceEnvironmentRef().getMutableHardwareInfo()->capabilityTable.numPhysicalAdapters = 2u;
+
+    EXPECT_FALSE(isDeviceUsmCompressed());
+}
+
 struct SVMLocalMemoryAllocatorHiddenRootDeviceCompressionTest : public SVMLocalMemoryAllocatorCompressionTest {
     void SetUp() override {
         debugManager.flags.RenderCompressedBuffersEnabled.set(1);

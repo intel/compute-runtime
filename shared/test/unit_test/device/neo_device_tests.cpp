@@ -4490,6 +4490,29 @@ TEST_F(DeviceTests, givenRootDeviceWithSubDevicesWhenGettingNumAggregatedSubDevi
     EXPECT_EQ(1u, rootDevice.getNumAggregatedSubDevices());
 }
 
+TEST_F(DeviceTests, givenMultiplePhysicalAdaptersWhenCheckingPeerAccessThenRootDeviceAndSubDevicesHavePeerAccess) {
+    UltDeviceFactory deviceFactory{1, 2};
+    auto rootDevice = deviceFactory.rootDevices[0];
+    rootDevice->getRootDeviceEnvironmentRef().getMutableHardwareInfo()->capabilityTable.numPhysicalAdapters = 2u;
+    rootDevice->hasPeerAccess = false;
+
+    EXPECT_EQ(std::optional<bool>{true}, rootDevice->hasAnyPeerAccess());
+    for (const auto subDevice : deviceFactory.subDevices) {
+        EXPECT_EQ(std::optional<bool>{true}, subDevice->hasAnyPeerAccess());
+    }
+}
+
+TEST_F(DeviceTests, givenSinglePhysicalAdapterWhenCheckingPeerAccessThenQueriedPeerAccessIsReturned) {
+    UltDeviceFactory deviceFactory{1, 0};
+    auto device = deviceFactory.rootDevices[0];
+    device->getRootDeviceEnvironmentRef().getMutableHardwareInfo()->capabilityTable.numPhysicalAdapters = 1u;
+
+    for (const auto hasPeerAccess : {std::optional<bool>{}, std::optional<bool>{false}}) {
+        device->hasPeerAccess = hasPeerAccess;
+        EXPECT_EQ(hasPeerAccess, device->hasAnyPeerAccess());
+    }
+}
+
 TEST_F(DeviceTests, givenMultiplePhysicalAdaptersWhenRootDeviceIsCreatedThenRootEngineUsesOnlyFirstPhysicalAdapter) {
     VariableBackup<bool> mockDeviceFlagBackup(&MockDevice::createSingleDevice, false);
     auto hwInfo = *defaultHwInfo;

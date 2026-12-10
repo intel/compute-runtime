@@ -318,9 +318,7 @@ class Device : public ReferenceTrackedObject<Device>, NEO::NonCopyableAndNonMova
     static void initializePeerAccessForDevices(const std::vector<NEO::Device *> &devices);
     MOCKABLE_VIRTUAL bool queryPeerAccess(Device &peerDevice, GraphicsAllocation **probeAllocPtr, uint64_t *handle);
 
-    std::optional<bool> hasAnyPeerAccess() const {
-        return hasPeerAccess;
-    }
+    std::optional<bool> hasAnyPeerAccess() const;
 
     void updatePeerAccessCache(Device *peerDevice, bool value) {
         this->crossAccessEnabledDevices[peerDevice->getRootDeviceIndex()] = value;

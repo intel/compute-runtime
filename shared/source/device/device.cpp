@@ -1717,6 +1717,13 @@ bool Device::canAccessPeer(Device *peerDevice) {
     return this->crossAccessEnabledDevices[peerRootDeviceIndex];
 }
 
+std::optional<bool> Device::hasAnyPeerAccess() const {
+    if (this->getHardwareInfo().capabilityTable.numPhysicalAdapters > 1u) {
+        return true;
+    }
+    return this->hasPeerAccess;
+}
+
 void Device::initializePeerAccessForDevices(const std::vector<NEO::Device *> &devices) {
     for (auto &device : devices) {
         const auto &hwInfo = device->getHardwareInfo();
