@@ -6365,6 +6365,81 @@ TEST_F(MultipleDevicePeerAllocationTest,
 }
 
 TEST_F(MultipleDevicePeerAllocationTest,
+       givenIpcHandleOpenedAtPoolOffsetWithPeerAllocationWhenClosingThenPeerAllocationIsFreed) {
+    L0::Device *device0 = driverHandle->devices[0];
+    L0::Device *device1 = driverHandle->devices[1];
+    context->settings.useOpaqueHandle = OpaqueHandlingType::none;
+
+    void *ptr = nullptr;
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocDeviceMem(device0->toHandle(), &deviceDesc, 1024, 1u, &ptr));
+    ze_ipc_mem_handle_t ipcHandle = {};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->getIpcMemHandle(ptr, nullptr, &ipcHandle));
+    constexpr uint64_t poolOffset = 0x100;
+    reinterpret_cast<IpcMemoryData *>(ipcHandle.data)->poolOffset = poolOffset;
+
+    void *ipcPtr = nullptr;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->openIpcMemHandle(device0->toHandle(), ipcHandle, 0u, &ipcPtr));
+    auto importAllocData = driverHandle->getSvmAllocsManager()->getSVMAlloc(ipcPtr);
+    ASSERT_NE(nullptr, importAllocData);
+    auto importBase = importAllocData->gpuAllocations.getDefaultGraphicsAllocation()->getGpuAddress();
+    ASSERT_EQ(ptrOffset(importBase, poolOffset), castToUint64(ipcPtr));
+
+    uintptr_t peerGpuAddress = 0u;
+    ASSERT_NE(nullptr, driverHandle->getPeerAllocation(device1, importAllocData, addrToPtr(importBase), &peerGpuAddress, nullptr, false));
+    EXPECT_EQ(1u, device1->peerAllocations.allocations.size());
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->closeIpcMemHandle(ipcPtr));
+    EXPECT_EQ(0u, device1->peerAllocations.allocations.size());
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->putIpcMemHandle(ipcHandle));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
+}
+
+TEST_F(MultipleDevicePeerAllocationTest,
+       givenIpcHandlesOpenedAtPoolOffsetWithPeerAllocationWhenClosingThenPeerAllocationIsFreed) {
+    L0::Device *device1 = driverHandle->devices[1];
+    context->settings.useOpaqueHandle = OpaqueHandlingType::none;
+
+    uint32_t nSubDevices = 0;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, driverHandle->devices[0]->getSubDevices(&nSubDevices, nullptr));
+    std::vector<ze_device_handle_t> subDevices(nSubDevices);
+    ASSERT_EQ(ZE_RESULT_SUCCESS, driverHandle->devices[0]->getSubDevices(&nSubDevices, subDevices.data()));
+    auto subDevice = subDevices[0];
+
+    void *ptr = nullptr;
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocDeviceMem(subDevice, &deviceDesc, 1ul << 18, 1u, &ptr));
+    uint32_t numIpcHandles = 0;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->getIpcMemHandles(ptr, &numIpcHandles, nullptr));
+    std::vector<ze_ipc_mem_handle_t> ipcHandles(numIpcHandles);
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->getIpcMemHandles(ptr, &numIpcHandles, ipcHandles.data()));
+    constexpr uint64_t poolOffset = 0x100;
+    for (auto &ipcHandle : ipcHandles) {
+        reinterpret_cast<IpcMemoryData *>(ipcHandle.data)->poolOffset = poolOffset;
+    }
+
+    void *ipcPtr = nullptr;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->openIpcMemHandles(subDevice, numIpcHandles, ipcHandles.data(), 0u, &ipcPtr));
+    auto importAllocData = driverHandle->getSvmAllocsManager()->getSVMAlloc(ipcPtr);
+    ASSERT_NE(nullptr, importAllocData);
+    auto importBase = importAllocData->gpuAllocations.getDefaultGraphicsAllocation()->getGpuAddress();
+    ASSERT_EQ(ptrOffset(importBase, poolOffset), castToUint64(ipcPtr));
+
+    uintptr_t peerGpuAddress = 0u;
+    ASSERT_NE(nullptr, driverHandle->getPeerAllocation(device1, importAllocData, addrToPtr(importBase), &peerGpuAddress, nullptr, false));
+    EXPECT_EQ(1u, device1->peerAllocations.allocations.size());
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->closeIpcMemHandle(ipcPtr));
+    EXPECT_EQ(0u, device1->peerAllocations.allocations.size());
+
+    for (auto &ipcHandle : ipcHandles) {
+        EXPECT_EQ(ZE_RESULT_SUCCESS, context->putIpcMemHandle(ipcHandle));
+    }
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
+}
+
+TEST_F(MultipleDevicePeerAllocationTest,
        whenPeerAllocationForDeviceAllocationIsRequestedWithoutPassingPeerGpuAddressParameterThenPeerAllocationIsReturned) {
     L0::Device *device0 = driverHandle->devices[0];
     L0::Device *device1 = driverHandle->devices[1];

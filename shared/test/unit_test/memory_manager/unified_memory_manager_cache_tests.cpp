@@ -7,6 +7,7 @@
 
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/api_specific_config.h"
+#include "shared/source/helpers/ptr_math.h"
 #include "shared/source/memory_manager/svm_allocation_cache.h"
 #include "shared/source/memory_manager/unified_memory_reuse_cleaner.h"
 #include "shared/source/os_interface/device_factory.h"
@@ -1985,6 +1986,45 @@ TEST_F(SvmDeviceAllocationCachePeerTest, givenPeerAllocationWithPendingWorkWhenD
 
     svmManager->freeSVMAlloc(newAllocation);
     svmManager->freeSVMAlloc(reusedAllocation);
+}
+
+TEST_F(SvmDeviceAllocationCachePeerTest, givenImportedAllocationWhenFreedThroughInteriorPointerThenItsPeerAllocationsAreReleasedByAllocationBase) {
+    svmManager->getSVMAlloc(ptr)->isImportedAllocation = true;
+
+    svmManager->freeSVMAlloc(ptrOffset(ptr, 0x100));
+
+    EXPECT_EQ(nullptr, svmManager->getSVMAlloc(ptr));
+    ASSERT_EQ(1u, releasedPeerOwnerPtrs.size());
+    EXPECT_EQ(ptr, releasedPeerOwnerPtrs[0]);
+}
+
+TEST_F(SvmDeviceAllocationCachePeerTest, givenImportedAllocationWhenFreedBlockingThroughInteriorPointerThenItsPeerAllocationsAreWaitedFor) {
+    svmManager->getSVMAlloc(ptr)->isImportedAllocation = true;
+    const auto waitsBefore = memoryManager->waitForEnginesCompletionCalled;
+
+    svmManager->freeSVMAlloc(ptrOffset(ptr, 0x100), true);
+
+    EXPECT_EQ(waitsBefore + 2u, memoryManager->waitForEnginesCompletionCalled);
+}
+
+TEST_F(SvmDeviceAllocationCachePeerTest, givenImportedAllocationWithPendingPeerWorkWhenDeferFreedThroughInteriorPointerThenItIsFreedOnlyAfterPeerWorkCompletes) {
+    svmManager->getSVMAlloc(ptr)->isImportedAllocation = true;
+    memoryManager->callBaseAllocInUse = true;
+    constexpr TaskCountType peerTaskCount = 1u;
+    peerAllocation.updateTaskCount(peerTaskCount, csr->getOsContext().getContextId());
+    *csr->getTagAddress() = peerTaskCount - 1;
+
+    svmManager->freeSVMAllocDefer(ptrOffset(ptr, 0x100));
+
+    EXPECT_NE(nullptr, svmManager->getSVMAlloc(ptr));
+    EXPECT_TRUE(releasedPeerOwnerPtrs.empty());
+
+    *csr->getTagAddress() = peerTaskCount;
+    svmManager->freeSVMAllocDeferImpl();
+
+    EXPECT_EQ(nullptr, svmManager->getSVMAlloc(ptr));
+    ASSERT_EQ(1u, releasedPeerOwnerPtrs.size());
+    EXPECT_EQ(ptr, releasedPeerOwnerPtrs[0]);
 }
 
 struct SvmDeviceAllocationCachePendingPeerWorkTest : public SvmDeviceAllocationCachePeerTest {

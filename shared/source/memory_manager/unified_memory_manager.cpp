@@ -17,6 +17,7 @@
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/helpers/memory_properties_helpers.h"
+#include "shared/source/helpers/ptr_math.h"
 #include "shared/source/helpers/sleep.h"
 #include "shared/source/memory_manager/allocation_properties.h"
 #include "shared/source/memory_manager/compression_selector.h"
@@ -1056,11 +1057,12 @@ void SVMAllocsManager::applyIndirectAccessTaskCountFloor(SvmAllocationData *allo
 
 void SVMAllocsManager::freeSVMAllocImpl(void *ptr, FreePolicyType policy, SvmAllocationData *svmData) {
     auto isOwnTaskCountFinal = policy == FreePolicyType::none || svmData->isSavedForReuse;
+    auto peerAllocationsKey = addrToPtr(svmData->gpuAllocations.getDefaultGraphicsAllocation()->getGpuAddress());
     this->prepareIndirectAllocationForDestruction(svmData, isOwnTaskCountFinal);
 
     if (policy == FreePolicyType::blocking) {
         this->waitForEnginesCompletion(svmData);
-        this->waitForPeerAllocationsCompletion(ptr);
+        this->waitForPeerAllocationsCompletion(peerAllocationsKey);
     } else if (policy == FreePolicyType::defer) {
         if (svmData->cpuAllocation) {
             if (this->memoryManager->allocInUse(*svmData->cpuAllocation)) {
@@ -1082,7 +1084,7 @@ void SVMAllocsManager::freeSVMAllocImpl(void *ptr, FreePolicyType policy, SvmAll
                 }
             }
         }
-        if (this->isAnyPeerAllocationInUse(ptr)) {
+        if (this->isAnyPeerAllocationInUse(peerAllocationsKey)) {
             std::lock_guard<ContainerMutexType> lock(mtx);
             if (svmDeferFreeAllocs.get(ptr) == nullptr) {
                 this->svmDeferFreeAllocs.insert(*svmData);
@@ -1091,7 +1093,7 @@ void SVMAllocsManager::freeSVMAllocImpl(void *ptr, FreePolicyType policy, SvmAll
         }
     }
     if (this->releasePeerAllocationsFn) {
-        this->releasePeerAllocationsFn(ptr);
+        this->releasePeerAllocationsFn(peerAllocationsKey);
     }
     auto pageFaultManager = this->memoryManager->getPageFaultManager();
     if (svmData->cpuAllocation && pageFaultManager) {
