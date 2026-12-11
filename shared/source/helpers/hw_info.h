@@ -59,6 +59,7 @@ struct RuntimeCapabilityTable {
     bool l0DebuggerSupported;
 
     bool operator==(const RuntimeCapabilityTable &) const = default;
+    bool hasMultiplePhysicalAdapters() const { return this->numPhysicalAdapters > 1u; }
 };
 
 struct HardwareInfo { // NOLINT(clang-analyzer-optin.performance.Padding)

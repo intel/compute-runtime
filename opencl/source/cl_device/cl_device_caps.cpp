@@ -327,7 +327,7 @@ void ClDevice::initializeCaps() {
     const bool isKmdMigrationAvailable{getMemoryManager()->isKmdMigrationAvailable(getRootDeviceIndex())};
     deviceInfo.singleDeviceSharedMemCapabilities = productHelper.getSingleDeviceSharedMemCapabilities(isKmdMigrationAvailable);
     deviceInfo.crossDeviceSharedMemCapabilities = productHelper.getCrossDeviceSharedMemCapabilities();
-    if (hwInfo.capabilityTable.numPhysicalAdapters > 1u) {
+    if (hwInfo.capabilityTable.hasMultiplePhysicalAdapters()) {
         deviceInfo.crossDeviceSharedMemCapabilities &= ~(UnifiedSharedMemoryFlags::atomicAccess | UnifiedSharedMemoryFlags::concurrentAtomicAccess);
     }
     deviceInfo.sharedSystemMemCapabilities = productHelper.getSharedSystemMemCapabilities(&hwInfo);

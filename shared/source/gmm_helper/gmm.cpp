@@ -485,7 +485,7 @@ bool Gmm::isLocalMemoryPlacement(const StorageInfo &storageInfo) const {
 
 void Gmm::applyPhysicalAdapterIndex(const StorageInfo &storageInfo) {
     const auto hardwareInfo = this->gmmHelper->getHardwareInfo();
-    if (hardwareInfo->capabilityTable.numPhysicalAdapters <= 1u) {
+    if (!hardwareInfo->capabilityTable.hasMultiplePhysicalAdapters()) {
         return;
     }
     const auto *resourceParams = reinterpret_cast<const GMM_RESCREATE_PARAMS *>(this->resourceParamsData.data());

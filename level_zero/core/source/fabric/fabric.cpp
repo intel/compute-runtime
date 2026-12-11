@@ -65,7 +65,7 @@ FabricVertex *FabricVertex::createFromDevice(Device *device) {
     }
 
     fabricVertex->pFabricDeviceInterfaces[FabricDeviceInterface::Type::iaf] = FabricDeviceInterface::createFabricDeviceInterfaceIaf(fabricVertex);
-    if (device->getHwInfo().capabilityTable.numPhysicalAdapters <= 1u) {
+    if (!device->getHwInfo().capabilityTable.hasMultiplePhysicalAdapters()) {
         fabricVertex->pFabricDeviceInterfaces[FabricDeviceInterface::Type::mdfi] = FabricDeviceInterface::createFabricDeviceInterfaceMdfi(fabricVertex);
     }
 

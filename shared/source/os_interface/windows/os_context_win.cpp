@@ -92,7 +92,7 @@ void OsContextWin::getDeviceLuidArray(std::vector<uint8_t> &luidData, size_t arr
 
 uint32_t OsContextWin::getDeviceNodeMask() {
     auto *wddm = this->getWddm();
-    if (wddm->getRootDeviceEnvironment().getHardwareInfo()->capabilityTable.numPhysicalAdapters > 1u) {
+    if (wddm->getRootDeviceEnvironment().getHardwareInfo()->capabilityTable.hasMultiplePhysicalAdapters()) {
         return 1u << this->physicalAdapterIndex;
     }
     auto *hwDeviceID = wddm->getHwDeviceId();

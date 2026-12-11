@@ -91,7 +91,7 @@ void RootDevice::initializeRootCommandStreamReceiver() {
 
 bool RootDevice::createRootDeviceEngine(EngineTypeUsage engineTypeUsage, DeviceBitfield deviceBitfield) {
     auto &hwInfo = getHardwareInfo();
-    if (hwInfo.capabilityTable.numPhysicalAdapters > 1u) {
+    if (hwInfo.capabilityTable.hasMultiplePhysicalAdapters()) {
         deviceBitfield = DeviceBitfield().set(Math::getMinLsbSet(static_cast<uint32_t>(deviceBitfield.to_ulong())));
     }
 

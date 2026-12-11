@@ -950,7 +950,7 @@ uint32_t Device::getNumGenericSubDevices() const {
 }
 
 uint32_t Device::getNumAggregatedSubDevices() const {
-    if (this->getHardwareInfo().capabilityTable.numPhysicalAdapters > 1u) {
+    if (this->getHardwareInfo().capabilityTable.hasMultiplePhysicalAdapters()) {
         return 1u;
     }
     return std::max(this->getNumGenericSubDevices(), 1u);
@@ -1261,7 +1261,7 @@ void Device::generateUuid(std::array<uint8_t, CommonConstants::uuidSize> &uuid) 
 void Device::getAdapterMask(uint32_t &nodeMask) {
     if (verifyAdapterLuid()) {
         nodeMask = 1;
-        if (getHardwareInfo().capabilityTable.numPhysicalAdapters > 1u) {
+        if (getHardwareInfo().capabilityTable.hasMultiplePhysicalAdapters()) {
             nodeMask = 1u << SubDevice::getSubDeviceId(*this);
         }
     }
@@ -1729,7 +1729,7 @@ bool Device::canAccessPeer(Device *peerDevice) {
 }
 
 std::optional<bool> Device::hasAnyPeerAccess() const {
-    if (this->getHardwareInfo().capabilityTable.numPhysicalAdapters > 1u) {
+    if (this->getHardwareInfo().capabilityTable.hasMultiplePhysicalAdapters()) {
         return true;
     }
     return this->hasPeerAccess;
