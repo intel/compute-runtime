@@ -24,6 +24,7 @@
 #include "level_zero/api/opencl/source/mem_obj/leo_image.h"
 #include "level_zero/api/opencl/source/platform/leo_platform.h"
 #include "level_zero/api/opencl/source/program/leo_program.h"
+#include "level_zero/api/opencl/test/common/fixtures/failing_event_creation_hook.h"
 #include "level_zero/api/opencl/test/common/fixtures/leo_capture_fixture.h"
 #include "level_zero/api/opencl/test/common/fixtures/ocl_fixture.h"
 #include "level_zero/core/source/context/context.h"
@@ -255,6 +256,22 @@ TEST_F(EnqueueKernelEventFixture, givenGroupCountAboveUint32WhenEnqueueNDRangeKe
     EXPECT_EQ(0u, capturingCmdList.totalCalls());
 
     EXPECT_EQ(CL_SUCCESS, clReleaseEvent(waitEvent));
+}
+
+TEST_F(EnqueueKernelEventFixture, givenL0EventCreationFailsWhenEnqueuingKernelWithOutputEventThenOutOfResourcesIsReturnedAndNothingIsAppended) {
+    constexpr uint32_t groupSize = 2u;
+    l0Kernel->privateState.groupSize[0] = groupSize;
+    l0Kernel->privateState.groupSize[1] = 1u;
+    l0Kernel->privateState.groupSize[2] = 1u;
+    size_t globalWorkSize[3] = {groupSize, 1, 1};
+    size_t localWorkSize[3] = {groupSize, 1, 1};
+    size_t workgroupCount[3] = {1, 1, 1};
+    FailingEventCreationHook::expectEachEnqueueFailsWithOutOfResourcesAndNoEvent({
+        [&](cl_event *event) { return clEnqueueNDRangeKernel(getCommandQueue(), kernel.get(), 1, nullptr, globalWorkSize, localWorkSize, 0, nullptr, event); },
+        [&](cl_event *event) { return clEnqueueNDRangeKernel(getCommandQueue(), kernel.get(), 1, nullptr, nullptr, nullptr, 0, nullptr, event); },
+        [&](cl_event *event) { return clEnqueueNDCountKernelINTEL(getCommandQueue(), kernel.get(), 1, nullptr, workgroupCount, localWorkSize, 0, nullptr, event); },
+    });
+    EXPECT_EQ(0u, capturingCmdList.totalCalls());
 }
 
 TEST_F(EnqueueKernelEventFixture, givenZeroLocalWorkSizeDimensionWhenEnqueueNDRangeKernelThenInvalidWorkGroupSizeIsReturnedAndNothingIsAppended) {

@@ -8,6 +8,7 @@
 #include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/api/opencl/source/event/leo_event.h"
+#include "level_zero/api/opencl/test/common/fixtures/failing_event_creation_hook.h"
 #include "level_zero/api/opencl/test/common/fixtures/leo_event_callbacks_fixture.h"
 #include "level_zero/api/opencl/test/common/fixtures/ocl_fixture.h"
 
@@ -92,6 +93,44 @@ TEST(CreateUserEventTests, givenNullContextWhenCreateUserEventThenReturnsCLInval
 TEST(WaitForEventsTests, givenNullEventListWithNonZeroCountWhenWaitForEventsThenReturnsCLInvalidEventWaitList) {
     auto retVal = clWaitForEvents(1, nullptr);
     EXPECT_EQ(CL_INVALID_EVENT_WAIT_LIST, retVal);
+}
+
+using EventCreationFailureTests = Test<EventCallbacksFixture>;
+
+TEST_F(EventCreationFailureTests, givenL0EventCreationFailsWhenSettingUpEventsThenOutOfResourcesIsReturnedAndNoEventNorDependencyIsStored) {
+    cl_int errcode = CL_SUCCESS;
+    cl_event dependency = clCreateUserEvent(clContext, &errcode);
+    ASSERT_EQ(CL_SUCCESS, errcode);
+
+    cl_event event = nullptr;
+    {
+        FailingEventCreationHook hook;
+        auto [waitEvents, signalEvent, result] = Event::setupEvents(1, &dependency, &event, CL_COMMAND_MARKER, commandQueue);
+
+        EXPECT_EQ(CL_OUT_OF_RESOURCES, result);
+        EXPECT_EQ(nullptr, signalEvent);
+        EXPECT_EQ(0u, waitEvents.size());
+    }
+    EXPECT_EQ(nullptr, event);
+    EXPECT_FALSE(commandQueue->hasDependencies());
+
+    clReleaseEvent(dependency);
+}
+
+TEST_F(EventCreationFailureTests, givenL0EventCreationFailsWhenEnqueueingBarrierWithEventThenOutOfResourcesIsReturnedAndEventIsNotSet) {
+    cl_event event = nullptr;
+    FailingEventCreationHook hook;
+
+    EXPECT_EQ(CL_OUT_OF_RESOURCES, clEnqueueBarrierWithWaitList(commandQueue, 0, nullptr, &event));
+    EXPECT_EQ(nullptr, event);
+}
+
+TEST_F(EventCreationFailureTests, givenL0EventCreationFailsWhenCreatingUserEventThenNullIsReturnedWithOutOfResources) {
+    cl_int errcode = CL_SUCCESS;
+    FailingEventCreationHook hook;
+
+    EXPECT_EQ(nullptr, clCreateUserEvent(clContext, &errcode));
+    EXPECT_EQ(CL_OUT_OF_RESOURCES, errcode);
 }
 
 } // namespace ult

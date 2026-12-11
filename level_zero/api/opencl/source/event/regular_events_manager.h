@@ -28,6 +28,7 @@ class RegularEventsManager {
     ze_event_handle_t obtainEvent(bool timestamp);
 
     void returnEvent(ze_event_handle_t event, bool timestamp);
+    void returnUnsubmittedEvent(ze_event_handle_t event, bool timestamp);
 
   protected:
     static constexpr uint32_t eventCountInPool = 8192u;

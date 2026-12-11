@@ -59,7 +59,9 @@ Event::Event(cl_command_type commandType, NEO::LEO::CommandQueue *commandQueue) 
             eventDesc.flags |= ZE_EVENT_COUNTER_BASED_FLAG_DEVICE_TIMESTAMP;
         }
 
-        zeEventCounterBasedCreate(contextHandle, deviceHandle, &eventDesc, &this->eventHandle);
+        if (zeEventCounterBasedCreate(contextHandle, deviceHandle, &eventDesc, &this->eventHandle) != ZE_RESULT_SUCCESS) {
+            this->eventHandle = nullptr;
+        }
     }
 
     this->perfCountersEnabled = commandQueue->isPerfCountersEnabled();
@@ -71,24 +73,47 @@ Event::Event(NEO::LEO::Context *context) : commandType(CL_COMMAND_USER), backing
     this->eventHandle = context->obtainRegularEvent(false);
 }
 
-Event::~Event() {
-    const auto lastStatus = this->eventStatus.load();
-    this->completeExecution(lastStatus > CL_COMPLETE ? executionTerminatedOnDestruction : lastStatus);
+namespace {
 
-    this->arbEvent.reset();
-
-    if (this->perfCounterNode != nullptr) {
-        UNRECOVERABLE_IF(this->isUserEvent());
-        this->cmdQueue->getPerfCounters()->deleteQuery(this->perfCounterNode->getQueryHandleRef());
-        this->perfCounterNode->getQueryHandleRef() = {};
-        this->perfCounterNode->returnTag();
-        this->getL0Object()->setPerfCounterNode(nullptr);
+std::unique_ptr<Event> nullIfWithoutL0Event(std::unique_ptr<Event> event) {
+    if (event->getL0Handle() == nullptr) [[unlikely]] {
+        return nullptr;
     }
+    return event;
+}
 
-    if (this->backing == EventBacking::counterBased) {
-        zeEventDestroy(this->eventHandle);
-    } else {
-        this->context->returnRegularEvent(this->eventHandle, this->backing == EventBacking::regularTimestamp);
+} // namespace
+
+std::unique_ptr<Event> Event::create(cl_command_type commandType, NEO::LEO::CommandQueue *commandQueue) {
+    return nullIfWithoutL0Event(std::make_unique<Event>(commandType, commandQueue));
+}
+
+std::unique_ptr<Event> Event::create(NEO::LEO::Context *context) {
+    return nullIfWithoutL0Event(std::make_unique<Event>(context));
+}
+
+Event::~Event() {
+    if (this->eventHandle != nullptr) {
+        const auto lastStatus = this->eventStatus.load();
+        this->completeExecution(lastStatus > CL_COMPLETE ? executionTerminatedOnDestruction : lastStatus);
+
+        this->arbEvent.reset();
+
+        if (this->perfCounterNode != nullptr) {
+            UNRECOVERABLE_IF(this->isUserEvent());
+            this->cmdQueue->getPerfCounters()->deleteQuery(this->perfCounterNode->getQueryHandleRef());
+            this->perfCounterNode->getQueryHandleRef() = {};
+            this->perfCounterNode->returnTag();
+            this->getL0Object()->setPerfCounterNode(nullptr);
+        }
+
+        if (this->backing == EventBacking::counterBased) {
+            zeEventDestroy(this->eventHandle);
+        } else if (this->awaitingSubmission) {
+            this->context->returnUnsubmittedRegularEvent(this->eventHandle, this->backing == EventBacking::regularTimestamp);
+        } else {
+            this->context->returnRegularEvent(this->eventHandle, this->backing == EventBacking::regularTimestamp);
+        }
     }
 
     if (this->isUserEvent()) {
@@ -312,24 +337,46 @@ void Event::setSubmitTimeStamp() {
     NEO::setupRelativeProfilingInfo(this->queueTimeStamp, this->submitTimeStamp, resolution);
 }
 
-std::pair<EventHandleSpan, ze_event_handle_t> Event::setupEvents(cl_uint numEventsInWaitList, const cl_event *eventWaitList,
-                                                                 cl_event *event, cl_command_type commandType,
-                                                                 NEO::LEO::CommandQueue *commandQueue) {
-    auto waitEvents = commandQueue->storeDependencies(numEventsInWaitList, eventWaitList);
-    ze_event_handle_t signalEvent = nullptr;
+EventSetupResult Event::setupEvents(cl_uint numEventsInWaitList, const cl_event *eventWaitList,
+                                    cl_event *event, cl_command_type commandType,
+                                    NEO::LEO::CommandQueue *commandQueue) {
+    std::unique_ptr<Event> newEvent;
+    if (const auto result = Event::createIfRequested(event, commandType, commandQueue, newEvent); result != CL_SUCCESS) [[unlikely]] {
+        return {.result = result};
+    }
+    return Event::setupEventsWithSignalEvent(numEventsInWaitList, eventWaitList, event, std::move(newEvent), commandQueue);
+}
 
+cl_int Event::createIfRequested(cl_event *event, cl_command_type commandType, NEO::LEO::CommandQueue *commandQueue,
+                                std::unique_ptr<Event> &createdEvent) {
     if (event) {
-        auto newEvent = std::make_unique<NEO::LEO::Event>(commandType, commandQueue);
-        signalEvent = newEvent->getL0Handle();
+        createdEvent = Event::create(commandType, commandQueue);
+        if (!createdEvent) [[unlikely]] {
+            return CL_OUT_OF_RESOURCES;
+        }
+        createdEvent->awaitingSubmission = true;
+    }
+    return CL_SUCCESS;
+}
+
+EventSetupResult Event::setupEventsWithSignalEvent(cl_uint numEventsInWaitList, const cl_event *eventWaitList,
+                                                   cl_event *event, std::unique_ptr<Event> signalEvent,
+                                                   NEO::LEO::CommandQueue *commandQueue) {
+    auto waitEvents = commandQueue->storeDependencies(numEventsInWaitList, eventWaitList);
+    ze_event_handle_t signalEventHandle = nullptr;
+
+    if (signalEvent) {
+        signalEventHandle = signalEvent->getL0Handle();
+        signalEvent->awaitingSubmission = false;
 
         if (commandQueue->isProfilingEnabled()) {
-            newEvent->setSubmitTimeStamp();
+            signalEvent->setSubmitTimeStamp();
         }
 
-        *event = newEvent.release();
+        *event = signalEvent.release();
     }
 
-    return {std::move(waitEvents), signalEvent};
+    return {std::move(waitEvents), signalEventHandle};
 }
 
 TagNodeBase *Event::getHwPerfCounterNode() {

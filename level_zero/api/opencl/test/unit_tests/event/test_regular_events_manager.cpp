@@ -68,6 +68,21 @@ TEST_F(RegularEventsManagerTests, givenIncompleteEventWhenReturnedThenItIsKeptAs
     EXPECT_EQ(ZE_RESULT_NOT_READY, zeEventQueryStatus(event));
 }
 
+TEST_F(RegularEventsManagerTests, givenIncompleteEventWhenReturnedAsUnsubmittedThenItIsPooledAndReusedOnNextObtain) {
+    WhiteBoxRegularEventsManager manager(context->toHandle(), {device->toHandle()});
+
+    auto event = manager.obtainEvent(false);
+    ASSERT_NE(nullptr, event);
+    ASSERT_EQ(ZE_RESULT_NOT_READY, zeEventQueryStatus(event));
+
+    manager.returnUnsubmittedEvent(event, false);
+    EXPECT_EQ(1u, manager.hostVisibleFreeCount());
+    EXPECT_EQ(0u, manager.hostVisiblePendingCount());
+
+    EXPECT_EQ(event, manager.obtainEvent(false));
+    manager.returnEvent(event, false);
+}
+
 TEST_F(RegularEventsManagerTests, givenIncompleteTimestampEventWhenReturnedThenItIsKeptAsPending) {
     WhiteBoxRegularEventsManager manager(context->toHandle(), {device->toHandle()});
 

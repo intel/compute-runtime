@@ -26,6 +26,7 @@
 #include "level_zero/api/opencl/source/mem_obj/leo_image.h"
 #include "level_zero/api/opencl/source/program/leo_program.h"
 #include "level_zero/api/opencl/test/common/fixtures/command_list_create_hook.h"
+#include "level_zero/api/opencl/test/common/fixtures/failing_event_creation_hook.h"
 #include "level_zero/api/opencl/test/common/fixtures/fill_image_builtin_kernel_lib.h"
 #include "level_zero/api/opencl/test/common/fixtures/leo_capture_fixture.h"
 #include "level_zero/api/opencl/test/common/fixtures/ocl_fixture.h"
@@ -544,6 +545,29 @@ TEST_F(LeoCommandBufferCaptureTest, givenFinalizedCommandBufferWhenEnqueuedThenR
     EXPECT_EQ(castToObject<CommandBuffer>(commandBuffer)->getL0Handle(), args.commandLists[0]);
     EXPECT_TRUE(args.waitEvents.empty());
 
+    EXPECT_EQ(CL_SUCCESS, clReleaseCommandBufferKHR(commandBuffer));
+}
+
+TEST_F(LeoCommandBufferCaptureTest, givenL0EventCreationFailsWhenEnqueuedWithOutputEventThenOutOfResourcesIsReturnedAndNothingIsAppended) {
+    cl_command_queue clQueue = commandQueue;
+    cl_command_queue queues[] = {clQueue};
+
+    cl_int errcode = CL_SUCCESS;
+    auto commandBuffer = clCreateCommandBufferKHR(1, queues, nullptr, &errcode);
+    ASSERT_NE(nullptr, commandBuffer);
+    ASSERT_EQ(CL_SUCCESS, errcode);
+    ASSERT_EQ(CL_SUCCESS, clFinalizeCommandBufferKHR(commandBuffer));
+
+    capturingCmdList.clearCaptures();
+
+    cl_event event = nullptr;
+    {
+        FailingEventCreationHook hook;
+        EXPECT_EQ(CL_OUT_OF_RESOURCES, clEnqueueCommandBufferKHR(1, queues, commandBuffer, 0, nullptr, &event));
+    }
+
+    EXPECT_EQ(nullptr, event);
+    EXPECT_EQ(0u, capturingCmdList.totalCalls());
     EXPECT_EQ(CL_SUCCESS, clReleaseCommandBufferKHR(commandBuffer));
 }
 

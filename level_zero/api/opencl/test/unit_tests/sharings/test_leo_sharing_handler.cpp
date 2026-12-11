@@ -8,17 +8,21 @@
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/memory_manager/memory_manager.h"
 #include "shared/source/memory_manager/multi_graphics_allocation.h"
+#include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/mocks/mock_allocation_properties.h"
 #include "shared/test/common/test_macros/test.h"
 
+#include "level_zero/api/opencl/source/command_queue/leo_command_queue.h"
 #include "level_zero/api/opencl/source/context/leo_context.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_buffer.h"
 #include "level_zero/api/opencl/source/sharings/leo_sharing.h"
 #include "level_zero/api/opencl/test/common/fixtures/capturing_context.h"
+#include "level_zero/api/opencl/test/common/fixtures/failing_event_creation_hook.h"
 #include "level_zero/api/opencl/test/common/fixtures/image_destroy_fixture.h"
 #include "level_zero/api/opencl/test/common/fixtures/mock_sharing_handler.h"
 #include "level_zero/api/opencl/test/common/fixtures/ocl_fixture.h"
 #include "level_zero/core/source/driver/driver_handle.h"
+#include "level_zero/core/test/unit_tests/mocks/mock_cmdlist.h"
 
 #include "CL/cl.h"
 
@@ -255,6 +259,94 @@ TEST_F(SharingHandlerFixture, givenReleasedHandlerWhenAcquiringAgainThenSynchron
 
     EXPECT_EQ(2u, handler->synchronizeObjectCalled);
     EXPECT_EQ(1u, handler->acquireCount);
+}
+
+struct SharingInPlaceQueueFixture : public SharingHandlerFixture {
+    void SetUp() override {
+        SharingHandlerFixture::SetUp();
+        commandQueue = new CommandQueue(leoContext.get(), clDevice, nullptr, mockCmdList.toHandle());
+    }
+
+    void TearDown() override {
+        commandQueue->decRefApi();
+        SharingHandlerFixture::TearDown();
+    }
+
+    L0::ult::Mock<L0::ult::CommandList> mockCmdList{};
+    CommandQueue *commandQueue = nullptr;
+};
+
+TEST_F(SharingInPlaceQueueFixture, givenL0EventCreationFailureWhenAcquiringSharedObjectsInPlaceWithEventThenOutOfResourcesIsReturnedAndObjectIsNotAcquired) {
+    auto handler = new MockSharingHandler();
+    cl_mem memObject = createSharedBuffer(handler);
+
+    cl_event event = nullptr;
+    {
+        FailingEventCreationHook hook;
+        EXPECT_EQ(CL_OUT_OF_RESOURCES, commandQueue->enqueueAcquireSharedObjects(1, &memObject, 0, nullptr, &event, CL_COMMAND_ACQUIRE_GL_OBJECTS));
+    }
+
+    EXPECT_EQ(nullptr, event);
+    EXPECT_EQ(0u, handler->synchronizeHandlerCalled);
+    EXPECT_EQ(0u, handler->acquireCount);
+    EXPECT_EQ(0u, castToObject<Buffer>(memObject)->acquireCount);
+}
+
+TEST_F(SharingInPlaceQueueFixture, givenL0EventCreationFailureWhenReleasingSharedObjectsInPlaceWithEventThenOutOfResourcesIsReturnedAndObjectStaysAcquired) {
+    auto handler = new MockSharingHandler();
+    cl_mem memObject = createSharedBuffer(handler);
+    ASSERT_EQ(CL_SUCCESS, commandQueue->enqueueAcquireSharedObjects(1, &memObject, 0, nullptr, nullptr, CL_COMMAND_ACQUIRE_GL_OBJECTS));
+
+    cl_event event = nullptr;
+    {
+        FailingEventCreationHook hook;
+        EXPECT_EQ(CL_OUT_OF_RESOURCES, commandQueue->enqueueReleaseSharedObjects(1, &memObject, 0, nullptr, &event, CL_COMMAND_RELEASE_GL_OBJECTS));
+    }
+
+    EXPECT_EQ(nullptr, event);
+    EXPECT_EQ(0u, handler->releaseResourceCalled);
+    EXPECT_EQ(1u, handler->acquireCount);
+    EXPECT_EQ(1u, castToObject<Buffer>(memObject)->acquireCount);
+}
+
+struct SharingHostFunctionQueueFixture : public SharingInPlaceQueueFixture {
+    void SetUp() override {
+        debugManager.flags.LeoInPlaceSharingAcquireRelease.set(0);
+        SharingInPlaceQueueFixture::SetUp();
+    }
+
+    DebugManagerStateRestore restorer;
+};
+
+TEST_F(SharingHostFunctionQueueFixture, givenL0EventCreationFailureWhenAcquiringSharedObjectsWithEventThenOutOfResourcesIsReturnedAndNothingIsAppended) {
+    auto handler = new MockSharingHandler();
+    cl_mem memObject = createSharedBuffer(handler);
+
+    cl_event event = nullptr;
+    {
+        FailingEventCreationHook hook;
+        EXPECT_EQ(CL_OUT_OF_RESOURCES, commandQueue->enqueueAcquireSharedObjects(1, &memObject, 0, nullptr, &event, CL_COMMAND_ACQUIRE_GL_OBJECTS));
+    }
+
+    EXPECT_EQ(nullptr, event);
+    EXPECT_EQ(0u, mockCmdList.appendHostFunctionCalled);
+    EXPECT_EQ(0u, castToObject<Buffer>(memObject)->acquireCount);
+}
+
+TEST_F(SharingHostFunctionQueueFixture, givenL0EventCreationFailureWhenReleasingSharedObjectsWithEventThenOutOfResourcesIsReturnedAndNothingIsAppended) {
+    auto handler = new MockSharingHandler();
+    cl_mem memObject = createSharedBuffer(handler);
+    castToObject<Buffer>(memObject)->acquireCount = 1u;
+
+    cl_event event = nullptr;
+    {
+        FailingEventCreationHook hook;
+        EXPECT_EQ(CL_OUT_OF_RESOURCES, commandQueue->enqueueReleaseSharedObjects(1, &memObject, 0, nullptr, &event, CL_COMMAND_RELEASE_GL_OBJECTS));
+    }
+
+    EXPECT_EQ(nullptr, event);
+    EXPECT_EQ(0u, mockCmdList.appendHostFunctionCalled);
+    EXPECT_EQ(1u, castToObject<Buffer>(memObject)->acquireCount);
 }
 
 TEST_F(SharingHandlerFixture, givenBaseHandlerWhenAcquiringThenDefaultSynchronizeObjectReportsAnError) {

@@ -14,6 +14,7 @@
 #include "level_zero/api/opencl/source/helpers/leo_base_object.h"
 #include "level_zero/api/opencl/source/helpers/leo_cl_memory_properties_helpers.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_buffer.h"
+#include "level_zero/api/opencl/test/common/fixtures/failing_event_creation_hook.h"
 #include "level_zero/api/opencl/test/common/fixtures/leo_capture_fixture.h"
 
 #include "CL/cl.h"
@@ -307,12 +308,53 @@ TEST_F(EnqueueEventPlumbingFixture, givenWaitListWhenEnqueuingBarrierBasedComman
     clReleaseEvent(outEvent);
 }
 
+TEST_F(EnqueueEventPlumbingFixture, givenOutputEventThatIsAlsoInWaitListWhenEnqueuingThenOriginalEventIsWaitedOn) {
+    cl_event event = createUserEvent();
+    const auto originalHandle = l0HandleOf(event);
+
+    ASSERT_EQ(CL_SUCCESS, clEnqueueMigrateMemObjects(getCommandQueue(), 1, &buffer, 0, 1, &event, &event));
+
+    ASSERT_EQ(1u, capturingCmdList.appendBarrierArgs.count());
+    const auto &params = capturingCmdList.appendBarrierArgs[0];
+    ASSERT_EQ(1u, params.waitEvents.size());
+    EXPECT_EQ(originalHandle, params.waitEvents[0]);
+    EXPECT_EQ(l0HandleOf(event), params.signalEvent);
+    EXPECT_NE(originalHandle, params.signalEvent);
+
+    clReleaseEvent(event);
+}
+
 TEST_F(EnqueueEventPlumbingFixture, givenFailingEnqueueWhenOutputEventRequestedThenNoEventIsProduced) {
     cl_event outEvent = nullptr;
 
     EXPECT_EQ(CL_INVALID_VALUE, clEnqueueWriteBuffer(getCommandQueue(), buffer, CL_FALSE, 0, bufferSize, nullptr, 0, nullptr, &outEvent));
 
     EXPECT_EQ(nullptr, outEvent);
+    EXPECT_EQ(0u, capturingCmdList.totalCalls());
+}
+
+TEST_F(EnqueueEventPlumbingFixture, givenL0EventCreationFailsWhenEnqueuingCommandsWithOutputEventThenOutOfResourcesIsReturnedAndNothingIsAppended) {
+    const void *svmPointer = usmLikeDst.data();
+    size_t svmSize = usmLikeDst.size();
+    FailingEventCreationHook::expectEachEnqueueFailsWithOutOfResourcesAndNoEvent({
+        [&](cl_event *event) { return clEnqueueReadBuffer(getCommandQueue(), buffer, CL_FALSE, 0, bufferSize, hostData.data(), 0, nullptr, event); },
+        [&](cl_event *event) { return clEnqueueWriteBuffer(getCommandQueue(), buffer, CL_FALSE, 0, bufferSize, hostData.data(), 0, nullptr, event); },
+        [&](cl_event *event) { return clEnqueueFillBuffer(getCommandQueue(), buffer, &pattern, sizeof(pattern), 0, bufferSize, 0, nullptr, event); },
+        [&](cl_event *event) { return clEnqueueCopyBuffer(getCommandQueue(), buffer, buffer, 0, 0, 16u, 0, nullptr, event); },
+        [&](cl_event *event) { return clEnqueueReadBufferRect(getCommandQueue(), buffer, CL_FALSE, origin, origin, region, 0, 0, 0, 0, hostData.data(), 0, nullptr, event); },
+        [&](cl_event *event) { return clEnqueueWriteBufferRect(getCommandQueue(), buffer, CL_FALSE, origin, origin, region, 0, 0, 0, 0, hostData.data(), 0, nullptr, event); },
+        [&](cl_event *event) { return clEnqueueCopyBufferRect(getCommandQueue(), buffer, buffer, origin, origin, region, 0, 0, 0, 0, 0, nullptr, event); },
+        [&](cl_event *event) { return clEnqueueMarkerWithWaitList(getCommandQueue(), 0, nullptr, event); },
+        [&](cl_event *event) { return clEnqueueMigrateMemObjects(getCommandQueue(), 1, &buffer, 0, 0, nullptr, event); },
+        [&](cl_event *event) { return clEnqueueSVMMigrateMem(getCommandQueue(), 1, &svmPointer, &svmSize, 0, 0, nullptr, event); },
+        [&](cl_event *event) { return clEnqueueMemsetINTEL(getCommandQueue(), usmLikeDst.data(), 0, usmLikeDst.size(), 0, nullptr, event); },
+        [&](cl_event *event) { return clEnqueueMemFillINTEL(getCommandQueue(), usmLikeDst.data(), &pattern, sizeof(pattern), usmLikeDst.size(), 0, nullptr, event); },
+        [&](cl_event *event) { return clEnqueueMemcpyINTEL(getCommandQueue(), CL_FALSE, usmLikeDst.data(), usmLikeSrc.data(), usmLikeDst.size(), 0, nullptr, event); },
+        [&](cl_event *event) { return clEnqueueMigrateMemINTEL(getCommandQueue(), usmLikeDst.data(), usmLikeDst.size(), 0, 0, nullptr, event); },
+        [&](cl_event *event) { return clEnqueueMemAdviseINTEL(getCommandQueue(), usmLikeDst.data(), usmLikeDst.size(), 0, 0, nullptr, event); },
+        [&](cl_event *event) { return clEnqueueSVMMap(getCommandQueue(), CL_FALSE, CL_MAP_READ, usmLikeDst.data(), usmLikeDst.size(), 0, nullptr, event); },
+        [&](cl_event *event) { return clEnqueueSVMUnmap(getCommandQueue(), usmLikeDst.data(), 0, nullptr, event); },
+    });
     EXPECT_EQ(0u, capturingCmdList.totalCalls());
 }
 
@@ -413,6 +455,22 @@ TEST_F(EnqueueUseHostPtrBufferMapFixture, givenNotZeroCopyUseHostPtrBufferWithDe
     EXPECT_EQ(deviceAddress, capturingCmdList.appendMemoryCopyArgs[0].srcptr);
     EXPECT_EQ(deviceAddress, capturingCmdList.appendMemoryCopyArgs[1].dstptr);
     EXPECT_EQ(hostStorage.data(), capturingCmdList.appendMemoryCopyArgs[1].srcptr);
+    EXPECT_EQ(CL_SUCCESS, clReleaseMemObject(useHostPtrBuffer));
+}
+
+TEST_F(EnqueueUseHostPtrBufferMapFixture, givenL0EventCreationFailsWhenNotZeroCopyBufferIsMappedWithOutputEventThenOutOfResourcesIsReturnedAndNothingIsAppended) {
+    auto useHostPtrBuffer = createUseHostPtrBuffer(false);
+    capturingCmdList.clearCaptures();
+    cl_event outEvent = nullptr;
+    cl_int errcode = CL_SUCCESS;
+    {
+        FailingEventCreationHook hook;
+        EXPECT_EQ(nullptr, clEnqueueMapBuffer(getCommandQueue(), useHostPtrBuffer, CL_FALSE, CL_MAP_READ, 0, hostStorage.size(), 0, nullptr, &outEvent, &errcode));
+    }
+
+    EXPECT_EQ(CL_OUT_OF_RESOURCES, errcode);
+    EXPECT_EQ(nullptr, outEvent);
+    EXPECT_EQ(0u, capturingCmdList.totalCalls());
     EXPECT_EQ(CL_SUCCESS, clReleaseMemObject(useHostPtrBuffer));
 }
 
@@ -554,6 +612,25 @@ TEST_F(EnqueueImageEventPlumbingFixture, givenBlockingWriteImageWhenEnqueuedThen
     EXPECT_EQ(CL_SUCCESS, clEnqueueWriteImage(getCommandQueue(), image, CL_TRUE, origin.data(), region.data(), 0, 0, imageHostData.data(), 0, nullptr, nullptr));
     EXPECT_EQ(1u, capturingCmdList.appendImageCopyFromMemoryExtArgs.count());
     EXPECT_EQ(1u, capturingCmdList.hostSynchronizeArgs.count());
+}
+
+TEST_F(EnqueueImageEventPlumbingFixture, givenL0EventCreationFailsWhenEnqueuingImageCommandsWithOutputEventThenOutOfResourcesIsReturnedAndNothingIsAppended) {
+    const std::array<uint32_t, 4> fillColor{};
+    FailingEventCreationHook::expectEachEnqueueFailsWithOutOfResourcesAndNoEvent({
+        [&](cl_event *event) { return clEnqueueReadImage(getCommandQueue(), image, CL_FALSE, origin.data(), region.data(), 0, 0, imageHostData.data(), 0, nullptr, event); },
+        [&](cl_event *event) { return clEnqueueWriteImage(getCommandQueue(), image, CL_FALSE, origin.data(), region.data(), 0, 0, imageHostData.data(), 0, nullptr, event); },
+        [&](cl_event *event) { return clEnqueueFillImage(getCommandQueue(), image, fillColor.data(), origin.data(), region.data(), 0, nullptr, event); },
+        [&](cl_event *event) { return clEnqueueCopyImage(getCommandQueue(), image, image, origin.data(), origin.data(), region.data(), 0, nullptr, event); },
+        [&](cl_event *event) { return clEnqueueCopyImageToBuffer(getCommandQueue(), image, buffer, origin.data(), region.data(), 0, 0, nullptr, event); },
+        [&](cl_event *event) { return clEnqueueCopyBufferToImage(getCommandQueue(), buffer, image, 0, origin.data(), region.data(), 0, nullptr, event); },
+        [&](cl_event *event) {
+            size_t rowPitch = 0;
+            cl_int errcode = CL_SUCCESS;
+            EXPECT_EQ(nullptr, clEnqueueMapImage(getCommandQueue(), image, CL_FALSE, CL_MAP_READ, origin.data(), region.data(), &rowPitch, nullptr, 0, nullptr, event, &errcode));
+            return errcode;
+        },
+    });
+    EXPECT_EQ(0u, capturingCmdList.totalCalls());
 }
 
 } // namespace ult

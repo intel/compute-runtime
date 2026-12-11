@@ -56,6 +56,12 @@ class EventHandleSpan {
     StackVec<ze_event_handle_t, maxInlineWaitEvents> handles;
 };
 
+struct EventSetupResult {
+    EventHandleSpan waitEvents;
+    ze_event_handle_t signalEvent = nullptr;
+    cl_int result = CL_SUCCESS;
+};
+
 static_assert(!std::is_copy_constructible_v<EventHandleSpan>);
 static_assert(!std::is_copy_assignable_v<EventHandleSpan>);
 static_assert(std::is_nothrow_move_constructible_v<EventHandleSpan>);
@@ -95,9 +101,17 @@ class Event : public BaseObject<_cl_event> {
     explicit Event(NEO::LEO::Context *context);
     ~Event() override;
 
-    static std::pair<EventHandleSpan, ze_event_handle_t> setupEvents(cl_uint numEventsInWaitList, const cl_event *eventWaitList,
-                                                                     cl_event *event, cl_command_type commandType,
-                                                                     NEO::LEO::CommandQueue *commandQueue);
+    static std::unique_ptr<Event> create(cl_command_type commandType, NEO::LEO::CommandQueue *commandQueue);
+    static std::unique_ptr<Event> create(NEO::LEO::Context *context);
+
+    static EventSetupResult setupEvents(cl_uint numEventsInWaitList, const cl_event *eventWaitList,
+                                        cl_event *event, cl_command_type commandType,
+                                        NEO::LEO::CommandQueue *commandQueue);
+    static EventSetupResult setupEventsWithSignalEvent(cl_uint numEventsInWaitList, const cl_event *eventWaitList,
+                                                       cl_event *event, std::unique_ptr<Event> signalEvent,
+                                                       NEO::LEO::CommandQueue *commandQueue);
+    static cl_int createIfRequested(cl_event *event, cl_command_type commandType, NEO::LEO::CommandQueue *commandQueue,
+                                    std::unique_ptr<Event> &createdEvent);
 
     cl_int getProfilingInfo(cl_profiling_info paramName,
                             size_t paramValueSize,
@@ -173,6 +187,7 @@ class Event : public BaseObject<_cl_event> {
     Context *context = nullptr;
     TagNodeBase *perfCounterNode = nullptr;
     bool perfCountersEnabled = false;
+    bool awaitingSubmission = false;
 };
 
 static_assert(NEO::NonCopyableAndNonMovable<Event>);

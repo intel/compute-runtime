@@ -126,7 +126,10 @@ cl_int CommandBuffer::enqueue(CommandQueue *commandQueue, cl_uint numEventsInWai
         return CL_INVALID_OPERATION;
     }
 
-    auto [waitEvents, hSignalEvent] = Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_COMMAND_BUFFER_KHR, commandQueue);
+    auto [waitEvents, hSignalEvent, eventSetupResult] = Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_COMMAND_BUFFER_KHR, commandQueue);
+    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+        return eventSetupResult;
+    }
 
     auto lock = commandQueue->takeOwnership();
     auto result = zeCommandListImmediateAppendCommandListsExp(commandQueue->getL0Handle(), 1, &this->cmdListHandle,

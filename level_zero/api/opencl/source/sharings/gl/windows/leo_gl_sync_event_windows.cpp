@@ -25,20 +25,6 @@ GlSyncEvent::GlSyncEvent(Context &context, const GL_CL_SYNC_INFO &sync)
       glSync(std::make_unique<GL_CL_SYNC_INFO>(sync)) {
 
     this->updateCommandType(CL_COMMAND_GL_FENCE_SYNC_OBJECT_KHR);
-    this->incRefInternal();
-
-    ze_command_list_handle_t internalComputeCmdList = nullptr;
-    [[maybe_unused]] auto result = context.getInternalComputeCmdList(internalComputeCmdList);
-    DEBUG_BREAK_IF(result != ZE_RESULT_SUCCESS);
-
-    auto lock = this->getContext()->lockInternalCompute();
-    L0::zeCommandListAppendHostFunction(internalComputeCmdList,
-                                        reinterpret_cast<ze_host_function_callback_t>(signalGlEvent),
-                                        this,
-                                        nullptr,
-                                        nullptr,
-                                        0u,
-                                        nullptr);
 }
 
 GlSyncEvent::~GlSyncEvent() {
@@ -61,7 +47,22 @@ GlSyncEvent *GlSyncEvent::create(Context &context, cl_GLsync sync, cl_int *errCo
     sharingFunctions->retainSync(&syncInfo);
     DEBUG_BREAK_IF(!syncInfo.pSync);
 
-    return new GlSyncEvent(context, syncInfo);
+    auto glSyncEvent = std::make_unique<GlSyncEvent>(context, syncInfo);
+    if (glSyncEvent->getL0Handle() == nullptr) [[unlikely]] {
+        ErrorCodeHelper err(errCode, CL_OUT_OF_RESOURCES);
+        return nullptr;
+    }
+
+    glSyncEvent->incRefInternal();
+    auto lock = context.lockInternalCompute();
+    L0::zeCommandListAppendHostFunction(internalComputeCmdList,
+                                        reinterpret_cast<ze_host_function_callback_t>(signalGlEvent),
+                                        glSyncEvent.get(),
+                                        nullptr,
+                                        nullptr,
+                                        0u,
+                                        nullptr);
+    return glSyncEvent.release();
 }
 
 void GlSyncEvent::signalGlEvent(void *userData) {

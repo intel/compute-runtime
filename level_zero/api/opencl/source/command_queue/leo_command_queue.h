@@ -11,6 +11,7 @@
 #include "level_zero/api/opencl/source/helpers/leo_base_object.h"
 #include "level_zero/api/opencl/source/helpers/leo_property_list.h"
 
+#include <memory>
 #include <vector>
 
 namespace L0 {
@@ -132,7 +133,7 @@ class CommandQueue : public BaseObject<_cl_command_queue> {
     cl_int appendBarrierWithEvents(cl_uint numEventsInWaitList,
                                    const cl_event *eventWaitList,
                                    cl_event *oclEvent,
-                                   cl_uint cmdType);
+                                   std::unique_ptr<Event> signalEvent);
 
     const std::vector<cl_queue_properties> queueProperties;
     std::vector<NEO::LEO::Event *> dependencyEvents{};

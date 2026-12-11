@@ -66,7 +66,12 @@ cl_event CL_API_CALL clCreateUserEvent(cl_context context,
         err.set(retVal);
         return tracingScope.exit(nullptr);
     }
-    return tracingScope.exit(new NEO::LEO::Event(pContext));
+    auto userEvent = NEO::LEO::Event::create(pContext);
+    if (!userEvent) [[unlikely]] {
+        err.set(CL_OUT_OF_RESOURCES);
+        return tracingScope.exit(nullptr);
+    }
+    return tracingScope.exit(userEvent.release());
 }
 
 cl_int CL_API_CALL clRetainEvent(cl_event event) {

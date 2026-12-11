@@ -496,6 +496,10 @@ void Context::returnRegularEvent(ze_event_handle_t event, bool timestamp) {
     this->regularEventsManager->returnEvent(event, timestamp);
 }
 
+void Context::returnUnsubmittedRegularEvent(ze_event_handle_t event, bool timestamp) {
+    this->regularEventsManager->returnUnsubmittedEvent(event, timestamp);
+}
+
 void Context::storeProperties(const cl_context_properties *properties) {
     this->contextProperties = copyPropertyList(properties);
 }

@@ -14,6 +14,7 @@
 #include "level_zero/api/opencl/source/sharings/gl/windows/leo_gl_sharing_windows.h"
 #include "level_zero/api/opencl/test/common/fixtures/capturing_command_list.h"
 #include "level_zero/api/opencl/test/common/fixtures/command_list_create_immediate_hook.h"
+#include "level_zero/api/opencl/test/common/fixtures/failing_event_creation_hook.h"
 #include "level_zero/api/opencl/test/common/fixtures/ocl_fixture.h"
 #include "level_zero/core/source/context/context.h"
 
@@ -124,6 +125,22 @@ TEST_F(LeoGlSyncEventWindowsTest, givenInternalComputeCmdListWhenCreatingGlSyncE
 
     EXPECT_EQ(CL_SUCCESS, clReleaseEvent(glSyncEvent));
     EXPECT_EQ(1u, StubGlSyncSharingFunctionsWindows::releaseSyncCalled);
+}
+
+TEST_F(LeoGlSyncEventWindowsTest, givenL0EventCreationFailureWhenCreatingGlSyncEventThenOutOfResourcesIsReturnedAndGlSyncIsReleasedWithoutHostFunction) {
+    CapturingCommandList capturingCmdList{};
+    leoContext->internalComputeCmdLists[leoContext->getDefaultRootDeviceIndex()] = capturingCmdList.toHandle();
+
+    cl_int err = CL_SUCCESS;
+    {
+        FailingEventCreationHook hook;
+        EXPECT_EQ(nullptr, GlSyncEvent::create(*leoContext, glSync, &err));
+    }
+
+    EXPECT_EQ(CL_OUT_OF_RESOURCES, err);
+    EXPECT_EQ(1u, StubGlSyncSharingFunctionsWindows::retainSyncCalled);
+    EXPECT_EQ(1u, StubGlSyncSharingFunctionsWindows::releaseSyncCalled);
+    EXPECT_EQ(0u, capturingCmdList.appendHostFunctionArgs.count());
 }
 
 } // namespace ult

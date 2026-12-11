@@ -16,6 +16,8 @@
 
 #include "CL/cl.h"
 
+#include <memory>
+
 namespace NEO {
 namespace LEO {
 namespace ult {
@@ -58,6 +60,26 @@ TEST_F(EventOoqTests, givenOutOfOrderQueueWhenCreatingCommandEventThenEventIsReg
     EXPECT_FALSE(L0::Event::fromHandle(event->getL0Handle())->isCounterBased());
 
     clReleaseEvent(event);
+    clReleaseCommandQueue(queue);
+}
+
+TEST_F(EventOoqTests, givenEventCreatedForSubmissionOnOutOfOrderQueueWhenDroppedBeforeSubmissionThenItsPooledEventIsReusedByTheNextEvent) {
+    auto queue = createQueue(CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE);
+    ASSERT_NE(nullptr, queue);
+    auto leoQueue = castToObject<CommandQueue>(queue);
+
+    cl_event event = nullptr;
+    std::unique_ptr<Event> droppedEvent;
+    ASSERT_EQ(CL_SUCCESS, Event::createIfRequested(&event, CL_COMMAND_MARKER, leoQueue, droppedEvent));
+    ASSERT_NE(nullptr, droppedEvent);
+    const auto droppedHandle = droppedEvent->getL0Handle();
+    droppedEvent.reset();
+
+    auto nextEvent = Event::create(CL_COMMAND_MARKER, leoQueue);
+    ASSERT_NE(nullptr, nextEvent);
+    EXPECT_EQ(droppedHandle, nextEvent->getL0Handle());
+
+    nextEvent.reset();
     clReleaseCommandQueue(queue);
 }
 

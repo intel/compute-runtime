@@ -75,6 +75,11 @@ void RegularEventsManager::returnEvent(ze_event_handle_t event, bool timestamp) 
     }
 }
 
+void RegularEventsManager::returnUnsubmittedEvent(ze_event_handle_t event, bool timestamp) {
+    std::lock_guard<std::mutex> lock(this->mtx);
+    this->getGroup(timestamp).freeEvents.push_back(event);
+}
+
 ze_event_handle_t RegularEventsManager::takeCompletedPendingEvent(EventPoolGroup &group) {
     auto isCompleted = [](ze_event_handle_t event) { return zeEventQueryStatus(event) == ZE_RESULT_SUCCESS; };
     auto completedBegin = std::ranges::find_if(group.pendingEvents, isCompleted);

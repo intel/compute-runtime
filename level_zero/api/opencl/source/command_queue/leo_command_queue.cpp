@@ -238,6 +238,11 @@ cl_int CommandQueue::acquireSharedObjectsInPlace(cl_uint numObjects,
         return CL_INVALID_VALUE;
     }
 
+    std::unique_ptr<Event> signalEvent;
+    if (const auto result = Event::createIfRequested(oclEvent, cmdType, this, signalEvent); result != CL_SUCCESS) [[unlikely]] {
+        return result;
+    }
+
     const auto rootDeviceIndex = this->clDevice->getDevice().getRootDeviceIndex();
     for (const auto object : std::span{memObjects, numObjects}) {
         auto memObject = toSharedMemObject(object);
@@ -252,7 +257,7 @@ cl_int CommandQueue::acquireSharedObjectsInPlace(cl_uint numObjects,
         ++memObject->acquireCount;
     }
 
-    return this->appendBarrierWithEvents(numEventsInWaitList, eventWaitList, oclEvent, cmdType);
+    return this->appendBarrierWithEvents(numEventsInWaitList, eventWaitList, oclEvent, std::move(signalEvent));
 }
 
 cl_int CommandQueue::releaseSharedObjectsInPlace(cl_uint numObjects,
@@ -263,6 +268,11 @@ cl_int CommandQueue::releaseSharedObjectsInPlace(cl_uint numObjects,
                                                  cl_uint cmdType) {
     if (!isValidMemObjectList(numObjects, memObjects)) {
         return CL_INVALID_VALUE;
+    }
+
+    std::unique_ptr<Event> signalEvent;
+    if (const auto result = Event::createIfRequested(oclEvent, cmdType, this, signalEvent); result != CL_SUCCESS) [[unlikely]] {
+        return result;
     }
 
     for (const auto clEvent : std::span{eventWaitList, numEventsInWaitList}) {
@@ -321,17 +331,17 @@ cl_int CommandQueue::releaseSharedObjectsInPlace(cl_uint numObjects,
         }
     }
 
-    return this->appendBarrierWithEvents(numEventsInWaitList, eventWaitList, oclEvent, cmdType);
+    return this->appendBarrierWithEvents(numEventsInWaitList, eventWaitList, oclEvent, std::move(signalEvent));
 }
 
 cl_int CommandQueue::appendBarrierWithEvents(cl_uint numEventsInWaitList,
                                              const cl_event *eventWaitList,
                                              cl_event *oclEvent,
-                                             cl_uint cmdType) {
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, oclEvent, cmdType, this);
+                                             std::unique_ptr<Event> signalEvent) {
+    auto setup = NEO::LEO::Event::setupEventsWithSignalEvent(numEventsInWaitList, eventWaitList, oclEvent, std::move(signalEvent), this);
 
     auto lock = this->takeOwnership();
-    return L0ToClResultMapper(zeCommandListAppendBarrier(this->cmdListHandle, hSignalEvent, waitEvents.size(), waitEvents.data()));
+    return L0ToClResultMapper(zeCommandListAppendBarrier(this->cmdListHandle, setup.signalEvent, setup.waitEvents.size(), setup.waitEvents.data()));
 }
 
 cl_int CommandQueue::enqueueAcquireSharedObjects(cl_uint numObjects,
@@ -367,7 +377,10 @@ cl_int CommandQueue::enqueueSharingOperation(cl_uint numObjects,
         }
     }
 
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, oclEvent, cmdType, this);
+    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, oclEvent, cmdType, this);
+    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+        return eventSetupResult;
+    }
 
     const std::span memObjectList{memObjects, numObjects};
     for (const auto object : memObjectList) {

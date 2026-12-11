@@ -117,7 +117,10 @@ cl_int CL_API_CALL clEnqueueReadBuffer(cl_command_queue commandQueue,
         return tracingScope.exit(CL_INVALID_OPERATION);
     }
 
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_READ_BUFFER, pCommandQueue);
+    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_READ_BUFFER, pCommandQueue);
+    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+        return tracingScope.exit(eventSetupResult);
+    }
 
     auto lock = pCommandQueue->takeOwnership();
     ze_result_t ret = pCommandQueue->appendHostMemoryCopy(ptr,
@@ -157,7 +160,10 @@ cl_int CL_API_CALL clEnqueueReadBufferRect(cl_command_queue commandQueue,
         return tracingScope.exit(CL_INVALID_OPERATION);
     }
 
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_READ_BUFFER_RECT, pCommandQueue);
+    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_READ_BUFFER_RECT, pCommandQueue);
+    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+        return tracingScope.exit(eventSetupResult);
+    }
 
     auto lock = pCommandQueue->takeOwnership();
     ze_result_t ret = NEO::LEO::appendMemoryCopyRect(pCommandQueue->getL0Handle(),
@@ -190,7 +196,10 @@ cl_int CL_API_CALL clEnqueueWriteBuffer(cl_command_queue commandQueue,
         return tracingScope.exit(CL_INVALID_OPERATION);
     }
 
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_WRITE_BUFFER, pCommandQueue);
+    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_WRITE_BUFFER, pCommandQueue);
+    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+        return tracingScope.exit(eventSetupResult);
+    }
 
     auto lock = pCommandQueue->takeOwnership();
     ze_result_t ret = pCommandQueue->appendHostMemoryCopy(ptrOffset(pBuffer->getUsmPtr(), offset),
@@ -230,7 +239,10 @@ cl_int CL_API_CALL clEnqueueWriteBufferRect(cl_command_queue commandQueue,
         return tracingScope.exit(CL_INVALID_OPERATION);
     }
 
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_WRITE_BUFFER_RECT, pCommandQueue);
+    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_WRITE_BUFFER_RECT, pCommandQueue);
+    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+        return tracingScope.exit(eventSetupResult);
+    }
 
     auto lock = pCommandQueue->takeOwnership();
     ze_result_t ret = NEO::LEO::appendMemoryCopyRect(pCommandQueue->getL0Handle(),
@@ -259,7 +271,10 @@ cl_int CL_API_CALL clEnqueueFillBuffer(cl_command_queue commandQueue,
         return tracingScope.exit(retVal);
     }
 
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_FILL_BUFFER, pCommandQueue);
+    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_FILL_BUFFER, pCommandQueue);
+    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+        return tracingScope.exit(eventSetupResult);
+    }
 
     auto lock = pCommandQueue->takeOwnership();
     cl_int tracingRetVal = L0ToClResultMapper(zeCommandListAppendMemoryFill(pCommandQueue->getL0Handle(),
@@ -290,7 +305,10 @@ cl_int CL_API_CALL clEnqueueCopyBuffer(cl_command_queue commandQueue,
         return tracingScope.exit(retVal);
     }
 
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_COPY_BUFFER, pCommandQueue);
+    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_COPY_BUFFER, pCommandQueue);
+    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+        return tracingScope.exit(eventSetupResult);
+    }
 
     auto lock = pCommandQueue->takeOwnership();
     cl_int tracingRetVal = L0ToClResultMapper(zeCommandListAppendMemoryCopy(pCommandQueue->getL0Handle(),
@@ -324,7 +342,10 @@ cl_int CL_API_CALL clEnqueueCopyBufferRect(cl_command_queue commandQueue,
         return tracingScope.exit(retVal);
     }
 
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_COPY_BUFFER_RECT, pCommandQueue);
+    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_COPY_BUFFER_RECT, pCommandQueue);
+    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+        return tracingScope.exit(eventSetupResult);
+    }
 
     auto lock = pCommandQueue->takeOwnership();
     ze_result_t ret = NEO::LEO::appendMemoryCopyRect(pCommandQueue->getL0Handle(),
@@ -363,7 +384,10 @@ cl_int CL_API_CALL clEnqueueReadImage(cl_command_queue commandQueue,
         return tracingScope.exit(retVal);
     }
 
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_READ_IMAGE, pCommandQueue);
+    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_READ_IMAGE, pCommandQueue);
+    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+        return tracingScope.exit(eventSetupResult);
+    }
 
     auto mipDesc = createZeImageRegionWithMipLevel(pImage, origin, region);
     auto l0Image = pImage->getL0Object();
@@ -414,7 +438,10 @@ cl_int CL_API_CALL clEnqueueWriteImage(cl_command_queue commandQueue,
         return tracingScope.exit(retVal);
     }
 
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_WRITE_IMAGE, pCommandQueue);
+    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_WRITE_IMAGE, pCommandQueue);
+    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+        return tracingScope.exit(eventSetupResult);
+    }
 
     auto mipDesc = createZeImageRegionWithMipLevel(pImage, origin, region);
     auto l0Image = pImage->getL0Object();
@@ -458,7 +485,10 @@ cl_int CL_API_CALL clEnqueueFillImage(cl_command_queue commandQueue,
         return tracingScope.exit(retVal);
     }
 
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_FILL_IMAGE, pCommandQueue);
+    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_FILL_IMAGE, pCommandQueue);
+    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+        return tracingScope.exit(eventSetupResult);
+    }
 
     auto queueLock = pCommandQueue->takeOwnership();
     if (pImage->getClObjectType() != CL_MEM_OBJECT_IMAGE1D_BUFFER) {
@@ -492,7 +522,10 @@ cl_int CL_API_CALL clEnqueueCopyImage(cl_command_queue commandQueue,
         return tracingScope.exit(retVal);
     }
 
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_COPY_IMAGE, pCommandQueue);
+    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_COPY_IMAGE, pCommandQueue);
+    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+        return tracingScope.exit(eventSetupResult);
+    }
 
     auto srcMipDesc = createZeImageRegionWithMipLevel(pSrcImage, srcOrigin, region);
     auto dstMipDesc = createZeImageRegionWithMipLevel(pDstImage, dstOrigin, region);
@@ -534,7 +567,10 @@ cl_int CL_API_CALL clEnqueueCopyImageToBuffer(cl_command_queue commandQueue,
         return tracingScope.exit(retVal);
     }
 
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_COPY_IMAGE_TO_BUFFER, pCommandQueue);
+    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_COPY_IMAGE_TO_BUFFER, pCommandQueue);
+    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+        return tracingScope.exit(eventSetupResult);
+    }
 
     auto mipDesc = createZeImageRegionWithMipLevel(pSrcImage, srcOrigin, region);
 
@@ -572,7 +608,10 @@ cl_int CL_API_CALL clEnqueueCopyBufferToImage(cl_command_queue commandQueue,
         return tracingScope.exit(retVal);
     }
 
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_COPY_BUFFER_TO_IMAGE, pCommandQueue);
+    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_COPY_BUFFER_TO_IMAGE, pCommandQueue);
+    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+        return tracingScope.exit(eventSetupResult);
+    }
 
     auto mipDesc = createZeImageRegionWithMipLevel(pDstImage, dstOrigin, region);
 
@@ -626,7 +665,11 @@ void *CL_API_CALL clEnqueueMapBuffer(cl_command_queue commandQueue,
         } else if (NEO::isValueSet(mapFlags, CL_MAP_WRITE_INVALIDATE_REGION)) {
             errcodeHelper.set(clEnqueueMarkerWithWaitList(commandQueue, numEventsInWaitList, eventWaitList, event));
         } else {
-            auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_MAP_BUFFER, pCommandQueue);
+            auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_MAP_BUFFER, pCommandQueue);
+            if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+                errcodeHelper.set(eventSetupResult);
+                return tracingScope.exit(nullptr);
+            }
 
             {
                 auto lock = pCommandQueue->takeOwnership();
@@ -729,7 +772,11 @@ void *CL_API_CALL clEnqueueMapImage(cl_command_queue commandQueue,
     if (NEO::isValueSet(mapFlags, CL_MAP_WRITE_INVALIDATE_REGION)) {
         errcodeHelper.set(clEnqueueMarkerWithWaitList(commandQueue, numEventsInWaitList, eventWaitList, event));
     } else {
-        auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_MAP_IMAGE, pCommandQueue);
+        auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_MAP_IMAGE, pCommandQueue);
+        if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+            errcodeHelper.set(eventSetupResult);
+            return tracingScope.exit(nullptr);
+        }
 
         auto mipDesc = createZeImageRegionWithMipLevel(pImage, origin, region);
 
@@ -854,7 +901,10 @@ cl_int CL_API_CALL clEnqueueMigrateMemObjects(cl_command_queue commandQueue,
         return tracingScope.exit(CL_INVALID_VALUE);
     }
 
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_MIGRATE_MEM_OBJECTS, pCommandQueue);
+    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_MIGRATE_MEM_OBJECTS, pCommandQueue);
+    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+        return tracingScope.exit(eventSetupResult);
+    }
 
     return tracingScope.exit(appendBarrier(*pCommandQueue, hSignalEvent, waitEvents));
 }
@@ -898,7 +948,10 @@ cl_int CL_API_CALL clEnqueueNDRangeKernel(cl_command_queue commandQueue,
     auto cmdlistHandle = pCommandQueue->getL0Handle();
 
     if (!globalWorkSize || globalWorkSize[0] == 0) {
-        auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_NDRANGE_KERNEL, pCommandQueue);
+        auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_NDRANGE_KERNEL, pCommandQueue);
+        if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+            return tracingScope.exit(eventSetupResult);
+        }
         kernelLock.unlock();
         return tracingScope.exit(appendBarrier(*pCommandQueue, hSignalEvent, waitEvents));
     }
@@ -912,7 +965,10 @@ cl_int CL_API_CALL clEnqueueNDRangeKernel(cl_command_queue commandQueue,
         return tracingScope.exit(setupRetVal);
     }
 
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_NDRANGE_KERNEL, pCommandQueue);
+    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_NDRANGE_KERNEL, pCommandQueue);
+    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+        return tracingScope.exit(eventSetupResult);
+    }
 
     if (pCommandQueue->isPerfCountersEnabled() && event) {
         auto pEvent = NEO::LEO::castToObject<NEO::LEO::Event>(*event);
@@ -966,7 +1022,10 @@ cl_int CL_API_CALL clEnqueueMarkerWithWaitList(cl_command_queue commandQueue,
         return tracingScope.exit(CL_INVALID_CONTEXT);
     }
 
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_MARKER, pCommandQueue);
+    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_MARKER, pCommandQueue);
+    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+        return tracingScope.exit(eventSetupResult);
+    }
 
     return tracingScope.exit(appendBarrier(*pCommandQueue, hSignalEvent, waitEvents));
 }
@@ -985,7 +1044,10 @@ cl_int CL_API_CALL clEnqueueBarrierWithWaitList(cl_command_queue commandQueue,
         return tracingScope.exit(CL_INVALID_CONTEXT);
     }
 
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_BARRIER, pCommandQueue);
+    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_BARRIER, pCommandQueue);
+    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+        return tracingScope.exit(eventSetupResult);
+    }
 
     return tracingScope.exit(appendBarrier(*pCommandQueue, hSignalEvent, waitEvents));
 }
@@ -1004,7 +1066,10 @@ cl_int CL_API_CALL clEnqueueSVMMigrateMem(cl_command_queue commandQueue,
         return tracingScope.exit(retVal);
     }
 
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_SVM_MIGRATE_MEM, pCommandQueue);
+    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_SVM_MIGRATE_MEM, pCommandQueue);
+    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+        return tracingScope.exit(eventSetupResult);
+    }
 
     return tracingScope.exit(appendBarrier(*pCommandQueue, hSignalEvent, waitEvents));
 }
@@ -1099,7 +1164,10 @@ CL_API_ENTRY cl_int CL_API_CALL clEnqueueMemsetINTEL(
         return tracingScope.exit(retVal);
     }
 
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_MEMSET_INTEL, pCommandQueue);
+    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_MEMSET_INTEL, pCommandQueue);
+    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+        return tracingScope.exit(eventSetupResult);
+    }
 
     auto lock = pCommandQueue->takeOwnership();
     cl_int tracingRetVal = L0ToClResultMapper(zeCommandListAppendMemoryFill(pCommandQueue->getL0Handle(),
@@ -1128,7 +1196,10 @@ CL_API_ENTRY cl_int CL_API_CALL clEnqueueMemFillINTEL(
         return tracingScope.exit(retVal);
     }
 
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_MEMFILL_INTEL, pCommandQueue);
+    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_MEMFILL_INTEL, pCommandQueue);
+    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+        return tracingScope.exit(eventSetupResult);
+    }
 
     auto lock = pCommandQueue->takeOwnership();
     cl_int tracingRetVal = L0ToClResultMapper(zeCommandListAppendMemoryFill(pCommandQueue->getL0Handle(),
@@ -1163,7 +1234,10 @@ CL_API_ENTRY cl_int CL_API_CALL clEnqueueMemcpyINTEL(
         return tracingScope.exit(CL_MEM_COPY_OVERLAP);
     }
 
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_MEMCPY_INTEL, pCommandQueue);
+    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_MEMCPY_INTEL, pCommandQueue);
+    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+        return tracingScope.exit(eventSetupResult);
+    }
 
     auto lock = pCommandQueue->takeOwnership();
     ze_result_t ret = pCommandQueue->appendHostMemoryCopy(dstPtr,
@@ -1263,7 +1337,10 @@ cl_int CL_API_CALL clEnqueueSVMMap(cl_command_queue commandQueue,
     auto svmAllocsManager = pCommandQueue->getContext()->getSvmAllocsManager();
     auto svmData = svmAllocsManager->getSVMAlloc(svmPtr);
 
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_SVM_MAP, pCommandQueue);
+    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_SVM_MAP, pCommandQueue);
+    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+        return tracingScope.exit(eventSetupResult);
+    }
 
     auto lock = pCommandQueue->takeOwnership();
     ze_result_t ret = ZE_RESULT_SUCCESS;
@@ -1303,7 +1380,10 @@ cl_int CL_API_CALL clEnqueueSVMUnmap(cl_command_queue commandQueue,
     auto svmAllocsManager = pCommandQueue->getContext()->getSvmAllocsManager();
     auto svmData = svmAllocsManager->getSVMAlloc(svmPtr);
 
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_SVM_UNMAP, pCommandQueue);
+    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_SVM_UNMAP, pCommandQueue);
+    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+        return tracingScope.exit(eventSetupResult);
+    }
 
     auto lock = pCommandQueue->takeOwnership();
     ze_result_t ret = ZE_RESULT_SUCCESS;
@@ -1368,7 +1448,10 @@ CL_API_ENTRY cl_int CL_API_CALL clEnqueueMigrateMemINTEL(
         return tracingScope.exit(retVal);
     }
 
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_MIGRATEMEM_INTEL, pCommandQueue);
+    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_MIGRATEMEM_INTEL, pCommandQueue);
+    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+        return tracingScope.exit(eventSetupResult);
+    }
     auto cmdlistHandle = pCommandQueue->getL0Handle();
     auto lock = pCommandQueue->takeOwnership();
 
@@ -1390,7 +1473,10 @@ CL_API_ENTRY cl_int CL_API_CALL clEnqueueMemAdviseINTEL(
         return tracingScope.exit(retVal);
     }
 
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_MEMADVISE_INTEL, pCommandQueue);
+    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_MEMADVISE_INTEL, pCommandQueue);
+    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+        return tracingScope.exit(eventSetupResult);
+    }
     auto cmdlistHandle = pCommandQueue->getL0Handle();
     auto lock = pCommandQueue->takeOwnership();
     auto deviceHandle = pCommandQueue->getDevice()->getL0Handle();
@@ -1439,7 +1525,10 @@ CL_API_ENTRY cl_int CL_API_CALL clEnqueueNDCountKernelINTEL(
         pKernel->resetSharedObjectsPatchAddresses();
     }
 
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_NDRANGE_KERNEL, pCommandQueue);
+    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_NDRANGE_KERNEL, pCommandQueue);
+    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+        return tracingScope.exit(eventSetupResult);
+    }
     auto cmdlistHandle = pCommandQueue->getL0Handle();
     auto lock = pCommandQueue->takeOwnership();
 
