@@ -91,7 +91,7 @@ void ClDevice::initializeCaps() {
     deviceInfo.clVersion = "OpenCL 3.1 LEO ";
     deviceInfo.clCVersion = "OpenCL C 1.2 ";
     deviceInfo.numericClVersion = CL_MAKE_VERSION(3, 1, 0);
-    deviceInfo.latestConformanceVersionPassed = "v2026-06-04-00";
+    deviceInfo.latestConformanceVersionPassed = "v2026-12-04-00";
     initializeOpenclCAllVersions();
     deviceInfo.spirVersions = "";
     initializeILsWithVersion();
