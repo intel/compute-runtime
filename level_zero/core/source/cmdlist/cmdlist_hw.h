@@ -466,6 +466,7 @@ struct CommandListCoreFamily : public CommandList {
     static uint64_t getOffsetFromAllocationBase(const AlignedAllocationData &allocationData);
     MOCKABLE_VIRTUAL uint32_t getRegionOffsetForAppendMemoryCopyBlitRegion(AlignedAllocationData *allocationData);
     void handlePostSubmissionState();
+    void setQueueSwitchPointPollGpuAddress(NEO::BlitProperties &blitProperties);
 
     MOCKABLE_VIRTUAL void setAdditionalBlitProperties(NEO::BlitProperties &blitProperties, Event *signalEvent, uint64_t forceAggregatedEventIncValue, bool useAdditionalTimestamp);
     bool arePostBlitWACmdsRequired() const;

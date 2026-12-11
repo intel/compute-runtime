@@ -54,7 +54,7 @@ BlitCommandsResult BlitCommandsHelper<GfxFamily>::dispatchBlitMemoryColorFill(co
     const bool programQueueSwitchPoint = blitProperties.queueSwitchPointsRequired;
     QueueSwitchPointSemaphore<GfxFamily> queueSwitchPointSemaphore;
     if (programQueueSwitchPoint) {
-        initQueueSwitchPointSemaphore(queueSwitchPointSemaphore, rootDeviceEnvironment);
+        initQueueSwitchPointSemaphoreForBlit(queueSwitchPointSemaphore, rootDeviceEnvironment, blitProperties);
     }
 
     BlitCommandsResult result{};

@@ -1880,6 +1880,65 @@ HWTEST_F(CommandListCreate, givenSecondaryCommandStreamForImmediateCmdListWhenCh
     EXPECT_TRUE(MemoryPoolHelper::isSystemMemoryPool(reinterpret_cast<CmdContainerMock *>(&commandList->getCmdContainer())->secondaryCommandStreamForImmediateCmdList->getGraphicsAllocation()->getMemoryPool()));
 }
 
+HWTEST2_F(CommandListCreate, givenImmediateCmdListWithSecondaryCommandStreamWhenSettingQueueSwitchPointPollGpuAddressThenLocalCommandBufferIsPolledAndMadeResidentOnlyWhileSystemMemoryStreamIsUsedAndQueueSwitchPointsAreRequired, IsAtLeastXeHpcCore) {
+    auto mutableHwInfo = device->getNEODevice()->getRootDeviceEnvironmentRef().getMutableHardwareInfo();
+    VariableBackup<NEO::HardwareInfo> backupHwInfo(mutableHwInfo);
+    mutableHwInfo->featureTable.flags.ftrLocalMemory = true;
+
+    DebugManagerStateRestore restorer;
+    debugManager.flags.DirectSubmissionFlatRingBuffer.set(1);
+    debugManager.flags.EnableCommandBufferPoolAllocator.set(0);
+
+    static_cast<MockMemoryManager *>(device->getNEODevice()->getMemoryManager())->localMemorySupported[0] = true;
+    ze_command_queue_desc_t desc = {};
+    desc.mode = ZE_COMMAND_QUEUE_MODE_ASYNCHRONOUS;
+    ze_result_t returnValue;
+    std::unique_ptr<L0::CommandList> commandList(CommandList::createImmediate(device, &desc, false, NEO::EngineGroupType::compute, returnValue));
+    ASSERT_NE(nullptr, commandList);
+    auto whiteBoxCmdList = static_cast<WhiteBox<L0::CommandListCoreFamilyImmediate<FamilyType::gfxCoreFamily>> *>(commandList.get());
+    auto &cmdContainer = commandList->getCmdContainer();
+    auto &residencyContainer = cmdContainer.getResidencyContainer();
+    ASSERT_NE(nullptr, cmdContainer.getSecondaryCommandStreamForImmediateCmdList());
+    auto localCommandBuffer = cmdContainer.getCommandStream()->getGraphicsAllocation();
+    ASSERT_FALSE(MemoryPoolHelper::isSystemMemoryPool(localCommandBuffer->getMemoryPool()));
+
+    auto setPollGpuAddress = [&](bool queueSwitchPointsRequired) {
+        cmdContainer.clearResidencyContainer();
+        NEO::BlitProperties blitProperties{};
+        blitProperties.queueSwitchPointsRequired = queueSwitchPointsRequired;
+        whiteBoxCmdList->setQueueSwitchPointPollGpuAddress(blitProperties);
+        return blitProperties.queueSwitchPointPollGpuAddress;
+    };
+
+    EXPECT_EQ(0u, setPollGpuAddress(true));
+    EXPECT_TRUE(residencyContainer.empty());
+
+    whiteBoxCmdList->checkAvailableSpace(0u, false, commonImmediateCommandSize, false);
+    ASSERT_TRUE(MemoryPoolHelper::isSystemMemoryPool(cmdContainer.getCommandStream()->getGraphicsAllocation()->getMemoryPool()));
+
+    EXPECT_EQ(localCommandBuffer->getGpuAddress(), setPollGpuAddress(true));
+    EXPECT_NE(residencyContainer.end(), std::find(residencyContainer.begin(), residencyContainer.end(), localCommandBuffer));
+
+    EXPECT_EQ(0u, setPollGpuAddress(false));
+    EXPECT_TRUE(residencyContainer.empty());
+}
+
+HWTEST_F(CommandListCreate, givenRegularCopyCmdListWhenSettingQueueSwitchPointPollGpuAddressThenNoAddressIsSetAndOwnCommandBufferIsPolled) {
+    ze_result_t returnValue;
+    std::unique_ptr<L0::CommandList> commandList(CommandList::create(device, NEO::EngineGroupType::copy, 0u, returnValue, false));
+    ASSERT_NE(nullptr, commandList);
+    auto whiteBoxCmdList = static_cast<WhiteBox<L0::CommandListCoreFamily<FamilyType::gfxCoreFamily>> *>(commandList.get());
+    EXPECT_EQ(nullptr, commandList->getCmdContainer().getSecondaryCommandStreamForImmediateCmdList());
+
+    auto &residencyContainer = commandList->getCmdContainer().getResidencyContainer();
+    const auto residencyContainerSize = residencyContainer.size();
+    NEO::BlitProperties blitProperties{};
+    blitProperties.queueSwitchPointsRequired = true;
+    whiteBoxCmdList->setQueueSwitchPointPollGpuAddress(blitProperties);
+    EXPECT_EQ(0u, blitProperties.queueSwitchPointPollGpuAddress);
+    EXPECT_EQ(residencyContainerSize, residencyContainer.size());
+}
+
 HWTEST2_F(CommandListCreate, givenSystemAndLocalCommandStreamForImmediateCmdListWhenLocalIsRequiredAtCheckAvailableSpaceThenSwapCommandStreams, IsAtLeastXeHpcCore) {
     auto mutableHwInfo = device->getNEODevice()->getRootDeviceEnvironmentRef().getMutableHardwareInfo();
     VariableBackup<NEO::HardwareInfo> backupHwInfo(mutableHwInfo);

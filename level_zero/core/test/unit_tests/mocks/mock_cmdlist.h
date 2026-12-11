@@ -162,6 +162,7 @@ struct WhiteBox<::L0::CommandListCoreFamily<gfxCoreFamily>>
     using BaseClass::resolveImagePitchesAndBufferSize;
     using BaseClass::scratchAddressPatchingEnabled;
     using BaseClass::setAdditionalBlitProperties;
+    using BaseClass::setQueueSwitchPointPollGpuAddress;
     using BaseClass::setupTimestampEventForMultiTile;
     using BaseClass::stateBaseAddressTracking;
     using BaseClass::stateComputeModeTracking;
@@ -335,6 +336,7 @@ struct WhiteBox<L0::CommandListCoreFamilyImmediate<gfxCoreFamily>>
     using BaseClass::reserveScratchSpaceForKernel;
     using BaseClass::resolveImagePitchesAndBufferSize;
     using BaseClass::scratchReservationCsr;
+    using BaseClass::setQueueSwitchPointPollGpuAddress;
     using BaseClass::stagingDependencyTaskCounts;
     using BaseClass::stateBaseAddressTracking;
     using BaseClass::stateComputeModeTracking;

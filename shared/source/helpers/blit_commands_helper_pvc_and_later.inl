@@ -68,7 +68,7 @@ BlitCommandsResult BlitCommandsHelper<GfxFamily>::dispatchBlitMemoryByteFill(con
     const bool programQueueSwitchPoint = blitProperties.queueSwitchPointsRequired;
     QueueSwitchPointSemaphore<GfxFamily> queueSwitchPointSemaphore;
     if (programQueueSwitchPoint) {
-        initQueueSwitchPointSemaphore(queueSwitchPointSemaphore, rootDeviceEnvironment);
+        initQueueSwitchPointSemaphoreForBlit(queueSwitchPointSemaphore, rootDeviceEnvironment, blitProperties);
     }
 
     uint64_t sizeToFill = blitProperties.copySize.x;

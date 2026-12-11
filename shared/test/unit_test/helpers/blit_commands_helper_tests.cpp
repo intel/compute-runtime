@@ -2633,6 +2633,85 @@ HWTEST_F(BlitTests, givenMaxValidPitchesAndRegionPreferredWhenDispatchingBufferC
     EXPECT_EQ(copyCmdList.size(), nRegion);
 }
 
+HWTEST_F(BlitTests, givenQueueSwitchPointSemaphoreWithOrWithoutPollGpuAddressWhenDispatchingThenItPollsThatAddressOtherwiseItsOwnCommandBufferAddress) {
+    using MI_SEMAPHORE_WAIT = typename FamilyType::MI_SEMAPHORE_WAIT;
+    constexpr size_t semaphoreOffsetInStream = 0x40;
+
+    QueueSwitchPointSemaphore<FamilyType> semaphore;
+    BlitCommandsHelper<FamilyType>::initQueueSwitchPointSemaphore(semaphore, pDevice->getRootDeviceEnvironmentRef());
+
+    for (uint64_t pollGpuAddress : {uint64_t{0u}, uint64_t{0x123450000u}}) {
+        semaphore.pollGpuAddress = pollGpuAddress;
+        uint32_t streamBuffer[64] = {};
+        LinearStream stream(streamBuffer, sizeof(streamBuffer));
+        stream.getSpace(semaphoreOffsetInStream);
+        BlitCommandsHelper<FamilyType>::dispatchQueueSwitchPointSemaphore(stream, semaphore);
+
+        uint64_t semaphoreAddress = 0;
+        memcpy(&semaphoreAddress, ptrOffset(streamBuffer, semaphoreOffsetInStream + semaphore.addressOffset), sizeof(semaphoreAddress));
+        const uint64_t expectedAddress = pollGpuAddress != 0 ? pollGpuAddress : stream.getGpuBase() + semaphoreOffsetInStream;
+        EXPECT_EQ(alignDown(expectedAddress, MI_SEMAPHORE_WAIT::SEMAPHOREADDRESS_ALIGN_SIZE), semaphoreAddress);
+    }
+}
+
+HWTEST2_F(BlitTests, givenQueueSwitchPointPollGpuAddressWhenDispatchingCopiesAndFillsThenEverySemaphorePollsItOtherwiseItsOwnCommandBufferAddress, IsAtLeastXe3pCore) {
+    using MI_SEMAPHORE_WAIT = typename FamilyType::MI_SEMAPHORE_WAIT;
+    using DispatchFunction = BlitCommandsResult (*)(const BlitProperties &, LinearStream &, RootDeviceEnvironment &);
+
+    auto &rootDeviceEnvironment = pDevice->getRootDeviceEnvironmentRef();
+    const bool useSemaphore64bCmd = rootDeviceEnvironment.getHelper<CompilerProductHelper>().isAvailableSemaphore64(*rootDeviceEnvironment.getHardwareInfo());
+    const auto addressOffset = EncodeSemaphore<FamilyType>::getMiSemaphoreWaitAddressOffset(useSemaphore64bCmd);
+    const size_t byteFillSize = static_cast<size_t>(BlitCommandsHelper<FamilyType>::getMaxBlitSetWidth(rootDeviceEnvironment)) + 1;
+    const size_t colorFillSize = alignUp(std::max(byteFillSize, (static_cast<size_t>(BlitCommandsHelper<FamilyType>::getMaxBlitWidth(rootDeviceEnvironment)) + 1) * sizeof(uint32_t)), sizeof(uint32_t));
+    MockGraphicsAllocation srcAllocation;
+    MockGraphicsAllocation dstAllocation;
+    MockGraphicsAllocation clearColorAllocation;
+    MockGraphicsAllocation fillAllocation(0, 1u, AllocationType::internalHostMemory, reinterpret_cast<void *>(0x1234), 0x1000, 0, colorFillSize,
+                                          MemoryPool::system4KBPages, MemoryManager::maxOsContextCount);
+    const Vec3<size_t> copySize = {0x100, 0x40, 0x1};
+    uint32_t pattern[4] = {1, 0, 0, 0};
+
+    auto copyProperties = BlitProperties::constructPropertiesForCopy(&dstAllocation, 0, &srcAllocation, 0, 0, 0, copySize, copySize.x, copySize.y,
+                                                                     copySize.x, copySize.y, &clearColorAllocation, false);
+    copyProperties.bytesPerPixel = 4;
+    copyProperties.srcSize = copySize;
+    copyProperties.dstSize = copySize;
+    auto byteFillProperties = BlitProperties::constructPropertiesForMemoryFill(&fillAllocation, 0, byteFillSize, pattern, sizeof(uint8_t), 0);
+    auto colorFillProperties = BlitProperties::constructPropertiesForMemoryFill(&fillAllocation, 0, colorFillSize, pattern, sizeof(uint32_t), 0);
+
+    const std::pair<BlitProperties *, DispatchFunction> dispatches[] = {
+        {&copyProperties, &BlitCommandsHelper<FamilyType>::dispatchBlitCommandsForBufferPerRow},
+        {&copyProperties, &BlitCommandsHelper<FamilyType>::dispatchBlitCommandsForBufferRegion},
+        {&copyProperties, &BlitCommandsHelper<FamilyType>::dispatchBlitCommandsForImageRegion},
+        {&byteFillProperties, &BlitCommandsHelper<FamilyType>::dispatchBlitMemoryFill},
+        {&colorFillProperties, &BlitCommandsHelper<FamilyType>::dispatchBlitMemoryFill}};
+
+    for (uint64_t pollGpuAddress : {uint64_t{0u}, uint64_t{0x123450000u}}) {
+        for (size_t dispatchIndex = 0; dispatchIndex < std::size(dispatches); dispatchIndex++) {
+            auto &[blitProperties, dispatch] = dispatches[dispatchIndex];
+            blitProperties->queueSwitchPointsRequired = true;
+            blitProperties->queueSwitchPointPollGpuAddress = pollGpuAddress;
+
+            std::vector<uint8_t> streamBuffer(MemoryConstants::pageSize64k);
+            LinearStream stream(streamBuffer.data(), streamBuffer.size());
+            dispatch(*blitProperties, stream, rootDeviceEnvironment);
+
+            GenCmdList cmdList;
+            ASSERT_TRUE(FamilyType::Parse::parseCommandBuffer(cmdList, stream.getCpuBase(), stream.getUsed()));
+            const auto semaphores = findAll<MI_SEMAPHORE_WAIT *>(cmdList.begin(), cmdList.end());
+            ASSERT_FALSE(semaphores.empty()) << dispatchIndex;
+
+            for (const auto &semaphore : semaphores) {
+                uint64_t semaphoreAddress = 0;
+                memcpy(&semaphoreAddress, ptrOffset(*semaphore, addressOffset), sizeof(semaphoreAddress));
+                const uint64_t ownCommandBufferAddress = stream.getGpuBase() + ptrDiff(*semaphore, stream.getCpuBase());
+                const uint64_t expectedAddress = pollGpuAddress != 0 ? pollGpuAddress : ownCommandBufferAddress;
+                EXPECT_EQ(alignDown(expectedAddress, MI_SEMAPHORE_WAIT::SEMAPHOREADDRESS_ALIGN_SIZE), semaphoreAddress) << dispatchIndex;
+            }
+        }
+    }
+}
+
 HWTEST2_F(BlitTests, givenNoDedicatedHpCopyEngineAndContextGroupWhenDispatchingPostBlitCommandThenQueueSwitchSemaphoreIsProgrammedBeforeArbCheckOnlyForNonHighPriorityBlits, IsAtLeastXe3pCore) {
     using MI_ARB_CHECK = typename FamilyType::MI_ARB_CHECK;
     using MI_SEMAPHORE_WAIT = typename FamilyType::MI_SEMAPHORE_WAIT;

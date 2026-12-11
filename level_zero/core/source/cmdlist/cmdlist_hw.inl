@@ -297,6 +297,23 @@ void CommandListCoreFamily<gfxCoreFamily>::handlePostSubmissionState() {
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
+void CommandListCoreFamily<gfxCoreFamily>::setQueueSwitchPointPollGpuAddress(NEO::BlitProperties &blitProperties) {
+    if (!blitProperties.queueSwitchPointsRequired) {
+        return;
+    }
+    auto secondaryCommandStream = commandContainer.getSecondaryCommandStreamForImmediateCmdList();
+    if (secondaryCommandStream == nullptr) {
+        return;
+    }
+    auto secondaryCommandBuffer = secondaryCommandStream->getGraphicsAllocation();
+    if (NEO::MemoryPoolHelper::isSystemMemoryPool(secondaryCommandBuffer->getMemoryPool())) {
+        return;
+    }
+    blitProperties.queueSwitchPointPollGpuAddress = secondaryCommandBuffer->getGpuAddress();
+    commandContainer.addToResidencyContainer(secondaryCommandBuffer);
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
 bool CommandListCoreFamily<gfxCoreFamily>::containsExternalAllocation(const NEO::ResidencyContainer &residencyContainer) {
     for (const auto &allocation : residencyContainer) {
         if (allocation != nullptr && allocation->getIsImported()) {
@@ -2134,6 +2151,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopyBlit(uintptr_t
     blitProperties.computeStreamPartitionCount = this->partitionCount;
     blitProperties.highPriority = isHighPriorityImmediateCmdList();
     blitProperties.queueSwitchPointsRequired = areBlitQueueSwitchPointsRequired(blitProperties.highPriority);
+    setQueueSwitchPointPollGpuAddress(blitProperties);
 
     setAdditionalBlitPropertiesFromMemoryCopyParams(blitProperties, memoryCopyParams);
 
@@ -2205,6 +2223,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopyBlitRegion(Ali
     blitProperties.computeStreamPartitionCount = this->partitionCount;
     blitProperties.highPriority = isHighPriorityImmediateCmdList();
     blitProperties.queueSwitchPointsRequired = areBlitQueueSwitchPointsRequired(blitProperties.highPriority);
+    setQueueSwitchPointPollGpuAddress(blitProperties);
     blitProperties.bytesPerPixel = bytesPerPixel;
     blitProperties.srcSize = srcSize;
     blitProperties.dstSize = dstSize;
@@ -2292,6 +2311,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendCopyImageBlit(uintptr_t 
     blitProperties.computeStreamPartitionCount = this->partitionCount;
     blitProperties.highPriority = isHighPriorityImmediateCmdList();
     blitProperties.queueSwitchPointsRequired = areBlitQueueSwitchPointsRequired(blitProperties.highPriority);
+    setQueueSwitchPointPollGpuAddress(blitProperties);
     blitProperties.bytesPerPixel = bytesPerPixel;
     blitProperties.srcSize = srcSize;
     blitProperties.dstSize = dstSize;
@@ -3747,6 +3767,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendBlitFill(void *ptr, cons
         blitProperties.computeStreamPartitionCount = this->partitionCount;
         blitProperties.highPriority = highPriority;
         blitProperties.queueSwitchPointsRequired = queueSwitchPointsRequired;
+        setQueueSwitchPointPollGpuAddress(blitProperties);
 
         const auto blitPauses = this->selectBlitPauses(memoryCopyParams.copyOffloadAllowed);
         if (blitPauses.beforeWorkload) [[unlikely]] {

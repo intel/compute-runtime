@@ -32,6 +32,7 @@ template <typename GfxFamily>
 struct QueueSwitchPointSemaphore {
     typename GfxFamily::MI_SEMAPHORE_WAIT cmd = GfxFamily::cmdInitMiSemaphoreWait;
     size_t addressOffset = 0;
+    uint64_t pollGpuAddress = 0;
 };
 
 template <typename GfxFamily>
@@ -54,6 +55,7 @@ struct BlitCommandsHelper {
     static void dispatchPostBlitCommand(LinearStream &linearStream, RootDeviceEnvironment &rootDeviceEnvironment, bool hasAdditionalBlitProperties, bool isLastCmd, bool writeSplitFlushRequired, const QueueSwitchPointSemaphore<GfxFamily> *queueSwitchPointSemaphore);
     static void dispatchQueueSwitchPointSemaphore(LinearStream &linearStream, const RootDeviceEnvironment &rootDeviceEnvironment);
     static void initQueueSwitchPointSemaphore(QueueSwitchPointSemaphore<GfxFamily> &semaphore, const RootDeviceEnvironment &rootDeviceEnvironment);
+    static void initQueueSwitchPointSemaphoreForBlit(QueueSwitchPointSemaphore<GfxFamily> &semaphore, const RootDeviceEnvironment &rootDeviceEnvironment, const BlitProperties &blitProperties);
     static void dispatchQueueSwitchPointSemaphore(LinearStream &linearStream, const QueueSwitchPointSemaphore<GfxFamily> &semaphore);
     static size_t estimateQueueSwitchPointsAfterBlitsSize(bool queueSwitchPointsRequired, size_t nBlits);
     static size_t estimatePostBlitCommandSize(bool withFlush);

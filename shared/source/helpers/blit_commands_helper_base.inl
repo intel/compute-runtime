@@ -139,9 +139,15 @@ void BlitCommandsHelper<GfxFamily>::initQueueSwitchPointSemaphore(QueueSwitchPoi
 }
 
 template <typename GfxFamily>
+void BlitCommandsHelper<GfxFamily>::initQueueSwitchPointSemaphoreForBlit(QueueSwitchPointSemaphore<GfxFamily> &semaphore, const RootDeviceEnvironment &rootDeviceEnvironment, const BlitProperties &blitProperties) {
+    initQueueSwitchPointSemaphore(semaphore, rootDeviceEnvironment);
+    semaphore.pollGpuAddress = blitProperties.queueSwitchPointPollGpuAddress;
+}
+
+template <typename GfxFamily>
 void BlitCommandsHelper<GfxFamily>::dispatchQueueSwitchPointSemaphore(LinearStream &linearStream, const QueueSwitchPointSemaphore<GfxFamily> &semaphore) {
     using MI_SEMAPHORE_WAIT = typename GfxFamily::MI_SEMAPHORE_WAIT;
-    const uint64_t gpuAddress = alignDown(linearStream.getCurrentGpuAddressPosition(), MI_SEMAPHORE_WAIT::SEMAPHOREADDRESS_ALIGN_SIZE);
+    const uint64_t gpuAddress = alignDown(semaphore.pollGpuAddress != 0 ? semaphore.pollGpuAddress : linearStream.getCurrentGpuAddressPosition(), MI_SEMAPHORE_WAIT::SEMAPHOREADDRESS_ALIGN_SIZE);
     auto cmd = linearStream.getSpaceForCmd<MI_SEMAPHORE_WAIT>();
     *cmd = semaphore.cmd;
     memcpy(ptrOffset(cmd, semaphore.addressOffset), &gpuAddress, sizeof(gpuAddress));
@@ -340,7 +346,7 @@ BlitCommandsResult BlitCommandsHelper<GfxFamily>::dispatchBlitCommandsForBufferP
     const bool programQueueSwitchPoint = blitProperties.queueSwitchPointsRequired;
     QueueSwitchPointSemaphore<GfxFamily> queueSwitchPointSemaphore;
     if (programQueueSwitchPoint) {
-        initQueueSwitchPointSemaphore(queueSwitchPointSemaphore, rootDeviceEnvironment);
+        initQueueSwitchPointSemaphoreForBlit(queueSwitchPointSemaphore, rootDeviceEnvironment, blitProperties);
     }
     const bool writeSplitRequired = rootDeviceEnvironment.getProductHelper().isWriteSplitRequired(blitProperties.isDstRemoteMemory);
     const auto writeSplitHeight = getMaxBlitHeightForCopy(rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, blitProperties.isDstRemoteMemory, false, maxWidth);
@@ -457,7 +463,7 @@ BlitCommandsResult BlitCommandsHelper<GfxFamily>::dispatchBlitCommandsForImageRe
     const bool programQueueSwitchPoint = blitProperties.queueSwitchPointsRequired;
     QueueSwitchPointSemaphore<GfxFamily> queueSwitchPointSemaphore;
     if (programQueueSwitchPoint) {
-        initQueueSwitchPointSemaphore(queueSwitchPointSemaphore, rootDeviceEnvironment);
+        initQueueSwitchPointSemaphoreForBlit(queueSwitchPointSemaphore, rootDeviceEnvironment, blitProperties);
     }
 
     BlitCommandsResult result{};
@@ -588,7 +594,7 @@ BlitCommandsResult BlitCommandsHelper<GfxFamily>::dispatchBlitCommandsForBufferR
     const bool programQueueSwitchPoint = blitProperties.queueSwitchPointsRequired;
     QueueSwitchPointSemaphore<GfxFamily> queueSwitchPointSemaphore;
     if (programQueueSwitchPoint) {
-        initQueueSwitchPointSemaphore(queueSwitchPointSemaphore, rootDeviceEnvironment);
+        initQueueSwitchPointSemaphoreForBlit(queueSwitchPointSemaphore, rootDeviceEnvironment, blitProperties);
     }
     const bool writeSplitRequired = rootDeviceEnvironment.getProductHelper().isWriteSplitRequired(blitProperties.isDstRemoteMemory);
     const auto writeSplitHeight = getMaxBlitHeightForCopy(rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, blitProperties.isDstRemoteMemory, false, blitWidth);

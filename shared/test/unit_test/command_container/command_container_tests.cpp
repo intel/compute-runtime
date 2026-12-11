@@ -186,22 +186,22 @@ TEST_F(CommandContainerTest, givenCreateSecondaryCmdBufferInHostMemWhenInitializ
     MyMockCommandContainer cmdContainer;
     cmdContainer.initialize(pDevice, nullptr, HeapSize::getDefaultHeapSize(IndirectHeapType::surfaceState), true, true);
 
-    EXPECT_NE(cmdContainer.secondaryCommandStreamForImmediateCmdList.get(), nullptr);
+    EXPECT_NE(cmdContainer.getSecondaryCommandStreamForImmediateCmdList(), nullptr);
 
-    auto secondaryCmdStream = cmdContainer.secondaryCommandStreamForImmediateCmdList.get();
+    auto secondaryCmdStream = cmdContainer.getSecondaryCommandStreamForImmediateCmdList();
     auto cmdStream = cmdContainer.getCommandStream();
 
     EXPECT_TRUE(cmdContainer.swapStreams());
 
     EXPECT_EQ(cmdContainer.getCommandStream(), secondaryCmdStream);
-    EXPECT_EQ(cmdContainer.secondaryCommandStreamForImmediateCmdList.get(), cmdStream);
+    EXPECT_EQ(cmdContainer.getSecondaryCommandStreamForImmediateCmdList(), cmdStream);
 }
 
 TEST_F(CommandContainerTest, whenInitializeThenNotCreateAdditionalLinearStream) {
     MyMockCommandContainer cmdContainer;
     cmdContainer.initialize(pDevice, nullptr, HeapSize::getDefaultHeapSize(IndirectHeapType::surfaceState), true, false);
 
-    EXPECT_EQ(cmdContainer.secondaryCommandStreamForImmediateCmdList.get(), nullptr);
+    EXPECT_EQ(cmdContainer.getSecondaryCommandStreamForImmediateCmdList(), nullptr);
 
     auto cmdStream = cmdContainer.getCommandStream();
 
