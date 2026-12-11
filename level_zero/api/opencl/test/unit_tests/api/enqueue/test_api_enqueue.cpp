@@ -372,6 +372,43 @@ TEST_F(EnqueueNonUniformKernelEnabledFixture, givenKernelWithRequiredWorkGroupSi
     }
 }
 
+struct MockL0KernelRecordingGroupSize : public L0::ult::Mock<L0::KernelImp> {
+    using L0::ult::Mock<L0::KernelImp>::Mock;
+
+    ze_result_t setGroupSize(uint32_t groupSizeX, uint32_t groupSizeY, uint32_t groupSizeZ) override {
+        requestedGroupSize = {groupSizeX, groupSizeY, groupSizeZ};
+        return ZE_RESULT_SUCCESS;
+    }
+
+    std::array<uint32_t, 3> requestedGroupSize{};
+};
+
+TEST_F(EnqueueNonUniformKernelEnabledFixture, givenKernelWithRequiredWorkGroupSizeAndNoLocalWorkSizeWhenEnqueueNDCountKernelThenGroupSizeIsTakenFromUsedDimensionsOfRequiredSize) {
+    constexpr std::array<uint16_t, 3> requiredGroupSize = {2u, 3u, 4u};
+    auto recordingL0Kernel = std::make_unique<MockL0KernelRecordingGroupSize>(device->getNEODevice()->getGmmHelper());
+    for (uint32_t dim = 0u; dim < 3u; dim++) {
+        recordingL0Kernel->getDescriptor().kernelAttributes.requiredWorkgroupSize[dim] = requiredGroupSize[dim];
+    }
+    std::map<uint32_t, ze_kernel_handle_t> kernelHandles{{0u, recordingL0Kernel->toHandle()}};
+    auto recordingKernel = std::make_unique<Kernel>(std::move(kernelHandles), program.get());
+    const size_t workgroupCount[3] = {5u, 6u, 7u};
+
+    for (cl_uint workDim = 1u; workDim <= 3u; workDim++) {
+        capturingCmdList.clearCaptures();
+
+        EXPECT_EQ(CL_SUCCESS, clEnqueueNDCountKernelINTEL(getCommandQueue(), recordingKernel.get(), workDim, nullptr, workgroupCount, nullptr, 0, nullptr, nullptr));
+
+        EXPECT_EQ(1u, capturingCmdList.appendLaunchKernelArgs.count());
+        for (uint32_t dim = 0u; dim < 3u; dim++) {
+            const uint32_t expectedGroupSize = dim < workDim ? requiredGroupSize[dim] : 1u;
+            EXPECT_EQ(expectedGroupSize, recordingL0Kernel->requestedGroupSize[dim]) << "workDim=" << workDim << " dim=" << dim;
+        }
+    }
+
+    recordingKernel.reset();
+    recordingL0Kernel.release();
+}
+
 TEST_F(EnqueueNonUniformKernelEnabledFixture, givenSvmPtrsSetOnKernelWhenEnqueueNDRangeKernelWithNonUniformRangeThenListedAllocationIsInCommandListResidency) {
     constexpr uint64_t gpuAddress = 0x1000u;
     void *svmPtr = reinterpret_cast<void *>(gpuAddress);

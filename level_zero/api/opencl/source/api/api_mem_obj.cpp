@@ -60,21 +60,18 @@ cl_mem CL_API_CALL clCreateBufferWithProperties(cl_context context,
                                                 void *hostPtr,
                                                 cl_int *errcodeRet) {
     TRACING_ENTER(ClCreateBufferWithProperties, &context, &properties, &flags, &size, &hostPtr, &errcodeRet);
+    ErrorCodeHelper err(errcodeRet, CL_SUCCESS);
     NEO::LEO::MemoryProperties memoryProperties{};
     cl_mem_flags_intel flagsIntel = 0;
     cl_mem_alloc_flags_intel allocflags = 0;
     auto [retVal, pContext] = NEO::LEO::validateAndCast(std::make_tuple(context));
     if (retVal != CL_SUCCESS) [[unlikely]] {
-        if (errcodeRet) {
-            *errcodeRet = retVal;
-        }
+        err.set(retVal);
         return tracingScope.exit(nullptr);
     }
     if ((false == NEO::LEO::ClMemoryPropertiesHelper::parseMemoryProperties(properties, memoryProperties, flags, flagsIntel, allocflags,
                                                                             NEO::LEO::ClMemoryPropertiesHelper::ObjType::buffer, *pContext))) {
-        if (errcodeRet) {
-            *errcodeRet = CL_INVALID_VALUE;
-        }
+        err.set(CL_INVALID_VALUE);
         return tracingScope.exit(nullptr);
     }
 
@@ -109,9 +106,7 @@ cl_mem CL_API_CALL clCreateBufferWithProperties(cl_context context,
                 tracingRetVal = buffer;
             }
         }
-        if (errcodeRet) {
-            *errcodeRet = retVal;
-        }
+        err.set(retVal);
         return tracingScope.exit(tracingRetVal);
     }
 
@@ -193,9 +188,7 @@ cl_mem CL_API_CALL clCreateBufferWithProperties(cl_context context,
         }
     }
 
-    if (errcodeRet) {
-        *errcodeRet = L0ToClResultMapper(ret);
-    }
+    err.set(L0ToClResultMapper(ret));
 
     if (ret != ZE_RESULT_SUCCESS) {
         return tracingScope.exit(nullptr);
@@ -239,6 +232,7 @@ cl_mem CL_API_CALL clCreateSubBuffer(cl_mem buffer,
                                      const void *bufferCreateInfo,
                                      cl_int *errcodeRet) {
     TRACING_ENTER(ClCreateSubBuffer, &buffer, &flags, &bufferCreateType, &bufferCreateInfo, &errcodeRet);
+    ErrorCodeHelper err(errcodeRet, CL_INVALID_MEM_OBJECT);
     auto [ret, parentBuffer] = NEO::LEO::validateAndCast(std::make_tuple(NEO::LEO::BufferObj{buffer}));
     const cl_buffer_region *region = reinterpret_cast<const cl_buffer_region *>(bufferCreateInfo);
     NEO::LEO::Buffer *subBuffer = nullptr;
@@ -246,9 +240,7 @@ cl_mem CL_API_CALL clCreateSubBuffer(cl_mem buffer,
         cl_mem_flags_intel emptyFlagsIntel = 0;
         subBuffer = parentBuffer->createSubBuffer(flags, emptyFlagsIntel, region);
     }
-    if (errcodeRet) {
-        *errcodeRet = ret;
-    }
+    err.set(ret);
     return tracingScope.exit(subBuffer);
 }
 

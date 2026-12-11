@@ -28,6 +28,7 @@
 #include "level_zero/api/opencl/source/mem_obj/leo_buffer.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_image.h"
 #include "level_zero/api/opencl/source/program/leo_program.h"
+#include "level_zero/api/opencl/source/sampler/leo_sampler.h"
 #include "level_zero/api/opencl/source/sharings/leo_sharing.h"
 #include "level_zero/api/opencl/test/common/fixtures/ocl_fixture.h"
 #include "level_zero/core/source/driver/driver_handle.h"
@@ -1188,6 +1189,30 @@ TEST_F(ImageKernelArgFixture, givenMsaaImageArgAndMultisampleImageWhenSetKernelA
 
     ASSERT_EQ(sizeof(ze_image_handle_t), l0Kernel->passedArgumentValues[0].size());
     EXPECT_EQ(image->getL0Handle(), *reinterpret_cast<ze_image_handle_t *>(l0Kernel->passedArgumentValues[0].data()));
+}
+
+TEST_F(ImageKernelArgFixture, givenSamplerArgWhenSetKernelArgWithSamplerThenSamplerHandleIsPassedToL0) {
+    if (!clDevice->getHardwareInfo().capabilityTable.supportsImages) {
+        GTEST_SKIP() << "Product does not support images";
+    }
+    l0Kernel->descriptor.payloadMappings.explicitArgs[0] = NEO::ArgDescriptor(NEO::ArgDescriptor::argTSampler);
+    cl_int errcode = CL_SUCCESS;
+    cl_device_id clDeviceId = clDevice;
+    cl_context samplerContext = clCreateContext(nullptr, 1, &clDeviceId, nullptr, nullptr, &errcode);
+    ASSERT_EQ(CL_SUCCESS, errcode);
+    cl_sampler sampler = clCreateSampler(samplerContext, CL_FALSE, CL_ADDRESS_NONE, CL_FILTER_NEAREST, &errcode);
+    ASSERT_EQ(CL_SUCCESS, errcode);
+    ASSERT_NE(nullptr, sampler);
+
+    EXPECT_EQ(CL_SUCCESS, clSetKernelArg(kernel.get(), 0, sizeof(cl_sampler), &sampler));
+
+    EXPECT_TRUE(kernel->areAllArgsSet());
+    ASSERT_EQ(sizeof(ze_sampler_handle_t), l0Kernel->passedArgumentValues[0].size());
+    EXPECT_EQ(castToObject<Sampler>(sampler)->getL0Handle(clDevice->getRootDeviceIndex()),
+              *reinterpret_cast<ze_sampler_handle_t *>(l0Kernel->passedArgumentValues[0].data()));
+
+    EXPECT_EQ(CL_SUCCESS, clReleaseSampler(sampler));
+    EXPECT_EQ(CL_SUCCESS, clReleaseContext(samplerContext));
 }
 
 struct MockL0KernelForSchedulingHint : public L0::ult::Mock<L0::KernelImp> {

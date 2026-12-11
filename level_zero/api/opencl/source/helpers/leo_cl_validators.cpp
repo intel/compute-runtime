@@ -91,6 +91,14 @@ bool isPackedYuvImage(const cl_image_format *imageFormat) noexcept {
     }
 }
 
+cl_int validateYuvOperationIfPacked(const cl_image_format &imageFormat, const size_t *origin, const size_t *region) noexcept {
+    return isPackedYuvImage(&imageFormat) ? validateYuvOperation(origin, region) : CL_SUCCESS;
+}
+
+bool areEventsInContext(EventWaitList eventWaitList, const Context *context) noexcept {
+    return std::ranges::all_of(eventWaitList, [context](cl_event event) { return castToObject<Event>(event)->getContext() == context; });
+}
+
 bool isNV12Image(const cl_image_format *imageFormat) noexcept {
     return imageFormat && (imageFormat->image_channel_order == CL_NV12_INTEL);
 }

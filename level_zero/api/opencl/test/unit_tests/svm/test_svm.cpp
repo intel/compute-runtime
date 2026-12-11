@@ -269,6 +269,34 @@ TEST_F(ClSvmAllocTest, givenUseHostPtrPropertyWhenClSharedMemAllocIntelFailsThen
     alignedFree(hostStorage);
 }
 
+TEST_F(ClSvmAllocTest, givenUnsupportedPropertyWhenDeviceOrSharedMemAllocIntelThenInvalidValueIsReturned) {
+    const cl_mem_properties_intel properties[] = {CL_MEM_SIZE, 0, 0};
+    cl_int retVal = CL_SUCCESS;
+
+    EXPECT_EQ(nullptr, clDeviceMemAllocINTEL(getContext(), clDevice, properties, validSize, 0, &retVal));
+    EXPECT_EQ(CL_INVALID_VALUE, retVal);
+
+    retVal = CL_SUCCESS;
+    EXPECT_EQ(nullptr, clSharedMemAllocINTEL(getContext(), clDevice, properties, validSize, 0, &retVal));
+    EXPECT_EQ(CL_INVALID_VALUE, retVal);
+}
+
+TEST_F(ClSvmAllocTest, givenAlignmentAboveLargestBuiltInTypeWhenClSvmAllocThenReturnsNull) {
+    constexpr cl_uint alignment = 2u * sizeof(cl_ulong16);
+    EXPECT_EQ(nullptr, clSVMAlloc(getContext(), 0, validSize, alignment));
+}
+
+TEST_F(ClSvmAllocTest, givenNullContextWhenClMemFreeIntelThenInvalidContextIsReturned) {
+    uint64_t storage = 0u;
+    EXPECT_EQ(CL_INVALID_CONTEXT, clMemFreeINTEL(nullptr, &storage));
+    EXPECT_EQ(CL_INVALID_CONTEXT, clMemBlockingFreeINTEL(nullptr, &storage));
+}
+
+TEST_F(ClSvmAllocTest, givenNullPointerWhenClMemFreeIntelThenSuccessIsReturned) {
+    EXPECT_EQ(CL_SUCCESS, clMemFreeINTEL(getContext(), nullptr));
+    EXPECT_EQ(CL_SUCCESS, clMemBlockingFreeINTEL(getContext(), nullptr));
+}
+
 struct ClGetMemAllocInfoTest : public ClSvmAllocTest {
     void SetUp() override {
         ClSvmAllocTest::SetUp();
@@ -671,6 +699,102 @@ TEST_F(ClEnqueueSvmMapTest, givenWriteInvalidateMappedSvmBufferWhenUnmappedThenH
     EXPECT_EQ(cpuAllocation.get(), mockCmdList.migrationSrcAlloc);
     EXPECT_EQ(nullptr, mockCmdList.migrationDstAlloc);
     EXPECT_EQ(nullptr, svmManager->getSvmMapOperation(&svmStorage));
+}
+
+struct ClEnqueueUsmHintTest : public ClEnqueueSvmMapTest {
+    cl_int migrateMem(cl_uint numEventsInWaitList, const cl_event *eventWaitList, cl_event *event) {
+        return clEnqueueMigrateMemINTEL(commandQueue, &svmStorage, sizeof(svmStorage), 0, numEventsInWaitList, eventWaitList, event);
+    }
+
+    cl_int memAdvise(cl_uint numEventsInWaitList, const cl_event *eventWaitList, cl_event *event) {
+        return clEnqueueMemAdviseINTEL(commandQueue, &svmStorage, sizeof(svmStorage), 0, numEventsInWaitList, eventWaitList, event);
+    }
+
+    cl_event createUserEvent() {
+        cl_int errcode = CL_SUCCESS;
+        auto userEvent = clCreateUserEvent(clContext, &errcode);
+        EXPECT_EQ(CL_SUCCESS, errcode);
+        return userEvent;
+    }
+
+    static void releaseUserEvent(cl_event userEvent) {
+        clSetUserEventStatus(userEvent, CL_COMPLETE);
+        clReleaseEvent(userEvent);
+    }
+};
+
+TEST_F(ClEnqueueUsmHintTest, givenWaitListAndOutputEventWhenClEnqueueMigrateMemIntelThenWaitPrefetchAndSignalAreAppended) {
+    auto userEvent = createUserEvent();
+    cl_event event = nullptr;
+
+    EXPECT_EQ(CL_SUCCESS, migrateMem(1, &userEvent, &event));
+
+    EXPECT_EQ(1u, mockCmdList.appendWaitOnEventsCalled);
+    EXPECT_EQ(1u, mockCmdList.appendMemoryPrefetchCalled);
+    EXPECT_EQ(1u, mockCmdList.appendSignalEventCalled);
+    ASSERT_NE(nullptr, event);
+
+    clReleaseEvent(event);
+    releaseUserEvent(userEvent);
+}
+
+TEST_F(ClEnqueueUsmHintTest, givenWaitListAndOutputEventWhenClEnqueueMemAdviseIntelThenWaitAdviseAndSignalAreAppended) {
+    auto userEvent = createUserEvent();
+    cl_event event = nullptr;
+
+    EXPECT_EQ(CL_SUCCESS, memAdvise(1, &userEvent, &event));
+
+    EXPECT_EQ(1u, mockCmdList.appendWaitOnEventsCalled);
+    EXPECT_EQ(1u, mockCmdList.appendMemAdviseCalled);
+    EXPECT_EQ(1u, mockCmdList.appendSignalEventCalled);
+    ASSERT_NE(nullptr, event);
+
+    clReleaseEvent(event);
+    releaseUserEvent(userEvent);
+}
+
+TEST_F(ClEnqueueUsmHintTest, givenNoWaitListAndNoOutputEventWhenClEnqueueMigrateMemAndMemAdviseIntelThenOnlyHintsAreAppended) {
+    EXPECT_EQ(CL_SUCCESS, migrateMem(0, nullptr, nullptr));
+    EXPECT_EQ(CL_SUCCESS, memAdvise(0, nullptr, nullptr));
+
+    EXPECT_EQ(0u, mockCmdList.appendWaitOnEventsCalled);
+    EXPECT_EQ(1u, mockCmdList.appendMemoryPrefetchCalled);
+    EXPECT_EQ(1u, mockCmdList.appendMemAdviseCalled);
+    EXPECT_EQ(0u, mockCmdList.appendSignalEventCalled);
+}
+
+TEST_F(ClEnqueueUsmHintTest, givenAppendWaitOnEventsFailsWhenClEnqueueMigrateMemAndMemAdviseIntelThenErrorIsReturnedAndNothingElseIsAppended) {
+    mockCmdList.appendWaitOnEventsResult = ZE_RESULT_ERROR_OUT_OF_HOST_MEMORY;
+    auto userEvent = createUserEvent();
+    cl_event event = nullptr;
+
+    EXPECT_EQ(CL_OUT_OF_HOST_MEMORY, migrateMem(1, &userEvent, nullptr));
+    EXPECT_EQ(CL_OUT_OF_HOST_MEMORY, memAdvise(1, &userEvent, &event));
+
+    EXPECT_EQ(2u, mockCmdList.appendWaitOnEventsCalled);
+    EXPECT_EQ(0u, mockCmdList.appendMemoryPrefetchCalled);
+    EXPECT_EQ(0u, mockCmdList.appendMemAdviseCalled);
+    EXPECT_EQ(0u, mockCmdList.appendSignalEventCalled);
+
+    clReleaseEvent(event);
+    releaseUserEvent(userEvent);
+}
+
+TEST_F(ClEnqueueUsmHintTest, givenHintAppendFailsWhenClEnqueueMigrateMemAndMemAdviseIntelThenErrorIsReturnedAndSignalIsNotAppended) {
+    mockCmdList.appendMemoryPrefetchResult = ZE_RESULT_ERROR_OUT_OF_HOST_MEMORY;
+    mockCmdList.appendMemAdviseResult = ZE_RESULT_ERROR_OUT_OF_HOST_MEMORY;
+    cl_event migrateEvent = nullptr;
+    cl_event adviseEvent = nullptr;
+
+    EXPECT_EQ(CL_OUT_OF_HOST_MEMORY, migrateMem(0, nullptr, &migrateEvent));
+    EXPECT_EQ(CL_OUT_OF_HOST_MEMORY, memAdvise(0, nullptr, &adviseEvent));
+
+    EXPECT_EQ(1u, mockCmdList.appendMemoryPrefetchCalled);
+    EXPECT_EQ(1u, mockCmdList.appendMemAdviseCalled);
+    EXPECT_EQ(0u, mockCmdList.appendSignalEventCalled);
+
+    clReleaseEvent(migrateEvent);
+    clReleaseEvent(adviseEvent);
 }
 
 struct SvmFreeCallbackRecord {

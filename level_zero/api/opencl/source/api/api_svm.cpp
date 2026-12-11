@@ -29,8 +29,62 @@
 #include "CL/cl.h"
 #include "CL/cl_ext.h"
 
+#include <algorithm>
+#include <array>
+
 namespace NEO {
 namespace LEO {
+
+namespace {
+
+constexpr std::array<cl_svm_mem_flags, 11> validSvmFlags{
+    CL_MEM_READ_WRITE,
+    CL_MEM_WRITE_ONLY,
+    CL_MEM_READ_ONLY,
+    CL_MEM_SVM_FINE_GRAIN_BUFFER,
+    CL_MEM_SVM_FINE_GRAIN_BUFFER | CL_MEM_SVM_ATOMICS,
+    CL_MEM_READ_WRITE | CL_MEM_SVM_FINE_GRAIN_BUFFER,
+    CL_MEM_READ_WRITE | CL_MEM_SVM_FINE_GRAIN_BUFFER | CL_MEM_SVM_ATOMICS,
+    CL_MEM_WRITE_ONLY | CL_MEM_SVM_FINE_GRAIN_BUFFER,
+    CL_MEM_WRITE_ONLY | CL_MEM_SVM_FINE_GRAIN_BUFFER | CL_MEM_SVM_ATOMICS,
+    CL_MEM_READ_ONLY | CL_MEM_SVM_FINE_GRAIN_BUFFER,
+    CL_MEM_READ_ONLY | CL_MEM_SVM_FINE_GRAIN_BUFFER | CL_MEM_SVM_ATOMICS};
+
+bool areSvmFlagsValid(cl_svm_mem_flags flags) {
+    // allow CL_MEM_ALLOW_UNRESTRICTED_SIZE_INTEL with every combination
+    cl_svm_mem_flags tempFlags = flags & (~CL_MEM_ALLOW_UNRESTRICTED_SIZE_INTEL);
+
+    if (tempFlags == 0) {
+        tempFlags = CL_MEM_READ_WRITE;
+    }
+
+    return std::ranges::find(validSvmFlags, tempFlags) != validSvmFlags.end();
+}
+
+bool parseUsmProperties(const cl_mem_properties_intel *properties, MemoryProperties &memoryProperties, Context &context) {
+    cl_mem_flags flags = 0;
+    cl_mem_flags_intel flagsIntel = 0;
+    cl_mem_alloc_flags_intel allocflags = 0;
+    return ClMemoryPropertiesHelper::parseMemoryProperties(properties, memoryProperties, flags, flagsIntel, allocflags,
+                                                           ClMemoryPropertiesHelper::ObjType::unknown, context);
+}
+
+cl_int memFree(cl_context context, void *ptr, bool blocking) {
+    auto [retVal, pContext] = NEO::LEO::validateAndCast(std::make_tuple(context));
+    if (retVal != CL_SUCCESS) [[unlikely]] {
+        return retVal;
+    }
+
+    if (!ptr) {
+        return CL_SUCCESS;
+    }
+
+    ze_memory_free_ext_desc_t freeDesc{ZE_STRUCTURE_TYPE_MEMORY_FREE_EXT_DESC, nullptr, 0};
+    freeDesc.freePolicy = blocking ? ZE_DRIVER_MEMORY_FREE_POLICY_EXT_FLAG_BLOCKING_FREE : ZE_DRIVER_MEMORY_FREE_POLICY_EXT_FLAG_DEFER_FREE;
+    return L0ToClResultMapper(zeMemFreeExt(pContext->getL0ContextHandle(), &freeDesc, ptr));
+}
+
+} // namespace
 
 extern "C" {
 
@@ -40,32 +94,12 @@ void *CL_API_CALL clSVMAlloc(cl_context context,
                              cl_uint alignment) {
     TRACING_ENTER(ClSvmAlloc, &context, &flags, &size, &alignment);
     auto [retVal, pContext] = NEO::LEO::validateAndCast(std::make_tuple(context));
-    void *ptr = nullptr;
     if (retVal != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(ptr);
+        return tracingScope.exit(nullptr);
     }
 
-    {
-        // allow CL_MEM_ALLOW_UNRESTRICTED_SIZE_INTEL with every combination
-        cl_svm_mem_flags tempFlags = flags & (~CL_MEM_ALLOW_UNRESTRICTED_SIZE_INTEL);
-
-        if (tempFlags == 0) {
-            tempFlags = CL_MEM_READ_WRITE;
-        }
-
-        if (!((tempFlags == CL_MEM_READ_WRITE) ||
-              (tempFlags == CL_MEM_WRITE_ONLY) ||
-              (tempFlags == CL_MEM_READ_ONLY) ||
-              (tempFlags == CL_MEM_SVM_FINE_GRAIN_BUFFER) ||
-              (tempFlags == (CL_MEM_SVM_FINE_GRAIN_BUFFER | CL_MEM_SVM_ATOMICS)) ||
-              (tempFlags == (CL_MEM_READ_WRITE | CL_MEM_SVM_FINE_GRAIN_BUFFER)) ||
-              (tempFlags == (CL_MEM_READ_WRITE | CL_MEM_SVM_FINE_GRAIN_BUFFER | CL_MEM_SVM_ATOMICS)) ||
-              (tempFlags == (CL_MEM_WRITE_ONLY | CL_MEM_SVM_FINE_GRAIN_BUFFER)) ||
-              (tempFlags == (CL_MEM_WRITE_ONLY | CL_MEM_SVM_FINE_GRAIN_BUFFER | CL_MEM_SVM_ATOMICS)) ||
-              (tempFlags == (CL_MEM_READ_ONLY | CL_MEM_SVM_FINE_GRAIN_BUFFER)) ||
-              (tempFlags == (CL_MEM_READ_ONLY | CL_MEM_SVM_FINE_GRAIN_BUFFER | CL_MEM_SVM_ATOMICS)))) {
-            return tracingScope.exit(ptr);
-        }
+    if (!areSvmFlagsValid(flags)) {
+        return tracingScope.exit(nullptr);
     }
 
     auto pClDevice = pContext->getClDevice();
@@ -73,11 +107,11 @@ void *CL_API_CALL clSVMAlloc(cl_context context,
 
     if ((size == 0) ||
         (!allowUnrestrictedSize && (size > pClDevice->getSharedDeviceInfo().maxMemAllocSize))) {
-        return tracingScope.exit(ptr);
+        return tracingScope.exit(nullptr);
     }
 
-    if ((alignment && (alignment & (alignment - 1))) || (alignment > sizeof(cl_ulong16))) {
-        return tracingScope.exit(ptr);
+    if ((alignment && !Math::isPow2(alignment)) || (alignment > sizeof(cl_ulong16))) {
+        return tracingScope.exit(nullptr);
     }
 
     if (flags & CL_MEM_SVM_FINE_GRAIN_BUFFER) {
@@ -86,7 +120,7 @@ void *CL_API_CALL clSVMAlloc(cl_context context,
             supportsFineGrained = !!NEO::debugManager.flags.ForceFineGrainedSVMSupport.get();
         }
         if (!supportsFineGrained) {
-            return tracingScope.exit(ptr);
+            return tracingScope.exit(nullptr);
         }
     }
 
@@ -96,8 +130,7 @@ void *CL_API_CALL clSVMAlloc(cl_context context,
     svmProperties.coherent = (flags & CL_MEM_SVM_FINE_GRAIN_BUFFER) != 0;
     svmProperties.readOnly = (flags & CL_MEM_READ_ONLY) != 0;
 
-    ptr = svmManager->createSVMAlloc(size, svmProperties, pContext->getRootDeviceIndices(), pContext->getDeviceBitfields());
-    return tracingScope.exit(ptr);
+    return tracingScope.exit(svmManager->createSVMAlloc(size, svmProperties, pContext->getRootDeviceIndices(), pContext->getDeviceBitfields()));
 }
 
 void CL_API_CALL clSVMFree(cl_context context,
@@ -129,12 +162,7 @@ CL_API_ENTRY void *CL_API_CALL clHostMemAllocINTEL(
     }
 
     NEO::LEO::MemoryProperties memoryProperties{};
-    cl_mem_flags flags = 0;
-    cl_mem_flags_intel flagsIntel = 0;
-    cl_mem_alloc_flags_intel allocflags = 0;
-    if (!NEO::LEO::ClMemoryPropertiesHelper::parseMemoryProperties(properties, memoryProperties, flags, flagsIntel, allocflags,
-                                                                   NEO::LEO::ClMemoryPropertiesHelper::ObjType::unknown,
-                                                                   *pContext)) {
+    if (!parseUsmProperties(properties, memoryProperties, *pContext)) {
         err.set(CL_INVALID_VALUE);
         return tracingScope.exit(nullptr);
     }
@@ -174,12 +202,7 @@ CL_API_ENTRY void *CL_API_CALL clDeviceMemAllocINTEL(
     }
 
     NEO::LEO::MemoryProperties memoryProperties{};
-    cl_mem_flags flags = 0;
-    cl_mem_flags_intel flagsIntel = 0;
-    cl_mem_alloc_flags_intel allocflags = 0;
-    if (!NEO::LEO::ClMemoryPropertiesHelper::parseMemoryProperties(properties, memoryProperties, flags, flagsIntel, allocflags,
-                                                                   NEO::LEO::ClMemoryPropertiesHelper::ObjType::unknown,
-                                                                   *pContext)) {
+    if (!parseUsmProperties(properties, memoryProperties, *pContext)) {
         err.set(CL_INVALID_VALUE);
         return tracingScope.exit(nullptr);
     }
@@ -223,12 +246,7 @@ CL_API_ENTRY void *CL_API_CALL clSharedMemAllocINTEL(
     }
 
     NEO::LEO::MemoryProperties memoryProperties{};
-    cl_mem_flags flags = 0;
-    cl_mem_flags_intel flagsIntel = 0;
-    cl_mem_alloc_flags_intel allocflags = 0;
-    if (!NEO::LEO::ClMemoryPropertiesHelper::parseMemoryProperties(properties, memoryProperties, flags, flagsIntel, allocflags,
-                                                                   NEO::LEO::ClMemoryPropertiesHelper::ObjType::unknown,
-                                                                   *pContext)) {
+    if (!parseUsmProperties(properties, memoryProperties, *pContext)) {
         err.set(CL_INVALID_VALUE);
         return tracingScope.exit(nullptr);
     }
@@ -258,35 +276,18 @@ CL_API_ENTRY void *CL_API_CALL clSharedMemAllocINTEL(
     return tracingScope.exit(ptr);
 }
 
-CL_API_ENTRY cl_int CL_API_CALL clMemFreeCommon(cl_context context,
-                                                void *ptr,
-                                                bool blocking) {
-    auto [retVal, pContext] = NEO::LEO::validateAndCast(std::make_tuple(context));
-    if (retVal != CL_SUCCESS) [[unlikely]] {
-        return retVal;
-    }
-
-    if (!ptr) {
-        return CL_SUCCESS;
-    }
-
-    ze_memory_free_ext_desc_t freeDesc{ZE_STRUCTURE_TYPE_MEMORY_FREE_EXT_DESC, nullptr, 0};
-    freeDesc.freePolicy = blocking ? ZE_DRIVER_MEMORY_FREE_POLICY_EXT_FLAG_BLOCKING_FREE : ZE_DRIVER_MEMORY_FREE_POLICY_EXT_FLAG_DEFER_FREE;
-    return L0ToClResultMapper(zeMemFreeExt(pContext->getL0ContextHandle(), &freeDesc, ptr));
-}
-
 CL_API_ENTRY cl_int CL_API_CALL clMemFreeINTEL(
     cl_context context,
     void *ptr) {
     TRACING_ENTER(ClMemFreeINTEL, &context, &ptr);
-    return tracingScope.exit(clMemFreeCommon(context, ptr, false));
+    return tracingScope.exit(memFree(context, ptr, false));
 }
 
 CL_API_ENTRY cl_int CL_API_CALL clMemBlockingFreeINTEL(
     cl_context context,
     void *ptr) {
     TRACING_ENTER(ClMemBlockingFreeINTEL, &context, &ptr);
-    return tracingScope.exit(clMemFreeCommon(context, ptr, true));
+    return tracingScope.exit(memFree(context, ptr, true));
 }
 
 CL_API_ENTRY cl_int CL_API_CALL clGetMemAllocInfoINTEL(

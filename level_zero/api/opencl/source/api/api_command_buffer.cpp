@@ -5,7 +5,6 @@
  *
  */
 
-#include "shared/source/helpers/debug_helpers.h"
 #include "shared/source/helpers/get_info.h"
 #include "shared/source/helpers/ptr_math.h"
 
@@ -20,6 +19,7 @@
 #include "level_zero/api/opencl/source/helpers/l0_to_cl_return_types_mapper.h"
 #include "level_zero/api/opencl/source/helpers/leo_base_object.h"
 #include "level_zero/api/opencl/source/helpers/leo_cl_validators.h"
+#include "level_zero/api/opencl/source/helpers/leo_copy_region_helpers.h"
 #include "level_zero/api/opencl/source/kernel/leo_kernel.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_buffer.h"
@@ -65,8 +65,19 @@ cl_int validateCommandBufferProperties(const cl_command_buffer_properties_khr *p
     return CL_SUCCESS;
 }
 
-bool isInContext(const NEO::LEO::CommandBuffer &commandBuffer, std::initializer_list<const NEO::LEO::MemObj *> memObjs) {
-    return std::all_of(memObjs.begin(), memObjs.end(), [&commandBuffer](const NEO::LEO::MemObj *memObj) { return memObj->getContext() == commandBuffer.getContext(); });
+cl_int validateMemObjCommand(const NEO::LEO::CommandBuffer &commandBuffer, cl_command_queue commandQueue, const cl_command_properties_khr *properties,
+                             cl_uint numSyncPointsInWaitList, const cl_sync_point_khr *syncPointWaitList, cl_mutable_command_khr *mutableHandle,
+                             std::initializer_list<const NEO::LEO::MemObj *> memObjs) {
+    auto retVal = commandBuffer.validateCommand(commandQueue, properties, numSyncPointsInWaitList, syncPointWaitList, mutableHandle);
+    if (retVal != CL_SUCCESS) {
+        return retVal;
+    }
+    const bool allInContext = std::ranges::all_of(memObjs, [&commandBuffer](const NEO::LEO::MemObj *memObj) { return memObj->getContext() == commandBuffer.getContext(); });
+    return allInContext ? CL_SUCCESS : CL_INVALID_CONTEXT;
+}
+
+cl_int appendSyncPointBarrier(NEO::LEO::CommandBuffer &commandBuffer, cl_uint numSyncPointsInWaitList) {
+    return L0ToClResultMapper(commandBuffer.appendSyncPointBarrier(numSyncPointsInWaitList));
 }
 
 cl_int recordAndRetain(NEO::LEO::CommandBuffer &commandBuffer, ze_result_t appendResult, cl_sync_point_khr *syncPoint,
@@ -215,7 +226,7 @@ CL_API_ENTRY cl_int CL_API_CALL clEnqueueCommandBufferKHR(
         }
         pTargetQueue = pCommandQueue;
     }
-    if (std::any_of(eventWaitList, eventWaitList + numEventsInWaitList, [pTargetQueue](cl_event event) { return NEO::LEO::castToObject<NEO::LEO::Event>(event)->getContext() != pTargetQueue->getContext(); })) {
+    if (!NEO::LEO::areEventsInContext({eventWaitList, numEventsInWaitList}, pTargetQueue->getContext())) {
         return CL_INVALID_CONTEXT;
     }
     // Recorded commands carry no perf counter query, so a replay cannot report MDAPI data.
@@ -284,23 +295,18 @@ CL_API_ENTRY cl_int CL_API_CALL clCommandCopyBufferKHR(
     }
 
     auto lock = pCommandBuffer->takeOwnership();
-    retVal = pCommandBuffer->validateCommand(commandQueue, properties, numSyncPointsInWaitList, syncPointWaitList, mutableHandle);
+    retVal = validateMemObjCommand(*pCommandBuffer, commandQueue, properties, numSyncPointsInWaitList, syncPointWaitList, mutableHandle, {pSrcBuffer, pDstBuffer});
     if (retVal != CL_SUCCESS) {
         return retVal;
     }
-    if (!isInContext(*pCommandBuffer, {pSrcBuffer, pDstBuffer})) {
-        return CL_INVALID_CONTEXT;
+
+    retVal = appendSyncPointBarrier(*pCommandBuffer, numSyncPointsInWaitList);
+    if (retVal != CL_SUCCESS) {
+        return retVal;
     }
 
-    auto result = pCommandBuffer->appendSyncPointBarrier(numSyncPointsInWaitList);
-    if (result != ZE_RESULT_SUCCESS) {
-        return L0ToClResultMapper(result);
-    }
-
-    result = zeCommandListAppendMemoryCopy(pCommandBuffer->getL0Handle(),
-                                           ptrOffset(pDstBuffer->getUsmPtr(), dstOffset),
-                                           ptrOffset(pSrcBuffer->getUsmPtr(), srcOffset),
-                                           size, nullptr, 0u, nullptr);
+    const auto result = zeCommandListAppendMemoryCopy(pCommandBuffer->getL0Handle(), ptrOffset(pDstBuffer->getUsmPtr(), dstOffset), ptrOffset(pSrcBuffer->getUsmPtr(), srcOffset),
+                                                      size, nullptr, 0u, nullptr);
     return recordAndRetain(*pCommandBuffer, result, syncPoint, {pSrcBuffer, pDstBuffer});
 }
 
@@ -328,38 +334,20 @@ CL_API_ENTRY cl_int CL_API_CALL clCommandCopyBufferRectKHR(
     }
 
     auto lock = pCommandBuffer->takeOwnership();
-    retVal = pCommandBuffer->validateCommand(commandQueue, properties, numSyncPointsInWaitList, syncPointWaitList, mutableHandle);
+    retVal = validateMemObjCommand(*pCommandBuffer, commandQueue, properties, numSyncPointsInWaitList, syncPointWaitList, mutableHandle, {pSrcBuffer, pDstBuffer});
     if (retVal != CL_SUCCESS) {
         return retVal;
     }
-    if (!isInContext(*pCommandBuffer, {pSrcBuffer, pDstBuffer})) {
-        return CL_INVALID_CONTEXT;
+
+    retVal = appendSyncPointBarrier(*pCommandBuffer, numSyncPointsInWaitList);
+    if (retVal != CL_SUCCESS) {
+        return retVal;
     }
 
-    NEO::LEO::applyDefaultRectPitches(region, srcRowPitch, srcSlicePitch, 1u);
-    NEO::LEO::applyDefaultRectPitches(region, dstRowPitch, dstSlicePitch, 1u);
-
-    UNRECOVERABLE_IF(!NEO::LEO::rectArgsFitInUint32(srcOrigin, region, srcRowPitch, srcSlicePitch));
-    UNRECOVERABLE_IF(!NEO::LEO::rectArgsFitInUint32(dstOrigin, region, dstRowPitch, dstSlicePitch));
-
-    ze_copy_region_t l0DstRegion{static_cast<uint32_t>(dstOrigin[0]), static_cast<uint32_t>(dstOrigin[1]), static_cast<uint32_t>(dstOrigin[2]), static_cast<uint32_t>(region[0]), static_cast<uint32_t>(region[1]), static_cast<uint32_t>(region[2])};
-    ze_copy_region_t l0SrcRegion{static_cast<uint32_t>(srcOrigin[0]), static_cast<uint32_t>(srcOrigin[1]), static_cast<uint32_t>(srcOrigin[2]), static_cast<uint32_t>(region[0]), static_cast<uint32_t>(region[1]), static_cast<uint32_t>(region[2])};
-
-    auto result = pCommandBuffer->appendSyncPointBarrier(numSyncPointsInWaitList);
-    if (result != ZE_RESULT_SUCCESS) {
-        return L0ToClResultMapper(result);
-    }
-
-    result = zeCommandListAppendMemoryCopyRegion(pCommandBuffer->getL0Handle(),
-                                                 pDstBuffer->getUsmPtr(),
-                                                 &l0DstRegion,
-                                                 static_cast<uint32_t>(dstRowPitch),
-                                                 static_cast<uint32_t>(dstSlicePitch),
-                                                 pSrcBuffer->getUsmPtr(),
-                                                 &l0SrcRegion,
-                                                 static_cast<uint32_t>(srcRowPitch),
-                                                 static_cast<uint32_t>(srcSlicePitch),
-                                                 nullptr, 0u, nullptr);
+    const auto result = NEO::LEO::appendMemoryCopyRect(pCommandBuffer->getL0Handle(),
+                                                       pDstBuffer->getUsmPtr(), {dstOrigin, dstRowPitch, dstSlicePitch},
+                                                       pSrcBuffer->getUsmPtr(), {srcOrigin, srcRowPitch, srcSlicePitch},
+                                                       region, nullptr, 0u, nullptr);
     return recordAndRetain(*pCommandBuffer, result, syncPoint, {pSrcBuffer, pDstBuffer});
 }
 
@@ -384,21 +372,17 @@ CL_API_ENTRY cl_int CL_API_CALL clCommandFillBufferKHR(
     }
 
     auto lock = pCommandBuffer->takeOwnership();
-    retVal = pCommandBuffer->validateCommand(commandQueue, properties, numSyncPointsInWaitList, syncPointWaitList, mutableHandle);
+    retVal = validateMemObjCommand(*pCommandBuffer, commandQueue, properties, numSyncPointsInWaitList, syncPointWaitList, mutableHandle, {pBuffer});
     if (retVal != CL_SUCCESS) {
         return retVal;
     }
-    if (!isInContext(*pCommandBuffer, {pBuffer})) {
-        return CL_INVALID_CONTEXT;
+
+    retVal = appendSyncPointBarrier(*pCommandBuffer, numSyncPointsInWaitList);
+    if (retVal != CL_SUCCESS) {
+        return retVal;
     }
 
-    auto result = pCommandBuffer->appendSyncPointBarrier(numSyncPointsInWaitList);
-    if (result != ZE_RESULT_SUCCESS) {
-        return L0ToClResultMapper(result);
-    }
-
-    result = zeCommandListAppendMemoryFill(pCommandBuffer->getL0Handle(), ptrOffset(pBuffer->getUsmPtr(), offset),
-                                           pattern, patternSize, size, nullptr, 0u, nullptr);
+    const auto result = zeCommandListAppendMemoryFill(pCommandBuffer->getL0Handle(), ptrOffset(pBuffer->getUsmPtr(), offset), pattern, patternSize, size, nullptr, 0u, nullptr);
     return recordAndRetain(*pCommandBuffer, result, syncPoint, {pBuffer});
 }
 
@@ -422,12 +406,9 @@ CL_API_ENTRY cl_int CL_API_CALL clCommandCopyImageKHR(
     }
 
     auto lock = pCommandBuffer->takeOwnership();
-    retVal = pCommandBuffer->validateCommand(commandQueue, properties, numSyncPointsInWaitList, syncPointWaitList, mutableHandle);
+    retVal = validateMemObjCommand(*pCommandBuffer, commandQueue, properties, numSyncPointsInWaitList, syncPointWaitList, mutableHandle, {pSrcImage, pDstImage});
     if (retVal != CL_SUCCESS) {
         return retVal;
-    }
-    if (!isInContext(*pCommandBuffer, {pSrcImage, pDstImage})) {
-        return CL_INVALID_CONTEXT;
     }
     if (pSrcImage->isMultiDevice() || pDstImage->isMultiDevice()) {
         return CL_INVALID_OPERATION;
@@ -440,13 +421,12 @@ CL_API_ENTRY cl_int CL_API_CALL clCommandCopyImageKHR(
     auto srcMipDesc = createZeImageRegionWithMipLevel(pSrcImage, srcOrigin, region);
     auto dstMipDesc = createZeImageRegionWithMipLevel(pDstImage, dstOrigin, region);
 
-    auto result = pCommandBuffer->appendSyncPointBarrier(numSyncPointsInWaitList);
-    if (result != ZE_RESULT_SUCCESS) {
-        return L0ToClResultMapper(result);
+    retVal = appendSyncPointBarrier(*pCommandBuffer, numSyncPointsInWaitList);
+    if (retVal != CL_SUCCESS) {
+        return retVal;
     }
 
-    result = zeCommandListAppendImageCopyRegion(pCommandBuffer->getL0Handle(), pDstImage->getL0Handle(), pSrcImage->getL0Handle(),
-                                                &dstMipDesc, &srcMipDesc, nullptr, 0u, nullptr);
+    const auto result = zeCommandListAppendImageCopyRegion(pCommandBuffer->getL0Handle(), pDstImage->getL0Handle(), pSrcImage->getL0Handle(), &dstMipDesc, &srcMipDesc, nullptr, 0u, nullptr);
     return recordAndRetain(*pCommandBuffer, result, syncPoint, {pSrcImage, pDstImage});
 }
 
@@ -470,33 +450,26 @@ CL_API_ENTRY cl_int CL_API_CALL clCommandCopyImageToBufferKHR(
     }
 
     auto lock = pCommandBuffer->takeOwnership();
-    retVal = pCommandBuffer->validateCommand(commandQueue, properties, numSyncPointsInWaitList, syncPointWaitList, mutableHandle);
+    retVal = validateMemObjCommand(*pCommandBuffer, commandQueue, properties, numSyncPointsInWaitList, syncPointWaitList, mutableHandle, {pSrcImage, pDstBuffer});
     if (retVal != CL_SUCCESS) {
         return retVal;
-    }
-    if (!isInContext(*pCommandBuffer, {pSrcImage, pDstBuffer})) {
-        return CL_INVALID_CONTEXT;
     }
     if (pSrcImage->isMultiDevice()) {
         return CL_INVALID_OPERATION;
     }
-    const auto srcFormat = pSrcImage->getOriginalFormat();
-    if (NEO::LEO::isPackedYuvImage(&srcFormat)) {
-        retVal = NEO::LEO::validateYuvOperation(srcOrigin, region);
-        if (retVal != CL_SUCCESS) {
-            return retVal;
-        }
+    retVal = NEO::LEO::validateYuvOperationIfPacked(pSrcImage->getOriginalFormat(), srcOrigin, region);
+    if (retVal != CL_SUCCESS) {
+        return retVal;
     }
 
     auto mipDesc = createZeImageRegionWithMipLevel(pSrcImage, srcOrigin, region);
 
-    auto result = pCommandBuffer->appendSyncPointBarrier(numSyncPointsInWaitList);
-    if (result != ZE_RESULT_SUCCESS) {
-        return L0ToClResultMapper(result);
+    retVal = appendSyncPointBarrier(*pCommandBuffer, numSyncPointsInWaitList);
+    if (retVal != CL_SUCCESS) {
+        return retVal;
     }
 
-    result = zeCommandListAppendImageCopyToMemory(pCommandBuffer->getL0Handle(), ptrOffset(pDstBuffer->getUsmPtr(), dstOffset),
-                                                  pSrcImage->getL0Handle(), &mipDesc, nullptr, 0u, nullptr);
+    const auto result = zeCommandListAppendImageCopyToMemory(pCommandBuffer->getL0Handle(), ptrOffset(pDstBuffer->getUsmPtr(), dstOffset), pSrcImage->getL0Handle(), &mipDesc, nullptr, 0u, nullptr);
     return recordAndRetain(*pCommandBuffer, result, syncPoint, {pSrcImage, pDstBuffer});
 }
 
@@ -520,33 +493,26 @@ CL_API_ENTRY cl_int CL_API_CALL clCommandCopyBufferToImageKHR(
     }
 
     auto lock = pCommandBuffer->takeOwnership();
-    retVal = pCommandBuffer->validateCommand(commandQueue, properties, numSyncPointsInWaitList, syncPointWaitList, mutableHandle);
+    retVal = validateMemObjCommand(*pCommandBuffer, commandQueue, properties, numSyncPointsInWaitList, syncPointWaitList, mutableHandle, {pSrcBuffer, pDstImage});
     if (retVal != CL_SUCCESS) {
         return retVal;
-    }
-    if (!isInContext(*pCommandBuffer, {pSrcBuffer, pDstImage})) {
-        return CL_INVALID_CONTEXT;
     }
     if (pDstImage->isMultiDevice()) {
         return CL_INVALID_OPERATION;
     }
-    const auto dstFormat = pDstImage->getOriginalFormat();
-    if (NEO::LEO::isPackedYuvImage(&dstFormat)) {
-        retVal = NEO::LEO::validateYuvOperation(dstOrigin, region);
-        if (retVal != CL_SUCCESS) {
-            return retVal;
-        }
+    retVal = NEO::LEO::validateYuvOperationIfPacked(pDstImage->getOriginalFormat(), dstOrigin, region);
+    if (retVal != CL_SUCCESS) {
+        return retVal;
     }
 
     auto mipDesc = createZeImageRegionWithMipLevel(pDstImage, dstOrigin, region);
 
-    auto result = pCommandBuffer->appendSyncPointBarrier(numSyncPointsInWaitList);
-    if (result != ZE_RESULT_SUCCESS) {
-        return L0ToClResultMapper(result);
+    retVal = appendSyncPointBarrier(*pCommandBuffer, numSyncPointsInWaitList);
+    if (retVal != CL_SUCCESS) {
+        return retVal;
     }
 
-    result = zeCommandListAppendImageCopyFromMemory(pCommandBuffer->getL0Handle(), pDstImage->getL0Handle(),
-                                                    ptrOffset(pSrcBuffer->getUsmPtr(), srcOffset), &mipDesc, nullptr, 0u, nullptr);
+    const auto result = zeCommandListAppendImageCopyFromMemory(pCommandBuffer->getL0Handle(), pDstImage->getL0Handle(), ptrOffset(pSrcBuffer->getUsmPtr(), srcOffset), &mipDesc, nullptr, 0u, nullptr);
     return recordAndRetain(*pCommandBuffer, result, syncPoint, {pSrcBuffer, pDstImage});
 }
 
@@ -570,12 +536,9 @@ CL_API_ENTRY cl_int CL_API_CALL clCommandFillImageKHR(
     }
 
     auto lock = pCommandBuffer->takeOwnership();
-    retVal = pCommandBuffer->validateCommand(commandQueue, properties, numSyncPointsInWaitList, syncPointWaitList, mutableHandle);
+    retVal = validateMemObjCommand(*pCommandBuffer, commandQueue, properties, numSyncPointsInWaitList, syncPointWaitList, mutableHandle, {pImage});
     if (retVal != CL_SUCCESS) {
         return retVal;
-    }
-    if (!isInContext(*pCommandBuffer, {pImage})) {
-        return CL_INVALID_CONTEXT;
     }
     if (pImage->isMultiDevice()) {
         return CL_INVALID_OPERATION;
@@ -585,12 +548,12 @@ CL_API_ENTRY cl_int CL_API_CALL clCommandFillImageKHR(
         return retVal;
     }
 
-    auto result = pCommandBuffer->appendSyncPointBarrier(numSyncPointsInWaitList);
-    if (result != ZE_RESULT_SUCCESS) {
-        return L0ToClResultMapper(result);
+    retVal = appendSyncPointBarrier(*pCommandBuffer, numSyncPointsInWaitList);
+    if (retVal != CL_SUCCESS) {
+        return retVal;
     }
 
-    result = pImage->appendFill(pCommandBuffer->getL0Handle(), pCommandBuffer->getCommandQueue()->getDevice(), fillColor, origin, region, nullptr, 0u, nullptr);
+    const auto result = pImage->appendFill(pCommandBuffer->getL0Handle(), pCommandBuffer->getCommandQueue()->getDevice(), fillColor, origin, region, nullptr, 0u, nullptr);
     return recordAndRetain(*pCommandBuffer, result, syncPoint, {pImage});
 }
 
@@ -617,13 +580,13 @@ CL_API_ENTRY cl_int CL_API_CALL clCommandSVMMemcpyKHR(
         return retVal;
     }
 
-    auto result = pCommandBuffer->appendSyncPointBarrier(numSyncPointsInWaitList);
-    if (result != ZE_RESULT_SUCCESS) {
-        return L0ToClResultMapper(result);
+    retVal = appendSyncPointBarrier(*pCommandBuffer, numSyncPointsInWaitList);
+    if (retVal != CL_SUCCESS) {
+        return retVal;
     }
 
-    return pCommandBuffer->recordCommand(zeCommandListAppendMemoryCopy(pCommandBuffer->getL0Handle(), dstPtr, srcPtr, size, nullptr, 0u, nullptr),
-                                         syncPoint);
+    const auto result = zeCommandListAppendMemoryCopy(pCommandBuffer->getL0Handle(), dstPtr, srcPtr, size, nullptr, 0u, nullptr);
+    return recordAndRetain(*pCommandBuffer, result, syncPoint, {});
 }
 
 CL_API_ENTRY cl_int CL_API_CALL clCommandSVMMemFillKHR(
@@ -650,13 +613,13 @@ CL_API_ENTRY cl_int CL_API_CALL clCommandSVMMemFillKHR(
         return retVal;
     }
 
-    auto result = pCommandBuffer->appendSyncPointBarrier(numSyncPointsInWaitList);
-    if (result != ZE_RESULT_SUCCESS) {
-        return L0ToClResultMapper(result);
+    retVal = appendSyncPointBarrier(*pCommandBuffer, numSyncPointsInWaitList);
+    if (retVal != CL_SUCCESS) {
+        return retVal;
     }
 
-    return pCommandBuffer->recordCommand(zeCommandListAppendMemoryFill(pCommandBuffer->getL0Handle(), svmPtr, pattern, patternSize, size, nullptr, 0u, nullptr),
-                                         syncPoint);
+    const auto result = zeCommandListAppendMemoryFill(pCommandBuffer->getL0Handle(), svmPtr, pattern, patternSize, size, nullptr, 0u, nullptr);
+    return recordAndRetain(*pCommandBuffer, result, syncPoint, {});
 }
 
 CL_API_ENTRY cl_int CL_API_CALL clCommandNDRangeKernelKHR(

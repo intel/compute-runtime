@@ -200,6 +200,8 @@ inline uint32_t getMipLevelOriginIndex(cl_mem_object_type imageType) {
 [[nodiscard]] cl_int validateImageRegionAndOrigin(const size_t *origin, const size_t *region, const cl_image_desc &imageDesc) noexcept;
 [[nodiscard]] cl_int validateYuvOperation(const size_t *origin, const size_t *region) noexcept;
 [[nodiscard]] bool isPackedYuvImage(const cl_image_format *imageFormat) noexcept;
+[[nodiscard]] cl_int validateYuvOperationIfPacked(const cl_image_format &imageFormat, const size_t *origin, const size_t *region) noexcept;
+[[nodiscard]] bool areEventsInContext(EventWaitList eventWaitList, const Context *context) noexcept;
 [[nodiscard]] bool isNV12Image(const cl_image_format *imageFormat) noexcept;
 
 [[nodiscard]] cl_int validateImageFormat(const cl_image_format *imageFormat) noexcept;

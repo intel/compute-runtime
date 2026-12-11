@@ -29,6 +29,7 @@
 
 #include "CL/cl.h"
 
+#include <algorithm>
 #include <limits>
 #include <map>
 
@@ -64,6 +65,12 @@ cl_int getKernelSuggestedLocalWorkSizeImpl(NEO::LEO::CommandQueue *commandQueue,
 
     return kernel->getSuggestedLocalWorkSize(*commandQueue->getDevice(), workDim, globalWorkSize,
                                              suggestedLocalWorkSize);
+}
+
+void resetArgState(NEO::LEO::Kernel &kernel, cl_uint argIndex) {
+    kernel.markArgAsSet(argIndex);
+    kernel.clearImageArg(argIndex);
+    kernel.clearSharedObjArg(argIndex);
 }
 } // namespace
 
@@ -192,9 +199,7 @@ cl_int CL_API_CALL clSetKernelArg(cl_kernel kernel,
         }
     }
 
-    pKernel->markArgAsSet(argIndex);
-    pKernel->clearImageArg(argIndex);
-    pKernel->clearSharedObjArg(argIndex);
+    resetArgState(*pKernel, argIndex);
 
     if (isImmediateArg) {
         return tracingScope.exit(pKernel->setArgumentValue(argIndex, argSize, argValue));
@@ -205,7 +210,7 @@ cl_int CL_API_CALL clSetKernelArg(cl_kernel kernel,
                 return tracingScope.exit(CL_INVALID_ARG_SIZE);
             }
 
-            auto pBuffer = NEO::LEO::castToObject<NEO::LEO::Buffer>(*reinterpret_cast<const cl_mem *>(argValue));
+            auto pBuffer = NEO::LEO::castToObject<NEO::LEO::Buffer>(*clMem);
             if (!pBuffer) {
                 return tracingScope.exit(CL_INVALID_MEM_OBJECT);
             }
@@ -279,9 +284,7 @@ cl_int CL_API_CALL clSetKernelArgSVMPointer(cl_kernel kernel,
         return tracingScope.exit(CL_INVALID_ARG_VALUE);
     }
 
-    pKernel->markArgAsSet(argIndex);
-    pKernel->clearImageArg(argIndex);
-    pKernel->clearSharedObjArg(argIndex);
+    resetArgState(*pKernel, argIndex);
 
     return tracingScope.exit(pKernel->setArgumentValue(argIndex, sizeof(argValue), &argValue));
 }
@@ -326,13 +329,7 @@ cl_int CL_API_CALL clSetKernelExecInfo(cl_kernel kernel,
 
         auto pContext = pKernel->getContext();
         auto svmAllocsManager = pContext->getSvmAllocsManager();
-        bool sharedSystemSupported = true;
-        for (auto clDevice : pContext->getClDevices()) {
-            if (!clDevice->getDevice().areSharedSystemAllocationsAllowed()) {
-                sharedSystemSupported = false;
-                break;
-            }
-        }
+        const bool sharedSystemSupported = std::ranges::all_of(pContext->getClDevices(), [](auto clDevice) { return clDevice->getDevice().areSharedSystemAllocationsAllowed(); });
 
         const size_t numPointers = paramValueSize / sizeof(void *);
         auto svmPointers = reinterpret_cast<void *const *>(paramValue);
