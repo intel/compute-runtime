@@ -4,5 +4,5 @@ components:
   xe_kmd:
     version: dev-1900
   ipldt:
-    revision: 38acb045cec18cb981bbd9dcead2067612021953
+    revision: fc8cd977392767c6293635db13406fbfc3e9dc35
 version: '1'
