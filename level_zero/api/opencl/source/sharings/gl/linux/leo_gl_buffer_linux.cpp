@@ -10,10 +10,12 @@
 #include "shared/source/helpers/get_info.h"
 #include "shared/source/memory_manager/allocation_properties.h"
 #include "shared/source/memory_manager/memory_manager.h"
+#include "shared/source/os_interface/linux/sys_calls.h"
 
 #include "level_zero/api/opencl/extensions/public/cl_gl_private_intel.h"
 #include "level_zero/api/opencl/source/cl_device/leo_cl_device.h"
 #include "level_zero/api/opencl/source/context/leo_context.h"
+#include "level_zero/api/opencl/source/mem_obj/leo_buffer.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_mem_obj.h"
 #include "level_zero/api/opencl/source/sharings/gl/leo_gl_buffer.h"
 #include "level_zero/api/opencl/source/sharings/gl/linux/leo_gl_sharing_linux.h"
@@ -65,7 +67,13 @@ Buffer *GlBuffer::createSharedGlBuffer(Context *context, cl_mem_flags flags, uns
     bufferInfo.bufferSize = static_cast<GLint>(objOut.buf_size);
     bufferInfo.bufferOffset = static_cast<GLint>(objOut.buf_offset);
 
-    return GlBuffer::createBuffer(context, flags, sharingFunctions, bufferId, bufferInfo, errcodeRet);
+    auto buffer = GlBuffer::createBuffer(context, flags, sharingFunctions, bufferId, bufferInfo, errcodeRet);
+    const bool bufferOwnsExportedFd = buffer != nullptr &&
+                                      buffer->getGraphicsAllocation(context->getClDevice()->getRootDeviceIndex())->peekSharedHandle() == bufferInfo.globalShareHandle;
+    if (!bufferOwnsExportedFd) {
+        SysCalls::close(objOut.dmabuf_fd);
+    }
+    return buffer;
 }
 
 GlBuffer::~GlBuffer() = default;
