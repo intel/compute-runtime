@@ -79,7 +79,7 @@ Run the application with debug messages enabled:
 NEOReadDebugKeys=1 EnableSharedSystemUsmSupport=1 PrintDebugMessages=1 <application>
 ```
 
-The driver prints the reason it declined the feature. Two common messages are:
+The driver prints the reason it declined the feature. Common messages are:
 
 * `Shared System USM NOT allowed: KMD does not support` - the kernel driver does
   not expose CPU address mirroring / recoverable page faults.
@@ -87,6 +87,11 @@ The driver prints the reason it declined the feature. Two common messages are:
   5-level paging (la57). Add 'no5lvl' to the kernel command line ...` - the CPU
   virtual address space is wider than the GPU can address because of 5-level
   paging; follow the [5-level paging](#5-level-paging-la57) steps.
+* `Shared System USM NOT enabled by default: no 2-way coherent PAT for system
+  memory` - the platform enables the feature by default only when a 2-way
+  coherent PAT is available for system memory. This message is printed only
+  when `PrintDebugMessages=1` is set without `EnableSharedSystemUsmSupport`;
+  setting `EnableSharedSystemUsmSupport=1` forces the feature on.
 
 # Allocation alignment
 

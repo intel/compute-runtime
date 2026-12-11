@@ -39,6 +39,7 @@
 #include "shared/test/common/mocks/linux/mock_os_context_linux.h"
 #include "shared/test/common/mocks/mock_execution_environment.h"
 #include "shared/test/common/mocks/mock_product_helper.h"
+#include "shared/test/common/mocks/mock_release_helper.h"
 #include "shared/test/common/os_interface/linux/drm_mock_memory_info.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
 #include "shared/test/common/test_macros/hw_test.h"
@@ -3060,6 +3061,102 @@ TEST(DrmTest, GivenFiveLevelPagingWhenCpuAddressRangeExceedsGpuAddressRangeThenS
     EXPECT_EQ(0lu, drm.getSharedSystemAllocAddressRange());
     EXPECT_NE(std::string::npos, output.find("5-level paging"));
     EXPECT_NE(std::string::npos, output.find("no5lvl"));
+}
+
+struct DrmSharedSystemUsmByDefaultTest : public ::testing::Test {
+    void SetUp() override {
+        executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+        auto &rootDeviceEnvironment = *executionEnvironment->rootDeviceEnvironments[0];
+        drm = std::make_unique<DrmMock>(rootDeviceEnvironment);
+
+        auto productHelper = std::make_unique<MockProductHelper>();
+        productHelper->useSharedSystemUsmResult = true;
+        rootDeviceEnvironment.productHelper = std::move(productHelper);
+
+        auto releaseHelper = std::make_unique<MockReleaseHelper>();
+        mockReleaseHelper = releaseHelper.get();
+        rootDeviceEnvironment.releaseHelper = std::move(releaseHelper);
+
+        hardwareInfo = rootDeviceEnvironment.getMutableHardwareInfo();
+        hardwareInfo->capabilityTable.gpuAddressSpace = maxNBitValue(48);
+        hardwareInfo->capabilityTable.sharedSystemMemCapabilities = sharedSystemMemCapabilities;
+        drm->setSharedSystemAllocEnable(true);
+    }
+
+    static constexpr uint64_t sharedSystemMemCapabilities = UnifiedSharedMemoryFlags::access | UnifiedSharedMemoryFlags::atomicAccess |
+                                                            UnifiedSharedMemoryFlags::concurrentAccess | UnifiedSharedMemoryFlags::concurrentAtomicAccess;
+    DebugManagerStateRestore restore;
+    std::unique_ptr<MockExecutionEnvironment> executionEnvironment;
+    std::unique_ptr<DrmMock> drm;
+    MockReleaseHelper *mockReleaseHelper = nullptr;
+    HardwareInfo *hardwareInfo = nullptr;
+};
+
+TEST_F(DrmSharedSystemUsmByDefaultTest, givenProductUsingSharedSystemUsmWhenAppTransientCoherentPatIsNotRequiredThenSharedSystemUsmIsEnabled) {
+    mockReleaseHelper->isAppTransientCoherentPatRequiredResult = false;
+
+    drm->adjustSharedSystemMemCapabilities();
+
+    EXPECT_TRUE(drm->isSharedSystemAllocEnabled());
+    EXPECT_EQ(sharedSystemMemCapabilities, hardwareInfo->capabilityTable.sharedSystemMemCapabilities);
+    EXPECT_TRUE(drm->hasPageFaultSupport());
+}
+
+TEST_F(DrmSharedSystemUsmByDefaultTest, givenProductUsingSharedSystemUsmWhenAppTransientCoherentPatIsRequiredThenSharedSystemUsmIsDisabledAndDebugMessageIsPrinted) {
+    debugManager.flags.PrintDebugMessages.set(1);
+    mockReleaseHelper->isAppTransientCoherentPatRequiredResult = true;
+
+    StreamCapture capture;
+    capture.captureStderr();
+    drm->adjustSharedSystemMemCapabilities();
+    std::string output = capture.getCapturedStderr();
+
+    EXPECT_FALSE(drm->isSharedSystemAllocEnabled());
+    EXPECT_EQ(0u, hardwareInfo->capabilityTable.sharedSystemMemCapabilities);
+    EXPECT_FALSE(drm->hasPageFaultSupport());
+    EXPECT_NE(std::string::npos, output.find("Shared System USM NOT enabled by default"));
+}
+
+TEST_F(DrmSharedSystemUsmByDefaultTest, givenAppTransientCoherentPatRequiredWhenEnableSharedSystemUsmSupportIsSetThenSharedSystemUsmIsEnabled) {
+    debugManager.flags.EnableSharedSystemUsmSupport.set(1);
+    mockReleaseHelper->isAppTransientCoherentPatRequiredResult = true;
+
+    drm->adjustSharedSystemMemCapabilities();
+
+    EXPECT_TRUE(drm->isSharedSystemAllocEnabled());
+    EXPECT_EQ(sharedSystemMemCapabilities, hardwareInfo->capabilityTable.sharedSystemMemCapabilities);
+}
+
+using DrmUserptrPatIndexTest = DrmSharedSystemUsmByDefaultTest;
+
+TEST_F(DrmUserptrPatIndexTest, givenSharedSystemPatIndexUsedForUserptrWhenOverridingUserptrPatIndexThenForcedSharedSystemPatIndexIsReturned) {
+    hardwareInfo->caps.forcedSharedSystemPatIndex = 2u;
+    hardwareInfo->caps.sharedSystemPatIndexUsedForUserptr = true;
+
+    EXPECT_EQ(2u, drm->overrideUserptrPatIndex(5u));
+}
+
+TEST_F(DrmUserptrPatIndexTest, givenSharedSystemPatIndexNotUsedForUserptrWhenOverridingUserptrPatIndexThenSystemMemoryPatIndexOverrideIsReturned) {
+    hardwareInfo->caps.forcedSharedSystemPatIndex = 2u;
+    hardwareInfo->caps.sharedSystemPatIndexUsedForUserptr = false;
+
+    EXPECT_EQ(mockReleaseHelper->overrideSystemMemoryPatIndex(5u), drm->overrideUserptrPatIndex(5u));
+}
+
+TEST_F(DrmUserptrPatIndexTest, givenSharedSystemPatIndexUsedForUserptrAndEnableOverrideToPat19ForSystemMemorySetWhenOverridingUserptrPatIndexThenSystemMemoryPatIndexOverrideIsReturned) {
+    debugManager.flags.EnableOverrideToPat19ForSystemMemory.set(1);
+    hardwareInfo->caps.forcedSharedSystemPatIndex = 2u;
+    hardwareInfo->caps.sharedSystemPatIndexUsedForUserptr = true;
+
+    EXPECT_EQ(19u, drm->overrideUserptrPatIndex(5u));
+}
+
+TEST_F(DrmUserptrPatIndexTest, givenSharedSystemPatIndexUsedForUserptrAndDisable2WayCoherencyOverrideSetWhenOverridingUserptrPatIndexThenSystemMemoryPatIndexOverrideIsReturned) {
+    debugManager.flags.Disable2WayCoherencyOverride.set(true);
+    hardwareInfo->caps.forcedSharedSystemPatIndex = 2u;
+    hardwareInfo->caps.sharedSystemPatIndexUsedForUserptr = true;
+
+    EXPECT_EQ(mockReleaseHelper->overrideSystemMemoryPatIndex(5u), drm->overrideUserptrPatIndex(5u));
 }
 
 using DrmHwTest = ::testing::Test;

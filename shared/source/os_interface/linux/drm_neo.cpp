@@ -1750,6 +1750,26 @@ uint64_t Drm::getClosPatIndex(AllocationType allocationType, CacheRegion cacheRe
 }
 
 uint64_t Drm::getPatIndex(const Gmm &gmm, AllocationType allocationType, CachePolicy cachePolicy, bool isSystemMemory) const {
+    constexpr bool isUserptr = false;
+    return this->computePatIndex(gmm, allocationType, cachePolicy, isSystemMemory, isUserptr);
+}
+
+uint64_t Drm::getUserptrPatIndex(const Gmm &gmm, AllocationType allocationType) const {
+    constexpr bool isSystemMemory = true;
+    constexpr bool isUserptr = true;
+    return this->computePatIndex(gmm, allocationType, CachePolicy::writeBack, isSystemMemory, isUserptr);
+}
+
+uint64_t Drm::overrideUserptrPatIndex(uint64_t patIndex) const {
+    const auto &caps = this->getHardwareInfo()->caps;
+    const bool patIndexOverriddenByDebugFlag = debugManager.flags.EnableOverrideToPat19ForSystemMemory.get() != -1 || debugManager.flags.Disable2WayCoherencyOverride.get();
+    if (caps.sharedSystemPatIndexUsedForUserptr && !patIndexOverriddenByDebugFlag) {
+        return caps.forcedSharedSystemPatIndex.value();
+    }
+    return this->rootDeviceEnvironment.getReleaseHelper().overrideSystemMemoryPatIndex(patIndex);
+}
+
+uint64_t Drm::computePatIndex(const Gmm &gmm, AllocationType allocationType, CachePolicy cachePolicy, bool isSystemMemory, bool isUserptr) const {
     if (auto overriddenPatIndex = this->getOverriddenPatIndex(allocationType, isSystemMemory)) {
         return *overriddenPatIndex;
     }
@@ -1774,7 +1794,7 @@ uint64_t Drm::getPatIndex(const Gmm &gmm, AllocationType allocationType, CachePo
     UNRECOVERABLE_IF(patIndex == static_cast<uint64_t>(GMM_PAT_ERROR));
 
     if (isSystemMemory && cpuCacheable) {
-        patIndex = releaseHelper.overrideSystemMemoryPatIndex(patIndex);
+        patIndex = isUserptr ? this->overrideUserptrPatIndex(patIndex) : releaseHelper.overrideSystemMemoryPatIndex(patIndex);
     }
 
     return patIndex;
@@ -2322,8 +2342,13 @@ void Drm::adjustSharedSystemMemCapabilities() {
     bool requestSharedSystemUsm = false;
     auto &productHelper = rootDeviceEnvironment.getHelper<ProductHelper>();
 
-    if ((this->isSharedSystemAllocEnabled()) && ((debugManager.flags.EnableSharedSystemUsmSupport.get() == 1) || (productHelper.useSharedSystemUsm()))) {
-        requestSharedSystemUsm = true;
+    if (this->isSharedSystemAllocEnabled()) {
+        if (debugManager.flags.EnableSharedSystemUsmSupport.get() == 1) {
+            requestSharedSystemUsm = true;
+        } else if (productHelper.useSharedSystemUsm()) {
+            requestSharedSystemUsm = !rootDeviceEnvironment.getReleaseHelper().isAppTransientCoherentPatRequired();
+            PRINT_STRING(debugManager.flags.PrintDebugMessages.get() && !requestSharedSystemUsm, stderr, "%s", "Shared System USM NOT enabled by default: no 2-way coherent PAT for system memory. Set EnableSharedSystemUsmSupport=1 to force enablement.\n");
+        }
     }
 
     if (requestSharedSystemUsm) {

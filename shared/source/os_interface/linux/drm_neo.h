@@ -284,6 +284,8 @@ class Drm : public DriverModel {
     bool isLatePreemptionStartSupported(const HardwareInfo &hwInfo) override;
 
     uint64_t getPatIndex(const Gmm &gmm, AllocationType allocationType, CachePolicy cachePolicy, bool isSystemMemory) const;
+    uint64_t getUserptrPatIndex(const Gmm &gmm, AllocationType allocationType) const;
+    uint64_t overrideUserptrPatIndex(uint64_t patIndex) const;
     uint64_t getPatIndexIfPatIndexProgrammingSupported(const Gmm *gmm, AllocationType allocationType, CachePolicy cachePolicy, bool isSystemMemory) const;
     uint64_t getClosPatIndex(AllocationType allocationType, CacheRegion cacheRegion, CachePolicy cachePolicy, bool isSystemMemory) const;
     uint64_t getDecompressPatIndex(Gmm &gmm) const;
@@ -428,6 +430,7 @@ class Drm : public DriverModel {
     bool topologyQueried = false;
 
   private:
+    uint64_t computePatIndex(const Gmm &gmm, AllocationType allocationType, CachePolicy cachePolicy, bool isSystemMemory, bool isUserptr) const;
     int getParamIoctl(DrmParam param, int *dstValue);
 };
 } // namespace NEO

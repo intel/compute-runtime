@@ -32,6 +32,11 @@ int ProductHelperHw<gfxProduct>::configureHardwareCustom(HardwareInfo *hwInfo, O
 }
 
 template <>
+bool ProductHelperHw<gfxProduct>::useSharedSystemUsm() const {
+    return true;
+}
+
+template <>
 bool ProductHelperHw<gfxProduct>::areSecondaryContextsSupported() const {
     return true;
 }

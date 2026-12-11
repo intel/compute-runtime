@@ -81,7 +81,10 @@ struct CapsNvlP : CapsXe3pCore {
 };
 struct CapsNvlPA0 : CapsNvlP {};
 struct CapsNvlPB0 : CapsNvlP {
+    static constexpr uint64_t forcedSharedSystemPatIndex = 2u;
+
     static constexpr bool availableSemaphore64 = true;
+    static constexpr bool sharedSystemPatIndexUsedForUserptr = true;
 };
 
 constexpr std::optional<Caps> resolveCapsCri(HardwareIpVersion ipVersion) {

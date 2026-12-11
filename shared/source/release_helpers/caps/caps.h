@@ -90,6 +90,7 @@ struct Caps {
     bool readOnlyAllocationsSupported = false;
     bool reducedSurfaceStateSupported = false;
     bool scratchSpaceBasePointerInGrf = false;
+    bool sharedSystemPatIndexUsedForUserptr = false;
     bool sharedUsmAllocationReuseSupported = false;
     bool singleDispatchRequiredForMultiCCS = false;
     bool splitMatrixMultiplyAccumulateSupported = false;

@@ -110,6 +110,7 @@ TEST(CapsSetupTest, givenEveryEnabledProductConfigWhenSettingUpCapsThenHwInfoIsI
         EXPECT_EQ(expectedCaps->readOnlyAllocationsSupported, hwInfo.caps.readOnlyAllocationsSupported);
         EXPECT_EQ(expectedCaps->reducedSurfaceStateSupported, hwInfo.caps.reducedSurfaceStateSupported);
         EXPECT_EQ(expectedCaps->scratchSpaceBasePointerInGrf, hwInfo.caps.scratchSpaceBasePointerInGrf);
+        EXPECT_EQ(expectedCaps->sharedSystemPatIndexUsedForUserptr, hwInfo.caps.sharedSystemPatIndexUsedForUserptr);
         EXPECT_EQ(expectedCaps->sharedUsmAllocationReuseSupported, hwInfo.caps.sharedUsmAllocationReuseSupported);
         EXPECT_EQ(expectedCaps->singleDispatchRequiredForMultiCCS, hwInfo.caps.singleDispatchRequiredForMultiCCS);
         EXPECT_EQ(expectedCaps->splitMatrixMultiplyAccumulateSupported, hwInfo.caps.splitMatrixMultiplyAccumulateSupported);
@@ -203,6 +204,7 @@ TEST(CapsTest, givenDefaultCapsThenValuesAreCorrect) {
     EXPECT_FALSE(caps.readOnlyAllocationsSupported);
     EXPECT_FALSE(caps.reducedSurfaceStateSupported);
     EXPECT_FALSE(caps.scratchSpaceBasePointerInGrf);
+    EXPECT_FALSE(caps.sharedSystemPatIndexUsedForUserptr);
     EXPECT_FALSE(caps.sharedUsmAllocationReuseSupported);
     EXPECT_FALSE(caps.singleDispatchRequiredForMultiCCS);
     EXPECT_FALSE(caps.splitMatrixMultiplyAccumulateSupported);

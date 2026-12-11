@@ -458,23 +458,16 @@ std::unique_ptr<Gmm> DrmMemoryManager::createUserptrGmm(AllocationType allocatio
     return drm.createBufferGmm(usageType, cpuCacheable, isSystemMemory, size);
 }
 
-namespace {
-uint64_t queryUserptrPatIndex(const Drm &drm, const Gmm &gmm, AllocationType allocationType) {
-    constexpr bool isSystemMemory = true;
-    return drm.getPatIndex(gmm, allocationType, CachePolicy::writeBack, isSystemMemory);
-}
-} // namespace
-
 uint64_t DrmMemoryManager::queryTemporaryUserptrPatIndex(AllocationType allocationType, size_t size, uint32_t rootDeviceIndex) {
     const auto &drm = this->getDrm(rootDeviceIndex);
     if (!drm.isVmBindPatIndexProgrammingSupported()) {
         return CommonConstants::unsupportedPatIndex;
     }
-    return queryUserptrPatIndex(drm, *this->createUserptrGmm(allocationType, size, rootDeviceIndex), allocationType);
+    return drm.getUserptrPatIndex(*this->createUserptrGmm(allocationType, size, rootDeviceIndex), allocationType);
 }
 
 NEO::BufferObject *DrmMemoryManager::allocUserptr(uintptr_t address, size_t size, Gmm &gmm, const AllocationType allocationType, uint32_t rootDeviceIndex) {
-    const auto patIndex = queryUserptrPatIndex(this->getDrm(rootDeviceIndex), gmm, allocationType);
+    const auto patIndex = this->getDrm(rootDeviceIndex).getUserptrPatIndex(gmm, allocationType);
     return this->allocUserptr(address, size, patIndex, rootDeviceIndex);
 }
 
@@ -698,7 +691,7 @@ constexpr bool userPtrSystemMemory = true;
 uint64_t getUserPtrPatIndex(const Drm &drm, Gmm &gmm) {
     const auto &rootDeviceEnvironment = drm.getRootDeviceEnvironment();
     const auto patIndex = rootDeviceEnvironment.getGmmClientContext()->cachePolicyGetPATIndex(*gmm.gmmResourceInfo->peekGmmResourceInfo(), gmm.getResourceUsageType(), false, userPtrCpuCacheable);
-    return rootDeviceEnvironment.getReleaseHelper().overrideSystemMemoryPatIndex(patIndex);
+    return drm.overrideUserptrPatIndex(patIndex);
 }
 
 std::unique_ptr<Gmm> overrideUserPtrPatIndex(const Drm &drm, GmmResourceUsageType usageType, BufferObject &bo) {

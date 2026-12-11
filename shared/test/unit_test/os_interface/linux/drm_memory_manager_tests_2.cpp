@@ -140,7 +140,7 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerUSMHostAllocationTests,
 namespace {
 uint64_t getDefaultUserPtrPatIndex(DrmMemoryManager &memoryManager, uint32_t rootDeviceIndex, AllocationType allocationType) {
     const auto gmm = memoryManager.createUserptrGmm(allocationType, MemoryConstants::pageSize, rootDeviceIndex);
-    return memoryManager.getDrm(rootDeviceIndex).getPatIndex(*gmm, allocationType, CachePolicy::writeBack, true);
+    return memoryManager.getDrm(rootDeviceIndex).getUserptrPatIndex(*gmm, allocationType);
 }
 
 uint64_t getCachelineMisalignedUserPtrPatIndex(DrmMemoryManager &memoryManager, uint32_t rootDeviceIndex, AllocationType allocationType) {
@@ -151,7 +151,7 @@ uint64_t getCachelineMisalignedUserPtrPatIndex(DrmMemoryManager &memoryManager, 
         return getDefaultUserPtrPatIndex(memoryManager, rootDeviceIndex, allocationType);
     }
     const auto gmm = memoryManager.createUserptrGmm(allocationType, MemoryConstants::pageSize, rootDeviceIndex);
-    return releaseHelper.overrideSystemMemoryPatIndex(rootDeviceEnvironment.getGmmClientContext()->cachePolicyGetPATIndex(*gmm->gmmResourceInfo->peekGmmResourceInfo(), usageType, false, true));
+    return memoryManager.getDrm(rootDeviceIndex).overrideUserptrPatIndex(rootDeviceEnvironment.getGmmClientContext()->cachePolicyGetPATIndex(*gmm->gmmResourceInfo->peekGmmResourceInfo(), usageType, false, true));
 }
 } // namespace
 
@@ -2257,7 +2257,7 @@ TEST_F(DrmMemoryManagerBasic, givenUnalignedHostPtrWithFlushL3RequiredWhenAlloca
     ASSERT_TRUE(passedUsage.has_value());
     EXPECT_EQ(expectedUsage, passedUsage.value());
     const auto gmmPatIndex = mockClientContext->cachePolicyGetPATIndex(*allocation->getDefaultGmm()->gmmResourceInfo->peekGmmResourceInfo(), expectedUsage, false, true);
-    EXPECT_EQ(releaseHelper.overrideSystemMemoryPatIndex(gmmPatIndex),
+    EXPECT_EQ(memoryManager->getDrm(rootDeviceIndex).overrideUserptrPatIndex(gmmPatIndex),
               allocation->getBO()->peekPatIndex());
 
     memoryManager->freeGraphicsMemory(allocation);
@@ -2466,8 +2466,7 @@ TEST_F(DrmMemoryManagerBasic, givenUnalignedHostPtrWithFlushL3RequiredAndDebugFl
     EXPECT_EQ(0x5001u, reinterpret_cast<uint64_t>(allocation->getUnderlyingBuffer()));
     EXPECT_EQ(13u, allocation->getUnderlyingBufferSize());
     EXPECT_EQ(1u, allocation->getAllocationOffset());
-    auto &releaseHelper = executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->getReleaseHelper();
-    EXPECT_EQ(releaseHelper.overrideSystemMemoryPatIndex(MockGmmClientContextBase::MockPatIndex::cached), allocation->getBO()->peekPatIndex());
+    EXPECT_EQ(memoryManager->getDrm(rootDeviceIndex).overrideUserptrPatIndex(MockGmmClientContextBase::MockPatIndex::cached), allocation->getBO()->peekPatIndex());
     memoryManager->freeGraphicsMemory(allocation);
 }
 
@@ -2484,8 +2483,7 @@ TEST_F(DrmMemoryManagerBasic, givenUnalignedHostPtrWithFlushL3NotRequiredWhenAll
     auto allocation = static_cast<DrmAllocation *>(memoryManager->allocateGraphicsMemoryForNonSvmHostPtr(allocationData));
     EXPECT_NE(nullptr, allocation);
 
-    auto &releaseHelper = executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->getReleaseHelper();
-    EXPECT_EQ(releaseHelper.overrideSystemMemoryPatIndex(MockGmmClientContextBase::MockPatIndex::cached), allocation->getBO()->peekPatIndex());
+    EXPECT_EQ(memoryManager->getDrm(rootDeviceIndex).overrideUserptrPatIndex(MockGmmClientContextBase::MockPatIndex::cached), allocation->getBO()->peekPatIndex());
     memoryManager->freeGraphicsMemory(allocation);
 }
 
@@ -2506,8 +2504,7 @@ TEST_F(DrmMemoryManagerBasic, givenAlignedHostPtrWhenAllocateGraphicsMemoryThenS
     EXPECT_EQ(MemoryConstants::cacheLineSize, allocation->getUnderlyingBufferSize());
     EXPECT_EQ(0u, allocation->getAllocationOffset());
 
-    auto &releaseHelper = executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->getReleaseHelper();
-    EXPECT_EQ(releaseHelper.overrideSystemMemoryPatIndex(MockGmmClientContextBase::MockPatIndex::cached), allocation->getBO()->peekPatIndex());
+    EXPECT_EQ(memoryManager->getDrm(rootDeviceIndex).overrideUserptrPatIndex(MockGmmClientContextBase::MockPatIndex::cached), allocation->getBO()->peekPatIndex());
 
     memoryManager->freeGraphicsMemory(allocation);
 }
@@ -2525,8 +2522,7 @@ TEST_F(DrmMemoryManagerBasic, givenNonSvmHostPtrWhenAllocateGraphicsMemoryThenPa
     auto allocation = static_cast<DrmAllocation *>(memoryManager->allocateGraphicsMemoryForNonSvmHostPtr(allocationData));
     ASSERT_NE(nullptr, allocation);
 
-    auto &releaseHelper = executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->getReleaseHelper();
-    EXPECT_EQ(releaseHelper.overrideSystemMemoryPatIndex(MockGmmClientContextBase::MockPatIndex::cached), allocation->getBO()->peekPatIndex());
+    EXPECT_EQ(memoryManager->getDrm(rootDeviceIndex).overrideUserptrPatIndex(MockGmmClientContextBase::MockPatIndex::cached), allocation->getBO()->peekPatIndex());
 
     memoryManager->freeGraphicsMemory(allocation);
 }

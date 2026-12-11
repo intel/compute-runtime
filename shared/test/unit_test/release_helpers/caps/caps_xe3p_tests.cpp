@@ -198,13 +198,14 @@ TEST(CapsXe3pTest, givenNvlPReleaseWhenMaterializingCapsThenCapabilitiesAreCorre
     EXPECT_FALSE(capsNvlPA0.reducedSurfaceStateSupported);
     EXPECT_TRUE(capsNvlPA0.scratchSpaceBasePointerInGrf);
     EXPECT_TRUE(capsNvlPB0.scratchSpaceBasePointerInGrf);
+    EXPECT_FALSE(capsNvlPA0.sharedSystemPatIndexUsedForUserptr);
     EXPECT_FALSE(capsNvlPA0.sharedUsmAllocationReuseSupported);
     EXPECT_FALSE(capsNvlPA0.singleDispatchRequiredForMultiCCS);
     EXPECT_FALSE(capsNvlPA0.splitMatrixMultiplyAccumulateSupported);
     EXPECT_FALSE(capsNvlPA0.storageInfoAdjustmentRequired);
     EXPECT_FALSE(capsNvlPA0.useLocalPreferredForCacheableBuffers);
 
-    EXPECT_EQ(19u, capsNvlPB0.forcedSharedSystemPatIndex);
+    EXPECT_EQ(2u, capsNvlPB0.forcedSharedSystemPatIndex);
     EXPECT_EQ(DotProductInputTypeFlags::fp16Pack2 | DotProductInputTypeFlags::bf16Pack2 | DotProductInputTypeFlags::fp8Pack4 | DotProductInputTypeFlags::bf8Pack4 | DotProductInputTypeFlags::e2m1Pack8 | DotProductInputTypeFlags::scalingUint8, capsNvlPB0.blockScaledSystolicDotProductInputTypes);
     EXPECT_EQ(DotProductOutputTypeFlags::fp32 | DotProductOutputTypeFlags::fp16 | DotProductOutputTypeFlags::bf16, capsNvlPB0.blockScaledSystolicDotProductOutputTypes);
     EXPECT_EQ(256u, capsNvlPB0.cacheLineSize);
@@ -273,6 +274,7 @@ TEST(CapsXe3pTest, givenNvlPReleaseWhenMaterializingCapsThenCapabilitiesAreCorre
     EXPECT_TRUE(capsNvlPB0.rcsExposureDisabled);
     EXPECT_FALSE(capsNvlPB0.readOnlyAllocationsSupported);
     EXPECT_FALSE(capsNvlPB0.reducedSurfaceStateSupported);
+    EXPECT_TRUE(capsNvlPB0.sharedSystemPatIndexUsedForUserptr);
     EXPECT_FALSE(capsNvlPB0.sharedUsmAllocationReuseSupported);
     EXPECT_FALSE(capsNvlPB0.singleDispatchRequiredForMultiCCS);
     EXPECT_FALSE(capsNvlPB0.splitMatrixMultiplyAccumulateSupported);

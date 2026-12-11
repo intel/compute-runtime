@@ -47,5 +47,6 @@ struct MockProductHelper : ProductHelperHw<IGFX_UNKNOWN> {
     ADDMETHOD_CONST_NOBASE(isL3FlushAfterPostSyncSupported, bool, false, ());
     ADDMETHOD_CONST_NOBASE(useAdditionalBlitProperties, bool, false, (const BlitProperties &blitProperties));
     ADDMETHOD_CONST_NOBASE(deferMOCSToPatIndex, bool, false, (bool isWddmOnLinux));
+    ADDMETHOD_CONST_NOBASE(useSharedSystemUsm, bool, false, ());
 };
 } // namespace NEO

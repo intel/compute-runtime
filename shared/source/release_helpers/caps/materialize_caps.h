@@ -91,6 +91,7 @@ namespace NEO {
     NEO_COPY_CAP_FUNC(readOnlyAllocationsSupported)                              \
     NEO_COPY_CAP_FUNC(reducedSurfaceStateSupported)                              \
     NEO_COPY_CAP_FUNC(scratchSpaceBasePointerInGrf)                              \
+    NEO_COPY_CAP_FUNC(sharedSystemPatIndexUsedForUserptr)                        \
     NEO_COPY_CAP_FUNC(sharedUsmAllocationReuseSupported)                         \
     NEO_COPY_CAP_FUNC(singleDispatchRequiredForMultiCCS)                         \
     NEO_COPY_CAP_FUNC(splitMatrixMultiplyAccumulateSupported)                    \
