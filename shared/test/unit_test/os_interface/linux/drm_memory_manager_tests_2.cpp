@@ -937,6 +937,66 @@ TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenDefaultOsContextWithTw
     memoryManager->allRegisteredEngines[rootDeviceIndex].clear();
 }
 
+TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenRegisteredContextsWhenFreeingGraphicsMemoryThenAllocationIsEvictedOncePerVmOnlyWhenVmBindContextsShareVms) {
+    class EvictTrackingMemoryOperationsHandler : public DrmMemoryOperationsHandlerBind {
+      public:
+        using DrmMemoryOperationsHandlerBind::DrmMemoryOperationsHandlerBind;
+
+        MemoryOperationsStatus evictWithinOsContext(OsContext *osContext, GraphicsAllocation &gfxAllocation) override {
+            evictedOsContexts.push_back(osContext);
+            return evictedOsContexts.size() <= failingEvictionsCount ? MemoryOperationsStatus::failed : MemoryOperationsStatus::success;
+        }
+        std::vector<OsContext *> evictedOsContexts;
+        size_t failingEvictionsCount = 0u;
+    };
+
+    MockOsContextLinux firstVmFirstContext(*mock, rootDeviceIndex, 0u, EngineDescriptorHelper::getDefaultDescriptor(DeviceBitfield{0b01}));
+    MockOsContextLinux firstVmSecondContext(*mock, rootDeviceIndex, 1u, EngineDescriptorHelper::getDefaultDescriptor(DeviceBitfield{0b01}));
+    MockOsContextLinux secondVmContext(*mock, rootDeviceIndex, 2u, EngineDescriptorHelper::getDefaultDescriptor(DeviceBitfield{0b10}));
+    MockOsContextLinux bothVmsContext(*mock, rootDeviceIndex, 3u, EngineDescriptorHelper::getDefaultDescriptor(DeviceBitfield{0b11}));
+    const std::vector<OsContext *> allOsContexts{&firstVmFirstContext, &firstVmSecondContext, &secondVmContext, &bothVmsContext};
+
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, *executionEnvironment);
+    memoryManager->allRegisteredEngines[rootDeviceIndex] = EngineControlContainer{EngineControl{nullptr, &firstVmFirstContext},
+                                                                                  EngineControl{nullptr, &firstVmSecondContext},
+                                                                                  EngineControl{nullptr, &secondVmContext},
+                                                                                  EngineControl{nullptr, &bothVmsContext}};
+
+    struct EvictionTestCase {
+        bool vmBindAvailable;
+        bool perContextVms;
+        size_t failingEvictionsCount;
+        std::vector<OsContext *> expectedEvictedOsContexts;
+    };
+    const EvictionTestCase testCases[] = {
+        {true, false, 0u, {&firstVmFirstContext, &secondVmContext}},
+        {true, false, 1u, {&firstVmFirstContext, &firstVmSecondContext, &secondVmContext}},
+        {true, true, 0u, allOsContexts},
+        {false, false, 0u, allOsContexts}};
+
+    auto &rootDeviceEnvironment = *executionEnvironment->rootDeviceEnvironments[rootDeviceIndex];
+    auto originalMemoryOperationsHandler = std::move(rootDeviceEnvironment.memoryOperationsInterface);
+    const bool originalPerContextVms = mock->isPerContextVMRequired();
+    mock->isVmBindAvailableCall.callParent = false;
+
+    for (const auto &testCase : testCases) {
+        mock->isVmBindAvailableCall.returnValue = testCase.vmBindAvailable;
+        mock->setPerContextVMRequired(testCase.perContextVms);
+        auto memoryOperationsHandler = new EvictTrackingMemoryOperationsHandler(rootDeviceEnvironment, rootDeviceIndex);
+        memoryOperationsHandler->failingEvictionsCount = testCase.failingEvictionsCount;
+        rootDeviceEnvironment.memoryOperationsInterface.reset(memoryOperationsHandler);
+
+        auto allocation = new DrmAllocation(rootDeviceIndex, 1u, AllocationType::buffer, nullptr, nullptr, 0u, 0u, MemoryPool::system4KBPages);
+        memoryManager->freeGraphicsMemoryImpl(allocation);
+
+        EXPECT_EQ(testCase.expectedEvictedOsContexts, memoryOperationsHandler->evictedOsContexts);
+    }
+
+    mock->setPerContextVMRequired(originalPerContextVms);
+    rootDeviceEnvironment.memoryOperationsInterface = std::move(originalMemoryOperationsHandler);
+    memoryManager->allRegisteredEngines[rootDeviceIndex].clear();
+}
+
 TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenReadOnlyUsmHostAllocationAboveForcePinThresholdFromHostPtrWhenAllocatingThenBufferObjectIsReadOnlyRegardlessOfHostMemoryValidation) {
     mock->isVmBindAvailableCall.callParent = false;
     mock->isVmBindAvailableCall.returnValue = true;

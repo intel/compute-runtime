@@ -2495,6 +2495,10 @@ void DrmMemoryManager::freeGraphicsMemoryImpl(GraphicsAllocation *gfxAllocation,
     }
     drmAlloc->deferSharedBoUnbind();
     auto rootDeviceIndex = gfxAllocation->getRootDeviceIndex();
+    auto memoryOperationsInterface = static_cast<DrmMemoryOperationsHandler *>(executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->memoryOperationsInterface.get());
+    auto &drm = getDrm(rootDeviceIndex);
+    const bool evictionSharedByContextsOfVm = drm.isVmBindAvailable() && !drm.isPerContextVMRequired();
+    DeviceBitfield evictedVmHandles;
     for (auto &engine : getRegisteredEngines(rootDeviceIndex)) {
         std::unique_lock<CommandStreamReceiver::MutexType> lock;
         if (engine.osContext->isDirectSubmissionLightActive()) {
@@ -2503,8 +2507,13 @@ void DrmMemoryManager::freeGraphicsMemoryImpl(GraphicsAllocation *gfxAllocation,
             handleFenceCompletion(gfxAllocation);
         }
 
-        auto memoryOperationsInterface = static_cast<DrmMemoryOperationsHandler *>(executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->memoryOperationsInterface.get());
-        memoryOperationsInterface->evictWithinOsContext(engine.osContext, *gfxAllocation);
+        const auto vmHandles = engine.osContext->getDeviceBitfield();
+        if (evictionSharedByContextsOfVm && (vmHandles & ~evictedVmHandles).none()) {
+            continue;
+        }
+        if (memoryOperationsInterface->evictWithinOsContext(engine.osContext, *gfxAllocation) == MemoryOperationsStatus::success) {
+            evictedVmHandles |= vmHandles;
+        }
     }
 
     auto ioctlHelper = getDrm(drmAlloc->getRootDeviceIndex()).getIoctlHelper();
