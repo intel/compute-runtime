@@ -92,5 +92,25 @@ TEST_F(EventHostSignalMtTests, givenRegularEventWithTemporaryInOrderDataWhenQuer
     }
 }
 
+TEST(KernelEventCompletionDataMtTest, givenTimestampPacketsNotAllocatedWhenReadFromTwoThreadsThenBothThreadsUseTheSameStorage) {
+    constexpr uint32_t iterations = 256u;
+    for (uint32_t i = 0; i < iterations; i++) {
+        KernelEventCompletionData<uint32_t> completionData;
+        std::atomic_bool start = false;
+        void const *secondThreadAddress = nullptr;
+        std::thread readThread([&]() {
+            while (!start) {
+                std::this_thread::yield();
+            }
+            secondThreadAddress = completionData.getContextStartAddress(0);
+        });
+        start = true;
+        auto address = completionData.getContextStartAddress(0);
+        readThread.join();
+        EXPECT_TRUE(completionData.areTimestampPacketsAllocated());
+        EXPECT_EQ(address, secondThreadAddress);
+    }
+}
+
 } // namespace ult
 } // namespace L0

@@ -13,6 +13,7 @@
 
 #include "level_zero/core/source/event/event.h"
 
+#include <atomic>
 #include <memory>
 #include <mutex>
 
@@ -36,16 +37,22 @@ class KernelEventCompletionData {
     void const *getContextStartAddress(uint32_t packetIndex) { return getTimestampPackets().getContextStartAddress(packetIndex); }
     void const *getContextEndAddress(uint32_t packetIndex) { return getTimestampPackets().getContextEndAddress(packetIndex); }
 
-    bool areTimestampPacketsAllocated() const { return timestampPackets != nullptr; }
+    bool areTimestampPacketsAllocated() const { return timestampPacketsAllocated.load(std::memory_order_acquire); }
 
   protected:
     TimestampPacketsT &getTimestampPackets() {
-        std::call_once(timestampPacketsAllocation, [this] { timestampPackets = std::make_unique<TimestampPacketsT>(); });
+        if (!areTimestampPacketsAllocated()) {
+            std::call_once(timestampPacketsAllocation, [this] {
+                timestampPackets = std::make_unique<TimestampPacketsT>();
+                timestampPacketsAllocated.store(true, std::memory_order_release);
+            });
+        }
         return *timestampPackets;
     }
 
     std::unique_ptr<TimestampPacketsT> timestampPackets;
     std::once_flag timestampPacketsAllocation;
+    std::atomic<bool> timestampPacketsAllocated{false};
     uint32_t packetsUsed = 1;
 };
 
