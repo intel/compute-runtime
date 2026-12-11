@@ -349,8 +349,10 @@ HWTEST_F(DispatchFlagsBlitTests, givenBlitEnqueueWhenDispatchingCommandsWithoutK
     EXPECT_EQ(GrfConfig::notApplicable, mockCsr->passedDispatchFlags.numGrfRequired);
 }
 
-HWTEST_F(DispatchFlagsBlitTests, givenBcsCsrWithHighOrRegularPriorityContextWhenProcessingDispatchForBlitEnqueueThenBlitPropertiesHighPriorityMatchesContext) {
+HWTEST_F(DispatchFlagsBlitTests, givenBcsCsrWithHighOrRegularPriorityContextWhenProcessingDispatchForBlitEnqueueThenBlitPropertiesHighPriorityAndQueueSwitchPointsMatchContext) {
     using CsrType = MockCsrHw2<FamilyType>;
+    DebugManagerStateRestore restorer;
+    debugManager.flags.ProgramQueueSwitchPointAfterBlit.set(1);
     setUpImpl<CsrType>();
     REQUIRE_FULL_BLITTER_OR_SKIP(device->getRootDeviceEnvironment());
 
@@ -378,6 +380,7 @@ HWTEST_F(DispatchFlagsBlitTests, givenBcsCsrWithHighOrRegularPriorityContextWhen
         BlitProperties blitProperties = mockCmdQ->processDispatchForBlitEnqueue(bcsCsr, multiDispatchInfo, timestampPacketDependencies,
                                                                                 eventsRequest, nullptr, CL_COMMAND_COPY_BUFFER, true, false, nullptr);
         EXPECT_EQ(engineUsage == EngineUsage::highPriority, blitProperties.highPriority);
+        EXPECT_EQ(engineUsage == EngineUsage::regular, blitProperties.queueSwitchPointsRequired);
     }
     bcsCsr.setupContext(*mockCmdQ->bcsEngines[0]->osContext);
 }

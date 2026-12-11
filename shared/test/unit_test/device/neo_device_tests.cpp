@@ -5083,6 +5083,36 @@ HWTEST2_F(DeviceTests, givenNoDedicatedHpCopyEngineAndTwoCopyEnginesWhenDeviceCr
     }
 }
 
+HWTEST2_F(DeviceTests, givenNoDedicatedHpCopyEngineWhenAcquiringSecondaryContextsThenHighPriorityCopyContextInUseIsSetOnlyByHighPriorityCopyContext, IsAtLeastXe3pCore) {
+    DebugManagerStateRestore dbgRestorer;
+    debugManager.flags.ContextGroupSize.set(8);
+    debugManager.flags.SkipHpBcsInitialization.set(1);
+
+    HardwareInfo hwInfo = *defaultHwInfo;
+    hwInfo.featureTable.flags.ftrCCSNode = true;
+    hwInfo.capabilityTable.defaultEngineType = aub_stream::ENGINE_CCS;
+    hwInfo.gtSystemInfo.CCSInfo.NumberOfCCSEnabled = 1;
+    hwInfo.capabilityTable.blitterOperationsSupported = true;
+    hwInfo.featureTable.ftrBcsInfo = 0b110;
+
+    auto device = std::unique_ptr<MockDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(&hwInfo, 0));
+    ASSERT_EQ(nullptr, device->getHpCopyEngine());
+    ASSERT_TRUE(device->secondaryEngines.contains(aub_stream::ENGINE_BCS1));
+    ASSERT_TRUE(device->secondaryEngines.contains(aub_stream::ENGINE_CCS));
+
+    const auto &rootDeviceEnvironment = device->getRootDeviceEnvironment();
+    EXPECT_FALSE(rootDeviceEnvironment.isHighPriorityCopyContextInUse());
+
+    EXPECT_NE(nullptr, device->getSecondaryEngineCsr({aub_stream::ENGINE_BCS1, EngineUsage::regular}, std::nullopt));
+    EXPECT_FALSE(rootDeviceEnvironment.isHighPriorityCopyContextInUse());
+
+    EXPECT_NE(nullptr, device->getSecondaryEngineCsr({aub_stream::ENGINE_CCS, EngineUsage::highPriority}, std::nullopt));
+    EXPECT_FALSE(rootDeviceEnvironment.isHighPriorityCopyContextInUse());
+
+    EXPECT_NE(nullptr, device->getSecondaryEngineCsr({aub_stream::ENGINE_BCS1, EngineUsage::highPriority}, std::nullopt));
+    EXPECT_TRUE(rootDeviceEnvironment.isHighPriorityCopyContextInUse());
+}
+
 namespace {
 class MockMemoryManagerWithUsage : public MockMemoryManager {
   public:

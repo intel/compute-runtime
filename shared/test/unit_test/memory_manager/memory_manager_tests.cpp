@@ -5507,6 +5507,24 @@ HWTEST_F(MemoryTransferFromAllocationBlitTest, givenBlitterWhenTransferringMemor
     EXPECT_EQ(graphicsAllocation.getGpuAddress() + srcOffset, bcsCsr.receivedBlitProperties[0].srcGpuAddress);
 }
 
+HWTEST_F(MemoryTransferFromAllocationBlitTest, givenQueueSwitchPointDebugFlagWhenBlittingFromAllocationOrMemsetThenFlushedBlitPropertiesRequireQueueSwitchPointsOnlyWhenProgrammingIsRequired) {
+    auto &bcsCsr = getBcsCsr<FamilyType>();
+    for (int32_t programQueueSwitchPointAfterBlit : {0, 1}) {
+        DebugManagerStateRestore restorer;
+        debugManager.flags.ProgramQueueSwitchPointAfterBlit.set(programQueueSwitchPointAfterBlit);
+        const bool expectedQueueSwitchPointsRequired = programQueueSwitchPointAfterBlit == 1;
+
+        EXPECT_EQ(BlitOperationResult::success, BlitHelper::blitMemoryFromAllocation(*deviceFactory->rootDevices[0], &graphicsAllocation, 0u, destData, {dataSize, 1, 1}));
+        ASSERT_EQ(1u, bcsCsr.receivedBlitProperties.size());
+        EXPECT_EQ(expectedQueueSwitchPointsRequired, bcsCsr.receivedBlitProperties[0].queueSwitchPointsRequired);
+        expectSingleBlitFromAllocationAndReleaseHostPtr(bcsCsr.receivedBlitProperties);
+
+        EXPECT_EQ(BlitOperationResult::success, BlitHelper::blitMemsetAllocation(*deviceFactory->rootDevices[0], &graphicsAllocation, 0u, 0, dataSize));
+        ASSERT_EQ(1u, bcsCsr.receivedBlitProperties.size());
+        EXPECT_EQ(expectedQueueSwitchPointsRequired, bcsCsr.receivedBlitProperties[0].queueSwitchPointsRequired);
+    }
+}
+
 HWTEST_F(MemoryTransferFromAllocationBlitTest, givenAllocationInMultipleBanksWhenBlitMemoryFromAllocationIsCalledThenOnlyOneBankIsRead) {
     auto &bcsCsr = getBcsCsr<FamilyType>();
     graphicsAllocation.storageInfo.memoryBanks = 0b11;

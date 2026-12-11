@@ -8,11 +8,15 @@
 #include "shared/source/helpers/blit_helper.h"
 
 #include "shared/source/command_stream/command_stream_receiver.h"
+#include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/device/device.h"
+#include "shared/source/execution_environment/root_device_environment.h"
 #include "shared/source/helpers/blit_properties.h"
+#include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/helpers/string.h"
 #include "shared/source/memory_manager/graphics_allocation.h"
+#include "shared/source/os_interface/product_helper.h"
 
 namespace NEO {
 
@@ -53,6 +57,7 @@ BlitOperationResult blitMemoryBanks(const Device &device, GraphicsAllocation *me
                                                             hostPtr,
                                                             (memory->getGpuAddress() + offset),
                                                             0, 0, 0, size, 0, 0, 0, 0));
+        blitPropertiesContainer.back().queueSwitchPointsRequired = BlitHelper::isQueueSwitchPointAfterBlitProgrammingRequired(pDeviceForBlit->getRootDeviceEnvironment(), false, false);
 
         const auto newTaskCount = bcsEngine->commandStreamReceiver->flushBcsTask(blitPropertiesContainer, true, *pDeviceForBlit);
         if (newTaskCount == CompletionStamp::gpuHang) {
@@ -120,6 +125,7 @@ BlitOperationResult BlitHelper::blitMemsetAllocationBanks(const Device &device, 
         blitPropertiesContainer.push_back(
             BlitProperties::constructPropertiesForMemoryFill(
                 memory, 0, size, patternToCommand, 1, offset));
+        blitPropertiesContainer.back().queueSwitchPointsRequired = BlitHelper::isQueueSwitchPointAfterBlitProgrammingRequired(pDeviceForBlit->getRootDeviceEnvironment(), false, false);
 
         const auto newTaskCount = bcsEngine->commandStreamReceiver->flushBcsTask(blitPropertiesContainer, true, *pDeviceForBlit);
         if (newTaskCount == CompletionStamp::gpuHang) {
@@ -128,6 +134,22 @@ BlitOperationResult BlitHelper::blitMemsetAllocationBanks(const Device &device, 
     }
 
     return BlitOperationResult::success;
+}
+
+bool BlitHelper::isQueueSwitchPointAfterBlitRequired(const RootDeviceEnvironment &rootDeviceEnvironment) {
+    if (debugManager.flags.ProgramQueueSwitchPointAfterBlit.get() != -1) {
+        return debugManager.flags.ProgramQueueSwitchPointAfterBlit.get() == 1;
+    }
+    const auto &productHelper = rootDeviceEnvironment.getProductHelper();
+    const auto &gfxCoreHelper = rootDeviceEnvironment.getHelper<GfxCoreHelper>();
+    return gfxCoreHelper.areSecondaryContextsSupported() && !productHelper.isDedicatedHighPriorityCopyEngineSupported();
+}
+
+bool BlitHelper::isQueueSwitchPointAfterBlitProgrammingRequired(const RootDeviceEnvironment &rootDeviceEnvironment, bool highPriority, bool reusableCommandBuffer) {
+    if (highPriority || !isQueueSwitchPointAfterBlitRequired(rootDeviceEnvironment)) {
+        return false;
+    }
+    return debugManager.flags.ProgramQueueSwitchPointAfterBlit.get() == 1 || reusableCommandBuffer || rootDeviceEnvironment.isHighPriorityCopyContextInUse();
 }
 
 } // namespace NEO

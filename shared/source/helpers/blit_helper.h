@@ -15,6 +15,7 @@ namespace NEO {
 
 class Device;
 class GraphicsAllocation;
+struct RootDeviceEnvironment;
 
 enum class BlitOperationResult {
     unsupported,
@@ -49,6 +50,8 @@ struct BlitHelper {
                                                     size_t size);
     static BlitOperationResult blitMemsetAllocationBanks(const Device &device, GraphicsAllocation *memory, size_t offset, int value,
                                                          size_t size, DeviceBitfield memoryBanks);
+    static bool isQueueSwitchPointAfterBlitRequired(const RootDeviceEnvironment &rootDeviceEnvironment);
+    static bool isQueueSwitchPointAfterBlitProgrammingRequired(const RootDeviceEnvironment &rootDeviceEnvironment, bool highPriority, bool reusableCommandBuffer);
 };
 
 } // namespace NEO

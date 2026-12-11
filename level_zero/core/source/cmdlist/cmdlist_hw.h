@@ -529,6 +529,8 @@ struct CommandListCoreFamily : public CommandList {
     void dispatchInOrderPostOperationBarrier(Event *signalOperation, bool dcFlushRequired, bool copyOperation);
     NEO::GraphicsAllocation *getDeviceCounterAllocForResidency(NEO::GraphicsAllocation *counterDeviceAlloc);
     bool isHighPriorityImmediateCmdList() const;
+    bool areBlitQueueSwitchPointsRequired(bool highPriority) const;
+    bool areBlitQueueSwitchPointsPossible() const;
     void prefetchKernelMemory(NEO::LinearStream &cmdStream, const Kernel &kernel, const NEO::GraphicsAllocation *iohAllocation, size_t iohOffset, CommandToPatchContainer *outListCommands,
                               uint64_t cmdId, size_t estimateSizeForPrefetch);
     virtual uint64_t getPrefetchCmdId() const { return std::numeric_limits<uint64_t>::max(); }

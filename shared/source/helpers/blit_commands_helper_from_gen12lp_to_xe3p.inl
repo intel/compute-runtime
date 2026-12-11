@@ -46,12 +46,12 @@ BlitCommandsResult BlitCommandsHelper<GfxFamily>::dispatchBlitMemoryColorFill(co
         colorDepth = *colorDepthV;
         patternSize = blitProperties.fillPatternSize;
     }
-    const auto maxHeight = getMaxBlitHeightForFill(rootDeviceEnvironment, getMaxBlitHeight(rootDeviceEnvironment, true), blitProperties.highPriority, maxWidth * patternSize);
+    const auto maxHeight = getMaxBlitHeightForFill(rootDeviceEnvironment, getMaxBlitHeight(rootDeviceEnvironment, true), blitProperties.queueSwitchPointsRequired, maxWidth * patternSize);
 
     blitCmd.setFillColor(blitProperties.fillPattern);
     blitCmd.setColorDepth(colorDepth);
     const bool hasAdditionalBlitProperties = rootDeviceEnvironment.getHelper<ProductHelper>().useAdditionalBlitProperties();
-    const bool programQueueSwitchPoint = !blitProperties.highPriority && isQueueSwitchPointAfterBlitRequired(rootDeviceEnvironment);
+    const bool programQueueSwitchPoint = blitProperties.queueSwitchPointsRequired;
     QueueSwitchPointSemaphore<GfxFamily> queueSwitchPointSemaphore;
     if (programQueueSwitchPoint) {
         initQueueSwitchPointSemaphore(queueSwitchPointSemaphore, rootDeviceEnvironment);

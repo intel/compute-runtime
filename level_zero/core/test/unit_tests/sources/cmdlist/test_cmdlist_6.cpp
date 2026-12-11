@@ -8,6 +8,7 @@
 #include "shared/source/command_container/command_encoder.h"
 #include "shared/source/command_stream/scratch_space_controller.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
+#include "shared/source/helpers/blit_helper.h"
 #include "shared/source/helpers/compiler_product_helper.h"
 #include "shared/source/helpers/register_offsets.h"
 #include "shared/source/indirect_heap/indirect_heap.h"
@@ -17,6 +18,7 @@
 #include "shared/source/program/sync_buffer_handler.h"
 #include "shared/source/utilities/software_tags.h"
 #include "shared/test/common/cmd_parse/gen_cmd_parse.h"
+#include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/stream_capture.h"
 #include "shared/test/common/libult/ult_command_stream_receiver.h"
 #include "shared/test/common/mocks/mock_command_stream_receiver.h"
@@ -431,6 +433,68 @@ struct CommandListTest : Test<DeviceFixture> {
     CmdListMemoryCopyParams copyParams = {};
 };
 using IsDcFlushSupportedPlatform = IsGen12LP;
+
+HWTEST2_F(CommandListTest, givenNoDedicatedHpCopyEngineAndNoHighPriorityCopyContextInUseWhenAppendingBlitThenQueueSwitchSemaphoreIsProgrammedOnlyForRegularCommandList, IsAtLeastXe3pCore) {
+    using MI_SEMAPHORE_WAIT = typename FamilyType::MI_SEMAPHORE_WAIT;
+
+    DebugManagerStateRestore restorer;
+    debugManager.flags.SkipHpBcsInitialization.set(1);
+
+    const auto &rootDeviceEnvironment = device->getNEODevice()->getRootDeviceEnvironment();
+    if (!NEO::BlitHelper::isQueueSwitchPointAfterBlitRequired(rootDeviceEnvironment) || rootDeviceEnvironment.isHighPriorityCopyContextInUse()) {
+        GTEST_SKIP();
+    }
+
+    ze_command_queue_desc_t queueDesc = {};
+    auto queue = std::make_unique<Mock<CommandQueue>>(device, device->getNEODevice()->getDefaultEngine().commandStreamReceiver, &queueDesc);
+    queue->isCopyOnlyCommandQueue = true;
+
+    NEO::MockGraphicsAllocation srcAllocation(0, 1, NEO::AllocationType::internalHostMemory, reinterpret_cast<void *>(0x1234), 0x1000, 0, sizeof(uint32_t),
+                                              MemoryPool::system4KBPages, MemoryManager::maxOsContextCount);
+    NEO::MockGraphicsAllocation dstAllocation(0, 1, NEO::AllocationType::internalHostMemory, reinterpret_cast<void *>(0x1234), 0x1000, 0, sizeof(uint32_t),
+                                              MemoryPool::system4KBPages, MemoryManager::maxOsContextCount);
+
+    WhiteBox<::L0::CommandListCoreFamily<FamilyType::gfxCoreFamily>> regularCmdList;
+    regularCmdList.initialize(device, NEO::EngineGroupType::copy, 0u);
+
+    MockCommandListImmediateHw<FamilyType::gfxCoreFamily> immediateCmdList;
+    immediateCmdList.cmdListType = CommandList::CommandListType::typeImmediate;
+    immediateCmdList.cmdQImmediate = queue.get();
+    immediateCmdList.initialize(device, NEO::EngineGroupType::copy, 0u);
+    immediateCmdList.commandContainer.setImmediateCmdListCsr(device->getNEODevice()->getDefaultEngine().commandStreamReceiver);
+
+    auto countSemaphoresAfterBlit = [&](auto &cmdList) {
+        auto cmdStream = cmdList.getCmdContainer().getCommandStream();
+        const auto offset = cmdStream->getUsed();
+
+        cmdList.appendCopyImageBlit(srcAllocation.getGpuAddress(), &srcAllocation, dstAllocation.getGpuAddress(), &dstAllocation, {0, 0, 0}, {0, 0, 0}, 1, 1, 1, 1, 1, {1, 1, 1}, {1, 1, 1}, {1, 1, 1}, nullptr, 0, nullptr, copyParams, false);
+
+        GenCmdList commands;
+        EXPECT_TRUE(FamilyType::Parse::parseCommandBuffer(commands, ptrOffset(cmdStream->getCpuBase(), offset), cmdStream->getUsed() - offset));
+        return findAll<MI_SEMAPHORE_WAIT *>(commands.begin(), commands.end()).size();
+    };
+
+    EXPECT_EQ(1u, countSemaphoresAfterBlit(regularCmdList));
+    EXPECT_EQ(0u, countSemaphoresAfterBlit(immediateCmdList));
+}
+
+HWTEST_F(CommandListTest, givenImmediateCommandListWithoutInitializedQueueWhenCheckingIfBlitQueueSwitchPointsArePossibleThenFlagValueIsReturnedWithoutAccessingQueue) {
+    ze_command_queue_desc_t queueDesc = {};
+    auto queue = std::make_unique<Mock<CommandQueue>>(device, device->getNEODevice()->getDefaultEngine().commandStreamReceiver, &queueDesc);
+
+    MockCommandListImmediateHw<FamilyType::gfxCoreFamily> cmdList;
+    cmdList.cmdListType = CommandList::CommandListType::typeImmediate;
+    cmdList.cmdQImmediate = queue.get();
+    cmdList.initialize(device, NEO::EngineGroupType::copy, 0u);
+    cmdList.cmdQImmediate = nullptr;
+
+    for (int32_t programQueueSwitchPointAfterBlit : {0, 1}) {
+        DebugManagerStateRestore restorer;
+        debugManager.flags.ProgramQueueSwitchPointAfterBlit.set(programQueueSwitchPointAfterBlit);
+        EXPECT_EQ(programQueueSwitchPointAfterBlit == 1, cmdList.areBlitQueueSwitchPointsPossible());
+    }
+    cmdList.cmdQImmediate = queue.get();
+}
 
 HWTEST_F(CommandListTest, givenCopyCommandListWhenAppendCopyWithDependenciesThenDoNotTrackDependencies) {
     ze_command_queue_desc_t queueDesc = {};

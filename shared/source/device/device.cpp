@@ -777,6 +777,10 @@ EngineControl *Device::acquireSecondaryEngineCsr(EngineTypeUsage engineTypeUsage
         engineControl->commandStreamReceiver->releaseQueueOwnership();
         return nullptr;
     }
+
+    if (engineTypeUsage.second == EngineUsage::highPriority && EngineHelpers::isBcs(engineTypeUsage.first)) {
+        this->getRootDeviceEnvironmentRef().setHighPriorityCopyContextInUse();
+    }
     return engineControl;
 }
 

@@ -232,7 +232,7 @@ template <GFXCORE_FAMILY gfxCoreFamily>
 size_t CommandListCoreFamilyImmediate<gfxCoreFamily>::estimateCopyBlitCommandsSize(size_t nBlits, size_t sizePerBlit, bool isDstRemoteMemory) const {
     auto &rootDeviceEnvironment = this->device->getNEODevice()->getRootDeviceEnvironment();
     auto nBlitsWithFlush = NEO::BlitCommandsHelper<GfxFamily>::isFlushBetweenBlitsRequired(rootDeviceEnvironment, isDstRemoteMemory) ? nBlits : std::min<size_t>(nBlits, 1u);
-    auto estimatedSize = sizePerBlit * nBlits + NEO::BlitCommandsHelper<GfxFamily>::estimatePostBlitsCommandsSize(nBlitsWithFlush, nBlits - nBlitsWithFlush, rootDeviceEnvironment);
+    auto estimatedSize = sizePerBlit * nBlits + NEO::BlitCommandsHelper<GfxFamily>::estimatePostBlitsCommandsSize(nBlitsWithFlush, nBlits - nBlitsWithFlush, NEO::BlitHelper::isQueueSwitchPointAfterBlitRequired(rootDeviceEnvironment));
     if (this->arePostBlitWACmdsRequired()) {
         estimatedSize += NEO::BlitCommandsHelper<GfxFamily>::estimatePostBlitWaCommandsSize();
     }
@@ -1066,7 +1066,7 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendMemoryCopy(
     if (isCopyOnly(true)) {
         auto &rootDeviceEnvironment = this->device->getNEODevice()->getRootDeviceEnvironment();
         auto maxBlitWidth = NEO::BlitCommandsHelper<GfxFamily>::getMaxBlitWidth(rootDeviceEnvironment);
-        auto nBlits = size / (maxBlitWidth * NEO::BlitCommandsHelper<GfxFamily>::getMaxBlitHeightForCopy(rootDeviceEnvironment, true, true, false, maxBlitWidth));
+        auto nBlits = size / (maxBlitWidth * NEO::BlitCommandsHelper<GfxFamily>::getMaxBlitHeightForCopy(rootDeviceEnvironment, true, true, this->areBlitQueueSwitchPointsPossible(), maxBlitWidth));
         estimatedSize += estimateCopyBlitCommandsSize(nBlits, sizeof(typename GfxFamily::XY_COPY_BLT), true);
     }
     auto spaceCheckStatus = checkAvailableSpace(numWaitEvents, memoryCopyParams.relaxedOrderingDispatch, estimatedSize, false);
@@ -1150,7 +1150,7 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendMemoryCopyRegio
     if (isCopyOnly(true)) {
         auto &rootDeviceEnvironment = this->device->getNEODevice()->getRootDeviceEnvironment();
         auto xBlits = static_cast<size_t>(std::ceil(srcRegion->width / static_cast<double>(BlitterConstants::maxBlitWidth)));
-        auto maxBlitHeight = NEO::BlitCommandsHelper<GfxFamily>::getMaxBlitHeightForCopy(rootDeviceEnvironment, true, true, false, std::min<uint64_t>(srcRegion->width, BlitterConstants::maxBlitWidth));
+        auto maxBlitHeight = NEO::BlitCommandsHelper<GfxFamily>::getMaxBlitHeightForCopy(rootDeviceEnvironment, true, true, this->areBlitQueueSwitchPointsPossible(), std::min<uint64_t>(srcRegion->width, BlitterConstants::maxBlitWidth));
         auto yBlits = static_cast<size_t>(std::ceil(srcRegion->height / static_cast<double>(maxBlitHeight)));
         auto zBlits = static_cast<size_t>(std::max(srcRegion->depth, 1u));
         auto nBlits = xBlits * yBlits * zBlits;
@@ -1219,7 +1219,7 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendMemoryFill(void
     auto estimatedSize = commonImmediateCommandSize;
     if (isCopyOnly(true) && patternSize != 0 && patternSize <= this->maxFillPatternSizeForCopyEngine) {
         auto &rootDeviceEnvironment = this->device->getNEODevice()->getRootDeviceEnvironment();
-        auto nBlits = NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForColorFill({size, 1, 1}, patternSize, rootDeviceEnvironment, true, this->isHighPriorityImmediateCmdList());
+        auto nBlits = NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForColorFill({size, 1, 1}, patternSize, rootDeviceEnvironment, true, this->areBlitQueueSwitchPointsPossible());
         estimatedSize += estimateCopyBlitCommandsSize(nBlits, sizeof(typename GfxFamily::XY_COLOR_BLT), false);
     }
     auto spaceCheckStatus = checkAvailableSpace(numWaitEvents, memoryCopyParams.relaxedOrderingDispatch, estimatedSize, false);
@@ -1367,7 +1367,7 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendPageFaultCopy(N
     if (isCopyOnly(false)) {
         auto &rootDeviceEnvironment = this->device->getNEODevice()->getRootDeviceEnvironment();
         auto isSystemMemoryPoolUsed = NEO::MemoryPoolHelper::isSystemMemoryPool(dstAllocation->getMemoryPool(), srcAllocation->getMemoryPool());
-        auto nBlits = NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForCopyPerRow({size, 1, 1}, rootDeviceEnvironment, isSystemMemoryPoolUsed, false, false);
+        auto nBlits = NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForCopyPerRow({size, 1, 1}, rootDeviceEnvironment, isSystemMemoryPoolUsed, false, this->areBlitQueueSwitchPointsPossible());
         estimatedSize += estimateCopyBlitCommandsSize(nBlits, sizeof(typename GfxFamily::XY_COPY_BLT), false);
     }
     auto spaceCheckStatus = checkAvailableSpace(0, false, estimatedSize, false);

@@ -12,6 +12,7 @@
 #include "shared/source/helpers/options.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -121,6 +122,13 @@ struct RootDeviceEnvironment : NonCopyableClass {
         return exposeSingleDevice;
     }
 
+    void setHighPriorityCopyContextInUse() {
+        highPriorityCopyContextInUse = true;
+    }
+    bool isHighPriorityCopyContextInUse() const {
+        return highPriorityCopyContextInUse;
+    }
+
     HostFunctionWorker *getOrCreateHostFunctionScheduler(int32_t threadsInThreadPoolLimit);
 
     std::unique_ptr<SipKernel> sipKernels[static_cast<uint32_t>(SipKernelType::count)];
@@ -162,6 +170,7 @@ struct RootDeviceEnvironment : NonCopyableClass {
     bool limitedNumberOfCcs = false;
     bool isWddmOnLinuxEnable = false;
     bool exposeSingleDevice = false;
+    std::atomic<bool> highPriorityCopyContextInUse = false;
     std::once_flag isDummyAllocationInitialized;
     std::unique_ptr<AllocationProperties> dummyBlitProperties;
     const uint32_t index;

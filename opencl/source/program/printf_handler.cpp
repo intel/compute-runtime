@@ -9,6 +9,7 @@
 
 #include "shared/source/command_stream/command_stream_receiver.h"
 #include "shared/source/device/device.h"
+#include "shared/source/helpers/blit_helper.h"
 #include "shared/source/helpers/blit_properties.h"
 #include "shared/source/helpers/patch_store_operation.h"
 #include "shared/source/helpers/ptr_math.h"
@@ -100,6 +101,7 @@ bool PrintfHandler::printEnqueueOutput() {
                                                             printfOutputDecompressed.get(),
                                                             printfSurface->getGpuAddress(),
                                                             0, 0, 0, Vec3<size_t>(printfOutputSize, 0, 0), 0, 0, 0, 0));
+        blitPropertiesContainer.back().queueSwitchPointsRequired = BlitHelper::isQueueSwitchPointAfterBlitProgrammingRequired(device.getRootDeviceEnvironment(), false, false);
 
         const auto newTaskCount = bcsEngine->commandStreamReceiver->flushBcsTask(blitPropertiesContainer, true, device);
         if (newTaskCount > CompletionStamp::notReady) {

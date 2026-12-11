@@ -19,6 +19,7 @@
 #include "shared/source/helpers/addressing_mode_helper.h"
 #include "shared/source/helpers/api_specific_config.h"
 #include "shared/source/helpers/blit_commands_helper.h"
+#include "shared/source/helpers/blit_helper.h"
 #include "shared/source/helpers/blit_properties.h"
 #include "shared/source/helpers/common_types.h"
 #include "shared/source/helpers/compiler_product_helper.h"
@@ -2043,6 +2044,16 @@ bool CommandListCoreFamily<gfxCoreFamily>::isHighPriorityImmediateCmdList() cons
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
+bool CommandListCoreFamily<gfxCoreFamily>::areBlitQueueSwitchPointsPossible() const {
+    return NEO::BlitHelper::isQueueSwitchPointAfterBlitRequired(device->getNEODevice()->getRootDeviceEnvironment());
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
+bool CommandListCoreFamily<gfxCoreFamily>::areBlitQueueSwitchPointsRequired(bool highPriority) const {
+    return NEO::BlitHelper::isQueueSwitchPointAfterBlitProgrammingRequired(device->getNEODevice()->getRootDeviceEnvironment(), highPriority, !isImmediateType());
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
 NEO::PauseOnGpuProperties::PauseSelection CommandListCoreFamily<gfxCoreFamily>::selectBlitPauses(bool copyOffloadOperation) const {
     const auto debugFlagValue = NEO::debugManager.flags.PauseOnBlitCopy.get();
     if (!NEO::PauseOnGpuProperties::featureEnabled(debugFlagValue) || !this->isCopyOnly(this->isDualStreamCopyOffloadOperation(copyOffloadOperation))) [[likely]] {
@@ -2122,13 +2133,14 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopyBlit(uintptr_t
         0, 0, 0, 0, clearColorAllocation, memoryCopyParams.isDstRemote);
     blitProperties.computeStreamPartitionCount = this->partitionCount;
     blitProperties.highPriority = isHighPriorityImmediateCmdList();
+    blitProperties.queueSwitchPointsRequired = areBlitQueueSwitchPointsRequired(blitProperties.highPriority);
 
     setAdditionalBlitPropertiesFromMemoryCopyParams(blitProperties, memoryCopyParams);
 
     addResidency(dstPtrAlloc, srcPtrAlloc, clearColorAllocation);
 
     if (useAdditionalBlitProperties) {
-        size_t nBlitsPerRow = NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForCopyPerRow(blitProperties.copySize, device->getNEODevice()->getRootDeviceEnvironmentRef(), blitProperties.isSystemMemoryPoolUsed, blitProperties.isDstRemoteMemory, blitProperties.highPriority);
+        size_t nBlitsPerRow = NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForCopyPerRow(blitProperties.copySize, device->getNEODevice()->getRootDeviceEnvironmentRef(), blitProperties.isSystemMemoryPoolUsed, blitProperties.isDstRemoteMemory, blitProperties.queueSwitchPointsRequired);
         bool useAdditionalTimestamp = nBlitsPerRow > 1;
         setAdditionalBlitProperties(blitProperties, signalEvent, memoryCopyParams.forceAggregatedEventIncValue, useAdditionalTimestamp);
     }
@@ -2192,6 +2204,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopyBlitRegion(Ali
 
     blitProperties.computeStreamPartitionCount = this->partitionCount;
     blitProperties.highPriority = isHighPriorityImmediateCmdList();
+    blitProperties.queueSwitchPointsRequired = areBlitQueueSwitchPointsRequired(blitProperties.highPriority);
     blitProperties.bytesPerPixel = bytesPerPixel;
     blitProperties.srcSize = srcSize;
     blitProperties.dstSize = dstSize;
@@ -2207,8 +2220,8 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopyBlitRegion(Ali
 
     auto &rootDeviceEnvironment = device->getNEODevice()->getRootDeviceEnvironmentRef();
     bool copyRegionPreferred = NEO::BlitCommandsHelper<GfxFamily>::validatePitchesForCopyRegion(srcRowPitch, dstRowPitch) &&
-                               NEO::BlitCommandsHelper<GfxFamily>::isCopyRegionPreferred(blitProperties.copySize, rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, blitProperties.isDstRemoteMemory, blitProperties.highPriority);
-    size_t nBlits = copyRegionPreferred ? NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForCopyRegion(blitProperties.copySize, rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, blitProperties.isDstRemoteMemory, blitProperties.highPriority) : NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForCopyPerRow(blitProperties.copySize, rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, blitProperties.isDstRemoteMemory, blitProperties.highPriority);
+                               NEO::BlitCommandsHelper<GfxFamily>::isCopyRegionPreferred(blitProperties.copySize, rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, blitProperties.isDstRemoteMemory, blitProperties.queueSwitchPointsRequired);
+    size_t nBlits = copyRegionPreferred ? NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForCopyRegion(blitProperties.copySize, rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, blitProperties.isDstRemoteMemory, blitProperties.queueSwitchPointsRequired) : NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForCopyPerRow(blitProperties.copySize, rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, blitProperties.isDstRemoteMemory, blitProperties.queueSwitchPointsRequired);
     bool useAdditionalTimestamp = nBlits > 1;
     if (useAdditionalBlitProperties) {
         setAdditionalBlitProperties(blitProperties, signalEvent, memoryCopyParams.forceAggregatedEventIncValue, useAdditionalTimestamp);
@@ -2278,6 +2291,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendCopyImageBlit(uintptr_t 
         srcRowPitch, srcSlicePitch, dstRowPitch, dstSlicePitch, clearColorAllocation, false);
     blitProperties.computeStreamPartitionCount = this->partitionCount;
     blitProperties.highPriority = isHighPriorityImmediateCmdList();
+    blitProperties.queueSwitchPointsRequired = areBlitQueueSwitchPointsRequired(blitProperties.highPriority);
     blitProperties.bytesPerPixel = bytesPerPixel;
     blitProperties.srcSize = srcSize;
     blitProperties.dstSize = dstSize;
@@ -3697,13 +3711,14 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendBlitFill(void *ptr, cons
         NEO::BlitProperties blitProperties;
         bool useAdditionalTimestamp = false;
         const bool highPriority = isHighPriorityImmediateCmdList();
+        const bool queueSwitchPointsRequired = areBlitQueueSwitchPointsRequired(highPriority);
         if (gpuAllocation) {
             auto offset = getAllocationOffsetForAppendBlitFill(ptr, *gpuAllocation);
 
             commandContainer.addToResidencyContainer(gpuAllocation);
 
             blitProperties = NEO::BlitProperties::constructPropertiesForMemoryFill(gpuAllocation, 0, size, patternToCommand, patternSize, offset);
-            size_t nBlits = NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForColorFill(blitProperties.copySize, patternSize, neoDevice->getRootDeviceEnvironmentRef(), blitProperties.isSystemMemoryPoolUsed, highPriority);
+            size_t nBlits = NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForColorFill(blitProperties.copySize, patternSize, neoDevice->getRootDeviceEnvironmentRef(), blitProperties.isSystemMemoryPoolUsed, queueSwitchPointsRequired);
             useAdditionalTimestamp = nBlits > 1;
         } else if (sharedSystemEnabled) {
             if (NEO::debugManager.flags.EmitMemAdvisePriorToCopyForNonUsm.get() == 1) {
@@ -3718,7 +3733,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendBlitFill(void *ptr, cons
             commandContainer.addToResidencyContainer(gpuAllocation);
 
             blitProperties = NEO::BlitProperties::constructPropertiesForMemoryFill(gpuAllocation, 0, size, patternToCommand, patternSize, 0ul);
-            size_t nBlits = NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForColorFill(blitProperties.copySize, patternSize, neoDevice->getRootDeviceEnvironmentRef(), blitProperties.isSystemMemoryPoolUsed, highPriority);
+            size_t nBlits = NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForColorFill(blitProperties.copySize, patternSize, neoDevice->getRootDeviceEnvironmentRef(), blitProperties.isSystemMemoryPoolUsed, queueSwitchPointsRequired);
             useAdditionalTimestamp = nBlits > 1;
         } else {
             return ZE_RESULT_ERROR_INVALID_ARGUMENT;
@@ -3731,6 +3746,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendBlitFill(void *ptr, cons
         }
         blitProperties.computeStreamPartitionCount = this->partitionCount;
         blitProperties.highPriority = highPriority;
+        blitProperties.queueSwitchPointsRequired = queueSwitchPointsRequired;
 
         const auto blitPauses = this->selectBlitPauses(memoryCopyParams.copyOffloadAllowed);
         if (blitPauses.beforeWorkload) [[unlikely]] {

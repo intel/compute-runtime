@@ -12,9 +12,9 @@
 namespace NEO {
 
 template <typename GfxFamily>
-size_t BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForByteFill(const Vec3<size_t> &copySize, size_t patternSize, const RootDeviceEnvironment &rootDeviceEnvironment, bool isSystemMemoryPoolUsed, bool highPriority) {
+size_t BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForByteFill(const Vec3<size_t> &copySize, size_t patternSize, const RootDeviceEnvironment &rootDeviceEnvironment, bool isSystemMemoryPoolUsed, bool queueSwitchPointsRequired) {
     auto maxWidthToFill = getMaxBlitSetWidth(rootDeviceEnvironment);
-    auto maxHeightToFill = getMaxBlitHeightForFill(rootDeviceEnvironment, getMaxBlitSetHeight(rootDeviceEnvironment), highPriority, maxWidthToFill);
+    auto maxHeightToFill = getMaxBlitHeightForFill(rootDeviceEnvironment, getMaxBlitSetHeight(rootDeviceEnvironment), queueSwitchPointsRequired, maxWidthToFill);
     auto nBlits = 0;
     uint64_t width = 1;
     uint64_t height = 1;
@@ -38,7 +38,7 @@ BlitCommandsResult BlitCommandsHelper<GfxFamily>::dispatchBlitMemoryByteFill(con
     using MEM_SET = typename Family::MEM_SET;
     auto blitCmd = Family::cmdInitMemSet;
     const auto maxBlitSetWidth = getMaxBlitSetWidth(rootDeviceEnvironment);
-    const auto maxBlitSetHeight = getMaxBlitHeightForFill(rootDeviceEnvironment, getMaxBlitSetHeight(rootDeviceEnvironment), blitProperties.highPriority, maxBlitSetWidth);
+    const auto maxBlitSetHeight = getMaxBlitHeightForFill(rootDeviceEnvironment, getMaxBlitSetHeight(rootDeviceEnvironment), blitProperties.queueSwitchPointsRequired, maxBlitSetWidth);
 
     auto mocs = rootDeviceEnvironment.getGmmHelper()->getL3EnabledMOCS();
     if (debugManager.flags.OverrideBlitterMocs.get() != -1) {
@@ -65,7 +65,7 @@ BlitCommandsResult BlitCommandsHelper<GfxFamily>::dispatchBlitMemoryByteFill(con
     }
 
     const bool useAdditionalBlitProperties = rootDeviceEnvironment.getHelper<ProductHelper>().useAdditionalBlitProperties(blitProperties);
-    const bool programQueueSwitchPoint = !blitProperties.highPriority && isQueueSwitchPointAfterBlitRequired(rootDeviceEnvironment);
+    const bool programQueueSwitchPoint = blitProperties.queueSwitchPointsRequired;
     QueueSwitchPointSemaphore<GfxFamily> queueSwitchPointSemaphore;
     if (programQueueSwitchPoint) {
         initQueueSwitchPointSemaphore(queueSwitchPointSemaphore, rootDeviceEnvironment);

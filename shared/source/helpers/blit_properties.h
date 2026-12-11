@@ -117,6 +117,7 @@ struct BlitProperties {
     bool isSystemMemoryPoolUsed = false;
     bool isDstRemoteMemory = false;
     bool highPriority = false;
+    bool queueSwitchPointsRequired = false;
 
     BlitPropertiesExt propertiesExt{};
 };

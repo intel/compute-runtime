@@ -10,6 +10,7 @@
 #include "shared/source/command_stream/command_stream_receiver.h"
 #include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/device/device.h"
+#include "shared/source/helpers/blit_helper.h"
 #include "shared/source/helpers/blit_properties.h"
 #include "shared/source/memory_manager/allocation_properties.h"
 #include "shared/source/memory_manager/memory_manager.h"
@@ -55,6 +56,7 @@ void PrintfHandler::printOutput(NEO::GraphicsAllocation *printfBuffer, Device *d
                                                                      printfOutputBuffer,
                                                                      printfBuffer->getGpuAddress(),
                                                                      0, 0, 0, Vec3<size_t>(printfOutputSize, 0, 0), 0, 0, 0, 0));
+            blitPropertiesContainer.back().queueSwitchPointsRequired = NEO::BlitHelper::isQueueSwitchPointAfterBlitProgrammingRequired(selectedDevice->getRootDeviceEnvironment(), false, false);
 
             const auto newTaskCount = bcsEngine->commandStreamReceiver->flushBcsTask(blitPropertiesContainer, true, *selectedDevice);
             if (newTaskCount == NEO::CompletionStamp::gpuHang) {
@@ -100,6 +102,7 @@ void PrintfHandler::rewindPrintfBuffer(NEO::GraphicsAllocation *printfBuffer, De
                                                                      &initialValue,
                                                                      printfBuffer->getGpuAddress(),
                                                                      0, 0, 0, Vec3<size_t>(sizeof(initialValue), 0, 0), 0, 0, 0, 0));
+            blitPropertiesContainer.back().queueSwitchPointsRequired = NEO::BlitHelper::isQueueSwitchPointAfterBlitProgrammingRequired(selectedDevice->getRootDeviceEnvironment(), false, false);
 
             auto newTaskCount = bcsEngine->commandStreamReceiver->flushBcsTask(blitPropertiesContainer, true, *selectedDevice);
             if (newTaskCount != NEO::CompletionStamp::gpuHang) {

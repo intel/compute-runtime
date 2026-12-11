@@ -11,6 +11,7 @@
 #include "shared/source/command_stream/wait_status.h"
 #include "shared/source/direct_submission/relaxed_ordering_helper.h"
 #include "shared/source/helpers/bcs_ccs_dependency_pair_container.h"
+#include "shared/source/helpers/blit_helper.h"
 #include "shared/source/helpers/engine_node_helper.h"
 #include "shared/source/helpers/flat_batch_buffer_helper.h"
 #include "shared/source/helpers/flush_stamp.h"
@@ -631,6 +632,7 @@ BlitProperties CommandQueueHw<GfxFamily>::processDispatchForBlitEnqueue(CommandS
     auto blitProperties = ClBlitProperties::constructProperties(blitDirection, blitCommandStreamReceiver,
                                                                 multiDispatchInfo.peekBuiltinOpParams());
     blitProperties.highPriority = blitCommandStreamReceiver.getOsContext().isHighPriority();
+    blitProperties.queueSwitchPointsRequired = NEO::BlitHelper::isQueueSwitchPointAfterBlitProgrammingRequired(blitCommandStreamReceiver.peekRootDeviceEnvironment(), blitProperties.highPriority, false);
     if (!queueBlocked) {
         eventsRequest.fillCsrDependenciesForTimestampPacketContainer(blitProperties.csrDependencies, blitCommandStreamReceiver,
                                                                      CsrDependencies::DependenciesType::all);

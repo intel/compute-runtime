@@ -242,9 +242,11 @@ struct WhiteBox<L0::CommandListCoreFamilyImmediate<gfxCoreFamily>>
     using BaseClass::activeCopyOffloadQueueIndex;
     using BaseClass::allowCbWaitEventsNoopDispatch;
     using BaseClass::appendBlitFill;
+    using BaseClass::appendCopyImageBlit;
     using BaseClass::appendLaunchKernelWithParams;
     using BaseClass::appendMemoryCopyBlit;
     using BaseClass::appendMemoryCopyBlitRegion;
+    using BaseClass::areBlitQueueSwitchPointsPossible;
     using BaseClass::bcsSplitMode;
     using BaseClass::canSkipInOrderEventWait;
     using BaseClass::clearCommandsToPatch;
