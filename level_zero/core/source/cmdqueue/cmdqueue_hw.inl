@@ -98,7 +98,12 @@ ze_result_t CommandQueueHw<gfxCoreFamily>::executeCommandLists(
         }
     }
 
-    this->device->activateMetricGroups();
+    if (internalOptions.parentImmediateCommandlistLinearStream == nullptr) {
+        ret = this->device->activateMetricGroups();
+        if (ret != ZE_RESULT_SUCCESS) {
+            return ret;
+        }
+    }
 
     if (NEO::debugManager.flags.DeferStateInitSubmissionToFirstRegularUsage.get() == 1) {
         this->csr->ensurePrimaryCsrInitialized(*this->device->getNEODevice());

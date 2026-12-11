@@ -176,6 +176,89 @@ TEST_F(MultiDeviceMetricQueryPoolTest, givenCorrectArgumentsWhenActivateMetricGr
     EXPECT_EQ(zetContextActivateMetricGroups(context->toHandle(), metricDevice, 0, nullptr), ZE_RESULT_SUCCESS);
 }
 
+TEST_F(MultiDeviceMetricQueryPoolTest, givenActivationAndDeactivationFailOnSubDevicesWhenMetricGroupsAreActivatedAndDeactivatedThenErrorIsReturnedAndAllSubDevicesAreDeactivated) {
+
+    auto &l0Device = *static_cast<Device *>(devices[0]);
+    const uint32_t subDeviceCount = static_cast<uint32_t>(l0Device.subDevices.size());
+
+    MockOaConcurrentGroup oaConcurrentGroup;
+    oaConcurrentGroup.metricSetParams.ApiMask = MetricsDiscovery::API_TYPE_OCL;
+
+    TypedValue_1_0 value = {};
+
+    openMetricsAdapter();
+    setupDefaultMocksForMetricDevice(metricsDevice);
+    addConcurrentGroup(oaConcurrentGroup);
+
+    mockMetricsLibrary->g_mockApi->contextCreateOutHandle = {&value};
+    mockMetricsLibrary->g_mockApi->configurationCreateOutHandle = {&value};
+
+    zet_metric_group_handle_t metricGroupHandle = {};
+    uint32_t metricGroupCount = 1;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, zetMetricGroupGet(l0Device.toHandle(), &metricGroupCount, &metricGroupHandle));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zetContextActivateMetricGroups(context->toHandle(), l0Device.toHandle(), 1, &metricGroupHandle));
+
+    mockMetricsLibrary->g_mockApi->configurationActivateResult = StatusCode::Failed;
+    mockMetricsLibrary->g_mockApi->configurationActivationCounter = 1;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, l0Device.activateMetricGroups());
+
+    mockMetricsLibrary->g_mockApi->configurationActivateResult = StatusCode::Success;
+    mockMetricsLibrary->g_mockApi->configurationActivationCounter = subDeviceCount;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, l0Device.activateMetricGroups());
+
+    mockMetricsLibrary->g_mockApi->configurationDeactivateResult = StatusCode::Failed;
+    mockMetricsLibrary->g_mockApi->configurationDeactivationCounter = subDeviceCount;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, zetContextActivateMetricGroups(context->toHandle(), l0Device.toHandle(), 0, nullptr));
+    EXPECT_EQ(0u, mockMetricsLibrary->g_mockApi->configurationDeactivationCounter);
+    for (auto &subDevice : l0Device.subDevices) {
+        auto &subDeviceSource = subDevice->getMetricDeviceContext().getMetricSource<OaMetricSourceImp>();
+        EXPECT_FALSE(subDeviceSource.isMetricGroupActivatedInHw());
+    }
+}
+
+TEST_F(MultiDeviceMetricQueryPoolTest, givenDeactivationOfReplacedMetricGroupFailsWhenAnotherMetricGroupIsActivatedThenErrorIsReturnedAndNoSubDeviceKeepsAnyMetricGroupActivated) {
+
+    auto &l0Device = *static_cast<Device *>(devices[0]);
+    const uint32_t subDeviceCount = static_cast<uint32_t>(l0Device.subDevices.size());
+
+    MockOaConcurrentGroup oaConcurrentGroup;
+    oaConcurrentGroup.concurrentGroupParams.MetricSetsCount = 2;
+    oaConcurrentGroup.metricSetParams.ApiMask = MetricsDiscovery::API_TYPE_OCL;
+    Mock<IMetricSet_1_13> secondMetricSet;
+    MetricsDiscovery::TMetricSetParams_1_11 secondMetricSetParams = {};
+    secondMetricSetParams.ApiMask = MetricsDiscovery::API_TYPE_OCL;
+    secondMetricSet.GetParamsResult = &secondMetricSetParams;
+    oaConcurrentGroup.concurrentGroup.getMetricSetResults = {&oaConcurrentGroup.metricSet, &secondMetricSet};
+
+    TypedValue_1_0 value = {};
+
+    openMetricsAdapter();
+    setupDefaultMocksForMetricDevice(metricsDevice);
+    addConcurrentGroup(oaConcurrentGroup);
+
+    mockMetricsLibrary->g_mockApi->contextCreateOutHandle = {&value};
+    mockMetricsLibrary->g_mockApi->configurationCreateOutHandle = {&value};
+
+    zet_metric_group_handle_t metricGroupHandles[2] = {};
+    uint32_t metricGroupCount = 2;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, zetMetricGroupGet(l0Device.toHandle(), &metricGroupCount, metricGroupHandles));
+    ASSERT_EQ(2u, metricGroupCount);
+    ASSERT_EQ(ZE_RESULT_SUCCESS, zetContextActivateMetricGroups(context->toHandle(), l0Device.toHandle(), 1, &metricGroupHandles[0]));
+    mockMetricsLibrary->g_mockApi->configurationActivationCounter = subDeviceCount;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, l0Device.activateMetricGroups());
+
+    mockMetricsLibrary->g_mockApi->configurationDeactivateResult = StatusCode::Failed;
+    mockMetricsLibrary->g_mockApi->configurationDeactivationCounter = subDeviceCount;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, zetContextActivateMetricGroups(context->toHandle(), l0Device.toHandle(), 1, &metricGroupHandles[1]));
+    EXPECT_EQ(0u, mockMetricsLibrary->g_mockApi->configurationDeactivationCounter);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, l0Device.activateMetricGroups());
+    for (auto &subDevice : l0Device.subDevices) {
+        auto &subDeviceSource = subDevice->getMetricDeviceContext().getMetricSource<OaMetricSourceImp>();
+        EXPECT_FALSE(subDeviceSource.isMetricGroupActivatedInHw());
+    }
+}
+
 TEST_F(MultiDeviceMetricQueryPoolTest, givenMetricQueryPoolIsDestroyedWhenMetricsLibraryIsReleasedThenImplicitScalingStatusIsNotModified) {
 
     zet_device_handle_t metricDevice = devices[0]->toHandle();

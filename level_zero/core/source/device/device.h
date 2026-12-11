@@ -168,7 +168,7 @@ struct Device : _ze_device_handle_t, NEO::NonCopyableAndNonMovableClass {
 
     MOCKABLE_VIRTUAL ze_result_t activateMetricGroupsDeferred(uint32_t count,
                                                               zet_metric_group_handle_t *phMetricGroups);
-    MOCKABLE_VIRTUAL void activateMetricGroups();
+    MOCKABLE_VIRTUAL ze_result_t activateMetricGroups();
 
     MOCKABLE_VIRTUAL DriverHandle *getDriverHandle() {
         return this->driverHandle;

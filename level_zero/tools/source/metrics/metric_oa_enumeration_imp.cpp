@@ -762,15 +762,20 @@ bool OaMetricGroupImp::activate() {
     }
 
     auto metricSource = getMetricSource();
-    auto hConfiguration = metricSource->getMetricsLibrary().getConfiguration(toHandle());
+    auto &metricsLibrary = metricSource->getMetricsLibrary();
+    auto hConfiguration = metricsLibrary.getConfiguration(toHandle());
     // Validate metrics library handle.
     if (!hConfiguration.IsValid()) {
+        // Let the next activation initialize Metrics Library again.
+        if (metricsLibrary.getInitializationState() == ZE_RESULT_ERROR_UNKNOWN) {
+            metricsLibrary.release();
+        }
         DEBUG_BREAK_IF(true);
         return false;
     }
 
     // Write metric group configuration to gpu.
-    const bool result = metricSource->getMetricsLibrary().activateConfiguration(hConfiguration);
+    const bool result = metricsLibrary.activateConfiguration(hConfiguration);
 
     DEBUG_BREAK_IF(!result);
     return result;
@@ -783,9 +788,12 @@ bool OaMetricGroupImp::deactivate() {
     }
 
     auto metricSource = getMetricSource();
-    auto hConfiguration = metricSource->getMetricsLibrary().getConfiguration(toHandle());
-    // Deactivate metric group configuration using metrics library.
-    metricSource->getMetricsLibrary().deactivateConfiguration(hConfiguration);
+    // Do not create a configuration only to deactivate it.
+    auto hConfiguration = metricSource->getMetricsLibrary().getCachedConfiguration(toHandle());
+    bool result = true;
+    if (hConfiguration.IsValid()) {
+        result = metricSource->getMetricsLibrary().deactivateConfiguration(hConfiguration);
+    }
 
     // Release Metrics Library is not used.
     if (metricSource->getMetricsLibrary().getMetricQueryCount() == 0) {
@@ -793,7 +801,7 @@ bool OaMetricGroupImp::deactivate() {
             metricSource->getMetricsLibrary().release();
         }
     }
-    return true;
+    return result;
 }
 
 bool OaMetricGroupImp::activateMetricSet() {

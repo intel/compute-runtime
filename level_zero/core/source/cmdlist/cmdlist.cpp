@@ -670,10 +670,6 @@ ze_result_t CommandList::appendMetricQueryBegin(zet_metric_query_handle_t hMetri
     if (returnValue != ZE_RESULT_SUCCESS) {
         return returnValue;
     }
-    if (isImmediateType()) {
-        this->device->activateMetricGroups();
-    }
-
     returnValue = MetricQuery::fromHandle(hMetricQuery)->appendBegin(*this);
     if (returnValue == ZE_RESULT_SUCCESS) {
         this->openMetricQueryCount++;

@@ -155,8 +155,8 @@ class MultiDomainDeferredActivationTracker {
     bool isAnyMetricGroupActivated() const { return domains.size() > 0; }
 
   protected:
-    void deActivateDomain(uint32_t domain);
-    void deActivateAllDomains();
+    bool deActivateDomain(uint32_t domain);
+    bool deActivateAllDomains();
 
     std::map<uint32_t, std::pair<zet_metric_group_handle_t, bool>> domains = {};
     uint32_t subDeviceIndex{};

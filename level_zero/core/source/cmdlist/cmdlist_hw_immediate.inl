@@ -1343,6 +1343,10 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendMetricMarker(ze
 
 template <GFXCORE_FAMILY gfxCoreFamily>
 ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendMetricQueryBegin(zet_metric_query_handle_t hMetricQuery) {
+    auto metricActivationStatus = this->device->activateMetricGroups();
+    if (metricActivationStatus != ZE_RESULT_SUCCESS) {
+        return metricActivationStatus;
+    }
     return this->appendMetricCommandsAndFlush([&]() { return CommandListCoreFamily<gfxCoreFamily>::appendMetricQueryBegin(hMetricQuery); }, nullptr, 0, nullptr);
 }
 
@@ -2572,6 +2576,10 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendCommandLists(ui
         return copyOffloadQueueStatus;
     }
     auto mainAppendLock = this->cmdQImmediate->getCsr()->obtainUniqueOwnership();
+    auto metricActivationStatus = this->device->activateMetricGroups();
+    if (metricActivationStatus != ZE_RESULT_SUCCESS) {
+        return metricActivationStatus;
+    }
 
     bool copyEngineExecution = isCopyOnly(copyOffloadOperation);
 

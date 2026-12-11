@@ -262,6 +262,7 @@ ze_result_t MetricDeviceContext::activateMetricGroupsPreferDeferred(uint32_t cou
         metricGroupsPerMetricSourceMap[metricGroupSource.getType()].push_back(phMetricGroups[index]);
     }
 
+    std::optional<ze_result_t> firstError;
     for (auto const &entry : metricSources) {
         auto const &metricSourceEntry = entry.second;
         auto status = ZE_RESULT_SUCCESS;
@@ -281,11 +282,18 @@ ze_result_t MetricDeviceContext::activateMetricGroupsPreferDeferred(uint32_t cou
         }
 
         if (status != ZE_RESULT_SUCCESS) {
-            return status;
+            if (count != 0) {
+                // Sources and sub-devices may already be partially switched; leave none of them activated.
+                this->activateMetricGroupsPreferDeferred(0, nullptr);
+                return status;
+            }
+            if (!firstError) {
+                firstError = status;
+            }
         }
     }
 
-    return ZE_RESULT_SUCCESS;
+    return firstError.value_or(ZE_RESULT_SUCCESS);
 }
 
 ze_result_t MetricDeviceContext::appendMetricMemoryBarrier(CommandList &commandList) {
@@ -314,7 +322,13 @@ bool MetricDeviceContext::isImplicitScalingCapable() const {
 ze_result_t MetricDeviceContext::activateMetricGroups() {
     for (auto const &entry : metricSources) {
         auto const &metricSource = entry.second;
-        metricSource->activateMetricGroupsAlreadyDeferred();
+        if (!metricSource->isAvailable()) {
+            continue;
+        }
+        auto status = metricSource->activateMetricGroupsAlreadyDeferred();
+        if (status != ZE_RESULT_SUCCESS) {
+            return status;
+        }
     }
     return ZE_RESULT_SUCCESS;
 }
@@ -941,8 +955,7 @@ bool MultiDomainDeferredActivationTracker::activateMetricGroupsDeferred(uint32_t
     // Activation: postpone until zetMetricStreamerOpen or zeCommandQueueExecuteCommandLists
     // Deactivation: execute immediately.
     if (phMetricGroups == nullptr) {
-        deActivateAllDomains();
-        return true;
+        return deActivateAllDomains();
     }
 
     auto isMetricGroupProvided = [phMetricGroups, count](const zet_metric_group_handle_t hMetricGroup) {
@@ -955,11 +968,12 @@ bool MultiDomainDeferredActivationTracker::activateMetricGroupsDeferred(uint32_t
     };
 
     // Deactivate existing metric groups which are not provided in phMetricGroups
+    bool isDeactivated = true;
     std::vector<uint32_t> deactivateList = {};
     for (const auto &[domainId, metricGroupPair] : domains) {
         const auto &hMetricGroup = metricGroupPair.first;
         if (isMetricGroupProvided(hMetricGroup) == false) {
-            deActivateDomain(domainId);
+            isDeactivated &= deActivateDomain(domainId);
             deactivateList.push_back(domainId);
         }
     }
@@ -967,6 +981,10 @@ bool MultiDomainDeferredActivationTracker::activateMetricGroupsDeferred(uint32_t
     // Remove deactivated ones from the map
     for (const auto &domainId : deactivateList) {
         domains.erase(domainId);
+    }
+
+    if (!isDeactivated) {
+        return false;
     }
 
     // Activate-deferred new metric groups if any
@@ -994,24 +1012,30 @@ ze_result_t MultiDomainDeferredActivationTracker::activateMetricGroupsAlreadyDef
         auto &metricGroupEntry = entry.second;
         DEBUG_BREAK_IF(metricGroupEntry.first == nullptr);
         auto metricGroup = MetricGroup::fromHandle(metricGroupEntry.first);
-        metricGroup->activate();
+        if (!metricGroup->activate()) {
+            METRICS_LOG_ERR("%s", "Metric group activation failed");
+            return ZE_RESULT_ERROR_UNKNOWN;
+        }
         metricGroupEntry.second = true;
     }
     return ZE_RESULT_SUCCESS;
 }
 
-void MultiDomainDeferredActivationTracker::deActivateDomain(uint32_t domain) {
+bool MultiDomainDeferredActivationTracker::deActivateDomain(uint32_t domain) {
     auto &metricGroupPair = domains[domain];
     if (metricGroupPair.second == true) {
-        MetricGroup::fromHandle(metricGroupPair.first)->deactivate();
+        return MetricGroup::fromHandle(metricGroupPair.first)->deactivate();
     }
+    return true;
 }
 
-void MultiDomainDeferredActivationTracker::deActivateAllDomains() {
+bool MultiDomainDeferredActivationTracker::deActivateAllDomains() {
+    bool isDeactivated = true;
     for (auto &entry : domains) {
-        deActivateDomain(entry.first);
+        isDeactivated &= deActivateDomain(entry.first);
     }
     domains.clear();
+    return isDeactivated;
 }
 
 bool MultiDomainDeferredActivationTracker::isMetricGroupActivated(const zet_metric_group_handle_t hMetricGroup) const {

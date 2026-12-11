@@ -1528,16 +1528,20 @@ uint32_t Device::getPlatformInfo() const {
 
 MetricDeviceContext &Device::getMetricDeviceContext() { return *metricContext; }
 
-void Device::activateMetricGroups() {
-    if (metricContext != nullptr) {
-        if (metricContext->isImplicitScalingCapable()) {
-            for (uint32_t i = 0; i < numSubDevices; i++) {
-                subDevices[i]->getMetricDeviceContext().activateMetricGroups();
-            }
-        } else {
-            metricContext->activateMetricGroups();
+ze_result_t Device::activateMetricGroups() {
+    if (metricContext == nullptr) {
+        return ZE_RESULT_SUCCESS;
+    }
+    if (!metricContext->isImplicitScalingCapable()) {
+        return metricContext->activateMetricGroups();
+    }
+    for (uint32_t i = 0; i < numSubDevices; i++) {
+        auto status = subDevices[i]->getMetricDeviceContext().activateMetricGroups();
+        if (status != ZE_RESULT_SUCCESS) {
+            return status;
         }
     }
+    return ZE_RESULT_SUCCESS;
 }
 uint32_t Device::getMaxNumHwThreads() const { return maxNumHwThreads; }
 

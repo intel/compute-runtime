@@ -79,6 +79,7 @@ struct MetricsLibrary {
 
     // Metric group configuration.
     ConfigurationHandle_1_0 getConfiguration(const zet_metric_group_handle_t metricGroup);
+    ConfigurationHandle_1_0 getCachedConfiguration(const zet_metric_group_handle_t metricGroup) const;
     bool activateConfiguration(const ConfigurationHandle_1_0 configurationHandle);
     bool deactivateConfiguration(const ConfigurationHandle_1_0 configurationHandle);
     void cacheConfiguration(zet_metric_group_handle_t metricGroup, ConfigurationHandle_1_0 configurationHandle);

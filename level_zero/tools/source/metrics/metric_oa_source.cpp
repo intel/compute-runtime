@@ -183,7 +183,10 @@ ze_result_t OaMetricSourceImp::activateMetricGroupsPreferDeferred(uint32_t count
         return MetricSource::activatePreferDeferredHierarchical<OaMetricSourceImp>(&device, count, phMetricGroups);
     }
 
-    activationTracker->activateMetricGroupsDeferred(count, phMetricGroups);
+    if (!activationTracker->activateMetricGroupsDeferred(count, phMetricGroups)) {
+        METRICS_LOG_ERR("%s", "Metric group activation failed");
+        return ZE_RESULT_ERROR_UNKNOWN;
+    }
     return ZE_RESULT_SUCCESS;
 }
 

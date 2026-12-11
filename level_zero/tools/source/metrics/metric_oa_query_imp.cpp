@@ -418,6 +418,11 @@ ConfigurationHandle_1_0 MetricsLibrary::getConfiguration(zet_metric_group_handle
     return configuration;
 }
 
+ConfigurationHandle_1_0 MetricsLibrary::getCachedConfiguration(zet_metric_group_handle_t handle) const {
+    auto iter = configurations.find(handle);
+    return (iter != end(configurations)) ? iter->second : ConfigurationHandle_1_0{};
+}
+
 ConfigurationHandle_1_0 MetricsLibrary::addConfiguration(zet_metric_group_handle_t handle) {
     ConfigurationHandle_1_0 libraryHandle = {};
     DEBUG_BREAK_IF(!handle);
