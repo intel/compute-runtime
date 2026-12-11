@@ -1321,6 +1321,27 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, whenPeekInternalHandleIsCalledWithHandl
     memoryManager->freeGraphicsMemory(allocation);
 }
 
+HWTEST_TEMPLATED_F(DrmMemoryManagerTest, whenPeekInternalHandleIsCalledWithReservedHandleDataAndObtainReservedHandleDataFailsWithErrnoThenNegativeErrnoIsReturned) {
+    mock->ioctlExpected.gemUserptr = 1;
+    mock->ioctlExpected.gemWait = 1;
+    mock->ioctlExpected.gemClose = 1;
+    mock->ioctlExpected.handleToPrimeFd = 2;
+    mock->outputFd = 1337;
+    memoryManager->mockObtainReservedHandleData = true;
+    memoryManager->mockObtainReservedHandleDataResult = -EBUSY;
+    auto allocation = static_cast<DrmAllocation *>(this->memoryManager->allocateGraphicsMemoryWithProperties(createAllocationProperties(rootDeviceIndex, 10 * MemoryConstants::pageSize, true)));
+    ASSERT_NE(allocation->getBO(), nullptr);
+    uint8_t reservedHandleData[32] = {0};
+    uint64_t handle = 0;
+    EXPECT_EQ(-EBUSY, allocation->peekInternalHandle(this->memoryManager, handle, reservedHandleData));
+
+    uint64_t cachedHandle = 0;
+    ASSERT_EQ(0, allocation->peekInternalHandle(this->memoryManager, cachedHandle, nullptr));
+    EXPECT_EQ(-EBUSY, allocation->peekInternalHandle(this->memoryManager, cachedHandle, reservedHandleData));
+
+    memoryManager->freeGraphicsMemory(allocation);
+}
+
 HWTEST_TEMPLATED_F(DrmMemoryManagerTest, whenCallingPeekInternalHandleSeveralTimesThenSameHandleIsReturned) {
     mock->ioctlExpected.gemUserptr = 1;
     mock->ioctlExpected.gemWait = 1;

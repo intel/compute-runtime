@@ -6431,6 +6431,25 @@ TEST(DrmMemoryManagerReservedHandleDataTest, givenValidReservedHandleDataAndSucc
     EXPECT_NE(0u, mockFabric->handleToFdCalled);
 }
 
+TEST(DrmMemoryManagerReservedHandleDataTest, givenHandleToFdFailingWithErrnoWhenGetImportHandleFromReservedHandleDataThenNegativeErrnoIsReturned) {
+    MockExecutionEnvironment executionEnvironment;
+    executionEnvironment.rootDeviceEnvironments[0]->osInterface = std::make_unique<OSInterface>();
+    auto drm = new DrmMock(*executionEnvironment.rootDeviceEnvironments[0]);
+    executionEnvironment.rootDeviceEnvironments[0]->osInterface->setDriverModel(std::unique_ptr<DriverModel>(drm));
+
+    auto mockIoctlHelper = new MockIoctlHelper(*drm);
+    drm->ioctlHelper.reset(mockIoctlHelper);
+    auto mockFabric = new MockDrmFabric();
+    mockFabric->handleToFdReturnValue = -ENOENT;
+    drm->drmFabric.reset(mockFabric);
+
+    TestedDrmMemoryManager memoryManager(executionEnvironment);
+    uint8_t reservedData[32] = {1, 2, 3};
+
+    EXPECT_EQ(-ENOENT, memoryManager.getImportHandleFromReservedHandleData(reservedData, 0));
+    EXPECT_EQ(1u, mockFabric->handleToFdCalled);
+}
+
 HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenValidMemoryInfoWhenGetCurrentUsedLocalMemorySizeThenReturnsCorrectUsedMemory) {
     auto &drm = static_cast<DrmMockCustom &>(memoryManager->getDrm(mockRootDeviceIndex));
     drm.ioctlHelper = std::make_unique<MockIoctlHelper>(drm);

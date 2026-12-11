@@ -37,6 +37,7 @@
 #include "level_zero/core/source/driver/driver_handle.h"
 #include "level_zero/core/source/event/event.h"
 #include "level_zero/core/source/gfx_core_helpers/l0_gfx_core_helper.h"
+#include "level_zero/core/source/helpers/error_code_helper_l0.h"
 #include "level_zero/core/source/helpers/properties_parser.h"
 #include "level_zero/core/source/image/image.h"
 #include "level_zero/core/source/image/image_allocation_cache.h"
@@ -194,7 +195,7 @@ ze_result_t Context::allocHostMem(const ze_host_mem_alloc_desc_t *hostMemDesc,
                                    true,
                                    0u,
                                    flags,
-                                   nullptr, false, false, 0u)
+                                   nullptr, false, false, 0u, nullptr)
                        .second;
             if (nullptr == *ptr) {
                 return ZE_RESULT_ERROR_INVALID_ARGUMENT;
@@ -398,7 +399,7 @@ ze_result_t Context::allocDeviceMem(ze_device_handle_t hDevice,
                                    false,
                                    0u,
                                    flags,
-                                   nullptr, false, false, 0u)
+                                   nullptr, false, false, 0u, nullptr)
                        .second;
             if (nullptr == *ptr) {
                 return ZE_RESULT_ERROR_INVALID_ARGUMENT;
@@ -975,11 +976,14 @@ ze_result_t Context::getMemAddressRange(const void *ptr,
     return ZE_RESULT_ERROR_ADDRESS_NOT_FOUND;
 }
 
-std::pair<NEO::GraphicsAllocation *, void *> Context::getMemHandlePtr(ze_device_handle_t hDevice, uint64_t handle, NEO::AllocationType allocationType, bool isHostIpcAllocation, unsigned int processId, ze_ipc_memory_flags_t flags, void *reservedHandleData, bool compressedMemory, bool isOpaqueHandle, uint64_t physicalOffset) {
+std::pair<NEO::GraphicsAllocation *, void *> Context::getMemHandlePtr(ze_device_handle_t hDevice, uint64_t handle, NEO::AllocationType allocationType, bool isHostIpcAllocation, unsigned int processId, ze_ipc_memory_flags_t flags, void *reservedHandleData, bool compressedMemory, bool isOpaqueHandle, uint64_t physicalOffset, int *reservedHandleImportError) {
     NEO::SvmAllocationData importedAllocData(Device::fromHandle(hDevice)->getRootDeviceIndex());
     auto imported = importMemHandle(hDevice, handle, allocationType, isHostIpcAllocation, processId, flags, reservedHandleData, compressedMemory, isOpaqueHandle, physicalOffset, importedAllocData);
     if (imported.first != nullptr) {
         this->driverHandle->getSvmAllocsManager()->insertSVMAlloc(importedAllocData);
+    }
+    if (reservedHandleImportError) {
+        *reservedHandleImportError = importedAllocData.reservedHandleImportError;
     }
     return imported;
 }
@@ -1325,6 +1329,7 @@ ze_result_t Context::openIpcMemHandle(ze_device_handle_t hDevice,
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
+    int reservedHandleImportError = 0;
     *ptr = getMemHandlePtr(hDevice,
                            handle,
                            allocationType,
@@ -1334,10 +1339,11 @@ ze_result_t Context::openIpcMemHandle(ze_device_handle_t hDevice,
                            reservedHandleData,
                            compressedMemory,
                            isOpaqueHandle,
-                           physicalOffset)
+                           physicalOffset,
+                           &reservedHandleImportError)
                .second;
     if (nullptr == *ptr) {
-        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+        return getErrorCodeForFabricError(reservedHandleImportError, ZE_RESULT_ERROR_INVALID_ARGUMENT);
     }
 
     if (applyVaOffset) {
@@ -1417,7 +1423,7 @@ ze_result_t Context::exportIpcHandle(IpcHandleExportData exportData, NEO::SvmAll
                          "zeMemGetIpcHandleWithProperties: ZE_RESULT_ERROR_UNSUPPORTED_FEATURE - fabric accessible IPC handle requested but fabric access is not supported\n");
             return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
         }
-        return ZE_RESULT_ERROR_OUT_OF_HOST_MEMORY;
+        return getErrorCodeForFabricError(ret, ZE_RESULT_ERROR_OUT_OF_HOST_MEMORY);
     }
     this->markAllocationIpcExported(exportData.alloc, allocData);
     if (exportData.usmPool) {
@@ -1789,7 +1795,7 @@ ze_result_t Context::openIpcRangeHandle(ze_device_handle_t hDevice,
     auto transportAllocation = NEO::makeUniqueGraphicsAllocation(memoryManager, transportImport.first);
     void *transportPtr = transportImport.second;
     if (transportPtr == nullptr || transportAllocation == nullptr) {
-        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+        return getErrorCodeForFabricError(transportAllocData.reservedHandleImportError, ZE_RESULT_ERROR_INVALID_ARGUMENT);
     }
 
     IpcRangeTransportHeader header{};

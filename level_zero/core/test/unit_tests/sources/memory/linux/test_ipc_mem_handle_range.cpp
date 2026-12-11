@@ -190,6 +190,7 @@ struct RangeImportContext : public L0::Context {
     std::pair<NEO::GraphicsAllocation *, void *> importMemHandle(ze_device_handle_t hDevice, uint64_t handle, NEO::AllocationType allocationType, bool isHostIpcAllocation, unsigned int processId, ze_ipc_memory_flags_t flags, void *reservedHandleData, bool compressedMemory, bool isOpaqueHandle, uint64_t physicalOffset, NEO::SvmAllocationData &importedAllocData) override {
         importMemHandleCalled = true;
         if (transportImportFails) {
+            importedAllocData.reservedHandleImportError = transportImportError;
             return {nullptr, nullptr};
         }
         if (transportImportWithoutAllocation) {
@@ -202,6 +203,7 @@ struct RangeImportContext : public L0::Context {
 
     bool importMemHandleCalled = false;
     bool transportImportFails = false;
+    int transportImportError = 0;
     bool transportImportWithoutAllocation = false;
     size_t transportAllocationSize = sizeof(gRangeTransportStorage);
     uint32_t maxIpcRangeHandleCount = 1024u;
@@ -1274,6 +1276,18 @@ TEST_F(IpcMemHandleRangeTest, givenTransportImportFailureWhenOpeningRangeHandleT
     void *ptr = nullptr;
     auto result = importContext->openIpcMemHandle(device->toHandle(), ipcHandle, 0u, &ptr);
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, result);
+    EXPECT_TRUE(importContext->importMemHandleCalled);
+}
+
+TEST_F(IpcMemHandleRangeTest, givenTransportFabricImportTimingOutWhenOpeningRangeHandleThenNotAvailableIsReturned) {
+    auto importContext = createImportContext();
+    importContext->transportImportFails = true;
+    importContext->transportImportError = -ETIMEDOUT;
+    buildRangeTransport(2u);
+
+    auto ipcHandle = buildRangeHandle();
+    void *ptr = nullptr;
+    EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, importContext->openIpcMemHandle(device->toHandle(), ipcHandle, 0u, &ptr));
     EXPECT_TRUE(importContext->importMemHandleCalled);
 }
 

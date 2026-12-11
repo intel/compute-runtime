@@ -134,7 +134,7 @@ int DrmAllocation::peekInternalHandle(MemoryManager *memoryManager, uint32_t han
             auto boHandle = static_cast<uint32_t>(getBufferObjectToModify(handleId)->peekHandle());
             int reservedHandleRet = static_cast<DrmMemoryManager *>(memoryManager)->obtainReservedHandleData(static_cast<int>(handle), boHandle, this->getRootDeviceIndex(), reservedHandleData);
             if (reservedHandleRet != 0) {
-                return -1;
+                return reservedHandleRet;
             }
         }
         return 0;
@@ -154,7 +154,7 @@ int DrmAllocation::peekInternalHandle(MemoryManager *memoryManager, uint32_t han
         if (reservedHandleRet != 0) {
             uint64_t dmabufFd = static_cast<uint64_t>(ret);
             memoryManager->closeInternalHandle(dmabufFd, handleId, nullptr);
-            return -1;
+            return reservedHandleRet;
         }
     }
 

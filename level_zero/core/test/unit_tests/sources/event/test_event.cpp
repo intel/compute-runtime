@@ -1437,6 +1437,42 @@ TEST_F(EventPoolIpcFabricAccessTests, whenOpeningOpaqueIpcDeviceEventPoolHandleA
     EXPECT_EQ(eventPool->destroy(), ZE_RESULT_SUCCESS);
 }
 
+TEST_F(EventPoolIpcFabricAccessTests, whenOpeningOpaqueIpcEventPoolHandleAndReservedHandleDataImportFailsWithExporterUnreachableThenNotAvailableIsReturned) {
+    uint32_t numEvents = 4;
+    ze_event_pool_desc_t poolDesc = {
+        ZE_STRUCTURE_TYPE_EVENT_POOL_DESC,
+        nullptr,
+        ZE_EVENT_POOL_FLAG_HOST_VISIBLE | ZE_EVENT_POOL_FLAG_IPC | ZE_EVENT_POOL_FLAG_KERNEL_TIMESTAMP,
+        numEvents};
+
+    context->settings.useOpaqueHandle = OpaqueHandlingType::pidfd;
+    driverHandle.isFabricAccessSupportedResult = true;
+
+    auto deviceHandle = device->toHandle();
+    ze_result_t result = ZE_RESULT_SUCCESS;
+    MemoryManagerEventPoolIpcReservedHandleMock memManager(*neoDevice->getExecutionEnvironment());
+    memManager.callParentAllocateGraphicsMemoryWithProperties = false;
+    VariableBackup<NEO::MemoryManager *> memoryManagerBackup(&driverHandle.memoryManager, &memManager);
+    auto eventPool = EventPool::create(&driverHandle, context, 1, &deviceHandle, &poolDesc, result);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    ASSERT_NE(nullptr, eventPool);
+
+    ze_ipc_event_pool_handle_t ipcHandle = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, eventPool->getIpcHandle(&ipcHandle));
+
+    memManager.failPrimaryImport = true;
+    memManager.importHandleFromReservedHandleDataResult = -EHOSTUNREACH;
+
+    ze_event_pool_handle_t ipcPoolHandle = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, context->openEventPoolIpcHandle(ipcHandle, &ipcPoolHandle));
+
+    EXPECT_EQ(1u, memManager.createFromSharedHandleCalled);
+    EXPECT_EQ(1u, memManager.getImportHandleFromReservedHandleDataCalled);
+    EXPECT_EQ(0u, memManager.closeInternalHandleCalled);
+
+    EXPECT_EQ(eventPool->destroy(), ZE_RESULT_SUCCESS);
+}
+
 TEST_F(EventPoolIpcFabricAccessTests, whenOpeningOpaqueIpcHostVisibleEventPoolHandleAndReservedHandleDataFallbackImportFailsThenFallbackFdIsNotClosedAgain) {
     uint32_t numEvents = 4;
     ze_event_pool_desc_t poolDesc = {

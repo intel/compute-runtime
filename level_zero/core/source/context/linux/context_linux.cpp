@@ -189,11 +189,13 @@ std::pair<NEO::GraphicsAllocation *, void *> Context::importOpaqueFdHandle(NEO::
     if (!result.first && reservedHandleData) {
         auto memoryManager = driverHandle->getMemoryManager();
         const int reservedFd = memoryManager->getImportHandleFromReservedHandleData(reservedHandleData, neoDevice->getRootDeviceIndex());
-        if (reservedFd != -1) {
+        if (reservedFd >= 0) {
             result = importOnce(static_cast<uint64_t>(reservedFd));
             if (result.first) {
                 importedAllocData.remoteReadDenied = !memoryManager->isRemoteReadAllowedForReservedHandleData(reservedHandleData, neoDevice->getRootDeviceIndex());
             }
+        } else {
+            importedAllocData.reservedHandleImportError = reservedFd;
         }
     }
     return result;

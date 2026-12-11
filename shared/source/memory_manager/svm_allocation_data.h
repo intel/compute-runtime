@@ -80,6 +80,7 @@ struct SvmAllocationData : NEO::NonCopyableAndNonMovableClass {
     bool isSavedForReuse = false;
     UsmMemAllocPool *usmPool = nullptr;
     uint32_t ipcHandleTypeFlags = 0;
+    int reservedHandleImportError = 0;
     uint64_t mappedPhysicalOffset = 0;
 
     uint32_t getAllocId() const {

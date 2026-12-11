@@ -49,7 +49,7 @@ int DrmMemoryManager::getImportHandleFromReservedHandleData(void *reservedHandle
     int ret = drm.getDrmFabric()->handleToFd(reservedHandleData, dmabufFd);
 
     if (ret != 0) {
-        return -1;
+        return ret;
     }
 
     return dmabufFd;

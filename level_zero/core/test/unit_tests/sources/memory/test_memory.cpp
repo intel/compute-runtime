@@ -4239,16 +4239,21 @@ struct ContextRecordPhysicalOffsetMock : public L0::Context {
     ContextRecordPhysicalOffsetMock(DriverHandleFailGetFdMock *inDriverHandle) : L0::Context(static_cast<L0::DriverHandle *>(inDriverHandle)) {
         driverHandle = inDriverHandle;
     }
-    std::pair<NEO::GraphicsAllocation *, void *> getMemHandlePtr(ze_device_handle_t hDevice, uint64_t handle, NEO::AllocationType allocationType, bool isHostIpcAllocation, unsigned int processId, ze_ipc_memory_flags_t flags, void *reservedHandleData, bool compressedMemory, bool isOpaqueHandle, uint64_t physicalOffset) override {
+    std::pair<NEO::GraphicsAllocation *, void *> getMemHandlePtr(ze_device_handle_t hDevice, uint64_t handle, NEO::AllocationType allocationType, bool isHostIpcAllocation, unsigned int processId, ze_ipc_memory_flags_t flags, void *reservedHandleData, bool compressedMemory, bool isOpaqueHandle, uint64_t physicalOffset, int *reservedHandleImportError) override {
         capturedPhysicalOffset = physicalOffset;
         capturedAllocationType = allocationType;
         getMemHandlePtrCalledTimes++;
+        if (reservedHandleImportErrorToReport != 0) {
+            *reservedHandleImportError = reservedHandleImportErrorToReport;
+            return {nullptr, nullptr};
+        }
         return {nullptr, importBasePtr};
     }
     DriverHandleFailGetFdMock *driverHandle = nullptr;
     uint64_t capturedPhysicalOffset = std::numeric_limits<uint64_t>::max();
     NEO::AllocationType capturedAllocationType = NEO::AllocationType::unknown;
     uint32_t getMemHandlePtrCalledTimes = 0;
+    int reservedHandleImportErrorToReport = 0;
     void *importBasePtr = reinterpret_cast<void *>(0x1000u);
 };
 
@@ -4319,6 +4324,18 @@ TEST_F(MemoryImportPhysicalOffsetTest,
     EXPECT_EQ(0u, context->capturedPhysicalOffset);
     EXPECT_EQ(NEO::AllocationType::buffer, context->capturedAllocationType);
     EXPECT_EQ(ptrOffset(context->importBasePtr, 0x2000u), ipcPtr);
+}
+
+TEST_F(MemoryImportPhysicalOffsetTest,
+       givenFabricImportFailingWithExporterUnreachableWhenOpenIpcMemHandleThenNotAvailableIsReturned) {
+    ze_ipc_mem_handle_t ipcHandle{};
+    populateReservedIpcHandle(ipcHandle, 57u, InternalIpcMemoryType::deviceUnifiedMemory, 0u);
+    context->reservedHandleImportErrorToReport = -EHOSTUNREACH;
+
+    ze_ipc_memory_flags_t flags = {};
+    void *ipcPtr = nullptr;
+    EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, context->openIpcMemHandle(device->toHandle(), ipcHandle, flags, &ipcPtr));
+    EXPECT_EQ(nullptr, ipcPtr);
 }
 
 TEST_F(MemoryExportImportFailTest,

@@ -170,9 +170,10 @@ class MockFailingGraphicsAllocation : public NEO::MockGraphicsAllocation {
 
     int createInternalHandle(NEO::MemoryManager *memoryManager, uint32_t handleId, uint64_t &handle, void *reservedHandleData) override {
         createInternalHandleCalled = true;
-        return -1; // Return error
+        return createInternalHandleResult;
     }
 
+    int createInternalHandleResult = -1;
     bool createInternalHandleCalled = false;
 };
 
@@ -246,6 +247,7 @@ struct MemoryIpcFabricHandleErrorPathTest : public MemoryIpcHandleErrorPathTest 
         auto originalAllocation = allocData->gpuAllocations.getDefaultGraphicsAllocation();
         auto originalRootDeviceIndex = originalAllocation->getRootDeviceIndex();
         MockFailingGraphicsAllocation mockAllocation(originalRootDeviceIndex, nullptr, size);
+        mockAllocation.createInternalHandleResult = exportError;
         mockAllocation.setGpuBaseAddress(originalAllocation->getGpuBaseAddress());
         allocData->gpuAllocations.removeAllocation(originalRootDeviceIndex);
         allocData->gpuAllocations.addAllocation(&mockAllocation);
@@ -263,6 +265,8 @@ struct MemoryIpcFabricHandleErrorPathTest : public MemoryIpcHandleErrorPathTest 
         EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
         return result;
     }
+
+    int exportError = -1;
 };
 
 TEST_F(MemoryIpcFabricHandleErrorPathTest,
@@ -273,6 +277,12 @@ TEST_F(MemoryIpcFabricHandleErrorPathTest,
 TEST_F(MemoryIpcFabricHandleErrorPathTest,
        givenReservedHandleDataExportSupportedWhenGettingFabricAccessibleIpcMemHandleFailsThenOutOfHostMemoryIsReturned) {
     EXPECT_EQ(ZE_RESULT_ERROR_OUT_OF_HOST_MEMORY, getFabricIpcHandleWithFailingExport(false));
+}
+
+TEST_F(MemoryIpcFabricHandleErrorPathTest,
+       givenFabricNotReadyWhenGettingFabricAccessibleIpcMemHandleFailsThenNotAvailableIsReturned) {
+    exportError = -ENODEV;
+    EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, getFabricIpcHandleWithFailingExport(false));
 }
 
 } // namespace ult

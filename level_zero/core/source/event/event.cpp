@@ -31,6 +31,7 @@
 #include "level_zero/core/source/event/event_host_synchronize_wait.h"
 #include "level_zero/core/source/event/event_impl.inl"
 #include "level_zero/core/source/gfx_core_helpers/l0_gfx_core_helper.h"
+#include "level_zero/core/source/helpers/error_code_helper_l0.h"
 #include "level_zero/experimental/source/graph/graph_captured_apis.h"
 
 #include <algorithm>
@@ -906,9 +907,10 @@ ze_result_t EventPool::openEventPoolIpcHandle(const ze_ipc_event_pool_handle_t &
                                                                                              nullptr);
 
     // Primary import failed - retry via the reserved fallback handle (mirrors importMemHandle).
+    int fallbackFd = 0;
     if (alloc == nullptr && reservedHandleData != nullptr) {
-        int fallbackFd = memoryManager->getImportHandleFromReservedHandleData(reservedHandleData, rootDeviceIndex);
-        if (fallbackFd != -1) {
+        fallbackFd = memoryManager->getImportHandleFromReservedHandleData(reservedHandleData, rootDeviceIndex);
+        if (fallbackFd >= 0) {
             osHandleData.handle = static_cast<NEO::osHandle>(fallbackFd);
             alloc = memoryManager->createGraphicsAllocationFromSharedHandle(osHandleData,
                                                                             unifiedMemoryProperties,
@@ -925,7 +927,7 @@ ze_result_t EventPool::openEventPoolIpcHandle(const ze_ipc_event_pool_handle_t &
     }
 
     if (alloc == nullptr) {
-        return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
+        return getErrorCodeForFabricError(fallbackFd, ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY);
     }
 
     if (neoDevice->getDefaultEngine().commandStreamReceiver->isTbxMode()) {
