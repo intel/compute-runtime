@@ -78,6 +78,7 @@ int recvmsgCalled = 0;
 int setsockoptCalled = 0;
 int dupCalled = 0;
 int getpidCalled = 0;
+std::atomic<int> schedGetCpuCalled(0);
 int getrlimitCalled = 0;
 int syncCalled = 0;
 int fsyncCalled = 0;
@@ -141,6 +142,7 @@ int (*sysCallsGetDevicePath)(int deviceFd, char *buf, size_t &bufSize) = nullptr
 int (*sysCallsPidfdOpen)(pid_t pid, unsigned int flags) = nullptr;
 int (*sysCallsPidfdGetfd)(int pidfd, int fd, unsigned int flags) = nullptr;
 int (*sysCallsPrctl)(int option, unsigned long arg) = nullptr;
+int (*sysCallsSchedGetCpu)() = nullptr;
 off_t (*sysCallsLseek)(int fd, off_t offset, int whence) = nullptr;
 int (*sysCallsSocket)(int domain, int type, int protocol) = nullptr;
 int (*sysCallsBind)(int sockfd, const struct sockaddr *addr, socklen_t addrlen) = nullptr;
@@ -772,6 +774,14 @@ int dup(int oldfd) {
         return sysCallsDup(oldfd);
     }
     return oldfd;
+}
+
+int schedGetCpu() {
+    schedGetCpuCalled++;
+    if (sysCallsSchedGetCpu != nullptr) {
+        return sysCallsSchedGetCpu();
+    }
+    return -1;
 }
 
 pid_t getpid() {

@@ -55,12 +55,12 @@ The driver reads the memory policy of the calling thread at each allocation:
 * A policy `MPOL_BIND`, `MPOL_PREFERRED` or `MPOL_PREFERRED_MANY` with exactly
   one node in its node mask selects that node.
 * A policy `MPOL_DEFAULT`, `MPOL_LOCAL`, or `MPOL_PREFERRED` with an empty node
-  mask selects the node of the CPU affinity of the thread, when that affinity
-  covers exactly one node.
+  mask selects the node of the CPU on which the thread runs at the allocation.
+  When the CPU affinity of the thread covers more than one node, this node can
+  change between allocations.
 * Any other case selects no node, and the allocation can come from any device
   of the context: a policy with more than one node, `MPOL_INTERLEAVE`,
-  `MPOL_WEIGHTED_INTERLEAVE`, a policy with `MPOL_F_RELATIVE_NODES`, or a CPU
-  affinity over more than one node.
+  `MPOL_WEIGHTED_INTERLEAVE`, or a policy with `MPOL_F_RELATIVE_NODES`.
 
 # Device selection
 

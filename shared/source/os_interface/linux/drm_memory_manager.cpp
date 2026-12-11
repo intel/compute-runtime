@@ -2639,7 +2639,7 @@ void DrmMemoryManager::initNumaAwarePlacement() {
         }
         multipleNodes |= (*firstKnownNode != deviceNode);
     }
-    this->rootDevicesOnMultipleNumaNodes = multipleNodes && (Linux::NumaLibrary::isLoaded() || Linux::NumaLibrary::init());
+    this->rootDevicesOnMultipleNumaNodes = multipleNodes && Linux::NumaLibrary::initIfNotLoaded();
 }
 
 uint64_t DrmMemoryManager::getSystemSharedMemory(uint32_t rootDeviceIndex) {

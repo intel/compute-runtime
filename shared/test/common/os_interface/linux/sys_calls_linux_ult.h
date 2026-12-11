@@ -63,6 +63,7 @@ extern int (*sysCallsClose)(int fileDescriptor);
 extern int (*sysCallsPidfdOpen)(pid_t pid, unsigned int flags);
 extern int (*sysCallsPidfdGetfd)(int pidfd, int fd, unsigned int flags);
 extern int (*sysCallsPrctl)(int option, unsigned long arg);
+extern int (*sysCallsSchedGetCpu)();
 extern off_t (*sysCallsLseek)(int fd, off_t offset, int whence);
 extern int (*sysCallsSocket)(int domain, int type, int protocol);
 extern int (*sysCallsBind)(int sockfd, const struct sockaddr *addr, socklen_t addrlen);
@@ -138,6 +139,7 @@ extern int recvmsgCalled;
 extern int setsockoptCalled;
 extern int dupCalled;
 extern int getpidCalled;
+extern std::atomic<int> schedGetCpuCalled;
 extern int getrlimitCalled;
 
 extern std::vector<void *> mmapVector;

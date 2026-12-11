@@ -13,6 +13,7 @@
 #include <fcntl.h>
 #include <iostream>
 #include <poll.h>
+#include <sched.h>
 #include <string>
 #include <sys/file.h>
 #include <sys/ioctl.h>
@@ -329,6 +330,10 @@ int dup(int oldfd) {
 
 pid_t getpid() {
     return ::getpid();
+}
+
+int schedGetCpu() {
+    return ::sched_getcpu();
 }
 
 int getrlimit(int resource, struct rlimit *rlim) {

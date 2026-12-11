@@ -85,16 +85,16 @@ TEST_F(DrmMemoryManagerNumaTest, givenDeviceWithUnknownNumaNodeWhenGettingRootDe
     EXPECT_EQ(std::nullopt, memoryManager->getRootDeviceIndexClosestToPreferredNumaNode(unknownNodeRootDeviceIndices));
 }
 
-TEST_F(DrmMemoryManagerNumaTest, givenDefaultPolicyAndAffinityToSingleNodeWhenGettingRootDeviceIndexClosestToPreferredNumaNodeThenDeviceOnRunNodeIsReturned) {
+TEST_F(DrmMemoryManagerNumaTest, givenDefaultPolicyWhenGettingRootDeviceIndexClosestToPreferredNumaNodeThenDeviceOnNodeOfCurrentCpuIsReturned) {
     MockNumaLibrary numaLibrary(true);
     createMemoryManager({0, 1});
     RootDeviceIndicesContainer rootDeviceIndices = {0u, 1u};
     numaLibrary.setPolicy(MockNumaLibrary::mpolDefault, {});
 
-    numaLibrary.setRunNodes({1u});
+    numaLibrary.setCurrentNode(1u);
     EXPECT_EQ(std::optional<uint32_t>(1u), memoryManager->getRootDeviceIndexClosestToPreferredNumaNode(rootDeviceIndices));
 
-    numaLibrary.setRunNodes({0u});
+    numaLibrary.setCurrentNode(0u);
     EXPECT_EQ(std::optional<uint32_t>(0u), memoryManager->getRootDeviceIndexClosestToPreferredNumaNode(rootDeviceIndices));
 }
 
@@ -102,10 +102,6 @@ TEST_F(DrmMemoryManagerNumaTest, givenPolicyWithoutSingleNodeWhenGettingRootDevi
     MockNumaLibrary numaLibrary(true);
     createMemoryManager({0, 1});
     RootDeviceIndicesContainer rootDeviceIndices = {0u, 1u};
-    numaLibrary.setRunNodes({0u, 1u});
-
-    numaLibrary.setPolicy(MockNumaLibrary::mpolDefault, {});
-    EXPECT_EQ(std::nullopt, memoryManager->getRootDeviceIndexClosestToPreferredNumaNode(rootDeviceIndices));
 
     numaLibrary.setPolicy(MockNumaLibrary::mpolInterleave, {1u});
     EXPECT_EQ(std::nullopt, memoryManager->getRootDeviceIndexClosestToPreferredNumaNode(rootDeviceIndices));
@@ -172,7 +168,7 @@ TEST_F(DrmMemoryManagerNumaTest, givenNumaLibraryNotLoadedButAvailableWhenGettin
 
     RootDeviceIndicesContainer rootDeviceIndices = {0u, 1u};
     EXPECT_EQ(std::optional<uint32_t>(1u), memoryManager->getRootDeviceIndexClosestToPreferredNumaNode(rootDeviceIndices));
-    EXPECT_TRUE(MockNumaLibrary::isLoaded());
+    EXPECT_TRUE(MockNumaLibrary::numaLoaded);
     EXPECT_TRUE(memoryManager->rootDevicesOnMultipleNumaNodes);
 }
 
@@ -180,7 +176,7 @@ TEST_F(DrmMemoryManagerNumaTest, givenNumaLibraryNotAvailableWhenGettingRootDevi
     {
         MockNumaLibrary resetNumaLibraryState(true);
     }
-    ASSERT_FALSE(MockNumaLibrary::isLoaded());
+    ASSERT_FALSE(MockNumaLibrary::numaLoaded);
     createMemoryManager({0, 1});
 
     MockOsLibrary::loadLibraryNewObject = nullptr;

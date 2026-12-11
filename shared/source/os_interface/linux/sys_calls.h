@@ -83,6 +83,7 @@ ssize_t recvmsg(int sockfd, struct msghdr *msg, int flags);
 int setsockopt(int sockfd, int level, int optname, const void *optval, socklen_t optlen);
 int dup(int oldfd);
 pid_t getpid();
+int schedGetCpu();
 char **getEnviron();
 int getrlimit(int resource, struct rlimit *rlim);
 FILE *fdopen(int fd, const char *mode);

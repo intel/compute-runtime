@@ -900,6 +900,10 @@ TEST(SysCalls, WhenSysCallsGetNumThreadsCalledThenCallIsRedirectedToOs) {
     EXPECT_GT(result, 0u);
 }
 
+TEST(SysCalls, WhenSysCallsSchedGetCpuCalledThenCallIsRedirectedToOs) {
+    EXPECT_LE(0, NEO::SysCalls::schedGetCpu());
+}
+
 bool enableAlarm = true;
 int main(int argc, char **argv) {
     ::testing::InitGoogleTest(&argc, argv);

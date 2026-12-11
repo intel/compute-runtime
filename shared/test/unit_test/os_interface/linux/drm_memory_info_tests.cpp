@@ -396,6 +396,7 @@ struct WhiteBoxNumaLibrary : Linux::NumaLibrary {
     using NumaMaxNodePtr = NumaLibrary::NumaMaxNodePtr;
     using NumaNumPossibleNodesPtr = NumaLibrary::NumaNumPossibleNodesPtr;
     using Linux::NumaLibrary::getMemPolicyFunction;
+    using Linux::NumaLibrary::numaLoaded;
     using Linux::NumaLibrary::osLibrary;
 };
 
@@ -443,6 +444,7 @@ TEST(MemoryInfo, givenValidNumaLibraryPtrAndMemoryInfoWithoutMemoryPolicyEnabled
 TEST(MemoryInfo, givenMemoryInfoWithMemoryPolicyEnabledWhenCallingCreateGemExtWithNonHostAllocationThenIoctlIsReturnedWithoutMemPolicy) {
     DebugManagerStateRestore restorer;
     debugManager.flags.EnableHostAllocationMemPolicy.set(1);
+    VariableBackup<bool> numaLoadedBackup{&WhiteBoxNumaLibrary::numaLoaded, false};
     debugManager.flags.OverrideHostAllocationMemPolicyMode.set(-1);
     std::vector<MemoryRegion> regionInfo(3);
     regionInfo[0].region = {drm_i915_gem_memory_class::I915_MEMORY_CLASS_SYSTEM, 0};
@@ -494,6 +496,7 @@ TEST(MemoryInfo, givenMemoryInfoWithMemoryPolicyEnabledWhenCallingCreateGemExtWi
 TEST(MemoryInfo, givenMemoryInfoWithMemoryPolicyEnabledWhenCallingCreateGemExtForHostAllocationThenIoctlIsCalledWithMemoryPolicy) {
     DebugManagerStateRestore restorer;
     debugManager.flags.EnableHostAllocationMemPolicy.set(1);
+    VariableBackup<bool> numaLoadedBackup{&WhiteBoxNumaLibrary::numaLoaded, false};
     debugManager.flags.OverrideHostAllocationMemPolicyMode.set(-1);
     std::vector<MemoryRegion> regionInfo(3);
     regionInfo[0].region = {drm_i915_gem_memory_class::I915_MEMORY_CLASS_SYSTEM, 0};
@@ -560,6 +563,7 @@ TEST(MemoryInfo, givenMemoryInfoWithMemoryPolicyEnabledWhenCallingCreateGemExtFo
 TEST(MemoryInfo, givenMemoryInfoWithMemoryPolicyEnabledAndOverrideMemoryPolicyModeWhenCallingCreateGemExtForHostAllocationThenIoctlIsCalledWithMemoryPolicy) {
     DebugManagerStateRestore restorer;
     debugManager.flags.EnableHostAllocationMemPolicy.set(1);
+    VariableBackup<bool> numaLoadedBackup{&WhiteBoxNumaLibrary::numaLoaded, false};
     debugManager.flags.OverrideHostAllocationMemPolicyMode.set(0);
     std::vector<MemoryRegion> regionInfo(3);
     regionInfo[0].region = {drm_i915_gem_memory_class::I915_MEMORY_CLASS_SYSTEM, 0};
@@ -627,6 +631,7 @@ TEST(MemoryInfo, givenMemoryInfoWithMemoryPolicyEnabledAndOverrideMemoryPolicyMo
 TEST(MemoryInfo, givenMemoryInfoWithMemoryPolicyEnabledWhenCallingCreateGemExtWithIncorrectGetMemPolicyHandlerThenIoctlIsReturnedWithoutMemPolicy) {
     DebugManagerStateRestore restorer;
     debugManager.flags.EnableHostAllocationMemPolicy.set(1);
+    VariableBackup<bool> numaLoadedBackup{&WhiteBoxNumaLibrary::numaLoaded, false};
     debugManager.flags.OverrideHostAllocationMemPolicyMode.set(-1);
     std::vector<MemoryRegion> regionInfo(3);
     regionInfo[0].region = {drm_i915_gem_memory_class::I915_MEMORY_CLASS_SYSTEM, 0};
@@ -678,6 +683,7 @@ TEST(MemoryInfo, givenMemoryInfoWithMemoryPolicyEnabledWhenCallingCreateGemExtWi
 TEST(MemoryInfo, givenMemoryInfoWithMemoryPolicyEnabledAndInvalidOsLibraryWhenCallingInitializingNumaLibraryThenMemPolicyIsNotSupported) {
     DebugManagerStateRestore restorer;
     debugManager.flags.EnableHostAllocationMemPolicy.set(1);
+    VariableBackup<bool> numaLoadedBackup{&WhiteBoxNumaLibrary::numaLoaded, false};
     debugManager.flags.OverrideHostAllocationMemPolicyMode.set(-1);
     std::vector<MemoryRegion> regionInfo(3);
     regionInfo[0].region = {drm_i915_gem_memory_class::I915_MEMORY_CLASS_SYSTEM, 0};

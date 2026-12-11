@@ -19,7 +19,9 @@ using namespace NEO::Linux;
 
 struct WhiteBoxNumaLibrary : NumaLibrary {
   public:
+    using NumaLibrary::init;
     using NumaLibrary::numaLibNameStr;
+    using NumaLibrary::numaLoaded;
     using NumaLibrary::procGetMemPolicyStr;
     using NumaLibrary::procNumaAvailableStr;
     using NumaLibrary::procNumaMaxNodeStr;
@@ -51,7 +53,7 @@ TEST(NumaLibraryTests, givenNumaLibraryWithValidMockOsLibraryWhenCallingGetMemPo
 
     VariableBackup<decltype(NEO::OsLibrary::loadFunc)> funcBackup{&NEO::OsLibrary::loadFunc, MockOsLibraryCustom::load};
     EXPECT_TRUE(WhiteBoxNumaLibrary::init());
-    EXPECT_TRUE(WhiteBoxNumaLibrary::isLoaded());
+    EXPECT_TRUE(WhiteBoxNumaLibrary::numaLoaded);
     EXPECT_EQ(reinterpret_cast<WhiteBoxNumaLibrary::GetMemPolicyPtr>(memPolicyHandler), WhiteBoxNumaLibrary::getMemPolicyFunction);
     std::vector<unsigned long> memPolicyNodeMask;
     int mode = -1;
@@ -83,7 +85,7 @@ TEST(NumaLibraryTests, givenNumaLibraryWithInvalidMockOsLibraryWhenCallingLoadTh
 
     VariableBackup<decltype(NEO::OsLibrary::loadFunc)> funcBackup{&NEO::OsLibrary::loadFunc, MockOsLibraryCustom::load};
     EXPECT_FALSE(WhiteBoxNumaLibrary::init());
-    EXPECT_FALSE(WhiteBoxNumaLibrary::isLoaded());
+    EXPECT_FALSE(WhiteBoxNumaLibrary::numaLoaded);
     EXPECT_EQ(nullptr, MockOsLibrary::loadLibraryNewObject);
 
     MockOsLibrary::loadLibraryNewObject = new MockOsLibraryCustom(nullptr, true);
@@ -92,7 +94,7 @@ TEST(NumaLibraryTests, givenNumaLibraryWithInvalidMockOsLibraryWhenCallingLoadTh
     osLibrary->procMap[std::string(WhiteBoxNumaLibrary::procNumaMaxNodeStr)] = nullptr;
     osLibrary->procMap[std::string(WhiteBoxNumaLibrary::procGetMemPolicyStr)] = nullptr;
     EXPECT_FALSE(WhiteBoxNumaLibrary::init());
-    EXPECT_FALSE(WhiteBoxNumaLibrary::isLoaded());
+    EXPECT_FALSE(WhiteBoxNumaLibrary::numaLoaded);
     EXPECT_EQ(nullptr, MockOsLibrary::loadLibraryNewObject);
 
     MockOsLibrary::loadLibraryNewObject = new MockOsLibraryCustom(nullptr, true);
@@ -101,7 +103,7 @@ TEST(NumaLibraryTests, givenNumaLibraryWithInvalidMockOsLibraryWhenCallingLoadTh
     osLibrary->procMap[std::string(WhiteBoxNumaLibrary::procNumaMaxNodeStr)] = reinterpret_cast<void *>(numaMaxNodeHandler);
     osLibrary->procMap[std::string(WhiteBoxNumaLibrary::procGetMemPolicyStr)] = nullptr;
     EXPECT_FALSE(WhiteBoxNumaLibrary::init());
-    EXPECT_FALSE(WhiteBoxNumaLibrary::isLoaded());
+    EXPECT_FALSE(WhiteBoxNumaLibrary::numaLoaded);
     EXPECT_EQ(nullptr, MockOsLibrary::loadLibraryNewObject);
 
     MockOsLibrary::loadLibraryNewObject = new MockOsLibraryCustom(nullptr, true);
@@ -111,7 +113,7 @@ TEST(NumaLibraryTests, givenNumaLibraryWithInvalidMockOsLibraryWhenCallingLoadTh
     osLibrary->procMap[std::string(WhiteBoxNumaLibrary::procGetMemPolicyStr)] = reinterpret_cast<void *>(memPolicyHandler);
     osLibrary->procMap[std::string(WhiteBoxNumaLibrary::procNumaNumPossibleNodesStr)] = reinterpret_cast<void *>(numaNumPossibleNodesHandler);
     EXPECT_FALSE(WhiteBoxNumaLibrary::init());
-    EXPECT_FALSE(WhiteBoxNumaLibrary::isLoaded());
+    EXPECT_FALSE(WhiteBoxNumaLibrary::numaLoaded);
     EXPECT_EQ(nullptr, MockOsLibrary::loadLibraryNewObject);
 
     MockOsLibrary::loadLibraryNewObject = new MockOsLibraryCustom(nullptr, true);
@@ -121,7 +123,7 @@ TEST(NumaLibraryTests, givenNumaLibraryWithInvalidMockOsLibraryWhenCallingLoadTh
     osLibrary->procMap[std::string(WhiteBoxNumaLibrary::procGetMemPolicyStr)] = reinterpret_cast<void *>(memPolicyHandler);
     osLibrary->procMap[std::string(WhiteBoxNumaLibrary::procNumaNumPossibleNodesStr)] = reinterpret_cast<void *>(numaNumPossibleNodesHandler);
     EXPECT_FALSE(WhiteBoxNumaLibrary::init());
-    EXPECT_FALSE(WhiteBoxNumaLibrary::isLoaded());
+    EXPECT_FALSE(WhiteBoxNumaLibrary::numaLoaded);
     EXPECT_EQ(nullptr, MockOsLibrary::loadLibraryNewObject);
 
     MockOsLibrary::loadLibraryNewObject = new MockOsLibraryCustom(nullptr, true);
@@ -131,12 +133,12 @@ TEST(NumaLibraryTests, givenNumaLibraryWithInvalidMockOsLibraryWhenCallingLoadTh
     osLibrary->procMap[std::string(WhiteBoxNumaLibrary::procGetMemPolicyStr)] = reinterpret_cast<void *>(memPolicyHandler);
     osLibrary->procMap[std::string(WhiteBoxNumaLibrary::procNumaNumPossibleNodesStr)] = nullptr;
     EXPECT_FALSE(WhiteBoxNumaLibrary::init());
-    EXPECT_FALSE(WhiteBoxNumaLibrary::isLoaded());
+    EXPECT_FALSE(WhiteBoxNumaLibrary::numaLoaded);
     EXPECT_EQ(nullptr, MockOsLibrary::loadLibraryNewObject);
 
     MockOsLibrary::loadLibraryNewObject = nullptr;
     EXPECT_FALSE(WhiteBoxNumaLibrary::init());
-    EXPECT_FALSE(WhiteBoxNumaLibrary::isLoaded());
+    EXPECT_FALSE(WhiteBoxNumaLibrary::numaLoaded);
     EXPECT_EQ(nullptr, WhiteBoxNumaLibrary::osLibrary.get());
     WhiteBoxNumaLibrary::osLibrary.reset();
 }
@@ -145,7 +147,7 @@ TEST(NumaLibraryTests, givenNumaLibraryWithInvalidOsLibraryWhenCallingGetMemPoli
     MockOsLibrary::loadLibraryNewObject = new MockOsLibrary(nullptr, false);
     VariableBackup<decltype(NEO::OsLibrary::loadFunc)> funcBackup{&NEO::OsLibrary::loadFunc, MockOsLibrary::load};
     EXPECT_FALSE(WhiteBoxNumaLibrary::init());
-    EXPECT_FALSE(WhiteBoxNumaLibrary::isLoaded());
+    EXPECT_FALSE(WhiteBoxNumaLibrary::numaLoaded);
 
     MockOsLibrary::loadLibraryNewObject = nullptr;
     WhiteBoxNumaLibrary::osLibrary.reset();
@@ -155,7 +157,7 @@ TEST(NumaLibraryTests, givenNumaLibraryWithInvalidGetMemPolicyWhenCallingGetMemP
     MockOsLibrary::loadLibraryNewObject = new MockOsLibrary(nullptr, true);
     VariableBackup<decltype(NEO::OsLibrary::loadFunc)> funcBackup{&NEO::OsLibrary::loadFunc, MockOsLibrary::load};
     EXPECT_FALSE(WhiteBoxNumaLibrary::init());
-    EXPECT_FALSE(WhiteBoxNumaLibrary::isLoaded());
+    EXPECT_FALSE(WhiteBoxNumaLibrary::numaLoaded);
     EXPECT_EQ(nullptr, WhiteBoxNumaLibrary::getMemPolicyFunction);
     std::vector<unsigned long> memPolicyNodeMask;
     int mode = -1;
@@ -166,7 +168,7 @@ TEST(NumaLibraryTests, givenNumaLibraryWithInvalidGetMemPolicyWhenCallingGetMemP
 
 TEST(NumaLibraryTests, givenPolicyWithSingleNodeWhenGettingSinglePreferredNodeThenNodeIsReturned) {
     MockNumaLibrary numaLibrary(true);
-    ASSERT_TRUE(MockNumaLibrary::isLoaded());
+    ASSERT_TRUE(MockNumaLibrary::numaLoaded);
 
     const std::pair<int, uint32_t> policies[] = {
         {MockNumaLibrary::mpolBind, 1u},
@@ -183,7 +185,7 @@ TEST(NumaLibraryTests, givenPolicyWithSingleNodeWhenGettingSinglePreferredNodeTh
 
 TEST(NumaLibraryTests, givenPolicyWithoutSingleNodeWhenGettingSinglePreferredNodeThenNoNodeIsReturned) {
     MockNumaLibrary numaLibrary(true);
-    ASSERT_TRUE(MockNumaLibrary::isLoaded());
+    ASSERT_TRUE(MockNumaLibrary::numaLoaded);
 
     const std::pair<int, std::vector<uint32_t>> policies[] = {
         {MockNumaLibrary::mpolInterleave, {1u}},
@@ -197,73 +199,167 @@ TEST(NumaLibraryTests, givenPolicyWithoutSingleNodeWhenGettingSinglePreferredNod
     }
 }
 
-TEST(NumaLibraryTests, givenLocalAllocationPolicyAndAffinityToSingleNodeWhenGettingSinglePreferredNodeThenRunNodeIsReturnedAndMaskIsFreed) {
+TEST(NumaLibraryTests, givenLocalAllocationPolicyWhenGettingSinglePreferredNodeThenNodeOfCurrentCpuIsReturned) {
     MockNumaLibrary numaLibrary(true);
-    ASSERT_TRUE(MockNumaLibrary::isLoaded());
+    ASSERT_TRUE(MockNumaLibrary::numaLoaded);
 
     const std::pair<int, uint32_t> policies[] = {
         {MockNumaLibrary::mpolDefault, 1u},
         {MockNumaLibrary::mpolLocal, 0u},
         {MockNumaLibrary::mpolPreferred, 2u},
-        {MockNumaLibrary::mpolDefault, MockNumaLibrary::bitsPerNodeMaskElement + 1}};
-    uint32_t expectedFreeCalls = 0;
+        {MockNumaLibrary::mpolDefault, MockNumaLibrary::mockMaxNode}};
     for (const auto &[mode, expectedNode] : policies) {
         numaLibrary.setPolicy(mode, {});
-        numaLibrary.setRunNodes({expectedNode});
+        numaLibrary.setCurrentNode(expectedNode);
         EXPECT_EQ(std::optional<uint32_t>(expectedNode), MockNumaLibrary::getSinglePreferredNode()) << mode;
-        EXPECT_EQ(++expectedFreeCalls, MockNumaLibrary::runNodeMaskFreeCalls) << mode;
     }
 }
 
-TEST(NumaLibraryTests, givenLocalAllocationPolicyAndAffinityToMultipleNodesWhenGettingSinglePreferredNodeThenNoNodeIsReturnedAndMaskIsFreed) {
+TEST(NumaLibraryTests, givenSingleNodePolicyWhenGettingSinglePreferredNodeThenCurrentCpuIsNotQueried) {
     MockNumaLibrary numaLibrary(true);
-    ASSERT_TRUE(MockNumaLibrary::isLoaded());
-    numaLibrary.setRunNodes({0u, MockNumaLibrary::bitsPerNodeMaskElement});
-
-    const int modes[] = {MockNumaLibrary::mpolDefault, MockNumaLibrary::mpolLocal, MockNumaLibrary::mpolPreferred};
-    uint32_t expectedFreeCalls = 0;
-    for (const auto mode : modes) {
-        numaLibrary.setPolicy(mode, {});
-        EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode()) << mode;
-        EXPECT_EQ(++expectedFreeCalls, MockNumaLibrary::runNodeMaskFreeCalls) << mode;
-    }
-}
-
-TEST(NumaLibraryTests, givenSingleNodePolicyWhenGettingSinglePreferredNodeThenRunNodeMaskIsNotQueried) {
-    MockNumaLibrary numaLibrary(true);
-    ASSERT_TRUE(MockNumaLibrary::isLoaded());
+    ASSERT_TRUE(MockNumaLibrary::numaLoaded);
     numaLibrary.setPolicy(MockNumaLibrary::mpolBind, {1u});
-    numaLibrary.setRunNodes({0u});
+    numaLibrary.setCurrentNode(0u);
+    SysCalls::schedGetCpuCalled = 0;
 
     EXPECT_EQ(std::optional<uint32_t>(1u), MockNumaLibrary::getSinglePreferredNode());
-    EXPECT_EQ(0u, MockNumaLibrary::runNodeMaskFreeCalls);
+    EXPECT_EQ(0, SysCalls::schedGetCpuCalled);
 }
 
-TEST(NumaLibraryTests, givenLocalAllocationPolicyAndRunNodeMaskUnavailableWhenGettingSinglePreferredNodeThenNoNodeIsReturned) {
+TEST(NumaLibraryTests, givenLocalAllocationPolicyAndCurrentCpuWithUnknownNodeWhenGettingSinglePreferredNodeThenNoNodeIsReturned) {
     MockNumaLibrary numaLibrary(true);
-    ASSERT_TRUE(MockNumaLibrary::isLoaded());
+    MockNumaLibrary::onlineCpusAtInit = MockNumaLibrary::cpusPerMockNode;
+    ASSERT_TRUE(MockNumaLibrary::reinit(true));
     numaLibrary.setPolicy(MockNumaLibrary::mpolDefault, {});
-    numaLibrary.setRunNodes({1u});
+    numaLibrary.setCurrentNode(1u);
+    VariableBackup<int (*)(const char *, int)> accessBackup{&SysCalls::sysCallsAccess, [](const char *, int) { return -1; }};
 
-    MockNumaLibrary::getRunNodeMaskFails = true;
     EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode());
-    EXPECT_EQ(0u, MockNumaLibrary::runNodeMaskFreeCalls);
-    MockNumaLibrary::getRunNodeMaskFails = false;
+}
 
-    {
-        VariableBackup<decltype(MockNumaLibrary::numaGetRunNodeMaskFunction)> getRunNodeMaskBackup{&MockNumaLibrary::numaGetRunNodeMaskFunction, nullptr};
-        EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode());
-    }
-    {
-        VariableBackup<decltype(MockNumaLibrary::numaBitmaskFreeFunction)> bitmaskFreeBackup{&MockNumaLibrary::numaBitmaskFreeFunction, nullptr};
-        EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode());
-    }
+TEST(NumaLibraryTests, givenCpuOnlinedAfterInitWhenGettingSinglePreferredNodeForLocalAllocationPolicyThenItsNodeIsLookedUpOnce) {
+    MockNumaLibrary numaLibrary(true);
+    MockNumaLibrary::onlineCpusAtInit = MockNumaLibrary::cpusPerMockNode;
+    ASSERT_TRUE(MockNumaLibrary::reinit(true));
+    numaLibrary.setPolicy(MockNumaLibrary::mpolDefault, {});
+    numaLibrary.setCurrentNode(1u);
+    VariableBackup<decltype(SysCalls::sysCallsAccess)> accessBackup{&SysCalls::sysCallsAccess, &MockNumaLibrary::mockAccess};
+    VariableBackup<uint32_t> accessCalledBackup{&SysCalls::accessFuncCalled, 0u};
+
     EXPECT_EQ(std::optional<uint32_t>(1u), MockNumaLibrary::getSinglePreferredNode());
+    const auto accessCalls = SysCalls::accessFuncCalled;
+    EXPECT_NE(0u, accessCalls);
+    EXPECT_EQ(std::optional<uint32_t>(1u), MockNumaLibrary::getSinglePreferredNode());
+    EXPECT_EQ(accessCalls, SysCalls::accessFuncCalled);
+
+    numaLibrary.setCurrentNode(0u);
+    EXPECT_EQ(std::optional<uint32_t>(0u), MockNumaLibrary::getSinglePreferredNode());
+    EXPECT_EQ(accessCalls, SysCalls::accessFuncCalled);
+}
+
+TEST(NumaLibraryTests, givenNodeToCpusFailsForNodeAtInitWhenGettingSinglePreferredNodeForLocalAllocationPolicyThenOtherNodesKeepTheirCpus) {
+    MockNumaLibrary numaLibrary(true);
+    MockNumaLibrary::nodeToCpusFailingNode = 1;
+    ASSERT_TRUE(MockNumaLibrary::reinit(true));
+    numaLibrary.setPolicy(MockNumaLibrary::mpolDefault, {});
+    numaLibrary.setCurrentNode(0u);
+
+    EXPECT_EQ(std::optional<uint32_t>(0u), MockNumaLibrary::getSinglePreferredNode());
+}
+
+TEST(NumaLibraryTests, givenCpusOnNodeNotInAllNodesMaskWhenGettingSinglePreferredNodeForLocalAllocationPolicyThenNoNodeIsReturnedForTheseCpus) {
+    MockNumaLibrary numaLibrary(true);
+    MockNumaLibrary::allNodesMask = MockNumaLibrary::createNodeMask({0u});
+    VariableBackup<decltype(SysCalls::sysCallsAccess)> accessBackup{&SysCalls::sysCallsAccess, &MockNumaLibrary::mockAccess};
+    for (const auto onlineCpusAtInit : {static_cast<uint32_t>(MockNumaLibrary::mockPossibleCpus), 0u}) {
+        MockNumaLibrary::onlineCpusAtInit = onlineCpusAtInit;
+        ASSERT_TRUE(MockNumaLibrary::reinit(true));
+        numaLibrary.setPolicy(MockNumaLibrary::mpolDefault, {});
+
+        numaLibrary.setCurrentNode(0u);
+        EXPECT_EQ(std::optional<uint32_t>(0u), MockNumaLibrary::getSinglePreferredNode()) << onlineCpusAtInit;
+        numaLibrary.setCurrentNode(1u);
+        EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode()) << onlineCpusAtInit;
+    }
+}
+
+TEST(NumaLibraryTests, givenNodeBeyondAllNodesMaskSizeWhenGettingSinglePreferredNodeForLocalAllocationPolicyThenNoNodeIsReturnedForCpusOfThisNode) {
+    MockNumaLibrary numaLibrary(true);
+    VariableBackup<unsigned long> allNodesSizeBackup{&MockNumaLibrary::allNodes.size, 1ul};
+    ASSERT_TRUE(MockNumaLibrary::reinit(true));
+    numaLibrary.setPolicy(MockNumaLibrary::mpolDefault, {});
+
+    numaLibrary.setCurrentNode(0u);
+    EXPECT_EQ(std::optional<uint32_t>(0u), MockNumaLibrary::getSinglePreferredNode());
+    numaLibrary.setCurrentNode(1u);
+    EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode());
+}
+
+TEST(NumaLibraryTests, givenCurrentCpuNegativeOrBeyondPossibleCpusWhenGettingSinglePreferredNodeForLocalAllocationPolicyThenNoNodeIsReturned) {
+    MockNumaLibrary numaLibrary(true);
+    ASSERT_TRUE(MockNumaLibrary::numaLoaded);
+    numaLibrary.setPolicy(MockNumaLibrary::mpolDefault, {});
+
+    for (const auto cpu : {-1, MockNumaLibrary::mockPossibleCpus}) {
+        MockNumaLibrary::currentCpu = cpu;
+        EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode()) << cpu;
+    }
+}
+
+TEST(NumaLibraryTests, givenNumaLibraryWithoutAllNodesMaskOrWithoutPossibleCpusWhenGettingSinglePreferredNodeForLocalAllocationPolicyThenNoNodeIsReturned) {
+    MockNumaLibrary numaLibrary(true);
+    ASSERT_TRUE(MockNumaLibrary::reinitWithout(MockNumaLibrary::procNumaAllNodesPtrStr));
+    numaLibrary.setPolicy(MockNumaLibrary::mpolDefault, {});
+    numaLibrary.setCurrentNode(1u);
+    EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode());
+
+    MockNumaLibrary::allNodesPtr = nullptr;
+    ASSERT_TRUE(MockNumaLibrary::reinit(true));
+    EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode());
+
+    MockNumaLibrary::allNodesPtr = &MockNumaLibrary::allNodes;
+    MockNumaLibrary::possibleCpusRetVal = 0;
+    MockNumaLibrary::nodeToCpusCalled = 0;
+    ASSERT_TRUE(MockNumaLibrary::reinit(true));
+    EXPECT_EQ(0u, MockNumaLibrary::nodeToCpusCalled);
+    EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode());
+
+    MockNumaLibrary::possibleCpusRetVal = MockNumaLibrary::mockPossibleCpus;
+    MockNumaLibrary::nodeToCpusCalled = 0;
+    ASSERT_TRUE(MockNumaLibrary::reinitWithout(MockNumaLibrary::procNumaNumPossibleCpusStr));
+    EXPECT_EQ(0u, MockNumaLibrary::nodeToCpusCalled);
+    EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode());
+}
+
+TEST(NumaLibraryTests, givenNumaLibraryWithoutNodeToCpusFunctionWhenGettingSinglePreferredNodeForLocalAllocationPolicyThenNoNodeIsReturned) {
+    MockNumaLibrary numaLibrary(true);
+    ASSERT_TRUE(MockNumaLibrary::reinitWithout(MockNumaLibrary::procNumaNodeToCpusStr));
+    numaLibrary.setPolicy(MockNumaLibrary::mpolDefault, {});
+    numaLibrary.setCurrentNode(1u);
+
+    EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode());
+}
+
+TEST(NumaLibraryTests, givenNumaLibraryNotLoadedWhenGettingSinglePreferredNodeThenNoNodeIsReturned) {
+    MockNumaLibrary numaLibrary(true);
+    numaLibrary.setPolicy(MockNumaLibrary::mpolBind, {1u});
+    MockNumaLibrary::numaLoaded = false;
+
+    EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode());
+}
+
+TEST(NumaLibraryTests, givenNumaLibraryLoadedWhenInitIfNotLoadedThenLibraryIsNotInitializedAgain) {
+    MockNumaLibrary numaLibrary(true);
+    ASSERT_TRUE(MockNumaLibrary::numaLoaded);
+    MockOsLibrary::loadLibraryNewObject = nullptr;
+    VariableBackup<decltype(NEO::OsLibrary::loadFunc)> loadFuncBackup{&NEO::OsLibrary::loadFunc, MockOsLibrary::load};
+
+    EXPECT_TRUE(MockNumaLibrary::initIfNotLoaded());
 }
 
 TEST(NumaLibraryTests, givenGetMemPolicyFailsWhenGettingSinglePreferredNodeThenNoNodeIsReturned) {
     MockNumaLibrary numaLibrary(true);
-    ASSERT_TRUE(MockNumaLibrary::isLoaded());
+    ASSERT_TRUE(MockNumaLibrary::numaLoaded);
     numaLibrary.setPolicy(MockNumaLibrary::mpolBind, {1u});
     MockNumaLibrary::getMemPolicyRetVal = -1;
 
@@ -272,7 +368,7 @@ TEST(NumaLibraryTests, givenGetMemPolicyFailsWhenGettingSinglePreferredNodeThenN
 
 TEST(NumaLibraryTests, givenNumaDistanceAvailableWhenGettingDistanceThenDistanceIsReturnedAndZeroIsReportedAsUnknown) {
     MockNumaLibrary numaLibrary(true);
-    ASSERT_TRUE(MockNumaLibrary::isLoaded());
+    ASSERT_TRUE(MockNumaLibrary::numaLoaded);
 
     EXPECT_EQ(MockNumaLibrary::localDistance, MockNumaLibrary::getDistance(1u, 1u));
     EXPECT_EQ(MockNumaLibrary::remoteDistance, MockNumaLibrary::getDistance(0u, 1u));
@@ -284,9 +380,9 @@ TEST(NumaLibraryTests, givenNumaDistanceAvailableWhenGettingDistanceThenDistance
 TEST(NumaLibraryTests, givenNumaDistanceNotAvailableWhenGettingDistanceThenMinusOneIsReturned) {
     {
         MockNumaLibrary numaLibrary(false);
-        ASSERT_TRUE(MockNumaLibrary::isLoaded());
+        ASSERT_TRUE(MockNumaLibrary::numaLoaded);
         EXPECT_EQ(-1, MockNumaLibrary::getDistance(0u, 1u));
     }
-    EXPECT_FALSE(MockNumaLibrary::isLoaded());
+    EXPECT_FALSE(MockNumaLibrary::numaLoaded);
     EXPECT_EQ(-1, MockNumaLibrary::getDistance(0u, 1u));
 }
