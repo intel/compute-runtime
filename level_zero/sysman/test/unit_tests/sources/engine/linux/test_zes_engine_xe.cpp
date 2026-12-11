@@ -5,9 +5,9 @@
  *
  */
 
-#include "shared/source/os_interface/linux/xe/ioctl_helper_xe.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
+#include "shared/test/common/os_interface/linux/xe/mock_ioctl_helper_xe.h"
 
 #include "level_zero/sysman/source/api/engine/linux/sysman_os_engine_imp.h"
 #include "level_zero/sysman/test/unit_tests/sources/engine/linux/mock_engine_xe.h"
@@ -47,7 +47,10 @@ class ZesEngineFixtureXe : public SysmanDeviceFixture {
         });
         device = pSysmanDevice;
         MockNeoDrm *pDrm = new MockNeoDrm(const_cast<NEO::RootDeviceEnvironment &>(pSysmanDeviceImp->getRootDeviceEnvironment()));
-        pDrm->ioctlHelper = std::make_unique<NEO::IoctlHelperXe>(*pDrm);
+        auto ioctlHelper = std::make_unique<MockIoctlHelperXe>(*pDrm);
+        ioctlHelper->tileIdToGtId.push_back(0);
+        ioctlHelper->tileIdToMediaGtId.push_back(1);
+        pDrm->ioctlHelper = std::move(ioctlHelper);
         auto &osInterface = pSysmanDeviceImp->getRootDeviceEnvironment().osInterface;
         osInterface->setDriverModel(std::unique_ptr<MockNeoDrm>(pDrm));
 

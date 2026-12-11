@@ -186,18 +186,22 @@ class StackVec { // NOLINT(clang-analyzer-optin.performance.Padding)
     }
 
     DataType &back() {
+        OPTIONAL_UNRECOVERABLE_IF(this->empty());
         return *(this->end() - 1);
     }
 
     const DataType &back() const {
+        OPTIONAL_UNRECOVERABLE_IF(this->empty());
         return *(this->end() - 1);
     }
 
     DataType &operator[](std::size_t idx) {
+        OPTIONAL_UNRECOVERABLE_IF(idx >= this->size());
         return this->data()[idx];
     }
 
     const DataType &operator[](std::size_t idx) const {
+        OPTIONAL_UNRECOVERABLE_IF(idx >= this->size());
         return this->data()[idx];
     }
 

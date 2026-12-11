@@ -358,6 +358,32 @@ TEST(StackVec, GivenInitialSizeWhenCreatingThenResizeOccurs) {
     EXPECT_EQ(10U, vec1.size());
 }
 
+TEST(StackVec, givenIndexOutsideOfSizeWhenAccessingElementThenAbortIsCalled) {
+    StackVec<int, 4> onStackVec = {1, 2};
+    const auto &constOnStackVec = onStackVec;
+    EXPECT_EQ(2, onStackVec[1]);
+    EXPECT_THROW(static_cast<void>(onStackVec[2]), std::exception);
+    EXPECT_THROW(static_cast<void>(constOnStackVec[2]), std::exception);
+    EXPECT_THROW(static_cast<void>(onStackVec.at(3)), std::exception);
+    EXPECT_THROW(static_cast<void>(constOnStackVec.at(3)), std::exception);
+
+    StackVec<int, 1> dynamicVec = {1, 2};
+    ASSERT_TRUE(dynamicVec.usesDynamicMem());
+    EXPECT_EQ(2, dynamicVec[1]);
+    EXPECT_THROW(static_cast<void>(dynamicVec[2]), std::exception);
+}
+
+TEST(StackVec, givenEmptyStackVecWhenAccessingBackThenAbortIsCalled) {
+    StackVec<int, 4> vec;
+    const auto &constVec = vec;
+    EXPECT_THROW(static_cast<void>(vec.back()), std::exception);
+    EXPECT_THROW(static_cast<void>(constVec.back()), std::exception);
+
+    vec.push_back(7);
+    EXPECT_EQ(7, vec.back());
+    EXPECT_EQ(7, constVec.back());
+}
+
 TEST(StackVec, WhenCopyingByConstructorThenCopyIsCorrect) {
     using Type = int;
     constexpr size_t sizeBase = 7;

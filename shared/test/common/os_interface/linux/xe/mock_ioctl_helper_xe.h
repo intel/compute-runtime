@@ -32,6 +32,7 @@ struct MockIoctlHelperXe : IoctlHelperXe {
     using IoctlHelperXe::queryHwIpVersion;
     using IoctlHelperXe::setContextProperties;
     using IoctlHelperXe::tileIdToGtId;
+    using IoctlHelperXe::tileIdToMediaGtId;
     using IoctlHelperXe::updateBindInfo;
     using IoctlHelperXe::UserFenceExtension;
     using IoctlHelperXe::xeGetAdviseOperationName;
