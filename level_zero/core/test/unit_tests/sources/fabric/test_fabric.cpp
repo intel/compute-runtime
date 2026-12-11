@@ -492,6 +492,22 @@ TEST_F(FabricEdgeFixture, givenSubDevicesOfSameRootDeviceWhenEdgesAreCreatedThen
     EXPECT_EQ(NEO::FabricLinkTypes::mdfi, FabricEdge::fromHandle(edges[0])->linkType);
 }
 
+TEST_F(FabricEdgeFixture, givenSubDevicesAreSeparatePhysicalAdaptersWhenEdgesAreCreatedThenNoEdgeIsReportedBetweenSubDevices) {
+    auto neoDevice = driverHandle->devices[0]->getNEODevice();
+    ASSERT_LE(2u, neoDevice->getNumSubDevices());
+    neoDevice->getRootDeviceEnvironmentRef().getMutableHardwareInfo()->capabilityTable.numPhysicalAdapters = neoDevice->getNumSubDevices();
+
+    uint32_t count = 0;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, driverHandle->fabricVertexGetExp(&count, nullptr));
+
+    auto &subVertices = driverHandle->fabricVertices[0]->subVertices;
+    ASSERT_LE(2u, subVertices.size());
+
+    count = 0;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, driverHandle->fabricEdgeGetExp(subVertices[0], subVertices[1], &count, nullptr));
+    EXPECT_EQ(0u, count);
+}
+
 TEST_F(FabricEdgeFixture, givenStypeAndPNextSetWhenZeFabricEdgeGetPropertiesExpIsCalledThenStypeAndPNextArePreservedAndPropertiesAreReturned) {
     uint32_t count = 0;
     EXPECT_EQ(ZE_RESULT_SUCCESS, driverHandle->fabricVertexGetExp(&count, nullptr));

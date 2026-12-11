@@ -9,6 +9,7 @@
 
 #include "shared/source/execution_environment/execution_environment.h"
 #include "shared/source/execution_environment/root_device_environment.h"
+#include "shared/source/helpers/hw_info.h"
 #include "shared/source/helpers/string.h"
 
 #include "level_zero/core/source/device/device.h"
@@ -64,7 +65,9 @@ FabricVertex *FabricVertex::createFromDevice(Device *device) {
     }
 
     fabricVertex->pFabricDeviceInterfaces[FabricDeviceInterface::Type::iaf] = FabricDeviceInterface::createFabricDeviceInterfaceIaf(fabricVertex);
-    fabricVertex->pFabricDeviceInterfaces[FabricDeviceInterface::Type::mdfi] = FabricDeviceInterface::createFabricDeviceInterfaceMdfi(fabricVertex);
+    if (device->getHwInfo().capabilityTable.numPhysicalAdapters <= 1u) {
+        fabricVertex->pFabricDeviceInterfaces[FabricDeviceInterface::Type::mdfi] = FabricDeviceInterface::createFabricDeviceInterfaceMdfi(fabricVertex);
+    }
 
     for (auto const &fabricDeviceInterface : fabricVertex->pFabricDeviceInterfaces) {
         fabricDeviceInterface.second->enumerate();
