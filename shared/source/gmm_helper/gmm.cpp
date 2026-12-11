@@ -500,10 +500,7 @@ void Gmm::applyPhysicalAdapterIndex(const StorageInfo &storageInfo) {
 
 void Gmm::applyDebugOverrides() {
     if (-1 != debugManager.flags.OverrideGmmResourceUsageField.get()) {
-        const auto gmmUsage = static_cast<GMM_RESOURCE_USAGE_TYPE>(debugManager.flags.OverrideGmmResourceUsageField.get());
-        auto *resourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(this->resourceParamsData.data());
-        resourceParams->Usage = gmmUsage;
-        this->resourceUsageType = fromGmmResourceUsage(gmmUsage);
+        this->setResourceUsageType(static_cast<GmmResourceUsageType>(debugManager.flags.OverrideGmmResourceUsageField.get()));
     }
 
     if (true == (debugManager.flags.ForceAllResourcesUncached.get())) {

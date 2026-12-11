@@ -15,6 +15,5 @@ namespace NEO {
 enum class GmmResourceUsageType : uint32_t;
 
 GMM_RESOURCE_USAGE_TYPE_ENUM toGmmResourceUsage(GmmResourceUsageType usage);
-GmmResourceUsageType fromGmmResourceUsage(GMM_RESOURCE_USAGE_TYPE_ENUM usage);
 
 } // namespace NEO

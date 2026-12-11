@@ -172,7 +172,7 @@ HWTEST_F(GmmTests, givenVariousCacheableDebugSettingsTheCacheableFieldIsProgramm
 
 TEST_F(GmmTests, givenOverrideGmmResourceUsageFieldWhenCreatingGmmThenResourceUsageIsOverridden) {
     DebugManagerStateRestore restore;
-    debugManager.flags.OverrideGmmResourceUsageField.set(GMM_RESOURCE_USAGE_OCL_IMAGE);
+    debugManager.flags.OverrideGmmResourceUsageField.set(static_cast<int32_t>(GmmResourceUsageType::oclImage));
     StorageInfo storageInfo{};
     GmmRequirements gmmRequirements{};
 

@@ -23,16 +23,4 @@ GMM_RESOURCE_USAGE_TYPE_ENUM toGmmResourceUsage(GmmResourceUsageType usage) {
     }
 }
 
-GmmResourceUsageType fromGmmResourceUsage(GMM_RESOURCE_USAGE_TYPE_ENUM usage) {
-    switch (usage) {
-#define NEO_GMM_RESOURCE_USAGE(neoName, gmmUsage) \
-    case gmmUsage:                                \
-        return GmmResourceUsageType::neoName;
-#include "gmm_resource_usages.inl"
-#undef NEO_GMM_RESOURCE_USAGE
-    default:
-        return GmmResourceUsageType::unknown;
-    }
-}
-
 } // namespace NEO

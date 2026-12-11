@@ -2096,15 +2096,3 @@ TEST(GmmResourceUsageTest, givenEachGmmResourceUsageWhenTranslatingToGmmResource
 TEST(GmmResourceUsageTest, givenUnknownGmmResourceUsageWhenTranslatingToGmmResourceUsageThenUnknownUsageIsReturned) {
     EXPECT_EQ(GMM_RESOURCE_USAGE_UNKNOWN, toGmmResourceUsage(GmmResourceUsageType::unknown));
 }
-
-TEST(GmmResourceUsageTest, givenEachGmmResourceUsageWhenTranslatingFromGmmResourceUsageThenSameUsageIsReturned) {
-#define NEO_GMM_RESOURCE_USAGE(neoName, gmmUsage) \
-    EXPECT_EQ(GmmResourceUsageType::neoName, fromGmmResourceUsage(gmmUsage));
-#include "gmm_resource_usages.inl"
-#undef NEO_GMM_RESOURCE_USAGE
-}
-
-TEST(GmmResourceUsageTest, givenGmmResourceUsageNotUsedByDriverWhenTranslatingFromGmmResourceUsageThenUnknownUsageIsReturned) {
-    EXPECT_EQ(GmmResourceUsageType::unknown, fromGmmResourceUsage(GMM_RESOURCE_USAGE_UNKNOWN));
-    EXPECT_EQ(GmmResourceUsageType::unknown, fromGmmResourceUsage(GMM_RESOURCE_USAGE_OCL_IMAGE_FROM_BUFFER));
-}
