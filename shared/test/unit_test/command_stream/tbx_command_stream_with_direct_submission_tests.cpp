@@ -8,6 +8,7 @@
 #include "shared/source/command_stream/command_stream_receiver_with_aub_dump.h"
 #include "shared/source/command_stream/command_stream_receiver_with_aub_dump.inl"
 #include "shared/source/direct_submission/direct_submission_hw.h"
+#include "shared/source/direct_submission/dispatchers/blitter_dispatcher.h"
 #include "shared/source/direct_submission/dispatchers/render_dispatcher.h"
 #include "shared/source/helpers/hardware_context_controller.h"
 #include "shared/source/helpers/ptr_math.h"
@@ -530,6 +531,26 @@ HWTEST_TEMPLATED_F(TbxCommandStreamBlitterDirectSubmissionTests, givenStartedBli
     auto *tbxCsr = getCsr<FamilyType>();
 
     EXPECT_TRUE(isPreviousRingBufferUploadedWhenRingBuffersAreSwitched(*tbxCsr, tbxCsr->blitterDirectSubmission, *mockAubManager, *pDevice->executionEnvironment->memoryManager, pDevice->getDeviceBitfield()));
+}
+
+HWTEST_TEMPLATED_F(TbxCommandStreamDirectSubmissionTests, givenDirectSubmissionDispatchFailsWhenFlushIsCalledThenDispatchStatusIsReturned) {
+    auto *tbxCsr = getCsr<FamilyType>();
+    auto directSubmission = std::make_unique<MockOsAgnosticDirectSubmission<FamilyType, RenderDispatcher<FamilyType>>>(*tbxCsr);
+    directSubmission->forcedDispatchStatus = SubmissionStatus::outOfMemory;
+    tbxCsr->directSubmission = std::move(directSubmission);
+    tbxCsr->completionFenceValuePointer = tbxCsr->directSubmission->getCompletionValuePointer();
+
+    EXPECT_EQ(SubmissionStatus::outOfMemory, flushEmptyCommandBuffer(*tbxCsr, *pDevice->executionEnvironment->memoryManager, pDevice->getDeviceBitfield()));
+}
+
+HWTEST_TEMPLATED_F(TbxCommandStreamBlitterDirectSubmissionTests, givenBlitterDirectSubmissionDispatchFailsWhenFlushIsCalledThenDispatchStatusIsReturned) {
+    auto *tbxCsr = getCsr<FamilyType>();
+    auto directSubmission = std::make_unique<MockOsAgnosticDirectSubmission<FamilyType, BlitterDispatcher<FamilyType>>>(*tbxCsr);
+    directSubmission->forcedDispatchStatus = SubmissionStatus::outOfMemory;
+    tbxCsr->blitterDirectSubmission = std::move(directSubmission);
+    tbxCsr->completionFenceValuePointer = tbxCsr->blitterDirectSubmission->getCompletionValuePointer();
+
+    EXPECT_EQ(SubmissionStatus::outOfMemory, flushEmptyCommandBuffer(*tbxCsr, *pDevice->executionEnvironment->memoryManager, pDevice->getDeviceBitfield()));
 }
 
 HWTEST_TEMPLATED_F(TbxCommandStreamDirectSubmissionTests, givenRelaxedOrderingNotInitializedWhenSubmittingThenSchedulerIsNotUploaded) {

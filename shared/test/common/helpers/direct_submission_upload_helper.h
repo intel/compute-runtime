@@ -40,6 +40,17 @@ struct DirectSubmissionCommandBufferUploadResult {
     bool aubWritableAfterFlush = false;
 };
 
+inline SubmissionStatus flushEmptyCommandBuffer(CommandStreamReceiver &csr, MemoryManager &memoryManager, const DeviceBitfield deviceBitfield) {
+    auto commandBuffer = memoryManager.allocateGraphicsMemoryWithProperties(MockAllocationProperties{csr.getRootDeviceIndex(), MemoryConstants::pageSize, deviceBitfield});
+    LinearStream commandStream(commandBuffer);
+    BatchBuffer batchBuffer = BatchBufferHelper::createDefaultBatchBuffer(commandStream.getGraphicsAllocation(), &commandStream, commandStream.getUsed());
+    batchBuffer.endCmdPtr = commandStream.getCpuBase();
+    ResidencyContainer allocationsForResidency;
+    auto status = csr.flush(batchBuffer, allocationsForResidency);
+    memoryManager.freeGraphicsMemory(commandBuffer);
+    return status;
+}
+
 template <typename FamilyType>
 DirectSubmissionCommandBufferUploadResult flushCommandBufferOnStartedDirectSubmission(CommandStreamReceiver &csr, MockAubManager &mockAubManager, MemoryManager &memoryManager, const DeviceBitfield deviceBitfield) {
     auto commandBuffer = memoryManager.allocateGraphicsMemoryWithProperties(MockAllocationProperties{csr.getRootDeviceIndex(), true, MemoryConstants::pageSize, AllocationType::commandBuffer, deviceBitfield});

@@ -875,8 +875,8 @@ struct MockDrmDirectSubmissionDispatchCommandBuffer : public DrmDirectSubmission
     ADDMETHOD_NOBASE(dispatchCommandBuffer, bool, false,
                      (BatchBuffer & batchBuffer, FlushStampTracker &flushStamp));
 
-    void setDispatchErrorCode(uint32_t errorCode) {
-        this->dispatchErrorCode = errorCode;
+    void setDispatchStatus(SubmissionStatus status) {
+        this->dispatchStatus = status;
     }
 };
 
@@ -889,19 +889,19 @@ struct MockDrmBlitterDirectSubmissionDispatchCommandBuffer : public DrmDirectSub
     ADDMETHOD_NOBASE(dispatchCommandBuffer, bool, false,
                      (BatchBuffer & batchBuffer, FlushStampTracker &flushStamp));
 
-    void setDispatchErrorCode(uint32_t errorCode) {
-        this->dispatchErrorCode = errorCode;
+    void setDispatchStatus(SubmissionStatus status) {
+        this->dispatchStatus = status;
     }
 };
 
-HWTEST_TEMPLATED_F(DrmCommandStreamDirectSubmissionTest, givenDirectSubmissionFailsThenFlushReturnsError) {
+HWTEST_TEMPLATED_F(DrmCommandStreamDirectSubmissionTest, givenDirectSubmissionFailsThenFlushReturnsDispatchStatus) {
     auto testedCsr = static_cast<TestedDrmCommandStreamReceiver<FamilyType> *>(csr);
     testedCsr->completionFenceValuePointer = nullptr;
     testedCsr->stopDirectSubmission(false, false);
     testedCsr->directSubmission = std::make_unique<MockDrmDirectSubmissionDispatchCommandBuffer<FamilyType>>(*device->getDefaultEngine().commandStreamReceiver);
     auto directSubmission = testedCsr->directSubmission.get();
     static_cast<MockDrmDirectSubmissionDispatchCommandBuffer<FamilyType> *>(directSubmission)->dispatchCommandBufferResult = false;
-    static_cast<MockDrmDirectSubmissionDispatchCommandBuffer<FamilyType> *>(directSubmission)->setDispatchErrorCode(ENXIO);
+    static_cast<MockDrmDirectSubmissionDispatchCommandBuffer<FamilyType> *>(directSubmission)->setDispatchStatus(NEO::SubmissionStatus::outOfMemory);
 
     auto &cs = csr->getCS();
     CommandStreamReceiverHw<FamilyType>::addBatchBufferEnd(cs, nullptr);
@@ -913,17 +913,17 @@ HWTEST_TEMPLATED_F(DrmCommandStreamDirectSubmissionTest, givenDirectSubmissionFa
 
     auto res = csr->flush(batchBuffer, csr->getResidencyAllocations());
     EXPECT_GT(static_cast<MockDrmDirectSubmissionDispatchCommandBuffer<FamilyType> *>(directSubmission)->dispatchCommandBufferCalled, 0u);
-    EXPECT_NE(NEO::SubmissionStatus::success, res);
+    EXPECT_EQ(NEO::SubmissionStatus::outOfMemory, res);
 }
 
-HWTEST_TEMPLATED_F(DrmCommandStreamBlitterDirectSubmissionTest, givenBlitterDirectSubmissionFailsThenFlushReturnsError) {
+HWTEST_TEMPLATED_F(DrmCommandStreamBlitterDirectSubmissionTest, givenBlitterDirectSubmissionFailsThenFlushReturnsDispatchStatus) {
     auto testedCsr = static_cast<TestedDrmCommandStreamReceiver<FamilyType> *>(csr);
     testedCsr->completionFenceValuePointer = nullptr;
     testedCsr->stopDirectSubmission(false, false);
     testedCsr->blitterDirectSubmission = std::make_unique<MockDrmBlitterDirectSubmissionDispatchCommandBuffer<FamilyType>>(*csr);
     auto blitterDirectSubmission = testedCsr->blitterDirectSubmission.get();
     static_cast<MockDrmBlitterDirectSubmissionDispatchCommandBuffer<FamilyType> *>(blitterDirectSubmission)->dispatchCommandBufferResult = false;
-    static_cast<MockDrmBlitterDirectSubmissionDispatchCommandBuffer<FamilyType> *>(blitterDirectSubmission)->setDispatchErrorCode(ENXIO);
+    static_cast<MockDrmBlitterDirectSubmissionDispatchCommandBuffer<FamilyType> *>(blitterDirectSubmission)->setDispatchStatus(NEO::SubmissionStatus::outOfMemory);
 
     auto &cs = csr->getCS();
     CommandStreamReceiverHw<FamilyType>::addBatchBufferEnd(cs, nullptr);
@@ -935,7 +935,7 @@ HWTEST_TEMPLATED_F(DrmCommandStreamBlitterDirectSubmissionTest, givenBlitterDire
 
     auto res = csr->flush(batchBuffer, csr->getResidencyAllocations());
     EXPECT_GT(static_cast<MockDrmBlitterDirectSubmissionDispatchCommandBuffer<FamilyType> *>(blitterDirectSubmission)->dispatchCommandBufferCalled, 0u);
-    EXPECT_NE(NEO::SubmissionStatus::success, res);
+    EXPECT_EQ(NEO::SubmissionStatus::outOfMemory, res);
 }
 
 HWTEST2_TEMPLATED_F(DrmCommandStreamUllsLightTest, givenDirectSubmissionLightWhenNewResourcesAddedThenAddToResidencyContainer, IsXeLpg) {

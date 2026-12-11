@@ -24,6 +24,7 @@
 #include "shared/test/common/libult/ult_command_stream_receiver.h"
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/mocks/mock_io_functions.h"
+#include "shared/test/common/mocks/mock_memory_operations_handler.h"
 #include "shared/test/common/mocks/mock_os_context_win.h"
 #include "shared/test/common/mocks/windows/mock_wddm_allocation.h"
 #include "shared/test/common/os_interface/windows/wddm_fixture.h"
@@ -359,10 +360,8 @@ HWTEST_F(WddmDirectSubmissionTest, givenWddmWhenSwitchingRingBufferStartedThenEx
     bool ret = wddmDirectSubmission.initialize(true);
     EXPECT_TRUE(ret);
     size_t usedSpace = wddmDirectSubmission.ringCommandStream.getUsed();
-    uint64_t expectedGpuVa = wddmDirectSubmission.ringBuffers[0].ringBuffer->getGpuAddress() + usedSpace;
 
-    uint64_t gpuVa = wddmDirectSubmission.switchRingBuffers(nullptr);
-    EXPECT_EQ(expectedGpuVa, gpuVa);
+    EXPECT_TRUE(wddmDirectSubmission.switchRingBuffers(nullptr));
     EXPECT_EQ(wddmDirectSubmission.ringBuffers[1].ringBuffer, wddmDirectSubmission.ringCommandStream.getGraphicsAllocation());
 
     LinearStream tmpCmdBuffer;
@@ -388,10 +387,7 @@ HWTEST_F(WddmDirectSubmissionTest, givenWddmWhenSwitchingRingBufferNotStartedThe
     size_t usedSpace = wddmDirectSubmission.ringCommandStream.getUsed();
     EXPECT_EQ(0u, usedSpace);
 
-    uint64_t expectedGpuVa = wddmDirectSubmission.ringBuffers[0].ringBuffer->getGpuAddress();
-
-    uint64_t gpuVa = wddmDirectSubmission.switchRingBuffers(nullptr);
-    EXPECT_EQ(expectedGpuVa, gpuVa);
+    EXPECT_TRUE(wddmDirectSubmission.switchRingBuffers(nullptr));
     EXPECT_EQ(wddmDirectSubmission.ringBuffers[1].ringBuffer, wddmDirectSubmission.ringCommandStream.getGraphicsAllocation());
 
     LinearStream tmpCmdBuffer;
@@ -487,6 +483,21 @@ HWTEST_F(WddmDirectSubmissionTest, givenStoppedRingNonHardwareCsrRelaxedOrdering
     wddmDirectSubmission.ringStart = false;
 }
 
+HWTEST_F(WddmDirectSubmissionTest, givenNoRingBufferAvailableWhenFlushingMonitorFenceThenAbortIsCalled) {
+    MockMemoryOperations memoryOperations;
+    MockWddmDirectSubmission<FamilyType, RenderDispatcher<FamilyType>> wddmDirectSubmission(*device->getDefaultEngine().commandStreamReceiver);
+    EXPECT_TRUE(wddmDirectSubmission.initialize(false));
+    ASSERT_LT(wddmDirectSubmission.ringBuffers.size(), wddmDirectSubmission.maxRingBufferCount);
+    for (auto &ringBuffer : wddmDirectSubmission.ringBuffers) {
+        ringBuffer.completionFenceForSwitch = std::numeric_limits<uint64_t>::max();
+    }
+    memoryOperations.makeResidentWithinOsContextResult = MemoryOperationsStatus::outOfMemory;
+    wddmDirectSubmission.memoryOperationHandler = &memoryOperations;
+    wddmDirectSubmission.ringCommandStream.getSpace(wddmDirectSubmission.ringCommandStream.getAvailableSpace());
+
+    EXPECT_THROW(wddmDirectSubmission.flushMonitorFence(false), std::exception);
+}
+
 HWTEST_F(WddmDirectSubmissionTest, givenDirectSubmissionNewResourceTlbFlushWhenHandleNewResourcesSubmissionThenDispatchProperCommands) {
     DebugManagerStateRestore restorer;
     debugManager.flags.DirectSubmissionNewResourceTlbFlush.set(1);
@@ -516,10 +527,8 @@ HWTEST_F(WddmDirectSubmissionTest, givenWddmWhenSwitchingRingBufferStartedAndWai
     uint64_t expectedWaitFence = 0x10ull;
     wddmDirectSubmission.ringBuffers[1u].completionFenceForSwitch = expectedWaitFence;
     size_t usedSpace = wddmDirectSubmission.ringCommandStream.getUsed();
-    uint64_t expectedGpuVa = wddmDirectSubmission.ringBuffers[0].ringBuffer->getGpuAddress() + usedSpace;
 
-    uint64_t gpuVa = wddmDirectSubmission.switchRingBuffers(nullptr);
-    EXPECT_EQ(expectedGpuVa, gpuVa);
+    EXPECT_TRUE(wddmDirectSubmission.switchRingBuffers(nullptr));
     EXPECT_EQ(wddmDirectSubmission.ringBuffers[2u].ringBuffer, wddmDirectSubmission.ringCommandStream.getGraphicsAllocation());
 
     LinearStream tmpCmdBuffer;
@@ -571,10 +580,8 @@ HWTEST_F(WddmDirectSubmissionTest, givenWddmWhenSwitchingRingBufferStartedAndWai
     uint64_t expectedWaitFence = 0x10ull;
     wddmDirectSubmission.ringBuffers[1u].completionFence = expectedWaitFence;
     size_t usedSpace = wddmDirectSubmission.ringCommandStream.getUsed();
-    uint64_t expectedGpuVa = wddmDirectSubmission.ringBuffers[0].ringBuffer->getGpuAddress() + usedSpace;
 
-    uint64_t gpuVa = wddmDirectSubmission.switchRingBuffers(nullptr);
-    EXPECT_EQ(expectedGpuVa, gpuVa);
+    EXPECT_TRUE(wddmDirectSubmission.switchRingBuffers(nullptr));
     EXPECT_EQ(wddmDirectSubmission.ringBuffers.size(), 2u);
     EXPECT_EQ(wddmDirectSubmission.ringBuffers[1u].ringBuffer, wddmDirectSubmission.ringCommandStream.getGraphicsAllocation());
 

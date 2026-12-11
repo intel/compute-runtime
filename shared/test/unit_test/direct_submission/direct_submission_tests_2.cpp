@@ -367,6 +367,52 @@ HWTEST_F(DirectSubmissionDispatchMiMemFenceTest, givenAsyncRingBufferBecomesInFl
     directSubmission.asyncNewRingBufferAllocation.get();
 }
 
+HWTEST_F(DirectSubmissionDispatchBufferTest, givenFullRingAndFailedAsyncAndSynchronousRingBufferAllocationWhenDispatchCommandBufferThenFalseIsReturnedWithOutOfMemoryStatus) {
+    auto memoryOperations = new MockMemoryOperations{};
+    pDevice->getRootDeviceEnvironmentRef().memoryOperationsInterface.reset(memoryOperations);
+    MockDirectSubmissionHw<FamilyType, RenderDispatcher<FamilyType>> directSubmission(*pDevice->getDefaultEngine().commandStreamReceiver);
+    FlushStampTracker flushStamp(true);
+    EXPECT_TRUE(directSubmission.initialize(false));
+
+    std::promise<GraphicsAllocation *> failedAllocationPromise;
+    failedAllocationPromise.set_value(nullptr);
+    directSubmission.asyncNewRingBufferAllocation = failedAllocationPromise.get_future();
+    directSubmission.disableNonBlockingFetch = true;
+    directSubmission.isCompletedReturn = false;
+    memoryOperations->makeResidentWithinOsContextResult = MemoryOperationsStatus::outOfMemory;
+    directSubmission.ringCommandStream.getSpace(directSubmission.ringCommandStream.getAvailableSpace());
+    const auto ringBuffersCountBefore = directSubmission.ringBuffers.size();
+    const auto submitCountBefore = directSubmission.submitCount;
+
+    EXPECT_FALSE(directSubmission.dispatchCommandBuffer(batchBuffer, flushStamp));
+    EXPECT_EQ(SubmissionStatus::outOfMemory, directSubmission.getDispatchStatus());
+    EXPECT_EQ(ringBuffersCountBefore, directSubmission.ringBuffers.size());
+    EXPECT_EQ(submitCountBefore, directSubmission.submitCount);
+}
+
+HWTEST_F(DirectSubmissionDispatchBufferTest, givenFullRingAndFailedAsyncRingBufferAllocationWhenDispatchCommandBufferThenRingBufferIsAllocatedSynchronouslyAndDispatchSucceeds) {
+    pDevice->getRootDeviceEnvironmentRef().memoryOperationsInterface.reset(new MockMemoryOperations{});
+    MockDirectSubmissionHw<FamilyType, RenderDispatcher<FamilyType>> directSubmission(*pDevice->getDefaultEngine().commandStreamReceiver);
+    FlushStampTracker flushStamp(true);
+    EXPECT_TRUE(directSubmission.initialize(false));
+
+    std::promise<GraphicsAllocation *> failedAllocationPromise;
+    failedAllocationPromise.set_value(nullptr);
+    directSubmission.asyncNewRingBufferAllocation = failedAllocationPromise.get_future();
+    directSubmission.disableNonBlockingFetch = true;
+    directSubmission.isCompletedReturn = false;
+    directSubmission.ringCommandStream.getSpace(directSubmission.ringCommandStream.getAvailableSpace());
+    const auto ringBuffersCountBefore = directSubmission.ringBuffers.size();
+    const auto submitCountBefore = directSubmission.submitCount;
+
+    EXPECT_TRUE(directSubmission.dispatchCommandBuffer(batchBuffer, flushStamp));
+    EXPECT_EQ(SubmissionStatus::success, directSubmission.getDispatchStatus());
+    ASSERT_EQ(ringBuffersCountBefore + 1, directSubmission.ringBuffers.size());
+    EXPECT_EQ(ringBuffersCountBefore, directSubmission.currentRingBuffer);
+    EXPECT_EQ(directSubmission.ringBuffers[directSubmission.currentRingBuffer].ringBuffer, directSubmission.ringCommandStream.getGraphicsAllocation());
+    EXPECT_EQ(submitCountBefore + 1, directSubmission.submitCount);
+}
+
 HWTEST_F(DirectSubmissionDispatchMiMemFenceTest, givenNoGlobalFenceAllocationWhenInitializeThenDoNotProgramGlobalFence) {
     MockDirectSubmissionHw<FamilyType, RenderDispatcher<FamilyType>> directSubmission(*pDevice->getDefaultEngine().commandStreamReceiver);
     directSubmission.globalFenceAllocation = nullptr;
@@ -2745,6 +2791,7 @@ HWTEST_F(DirectSubmissionDispatchBufferTest, givenNotStartedDirectSubmissionWhen
 
     EXPECT_FALSE(directSubmission.dispatchCommandBuffer(batchBuffer, flushStamp));
     EXPECT_FALSE(directSubmission.ringStart);
+    EXPECT_EQ(SubmissionStatus::failed, directSubmission.getDispatchStatus());
 }
 
 HWTEST_F(DirectSubmissionDispatchBufferTest, givenNotStartedDirectSubmissionWhenUpdateMonitorFenceTagFailsDuringDispatchCommandBufferThenExpectReturnFalse) {
@@ -2757,6 +2804,23 @@ HWTEST_F(DirectSubmissionDispatchBufferTest, givenNotStartedDirectSubmissionWhen
     directSubmission.updateTagValueReturn = std::numeric_limits<uint64_t>::max();
 
     EXPECT_FALSE(directSubmission.dispatchCommandBuffer(batchBuffer, flushStamp));
+    EXPECT_EQ(SubmissionStatus::failed, directSubmission.getDispatchStatus());
+}
+
+HWTEST_F(DirectSubmissionDispatchBufferTest, givenFailedDispatchWhenNextDispatchSucceedsThenDispatchStatusIsSuccess) {
+    using Dispatcher = RenderDispatcher<FamilyType>;
+
+    FlushStampTracker flushStamp(true);
+
+    MockDirectSubmissionHw<FamilyType, Dispatcher> directSubmission(*pDevice->getDefaultEngine().commandStreamReceiver);
+    EXPECT_TRUE(directSubmission.initialize(false));
+    directSubmission.submitReturn = false;
+    EXPECT_FALSE(directSubmission.dispatchCommandBuffer(batchBuffer, flushStamp));
+    ASSERT_EQ(SubmissionStatus::failed, directSubmission.getDispatchStatus());
+
+    directSubmission.submitReturn = true;
+    EXPECT_TRUE(directSubmission.dispatchCommandBuffer(batchBuffer, flushStamp));
+    EXPECT_EQ(SubmissionStatus::success, directSubmission.getDispatchStatus());
 }
 
 HWTEST_F(DirectSubmissionDispatchBufferTest, givenDispatchBufferNotRequiresBlockingResidencyHandlingThenDontWaitForResidencyAndProgramSemaphore) {

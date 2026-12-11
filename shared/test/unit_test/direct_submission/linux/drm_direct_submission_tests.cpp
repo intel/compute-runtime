@@ -190,7 +190,7 @@ HWTEST_F(DrmDirectSubmissionTest, givenDrmDirectSubmissionWhenCallingLinuxImplem
 
     EXPECT_TRUE(drmDirectSubmission.handleResidency(nullptr));
 
-    EXPECT_NE(0ull, drmDirectSubmission.switchRingBuffers(nullptr));
+    EXPECT_TRUE(drmDirectSubmission.switchRingBuffers(nullptr));
 
     EXPECT_EQ(0ull, drmDirectSubmission.updateTagValue(drmDirectSubmission.dispatchMonitorFenceRequired(false)));
 
@@ -215,7 +215,7 @@ HWTEST2_F(DrmDirectSubmissionTest, givenUllsLightWhenSwitchRingBufferNeedsToAllo
     static_cast<DrmMemoryOperationsHandler *>(executionEnvironment.rootDeviceEnvironments[device->getRootDeviceIndex()]->memoryOperationsInterface.get())->mergeWithResidencyContainer(&drmDirectSubmission.osContext, residencyContainer);
     const auto expectedSize = residencyContainer.size() + 1u;
 
-    EXPECT_NE(0ull, drmDirectSubmission.switchRingBuffers(&residencyContainer));
+    EXPECT_TRUE(drmDirectSubmission.switchRingBuffers(&residencyContainer));
 
     EXPECT_EQ(residencyContainer.size(), expectedSize);
     EXPECT_FALSE(drmDirectSubmission.ringStart);
@@ -558,7 +558,7 @@ HWTEST_F(DrmDirectSubmissionTest, givenNoCompletionFenceSupportWhenSubmittingThe
     ringBuffer->getBufferObjectToModify(0) = initialBO;
 }
 
-HWTEST_F(DrmDirectSubmissionTest, givenNoCompletionFenceSupportAndExecFailureWhenSubmittingThenGetDispatchErrorCode) {
+HWTEST_F(DrmDirectSubmissionTest, givenNoCompletionFenceSupportAndExecFailureWhenSubmittingThenDispatchStatusIsSetFromExecError) {
     uint64_t gpuAddress = 0x1000;
     size_t size = 0x1000;
     DebugManagerStateRestore restorer;
@@ -575,7 +575,7 @@ HWTEST_F(DrmDirectSubmissionTest, givenNoCompletionFenceSupportAndExecFailureWhe
 
     mockBO.execReturnValue = ENXIO;
     EXPECT_FALSE(drmDirectSubmission.submit(gpuAddress, size, nullptr));
-    EXPECT_EQ((uint32_t)ENXIO, drmDirectSubmission.getDispatchErrorCode());
+    EXPECT_EQ(SubmissionStatus::outOfMemory, drmDirectSubmission.getDispatchStatus());
 
     ringBuffer->getBufferObjectToModify(0) = initialBO;
 }

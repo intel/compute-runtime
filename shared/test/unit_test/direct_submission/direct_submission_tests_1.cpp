@@ -733,6 +733,101 @@ HWTEST_F(DirectSubmissionTest, givenAsyncAllocationNotReadyAndNoCompletedRingBuf
     EXPECT_EQ(ringBufferSizeBefore + 1, directSubmission.ringBuffers.size());
 }
 
+HWTEST_F(DirectSubmissionTest, givenFinishedFailedAsyncAllocationAndOneCompletedRingBufferWhenSwitchRingBufferThenNewAsyncAllocationIsTriggered) {
+    pDevice->getRootDeviceEnvironmentRef().memoryOperationsInterface.reset(new MockMemoryOperations{});
+    MockDirectSubmissionHw<FamilyType, RenderDispatcher<FamilyType>> directSubmission(*pDevice->getDefaultEngine().commandStreamReceiver);
+    EXPECT_TRUE(directSubmission.initialize(false));
+    ASSERT_EQ(2u, directSubmission.ringBuffers.size());
+
+    std::promise<GraphicsAllocation *> failedAllocationPromise;
+    failedAllocationPromise.set_value(nullptr);
+    directSubmission.asyncNewRingBufferAllocation = failedAllocationPromise.get_future();
+    directSubmission.isCompletedReturn = true;
+
+    auto nextRing = directSubmission.switchRingBuffersAllocations(nullptr);
+    EXPECT_EQ(directSubmission.ringBuffers[1].ringBuffer, nextRing);
+    EXPECT_EQ(2u, directSubmission.ringBuffers.size());
+    EXPECT_TRUE(directSubmission.asyncNewRingBufferAllocation.valid());
+}
+
+HWTEST_F(DirectSubmissionTest, givenAsyncRingBufferAllocationFailsWhenBlockingFetchIsNeededThenSwitchRingBufferFails) {
+    pDevice->getRootDeviceEnvironmentRef().memoryOperationsInterface.reset(new MockMemoryOperations{});
+    auto memoryManager = static_cast<MockMemoryManager *>(pDevice->getMemoryManager());
+    MockDirectSubmissionHw<FamilyType, RenderDispatcher<FamilyType>> directSubmission(*pDevice->getDefaultEngine().commandStreamReceiver);
+    directSubmission.isCompletedReturn = true;
+    EXPECT_TRUE(directSubmission.initialize(false));
+
+    directSubmission.switchRingBuffersAllocations(nullptr);
+    ASSERT_TRUE(directSubmission.asyncNewRingBufferAllocation.valid());
+
+    directSubmission.disableNonBlockingFetch = true;
+    directSubmission.isCompletedReturn = false;
+    memoryManager->isMockHostMemoryManager = true;
+    memoryManager->forceFailureInPrimaryAllocation = true;
+    const auto ringBuffersCountBefore = directSubmission.ringBuffers.size();
+
+    EXPECT_FALSE(directSubmission.switchRingBuffersNeeded(directSubmission.ringCommandStream.getAvailableSpace() + 1, nullptr));
+    EXPECT_EQ(ringBuffersCountBefore, directSubmission.ringBuffers.size());
+    EXPECT_FALSE(directSubmission.asyncNewRingBufferAllocation.valid());
+}
+
+HWTEST_F(DirectSubmissionTest, givenAsyncAndSynchronousRingBufferResidencyFailsWhenBlockingFetchIsNeededThenAllocationsAreFreedAndSwitchRingBufferFails) {
+    auto memoryOperations = new MockMemoryOperations{};
+    pDevice->getRootDeviceEnvironmentRef().memoryOperationsInterface.reset(memoryOperations);
+    auto memoryManager = static_cast<MockMemoryManager *>(pDevice->getMemoryManager());
+    MockDirectSubmissionHw<FamilyType, RenderDispatcher<FamilyType>> directSubmission(*pDevice->getDefaultEngine().commandStreamReceiver);
+    directSubmission.isCompletedReturn = true;
+    EXPECT_TRUE(directSubmission.initialize(false));
+
+    directSubmission.switchRingBuffersAllocations(nullptr);
+    ASSERT_TRUE(directSubmission.asyncNewRingBufferAllocation.valid());
+
+    directSubmission.disableNonBlockingFetch = true;
+    directSubmission.isCompletedReturn = false;
+    memoryOperations->makeResidentWithinOsContextResult = MemoryOperationsStatus::outOfMemory;
+    const auto ringBuffersCountBefore = directSubmission.ringBuffers.size();
+    const auto freeCalledBefore = memoryManager->freeGraphicsMemoryCalled.load();
+
+    EXPECT_EQ(nullptr, directSubmission.switchRingBuffersAllocations(nullptr));
+    EXPECT_EQ(freeCalledBefore + 2, memoryManager->freeGraphicsMemoryCalled.load());
+    EXPECT_EQ(ringBuffersCountBefore, directSubmission.ringBuffers.size());
+    EXPECT_EQ(0u, memoryOperations->waitForAsyncResidencyCalledCount.load());
+}
+
+HWTEST_F(DirectSubmissionTest, givenRingBufferAllocationFailsWhenNewRingBufferIsAllocatedSynchronouslyThenSwitchRingBufferFails) {
+    pDevice->getRootDeviceEnvironmentRef().memoryOperationsInterface.reset(new MockMemoryOperations{});
+    auto memoryManager = static_cast<MockMemoryManager *>(pDevice->getMemoryManager());
+    MockDirectSubmissionHw<FamilyType, RenderDispatcher<FamilyType>> directSubmission(*pDevice->getDefaultEngine().commandStreamReceiver);
+    EXPECT_TRUE(directSubmission.initialize(false));
+    ASSERT_FALSE(directSubmission.asyncNewRingBufferAllocation.valid());
+
+    directSubmission.isCompletedReturn = false;
+    memoryManager->isMockHostMemoryManager = true;
+    memoryManager->forceFailureInPrimaryAllocation = true;
+    const auto ringBuffersCountBefore = directSubmission.ringBuffers.size();
+
+    EXPECT_EQ(nullptr, directSubmission.switchRingBuffersAllocations(nullptr));
+    EXPECT_EQ(ringBuffersCountBefore, directSubmission.ringBuffers.size());
+}
+
+HWTEST_F(DirectSubmissionTest, givenRingBufferResidencyFailsWhenNewRingBufferIsAllocatedSynchronouslyThenAllocationIsFreedAndSwitchRingBufferFails) {
+    auto memoryOperations = new MockMemoryOperations{};
+    pDevice->getRootDeviceEnvironmentRef().memoryOperationsInterface.reset(memoryOperations);
+    auto memoryManager = static_cast<MockMemoryManager *>(pDevice->getMemoryManager());
+    MockDirectSubmissionHw<FamilyType, RenderDispatcher<FamilyType>> directSubmission(*pDevice->getDefaultEngine().commandStreamReceiver);
+    EXPECT_TRUE(directSubmission.initialize(false));
+    ASSERT_FALSE(directSubmission.asyncNewRingBufferAllocation.valid());
+
+    directSubmission.isCompletedReturn = false;
+    memoryOperations->makeResidentWithinOsContextResult = MemoryOperationsStatus::outOfMemory;
+    const auto ringBuffersCountBefore = directSubmission.ringBuffers.size();
+    const auto freeCalledBefore = memoryManager->freeGraphicsMemoryCalled.load();
+
+    EXPECT_EQ(nullptr, directSubmission.switchRingBuffersAllocations(nullptr));
+    EXPECT_EQ(freeCalledBefore + 1, memoryManager->freeGraphicsMemoryCalled.load());
+    EXPECT_EQ(ringBuffersCountBefore, directSubmission.ringBuffers.size());
+}
+
 HWTEST_F(DirectSubmissionTest, givenAsyncAllocationNotReadyButCompletedRingBufferAvailableWhenSwitchRingBufferThenNoBlockingFetch) {
     pDevice->getRootDeviceEnvironmentRef().memoryOperationsInterface.reset(new MockMemoryOperations{});
     MockDirectSubmissionHw<FamilyType, RenderDispatcher<FamilyType>> directSubmission(*pDevice->getDefaultEngine().commandStreamReceiver);

@@ -29,5 +29,15 @@ struct MockOsAgnosticDirectSubmission : public OsAgnosticDirectSubmission<GfxFam
     using BaseClass::unblockGpu;
     using BaseClass::uploadedRingBufferAllocation;
     using BaseClass::uploadedRingBufferOffset;
+
+    bool dispatchCommandBuffer(BatchBuffer &batchBuffer, FlushStampTracker &flushStamp) override {
+        if (forcedDispatchStatus != SubmissionStatus::success) {
+            this->dispatchStatus = forcedDispatchStatus;
+            return false;
+        }
+        return BaseClass::dispatchCommandBuffer(batchBuffer, flushStamp);
+    }
+
+    SubmissionStatus forcedDispatchStatus = SubmissionStatus::success;
 };
 } // namespace NEO

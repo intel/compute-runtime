@@ -100,14 +100,14 @@ SubmissionStatus WddmCommandStreamReceiver<GfxFamily>::flush(BatchBuffer &batchB
     if (this->directSubmission.get()) {
         auto ret = this->directSubmission->dispatchCommandBuffer(batchBuffer, *(this->flushStamp.get()));
         if (ret == false) {
-            return SubmissionStatus::failed;
+            return this->directSubmission->getDispatchStatus();
         }
         return SubmissionStatus::success;
     }
     if (this->blitterDirectSubmission.get()) {
         auto ret = this->blitterDirectSubmission->dispatchCommandBuffer(batchBuffer, *(this->flushStamp.get()));
         if (ret == false) {
-            return SubmissionStatus::failed;
+            return this->blitterDirectSubmission->getDispatchStatus();
         }
         return SubmissionStatus::success;
     }

@@ -76,7 +76,8 @@ bool WddmDirectSubmission<GfxFamily, Dispatcher>::flushMonitorFenceImpl(bool not
     if (!allowBlocking && (!this->csr.isHardwareMode() || needStart || this->relaxedOrderingSchedulerRequired || (this->ringCommandStream.getAvailableSpace() < requiredMinimalSize))) {
         return false;
     }
-    this->switchRingBuffersNeeded(requiredMinimalSize, nullptr);
+    const bool ringBufferAvailable = this->switchRingBuffersNeeded(requiredMinimalSize, nullptr);
+    UNRECOVERABLE_IF(!ringBufferAvailable);
 
     auto startVA = this->ringCommandStream.getCurrentGpuAddressPosition();
 

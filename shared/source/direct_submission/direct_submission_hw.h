@@ -76,7 +76,7 @@ class DirectSubmissionHw {
     bool isRingRunning() const { return ringStart; }
 
     MOCKABLE_VIRTUAL bool dispatchCommandBuffer(BatchBuffer &batchBuffer, FlushStampTracker &flushStamp);
-    uint32_t getDispatchErrorCode();
+    SubmissionStatus getDispatchStatus() const;
 
     static std::unique_ptr<DirectSubmissionHw<GfxFamily, Dispatcher>> create(const DirectSubmissionInputParams &inputParams);
 
@@ -132,8 +132,8 @@ class DirectSubmissionHw {
     size_t getSizeNewResourceHandler();
     virtual void handleStopRingBuffer() {};
     virtual void ensureRingCompletion() {};
-    void switchRingBuffersNeeded(size_t size, ResidencyContainer *allocationsForResidency);
-    uint64_t switchRingBuffers(ResidencyContainer *allocationsForResidency);
+    bool switchRingBuffersNeeded(size_t size, ResidencyContainer *allocationsForResidency);
+    bool switchRingBuffers(ResidencyContainer *allocationsForResidency);
     virtual void handleSwitchRingBuffers(ResidencyContainer *allocationsForResidency) = 0;
     GraphicsAllocation *switchRingBuffersAllocations(ResidencyContainer *allocationsForResidency);
     GraphicsAllocation *allocateRingBuffer();
@@ -263,8 +263,8 @@ class DirectSubmissionHw {
     uint32_t immWritePostSyncOffset = 0u;
     uint32_t currentRelaxedOrderingQueueSize = 0;
     volatile uint32_t reserved = 0u;
-    uint32_t dispatchErrorCode = 0;
     QueueThrottle lastSubmittedThrottle = QueueThrottle::MEDIUM;
+    SubmissionStatus dispatchStatus = SubmissionStatus::success;
 
     bool ringStart = false;
     bool partitionedMode = false;

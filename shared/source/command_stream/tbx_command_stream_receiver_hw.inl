@@ -331,7 +331,10 @@ SubmissionStatus TbxCommandStreamReceiverHw<GfxFamily>::flush(BatchBuffer &batch
     if (this->directSubmission.get() || this->blitterDirectSubmission.get()) {
         bool dispatched = this->directSubmission.get() ? this->directSubmission->dispatchCommandBuffer(batchBuffer, *this->flushStamp.get())
                                                        : this->blitterDirectSubmission->dispatchCommandBuffer(batchBuffer, *this->flushStamp.get());
-        return dispatched ? SubmissionStatus::success : SubmissionStatus::failed;
+        if (!dispatched) {
+            return this->directSubmission.get() ? this->directSubmission->getDispatchStatus() : this->blitterDirectSubmission->getDispatchStatus();
+        }
+        return SubmissionStatus::success;
     }
 
     submitBatchBufferTbx(

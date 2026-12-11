@@ -239,7 +239,7 @@ SubmissionStatus AUBCommandStreamReceiverHw<GfxFamily>::flush(BatchBuffer &batch
                        ? this->directSubmission->dispatchCommandBuffer(batchBuffer, *this->flushStamp.get())
                        : this->blitterDirectSubmission->dispatchCommandBuffer(batchBuffer, *this->flushStamp.get());
         if (!ret) {
-            return SubmissionStatus::failed;
+            return this->directSubmission.get() ? this->directSubmission->getDispatchStatus() : this->blitterDirectSubmission->getDispatchStatus();
         }
         if (this->standalone) {
             volatile TagAddressType *pollAddress = this->tagAddress;

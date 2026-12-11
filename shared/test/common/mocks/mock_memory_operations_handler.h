@@ -107,6 +107,9 @@ class MockMemoryOperations : public MemoryOperationsHandler {
         if (osContext) {
             makeResidentContextId = osContext->getContextId();
         }
+        if (MemoryOperationsStatus::success != makeResidentWithinOsContextResult) {
+            return makeResidentWithinOsContextResult;
+        }
         if (captureGfxAllocationsForMakeResident) {
             for (auto &gfxAllocation : gfxAllocations) {
                 gfxAllocationsForMakeResident.push_back(gfxAllocation);
@@ -116,6 +119,11 @@ class MockMemoryOperations : public MemoryOperationsHandler {
     }
     MemoryOperationsStatus evictWithinOsContext(OsContext *osContext, GraphicsAllocation &gfxAllocation) override {
         evictCalledCount++;
+        return MemoryOperationsStatus::success;
+    }
+
+    MemoryOperationsStatus waitForAsyncResidency(OsContext *osContext, GraphicsAllocation *gfxAllocation) override {
+        waitForAsyncResidencyCalledCount++;
         return MemoryOperationsStatus::success;
     }
 
@@ -142,9 +150,11 @@ class MockMemoryOperations : public MemoryOperationsHandler {
     std::atomic<int> freeCalledCount{0};
     std::atomic<uint32_t> isResidentCalledCount{0};
     std::atomic<uint32_t> lockCalledCount{0};
+    std::atomic<uint32_t> waitForAsyncResidencyCalledCount{0};
     uint32_t makeResidentContextId = std::numeric_limits<uint32_t>::max();
     bool captureGfxAllocationsForMakeResident = false;
     MemoryOperationsStatus makeResidentResult = MemoryOperationsStatus::success;
+    MemoryOperationsStatus makeResidentWithinOsContextResult = MemoryOperationsStatus::success;
     MemoryOperationsStatus decompressResult = MemoryOperationsStatus::unsupported;
 };
 

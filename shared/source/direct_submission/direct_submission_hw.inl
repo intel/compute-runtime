@@ -598,6 +598,7 @@ void DirectSubmissionHw<GfxFamily, Dispatcher>::handleSemaphoreDataOverflow() {
 
 template <typename GfxFamily, typename Dispatcher>
 bool DirectSubmissionHw<GfxFamily, Dispatcher>::dispatchCommandBuffer(BatchBuffer &batchBuffer, FlushStampTracker &flushStamp) {
+    this->dispatchStatus = SubmissionStatus::failed;
     this->updateMemoryFenceOverPciBarrier();
 
     // Handle overflow earlier (uint32_max - 3), in case of additional ring starts/stops
@@ -651,7 +652,10 @@ bool DirectSubmissionHw<GfxFamily, Dispatcher>::dispatchCommandBuffer(BatchBuffe
 
     auto needStart = !this->ringStart;
 
-    this->switchRingBuffersNeeded(requiredMinimalSize, batchBuffer.allocationsForResidency);
+    if (!this->switchRingBuffersNeeded(requiredMinimalSize, batchBuffer.allocationsForResidency)) {
+        this->dispatchStatus = SubmissionStatus::outOfMemory;
+        return false;
+    }
 
     auto startVA = ringCommandStream.getCurrentGpuAddressPosition();
 
@@ -680,6 +684,7 @@ bool DirectSubmissionHw<GfxFamily, Dispatcher>::dispatchCommandBuffer(BatchBuffe
     }
     flushStamp.setStamp(flushValue);
 
+    this->dispatchStatus = SubmissionStatus::success;
     return this->ringStart;
 }
 
@@ -757,19 +762,21 @@ bool DirectSubmissionHw<GfxFamily, Dispatcher>::isNewResourceHandleNeeded() {
 }
 
 template <typename GfxFamily, typename Dispatcher>
-void DirectSubmissionHw<GfxFamily, Dispatcher>::switchRingBuffersNeeded(size_t size, ResidencyContainer *allocationsForResidency) {
+bool DirectSubmissionHw<GfxFamily, Dispatcher>::switchRingBuffersNeeded(size_t size, ResidencyContainer *allocationsForResidency) {
     if (this->ringCommandStream.getAvailableSpace() < size) {
-        this->switchRingBuffers(allocationsForResidency);
+        return this->switchRingBuffers(allocationsForResidency);
     }
+    return true;
 }
 
 template <typename GfxFamily, typename Dispatcher>
-inline uint64_t DirectSubmissionHw<GfxFamily, Dispatcher>::switchRingBuffers(ResidencyContainer *allocationsForResidency) {
+inline bool DirectSubmissionHw<GfxFamily, Dispatcher>::switchRingBuffers(ResidencyContainer *allocationsForResidency) {
     GraphicsAllocation *nextRingBuffer = switchRingBuffersAllocations(allocationsForResidency);
+    if (nextRingBuffer == nullptr) {
+        return false;
+    }
 
     this->handleRingRestartForUllsLightResidency(allocationsForResidency);
-
-    uint64_t currentBufferGpuVa = ringCommandStream.getCurrentGpuAddressPosition();
 
     if (ringStart) {
         dispatchSwitchRingBufferSection(nextRingBuffer->getGpuAddress());
@@ -780,7 +787,7 @@ inline uint64_t DirectSubmissionHw<GfxFamily, Dispatcher>::switchRingBuffers(Res
 
     handleSwitchRingBuffers(allocationsForResidency);
 
-    return currentBufferGpuVa;
+    return true;
 }
 
 template <typename GfxFamily, typename Dispatcher>
@@ -812,7 +819,9 @@ GraphicsAllocation *DirectSubmissionHw<GfxFamily, Dispatcher>::fetchAsyncRingBuf
     UNRECOVERABLE_IF(!this->asyncNewRingBufferAllocation.valid());
     if (blockingWait || this->asyncNewRingBufferAllocation.wait_for(std::chrono::microseconds(0)) != std::future_status::timeout) {
         auto alloc = this->asyncNewRingBufferAllocation.get();
-        this->memoryOperationHandler->waitForAsyncResidency(&this->osContext, alloc);
+        if (alloc) {
+            this->memoryOperationHandler->waitForAsyncResidency(&this->osContext, alloc);
+        }
         return alloc;
     }
     return nullptr;
@@ -831,8 +840,10 @@ inline GraphicsAllocation *DirectSubmissionHw<GfxFamily, Dispatcher>::switchRing
     };
 
     if (this->asyncNewRingBufferAllocation.valid()) {
-        availableRingBuffersCount++;
         nextAllocation = fetchAsyncRingBuffer(false);
+        if (nextAllocation || this->asyncNewRingBufferAllocation.valid()) {
+            availableRingBuffersCount++;
+        }
         if (nextAllocation) {
             addNewRingBufferToContainer(nextAllocation);
         }
@@ -861,8 +872,9 @@ inline GraphicsAllocation *DirectSubmissionHw<GfxFamily, Dispatcher>::switchRing
 
     if (this->asyncNewRingBufferAllocation.valid() && nextAllocation == nullptr) {
         nextAllocation = fetchAsyncRingBuffer(true);
-        UNRECOVERABLE_IF(nextAllocation == nullptr);
-        addNewRingBufferToContainer(nextAllocation);
+        if (nextAllocation) {
+            addNewRingBufferToContainer(nextAllocation);
+        }
     }
 
     if (nextAllocation == nullptr) {
@@ -871,8 +883,13 @@ inline GraphicsAllocation *DirectSubmissionHw<GfxFamily, Dispatcher>::switchRing
             nextAllocation = this->ringBuffers[this->currentRingBuffer].ringBuffer;
         } else {
             nextAllocation = allocateRingBuffer();
-            auto ret = memoryOperationHandler->makeResidentWithinOsContext(&this->osContext, std::span<GraphicsAllocation *>(&nextAllocation, 1u), false, false, false) == MemoryOperationsStatus::success;
-            UNRECOVERABLE_IF(!ret);
+            if (nextAllocation == nullptr) {
+                return nullptr;
+            }
+            if (memoryOperationHandler->makeResidentWithinOsContext(&this->osContext, std::span<GraphicsAllocation *>(&nextAllocation, 1u), false, false, false) != MemoryOperationsStatus::success) {
+                this->memoryManager->freeGraphicsMemory(nextAllocation);
+                return nullptr;
+            }
             addNewRingBufferToContainer(nextAllocation);
         }
     }
@@ -881,9 +898,10 @@ inline GraphicsAllocation *DirectSubmissionHw<GfxFamily, Dispatcher>::switchRing
         UNRECOVERABLE_IF(this->asyncNewRingBufferAllocation.valid());
         this->asyncNewRingBufferAllocation = std::async(getAsyncLaunchPolicy(), [this]() {
             auto asyncAllocation = this->allocateRingBuffer();
-            UNRECOVERABLE_IF(asyncAllocation == nullptr);
-            auto ret = memoryOperationHandler->makeResidentAsync(&this->osContext, asyncAllocation) == MemoryOperationsStatus::success;
-            UNRECOVERABLE_IF(!ret);
+            if (asyncAllocation && memoryOperationHandler->makeResidentAsync(&this->osContext, asyncAllocation) != MemoryOperationsStatus::success) {
+                this->memoryManager->freeGraphicsMemory(asyncAllocation);
+                asyncAllocation = nullptr;
+            }
             return asyncAllocation;
         });
     }
@@ -932,8 +950,8 @@ size_t DirectSubmissionHw<GfxFamily, Dispatcher>::getSizeSystemMemoryFenceAddres
 }
 
 template <typename GfxFamily, typename Dispatcher>
-uint32_t DirectSubmissionHw<GfxFamily, Dispatcher>::getDispatchErrorCode() {
-    return dispatchErrorCode;
+SubmissionStatus DirectSubmissionHw<GfxFamily, Dispatcher>::getDispatchStatus() const {
+    return this->dispatchStatus;
 }
 
 template <typename GfxFamily, typename Dispatcher>

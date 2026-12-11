@@ -155,3 +155,13 @@ HWTEST_TEMPLATED_F(AubCommandStreamDirectSubmissionTests, givenAubWritingDirectS
     EXPECT_TRUE(getUploadedSectionsOfAllocation(*mockAubManager, *ringBufferAllocation).empty());
     EXPECT_EQ(nullptr, directSubmission.uploadedRingBufferAllocation);
 }
+
+HWTEST_TEMPLATED_F(AubCommandStreamDirectSubmissionTests, givenDirectSubmissionDispatchFailsWhenFlushIsCalledThenDispatchStatusIsReturned) {
+    auto *aubCsr = getCsr<FamilyType>();
+    auto directSubmission = std::make_unique<MockOsAgnosticDirectSubmission<FamilyType, RenderDispatcher<FamilyType>>>(*aubCsr);
+    directSubmission->forcedDispatchStatus = SubmissionStatus::outOfMemory;
+    aubCsr->directSubmission = std::move(directSubmission);
+    aubCsr->completionFenceValuePointer = aubCsr->directSubmission->getCompletionValuePointer();
+
+    EXPECT_EQ(SubmissionStatus::outOfMemory, flushEmptyCommandBuffer(*aubCsr, *pDevice->executionEnvironment->memoryManager, pDevice->getDeviceBitfield()));
+}

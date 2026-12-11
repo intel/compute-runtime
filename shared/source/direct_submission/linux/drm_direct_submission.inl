@@ -181,7 +181,7 @@ bool DrmDirectSubmission<GfxFamily, Dispatcher>::submit(uint64_t gpuAddress, siz
                                       completionFenceGpuAddress,
                                       completionValue);
             if (errorCode != 0) {
-                this->dispatchErrorCode = errorCode;
+                this->dispatchStatus = Drm::getSubmissionStatusFromReturnCode(errorCode);
                 ret = false;
                 break;
             }

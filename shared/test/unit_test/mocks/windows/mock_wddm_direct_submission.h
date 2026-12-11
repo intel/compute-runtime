@@ -43,6 +43,7 @@ struct MockWddmDirectSubmission : public WddmDirectSubmission<GfxFamily, Dispatc
     using BaseClass::isNewResourceHandleNeeded;
     using BaseClass::lastSubmittedThrottle;
     using BaseClass::maxRingBufferCount;
+    using BaseClass::memoryOperationHandler;
     using BaseClass::miMemFenceRequired;
     using BaseClass::osContextWin;
     using BaseClass::pciBarrierPtr;

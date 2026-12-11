@@ -167,14 +167,14 @@ SubmissionStatus DrmCommandStreamReceiver<GfxFamily>::flush(BatchBuffer &batchBu
                     }
                 }
             }
-            return Drm::getSubmissionStatusFromReturnCode(this->directSubmission->getDispatchErrorCode());
+            return this->directSubmission->getDispatchStatus();
         }
         return SubmissionStatus::success;
     }
     if (this->blitterDirectSubmission.get()) {
         bool ret = this->blitterDirectSubmission->dispatchCommandBuffer(batchBuffer, *this->flushStamp.get());
         if (ret == false) {
-            return Drm::getSubmissionStatusFromReturnCode(this->blitterDirectSubmission->getDispatchErrorCode());
+            return this->blitterDirectSubmission->getDispatchStatus();
         }
         return SubmissionStatus::success;
     }

@@ -1036,6 +1036,10 @@ struct MockWddmDrmDirectSubmissionDispatchCommandBuffer : public MockWddmDirectS
         return false;
     }
 
+    void setDispatchStatus(SubmissionStatus status) {
+        this->dispatchStatus = status;
+    }
+
     void flushMonitorFence(bool notifyKmd) override {
         flushMonitorFenceCalled++;
         lastNotifyKmdParamValue = notifyKmd;
@@ -1446,7 +1450,7 @@ HWTEST_TEMPLATED_F(WddmCommandStreamMockGdiTest, givenSecondaryContextWhosePrima
     defaultOsContext->setContextGroupCount(0u);
 }
 
-HWTEST_TEMPLATED_F(WddmCommandStreamMockGdiTest, givenDirectSubmissionFailsThenFlushReturnsError) {
+HWTEST_TEMPLATED_F(WddmCommandStreamMockGdiTest, givenDirectSubmissionFailsThenFlushReturnsDispatchStatus) {
     using Dispatcher = RenderDispatcher<FamilyType>;
     using MockSubmission = MockWddmDrmDirectSubmissionDispatchCommandBuffer<FamilyType, Dispatcher>;
     auto mockCsr = static_cast<MockWddmCsr<FamilyType> *>(csr);
@@ -1480,10 +1484,10 @@ HWTEST_TEMPLATED_F(WddmCommandStreamMockGdiTest, givenDirectSubmissionFailsThenF
     BatchBuffer batchBuffer = BatchBufferHelper::createDefaultBatchBuffer(cs.getGraphicsAllocation(), &cs, cs.getUsed());
 
     mockCsr->directSubmission = std::make_unique<MockSubmission>(*device->getDefaultEngine().commandStreamReceiver);
-    auto res = csr->flush(batchBuffer, csr->getResidencyAllocations());
-    EXPECT_EQ(NEO::SubmissionStatus::failed, res);
-
     auto directSubmission = reinterpret_cast<MockSubmission *>(mockCsr->directSubmission.get());
+    directSubmission->setDispatchStatus(NEO::SubmissionStatus::outOfMemory);
+    auto res = csr->flush(batchBuffer, csr->getResidencyAllocations());
+    EXPECT_EQ(NEO::SubmissionStatus::outOfMemory, res);
     EXPECT_GT(directSubmission->dispatchCommandBufferCalled, 0u);
 
     mockCsr->directSubmission.reset();
