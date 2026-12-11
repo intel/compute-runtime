@@ -320,6 +320,9 @@ class CommandStreamReceiver : NEO::NonCopyableAndNonMovableClass {
     MOCKABLE_VIRTUAL bool createWorkPartitionAllocation(const Device &device);
     MOCKABLE_VIRTUAL bool createGlobalFenceAllocation();
     MOCKABLE_VIRTUAL bool createPreemptionAllocation();
+    bool isPreemptionAllocationRequired() const;
+    size_t getPreemptionSurfaceSize() const;
+    bool isPreemptionSurfaceSizeValid() const;
     [[nodiscard]] MOCKABLE_VIRTUAL std::unique_lock<MutexType> obtainUniqueOwnership();
     [[nodiscard]] MOCKABLE_VIRTUAL std::unique_lock<MutexType> tryObtainUniqueOwnership();
     bool peekTimestampPacketWriteEnabled() const { return timestampPacketWriteEnabled; }

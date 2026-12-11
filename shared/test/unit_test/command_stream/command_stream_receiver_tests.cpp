@@ -47,6 +47,7 @@
 #include "shared/test/common/helpers/gtest_helpers.h"
 #include "shared/test/common/helpers/stream_capture.h"
 #include "shared/test/common/helpers/unit_test_helper.h"
+#include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/mocks/mock_allocation_properties.h"
 #include "shared/test/common/mocks/mock_allocations_list.h"
 #include "shared/test/common/mocks/mock_bindless_heaps_helper.h"
@@ -1566,6 +1567,43 @@ HWTEST_F(CommandStreamReceiverTest, givenOverrideCsrAllocationSizeWhenCreatingCo
     auto alignment = gfxCoreHelper.getPreemptionAllocationAlignment();
     size_t expectedAlignedSize = alignUp(overrideSize, alignment);
     EXPECT_EQ(expectedAlignedSize, commandStreamReceiver.preemptionAllocation->getUnderlyingBufferSize());
+}
+
+HWTEST_F(CommandStreamReceiverTest, givenMidThreadPreemptionAndZeroPreemptionSurfaceSizeWhenInitializingResourcesThenFalseIsReturnedAndErrorIsPrinted) {
+    VariableBackup<size_t> preemptionSurfaceSizeBackup(&pDevice->getRootDeviceEnvironmentRef().getMutableHardwareInfo()->capabilityTable.requiredPreemptionSurfaceSize, 0u);
+    MockOsContext mockOsContext(0, EngineDescriptorHelper::getDefaultDescriptor({defaultHwInfo->capabilityTable.defaultEngineType, EngineUsage::regular}));
+
+    for (const int32_t allocationOnDemand : {0, 1}) {
+        StreamCapture capture;
+        capture.captureStderr();
+        DebugManagerStateRestore restore;
+        debugManager.flags.MidThreadPreemptionAllocationOnDemand.set(allocationOnDemand);
+        debugManager.flags.PrintDebugMessages.set(1);
+        MockCsrHw<FamilyType> commandStreamReceiver(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
+        commandStreamReceiver.setupContext(mockOsContext);
+
+        EXPECT_FALSE(commandStreamReceiver.initializeResources(PreemptionMode::MidThread));
+        EXPECT_EQ(std::string("Mid-thread preemption cannot be initialized, preemption surface size is 0.\n"), capture.getCapturedStderr());
+        EXPECT_EQ(nullptr, commandStreamReceiver.getPreemptionAllocation());
+    }
+}
+
+HWTEST_F(CommandStreamReceiverTest, givenZeroPreemptionSurfaceSizeWhenPreemptionSurfaceIsNotNeededThenSizeIsValid) {
+    VariableBackup<size_t> preemptionSurfaceSizeBackup(&pDevice->getRootDeviceEnvironmentRef().getMutableHardwareInfo()->capabilityTable.requiredPreemptionSurfaceSize, 0u);
+
+    MockOsContext bcsOsContext(0, EngineDescriptorHelper::getDefaultDescriptor({aub_stream::EngineType::ENGINE_BCS, EngineUsage::regular}));
+    MockCsrHw<FamilyType> bcsCommandStreamReceiver(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
+    bcsCommandStreamReceiver.setupContext(bcsOsContext);
+    EXPECT_TRUE(bcsCommandStreamReceiver.isPreemptionSurfaceSizeValid());
+
+    MockOsContext mockOsContext(0, EngineDescriptorHelper::getDefaultDescriptor({defaultHwInfo->capabilityTable.defaultEngineType, EngineUsage::regular}));
+    MockCsrHw<FamilyType> commandStreamReceiver(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
+    commandStreamReceiver.setupContext(mockOsContext);
+    EXPECT_TRUE(commandStreamReceiver.initializeResources(PreemptionMode::ThreadGroup));
+
+    pDevice->getRootDeviceEnvironmentRef().debugger.reset(new MockDebugger);
+    EXPECT_TRUE(commandStreamReceiver.isPreemptionSurfaceSizeValid());
+    pDevice->getRootDeviceEnvironmentRef().debugger.reset();
 }
 
 HWTEST_F(CommandStreamReceiverTest, whenCreatingPreemptionAllocationForBcsThenNoAllocationIsCreated) {

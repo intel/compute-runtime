@@ -266,6 +266,7 @@ class Device : public ReferenceTrackedObject<Device>, NEO::NonCopyableAndNonMova
     bool isAnyDirectSubmissionEnabled() const;
     bool isAnyDirectSubmissionLightEnabled() const;
     bool isStateSipRequired() const;
+    bool isCompilerInterfaceRequired() const;
 
     MOCKABLE_VIRTUAL EngineControl *getSecondaryEngineCsr(EngineTypeUsage engineTypeUsage, std::optional<uint32_t> hwPriority);
     EngineControl *getSecondaryEngineCsrWithoutSharedContextPriorityOverride(EngineTypeUsage engineTypeUsage, std::optional<uint32_t> hwPriority);

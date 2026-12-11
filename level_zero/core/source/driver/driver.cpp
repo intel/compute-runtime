@@ -55,10 +55,13 @@ void Driver::initialize(ze_result_t *result) {
     executionEnvironment->incRefInternal();
     auto neoDevices = NEO::DeviceFactory::createDevices(*executionEnvironment);
     bool isDevicePermissionError = executionEnvironment->isDevicePermissionError();
+    bool isDependencyUnavailableError = executionEnvironment->isDependencyUnavailableError();
     executionEnvironment->decRefInternal();
     if (neoDevices.empty()) {
         if (isDevicePermissionError) {
             *result = ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS;
+        } else if (isDependencyUnavailableError) {
+            *result = ZE_RESULT_ERROR_DEPENDENCY_UNAVAILABLE;
         }
         return;
     }

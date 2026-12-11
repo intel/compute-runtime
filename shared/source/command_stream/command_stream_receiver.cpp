@@ -495,10 +495,13 @@ bool CommandStreamReceiver::initializeResources(const PreemptionMode preemptionM
                 return false;
             }
 
-            if (preemptionMode == NEO::PreemptionMode::MidThread &&
-                !this->getPreemptionAllocation() &&
-                !this->midThreadPreemptionAllocationOnDemand) {
-                this->createPreemptionAllocation();
+            if (preemptionMode == NEO::PreemptionMode::MidThread && !this->getPreemptionAllocation()) {
+                if (!this->isPreemptionSurfaceSizeValid()) {
+                    return false;
+                }
+                if (!this->midThreadPreemptionAllocationOnDemand) {
+                    this->createPreemptionAllocation();
+                }
             }
             if (getProductHelper().isFrontEndControllerEnabled() && device->getFrontEndController() && !allocateFrontEndAllocation(device->getFrontEndController()->getFrontEndAllocationSize())) {
                 return false;
@@ -1262,22 +1265,38 @@ bool CommandStreamReceiver::createGlobalFenceAllocation() {
 }
 
 bool CommandStreamReceiver::createPreemptionAllocation() {
-    auto &rootDeviceEnvironment = executionEnvironment.rootDeviceEnvironments[rootDeviceIndex];
-    if (EngineHelpers::isBcs(osContext->getEngineType()) || rootDeviceEnvironment->debugger.get()) {
+    if (!isPreemptionAllocationRequired()) {
         return true;
     }
+    auto &rootDeviceEnvironment = executionEnvironment.rootDeviceEnvironments[rootDeviceIndex];
     auto hwInfo = rootDeviceEnvironment->getHardwareInfo();
     auto &gfxCoreHelper = getGfxCoreHelper();
-    size_t preemptionSurfaceSize = hwInfo->capabilityTable.requiredPreemptionSurfaceSize;
-    if (debugManager.flags.OverrideCsrAllocationSize.get() > 0) {
-        preemptionSurfaceSize = debugManager.flags.OverrideCsrAllocationSize.get();
-    }
+    size_t preemptionSurfaceSize = getPreemptionSurfaceSize();
     UNRECOVERABLE_IF(preemptionSurfaceSize == 0);
     AllocationProperties properties{rootDeviceIndex, true, preemptionSurfaceSize, AllocationType::preemption, isMultiOsContextCapable(), false, deviceBitfield};
     properties.flags.uncacheable = hwInfo->workaroundTable.flags.waCSRUncachable;
     properties.alignment = gfxCoreHelper.getPreemptionAllocationAlignment();
     this->preemptionAllocation = getMemoryManager()->allocateGraphicsMemoryWithProperties(properties);
     return this->preemptionAllocation != nullptr;
+}
+
+bool CommandStreamReceiver::isPreemptionAllocationRequired() const {
+    return !EngineHelpers::isBcs(osContext->getEngineType()) && !peekRootDeviceEnvironment().debugger;
+}
+
+size_t CommandStreamReceiver::getPreemptionSurfaceSize() const {
+    if (debugManager.flags.OverrideCsrAllocationSize.get() > 0) {
+        return debugManager.flags.OverrideCsrAllocationSize.get();
+    }
+    return peekHwInfo().capabilityTable.requiredPreemptionSurfaceSize;
+}
+
+bool CommandStreamReceiver::isPreemptionSurfaceSizeValid() const {
+    if (!isPreemptionAllocationRequired() || getPreemptionSurfaceSize() > 0) {
+        return true;
+    }
+    PRINT_STRING(debugManager.flags.PrintDebugMessages.get(), stderr, "Mid-thread preemption cannot be initialized, preemption surface size is 0.\n");
+    return false;
 }
 
 std::unique_lock<CommandStreamReceiver::MutexType> CommandStreamReceiver::obtainUniqueOwnership() {

@@ -238,6 +238,12 @@ bool Device::initializeCommonResources() {
         }
     }
 
+    if (this->isCompilerInterfaceRequired() && getCompilerInterface() == nullptr) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Compiler interface is required, but not available.\n");
+        getExecutionEnvironment()->setDependencyUnavailableError(true);
+        return false;
+    }
+
     if (this->isStateSipRequired()) {
         if (!SipKernel::initSipKernel(SipKernel::getSipKernelType(*this), *this)) {
             return false;
@@ -1435,10 +1441,11 @@ CompilerInterface *Device::getCompilerInterface() const {
 }
 
 bool Device::isStateSipRequired() const {
-    if (getPreemptionMode() != PreemptionMode::MidThread && getDebugger() == nullptr) {
-        return false;
-    }
-    return getCompilerInterface() != nullptr || SipKernel::selectSipClassType(getGfxCoreHelper()) != SipClassType::builtins;
+    return getPreemptionMode() == PreemptionMode::MidThread || getDebugger() != nullptr;
+}
+
+bool Device::isCompilerInterfaceRequired() const {
+    return isStateSipRequired() && SipKernel::selectSipClassType(getGfxCoreHelper()) == SipClassType::builtins;
 }
 
 void Device::releaseDebuggerOfRootDevice() {

@@ -72,6 +72,10 @@ class ExecutionEnvironment : public ReferenceTrackedObject<ExecutionEnvironment>
         devicePermissionError = value;
     }
     bool isDevicePermissionError() const { return devicePermissionError; }
+    void setDependencyUnavailableError(bool value) {
+        dependencyUnavailableError = value;
+    }
+    bool isDependencyUnavailableError() const { return dependencyUnavailableError; }
     void addLeoPlatformKey(const HardwareInfo &hwInfo);
     const std::vector<DeviceGroupSortKey> &getLeoPlatformKeys() const { return leoPlatformKeys; }
     bool isResourceDecompressionEnabled() const { return resourceDecompressionEnabled.value_or(false); };
@@ -117,6 +121,7 @@ class ExecutionEnvironment : public ReferenceTrackedObject<ExecutionEnvironment>
     void restoreCcsMode();
     bool metricsEnabled = false;
     bool devicePermissionError = false;
+    bool dependencyUnavailableError = false;
     std::optional<bool> resourceDecompressionEnabled;
     bool rootDevicesHiddenByAffinityMask = false;
     mutable std::atomic<bool> cleanupInProgress{false};

@@ -654,6 +654,8 @@ struct MockDeviceWithCompilerInterface : public MockDevice {
 };
 
 TEST_F(DeviceGetCapsTest, givenNoCompilerWhenInitializingSpirvQueriesThenBaseCapabilitiesAreReported) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.ForcePreemptionMode.set(static_cast<int32_t>(PreemptionMode::Disabled));
     auto device = std::unique_ptr<MockDeviceWithCompilerInterface>(MockDevice::createWithNewExecutionEnvironment<MockDeviceWithCompilerInterface>(defaultHwInfo.get()));
     device->initializeSpirvQueries();
     EXPECT_EQ(device->getSpirvBaseCapabilities(), device->getDeviceInfo().spirvCapabilities);
@@ -1775,6 +1777,49 @@ TEST(FailDeviceTest, GivenMidThreadPreemptionAndFailedDeviceWhenCreatingDeviceTh
     EXPECT_EQ(nullptr, pDevice);
 }
 
+TEST(FailDeviceTest, GivenMidThreadPreemptionAndZeroPreemptionSurfaceSizeWhenCreatingDeviceThenNullIsReturnedAndErrorIsPrinted) {
+    HardwareInfo hwInfo = *defaultHwInfo;
+    hwInfo.capabilityTable.requiredPreemptionSurfaceSize = 0;
+
+    for (const int32_t allocationOnDemand : {0, 1}) {
+        StreamCapture capture;
+        capture.captureStderr();
+        DebugManagerStateRestore dbgRestore;
+        debugManager.flags.ForcePreemptionMode.set(static_cast<int32_t>(PreemptionMode::MidThread));
+        debugManager.flags.MidThreadPreemptionAllocationOnDemand.set(allocationOnDemand);
+        debugManager.flags.PrintDebugMessages.set(1);
+
+        auto device = std::unique_ptr<MockDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(&hwInfo));
+        auto output = capture.getCapturedStderr();
+
+        EXPECT_EQ(std::string("Mid-thread preemption cannot be initialized, preemption surface size is 0.\n"), output);
+        EXPECT_EQ(nullptr, device);
+    }
+}
+
+TEST(FailDeviceTest, GivenMultiTileDeviceInSingleDeviceModeAndMidThreadPreemptionAndZeroPreemptionSurfaceSizeWhenCreatingDeviceThenNullIsReturnedAndErrorIsPrinted) {
+    HardwareInfo hwInfo = *defaultHwInfo;
+    hwInfo.featureTable.flags.ftrCCSNode = true;
+    hwInfo.capabilityTable.defaultEngineType = aub_stream::ENGINE_CCS;
+    hwInfo.gtSystemInfo.CCSInfo.NumberOfCCSEnabled = 1;
+    hwInfo.capabilityTable.requiredPreemptionSurfaceSize = 0;
+
+    StreamCapture capture;
+    capture.captureStderr();
+    DebugManagerStateRestore dbgRestore;
+    debugManager.flags.CreateMultipleSubDevices.set(2);
+    debugManager.flags.ForcePreemptionMode.set(static_cast<int32_t>(PreemptionMode::MidThread));
+    debugManager.flags.PrintDebugMessages.set(1);
+    auto executionEnvironment = MockDevice::prepareExecutionEnvironment(&hwInfo, 0u);
+    executionEnvironment->rootDeviceEnvironments[0]->setExposeSingleDeviceMode(true);
+
+    auto device = std::unique_ptr<MockDevice>(MockDevice::createWithExecutionEnvironment<MockDevice>(&hwInfo, executionEnvironment, 0u));
+    auto output = capture.getCapturedStderr();
+
+    EXPECT_EQ(std::string("Mid-thread preemption cannot be initialized, preemption surface size is 0.\n"), output);
+    EXPECT_EQ(nullptr, device);
+}
+
 TEST_F(DeviceTests, givenDeviceMidThreadPreemptionWhenDebuggerDisabledThenStateSipRequired) {
     auto device = std::unique_ptr<MockDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(defaultHwInfo.get()));
 
@@ -1795,56 +1840,66 @@ TEST_F(DeviceTests, givenDeviceThreadGroupPreemptionWhenDebuggerDisabledThenStat
     EXPECT_FALSE(device->isStateSipRequired());
 }
 
-HWTEST_F(DeviceTests, givenBuiltinsSipSourceWhenIsStateSipRequiredIsCalledThenCompilerInterfaceIsRequired) {
-    auto device = std::unique_ptr<MockDeviceWithCompilerInterface>(MockDevice::createWithNewExecutionEnvironment<MockDeviceWithCompilerInterface>(defaultHwInfo.get()));
+HWTEST_F(DeviceTests, givenSipSourceWhenCheckingStateSipAndCompilerInterfaceRequirementsThenCompilerInterfaceIsRequiredOnlyForBuiltinsSip) {
+    DebugManagerStateRestore restorer;
+    auto device = std::unique_ptr<MockDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(defaultHwInfo.get()));
     RAIIGfxCoreHelperFactory<MockGfxCoreHelperHw<FamilyType>> gfxCoreHelperBackup{*device->executionEnvironment->rootDeviceEnvironments[0]};
     auto debugger = reinterpret_cast<Debugger *>(0x1234);
-    auto compilerInterface = reinterpret_cast<CompilerInterface *>(0x5678);
 
-    const std::array<std::tuple<PreemptionMode, Debugger *, CompilerInterface *, bool>, 8> testParameters = {{
-        {PreemptionMode::Disabled, nullptr, nullptr, false},
-        {PreemptionMode::MidThread, nullptr, nullptr, false},
-        {PreemptionMode::Disabled, debugger, nullptr, false},
-        {PreemptionMode::MidThread, debugger, nullptr, false},
-        {PreemptionMode::Disabled, nullptr, compilerInterface, false},
-        {PreemptionMode::MidThread, nullptr, compilerInterface, true},
-        {PreemptionMode::Disabled, debugger, compilerInterface, true},
-        {PreemptionMode::MidThread, debugger, compilerInterface, true},
+    const std::array<std::tuple<bool, const char *, bool>, 3> sipSources = {{
+        {false, "unk", true},
+        {true, "unk", false},
+        {false, "sip.bin", false},
     }};
-    for (const auto &[preemptionMode, deviceDebugger, deviceCompilerInterface, expectedResult] : testParameters) {
-        device->setPreemptionMode(preemptionMode);
-        device->setDebugger(deviceDebugger);
-        device->compilerInterfaceReturnValue = deviceCompilerInterface;
+    const std::array<std::tuple<PreemptionMode, Debugger *, bool>, 4> testParameters = {{
+        {PreemptionMode::Disabled, nullptr, false},
+        {PreemptionMode::MidThread, nullptr, true},
+        {PreemptionMode::Disabled, debugger, true},
+        {PreemptionMode::MidThread, debugger, true},
+    }};
+    for (const auto &[sipExternalLibRequired, sipBinaryFile, builtinsSip] : sipSources) {
+        gfxCoreHelperBackup.mockGfxCoreHelper->sipExternalLibRequired = sipExternalLibRequired;
+        debugManager.flags.LoadBinarySipFromFile.set(sipBinaryFile);
 
-        EXPECT_EQ(expectedResult, device->isStateSipRequired());
+        for (const auto &[preemptionMode, deviceDebugger, stateSipRequired] : testParameters) {
+            device->setPreemptionMode(preemptionMode);
+            device->setDebugger(deviceDebugger);
+
+            EXPECT_EQ(stateSipRequired, device->isStateSipRequired());
+            EXPECT_EQ(stateSipRequired && builtinsSip, device->isCompilerInterfaceRequired());
+        }
     }
     device->setDebugger(nullptr);
 }
 
-HWTEST_F(DeviceTests, givenSipSourceOtherThanBuiltinsWhenIsStateSipRequiredIsCalledThenCompilerInterfaceIsNotRequired) {
-    DebugManagerStateRestore restorer;
-    auto device = std::unique_ptr<MockDeviceWithCompilerInterface>(MockDevice::createWithNewExecutionEnvironment<MockDeviceWithCompilerInterface>(defaultHwInfo.get()));
-    RAIIGfxCoreHelperFactory<MockGfxCoreHelperHw<FamilyType>> gfxCoreHelperBackup{*device->executionEnvironment->rootDeviceEnvironments[0]};
-    auto debugger = reinterpret_cast<Debugger *>(0x1234);
+HWTEST_F(DeviceTests, givenBuiltinsSipWithoutCompilerInterfaceWhenCreatingDeviceThenDeviceIsCreatedOnlyWhenStateSipIsNotRequired) {
+    const std::array<std::tuple<PreemptionMode, NEO::DebuggingMode, bool>, 3> testParameters = {{
+        {PreemptionMode::MidThread, NEO::DebuggingMode::disabled, false},
+        {PreemptionMode::ThreadGroup, NEO::DebuggingMode::online, false},
+        {PreemptionMode::ThreadGroup, NEO::DebuggingMode::disabled, true},
+    }};
+    for (const auto &[preemptionMode, debuggingMode, deviceCreated] : testParameters) {
+        auto executionEnvironment = MockDevice::prepareExecutionEnvironment(defaultHwInfo.get(), 0u);
+        executionEnvironment->setDebuggingMode(debuggingMode);
+        executionEnvironment->incRefInternal();
+        {
+            RAIIGfxCoreHelperFactory<MockGfxCoreHelperHw<FamilyType>> gfxCoreHelperBackup{*executionEnvironment->rootDeviceEnvironments[0]};
+            StreamCapture capture;
+            capture.captureStderr();
+            DebugManagerStateRestore restorer;
+            debugManager.flags.ForcePreemptionMode.set(static_cast<int32_t>(preemptionMode));
+            debugManager.flags.PrintDebugMessages.set(1);
 
-    for (const bool sipExternalLibRequired : {true, false}) {
-        gfxCoreHelperBackup.mockGfxCoreHelper->sipExternalLibRequired = sipExternalLibRequired;
-        debugManager.flags.LoadBinarySipFromFile.set(sipExternalLibRequired ? "unk" : "sip.bin");
+            auto device = std::unique_ptr<MockDeviceWithCompilerInterface>(MockDevice::createWithExecutionEnvironment<MockDeviceWithCompilerInterface>(defaultHwInfo.get(), executionEnvironment, 0u));
+            auto output = capture.getCapturedStderr();
 
-        const std::array<std::tuple<PreemptionMode, Debugger *, bool>, 4> testParameters = {{
-            {PreemptionMode::Disabled, nullptr, false},
-            {PreemptionMode::MidThread, nullptr, true},
-            {PreemptionMode::Disabled, debugger, true},
-            {PreemptionMode::MidThread, debugger, true},
-        }};
-        for (const auto &[preemptionMode, deviceDebugger, expectedResult] : testParameters) {
-            device->setPreemptionMode(preemptionMode);
-            device->setDebugger(deviceDebugger);
-
-            EXPECT_EQ(expectedResult, device->isStateSipRequired());
+            EXPECT_EQ(deviceCreated, device != nullptr);
+            EXPECT_EQ(deviceCreated, output.find("Compiler interface is required, but not available.\n") == std::string::npos);
+            EXPECT_NE(deviceCreated, executionEnvironment->isDependencyUnavailableError());
+            EXPECT_EQ(nullptr, executionEnvironment->rootDeviceEnvironments[0]->debugger);
         }
+        executionEnvironment->decRefInternal();
     }
-    device->setDebugger(nullptr);
 }
 
 HWTEST2_F(DeviceTests, GivenXeHpAndLaterThenDefaultPreemptionModeIsThreadGroup, IsXeCore) {

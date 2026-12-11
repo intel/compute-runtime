@@ -125,7 +125,9 @@ bool RootDevice::createRootDeviceEngine(EngineTypeUsage engineTypeUsage, DeviceB
 
     rootCommandStreamReceiver->setDevice(this);
     rootCommandStreamReceiver->setupContext(*osContext);
-    rootCommandStreamReceiver->initializeResources(preemptionMode);
+    if (!rootCommandStreamReceiver->initializeResources(preemptionMode)) {
+        return false;
+    }
     rootCommandStreamReceiver->initializeTagAllocation();
     rootCommandStreamReceiver->createGlobalFenceAllocation();
     if (EngineHelpers::isComputeEngine(engineType)) {
