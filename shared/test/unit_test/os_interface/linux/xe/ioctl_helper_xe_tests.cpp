@@ -3159,6 +3159,74 @@ TEST_F(IoctlHelperXeTest, whenBindingDrmContextWithVirtualEnginesThenProperEngin
     }
 }
 
+struct IoctlHelperXeCreateDrmContextTest : public IoctlHelperXeTest {
+    void SetUp() override {
+        IoctlHelperXeTest::SetUp();
+        executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+        auto &rootDeviceEnvironment = *executionEnvironment->rootDeviceEnvironments[0];
+        drm = DrmMockXe::create(rootDeviceEnvironment);
+        xeIoctlHelper = static_cast<MockIoctlHelperXe *>(drm->getIoctlHelper());
+        xeIoctlHelper->initialize();
+        drm->memoryInfoQueried = true;
+        drm->queryEngineInfo();
+        rootDeviceEnvironment.getMutableHardwareInfo()->gtSystemInfo.CCSInfo.NumberOfCCSEnabled = 1;
+
+        renderEngineType = EngineHelpers::remapEngineTypeToHwSpecific(aub_stream::ENGINE_RCS, rootDeviceEnvironment);
+        copyEngineType = rootDeviceEnvironment.getProductHelper().getDefaultCopyEngine();
+    }
+
+    std::unique_ptr<MockExecutionEnvironment> executionEnvironment;
+    std::unique_ptr<DrmMockXe> drm;
+    MockIoctlHelperXe *xeIoctlHelper = nullptr;
+    aub_stream::EngineType renderEngineType = aub_stream::NUM_ENGINES;
+    aub_stream::EngineType copyEngineType = aub_stream::NUM_ENGINES;
+};
+
+TEST_F(IoctlHelperXeCreateDrmContextTest, givenEngineNotAvailableOnTileWhenCreatingContextAfterContextForOtherEngineThenEngineFromFirstTileIsUsed) {
+    constexpr uint32_t tileWithoutRenderEngine = 1u;
+    auto engineInfo = drm->getEngineInfo();
+    auto expectedEngine = engineInfo->getEngineInstance(0, renderEngineType);
+    ASSERT_NE(nullptr, expectedEngine);
+    ASSERT_EQ(nullptr, engineInfo->getEngineInstance(tileWithoutRenderEngine, renderEngineType));
+
+    OsContextLinux copyOsContext(*drm, 0, 0u, EngineDescriptorHelper::getDefaultDescriptor({copyEngineType, EngineUsage::regular}));
+    xeIoctlHelper->createDrmContext(*drm, copyOsContext, 0, 0);
+
+    OsContextLinux renderOsContext(*drm, 0, 1u, EngineDescriptorHelper::getDefaultDescriptor({renderEngineType, EngineUsage::regular}));
+    xeIoctlHelper->createDrmContext(*drm, renderOsContext, 0, tileWithoutRenderEngine);
+
+    ASSERT_EQ(1u, drm->latestQueueEngineClassInstances.size());
+    EXPECT_EQ(expectedEngine->engineClass, drm->latestQueueEngineClassInstances[0].engine_class);
+    EXPECT_EQ(expectedEngine->engineInstance, drm->latestQueueEngineClassInstances[0].engine_instance);
+    EXPECT_EQ(static_cast<uint16_t>(xeIoctlHelper->tileIdToGtId[0]), drm->latestQueueEngineClassInstances[0].gt_id);
+}
+
+TEST_F(IoctlHelperXeCreateDrmContextTest, givenEngineNotAvailableOnAnyTileWhenCreatingContextThenEnginesOfPreviousContextAreNotReused) {
+    constexpr auto missingEngineType = aub_stream::ENGINE_BCS8;
+    auto engineInfo = drm->getEngineInfo();
+    ASSERT_EQ(nullptr, engineInfo->getEngineInstance(0, missingEngineType));
+    ASSERT_EQ(nullptr, engineInfo->getEngineInstance(1, missingEngineType));
+
+    OsContextLinux renderOsContext(*drm, 0, 0u, EngineDescriptorHelper::getDefaultDescriptor({renderEngineType, EngineUsage::regular}));
+    xeIoctlHelper->createDrmContext(*drm, renderOsContext, 0, 0);
+    EXPECT_FALSE(xeIoctlHelper->contextParamEngine.empty());
+
+    OsContextLinux missingEngineOsContext(*drm, 0, 1u, EngineDescriptorHelper::getDefaultDescriptor({missingEngineType, EngineUsage::regular}));
+    EXPECT_THROW(xeIoctlHelper->createDrmContext(*drm, missingEngineOsContext, 0, 0), std::exception);
+    EXPECT_TRUE(xeIoctlHelper->contextParamEngine.empty());
+}
+
+TEST_F(IoctlHelperXeCreateDrmContextTest, givenNoEngineInfoWhenCreatingContextThenEnginesOfPreviousContextAreNotReused) {
+    OsContextLinux renderOsContext(*drm, 0, 0u, EngineDescriptorHelper::getDefaultDescriptor({renderEngineType, EngineUsage::regular}));
+    xeIoctlHelper->createDrmContext(*drm, renderOsContext, 0, 0);
+    EXPECT_FALSE(xeIoctlHelper->contextParamEngine.empty());
+
+    drm->engineInfo.reset();
+    OsContextLinux copyOsContext(*drm, 0, 1u, EngineDescriptorHelper::getDefaultDescriptor({copyEngineType, EngineUsage::regular}));
+    EXPECT_THROW(xeIoctlHelper->createDrmContext(*drm, copyOsContext, 0, 0), std::exception);
+    EXPECT_TRUE(xeIoctlHelper->contextParamEngine.empty());
+}
+
 TEST_F(IoctlHelperXeTest, whenCallingGetContextHealthThenBanPropertyDecidesTheBanReason) {
     auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
     auto drm = DrmMockXe::create(*executionEnvironment->rootDeviceEnvironments[0]);
@@ -4575,22 +4643,14 @@ TEST_F(IoctlHelperXeTest, givenDeferBackingDisabledWhenIsDeferBackingEnabledForA
     EXPECT_FALSE(xeIoctlHelper->isDeferBackingEnabledForAllocation(MemoryConstants::megaByte, AllocationType::buffer));
 }
 
-TEST_F(IoctlHelperXeTest, givenXeIoctlHelperWhenCreateDrmContextAndLowLatencyHintNotAvailableThenNoFlagIsSet) {
-    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
-    auto drm = DrmMockXe::create(*executionEnvironment->rootDeviceEnvironments[0]);
-    auto xeIoctlHelper = static_cast<MockIoctlHelperXe *>(drm->getIoctlHelper());
-    xeIoctlHelper->contextParamEngine.push_back(drm_xe_engine_class_instance{});
+TEST_F(IoctlHelperXeCreateDrmContextTest, givenXeIoctlHelperWhenCreateDrmContextAndLowLatencyHintNotAvailableThenNoFlagIsSet) {
     MockOsContextLinux osContext(*drm, 0, 5u, NEO::EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_CCS, EngineUsage::regular}));
 
     osContext.initializeContext();
     EXPECT_EQ(0u, drm->latestExecQueueCreate.flags);
 }
 
-TEST_F(IoctlHelperXeTest, givenXeIoctlHelperWhenCreateDrmContextAndLowLatencyHintAvailableThenFlagIsSet) {
-    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
-    auto drm = DrmMockXe::create(*executionEnvironment->rootDeviceEnvironments[0]);
-    auto xeIoctlHelper = static_cast<MockIoctlHelperXe *>(drm->getIoctlHelper());
-    xeIoctlHelper->contextParamEngine.push_back(drm_xe_engine_class_instance{});
+TEST_F(IoctlHelperXeCreateDrmContextTest, givenXeIoctlHelperWhenCreateDrmContextAndLowLatencyHintAvailableThenFlagIsSet) {
     MockOsContextLinux osContext(*drm, 0, 5u, NEO::EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_CCS, EngineUsage::regular}));
 
     xeIoctlHelper->isLowLatencyHintAvailable = true;
@@ -4598,11 +4658,7 @@ TEST_F(IoctlHelperXeTest, givenXeIoctlHelperWhenCreateDrmContextAndLowLatencyHin
     EXPECT_EQ(static_cast<uint32_t>(DRM_XE_EXEC_QUEUE_LOW_LATENCY_HINT), drm->latestExecQueueCreate.flags);
 }
 
-TEST_F(IoctlHelperXeTest, givenContextWithoutPriorityValueWhenInitializingThenPriorityLevelIsSetToDefault) {
-    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
-    auto drm = DrmMockXe::create(*executionEnvironment->rootDeviceEnvironments[0]);
-    auto xeIoctlHelper = static_cast<MockIoctlHelperXe *>(drm->getIoctlHelper());
-    xeIoctlHelper->contextParamEngine.push_back(drm_xe_engine_class_instance{});
+TEST_F(IoctlHelperXeCreateDrmContextTest, givenContextWithoutPriorityValueWhenInitializingThenPriorityLevelIsSetToDefault) {
     MockOsContextLinux osContext(*drm, 0, 5u, NEO::EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_CCS, EngineUsage::regular}));
 
     osContext.initializeContext();

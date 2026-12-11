@@ -1738,7 +1738,12 @@ int IoctlHelperXe::createDrmContext(Drm &drm, OsContextLinux &osContext, uint32_
     uint32_t drmContextId = 0;
 
     XELOG("createDrmContext VM=0x%x\n", drmVmId);
-    drm.bindDrmContext(drmContextId, deviceIndex, osContext.getEngineType());
+    std::lock_guard<std::mutex> lock(this->contextCreateLock);
+    this->contextParamEngine.clear();
+    const auto engineType = osContext.getEngineType();
+    const auto engineInfo = drm.getEngineInfo();
+    const auto engineTileIndex = (engineInfo && engineInfo->getEngineInstance(deviceIndex, engineType)) ? deviceIndex : 0u;
+    drm.bindDrmContext(drmContextId, engineTileIndex, engineType);
 
     UNRECOVERABLE_IF(contextParamEngine.empty());
     auto priority = getPriorityValue(osContext);

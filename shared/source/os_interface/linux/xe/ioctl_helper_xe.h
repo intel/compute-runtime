@@ -226,6 +226,7 @@ class IoctlHelperXe : public IoctlHelper {
     int maxExecQueuePriority = 0;
     std::mutex xeLock;
     std::mutex gemCloseLock;
+    std::mutex contextCreateLock;
     mutable std::once_flag checkDeferBackingOnce;
     mutable bool deferBackingSupported = false;
     mutable std::once_flag checkVmBindDecompressOnce;
