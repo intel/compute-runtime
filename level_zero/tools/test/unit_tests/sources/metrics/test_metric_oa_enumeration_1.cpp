@@ -1749,6 +1749,111 @@ TEST_F(MetricEnumerationTest, givenCorrectRawReportSizeWhenZetMetricGroupCalcula
     }
 }
 
+TEST_F(MetricEnumerationTest, givenEmptyRawDataWhenZetMetricGroupCalculateMetricValuesIsCalledThenErrorInvalidArgumentIsReturned) {
+
+    MockOaConcurrentGroup oaConcurrentGroup;
+    oaConcurrentGroup.metricSetParams.ApiMask = MetricsDiscovery::API_TYPE_OCL;
+    oaConcurrentGroup.metricSetParams.QueryReportSize = 256;
+    oaConcurrentGroup.metricSetParams.MetricsCount = 11;
+
+    zet_metric_group_handle_t metricGroupHandle = {};
+
+    openMetricsAdapter();
+
+    setupDefaultMocksForMetricDevice(metricsDevice);
+
+    addConcurrentGroup(oaConcurrentGroup);
+
+    uint32_t metricGroupCount = 1;
+    EXPECT_EQ(zetMetricGroupGet(device->toHandle(), &metricGroupCount, &metricGroupHandle), ZE_RESULT_SUCCESS);
+    EXPECT_EQ(metricGroupCount, 1u);
+    EXPECT_NE(metricGroupHandle, nullptr);
+
+    uint32_t calculatedResults = 0;
+    EXPECT_EQ(zetMetricGroupCalculateMetricValues(metricGroupHandle, ZET_METRIC_GROUP_CALCULATION_TYPE_METRIC_VALUES, 0, nullptr, &calculatedResults, nullptr), ZE_RESULT_ERROR_INVALID_ARGUMENT);
+    EXPECT_EQ(calculatedResults, 0u);
+
+    calculatedResults = oaConcurrentGroup.metricSetParams.MetricsCount;
+    std::vector<zet_typed_value_t> calculatedRawResults(calculatedResults);
+    EXPECT_EQ(zetMetricGroupCalculateMetricValues(metricGroupHandle, ZET_METRIC_GROUP_CALCULATION_TYPE_METRIC_VALUES, 0, nullptr, &calculatedResults, calculatedRawResults.data()), ZE_RESULT_ERROR_INVALID_ARGUMENT);
+}
+
+TEST_F(MetricEnumerationTest, givenEmptyRawDataWhenZetMetricGroupCalculateMultipleMetricValuesExpIsCalledThenErrorInvalidArgumentIsReturnedAndCountsAreZero) {
+
+    MockOaConcurrentGroup oaConcurrentGroup;
+    oaConcurrentGroup.metricSetParams.ApiMask = MetricsDiscovery::API_TYPE_OCL;
+    oaConcurrentGroup.metricSetParams.QueryReportSize = 256;
+    oaConcurrentGroup.metricSetParams.MetricsCount = 11;
+
+    zet_metric_group_handle_t metricGroupHandle = {};
+
+    openMetricsAdapter();
+
+    setupDefaultMocksForMetricDevice(metricsDevice);
+
+    addConcurrentGroup(oaConcurrentGroup);
+
+    uint32_t metricGroupCount = 1;
+    EXPECT_EQ(zetMetricGroupGet(device->toHandle(), &metricGroupCount, &metricGroupHandle), ZE_RESULT_SUCCESS);
+    EXPECT_EQ(metricGroupCount, 1u);
+    EXPECT_NE(metricGroupHandle, nullptr);
+
+    uint32_t dataCount = 0;
+    uint32_t totalMetricCount = 0;
+    EXPECT_EQ(L0::zetMetricGroupCalculateMultipleMetricValuesExp(metricGroupHandle, ZET_METRIC_GROUP_CALCULATION_TYPE_METRIC_VALUES, 0, nullptr, &dataCount, &totalMetricCount, nullptr, nullptr), ZE_RESULT_ERROR_INVALID_ARGUMENT);
+    EXPECT_EQ(dataCount, 0u);
+    EXPECT_EQ(totalMetricCount, 0u);
+
+    dataCount = 1;
+    totalMetricCount = oaConcurrentGroup.metricSetParams.MetricsCount;
+    std::vector<uint32_t> metricCounts(dataCount, totalMetricCount);
+    std::vector<zet_typed_value_t> calculatedRawResults(totalMetricCount);
+    EXPECT_EQ(L0::zetMetricGroupCalculateMultipleMetricValuesExp(metricGroupHandle, ZET_METRIC_GROUP_CALCULATION_TYPE_METRIC_VALUES, 0, nullptr, &dataCount, &totalMetricCount, metricCounts.data(), calculatedRawResults.data()), ZE_RESULT_ERROR_INVALID_ARGUMENT);
+    EXPECT_EQ(metricCounts[0], 0u);
+}
+
+TEST_F(MetricEnumerationTest, givenRawDataHeaderWithEmptyRawDataWhenZetMetricGroupCalculateMultipleMetricValuesExpIsCalledThenErrorInvalidArgumentIsReturned) {
+
+    MockOaConcurrentGroup oaConcurrentGroup;
+    oaConcurrentGroup.metricSetParams.ApiMask = MetricsDiscovery::API_TYPE_OCL;
+    oaConcurrentGroup.metricSetParams.QueryReportSize = 256;
+    oaConcurrentGroup.metricSetParams.MetricsCount = 11;
+
+    zet_metric_group_handle_t metricGroupHandle = {};
+
+    openMetricsAdapter();
+
+    setupDefaultMocksForMetricDevice(metricsDevice);
+
+    addConcurrentGroup(oaConcurrentGroup);
+
+    uint32_t metricGroupCount = 1;
+    EXPECT_EQ(zetMetricGroupGet(device->toHandle(), &metricGroupCount, &metricGroupHandle), ZE_RESULT_SUCCESS);
+    EXPECT_EQ(metricGroupCount, 1u);
+    EXPECT_NE(metricGroupHandle, nullptr);
+
+    constexpr size_t rawResultsSize = sizeof(OaMetricGroupCalculateHeader) + 2 * sizeof(uint32_t);
+    uint8_t rawResults[rawResultsSize] = {};
+    OaMetricGroupCalculateHeader *pRawHeader = reinterpret_cast<OaMetricGroupCalculateHeader *>(rawResults);
+    pRawHeader->magic = OaMetricGroupCalculateHeader::magicValue;
+    pRawHeader->dataCount = 1;
+    pRawHeader->rawDataOffsets = sizeof(OaMetricGroupCalculateHeader);
+    pRawHeader->rawDataSizes = pRawHeader->rawDataOffsets + sizeof(uint32_t) * pRawHeader->dataCount;
+    pRawHeader->rawDataOffset = pRawHeader->rawDataSizes + sizeof(uint32_t) * pRawHeader->dataCount;
+
+    uint32_t dataCount = 0;
+    uint32_t totalMetricCount = 0;
+    EXPECT_EQ(L0::zetMetricGroupCalculateMultipleMetricValuesExp(metricGroupHandle, ZET_METRIC_GROUP_CALCULATION_TYPE_METRIC_VALUES, rawResultsSize, rawResults, &dataCount, &totalMetricCount, nullptr, nullptr), ZE_RESULT_ERROR_INVALID_ARGUMENT);
+    EXPECT_EQ(dataCount, 0u);
+    EXPECT_EQ(totalMetricCount, 0u);
+
+    dataCount = 1;
+    totalMetricCount = oaConcurrentGroup.metricSetParams.MetricsCount;
+    std::vector<uint32_t> metricCounts(dataCount);
+    std::vector<zet_typed_value_t> calculatedRawResults(totalMetricCount);
+    EXPECT_EQ(L0::zetMetricGroupCalculateMultipleMetricValuesExp(metricGroupHandle, ZET_METRIC_GROUP_CALCULATION_TYPE_METRIC_VALUES, rawResultsSize, rawResults, &dataCount, &totalMetricCount, metricCounts.data(), calculatedRawResults.data()), ZE_RESULT_ERROR_INVALID_ARGUMENT);
+}
+
 TEST_F(MetricEnumerationTest, givenCorrectRawReportSizeAndLowerProvidedCalculatedReportCountThanObtainedFromApiWhenZetMetricGroupCalculateMetricValuesIsCalledThenReturnsCorrectCalculatedReportCount) {
 
     MockOaConcurrentGroup oaConcurrentGroup;

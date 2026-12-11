@@ -894,7 +894,7 @@ ze_result_t OaMetricGroupImp::calculateMetricValues(const zet_metric_group_calcu
                                                     zet_typed_value_t *pMetricValues) {
 
     const OaMetricGroupCalculateHeader *pRawHeader = reinterpret_cast<const OaMetricGroupCalculateHeader *>(pRawData);
-    if (pRawHeader->magic == OaMetricGroupCalculateHeader::magicValue) {
+    if ((rawDataSize >= sizeof(OaMetricGroupCalculateHeader)) && (pRawHeader->magic == OaMetricGroupCalculateHeader::magicValue)) {
         METRICS_LOG_ERR("%s", "The call is not supported for multiple devices");
         METRICS_LOG_ERR("%s", "Please use zetMetricGroupCalculateMultipleMetricValuesExp instead");
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
@@ -916,7 +916,7 @@ ze_result_t OaMetricGroupImp::calculateMetricValuesExp(const zet_metric_group_ca
     const OaMetricGroupCalculateHeader *pRawHeader = reinterpret_cast<const OaMetricGroupCalculateHeader *>(pRawData);
     ze_result_t result = ZE_RESULT_SUCCESS;
 
-    if (pRawHeader->magic != OaMetricGroupCalculateHeader::magicValue) {
+    if ((rawDataSize < sizeof(OaMetricGroupCalculateHeader)) || (pRawHeader->magic != OaMetricGroupCalculateHeader::magicValue)) {
 
         const bool calculationCountOnly = *pTotalMetricValueCount == 0;
         result = calculateMetricValues(type, rawDataSize, pRawData, pTotalMetricValueCount, pMetricValues);
@@ -951,15 +951,19 @@ ze_result_t OaMetricGroupImp::calculateMetricValuesExp(const zet_metric_group_ca
         } else {
             *pSetCount = static_cast<uint32_t>(metricGroupCount);
             *pTotalMetricValueCount = 0;
+            bool anySubDeviceHasData = false;
 
             for (size_t i = 0; i < metricGroupCount; i++) {
+                if (pRawDataSizesUnpacked[i] == 0) {
+                    continue;
+                }
+                anySubDeviceHasData = true;
+
                 uint32_t metricCount = 0;
                 auto &metricGroup = *static_cast<OaMetricGroupImp *>(metricGroups[i]);
                 result = metricGroup.getCalculatedMetricCount(pRawDataSizesUnpacked[i], metricCount);
 
-                if (result == ZE_RESULT_NOT_READY) {
-                    continue;
-                } else if (result != ZE_RESULT_SUCCESS) {
+                if (result != ZE_RESULT_SUCCESS) {
                     *pSetCount = 0;
                     *pTotalMetricValueCount = 0;
                     break;
@@ -968,13 +972,10 @@ ze_result_t OaMetricGroupImp::calculateMetricValuesExp(const zet_metric_group_ca
                 *pTotalMetricValueCount += metricCount;
             }
 
-            if (result == ZE_RESULT_NOT_READY) {
-                if (*pTotalMetricValueCount == 0) {
-                    result = ZE_RESULT_ERROR_INVALID_SIZE;
-                    *pSetCount = 0;
-                } else {
-                    result = ZE_RESULT_SUCCESS;
-                }
+            if ((result == ZE_RESULT_SUCCESS) && !anySubDeviceHasData) {
+                METRICS_LOG_ERR("%s", "Raw data is empty for all sub-devices");
+                result = ZE_RESULT_ERROR_INVALID_ARGUMENT;
+                *pSetCount = 0;
             }
         }
     } else {
@@ -991,18 +992,22 @@ ze_result_t OaMetricGroupImp::calculateMetricValuesExp(const zet_metric_group_ca
             UNRECOVERABLE_IF(*pSetCount > metricGroupCount);
             const uint32_t maxTotalMetricValueCount = *pTotalMetricValueCount;
             *pTotalMetricValueCount = 0;
+            bool anySubDeviceHasData = false;
             for (size_t i = 0; i < *pSetCount; i++) {
-                auto &metricGroup = *static_cast<OaMetricGroupImp *>(metricGroups[i]);
                 const uint32_t dataSize = pRawDataSizesUnpacked[i];
+                if (dataSize == 0) {
+                    pMetricCounts[i] = 0;
+                    continue;
+                }
+                anySubDeviceHasData = true;
+
+                auto &metricGroup = *static_cast<OaMetricGroupImp *>(metricGroups[i]);
                 const uint8_t *pRawDataOffset = pRawDataOffsetUnpacked + pRawDataOffsetsUnpacked[i];
 
                 pMetricCounts[i] = maxTotalMetricValueCount;
                 result = metricGroup.getCalculatedMetricValues(type, dataSize, pRawDataOffset, pMetricCounts[i], pMetricValues);
 
-                if (result == ZE_RESULT_NOT_READY) {
-                    pMetricCounts[i] = 0;
-                    continue;
-                } else if (result != ZE_RESULT_SUCCESS) {
+                if (result != ZE_RESULT_SUCCESS) {
                     for (size_t j = 0; j < *pSetCount; j++) {
                         pMetricCounts[j] = 0;
                     }
@@ -1014,16 +1019,10 @@ ze_result_t OaMetricGroupImp::calculateMetricValuesExp(const zet_metric_group_ca
                 pMetricValues += pMetricCounts[i];
             }
 
-            if (result == ZE_RESULT_NOT_READY) {
-                if (*pTotalMetricValueCount == 0) {
-                    result = ZE_RESULT_ERROR_INVALID_SIZE;
-                    for (size_t i = 0; i < *pSetCount; i++) {
-                        pMetricCounts[i] = 0;
-                    }
-                    *pSetCount = 0;
-                } else {
-                    result = ZE_RESULT_SUCCESS;
-                }
+            if ((result == ZE_RESULT_SUCCESS) && !anySubDeviceHasData) {
+                METRICS_LOG_ERR("%s", "Raw data is empty for all sub-devices");
+                result = ZE_RESULT_ERROR_INVALID_ARGUMENT;
+                *pSetCount = 0;
             }
         }
     }
@@ -1078,8 +1077,8 @@ ze_result_t OaMetricGroupImp::getCalculatedMetricCount(const size_t rawDataSize,
     metricValueCount = 0;
 
     if (rawDataSize == 0) {
-        // This may not be an error condition, just no data for a given device
-        return ZE_RESULT_NOT_READY;
+        METRICS_LOG_ERR("%s", "Raw data size must be greater than zero");
+        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
     const uint32_t rawReportSize = getRawReportSize();
