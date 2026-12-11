@@ -6,7 +6,10 @@
  */
 
 #include "shared/source/os_interface/driver_info.h"
+#include "shared/test/common/helpers/debug_manager_state_restore.h"
+#include "shared/test/common/helpers/stream_capture.h"
 
+#include "level_zero/sysman/source/shared/windows/product_helper/sysman_product_helper_hw.h"
 #include "level_zero/sysman/test/unit_tests/sources/ecc/windows/mock_ecc.h"
 
 using ::testing::Matcher;
@@ -22,11 +25,13 @@ class ZesEccFixture : public SysmanDeviceFixture {
   protected:
     std::unique_ptr<EccFwInterface> pMockFwInterface;
     L0::Sysman::FirmwareUtil *pFwUtilInterfaceOld = nullptr;
+    std::unique_ptr<L0::Sysman::SysmanProductHelper> pSysmanProductHelper = L0::Sysman::SysmanProductHelperHw<IGFX_UNKNOWN>::create();
     L0::Sysman::EccImp *pEccImp;
 
     void SetUp() override {
 
         SysmanDeviceFixture::SetUp();
+        std::swap(pWddmSysmanImp->pSysmanProductHelper, pSysmanProductHelper);
         pFwUtilInterfaceOld = pWddmSysmanImp->pFwUtilInterface;
         pMockFwInterface = std::make_unique<EccFwInterface>();
         pWddmSysmanImp->pFwUtilInterface = pMockFwInterface.get();
@@ -39,6 +44,7 @@ class ZesEccFixture : public SysmanDeviceFixture {
         pEccImp = nullptr;
 
         pWddmSysmanImp->pFwUtilInterface = pFwUtilInterfaceOld;
+        std::swap(pWddmSysmanImp->pSysmanProductHelper, pSysmanProductHelper);
         SysmanDeviceFixture::TearDown();
     }
 };
@@ -229,6 +235,64 @@ TEST_F(ZesEccFixture, GivenValidSysmanHandleWhenCallingEccSetStateAndEccGetState
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceGetEccState(pSysmanDevice->toHandle(), &props));
     EXPECT_EQ(ZES_DEVICE_ECC_STATE_DISABLED, props.pendingState);
     EXPECT_EQ(ZES_DEVICE_ACTION_WARM_CARD_RESET, props.pendingAction);
+}
+
+TEST_F(ZesEccFixture, GivenProductDoesNotUseFirmwareForEccAndHasNoEccTelemetryWhenCallingEccApisThenUnsupportedFeatureIsReturned) {
+    struct MockSysmanProductHelperEccUnsupported : L0::Sysman::SysmanProductHelperHw<IGFX_UNKNOWN> {
+        bool isEccConfigurationSupported() override { return false; }
+    };
+    std::unique_ptr<L0::Sysman::SysmanProductHelper> pEccProductHelper = std::make_unique<MockSysmanProductHelperEccUnsupported>();
+    std::swap(pWddmSysmanImp->pSysmanProductHelper, pEccProductHelper);
+
+    ze_bool_t eccAvailable = true;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesDeviceEccAvailable(pSysmanDevice->toHandle(), &eccAvailable));
+    ze_bool_t eccConfigurable = true;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesDeviceEccConfigurable(pSysmanDevice->toHandle(), &eccConfigurable));
+    zes_device_ecc_properties_t properties = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesDeviceGetEccState(pSysmanDevice->toHandle(), &properties));
+    zes_device_ecc_desc_t newState = {ZES_STRUCTURE_TYPE_DEVICE_ECC_DESC, nullptr, ZES_DEVICE_ECC_STATE_ENABLED};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesDeviceSetEccState(pSysmanDevice->toHandle(), &newState, &properties));
+
+    std::swap(pWddmSysmanImp->pSysmanProductHelper, pEccProductHelper);
+}
+
+TEST_F(ZesEccFixture, GivenProductReportsEccWithoutFirmwareWhenCallingEccApisThenProductHelperValuesAreReturnedWithoutFirmwareError) {
+    struct MockSysmanProductHelperEccWithoutFirmware : L0::Sysman::SysmanProductHelperHw<IGFX_UNKNOWN> {
+        bool isEccConfigurationSupported() override { return false; }
+        ze_result_t getEccAvailable(L0::Sysman::WddmSysmanImp *pOsSysmanImp, ze_bool_t *pAvailable) override {
+            *pAvailable = false;
+            return ZE_RESULT_SUCCESS;
+        }
+        ze_result_t getEccConfigurable(L0::Sysman::WddmSysmanImp *pOsSysmanImp, ze_bool_t *pConfigurable) override {
+            *pConfigurable = false;
+            return ZE_RESULT_SUCCESS;
+        }
+        ze_result_t getEccState(L0::Sysman::WddmSysmanImp *pOsSysmanImp, zes_device_ecc_properties_t *pState) override {
+            pState->currentState = ZES_DEVICE_ECC_STATE_ENABLED;
+            return ZE_RESULT_SUCCESS;
+        }
+    };
+    std::unique_ptr<L0::Sysman::SysmanProductHelper> pEccProductHelper = std::make_unique<MockSysmanProductHelperEccWithoutFirmware>();
+    std::swap(pWddmSysmanImp->pSysmanProductHelper, pEccProductHelper);
+    DebugManagerStateRestore restorer;
+    NEO::debugManager.flags.PrintDebugMessages.set(true);
+
+    StreamCapture capture;
+    capture.captureStderr();
+    ze_bool_t eccAvailable = true;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceEccAvailable(pSysmanDevice->toHandle(), &eccAvailable));
+    ze_bool_t eccConfigurable = true;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceEccConfigurable(pSysmanDevice->toHandle(), &eccConfigurable));
+    zes_device_ecc_properties_t properties = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceGetEccState(pSysmanDevice->toHandle(), &properties));
+    zes_device_ecc_desc_t newState = {ZES_STRUCTURE_TYPE_DEVICE_ECC_DESC, nullptr, ZES_DEVICE_ECC_STATE_DISABLED};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesDeviceSetEccState(pSysmanDevice->toHandle(), &newState, &properties));
+    EXPECT_TRUE(capture.getCapturedStderr().empty());
+
+    EXPECT_FALSE(eccAvailable);
+    EXPECT_FALSE(eccConfigurable);
+    EXPECT_EQ(ZES_DEVICE_ECC_STATE_ENABLED, properties.currentState);
+    std::swap(pWddmSysmanImp->pSysmanProductHelper, pEccProductHelper);
 }
 
 } // namespace ult

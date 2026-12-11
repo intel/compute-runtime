@@ -25,9 +25,12 @@ zes_device_ecc_state_t EccImp::getEccState(uint8_t state) {
     }
 }
 
-ze_result_t EccImp::getEccFwUtilInterface(FirmwareUtil *&pFwUtil) {
-    pFwUtil = getFirmwareUtilInterface(pOsSysman);
-    if (pFwUtil == nullptr) {
+ze_result_t EccImp::getEccFwUtilInterface() {
+    if (this->pFwInterface != nullptr) {
+        return ZE_RESULT_SUCCESS;
+    }
+    this->pFwInterface = getFirmwareUtilInterface(this->pOsSysman);
+    if (this->pFwInterface == nullptr) {
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Failed while getting FirmwareUtilInterface() and returning error:0x%x \n", NEO_FUNCTION_NAME, ZE_RESULT_ERROR_UNSUPPORTED_FEATURE);
         return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
     }
@@ -35,42 +38,45 @@ ze_result_t EccImp::getEccFwUtilInterface(FirmwareUtil *&pFwUtil) {
 }
 
 ze_result_t EccImp::deviceEccAvailable(ze_bool_t *pAvailable) {
-    if (pFwInterface == nullptr) {
-        ze_result_t result = getEccFwUtilInterface(pFwInterface);
-        if (result != ZE_RESULT_SUCCESS) {
-            return getEccAvailable(pOsSysman, pAvailable);
-        }
-        UNRECOVERABLE_IF(pFwInterface == nullptr);
+    if (!usesFirmwareForEcc(this->pOsSysman)) {
+        return getEccAvailable(this->pOsSysman, pAvailable);
+    }
+
+    ze_result_t result = this->getEccFwUtilInterface();
+    if (result != ZE_RESULT_SUCCESS) {
+        return result;
     }
 
     return pFwInterface->fwGetEccAvailable(pAvailable);
 }
 
 ze_result_t EccImp::deviceEccConfigurable(ze_bool_t *pConfigurable) {
-    if (pFwInterface == nullptr) {
-        ze_result_t result = getEccFwUtilInterface(pFwInterface);
-        if (result != ZE_RESULT_SUCCESS) {
-            return getEccConfigurable(pOsSysman, pConfigurable);
-        }
-        UNRECOVERABLE_IF(pFwInterface == nullptr);
+    if (!usesFirmwareForEcc(this->pOsSysman)) {
+        return getEccConfigurable(this->pOsSysman, pConfigurable);
+    }
+
+    ze_result_t result = this->getEccFwUtilInterface();
+    if (result != ZE_RESULT_SUCCESS) {
+        return result;
     }
 
     return pFwInterface->fwGetEccConfigurable(pConfigurable);
 }
 
 ze_result_t EccImp::getEccState(zes_device_ecc_properties_t *pState) {
-    if (pFwInterface == nullptr) {
-        ze_result_t result = getEccFwUtilInterface(pFwInterface);
-        if (result != ZE_RESULT_SUCCESS) {
-            return getEccState(pOsSysman, pState);
-        }
-        UNRECOVERABLE_IF(pFwInterface == nullptr);
+    if (!usesFirmwareForEcc(this->pOsSysman)) {
+        return getEccState(this->pOsSysman, pState);
+    }
+
+    ze_result_t result = this->getEccFwUtilInterface();
+    if (result != ZE_RESULT_SUCCESS) {
+        return result;
     }
 
     uint8_t currentState = 0xff;
     uint8_t pendingState = 0xff;
     uint8_t defaultState = 0xff;
-    ze_result_t result = pFwInterface->fwGetEccConfig(&currentState, &pendingState, &defaultState);
+    result = pFwInterface->fwGetEccConfig(&currentState, &pendingState, &defaultState);
 
     pState->currentState = getEccState(currentState);
     pState->pendingState = getEccState(pendingState);
@@ -98,13 +104,13 @@ ze_result_t EccImp::getEccState(zes_device_ecc_properties_t *pState) {
 }
 
 ze_result_t EccImp::setEccState(const zes_device_ecc_desc_t *newState, zes_device_ecc_properties_t *pState) {
-    if (pFwInterface == nullptr) {
-        ze_result_t result = getEccFwUtilInterface(pFwInterface);
-        if (result != ZE_RESULT_SUCCESS) {
-            PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Failed while getting EccFwUtilInterface() and returning error:0x%x \n", NEO_FUNCTION_NAME, result);
-            return result;
-        }
-        UNRECOVERABLE_IF(pFwInterface == nullptr);
+    if (!usesFirmwareForEcc(this->pOsSysman)) {
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+    }
+
+    ze_result_t result = this->getEccFwUtilInterface();
+    if (result != ZE_RESULT_SUCCESS) {
+        return result;
     }
 
     uint8_t state = 0;
@@ -121,7 +127,7 @@ ze_result_t EccImp::setEccState(const zes_device_ecc_desc_t *newState, zes_devic
         return ZE_RESULT_ERROR_INVALID_ENUMERATION;
     }
 
-    ze_result_t result = pFwInterface->fwSetEccConfig(state, &currentState, &pendingState);
+    result = pFwInterface->fwSetEccConfig(state, &currentState, &pendingState);
     if (result != ZE_RESULT_SUCCESS) {
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Failed to set ecc configuration and returning error:0x%x \n", NEO_FUNCTION_NAME, result);
         return result;

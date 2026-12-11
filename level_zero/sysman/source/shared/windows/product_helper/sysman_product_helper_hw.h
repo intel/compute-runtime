@@ -39,6 +39,12 @@ class SysmanProductHelperHw : public SysmanProductHelper {
     ze_result_t getPowerPropertiesExtFromPmt(zes_power_ext_properties_t *pExtPoperties, zes_power_domain_t powerDomain) override;
     ze_result_t getPowerEnergyCounter(zes_power_energy_counter_t *pEnergy, zes_power_domain_t powerDomain, WddmSysmanImp *pWddmSysmanImp) override;
 
+    // Ecc
+    bool isEccConfigurationSupported() override;
+    ze_result_t getEccAvailable(WddmSysmanImp *pWddmSysmanImp, ze_bool_t *pAvailable) override;
+    ze_result_t getEccConfigurable(WddmSysmanImp *pWddmSysmanImp, ze_bool_t *pConfigurable) override;
+    ze_result_t getEccState(WddmSysmanImp *pWddmSysmanImp, zes_device_ecc_properties_t *pState) override;
+
     // Firmware
     bool isLateBindingSupported() override;
 

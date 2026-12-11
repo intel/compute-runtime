@@ -67,6 +67,12 @@ class SysmanProductHelper {
     virtual ze_result_t getPowerPropertiesExtFromPmt(zes_power_ext_properties_t *pExtPoperties, zes_power_domain_t powerDomain) = 0;
     virtual ze_result_t getPowerEnergyCounter(zes_power_energy_counter_t *pEnergy, zes_power_domain_t powerDomain, WddmSysmanImp *pWddmSysmanImp) = 0;
 
+    // Ecc
+    virtual bool isEccConfigurationSupported() = 0;
+    virtual ze_result_t getEccAvailable(WddmSysmanImp *pWddmSysmanImp, ze_bool_t *pAvailable) = 0;
+    virtual ze_result_t getEccConfigurable(WddmSysmanImp *pWddmSysmanImp, ze_bool_t *pConfigurable) = 0;
+    virtual ze_result_t getEccState(WddmSysmanImp *pWddmSysmanImp, zes_device_ecc_properties_t *pState) = 0;
+
     // Firmware
     virtual bool isLateBindingSupported() = 0;
 

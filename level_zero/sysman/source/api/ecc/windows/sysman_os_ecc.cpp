@@ -6,12 +6,16 @@
  */
 
 #include "level_zero/sysman/source/api/ecc/sysman_ecc_imp.h"
+#include "level_zero/sysman/source/shared/windows/product_helper/sysman_product_helper.h"
 #include "level_zero/sysman/source/shared/windows/zes_os_sysman_imp.h"
 
 namespace L0 {
 namespace Sysman {
-class WddmSysmanImp;
-class FirmwareUtil;
+
+bool EccImp::usesFirmwareForEcc(OsSysman *pOsSysman) {
+    WddmSysmanImp *pWddmSysmanImp = static_cast<WddmSysmanImp *>(pOsSysman);
+    return pWddmSysmanImp->getSysmanProductHelper()->isEccConfigurationSupported();
+}
 
 FirmwareUtil *EccImp::getFirmwareUtilInterface(OsSysman *pOsSysman) {
     WddmSysmanImp *pWddmSysmanImp = static_cast<WddmSysmanImp *>(pOsSysman);
@@ -19,15 +23,18 @@ FirmwareUtil *EccImp::getFirmwareUtilInterface(OsSysman *pOsSysman) {
 }
 
 ze_result_t EccImp::getEccAvailable(OsSysman *pOsSysman, ze_bool_t *pAvailable) {
-    return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+    WddmSysmanImp *pWddmSysmanImp = static_cast<WddmSysmanImp *>(pOsSysman);
+    return pWddmSysmanImp->getSysmanProductHelper()->getEccAvailable(pWddmSysmanImp, pAvailable);
 }
 
 ze_result_t EccImp::getEccConfigurable(OsSysman *pOsSysman, ze_bool_t *pConfigurable) {
-    return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+    WddmSysmanImp *pWddmSysmanImp = static_cast<WddmSysmanImp *>(pOsSysman);
+    return pWddmSysmanImp->getSysmanProductHelper()->getEccConfigurable(pWddmSysmanImp, pConfigurable);
 }
 
 ze_result_t EccImp::getEccState(OsSysman *pOsSysman, zes_device_ecc_properties_t *pState) {
-    return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+    WddmSysmanImp *pWddmSysmanImp = static_cast<WddmSysmanImp *>(pOsSysman);
+    return pWddmSysmanImp->getSysmanProductHelper()->getEccState(pWddmSysmanImp, pState);
 }
 
 } // namespace Sysman

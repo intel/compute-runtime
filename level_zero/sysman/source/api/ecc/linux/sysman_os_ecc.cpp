@@ -12,13 +12,14 @@
 namespace L0 {
 namespace Sysman {
 
+bool EccImp::usesFirmwareForEcc(OsSysman *pOsSysman) {
+    LinuxSysmanImp *pLinuxSysmanImp = static_cast<LinuxSysmanImp *>(pOsSysman);
+    return pLinuxSysmanImp->getSysmanProductHelper()->isEccConfigurationSupported();
+}
+
 FirmwareUtil *EccImp::getFirmwareUtilInterface(OsSysman *pOsSysman) {
     LinuxSysmanImp *pLinuxSysmanImp = static_cast<LinuxSysmanImp *>(pOsSysman);
-    auto pSysmanProductHelper = pLinuxSysmanImp->getSysmanProductHelper();
-    if (pSysmanProductHelper->isEccConfigurationSupported()) {
-        return pLinuxSysmanImp->getFwUtilInterface();
-    }
-    return nullptr;
+    return pLinuxSysmanImp->getFwUtilInterface();
 }
 
 ze_result_t EccImp::getEccAvailable(OsSysman *pOsSysman, ze_bool_t *pAvailable) {

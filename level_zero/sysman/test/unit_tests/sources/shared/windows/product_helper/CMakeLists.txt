@@ -14,6 +14,7 @@ if(WIN32)
                  ${CMAKE_CURRENT_SOURCE_DIR}/sysman_product_helper_power_tests.cpp
                  ${CMAKE_CURRENT_SOURCE_DIR}/sysman_product_helper_init_tests.cpp
                  ${CMAKE_CURRENT_SOURCE_DIR}/sysman_product_helper_firmware_tests.cpp
+                 ${CMAKE_CURRENT_SOURCE_DIR}/sysman_product_helper_ecc_tests.cpp
                  ${CMAKE_CURRENT_SOURCE_DIR}/mock_cri_pmt_telemetry.h
   )
 endif()

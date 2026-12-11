@@ -23,6 +23,7 @@ constexpr static auto gfxProduct = IGFX_CRI;
 constexpr static uint32_t maxVrTemperatureSensorCount = 4;
 constexpr static uint32_t maxGpuBoardTemperatureSensorCount = 2;
 constexpr static uint32_t temperatureNotAvailable = 0xFFFFFFFF;
+constexpr static uint32_t eccEnabledMask = 0x1u;
 constexpr static uint32_t transactionSize = 64;
 constexpr static uint32_t memoryBridgeCount = 2;
 constexpr static uint32_t maxMemoryMsuCount = 20;
@@ -263,7 +264,8 @@ static std::map<unsigned long, std::map<std::string, uint32_t>> guidToKeyOffsetM
       {"MEMSS18_PERF_CTR_MB1_CFI_NUM_READ_REQ", 271},
       {"MEMSS19_PERF_CTR_MB1_CFI_NUM_READ_REQ", 281}}},
     {0x5e2fa270, // CRI GFSP Rev 0
-     {{"MSU_BITMASK", 27},
+     {{"ECC_STATE", 14},
+      {"MSU_BITMASK", 27},
       {"MEM_VENDOR_ID", 33}}}};
 
 template <>
@@ -846,6 +848,61 @@ ze_result_t SysmanProductHelperHw<gfxProduct>::getMemoryVendorId(uint32_t *pVend
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Failed to read value for key: %s, returning error:0x%x \n", NEO_FUNCTION_NAME, key.c_str(), result);
     }
     return result;
+}
+
+template <>
+bool SysmanProductHelperHw<gfxProduct>::isEccConfigurationSupported() {
+    return false;
+}
+
+template <>
+ze_result_t SysmanProductHelperHw<gfxProduct>::getEccState(WddmSysmanImp *pWddmSysmanImp, zes_device_ecc_properties_t *pState) {
+    PlatformMonitoringTech *pPmt = pWddmSysmanImp->getSysmanPmt();
+    if (pPmt == nullptr) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): PMT interface is not available, returning error:0x%x \n", NEO_FUNCTION_NAME, ZE_RESULT_ERROR_UNSUPPORTED_FEATURE);
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+    }
+
+    uint32_t eccState = 0;
+    const std::string key("ECC_STATE");
+    ze_result_t result = pPmt->readValue(key, eccState);
+    if (result != ZE_RESULT_SUCCESS) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Failed to read value for key: %s, returning error:0x%x \n", NEO_FUNCTION_NAME, key.c_str(), result);
+        return result;
+    }
+
+    pState->currentState = (eccState & eccEnabledMask) ? ZES_DEVICE_ECC_STATE_ENABLED : ZES_DEVICE_ECC_STATE_DISABLED;
+    pState->pendingState = ZES_DEVICE_ECC_STATE_UNAVAILABLE;
+    pState->pendingAction = ZES_DEVICE_ACTION_NONE;
+
+    void *pNext = pState->pNext;
+    while (pNext) {
+        auto pExtProps = static_cast<zes_device_ecc_default_properties_ext_t *>(pNext);
+        if (pExtProps->stype == ZES_STRUCTURE_TYPE_DEVICE_ECC_DEFAULT_PROPERTIES_EXT) {
+            pExtProps->defaultState = pState->currentState;
+            break;
+        }
+        pNext = pExtProps->pNext;
+    }
+
+    return ZE_RESULT_SUCCESS;
+}
+
+template <>
+ze_result_t SysmanProductHelperHw<gfxProduct>::getEccAvailable(WddmSysmanImp *pWddmSysmanImp, ze_bool_t *pAvailable) {
+    zes_device_ecc_properties_t state = {};
+    ze_result_t result = getEccState(pWddmSysmanImp, &state);
+    if (result != ZE_RESULT_SUCCESS) {
+        return result;
+    }
+    *pAvailable = (state.currentState == ZES_DEVICE_ECC_STATE_ENABLED);
+    return ZE_RESULT_SUCCESS;
+}
+
+template <>
+ze_result_t SysmanProductHelperHw<gfxProduct>::getEccConfigurable(WddmSysmanImp *pWddmSysmanImp, ze_bool_t *pConfigurable) {
+    *pConfigurable = false;
+    return ZE_RESULT_SUCCESS;
 }
 
 template class SysmanProductHelperHw<gfxProduct>;
