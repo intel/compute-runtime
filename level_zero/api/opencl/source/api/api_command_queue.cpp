@@ -134,7 +134,13 @@ cl_command_queue CL_API_CALL clCreateCommandQueueWithProperties(cl_context conte
                                                         0};
         tracingRetVal = new CommandQueue(pContext, pDevice, importProperties, cmdListHandle);
     } else {
-        tracingRetVal = new CommandQueue(pContext, pDevice, properties);
+        ze_result_t createResult = ZE_RESULT_SUCCESS;
+        auto commandQueue = CommandQueue::create(pContext, pDevice, properties, createResult);
+        if (commandQueue == nullptr) {
+            err.set(L0ToClResultMapper(createResult));
+            return tracingScope.exit(nullptr);
+        }
+        tracingRetVal = commandQueue.release();
     }
 
     if (NEO::LEO::getPropertyOrZero<cl_command_queue_mdapi_properties_intel>(properties, CL_QUEUE_MDAPI_PROPERTIES_INTEL) & CL_QUEUE_MDAPI_ENABLE_INTEL) {

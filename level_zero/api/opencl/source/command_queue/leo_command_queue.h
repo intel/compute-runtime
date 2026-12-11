@@ -38,7 +38,7 @@ class CommandQueue : public BaseObject<_cl_command_queue> {
     static constexpr cl_ulong objectMagic = 0x1234567890987654LL;
 
     CommandQueue(Context *context, ClDevice *device, const cl_queue_properties *properties, ze_command_list_handle_t cmdListHandle);
-    CommandQueue(Context *context, ClDevice *device, const cl_queue_properties *properties);
+    static std::unique_ptr<CommandQueue> create(Context *context, ClDevice *device, const cl_queue_properties *properties, ze_result_t &result);
     CommandQueue() = delete;
     ~CommandQueue() override;
 

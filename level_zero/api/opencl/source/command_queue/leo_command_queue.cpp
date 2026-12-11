@@ -76,7 +76,7 @@ NEO::QueueThrottle toQueueThrottle(cl_queue_throttle_khr throttle) {
     return L0::ze_queue_throttle_ext_desc_t{}.throttle;
 }
 
-ze_command_list_handle_t createImmediateCommandList(Context *context, ClDevice *device, const cl_queue_properties *properties) {
+ze_result_t createImmediateCommandList(Context *context, ClDevice *device, const cl_queue_properties *properties, ze_command_list_handle_t &cmdListHandle) {
     ze_command_queue_flags_t cmdListFlags = ZE_COMMAND_QUEUE_FLAG_COPY_OFFLOAD_HINT;
     if (!(CommandQueue::getQueueFlags(properties) & static_cast<cl_command_queue_properties>(CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE))) {
         cmdListFlags |= ZE_COMMAND_QUEUE_FLAG_IN_ORDER;
@@ -96,9 +96,7 @@ ze_command_list_handle_t createImmediateCommandList(Context *context, ClDevice *
         cmdListDesc.pNext = &throttleExtDesc;
     }
 
-    ze_command_list_handle_t cmdListHandle = nullptr;
-    zeCommandListCreateImmediate(context->getL0ContextHandle(), ConvertTo::zeDeviceHandle(device), &cmdListDesc, &cmdListHandle);
-    return cmdListHandle;
+    return zeCommandListCreateImmediate(context->getL0ContextHandle(), ConvertTo::zeDeviceHandle(device), &cmdListDesc, &cmdListHandle);
 }
 
 struct SharingUserData {
@@ -133,8 +131,14 @@ CommandQueue::CommandQueue(Context *context, ClDevice *device, const cl_queue_pr
 CommandQueue::CommandQueue(Context *context, ClDevice *device, const cl_queue_properties *properties, ze_command_list_handle_t cmdListHandle)
     : CommandQueue(context, device, properties, cmdListHandle, true) {}
 
-CommandQueue::CommandQueue(Context *context, ClDevice *device, const cl_queue_properties *properties)
-    : CommandQueue(context, device, properties, createImmediateCommandList(context, device, properties), false) {}
+std::unique_ptr<CommandQueue> CommandQueue::create(Context *context, ClDevice *device, const cl_queue_properties *properties, ze_result_t &result) {
+    ze_command_list_handle_t cmdListHandle = nullptr;
+    result = createImmediateCommandList(context, device, properties, cmdListHandle);
+    if (result != ZE_RESULT_SUCCESS) {
+        return nullptr;
+    }
+    return std::unique_ptr<CommandQueue>(new CommandQueue(context, device, properties, cmdListHandle, false));
+}
 
 CommandQueue::~CommandQueue() {
     if (this->hasDependencies()) {

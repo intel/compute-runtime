@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/api/opencl/extensions/public/cl_ext_private.h"
@@ -131,6 +132,15 @@ TEST_F(CreateCommandQueueWithPropertiesFixture, givenQueueFamilyWithoutIndexOrIn
         EXPECT_EQ(nullptr, createQueue(properties, errcode));
         EXPECT_EQ(CL_INVALID_VALUE, errcode);
     }
+}
+
+TEST_F(CreateCommandQueueWithPropertiesFixture, givenL0ImmediateCommandListCreationFailureWhenCreatingCommandQueueThenNoQueueAndErrorAreReturned) {
+    const auto renderCoreFamily = clDevice->getDevice().getRenderCoreFamily();
+    VariableBackup<L0::CommandListAllocatorFn> allocatorBackup{&L0::commandListFactoryImmediate[renderCoreFamily], nullptr};
+
+    cl_int errcode = CL_SUCCESS;
+    EXPECT_EQ(nullptr, createQueue(nullptr, errcode));
+    EXPECT_EQ(CL_INVALID_VALUE, errcode);
 }
 
 } // namespace ult
