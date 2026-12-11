@@ -5026,7 +5026,7 @@ TEST_F(ContextTest, givenSizeThatWouldOverflowWhenAddingReservationPageSizeWhenR
 struct VirtualMemoryGranularityMemoryManagerMock : public MisalignedBaseReservationMemoryManagerMock {
     using MisalignedBaseReservationMemoryManagerMock::MisalignedBaseReservationMemoryManagerMock;
 
-    size_t getVirtualMemoryGranularity(const RootDeviceIndicesContainer &rootDeviceIndices, size_t size) override {
+    size_t getVirtualMemoryGranularity(size_t size) override {
         return virtualMemoryGranularity;
     }
 

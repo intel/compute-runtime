@@ -3144,14 +3144,7 @@ size_t DrmMemoryManager::selectAlignmentAndHeap(const uint64_t requiredStartAddr
     return pageSizeAlignment;
 }
 
-size_t DrmMemoryManager::getVirtualMemoryGranularity(const RootDeviceIndicesContainer &rootDeviceIndices, size_t size) {
-    bool is2MBLocalMemAlignmentEnabled = debugManager.flags.ExperimentalAlignLocalMemorySizeTo2MB.get();
-    for (const auto rootDeviceIndex : rootDeviceIndices) {
-        is2MBLocalMemAlignmentEnabled |= this->executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->getHelper<ProductHelper>().is2MBLocalMemAlignmentEnabled();
-    }
-    if (is2MBLocalMemAlignmentEnabled) {
-        return MemoryManager::getVirtualMemoryGranularity(rootDeviceIndices, size);
-    }
+size_t DrmMemoryManager::getVirtualMemoryGranularity(size_t size) {
     return MemoryConstants::pageSize64k;
 }
 

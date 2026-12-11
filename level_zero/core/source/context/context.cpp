@@ -2564,11 +2564,11 @@ size_t Context::getPageAlignedSizeRequired(const void *pStart, size_t size, NEO:
 }
 
 bool Context::isVirtualMemoryGranularityAligned(size_t value) {
-    return (value != 0u) && isAligned(value, this->driverHandle->getMemoryManager()->getVirtualMemoryGranularity(this->rootDeviceIndices, value));
+    return (value != 0u) && isAligned(value, this->driverHandle->getMemoryManager()->getVirtualMemoryGranularity(value));
 }
 
 ze_result_t Context::validateVirtualMemoryRange(const void *ptr, size_t size) {
-    const size_t granularity = this->driverHandle->getMemoryManager()->getVirtualMemoryGranularity(this->rootDeviceIndices, size);
+    const size_t granularity = this->driverHandle->getMemoryManager()->getVirtualMemoryGranularity(size);
     if ((size == 0u) || !isAligned(size, granularity)) {
         return ZE_RESULT_ERROR_UNSUPPORTED_SIZE;
     }
