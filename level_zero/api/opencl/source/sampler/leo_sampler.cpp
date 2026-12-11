@@ -7,9 +7,7 @@
 
 #include "level_zero/api/opencl/source/sampler/leo_sampler.h"
 
-#include "shared/source/helpers/get_info.h"
-
-#include "level_zero/api/opencl/source/helpers/leo_get_info_status_mapper.h"
+#include "level_zero/api/opencl/source/helpers/leo_info_writer.h"
 #include "level_zero/api/opencl/source/helpers/leo_property_list.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/core/source/sampler/sampler.h"
@@ -31,15 +29,9 @@ Sampler::~Sampler() {
 
 cl_int Sampler::getInfo(cl_sampler_info paramName, size_t paramValueSize,
                         void *paramValue, size_t *paramValueSizeRet) {
-    size_t valueSize = GetInfo::invalidSourceSize;
-    const void *pValue = nullptr;
+    const auto samplerDesc = L0::Sampler::fromHandle(this->getL0Handle())->getSamplerDesc();
 
-    cl_context clContext = this->context;
-    cl_uint refCount = 0;
-
-    auto samplerDesc = L0::Sampler::fromHandle(this->getL0Handle())->getSamplerDesc();
-
-    cl_bool normalized = samplerDesc.isNormalized;
+    const cl_bool normalized = samplerDesc.isNormalized;
 
     cl_addressing_mode addressingMode{};
     switch (samplerDesc.addressMode) {
@@ -74,48 +66,30 @@ cl_int Sampler::getInfo(cl_sampler_info paramName, size_t paramValueSize,
         break;
     }
 
+    const InfoWriter infoWriter(paramValue, paramValueSize, paramValueSizeRet);
+
     switch (paramName) {
     case CL_SAMPLER_CONTEXT:
-        valueSize = sizeof(cl_context);
-        pValue = &clContext;
-        break;
+        return infoWriter.writeValue<cl_context>(this->context);
 
     case CL_SAMPLER_NORMALIZED_COORDS:
-        valueSize = sizeof(normalized);
-        pValue = &normalized;
-        break;
+        return infoWriter.writeValue(normalized);
 
     case CL_SAMPLER_ADDRESSING_MODE:
-        valueSize = sizeof(cl_addressing_mode);
-        pValue = &addressingMode;
-        break;
+        return infoWriter.writeValue(addressingMode);
 
     case CL_SAMPLER_FILTER_MODE:
-        valueSize = sizeof(cl_filter_mode);
-        pValue = &filterMode;
-        break;
+        return infoWriter.writeValue(filterMode);
 
     case CL_SAMPLER_REFERENCE_COUNT:
-        refCount = static_cast<cl_uint>(this->getReference());
-        valueSize = sizeof(refCount);
-        pValue = &refCount;
-        break;
+        return infoWriter.writeValue(static_cast<cl_uint>(this->getReference()));
+
     case CL_SAMPLER_PROPERTIES:
-        valueSize = this->samplerProperties.size() * sizeof(cl_sampler_properties);
-        pValue = this->samplerProperties.data();
-        break;
+        return infoWriter.writeBytes(this->samplerProperties.data(), this->samplerProperties.size() * sizeof(cl_sampler_properties));
 
-    case CL_SAMPLER_MIP_FILTER_MODE:
-    case CL_SAMPLER_LOD_MAX:
     default:
-        break;
+        return CL_INVALID_VALUE;
     }
-
-    auto getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, pValue, valueSize);
-    auto retVal = changeGetInfoStatusToCLResultType(getInfoStatus);
-    GetInfo::setParamValueReturnSize(paramValueSizeRet, valueSize, getInfoStatus);
-
-    return retVal;
 }
 
 void Sampler::resetProperties() {

@@ -13,7 +13,7 @@
 #include "shared/source/helpers/get_info.h"
 
 #include "level_zero/api/opencl/source/context/leo_context.h"
-#include "level_zero/api/opencl/source/helpers/leo_get_info_status_mapper.h"
+#include "level_zero/api/opencl/source/helpers/leo_info_writer.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_buffer.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_image.h"
@@ -53,113 +53,61 @@ cl_int MemObj::getMemObjectInfo(cl_mem_info paramName,
                                 size_t paramValueSize,
                                 void *paramValue,
                                 size_t *paramValueSizeRet) {
-
-    cl_int retVal = CL_INVALID_VALUE;
-    size_t srcParamSize = GetInfo::invalidSourceSize;
-    size_t clOffset = 0;
-    void *srcParam = nullptr;
-    void *hostPtr = nullptr;
-    void *l0Handle = nullptr;
-    cl_context ctx = nullptr;
-    cl_uint refCnt = 0;
-    cl_uint mapCnt = 0;
-    cl_mem clAssociatedMemObject = static_cast<cl_mem>(this->associatedMemObject);
-    cl_bool usesSVMPointer = false;
-    cl_bool usesCompression = false;
-    cl_mem_object_type memObjectType = 0;
-    size_t size = 0;
+    const InfoWriter infoWriter(paramValue, paramValueSize, paramValueSizeRet);
 
     switch (paramName) {
     case CL_MEM_TYPE:
-        memObjectType = this->getClObjectType();
-        srcParamSize = sizeof(memObjectType);
-        srcParam = &memObjectType;
-        break;
+        return infoWriter.writeValue(this->getClObjectType());
 
     case CL_MEM_FLAGS:
-        srcParamSize = sizeof(flags);
-        srcParam = &flags;
-        break;
+        return infoWriter.writeValue(this->flags);
 
     case CL_MEM_SIZE:
-        size = this->getApiSize();
-        srcParamSize = sizeof(size);
-        srcParam = &size;
-        break;
+        return infoWriter.writeValue(this->getApiSize());
 
     case CL_MEM_HOST_PTR:
-        if (this->properties.flags.useHostPtr) {
-            hostPtr = this->cpuPtr;
-        }
-        srcParamSize = sizeof(hostPtr);
-        srcParam = &hostPtr;
-        break;
+        return infoWriter.writeValue(this->properties.flags.useHostPtr ? this->cpuPtr : nullptr);
 
     case CL_MEM_CONTEXT:
-        srcParamSize = sizeof(context);
-        ctx = context;
-        srcParam = &ctx;
-        break;
+        return infoWriter.writeValue<cl_context>(this->context);
 
     case CL_MEM_USES_SVM_POINTER:
-        usesSVMPointer = this->usesSvm;
-        srcParamSize = sizeof(cl_bool);
-        srcParam = &usesSVMPointer;
-        break;
+        return infoWriter.writeValue(static_cast<cl_bool>(this->usesSvm));
 
     case CL_MEM_OFFSET:
-        clOffset = this->offset;
-        srcParamSize = sizeof(clOffset);
-        srcParam = &clOffset;
-        break;
+        return infoWriter.writeValue(this->offset);
 
     case CL_MEM_ASSOCIATED_MEMOBJECT:
-        srcParamSize = sizeof(clAssociatedMemObject);
-        srcParam = &clAssociatedMemObject;
-        break;
+        return infoWriter.writeValue(static_cast<cl_mem>(this->associatedMemObject));
 
     case CL_MEM_MAP_COUNT:
-        srcParamSize = sizeof(mapCnt);
-        mapCnt = static_cast<cl_uint>(this->mapOperationHandler.size());
-        srcParam = &mapCnt;
-        break;
+        return infoWriter.writeValue(static_cast<cl_uint>(this->mapOperationHandler.size()));
 
     case CL_MEM_REFERENCE_COUNT:
-        refCnt = static_cast<cl_uint>(this->getReference());
-        srcParamSize = sizeof(refCnt);
-        srcParam = &refCnt;
-        break;
+        return infoWriter.writeValue(static_cast<cl_uint>(this->getReference()));
 
     case CL_MEM_ALLOCATION_HANDLE_INTEL:
-        break;
+        return CL_INVALID_VALUE;
+
     case CL_MEM_USES_COMPRESSION_INTEL:
-        usesCompression = this->isCompressionEnabled();
-        srcParamSize = sizeof(usesCompression);
-        srcParam = &usesCompression;
-        break;
+        return infoWriter.writeValue(static_cast<cl_bool>(this->isCompressionEnabled()));
 
     case CL_MEM_PROPERTIES:
-        srcParamSize = propertiesVector.size() * sizeof(cl_mem_properties);
-        srcParam = propertiesVector.data();
-        break;
-    case CL_MEM_L0_HANDLE_INTEL: {
-        if (this->isBuffer()) {
-            l0Handle = static_cast<Buffer *>(this)->getUsmPtr();
-            srcParamSize = sizeof(l0Handle);
-            srcParam = &l0Handle;
+        return infoWriter.writeBytes(this->propertiesVector.data(), this->propertiesVector.size() * sizeof(cl_mem_properties));
+
+    case CL_MEM_L0_HANDLE_INTEL:
+        if (false == this->isBuffer()) {
+            return CL_INVALID_VALUE;
         }
-        break;
-    }
-    default:
+        return infoWriter.writeValue(static_cast<Buffer *>(this)->getUsmPtr());
+
+    default: {
+        size_t srcParamSize = GetInfo::invalidSourceSize;
+        void *srcParam = nullptr;
         this->getOsSpecificMemObjectInfo(paramName, &srcParamSize, &srcParam);
-        break;
+        return infoWriter.writeBytes(srcParam, srcParamSize);
     }
-
-    auto getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, srcParam, srcParamSize);
-    retVal = changeGetInfoStatusToCLResultType(getInfoStatus);
-    GetInfo::setParamValueReturnSize(paramValueSizeRet, srcParamSize, getInfoStatus);
-
-    return retVal;
+    }
 }
 
 void MemObj::storeProperties(const cl_mem_properties *properties) {

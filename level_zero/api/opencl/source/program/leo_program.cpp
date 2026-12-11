@@ -20,7 +20,7 @@
 #include "level_zero/api/opencl/source/cl_device/leo_cl_device.h"
 #include "level_zero/api/opencl/source/helpers/cl_to_l0_handles.h"
 #include "level_zero/api/opencl/source/helpers/l0_to_cl_return_types_mapper.h"
-#include "level_zero/api/opencl/source/helpers/leo_get_info_status_mapper.h"
+#include "level_zero/api/opencl/source/helpers/leo_info_writer.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/core/source/device/device.h"
 #include "level_zero/core/source/module/internal_core_program_ext.h"
@@ -39,16 +39,6 @@ namespace {
 
 const char *optionsOrEmpty(const char *options) {
     return options ? options : "";
-}
-
-cl_int finishGetInfo(cl_int retVal, void *paramValue, size_t paramValueSize, const void *pSrc, size_t srcSize, size_t retSize, size_t *paramValueSizeRet) {
-    auto getInfoStatus = GetInfoStatus::invalidValue;
-    if (CL_SUCCESS == retVal) {
-        getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, pSrc, srcSize);
-        retVal = changeGetInfoStatusToCLResultType(getInfoStatus);
-    }
-    GetInfo::setParamValueReturnSize(paramValueSizeRet, retSize, getInfoStatus);
-    return retVal;
 }
 
 size_t getGlobalVariablesTotalSize(L0::ModuleImp &moduleImp) {
@@ -579,48 +569,28 @@ cl_int Program::getDeviceBinary(uint32_t rootDeviceIndex, std::span<const uint8_
 
 cl_int Program::getInfo(cl_program_info paramName, size_t paramValueSize,
                         void *paramValue, size_t *paramValueSizeRet) {
-    cl_int retVal = CL_SUCCESS;
-    const void *pSrc = nullptr;
-    size_t srcSize = GetInfo::invalidSourceSize;
-    StackVec<size_t, 1> binarySizes;
+    const InfoWriter infoWriter(paramValue, paramValueSize, paramValueSizeRet);
     const auto &clDevices = context->getClDevices();
     const auto clDevicesSize = static_cast<cl_uint>(clDevices.size());
-    auto requiredSize = clDevicesSize * sizeof(unsigned char *);
-    size_t retSize = 0;
-    cl_uint refCount = 0;
-    cl_context clContext = context;
-    cl_uint clFalse = CL_FALSE;
-    std::vector<cl_device_id> devicesToExpose;
-    size_t numKernels = 0u;
-    std::string kernelNames;
 
     switch (paramName) {
     case CL_PROGRAM_CONTEXT:
-        pSrc = &clContext;
-        retSize = srcSize = sizeof(clContext);
-        break;
+        return infoWriter.writeValue<cl_context>(this->context);
 
     case CL_PROGRAM_NUM_DEVICES:
-        pSrc = &clDevicesSize;
-        retSize = srcSize = sizeof(clDevicesSize);
-        break;
+        return infoWriter.writeValue(clDevicesSize);
 
-    case CL_PROGRAM_DEVICES:
-        devicesToExpose.assign(clDevices.begin(), clDevices.end());
-        pSrc = devicesToExpose.data();
-        retSize = srcSize = devicesToExpose.size() * sizeof(cl_device_id);
-        break;
+    case CL_PROGRAM_DEVICES: {
+        const std::vector<cl_device_id> devicesToExpose(clDevices.begin(), clDevices.end());
+        return infoWriter.writeBytes(devicesToExpose.data(), devicesToExpose.size() * sizeof(cl_device_id));
+    }
 
     case CL_PROGRAM_REFERENCE_COUNT:
-        refCount = static_cast<cl_uint>(this->getReference());
-        retSize = srcSize = sizeof(refCount);
-        pSrc = &refCount;
-        break;
+        return infoWriter.writeValue(static_cast<cl_uint>(this->getReference()));
 
     case CL_PROGRAM_SOURCE:
-        pSrc = source.c_str();
-        retSize = srcSize = strlen(source.c_str()) + 1;
-        break;
+        return infoWriter.writeString(this->source.c_str());
+
     case CL_PROGRAM_IL:
         if (CreatedFrom::il != createdFrom) {
             if (paramValueSizeRet) {
@@ -628,21 +598,16 @@ cl_int Program::getInfo(cl_program_info paramName, size_t paramValueSize,
             }
             return CL_SUCCESS;
         }
-        pSrc = irBinary.data();
-        retSize = srcSize = irBinary.size();
-        break;
-    case CL_PROGRAM_DEBUG_INFO_SIZES_INTEL:
-        break;
+        return infoWriter.writeBytes(this->irBinary.data(), this->irBinary.size());
 
     case CL_PROGRAM_BINARIES: {
+        const auto requiredSize = clDevicesSize * sizeof(unsigned char *);
         if (!paramValue) {
-            retSize = requiredSize;
-            srcSize = 0u;
-            break;
+            GetInfo::setParamValueReturnSize(paramValueSizeRet, requiredSize, GetInfoStatus::success);
+            return CL_SUCCESS;
         }
         if (paramValueSize < requiredSize) {
-            retVal = CL_INVALID_VALUE;
-            break;
+            return CL_INVALID_VALUE;
         }
         auto outputBinaries = reinterpret_cast<unsigned char **>(paramValue);
         const auto packedIrBinary = this->packIrBinary();
@@ -660,104 +625,71 @@ cl_int Program::getInfo(cl_program_info paramName, size_t paramValueSize,
         return CL_SUCCESS;
     }
     case CL_PROGRAM_BINARY_SIZES: {
+        StackVec<size_t, 1> binarySizes;
         binarySizes.resize(clDevicesSize, 0u);
         const auto packedIrBinary = this->packIrBinary();
         for (auto i = 0u; i < clDevicesSize; i++) {
             auto rootDeviceIndex = clDevices[i]->getRootDeviceIndex();
             this->getDeviceBinary(rootDeviceIndex, packedIrBinary, &binarySizes[i], nullptr);
         }
-
-        pSrc = binarySizes.data();
-        retSize = srcSize = binarySizes.size() * sizeof(size_t);
-        break;
+        return infoWriter.writeBytes(binarySizes.data(), binarySizes.size() * sizeof(size_t));
     }
 
-    case CL_PROGRAM_DEBUG_INFO_INTEL:
-        retVal = CL_INVALID_VALUE;
-        break;
     case CL_PROGRAM_NUM_KERNELS:
         if (nullptr == this->getModuleHandle()) {
-            retVal = CL_INVALID_PROGRAM_EXECUTABLE;
-        } else {
-            numKernels = getUserKernelNames().size();
-            pSrc = &numKernels;
-            retSize = srcSize = sizeof(numKernels);
+            return CL_INVALID_PROGRAM_EXECUTABLE;
         }
-        break;
+        return infoWriter.writeValue(getUserKernelNames().size());
+
     case CL_PROGRAM_KERNEL_NAMES:
         if (nullptr == this->getModuleHandle()) {
-            retVal = CL_INVALID_PROGRAM_EXECUTABLE;
-        } else {
-            kernelNames = ConstStringRef(";").join(getUserKernelNames());
-            retSize = srcSize = kernelNames.length() + 1;
-            pSrc = kernelNames.c_str();
+            return CL_INVALID_PROGRAM_EXECUTABLE;
         }
-        break;
+        return infoWriter.writeString(ConstStringRef(";").join(getUserKernelNames()));
 
     case CL_PROGRAM_SCOPE_GLOBAL_CTORS_PRESENT:
     case CL_PROGRAM_SCOPE_GLOBAL_DTORS_PRESENT:
-        retSize = srcSize = sizeof(clFalse);
-        pSrc = &clFalse;
-        break;
+        return infoWriter.writeValue<cl_uint>(CL_FALSE);
 
     default:
-        retVal = CL_INVALID_VALUE;
-        break;
+        return CL_INVALID_VALUE;
     }
-
-    return finishGetInfo(retVal, paramValue, paramValueSize, pSrc, srcSize, retSize, paramValueSizeRet);
 }
 
 cl_int Program::getBuildInfo(const ClDevice &device, cl_program_build_info paramName, size_t paramValueSize, void *paramValue, size_t *paramValueSizeRet) {
-    cl_int retVal = CL_SUCCESS;
-    const void *pSrc = nullptr;
-    size_t srcSize = GetInfo::invalidSourceSize;
-    size_t retSize = 0;
-    size_t globalVariablesSize = 0;
-
+    const InfoWriter infoWriter(paramValue, paramValueSize, paramValueSizeRet);
     const auto rootDeviceIndex = device.getRootDeviceIndex();
     auto l0Module = L0::Module::fromHandle(this->getModuleHandle(rootDeviceIndex));
 
     switch (paramName) {
     case CL_PROGRAM_BUILD_STATUS:
-        srcSize = retSize = sizeof(cl_build_status);
-        pSrc = &buildStatus;
-        break;
+        return infoWriter.writeValue(this->buildStatus);
 
     case CL_PROGRAM_BUILD_OPTIONS:
-        srcSize = retSize = strlen(options.c_str()) + 1;
-        pSrc = options.c_str();
-        break;
+        return infoWriter.writeString(this->options.c_str());
+
     case CL_PROGRAM_BUILD_LOG: {
         const auto l0BuildLog = L0::ModuleBuildLog::fromHandle(this->getDeviceModule(rootDeviceIndex).buildLog);
-        const char *buildLog = l0BuildLog ? l0BuildLog->getBuildLog() : "";
-        pSrc = buildLog;
-        srcSize = retSize = strlen(buildLog) + 1;
-        break;
+        return infoWriter.writeString(l0BuildLog ? l0BuildLog->getBuildLog() : "");
     }
     case CL_PROGRAM_BINARY_TYPE:
-        srcSize = retSize = sizeof(cl_program_binary_type);
-        pSrc = &programBinaryType;
-        break;
+        return infoWriter.writeValue(this->programBinaryType);
+
     case CL_PROGRAM_BUILD_GLOBAL_VARIABLE_TOTAL_SIZE: {
         if (CL_BUILD_SUCCESS != buildStatus || nullptr == l0Module) {
             return CL_INVALID_PROGRAM;
         }
         std::vector<ze_module_handle_t> underlyingModuleHandles;
         L0::ModulesPackage::gatherAllUnderlyingModuleHandles(std::span(&l0Module, 1), underlyingModuleHandles);
+        size_t globalVariablesSize = 0;
         for (const auto underlyingModuleHandle : underlyingModuleHandles) {
             globalVariablesSize += getGlobalVariablesTotalSize(*static_cast<L0::ModuleImp *>(L0::Module::fromHandle(underlyingModuleHandle)));
         }
-        srcSize = retSize = sizeof(globalVariablesSize);
-        pSrc = &globalVariablesSize;
-        break;
+        return infoWriter.writeValue(globalVariablesSize);
     }
     default:
-        retVal = CL_INVALID_VALUE;
-        break;
+        return CL_INVALID_VALUE;
     }
-
-    return finishGetInfo(retVal, paramValue, paramValueSize, pSrc, srcSize, retSize, paramValueSizeRet);
 }
 
 } // namespace LEO

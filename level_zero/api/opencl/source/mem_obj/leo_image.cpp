@@ -18,7 +18,7 @@
 #include "level_zero/api/opencl/source/context/leo_context.h"
 #include "level_zero/api/opencl/source/helpers/image_enqueue_helpers.h"
 #include "level_zero/api/opencl/source/helpers/leo_convert_color.h"
-#include "level_zero/api/opencl/source/helpers/leo_get_info_status_mapper.h"
+#include "level_zero/api/opencl/source/helpers/leo_info_writer.h"
 #include "level_zero/api/opencl/source/helpers/leo_surface_formats.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/core/source/builtin/builtin_functions_lib.h"
@@ -311,86 +311,55 @@ cl_int Image::getImageInfo(cl_image_info paramName,
                            size_t paramValueSize,
                            void *paramValue,
                            size_t *paramValueSizeRet) {
-    cl_int retVal = CL_SUCCESS;
-    size_t srcParamSize = GetInfo::invalidSourceSize;
-    void *srcParam = nullptr;
-
-    auto clImageDesc = this->getClImageDesc();
-    size_t elementSize = this->getImgInfo().surfaceFormat->imageElementSizeInBytes;
-    std::vector<ze_image_handle_t> l0Handles{};
+    const InfoWriter infoWriter(paramValue, paramValueSize, paramValueSizeRet);
+    const auto clImageDesc = this->getClImageDesc();
 
     switch (paramName) {
     case CL_IMAGE_FORMAT:
-        srcParamSize = sizeof(cl_image_format);
-        srcParam = &originalFormat;
-        break;
+        return infoWriter.writeValue(this->originalFormat);
 
     case CL_IMAGE_ELEMENT_SIZE:
-        srcParamSize = sizeof(size_t);
-        srcParam = &elementSize;
-        break;
+        return infoWriter.writeValue(this->getImgInfo().surfaceFormat->imageElementSizeInBytes);
 
     case CL_IMAGE_ROW_PITCH:
-        srcParamSize = sizeof(size_t);
-        srcParam = &clImageDesc.image_row_pitch;
-        break;
+        return infoWriter.writeValue(clImageDesc.image_row_pitch);
 
     case CL_IMAGE_SLICE_PITCH:
-        srcParamSize = sizeof(size_t);
-        srcParam = &clImageDesc.image_slice_pitch;
-        break;
+        return infoWriter.writeValue(clImageDesc.image_slice_pitch);
 
     case CL_IMAGE_WIDTH:
-        srcParamSize = sizeof(size_t);
-        srcParam = &clImageDesc.image_width;
-        break;
+        return infoWriter.writeValue(clImageDesc.image_width);
 
     case CL_IMAGE_HEIGHT:
-        srcParamSize = sizeof(size_t);
-        srcParam = &clImageDesc.image_height;
-        break;
+        return infoWriter.writeValue(clImageDesc.image_height);
 
     case CL_IMAGE_DEPTH:
-        srcParamSize = sizeof(size_t);
-        srcParam = &clImageDesc.image_depth;
-        break;
+        return infoWriter.writeValue(clImageDesc.image_depth);
 
     case CL_IMAGE_ARRAY_SIZE:
-        srcParamSize = sizeof(size_t);
-        srcParam = &clImageDesc.image_array_size;
-        break;
+        return infoWriter.writeValue(clImageDesc.image_array_size);
 
     case CL_IMAGE_BUFFER:
-        srcParamSize = sizeof(cl_mem);
-        srcParam = &clImageDesc.mem_object;
-        break;
+        return infoWriter.writeValue(clImageDesc.mem_object);
 
     case CL_IMAGE_NUM_MIP_LEVELS:
-        srcParamSize = sizeof(cl_uint);
-        srcParam = &clImageDesc.num_mip_levels;
-        break;
+        return infoWriter.writeValue(clImageDesc.num_mip_levels);
 
     case CL_IMAGE_NUM_SAMPLES:
-        srcParamSize = sizeof(cl_uint);
-        srcParam = &clImageDesc.num_samples;
-        break;
+        return infoWriter.writeValue(clImageDesc.num_samples);
 
-    case CL_IMAGE_L0_HANDLE_INTEL:
-        l0Handles = this->getL0Handles();
-        srcParamSize = l0Handles.size() * sizeof(ze_image_handle_t);
-        srcParam = l0Handles.data();
-        break;
-
-    default:
-        getOsSpecificImageInfo(paramName, &srcParamSize, &srcParam);
-        break;
+    case CL_IMAGE_L0_HANDLE_INTEL: {
+        const auto l0Handles = this->getL0Handles();
+        return infoWriter.writeBytes(l0Handles.data(), l0Handles.size() * sizeof(ze_image_handle_t));
     }
 
-    auto getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, srcParam, srcParamSize);
-    retVal = changeGetInfoStatusToCLResultType(getInfoStatus);
-    GetInfo::setParamValueReturnSize(paramValueSizeRet, srcParamSize, getInfoStatus);
-
-    return retVal;
+    default: {
+        size_t srcParamSize = GetInfo::invalidSourceSize;
+        void *srcParam = nullptr;
+        getOsSpecificImageInfo(paramName, &srcParamSize, &srcParam);
+        return infoWriter.writeBytes(srcParam, srcParamSize);
+    }
+    }
 }
 
 size_t Image::calculateTotalSizeForImage(const std::array<size_t, 3> &sizes) const {

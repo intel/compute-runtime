@@ -8,12 +8,11 @@
 #include "level_zero/api/opencl/source/command_buffer/leo_command_buffer.h"
 
 #include "shared/source/debug_settings/debug_settings_manager.h"
-#include "shared/source/helpers/get_info.h"
 
 #include "level_zero/api/opencl/source/command_queue/leo_command_queue.h"
 #include "level_zero/api/opencl/source/event/leo_event.h"
 #include "level_zero/api/opencl/source/helpers/l0_to_cl_return_types_mapper.h"
-#include "level_zero/api/opencl/source/helpers/leo_get_info_status_mapper.h"
+#include "level_zero/api/opencl/source/helpers/leo_info_writer.h"
 #include "level_zero/api/opencl/source/helpers/leo_property_list.h"
 #include "level_zero/api/opencl/source/kernel/leo_kernel.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
@@ -143,55 +142,30 @@ cl_int CommandBuffer::enqueue(CommandQueue *commandQueue, cl_uint numEventsInWai
 
 cl_int CommandBuffer::getInfo(cl_command_buffer_info_khr paramName, size_t paramValueSize,
                               void *paramValue, size_t *paramValueSizeRet) {
-    size_t valueSize = GetInfo::invalidSourceSize;
-    const void *pValue = nullptr;
-
-    cl_context clContext = this->context;
-    cl_command_queue clCommandQueue = this->commandQueue;
-    cl_uint numQueues = 1u;
-    cl_uint refCount = 0;
+    const InfoWriter infoWriter(paramValue, paramValueSize, paramValueSizeRet);
 
     switch (paramName) {
     case CL_COMMAND_BUFFER_QUEUES_KHR:
-        valueSize = sizeof(cl_command_queue);
-        pValue = &clCommandQueue;
-        break;
+        return infoWriter.writeValue<cl_command_queue>(this->commandQueue);
 
     case CL_COMMAND_BUFFER_NUM_QUEUES_KHR:
-        valueSize = sizeof(numQueues);
-        pValue = &numQueues;
-        break;
+        return infoWriter.writeValue<cl_uint>(1u);
 
     case CL_COMMAND_BUFFER_REFERENCE_COUNT_KHR:
-        refCount = static_cast<cl_uint>(this->getReference());
-        valueSize = sizeof(refCount);
-        pValue = &refCount;
-        break;
+        return infoWriter.writeValue(static_cast<cl_uint>(this->getReference()));
 
     case CL_COMMAND_BUFFER_STATE_KHR:
-        valueSize = sizeof(this->state);
-        pValue = &this->state;
-        break;
+        return infoWriter.writeValue(this->state);
 
     case CL_COMMAND_BUFFER_PROPERTIES_ARRAY_KHR:
-        valueSize = this->bufferProperties.size() * sizeof(cl_command_buffer_properties_khr);
-        pValue = this->bufferProperties.data();
-        break;
+        return infoWriter.writeBytes(this->bufferProperties.data(), this->bufferProperties.size() * sizeof(cl_command_buffer_properties_khr));
 
     case CL_COMMAND_BUFFER_CONTEXT_KHR:
-        valueSize = sizeof(cl_context);
-        pValue = &clContext;
-        break;
+        return infoWriter.writeValue<cl_context>(this->context);
 
     default:
-        break;
+        return CL_INVALID_VALUE;
     }
-
-    auto getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, pValue, valueSize);
-    auto retVal = changeGetInfoStatusToCLResultType(getInfoStatus);
-    GetInfo::setParamValueReturnSize(paramValueSizeRet, valueSize, getInfoStatus);
-
-    return retVal;
 }
 
 void CommandBuffer::storeProperties(const cl_command_buffer_properties_khr *properties) {

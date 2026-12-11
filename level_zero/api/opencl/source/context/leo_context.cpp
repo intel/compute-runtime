@@ -17,7 +17,7 @@
 #include "level_zero/api/opencl/extensions/public/cl_ext_private.h"
 #include "level_zero/api/opencl/source/event/regular_events_manager.h"
 #include "level_zero/api/opencl/source/helpers/l0_to_cl_return_types_mapper.h"
-#include "level_zero/api/opencl/source/helpers/leo_get_info_status_mapper.h"
+#include "level_zero/api/opencl/source/helpers/leo_info_writer.h"
 #include "level_zero/api/opencl/source/helpers/leo_property_list.h"
 #include "level_zero/api/opencl/source/helpers/leo_surface_formats.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
@@ -272,54 +272,32 @@ cl_int Context::initialize() {
 
 cl_int Context::getInfo(cl_context_info paramName, size_t paramValueSize,
                         void *paramValue, size_t *paramValueSizeRet) {
-    size_t valueSize = GetInfo::invalidSourceSize;
-    const void *pValue = nullptr;
-    cl_uint numDevices = 0;
-    cl_uint refCount = 0;
-    std::vector<cl_device_id> devIDs(clDevices.begin(), clDevices.end());
+    const InfoWriter infoWriter(paramValue, paramValueSize, paramValueSizeRet);
 
     switch (paramName) {
-    case CL_CONTEXT_DEVICES:
-        valueSize = clDevices.size() * sizeof(cl_device_id);
-        pValue = devIDs.data();
-        break;
+    case CL_CONTEXT_DEVICES: {
+        const std::vector<cl_device_id> devIDs(clDevices.begin(), clDevices.end());
+        return infoWriter.writeBytes(devIDs.data(), devIDs.size() * sizeof(cl_device_id));
+    }
 
     case CL_CONTEXT_NUM_DEVICES:
-        numDevices = static_cast<cl_uint>(clDevices.size());
-        valueSize = sizeof(numDevices);
-        pValue = &numDevices;
-        break;
+        return infoWriter.writeValue(static_cast<cl_uint>(clDevices.size()));
 
     case CL_CONTEXT_PROPERTIES:
-        valueSize = this->contextProperties.size() * sizeof(cl_context_properties);
-        pValue = this->contextProperties.data();
-        break;
+        return infoWriter.writeBytes(this->contextProperties.data(), this->contextProperties.size() * sizeof(cl_context_properties));
 
     case CL_CONTEXT_REFERENCE_COUNT:
-        refCount = static_cast<cl_uint>(this->getReference());
-        valueSize = sizeof(refCount);
-        pValue = &refCount;
-        break;
+        return infoWriter.writeValue(static_cast<cl_uint>(this->getReference()));
 
-    case CL_CONTEXT_L0_HANDLE_INTEL: {
-        pValue = &this->contextHandle;
-        valueSize = sizeof(this->contextHandle);
-        break;
-    }
+    case CL_CONTEXT_L0_HANDLE_INTEL:
+        return infoWriter.writeValue(this->contextHandle);
 
     default: {
-        pValue = this->getOsContextInfo(paramName, &valueSize);
-        break;
+        size_t valueSize = GetInfo::invalidSourceSize;
+        const void *pValue = this->getOsContextInfo(paramName, &valueSize);
+        return infoWriter.writeBytes(pValue, valueSize);
     }
     }
-
-    GetInfoStatus getInfoStatus = GetInfoStatus::success;
-    getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, pValue, valueSize);
-
-    auto retVal = changeGetInfoStatusToCLResultType(getInfoStatus);
-    GetInfo::setParamValueReturnSize(paramValueSizeRet, valueSize, getInfoStatus);
-
-    return retVal;
 }
 
 cl_int Context::getMemAllocInfo(const void *ptr,
@@ -327,11 +305,7 @@ cl_int Context::getMemAllocInfo(const void *ptr,
                                 size_t paramValueSize,
                                 void *paramValue,
                                 size_t *paramValueSizeRet) {
-    size_t valueSize = GetInfo::invalidSourceSize;
-    const void *pValue = nullptr;
-
     cl_int memAllocType = CL_MEM_TYPE_UNKNOWN_INTEL;
-    cl_device_id deviceId = nullptr;
     void *basePtr = nullptr;
     size_t allocSize = 0u;
     cl_mem_alloc_flags_intel allocFlags = 0u;
@@ -370,10 +344,10 @@ cl_int Context::getMemAllocInfo(const void *ptr,
     } break;
     }
 
+    const InfoWriter infoWriter(paramValue, paramValueSize, paramValueSizeRet);
+
     switch (paramName) {
     case CL_MEM_ALLOC_TYPE_INTEL:
-        valueSize = sizeof(cl_int);
-        pValue = &memAllocType;
         if (ZE_MEMORY_TYPE_HOST == memoryProperties.type) {
             memAllocType = CL_MEM_TYPE_HOST_INTEL;
         } else if (ZE_MEMORY_TYPE_DEVICE == memoryProperties.type) {
@@ -381,39 +355,23 @@ cl_int Context::getMemAllocInfo(const void *ptr,
         } else if (ZE_MEMORY_TYPE_SHARED == memoryProperties.type) {
             memAllocType = CL_MEM_TYPE_SHARED_INTEL;
         }
-        break;
+        return infoWriter.writeValue(memAllocType);
 
     case CL_MEM_ALLOC_DEVICE_INTEL:
-        valueSize = sizeof(cl_device_id);
-        pValue = &deviceId;
-        deviceId = this->findClDevice(l0Device);
-        break;
+        return infoWriter.writeValue<cl_device_id>(this->findClDevice(l0Device));
 
     case CL_MEM_ALLOC_BASE_PTR_INTEL:
-        valueSize = sizeof(uint64_t);
-        pValue = &basePtr;
-        break;
+        return infoWriter.writeBytes(&basePtr, sizeof(uint64_t));
 
     case CL_MEM_ALLOC_SIZE_INTEL:
-        valueSize = sizeof(size_t);
-        pValue = &allocSize;
-        break;
+        return infoWriter.writeValue(allocSize);
 
     case CL_MEM_ALLOC_FLAGS_INTEL:
-        valueSize = sizeof(cl_mem_alloc_flags_intel);
-        pValue = &allocFlags;
-        break;
+        return infoWriter.writeValue(allocFlags);
 
     default:
         return CL_INVALID_VALUE;
     }
-    GetInfoStatus getInfoStatus = GetInfoStatus::success;
-    getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, pValue, valueSize);
-
-    auto retVal = changeGetInfoStatusToCLResultType(getInfoStatus);
-    GetInfo::setParamValueReturnSize(paramValueSizeRet, valueSize, getInfoStatus);
-
-    return retVal;
 }
 
 ClDevice *Context::findClDevice(ze_device_handle_t l0Device) const {

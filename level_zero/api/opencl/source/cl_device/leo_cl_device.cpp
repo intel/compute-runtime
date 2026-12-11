@@ -8,12 +8,11 @@
 #include "level_zero/api/opencl/source/cl_device/leo_cl_device.h"
 
 #include "shared/source/debug_settings/debug_settings_manager.h"
-#include "shared/source/helpers/get_info.h"
 #include "shared/source/helpers/string.h"
 #include "shared/source/os_interface/driver_info.h"
 
 #include "level_zero/api/opencl/source/helpers/l0_to_cl_return_types_mapper.h"
-#include "level_zero/api/opencl/source/helpers/leo_get_info_status_mapper.h"
+#include "level_zero/api/opencl/source/helpers/leo_info_writer.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/api/opencl/source/platform/leo_platform.h"
 #include "level_zero/core/source/device/device.h"
@@ -66,10 +65,8 @@ cl_int ClDevice::getPeerInfo(const ClDevice &peer,
         return L0ToClResultMapper(result);
     }
 
-    cl_bool value = ((p2pProperties.flags & requestedFlag) != 0u) ? CL_TRUE : CL_FALSE;
-    auto getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, &value, sizeof(value));
-    GetInfo::setParamValueReturnSize(paramValueSizeRet, sizeof(value), getInfoStatus);
-    return changeGetInfoStatusToCLResultType(getInfoStatus);
+    const cl_bool value = ((p2pProperties.flags & requestedFlag) != 0u) ? CL_TRUE : CL_FALSE;
+    return InfoWriter(paramValue, paramValueSize, paramValueSizeRet).writeValue(value);
 }
 
 cl_command_queue_capabilities_intel ClDevice::getQueueFamilyCapabilities(EngineGroupType type) {

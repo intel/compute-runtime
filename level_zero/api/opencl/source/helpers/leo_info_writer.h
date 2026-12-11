@@ -10,6 +10,7 @@
 
 #include "level_zero/api/opencl/source/helpers/leo_get_info_status_mapper.h"
 
+#include <cstring>
 #include <string>
 
 namespace NEO {
@@ -33,6 +34,10 @@ class InfoWriter {
 
     cl_int writeString(const std::string &value) const {
         return this->writeBytes(value.c_str(), value.length() + 1);
+    }
+
+    cl_int writeString(const char *value) const {
+        return this->writeBytes(value, strlen(value) + 1);
     }
 
   private:
