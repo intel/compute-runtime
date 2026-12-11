@@ -10,6 +10,7 @@
 #include "shared/source/helpers/get_info.h"
 
 #include "level_zero/api/opencl/source/helpers/leo_get_info_status_mapper.h"
+#include "level_zero/api/opencl/source/helpers/leo_property_list.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/core/source/sampler/sampler.h"
 
@@ -122,15 +123,7 @@ void Sampler::resetProperties() {
 }
 
 void Sampler::storeProperties(const cl_sampler_properties *properties) {
-    if (properties != nullptr) {
-        while (*properties != 0) {
-            this->samplerProperties.push_back(*properties);
-            ++properties;
-            this->samplerProperties.push_back(*properties);
-            ++properties;
-        }
-        this->samplerProperties.push_back(0u);
-    }
+    this->samplerProperties = copyPropertyList(properties);
 }
 
 } // namespace LEO

@@ -9,6 +9,7 @@
 #include "level_zero/api/opencl/source/api/leo_cl_types.h"
 #include "level_zero/api/opencl/source/context/leo_context.h"
 #include "level_zero/api/opencl/source/helpers/leo_base_object.h"
+#include "level_zero/api/opencl/source/helpers/leo_property_list.h"
 
 #include <vector>
 
@@ -33,49 +34,31 @@ struct OpenCLObjectMapper<_cl_command_queue> {
 
 class CommandQueue : public BaseObject<_cl_command_queue> {
   public:
-    static const cl_ulong objectMagic = 0x1234567890987654LL;
+    static constexpr cl_ulong objectMagic = 0x1234567890987654LL;
 
     CommandQueue(Context *context, ClDevice *device, const cl_queue_properties *properties, ze_command_list_handle_t cmdListHandle);
     CommandQueue(Context *context, ClDevice *device, const cl_queue_properties *properties);
     CommandQueue() = delete;
     ~CommandQueue() override;
 
-    cl_int getCmdQInfo(cl_device_info paramName,
+    cl_int getCmdQInfo(cl_command_queue_info paramName,
                        size_t paramValueSize,
                        void *paramValue,
                        size_t *paramValueSizeRet);
 
-    template <typename ReturnType>
-    static ReturnType getCmdQueueProperties(const cl_queue_properties *properties,
-                                            cl_queue_properties propertyName = CL_QUEUE_PROPERTIES,
-                                            bool *foundValue = nullptr) {
-        if (properties != nullptr) {
-            while (*properties != 0) {
-                if (*properties == propertyName) {
-                    if (foundValue) {
-                        *foundValue = true;
-                    }
-                    return static_cast<ReturnType>(*(properties + 1));
-                }
-                properties += 2;
-            }
-        }
-
-        if (foundValue) {
-            *foundValue = false;
-        }
-        return 0;
+    static cl_command_queue_properties getQueueFlags(const cl_queue_properties *properties) {
+        return getPropertyOrZero<cl_command_queue_properties>(properties, CL_QUEUE_PROPERTIES);
     }
 
     bool isProfilingEnabled() const { return this->profilingEnabled; }
     bool isOutOfOrder() const;
-    bool isPerfCountersEnabled() const { return perfCountersEnabled; };
+    bool isPerfCountersEnabled() const { return this->perfCountersEnabled; }
     bool setPerfCountersEnabled();
     PerformanceCounters *getPerfCounters();
-    Context *getContext() const { return this->context; };
-    ClDevice *getDevice() const { return this->clDevice; };
+    Context *getContext() const { return this->context; }
+    ClDevice *getDevice() const { return this->clDevice; }
 
-    ze_command_list_handle_t getL0Handle() const { return this->cmdListHandle; };
+    ze_command_list_handle_t getL0Handle() const { return this->cmdListHandle; }
     L0::CommandList *getL0Object() const;
 
     cl_int enqueueAcquireSharedObjects(cl_uint numObjects,
@@ -109,27 +92,28 @@ class CommandQueue : public BaseObject<_cl_command_queue> {
                                         ze_event_handle_t hSignalEvent, uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents);
     ze_result_t appendBufferCopyToImage(ze_image_handle_t hDstImage, const void *srcPtr, const ze_image_region_t *pDstRegion,
                                         ze_event_handle_t hSignalEvent, uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents);
-    ze_result_t hostSynchronize(uint64_t timeout);
+    ze_result_t finish();
+
+    enum class SharingOperation {
+        acquire,
+        release
+    };
 
   protected:
+    CommandQueue(Context *context, ClDevice *device, const cl_queue_properties *properties, ze_command_list_handle_t cmdListHandle, bool externalHandle);
+
     template <typename AppendFunc>
     ze_result_t appendWithHostMemory(AppendFunc &&appendFunc);
     template <typename AppendFunc>
     ze_result_t appendWithoutImageCopyOffload(AppendFunc &&appendFunc);
 
-    void storeProperties(const cl_queue_properties *properties);
-    cl_queue_properties getCommandQueueProperties() const { return getCmdQueueProperties<cl_queue_properties>(this->queueProperties.data()); };
-    cl_uint getQueueFamilyIndex() const { return this->getCmdQueueProperties<cl_uint>(this->queueProperties.data(), CL_QUEUE_FAMILY_INTEL); };
-    cl_uint getQueueIndexWithinFamily() const { return this->getCmdQueueProperties<cl_uint>(this->queueProperties.data(), CL_QUEUE_INDEX_INTEL); };
-
-    struct SharingUserData {
-        SharingUserData(CommandQueue *cmdQ, cl_uint numObjects, const cl_mem *memObjects) : cmdQ(cmdQ), memObjects(memObjects, memObjects + numObjects) {}
-
-        CommandQueue *cmdQ = nullptr;
-        std::vector<cl_mem> memObjects{};
-    };
-    static void acquireHelper(void *userData);
-    static void releaseHelper(void *userData);
+    template <SharingOperation operation>
+    cl_int enqueueSharingOperation(cl_uint numObjects,
+                                   const cl_mem *memObjects,
+                                   cl_uint numEventsInWaitList,
+                                   const cl_event *eventWaitList,
+                                   cl_event *oclEvent,
+                                   cl_uint cmdType);
 
     cl_int acquireSharedObjectsInPlace(cl_uint numObjects,
                                        const cl_mem *memObjects,
@@ -145,13 +129,18 @@ class CommandQueue : public BaseObject<_cl_command_queue> {
                                        cl_event *oclEvent,
                                        cl_uint cmdType);
 
-    std::vector<cl_queue_properties> queueProperties{};
+    cl_int appendBarrierWithEvents(cl_uint numEventsInWaitList,
+                                   const cl_event *eventWaitList,
+                                   cl_event *oclEvent,
+                                   cl_uint cmdType);
+
+    const std::vector<cl_queue_properties> queueProperties;
     std::vector<NEO::LEO::Event *> dependencyEvents{};
-    ClDevice *clDevice = nullptr;
-    Context *context = nullptr;
-    const bool externalHandle = false;
+    ClDevice *const clDevice;
+    Context *const context;
+    const bool externalHandle;
     bool perfCountersEnabled = false;
-    bool profilingEnabled = false;
+    const bool profilingEnabled;
 
     ze_command_list_handle_t cmdListHandle = nullptr;
 };

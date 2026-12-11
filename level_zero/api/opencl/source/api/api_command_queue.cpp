@@ -22,6 +22,37 @@
 
 #include "CL/cl.h"
 
+namespace {
+
+bool isSupportedQueueProperty(cl_queue_properties propertyName) {
+    switch (propertyName) {
+    case CL_QUEUE_PROPERTIES:
+    case CL_QUEUE_SIZE:
+    case CL_QUEUE_PRIORITY_KHR:
+    case CL_QUEUE_THROTTLE_KHR:
+    case CL_QUEUE_SLICE_COUNT_INTEL:
+    case CL_QUEUE_FAMILY_INTEL:
+    case CL_QUEUE_INDEX_INTEL:
+    case CL_QUEUE_MDAPI_PROPERTIES_INTEL:
+    case CL_QUEUE_MDAPI_CONFIGURATION_INTEL:
+    case CL_QUEUE_L0_IMMEDIATE_CMD_LIST_HANDLE_INTEL:
+        return true;
+    default:
+        return false;
+    }
+}
+
+cl_command_queue enablePerfCounters(cl_command_queue commandQueue, ErrorCodeHelper &err) {
+    if (NEO::LEO::castToObject<NEO::LEO::CommandQueue>(commandQueue)->setPerfCountersEnabled()) {
+        return commandQueue;
+    }
+    clReleaseCommandQueue(commandQueue);
+    err.set(CL_OUT_OF_RESOURCES);
+    return nullptr;
+}
+
+} // namespace
+
 cl_command_queue CL_API_CALL clCreateCommandQueue(cl_context context,
                                                   cl_device_id device,
                                                   const cl_command_queue_properties properties,
@@ -57,88 +88,57 @@ cl_command_queue CL_API_CALL clCreateCommandQueueWithProperties(cl_context conte
         return tracingScope.exit(nullptr);
     }
 
-    bool inputCmdList = false;
-    auto inputCmdListHandle = NEO::LEO::CommandQueue::getCmdQueueProperties<uintptr_t>(properties, CL_QUEUE_L0_IMMEDIATE_CMD_LIST_HANDLE_INTEL, &inputCmdList);
+    using NEO::LEO::CommandQueue;
+    const auto inputCmdListHandle = NEO::LEO::findProperty<uintptr_t>(properties, CL_QUEUE_L0_IMMEDIATE_CMD_LIST_HANDLE_INTEL);
+    const auto queueFlags = CommandQueue::getQueueFlags(properties);
 
     if (properties) [[likely]] {
-        auto propertiesAddress = properties;
-        while (*propertiesAddress != 0) {
-            switch (*propertiesAddress) {
-            case CL_QUEUE_PROPERTIES:
-            case CL_QUEUE_SIZE:
-            case CL_QUEUE_PRIORITY_KHR:
-            case CL_QUEUE_THROTTLE_KHR:
-            case CL_QUEUE_SLICE_COUNT_INTEL:
-            case CL_QUEUE_FAMILY_INTEL:
-            case CL_QUEUE_INDEX_INTEL:
-            case CL_QUEUE_MDAPI_PROPERTIES_INTEL:
-            case CL_QUEUE_MDAPI_CONFIGURATION_INTEL:
-            case CL_QUEUE_L0_IMMEDIATE_CMD_LIST_HANDLE_INTEL:
-                break;
-            default:
+        for (auto property = properties; *property != 0; property += 2) {
+            if (!isSupportedQueueProperty(*property)) {
                 err.set(CL_INVALID_VALUE);
                 return tracingScope.exit(nullptr);
             }
-            propertiesAddress += 2;
         }
 
-        auto commandQueueProperties = NEO::LEO::CommandQueue::getCmdQueueProperties<cl_command_queue_properties>(properties);
-        if (commandQueueProperties & static_cast<cl_command_queue_properties>(CL_QUEUE_ON_DEVICE)) {
-            if (!(commandQueueProperties & static_cast<cl_command_queue_properties>(CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE))) {
-                err.set(CL_INVALID_VALUE);
-                return tracingScope.exit(nullptr);
-            }
-            err.set(CL_INVALID_QUEUE_PROPERTIES);
+        if (queueFlags & static_cast<cl_command_queue_properties>(CL_QUEUE_ON_DEVICE)) {
+            const bool outOfOrder = queueFlags & static_cast<cl_command_queue_properties>(CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE);
+            err.set(outOfOrder ? CL_INVALID_QUEUE_PROPERTIES : CL_INVALID_VALUE);
             return tracingScope.exit(nullptr);
         }
 
-        bool queueFamilySelected = false;
-        bool queueIndexSelected = false;
-        const auto queueFamily = NEO::LEO::CommandQueue::getCmdQueueProperties<cl_queue_properties>(properties, CL_QUEUE_FAMILY_INTEL, &queueFamilySelected);
-        const auto queueIndex = NEO::LEO::CommandQueue::getCmdQueueProperties<cl_queue_properties>(properties, CL_QUEUE_INDEX_INTEL, &queueIndexSelected);
+        const auto queueFamily = NEO::LEO::findProperty<cl_queue_properties>(properties, CL_QUEUE_FAMILY_INTEL);
+        const auto queueIndex = NEO::LEO::findProperty<cl_queue_properties>(properties, CL_QUEUE_INDEX_INTEL);
         const auto &queueFamilies = pDevice->getDeviceInfo().queueFamilyProperties;
-        if (!inputCmdList &&
-            ((queueFamilySelected != queueIndexSelected) ||
-             (queueFamilySelected && (queueFamily >= queueFamilies.size() || queueIndex >= queueFamilies[queueFamily].count)))) {
+        if (!inputCmdListHandle &&
+            ((queueFamily.has_value() != queueIndex.has_value()) ||
+             (queueFamily && (*queueFamily >= queueFamilies.size() || *queueIndex >= queueFamilies[*queueFamily].count)))) {
             err.set(CL_INVALID_VALUE);
             return tracingScope.exit(nullptr);
         }
     }
 
-    bool mdapiPropertySet = false;
-    bool mdapiConfigurationSet = false;
-    cl_command_queue_mdapi_properties_intel mdapiProperties = NEO::LEO::CommandQueue::getCmdQueueProperties<cl_command_queue_mdapi_properties_intel>(properties, CL_QUEUE_MDAPI_PROPERTIES_INTEL, &mdapiPropertySet);
-    cl_uint mdapiConfiguration = NEO::LEO::CommandQueue::getCmdQueueProperties<cl_uint>(properties, CL_QUEUE_MDAPI_CONFIGURATION_INTEL, &mdapiConfigurationSet);
-
-    if (mdapiConfigurationSet && mdapiConfiguration != 0) {
+    if (NEO::LEO::getPropertyOrZero<cl_uint>(properties, CL_QUEUE_MDAPI_CONFIGURATION_INTEL) != 0) {
         err.set(CL_INVALID_OPERATION);
         return tracingScope.exit(nullptr);
     }
 
     cl_command_queue tracingRetVal = nullptr;
-    if (inputCmdList) {
-        const auto profilingEnabled = NEO::LEO::CommandQueue::getCmdQueueProperties<cl_command_queue_properties>(properties) &
-                                      static_cast<cl_command_queue_properties>(CL_QUEUE_PROFILING_ENABLE);
-        const auto cmdListHandle = reinterpret_cast<ze_command_list_handle_t>(inputCmdListHandle);
+    if (inputCmdListHandle) {
+        const auto profilingEnabled = queueFlags & static_cast<cl_command_queue_properties>(CL_QUEUE_PROFILING_ENABLE);
+        const auto cmdListHandle = reinterpret_cast<ze_command_list_handle_t>(*inputCmdListHandle);
         const auto outOfOrderEnabled = L0::CommandList::fromHandle(cmdListHandle)->isInOrderExecutionRequested()
                                            ? static_cast<cl_command_queue_properties>(0)
                                            : static_cast<cl_command_queue_properties>(CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE);
-        const cl_queue_properties importProperties[5] = {CL_QUEUE_L0_IMMEDIATE_CMD_LIST_HANDLE_INTEL, static_cast<cl_queue_properties>(inputCmdListHandle),
-                                                         CL_QUEUE_PROPERTIES, profilingEnabled | outOfOrderEnabled,
-                                                         0};
-        tracingRetVal = new NEO::LEO::CommandQueue(pContext, pDevice, importProperties, cmdListHandle);
+        const cl_queue_properties importProperties[] = {CL_QUEUE_L0_IMMEDIATE_CMD_LIST_HANDLE_INTEL, static_cast<cl_queue_properties>(*inputCmdListHandle),
+                                                        CL_QUEUE_PROPERTIES, profilingEnabled | outOfOrderEnabled,
+                                                        0};
+        tracingRetVal = new CommandQueue(pContext, pDevice, importProperties, cmdListHandle);
     } else {
-        tracingRetVal = new NEO::LEO::CommandQueue(pContext, pDevice, properties);
+        tracingRetVal = new CommandQueue(pContext, pDevice, properties);
     }
 
-    if (mdapiPropertySet && (mdapiProperties & CL_QUEUE_MDAPI_ENABLE_INTEL)) {
-        auto pCommandQueue = NEO::LEO::castToObject<NEO::LEO::CommandQueue>(tracingRetVal);
-
-        if (!pCommandQueue->setPerfCountersEnabled()) {
-            clReleaseCommandQueue(tracingRetVal);
-            tracingRetVal = nullptr;
-            err.set(CL_OUT_OF_RESOURCES);
-        }
+    if (NEO::LEO::getPropertyOrZero<cl_command_queue_mdapi_properties_intel>(properties, CL_QUEUE_MDAPI_PROPERTIES_INTEL) & CL_QUEUE_MDAPI_ENABLE_INTEL) {
+        tracingRetVal = enablePerfCounters(tracingRetVal, err);
     }
 
     return tracingScope.exit(tracingRetVal);
@@ -171,7 +171,7 @@ cl_int CL_API_CALL clReleaseCommandQueue(cl_command_queue commandQueue) {
     }
 
     if (pCommandQueue->getReference() == 1 && pCommandQueue->hasDependencies()) {
-        pCommandQueue->hostSynchronize(std::numeric_limits<uint64_t>::max());
+        pCommandQueue->finish();
     }
 
     pCommandQueue->decRefApi();
@@ -217,7 +217,7 @@ cl_int CL_API_CALL clFinish(cl_command_queue commandQueue) {
         return tracingScope.exit(retVal);
     }
 
-    return tracingScope.exit(L0ToClResultMapper(pCommandQueue->hostSynchronize(std::numeric_limits<uint64_t>::max())));
+    return tracingScope.exit(L0ToClResultMapper(pCommandQueue->finish()));
 }
 
 CL_API_ENTRY cl_command_queue CL_API_CALL
@@ -253,14 +253,8 @@ clCreatePerfCountersCommandQueueINTEL(
     }
 
     cl_command_queue commandQueue = clCreateCommandQueue(context, device, properties, errcodeRet);
-    if (commandQueue != nullptr) {
-        auto pCommandQueue = NEO::LEO::castToObject<NEO::LEO::CommandQueue>(commandQueue);
-
-        if (!pCommandQueue->setPerfCountersEnabled()) {
-            clReleaseCommandQueue(commandQueue);
-            commandQueue = nullptr;
-            err.set(CL_OUT_OF_RESOURCES);
-        }
+    if (commandQueue == nullptr) {
+        return nullptr;
     }
-    return commandQueue;
+    return enablePerfCounters(commandQueue, err);
 }

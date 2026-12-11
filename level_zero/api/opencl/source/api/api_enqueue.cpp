@@ -76,7 +76,7 @@ cl_int CL_API_CALL clEnqueueReadBuffer(cl_command_queue commandQueue,
                                                           waitEvents.data());
     if (blockingRead && ret == ZE_RESULT_SUCCESS) {
         lock.unlock();
-        ret = pCommandQueue->hostSynchronize(std::numeric_limits<uint64_t>::max());
+        ret = pCommandQueue->finish();
     }
 
     return tracingScope.exit(L0ToClResultMapper(ret));
@@ -134,7 +134,7 @@ cl_int CL_API_CALL clEnqueueReadBufferRect(cl_command_queue commandQueue,
                                                           waitEvents.data());
     if (blockingRead && ret == ZE_RESULT_SUCCESS) {
         lock.unlock();
-        ret = pCommandQueue->hostSynchronize(std::numeric_limits<uint64_t>::max());
+        ret = pCommandQueue->finish();
     }
 
     return tracingScope.exit(L0ToClResultMapper(ret));
@@ -172,7 +172,7 @@ cl_int CL_API_CALL clEnqueueWriteBuffer(cl_command_queue commandQueue,
                                                           waitEvents.data());
     if (blockingWrite && ret == ZE_RESULT_SUCCESS) {
         lock.unlock();
-        ret = pCommandQueue->hostSynchronize(std::numeric_limits<uint64_t>::max());
+        ret = pCommandQueue->finish();
     }
 
     return tracingScope.exit(L0ToClResultMapper(ret));
@@ -230,7 +230,7 @@ cl_int CL_API_CALL clEnqueueWriteBufferRect(cl_command_queue commandQueue,
                                                           waitEvents.data());
     if (blockingWrite && ret == ZE_RESULT_SUCCESS) {
         lock.unlock();
-        ret = pCommandQueue->hostSynchronize(std::numeric_limits<uint64_t>::max());
+        ret = pCommandQueue->finish();
     }
 
     return tracingScope.exit(L0ToClResultMapper(ret));
@@ -397,7 +397,7 @@ cl_int CL_API_CALL clEnqueueReadImage(cl_command_queue commandQueue,
                                                                  waitEvents.data());
     if (blockingRead && ret == ZE_RESULT_SUCCESS) {
         lock.unlock();
-        ret = pCommandQueue->hostSynchronize(std::numeric_limits<uint64_t>::max());
+        ret = pCommandQueue->finish();
     }
 
     return tracingScope.exit(L0ToClResultMapper(ret));
@@ -454,7 +454,7 @@ cl_int CL_API_CALL clEnqueueWriteImage(cl_command_queue commandQueue,
                                                                    waitEvents.data());
     if (blockingWrite && ret == ZE_RESULT_SUCCESS) {
         lock.unlock();
-        ret = pCommandQueue->hostSynchronize(std::numeric_limits<uint64_t>::max());
+        ret = pCommandQueue->finish();
     }
 
     return tracingScope.exit(L0ToClResultMapper(ret));
@@ -781,7 +781,7 @@ void *CL_API_CALL clEnqueueMapImage(cl_command_queue commandQueue,
                                                                                             waitEvents.data())));
         }
         if (blockingMap && errcodeHelper.localErrcode == CL_SUCCESS) {
-            errcodeHelper.set(L0ToClResultMapper(pCommandQueue->hostSynchronize(std::numeric_limits<uint64_t>::max())));
+            errcodeHelper.set(L0ToClResultMapper(pCommandQueue->finish()));
         }
     }
     if (errcodeHelper.localErrcode != CL_SUCCESS) {
@@ -1247,7 +1247,7 @@ CL_API_ENTRY cl_int CL_API_CALL clEnqueueMemcpyINTEL(
                                                           waitEvents.data());
     if (blocking && ret == ZE_RESULT_SUCCESS) {
         lock.unlock();
-        ret = pCommandQueue->hostSynchronize(std::numeric_limits<uint64_t>::max());
+        ret = pCommandQueue->finish();
     }
 
     return tracingScope.exit(L0ToClResultMapper(ret));
@@ -1373,7 +1373,7 @@ cl_int CL_API_CALL clEnqueueSVMMap(cl_command_queue commandQueue,
 
     if (blockingMap && ret == ZE_RESULT_SUCCESS) {
         lock.unlock();
-        ret = pCommandQueue->hostSynchronize(std::numeric_limits<uint64_t>::max());
+        ret = pCommandQueue->finish();
     }
 
     return tracingScope.exit(L0ToClResultMapper(ret));

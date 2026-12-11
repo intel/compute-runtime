@@ -22,6 +22,7 @@ set(LEO_HELPERS_SRCS
     ${CMAKE_CURRENT_SOURCE_DIR}/image_enqueue_helpers.h
     ${CMAKE_CURRENT_SOURCE_DIR}/l0_to_cl_return_types_mapper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/leo_properties_helper.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/leo_property_list.h
     ${CMAKE_CURRENT_SOURCE_DIR}/leo_surface_formats.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/leo_surface_formats.h
 )

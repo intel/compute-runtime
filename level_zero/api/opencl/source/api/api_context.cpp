@@ -14,6 +14,7 @@
 #include "level_zero/api/opencl/source/helpers/l0_to_cl_return_types_mapper.h"
 #include "level_zero/api/opencl/source/helpers/leo_base_object.h"
 #include "level_zero/api/opencl/source/helpers/leo_cl_validators.h"
+#include "level_zero/api/opencl/source/helpers/leo_property_list.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/api/opencl/source/tracing/leo_tracing_notify.h"
 #include "level_zero/core/source/device/device.h"
@@ -54,14 +55,14 @@ cl_context CL_API_CALL clCreateContext(const cl_context_properties *properties,
     }
     ze_driver_handle_t l0Driver = L0::Device::fromHandle(l0Devices[0])->getDriverHandle();
 
-    bool inputContext = false;
-    auto inputContextHandle = NEO::LEO::Context::getContextProperties<uintptr_t>(properties, CL_CONTEXT_L0_HANDLE_INTEL, &inputContext);
+    const auto inputContextHandle = NEO::LEO::findProperty<uintptr_t>(properties, CL_CONTEXT_L0_HANDLE_INTEL);
+    const bool inputContext = inputContextHandle.has_value();
 
     ze_context_handle_t context{};
     cl_int ret = CL_SUCCESS;
 
     if (inputContext) {
-        context = reinterpret_cast<ze_context_handle_t>(inputContextHandle);
+        context = reinterpret_cast<ze_context_handle_t>(*inputContextHandle);
     } else {
         ze_context_desc_t contextDesc{ZE_STRUCTURE_TYPE_CONTEXT_DESC};
         ret = L0ToClResultMapper(zeContextCreateEx(l0Driver, &contextDesc, numDevices, l0Devices.data(), &context));

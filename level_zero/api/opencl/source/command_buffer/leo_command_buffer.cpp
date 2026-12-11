@@ -14,13 +14,13 @@
 #include "level_zero/api/opencl/source/event/leo_event.h"
 #include "level_zero/api/opencl/source/helpers/l0_to_cl_return_types_mapper.h"
 #include "level_zero/api/opencl/source/helpers/leo_get_info_status_mapper.h"
+#include "level_zero/api/opencl/source/helpers/leo_property_list.h"
 #include "level_zero/api/opencl/source/kernel/leo_kernel.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_mem_obj.h"
 #include "level_zero/core/source/cmdlist/cmdlist.h"
 
 #include <algorithm>
-#include <limits>
 
 namespace NEO {
 namespace LEO {
@@ -35,7 +35,7 @@ CommandBuffer::CommandBuffer(Context *context, CommandQueue *commandQueue, ze_co
 
 CommandBuffer::~CommandBuffer() {
     for (auto queue : this->replayQueues) {
-        queue->hostSynchronize(std::numeric_limits<uint64_t>::max());
+        queue->finish();
     }
     zeCommandListDestroy(this->cmdListHandle);
     for (auto kernel : this->recordedKernels) {
@@ -192,15 +192,7 @@ cl_int CommandBuffer::getInfo(cl_command_buffer_info_khr paramName, size_t param
 }
 
 void CommandBuffer::storeProperties(const cl_command_buffer_properties_khr *properties) {
-    if (properties != nullptr) {
-        while (*properties != 0) {
-            this->bufferProperties.push_back(*properties);
-            ++properties;
-            this->bufferProperties.push_back(*properties);
-            ++properties;
-        }
-        this->bufferProperties.push_back(0u);
-    }
+    this->bufferProperties = copyPropertyList(properties);
 }
 
 uint32_t CommandBuffer::getOrdinal() const { return L0::CommandList::fromHandle(this->cmdListHandle)->getOrdinal(); }

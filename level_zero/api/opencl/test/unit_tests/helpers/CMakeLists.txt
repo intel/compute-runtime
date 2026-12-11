@@ -14,5 +14,6 @@ set_property(GLOBAL APPEND PROPERTY LEO_TEST_SOURCES
              ${CMAKE_CURRENT_SOURCE_DIR}/test_gmm_types_converter.cpp
              ${CMAKE_CURRENT_SOURCE_DIR}/test_image_enqueue_helpers.cpp
              ${CMAKE_CURRENT_SOURCE_DIR}/test_l0_to_cl_return_types_mapper.cpp
+             ${CMAKE_CURRENT_SOURCE_DIR}/test_property_list.cpp
              ${CMAKE_CURRENT_SOURCE_DIR}/test_surface_formats.cpp
 )

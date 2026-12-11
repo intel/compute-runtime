@@ -36,7 +36,6 @@
 #include <functional>
 #include <numeric>
 #include <ranges>
-#include <string>
 
 namespace NEO {
 namespace LEO {

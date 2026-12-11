@@ -55,28 +55,6 @@ class Context : public BaseObject<_cl_context> {
     Context() = delete;
     ~Context() override;
 
-    template <typename ReturnType>
-    static ReturnType getContextProperties(const cl_context_properties *properties,
-                                           cl_context_properties propertyName,
-                                           bool *foundValue = nullptr) {
-        if (properties != nullptr) {
-            while (*properties != 0) {
-                if (*properties == propertyName) {
-                    if (foundValue) {
-                        *foundValue = true;
-                    }
-                    return static_cast<ReturnType>(*(properties + 1));
-                }
-                properties += 2;
-            }
-        }
-
-        if (foundValue) {
-            *foundValue = false;
-        }
-        return 0;
-    }
-
     cl_int initialize();
 
     cl_int getInfo(cl_context_info paramName, size_t paramValueSize,

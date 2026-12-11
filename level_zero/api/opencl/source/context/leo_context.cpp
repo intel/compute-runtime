@@ -17,6 +17,7 @@
 #include "level_zero/api/opencl/source/event/regular_events_manager.h"
 #include "level_zero/api/opencl/source/helpers/l0_to_cl_return_types_mapper.h"
 #include "level_zero/api/opencl/source/helpers/leo_get_info_status_mapper.h"
+#include "level_zero/api/opencl/source/helpers/leo_property_list.h"
 #include "level_zero/api/opencl/source/helpers/leo_surface_formats.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_mem_obj.h"
@@ -495,15 +496,7 @@ void Context::returnRegularEvent(ze_event_handle_t event, bool timestamp) {
 }
 
 void Context::storeProperties(const cl_context_properties *properties) {
-    if (properties != nullptr) {
-        while (*properties != 0) {
-            this->contextProperties.push_back(*properties);
-            ++properties;
-            this->contextProperties.push_back(*properties);
-            ++properties;
-        }
-        this->contextProperties.push_back(0u);
-    }
+    this->contextProperties = copyPropertyList(properties);
 }
 
 L0::Context *Context::getL0Object() const { return L0::Context::fromHandle(this->contextHandle); }

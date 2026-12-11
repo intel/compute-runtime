@@ -16,8 +16,6 @@
 
 #include "CL/cl.h"
 
-#include <limits>
-
 namespace NEO {
 namespace LEO {
 namespace ult {
@@ -56,8 +54,6 @@ struct CommandQueueDependenciesTest : public Test<OclFixture> {
         EXPECT_NE(nullptr, event);
         return event;
     }
-
-    static constexpr uint64_t maxTimeout = std::numeric_limits<uint64_t>::max();
 
     ClDevice *clDevice = nullptr;
     cl_context clContext = nullptr;
@@ -175,7 +171,7 @@ TEST_F(CommandQueueDependenciesTest, givenStoredDependenciesWhenHostSynchronizeS
     ASSERT_TRUE(cmdQueue->hasDependencies());
 
     mockCmdList.hostSynchronizeResult = ZE_RESULT_SUCCESS;
-    auto result = cmdQueue->hostSynchronize(maxTimeout);
+    auto result = cmdQueue->finish();
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
     EXPECT_EQ(1u, mockCmdList.hostSynchronizeCalled);
@@ -197,7 +193,7 @@ TEST_F(CommandQueueDependenciesTest, givenStoredDependenciesWhenHostSynchronizeF
     ASSERT_TRUE(cmdQueue->hasDependencies());
 
     mockCmdList.hostSynchronizeResult = ZE_RESULT_ERROR_DEVICE_LOST;
-    auto result = cmdQueue->hostSynchronize(maxTimeout);
+    auto result = cmdQueue->finish();
 
     EXPECT_EQ(ZE_RESULT_ERROR_DEVICE_LOST, result);
     EXPECT_EQ(1u, mockCmdList.hostSynchronizeCalled);

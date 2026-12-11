@@ -23,6 +23,7 @@
 #include "level_zero/api/opencl/source/helpers/cl_to_l0_handles.h"
 #include "level_zero/api/opencl/source/helpers/l0_to_cl_return_types_mapper.h"
 #include "level_zero/api/opencl/source/helpers/leo_get_info_status_mapper.h"
+#include "level_zero/api/opencl/source/helpers/leo_info_writer.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_mem_obj.h"
 #include "level_zero/core/source/cmdlist/cmdlist.h"
@@ -30,6 +31,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <memory>
 #include <span>
 
 namespace NEO {
@@ -40,198 +42,165 @@ bool isAllocationDisplayable(const NEO::GraphicsAllocation &graphicsAllocation) 
     auto gmm = graphicsAllocation.getDefaultGmm();
     return (gmm != nullptr) && (gmm->gmmResourceInfo != nullptr) && gmm->gmmResourceInfo->isDisplayable();
 }
-} // namespace
 
-CommandQueue::CommandQueue(Context *context, ClDevice *device, const cl_queue_properties *properties, ze_command_list_handle_t cmdListHandle) : clDevice(device), context(context), externalHandle(true), cmdListHandle(cmdListHandle) {
-    context->incRefInternal();
-
-    this->storeProperties(properties);
+bool isValidMemObjectList(cl_uint numObjects, const cl_mem *memObjects) {
+    return (memObjects == nullptr) == (numObjects == 0);
 }
 
-CommandQueue::CommandQueue(Context *context, ClDevice *device, const cl_queue_properties *properties) : clDevice(device), context(context) {
-    context->incRefInternal();
+MemObj *toSharedMemObject(cl_mem object) {
+    auto memObject = castToObject<MemObj>(object);
+    return (memObject != nullptr && memObject->peekSharingHandler() != nullptr) ? memObject : nullptr;
+}
 
-    this->storeProperties(properties);
-
-    auto deviceHandle = NEO::LEO::ConvertTo::zeDeviceHandle(device);
-    auto contextHandle = NEO::LEO::castToObject<NEO::LEO::Context>(context)->getL0ContextHandle();
-
-    auto l0Priority = ZE_COMMAND_QUEUE_PRIORITY_NORMAL;
-    bool foundPriority = false;
-    auto cmdQueuePriority = this->getCmdQueueProperties<cl_queue_priority_khr>(properties, CL_QUEUE_PRIORITY_KHR, &foundPriority);
-    if (foundPriority) {
-        switch (cmdQueuePriority) {
-        case CL_QUEUE_PRIORITY_HIGH_KHR:
-            l0Priority = ZE_COMMAND_QUEUE_PRIORITY_PRIORITY_HIGH;
-            break;
-        case CL_QUEUE_PRIORITY_LOW_KHR:
-            l0Priority = ZE_COMMAND_QUEUE_PRIORITY_PRIORITY_LOW;
-            break;
-        case CL_QUEUE_PRIORITY_MED_KHR:
-        default:
-            break;
-        }
+ze_command_queue_priority_t toL0Priority(cl_queue_priority_khr priority) {
+    switch (priority) {
+    case CL_QUEUE_PRIORITY_HIGH_KHR:
+        return ZE_COMMAND_QUEUE_PRIORITY_PRIORITY_HIGH;
+    case CL_QUEUE_PRIORITY_LOW_KHR:
+        return ZE_COMMAND_QUEUE_PRIORITY_PRIORITY_LOW;
+    default:
+        return ZE_COMMAND_QUEUE_PRIORITY_NORMAL;
     }
+}
 
-    ze_command_queue_flags_t l0CmdListFlags = ZE_COMMAND_QUEUE_FLAG_COPY_OFFLOAD_HINT;
-    const bool outOfOrder = getCmdQueueProperties<cl_command_queue_properties>(properties) & static_cast<cl_command_queue_properties>(CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE);
-    if (!outOfOrder) {
-        l0CmdListFlags |= ZE_COMMAND_QUEUE_FLAG_IN_ORDER;
+NEO::QueueThrottle toQueueThrottle(cl_queue_throttle_khr throttle) {
+    if (throttle & static_cast<cl_queue_throttle_khr>(CL_QUEUE_THROTTLE_LOW_KHR)) {
+        return NEO::QueueThrottle::LOW;
     }
+    if (throttle & static_cast<cl_queue_throttle_khr>(CL_QUEUE_THROTTLE_MED_KHR)) {
+        return NEO::QueueThrottle::MEDIUM;
+    }
+    if (throttle & static_cast<cl_queue_throttle_khr>(CL_QUEUE_THROTTLE_HIGH_KHR)) {
+        return NEO::QueueThrottle::HIGH;
+    }
+    return L0::ze_queue_throttle_ext_desc_t{}.throttle;
+}
 
-    const uint32_t l0QueueOrdinal = this->getCmdQueueProperties<cl_uint>(properties, CL_QUEUE_FAMILY_INTEL);
-    const uint32_t l0QueueIndex = this->getCmdQueueProperties<cl_uint>(properties, CL_QUEUE_INDEX_INTEL);
+ze_command_list_handle_t createImmediateCommandList(Context *context, ClDevice *device, const cl_queue_properties *properties) {
+    ze_command_queue_flags_t cmdListFlags = ZE_COMMAND_QUEUE_FLAG_COPY_OFFLOAD_HINT;
+    if (!(CommandQueue::getQueueFlags(properties) & static_cast<cl_command_queue_properties>(CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE))) {
+        cmdListFlags |= ZE_COMMAND_QUEUE_FLAG_IN_ORDER;
+    }
 
     ze_command_queue_desc_t cmdListDesc = {ZE_STRUCTURE_TYPE_COMMAND_QUEUE_DESC,
                                            nullptr,
-                                           l0QueueOrdinal,
-                                           l0QueueIndex,
-                                           l0CmdListFlags,
+                                           getPropertyOrZero<cl_uint>(properties, CL_QUEUE_FAMILY_INTEL),
+                                           getPropertyOrZero<cl_uint>(properties, CL_QUEUE_INDEX_INTEL),
+                                           cmdListFlags,
                                            ZE_COMMAND_QUEUE_MODE_ASYNCHRONOUS,
-                                           l0Priority};
+                                           toL0Priority(getPropertyOrZero<cl_queue_priority_khr>(properties, CL_QUEUE_PRIORITY_KHR))};
 
     L0::ze_queue_throttle_ext_desc_t throttleExtDesc;
-    bool foundThrottle = false;
-    auto clThrottle = this->getCmdQueueProperties<cl_queue_throttle_khr>(properties, CL_QUEUE_THROTTLE_KHR, &foundThrottle);
-    if (foundThrottle) {
-        if (clThrottle & static_cast<cl_queue_throttle_khr>(CL_QUEUE_THROTTLE_LOW_KHR)) {
-            throttleExtDesc.throttle = NEO::QueueThrottle::LOW;
-        } else if (clThrottle & static_cast<cl_queue_throttle_khr>(CL_QUEUE_THROTTLE_MED_KHR)) {
-            throttleExtDesc.throttle = NEO::QueueThrottle::MEDIUM;
-        } else if (clThrottle & static_cast<cl_queue_throttle_khr>(CL_QUEUE_THROTTLE_HIGH_KHR)) {
-            throttleExtDesc.throttle = NEO::QueueThrottle::HIGH;
-        }
+    if (const auto throttle = findProperty<cl_queue_throttle_khr>(properties, CL_QUEUE_THROTTLE_KHR)) {
+        throttleExtDesc.throttle = toQueueThrottle(*throttle);
         cmdListDesc.pNext = &throttleExtDesc;
     }
 
-    zeCommandListCreateImmediate(contextHandle, deviceHandle, &cmdListDesc, &this->cmdListHandle);
+    ze_command_list_handle_t cmdListHandle = nullptr;
+    zeCommandListCreateImmediate(context->getL0ContextHandle(), ConvertTo::zeDeviceHandle(device), &cmdListDesc, &cmdListHandle);
+    return cmdListHandle;
 }
+
+struct SharingUserData {
+    uint32_t rootDeviceIndex;
+    std::vector<cl_mem> memObjects;
+};
+
+template <CommandQueue::SharingOperation operation>
+void ZE_CALLBACK runSharingOperation(void *userData) {
+    const std::unique_ptr<SharingUserData> sharingUserData{static_cast<SharingUserData *>(userData)};
+    for (const auto object : sharingUserData->memObjects) {
+        auto memObject = castToObject<MemObj>(object);
+        if constexpr (operation == CommandQueue::SharingOperation::acquire) {
+            memObject->peekSharingHandler()->acquire(memObject, sharingUserData->rootDeviceIndex);
+        } else {
+            memObject->peekSharingHandler()->release(memObject, sharingUserData->rootDeviceIndex);
+        }
+    }
+}
+} // namespace
+
+CommandQueue::CommandQueue(Context *context, ClDevice *device, const cl_queue_properties *properties, ze_command_list_handle_t cmdListHandle, bool externalHandle)
+    : queueProperties(copyPropertyList(properties)),
+      clDevice(device),
+      context(context),
+      externalHandle(externalHandle),
+      profilingEnabled((getQueueFlags(properties) & static_cast<cl_command_queue_properties>(CL_QUEUE_PROFILING_ENABLE)) != 0),
+      cmdListHandle(cmdListHandle) {
+    this->context->incRefInternal();
+}
+
+CommandQueue::CommandQueue(Context *context, ClDevice *device, const cl_queue_properties *properties, ze_command_list_handle_t cmdListHandle)
+    : CommandQueue(context, device, properties, cmdListHandle, true) {}
+
+CommandQueue::CommandQueue(Context *context, ClDevice *device, const cl_queue_properties *properties)
+    : CommandQueue(context, device, properties, createImmediateCommandList(context, device, properties), false) {}
 
 CommandQueue::~CommandQueue() {
     if (this->hasDependencies()) {
-        this->hostSynchronize(std::numeric_limits<uint64_t>::max());
+        this->finish();
     }
-    if (perfCountersEnabled) {
-        getPerfCounters()->shutdown();
+    if (this->perfCountersEnabled) {
+        this->getPerfCounters()->shutdown();
     }
-    if (!externalHandle) {
+    if (!this->externalHandle) {
         zeCommandListDestroy(this->cmdListHandle);
     }
-    context->decRefInternal();
+    this->context->decRefInternal();
 }
 
 bool CommandQueue::setPerfCountersEnabled() {
-    DEBUG_BREAK_IF(clDevice == nullptr);
+    DEBUG_BREAK_IF(this->clDevice == nullptr);
 
-    auto perfCounters = getPerfCounters();
-    if (!perfCounters) {
+    auto perfCounters = this->getPerfCounters();
+    if (perfCounters == nullptr) {
         return false;
     }
-    getL0Object()->ensureImmediateResourcesInitialized();
-    auto csr = getL0Object()->getCsr(false);
-    bool isCcsEngine = csr ? NEO::EngineHelpers::isCcs(csr->getOsContext().getEngineType()) : false;
+    auto l0CmdList = this->getL0Object();
+    l0CmdList->ensureImmediateResourcesInitialized();
+    const auto csr = l0CmdList->getCsr(false);
+    const bool isCcsEngine = (csr != nullptr) && NEO::EngineHelpers::isCcs(csr->getOsContext().getEngineType());
 
-    perfCountersEnabled = perfCounters->enable(isCcsEngine);
-
-    if (!perfCountersEnabled) {
+    this->perfCountersEnabled = perfCounters->enable(isCcsEngine);
+    if (!this->perfCountersEnabled) {
         perfCounters->shutdown();
     }
-
-    return perfCountersEnabled;
+    return this->perfCountersEnabled;
 }
 
 PerformanceCounters *CommandQueue::getPerfCounters() {
-    return clDevice->getDevice().getPerformanceCounters();
+    return this->clDevice->getDevice().getPerformanceCounters();
 }
 
-cl_int CommandQueue::getCmdQInfo(cl_device_info paramName, size_t paramValueSize, void *paramValue, size_t *paramValueSizeRet) {
-    cl_int retVal = CL_SUCCESS;
+cl_int CommandQueue::getCmdQInfo(cl_command_queue_info paramName, size_t paramValueSize, void *paramValue, size_t *paramValueSizeRet) {
     GetInfoHelper getInfoHelper(paramValue, paramValueSize, paramValueSizeRet);
+    const InfoWriter infoWriter(paramValue, paramValueSize, paramValueSizeRet);
+    const auto properties = this->queueProperties.data();
 
     switch (paramName) {
     case CL_QUEUE_CONTEXT:
-        retVal = changeGetInfoStatusToCLResultType(getInfoHelper.set<cl_context>(this->context));
-        break;
-    case CL_QUEUE_DEVICE: {
-        retVal = changeGetInfoStatusToCLResultType(getInfoHelper.set<cl_device_id>(this->clDevice));
-        break;
-    }
+        return changeGetInfoStatusToCLResultType(getInfoHelper.set<cl_context>(this->context));
+    case CL_QUEUE_DEVICE:
+        return changeGetInfoStatusToCLResultType(getInfoHelper.set<cl_device_id>(this->clDevice));
     case CL_QUEUE_REFERENCE_COUNT:
-        retVal = changeGetInfoStatusToCLResultType(getInfoHelper.set<cl_int>(this->getReference()));
-        break;
+        return changeGetInfoStatusToCLResultType(getInfoHelper.set<cl_int>(this->getReference()));
     case CL_QUEUE_PROPERTIES:
-        retVal = changeGetInfoStatusToCLResultType(getInfoHelper.set<cl_command_queue_properties>(this->getCommandQueueProperties()));
-        break;
+        return changeGetInfoStatusToCLResultType(getInfoHelper.set<cl_command_queue_properties>(getQueueFlags(properties)));
     case CL_QUEUE_DEVICE_DEFAULT:
-        retVal = changeGetInfoStatusToCLResultType(getInfoHelper.set<cl_command_queue>(nullptr));
-        break;
+        return changeGetInfoStatusToCLResultType(getInfoHelper.set<cl_command_queue>(nullptr));
     case CL_QUEUE_SIZE:
-        retVal = CL_INVALID_COMMAND_QUEUE;
-        break;
-    case CL_QUEUE_PROPERTIES_ARRAY: {
-        auto source = this->queueProperties.data();
-        auto sourceSize = this->queueProperties.size() * sizeof(cl_queue_properties);
-        auto getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, source, sourceSize);
-        retVal = changeGetInfoStatusToCLResultType(getInfoStatus);
-        GetInfo::setParamValueReturnSize(paramValueSizeRet, sourceSize, getInfoStatus);
-        break;
-    }
+        return CL_INVALID_COMMAND_QUEUE;
+    case CL_QUEUE_PROPERTIES_ARRAY:
+        return infoWriter.writeBytes(properties, this->queueProperties.size() * sizeof(cl_queue_properties));
     case CL_QUEUE_FAMILY_INTEL:
-        retVal = changeGetInfoStatusToCLResultType(getInfoHelper.set<cl_uint>(this->getQueueFamilyIndex()));
-        break;
+        return changeGetInfoStatusToCLResultType(getInfoHelper.set<cl_uint>(getPropertyOrZero<cl_uint>(properties, CL_QUEUE_FAMILY_INTEL)));
     case CL_QUEUE_INDEX_INTEL:
-        retVal = changeGetInfoStatusToCLResultType(getInfoHelper.set<cl_uint>(this->getQueueIndexWithinFamily()));
-        break;
-    case CL_QUEUE_L0_IMMEDIATE_CMD_LIST_HANDLE_INTEL: {
-        auto source = &this->cmdListHandle;
-        auto sourceSize = sizeof(this->cmdListHandle);
-        auto getInfoStatus = GetInfo::getInfo(paramValue, paramValueSize, source, sourceSize);
-        retVal = changeGetInfoStatusToCLResultType(getInfoStatus);
-        GetInfo::setParamValueReturnSize(paramValueSizeRet, sourceSize, getInfoStatus);
-        break;
-    }
+        return changeGetInfoStatusToCLResultType(getInfoHelper.set<cl_uint>(getPropertyOrZero<cl_uint>(properties, CL_QUEUE_INDEX_INTEL)));
+    case CL_QUEUE_L0_IMMEDIATE_CMD_LIST_HANDLE_INTEL:
+        return infoWriter.writeValue(this->cmdListHandle);
     default:
-        retVal = CL_INVALID_VALUE;
-        break;
+        return CL_INVALID_VALUE;
     }
-
-    return retVal;
-}
-
-void CommandQueue::storeProperties(const cl_queue_properties *properties) {
-    if (properties != nullptr) {
-        while (*properties != 0) {
-            this->queueProperties.push_back(*properties);
-            ++properties;
-            this->queueProperties.push_back(*properties);
-            ++properties;
-        }
-        this->queueProperties.push_back(0u);
-    }
-    const auto queueFlags = getCmdQueueProperties<cl_command_queue_properties>(this->queueProperties.data());
-    this->profilingEnabled = (queueFlags & static_cast<cl_command_queue_properties>(CL_QUEUE_PROFILING_ENABLE)) != 0;
-}
-
-void CommandQueue::acquireHelper(void *userData) {
-    auto sharingUserData = static_cast<CommandQueue::SharingUserData *>(userData);
-
-    for (auto object : sharingUserData->memObjects) {
-        auto memObject = castToObject<MemObj>(object);
-        memObject->peekSharingHandler()->acquire(memObject, sharingUserData->cmdQ->clDevice->getDevice().getRootDeviceIndex());
-    }
-
-    delete sharingUserData;
-}
-
-void CommandQueue::releaseHelper(void *userData) {
-    auto sharingUserData = static_cast<CommandQueue::SharingUserData *>(userData);
-
-    for (auto object : sharingUserData->memObjects) {
-        auto memObject = castToObject<MemObj>(object);
-        memObject->peekSharingHandler()->release(memObject, sharingUserData->cmdQ->clDevice->getDevice().getRootDeviceIndex());
-    }
-
-    delete sharingUserData;
 }
 
 bool CommandQueue::isInPlaceSharingAcquireReleaseEnabled(cl_uint cmdType) {
@@ -265,14 +234,14 @@ cl_int CommandQueue::acquireSharedObjectsInPlace(cl_uint numObjects,
                                                  const cl_event *eventWaitList,
                                                  cl_event *oclEvent,
                                                  cl_uint cmdType) {
-    if ((memObjects == nullptr && numObjects != 0) || (memObjects != nullptr && numObjects == 0)) {
+    if (!isValidMemObjectList(numObjects, memObjects)) {
         return CL_INVALID_VALUE;
     }
 
     const auto rootDeviceIndex = this->clDevice->getDevice().getRootDeviceIndex();
-    for (cl_uint object = 0; object < numObjects; object++) {
-        auto memObject = castToObject<MemObj>(memObjects[object]);
-        if (memObject == nullptr || memObject->peekSharingHandler() == nullptr) {
+    for (const auto object : std::span{memObjects, numObjects}) {
+        auto memObject = toSharedMemObject(object);
+        if (memObject == nullptr) {
             return CL_INVALID_MEM_OBJECT;
         }
 
@@ -283,10 +252,7 @@ cl_int CommandQueue::acquireSharedObjectsInPlace(cl_uint numObjects,
         ++memObject->acquireCount;
     }
 
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, oclEvent, cmdType, this);
-
-    auto lock = this->takeOwnership();
-    return L0ToClResultMapper(zeCommandListAppendBarrier(this->cmdListHandle, hSignalEvent, waitEvents.size(), waitEvents.data()));
+    return this->appendBarrierWithEvents(numEventsInWaitList, eventWaitList, oclEvent, cmdType);
 }
 
 cl_int CommandQueue::releaseSharedObjectsInPlace(cl_uint numObjects,
@@ -295,12 +261,12 @@ cl_int CommandQueue::releaseSharedObjectsInPlace(cl_uint numObjects,
                                                  const cl_event *eventWaitList,
                                                  cl_event *oclEvent,
                                                  cl_uint cmdType) {
-    if ((memObjects == nullptr && numObjects != 0) || (memObjects != nullptr && numObjects == 0)) {
+    if (!isValidMemObjectList(numObjects, memObjects)) {
         return CL_INVALID_VALUE;
     }
 
-    for (cl_uint i = 0; i < numEventsInWaitList; i++) {
-        auto eventObject = castToObject<Event>(eventWaitList[i]);
+    for (const auto clEvent : std::span{eventWaitList, numEventsInWaitList}) {
+        auto eventObject = castToObject<Event>(clEvent);
         if (eventObject == nullptr) {
             return CL_INVALID_EVENT_WAIT_LIST;
         }
@@ -315,7 +281,7 @@ cl_int CommandQueue::releaseSharedObjectsInPlace(cl_uint numObjects,
     }
 
     if (!this->isOutOfOrder()) {
-        auto result = this->hostSynchronize(std::numeric_limits<uint64_t>::max());
+        auto result = this->finish();
         if (result != ZE_RESULT_SUCCESS) {
             return L0ToClResultMapper(result);
         }
@@ -324,9 +290,9 @@ cl_int CommandQueue::releaseSharedObjectsInPlace(cl_uint numObjects,
     bool isImageReleased = false;
     bool isDisplayableReleased = false;
     const auto rootDeviceIndex = this->clDevice->getDevice().getRootDeviceIndex();
-    for (cl_uint object = 0; object < numObjects; object++) {
-        auto memObject = castToObject<MemObj>(memObjects[object]);
-        if (memObject == nullptr || memObject->peekSharingHandler() == nullptr) {
+    for (const auto object : std::span{memObjects, numObjects}) {
+        auto memObject = toSharedMemObject(object);
+        if (memObject == nullptr) {
             return CL_INVALID_MEM_OBJECT;
         }
 
@@ -347,7 +313,7 @@ cl_int CommandQueue::releaseSharedObjectsInPlace(cl_uint numObjects,
             csr->sendRenderStateCacheFlush();
 
             if (isDisplayableReleased) {
-                auto result = this->hostSynchronize(std::numeric_limits<uint64_t>::max());
+                auto result = this->finish();
                 if (result != ZE_RESULT_SUCCESS) {
                     return L0ToClResultMapper(result);
                 }
@@ -355,6 +321,13 @@ cl_int CommandQueue::releaseSharedObjectsInPlace(cl_uint numObjects,
         }
     }
 
+    return this->appendBarrierWithEvents(numEventsInWaitList, eventWaitList, oclEvent, cmdType);
+}
+
+cl_int CommandQueue::appendBarrierWithEvents(cl_uint numEventsInWaitList,
+                                             const cl_event *eventWaitList,
+                                             cl_event *oclEvent,
+                                             cl_uint cmdType) {
     auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, oclEvent, cmdType, this);
 
     auto lock = this->takeOwnership();
@@ -367,27 +340,7 @@ cl_int CommandQueue::enqueueAcquireSharedObjects(cl_uint numObjects,
                                                  const cl_event *eventWaitList,
                                                  cl_event *oclEvent,
                                                  cl_uint cmdType) {
-    if (isInPlaceSharingAcquireReleaseEnabled(cmdType)) {
-        return this->acquireSharedObjectsInPlace(numObjects, memObjects, numEventsInWaitList, eventWaitList, oclEvent, cmdType);
-    }
-
-    auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, oclEvent, cmdType, this);
-
-    for (unsigned int object = 0; object < numObjects; object++) {
-        auto memObject = castToObject<MemObj>(memObjects[object]);
-        ++memObject->acquireCount;
-    }
-
-    auto sharingUserData = new CommandQueue::SharingUserData{this, numObjects, memObjects};
-
-    auto lock = this->takeOwnership();
-    return L0ToClResultMapper(L0::zeCommandListAppendHostFunction(this->cmdListHandle,
-                                                                  reinterpret_cast<ze_host_function_callback_t>(CommandQueue::acquireHelper),
-                                                                  sharingUserData,
-                                                                  nullptr,
-                                                                  hSignalEvent,
-                                                                  waitEvents.size(),
-                                                                  waitEvents.data()));
+    return this->enqueueSharingOperation<SharingOperation::acquire>(numObjects, memObjects, numEventsInWaitList, eventWaitList, oclEvent, cmdType);
 }
 
 cl_int CommandQueue::enqueueReleaseSharedObjects(cl_uint numObjects,
@@ -396,23 +349,43 @@ cl_int CommandQueue::enqueueReleaseSharedObjects(cl_uint numObjects,
                                                  const cl_event *eventWaitList,
                                                  cl_event *oclEvent,
                                                  cl_uint cmdType) {
+    return this->enqueueSharingOperation<SharingOperation::release>(numObjects, memObjects, numEventsInWaitList, eventWaitList, oclEvent, cmdType);
+}
+
+template <CommandQueue::SharingOperation operation>
+cl_int CommandQueue::enqueueSharingOperation(cl_uint numObjects,
+                                             const cl_mem *memObjects,
+                                             cl_uint numEventsInWaitList,
+                                             const cl_event *eventWaitList,
+                                             cl_event *oclEvent,
+                                             cl_uint cmdType) {
     if (isInPlaceSharingAcquireReleaseEnabled(cmdType)) {
-        return this->releaseSharedObjectsInPlace(numObjects, memObjects, numEventsInWaitList, eventWaitList, oclEvent, cmdType);
+        if constexpr (operation == SharingOperation::acquire) {
+            return this->acquireSharedObjectsInPlace(numObjects, memObjects, numEventsInWaitList, eventWaitList, oclEvent, cmdType);
+        } else {
+            return this->releaseSharedObjectsInPlace(numObjects, memObjects, numEventsInWaitList, eventWaitList, oclEvent, cmdType);
+        }
     }
 
     auto [waitEvents, hSignalEvent] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, oclEvent, cmdType, this);
 
-    for (unsigned int object = 0; object < numObjects; object++) {
-        auto memObject = castToObject<MemObj>(memObjects[object]);
-        --memObject->acquireCount;
+    const std::span memObjectList{memObjects, numObjects};
+    for (const auto object : memObjectList) {
+        auto &acquireCount = castToObject<MemObj>(object)->acquireCount;
+        if constexpr (operation == SharingOperation::acquire) {
+            ++acquireCount;
+        } else {
+            --acquireCount;
+        }
     }
 
-    auto sharingUserData = new CommandQueue::SharingUserData{this, numObjects, memObjects};
+    auto sharingUserData = std::make_unique<SharingUserData>(SharingUserData{this->clDevice->getDevice().getRootDeviceIndex(),
+                                                                             {memObjectList.begin(), memObjectList.end()}});
 
     auto lock = this->takeOwnership();
     return L0ToClResultMapper(L0::zeCommandListAppendHostFunction(this->cmdListHandle,
-                                                                  reinterpret_cast<ze_host_function_callback_t>(CommandQueue::releaseHelper),
-                                                                  sharingUserData,
+                                                                  runSharingOperation<operation>,
+                                                                  sharingUserData.release(),
                                                                   nullptr,
                                                                   hSignalEvent,
                                                                   waitEvents.size(),
@@ -509,8 +482,8 @@ ze_result_t CommandQueue::appendBufferCopyToImage(ze_image_handle_t hDstImage, c
     });
 }
 
-ze_result_t CommandQueue::hostSynchronize(uint64_t timeout) {
-    auto result = zeCommandListHostSynchronize(this->cmdListHandle, timeout);
+ze_result_t CommandQueue::finish() {
+    auto result = zeCommandListHostSynchronize(this->cmdListHandle, std::numeric_limits<uint64_t>::max());
     if (result == ZE_RESULT_SUCCESS) {
         this->clearDependencies();
     }
