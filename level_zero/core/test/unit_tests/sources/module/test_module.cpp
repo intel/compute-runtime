@@ -1370,9 +1370,8 @@ struct ModuleStaticLinkFixture : public DeviceFixture {
         EXPECT_EQ(result, ZE_RESULT_ERROR_INVALID_ARGUMENT);
         module->destroy();
     }
-    void runSprivLinkBuildFlags() {
-        MockCompilerInterface *mockCompiler;
-        mockCompiler = new MockCompilerInterface();
+    MockCompilerInterface *runSpirvLinkWithBuildFlagsPerModule(const char *module1BuildFlags, const char *module2BuildFlags) {
+        auto mockCompiler = new MockCompilerInterface();
         auto rootDeviceEnvironment = neoDevice->getExecutionEnvironment()->rootDeviceEnvironments[0].get();
         rootDeviceEnvironment->compilerInterface.reset(mockCompiler);
         mockTranslationUnit = new MockModuleTranslationUnit(device);
@@ -1382,22 +1381,21 @@ struct ModuleStaticLinkFixture : public DeviceFixture {
 
         setupExpProgramDesc(ZE_MODULE_FORMAT_IL_SPIRV, testMultiple);
 
-        std::vector<const char *> buildFlags;
-        std::string module1BuildFlags("-ze-opt-disable");
-        std::string module2BuildFlags("-ze-opt-greater-than-4GB-buffer-required");
-        buildFlags.push_back(module1BuildFlags.c_str());
-        buildFlags.push_back(module2BuildFlags.c_str());
-
+        std::vector<const char *> buildFlags = {module1BuildFlags, module2BuildFlags};
         staticLinkModuleDesc.pBuildFlags = buildFlags.data();
 
         auto module = new Module(device, nullptr, ModuleType::user);
         module->translationUnit.reset(mockTranslationUnit);
-        ze_result_t result = ZE_RESULT_ERROR_MODULE_BUILD_FAILURE;
-        result = module->initialize(&combinedModuleDesc, neoDevice);
+        ze_result_t result = module->initialize(&combinedModuleDesc, neoDevice);
         EXPECT_EQ(result, ZE_RESULT_SUCCESS);
         EXPECT_EQ(mockTranslationUnit->processUnpackedBinaryCalled, 1u);
         EXPECT_EQ(ModuleTranslationUnit::CompilationMode::staticLink, mockTranslationUnit->passedCompilationMode);
         module->destroy();
+        staticLinkModuleDesc.pBuildFlags = nullptr;
+        return mockCompiler;
+    }
+    void runSprivLinkBuildFlags() {
+        runSpirvLinkWithBuildFlagsPerModule("-ze-opt-disable", "-ze-opt-greater-than-4GB-buffer-required");
     }
     void runSprivLinkBuildWithOneModule() {
         MockCompilerInterface *mockCompiler;
@@ -1504,6 +1502,19 @@ TEST_F(ModuleStaticLinkTests, GivenOclExtensionsDescWhenStaticLinkingSpirVModule
     EXPECT_NE(std::string::npos, compilerInterface->inputInternalOptions.find("-ocl-version=300"));
     EXPECT_NE(std::string::npos, compilerInterface->inputInternalOptions.find("+test_marker_ext"));
     module->destroy();
+}
+
+TEST_F(ModuleStaticLinkTests, givenBuildFlagsPerModuleWhenStaticLinkingSpirVModulesThenApiOptionsOfEachModuleAreSeparated) {
+    auto compilerInterface = runSpirvLinkWithBuildFlagsPerModule("-ze-opt-disable", "-g");
+    EXPECT_TRUE(NEO::CompilerOptions::contains(compilerInterface->receivedApiOptions, NEO::CompilerOptions::optDisable));
+    EXPECT_TRUE(NEO::CompilerOptions::contains(compilerInterface->receivedApiOptions, NEO::CompilerOptions::generateDebugInfo));
+    EXPECT_EQ(std::string::npos, compilerInterface->receivedApiOptions.find("-cl-opt-disable-g"));
+}
+
+TEST_F(ModuleStaticLinkTests, givenBuildFlagsPerModuleMovedToInternalOptionsWhenStaticLinkingSpirVModulesThenInternalOptionsOfEachModuleAreSeparated) {
+    auto compilerInterface = runSpirvLinkWithBuildFlagsPerModule("-ze-opt-large-register-file", "-ze-opt-greater-than-4GB-buffer-required");
+    EXPECT_TRUE(NEO::CompilerOptions::contains(compilerInterface->inputInternalOptions, NEO::CompilerOptions::largeGrf));
+    EXPECT_TRUE(NEO::CompilerOptions::contains(compilerInterface->inputInternalOptions, NEO::CompilerOptions::greaterThan4gbBuffersRequired));
 }
 
 struct ModuleLlvmBcStaticLinkFixture : public ModuleStaticLinkFixture {

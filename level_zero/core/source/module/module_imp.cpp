@@ -985,8 +985,8 @@ ze_result_t ModuleImp::buildFromSpirVProgramExt(const ze_module_desc_t *desc, co
         }
         if (moduleProgExt->pBuildFlags) {
             this->createBuildOptions(moduleProgExt->pBuildFlags[i], tmpBuildOptions, tmpInternalBuildOptions);
-            buildOptions = buildOptions + tmpBuildOptions;
-            internalBuildOptions = internalBuildOptions + tmpInternalBuildOptions;
+            NEO::CompilerOptions::concatenateAppend(buildOptions, tmpBuildOptions);
+            NEO::CompilerOptions::concatenateAppend(internalBuildOptions, tmpInternalBuildOptions);
         }
     }
     auto llvmProgExt = L0::PNextRange(desc->pNext).get<ze_module_program_llvmbc_exp_desc_t>(ZE_STRUCTURE_TYPE_MODULE_PROGRAM_LLVMBC_EXT_DESC);
