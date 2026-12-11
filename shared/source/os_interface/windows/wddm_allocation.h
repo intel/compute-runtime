@@ -91,7 +91,7 @@ class WddmAllocation : public GraphicsAllocation {
             return createInternalHandle(memoryManager, 0u, handle, reservedHandleData);
         }
         handle = ntSecureHandle;
-        return handle == 0;
+        return handle == 0 ? -1 : 0;
     }
 
     uint64_t *getSharedHandleToModify() {

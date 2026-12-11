@@ -92,11 +92,15 @@ struct MockWddmLinuxMemoryManager : NEO::WddmMemoryManager {
     NTSTATUS createInternalNTHandle(D3DKMT_HANDLE *resourceHandle, HANDLE *ntHandle, uint32_t rootDeviceIndex) override {
         if (failCreateInternalNTHandle) {
             return 1;
+        } else if (createNullInternalNTHandle) {
+            *ntHandle = nullptr;
+            return STATUS_SUCCESS;
         } else {
             return WddmMemoryManager::createInternalNTHandle(resourceHandle, ntHandle, rootDeviceIndex);
         }
     }
     bool failCreateInternalNTHandle = false;
+    bool createNullInternalNTHandle = false;
 };
 
 struct WddmLinuxMockHwDeviceIdWddm : public NEO::HwDeviceIdWddm {
@@ -738,8 +742,62 @@ TEST_F(WddmLinuxTest, givenAllocatedMemoryAndCreateInternalHandleFailedThenEmpyH
     memoryManager.closeInternalHandle(handle, 0u, alloc);
 
     memoryManager.failCreateInternalNTHandle = true;
-    EXPECT_EQ(1, alloc->createInternalHandle(&memoryManager, 0u, handle, nullptr));
+    EXPECT_EQ(-1, alloc->createInternalHandle(&memoryManager, 0u, handle, nullptr));
 
+    memoryManager.freeGraphicsMemoryImpl(alloc);
+}
+
+TEST_F(WddmLinuxTest, givenAllocatedMemoryAndCreatedInternalNTHandleIsNullWhenCreatingInternalHandleThenErrorReturned) {
+    osEnvironment->gdi->reserveGpuVirtualAddress = reserveDeviceAddressSpaceMock;
+    osEnvironment->gdi->createAllocation2 = createAllocation2Mock;
+    osEnvironment->gdi->mapGpuVirtualAddress = mapGpuVirtualAddressMock;
+    osEnvironment->gdi->lock2 = lock2Mock;
+    osEnvironment->gdi->destroyAllocation2 = destroyAllocations2Mock;
+
+    MockWddmLinuxMemoryManager memoryManager{mockExecEnv};
+
+    NEO::AllocationData allocData = {};
+    NEO::MemoryManager::AllocationStatus status = NEO::MemoryManager::AllocationStatus::Error;
+    allocData.size = 3U;
+
+    auto alloc = memoryManager.allocatePhysicalDeviceMemory(allocData, status);
+    ASSERT_NE(nullptr, alloc);
+
+    memoryManager.createNullInternalNTHandle = true;
+    uint64_t handle = 0;
+    EXPECT_EQ(-1, alloc->createInternalHandle(&memoryManager, 0u, handle, nullptr));
+    EXPECT_EQ(0u, handle);
+
+    memoryManager.freeGraphicsMemoryImpl(alloc);
+}
+
+TEST_F(WddmLinuxTest, givenAllocatedMemoryWhenPeekingInternalHandleThenErrorReturnedUntilInternalHandleIsCreated) {
+    osEnvironment->gdi->reserveGpuVirtualAddress = reserveDeviceAddressSpaceMock;
+    osEnvironment->gdi->createAllocation2 = createAllocation2Mock;
+    osEnvironment->gdi->mapGpuVirtualAddress = mapGpuVirtualAddressMock;
+    osEnvironment->gdi->lock2 = lock2Mock;
+    osEnvironment->gdi->destroyAllocation2 = destroyAllocations2Mock;
+
+    MockWddmLinuxMemoryManager memoryManager{mockExecEnv};
+
+    NEO::AllocationData allocData = {};
+    NEO::MemoryManager::AllocationStatus status = NEO::MemoryManager::AllocationStatus::Error;
+    allocData.size = 3U;
+
+    auto alloc = memoryManager.allocatePhysicalDeviceMemory(allocData, status);
+    ASSERT_NE(nullptr, alloc);
+
+    uint64_t peekedHandle = 0;
+    EXPECT_EQ(-1, alloc->peekInternalHandle(&memoryManager, peekedHandle, nullptr));
+    EXPECT_EQ(0u, peekedHandle);
+
+    uint64_t handle = 0;
+    EXPECT_EQ(0, alloc->createInternalHandle(&memoryManager, 0u, handle, nullptr));
+
+    EXPECT_EQ(0, alloc->peekInternalHandle(&memoryManager, peekedHandle, nullptr));
+    EXPECT_EQ(handle, peekedHandle);
+
+    memoryManager.closeInternalHandle(handle, 0u, alloc);
     memoryManager.freeGraphicsMemoryImpl(alloc);
 }
 

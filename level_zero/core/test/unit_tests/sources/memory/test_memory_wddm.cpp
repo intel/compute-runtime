@@ -8,14 +8,23 @@
 #include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/memory_manager/unified_memory_manager.h"
+#include "shared/source/os_interface/os_interface.h"
+#include "shared/source/os_interface/windows/os_environment_win.h"
+#include "shared/source/os_interface/windows/wddm_memory_operations_handler.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/mocks/mock_execution_environment.h"
 #include "shared/test/common/mocks/mock_usm_memory_pool.h"
+#include "shared/test/common/mocks/mock_wddm.h"
+#include "shared/test/common/mocks/windows/mock_gdi_interface.h"
+#include "shared/test/common/os_interface/windows/mock_wddm_memory_manager.h"
+#include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/core/source/device/device.h"
+#include "level_zero/core/test/unit_tests/fixtures/device_fixture.h"
 #include "level_zero/core/test/unit_tests/fixtures/memory_ipc_fixture.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_built_ins.h"
+#include "level_zero/core/test/unit_tests/mocks/mock_driver_handle.h"
 
 #include <cstdint>
 #include <limits>
@@ -594,6 +603,49 @@ TEST_F(MemoryExportImportWinHandleTest,
                                    size, alignment, &importedPtr);
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, result);
     EXPECT_EQ(nullptr, importedPtr);
+}
+
+class WddmMemoryManagerFailingNtHandleCreation : public NEO::MockWddmMemoryManager {
+  public:
+    using NEO::MockWddmMemoryManager::MockWddmMemoryManager;
+
+    NTSTATUS createInternalNTHandle(D3DKMT_HANDLE *resourceHandle, HANDLE *ntHandle, uint32_t rootDeviceIndex) override {
+        return STATUS_UNSUCCESSFUL;
+    }
+};
+
+struct WddmFailingNtHandleDeviceFixture : public DeviceFixture {
+    void setUp() {
+        NEO::debugManager.flags.EnableDeviceUsmAllocationPool.set(0);
+        auto executionEnvironment = NEO::MockDevice::prepareExecutionEnvironment(NEO::defaultHwInfo.get(), 0u);
+        auto rootDeviceEnvironment = executionEnvironment->rootDeviceEnvironments[0].get();
+        auto osEnvironment = new NEO::OsEnvironmentWin();
+        osEnvironment->gdi.reset(new NEO::MockGdi());
+        executionEnvironment->osEnvironment.reset(osEnvironment);
+        auto wddm = new NEO::WddmMock(*rootDeviceEnvironment);
+        rootDeviceEnvironment->osInterface = std::make_unique<NEO::OSInterface>();
+        rootDeviceEnvironment->osInterface->setDriverModel(std::unique_ptr<NEO::DriverModel>(wddm));
+        rootDeviceEnvironment->memoryOperationsInterface = std::make_unique<NEO::WddmMemoryOperationsHandler>(wddm);
+        wddm->init();
+        executionEnvironment->memoryManager.reset(new WddmMemoryManagerFailingNtHandleCreation(*executionEnvironment));
+        DeviceFixture::setupWithExecutionEnvironment(*executionEnvironment);
+    }
+
+    DebugManagerStateRestore restorer;
+};
+
+using MemoryIpcWddmFailingNtHandleTest = Test<WddmFailingNtHandleDeviceFixture>;
+
+TEST_F(MemoryIpcWddmFailingNtHandleTest, givenNtHandleCreationFailsWhenGettingIpcMemHandleThenErrorIsReturnedAndAllocationIsNotMarkedAsExported) {
+    void *ptr = nullptr;
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocDeviceMem(device->toHandle(), &deviceDesc, MemoryConstants::pageSize, 1u, &ptr));
+
+    ze_ipc_mem_handle_t ipcHandle = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_OUT_OF_HOST_MEMORY, context->getIpcMemHandle(ptr, nullptr, &ipcHandle));
+    EXPECT_FALSE(driverHandle->svmAllocsManager->getSVMAlloc(ptr)->isExportedAllocation);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
 }
 
 } // namespace ult

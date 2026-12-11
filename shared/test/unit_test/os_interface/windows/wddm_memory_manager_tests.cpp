@@ -387,11 +387,15 @@ class MockAllocateGraphicsMemoryUsingKmdAndMapItToCpuVAWddm : public MemoryManag
     NTSTATUS createInternalNTHandle(D3DKMT_HANDLE *resourceHandle, HANDLE *ntHandle, uint32_t rootDeviceIndex) override {
         if (failCreateInternalNTHandle) {
             return 1;
+        } else if (createNullInternalNTHandle) {
+            *ntHandle = nullptr;
+            return STATUS_SUCCESS;
         } else {
             return WddmMemoryManager::createInternalNTHandle(resourceHandle, ntHandle, rootDeviceIndex);
         }
     }
     bool failCreateInternalNTHandle = false;
+    bool createNullInternalNTHandle = false;
 };
 
 class WddmMemoryManagerAllocPathTests : public ::testing::Test {
@@ -508,7 +512,22 @@ TEST_F(WddmMemoryManagerAllocPathTests, GivenValidAllocationWithFailingCreateInt
     memoryManager->closeInternalHandle(handle, 0u, graphicsAllocation);
 
     memoryManager->failCreateInternalNTHandle = true;
-    EXPECT_EQ(1, graphicsAllocation->createInternalHandle(memoryManager, 0u, handle, nullptr));
+    EXPECT_EQ(-1, graphicsAllocation->createInternalHandle(memoryManager, 0u, handle, nullptr));
+
+    memoryManager->freeGraphicsMemory(graphicsAllocation);
+}
+
+TEST_F(WddmMemoryManagerAllocPathTests, GivenValidAllocationWhenCreatedInternalNTHandleIsNullThenCreateInternalHandleReturnsError) {
+    NEO::AllocationData allocData = {};
+    allocData.type = NEO::AllocationType::svmCpu;
+    allocData.forceKMDAllocation = true;
+    allocData.makeGPUVaDifferentThanCPUPtr = true;
+    auto graphicsAllocation = memoryManager->allocateGraphicsMemoryUsingKmdAndMapItToCpuVA(allocData, false);
+
+    memoryManager->createNullInternalNTHandle = true;
+    uint64_t handle = 0;
+    EXPECT_EQ(-1, graphicsAllocation->createInternalHandle(memoryManager, 0u, handle, nullptr));
+    EXPECT_EQ(0u, handle);
 
     memoryManager->freeGraphicsMemory(graphicsAllocation);
 }

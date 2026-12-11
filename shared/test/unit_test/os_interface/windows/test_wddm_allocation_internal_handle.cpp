@@ -45,7 +45,7 @@ TEST_F(WddmAllocationInternalHandleTest, givenWddmAllocationWithNoNtSecureHandle
     void *reservedHandleData = nullptr;
     int ret = allocation.peekInternalHandle(nullptr, handle, reservedHandleData);
 
-    EXPECT_NE(ret, 0);
+    EXPECT_EQ(-1, ret);
     EXPECT_EQ(handle, 0u);
 }
 
