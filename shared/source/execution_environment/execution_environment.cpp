@@ -71,6 +71,7 @@ ExecutionEnvironment::~ExecutionEnvironment() {
         directSubmissionController->stopThread();
     }
     if (memoryManager) {
+        memoryManager->freeRemainingAllocations();
         memoryManager->commonCleanup();
         for (const auto &rootDeviceEnvironment : this->rootDeviceEnvironments) {
             releaseRootDeviceEnvironmentResources(rootDeviceEnvironment.get());

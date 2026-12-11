@@ -19,6 +19,8 @@
 #include "shared/source/helpers/driver_model_type.h"
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/hw_info.h"
+#include "shared/source/memory_manager/deferrable_allocation_deletion.h"
+#include "shared/source/memory_manager/deferred_deleter.h"
 #include "shared/source/memory_manager/unified_memory_reuse_cleaner.h"
 #include "shared/source/os_interface/device_factory.h"
 #include "shared/source/os_interface/driver_info.h"
@@ -31,11 +33,13 @@
 #include "shared/test/common/helpers/raii_gfx_core_helper.h"
 #include "shared/test/common/helpers/stream_capture.h"
 #include "shared/test/common/mocks/mock_ail_configuration.h"
+#include "shared/test/common/mocks/mock_allocation_properties.h"
 #include "shared/test/common/mocks/mock_aub_manager.h"
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/mocks/mock_driver_model.h"
 #include "shared/test/common/mocks/mock_execution_environment.h"
 #include "shared/test/common/mocks/mock_gfx_core_helper.h"
+#include "shared/test/common/mocks/mock_gmm.h"
 #include "shared/test/common/mocks/mock_io_functions.h"
 #include "shared/test/common/mocks/mock_memory_manager.h"
 #include "shared/test/common/mocks/mock_memory_operations_handler.h"
@@ -686,6 +690,42 @@ TEST(ExecutionEnvironment, givenBuiltinsSetWhenRootDeviceEnvironmentIsReleasedTh
     executionEnvironment.rootDeviceEnvironments[0]->builtins.reset(new BuiltIns);
     executionEnvironment.releaseRootDeviceEnvironmentResources(executionEnvironment.rootDeviceEnvironments[0].get());
     EXPECT_EQ(nullptr, executionEnvironment.rootDeviceEnvironments[0]->builtins);
+}
+
+struct ExecutionEnvironmentTeardownTest : public ::testing::Test {
+    struct GmmMock : public DestructorCounted<MockGmm, 0> {
+        GmmMock(uint32_t &destructorId, GmmHelper *gmmHelper) : DestructorCounted(destructorId, gmmHelper) {}
+    };
+    struct GmmHelperMock : public DestructorCounted<GmmHelper, 1> {
+        GmmHelperMock(uint32_t &destructorId, const RootDeviceEnvironment &rootDeviceEnvironment) : DestructorCounted(destructorId, rootDeviceEnvironment) {}
+    };
+
+    void SetUp() override {
+        this->executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+        auto &rootDeviceEnvironment = *this->executionEnvironment->rootDeviceEnvironments[0];
+        rootDeviceEnvironment.gmmHelper = std::make_unique<GmmHelperMock>(this->destructorId, rootDeviceEnvironment);
+        this->memoryManager = new MockMemoryManager(*this->executionEnvironment);
+        this->executionEnvironment->memoryManager.reset(this->memoryManager);
+        this->allocation = this->memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{0u, MemoryConstants::pageSize});
+        this->allocation->setDefaultGmm(std::make_unique<GmmMock>(this->destructorId, rootDeviceEnvironment.getGmmHelper()));
+    }
+
+    uint32_t destructorId = 0u;
+    std::unique_ptr<MockExecutionEnvironment> executionEnvironment;
+    MockMemoryManager *memoryManager = nullptr;
+    GraphicsAllocation *allocation = nullptr;
+};
+
+TEST_F(ExecutionEnvironmentTeardownTest, givenTemporaryAllocationWithGmmLeftInMemoryManagerWhenExecutionEnvironmentIsDestroyedThenGmmIsDestroyedBeforeGmmHelper) {
+    this->memoryManager->storeTemporaryAllocation(std::unique_ptr<GraphicsAllocation>(this->allocation), 0u, 1u);
+    this->executionEnvironment.reset();
+    EXPECT_EQ(2u, this->destructorId);
+}
+
+TEST_F(ExecutionEnvironmentTeardownTest, givenMultiContextDeferredAllocationWithGmmWhenExecutionEnvironmentIsDestroyedThenGmmIsDestroyedBeforeGmmHelper) {
+    this->memoryManager->multiContextResourceDestructor->deferDeletion(new DeferrableAllocationDeletion{*this->memoryManager, *this->allocation});
+    this->executionEnvironment.reset();
+    EXPECT_EQ(2u, this->destructorId);
 }
 
 TEST(ExecutionEnvironmentWithAILTests, whenAILConfigurationIsNullptrAndEnableAILFlagIsTrueWhenInitializingAILThenReturnFalse) {

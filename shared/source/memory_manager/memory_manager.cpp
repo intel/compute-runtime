@@ -626,6 +626,13 @@ void MemoryManager::waitForDeletions() {
     }
     deferredDeleter.reset(nullptr);
 }
+
+void MemoryManager::freeRemainingAllocations() {
+    this->multiContextResourceDestructor->drain(false, false);
+    this->temporaryAllocations->freeOrKeepAllocations([](GraphicsAllocation &) { return true; },
+                                                      [this](GraphicsAllocation *allocation) { this->freeGraphicsMemory(allocation); });
+}
+
 bool MemoryManager::isAsyncDeleterEnabled() const {
     return asyncDeleterEnabled;
 }

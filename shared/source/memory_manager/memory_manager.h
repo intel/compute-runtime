@@ -289,6 +289,7 @@ class MemoryManager {
     }
 
     void waitForDeletions();
+    void freeRemainingAllocations();
     MOCKABLE_VIRTUAL void waitForEnginesCompletion(GraphicsAllocation &graphicsAllocation);
     MOCKABLE_VIRTUAL bool allocInUse(GraphicsAllocation &graphicsAllocation);
     MOCKABLE_VIRTUAL void captureEngineCompletionSnapshot(GraphicsAllocation &graphicsAllocation, EngineCompletionSnapshot &snapshot);
