@@ -17,6 +17,7 @@
 namespace NEO {
 class MockBuiltins : public BuiltIns {
   public:
+    using BuiltIns::builtinsLib;
     using BuiltIns::perContextSipKernels;
     using BuiltIns::sipKernels;
 

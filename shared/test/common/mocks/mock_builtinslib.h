@@ -10,7 +10,7 @@
 #include "shared/source/built_ins/built_ins.h"
 
 using namespace NEO;
-class MockBuiltInResourceLoader : BuiltIn::ResourceLoader {
+class MockBuiltInResourceLoader : public BuiltIn::ResourceLoader {
   public:
     using BuiltIn::ResourceLoader::allStorages;
     using BuiltIn::ResourceLoader::getBuiltinCode;

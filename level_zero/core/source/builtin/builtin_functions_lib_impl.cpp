@@ -88,27 +88,6 @@ Kernel *BuiltInKernelLibImpl::getImageFunction(ImageBuiltIn func, const NEO::Bui
 std::unique_ptr<BuiltInKernelLibImpl::BuiltInKernelData> BuiltInKernelLibImpl::loadBuiltIn(NEO::BuiltIn::BaseKernel baseKernel, const NEO::BuiltIn::AddressingMode &mode, const char *kernelName) {
     using BuiltInCodeType = NEO::BuiltIn::CodeType;
 
-    StackVec<BuiltInCodeType, 2> supportedTypes{};
-    bool requiresRebuild = !NEO::debugManager.flags.EnvOneapiPvcSendWarWa.get();
-    if (!requiresRebuild && !NEO::debugManager.flags.RebuildPrecompiledKernels.get()) {
-        supportedTypes.push_back(BuiltInCodeType::binary);
-    }
-
-    supportedTypes.push_back(BuiltInCodeType::intermediate);
-
-    NEO::BuiltIn::Code builtinCode{};
-
-    for (auto &builtinCodeType : supportedTypes) {
-        builtinCode = builtInsLib->getBuiltinsLib().getBuiltinCode(baseKernel, mode, builtinCodeType, *device->getNEODevice());
-        if (!builtinCode.resource.empty()) {
-            break;
-        }
-    }
-
-    if (builtinCode.resource.empty()) {
-        return nullptr;
-    }
-
     [[maybe_unused]] ze_result_t res;
 
     const auto compositeIndex = NEO::BuiltIn::builderIndex(baseKernel, mode);
@@ -117,6 +96,27 @@ std::unique_ptr<BuiltInKernelLibImpl::BuiltInKernelData> BuiltInKernelLibImpl::l
     }
 
     if (this->modules[compositeIndex].get() == nullptr) {
+        StackVec<BuiltInCodeType, 2> supportedTypes{};
+        bool requiresRebuild = !NEO::debugManager.flags.EnvOneapiPvcSendWarWa.get();
+        if (!requiresRebuild && !NEO::debugManager.flags.RebuildPrecompiledKernels.get()) {
+            supportedTypes.push_back(BuiltInCodeType::binary);
+        }
+
+        supportedTypes.push_back(BuiltInCodeType::intermediate);
+
+        NEO::BuiltIn::Code builtinCode{};
+
+        for (auto &builtinCodeType : supportedTypes) {
+            builtinCode = builtInsLib->getBuiltinsLib().getBuiltinCode(baseKernel, mode, builtinCodeType, *device->getNEODevice());
+            if (!builtinCode.resource.empty()) {
+                break;
+            }
+        }
+
+        if (builtinCode.resource.empty()) {
+            return nullptr;
+        }
+
         std::unique_ptr<Module> module;
         ze_module_handle_t moduleHandle = {};
         ze_module_desc_t moduleDesc = {};

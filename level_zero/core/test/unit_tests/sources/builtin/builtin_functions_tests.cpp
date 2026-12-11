@@ -13,6 +13,7 @@
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/memory_management.h"
 #include "shared/test/common/helpers/ult_hw_config.h"
+#include "shared/test/common/mocks/mock_builtins.h"
 #include "shared/test/common/mocks/mock_builtinslib.h"
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/test_macros/hw_test.h"
@@ -432,6 +433,38 @@ HWTEST_F(BuiltInTestsL0, givenBuiltinsWhenInitializingFunctionsThenModulesWithPr
     }
 
     EXPECT_EQ(ModuleType::builtin, testDevice.typeCreated);
+}
+
+HWTEST_F(BuiltInTestsL0, givenModuleOfBaseKernelCreatedWhenInitializingAnotherFunctionOfThisBaseKernelThenBuiltinCodeIsNotLoadedAgain) {
+    struct CountingEmbeddedStorage : NEO::BuiltIn::EmbeddedStorage {
+        using NEO::BuiltIn::EmbeddedStorage::EmbeddedStorage;
+        NEO::BuiltIn::Resource loadImpl(const std::string &fullResourceName) override {
+            this->loadImplCalled++;
+            return NEO::BuiltIn::EmbeddedStorage::loadImpl(fullResourceName);
+        }
+        uint32_t loadImplCalled = 0;
+    };
+
+    pDevice->incRefInternal();
+    auto storage = std::make_unique<CountingEmbeddedStorage>("");
+    auto storagePtr = storage.get();
+    auto resourceLoader = std::make_unique<MockBuiltInResourceLoader>();
+    resourceLoader->allStorages.clear();
+    resourceLoader->allStorages.push_back(std::move(storage));
+    NEO::MockBuiltins builtIns;
+    builtIns.builtinsLib = std::move(resourceLoader);
+
+    MockDeviceForBuiltinTests testDevice(pDevice);
+    testDevice.builtins.reset(new BuiltInKernelLibImpl(&testDevice, &builtIns));
+    testDevice.getBuiltinFunctionsLib()->ensureInitCompletion();
+    auto mode = getDefaultBuiltInMode();
+
+    testDevice.getBuiltinFunctionsLib()->initBuiltinKernel(BufferBuiltIn::copyBufferBytes, mode);
+    const auto loadsForFirstFunction = storagePtr->loadImplCalled;
+    EXPECT_NE(0u, loadsForFirstFunction);
+
+    testDevice.getBuiltinFunctionsLib()->initBuiltinKernel(BufferBuiltIn::copyBufferToBufferMiddle, mode);
+    EXPECT_EQ(loadsForFirstFunction, storagePtr->loadImplCalled);
 }
 
 HWTEST_F(BuiltInTestsL0, givenDeviceWithUnregisteredBinaryBuiltinWhenGettingBuiltinKernelThenOnlyIntermediateFormatIsAvailable) {
