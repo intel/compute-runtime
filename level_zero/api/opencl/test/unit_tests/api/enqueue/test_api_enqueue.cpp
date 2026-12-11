@@ -32,6 +32,7 @@
 #include "level_zero/core/source/context/context.h"
 #include "level_zero/core/source/driver/driver_handle.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_kernel.h"
+#include "level_zero/core/test/unit_tests/mocks/mock_module.h"
 
 #include "CL/cl.h"
 #include "CL/cl_ext.h"
@@ -226,9 +227,11 @@ struct EnqueueKernelEventFixture : public Test<LeoCaptureFixture> {
         kernel.reset();
         program.reset();
         l0Kernel.release();
+        l0Module.reset();
         Test<LeoCaptureFixture>::TearDown();
     }
 
+    std::unique_ptr<L0::ult::Mock<L0::ult::Module>> l0Module;
     std::unique_ptr<L0::ult::Mock<L0::KernelImp>> l0Kernel;
     std::unique_ptr<Program> program;
     std::unique_ptr<Kernel> kernel;
@@ -253,6 +256,55 @@ TEST_F(EnqueueKernelEventFixture, givenGroupCountAboveUint32WhenEnqueueNDRangeKe
     size_t localWorkSize[3] = {groupSize, 1, 1};
 
     EXPECT_EQ(CL_OUT_OF_RESOURCES, clEnqueueNDRangeKernel(getCommandQueue(), kernel.get(), 1, nullptr, globalWorkSize, localWorkSize, 1, &waitEvent, &event));
+    EXPECT_EQ(notAnEvent, event);
+    EXPECT_EQ(waitEventRefCount, castToObject<Event>(waitEvent)->getRefInternalCount());
+    EXPECT_EQ(0u, capturingCmdList.totalCalls());
+
+    EXPECT_EQ(CL_SUCCESS, clReleaseEvent(waitEvent));
+}
+
+TEST_F(EnqueueKernelEventFixture, givenGroupSizeRejectedWhenEnqueueNDCountKernelThenErrorIsReturnedAndOutputEventAndWaitListAreUntouched) {
+    cl_int errcode = CL_SUCCESS;
+    cl_event waitEvent = clCreateUserEvent(clContext, &errcode);
+    ASSERT_EQ(CL_SUCCESS, errcode);
+    const auto waitEventRefCount = castToObject<Event>(waitEvent)->getRefInternalCount();
+
+    std::array<uint8_t, 64> eventStorage{};
+    const auto notAnEvent = reinterpret_cast<cl_event>(eventStorage.data());
+    cl_event event = notAnEvent;
+
+    const size_t workgroupCount[1] = {1};
+    const size_t zeroLocalWorkSize[1] = {0};
+
+    EXPECT_EQ(CL_INVALID_VALUE, clEnqueueNDCountKernelINTEL(getCommandQueue(), kernel.get(), 1, nullptr, workgroupCount, zeroLocalWorkSize, 1, &waitEvent, &event));
+    EXPECT_EQ(notAnEvent, event);
+    EXPECT_EQ(waitEventRefCount, castToObject<Event>(waitEvent)->getRefInternalCount());
+    EXPECT_EQ(0u, capturingCmdList.totalCalls());
+
+    EXPECT_EQ(CL_SUCCESS, clReleaseEvent(waitEvent));
+}
+
+TEST_F(EnqueueKernelEventFixture, givenConcurrentKernelAndTooManyWorkGroupsWhenEnqueueNDCountKernelThenErrorIsReturnedAndOutputEventAndWaitListAreUntouched) {
+    l0Module = std::make_unique<L0::ult::Mock<L0::ult::Module>>(device, nullptr);
+    l0Kernel->setModule(l0Module.get());
+    cl_execution_info_kernel_type_intel type = CL_KERNEL_EXEC_INFO_CONCURRENT_TYPE_INTEL;
+    ASSERT_EQ(CL_SUCCESS, clSetKernelExecInfo(kernel.get(), CL_KERNEL_EXEC_INFO_KERNEL_TYPE_INTEL, sizeof(type), &type));
+
+    cl_int errcode = CL_SUCCESS;
+    cl_event waitEvent = clCreateUserEvent(clContext, &errcode);
+    ASSERT_EQ(CL_SUCCESS, errcode);
+    const auto waitEventRefCount = castToObject<Event>(waitEvent)->getRefInternalCount();
+
+    std::array<uint8_t, 64> eventStorage{};
+    const auto notAnEvent = reinterpret_cast<cl_event>(eventStorage.data());
+    cl_event event = notAnEvent;
+
+    const size_t localWorkSize[1] = {1};
+    size_t maxConcurrentWorkGroupCount = 0;
+    ASSERT_EQ(CL_SUCCESS, kernel->getMaxConcurrentWorkGroupCount(1, localWorkSize, &maxConcurrentWorkGroupCount));
+    const size_t workgroupCount[1] = {maxConcurrentWorkGroupCount + 1};
+
+    EXPECT_EQ(CL_INVALID_VALUE, clEnqueueNDCountKernelINTEL(getCommandQueue(), kernel.get(), 1, nullptr, workgroupCount, localWorkSize, 1, &waitEvent, &event));
     EXPECT_EQ(notAnEvent, event);
     EXPECT_EQ(waitEventRefCount, castToObject<Event>(waitEvent)->getRefInternalCount());
     EXPECT_EQ(0u, capturingCmdList.totalCalls());

@@ -1525,10 +1525,6 @@ CL_API_ENTRY cl_int CL_API_CALL clEnqueueNDCountKernelINTEL(
         pKernel->resetSharedObjectsPatchAddresses();
     }
 
-    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_NDRANGE_KERNEL, pCommandQueue);
-    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(eventSetupResult);
-    }
     auto cmdlistHandle = pCommandQueue->getL0Handle();
     auto lock = pCommandQueue->takeOwnership();
 
@@ -1583,6 +1579,11 @@ CL_API_ENTRY cl_int CL_API_CALL clEnqueueNDCountKernelINTEL(
         if (requestedNumberOfWorkgroups > maximalNumberOfWorkgroupsAllowed) [[unlikely]] {
             return tracingScope.exit(CL_INVALID_VALUE);
         }
+    }
+
+    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_NDRANGE_KERNEL, pCommandQueue);
+    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
+        return tracingScope.exit(eventSetupResult);
     }
 
     makeKernelArgsResident(*pKernel, *pCommandQueue, waitEvents);
