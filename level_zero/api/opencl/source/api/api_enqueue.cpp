@@ -1556,6 +1556,10 @@ CL_API_ENTRY cl_int CL_API_CALL clEnqueueNDCountKernelINTEL(
         return tracingScope.exit(retVal);
     }
 
+    if (0u == workDim || workDim > pCommandQueue->getDevice()->getDeviceInfo().maxWorkItemDimensions) [[unlikely]] {
+        return tracingScope.exit(CL_INVALID_WORK_DIMENSION);
+    }
+
     auto kernelHandle = pKernel->getL0Handle(pCommandQueue->getDevice()->getRootDeviceIndex());
 
     auto kernelLock = pKernel->takeOwnership();

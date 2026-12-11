@@ -269,6 +269,15 @@ TEST_F(EnqueueKernelEventFixture, givenZeroLocalWorkSizeDimensionWhenEnqueueNDRa
     EXPECT_EQ(0u, capturingCmdList.totalCalls());
 }
 
+TEST_F(EnqueueKernelEventFixture, givenInvalidWorkDimWhenEnqueueNDCountKernelThenInvalidWorkDimensionIsReturnedAndNothingIsAppended) {
+    const size_t workgroupCount[4] = {1, 1, 1, 1};
+    const size_t localWorkSize[4] = {1, 1, 1, 1};
+
+    EXPECT_EQ(CL_INVALID_WORK_DIMENSION, clEnqueueNDCountKernelINTEL(getCommandQueue(), kernel.get(), 0, nullptr, workgroupCount, localWorkSize, 0, nullptr, nullptr));
+    EXPECT_EQ(CL_INVALID_WORK_DIMENSION, clEnqueueNDCountKernelINTEL(getCommandQueue(), kernel.get(), 4, nullptr, workgroupCount, localWorkSize, 0, nullptr, nullptr));
+    EXPECT_EQ(0u, capturingCmdList.totalCalls());
+}
+
 struct WhiteBoxNonUniformProgram : public Program {
     using Program::allowNonUniform;
     using Program::Program;
