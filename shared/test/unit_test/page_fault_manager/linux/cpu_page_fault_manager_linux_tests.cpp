@@ -311,6 +311,47 @@ TEST_F(PageFaultManagerLinuxTest, givenNoActivePageFaultManagerWhenAnotherHandle
     sigaction(SIGSEGV, &previousHandler, nullptr);
 }
 
+TEST_F(PageFaultManagerLinuxTest, givenPreviousHandlerWithOnStackFlagWhenFaultHandlerIsRegisteredThenOnStackFlagIsPreserved) {
+    struct sigaction previousHandler = {};
+    struct sigaction mockHandler = {};
+    mockHandler.sa_flags = SA_SIGINFO | SA_ONSTACK;
+    mockHandler.sa_sigaction = MockFailPageFaultManager::mockPageFaultHandler2;
+    auto retVal = sigaction(SIGSEGV, &mockHandler, &previousHandler);
+    EXPECT_EQ(retVal, 0);
+
+    auto mockPageFaultManager = std::make_unique<MockFailPageFaultManager>();
+
+    struct sigaction currentHandler = {};
+    retVal = sigaction(SIGSEGV, nullptr, &currentHandler);
+    EXPECT_EQ(retVal, 0);
+    EXPECT_EQ(PageFaultManagerLinux::pageFaultHandlerWrapper, currentHandler.sa_sigaction);
+    EXPECT_NE(0, currentHandler.sa_flags & SA_SIGINFO);
+    EXPECT_NE(0, currentHandler.sa_flags & SA_ONSTACK);
+
+    mockPageFaultManager.reset();
+    sigaction(SIGSEGV, &previousHandler, nullptr);
+}
+
+TEST_F(PageFaultManagerLinuxTest, givenPreviousHandlerWithoutOnStackFlagWhenFaultHandlerIsRegisteredThenOnStackFlagIsNotSet) {
+    struct sigaction previousHandler = {};
+    struct sigaction mockHandler = {};
+    mockHandler.sa_flags = SA_SIGINFO;
+    mockHandler.sa_sigaction = MockFailPageFaultManager::mockPageFaultHandler2;
+    auto retVal = sigaction(SIGSEGV, &mockHandler, &previousHandler);
+    EXPECT_EQ(retVal, 0);
+
+    auto mockPageFaultManager = std::make_unique<MockFailPageFaultManager>();
+
+    struct sigaction currentHandler = {};
+    retVal = sigaction(SIGSEGV, nullptr, &currentHandler);
+    EXPECT_EQ(retVal, 0);
+    EXPECT_EQ(PageFaultManagerLinux::pageFaultHandlerWrapper, currentHandler.sa_sigaction);
+    EXPECT_EQ(0, currentHandler.sa_flags & SA_ONSTACK);
+
+    mockPageFaultManager.reset();
+    sigaction(SIGSEGV, &previousHandler, nullptr);
+}
+
 TEST_F(PageFaultManagerLinuxTest, givenDefaultSaHandlerWhenInvokeCallPreviousSaHandlerThenPreviousHandlerIsRestored) {
     struct sigaction originalHandler = {};
     struct sigaction mockDefaultHandler = {};
