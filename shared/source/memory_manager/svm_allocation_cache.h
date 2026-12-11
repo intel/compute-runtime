@@ -81,7 +81,6 @@ struct SVMAllocsManager::SvmAllocationCache : AllocationReuseCache {
     void trim(bool keepAllocationsWithPeerWorkInUse);
     size_t getSavedSize(const Device &device);
     void trimOldAllocs(std::chrono::high_resolution_clock::time_point trimTimePoint, bool trimAll) override;
-    void trimAllocsOfRootDevice(uint32_t rootDeviceIndex);
     void trimOldAllocsUnderMemoryPressure(std::chrono::high_resolution_clock::time_point trimTimePoint) override;
     template <typename ShouldTrimT>
     void trimOldAllocsIf(std::chrono::high_resolution_clock::time_point trimTimePoint, bool trimAll, const ShouldTrimT &shouldTrim);

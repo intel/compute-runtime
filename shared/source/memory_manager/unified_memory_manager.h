@@ -140,7 +140,6 @@ class SVMAllocsManager {
     bool freeSVMAlloc(void *ptr) { return freeSVMAlloc(ptr, false); }
     void cleanupUSMAllocCaches();
     MOCKABLE_VIRTUAL void trimUSMAllocCaches();
-    void trimUSMDeviceAllocCache();
     void trimUSMDeviceAllocCacheOfRootDevice(uint32_t rootDeviceIndex);
     void trimUSMHostAllocCache();
     void trimUSMSharedAllocCache();
@@ -186,7 +185,7 @@ class SVMAllocsManager {
     using NonGpuDomainAllocsContainer = std::vector<void *>;
     NonGpuDomainAllocsContainer nonGpuDomainAllocs;
 
-    void initUsmAllocationsCaches(Device &device);
+    void initUsmAllocationsCaches(const std::vector<Device *> &rootDevices);
 
     bool submitIndirectAllocationsAsPack(CommandStreamReceiver &csr);
 
@@ -238,7 +237,7 @@ class SVMAllocsManager {
     ContainerMutexType mtx;
     std::mutex mtxForIndirectAccess;
     std::mutex memFreeCallbacksMtx;
-    std::unique_ptr<SvmAllocationCache> usmDeviceAllocationsCache;
+    std::vector<std::unique_ptr<SvmAllocationCache>> usmDeviceAllocationsCaches;
     std::unique_ptr<SvmAllocationCache> usmHostAllocationsCache;
     std::unique_ptr<SvmAllocationCache> usmSharedAllocationsCache;
     std::multimap<uint32_t, GraphicsAllocation *> internalAllocationsMap;

@@ -337,7 +337,7 @@ TEST_F(UnifiedMemoryPoolingTest, givenUsmAllocPoolWhenCallingResidencyOperations
         void free(uint64_t ptr, size_t size) override {}
     };
     usmMemAllocPool.chunkAllocator = std::make_unique<MockHeapAllocator>();
-    MockSVMAllocsManager mockSvmManager(nullptr);
+    MockSVMAllocsManager mockSvmManager(memoryManager.get());
     usmMemAllocPool.svmMemoryManager = &mockSvmManager;
 
     usmMemAllocPool.allocations.insert(pooledPtrs[2], UsmMemAllocPool::AllocationInfo{

@@ -32,7 +32,7 @@ struct MockSVMAllocsManager : public SVMAllocsManager {
     using SVMAllocsManager::SVMAllocsManager;
     using SVMAllocsManager::svmDeferFreeAllocs;
     using SVMAllocsManager::svmMapOperations;
-    using SVMAllocsManager::usmDeviceAllocationsCache;
+    using SVMAllocsManager::usmDeviceAllocationsCaches;
     using SVMAllocsManager::usmHostAllocationsCache;
     using SVMAllocsManager::usmSharedAllocationsCache;
 

@@ -393,6 +393,7 @@ TEST_F(SVMLocalMemoryAllocatorTest, givenNonSharedUnifiedMemoryAllocationWhenPre
 
     auto svmData = svmManager->getSVMAlloc(ptr);
     svmData->memoryType = InternalMemoryType::deviceUnifiedMemory;
+    svmData->device = device;
 
     csr->setActivePartitions(2);
     svmManager->prefetchMemory(*device, *csr, ptr, 4096);
@@ -1245,7 +1246,7 @@ TEST_F(SVMLocalMemoryAllocatorTest, givenFabricAccessibleIpcHandleRequestedWhenR
     auto device = deviceFactory->rootDevices[0];
     auto svmManager = std::make_unique<MockSVMAllocsManager>(device->getMemoryManager());
     device->usmReuseInfo.init(1 * MemoryConstants::gigaByte, UsmReuseInfo::notLimited);
-    svmManager->initUsmAllocationsCaches(*device);
+    svmManager->initUsmAllocationsCaches({device});
     ASSERT_NE(nullptr, svmManager->usmHostAllocationsCache);
 
     UnifiedMemoryProperties unifiedMemoryProperties(InternalMemoryType::hostUnifiedMemory, 1, rootDeviceIndices, deviceBitfields);
@@ -1275,15 +1276,15 @@ TEST_F(SVMLocalMemoryAllocatorTest, givenFabricAccessibleIpcHandleRequestedWhenR
     auto device = deviceFactory->rootDevices[0];
     auto svmManager = std::make_unique<MockSVMAllocsManager>(device->getMemoryManager());
     device->usmReuseInfo.init(1 * MemoryConstants::gigaByte, UsmReuseInfo::notLimited);
-    svmManager->initUsmAllocationsCaches(*device);
-    ASSERT_NE(nullptr, svmManager->usmDeviceAllocationsCache);
+    svmManager->initUsmAllocationsCaches({device});
+    ASSERT_NE(nullptr, svmManager->usmDeviceAllocationsCaches[0]);
 
     UnifiedMemoryProperties unifiedMemoryProperties(InternalMemoryType::deviceUnifiedMemory, 1, rootDeviceIndices, deviceBitfields);
     unifiedMemoryProperties.device = device;
     auto cachedPtr = svmManager->createUnifiedMemoryAllocation(4096, unifiedMemoryProperties);
     ASSERT_NE(nullptr, cachedPtr);
     svmManager->freeSVMAlloc(cachedPtr);
-    ASSERT_EQ(1u, svmManager->usmDeviceAllocationsCache->allocations.size());
+    ASSERT_EQ(1u, svmManager->usmDeviceAllocationsCaches[0]->allocations.size());
 
     unifiedMemoryProperties.ipcHandleTypeFlags = NEO::unifiedMemoryPropertiesIpcHandleTypeFlagFabricAccessible;
     auto ptr = svmManager->createUnifiedMemoryAllocation(4096, unifiedMemoryProperties);

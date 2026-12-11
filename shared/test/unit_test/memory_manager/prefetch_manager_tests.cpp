@@ -85,9 +85,9 @@ TEST(PrefetchManagerTests, givenPrefetchManagerWhenCallingInterfaceFunctionsThen
     ASSERT_NE(nullptr, ptr);
 
     auto svmData = svmManager->getSVMAlloc(ptr);
-    svmData->memoryType = InternalMemoryType::deviceUnifiedMemory;
-
     ASSERT_NE(nullptr, svmData);
+    svmData->memoryType = InternalMemoryType::deviceUnifiedMemory;
+    svmData->device = device;
 
     EXPECT_EQ(0u, prefetchContext.allocations.size());
 

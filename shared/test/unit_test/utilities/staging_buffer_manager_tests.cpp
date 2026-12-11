@@ -56,7 +56,7 @@ class StagingBufferManagerFixture : public DeviceFixture {
         std::map<uint32_t, DeviceBitfield> deviceBitfields{{mockRootDeviceIndex, mockDeviceBitfield}};
         UnifiedMemoryProperties unifiedMemoryProperties(InternalMemoryType::deviceUnifiedMemory, 0u, rootDeviceIndices, deviceBitfields);
         unifiedMemoryProperties.device = pDevice;
-        return svmAllocsManager->createHostUnifiedMemoryAllocation(size, unifiedMemoryProperties);
+        return svmAllocsManager->createUnifiedMemoryAllocation(size, unifiedMemoryProperties);
     }
 
     void copyThroughStagingBuffers(size_t copySize, size_t expectedChunks, size_t expectedAllocations, CommandStreamReceiver *csr) {

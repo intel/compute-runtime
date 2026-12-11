@@ -424,12 +424,6 @@ void SVMAllocsManager::SvmAllocationCache::trimOldAllocs(std::chrono::high_resol
     this->trimOldAllocsIf(trimTimePoint, trimAll, [](const SvmAllocationData &) { return true; });
 }
 
-void SVMAllocsManager::SvmAllocationCache::trimAllocsOfRootDevice(uint32_t rootDeviceIndex) {
-    this->trimOldAllocsIf(std::chrono::high_resolution_clock::now(), true, [rootDeviceIndex](const SvmAllocationData &svmData) {
-        return svmData.device->getRootDeviceIndex() == rootDeviceIndex;
-    });
-}
-
 void SVMAllocsManager::SvmAllocationCache::trimOldAllocsUnderMemoryPressure(std::chrono::high_resolution_clock::time_point trimTimePoint) {
     this->trimOldAllocsIf(trimTimePoint, true, [this](const SvmAllocationData &svmData) { return this->shouldLimitAllocationsReuse(svmData); });
 }
@@ -525,6 +519,7 @@ void SVMAllocsManager::makeInternalAllocationsResident(CommandStreamReceiver &co
 
 SVMAllocsManager::SVMAllocsManager(MemoryManager *memoryManager)
     : memoryManager(memoryManager) {
+    this->usmDeviceAllocationsCaches.resize(memoryManager->peekExecutionEnvironment().rootDeviceEnvironments.size());
 }
 
 SVMAllocsManager::~SVMAllocsManager() = default;
@@ -681,16 +676,17 @@ void *SVMAllocsManager::createUnifiedMemoryAllocation(size_t size,
     unifiedMemoryProperties.ipcHandleTypeFlags = memoryProperties.ipcHandleTypeFlags;
     unifiedMemoryProperties.makeDeviceBufferLockable = memoryProperties.makeDeviceBufferLockable;
 
+    auto usmDeviceAllocationsCache = this->usmDeviceAllocationsCaches[rootDeviceIndex].get();
     if (memoryProperties.memoryType == InternalMemoryType::deviceUnifiedMemory) {
         unifiedMemoryProperties.flags.isHostInaccessibleAllocation = true;
-        if (this->usmDeviceAllocationsCache &&
+        if (usmDeviceAllocationsCache &&
             false == memoryProperties.isInternalAllocation) {
-            void *allocationFromCache = this->usmDeviceAllocationsCache->get(size, memoryProperties);
+            void *allocationFromCache = usmDeviceAllocationsCache->get(size, memoryProperties);
             if (allocationFromCache) {
                 return allocationFromCache;
             }
             if (memoryProperties.device->shouldLimitAllocationsReuse(alignedSize)) {
-                this->usmDeviceAllocationsCache->trimAllocsOfRootDevice(rootDeviceIndex);
+                usmDeviceAllocationsCache->trimOldAllocs(std::chrono::high_resolution_clock::now(), true);
             }
         }
     } else if (memoryProperties.memoryType == InternalMemoryType::hostUnifiedMemory) {
@@ -702,8 +698,8 @@ void *SVMAllocsManager::createUnifiedMemoryAllocation(size_t size,
     GraphicsAllocation *unifiedMemoryAllocation = memoryManager->allocateGraphicsMemoryWithProperties(unifiedMemoryProperties, externalPtr);
     if (!unifiedMemoryAllocation) {
         if (memoryProperties.memoryType == InternalMemoryType::deviceUnifiedMemory &&
-            this->usmDeviceAllocationsCache) {
-            this->trimUSMDeviceAllocCache();
+            usmDeviceAllocationsCache) {
+            usmDeviceAllocationsCache->trim();
             unifiedMemoryAllocation = memoryManager->allocateGraphicsMemoryWithProperties(unifiedMemoryProperties, externalPtr);
         }
         if (!unifiedMemoryAllocation) {
@@ -925,7 +921,8 @@ bool SVMAllocsManager::freeSVMAlloc(void *ptr, bool blocking) {
 bool SVMAllocsManager::tryFreeViaReuseCache(void *ptr, SvmAllocationData &svmData, FreePolicyType policy) {
     SvmAllocationCache *cache = nullptr;
     if (InternalMemoryType::deviceUnifiedMemory == svmData.memoryType) {
-        cache = this->usmDeviceAllocationsCache.get();
+        DEBUG_BREAK_IF(nullptr == svmData.device);
+        cache = this->usmDeviceAllocationsCaches[svmData.device->getRootDeviceIndex()].get();
     } else if (InternalMemoryType::hostUnifiedMemory == svmData.memoryType) {
         cache = this->usmHostAllocationsCache.get();
     } else if (InternalMemoryType::sharedUnifiedMemory == svmData.memoryType) {
@@ -1155,9 +1152,11 @@ void SVMAllocsManager::drainAllDeferFreeAllocsBlocking() {
 }
 
 void SVMAllocsManager::cleanupUSMAllocCaches() {
-    if (this->usmDeviceAllocationsCache) {
-        this->usmDeviceAllocationsCache->cleanup();
-        this->usmDeviceAllocationsCache.reset(nullptr);
+    for (auto &usmDeviceAllocationsCache : this->usmDeviceAllocationsCaches) {
+        if (usmDeviceAllocationsCache) {
+            usmDeviceAllocationsCache->cleanup();
+            usmDeviceAllocationsCache.reset(nullptr);
+        }
     }
     if (this->usmHostAllocationsCache) {
         this->usmHostAllocationsCache->cleanup();
@@ -1170,8 +1169,10 @@ void SVMAllocsManager::cleanupUSMAllocCaches() {
 }
 
 void SVMAllocsManager::trimUSMAllocCaches() {
-    if (this->usmDeviceAllocationsCache) {
-        this->usmDeviceAllocationsCache->trim();
+    for (auto &usmDeviceAllocationsCache : this->usmDeviceAllocationsCaches) {
+        if (usmDeviceAllocationsCache) {
+            usmDeviceAllocationsCache->trim();
+        }
     }
     if (this->usmHostAllocationsCache) {
         this->usmHostAllocationsCache->trim();
@@ -1181,18 +1182,15 @@ void SVMAllocsManager::trimUSMAllocCaches() {
     }
 }
 
-void SVMAllocsManager::trimUSMDeviceAllocCache() {
-    this->usmDeviceAllocationsCache->trim();
-}
-
 void SVMAllocsManager::trimUSMDeviceAllocCacheOfRootDevice(uint32_t rootDeviceIndex) {
-    if (this->usmDeviceAllocationsCache) {
-        this->usmDeviceAllocationsCache->trimAllocsOfRootDevice(rootDeviceIndex);
+    if (auto usmDeviceAllocationsCache = this->usmDeviceAllocationsCaches[rootDeviceIndex].get()) {
+        usmDeviceAllocationsCache->trimOldAllocs(std::chrono::high_resolution_clock::now(), true);
     }
 }
 
 size_t SVMAllocsManager::getRecycledDeviceMemorySize(const Device &device) {
-    size_t recycledSize = this->usmDeviceAllocationsCache ? this->usmDeviceAllocationsCache->getSavedSize(device) : 0u;
+    auto usmDeviceAllocationsCache = this->usmDeviceAllocationsCaches[device.getRootDeviceIndex()].get();
+    size_t recycledSize = usmDeviceAllocationsCache ? usmDeviceAllocationsCache->getSavedSize(device) : 0u;
     ContainerReadLockType lock(mtx);
     for (const auto &[_, svmData] : svmDeferFreeAllocs.allocations) {
         if (svmData.memoryType == InternalMemoryType::deviceUnifiedMemory && !svmData.isImportedAllocation && isAllocatedOnDevice(svmData, device)) {
@@ -1334,12 +1332,13 @@ void SVMAllocsManager::freeZeroCopySvmAllocation(SvmAllocationData *svmData) {
 }
 
 void SVMAllocsManager::initUsmDeviceAllocationsCache(Device &device) {
-    this->usmDeviceAllocationsCache.reset(new SvmAllocationCache);
-    this->usmDeviceAllocationsCache->allocations.reserve(128u);
-    this->usmDeviceAllocationsCache->svmAllocsManager = this;
-    this->usmDeviceAllocationsCache->memoryManager = memoryManager;
+    auto &usmDeviceAllocationsCache = this->usmDeviceAllocationsCaches[device.getRootDeviceIndex()];
+    usmDeviceAllocationsCache.reset(new SvmAllocationCache);
+    usmDeviceAllocationsCache->allocations.reserve(128u);
+    usmDeviceAllocationsCache->svmAllocsManager = this;
+    usmDeviceAllocationsCache->memoryManager = memoryManager;
     if (auto usmReuseCleaner = device.getExecutionEnvironment()->unifiedMemoryReuseCleaner.get()) {
-        usmReuseCleaner->registerAllocationCache(this->usmDeviceAllocationsCache.get());
+        usmReuseCleaner->registerAllocationCache(usmDeviceAllocationsCache.get());
     }
 }
 
@@ -1370,46 +1369,55 @@ void SVMAllocsManager::initUsmSharedAllocationsCache(Device &device) {
     }
 }
 
-void SVMAllocsManager::initUsmAllocationsCaches(Device &device) {
-    const auto &hwInfo = device.getHardwareInfo();
-    const bool debuggerEnabled = nullptr != device.getDebugger();
+void SVMAllocsManager::initUsmAllocationsCaches(const std::vector<Device *> &rootDevices) {
     const bool isHwModeSelected = NEO::DeviceFactory::isHwModeSelected();
     const bool requireUpdatingAllocsForIndirectAccess = debugManager.flags.SetCommandStreamReceiver.get() > 0;
-    bool usmDeviceAllocationsCacheEnabled = NEO::ApiSpecificConfig::isDeviceAllocationCacheEnabled() &&
-                                            device.getProductHelper().isDeviceUsmAllocationReuseSupported() &&
-                                            !debuggerEnabled &&
-                                            isHwModeSelected;
-    if (debugManager.flags.ExperimentalEnableDeviceAllocationCache.get() != -1) {
-        usmDeviceAllocationsCacheEnabled = !!debugManager.flags.ExperimentalEnableDeviceAllocationCache.get();
-    }
-    if (usmDeviceAllocationsCacheEnabled && device.usmReuseInfo.getMaxAllocationsSavedForReuseSize() > 0u) {
-        device.getExecutionEnvironment()->initializeUnifiedMemoryReuseCleaner(device.isAnyDirectSubmissionLightEnabled());
-        this->initUsmDeviceAllocationsCache(device);
-        this->usmDeviceAllocationsCache->requireUpdatingAllocsForIndirectAccess = requireUpdatingAllocsForIndirectAccess;
+    bool anyDebuggerEnabled = false;
+    bool hostUsmReuseSupported = true;
+    bool sharedUsmReuseSupported = true;
+    bool sharedUsmReuseBudgetAvailable = false;
+    for (auto rootDevice : rootDevices) {
+        anyDebuggerEnabled |= nullptr != rootDevice->getDebugger();
+        hostUsmReuseSupported &= rootDevice->getProductHelper().isHostUsmAllocationReuseSupported();
+        sharedUsmReuseSupported &= rootDevice->getHardwareInfo().caps.sharedUsmAllocationReuseSupported;
+        sharedUsmReuseBudgetAvailable |= rootDevice->sharedUsmReuseInfo.getMaxAllocationsSavedForReuseSize() > 0u;
+        bool usmDeviceAllocationsCacheEnabled = NEO::ApiSpecificConfig::isDeviceAllocationCacheEnabled() &&
+                                                rootDevice->getProductHelper().isDeviceUsmAllocationReuseSupported() &&
+                                                nullptr == rootDevice->getDebugger() &&
+                                                isHwModeSelected;
+        if (debugManager.flags.ExperimentalEnableDeviceAllocationCache.get() != -1) {
+            usmDeviceAllocationsCacheEnabled = !!debugManager.flags.ExperimentalEnableDeviceAllocationCache.get();
+        }
+        if (usmDeviceAllocationsCacheEnabled && rootDevice->usmReuseInfo.getMaxAllocationsSavedForReuseSize() > 0u) {
+            rootDevice->getExecutionEnvironment()->initializeUnifiedMemoryReuseCleaner(rootDevice->isAnyDirectSubmissionLightEnabled());
+            this->initUsmDeviceAllocationsCache(*rootDevice);
+            this->usmDeviceAllocationsCaches[rootDevice->getRootDeviceIndex()]->requireUpdatingAllocsForIndirectAccess = requireUpdatingAllocsForIndirectAccess;
+        }
     }
 
+    auto &firstDevice = *rootDevices[0];
     bool usmHostAllocationsCacheEnabled = NEO::ApiSpecificConfig::isHostAllocationCacheEnabled() &&
-                                          device.getProductHelper().isHostUsmAllocationReuseSupported() &&
-                                          !debuggerEnabled &&
+                                          hostUsmReuseSupported &&
+                                          !anyDebuggerEnabled &&
                                           isHwModeSelected;
     if (debugManager.flags.ExperimentalEnableHostAllocationCache.get() != -1) {
         usmHostAllocationsCacheEnabled = !!debugManager.flags.ExperimentalEnableHostAllocationCache.get();
     }
     if (usmHostAllocationsCacheEnabled && this->memoryManager->usmReuseInfo.getMaxAllocationsSavedForReuseSize() > 0u) {
-        device.getExecutionEnvironment()->initializeUnifiedMemoryReuseCleaner(device.isAnyDirectSubmissionLightEnabled());
+        firstDevice.getExecutionEnvironment()->initializeUnifiedMemoryReuseCleaner(firstDevice.isAnyDirectSubmissionLightEnabled());
         this->initUsmHostAllocationsCache();
         this->usmHostAllocationsCache->requireUpdatingAllocsForIndirectAccess = requireUpdatingAllocsForIndirectAccess;
     }
 
-    bool usmSharedAllocationsCacheEnabled = hwInfo.caps.sharedUsmAllocationReuseSupported &&
-                                            !debuggerEnabled &&
+    bool usmSharedAllocationsCacheEnabled = sharedUsmReuseSupported &&
+                                            !anyDebuggerEnabled &&
                                             isHwModeSelected;
     if (debugManager.flags.ExperimentalEnableSharedAllocationCache.get() != -1) {
         usmSharedAllocationsCacheEnabled = !!debugManager.flags.ExperimentalEnableSharedAllocationCache.get();
     }
-    if (usmSharedAllocationsCacheEnabled && device.sharedUsmReuseInfo.getMaxAllocationsSavedForReuseSize() > 0u) {
-        device.getExecutionEnvironment()->initializeUnifiedMemoryReuseCleaner(device.isAnyDirectSubmissionLightEnabled());
-        this->initUsmSharedAllocationsCache(device);
+    if (usmSharedAllocationsCacheEnabled && sharedUsmReuseBudgetAvailable) {
+        firstDevice.getExecutionEnvironment()->initializeUnifiedMemoryReuseCleaner(firstDevice.isAnyDirectSubmissionLightEnabled());
+        this->initUsmSharedAllocationsCache(firstDevice);
         this->usmSharedAllocationsCache->requireUpdatingAllocsForIndirectAccess = requireUpdatingAllocsForIndirectAccess;
     }
 }

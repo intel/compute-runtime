@@ -81,14 +81,16 @@ using MultiDeviceReuseTest = UsmReuseMemoryTest<2, 8, 2>;
 
 TEST_F(MultiDeviceReuseTest, givenUsmReuseForcedByDebugKeysWhenInitializingMultiDeviceDriverHandleThenInitializeUsmReuse) {
     EXPECT_NE(nullptr, svmAllocsManager->usmHostAllocationsCache.get());
-    EXPECT_NE(nullptr, svmAllocsManager->usmDeviceAllocationsCache.get());
+    EXPECT_NE(nullptr, svmAllocsManager->usmDeviceAllocationsCaches[0].get());
+    EXPECT_NE(nullptr, svmAllocsManager->usmDeviceAllocationsCaches[1].get());
 }
 
 using MultiDeviceDefaultReuseTest = UsmReuseMemoryTest<-1, -1, 2, true>;
 
 TEST_F(MultiDeviceDefaultReuseTest, givenUsmReuseSupportedAndDebugKeysNotSetWhenInitializingMultiDeviceDriverHandleThenInitializeUsmReuse) {
     EXPECT_NE(nullptr, svmAllocsManager->usmHostAllocationsCache.get());
-    EXPECT_NE(nullptr, svmAllocsManager->usmDeviceAllocationsCache.get());
+    EXPECT_NE(nullptr, svmAllocsManager->usmDeviceAllocationsCaches[0].get());
+    EXPECT_NE(nullptr, svmAllocsManager->usmDeviceAllocationsCaches[1].get());
     EXPECT_NE(nullptr, svmAllocsManager->usmSharedAllocationsCache.get());
 }
 
@@ -96,7 +98,7 @@ using SingleDeviceDefaultReuseTest = UsmReuseMemoryTest<-1, -1, 1, true>;
 
 TEST_F(SingleDeviceDefaultReuseTest, givenUsmReuseSupportedAndDebugKeysNotSetWhenInitializingSingleDeviceDriverHandleThenInitializeUsmReuse) {
     EXPECT_NE(nullptr, svmAllocsManager->usmHostAllocationsCache.get());
-    EXPECT_NE(nullptr, svmAllocsManager->usmDeviceAllocationsCache.get());
+    EXPECT_NE(nullptr, svmAllocsManager->usmDeviceAllocationsCaches[0].get());
 }
 
 template <int hostUsmReuseFlag, int deviceUsmReuseFlag>
@@ -160,7 +162,7 @@ TEST_F(MultiDeviceReuseWithoutPoolingTest, givenDeviceAllocationWithoutPeerImpor
 
     ASSERT_EQ(ZE_RESULT_SUCCESS, deferFree(ptr));
 
-    EXPECT_EQ(1u, svmAllocsManager->usmDeviceAllocationsCache->allocations.size());
+    EXPECT_EQ(1u, svmAllocsManager->usmDeviceAllocationsCaches[0]->allocations.size());
 }
 
 TEST_F(MultiDeviceReuseWithoutPoolingTest, givenDeviceAllocationSavedForReuseWhenQueryingUsableMemorySizeThenSavedSizeIsReportedAsUsable) {
@@ -170,8 +172,8 @@ TEST_F(MultiDeviceReuseWithoutPoolingTest, givenDeviceAllocationSavedForReuseWhe
     void *ptr = allocateOnOwnerDevice();
     ASSERT_NE(nullptr, ptr);
     ASSERT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
-    ASSERT_EQ(1u, svmAllocsManager->usmDeviceAllocationsCache->allocations.size());
-    const auto allocationSize = svmAllocsManager->usmDeviceAllocationsCache->allocations[0].allocationSize;
+    ASSERT_EQ(1u, svmAllocsManager->usmDeviceAllocationsCaches[0]->allocations.size());
+    const auto allocationSize = svmAllocsManager->usmDeviceAllocationsCaches[0]->allocations[0].allocationSize;
 
     ze_device_properties_t deviceProperties = {ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES};
     ze_device_usablemem_size_ext_properties_t usableMemProperties = {ZE_STRUCTURE_TYPE_DEVICE_USABLEMEM_SIZE_EXT_PROPERTIES};
@@ -192,7 +194,7 @@ TEST_F(MultiDeviceReuseWithoutPoolingTest, givenDeviceAllocationWithoutGuarantee
     void *ptr = allocateOnOwnerDevice();
     ASSERT_NE(nullptr, ptr);
     ASSERT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
-    ASSERT_EQ(1u, svmAllocsManager->usmDeviceAllocationsCache->allocations.size());
+    ASSERT_EQ(1u, svmAllocsManager->usmDeviceAllocationsCaches[0]->allocations.size());
 
     ze_device_properties_t deviceProperties = {ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES};
     ze_device_usablemem_size_ext_properties_t usableMemProperties = {ZE_STRUCTURE_TYPE_DEVICE_USABLEMEM_SIZE_EXT_PROPERTIES};
@@ -221,12 +223,12 @@ TEST_F(MultiDeviceReuseWithoutPoolingTest, givenFreedDeviceAllocationWhenAllocat
     void *ptr = allocateOnOwnerDevice();
     ASSERT_NE(nullptr, ptr);
     ASSERT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
-    ASSERT_EQ(1u, svmAllocsManager->usmDeviceAllocationsCache->allocations.size());
+    ASSERT_EQ(1u, svmAllocsManager->usmDeviceAllocationsCaches[0]->allocations.size());
 
     void *reusedPtr = allocateOnOwnerDevice();
 
     EXPECT_EQ(ptr, reusedPtr);
-    EXPECT_TRUE(svmAllocsManager->usmDeviceAllocationsCache->allocations.empty());
+    EXPECT_TRUE(svmAllocsManager->usmDeviceAllocationsCaches[0]->allocations.empty());
     EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(reusedPtr));
 }
 
@@ -240,7 +242,7 @@ TEST_F(MultiDeviceReuseWithoutPoolingTest, givenFreedDeviceAllocationWhenAllocat
     ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocDeviceMem(driverHandle->devices[1]->toHandle(), &deviceDesc, MemoryConstants::pageSize, 0u, &otherDevicePtr));
 
     EXPECT_NE(ptr, otherDevicePtr);
-    EXPECT_EQ(1u, svmAllocsManager->usmDeviceAllocationsCache->allocations.size());
+    EXPECT_EQ(1u, svmAllocsManager->usmDeviceAllocationsCaches[0]->allocations.size());
     EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(otherDevicePtr));
 }
 
@@ -261,7 +263,7 @@ struct MultiDeviceReuseWithPeerImportTest : public MultiDeviceReuseWithoutPoolin
 TEST_F(MultiDeviceReuseWithPeerImportTest, givenPeerImportedDeviceAllocationWhenFreedThenAllocationIsSavedForReuseWithPeerImportKept) {
     ASSERT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
 
-    EXPECT_EQ(1u, svmAllocsManager->usmDeviceAllocationsCache->allocations.size());
+    EXPECT_EQ(1u, svmAllocsManager->usmDeviceAllocationsCaches[0]->allocations.size());
     EXPECT_EQ(peerAllocation, driverHandle->findPeerAllocation(peerDevice, ptr));
 }
 
@@ -279,9 +281,9 @@ TEST_F(MultiDeviceReuseWithPeerImportTest, givenCachedAllocationWithPeerImportWh
 TEST_F(MultiDeviceReuseWithPeerImportTest, givenCachedAllocationWithPeerImportWhenCacheIsTrimmedThenPeerImportIsReleased) {
     ASSERT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
 
-    svmAllocsManager->trimUSMDeviceAllocCache();
+    svmAllocsManager->usmDeviceAllocationsCaches[0]->trim();
 
-    EXPECT_TRUE(svmAllocsManager->usmDeviceAllocationsCache->allocations.empty());
+    EXPECT_TRUE(svmAllocsManager->usmDeviceAllocationsCaches[0]->allocations.empty());
     EXPECT_EQ(nullptr, driverHandle->findPeerAllocation(peerDevice, ptr));
 }
 
@@ -290,7 +292,7 @@ TEST_F(MultiDeviceReuseWithPeerImportTest, givenPeerImportWithPendingWorkWhenDef
     markPendingOnPeer(*peerAllocation);
 
     ASSERT_EQ(ZE_RESULT_SUCCESS, deferFree(ptr));
-    ASSERT_EQ(1u, svmAllocsManager->usmDeviceAllocationsCache->allocations.size());
+    ASSERT_EQ(1u, svmAllocsManager->usmDeviceAllocationsCaches[0]->allocations.size());
 
     void *newPtr = allocateOnOwnerDevice();
     EXPECT_NE(ptr, newPtr);
@@ -308,15 +310,15 @@ TEST_F(MultiDeviceReuseWithPeerImportTest, givenDeferFreedAllocationWithPendingP
     markPendingOnPeer(*peerAllocation);
     ASSERT_EQ(ZE_RESULT_SUCCESS, deferFree(ptr));
 
-    svmAllocsManager->trimUSMDeviceAllocCache();
+    svmAllocsManager->usmDeviceAllocationsCaches[0]->trim();
 
-    EXPECT_EQ(1u, svmAllocsManager->usmDeviceAllocationsCache->allocations.size());
+    EXPECT_EQ(1u, svmAllocsManager->usmDeviceAllocationsCaches[0]->allocations.size());
     EXPECT_EQ(peerAllocation, driverHandle->findPeerAllocation(peerDevice, ptr));
 
     completePeerWork();
-    svmAllocsManager->trimUSMDeviceAllocCache();
+    svmAllocsManager->usmDeviceAllocationsCaches[0]->trim();
 
-    EXPECT_TRUE(svmAllocsManager->usmDeviceAllocationsCache->allocations.empty());
+    EXPECT_TRUE(svmAllocsManager->usmDeviceAllocationsCaches[0]->allocations.empty());
     EXPECT_EQ(nullptr, driverHandle->findPeerAllocation(peerDevice, ptr));
 }
 
@@ -547,7 +549,7 @@ using SingleDeviceReuseTest = UsmReuseMemoryTest<2, 8, 1>;
 
 TEST_F(SingleDeviceReuseTest, givenUsmReuseEnabledWhenInitializingDriverHandleThenInitializeUsmReuse) {
     EXPECT_NE(nullptr, svmAllocsManager->usmHostAllocationsCache.get());
-    EXPECT_NE(nullptr, svmAllocsManager->usmDeviceAllocationsCache.get());
+    EXPECT_NE(nullptr, svmAllocsManager->usmDeviceAllocationsCaches[0].get());
 }
 
 struct SingleDeviceReuseWithoutPoolingTest : public UsmReuseMemoryTest<2, 8, 1> {
@@ -614,7 +616,7 @@ TEST_F(SingleDeviceReuseWithoutPoolingTest, givenIpcExportedDeviceAllocationWhen
     result = context->freeMem(ptr);
     ASSERT_EQ(ZE_RESULT_SUCCESS, result);
 
-    EXPECT_TRUE(svmAllocsManager->usmDeviceAllocationsCache->allocations.empty());
+    EXPECT_TRUE(svmAllocsManager->usmDeviceAllocationsCaches[0]->allocations.empty());
     EXPECT_EQ(nullptr, svmAllocsManager->getSVMAlloc(ptr));
 }
 
@@ -638,7 +640,7 @@ TEST_F(SingleDeviceReuseWithoutPoolingTest, givenIpcExportedDeviceAllocationWhen
     result = context->freeMemExt(&freeDesc, ptr);
     ASSERT_EQ(ZE_RESULT_SUCCESS, result);
 
-    EXPECT_TRUE(svmAllocsManager->usmDeviceAllocationsCache->allocations.empty());
+    EXPECT_TRUE(svmAllocsManager->usmDeviceAllocationsCaches[0]->allocations.empty());
 }
 
 TEST_F(SingleDeviceReuseWithoutPoolingTest, givenIpcExportedHostAllocationWhenFreeingThenAllocationIsNotSavedForReuse) {
@@ -672,7 +674,7 @@ TEST_F(SingleDeviceReuseWithoutPoolingTest, givenCachedExportableDeviceAllocatio
     ASSERT_NE(nullptr, cachedPtr);
     auto cachedAllocData = svmAllocsManager->getSVMAlloc(cachedPtr);
     ASSERT_EQ(ZE_RESULT_SUCCESS, context->freeMem(cachedPtr));
-    ASSERT_EQ(1u, svmAllocsManager->usmDeviceAllocationsCache->allocations.size());
+    ASSERT_EQ(1u, svmAllocsManager->usmDeviceAllocationsCaches[0]->allocations.size());
 
     ze_ipc_mem_handle_type_ext_desc_t ipcHandleTypeDesc = {ZE_STRUCTURE_TYPE_IPC_MEM_HANDLE_TYPE_EXT_DESC};
     ipcHandleTypeDesc.typeFlags = ZE_IPC_MEM_HANDLE_TYPE_FLAG_DEFAULT;
@@ -752,7 +754,7 @@ TEST_F(SingleDeviceReuseWithSinglePoolTest, givenIpcExportedPooledChunkWhenPoolI
 
     poolFacade.cleanup();
 
-    EXPECT_TRUE(svmAllocsManager->usmDeviceAllocationsCache->allocations.empty());
+    EXPECT_TRUE(svmAllocsManager->usmDeviceAllocationsCaches[0]->allocations.empty());
 }
 } // namespace ult
 } // namespace L0

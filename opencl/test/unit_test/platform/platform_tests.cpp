@@ -417,6 +417,22 @@ TEST(PlatformInitTest, givenDiscreteDeviceWhenPlatformIsInitializedThenPlatformN
     cleanupPlatform(executionEnvironment);
 }
 
+TEST(PlatformInitTest, givenDeviceUsmReuseEnabledAndMultipleRootDevicesWhenPlatformIsInitializedThenEachRootDeviceHasDeviceUsmReuseCache) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.ExperimentalEnableDeviceAllocationCache.set(1);
+    std::vector<std::unique_ptr<Device>> devices;
+    auto executionEnvironment = new MockExecutionEnvironment(defaultHwInfo.get(), false, 2);
+    constructPlatform(executionEnvironment);
+    devices.push_back(std::unique_ptr<Device>(MockDevice::createWithExecutionEnvironment<MockDevice>(defaultHwInfo.get(), executionEnvironment, 0)));
+    devices.push_back(std::unique_ptr<Device>(MockDevice::createWithExecutionEnvironment<MockDevice>(defaultHwInfo.get(), executionEnvironment, 1)));
+    auto status = platform(executionEnvironment)->initialize(std::move(devices));
+    EXPECT_TRUE(status);
+    auto svmAllocsManager = reinterpret_cast<MockSVMAllocsManager *>(platform(executionEnvironment)->getSVMAllocsManager());
+    EXPECT_NE(nullptr, svmAllocsManager->usmDeviceAllocationsCaches[0].get());
+    EXPECT_NE(nullptr, svmAllocsManager->usmDeviceAllocationsCaches[1].get());
+    cleanupPlatform(executionEnvironment);
+}
+
 TEST(PlatformInitTest, GivenPreferredPlatformNameWhenPlatformIsInitializedThenOverridePlatformName) {
     std::vector<std::unique_ptr<Device>> devices;
     auto executionEnvironment = new MockExecutionEnvironment(defaultHwInfo.get(), false, 1);

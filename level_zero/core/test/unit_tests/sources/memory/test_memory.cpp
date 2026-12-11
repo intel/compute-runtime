@@ -835,7 +835,7 @@ TEST_F(MemoryTest,
     debugManager.flags.ExperimentalEnableHostAllocationCache.set(1);
     neoDevice->getMemoryManager()->usmReuseInfo.init(1 * MemoryConstants::gigaByte, UsmReuseInfo::notLimited);
     auto svmManager = context->getDriverHandle()->getSvmAllocsManager();
-    svmManager->initUsmAllocationsCaches(*neoDevice);
+    svmManager->initUsmAllocationsCaches({neoDevice});
 
     size_t size = 4096;
     size_t alignment = 4096;

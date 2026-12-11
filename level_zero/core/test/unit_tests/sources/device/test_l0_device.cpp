@@ -2186,7 +2186,7 @@ TEST_F(DeviceTest, givenCreateHostUnifiedMemoryAllocationFailsWhenGetGlobalTimes
 
     debugManager.flags.EnableGlobalTimestampViaSubmission.set(1);
 
-    auto mockSvmAllocsManager = std::make_unique<MockSvmAllocsManager>(nullptr);
+    auto mockSvmAllocsManager = std::make_unique<MockSvmAllocsManager>(device->getNEODevice()->getMemoryManager());
     auto mockSvmAllocsManagerHandle = mockSvmAllocsManager.get();
 
     auto mockDriverHandle = std::make_unique<MockDriverHandle>();

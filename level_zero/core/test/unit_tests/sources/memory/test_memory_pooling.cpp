@@ -1632,7 +1632,7 @@ TEST_F(AllocUsmDeviceEnabledMemoryNewVersionTest, givenEmptyDevicePoolAndDeviceA
     NEO::debugManager.flags.RecycledDeviceMemoryReleaseTimeoutMs.set(0);
     auto neoDevice = driverHandle->devices[0]->getNEODevice();
     neoDevice->usmReuseInfo.init(MemoryConstants::gigaByte, NEO::UsmReuseInfo::notLimited);
-    driverHandle->svmAllocsManager->initUsmAllocationsCaches(*neoDevice);
+    driverHandle->svmAllocsManager->initUsmAllocationsCaches({neoDevice});
     ze_device_mem_alloc_desc_t deviceAllocDesc{};
     void *allocation = nullptr;
     ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocDeviceMem(driverHandle->devices[0]->toHandle(), &deviceAllocDesc, 1u, 0u, &allocation));

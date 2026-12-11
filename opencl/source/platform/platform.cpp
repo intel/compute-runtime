@@ -179,7 +179,11 @@ bool Platform::initialize(std::vector<std::unique_ptr<Device>> devices) {
     }
 
     this->svmAllocsManager = new SVMAllocsManager(this->clDevices[0]->getMemoryManager());
-    this->svmAllocsManager->initUsmAllocationsCaches(this->clDevices[0]->getDevice());
+    std::vector<Device *> rootDevices;
+    for (auto clDevice : this->clDevices) {
+        rootDevices.push_back(&clDevice->getDevice());
+    }
+    this->svmAllocsManager->initUsmAllocationsCaches(rootDevices);
 
     bool requiresWritableStaging = this->clDevices[0]->getDefaultEngine().commandStreamReceiver->getType() != CommandStreamReceiverType::hardware;
     this->stagingBufferManager = new StagingBufferManager(this->svmAllocsManager, rootDeviceIndices, deviceBitfields, requiresWritableStaging);
