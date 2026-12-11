@@ -14,6 +14,7 @@
 #include "shared/source/memory_manager/allocation_properties.h"
 #include "shared/source/memory_manager/memory_manager.h"
 #include "shared/source/os_interface/gl_wrapper.h"
+#include "shared/source/os_interface/linux/sys_calls.h"
 #include "shared/source/os_interface/product_helper.h"
 
 #include "opencl/source/cl_device/cl_device.h"
@@ -113,6 +114,7 @@ Image *GlTexture::createSharedGlTexture(Context *context, cl_mem_flags flags, cl
             errorCode.set(CL_OUT_OF_RESOURCES);
             break;
         }
+        return nullptr;
     }
 
     /* Map result for rest of the function */
@@ -122,6 +124,7 @@ Image *GlTexture::createSharedGlTexture(Context *context, cl_mem_flags flags, cl
     texInfo.glInternalFormat = static_cast<GLint>(texOut.internal_format);
     texInfo.textureBufferSize = static_cast<GLint>(texOut.buf_size);
     texInfo.textureBufferOffset = static_cast<GLint>(texOut.buf_offset);
+    const auto closeExportedFd = [exportedFd = texOut.dmabuf_fd]() { SysCalls::close(exportedFd); };
 
     imgDesc.image_width = texOut.width;
     imgDesc.image_height = texOut.height;
@@ -153,18 +156,21 @@ Image *GlTexture::createSharedGlTexture(Context *context, cl_mem_flags flags, cl
     default:
         PRINT_STRING(debugManager.flags.PrintDebugMessages.get(), stderr,
                      "Unexpected format in CL-GL sharing");
+        closeExportedFd();
         return nullptr;
     }
 
     errorCode.set(CL_SUCCESS);
 
     if (setClImageFormat(texInfo.glInternalFormat, imgFormat) == false) {
+        closeExportedFd();
         errorCode.set(CL_INVALID_GL_OBJECT);
         return nullptr;
     }
 
     auto surfaceFormatInfoAddress = Image::getSurfaceFormatFromTable(flags, &imgFormat);
     if (!surfaceFormatInfoAddress) {
+        closeExportedFd();
         errorCode.set(CL_INVALID_GL_OBJECT);
         return nullptr;
     }
@@ -179,6 +185,7 @@ Image *GlTexture::createSharedGlTexture(Context *context, cl_mem_flags flags, cl
     auto alloc = memoryManager->createGraphicsAllocationFromSharedHandle(osHandleData, allocProperties, false, false, false, nullptr);
 
     if (alloc == nullptr) {
+        closeExportedFd();
         errorCode.set(CL_INVALID_GL_OBJECT);
         return nullptr;
     }

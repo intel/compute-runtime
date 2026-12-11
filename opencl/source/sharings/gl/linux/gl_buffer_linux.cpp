@@ -13,6 +13,7 @@
 #include "shared/source/helpers/get_info.h"
 #include "shared/source/memory_manager/allocation_properties.h"
 #include "shared/source/memory_manager/memory_manager.h"
+#include "shared/source/os_interface/linux/sys_calls.h"
 
 #include "opencl/source/cl_device/cl_device.h"
 #include "opencl/source/context/context.h"
@@ -204,6 +205,7 @@ GraphicsAllocation *GlBuffer::createGraphicsAllocation(Context *context, unsigne
     if (foundIter != endIter) {
         graphicsAllocation = foundIter->second;
         reusedAllocation = true;
+        SysCalls::close(static_cast<int>(bufferInfo.globalShareHandle));
     }
 
     if (!graphicsAllocation) {
@@ -220,6 +222,7 @@ GraphicsAllocation *GlBuffer::createGraphicsAllocation(Context *context, unsigne
     }
 
     if (!graphicsAllocation) {
+        SysCalls::close(static_cast<int>(bufferInfo.globalShareHandle));
         return nullptr;
     }
     graphicsAllocation->incReuseCount(); // decremented in releaseReusedGraphicsAllocation() called from MemObj destructor
