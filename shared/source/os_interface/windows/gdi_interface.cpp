@@ -86,6 +86,7 @@ bool Gdi::getAllProcAddresses() {
     unregisterTrimNotification = gdiDll->getProcAddress("D3DKMTUnregisterTrimNotification");
     setAllocationPriority = gdiDll->getProcAddress("D3DKMTSetAllocationPriority");
     setSchedulingPriority = gdiDll->getProcAddress("D3DKMTSetContextSchedulingPriority");
+    queryStatistics = gdiDll->getProcAddress("D3DKMTQueryStatistics");
 
     // For debug purposes
     getDeviceState = gdiDll->getProcAddress("D3DKMTGetDeviceState");

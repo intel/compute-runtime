@@ -571,6 +571,32 @@ TEST_F(GdiInterfaceLoggingTest, WhenGdiLoggingIsEnabledWhenLoggingGetDeviceState
     EXPECT_STREQ(expectedOutput.str().c_str(), logExitStr.c_str());
 }
 
+TEST_F(GdiInterfaceLoggingTest, WhenGdiLoggingIsEnabledWhenLoggingQueryStatisticsThenExpectCorrectStrings) {
+    D3DKMT_QUERYSTATISTICS param = {};
+    param.Type = D3DKMT_QUERYSTATISTICS_SEGMENT;
+
+    std::stringstream expectedOutput;
+    expectedOutput << logEnterBegin
+                   << "D3DKMT_QUERYSTATISTICS Type "
+                   << param.Type
+                   << std::endl;
+
+    StreamCapture capture;
+    capture.captureStdout();
+    GdiLogging::logEnter<CONST D3DKMT_QUERYSTATISTICS *>(&param);
+    std::string logEnterStr = capture.getCapturedStdout();
+    EXPECT_STREQ(expectedOutput.str().c_str(), logEnterStr.c_str());
+
+    expectedOutput.str(std::string());
+    expectedOutput << logExitBegin
+                   << std::hex << status
+                   << " " << std::endl;
+    capture.captureStdout();
+    GdiLogging::logExit<CONST D3DKMT_QUERYSTATISTICS *>(status, &param);
+    std::string logExitStr = capture.getCapturedStdout();
+    EXPECT_STREQ(expectedOutput.str().c_str(), logExitStr.c_str());
+}
+
 TEST_F(GdiInterfaceLoggingTest, WhenGdiLoggingIsEnabledWhenLoggingMakeResidentThenExpectCorrectStrings) {
     D3DDDI_MAKERESIDENT param = {};
     param.NumAllocations = 2;

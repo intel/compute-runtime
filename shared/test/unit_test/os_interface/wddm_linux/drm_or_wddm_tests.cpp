@@ -306,12 +306,12 @@ TEST(DrmOrWddmTest, givenWslWhenCreateNativeFenceThenFail) {
     EXPECT_EQ(syncFence.getFence()->currentFenceValue, 0u);
 }
 
-TEST(DrmOrWddmTest, givenWslWhenCreatingPdhInterfaceThenNullptrIsReturned) {
+TEST(DrmOrWddmTest, givenWslWhenCreatingPdhInterfaceThenItIsReturned) {
     auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
     executionEnvironment->prepareRootDeviceEnvironments(1u);
     auto pdhInterface = PdhInterface::create(*executionEnvironment);
 
-    EXPECT_EQ(nullptr, pdhInterface);
+    EXPECT_NE(nullptr, pdhInterface);
 }
 
 TEST(DrmOrWddmTest, givenWslWhenOpeningNTHandleFromNameThenNullptrIsReturned) {
@@ -616,4 +616,101 @@ TEST_F(DrmOrWddmMemoryManagerTest, givenWslWhenMappingPhysicalHostMemoryToCpuAdd
 
     memoryManager->unmapPhysicalHostMemoryFromCpuAddress(mappedAllocation);
     EXPECT_FALSE(mappedAllocation.isPlaceholderViewMapped());
+}
+
+namespace {
+struct QueryStatisticsMock {
+    struct Segment {
+        uint64_t bytesResident;
+        bool aperture;
+        NTSTATUS status;
+    };
+
+    static NTSTATUS APIENTRY queryStatistics(CONST D3DKMT_QUERYSTATISTICS *arg) {
+        auto statistics = const_cast<D3DKMT_QUERYSTATISTICS *>(arg);
+        if (statistics->Type == D3DKMT_QUERYSTATISTICS_ADAPTER) {
+            adapterQueryCalled++;
+            lastAdapterLuid = statistics->AdapterLuid;
+            statistics->QueryResult.AdapterInformation.NbSegments = static_cast<ULONG>(segments.size());
+            return adapterStatus;
+        }
+        if (statistics->Type != D3DKMT_QUERYSTATISTICS_SEGMENT || statistics->QuerySegment.SegmentId >= segments.size()) {
+            return STATUS_INVALID_PARAMETER;
+        }
+        segmentQueryCalled++;
+        const auto &segment = segments[statistics->QuerySegment.SegmentId];
+        statistics->QueryResult.SegmentInformation.BytesResident = segment.bytesResident;
+        statistics->QueryResult.SegmentInformation.BytesCommitted = 2 * segment.bytesResident;
+        statistics->QueryResult.SegmentInformation.Aperture = segment.aperture ? 1u : 0u;
+        return segment.status;
+    }
+
+    static void reset() {
+        adapterQueryCalled = 0u;
+        segmentQueryCalled = 0u;
+        lastAdapterLuid = {};
+        adapterStatus = STATUS_SUCCESS;
+        segments = {{
+            {3 * MemoryConstants::gigaByte, false, STATUS_SUCCESS},
+            {MemoryConstants::gigaByte, true, STATUS_SUCCESS},
+            {5 * MemoryConstants::megaByte, false, STATUS_SUCCESS},
+            {7 * MemoryConstants::megaByte, true, STATUS_SUCCESS},
+        }};
+    }
+
+    inline static uint32_t adapterQueryCalled = 0u;
+    inline static uint32_t segmentQueryCalled = 0u;
+    inline static LUID lastAdapterLuid = {};
+    inline static NTSTATUS adapterStatus = STATUS_SUCCESS;
+    inline static std::array<Segment, 4> segments = {};
+};
+} // namespace
+
+class DrmOrWddmPdhInterfaceTest : public DrmOrWddmMemoryManagerTest {
+  public:
+    void SetUp() override {
+        DrmOrWddmMemoryManagerTest::SetUp();
+        QueryStatisticsMock::reset();
+        wddm->getGdi()->queryStatistics = QueryStatisticsMock::queryStatistics;
+    }
+};
+
+TEST_F(DrmOrWddmPdhInterfaceTest, givenWslWhenGettingCurrentUsedLocalMemorySizeThenResidentBytesOfNonApertureSegmentsAreReturned) {
+    ASSERT_NE(nullptr, memoryManager->pdhInterface);
+
+    EXPECT_EQ(3 * MemoryConstants::gigaByte + 5 * MemoryConstants::megaByte, memoryManager->getCurrentUsedLocalMemorySize(0u, 1u));
+    EXPECT_EQ(1u, QueryStatisticsMock::adapterQueryCalled);
+    EXPECT_EQ(4u, QueryStatisticsMock::segmentQueryCalled);
+    EXPECT_EQ(wddm->getAdapterLuid().HighPart, QueryStatisticsMock::lastAdapterLuid.HighPart);
+    EXPECT_EQ(wddm->getAdapterLuid().LowPart, QueryStatisticsMock::lastAdapterLuid.LowPart);
+}
+
+TEST_F(DrmOrWddmPdhInterfaceTest, givenWslWhenGettingCurrentUsedSystemSharedMemorySizeThenResidentBytesOfApertureSegmentsAreReturned) {
+    EXPECT_EQ(MemoryConstants::gigaByte + 7 * MemoryConstants::megaByte, memoryManager->getCurrentUsedSystemSharedMemorySize(0u));
+    EXPECT_EQ(1u, QueryStatisticsMock::adapterQueryCalled);
+    EXPECT_EQ(4u, QueryStatisticsMock::segmentQueryCalled);
+}
+
+TEST_F(DrmOrWddmPdhInterfaceTest, givenWslAndFailingSegmentQueryWhenGettingCurrentMemoryUsageThenFailedSegmentIsSkipped) {
+    QueryStatisticsMock::segments[0].status = STATUS_UNSUCCESSFUL;
+    QueryStatisticsMock::segments[1].status = STATUS_UNSUCCESSFUL;
+
+    EXPECT_EQ(5 * MemoryConstants::megaByte, memoryManager->pdhInterface->getCurrentMemoryUsage(0u, true));
+    EXPECT_EQ(7 * MemoryConstants::megaByte, memoryManager->pdhInterface->getCurrentMemoryUsage(0u, false));
+}
+
+TEST_F(DrmOrWddmPdhInterfaceTest, givenWslAndFailingAdapterQueryWhenGettingCurrentMemoryUsageThenZeroIsReturned) {
+    QueryStatisticsMock::adapterStatus = STATUS_UNSUCCESSFUL;
+
+    EXPECT_EQ(0u, memoryManager->pdhInterface->getCurrentMemoryUsage(0u, true));
+    EXPECT_EQ(0u, memoryManager->pdhInterface->getCurrentMemoryUsage(0u, false));
+    EXPECT_EQ(2u, QueryStatisticsMock::adapterQueryCalled);
+    EXPECT_EQ(0u, QueryStatisticsMock::segmentQueryCalled);
+}
+
+TEST_F(DrmOrWddmMemoryManagerTest, givenWslAndQueryStatisticsNotAvailableWhenGettingCurrentMemoryUsageThenZeroIsReturned) {
+    ASSERT_FALSE(wddm->getGdi()->queryStatistics);
+
+    EXPECT_EQ(0u, memoryManager->getCurrentUsedLocalMemorySize(0u, 1u));
+    EXPECT_EQ(0u, memoryManager->getCurrentUsedSystemSharedMemorySize(0u));
 }

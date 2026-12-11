@@ -123,6 +123,11 @@ void getEnterString<D3DKMT_GETDEVICESTATE *>(D3DKMT_GETDEVICESTATE *param, char 
 }
 
 template <>
+void getEnterString<CONST D3DKMT_QUERYSTATISTICS *>(CONST D3DKMT_QUERYSTATISTICS *param, char *input, size_t size) {
+    snprintf_s(input, size, size, "D3DKMT_QUERYSTATISTICS Type %u", param->Type);
+}
+
+template <>
 void getEnterString<D3DDDI_MAKERESIDENT *>(D3DDDI_MAKERESIDENT *param, char *input, size_t size) {
     snprintf_s(input, size, size, "D3DDDI_MAKERESIDENT NumAllocations %u Flags 0x%x", param->NumAllocations, param->Flags.Value);
 }
@@ -396,6 +401,9 @@ template void logExit<D3DKMT_CREATESYNCHRONIZATIONOBJECT2 *>(NTSTATUS status, D3
 
 template void logEnter<D3DKMT_GETDEVICESTATE *>(D3DKMT_GETDEVICESTATE *param);
 template void logExit<D3DKMT_GETDEVICESTATE *>(NTSTATUS status, D3DKMT_GETDEVICESTATE *param);
+
+template void logEnter<CONST D3DKMT_QUERYSTATISTICS *>(CONST D3DKMT_QUERYSTATISTICS *param);
+template void logExit<CONST D3DKMT_QUERYSTATISTICS *>(NTSTATUS status, CONST D3DKMT_QUERYSTATISTICS *param);
 
 template void logEnter<D3DDDI_MAKERESIDENT *>(D3DDDI_MAKERESIDENT *param);
 template void logExit<D3DDDI_MAKERESIDENT *>(NTSTATUS status, D3DDDI_MAKERESIDENT *param);
