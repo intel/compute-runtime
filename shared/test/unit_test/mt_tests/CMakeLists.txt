@@ -47,7 +47,6 @@ if(NOT NEO_SKIP_MT_UNIT_TESTS)
     )
   endif()
 
-  add_dependencies(neo_shared_mt_tests test_dynamic_lib)
   add_subdirectories()
 
   target_link_libraries(neo_shared_mt_tests ${TSAN_LIB})

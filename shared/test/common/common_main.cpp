@@ -200,23 +200,6 @@ int main(int argc, char **argv) {
     applyCommonWorkarounds();
 
 #if defined(__linux__)
-    if (getenv("IGDRCL_TEST_SELF_EXEC") == nullptr) {
-        std::string wd = getRunPath(argv[0]);
-        char *ldLibraryPath = getenv("LD_LIBRARY_PATH");
-
-        if (ldLibraryPath == nullptr) {
-            setenv("LD_LIBRARY_PATH", wd.c_str(), 1);
-        } else {
-            std::string ldLibraryPathConcat = wd + ":" + std::string(ldLibraryPath);
-            setenv("LD_LIBRARY_PATH", ldLibraryPathConcat.c_str(), 1);
-        }
-
-        setenv("IGDRCL_TEST_SELF_EXEC", wd.c_str(), 1);
-        execv(argv[0], argv);
-        printf("FATAL ERROR: cannot self-exec test: %s!, errno: %d\n", argv[0], errno);
-        return -1;
-    }
-
     bool allowAttach = false;
     if (allowAttach) {
         std::cout << "Allow attaching to process" << std::endl;

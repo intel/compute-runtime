@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2021-2025 Intel Corporation
+ * Copyright (C) 2021-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -7,9 +7,9 @@
 
 #include "shared/test/common/tests_configuration.h"
 
-#include <cstdio>
 #include <cstring>
 #include <dlfcn.h>
+#include <filesystem>
 
 void *(*dlopenFunc)(const char *filename, int flags) = nullptr;
 char *(*dlerrorFunc)() = nullptr;
@@ -29,10 +29,12 @@ void *dlopen(const char *filename, int flags) {
     }
 
     dlopenError = -1;
-    if (filename == nullptr ||
-        (strcmp(filename, "libtest_dynamic_lib.so") == 0) ||
-        (strcmp(filename, "libtest_l0_loader_lib.so") == 0)) {
+    if (filename == nullptr) {
         return dlopenFunc(filename, flags);
+    }
+    if (strcmp(filename, "libtest_dynamic_lib.so") == 0) {
+        const auto testDynamicLibPath = std::filesystem::read_symlink("/proc/self/exe").parent_path() / filename;
+        return dlopenFunc(testDynamicLibPath.c_str(), flags);
     }
     if (filename[0] == '_') {
         dlopenError = 1;

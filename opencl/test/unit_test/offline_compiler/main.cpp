@@ -24,19 +24,6 @@ Environment *gEnvironment;
 extern PRODUCT_FAMILY productFamily;
 extern GFXCORE_FAMILY renderCoreFamily;
 
-std::string getRunPath() {
-    char *cwd;
-#if defined(__linux__)
-    cwd = getcwd(nullptr, 0);
-#else
-    cwd = _getcwd(nullptr, 0);
-#endif
-    std::string res{cwd};
-    free(cwd);
-
-    return res;
-}
-
 void applyWorkarounds() {
     {
         std::mutex mtx;
@@ -74,26 +61,6 @@ int main(int argc, char **argv) {
     std::string productConfig("");
 
     applyWorkarounds();
-
-#if defined(__linux__)
-    if (getenv("CLOC_SELFTEST") == nullptr) {
-        setenv("CLOC_SELFTEST", "YES", 1);
-
-        char *ldLibraryPath = getenv("LD_LIBRARY_PATH");
-
-        if (ldLibraryPath == nullptr) {
-            setenv("LD_LIBRARY_PATH", getRunPath().c_str(), 1);
-        } else {
-            std::string ldLibraryPathConcat = getRunPath() + ":" + std::string(ldLibraryPath);
-            setenv("LD_LIBRARY_PATH", ldLibraryPathConcat.c_str(), 1);
-        }
-
-        execv(argv[0], argv);
-        // execv failed, we return with error
-        printf("FATAL ERROR: cannot self-exec test!\n");
-        return -1;
-    }
-#endif
 
     ::testing::InitGoogleTest(&argc, argv);
     for (int i = 1; i < argc; i++) {
