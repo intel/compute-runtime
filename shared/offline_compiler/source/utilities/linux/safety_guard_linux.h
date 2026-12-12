@@ -15,7 +15,7 @@
 #include <cstdlib>
 #include <execinfo.h>
 
-static jmp_buf jmpbuf;
+static sigjmp_buf jmpbuf;
 
 class SafetyGuardLinux : NEO::NonCopyableAndNonMovableClass {
   public:
@@ -51,13 +51,13 @@ class SafetyGuardLinux : NEO::NonCopyableAndNonMovableClass {
         }
 
         free(callstack);
-        longjmp(jmpbuf, 1);
+        siglongjmp(jmpbuf, 1);
     }
 
     template <typename T, typename Object, typename Method>
     T call(Object *object, Method method, T retValueOnCrash) {
         int jump = 0;
-        jump = setjmp(jmpbuf);
+        jump = sigsetjmp(jmpbuf, 1);
 
         if (jump == 0) {
             return (object->*method)();
