@@ -46,8 +46,6 @@ int madviseCollapse(void *addr, size_t size) noexcept;
 // The MREMAP_/MAP_ flags stay in the Linux-only wrapper; they are not visible to every build.
 void *mremapFixed(void *oldAddress, size_t size, void *newAddress) noexcept;
 void *mmapFixedNoReplace(void *address, size_t size) noexcept;
-int madviseHugePage(void *addr, size_t size) noexcept;
-int madvisePopulateWrite(void *addr, size_t size) noexcept;
 ssize_t read(int fd, void *buf, size_t count);
 ssize_t write(int fd, const void *buf, size_t count);
 int fcntl(int fd, int cmd);
