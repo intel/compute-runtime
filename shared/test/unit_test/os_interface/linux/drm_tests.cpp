@@ -1722,6 +1722,117 @@ TEST(DrmTest, GivenMinusEbusyIoctlErrorWhenCallingExecbufferThenCallIoctlAgain) 
     EXPECT_EQ(0, drm.Drm::ioctl(DrmIoctl::gemExecbuffer2, nullptr));
 }
 
+TEST(DrmTest, givenErrnoOtherThanEbusyWhenCheckingEbusyRetryTimeoutThenItIsNotTimedOutAndStartTimeIsNotSet) {
+    std::chrono::steady_clock::time_point firstEbusyTime{};
+    EXPECT_FALSE(Drm::isEbusyRetryTimedOut(EINTR, firstEbusyTime));
+    EXPECT_FALSE(Drm::isEbusyRetryTimedOut(EAGAIN, firstEbusyTime));
+    EXPECT_EQ(std::chrono::steady_clock::time_point{}, firstEbusyTime);
+
+    firstEbusyTime = std::chrono::steady_clock::now() - std::chrono::hours(1);
+    EXPECT_FALSE(Drm::isEbusyRetryTimedOut(EINTR, firstEbusyTime));
+    EXPECT_FALSE(Drm::isEbusyRetryTimedOut(EAGAIN, firstEbusyTime));
+}
+
+TEST(DrmTest, givenFirstEbusyWhenCheckingEbusyRetryTimeoutThenStartTimeIsSetAndItIsNotTimedOut) {
+    std::chrono::steady_clock::time_point firstEbusyTime{};
+    EXPECT_FALSE(Drm::isEbusyRetryTimedOut(EBUSY, firstEbusyTime));
+    EXPECT_NE(std::chrono::steady_clock::time_point{}, firstEbusyTime);
+
+    std::chrono::steady_clock::time_point firstMinusEbusyTime{};
+    EXPECT_FALSE(Drm::isEbusyRetryTimedOut(-EBUSY, firstMinusEbusyTime));
+    EXPECT_NE(std::chrono::steady_clock::time_point{}, firstMinusEbusyTime);
+}
+
+TEST(DrmTest, givenDefaultTimeoutWhenEbusyLastsLongerThanDefaultThenItIsTimedOut) {
+    DebugManagerStateRestore restore;
+    debugManager.flags.IoctlEbusyRetryTimeoutMs.set(-1);
+    auto start = std::chrono::steady_clock::now() - std::chrono::milliseconds(Drm::defaultIoctlEbusyRetryTimeoutMs + 1000);
+    auto firstEbusyTime = start;
+    EXPECT_TRUE(Drm::isEbusyRetryTimedOut(EBUSY, firstEbusyTime));
+    EXPECT_TRUE(Drm::isEbusyRetryTimedOut(-EBUSY, firstEbusyTime));
+    EXPECT_EQ(start, firstEbusyTime);
+}
+
+TEST(DrmTest, givenDefaultTimeoutWhenEbusyLastsShorterThanDefaultThenItIsNotTimedOut) {
+    DebugManagerStateRestore restore;
+    debugManager.flags.IoctlEbusyRetryTimeoutMs.set(-1);
+    auto firstEbusyTime = std::chrono::steady_clock::now() - std::chrono::milliseconds(Drm::defaultIoctlEbusyRetryTimeoutMs / 2);
+    EXPECT_FALSE(Drm::isEbusyRetryTimedOut(EBUSY, firstEbusyTime));
+}
+
+TEST(DrmTest, givenCustomTimeoutWhenEbusyLastsLongerThanTimeoutThenItIsTimedOut) {
+    DebugManagerStateRestore restore;
+    debugManager.flags.IoctlEbusyRetryTimeoutMs.set(100);
+    auto firstEbusyTime = std::chrono::steady_clock::now() - std::chrono::milliseconds(200);
+    EXPECT_TRUE(Drm::isEbusyRetryTimedOut(EBUSY, firstEbusyTime));
+
+    debugManager.flags.IoctlEbusyRetryTimeoutMs.set(Drm::defaultIoctlEbusyRetryTimeoutMs * 2);
+    firstEbusyTime = std::chrono::steady_clock::now() - std::chrono::milliseconds(Drm::defaultIoctlEbusyRetryTimeoutMs + 1000);
+    EXPECT_FALSE(Drm::isEbusyRetryTimedOut(EBUSY, firstEbusyTime));
+}
+
+TEST(DrmTest, givenZeroTimeoutWhenEbusyLastsLongThenItIsNeverTimedOut) {
+    DebugManagerStateRestore restore;
+    debugManager.flags.IoctlEbusyRetryTimeoutMs.set(0);
+    auto firstEbusyTime = std::chrono::steady_clock::now() - std::chrono::hours(1);
+    EXPECT_FALSE(Drm::isEbusyRetryTimedOut(EBUSY, firstEbusyTime));
+}
+
+namespace {
+int ebusyIoctlCallCount = 0;
+int ebusyIoctlFailuresBeforeSuccess = 0;
+} // namespace
+
+TEST(DrmTest, givenZeroEbusyRetryTimeoutWhenIoctlFailsWithEbusySeveralTimesThenIoctlIsRetriedUntilItSucceeds) {
+    DebugManagerStateRestore restore;
+    debugManager.flags.IoctlEbusyRetryTimeoutMs.set(0);
+    MockExecutionEnvironment executionEnvironment{};
+    DrmMock drm{*executionEnvironment.rootDeviceEnvironments[0]};
+
+    VariableBackup<decltype(SysCalls::sysCallsIoctl)> mockIoctl(&SysCalls::sysCallsIoctl);
+    VariableBackup<int> mockErrno(&errno);
+    VariableBackup<int> callCountBackup(&ebusyIoctlCallCount, 0);
+    VariableBackup<int> failuresBackup(&ebusyIoctlFailuresBeforeSuccess, 5);
+
+    SysCalls::sysCallsIoctl = [](int fileDescriptor, unsigned long int request, void *arg) -> int {
+        if (ebusyIoctlCallCount++ < ebusyIoctlFailuresBeforeSuccess) {
+            errno = EBUSY;
+            return -1;
+        }
+        return 0;
+    };
+
+    EXPECT_EQ(0, drm.Drm::ioctl(DrmIoctl::gemExecbuffer2, nullptr));
+    EXPECT_EQ(6, ebusyIoctlCallCount);
+}
+
+TEST(DrmTest, givenEbusyRetryTimeoutWhenIoctlKeepsFailingWithEbusyThenIoctlGivesUpReturnsErrorAndPrintsMessage) {
+    DebugManagerStateRestore restore;
+    debugManager.flags.IoctlEbusyRetryTimeoutMs.set(1);
+    debugManager.flags.PrintDebugMessages.set(true);
+    MockExecutionEnvironment executionEnvironment{};
+    DrmMock drm{*executionEnvironment.rootDeviceEnvironments[0]};
+
+    VariableBackup<decltype(SysCalls::sysCallsIoctl)> mockIoctl(&SysCalls::sysCallsIoctl);
+    VariableBackup<int> mockErrno(&errno);
+    VariableBackup<int> callCountBackup(&ebusyIoctlCallCount, 0);
+
+    SysCalls::sysCallsIoctl = [](int fileDescriptor, unsigned long int request, void *arg) -> int {
+        ebusyIoctlCallCount++;
+        errno = EBUSY;
+        return -1;
+    };
+
+    StreamCapture capture;
+    capture.captureStderr();
+    EXPECT_EQ(-1, drm.Drm::ioctl(DrmIoctl::gemExecbuffer2, nullptr));
+    std::string output = capture.getCapturedStderr();
+
+    EXPECT_EQ(EBUSY, errno);
+    EXPECT_LT(1, ebusyIoctlCallCount);
+    EXPECT_NE(std::string::npos, output.find("still fails with EBUSY, giving up"));
+}
+
 TEST(DrmTest, GivenIoctlErrorWhenIsGpuHangIsCalledThenHangIsReportedAndWarningIsPrinted) {
     MockExecutionEnvironment executionEnvironment{};
 

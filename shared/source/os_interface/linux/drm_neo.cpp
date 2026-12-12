@@ -111,10 +111,32 @@ void Drm::queryAndSetVmBindPatIndexProgrammingSupport() {
     this->vmBindPatIndexProgrammingSupported = productHelper.isVmBindPatIndexProgrammingSupported();
 }
 
+bool Drm::isEbusyRetryTimedOut(int returnedErrno, std::chrono::steady_clock::time_point &firstEbusyTime) {
+    if (returnedErrno != EBUSY && returnedErrno != -EBUSY) {
+        return false;
+    }
+    int64_t timeoutMs = defaultIoctlEbusyRetryTimeoutMs;
+    if (debugManager.flags.IoctlEbusyRetryTimeoutMs.get() != -1) {
+        timeoutMs = debugManager.flags.IoctlEbusyRetryTimeoutMs.get();
+    }
+    if (timeoutMs <= 0) {
+        return false;
+    }
+    auto now = std::chrono::steady_clock::now();
+    if (firstEbusyTime == std::chrono::steady_clock::time_point{}) {
+        firstEbusyTime = now;
+        return false;
+    }
+    return std::chrono::duration_cast<std::chrono::milliseconds>(now - firstEbusyTime).count() >= timeoutMs;
+}
+
 int Drm::ioctl(DrmIoctl request, void *arg) {
     auto requestValue = getIoctlRequestValue(request, ioctlHelper.get());
     int ret;
     int returnedErrno = 0;
+    bool reinvoke = false;
+    bool ebusyRetryTimedOut = false;
+    std::chrono::steady_clock::time_point firstEbusyTime{};
     SYSTEM_ENTER();
     do {
         auto measureTime = debugManager.flags.PrintKmdTimes.get();
@@ -169,7 +191,19 @@ int Drm::ioctl(DrmIoctl request, void *arg) {
             }
         }
 
-    } while (ret == -1 && checkIfIoctlReinvokeRequired(returnedErrno, request, ioctlHelper.get()));
+        reinvoke = ret == -1 && checkIfIoctlReinvokeRequired(returnedErrno, request, ioctlHelper.get());
+        if (reinvoke && isEbusyRetryTimedOut(returnedErrno, firstEbusyTime)) {
+            reinvoke = false;
+            ebusyRetryTimedOut = true;
+        }
+    } while (reinvoke);
+    if (ebusyRetryTimedOut) {
+        PRINT_STRING(debugManager.flags.PrintDebugMessages.get(), stderr,
+                     "ERROR: ioctl request 0x%lx still fails with EBUSY, giving up after retrying for %lld ms\n",
+                     static_cast<unsigned long>(requestValue),
+                     static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - firstEbusyTime).count()));
+        errno = returnedErrno;
+    }
     SYSTEM_LEAVE(request);
     return ret;
 }

@@ -23,6 +23,7 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <limits>
 #include <memory>
@@ -79,6 +80,8 @@ class Drm : public DriverModel {
     static constexpr DriverModelType driverModelType = DriverModelType::drm;
 
     static SubmissionStatus getSubmissionStatusFromReturnCode(int32_t retCode);
+    static constexpr int64_t defaultIoctlEbusyRetryTimeoutMs = 60000;
+    static bool isEbusyRetryTimedOut(int returnedErrno, std::chrono::steady_clock::time_point &firstEbusyTime);
 
     ~Drm() override;
 
