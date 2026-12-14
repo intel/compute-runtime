@@ -12,6 +12,7 @@
 
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
 #include "level_zero/sysman/source/sysman_const.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mocks/mock_sysman_product_helper.h"
 #include "level_zero/sysman/test/unit_tests/sources/power/linux/mock_sysfs_power_xe.h"
 
@@ -143,7 +144,10 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenComponentCountZeroWhenEnumerating
     EXPECT_EQ(count, bmgPowerHandleComponentCount);
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenSysmanProductHelperInstanceWhenGettingPowerEnergyCounterForUnknownPowerDomainThenFailureIsReturned, IsBmgOrCri) {
+using SysmanXeProductHelperPowerTestBmgOrCri = SysmanPlatformParamFixture<SysmanXeProductHelperPowerTest>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanXeProductHelperPowerTestBmgOrCri, IsBmgOrCri);
+
+TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceWhenGettingPowerEnergyCounterForUnknownPowerDomainThenFailureIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsStat)> mockStat(&NEO::SysCalls::sysCallsStat, &mockStatSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -177,14 +181,14 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenSysmanProductHelperInstanceWhenGe
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenSysmanProductHelperInstanceWhenGettingPowerEnergyCounterAndNoTelemNodesAreAvailableThenFailureIsReturned, IsBmgOrCri) {
+TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceWhenGettingPowerEnergyCounterAndNoTelemNodesAreAvailableThenFailureIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     zes_power_energy_counter_t energyCounter = {};
     auto result = pSysmanProductHelper->getPowerEnergyCounter(&energyCounter, pLinuxSysmanImp, ZES_POWER_DOMAIN_CARD, 0u);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenSysmanProductHelperInstanceWhenGettingPowerEnergyCounterAndReadGuidFailsFromPmtUtilThenFailureIsReturned, IsBmgOrCri) {
+TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceWhenGettingPowerEnergyCounterAndReadGuidFailsFromPmtUtilThenFailureIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsStat)> mockStat(&NEO::SysCalls::sysCallsStat, &mockStatSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -202,7 +206,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenSysmanProductHelperInstanceWhenGe
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenSysmanProductHelperInstanceWhenGettingPowerEnergyCounterAndKeyOffsetMapIsNotAvailableThenFailureIsReturned, IsBmgOrCri) {
+TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceWhenGettingPowerEnergyCounterAndKeyOffsetMapIsNotAvailableThenFailureIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsStat)> mockStat(&NEO::SysCalls::sysCallsStat, &mockStatSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -225,7 +229,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenSysmanProductHelperInstanceWhenGe
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenSysmanProductHelperInstanceWhenGettingPowerEnergyCounterAndReadValueFailsForDifferentKeysThenFailureIsReturned, IsBmgOrCri) {
+TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceWhenGettingPowerEnergyCounterAndReadValueFailsForDifferentKeysThenFailureIsReturned) {
     static int readFailCount = 1;
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsStat)> mockStat(&NEO::SysCalls::sysCallsStat, &mockStatSuccess);
@@ -489,7 +493,7 @@ static ssize_t mockPreadPunitEnergyCounters(int fd, void *buf, size_t count, off
     return count;
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandlesWhenGettingPowerEnergyCounterThenAllValidValuesAreReturnedFromPunitPath, IsBmgOrCri) {
+TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenValidPowerHandlesWhenGettingPowerEnergyCounterThenAllValidValuesAreReturnedFromPunitPath) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsStat)> mockStat(&NEO::SysCalls::sysCallsStat, &mockStatSuccess);
@@ -577,7 +581,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenPunitRev1WhenGettingPowerEnergyCo
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenTelemetryAvailableWhenCreatingPowerHandleForCardAndPackageDomainsThenPmtBasedPowerIsSupportedOnlyIfHwmonEnergyCounterIsNotReadable, IsBmgOrCri) {
+TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenTelemetryAvailableWhenCreatingPowerHandleForCardAndPackageDomainsThenPmtBasedPowerIsSupportedOnlyIfHwmonEnergyCounterIsNotReadable) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsStat)> mockStat(&NEO::SysCalls::sysCallsStat, &mockStatSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -596,7 +600,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenTelemetryAvailableWhenCreatingPow
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenHwmonEnergyCounterNotReadableDuringInitWhenGettingPowerEnergyCounterForCardAndPackageDomainsThenValuesAreReadFromPmt, IsBmgOrCri) {
+TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenHwmonEnergyCounterNotReadableDuringInitWhenGettingPowerEnergyCounterForCardAndPackageDomainsThenValuesAreReadFromPmt) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsStat)> mockStat(&NEO::SysCalls::sysCallsStat, &mockStatSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -615,7 +619,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenHwmonEnergyCounterNotReadableDuri
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenHwmonEnergyCounterReadableDuringInitAndReadFailsLaterWhenGettingPowerEnergyCounterForCardAndPackageDomainsThenErrorIsReturnedWithoutSwitchingToPmt, IsBmgOrCri) {
+TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenHwmonEnergyCounterReadableDuringInitAndReadFailsLaterWhenGettingPowerEnergyCounterForCardAndPackageDomainsThenErrorIsReturnedWithoutSwitchingToPmt) {
     for (auto powerDomain : {ZES_POWER_DOMAIN_CARD, ZES_POWER_DOMAIN_PACKAGE}) {
         pFsAccess->energyCounterReadResult = ZE_RESULT_SUCCESS;
         auto pLinuxPowerImp = std::make_unique<XePublicLinuxPowerImp>(pOsSysman, false, 0, powerDomain);
@@ -625,7 +629,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenHwmonEnergyCounterReadableDuringI
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenHwmonEnergyCounterReadFailsAndPmtBasedPowerNotSupportedWhenGettingPowerEnergyCounterForCardAndPackageDomainsThenErrorIsReturned, IsBmgOrCri) {
+TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenHwmonEnergyCounterReadFailsAndPmtBasedPowerNotSupportedWhenGettingPowerEnergyCounterForCardAndPackageDomainsThenErrorIsReturned) {
     pFsAccess->energyCounterReadResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
 
     for (auto powerDomain : {ZES_POWER_DOMAIN_CARD, ZES_POWER_DOMAIN_PACKAGE}) {
@@ -1153,7 +1157,10 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenDefaultPowerLimitReadFailsWhenCal
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidProductHelperHandleWhenCallingGetAndSetLimitsExt2ThenUnsupportedFeatureErrorIsReturned, IsNotCRI) {
+using SysmanXeProductHelperPowerTestNotCRI = SysmanPlatformParamFixture<SysmanXeProductHelperPowerTest>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanXeProductHelperPowerTestNotCRI, IsNotCRI);
+
+TEST_P(SysmanXeProductHelperPowerTestNotCRI, GivenValidProductHelperHandleWhenCallingGetAndSetLimitsExt2ThenUnsupportedFeatureErrorIsReturned) {
     auto handles = getPowerHandles();
     for (auto handle : handles) {
         ASSERT_NE(nullptr, handle);
@@ -1396,17 +1403,23 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenSysfsReadFailsWithVariousErrorCod
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidProductHelperHandleWhenCheckingIfPmtBasedPowerIsSupportedThenTrueIsReturned, IsBmgOrCri) {
+TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenValidProductHelperHandleWhenCheckingIfPmtBasedPowerIsSupportedThenTrueIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     EXPECT_TRUE(pSysmanProductHelper->isPmtBasedPowerSupported());
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidProductHelperHandleWhenCheckingIfPmtBasedPowerIsSupportedThenFalseIsReturned, IsNotDg2BmgOrCri) {
+using SysmanXeProductHelperPowerTestNotDg2BmgOrCri = SysmanPlatformParamFixture<SysmanXeProductHelperPowerTest>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanXeProductHelperPowerTestNotDg2BmgOrCri, IsNotDg2BmgOrCri);
+
+TEST_P(SysmanXeProductHelperPowerTestNotDg2BmgOrCri, GivenValidProductHelperHandleWhenCheckingIfPmtBasedPowerIsSupportedThenFalseIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     EXPECT_FALSE(pSysmanProductHelper->isPmtBasedPowerSupported());
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleWhenCallingGetPowerUsageThenUnsupportedFeatureIsReturned, IsNotBmgOrCri) {
+using SysmanXeProductHelperPowerTestNotBmgOrCri = SysmanPlatformParamFixture<SysmanXeProductHelperPowerTest>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanXeProductHelperPowerTestNotBmgOrCri, IsNotBmgOrCri);
+
+TEST_P(SysmanXeProductHelperPowerTestNotBmgOrCri, GivenValidPowerHandleWhenCallingGetPowerUsageThenUnsupportedFeatureIsReturned) {
     auto handles = getPowerHandles();
     for (auto handle : handles) {
         ASSERT_NE(nullptr, handle);
@@ -1417,7 +1430,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleWhenCallingGetPow
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenSysmanProductHelperInstanceWhenCallingGetPowerUsageAndNoTelemDataFoundThenUnsupportedFeatureIsReturned, IsBmgOrCri) {
+TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceWhenCallingGetPowerUsageAndNoTelemDataFoundThenUnsupportedFeatureIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     uint32_t instantPower = 0u;
     uint32_t averagePower = 0u;
@@ -1425,7 +1438,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenSysmanProductHelperInstanceWhenCa
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenSysmanProductHelperInstanceWhenCallingGetPowerUsageAndReadGuidFailsFromPmtUtilThenFailureIsReturned, IsBmgOrCri) {
+TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceWhenCallingGetPowerUsageAndReadGuidFailsFromPmtUtilThenFailureIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsStat)> mockStat(&NEO::SysCalls::sysCallsStat, &mockStatSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -1444,7 +1457,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenSysmanProductHelperInstanceWhenCa
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenSysmanProductHelperInstanceWhenCallingGetPowerUsageAndKeyOffsetMapIsNotAvailableThenFailureIsReturned, IsBmgOrCri) {
+TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceWhenCallingGetPowerUsageAndKeyOffsetMapIsNotAvailableThenFailureIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsStat)> mockStat(&NEO::SysCalls::sysCallsStat, &mockStatSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -1468,7 +1481,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenSysmanProductHelperInstanceWhenCa
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenSysmanProductHelperInstanceWhenCallingGetPowerUsageAndReadValueFailsThenFailureIsReturned, IsBmgOrCri) {
+TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceWhenCallingGetPowerUsageAndReadValueFailsThenFailureIsReturned) {
     static int readFailCount = 1;
     static int energyCounterReadCount = 0;
 
@@ -1574,7 +1587,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenSysmanProductHelperInstanceWhenCa
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenSysmanProductHelperInstanceWhenCallingGetPowerUsageThenProperValuesAreReturned, IsBmgOrCri) {
+TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceWhenCallingGetPowerUsageThenProperValuesAreReturned) {
     static int energyReadCount = 0;
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
@@ -1691,7 +1704,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenSysmanProductHelperInstanceWhenCa
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenSysmanProductHelperInstanceWhenCallingGetPowerUsageWithNullOutputPointerThenOnlyRequestedPowerValueIsRetrieved, IsBmgOrCri) {
+TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceWhenCallingGetPowerUsageWithNullOutputPointerThenOnlyRequestedPowerValueIsRetrieved) {
     static int energyReadCount = 0;
     static int instantPowerContainerReadCount = 0;
 

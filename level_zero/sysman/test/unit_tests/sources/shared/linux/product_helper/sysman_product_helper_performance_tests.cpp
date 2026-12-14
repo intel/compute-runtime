@@ -9,6 +9,7 @@
 #include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/performance/linux/mock_sysfs_performance_prelim.h"
 
@@ -18,7 +19,10 @@ namespace ult {
 
 using SysmanProductHelperPerformanceTest = ::testing::Test;
 
-HWTEST2_F(SysmanProductHelperPerformanceTest, GivenMediaPerformanceFactorWhenGettingMediaPerformanceMultiplierForProductsAtMostDg2ThenValidMultiplierIsReturned, IsAtMostDg2) {
+using SysmanProductHelperPerformanceTestAtMostDg2 = SysmanPlatformParamFixture<SysmanProductHelperPerformanceTest>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperPerformanceTestAtMostDg2, IsAtMostDg2);
+
+TEST_P(SysmanProductHelperPerformanceTestAtMostDg2, GivenMediaPerformanceFactorWhenGettingMediaPerformanceMultiplierForProductsAtMostDg2ThenValidMultiplierIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
 
     double performanceFactor = 0;

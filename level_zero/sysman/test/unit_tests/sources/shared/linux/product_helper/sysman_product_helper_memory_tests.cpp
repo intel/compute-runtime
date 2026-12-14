@@ -13,6 +13,7 @@
 #include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/memory/linux/mock_memory.h"
 #include "level_zero/sysman/test/unit_tests/sources/shared/linux/kmd_interface/mock_sysman_kmd_interface_i915.h"
@@ -1375,7 +1376,10 @@ HWTEST2_F(SysmanMultiDeviceFixture, GivenValidMemoryHandleWhenCallingZesMemoryGe
     EXPECT_EQ(state2.free, NEO::unallocatedSizeRegionFour);
 }
 
-HWTEST2_F(SysmanMultiDeviceFixture, GivenValidMemoryHandleWhenCallingZesMemoryGetStateThenVerifySysmanMemoryGetStateCallSucceedsAndHealthIsUnknown, IsNotPVC) {
+using SysmanMultiDeviceFixtureNotPVC = SysmanPlatformParamFixture<SysmanMultiDeviceFixture>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanMultiDeviceFixtureNotPVC, IsNotPVC);
+
+TEST_P(SysmanMultiDeviceFixtureNotPVC, GivenValidMemoryHandleWhenCallingZesMemoryGetStateThenVerifySysmanMemoryGetStateCallSucceedsAndHealthIsUnknown) {
 
     setupMockDrmWithMemoryType(pSysmanDeviceImp, NEO::DeviceBlobConstants::MemoryType::hbm2e);
 

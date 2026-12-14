@@ -11,6 +11,7 @@
 #include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/temperature/linux/mock_sysfs_temperature.h"
 #include "level_zero/zes_intel_gpu_sysman.h"
@@ -494,7 +495,10 @@ TEST_F(SysmanDeviceTemperatureFixture, GivenMemoryChannelNodeWhenGettingProperti
     }
 }
 
-HWTEST2_F(SysmanDeviceTemperatureFixture, GivenTemp3EmergencyNodeWhenQueryingTemperaturePropertiesThroughApiThenMemorySensorReportsVramEmergencyTemperature, IsBmgOrCri) {
+using SysmanDeviceTemperatureFixtureBmgOrCri = SysmanPlatformParamFixture<SysmanDeviceTemperatureFixture>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanDeviceTemperatureFixtureBmgOrCri, IsBmgOrCri);
+
+TEST_P(SysmanDeviceTemperatureFixtureBmgOrCri, GivenTemp3EmergencyNodeWhenQueryingTemperaturePropertiesThroughApiThenMemorySensorReportsVramEmergencyTemperature) {
     setUpHwmonKmdInterfaceXe();
     pFsAccess->memoryTemperatureExists = true;
     pFsAccess->temp3EmergencyExists = true;
@@ -621,7 +625,7 @@ TEST_F(SysmanDeviceTemperatureFixture, GivenUnknownStructureInPNextWhenGettingPr
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, temperatureImp.temperatureGetProperties(&properties));
 }
 
-HWTEST2_F(SysmanDeviceTemperatureFixture, GivenXeCriticalTemperatureNodesWhenQueryingCriticalPropertiesThroughApiThenGpuAndMemorySensorsReportCriticalTemperatures, IsBmgOrCri) {
+TEST_P(SysmanDeviceTemperatureFixtureBmgOrCri, GivenXeCriticalTemperatureNodesWhenQueryingCriticalPropertiesThroughApiThenGpuAndMemorySensorsReportCriticalTemperatures) {
     setUpHwmonKmdInterfaceXe();
     pFsAccess->memoryTemperatureExists = true;
     pFsAccess->gpuTemperatureExists = true;
@@ -710,7 +714,7 @@ TEST_F(SysmanDeviceTemperatureFixture, GivenHwmonDirectoryIsSearchedWhenInitiali
     EXPECT_EQ(mockTemperatureHwmonDir, hwmonDirRequested);
 }
 
-HWTEST2_F(SysmanDeviceTemperatureFixture, GivenNonPrivilegedUserAndHwmonMemoryTemperatureNodeWhenGettingMemoryTemperatureThenTemperatureIsReadFromSysfs, IsBmgOrCri) {
+TEST_P(SysmanDeviceTemperatureFixtureBmgOrCri, GivenNonPrivilegedUserAndHwmonMemoryTemperatureNodeWhenGettingMemoryTemperatureThenTemperatureIsReadFromSysfs) {
     setUpHwmonKmdInterfaceXe();
     pFsAccess->isRootUserResult = false;
     pFsAccess->memoryTemperatureExists = true;
@@ -723,7 +727,7 @@ HWTEST2_F(SysmanDeviceTemperatureFixture, GivenNonPrivilegedUserAndHwmonMemoryTe
     EXPECT_DOUBLE_EQ(expectedMemoryTemperature, temperature);
 }
 
-HWTEST2_F(SysmanDeviceTemperatureFixture, GivenNonPrivilegedUserAndHwmonMemoryTemperatureReadFailureWhenGettingMemoryTemperatureThenErrorIsReturned, IsBmgOrCri) {
+TEST_P(SysmanDeviceTemperatureFixtureBmgOrCri, GivenNonPrivilegedUserAndHwmonMemoryTemperatureReadFailureWhenGettingMemoryTemperatureThenErrorIsReturned) {
     setUpHwmonKmdInterfaceXe();
     pFsAccess->isRootUserResult = false;
     pFsAccess->memoryTemperatureExists = true;
@@ -736,7 +740,7 @@ HWTEST2_F(SysmanDeviceTemperatureFixture, GivenNonPrivilegedUserAndHwmonMemoryTe
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, temperatureImp.getSensorTemperature(&temperature));
 }
 
-HWTEST2_F(SysmanDeviceTemperatureFixture, GivenPrivilegedUserAndHwmonMemoryTemperatureNodeWhenGettingMemoryTemperatureThenTemperatureIsReadFromSysfs, IsBmgOrCri) {
+TEST_P(SysmanDeviceTemperatureFixtureBmgOrCri, GivenPrivilegedUserAndHwmonMemoryTemperatureNodeWhenGettingMemoryTemperatureThenTemperatureIsReadFromSysfs) {
     setUpHwmonKmdInterfaceXe();
     pFsAccess->isRootUserResult = true;
     pFsAccess->memoryTemperatureExists = true;
@@ -749,7 +753,7 @@ HWTEST2_F(SysmanDeviceTemperatureFixture, GivenPrivilegedUserAndHwmonMemoryTempe
     EXPECT_DOUBLE_EQ(expectedMemoryTemperature, temperature);
 }
 
-HWTEST2_F(SysmanDeviceTemperatureFixture, GivenNonPrivilegedUserAndMissingHwmonMemoryTemperatureNodeWhenGettingMemoryTemperatureThenTelemetryIsUsed, IsBmgOrCri) {
+TEST_P(SysmanDeviceTemperatureFixtureBmgOrCri, GivenNonPrivilegedUserAndMissingHwmonMemoryTemperatureNodeWhenGettingMemoryTemperatureThenTelemetryIsUsed) {
     setUpHwmonKmdInterfaceXe();
     pFsAccess->isRootUserResult = false;
     pFsAccess->memoryTemperatureExists = false;
@@ -761,7 +765,7 @@ HWTEST2_F(SysmanDeviceTemperatureFixture, GivenNonPrivilegedUserAndMissingHwmonM
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, temperatureImp.getSensorTemperature(&temperature));
 }
 
-HWTEST2_F(SysmanDeviceTemperatureFixture, GivenNonPrivilegedUserAndHwmonMemoryTemperatureNodeWhenGettingGpuAndGlobalTemperatureThenTelemetryIsUsed, IsBmgOrCri) {
+TEST_P(SysmanDeviceTemperatureFixtureBmgOrCri, GivenNonPrivilegedUserAndHwmonMemoryTemperatureNodeWhenGettingGpuAndGlobalTemperatureThenTelemetryIsUsed) {
     setUpHwmonKmdInterfaceXe();
     pFsAccess->isRootUserResult = false;
     pFsAccess->memoryTemperatureExists = true;
@@ -776,7 +780,7 @@ HWTEST2_F(SysmanDeviceTemperatureFixture, GivenNonPrivilegedUserAndHwmonMemoryTe
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, globalTemperatureImp.getSensorTemperature(&temperature));
 }
 
-HWTEST2_F(SysmanDeviceTemperatureFixture, GivenNonPrivilegedUserAndHwmonMemoryTemperatureNodeAndNoTelemetrySupportWhenCheckingTempModuleSupportThenTrueIsReturned, IsBmgOrCri) {
+TEST_P(SysmanDeviceTemperatureFixtureBmgOrCri, GivenNonPrivilegedUserAndHwmonMemoryTemperatureNodeAndNoTelemetrySupportWhenCheckingTempModuleSupportThenTrueIsReturned) {
     setUpHwmonKmdInterfaceXe();
     pFsAccess->isRootUserResult = false;
     pFsAccess->memoryTemperatureExists = true;
@@ -787,7 +791,7 @@ HWTEST2_F(SysmanDeviceTemperatureFixture, GivenNonPrivilegedUserAndHwmonMemoryTe
     EXPECT_TRUE(temperatureImp.isTempModuleSupported());
 }
 
-HWTEST2_F(SysmanDeviceTemperatureFixture, GivenPrivilegedUserAndHwmonMemoryTemperatureNodeAndNoTelemetrySupportWhenCheckingTempModuleSupportThenTrueIsReturned, IsBmgOrCri) {
+TEST_P(SysmanDeviceTemperatureFixtureBmgOrCri, GivenPrivilegedUserAndHwmonMemoryTemperatureNodeAndNoTelemetrySupportWhenCheckingTempModuleSupportThenTrueIsReturned) {
     setUpHwmonKmdInterfaceXe();
     pFsAccess->isRootUserResult = true;
     pFsAccess->memoryTemperatureExists = true;
@@ -798,7 +802,7 @@ HWTEST2_F(SysmanDeviceTemperatureFixture, GivenPrivilegedUserAndHwmonMemoryTempe
     EXPECT_TRUE(temperatureImp.isTempModuleSupported());
 }
 
-HWTEST2_F(SysmanDeviceTemperatureFixture, GivenNonPrivilegedUserAndHwmonMemoryTemperatureNodeAppearingAfterReInitWhenGettingMemoryTemperatureThenTemperatureIsReadFromSysfs, IsBmgOrCri) {
+TEST_P(SysmanDeviceTemperatureFixtureBmgOrCri, GivenNonPrivilegedUserAndHwmonMemoryTemperatureNodeAppearingAfterReInitWhenGettingMemoryTemperatureThenTemperatureIsReadFromSysfs) {
     setUpHwmonKmdInterfaceXe();
     pFsAccess->isRootUserResult = false;
 
@@ -815,7 +819,7 @@ HWTEST2_F(SysmanDeviceTemperatureFixture, GivenNonPrivilegedUserAndHwmonMemoryTe
     EXPECT_DOUBLE_EQ(expectedMemoryTemperature, temperature);
 }
 
-HWTEST2_F(SysmanDeviceTemperatureFixture, GivenSysfsTemperatureSupportedAndKmdInterfaceWithoutMemoryTemperatureFileNameWhenInitializingThenMemoryTemperatureNodeIsNotProbed, IsBmgOrCri) {
+TEST_P(SysmanDeviceTemperatureFixtureBmgOrCri, GivenSysfsTemperatureSupportedAndKmdInterfaceWithoutMemoryTemperatureFileNameWhenInitializingThenMemoryTemperatureNodeIsNotProbed) {
     setUpHwmonKmdInterfaceI915Upstream();
     pFsAccess->isRootUserResult = false;
     pFsAccess->memoryTemperatureExists = true;
@@ -843,7 +847,7 @@ TEST_F(SysmanDeviceTemperatureFixtureDg2, GivenProductWithoutSysfsTemperatureSup
     EXPECT_FALSE(temperatureImp.isTempModuleSupported());
 }
 
-HWTEST2_F(SysmanDeviceTemperatureFixture, GivenNonPrivilegedUserAndHwmonGpuTemperatureNodeWhenGettingGpuTemperatureThenTemperatureIsReadFromSysfs, IsBmgOrCri) {
+TEST_P(SysmanDeviceTemperatureFixtureBmgOrCri, GivenNonPrivilegedUserAndHwmonGpuTemperatureNodeWhenGettingGpuTemperatureThenTemperatureIsReadFromSysfs) {
     setUpHwmonKmdInterfaceXe();
     pFsAccess->isRootUserResult = false;
     pFsAccess->gpuTemperatureExists = true;
@@ -856,7 +860,7 @@ HWTEST2_F(SysmanDeviceTemperatureFixture, GivenNonPrivilegedUserAndHwmonGpuTempe
     EXPECT_DOUBLE_EQ(expectedGpuTemperature, temperature);
 }
 
-HWTEST2_F(SysmanDeviceTemperatureFixture, GivenNonPrivilegedUserAndHwmonGpuTemperatureReadFailureWhenGettingGpuTemperatureThenErrorIsReturned, IsBmgOrCri) {
+TEST_P(SysmanDeviceTemperatureFixtureBmgOrCri, GivenNonPrivilegedUserAndHwmonGpuTemperatureReadFailureWhenGettingGpuTemperatureThenErrorIsReturned) {
     setUpHwmonKmdInterfaceXe();
     pFsAccess->isRootUserResult = false;
     pFsAccess->gpuTemperatureExists = true;
@@ -869,7 +873,7 @@ HWTEST2_F(SysmanDeviceTemperatureFixture, GivenNonPrivilegedUserAndHwmonGpuTempe
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, temperatureImp.getSensorTemperature(&temperature));
 }
 
-HWTEST2_F(SysmanDeviceTemperatureFixture, GivenPrivilegedUserAndHwmonGpuTemperatureNodeWhenGettingGpuTemperatureThenTemperatureIsReadFromSysfs, IsBmgOrCri) {
+TEST_P(SysmanDeviceTemperatureFixtureBmgOrCri, GivenPrivilegedUserAndHwmonGpuTemperatureNodeWhenGettingGpuTemperatureThenTemperatureIsReadFromSysfs) {
     setUpHwmonKmdInterfaceXe();
     pFsAccess->isRootUserResult = true;
     pFsAccess->gpuTemperatureExists = true;
@@ -882,7 +886,7 @@ HWTEST2_F(SysmanDeviceTemperatureFixture, GivenPrivilegedUserAndHwmonGpuTemperat
     EXPECT_DOUBLE_EQ(expectedGpuTemperature, temperature);
 }
 
-HWTEST2_F(SysmanDeviceTemperatureFixture, GivenNonPrivilegedUserAndMissingHwmonGpuTemperatureNodeWhenGettingGpuTemperatureThenTelemetryIsUsed, IsBmgOrCri) {
+TEST_P(SysmanDeviceTemperatureFixtureBmgOrCri, GivenNonPrivilegedUserAndMissingHwmonGpuTemperatureNodeWhenGettingGpuTemperatureThenTelemetryIsUsed) {
     setUpHwmonKmdInterfaceXe();
     pFsAccess->isRootUserResult = false;
     pFsAccess->gpuTemperatureExists = false;
@@ -895,7 +899,7 @@ HWTEST2_F(SysmanDeviceTemperatureFixture, GivenNonPrivilegedUserAndMissingHwmonG
     EXPECT_FALSE(temperatureImp.isTempModuleSupported());
 }
 
-HWTEST2_F(SysmanDeviceTemperatureFixture, GivenNonPrivilegedUserAndHwmonGpuTemperatureNodeWhenGettingMemoryAndGlobalTemperatureThenTelemetryIsUsed, IsBmgOrCri) {
+TEST_P(SysmanDeviceTemperatureFixtureBmgOrCri, GivenNonPrivilegedUserAndHwmonGpuTemperatureNodeWhenGettingMemoryAndGlobalTemperatureThenTelemetryIsUsed) {
     setUpHwmonKmdInterfaceXe();
     pFsAccess->isRootUserResult = false;
     pFsAccess->gpuTemperatureExists = true;
@@ -910,7 +914,7 @@ HWTEST2_F(SysmanDeviceTemperatureFixture, GivenNonPrivilegedUserAndHwmonGpuTempe
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, globalTemperatureImp.getSensorTemperature(&temperature));
 }
 
-HWTEST2_F(SysmanDeviceTemperatureFixture, GivenHwmonGpuAndMemoryTemperatureNodesAndTelemetryReadIsDeniedWhenGettingGlobalTemperatureThenMaxOfHwmonGpuAndMemoryTemperatureIsReturned, IsBmgOrCri) {
+TEST_P(SysmanDeviceTemperatureFixtureBmgOrCri, GivenHwmonGpuAndMemoryTemperatureNodesAndTelemetryReadIsDeniedWhenGettingGlobalTemperatureThenMaxOfHwmonGpuAndMemoryTemperatureIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSingleTelemetryNodesSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, [](const char *pathname, int flags) -> int {
         if (std::string(pathname) == telem1TelemFileName) {
@@ -943,7 +947,7 @@ HWTEST2_F(SysmanDeviceTemperatureFixture, GivenHwmonGpuAndMemoryTemperatureNodes
     EXPECT_DOUBLE_EQ(50.0, temperature);
 }
 
-HWTEST2_F(SysmanDeviceTemperatureFixture, GivenNonPrivilegedUserAndHwmonGpuTemperatureNodeAndNoTelemetrySupportWhenCheckingTempModuleSupportThenTrueIsReturned, IsBmgOrCri) {
+TEST_P(SysmanDeviceTemperatureFixtureBmgOrCri, GivenNonPrivilegedUserAndHwmonGpuTemperatureNodeAndNoTelemetrySupportWhenCheckingTempModuleSupportThenTrueIsReturned) {
     setUpHwmonKmdInterfaceXe();
     pFsAccess->isRootUserResult = false;
     pFsAccess->gpuTemperatureExists = true;
@@ -954,7 +958,7 @@ HWTEST2_F(SysmanDeviceTemperatureFixture, GivenNonPrivilegedUserAndHwmonGpuTempe
     EXPECT_TRUE(temperatureImp.isTempModuleSupported());
 }
 
-HWTEST2_F(SysmanDeviceTemperatureFixture, GivenNonPrivilegedUserAndHwmonGpuTemperatureNodeAppearingAfterReInitWhenGettingGpuTemperatureThenTemperatureIsReadFromSysfs, IsBmgOrCri) {
+TEST_P(SysmanDeviceTemperatureFixtureBmgOrCri, GivenNonPrivilegedUserAndHwmonGpuTemperatureNodeAppearingAfterReInitWhenGettingGpuTemperatureThenTemperatureIsReadFromSysfs) {
     setUpHwmonKmdInterfaceXe();
     pFsAccess->isRootUserResult = false;
 
@@ -971,7 +975,7 @@ HWTEST2_F(SysmanDeviceTemperatureFixture, GivenNonPrivilegedUserAndHwmonGpuTempe
     EXPECT_DOUBLE_EQ(expectedGpuTemperature, temperature);
 }
 
-HWTEST2_F(SysmanDeviceTemperatureFixture, GivenSysfsTemperatureSupportedAndKmdInterfaceWithoutGpuTemperatureFileNameWhenInitializingThenGpuTemperatureNodeIsNotProbed, IsBmgOrCri) {
+TEST_P(SysmanDeviceTemperatureFixtureBmgOrCri, GivenSysfsTemperatureSupportedAndKmdInterfaceWithoutGpuTemperatureFileNameWhenInitializingThenGpuTemperatureNodeIsNotProbed) {
     setUpHwmonKmdInterfaceI915Upstream();
     pFsAccess->isRootUserResult = false;
     pFsAccess->gpuTemperatureExists = true;

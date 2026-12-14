@@ -16,6 +16,7 @@
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper_hw.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/memory/linux/mock_memory.h"
 #include "level_zero/sysman/test/unit_tests/sources/shared/linux/kmd_interface/mock_sysman_kmd_interface_i915.h"
@@ -222,7 +223,10 @@ TEST_F(SysmanDeviceMemoryFixtureI915, GivenValidMemoryHandleWhenCallingZesSysman
     }
 }
 
-HWTEST2_F(SysmanDeviceMemoryFixtureI915, GivenMemoryVendorIdExtensionWhenCallingZesMemoryGetPropertiesAndVendorIdIsNotSupportedThenZeroVendorIdAndSuccessIsReturned, IsNotCRI) {
+using SysmanDeviceMemoryFixtureI915NotCRI = SysmanPlatformParamFixture<SysmanDeviceMemoryFixtureI915>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanDeviceMemoryFixtureI915NotCRI, IsNotCRI);
+
+TEST_P(SysmanDeviceMemoryFixtureI915NotCRI, GivenMemoryVendorIdExtensionWhenCallingZesMemoryGetPropertiesAndVendorIdIsNotSupportedThenZeroVendorIdAndSuccessIsReturned) {
     auto handles = getMemoryHandles(memoryHandleComponentCount);
     for (auto handle : handles) {
         ASSERT_NE(nullptr, handle);
@@ -241,7 +245,7 @@ HWTEST2_F(SysmanDeviceMemoryFixtureI915, GivenMemoryVendorIdExtensionWhenCalling
     }
 }
 
-HWTEST2_F(SysmanDeviceMemoryFixtureI915, GivenMemoryHandleOfUnsupportedProductWhenCallingMemoryBandwidthSampleApisThenUnsupportedFeatureIsReturned, IsNotCRI) {
+TEST_P(SysmanDeviceMemoryFixtureI915NotCRI, GivenMemoryHandleOfUnsupportedProductWhenCallingMemoryBandwidthSampleApisThenUnsupportedFeatureIsReturned) {
     auto handles = getMemoryHandles(memoryHandleComponentCount);
     zes_intel_mem_bandwidth_exp_t bandwidth = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_EXP};
     uint8_t sample[64] = {};
@@ -268,7 +272,7 @@ TEST_F(SysmanDeviceMemoryFixtureI915Cri, GivenMemoryBandwidthSamplePropertiesExt
     }
 }
 
-HWTEST2_F(SysmanDeviceMemoryFixtureI915, GivenMemoryBandwidthSamplePropertiesExtensionAndUnsupportedProductWhenCallingZesMemoryGetPropertiesThenUnsupportedFeatureIsReturned, IsNotCRI) {
+TEST_P(SysmanDeviceMemoryFixtureI915NotCRI, GivenMemoryBandwidthSamplePropertiesExtensionAndUnsupportedProductWhenCallingZesMemoryGetPropertiesThenUnsupportedFeatureIsReturned) {
     auto handles = getMemoryHandles(memoryHandleComponentCount);
     for (auto handle : handles) {
         ASSERT_NE(nullptr, handle);

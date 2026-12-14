@@ -9,6 +9,7 @@
 #include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/frequency/linux/mock_sysman_frequency.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/shared/linux/kmd_interface/mock_sysman_kmd_interface_i915.h"
@@ -36,19 +37,25 @@ class SysmanProductHelperFrequencyFixture : public SysmanDeviceFixture {
 
 using IsProductXeHpSdvPlus = IsAtLeastProduct<IGFX_XE_HP_SDV>;
 
-HWTEST2_F(SysmanProductHelperFrequencyFixture, GivenFrequencyModuleWhenGettingStepSizeThenValidStepSizeIsReturned, IsProductXeHpSdvPlus) {
+using SysmanProductHelperFrequencyFixtureProductXeHpSdvPlus = SysmanPlatformParamFixture<SysmanProductHelperFrequencyFixture>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperFrequencyFixtureProductXeHpSdvPlus, IsProductXeHpSdvPlus);
+
+TEST_P(SysmanProductHelperFrequencyFixtureProductXeHpSdvPlus, GivenFrequencyModuleWhenGettingStepSizeThenValidStepSizeIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     double stepSize = 0;
     pSysmanProductHelper->getFrequencyStepSize(&stepSize);
     EXPECT_EQ(50.0, stepSize);
 }
 
-HWTEST2_F(SysmanProductHelperFrequencyFixture, GivenFrequencyModuleWhenQueryingFrequencySetRangeSupportedThenVerifySetRangeIsSupported, IsXeCore) {
+using SysmanProductHelperFrequencyFixtureXeCore = SysmanPlatformParamFixture<SysmanProductHelperFrequencyFixture>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperFrequencyFixtureXeCore, IsXeCore);
+
+TEST_P(SysmanProductHelperFrequencyFixtureXeCore, GivenFrequencyModuleWhenQueryingFrequencySetRangeSupportedThenVerifySetRangeIsSupported) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     EXPECT_EQ(true, pSysmanProductHelper->isFrequencySetRangeSupported());
 }
 
-HWTEST2_F(SysmanProductHelperFrequencyFixture, GivenThrottleReasonPL1WhenCallingGetThrottleReasonsThenVerifyCorrectReasonIsReturned, IsXeCore) {
+TEST_P(SysmanProductHelperFrequencyFixtureXeCore, GivenThrottleReasonPL1WhenCallingGetThrottleReasonsThenVerifyCorrectReasonIsReturned) {
 
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     uint32_t subdeviceId = 0;
@@ -60,7 +67,7 @@ HWTEST2_F(SysmanProductHelperFrequencyFixture, GivenThrottleReasonPL1WhenCalling
     EXPECT_EQ(throttleReason, ZES_FREQ_THROTTLE_REASON_FLAG_AVE_PWR_CAP);
 }
 
-HWTEST2_F(SysmanProductHelperFrequencyFixture, GivenThrottleReasonPL2WhenCallingGetThrottleReasonsThenVerifyCorrectReasonIsReturned, IsXeCore) {
+TEST_P(SysmanProductHelperFrequencyFixtureXeCore, GivenThrottleReasonPL2WhenCallingGetThrottleReasonsThenVerifyCorrectReasonIsReturned) {
 
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     uint32_t subdeviceId = 0;
@@ -72,7 +79,7 @@ HWTEST2_F(SysmanProductHelperFrequencyFixture, GivenThrottleReasonPL2WhenCalling
     EXPECT_EQ(throttleReason, ZES_FREQ_THROTTLE_REASON_FLAG_BURST_PWR_CAP);
 }
 
-HWTEST2_F(SysmanProductHelperFrequencyFixture, GivenThrottleReasonPL4WhenCallingGetThrottleReasonsThenVerifyCorrectReasonIsReturned, IsXeCore) {
+TEST_P(SysmanProductHelperFrequencyFixtureXeCore, GivenThrottleReasonPL4WhenCallingGetThrottleReasonsThenVerifyCorrectReasonIsReturned) {
 
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     uint32_t subdeviceId = 0;
@@ -85,7 +92,7 @@ HWTEST2_F(SysmanProductHelperFrequencyFixture, GivenThrottleReasonPL4WhenCalling
     EXPECT_EQ(throttleReason, ZES_FREQ_THROTTLE_REASON_FLAG_CURRENT_LIMIT);
 }
 
-HWTEST2_F(SysmanProductHelperFrequencyFixture, GivenThrottleThermalReasonWhenCallingGetThrottleReasonsThenVerifyCorrectReasonIsReturned, IsXeCore) {
+TEST_P(SysmanProductHelperFrequencyFixtureXeCore, GivenThrottleThermalReasonWhenCallingGetThrottleReasonsThenVerifyCorrectReasonIsReturned) {
 
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     uint32_t subdeviceId = 0;
@@ -97,7 +104,7 @@ HWTEST2_F(SysmanProductHelperFrequencyFixture, GivenThrottleThermalReasonWhenCal
     EXPECT_EQ(throttleReason, ZES_FREQ_THROTTLE_REASON_FLAG_THERMAL_LIMIT);
 }
 
-HWTEST2_F(SysmanProductHelperFrequencyFixture, GivenValidPL4AndInvalidThermalThrottleReasonWhenCallingGetThrottleReasonsThenVerifyCorrectReasonIsReturned, IsXeCore) {
+TEST_P(SysmanProductHelperFrequencyFixtureXeCore, GivenValidPL4AndInvalidThermalThrottleReasonWhenCallingGetThrottleReasonsThenVerifyCorrectReasonIsReturned) {
 
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     uint32_t subdeviceId = 0;
@@ -111,7 +118,7 @@ HWTEST2_F(SysmanProductHelperFrequencyFixture, GivenValidPL4AndInvalidThermalThr
     EXPECT_EQ(throttleReason, ZES_FREQ_THROTTLE_REASON_FLAG_CURRENT_LIMIT);
 }
 
-HWTEST2_F(SysmanProductHelperFrequencyFixture, GivenValidPL1PL2PL4AndThermalThrottleReasonsWhenCallingGetThrottleReasonsThenCorrectReasonsAreReturned, IsXeCore) {
+TEST_P(SysmanProductHelperFrequencyFixtureXeCore, GivenValidPL1PL2PL4AndThermalThrottleReasonsWhenCallingGetThrottleReasonsThenCorrectReasonsAreReturned) {
 
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     uint32_t subdeviceId = 0;
@@ -131,7 +138,7 @@ HWTEST2_F(SysmanProductHelperFrequencyFixture, GivenValidPL1PL2PL4AndThermalThro
     EXPECT_EQ(throttleReason, setAllThrottleReasons);
 }
 
-HWTEST2_F(SysmanProductHelperFrequencyFixture, GivenNoThrottleReasonsStatusWhenCallingGetThrottleReasonsThenNoThrottleReasonsAreReturned, IsXeCore) {
+TEST_P(SysmanProductHelperFrequencyFixtureXeCore, GivenNoThrottleReasonsStatusWhenCallingGetThrottleReasonsThenNoThrottleReasonsAreReturned) {
 
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     uint32_t subdeviceId = 0;
@@ -148,7 +155,7 @@ HWTEST2_F(SysmanProductHelperFrequencyFixture, GivenNoThrottleReasonsStatusWhenC
     EXPECT_EQ(throttleReason, unsetAllThrottleReasons);
 }
 
-HWTEST2_F(SysmanProductHelperFrequencyFixture, GivenThrottleReasonsStatusSysfsReadFileFailsWhenCallingGetThrottleReasonsThenNoThrottleReasonsAreReturned, IsXeCore) {
+TEST_P(SysmanProductHelperFrequencyFixtureXeCore, GivenThrottleReasonsStatusSysfsReadFileFailsWhenCallingGetThrottleReasonsThenNoThrottleReasonsAreReturned) {
 
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     uint32_t subdeviceId = 0;
@@ -159,7 +166,7 @@ HWTEST2_F(SysmanProductHelperFrequencyFixture, GivenThrottleReasonsStatusSysfsRe
     EXPECT_EQ(throttleReason, unsetAllThrottleReasons);
 }
 
-HWTEST2_F(SysmanProductHelperFrequencyFixture, GivenThrottleReasonsExceptThermalWhenCallingGetThrottleReasonsThenCorrectThrottleReasonsForMissingThermalStatusIsReturned, IsXeCore) {
+TEST_P(SysmanProductHelperFrequencyFixtureXeCore, GivenThrottleReasonsExceptThermalWhenCallingGetThrottleReasonsThenCorrectThrottleReasonsForMissingThermalStatusIsReturned) {
 
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     uint32_t subdeviceId = 0;
@@ -182,7 +189,7 @@ HWTEST2_F(SysmanProductHelperFrequencyFixture, GivenThrottleReasonsExceptThermal
     EXPECT_EQ(throttleReason, setAllThrottleReasonsExceptThermal);
 }
 
-HWTEST2_F(SysmanProductHelperFrequencyFixture, GivenThrottleReasonsPL4WhenCallingGetThrottleReasonsThenCorrectThrottleReasonsForMissingPL4StatusIsReturned, IsXeCore) {
+TEST_P(SysmanProductHelperFrequencyFixtureXeCore, GivenThrottleReasonsPL4WhenCallingGetThrottleReasonsThenCorrectThrottleReasonsForMissingPL4StatusIsReturned) {
 
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     uint32_t subdeviceId = 0;
@@ -205,7 +212,7 @@ HWTEST2_F(SysmanProductHelperFrequencyFixture, GivenThrottleReasonsPL4WhenCallin
     EXPECT_EQ(throttleReason, setAllThrottleReasonsExceptPL4);
 }
 
-HWTEST2_F(SysmanProductHelperFrequencyFixture, GivenThrottleReasonsPL2WhenCallingGetThrottleReasonsThenCorrectThrottleReasonsForMissingPL2StatusIsReturned, IsXeCore) {
+TEST_P(SysmanProductHelperFrequencyFixtureXeCore, GivenThrottleReasonsPL2WhenCallingGetThrottleReasonsThenCorrectThrottleReasonsForMissingPL2StatusIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     uint32_t subdeviceId = 0;
 
@@ -227,7 +234,7 @@ HWTEST2_F(SysmanProductHelperFrequencyFixture, GivenThrottleReasonsPL2WhenCallin
     EXPECT_EQ(throttleReason, setAllThrottleReasonsExceptPL2);
 }
 
-HWTEST2_F(SysmanProductHelperFrequencyFixture, GivenThrottleReasonsPL1WhenCallingGetThrottleReasonsThenCorrectThrottleReasonsForMissingPL1StatusIsReturned, IsXeCore) {
+TEST_P(SysmanProductHelperFrequencyFixtureXeCore, GivenThrottleReasonsPL1WhenCallingGetThrottleReasonsThenCorrectThrottleReasonsForMissingPL1StatusIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     uint32_t subdeviceId = 0;
 
@@ -249,7 +256,7 @@ HWTEST2_F(SysmanProductHelperFrequencyFixture, GivenThrottleReasonsPL1WhenCallin
     EXPECT_EQ(throttleReason, setAllThrottleReasonsExceptPL1);
 }
 
-HWTEST2_F(SysmanProductHelperFrequencyFixture, GivenValidFrequencyHandleWhenCallingZesFrequencyGetStateWithLegacyPathThenVerifyCallSucceeds, IsXeCore) {
+TEST_P(SysmanProductHelperFrequencyFixtureXeCore, GivenValidFrequencyHandleWhenCallingZesFrequencyGetStateWithLegacyPathThenVerifyCallSucceeds) {
 
     pSysfsAccess->isLegacy = true;
     pSysfsAccess->directoryExistsResult = false;
@@ -290,7 +297,10 @@ HWTEST2_F(SysmanProductHelperFrequencyFixture, GivenValidFrequencyHandleWhenCall
     }
 }
 
-HWTEST2_F(SysmanDeviceFrequencyFixture, GivenComponentCountZeroWhenEnumeratingFrequencyHandlesThenNonZeroCountIsReturnedAndCallSucceeds, IsNotBmgOrCri) {
+using SysmanDeviceFrequencyFixtureNotBmgOrCri = SysmanPlatformParamFixture<SysmanDeviceFrequencyFixture>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanDeviceFrequencyFixtureNotBmgOrCri, IsNotBmgOrCri);
+
+TEST_P(SysmanDeviceFrequencyFixtureNotBmgOrCri, GivenComponentCountZeroWhenEnumeratingFrequencyHandlesThenNonZeroCountIsReturnedAndCallSucceeds) {
     uint32_t count = 0U;
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceEnumFrequencyDomains(device->toHandle(), &count, nullptr));
@@ -306,7 +316,7 @@ HWTEST2_F(SysmanDeviceFrequencyFixture, GivenComponentCountZeroWhenEnumeratingFr
     }
 }
 
-HWTEST2_F(SysmanDeviceFrequencyFixture, GivenComponentCountZeroAndValidPtrWhenEnumeratingFrequencyHandlesThenNonZeroCountAndNoHandlesAreReturnedAndCallSucceeds, IsNotBmgOrCri) {
+TEST_P(SysmanDeviceFrequencyFixtureNotBmgOrCri, GivenComponentCountZeroAndValidPtrWhenEnumeratingFrequencyHandlesThenNonZeroCountAndNoHandlesAreReturnedAndCallSucceeds) {
     uint32_t count = 0U;
     zes_freq_handle_t handle = static_cast<zes_freq_handle_t>(0UL);
 
@@ -315,7 +325,7 @@ HWTEST2_F(SysmanDeviceFrequencyFixture, GivenComponentCountZeroAndValidPtrWhenEn
     EXPECT_EQ(handle, static_cast<zes_freq_handle_t>(0UL));
 }
 
-HWTEST2_F(SysmanDeviceFrequencyFixture, GivenComponentCountZeroWhenEnumeratingFrequencyHandlesAndMediaFreqDomainIsPresentThenNonZeroCountIsReturnedAndCallSucceeds, IsNotBmgOrCri) {
+TEST_P(SysmanDeviceFrequencyFixtureNotBmgOrCri, GivenComponentCountZeroWhenEnumeratingFrequencyHandlesAndMediaFreqDomainIsPresentThenNonZeroCountIsReturnedAndCallSucceeds) {
     pLinuxSysmanImp->getParentSysmanDeviceImp()->getRootDeviceEnvironmentRef().getMutableHardwareInfo()->capabilityTable.supportsImages = true;
     uint32_t count = 0U;
 
@@ -332,7 +342,7 @@ HWTEST2_F(SysmanDeviceFrequencyFixture, GivenComponentCountZeroWhenEnumeratingFr
     }
 }
 
-HWTEST2_F(SysmanDeviceFrequencyFixture, GivenComponentCountZeroWhenEnumeratingFrequencyHandlesAndMediaDomainIsAbsentThenNonZeroCountIsReturnedAndCallSucceeds, IsNotBmgOrCri) {
+TEST_P(SysmanDeviceFrequencyFixtureNotBmgOrCri, GivenComponentCountZeroWhenEnumeratingFrequencyHandlesAndMediaDomainIsAbsentThenNonZeroCountIsReturnedAndCallSucceeds) {
     pSysfsAccess->directoryExistsResult = false;
     pLinuxSysmanImp->getParentSysmanDeviceImp()->getRootDeviceEnvironmentRef().getMutableHardwareInfo()->capabilityTable.supportsImages = true;
     uint32_t count = 0U;
@@ -397,7 +407,10 @@ HWTEST2_F(SysmanDeviceFrequencyFixture, GivenValidFrequencyHandleAndCorrectCount
     }
 }
 
-HWTEST2_F(SysmanDeviceFrequencyFixture, GivenValidFrequencyLimitsWhenCallingFrequencySetRangeForFailures1ThenAPIExitsGracefully, IsXeCore) {
+using SysmanDeviceFrequencyFixtureXeCore = SysmanPlatformParamFixture<SysmanDeviceFrequencyFixture>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanDeviceFrequencyFixtureXeCore, IsXeCore);
+
+TEST_P(SysmanDeviceFrequencyFixtureXeCore, GivenValidFrequencyLimitsWhenCallingFrequencySetRangeForFailures1ThenAPIExitsGracefully) {
     auto subDeviceCount = pLinuxSysmanImp->getSubDeviceCount();
     ze_bool_t onSubdevice = (subDeviceCount == 0) ? false : true;
     uint32_t subdeviceId = 0;
@@ -414,7 +427,7 @@ HWTEST2_F(SysmanDeviceFrequencyFixture, GivenValidFrequencyLimitsWhenCallingFreq
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, pFrequencyImp->frequencySetRange(&limits));
 }
 
-HWTEST2_F(SysmanDeviceFrequencyFixture, GivenValidFrequencyLimitsWhenCallingFrequencySetRangeForFailures2ThenAPIExitsGracefully, IsXeCore) {
+TEST_P(SysmanDeviceFrequencyFixtureXeCore, GivenValidFrequencyLimitsWhenCallingFrequencySetRangeForFailures2ThenAPIExitsGracefully) {
     auto subDeviceCount = pLinuxSysmanImp->getSubDeviceCount();
     ze_bool_t onSubdevice = (subDeviceCount == 0) ? false : true;
     uint32_t subdeviceId = 0;
@@ -431,7 +444,7 @@ HWTEST2_F(SysmanDeviceFrequencyFixture, GivenValidFrequencyLimitsWhenCallingFreq
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, pFrequencyImp->frequencySetRange(&limits));
 }
 
-HWTEST2_F(SysmanDeviceFrequencyFixture, GivenValidFrequencyHandleWhenCallingZesFrequencySetRangeWithNewMaxLessThanOldMinThenVerifyCallSucceeds, IsXeCore) {
+TEST_P(SysmanDeviceFrequencyFixtureXeCore, GivenValidFrequencyHandleWhenCallingZesFrequencySetRangeWithNewMaxLessThanOldMinThenVerifyCallSucceeds) {
     auto handles = getFreqHandles(handleComponentCount);
     for (auto handle : handles) {
         const double startingMin = 900.0;
@@ -451,7 +464,7 @@ HWTEST2_F(SysmanDeviceFrequencyFixture, GivenValidFrequencyHandleWhenCallingZesF
     }
 }
 
-HWTEST2_F(SysmanDeviceFrequencyFixture, GivenNegativeUnityRangeSetWhenGetRangeIsCalledThenReturnsValueFromDefaultPath, IsXeCore) {
+TEST_P(SysmanDeviceFrequencyFixtureXeCore, GivenNegativeUnityRangeSetWhenGetRangeIsCalledThenReturnsValueFromDefaultPath) {
     auto handles = getFreqHandles(handleComponentCount);
     for (auto handle : handles) {
         const double negativeMin = -1;
@@ -468,7 +481,7 @@ HWTEST2_F(SysmanDeviceFrequencyFixture, GivenNegativeUnityRangeSetWhenGetRangeIs
     }
 }
 
-HWTEST2_F(SysmanDeviceFrequencyFixture, GivenValidFrequencyHandleWhenCallingZesFrequencySetRangeWithNewMinGreaterThanOldMaxThenVerifyCallSucceeds, IsXeCore) {
+TEST_P(SysmanDeviceFrequencyFixtureXeCore, GivenValidFrequencyHandleWhenCallingZesFrequencySetRangeWithNewMinGreaterThanOldMaxThenVerifyCallSucceeds) {
     auto handles = getFreqHandles(handleComponentCount);
     for (auto handle : handles) {
         const double startingMax = 600.0;
@@ -488,7 +501,7 @@ HWTEST2_F(SysmanDeviceFrequencyFixture, GivenValidFrequencyHandleWhenCallingZesF
     }
 }
 
-HWTEST2_F(SysmanDeviceFrequencyFixture, GivenInvalidFrequencyLimitsWhenCallingFrequencySetRangeThenVerifyFrequencySetRangeTestReturnsError, IsXeCore) {
+TEST_P(SysmanDeviceFrequencyFixtureXeCore, GivenInvalidFrequencyLimitsWhenCallingFrequencySetRangeThenVerifyFrequencySetRangeTestReturnsError) {
     auto subDeviceCount = pLinuxSysmanImp->getSubDeviceCount();
     ze_bool_t onSubdevice = (subDeviceCount == 0) ? false : true;
     uint32_t subdeviceId = 0;
@@ -501,7 +514,7 @@ HWTEST2_F(SysmanDeviceFrequencyFixture, GivenInvalidFrequencyLimitsWhenCallingFr
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, pFrequencyImp->frequencySetRange(&limits));
 }
 
-HWTEST2_F(SysmanDeviceFrequencyFixture, GivenValidFrequencyHandleWhenCallingZesFrequencySetRangeWithLegacyPathThenVerifyCallSucceeds, IsXeCore) {
+TEST_P(SysmanDeviceFrequencyFixtureXeCore, GivenValidFrequencyHandleWhenCallingZesFrequencySetRangeWithLegacyPathThenVerifyCallSucceeds) {
     pSysfsAccess->isLegacy = true;
     pSysfsAccess->directoryExistsResult = false;
     for (auto handle : pSysmanDeviceImp->pFrequencyHandleContext->handleList) {
@@ -524,7 +537,10 @@ HWTEST2_F(SysmanDeviceFrequencyFixture, GivenValidFrequencyHandleWhenCallingZesF
     }
 }
 
-HWTEST2_F(FreqMultiDeviceFixture, GivenValidFrequencyHandleWhenCallingZesFrequencyGetPropertiesThenSuccessIsReturned, IsNotBmgOrCri) {
+using FreqMultiDeviceFixtureNotBmgOrCri = SysmanPlatformParamFixture<FreqMultiDeviceFixture>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(FreqMultiDeviceFixtureNotBmgOrCri, IsNotBmgOrCri);
+
+TEST_P(FreqMultiDeviceFixtureNotBmgOrCri, GivenValidFrequencyHandleWhenCallingZesFrequencyGetPropertiesThenSuccessIsReturned) {
     uint32_t count = 0U;
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceEnumFrequencyDomains(device->toHandle(), &count, nullptr));
     EXPECT_EQ(count, multiHandleComponentCount);

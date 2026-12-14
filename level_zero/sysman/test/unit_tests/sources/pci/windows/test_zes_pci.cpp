@@ -12,6 +12,7 @@
 
 #include "level_zero/sysman/source/sysman_const.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/pci/windows/mock_pci.h"
 #include "level_zero/sysman/test/unit_tests/sources/windows/mock_sysman_fixture.h"
 
@@ -222,7 +223,10 @@ TEST_F(SysmanDevicePciFixture, GivenValidSysmanHandleWhenCallingzetSysmanPciGetB
     }
 }
 
-HWTEST2_F(SysmanDevicePciFixture, GivenValidSysmanHandleWhenCallingzesPciGetStatsThenCallReturnsUnsupported, IsAtMostDg2) {
+using SysmanDevicePciFixtureAtMostDg2 = SysmanPlatformParamFixture<SysmanDevicePciFixture>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanDevicePciFixtureAtMostDg2, IsAtMostDg2);
+
+TEST_P(SysmanDevicePciFixtureAtMostDg2, GivenValidSysmanHandleWhenCallingzesPciGetStatsThenCallReturnsUnsupported) {
     zes_pci_stats_t stats;
     ze_result_t result = zesDevicePciGetStats(pSysmanDevice->toHandle(), &stats);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -323,7 +327,10 @@ TEST_F(SysmanDevicePciFixtureBmg, GivenValidSysmanHandleWhenCallingGetProperties
     delete pPciImp;
 }
 
-HWTEST2_F(SysmanDevicePciFixture, GivenValidSysmanHandleWhenCallingGetPropertiesThenPropertiesAreSetToFalse, IsNotBmgOrCri) {
+using SysmanDevicePciFixtureNotBmgOrCri = SysmanPlatformParamFixture<SysmanDevicePciFixture>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanDevicePciFixtureNotBmgOrCri, IsNotBmgOrCri);
+
+TEST_P(SysmanDevicePciFixtureNotBmgOrCri, GivenValidSysmanHandleWhenCallingGetPropertiesThenPropertiesAreSetToFalse) {
     zes_pci_properties_t properties = {};
     WddmPciImp *pPciImp = new WddmPciImp(pOsSysman);
     EXPECT_EQ(ZE_RESULT_SUCCESS, pPciImp->getProperties(&properties));

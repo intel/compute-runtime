@@ -12,6 +12,7 @@
 #include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/memory/linux/mock_memory.h"
 #include "level_zero/sysman/test/unit_tests/sources/shared/linux/kmd_interface/mock_sysman_kmd_interface_xe.h"
@@ -89,7 +90,10 @@ static int mockOpenSuccess(const char *pathname, int flags) {
     return returnValue;
 }
 
-HWTEST2_F(SysmanProductHelperMemoryXeTest, GivenSysmanProductHelperInstanceWhenCallingGetMemoryPropertiesThenVerifyCallSucceeds, IsWithinXeCoreAndXe2HpgCore) {
+using SysmanProductHelperMemoryXeTestWithinXeCoreAndXe2HpgCore = SysmanPlatformParamFixture<SysmanProductHelperMemoryXeTest>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperMemoryXeTestWithinXeCoreAndXe2HpgCore, IsWithinXeCoreAndXe2HpgCore);
+
+TEST_P(SysmanProductHelperMemoryXeTestWithinXeCoreAndXe2HpgCore, GivenSysmanProductHelperInstanceWhenCallingGetMemoryPropertiesThenVerifyCallSucceeds) {
     auto pDrm = setUpMemoryDrmForXeProductHelperTest(pSysmanDeviceImp);
     pDrm->setMemoryType(NEO::DeviceBlobConstants::MemoryType::hbm2e);
     pDrm->setMemoryInfoWithDefaultRegions();
@@ -124,7 +128,7 @@ HWTEST2_F(SysmanProductHelperMemoryXeTest, GivenSysmanProductHelperInstanceWhenC
     }
 }
 
-HWTEST2_F(SysmanProductHelperMemoryXeTest, GivenSysmanProductHelperInstanceAndNoMemoryInfoAvailableWhenCallingGetMemoryPropertiesThenPhysicalSizeIsZero, IsWithinXeCoreAndXe2HpgCore) {
+TEST_P(SysmanProductHelperMemoryXeTestWithinXeCoreAndXe2HpgCore, GivenSysmanProductHelperInstanceAndNoMemoryInfoAvailableWhenCallingGetMemoryPropertiesThenPhysicalSizeIsZero) {
     if (defaultHwInfo->capabilityTable.isIntegratedDevice) {
         GTEST_SKIP();
     }
@@ -155,7 +159,7 @@ HWTEST2_F(SysmanProductHelperMemoryXeTest, GivenSysmanProductHelperInstanceAndNo
     errno = previousErrno;
 }
 
-HWTEST2_F(SysmanProductHelperMemoryXeTest, GivenSysmanProductHelperInstanceAndNoMemoryInfoAvailableWithNonEnodevWhenCallingGetMemoryPropertiesThenPhysicalSizeIsZero, IsWithinXeCoreAndXe2HpgCore) {
+TEST_P(SysmanProductHelperMemoryXeTestWithinXeCoreAndXe2HpgCore, GivenSysmanProductHelperInstanceAndNoMemoryInfoAvailableWithNonEnodevWhenCallingGetMemoryPropertiesThenPhysicalSizeIsZero) {
     if (defaultHwInfo->capabilityTable.isIntegratedDevice) {
         GTEST_SKIP();
     }
@@ -588,14 +592,20 @@ HWTEST2_F(SysmanProductHelperMemoryXeTest, GivenSysmanProductHelperInstanceWhenC
     EXPECT_EQ(properties.busWidth, -1);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryXeTest, GivenSysmanProductHelperInstanceWhenCallingGetNumberOfMemoryChannelsAndDeviceIsNotBMGThenErrorIsReturned, IsNotBMG) {
+using SysmanProductHelperMemoryXeTestNotBMG = SysmanPlatformParamFixture<SysmanProductHelperMemoryXeTest>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperMemoryXeTestNotBMG, IsNotBMG);
+
+TEST_P(SysmanProductHelperMemoryXeTestNotBMG, GivenSysmanProductHelperInstanceWhenCallingGetNumberOfMemoryChannelsAndDeviceIsNotBMGThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     uint32_t numChannels = 0;
     ze_result_t result = pSysmanProductHelper->getNumberOfMemoryChannels(pLinuxSysmanImp, &numChannels);
     EXPECT_EQ(result, ZE_RESULT_ERROR_NOT_AVAILABLE);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryXeTest, GivenSysmanProductHelperInstanceAndNoTelemNodesAvailableWhenCallingGetMemoryBandwidthThenErrorIsReturned, IsAtLeastXe2HpgCore) {
+using SysmanProductHelperMemoryXeTestAtLeastXe2HpgCore = SysmanPlatformParamFixture<SysmanProductHelperMemoryXeTest>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperMemoryXeTestAtLeastXe2HpgCore, IsAtLeastXe2HpgCore);
+
+TEST_P(SysmanProductHelperMemoryXeTestAtLeastXe2HpgCore, GivenSysmanProductHelperInstanceAndNoTelemNodesAvailableWhenCallingGetMemoryBandwidthThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     zes_mem_bandwidth_t memBandwidth = {};
     uint32_t subdeviceId = 0;
@@ -1566,7 +1576,10 @@ HWTEST2_F(SysmanProductHelperMemoryBandwidthSampleTest, GivenSamplesWithDifferen
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, pSysmanProductHelper->calculateMemoryBandwidthFromSamples(pLinuxSysmanImp, subdeviceId, startSample.size(), startSample.data(), endSample.data(), &bandwidth));
 }
 
-HWTEST2_F(SysmanProductHelperMemoryXeTest, GivenSysmanProductHelperInstanceWhenCallingMemoryBandwidthSampleFunctionsThenUnsupportedFeatureIsReturned, IsNotCRI) {
+using SysmanProductHelperMemoryXeTestNotCRI = SysmanPlatformParamFixture<SysmanProductHelperMemoryXeTest>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperMemoryXeTestNotCRI, IsNotCRI);
+
+TEST_P(SysmanProductHelperMemoryXeTestNotCRI, GivenSysmanProductHelperInstanceWhenCallingMemoryBandwidthSampleFunctionsThenUnsupportedFeatureIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     zes_intel_mem_bandwidth_sample_properties_exp_t properties = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_PROPERTIES_EXP};
     zes_intel_mem_bandwidth_exp_t bandwidth = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_EXP};

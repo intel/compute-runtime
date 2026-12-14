@@ -10,6 +10,7 @@
 
 #include "level_zero/sysman/source/api/ras/linux/ras_util/sysman_ras_util.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/ras/linux/mock_sysman_ras.h"
 #include "level_zero/sysman/test/unit_tests/sources/shared/linux/kmd_interface/mock_sysman_kmd_interface_i915.h"
@@ -86,7 +87,10 @@ struct SysmanRasFixture : public SysmanDeviceFixture {
     }
 };
 
-HWTEST2_F(SysmanRasFixture, GivenValidSysmanHandleWhenRetrievingRasHandlesInThenSuccessReturn, IsGtRasSupportedProduct) {
+using SysmanRasFixtureGtRasSupportedProduct = SysmanPlatformParamFixture<SysmanRasFixture>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanRasFixtureGtRasSupportedProduct, IsGtRasSupportedProduct);
+
+TEST_P(SysmanRasFixtureGtRasSupportedProduct, GivenValidSysmanHandleWhenRetrievingRasHandlesInThenSuccessReturn) {
     uint32_t count = 0;
     ze_result_t result = zesDeviceEnumRasErrorSets(device->toHandle(), &count, NULL);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
@@ -102,7 +106,7 @@ HWTEST2_F(SysmanRasFixture, GivenValidSysmanHandleWhenRetrievingRasHandlesInThen
     }
 }
 
-HWTEST2_F(SysmanRasFixture, GivenValidRasHandlesWhenCallingReInitOnRasHandleContextThenHandlesRemainValidAndPropertiesCanStillBeQueried, IsGtRasSupportedProduct) {
+TEST_P(SysmanRasFixtureGtRasSupportedProduct, GivenValidRasHandlesWhenCallingReInitOnRasHandleContextThenHandlesRemainValidAndPropertiesCanStillBeQueried) {
     auto handles = getRasHandles(mockHandleCount);
     ASSERT_EQ(mockHandleCount, static_cast<uint32_t>(handles.size()));
 
@@ -116,7 +120,7 @@ HWTEST2_F(SysmanRasFixture, GivenValidRasHandlesWhenCallingReInitOnRasHandleCont
     }
 }
 
-HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenGettingRasPropertiesThenSuccessIsReturned, IsGtRasSupportedProduct) {
+TEST_P(SysmanRasFixtureGtRasSupportedProduct, GivenValidRasHandleWhenGettingRasPropertiesThenSuccessIsReturned) {
     auto handles = getRasHandles(mockHandleCount);
     bool correctable = true;
 
@@ -136,7 +140,7 @@ HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenGettingRasPropertiesThenSucce
     }
 }
 
-HWTEST2_F(SysmanRasFixture, GivenValidOsSysmanPointerWhenRetrievingSupportedRasErrorsForGtAndIfReadSymLinkFailsThenNoSupportedErrorTypeIsReturned, IsGtRasSupportedProduct) {
+TEST_P(SysmanRasFixtureGtRasSupportedProduct, GivenValidOsSysmanPointerWhenRetrievingSupportedRasErrorsForGtAndIfReadSymLinkFailsThenNoSupportedErrorTypeIsReturned) {
     std::set<zes_ras_error_type_t> errorType = {};
 
     pSysfsAccess->mockReadSymLinkResult = true;
@@ -145,7 +149,7 @@ HWTEST2_F(SysmanRasFixture, GivenValidOsSysmanPointerWhenRetrievingSupportedRasE
     EXPECT_EQ(errorType.size(), 0u);
 }
 
-HWTEST2_F(SysmanRasFixture, GivenValidOsSysmanPointerWhenRetrievingSupportedRasErrorsForGtAndIfListDirectoryFailsThenNoSupportedErrorTypeIsReturned, IsGtRasSupportedProduct) {
+TEST_P(SysmanRasFixtureGtRasSupportedProduct, GivenValidOsSysmanPointerWhenRetrievingSupportedRasErrorsForGtAndIfListDirectoryFailsThenNoSupportedErrorTypeIsReturned) {
     std::set<zes_ras_error_type_t> errorType = {};
 
     pFsAccess->mockReadDirectoryFailure = true;
@@ -165,7 +169,7 @@ TEST_F(SysmanRasFixturePvc, GivenValidOsSysmanPointerWhenRetrievingSupportedRasE
     EXPECT_EQ(errorType.size(), 0u);
 }
 
-HWTEST2_F(SysmanRasFixture, GivenValidSysmanHandleWhenRetrievingRasHandlesIfRasEventsAreAbsentThenZeroHandlesAreCreated, IsGtRasSupportedProduct) {
+TEST_P(SysmanRasFixtureGtRasSupportedProduct, GivenValidSysmanHandleWhenRetrievingRasHandlesIfRasEventsAreAbsentThenZeroHandlesAreCreated) {
     pFsAccess->mockReadDirectoryWithoutRasEvents = true;
 
     pLinuxSysmanImp->pFwUtilInterface = nullptr;
@@ -215,7 +219,7 @@ TEST_F(SysmanRasFixturePvc, GivenValidSysmanHandleWhenRetrievingRasHandlesIfRasE
     EXPECT_EQ(count, 0u);
 }
 
-HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingzesRasGetStateForGtThenSuccessIsReturned, IsGtRasSupportedProduct) {
+TEST_P(SysmanRasFixtureGtRasSupportedProduct, GivenValidRasHandleWhenCallingzesRasGetStateForGtThenSuccessIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, [](const char *path, char *buf, size_t bufsize) -> int {
         constexpr size_t sizeofPath = sizeof("/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:01.0/0000:03:00.0");
@@ -261,7 +265,7 @@ HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingzesRasGetStateForGtThe
     }
 }
 
-HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingRasGetStateForGtAfterClearThenSuccessIsReturned, IsGtRasSupportedProduct) {
+TEST_P(SysmanRasFixtureGtRasSupportedProduct, GivenValidRasHandleWhenCallingRasGetStateForGtAfterClearThenSuccessIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, [](const char *path, char *buf, size_t bufsize) -> int {
         constexpr size_t sizeofPath = sizeof("/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:01.0/0000:03:00.0");
@@ -387,7 +391,7 @@ TEST_F(SysmanRasFixturePvc, GivenValidRasHandleWhenCallingzesRasGetStateForHbmWi
     }
 }
 
-HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingzesRasGeStateWithClearOptionWithoutPermissionsThenFailureIsReturned, IsGtRasSupportedProduct) {
+TEST_P(SysmanRasFixtureGtRasSupportedProduct, GivenValidRasHandleWhenCallingzesRasGeStateWithClearOptionWithoutPermissionsThenFailureIsReturned) {
 
     pFsAccess->mockRootUser = true;
 
@@ -400,7 +404,7 @@ HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingzesRasGeStateWithClear
     }
 }
 
-HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingzesRasGetStateForGtInterfaceAndUnableToRetrieveConfigValuesAndOtherInterfacesAreAbsentThenFailureIsReturned, IsGtRasSupportedProduct) {
+TEST_P(SysmanRasFixtureGtRasSupportedProduct, GivenValidRasHandleWhenCallingzesRasGetStateForGtInterfaceAndUnableToRetrieveConfigValuesAndOtherInterfacesAreAbsentThenFailureIsReturned) {
 
     pFsAccess->mockReadFileFailure = true;
 
@@ -412,7 +416,7 @@ HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingzesRasGetStateForGtInt
     }
 }
 
-HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingzesRasGetStateForGtInterfaceAndPerfEventOpenFailsAndOtherInterfacesAreAbsentThenFailureIsReturned, IsGtRasSupportedProduct) {
+TEST_P(SysmanRasFixtureGtRasSupportedProduct, GivenValidRasHandleWhenCallingzesRasGetStateForGtInterfaceAndPerfEventOpenFailsAndOtherInterfacesAreAbsentThenFailureIsReturned) {
 
     pPmuInterface->mockPerfEvent = true;
 
@@ -424,7 +428,7 @@ HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingzesRasGetStateForGtInt
     }
 }
 
-HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingZesRasGetStateForGtInterfaceAndPerfEventOpenFailsWithPermissionErrorThenInsufficientPermissionsIsReturned, IsGtRasSupportedProduct) {
+TEST_P(SysmanRasFixtureGtRasSupportedProduct, GivenValidRasHandleWhenCallingZesRasGetStateForGtInterfaceAndPerfEventOpenFailsWithPermissionErrorThenInsufficientPermissionsIsReturned) {
 
     pPmuInterface->mockPerfEvent = true;
     pPmuInterface->mockErrorNumber = EACCES;
@@ -437,7 +441,7 @@ HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingZesRasGetStateForGtInt
     }
 }
 
-HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingzesRasGetStateForGtInterfaceAndPmuReadFailsAndOtherInterfacesAreAbsentThenFailureIsReturned, IsGtRasSupportedProduct) {
+TEST_P(SysmanRasFixtureGtRasSupportedProduct, GivenValidRasHandleWhenCallingzesRasGetStateForGtInterfaceAndPmuReadFailsAndOtherInterfacesAreAbsentThenFailureIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, [](const char *path, char *buf, size_t bufsize) -> int {
         constexpr size_t sizeofPath = sizeof("/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:01.0/0000:03:00.0");
         strcpy_s(buf, sizeofPath, "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:01.0/0000:03:00.0");
@@ -461,7 +465,7 @@ HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingzesRasGetStateForGtInt
     }
 }
 
-HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingZesRasGetStateForGtInterfaceAndPmuReadFailsWithPermissionErrorThenInsufficientPermissionsIsReturned, IsGtRasSupportedProduct) {
+TEST_P(SysmanRasFixtureGtRasSupportedProduct, GivenValidRasHandleWhenCallingZesRasGetStateForGtInterfaceAndPmuReadFailsWithPermissionErrorThenInsufficientPermissionsIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, [](const char *path, char *buf, size_t bufsize) -> int {
         constexpr size_t sizeofPath = sizeof("/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:01.0/0000:03:00.0");
@@ -487,7 +491,7 @@ HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingZesRasGetStateForGtInt
     }
 }
 
-HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingzesRasGetStateForGtInterfaceWithClearAndPmuReadFailsAndOtherInterfacesAreAbsentThenFailureIsReturned, IsGtRasSupportedProduct) {
+TEST_P(SysmanRasFixtureGtRasSupportedProduct, GivenValidRasHandleWhenCallingzesRasGetStateForGtInterfaceWithClearAndPmuReadFailsAndOtherInterfacesAreAbsentThenFailureIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, [](const char *path, char *buf, size_t bufsize) -> int {
         constexpr size_t sizeofPath = sizeof("/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:01.0/0000:03:00.0");
@@ -512,7 +516,7 @@ HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingzesRasGetStateForGtInt
     }
 }
 
-HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingzesGetRasStateForGtInterfaceAndPMUGetEventTypeFailsAndOtherInterfacesAreAbsentThenFailureIsReturned, IsGtRasSupportedProduct) {
+TEST_P(SysmanRasFixtureGtRasSupportedProduct, GivenValidRasHandleWhenCallingzesGetRasStateForGtInterfaceAndPMUGetEventTypeFailsAndOtherInterfacesAreAbsentThenFailureIsReturned) {
 
     pFsAccess->mockReadVal = true;
 
@@ -524,7 +528,7 @@ HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingzesGetRasStateForGtInt
     }
 }
 
-HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingzesGetRasStateAndFirmwareInterfaceIsAbsentOtherInterfacesAreAlsoAbsentThenFailureIsReturned, IsGtRasSupportedProduct) {
+TEST_P(SysmanRasFixtureGtRasSupportedProduct, GivenValidRasHandleWhenCallingzesGetRasStateAndFirmwareInterfaceIsAbsentOtherInterfacesAreAlsoAbsentThenFailureIsReturned) {
 
     pFsAccess->mockReadVal = true;
 
@@ -537,7 +541,7 @@ HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingzesGetRasStateAndFirmw
     }
 }
 
-HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingzesRasGetConfigAfterzesRasSetConfigThenSuccessIsReturned, IsGtRasSupportedProduct) {
+TEST_P(SysmanRasFixtureGtRasSupportedProduct, GivenValidRasHandleWhenCallingzesRasGetConfigAfterzesRasSetConfigThenSuccessIsReturned) {
     auto handles = getRasHandles(mockHandleCount);
     for (auto handle : handles) {
         ASSERT_NE(nullptr, handle);
@@ -554,7 +558,7 @@ HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingzesRasGetConfigAfterze
     }
 }
 
-HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingzesRasSetConfigWithoutPermissionThenFailureIsReturned, IsGtRasSupportedProduct) {
+TEST_P(SysmanRasFixtureGtRasSupportedProduct, GivenValidRasHandleWhenCallingzesRasSetConfigWithoutPermissionThenFailureIsReturned) {
 
     pFsAccess->mockRootUser = true;
 
@@ -569,7 +573,7 @@ HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingzesRasSetConfigWithout
     }
 }
 
-HWTEST2_F(SysmanRasFixture, SysmanRasFixture_GivenValidRasHandleWhenCallingzesRasGetStateAndReadSymLinkFailsDuringInitAndOtherInterfacesAreAbsentThenVerifyNoHandlesAreReturned, IsGtRasSupportedProduct) {
+TEST_P(SysmanRasFixtureGtRasSupportedProduct, SysmanRasFixture_GivenValidRasHandleWhenCallingzesRasGetStateAndReadSymLinkFailsDuringInitAndOtherInterfacesAreAbsentThenVerifyNoHandlesAreReturned) {
 
     pSysfsAccess->mockReadSymLinkStatus = ZE_RESULT_ERROR_NOT_AVAILABLE;
 
@@ -579,7 +583,7 @@ HWTEST2_F(SysmanRasFixture, SysmanRasFixture_GivenValidRasHandleWhenCallingzesRa
     EXPECT_EQ(0u, count);
 }
 
-HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingzesRasGetStateAndListDirectoryFailsDuringInitAndOtherInterfacesAreAbsentThenVerifyNoHandlesAreReturned, IsGtRasSupportedProduct) {
+TEST_P(SysmanRasFixtureGtRasSupportedProduct, GivenValidRasHandleWhenCallingzesRasGetStateAndListDirectoryFailsDuringInitAndOtherInterfacesAreAbsentThenVerifyNoHandlesAreReturned) {
 
     pFsAccess->mockListDirectoryStatus = ZE_RESULT_ERROR_NOT_AVAILABLE;
     uint32_t count = 0;
@@ -588,7 +592,7 @@ HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingzesRasGetStateAndListD
     EXPECT_EQ(0u, count);
 }
 
-HWTEST2_F(SysmanRasFixture, GivenValidRasHandleAndHandleCountZeroWhenCallingReInitThenValidCountIsReturnedAndVerifyzesDeviceEnumRasErrorSetsSucceeds, IsGtRasSupportedProduct) {
+TEST_P(SysmanRasFixtureGtRasSupportedProduct, GivenValidRasHandleAndHandleCountZeroWhenCallingReInitThenValidCountIsReturnedAndVerifyzesDeviceEnumRasErrorSetsSucceeds) {
     uint32_t count = 0;
     ze_result_t result = zesDeviceEnumRasErrorSets(device->toHandle(), &count, NULL);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
@@ -689,7 +693,10 @@ struct SysmanRasMultiDeviceFixture : public SysmanMultiDeviceFixture {
         return handles;
     }
 };
-HWTEST2_F(SysmanRasMultiDeviceFixture, GivenValidSysmanHandleWithMultiDeviceWhenRetrievingRasHandlesThenSuccessIsReturned, IsGtRasSupportedProduct) {
+using SysmanRasMultiDeviceFixtureGtRasSupportedProduct = SysmanPlatformParamFixture<SysmanRasMultiDeviceFixture>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanRasMultiDeviceFixtureGtRasSupportedProduct, IsGtRasSupportedProduct);
+
+TEST_P(SysmanRasMultiDeviceFixtureGtRasSupportedProduct, GivenValidSysmanHandleWithMultiDeviceWhenRetrievingRasHandlesThenSuccessIsReturned) {
 
     L0::Sysman::RasHandleContext *pRasHandleContext = new L0::Sysman::RasHandleContext(pSysmanDeviceImp->pOsSysman);
     uint32_t count = 0;
@@ -698,7 +705,7 @@ HWTEST2_F(SysmanRasMultiDeviceFixture, GivenValidSysmanHandleWithMultiDeviceWhen
     EXPECT_EQ((count > 0), true);
     delete pRasHandleContext;
 }
-HWTEST2_F(SysmanRasMultiDeviceFixture, GivenValidSysmanHandleWhenRetrievingRasHandlesThenSuccessIsReturned, IsGtRasSupportedProduct) {
+TEST_P(SysmanRasMultiDeviceFixtureGtRasSupportedProduct, GivenValidSysmanHandleWhenRetrievingRasHandlesThenSuccessIsReturned) {
     uint32_t count = 0;
     ze_result_t result = zesDeviceEnumRasErrorSets(device->toHandle(), &count, NULL);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
@@ -713,7 +720,7 @@ HWTEST2_F(SysmanRasMultiDeviceFixture, GivenValidSysmanHandleWhenRetrievingRasHa
         EXPECT_NE(handle, nullptr);
     }
 }
-HWTEST2_F(SysmanRasMultiDeviceFixture, GivenValidHandleWhenGettingRasPropertiesThenSuccessIsReturned, IsGtRasSupportedProduct) {
+TEST_P(SysmanRasMultiDeviceFixtureGtRasSupportedProduct, GivenValidHandleWhenGettingRasPropertiesThenSuccessIsReturned) {
     zes_ras_properties_t properties = {};
     bool isSubDevice = true;
     uint32_t subDeviceId = 0u;
@@ -725,7 +732,7 @@ HWTEST2_F(SysmanRasMultiDeviceFixture, GivenValidHandleWhenGettingRasPropertiesT
     delete pLinuxRasImp;
 }
 
-HWTEST2_F(SysmanRasMultiDeviceFixture, GivenValidRasHandleWhenCallingzesRasGetStateForGtThenSuccessIsReturned, IsGtRasSupportedProduct) {
+TEST_P(SysmanRasMultiDeviceFixtureGtRasSupportedProduct, GivenValidRasHandleWhenCallingzesRasGetStateForGtThenSuccessIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, [](const char *path, char *buf, size_t bufsize) -> int {
         constexpr size_t sizeofPath = sizeof("/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:01.0/0000:03:00.0");

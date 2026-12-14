@@ -11,6 +11,7 @@
 #include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/pci/linux/mock_sysfs_pci.h"
 
@@ -584,19 +585,25 @@ HWTEST2_F(SysmanProductHelperPciTest, GivenValidSysmanDeviceHandleWhenDeviceGetP
     EXPECT_EQ(mockLtssmState, configState.linkPresentState);
 }
 
-HWTEST2_F(SysmanProductHelperPciTest, GivenSysmanProductHelperInstanceWhenGetPciConfigStateIsCalledThenCallFails, IsNotCRI) {
+using SysmanProductHelperPciTestNotCRI = SysmanPlatformParamFixture<SysmanProductHelperPciTest>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperPciTestNotCRI, IsNotCRI);
+
+TEST_P(SysmanProductHelperPciTestNotCRI, GivenSysmanProductHelperInstanceWhenGetPciConfigStateIsCalledThenCallFails) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     zes_intel_pci_config_exp_state_t configState = {};
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pSysmanProductHelper->getPciConfigState(&configState, pLinuxSysmanImp));
 }
 
-HWTEST2_F(SysmanProductHelperPciTest, GivenSysmanProductHelperInstanceWhenGetPciStatsIsCalledThenCallFails, IsNotBmgOrCri) {
+using SysmanProductHelperPciTestNotBmgOrCri = SysmanPlatformParamFixture<SysmanProductHelperPciTest>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperPciTestNotBmgOrCri, IsNotBmgOrCri);
+
+TEST_P(SysmanProductHelperPciTestNotBmgOrCri, GivenSysmanProductHelperInstanceWhenGetPciStatsIsCalledThenCallFails) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     zes_pci_stats_t stats;
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pSysmanProductHelper->getPciStats(&stats, pLinuxSysmanImp));
 }
 
-HWTEST2_F(SysmanProductHelperPciTest, GivenSysmanProductHelperInstanceWhenGetPciPropertiesIsCalledThenCallFails, IsNotBmgOrCri) {
+TEST_P(SysmanProductHelperPciTestNotBmgOrCri, GivenSysmanProductHelperInstanceWhenGetPciPropertiesIsCalledThenCallFails) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
 
     zes_pci_properties_t properties = {};

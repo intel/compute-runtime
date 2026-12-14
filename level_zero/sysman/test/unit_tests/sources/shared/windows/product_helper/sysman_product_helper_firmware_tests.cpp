@@ -8,6 +8,7 @@
 #include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/firmware/windows/mock_zes_sysman_firmware.h"
 
 #include <algorithm>
@@ -16,7 +17,10 @@ namespace L0 {
 namespace Sysman {
 namespace ult {
 
-HWTEST2_F(ZesFirmwareFixture, GivenComponentCountZeroWhenCallingZesFirmwareGetThenZeroCountIsReturnedAndVerifyZesFirmwareGetCallSucceeds, IsNotBMG) {
+using ZesFirmwareFixtureNotBMG = SysmanPlatformParamFixture<ZesFirmwareFixture>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(ZesFirmwareFixtureNotBMG, IsNotBMG);
+
+TEST_P(ZesFirmwareFixtureNotBMG, GivenComponentCountZeroWhenCallingZesFirmwareGetThenZeroCountIsReturnedAndVerifyZesFirmwareGetCallSucceeds) {
     std::vector<zes_firmware_handle_t> firmwareHandle{};
     uint32_t count = 0;
 

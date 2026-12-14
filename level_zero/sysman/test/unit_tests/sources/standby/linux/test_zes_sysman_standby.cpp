@@ -12,6 +12,7 @@
 
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper_hw.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/shared/linux/kmd_interface/mock_sysman_kmd_interface_i915.h"
 #include "level_zero/sysman/test/unit_tests/sources/standby/linux/mock_sysfs_standby.h"
@@ -102,7 +103,10 @@ TEST_F(ZesStandbyFixtureI915, GivenValidDeviceHandleAndStandbyNotSupportedWhenCa
     EXPECT_EQ(count, 0u);
 }
 
-HWTEST2_F(ZesStandbyFixtureI915, GivenComponentCountZeroWhenCallingZesDeviceEnumStandbyDomainsThenNonZeroCountIsReturned, IsXeCore) {
+using ZesStandbyFixtureI915XeCore = SysmanPlatformParamFixture<ZesStandbyFixtureI915>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(ZesStandbyFixtureI915XeCore, IsXeCore);
+
+TEST_P(ZesStandbyFixtureI915XeCore, GivenComponentCountZeroWhenCallingZesDeviceEnumStandbyDomainsThenNonZeroCountIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsStat)> mockStat(&NEO::SysCalls::sysCallsStat, [](const std::string &filePath, struct stat *statbuf) -> int {
         statbuf->st_mode = S_IRUSR;
@@ -151,7 +155,7 @@ HWTEST2_F(ZesStandbyFixtureI915, GivenComponentCountZeroWhenCallingZesDeviceEnum
     pSysmanDeviceImp->pStandbyHandleContext->handleList.pop_back();
 }
 
-HWTEST2_F(ZesStandbyFixtureI915, GivenValidStandbyHandleWhenCallingZesStandbyGetPropertiesThenCallSucceeds, IsXeCore) {
+TEST_P(ZesStandbyFixtureI915XeCore, GivenValidStandbyHandleWhenCallingZesStandbyGetPropertiesThenCallSucceeds) {
 
     mockKMDInterfaceSetup();
     zes_standby_properties_t properties = {};
@@ -198,7 +202,7 @@ TEST_F(ZesStandbyFixtureI915Pvc, GivenValidStandbyHandleWhenCallingZesStandbyGet
     }
 }
 
-HWTEST2_F(ZesStandbyFixtureI915, GivenInvalidStandbyFileWhenReadIsCalledThenExpectFailure, IsXeCore) {
+TEST_P(ZesStandbyFixtureI915XeCore, GivenInvalidStandbyFileWhenReadIsCalledThenExpectFailure) {
 
     mockKMDInterfaceSetup();
     zes_standby_promo_mode_t mode = {};
@@ -211,7 +215,7 @@ HWTEST2_F(ZesStandbyFixtureI915, GivenInvalidStandbyFileWhenReadIsCalledThenExpe
     }
 }
 
-HWTEST2_F(ZesStandbyFixtureI915, GivenValidStandbyHandleWhenCallingZesStandbyGetModeThenCallFailsWithInvalidMode, IsXeCore) {
+TEST_P(ZesStandbyFixtureI915XeCore, GivenValidStandbyHandleWhenCallingZesStandbyGetModeThenCallFailsWithInvalidMode) {
 
     mockKMDInterfaceSetup();
     zes_standby_promo_mode_t mode = {};
@@ -225,7 +229,7 @@ HWTEST2_F(ZesStandbyFixtureI915, GivenValidStandbyHandleWhenCallingZesStandbyGet
     }
 }
 
-HWTEST2_F(ZesStandbyFixtureI915, GivenValidStandbyHandleWhenCallingZesStandbyGetModeOnUnavailableFileThenCallFailsWithUnsupportedFeature, IsXeCore) {
+TEST_P(ZesStandbyFixtureI915XeCore, GivenValidStandbyHandleWhenCallingZesStandbyGetModeOnUnavailableFileThenCallFailsWithUnsupportedFeature) {
 
     mockKMDInterfaceSetup();
     zes_standby_promo_mode_t mode = {};
@@ -241,7 +245,7 @@ HWTEST2_F(ZesStandbyFixtureI915, GivenValidStandbyHandleWhenCallingZesStandbyGet
     }
 }
 
-HWTEST2_F(ZesStandbyFixtureI915, GivenValidStandbyHandleWhenCallingZesStandbyGetModeWithInsufficientPermissionsThenCallFailsWithInsufficientPermissions, IsXeCore) {
+TEST_P(ZesStandbyFixtureI915XeCore, GivenValidStandbyHandleWhenCallingZesStandbyGetModeWithInsufficientPermissionsThenCallFailsWithInsufficientPermissions) {
 
     mockKMDInterfaceSetup();
     zes_standby_promo_mode_t mode = {};
@@ -268,7 +272,7 @@ TEST_F(ZesStandbyFixtureI915Pvc, GivenValidStandbyHandleWhenCallingZesStandbySet
     }
 }
 
-HWTEST2_F(ZesStandbyFixtureI915, GivenValidStandbyHandleWhenCallingZesStandbySetModeOnUnavailableFileThenCallFailsWithUnsupportedFeature, IsXeCore) {
+TEST_P(ZesStandbyFixtureI915XeCore, GivenValidStandbyHandleWhenCallingZesStandbySetModeOnUnavailableFileThenCallFailsWithUnsupportedFeature) {
 
     mockKMDInterfaceSetup();
     auto handles = getStandbyHandles(mockHandleCount);
@@ -314,7 +318,7 @@ TEST_F(ZesStandbyFixtureI915Pvc, GivenValidStandbyHandleWhenCallingZesStandbySet
     }
 }
 
-HWTEST2_F(ZesStandbyFixtureI915, GivenOnSubdeviceNotSetWhenValidatingOsStandbyGetPropertiesThenSuccessIsReturned, IsXeCore) {
+TEST_P(ZesStandbyFixtureI915XeCore, GivenOnSubdeviceNotSetWhenValidatingOsStandbyGetPropertiesThenSuccessIsReturned) {
 
     mockKMDInterfaceSetup();
     zes_standby_properties_t properties = {};
@@ -433,7 +437,10 @@ class ZesStandbyMultiDeviceFixture : public SysmanMultiDeviceFixture {
     }
 };
 
-HWTEST2_F(ZesStandbyMultiDeviceFixture, GivenComponentCountZeroWhenCallingzesDeviceEnumStandbyDomainsThenCallSucceedsAndNonZeroCountIsReturned, IsXeCore) {
+using ZesStandbyMultiDeviceFixtureXeCore = SysmanPlatformParamFixture<ZesStandbyMultiDeviceFixture>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(ZesStandbyMultiDeviceFixtureXeCore, IsXeCore);
+
+TEST_P(ZesStandbyMultiDeviceFixtureXeCore, GivenComponentCountZeroWhenCallingzesDeviceEnumStandbyDomainsThenCallSucceedsAndNonZeroCountIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsStat)> mockStat(&NEO::SysCalls::sysCallsStat, [](const std::string &filePath, struct stat *statbuf) -> int {
         statbuf->st_mode = S_IRUSR;
@@ -475,7 +482,7 @@ TEST_F(ZesStandbyMultiDeviceFixture, GivenOnSubdeviceNotSetWhenValidatingOsStand
     EXPECT_EQ(properties.onSubdevice, onSubdevice);
 }
 
-HWTEST2_F(ZesStandbyFixtureI915, GivenStandbyHandleContextWhenCallingStandbyGetThenStandbyInitDoneFlagIsSet, IsXeCore) {
+TEST_P(ZesStandbyFixtureI915XeCore, GivenStandbyHandleContextWhenCallingStandbyGetThenStandbyInitDoneFlagIsSet) {
     mockKMDInterfaceSetup();
     EXPECT_FALSE(pSysmanDeviceImp->pStandbyHandleContext->isStandbyInitDone());
 
@@ -486,7 +493,7 @@ HWTEST2_F(ZesStandbyFixtureI915, GivenStandbyHandleContextWhenCallingStandbyGetT
     EXPECT_TRUE(pSysmanDeviceImp->pStandbyHandleContext->isStandbyInitDone());
 }
 
-HWTEST2_F(ZesStandbyFixtureI915, GivenValidStandbyHandlesWhenCallingReInitOnStandbyHandleContextThenHandlesRemainValidAndPropertiesCanStillBeQueried, IsXeCore) {
+TEST_P(ZesStandbyFixtureI915XeCore, GivenValidStandbyHandlesWhenCallingReInitOnStandbyHandleContextThenHandlesRemainValidAndPropertiesCanStillBeQueried) {
     mockKMDInterfaceSetup();
     auto handles = getStandbyHandles(mockHandleCount);
     ASSERT_EQ(mockHandleCount, static_cast<uint32_t>(handles.size()));

@@ -8,6 +8,7 @@
 #include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/sysman/source/api/power/sysman_power.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/power/windows/mock_power.h"
 #include "level_zero/sysman/test/unit_tests/sources/windows/mock_sysman_fixture.h"
 
@@ -299,7 +300,10 @@ TEST_F(SysmanDevicePowerFixture, GivenValidPowerHandleWhenGettingPowerProperties
     }
 }
 
-HWTEST2_F(SysmanDevicePowerFixture, GivenValidPowerHandleWhenGettingPowerEnergyCounterThenValidPowerReadingsRetrieved, IsAtMostDg2) {
+using SysmanDevicePowerFixtureAtMostDg2 = SysmanPlatformParamFixture<SysmanDevicePowerFixture>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanDevicePowerFixtureAtMostDg2, IsAtMostDg2);
+
+TEST_P(SysmanDevicePowerFixtureAtMostDg2, GivenValidPowerHandleWhenGettingPowerEnergyCounterThenValidPowerReadingsRetrieved) {
     // Setting allow set calls or not
     init(true);
 
@@ -316,7 +320,7 @@ HWTEST2_F(SysmanDevicePowerFixture, GivenValidPowerHandleWhenGettingPowerEnergyC
     }
 }
 
-HWTEST2_F(SysmanDevicePowerFixture, GivenValidPowerHandleWhenGettingPowerEnergyCounterAndKmdCallFailsThenCallFails, IsAtMostDg2) {
+TEST_P(SysmanDevicePowerFixtureAtMostDg2, GivenValidPowerHandleWhenGettingPowerEnergyCounterAndKmdCallFailsThenCallFails) {
     // Setting allow set calls or not
     init(true);
 

@@ -11,6 +11,7 @@
 #include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/engine/linux/mock_engine_xe.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/shared/linux/kmd_interface/mock_sysman_kmd_interface_xe.h"
@@ -90,7 +91,10 @@ class SysmanProductHelperEngineXeTestFixture : public SysmanDeviceFixture {
     }
 };
 
-HWTEST2_F(SysmanProductHelperEngineXeTestFixture, GivenComponentCountZeroWhenCallingZesDeviceEnumEngineGroupsThenCallSucceedsAndValidCountIsReturned, IsAtLeastXe2HpgCore) {
+using SysmanProductHelperEngineXeTestFixtureAtLeastXe2HpgCore = SysmanPlatformParamFixture<SysmanProductHelperEngineXeTestFixture>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperEngineXeTestFixtureAtLeastXe2HpgCore, IsAtLeastXe2HpgCore);
+
+TEST_P(SysmanProductHelperEngineXeTestFixtureAtLeastXe2HpgCore, GivenComponentCountZeroWhenCallingZesDeviceEnumEngineGroupsThenCallSucceedsAndValidCountIsReturned) {
     uint32_t count = 0;
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceEnumEngineGroups(device->toHandle(), &count, NULL));
     EXPECT_EQ(count, mockEngineHandleCount);
@@ -105,7 +109,7 @@ HWTEST2_F(SysmanProductHelperEngineXeTestFixture, GivenComponentCountZeroWhenCal
     EXPECT_EQ(count, mockEngineHandleCount);
 }
 
-HWTEST2_F(SysmanProductHelperEngineXeTestFixture, GivenValidEngineHandleWhenCallingZesEngineGetActivityThenCallSuccedsAndValidValuesAreReturned, IsAtLeastXe2HpgCore) {
+TEST_P(SysmanProductHelperEngineXeTestFixtureAtLeastXe2HpgCore, GivenValidEngineHandleWhenCallingZesEngineGetActivityThenCallSuccedsAndValidValuesAreReturned) {
 
     zes_engine_stats_t stats = {};
     auto handles = getEngineHandles(mockEngineHandleCount);
@@ -119,7 +123,7 @@ HWTEST2_F(SysmanProductHelperEngineXeTestFixture, GivenValidEngineHandleWhenCall
     }
 }
 
-HWTEST2_F(SysmanProductHelperEngineXeTestFixture, GivenValidEngineHandleAndPmuTimeStampIsZeroWhenCallingZesEngineGetActivityThenValidTimeStampIsReturned, IsAtLeastXe2HpgCore) {
+TEST_P(SysmanProductHelperEngineXeTestFixtureAtLeastXe2HpgCore, GivenValidEngineHandleAndPmuTimeStampIsZeroWhenCallingZesEngineGetActivityThenValidTimeStampIsReturned) {
     zes_engine_stats_t stats = {};
     pPmuInterface->mockTimestamp = 0u;
     auto handles = getEngineHandles(mockEngineHandleCount);
@@ -136,7 +140,7 @@ HWTEST2_F(SysmanProductHelperEngineXeTestFixture, GivenValidEngineHandleAndPmuTi
     }
 }
 
-HWTEST2_F(SysmanProductHelperEngineXeTestFixture, GivenValidEngineHandleAndPmuReadFailsWhenCallingZesEngineGetActivityThenErrorIsReturned, IsAtLeastXe2HpgCore) {
+TEST_P(SysmanProductHelperEngineXeTestFixtureAtLeastXe2HpgCore, GivenValidEngineHandleAndPmuReadFailsWhenCallingZesEngineGetActivityThenErrorIsReturned) {
 
     zes_engine_stats_t stats = {};
     pPmuInterface->mockPmuReadFailureReturnValue = -1;
@@ -149,7 +153,7 @@ HWTEST2_F(SysmanProductHelperEngineXeTestFixture, GivenValidEngineHandleAndPmuRe
     }
 }
 
-HWTEST2_F(SysmanProductHelperEngineXeTestFixture, GivenValidEngineHandleWhenStartingAndStoppingActivityCollectionThenActivityIsStillReported, IsAtLeastXe2HpgCore) {
+TEST_P(SysmanProductHelperEngineXeTestFixtureAtLeastXe2HpgCore, GivenValidEngineHandleWhenStartingAndStoppingActivityCollectionThenActivityIsStillReported) {
 
     zes_engine_stats_t stats = {};
     auto handles = getEngineHandles(mockEngineHandleCount);

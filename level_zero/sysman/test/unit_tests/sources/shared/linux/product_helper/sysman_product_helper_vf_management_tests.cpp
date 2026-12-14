@@ -9,6 +9,7 @@
 #include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/vf_management/linux/mock_sysfs_vf_management.h"
 
@@ -50,7 +51,10 @@ HWTEST2_F(SysmanProductHelperVfManagementTest, GivenSysmanProductHelperWhenCheck
     EXPECT_TRUE(pSysmanProductHelper->isVfMemoryUtilizationSupported());
 }
 
-HWTEST2_F(SysmanProductHelperVfManagementTest, GivenSysmanProductHelperWhenCheckingIsVfMemoryUtilizationSupportedThenFalseValueIsReturned, IsNotDG2) {
+using SysmanProductHelperVfManagementTestNotDG2 = SysmanPlatformParamFixture<SysmanProductHelperVfManagementTest>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperVfManagementTestNotDG2, IsNotDG2);
+
+TEST_P(SysmanProductHelperVfManagementTestNotDG2, GivenSysmanProductHelperWhenCheckingIsVfMemoryUtilizationSupportedThenFalseValueIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     EXPECT_FALSE(pSysmanProductHelper->isVfMemoryUtilizationSupported());
 }
@@ -98,7 +102,7 @@ HWTEST2_F(SysmanProductHelperVfManagementTest, GivenValidVfHandleWhenQueryingMem
     }
 }
 
-HWTEST2_F(SysmanProductHelperVfManagementTest, GivenVfHandleWhenCallingVfOsGetMemoryUtilizationThenErrorIsReturned, IsNotDG2) {
+TEST_P(SysmanProductHelperVfManagementTestNotDG2, GivenVfHandleWhenCallingVfOsGetMemoryUtilizationThenErrorIsReturned) {
     std::vector<zes_vf_util_mem_exp2_t> memUtils = {};
     uint32_t count = 0;
     auto pVfImp = std::make_unique<PublicLinuxVfImp>(pOsSysman, 1);

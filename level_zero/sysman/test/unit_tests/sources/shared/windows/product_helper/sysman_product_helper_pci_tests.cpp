@@ -11,6 +11,7 @@
 #include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/pci/windows/mock_pci.h"
 #include "level_zero/sysman/test/unit_tests/sources/windows/mock_sysman_fixture.h"
 
@@ -193,7 +194,10 @@ TEST_F(SysmanProductHelperPciTestCri, GivenAnyPciConfigTelemetryReadFailsWhenGet
     }
 }
 
-HWTEST2_F(SysmanProductHelperPciTest, GivenProductWithoutPciConfigStateSupportWhenGettingPciStateWithPciConfigExtensionThenUnsupportedFeatureIsReturned, IsNotCRI) {
+using SysmanProductHelperPciTestNotCRI = SysmanPlatformParamFixture<SysmanProductHelperPciTest>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperPciTestNotCRI, IsNotCRI);
+
+TEST_P(SysmanProductHelperPciTestNotCRI, GivenProductWithoutPciConfigStateSupportWhenGettingPciStateWithPciConfigExtensionThenUnsupportedFeatureIsReturned) {
     zes_intel_pci_config_exp_state_t configState = {};
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, getPciConfigState(configState));
 }

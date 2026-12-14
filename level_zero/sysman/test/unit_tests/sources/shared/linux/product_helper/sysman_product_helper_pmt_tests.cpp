@@ -12,6 +12,7 @@
 
 #include "level_zero/sysman/source/shared/linux/pmt/sysman_pmt.h"
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mocks/mock_sysman_product_helper.h"
 #include "level_zero/sysman/test/unit_tests/sources/temperature/linux/mock_sysfs_temperature.h"
@@ -112,7 +113,10 @@ HWTEST2_F(SysmanProductHelperPmtTest, GivenSysmanProductHelperInstanceWhenGetGui
     EXPECT_EQ(mockBmgGuidToKeyOffsetMap.at("0x1e2f8202").at("VCCDDR_ENERGY_ACCUMULATOR"), (*pGuidToKeyOffsetMap).at("0x1e2f8202").at("VCCDDR_ENERGY_ACCUMULATOR"));
 }
 
-HWTEST2_F(SysmanProductHelperPmtTest, GivenGuidToKeyOffsetMapIsEmptyWhenGettingTelemetryOffsetMapsThenErrorIsReturned, IsBmgOrCri) {
+using SysmanProductHelperPmtTestBmgOrCri = SysmanPlatformParamFixture<SysmanProductHelperPmtTest>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperPmtTestBmgOrCri, IsBmgOrCri);
+
+TEST_P(SysmanProductHelperPmtTestBmgOrCri, GivenGuidToKeyOffsetMapIsEmptyWhenGettingTelemetryOffsetMapsThenErrorIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)>
         mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSingleTelemetryNodesSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);

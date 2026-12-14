@@ -9,6 +9,7 @@
 #include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/shared/linux/kmd_interface/mock_sysman_kmd_interface_xe.h"
 #include "level_zero/sysman/test/unit_tests/sources/standby/linux/mock_sysfs_standby.h"
@@ -36,19 +37,22 @@ class SysmanProductHelperStandbyXeFixture : public SysmanDeviceFixture {
     }
 };
 
-HWTEST2_F(SysmanProductHelperStandbyXeFixture, GivenValidProductHelperHandleWhenQueryingStandbySupportThenStandbyAndSetModeAreBothSupported, IsBmgOrCri) {
+using SysmanProductHelperStandbyXeFixtureBmgOrCri = SysmanPlatformParamFixture<SysmanProductHelperStandbyXeFixture>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperStandbyXeFixtureBmgOrCri, IsBmgOrCri);
+
+TEST_P(SysmanProductHelperStandbyXeFixtureBmgOrCri, GivenValidProductHelperHandleWhenQueryingStandbySupportThenStandbyAndSetModeAreBothSupported) {
     EXPECT_TRUE(pSysmanProductHelper->isStandbySupported(pSysmanKmdInterface.get()));
     EXPECT_TRUE(pSysmanProductHelper->isSetStandbyModeSupported());
 }
 
-HWTEST2_F(SysmanProductHelperStandbyXeFixture, GivenValidProductHelperHandleWhenQueryingStandbyModeFileThenRuntimePowerManagementNodeIsReturnedWithoutTilePrefix, IsBmgOrCri) {
+TEST_P(SysmanProductHelperStandbyXeFixtureBmgOrCri, GivenValidProductHelperHandleWhenQueryingStandbyModeFileThenRuntimePowerManagementNodeIsReturnedWithoutTilePrefix) {
     for (uint32_t subDeviceId = 0; subDeviceId < 2u; subDeviceId++) {
         EXPECT_STREQ(standbyModeFileXe.c_str(),
                      pSysmanProductHelper->getStandbyModeFile(pSysmanKmdInterface.get(), pSysfsAccess.get(), subDeviceId).c_str());
     }
 }
 
-HWTEST2_F(SysmanProductHelperStandbyXeFixture, GivenValidProductHelperHandleWhenGettingStandbyModeThenStringNodeValuesAreTranslated, IsBmgOrCri) {
+TEST_P(SysmanProductHelperStandbyXeFixtureBmgOrCri, GivenValidProductHelperHandleWhenGettingStandbyModeThenStringNodeValuesAreTranslated) {
     zes_standby_promo_mode_t mode = {};
 
     pSysfsAccess->mockStandbyModeString = standbyModeXeDefault;
@@ -60,7 +64,7 @@ HWTEST2_F(SysmanProductHelperStandbyXeFixture, GivenValidProductHelperHandleWhen
     EXPECT_EQ(ZES_STANDBY_PROMO_MODE_NEVER, mode);
 }
 
-HWTEST2_F(SysmanProductHelperStandbyXeFixture, GivenValidProductHelperHandleWhenSettingStandbyModeThenStringNodeValuesAreWritten, IsBmgOrCri) {
+TEST_P(SysmanProductHelperStandbyXeFixtureBmgOrCri, GivenValidProductHelperHandleWhenSettingStandbyModeThenStringNodeValuesAreWritten) {
     EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanProductHelper->setStandbyMode(pSysfsAccess.get(), standbyModeFileXe, ZES_STANDBY_PROMO_MODE_NEVER));
     EXPECT_STREQ(standbyModeXeNever.c_str(), pSysfsAccess->mockStandbyModeString.c_str());
 
@@ -68,14 +72,14 @@ HWTEST2_F(SysmanProductHelperStandbyXeFixture, GivenValidProductHelperHandleWhen
     EXPECT_STREQ(standbyModeXeDefault.c_str(), pSysfsAccess->mockStandbyModeString.c_str());
 }
 
-HWTEST2_F(SysmanProductHelperStandbyXeFixture, GivenValidProductHelperHandleWhenGettingStandbyModeWithUnknownNodeValueThenUnknownErrorIsReturned, IsBmgOrCri) {
+TEST_P(SysmanProductHelperStandbyXeFixtureBmgOrCri, GivenValidProductHelperHandleWhenGettingStandbyModeWithUnknownNodeValueThenUnknownErrorIsReturned) {
     zes_standby_promo_mode_t mode = {};
 
     pSysfsAccess->mockStandbyModeString = "unknown";
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, pSysmanProductHelper->getStandbyMode(pSysfsAccess.get(), standbyModeFileXe, mode));
 }
 
-HWTEST2_F(SysmanProductHelperStandbyXeFixture, GivenValidProductHelperHandleWhenGettingStandbyModeAndReadFailsThenErrorIsPropagated, IsBmgOrCri) {
+TEST_P(SysmanProductHelperStandbyXeFixtureBmgOrCri, GivenValidProductHelperHandleWhenGettingStandbyModeAndReadFailsThenErrorIsPropagated) {
     zes_standby_promo_mode_t mode = {};
 
     pSysfsAccess->setValReturnError(ZE_RESULT_ERROR_NOT_AVAILABLE);
@@ -112,7 +116,10 @@ class SysmanStandbyXeFixture : public SysmanDeviceFixture {
     }
 };
 
-HWTEST2_F(SysmanStandbyXeFixture, GivenValidDeviceHandleWhenCallingEnumerateThenStandbyDomainIsReturned, IsBmgOrCri) {
+using SysmanStandbyXeFixtureBmgOrCri = SysmanPlatformParamFixture<SysmanStandbyXeFixture>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanStandbyXeFixtureBmgOrCri, IsBmgOrCri);
+
+TEST_P(SysmanStandbyXeFixtureBmgOrCri, GivenValidDeviceHandleWhenCallingEnumerateThenStandbyDomainIsReturned) {
 
     mockKMDInterfaceSetup();
 
@@ -132,7 +139,7 @@ HWTEST2_F(SysmanStandbyXeFixture, GivenValidDeviceHandleWhenCallingEnumerateThen
     }
 }
 
-HWTEST2_F(SysmanStandbyXeFixture, GivenValidStandbyHandleWhenCallingZesStandbyGetModeThenModeIsReadFromPowerControlNode, IsBmgOrCri) {
+TEST_P(SysmanStandbyXeFixtureBmgOrCri, GivenValidStandbyHandleWhenCallingZesStandbyGetModeThenModeIsReadFromPowerControlNode) {
 
     mockKMDInterfaceSetup();
     auto handles = getStandbyHandles(mockStandbyHandleCount);
@@ -150,7 +157,7 @@ HWTEST2_F(SysmanStandbyXeFixture, GivenValidStandbyHandleWhenCallingZesStandbyGe
     }
 }
 
-HWTEST2_F(SysmanStandbyXeFixture, GivenValidStandbyHandleWhenCallingZesStandbySetModeThenPowerControlNodeIsUpdated, IsBmgOrCri) {
+TEST_P(SysmanStandbyXeFixtureBmgOrCri, GivenValidStandbyHandleWhenCallingZesStandbySetModeThenPowerControlNodeIsUpdated) {
 
     mockKMDInterfaceSetup();
     auto handles = getStandbyHandles(mockStandbyHandleCount);
@@ -170,7 +177,7 @@ HWTEST2_F(SysmanStandbyXeFixture, GivenValidStandbyHandleWhenCallingZesStandbySe
     }
 }
 
-HWTEST2_F(SysmanStandbyXeFixture, GivenValidStandbyHandleWhenCallingZesStandbyGetModeWithUnknownNodeValueThenCallFailsWithUnknownError, IsBmgOrCri) {
+TEST_P(SysmanStandbyXeFixtureBmgOrCri, GivenValidStandbyHandleWhenCallingZesStandbyGetModeWithUnknownNodeValueThenCallFailsWithUnknownError) {
 
     mockKMDInterfaceSetup();
     auto handles = getStandbyHandles(mockStandbyHandleCount);
@@ -183,7 +190,7 @@ HWTEST2_F(SysmanStandbyXeFixture, GivenValidStandbyHandleWhenCallingZesStandbyGe
     }
 }
 
-HWTEST2_F(SysmanStandbyXeFixture, GivenValidStandbyHandleWhenCallingZesStandbyGetModeOnUnavailableFileThenCallFailsWithUnsupportedFeature, IsBmgOrCri) {
+TEST_P(SysmanStandbyXeFixtureBmgOrCri, GivenValidStandbyHandleWhenCallingZesStandbyGetModeOnUnavailableFileThenCallFailsWithUnsupportedFeature) {
 
     mockKMDInterfaceSetup();
     auto handles = getStandbyHandles(mockStandbyHandleCount);
@@ -196,7 +203,7 @@ HWTEST2_F(SysmanStandbyXeFixture, GivenValidStandbyHandleWhenCallingZesStandbyGe
     }
 }
 
-HWTEST2_F(SysmanStandbyXeFixture, GivenValidStandbyHandleWhenCallingZesStandbyGetModeWithInsufficientPermissionsThenCallFailsWithInsufficientPermissions, IsBmgOrCri) {
+TEST_P(SysmanStandbyXeFixtureBmgOrCri, GivenValidStandbyHandleWhenCallingZesStandbyGetModeWithInsufficientPermissionsThenCallFailsWithInsufficientPermissions) {
 
     mockKMDInterfaceSetup();
     auto handles = getStandbyHandles(mockStandbyHandleCount);
@@ -209,7 +216,7 @@ HWTEST2_F(SysmanStandbyXeFixture, GivenValidStandbyHandleWhenCallingZesStandbyGe
     }
 }
 
-HWTEST2_F(SysmanStandbyXeFixture, GivenValidStandbyHandleWhenCallingZesStandbySetModeWithUnwritableFileThenCallFailsWithInsufficientPermissions, IsBmgOrCri) {
+TEST_P(SysmanStandbyXeFixtureBmgOrCri, GivenValidStandbyHandleWhenCallingZesStandbySetModeWithUnwritableFileThenCallFailsWithInsufficientPermissions) {
 
     mockKMDInterfaceSetup();
     auto handles = getStandbyHandles(mockStandbyHandleCount);
@@ -221,7 +228,7 @@ HWTEST2_F(SysmanStandbyXeFixture, GivenValidStandbyHandleWhenCallingZesStandbySe
     }
 }
 
-HWTEST2_F(SysmanStandbyXeFixture, GivenValidStandbyHandleWhenCallingZesStandbySetModeOnUnavailableFileThenCallFailsWithUnsupportedFeature, IsBmgOrCri) {
+TEST_P(SysmanStandbyXeFixtureBmgOrCri, GivenValidStandbyHandleWhenCallingZesStandbySetModeOnUnavailableFileThenCallFailsWithUnsupportedFeature) {
 
     mockKMDInterfaceSetup();
     auto handles = getStandbyHandles(mockStandbyHandleCount);
@@ -233,7 +240,7 @@ HWTEST2_F(SysmanStandbyXeFixture, GivenValidStandbyHandleWhenCallingZesStandbySe
     }
 }
 
-HWTEST2_F(SysmanStandbyXeFixture, GivenPowerControlNodeIsNotTilePrefixedWhenValidatingSupportForSubdeviceHandleThenSupportIsReportedForEverySubdevice, IsBmgOrCri) {
+TEST_P(SysmanStandbyXeFixtureBmgOrCri, GivenPowerControlNodeIsNotTilePrefixedWhenValidatingSupportForSubdeviceHandleThenSupportIsReportedForEverySubdevice) {
 
     mockKMDInterfaceSetup();
 

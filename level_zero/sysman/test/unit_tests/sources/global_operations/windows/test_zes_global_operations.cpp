@@ -11,6 +11,7 @@
 #include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/sysman/source/api/global_operations/windows/sysman_os_global_operations_imp.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/global_operations/windows/mock_global_operations.h"
 #include "level_zero/sysman/test/unit_tests/sources/windows/mock_sysman_fixture.h"
 #include "level_zero/zes_intel_gpu_sysman.h"
@@ -470,8 +471,10 @@ TEST_F(SysmanDevicePropertiesFixture,
     EXPECT_STREQ("unknown", gpuTopologyProperties.generationName);
 }
 
-HWTEST2_F(SysmanDevicePropertiesFixture,
-          GivenValidDeviceHandleWhenCallingGetPropertiesnAndIsNotIntegratedDeviceThenFlagIsNotSetInCoreProperties, IsXeHpgCore) {
+using SysmanDevicePropertiesFixtureXeHpgCore = SysmanPlatformParamFixture<SysmanDevicePropertiesFixture>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanDevicePropertiesFixtureXeHpgCore, IsXeHpgCore);
+
+TEST_P(SysmanDevicePropertiesFixtureXeHpgCore, GivenValidDeviceHandleWhenCallingGetPropertiesnAndIsNotIntegratedDeviceThenFlagIsNotSetInCoreProperties) {
     auto mockHardwareInfo = device->getHardwareInfo();
     mockHardwareInfo.capabilityTable.isIntegratedDevice = false;
     device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()]->setHwInfoAndInitHelpers(&mockHardwareInfo);

@@ -9,6 +9,7 @@
 #include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 
 namespace L0 {
@@ -21,7 +22,10 @@ using HasUpstreamPort = IsAnyProducts<IGFX_PVC,
                                       IGFX_DG2>;
 
 using SysmanProductHelperDeviceTest = SysmanDeviceFixture;
-HWTEST2_F(SysmanProductHelperDeviceTest, GivenValidProductHelperHandleWhenQueryingForUpstreamPortConnectivityThenVerifyUpstreamPortIsConnected, HasUpstreamPort) {
+using SysmanProductHelperDeviceTestHasUpstreamPort = SysmanPlatformParamFixture<SysmanProductHelperDeviceTest>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperDeviceTestHasUpstreamPort, HasUpstreamPort);
+
+TEST_P(SysmanProductHelperDeviceTestHasUpstreamPort, GivenValidProductHelperHandleWhenQueryingForUpstreamPortConnectivityThenVerifyUpstreamPortIsConnected) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     EXPECT_TRUE(pSysmanProductHelper->isUpstreamPortConnected());
 }

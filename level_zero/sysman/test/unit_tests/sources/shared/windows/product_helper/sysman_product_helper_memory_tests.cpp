@@ -11,6 +11,7 @@
 
 #include "level_zero/sysman/source/api/memory/windows/sysman_os_memory_imp.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/memory/windows/mock_memory.h"
 #include "level_zero/sysman/test/unit_tests/sources/shared/windows/product_helper/mock_cri_pmt_telemetry.h"
 #include "level_zero/sysman/test/unit_tests/sources/windows/mock_sysman_fixture.h"
@@ -215,7 +216,10 @@ TEST_F(SysmanDeviceMemoryHelperFixtureBmg, GivenNullPmtHandleWhenGettingBandwidt
     }
 }
 
-HWTEST2_F(SysmanDeviceMemoryHelperFixture, GivenValidMemoryHandleWhenGettingBandwidthThenCallSucceeds, IsAtMostDg2) {
+using SysmanDeviceMemoryHelperFixtureAtMostDg2 = SysmanPlatformParamFixture<SysmanDeviceMemoryHelperFixture>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanDeviceMemoryHelperFixtureAtMostDg2, IsAtMostDg2);
+
+TEST_P(SysmanDeviceMemoryHelperFixtureAtMostDg2, GivenValidMemoryHandleWhenGettingBandwidthThenCallSucceeds) {
     auto handles = getMemoryHandles(memoryHandleComponentCount);
 
     for (auto handle : handles) {
@@ -242,7 +246,7 @@ HWTEST2_F(SysmanDeviceMemoryHelperFixture, GivenValidMemoryHandleWhenGettingBand
     }
 }
 
-HWTEST2_F(SysmanDeviceMemoryHelperFixture, GivenValidMemoryHandleWhenGettingBandwidthCoverningNegativePathsThenCallFails, IsAtMostDg2) {
+TEST_P(SysmanDeviceMemoryHelperFixtureAtMostDg2, GivenValidMemoryHandleWhenGettingBandwidthCoverningNegativePathsThenCallFails) {
     auto handles = getMemoryHandles(memoryHandleComponentCount);
 
     for (auto handle : handles) {

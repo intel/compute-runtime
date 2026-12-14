@@ -12,6 +12,7 @@
 #include "level_zero/sysman/source/api/ras/linux/ras_util/sysman_ras_util.h"
 #include "level_zero/sysman/source/shared/linux/nl_api/sysman_drm_ras_types.h"
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/ras/linux/mock_sysman_ras.h"
 
@@ -187,7 +188,10 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenValidRasHandleAndRasSourcesWhenCallin
     }
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenPmuRasUtilForCorrectableErrorTypeWhenCallingGetSupportedErrorCategoriesExpThenCorrectCategoriesAreReturned, IsGtRasSupportedProduct) {
+using SysmanProductHelperRasTestGtRasSupportedProduct = SysmanPlatformParamFixture<SysmanProductHelperRasTest>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperRasTestGtRasSupportedProduct, IsGtRasSupportedProduct);
+
+TEST_P(SysmanProductHelperRasTestGtRasSupportedProduct, GivenPmuRasUtilForCorrectableErrorTypeWhenCallingGetSupportedErrorCategoriesExpThenCorrectCategoriesAreReturned) {
     auto pRasUtil = std::make_unique<PmuRasUtil>(ZES_RAS_ERROR_TYPE_CORRECTABLE, pLinuxSysmanImp, false, 0u);
     auto categories = pRasUtil->getSupportedErrorCategoriesExp();
     EXPECT_EQ(3u, categories.size());
@@ -196,7 +200,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenPmuRasUtilForCorrectableErrorTypeWhen
     EXPECT_NE(categories.end(), std::find(categories.begin(), categories.end(), ZES_RAS_ERROR_CATEGORY_EXP_COMPUTE_ERRORS));
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenPmuRasUtilForUncorrectableErrorTypeWhenCallingGetSupportedErrorCategoriesExpThenCorrectCategoriesAreReturned, IsGtRasSupportedProduct) {
+TEST_P(SysmanProductHelperRasTestGtRasSupportedProduct, GivenPmuRasUtilForUncorrectableErrorTypeWhenCallingGetSupportedErrorCategoriesExpThenCorrectCategoriesAreReturned) {
     auto pRasUtil = std::make_unique<PmuRasUtil>(ZES_RAS_ERROR_TYPE_UNCORRECTABLE, pLinuxSysmanImp, false, 0u);
     auto categories = pRasUtil->getSupportedErrorCategoriesExp();
     EXPECT_EQ(7u, categories.size());
@@ -231,12 +235,15 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenNetlinkRasUtilWhenCallingGetSupported
     MockRasNetlinkUtil::rasErrorList.erase(pRasUtil->rasNodeId);
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenSysmanProductHelperWhenCallingGetRasNetlinkSupportedErrorCategoriesThenEmptySetIsReturned, IsNotCRI) {
+using SysmanProductHelperRasTestNotCRI = SysmanPlatformParamFixture<SysmanProductHelperRasTest>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperRasTestNotCRI, IsNotCRI);
+
+TEST_P(SysmanProductHelperRasTestNotCRI, GivenSysmanProductHelperWhenCallingGetRasNetlinkSupportedErrorCategoriesThenEmptySetIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(NEO::defaultHwInfo->platform.eProductFamily);
     EXPECT_TRUE(pSysmanProductHelper->getRasNetlinkSupportedErrorCategories().empty());
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWhenCallingOsRasGetSupportedCategoriesExpWithZeroCountThenCorrectCountIsReturned, IsGtRasSupportedProduct) {
+TEST_P(SysmanProductHelperRasTestGtRasSupportedProduct, GivenLinuxRasImpWhenCallingOsRasGetSupportedCategoriesExpWithZeroCountThenCorrectCountIsReturned) {
     bool isSubDevice = false;
     uint32_t subDeviceId = 0u;
 
@@ -251,7 +258,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWhenCallingOsRasGetSupport
     EXPECT_EQ(7u, count);
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWhenCallingOsRasGetSupportedCategoriesExpWithNonZeroCountThenCategoriesArePopulated, IsGtRasSupportedProduct) {
+TEST_P(SysmanProductHelperRasTestGtRasSupportedProduct, GivenLinuxRasImpWhenCallingOsRasGetSupportedCategoriesExpWithNonZeroCountThenCategoriesArePopulated) {
     bool isSubDevice = false;
     uint32_t subDeviceId = 0u;
 
@@ -265,7 +272,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWhenCallingOsRasGetSupport
     EXPECT_NE(categories.end(), std::find(categories.begin(), categories.end(), ZES_RAS_ERROR_CATEGORY_EXP_COMPUTE_ERRORS));
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWhenCallingOsRasGetSupportedCategoriesExpWithLowerCountThenRequestedCountIsPopulated, IsGtRasSupportedProduct) {
+TEST_P(SysmanProductHelperRasTestGtRasSupportedProduct, GivenLinuxRasImpWhenCallingOsRasGetSupportedCategoriesExpWithLowerCountThenRequestedCountIsPopulated) {
     bool isSubDevice = false;
     uint32_t subDeviceId = 0u;
 
@@ -313,7 +320,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenSysmanProductHelperInstanceWhenCallin
     EXPECT_FALSE(pSysmanProductHelper->isNetlinkEventSupported());
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenPmuRasUtilWhenGroupFdIsInvalidAndCallingRasGetStateExp2ThenDependencyUnavailableIsReturned, IsGtRasSupportedProduct) {
+TEST_P(SysmanProductHelperRasTestGtRasSupportedProduct, GivenPmuRasUtilWhenGroupFdIsInvalidAndCallingRasGetStateExp2ThenDependencyUnavailableIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, [](const char *path, char *buf, size_t bufsize) -> int {
         constexpr size_t sizeofPath = sizeof("/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:01.0/0000:03:00.0");
         strcpy_s(buf, sizeofPath, "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:01.0/0000:03:00.0");
@@ -347,7 +354,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenPmuRasUtilWhenGroupFdIsInvalidAndCall
     EXPECT_EQ(ZE_RESULT_ERROR_DEPENDENCY_UNAVAILABLE, pRasUtil->rasGetStateExp2(1u, &category, &state2));
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenPmuRasUtilWhenPmuReadFailsAndCallingRasGetStateExp2ThenUnknownErrorIsReturned, IsGtRasSupportedProduct) {
+TEST_P(SysmanProductHelperRasTestGtRasSupportedProduct, GivenPmuRasUtilWhenPmuReadFailsAndCallingRasGetStateExp2ThenUnknownErrorIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, [](const char *path, char *buf, size_t bufsize) -> int {
         constexpr size_t sizeofPath = sizeof("/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:01.0/0000:03:00.0");
         strcpy_s(buf, sizeofPath, "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:01.0/0000:03:00.0");
@@ -382,7 +389,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenPmuRasUtilWhenPmuReadFailsAndCallingR
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, pRasUtil->rasGetStateExp2(1u, &category, &state2));
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenPmuRasUtilWhenCallingRasGetStateExp2WithUnsupportedCategoryThenZeroCounterIsReturned, IsGtRasSupportedProduct) {
+TEST_P(SysmanProductHelperRasTestGtRasSupportedProduct, GivenPmuRasUtilWhenCallingRasGetStateExp2WithUnsupportedCategoryThenZeroCounterIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, [](const char *path, char *buf, size_t bufsize) -> int {
         constexpr size_t sizeofPath = sizeof("/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:01.0/0000:03:00.0");
         strcpy_s(buf, sizeofPath, "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:01.0/0000:03:00.0");
@@ -481,7 +488,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenGscRasUtilWhenCallingRasGetStateExp2W
     EXPECT_EQ(hbmCorrectableErrorCount, states[1].errorCounter);
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWhenCallingOsRasGetStateExp2ForGtThenSuccessIsReturned, IsGtRasSupportedProduct) {
+TEST_P(SysmanProductHelperRasTestGtRasSupportedProduct, GivenLinuxRasImpWhenCallingOsRasGetStateExp2ForGtThenSuccessIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, [](const char *path, char *buf, size_t bufsize) -> int {
         constexpr size_t sizeofPath = sizeof("/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:01.0/0000:03:00.0");
@@ -521,7 +528,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWhenCallingOsRasGetStateEx
     EXPECT_EQ(state2.errorCounter, expectedErrCount);
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWhenCallingOsRasGetStateExp2WithUnsupportedCategoryForGtThenZeroCounterIsReturned, IsGtRasSupportedProduct) {
+TEST_P(SysmanProductHelperRasTestGtRasSupportedProduct, GivenLinuxRasImpWhenCallingOsRasGetStateExp2WithUnsupportedCategoryForGtThenZeroCounterIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, [](const char *path, char *buf, size_t bufsize) -> int {
         constexpr size_t sizeofPath = sizeof("/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:01.0/0000:03:00.0");
@@ -562,7 +569,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWhenCallingOsRasGetStateEx
     EXPECT_EQ(state2.errorCounter, 0u);
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenPmuOpenFailsWhenCallingOsRasGetStateExp2ForGtThenUnsupportedFeatureIsReturned, IsGtRasSupportedProduct) {
+TEST_P(SysmanProductHelperRasTestGtRasSupportedProduct, GivenPmuOpenFailsWhenCallingOsRasGetStateExp2ForGtThenUnsupportedFeatureIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, [](const char *path, char *buf, size_t bufsize) -> int {
         constexpr size_t sizeofPath = sizeof("/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:01.0/0000:03:00.0");

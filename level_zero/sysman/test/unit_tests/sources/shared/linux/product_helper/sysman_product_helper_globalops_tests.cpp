@@ -10,6 +10,7 @@
 
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper_hw.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/global_operations/linux/mock_global_operations.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 
@@ -25,7 +26,10 @@ HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandle
     EXPECT_EQ(true, pSysmanProductHelper->isRepairStatusSupported());
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleWhenQueryingRepairStatusSupportThenFalseIsReturned, IsNotPVC) {
+using SysmanProductHelperGlobalOperationsTestNotPVC = SysmanPlatformParamFixture<SysmanProductHelperGlobalOperationsTest>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperGlobalOperationsTestNotPVC, IsNotPVC);
+
+TEST_P(SysmanProductHelperGlobalOperationsTestNotPVC, GivenValidProductHelperHandleWhenQueryingRepairStatusSupportThenFalseIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     EXPECT_EQ(false, pSysmanProductHelper->isRepairStatusSupported());
 }
@@ -226,7 +230,10 @@ HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandle
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleWhenCallingMemoryGetPageOfflineStateExpThenErrorIsReturned, IsNotCRI) {
+using SysmanProductHelperGlobalOperationsTestNotCRI = SysmanPlatformParamFixture<SysmanProductHelperGlobalOperationsTest>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperGlobalOperationsTestNotCRI, IsNotCRI);
+
+TEST_P(SysmanProductHelperGlobalOperationsTestNotCRI, GivenValidProductHelperHandleWhenCallingMemoryGetPageOfflineStateExpThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     zes_intel_mem_page_status_exp_t pageStatus = ZES_INTEL_MEM_PAGE_STATUS_EXP_OFFLINE;
     uint32_t count = 0;
@@ -235,7 +242,7 @@ HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandle
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pSysmanProductHelper->memoryGetPageOfflineStateExp(&pLinuxSysmanImp->getSysfsAccess(), pageStatus, &count, memPageInfoList, &pageOfflineInfo));
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleWhenCallingGetMaxMemoryOfflinePagesThenErrorIsReturned, IsNotCRI) {
+TEST_P(SysmanProductHelperGlobalOperationsTestNotCRI, GivenValidProductHelperHandleWhenCallingGetMaxMemoryOfflinePagesThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     uint32_t maxOfflinePages = 0;
     ze_result_t result = pSysmanProductHelper->getMaxMemoryOfflinePages(&pLinuxSysmanImp->getSysfsAccess(), &maxOfflinePages);
@@ -306,7 +313,7 @@ HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenDeviceUidWithNonHexFirst
     }
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleWhenCallingGetSocUidThenUnsupportedFeatureIsReturned, IsNotCRI) {
+TEST_P(SysmanProductHelperGlobalOperationsTestNotCRI, GivenValidProductHelperHandleWhenCallingGetSocUidThenUnsupportedFeatureIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockGlobalOperationsSysfsAccess>();
     zes_uuid_t socUid = {};
@@ -349,7 +356,10 @@ HWTEST2_F(SysmanDeviceFixture, GivenValidDeviceHandleWhenCallingMemoryGetPageOff
     EXPECT_EQ(static_cast<uint32_t>(0x00001000), pageOfflineInfo[1].pageSize);
 }
 
-HWTEST2_F(SysmanDeviceFixture, GivenValidDeviceHandleWhenCallingZesIntelDeviceMemoryGetPageOfflineStateExpThenErrorIsReturned, IsNotCRI) {
+using SysmanDeviceFixtureNotCRI = SysmanPlatformParamFixture<SysmanDeviceFixture>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanDeviceFixtureNotCRI, IsNotCRI);
+
+TEST_P(SysmanDeviceFixtureNotCRI, GivenValidDeviceHandleWhenCallingZesIntelDeviceMemoryGetPageOfflineStateExpThenErrorIsReturned) {
 
     zes_intel_mem_page_info_exp_t pageOfflineInfo = {ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_INFO_EXP};
     uint32_t count = 0;
@@ -358,7 +368,7 @@ HWTEST2_F(SysmanDeviceFixture, GivenValidDeviceHandleWhenCallingZesIntelDeviceMe
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
 }
 
-HWTEST2_F(SysmanDeviceFixture, GivenValidExtensionStructureWhenCallingZesDeviceGetPropertiesThenProperValuesAndSuccessIsReturned, IsNotCRI) {
+TEST_P(SysmanDeviceFixtureNotCRI, GivenValidExtensionStructureWhenCallingZesDeviceGetPropertiesThenProperValuesAndSuccessIsReturned) {
 
     pLinuxSysmanImp->getParentSysmanDeviceImp()->getRootDeviceEnvironmentRef().osTime = MockOSTime::create();
     pLinuxSysmanImp->getParentSysmanDeviceImp()->getRootDeviceEnvironmentRef().osTime->setDeviceTimerResolution();
@@ -410,32 +420,50 @@ HWTEST2_F(SysmanDeviceFixture, GivenDeviceNameIsLongerThanModelNameWhenCallingZe
     EXPECT_STREQ(expectedModelName.c_str(), properties.modelName);
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleWhenQueryingGpuGenerationThenXeIsReturned, IsGen12LP) {
+using SysmanProductHelperGlobalOperationsTestGen12LP = SysmanPlatformParamFixture<SysmanProductHelperGlobalOperationsTest>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperGlobalOperationsTestGen12LP, IsGen12LP);
+
+TEST_P(SysmanProductHelperGlobalOperationsTestGen12LP, GivenValidProductHelperHandleWhenQueryingGpuGenerationThenXeIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     EXPECT_STREQ("xe", pSysmanProductHelper->getGpuGeneration().c_str());
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleWhenQueryingGpuGenerationThenXeIsReturned, IsXeHpgCore) {
+using SysmanProductHelperGlobalOperationsTestXeHpgCore = SysmanPlatformParamFixture<SysmanProductHelperGlobalOperationsTest>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperGlobalOperationsTestXeHpgCore, IsXeHpgCore);
+
+TEST_P(SysmanProductHelperGlobalOperationsTestXeHpgCore, GivenValidProductHelperHandleWhenQueryingGpuGenerationThenXeIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     EXPECT_STREQ("xe", pSysmanProductHelper->getGpuGeneration().c_str());
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleWhenQueryingGpuGenerationThenXeIsReturned, IsXeHpcCore) {
+using SysmanProductHelperGlobalOperationsTestXeHpcCore = SysmanPlatformParamFixture<SysmanProductHelperGlobalOperationsTest>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperGlobalOperationsTestXeHpcCore, IsXeHpcCore);
+
+TEST_P(SysmanProductHelperGlobalOperationsTestXeHpcCore, GivenValidProductHelperHandleWhenQueryingGpuGenerationThenXeIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     EXPECT_STREQ("xe", pSysmanProductHelper->getGpuGeneration().c_str());
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleWhenQueryingGpuGenerationThenXe2IsReturned, IsXe2HpgCore) {
+using SysmanProductHelperGlobalOperationsTestXe2HpgCore = SysmanPlatformParamFixture<SysmanProductHelperGlobalOperationsTest>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperGlobalOperationsTestXe2HpgCore, IsXe2HpgCore);
+
+TEST_P(SysmanProductHelperGlobalOperationsTestXe2HpgCore, GivenValidProductHelperHandleWhenQueryingGpuGenerationThenXe2IsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     EXPECT_STREQ("xe2", pSysmanProductHelper->getGpuGeneration().c_str());
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleWhenQueryingGpuGenerationThenXe3IsReturned, IsXe3Core) {
+using SysmanProductHelperGlobalOperationsTestXe3Core = SysmanPlatformParamFixture<SysmanProductHelperGlobalOperationsTest>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperGlobalOperationsTestXe3Core, IsXe3Core);
+
+TEST_P(SysmanProductHelperGlobalOperationsTestXe3Core, GivenValidProductHelperHandleWhenQueryingGpuGenerationThenXe3IsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     EXPECT_STREQ("xe3", pSysmanProductHelper->getGpuGeneration().c_str());
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleWhenQueryingGpuGenerationThenXe3pIsReturned, IsXe3pCore) {
+using SysmanProductHelperGlobalOperationsTestXe3pCore = SysmanPlatformParamFixture<SysmanProductHelperGlobalOperationsTest>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperGlobalOperationsTestXe3pCore, IsXe3pCore);
+
+TEST_P(SysmanProductHelperGlobalOperationsTestXe3pCore, GivenValidProductHelperHandleWhenQueryingGpuGenerationThenXe3pIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     EXPECT_STREQ("xe3p", pSysmanProductHelper->getGpuGeneration().c_str());
 }

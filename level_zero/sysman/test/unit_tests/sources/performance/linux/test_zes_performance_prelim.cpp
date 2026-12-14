@@ -9,6 +9,7 @@
 #include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/performance/linux/mock_sysfs_performance_prelim.h"
 
@@ -46,7 +47,10 @@ class ZesPerformanceFixtureI915Prelim : public SysmanMultiDeviceFixture {
     }
 };
 
-HWTEST2_F(ZesPerformanceFixtureI915Prelim, GivenValidSysmanHandleWhenRetrievingPerfThenValidHandlesReturned, IsXeCore) {
+using ZesPerformanceFixtureI915PrelimXeCore = SysmanPlatformParamFixture<ZesPerformanceFixtureI915Prelim>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(ZesPerformanceFixtureI915PrelimXeCore, IsXeCore);
+
+TEST_P(ZesPerformanceFixtureI915PrelimXeCore, GivenValidSysmanHandleWhenRetrievingPerfThenValidHandlesReturned) {
     VariableBackup<L0::Sysman::SysFsAccessInterface *> sysfsBackup(&pLinuxSysmanImp->pSysfsAccess, pSysfsAccess.get());
     uint32_t count = 0;
     ze_result_t result = zesDeviceEnumPerformanceFactorDomains(pSysmanDevice->toHandle(), &count, NULL);
@@ -134,7 +138,7 @@ TEST_F(ZesPerformanceFixtureI915Prelim, GivenIncorrectConditionsWhenGettingPerfH
     pLinuxPerformanceImp = nullptr;
 }
 
-HWTEST2_F(ZesPerformanceFixtureI915Prelim, GivenValidPerfHandleWhenGettingPerformancePropertiesThenValidPropertiesReturned, IsXeCore) {
+TEST_P(ZesPerformanceFixtureI915PrelimXeCore, GivenValidPerfHandleWhenGettingPerformancePropertiesThenValidPropertiesReturned) {
     VariableBackup<L0::Sysman::SysFsAccessInterface *> sysfsBackup(&pLinuxSysmanImp->pSysfsAccess, pSysfsAccess.get());
     auto subDeviceCount = pLinuxSysmanImp->getSubDeviceCount();
     ze_bool_t onSubdevice = (subDeviceCount == 0) ? false : true;
@@ -149,7 +153,7 @@ HWTEST2_F(ZesPerformanceFixtureI915Prelim, GivenValidPerfHandleWhenGettingPerfor
     EXPECT_EQ(properties.subdeviceId, subdeviceId);
 }
 
-HWTEST2_F(ZesPerformanceFixtureI915Prelim, GivenValidPerfHandleWhenGettingConfigThenSuccessIsReturned, IsXeCore) {
+TEST_P(ZesPerformanceFixtureI915PrelimXeCore, GivenValidPerfHandleWhenGettingConfigThenSuccessIsReturned) {
     VariableBackup<L0::Sysman::SysFsAccessInterface *> sysfsBackup(&pLinuxSysmanImp->pSysfsAccess, pSysfsAccess.get());
     auto handles = getPerfHandles(mockHandleCount);
     for (const auto &handle : handles) {
@@ -160,7 +164,7 @@ HWTEST2_F(ZesPerformanceFixtureI915Prelim, GivenValidPerfHandleWhenGettingConfig
     }
 }
 
-HWTEST2_F(ZesPerformanceFixtureI915Prelim, GivenValidPerfHandlesWhenInvalidMultiplierValuesAreReturnedBySysfsInterfaceThenUnknownErrorIsReturned, IsXeCore) {
+TEST_P(ZesPerformanceFixtureI915PrelimXeCore, GivenValidPerfHandlesWhenInvalidMultiplierValuesAreReturnedBySysfsInterfaceThenUnknownErrorIsReturned) {
     VariableBackup<L0::Sysman::SysFsAccessInterface *> sysfsBackup(&pLinuxSysmanImp->pSysfsAccess, pSysfsAccess.get());
     for (auto &handle : pSysmanDeviceImp->pPerformanceHandleContext->handleList) {
         delete handle;
@@ -176,7 +180,7 @@ HWTEST2_F(ZesPerformanceFixtureI915Prelim, GivenValidPerfHandlesWhenInvalidMulti
     }
 }
 
-HWTEST2_F(ZesPerformanceFixtureI915Prelim, GivenValidPerfHandlesWhenBaseAndMediaFreqFactorNodesAreAbsentThenUnsupportedFeatureIsReturned, IsXeCore) {
+TEST_P(ZesPerformanceFixtureI915PrelimXeCore, GivenValidPerfHandlesWhenBaseAndMediaFreqFactorNodesAreAbsentThenUnsupportedFeatureIsReturned) {
     VariableBackup<L0::Sysman::SysFsAccessInterface *> sysfsBackup(&pLinuxSysmanImp->pSysfsAccess, pSysfsAccess.get());
     for (auto &handle : pSysmanDeviceImp->pPerformanceHandleContext->handleList) {
         delete handle;
@@ -192,7 +196,7 @@ HWTEST2_F(ZesPerformanceFixtureI915Prelim, GivenValidPerfHandlesWhenBaseAndMedia
     }
 }
 
-HWTEST2_F(ZesPerformanceFixtureI915Prelim, GivenValidPerfHandleWhenSettingConfigThenSuccessIsReturned, IsXeCore) {
+TEST_P(ZesPerformanceFixtureI915PrelimXeCore, GivenValidPerfHandleWhenSettingConfigThenSuccessIsReturned) {
     VariableBackup<L0::Sysman::SysFsAccessInterface *> sysfsBackup(&pLinuxSysmanImp->pSysfsAccess, pSysfsAccess.get());
     auto handles = getPerfHandles(mockHandleCount);
     for (const auto &handle : handles) {
@@ -210,7 +214,10 @@ HWTEST2_F(ZesPerformanceFixtureI915Prelim, GivenValidPerfHandleWhenSettingConfig
     }
 }
 
-HWTEST2_F(ZesPerformanceFixtureI915Prelim, GivenValidPerfHandleWhenSettingMediaConfigAndGettingMediaConfigForProductOtherThanPVCThenValidConfigIsReturned, IsAtMostDg2) {
+using ZesPerformanceFixtureI915PrelimAtMostDg2 = SysmanPlatformParamFixture<ZesPerformanceFixtureI915Prelim>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(ZesPerformanceFixtureI915PrelimAtMostDg2, IsAtMostDg2);
+
+TEST_P(ZesPerformanceFixtureI915PrelimAtMostDg2, GivenValidPerfHandleWhenSettingMediaConfigAndGettingMediaConfigForProductOtherThanPVCThenValidConfigIsReturned) {
     VariableBackup<L0::Sysman::SysFsAccessInterface *> sysfsBackup(&pLinuxSysmanImp->pSysfsAccess, pSysfsAccess.get());
     auto handles = getPerfHandles(mockHandleCount);
     for (const auto &handle : handles) {
@@ -282,7 +289,7 @@ TEST_F(ZesPerformanceFixtureI915PrelimPvc, GivenValidPerfHandleWhenSettingMediaC
     }
 }
 
-HWTEST2_F(ZesPerformanceFixtureI915Prelim, GivenValidPerfHandlesButSysfsReadsFailAtDifferentBrancesWhenSettingPerfConfigThenPerfGetConfigFails, IsXeCore) {
+TEST_P(ZesPerformanceFixtureI915PrelimXeCore, GivenValidPerfHandlesButSysfsReadsFailAtDifferentBrancesWhenSettingPerfConfigThenPerfGetConfigFails) {
     VariableBackup<L0::Sysman::SysFsAccessInterface *> sysfsBackup(&pLinuxSysmanImp->pSysfsAccess, pSysfsAccess.get());
     auto handles = getPerfHandles(mockHandleCount);
     double factor = 0;
@@ -299,7 +306,7 @@ HWTEST2_F(ZesPerformanceFixtureI915Prelim, GivenValidPerfHandlesButSysfsReadsFai
     delete pLinuxPerformanceImp;
 }
 
-HWTEST2_F(ZesPerformanceFixtureI915Prelim, GivenValidPerfHandleWhenGettingPerfConfigForOtherDomainAndSysfsReadReturnsInvalidValueThenPerfGetConfigFails, IsXeCore) {
+TEST_P(ZesPerformanceFixtureI915PrelimXeCore, GivenValidPerfHandleWhenGettingPerfConfigForOtherDomainAndSysfsReadReturnsInvalidValueThenPerfGetConfigFails) {
     VariableBackup<L0::Sysman::SysFsAccessInterface *> sysfsBackup(&pLinuxSysmanImp->pSysfsAccess, pSysfsAccess.get());
     auto handles = getPerfHandles(mockHandleCount);
     double factor = 0;
@@ -311,7 +318,7 @@ HWTEST2_F(ZesPerformanceFixtureI915Prelim, GivenValidPerfHandleWhenGettingPerfCo
     delete pLinuxPerformanceImp;
 }
 
-HWTEST2_F(ZesPerformanceFixtureI915Prelim, GivenValidPerfHandlesButSysfsReadsFailAtDifferentBrancesWhenSettingPerfConfigThenPerfSetConfigFails, IsXeCore) {
+TEST_P(ZesPerformanceFixtureI915PrelimXeCore, GivenValidPerfHandlesButSysfsReadsFailAtDifferentBrancesWhenSettingPerfConfigThenPerfSetConfigFails) {
     VariableBackup<L0::Sysman::SysFsAccessInterface *> sysfsBackup(&pLinuxSysmanImp->pSysfsAccess, pSysfsAccess.get());
     auto handles = getPerfHandles(mockHandleCount);
     for (const auto &handle : handles) {

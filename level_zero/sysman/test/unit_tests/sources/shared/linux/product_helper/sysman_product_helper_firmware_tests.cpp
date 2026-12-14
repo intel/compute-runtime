@@ -9,6 +9,7 @@
 
 #include "level_zero/sysman/source/driver/sysman_os_driver.h"
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper_hw.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/firmware/linux/mock_zes_sysman_firmware.h"
 
 #include <algorithm>
@@ -68,7 +69,10 @@ class ZesSysmanProductHelperFirmwareFixture : public SysmanDeviceFixture {
     }
 };
 
-HWTEST2_F(ZesSysmanProductHelperFirmwareFixture, GivenComponentCountZeroWhenCallingzesFirmwareGetThenZeroCountIsReturnedAndVerifyzesFirmwareGetCallSucceeds, IsXeCore) {
+using ZesSysmanProductHelperFirmwareFixtureXeCore = SysmanPlatformParamFixture<ZesSysmanProductHelperFirmwareFixture>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(ZesSysmanProductHelperFirmwareFixtureXeCore, IsXeCore);
+
+TEST_P(ZesSysmanProductHelperFirmwareFixtureXeCore, GivenComponentCountZeroWhenCallingzesFirmwareGetThenZeroCountIsReturnedAndVerifyzesFirmwareGetCallSucceeds) {
     std::vector<zes_firmware_handle_t> firmwareHandle{};
     uint32_t count = 0;
 
@@ -106,7 +110,7 @@ HWTEST2_F(ZesSysmanProductHelperFirmwareFixture, GivenComponentCountZeroWhenCall
     EXPECT_EQ(testCount, mockFwHandlesCount);
 }
 
-HWTEST2_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleWhenGettingFirmwarePropertiesThenVersionIsReturned, IsXeCore) {
+TEST_P(ZesSysmanProductHelperFirmwareFixtureXeCore, GivenValidFirmwareHandleWhenGettingFirmwarePropertiesThenVersionIsReturned) {
     initFirmware();
 
     auto handles = getFirmwareHandles(mockFwHandlesCount);
@@ -117,7 +121,7 @@ HWTEST2_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleWhenGet
     EXPECT_STREQ(mockFwVersion.c_str(), properties.version);
 }
 
-HWTEST2_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleWhenGettingPscPropertiesThenVersionIsReturned, IsXeCore) {
+TEST_P(ZesSysmanProductHelperFirmwareFixtureXeCore, GivenValidFirmwareHandleWhenGettingPscPropertiesThenVersionIsReturned) {
     initFirmware();
 
     auto handles = getFirmwareHandles(mockFwHandlesCount);
@@ -129,7 +133,7 @@ HWTEST2_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleWhenGet
     EXPECT_STREQ(mockPscVersion.c_str(), properties.version);
 }
 
-HWTEST2_F(ZesSysmanProductHelperFirmwareFixture, GivenNullDirEntriesWhenGettingPscPropertiesThenUnknownVersionIsReturned, IsXeCore) {
+TEST_P(ZesSysmanProductHelperFirmwareFixtureXeCore, GivenNullDirEntriesWhenGettingPscPropertiesThenUnknownVersionIsReturned) {
     initFirmware();
 
     pMockSysfsAccess->isNullDirEntries = true;
@@ -142,7 +146,7 @@ HWTEST2_F(ZesSysmanProductHelperFirmwareFixture, GivenNullDirEntriesWhenGettingP
     EXPECT_STREQ(mockUnknownVersion.c_str(), properties.version);
 }
 
-HWTEST2_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleWhenFailedToReadPSCVersionFromSysfsThenUnknownVersionIsReturned, IsXeCore) {
+TEST_P(ZesSysmanProductHelperFirmwareFixtureXeCore, GivenValidFirmwareHandleWhenFailedToReadPSCVersionFromSysfsThenUnknownVersionIsReturned) {
     initFirmware();
 
     pMockSysfsAccess->readResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
@@ -155,7 +159,7 @@ HWTEST2_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleWhenFai
     EXPECT_STREQ(mockUnknownVersion.c_str(), properties.version);
 }
 
-HWTEST2_F(ZesSysmanProductHelperFirmwareFixture, GivenFwVersionsUnsupportedWhenInitializingFirmwareContextThenExpectZeroHandles, IsXeCore) {
+TEST_P(ZesSysmanProductHelperFirmwareFixtureXeCore, GivenFwVersionsUnsupportedWhenInitializingFirmwareContextThenExpectZeroHandles) {
     for (const auto &handle : pSysmanDeviceImp->pFirmwareHandleContext->handleList) {
         delete handle;
     }
@@ -167,7 +171,7 @@ HWTEST2_F(ZesSysmanProductHelperFirmwareFixture, GivenFwVersionsUnsupportedWhenI
     EXPECT_EQ(0u, pSysmanDeviceImp->pFirmwareHandleContext->handleList.size());
 }
 
-HWTEST2_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleWhenFlashingGscFirmwareThenSuccessIsReturned, IsXeCore) {
+TEST_P(ZesSysmanProductHelperFirmwareFixtureXeCore, GivenValidFirmwareHandleWhenFlashingGscFirmwareThenSuccessIsReturned) {
     initFirmware();
 
     auto handles = getFirmwareHandles(mockFwHandlesCount);
@@ -185,7 +189,7 @@ HWTEST2_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleWhenFla
     }
 }
 
-HWTEST2_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleWhenFlashingPscFirmwareThenSuccessIsReturned, IsXeCore) {
+TEST_P(ZesSysmanProductHelperFirmwareFixtureXeCore, GivenValidFirmwareHandleWhenFlashingPscFirmwareThenSuccessIsReturned) {
     initFirmware();
 
     auto handles = getFirmwareHandles(mockFwHandlesCount);
@@ -203,7 +207,7 @@ HWTEST2_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleWhenFla
     }
 }
 
-HWTEST2_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleFirmwareLibraryCallFailureWhenGettingFirmwarePropertiesThenUnknownIsReturned, IsXeCore) {
+TEST_P(ZesSysmanProductHelperFirmwareFixtureXeCore, GivenValidFirmwareHandleFirmwareLibraryCallFailureWhenGettingFirmwarePropertiesThenUnknownIsReturned) {
     initFirmware();
 
     for (const auto &handle : pSysmanDeviceImp->pFirmwareHandleContext->handleList) {
@@ -233,7 +237,7 @@ HWTEST2_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleFirmwar
     EXPECT_STREQ("unknown", properties.version);
 }
 
-HWTEST2_F(ZesSysmanProductHelperFirmwareFixture, GivenNewFirmwareContextWithHandleSizeZeroWhenFirmwareEnumerateIsCalledThenSuccessResultIsReturned, IsXeCore) {
+TEST_P(ZesSysmanProductHelperFirmwareFixtureXeCore, GivenNewFirmwareContextWithHandleSizeZeroWhenFirmwareEnumerateIsCalledThenSuccessResultIsReturned) {
     uint32_t count = 0;
     L0::Sysman::OsSysman *pOsSysman = pSysmanDeviceImp->pFirmwareHandleContext->pOsSysman;
 
@@ -250,7 +254,7 @@ HWTEST2_F(ZesSysmanProductHelperFirmwareFixture, GivenNewFirmwareContextWithHand
     EXPECT_EQ(mockFwHandlesCount, count);
 }
 
-HWTEST2_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleWhenGettingFirmwareFlashProgressThenSuccessIsReturned, IsXeCore) {
+TEST_P(ZesSysmanProductHelperFirmwareFixtureXeCore, GivenValidFirmwareHandleWhenGettingFirmwareFlashProgressThenSuccessIsReturned) {
     initFirmware();
 
     auto handles = getFirmwareHandles(mockFwHandlesCount);
@@ -260,7 +264,7 @@ HWTEST2_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleWhenGet
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesFirmwareGetFlashProgress(handles[1], &completionPercent));
 }
 
-HWTEST2_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleWhenGettingFirmwareSecurityVersionThenUnSupportedIsReturned, IsXeCore) {
+TEST_P(ZesSysmanProductHelperFirmwareFixtureXeCore, GivenValidFirmwareHandleWhenGettingFirmwareSecurityVersionThenUnSupportedIsReturned) {
     initFirmware();
 
     auto handles = getFirmwareHandles(mockFwHandlesCount);
@@ -269,7 +273,7 @@ HWTEST2_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleWhenGet
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesFirmwareGetSecurityVersionExp(handles[1], pVersion));
 }
 
-HWTEST2_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleWhenSettingFirmwareSecurityVersionThenUnSupportedIsReturned, IsXeCore) {
+TEST_P(ZesSysmanProductHelperFirmwareFixtureXeCore, GivenValidFirmwareHandleWhenSettingFirmwareSecurityVersionThenUnSupportedIsReturned) {
     initFirmware();
 
     auto handles = getFirmwareHandles(mockFwHandlesCount);
@@ -277,7 +281,7 @@ HWTEST2_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleWhenSet
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesFirmwareSetSecurityVersionExp(handles[1]));
 }
 
-HWTEST2_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleWhenGettingFirmwareConsoleLogsThenUnSupportedIsReturned, IsXeCore) {
+TEST_P(ZesSysmanProductHelperFirmwareFixtureXeCore, GivenValidFirmwareHandleWhenGettingFirmwareConsoleLogsThenUnSupportedIsReturned) {
     initFirmware();
 
     auto handles = getFirmwareHandles(mockFwHandlesCount);
