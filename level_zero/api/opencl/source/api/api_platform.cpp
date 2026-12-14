@@ -23,10 +23,100 @@
 #include "CL/cl.h"
 
 #include <algorithm>
-#include <cstring>
+#include <array>
+#include <string_view>
+#include <utility>
 
 namespace NEO {
 namespace LEO {
+
+namespace {
+
+using ExtensionFunction = std::pair<std::string_view, void *>;
+
+#define EXTENSION_FUNCTION(name) \
+    ExtensionFunction { #name, reinterpret_cast<void *>(name) }
+
+template <size_t tableSize>
+void *findExtensionFunction(const std::array<ExtensionFunction, tableSize> &table, std::string_view name) {
+    const auto entry = std::find_if(table.begin(), table.end(), [name](const ExtensionFunction &function) { return function.first == name; });
+    return entry != table.end() ? entry->second : nullptr;
+}
+
+const auto commonExtensionFunctions = std::to_array<ExtensionFunction>({
+    EXTENSION_FUNCTION(clIcdGetPlatformIDsKHR),
+    EXTENSION_FUNCTION(clCreatePerfCountersCommandQueueINTEL),
+    EXTENSION_FUNCTION(clSetPerformanceConfigurationINTEL),
+    EXTENSION_FUNCTION(clCreateAcceleratorINTEL),
+    EXTENSION_FUNCTION(clGetAcceleratorInfoINTEL),
+    EXTENSION_FUNCTION(clRetainAcceleratorINTEL),
+    EXTENSION_FUNCTION(clReleaseAcceleratorINTEL),
+    EXTENSION_FUNCTION(clCreateBufferWithPropertiesINTEL),
+    EXTENSION_FUNCTION(clCreateImageWithPropertiesINTEL),
+    EXTENSION_FUNCTION(clAddCommentINTEL),
+    EXTENSION_FUNCTION(clEnqueueVerifyMemoryINTEL),
+    EXTENSION_FUNCTION(clCreateTracingHandleINTEL),
+    EXTENSION_FUNCTION(clSetTracingPointINTEL),
+    EXTENSION_FUNCTION(clDestroyTracingHandleINTEL),
+    EXTENSION_FUNCTION(clEnableTracingINTEL),
+    EXTENSION_FUNCTION(clDisableTracingINTEL),
+    EXTENSION_FUNCTION(clGetTracingStateINTEL),
+    EXTENSION_FUNCTION(clHostMemAllocINTEL),
+    EXTENSION_FUNCTION(clDeviceMemAllocINTEL),
+    EXTENSION_FUNCTION(clSharedMemAllocINTEL),
+    EXTENSION_FUNCTION(clMemFreeINTEL),
+    EXTENSION_FUNCTION(clMemBlockingFreeINTEL),
+    EXTENSION_FUNCTION(clGetMemAllocInfoINTEL),
+    EXTENSION_FUNCTION(clSetKernelArgMemPointerINTEL),
+    EXTENSION_FUNCTION(clEnqueueMemsetINTEL),
+    EXTENSION_FUNCTION(clEnqueueMemFillINTEL),
+    EXTENSION_FUNCTION(clEnqueueMemcpyINTEL),
+    EXTENSION_FUNCTION(clEnqueueMigrateMemINTEL),
+    EXTENSION_FUNCTION(clEnqueueMemAdviseINTEL),
+    EXTENSION_FUNCTION(clGetDeviceFunctionPointerINTEL),
+    EXTENSION_FUNCTION(clGetDeviceGlobalVariablePointerINTEL),
+    EXTENSION_FUNCTION(clGetKernelMaxConcurrentWorkGroupCountINTEL),
+    EXTENSION_FUNCTION(clGetKernelSuggestedLocalWorkSizeINTEL),
+    EXTENSION_FUNCTION(clEnqueueNDCountKernelINTEL),
+    EXTENSION_FUNCTION(clEnqueueAcquireExternalMemObjectsKHR),
+    EXTENSION_FUNCTION(clEnqueueReleaseExternalMemObjectsKHR),
+});
+
+const auto commandBufferExtensionFunctions = std::to_array<ExtensionFunction>({
+    EXTENSION_FUNCTION(clCreateCommandBufferKHR),
+    EXTENSION_FUNCTION(clFinalizeCommandBufferKHR),
+    EXTENSION_FUNCTION(clRetainCommandBufferKHR),
+    EXTENSION_FUNCTION(clReleaseCommandBufferKHR),
+    EXTENSION_FUNCTION(clEnqueueCommandBufferKHR),
+    EXTENSION_FUNCTION(clGetCommandBufferInfoKHR),
+    EXTENSION_FUNCTION(clCommandBarrierWithWaitListKHR),
+    EXTENSION_FUNCTION(clCommandCopyBufferKHR),
+    EXTENSION_FUNCTION(clCommandCopyBufferRectKHR),
+    EXTENSION_FUNCTION(clCommandCopyBufferToImageKHR),
+    EXTENSION_FUNCTION(clCommandCopyImageKHR),
+    EXTENSION_FUNCTION(clCommandCopyImageToBufferKHR),
+    EXTENSION_FUNCTION(clCommandFillBufferKHR),
+    EXTENSION_FUNCTION(clCommandFillImageKHR),
+    EXTENSION_FUNCTION(clCommandSVMMemcpyKHR),
+    EXTENSION_FUNCTION(clCommandSVMMemFillKHR),
+    EXTENSION_FUNCTION(clCommandNDRangeKernelKHR),
+});
+
+const auto peerAccessExtensionFunctions = std::to_array<ExtensionFunction>({
+    EXTENSION_FUNCTION(clGetDevicePeerInfoINTEL),
+});
+
+const auto ilProgramAndKernelExtensionFunctions = std::to_array<ExtensionFunction>({
+    EXTENSION_FUNCTION(clCreateProgramWithILKHR),
+    EXTENSION_FUNCTION(clCreateCommandQueueWithPropertiesKHR),
+    EXTENSION_FUNCTION(clSetProgramSpecializationConstant),
+    EXTENSION_FUNCTION(clGetKernelSuggestedLocalWorkSize),
+    EXTENSION_FUNCTION(clGetKernelSuggestedLocalWorkSizeKHR),
+});
+
+#undef EXTENSION_FUNCTION
+
+} // namespace
 
 extern "C" {
 
@@ -127,101 +217,39 @@ cl_int CL_API_CALL clUnloadCompiler() {
     return CL_SUCCESS;
 }
 
-#define RETURN_FUNC_PTR_IF_EXIST(name)                                \
-    {                                                                 \
-        if (!strcmp(funcName, #name)) {                               \
-            return tracingScope.exit(reinterpret_cast<void *>(name)); \
-        }                                                             \
-    }
 void *CL_API_CALL clGetExtensionFunctionAddress(const char *funcName) {
     TRACING_ENTER(ClGetExtensionFunctionAddress, &funcName);
-    // Support an internal call by the ICD
-    RETURN_FUNC_PTR_IF_EXIST(clIcdGetPlatformIDsKHR);
+    const std::string_view name{funcName};
 
-    // perf counters
-    RETURN_FUNC_PTR_IF_EXIST(clCreatePerfCountersCommandQueueINTEL);
-    RETURN_FUNC_PTR_IF_EXIST(clSetPerformanceConfigurationINTEL);
-    // Support device extensions
-    RETURN_FUNC_PTR_IF_EXIST(clCreateAcceleratorINTEL);
-    RETURN_FUNC_PTR_IF_EXIST(clGetAcceleratorInfoINTEL);
-    RETURN_FUNC_PTR_IF_EXIST(clRetainAcceleratorINTEL);
-    RETURN_FUNC_PTR_IF_EXIST(clReleaseAcceleratorINTEL);
-    RETURN_FUNC_PTR_IF_EXIST(clCreateBufferWithPropertiesINTEL);
-    RETURN_FUNC_PTR_IF_EXIST(clCreateImageWithPropertiesINTEL);
-    RETURN_FUNC_PTR_IF_EXIST(clAddCommentINTEL);
-    RETURN_FUNC_PTR_IF_EXIST(clEnqueueVerifyMemoryINTEL);
-
-    RETURN_FUNC_PTR_IF_EXIST(clCreateTracingHandleINTEL);
-    RETURN_FUNC_PTR_IF_EXIST(clSetTracingPointINTEL);
-    RETURN_FUNC_PTR_IF_EXIST(clDestroyTracingHandleINTEL);
-    RETURN_FUNC_PTR_IF_EXIST(clEnableTracingINTEL);
-    RETURN_FUNC_PTR_IF_EXIST(clDisableTracingINTEL);
-    RETURN_FUNC_PTR_IF_EXIST(clGetTracingStateINTEL);
-
-    RETURN_FUNC_PTR_IF_EXIST(clHostMemAllocINTEL);
-    RETURN_FUNC_PTR_IF_EXIST(clDeviceMemAllocINTEL);
-    RETURN_FUNC_PTR_IF_EXIST(clSharedMemAllocINTEL);
-    RETURN_FUNC_PTR_IF_EXIST(clMemFreeINTEL);
-    RETURN_FUNC_PTR_IF_EXIST(clMemBlockingFreeINTEL);
-    RETURN_FUNC_PTR_IF_EXIST(clGetMemAllocInfoINTEL);
-    RETURN_FUNC_PTR_IF_EXIST(clSetKernelArgMemPointerINTEL);
-    RETURN_FUNC_PTR_IF_EXIST(clEnqueueMemsetINTEL);
-    RETURN_FUNC_PTR_IF_EXIST(clEnqueueMemFillINTEL);
-    RETURN_FUNC_PTR_IF_EXIST(clEnqueueMemcpyINTEL);
-    RETURN_FUNC_PTR_IF_EXIST(clEnqueueMigrateMemINTEL);
-    RETURN_FUNC_PTR_IF_EXIST(clEnqueueMemAdviseINTEL);
-    RETURN_FUNC_PTR_IF_EXIST(clGetDeviceFunctionPointerINTEL);
-    RETURN_FUNC_PTR_IF_EXIST(clGetDeviceGlobalVariablePointerINTEL);
-    RETURN_FUNC_PTR_IF_EXIST(clGetKernelMaxConcurrentWorkGroupCountINTEL);
-    RETURN_FUNC_PTR_IF_EXIST(clGetKernelSuggestedLocalWorkSizeINTEL);
-    RETURN_FUNC_PTR_IF_EXIST(clEnqueueNDCountKernelINTEL);
-
-    RETURN_FUNC_PTR_IF_EXIST(clEnqueueAcquireExternalMemObjectsKHR);
-    RETURN_FUNC_PTR_IF_EXIST(clEnqueueReleaseExternalMemObjectsKHR);
+    if (auto address = findExtensionFunction(commonExtensionFunctions, name)) {
+        return tracingScope.exit(address);
+    }
 
     // Resolved only while cl_khr_command_buffer is advertised, so a client probing for a
     // function pointer cannot mistake it for support.
     if (NEO::LEO::CommandBuffer::isSupported()) {
-        RETURN_FUNC_PTR_IF_EXIST(clCreateCommandBufferKHR);
-        RETURN_FUNC_PTR_IF_EXIST(clFinalizeCommandBufferKHR);
-        RETURN_FUNC_PTR_IF_EXIST(clRetainCommandBufferKHR);
-        RETURN_FUNC_PTR_IF_EXIST(clReleaseCommandBufferKHR);
-        RETURN_FUNC_PTR_IF_EXIST(clEnqueueCommandBufferKHR);
-        RETURN_FUNC_PTR_IF_EXIST(clGetCommandBufferInfoKHR);
-        RETURN_FUNC_PTR_IF_EXIST(clCommandBarrierWithWaitListKHR);
-        RETURN_FUNC_PTR_IF_EXIST(clCommandCopyBufferKHR);
-        RETURN_FUNC_PTR_IF_EXIST(clCommandCopyBufferRectKHR);
-        RETURN_FUNC_PTR_IF_EXIST(clCommandCopyBufferToImageKHR);
-        RETURN_FUNC_PTR_IF_EXIST(clCommandCopyImageKHR);
-        RETURN_FUNC_PTR_IF_EXIST(clCommandCopyImageToBufferKHR);
-        RETURN_FUNC_PTR_IF_EXIST(clCommandFillBufferKHR);
-        RETURN_FUNC_PTR_IF_EXIST(clCommandFillImageKHR);
-        RETURN_FUNC_PTR_IF_EXIST(clCommandSVMMemcpyKHR);
-        RETURN_FUNC_PTR_IF_EXIST(clCommandSVMMemFillKHR);
-        RETURN_FUNC_PTR_IF_EXIST(clCommandNDRangeKernelKHR);
+        if (auto address = findExtensionFunction(commandBufferExtensionFunctions, name)) {
+            return tracingScope.exit(address);
+        }
     }
 
     // Resolved only while cl_intel_peer_access is advertised, so a client probing for a
     // function pointer cannot mistake it for support.
     if (NEO::LEO::ClDevice::isPeerAccessExtensionSupported()) {
-        RETURN_FUNC_PTR_IF_EXIST(clGetDevicePeerInfoINTEL);
+        if (auto address = findExtensionFunction(peerAccessExtensionFunctions, name)) {
+            return tracingScope.exit(address);
+        }
     }
 
-    void *ret = NEO::LEO::sharingFactory.getExtensionFunctionAddress(funcName);
-    if (ret != nullptr) {
-        return tracingScope.exit(ret);
+    if (auto address = NEO::LEO::sharingFactory.getExtensionFunctionAddress(funcName)) {
+        return tracingScope.exit(address);
     }
 
-    // SPIR-V support through the cl_khr_il_program extension
-    RETURN_FUNC_PTR_IF_EXIST(clCreateProgramWithILKHR);
-    RETURN_FUNC_PTR_IF_EXIST(clCreateCommandQueueWithPropertiesKHR);
+    if (auto address = findExtensionFunction(ilProgramAndKernelExtensionFunctions, name)) {
+        return tracingScope.exit(address);
+    }
 
-    RETURN_FUNC_PTR_IF_EXIST(clSetProgramSpecializationConstant);
-
-    RETURN_FUNC_PTR_IF_EXIST(clGetKernelSuggestedLocalWorkSize);
-    RETURN_FUNC_PTR_IF_EXIST(clGetKernelSuggestedLocalWorkSizeKHR);
-    ret = NEO::getAdditionalExtensionFunctionAddress(funcName);
-    return tracingScope.exit(ret);
+    return tracingScope.exit(NEO::getAdditionalExtensionFunctionAddress(funcName));
 }
 
 // OpenCL 1.2
