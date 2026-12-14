@@ -210,7 +210,9 @@ size_t CommandListCoreFamilyImmediate<gfxCoreFamily>::estimateCommandSizeForImag
         if (imgInfo.imgDesc.imageType == NEO::ImageType::image1DBuffer) {
             auto &rootDeviceEnvironment = this->device->getNEODevice()->getRootDeviceEnvironment();
             const auto elementSize = imgInfo.surfaceFormat->imageElementSizeInBytes;
-            const auto nBlits = NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForCopyPerRow({region.width * elementSize, 1, 1}, rootDeviceEnvironment, true, true, false);
+            const auto nBlits = image->isMimickedImage()
+                                    ? NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForCopyRegion({Image::getHostElementSize(elementSize, true), region.width, 1}, rootDeviceEnvironment, true, true, false)
+                                    : NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForCopyPerRow({region.width * elementSize, 1, 1}, rootDeviceEnvironment, true, true, false);
             return estimatedSize + estimateCopyBlitCommandsSize(nBlits, sizeof(typename GfxFamily::XY_COPY_BLT), true);
         }
         auto nBlits = static_cast<size_t>(std::max(region.depth, 1u));
@@ -2868,15 +2870,11 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendStagingImageTra
 
     auto image = Image::fromHandle(hImage);
     const auto &imgInfo = image->getImageInfo();
-    auto bytesPerPixel = static_cast<uint32_t>(imgInfo.surfaceFormat->imageElementSizeInBytes);
-    if (image->isMimickedImage()) {
-        // 3-channel images are emulated with 4 (or 8) bytes per pixel, but host memory holds 3 (or 6) bytes per pixel
-        bytesPerPixel = bytesPerPixel / 4 * 3;
-    }
+    const auto bytesPerPixel = static_cast<uint32_t>(Image::getHostElementSize(imgInfo.surfaceFormat->imageElementSizeInBytes, image->isMimickedImage()));
 
     // Must match decision made by chunk copy, so that staging buffers are tracked on the same CSR as chunks are flushed to
     bool imageToBuffer = isRead || imgInfo.imgDesc.imageType == NEO::ImageType::image1DBuffer;
-    memoryCopyParams.copyOffloadAllowed = this->imageCopyOffloadAllowed &&
+    memoryCopyParams.copyOffloadAllowed = this->canUseCopyEngineForImageTransfer(image) && this->imageCopyOffloadAllowed &&
                                           this->isCopyOffloadAllowed(nullptr, image->getAllocation(), false, imageToBuffer, imgInfo.imgDesc.numMipLevels) &&
                                           this->isCopyOffloadForFillOrStagingPreferred(imageToBuffer);
 

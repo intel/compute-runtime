@@ -68,6 +68,11 @@ struct Image : _ze_image_handle_t {
     static constexpr uint64_t maxBufferImageTexelCount = std::numeric_limits<uint32_t>::max();
     static constexpr uint64_t minTexelSizeInBytes = 1u;
     static constexpr uint64_t maxBufferImageSizeInBytes = maxBufferImageTexelCount * minTexelSizeInBytes;
+    static constexpr size_t mimickedImageHostChannelCount = 3;
+    static constexpr size_t mimickedImageDeviceChannelCount = 4;
+    static constexpr size_t getHostElementSize(size_t deviceElementSize, bool isMimicked) {
+        return isMimicked ? deviceElementSize * mimickedImageHostChannelCount / mimickedImageDeviceChannelCount : deviceElementSize;
+    }
 
     static ze_result_t getPitchFor2dImage(
         ze_device_handle_t hDevice,

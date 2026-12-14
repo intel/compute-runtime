@@ -120,7 +120,7 @@ ze_result_t ImageCoreFamily<gfxCoreFamily>::initialize(Device *device, const ze_
     }
 
     if (desc->type == ZE_IMAGE_TYPE_BUFFER) {
-        const auto elementSize = this->imgInfo.surfaceFormat->imageElementSizeInBytes;
+        const auto elementSize = Image::getHostElementSize(this->imgInfo.surfaceFormat->imageElementSizeInBytes, this->isMimickedImage());
         if (desc->width == 0 || desc->width % elementSize != 0 || desc->miplevels > 1) {
             return ZE_RESULT_ERROR_INVALID_ARGUMENT;
         }
@@ -167,6 +167,10 @@ ze_result_t ImageCoreFamily<gfxCoreFamily>::initialize(Device *device, const ze_
     if (lookupTable.imageProperties.pitchedPtr) {
         if (isImageView() || (!this->bindlessImage && desc->type != ZE_IMAGE_TYPE_BUFFER && desc->type != ZE_IMAGE_TYPE_2D)) {
             return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+        }
+        // Mimicked 3-channel texels are stored as 4 channels, which does not match the packed texels in user memory.
+        if (desc->type == ZE_IMAGE_TYPE_BUFFER && this->isMimickedImage()) {
+            return ZE_RESULT_ERROR_UNSUPPORTED_IMAGE_FORMAT;
         }
         this->imageFromBuffer = true;
     } else if (desc->type == ZE_IMAGE_TYPE_BUFFER && (this->isImageView() || (lookupTable.isSharedHandle && !lookupTable.glTextureExt.present))) {

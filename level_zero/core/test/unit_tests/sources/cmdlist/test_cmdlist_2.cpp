@@ -160,6 +160,15 @@ class MockCommandListHw : public WhiteBox<::L0::CommandListCoreFamily<gfxCoreFam
                                          uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents,
                                          CmdListWaitEventParameters &waitEventParamters) override {
         appendMemoryCopyKernel2dCalledTimes++;
+        appendDstAlloc = dstAlignedAllocation->alloc;
+        appendSrcAlloc = srcAlignedAllocation->alloc;
+        appendDstPtr = dstAlignedAllocation->alignedAllocationPtr + dstOffset;
+        appendSrcPtr = srcAlignedAllocation->alignedAllocationPtr + srcOffset;
+        appendDstOffset = dstOffset;
+        appendSrcOffset = srcOffset;
+        appendCopyImageDstRowPitch = dstPitch;
+        appendCopyImageSrcRowPitch = srcPitch;
+        appendImageRegionCopySize = {dstRegion->width, dstRegion->height, dstRegion->depth};
         appendMemoryCopyKernel2dBuiltInModes.push_back(builtInMode);
         return ZE_RESULT_SUCCESS;
     }
@@ -3549,6 +3558,45 @@ HWTEST2_F(CommandListCreateTests, givenImmediateCopyCommandListWhenEstimatingIma
     EXPECT_GE(whiteBoxCmdList->estimateCommandSizeForImageCopyBlit(imageHW->toHandle(), nullptr), minimalEstimate);
 }
 
+HWTEST2_F(CommandListCreateTests, givenImmediateCopyCommandListWhenEstimatingImageCopyBlitSizeForMimickedBufferImageThenEveryRegionRowBlitIsAccountedFor, IsAtLeastXeCore) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.LimitBlitterMaxWidth.set(16);
+    debugManager.flags.LimitBlitterMaxHeight.set(1);
+
+    const ze_command_queue_desc_t queueDesc = {};
+
+    neoDevice->getRootDeviceEnvironment().getMutableHardwareInfo()->capabilityTable.blitterOperationsSupported = true;
+    ze_result_t returnValue;
+    std::unique_ptr<L0::CommandList> commandList(CommandList::createImmediate(device,
+                                                                              &queueDesc,
+                                                                              false,
+                                                                              NEO::EngineGroupType::copy,
+                                                                              returnValue));
+    ASSERT_NE(nullptr, commandList);
+    ASSERT_EQ(ZE_RESULT_SUCCESS, returnValue);
+
+    auto whiteBoxCmdList = static_cast<WhiteBox<L0::CommandListCoreFamilyImmediate<FamilyType::gfxCoreFamily>> *>(commandList.get());
+
+    constexpr uint32_t widthInTexels = 1024;
+    constexpr uint32_t hostTexelSize = 3;
+    ze_image_desc_t desc = {};
+    desc.stype = ZE_STRUCTURE_TYPE_IMAGE_DESC;
+    desc.type = ZE_IMAGE_TYPE_BUFFER;
+    desc.format.layout = ZE_IMAGE_FORMAT_LAYOUT_8_8_8_8;
+    desc.format.type = ZE_IMAGE_FORMAT_TYPE_UINT;
+    desc.width = widthInTexels * hostTexelSize;
+
+    auto imageHW = std::make_unique<WhiteBox<::L0::ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
+    imageHW->setMimickedImage(true);
+    ASSERT_EQ(ZE_RESULT_SUCCESS, imageHW->initialize(device, &desc));
+
+    const auto minimalEstimate = commonImmediateCommandSize + widthInTexels * sizeof(typename FamilyType::XY_COPY_BLT);
+
+    ze_image_region_t wholeImage = {0, 0, 0, widthInTexels, 1, 1};
+    EXPECT_GE(whiteBoxCmdList->estimateCommandSizeForImageCopyBlit(imageHW->toHandle(), &wholeImage), minimalEstimate);
+    EXPECT_GE(whiteBoxCmdList->estimateCommandSizeForImageCopyBlit(imageHW->toHandle(), nullptr), minimalEstimate);
+}
+
 HWTEST2_F(CommandListAppend, givenLargeBufferImageWhenCopyingToAndFromMemoryThenOnlyDescriptorBytesAreCopied, ImageSupport) {
     MockCommandListHw<FamilyType::gfxCoreFamily> cmdList;
     ASSERT_EQ(ZE_RESULT_SUCCESS, cmdList.initialize(device, NEO::EngineGroupType::renderCompute, 0u));
@@ -3666,6 +3714,81 @@ HWTEST2_F(CommandListAppend, givenBufferImageSubregionWhenCopyingMemoryThenOrigi
     EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(memory));
 }
 
+HWTEST2_F(CommandListAppend, givenMimickedBufferImageWhenCopyingMemoryThenOnlyThreeChannelsAreTransferredPerTexel, ImageSupport) {
+    for (uint32_t channelSize : {1u, 2u}) {
+        MockCommandListHw<FamilyType::gfxCoreFamily> cmdList;
+        ASSERT_EQ(ZE_RESULT_SUCCESS, cmdList.initialize(device, NEO::EngineGroupType::renderCompute, 0u));
+        cmdList.returnBaseAllocationStruct = true;
+
+        ze_image_desc_t imageDesc = {};
+        imageDesc.type = ZE_IMAGE_TYPE_BUFFER;
+        imageDesc.format.layout = channelSize == 1 ? ZE_IMAGE_FORMAT_LAYOUT_8_8_8_8 : ZE_IMAGE_FORMAT_LAYOUT_16_16_16_16;
+        imageDesc.format.type = ZE_IMAGE_FORMAT_TYPE_UINT;
+        imageDesc.width = 64 * 3 * channelSize;
+        auto image = std::make_unique<WhiteBox<ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
+        image->setMimickedImage(true);
+        ASSERT_EQ(ZE_RESULT_SUCCESS, image->initialize(device, &imageDesc));
+        EXPECT_EQ(64u, image->getImageDesc().width);
+        EXPECT_EQ(64 * 4 * channelSize, image->getImageInfo().size);
+
+        void *memory = nullptr;
+        ze_host_mem_alloc_desc_t hostDesc = {};
+        ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocHostMem(&hostDesc, imageDesc.width, MemoryConstants::cacheLineSize, &memory));
+
+        EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList.appendImageCopyFromMemory(image->toHandle(), memory, nullptr, nullptr, 0, nullptr, copyParams));
+        EXPECT_EQ(1u, cmdList.appendMemoryCopyKernel2dCalledTimes);
+        EXPECT_EQ(image->getAllocation(), cmdList.appendDstAlloc);
+        EXPECT_EQ(image->getAllocation()->getGpuAddress(), cmdList.appendDstPtr);
+        EXPECT_EQ(3 * channelSize, cmdList.appendCopyImageSrcRowPitch);
+        EXPECT_EQ(4 * channelSize, cmdList.appendCopyImageDstRowPitch);
+        EXPECT_EQ(3 * channelSize, cmdList.appendImageRegionCopySize.x);
+        EXPECT_EQ(64u, cmdList.appendImageRegionCopySize.y);
+
+        ze_image_region_t region = {16, 0, 0, 32, 1, 1};
+        EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList.appendImageCopyToMemory(memory, image->toHandle(), &region, nullptr, 0, nullptr, copyParams));
+        EXPECT_EQ(2u, cmdList.appendMemoryCopyKernel2dCalledTimes);
+        EXPECT_EQ(image->getAllocation(), cmdList.appendSrcAlloc);
+        EXPECT_EQ(image->getAllocation()->getGpuAddress() + region.originX * 4 * channelSize, cmdList.appendSrcPtr);
+        EXPECT_EQ(4 * channelSize, cmdList.appendCopyImageSrcRowPitch);
+        EXPECT_EQ(3 * channelSize, cmdList.appendCopyImageDstRowPitch);
+        EXPECT_EQ(3 * channelSize, cmdList.appendImageRegionCopySize.x);
+        EXPECT_EQ(region.width, cmdList.appendImageRegionCopySize.y);
+        EXPECT_FALSE(copyParams.hasExplicitAllocs());
+        EXPECT_EQ(0u, cmdList.appendMemoryCopyKernelWithGACalledTimes);
+        EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(memory));
+    }
+}
+
+HWTEST2_F(CommandListAppend, givenMimickedBufferImageOnCopyCommandListWhenCopyingMemoryThenLinearBlitRegionIsUsedInsteadOfImageBlit, ImageSupport) {
+    for (uint32_t channelSize : {1u, 2u}) {
+        MockCommandListHw<FamilyType::gfxCoreFamily> cmdList;
+        ASSERT_EQ(ZE_RESULT_SUCCESS, cmdList.initialize(device, NEO::EngineGroupType::copy, 0u));
+        cmdList.returnBaseAllocationStruct = true;
+
+        ze_image_desc_t imageDesc = {};
+        imageDesc.type = ZE_IMAGE_TYPE_BUFFER;
+        imageDesc.format.layout = channelSize == 1 ? ZE_IMAGE_FORMAT_LAYOUT_8_8_8_8 : ZE_IMAGE_FORMAT_LAYOUT_16_16_16_16;
+        imageDesc.format.type = ZE_IMAGE_FORMAT_TYPE_UINT;
+        imageDesc.width = 64 * 3 * channelSize;
+        auto image = std::make_unique<WhiteBox<ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
+        image->setMimickedImage(true);
+        ASSERT_EQ(ZE_RESULT_SUCCESS, image->initialize(device, &imageDesc));
+
+        void *memory = nullptr;
+        ze_host_mem_alloc_desc_t hostDesc = {};
+        ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocHostMem(&hostDesc, imageDesc.width, MemoryConstants::cacheLineSize, &memory));
+
+        EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList.appendImageCopyFromMemory(image->toHandle(), memory, nullptr, nullptr, 0, nullptr, copyParams));
+        EXPECT_EQ(1u, cmdList.appendMemoryCopyBlitRegionCalledTimes);
+
+        ze_image_region_t region = {16, 0, 0, 32, 1, 1};
+        EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList.appendImageCopyToMemory(memory, image->toHandle(), &region, nullptr, 0, nullptr, copyParams));
+        EXPECT_EQ(2u, cmdList.appendMemoryCopyBlitRegionCalledTimes);
+        EXPECT_EQ(0u, cmdList.appendCopyImageBlitCalledTimes);
+        EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(memory));
+    }
+}
+
 HWTEST2_F(CommandListAppend, givenBufferImageRegionAtByteOffsetAbove4GbWhenCopyingMemoryOnComputeCommandListThenImageKernelOffsetIsRelativeToCopiedTexels, ImageSupport) {
     constexpr uint32_t texelSize = 4;
     constexpr uint32_t widthInTexels = 16;
@@ -3675,34 +3798,37 @@ HWTEST2_F(CommandListAppend, givenBufferImageRegionAtByteOffsetAbove4GbWhenCopyi
     ze_host_mem_alloc_desc_t hostDesc = {};
     ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocHostMem(&hostDesc, widthInTexels * texelSize, MemoryConstants::cacheLineSize, &memory));
 
-    MockCommandListHw<FamilyType::gfxCoreFamily> cmdList;
-    ASSERT_EQ(ZE_RESULT_SUCCESS, cmdList.initialize(device, NEO::EngineGroupType::renderCompute, 0u));
-    cmdList.returnBaseAllocationStruct = true;
+    for (const bool mimicked : {false, true}) {
+        MockCommandListHw<FamilyType::gfxCoreFamily> cmdList;
+        ASSERT_EQ(ZE_RESULT_SUCCESS, cmdList.initialize(device, NEO::EngineGroupType::renderCompute, 0u));
+        cmdList.returnBaseAllocationStruct = true;
 
-    ze_image_desc_t imageDesc = {};
-    imageDesc.type = ZE_IMAGE_TYPE_BUFFER;
-    imageDesc.format.layout = ZE_IMAGE_FORMAT_LAYOUT_8_8_8_8;
-    imageDesc.format.type = ZE_IMAGE_FORMAT_TYPE_UINT;
-    imageDesc.width = widthInTexels * texelSize;
-    auto image = std::make_unique<WhiteBox<ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
-    ASSERT_EQ(ZE_RESULT_SUCCESS, image->initialize(device, &imageDesc));
-    image->imgInfo.imgDesc.imageWidth = originX + widthInTexels;
+        ze_image_desc_t imageDesc = {};
+        imageDesc.type = ZE_IMAGE_TYPE_BUFFER;
+        imageDesc.format.layout = ZE_IMAGE_FORMAT_LAYOUT_8_8_8_8;
+        imageDesc.format.type = ZE_IMAGE_FORMAT_TYPE_UINT;
+        imageDesc.width = widthInTexels * (mimicked ? 3 : texelSize);
+        auto image = std::make_unique<WhiteBox<ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
+        image->setMimickedImage(mimicked);
+        ASSERT_EQ(ZE_RESULT_SUCCESS, image->initialize(device, &imageDesc));
+        image->imgInfo.imgDesc.imageWidth = originX + widthInTexels;
 
-    const ze_image_region_t region = {originX, 0, 0, widthInTexels, 1, 1};
-    const auto expectedAddress = image->getAllocation()->getGpuAddress() + static_cast<uint64_t>(originX) * texelSize;
+        const ze_image_region_t region = {originX, 0, 0, widthInTexels, 1, 1};
+        const auto expectedAddress = image->getAllocation()->getGpuAddress() + static_cast<uint64_t>(originX) * texelSize;
 
-    EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList.appendImageCopyFromMemory(image->toHandle(), memory, &region, nullptr, 0, nullptr, copyParams));
-    EXPECT_EQ(image->getAllocation(), cmdList.appendDstAlloc);
-    EXPECT_EQ(expectedAddress, cmdList.appendDstPtr);
-    EXPECT_EQ(0u, cmdList.appendDstOffset);
+        EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList.appendImageCopyFromMemory(image->toHandle(), memory, &region, nullptr, 0, nullptr, copyParams));
+        EXPECT_EQ(image->getAllocation(), cmdList.appendDstAlloc) << "mimicked: " << mimicked;
+        EXPECT_EQ(expectedAddress, cmdList.appendDstPtr) << "mimicked: " << mimicked;
+        EXPECT_EQ(0u, cmdList.appendDstOffset) << "mimicked: " << mimicked;
 
-    EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList.appendImageCopyToMemory(memory, image->toHandle(), &region, nullptr, 0, nullptr, copyParams));
-    EXPECT_EQ(image->getAllocation(), cmdList.appendSrcAlloc);
-    EXPECT_EQ(expectedAddress, cmdList.appendSrcPtr);
-    EXPECT_EQ(0u, cmdList.appendSrcOffset);
+        EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList.appendImageCopyToMemory(memory, image->toHandle(), &region, nullptr, 0, nullptr, copyParams));
+        EXPECT_EQ(image->getAllocation(), cmdList.appendSrcAlloc) << "mimicked: " << mimicked;
+        EXPECT_EQ(expectedAddress, cmdList.appendSrcPtr) << "mimicked: " << mimicked;
+        EXPECT_EQ(0u, cmdList.appendSrcOffset) << "mimicked: " << mimicked;
 
-    const auto &residencyContainer = cmdList.getCmdContainer().getResidencyContainer();
-    EXPECT_NE(residencyContainer.end(), std::find(residencyContainer.begin(), residencyContainer.end(), image->getAllocation()));
+        const auto &residencyContainer = cmdList.getCmdContainer().getResidencyContainer();
+        EXPECT_NE(residencyContainer.end(), std::find(residencyContainer.begin(), residencyContainer.end(), image->getAllocation())) << "mimicked: " << mimicked;
+    }
     EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(memory));
 }
 

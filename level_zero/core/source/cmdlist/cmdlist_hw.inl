@@ -18,6 +18,7 @@
 #include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/source/helpers/addressing_mode_helper.h"
 #include "shared/source/helpers/api_specific_config.h"
+#include "shared/source/helpers/basic_math.h"
 #include "shared/source/helpers/blit_commands_helper.h"
 #include "shared/source/helpers/blit_helper.h"
 #include "shared/source/helpers/blit_properties.h"
@@ -1170,8 +1171,19 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendImageBufferCopy(Image *i
         memoryAllocInfo.cachedHostAlloc = memoryAllocation.alloc;
     }
 
-    const auto result = CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopy(dstPtr, srcPtr, static_cast<size_t>(region.width) * elementSize,
-                                                                               hEvent, numWaitEvents, phWaitEvents, copyParams);
+    ze_result_t result;
+    if (image->isMimickedImage()) {
+        const auto channelBytes = static_cast<uint32_t>(Image::getHostElementSize(elementSize, true));
+        const ze_copy_region_t copyRegion = {0, 0, 0, channelBytes, region.width, 1};
+        const auto dstPitch = copyToImage ? elementSize : channelBytes;
+        const auto srcPitch = copyToImage ? channelBytes : elementSize;
+        result = CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopyRegion(dstPtr, &copyRegion, dstPitch, 0,
+                                                                              srcPtr, &copyRegion, srcPitch, 0,
+                                                                              hEvent, numWaitEvents, phWaitEvents, copyParams);
+    } else {
+        result = CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopy(dstPtr, srcPtr, static_cast<size_t>(region.width) * elementSize,
+                                                                        hEvent, numWaitEvents, phWaitEvents, copyParams);
+    }
 
     copyParams.keepCopyOffloadDecision = memoryCopyParams.keepCopyOffloadDecision;
     copyParams.srcAllocInfo = memoryCopyParams.srcAllocInfo;
@@ -1253,11 +1265,14 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendImageCopyFromMemoryExt(z
 
     bool imageToBuffer = (imgInfo.imgDesc.imageType == NEO::ImageType::image1DBuffer);
     bool shouldUseCopyOffload = this->imageCopyOffloadAllowed && this->isCopyOffloadForFillOrStagingPreferred(imageToBuffer);
-    auto canUseCopyEngine = !(bytesPerPixel == 3 || bytesPerPixel == 6 || image->isMimickedImage());
+    auto canUseCopyEngine = this->canUseCopyEngineForImageTransfer(image);
     memoryCopyParams.copyOffloadAllowed = canUseCopyEngine && isCopyOffloadAllowed(allocationStruct.alloc, image->getAllocation(), remoteCopy, imageToBuffer, imgInfo.imgDesc.numMipLevels) && shouldUseCopyOffload;
     CopyOffloadStreamScope copyOffloadStreamScope(*this, memoryCopyParams, false);
 
     if (isCopyOnly(memoryCopyParams.copyOffloadAllowed)) {
+        if (imageToBuffer && image->isMimickedImage()) {
+            return this->appendImageBufferCopy(image, srcPtr, allocationStruct, *pDstRegion, true, hEvent, numWaitEvents, phWaitEvents, memoryCopyParams);
+        }
         if (!canUseCopyEngine) {
             return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
         }
@@ -1479,11 +1494,14 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendImageCopyToMemoryExt(voi
 
     bool imageToBuffer = true;
     bool shouldUseCopyOffload = this->imageCopyOffloadAllowed && this->isCopyOffloadForFillOrStagingPreferred(imageToBuffer);
-    auto canUseCopyEngine = !(bytesPerPixel == 3 || bytesPerPixel == 6 || image->isMimickedImage());
+    auto canUseCopyEngine = this->canUseCopyEngineForImageTransfer(image);
     memoryCopyParams.copyOffloadAllowed = canUseCopyEngine && isCopyOffloadAllowed(image->getAllocation(), allocationStruct.alloc, remoteCopy, false, imgInfo.imgDesc.numMipLevels) && shouldUseCopyOffload;
     CopyOffloadStreamScope copyOffloadStreamScope(*this, memoryCopyParams, false);
 
     if (isCopyOnly(memoryCopyParams.copyOffloadAllowed)) {
+        if (imgInfo.imgDesc.imageType == NEO::ImageType::image1DBuffer && image->isMimickedImage()) {
+            return this->appendImageBufferCopy(image, dstPtr, allocationStruct, *pSrcRegion, false, hEvent, numWaitEvents, phWaitEvents, memoryCopyParams);
+        }
         if (!canUseCopyEngine) {
             return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
         }
@@ -2994,8 +3012,8 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopyRegion(void *d
     size_t dstAllocSize = NEO::getIfValid(memoryCopyParams.bcsSplitTotalDstSize, dstSize);
     size_t srcAllocSize = NEO::getIfValid(memoryCopyParams.bcsSplitTotalSrcSize, srcSize);
 
-    auto dstAllocationStruct = resolveAlignedAllocation(this->device, NEO::getIfValid(memoryCopyParams.bcsSplitBaseDstPtr, dstPtr), dstAllocSize, nullptr, {.sharedSystemEnabled = sharedSystemEnabled, .copyOffload = isCopyOffloadEnabled()});
-    auto srcAllocationStruct = resolveAlignedAllocation(this->device, NEO::getIfValid(memoryCopyParams.bcsSplitBaseSrcPtr, srcPtr), srcAllocSize, nullptr, {.sharedSystemEnabled = sharedSystemEnabled, .hostCopyAllowed = true, .copyOffload = isCopyOffloadEnabled(), .checkRemoteRead = true});
+    auto dstAllocationStruct = resolveAlignedAllocation(this->device, NEO::getIfValid(memoryCopyParams.bcsSplitBaseDstPtr, dstPtr), dstAllocSize, &memoryCopyParams.dstAllocInfo, {.sharedSystemEnabled = sharedSystemEnabled, .copyOffload = isCopyOffloadEnabled()});
+    auto srcAllocationStruct = resolveAlignedAllocation(this->device, NEO::getIfValid(memoryCopyParams.bcsSplitBaseSrcPtr, srcPtr), srcAllocSize, &memoryCopyParams.srcAllocInfo, {.sharedSystemEnabled = sharedSystemEnabled, .hostCopyAllowed = true, .copyOffload = isCopyOffloadEnabled(), .checkRemoteRead = true});
 
     if (isRemoteReadDenied(srcAllocationStruct.svmAllocData)) [[unlikely]] {
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
@@ -3029,9 +3047,11 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopyRegion(void *d
     emitMemAdviseForSystemCopy(dstAllocationStruct, dstSize);
     emitMemAdviseForSystemCopy(srcAllocationStruct, srcSize);
 
-    bool imageToBuffer = false;
-    bool shouldUseCopyOffload = this->isCopyOffloadForFillOrStagingPreferred(imageToBuffer);
-    memoryCopyParams.copyOffloadAllowed = isCopyOffloadAllowed(srcAllocationStruct.alloc, dstAllocationStruct.alloc, remoteCopy, std::max(srcSize, dstSize) <= BlitterConstants::maxD2DBcsCopySize, 0) && shouldUseCopyOffload;
+    if (!memoryCopyParams.keepCopyOffloadDecision) {
+        bool imageToBuffer = false;
+        bool shouldUseCopyOffload = this->isCopyOffloadForFillOrStagingPreferred(imageToBuffer);
+        memoryCopyParams.copyOffloadAllowed = isCopyOffloadAllowed(srcAllocationStruct.alloc, dstAllocationStruct.alloc, remoteCopy, std::max(srcSize, dstSize) <= BlitterConstants::maxD2DBcsCopySize, 0) && shouldUseCopyOffload;
+    }
     const bool isCopyOnlyEnabled = isCopyOnly(memoryCopyParams.copyOffloadAllowed);
     CopyOffloadStreamScope copyOffloadStreamScope(*this, memoryCopyParams, this->copyOffloadWriteStreamAllowed && isCopyOffloadWriteOutsideOfDevice(nullptr, dstAllocationStruct.svmAllocData));
     const bool inOrderCopyOnlySignalingAllowed = this->isInOrderExecutionEnabled() && !memoryCopyParams.forceDisableCopyOnlyInOrderSignaling && isCopyOnlyEnabled;
@@ -3344,6 +3364,13 @@ inline bool canUseImmediateFill(size_t size, size_t patternSize, size_t offset, 
 template <GFXCORE_FAMILY gfxCoreFamily>
 bool CommandListCoreFamily<gfxCoreFamily>::isCopyOffloadForFillOrStagingPreferred(bool isWriteToImageFromBuffer) const {
     return NEO::debugManager.flags.EnableBlitterForEnqueueOperations.getIfNotDefault(device->getProductHelper().blitEnqueuePreferred(isWriteToImageFromBuffer));
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
+bool CommandListCoreFamily<gfxCoreFamily>::canUseCopyEngineForImageTransfer(Image *image) const {
+    const bool isColorDepthSupportedByBlitter = Math::isPow2(image->getImageInfo().surfaceFormat->imageElementSizeInBytes);
+    const bool needsChannelCountConversion = image->isMimickedImage();
+    return isColorDepthSupportedByBlitter && !needsChannelCountConversion;
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
@@ -3858,22 +3885,14 @@ template <GFXCORE_FAMILY gfxCoreFamily>
 void CommandListCoreFamily<gfxCoreFamily>::resolveImagePitchesAndBufferSize(
     Image *image, const ze_image_region_t *pRegion, uint32_t &rowPitch, uint64_t &slicePitch, uint64_t &bufferSize) {
     const auto &imgInfo = image->getImageInfo();
-    auto bytesPerPixel = static_cast<uint32_t>(imgInfo.surfaceFormat->imageElementSizeInBytes);
+    const auto bytesPerPixel = static_cast<uint32_t>(imgInfo.surfaceFormat->imageElementSizeInBytes);
+    const auto hostBytesPerPixel = static_cast<uint32_t>(Image::getHostElementSize(bytesPerPixel, image->isMimickedImage()));
 
     if (rowPitch == 0) {
         if (image->getCustomRowPitch() > 0) {
             rowPitch = static_cast<uint32_t>(image->getCustomRowPitch());
-        } else if (image->isMimickedImage()) {
-            uint32_t adjustedBytesPerPixel = bytesPerPixel;
-            if (bytesPerPixel == 8) {
-                adjustedBytesPerPixel = 6;
-            }
-            if (bytesPerPixel == 4) {
-                adjustedBytesPerPixel = 3;
-            }
-            rowPitch = pRegion->width * adjustedBytesPerPixel;
         } else {
-            rowPitch = pRegion->width * bytesPerPixel;
+            rowPitch = pRegion->width * hostBytesPerPixel;
         }
     }
     if (slicePitch == 0) {
@@ -3884,7 +3903,8 @@ void CommandListCoreFamily<gfxCoreFamily>::resolveImagePitchesAndBufferSize(
             slicePitch = height * rowPitch;
         }
     }
-    bufferSize = this->getInputBufferSize(imgInfo.imgDesc.imageType, rowPitch, slicePitch, pRegion, bytesPerPixel);
+    const auto inputBytesPerPixel = imgInfo.imgDesc.imageType == NEO::ImageType::image1DBuffer ? hostBytesPerPixel : bytesPerPixel;
+    bufferSize = this->getInputBufferSize(imgInfo.imgDesc.imageType, rowPitch, slicePitch, pRegion, inputBytesPerPixel);
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>

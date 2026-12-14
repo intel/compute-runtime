@@ -523,7 +523,7 @@ HWTEST2_P(ImageCreateUsmPool, givenBufferTypeWithPitchedPtrWhenCreatingImageView
     EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
 }
 
-HWTEST2_F(ImageCreate, givenBufferTypeWithThreeChannelLayoutWhenImageCreateThenUnsupportedImageFormatReturned, ImageSupport) {
+HWTEST2_F(ImageCreate, givenBufferTypeWithThreeChannelLayoutWithPitchedPtrWhenImageCreateThenUnsupportedImageFormatReturned, ImageSupport) {
     constexpr size_t width = 64u;
     void *ptr = nullptr;
     ze_device_mem_alloc_desc_t deviceDesc = {};
@@ -553,6 +553,30 @@ HWTEST2_F(ImageCreate, givenBufferTypeWithThreeChannelLayoutWhenImageCreateThenU
     }
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
+}
+
+HWTEST2_F(ImageCreate, givenBufferTypeWithThreeChannelLayoutWithoutPitchedPtrWhenImageCreateThenWidthIsCountedInPackedTexels, ImageSupport) {
+    constexpr uint64_t widthInTexels = 5u;
+
+    for (auto [layout, hostTexelSize] : {std::pair{ZE_IMAGE_FORMAT_LAYOUT_8_8_8, 3u}, std::pair{ZE_IMAGE_FORMAT_LAYOUT_16_16_16, 6u}}) {
+        ze_image_desc_t desc = {ZE_STRUCTURE_TYPE_IMAGE_DESC,
+                                nullptr,
+                                0,
+                                ZE_IMAGE_TYPE_BUFFER,
+                                {layout, ZE_IMAGE_FORMAT_TYPE_UINT,
+                                 ZE_IMAGE_FORMAT_SWIZZLE_R, ZE_IMAGE_FORMAT_SWIZZLE_G,
+                                 ZE_IMAGE_FORMAT_SWIZZLE_B, ZE_IMAGE_FORMAT_SWIZZLE_1},
+                                widthInTexels * hostTexelSize,
+                                1,
+                                1,
+                                0,
+                                0};
+
+        Image *imagePtr = nullptr;
+        ASSERT_EQ(ZE_RESULT_SUCCESS, Image::create(device, &desc, &imagePtr)) << layout;
+        EXPECT_EQ(widthInTexels, imagePtr->getImageInfo().imgDesc.imageWidth) << layout;
+        imagePtr->destroy();
+    }
 }
 
 HWTEST2_F(ImageCreate, givenBufferTypeWiderThanMax1dWidthWhenImageCreatedThenRedescribedSurfaceStateIsBufferMatchingImageSurfaceState, SupportsLegacyRenderSurfaceStateAndImageSupport) {
