@@ -12,6 +12,7 @@
 #include "level_zero/api/opencl/source/event/leo_event.h"
 #include "level_zero/api/opencl/source/platform/leo_platform.h"
 #include "level_zero/api/opencl/test/common/fixtures/ocl_fixture.h"
+#include "level_zero/api/opencl/test/common/fixtures/white_box_event.h"
 #include "level_zero/core/source/event/event.h"
 
 #include "CL/cl.h"
@@ -56,7 +57,7 @@ TEST_F(EventOoqTests, givenOutOfOrderQueueWhenCreatingCommandEventThenEventIsReg
     ASSERT_NE(nullptr, queue);
     auto leoQueue = castToObject<CommandQueue>(queue);
 
-    auto event = new Event(CL_COMMAND_MARKER, leoQueue);
+    auto event = new WhiteBoxEvent(CL_COMMAND_MARKER, leoQueue);
     EXPECT_FALSE(L0::Event::fromHandle(event->getL0Handle())->isCounterBased());
 
     clReleaseEvent(event);
@@ -88,7 +89,7 @@ TEST_F(EventOoqTests, givenInOrderQueueWhenCreatingCommandEventThenEventIsCounte
     ASSERT_NE(nullptr, queue);
     auto leoQueue = castToObject<CommandQueue>(queue);
 
-    auto event = new Event(CL_COMMAND_MARKER, leoQueue);
+    auto event = new WhiteBoxEvent(CL_COMMAND_MARKER, leoQueue);
     EXPECT_TRUE(L0::Event::fromHandle(event->getL0Handle())->isCounterBased());
 
     clReleaseEvent(event);
@@ -100,7 +101,7 @@ TEST_F(EventOoqTests, givenOutOfOrderProfilingQueueWhenCreatingCommandEventThenE
     ASSERT_NE(nullptr, queue);
     auto leoQueue = castToObject<CommandQueue>(queue);
 
-    auto event = new Event(CL_COMMAND_MARKER, leoQueue);
+    auto event = new WhiteBoxEvent(CL_COMMAND_MARKER, leoQueue);
     auto l0Event = L0::Event::fromHandle(event->getL0Handle());
     EXPECT_FALSE(l0Event->isCounterBased());
     EXPECT_TRUE(l0Event->isEventTimestampFlagSet());
@@ -112,7 +113,7 @@ TEST_F(EventOoqTests, givenOutOfOrderProfilingQueueWhenCreatingCommandEventThenE
 TEST_F(EventOoqTests, givenUserEventThenEventIsRegularNotCounterBased) {
     auto leoContext = castToObject<Context>(clContext);
 
-    auto event = new Event(leoContext);
+    auto event = new WhiteBoxEvent(leoContext);
     EXPECT_FALSE(L0::Event::fromHandle(event->getL0Handle())->isCounterBased());
 
     clReleaseEvent(event);

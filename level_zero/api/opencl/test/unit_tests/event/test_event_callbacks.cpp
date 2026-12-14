@@ -10,6 +10,7 @@
 #include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/api/opencl/test/common/fixtures/leo_event_callbacks_fixture.h"
+#include "level_zero/api/opencl/test/common/fixtures/white_box_event.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_event.h"
 
 namespace NEO {
@@ -19,7 +20,7 @@ namespace ult {
 using EventCallbacksTests = Test<EventCallbacksFixture>;
 
 TEST_F(EventCallbacksTests, givenNewEventWhenQueriedForCallbacksThenNoneAreRegistered) {
-    auto event = new Event(CL_COMMAND_MARKER, commandQueue);
+    auto event = new WhiteBoxEvent(CL_COMMAND_MARKER, commandQueue);
 
     EXPECT_FALSE(event->peekHasCallbacks());
 
@@ -28,7 +29,7 @@ TEST_F(EventCallbacksTests, givenNewEventWhenQueriedForCallbacksThenNoneAreRegis
 
 TEST_F(EventCallbacksTests, givenNotCompletedEventWhenAddingCallbackThenItIsRegisteredWithTheHandlerAndNotExecuted) {
     auto mockHandler = installMockHandler(false);
-    auto event = new Event(CL_COMMAND_MARKER, commandQueue);
+    auto event = new WhiteBoxEvent(CL_COMMAND_MARKER, commandQueue);
     auto &tracker = createTracker();
 
     event->addCallback(&CallbackTracker::callback, CL_COMPLETE, &tracker);
@@ -44,7 +45,7 @@ TEST_F(EventCallbacksTests, givenNotCompletedEventWhenAddingCallbackThenItIsRegi
 
 TEST_F(EventCallbacksTests, givenCompletedEventWhenSettingCallbackThenItIsExecutedImmediatelyAndNotRegistered) {
     auto mockHandler = installMockHandler(false);
-    auto event = new Event(CL_COMMAND_MARKER, commandQueue);
+    auto event = new WhiteBoxEvent(CL_COMMAND_MARKER, commandQueue);
     signalEvent(event);
     auto &tracker = createTracker();
 
@@ -64,7 +65,7 @@ TEST_F(EventCallbacksTests, givenNotCompletedEventWhenSettingQueuedOrSubmittedCa
     auto mockHandler = installMockHandler(false);
 
     for (auto callbackType : {CL_QUEUED, CL_SUBMITTED}) {
-        auto event = new Event(CL_COMMAND_MARKER, commandQueue);
+        auto event = new WhiteBoxEvent(CL_COMMAND_MARKER, commandQueue);
         auto &tracker = createTracker();
 
         EXPECT_EQ(CL_SUCCESS, clSetEventCallback(event, callbackType, &CallbackTracker::callback, &tracker));
@@ -81,7 +82,7 @@ TEST_F(EventCallbacksTests, givenNotCompletedEventWhenSettingQueuedOrSubmittedCa
 
 TEST_F(EventCallbacksTests, givenCallbacksOfDifferentTypesWhenEventCompletesThenAllOfThemAreExecutedOnce) {
     installMockHandler(false);
-    auto event = new Event(CL_COMMAND_MARKER, commandQueue);
+    auto event = new WhiteBoxEvent(CL_COMMAND_MARKER, commandQueue);
     auto &submittedTracker = createTracker();
     auto &runningTracker = createTracker();
     auto &completeTracker = createTracker();
@@ -111,7 +112,7 @@ TEST_F(EventCallbacksTests, givenCallbacksOfDifferentTypesWhenEventCompletesThen
 
 TEST_F(EventCallbacksTests, givenMultipleCallbacksOfTheSameTypeWhenEventCompletesThenAllOfThemAreExecuted) {
     installMockHandler(false);
-    auto event = new Event(CL_COMMAND_MARKER, commandQueue);
+    auto event = new WhiteBoxEvent(CL_COMMAND_MARKER, commandQueue);
     auto &firstTracker = createTracker();
     auto &secondTracker = createTracker();
 
@@ -129,7 +130,7 @@ TEST_F(EventCallbacksTests, givenMultipleCallbacksOfTheSameTypeWhenEventComplete
 
 TEST_F(EventCallbacksTests, givenSignalledEventWithPendingCallbacksWhenWaitForEventsReturnsThenCallbacksAreAlreadyExecuted) {
     auto mockHandler = installMockHandler(false);
-    auto event = new Event(CL_COMMAND_MARKER, commandQueue);
+    auto event = new WhiteBoxEvent(CL_COMMAND_MARKER, commandQueue);
     auto &runningTracker = createTracker();
     auto &completeTracker = createTracker();
     ASSERT_EQ(CL_SUCCESS, clSetEventCallback(event, CL_RUNNING, &CallbackTracker::callback, &runningTracker));
@@ -154,7 +155,7 @@ TEST_F(EventCallbacksTests, givenSignalledEventWithPendingCallbacksWhenWaitForEv
 
 TEST_F(EventCallbacksTests, givenNotCompletedEventWhenUpdatingExecutionStatusThenCallbacksAreNotExecuted) {
     installMockHandler(false);
-    auto event = new Event(CL_COMMAND_MARKER, commandQueue);
+    auto event = new WhiteBoxEvent(CL_COMMAND_MARKER, commandQueue);
     auto &tracker = createTracker();
     event->addCallback(&CallbackTracker::callback, CL_COMPLETE, &tracker);
 
@@ -170,7 +171,7 @@ TEST_F(EventCallbacksTests, givenNotCompletedEventWhenUpdatingExecutionStatusThe
 
 TEST_F(EventCallbacksTests, givenPendingCallbackWhenEventIsReleasedByTheApiThenTheCallbackKeepsTheEventAlive) {
     auto mockHandler = installMockHandler(false);
-    auto event = new Event(CL_COMMAND_MARKER, commandQueue);
+    auto event = new WhiteBoxEvent(CL_COMMAND_MARKER, commandQueue);
     auto &tracker = createTracker();
     event->addCallback(&CallbackTracker::callback, CL_COMPLETE, &tracker);
 
@@ -205,7 +206,7 @@ TEST_F(EventCallbacksTests, givenUserEventWithPendingCallbackWhenReleasedWithout
 
 TEST_F(EventCallbacksTests, givenPendingEventWhenTheHandlerDropsItsLastReferenceThenTheCallbackIsExecutedWithTheTerminatedStatus) {
     installMockHandler(false);
-    auto event = new Event(CL_COMMAND_MARKER, commandQueue);
+    auto event = new WhiteBoxEvent(CL_COMMAND_MARKER, commandQueue);
     auto &tracker = createTracker();
     event->addCallback(&CallbackTracker::callback, CL_COMPLETE, &tracker);
 
@@ -221,7 +222,7 @@ TEST_F(EventCallbacksTests, givenPendingEventWhenTheHandlerDropsItsLastReference
 
 TEST_F(EventCallbacksTests, givenCompletedEventWithPendingCallbackWhenDestroyedThenTheCallbackKeepsItsOwnTargetStatus) {
     installMockHandler(false);
-    auto userEvent = new Event(context);
+    auto userEvent = new WhiteBoxEvent(context);
     auto &tracker = createTracker();
     userEvent->addCallback(&CallbackTracker::callback, CL_COMPLETE, &tracker);
 
@@ -238,7 +239,7 @@ TEST_F(EventCallbacksTests, givenCompletedEventWithPendingCallbackWhenDestroyedT
 
 TEST_F(EventCallbacksTests, givenEventWhenAbortingDueToGpuHangThenCallbacksAreExecutedWithTheAbortStatus) {
     installMockHandler(false);
-    auto event = new Event(CL_COMMAND_MARKER, commandQueue);
+    auto event = new WhiteBoxEvent(CL_COMMAND_MARKER, commandQueue);
     auto &tracker = createTracker();
     event->addCallback(&CallbackTracker::callback, CL_COMPLETE, &tracker);
 
@@ -254,7 +255,7 @@ TEST_F(EventCallbacksTests, givenEventWhenAbortingDueToGpuHangThenCallbacksAreEx
 
 TEST_F(EventCallbacksTests, givenAbortedEventWhenQueryingStatusThenTheAbortStatusIsNotOverwritten) {
     installMockHandler(false);
-    auto event = new Event(CL_COMMAND_MARKER, commandQueue);
+    auto event = new WhiteBoxEvent(CL_COMMAND_MARKER, commandQueue);
     event->abortExecutionDueToGpuHang();
     signalEvent(event);
 
@@ -264,7 +265,7 @@ TEST_F(EventCallbacksTests, givenAbortedEventWhenQueryingStatusThenTheAbortStatu
 }
 
 TEST_F(EventCallbacksTests, givenCompletedEventWhenQueryingStatusAgainThenTheCachedStatusIsReturned) {
-    auto event = new Event(CL_COMMAND_MARKER, commandQueue);
+    auto event = new WhiteBoxEvent(CL_COMMAND_MARKER, commandQueue);
     EXPECT_EQ(CL_SUBMITTED, event->queryAndUpdateEventStatus());
 
     signalEvent(event);
@@ -278,7 +279,7 @@ TEST_F(EventCallbacksTests, givenCompletedEventWhenQueryingStatusAgainThenTheCac
 
 TEST_F(EventCallbacksTests, givenUserEventWhenAddingCallbackThenItIsNotRegisteredWithTheHandler) {
     auto mockHandler = installMockHandler(false);
-    auto userEvent = new Event(context);
+    auto userEvent = new WhiteBoxEvent(context);
     auto &tracker = createTracker();
 
     EXPECT_TRUE(userEvent->isUserEvent());
@@ -295,7 +296,7 @@ TEST_F(EventCallbacksTests, givenUserEventWhenAddingCallbackThenItIsNotRegistere
 
 TEST_F(EventCallbacksTests, givenUserEventWithCallbackWhenSignalledThenCallbackIsExecuted) {
     installMockHandler(false);
-    auto userEvent = new Event(context);
+    auto userEvent = new WhiteBoxEvent(context);
     auto &tracker = createTracker();
     userEvent->addCallback(&CallbackTracker::callback, CL_COMPLETE, &tracker);
 
@@ -310,7 +311,7 @@ TEST_F(EventCallbacksTests, givenUserEventWithCallbackWhenSignalledThenCallbackI
 
 TEST_F(EventCallbacksTests, givenUserEventWithCallbackWhenTerminatedThenCallbackReceivesTheErrorStatus) {
     installMockHandler(false);
-    auto userEvent = new Event(context);
+    auto userEvent = new WhiteBoxEvent(context);
     auto &tracker = createTracker();
     userEvent->addCallback(&CallbackTracker::callback, CL_COMPLETE, &tracker);
 
@@ -360,7 +361,7 @@ TEST_F(EventCallbacksTests, givenUserEventWhenSetUserEventStatusIsCalledWithErro
 
 TEST_F(EventCallbacksTests, givenCompletedEventWhenSetEventCallbackIsCalledThenCallbackIsExecutedAndSuccessReturned) {
     installMockHandler(false);
-    auto event = new Event(CL_COMMAND_MARKER, commandQueue);
+    auto event = new WhiteBoxEvent(CL_COMMAND_MARKER, commandQueue);
     signalEvent(event);
     auto &tracker = createTracker();
 
@@ -372,7 +373,7 @@ TEST_F(EventCallbacksTests, givenCompletedEventWhenSetEventCallbackIsCalledThenC
 }
 
 TEST_F(EventCallbacksTests, givenSignalledEventWhenWaitingForAsyncCompletionThenSuccessIsReturned) {
-    auto event = new Event(CL_COMMAND_MARKER, commandQueue);
+    auto event = new WhiteBoxEvent(CL_COMMAND_MARKER, commandQueue);
     signalEvent(event);
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, event->wait(Event::asyncCompletionWaitTimeoutNs));
@@ -381,7 +382,7 @@ TEST_F(EventCallbacksTests, givenSignalledEventWhenWaitingForAsyncCompletionThen
 }
 
 TEST_F(EventCallbacksTests, givenNotSignalledEventWhenWaitingWithZeroTimeoutThenNotReadyIsReturned) {
-    auto event = new Event(CL_COMMAND_MARKER, commandQueue);
+    auto event = new WhiteBoxEvent(CL_COMMAND_MARKER, commandQueue);
 
     // Must not wait out asyncCompletionWaitTimeoutNs here - the event is never signalled, so the
     // full timeout would be spent spinning in hostSynchronize. On hosts where WAITPKG is enabled
@@ -400,7 +401,7 @@ TEST_F(EventCallbacksTests, givenClDeviceWhenQueryingAsyncEventsHandlerThenTheOn
 
 TEST_F(EventCallbacksTests, givenRegisteredEventWhenProcessedByTheHandlerThenTheCallbackRunsAndTheEventIsReleased) {
     auto mockHandler = installMockHandler(false);
-    auto event = new Event(CL_COMMAND_MARKER, commandQueue);
+    auto event = new WhiteBoxEvent(CL_COMMAND_MARKER, commandQueue);
     auto &tracker = createTracker();
     event->addCallback(&CallbackTracker::callback, CL_COMPLETE, &tracker);
     ASSERT_FALSE(mockHandler->peekIsRegisterListEmpty());
@@ -420,8 +421,8 @@ TEST_F(EventCallbacksTests, givenRegisteredEventWhenProcessedByTheHandlerThenThe
 
 TEST_F(EventCallbacksTests, givenMultiplePendingEventsWhenProcessedByTheHandlerThenTheFirstOneIsTheSleepCandidate) {
     auto mockHandler = installMockHandler(false);
-    auto firstEvent = new Event(CL_COMMAND_MARKER, commandQueue);
-    auto secondEvent = new Event(CL_COMMAND_MARKER, commandQueue);
+    auto firstEvent = new WhiteBoxEvent(CL_COMMAND_MARKER, commandQueue);
+    auto secondEvent = new WhiteBoxEvent(CL_COMMAND_MARKER, commandQueue);
     firstEvent->addCallback(&CallbackTracker::callback, CL_COMPLETE, &createTracker());
     secondEvent->addCallback(&CallbackTracker::callback, CL_COMPLETE, &createTracker());
 
@@ -436,9 +437,9 @@ TEST_F(EventCallbacksTests, givenMultiplePendingEventsWhenProcessedByTheHandlerT
     clReleaseEvent(secondEvent);
 }
 
-struct MockEventWithHangingWait : public Event {
-    using Event::Event;
+struct MockEventWithHangingWait : public WhiteBoxEvent {
     using Event::wait;
+    using WhiteBoxEvent::WhiteBoxEvent;
 
     ADDMETHOD_NOBASE(wait, ze_result_t, ZE_RESULT_ERROR_DEVICE_LOST, (uint64_t timeout));
 };
@@ -465,7 +466,7 @@ TEST_F(EventCallbacksTests, givenHangingEventWhenProcessedByTheHandlerThenCallba
 
 TEST_F(EventCallbacksTests, givenEventRegisteredTwiceBeforeTransferWhenTransferringThenItIsTrackedOnce) {
     auto mockHandler = installMockHandler(false);
-    auto event = new Event(CL_COMMAND_MARKER, commandQueue);
+    auto event = new WhiteBoxEvent(CL_COMMAND_MARKER, commandQueue);
     auto &firstTracker = createTracker();
     auto &secondTracker = createTracker();
 
@@ -493,7 +494,7 @@ TEST_F(EventCallbacksTests, givenEventRegisteredTwiceBeforeTransferWhenTransferr
 
 TEST_F(EventCallbacksTests, givenEventAlreadyOnTheListWhenRegisteredAgainThenTheDuplicateIsDiscarded) {
     auto mockHandler = installMockHandler(false);
-    auto event = new Event(CL_COMMAND_MARKER, commandQueue);
+    auto event = new WhiteBoxEvent(CL_COMMAND_MARKER, commandQueue);
     auto &firstTracker = createTracker();
     auto &secondTracker = createTracker();
 
@@ -523,8 +524,8 @@ TEST_F(EventCallbacksTests, givenEventAlreadyOnTheListWhenRegisteredAgainThenThe
 
 TEST_F(EventCallbacksTests, givenDistinctEventsWhenTransferringTheRegisterListThenAllOfThemAreTracked) {
     auto mockHandler = installMockHandler(false);
-    auto firstEvent = new Event(CL_COMMAND_MARKER, commandQueue);
-    auto secondEvent = new Event(CL_COMMAND_MARKER, commandQueue);
+    auto firstEvent = new WhiteBoxEvent(CL_COMMAND_MARKER, commandQueue);
+    auto secondEvent = new WhiteBoxEvent(CL_COMMAND_MARKER, commandQueue);
 
     firstEvent->addCallback(&CallbackTracker::callback, CL_COMPLETE, &createTracker());
     secondEvent->addCallback(&CallbackTracker::callback, CL_COMPLETE, &createTracker());
@@ -568,9 +569,9 @@ TEST_F(EventCallbacksTests, givenHandlerWhenOpeningAndClosingTheThreadThenItIsCr
     EXPECT_EQ(nullptr, mockHandler->thread.get());
 }
 
-struct MockEventWithControlledWait : public Event {
-    using Event::Event;
+struct MockEventWithControlledWait : public WhiteBoxEvent {
     using Event::wait;
+    using WhiteBoxEvent::WhiteBoxEvent;
 
     ADDMETHOD_NOBASE(wait, ze_result_t, ZE_RESULT_NOT_READY, (uint64_t timeout));
 };
@@ -689,10 +690,10 @@ TEST_F(EventCallbacksTests, givenStillPendingEventsWhenTheAsyncLoopStopsThenThei
     clReleaseEvent(secondEvent);
 }
 
-struct MockEventRecordingWait : public Event {
-    using Event::Event;
+struct MockEventRecordingWait : public WhiteBoxEvent {
     using Event::hasCallbacks;
     using Event::wait;
+    using WhiteBoxEvent::WhiteBoxEvent;
 
     ze_result_t wait(uint64_t timeout) override {
         waitTimeouts.push_back(timeout);
@@ -815,9 +816,9 @@ TEST_F(EventCallbacksTests, givenUserEventWithPendingCallbackWhenSetCompleteThen
     clReleaseEvent(userEvent);
 }
 
-struct WhiteBoxEventWithHandle : public Event {
-    using Event::Event;
+struct WhiteBoxEventWithHandle : public WhiteBoxEvent {
     using Event::eventHandle;
+    using WhiteBoxEvent::WhiteBoxEvent;
 };
 
 TEST_F(EventCallbacksTests, givenFailingHostSignalWhenSignallingUserEventThenStatusIsUnchangedAndCallbacksAreNotExecuted) {

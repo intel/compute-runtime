@@ -9,6 +9,7 @@
 #include "shared/test/common/test_macros/mock_method_macros.h"
 
 #include "level_zero/api/opencl/test/common/fixtures/leo_event_callbacks_fixture.h"
+#include "level_zero/api/opencl/test/common/fixtures/white_box_event.h"
 
 namespace NEO {
 namespace LEO {
@@ -16,9 +17,9 @@ namespace ult {
 
 using AsyncEventsHandlerMtTests = Test<EventCallbacksFixture>;
 
-struct MockAsyncEvent : public Event {
-    using Event::Event;
+struct MockAsyncEvent : public WhiteBoxEvent {
     using Event::wait;
+    using WhiteBoxEvent::WhiteBoxEvent;
 
     ADDMETHOD_NOBASE(wait, ze_result_t, ZE_RESULT_NOT_READY, (uint64_t timeout));
 
@@ -48,7 +49,7 @@ TEST_F_DEFAULT(AsyncEventsHandlerMtTests, givenRegisteredEventWhenItCompletesThe
 
 TEST_F_DEFAULT(AsyncEventsHandlerMtTests, givenAlreadySignalledEventWhenCallbackIsRegisteredThenTheHandlerThreadIsNotNeeded) {
     auto handler = installMockHandler(true);
-    auto event = new Event(CL_COMMAND_MARKER, commandQueue);
+    auto event = new WhiteBoxEvent(CL_COMMAND_MARKER, commandQueue);
     signalEvent(event);
     auto &tracker = createTracker();
 
@@ -133,7 +134,7 @@ TEST_F_DEFAULT(AsyncEventsHandlerMtTests, givenApiReleasedEventWithPendingCallba
 
 TEST_F_DEFAULT(AsyncEventsHandlerMtTests, givenNeverSignalledEventWhenClosingTheThreadThenItIsJoinedAndTheEventIsReleased) {
     auto handler = installMockHandler(true);
-    auto event = new Event(CL_COMMAND_MARKER, commandQueue);
+    auto event = new WhiteBoxEvent(CL_COMMAND_MARKER, commandQueue);
     auto &tracker = createTracker();
 
     ASSERT_EQ(CL_SUCCESS, clSetEventCallback(event, CL_COMPLETE, &CallbackTracker::callback, &tracker));
@@ -152,9 +153,9 @@ TEST_F_DEFAULT(AsyncEventsHandlerMtTests, givenNeverSignalledEventWhenClosingThe
     EXPECT_EQ(Event::executionTerminatedOnDestruction, tracker.lastStatus);
 }
 
-struct MockEventWithHangingWait : public Event {
-    using Event::Event;
+struct MockEventWithHangingWait : public WhiteBoxEvent {
     using Event::wait;
+    using WhiteBoxEvent::WhiteBoxEvent;
 
     ADDMETHOD_NOBASE(wait, ze_result_t, ZE_RESULT_ERROR_DEVICE_LOST, (uint64_t timeout));
 };

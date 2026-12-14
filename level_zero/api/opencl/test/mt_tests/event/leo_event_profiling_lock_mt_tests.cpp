@@ -8,6 +8,7 @@
 #include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/api/opencl/test/common/fixtures/leo_event_callbacks_fixture.h"
+#include "level_zero/api/opencl/test/common/fixtures/white_box_event.h"
 
 #include <mutex>
 
@@ -17,12 +18,12 @@ namespace ult {
 
 using EventProfilingLockMtTests = Test<ProfilingQueueFixtureT<EventCallbacksFixture>>;
 
-struct MockProfilingEvent : public Event {
+struct MockProfilingEvent : public WhiteBoxEvent {
     using Event::dataCalculated;
-    using Event::Event;
     using Event::setQueueTimeStamp;
     using Event::setSubmitTimeStamp;
     using Event::submitTimeStamp;
+    using WhiteBoxEvent::WhiteBoxEvent;
 
     ze_result_t queryKernelTimestamp(ze_kernel_timestamp_result_t &result) override {
         result.global.kernelStart = injectedKernelStart;

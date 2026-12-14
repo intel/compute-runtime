@@ -85,11 +85,11 @@ std::unique_ptr<Event> nullIfWithoutL0Event(std::unique_ptr<Event> event) {
 } // namespace
 
 std::unique_ptr<Event> Event::create(cl_command_type commandType, NEO::LEO::CommandQueue *commandQueue) {
-    return nullIfWithoutL0Event(std::make_unique<Event>(commandType, commandQueue));
+    return nullIfWithoutL0Event(std::unique_ptr<Event>(new Event(commandType, commandQueue)));
 }
 
 std::unique_ptr<Event> Event::create(NEO::LEO::Context *context) {
-    return nullIfWithoutL0Event(std::make_unique<Event>(context));
+    return nullIfWithoutL0Event(std::unique_ptr<Event>(new Event(context)));
 }
 
 Event::~Event() {

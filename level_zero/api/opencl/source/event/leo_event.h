@@ -97,8 +97,6 @@ class Event : public BaseObject<_cl_event> {
         void *userData;
     };
 
-    explicit Event(cl_command_type commandType, NEO::LEO::CommandQueue *commandQueue);
-    explicit Event(NEO::LEO::Context *context);
     ~Event() override;
 
     static std::unique_ptr<Event> create(cl_command_type commandType, NEO::LEO::CommandQueue *commandQueue);
@@ -154,6 +152,9 @@ class Event : public BaseObject<_cl_event> {
     TagNodeBase *getHwPerfCounterNode();
 
   protected:
+    explicit Event(cl_command_type commandType, NEO::LEO::CommandQueue *commandQueue);
+    explicit Event(NEO::LEO::Context *context);
+
     enum class EventBacking { counterBased,
                               regular,
                               regularTimestamp };

@@ -22,6 +22,7 @@
 #include "level_zero/api/opencl/source/event/leo_event.h"
 #include "level_zero/api/opencl/source/helpers/leo_base_object.h"
 #include "level_zero/api/opencl/test/common/fixtures/ocl_fixture.h"
+#include "level_zero/api/opencl/test/common/fixtures/white_box_event.h"
 #include "level_zero/core/source/cmdlist/cmdlist.h"
 #include "level_zero/core/source/device/device.h"
 
@@ -246,7 +247,7 @@ TEST_F(MockPerfCountersFixture, givenWorkingPerformanceCountersWhenCreatingPerfC
 }
 
 TEST_F(MockPerfCountersFixture, givenUserEventWhenGettingProfilingInfoThenProfilingInfoNotAvailableIsReturned) {
-    auto event = std::make_unique<Event>(leoContext);
+    auto event = std::make_unique<WhiteBoxEvent>(leoContext);
 
     cl_ulong timestamp = 0;
     auto retVal = event->getProfilingInfo(CL_PROFILING_COMMAND_START, sizeof(timestamp), &timestamp, nullptr);
@@ -257,7 +258,7 @@ TEST_F(MockPerfCountersFixture, givenUserEventWhenGettingProfilingInfoThenProfil
 }
 
 TEST_F(MockPerfCountersFixture, givenUserEventWhenGettingEventInfoThenUserCommandTypeAndNoQueueAreReported) {
-    auto event = std::make_unique<Event>(leoContext);
+    auto event = std::make_unique<WhiteBoxEvent>(leoContext);
 
     cl_command_type commandType = 0;
     EXPECT_EQ(CL_SUCCESS, event->getEventInfo(CL_EVENT_COMMAND_TYPE, sizeof(commandType), &commandType, nullptr));

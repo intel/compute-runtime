@@ -47,7 +47,7 @@ GlSyncEvent *GlSyncEvent::create(Context &context, cl_GLsync sync, cl_int *errCo
     sharingFunctions->retainSync(&syncInfo);
     DEBUG_BREAK_IF(!syncInfo.pSync);
 
-    auto glSyncEvent = std::make_unique<GlSyncEvent>(context, syncInfo);
+    auto glSyncEvent = std::unique_ptr<GlSyncEvent>(new GlSyncEvent(context, syncInfo));
     if (glSyncEvent->getL0Handle() == nullptr) [[unlikely]] {
         ErrorCodeHelper err(errCode, CL_OUT_OF_RESOURCES);
         return nullptr;

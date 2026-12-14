@@ -24,6 +24,7 @@ set_property(GLOBAL APPEND PROPERTY LEO_TEST_SOURCES
              ${CMAKE_CURRENT_SOURCE_DIR}/mock_sharing_handler.h
              ${CMAKE_CURRENT_SOURCE_DIR}/ocl_fixture.h
              ${CMAKE_CURRENT_SOURCE_DIR}/ocl_fixture.cpp
+             ${CMAKE_CURRENT_SOURCE_DIR}/white_box_event.h
 )
 
 set_property(GLOBAL APPEND PROPERTY LEO_MT_TEST_SOURCES
@@ -35,4 +36,5 @@ set_property(GLOBAL APPEND PROPERTY LEO_MT_TEST_SOURCES
              ${CMAKE_CURRENT_SOURCE_DIR}/leo_event_callbacks_fixture.h
              ${CMAKE_CURRENT_SOURCE_DIR}/ocl_fixture.h
              ${CMAKE_CURRENT_SOURCE_DIR}/ocl_fixture.cpp
+             ${CMAKE_CURRENT_SOURCE_DIR}/white_box_event.h
 )

@@ -15,6 +15,7 @@
 #include "level_zero/api/opencl/source/event/leo_event.h"
 #include "level_zero/api/opencl/source/platform/leo_platform.h"
 #include "level_zero/api/opencl/test/common/fixtures/ocl_fixture.h"
+#include "level_zero/api/opencl/test/common/fixtures/white_box_event.h"
 #include "level_zero/core/source/event/event.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_cmdlist.h"
 
@@ -40,9 +41,9 @@ struct MockCmdListWithPrintf : public L0::ult::Mock<L0::ult::CommandList> {
     bool lastHangDetected = false;
 };
 
-struct MockEventWithWait : public NEO::LEO::Event {
-    using NEO::LEO::Event::Event;
+struct MockEventWithWait : public WhiteBoxEvent {
     using NEO::LEO::Event::wait;
+    using WhiteBoxEvent::WhiteBoxEvent;
 
     ADDMETHOD_NOBASE(wait, ze_result_t, ZE_RESULT_SUCCESS, (uint64_t timeout));
 };
@@ -138,16 +139,16 @@ TEST_F(QueryAndUpdateEventStatusTests, givenReadyEventWithNonEmptyPrintfContaine
     EXPECT_TRUE(mockCmdList.lastHangDetected);
 }
 
-struct MockEventForProfilingWiring : public NEO::LEO::Event {
+struct MockEventForProfilingWiring : public WhiteBoxEvent {
     using NEO::LEO::Event::completeTimeStamp;
     using NEO::LEO::Event::dataCalculated;
     using NEO::LEO::Event::endTimeStamp;
-    using NEO::LEO::Event::Event;
     using NEO::LEO::Event::queueTimeStamp;
     using NEO::LEO::Event::setQueueTimeStamp;
     using NEO::LEO::Event::setSubmitTimeStamp;
     using NEO::LEO::Event::startTimeStamp;
     using NEO::LEO::Event::submitTimeStamp;
+    using WhiteBoxEvent::WhiteBoxEvent;
 
     ze_result_t queryKernelTimestamp(ze_kernel_timestamp_result_t &result) override {
         queryKernelTimestampCalled++;

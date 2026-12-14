@@ -21,13 +21,14 @@ class Context;
 
 class GlSyncEvent : public Event {
   public:
-    GlSyncEvent(Context &context, const GL_CL_SYNC_INFO &sync);
     ~GlSyncEvent() override;
 
     static GlSyncEvent *create(Context &context, cl_GLsync sync, cl_int *errCode);
     static void signalGlEvent(void *userData);
 
   protected:
+    GlSyncEvent(Context &context, const GL_CL_SYNC_INFO &sync);
+
     std::unique_ptr<GL_CL_SYNC_INFO> glSync;
 };
 
