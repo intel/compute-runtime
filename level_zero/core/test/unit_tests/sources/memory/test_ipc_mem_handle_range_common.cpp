@@ -291,8 +291,12 @@ struct IpcMemHandleRangeCommonTest : public MemoryOpenIpcHandleTest {
 
     void installSvmAllocation(void *ptr, size_t size) {
         svmBackingAllocation = std::make_unique<NEO::MockGraphicsAllocation>(neoDevice->getRootDeviceIndex(), ptr, size);
+        installSvmAllocation(ptr, size, svmBackingAllocation.get());
+    }
+
+    void installSvmAllocation(void *ptr, size_t size, NEO::GraphicsAllocation *allocation) {
         NEO::SvmAllocationData allocData(neoDevice->getRootDeviceIndex());
-        allocData.gpuAllocations.addAllocation(svmBackingAllocation.get());
+        allocData.gpuAllocations.addAllocation(allocation);
         allocData.cpuAllocation = nullptr;
         allocData.size = size;
         allocData.memoryType = InternalMemoryType::deviceUnifiedMemory;
@@ -720,6 +724,42 @@ TEST_F(IpcMemHandleRangeCommonTest, givenNonReservedPtrWithFittingAllocationWhen
     EXPECT_FALSE(rangeContext->callIsIpcRangeHandle(ipcHandle));
 }
 
+TEST_F(IpcMemHandleRangeCommonTest, givenFabricAccessibleRangeDescAndNonReservedHostAllocationWhenGettingRangeHandleThenUnsupportedFeatureIsReturned) {
+    rangeContext->settings.fabricAccessSupported = true;
+    rangeContext->settings.enableIpcHandleSharingByDefault = true;
+    void *ptr = reinterpret_cast<void *>(0x800000);
+    installSvmAllocation(ptr, MemoryConstants::pageSize);
+    rangeSvmManager->getSVMAlloc(ptr)->memoryType = InternalMemoryType::hostUnifiedMemory;
+
+    ze_ipc_mem_handle_type_ext_desc_t typeDesc = {ZE_STRUCTURE_TYPE_IPC_MEM_HANDLE_TYPE_EXT_DESC, nullptr, ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE};
+    auto desc = buildRangeDesc(MemoryConstants::pageSize);
+    desc.pNext = &typeDesc;
+    ze_ipc_mem_handle_t ipcHandle = {};
+
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, rangeContext->getIpcMemHandle(ptr, &desc, &ipcHandle));
+}
+
+TEST_F(IpcMemHandleRangeCommonTest, givenFabricAccessibleRangeDescAndNonReservedDeviceAllocationWhenGettingRangeHandleThenSingleHandleCarriesReservedHandleData) {
+    rangeContext->settings.fabricAccessSupported = true;
+    rangeContext->settings.enableIpcHandleSharingByDefault = true;
+    void *ptr = reinterpret_cast<void *>(0x800000);
+    const size_t allocSize = MemoryConstants::pageSize;
+
+    ReservedDataRecordingRangeAllocation alloc(neoDevice->getRootDeviceIndex(), ptr, allocSize);
+    installSvmAllocation(ptr, allocSize, &alloc);
+
+    ze_ipc_mem_handle_type_ext_desc_t typeDesc = {ZE_STRUCTURE_TYPE_IPC_MEM_HANDLE_TYPE_EXT_DESC, nullptr, ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE};
+    auto desc = buildRangeDesc(allocSize);
+    desc.pNext = &typeDesc;
+    ze_ipc_mem_handle_t ipcHandle = {};
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, rangeContext->getIpcMemHandle(ptr, &desc, &ipcHandle));
+    EXPECT_TRUE(alloc.reservedHandleDataWasSet);
+    EXPECT_FALSE(rangeContext->callIsIpcRangeHandle(ipcHandle));
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, rangeContext->putIpcMemHandle(ipcHandle));
+}
+
 TEST_F(IpcMemHandleRangeCommonTest, givenNonReservedPtrWithSizeExceedingAllocationWhenGettingRangeHandleThenInvalidArgumentIsReturned) {
     void *ptr = reinterpret_cast<void *>(0x900000);
     const size_t allocSize = MemoryConstants::pageSize;
@@ -858,6 +898,60 @@ TEST_F(IpcMemHandleRangeCommonTest, givenFabricAccessibleRangeDescWhenGettingRan
     EXPECT_TRUE(rangeContext->callIsIpcRangeHandle(ipcHandle));
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, rangeContext->putIpcMemHandle(ipcHandle));
+}
+
+TEST_F(IpcMemHandleRangeCommonTest, givenTwoHandleTypeDescsChainedOnRangeDescWhenGettingRangeHandleThenFirstHandleTypeDescIsUsed) {
+    rangeContext->settings.fabricAccessSupported = true;
+    void *basePtr = reinterpret_cast<void *>(0xC00000);
+    const size_t mappingSize = MemoryConstants::pageSize;
+
+    ReservedDataRecordingRangeAllocation alloc0(neoDevice->getRootDeviceIndex(), basePtr, mappingSize);
+
+    NEO::MemoryMappedRange range0{};
+    range0.ptr = basePtr;
+    range0.size = mappingSize;
+    range0.mappedAllocation.allocation = &alloc0;
+
+    installReservation(basePtr, {&range0});
+
+    ze_ipc_mem_handle_type_ext_desc_t fabricTypeDesc = {ZE_STRUCTURE_TYPE_IPC_MEM_HANDLE_TYPE_EXT_DESC, nullptr, ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE};
+    ze_ipc_mem_handle_type_ext_desc_t localTypeDesc = {ZE_STRUCTURE_TYPE_IPC_MEM_HANDLE_TYPE_EXT_DESC, &fabricTypeDesc, ZE_IPC_MEM_HANDLE_TYPE_FLAG_DEFAULT};
+
+    auto desc = buildRangeDesc(mappingSize);
+    desc.pNext = &localTypeDesc;
+    ze_ipc_mem_handle_t ipcHandle = {};
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, rangeContext->getIpcMemHandle(basePtr, &desc, &ipcHandle));
+    EXPECT_FALSE(alloc0.reservedHandleDataWasSet);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, rangeContext->putIpcMemHandle(ipcHandle));
+}
+
+TEST_F(IpcMemHandleRangeCommonTest, givenFabricAccessibleRangeDescAndHostMappingsWhenGettingRangeHandleThenUnsupportedFeatureIsReturned) {
+    rangeContext->settings.fabricAccessSupported = true;
+    void *basePtr = reinterpret_cast<void *>(0xC00000);
+    const size_t mappingSize = MemoryConstants::pageSize;
+
+    ReservedDataRecordingRangeAllocation alloc0(neoDevice->getRootDeviceIndex(), basePtr, mappingSize);
+    alloc0.allocationType = NEO::AllocationType::bufferHostMemory;
+
+    NEO::MemoryMappedRange range0{};
+    range0.ptr = basePtr;
+    range0.size = mappingSize;
+    range0.mappedAllocation.allocation = &alloc0;
+
+    installReservation(basePtr, {&range0});
+
+    ze_ipc_mem_handle_type_ext_desc_t typeDesc = {};
+    typeDesc.stype = ZE_STRUCTURE_TYPE_IPC_MEM_HANDLE_TYPE_EXT_DESC;
+    typeDesc.typeFlags = ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE;
+
+    auto desc = buildRangeDesc(mappingSize);
+    desc.pNext = &typeDesc;
+    ze_ipc_mem_handle_t ipcHandle = {};
+
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, rangeContext->getIpcMemHandle(basePtr, &desc, &ipcHandle));
+    EXPECT_FALSE(alloc0.reservedHandleDataWasSet);
 }
 
 TEST_F(IpcMemHandleRangeCommonTest, givenHostRangeWithFailingHostMergeWhenOpeningRangeHandleThenOutOfHostMemoryIsReturned) {

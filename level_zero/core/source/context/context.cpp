@@ -179,7 +179,7 @@ ze_result_t Context::allocHostMem(const ze_host_mem_alloc_desc_t *hostMemDesc,
         return parseResult;
     }
 
-    if (lookupTable.ipcHandleTypeFlags & ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE) {
+    if (!isFabricAccessRequestSupported(lookupTable.ipcHandleTypeFlags, false)) {
         return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
     }
 
@@ -376,7 +376,7 @@ ze_result_t Context::allocDeviceMem(ze_device_handle_t hDevice,
         return parseResult;
     }
 
-    if (!isFabricAccessRequestSupported(lookupTable.ipcHandleTypeFlags)) {
+    if (!isFabricAccessRequestSupported(lookupTable.ipcHandleTypeFlags, true)) {
         return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
     }
 
@@ -521,6 +521,10 @@ ze_result_t Context::allocSharedMem(ze_device_handle_t hDevice,
 
     if (parseResult != ZE_RESULT_SUCCESS) {
         return parseResult;
+    }
+
+    if (!isFabricAccessRequestSupported(lookupTable.ipcHandleTypeFlags, false)) {
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
     }
 
     ze_result_t checkResult = checkMemSizeLimit(device, size, lookupTable.relaxedSizeAllowed, ptr);
@@ -1153,7 +1157,7 @@ ze_result_t Context::getFdFromIpcHandle(ze_ipc_mem_handle_t ipcHandle, uint64_t 
 }
 
 ze_result_t Context::getIpcMemHandlesImpl(const void *ptr,
-                                          void *pNext,
+                                          const void *pNext,
                                           uint32_t *numIpcHandles,
                                           ze_ipc_mem_handle_t *pIpcHandles) {
 
@@ -1223,13 +1227,13 @@ ze_result_t Context::getIpcMemHandlesImpl(const void *ptr,
     uint8_t ipcType = static_cast<uint8_t>(getIpcMemoryType(type, physicalOffset));
 
     if (pNext) {
-        ze_base_properties_t *extendedProperties =
-            reinterpret_cast<ze_base_properties_t *>(pNext);
+        auto *extendedProperties = reinterpret_cast<const ze_base_properties_t *>(pNext);
         if (extendedProperties->stype != ZE_STRUCTURE_TYPE_IPC_MEM_HANDLE_TYPE_EXT_DESC) {
             return ZE_RESULT_ERROR_INVALID_ARGUMENT;
         }
-        ze_ipc_mem_handle_type_ext_desc_t *ipcHandleTypeDesc = reinterpret_cast<ze_ipc_mem_handle_type_ext_desc_t *>(pNext);
-        if (!isFabricAccessRequestSupported(ipcHandleTypeDesc->typeFlags)) {
+        auto *ipcHandleTypeDesc = reinterpret_cast<const ze_ipc_mem_handle_type_ext_desc_t *>(pNext);
+        const bool isDeviceMemory = type == InternalMemoryType::deviceUnifiedMemory || type == InternalMemoryType::reservedDeviceMemory;
+        if (!isFabricAccessRequestSupported(ipcHandleTypeDesc->typeFlags, isDeviceMemory)) {
             return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
         }
         if (ipcHandleTypeDesc->typeFlags & ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE) {
@@ -1404,8 +1408,8 @@ bool Context::isIpcRangeHandle(const ze_ipc_mem_handle_t &ipcHandle) const {
     return validHandleType && (opaqueData.memoryType == static_cast<uint8_t>(InternalIpcMemoryType::ipcRangeTransport));
 }
 
-bool Context::isFabricAccessRequestSupported(uint32_t ipcHandleTypeFlags) const {
-    return (ipcHandleTypeFlags & ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE) == 0 || settings.fabricAccessSupported;
+bool Context::isFabricAccessRequestSupported(uint32_t ipcHandleTypeFlags, bool isDeviceMemory) const {
+    return (ipcHandleTypeFlags & ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE) == 0 || (settings.fabricAccessSupported && isDeviceMemory);
 }
 
 ze_result_t Context::exportIpcHandle(IpcHandleExportData exportData, NEO::SvmAllocationData *allocData, ze_ipc_mem_handle_t &ipcHandle) {
@@ -1582,6 +1586,15 @@ ze_result_t Context::getIpcRangeHandle(const void *ptr,
         }
     }
 
+    const ze_ipc_mem_handle_type_ext_desc_t *handleTypeDesc = nullptr;
+    for (auto extDesc = reinterpret_cast<const ze_base_desc_t *>(desc->pNext); extDesc != nullptr && handleTypeDesc == nullptr;
+         extDesc = reinterpret_cast<const ze_base_desc_t *>(extDesc->pNext)) {
+        if (extDesc->stype == ZE_STRUCTURE_TYPE_IPC_MEM_HANDLE_TYPE_EXT_DESC) {
+            handleTypeDesc = reinterpret_cast<const ze_ipc_mem_handle_type_ext_desc_t *>(extDesc);
+        }
+    }
+    const uint32_t typeFlags = handleTypeDesc ? handleTypeDesc->typeFlags : 0u;
+
     if (!reservationFound) {
         // ptr is not part of a virtual-memory reservation. When it is a normal allocation and the
         // requested range fits within that allocation, export it through the regular single-handle
@@ -1595,7 +1608,7 @@ ze_result_t Context::getIpcRangeHandle(const void *ptr,
             effectiveAllocSize = usmPoolLookup.pool ? usmPoolLookup.pooledAllocationSize : allocData->size;
         }
         if (allocData != nullptr && desc->size <= effectiveAllocSize) {
-            return getIpcMemHandle(ptr, nullptr, pIpcHandle);
+            return getIpcMemHandlesImpl(ptr, handleTypeDesc, nullptr, pIpcHandle);
         }
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr,
                      "zeMemGetIpcHandleWithProperties(range): ZE_RESULT_ERROR_INVALID_ARGUMENT - ptr 0x%llx is not a virtual-memory reservation and requested size exceeds the allocation (svmAlloc=%p allocSize=%zu requestedSize=%zu)\n",
@@ -1621,21 +1634,12 @@ ze_result_t Context::getIpcRangeHandle(const void *ptr,
         }
     }
 
-    // A fabric-accessible request chained onto the range desc makes every exported handle (the transport
-    // and each chunk) carry cross-OS fabric handle data, so the whole range can be imported on another OS.
-    bool fabricAccessible = false;
-    for (auto extDesc = reinterpret_cast<const ze_base_desc_t *>(desc->pNext); extDesc != nullptr;
-         extDesc = reinterpret_cast<const ze_base_desc_t *>(extDesc->pNext)) {
-        if (extDesc->stype == ZE_STRUCTURE_TYPE_IPC_MEM_HANDLE_TYPE_EXT_DESC) {
-            auto typeDesc = reinterpret_cast<const ze_ipc_mem_handle_type_ext_desc_t *>(extDesc);
-            if (!isFabricAccessRequestSupported(typeDesc->typeFlags)) {
-                return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
-            }
-            if (typeDesc->typeFlags & ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE) {
-                fabricAccessible = true;
-            }
-        }
+    if (!isFabricAccessRequestSupported(typeFlags, !rangeIsHost)) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr,
+                     "zeMemGetIpcHandleWithProperties(range): ZE_RESULT_ERROR_UNSUPPORTED_FEATURE - fabric accessible handle is not supported for this range\n");
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
     }
+    const bool fabricAccessible = (typeFlags & ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE) != 0;
 
     if (tryReuseIpcRangeExport(ptr, desc->size, fabricAccessible, chunkAllocations, pIpcHandle)) {
         return ZE_RESULT_SUCCESS;
@@ -2621,7 +2625,7 @@ ze_result_t Context::createPhysicalMem(ze_device_handle_t hDevice,
         return parseResult;
     }
 
-    if (!isFabricAccessRequestSupported(lookupTable.ipcHandleTypeFlags)) {
+    if (!isFabricAccessRequestSupported(lookupTable.ipcHandleTypeFlags, (desc->flags & ZE_PHYSICAL_MEM_FLAG_ALLOCATE_ON_HOST) == 0)) {
         return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
     }
 

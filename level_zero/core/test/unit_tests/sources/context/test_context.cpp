@@ -9573,6 +9573,70 @@ TEST_F(ContextTest, givenFabricAccessibleIpcHandleTypeInHostMemAllocDescAndFabri
     EXPECT_EQ(nullptr, ptr);
 }
 
+TEST_F(ContextTest, givenFabricAccessibleIpcHandleTypeInSharedMemAllocDescAndFabricAccessSupportWhenAllocatingSharedMemThenUnsupportedFeatureIsReturned) {
+    context->settings.fabricAccessSupported = true;
+
+    ze_ipc_mem_handle_type_ext_desc_t ipcHandleTypeDesc = {ZE_STRUCTURE_TYPE_IPC_MEM_HANDLE_TYPE_EXT_DESC, nullptr, ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE};
+    ze_device_mem_alloc_desc_t deviceDesc = {ZE_STRUCTURE_TYPE_DEVICE_MEM_ALLOC_DESC, &ipcHandleTypeDesc};
+    ze_host_mem_alloc_desc_t hostDesc = {ZE_STRUCTURE_TYPE_HOST_MEM_ALLOC_DESC};
+
+    void *ptr = nullptr;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, context->allocSharedMem(device->toHandle(), &deviceDesc, &hostDesc, 4096u, 1u, &ptr));
+    EXPECT_EQ(nullptr, ptr);
+}
+
+TEST_F(ContextTest, givenFabricAccessibleHandleTypeWhenGettingIpcMemHandleOfSharedAllocationThenUnsupportedFeatureIsReturned) {
+    context->settings.fabricAccessSupported = true;
+    context->settings.enableIpcHandleSharingByDefault = true;
+
+    ze_device_mem_alloc_desc_t deviceDesc = {ZE_STRUCTURE_TYPE_DEVICE_MEM_ALLOC_DESC};
+    ze_host_mem_alloc_desc_t hostDesc = {ZE_STRUCTURE_TYPE_HOST_MEM_ALLOC_DESC};
+    void *ptr = nullptr;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->allocSharedMem(device->toHandle(), &deviceDesc, &hostDesc, 4096u, 1u, &ptr));
+    ASSERT_NE(nullptr, ptr);
+
+    ze_ipc_mem_handle_type_ext_desc_t handleTypeDesc = {ZE_STRUCTURE_TYPE_IPC_MEM_HANDLE_TYPE_EXT_DESC, nullptr, ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE};
+    ze_ipc_mem_handle_t ipcHandle = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, context->getIpcMemHandle(ptr, &handleTypeDesc, &ipcHandle));
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
+}
+
+TEST_F(ContextTest, givenFabricAccessibleHandleTypeWhenGettingIpcMemHandleOfHostAllocationThenUnsupportedFeatureIsReturned) {
+    context->settings.fabricAccessSupported = true;
+    context->settings.enableIpcHandleSharingByDefault = true;
+
+    ze_host_mem_alloc_desc_t hostDesc = {};
+    hostDesc.stype = ZE_STRUCTURE_TYPE_HOST_MEM_ALLOC_DESC;
+    void *ptr = nullptr;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->allocHostMem(&hostDesc, 4096u, 1u, &ptr));
+    ASSERT_NE(nullptr, ptr);
+
+    ze_ipc_mem_handle_type_ext_desc_t handleTypeDesc = {ZE_STRUCTURE_TYPE_IPC_MEM_HANDLE_TYPE_EXT_DESC, nullptr, ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE};
+    ze_ipc_mem_handle_t ipcHandle = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, context->getIpcMemHandle(ptr, &handleTypeDesc, &ipcHandle));
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
+}
+
+TEST_F(ContextTest, givenFabricAccessibleIpcHandleTypeInHostPhysicalMemDescAndFabricAccessSupportWhenCreatingPhysicalMemThenUnsupportedFeatureIsReturned) {
+    context->settings.fabricAccessSupported = true;
+
+    ze_ipc_mem_handle_type_ext_desc_t ipcHandleTypeDesc = {};
+    ipcHandleTypeDesc.stype = ZE_STRUCTURE_TYPE_IPC_MEM_HANDLE_TYPE_EXT_DESC;
+    ipcHandleTypeDesc.typeFlags = ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE;
+
+    ze_physical_mem_desc_t physMemDesc = {};
+    physMemDesc.stype = ZE_STRUCTURE_TYPE_PHYSICAL_MEM_DESC;
+    physMemDesc.pNext = &ipcHandleTypeDesc;
+    physMemDesc.flags = ZE_PHYSICAL_MEM_FLAG_ALLOCATE_ON_HOST;
+    physMemDesc.size = MemoryConstants::pageSize;
+
+    ze_physical_mem_handle_t mem = nullptr;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, context->createPhysicalMem(device->toHandle(), &physMemDesc, &mem));
+    EXPECT_EQ(nullptr, mem);
+}
+
 TEST_F(ContextTest, givenFabricAccessibleIpcHandleTypeInDeviceMemAllocDescWhenGettingIpcHandleWithNullpNextThenFabricFlagPropagatedAndSuccessReturned) {
     context->settings.fabricAccessSupported = true;
 
@@ -9739,6 +9803,75 @@ TEST_F(ContextTest, whenCallingGetIpcMemHandleWithHostPhysicalMemoryHandleThenSu
     res = contextImp->destroyPhysicalMem(mem);
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     EXPECT_TRUE(driverHandle->getIPCHandleMap().empty());
+
+    res = contextImp->destroy();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+}
+
+TEST_F(ContextTest, givenFabricAccessibleHandleTypeWhenGettingIpcMemHandleOfDevicePhysicalMemoryThenSuccessIsReturned) {
+    Context *contextImp = createTestContext(driverHandle.get());
+
+    contextImp->settings.enableIpcHandleSharingByDefault = true;
+    contextImp->settings.fabricAccessSupported = true;
+
+    size_t pagesize = 0u;
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, 1024u, &pagesize);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    auto reserveMemoryManager = std::make_unique<ReserveMemoryManagerMock>(*neoDevice->executionEnvironment);
+    reserveMemoryManager->failAllocatePhysicalGraphicsMemory = false;
+    reserveMemoryManager->size = pagesize;
+    VariableBackup<NEO::MemoryManager *> memoryManagerBackup(&driverHandle->memoryManager, reserveMemoryManager.get());
+
+    ze_physical_mem_desc_t descMem = {ZE_STRUCTURE_TYPE_PHYSICAL_MEM_DESC, nullptr, 0, pagesize};
+    ze_physical_mem_handle_t mem = {};
+    res = contextImp->createPhysicalMem(device, &descMem, &mem);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    static_cast<NEO::MockGraphicsAllocation *>(reserveMemoryManager->mockAllocation.get())->setAllocationType(NEO::AllocationType::buffer);
+
+    ze_ipc_mem_handle_type_ext_desc_t handleTypeDesc = {ZE_STRUCTURE_TYPE_IPC_MEM_HANDLE_TYPE_EXT_DESC, nullptr, ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE};
+    ze_ipc_mem_handle_t ipcHandle = {};
+    res = contextImp->getIpcMemHandle(reinterpret_cast<const void *>(mem), &handleTypeDesc, &ipcHandle);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    res = contextImp->destroyPhysicalMem(mem);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    res = contextImp->destroy();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+}
+
+TEST_F(ContextTest, givenFabricAccessibleHandleTypeWhenGettingIpcMemHandleOfHostPhysicalMemoryThenUnsupportedFeatureIsReturned) {
+    Context *contextImp = createTestContext(driverHandle.get());
+
+    contextImp->settings.enableIpcHandleSharingByDefault = true;
+    contextImp->settings.fabricAccessSupported = true;
+
+    size_t pagesize = 0u;
+    ze_result_t res = contextImp->queryVirtualMemPageSize(device, 1024u, &pagesize);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    auto reserveMemoryManager = std::make_unique<ReserveMemoryManagerMock>(*neoDevice->executionEnvironment);
+    reserveMemoryManager->failAllocatePhysicalGraphicsMemory = false;
+    reserveMemoryManager->size = pagesize;
+    VariableBackup<NEO::MemoryManager *> memoryManagerBackup(&driverHandle->memoryManager, reserveMemoryManager.get());
+
+    ze_physical_mem_desc_t descMem = {ZE_STRUCTURE_TYPE_PHYSICAL_MEM_DESC, nullptr, ZE_PHYSICAL_MEM_FLAG_ALLOCATE_ON_HOST, pagesize};
+    ze_physical_mem_handle_t mem = {};
+    res = contextImp->createPhysicalMem(device, &descMem, &mem);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
+
+    static_cast<NEO::MockGraphicsAllocation *>(reserveMemoryManager->mockAllocation.get())->setAllocationType(NEO::AllocationType::bufferHostMemory);
+
+    ze_ipc_mem_handle_type_ext_desc_t handleTypeDesc = {ZE_STRUCTURE_TYPE_IPC_MEM_HANDLE_TYPE_EXT_DESC, nullptr, ZE_IPC_MEM_HANDLE_TYPE_FLAG_FABRIC_ACCESSIBLE};
+    ze_ipc_mem_handle_t ipcHandle = {};
+    res = contextImp->getIpcMemHandle(reinterpret_cast<const void *>(mem), &handleTypeDesc, &ipcHandle);
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, res);
+    EXPECT_TRUE(driverHandle->getIPCHandleMap().empty());
+
+    res = contextImp->destroyPhysicalMem(mem);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 
     res = contextImp->destroy();
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
