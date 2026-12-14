@@ -39,6 +39,10 @@ struct HardwareContext {
     virtual uint32_t getExpectedFence() { return 0; };
     virtual bool isActive() { return false; };
     virtual void resubmit() {};
+    virtual bool pollForCompletionWithTimeout(uint32_t timeoutMs) {
+        pollForCompletion();
+        return true;
+    }
 };
 
 } // namespace aub_stream
