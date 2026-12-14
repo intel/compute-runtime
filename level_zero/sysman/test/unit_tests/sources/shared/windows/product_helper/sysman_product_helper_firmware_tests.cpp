@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2023-2025 Intel Corporation
+ * Copyright (C) 2023-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -7,6 +7,7 @@
 
 #include "shared/test/common/test_macros/hw_test.h"
 
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/firmware/windows/mock_zes_sysman_firmware.h"
 
 #include <algorithm>
@@ -57,7 +58,9 @@ HWTEST2_F(ZesFirmwareFixture, GivenComponentCountZeroWhenCallingZesFirmwareGetTh
     delete ptestFirmwareImp;
 }
 
-HWTEST2_F(ZesFirmwareFixture, GivenComponentCountZeroAndLateBindingIsSupportedThenWhenCallingZesFirmwareGetProperCountIsReturned, IsBMG) {
+using ZesFirmwareFixtureBmg = SysmanPlatformFixture<ZesFirmwareFixture, IGFX_BMG>;
+
+TEST_F(ZesFirmwareFixtureBmg, GivenComponentCountZeroAndLateBindingIsSupportedThenWhenCallingZesFirmwareGetProperCountIsReturned) {
     constexpr uint32_t mockFwHandlesCount = 4;
     std::vector<zes_firmware_handle_t> firmwareHandle{};
     uint32_t count = 0;
@@ -81,7 +84,7 @@ HWTEST2_F(ZesFirmwareFixture, GivenComponentCountZeroAndLateBindingIsSupportedTh
     EXPECT_EQ(count, mockFwHandlesCount);
 }
 
-HWTEST2_F(ZesFirmwareFixture, GivenValidLateBindingFirmwareHandleWhenFlashingFirmwareThenSuccessIsReturned, IsBMG) {
+TEST_F(ZesFirmwareFixtureBmg, GivenValidLateBindingFirmwareHandleWhenFlashingFirmwareThenSuccessIsReturned) {
     constexpr uint32_t mockFwHandlesCount = 4;
     initFirmware();
 
@@ -97,7 +100,7 @@ HWTEST2_F(ZesFirmwareFixture, GivenValidLateBindingFirmwareHandleWhenFlashingFir
     }
 }
 
-HWTEST2_F(ZesFirmwareFixture, GivenValidLateBindingFirmwareHandleWhenGettingFirmwarePropertiesThenValidVersionIsReturned, IsBMG) {
+TEST_F(ZesFirmwareFixtureBmg, GivenValidLateBindingFirmwareHandleWhenGettingFirmwarePropertiesThenValidVersionIsReturned) {
 
     constexpr uint32_t mockFwHandlesCount = 4;
     initFirmware();

@@ -7,6 +7,7 @@
 
 #include "shared/test/common/test_macros/hw_test.h"
 
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/global_operations/linux/mock_global_operations.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 
@@ -70,7 +71,9 @@ class SysmanGlobalOperationsHelperFixture : public SysmanDeviceFixture {
     }
 };
 
-HWTEST2_F(SysmanGlobalOperationsHelperFixture, GivenDeviceIsRepairedWhenCallingGetDeviceStateThenZesResetReasonFlagRepairedIsReturned, IsPVC) {
+using SysmanGlobalOperationsHelperFixturePvc = SysmanPlatformFixture<SysmanGlobalOperationsHelperFixture, IGFX_PVC>;
+
+TEST_F(SysmanGlobalOperationsHelperFixturePvc, GivenDeviceIsRepairedWhenCallingGetDeviceStateThenZesResetReasonFlagRepairedIsReturned) {
     pMockFwInterface->mockIfrStatus = true;
     zes_device_state_t deviceState = {};
 
@@ -87,7 +90,7 @@ HWTEST2_F(SysmanGlobalOperationsHelperFixture, GivenDeviceIsRepairedWhenCallingG
     EXPECT_EQ(ZES_REPAIR_STATUS_UNSUPPORTED, deviceState.repaired);
 }
 
-HWTEST2_F(SysmanGlobalOperationsHelperFixture, GivenDeviceIsRepairedWhenCallingGetDeviceStateAndFirmwareRepairStatusIsFalseThenZesResetReasonFlagRepairedIsNotReturned, IsPVC) {
+TEST_F(SysmanGlobalOperationsHelperFixturePvc, GivenDeviceIsRepairedWhenCallingGetDeviceStateAndFirmwareRepairStatusIsFalseThenZesResetReasonFlagRepairedIsNotReturned) {
     pMockFwInterface->mockIfrStatus = false;
 
     zes_device_state_t deviceState = {};

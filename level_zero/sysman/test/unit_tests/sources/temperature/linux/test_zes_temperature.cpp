@@ -10,6 +10,7 @@
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
 #include "shared/test/common/test_macros/hw_test.h"
 
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/temperature/linux/mock_sysfs_temperature.h"
 #include "level_zero/zes_intel_gpu_sysman.h"
@@ -195,7 +196,9 @@ inline static int mockStatSuccess(const std::string &filePath, struct stat *stat
     return 0;
 }
 
-HWTEST2_F(SysmanMultiDeviceTemperatureFixture, GivenComponentCountZeroWhenCallingZesSysmanTemperatureGetThenZeroCountIsReturnedAndVerifySysmanTemperatureGetCallSucceeds, IsPVC) {
+using SysmanMultiDeviceTemperatureFixturePvc = SysmanPlatformFixture<SysmanMultiDeviceTemperatureFixture, IGFX_PVC>;
+
+TEST_F(SysmanMultiDeviceTemperatureFixturePvc, GivenComponentCountZeroWhenCallingZesSysmanTemperatureGetThenZeroCountIsReturnedAndVerifySysmanTemperatureGetCallSucceeds) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkMultiTelemetryNodesSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -219,7 +222,7 @@ HWTEST2_F(SysmanMultiDeviceTemperatureFixture, GivenComponentCountZeroWhenCallin
     EXPECT_EQ(count, handleComponentCountForTwoTileDevices);
 }
 
-HWTEST2_F(SysmanMultiDeviceTemperatureFixture, GivenValidTempHandleWhenGettingTemperatureThenValidTemperatureReadingsRetrieved, IsPVC) {
+TEST_F(SysmanMultiDeviceTemperatureFixturePvc, GivenValidTempHandleWhenGettingTemperatureThenValidTemperatureReadingsRetrieved) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkMultiTelemetryNodesSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -248,7 +251,7 @@ HWTEST2_F(SysmanMultiDeviceTemperatureFixture, GivenValidTempHandleWhenGettingTe
     }
 }
 
-HWTEST2_F(SysmanMultiDeviceTemperatureFixture, GivenValidTempHandleWhenGettingTemperatureConfigThenUnsupportedIsReturned, IsPVC) {
+TEST_F(SysmanMultiDeviceTemperatureFixturePvc, GivenValidTempHandleWhenGettingTemperatureConfigThenUnsupportedIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkMultiTelemetryNodesSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -264,7 +267,7 @@ HWTEST2_F(SysmanMultiDeviceTemperatureFixture, GivenValidTempHandleWhenGettingTe
     }
 }
 
-HWTEST2_F(SysmanMultiDeviceTemperatureFixture, GivenValidTempHandleWhenSettingTemperatureConfigThenUnsupportedIsReturned, IsPVC) {
+TEST_F(SysmanMultiDeviceTemperatureFixturePvc, GivenValidTempHandleWhenSettingTemperatureConfigThenUnsupportedIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkMultiTelemetryNodesSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -825,7 +828,9 @@ HWTEST2_F(SysmanDeviceTemperatureFixture, GivenSysfsTemperatureSupportedAndKmdIn
     EXPECT_FALSE(temperatureImp.isTempModuleSupported());
 }
 
-HWTEST2_F(SysmanDeviceTemperatureFixture, GivenProductWithoutSysfsTemperatureSupportAndNonPrivilegedUserWhenGettingMemoryTemperatureThenTelemetryIsUsed, IsDG2) {
+using SysmanDeviceTemperatureFixtureDg2 = SysmanPlatformFixture<SysmanDeviceTemperatureFixture, IGFX_DG2>;
+
+TEST_F(SysmanDeviceTemperatureFixtureDg2, GivenProductWithoutSysfsTemperatureSupportAndNonPrivilegedUserWhenGettingMemoryTemperatureThenTelemetryIsUsed) {
     setUpHwmonKmdInterfaceXe();
     pFsAccess->isRootUserResult = false;
     pFsAccess->memoryTemperatureExists = true;
@@ -979,7 +984,7 @@ HWTEST2_F(SysmanDeviceTemperatureFixture, GivenSysfsTemperatureSupportedAndKmdIn
     EXPECT_FALSE(temperatureImp.isTempModuleSupported());
 }
 
-HWTEST2_F(SysmanDeviceTemperatureFixture, GivenProductWithoutSysfsTemperatureSupportAndNonPrivilegedUserWhenGettingGpuTemperatureThenTelemetryIsUsed, IsDG2) {
+TEST_F(SysmanDeviceTemperatureFixtureDg2, GivenProductWithoutSysfsTemperatureSupportAndNonPrivilegedUserWhenGettingGpuTemperatureThenTelemetryIsUsed) {
     setUpHwmonKmdInterfaceXe();
     pFsAccess->isRootUserResult = false;
     pFsAccess->gpuTemperatureExists = true;
@@ -992,7 +997,9 @@ HWTEST2_F(SysmanDeviceTemperatureFixture, GivenProductWithoutSysfsTemperatureSup
     EXPECT_FALSE(temperatureImp.isTempModuleSupported());
 }
 
-HWTEST2_F(SysmanDeviceTemperatureFixture, GivenValidPowerHandleAndHandleCountZeroWhenCallingReInitThenValidCountIsReturnedAndVerifyzesDeviceEnumPowerHandleSucceeds, IsPVC) {
+using SysmanDeviceTemperatureFixturePvc = SysmanPlatformFixture<SysmanDeviceTemperatureFixture, IGFX_PVC>;
+
+TEST_F(SysmanDeviceTemperatureFixturePvc, GivenValidPowerHandleAndHandleCountZeroWhenCallingReInitThenValidCountIsReturnedAndVerifyzesDeviceEnumPowerHandleSucceeds) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkMultiTelemetryNodesSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -1013,7 +1020,9 @@ HWTEST2_F(SysmanDeviceTemperatureFixture, GivenValidPowerHandleAndHandleCountZer
     EXPECT_EQ(count, handleComponentCountForSingleTileDevice);
 }
 
-HWTEST2_F(SysmanDeviceTemperatureFixture, GivenValidTempHandleWhenGettingGPUAndGlobalTemperatureThenValidTemperatureReadingsRetrieved, IsDG1) {
+using SysmanDeviceTemperatureFixtureDg1 = SysmanPlatformFixture<SysmanDeviceTemperatureFixture, IGFX_DG1>;
+
+TEST_F(SysmanDeviceTemperatureFixtureDg1, GivenValidTempHandleWhenGettingGPUAndGlobalTemperatureThenValidTemperatureReadingsRetrieved) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSingleTelemetryNodesSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -1044,7 +1053,7 @@ HWTEST2_F(SysmanDeviceTemperatureFixture, GivenValidTempHandleWhenGettingGPUAndG
     }
 }
 
-HWTEST2_F(SysmanDeviceTemperatureFixture, GivenValidTempHandleWhenGettingGPUAndGlobalTemperatureThenValidTemperatureReadingsRetrieved, IsDG2) {
+TEST_F(SysmanDeviceTemperatureFixtureDg2, GivenValidTempHandleWhenGettingGPUAndGlobalTemperatureThenValidTemperatureReadingsRetrieved) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSingleTelemetryNodesSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -1096,7 +1105,7 @@ TEST_F(SysmanDeviceTemperatureFixture, GivenValidTempHandleWhenGettingTempSensor
     EXPECT_EQ(false, pPublicLinuxTemperatureImp->isTempModuleSupported());
 }
 
-HWTEST2_F(SysmanDeviceTemperatureFixture, GivenComponentCountZeroWhenCallingZetSysmanTemperatureGetThenZeroCountIsReturnedAndVerifySysmanTemperatureGetCallSucceeds, IsPVC) {
+TEST_F(SysmanDeviceTemperatureFixturePvc, GivenComponentCountZeroWhenCallingZetSysmanTemperatureGetThenZeroCountIsReturnedAndVerifySysmanTemperatureGetCallSucceeds) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkMultiTelemetryNodesSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -1120,7 +1129,7 @@ HWTEST2_F(SysmanDeviceTemperatureFixture, GivenComponentCountZeroWhenCallingZetS
     EXPECT_EQ(count, handleComponentCountForSingleTileDevice);
 }
 
-HWTEST2_F(SysmanDeviceTemperatureFixture, GivenValidTempHandleWhenGettingTemperatureThenValidTemperatureReadingsRetrieved, IsPVC) {
+TEST_F(SysmanDeviceTemperatureFixturePvc, GivenValidTempHandleWhenGettingTemperatureThenValidTemperatureReadingsRetrieved) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkMultiTelemetryNodesSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -1149,7 +1158,7 @@ HWTEST2_F(SysmanDeviceTemperatureFixture, GivenValidTempHandleWhenGettingTempera
     }
 }
 
-HWTEST2_F(SysmanMultiDeviceTemperatureFixture, GivenValidTempHandlesWhenCallingReInitOnTemperatureHandleContextThenHandlesRemainValidAndPropertiesCanStillBeQueried, IsPVC) {
+TEST_F(SysmanMultiDeviceTemperatureFixturePvc, GivenValidTempHandlesWhenCallingReInitOnTemperatureHandleContextThenHandlesRemainValidAndPropertiesCanStillBeQueried) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkMultiTelemetryNodesSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);

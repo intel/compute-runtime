@@ -5,8 +5,9 @@
  *
  */
 
-#include "shared/test/common/test_macros/hw_test.h"
+#include "shared/test/common/test_macros/test.h"
 
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/ecc/windows/mock_ecc.h"
 #include "level_zero/sysman/test/unit_tests/sources/shared/windows/product_helper/mock_cri_pmt_telemetry.h"
 
@@ -44,7 +45,9 @@ class SysmanProductHelperCriEccTest : public SysmanDeviceFixture, public MockCri
     }
 };
 
-HWTEST2_F(SysmanProductHelperCriEccTest, GivenEccEnabledInPmtWhenGettingEccStateThenEnabledStateWithoutPendingChangeIsReturned, IsCRI) {
+using SysmanProductHelperCriEccTestCri = SysmanPlatformFixture<SysmanProductHelperCriEccTest, IGFX_CRI>;
+
+TEST_F(SysmanProductHelperCriEccTestCri, GivenEccEnabledInPmtWhenGettingEccStateThenEnabledStateWithoutPendingChangeIsReturned) {
     zes_device_ecc_properties_t properties = {};
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceGetEccState(pSysmanDevice->toHandle(), &properties));
     EXPECT_EQ(ZES_DEVICE_ECC_STATE_ENABLED, properties.currentState);
@@ -52,14 +55,14 @@ HWTEST2_F(SysmanProductHelperCriEccTest, GivenEccEnabledInPmtWhenGettingEccState
     EXPECT_EQ(ZES_DEVICE_ACTION_NONE, properties.pendingAction);
 }
 
-HWTEST2_F(SysmanProductHelperCriEccTest, GivenOnlyBitsOtherThanEnabledBitSetInPmtWhenGettingEccStateThenDisabledStateIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriEccTestCri, GivenOnlyBitsOtherThanEnabledBitSetInPmtWhenGettingEccStateThenDisabledStateIsReturned) {
     setGfspValue(criEccStateOffset, criEccStateAllBitsButEnabled);
     zes_device_ecc_properties_t properties = {};
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceGetEccState(pSysmanDevice->toHandle(), &properties));
     EXPECT_EQ(ZES_DEVICE_ECC_STATE_DISABLED, properties.currentState);
 }
 
-HWTEST2_F(SysmanProductHelperCriEccTest, GivenDefaultPropertiesExtensionWhenGettingEccStateThenDefaultStateMatchesCurrentState, IsCRI) {
+TEST_F(SysmanProductHelperCriEccTestCri, GivenDefaultPropertiesExtensionWhenGettingEccStateThenDefaultStateMatchesCurrentState) {
     zes_device_ecc_default_properties_ext_t defaultProperties = {};
     defaultProperties.stype = ZES_STRUCTURE_TYPE_DEVICE_ECC_DEFAULT_PROPERTIES_EXT;
     zes_device_ecc_default_properties_ext_t unknownExtension = {};
@@ -72,7 +75,7 @@ HWTEST2_F(SysmanProductHelperCriEccTest, GivenDefaultPropertiesExtensionWhenGett
     EXPECT_EQ(ZES_DEVICE_ECC_STATE_ENABLED, defaultProperties.defaultState);
 }
 
-HWTEST2_F(SysmanProductHelperCriEccTest, GivenEccStateInPmtWhenCheckingEccAvailableThenAvailabilityFollowsEnabledBit, IsCRI) {
+TEST_F(SysmanProductHelperCriEccTestCri, GivenEccStateInPmtWhenCheckingEccAvailableThenAvailabilityFollowsEnabledBit) {
     ze_bool_t eccAvailable = false;
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceEccAvailable(pSysmanDevice->toHandle(), &eccAvailable));
     EXPECT_TRUE(eccAvailable);
@@ -82,19 +85,19 @@ HWTEST2_F(SysmanProductHelperCriEccTest, GivenEccStateInPmtWhenCheckingEccAvaila
     EXPECT_FALSE(eccAvailable);
 }
 
-HWTEST2_F(SysmanProductHelperCriEccTest, GivenFwInterfaceIsPresentWhenCheckingEccConfigurableThenFalseIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriEccTestCri, GivenFwInterfaceIsPresentWhenCheckingEccConfigurableThenFalseIsReturned) {
     ze_bool_t eccConfigurable = true;
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceEccConfigurable(pSysmanDevice->toHandle(), &eccConfigurable));
     EXPECT_FALSE(eccConfigurable);
 }
 
-HWTEST2_F(SysmanProductHelperCriEccTest, GivenFwInterfaceIsPresentWhenSettingEccStateThenUnsupportedFeatureIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriEccTestCri, GivenFwInterfaceIsPresentWhenSettingEccStateThenUnsupportedFeatureIsReturned) {
     zes_device_ecc_desc_t newState = {ZES_STRUCTURE_TYPE_DEVICE_ECC_DESC, nullptr, ZES_DEVICE_ECC_STATE_DISABLED};
     zes_device_ecc_properties_t properties = {};
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesDeviceSetEccState(pSysmanDevice->toHandle(), &newState, &properties));
 }
 
-HWTEST2_F(SysmanProductHelperCriEccTest, GivenPmtIsNotAvailableWhenGettingEccStateAndAvailabilityThenUnsupportedFeatureIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriEccTestCri, GivenPmtIsNotAvailableWhenGettingEccStateAndAvailabilityThenUnsupportedFeatureIsReturned) {
     pWddmSysmanImp->pPmt.reset(nullptr);
 
     zes_device_ecc_properties_t properties = {};
@@ -104,7 +107,7 @@ HWTEST2_F(SysmanProductHelperCriEccTest, GivenPmtIsNotAvailableWhenGettingEccSta
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesDeviceEccAvailable(pSysmanDevice->toHandle(), &eccAvailable));
 }
 
-HWTEST2_F(SysmanProductHelperCriEccTest, GivenPmtReadFailsWhenGettingEccStateAndAvailabilityThenErrorIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriEccTestCri, GivenPmtReadFailsWhenGettingEccStateAndAvailabilityThenErrorIsReturned) {
     removeGfspValue(criEccStateOffset);
 
     zes_device_ecc_properties_t properties = {};

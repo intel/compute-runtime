@@ -11,6 +11,7 @@
 #include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper_hw.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/shared/linux/kmd_interface/mock_sysman_kmd_interface_i915.h"
 #include "level_zero/sysman/test/unit_tests/sources/standby/linux/mock_sysfs_standby.h"
@@ -165,7 +166,9 @@ HWTEST2_F(ZesStandbyFixtureI915, GivenValidStandbyHandleWhenCallingZesStandbyGet
     }
 }
 
-HWTEST2_F(ZesStandbyFixtureI915, GivenValidStandbyHandleWhenCallingZesStandbyGetModeThenCallSucceedsWithStandbyModeDefault, IsPVC) {
+using ZesStandbyFixtureI915Pvc = SysmanPlatformFixture<ZesStandbyFixtureI915, IGFX_PVC>;
+
+TEST_F(ZesStandbyFixtureI915Pvc, GivenValidStandbyHandleWhenCallingZesStandbyGetModeThenCallSucceedsWithStandbyModeDefault) {
 
     mockKMDInterfaceSetup();
     pSysfsAccess->setVal(standbyModeFile, standbyModeDefault);
@@ -180,7 +183,7 @@ HWTEST2_F(ZesStandbyFixtureI915, GivenValidStandbyHandleWhenCallingZesStandbyGet
     }
 }
 
-HWTEST2_F(ZesStandbyFixtureI915, GivenValidStandbyHandleWhenCallingZesStandbyGetModeThenCallSucceedsWithStandbyModeNever, IsPVC) {
+TEST_F(ZesStandbyFixtureI915Pvc, GivenValidStandbyHandleWhenCallingZesStandbyGetModeThenCallSucceedsWithStandbyModeNever) {
 
     zes_standby_promo_mode_t mode = {};
     mockKMDInterfaceSetup();
@@ -253,7 +256,7 @@ HWTEST2_F(ZesStandbyFixtureI915, GivenValidStandbyHandleWhenCallingZesStandbyGet
     }
 }
 
-HWTEST2_F(ZesStandbyFixtureI915, GivenValidStandbyHandleWhenCallingZesStandbySetModeWithUnwritableFileThenCallFailsWithInsufficientPermissions, IsPVC) {
+TEST_F(ZesStandbyFixtureI915Pvc, GivenValidStandbyHandleWhenCallingZesStandbySetModeWithUnwritableFileThenCallFailsWithInsufficientPermissions) {
 
     mockKMDInterfaceSetup();
     auto handles = getStandbyHandles(mockHandleCount);
@@ -277,7 +280,7 @@ HWTEST2_F(ZesStandbyFixtureI915, GivenValidStandbyHandleWhenCallingZesStandbySet
     }
 }
 
-HWTEST2_F(ZesStandbyFixtureI915, GivenValidStandbyHandleWhenCallingZesStandbySetModeWithStandbyModeNeverThenCallSucceeds, IsPVC) {
+TEST_F(ZesStandbyFixtureI915Pvc, GivenValidStandbyHandleWhenCallingZesStandbySetModeWithStandbyModeNeverThenCallSucceeds) {
 
     mockKMDInterfaceSetup();
     auto handles = getStandbyHandles(mockHandleCount);
@@ -294,7 +297,7 @@ HWTEST2_F(ZesStandbyFixtureI915, GivenValidStandbyHandleWhenCallingZesStandbySet
     }
 }
 
-HWTEST2_F(ZesStandbyFixtureI915, GivenValidStandbyHandleWhenCallingZesStandbySetModeWithDefaultModeThenCallSucceeds, IsPVC) {
+TEST_F(ZesStandbyFixtureI915Pvc, GivenValidStandbyHandleWhenCallingZesStandbySetModeWithDefaultModeThenCallSucceeds) {
 
     mockKMDInterfaceSetup();
     auto handles = getStandbyHandles(mockHandleCount);
@@ -323,7 +326,7 @@ HWTEST2_F(ZesStandbyFixtureI915, GivenOnSubdeviceNotSetWhenValidatingOsStandbyGe
     EXPECT_EQ(properties.onSubdevice, onSubdevice);
 }
 
-HWTEST2_F(ZesStandbyFixtureI915, GivenValidStandbyHandleWhenCallingZesStandbySetModeWithDefaultModeWithLegacyPathThenCallSucceeds, IsPVC) {
+TEST_F(ZesStandbyFixtureI915Pvc, GivenValidStandbyHandleWhenCallingZesStandbySetModeWithDefaultModeWithLegacyPathThenCallSucceeds) {
 
     mockKMDInterfaceSetup();
     pSysmanDeviceImp->pStandbyHandleContext->handleList.clear();
@@ -344,7 +347,7 @@ HWTEST2_F(ZesStandbyFixtureI915, GivenValidStandbyHandleWhenCallingZesStandbySet
     }
 }
 
-HWTEST2_F(ZesStandbyFixtureI915, GivenValidStandbyHandleWhenCallingZesStandbySetModeWithStandbyModeNeverWithLegacyPathThenCallSucceeds, IsPVC) {
+TEST_F(ZesStandbyFixtureI915Pvc, GivenValidStandbyHandleWhenCallingZesStandbySetModeWithStandbyModeNeverWithLegacyPathThenCallSucceeds) {
 
     mockKMDInterfaceSetup();
     pSysmanDeviceImp->pStandbyHandleContext->handleList.clear();

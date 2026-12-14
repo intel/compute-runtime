@@ -17,6 +17,7 @@
 #include "level_zero/sysman/source/driver/sysman_driver_handle_imp.h"
 #include "level_zero/sysman/source/shared/linux/kmd_interface/sysman_kmd_interface.h"
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper_hw.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/global_operations/linux/mock_global_operations.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mocks/mock_sysman_product_helper.h"
@@ -2225,8 +2226,9 @@ TEST_F(SysmanGlobalOperationsFixture,
     EXPECT_EQ(416u, gpuTopologyProperties.numThreads);
 }
 
-HWTEST2_F(SysmanGlobalOperationsFixture,
-          GivenValidDeviceUidSysfsNodeWhenCallingZesDeviceGetPropertiesForSocUidPropertiesThenValidSocUidIsReturned, IsCRI) {
+using SysmanGlobalOperationsFixtureCri = SysmanPlatformFixture<SysmanGlobalOperationsFixture, IGFX_CRI>;
+
+TEST_F(SysmanGlobalOperationsFixtureCri, GivenValidDeviceUidSysfsNodeWhenCallingZesDeviceGetPropertiesForSocUidPropertiesThenValidSocUidIsReturned) {
     zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES};
     zes_device_soc_uid_ext_properties_t socUidProperties = {ZES_STRUCTURE_TYPE_DEVICE_SOC_UID_EXT_PROPERTIES};
     memset(socUidProperties.socUid.id, 0xff, ZES_MAX_UUID_SIZE);
@@ -2238,8 +2240,7 @@ HWTEST2_F(SysmanGlobalOperationsFixture,
     EXPECT_EQ(0, memcmp(expectedSocUid, socUidProperties.socUid.id, ZES_MAX_UUID_SIZE));
 }
 
-HWTEST2_F(SysmanGlobalOperationsFixture,
-          GivenDeviceUidWithHexPrefixWhenCallingZesDeviceGetPropertiesForSocUidPropertiesThenValidSocUidIsReturned, IsCRI) {
+TEST_F(SysmanGlobalOperationsFixtureCri, GivenDeviceUidWithHexPrefixWhenCallingZesDeviceGetPropertiesForSocUidPropertiesThenValidSocUidIsReturned) {
     const std::vector<std::string> prefixedSocUids = {"0x76f7020e2140765b", "0X76f7020e2140765b"};
     const uint8_t expectedSocUid[ZES_MAX_UUID_SIZE] = {0x76, 0xf7, 0x02, 0x0e, 0x21, 0x40, 0x76, 0x5b};
     for (const auto &prefixedSocUid : prefixedSocUids) {
@@ -2254,8 +2255,7 @@ HWTEST2_F(SysmanGlobalOperationsFixture,
     }
 }
 
-HWTEST2_F(SysmanGlobalOperationsFixture,
-          GivenDeviceUidStartingWithZeroWithoutHexPrefixWhenCallingZesDeviceGetPropertiesForSocUidPropertiesThenLeadingZeroIsNotStripped, IsCRI) {
+TEST_F(SysmanGlobalOperationsFixtureCri, GivenDeviceUidStartingWithZeroWithoutHexPrefixWhenCallingZesDeviceGetPropertiesForSocUidPropertiesThenLeadingZeroIsNotStripped) {
     pSysfsAccess->mockSocUidVal = "0b6a94a568e59f76";
     zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES};
     zes_device_soc_uid_ext_properties_t socUidProperties = {ZES_STRUCTURE_TYPE_DEVICE_SOC_UID_EXT_PROPERTIES};
@@ -2267,8 +2267,7 @@ HWTEST2_F(SysmanGlobalOperationsFixture,
     EXPECT_EQ(0, memcmp(expectedSocUid, socUidProperties.socUid.id, ZES_MAX_UUID_SIZE));
 }
 
-HWTEST2_F(SysmanGlobalOperationsFixture,
-          GivenDeviceUidSysfsReadFailsWhenCallingZesDeviceGetPropertiesForSocUidPropertiesThenSocUidIsZero, IsCRI) {
+TEST_F(SysmanGlobalOperationsFixtureCri, GivenDeviceUidSysfsReadFailsWhenCallingZesDeviceGetPropertiesForSocUidPropertiesThenSocUidIsZero) {
     pSysfsAccess->mockSocUidReadResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
     zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES};
     zes_device_soc_uid_ext_properties_t socUidProperties = {ZES_STRUCTURE_TYPE_DEVICE_SOC_UID_EXT_PROPERTIES};

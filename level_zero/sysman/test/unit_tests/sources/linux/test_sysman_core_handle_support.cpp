@@ -7,13 +7,14 @@
 
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
-#include "shared/test/common/test_macros/hw_test.h"
+#include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/core/source/device/device.h"
 #include "level_zero/core/source/driver/driver_handle.h"
 #include "level_zero/core/test/unit_tests/fixtures/device_fixture.h"
 #include "level_zero/sysman/source/driver/sysman_driver.h"
 #include "level_zero/sysman/source/driver/sysman_driver_handle_imp.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_rescan.h"
 
@@ -33,18 +34,20 @@ class SysmanDeviceFixtureWithCore : public SysmanDeviceFixture, public L0::ult::
     }
 };
 
-HWTEST2_F(SysmanDeviceFixtureWithCore, GivenValidCoreHandleWhenRetrievingSysmanDeviceThenNonNullHandleIsReturned, IsPVC) {
+using SysmanDeviceFixtureWithCorePvc = SysmanPlatformFixture<SysmanDeviceFixtureWithCore, IGFX_PVC>;
+
+TEST_F(SysmanDeviceFixtureWithCorePvc, GivenValidCoreHandleWhenRetrievingSysmanDeviceThenNonNullHandleIsReturned) {
     auto coreDeviceHandle = L0::Device::fromHandle(device->toHandle());
     auto pSysmanDevice = L0::Sysman::SysmanDevice::fromHandle(coreDeviceHandle);
     EXPECT_NE(pSysmanDevice, nullptr);
 }
 
-HWTEST2_F(SysmanDeviceFixtureWithCore, GivenNullCoreHandleWhenSysmanHandleIsQueriedThenNullPtrIsReturned, IsPVC) {
+TEST_F(SysmanDeviceFixtureWithCorePvc, GivenNullCoreHandleWhenSysmanHandleIsQueriedThenNullPtrIsReturned) {
     auto pSysmanDevice = L0::Sysman::SysmanDevice::fromHandle(nullptr);
     EXPECT_EQ(pSysmanDevice, nullptr);
 }
 
-HWTEST2_F(SysmanDeviceFixtureWithCore, GivenValidCoreHandleWhenSysmanHandleIsQueriedAndNotFoundInLookUpThenNullPtrIsReturned, IsPVC) {
+TEST_F(SysmanDeviceFixtureWithCorePvc, GivenValidCoreHandleWhenSysmanHandleIsQueriedAndNotFoundInLookUpThenNullPtrIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsRealpath)> mockRealPath(&NEO::SysCalls::sysCallsRealpath, [](const char *path, char *buf) -> char * {
         constexpr size_t sizeofPath = sizeof("/sys/devices/pci0000:00/0000:00:02.0");
         strcpy_s(buf, sizeofPath, "/sys/devices/pci0000:00/0000:00:02.0");
@@ -73,7 +76,7 @@ HWTEST2_F(SysmanDeviceFixtureWithCore, GivenValidCoreHandleWhenSysmanHandleIsQue
     EXPECT_EQ(pSysmanDevice, nullptr);
 }
 
-HWTEST2_F(SysmanDeviceFixtureWithCore, GivenValidCoreHandleWhenPopulatingDeviceUuidMapThenCorrectValueIsFilled, IsPVC) {
+TEST_F(SysmanDeviceFixtureWithCorePvc, GivenValidCoreHandleWhenPopulatingDeviceUuidMapThenCorrectValueIsFilled) {
     auto coreDeviceHandle = L0::Device::fromHandle(device->toHandle());
     ze_device_properties_t deviceProperties = {ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES};
     auto result = coreDeviceHandle->getProperties(&deviceProperties);
@@ -94,7 +97,9 @@ HWTEST2_F(SysmanDeviceFixtureWithCore, GivenValidCoreHandleWhenPopulatingDeviceU
     EXPECT_NE(pSysmanDevice, nullptr);
 }
 
-HWTEST2_F(SysmanDeviceFixtureWithCore, GivenValidCoreHandleWhenRetrievingSysmanHandleTwiceThenSuccessAreReturned, IsDG2) {
+using SysmanDeviceFixtureWithCoreDg2 = SysmanPlatformFixture<SysmanDeviceFixtureWithCore, IGFX_DG2>;
+
+TEST_F(SysmanDeviceFixtureWithCoreDg2, GivenValidCoreHandleWhenRetrievingSysmanHandleTwiceThenSuccessAreReturned) {
     auto coreDeviceHandle = L0::Device::fromHandle(device->toHandle());
     auto pSysmanDevice = L0::Sysman::SysmanDevice::fromHandle(coreDeviceHandle);
     EXPECT_NE(pSysmanDevice, nullptr);
@@ -103,7 +108,7 @@ HWTEST2_F(SysmanDeviceFixtureWithCore, GivenValidCoreHandleWhenRetrievingSysmanH
     EXPECT_NE(pSysmanDevice, nullptr);
 }
 
-HWTEST2_F(SysmanDeviceFixtureWithCore, GivenCoreHandleResolvedBeforeDeviceIsLostWhenCallingSysmanApiWithCoreHandleThenDeviceLostIsReturned, IsPVC) {
+TEST_F(SysmanDeviceFixtureWithCorePvc, GivenCoreHandleResolvedBeforeDeviceIsLostWhenCallingSysmanApiWithCoreHandleThenDeviceLostIsReturned) {
     auto coreDeviceHandle = device->toHandle();
     ASSERT_EQ(pSysmanDevice, L0::Sysman::SysmanDevice::fromHandle(coreDeviceHandle));
 
@@ -115,7 +120,7 @@ HWTEST2_F(SysmanDeviceFixtureWithCore, GivenCoreHandleResolvedBeforeDeviceIsLost
     EXPECT_EQ(ZE_RESULT_ERROR_DEVICE_LOST, L0::Sysman::SysmanDevice::deviceGetState(coreDeviceHandle, &state));
 }
 
-HWTEST2_F(SysmanDeviceFixtureWithCore, GivenCoreHandleResolvedBeforeDeviceIsLostWhenListeningForEventsWithCoreHandleThenDeviceLostIsReturned, IsPVC) {
+TEST_F(SysmanDeviceFixtureWithCorePvc, GivenCoreHandleResolvedBeforeDeviceIsLostWhenListeningForEventsWithCoreHandleThenDeviceLostIsReturned) {
     auto coreDeviceHandle = device->toHandle();
     ASSERT_EQ(pSysmanDevice, L0::Sysman::SysmanDevice::fromHandle(coreDeviceHandle));
 
@@ -127,7 +132,7 @@ HWTEST2_F(SysmanDeviceFixtureWithCore, GivenCoreHandleResolvedBeforeDeviceIsLost
     EXPECT_EQ(ZE_RESULT_ERROR_DEVICE_LOST, driverImp.eventsListen(0u, 1u, &coreDeviceHandle, &numDeviceEvents, &deviceEvents));
 }
 
-HWTEST2_F(SysmanDeviceFixtureWithCore, GivenDeviceRelocatedBeforeCoreHandleIsFirstUsedWhenRetrievingSysmanDeviceFromCoreHandleThenRelocatedDeviceIsReturned, IsPVC) {
+TEST_F(SysmanDeviceFixtureWithCorePvc, GivenDeviceRelocatedBeforeCoreHandleIsFirstUsedWhenRetrievingSysmanDeviceFromCoreHandleThenRelocatedDeviceIsReturned) {
     auto pMockOsSysman = std::make_unique<MockRescanOsSysman>(pSysmanDeviceImp);
     pMockOsSysman->useMockDeviceUuids = true;
     pMockOsSysman->mockDeviceUuids = {"relocated-device-uuid"};
@@ -143,7 +148,7 @@ HWTEST2_F(SysmanDeviceFixtureWithCore, GivenDeviceRelocatedBeforeCoreHandleIsFir
     pSysmanDeviceImp->pOsSysman = pOrigOsSysman;
 }
 
-HWTEST2_F(SysmanDeviceFixtureWithCore, GivenCoreHandleFirstUsedAfterDeviceIsLostWhenCallingSysmanApiWithCoreHandleThenDeviceLostIsReturned, IsPVC) {
+TEST_F(SysmanDeviceFixtureWithCorePvc, GivenCoreHandleFirstUsedAfterDeviceIsLostWhenCallingSysmanApiWithCoreHandleThenDeviceLostIsReturned) {
     auto coreDeviceHandle = device->toHandle();
 
     SysmanDeviceFixture::driverHandle->moveSysmanDeviceToLost(pSysmanDevice);
@@ -154,7 +159,7 @@ HWTEST2_F(SysmanDeviceFixtureWithCore, GivenCoreHandleFirstUsedAfterDeviceIsLost
     EXPECT_EQ(ZE_RESULT_ERROR_DEVICE_LOST, L0::Sysman::SysmanDevice::deviceGetState(coreDeviceHandle, &state));
 }
 
-HWTEST2_F(SysmanDeviceFixtureWithCore, GivenCoreHandleFirstUsedAfterDeviceIsLostWhenListeningForEventsWithCoreHandleThenDeviceLostIsReturned, IsPVC) {
+TEST_F(SysmanDeviceFixtureWithCorePvc, GivenCoreHandleFirstUsedAfterDeviceIsLostWhenListeningForEventsWithCoreHandleThenDeviceLostIsReturned) {
     auto coreDeviceHandle = device->toHandle();
 
     SysmanDeviceFixture::driverHandle->moveSysmanDeviceToLost(pSysmanDevice);
@@ -262,25 +267,27 @@ static void prepareGlobalSysman(MockSysmanDriverHandleForFromHandle *mockSysman)
     L0::Sysman::globalSysmanDriverHandle = static_cast<_ze_driver_handle_t *>(mockSysman);
 }
 
-HWTEST2_F(SysmanDriverFromHandleFixture, GivenNullHandleWhenFromHandleCalledThenReturnsNull, IsPVC) {
+using SysmanDriverFromHandleFixturePvc = SysmanPlatformFixture<SysmanDriverFromHandleFixture, IGFX_PVC>;
+
+TEST_F(SysmanDriverFromHandleFixturePvc, GivenNullHandleWhenFromHandleCalledThenReturnsNull) {
     auto result = SysmanDriverHandle::fromHandle(nullptr);
     EXPECT_EQ(result, nullptr);
 }
 
-HWTEST2_F(SysmanDriverFromHandleFixture, GivenGlobalSysmanDriverHandleWhenFromHandleCalledThenReturnsGlobalDriver, IsPVC) {
+TEST_F(SysmanDriverFromHandleFixturePvc, GivenGlobalSysmanDriverHandleWhenFromHandleCalledThenReturnsGlobalDriver) {
     zes_driver_handle_t globalHandle = static_cast<zes_driver_handle_t>(L0::Sysman::globalSysmanDriver);
     auto result = SysmanDriverHandle::fromHandle(globalHandle);
     EXPECT_EQ(result, L0::Sysman::globalSysmanDriver);
 }
 
-HWTEST2_F(SysmanDriverFromHandleFixture, GivenCoreDriverHandleWhenFromHandleCalledAndMappingIsFoundIncoreToSysmanDriverMapThenSysmanDriverIsReturned, IsPVC) {
+TEST_F(SysmanDriverFromHandleFixturePvc, GivenCoreDriverHandleWhenFromHandleCalledAndMappingIsFoundIncoreToSysmanDriverMapThenSysmanDriverIsReturned) {
     mockSysmanDriver->setCoreToSysmanDriverMapping(coreDriverHandle, mockSysmanDriver.get());
     auto result = SysmanDriverHandle::fromHandle(coreDriverHandle);
     mockSysmanDriver->clearCoreToSysmanDriverMapping();
     EXPECT_EQ(result, mockSysmanDriver.get());
 }
 
-HWTEST2_F(SysmanDriverFromHandleFixture, GivenCoreDriverHandleWhenFromHandleCalledAndGetDeviceFailsThenNullPtrIsReturned, IsPVC) {
+TEST_F(SysmanDriverFromHandleFixturePvc, GivenCoreDriverHandleWhenFromHandleCalledAndGetDeviceFailsThenNullPtrIsReturned) {
     mockDriverHandle->mode = MockDriverHandleForFromHandle::failCountQuery;
     auto coreHandle = static_cast<ze_driver_handle_t>(static_cast<DriverHandle *>(mockDriverHandle.get()));
     prepareGlobalSysman(mockSysmanDriver.get());
@@ -289,7 +296,7 @@ HWTEST2_F(SysmanDriverFromHandleFixture, GivenCoreDriverHandleWhenFromHandleCall
     EXPECT_EQ(result, nullptr);
 }
 
-HWTEST2_F(SysmanDriverFromHandleFixture, GivenCoreDriverHandleWhenFromHandleCalledAndGetDeviceReturnsDeviceCountZeroThenNullPtrIsReturned, IsPVC) {
+TEST_F(SysmanDriverFromHandleFixturePvc, GivenCoreDriverHandleWhenFromHandleCalledAndGetDeviceReturnsDeviceCountZeroThenNullPtrIsReturned) {
     mockDriverHandle->mode = MockDriverHandleForFromHandle::zeroDevices;
     auto coreHandle = static_cast<ze_driver_handle_t>(static_cast<DriverHandle *>(mockDriverHandle.get()));
     prepareGlobalSysman(mockSysmanDriver.get());
@@ -299,8 +306,7 @@ HWTEST2_F(SysmanDriverFromHandleFixture, GivenCoreDriverHandleWhenFromHandleCall
     EXPECT_EQ(result, nullptr);
 }
 
-HWTEST2_F(SysmanDriverFromHandleFixture,
-          GivenCoreDriverHandleWhenSysmanDriverCountQueryFailsThenNullIsReturned, IsPVC) {
+TEST_F(SysmanDriverFromHandleFixturePvc, GivenCoreDriverHandleWhenSysmanDriverCountQueryFailsThenNullIsReturned) {
     mockSysmanDriver->mockDeviceByUuidSuccess = false;
     VariableBackup<uint32_t> backupDriverCount(&L0::Sysman::driverCount, 0u);
     // driverHandleGet will now fail (ZE_RESULT_ERROR_UNINITIALIZED)
@@ -309,8 +315,7 @@ HWTEST2_F(SysmanDriverFromHandleFixture,
     mockSysmanDriver->clearCoreToSysmanDriverMapping();
 }
 
-HWTEST2_F(SysmanDriverFromHandleFixture,
-          GivenCoreDriverHandleWhenGettingSysmanDriverHandleAndGetDeviceByUuidFailsThenNullPtrIsReturned, IsPVC) {
+TEST_F(SysmanDriverFromHandleFixturePvc, GivenCoreDriverHandleWhenGettingSysmanDriverHandleAndGetDeviceByUuidFailsThenNullPtrIsReturned) {
     VariableBackup<uint32_t> backupDriverCount(&L0::Sysman::driverCount, 1u);
     VariableBackup<_ze_driver_handle_t *> backupGlobal(&L0::Sysman::globalSysmanDriverHandle,
                                                        static_cast<_ze_driver_handle_t *>(L0::Sysman::globalSysmanDriver));
@@ -321,8 +326,7 @@ HWTEST2_F(SysmanDriverFromHandleFixture,
     mockSysmanDriver->clearCoreToSysmanDriverMapping();
 }
 
-HWTEST2_F(SysmanDriverFromHandleFixture,
-          GivenValidCoreDriverHandleWhenGettingSysmanDriverHandleThenValidSysmanHandleIsReturned, IsPVC) {
+TEST_F(SysmanDriverFromHandleFixturePvc, GivenValidCoreDriverHandleWhenGettingSysmanDriverHandleThenValidSysmanHandleIsReturned) {
     VariableBackup<uint32_t> backupDriverCount(&L0::Sysman::driverCount, 1u);
     VariableBackup<_ze_driver_handle_t *> backupGlobal(
         &L0::Sysman::globalSysmanDriverHandle,
@@ -335,8 +339,7 @@ HWTEST2_F(SysmanDriverFromHandleFixture,
     EXPECT_EQ(result, static_cast<SysmanDriverHandleImp *>(mockSysmanDriver.get()));
 }
 
-HWTEST2_F(SysmanDriverFromHandleFixture,
-          GivenValidCoreDriverHandleWhenGettingSysmanDriverHandleTwiceThenValidSysmanHandleIsReturned, IsPVC) {
+TEST_F(SysmanDriverFromHandleFixturePvc, GivenValidCoreDriverHandleWhenGettingSysmanDriverHandleTwiceThenValidSysmanHandleIsReturned) {
     VariableBackup<uint32_t> backupDriverCount(&L0::Sysman::driverCount, 1u);
     VariableBackup<_ze_driver_handle_t *> backupGlobal(
         &L0::Sysman::globalSysmanDriverHandle,

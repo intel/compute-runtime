@@ -10,6 +10,7 @@
 #include "shared/test/common/os_interface/windows/mock_sys_calls.h"
 #include "shared/test/common/test_macros/hw_test.h"
 
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/pci/windows/mock_pci.h"
 #include "level_zero/sysman/test/unit_tests/sources/windows/mock_sysman_fixture.h"
 
@@ -126,7 +127,9 @@ class SysmanProductHelperPciTest : public SysmanDeviceFixture {
     }
 };
 
-HWTEST2_F(SysmanProductHelperPciTest, GivenValidSysmanHandleWhenCallingGetPropertiesThenBandwidthAndPacketCountersAreSupported, IsCRI) {
+using SysmanProductHelperPciTestCri = SysmanPlatformFixture<SysmanProductHelperPciTest, IGFX_CRI>;
+
+TEST_F(SysmanProductHelperPciTestCri, GivenValidSysmanHandleWhenCallingGetPropertiesThenBandwidthAndPacketCountersAreSupported) {
     zes_pci_properties_t properties = {};
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesDevicePciGetProperties(pSysmanDevice->toHandle(), &properties));
     EXPECT_TRUE(properties.haveBandwidthCounters);
@@ -134,7 +137,7 @@ HWTEST2_F(SysmanProductHelperPciTest, GivenValidSysmanHandleWhenCallingGetProper
     EXPECT_FALSE(properties.haveReplayCounters);
 }
 
-HWTEST2_F(SysmanProductHelperPciTest, GivenValidTelemetryWhenGettingPciStatsThenCountersAndTelemetryTimestampAreReturned, IsCRI) {
+TEST_F(SysmanProductHelperPciTestCri, GivenValidTelemetryWhenGettingPciStatsThenCountersAndTelemetryTimestampAreReturned) {
     zes_pci_stats_t stats = {};
     ASSERT_EQ(ZE_RESULT_SUCCESS, zesDevicePciGetStats(pSysmanDevice->toHandle(), &stats));
     EXPECT_EQ(mockRxCounter, stats.rxCounter);
@@ -148,13 +151,13 @@ HWTEST2_F(SysmanProductHelperPciTest, GivenValidTelemetryWhenGettingPciStatsThen
     EXPECT_EQ(-1, stats.speed.maxBandwidth);
 }
 
-HWTEST2_F(SysmanProductHelperPciTest, GivenNullPmtHandleWhenGettingPciStatsThenUnsupportedFeatureIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperPciTestCri, GivenNullPmtHandleWhenGettingPciStatsThenUnsupportedFeatureIsReturned) {
     pWddmSysmanImp->pPmt.reset(nullptr);
     zes_pci_stats_t stats = {};
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesDevicePciGetStats(pSysmanDevice->toHandle(), &stats));
 }
 
-HWTEST2_F(SysmanProductHelperPciTest, GivenAnyPciStatsTelemetryReadFailsWhenGettingPciStatsThenErrorIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperPciTestCri, GivenAnyPciStatsTelemetryReadFailsWhenGettingPciStatsThenErrorIsReturned) {
     for (auto offset : criPciStatsOffsets) {
         auto savedValue = criMockOobmsmTelemetry[offset];
         criMockOobmsmTelemetry.erase(offset);
@@ -164,7 +167,7 @@ HWTEST2_F(SysmanProductHelperPciTest, GivenAnyPciStatsTelemetryReadFailsWhenGett
     }
 }
 
-HWTEST2_F(SysmanProductHelperPciTest, GivenValidTelemetryWhenGettingPciStateWithPciConfigExtensionThenParityErrorsAndLinkStateAreReturned, IsCRI) {
+TEST_F(SysmanProductHelperPciTestCri, GivenValidTelemetryWhenGettingPciStateWithPciConfigExtensionThenParityErrorsAndLinkStateAreReturned) {
     zes_intel_pci_config_exp_state_t configState = {};
     ASSERT_EQ(ZE_RESULT_SUCCESS, getPciConfigState(configState));
     EXPECT_EQ(0x3u, configState.dsCommandParityErrors);
@@ -174,13 +177,13 @@ HWTEST2_F(SysmanProductHelperPciTest, GivenValidTelemetryWhenGettingPciStateWith
     EXPECT_EQ(0x11u, configState.linkPresentState);
 }
 
-HWTEST2_F(SysmanProductHelperPciTest, GivenNullPmtHandleWhenGettingPciStateWithPciConfigExtensionThenUnsupportedFeatureIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperPciTestCri, GivenNullPmtHandleWhenGettingPciStateWithPciConfigExtensionThenUnsupportedFeatureIsReturned) {
     pWddmSysmanImp->pPmt.reset(nullptr);
     zes_intel_pci_config_exp_state_t configState = {};
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, getPciConfigState(configState));
 }
 
-HWTEST2_F(SysmanProductHelperPciTest, GivenAnyPciConfigTelemetryReadFailsWhenGettingPciStateWithPciConfigExtensionThenErrorIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperPciTestCri, GivenAnyPciConfigTelemetryReadFailsWhenGettingPciStateWithPciConfigExtensionThenErrorIsReturned) {
     for (auto offset : criPciConfigStateOffsets) {
         auto savedValue = criMockOobmsmTelemetry[offset];
         criMockOobmsmTelemetry.erase(offset);

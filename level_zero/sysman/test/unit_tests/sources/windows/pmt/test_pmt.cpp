@@ -6,9 +6,10 @@
  */
 
 #include "shared/test/common/helpers/variable_backup.h"
-#include "shared/test/common/test_macros/hw_test.h"
+#include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/sysman/source/shared/windows/product_helper/sysman_product_helper_hw.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/windows/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/windows/pmt/mock_pmt.h"
 
@@ -326,7 +327,9 @@ TEST_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWithUnsupportedGuidWhenCall
     EXPECT_EQ(nullptr, pPmt);
 }
 
-HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateThenCallSucceeds, IsBMG) {
+using SysmanDevicePmtFixtureBmg = SysmanPlatformFixture<SysmanDevicePmtFixture, IGFX_BMG>;
+
+TEST_F(SysmanDevicePmtFixtureBmg, GivenValidPmtInterfaceWhenCallingCreateThenCallSucceeds) {
     sysCallsCmGetChildCount = 1;
     sysCallsCmGetSiblingCount = 1;
     VariableBackup<decltype(NEO::SysCalls::sysCallsCreateFile)> psysCallsCreateFile(&NEO::SysCalls::sysCallsCreateFile, &mockCreateFileSuccess);
@@ -346,7 +349,7 @@ HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateThenCal
     EXPECT_NE(nullptr, pPmt);
 }
 
-HWTEST2_F(SysmanDevicePmtFixture, GivenInValidPmtInterfaceNameWhenCallingCreateThenCallFails, IsBMG) {
+TEST_F(SysmanDevicePmtFixtureBmg, GivenInValidPmtInterfaceNameWhenCallingCreateThenCallFails) {
     sysCallsCmGetChildCount = 1;
     sysCallsCmGetSiblingCount = 1;
     VariableBackup<decltype(NEO::SysCalls::sysCallsCreateFile)> psysCallsCreateFile(&NEO::SysCalls::sysCallsCreateFile, &mockCreateFileSuccess);
@@ -369,7 +372,7 @@ HWTEST2_F(SysmanDevicePmtFixture, GivenInValidPmtInterfaceNameWhenCallingCreateT
     EXPECT_EQ(nullptr, pPmt);
 }
 
-HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateWithNoGuidsFoundThenCallFails, IsBMG) {
+TEST_F(SysmanDevicePmtFixtureBmg, GivenValidPmtInterfaceWhenCallingCreateWithNoGuidsFoundThenCallFails) {
     sysCallsCmGetChildCount = 1;
     sysCallsCmGetSiblingCount = 1;
     VariableBackup<decltype(NEO::SysCalls::sysCallsCreateFile)> psysCallsCreateFile(&NEO::SysCalls::sysCallsCreateFile, &mockCreateFileSuccess);
@@ -394,7 +397,7 @@ HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateWithNoG
     EXPECT_EQ(nullptr, pPmt);
 }
 
-HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndTelemtrySizeIsZeroThenCallFails, IsBMG) {
+TEST_F(SysmanDevicePmtFixtureBmg, GivenValidPmtInterfaceWhenCallingCreateAndTelemtrySizeIsZeroThenCallFails) {
     sysCallsCmGetChildCount = 1;
     sysCallsCmGetSiblingCount = 1;
     VariableBackup<decltype(NEO::SysCalls::sysCallsCreateFile)> psysCallsCreateFile(&NEO::SysCalls::sysCallsCreateFile, &mockCreateFileSuccess);
@@ -419,7 +422,7 @@ HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndTele
     EXPECT_EQ(nullptr, pPmt);
 }
 
-HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndTelemtryDiscoveryFailsThenCallFails, IsBMG) {
+TEST_F(SysmanDevicePmtFixtureBmg, GivenValidPmtInterfaceWhenCallingCreateAndTelemtryDiscoveryFailsThenCallFails) {
     sysCallsCmGetChildCount = 1;
     sysCallsCmGetSiblingCount = 1;
     VariableBackup<decltype(NEO::SysCalls::sysCallsCreateFile)> psysCallsCreateFile(&NEO::SysCalls::sysCallsCreateFile, &mockCreateFileSuccess);
@@ -446,7 +449,7 @@ HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndTele
     EXPECT_EQ(nullptr, pPmt);
 }
 
-HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndTelemtryDiscoveryFailsThenCallFailsCoveringNewBranch, IsBMG) {
+TEST_F(SysmanDevicePmtFixtureBmg, GivenValidPmtInterfaceWhenCallingCreateAndTelemtryDiscoveryFailsThenCallFailsCoveringNewBranch) {
     sysCallsCmGetChildCount = 1;
     sysCallsCmGetSiblingCount = 1;
     VariableBackup<decltype(NEO::SysCalls::sysCallsCreateFile)> psysCallsCreateFile(&NEO::SysCalls::sysCallsCreateFile, &mockCreateFileSuccess);
@@ -465,7 +468,7 @@ HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndTele
     EXPECT_EQ(nullptr, pPmt);
 }
 
-HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateThenCallSucceedsCoveringNewBranch, IsBMG) {
+TEST_F(SysmanDevicePmtFixtureBmg, GivenValidPmtInterfaceWhenCallingCreateThenCallSucceedsCoveringNewBranch) {
     sysCallsCmGetChildCount = 1;
     sysCallsCmGetSiblingCount = 1;
     sysCallsInterfaceListCounter = 0;
@@ -493,12 +496,12 @@ HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateThenCal
     EXPECT_NE(nullptr, pPmt);
 }
 
-HWTEST2_F(SysmanDevicePmtFixture, GivenInValidPmtInterfaceWhenCallingCreateThenCallFails, IsBMG) {
+TEST_F(SysmanDevicePmtFixtureBmg, GivenInValidPmtInterfaceWhenCallingCreateThenCallFails) {
     std::unique_ptr<PlatformMonitoringTech> pPmt = PublicPlatformMonitoringTech::create(pWddmSysmanImp->getSysmanProductHelper(), 0, 0, 0);
     EXPECT_EQ(nullptr, pPmt);
 }
 
-HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndCmGetDeviceInterfaceListFailsThenCallFails, IsBMG) {
+TEST_F(SysmanDevicePmtFixtureBmg, GivenValidPmtInterfaceWhenCallingCreateAndCmGetDeviceInterfaceListFailsThenCallFails) {
     sysCallsCmGetChildCount = 1;
     sysCallsCmGetSiblingCount = 1;
     VariableBackup<decltype(NEO::SysCalls::sysCallsCmGetDeviceInterfaceListSize)> psysCallsInterfaceListSize(&NEO::SysCalls::sysCallsCmGetDeviceInterfaceListSize, [](PULONG pulLen, LPGUID interfaceClassGuid, DEVINSTID_W pDeviceID, ULONG ulFlags) -> CONFIGRET {
@@ -521,7 +524,7 @@ HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndCmGe
     EXPECT_EQ(nullptr, pPmt);
 }
 
-HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndCmGetDeviceInterfaceListSizeReturnZeroThenCallFails, IsBMG) {
+TEST_F(SysmanDevicePmtFixtureBmg, GivenValidPmtInterfaceWhenCallingCreateAndCmGetDeviceInterfaceListSizeReturnZeroThenCallFails) {
     sysCallsCmGetChildCount = 1;
     sysCallsCmGetSiblingCount = 1;
     VariableBackup<decltype(NEO::SysCalls::sysCallsCmGetDeviceInterfaceListSize)> psysCallsInterfaceListSize(&NEO::SysCalls::sysCallsCmGetDeviceInterfaceListSize, [](PULONG pulLen, LPGUID interfaceClassGuid, DEVINSTID_W pDeviceID, ULONG ulFlags) -> CONFIGRET {
@@ -547,7 +550,7 @@ HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndCmGe
     EXPECT_EQ(nullptr, pPmt);
 }
 
-HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndHeapAllocFailsThenCreateCallFails, IsBMG) {
+TEST_F(SysmanDevicePmtFixtureBmg, GivenValidPmtInterfaceWhenCallingCreateAndHeapAllocFailsThenCreateCallFails) {
     sysCallsCmGetChildCount = 1;
     sysCallsCmGetSiblingCount = 1;
     VariableBackup<decltype(NEO::SysCalls::sysCallsCreateFile)> psysCallsCreateFile(&NEO::SysCalls::sysCallsCreateFile, &mockCreateFileSuccess);
@@ -575,7 +578,7 @@ HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndHeap
     EXPECT_EQ(nullptr, pPmt);
 }
 
-HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndTelemetryIndexIsGreaterThanTotalPmtInterfacesThenCreateCallFails, IsBMG) {
+TEST_F(SysmanDevicePmtFixtureBmg, GivenValidPmtInterfaceWhenCallingCreateAndTelemetryIndexIsGreaterThanTotalPmtInterfacesThenCreateCallFails) {
     sysCallsCmGetChildCount = 1;
     sysCallsCmGetSiblingCount = 1;
     VariableBackup<decltype(NEO::SysCalls::sysCallsCreateFile)> psysCallsCreateFile(&NEO::SysCalls::sysCallsCreateFile, &mockCreateFileSuccess);
@@ -604,7 +607,7 @@ HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndTele
     EXPECT_EQ(nullptr, pPmt);
 }
 
-HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndHeapFreeCallFailsThenCreateCallFails, IsBMG) {
+TEST_F(SysmanDevicePmtFixtureBmg, GivenValidPmtInterfaceWhenCallingCreateAndHeapFreeCallFailsThenCreateCallFails) {
     sysCallsCmGetChildCount = 1;
     sysCallsCmGetSiblingCount = 1;
     VariableBackup<decltype(NEO::SysCalls::sysCallsCreateFile)> psysCallsCreateFile(&NEO::SysCalls::sysCallsCreateFile, &mockCreateFileSuccess);
@@ -627,7 +630,7 @@ HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndHeap
     EXPECT_EQ(nullptr, pPmt);
 }
 
-HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndSetupDiGetClassDevsCallFailsThenNullptrIsReturned, IsBMG) {
+TEST_F(SysmanDevicePmtFixtureBmg, GivenValidPmtInterfaceWhenCallingCreateAndSetupDiGetClassDevsCallFailsThenNullptrIsReturned) {
     sysCallsCmGetChildCount = 1;
     sysCallsCmGetSiblingCount = 1;
     VariableBackup<decltype(NEO::SysCalls::sysCallsCreateFile)> psysCallsCreateFile(&NEO::SysCalls::sysCallsCreateFile, &mockCreateFileSuccess);
@@ -649,7 +652,7 @@ HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndSetu
     EXPECT_EQ(nullptr, pPmt);
 }
 
-HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndSetupDiDestroyDeviceInfoListFailsThenNullptrIsReturned, IsBMG) {
+TEST_F(SysmanDevicePmtFixtureBmg, GivenValidPmtInterfaceWhenCallingCreateAndSetupDiDestroyDeviceInfoListFailsThenNullptrIsReturned) {
     sysCallsCmGetChildCount = 1;
     sysCallsCmGetSiblingCount = 1;
     VariableBackup<decltype(NEO::SysCalls::sysCallsCreateFile)> psysCallsCreateFile(&NEO::SysCalls::sysCallsCreateFile, &mockCreateFileSuccess);
@@ -673,7 +676,7 @@ HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndSetu
     EXPECT_EQ(nullptr, pPmt);
 }
 
-HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndSetupDiEnumDeviceInfoFailsThenNullptrIsReturned, IsBMG) {
+TEST_F(SysmanDevicePmtFixtureBmg, GivenValidPmtInterfaceWhenCallingCreateAndSetupDiEnumDeviceInfoFailsThenNullptrIsReturned) {
     sysCallsCmGetChildCount = 1;
     sysCallsCmGetSiblingCount = 1;
     VariableBackup<decltype(NEO::SysCalls::sysCallsCreateFile)> psysCallsCreateFile(&NEO::SysCalls::sysCallsCreateFile, &mockCreateFileSuccess);
@@ -695,7 +698,7 @@ HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndSetu
     EXPECT_EQ(nullptr, pPmt);
 }
 
-HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndGetDeviceRegistryPropertyFailsThenNullptrIsReturned, IsBMG) {
+TEST_F(SysmanDevicePmtFixtureBmg, GivenValidPmtInterfaceWhenCallingCreateAndGetDeviceRegistryPropertyFailsThenNullptrIsReturned) {
     sysCallsCmGetChildCount = 1;
     sysCallsCmGetSiblingCount = 1;
     createCallCount = 2;
@@ -733,7 +736,7 @@ HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndGetD
     EXPECT_EQ(nullptr, pPmt);
 }
 
-HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndGetDeviceRegistryPropertyFailsThenNullptrIsReturnedCoveringAdditionalBranch, IsBMG) {
+TEST_F(SysmanDevicePmtFixtureBmg, GivenValidPmtInterfaceWhenCallingCreateAndGetDeviceRegistryPropertyFailsThenNullptrIsReturnedCoveringAdditionalBranch) {
     sysCallsCmGetChildCount = 1;
     sysCallsCmGetSiblingCount = 1;
     createCallCount = 1;
@@ -771,7 +774,7 @@ HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndGetD
     EXPECT_EQ(nullptr, pPmt);
 }
 
-HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndPciBDFMatchingFailsThenNullptrIsReturned, IsBMG) {
+TEST_F(SysmanDevicePmtFixtureBmg, GivenValidPmtInterfaceWhenCallingCreateAndPciBDFMatchingFailsThenNullptrIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsCreateFile)> psysCallsCreateFile(&NEO::SysCalls::sysCallsCreateFile, &mockCreateFileSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsDeviceIoControl)> psysCallsDeviceIoControl(&NEO::SysCalls::sysCallsDeviceIoControl, &mockDeviceIoControlExtendedSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsCmGetDeviceInterfaceListSize)> psysCallsInterfaceListSize(&NEO::SysCalls::sysCallsCmGetDeviceInterfaceListSize, &mockCmGetDeviceInterfaceListSizeSuccess);
@@ -809,7 +812,7 @@ HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndPciB
     }
 }
 
-HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndCmGetDeviceIdSizeFailsThenNullptrIsReturned, IsBMG) {
+TEST_F(SysmanDevicePmtFixtureBmg, GivenValidPmtInterfaceWhenCallingCreateAndCmGetDeviceIdSizeFailsThenNullptrIsReturned) {
     sysCallsCmGetChildCount = 1;
     sysCallsCmGetSiblingCount = 1;
     VariableBackup<decltype(NEO::SysCalls::sysCallsCreateFile)> psysCallsCreateFile(&NEO::SysCalls::sysCallsCreateFile, &mockCreateFileSuccess);
@@ -831,7 +834,7 @@ HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndCmGe
     EXPECT_EQ(nullptr, pPmt);
 }
 
-HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndCmGetDeviceIdFailsThenNullptrIsReturned, IsBMG) {
+TEST_F(SysmanDevicePmtFixtureBmg, GivenValidPmtInterfaceWhenCallingCreateAndCmGetDeviceIdFailsThenNullptrIsReturned) {
     sysCallsCmGetChildCount = 1;
     sysCallsCmGetSiblingCount = 1;
     VariableBackup<decltype(NEO::SysCalls::sysCallsCreateFile)> psysCallsCreateFile(&NEO::SysCalls::sysCallsCreateFile, &mockCreateFileSuccess);
@@ -853,7 +856,7 @@ HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndCmGe
     EXPECT_EQ(nullptr, pPmt);
 }
 
-HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndCmGetDeviceIdReturnEmptyIdThenNullptrIsReturned, IsBMG) {
+TEST_F(SysmanDevicePmtFixtureBmg, GivenValidPmtInterfaceWhenCallingCreateAndCmGetDeviceIdReturnEmptyIdThenNullptrIsReturned) {
     sysCallsCmGetChildCount = 1;
     sysCallsCmGetSiblingCount = 1;
     VariableBackup<decltype(NEO::SysCalls::sysCallsCreateFile)> psysCallsCreateFile(&NEO::SysCalls::sysCallsCreateFile, &mockCreateFileSuccess);
@@ -877,7 +880,7 @@ HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndCmGe
     EXPECT_EQ(nullptr, pPmt);
 }
 
-HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndSetupDiOpenDeviceInfoFailsThenNullptrIsReturned, IsBMG) {
+TEST_F(SysmanDevicePmtFixtureBmg, GivenValidPmtInterfaceWhenCallingCreateAndSetupDiOpenDeviceInfoFailsThenNullptrIsReturned) {
     sysCallsCmGetChildCount = 1;
     sysCallsCmGetSiblingCount = 1;
     VariableBackup<decltype(NEO::SysCalls::sysCallsCreateFile)> psysCallsCreateFile(&NEO::SysCalls::sysCallsCreateFile, &mockCreateFileSuccess);
@@ -899,7 +902,7 @@ HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndSetu
     EXPECT_EQ(nullptr, pPmt);
 }
 
-HWTEST2_F(SysmanDevicePmtFixture, GivenValidPmtInterfaceWhenCallingCreateAndCmGetDeviceIdReturnsWrongIdThenNullptrIsReturned, IsBMG) {
+TEST_F(SysmanDevicePmtFixtureBmg, GivenValidPmtInterfaceWhenCallingCreateAndCmGetDeviceIdReturnsWrongIdThenNullptrIsReturned) {
     sysCallsCmGetChildCount = 1;
     sysCallsCmGetSiblingCount = 1;
     VariableBackup<decltype(NEO::SysCalls::sysCallsCreateFile)> psysCallsCreateFile(&NEO::SysCalls::sysCallsCreateFile, &mockCreateFileSuccess);
@@ -944,12 +947,16 @@ class SysmanDevicePmtMaxInterfacesFixture : public SysmanDevicePmtFixture {
     VariableBackup<decltype(NEO::SysCalls::sysCallsSetupDiGetClassDevs)> psysCallsSetupDiGetClassDevs{&NEO::SysCalls::sysCallsSetupDiGetClassDevs, &mockSetupDiGetClassDevsSuccess};
 };
 
-HWTEST2_F(SysmanDevicePmtMaxInterfacesFixture, GivenProductSupportingThreePmtInterfacesWhenThreeTelemetryInterfacesAreDiscoveredThenCreateSucceeds, IsCRI) {
+using SysmanDevicePmtMaxInterfacesFixtureCri = SysmanPlatformFixture<SysmanDevicePmtMaxInterfacesFixture, IGFX_CRI>;
+
+TEST_F(SysmanDevicePmtMaxInterfacesFixtureCri, GivenProductSupportingThreePmtInterfacesWhenThreeTelemetryInterfacesAreDiscoveredThenCreateSucceeds) {
     std::unique_ptr<PlatformMonitoringTech> pPmt = PublicPlatformMonitoringTech::create(pWddmSysmanImp->getSysmanProductHelper(), 0, 0, 0);
     EXPECT_NE(nullptr, pPmt);
 }
 
-HWTEST2_F(SysmanDevicePmtMaxInterfacesFixture, GivenProductSupportingTwoPmtInterfacesWhenThreeTelemetryInterfacesAreDiscoveredThenCreateFails, IsBMG) {
+using SysmanDevicePmtMaxInterfacesFixtureBmg = SysmanPlatformFixture<SysmanDevicePmtMaxInterfacesFixture, IGFX_BMG>;
+
+TEST_F(SysmanDevicePmtMaxInterfacesFixtureBmg, GivenProductSupportingTwoPmtInterfacesWhenThreeTelemetryInterfacesAreDiscoveredThenCreateFails) {
     std::unique_ptr<PlatformMonitoringTech> pPmt = PublicPlatformMonitoringTech::create(pWddmSysmanImp->getSysmanProductHelper(), 0, 0, 0);
     EXPECT_EQ(nullptr, pPmt);
 }

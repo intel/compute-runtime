@@ -9,6 +9,7 @@
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
 
 #include "level_zero/sysman/source/api/ras/linux/ras_util/sysman_ras_util.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/ras/linux/mock_sysman_ras.h"
 #include "level_zero/sysman/test/unit_tests/sources/shared/linux/kmd_interface/mock_sysman_kmd_interface_i915.h"
@@ -153,7 +154,9 @@ HWTEST2_F(SysmanRasFixture, GivenValidOsSysmanPointerWhenRetrievingSupportedRasE
     EXPECT_EQ(errorType.size(), 0u);
 }
 
-HWTEST2_F(SysmanRasFixture, GivenValidOsSysmanPointerWhenRetrievingSupportedRasErrorsForHbmAndFwInterfaceIsAbsentThenNoSupportedErrorTypeIsReturned, IsPVC) {
+using SysmanRasFixturePvc = SysmanPlatformFixture<SysmanRasFixture, IGFX_PVC>;
+
+TEST_F(SysmanRasFixturePvc, GivenValidOsSysmanPointerWhenRetrievingSupportedRasErrorsForHbmAndFwInterfaceIsAbsentThenNoSupportedErrorTypeIsReturned) {
     std::set<zes_ras_error_type_t> errorType = {};
     pDrm->setMemoryType(NEO::DeviceBlobConstants::MemoryType::hbm2e);
     pLinuxSysmanImp->pFwUtilInterface = nullptr;
@@ -178,7 +181,7 @@ HWTEST2_F(SysmanRasFixture, GivenValidSysmanHandleWhenRetrievingRasHandlesIfRasE
     EXPECT_EQ(testcount, 0u);
 }
 
-HWTEST2_F(SysmanRasFixture, GivenValidSysmanHandleWhenRetrievingRasHandlesIfRasEventsAndHbmAreAbsentThenZeroHandlesAreCreated, IsPVC) {
+TEST_F(SysmanRasFixturePvc, GivenValidSysmanHandleWhenRetrievingRasHandlesIfRasEventsAndHbmAreAbsentThenZeroHandlesAreCreated) {
     pRasFwUtilInterface->mockMemorySuccess = true;
     pFsAccess->mockReadDirectoryWithoutRasEvents = true;
 
@@ -190,7 +193,7 @@ HWTEST2_F(SysmanRasFixture, GivenValidSysmanHandleWhenRetrievingRasHandlesIfRasE
     EXPECT_EQ(count, 0u);
 }
 
-HWTEST2_F(SysmanRasFixture, GivenValidSysmanHandleWhenRetrievingRasHandlesIfHbmAndFwInterfaceArePresentThenSuccessIsReturned, IsPVC) {
+TEST_F(SysmanRasFixturePvc, GivenValidSysmanHandleWhenRetrievingRasHandlesIfHbmAndFwInterfaceArePresentThenSuccessIsReturned) {
     pDrm->setMemoryType(NEO::DeviceBlobConstants::MemoryType::hbm2e);
     pRasFwUtilInterface->mockMemorySuccess = true;
 
@@ -200,7 +203,7 @@ HWTEST2_F(SysmanRasFixture, GivenValidSysmanHandleWhenRetrievingRasHandlesIfHbmA
     EXPECT_EQ(count, mockHandleCount);
 }
 
-HWTEST2_F(SysmanRasFixture, GivenValidSysmanHandleWhenRetrievingRasHandlesIfRasEventsAreAbsentAndQuerySystemInfoSucceedsButMemSysInfoIsNullThenZeroHandlesAreCreated, IsPVC) {
+TEST_F(SysmanRasFixturePvc, GivenValidSysmanHandleWhenRetrievingRasHandlesIfRasEventsAreAbsentAndQuerySystemInfoSucceedsButMemSysInfoIsNullThenZeroHandlesAreCreated) {
     pDrm->setMemoryType(NEO::DeviceBlobConstants::MemoryType::hbm2e);
     pFsAccess->mockReadDirectoryWithoutRasEvents = true;
     pDrm->mockQuerySystemInfoReturnValue.push_back(true);
@@ -328,7 +331,7 @@ HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingRasGetStateForGtAfterC
     }
 }
 
-HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingzesRasGetStateForHbmThenSuccessIsReturned, IsPVC) {
+TEST_F(SysmanRasFixturePvc, GivenValidRasHandleWhenCallingzesRasGetStateForHbmThenSuccessIsReturned) {
 
     pPmuInterface->mockPmuReadResult = true;
     pRasFwUtilInterface->mockMemorySuccess = true;
@@ -349,7 +352,7 @@ HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingzesRasGetStateForHbmTh
     }
 }
 
-HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingzesRasGetStateForHbmWithClearThenSuccessIsReturned, IsPVC) {
+TEST_F(SysmanRasFixturePvc, GivenValidRasHandleWhenCallingzesRasGetStateForHbmWithClearThenSuccessIsReturned) {
 
     pPmuInterface->mockPmuReadResult = true;
     pRasFwUtilInterface->mockMemorySuccess = true;
@@ -603,7 +606,7 @@ HWTEST2_F(SysmanRasFixture, GivenValidRasHandleAndHandleCountZeroWhenCallingReIn
     EXPECT_EQ(count, mockHandleCount);
 }
 
-HWTEST2_F(SysmanRasFixture, GivenValidRasHandleWhenCallingZesGetRasStateAndFirmwareInterfaceIsAbsentOtherInterfacesAreAlsoAbsentThenCallFails, IsPVC) {
+TEST_F(SysmanRasFixturePvc, GivenValidRasHandleWhenCallingZesGetRasStateAndFirmwareInterfaceIsAbsentOtherInterfacesAreAlsoAbsentThenCallFails) {
     pDrm->setMemoryType(NEO::DeviceBlobConstants::MemoryType::hbm2e);
     pFsAccess->mockReadVal = true;
     VariableBackup<L0::Sysman::FsAccessInterface *> fsBackup(&pLinuxSysmanImp->pFsAccess);
@@ -784,7 +787,9 @@ HWTEST2_F(SysmanRasMultiDeviceFixture, GivenValidRasHandleWhenCallingzesRasGetSt
     }
 }
 
-HWTEST2_F(SysmanRasMultiDeviceFixture, GivenValidRasHandleWhenCallingzesRasGetStateForHbmThenSuccessIsReturned, IsPVC) {
+using SysmanRasMultiDeviceFixturePvc = SysmanPlatformFixture<SysmanRasMultiDeviceFixture, IGFX_PVC>;
+
+TEST_F(SysmanRasMultiDeviceFixturePvc, GivenValidRasHandleWhenCallingzesRasGetStateForHbmThenSuccessIsReturned) {
 
     pPmuInterface->mockPmuReadResult = true;
     pRasFwUtilInterface->mockMemorySuccess = true;

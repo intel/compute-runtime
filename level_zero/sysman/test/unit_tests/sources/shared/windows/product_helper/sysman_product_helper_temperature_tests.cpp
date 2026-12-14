@@ -11,6 +11,7 @@
 
 #include "level_zero/sysman/source/api/temperature/windows/sysman_os_temperature_imp.h"
 #include "level_zero/sysman/source/sysman_const.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/shared/windows/product_helper/mock_cri_pmt_telemetry.h"
 #include "level_zero/sysman/test/unit_tests/sources/temperature/windows/mock_temperature.h"
 #include "level_zero/sysman/test/unit_tests/sources/windows/mock_sysman_fixture.h"
@@ -179,7 +180,9 @@ HWTEST2_F(SysmanProductHelperTemperatureTest, GivenInvalidTemperatureEscapeCallT
     }
 }
 
-HWTEST2_F(SysmanProductHelperTemperatureTest, GivenValidTempHandleWhenGettingMemoryTemperatureThenValidTemperatureReadingsRetrieved, IsBMG) {
+using SysmanProductHelperTemperatureTestBmg = SysmanPlatformFixture<SysmanProductHelperTemperatureTest, IGFX_BMG>;
+
+TEST_F(SysmanProductHelperTemperatureTestBmg, GivenValidTempHandleWhenGettingMemoryTemperatureThenValidTemperatureReadingsRetrieved) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsCreateFile)> psysCallsCreateFile(&NEO::SysCalls::sysCallsCreateFile, [](LPCWSTR lpFileName, DWORD dwDesiredAccess, DWORD dwShareMode, LPSECURITY_ATTRIBUTES lpSecurityAttributes, DWORD dwCreationDisposition, DWORD dwFlagsAndAttributes, HANDLE hTemplateFile) -> HANDLE {
         return reinterpret_cast<HANDLE>(static_cast<uintptr_t>(0x7));
     });
@@ -194,7 +197,7 @@ HWTEST2_F(SysmanProductHelperTemperatureTest, GivenValidTempHandleWhenGettingMem
     EXPECT_EQ(temperature, static_cast<double>(pKmdSysManager->mockTempMemory));
 }
 
-HWTEST2_F(SysmanProductHelperTemperatureTest, GivenValidTempHandleWhenGettingGPUTemperatureThenValidTemperatureReadingsRetrieved, IsBMG) {
+TEST_F(SysmanProductHelperTemperatureTestBmg, GivenValidTempHandleWhenGettingGPUTemperatureThenValidTemperatureReadingsRetrieved) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsCreateFile)> psysCallsCreateFile(&NEO::SysCalls::sysCallsCreateFile, [](LPCWSTR lpFileName, DWORD dwDesiredAccess, DWORD dwShareMode, LPSECURITY_ATTRIBUTES lpSecurityAttributes, DWORD dwCreationDisposition, DWORD dwFlagsAndAttributes, HANDLE hTemplateFile) -> HANDLE {
         return reinterpret_cast<HANDLE>(static_cast<uintptr_t>(0x7));
     });
@@ -209,7 +212,7 @@ HWTEST2_F(SysmanProductHelperTemperatureTest, GivenValidTempHandleWhenGettingGPU
     EXPECT_EQ(temperature, static_cast<double>(pKmdSysManager->mockTempGPU));
 }
 
-HWTEST2_F(SysmanProductHelperTemperatureTest, GivenValidTempHandleWhenGettingGlobalTemperatureThenValidTemperatureReadingsRetrieved, IsBMG) {
+TEST_F(SysmanProductHelperTemperatureTestBmg, GivenValidTempHandleWhenGettingGlobalTemperatureThenValidTemperatureReadingsRetrieved) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsCreateFile)> psysCallsCreateFile(&NEO::SysCalls::sysCallsCreateFile, [](LPCWSTR lpFileName, DWORD dwDesiredAccess, DWORD dwShareMode, LPSECURITY_ATTRIBUTES lpSecurityAttributes, DWORD dwCreationDisposition, DWORD dwFlagsAndAttributes, HANDLE hTemplateFile) -> HANDLE {
         return reinterpret_cast<HANDLE>(static_cast<uintptr_t>(0x7));
     });
@@ -224,7 +227,7 @@ HWTEST2_F(SysmanProductHelperTemperatureTest, GivenValidTempHandleWhenGettingGlo
     EXPECT_EQ(temperature, static_cast<double>(std::max(pKmdSysManager->mockTempGPU, pKmdSysManager->mockTempMemory)));
 }
 
-HWTEST2_F(SysmanProductHelperTemperatureTest, GivenNullPmtHandleWhenGettingGlobalTemperatureThenCallFails, IsBMG) {
+TEST_F(SysmanProductHelperTemperatureTestBmg, GivenNullPmtHandleWhenGettingGlobalTemperatureThenCallFails) {
     auto handles = getTempHandles(temperatureHandleComponentCount);
     pWddmSysmanImp->pPmt.reset(nullptr);
     double temperature;
@@ -232,7 +235,7 @@ HWTEST2_F(SysmanProductHelperTemperatureTest, GivenNullPmtHandleWhenGettingGloba
     EXPECT_EQ(temperature, 0);
 }
 
-HWTEST2_F(SysmanProductHelperTemperatureTest, GivenValidPmtHandleWhenGettingGlobalTemperatureAndIoctlFailsThenCallsFails, IsBMG) {
+TEST_F(SysmanProductHelperTemperatureTestBmg, GivenValidPmtHandleWhenGettingGlobalTemperatureAndIoctlFailsThenCallsFails) {
     static uint32_t count = 2;
     VariableBackup<decltype(NEO::SysCalls::sysCallsCreateFile)> psysCallsCreateFile(&NEO::SysCalls::sysCallsCreateFile, [](LPCWSTR lpFileName, DWORD dwDesiredAccess, DWORD dwShareMode, LPSECURITY_ATTRIBUTES lpSecurityAttributes, DWORD dwCreationDisposition, DWORD dwFlagsAndAttributes, HANDLE hTemplateFile) -> HANDLE {
         return reinterpret_cast<HANDLE>(static_cast<uintptr_t>(0x7));
@@ -260,7 +263,7 @@ HWTEST2_F(SysmanProductHelperTemperatureTest, GivenValidPmtHandleWhenGettingGlob
     }
 }
 
-HWTEST2_F(SysmanProductHelperTemperatureTest, GivenInvalidTempHandleWhenGettingGlobalTemperatureThenCallsFails, IsBMG) {
+TEST_F(SysmanProductHelperTemperatureTestBmg, GivenInvalidTempHandleWhenGettingGlobalTemperatureThenCallsFails) {
     std::unique_ptr<WddmTemperatureImp> pWddmTemperatureImp = std::make_unique<WddmTemperatureImp>(pOsSysman, false, 0, 0);
     pWddmTemperatureImp->setSensorType(ZES_TEMP_SENSORS_FORCE_UINT32);
     double temperature;
@@ -268,13 +271,13 @@ HWTEST2_F(SysmanProductHelperTemperatureTest, GivenInvalidTempHandleWhenGettingG
     EXPECT_EQ(temperature, 0);
 }
 
-HWTEST2_F(SysmanProductHelperTemperatureTest, GivenUnsupportedTemperatureTypeWhenCheckingForTempModuleSupportThenCallReturnsFalse, IsBMG) {
+TEST_F(SysmanProductHelperTemperatureTestBmg, GivenUnsupportedTemperatureTypeWhenCheckingForTempModuleSupportThenCallReturnsFalse) {
     std::unique_ptr<WddmTemperatureImp> pWddmTemperatureImp = std::make_unique<WddmTemperatureImp>(pOsSysman, false, 0, 0);
     pWddmTemperatureImp->setSensorType(ZES_TEMP_SENSORS_GLOBAL_MIN);
     ASSERT_EQ(false, pWddmTemperatureImp->isTempModuleSupported());
 }
 
-HWTEST2_F(SysmanProductHelperTemperatureTest, GivenValidPmtHandleWhenCallingZesTemperatureGetStateAndIoctlFailsThenCallsFails, IsBMG) {
+TEST_F(SysmanProductHelperTemperatureTestBmg, GivenValidPmtHandleWhenCallingZesTemperatureGetStateAndIoctlFailsThenCallsFails) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsCreateFile)> psysCallsCreateFile(&NEO::SysCalls::sysCallsCreateFile, [](LPCWSTR lpFileName, DWORD dwDesiredAccess, DWORD dwShareMode, LPSECURITY_ATTRIBUTES lpSecurityAttributes, DWORD dwCreationDisposition, DWORD dwFlagsAndAttributes, HANDLE hTemplateFile) -> HANDLE {
         return reinterpret_cast<HANDLE>(static_cast<uintptr_t>(0x7));
     });
@@ -356,7 +359,9 @@ class SysmanProductHelperCriTemperatureTest : public SysmanProductHelperTemperat
     }
 };
 
-HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenPmtIsAvailableWhenEnumeratingTemperatureSensorsThenAllPmtBackedSensorsAreReturned, IsCRI) {
+using SysmanProductHelperCriTemperatureTestCri = SysmanPlatformFixture<SysmanProductHelperCriTemperatureTest, IGFX_CRI>;
+
+TEST_F(SysmanProductHelperCriTemperatureTestCri, GivenPmtIsAvailableWhenEnumeratingTemperatureSensorsThenAllPmtBackedSensorsAreReturned) {
     uint32_t count = 0;
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceEnumTemperatureSensors(pSysmanDevice->toHandle(), &count, nullptr));
     EXPECT_EQ(criTemperatureHandleCount, count);
@@ -377,14 +382,14 @@ HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenPmtIsAvailableWhenEnumerat
     EXPECT_EQ(1u, sensorTypeCount[ZES_TEMP_SENSORS_COMPOSITE]);
 }
 
-HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenPmtIsNotAvailableWhenEnumeratingTemperatureSensorsThenNoHandlesAreReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriTemperatureTestCri, GivenPmtIsNotAvailableWhenEnumeratingTemperatureSensorsThenNoHandlesAreReturned) {
     pWddmSysmanImp->pPmt.reset(nullptr);
     uint32_t count = 0;
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceEnumTemperatureSensors(pSysmanDevice->toHandle(), &count, nullptr));
     EXPECT_EQ(0u, count);
 }
 
-HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenPmtBackedSensorWhenGettingPropertiesThenDefaultMaxTemperatureIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriTemperatureTestCri, GivenPmtBackedSensorWhenGettingPropertiesThenDefaultMaxTemperatureIsReturned) {
     const std::vector<zes_temp_sensors_t> pmtOnlySensorTypes = {ZES_TEMP_SENSORS_VOLTAGE_REGULATOR, ZES_TEMP_SENSORS_GPU_BOARD, ZES_TEMP_SENSORS_VOLTAGE_REGULATOR_SINGLE,
                                                                 ZES_TEMP_SENSORS_GPU_BOARD_SINGLE, ZES_TEMP_SENSORS_COMPOSITE};
     for (auto sensorType : pmtOnlySensorTypes) {
@@ -397,19 +402,19 @@ HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenPmtBackedSensorWhenGetting
     }
 }
 
-HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenValidTelemetryWhenGettingGpuTemperatureThenSocTopDieTemperatureIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriTemperatureTestCri, GivenValidTelemetryWhenGettingGpuTemperatureThenSocTopDieTemperatureIsReturned) {
     double temperature = 0;
     EXPECT_EQ(ZE_RESULT_SUCCESS, getTemperature(ZES_TEMP_SENSORS_GPU, 0, &temperature));
     EXPECT_DOUBLE_EQ(criMockGpuTemperature, temperature);
 }
 
-HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenValidTelemetryWhenGettingMemoryTemperatureThenLowerByteOfVramTemperatureIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriTemperatureTestCri, GivenValidTelemetryWhenGettingMemoryTemperatureThenLowerByteOfVramTemperatureIsReturned) {
     double temperature = 0;
     EXPECT_EQ(ZE_RESULT_SUCCESS, getTemperature(ZES_TEMP_SENSORS_MEMORY, 0, &temperature));
     EXPECT_DOUBLE_EQ(static_cast<double>(criMockMemoryTemperature), temperature);
 }
 
-HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenValidTelemetryWhenGettingSingleVoltageRegulatorTemperaturesThenEachSensorValueIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriTemperatureTestCri, GivenValidTelemetryWhenGettingSingleVoltageRegulatorTemperaturesThenEachSensorValueIsReturned) {
     for (uint32_t sensorIndex = 0; sensorIndex < criVrTemperatureSensorCount; sensorIndex++) {
         double temperature = 0;
         EXPECT_EQ(ZE_RESULT_SUCCESS, getTemperature(ZES_TEMP_SENSORS_VOLTAGE_REGULATOR_SINGLE, sensorIndex, &temperature));
@@ -417,13 +422,13 @@ HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenValidTelemetryWhenGettingS
     }
 }
 
-HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenValidTelemetryWhenGettingVoltageRegulatorTemperatureThenMaximumOfAllSensorsIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriTemperatureTestCri, GivenValidTelemetryWhenGettingVoltageRegulatorTemperatureThenMaximumOfAllSensorsIsReturned) {
     double temperature = 0;
     EXPECT_EQ(ZE_RESULT_SUCCESS, getTemperature(ZES_TEMP_SENSORS_VOLTAGE_REGULATOR, 0, &temperature));
     EXPECT_DOUBLE_EQ(*std::max_element(std::begin(criMockVrTemperatures), std::end(criMockVrTemperatures)), temperature);
 }
 
-HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenSomeVoltageRegulatorSensorsUnavailableWhenGettingVoltageRegulatorTemperatureThenMaximumOfAvailableSensorsIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriTemperatureTestCri, GivenSomeVoltageRegulatorSensorsUnavailableWhenGettingVoltageRegulatorTemperatureThenMaximumOfAvailableSensorsIsReturned) {
     setPunitValue(criVrTemperatureBaseOffset, criTemperatureNotAvailable);
     removePunitValue(criVrTemperatureBaseOffset + 1);
     double temperature = 0;
@@ -431,7 +436,7 @@ HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenSomeVoltageRegulatorSensor
     EXPECT_DOUBLE_EQ(std::max(criMockVrTemperatures[2], criMockVrTemperatures[3]), temperature);
 }
 
-HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenAllVoltageRegulatorSensorsUnavailableWhenGettingVoltageRegulatorTemperatureThenNotAvailableIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriTemperatureTestCri, GivenAllVoltageRegulatorSensorsUnavailableWhenGettingVoltageRegulatorTemperatureThenNotAvailableIsReturned) {
     for (uint32_t sensorIndex = 0; sensorIndex < criVrTemperatureSensorCount; sensorIndex++) {
         setPunitValue(criVrTemperatureBaseOffset + sensorIndex, criTemperatureNotAvailable);
     }
@@ -439,7 +444,7 @@ HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenAllVoltageRegulatorSensors
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, getTemperature(ZES_TEMP_SENSORS_VOLTAGE_REGULATOR, 0, &temperature));
 }
 
-HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenValidTelemetryWhenGettingSingleGpuBoardTemperaturesThenEachHalfOfAmbientTemperatureIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriTemperatureTestCri, GivenValidTelemetryWhenGettingSingleGpuBoardTemperaturesThenEachHalfOfAmbientTemperatureIsReturned) {
     for (uint32_t sensorIndex = 0; sensorIndex < criGpuBoardTemperatureSensorCount; sensorIndex++) {
         double temperature = 0;
         EXPECT_EQ(ZE_RESULT_SUCCESS, getTemperature(ZES_TEMP_SENSORS_GPU_BOARD_SINGLE, sensorIndex, &temperature));
@@ -447,13 +452,13 @@ HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenValidTelemetryWhenGettingS
     }
 }
 
-HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenValidTelemetryWhenGettingGpuBoardTemperatureThenMaximumOfAllSensorsIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriTemperatureTestCri, GivenValidTelemetryWhenGettingGpuBoardTemperatureThenMaximumOfAllSensorsIsReturned) {
     double temperature = 0;
     EXPECT_EQ(ZE_RESULT_SUCCESS, getTemperature(ZES_TEMP_SENSORS_GPU_BOARD, 0, &temperature));
     EXPECT_DOUBLE_EQ(std::max(criMockGpuBoardTemperatures[0], criMockGpuBoardTemperatures[1]), temperature);
 }
 
-HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenOneGpuBoardSensorUnavailableWhenGettingGpuBoardTemperatureThenOtherSensorValueIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriTemperatureTestCri, GivenOneGpuBoardSensorUnavailableWhenGettingGpuBoardTemperatureThenOtherSensorValueIsReturned) {
     setPunitValue(criAmbientTemperatureOffset, (static_cast<uint64_t>(criTemperatureNotAvailable) << 32) | std::bit_cast<uint32_t>(criMockGpuBoardTemperatures[0]));
     double temperature = 0;
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, getTemperature(ZES_TEMP_SENSORS_GPU_BOARD_SINGLE, 1, &temperature));
@@ -461,20 +466,20 @@ HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenOneGpuBoardSensorUnavailab
     EXPECT_DOUBLE_EQ(criMockGpuBoardTemperatures[0], temperature);
 }
 
-HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenAmbientTemperatureReadFailsWhenGettingGpuBoardTemperatureThenErrorIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriTemperatureTestCri, GivenAmbientTemperatureReadFailsWhenGettingGpuBoardTemperatureThenErrorIsReturned) {
     removePunitValue(criAmbientTemperatureOffset);
     double temperature = 0;
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, getTemperature(ZES_TEMP_SENSORS_GPU_BOARD_SINGLE, 0, &temperature));
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, getTemperature(ZES_TEMP_SENSORS_GPU_BOARD, 0, &temperature));
 }
 
-HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenValidTelemetryWhenGettingCompositeTemperatureThenCompositeTemperatureIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriTemperatureTestCri, GivenValidTelemetryWhenGettingCompositeTemperatureThenCompositeTemperatureIsReturned) {
     double temperature = 0;
     EXPECT_EQ(ZE_RESULT_SUCCESS, getTemperature(ZES_TEMP_SENSORS_COMPOSITE, 0, &temperature));
     EXPECT_DOUBLE_EQ(criMockCompositeTemperature, temperature);
 }
 
-HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenValidTelemetryWhenGettingGlobalTemperatureThenMaximumOfGpuMemoryVoltageRegulatorAndGpuBoardIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriTemperatureTestCri, GivenValidTelemetryWhenGettingGlobalTemperatureThenMaximumOfGpuMemoryVoltageRegulatorAndGpuBoardIsReturned) {
     double temperature = 0;
     EXPECT_EQ(ZE_RESULT_SUCCESS, getTemperature(ZES_TEMP_SENSORS_GLOBAL, 0, &temperature));
     const double expectedTemperature = std::max({static_cast<double>(criMockGpuTemperature), static_cast<double>(criMockMemoryTemperature),
@@ -483,7 +488,7 @@ HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenValidTelemetryWhenGettingG
     EXPECT_DOUBLE_EQ(expectedTemperature, temperature);
 }
 
-HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenTemperatureNotAvailableWhenGettingTemperatureStateThenNotAvailableIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriTemperatureTestCri, GivenTemperatureNotAvailableWhenGettingTemperatureStateThenNotAvailableIsReturned) {
     double temperature = 0;
 
     setPunitValue(criVrTemperatureBaseOffset + 2, criTemperatureNotAvailable);
@@ -497,7 +502,7 @@ HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenTemperatureNotAvailableWhe
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, getTemperature(ZES_TEMP_SENSORS_GLOBAL, 0, &temperature));
 }
 
-HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenVoltageRegulatorSensorReportsInfinityOrNegativeValueWhenGettingTemperatureStateThenValueIsReturnedAsIs, IsCRI) {
+TEST_F(SysmanProductHelperCriTemperatureTestCri, GivenVoltageRegulatorSensorReportsInfinityOrNegativeValueWhenGettingTemperatureStateThenValueIsReturnedAsIs) {
     setPunitValue(criVrTemperatureBaseOffset + 1, std::bit_cast<uint32_t>(-5.0f));
     setPunitValue(criVrTemperatureBaseOffset + 2, std::bit_cast<uint32_t>(std::numeric_limits<float>::infinity()));
     double temperature = 0;
@@ -509,7 +514,7 @@ HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenVoltageRegulatorSensorRepo
     EXPECT_EQ(std::numeric_limits<double>::infinity(), temperature);
 }
 
-HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenTelemetryReadFailsWhenGettingTemperatureStateThenErrorIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriTemperatureTestCri, GivenTelemetryReadFailsWhenGettingTemperatureStateThenErrorIsReturned) {
     double temperature = 0;
 
     removePunitValue(criVrTemperatureBaseOffset + 3);
@@ -525,7 +530,7 @@ HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenTelemetryReadFailsWhenGett
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, getTemperature(ZES_TEMP_SENSORS_GPU, 0, &temperature));
 }
 
-HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenDeviceIsInLowPowerStateWhenGettingTemperatureStateThenDeviceInLowPowerStateErrorIsReturnedForAllSensors, IsCRI) {
+TEST_F(SysmanProductHelperCriTemperatureTestCri, GivenDeviceIsInLowPowerStateWhenGettingTemperatureStateThenDeviceInLowPowerStateErrorIsReturnedForAllSensors) {
     auto handles = getTempHandles(criTemperatureHandleCount);
     VariableBackup<DWORD> lastErrorBackup(&NEO::SysCalls::getLastErrorResults[0], ERROR_NOT_READY);
     mockPmtTelemetry.clear();
@@ -536,13 +541,13 @@ HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenDeviceIsInLowPowerStateWhe
     }
 }
 
-HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenMemoryTemperatureReadFailsWhenGettingGlobalTemperatureThenErrorIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriTemperatureTestCri, GivenMemoryTemperatureReadFailsWhenGettingGlobalTemperatureThenErrorIsReturned) {
     removeOobmsmValue(criVramTemperatureOffset);
     double temperature = 0;
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, getTemperature(ZES_TEMP_SENSORS_GLOBAL, 0, &temperature));
 }
 
-HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenAllVoltageRegulatorSensorsUnavailableWhenGettingGlobalTemperatureThenErrorIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriTemperatureTestCri, GivenAllVoltageRegulatorSensorsUnavailableWhenGettingGlobalTemperatureThenErrorIsReturned) {
     for (uint32_t sensorIndex = 0; sensorIndex < criVrTemperatureSensorCount; sensorIndex++) {
         removePunitValue(criVrTemperatureBaseOffset + sensorIndex);
     }
@@ -550,13 +555,13 @@ HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenAllVoltageRegulatorSensors
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, getTemperature(ZES_TEMP_SENSORS_GLOBAL, 0, &temperature));
 }
 
-HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenGpuBoardTemperatureReadFailsWhenGettingGlobalTemperatureThenErrorIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriTemperatureTestCri, GivenGpuBoardTemperatureReadFailsWhenGettingGlobalTemperatureThenErrorIsReturned) {
     removePunitValue(criAmbientTemperatureOffset);
     double temperature = 0;
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, getTemperature(ZES_TEMP_SENSORS_GLOBAL, 0, &temperature));
 }
 
-HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenPmtIsNotAvailableWhenGettingSensorTemperatureThenUnsupportedFeatureIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriTemperatureTestCri, GivenPmtIsNotAvailableWhenGettingSensorTemperatureThenUnsupportedFeatureIsReturned) {
     pWddmSysmanImp->pPmt.reset(nullptr);
     auto pWddmTemperatureImp = std::make_unique<WddmTemperatureImp>(pOsSysman, false, 0, 0);
     pWddmTemperatureImp->setSensorType(ZES_TEMP_SENSORS_GPU);
@@ -564,7 +569,7 @@ HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenPmtIsNotAvailableWhenGetti
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pWddmTemperatureImp->getSensorTemperature(&temperature));
 }
 
-HWTEST2_F(SysmanProductHelperCriTemperatureTest, GivenUnsupportedSensorTypeWhenQueryingTemperatureThenUnsupportedFeatureIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriTemperatureTestCri, GivenUnsupportedSensorTypeWhenQueryingTemperatureThenUnsupportedFeatureIsReturned) {
     auto pWddmTemperatureImp = std::make_unique<WddmTemperatureImp>(pOsSysman, false, 0, 0);
     pWddmTemperatureImp->setSensorType(ZES_TEMP_SENSORS_GLOBAL_MIN);
     EXPECT_FALSE(pWddmTemperatureImp->isTempModuleSupported());

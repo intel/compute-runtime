@@ -15,6 +15,7 @@
 #include "level_zero/sysman/source/device/sysman_device_imp.h"
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper_hw.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/memory/linux/mock_memory.h"
 #include "level_zero/sysman/test/unit_tests/sources/shared/linux/kmd_interface/mock_sysman_kmd_interface_i915.h"
@@ -251,7 +252,9 @@ HWTEST2_F(SysmanDeviceMemoryFixtureI915, GivenMemoryHandleOfUnsupportedProductWh
     }
 }
 
-HWTEST2_F(SysmanDeviceMemoryFixtureI915, GivenMemoryBandwidthSamplePropertiesExtensionWhenCallingZesMemoryGetPropertiesThenSampleSizeAndMaxSampleIntervalAreReturned, IsCRI) {
+using SysmanDeviceMemoryFixtureI915Cri = SysmanPlatformFixture<SysmanDeviceMemoryFixtureI915, IGFX_CRI>;
+
+TEST_F(SysmanDeviceMemoryFixtureI915Cri, GivenMemoryBandwidthSamplePropertiesExtensionWhenCallingZesMemoryGetPropertiesThenSampleSizeAndMaxSampleIntervalAreReturned) {
     auto handles = getMemoryHandles(memoryHandleComponentCount);
     for (auto handle : handles) {
         ASSERT_NE(nullptr, handle);
@@ -276,7 +279,7 @@ HWTEST2_F(SysmanDeviceMemoryFixtureI915, GivenMemoryBandwidthSamplePropertiesExt
     }
 }
 
-HWTEST2_F(SysmanDeviceMemoryFixtureI915, GivenMemoryHandleAndTooSmallSampleWhenCallingMemoryBandwidthSampleApisThenInvalidSizeIsReturned, IsCRI) {
+TEST_F(SysmanDeviceMemoryFixtureI915Cri, GivenMemoryHandleAndTooSmallSampleWhenCallingMemoryBandwidthSampleApisThenInvalidSizeIsReturned) {
     auto handles = getMemoryHandles(memoryHandleComponentCount);
     zes_intel_mem_bandwidth_exp_t bandwidth = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_EXP};
     uint8_t sample[1] = {};

@@ -11,6 +11,7 @@
 
 #include "level_zero/sysman/source/api/power/windows/sysman_os_power_imp.h"
 #include "level_zero/sysman/source/sysman_const.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/power/windows/mock_power.h"
 #include "level_zero/sysman/test/unit_tests/sources/shared/windows/product_helper/mock_cri_pmt_telemetry.h"
 #include "level_zero/sysman/test/unit_tests/sources/windows/mock_sysman_fixture.h"
@@ -80,14 +81,16 @@ class SysmanProductHelperPowerTest : public SysmanDeviceFixture {
     }
 };
 
-HWTEST2_F(SysmanProductHelperPowerTest, GivenComponentCountZeroWhenEnumeratingPowerDomainsThenValidCountIsReturnedAndVerifySysmanPowerGetCallSucceeds, IsBMG) {
+using SysmanProductHelperPowerTestBmg = SysmanPlatformFixture<SysmanProductHelperPowerTest, IGFX_BMG>;
+
+TEST_F(SysmanProductHelperPowerTestBmg, GivenComponentCountZeroWhenEnumeratingPowerDomainsThenValidCountIsReturnedAndVerifySysmanPowerGetCallSucceeds) {
     init(true);
     uint32_t count = 0;
     EXPECT_EQ(zesDeviceEnumPowerDomains(pSysmanDevice->toHandle(), &count, nullptr), ZE_RESULT_SUCCESS);
     EXPECT_EQ(count, powerHandleDomainCount);
 }
 
-HWTEST2_F(SysmanProductHelperPowerTest, GivenInvalidComponentCountWhenEnumeratingPowerDomainsThenValidCountIsReturnedAndVerifySysmanPowerGetCallSucceeds, IsBMG) {
+TEST_F(SysmanProductHelperPowerTestBmg, GivenInvalidComponentCountWhenEnumeratingPowerDomainsThenValidCountIsReturnedAndVerifySysmanPowerGetCallSucceeds) {
     init(true);
     uint32_t count = 0;
     EXPECT_EQ(zesDeviceEnumPowerDomains(pSysmanDevice->toHandle(), &count, nullptr), ZE_RESULT_SUCCESS);
@@ -98,7 +101,7 @@ HWTEST2_F(SysmanProductHelperPowerTest, GivenInvalidComponentCountWhenEnumeratin
     EXPECT_EQ(count, powerHandleDomainCount);
 }
 
-HWTEST2_F(SysmanProductHelperPowerTest, GivenValidPowerHandleWhenGettingPowerEnergyCounterThenValidPowerReadingsRetrieved, IsBMG) {
+TEST_F(SysmanProductHelperPowerTestBmg, GivenValidPowerHandleWhenGettingPowerEnergyCounterThenValidPowerReadingsRetrieved) {
     static constexpr uint32_t mockPmtEnergyCounterVariableBackupValue = 100;
     static constexpr uint32_t mockPmtTimestampVariableBackupValue = 10000000;
     static constexpr uint32_t mockPmtFrequencyIndexVariableBackupValue = 2;
@@ -145,7 +148,7 @@ HWTEST2_F(SysmanProductHelperPowerTest, GivenValidPowerHandleWhenGettingPowerEne
     }
 }
 
-HWTEST2_F(SysmanProductHelperPowerTest, GivenValidPowerHandleWhenGettingPowerEnergyCounterAndBothPunitAndOobmsmBasedEnergyCounterIsAvailableThenValidPowerReadingsRetrieved, IsBMG) {
+TEST_F(SysmanProductHelperPowerTestBmg, GivenValidPowerHandleWhenGettingPowerEnergyCounterAndBothPunitAndOobmsmBasedEnergyCounterIsAvailableThenValidPowerReadingsRetrieved) {
 
     static constexpr uint32_t mockPmtEnergyCounterVariableFromOobmsmBackupValue = 100;
     static constexpr uint32_t mockPmtEnergyCounterVariableFromPunitBackupValue = 90;
@@ -208,6 +211,7 @@ HWTEST2_F(SysmanProductHelperPowerTest, GivenValidPowerHandleWhenGettingPowerEne
         properties.pNext = &extProperties;
 
         ze_result_t result = zesPowerGetProperties(handle, &properties);
+        EXPECT_EQ(ZE_RESULT_SUCCESS, result);
 
         zes_power_energy_counter_t energyCounter;
         result = zesPowerGetEnergyCounter(handle, &energyCounter);
@@ -222,7 +226,7 @@ HWTEST2_F(SysmanProductHelperPowerTest, GivenValidPowerHandleWhenGettingPowerEne
     }
 }
 
-HWTEST2_F(SysmanProductHelperPowerTest, GivenInValidPowerDomainWhenGettingPowerEnergyCounterThenUnsupportedIsReturned, IsBMG) {
+TEST_F(SysmanProductHelperPowerTestBmg, GivenInValidPowerDomainWhenGettingPowerEnergyCounterThenUnsupportedIsReturned) {
     // Setting allow set calls or not
     init(true);
     std::unique_ptr<WddmPowerImp> pWddmPowerImp = std::make_unique<WddmPowerImp>(pOsSysman, false, 0, ZES_POWER_DOMAIN_UNKNOWN);
@@ -230,7 +234,7 @@ HWTEST2_F(SysmanProductHelperPowerTest, GivenInValidPowerDomainWhenGettingPowerE
     ASSERT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pWddmPowerImp->getEnergyCounter(&energyCounter));
 }
 
-HWTEST2_F(SysmanProductHelperPowerTest, GivenValidPmtHandleWhenCallingZesPowerGetEnergyCounterAndIoctlFailsThenCallsFails, IsBMG) {
+TEST_F(SysmanProductHelperPowerTestBmg, GivenValidPmtHandleWhenCallingZesPowerGetEnergyCounterAndIoctlFailsThenCallsFails) {
     static uint32_t count = 3;
     VariableBackup<decltype(NEO::SysCalls::sysCallsCreateFile)> psysCallsCreateFile(&NEO::SysCalls::sysCallsCreateFile, [](LPCWSTR lpFileName, DWORD dwDesiredAccess, DWORD dwShareMode, LPSECURITY_ATTRIBUTES lpSecurityAttributes, DWORD dwCreationDisposition, DWORD dwFlagsAndAttributes, HANDLE hTemplateFile) -> HANDLE {
         return reinterpret_cast<HANDLE>(static_cast<uintptr_t>(0x7));
@@ -260,7 +264,7 @@ HWTEST2_F(SysmanProductHelperPowerTest, GivenValidPmtHandleWhenCallingZesPowerGe
     }
 }
 
-HWTEST2_F(SysmanProductHelperPowerTest, GivenNullPmtHandleWhenCallingZesPowerGetEnergyCounterThenCallFails, IsBMG) {
+TEST_F(SysmanProductHelperPowerTestBmg, GivenNullPmtHandleWhenCallingZesPowerGetEnergyCounterThenCallFails) {
     init(true);
     auto handles = getPowerHandles(powerHandleDomainCount);
     pWddmSysmanImp->pPmt.reset(nullptr);
@@ -269,7 +273,7 @@ HWTEST2_F(SysmanProductHelperPowerTest, GivenNullPmtHandleWhenCallingZesPowerGet
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
 }
 
-HWTEST2_F(SysmanProductHelperPowerTest, GivenValidPowerHandleWhenGettingPowerPropertiesAndExtPropertiesThenCallSucceeds, IsBMG) {
+TEST_F(SysmanProductHelperPowerTestBmg, GivenValidPowerHandleWhenGettingPowerPropertiesAndExtPropertiesThenCallSucceeds) {
     // Setting allow set calls or not
     init(true);
     auto handles = getPowerHandles(powerHandleDomainCount);
@@ -308,7 +312,7 @@ HWTEST2_F(SysmanProductHelperPowerTest, GivenValidPowerHandleWhenGettingPowerPro
     }
 }
 
-HWTEST2_F(SysmanProductHelperPowerTest, GivenValidPowerHandleWhenGettingPowerPropertiesAndExtPropertiesWithUnsetDefaultLimitThenCallSucceeds, IsBMG) {
+TEST_F(SysmanProductHelperPowerTestBmg, GivenValidPowerHandleWhenGettingPowerPropertiesAndExtPropertiesWithUnsetDefaultLimitThenCallSucceeds) {
     // Setting allow set calls or not
     init(true);
 
@@ -358,7 +362,7 @@ HWTEST2_F(SysmanProductHelperPowerTest, GivenValidEnergyCounterOnlyPowerDomainWh
     ASSERT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pWddmPowerImp->getPropertiesExt(&powerProperties));
 }
 
-HWTEST2_F(SysmanProductHelperPowerTest, GivenInValidPowerDomainWhenGettingPowerGetPropertiesThenUnsupportedIsReturned, IsBMG) {
+TEST_F(SysmanProductHelperPowerTestBmg, GivenInValidPowerDomainWhenGettingPowerGetPropertiesThenUnsupportedIsReturned) {
     // Setting allow set calls or not
     init(true);
     std::unique_ptr<WddmPowerImp> pWddmPowerImp = std::make_unique<WddmPowerImp>(pOsSysman, false, 0, ZES_POWER_DOMAIN_UNKNOWN);
@@ -366,7 +370,7 @@ HWTEST2_F(SysmanProductHelperPowerTest, GivenInValidPowerDomainWhenGettingPowerG
     ASSERT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pWddmPowerImp->getProperties(&powerProperties));
 }
 
-HWTEST2_F(SysmanProductHelperPowerTest, GivenInValidPowerDomainWhenGettingPowerGetPropertiesExtThenUnsupportedIsReturned, IsBMG) {
+TEST_F(SysmanProductHelperPowerTestBmg, GivenInValidPowerDomainWhenGettingPowerGetPropertiesExtThenUnsupportedIsReturned) {
     // Setting allow set calls or not
     init(true);
     std::unique_ptr<WddmPowerImp> pWddmPowerImp = std::make_unique<WddmPowerImp>(pOsSysman, false, 0, ZES_POWER_DOMAIN_UNKNOWN);
@@ -374,7 +378,7 @@ HWTEST2_F(SysmanProductHelperPowerTest, GivenInValidPowerDomainWhenGettingPowerG
     ASSERT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pWddmPowerImp->getPropertiesExt(&powerProperties));
 }
 
-HWTEST2_F(SysmanProductHelperPowerTest, GivenEnergyCounterOnlyPowerDomainWhenGettingPowerLimtsThenUnsupportedIsReturned, IsBMG) {
+TEST_F(SysmanProductHelperPowerTestBmg, GivenEnergyCounterOnlyPowerDomainWhenGettingPowerLimtsThenUnsupportedIsReturned) {
     // Setting allow set calls or not
     init(true);
     std::unique_ptr<WddmPowerImp> pWddmPowerImp = std::make_unique<WddmPowerImp>(pOsSysman, false, 0, ZES_POWER_DOMAIN_GPU);
@@ -384,7 +388,7 @@ HWTEST2_F(SysmanProductHelperPowerTest, GivenEnergyCounterOnlyPowerDomainWhenGet
     ASSERT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pWddmPowerImp->getLimits(&sustained, &burst, &peak));
 }
 
-HWTEST2_F(SysmanProductHelperPowerTest, GivenEnergyCounterOnlyPowerDomainWhenCallingSetPowerLimtsThenUnsupportedIsReturned, IsBMG) {
+TEST_F(SysmanProductHelperPowerTestBmg, GivenEnergyCounterOnlyPowerDomainWhenCallingSetPowerLimtsThenUnsupportedIsReturned) {
     // Setting allow set calls or not
     init(true);
     std::unique_ptr<WddmPowerImp> pWddmPowerImp = std::make_unique<WddmPowerImp>(pOsSysman, false, 0, ZES_POWER_DOMAIN_GPU);
@@ -394,14 +398,14 @@ HWTEST2_F(SysmanProductHelperPowerTest, GivenEnergyCounterOnlyPowerDomainWhenCal
     ASSERT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pWddmPowerImp->setLimits(&sustained, &burst, &peak));
 }
 
-HWTEST2_F(SysmanProductHelperPowerTest, GivenEnergyCounterOnlyPowerDomainWhenCallingGetPowerExtLimtsThenUnsupportedIsReturned, IsBMG) {
+TEST_F(SysmanProductHelperPowerTestBmg, GivenEnergyCounterOnlyPowerDomainWhenCallingGetPowerExtLimtsThenUnsupportedIsReturned) {
     // Setting allow set calls or not
     init(true);
     std::unique_ptr<WddmPowerImp> pWddmPowerImp = std::make_unique<WddmPowerImp>(pOsSysman, false, 0, ZES_POWER_DOMAIN_GPU);
     uint32_t count = 0;
     ASSERT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pWddmPowerImp->getLimitsExt(&count, nullptr));
 }
-HWTEST2_F(SysmanProductHelperPowerTest, GivenEnergyCounterOnlyPowerDomainWhenCallingSetPowerExtLimtsThenUnsupportedIsReturned, IsBMG) {
+TEST_F(SysmanProductHelperPowerTestBmg, GivenEnergyCounterOnlyPowerDomainWhenCallingSetPowerExtLimtsThenUnsupportedIsReturned) {
     // Setting allow set calls or not
     init(true);
     std::unique_ptr<WddmPowerImp> pWddmPowerImp = std::make_unique<WddmPowerImp>(pOsSysman, false, 0, ZES_POWER_DOMAIN_GPU);
@@ -409,7 +413,7 @@ HWTEST2_F(SysmanProductHelperPowerTest, GivenEnergyCounterOnlyPowerDomainWhenCal
     ASSERT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pWddmPowerImp->setLimitsExt(&count, nullptr));
 }
 
-HWTEST2_F(SysmanProductHelperPowerTest, GivenEnergyCounterOnlyPowerDomainWhenCallingGetEnergyThresholdThenUnsupportedIsReturned, IsBMG) {
+TEST_F(SysmanProductHelperPowerTestBmg, GivenEnergyCounterOnlyPowerDomainWhenCallingGetEnergyThresholdThenUnsupportedIsReturned) {
     // Setting allow set calls or not
     init(true);
     std::unique_ptr<WddmPowerImp> pWddmPowerImp = std::make_unique<WddmPowerImp>(pOsSysman, false, 0, ZES_POWER_DOMAIN_GPU);
@@ -417,7 +421,7 @@ HWTEST2_F(SysmanProductHelperPowerTest, GivenEnergyCounterOnlyPowerDomainWhenCal
     ASSERT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pWddmPowerImp->getEnergyThreshold(&energyThreshold));
 }
 
-HWTEST2_F(SysmanProductHelperPowerTest, GivenEnergyCounterOnlyPowerDomainWhenCallingSetEnergyThresholdThenUnsupportedIsReturned, IsBMG) {
+TEST_F(SysmanProductHelperPowerTestBmg, GivenEnergyCounterOnlyPowerDomainWhenCallingSetEnergyThresholdThenUnsupportedIsReturned) {
     // Setting allow set calls or not
     init(true);
     std::unique_ptr<WddmPowerImp> pWddmPowerImp = std::make_unique<WddmPowerImp>(pOsSysman, false, 0, ZES_POWER_DOMAIN_GPU);
@@ -479,7 +483,9 @@ class SysmanProductHelperCriPowerTest : public SysmanProductHelperPowerTest, pub
     }
 };
 
-HWTEST2_F(SysmanProductHelperCriPowerTest, GivenValidTelemetryWhenGettingEnergyCounterForEachPowerDomainThenAccumulatorsAreConvertedToMicroJoules, IsCRI) {
+using SysmanProductHelperCriPowerTestCri = SysmanPlatformFixture<SysmanProductHelperCriPowerTest, IGFX_CRI>;
+
+TEST_F(SysmanProductHelperCriPowerTestCri, GivenValidTelemetryWhenGettingEnergyCounterForEachPowerDomainThenAccumulatorsAreConvertedToMicroJoules) {
     const std::map<zes_power_domain_t, uint64_t> expectedEnergyInMicroJoules = {
         {ZES_POWER_DOMAIN_GPU, 1000000},
         {ZES_POWER_DOMAIN_PACKAGE, 2000000},
@@ -494,7 +500,7 @@ HWTEST2_F(SysmanProductHelperCriPowerTest, GivenValidTelemetryWhenGettingEnergyC
     }
 }
 
-HWTEST2_F(SysmanProductHelperCriPowerTest, GivenXtalCountDiv1000KeyWithReservedUpperBitsSetWhenGettingEnergyCounterThenOnlyLower32BitsAreMultipliedBy1000, IsCRI) {
+TEST_F(SysmanProductHelperCriPowerTestCri, GivenXtalCountDiv1000KeyWithReservedUpperBitsSetWhenGettingEnergyCounterThenOnlyLower32BitsAreMultipliedBy1000) {
     auto keyOffsetMap = criPowerKeyOffsetMap;
     keyOffsetMap.erase("XTAL_COUNT");
     keyOffsetMap["XTAL_COUNT_DIV1000"] = {criXtalCountDiv1000Offset, criPunitTelemetryIndex};
@@ -507,7 +513,7 @@ HWTEST2_F(SysmanProductHelperCriPowerTest, GivenXtalCountDiv1000KeyWithReservedU
     EXPECT_EQ(criExpectedTimestamp, energyCounter.timestamp);
 }
 
-HWTEST2_F(SysmanProductHelperCriPowerTest, GivenEnergyCounterReadFailsWhenGettingEnergyCounterThenErrorIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriPowerTestCri, GivenEnergyCounterReadFailsWhenGettingEnergyCounterThenErrorIsReturned) {
     const std::vector<std::pair<zes_power_domain_t, uint32_t>> powerDomainToFailingOffset = {
         {ZES_POWER_DOMAIN_GPU, criGpuEnergyOffset},
         {ZES_POWER_DOMAIN_PACKAGE, criPackageEnergyOffset},
@@ -524,30 +530,30 @@ HWTEST2_F(SysmanProductHelperCriPowerTest, GivenEnergyCounterReadFailsWhenGettin
     }
 }
 
-HWTEST2_F(SysmanProductHelperCriPowerTest, GivenXtalClockFrequencyReadFailsWhenGettingEnergyCounterThenErrorIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriPowerTestCri, GivenXtalClockFrequencyReadFailsWhenGettingEnergyCounterThenErrorIsReturned) {
     removePunitValue(criXtalClockFrequencyOffset);
     zes_power_energy_counter_t energyCounter = {};
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, getEnergyCounter(ZES_POWER_DOMAIN_PACKAGE, &energyCounter));
 }
 
-HWTEST2_F(SysmanProductHelperCriPowerTest, GivenXtalCountReadFailsWhenGettingEnergyCounterThenErrorIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriPowerTestCri, GivenXtalCountReadFailsWhenGettingEnergyCounterThenErrorIsReturned) {
     removePunitValue(criXtalCountOffset);
     zes_power_energy_counter_t energyCounter = {};
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, getEnergyCounter(ZES_POWER_DOMAIN_PACKAGE, &energyCounter));
 }
 
-HWTEST2_F(SysmanProductHelperCriPowerTest, GivenUnsupportedPowerDomainWhenGettingEnergyCounterThenUnsupportedIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriPowerTestCri, GivenUnsupportedPowerDomainWhenGettingEnergyCounterThenUnsupportedIsReturned) {
     zes_power_energy_counter_t energyCounter = {};
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, getEnergyCounter(ZES_POWER_DOMAIN_UNKNOWN, &energyCounter));
 }
 
-HWTEST2_F(SysmanProductHelperCriPowerTest, GivenPmtIsNotAvailableWhenGettingEnergyCounterThenUnsupportedIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriPowerTestCri, GivenPmtIsNotAvailableWhenGettingEnergyCounterThenUnsupportedIsReturned) {
     pWddmSysmanImp->pPmt.reset(nullptr);
     zes_power_energy_counter_t energyCounter = {};
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, getEnergyCounter(ZES_POWER_DOMAIN_PACKAGE, &energyCounter));
 }
 
-HWTEST2_F(SysmanProductHelperCriPowerTest, GivenGpuAndMemoryPowerDomainsWhenGettingPropertiesAndExtPropertiesThenUncontrollableDomainWithoutLimitsIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriPowerTestCri, GivenGpuAndMemoryPowerDomainsWhenGettingPropertiesAndExtPropertiesThenUncontrollableDomainWithoutLimitsIsReturned) {
     for (const auto powerDomain : {ZES_POWER_DOMAIN_GPU, ZES_POWER_DOMAIN_MEMORY}) {
         std::unique_ptr<WddmPowerImp> pWddmPowerImp = std::make_unique<WddmPowerImp>(pOsSysman, false, 0, powerDomain);
 
@@ -576,7 +582,7 @@ HWTEST2_F(SysmanProductHelperCriPowerTest, GivenGpuAndMemoryPowerDomainsWhenGett
     }
 }
 
-HWTEST2_F(SysmanProductHelperCriPowerTest, GivenGpuAndMemoryPowerDomainsWithoutDefaultLimitWhenGettingExtPropertiesThenOnlyDomainIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperCriPowerTestCri, GivenGpuAndMemoryPowerDomainsWithoutDefaultLimitWhenGettingExtPropertiesThenOnlyDomainIsReturned) {
     for (const auto powerDomain : {ZES_POWER_DOMAIN_GPU, ZES_POWER_DOMAIN_MEMORY}) {
         std::unique_ptr<WddmPowerImp> pWddmPowerImp = std::make_unique<WddmPowerImp>(pOsSysman, false, 0, powerDomain);
 
@@ -587,7 +593,7 @@ HWTEST2_F(SysmanProductHelperCriPowerTest, GivenGpuAndMemoryPowerDomainsWithoutD
     }
 }
 
-HWTEST2_F(SysmanProductHelperCriPowerTest, GivenPunitRev0GuidWhenBuildingKeyOffsetMapThenXtalCountKeyIsUsed, IsCRI) {
+TEST_F(SysmanProductHelperCriPowerTestCri, GivenPunitRev0GuidWhenBuildingKeyOffsetMapThenXtalCountKeyIsUsed) {
     pPmt->guidToIndexList = {criPunitRev0Guid, criOobmsmGuid, criGfspGuid};
     std::map<std::string, std::pair<uint32_t, uint32_t>> keyOffsetMap;
     EXPECT_EQ(ZE_RESULT_SUCCESS, pPmt->getKeyOffsetMap(keyOffsetMap));
@@ -596,7 +602,7 @@ HWTEST2_F(SysmanProductHelperCriPowerTest, GivenPunitRev0GuidWhenBuildingKeyOffs
     EXPECT_FALSE(keyOffsetMap.contains("XTAL_COUNT_DIV1000"));
 }
 
-HWTEST2_F(SysmanProductHelperCriPowerTest, GivenPunitRev1OrRev2AndOobmsmRev0OrRev1GuidsWhenBuildingKeyOffsetMapThenPowerAndTemperatureKeysAreAvailable, IsCRI) {
+TEST_F(SysmanProductHelperCriPowerTestCri, GivenPunitRev1OrRev2AndOobmsmRev0OrRev1GuidsWhenBuildingKeyOffsetMapThenPowerAndTemperatureKeysAreAvailable) {
     const std::vector<std::pair<unsigned long, unsigned long>> punitAndOobmsmGuids = {
         {criPunitRev1Guid, criOobmsmGuid},
         {criPunitRev2Guid, criOobmsmRev1Guid}};
