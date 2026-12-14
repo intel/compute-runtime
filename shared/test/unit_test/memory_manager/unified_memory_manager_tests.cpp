@@ -1378,7 +1378,7 @@ TEST_F(SvmHostAllocationNumaTest, givenExternalHostPointerWhenCreatingHostAlloca
 
 TEST_F(SvmHostAllocationNumaTest, givenHostAllocationCacheWhenRootDeviceClosestToPreferredNumaNodeChangesThenAllocationOwnedByOtherRootDeviceIsNotReused) {
     memoryManager.usmReuseInfo.init(1 * MemoryConstants::gigaByte, UsmReuseInfo::notLimited);
-    svmManager.initUsmHostAllocationsCache();
+    svmManager.initUsmAllocationsCache(svmManager.usmHostAllocationsCache);
     ASSERT_NE(nullptr, svmManager.usmHostAllocationsCache);
 
     memoryManager.numaRootDeviceIndex = 1u;

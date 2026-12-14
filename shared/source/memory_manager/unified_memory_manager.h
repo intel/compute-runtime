@@ -219,9 +219,7 @@ class SVMAllocsManager {
 
     void freeZeroCopySvmAllocation(SvmAllocationData *svmData);
 
-    void initUsmDeviceAllocationsCache(Device &device);
-    void initUsmHostAllocationsCache();
-    void initUsmSharedAllocationsCache(Device &device);
+    void initUsmAllocationsCache(std::unique_ptr<SvmAllocationCache> &allocationsCache);
     void freeSVMData(SvmAllocationData *svmData);
     void insertSVMAlloc(void *ptr, const SvmAllocationData &allocData);
     void removeFromSvmAllocs(const SvmAllocationData &svmAllocData);

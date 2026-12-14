@@ -1333,47 +1333,19 @@ void SVMAllocsManager::freeZeroCopySvmAllocation(SvmAllocationData *svmData) {
     }
 }
 
-void SVMAllocsManager::initUsmDeviceAllocationsCache(Device &device) {
-    auto &usmDeviceAllocationsCache = this->usmDeviceAllocationsCaches[device.getRootDeviceIndex()];
-    usmDeviceAllocationsCache.reset(new SvmAllocationCache);
-    usmDeviceAllocationsCache->allocations.reserve(128u);
-    usmDeviceAllocationsCache->svmAllocsManager = this;
-    usmDeviceAllocationsCache->memoryManager = memoryManager;
-    if (auto usmReuseCleaner = device.getExecutionEnvironment()->unifiedMemoryReuseCleaner.get()) {
-        usmReuseCleaner->registerAllocationCache(usmDeviceAllocationsCache.get());
-    }
-}
-
-void SVMAllocsManager::initUsmHostAllocationsCache() {
-    this->usmHostAllocationsCache.reset(new SvmAllocationCache);
-    this->usmHostAllocationsCache->allocations.reserve(128u);
-    this->usmHostAllocationsCache->svmAllocsManager = this;
-    this->usmHostAllocationsCache->memoryManager = memoryManager;
+void SVMAllocsManager::initUsmAllocationsCache(std::unique_ptr<SvmAllocationCache> &allocationsCache) {
+    allocationsCache.reset(new SvmAllocationCache);
+    allocationsCache->allocations.reserve(128u);
+    allocationsCache->svmAllocsManager = this;
+    allocationsCache->memoryManager = memoryManager;
+    allocationsCache->requireUpdatingAllocsForIndirectAccess = debugManager.flags.SetCommandStreamReceiver.get() > 0;
     if (auto usmReuseCleaner = this->memoryManager->peekExecutionEnvironment().unifiedMemoryReuseCleaner.get()) {
-        usmReuseCleaner->registerAllocationCache(this->usmHostAllocationsCache.get());
-    }
-}
-
-void SVMAllocsManager::initUsmSharedAllocationsCache(Device &device) {
-    this->usmSharedAllocationsCache.reset(new SvmAllocationCache);
-    this->usmSharedAllocationsCache->allocations.reserve(128u);
-    this->usmSharedAllocationsCache->svmAllocsManager = this;
-    this->usmSharedAllocationsCache->memoryManager = memoryManager;
-    this->usmSharedAllocationsCache->usesSharedUsmReuseInfo = true;
-    const auto rootDeviceIndex = device.getRootDeviceIndex();
-    const bool roundTo2MB = memoryManager->isKmdMigrationAvailable(rootDeviceIndex) ||
-                            debugManager.flags.ExperimentalAlignLocalMemorySizeTo2MB.get() ||
-                            device.getProductHelper().is2MBLocalMemAlignmentEnabled();
-    this->usmSharedAllocationsCache->allocationSizeAlignment =
-        roundTo2MB ? MemoryConstants::pageSize2M : MemoryConstants::pageSize64k;
-    if (auto usmReuseCleaner = device.getExecutionEnvironment()->unifiedMemoryReuseCleaner.get()) {
-        usmReuseCleaner->registerAllocationCache(this->usmSharedAllocationsCache.get());
+        usmReuseCleaner->registerAllocationCache(allocationsCache.get());
     }
 }
 
 void SVMAllocsManager::initUsmAllocationsCaches(const std::vector<Device *> &rootDevices) {
     const bool isHwModeSelected = NEO::DeviceFactory::isHwModeSelected();
-    const bool requireUpdatingAllocsForIndirectAccess = debugManager.flags.SetCommandStreamReceiver.get() > 0;
     bool anyDebuggerEnabled = false;
     bool hostUsmReuseSupported = true;
     bool sharedUsmReuseSupported = true;
@@ -1392,8 +1364,7 @@ void SVMAllocsManager::initUsmAllocationsCaches(const std::vector<Device *> &roo
         }
         if (usmDeviceAllocationsCacheEnabled && rootDevice->usmReuseInfo.getMaxAllocationsSavedForReuseSize() > 0u) {
             rootDevice->getExecutionEnvironment()->initializeUnifiedMemoryReuseCleaner(rootDevice->isAnyDirectSubmissionLightEnabled());
-            this->initUsmDeviceAllocationsCache(*rootDevice);
-            this->usmDeviceAllocationsCaches[rootDevice->getRootDeviceIndex()]->requireUpdatingAllocsForIndirectAccess = requireUpdatingAllocsForIndirectAccess;
+            this->initUsmAllocationsCache(this->usmDeviceAllocationsCaches[rootDevice->getRootDeviceIndex()]);
         }
     }
 
@@ -1407,8 +1378,7 @@ void SVMAllocsManager::initUsmAllocationsCaches(const std::vector<Device *> &roo
     }
     if (usmHostAllocationsCacheEnabled && this->memoryManager->usmReuseInfo.getMaxAllocationsSavedForReuseSize() > 0u) {
         firstDevice.getExecutionEnvironment()->initializeUnifiedMemoryReuseCleaner(firstDevice.isAnyDirectSubmissionLightEnabled());
-        this->initUsmHostAllocationsCache();
-        this->usmHostAllocationsCache->requireUpdatingAllocsForIndirectAccess = requireUpdatingAllocsForIndirectAccess;
+        this->initUsmAllocationsCache(this->usmHostAllocationsCache);
     }
 
     bool usmSharedAllocationsCacheEnabled = sharedUsmReuseSupported &&
@@ -1419,8 +1389,12 @@ void SVMAllocsManager::initUsmAllocationsCaches(const std::vector<Device *> &roo
     }
     if (usmSharedAllocationsCacheEnabled && sharedUsmReuseBudgetAvailable) {
         firstDevice.getExecutionEnvironment()->initializeUnifiedMemoryReuseCleaner(firstDevice.isAnyDirectSubmissionLightEnabled());
-        this->initUsmSharedAllocationsCache(firstDevice);
-        this->usmSharedAllocationsCache->requireUpdatingAllocsForIndirectAccess = requireUpdatingAllocsForIndirectAccess;
+        this->initUsmAllocationsCache(this->usmSharedAllocationsCache);
+        this->usmSharedAllocationsCache->usesSharedUsmReuseInfo = true;
+        const bool roundTo2MB = memoryManager->isKmdMigrationAvailable(firstDevice.getRootDeviceIndex()) ||
+                                debugManager.flags.ExperimentalAlignLocalMemorySizeTo2MB.get() ||
+                                firstDevice.getProductHelper().is2MBLocalMemAlignmentEnabled();
+        this->usmSharedAllocationsCache->allocationSizeAlignment = roundTo2MB ? MemoryConstants::pageSize2M : MemoryConstants::pageSize64k;
     }
 }
 

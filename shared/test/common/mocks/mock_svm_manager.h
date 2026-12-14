@@ -22,8 +22,7 @@ struct MockSVMAllocsManager : public SVMAllocsManager {
     using SVMAllocsManager::containerLockedById;
     using SVMAllocsManager::deferFreeInFlight;
     using SVMAllocsManager::freeSVMData;
-    using SVMAllocsManager::initUsmHostAllocationsCache;
-    using SVMAllocsManager::initUsmSharedAllocationsCache;
+    using SVMAllocsManager::initUsmAllocationsCache;
     using SVMAllocsManager::insertSVMAlloc;
     using SVMAllocsManager::internalAllocationsMap;
     using SVMAllocsManager::memoryManager;

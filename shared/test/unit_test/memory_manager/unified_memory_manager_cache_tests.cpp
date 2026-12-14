@@ -3848,7 +3848,10 @@ HWTEST_F(SvmSharedAllocationCacheTest, givenAilLimitsDeviceMemoryForRecyclingAnd
     EXPECT_EQ(0u, device->sharedUsmReuseInfo.getMaxAllocationsSavedForReuseSize());
 }
 
-HWTEST_F(SvmSharedAllocationCacheTest, givenNoUnifiedMemoryReuseCleanerWhenInitUsmSharedAllocationsCacheThenCacheIsBuiltWithoutRegistration) {
+HWTEST_F(SvmSharedAllocationCacheTest, givenNoUnifiedMemoryReuseCleanerWhenInitUsmAllocationsCachesThenSharedCacheIsBuiltWithoutRegistration) {
+    DebugManagerStateRestore restore;
+    debugManager.flags.ExperimentalEnableSharedAllocationCache.set(1);
+    debugManager.flags.ExperimentalUSMAllocationReuseCleaner.set(0);
     auto deviceFactory = std::make_unique<UltDeviceFactory>(1, 1);
     MockDevice *device = deviceFactory->rootDevices[0];
     // exercise the branch where no reuse cleaner exists; nothing is registered against it
@@ -3857,7 +3860,8 @@ HWTEST_F(SvmSharedAllocationCacheTest, givenNoUnifiedMemoryReuseCleanerWhenInitU
     auto svmManager = std::make_unique<MockSVMAllocsManager>(device->getMemoryManager());
     EXPECT_EQ(nullptr, svmManager->usmSharedAllocationsCache);
 
-    svmManager->initUsmSharedAllocationsCache(*device);
+    initReuseBudgets(*device, 1 * MemoryConstants::gigaByte);
+    svmManager->initUsmAllocationsCaches({device});
 
     ASSERT_NE(nullptr, svmManager->usmSharedAllocationsCache);
     EXPECT_TRUE(svmManager->usmSharedAllocationsCache->usesSharedUsmReuseInfo);
