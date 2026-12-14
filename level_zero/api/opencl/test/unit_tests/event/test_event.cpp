@@ -267,6 +267,45 @@ TEST_F(QueryAndUpdateEventStatusTests, givenQueueWithoutProfilingWhenGettingProf
     EXPECT_FALSE(event.dataCalculated);
 }
 
+TEST_F(QueryAndUpdateEventStatusTests, givenTooSmallParamValueSizeWhenGettingPointerSizedEventInfoThenInvalidValueIsReturnedAndOutputsAreUntouched) {
+    MockEventWithWait event{CL_COMMAND_NDRANGE_KERNEL, commandQueue};
+
+    for (const cl_event_info paramName : {CL_EVENT_COMMAND_QUEUE, CL_EVENT_CONTEXT, CL_EVENT_L0_HANDLE_INTEL}) {
+        uint64_t value = 0xCDCDu;
+        size_t valueSizeRet = 0xABu;
+        EXPECT_EQ(CL_INVALID_VALUE, event.getEventInfo(paramName, sizeof(void *) - 1, &value, &valueSizeRet));
+        EXPECT_EQ(0xCDCDu, value);
+        EXPECT_EQ(0xABu, valueSizeRet);
+    }
+}
+
+TEST_F(QueryAndUpdateEventStatusTests, givenTooSmallParamValueSizeWhenGettingFourByteEventInfoThenInvalidValueIsReturnedAndOutputsAreUntouched) {
+    MockEventWithWait event{CL_COMMAND_NDRANGE_KERNEL, commandQueue};
+
+    for (const cl_event_info paramName : {CL_EVENT_COMMAND_TYPE, CL_EVENT_COMMAND_EXECUTION_STATUS, CL_EVENT_REFERENCE_COUNT}) {
+        uint32_t value = 0xCDCDu;
+        size_t valueSizeRet = 0xABu;
+        EXPECT_EQ(CL_INVALID_VALUE, event.getEventInfo(paramName, sizeof(uint32_t) - 1, &value, &valueSizeRet));
+        EXPECT_EQ(0xCDCDu, value);
+        EXPECT_EQ(0xABu, valueSizeRet);
+    }
+}
+
+TEST_F(QueryAndUpdateEventStatusTests, givenNullParamValueWhenGettingEventInfoThenSuccessIsReturnedAndSizeIsReported) {
+    MockEventWithWait event{CL_COMMAND_NDRANGE_KERNEL, commandQueue};
+
+    for (const cl_event_info paramName : {CL_EVENT_COMMAND_QUEUE, CL_EVENT_CONTEXT, CL_EVENT_L0_HANDLE_INTEL}) {
+        size_t valueSizeRet = 0u;
+        EXPECT_EQ(CL_SUCCESS, event.getEventInfo(paramName, 0u, nullptr, &valueSizeRet));
+        EXPECT_EQ(sizeof(void *), valueSizeRet);
+    }
+    for (const cl_event_info paramName : {CL_EVENT_COMMAND_TYPE, CL_EVENT_COMMAND_EXECUTION_STATUS, CL_EVENT_REFERENCE_COUNT}) {
+        size_t valueSizeRet = 0u;
+        EXPECT_EQ(CL_SUCCESS, event.getEventInfo(paramName, 0u, nullptr, &valueSizeRet));
+        EXPECT_EQ(sizeof(uint32_t), valueSizeRet);
+    }
+}
+
 } // namespace ult
 } // namespace LEO
 } // namespace NEO

@@ -12,7 +12,6 @@
 #include "shared/source/helpers/constants.h"
 #include "shared/source/helpers/debug_helpers.h"
 #include "shared/source/helpers/event_profiling_helpers.h"
-#include "shared/source/helpers/get_info.h"
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/os_interface/os_time.h"
@@ -23,7 +22,6 @@
 #include "level_zero/api/internal/l0_event.h"
 #include "level_zero/api/opencl/source/event/leo_async_events_handler.h"
 #include "level_zero/api/opencl/source/helpers/l0_to_cl_return_types_mapper.h"
-#include "level_zero/api/opencl/source/helpers/leo_get_info_status_mapper.h"
 #include "level_zero/api/opencl/source/helpers/leo_info_writer.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/api/opencl/source/platform/leo_platform.h"
@@ -194,21 +192,21 @@ ze_result_t Event::queryKernelTimestamp(ze_kernel_timestamp_result_t &result) {
 }
 
 cl_int Event::getEventInfo(cl_event_info paramName, size_t paramValueSize, void *paramValue, size_t *paramValueSizeRet) {
-    GetInfoHelper info(paramValue, paramValueSize, paramValueSizeRet);
+    const InfoWriter infoWriter(paramValue, paramValueSize, paramValueSizeRet);
 
     switch (paramName) {
     case CL_EVENT_L0_HANDLE_INTEL:
-        return InfoWriter(paramValue, paramValueSize, paramValueSizeRet).writeValue(this->eventHandle);
+        return infoWriter.writeValue(this->eventHandle);
     case CL_EVENT_COMMAND_QUEUE:
-        return changeGetInfoStatusToCLResultType(info.set<cl_command_queue>(this->cmdQueue));
+        return infoWriter.writeValue<cl_command_queue>(this->cmdQueue);
     case CL_EVENT_CONTEXT:
-        return changeGetInfoStatusToCLResultType(info.set<cl_context>(this->context));
+        return infoWriter.writeValue<cl_context>(this->context);
     case CL_EVENT_COMMAND_TYPE:
-        return changeGetInfoStatusToCLResultType(info.set<cl_command_type>(this->commandType));
+        return infoWriter.writeValue<cl_command_type>(this->commandType);
     case CL_EVENT_COMMAND_EXECUTION_STATUS:
-        return changeGetInfoStatusToCLResultType(info.set<cl_int>(this->queryAndUpdateEventStatus()));
+        return infoWriter.writeValue<cl_int>(this->queryAndUpdateEventStatus());
     case CL_EVENT_REFERENCE_COUNT:
-        return changeGetInfoStatusToCLResultType(info.set<cl_uint>(this->getReference()));
+        return infoWriter.writeValue<cl_uint>(this->getReference());
     default:
         return CL_INVALID_VALUE;
     }

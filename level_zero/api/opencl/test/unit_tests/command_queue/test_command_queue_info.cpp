@@ -62,6 +62,30 @@ TEST_F(CommandQueueInfoFixture, givenQueueWhenQueryingContextThenReturnsOwningCo
     EXPECT_EQ(static_cast<cl_context>(context.get()), queried);
 }
 
+TEST_F(CommandQueueInfoFixture, givenTooSmallParamValueSizeWhenGettingEightByteQueueInfoThenInvalidValueIsReturnedAndOutputsAreUntouched) {
+    auto queue = createQueue(nullptr);
+
+    for (const cl_command_queue_info paramName : {CL_QUEUE_CONTEXT, CL_QUEUE_DEVICE, CL_QUEUE_DEVICE_DEFAULT, CL_QUEUE_PROPERTIES}) {
+        uint64_t value = 0xCDCDu;
+        size_t valueSizeRet = 0xABu;
+        EXPECT_EQ(CL_INVALID_VALUE, queue->getCmdQInfo(paramName, sizeof(uint64_t) - 1, &value, &valueSizeRet));
+        EXPECT_EQ(0xCDCDu, value);
+        EXPECT_EQ(0xABu, valueSizeRet);
+    }
+}
+
+TEST_F(CommandQueueInfoFixture, givenTooSmallParamValueSizeWhenGettingFourByteQueueInfoThenInvalidValueIsReturnedAndOutputsAreUntouched) {
+    auto queue = createQueue(nullptr);
+
+    for (const cl_command_queue_info paramName : {CL_QUEUE_REFERENCE_COUNT, CL_QUEUE_FAMILY_INTEL, CL_QUEUE_INDEX_INTEL}) {
+        uint32_t value = 0xCDCDu;
+        size_t valueSizeRet = 0xABu;
+        EXPECT_EQ(CL_INVALID_VALUE, queue->getCmdQInfo(paramName, sizeof(uint32_t) - 1, &value, &valueSizeRet));
+        EXPECT_EQ(0xCDCDu, value);
+        EXPECT_EQ(0xABu, valueSizeRet);
+    }
+}
+
 TEST_F(CommandQueueInfoFixture, givenQueueWhenQueryingDeviceThenReturnsOwningDevice) {
     auto queue = createQueue(nullptr);
 

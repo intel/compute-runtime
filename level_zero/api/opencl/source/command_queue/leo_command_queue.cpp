@@ -12,7 +12,6 @@
 #include "shared/source/gmm_helper/gmm.h"
 #include "shared/source/gmm_helper/resource_info.h"
 #include "shared/source/helpers/engine_node_helper.h"
-#include "shared/source/helpers/get_info.h"
 #include "shared/source/os_interface/os_context.h"
 #include "shared/source/os_interface/performance_counters.h"
 
@@ -23,7 +22,6 @@
 #include "level_zero/api/opencl/source/helpers/cl_to_l0_handles.h"
 #include "level_zero/api/opencl/source/helpers/l0_to_cl_return_types_mapper.h"
 #include "level_zero/api/opencl/source/helpers/leo_cl_validators.h"
-#include "level_zero/api/opencl/source/helpers/leo_get_info_status_mapper.h"
 #include "level_zero/api/opencl/source/helpers/leo_info_writer.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_mem_obj.h"
@@ -180,29 +178,28 @@ PerformanceCounters *CommandQueue::getPerfCounters() {
 }
 
 cl_int CommandQueue::getCmdQInfo(cl_command_queue_info paramName, size_t paramValueSize, void *paramValue, size_t *paramValueSizeRet) {
-    GetInfoHelper getInfoHelper(paramValue, paramValueSize, paramValueSizeRet);
     const InfoWriter infoWriter(paramValue, paramValueSize, paramValueSizeRet);
     const auto properties = this->queueProperties.data();
 
     switch (paramName) {
     case CL_QUEUE_CONTEXT:
-        return changeGetInfoStatusToCLResultType(getInfoHelper.set<cl_context>(this->context));
+        return infoWriter.writeValue<cl_context>(this->context);
     case CL_QUEUE_DEVICE:
-        return changeGetInfoStatusToCLResultType(getInfoHelper.set<cl_device_id>(this->clDevice));
+        return infoWriter.writeValue<cl_device_id>(this->clDevice);
     case CL_QUEUE_REFERENCE_COUNT:
-        return changeGetInfoStatusToCLResultType(getInfoHelper.set<cl_int>(this->getReference()));
+        return infoWriter.writeValue<cl_int>(this->getReference());
     case CL_QUEUE_PROPERTIES:
-        return changeGetInfoStatusToCLResultType(getInfoHelper.set<cl_command_queue_properties>(getQueueFlags(properties)));
+        return infoWriter.writeValue<cl_command_queue_properties>(getQueueFlags(properties));
     case CL_QUEUE_DEVICE_DEFAULT:
-        return changeGetInfoStatusToCLResultType(getInfoHelper.set<cl_command_queue>(nullptr));
+        return infoWriter.writeValue<cl_command_queue>(nullptr);
     case CL_QUEUE_SIZE:
         return CL_INVALID_COMMAND_QUEUE;
     case CL_QUEUE_PROPERTIES_ARRAY:
         return infoWriter.writeBytes(properties, this->queueProperties.size() * sizeof(cl_queue_properties));
     case CL_QUEUE_FAMILY_INTEL:
-        return changeGetInfoStatusToCLResultType(getInfoHelper.set<cl_uint>(getPropertyOrZero<cl_uint>(properties, CL_QUEUE_FAMILY_INTEL)));
+        return infoWriter.writeValue<cl_uint>(getPropertyOrZero<cl_uint>(properties, CL_QUEUE_FAMILY_INTEL));
     case CL_QUEUE_INDEX_INTEL:
-        return changeGetInfoStatusToCLResultType(getInfoHelper.set<cl_uint>(getPropertyOrZero<cl_uint>(properties, CL_QUEUE_INDEX_INTEL)));
+        return infoWriter.writeValue<cl_uint>(getPropertyOrZero<cl_uint>(properties, CL_QUEUE_INDEX_INTEL));
     case CL_QUEUE_L0_IMMEDIATE_CMD_LIST_HANDLE_INTEL:
         return infoWriter.writeValue(this->cmdListHandle);
     default:
