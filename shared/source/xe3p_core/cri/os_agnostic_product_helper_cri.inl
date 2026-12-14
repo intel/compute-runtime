@@ -224,4 +224,12 @@ BcsSplitSettings ProductHelperHw<gfxProduct>::getBcsSplitSettings(const Hardware
     };
 }
 
+template <>
+bool ProductHelperHw<gfxProduct>::isCopyOffloadWriteEngineSupported() const {
+    if (debugManager.flags.CopyOffloadWriteEngine.get() != -1) {
+        return (debugManager.flags.CopyOffloadWriteEngine.get() == 1);
+    }
+    return true;
+}
+
 } // namespace NEO
