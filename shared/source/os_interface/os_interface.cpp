@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022 Intel Corporation
+ * Copyright (C) 2022-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -7,7 +7,17 @@
 
 #include "shared/source/os_interface/os_interface.h"
 
+#include "shared/source/os_interface/external_semaphore.h"
+
 namespace NEO {
+
+bool DriverModel::waitExternalSemaphoresFromCpu(std::span<const ExternalSemaphoreOperation> waits) {
+    return false;
+}
+
+bool DriverModel::signalExternalSemaphoresFromCpu(std::span<const ExternalSemaphoreOperation> signals) {
+    return false;
+}
 
 OSInterface::~OSInterface() {
     if (this->driverModel) {

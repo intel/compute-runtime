@@ -38,6 +38,7 @@
 #include "shared/source/memory_manager/internal_allocation_storage.h"
 #include "shared/source/memory_manager/memory_manager.h"
 #include "shared/source/memory_manager/surface.h"
+#include "shared/source/os_interface/external_semaphore.h"
 #include "shared/source/os_interface/os_context.h"
 #include "shared/source/os_interface/os_interface.h"
 #include "shared/source/os_interface/os_thread.h"
@@ -1803,6 +1804,10 @@ bool CommandStreamReceiver::getAcLineConnected(bool updateStatus) const {
         this->kmdNotifyHelper->updateAcLineStatus();
     }
     return this->kmdNotifyHelper->getAcLineConnected();
+}
+
+bool CommandStreamReceiver::submitExternalSemaphoreWaits(std::span<const ExternalSemaphoreOperation> waits) {
+    return false;
 }
 
 } // namespace NEO

@@ -9,7 +9,6 @@
 #include "shared/source/helpers/debug_helpers.h"
 #include "shared/source/helpers/non_copyable_or_moveable.h"
 #include "shared/source/helpers/topology_map.h"
-#include "shared/source/os_interface/external_semaphore.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 
 #include <limits>
@@ -18,6 +17,7 @@
 #include <string>
 
 namespace NEO {
+struct ExternalSemaphoreOperation;
 struct PhysicalDevicePciBusInfo;
 struct PhysicalDevicePciSpeedInfo;
 struct HardwareInfo;
@@ -98,8 +98,8 @@ class DriverModel : public NonCopyableClass {
         return false;
     }
 
-    virtual bool waitExternalSemaphoresFromCpu(std::span<const ExternalSemaphoreOperation> waits) { return false; }
-    virtual bool signalExternalSemaphoresFromCpu(std::span<const ExternalSemaphoreOperation> signals) { return false; }
+    virtual bool waitExternalSemaphoresFromCpu(std::span<const ExternalSemaphoreOperation> waits);
+    virtual bool signalExternalSemaphoresFromCpu(std::span<const ExternalSemaphoreOperation> signals);
 
     const TopologyMap &getTopologyMap() {
         return topologyMap;

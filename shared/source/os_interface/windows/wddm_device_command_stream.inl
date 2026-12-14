@@ -23,6 +23,7 @@
 #pragma warning(pop)
 
 #include "shared/source/command_stream/submissions_aggregator.h"
+#include "shared/source/os_interface/external_semaphore.h"
 #include "shared/source/os_interface/windows/gdi_interface.h"
 #include "shared/source/os_interface/windows/os_context_win.h"
 #include "shared/source/os_interface/windows/wddm/wddm_interface.h"

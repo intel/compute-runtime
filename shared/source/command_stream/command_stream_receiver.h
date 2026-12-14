@@ -23,7 +23,6 @@
 #include "shared/source/indirect_heap/indirect_heap_type.h"
 #include "shared/source/kernel/kernel_execution_type.h"
 #include "shared/source/memory_manager/residency_container.h"
-#include "shared/source/os_interface/external_semaphore.h"
 #include "shared/source/utilities/host_clock.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 #include "shared/source/utilities/spinlock.h"
@@ -53,6 +52,7 @@ enum class UserFenceValueWidth : uint32_t;
 struct BatchBuffer;
 struct DispatchBcsFlags;
 struct DispatchFlags;
+struct ExternalSemaphoreOperation;
 struct HardwareInfo;
 struct ImmediateDispatchFlags;
 struct WaitParams;
@@ -738,7 +738,7 @@ class CommandStreamReceiver : NEO::NonCopyableAndNonMovableClass {
     }
 
     bool isExternalSemaphoreGpuWaitAllowed() const { return externalSemaphoreGpuWaitAllowed; }
-    virtual bool submitExternalSemaphoreWaits(std::span<const ExternalSemaphoreOperation> waits) { return false; }
+    virtual bool submitExternalSemaphoreWaits(std::span<const ExternalSemaphoreOperation> waits);
 
   protected:
     MOCKABLE_VIRTUAL void startHostFunctionWorker(HostFunctionAllocator *allocator);
