@@ -10,6 +10,7 @@
 #include "shared/source/command_stream/scratch_space_controller.h"
 #include "shared/source/command_stream/wait_status.h"
 #include "shared/source/device_binary_format/device_binary_formats.h"
+#include "shared/source/direct_submission/dispatchers/render_dispatcher.h"
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/preamble.h"
 #include "shared/source/kernel/kernel_descriptor.h"

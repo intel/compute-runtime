@@ -28,6 +28,7 @@
 #include "level_zero/core/source/mutable_cmdlist/mutable_kernel_dispatch.h"
 #include "level_zero/core/source/mutable_cmdlist/variable.h"
 
+#include <cinttypes>
 #include <span>
 
 namespace L0::MCL {

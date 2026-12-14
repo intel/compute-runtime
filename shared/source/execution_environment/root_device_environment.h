@@ -9,7 +9,6 @@
 #include "shared/source/built_ins/sip_kernel_type.h"
 #include "shared/source/helpers/device_bitfield.h"
 #include "shared/source/helpers/non_copyable_or_moveable.h"
-#include "shared/source/helpers/options.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 
 #include <atomic>
@@ -49,6 +48,7 @@ class HostFunctionWorker;
 
 struct AllocationProperties;
 struct HardwareInfo;
+enum class CommandStreamReceiverType;
 
 struct RootDeviceEnvironment : NonCopyableClass {
 

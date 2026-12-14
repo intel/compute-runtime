@@ -7,7 +7,6 @@
 
 #pragma once
 #include "shared/source/aub/aub_subcapture.h"
-#include "shared/source/helpers/options.h"
 #include "shared/source/memory_manager/physical_address_allocator.h"
 #include "shared/source/os_interface/mapped_file.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
@@ -17,6 +16,7 @@
 #include <mutex>
 
 namespace NEO {
+enum class CommandStreamReceiverType;
 struct RootDeviceEnvironment;
 class TbxInProcessSimulator;
 

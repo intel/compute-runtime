@@ -11,7 +11,6 @@
 #include "shared/source/memory_manager/engine_completion_snapshot.h"
 #include "shared/source/memory_manager/free_policy_type.h"
 #include "shared/source/memory_manager/mem_free_callback.h"
-#include "shared/source/memory_manager/memory_operations_status.h"
 #include "shared/source/memory_manager/pool_info.h"
 #include "shared/source/memory_manager/unified_memory_pooling_facade.h"
 #include "shared/source/memory_manager/unified_memory_properties.h"
@@ -20,11 +19,14 @@
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 #include "shared/source/utilities/sorted_vector.h"
 
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <optional>
 #include <vector>
 namespace NEO {
+enum class MemoryOperationsStatus : uint32_t;
+
 class GraphicsAllocation;
 class MemoryManager;
 class MemoryOperationsHandler;

@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/source/direct_submission/dispatchers/render_dispatcher.h"
 #include "shared/source/utilities/buffer_pool_allocator.inl"
 #include "shared/source/utilities/isa_pool_allocator.h"
 #include "shared/test/common/helpers/engine_descriptor_helper.h"

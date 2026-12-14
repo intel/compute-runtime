@@ -6,11 +6,11 @@
  */
 
 #pragma once
-#include "shared/source/command_container/cmdcontainer.h"
 #include "shared/source/command_stream/csr_definitions.h"
 #include "shared/source/command_stream/task_count_helper.h"
 #include "shared/source/helpers/non_copyable_or_moveable.h"
 #include "shared/source/helpers/pipe_control_args.h"
+#include "shared/source/memory_manager/residency_container.h"
 
 #include <memory>
 #include <vector>

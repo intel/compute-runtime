@@ -12,7 +12,6 @@
 #include "shared/source/helpers/definitions/engine_group_types.h"
 #include "shared/source/helpers/device_hierarchy_mode.h"
 #include "shared/source/helpers/engine_node_helper.h"
-#include "shared/source/helpers/options.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 #include "shared/source/utilities/stackvec.h"
 
@@ -31,6 +30,7 @@ namespace NEO {
 
 enum class FenceType : uint32_t;
 enum class AuxTranslationMode;
+enum class CommandStreamReceiverType;
 struct FeatureTable;
 enum class DebuggingMode : uint32_t;
 enum class PostSyncMode : uint32_t;

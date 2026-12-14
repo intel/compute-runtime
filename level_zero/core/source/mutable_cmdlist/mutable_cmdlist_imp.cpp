@@ -29,6 +29,7 @@
 #include "implicit_args.h"
 
 #include <algorithm>
+#include <cinttypes>
 #include <memory>
 
 namespace L0 {

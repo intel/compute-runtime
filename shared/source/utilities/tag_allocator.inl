@@ -12,6 +12,7 @@
 #include "shared/source/os_interface/sys_calls_common.h"
 
 #include <algorithm>
+#include <cinttypes>
 
 namespace NEO {
 template <typename TagType>

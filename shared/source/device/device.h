@@ -13,7 +13,6 @@
 #include "shared/source/helpers/engine_control.h"
 #include "shared/source/helpers/engine_node_helper.h"
 #include "shared/source/helpers/non_copyable_or_moveable.h"
-#include "shared/source/helpers/options.h"
 #include "shared/source/memory_manager/unified_memory_reuse.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 #include "shared/source/utilities/pool_allocators.h"
@@ -56,6 +55,7 @@ class SubDevice;
 class SyncBufferHandler;
 class UsmMemAllocPool;
 class UsmMemAllocPoolsFacade;
+enum class CommandStreamReceiverType;
 enum class EngineGroupType : uint32_t;
 struct PhysicalDevicePciBusInfo;
 

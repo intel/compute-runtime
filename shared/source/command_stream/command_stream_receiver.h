@@ -18,7 +18,6 @@
 #include "shared/source/helpers/device_bitfield.h"
 #include "shared/source/helpers/kmd_notify_properties.h"
 #include "shared/source/helpers/non_copyable_or_moveable.h"
-#include "shared/source/helpers/options.h"
 #include "shared/source/helpers/private_allocs_to_reuse_container.h"
 #include "shared/source/host_function/host_function.h"
 #include "shared/source/indirect_heap/indirect_heap_type.h"
@@ -47,6 +46,7 @@ struct AllocationParams;
 
 namespace NEO {
 enum class AllocationType;
+enum class CommandStreamReceiverType;
 enum class DebugPauseState : uint32_t;
 enum class UserFenceWaitOperation : uint32_t;
 enum class UserFenceValueWidth : uint32_t;

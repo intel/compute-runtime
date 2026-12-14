@@ -9,16 +9,18 @@
 #include "shared/source/command_stream/command_stream_receiver.h"
 #include "shared/source/command_stream/csr_size_request_flags.h"
 #include "shared/source/command_stream/wait_status.h"
-#include "shared/source/direct_submission/dispatchers/blitter_dispatcher.h"
-#include "shared/source/direct_submission/dispatchers/render_dispatcher.h"
 #include "shared/source/helpers/dirty_state_helpers.h"
-#include "shared/source/helpers/kmd_notify_helper.h"
+#include "shared/source/helpers/options.h"
 #include "shared/source/helpers/pipeline_select_args.h"
 #include "shared/source/helpers/state_base_address_types.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 
 namespace NEO {
 class TagNodeBase;
+template <typename GfxFamily>
+class BlitterDispatcher;
+template <typename GfxFamily>
+class RenderDispatcher;
 template <typename GfxFamily, typename Dispatcher>
 class DirectSubmissionHw;
 template <typename GfxFamily>
