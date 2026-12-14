@@ -1291,9 +1291,11 @@ void Drm::setupCacheInfo(const HardwareInfo &hwInfo) {
         }
     }
 
-    auto getL2CacheReservationLimits{[&hwInfo]() {
+    const bool isCacheReservationAvailable{hwInfo.caps.numCacheRegions > 0 && this->ioctlHelper->isCacheReservationSupported()};
+
+    auto getL2CacheReservationLimits{[isCacheReservationAvailable]() {
         CacheReservationParameters out{};
-        if (hwInfo.caps.numCacheRegions == 0) {
+        if (false == isCacheReservationAvailable) {
             return out;
         }
 
@@ -1306,9 +1308,9 @@ void Drm::setupCacheInfo(const HardwareInfo &hwInfo) {
         return out;
     }};
 
-    auto getL3CacheReservationLimits{[&hwInfo]() {
+    auto getL3CacheReservationLimits{[&hwInfo, isCacheReservationAvailable]() {
         CacheReservationParameters out{};
-        if (debugManager.flags.ClosEnabled.get() == 0 || hwInfo.caps.numCacheRegions == 0) {
+        if (debugManager.flags.ClosEnabled.get() == 0 || false == isCacheReservationAvailable) {
             return out;
         }
 

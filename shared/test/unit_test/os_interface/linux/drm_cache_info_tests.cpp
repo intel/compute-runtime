@@ -87,6 +87,22 @@ HWTEST2_F(DrmCacheInfoTest, givenClosUnsupportedWhenCallingSetUpCacheInfoThenCac
     EXPECT_EQ(0u, cacheInfo->getMaxReservationNumWays(cacheLevel));
 }
 
+HWTEST2_F(DrmCacheInfoTest, givenIoctlHelperWithoutCacheReservationSupportWhenCallingSetUpCacheInfoThenCacheInfoIsCreatedWithoutReservationLimits, IsClosSupported) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.L2ClosNumCacheWays.set(2);
+    ioctlHelper->closSupported = false;
+
+    drm->setupCacheInfo(*defaultHwInfo.get());
+    auto cacheInfo = drm->getCacheInfo();
+    ASSERT_NE(nullptr, cacheInfo);
+
+    for (const auto cacheLevel : {CacheLevel::level2, CacheLevel::level3}) {
+        EXPECT_EQ(0u, cacheInfo->getMaxReservationCacheSize(cacheLevel));
+        EXPECT_EQ(0u, cacheInfo->getMaxReservationNumCacheRegions(cacheLevel));
+        EXPECT_EQ(0u, cacheInfo->getMaxReservationNumWays(cacheLevel));
+    }
+}
+
 TEST_F(DrmCacheInfoTest, givenDebugFlagSetWhenCallingSetUpCacheInfoThenCacheInfoIsCreatedWithoutValues) {
     DebugManagerStateRestore restorer;
     debugManager.flags.ClosEnabled.set(0);

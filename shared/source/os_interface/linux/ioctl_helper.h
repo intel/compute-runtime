@@ -164,6 +164,7 @@ class IoctlHelper {
         return createGemExt(memClassInstances, allocSize, handle, patIndex, vmId, pairHandle, isChunked, numOfChunks, memPolicyMode, memPolicyNodemask, isCoherent, hint, std::nullopt);
     }
     virtual uint32_t createGem(uint64_t size, uint32_t memoryBanks, std::optional<bool> isCoherent) = 0;
+    virtual bool isCacheReservationSupported() const { return false; }
     virtual CacheRegion closAlloc(CacheLevel cacheLevel) = 0;
     virtual uint16_t closAllocWays(CacheRegion closIndex, uint16_t cacheLevel, uint16_t numWays) = 0;
     virtual CacheRegion closFree(CacheRegion closIndex) = 0;
@@ -516,6 +517,7 @@ class IoctlHelperPrelim20 : public IoctlHelperI915 {
     void notifyLastCommandQueueDestroyed(uint32_t handle) override;
     int getEuDebugSysFsEnable() override;
     bool isVmBindPatIndexExtSupported() override { return true; }
+    bool isCacheReservationSupported() const override { return true; }
 
     void registerBOBindHandle(Drm *drm, DrmAllocation *drmAllocation) override;
     EngineCapabilities::Flags getEngineCapabilitiesFlags(uint64_t capabilities) const override;

@@ -16,7 +16,7 @@
 #include "shared/test/common/test_macros/hw_test.h"
 #include "shared/test/common/test_macros/test.h"
 
-#include "level_zero/core/source/cache/linux/cache_reservation_impl_prelim.h"
+#include "level_zero/core/source/cache/linux/cache_reservation_impl.h"
 #include "level_zero/core/source/device/device.h"
 #include "level_zero/core/source/driver/driver_handle.h"
 #include "level_zero/core/test/unit_tests/fixtures/device_fixture.h"
@@ -186,7 +186,10 @@ HWTEST2_F(CacheReservationTest, GivenCacheReservationSupportedWhenCallingSetCach
     EXPECT_FALSE(result);
 }
 
-HWTEST2_F(CacheReservationTest, GivenCacheReservationSupportedWhenCallingSetCacheAdviceOnReservedRegionWithoutPriorCacheReservationThenReturnFalse, IsCacheReservationSupported) {
+HWTEST2_F(CacheReservationTest, GivenCacheReservationSupportedWhenCallingSetCacheAdviceOnReservedRegionWithoutPriorCacheReservationThenReturnFalseWithoutReservingCacheRegion, IsCacheReservationSupported) {
+    auto mockCacheInfo = static_cast<MockCacheInfo *>(mockDrm->cacheInfo.get());
+    mockDrm->cacheInfo.reset(new CacheInfo(*mockDrm->ioctlHelper, mockCacheInfo->l2ReservationLimits, mockCacheInfo->l3ReservationLimits));
+
     auto cacheImpl = static_cast<MockCacheReservationImpl *>(cache);
     EXPECT_EQ(CacheRegion::none, cacheImpl->reservedL3CacheRegion);
     EXPECT_EQ(0u, cacheImpl->reservedL3CacheSize);
@@ -209,6 +212,8 @@ HWTEST2_F(CacheReservationTest, GivenCacheReservationSupportedWhenCallingSetCach
 
     auto result = cache->setCacheAdvice(ptr, size, cacheRegion);
     EXPECT_FALSE(result);
+    EXPECT_EQ(0u, mockDrm->closIndex);
+    EXPECT_EQ(CacheRegion::defaultRegion, bo.peekCacheRegion());
 }
 
 HWTEST2_F(CacheReservationTest, GivenCacheReservationSupportedWhenCallingSetCacheAdviceOnReservedCacheRegionThenSetCacheRegionCorrectly, IsCacheReservationSupported) {

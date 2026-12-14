@@ -251,26 +251,28 @@ bool DrmAllocation::setCacheRegion(Drm *drm, CacheRegion regionIndex) {
 }
 
 bool DrmAllocation::setCacheAdvice(Drm *drm, size_t regionSize, CacheRegion regionIndex, bool isSystemMemoryPool) {
+    BufferObjects advisedBos{};
+    if (getFragmentCount() > 0) {
+        for (uint32_t i = 0; i < getFragmentCount(); i++) {
+            advisedBos.push_back(static_cast<OsHandleLinux *>(fragmentsStorage->fragmentStorageData[i].osHandleStorage)->bo);
+        }
+    } else {
+        std::copy_if(bufferObjects.begin(), bufferObjects.end(), std::back_inserter(advisedBos), [](auto bo) { return bo != nullptr; });
+    }
+
+    const auto isInDefaultRegion = [](auto bo) { return bo->peekCacheRegion() == CacheRegion::defaultRegion; };
+    if (regionIndex == CacheRegion::defaultRegion && std::all_of(advisedBos.begin(), advisedBos.end(), isInDefaultRegion)) {
+        return true;
+    }
+
     if (!drm->getCacheInfo()->getCacheRegion(regionSize, regionIndex)) {
         return false;
     }
 
     auto patIndex = drm->getClosPatIndex(allocationType, regionIndex, CachePolicy::writeBack, isSystemMemoryPool);
-
-    if (getFragmentCount() > 0) {
-        for (uint32_t i = 0; i < getFragmentCount(); i++) {
-            auto bo = static_cast<OsHandleLinux *>(fragmentsStorage->fragmentStorageData[i].osHandleStorage)->bo;
-            bo->setCacheRegion(regionIndex);
-            bo->setPatIndex(patIndex);
-        }
-        return true;
-    }
-
-    for (auto bo : bufferObjects) {
-        if (bo != nullptr) {
-            bo->setCacheRegion(regionIndex);
-            bo->setPatIndex(patIndex);
-        }
+    for (auto bo : advisedBos) {
+        bo->setCacheRegion(regionIndex);
+        bo->setPatIndex(patIndex);
     }
     return true;
 }

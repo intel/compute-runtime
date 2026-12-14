@@ -1,11 +1,11 @@
 /*
- * Copyright (C) 2021-2025 Intel Corporation
+ * Copyright (C) 2021-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
  */
 
-#include "level_zero/core/source/cache/linux/cache_reservation_impl_prelim.h"
+#include "level_zero/core/source/cache/linux/cache_reservation_impl.h"
 
 #include "shared/source/helpers/common_types.h"
 #include "shared/source/memory_manager/unified_memory_manager.h"
@@ -80,6 +80,10 @@ bool CacheReservationImpl::setCacheAdviceImpl(void *ptr, size_t regionSize, uint
     } else if (cacheRegion == l2CacheRegionId) {
         cacheRegionIdx = this->reservedL2CacheRegion;
         cacheRegionSize = this->reservedL2CacheSize;
+    }
+
+    if (cacheRegionIdx == NEO::CacheRegion::none) {
+        return false;
     }
 
     auto allocData = device.getDriverHandle()->getSvmAllocsManager()->getSVMAlloc(ptr);

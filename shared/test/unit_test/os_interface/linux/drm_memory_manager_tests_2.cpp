@@ -71,7 +71,7 @@ enum class KmdIsaFailingStep {
 MockedMemoryInfo *installMockedMemoryInfo(DrmMockCustom &drm) {
     std::vector<MemoryRegion> regionInfo(1);
     regionInfo[0].region = {static_cast<uint16_t>(drm.getIoctlHelper()->getDrmParamValue(DrmParam::memoryClassSystem)), 0};
-    drm.memoryInfo.reset(new MockedMemoryInfo(regionInfo, drm));
+    drm.memoryInfo = std::make_unique<MockedMemoryInfo>(regionInfo, drm);
     return static_cast<MockedMemoryInfo *>(drm.getMemoryInfo());
 }
 
@@ -216,9 +216,9 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenUserptrCoherencyRequiredAndUncache
     DebugManagerStateRestore restorer;
     debugManager.flags.ForceUncachedGmmUsageType.set(1llu << (static_cast<int64_t>(AllocationType::externalHostPtr) - 1));
 
-    auto ioctlHelper = new MockIoctlHelper(*mock);
+    auto ioctlHelper = std::make_unique<MockIoctlHelper>(*mock);
     ioctlHelper->isUserptrCoherencyRequiredResult = true;
-    mock->ioctlHelper.reset(ioctlHelper);
+    mock->ioctlHelper = std::move(ioctlHelper);
     mock->ioctlExpected.gemUserptr = 1;
     mock->ioctlExpected.gemClose = 1;
     mock->vmBindPatIndexProgrammingSupported = true;
@@ -1344,56 +1344,56 @@ TEST_F(DrmMemoryManagerBasic, givenDisabledAsyncDeleterFlagWhenMemoryManagerIsCr
 }
 
 TEST_F(DrmMemoryManagerBasic, givenDefaultDrmMemoryManagerWhenItIsQueriedForInternalHeapBaseThenInternalHeapBaseIsReturned) {
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false,
-                                                                                                    true,
-                                                                                                    true,
-                                                                                                    executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false,
+                                                                  true,
+                                                                  true,
+                                                                  executionEnvironment);
     auto heapBase = memoryManager->getGfxPartition(rootDeviceIndex)->getHeapBase(HeapIndex::heapInternalDeviceMemory);
     EXPECT_EQ(heapBase, memoryManager->getInternalHeapBaseAddress(rootDeviceIndex, true));
 }
 
 TEST_F(DrmMemoryManagerBasic, givenMemoryManagerWithEnabledHostMemoryValidationWhenFeatureIsQueriedThenTrueIsReturned) {
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false,
-                                                                                                    false,
-                                                                                                    true,
-                                                                                                    executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false,
+                                                                  false,
+                                                                  true,
+                                                                  executionEnvironment);
     ASSERT_NE(nullptr, memoryManager.get());
     EXPECT_TRUE(memoryManager->isValidateHostMemoryEnabled());
 }
 
 TEST_F(DrmMemoryManagerBasic, givenMemoryManagerWithDisabledHostMemoryValidationWhenFeatureIsQueriedThenFalseIsReturned) {
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false,
-                                                                                                    false,
-                                                                                                    false,
-                                                                                                    executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false,
+                                                                  false,
+                                                                  false,
+                                                                  executionEnvironment);
     ASSERT_NE(nullptr, memoryManager.get());
     EXPECT_FALSE(memoryManager->isValidateHostMemoryEnabled());
 }
 
 TEST_F(DrmMemoryManagerBasic, givenEnabledHostMemoryValidationWhenMemoryManagerIsCreatedThenPinBBIsCreated) {
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false,
-                                                                                                    false,
-                                                                                                    true,
-                                                                                                    executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false,
+                                                                  false,
+                                                                  true,
+                                                                  executionEnvironment);
     ASSERT_NE(nullptr, memoryManager.get());
     ASSERT_NE(nullptr, memoryManager->pinBBs[rootDeviceIndex]);
 }
 
 TEST_F(DrmMemoryManagerBasic, givenEnabledHostMemoryValidationAndForcePinWhenMemoryManagerIsCreatedThenPinBBIsCreated) {
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false,
-                                                                                                    true,
-                                                                                                    true,
-                                                                                                    executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false,
+                                                                  true,
+                                                                  true,
+                                                                  executionEnvironment);
     ASSERT_NE(nullptr, memoryManager.get());
     ASSERT_NE(nullptr, memoryManager->pinBBs[rootDeviceIndex]);
 }
 
 TEST_F(DrmMemoryManagerBasic, givenMemoryManagerWhenAllocateGraphicsMemoryIsCalledThenMemoryPoolIsSystem4KBPages) {
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(
         false,
         false,
         true,
-        executionEnvironment));
+        executionEnvironment);
 
     auto allocation = memoryManager->allocateGraphicsMemoryWithProperties(createAllocationProperties(rootDeviceIndex, MemoryConstants::pageSize, false));
     EXPECT_NE(nullptr, allocation);
@@ -1402,10 +1402,10 @@ TEST_F(DrmMemoryManagerBasic, givenMemoryManagerWhenAllocateGraphicsMemoryIsCall
 }
 
 TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenMemoryManagerWhenAllocateGraphicsMemoryWithPtrIsCalledThenMemoryPoolIsSystem4KBPages) {
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false,
-                                                                                                    false,
-                                                                                                    true,
-                                                                                                    *executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false,
+                                                                  false,
+                                                                  true,
+                                                                  *executionEnvironment);
     memoryManager->allRegisteredEngines[this->device->getRootDeviceIndex()] = EngineControlContainer{this->device->allEngines};
     for (auto &engine : memoryManager->getRegisteredEngines(this->device->getRootDeviceIndex())) {
         engine.osContext->incRefInternal();
@@ -1419,10 +1419,10 @@ TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenMemoryManagerWhenAlloc
 }
 
 TEST_F(DrmMemoryManagerBasic, givenMemoryManagerWhenCreateAllocationFromHandleIsCalledThenMemoryPoolIsSystemCpuInaccessible) {
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false,
-                                                                                                    false,
-                                                                                                    true,
-                                                                                                    executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false,
+                                                                  false,
+                                                                  true,
+                                                                  executionEnvironment);
     TestedDrmMemoryManager::OsHandleData osHandleData{1u};
     AllocationProperties properties(rootDeviceIndex, false, MemoryConstants::pageSize, AllocationType::sharedBuffer, false, {});
     auto allocation = memoryManager->createGraphicsAllocationFromSharedHandle(osHandleData, properties, false, false, true, nullptr);
@@ -1432,10 +1432,10 @@ TEST_F(DrmMemoryManagerBasic, givenMemoryManagerWhenCreateAllocationFromHandleIs
 }
 
 TEST_F(DrmMemoryManagerBasic, givenMemoryManagerWhenCreateAllocationFromHandleIsCalledThenAllocationIsNotRegisteredNorUnregistered) {
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false,
-                                                                                                    false,
-                                                                                                    true,
-                                                                                                    executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false,
+                                                                  false,
+                                                                  true,
+                                                                  executionEnvironment);
     TestedDrmMemoryManager::OsHandleData osHandleData{1u};
     AllocationProperties properties(rootDeviceIndex, false, MemoryConstants::pageSize, AllocationType::sharedBuffer, false, {});
 
@@ -1564,10 +1564,10 @@ TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenDisabledForcePinAndEna
     this->mock->ioctlExpected.gemUserptr = 1;
     EXPECT_THROW(
         {
-            std::unique_ptr<TestedDrmMemoryManager> memoryManager(new TestedDrmMemoryManager(false,
-                                                                                             false,
-                                                                                             true,
-                                                                                             *executionEnvironment));
+            auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false,
+                                                                          false,
+                                                                          true,
+                                                                          *executionEnvironment);
             EXPECT_NE(nullptr, memoryManager.get());
         },
         std::exception);
@@ -1578,7 +1578,7 @@ TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenDisabledForcePinAndEna
 
 TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenDisabledForcePinAndEnabledValidateHostMemoryWhenPopulateOsHandlesIsCalledThenHostMemoryIsValidated) {
 
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new TestedDrmMemoryManager(false, false, true, *executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, true, *executionEnvironment);
     memoryManager->allRegisteredEngines[this->device->getRootDeviceIndex()] = EngineControlContainer{this->device->allEngines};
     for (auto &engine : memoryManager->getRegisteredEngines(this->device->getRootDeviceIndex())) {
         engine.osContext->incRefInternal();
@@ -1622,7 +1622,7 @@ TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenDisabledForcePinAndEna
         size_t numberOfBosPinned;
     };
 
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new TestedDrmMemoryManager(false, false, true, *executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, true, *executionEnvironment);
     memoryManager->allRegisteredEngines[this->device->getRootDeviceIndex()] = EngineControlContainer{this->device->allEngines};
     for (auto &engine : memoryManager->getRegisteredEngines(this->device->getRootDeviceIndex())) {
         engine.osContext->incRefInternal();
@@ -1675,7 +1675,7 @@ TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenValidateHostPtrMemoryE
     mock->ioctlExpected.gemWait = 1;
     mock->ioctlExpected.gemClose = 2;
 
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false, true, true, *executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, true, true, *executionEnvironment);
     memoryManager->allRegisteredEngines[this->device->getRootDeviceIndex()] = EngineControlContainer{this->device->allEngines};
     for (auto &engine : memoryManager->getRegisteredEngines(this->device->getRootDeviceIndex())) {
         engine.osContext->incRefInternal();
@@ -1693,10 +1693,10 @@ TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenValidateHostPtrMemoryE
 }
 
 TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenEnabledHostMemoryValidationWhenValidHostPointerIsPassedToPopulateThenSuccessIsReturned) {
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false,
-                                                                                                    false,
-                                                                                                    true,
-                                                                                                    *executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false,
+                                                                  false,
+                                                                  true,
+                                                                  *executionEnvironment);
 
     memoryManager->allRegisteredEngines[this->device->getRootDeviceIndex()] = EngineControlContainer{this->device->allEngines};
     for (auto &engine : memoryManager->getRegisteredEngines(this->device->getRootDeviceIndex())) {
@@ -1719,7 +1719,7 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenForcePinAndHostMemoryValidationEna
     mock->ioctlExpected.gemWait = 1;     // in freeGraphicsAllocation
     mock->ioctlExpected.gemClose = 2;    // 1 pinBB, 1 small allocation
 
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false, true, true, *executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, true, true, *executionEnvironment);
     memoryManager->allRegisteredEngines[this->device->getRootDeviceIndex()] = EngineControlContainer{this->device->allEngines};
     for (auto &engine : memoryManager->getRegisteredEngines(this->device->getRootDeviceIndex())) {
         engine.osContext->incRefInternal();
@@ -1741,7 +1741,7 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenForcePinAndHostMemoryValidationEna
     mock->ioctlExpected.gemUserptr = 1;
     mock->ioctlExpected.gemClose = 1;
 
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false, true, true, *executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, true, true, *executionEnvironment);
 
     auto bo = memoryManager->pinBBs[rootDeviceIndex];
 
@@ -1770,7 +1770,7 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenForcePinAndHostMemoryValidationEna
     mock->ioctlExpected.gemUserptr = 1;
     mock->ioctlExpected.gemClose = 1;
 
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false, true, true, *executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, true, true, *executionEnvironment);
 
     EXPECT_NE(0ul, memoryManager->memoryForPinBBs.size());
     ASSERT_NE(nullptr, memoryManager->memoryForPinBBs[rootDeviceIndex]);
@@ -1786,7 +1786,7 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenForcePinAllowedAndNoPinBBInMemoryM
     mock->ioctlExpected.gemWait = 1;
     mock->ioctlExpected.gemClose = 1;
     mock->ioctlRes = -1;
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false, true, false, *executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, true, false, *executionEnvironment);
     memoryManager->allRegisteredEngines[this->device->getRootDeviceIndex()] = EngineControlContainer{this->device->allEngines};
     for (auto &engine : memoryManager->getRegisteredEngines(this->device->getRootDeviceIndex())) {
         engine.osContext->incRefInternal();
@@ -1815,7 +1815,7 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenNullptrOrZeroSizeWhenAllocateGraph
 
 TEST_F(DrmMemoryManagerBasic, givenDrmMemoryManagerWhenAllocateGraphicsMemoryForNonSvmHostPtrIsCalledWithNotAlignedPtrIsPassedThenAllocationIsCreated) {
     AllocationData allocationData;
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false, false, false, executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, executionEnvironment);
 
     allocationData.size = 13;
     allocationData.hostPtr = reinterpret_cast<const void *>(0x5001);
@@ -1831,7 +1831,7 @@ TEST_F(DrmMemoryManagerBasic, givenDrmMemoryManagerWhenAllocateGraphicsMemoryFor
 }
 TEST_F(DrmMemoryManagerBasic, givenDrmMemoryManagerWhenAllocateGraphicsMemoryForNonSvmHostPtrIsCalledThenCreateBosCalled) {
     AllocationData allocationData;
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false, false, false, executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, executionEnvironment);
 
     allocationData.size = 13;
     allocationData.hostPtr = reinterpret_cast<const void *>(0x5001);
@@ -1865,7 +1865,7 @@ uint32_t allocateNonSvmHostPtrAndCountCollapses(TestedDrmMemoryManager &memoryMa
 
 TEST_F(DrmMemoryManagerBasic, givenImportedHostPtrWith2MBAlignedStartWhenAllocatingNonSvmHostPtrThenWhole2MBPagesAreCollapsed) {
     AllocationData allocationData;
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false, false, false, executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, executionEnvironment);
     allocationData.size = 5 * MemoryConstants::megaByte + MemoryConstants::pageSize;
     allocationData.hostPtr = reinterpret_cast<const void *>(0x40000000);
     allocationData.rootDeviceIndex = rootDeviceIndex;
@@ -1879,7 +1879,7 @@ TEST_F(DrmMemoryManagerBasic, givenImportedHostPtrWith2MBAlignedStartWhenAllocat
 TEST_F(DrmMemoryManagerBasic, givenHugePageCollapseFailsWhenAllocatingImportedNonSvmHostPtrThenAllocationIsCreated) {
     VariableBackup<decltype(SysCalls::sysCallsMadviseCollapse)> madviseCollapseBackup(&SysCalls::sysCallsMadviseCollapse, [](void *, size_t) -> int { return -1; });
     AllocationData allocationData;
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false, false, false, executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, executionEnvironment);
     allocationData.size = 8 * MemoryConstants::megaByte;
     allocationData.hostPtr = reinterpret_cast<const void *>(0x40000000);
     allocationData.rootDeviceIndex = rootDeviceIndex;
@@ -1892,7 +1892,7 @@ TEST_F(DrmMemoryManagerBasic, givenHugePageCollapseFailsWhenAllocatingImportedNo
 
 TEST_F(DrmMemoryManagerBasic, givenImportedHostPtrWithStartNot2MBAlignedWhenAllocatingNonSvmHostPtrThenNothingIsCollapsed) {
     AllocationData allocationData;
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false, false, false, executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, executionEnvironment);
     allocationData.size = 8 * MemoryConstants::megaByte;
     allocationData.hostPtr = reinterpret_cast<const void *>(0x40001000);
     allocationData.rootDeviceIndex = rootDeviceIndex;
@@ -1903,7 +1903,7 @@ TEST_F(DrmMemoryManagerBasic, givenImportedHostPtrWithStartNot2MBAlignedWhenAllo
 
 TEST_F(DrmMemoryManagerBasic, givenImportedHostPtrSmallerThan2MBWhenAllocatingNonSvmHostPtrThenNothingIsCollapsed) {
     AllocationData allocationData;
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false, false, false, executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, executionEnvironment);
     allocationData.size = MemoryConstants::megaByte;
     allocationData.hostPtr = reinterpret_cast<const void *>(0x40000000);
     allocationData.rootDeviceIndex = rootDeviceIndex;
@@ -1914,7 +1914,7 @@ TEST_F(DrmMemoryManagerBasic, givenImportedHostPtrSmallerThan2MBWhenAllocatingNo
 
 TEST_F(DrmMemoryManagerBasic, givenHostPtrNotImportedWhenAllocatingNonSvmHostPtrThenNothingIsCollapsed) {
     AllocationData allocationData;
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false, false, false, executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, executionEnvironment);
     allocationData.size = 8 * MemoryConstants::megaByte;
     allocationData.hostPtr = reinterpret_cast<const void *>(0x40000000);
     allocationData.rootDeviceIndex = rootDeviceIndex;
@@ -1927,7 +1927,7 @@ TEST_F(DrmMemoryManagerBasic, givenHugePageCollapseDisabledWhenAllocatingImporte
     DebugManagerStateRestore restorer;
     debugManager.flags.EnableImportedHostPtrHugePageCollapse.set(0);
     AllocationData allocationData;
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false, false, false, executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, executionEnvironment);
     allocationData.size = 8 * MemoryConstants::megaByte;
     allocationData.hostPtr = reinterpret_cast<const void *>(0x40000000);
     allocationData.rootDeviceIndex = rootDeviceIndex;
@@ -1938,7 +1938,7 @@ TEST_F(DrmMemoryManagerBasic, givenHugePageCollapseDisabledWhenAllocatingImporte
 
 TEST_F(DrmMemoryManagerBasic, givenDrmMemoryManagerWhenAllocatingGreaterThan2GBThenCreateMoreThanOneBo) {
     AllocationData allocationData;
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false, false, false, executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, executionEnvironment);
 
     allocationData.size = MemoryConstants::gigaByte * 3;
     allocationData.hostPtr = reinterpret_cast<const void *>(0x5001);
@@ -1958,7 +1958,7 @@ TEST_F(DrmMemoryManagerBasic, givenDrmMemoryManagerWhenAllocatingGreaterThan2GBT
 
 TEST_F(DrmMemoryManagerBasic, givenDrmMemoryManagerWhenAllocatingSmallerThan2GBThenCreateOneBo) {
     AllocationData allocationData;
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false, false, false, executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, executionEnvironment);
 
     allocationData.size = MemoryConstants::gigaByte;
     allocationData.hostPtr = reinterpret_cast<const void *>(0x5001);
@@ -1979,7 +1979,7 @@ TEST_F(DrmMemoryManagerBasic, givenDrmMemoryManagerWhenAllocatingGreaterThan2GBA
     DebugManagerStateRestore dbgState;
     debugManager.flags.DoNotUseChunkedBosForHugeHostPtrAllocs.set(1);
     AllocationData allocationData;
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false, false, false, executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, executionEnvironment);
 
     allocationData.size = MemoryConstants::gigaByte * 3;
     allocationData.hostPtr = reinterpret_cast<const void *>(0x5001);
@@ -1999,7 +1999,7 @@ TEST_F(DrmMemoryManagerBasic, givenDrmMemoryManagerWhenAllocatingGreaterThan2GBA
 TEST_F(DrmMemoryManagerBasic, givenDrmMemoryManagerWhenAllocateGraphicsMemoryForNonSvmHostPtrThenObjectAlignedSizeIsUsedByAllocUserPtrWhenBiggerSizeAllocatedInHeap) {
     AllocationData allocationData;
     allocationData.rootDeviceIndex = rootDeviceIndex;
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false, false, false, executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, executionEnvironment);
 
     allocationData.size = 4 * MemoryConstants::megaByte + 16 * MemoryConstants::kiloByte;
     allocationData.hostPtr = reinterpret_cast<const void *>(0x10000000);
@@ -2023,7 +2023,7 @@ TEST_F(DrmMemoryManagerBasic, givenDrmMemoryManagerWhenAllocateGraphicsMemoryFor
 TEST_F(DrmMemoryManagerBasic, givenDrmMemoryManagerWhenAllocateGraphicsMemoryForNonSvmHostPtrThenGpuRangeWith2MBAlignmentIsAcquired) {
     AllocationData allocationData;
     allocationData.rootDeviceIndex = rootDeviceIndex;
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false, false, false, executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, executionEnvironment);
 
     allocationData.size = 2 * MemoryConstants::kiloByte;
     allocationData.hostPtr = reinterpret_cast<const void *>(0x1234);
@@ -2037,7 +2037,7 @@ TEST_F(DrmMemoryManagerBasic, givenDrmMemoryManagerWhenAllocateGraphicsMemoryFor
 TEST_F(DrmMemoryManagerBasic, givenDrmMemoryManagerWhenAllocateGraphicsMemoryForNonSvmHostPtrIsCalledButAllocationFailedThenNullPtrReturned) {
     AllocationData allocationData;
     allocationData.rootDeviceIndex = rootDeviceIndex;
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false, false, false, executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, executionEnvironment);
     memoryManager->getGfxPartition(rootDeviceIndex)->heapInit(HeapIndex::heapStandard, 0x0, 0x10000);
 
     allocationData.size = 64 * MemoryConstants::gigaByte;
@@ -2046,7 +2046,7 @@ TEST_F(DrmMemoryManagerBasic, givenDrmMemoryManagerWhenAllocateGraphicsMemoryFor
 }
 
 TEST_F(DrmMemoryManagerBasic, givenDrmMemoryManagerWhenAllocateGraphicsMemoryForNonSvmHostPtrFailsThenNullPtrReturnedAndAllocationIsNotRegistered) {
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false, false, false, executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, executionEnvironment);
     memoryManager->getGfxPartition(rootDeviceIndex)->heapInit(HeapIndex::heapStandard, 0x0, 0x10000);
     MockAllocationProperties properties(0u, 64 * MemoryConstants::gigaByte);
 
@@ -2069,7 +2069,7 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenDrmMemoryManagerWhenAllocateGraphi
 }
 
 TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenForcePinNotAllowedAndHostMemoryValidationEnabledWhenAllocationIsCreatedThenBufferObjectIsPinnedOnlyOnce) {
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new TestedDrmMemoryManager(false, false, true, *executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, true, *executionEnvironment);
     memoryManager->allRegisteredEngines[this->device->getRootDeviceIndex()] = EngineControlContainer{this->device->allEngines};
     for (auto &engine : memoryManager->getRegisteredEngines(this->device->getRootDeviceIndex())) {
         engine.osContext->incRefInternal();
@@ -2096,7 +2096,7 @@ TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenForcePinNotAllowedAndH
 }
 
 TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenForcePinNotAllowedAndHostMemoryValidationDisabledWhenAllocationIsCreatedThenBufferObjectIsNotPinned) {
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new TestedDrmMemoryManager(false, false, false, *executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, *executionEnvironment);
     memoryManager->allRegisteredEngines[this->device->getRootDeviceIndex()] = EngineControlContainer{this->device->allEngines};
     for (auto &engine : memoryManager->getRegisteredEngines(this->device->getRootDeviceIndex())) {
         engine.osContext->incRefInternal();
@@ -2122,7 +2122,7 @@ TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenForcePinNotAllowedAndH
 }
 
 TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenEnabledValidateHostMemoryWhenReadOnlyPointerCausesPinningFailWithEfaultThenPopulateOsHandlesMarksFragmentsToFree) {
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new TestedDrmMemoryManager(false, false, true, *executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, true, *executionEnvironment);
     memoryManager->allRegisteredEngines[this->device->getRootDeviceIndex()] = EngineControlContainer{this->device->allEngines};
     for (auto &engine : memoryManager->getRegisteredEngines(this->device->getRootDeviceIndex())) {
         engine.osContext->incRefInternal();
@@ -2175,7 +2175,7 @@ TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenEnabledValidateHostMem
 }
 
 TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenEnabledValidateHostMemoryWhenReadOnlyPointerCausesPinningFailWithEfaultThenPopulateOsHandlesDoesNotStoreTheFragments) {
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new TestedDrmMemoryManager(false, false, true, *executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, true, *executionEnvironment);
     memoryManager->allRegisteredEngines[this->device->getRootDeviceIndex()] = EngineControlContainer{this->device->allEngines};
     for (auto &engine : memoryManager->getRegisteredEngines(this->device->getRootDeviceIndex())) {
         engine.osContext->incRefInternal();
@@ -2226,7 +2226,7 @@ TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenEnabledValidateHostMem
 }
 
 TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenEnabledValidateHostMemoryWhenPopulateOsHandlesSucceedsThenFragmentIsStoredInHostPtrManager) {
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new TestedDrmMemoryManager(false, false, true, *executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, true, *executionEnvironment);
     memoryManager->allRegisteredEngines[this->device->getRootDeviceIndex()] = EngineControlContainer{this->device->allEngines};
     for (auto &engine : memoryManager->getRegisteredEngines(this->device->getRootDeviceIndex())) {
         engine.osContext->incRefInternal();
@@ -2256,7 +2256,7 @@ TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenEnabledValidateHostMem
 }
 
 TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenDrmMemoryManagerWhenCleanOsHandlesDeletesHandleDataThenOsHandleStorageIsSetToNullptr) {
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new TestedDrmMemoryManager(false, false, true, *executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, true, *executionEnvironment);
     ASSERT_NE(nullptr, memoryManager->pinBBs[device->getRootDeviceIndex()]);
     OsHandleStorage handleStorage;
     handleStorage.fragmentStorageData[0].osHandleStorage = new OsHandleLinux();
@@ -2289,7 +2289,7 @@ TEST_F(DrmMemoryManagerBasic, givenSpecificAddressSpaceWhenInitializingMemoryMan
 
 TEST_F(DrmMemoryManagerBasic, givenUnalignedHostPtrWithFlushL3RequiredWhenAllocateGraphicsMemoryThenSetCorrectPatIndex) {
     AllocationData allocationData;
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false, false, false, executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, executionEnvironment);
 
     memoryManager->reinitGfxPartition(MemoryConstants::max48BitAddress);
 
@@ -2325,7 +2325,7 @@ TEST_F(DrmMemoryManagerBasic, givenUnalignedHostPtrWithFlushL3RequiredWhenAlloca
 
 TEST_F(DrmMemoryManagerBasic, givenUnalignedHostPtrWithFlushL3RequiredWhenAllocatingNonSvmHostPtrThenPatIndexIsQueriedWithResourceInfoOfCacheableBufferGmm) {
     AllocationData allocationData;
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false, false, false, executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, executionEnvironment);
 
     memoryManager->reinitGfxPartition(MemoryConstants::max48BitAddress);
     memoryManager->createBufferObjectsForNonSvmHostPtrCallBase = false;
@@ -2350,7 +2350,7 @@ TEST_F(DrmMemoryManagerBasic, givenUnalignedHostPtrWithFlushL3RequiredWhenAlloca
 
 TEST_F(DrmMemoryManagerBasic, givenPatIndexProgrammingNotSupportedWhenAllocatingNonSvmHostPtrThenPatIndexIsQueriedWithResourceInfoOfAllocationGmm) {
     AllocationData allocationData;
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false, false, false, executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, executionEnvironment);
 
     memoryManager->reinitGfxPartition(MemoryConstants::max48BitAddress);
     memoryManager->createBufferObjectsForNonSvmHostPtrCallBase = false;
@@ -2512,7 +2512,7 @@ TEST_F(DrmMemoryManagerBasic, givenUnalignedHostPtrWithFlushL3RequiredAndDebugFl
     DebugManagerStateRestore restorer;
     debugManager.flags.Disable2WayCoherencyOverride.set(true);
     AllocationData allocationData;
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false, false, false, executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, executionEnvironment);
 
     memoryManager->reinitGfxPartition(MemoryConstants::max48BitAddress);
 
@@ -2532,7 +2532,7 @@ TEST_F(DrmMemoryManagerBasic, givenUnalignedHostPtrWithFlushL3RequiredAndDebugFl
 
 TEST_F(DrmMemoryManagerBasic, givenUnalignedHostPtrWithFlushL3NotRequiredWhenAllocateGraphicsMemoryThenSetCorrectPatIndex) {
     AllocationData allocationData;
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false, false, false, executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, executionEnvironment);
 
     memoryManager->reinitGfxPartition(MemoryConstants::max48BitAddress);
 
@@ -2549,7 +2549,7 @@ TEST_F(DrmMemoryManagerBasic, givenUnalignedHostPtrWithFlushL3NotRequiredWhenAll
 
 TEST_F(DrmMemoryManagerBasic, givenAlignedHostPtrWhenAllocateGraphicsMemoryThenSetCorrectPatIndex) {
     AllocationData allocationData;
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false, false, false, executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, executionEnvironment);
 
     memoryManager->reinitGfxPartition(MemoryConstants::max48BitAddress);
 
@@ -2571,7 +2571,7 @@ TEST_F(DrmMemoryManagerBasic, givenAlignedHostPtrWhenAllocateGraphicsMemoryThenS
 
 TEST_F(DrmMemoryManagerBasic, givenNonSvmHostPtrWhenAllocateGraphicsMemoryThenPatIndexIsObtainedFromGmm) {
     AllocationData allocationData;
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false, false, false, executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, executionEnvironment);
 
     memoryManager->reinitGfxPartition(MemoryConstants::max48BitAddress);
 
@@ -2588,7 +2588,7 @@ TEST_F(DrmMemoryManagerBasic, givenNonSvmHostPtrWhenAllocateGraphicsMemoryThenPa
 }
 
 TEST_F(DrmMemoryManagerBasic, givenImageOrSharedResourceCopyWhenGraphicsAllocationInDevicePoolIsAllocatedThenNullptrIsReturned) {
-    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false, false, false, executionEnvironment));
+    auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, executionEnvironment);
 
     MemoryManager::AllocationStatus status = MemoryManager::AllocationStatus::Error;
     AllocationData allocData;
@@ -3181,19 +3181,20 @@ struct DrmMemoryManagerMultipleSharedHandlesTest : public ::testing::Test {
         executionEnvironment = std::make_unique<MockExecutionEnvironment>(defaultHwInfo.get());
         auto &rootDeviceEnvironment = *executionEnvironment->rootDeviceEnvironments[0];
         rootDeviceEnvironment.osInterface = std::make_unique<OSInterface>();
-        drm = DrmMockCustom::create(rootDeviceEnvironment).release();
-        rootDeviceEnvironment.osInterface->setDriverModel(std::unique_ptr<DriverModel>(drm));
+        rootDeviceEnvironment.osInterface->setDriverModel(DrmMockCustom::create(rootDeviceEnvironment));
+        drm = rootDeviceEnvironment.osInterface->getDriverModel()->as<DrmMockCustom>();
         rootDeviceEnvironment.memoryOperationsInterface = DrmMemoryOperationsHandler::create(*drm, 0u, false);
         rootDeviceEnvironment.initGmm();
-        memoryManager = new TestedDrmMemoryManager(*executionEnvironment);
-        executionEnvironment->memoryManager.reset(memoryManager);
+        auto memoryManagerOwner = std::make_unique<TestedDrmMemoryManager>(*executionEnvironment);
+        memoryManager = memoryManagerOwner.get();
+        executionEnvironment->memoryManager = std::move(memoryManagerOwner);
         drm->outputHandle = 2u;
     }
 
     void installSystemMemoryInfo() {
         std::vector<MemoryRegion> regionInfo(1);
         regionInfo[0].region = {drm_i915_gem_memory_class::I915_MEMORY_CLASS_SYSTEM, 0};
-        drm->memoryInfo.reset(new MemoryInfo(regionInfo, *drm));
+        drm->memoryInfo = std::make_unique<MemoryInfo>(regionInfo, *drm);
         drm->memoryInfoQueried = true;
     }
 
@@ -4235,16 +4236,17 @@ struct DrmMemoryManagerMultipleSharedHandlesFailureInjectionTest : public Memory
         executionEnvironment = std::make_unique<MockExecutionEnvironment>(defaultHwInfo.get());
         auto &rootDeviceEnvironment = *executionEnvironment->rootDeviceEnvironments[0];
         rootDeviceEnvironment.osInterface = std::make_unique<OSInterface>();
-        drm = DrmMockCustom::create(rootDeviceEnvironment).release();
-        rootDeviceEnvironment.osInterface->setDriverModel(std::unique_ptr<DriverModel>(drm));
+        rootDeviceEnvironment.osInterface->setDriverModel(DrmMockCustom::create(rootDeviceEnvironment));
+        drm = rootDeviceEnvironment.osInterface->getDriverModel()->as<DrmMockCustom>();
         rootDeviceEnvironment.memoryOperationsInterface = DrmMemoryOperationsHandler::create(*drm, 0u, false);
         rootDeviceEnvironment.initGmm();
-        memoryManager = new TestedDrmMemoryManager(*executionEnvironment);
-        executionEnvironment->memoryManager.reset(memoryManager);
+        auto memoryManagerOwner = std::make_unique<TestedDrmMemoryManager>(*executionEnvironment);
+        memoryManager = memoryManagerOwner.get();
+        executionEnvironment->memoryManager = std::move(memoryManagerOwner);
         drm->outputHandle = 2u;
         std::vector<MemoryRegion> regionInfo(1);
         regionInfo[0].region = {drm_i915_gem_memory_class::I915_MEMORY_CLASS_SYSTEM, 0};
-        drm->memoryInfo.reset(new MemoryInfo(regionInfo, *drm));
+        drm->memoryInfo = std::make_unique<MemoryInfo>(regionInfo, *drm);
         drm->memoryInfoQueried = true;
     }
 
@@ -4299,7 +4301,7 @@ TEST_F(DrmAllocationTests, givenResourceRegistrationEnabledWhenAllocationTypeSho
     for (uint32_t i = 3; i < 3 + static_cast<uint32_t>(DrmResourceClass::maxSize); i++) {
         ioctlHelper->classHandles.push_back(i);
     }
-    drm.ioctlHelper.reset(ioctlHelper.release());
+    drm.ioctlHelper = std::move(ioctlHelper);
 
     {
         MockBufferObject bo(rootDeviceIndex, &drm, 3, 0, 0, 1);
@@ -4362,7 +4364,7 @@ TEST_F(DrmAllocationTests, givenResourceRegistrationEnabledWhenAllocationTypeSho
     for (uint32_t i = 3; i < 3 + static_cast<uint32_t>(DrmResourceClass::maxSize); i++) {
         ioctlHelper->classHandles.push_back(i);
     }
-    drm.ioctlHelper.reset(ioctlHelper.release());
+    drm.ioctlHelper = std::move(ioctlHelper);
 
     {
         MockBufferObject bo(rootDeviceIndex, &drm, 3, 0, 0, 1);
@@ -4379,7 +4381,7 @@ TEST_F(DrmAllocationTests, givenResourceRegistrationNotEnabledWhenRegisteringBin
     DrmMockResources drm(*executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]);
     auto ioctlHelper = std::make_unique<MockIoctlHelperPrelimResourceRegistration>(drm);
     EXPECT_EQ(0u, ioctlHelper->classHandles.size());
-    drm.ioctlHelper.reset(ioctlHelper.release());
+    drm.ioctlHelper = std::move(ioctlHelper);
 
     MockBufferObject bo(rootDeviceIndex, &drm, 3, 0, 0, 1);
     MockDrmAllocation allocation(rootDeviceIndex, AllocationType::debugContextSaveArea, MemoryPool::system4KBPages);
@@ -4395,9 +4397,9 @@ TEST(DrmMemoryManager, givenTrackedAllocationTypeAndDebuggingDisabledWhenAllocat
     executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]->initGmm();
     executionEnvironment->setDebuggingMode(DebuggingMode::disabled);
 
-    auto mockDrm = new DrmMockResources(*executionEnvironment->rootDeviceEnvironments[0]);
     executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]->osInterface = std::make_unique<OSInterface>();
-    executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]->osInterface->setDriverModel(std::unique_ptr<DriverModel>(mockDrm));
+    executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]->osInterface->setDriverModel(std::make_unique<DrmMockResources>(*executionEnvironment->rootDeviceEnvironments[0]));
+    auto mockDrm = executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]->osInterface->getDriverModel()->as<DrmMockResources>();
     auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, *executionEnvironment);
 
     EXPECT_FALSE(mockDrm->resourceRegistrationEnabled());
@@ -4418,15 +4420,15 @@ TEST(DrmMemoryManager, givenResourceRegistrationEnabledAndAllocTypeToCaptureWhen
     executionEnvironment->rootDeviceEnvironments[0]->initGmm();
     executionEnvironment->setDebuggingMode(DebuggingMode::online);
 
-    auto mockDrm = new DrmMockResources(*executionEnvironment->rootDeviceEnvironments[0]);
     executionEnvironment->rootDeviceEnvironments[0]->osInterface = std::make_unique<OSInterface>();
-    executionEnvironment->rootDeviceEnvironments[0]->osInterface->setDriverModel(std::unique_ptr<DriverModel>(mockDrm));
+    executionEnvironment->rootDeviceEnvironments[0]->osInterface->setDriverModel(std::make_unique<DrmMockResources>(*executionEnvironment->rootDeviceEnvironments[0]));
+    auto mockDrm = executionEnvironment->rootDeviceEnvironments[0]->osInterface->getDriverModel()->as<DrmMockResources>();
     auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, *executionEnvironment);
 
     // mock resource registration enabling by storing class handles
     auto ioctlHelper = std::make_unique<MockIoctlHelperPrelimResourceRegistration>(*mockDrm);
     ioctlHelper->classHandles.push_back(1);
-    mockDrm->ioctlHelper.reset(ioctlHelper.release());
+    mockDrm->ioctlHelper = std::move(ioctlHelper);
 
     MockBufferObject bo(rootDeviceIndex, mockDrm, 3, 0, 0, 1);
     MockDrmAllocation allocation(rootDeviceIndex, AllocationType::scratchSurface, MemoryPool::system4KBPages);
@@ -4448,14 +4450,14 @@ TEST(DrmMemoryManager, givenResourceRegistrationEnabledWhenRegisteringAllocation
     executionEnvironment->rootDeviceEnvironments[0]->initGmm();
     executionEnvironment->setDebuggingMode(DebuggingMode::online);
 
-    auto mockDrm = new DrmMockResources(*executionEnvironment->rootDeviceEnvironments[0]);
     executionEnvironment->rootDeviceEnvironments[0]->osInterface = std::make_unique<OSInterface>();
-    executionEnvironment->rootDeviceEnvironments[0]->osInterface->setDriverModel(std::unique_ptr<DriverModel>(mockDrm));
+    executionEnvironment->rootDeviceEnvironments[0]->osInterface->setDriverModel(std::make_unique<DrmMockResources>(*executionEnvironment->rootDeviceEnvironments[0]));
+    auto mockDrm = executionEnvironment->rootDeviceEnvironments[0]->osInterface->getDriverModel()->as<DrmMockResources>();
     auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, *executionEnvironment);
 
     auto ioctlHelper = std::make_unique<MockIoctlHelperPrelimResourceRegistration>(*mockDrm);
     ioctlHelper->classHandles.push_back(1);
-    mockDrm->ioctlHelper.reset(ioctlHelper.release());
+    mockDrm->ioctlHelper = std::move(ioctlHelper);
 
     MockBufferObject bo(rootDeviceIndex, mockDrm, 3, 0, 0, 1);
     MockDrmAllocation allocation(rootDeviceIndex, AllocationType::debugContextSaveArea, MemoryPool::system4KBPages);
@@ -4474,9 +4476,9 @@ TEST(DrmMemoryManager, givenTrackedAllocationTypeWhenAllocatingThenAllocationIsR
     executionEnvironment->rootDeviceEnvironments[0]->initGmm();
     executionEnvironment->setDebuggingMode(DebuggingMode::online);
 
-    auto mockDrm = new DrmMockResources(*executionEnvironment->rootDeviceEnvironments[0]);
     executionEnvironment->rootDeviceEnvironments[0]->osInterface = std::make_unique<OSInterface>();
-    executionEnvironment->rootDeviceEnvironments[0]->osInterface->setDriverModel(std::unique_ptr<DriverModel>(mockDrm));
+    executionEnvironment->rootDeviceEnvironments[0]->osInterface->setDriverModel(std::make_unique<DrmMockResources>(*executionEnvironment->rootDeviceEnvironments[0]));
+    auto mockDrm = executionEnvironment->rootDeviceEnvironments[0]->osInterface->getDriverModel()->as<DrmMockResources>();
     executionEnvironment->rootDeviceEnvironments[0]->initGmm();
     auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, *executionEnvironment);
 
@@ -4485,7 +4487,7 @@ TEST(DrmMemoryManager, givenTrackedAllocationTypeWhenAllocatingThenAllocationIsR
     for (uint32_t i = 3; i < 3 + static_cast<uint32_t>(DrmResourceClass::maxSize); i++) {
         ioctlHelper->classHandles.push_back(i);
     }
-    mockDrm->ioctlHelper.reset(ioctlHelper.release());
+    mockDrm->ioctlHelper = std::move(ioctlHelper);
 
     EXPECT_TRUE(mockDrm->resourceRegistrationEnabled());
 
@@ -4509,9 +4511,9 @@ TEST(DrmMemoryManager, givenTrackedAllocationTypeWhenFreeingThenRegisteredHandle
     executionEnvironment->rootDeviceEnvironments[0]->initGmm();
     executionEnvironment->setDebuggingMode(DebuggingMode::online);
 
-    auto mockDrm = new DrmMockResources(*executionEnvironment->rootDeviceEnvironments[0]);
     executionEnvironment->rootDeviceEnvironments[0]->osInterface = std::make_unique<OSInterface>();
-    executionEnvironment->rootDeviceEnvironments[0]->osInterface->setDriverModel(std::unique_ptr<DriverModel>(mockDrm));
+    executionEnvironment->rootDeviceEnvironments[0]->osInterface->setDriverModel(std::make_unique<DrmMockResources>(*executionEnvironment->rootDeviceEnvironments[0]));
+    auto mockDrm = executionEnvironment->rootDeviceEnvironments[0]->osInterface->getDriverModel()->as<DrmMockResources>();
     auto memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, *executionEnvironment);
 
     auto ioctlHelper = std::make_unique<MockIoctlHelperPrelimResourceRegistration>(*mockDrm);
@@ -4519,7 +4521,7 @@ TEST(DrmMemoryManager, givenTrackedAllocationTypeWhenFreeingThenRegisteredHandle
     for (uint32_t i = 3; i < 3 + static_cast<uint32_t>(DrmResourceClass::maxSize); i++) {
         ioctlHelper->classHandles.push_back(i);
     }
-    mockDrm->ioctlHelper.reset(ioctlHelper.release());
+    mockDrm->ioctlHelper = std::move(ioctlHelper);
 
     EXPECT_TRUE(mockDrm->resourceRegistrationEnabled());
 
@@ -4545,9 +4547,9 @@ TEST(DrmMemoryManager, givenEnabledResourceRegistrationWhenSshIsAllocatedThenItI
     executionEnvironment->rootDeviceEnvironments[0]->initGmm();
     executionEnvironment->setDebuggingMode(DebuggingMode::online);
 
-    auto mockDrm = new DrmMockResources(*executionEnvironment->rootDeviceEnvironments[0]);
     executionEnvironment->rootDeviceEnvironments[0]->osInterface = std::make_unique<OSInterface>();
-    executionEnvironment->rootDeviceEnvironments[0]->osInterface->setDriverModel(std::unique_ptr<DriverModel>(mockDrm));
+    executionEnvironment->rootDeviceEnvironments[0]->osInterface->setDriverModel(std::make_unique<DrmMockResources>(*executionEnvironment->rootDeviceEnvironments[0]));
+    auto mockDrm = executionEnvironment->rootDeviceEnvironments[0]->osInterface->getDriverModel()->as<DrmMockResources>();
     executionEnvironment->rootDeviceEnvironments[0]->memoryOperationsInterface = DrmMemoryOperationsHandler::create(*mockDrm, 0u, false);
     executionEnvironment->memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, *executionEnvironment);
 
@@ -4556,7 +4558,7 @@ TEST(DrmMemoryManager, givenEnabledResourceRegistrationWhenSshIsAllocatedThenItI
     for (uint32_t i = 3; i < 3 + static_cast<uint32_t>(DrmResourceClass::maxSize); i++) {
         ioctlHelper->classHandles.push_back(i);
     }
-    mockDrm->ioctlHelper.reset(ioctlHelper.release());
+    mockDrm->ioctlHelper = std::move(ioctlHelper);
     EXPECT_TRUE(mockDrm->resourceRegistrationEnabled());
 
     auto device = std::unique_ptr<MockDevice>(MockDevice::create<MockDevice>(executionEnvironment, 0));
@@ -4583,7 +4585,7 @@ TEST(DrmMemoryManager, givenNullBoWhenRegisteringBindExtHandleThenEarlyReturn) {
     for (uint32_t i = 3; i < 3 + static_cast<uint32_t>(DrmResourceClass::maxSize); i++) {
         ioctlHelper->classHandles.push_back(i);
     }
-    mockDrm->ioctlHelper.reset(ioctlHelper.release());
+    mockDrm->ioctlHelper = std::move(ioctlHelper);
 
     EXPECT_TRUE(mockDrm->resourceRegistrationEnabled());
 
@@ -4601,7 +4603,7 @@ TEST_F(DrmAllocationTests, givenResourceRegistrationEnabledWhenAllocationIsRegis
     auto ioctlHelper = std::make_unique<MockIoctlHelperPrelimResourceRegistration>(drm);
 
     ioctlHelper->classHandles.push_back(1);
-    drm.ioctlHelper.reset(ioctlHelper.release());
+    drm.ioctlHelper = std::move(ioctlHelper);
 
     MockBufferObject bo(rootDeviceIndex, &drm, 3, 0, 0, 1);
     MockDrmAllocation allocation(rootDeviceIndex, AllocationType::debugContextSaveArea, MemoryPool::system4KBPages);
@@ -4621,7 +4623,7 @@ TEST_F(DrmAllocationTests, givenResourceRegistrationEnabledAndTileInstancedIsaWh
     for (uint32_t i = 3; i < 3 + static_cast<uint32_t>(DrmResourceClass::maxSize); i++) {
         ioctlHelper->classHandles.push_back(i);
     }
-    drm.ioctlHelper.reset(ioctlHelper.release());
+    drm.ioctlHelper = std::move(ioctlHelper);
     drm.registeredClass = DrmResourceClass::maxSize;
 
     MockBufferObject bo(rootDeviceIndex, &drm, 3, 0, 0, 1);
@@ -4647,7 +4649,7 @@ TEST_F(DrmAllocationTests, givenResourceRegistrationEnabledAndSingleInstanceIsaW
     for (uint32_t i = 3; i < 3 + static_cast<uint32_t>(DrmResourceClass::maxSize); i++) {
         ioctlHelper->classHandles.push_back(i);
     }
-    drm.ioctlHelper.reset(ioctlHelper.release());
+    drm.ioctlHelper = std::move(ioctlHelper);
     drm.registeredClass = DrmResourceClass::maxSize;
 
     MockBufferObject bo(rootDeviceIndex, &drm, 3, 0, 0, 1);
@@ -4671,7 +4673,7 @@ TEST_F(DrmAllocationTests, givenResourceRegistrationEnabledWhenIsaIsRegisteredTh
     for (uint32_t i = 3; i < 3 + static_cast<uint32_t>(DrmResourceClass::maxSize); i++) {
         ioctlHelper->classHandles.push_back(i);
     }
-    drm.ioctlHelper.reset(ioctlHelper.release());
+    drm.ioctlHelper = std::move(ioctlHelper);
     drm.registeredClass = DrmResourceClass::maxSize;
 
     MockBufferObject bo(rootDeviceIndex, &drm, 3, 0, 0, 1);
@@ -4697,7 +4699,7 @@ TEST_F(DrmAllocationTests, givenResourceRegistrationEnabledAndSubDeviceBitfieldS
     for (uint32_t i = 3; i < 3 + static_cast<uint32_t>(DrmResourceClass::maxSize); i++) {
         ioctlHelper->classHandles.push_back(i);
     }
-    drm.ioctlHelper.reset(ioctlHelper.release());
+    drm.ioctlHelper = std::move(ioctlHelper);
     drm.registeredClass = DrmResourceClass::maxSize;
 
     MockBufferObject bo(rootDeviceIndex, &drm, 3, 0, 0, 1);
@@ -4735,7 +4737,7 @@ TEST_F(DrmAllocationTests, givenResourceRegistrationEnabledAndSubDeviceBitfieldN
     for (uint32_t i = 3; i < 3 + static_cast<uint32_t>(DrmResourceClass::maxSize); i++) {
         ioctlHelper->classHandles.push_back(i);
     }
-    drm.ioctlHelper.reset(ioctlHelper.release());
+    drm.ioctlHelper = std::move(ioctlHelper);
     drm.registeredClass = DrmResourceClass::maxSize;
 
     MockBufferObject bo(rootDeviceIndex, &drm, 3, 0, 0, 1);
@@ -4772,7 +4774,7 @@ TEST_F(DrmAllocationTests, givenTwoBufferObjectsAndTileInstancedSbaAndSubDeviceB
     for (uint32_t i = 3; i < 3 + static_cast<uint32_t>(DrmResourceClass::maxSize); i++) {
         ioctlHelper->classHandles.push_back(i);
     }
-    drm.ioctlHelper.reset(ioctlHelper.release());
+    drm.ioctlHelper = std::move(ioctlHelper);
     drm.registeredClass = DrmResourceClass::maxSize;
 
     MockBufferObject bo0(rootDeviceIndex, &drm, 3, 0, 0, 1);
@@ -4814,7 +4816,7 @@ TEST_F(DrmAllocationTests, givenResourceRegistrationEnabledWhenSbaTrackingBuffer
     for (uint32_t i = 3; i < 3 + static_cast<uint32_t>(DrmResourceClass::maxSize); i++) {
         ioctlHelper->classHandles.push_back(i);
     }
-    drm.ioctlHelper.reset(ioctlHelper.release());
+    drm.ioctlHelper = std::move(ioctlHelper);
     drm.registeredClass = DrmResourceClass::maxSize;
 
     MockBufferObject bo(rootDeviceIndex, &drm, 3, 0, 0, 1);
@@ -4867,7 +4869,7 @@ TEST_F(DrmAllocationTests, givenDrmAllocationWhenCacheRegionIsNotSetThenReturnFa
     l3CacheParameters.maxSize = 32 * MemoryConstants::kiloByte;
     l3CacheParameters.maxNumRegions = 2;
     l3CacheParameters.maxNumWays = 32;
-    drm.cacheInfo.reset(new MockCacheInfo(*drm.getIoctlHelper(), l2CacheParameters, l3CacheParameters));
+    drm.cacheInfo = std::make_unique<MockCacheInfo>(*drm.getIoctlHelper(), l2CacheParameters, l3CacheParameters);
 
     MockDrmAllocation allocation(rootDeviceIndex, AllocationType::buffer, MemoryPool::localMemory);
 
@@ -4884,7 +4886,7 @@ TEST_F(DrmAllocationTests, givenDrmAllocationWhenCacheRegionIsSetSuccessfullyThe
     l3CacheParameters.maxSize = 32 * MemoryConstants::kiloByte;
     l3CacheParameters.maxNumRegions = 2;
     l3CacheParameters.maxNumWays = 32;
-    drm.cacheInfo.reset(new MockCacheInfo(*drm.getIoctlHelper(), l2CacheParameters, l3CacheParameters));
+    drm.cacheInfo = std::make_unique<MockCacheInfo>(*drm.getIoctlHelper(), l2CacheParameters, l3CacheParameters);
 
     MockDrmAllocation allocation(rootDeviceIndex, AllocationType::buffer, MemoryPool::localMemory);
     auto &productHelper = executionEnvironment->rootDeviceEnvironments[0]->getHelper<ProductHelper>();
@@ -4908,7 +4910,7 @@ TEST_F(DrmAllocationTests, givenDrmAllocationWhenCacheRegionIsSetSuccessfullyThe
     l3CacheParameters.maxSize = 32 * MemoryConstants::kiloByte;
     l3CacheParameters.maxNumRegions = 2;
     l3CacheParameters.maxNumWays = 32;
-    drm.cacheInfo.reset(new MockCacheInfo(*drm.getIoctlHelper(), l2CacheParameters, l3CacheParameters));
+    drm.cacheInfo = std::make_unique<MockCacheInfo>(*drm.getIoctlHelper(), l2CacheParameters, l3CacheParameters);
 
     MockBufferObject bo(rootDeviceIndex, &drm, 3, 0, 0, 1);
     MockDrmAllocation allocation(rootDeviceIndex, AllocationType::buffer, MemoryPool::localMemory);
@@ -4944,7 +4946,7 @@ TEST_F(DrmAllocationTests, givenPatIndexProgrammingSupportedWhenCacheAdviceIsSet
     l3CacheParameters.maxSize = 32 * MemoryConstants::kiloByte;
     l3CacheParameters.maxNumRegions = 2;
     l3CacheParameters.maxNumWays = 32;
-    drm.cacheInfo.reset(new MockCacheInfo(*drm.getIoctlHelper(), l2CacheParameters, l3CacheParameters));
+    drm.cacheInfo = std::make_unique<MockCacheInfo>(*drm.getIoctlHelper(), l2CacheParameters, l3CacheParameters);
 
     MockBufferObject bo(rootDeviceIndex, &drm, 3, 0, 0, 1);
     MockDrmAllocation allocation(rootDeviceIndex, AllocationType::buffer, MemoryPool::localMemory);
@@ -4956,6 +4958,30 @@ TEST_F(DrmAllocationTests, givenPatIndexProgrammingSupportedWhenCacheAdviceIsSet
     EXPECT_TRUE(allocation.setCacheAdvice(&drm, 1024, CacheRegion::region1, false));
     EXPECT_EQ(closPatIndex, bo.peekPatIndex());
     EXPECT_EQ(queriesBefore, mockClientContext->getPatIndexQueryCalled);
+
+    EXPECT_TRUE(allocation.setCacheAdvice(&drm, 0, CacheRegion::defaultRegion, false));
+    EXPECT_EQ(CacheRegion::defaultRegion, bo.peekCacheRegion());
+}
+
+TEST_F(DrmAllocationTests, givenBufferObjectsInDefaultCacheRegionWhenCacheAdviceForDefaultRegionIsSetThenCreationPatIndexIsKept) {
+    const uint32_t rootDeviceIndex = 0u;
+    DrmMock drm(*executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]);
+
+    CacheReservationParameters l2CacheParameters{};
+    CacheReservationParameters l3CacheParameters{};
+    l3CacheParameters.maxSize = 32 * MemoryConstants::kiloByte;
+    l3CacheParameters.maxNumRegions = 2;
+    l3CacheParameters.maxNumWays = 32;
+    drm.cacheInfo = std::make_unique<MockCacheInfo>(*drm.getIoctlHelper(), l2CacheParameters, l3CacheParameters);
+
+    constexpr uint64_t creationPatIndex = 19u;
+    MockBufferObject bo(rootDeviceIndex, &drm, creationPatIndex, 0, 0, 1);
+    MockDrmAllocation allocation(rootDeviceIndex, AllocationType::bufferHostMemory, MemoryPool::system4KBPages);
+    allocation.bufferObjects[0] = &bo;
+
+    EXPECT_TRUE(allocation.setCacheAdvice(&drm, 0, CacheRegion::defaultRegion, true));
+    EXPECT_EQ(creationPatIndex, bo.peekPatIndex());
+    EXPECT_EQ(CacheRegion::defaultRegion, bo.peekCacheRegion());
 }
 
 TEST_F(DrmAllocationTests, givenDrmAllocationWhenBufferObjectIsCreatedThenApplyDefaultCachePolicy) {
@@ -5334,7 +5360,7 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenDrmAllocationWithHostPtrWhenItIsCr
     l3CacheParameters.maxSize = 32 * MemoryConstants::kiloByte;
     l3CacheParameters.maxNumRegions = 2;
     l3CacheParameters.maxNumWays = 32;
-    drm->cacheInfo.reset(new MockCacheInfo(*drm->getIoctlHelper(), l2CacheParameters, l3CacheParameters));
+    drm->cacheInfo = std::make_unique<MockCacheInfo>(*drm->getIoctlHelper(), l2CacheParameters, l3CacheParameters);
 
     auto ptr = reinterpret_cast<void *>(0x1000);
     auto size = MemoryConstants::pageSize;
@@ -5528,8 +5554,9 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenCustomAlignmentWhenWddmMemoryManag
 }
 
 HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenDrmManagerWithLocalMemoryWhenGettingGlobalMemoryPercentThenValueDependsOnWhetherLocalMemorySizeIsNetOfKmdReservations) {
-    auto mockIoctlHelper = new MockIoctlHelper(*mock);
-    mock->ioctlHelper.reset(mockIoctlHelper);
+    auto mockIoctlHelperOwner = std::make_unique<MockIoctlHelper>(*mock);
+    auto mockIoctlHelper = mockIoctlHelperOwner.get();
+    mock->ioctlHelper = std::move(mockIoctlHelperOwner);
 
     TestedDrmMemoryManager memoryManager(true, false, false, *executionEnvironment);
 
@@ -5541,8 +5568,9 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenDrmManagerWithLocalMemoryWhenGetti
 }
 
 HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenDrmManagerWithoutLocalMemoryWhenGettingGlobalMemoryPercentThenValueDoesNotDependOnWhetherLocalMemorySizeIsNetOfKmdReservations) {
-    auto mockIoctlHelper = new MockIoctlHelper(*mock);
-    mock->ioctlHelper.reset(mockIoctlHelper);
+    auto mockIoctlHelperOwner = std::make_unique<MockIoctlHelper>(*mock);
+    auto mockIoctlHelper = mockIoctlHelperOwner.get();
+    mock->ioctlHelper = std::move(mockIoctlHelperOwner);
 
     TestedDrmMemoryManager memoryManager(false, false, false, *executionEnvironment);
 
@@ -5558,7 +5586,7 @@ struct DrmMemoryManagerToTestLockInLocalMemory : public TestedDrmMemoryManager {
         : TestedDrmMemoryManager(true, false, false, executionEnvironment) {}
 
     void *lockBufferObject(BufferObject *bo) override {
-        lockedLocalMemory.reset(new uint8_t[bo->peekSize()]);
+        lockedLocalMemory = std::make_unique_for_overwrite<uint8_t[]>(bo->peekSize());
         return lockedLocalMemory.get();
     }
     std::unique_ptr<uint8_t[]> lockedLocalMemory;
@@ -5939,9 +5967,9 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerWithLocalMemoryTest, givenMultipleLocalMemory
 }
 
 HWTEST_TEMPLATED_F(DrmMemoryManagerWithLocalMemoryTest, Given2MBLocalMemAlignmentEnabledWhenAllocatingSvmCpuAllocLargerThan2MBThenAlignStorageSizeTo2MB) {
-    auto mockProductHelper = new MockProductHelper;
-    executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]->productHelper.reset(mockProductHelper);
+    auto mockProductHelper = std::make_unique<MockProductHelper>();
     mockProductHelper->is2MBLocalMemAlignmentEnabledResult = true;
+    executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]->productHelper = std::move(mockProductHelper);
 
     ASSERT_TRUE(executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]->productHelper->is2MBLocalMemAlignmentEnabled());
 
@@ -6272,7 +6300,8 @@ HWTEST2_TEMPLATED_F(DrmMemoryManagerTest, givenDrmMemoryManagerWhenSetSharedSyst
         size_t vmIdsSizeCalled = 0;
     };
 
-    auto mockIoctlHelper = new MyMockIoctlHelper(*mock);
+    auto mockIoctlHelperOwner = std::make_unique<MyMockIoctlHelper>(*mock);
+    auto mockIoctlHelper = mockIoctlHelperOwner.get();
 
     std::vector<MemoryRegion> regionInfo{
         {{drm_i915_gem_memory_class::I915_MEMORY_CLASS_SYSTEM, 0}, 1024, 0},
@@ -6283,9 +6312,9 @@ HWTEST2_TEMPLATED_F(DrmMemoryManagerTest, givenDrmMemoryManagerWhenSetSharedSyst
     auto &drm0 = static_cast<DrmMockCustom &>(memoryManager.getDrm(device0->getRootDeviceIndex()));
     auto &drm1 = static_cast<DrmMockCustom &>(memoryManager.getDrm(device1->getRootDeviceIndex()));
 
-    drm0.memoryInfo.reset(new MemoryInfo(regionInfo, drm0));
-    drm1.memoryInfo.reset(new MemoryInfo(regionInfo, drm1));
-    drm0.ioctlHelper.reset(mockIoctlHelper);
+    drm0.memoryInfo = std::make_unique<MemoryInfo>(regionInfo, drm0);
+    drm1.memoryInfo = std::make_unique<MemoryInfo>(regionInfo, drm1);
+    drm0.ioctlHelper = std::move(mockIoctlHelperOwner);
     drm0.ioctlExpected.total = -1;
     drm1.ioctlExpected.total = -1;
 

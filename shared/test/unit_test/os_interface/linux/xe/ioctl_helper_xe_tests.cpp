@@ -150,7 +150,7 @@ struct GemCreateExtFixture {
         auto &rootDeviceEnvironment = *executionEnvironment.rootDeviceEnvironments[0];
         rootDeviceEnvironment.osInterface = std::make_unique<OSInterface>();
         rootDeviceEnvironment.osInterface->setDriverModel(std::make_unique<DrmMockTime>(mockFd, rootDeviceEnvironment));
-        executionEnvironment.memoryManager.reset(new TestedDrmMemoryManager{executionEnvironment});
+        executionEnvironment.memoryManager = std::make_unique<TestedDrmMemoryManager>(executionEnvironment);
     }
     void tearDown() {}
 
@@ -294,7 +294,7 @@ TEST_F(IoctlHelperXeTest, givenIoctlHelperXeWhenCallGemCreateAndNoLocalMemoryThe
     ASSERT_NE(nullptr, xeIoctlHelper);
 
     xeIoctlHelper->initialize();
-    drm->memoryInfo.reset(xeIoctlHelper->createMemoryInfo().release());
+    drm->memoryInfo = xeIoctlHelper->createMemoryInfo();
 
     uint64_t size = 1234;
     uint32_t memoryBanks = 3u;
@@ -326,7 +326,7 @@ TEST_F(IoctlHelperXeTest, givenIoctlHelperXeWhenCallGemCreateWhenMemoryBanksZero
     ASSERT_NE(nullptr, xeIoctlHelper);
 
     xeIoctlHelper->initialize();
-    drm->memoryInfo.reset(xeIoctlHelper->createMemoryInfo().release());
+    drm->memoryInfo = xeIoctlHelper->createMemoryInfo();
 
     uint64_t size = 1234;
     uint32_t memoryBanks = 0u;
@@ -359,7 +359,7 @@ TEST_F(IoctlHelperXeTest, givenIoctlHelperXeWhenCallGemCreateAndLocalMemoryThenP
     ASSERT_NE(nullptr, xeIoctlHelper);
 
     xeIoctlHelper->initialize();
-    drm->memoryInfo.reset(xeIoctlHelper->createMemoryInfo().release());
+    drm->memoryInfo = xeIoctlHelper->createMemoryInfo();
 
     uint64_t size = 1234;
     uint32_t memoryBanks = 3u;
@@ -392,8 +392,8 @@ TEST_F(IoctlHelperXeTest, givenIoctlHelperXeWhenCallingGemCreateWithRegionsAndCo
     ASSERT_NE(nullptr, xeIoctlHelper);
 
     xeIoctlHelper->initialize();
-    drm->memoryInfo.reset(xeIoctlHelper->createMemoryInfo().release());
-    executionEnvironment->memoryManager.reset(new TestedDrmMemoryManager{*executionEnvironment});
+    drm->memoryInfo = xeIoctlHelper->createMemoryInfo();
+    executionEnvironment->memoryManager = std::make_unique<TestedDrmMemoryManager>(*executionEnvironment);
 
     bool isCoherent = true;
     uint64_t size = 1234;
@@ -415,8 +415,8 @@ TEST_F(IoctlHelperXeTest, givenIoctlHelperXeWhenCallingGemCreateWithOnlySystemRe
     ASSERT_NE(nullptr, xeIoctlHelper);
 
     xeIoctlHelper->initialize();
-    drm->memoryInfo.reset(xeIoctlHelper->createMemoryInfo().release());
-    executionEnvironment->memoryManager.reset(new TestedDrmMemoryManager{*executionEnvironment});
+    drm->memoryInfo = xeIoctlHelper->createMemoryInfo();
+    executionEnvironment->memoryManager = std::make_unique<TestedDrmMemoryManager>(*executionEnvironment);
 
     bool isCoherent = true;
     uint64_t size = 1234;
@@ -433,7 +433,7 @@ TEST_F(IoctlHelperXeTest, givenLmemRegionsCpuVisibleSizeEqualToProbedSizeWhenMem
     ASSERT_NE(nullptr, xeIoctlHelper);
 
     xeIoctlHelper->initialize();
-    drm->memoryInfo.reset(xeIoctlHelper->createMemoryInfo().release());
+    drm->memoryInfo = xeIoctlHelper->createMemoryInfo();
     EXPECT_FALSE(drm->memoryInfo->isSmallBarDetected());
 }
 
@@ -449,7 +449,7 @@ TEST_F(IoctlHelperXeTest, givenLmemRegionCpuVisibleSizeSmallerThanProbedSizeWhen
     smallBarRegion.cpu_visible_size = smallBarRegion.total_size - 1U;
 
     xeIoctlHelper->initialize();
-    drm->memoryInfo.reset(xeIoctlHelper->createMemoryInfo().release());
+    drm->memoryInfo = xeIoctlHelper->createMemoryInfo();
     EXPECT_TRUE(drm->memoryInfo->isSmallBarDetected());
 }
 
@@ -465,7 +465,7 @@ TEST_F(IoctlHelperXeTest, givenLmemRegionCpuVisibleSizeBeingZeroWhenMemoryInfoCr
     smallBarRegion.cpu_visible_size = 0U;
 
     xeIoctlHelper->initialize();
-    drm->memoryInfo.reset(xeIoctlHelper->createMemoryInfo().release());
+    drm->memoryInfo = xeIoctlHelper->createMemoryInfo();
     EXPECT_FALSE(drm->memoryInfo->isSmallBarDetected());
 }
 
@@ -481,7 +481,7 @@ TEST_F(IoctlHelperXeTest, givenSysmemRegionCpuVisibleSizeSmallerThanProbedWhenMe
     sysmemRegion.cpu_visible_size = sysmemRegion.total_size - 1U;
 
     xeIoctlHelper->initialize();
-    drm->memoryInfo.reset(xeIoctlHelper->createMemoryInfo().release());
+    drm->memoryInfo = xeIoctlHelper->createMemoryInfo();
     EXPECT_FALSE(drm->memoryInfo->isSmallBarDetected());
 }
 
@@ -623,6 +623,8 @@ TEST_F(IoctlHelperXeTest, givenIoctlHelperXeWhenCallingAnyMethodThenDummyValueIs
     EXPECT_TRUE(xeIoctlHelper->isVmBindAvailable());
 
     EXPECT_FALSE(xeIoctlHelper->isSetPairAvailable());
+
+    EXPECT_FALSE(xeIoctlHelper->isCacheReservationSupported());
 
     EXPECT_EQ(CacheRegion::none, xeIoctlHelper->closAlloc(NEO::CacheLevel::level3));
 
@@ -2190,7 +2192,7 @@ TEST_F(IoctlHelperXeTest, givenXeDrmMemoryManagerWhenGetLocalMemorySizeIsCalledT
     auto *hwInfo = rootDeviceEnv.getMutableHardwareInfo();
     hwInfo->gtSystemInfo.MultiTileArchInfo.IsValid = true;
     hwInfo->gtSystemInfo.MultiTileArchInfo.TileCount = tileCount;
-    rootDeviceEnv.osInterface.reset(new OSInterface{});
+    rootDeviceEnv.osInterface = std::make_unique<OSInterface>();
     rootDeviceEnv.osInterface->setDriverModel(DrmMockXe::create(rootDeviceEnv));
 
     auto *drm{rootDeviceEnv.osInterface->getDriverModel()->as<DrmMockXe>()};
@@ -2204,8 +2206,8 @@ TEST_F(IoctlHelperXeTest, givenXeDrmMemoryManagerWhenGetLocalMemorySizeIsCalledT
         lmemSizes.push_back(region.probedSize);
     }
 
-    drm->memoryInfo.reset(memoryInfo.release());
-    drm->ioctlHelper.reset(xeIoctlHelper.release());
+    drm->memoryInfo = std::move(memoryInfo);
+    drm->ioctlHelper = std::move(xeIoctlHelper);
 
     TestedDrmMemoryManager memoryManager(*executionEnvironment);
     uint32_t tileMask = static_cast<uint32_t>(maxNBitValue(tileCount));
@@ -2735,7 +2737,7 @@ TEST_F(IoctlHelperXeTest, givenIoctlHelperXeWhenGetCpuCachingModeCalledThenCorre
     ASSERT_NE(nullptr, xeIoctlHelper);
 
     xeIoctlHelper->initialize();
-    drm->memoryInfo.reset(xeIoctlHelper->createMemoryInfo().release());
+    drm->memoryInfo = xeIoctlHelper->createMemoryInfo();
 
     EXPECT_EQ(xeIoctlHelper->getCpuCachingMode(false, false), DRM_XE_GEM_CPU_CACHING_WC);
     EXPECT_EQ(xeIoctlHelper->getCpuCachingMode(false, true), DRM_XE_GEM_CPU_CACHING_WC);
@@ -3234,7 +3236,7 @@ TEST_F(IoctlHelperXeTest, whenCallingGetContextHealthThenBanPropertyDecidesTheBa
     ASSERT_NE(nullptr, xeIoctlHelper);
 
     xeIoctlHelper->initialize();
-    drm->memoryInfo.reset(xeIoctlHelper->createMemoryInfo().release());
+    drm->memoryInfo = xeIoctlHelper->createMemoryInfo();
 
     ContextHealth contextHealth{};
     contextHealth.contextId = 0;
@@ -4146,7 +4148,7 @@ TEST_F(IoctlHelperXeTest, givenIoctlHelperXeWhenCallingSetVmPrefetchThenVmBindIs
     auto memoryInfo = xeIoctlHelper->createMemoryInfo();
     MemoryClassInstance targetMemoryRegion = memoryInfo->getLocalMemoryRegions()[subDeviceId].region;
     ASSERT_NE(nullptr, memoryInfo);
-    drm->memoryInfo.reset(memoryInfo.release());
+    drm->memoryInfo = std::move(memoryInfo);
     int memoryClassDevice = static_cast<int>(DrmParam::memoryClassDevice);
     uint32_t region = (memoryClassDevice << 16u) | subDeviceId;
 
@@ -4242,7 +4244,7 @@ TEST_F(IoctlHelperXeTest, givenIoctlHelperXeWhenCallingSetVmSharedSystemMemPrefe
     auto memoryInfo = xeIoctlHelper->createMemoryInfo();
     ASSERT_NE(nullptr, memoryInfo);
     MemoryClassInstance targetMemoryRegion = memoryInfo->getLocalMemoryRegions()[subDeviceId].region;
-    drm->memoryInfo.reset(memoryInfo.release());
+    drm->memoryInfo = std::move(memoryInfo);
     int memoryClassDevice = static_cast<int>(DrmParam::memoryClassDevice);
     uint32_t region = (memoryClassDevice << 16u) | subDeviceId;
 
@@ -4272,7 +4274,7 @@ TEST_F(IoctlHelperXeTest, givenIoctlHelperXeWhenCallingSetVmSharedSystemMemPrefe
 
     auto memoryInfo = xeIoctlHelper->createMemoryInfo();
     ASSERT_NE(nullptr, memoryInfo);
-    drm->memoryInfo.reset(memoryInfo.release());
+    drm->memoryInfo = std::move(memoryInfo);
     int memoryClassDevice = static_cast<int>(DrmParam::memoryClassDevice);
     uint32_t region = (memoryClassDevice << 16u) | subDeviceId;
 
@@ -4302,7 +4304,7 @@ TEST_F(IoctlHelperXeTest, givenIoctlHelperXeWhenCallingSetVmPrefetchOnSecondTile
     auto memoryInfo = xeIoctlHelper->createMemoryInfo();
     MemoryClassInstance targetMemoryRegion = memoryInfo->getLocalMemoryRegions()[subDeviceId].region;
     ASSERT_NE(nullptr, memoryInfo);
-    drm->memoryInfo.reset(memoryInfo.release());
+    drm->memoryInfo = std::move(memoryInfo);
 
     int memoryClassDevice = static_cast<int>(DrmParam::memoryClassDevice);
     uint32_t region = (memoryClassDevice << 16u) | subDeviceId;
@@ -4327,7 +4329,7 @@ TEST_F(IoctlHelperXeTest, givenIoctlFailureWhenCallingSetVmPrefetchThenFalseIsRe
 
     auto memoryInfo = xeIoctlHelper->createMemoryInfo();
     ASSERT_NE(nullptr, memoryInfo);
-    drm->memoryInfo.reset(memoryInfo.release());
+    drm->memoryInfo = std::move(memoryInfo);
     drm->testMode(1, -1);
 
     EXPECT_FALSE(xeIoctlHelper->setVmPrefetch(0u, 0u, 0u, 0u));
@@ -4739,7 +4741,7 @@ TEST_F(IoctlHelperXeTest, givenXeIoctlHelperWhenCallingIs2MBSizeAlignmentRequire
     auto drm = DrmMockXe::create(rootDeviceEnvironment);
     auto xeIoctlHelper = static_cast<MockIoctlHelperXe *>(drm->getIoctlHelper());
     xeIoctlHelper->initialize();
-    executionEnvironment->memoryManager.reset(new TestedDrmMemoryManager{*executionEnvironment});
+    executionEnvironment->memoryManager = std::make_unique<TestedDrmMemoryManager>(*executionEnvironment);
 
     auto hwInfo = drm->getRootDeviceEnvironment().getMutableHardwareInfo();
     hwInfo->capabilityTable.isIntegratedDevice = true;
@@ -4983,18 +4985,15 @@ struct OsContextLinuxOverridePriorityTest : ::testing::Test {
     void SetUp() override {
         executionEnvironment = std::make_unique<MockExecutionEnvironment>();
         executionEnvironment->rootDeviceEnvironments[0]->initGmm();
-        drm = new DrmMock(*executionEnvironment->rootDeviceEnvironments[0]);
+        drm = std::make_unique<DrmMock>(*executionEnvironment->rootDeviceEnvironments[0]);
 
-        mockIoctlHelper = new MockIoctlHelperForOverridePriority(*drm);
-        drm->ioctlHelper.reset(mockIoctlHelper);
-    }
-
-    void TearDown() override {
-        delete drm;
+        auto mockIoctlHelperOwner = std::make_unique<MockIoctlHelperForOverridePriority>(*drm);
+        mockIoctlHelper = mockIoctlHelperOwner.get();
+        drm->ioctlHelper = std::move(mockIoctlHelperOwner);
     }
 
     std::unique_ptr<MockExecutionEnvironment> executionEnvironment;
-    DrmMock *drm = nullptr;
+    std::unique_ptr<DrmMock> drm;
     MockIoctlHelperForOverridePriority *mockIoctlHelper = nullptr;
 };
 
@@ -5397,8 +5396,9 @@ TEST_F(IoctlHelperXeTest, givenReorderedRootDeviceEnvironmentsWhenIsDeferBacking
     std::swap(executionEnvironment->rootDeviceEnvironments[0], executionEnvironment->rootDeviceEnvironments[1]);
     ASSERT_EQ(0u, executionEnvironment->rootDeviceEnvironments[1]->getRootDeviceIndex());
 
-    auto memoryManager = new DeferBackingPressureMemoryManager(*executionEnvironment);
-    executionEnvironment->memoryManager.reset(memoryManager);
+    auto memoryManagerOwner = std::make_unique<DeferBackingPressureMemoryManager>(*executionEnvironment);
+    auto memoryManager = memoryManagerOwner.get();
+    executionEnvironment->memoryManager = std::move(memoryManagerOwner);
     memoryManager->cachedMaxLocalMemory[0] = 1000u;
     memoryManager->cachedMaxLocalMemory[1] = 1000u;
     memoryManager->localMemAllocsSize[0] = 900u;
@@ -5423,8 +5423,9 @@ TEST_F(IoctlHelperXeTest, givenDeferBackingEnabledAndPressureThresholdNotReached
     rootDeviceEnvironment->osInterface = std::make_unique<OSInterface>();
     rootDeviceEnvironment->osInterface->setDriverModel(DrmMockXe::create(*rootDeviceEnvironment));
 
-    auto memoryManager = new DeferBackingPressureMemoryManager(*executionEnvironment);
-    executionEnvironment->memoryManager.reset(memoryManager);
+    auto memoryManagerOwner = std::make_unique<DeferBackingPressureMemoryManager>(*executionEnvironment);
+    auto memoryManager = memoryManagerOwner.get();
+    executionEnvironment->memoryManager = std::move(memoryManagerOwner);
     memoryManager->cachedMaxLocalMemory[0] = 1000u;
     memoryManager->localMemAllocsSize[0] = 0u;
 
@@ -5454,8 +5455,9 @@ struct DeferBackingHostPressureIoctlHelperXeTest : public IoctlHelperXeTest {
         auto &rootDeviceEnvironment = *executionEnvironment->rootDeviceEnvironments[0];
         rootDeviceEnvironment.osInterface = std::make_unique<OSInterface>();
         rootDeviceEnvironment.osInterface->setDriverModel(DrmMockXe::create(rootDeviceEnvironment));
-        memoryManager = new DeferBackingPressureMemoryManager(*executionEnvironment);
-        executionEnvironment->memoryManager.reset(memoryManager);
+        auto memoryManagerOwner = std::make_unique<DeferBackingPressureMemoryManager>(*executionEnvironment);
+        memoryManager = memoryManagerOwner.get();
+        executionEnvironment->memoryManager = std::move(memoryManagerOwner);
         memoryManager->cachedMaxLocalMemory[0] = 1000u;
         memoryManager->localMemAllocsSize[0] = 900u;
         memoryManager->meminfoAvailable = true;

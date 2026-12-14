@@ -156,6 +156,10 @@ class MockIoctlHelperWithCapture : public IoctlHelperUpstream {
         return static_cast<uint32_t>(mode);
     }
 
+    bool isCacheReservationSupported() const override {
+        return closSupported;
+    }
+
     CacheRegion closAlloc(CacheLevel cacheLevel) override {
         if (!closSupported || ++closIndex == 0) {
             return CacheRegion::none;
