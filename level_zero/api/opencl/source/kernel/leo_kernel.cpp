@@ -472,12 +472,7 @@ cl_int Kernel::validateImmediateArgSize(uint32_t argIndex, size_t argSize) const
     auto l0Kernel = getL0Object();
     l0Kernel->populateMetadata();
 
-    const auto &extendedMetadata = l0Kernel->getKernelDescriptor().explicitArgsExtendedMetadata;
-    if (argIndex >= extendedMetadata.size()) {
-        return CL_SUCCESS;
-    }
-
-    const auto requiredArgSize = extendedMetadata[argIndex].typeSize;
+    const auto requiredArgSize = l0Kernel->getKernelDescriptor().getRequiredByValueArgSize(argIndex);
     if (requiredArgSize != 0u && argSize < requiredArgSize) {
         return CL_INVALID_ARG_SIZE;
     }

@@ -1691,12 +1691,9 @@ cl_int Kernel::setArgImmediate(uint32_t argIndex,
     auto retVal = CL_INVALID_ARG_VALUE;
 
     if (argVal) {
-        const auto &extendedMetadata = kernelInfo.kernelDescriptor.explicitArgsExtendedMetadata;
-        if (!extendedMetadata.empty()) {
-            size_t requiredArgSize = extendedMetadata[argIndex].typeSize;
-            if (requiredArgSize != 0 && argSize < requiredArgSize) {
-                return CL_INVALID_ARG_SIZE;
-            }
+        const auto requiredArgSize = kernelInfo.kernelDescriptor.getRequiredByValueArgSize(argIndex);
+        if (requiredArgSize != 0u && argSize < requiredArgSize) {
+            return CL_INVALID_ARG_SIZE;
         }
 
         storeKernelArg(argIndex, NONE_OBJ, nullptr, nullptr, argSize);

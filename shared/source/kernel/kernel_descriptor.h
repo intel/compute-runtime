@@ -98,6 +98,8 @@ struct KernelDescriptor : NEO::NonCopyableAndNonMovableClass {
         return getTotalSlmSizePerThreadGroup(totalSlmSizePerThreadGroup, kernelAttributes.slmInlineSize, kernelAttributes.slmAllocationMode);
     }
 
+    size_t getRequiredByValueArgSize(uint32_t argIndex) const;
+
     struct KernelAttributes {
         uint32_t slmInlineSize = 0U;
         uint32_t perThreadScratchSize[2] = {0U, 0U};

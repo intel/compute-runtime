@@ -884,6 +884,17 @@ TEST_F(ImmediateArgKernelFixture, givenEmptyExtendedArgsMetadataWhenSetKernelArg
     EXPECT_TRUE(l0Kernel->descriptor.explicitArgsExtendedMetadata.empty());
 }
 
+TEST_F(ImmediateArgKernelFixture, givenNoArgTypeSizeInZeInfoAndArgByValSizeInPayloadWhenSetKernelArgWithSmallerArgSizeThenReturnsInvalidArgSize) {
+    l0Kernel->descriptor.payloadMappings.explicitArgs[0].getTraits().argByValSize = sizeof(uint32_t);
+    uint16_t argValue = 0xabcd;
+
+    auto retVal = clSetKernelArg(kernel.get(), 0, sizeof(argValue), &argValue);
+
+    EXPECT_EQ(CL_INVALID_ARG_SIZE, retVal);
+    ASSERT_FALSE(l0Kernel->descriptor.explicitArgsExtendedMetadata.empty());
+    EXPECT_EQ(0u, l0Kernel->descriptor.explicitArgsExtendedMetadata[0].typeSize);
+}
+
 TEST_F(ImmediateArgKernelFixture, givenImmediateArgWhenSetKernelArgThenExtendedArgsMetadataIsPopulated) {
     setArgTypeSizeFromZeInfo(sizeof(uint32_t));
     EXPECT_EQ(0u, module->populateZebinExtendedArgsMetadataCalledTimes);
