@@ -10,7 +10,7 @@
 #include "shared/source/helpers/get_info.h"
 #include "shared/source/memory_manager/allocation_properties.h"
 #include "shared/source/memory_manager/memory_manager.h"
-#include "shared/source/os_interface/linux/sys_calls.h"
+#include "shared/source/os_interface/linux/file_descriptor.h"
 
 #include "level_zero/api/opencl/extensions/public/cl_gl_private_intel.h"
 #include "level_zero/api/opencl/source/cl_device/leo_cl_device.h"
@@ -61,6 +61,7 @@ Buffer *GlBuffer::createSharedGlBuffer(Context *context, cl_mem_flags flags, uns
         return nullptr;
     }
 
+    FileDescriptor exportedFd{objOut.dmabuf_fd};
     CL_GL_BUFFER_INFO bufferInfo = {};
     bufferInfo.bufferName = bufferId;
     bufferInfo.globalShareHandle = static_cast<unsigned int>(objOut.dmabuf_fd);
@@ -70,8 +71,8 @@ Buffer *GlBuffer::createSharedGlBuffer(Context *context, cl_mem_flags flags, uns
     auto buffer = GlBuffer::createBuffer(context, flags, sharingFunctions, bufferId, bufferInfo, errcodeRet);
     const bool bufferOwnsExportedFd = buffer != nullptr &&
                                       buffer->getGraphicsAllocation(context->getClDevice()->getRootDeviceIndex())->peekSharedHandle() == bufferInfo.globalShareHandle;
-    if (!bufferOwnsExportedFd) {
-        SysCalls::close(objOut.dmabuf_fd);
+    if (bufferOwnsExportedFd) {
+        exportedFd.release();
     }
     return buffer;
 }

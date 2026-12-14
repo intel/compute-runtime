@@ -10,7 +10,7 @@
 #include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/helpers/debug_helpers.h"
 #include "shared/source/helpers/get_info.h"
-#include "shared/source/os_interface/linux/sys_calls.h"
+#include "shared/source/os_interface/linux/file_descriptor.h"
 
 #include "level_zero/api/opencl/extensions/public/cl_ext_private.h"
 #include "level_zero/api/opencl/source/cl_device/leo_cl_device.h"
@@ -63,15 +63,15 @@ VAStatus getSurfaceDescription(SharedSurfaceInfo &surfaceInfo, VASharingFunction
                                                           VA_EXPORT_SURFACE_READ_WRITE | VA_EXPORT_SURFACE_SEPARATE_LAYERS,
                                                           &vaDrmPrimeSurfaceDesc);
     if (VA_STATUS_SUCCESS == vaStatus) {
+        FileDescriptor exportedFd{vaDrmPrimeSurfaceDesc.objects[0].fd};
         surfaceInfo.imageWidth = vaDrmPrimeSurfaceDesc.width;
         surfaceInfo.imageHeight = vaDrmPrimeSurfaceDesc.height;
         surfaceInfo.imageFourcc = vaDrmPrimeSurfaceDesc.fourcc;
-        surfaceInfo.sharedHandle = vaDrmPrimeSurfaceDesc.objects[0].fd;
 
         if (!isSupportedSurface(surfaceInfo.imageFourcc, plane)) {
-            SysCalls::close(vaDrmPrimeSurfaceDesc.objects[0].fd);
             return VA_STATUS_ERROR_INVALID_PARAMETER;
         }
+        surfaceInfo.sharedHandle = exportedFd.release();
         return vaStatus;
     }
 
@@ -193,7 +193,8 @@ Image *VASurface::createSharedVaSurface(Context *context, VASharingFunctions *sh
         }
     }
 
-    auto l0imageHandleDesc = createOpaqueFdImportDesc(sharedSurfaceInfo.sharedHandle);
+    FileDescriptor sharedFd{static_cast<int>(sharedSurfaceInfo.sharedHandle)};
+    auto l0imageHandleDesc = createOpaqueFdImportDesc(sharedFd);
 
     ze_image_desc_t l0imageDesc{ZE_STRUCTURE_TYPE_IMAGE_DESC};
     l0imageDesc.pNext = &l0imageHandleDesc;
@@ -215,10 +216,10 @@ Image *VASurface::createSharedVaSurface(Context *context, VASharingFunctions *sh
         l0imageDesc.format.layout = *viewLayout;
         const auto ret = zeImageCreate(hContext, hDevice, &l0imageDesc, &baseImageHandle);
         if (ret != ZE_RESULT_SUCCESS) {
-            SysCalls::close(static_cast<int>(sharedSurfaceInfo.sharedHandle));
             errorCode.set(L0ToClResultMapper(ret));
             return nullptr;
         }
+        sharedFd.release();
 
         l0imagePlanarDesc.planeIndex = plane;
         l0imageDesc.pNext = &l0imagePlanarDesc;
@@ -234,12 +235,10 @@ Image *VASurface::createSharedVaSurface(Context *context, VASharingFunctions *sh
     ze_image_handle_t imageHandle{};
     const auto ret = createSharedImage(context, l0imageDesc, imgFormat, baseImageHandle, imageHandle);
     if (ret != ZE_RESULT_SUCCESS) {
-        if (!needsView) {
-            SysCalls::close(static_cast<int>(sharedSurfaceInfo.sharedHandle));
-        }
         errorCode.set(L0ToClResultMapper(ret));
         return nullptr;
     }
+    sharedFd.release();
 
     auto image = createSharedImageObject(context, flags, imageHandle, baseImageHandle, imgFormat);
     image->setSharingHandler(new VASurface(sharingFunctions, *surface, context->getInteropUserSyncEnabled()));

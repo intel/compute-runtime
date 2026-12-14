@@ -9,7 +9,7 @@
 #include "shared/source/helpers/get_info.h"
 #include "shared/source/helpers/surface_format_info.h"
 #include "shared/source/os_interface/gl_wrapper.h"
-#include "shared/source/os_interface/linux/sys_calls.h"
+#include "shared/source/os_interface/linux/file_descriptor.h"
 
 #include "level_zero/api/opencl/source/context/leo_context.h"
 #include "level_zero/api/opencl/source/helpers/l0_to_cl_return_types_mapper.h"
@@ -83,8 +83,7 @@ Image *GlTexture::createSharedGlTexture(Context *context, cl_mem_flags flags, cl
         return nullptr;
     }
 
-    const int exportedFd = static_cast<int>(texOut.dmabuf_fd);
-    const auto closeExportedFd = [exportedFd]() { SysCalls::close(exportedFd); };
+    FileDescriptor exportedFd{static_cast<int>(texOut.dmabuf_fd)};
 
     CL_GL_RESOURCE_INFO texInfo = {};
     texInfo.name = texIn.obj;
@@ -95,7 +94,6 @@ Image *GlTexture::createSharedGlTexture(Context *context, cl_mem_flags flags, cl
 
     cl_image_format imgFormat{};
     if (!setClImageFormat(texInfo.glInternalFormat, imgFormat)) {
-        closeExportedFd();
         errorCode.set(CL_INVALID_GL_OBJECT);
         return nullptr;
     }
@@ -121,7 +119,6 @@ Image *GlTexture::createSharedGlTexture(Context *context, cl_mem_flags flags, cl
         PRINT_STRING(debugManager.flags.PrintDebugMessages.get(), stderr,
                      "Unsupported DRM format modifier 0x%llx in CL-GL sharing\n",
                      static_cast<unsigned long long>(texOut.modifier));
-        closeExportedFd();
         errorCode.set(CL_INVALID_GL_OBJECT);
         return nullptr;
     }
@@ -181,11 +178,11 @@ Image *GlTexture::createSharedGlTexture(Context *context, cl_mem_flags flags, cl
     ze_result_t result = ZE_RESULT_SUCCESS;
     auto image = createImage(context, flags, l0imageDesc, imgFormat, result);
     if (image == nullptr) {
-        closeExportedFd();
         errorCode.set(L0ToClResultMapper(result));
         return nullptr;
     }
 
+    exportedFd.release();
     image->setSharingHandler(new GlTexture(sharingFunctions, getClGlObjectType(target), texture, texInfo, target, std::max(miplevel, 0)));
     return image;
 }
