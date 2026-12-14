@@ -15,6 +15,7 @@ set_property(GLOBAL APPEND PROPERTY LEO_TEST_SOURCES
              ${CMAKE_CURRENT_SOURCE_DIR}/failing_event_creation_hook.h
              ${CMAKE_CURRENT_SOURCE_DIR}/fill_image_builtin_kernel_lib.h
              ${CMAKE_CURRENT_SOURCE_DIR}/image_destroy_fixture.h
+             ${CMAKE_CURRENT_SOURCE_DIR}/kernel_image_arg.h
              ${CMAKE_CURRENT_SOURCE_DIR}/leo_capture_fixture.h
              ${CMAKE_CURRENT_SOURCE_DIR}/leo_capture_fixture.cpp
              ${CMAKE_CURRENT_SOURCE_DIR}/leo_context_fixture.h

@@ -17,6 +17,7 @@
 
 #include <map>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace NEO {
@@ -66,10 +67,11 @@ class Kernel : public BaseObject<_cl_kernel> {
     cl_int getMaxConcurrentWorkGroupCount(cl_uint workDim, const size_t *localWorkSize, size_t *suggestedWorkGroupCount);
     Context *getContext() const { return this->program->getContext(); }
 
-    bool areAllArgsSet() const {
-        return std::all_of(this->argsSet.begin(), this->argsSet.end(), [](bool val) { return val; });
+    bool areAllArgsSet() const { return this->numArgsSet == this->argsSet.size(); }
+    void markArgAsSet(cl_uint argIndex) {
+        this->numArgsSet += !this->argsSet[argIndex];
+        this->argsSet[argIndex] = true;
     }
-    void markArgAsSet(cl_uint argIndex) { this->argsSet[argIndex] = true; }
     size_t getNumArgs() const { return this->argsSet.size(); }
 
     cl_int setIndirectAccess(cl_kernel_exec_info flag, cl_bool val);
@@ -84,9 +86,10 @@ class Kernel : public BaseObject<_cl_kernel> {
     cl_int setSamplerArgument(uint32_t argIndex, const Sampler &sampler);
     cl_int validateImmediateArgSize(uint32_t argIndex, size_t argSize) const;
 
-    void setImageArg(uint32_t argIndex, Image *image) { this->imageArgs[argIndex] = image; }
-    void clearImageArg(uint32_t argIndex) { this->imageArgs.erase(argIndex); }
-    const std::map<uint32_t, Image *> &getImageArgs() const { return this->imageArgs; }
+    using ImageArgs = std::vector<std::pair<uint32_t, Image *>>;
+    void setImageArg(uint32_t argIndex, Image *image);
+    void clearImageArg(uint32_t argIndex);
+    const ImageArgs &getImageArgs() const { return this->imageArgs; }
 
     void setSharedObjArg(uint32_t argIndex, Buffer *buffer);
     void clearSharedObjArg(uint32_t argIndex) { this->sharedObjArgs.erase(argIndex); }
@@ -110,8 +113,9 @@ class Kernel : public BaseObject<_cl_kernel> {
     Kernel *clonedFromKernel = nullptr;
 
     std::vector<bool> argsSet{};
+    size_t numArgsSet = 0;
     std::map<uint32_t, ze_kernel_handle_t> kernelHandles{};
-    std::map<uint32_t, Image *> imageArgs{};
+    ImageArgs imageArgs{};
     std::map<uint32_t, Buffer *> sharedObjArgs{};
     std::map<uint32_t, std::vector<GraphicsAllocation *>> svmExecInfoAllocations{};
     std::map<uint32_t, std::vector<GraphicsAllocation *>> usmExecInfoAllocations{};

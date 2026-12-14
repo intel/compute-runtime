@@ -16,6 +16,7 @@
 #include "level_zero/api/opencl/source/mem_obj/leo_image.h"
 #include "level_zero/api/opencl/source/program/leo_program.h"
 #include "level_zero/api/opencl/source/sampler/leo_sampler.h"
+#include "level_zero/api/opencl/test/common/fixtures/kernel_image_arg.h"
 #include "level_zero/api/opencl/test/common/fixtures/mock_l0_sampler.h"
 #include "level_zero/api/opencl/test/common/fixtures/ocl_fixture.h"
 #include "level_zero/core/source/device/device.h"
@@ -333,10 +334,7 @@ TEST_F(LeoKernelHandleArgumentTests, givenMultiDeviceKernelWhenSettingImageArgum
 
     expectHandleArgument(*l0Kernels[0], 1u, firstDeviceHandle);
     expectHandleArgument(*l0Kernels[1], 1u, secondDeviceHandle);
-    const auto &imageArgs = kernel->getImageArgs();
-    const auto imageArg = imageArgs.find(1u);
-    ASSERT_NE(imageArgs.end(), imageArg);
-    EXPECT_EQ(image.get(), imageArg->second);
+    EXPECT_EQ(image.get(), getKernelImageArg(*kernel, 1u));
 }
 
 TEST_F(LeoKernelHandleArgumentTests, givenMultiDeviceKernelWhenSettingSamplerArgumentThenEveryL0KernelGetsItsDeviceSamplerHandle) {
@@ -454,10 +452,8 @@ TEST_F(LeoKernelFixture, givenImageArgWhenSetThenItIsTrackedUnderItsIndex) {
 
     kernel->setImageArg(1, fakeImage);
 
-    const auto &imageArgs = kernel->getImageArgs();
-    ASSERT_EQ(1u, imageArgs.size());
-    ASSERT_EQ(1u, imageArgs.count(1));
-    EXPECT_EQ(fakeImage, imageArgs.at(1));
+    ASSERT_EQ(1u, kernel->getImageArgs().size());
+    EXPECT_EQ(fakeImage, getKernelImageArg(*kernel, 1));
 }
 
 TEST_F(LeoKernelFixture, givenImageArgWhenOverwrittenThenTheNewestValueIsTracked) {
@@ -468,9 +464,8 @@ TEST_F(LeoKernelFixture, givenImageArgWhenOverwrittenThenTheNewestValueIsTracked
     kernel->setImageArg(0, firstImage);
     kernel->setImageArg(0, secondImage);
 
-    const auto &imageArgs = kernel->getImageArgs();
-    ASSERT_EQ(1u, imageArgs.size());
-    EXPECT_EQ(secondImage, imageArgs.at(0));
+    ASSERT_EQ(1u, kernel->getImageArgs().size());
+    EXPECT_EQ(secondImage, getKernelImageArg(*kernel, 0));
 }
 
 TEST_F(LeoKernelFixture, givenSeveralImageArgsWhenClearingOneThenTheOthersAreKept) {
@@ -482,10 +477,9 @@ TEST_F(LeoKernelFixture, givenSeveralImageArgsWhenClearingOneThenTheOthersAreKep
     kernel->setImageArg(1, secondImage);
     kernel->clearImageArg(0);
 
-    const auto &imageArgs = kernel->getImageArgs();
-    ASSERT_EQ(1u, imageArgs.size());
-    EXPECT_EQ(0u, imageArgs.count(0));
-    EXPECT_EQ(secondImage, imageArgs.at(1));
+    ASSERT_EQ(1u, kernel->getImageArgs().size());
+    EXPECT_EQ(nullptr, getKernelImageArg(*kernel, 0));
+    EXPECT_EQ(secondImage, getKernelImageArg(*kernel, 1));
 }
 
 TEST_F(LeoKernelFixture, givenNoImageArgWhenClearingItThenNothingHappens) {
@@ -495,6 +489,49 @@ TEST_F(LeoKernelFixture, givenNoImageArgWhenClearingItThenNothingHappens) {
     kernel->clearImageArg(5);
 
     EXPECT_EQ(1u, kernel->getImageArgs().size());
+}
+
+TEST_F(LeoKernelFixture, givenImageArgsSetOutOfOrderWhenIteratingThenTheyAreOrderedByArgIndex) {
+    auto kernel = createKernel(4u);
+    auto firstImage = reinterpret_cast<Image *>(0x1234u);
+    auto secondImage = reinterpret_cast<Image *>(0x5678u);
+    auto thirdImage = reinterpret_cast<Image *>(0x9abcu);
+
+    kernel->setImageArg(3, thirdImage);
+    kernel->setImageArg(0, firstImage);
+    kernel->setImageArg(2, secondImage);
+
+    const Kernel::ImageArgs expectedImageArgs = {{0u, firstImage}, {2u, secondImage}, {3u, thirdImage}};
+    EXPECT_EQ(expectedImageArgs, kernel->getImageArgs());
+    EXPECT_EQ(nullptr, getKernelImageArg(*kernel, 1));
+
+    kernel->clearImageArg(1);
+    kernel->clearImageArg(2);
+
+    const Kernel::ImageArgs remainingImageArgs = {{0u, firstImage}, {3u, thirdImage}};
+    EXPECT_EQ(remainingImageArgs, kernel->getImageArgs());
+    EXPECT_EQ(nullptr, getKernelImageArg(*kernel, 2));
+}
+
+TEST_F(LeoKernelFixture, givenArgsAndImageArgsSetWhenKernelIsClonedThenClonedKernelHasTheSameArgState) {
+    L0::ult::Mock<L0::ult::Module> l0Module(clDevice->getL0Object(), nullptr);
+    addL0Kernel(2u)->setModule(&l0Module);
+    std::map<uint32_t, ze_kernel_handle_t> kernelHandles{{0u, l0Kernels.back()->toHandle()}};
+    kernel = std::make_unique<Kernel>(std::move(kernelHandles), program.get());
+    auto fakeImage = reinterpret_cast<Image *>(0x1234u);
+    kernel->markArgAsSet(0);
+    kernel->setImageArg(1, fakeImage);
+
+    auto clonedKernel = std::make_unique<Kernel>(kernel.get());
+    EXPECT_FALSE(clonedKernel->areAllArgsSet());
+    EXPECT_EQ(fakeImage, getKernelImageArg(*clonedKernel, 1));
+
+    clonedKernel->markArgAsSet(1);
+    EXPECT_TRUE(clonedKernel->areAllArgsSet());
+    EXPECT_FALSE(kernel->areAllArgsSet());
+
+    clonedKernel.reset();
+    kernel.reset();
 }
 
 TEST_F(LeoKernelFixture, givenNewKernelThenItIsNotUsingSharedObjArgs) {

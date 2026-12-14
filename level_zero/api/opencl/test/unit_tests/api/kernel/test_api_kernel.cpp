@@ -30,6 +30,7 @@
 #include "level_zero/api/opencl/source/program/leo_program.h"
 #include "level_zero/api/opencl/source/sampler/leo_sampler.h"
 #include "level_zero/api/opencl/source/sharings/leo_sharing.h"
+#include "level_zero/api/opencl/test/common/fixtures/kernel_image_arg.h"
 #include "level_zero/api/opencl/test/common/fixtures/ocl_fixture.h"
 #include "level_zero/core/source/driver/driver_handle.h"
 #include "level_zero/core/source/image/image_imp.h"
@@ -1174,8 +1175,8 @@ TEST_F(ImageKernelArgFixture, givenMsaaImageArgSetWhenSetKernelArgWithSingleSamp
     EXPECT_EQ(CL_INVALID_MEM_OBJECT, clSetKernelArg(kernel.get(), 0, sizeof(cl_mem), &singleSampleMem));
 
     EXPECT_TRUE(kernel->areAllArgsSet());
-    ASSERT_EQ(1u, kernel->getImageArgs().count(0));
-    EXPECT_EQ(msaaImage.get(), kernel->getImageArgs().at(0));
+    ASSERT_EQ(1u, kernel->getImageArgs().size());
+    EXPECT_EQ(msaaImage.get(), getKernelImageArg(*kernel, 0));
     ASSERT_EQ(sizeof(ze_image_handle_t), l0Kernel->passedArgumentValues[0].size());
     EXPECT_EQ(msaaImage->getL0Handle(), *reinterpret_cast<ze_image_handle_t *>(l0Kernel->passedArgumentValues[0].data()));
 }

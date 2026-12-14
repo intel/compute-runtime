@@ -75,6 +75,12 @@ cl_int validateNumDimensions(const ClDevice *clDevice, size_t numDimensions) {
     return CL_SUCCESS;
 }
 
+template <typename ImageArgsT>
+auto lowerBoundImageArg(ImageArgsT &imageArgs, uint32_t argIndex) {
+    return std::lower_bound(imageArgs.begin(), imageArgs.end(), argIndex,
+                            [](const auto &entry, uint32_t index) { return entry.first < index; });
+}
+
 } // namespace
 
 Kernel::Kernel(std::map<uint32_t, ze_kernel_handle_t> kernelHandles, Program *program)
@@ -87,6 +93,7 @@ Kernel::Kernel(std::map<uint32_t, ze_kernel_handle_t> kernelHandles, Program *pr
 Kernel::Kernel(Kernel *sourceKernel)
     : clonedFromKernel(sourceKernel),
       argsSet(sourceKernel->argsSet),
+      numArgsSet(sourceKernel->numArgsSet),
       imageArgs(sourceKernel->imageArgs),
       sharedObjArgs(sourceKernel->sharedObjArgs),
       svmExecInfoAllocations(sourceKernel->svmExecInfoAllocations),
@@ -424,6 +431,22 @@ cl_int Kernel::setImageArgument(uint32_t argIndex, Image &image) {
     const auto result = setPerDeviceHandleArgument(this->kernelHandles, argIndex, image);
     this->setImageArg(argIndex, &image);
     return result;
+}
+
+void Kernel::setImageArg(uint32_t argIndex, Image *image) {
+    const auto it = lowerBoundImageArg(this->imageArgs, argIndex);
+    if (it != this->imageArgs.end() && it->first == argIndex) {
+        it->second = image;
+    } else {
+        this->imageArgs.insert(it, {argIndex, image});
+    }
+}
+
+void Kernel::clearImageArg(uint32_t argIndex) {
+    const auto it = lowerBoundImageArg(this->imageArgs, argIndex);
+    if (it != this->imageArgs.end() && it->first == argIndex) {
+        this->imageArgs.erase(it);
+    }
 }
 
 cl_int Kernel::setSamplerArgument(uint32_t argIndex, const Sampler &sampler) {
