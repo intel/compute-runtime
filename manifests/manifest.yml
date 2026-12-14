@@ -3,7 +3,7 @@ components:
     branch: master
     dest_dir: aub_stream
     repository: https://github.com/intel/aubstream
-    revision: fdbdb4b674a3c75959d4703aea5cc4382e8eba7d
+    revision: bb59411dff9a7569f425ef495cb06d852e7dad54
     type: git
   gmmlib:
     asset_name: gmmlib
@@ -28,7 +28,7 @@ components:
     dest_dir: kernels_bin
     type: git
     branch: kernels_bin
-    revision: 4314-6918
+    revision: 4321-6919
   level_zero:
     asset_name: level_zero
     dest_dir: level_zero
@@ -66,13 +66,13 @@ components:
     dest_dir: wdk
     type: git
     branch: wdk
-    revision: 175f58c86bda0ee672460ba8142105d1ddc49e89-4299
+    revision: 05bbcc832f74096f1cd0902f33a575a6089528c2-4321
   wsl:
     branch: wsl
     dest_dir: wsl
     revision: 56430997dac34ca0e9e18c177636234cac26ad54
     type: git
-converter: M-4314
+converter: M-4321
 include:
 - aub_configs.yml
 - infra.yml

@@ -19,6 +19,7 @@ namespace aub_stream {
 struct HardwareContext;
 struct CreateHardwareContext2Params;
 struct HardwareContextParamsHeader;
+class TbxConnection;
 
 struct AubManagerOptions {
     uint32_t version{};
@@ -59,6 +60,7 @@ class AubManager {
     virtual void writeMemory2(AllocationParams allocationParams) = 0;
 
     static AubManager *create(const struct AubManagerOptions &options);
+    static AubManager *create(const struct AubManagerOptions &options, TbxConnection *tbxConnection);
 
     virtual bool reservePhysicalMemory(AllocationParams allocationParams, PhysicalAllocationInfo &physicalAllocInfo) = 0;
     virtual bool mapGpuVa(uint64_t gfxAddress, size_t size, PhysicalAllocationInfo physicalAllocInfo) = 0;
@@ -80,6 +82,8 @@ class AubManager {
     virtual void setCCSMode(uint32_t ccsCount) {}
     virtual void closeSocket(void) {}
     virtual HardwareContext *createHardwareContext3(const HardwareContextParamsHeader *params) { return nullptr; }
+    virtual bool unmapGpuVa(uint64_t gfxAddress, size_t size) { return false; }
+    virtual bool freePhysicalMemory(const PhysicalAllocationInfo &physicalAllocInfo) { return false; }
 };
 
 } // namespace aub_stream
