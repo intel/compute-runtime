@@ -50,23 +50,19 @@ class ClDevice : public BaseObject<_cl_device_id> {
 
     bool getDeviceInfoForImage(cl_device_info paramName,
                                const void *&src,
-                               size_t &srcSize,
-                               size_t &retSize);
+                               size_t &srcSize);
     void getDeviceInfoExtra(cl_device_info paramName,
                             ClDeviceInfoParam &param,
                             const void *&src,
-                            size_t &srcSize,
-                            size_t &retSize);
+                            size_t &srcSize);
 
     template <cl_device_info param>
     void getCap(const void *&src,
-                size_t &size,
-                size_t &retSize);
+                size_t &size);
 
     template <cl_device_info param>
     void getStr(const void *&src,
-                size_t &size,
-                size_t &retSize);
+                size_t &size);
 
     bool getDeviceAndHostTimer(uint64_t *deviceTimestamp, uint64_t *hostTimestamp) const { return getDevice().getDeviceAndHostTimer(deviceTimestamp, hostTimestamp); }
     bool getHostTimer(uint64_t *hostTimestamp) const { return getDevice().getHostTimer(hostTimestamp); }

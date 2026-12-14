@@ -14,8 +14,7 @@ namespace LEO {
 void ClDevice::getDeviceInfoExtra(cl_device_info paramName,
                                   ClDeviceInfoParam &param,
                                   const void *&src,
-                                  size_t &srcSize,
-                                  size_t &retSize) {
+                                  size_t &srcSize) {
 }
 
 } // namespace LEO
