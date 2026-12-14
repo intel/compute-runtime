@@ -6,7 +6,7 @@
  */
 
 #pragma once
-#include "shared/source/helpers/basic_math.h"
+#include "shared/source/helpers/is_pow2.h"
 
 #include "level_zero/api/opencl/source/helpers/leo_base_object.h"
 

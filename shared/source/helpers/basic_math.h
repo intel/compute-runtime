@@ -100,11 +100,6 @@ constexpr size_t computeTotalElementsCount(const Vec3<size_t> &inputVector) {
 }
 
 template <typename T>
-constexpr bool isPow2(T val) {
-    return val != 0 && (val & (val - 1)) == 0;
-}
-
-template <typename T>
 constexpr T ffs(T v) {
     if (v == 0) {
         return std::numeric_limits<T>::max();

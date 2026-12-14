@@ -7,7 +7,7 @@
 
 #include "level_zero/api/core/ze_cmdlist_api_entrypoints.h"
 
-#include "shared/source/helpers/basic_math.h"
+#include "shared/source/helpers/is_pow2.h"
 
 #include "level_zero/core/source/cmdlist/cmdlist.h"
 #include "level_zero/core/source/cmdlist/cmdlist_host_function_parameters.h"

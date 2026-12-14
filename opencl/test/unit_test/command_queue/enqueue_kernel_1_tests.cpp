@@ -11,6 +11,7 @@
 #include "shared/source/command_stream/submissions_aggregator.h"
 #include "shared/source/execution_environment/execution_environment.h"
 #include "shared/source/helpers/append_operations.h"
+#include "shared/source/helpers/basic_math.h"
 #include "shared/source/helpers/compiler_product_helper.h"
 #include "shared/source/helpers/engine_control.h"
 #include "shared/source/helpers/gfx_core_helper.h"

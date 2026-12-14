@@ -1,11 +1,13 @@
 /*
- * Copyright (C) 2025 Intel Corporation
+ * Copyright (C) 2025-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
  */
 
 #include "implicit_args.h"
+
+#include "shared/source/helpers/is_pod_v.h"
 
 #include <cstddef>
 #include <cstdint>
