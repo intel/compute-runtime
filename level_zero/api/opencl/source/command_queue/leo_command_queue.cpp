@@ -326,9 +326,8 @@ cl_int CommandQueue::appendBarrierWithEvents(cl_uint numEventsInWaitList,
                                              const cl_event *eventWaitList,
                                              cl_event *oclEvent,
                                              std::unique_ptr<Event> signalEvent) {
-    auto setup = NEO::LEO::Event::setupEventsWithSignalEvent(numEventsInWaitList, eventWaitList, oclEvent, std::move(signalEvent), this);
-
     auto lock = this->takeOwnership();
+    auto setup = NEO::LEO::Event::setupEventsWithSignalEvent(numEventsInWaitList, eventWaitList, oclEvent, std::move(signalEvent), this);
     return L0ToClResultMapper(zeCommandListAppendBarrier(this->cmdListHandle, setup.signalEvent, setup.waitEvents.size(), setup.waitEvents.data()));
 }
 
@@ -369,6 +368,7 @@ cl_int CommandQueue::enqueueSharingOperation(cl_uint numObjects,
         }
     }
 
+    auto lock = this->takeOwnership();
     auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, oclEvent, cmdType, this);
     if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
         return eventSetupResult;
@@ -387,7 +387,6 @@ cl_int CommandQueue::enqueueSharingOperation(cl_uint numObjects,
     auto sharingUserData = std::make_unique<SharingUserData>(SharingUserData{this->clDevice->getDevice().getRootDeviceIndex(),
                                                                              {memObjectList.begin(), memObjectList.end()}});
 
-    auto lock = this->takeOwnership();
     return L0ToClResultMapper(L0::zeCommandListAppendHostFunction(this->cmdListHandle,
                                                                   runSharingOperation<operation>,
                                                                   sharingUserData.release(),
@@ -414,12 +413,22 @@ EventHandleSpan CommandQueue::storeDependencies(cl_uint numEvents, const cl_even
     return waitEvents;
 }
 
-void CommandQueue::clearDependencies() {
+uint64_t CommandQueue::getDependenciesEnd() {
     auto lock = this->takeOwnership();
-    for (auto *pEvent : this->dependencyEvents) {
-        pEvent->decRefInternal();
+    return this->releasedDependencies + this->dependencyEvents.size();
+}
+
+void CommandQueue::releaseDependenciesUpTo(uint64_t dependenciesEnd) {
+    auto lock = this->takeOwnership();
+    if (dependenciesEnd <= this->releasedDependencies) {
+        return;
     }
-    this->dependencyEvents.clear();
+    const auto releasedEnd = this->dependencyEvents.begin() + static_cast<ptrdiff_t>(dependenciesEnd - this->releasedDependencies);
+    for (auto it = this->dependencyEvents.begin(); it != releasedEnd; ++it) {
+        (*it)->decRefInternal();
+    }
+    this->dependencyEvents.erase(this->dependencyEvents.begin(), releasedEnd);
+    this->releasedDependencies = dependenciesEnd;
 }
 
 bool CommandQueue::hasDependencies() {
@@ -488,9 +497,10 @@ ze_result_t CommandQueue::appendBufferCopyToImage(ze_image_handle_t hDstImage, c
 }
 
 ze_result_t CommandQueue::finish() {
+    const auto synchronizedDependenciesEnd = this->getDependenciesEnd();
     auto result = zeCommandListHostSynchronize(this->cmdListHandle, std::numeric_limits<uint64_t>::max());
     if (result == ZE_RESULT_SUCCESS) {
-        this->clearDependencies();
+        this->releaseDependenciesUpTo(synchronizedDependenciesEnd);
     }
     return result;
 }

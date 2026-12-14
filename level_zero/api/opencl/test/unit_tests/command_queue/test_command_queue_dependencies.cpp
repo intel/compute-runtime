@@ -114,7 +114,7 @@ TEST_F(CommandQueueDependenciesTest, givenEventsWhenStoreDependenciesThenReturne
     EXPECT_EQ(castToObject<Event>(events[0])->getL0Handle(), waitEvents.data()[0]);
     EXPECT_EQ(castToObject<Event>(events[1])->getL0Handle(), waitEvents.data()[1]);
 
-    cmdQueue->clearDependencies();
+    cmdQueue->releaseDependenciesUpTo(cmdQueue->getDependenciesEnd());
     clReleaseEvent(events[0]);
     clReleaseEvent(events[1]);
     cmdQueue->decRefApi();
@@ -135,13 +135,13 @@ TEST_F(CommandQueueDependenciesTest, givenEventsWhenStoreDependenciesThenDepende
     EXPECT_EQ(baseRefCount0 + 1, event0->getRefInternalCount());
     EXPECT_EQ(baseRefCount1 + 1, event1->getRefInternalCount());
 
-    cmdQueue->clearDependencies();
+    cmdQueue->releaseDependenciesUpTo(cmdQueue->getDependenciesEnd());
     clReleaseEvent(events[0]);
     clReleaseEvent(events[1]);
     cmdQueue->decRefApi();
 }
 
-TEST_F(CommandQueueDependenciesTest, givenStoredDependenciesWhenClearDependenciesThenDependenciesClearedAndInternalRefCountDecremented) {
+TEST_F(CommandQueueDependenciesTest, givenStoredDependenciesWhenReleaseDependenciesUpToEndThenDependenciesClearedAndInternalRefCountDecremented) {
     auto *cmdQueue = createCommandQueue();
 
     auto event = createUserEvent();
@@ -151,7 +151,7 @@ TEST_F(CommandQueueDependenciesTest, givenStoredDependenciesWhenClearDependencie
     cmdQueue->storeDependencies(1, &event);
     ASSERT_TRUE(cmdQueue->hasDependencies());
 
-    cmdQueue->clearDependencies();
+    cmdQueue->releaseDependenciesUpTo(cmdQueue->getDependenciesEnd());
 
     EXPECT_FALSE(cmdQueue->hasDependencies());
     EXPECT_EQ(baseRefCount, leoEvent->getRefInternalCount());
@@ -200,7 +200,7 @@ TEST_F(CommandQueueDependenciesTest, givenStoredDependenciesWhenHostSynchronizeF
     EXPECT_TRUE(cmdQueue->hasDependencies());
     EXPECT_EQ(baseRefCount + 1, leoEvent->getRefInternalCount());
 
-    cmdQueue->clearDependencies();
+    cmdQueue->releaseDependenciesUpTo(cmdQueue->getDependenciesEnd());
     clReleaseEvent(event);
     cmdQueue->decRefApi();
 }
@@ -303,9 +303,88 @@ TEST_F(CommandQueueDependenciesTest, givenEventsWhenEnqueueWaitForEventsThenDepe
     EXPECT_EQ(baseRefCount0 + 1, event0->getRefInternalCount());
     EXPECT_EQ(baseRefCount1 + 1, event1->getRefInternalCount());
 
-    cmdQueue->clearDependencies();
+    cmdQueue->releaseDependenciesUpTo(cmdQueue->getDependenciesEnd());
     clReleaseEvent(events[0]);
     clReleaseEvent(events[1]);
+    cmdQueue->decRefApi();
+}
+
+struct DependencyStoringCommandList : public L0::ult::Mock<L0::ult::CommandList> {
+    ze_result_t hostSynchronize(uint64_t timeout) override {
+        hostSynchronizeCalled++;
+        if (hostSynchronizeCalled == 1u) {
+            if (finishDuringSynchronize) {
+                commandQueue->finish();
+            }
+            commandQueue->storeDependencies(1, &eventStoredDuringSynchronize);
+        }
+        return ZE_RESULT_SUCCESS;
+    }
+
+    CommandQueue *commandQueue = nullptr;
+    cl_event eventStoredDuringSynchronize = nullptr;
+    bool finishDuringSynchronize = false;
+};
+
+TEST_F(CommandQueueDependenciesTest, givenDependencyStoredDuringHostSynchronizeWhenFinishThenOnlyDependenciesStoredBeforeSynchronizeAreReleased) {
+    DependencyStoringCommandList storingCmdList{};
+    auto *cmdQueue = new CommandQueue(context, clDevice, nullptr, storingCmdList.toHandle());
+    storingCmdList.commandQueue = cmdQueue;
+
+    auto syncedEvent = createUserEvent();
+    auto laterEvent = createUserEvent();
+    auto *leoSyncedEvent = castToObject<Event>(syncedEvent);
+    auto *leoLaterEvent = castToObject<Event>(laterEvent);
+    const auto syncedBaseRefCount = leoSyncedEvent->getRefInternalCount();
+    const auto laterBaseRefCount = leoLaterEvent->getRefInternalCount();
+    storingCmdList.eventStoredDuringSynchronize = laterEvent;
+
+    cmdQueue->storeDependencies(1, &syncedEvent);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, cmdQueue->finish());
+
+    EXPECT_TRUE(cmdQueue->hasDependencies());
+    EXPECT_EQ(syncedBaseRefCount, leoSyncedEvent->getRefInternalCount());
+    EXPECT_EQ(laterBaseRefCount + 1, leoLaterEvent->getRefInternalCount());
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, cmdQueue->finish());
+
+    EXPECT_FALSE(cmdQueue->hasDependencies());
+    EXPECT_EQ(laterBaseRefCount, leoLaterEvent->getRefInternalCount());
+
+    clReleaseEvent(syncedEvent);
+    clReleaseEvent(laterEvent);
+    cmdQueue->decRefApi();
+}
+
+TEST_F(CommandQueueDependenciesTest, givenFinishCompletedDuringHostSynchronizeOfAnotherFinishWhenOuterFinishReturnsThenLaterDependencyIsKept) {
+    DependencyStoringCommandList storingCmdList{};
+    auto *cmdQueue = new CommandQueue(context, clDevice, nullptr, storingCmdList.toHandle());
+    storingCmdList.commandQueue = cmdQueue;
+    storingCmdList.finishDuringSynchronize = true;
+
+    auto syncedEvent = createUserEvent();
+    auto laterEvent = createUserEvent();
+    auto *leoSyncedEvent = castToObject<Event>(syncedEvent);
+    auto *leoLaterEvent = castToObject<Event>(laterEvent);
+    const auto syncedBaseRefCount = leoSyncedEvent->getRefInternalCount();
+    const auto laterBaseRefCount = leoLaterEvent->getRefInternalCount();
+    storingCmdList.eventStoredDuringSynchronize = laterEvent;
+
+    cmdQueue->storeDependencies(1, &syncedEvent);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, cmdQueue->finish());
+
+    EXPECT_EQ(2u, storingCmdList.hostSynchronizeCalled);
+    EXPECT_TRUE(cmdQueue->hasDependencies());
+    EXPECT_EQ(syncedBaseRefCount, leoSyncedEvent->getRefInternalCount());
+    EXPECT_EQ(laterBaseRefCount + 1, leoLaterEvent->getRefInternalCount());
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, cmdQueue->finish());
+    EXPECT_FALSE(cmdQueue->hasDependencies());
+
+    clReleaseEvent(syncedEvent);
+    clReleaseEvent(laterEvent);
     cmdQueue->decRefApi();
 }
 

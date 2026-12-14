@@ -79,7 +79,8 @@ class CommandQueue : public BaseObject<_cl_command_queue> {
     static bool isInPlaceSharingAcquireReleaseEnabled(cl_uint cmdType);
 
     EventHandleSpan storeDependencies(cl_uint numEvents, const cl_event *eventWaitList);
-    void clearDependencies();
+    uint64_t getDependenciesEnd();
+    void releaseDependenciesUpTo(uint64_t dependenciesEnd);
     bool hasDependencies();
     ze_result_t appendHostMemoryCopy(void *dstPtr, const void *srcPtr, size_t size, ze_event_handle_t hSignalEvent,
                                      uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents);
@@ -137,6 +138,7 @@ class CommandQueue : public BaseObject<_cl_command_queue> {
 
     const std::vector<cl_queue_properties> queueProperties;
     std::vector<NEO::LEO::Event *> dependencyEvents{};
+    uint64_t releasedDependencies = 0u;
     ClDevice *const clDevice;
     Context *const context;
     const bool externalHandle;
