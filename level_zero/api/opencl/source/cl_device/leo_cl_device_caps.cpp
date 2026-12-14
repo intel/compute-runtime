@@ -249,7 +249,10 @@ void ClDevice::initializeCaps() {
                                          CL_DEVICE_ATOMIC_SCOPE_WORK_GROUP | CL_DEVICE_ATOMIC_ORDER_SEQ_CST | CL_DEVICE_ATOMIC_SCOPE_ALL_DEVICES |
                                          CL_DEVICE_ATOMIC_SCOPE_DEVICE | CL_DEVICE_ATOMIC_SCOPE_WORK_ITEM;
 
-    deviceInfo.nonUniformWorkGroupSupport = false;
+    deviceInfo.nonUniformWorkGroupSupport = hwInfo.caps.leoNonUniformWorkGroupsEnabled;
+    if (debugManager.flags.LeoEnableNonUniformWorkGroups.get() != -1) {
+        deviceInfo.nonUniformWorkGroupSupport = debugManager.flags.LeoEnableNonUniformWorkGroups.get() == 1;
+    }
     deviceInfo.workGroupCollectiveFunctionsSupport = true;
     deviceInfo.genericAddressSpaceSupport = true;
 

@@ -8,6 +8,8 @@
 #include "shared/source/device/device.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
+#include "shared/test/common/helpers/default_hw_info.h"
+#include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/mocks/mock_driver_info.h"
 #include "shared/test/common/test_macros/test.h"
 
@@ -475,7 +477,7 @@ TEST_F(ClDeviceInfoTest, givenDeviceVersionWhenGetDeviceInfoThenLeoMarkerIsRepor
     EXPECT_NE(nullptr, strstr(version.data(), "LEO"));
 }
 
-template <int32_t leoEnableNonUniformWorkGroups>
+template <int32_t leoEnableNonUniformWorkGroups, bool nonUniformWorkGroupsCap>
 struct ClDeviceNonUniformWorkGroupInfoTest : public ClDeviceInfoTest {
     void SetUp() override {
         debugManager.flags.LeoEnableNonUniformWorkGroups.set(leoEnableNonUniformWorkGroups);
@@ -490,18 +492,29 @@ struct ClDeviceNonUniformWorkGroupInfoTest : public ClDeviceInfoTest {
         return support;
     }
 
+    VariableBackup<bool> nonUniformWorkGroupsCapBackup{&defaultHwInfo->caps.leoNonUniformWorkGroupsEnabled, nonUniformWorkGroupsCap};
     DebugManagerStateRestore restorer;
 };
 
-using ClDeviceDefaultNonUniformWorkGroupInfoTest = ClDeviceNonUniformWorkGroupInfoTest<-1>;
-using ClDeviceEnabledNonUniformWorkGroupInfoTest = ClDeviceNonUniformWorkGroupInfoTest<1>;
+using ClDeviceDefaultCapDisabledNonUniformWorkGroupInfoTest = ClDeviceNonUniformWorkGroupInfoTest<-1, false>;
+using ClDeviceDefaultCapEnabledNonUniformWorkGroupInfoTest = ClDeviceNonUniformWorkGroupInfoTest<-1, true>;
+using ClDeviceDisabledNonUniformWorkGroupInfoTest = ClDeviceNonUniformWorkGroupInfoTest<0, true>;
+using ClDeviceEnabledNonUniformWorkGroupInfoTest = ClDeviceNonUniformWorkGroupInfoTest<1, false>;
 
-TEST_F(ClDeviceDefaultNonUniformWorkGroupInfoTest, givenDefaultLeoEnableNonUniformWorkGroupsWhenQueryingNonUniformWorkGroupSupportThenFalseIsReturned) {
+TEST_F(ClDeviceDefaultCapDisabledNonUniformWorkGroupInfoTest, givenDefaultLeoEnableNonUniformWorkGroupsAndCapDisabledWhenQueryingNonUniformWorkGroupSupportThenFalseIsReturned) {
     EXPECT_EQ(static_cast<cl_bool>(CL_FALSE), queryNonUniformWorkGroupSupport());
 }
 
-TEST_F(ClDeviceEnabledNonUniformWorkGroupInfoTest, givenLeoEnableNonUniformWorkGroupsEnabledWhenQueryingNonUniformWorkGroupSupportThenFalseIsStillReturned) {
+TEST_F(ClDeviceDefaultCapEnabledNonUniformWorkGroupInfoTest, givenDefaultLeoEnableNonUniformWorkGroupsAndCapEnabledWhenQueryingNonUniformWorkGroupSupportThenTrueIsReturned) {
+    EXPECT_EQ(static_cast<cl_bool>(CL_TRUE), queryNonUniformWorkGroupSupport());
+}
+
+TEST_F(ClDeviceDisabledNonUniformWorkGroupInfoTest, givenLeoEnableNonUniformWorkGroupsDisabledAndCapEnabledWhenQueryingNonUniformWorkGroupSupportThenFalseIsReturned) {
     EXPECT_EQ(static_cast<cl_bool>(CL_FALSE), queryNonUniformWorkGroupSupport());
+}
+
+TEST_F(ClDeviceEnabledNonUniformWorkGroupInfoTest, givenLeoEnableNonUniformWorkGroupsEnabledAndCapDisabledWhenQueryingNonUniformWorkGroupSupportThenTrueIsReturned) {
+    EXPECT_EQ(static_cast<cl_bool>(CL_TRUE), queryNonUniformWorkGroupSupport());
 }
 
 struct ClDevicePciBusInfoTest : public ClDeviceInfoTest {

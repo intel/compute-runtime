@@ -9,11 +9,9 @@
 
 #include "shared/source/command_container/cmdcontainer.h"
 #include "shared/source/command_container/implicit_scaling.h"
-#include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/execution_environment/root_device_environment.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/source/helpers/gfx_core_helper.h"
-#include "shared/source/helpers/hw_info.h"
 #include "shared/source/helpers/kernel_helpers.h"
 #include "shared/source/memory_manager/unified_memory_manager.h"
 #include "shared/source/program/kernel_info.h"
@@ -408,11 +406,7 @@ cl_int Kernel::setupDispatch(const ClDevice &clDevice, cl_uint workDim, const si
 
 cl_int Kernel::setupNonUniformDispatch(const ClDevice &clDevice, cl_uint workDim, const size_t *globalWorkSize, const uint32_t *groupSize,
                                        std::optional<L0::CmdListNonUniformLaunchArgs> &nonUniformLaunchArgs) const {
-    bool nonUniformWorkGroupsEnabled = clDevice.getHardwareInfo().caps.leoNonUniformWorkGroupsEnabled;
-    if (NEO::debugManager.flags.LeoEnableNonUniformWorkGroups.get() != -1) {
-        nonUniformWorkGroupsEnabled = NEO::debugManager.flags.LeoEnableNonUniformWorkGroups.get() == 1;
-    }
-    if (!nonUniformWorkGroupsEnabled || !this->program->getAllowNonUniform()) {
+    if (!clDevice.getDeviceInfo().nonUniformWorkGroupSupport || !this->program->getAllowNonUniform()) {
         return CL_INVALID_WORK_GROUP_SIZE;
     }
 
