@@ -13,6 +13,7 @@
 #include <level_zero/zes_api.h>
 
 #include <map>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <vector>

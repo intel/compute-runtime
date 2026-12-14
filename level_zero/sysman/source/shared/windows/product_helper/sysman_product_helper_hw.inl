@@ -15,6 +15,8 @@
 #include "level_zero/sysman/source/shared/windows/zes_os_sysman_imp.h"
 #include "level_zero/sysman/source/sysman_const.h"
 
+#include <chrono>
+
 namespace L0 {
 namespace Sysman {
 

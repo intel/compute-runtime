@@ -5,6 +5,7 @@
  *
  */
 
+#include "level_zero/sysman/source/api/performance/sysman_performance.h"
 #include "level_zero/sysman/source/api/performance/windows/sysman_os_performance_imp.h"
 #include "level_zero/sysman/test/unit_tests/sources/performance/windows/mock_performance.h"
 #include "level_zero/sysman/test/unit_tests/sources/windows/mock_sysman_fixture.h"

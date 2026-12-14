@@ -9,6 +9,7 @@
 #include "shared/test/common/os_interface/windows/mock_sys_calls.h"
 #include "shared/test/common/test_macros/hw_test.h"
 
+#include "level_zero/sysman/source/api/power/sysman_power.h"
 #include "level_zero/sysman/source/api/power/windows/sysman_os_power_imp.h"
 #include "level_zero/sysman/source/sysman_const.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"

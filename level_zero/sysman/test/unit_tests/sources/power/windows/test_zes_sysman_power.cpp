@@ -7,6 +7,7 @@
 
 #include "shared/test/common/test_macros/hw_test.h"
 
+#include "level_zero/sysman/source/api/power/sysman_power.h"
 #include "level_zero/sysman/test/unit_tests/sources/power/windows/mock_power.h"
 #include "level_zero/sysman/test/unit_tests/sources/windows/mock_sysman_fixture.h"
 

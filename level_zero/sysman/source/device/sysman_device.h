@@ -8,25 +8,14 @@
 #pragma once
 
 #include "level_zero/core/source/device/device_handle.h"
-#include "level_zero/sysman/source/api/diagnostics/sysman_diagnostics.h"
-#include "level_zero/sysman/source/api/engine/sysman_engine.h"
-#include "level_zero/sysman/source/api/fabric_port/sysman_fabric_port.h"
-#include "level_zero/sysman/source/api/fan/sysman_fan.h"
-#include "level_zero/sysman/source/api/firmware/sysman_firmware.h"
-#include "level_zero/sysman/source/api/frequency/sysman_frequency.h"
-#include "level_zero/sysman/source/api/memory/sysman_memory.h"
-#include "level_zero/sysman/source/api/performance/sysman_performance.h"
-#include "level_zero/sysman/source/api/power/sysman_power.h"
-#include "level_zero/sysman/source/api/ras/sysman_ras.h"
-#include "level_zero/sysman/source/api/scheduler/sysman_scheduler.h"
-#include "level_zero/sysman/source/api/standby/sysman_standby.h"
-#include "level_zero/sysman/source/api/temperature/sysman_temperature.h"
-#include "level_zero/sysman/source/api/vf_management/sysman_vf_management.h"
 #include "level_zero/zes_intel_gpu_sysman.h"
 #include <level_zero/ze_api.h>
 #include <level_zero/zes_api.h>
 
 #include <atomic>
+#include <cstdint>
+#include <string>
+#include <vector>
 
 namespace NEO {
 class ExecutionEnvironment;

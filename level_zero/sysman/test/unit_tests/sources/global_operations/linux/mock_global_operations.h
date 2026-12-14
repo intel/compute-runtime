@@ -12,8 +12,11 @@
 #include "shared/test/common/mocks/mock_ostime.h"
 #include "shared/test/common/test_macros/mock_method_macros.h"
 
+#include "level_zero/sysman/source/api/diagnostics/sysman_diagnostics.h"
+#include "level_zero/sysman/source/api/firmware/sysman_firmware.h"
 #include "level_zero/sysman/source/api/global_operations/linux/sysman_os_global_operations_imp.h"
 #include "level_zero/sysman/source/api/global_operations/sysman_global_operations_imp.h"
+#include "level_zero/sysman/source/api/ras/sysman_ras.h"
 #include "level_zero/sysman/source/shared/firmware_util/sysman_firmware_util.h"
 #include "level_zero/sysman/source/shared/linux/kmd_interface/sysman_kmd_interface.h"
 #include "level_zero/sysman/source/shared/linux/sysman_fs_access_interface.h"
