@@ -158,6 +158,28 @@ template <typename... CastObjs>
     return validateAndCast(castObjs, std::tuple<>{});
 }
 
+template <ClHandle Handle>
+[[nodiscard]] inline cl_int retainObject(Handle handle) {
+    auto [retVal, object] = validateAndCast(std::make_tuple(handle));
+    if (retVal != CL_SUCCESS) [[unlikely]] {
+        return retVal;
+    }
+
+    object->incRefApi();
+    return CL_SUCCESS;
+}
+
+template <ClHandle Handle>
+[[nodiscard]] inline cl_int releaseObject(Handle handle) {
+    auto [retVal, object] = validateAndCast(std::make_tuple(handle));
+    if (retVal != CL_SUCCESS) [[unlikely]] {
+        return retVal;
+    }
+
+    object->decRefApi();
+    return CL_SUCCESS;
+}
+
 // Level Zero expresses copy regions and pitches in 32 bits (ze_copy_region_t and the pitch arguments of
 // zeCommandListAppendMemoryCopyRegion / zeCommandListAppendImageCopy*Ext), while OpenCL passes them as size_t.
 // A value that does not fit cannot be forwarded, so it has to be rejected instead of being silently truncated

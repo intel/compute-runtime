@@ -76,24 +76,12 @@ cl_event CL_API_CALL clCreateUserEvent(cl_context context,
 
 cl_int CL_API_CALL clRetainEvent(cl_event event) {
     TRACING_ENTER(ClRetainEvent, &event);
-    auto [retVal, pEvent] = NEO::LEO::validateAndCast(std::make_tuple(event));
-    if (retVal != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(retVal);
-    }
-
-    pEvent->incRefApi();
-    return tracingScope.exit(CL_SUCCESS);
+    return tracingScope.exit(NEO::LEO::retainObject(event));
 }
 
 cl_int CL_API_CALL clReleaseEvent(cl_event event) {
     TRACING_ENTER(ClReleaseEvent, &event);
-    auto [retVal, pEvent] = NEO::LEO::validateAndCast(std::make_tuple(event));
-    if (retVal != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(retVal);
-    }
-
-    pEvent->decRefApi();
-    return tracingScope.exit(CL_SUCCESS);
+    return tracingScope.exit(NEO::LEO::releaseObject(event));
 }
 
 cl_int CL_API_CALL clSetUserEventStatus(cl_event event,

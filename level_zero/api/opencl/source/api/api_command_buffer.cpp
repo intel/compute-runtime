@@ -165,24 +165,12 @@ CL_API_ENTRY cl_int CL_API_CALL clFinalizeCommandBufferKHR(
 
 CL_API_ENTRY cl_int CL_API_CALL clRetainCommandBufferKHR(
     cl_command_buffer_khr commandBuffer) {
-    auto [retVal, pCommandBuffer] = NEO::LEO::validateAndCast(std::make_tuple(commandBuffer));
-    if (retVal != CL_SUCCESS) [[unlikely]] {
-        return retVal;
-    }
-
-    pCommandBuffer->incRefApi();
-    return CL_SUCCESS;
+    return NEO::LEO::retainObject(commandBuffer);
 }
 
 CL_API_ENTRY cl_int CL_API_CALL clReleaseCommandBufferKHR(
     cl_command_buffer_khr commandBuffer) {
-    auto [retVal, pCommandBuffer] = NEO::LEO::validateAndCast(std::make_tuple(commandBuffer));
-    if (retVal != CL_SUCCESS) [[unlikely]] {
-        return retVal;
-    }
-
-    pCommandBuffer->decRefApi();
-    return CL_SUCCESS;
+    return NEO::LEO::releaseObject(commandBuffer);
 }
 
 CL_API_ENTRY cl_int CL_API_CALL clEnqueueCommandBufferKHR(

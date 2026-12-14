@@ -113,13 +113,7 @@ cl_context CL_API_CALL clCreateContextFromType(const cl_context_properties *prop
 
 cl_int CL_API_CALL clRetainContext(cl_context context) {
     TRACING_ENTER(ClRetainContext, &context);
-    auto [retVal, pContext] = NEO::LEO::validateAndCast(std::make_tuple(context));
-    if (retVal != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(retVal);
-    }
-
-    pContext->incRefApi();
-    return tracingScope.exit(CL_SUCCESS);
+    return tracingScope.exit(NEO::LEO::retainObject(context));
 }
 
 cl_int CL_API_CALL clReleaseContext(cl_context context) {

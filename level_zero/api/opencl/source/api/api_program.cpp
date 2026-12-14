@@ -141,24 +141,12 @@ cl_program CL_API_CALL clCreateProgramWithBuiltInKernels(cl_context context,
 
 cl_int CL_API_CALL clRetainProgram(cl_program program) {
     TRACING_ENTER(ClRetainProgram, &program);
-    auto [retVal, pProgram] = NEO::LEO::validateAndCast(std::make_tuple(program));
-    if (retVal != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(retVal);
-    }
-
-    pProgram->incRefApi();
-    return tracingScope.exit(CL_SUCCESS);
+    return tracingScope.exit(NEO::LEO::retainObject(program));
 }
 
 cl_int CL_API_CALL clReleaseProgram(cl_program program) {
     TRACING_ENTER(ClReleaseProgram, &program);
-    auto [retVal, pProgram] = NEO::LEO::validateAndCast(std::make_tuple(program));
-    if (retVal != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(retVal);
-    }
-
-    pProgram->decRefApi();
-    return tracingScope.exit(CL_SUCCESS);
+    return tracingScope.exit(NEO::LEO::releaseObject(program));
 }
 
 cl_int CL_API_CALL clBuildProgram(cl_program program,

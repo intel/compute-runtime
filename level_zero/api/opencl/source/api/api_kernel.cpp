@@ -148,24 +148,12 @@ cl_int CL_API_CALL clCreateKernelsInProgram(cl_program clProgram,
 
 cl_int CL_API_CALL clRetainKernel(cl_kernel kernel) {
     TRACING_ENTER(ClRetainKernel, &kernel);
-    auto [retVal, pKernel] = NEO::LEO::validateAndCast(std::make_tuple(kernel));
-    if (retVal != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(retVal);
-    }
-
-    pKernel->incRefApi();
-    return tracingScope.exit(CL_SUCCESS);
+    return tracingScope.exit(NEO::LEO::retainObject(kernel));
 }
 
 cl_int CL_API_CALL clReleaseKernel(cl_kernel kernel) {
     TRACING_ENTER(ClReleaseKernel, &kernel);
-    auto [retVal, pKernel] = NEO::LEO::validateAndCast(std::make_tuple(kernel));
-    if (retVal != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(retVal);
-    }
-
-    pKernel->decRefApi();
-    return tracingScope.exit(CL_SUCCESS);
+    return tracingScope.exit(NEO::LEO::releaseObject(kernel));
 }
 
 cl_int CL_API_CALL clSetKernelArg(cl_kernel kernel,

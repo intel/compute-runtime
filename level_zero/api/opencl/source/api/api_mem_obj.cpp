@@ -632,24 +632,12 @@ cl_mem CL_API_CALL clCreateImage3D(cl_context context,
 
 cl_int CL_API_CALL clRetainMemObject(cl_mem memobj) {
     TRACING_ENTER(ClRetainMemObject, &memobj);
-    auto [retVal, pMemObj] = NEO::LEO::validateAndCast(std::make_tuple(memobj));
-    if (retVal != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(retVal);
-    }
-
-    pMemObj->incRefApi();
-    return tracingScope.exit(CL_SUCCESS);
+    return tracingScope.exit(NEO::LEO::retainObject(memobj));
 }
 
 cl_int CL_API_CALL clReleaseMemObject(cl_mem memobj) {
     TRACING_ENTER(ClReleaseMemObject, &memobj);
-    auto [retVal, pMemObj] = NEO::LEO::validateAndCast(std::make_tuple(memobj));
-    if (retVal != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(retVal);
-    }
-
-    pMemObj->decRefApi();
-    return tracingScope.exit(CL_SUCCESS);
+    return tracingScope.exit(NEO::LEO::releaseObject(memobj));
 }
 
 cl_int CL_API_CALL clGetSupportedImageFormats(cl_context context,

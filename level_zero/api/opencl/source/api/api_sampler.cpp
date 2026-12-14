@@ -172,24 +172,12 @@ cl_sampler CL_API_CALL clCreateSamplerWithProperties(cl_context context,
 
 cl_int CL_API_CALL clRetainSampler(cl_sampler sampler) {
     TRACING_ENTER(ClRetainSampler, &sampler);
-    auto [retVal, pSampler] = NEO::LEO::validateAndCast(std::make_tuple(sampler));
-    if (retVal != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(retVal);
-    }
-
-    pSampler->incRefApi();
-    return tracingScope.exit(CL_SUCCESS);
+    return tracingScope.exit(NEO::LEO::retainObject(sampler));
 }
 
 cl_int CL_API_CALL clReleaseSampler(cl_sampler sampler) {
     TRACING_ENTER(ClReleaseSampler, &sampler);
-    auto [retVal, pSampler] = NEO::LEO::validateAndCast(std::make_tuple(sampler));
-    if (retVal != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(retVal);
-    }
-
-    pSampler->decRefApi();
-    return tracingScope.exit(CL_SUCCESS);
+    return tracingScope.exit(NEO::LEO::releaseObject(sampler));
 }
 
 cl_int CL_API_CALL clGetSamplerInfo(cl_sampler sampler,

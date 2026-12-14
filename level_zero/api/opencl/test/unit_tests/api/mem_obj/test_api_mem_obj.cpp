@@ -61,6 +61,14 @@ struct LeoMemObjApiFixture : public Test<OclFixture> {
     std::unique_ptr<Context> context;
 };
 
+TEST(RetainReleaseMemObjectTests, givenNullMemObjWhenRetainMemObjectThenInvalidMemObjectIsReturned) {
+    EXPECT_EQ(CL_INVALID_MEM_OBJECT, clRetainMemObject(nullptr));
+}
+
+TEST(RetainReleaseMemObjectTests, givenNullMemObjWhenReleaseMemObjectThenInvalidMemObjectIsReturned) {
+    EXPECT_EQ(CL_INVALID_MEM_OBJECT, clReleaseMemObject(nullptr));
+}
+
 TEST(CreateBufferTests, givenNullContextWhenCreateBufferThenInvalidContextIsReturnedAndNoBufferIsCreated) {
     const cl_mem_properties properties[] = {CL_MEM_FLAGS, CL_MEM_READ_WRITE, 0};
 
