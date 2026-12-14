@@ -147,6 +147,18 @@ For detailed step-by-step instructions on how to enable Resizable BAR, please re
 
 If you continue to experience issues after enabling Resizable BAR, please consult your system or motherboard documentation, or contact your system manufacturer for assistance.
 
+#### Systems without a Resizable BAR option in the BIOS/UEFI
+
+If your system BIOS/UEFI has no Resizable BAR option and no BIOS/UEFI update is available, you may find third-party tools that enlarge the BAR during boot. One example is [arc-rebar](https://github.com/RodBurlamaqui/Intel-ARC-Rebar), an independent open-source project, not affiliated with Intel.
+
+In limited internal testing on a single configuration (an Intel Arc B580 on one older system with no Resizable BAR option, running Ubuntu 24.04 with the xeKMD kernel driver), the tool enlarged the BAR from 256 MB to 16 GB in 6 of 6 boots. The GPU was then detected by OpenCL and Level Zero, host-device copies were correct, and the ze_peak bandwidth, FP32, FP16, INT32 and kernel latency tests passed. These results may not apply to other hardware, BIOS/UEFI versions, operating systems or driver versions.
+
+Such tools change low-level system configuration and can cause system instability, loss of display output or data loss. If you choose to try one, you do so at your own risk, and you should back up your data first. The tool is distributed under its own license terms, which may restrict its use (for example, to non-commercial use); read and comply with them. For questions about the tool or its licensing, contact its author.
+
+The supported configuration is Resizable BAR enabled in the system BIOS/UEFI. With the xeKMD kernel driver, the driver does not initialize a discrete GPU without Resizable BAR, so if you remove such a tool, the discrete GPU stops working entirely for compute workloads. If you see a problem only while such a tool is in use, remove it and reproduce the problem with Resizable BAR enabled in the BIOS/UEFI before reporting an issue.
+
+Intel does not develop, maintain, validate or support this tool, and it is mentioned here for information only. This is not an endorsement or recommendation of the tool, and not a statement about Intel product warranty or support. Intel makes no representation or warranty that the tool will work or is safe on your system, grants no rights to it and takes no responsibility for it.
+
 ## Support that will not be added to the NEO driver
 
 There is no plan to provide the following features or support in the NEO driver (due to business reasons):
