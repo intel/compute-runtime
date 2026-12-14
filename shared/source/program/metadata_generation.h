@@ -7,8 +7,6 @@
 
 #pragma once
 
-#include "shared/source/utilities/arrayref.h"
-
 #include <mutex>
 #include <span>
 #include <vector>

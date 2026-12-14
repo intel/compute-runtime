@@ -261,7 +261,7 @@ cl_int Program::createProgramFromBinary(
             PRINT_STRING(debugManager.flags.PrintDebugMessages.get(), stderr, "%s\n", decodeErrors.c_str());
         } else {
             retVal = CL_SUCCESS;
-            this->irBinary = makeCopy(reinterpret_cast<const char *>(singleDeviceBinary.intermediateRepresentation.begin()), singleDeviceBinary.intermediateRepresentation.size());
+            this->irBinary = makeCopy(singleDeviceBinary.intermediateRepresentation.data(), singleDeviceBinary.intermediateRepresentation.size());
             this->irBinarySize = singleDeviceBinary.intermediateRepresentation.size();
             this->isSpirV = NEO::isSpirVBitcode(std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(this->irBinary.get()), this->irBinarySize));
             this->options = singleDeviceBinary.buildOptions.str();
@@ -269,7 +269,7 @@ cl_int Program::createProgramFromBinary(
 
             this->specConstantsValues = NEO::getSpecConstantsFromBinary(singleDeviceBinary);
 
-            auto deviceBinary = makeCopy<char>(reinterpret_cast<const char *>(singleDeviceBinary.deviceBinary.begin()), singleDeviceBinary.deviceBinary.size());
+            auto deviceBinary = makeCopy<char>(singleDeviceBinary.deviceBinary.data(), singleDeviceBinary.deviceBinary.size());
             auto blob = std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(deviceBinary.get()), singleDeviceBinary.deviceBinary.size());
             SingleDeviceBinary binary = {};
             binary.deviceBinary = blob;
@@ -283,7 +283,7 @@ cl_int Program::createProgramFromBinary(
                                                                                                          decodedSingleDeviceBinary.decodeWarnings,
                                                                                                          gfxCoreHelper);
 
-            this->buildInfos[rootDeviceIndex].debugData = makeCopy(reinterpret_cast<const char *>(singleDeviceBinary.debugData.begin()), singleDeviceBinary.debugData.size());
+            this->buildInfos[rootDeviceIndex].debugData = makeCopy(singleDeviceBinary.debugData.data(), singleDeviceBinary.debugData.size());
             this->buildInfos[rootDeviceIndex].debugDataSize = singleDeviceBinary.debugData.size();
 
             this->isGeneratedByIgc = singleDeviceBinary.generator == GeneratorType::igc;

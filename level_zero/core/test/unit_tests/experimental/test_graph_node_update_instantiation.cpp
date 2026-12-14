@@ -261,8 +261,8 @@ struct GraphNodeUpdateInstantiationFixtureInit : public MutableCommandListFixtur
 
         const auto &kernelDispatch = *mutableCommandList.dispatches[appendIndex];
         ASSERT_FALSE(kernelDispatch.kernelData->passInlineData);
-        const auto kernelIndirectDataBegin = reinterpret_cast<uintptr_t>(kernelDispatch.indirectObjectHeap.begin());
-        const auto kernelIndirectDataEnd = reinterpret_cast<uintptr_t>(kernelDispatch.indirectObjectHeap.end());
+        const auto kernelIndirectDataBegin = reinterpret_cast<uintptr_t>(kernelDispatch.indirectObjectHeap.data());
+        const auto kernelIndirectDataEnd = kernelIndirectDataBegin + kernelDispatch.indirectObjectHeap.size();
 
         const auto bufferPatchAddress = static_cast<uintptr_t>(bufferVariable->getBufferUsages().statelessWithoutOffset[0]);
         uint64_t patchedBufferAddress = 0U;

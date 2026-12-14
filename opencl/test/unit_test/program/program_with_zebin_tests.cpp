@@ -25,6 +25,7 @@
 #include "opencl/test/unit_test/program/program_with_zebin.h"
 
 #include <memory>
+#include <span>
 
 using namespace NEO;
 
@@ -190,7 +191,7 @@ HWTEST_F(ProgramWithZebinFixture, givenProgramWhenDumpKernelInfoToAubCommentsIsC
     buildInfo.unpackedDeviceBinary = makeCopy<char>(reinterpret_cast<const char *>(zebin.storage.data()), zebin.storage.size());
     buildInfo.unpackedDeviceBinarySize = zebin.storage.size();
 
-    auto blob = ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(buildInfo.unpackedDeviceBinary.get()), buildInfo.unpackedDeviceBinarySize);
+    auto blob = std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(buildInfo.unpackedDeviceBinary.get()), buildInfo.unpackedDeviceBinarySize);
     NEO::SingleDeviceBinary binary = {};
     binary.deviceBinary = blob;
     binary.targetDevice = NEO::getTargetDevice(pDevice->getRootDeviceEnvironment());

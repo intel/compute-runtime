@@ -1604,7 +1604,7 @@ class DrmMemoryManagerVirtualMemoryAccessTest : public DrmMemoryManagerWithLocal
 
     void makeResident(OsContext *residencyOsContext) {
         GraphicsAllocation *allocation = mappedAllocation;
-        EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsHandler->makeResidentWithinOsContext(residencyOsContext, ArrayRef<GraphicsAllocation *>(&allocation, 1), false, false, true));
+        EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsHandler->makeResidentWithinOsContext(residencyOsContext, std::span<GraphicsAllocation *>(&allocation, 1), false, false, true));
     }
 
     bool changeAccess(const MemoryFlags &flags) {

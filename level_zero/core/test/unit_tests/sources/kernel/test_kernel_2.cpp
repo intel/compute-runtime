@@ -38,6 +38,8 @@
 #include "encode_surface_state_args.h"
 #include "implicit_args.h"
 
+#include <span>
+
 namespace L0 {
 #include "level_zero/core/source/kernel/patch_with_implicit_surface.inl"
 
@@ -706,14 +708,14 @@ HWTEST_F(KernelImpTest, givenSurfaceStateHeapWhenPatchWithImplicitSurfaceCalledT
     using RENDER_SURFACE_STATE = typename FamilyType::RENDER_SURFACE_STATE;
 
     auto surfaceStateHeap = std::make_unique<uint8_t[]>(2 * sizeof(RENDER_SURFACE_STATE));
-    auto crossThreadDataArrayRef = ArrayRef<uint8_t>();
-    auto surfaceStateHeapArrayRef = ArrayRef<uint8_t>(surfaceStateHeap.get(), 2 * sizeof(RENDER_SURFACE_STATE));
+    auto crossThreadDataSpan = std::span<uint8_t>();
+    auto surfaceStateHeapSpan = std::span<uint8_t>(surfaceStateHeap.get(), 2 * sizeof(RENDER_SURFACE_STATE));
     uintptr_t ptrToPatchInCrossThreadData = 0;
     NEO::MockGraphicsAllocation globalBuffer;
     ArgDescPointer ptr;
     ASSERT_EQ(encodeBufferSurfaceStateCalled, 0u);
     {
-        patchWithImplicitSurface(crossThreadDataArrayRef, surfaceStateHeapArrayRef,
+        patchWithImplicitSurface(crossThreadDataSpan, surfaceStateHeapSpan,
                                  ptrToPatchInCrossThreadData,
                                  globalBuffer, ptr,
                                  *neoDevice, false);
@@ -721,7 +723,7 @@ HWTEST_F(KernelImpTest, givenSurfaceStateHeapWhenPatchWithImplicitSurfaceCalledT
     }
     {
         ptr.bindful = 1;
-        patchWithImplicitSurface(crossThreadDataArrayRef, surfaceStateHeapArrayRef,
+        patchWithImplicitSurface(crossThreadDataSpan, surfaceStateHeapSpan,
                                  ptrToPatchInCrossThreadData,
                                  globalBuffer, ptr,
                                  *neoDevice, false);
@@ -730,7 +732,7 @@ HWTEST_F(KernelImpTest, givenSurfaceStateHeapWhenPatchWithImplicitSurfaceCalledT
     }
     {
         neoDevice->executionEnvironment->rootDeviceEnvironments[0]->initDebuggerL0(neoDevice);
-        patchWithImplicitSurface(crossThreadDataArrayRef, surfaceStateHeapArrayRef,
+        patchWithImplicitSurface(crossThreadDataSpan, surfaceStateHeapSpan,
                                  ptrToPatchInCrossThreadData,
                                  globalBuffer, ptr,
                                  *neoDevice, false);

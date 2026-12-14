@@ -12,6 +12,7 @@
 #include "level_zero/core/source/sampler/sampler_imp.h"
 
 #include <limits>
+#include <span>
 
 namespace L0 {
 
@@ -24,7 +25,7 @@ struct SamplerCoreFamily : public SamplerImp {
 
     ze_result_t initialize(Device *device, const ze_sampler_desc_t *desc) override;
 
-    void copySamplerStateToDSH(ArrayRef<uint8_t> dynamicStateHeap,
+    void copySamplerStateToDSH(std::span<uint8_t> dynamicStateHeap,
                                const uint32_t offset) override;
 
     static constexpr float getGenSamplerMaxLod() {

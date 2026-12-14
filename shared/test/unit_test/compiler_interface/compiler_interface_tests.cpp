@@ -27,6 +27,7 @@
 #include "gtest/gtest.h"
 
 #include <memory>
+#include <span>
 
 using namespace NEO;
 
@@ -54,7 +55,7 @@ class CompilerInterfaceTest : public DeviceFixture,
         pSource = std::make_unique<char[]>(sourceSize);
         std::copy(source, source + sourceSize, pSource.get());
 
-        inputArgs.src = ArrayRef<char>(pSource.get(), sourceSize);
+        inputArgs.src = std::span<char>(pSource.get(), sourceSize);
     }
 
     void TearDown() override {
@@ -260,7 +261,7 @@ TEST_F(CompilerInterfaceMockedBinaryFilesTest, GivenOptionsWhenCompilingToIsaThe
     igcDebugVars.internalOptionsExpected = true;
     NEO::igcPushDebugVars(igcDebugVars);
 
-    inputArgs.internalOptions = ArrayRef<const char>(internalOptions.c_str(), internalOptions.length());
+    inputArgs.internalOptions = internalOptions;
 
     TranslationOutput translationOutput = {};
     auto err = pCompilerInterface->build(*pDevice, inputArgs, translationOutput);
@@ -398,7 +399,7 @@ class CompilerInterfaceFrontendApiOptionsTest : public CompilerInterfaceTest {
         fclDebugVars.receivedApiOptionsOutput = &receivedFclApiOptions;
         NEO::fclPushDebugVars(fclDebugVars);
 
-        inputArgs.apiOptions = ArrayRef<const char>(apiOptions.c_str(), apiOptions.length());
+        inputArgs.apiOptions = apiOptions;
     }
 
     void TearDown() override {
@@ -419,7 +420,7 @@ class CompilerInterfaceFrontendApiOptionsTest : public CompilerInterfaceTest {
 };
 
 TEST_F(CompilerInterfaceFrontendApiOptionsTest, givenFrontendApiOptionsWhenBuildingFromSourceThenFrontendReceivesFrontendApiOptionsAndBackendReceivesApiOptions) {
-    inputArgs.frontendApiOptions = ArrayRef<const char>(frontendApiOptions.c_str(), frontendApiOptions.length());
+    inputArgs.frontendApiOptions = frontendApiOptions;
 
     TranslationOutput translationOutput = {};
     EXPECT_EQ(TranslationErrorCode::success, pCompilerInterface->build(*pDevice, inputArgs, translationOutput));
@@ -437,7 +438,7 @@ TEST_F(CompilerInterfaceFrontendApiOptionsTest, givenNoFrontendApiOptionsWhenBui
 }
 
 TEST_F(CompilerInterfaceFrontendApiOptionsTest, givenFrontendApiOptionsWhenCompilingToIrThenFrontendReceivesFrontendApiOptions) {
-    inputArgs.frontendApiOptions = ArrayRef<const char>(frontendApiOptions.c_str(), frontendApiOptions.length());
+    inputArgs.frontendApiOptions = frontendApiOptions;
 
     TranslationOutput translationOutput = {};
     EXPECT_EQ(TranslationErrorCode::success, pCompilerInterface->compile(*pDevice, inputArgs, translationOutput));
@@ -1322,7 +1323,7 @@ TEST_F(CompilerInterfaceTest, whenCompilerIsNotAvailableThenGetSpecializationCon
     pCompilerInterface->failLoadIgc = true;
 
     NEO::SpecConstantInfo sci;
-    auto err = pCompilerInterface->getSpecConstantsInfo(*pDevice, ArrayRef<char>{}, sci, IGC::CodeType::spirV);
+    auto err = pCompilerInterface->getSpecConstantsInfo(*pDevice, std::span<char>{}, sci, IGC::CodeType::spirV);
     EXPECT_EQ(TranslationErrorCode::compilerNotAvailable, err);
 }
 

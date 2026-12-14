@@ -9,7 +9,6 @@
 #include "shared/source/compiler_interface/spec_const_values_map.h"
 #include "shared/source/compiler_interface/translation_error_code.h"
 #include "shared/source/helpers/non_copyable_or_moveable.h"
-#include "shared/source/utilities/arrayref.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 #include "shared/source/utilities/spinlock.h"
 #include "shared/source/utilities/stackvec.h"
@@ -38,10 +37,10 @@ struct TranslationInput {
 
     bool allowCaching = true;
 
-    ArrayRef<const char> src;
-    ArrayRef<const char> apiOptions;
+    std::span<const char> src;
+    std::span<const char> apiOptions;
     std::optional<std::span<const char>> frontendApiOptions;
-    ArrayRef<const char> internalOptions;
+    std::span<const char> internalOptions;
     const char *tracingOptions = nullptr;
     uint32_t tracingOptionsCount = 0;
     IGC::CodeType::CodeType_t srcType = IGC::CodeType::invalid;
@@ -136,7 +135,7 @@ class CompilerInterface : NEO::NonCopyableAndNonMovableClass {
                                                TranslationOutput &output);
 
     MOCKABLE_VIRTUAL TranslationErrorCode getSpecConstantsInfo(const NEO::Device &device,
-                                                               ArrayRef<const char> src, SpecConstantInfo &output,
+                                                               std::span<const char> src, SpecConstantInfo &output,
                                                                IGC::CodeType::CodeType_t srcCodeType);
 
     MOCKABLE_VIRTUAL TranslationErrorCode createLibrary(NEO::Device &device,

@@ -7,7 +7,6 @@
 
 #pragma once
 #include "shared/source/device_binary_format/elf/elf.h"
-#include "shared/source/utilities/arrayref.h"
 #include "shared/source/utilities/const_stringref.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 #include "shared/source/utilities/stackvec.h"
@@ -22,13 +21,13 @@ namespace Elf {
 template <ElfIdentifierClass numBits = EI_CLASS_64>
 struct ProgramHeaderAndData {
     const ElfProgramHeader<numBits> *header = nullptr;
-    ArrayRef<const uint8_t> data;
+    std::span<const uint8_t> data;
 };
 
 template <ElfIdentifierClass numBits = EI_CLASS_64>
 struct SectionHeaderAndData {
     const ElfSectionHeader<numBits> *header;
-    ArrayRef<const uint8_t> data;
+    std::span<const uint8_t> data;
 };
 
 template <ElfIdentifierClass numBits = EI_CLASS_64>
@@ -65,7 +64,7 @@ struct Elf {
     MOCKABLE_VIRTUAL std::string getSectionName(uint32_t id) const {
         if (sectionHeaders.size() > id && sectionHeaders.size() > elfFileHeader->shStrNdx) {
             auto sectionHeaderNamesData = sectionHeaders[elfFileHeader->shStrNdx].data;
-            return std::string(reinterpret_cast<const char *>(sectionHeaderNamesData.begin()) + sectionHeaders[id].header->name);
+            return std::string(reinterpret_cast<const char *>(sectionHeaderNamesData.data()) + sectionHeaders[id].header->name);
         } else {
             return std::string("");
         }
@@ -73,7 +72,7 @@ struct Elf {
 
     std::string getName(uint32_t nameOffset) const {
         auto sectionHeaderNamesData = sectionHeaders[elfFileHeader->shStrNdx].data;
-        return std::string(reinterpret_cast<const char *>(sectionHeaderNamesData.begin()) + nameOffset);
+        return std::string(reinterpret_cast<const char *>(sectionHeaderNamesData.data()) + nameOffset);
     }
 
     MOCKABLE_VIRTUAL std::string getSymbolName(uint32_t nameOffset) const {

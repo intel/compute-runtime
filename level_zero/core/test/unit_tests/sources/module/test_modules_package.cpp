@@ -9,6 +9,7 @@
 #include "shared/source/device_binary_format/ar/ar_decoder.h"
 #include "shared/source/device_binary_format/ar/ar_encoder.h"
 #include "shared/source/helpers/gfx_core_helper.h"
+#include "shared/source/utilities/span_helper.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/mocks/mock_command_stream_receiver.h"
 #include "shared/test/common/mocks/mock_device.h"
@@ -25,6 +26,7 @@
 #include "level_zero/core/test/unit_tests/mocks/mock_module.h"
 #include "level_zero/ze_intel_gpu.h"
 
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -947,7 +949,7 @@ TEST(ModulesPackageBinaryIsModulesPackageBinary, GivenArThenChecksForPackageMani
 
     L0::ModulesPackageManifest manifest;
     auto manifestStr = manifest.dump();
-    arEncoder.appendFileEntry(ConstStringRef(L0::ModulesPackageManifest::packageManifestFileName), ArrayRef<const uint8_t>::fromAny(manifestStr.c_str(), manifestStr.size()));
+    arEncoder.appendFileEntry(ConstStringRef(L0::ModulesPackageManifest::packageManifestFileName), reinterpretSpan<const uint8_t>(manifestStr));
     ar = arEncoder.encode();
     isModulesPackage = ModulesPackageBinary::isModulesPackageBinary(std::span(ar));
     EXPECT_TRUE(isModulesPackage);
@@ -967,7 +969,7 @@ TEST(ModulesPackageBinaryDecode, GivenArWithMissingManifestFileThenDecodeFails) 
 TEST(ModulesPackageBinaryDecode, GivenArWithBrokenManifestFileThenDecodeFails) {
     NEO::Ar::ArEncoder arEncoder;
     uint8_t brokenManifest[] = "AA:BB\n";
-    arEncoder.appendFileEntry(ConstStringRef(L0::ModulesPackageManifest::packageManifestFileName), ArrayRef<const uint8_t>{brokenManifest, sizeof(brokenManifest)});
+    arEncoder.appendFileEntry(ConstStringRef(L0::ModulesPackageManifest::packageManifestFileName), std::span<const uint8_t>{brokenManifest, sizeof(brokenManifest)});
     auto ar = arEncoder.encode();
     std::string error;
     std::string warning;
@@ -982,7 +984,7 @@ TEST(ModulesPackageBinaryDecode, WhenManifestContainsAMissingFileThenDecodeFails
     L0::ModulesPackageManifest manifest;
     manifest.units.push_back({"doesnt_exist.0"});
     auto manifestStr = manifest.dump();
-    arEncoder.appendFileEntry(ConstStringRef(L0::ModulesPackageManifest::packageManifestFileName), ArrayRef<const uint8_t>{reinterpret_cast<const uint8_t *>(manifestStr.data()), manifestStr.size()});
+    arEncoder.appendFileEntry(ConstStringRef(L0::ModulesPackageManifest::packageManifestFileName), reinterpretSpan<const uint8_t>(manifestStr));
     auto ar = arEncoder.encode();
     std::string error;
     std::string warning;
@@ -998,8 +1000,8 @@ TEST(ModulesPackageBinaryDecode, GivenValidBinaryThenDecodeSucceeds) {
     manifest.units.push_back({"unit.0"});
     auto manifestStr = manifest.dump();
     uint8_t data[32] = {2, 3, 5, 7};
-    arEncoder.appendFileEntry(ConstStringRef(L0::ModulesPackageManifest::packageManifestFileName), ArrayRef<const uint8_t>{reinterpret_cast<const uint8_t *>(manifestStr.data()), manifestStr.size()});
-    arEncoder.appendFileEntry(ConstStringRef("unit.0"), ArrayRef<const uint8_t>{data, sizeof(data)});
+    arEncoder.appendFileEntry(ConstStringRef(L0::ModulesPackageManifest::packageManifestFileName), reinterpretSpan<const uint8_t>(manifestStr));
+    arEncoder.appendFileEntry(ConstStringRef("unit.0"), std::span<const uint8_t>{data, sizeof(data)});
     auto ar = arEncoder.encode();
     std::string error;
     std::string warning;

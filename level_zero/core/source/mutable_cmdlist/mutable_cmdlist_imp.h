@@ -7,7 +7,6 @@
 
 #pragma once
 #include "shared/source/memory_manager/graphics_allocation.h"
-#include "shared/source/utilities/arrayref.h"
 
 #include "level_zero/core/source/cmdlist/cmdlist.h"
 #include "level_zero/core/source/mutable_cmdlist/mcl_types.h"

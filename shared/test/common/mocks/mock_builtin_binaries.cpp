@@ -386,7 +386,7 @@ std::vector<uint8_t> createZebin(const std::vector<KernelSignature> &kernels, co
 
     const std::array<uint8_t, 256> isa{};
     for (const auto &kernel : kernels) {
-        elfEncoder.appendSection(Elf::SHT_PROGBITS, Zebin::Elf::SectionNames::textPrefix.str() + kernel.name, ArrayRef<const uint8_t>(isa.data(), isa.size()));
+        elfEncoder.appendSection(Elf::SHT_PROGBITS, Zebin::Elf::SectionNames::textPrefix.str() + kernel.name, isa);
     }
     const bool heapless = compilerProductHelper->isHeaplessModeEnabled(hwInfo);
     const auto inlineDataSize = GfxCoreHelper::create(hwInfo.platform.eRenderCoreFamily)->getDefaultWalkerInlineDataSize();

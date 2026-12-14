@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <array>
+#include <span>
 
 namespace NEO {
 
@@ -219,7 +220,7 @@ int OfflineLinker::initHardwareInfo() {
     return OCLOC_INVALID_DEVICE;
 }
 
-ArrayRef<const HardwareInfo *> OfflineLinker::getHardwareInfoTable() const {
+std::span<const HardwareInfo *> OfflineLinker::getHardwareInfoTable() const {
     return {hardwareInfoTable};
 }
 

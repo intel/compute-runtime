@@ -17,6 +17,8 @@
 #include "opencl/test/unit_test/fixtures/cl_device_fixture.h"
 #include "opencl/test/unit_test/mocks/mock_cl_device.h"
 
+#include <span>
+
 using namespace NEO;
 
 class ClCompilerInterfaceTestMockedBinaryFilesTest : public ClDeviceFixture,
@@ -31,8 +33,8 @@ class ClCompilerInterfaceTestMockedBinaryFilesTest : public ClDeviceFixture,
         ASSERT_TRUE(initRet);
         pDevice->getExecutionEnvironment()->rootDeviceEnvironments[pDevice->getRootDeviceIndex()]->compilerInterface.reset(pCompilerInterface);
 
-        inputArgs.src = ArrayRef<const char>(sSource.c_str(), sSource.size() + 1);
-        inputArgs.internalOptions = ArrayRef<const char>(pClDevice->peekCompilerExtensions().c_str(), pClDevice->peekCompilerExtensions().size());
+        inputArgs.src = std::span<const char>(sSource.c_str(), sSource.size() + 1);
+        inputArgs.internalOptions = std::span<const char>(pClDevice->peekCompilerExtensions().c_str(), pClDevice->peekCompilerExtensions().size());
 
         igcDebugVars.binaryToReturn = fakeBinFile;
         igcDebugVars.binaryToReturnSize = sizeof(fakeBinFile);

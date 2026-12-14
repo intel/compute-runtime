@@ -8,7 +8,6 @@
 #pragma once
 
 #include "shared/source/device_binary_format/zebin/zebin_elf.h"
-#include "shared/source/utilities/arrayref.h"
 #include "shared/source/utilities/const_stringref.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 
@@ -77,7 +76,7 @@ class ZebinDecoder {
     void printHelp();
 
   protected:
-    MOCKABLE_VIRTUAL ErrorCode decodeZebin(ArrayRef<const uint8_t> zebin, ElfT &outElf);
+    MOCKABLE_VIRTUAL ErrorCode decodeZebin(std::span<const uint8_t> zebin, ElfT &outElf);
     MOCKABLE_VIRTUAL void dump(ConstStringRef name, std::span<const uint8_t> data);
     MOCKABLE_VIRTUAL void dumpKernelData(ConstStringRef name, std::span<const uint8_t> data);
     MOCKABLE_VIRTUAL void dumpRel(ConstStringRef name, std::span<const uint8_t> data);
@@ -126,7 +125,7 @@ class ZebinEncoder {
     MOCKABLE_VIRTUAL ErrorCode appendOther(ElfEncoderT &encoder, const SectionInfo &section);
 
     MOCKABLE_VIRTUAL std::string getFilePath(const std::string &filename);
-    MOCKABLE_VIRTUAL std::string parseKernelAssembly(ArrayRef<const char> kernelAssembly);
+    MOCKABLE_VIRTUAL std::string parseKernelAssembly(std::span<const char> kernelAssembly);
     MOCKABLE_VIRTUAL std::vector<std::string> parseLine(const std::string &line);
     MOCKABLE_VIRTUAL std::vector<ElfRelT> parseRel(const std::vector<std::string> &relocationsFile);
     MOCKABLE_VIRTUAL std::vector<ElfRelaT> parseRela(const std::vector<std::string> &relocationsFile);

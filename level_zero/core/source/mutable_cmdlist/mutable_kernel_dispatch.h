@@ -9,12 +9,12 @@
 
 #include "shared/source/helpers/definitions/command_encoder_args.h"
 #include "shared/source/kernel/kernel_descriptor.h"
-#include "shared/source/utilities/arrayref.h"
 
 #include "level_zero/core/source/mutable_cmdlist/mcl_types.h"
 #include "level_zero/core/source/mutable_cmdlist/variable_dispatch.h"
 
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -31,7 +31,7 @@ namespace L0::MCL {
 struct KernelData {
     using LocalInstructionsOffset = uint16_t;
     std::string kernelName;
-    ArrayRef<const uint8_t> kernelIsa;
+    std::span<const uint8_t> kernelIsa;
     std::vector<uint8_t> kernelIsaHostCopy;
     NEO::GraphicsAllocation *isaAllocation = nullptr;
     size_t isaSize = 0;
@@ -76,7 +76,7 @@ struct KernelDispatch {
     KernelDispatchOffsets offsets;
     KernelData *kernelData;
     std::unique_ptr<VariableDispatch> varDispatch;
-    ArrayRef<const uint8_t> indirectObjectHeap = {};
+    std::span<const uint8_t> indirectObjectHeap = {};
     size_t surfaceStateHeapSize;
     void *walkerCmd = nullptr;
 

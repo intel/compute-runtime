@@ -13,12 +13,13 @@
 #include "gtest/gtest.h"
 
 #include <array>
+#include <span>
 
 using namespace NEO;
 
 const cl_mem_flags flagsForTests[] = {CL_MEM_READ_ONLY, CL_MEM_WRITE_ONLY, CL_MEM_READ_WRITE};
 
-const ArrayRef<const ClSurfaceFormatInfo> paramsForSnormTests[] = {
+const std::span<const ClSurfaceFormatInfo> paramsForSnormTests[] = {
     SurfaceFormats::readOnly(),
     SurfaceFormats::writeOnly(),
     SurfaceFormats::readWrite()};
@@ -47,10 +48,10 @@ TEST_P(SnormSurfaceFormatAccessFlagsTests, givenSnormFormatWhenGetSurfaceFormatF
     }
 }
 
-using SnormSurfaceFormatTests = ::testing::TestWithParam<ArrayRef<const ClSurfaceFormatInfo>>;
+using SnormSurfaceFormatTests = ::testing::TestWithParam<std::span<const ClSurfaceFormatInfo>>;
 
 TEST_P(SnormSurfaceFormatTests, givenSnormOclFormatWhenCheckingrReadOnlySurfaceFormatsThenFindExactCount) {
-    ArrayRef<const ClSurfaceFormatInfo> formatsTable = GetParam();
+    std::span<const ClSurfaceFormatInfo> formatsTable = GetParam();
 
     size_t snormFormatsFound = 0;
     for (const auto &format : formatsTable) {

@@ -14,6 +14,7 @@
 #include "shared/source/helpers/string.h"
 #include "shared/source/program/kernel_info.h"
 #include "shared/source/utilities/shared_pool_allocation.h"
+#include "shared/source/utilities/span_helper.h"
 #include "shared/test/common/mocks/mock_cif.h"
 #include "shared/test/common/test_macros/mock_method_macros.h"
 
@@ -25,6 +26,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <span>
 
 namespace NEO {
 class GraphicsAllocation;
@@ -187,8 +189,8 @@ struct MockCompilerInterface : public NEO::CompilerInterface {
                                     const NEO::TranslationInput &input,
                                     NEO::TranslationOutput &output) override {
 
-        receivedApiOptions = input.apiOptions.begin();
-        inputInternalOptions = input.internalOptions.begin();
+        receivedApiOptions = input.apiOptions.data();
+        inputInternalOptions = input.internalOptions.data();
 
         cachingPassed = input.allowCaching;
 
@@ -201,8 +203,8 @@ struct MockCompilerInterface : public NEO::CompilerInterface {
                                    const NEO::TranslationInput &input,
                                    NEO::TranslationOutput &output) override {
 
-        receivedApiOptions = input.apiOptions.begin();
-        inputInternalOptions = input.internalOptions.begin();
+        receivedApiOptions = input.apiOptions.data();
+        inputInternalOptions = input.internalOptions.data();
 
         return NEO::TranslationErrorCode::success;
     }
@@ -242,12 +244,12 @@ struct MockCompilerInterfaceWithSpecConstants : public NEO::CompilerInterface {
     std::vector<NEO::specConstValuesMap> getLinkedSpecConstantsPerSpirV() const {
         std::string errors;
         std::string warnings;
-        auto elf = NEO::Elf::decodeElf(ArrayRef<const uint8_t>::fromAny(receivedLinkInput.data(), receivedLinkInput.size()), errors, warnings);
+        auto elf = NEO::Elf::decodeElf(reinterpretSpan<const uint8_t>(receivedLinkInput), errors, warnings);
         EXPECT_NE(nullptr, elf.elfFileHeader) << errors;
 
         std::vector<NEO::specConstValuesMap> specConstantsPerSpirV;
-        ArrayRef<const uint8_t> ids;
-        ArrayRef<const uint8_t> values;
+        std::span<const uint8_t> ids;
+        std::span<const uint8_t> values;
         for (const auto &section : elf.sectionHeaders) {
             if (NEO::Elf::SHT_OPENCL_SPIRV_SC_IDS == section.header->type) {
                 ids = section.data;
@@ -259,8 +261,8 @@ struct MockCompilerInterfaceWithSpecConstants : public NEO::CompilerInterface {
                 for (size_t i = 0; i < ids.size() / sizeof(uint32_t); i++) {
                     uint32_t id = 0u;
                     uint64_t value = 0u;
-                    memcpy_s(&id, sizeof(id), ids.begin() + i * sizeof(id), sizeof(id));
-                    memcpy_s(&value, sizeof(value), values.begin() + i * sizeof(value), sizeof(value));
+                    memcpy_s(&id, sizeof(id), ids.data() + i * sizeof(id), sizeof(id));
+                    memcpy_s(&value, sizeof(value), values.data() + i * sizeof(value), sizeof(value));
                     specConstants[id] = value;
                 }
                 ids = {};
@@ -271,7 +273,7 @@ struct MockCompilerInterfaceWithSpecConstants : public NEO::CompilerInterface {
     }
 
     NEO::TranslationErrorCode getSpecConstantsInfo(const NEO::Device &device,
-                                                   ArrayRef<const char> srcSpirV, NEO::SpecConstantInfo &output,
+                                                   std::span<const char> srcSpirV, NEO::SpecConstantInfo &output,
                                                    IGC::CodeType::CodeType_t srcCodeType) override {
         receivedSpecConstantsCodeType = srcCodeType;
         getSpecConstantsInfoCalled++;

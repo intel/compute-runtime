@@ -10,6 +10,7 @@
 #include "shared/source/helpers/aligned_memory.h"
 
 #include <cstring>
+#include <span>
 
 namespace L0 {
 namespace ult {
@@ -30,9 +31,9 @@ void MutableIndirectDataFixture::createMutableIndirectOffset() {
     indirectOffsets->workDimensions = offsets.workDimensions;
     fillOffsets(indirectOffsets->globalWorkOffset, offsets.globalWorkOffset, 3);
 
-    ArrayRef<uint8_t> crossThreadDataRef;
-    ArrayRef<uint8_t> perThreadDataRef;
-    ArrayRef<uint8_t> inlineDataRef;
+    std::span<uint8_t> crossThreadDataRef;
+    std::span<uint8_t> perThreadDataRef;
+    std::span<uint8_t> inlineDataRef;
 
     this->crossThreadData = std::unique_ptr<uint8_t, decltype(&alignedFree)>(reinterpret_cast<uint8_t *>(alignedMalloc(this->crossThreadDataSize, 32)), &alignedFree);
     memset(this->crossThreadData.get(), 0, this->crossThreadDataSize);

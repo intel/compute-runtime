@@ -19,6 +19,7 @@
 #include "shared/source/memory_manager/allocation_properties.h"
 #include "shared/source/memory_manager/memory_manager.h"
 #include "shared/source/os_interface/product_helper.h"
+#include "shared/source/utilities/span_helper.h"
 
 #include "level_zero/core/source/device/device.h"
 #include "level_zero/core/source/mutable_cmdlist/mutable_cmdlist_imp.h"
@@ -222,13 +223,13 @@ bool MclDecoder::decodeElf(std::span<const uint8_t> mclElfBinary) {
             auto segment = getSegmentBySecType(secType);
             segment->initData = data;
         } else if (secType == SectionType::shtStrtab && elf.getSectionName(static_cast<uint32_t>(i)).compare(Sections::SectionNames::strtabName.str()) == 0U) {
-            program.elfStrTabData = {reinterpret_cast<const char *>(data.begin()), data.size()};
+            program.elfStrTabData = reinterpretSpan<const char>(data);
         } else if (secType == SectionType::shtSymtab) {
-            program.elfSymbolData = {reinterpret_cast<const ElfSymbol *>(data.begin()), hdr->size / hdr->entsize};
+            program.elfSymbolData = {reinterpret_cast<const ElfSymbol *>(data.data()), hdr->size / hdr->entsize};
         } else if (secType == SectionType::shtRela) {
             auto targetSectionType = static_cast<SectionType>(elf.sectionHeaders[hdr->info].header->type);
             program.elfRelocs.push_back({targetSectionType,
-                                         {reinterpret_cast<const ElfRela *>(data.begin()), hdr->size / hdr->entsize}});
+                                         {reinterpret_cast<const ElfRela *>(data.data()), hdr->size / hdr->entsize}});
         }
     }
 

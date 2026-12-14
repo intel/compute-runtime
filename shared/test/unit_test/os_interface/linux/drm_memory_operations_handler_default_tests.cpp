@@ -23,6 +23,7 @@
 #include "gtest/gtest.h"
 
 #include <memory>
+#include <span>
 
 using namespace NEO;
 
@@ -30,8 +31,8 @@ struct MockDrmMemoryOperationsHandlerDefault : public DrmMemoryOperationsHandler
     using BaseClass = DrmMemoryOperationsHandlerDefault;
     using DrmMemoryOperationsHandlerDefault::DrmMemoryOperationsHandlerDefault;
     using DrmMemoryOperationsHandlerDefault::residency;
-    ADDMETHOD(makeResidentWithinOsContext, MemoryOperationsStatus, true, MemoryOperationsStatus::success, (OsContext * osContext, ArrayRef<GraphicsAllocation *> gfxAllocations, bool evictable, const bool forcePagingFence, const bool acquireLock), (osContext, gfxAllocations, evictable, forcePagingFence, acquireLock));
-    ADDMETHOD(flushDummyExec, MemoryOperationsStatus, true, MemoryOperationsStatus::success, (Device * device, ArrayRef<GraphicsAllocation *> gfxAllocations), (device, gfxAllocations));
+    ADDMETHOD(makeResidentWithinOsContext, MemoryOperationsStatus, true, MemoryOperationsStatus::success, (OsContext * osContext, std::span<GraphicsAllocation *> gfxAllocations, bool evictable, const bool forcePagingFence, const bool acquireLock), (osContext, gfxAllocations, evictable, forcePagingFence, acquireLock));
+    ADDMETHOD(flushDummyExec, MemoryOperationsStatus, true, MemoryOperationsStatus::success, (Device * device, std::span<GraphicsAllocation *> gfxAllocations), (device, gfxAllocations));
     ADDMETHOD(evictWithinOsContext, MemoryOperationsStatus, true, MemoryOperationsStatus::success, (OsContext * osContext, GraphicsAllocation &gfxAllocation), (osContext, gfxAllocation));
 };
 struct DrmMemoryOperationsHandlerBaseTest : public ::testing::Test {
@@ -80,7 +81,7 @@ TEST_F(DrmMemoryOperationsHandlerBaseTest, whenMakingAllocationResidentThenAlloc
     initializeAllocation(1);
     EXPECT_EQ(1u, drmAllocation->storageInfo.getNumBanks());
 
-    EXPECT_EQ(drmMemoryOperationsHandler->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&allocationPtr, 1), false, false), MemoryOperationsStatus::success);
+    EXPECT_EQ(drmMemoryOperationsHandler->makeResident(nullptr, std::span<GraphicsAllocation *>(&allocationPtr, 1), false, false), MemoryOperationsStatus::success);
     EXPECT_EQ(drmMemoryOperationsHandler->residency.size(), 1u);
     EXPECT_TRUE(std::find(drmMemoryOperationsHandler->residency.begin(), drmMemoryOperationsHandler->residency.end(), drmAllocation) != drmMemoryOperationsHandler->residency.end());
     EXPECT_EQ(drmMemoryOperationsHandler->isResident(nullptr, *allocationPtr), MemoryOperationsStatus::success);
@@ -91,7 +92,7 @@ TEST_F(DrmMemoryOperationsHandlerBaseTest, whenEvictingResidentAllocationThenAll
     EXPECT_EQ(1u, drmAllocation->storageInfo.getNumBanks());
 
     EXPECT_EQ(drmMemoryOperationsHandler->residency.size(), 0u);
-    EXPECT_EQ(drmMemoryOperationsHandler->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&allocationPtr, 1), false, false), MemoryOperationsStatus::success);
+    EXPECT_EQ(drmMemoryOperationsHandler->makeResident(nullptr, std::span<GraphicsAllocation *>(&allocationPtr, 1), false, false), MemoryOperationsStatus::success);
     EXPECT_EQ(drmMemoryOperationsHandler->isResident(nullptr, *allocationPtr), MemoryOperationsStatus::success);
     EXPECT_EQ(drmMemoryOperationsHandler->residency.size(), 1u);
     EXPECT_TRUE(std::find(drmMemoryOperationsHandler->residency.begin(), drmMemoryOperationsHandler->residency.end(), drmAllocation) != drmMemoryOperationsHandler->residency.end());
@@ -104,7 +105,7 @@ TEST_F(DrmMemoryOperationsHandlerBaseTest, whenLockingAllocationThenAllocationIs
     initializeAllocation(2);
     EXPECT_EQ(2u, drmAllocation->storageInfo.getNumBanks());
 
-    EXPECT_EQ(drmMemoryOperationsHandler->lock(nullptr, ArrayRef<GraphicsAllocation *>(&allocationPtr, 1)), MemoryOperationsStatus::success);
+    EXPECT_EQ(drmMemoryOperationsHandler->lock(nullptr, std::span<GraphicsAllocation *>(&allocationPtr, 1)), MemoryOperationsStatus::success);
     EXPECT_EQ(drmMemoryOperationsHandler->residency.size(), 1u);
     EXPECT_TRUE(std::find(drmMemoryOperationsHandler->residency.begin(), drmMemoryOperationsHandler->residency.end(), drmAllocation) != drmMemoryOperationsHandler->residency.end());
     EXPECT_EQ(drmMemoryOperationsHandler->isResident(nullptr, *drmAllocation), MemoryOperationsStatus::success);
@@ -117,7 +118,7 @@ TEST_F(DrmMemoryOperationsHandlerBaseTest, whenEvictingLockedAllocationThenAlloc
 
     EXPECT_EQ(drmMemoryOperationsHandler->residency.size(), 0u);
 
-    EXPECT_EQ(drmMemoryOperationsHandler->lock(nullptr, ArrayRef<GraphicsAllocation *>(&allocationPtr, 1)), MemoryOperationsStatus::success);
+    EXPECT_EQ(drmMemoryOperationsHandler->lock(nullptr, std::span<GraphicsAllocation *>(&allocationPtr, 1)), MemoryOperationsStatus::success);
     EXPECT_EQ(drmMemoryOperationsHandler->isResident(nullptr, *drmAllocation), MemoryOperationsStatus::success);
     EXPECT_TRUE(std::find(drmMemoryOperationsHandler->residency.begin(), drmMemoryOperationsHandler->residency.end(), drmAllocation) != drmMemoryOperationsHandler->residency.end());
     EXPECT_EQ(drmMemoryOperationsHandler->residency.size(), 1u);
@@ -135,7 +136,7 @@ TEST_F(DrmMemoryOperationsHandlerBaseTest, whenEvictingLockedAllocationWithMulti
 
     EXPECT_EQ(drmMemoryOperationsHandler->residency.size(), 0u);
 
-    EXPECT_EQ(drmMemoryOperationsHandler->lock(nullptr, ArrayRef<GraphicsAllocation *>(&allocationPtr, 1)), MemoryOperationsStatus::success);
+    EXPECT_EQ(drmMemoryOperationsHandler->lock(nullptr, std::span<GraphicsAllocation *>(&allocationPtr, 1)), MemoryOperationsStatus::success);
     EXPECT_EQ(drmMemoryOperationsHandler->isResident(nullptr, *drmAllocation), MemoryOperationsStatus::success);
     EXPECT_TRUE(std::find(drmMemoryOperationsHandler->residency.begin(), drmMemoryOperationsHandler->residency.end(), drmAllocation) != drmMemoryOperationsHandler->residency.end());
     EXPECT_EQ(drmMemoryOperationsHandler->residency.size(), 1u);
@@ -154,7 +155,7 @@ TEST_F(DrmMemoryOperationsHandlerBaseTest, whenEvictingLockedAllocationWithChunk
 
     EXPECT_EQ(drmMemoryOperationsHandler->residency.size(), 0u);
 
-    EXPECT_EQ(drmMemoryOperationsHandler->lock(nullptr, ArrayRef<GraphicsAllocation *>(&allocationPtr, 1)), MemoryOperationsStatus::success);
+    EXPECT_EQ(drmMemoryOperationsHandler->lock(nullptr, std::span<GraphicsAllocation *>(&allocationPtr, 1)), MemoryOperationsStatus::success);
     EXPECT_EQ(drmMemoryOperationsHandler->isResident(nullptr, *drmAllocation), MemoryOperationsStatus::success);
     EXPECT_TRUE(std::find(drmMemoryOperationsHandler->residency.begin(), drmMemoryOperationsHandler->residency.end(), drmAllocation) != drmMemoryOperationsHandler->residency.end());
     EXPECT_EQ(drmMemoryOperationsHandler->residency.size(), 1u);
@@ -171,7 +172,7 @@ TEST_F(DrmMemoryOperationsHandlerBaseTest, givenOperationsHandlerWhenCallingMake
     drmMemoryOperationsHandler->makeResidentWithinOsContextCallBase = false;
 
     initializeAllocation(1);
-    drmMemoryOperationsHandler->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&allocationPtr, 1), false, false);
+    drmMemoryOperationsHandler->makeResident(nullptr, std::span<GraphicsAllocation *>(&allocationPtr, 1), false, false);
     EXPECT_EQ(drmMemoryOperationsHandler->flushDummyExecCalled, 0u);
 }
 TEST_F(DrmMemoryOperationsHandlerBaseTest, givenOperationsHandlerWhenMakeResidentWithinOsContextReturnFailhenFlushDummyExecNotCalled) {
@@ -180,7 +181,7 @@ TEST_F(DrmMemoryOperationsHandlerBaseTest, givenOperationsHandlerWhenMakeResiden
     drmMemoryOperationsHandler->makeResidentWithinOsContextResult = MemoryOperationsStatus::failed;
 
     initializeAllocation(1);
-    drmMemoryOperationsHandler->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&allocationPtr, 1), true, false);
+    drmMemoryOperationsHandler->makeResident(nullptr, std::span<GraphicsAllocation *>(&allocationPtr, 1), true, false);
     EXPECT_EQ(drmMemoryOperationsHandler->flushDummyExecCalled, 0u);
 }
 
@@ -189,7 +190,7 @@ TEST_F(DrmMemoryOperationsHandlerBaseTest, givenOperationsHandlerWhenCallingMake
     drmMemoryOperationsHandler->makeResidentWithinOsContextCallBase = false;
 
     initializeAllocation(1);
-    drmMemoryOperationsHandler->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&allocationPtr, 1), true, false);
+    drmMemoryOperationsHandler->makeResident(nullptr, std::span<GraphicsAllocation *>(&allocationPtr, 1), true, false);
     EXPECT_EQ(drmMemoryOperationsHandler->flushDummyExecCalled, 1u);
 }
 
@@ -199,7 +200,7 @@ TEST_F(DrmMemoryOperationsHandlerBaseTest, givenOperationsHandlerWhenFlushReturn
     drmMemoryOperationsHandler->makeResidentWithinOsContextCallBase = false;
 
     initializeAllocation(1);
-    drmMemoryOperationsHandler->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&allocationPtr, 1), true, false);
+    drmMemoryOperationsHandler->makeResident(nullptr, std::span<GraphicsAllocation *>(&allocationPtr, 1), true, false);
     EXPECT_EQ(drmMemoryOperationsHandler->evictWithinOsContextCalled, 1u);
 }
 
@@ -209,7 +210,7 @@ TEST_F(DrmMemoryOperationsHandlerBaseTest, givenOperationsHandlerWhenFlushReturn
     drmMemoryOperationsHandler->makeResidentWithinOsContextCallBase = false;
 
     initializeAllocation(1);
-    drmMemoryOperationsHandler->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&allocationPtr, 1), true, false);
+    drmMemoryOperationsHandler->makeResident(nullptr, std::span<GraphicsAllocation *>(&allocationPtr, 1), true, false);
     EXPECT_EQ(drmMemoryOperationsHandler->evictWithinOsContextCalled, 0u);
 }
 
@@ -249,25 +250,25 @@ struct DrmMemoryOperationsHandlerBaseTestFlushDummyExec : public DrmMemoryOperat
 
 TEST_F(DrmMemoryOperationsHandlerBaseTestFlushDummyExec, givenOperationsHandlerWhenEmitPiningRequestCalledThenEmitPinRequestCalled) {
     pMemManager->emitPinningRequestForBoContainerResult = SubmissionStatus::outOfMemory;
-    drmMemoryOperationsHandler->flushDummyExec(device.get(), ArrayRef<GraphicsAllocation *>(&allocationPtr, 1));
+    drmMemoryOperationsHandler->flushDummyExec(device.get(), std::span<GraphicsAllocation *>(&allocationPtr, 1));
     EXPECT_EQ(pMemManager->emitPinningRequestForBoContainerCalled, 1u);
 }
 
 TEST_F(DrmMemoryOperationsHandlerBaseTestFlushDummyExec, givenOperationsHandlerWhenEmitPiningRequestReturnFailThenOutOfMemoryReturned) {
     pMemManager->emitPinningRequestForBoContainerResult = SubmissionStatus::outOfMemory;
-    auto ret = drmMemoryOperationsHandler->flushDummyExec(device.get(), ArrayRef<GraphicsAllocation *>(&allocationPtr, 1));
+    auto ret = drmMemoryOperationsHandler->flushDummyExec(device.get(), std::span<GraphicsAllocation *>(&allocationPtr, 1));
     EXPECT_EQ(ret, MemoryOperationsStatus::outOfMemory);
 }
 
 TEST_F(DrmMemoryOperationsHandlerBaseTestFlushDummyExec, givenOperationsHandlerWhenEmitPiningRequestReturnSuccessThenSuccessReturned) {
     pMemManager->emitPinningRequestForBoContainerResult = SubmissionStatus::success;
-    auto ret = drmMemoryOperationsHandler->flushDummyExec(device.get(), ArrayRef<GraphicsAllocation *>(&allocationPtr, 1));
+    auto ret = drmMemoryOperationsHandler->flushDummyExec(device.get(), std::span<GraphicsAllocation *>(&allocationPtr, 1));
     EXPECT_EQ(ret, MemoryOperationsStatus::success);
 }
 
 TEST_F(DrmMemoryOperationsHandlerBaseTestFlushDummyExec, givenOperationsHandlerWhenEmitPiningRequestReturnOOMThenOOMReturned) {
     pMemManager->emitPinningRequestForBoContainerResult = SubmissionStatus::outOfMemory;
-    auto ret = drmMemoryOperationsHandler->flushDummyExec(device.get(), ArrayRef<GraphicsAllocation *>(&allocationPtr, 1));
+    auto ret = drmMemoryOperationsHandler->flushDummyExec(device.get(), std::span<GraphicsAllocation *>(&allocationPtr, 1));
     EXPECT_EQ(ret, MemoryOperationsStatus::outOfMemory);
 }
 
@@ -295,7 +296,7 @@ TEST_F(DrmMemoryOperationsHandlerBaseTestFlushDummyExec, givenUsmHostPtrFragment
     secondAllocation.fragmentsStorage->fragmentStorageData[1].osHandleStorage = &secondFragmentHandle;
     drmMemoryOperationsHandler->residency = {drmAllocation, &firstAllocation, &secondAllocation};
 
-    EXPECT_EQ(MemoryOperationsStatus::success, drmMemoryOperationsHandler->flushDummyExec(device.get(), ArrayRef<GraphicsAllocation *>(&allocationPtr, 1)));
+    EXPECT_EQ(MemoryOperationsStatus::success, drmMemoryOperationsHandler->flushDummyExec(device.get(), std::span<GraphicsAllocation *>(&allocationPtr, 1)));
 
     const auto &pinnedBos = pMemManager->emitPinningRequestForBoContainerBos;
     EXPECT_EQ(4u, pinnedBos.size());
@@ -312,7 +313,7 @@ HWTEST2_F(DrmMemoryOperationsHandlerBaseTestFlushDummyExec, givenDirectSubmissio
     drmMemoryOperationsHandler->makeResidentWithinOsContextCallBase = true;
     drmMemoryOperationsHandler->evictWithinOsContextCallBase = true;
     auto allocation = pMemManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{0u, MemoryConstants::pageSize});
-    EXPECT_EQ(drmMemoryOperationsHandler->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&allocation, 1), false, false), MemoryOperationsStatus::success);
+    EXPECT_EQ(drmMemoryOperationsHandler->makeResident(nullptr, std::span<GraphicsAllocation *>(&allocation, 1), false, false), MemoryOperationsStatus::success);
     EXPECT_EQ(drmMemoryOperationsHandler->residency.size(), 1u);
     EXPECT_TRUE(std::find(drmMemoryOperationsHandler->residency.begin(), drmMemoryOperationsHandler->residency.end(), allocation) != drmMemoryOperationsHandler->residency.end());
     EXPECT_EQ(drmMemoryOperationsHandler->isResident(nullptr, *allocation), MemoryOperationsStatus::success);
@@ -331,7 +332,7 @@ TEST_F(DrmMemoryOperationsHandlerBaseTest, givenSingleBankAllocationWithEmptyBuf
     ASSERT_EQ(nullptr, allocation.getBOs()[1]);
     GraphicsAllocation *allocationPtr = &allocation;
 
-    EXPECT_EQ(MemoryOperationsStatus::success, drmMemoryOperationsHandler->lock(nullptr, ArrayRef<GraphicsAllocation *>(&allocationPtr, 1)));
+    EXPECT_EQ(MemoryOperationsStatus::success, drmMemoryOperationsHandler->lock(nullptr, std::span<GraphicsAllocation *>(&allocationPtr, 1)));
     EXPECT_TRUE(allocation.isLockedMemory());
 
     EXPECT_EQ(MemoryOperationsStatus::success, drmMemoryOperationsHandler->evict(nullptr, allocation));
@@ -350,7 +351,7 @@ TEST_F(DrmMemoryOperationsHandlerBaseTest, givenMultiBankAllocationWithEmptyBuff
     ASSERT_EQ(nullptr, allocation.getBOs()[2]);
     GraphicsAllocation *allocationPtr = &allocation;
 
-    EXPECT_EQ(MemoryOperationsStatus::success, drmMemoryOperationsHandler->lock(nullptr, ArrayRef<GraphicsAllocation *>(&allocationPtr, 1)));
+    EXPECT_EQ(MemoryOperationsStatus::success, drmMemoryOperationsHandler->lock(nullptr, std::span<GraphicsAllocation *>(&allocationPtr, 1)));
     EXPECT_TRUE(allocation.isLockedMemory());
 
     EXPECT_EQ(MemoryOperationsStatus::success, drmMemoryOperationsHandler->evict(nullptr, allocation));

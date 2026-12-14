@@ -12,6 +12,8 @@
 
 #include "opencl/source/context/context.h"
 
+#include <span>
+
 namespace NEO {
 ClDeviceVector toClDeviceVector(ClDevice &clDevice) {
     ClDeviceVector deviceVector;
@@ -28,11 +30,11 @@ std::string MockProgram::getCachedFileName() const {
     size_t igcLibSize = 1000;
     time_t igcLibMTime = 0;
     auto hwInfo = this->context->getDevice(0)->getHardwareInfo();
-    auto input = ArrayRef<const char>(this->sourceCode.c_str(), this->sourceCode.size());
-    auto opts = ArrayRef<const char>(this->options.c_str(), this->options.size());
+    auto input = std::span<const char>(this->sourceCode);
+    auto opts = std::span<const char>(this->options);
     auto internalOptions = getInternalOptions();
-    auto internalOpts = ArrayRef<const char>(internalOptions.c_str(), internalOptions.size());
-    return cache.getCachedFileName(hwInfo, input, opts, internalOpts, ArrayRef<const char>(), ArrayRef<const char>(), igcRevision, igcRegKeys, igcLibSize, igcLibMTime);
+    auto internalOpts = std::span<const char>(internalOptions);
+    return cache.getCachedFileName(hwInfo, input, opts, internalOpts, std::span<const char>(), std::span<const char>(), igcRevision, igcRegKeys, igcLibSize, igcLibMTime);
 }
 
 } // namespace NEO

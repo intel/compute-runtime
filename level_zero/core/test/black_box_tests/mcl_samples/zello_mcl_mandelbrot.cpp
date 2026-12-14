@@ -11,6 +11,7 @@
 #include <cstring>
 #include <fstream>
 #include <memory>
+#include <span>
 
 namespace MclTestMandelbrot {
 const char *mandelbrotModuleSource = R"OpenCLC(
@@ -205,7 +206,7 @@ void runMandelbrot(MclTests::ExecEnv *env, std::vector<char> &mclBinaryBuffer, b
     uint32_t groupSize[3] = {0x80, 0x8, 1};
     uint32_t groupCount[3] = {static_cast<uint32_t>(imageWidth) / groupSize[0], static_cast<uint32_t>(imageHeight) / groupSize[1], 1U};
 
-    ArrayRef<const char> refProgramData;
+    std::span<const char> refProgramData;
 
     if (MclTestMandelbrot::performIoOperations) {
         std::ifstream mclProgramFile(MclTestMandelbrot::mclFilename, std::ios::binary | std::ios::ate);

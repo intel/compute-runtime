@@ -8,7 +8,6 @@
 #include "shared/source/gmm_helper/gmm_format_helper.h"
 #include "shared/source/helpers/image_plane.h"
 #include "shared/source/os_interface/windows/driver_info_windows.h"
-#include "shared/source/utilities/arrayref.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/gtest_helpers.h"
 #include "shared/test/common/mocks/mock_device.h"

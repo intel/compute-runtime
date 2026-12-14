@@ -12,6 +12,8 @@
 
 #include "gtest/gtest.h"
 
+#include <algorithm>
+
 namespace NEO::Elf {
 
 inline bool operator==(const ElfFileHeaderIdentity &lhs, const ElfFileHeaderIdentity &rhs) {
@@ -25,12 +27,12 @@ inline bool operator==(const ElfFileHeader<numBits> &lhs, const ElfFileHeader<nu
 
 template <ElfIdentifierClass numBits>
 inline bool operator==(const SectionHeaderAndData<numBits> &lhs, const SectionHeaderAndData<numBits> &rhs) {
-    return (lhs.header->name == rhs.header->name) && (lhs.header->type == rhs.header->type) && (lhs.header->flags == rhs.header->flags) && (lhs.header->addr == rhs.header->addr) && (lhs.header->offset == rhs.header->offset) && (lhs.header->size == rhs.header->size) && (lhs.header->link == rhs.header->link) && (lhs.header->info == rhs.header->info) && (lhs.header->addralign == rhs.header->addralign) && (lhs.header->entsize == rhs.header->entsize) && (lhs.data.size() == rhs.data.size()) && ((lhs.data.size() == 0) || (0 == memcmp(lhs.data.begin(), rhs.data.begin(), lhs.data.size())));
+    return (lhs.header->name == rhs.header->name) && (lhs.header->type == rhs.header->type) && (lhs.header->flags == rhs.header->flags) && (lhs.header->addr == rhs.header->addr) && (lhs.header->offset == rhs.header->offset) && (lhs.header->size == rhs.header->size) && (lhs.header->link == rhs.header->link) && (lhs.header->info == rhs.header->info) && (lhs.header->addralign == rhs.header->addralign) && (lhs.header->entsize == rhs.header->entsize) && std::ranges::equal(lhs.data, rhs.data);
 }
 
 template <ElfIdentifierClass numBits>
 inline bool operator==(const ProgramHeaderAndData<numBits> &lhs, const ProgramHeaderAndData<numBits> &rhs) {
-    return (lhs.header->type == rhs.header->type) && (lhs.header->offset == rhs.header->offset) && (lhs.header->vAddr == rhs.header->vAddr) && (lhs.header->pAddr == rhs.header->pAddr) && (lhs.header->fileSz == rhs.header->fileSz) && (lhs.header->memSz == rhs.header->memSz) && (lhs.header->flags == rhs.header->flags) && (lhs.header->align == rhs.header->align) && (lhs.data.size() == rhs.data.size()) && ((lhs.data.size() == 0) || (0 == memcmp(lhs.data.begin(), rhs.data.begin(), lhs.data.size())));
+    return (lhs.header->type == rhs.header->type) && (lhs.header->offset == rhs.header->offset) && (lhs.header->vAddr == rhs.header->vAddr) && (lhs.header->pAddr == rhs.header->pAddr) && (lhs.header->fileSz == rhs.header->fileSz) && (lhs.header->memSz == rhs.header->memSz) && (lhs.header->flags == rhs.header->flags) && (lhs.header->align == rhs.header->align) && std::ranges::equal(lhs.data, rhs.data);
 }
 
 } // namespace NEO::Elf

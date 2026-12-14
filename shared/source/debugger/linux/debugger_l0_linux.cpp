@@ -20,6 +20,8 @@
 #include "shared/source/os_interface/linux/sys_calls.h"
 #include "shared/source/os_interface/os_interface.h"
 
+#include <span>
+
 namespace NEO {
 char DebuggerL0::debugProcDir[PATH_MAX];
 
@@ -78,7 +80,7 @@ void DebuggerL0::initSbaTrackingMode() {
 
 void DebuggerL0::registerAllocationType(GraphicsAllocation *allocation) {}
 
-uint32_t DebuggerL0::registerElf(ArrayRef<const char> debugZebin) {
+uint32_t DebuggerL0::registerElf(std::span<const char> debugZebin) {
     uint32_t handle = 0;
     if (!device->getRootDeviceEnvironment().osInterface.get()) {
         return handle;
@@ -90,9 +92,9 @@ uint32_t DebuggerL0::registerElf(ArrayRef<const char> debugZebin) {
         auto fullName = std::string(DebuggerL0::debugProcDir) + "/elf-" + std::to_string(handle);
         auto &isaDebugData = drm->isaDebugDataMap[handle];
         strcpy_s(isaDebugData.elfPath, sizeof(isaDebugData.elfPath), fullName.c_str());
-        dumpFileIncrement(debugZebin.begin(), debugZebin.size(), fullName, "");
+        dumpFileIncrement(debugZebin.data(), debugZebin.size(), fullName, "");
     } else {
-        handle = drm->registerResource(NEO::DrmResourceClass::elf, debugZebin.begin(), debugZebin.size());
+        handle = drm->registerResource(NEO::DrmResourceClass::elf, debugZebin.data(), debugZebin.size());
     }
 
     return handle;
@@ -214,7 +216,7 @@ void DebuggerL0::notifyCommandQueueDestroyed(NEO::Device *device) {
     }
 }
 
-void DebuggerL0::notifyModuleCreate(ArrayRef<const char> debugZebin, uint64_t moduleLoadAddress) {}
+void DebuggerL0::notifyModuleCreate(std::span<const char> debugZebin, uint64_t moduleLoadAddress) {}
 
 void DebuggerL0::removeTempFiles() {
 

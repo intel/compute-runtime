@@ -12,6 +12,8 @@
 #include "CL/cl.h"
 #include "CL/cl_ext.h"
 
+#include <span>
+
 namespace NEO {
 namespace LEO {
 namespace ult {
@@ -93,7 +95,7 @@ TEST(SurfaceFormatsTests, givenPlainFormatWithoutAccessFlagsWhenSelectingBySurfa
 
 TEST(SurfaceFormatsTests, givenSrgbFormatWhenSelectingBySurfaceFormatsThenOnlyReadOnlyTableContainsIt) {
     cl_image_format format{CL_sRGBA, CL_UNORM_INT8};
-    auto contains = [&format](ArrayRef<const ClSurfaceFormatInfo> formats) {
+    auto contains = [&format](std::span<const ClSurfaceFormatInfo> formats) {
         for (const auto &entry : formats) {
             if (entry.oclImageFormat.image_channel_order == format.image_channel_order &&
                 entry.oclImageFormat.image_channel_data_type == format.image_channel_data_type) {
@@ -108,7 +110,7 @@ TEST(SurfaceFormatsTests, givenSrgbFormatWhenSelectingBySurfaceFormatsThenOnlyRe
 }
 
 TEST(SurfaceFormatsTests, givenEveryEntryWhenInspectedThenChannelCountAndSizeAreConsistent) {
-    const ArrayRef<const ClSurfaceFormatInfo> tables[] = {
+    const std::span<const ClSurfaceFormatInfo> tables[] = {
         SurfaceFormats::readOnly(), SurfaceFormats::writeOnly(), SurfaceFormats::readWrite(),
         SurfaceFormats::readOnlyDepth(), SurfaceFormats::readWriteDepth()};
 

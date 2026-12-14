@@ -118,7 +118,7 @@ bool Elf<numBits>::decodeSymTab(SectionHeaderAndData<numBits> &sectionHeaderData
             return false;
         }
         auto numberOfSymbols = static_cast<size_t>(sectionHeaderData.header->size / sectionHeaderData.header->entsize);
-        auto symbol = reinterpret_cast<const ElfSymbolEntry<numBits> *>(sectionHeaderData.data.begin());
+        auto symbol = reinterpret_cast<const ElfSymbolEntry<numBits> *>(sectionHeaderData.data.data());
 
         symbolTable.resize(numberOfSymbols);
         for (size_t i = 0; i < numberOfSymbols; i++) {
@@ -144,7 +144,7 @@ bool Elf<numBits>::decodeRelocations(SectionHeaderAndData<numBits> &sectionHeade
         auto debugDataRelocation = isDebugDataRelocation(ConstStringRef(sectionName.c_str()));
         Relocations &relocs = debugDataRelocation ? debugInfoRelocations : relocations;
 
-        auto rela = reinterpret_cast<const ElfRela<numBits> *>(sectionHeaderData.data.begin());
+        auto rela = reinterpret_cast<const ElfRela<numBits> *>(sectionHeaderData.data.data());
 
         // there may be multiple rela sections, reserve additional size
         auto previousEntries = relocations.size();
@@ -156,7 +156,7 @@ bool Elf<numBits>::decodeRelocations(SectionHeaderAndData<numBits> &sectionHeade
             int symbolIndex = extractSymbolIndex<ElfRela<numBits>>(*rela);
             auto relocType = extractRelocType<ElfRela<numBits>>(*rela);
             int symbolSectionIndex = symbolTable[symbolIndex].shndx;
-            std::string name = std::string(reinterpret_cast<const char *>(sectionHeaderNamesData.begin()) + symbolTable[symbolIndex].name);
+            std::string name = std::string(reinterpret_cast<const char *>(sectionHeaderNamesData.data()) + symbolTable[symbolIndex].name);
 
             RelocationInfo relocInfo = {symbolSectionIndex, symbolIndex, targetSectionIndex, rela->addend, rela->offset, relocType, std::move(name)};
 
@@ -179,7 +179,7 @@ bool Elf<numBits>::decodeRelocations(SectionHeaderAndData<numBits> &sectionHeade
         auto debugDataRelocation = isDebugDataRelocation(ConstStringRef(sectionName.c_str()));
         Relocations &relocs = debugDataRelocation ? debugInfoRelocations : relocations;
 
-        auto reloc = reinterpret_cast<const ElfRel<numBits> *>(sectionHeaderData.data.begin());
+        auto reloc = reinterpret_cast<const ElfRel<numBits> *>(sectionHeaderData.data.data());
 
         // there may be multiple rel sections, reserve additional size
         auto previousEntries = relocations.size();
@@ -190,7 +190,7 @@ bool Elf<numBits>::decodeRelocations(SectionHeaderAndData<numBits> &sectionHeade
             int symbolIndex = extractSymbolIndex<ElfRel<numBits>>(*reloc);
             auto relocType = extractRelocType<ElfRel<numBits>>(*reloc);
             int symbolSectionIndex = symbolTable[symbolIndex].shndx;
-            std::string name = std::string(reinterpret_cast<const char *>(sectionHeaderNamesData.begin()) + symbolTable[symbolIndex].name);
+            std::string name = std::string(reinterpret_cast<const char *>(sectionHeaderNamesData.data()) + symbolTable[symbolIndex].name);
 
             RelocationInfo relocInfo = {symbolSectionIndex, symbolIndex, targetSectionIndex, 0, reloc->offset, relocType, std::move(name)};
 

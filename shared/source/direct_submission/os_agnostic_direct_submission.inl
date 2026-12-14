@@ -14,7 +14,6 @@
 #include "shared/source/memory_manager/graphics_allocation.h"
 #include "shared/source/memory_manager/memory_operations_handler.h"
 #include "shared/source/os_interface/os_context.h"
-#include "shared/source/utilities/arrayref.h"
 namespace NEO {
 
 template <typename GfxFamily, typename Dispatcher>

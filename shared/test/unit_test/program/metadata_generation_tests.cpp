@@ -10,9 +10,12 @@
 #include "shared/source/helpers/constants.h"
 #include "shared/source/program/kernel_info.h"
 #include "shared/source/program/metadata_generation.h"
+#include "shared/source/utilities/span_helper.h"
 #include "shared/test/common/mocks/mock_elf.h"
 
 #include "gtest/gtest.h"
+
+#include <span>
 
 using namespace NEO;
 
@@ -26,7 +29,7 @@ TEST(MetadataGenerationTest, givenNonZebinaryFormatWhenCallingPopulateZebinExten
     kernelInfos.push_back(&kernelInfo);
 
     ASSERT_TRUE(kernelInfo.kernelDescriptor.explicitArgsExtendedMetadata.empty());
-    metadataGeneration.callPopulateZebinExtendedArgsMetadataOnce(ArrayRef<const uint8_t>(), 0, kernelInfos);
+    metadataGeneration.callPopulateZebinExtendedArgsMetadataOnce(std::span<const uint8_t>(), 0, kernelInfos);
     EXPECT_TRUE(kernelInfo.kernelDescriptor.explicitArgsExtendedMetadata.empty());
 }
 
@@ -52,7 +55,7 @@ kernels_misc_info:
     constexpr auto numBits = is32bit ? Elf::EI_CLASS_32 : Elf::EI_CLASS_64;
     MockElfEncoder<numBits> elfEncoder;
     elfEncoder.getElfFileHeader().type = NEO::Elf::ET_REL;
-    elfEncoder.appendSection(Zebin::Elf::SectionHeaderTypeZebin::SHT_ZEBIN_ZEINFO, Zebin::Elf::SectionNames::zeInfo, ArrayRef<const uint8_t>::fromAny(zeInfo.data(), zeInfo.size()));
+    elfEncoder.appendSection(Zebin::Elf::SectionHeaderTypeZebin::SHT_ZEBIN_ZEINFO, Zebin::Elf::SectionNames::zeInfo, reinterpretSpan<const uint8_t>(zeInfo));
     auto storage = elfEncoder.encode();
 
     ASSERT_TRUE(kernelInfo.kernelDescriptor.explicitArgsExtendedMetadata.empty());
@@ -82,7 +85,7 @@ kernels_misc_info:
     constexpr auto numBits = is32bit ? Elf::EI_CLASS_32 : Elf::EI_CLASS_64;
     MockElfEncoder<numBits> elfEncoder;
     elfEncoder.getElfFileHeader().type = NEO::Elf::ET_REL;
-    elfEncoder.appendSection(Zebin::Elf::SectionHeaderTypeZebin::SHT_ZEBIN_ZEINFO, Zebin::Elf::SectionNames::zeInfo, ArrayRef<const uint8_t>::fromAny(zeInfo.data(), zeInfo.size()));
+    elfEncoder.appendSection(Zebin::Elf::SectionHeaderTypeZebin::SHT_ZEBIN_ZEINFO, Zebin::Elf::SectionNames::zeInfo, reinterpretSpan<const uint8_t>(zeInfo));
     auto storage = elfEncoder.encode();
     auto kernelMiscInfoPos = zeInfo.str().find(Zebin::ZeInfo::Tags::kernelMiscInfo.str());
     ASSERT_NE(std::string::npos, kernelMiscInfoPos);

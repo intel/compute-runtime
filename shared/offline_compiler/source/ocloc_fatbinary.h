@@ -8,7 +8,6 @@
 #pragma once
 
 #include "shared/source/compiler_interface/tokenized_string.h"
-#include "shared/source/utilities/arrayref.h"
 #include "shared/source/utilities/const_stringref.h"
 
 #include <cstdint>

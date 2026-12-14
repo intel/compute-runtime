@@ -196,7 +196,7 @@ cl_int Program::processGenBinary(ClDevice &clDevice) {
             auto singleDeviceBinary = unpackSingleDeviceBinary(archive, ConstStringRef(productAbbreviation, strlen(productAbbreviation)), targetDevice, outErrReason, outWarning);
             auto singleDeviceBinarySize = singleDeviceBinary.deviceBinary.size();
 
-            this->buildInfos[rootDeviceIndex].unpackedDeviceBinary = makeCopy<char>(reinterpret_cast<const char *>(singleDeviceBinary.deviceBinary.begin()), singleDeviceBinarySize);
+            this->buildInfos[rootDeviceIndex].unpackedDeviceBinary = makeCopy<char>(singleDeviceBinary.deviceBinary.data(), singleDeviceBinarySize);
             this->buildInfos[rootDeviceIndex].unpackedDeviceBinarySize = singleDeviceBinarySize;
 
             this->isGeneratedByIgc = singleDeviceBinary.generator == GeneratorType::igc;

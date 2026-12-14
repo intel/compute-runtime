@@ -7,6 +7,7 @@
 
 #include "shared/source/device_binary_format/zebin/zebin_elf.h"
 #include "shared/source/device_binary_format/zebin/zeinfo.h"
+#include "shared/source/utilities/span_helper.h"
 #include "shared/test/common/mocks/mock_elf.h"
 #include "shared/test/common/mocks/mock_kernel_info.h"
 #include "shared/test/common/test_macros/test.h"
@@ -293,7 +294,7 @@ kernels_misc_info:
         elfEncoder.getElfFileHeader().type = NEO::Elf::ET_REL;
         elfEncoder.appendSection(Zebin::Elf::SectionHeaderTypeZebin::SHT_ZEBIN_ZEINFO,
                                  Zebin::Elf::SectionNames::zeInfo,
-                                 ArrayRef<const uint8_t>::fromAny(zeInfo.c_str(), zeInfo.size()));
+                                 reinterpretSpan<const uint8_t>(zeInfo));
         elfStorage = elfEncoder.encode();
         buildInfo.unpackedDeviceBinary.reset(reinterpret_cast<char *>(elfStorage.data()));
         buildInfo.unpackedDeviceBinarySize = elfStorage.size();

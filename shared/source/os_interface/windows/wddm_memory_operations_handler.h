@@ -9,6 +9,7 @@
 #include "shared/source/memory_manager/memory_operations_handler.h"
 
 #include <memory>
+#include <span>
 
 namespace NEO {
 
@@ -23,7 +24,7 @@ class WddmMemoryOperationsHandler : public MemoryOperationsHandler {
 
     static std::unique_ptr<WddmMemoryOperationsHandler> create(Wddm *wddm, RootDeviceEnvironment *rootDeviceEnvironment, bool withAubDump);
 
-    MemoryOperationsStatus makeResident(Device *device, ArrayRef<GraphicsAllocation *> gfxAllocations, bool isDummyExecNeeded, const bool forcePagingFence) override;
+    MemoryOperationsStatus makeResident(Device *device, std::span<GraphicsAllocation *> gfxAllocations, bool isDummyExecNeeded, const bool forcePagingFence) override;
     MemoryOperationsStatus evict(Device *device, GraphicsAllocation &gfxAllocation) override;
     MemoryOperationsStatus isResident(Device *device, GraphicsAllocation &gfxAllocation) override;
 
@@ -31,10 +32,10 @@ class WddmMemoryOperationsHandler : public MemoryOperationsHandler {
         return MemoryOperationsStatus::unsupported;
     }
 
-    MemoryOperationsStatus lock(Device *device, ArrayRef<GraphicsAllocation *> gfxAllocations) override {
+    MemoryOperationsStatus lock(Device *device, std::span<GraphicsAllocation *> gfxAllocations) override {
         return MemoryOperationsStatus::unsupported;
     }
-    MemoryOperationsStatus makeResidentWithinOsContext(OsContext *osContext, ArrayRef<GraphicsAllocation *> gfxAllocations, bool evictable, const bool forcePagingFence, const bool acquireLock) override {
+    MemoryOperationsStatus makeResidentWithinOsContext(OsContext *osContext, std::span<GraphicsAllocation *> gfxAllocations, bool evictable, const bool forcePagingFence, const bool acquireLock) override {
         return makeResident(nullptr, gfxAllocations, false, forcePagingFence);
     }
     MemoryOperationsStatus evictWithinOsContext(OsContext *osContext, GraphicsAllocation &gfxAllocation) override {

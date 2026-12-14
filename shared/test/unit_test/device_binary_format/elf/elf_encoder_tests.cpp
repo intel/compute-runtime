@@ -7,6 +7,7 @@
 
 #include "shared/source/device_binary_format/elf/elf_encoder.h"
 #include "shared/source/helpers/aligned_memory.h"
+#include "shared/source/utilities/span_helper.h"
 #include "shared/test/common/mocks/mock_elf.h"
 #include "shared/test/common/test_macros/test.h"
 
@@ -507,11 +508,11 @@ TEST(ElfEncoder, WhenProgramHeadersArePresentThenTheyAreSortedByVirtualAddresses
 
     auto elfData = elfEncoder64.encode();
     auto header = reinterpret_cast<ElfFileHeader<EI_CLASS_64> *>(elfData.data());
-    ArrayRef<ElfSectionHeader<EI_CLASS_64>> sectionHeaders = {reinterpret_cast<ElfSectionHeader<EI_CLASS_64> *>(elfData.data() + header->shOff),
-                                                              static_cast<size_t>(header->shNum)};
+    std::span<ElfSectionHeader<EI_CLASS_64>> sectionHeaders = {reinterpret_cast<ElfSectionHeader<EI_CLASS_64> *>(elfData.data() + header->shOff),
+                                                               static_cast<size_t>(header->shNum)};
 
-    ArrayRef<ElfProgramHeader<EI_CLASS_64>> programHeaders = {reinterpret_cast<ElfProgramHeader<EI_CLASS_64> *>(elfData.data() + header->phOff),
-                                                              static_cast<size_t>(header->phNum)};
+    std::span<ElfProgramHeader<EI_CLASS_64>> programHeaders = {reinterpret_cast<ElfProgramHeader<EI_CLASS_64> *>(elfData.data() + header->phOff),
+                                                               static_cast<size_t>(header->phNum)};
 
     EXPECT_EQ(4U, programHeaders.size());
     for (size_t i = 0; i < 4U; i++) {
@@ -540,14 +541,14 @@ TEST(ElfEncoder, givenEmptyArrayWhenSetInitialStringTabIsUsedThenResetsStringTab
 TEST(ElfEncoder, givenUnterminatedArrayWhenSetInitialStringTabIsUsedThenTerminateUnderlyingArray) {
     ElfEncoder<EI_CLASS_64> elfEncoder;
     char data[2] = {'\0', 's'};
-    elfEncoder.setInitialStringsTab(ArrayRef<const uint8_t>::fromAny(data, sizeof(data)));
+    elfEncoder.setInitialStringsTab(reinterpretSpan<const uint8_t>(data, sizeof(data)));
     EXPECT_EQ(1U, elfEncoder.appendSectionName("s"));
 }
 
 TEST(ElfEncoder, givenArrayWhenSetInitialStringTabIsUsedThenIncorporateItToInternalStringTab) {
     ElfEncoder<EI_CLASS_64> elfEncoder;
     char data[] = "\0string0\0string1";
-    elfEncoder.setInitialStringsTab(ArrayRef<const uint8_t>::fromAny(data, sizeof(data)));
+    elfEncoder.setInitialStringsTab(reinterpretSpan<const uint8_t>(data, sizeof(data)));
     EXPECT_EQ(1U, elfEncoder.appendSectionName("string0"));
     EXPECT_EQ(9U, elfEncoder.appendSectionName("string1"));
 }

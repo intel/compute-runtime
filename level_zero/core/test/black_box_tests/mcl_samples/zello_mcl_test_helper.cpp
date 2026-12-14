@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <span>
 #include <sstream>
 
 namespace MclTests {
@@ -170,7 +171,7 @@ void ExecEnv::setGlobalKernels(int argc, char *argv[]) {
     this->globalKernels = !!(LevelZeroBlackBoxTests::getParamValue(argc, argv, "-sk", "--shared_kernels", defaultValue));
 }
 
-MclProgram *MclProgram::loadProgramFromBinary(ArrayRef<const char> programData, ExecEnv *env) {
+MclProgram *MclProgram::loadProgramFromBinary(std::span<const char> programData, ExecEnv *env) {
     return new MclProgram(programData, env);
 }
 
@@ -191,9 +192,9 @@ int MclProgram::setVars(std::vector<Var> vars) {
     return retVal;
 }
 
-MclProgram::MclProgram(ArrayRef<const char> programData, ExecEnv *env) : execEnv(env) {
+MclProgram::MclProgram(std::span<const char> programData, ExecEnv *env) : execEnv(env) {
     createMutableCmdList(env->context, env->device, cmdList, false, false);
-    SUCCESS_OR_TERMINATE(env->zexCommandListLoadNativeBinaryFunc(cmdList, programData.begin(), programData.size()));
+    SUCCESS_OR_TERMINATE(env->zexCommandListLoadNativeBinaryFunc(cmdList, programData.data(), programData.size()));
 
     uint32_t varCnt = 0U;
     SUCCESS_OR_TERMINATE(env->zexCommandListGetVariablesListFunc(cmdList, &varCnt, nullptr));

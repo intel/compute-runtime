@@ -23,6 +23,7 @@
 #include "aubstream/hint_values.h"
 
 #include <algorithm>
+#include <span>
 
 namespace NEO {
 
@@ -42,7 +43,7 @@ std::unique_lock<std::mutex> AubMemoryOperationsHandler::obtainPageTablesLock() 
     return {};
 }
 
-MemoryOperationsStatus AubMemoryOperationsHandler::makeResident(Device *device, ArrayRef<GraphicsAllocation *> gfxAllocations, bool isDummyExecNeeded, const bool forcePagingFence) {
+MemoryOperationsStatus AubMemoryOperationsHandler::makeResident(Device *device, std::span<GraphicsAllocation *> gfxAllocations, bool isDummyExecNeeded, const bool forcePagingFence) {
     if (!aubManager) {
         return MemoryOperationsStatus::deviceUninitialized;
     }
@@ -113,7 +114,7 @@ MemoryOperationsStatus AubMemoryOperationsHandler::decompress(Device *device, Gr
     return MemoryOperationsStatus::unsupported;
 }
 
-MemoryOperationsStatus AubMemoryOperationsHandler::lock(Device *device, ArrayRef<GraphicsAllocation *> gfxAllocations) {
+MemoryOperationsStatus AubMemoryOperationsHandler::lock(Device *device, std::span<GraphicsAllocation *> gfxAllocations) {
     return makeResident(device, gfxAllocations, false, false);
 }
 
@@ -136,7 +137,7 @@ MemoryOperationsStatus AubMemoryOperationsHandler::free(Device *device, Graphics
     return MemoryOperationsStatus::success;
 }
 
-MemoryOperationsStatus AubMemoryOperationsHandler::makeResidentWithinOsContext(OsContext *osContext, ArrayRef<GraphicsAllocation *> gfxAllocations, bool evictable, const bool forcePagingFence, const bool acquireLock) {
+MemoryOperationsStatus AubMemoryOperationsHandler::makeResidentWithinOsContext(OsContext *osContext, std::span<GraphicsAllocation *> gfxAllocations, bool evictable, const bool forcePagingFence, const bool acquireLock) {
     if (!osContext) {
         return MemoryOperationsStatus::success;
     }

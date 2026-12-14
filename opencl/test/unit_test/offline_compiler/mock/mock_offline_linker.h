@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022-2025 Intel Corporation
+ * Copyright (C) 2022-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -9,6 +9,8 @@
 
 #include "shared/offline_compiler/source/ocloc_igc_facade.h"
 #include "shared/offline_compiler/source/offline_linker.h"
+
+#include <span>
 
 namespace NEO {
 
@@ -38,7 +40,7 @@ class MockOfflineLinker : public OfflineLinker {
     MockOfflineLinker(OclocArgHelper *argHelper, std::unique_ptr<OclocIgcFacade> igcFacade)
         : OfflineLinker{argHelper, std::move(igcFacade)} {}
 
-    ArrayRef<const HardwareInfo *> getHardwareInfoTable() const override {
+    std::span<const HardwareInfo *> getHardwareInfoTable() const override {
         if (shouldReturnEmptyHardwareInfoTable) {
             return {};
         } else {

@@ -119,25 +119,25 @@ bool validateTargetDevice(const Elf::Elf<numBits> &elf, const TargetDevice &targ
         switch (intelGTNote.type) {
         case Elf::IntelGTSectionType::productFamily: {
             DEBUG_BREAK_IF(sizeof(uint32_t) != intelGTNote.data.size());
-            auto productFamilyData = reinterpret_cast<const uint32_t *>(intelGTNote.data.begin());
+            auto productFamilyData = reinterpret_cast<const uint32_t *>(intelGTNote.data.data());
             productFamily = static_cast<PRODUCT_FAMILY>(*productFamilyData);
             break;
         }
         case Elf::IntelGTSectionType::gfxCore: {
             DEBUG_BREAK_IF(sizeof(uint32_t) != intelGTNote.data.size());
-            auto gfxCoreData = reinterpret_cast<const uint32_t *>(intelGTNote.data.begin());
+            auto gfxCoreData = reinterpret_cast<const uint32_t *>(intelGTNote.data.data());
             gfxCore = static_cast<GFXCORE_FAMILY>(*gfxCoreData);
             break;
         }
         case Elf::IntelGTSectionType::targetMetadata: {
             DEBUG_BREAK_IF(sizeof(uint32_t) != intelGTNote.data.size());
-            auto targetMetadataPacked = reinterpret_cast<const uint32_t *>(intelGTNote.data.begin());
+            auto targetMetadataPacked = reinterpret_cast<const uint32_t *>(intelGTNote.data.data());
             targetMetadata.packed = static_cast<uint32_t>(*targetMetadataPacked);
             generator = static_cast<GeneratorType>(targetMetadata.generatorId);
             break;
         }
         case Elf::IntelGTSectionType::zebinVersion: {
-            auto zebinVersionData = reinterpret_cast<const char *>(intelGTNote.data.begin());
+            auto zebinVersionData = reinterpret_cast<const char *>(intelGTNote.data.data());
             ConstStringRef versionString(zebinVersionData);
             ZeInfo::Types::Version receivedZeInfoVersion{0, 0};
             decodeError = ZeInfo::populateZeInfoVersion(receivedZeInfoVersion, versionString, outErrReason);
@@ -154,7 +154,7 @@ bool validateTargetDevice(const Elf::Elf<numBits> &elf, const TargetDevice &targ
         case Elf::IntelGTSectionType::productConfig: {
             if (false == targetDevice.applyValidationWorkaround) {
                 DEBUG_BREAK_IF(sizeof(uint32_t) != intelGTNote.data.size());
-                auto productConfigData = reinterpret_cast<const uint32_t *>(intelGTNote.data.begin());
+                auto productConfigData = reinterpret_cast<const uint32_t *>(intelGTNote.data.data());
                 productConfig = static_cast<AOT::PRODUCT_CONFIG>(*productConfigData);
                 break;
             }
@@ -165,13 +165,13 @@ bool validateTargetDevice(const Elf::Elf<numBits> &elf, const TargetDevice &targ
         }
         case Elf::IntelGTSectionType::indirectAccessDetectionVersion: {
             DEBUG_BREAK_IF(sizeof(uint32_t) != intelGTNote.data.size());
-            auto indirectDetectionVersion = reinterpret_cast<const uint32_t *>(intelGTNote.data.begin());
+            auto indirectDetectionVersion = reinterpret_cast<const uint32_t *>(intelGTNote.data.data());
             generatorFeatures.indirectMemoryAccessDetection = static_cast<uint32_t>(*indirectDetectionVersion);
             break;
         }
         case Elf::IntelGTSectionType::indirectAccessBufferMajorVersion: {
             DEBUG_BREAK_IF(sizeof(uint32_t) != intelGTNote.data.size());
-            auto indirectDetectionVersion = reinterpret_cast<const uint32_t *>(intelGTNote.data.begin());
+            auto indirectDetectionVersion = reinterpret_cast<const uint32_t *>(intelGTNote.data.data());
             generatorFeatures.indirectAccessBuffer = static_cast<uint32_t>(*indirectDetectionVersion);
             break;
         }
@@ -252,7 +252,7 @@ DecodeError extractZebinSections(NEO::Elf::Elf<numBits> &elf, ZebinSections<numB
     }
 
     auto sectionHeaderNamesData = elf.sectionHeaders[elf.elfFileHeader->shStrNdx].data;
-    ConstStringRef sectionHeaderNamesString(reinterpret_cast<const char *>(sectionHeaderNamesData.begin()), sectionHeaderNamesData.size());
+    ConstStringRef sectionHeaderNamesString(reinterpret_cast<const char *>(sectionHeaderNamesData.data()), sectionHeaderNamesData.size());
 
     for (auto &elfSectionHeader : elf.sectionHeaders) {
         ConstStringRef sectionName = ConstStringRef(sectionHeaderNamesString.begin() + elfSectionHeader.header->name);
@@ -382,7 +382,7 @@ ConstStringRef extractZeInfoMetadataString(const std::span<const uint8_t> zebin,
     for (const auto &sectionHeader : decodedElf.sectionHeaders) {
         if (sectionHeader.header->type == Elf::SHT_ZEBIN_ZEINFO) {
             auto zeInfoData = sectionHeader.data;
-            return ConstStringRef{reinterpret_cast<const char *>(zeInfoData.begin()), zeInfoData.size()};
+            return ConstStringRef{reinterpret_cast<const char *>(zeInfoData.data()), zeInfoData.size()};
         }
     }
     return ConstStringRef{};
@@ -426,7 +426,7 @@ DecodeError decodeZebin(ProgramInfo &dst, NEO::Elf::Elf<numBits> &elf, std::stri
     }
 
     if (false == zebinSections.globalDataSections.empty()) {
-        dst.globalVariables.initData = zebinSections.globalDataSections[0]->data.begin();
+        dst.globalVariables.initData = zebinSections.globalDataSections[0]->data.data();
         dst.globalVariables.size = zebinSections.globalDataSections[0]->data.size();
     }
 
@@ -439,7 +439,7 @@ DecodeError decodeZebin(ProgramInfo &dst, NEO::Elf::Elf<numBits> &elf, std::stri
     }
 
     if (false == zebinSections.constDataSections.empty()) {
-        dst.globalConstants.initData = zebinSections.constDataSections[0]->data.begin();
+        dst.globalConstants.initData = zebinSections.constDataSections[0]->data.data();
         dst.globalConstants.size = zebinSections.constDataSections[0]->data.size();
     }
 
@@ -452,7 +452,7 @@ DecodeError decodeZebin(ProgramInfo &dst, NEO::Elf::Elf<numBits> &elf, std::stri
     }
 
     if (false == zebinSections.constDataStringSections.empty()) {
-        dst.globalStrings.initData = zebinSections.constDataStringSections[0]->data.begin();
+        dst.globalStrings.initData = zebinSections.constDataStringSections[0]->data.data();
         dst.globalStrings.size = zebinSections.constDataStringSections[0]->data.size();
     }
 
@@ -462,7 +462,7 @@ DecodeError decodeZebin(ProgramInfo &dst, NEO::Elf::Elf<numBits> &elf, std::stri
     }
 
     auto metadataSectionData = zebinSections.zeInfoSections[0]->data;
-    ConstStringRef zeinfo(reinterpret_cast<const char *>(metadataSectionData.begin()), metadataSectionData.size());
+    ConstStringRef zeinfo(reinterpret_cast<const char *>(metadataSectionData.data()), metadataSectionData.size());
 
     std::string logStr("\n=== ZEInfo logging begin ===\n");
     logStr.append(zeinfo.str());
@@ -510,7 +510,7 @@ template std::span<const uint8_t> getKernelHeap<Elf::EI_CLASS_64>(ConstStringRef
 template <Elf::ElfIdentifierClass numBits>
 std::span<const uint8_t> getKernelHeap(ConstStringRef &kernelName, Elf::Elf<numBits> &elf, const ZebinSections<numBits> &zebinSections) {
     auto sectionHeaderNamesData = elf.sectionHeaders[elf.elfFileHeader->shStrNdx].data;
-    ConstStringRef sectionHeaderNamesString(reinterpret_cast<const char *>(sectionHeaderNamesData.begin()), sectionHeaderNamesData.size());
+    ConstStringRef sectionHeaderNamesString(reinterpret_cast<const char *>(sectionHeaderNamesData.data()), sectionHeaderNamesData.size());
     for (auto *textSection : zebinSections.textKernelSections) {
         ConstStringRef sectionName = ConstStringRef(sectionHeaderNamesString.begin() + textSection->header->name);
         if (getKernelNameFromSectionName(sectionName) == kernelName) {

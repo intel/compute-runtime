@@ -19,6 +19,8 @@
 
 #include "gtest/gtest.h"
 
+#include <span>
+
 extern GFXCORE_FAMILY renderCoreFamily;
 
 using namespace NEO;
@@ -35,7 +37,7 @@ class ImageRedescribeTest : public ::testing::Test {
         cl_image_format imageFormat;
         cl_image_desc imageDesc;
 
-        ArrayRef<const ClSurfaceFormatInfo> readWriteSurfaceFormats = SurfaceFormats::readWrite();
+        std::span<const ClSurfaceFormatInfo> readWriteSurfaceFormats = SurfaceFormats::readWrite();
         auto &surfaceFormatInfo = readWriteSurfaceFormats[indexImageFormat];
         imageFormat = surfaceFormatInfo.oclImageFormat;
 
@@ -177,7 +179,7 @@ TEST_F(ImageRedescribeTest, givenImageWithMaxSizesWhenItIsRedescribedThenNewImag
     auto memoryManager = (OsAgnosticMemoryManager *)context.getMemoryManager();
     memoryManager->turnOnFakingBigAllocations();
 
-    ArrayRef<const ClSurfaceFormatInfo> readWriteSurfaceFormats = SurfaceFormats::readWrite();
+    std::span<const ClSurfaceFormatInfo> readWriteSurfaceFormats = SurfaceFormats::readWrite();
     for (size_t indexImageFormat = 0; indexImageFormat < readWriteSurfaceFormats.size(); indexImageFormat++) {
         for (auto imageType : imageTypes) {
             cl_image_format imageFormat;

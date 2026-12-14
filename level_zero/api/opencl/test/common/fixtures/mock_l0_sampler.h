@@ -9,6 +9,8 @@
 
 #include "level_zero/core/source/sampler/sampler.h"
 
+#include <span>
+
 namespace NEO {
 namespace LEO {
 namespace ult {
@@ -26,7 +28,7 @@ struct MockL0Sampler : public L0::Sampler {
         return ZE_RESULT_SUCCESS;
     }
 
-    void copySamplerStateToDSH(ArrayRef<uint8_t>, const uint32_t) override {}
+    void copySamplerStateToDSH(std::span<uint8_t>, const uint32_t) override {}
 
     uint32_t destroyCalled = 0u;
 };

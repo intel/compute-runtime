@@ -12,6 +12,7 @@
 #include "shared/source/device_binary_format/elf/ocl_elf.h"
 #include "shared/source/helpers/string.h"
 #include "shared/source/os_interface/os_inc_base.h"
+#include "shared/source/utilities/span_helper.h"
 #include "shared/test/common/helpers/mock_file_io.h"
 #include "shared/test/common/helpers/stream_capture.h"
 #include "shared/test/common/mocks/mock_compilers.h"
@@ -481,7 +482,7 @@ TEST_F(OfflineLinkerTest, GivenSPIRVandLLVMBCFilesWhenElfOutputIsRequestedThenEl
 
     ASSERT_EQ(1u, mockArgHelper.interceptedFiles.count("linker_output"));
     const auto &rawOutput{mockArgHelper.interceptedFiles.at("linker_output")};
-    const auto encodedElf{ArrayRef<const uint8_t>::fromAny(rawOutput.data(), rawOutput.size())};
+    const auto encodedElf{reinterpretSpan<const uint8_t>(rawOutput)};
 
     std::string errorReason{};
     std::string warning{};
@@ -497,7 +498,7 @@ TEST_F(OfflineLinkerTest, GivenSPIRVandLLVMBCFilesWhenElfOutputIsRequestedThenEl
     const auto &actualFirstSection = elf.sectionHeaders[1];
     ASSERT_EQ(expectedFirstSection.size, actualFirstSection.header->size);
 
-    const auto isFirstSectionContentEqual = std::memcmp(actualFirstSection.data.begin(), expectedFirstSection.bytes.get(), expectedFirstSection.size) == 0;
+    const auto isFirstSectionContentEqual = std::memcmp(actualFirstSection.data.data(), expectedFirstSection.bytes.get(), expectedFirstSection.size) == 0;
     EXPECT_TRUE(isFirstSectionContentEqual);
 
     // LLVM bitcode section.
@@ -507,7 +508,7 @@ TEST_F(OfflineLinkerTest, GivenSPIRVandLLVMBCFilesWhenElfOutputIsRequestedThenEl
     const auto &actualSecondSection = elf.sectionHeaders[2];
     ASSERT_EQ(expectedSecondSection.size, actualSecondSection.header->size);
 
-    const auto isSecondSectionContentEqual = std::memcmp(actualSecondSection.data.begin(), expectedSecondSection.bytes.get(), expectedSecondSection.size) == 0;
+    const auto isSecondSectionContentEqual = std::memcmp(actualSecondSection.data.data(), expectedSecondSection.bytes.get(), expectedSecondSection.size) == 0;
     EXPECT_TRUE(isSecondSectionContentEqual);
 }
 

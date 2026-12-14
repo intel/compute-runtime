@@ -13,6 +13,7 @@
 #include "shared/source/device_binary_format/elf/ocl_elf.h"
 #include "shared/source/helpers/compiler_product_helper.h"
 #include "shared/source/kernel/kernel_properties.h"
+#include "shared/source/utilities/span_helper.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/spirv_test_helper.h"
 #include "shared/test/common/mocks/mock_command_stream_receiver.h"
@@ -33,6 +34,7 @@
 
 #include "platforms.h"
 
+#include <span>
 #include <string_view>
 
 namespace L0 {
@@ -931,8 +933,8 @@ struct ModuleIgcaTargetTest : Test<DeviceFixture> {
         return static_cast<TranslationUnitWithoutCompilation &>(*module.translationUnit);
     }
 
-    ze_result_t initializeModule(MockModule &module, ze_module_format_t format, ArrayRef<const uint8_t> input) {
-        ze_module_desc_t desc = {.stype = ZE_STRUCTURE_TYPE_MODULE_DESC, .format = format, .inputSize = input.size(), .pInputModule = input.begin()};
+    ze_result_t initializeModule(MockModule &module, ze_module_format_t format, std::span<const uint8_t> input) {
+        ze_module_desc_t desc = {.stype = ZE_STRUCTURE_TYPE_MODULE_DESC, .format = format, .inputSize = input.size(), .pInputModule = input.data()};
         return module.initialize(&desc, this->device->getNEODevice());
     }
 
@@ -944,12 +946,12 @@ struct ModuleIgcaTargetTest : Test<DeviceFixture> {
         EXPECT_STREQ(expectedMessage.c_str(), errorDescription);
     }
 
-    static ArrayRef<const uint8_t> toBytes(const std::vector<uint32_t> &spirv) {
-        return ArrayRef<const uint32_t>(spirv.data(), spirv.size()).toArrayRef<const uint8_t>();
+    static std::span<const uint8_t> toBytes(const std::vector<uint32_t> &spirv) {
+        return reinterpretSpan<const uint8_t>(spirv);
     }
 
-    static ArrayRef<const uint8_t> toBytes(std::string_view pisa) {
-        return ArrayRef<const char>(pisa.data(), pisa.size()).toArrayRef<const uint8_t>();
+    static std::span<const uint8_t> toBytes(std::string_view pisa) {
+        return reinterpretSpan<const uint8_t>(pisa);
     }
 
     IgcaTarget getIgcaTarget(MockModule &module) {
@@ -970,19 +972,19 @@ TEST_F(ModuleIgcaTargetTest, GivenSpirvOrPisaWithIgcaTargetWhenCreatingModuleThe
     constexpr std::string_view pisa = ".version 1.0;\n.target 60c;\n";
     const struct {
         ze_module_format_t format;
-        ArrayRef<const uint8_t> input;
+        std::span<const uint8_t> input;
         IgcaTarget expectedIgcaTarget;
     } testCases[] = {
-        {ZE_MODULE_FORMAT_IL_SPIRV, ArrayRef<const uint32_t>(spirv.data(), spirv.size()).toArrayRef<const uint8_t>(), {15, IgcaFeatureSet::render | IgcaFeatureSet::exact}},
-        {ZE_MODULE_FORMAT_PISA, ArrayRef<const char>(pisa.data(), pisa.size()).toArrayRef<const uint8_t>(), {60, IgcaFeatureSet::compute}},
-        {ZE_MODULE_FORMAT_PISA, ArrayRef<const char>(pisaSample.data(), pisaSample.size()).toArrayRef<const uint8_t>(), {}},
+        {ZE_MODULE_FORMAT_IL_SPIRV, toBytes(spirv), {15, IgcaFeatureSet::render | IgcaFeatureSet::exact}},
+        {ZE_MODULE_FORMAT_PISA, toBytes(pisa), {60, IgcaFeatureSet::compute}},
+        {ZE_MODULE_FORMAT_PISA, toBytes(pisaSample), {}},
     };
 
     for (const auto &testCase : testCases) {
         auto module = createModule();
         ze_module_desc_t desc = {.stype = ZE_STRUCTURE_TYPE_MODULE_DESC};
         desc.format = testCase.format;
-        desc.pInputModule = testCase.input.begin();
+        desc.pInputModule = testCase.input.data();
         desc.inputSize = testCase.input.size();
         ASSERT_EQ(ZE_RESULT_SUCCESS, module->initialize(&desc, this->device->getNEODevice()));
         EXPECT_EQ(testCase.expectedIgcaTarget, getIgcaTarget(*module));
@@ -998,7 +1000,7 @@ TEST_F(ModuleIgcaTargetTest, GivenDeviceBinaryWhenCreatingModuleThenModuleProper
     zebinWithZeInfoIgcaTarget.elfHeader->machine = this->machine;
     ZebinTestData::ValidEmptyProgram<> zebinWithSpirv(zeInfoWithIgcaTarget);
     zebinWithSpirv.elfHeader->machine = this->machine;
-    zebinWithSpirv.appendSection(NEO::Zebin::Elf::SHT_ZEBIN_SPIRV, NEO::Zebin::Elf::SectionNames::spv, ArrayRef<const uint32_t>(spirv.data(), spirv.size()).toArrayRef<const uint8_t>());
+    zebinWithSpirv.appendSection(NEO::Zebin::Elf::SHT_ZEBIN_SPIRV, NEO::Zebin::Elf::SectionNames::spv, reinterpretSpan<const uint8_t>(spirv));
 
     const struct {
         const std::vector<uint8_t> &zebin;
@@ -1020,7 +1022,7 @@ TEST_F(ModuleIgcaTargetTest, GivenFatBinaryWithDeviceBinaryWithoutIrAndGenericIr
     const auto spirv = NEO::createSpirvWithIgcaTarget(15, 0x3);
     NEO::Elf::ElfEncoder<NEO::Elf::EI_CLASS_64> genericIrEncoder;
     genericIrEncoder.getElfFileHeader().type = NEO::Elf::ET_OPENCL_OBJECTS;
-    genericIrEncoder.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, NEO::Elf::SectionNamesOpenCl::spirvObject, ArrayRef<const uint32_t>(spirv.data(), spirv.size()).toArrayRef<const uint8_t>());
+    genericIrEncoder.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, NEO::Elf::SectionNamesOpenCl::spirvObject, reinterpretSpan<const uint8_t>(spirv));
 
     ZebinTestData::ValidEmptyProgram<> zebinWithoutIr(std::string{"---\nversion : '"} + versionToString(NEO::Zebin::ZeInfo::zeInfoDecoderVersion) + "'\nigca_target : 10r" + ZebinTestData::ValidEmptyProgram<>::defaultZeInfo);
     zebinWithoutIr.elfHeader->machine = this->machine;
@@ -1127,7 +1129,7 @@ TEST_F(ModuleIgcaTargetTest, GivenSpirvOrPisaWhenCreatingModuleOnDeviceWithIgcaT
     const auto spirv15ra = NEO::createSpirvWithIgcaTarget(15, 0x3);
     const struct {
         ze_module_format_t format;
-        ArrayRef<const uint8_t> input;
+        std::span<const uint8_t> input;
         std::string incompatibleIgcaTarget;
     } testCases[] = {
         {ZE_MODULE_FORMAT_IL_SPIRV, toBytes(spirv10), ""},
@@ -1144,7 +1146,7 @@ TEST_F(ModuleIgcaTargetTest, GivenSpirvOrPisaWhenCreatingModuleOnDeviceWithIgcaT
     for (const auto &testCase : testCases) {
         auto module = createModule();
         mockCompiler->getSpecConstantsInfoCalled = 0u;
-        ze_module_desc_t desc = {.stype = ZE_STRUCTURE_TYPE_MODULE_DESC, .format = testCase.format, .inputSize = testCase.input.size(), .pInputModule = testCase.input.begin(), .pConstants = &specConstants};
+        ze_module_desc_t desc = {.stype = ZE_STRUCTURE_TYPE_MODULE_DESC, .format = testCase.format, .inputSize = testCase.input.size(), .pInputModule = testCase.input.data(), .pConstants = &specConstants};
         const bool isCompatible = testCase.incompatibleIgcaTarget.empty();
         EXPECT_EQ(isCompatible ? ZE_RESULT_SUCCESS : ZE_RESULT_ERROR_MODULE_BUILD_FAILURE, module->initialize(&desc, neoDevice));
         EXPECT_EQ(isCompatible ? 1u : 0u, getTranslationUnit(*module).compileGenBinaryCalled);

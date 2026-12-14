@@ -7,7 +7,6 @@
 
 #pragma once
 
-#include "shared/source/utilities/arrayref.h"
 #include "shared/source/utilities/const_stringref.h"
 
 #include "ocl_igc_interface/code_type.h"

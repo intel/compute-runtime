@@ -14,6 +14,7 @@
 #include "shared/source/helpers/string.h"
 #include "shared/source/program/program_info.h"
 #include "shared/source/utilities/io_functions.h"
+#include "shared/source/utilities/span_helper.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/mock_file_io.h"
 #include "shared/test/common/helpers/variable_backup.h"
@@ -21,6 +22,7 @@
 #include "shared/test/common/test_macros/test.h"
 
 #include <numeric>
+#include <span>
 
 extern PRODUCT_FAMILY productFamily;
 extern GFXCORE_FAMILY renderCoreFamily;
@@ -28,24 +30,24 @@ extern GFXCORE_FAMILY renderCoreFamily;
 TEST(IsDeviceBinaryFormatZebin, GivenValid32BitExecutableBinaryThenReturnTrue) {
     NEO::Elf::ElfFileHeader<NEO::Elf::EI_CLASS_32> zebin;
     zebin.type = NEO::Zebin::Elf::ET_ZEBIN_EXE;
-    EXPECT_TRUE(NEO::isDeviceBinaryFormat<NEO::DeviceBinaryFormat::zebin>(ArrayRef<const uint8_t>::fromAny(&zebin, 1U)));
+    EXPECT_TRUE(NEO::isDeviceBinaryFormat<NEO::DeviceBinaryFormat::zebin>(reinterpretSpan<const uint8_t>(&zebin, 1U)));
 }
 
 TEST(IsDeviceBinaryFormatZebin, GivenValidExecutableTypeBinaryThenReturnTrue) {
     NEO::Elf::ElfFileHeader<NEO::Elf::EI_CLASS_64> zebin;
     zebin.type = NEO::Zebin::Elf::ET_ZEBIN_EXE;
-    EXPECT_TRUE(NEO::isDeviceBinaryFormat<NEO::DeviceBinaryFormat::zebin>(ArrayRef<const uint8_t>::fromAny(&zebin, 1U)));
+    EXPECT_TRUE(NEO::isDeviceBinaryFormat<NEO::DeviceBinaryFormat::zebin>(reinterpretSpan<const uint8_t>(&zebin, 1U)));
 }
 
 TEST(IsDeviceBinaryFormatZebin, GivenValidRelocatableTypeBinaryThenReturnTrue) {
     NEO::Elf::ElfFileHeader<NEO::Elf::EI_CLASS_64> zebin;
     zebin.type = NEO::Elf::ET_REL;
-    EXPECT_TRUE(NEO::isDeviceBinaryFormat<NEO::DeviceBinaryFormat::zebin>(ArrayRef<const uint8_t>::fromAny(&zebin, 1U)));
+    EXPECT_TRUE(NEO::isDeviceBinaryFormat<NEO::DeviceBinaryFormat::zebin>(reinterpretSpan<const uint8_t>(&zebin, 1U)));
 }
 
 TEST(IsDeviceBinaryFormatZebin, GivenInvalidBinaryThenReturnFalse) {
     NEO::Elf::ElfFileHeader<NEO::Elf::EI_CLASS_64> someElf;
-    EXPECT_FALSE(NEO::isDeviceBinaryFormat<NEO::DeviceBinaryFormat::zebin>(ArrayRef<const uint8_t>::fromAny(&someElf, 1U)));
+    EXPECT_FALSE(NEO::isDeviceBinaryFormat<NEO::DeviceBinaryFormat::zebin>(reinterpretSpan<const uint8_t>(&someElf, 1U)));
 }
 
 TEST(UnpackSingleDeviceBinaryZebin, WhenInvalidElfThenUnpackingFails) {
@@ -65,7 +67,7 @@ TEST(UnpackSingleDeviceBinaryZebin, WhenUnhandledElfTypeThenUnpackingFails) {
     NEO::Elf::ElfFileHeader<NEO::Elf::EI_CLASS_64> someElf;
     std::string unpackErrors;
     std::string unpackWarnings;
-    auto unpackResult = NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(ArrayRef<const uint8_t>::fromAny(&someElf, 1U), "", {}, unpackErrors, unpackWarnings);
+    auto unpackResult = NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(reinterpretSpan<const uint8_t>(&someElf, 1U), "", {}, unpackErrors, unpackWarnings);
     EXPECT_EQ(NEO::DeviceBinaryFormat::unknown, unpackResult.format);
     EXPECT_TRUE(unpackResult.deviceBinary.empty());
     EXPECT_TRUE(unpackResult.debugData.empty());
@@ -86,13 +88,13 @@ TEST(UnpackSingleDeviceBinaryZebin, WhenValidBinaryAndMatchedWithRequestedTarget
 
     std::string unpackErrors;
     std::string unpackWarnings;
-    auto unpackResult = NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(ArrayRef<const uint8_t>::fromAny(&zebin, 1U), "", targetDevice, unpackErrors, unpackWarnings);
+    auto unpackResult = NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(reinterpretSpan<const uint8_t>(&zebin, 1U), "", targetDevice, unpackErrors, unpackWarnings);
     EXPECT_EQ(NEO::DeviceBinaryFormat::zebin, unpackResult.format);
     EXPECT_EQ(targetDevice.coreFamily, unpackResult.targetDevice.coreFamily);
     EXPECT_EQ(targetDevice.stepping, unpackResult.targetDevice.stepping);
     EXPECT_EQ(targetDevice.maxPointerSizeInBytes, unpackResult.targetDevice.maxPointerSizeInBytes);
     EXPECT_FALSE(unpackResult.deviceBinary.empty());
-    EXPECT_EQ(reinterpret_cast<const uint8_t *>(&zebin), unpackResult.deviceBinary.begin());
+    EXPECT_EQ(reinterpret_cast<const uint8_t *>(&zebin), unpackResult.deviceBinary.data());
     EXPECT_EQ(sizeof(zebin), unpackResult.deviceBinary.size());
     EXPECT_TRUE(unpackResult.debugData.empty());
     EXPECT_TRUE(unpackResult.intermediateRepresentation.empty());
@@ -106,13 +108,13 @@ TEST(UnpackSingleDeviceBinaryZebin, WhenValidBinaryAndMatchedWithRequestedTarget
     targetDevice.coreFamily = static_cast<GFXCORE_FAMILY>(zebin.machine);
     targetFlags.machineEntryUsesGfxCoreInsteadOfProductFamily = true;
     zebin.flags = targetFlags.packed;
-    unpackResult = NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(ArrayRef<const uint8_t>::fromAny(&zebin, 1U), "", targetDevice, unpackErrors, unpackWarnings);
+    unpackResult = NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(reinterpretSpan<const uint8_t>(&zebin, 1U), "", targetDevice, unpackErrors, unpackWarnings);
     EXPECT_EQ(NEO::DeviceBinaryFormat::zebin, unpackResult.format);
     EXPECT_EQ(targetDevice.coreFamily, unpackResult.targetDevice.coreFamily);
     EXPECT_EQ(targetDevice.stepping, unpackResult.targetDevice.stepping);
     EXPECT_EQ(targetDevice.maxPointerSizeInBytes, unpackResult.targetDevice.maxPointerSizeInBytes);
     EXPECT_FALSE(unpackResult.deviceBinary.empty());
-    EXPECT_EQ(reinterpret_cast<const uint8_t *>(&zebin), unpackResult.deviceBinary.begin());
+    EXPECT_EQ(reinterpret_cast<const uint8_t *>(&zebin), unpackResult.deviceBinary.data());
     EXPECT_EQ(sizeof(zebin), unpackResult.deviceBinary.size());
     EXPECT_TRUE(unpackResult.debugData.empty());
     EXPECT_TRUE(unpackResult.intermediateRepresentation.empty());
@@ -142,9 +144,9 @@ TEST(UnpackSingleDeviceBinaryZebin, givenDumpZEBinFlagSetWhenUnpackingZebinBinar
     EXPECT_FALSE(virtualFileExists(fileName));
     EXPECT_FALSE(virtualFileExists(fileNameInc));
 
-    NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(ArrayRef<const uint8_t>::fromAny(&zebin, 1U), "", targetDevice, unpackErrors, unpackWarnings);
+    NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(reinterpretSpan<const uint8_t>(&zebin, 1U), "", targetDevice, unpackErrors, unpackWarnings);
     EXPECT_TRUE(virtualFileExists(fileName));
-    NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(ArrayRef<const uint8_t>::fromAny(&zebin, 1U), "", targetDevice, unpackErrors, unpackWarnings);
+    NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(reinterpretSpan<const uint8_t>(&zebin, 1U), "", targetDevice, unpackErrors, unpackWarnings);
     EXPECT_TRUE(virtualFileExists(fileNameInc));
 
     removeVirtualFile(fileName);
@@ -162,7 +164,7 @@ TEST(UnpackSingleDeviceBinaryZebin, WhenValidBinaryForDifferentDeviceThenUnpacki
 
     std::string unpackErrors;
     std::string unpackWarnings;
-    auto unpackResult = NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(ArrayRef<const uint8_t>::fromAny(&zebin, 1U), "", targetDevice, unpackErrors, unpackWarnings);
+    auto unpackResult = NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(reinterpretSpan<const uint8_t>(&zebin, 1U), "", targetDevice, unpackErrors, unpackWarnings);
     EXPECT_EQ(NEO::DeviceBinaryFormat::unknown, unpackResult.format);
     EXPECT_EQ(IGFX_UNKNOWN_CORE, unpackResult.targetDevice.coreFamily);
     EXPECT_EQ(0U, unpackResult.targetDevice.stepping);
@@ -182,7 +184,7 @@ TEST(UnpackSingleDeviceBinaryZebin, WhenValidBinaryForDifferentDeviceThenUnpacki
     targetDevice.coreFamily = static_cast<GFXCORE_FAMILY>(zebin.machine + 1);
     targetFlags.machineEntryUsesGfxCoreInsteadOfProductFamily = true;
     zebin.flags = targetFlags.packed;
-    unpackResult = NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(ArrayRef<const uint8_t>::fromAny(&zebin, 1U), "", targetDevice, unpackErrors, unpackWarnings);
+    unpackResult = NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(reinterpretSpan<const uint8_t>(&zebin, 1U), "", targetDevice, unpackErrors, unpackWarnings);
     EXPECT_EQ(NEO::DeviceBinaryFormat::unknown, unpackResult.format);
     EXPECT_EQ(IGFX_UNKNOWN_CORE, unpackResult.targetDevice.coreFamily);
     EXPECT_EQ(0U, unpackResult.targetDevice.stepping);
@@ -207,7 +209,7 @@ TEST(UnpackSingleDeviceBinaryZebin, WhenValidBinaryWithUnsupportedPointerSizeThe
 
     std::string unpackErrors;
     std::string unpackWarnings;
-    auto unpackResult = NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(ArrayRef<const uint8_t>::fromAny(&zebin, 1U), "", targetDevice, unpackErrors, unpackWarnings);
+    auto unpackResult = NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(reinterpretSpan<const uint8_t>(&zebin, 1U), "", targetDevice, unpackErrors, unpackWarnings);
     EXPECT_EQ(NEO::DeviceBinaryFormat::unknown, unpackResult.format);
     EXPECT_EQ(IGFX_UNKNOWN_CORE, unpackResult.targetDevice.coreFamily);
     EXPECT_EQ(0U, unpackResult.targetDevice.stepping);
@@ -237,13 +239,13 @@ TEST(UnpackSingleDeviceBinaryZebin, WhenNotRequestedThenDontValidateDeviceRevisi
     targetFlags.minHwRevisionId = 5;
     targetFlags.maxHwRevisionId = 7;
     zebin.flags = targetFlags.packed;
-    auto unpackResult = NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(ArrayRef<const uint8_t>::fromAny(&zebin, 1U), "", targetDevice, unpackErrors, unpackWarnings);
+    auto unpackResult = NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(reinterpretSpan<const uint8_t>(&zebin, 1U), "", targetDevice, unpackErrors, unpackWarnings);
     EXPECT_EQ(NEO::DeviceBinaryFormat::zebin, unpackResult.format);
     EXPECT_EQ(targetDevice.coreFamily, unpackResult.targetDevice.coreFamily);
     EXPECT_EQ(targetDevice.stepping, unpackResult.targetDevice.stepping);
     EXPECT_EQ(targetDevice.maxPointerSizeInBytes, unpackResult.targetDevice.maxPointerSizeInBytes);
     EXPECT_FALSE(unpackResult.deviceBinary.empty());
-    EXPECT_EQ(reinterpret_cast<const uint8_t *>(&zebin), unpackResult.deviceBinary.begin());
+    EXPECT_EQ(reinterpret_cast<const uint8_t *>(&zebin), unpackResult.deviceBinary.data());
     EXPECT_EQ(sizeof(zebin), unpackResult.deviceBinary.size());
     EXPECT_TRUE(unpackResult.debugData.empty());
     EXPECT_TRUE(unpackResult.intermediateRepresentation.empty());
@@ -252,13 +254,13 @@ TEST(UnpackSingleDeviceBinaryZebin, WhenNotRequestedThenDontValidateDeviceRevisi
     EXPECT_TRUE(unpackErrors.empty());
 
     targetDevice.stepping = 8U;
-    unpackResult = NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(ArrayRef<const uint8_t>::fromAny(&zebin, 1U), "", targetDevice, unpackErrors, unpackWarnings);
+    unpackResult = NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(reinterpretSpan<const uint8_t>(&zebin, 1U), "", targetDevice, unpackErrors, unpackWarnings);
     EXPECT_EQ(NEO::DeviceBinaryFormat::zebin, unpackResult.format);
     EXPECT_EQ(targetDevice.coreFamily, unpackResult.targetDevice.coreFamily);
     EXPECT_EQ(targetDevice.stepping, unpackResult.targetDevice.stepping);
     EXPECT_EQ(targetDevice.maxPointerSizeInBytes, unpackResult.targetDevice.maxPointerSizeInBytes);
     EXPECT_FALSE(unpackResult.deviceBinary.empty());
-    EXPECT_EQ(reinterpret_cast<const uint8_t *>(&zebin), unpackResult.deviceBinary.begin());
+    EXPECT_EQ(reinterpret_cast<const uint8_t *>(&zebin), unpackResult.deviceBinary.data());
     EXPECT_EQ(sizeof(zebin), unpackResult.deviceBinary.size());
     EXPECT_TRUE(unpackResult.debugData.empty());
     EXPECT_TRUE(unpackResult.intermediateRepresentation.empty());
@@ -283,7 +285,7 @@ TEST(UnpackSingleDeviceBinaryZebin, WhenRequestedThenValidateRevision) {
     targetFlags.minHwRevisionId = 5;
     targetFlags.maxHwRevisionId = 7;
     zebin.flags = targetFlags.packed;
-    auto unpackResult = NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(ArrayRef<const uint8_t>::fromAny(&zebin, 1U), "", targetDevice, unpackErrors, unpackWarnings);
+    auto unpackResult = NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(reinterpretSpan<const uint8_t>(&zebin, 1U), "", targetDevice, unpackErrors, unpackWarnings);
     EXPECT_EQ(NEO::DeviceBinaryFormat::unknown, unpackResult.format);
     EXPECT_EQ(IGFX_UNKNOWN_CORE, unpackResult.targetDevice.coreFamily);
     EXPECT_EQ(0U, unpackResult.targetDevice.stepping);
@@ -298,7 +300,7 @@ TEST(UnpackSingleDeviceBinaryZebin, WhenRequestedThenValidateRevision) {
     unpackErrors.clear();
 
     targetDevice.stepping = 8U;
-    unpackResult = NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(ArrayRef<const uint8_t>::fromAny(&zebin, 1U), "", targetDevice, unpackErrors, unpackWarnings);
+    unpackResult = NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(reinterpretSpan<const uint8_t>(&zebin, 1U), "", targetDevice, unpackErrors, unpackWarnings);
     EXPECT_EQ(NEO::DeviceBinaryFormat::unknown, unpackResult.format);
     EXPECT_EQ(IGFX_UNKNOWN_CORE, unpackResult.targetDevice.coreFamily);
     EXPECT_EQ(0U, unpackResult.targetDevice.stepping);
@@ -313,13 +315,13 @@ TEST(UnpackSingleDeviceBinaryZebin, WhenRequestedThenValidateRevision) {
     unpackErrors.clear();
 
     targetDevice.stepping = 5U;
-    unpackResult = NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(ArrayRef<const uint8_t>::fromAny(&zebin, 1U), "", targetDevice, unpackErrors, unpackWarnings);
+    unpackResult = NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(reinterpretSpan<const uint8_t>(&zebin, 1U), "", targetDevice, unpackErrors, unpackWarnings);
     EXPECT_EQ(NEO::DeviceBinaryFormat::zebin, unpackResult.format);
     EXPECT_EQ(targetDevice.coreFamily, unpackResult.targetDevice.coreFamily);
     EXPECT_EQ(targetDevice.stepping, unpackResult.targetDevice.stepping);
     EXPECT_EQ(targetDevice.maxPointerSizeInBytes, unpackResult.targetDevice.maxPointerSizeInBytes);
     EXPECT_FALSE(unpackResult.deviceBinary.empty());
-    EXPECT_EQ(reinterpret_cast<const uint8_t *>(&zebin), unpackResult.deviceBinary.begin());
+    EXPECT_EQ(reinterpret_cast<const uint8_t *>(&zebin), unpackResult.deviceBinary.data());
     EXPECT_EQ(sizeof(zebin), unpackResult.deviceBinary.size());
     EXPECT_TRUE(unpackResult.debugData.empty());
     EXPECT_TRUE(unpackResult.intermediateRepresentation.empty());
@@ -328,13 +330,13 @@ TEST(UnpackSingleDeviceBinaryZebin, WhenRequestedThenValidateRevision) {
     EXPECT_TRUE(unpackErrors.empty());
 
     targetDevice.stepping = 6U;
-    unpackResult = NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(ArrayRef<const uint8_t>::fromAny(&zebin, 1U), "", targetDevice, unpackErrors, unpackWarnings);
+    unpackResult = NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(reinterpretSpan<const uint8_t>(&zebin, 1U), "", targetDevice, unpackErrors, unpackWarnings);
     EXPECT_EQ(NEO::DeviceBinaryFormat::zebin, unpackResult.format);
     EXPECT_EQ(targetDevice.coreFamily, unpackResult.targetDevice.coreFamily);
     EXPECT_EQ(targetDevice.stepping, unpackResult.targetDevice.stepping);
     EXPECT_EQ(targetDevice.maxPointerSizeInBytes, unpackResult.targetDevice.maxPointerSizeInBytes);
     EXPECT_FALSE(unpackResult.deviceBinary.empty());
-    EXPECT_EQ(reinterpret_cast<const uint8_t *>(&zebin), unpackResult.deviceBinary.begin());
+    EXPECT_EQ(reinterpret_cast<const uint8_t *>(&zebin), unpackResult.deviceBinary.data());
     EXPECT_EQ(sizeof(zebin), unpackResult.deviceBinary.size());
     EXPECT_TRUE(unpackResult.debugData.empty());
     EXPECT_TRUE(unpackResult.intermediateRepresentation.empty());
@@ -343,13 +345,13 @@ TEST(UnpackSingleDeviceBinaryZebin, WhenRequestedThenValidateRevision) {
     EXPECT_TRUE(unpackErrors.empty());
 
     targetDevice.stepping = 7U;
-    unpackResult = NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(ArrayRef<const uint8_t>::fromAny(&zebin, 1U), "", targetDevice, unpackErrors, unpackWarnings);
+    unpackResult = NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::zebin>(reinterpretSpan<const uint8_t>(&zebin, 1U), "", targetDevice, unpackErrors, unpackWarnings);
     EXPECT_EQ(NEO::DeviceBinaryFormat::zebin, unpackResult.format);
     EXPECT_EQ(targetDevice.coreFamily, unpackResult.targetDevice.coreFamily);
     EXPECT_EQ(targetDevice.stepping, unpackResult.targetDevice.stepping);
     EXPECT_EQ(targetDevice.maxPointerSizeInBytes, unpackResult.targetDevice.maxPointerSizeInBytes);
     EXPECT_FALSE(unpackResult.deviceBinary.empty());
-    EXPECT_EQ(reinterpret_cast<const uint8_t *>(&zebin), unpackResult.deviceBinary.begin());
+    EXPECT_EQ(reinterpret_cast<const uint8_t *>(&zebin), unpackResult.deviceBinary.data());
     EXPECT_EQ(sizeof(zebin), unpackResult.deviceBinary.size());
     EXPECT_TRUE(unpackResult.debugData.empty());
     EXPECT_TRUE(unpackResult.intermediateRepresentation.empty());
@@ -411,7 +413,7 @@ TEST(UnpackSingleDeviceBinaryZebin, WhenMachineIsIntelGTAndIntelGTNoteSectionIsV
         sectionDataPointer = ptrOffset(sectionDataPointer, elfNoteSections.at(i).descSize);
     }
 
-    zebin.appendSection(NEO::Elf::SHT_NOTE, NEO::Zebin::Elf::SectionNames::noteIntelGT, ArrayRef<uint8_t>::fromAny(noteIntelGTSectionData.get(), sectionDataSize));
+    zebin.appendSection(NEO::Elf::SHT_NOTE, NEO::Zebin::Elf::SectionNames::noteIntelGT, reinterpretSpan<uint8_t>(noteIntelGTSectionData.get(), sectionDataSize));
 
     std::string unpackErrors;
     std::string unpackWarnings;
@@ -422,7 +424,7 @@ TEST(UnpackSingleDeviceBinaryZebin, WhenMachineIsIntelGTAndIntelGTNoteSectionIsV
     EXPECT_EQ(targetDevice.stepping, unpackResult.targetDevice.stepping);
     EXPECT_EQ(targetDevice.maxPointerSizeInBytes, unpackResult.targetDevice.maxPointerSizeInBytes);
     EXPECT_FALSE(unpackResult.deviceBinary.empty());
-    EXPECT_EQ(zebin.storage.data(), unpackResult.deviceBinary.begin());
+    EXPECT_EQ(zebin.storage.data(), unpackResult.deviceBinary.data());
     EXPECT_EQ(zebin.storage.size(), unpackResult.deviceBinary.size());
     EXPECT_TRUE(unpackResult.debugData.empty());
     EXPECT_TRUE(unpackResult.intermediateRepresentation.empty());
@@ -461,7 +463,7 @@ TEST(UnpackSingleDeviceBinaryZebin, GivenZebinWithSpirvAndBuildOptionsThenUnpack
     EXPECT_TRUE(unpackWarnings.empty()) << unpackWarnings;
 
     EXPECT_FALSE(unpackResult.deviceBinary.empty());
-    EXPECT_EQ(zebin.storage.data(), unpackResult.deviceBinary.begin());
+    EXPECT_EQ(zebin.storage.data(), unpackResult.deviceBinary.data());
 
     EXPECT_FALSE(unpackResult.buildOptions.empty());
     auto buildOptionsPtr = reinterpret_cast<const char *>(ptrOffset(zebin.storage.data(), static_cast<size_t>(buildOptionsHdr.offset)));
@@ -469,7 +471,7 @@ TEST(UnpackSingleDeviceBinaryZebin, GivenZebinWithSpirvAndBuildOptionsThenUnpack
 
     EXPECT_FALSE(unpackResult.intermediateRepresentation.empty());
     auto spirvPtr = ptrOffset(zebin.storage.data(), static_cast<size_t>(spirvHdr.offset));
-    EXPECT_EQ(spirvPtr, unpackResult.intermediateRepresentation.begin());
+    EXPECT_EQ(spirvPtr, unpackResult.intermediateRepresentation.data());
 }
 
 TEST(UnpackSingleDeviceBinaryZebin, GivenZebinWithZeInfoSectionThenUnpackExposesZeInfoSectionContents) {
@@ -488,14 +490,14 @@ TEST(UnpackSingleDeviceBinaryZebin, GivenZebinWithZeInfoSectionThenUnpackExposes
     EXPECT_EQ(NEO::DeviceBinaryFormat::zebin, unpackResult.format);
 
     auto elf = NEO::Elf::decodeElf<NEO::Elf::EI_CLASS_64>(zebin.storage, unpackErrors, unpackWarnings);
-    ArrayRef<const uint8_t> zeInfoSectionData;
+    std::span<const uint8_t> zeInfoSectionData;
     for (auto &sectionHeader : elf.sectionHeaders) {
         if (sectionHeader.header->type == NEO::Zebin::Elf::SHT_ZEBIN_ZEINFO) {
             zeInfoSectionData = sectionHeader.data;
         }
     }
     ASSERT_FALSE(zeInfoSectionData.empty());
-    EXPECT_EQ(reinterpret_cast<const char *>(zeInfoSectionData.begin()), unpackResult.zeInfo.begin());
+    EXPECT_EQ(reinterpret_cast<const char *>(zeInfoSectionData.data()), unpackResult.zeInfo.data());
     EXPECT_EQ(zeInfoSectionData.size(), unpackResult.zeInfo.size());
     EXPECT_TRUE(unpackResult.zeInfo.startsWith(zeInfo.c_str()));
 }
@@ -547,7 +549,7 @@ TEST(UnpackSingleDeviceBinaryZebin, GivenZebinWithPisaAndBuildOptionsThenUnpackT
     EXPECT_TRUE(unpackWarnings.empty()) << unpackWarnings;
 
     EXPECT_FALSE(unpackResult.deviceBinary.empty());
-    EXPECT_EQ(zebin.storage.data(), unpackResult.deviceBinary.begin());
+    EXPECT_EQ(zebin.storage.data(), unpackResult.deviceBinary.data());
 
     EXPECT_FALSE(unpackResult.buildOptions.empty());
     auto buildOptionsPtr = reinterpret_cast<const char *>(ptrOffset(zebin.storage.data(), static_cast<size_t>(buildOptionsHdr.offset)));
@@ -555,7 +557,7 @@ TEST(UnpackSingleDeviceBinaryZebin, GivenZebinWithPisaAndBuildOptionsThenUnpackT
 
     EXPECT_FALSE(unpackResult.intermediateRepresentation.empty());
     auto pisaPtr = ptrOffset(zebin.storage.data(), static_cast<size_t>(pisaHdr.offset));
-    EXPECT_EQ(pisaPtr, unpackResult.intermediateRepresentation.begin());
+    EXPECT_EQ(pisaPtr, unpackResult.intermediateRepresentation.data());
     EXPECT_EQ(IGC::CodeType::CodeTypeCoder::Enc("PISA"), unpackResult.intermediateRepresentationCodeType);
 }
 
@@ -563,7 +565,7 @@ TEST(UnpackSingleDeviceBinaryZebin, GivenZebinWithSpecConstantsIdsThenUnpackThem
     ZebinTestData::ValidEmptyProgram zebin;
     const uint32_t specConstIds[] = {1u, 2u, 3u};
     zebin.appendSection(NEO::Zebin::Elf::SHT_ZEBIN_MISC, NEO::Zebin::Elf::SectionNames::specConstantsIds,
-                        ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(specConstIds), sizeof(specConstIds)));
+                        reinterpretSpan<const uint8_t>(specConstIds));
 
     zebin.elfHeader->type = NEO::Zebin::Elf::ET_ZEBIN_EXE;
     zebin.elfHeader->machine = IGFX_BMG;
@@ -580,14 +582,14 @@ TEST(UnpackSingleDeviceBinaryZebin, GivenZebinWithSpecConstantsIdsThenUnpackThem
 
     EXPECT_FALSE(unpackResult.specConstantsIds.empty());
     EXPECT_EQ(sizeof(specConstIds), unpackResult.specConstantsIds.size());
-    EXPECT_EQ(0, memcmp(specConstIds, unpackResult.specConstantsIds.begin(), sizeof(specConstIds)));
+    EXPECT_EQ(0, memcmp(specConstIds, unpackResult.specConstantsIds.data(), sizeof(specConstIds)));
 }
 
 TEST(UnpackSingleDeviceBinaryZebin, GivenZebinWithSpecConstantsValuesThenUnpackThemProperly) {
     ZebinTestData::ValidEmptyProgram zebin;
     const uint64_t specConstValues[] = {10u, 20u, 30u};
     zebin.appendSection(NEO::Zebin::Elf::SHT_ZEBIN_MISC, NEO::Zebin::Elf::SectionNames::specConstantsValues,
-                        ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(specConstValues), sizeof(specConstValues)));
+                        reinterpretSpan<const uint8_t>(specConstValues));
 
     zebin.elfHeader->type = NEO::Zebin::Elf::ET_ZEBIN_EXE;
     zebin.elfHeader->machine = IGFX_BMG;
@@ -604,7 +606,7 @@ TEST(UnpackSingleDeviceBinaryZebin, GivenZebinWithSpecConstantsValuesThenUnpackT
 
     EXPECT_FALSE(unpackResult.specConstantsValues.empty());
     EXPECT_EQ(sizeof(specConstValues), unpackResult.specConstantsValues.size());
-    EXPECT_EQ(0, memcmp(specConstValues, unpackResult.specConstantsValues.begin(), sizeof(specConstValues)));
+    EXPECT_EQ(0, memcmp(specConstValues, unpackResult.specConstantsValues.data(), sizeof(specConstValues)));
 }
 
 TEST(UnpackSingleDeviceBinaryZebin, GivenZebinForDifferentTargetDeviceWithIntermediateRepresentationThenDeviceBinaryIsEmptyIrIsSetAndWarningAboutRebuildIsReturned) {
@@ -630,13 +632,13 @@ TEST(UnpackSingleDeviceBinaryZebin, GivenZebinForDifferentTargetDeviceWithInterm
 
     EXPECT_FALSE(unpackResult.intermediateRepresentation.empty());
     auto spirvPtr = ptrOffset(zebin.storage.data(), static_cast<size_t>(spirvHdr.offset));
-    EXPECT_EQ(spirvPtr, unpackResult.intermediateRepresentation.begin());
+    EXPECT_EQ(spirvPtr, unpackResult.intermediateRepresentation.data());
 }
 
 TEST(UnpackSingleDeviceBinaryZebin, GivenMiscZebinSectionWithNameDifferentThanBuildOptionsThenItIsIgnored) {
     ZebinTestData::ValidEmptyProgram zebin;
     uint8_t secData;
-    zebin.appendSection(NEO::Zebin::Elf::SHT_ZEBIN_MISC, "not_build_options", ArrayRef<uint8_t>{&secData, 1U});
+    zebin.appendSection(NEO::Zebin::Elf::SHT_ZEBIN_MISC, "not_build_options", std::span<uint8_t>{&secData, 1U});
 
     zebin.elfHeader->type = NEO::Zebin::Elf::ET_ZEBIN_EXE;
     zebin.elfHeader->machine = IGFX_BMG;
@@ -652,5 +654,5 @@ TEST(UnpackSingleDeviceBinaryZebin, GivenMiscZebinSectionWithNameDifferentThanBu
     EXPECT_TRUE(unpackWarnings.empty()) << unpackWarnings;
 
     EXPECT_FALSE(unpackResult.deviceBinary.empty());
-    EXPECT_EQ(zebin.storage.data(), unpackResult.deviceBinary.begin());
+    EXPECT_EQ(zebin.storage.data(), unpackResult.deviceBinary.data());
 }

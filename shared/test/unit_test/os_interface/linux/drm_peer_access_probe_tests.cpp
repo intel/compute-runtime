@@ -29,6 +29,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <span>
 
 using namespace NEO;
 
@@ -147,7 +148,7 @@ class ProbeMockMemoryManager : public MockMemoryManager {
 
 class ConfigurableMakeResidentMemoryOps : public MockMemoryOperations {
   public:
-    MemoryOperationsStatus makeResident(Device *device, ArrayRef<GraphicsAllocation *> gfxAllocations,
+    MemoryOperationsStatus makeResident(Device *device, std::span<GraphicsAllocation *> gfxAllocations,
                                         bool isDummyExecNeeded, const bool forcePagingFence) override {
         MockMemoryOperations::makeResident(device, gfxAllocations, isDummyExecNeeded, forcePagingFence);
         lastDeviceArg = device;

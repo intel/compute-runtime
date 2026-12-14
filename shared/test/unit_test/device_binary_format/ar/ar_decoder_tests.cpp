@@ -7,14 +7,16 @@
 
 #include "shared/source/device_binary_format/ar/ar_decoder.h"
 #include "shared/source/helpers/string.h"
+#include "shared/source/utilities/span_helper.h"
 #include "shared/test/common/test_macros/test.h"
 
 #include <limits>
+#include <span>
 
 using namespace NEO::Ar;
 
 TEST(ArDecoderIsAr, WhenNotArThenReturnsFalse) {
-    ArrayRef<const uint8_t> empty;
+    std::span<const uint8_t> empty;
     EXPECT_FALSE(isAr(empty));
 
     const uint8_t notAr[] = "aaaaa";
@@ -22,7 +24,7 @@ TEST(ArDecoderIsAr, WhenNotArThenReturnsFalse) {
 }
 
 TEST(ArDecoderIsAr, WhenValidArThenReturnsTrue) {
-    auto emptyAr = ArrayRef<const uint8_t>::fromAny(arMagic.begin(), arMagic.size());
+    auto emptyAr = reinterpretSpan<const uint8_t>(arMagic);
     EXPECT_TRUE(isAr(emptyAr));
 }
 
@@ -168,7 +170,7 @@ TEST(ArDecoderDecodeAr, GivenValidArThenDecodingSucceeds) {
     ASSERT_EQ(1U, ar.files.size());
     EXPECT_EQ(reinterpret_cast<ArFileEntryHeader *>(arStorage.data() + arMagic.size()), ar.files[0].fullHeader);
     EXPECT_EQ(NEO::ConstStringRef("a"), ar.files[0].fileName);
-    EXPECT_EQ(arStorage.data() + arMagic.size() + sizeof(ArFileEntryHeader), ar.files[0].fileData.begin());
+    EXPECT_EQ(arStorage.data() + arMagic.size() + sizeof(ArFileEntryHeader), ar.files[0].fileData.data());
     EXPECT_EQ(8U, ar.files[0].fileData.size());
 }
 
@@ -216,7 +218,7 @@ TEST(ArDecoderDecodeAr, GivenInvalidFileEntryHeaderTrailingMagicThenDecodingSucc
     ASSERT_EQ(1U, ar.files.size());
     EXPECT_EQ(reinterpret_cast<ArFileEntryHeader *>(arStorage.data() + arMagic.size()), ar.files[0].fullHeader);
     EXPECT_EQ("a", ar.files[0].fileName);
-    EXPECT_EQ(arStorage.data() + arMagic.size() + sizeof(ArFileEntryHeader), ar.files[0].fileData.begin());
+    EXPECT_EQ(arStorage.data() + arMagic.size() + sizeof(ArFileEntryHeader), ar.files[0].fileData.data());
     EXPECT_EQ(8U, ar.files[0].fileData.size());
 
     EXPECT_FALSE(decodeWarnings.empty());
@@ -321,12 +323,12 @@ TEST(ArDecoderDecodeAr, GivenValidTwoFilesEntriesWith2byteAlignedDataThenDecodin
 
     EXPECT_EQ(reinterpret_cast<ArFileEntryHeader *>(arStorage.data() + arMagic.size()), ar.files[0].fullHeader);
     EXPECT_EQ("a", ar.files[0].fileName);
-    EXPECT_EQ(arStorage.data() + arMagic.size() + sizeof(ArFileEntryHeader), ar.files[0].fileData.begin());
+    EXPECT_EQ(arStorage.data() + arMagic.size() + sizeof(ArFileEntryHeader), ar.files[0].fileData.data());
     EXPECT_EQ(8U, ar.files[0].fileData.size());
 
     EXPECT_EQ(reinterpret_cast<ArFileEntryHeader *>(arStorage.data() + arMagic.size() + sizeof(ArFileEntryHeader) + sizeof(data0)), ar.files[1].fullHeader);
     EXPECT_EQ("b", ar.files[1].fileName);
-    EXPECT_EQ(arStorage.data() + arMagic.size() + sizeof(ArFileEntryHeader) + sizeof(data0) + sizeof(ArFileEntryHeader), ar.files[1].fileData.begin());
+    EXPECT_EQ(arStorage.data() + arMagic.size() + sizeof(ArFileEntryHeader) + sizeof(data0) + sizeof(ArFileEntryHeader), ar.files[1].fileData.data());
     EXPECT_EQ(16U, ar.files[1].fileData.size());
 }
 
@@ -367,12 +369,12 @@ TEST(ArDecoderDecodeAr, GivenValidTwoFileEntriesWith2byteUnalignedDataAndPadding
 
     EXPECT_EQ(reinterpret_cast<ArFileEntryHeader *>(arStorage.data() + arMagic.size()), ar.files[0].fullHeader);
     EXPECT_EQ("a", ar.files[0].fileName);
-    EXPECT_EQ(arStorage.data() + arMagic.size() + sizeof(ArFileEntryHeader), ar.files[0].fileData.begin());
+    EXPECT_EQ(arStorage.data() + arMagic.size() + sizeof(ArFileEntryHeader), ar.files[0].fileData.data());
     EXPECT_EQ(7U, ar.files[0].fileData.size());
 
     EXPECT_EQ(reinterpret_cast<ArFileEntryHeader *>(arStorage.data() + arMagic.size() + sizeof(ArFileEntryHeader) + sizeof(data0) + 1), ar.files[1].fullHeader);
     EXPECT_EQ("b", ar.files[1].fileName);
-    EXPECT_EQ(arStorage.data() + arMagic.size() + sizeof(ArFileEntryHeader) + sizeof(data0) + 1 + sizeof(ArFileEntryHeader), ar.files[1].fileData.begin());
+    EXPECT_EQ(arStorage.data() + arMagic.size() + sizeof(ArFileEntryHeader) + sizeof(data0) + 1 + sizeof(ArFileEntryHeader), ar.files[1].fileData.data());
     EXPECT_EQ(15U, ar.files[1].fileData.size());
 }
 
@@ -394,7 +396,7 @@ TEST(ArDecoderDecodeAr, GivenSpecialFileWithLongFilenamesThenSpecialFileIsProper
     EXPECT_TRUE(decodeErrors.empty());
     EXPECT_EQ(reinterpret_cast<ArFileEntryHeader *>(arStorage.data() + arMagic.size()), ar.longFileNamesEntry.fullHeader);
     EXPECT_EQ("//", ar.longFileNamesEntry.fileName);
-    EXPECT_EQ(arStorage.data() + arMagic.size() + sizeof(ArFileEntryHeader), ar.longFileNamesEntry.fileData.begin());
+    EXPECT_EQ(arStorage.data() + arMagic.size() + sizeof(ArFileEntryHeader), ar.longFileNamesEntry.fileData.data());
     EXPECT_EQ(8U, ar.longFileNamesEntry.fileData.size());
     EXPECT_EQ(0U, ar.files.size());
 }
@@ -442,19 +444,19 @@ TEST(ArDecoderDecodeAr, GivenFilesWithLongFilenamesThenNamesAreProperlyDecoded) 
 
     EXPECT_EQ(reinterpret_cast<ArFileEntryHeader *>(arStorage.data() + arMagic.size()), ar.longFileNamesEntry.fullHeader);
     EXPECT_EQ("//", ar.longFileNamesEntry.fileName);
-    EXPECT_EQ(arStorage.data() + arMagic.size() + sizeof(ArFileEntryHeader), ar.longFileNamesEntry.fileData.begin());
+    EXPECT_EQ(arStorage.data() + arMagic.size() + sizeof(ArFileEntryHeader), ar.longFileNamesEntry.fileData.data());
     EXPECT_EQ(longNamesLen, ar.longFileNamesEntry.fileData.size());
 
     ASSERT_EQ(2U, ar.files.size());
 
     EXPECT_EQ(reinterpret_cast<ArFileEntryHeader *>(arStorage.data() + arMagic.size() + sizeof(ArFileEntryHeader) + longNamesLen), ar.files[0].fullHeader);
     EXPECT_EQ("my_identifier_is_longer_than_16_charters", ar.files[0].fileName);
-    EXPECT_EQ(arStorage.data() + arMagic.size() + sizeof(ArFileEntryHeader) + longNamesLen + sizeof(ArFileEntryHeader), ar.files[0].fileData.begin());
+    EXPECT_EQ(arStorage.data() + arMagic.size() + sizeof(ArFileEntryHeader) + longNamesLen + sizeof(ArFileEntryHeader), ar.files[0].fileData.data());
     EXPECT_EQ(8U, ar.files[0].fileData.size());
 
     EXPECT_EQ(reinterpret_cast<ArFileEntryHeader *>(arStorage.data() + arMagic.size() + sizeof(ArFileEntryHeader) + longNamesLen + sizeof(ArFileEntryHeader) + sizeof(data0)), ar.files[1].fullHeader);
     EXPECT_EQ("my_identifier_is_even_longer_than_previous_one", ar.files[1].fileName);
-    EXPECT_EQ(arStorage.data() + arMagic.size() + sizeof(ArFileEntryHeader) + longNamesLen + sizeof(ArFileEntryHeader) + sizeof(data0) + sizeof(ArFileEntryHeader), ar.files[1].fileData.begin());
+    EXPECT_EQ(arStorage.data() + arMagic.size() + sizeof(ArFileEntryHeader) + longNamesLen + sizeof(ArFileEntryHeader) + sizeof(data0) + sizeof(ArFileEntryHeader), ar.files[1].fileData.data());
     EXPECT_EQ(16U, ar.files[1].fileData.size());
 }
 

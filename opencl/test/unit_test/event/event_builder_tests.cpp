@@ -9,7 +9,6 @@
 #include "shared/source/memory_manager/allocation_properties.h"
 #include "shared/source/memory_manager/allocation_type.h"
 #include "shared/source/memory_manager/memory_manager.h"
-#include "shared/source/utilities/arrayref.h"
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/utilities/base_object_utils.h"
 
@@ -24,6 +23,8 @@
 #include "opencl/test/unit_test/mocks/mock_kernel.h"
 
 #include "gtest/gtest.h"
+
+#include <span>
 
 namespace NEO {
 class CommandQueue;
@@ -54,7 +55,7 @@ struct SmallEventBuilderMock : EventBuilder {
         event = nullptr;
     }
 
-    ArrayRef<Event *> getParentEvents() {
+    std::span<Event *> getParentEvents() {
         return this->parentEvents;
     }
 };
@@ -360,7 +361,7 @@ TEST(EventBuilder, whenAddingMultipleEventsAsNewParentsThenOnlyValidOnesAreInser
     SmallEventBuilderMock eventBuilder;
     eventBuilder.create<MockEvent<Event>>(nullptr, CL_COMMAND_MARKER, 0, 0);
     EXPECT_EQ(0U, eventBuilder.getParentEvents().size());
-    eventBuilder.addParentEvents(ArrayRef<cl_event>(eventsList));
+    eventBuilder.addParentEvents(eventsList);
     ASSERT_EQ(1U, eventBuilder.getParentEvents().size());
     EXPECT_EQ(event, *eventBuilder.getParentEvents().begin());
     invalidEvent->release();

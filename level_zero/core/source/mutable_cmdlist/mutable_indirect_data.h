@@ -7,8 +7,6 @@
 
 #pragma once
 
-#include "shared/source/utilities/arrayref.h"
-
 #include "level_zero/core/source/mutable_cmdlist/mcl_types.h"
 
 #include <memory>

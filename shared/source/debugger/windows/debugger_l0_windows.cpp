@@ -16,6 +16,8 @@
 
 #include "KmEscape.h"
 
+#include <span>
+
 namespace NEO {
 
 bool DebuggerL0::initDebuggingInOs(NEO::OSInterface *osInterface) {
@@ -98,7 +100,7 @@ void DebuggerL0::registerAllocationType(GraphicsAllocation *allocation) {
     DEBUG_BREAK_IF(STATUS_SUCCESS != status);
 }
 
-uint32_t DebuggerL0::registerElf(ArrayRef<const char> debugZebin) {
+uint32_t DebuggerL0::registerElf(std::span<const char> debugZebin) {
     return 0;
 }
 
@@ -106,7 +108,7 @@ bool DebuggerL0::attachZebinModuleToSegmentAllocations(const StackVec<NEO::Graph
     return false;
 }
 
-void DebuggerL0::notifyModuleCreate(ArrayRef<const char> debugZebin, uint64_t moduleLoadAddress) {
+void DebuggerL0::notifyModuleCreate(std::span<const char> debugZebin, uint64_t moduleLoadAddress) {
     if (device->getRootDeviceEnvironment().osInterface == nullptr) {
         return;
     }
@@ -118,7 +120,7 @@ void DebuggerL0::notifyModuleCreate(ArrayRef<const char> debugZebin, uint64_t mo
     escapeInfo.EscapeOperation = KM_ESCAPE_EUDBG_UMD_CREATE_DEBUG_DATA;
     escapeInfo.KmEuDbgUmdCreateDebugData.DebugDataType = ELF_BINARY;
     escapeInfo.KmEuDbgUmdCreateDebugData.DataSize = static_cast<uint32_t>(debugZebin.size());
-    escapeInfo.KmEuDbgUmdCreateDebugData.hElfAddressPtr = reinterpret_cast<uint64_t>(debugZebin.begin());
+    escapeInfo.KmEuDbgUmdCreateDebugData.hElfAddressPtr = reinterpret_cast<uint64_t>(debugZebin.data());
 
     auto wddm = device->getRootDeviceEnvironment().osInterface->getDriverModel()->as<NEO::Wddm>();
 
@@ -148,7 +150,7 @@ void DebuggerL0::notifyModuleCreate(ArrayRef<const char> debugZebin, uint64_t mo
     escapeInfo.EscapeOperation = KM_ESCAPE_EUDBG_UMD_MODULE_CREATE_NOTIFY;
     escapeInfo.KmEuDbgUmdCreateModuleNotification.IsCreate = true;
     escapeInfo.KmEuDbgUmdCreateModuleNotification.Modulesize = static_cast<uint32_t>(debugZebin.size());
-    escapeInfo.KmEuDbgUmdCreateModuleNotification.hElfAddressPtr = reinterpret_cast<uint64_t>(debugZebin.begin());
+    escapeInfo.KmEuDbgUmdCreateModuleNotification.hElfAddressPtr = reinterpret_cast<uint64_t>(debugZebin.data());
     escapeInfo.KmEuDbgUmdCreateModuleNotification.LoadAddress = moduleLoadAddress;
 
     status = wddm->escape(escapeCommand);

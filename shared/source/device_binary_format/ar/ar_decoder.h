@@ -9,7 +9,6 @@
 
 #include "shared/source/compiler_interface/intermediate_representations.h"
 #include "shared/source/device_binary_format/ar/ar.h"
-#include "shared/source/utilities/arrayref.h"
 #include "shared/source/utilities/stackvec.h"
 
 #include <algorithm>
@@ -22,7 +21,7 @@ namespace Ar {
 
 struct ArFileEntryHeaderAndData {
     ConstStringRef fileName;
-    ArrayRef<const uint8_t> fileData;
+    std::span<const uint8_t> fileData;
 
     const ArFileEntryHeader *fullHeader = nullptr;
 };

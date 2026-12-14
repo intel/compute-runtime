@@ -1,12 +1,11 @@
 /*
- * Copyright (C) 2019-2024 Intel Corporation
+ * Copyright (C) 2019-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
  */
 
 #include "shared/source/os_interface/product_helper.h"
-#include "shared/source/utilities/arrayref.h"
 
 #include "opencl/source/api/api.h"
 #include "opencl/source/mem_obj/image.h"

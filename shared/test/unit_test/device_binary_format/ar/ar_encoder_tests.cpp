@@ -12,6 +12,7 @@
 #include "shared/source/helpers/string.h"
 #include "shared/test/common/test_macros/test.h"
 
+#include <algorithm>
 #include <cstring>
 
 using namespace NEO::Ar;
@@ -53,13 +54,13 @@ TEST(ArEncoder, GivenIdentifiersLongerThan15CharactersWhenEncodingThenTheyAreSto
     }
     ASSERT_EQ(3U, files.size());
     EXPECT_EQ("my_identifier_is_longer_than_16_charters", files[0].fileName);
-    EXPECT_EQ(ArrayRef<const uint8_t>(data0), files[0].fileData);
+    EXPECT_TRUE(std::ranges::equal(data0, files[0].fileData));
     EXPECT_EQ("fifteen_chars_n", files[1].fileName);
-    EXPECT_EQ(ArrayRef<const uint8_t>(data1), files[1].fileData);
+    EXPECT_TRUE(std::ranges::equal(data1, files[1].fileData));
     EXPECT_EQ("sixteen_chars_na", files[2].fileName);
-    EXPECT_EQ(ArrayRef<const uint8_t>(data2), files[2].fileData);
+    EXPECT_TRUE(std::ranges::equal(data2, files[2].fileData));
     for (auto &file : files) {
-        EXPECT_EQ(0U, static_cast<size_t>(file.fileData.begin() - arData.data()) % 8U) << file.fileName.str();
+        EXPECT_EQ(0U, static_cast<size_t>(file.fileData.data() - arData.data()) % 8U) << file.fileName.str();
     }
 }
 

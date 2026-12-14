@@ -13,6 +13,7 @@
 #include "shared/source/device_binary_format/elf/ocl_elf.h"
 #include "shared/source/helpers/constants.h"
 #include "shared/source/helpers/string.h"
+#include "shared/source/utilities/span_helper.h"
 #include "shared/test/common/helpers/gtest_helpers.h"
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/mocks/mock_modules_zebin.h"
@@ -23,6 +24,7 @@
 #include "gtest/gtest.h"
 
 #include <cstring>
+#include <span>
 
 using namespace NEO;
 
@@ -85,7 +87,7 @@ TEST_F(ProcessElfBinaryTests, GivenValidSpirBinaryWhenCreatingProgramFromBinaryT
     // use ELF reader to parse and validate ELF binary
     std::string decodeErrors;
     std::string decodeWarnings;
-    auto elf = NEO::Elf::decodeElf(ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(program->buildInfos[rootDeviceIndex].packedDeviceBinary.get()), program->buildInfos[rootDeviceIndex].packedDeviceBinarySize), decodeErrors, decodeWarnings);
+    auto elf = NEO::Elf::decodeElf(std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(program->buildInfos[rootDeviceIndex].packedDeviceBinary.get()), program->buildInfos[rootDeviceIndex].packedDeviceBinarySize), decodeErrors, decodeWarnings);
     auto header = elf.elfFileHeader;
     ASSERT_NE(nullptr, header);
 
@@ -129,7 +131,7 @@ TEST_P(ProcessElfBinaryTestsWithBinaryType, GivenBinaryTypeWhenResolveProgramThe
     NEO::Elf::ElfEncoder<NEO::Elf::EI_CLASS_64> elfEncoder;
     elfEncoder.getElfFileHeader().type = NEO::Elf::ET_OPENCL_LIBRARY;
     elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, NEO::Elf::SectionNamesOpenCl::spirvObject,
-                             ArrayRef<const uint8_t>(spirvData, sizeof(spirvData)));
+                             std::span<const uint8_t>(spirvData, sizeof(spirvData)));
     auto inputBinary = elfEncoder.encode();
 
     cl_int retVal = program->createProgramFromBinary(inputBinary.data(), inputBinary.size(), *device);
@@ -147,7 +149,7 @@ TEST_P(ProcessElfBinaryTestsWithBinaryType, GivenBinaryTypeWhenResolveProgramThe
 
     std::string decodeErrors;
     std::string decodeWarnings;
-    auto elf = NEO::Elf::decodeElf(ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(program->buildInfos[rootDeviceIndex].packedDeviceBinary.get()), program->buildInfos[rootDeviceIndex].packedDeviceBinarySize), decodeErrors, decodeWarnings);
+    auto elf = NEO::Elf::decodeElf(std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(program->buildInfos[rootDeviceIndex].packedDeviceBinary.get()), program->buildInfos[rootDeviceIndex].packedDeviceBinarySize), decodeErrors, decodeWarnings);
     ASSERT_NE(nullptr, elf.elfFileHeader);
 
     if (GetParam() == CL_PROGRAM_BINARY_TYPE_LIBRARY) {
@@ -156,14 +158,14 @@ TEST_P(ProcessElfBinaryTestsWithBinaryType, GivenBinaryTypeWhenResolveProgramThe
         EXPECT_EQ(NEO::Elf::ET_OPENCL_OBJECTS, elf.elfFileHeader->type);
     }
 
-    ArrayRef<const uint8_t> decodedIr;
+    std::span<const uint8_t> decodedIr;
     for (auto &section : elf.sectionHeaders) {
         if (section.header->type == NEO::Elf::SHT_OPENCL_SPIRV) {
             decodedIr = section.data;
         }
     }
     ASSERT_EQ(irBinarySize, decodedIr.size());
-    EXPECT_EQ(0, memcmp(irBinary.get(), decodedIr.begin(), irBinarySize));
+    EXPECT_EQ(0, memcmp(irBinary.get(), decodedIr.data(), irBinarySize));
 }
 
 INSTANTIATE_TEST_SUITE_P(ResolveBinaryTests,
@@ -176,7 +178,7 @@ TEST_F(ProcessElfBinaryTests, GivenEmptyBuildOptionsWhenCreatingProgramFromBinar
     NEO::Elf::ElfEncoder<NEO::Elf::EI_CLASS_64> elfEncoder;
     elfEncoder.getElfFileHeader().type = NEO::Elf::ET_OPENCL_LIBRARY;
     elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, NEO::Elf::SectionNamesOpenCl::spirvObject,
-                             ArrayRef<const uint8_t>(spirvData, sizeof(spirvData)));
+                             std::span<const uint8_t>(spirvData, sizeof(spirvData)));
     auto binary = elfEncoder.encode();
 
     cl_int retVal = program->createProgramFromBinary(binary.data(), binary.size(), *device);
@@ -190,13 +192,12 @@ TEST_F(ProcessElfBinaryTests, GivenEmptyBuildOptionsWhenCreatingProgramFromBinar
 TEST_F(ProcessElfBinaryTests, GivenNonEmptyBuildOptionsWhenCreatingProgramFromBinaryThenSuccessIsReturned) {
     auto buildOptionsNotEmpty = CompilerOptions::concatenate(CompilerOptions::optDisable, "-DDEF_WAS_SPECIFIED=1");
     const uint8_t spirvData[] = {0x07, 0x23, 0x02, 0x03};
-    const auto optionsData = ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(buildOptionsNotEmpty.c_str()),
-                                                     buildOptionsNotEmpty.size());
+    const auto optionsData = reinterpretSpan<const uint8_t>(buildOptionsNotEmpty);
 
     NEO::Elf::ElfEncoder<NEO::Elf::EI_CLASS_64> elfEncoder;
     elfEncoder.getElfFileHeader().type = NEO::Elf::ET_OPENCL_LIBRARY;
     elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, NEO::Elf::SectionNamesOpenCl::spirvObject,
-                             ArrayRef<const uint8_t>(spirvData, sizeof(spirvData)));
+                             std::span<const uint8_t>(spirvData, sizeof(spirvData)));
     elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_OPTIONS, NEO::Elf::SectionNamesOpenCl::buildOptions, optionsData);
     auto binary = elfEncoder.encode();
 

@@ -53,6 +53,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
+#include <span>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -2004,7 +2005,7 @@ TEST_F(OfflineCompilerTests, givenExcludeIrArgumentAndExcludeIrFromZebinInternal
     EXPECT_EQ(firstExcludeIrFromZebin, lastExcludeIrFromZebin);
 }
 
-bool containsAnyIRSection(ArrayRef<const uint8_t> elfBinary, std::string &outErrors, std::string &outWarnings) {
+bool containsAnyIRSection(std::span<const uint8_t> elfBinary, std::string &outErrors, std::string &outWarnings) {
     if (Elf::isElf<Elf::EI_CLASS_32>(elfBinary)) {
         auto elf = Elf::decodeElf<Elf::EI_CLASS_32>(elfBinary, outErrors, outWarnings);
         return isAnyIrSectionDefined(elf.sectionHeaders);
@@ -2910,10 +2911,10 @@ TEST_F(OfflineCompilerTests, givenAllowCachingWhenBuildSourceCodeThenGenBinaryIs
     // 2 - buildSourceCode > debugDataBinary
     const auto givenCacheBinaryGenHash = cacheMock->cacheBinaryKernelFileHashes[1];
     const auto expectedCacheBinaryGenHash = cacheMock->getCachedFileName(mockOfflineCompiler->getHardwareInfo(),
-                                                                         ArrayRef<const char>(mockOfflineCompiler->irBinary, mockOfflineCompiler->irBinarySize),
+                                                                         std::span<const char>(mockOfflineCompiler->irBinary, mockOfflineCompiler->irBinarySize),
                                                                          mockOfflineCompiler->options,
                                                                          mockOfflineCompiler->internalOptions,
-                                                                         ArrayRef<const char>(), ArrayRef<const char>(),
+                                                                         std::span<const char>(), std::span<const char>(),
                                                                          std::string(mockOfflineCompiler->igcFacade->getIgcRevision()),
                                                                          mockOfflineCompiler->igcFacade->getIgcRegKeys(),
                                                                          mockOfflineCompiler->igcFacade->getIgcLibSize(),

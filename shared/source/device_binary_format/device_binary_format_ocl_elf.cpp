@@ -69,7 +69,7 @@ SingleDeviceBinary unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::oclElf>(con
             continue;
 
         case Elf::SHT_OPENCL_OPTIONS:
-            ret.buildOptions = ConstStringRef(reinterpret_cast<const char *>(sectionData.begin()), sectionData.size());
+            ret.buildOptions = ConstStringRef(reinterpret_cast<const char *>(sectionData.data()), sectionData.size());
             break;
 
         case Elf::SHT_OPENCL_DEV_DEBUG:

@@ -15,6 +15,7 @@
 #include "aubstream/aub_manager.h"
 
 #include <mutex>
+#include <span>
 #include <vector>
 
 namespace NEO {
@@ -26,14 +27,14 @@ class AubMemoryOperationsHandler : public MemoryOperationsHandler {
     AubMemoryOperationsHandler(AubCenter &aubCenter);
     ~AubMemoryOperationsHandler() override = default;
 
-    MemoryOperationsStatus makeResident(Device *device, ArrayRef<GraphicsAllocation *> gfxAllocations, bool isDummyExecNeeded, const bool forcePagingFence) override;
+    MemoryOperationsStatus makeResident(Device *device, std::span<GraphicsAllocation *> gfxAllocations, bool isDummyExecNeeded, const bool forcePagingFence) override;
     MemoryOperationsStatus decompress(Device *device, GraphicsAllocation &gfxAllocation) override;
-    MemoryOperationsStatus lock(Device *device, ArrayRef<GraphicsAllocation *> gfxAllocations) override;
+    MemoryOperationsStatus lock(Device *device, std::span<GraphicsAllocation *> gfxAllocations) override;
     MemoryOperationsStatus evict(Device *device, GraphicsAllocation &gfxAllocation) override;
     MemoryOperationsStatus isResident(Device *device, GraphicsAllocation &gfxAllocation) override;
     MemoryOperationsStatus free(Device *device, GraphicsAllocation &gfxAllocation) override;
 
-    MemoryOperationsStatus makeResidentWithinOsContext(OsContext *osContext, ArrayRef<GraphicsAllocation *> gfxAllocations, bool evictable, const bool forcePagingFence, const bool acquireLock) override;
+    MemoryOperationsStatus makeResidentWithinOsContext(OsContext *osContext, std::span<GraphicsAllocation *> gfxAllocations, bool evictable, const bool forcePagingFence, const bool acquireLock) override;
     MemoryOperationsStatus evictWithinOsContext(OsContext *osContext, GraphicsAllocation &gfxAllocation) override;
 
     void processFlushResidency(CommandStreamReceiver *csr) override;

@@ -50,7 +50,7 @@ SingleDeviceBinary unpackSingleZebin(const std::span<const uint8_t> archive, con
     for (size_t sectionId = 0U; sectionId < elf.sectionHeaders.size(); sectionId++) {
         auto &elfSH = elf.sectionHeaders[sectionId];
         if (elfSH.header->type == Zebin::Elf::SHT_ZEBIN_ZEINFO) {
-            ret.zeInfo = ConstStringRef(reinterpret_cast<const char *>(elfSH.data.begin()), elfSH.data.size());
+            ret.zeInfo = ConstStringRef(reinterpret_cast<const char *>(elfSH.data.data()), elfSH.data.size());
         } else if (elfSH.header->type == Zebin::Elf::SHT_ZEBIN_SPIRV) {
             ret.intermediateRepresentationCodeType = IGC::CodeType::spirV;
             ret.intermediateRepresentation = elfSH.data;
@@ -59,7 +59,7 @@ SingleDeviceBinary unpackSingleZebin(const std::span<const uint8_t> archive, con
             ret.intermediateRepresentation = elfSH.data;
         } else if (elfSH.header->type == Zebin::Elf::SHT_ZEBIN_MISC &&
                    Zebin::Elf::SectionNames::buildOptions == elf.getSectionName(static_cast<uint32_t>(sectionId))) {
-            ret.buildOptions = ConstStringRef(reinterpret_cast<const char *>(elfSH.data.begin()), elfSH.data.size());
+            ret.buildOptions = ConstStringRef(reinterpret_cast<const char *>(elfSH.data.data()), elfSH.data.size());
         } else if (elfSH.header->type == Zebin::Elf::SHT_ZEBIN_MISC &&
                    Zebin::Elf::SectionNames::specConstantsIds == elf.getSectionName(static_cast<uint32_t>(sectionId))) {
             ret.specConstantsIds = elfSH.data;

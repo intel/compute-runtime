@@ -1,11 +1,10 @@
 /*
- * Copyright (C) 2019-2023 Intel Corporation
+ * Copyright (C) 2019-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
  */
 
-#include "shared/source/utilities/arrayref.h"
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/test_macros/test.h"
 
@@ -20,6 +19,8 @@
 #include "opencl/test/unit_test/mocks/mock_d3d_objects.h"
 
 #include "gtest/gtest.h"
+
+#include <span>
 
 static const DXGI_FORMAT dxgiFormats[] = {
     DXGI_FORMAT_R32G32B32A32_TYPELESS,
@@ -145,7 +146,7 @@ static const DXGI_FORMAT dxgiFormats[] = {
 template <typename T>
 struct ClIntelSharingFormatQueryDX1X : public PlatformFixture, public ::testing::Test {
     std::vector<DXGI_FORMAT> retrievedFormats;
-    ArrayRef<const DXGI_FORMAT> availableFormats;
+    std::span<const DXGI_FORMAT> availableFormats;
 
     MockD3DSharingFunctions<T> *mockSharingFcns;
     MockContext *context;
@@ -162,7 +163,7 @@ struct ClIntelSharingFormatQueryDX1X : public PlatformFixture, public ::testing:
         mockSharingFcns->checkFormatSupportSetParam1 = true;
         mockSharingFcns->checkFormatSupportParamsSet.pFormat = D3D11_FORMAT_SUPPORT_BUFFER | D3D11_FORMAT_SUPPORT_TEXTURE2D | D3D11_FORMAT_SUPPORT_TEXTURE3D;
 
-        availableFormats = ArrayRef<const DXGI_FORMAT>(dxgiFormats);
+        availableFormats = dxgiFormats;
         retrievedFormats.assign(availableFormats.size(), DXGI_FORMAT_UNKNOWN);
     }
     void TearDown() override {

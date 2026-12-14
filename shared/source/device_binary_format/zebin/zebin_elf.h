@@ -7,8 +7,9 @@
 
 #pragma once
 #include "shared/source/device_binary_format/elf/elf.h"
-#include "shared/source/utilities/arrayref.h"
 #include "shared/source/utilities/const_stringref.h"
+
+#include <span>
 
 namespace NEO::Zebin::Elf {
 using namespace NEO::Elf;
@@ -77,7 +78,7 @@ enum IntelGTSectionType : uint32_t {
 };
 struct IntelGTNote {
     IntelGTSectionType type;
-    ArrayRef<const uint8_t> data;
+    std::span<const uint8_t> data;
 };
 struct ZebinTargetFlags {
     union {

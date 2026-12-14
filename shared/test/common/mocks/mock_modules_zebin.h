@@ -17,6 +17,7 @@
 #include "neo_igfxfmid.h"
 
 #include <map>
+#include <span>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -52,7 +53,7 @@ kernels :
     ValidEmptyProgram();
     ValidEmptyProgram(const std::string &zeInfo);
     void recalcPtr();
-    NEO::Elf::ElfSectionHeader<numBits> &appendSection(uint32_t sectionType, NEO::ConstStringRef sectionLabel, const ArrayRef<const uint8_t> sectionData);
+    NEO::Elf::ElfSectionHeader<numBits> &appendSection(uint32_t sectionType, NEO::ConstStringRef sectionLabel, const std::span<const uint8_t> sectionData);
     void removeSection(uint32_t sectionType, NEO::ConstStringRef sectionLabel);
 
     NEO::Elf::ElfFileHeader<numBits> *elfHeader;
@@ -603,8 +604,8 @@ kernels:
 )===";
 };
 
-size_t writeElfNote(ArrayRef<uint8_t> dst, ArrayRef<const uint8_t> desc, NEO::ConstStringRef name, uint32_t type);
-size_t writeIntelGTNote(ArrayRef<uint8_t> dst, NEO::Zebin::Elf::IntelGTSectionType sectionType, ArrayRef<const uint8_t> desc);
+size_t writeElfNote(std::span<uint8_t> dst, std::span<const uint8_t> desc, NEO::ConstStringRef name, uint32_t type);
+size_t writeIntelGTNote(std::span<uint8_t> dst, NEO::Zebin::Elf::IntelGTSectionType sectionType, std::span<const uint8_t> desc);
 std::vector<uint8_t> createIntelGTNoteSection(NEO::ConstStringRef version, AOT::PRODUCT_CONFIG productConfig);
 std::vector<uint8_t> createIntelGTNoteSection(PRODUCT_FAMILY productFamily, GFXCORE_FAMILY coreFamily, NEO::Zebin::Elf::ZebinTargetFlags flags, NEO::ConstStringRef version);
 } // namespace ZebinTestData

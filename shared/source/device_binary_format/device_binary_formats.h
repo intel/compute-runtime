@@ -11,7 +11,6 @@
 #include "shared/source/device_binary_format/device_binary_format.h"
 #include "shared/source/device_binary_format/zebin/zeinfo.h"
 #include "shared/source/helpers/hw_ip_version.h"
-#include "shared/source/utilities/arrayref.h"
 #include "shared/source/utilities/const_stringref.h"
 
 #include "ocl_igc_interface/code_type.h"
@@ -80,15 +79,15 @@ struct GeneratorFeatureVersions {
 
 struct SingleDeviceBinary {
     DeviceBinaryFormat format = DeviceBinaryFormat::unknown;
-    ArrayRef<const uint8_t> deviceBinary;
-    ArrayRef<const uint8_t> debugData;
-    ArrayRef<const uint8_t> intermediateRepresentation;
+    std::span<const uint8_t> deviceBinary;
+    std::span<const uint8_t> debugData;
+    std::span<const uint8_t> intermediateRepresentation;
     IGC::CodeType::CodeType_t intermediateRepresentationCodeType = IGC::CodeType::spirV;
     bool isIntermediateRepresentationFromGenericIr = false;
     std::span<const uint8_t> packedTargetDeviceBinary;
     ConstStringRef buildOptions;
-    ArrayRef<const uint8_t> specConstantsIds;
-    ArrayRef<const uint8_t> specConstantsValues;
+    std::span<const uint8_t> specConstantsIds;
+    std::span<const uint8_t> specConstantsValues;
     TargetDevice targetDevice;
     GeneratorType generator = GeneratorType::igc;
     GeneratorFeatureVersions generatorFeatureVersions;
@@ -99,8 +98,8 @@ inline specConstValuesMap getSpecConstantsFromBinary(const SingleDeviceBinary &b
     specConstValuesMap result;
     if (!binary.specConstantsIds.empty() && !binary.specConstantsValues.empty() &&
         binary.specConstantsIds.size() / sizeof(uint32_t) == binary.specConstantsValues.size() / sizeof(uint64_t)) {
-        auto ids = reinterpret_cast<const uint32_t *>(binary.specConstantsIds.begin());
-        auto values = reinterpret_cast<const uint64_t *>(binary.specConstantsValues.begin());
+        auto ids = reinterpret_cast<const uint32_t *>(binary.specConstantsIds.data());
+        auto values = reinterpret_cast<const uint64_t *>(binary.specConstantsValues.data());
         auto numEntries = binary.specConstantsIds.size() / sizeof(uint32_t);
         for (size_t i = 0; i < numEntries; i++) {
             result[ids[i]] = values[i];

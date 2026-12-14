@@ -7,11 +7,11 @@
 
 #pragma once
 #include "shared/source/device_binary_format/elf/elf.h"
-#include "shared/source/utilities/arrayref.h"
 #include "shared/source/utilities/const_stringref.h"
 #include "shared/source/utilities/span_helper.h"
 #include "shared/source/utilities/stackvec.h"
 
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>

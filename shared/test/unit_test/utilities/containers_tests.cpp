@@ -5,7 +5,6 @@
  *
  */
 
-#include "shared/source/utilities/arrayref.h"
 #include "shared/source/utilities/bitcontainers.h"
 #include "shared/source/utilities/iflist.h"
 #include "shared/source/utilities/lookup_array.h"
@@ -22,9 +21,18 @@
 #include <ranges>
 #include <span>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 using namespace NEO;
+
+template <typename RangeT>
+concept CanReinterpretSpan = requires(RangeT &&range) {
+    reinterpretSpan<const uint8_t>(std::forward<RangeT>(range));
+};
+
+static_assert(CanReinterpretSpan<std::vector<uint32_t> &>);
+static_assert(!CanReinterpretSpan<std::vector<uint32_t>>);
 
 struct DummyFNode : IFNode<DummyFNode> {
     DummyFNode(uint32_t *destructorsCounter = nullptr)
@@ -1208,153 +1216,6 @@ TEST(StackVec, givenOnStackStorageWhenResizingBeyondCapacityWithOwnElementThenEl
     StackVec<uint64_t, 2> expected{0x1234u, 0x5678u, 0x1234u, 0x1234u};
     EXPECT_TRUE(tested.usesDynamicMem());
     EXPECT_EQ(expected, tested);
-}
-
-int sum(ArrayRef<int> a) {
-    int sum = 0;
-    for (auto v : a) {
-        sum += v;
-    }
-    return sum;
-}
-
-TEST(ArrayRef, WhenArrayRefIsCreatedThenBehaviorIsCorrect) {
-    StackVec<int, 5> sv;
-    sv.push_back(0);
-    sv.push_back(1);
-    sv.push_back(2);
-    sv.push_back(3);
-    sv.push_back(4);
-    ASSERT_EQ(10, sum(sv));
-    ASSERT_EQ(10, sum(ArrayRef<int>(sv.begin(), sv.end())));
-
-    int carray[] = {5, 6, 7, 8, 9};
-    ASSERT_EQ(35, sum(carray));
-
-    ArrayRef<int> ar2;
-    EXPECT_TRUE(ar2.empty());
-    ASSERT_EQ(0U, ar2.size());
-    ASSERT_EQ(nullptr, ar2.begin());
-    ASSERT_EQ(nullptr, ar2.end());
-
-    ar2 = carray;
-    EXPECT_FALSE(ar2.empty());
-    ASSERT_EQ(sizeof(carray) / sizeof(carray[0]), ar2.size());
-    ASSERT_EQ(35, sum(ar2));
-
-    std::vector<int> stdv(ar2.begin(), ar2.end());
-    ASSERT_EQ(35, sum(stdv));
-
-    ArrayRef<int> ar1 = sv;
-    ar1.swap(ar2);
-    ASSERT_EQ(10, sum(ar2));
-    ASSERT_EQ(35, sum(ar1));
-
-    ASSERT_EQ(ar1.begin(), ((const ArrayRef<int> *)&ar1)->begin());
-    ASSERT_EQ(ar1.end(), ((const ArrayRef<int> *)&ar1)->end());
-
-    ASSERT_EQ(ar1.size(), stdv.size());
-    for (uint32_t i = 0; i < ar1.size(); ++i) {
-        ASSERT_EQ(ar1[i], stdv[i]);
-    }
-
-    ASSERT_EQ(&ar1[3], &((const ArrayRef<int> *)&ar1)->operator[](3));
-    sv.resize(30);
-    ASSERT_EQ(sv.capacity(), 30u);
-
-    ArrayRef<int> ar3{carray, sizeof(carray) / sizeof(carray[0])};
-    ASSERT_EQ(35, sum(ar3));
-}
-
-TEST(ArrayRef, GivenEmptyContainerThenArrayRefIsEmpty) {
-    StackVec<int, 5> stackVec;
-    ArrayRef<int> arrayRef(stackVec);
-    EXPECT_TRUE(arrayRef.empty());
-
-    const StackVec<int, 5> &constStackVec = stackVec;
-    ArrayRef<const int> constArrayRef(constStackVec);
-    EXPECT_TRUE(constArrayRef.empty());
-}
-
-TEST(ArrayRef, WhenImplicitlyCovertingToConstThenResultIsCorrect) {
-    int carray[] = {5, 6, 7, 8, 9};
-    ArrayRef<int> arrayRef(carray);
-    ArrayRef<const int> constArrayRef = arrayRef;
-    EXPECT_EQ(arrayRef.begin(), constArrayRef.begin());
-    EXPECT_EQ(arrayRef.end(), constArrayRef.end());
-}
-
-TEST(ArrayRef, WhenGettingIteratorThenIteratorTypeIsCorrect) {
-    struct S {
-    };
-
-    using ArrayT = ArrayRef<S>;
-    using iterator = ArrayT::iterator;
-    using const_iterator = ArrayT::const_iterator;
-
-    ArrayT array;
-    const ArrayT constArray;
-
-    static_assert(std::is_same<iterator, decltype(array.begin())>::value, "iterator types do not match");
-    static_assert(std::is_same<iterator, decltype(array.end())>::value, "iterator types do not match");
-    static_assert(std::is_same<const_iterator, decltype(constArray.begin())>::value, "iterator types do not match");
-    static_assert(std::is_same<const_iterator, decltype(constArray.end())>::value, "iterator types do not match");
-}
-
-TEST(ArrayRef, GivenArraysOfDifferentSizesWhenComparingThenEqualReturnsFalse) {
-    char data[] = {0, 1, 3, 4, 5};
-
-    ArrayRef<char> longer{data, sizeof(data)};
-    ArrayRef<char> shorter{data, sizeof(data) - 1};
-    EXPECT_FALSE(longer == shorter);
-    EXPECT_FALSE(shorter == longer);
-}
-
-TEST(ArrayRef, GivenArraysContainingDifferentDataWhenComparingThenEqualReturnsFalse) {
-    char dataA[] = {0, 1, 3, 4, 5};
-    char dataB[] = {0, 1, 3, 5, 4};
-
-    ArrayRef<char> arrayA{dataA, sizeof(dataA)};
-    ArrayRef<char> arrayB{dataB, sizeof(dataB)};
-    EXPECT_FALSE(arrayA == arrayB);
-}
-
-TEST(ArrayRef, GivenEmptyArraysWhenComparingThenEqualReturnsTrue) {
-    ArrayRef<char> arrayA;
-    ArrayRef<char> arrayB;
-
-    EXPECT_TRUE(arrayA == arrayB);
-}
-
-TEST(ArrayRef, GivenArraysContainingSameDataWhenComparingThenEqualReturnsTrue) {
-    char dataA[] = {0, 1, 3, 4, 5};
-    char dataB[] = {0, 1, 3, 4, 5};
-
-    ArrayRef<char> arrayA{dataA, sizeof(dataA)};
-    ArrayRef<char> arrayB{dataB, sizeof(dataB)};
-    EXPECT_TRUE(arrayA == arrayB);
-}
-
-TEST(ArrayRef, WhenFromAnyIsCalledThenPointerIsReinterpretedAndSizeIsAdjusted) {
-    uint32_t x[2] = {};
-    auto arrayRefU8 = ArrayRef<const uint8_t>::fromAny(x, 2);
-    EXPECT_EQ(8U, arrayRefU8.size());
-    EXPECT_EQ(reinterpret_cast<uint8_t *>(x), arrayRefU8.begin());
-}
-
-TEST(ArrayRef, WhenToArrayRefIsCalledThenPointerIsReinterpretedAndSizeIsAdjusted) {
-    uint32_t x[2] = {};
-    auto arrayRefU32 = ArrayRef<const uint32_t>::fromAny(x, 2);
-    auto arrayRefU8 = arrayRefU32.toArrayRef<const uint8_t>();
-    EXPECT_EQ(8U, arrayRefU8.size());
-    EXPECT_EQ(reinterpret_cast<uint8_t *>(x), arrayRefU8.begin());
-}
-
-TEST(ArrayRef, WhenClearedThenEmpty) {
-    uint32_t x[2] = {};
-    auto arrayRefU32 = ArrayRef<const uint32_t>::fromAny(x, 2);
-    arrayRefU32.clear();
-    EXPECT_TRUE(arrayRefU32.empty());
 }
 
 TEST(ReinterpretSpan, givenPointerAndCountWhenReinterpretingToSmallerTypeThenSizeIsScaledAndDataIsUnchanged) {

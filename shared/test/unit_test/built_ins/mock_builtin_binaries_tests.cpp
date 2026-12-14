@@ -16,6 +16,7 @@
 #include "shared/test/common/mocks/mock_execution_environment.h"
 #include "shared/test/common/test_macros/test.h"
 
+#include <span>
 #include <string_view>
 
 using namespace NEO;
@@ -45,7 +46,7 @@ TEST(MockBuiltinBinariesTest, givenEmbeddedBuiltinSourcesWhenUnpackingAndDecodin
 
             std::string decodeErrors;
             std::string decodeWarnings;
-            auto deviceBinary = unpackSingleDeviceBinary(ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(binary->resource), binary->resourceLength), {}, getTargetDevice(rootDeviceEnvironment), decodeErrors, decodeWarnings);
+            auto deviceBinary = unpackSingleDeviceBinary(std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(binary->resource), binary->resourceLength), {}, getTargetDevice(rootDeviceEnvironment), decodeErrors, decodeWarnings);
             ASSERT_FALSE(deviceBinary.deviceBinary.empty()) << BuiltIn::getAsString(baseKernel) << " " << mode.toString() << ": " << decodeErrors;
 
             ProgramInfo programInfo;

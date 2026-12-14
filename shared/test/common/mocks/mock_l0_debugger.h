@@ -9,6 +9,8 @@
 #include "shared/source/debugger/debugger_l0.h"
 #include "shared/source/device/device.h"
 
+#include <span>
+
 extern NEO::DebugerL0CreateFn mockDebuggerL0HwFactory[];
 
 namespace NEO {
@@ -59,7 +61,7 @@ class MockDebuggerL0Hw : public NEO::DebuggerL0Hw<GfxFamily> {
         return NEO::DebuggerL0Hw<GfxFamily>::getSbaTrackingCommandsSize(trackedAddressCount);
     }
 
-    uint32_t registerElf(ArrayRef<const char> debugZebin) override {
+    uint32_t registerElf(std::span<const char> debugZebin) override {
         registerElfCount++;
         if (elfHandleToReturn != std::numeric_limits<uint32_t>::max()) {
             return elfHandleToReturn;
@@ -96,7 +98,7 @@ class MockDebuggerL0Hw : public NEO::DebuggerL0Hw<GfxFamily> {
         NEO::DebuggerL0Hw<GfxFamily>::registerAllocationType(allocation);
     }
 
-    void notifyModuleCreate(ArrayRef<const char> debugZebin, uint64_t moduleLoadAddress) override {
+    void notifyModuleCreate(std::span<const char> debugZebin, uint64_t moduleLoadAddress) override {
         notifyModuleCreateCount++;
         NEO::DebuggerL0Hw<GfxFamily>::notifyModuleCreate(debugZebin, moduleLoadAddress);
     }

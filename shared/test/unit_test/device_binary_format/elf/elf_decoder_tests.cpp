@@ -11,12 +11,14 @@
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/array_count.h"
 #include "shared/source/helpers/file_io.h"
+#include "shared/source/utilities/span_helper.h"
 #include "shared/test/common/helpers/gtest_helpers.h"
 #include "shared/test/common/mocks/mock_elf.h"
 #include "shared/test/common/test_macros/test.h"
 
 #include "gtest/gtest.h"
 
+#include <span>
 #include <string>
 #include <vector>
 
@@ -41,7 +43,7 @@ class TestElf {
         elfEncoder.getElfFileHeader().type = ElfType::ET_REL;
         elfEncoder.getElfFileHeader().machine = ElfMachine::EM_NONE;
 
-        elfEncoder.appendSection(SHT_PROGBITS, SpecialSectionNames::text.str(), ArrayRef<const uint8_t>(dummyData, sizeof(dummyData)));
+        elfEncoder.appendSection(SHT_PROGBITS, SpecialSectionNames::text.str(), std::span<const uint8_t>(dummyData, sizeof(dummyData)));
         auto textSectionIndex = elfEncoder.getLastSectionHeaderIndex();
 
         ElfRela<ELF_CLASS::EI_CLASS_64> relocationsWithAddend[2];
@@ -53,11 +55,11 @@ class TestElf {
         relocationsWithAddend[1].info = relaSymbolIndexes[1] << 32 | uint32_t(RelocationX8664Type::relocation32);
         relocationsWithAddend[1].offset = relaOffsets[1];
 
-        elfEncoder.appendSection(SHT_PROGBITS, SpecialSectionNames::debug, ArrayRef<const uint8_t>(dummyData, sizeof(dummyData)));
+        elfEncoder.appendSection(SHT_PROGBITS, SpecialSectionNames::debug, std::span<const uint8_t>(dummyData, sizeof(dummyData)));
         auto debugSectionIndex = elfEncoder.getLastSectionHeaderIndex();
 
         elfEncoder.appendSection(SHT_RELA, SpecialSectionNames::relaPrefix.str() + SpecialSectionNames::debug.str(),
-                                 ArrayRef<const uint8_t>(reinterpret_cast<uint8_t *>(relocationsWithAddend), sizeof(relocationsWithAddend)));
+                                 std::span<const uint8_t>(reinterpret_cast<uint8_t *>(relocationsWithAddend), sizeof(relocationsWithAddend)));
         auto relaDebugSectionIndex = elfEncoder.getLastSectionHeaderIndex();
 
         auto relaDebugSection = elfEncoder.getSectionHeader(relaDebugSectionIndex);
@@ -74,14 +76,14 @@ class TestElf {
         auto lineSectionIndex = elfEncoder.getLastSectionHeaderIndex();
 
         elfEncoder.appendSection(SHT_REL, SpecialSectionNames::relPrefix.str() + SpecialSectionNames::line.str(),
-                                 ArrayRef<const uint8_t>(reinterpret_cast<uint8_t *>(&relocations[0]), sizeof(relocations[0])));
+                                 std::span<const uint8_t>(reinterpret_cast<uint8_t *>(&relocations[0]), sizeof(relocations[0])));
         auto relLineSectionIndex = elfEncoder.getLastSectionHeaderIndex();
 
         auto relLineSection = elfEncoder.getSectionHeader(relLineSectionIndex);
         relLineSection->info = lineSectionIndex;
 
         elfEncoder.appendSection(SHT_REL, SpecialSectionNames::relPrefix.str() + SpecialSectionNames::debug.str(),
-                                 ArrayRef<const uint8_t>(reinterpret_cast<uint8_t *>(&relocations[1]), sizeof(relocations[1])));
+                                 std::span<const uint8_t>(reinterpret_cast<uint8_t *>(&relocations[1]), sizeof(relocations[1])));
         auto relDebugSectionIndex = elfEncoder.getLastSectionHeaderIndex();
 
         auto relDebugSection = elfEncoder.getSectionHeader(relDebugSectionIndex);
@@ -120,7 +122,7 @@ class TestElf {
         symbols[3].value = 7; // offset to "data" string in data section
         symbols[3].other = 0;
 
-        elfEncoder.appendSection(SHT_SYMTAB, SpecialSectionNames::symtab.str(), ArrayRef<const uint8_t>(symbolTable.data(), symbolTable.size()));
+        elfEncoder.appendSection(SHT_SYMTAB, SpecialSectionNames::symtab.str(), std::span<const uint8_t>(symbolTable.data(), symbolTable.size()));
         auto symTabSectionIndex = elfEncoder.getLastSectionHeaderIndex();
 
         relaDebugSection->link = symTabSectionIndex;
@@ -145,89 +147,89 @@ class TestElf {
 };
 
 TEST(ElfDecoder, WhenEmptyDataThenElfHeaderDecodingFails) {
-    ArrayRef<const uint8_t> empty;
+    std::span<const uint8_t> empty;
     EXPECT_EQ(nullptr, decodeElfFileHeader<EI_CLASS_32>(empty));
     EXPECT_EQ(nullptr, decodeElfFileHeader<EI_CLASS_64>(empty));
 }
 
 TEST(ElfDecoder, WhenValidHaderThenElfHeaderDecodingSucceeds) {
     ElfFileHeader<EI_CLASS_64> header64;
-    EXPECT_EQ(&header64, decodeElfFileHeader<EI_CLASS_64>(ArrayRef<const uint8_t>::fromAny(&header64, 1U)));
+    EXPECT_EQ(&header64, decodeElfFileHeader<EI_CLASS_64>(reinterpretSpan<const uint8_t>(&header64, 1U)));
 
     ElfFileHeader<EI_CLASS_32> header32;
-    EXPECT_EQ(&header32, decodeElfFileHeader<EI_CLASS_32>(ArrayRef<const uint8_t>::fromAny(&header32, 1U)));
+    EXPECT_EQ(&header32, decodeElfFileHeader<EI_CLASS_32>(reinterpretSpan<const uint8_t>(&header32, 1U)));
 }
 
 TEST(ElfDecoder, WhenNotEngoughDataThenElfHeaderDecodingFails) {
     ElfFileHeader<EI_CLASS_64> header64;
-    auto header64Data = ArrayRef<const uint8_t>::fromAny(&header64, 1U);
-    EXPECT_EQ(nullptr, decodeElfFileHeader<EI_CLASS_64>(ArrayRef<const uint8_t>(header64Data.begin(), header64Data.begin() + header64Data.size() - 1)));
+    auto header64Data = reinterpretSpan<const uint8_t>(&header64, 1U);
+    EXPECT_EQ(nullptr, decodeElfFileHeader<EI_CLASS_64>(header64Data.first(header64Data.size() - 1)));
 
     ElfFileHeader<EI_CLASS_32> header32;
-    auto header32Data = ArrayRef<const uint8_t>::fromAny(&header32, 1U);
-    EXPECT_EQ(nullptr, decodeElfFileHeader<EI_CLASS_32>(ArrayRef<const uint8_t>(header32Data.begin(), header32Data.begin() + header32Data.size() - 1)));
+    auto header32Data = reinterpretSpan<const uint8_t>(&header32, 1U);
+    EXPECT_EQ(nullptr, decodeElfFileHeader<EI_CLASS_32>(header32Data.first(header32Data.size() - 1)));
 }
 
 TEST(ElfDecoder, WhenInvalidElfMagicThenElfHeaderDecodingFails) {
     ElfFileHeader<EI_CLASS_64> header;
     header.identity.magic[0] = 5;
-    EXPECT_EQ(nullptr, decodeElfFileHeader<EI_CLASS_64>(ArrayRef<const uint8_t>::fromAny(&header, 1U)));
+    EXPECT_EQ(nullptr, decodeElfFileHeader<EI_CLASS_64>(reinterpretSpan<const uint8_t>(&header, 1U)));
 
     header = ElfFileHeader<EI_CLASS_64>{};
     header.identity.magic[1] = 5;
-    EXPECT_EQ(nullptr, decodeElfFileHeader<EI_CLASS_64>(ArrayRef<const uint8_t>::fromAny(&header, 1U)));
+    EXPECT_EQ(nullptr, decodeElfFileHeader<EI_CLASS_64>(reinterpretSpan<const uint8_t>(&header, 1U)));
 
     header = ElfFileHeader<EI_CLASS_64>{};
     header.identity.magic[2] = 5;
-    EXPECT_EQ(nullptr, decodeElfFileHeader<EI_CLASS_64>(ArrayRef<const uint8_t>::fromAny(&header, 1U)));
+    EXPECT_EQ(nullptr, decodeElfFileHeader<EI_CLASS_64>(reinterpretSpan<const uint8_t>(&header, 1U)));
 
     header = ElfFileHeader<EI_CLASS_64>{};
     header.identity.magic[3] = 5;
-    EXPECT_EQ(nullptr, decodeElfFileHeader<EI_CLASS_64>(ArrayRef<const uint8_t>::fromAny(&header, 1U)));
+    EXPECT_EQ(nullptr, decodeElfFileHeader<EI_CLASS_64>(reinterpretSpan<const uint8_t>(&header, 1U)));
 
     header = ElfFileHeader<EI_CLASS_64>{};
-    EXPECT_EQ(&header, decodeElfFileHeader<EI_CLASS_64>(ArrayRef<const uint8_t>::fromAny(&header, 1U)));
+    EXPECT_EQ(&header, decodeElfFileHeader<EI_CLASS_64>(reinterpretSpan<const uint8_t>(&header, 1U)));
 }
 
 TEST(ElfDecoder, WhenMismatchedClassThenElfHeaderDecodingFails) {
     ElfFileHeader<EI_CLASS_64> header64;
-    EXPECT_EQ(nullptr, decodeElfFileHeader<EI_CLASS_32>(ArrayRef<const uint8_t>::fromAny(&header64, 1U)));
+    EXPECT_EQ(nullptr, decodeElfFileHeader<EI_CLASS_32>(reinterpretSpan<const uint8_t>(&header64, 1U)));
 
     ElfFileHeader<EI_CLASS_32> header32;
-    EXPECT_EQ(nullptr, decodeElfFileHeader<EI_CLASS_64>(ArrayRef<const uint8_t>::fromAny(&header32, 1U)));
+    EXPECT_EQ(nullptr, decodeElfFileHeader<EI_CLASS_64>(reinterpretSpan<const uint8_t>(&header32, 1U)));
 }
 
 TEST(ElfDecoder, WhenNotElfThenCheckNumBitsReturnsClassNone) {
-    ArrayRef<const uint8_t> empty;
+    std::span<const uint8_t> empty;
     EXPECT_EQ(EI_CLASS_NONE, getElfNumBits(empty));
 }
 
 TEST(ElfDecoder, WhenValidElfThenCheckNumBitsReturnsProperClass) {
     ElfFileHeader<EI_CLASS_64> header64;
-    EXPECT_EQ(EI_CLASS_64, getElfNumBits(ArrayRef<const uint8_t>::fromAny(&header64, 1U)));
+    EXPECT_EQ(EI_CLASS_64, getElfNumBits(reinterpretSpan<const uint8_t>(&header64, 1U)));
 
     ElfFileHeader<EI_CLASS_32> header32;
-    EXPECT_EQ(EI_CLASS_32, getElfNumBits(ArrayRef<const uint8_t>::fromAny(&header32, 1U)));
+    EXPECT_EQ(EI_CLASS_32, getElfNumBits(reinterpretSpan<const uint8_t>(&header32, 1U)));
 }
 
 TEST(ElfDecoder, WhenNotElfThenIsElfReturnsFalse) {
-    ArrayRef<const uint8_t> empty;
+    std::span<const uint8_t> empty;
     EXPECT_FALSE(isElf(empty));
 }
 
 TEST(ElfDecoder, WhenValidElfThenIsElfReturnsTrue) {
     ElfFileHeader<EI_CLASS_64> header64;
-    EXPECT_TRUE(isElf(ArrayRef<const uint8_t>::fromAny(&header64, 1U)));
+    EXPECT_TRUE(isElf(reinterpretSpan<const uint8_t>(&header64, 1U)));
 
     ElfFileHeader<EI_CLASS_32> header32;
-    EXPECT_TRUE(isElf(ArrayRef<const uint8_t>::fromAny(&header32, 1U)));
+    EXPECT_TRUE(isElf(reinterpretSpan<const uint8_t>(&header32, 1U)));
 }
 
 TEST(ElfDecoder, WhenValidEmptyElfThenHeaderIsProperlyDecodedAndNoWarningsOrErrorsEmitted) {
     ElfFileHeader<EI_CLASS_64> header64;
     std::string decodeWarnings;
     std::string decodeErrors;
-    auto elf64 = decodeElf<EI_CLASS_64>(ArrayRef<const uint8_t>::fromAny(&header64, 1U), decodeErrors, decodeWarnings);
+    auto elf64 = decodeElf<EI_CLASS_64>(reinterpretSpan<const uint8_t>(&header64, 1U), decodeErrors, decodeWarnings);
     EXPECT_EQ(&header64, elf64.elfFileHeader);
     EXPECT_TRUE(elf64.programHeaders.empty());
     EXPECT_TRUE(elf64.sectionHeaders.empty());
@@ -237,7 +239,7 @@ TEST(ElfDecoder, WhenValidEmptyElfThenHeaderIsProperlyDecodedAndNoWarningsOrErro
     decodeWarnings.clear();
     decodeErrors.clear();
     ElfFileHeader<EI_CLASS_32> header32;
-    auto elf32 = decodeElf<EI_CLASS_32>(ArrayRef<const uint8_t>::fromAny(&header32, 1U), decodeErrors, decodeWarnings);
+    auto elf32 = decodeElf<EI_CLASS_32>(reinterpretSpan<const uint8_t>(&header32, 1U), decodeErrors, decodeWarnings);
     EXPECT_EQ(&header32, elf32.elfFileHeader);
     EXPECT_TRUE(elf32.programHeaders.empty());
     EXPECT_TRUE(elf32.sectionHeaders.empty());
@@ -251,7 +253,7 @@ TEST(ElfDecoder, WhenInvalidElfHeaderThenDecodingFails) {
 
     std::string decodeWarnings;
     std::string decodeErrors;
-    auto elf64 = decodeElf<EI_CLASS_64>(ArrayRef<const uint8_t>::fromAny(&header, 1U), decodeErrors, decodeWarnings);
+    auto elf64 = decodeElf<EI_CLASS_64>(reinterpretSpan<const uint8_t>(&header, 1U), decodeErrors, decodeWarnings);
     EXPECT_EQ(nullptr, elf64.elfFileHeader);
     EXPECT_TRUE(elf64.programHeaders.empty());
     EXPECT_TRUE(elf64.sectionHeaders.empty());
@@ -266,7 +268,7 @@ TEST(ElfDecoder, WhenOutOfBoundsProgramHeaderTableOffsetThenDecodingFails) {
 
     std::string decodeWarnings;
     std::string decodeErrors;
-    auto elf64 = decodeElf<EI_CLASS_64>(ArrayRef<const uint8_t>::fromAny(&header, 1U), decodeErrors, decodeWarnings);
+    auto elf64 = decodeElf<EI_CLASS_64>(reinterpretSpan<const uint8_t>(&header, 1U), decodeErrors, decodeWarnings);
     EXPECT_EQ(nullptr, elf64.elfFileHeader);
     EXPECT_TRUE(elf64.programHeaders.empty());
     EXPECT_TRUE(elf64.sectionHeaders.empty());
@@ -281,7 +283,7 @@ TEST(ElfDecoder, WhenOutOfBoundsSectionHeaderTableOffsetThenDecodingFails) {
 
     std::string decodeWarnings;
     std::string decodeErrors;
-    auto elf64 = decodeElf<EI_CLASS_64>(ArrayRef<const uint8_t>::fromAny(&header, 1U), decodeErrors, decodeWarnings);
+    auto elf64 = decodeElf<EI_CLASS_64>(reinterpretSpan<const uint8_t>(&header, 1U), decodeErrors, decodeWarnings);
     EXPECT_EQ(nullptr, elf64.elfFileHeader);
     EXPECT_TRUE(elf64.programHeaders.empty());
     EXPECT_TRUE(elf64.sectionHeaders.empty());
@@ -315,7 +317,7 @@ TEST(ElfDecoder, WhenValidProgramHeaderTableEntriesThenDecodingSucceedsAndNoWarn
     EXPECT_EQ(reinterpret_cast<decltype(programHeader1) *>(storage.data() + header.phOff + header.phEntSize), elf64.programHeaders[1].header);
     EXPECT_TRUE(elf64.programHeaders[1].data.empty());
     EXPECT_FALSE(elf64.programHeaders[0].data.empty());
-    EXPECT_EQ(storage.data() + programHeader0.offset, elf64.programHeaders[0].data.begin());
+    EXPECT_EQ(storage.data() + programHeader0.offset, elf64.programHeaders[0].data.data());
     EXPECT_EQ(programHeader0.fileSz, elf64.programHeaders[0].data.size());
 }
 
@@ -392,7 +394,7 @@ TEST(ElfDecoder, WhenValidSectionHeaderTableEntriesThenDecodingSucceedsAndNoWarn
     EXPECT_EQ(reinterpret_cast<decltype(sectionHeader1) *>(storage.data() + header.shOff + header.shEntSize), elf64.sectionHeaders[1].header);
     EXPECT_TRUE(elf64.sectionHeaders[1].data.empty());
     EXPECT_FALSE(elf64.sectionHeaders[0].data.empty());
-    EXPECT_EQ(storage.data() + sectionHeader0.offset, elf64.sectionHeaders[0].data.begin());
+    EXPECT_EQ(storage.data() + sectionHeader0.offset, elf64.sectionHeaders[0].data.data());
     EXPECT_EQ(sectionHeader0.size, elf64.sectionHeaders[0].data.size());
 }
 
@@ -472,7 +474,7 @@ TEST(ElfDecoder, WhenSectionDoesNotHaveDataInFileThenDataIsSetAsEmpty) {
     EXPECT_EQ(reinterpret_cast<decltype(sectionHeader1) *>(storage.data() + header.shOff + header.shEntSize), elf64.sectionHeaders[1].header);
     EXPECT_TRUE(elf64.sectionHeaders[1].data.empty());
     EXPECT_FALSE(elf64.sectionHeaders[0].data.empty());
-    EXPECT_EQ(storage.data() + sectionHeader0.offset, elf64.sectionHeaders[0].data.begin());
+    EXPECT_EQ(storage.data() + sectionHeader0.offset, elf64.sectionHeaders[0].data.data());
     EXPECT_EQ(sectionHeader0.size, elf64.sectionHeaders[0].data.size());
 }
 
@@ -766,7 +768,7 @@ TEST(ElfDecoder, GivenElfWithRelocationsWhenDecodedThenCorrectRelocationsAndSymo
     auto elfFile = testElf.createRelocateableElfWithDebugData();
     size_t size = elfFile.size();
 
-    auto elf64 = decodeElf<EI_CLASS_64>(ArrayRef<uint8_t>(elfFile.data(), size), decodeErrors, decodeWarnings);
+    auto elf64 = decodeElf<EI_CLASS_64>(std::span<uint8_t>(elfFile.data(), size), decodeErrors, decodeWarnings);
     EXPECT_NE(nullptr, elf64.elfFileHeader);
 
     auto relocations = elf64.getRelocations();
@@ -825,7 +827,7 @@ TEST(ElfDecoder, GivenElfWithRelocationsWhenDecodedThenCorrectRelocationsAndSymo
 TEST(DecodeElfNoteSection, GivenEmptyDataSectionThenDecodeAsZeroEntries) {
     std::vector<NEO::Elf::DecodedNote> decodedNotes;
     std::string err, warn;
-    auto ret = NEO::Elf::decodeNoteSection(ArrayRef<const uint8_t>{}, decodedNotes, err, warn);
+    auto ret = NEO::Elf::decodeNoteSection(std::span<const uint8_t>{}, decodedNotes, err, warn);
     EXPECT_TRUE(ret);
     EXPECT_TRUE(err.empty()) << err;
     EXPECT_TRUE(warn.empty()) << warn;
@@ -838,7 +840,7 @@ TEST(DecodeElfNoteSection, GivenDataSectionWithInvalidSizeThenReturnError) {
     NEO::Elf::ElfNoteSection note;
     note.nameSize = 5;
     note.descSize = 7;
-    auto ret = NEO::Elf::decodeNoteSection(ArrayRef<const uint8_t>::fromAny(&note, 1), decodedNotes, err, warn);
+    auto ret = NEO::Elf::decodeNoteSection(reinterpretSpan<const uint8_t>(&note, 1), decodedNotes, err, warn);
     EXPECT_FALSE(ret);
     EXPECT_FALSE(err.empty());
     EXPECT_TRUE(warn.empty()) << warn;

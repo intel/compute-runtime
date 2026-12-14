@@ -17,6 +17,7 @@
 #include "shared/source/helpers/compiler_product_helper.h"
 #include "shared/source/helpers/product_config_helper.h"
 #include "shared/source/utilities/io_functions.h"
+#include "shared/source/utilities/span_helper.h"
 #include "shared/test/common/helpers/gtest_helpers.h"
 #include "shared/test/common/helpers/mock_file_io.h"
 #include "shared/test/common/helpers/stream_capture.h"
@@ -1727,7 +1728,7 @@ TEST_F(OclocFatBinaryTest, givenSpirvInputWhenFatBinaryIsRequestedThenArchiveCon
     ASSERT_EQ(1u, mockArgHelper.interceptedFiles.count(outputArchiveName));
 
     const auto &rawArchive = mockArgHelper.interceptedFiles[outputArchiveName];
-    const auto archiveBytes = ArrayRef<const std::uint8_t>::fromAny(rawArchive.data(), rawArchive.size());
+    const auto archiveBytes = reinterpretSpan<const std::uint8_t>(rawArchive);
 
     std::string outErrReason{};
     std::string outWarning{};
@@ -1753,7 +1754,7 @@ TEST_F(OclocFatBinaryTest, givenSpirvInputWhenFatBinaryIsRequestedThenArchiveCon
     ASSERT_NE(elf.sectionHeaders.end(), optionSectionIt);
 
     ASSERT_EQ(dummyOptions.size(), optionSectionIt->header->size);
-    const auto isSpirvDataEqualsInputFileData = std::memcmp(dummyOptions.data(), optionSectionIt->data.begin(), dummyOptions.size()) == 0;
+    const auto isSpirvDataEqualsInputFileData = std::memcmp(dummyOptions.data(), optionSectionIt->data.data(), dummyOptions.size()) == 0;
     EXPECT_TRUE(isSpirvDataEqualsInputFileData);
     NEO::setIgcDebugVars(gEnvironment->igcDebugVars);
 }
@@ -1780,7 +1781,7 @@ TEST_F(OclocFatBinaryTest, givenSpirvInputWhenFatBinaryIsRequestedThenArchiveCon
     ASSERT_EQ(1u, mockArgHelper.interceptedFiles.count(outputArchiveName));
 
     const auto &rawArchive = mockArgHelper.interceptedFiles[outputArchiveName];
-    const auto archiveBytes = ArrayRef<const std::uint8_t>::fromAny(rawArchive.data(), rawArchive.size());
+    const auto archiveBytes = reinterpretSpan<const std::uint8_t>(rawArchive);
 
     std::string outErrReason{};
     std::string outWarning{};
@@ -1806,7 +1807,7 @@ TEST_F(OclocFatBinaryTest, givenSpirvInputWhenFatBinaryIsRequestedThenArchiveCon
     ASSERT_NE(elf.sectionHeaders.end(), spirvSectionIt);
 
     ASSERT_EQ(spirvFileContent.size() + 1, spirvSectionIt->header->size);
-    const auto isSpirvDataEqualsInputFileData = std::memcmp(spirvFileContent.data(), spirvSectionIt->data.begin(), spirvFileContent.size()) == 0;
+    const auto isSpirvDataEqualsInputFileData = std::memcmp(spirvFileContent.data(), spirvSectionIt->data.data(), spirvFileContent.size()) == 0;
     EXPECT_TRUE(isSpirvDataEqualsInputFileData);
 }
 
@@ -1885,7 +1886,7 @@ TEST_F(OclocFatBinaryTest, givenBitFlagsWhenBuildingFatbinaryThenFilesInArchiveH
         ASSERT_EQ(1u, mockArgHelper.interceptedFiles.count(outputArchiveName));
 
         const auto &rawArchive = mockArgHelper.interceptedFiles[outputArchiveName];
-        const auto archiveBytes = ArrayRef<const std::uint8_t>::fromAny(rawArchive.data(), rawArchive.size());
+        const auto archiveBytes = reinterpretSpan<const std::uint8_t>(rawArchive);
 
         std::string outErrReason{};
         std::string outWarning{};
@@ -1950,7 +1951,7 @@ TEST_F(OclocFatBinaryTest, givenSpirvInputAndExcludeIrFlagWhenFatBinaryIsRequest
     ASSERT_EQ(1u, mockArgHelper.interceptedFiles.count(outputArchiveName));
 
     const auto &rawArchive = mockArgHelper.interceptedFiles[outputArchiveName];
-    const auto archiveBytes = ArrayRef<const std::uint8_t>::fromAny(rawArchive.data(), rawArchive.size());
+    const auto archiveBytes = reinterpretSpan<const std::uint8_t>(rawArchive);
 
     std::string outErrReason{};
     std::string outWarning{};
@@ -2018,7 +2019,7 @@ TEST_F(OclocFatBinaryTest, givenClInputFileWhenFatBinaryIsRequestedThenArchiveDo
     ASSERT_EQ(1u, mockArgHelper.interceptedFiles.count(outputArchiveName));
 
     const auto &rawArchive = mockArgHelper.interceptedFiles[outputArchiveName];
-    const auto archiveBytes = ArrayRef<const std::uint8_t>::fromAny(rawArchive.data(), rawArchive.size());
+    const auto archiveBytes = reinterpretSpan<const std::uint8_t>(rawArchive);
 
     std::string outErrReason{};
     std::string outWarning{};

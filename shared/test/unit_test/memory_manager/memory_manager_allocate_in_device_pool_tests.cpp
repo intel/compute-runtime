@@ -25,6 +25,8 @@
 #include "shared/test/common/mocks/ult_device_factory.h"
 #include "shared/test/common/test_macros/hw_test.h"
 
+#include <span>
+
 using namespace NEO;
 
 TEST(MemoryManagerTest, givenSetUseSytemMemoryWhenGraphicsAllocationInDevicePoolIsAllocatedThenNullptrIsReturned) {
@@ -666,7 +668,7 @@ TEST(BaseMemoryManagerTest, givenMappedPhysicalDeviceMemoryMadeResidentWhenUnmap
     auto mappedAllocation = multiGraphicsAllocation.getGraphicsAllocation(allocationBuffer->getRootDeviceIndex());
     ASSERT_NE(nullptr, mappedAllocation);
 
-    EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsInterface->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&mappedAllocation, 1), false, false));
+    EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsInterface->makeResident(nullptr, std::span<GraphicsAllocation *>(&mappedAllocation, 1), false, false));
     ASSERT_EQ(1u, memoryOperationsInterface->gfxAllocationsForMakeResident.size());
     EXPECT_EQ(mappedAllocation, memoryOperationsInterface->gfxAllocationsForMakeResident[0]);
 
@@ -699,7 +701,7 @@ TEST(BaseMemoryManagerTest, givenParkedPhysicalDeviceMemoryMappingWhenPhysicalAl
     EXPECT_TRUE(memoryManager.unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, allocationBuffer, gpuAddress, size, nullptr));
     EXPECT_EQ(1u, allocationBuffer->getPhysicalMappingsInfo().parkedMappings.size());
 
-    EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsInterface->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&mappedAllocation, 1), false, false));
+    EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsInterface->makeResident(nullptr, std::span<GraphicsAllocation *>(&mappedAllocation, 1), false, false));
     EXPECT_EQ(1u, memoryOperationsInterface->gfxAllocationsForMakeResident.size());
 
     memoryManager.freeGraphicsMemory(allocationBuffer);

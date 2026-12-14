@@ -35,6 +35,7 @@
 #include <array>
 #include <list>
 #include <memory>
+#include <span>
 
 using namespace NEO;
 
@@ -189,25 +190,25 @@ TEST(CompilerCacheHashTests, GivenCompilingOptionsWhenGettingCacheThenCorrectCac
     std::unique_ptr<char[]> buf3(new char[bufSize]);
     std::unique_ptr<char[]> buf4(new char[bufSize]);
 
-    ArrayRef<char> igcRevision;
-    ArrayRef<char> igcRegKeys;
+    std::span<char> igcRevision;
+    std::span<char> igcRegKeys;
 
-    ArrayRef<char> src;
-    ArrayRef<char> apiOptions;
-    ArrayRef<char> internalOptions;
+    std::span<char> src;
+    std::span<char> apiOptions;
+    std::span<char> internalOptions;
 
     CompilerCache cache(CompilerCacheConfig{});
 
     strcpy_s(buf0.get(), bufSize, igcRevisions[0].c_str());
-    igcRevision = ArrayRef<char>(buf0.get(), strlen(buf0.get()));
+    igcRevision = std::span<char>(buf0.get(), strlen(buf0.get()));
     strcpy_s(buf4.get(), bufSize, igcRegKeysArray[0].c_str());
-    igcRegKeys = ArrayRef<char>(buf4.get(), strlen(buf4.get()));
+    igcRegKeys = std::span<char>(buf4.get(), strlen(buf4.get()));
     strcpy_s(buf1.get(), bufSize, inputArray[0].c_str());
-    src = ArrayRef<char>(buf1.get(), strlen(buf1.get()));
+    src = std::span<char>(buf1.get(), strlen(buf1.get()));
     strcpy_s(buf2.get(), bufSize, optionsArray[0].c_str());
-    apiOptions = ArrayRef<char>(buf2.get(), strlen(buf2.get()));
+    apiOptions = std::span<char>(buf2.get(), strlen(buf2.get()));
     strcpy_s(buf3.get(), bufSize, internalOptionsArray[0].c_str());
-    internalOptions = ArrayRef<char>(buf3.get(), strlen(buf3.get()));
+    internalOptions = std::span<char>(buf3.get(), strlen(buf3.get()));
     auto libSize = igcLibSizes[0];
     auto libMTime = igcLibMTimes[0];
     hwInfo.platform = *platforms[0];
@@ -218,7 +219,7 @@ TEST(CompilerCacheHashTests, GivenCompilingOptionsWhenGettingCacheThenCorrectCac
     hwInfo.ipVersion.revision = ipVersionValues[0];
 
     auto verifyHash = [&]() -> void {
-        std::string hash = cache.getCachedFileName(hwInfo, src, apiOptions, internalOptions, ArrayRef<const char>(), ArrayRef<const char>(), igcRevision, igcRegKeys, libSize, libMTime);
+        std::string hash = cache.getCachedFileName(hwInfo, src, apiOptions, internalOptions, std::span<const char>(), std::span<const char>(), igcRevision, igcRegKeys, libSize, libMTime);
 
         ASSERT_FALSE(hashes.contains(hash));
         hashes.emplace(hash);
@@ -227,12 +228,12 @@ TEST(CompilerCacheHashTests, GivenCompilingOptionsWhenGettingCacheThenCorrectCac
 
     for (size_t i = 1; i < igcRevisions.size(); i++) {
         strcpy_s(buf0.get(), bufSize, igcRevisions[i].c_str());
-        igcRevision = ArrayRef<char>(buf0.get(), strlen(buf0.get()));
+        igcRevision = std::span<char>(buf0.get(), strlen(buf0.get()));
         verifyHash();
     }
     for (size_t i = 1; i < igcRegKeysArray.size(); i++) {
         strcpy_s(buf4.get(), bufSize, igcRegKeysArray[i].c_str());
-        igcRegKeys = ArrayRef<char>(buf4.get(), strlen(buf4.get()));
+        igcRegKeys = std::span<char>(buf4.get(), strlen(buf4.get()));
         verifyHash();
     }
     for (size_t i = 1; i < arrayCount(igcLibSizes); i++) {
@@ -269,22 +270,22 @@ TEST(CompilerCacheHashTests, GivenCompilingOptionsWhenGettingCacheThenCorrectCac
     }
     for (size_t i = 1; i < inputArray.size(); i++) {
         strcpy_s(buf1.get(), bufSize, inputArray[i].c_str());
-        src = ArrayRef<char>(buf1.get(), strlen(buf1.get()));
+        src = std::span<char>(buf1.get(), strlen(buf1.get()));
         verifyHash();
     }
     for (size_t i = 1; i < optionsArray.size(); i++) {
         strcpy_s(buf2.get(), bufSize, optionsArray[i].c_str());
-        apiOptions = ArrayRef<char>(buf2.get(), strlen(buf2.get()));
+        apiOptions = std::span<char>(buf2.get(), strlen(buf2.get()));
         verifyHash();
     }
     for (size_t i = 1; i < internalOptionsArray.size(); i++) {
         strcpy_s(buf3.get(), bufSize, internalOptionsArray[i].c_str());
-        internalOptions = ArrayRef<char>(buf3.get(), strlen(buf3.get()));
+        internalOptions = std::span<char>(buf3.get(), strlen(buf3.get()));
         verifyHash();
     }
 
-    std::string hash = cache.getCachedFileName(hwInfo, src, apiOptions, internalOptions, ArrayRef<const char>(), ArrayRef<const char>(), igcRevision, igcRegKeys, igcLibSize, igcLibMTime);
-    std::string hash2 = cache.getCachedFileName(hwInfo, src, apiOptions, internalOptions, ArrayRef<const char>(), ArrayRef<const char>(), igcRevision, igcRegKeys, igcLibSize, igcLibMTime);
+    std::string hash = cache.getCachedFileName(hwInfo, src, apiOptions, internalOptions, std::span<const char>(), std::span<const char>(), igcRevision, igcRegKeys, igcLibSize, igcLibMTime);
+    std::string hash2 = cache.getCachedFileName(hwInfo, src, apiOptions, internalOptions, std::span<const char>(), std::span<const char>(), igcRevision, igcRegKeys, igcLibSize, igcLibMTime);
     EXPECT_STREQ(hash.c_str(), hash2.c_str());
 }
 
@@ -331,14 +332,14 @@ TEST(CompilerCacheTests, GivenBinaryCacheWhenDebugFlagIsSetThenTraceFilesAreCrea
     });
 
     HardwareInfo hwInfo = *defaultHwInfo;
-    ArrayRef<char> src;
-    ArrayRef<char> apiOptions;
-    ArrayRef<char> internalOptions;
-    ArrayRef<char> revision;
+    std::span<char> src;
+    std::span<char> apiOptions;
+    std::span<char> internalOptions;
+    std::span<char> revision;
     size_t libSize = 0;
     time_t libMTime = 0;
     CompilerCache cache(CompilerCacheConfig{});
-    std::string hash = cache.getCachedFileName(hwInfo, src, apiOptions, internalOptions, ArrayRef<const char>(), ArrayRef<const char>(), revision, ArrayRef<const char>(), libSize, libMTime);
+    std::string hash = cache.getCachedFileName(hwInfo, src, apiOptions, internalOptions, std::span<const char>(), std::span<const char>(), revision, std::span<const char>(), libSize, libMTime);
 
     for (size_t idx = 0; idx < sizeof(verifyData) / sizeof(verifyData[0]); idx++) {
         EXPECT_TRUE(verifyData[idx].matched);
@@ -365,14 +366,14 @@ TEST(CompilerCacheTests, GivenBinaryCacheWhenDebugFlagIsSetAndOpenFailesThenNoCl
     IoFunctions::mockFwriteCalled = 0;
 
     HardwareInfo hwInfo = *defaultHwInfo;
-    ArrayRef<char> src;
-    ArrayRef<char> apiOptions;
-    ArrayRef<char> internalOptions;
-    ArrayRef<char> revision;
+    std::span<char> src;
+    std::span<char> apiOptions;
+    std::span<char> internalOptions;
+    std::span<char> revision;
     size_t libSize = 0;
     time_t libMTime = 0;
     CompilerCache cache(CompilerCacheConfig{});
-    std::string hash = cache.getCachedFileName(hwInfo, src, apiOptions, internalOptions, ArrayRef<const char>(), ArrayRef<const char>(), revision, ArrayRef<const char>(), libSize, libMTime);
+    std::string hash = cache.getCachedFileName(hwInfo, src, apiOptions, internalOptions, std::span<const char>(), std::span<const char>(), revision, std::span<const char>(), libSize, libMTime);
 
     EXPECT_EQ(IoFunctions::mockFopenCalled, 2u);
     EXPECT_EQ(IoFunctions::mockFcloseCalled, 0u);
@@ -412,7 +413,7 @@ TEST(CompilerInterfaceCachedTests, GivenNoCachedBinaryWhenBuildingThenErrorIsRet
 
     auto src = "#include \"header.h\"\n__kernel k() {}";
 
-    inputArgs.src = ArrayRef<const char>(src, strlen(src));
+    inputArgs.src = std::span<const char>(src, strlen(src));
 
     MockCompilerDebugVars igcDebugVars;
     igcDebugVars.forceBuildFailure = true;
@@ -434,7 +435,7 @@ TEST(CompilerInterfaceCachedTests, GivenCachedBinaryWhenBuildingThenSuccessIsRet
     TranslationInput inputArgs{IGC::CodeType::oclC, IGC::CodeType::oclGenBin};
 
     auto src = "#include \"header.h\"\n__kernel k() {}";
-    inputArgs.src = ArrayRef<const char>(src, strlen(src));
+    inputArgs.src = std::span<const char>(src, strlen(src));
 
     char binaryToReturn[1]{};
     MockCompilerDebugVars igcDebugVars;
@@ -462,7 +463,7 @@ TEST(CompilerInterfaceCachedTests, givenKernelWithoutIncludesAndBinaryInCacheWhe
     TranslationInput inputArgs{IGC::CodeType::oclC, IGC::CodeType::oclGenBin};
 
     auto src = "__kernel k() {}";
-    inputArgs.src = ArrayRef<const char>(src, strlen(src));
+    inputArgs.src = std::span<const char>(src, strlen(src));
 
     // we force both compilers to fail compilation request
     // at the end we expect CL_SUCCESS which means compilation ends in cache
@@ -492,7 +493,7 @@ TEST(CompilerInterfaceCachedTests, givenKernelWithIncludesAndBinaryInCacheWhenCo
     TranslationInput inputArgs{IGC::CodeType::oclC, IGC::CodeType::oclGenBin};
 
     auto src = "#include \"file.h\"\n__kernel k() {}";
-    inputArgs.src = ArrayRef<const char>(src, strlen(src));
+    inputArgs.src = std::span<const char>(src, strlen(src));
 
     MockCompilerDebugVars fclDebugVars;
     fclDebugVars.forceBuildFailure = true;
@@ -558,7 +559,7 @@ TEST_F(CompilerInterfaceOclElfCacheTest, givenIncorrectBinaryCausingPackDeviceBi
     outputFromCompilation.intermediateRepresentation.mem = makeCopy(incorrectIr.c_str(), incorrectIr.length());
     outputFromCompilation.intermediateRepresentation.size = incorrectIr.length();
 
-    auto incorrectIrBinary = ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(outputFromCompilation.intermediateRepresentation.mem.get()), outputFromCompilation.intermediateRepresentation.size);
+    auto incorrectIrBinary = std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(outputFromCompilation.intermediateRepresentation.mem.get()), outputFromCompilation.intermediateRepresentation.size);
     ASSERT_FALSE(NEO::isSpirVBitcode(incorrectIrBinary));
     ASSERT_FALSE(NEO::isLlvmBitcode(incorrectIrBinary));
 
@@ -574,7 +575,7 @@ TEST_F(CompilerInterfaceOclElfCacheTest, GivenKernelWithIncludesWhenBuildingThen
     TranslationInput inputArgs{IGC::CodeType::oclC, IGC::CodeType::oclGenBin};
 
     auto src = "#include \"header.h\"\n__kernel k() {}";
-    inputArgs.src = ArrayRef<const char>(src, strlen(src));
+    inputArgs.src = std::span<const char>(src, strlen(src));
 
     TranslationOutput outputFromCompilation;
     MockDevice device;
@@ -607,7 +608,7 @@ TEST_F(CompilerInterfaceOclElfCacheTest, GivenBinaryWhenBuildingThenPackBinaryOn
     TranslationInput inputArgs{IGC::CodeType::oclC, IGC::CodeType::oclGenBin};
 
     auto src = "__kernel k() {}";
-    inputArgs.src = ArrayRef<const char>(src, strlen(src));
+    inputArgs.src = std::span<const char>(src, strlen(src));
 
     TranslationOutput outputFromCompilation;
     MockDevice device;
@@ -637,7 +638,7 @@ TEST_F(CompilerInterfaceOclElfCacheTest, GivenBinaryWhenBuildingThenPackBinaryOn
 TEST_F(CompilerInterfaceOclElfCacheTest, givenEnabledCacheWhenLinkingSameInputTwiceThenSecondLinkIsLoadedFromCacheWithoutTranslation) {
     TranslationInput inputArgs{IGC::CodeType::elf, IGC::CodeType::oclGenBin};
     auto src = "elf with linked modules";
-    inputArgs.src = ArrayRef<const char>(src, strlen(src));
+    inputArgs.src = std::span<const char>(src, strlen(src));
     MockDevice device;
 
     NEO::igcPushDebugVars(igcDebugVarsDeviceBinary);
@@ -663,7 +664,7 @@ TEST_F(CompilerInterfaceOclElfCacheTest, givenEnabledCacheWhenLinkingSameInputTw
 TEST_F(CompilerInterfaceOclElfCacheTest, givenEnabledCacheWhenLinkFailsThenNothingIsCached) {
     TranslationInput inputArgs{IGC::CodeType::elf, IGC::CodeType::oclGenBin};
     auto src = "elf with linked modules";
-    inputArgs.src = ArrayRef<const char>(src, strlen(src));
+    inputArgs.src = std::span<const char>(src, strlen(src));
     MockDevice device;
 
     NEO::igcPushDebugVars(igcFclDebugVarsForceBuildFailure);
@@ -679,7 +680,7 @@ TEST_F(CompilerInterfaceOclElfCacheTest, givenEnabledCacheWhenLinkFailsThenNothi
 TEST_F(CompilerInterfaceOclElfCacheTest, givenEnabledCacheWhenLinkingToOutputOtherThanDeviceBinaryThenCacheIsNotUsed) {
     TranslationInput inputArgs{IGC::CodeType::elf, IGC::CodeType::llvmBc};
     auto src = "elf with linked modules";
-    inputArgs.src = ArrayRef<const char>(src, strlen(src));
+    inputArgs.src = std::span<const char>(src, strlen(src));
     MockDevice device;
     mockCompilerCache->loadResult = true;
 
@@ -766,7 +767,7 @@ TEST_F(CompilerCacheHelperMockedWhitelistedIncludesTests, GivenSourceWithWhiteli
     };
 
     for (const auto &source : sources) {
-        ArrayRef<const char> sourceRef(source, strlen(source));
+        std::span<const char> sourceRef(source, strlen(source));
         EXPECT_TRUE(CompilerCacheHelper::validateIncludes(sourceRef, CompilerCacheHelper::whitelistedIncludes))
             << "Failed for source: " << source;
     }
@@ -780,7 +781,7 @@ TEST_F(CompilerCacheHelperMockedWhitelistedIncludesTests, GivenSourceWithNonWhit
     };
 
     for (const auto &source : sources) {
-        ArrayRef<const char> sourceRef(source, strlen(source));
+        std::span<const char> sourceRef(source, strlen(source));
         EXPECT_FALSE(CompilerCacheHelper::validateIncludes(sourceRef, CompilerCacheHelper::whitelistedIncludes))
             << "Failed for source: " << source;
     }
@@ -795,12 +796,12 @@ TEST_F(CompilerCacheHelperMockedWhitelistedIncludesTests, GivenDisabledOrNullCac
     };
 
     for (const auto &testCase : testCases) {
-        ArrayRef<const char> sourceRef(testCase.first, strlen(testCase.first));
+        std::span<const char> sourceRef(testCase.first, strlen(testCase.first));
         EXPECT_EQ(CachingMode::none, CompilerCacheHelper::getCachingMode(&cache, testCase.second, sourceRef))
             << "Failed for source: " << testCase.first;
     }
 
-    EXPECT_EQ(CachingMode::none, CompilerCacheHelper::getCachingMode(nullptr, IGC::CodeType::oclC, ArrayRef<const char>()))
+    EXPECT_EQ(CachingMode::none, CompilerCacheHelper::getCachingMode(nullptr, IGC::CodeType::oclC, std::span<const char>()))
         << "Failed for nullptr CompilerCache";
 }
 
@@ -812,7 +813,7 @@ TEST_F(CompilerCacheHelperMockedWhitelistedIncludesTests, GivenEnabledCacheAndOc
     };
 
     for (const auto &testCase : testCases) {
-        ArrayRef<const char> sourceRef(testCase.first, strlen(testCase.first));
+        std::span<const char> sourceRef(testCase.first, strlen(testCase.first));
         EXPECT_EQ(CachingMode::direct, CompilerCacheHelper::getCachingMode(&cache, testCase.second, sourceRef))
             << "Failed for source: " << testCase.first;
     }
@@ -830,7 +831,7 @@ TEST_F(CompilerCacheHelperMockedWhitelistedIncludesTests, GivenEnabledCacheAndNo
     };
 
     for (const auto &testCase : testCases) {
-        ArrayRef<const char> sourceRef(testCase.first, strlen(testCase.first));
+        std::span<const char> sourceRef(testCase.first, strlen(testCase.first));
         EXPECT_EQ(CachingMode::preProcess, CompilerCacheHelper::getCachingMode(&cache, testCase.second, sourceRef))
             << "Failed for source: " << testCase.first;
     }

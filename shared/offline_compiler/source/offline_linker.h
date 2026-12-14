@@ -8,13 +8,13 @@
 #pragma once
 
 #include "shared/source/helpers/hw_info.h"
-#include "shared/source/utilities/arrayref.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 
 #include "ocl_igc_interface/code_type.h"
 
 #include <cstddef>
 #include <memory>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -65,7 +65,7 @@ class OfflineLinker {
     std::pair<int, std::vector<uint8_t>> translateToOutputFormat(const std::vector<uint8_t> &elfInput);
     void tryToStoreBuildLog(const char *buildLogRaw, size_t size);
 
-    MOCKABLE_VIRTUAL ArrayRef<const HardwareInfo *> getHardwareInfoTable() const;
+    MOCKABLE_VIRTUAL std::span<const HardwareInfo *> getHardwareInfoTable() const;
 
     OclocArgHelper *argHelper{};
     OperationMode operationMode{};

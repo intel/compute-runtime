@@ -43,6 +43,7 @@
 #include "gtest/gtest.h"
 
 #include <set>
+#include <span>
 
 namespace L0 {
 template <GFXCORE_FAMILY gfxCoreFamily>
@@ -6778,7 +6779,7 @@ HWTEST_F(ContextTest, givenMakeImageResidentThenMakeImageResidentIsCalledWithFor
       public:
         MockMemoryOperationsForcePagingFenceCheck() {}
 
-        MemoryOperationsStatus makeResident(NEO::Device *neoDevice, ArrayRef<NEO::GraphicsAllocation *> gfxAllocations, bool isDummyExecNeeded, bool forcePagingFence) override {
+        MemoryOperationsStatus makeResident(NEO::Device *neoDevice, std::span<NEO::GraphicsAllocation *> gfxAllocations, bool isDummyExecNeeded, bool forcePagingFence) override {
             makeResidentCalledCount++;
             forcePagingFencePassed = forcePagingFence;
             return MemoryOperationsStatus::success;

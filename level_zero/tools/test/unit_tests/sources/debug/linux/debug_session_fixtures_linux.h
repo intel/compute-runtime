@@ -7,7 +7,6 @@
 
 #pragma once
 
-#include "shared/source/utilities/arrayref.h"
 #include "shared/test/common/helpers/gtest_helpers.h"
 #include "shared/test/common/libult/linux/drm_mock.h"
 #include "shared/test/common/test_macros/test.h"
@@ -15,6 +14,8 @@
 #include "level_zero/core/test/unit_tests/fixtures/device_fixture.h"
 #include "level_zero/tools/source/debug/linux/debug_session.h"
 #include "level_zero/tools/test/unit_tests/sources/debug/debug_session_common.h"
+
+#include <span>
 
 namespace L0 {
 namespace ult {
@@ -54,12 +55,12 @@ struct MockIoctlHandler : public L0::DebugSessionLinux::IoctlHandler {
             return 0;
         }
 
-        if (!pReadArrayRef.empty()) {
+        if (!pReadMemory.empty()) {
             if (pread2RetVal && preadCalled == 2) {
                 return pread2RetVal;
             }
             auto offsetInMemory = offset - pReadBase;
-            auto result = memcpy_s(buf, count, pReadArrayRef.begin() + offsetInMemory, std::min(count, pReadArrayRef.size() - offsetInMemory));
+            auto result = memcpy_s(buf, count, pReadMemory.data() + offsetInMemory, std::min(count, pReadMemory.size() - offsetInMemory));
             if (result == 0) {
                 return count;
             }
@@ -84,9 +85,9 @@ struct MockIoctlHandler : public L0::DebugSessionLinux::IoctlHandler {
             return 0;
         }
 
-        if (!pWriteArrayRef.empty()) {
+        if (!pWriteMemory.empty()) {
             auto offsetInMemory = offset - pWriteBase;
-            auto result = memcpy_s(pWriteArrayRef.begin() + offsetInMemory, pWriteArrayRef.size() - offsetInMemory, buf, count);
+            auto result = memcpy_s(pWriteMemory.data() + offsetInMemory, pWriteMemory.size() - offsetInMemory, buf, count);
             if (result == 0) {
                 return count;
             }
@@ -129,24 +130,24 @@ struct MockIoctlHandler : public L0::DebugSessionLinux::IoctlHandler {
     }
 
     void setPreadMemory(char *memory, size_t size, uint64_t baseAddress) {
-        pReadArrayRef = ArrayRef<char>(memory, size);
+        pReadMemory = std::span<char>(memory, size);
         pReadBase = baseAddress;
     }
 
     void setPwriteMemory(char *memory, size_t size, uint64_t baseAddress) {
-        pWriteArrayRef = ArrayRef<char>(memory, size);
+        pWriteMemory = std::span<char>(memory, size);
         pWriteBase = baseAddress;
     }
 
     int pollRetVal = 0;
     int passedTimeout = 0;
-    ArrayRef<char> pReadArrayRef;
+    std::span<char> pReadMemory;
     uint64_t pReadBase = 0;
     int64_t preadCalled = 0;
     int64_t preadRetVal = 0;
     int64_t pread2RetVal = 0;
 
-    ArrayRef<char> pWriteArrayRef;
+    std::span<char> pWriteMemory;
     uint64_t pWriteBase = 0;
     int64_t pwriteCalled = 0;
     int64_t pwriteRetVal = 0;

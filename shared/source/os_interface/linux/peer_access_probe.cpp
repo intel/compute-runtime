@@ -20,7 +20,6 @@
 #include "shared/source/os_interface/linux/ioctl_helper.h"
 #include "shared/source/os_interface/linux/sys_calls.h"
 #include "shared/source/os_interface/os_interface.h"
-#include "shared/source/utilities/arrayref.h"
 #include "shared/source/utilities/directory.h"
 
 #include <fcntl.h>

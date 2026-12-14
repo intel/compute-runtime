@@ -227,14 +227,8 @@ inline std::unordered_map<const Device *, MockCompilerInterface::fclDevCtxUptr> 
 
 struct MockCompilerInterfaceCaptureBuildOptions : CompilerInterface {
     TranslationErrorCode compile(const NEO::Device &device, const TranslationInput &input, TranslationOutput &out) override {
-        buildOptions.clear();
-        if ((input.apiOptions.size() > 0) && (input.apiOptions.begin() != nullptr)) {
-            buildOptions.assign(input.apiOptions.begin(), input.apiOptions.end());
-        }
-        buildInternalOptions.clear();
-        if ((input.internalOptions.size() > 0) && (input.internalOptions.begin() != nullptr)) {
-            buildInternalOptions.assign(input.internalOptions.begin(), input.internalOptions.end());
-        }
+        buildOptions.assign(input.apiOptions.begin(), input.apiOptions.end());
+        buildInternalOptions.assign(input.internalOptions.begin(), input.internalOptions.end());
         frontendBuildOptions.reset();
         if (input.frontendApiOptions.has_value()) {
             frontendBuildOptions = std::string(input.frontendApiOptions->begin(), input.frontendApiOptions->end());

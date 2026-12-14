@@ -35,6 +35,7 @@
 #include "shared/test/common/test_macros/hw_test.h"
 
 #include <array>
+#include <span>
 
 using namespace NEO;
 
@@ -3519,7 +3520,7 @@ TEST_F(CommandContainerTest, givenPooledAllocationWhenReleasingHeapThenAllocatio
 
     auto allocPtr = cmdContainer->getIndirectHeap(HeapType::indirectObject)->getGraphicsAllocation();
 
-    memoryOperationsInterface->makeResident(pDevice, ArrayRef<GraphicsAllocation *>(&allocPtr, 1), false, false);
+    memoryOperationsInterface->makeResident(pDevice, std::span<GraphicsAllocation *>(&allocPtr, 1), false, false);
 
     EXPECT_EQ(1u, memoryOperationsInterface->gfxAllocationsForMakeResident.size());
     cmdContainer.reset();

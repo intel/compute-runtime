@@ -3224,7 +3224,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
     auto isaAllocation = mockKernelImmData->getIsaGraphicsAllocation();
 
     auto kernelData = mutableCommandList->getKernelData(kernel.get());
-    EXPECT_EQ(isaAllocation->getUnderlyingBuffer(), kernelData->kernelIsa.begin());
+    EXPECT_EQ(isaAllocation->getUnderlyingBuffer(), kernelData->kernelIsa.data());
     EXPECT_EQ(mockKernelImmData->getIsaSize(), kernelData->kernelIsa.size());
     EXPECT_EQ(nullptr, kernelData->isaAllocation);
 }
@@ -3248,13 +3248,13 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
 
     auto kernelData = mutableCommandList->getKernelData(kernel.get());
     auto kernelDataWithCpuIsa = mutableCommandList->getKernelData(kernel2.get());
-    auto cpuIsaBegin = kernelDataWithCpuIsa->kernelIsa.begin();
+    auto cpuIsaBegin = kernelDataWithCpuIsa->kernelIsa.data();
 
     EXPECT_TRUE(mutableCommandList->readKernelIsaFromAllocations());
     ASSERT_EQ(isaContent.size(), kernelData->kernelIsa.size());
-    EXPECT_EQ(kernelData->kernelIsaHostCopy.data(), kernelData->kernelIsa.begin());
-    EXPECT_EQ(0, memcmp(isaContent.data(), kernelData->kernelIsa.begin(), isaContent.size()));
-    EXPECT_EQ(cpuIsaBegin, kernelDataWithCpuIsa->kernelIsa.begin());
+    EXPECT_EQ(kernelData->kernelIsaHostCopy.data(), kernelData->kernelIsa.data());
+    EXPECT_EQ(0, memcmp(isaContent.data(), kernelData->kernelIsa.data(), isaContent.size()));
+    EXPECT_EQ(cpuIsaBegin, kernelDataWithCpuIsa->kernelIsa.data());
     EXPECT_TRUE(kernelDataWithCpuIsa->kernelIsaHostCopy.empty());
 }
 
@@ -3348,7 +3348,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
     ASSERT_EQ(1u, savedProgram.getKernelData().size());
     auto &savedKernel = savedProgram.getKernelData()[0];
     ASSERT_EQ(isaSize, savedKernel.kernelIsa.size());
-    EXPECT_EQ(0, memcmp(isaContent.data(), savedKernel.kernelIsa.begin(), isaSize));
+    EXPECT_EQ(0, memcmp(isaContent.data(), savedKernel.kernelIsa.data(), isaSize));
 
     VariableBackup<NEO::BlitHelperFunctions::BlitMemoryToAllocationFunc> blitMemoryToAllocationBackup(
         &NEO::BlitHelperFunctions::blitMemoryToAllocation,

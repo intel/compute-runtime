@@ -8,6 +8,7 @@
 #include "shared/source/compiler_interface/compiler_options.h"
 #include "shared/source/device_binary_format/elf/elf_decoder.h"
 #include "shared/source/helpers/string.h"
+#include "shared/source/utilities/span_helper.h"
 #include "shared/test/common/mocks/mock_compilers.h"
 #include "shared/test/common/mocks/mock_zebin_wrapper.h"
 
@@ -184,7 +185,7 @@ TEST_F(ClLinkProgramTests, GivenProgramsWithSpecConstantsThenSpecConstantsAreEmb
 
     std::string elfDecodeError;
     std::string elfDecoceWarnings;
-    auto elf = NEO::Elf::decodeElf<NEO::Elf::EI_CLASS_64>(ArrayRef<const uint8_t>::fromAny(receivedInput.data(), receivedInput.size()),
+    auto elf = NEO::Elf::decodeElf<NEO::Elf::EI_CLASS_64>(reinterpretSpan<const uint8_t>(receivedInput),
                                                           elfDecodeError, elfDecoceWarnings);
     ASSERT_NE(nullptr, elf.elfFileHeader) << elfDecodeError;
 
@@ -206,11 +207,11 @@ TEST_F(ClLinkProgramTests, GivenProgramsWithSpecConstantsThenSpecConstantsAreEmb
     ASSERT_EQ(sizeof(ir3), elf.sectionHeaders[7].data.size());
 
     auto readSpecConstId = [](NEO::Elf::SectionHeaderAndData<NEO::Elf::EI_CLASS_64> &section, uint32_t offset) {
-        return *(reinterpret_cast<const uint32_t *>(section.data.begin()) + offset);
+        return *(reinterpret_cast<const uint32_t *>(section.data.data()) + offset);
     };
 
     auto readSpecConstValue = [](NEO::Elf::SectionHeaderAndData<NEO::Elf::EI_CLASS_64> &section, uint32_t offset) {
-        return *(reinterpret_cast<const uint64_t *>(section.data.begin()) + offset);
+        return *(reinterpret_cast<const uint64_t *>(section.data.data()) + offset);
     };
 
     auto prog1SpecConst0 = progSrc1->compiledSpecConstantsValues.find(readSpecConstId(elf.sectionHeaders[1], 0));
@@ -219,14 +220,14 @@ TEST_F(ClLinkProgramTests, GivenProgramsWithSpecConstantsThenSpecConstantsAreEmb
     auto prog1SpecConst1 = progSrc1->compiledSpecConstantsValues.find(readSpecConstId(elf.sectionHeaders[1], 1));
     ASSERT_NE(progSrc1->compiledSpecConstantsValues.end(), prog1SpecConst1);
     EXPECT_EQ(prog1SpecConst1->second, readSpecConstValue(elf.sectionHeaders[2], 1));
-    EXPECT_EQ(0, memcmp(ir1, elf.sectionHeaders[3].data.begin(), sizeof(ir1)));
+    EXPECT_EQ(0, memcmp(ir1, elf.sectionHeaders[3].data.data(), sizeof(ir1)));
 
     auto prog2SpecConst0 = progSrc2->compiledSpecConstantsValues.find(readSpecConstId(elf.sectionHeaders[4], 0));
     ASSERT_NE(progSrc2->compiledSpecConstantsValues.end(), prog2SpecConst0);
     EXPECT_EQ(prog2SpecConst0->second, readSpecConstValue(elf.sectionHeaders[5], 0));
-    EXPECT_EQ(0, memcmp(ir2, elf.sectionHeaders[6].data.begin(), sizeof(ir2)));
+    EXPECT_EQ(0, memcmp(ir2, elf.sectionHeaders[6].data.data(), sizeof(ir2)));
 
-    EXPECT_EQ(0, memcmp(ir3, elf.sectionHeaders[7].data.begin(), sizeof(ir3)));
+    EXPECT_EQ(0, memcmp(ir3, elf.sectionHeaders[7].data.data(), sizeof(ir3)));
 }
 
 TEST_F(ClLinkProgramTests, givenSpecConstantChangedAfterCompilingIlProgramWhenLinkingThenValueFromCompileTimeIsEmbeddedIntoElf) {
@@ -257,7 +258,7 @@ TEST_F(ClLinkProgramTests, givenSpecConstantChangedAfterCompilingIlProgramWhenLi
 
     std::string elfDecodeError;
     std::string elfDecodeWarnings;
-    auto elf = NEO::Elf::decodeElf<NEO::Elf::EI_CLASS_64>(ArrayRef<const uint8_t>::fromAny(receivedInput.data(), receivedInput.size()),
+    auto elf = NEO::Elf::decodeElf<NEO::Elf::EI_CLASS_64>(reinterpretSpan<const uint8_t>(receivedInput),
                                                           elfDecodeError, elfDecodeWarnings);
     ASSERT_NE(nullptr, elf.elfFileHeader) << elfDecodeError;
 
@@ -270,8 +271,8 @@ TEST_F(ClLinkProgramTests, givenSpecConstantChangedAfterCompilingIlProgramWhenLi
     ASSERT_EQ(sizeof(uint64_t), elf.sectionHeaders[2].data.size());
     uint32_t embeddedSpecId = 0;
     uint64_t embeddedSpecValue = 0;
-    memcpy_s(&embeddedSpecId, sizeof(embeddedSpecId), elf.sectionHeaders[1].data.begin(), elf.sectionHeaders[1].data.size());
-    memcpy_s(&embeddedSpecValue, sizeof(embeddedSpecValue), elf.sectionHeaders[2].data.begin(), elf.sectionHeaders[2].data.size());
+    memcpy_s(&embeddedSpecId, sizeof(embeddedSpecId), elf.sectionHeaders[1].data.data(), elf.sectionHeaders[1].data.size());
+    memcpy_s(&embeddedSpecValue, sizeof(embeddedSpecValue), elf.sectionHeaders[2].data.data(), elf.sectionHeaders[2].data.size());
     EXPECT_EQ(specId, embeddedSpecId);
     EXPECT_EQ(compileTimeValue, embeddedSpecValue);
 }

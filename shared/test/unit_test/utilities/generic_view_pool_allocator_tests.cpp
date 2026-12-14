@@ -23,6 +23,8 @@
 
 #include "gtest/gtest.h"
 
+#include <span>
+
 using namespace NEO;
 
 struct MockViewPoolTraits {
@@ -471,7 +473,7 @@ TEST_F(GenericViewPoolAllocatorDeferredFreeTest, givenResidentViewWhenFreeWithSn
 
     auto view = allocator.allocate(MemoryConstants::pageSize);
     ASSERT_NE(nullptr, view);
-    memoryOperationsInterface->makeResident(pDevice, ArrayRef<GraphicsAllocation *>(&view, 1), false, false);
+    memoryOperationsInterface->makeResident(pDevice, std::span<GraphicsAllocation *>(&view, 1), false, false);
     ASSERT_EQ(1u, memoryOperationsInterface->gfxAllocationsForMakeResident.size());
 
     allocator.free(view, {{csr.get(), 1u}});

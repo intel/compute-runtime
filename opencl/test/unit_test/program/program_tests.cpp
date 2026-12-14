@@ -29,8 +29,8 @@
 #include "shared/source/memory_manager/unified_memory_manager.h"
 #include "shared/source/os_interface/os_context.h"
 #include "shared/source/program/program_initialization.h"
-#include "shared/source/utilities/arrayref.h"
 #include "shared/source/utilities/isa_pool_allocator.h"
+#include "shared/source/utilities/span_helper.h"
 #include "shared/test/common/compiler_interface/linker_mock.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/gtest_helpers.h"
@@ -66,6 +66,7 @@
 #include <algorithm>
 #include <map>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -2475,9 +2476,9 @@ TEST_F(ProgramTests, GivenZebinWithSpecConstantsWhenCreatingProgramFromBinaryThe
     const uint32_t specConstIds[] = {1u, 2u, 3u};
     const uint64_t specConstValues[] = {100u, 200u, 300u};
     zebin.appendSection(NEO::Zebin::Elf::SHT_ZEBIN_MISC, NEO::Zebin::Elf::SectionNames::specConstantsIds,
-                        ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(specConstIds), sizeof(specConstIds)));
+                        reinterpretSpan<const uint8_t>(specConstIds));
     zebin.appendSection(NEO::Zebin::Elf::SHT_ZEBIN_MISC, NEO::Zebin::Elf::SectionNames::specConstantsValues,
-                        ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(specConstValues), sizeof(specConstValues)));
+                        reinterpretSpan<const uint8_t>(specConstValues));
 
     auto device = std::make_unique<MockClDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(nullptr, mockRootDeviceIndex));
     auto program = std::make_unique<MockProgram>(toClDeviceVector(*device));
@@ -2692,11 +2693,11 @@ TEST(isValidLlvmBinary, whenLlvmMagicWasFoundThenBinaryIsValidLLvm) {
 }
 
 TEST(isValidLlvmBinary, whenBinaryIsNullptrThenBinaryIsNotValidLLvm) {
-    EXPECT_FALSE(NEO::isLlvmBitcode(ArrayRef<const uint8_t>()));
+    EXPECT_FALSE(NEO::isLlvmBitcode(std::span<const uint8_t>()));
 }
 
 TEST(isValidLlvmBinary, whenBinaryIsShorterThanLllvMagicThenBinaryIsNotValidLLvm) {
-    EXPECT_FALSE(NEO::isLlvmBitcode(ArrayRef<const uint8_t>(llvmBinary, 2)));
+    EXPECT_FALSE(NEO::isLlvmBitcode(std::span<const uint8_t>(llvmBinary, 2)));
 }
 
 TEST(isValidLlvmBinary, whenBinaryDoesNotContainLllvMagicThenBinaryIsNotValidLLvm) {
@@ -2708,16 +2709,16 @@ const uint32_t spirv[16] = {0x03022307};
 const uint32_t spirvInvEndianes[16] = {0x07230203};
 
 TEST(isValidSpirvBinary, whenSpirvMagicWasFoundThenBinaryIsValidSpirv) {
-    EXPECT_TRUE(NEO::isSpirVBitcode(ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(&spirv), sizeof(spirv))));
-    EXPECT_TRUE(NEO::isSpirVBitcode(ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(&spirvInvEndianes), sizeof(spirvInvEndianes))));
+    EXPECT_TRUE(NEO::isSpirVBitcode(std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(&spirv), sizeof(spirv))));
+    EXPECT_TRUE(NEO::isSpirVBitcode(std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(&spirvInvEndianes), sizeof(spirvInvEndianes))));
 }
 
 TEST(isValidSpirvBinary, whenBinaryIsNullptrThenBinaryIsNotValidLLvm) {
-    EXPECT_FALSE(NEO::isSpirVBitcode(ArrayRef<const uint8_t>()));
+    EXPECT_FALSE(NEO::isSpirVBitcode(std::span<const uint8_t>()));
 }
 
 TEST(isValidSpirvBinary, whenBinaryIsShorterThanLllvMagicThenBinaryIsNotValidLLvm) {
-    EXPECT_FALSE(NEO::isSpirVBitcode(ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(&spirvInvEndianes), 2)));
+    EXPECT_FALSE(NEO::isSpirVBitcode(std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(&spirvInvEndianes), 2)));
 }
 
 TEST(isValidSpirvBinary, whenBinaryDoesNotContainLllvMagicThenBinaryIsNotValidLLvm) {
@@ -3131,7 +3132,7 @@ TEST(CreateProgramFromBinaryTests, givenBinaryProgramBuiltInWhenKernelRebulildIs
 
     constexpr auto mockSpirvDataSize = 0x10;
     uint8_t mockSpirvData[mockSpirvDataSize]{0};
-    elfEncoder.appendSection(Elf::SHT_OPENCL_SPIRV, Elf::SectionNamesOpenCl::spirvObject, ArrayRef<const uint8_t>::fromAny(mockSpirvData, mockSpirvDataSize));
+    elfEncoder.appendSection(Elf::SHT_OPENCL_SPIRV, Elf::SectionNamesOpenCl::spirvObject, reinterpretSpan<const uint8_t>(mockSpirvData, mockSpirvDataSize));
     auto elfData = elfEncoder.encode();
 
     auto clDevice = std::make_unique<MockClDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(nullptr));
@@ -3158,7 +3159,7 @@ TEST(CreateProgramFromBinaryTests, givenBinaryProgramBuiltInWhenKernelRebulildIs
 
     constexpr auto mockSpirvDataSize = 0x10;
     uint8_t mockSpirvData[mockSpirvDataSize]{0};
-    elfEncoder.appendSection(Elf::SHT_OPENCL_SPIRV, Elf::SectionNamesOpenCl::spirvObject, ArrayRef<const uint8_t>::fromAny(mockSpirvData, mockSpirvDataSize));
+    elfEncoder.appendSection(Elf::SHT_OPENCL_SPIRV, Elf::SectionNamesOpenCl::spirvObject, reinterpretSpan<const uint8_t>(mockSpirvData, mockSpirvDataSize));
     auto elfData = elfEncoder.encode();
 
     cl_int retVal{CL_INVALID_BINARY};
@@ -3185,7 +3186,7 @@ TEST(CreateProgramFromBinaryTests, givenBinaryProgramNotBuiltInWhenBuiltInKernel
 
     constexpr auto mockSpirvDataSize = 0x10;
     uint8_t mockSpirvData[mockSpirvDataSize]{0};
-    elfEncoder.appendSection(Elf::SHT_OPENCL_SPIRV, Elf::SectionNamesOpenCl::spirvObject, ArrayRef<const uint8_t>::fromAny(mockSpirvData, mockSpirvDataSize));
+    elfEncoder.appendSection(Elf::SHT_OPENCL_SPIRV, Elf::SectionNamesOpenCl::spirvObject, reinterpretSpan<const uint8_t>(mockSpirvData, mockSpirvDataSize));
     auto elfData = elfEncoder.encode();
     const unsigned char *binaries[] = {elfData.data()};
     size_t lengths[] = {elfData.size()};
@@ -3227,11 +3228,11 @@ kernels:
     uint8_t kernelIsa[8]{0U};
     ZebinTestData::ValidEmptyProgram zebin;
     zebin.removeSection(NEO::Zebin::Elf::SectionHeaderTypeZebin::SHT_ZEBIN_ZEINFO, NEO::Zebin::Elf::SectionNames::zeInfo);
-    zebin.appendSection(NEO::Zebin::Elf::SectionHeaderTypeZebin::SHT_ZEBIN_ZEINFO, NEO::Zebin::Elf::SectionNames::zeInfo, ArrayRef<const uint8_t>::fromAny(validZeInfo.data(), validZeInfo.size()));
+    zebin.appendSection(NEO::Zebin::Elf::SectionHeaderTypeZebin::SHT_ZEBIN_ZEINFO, NEO::Zebin::Elf::SectionNames::zeInfo, reinterpretSpan<const uint8_t>(validZeInfo));
     zebin.appendSection(NEO::Elf::SHT_PROGBITS, NEO::Zebin::Elf::SectionNames::textPrefix.str() + "kernel_bindless", {kernelIsa, sizeof(kernelIsa)});
     constexpr auto mockSpirvDataSize = 0x10;
     uint8_t mockSpirvData[mockSpirvDataSize]{0};
-    zebin.appendSection(Elf::SHT_OPENCL_SPIRV, Elf::SectionNamesOpenCl::spirvObject, ArrayRef<const uint8_t>::fromAny(mockSpirvData, mockSpirvDataSize));
+    zebin.appendSection(Elf::SHT_OPENCL_SPIRV, Elf::SectionNamesOpenCl::spirvObject, reinterpretSpan<const uint8_t>(mockSpirvData, mockSpirvDataSize));
     zebin.elfHeader->machine = NEO::defaultHwInfo->platform.eProductFamily;
 
     cl_int retVal = CL_INVALID_BINARY;
@@ -3282,10 +3283,10 @@ struct SpecializationConstantCompilerInterfaceMock : public CompilerInterface {
     TranslationErrorCode retVal = TranslationErrorCode::success;
     int counter = 0;
     const char *spirV = nullptr;
-    TranslationErrorCode getSpecConstantsInfo(const NEO::Device &device, ArrayRef<const char> srcSpirV, SpecConstantInfo &output,
+    TranslationErrorCode getSpecConstantsInfo(const NEO::Device &device, std::span<const char> srcSpirV, SpecConstantInfo &output,
                                               IGC::CodeType::CodeType_t srcCodeType) override {
         counter++;
-        spirV = srcSpirV.begin();
+        spirV = srcSpirV.data();
         return retVal;
     }
     void returnError() {
@@ -3953,7 +3954,7 @@ kernels:
     constexpr auto numBits = is32bit ? Elf::EI_CLASS_32 : Elf::EI_CLASS_64;
     MockElfEncoder<numBits> elfEncoder;
     elfEncoder.getElfFileHeader().type = NEO::Elf::ET_REL;
-    elfEncoder.appendSection(Zebin::Elf::SectionHeaderTypeZebin::SHT_ZEBIN_ZEINFO, Zebin::Elf::SectionNames::zeInfo, ArrayRef<const uint8_t>::fromAny(invalidZeInfo.data(), invalidZeInfo.size()));
+    elfEncoder.appendSection(Zebin::Elf::SectionHeaderTypeZebin::SHT_ZEBIN_ZEINFO, Zebin::Elf::SectionNames::zeInfo, reinterpretSpan<const uint8_t>(invalidZeInfo));
     auto storage = elfEncoder.encode();
     buildInfo.unpackedDeviceBinary.reset(reinterpret_cast<char *>(storage.data()));
     buildInfo.unpackedDeviceBinarySize = storage.size();
@@ -3993,7 +3994,7 @@ kernels_misc_info:
     constexpr auto numBits = is32bit ? Elf::EI_CLASS_32 : Elf::EI_CLASS_64;
     MockElfEncoder<numBits> elfEncoder;
     elfEncoder.getElfFileHeader().type = NEO::Elf::ET_REL;
-    elfEncoder.appendSection(Zebin::Elf::SectionHeaderTypeZebin::SHT_ZEBIN_ZEINFO, Zebin::Elf::SectionNames::zeInfo, ArrayRef<const uint8_t>::fromAny(zeInfo.data(), zeInfo.size()));
+    elfEncoder.appendSection(Zebin::Elf::SectionHeaderTypeZebin::SHT_ZEBIN_ZEINFO, Zebin::Elf::SectionNames::zeInfo, reinterpretSpan<const uint8_t>(zeInfo));
     auto storage = elfEncoder.encode();
     buildInfo.unpackedDeviceBinary.reset(reinterpret_cast<char *>(storage.data()));
     buildInfo.unpackedDeviceBinarySize = storage.size();

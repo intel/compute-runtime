@@ -13,7 +13,10 @@
 #include "shared/source/helpers/compiler_product_helper.h"
 #include "shared/source/helpers/ptr_math.h"
 #include "shared/source/helpers/string.h"
+#include "shared/source/utilities/span_helper.h"
 #include "shared/test/common/mocks/mock_elf.h"
+
+#include <span>
 
 namespace ZebinTestData {
 using ElfIdentifierClass = NEO::Elf::ElfIdentifierClass;
@@ -45,17 +48,17 @@ void ValidEmptyProgram<numBits>::recalcPtr() {
     elfHeader = reinterpret_cast<NEO::Elf::ElfFileHeader<numBits> *>(storage.data());
 }
 
-template NEO::Elf::ElfSectionHeader<ElfIdentifierClass::EI_CLASS_32> &ValidEmptyProgram<ElfIdentifierClass::EI_CLASS_32>::appendSection(uint32_t sectionType, NEO::ConstStringRef sectionLabel, const ArrayRef<const uint8_t> sectionData);
-template NEO::Elf::ElfSectionHeader<ElfIdentifierClass::EI_CLASS_64> &ValidEmptyProgram<ElfIdentifierClass::EI_CLASS_64>::appendSection(uint32_t sectionType, NEO::ConstStringRef sectionLabel, const ArrayRef<const uint8_t> sectionData);
+template NEO::Elf::ElfSectionHeader<ElfIdentifierClass::EI_CLASS_32> &ValidEmptyProgram<ElfIdentifierClass::EI_CLASS_32>::appendSection(uint32_t sectionType, NEO::ConstStringRef sectionLabel, const std::span<const uint8_t> sectionData);
+template NEO::Elf::ElfSectionHeader<ElfIdentifierClass::EI_CLASS_64> &ValidEmptyProgram<ElfIdentifierClass::EI_CLASS_64>::appendSection(uint32_t sectionType, NEO::ConstStringRef sectionLabel, const std::span<const uint8_t> sectionData);
 template <ElfIdentifierClass numBits>
-NEO::Elf::ElfSectionHeader<numBits> &ValidEmptyProgram<numBits>::appendSection(uint32_t sectionType, NEO::ConstStringRef sectionLabel, const ArrayRef<const uint8_t> sectionData) {
+NEO::Elf::ElfSectionHeader<numBits> &ValidEmptyProgram<numBits>::appendSection(uint32_t sectionType, NEO::ConstStringRef sectionLabel, const std::span<const uint8_t> sectionData) {
     std::string err, warn;
     auto decoded = NEO::Elf::decodeElf<numBits>(storage, err, warn);
     NEO::Elf::ElfEncoder<numBits> enc;
     enc.getElfFileHeader() = *decoded.elfFileHeader;
     int sectionIt = 0;
     auto sectionHeaderNamesData = decoded.sectionHeaders[decoded.elfFileHeader->shStrNdx].data;
-    NEO::ConstStringRef sectionHeaderNamesString(reinterpret_cast<const char *>(sectionHeaderNamesData.begin()), sectionHeaderNamesData.size());
+    NEO::ConstStringRef sectionHeaderNamesString(reinterpret_cast<const char *>(sectionHeaderNamesData.data()), sectionHeaderNamesData.size());
     for (const auto &section : decoded.sectionHeaders) {
         switch (section.header->type) {
         case NEO::Elf::SHN_UNDEF:
@@ -76,7 +79,7 @@ NEO::Elf::ElfSectionHeader<numBits> &ValidEmptyProgram<numBits>::appendSection(u
     recalcPtr();
     decoded = NEO::Elf::decodeElf<numBits>(storage, err, warn);
     sectionHeaderNamesData = decoded.sectionHeaders[decoded.elfFileHeader->shStrNdx].data;
-    sectionHeaderNamesString = NEO::ConstStringRef(reinterpret_cast<const char *>(sectionHeaderNamesData.begin()), sectionHeaderNamesData.size());
+    sectionHeaderNamesString = NEO::ConstStringRef(reinterpret_cast<const char *>(sectionHeaderNamesData.data()), sectionHeaderNamesData.size());
     for (const auto &section : decoded.sectionHeaders) {
         if ((sectionType == section.header->type) && (sectionLabel == sectionHeaderNamesString.data() + section.header->name)) {
             return const_cast<NEO::Elf::ElfSectionHeader<numBits> &>(*section.header);
@@ -95,7 +98,7 @@ void ValidEmptyProgram<numBits>::removeSection(uint32_t sectionType, NEO::ConstS
     enc.getElfFileHeader() = *decoded.elfFileHeader;
     int sectionIt = 0;
     auto sectionHeaderNamesData = decoded.sectionHeaders[decoded.elfFileHeader->shStrNdx].data;
-    NEO::ConstStringRef sectionHeaderNamesString(reinterpret_cast<const char *>(sectionHeaderNamesData.begin()), sectionHeaderNamesData.size());
+    NEO::ConstStringRef sectionHeaderNamesString(reinterpret_cast<const char *>(sectionHeaderNamesData.data()), sectionHeaderNamesData.size());
     for (const auto &section : decoded.sectionHeaders) {
         bool add = true;
         switch (section.header->type) {
@@ -150,7 +153,7 @@ ZebinWithExternalFunctionsInfo::ZebinWithExternalFunctionsInfo() {
     symbols[1].size = 16;
     symbols[1].value = 16;
     elfEncoder.appendSection(NEO::Elf::SHT_SYMTAB, NEO::Zebin::Elf::SectionNames::symtab,
-                             ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(symbols), sizeof(symbols)));
+                             reinterpretSpan<const uint8_t>(symbols));
 
     NEO::Elf::ElfRel<NEO::Elf::EI_CLASS_64> extFuncSegReloc = {}; // fun0 calls fun1
     extFuncSegReloc.offset = 0x8;
@@ -316,27 +319,27 @@ ZebinCopyBufferModule<numBits>::ZebinCopyBufferModule(const NEO::HardwareInfo &h
     this->elfHeader = reinterpret_cast<NEO::Elf::ElfFileHeader<numBits> *>(storage.data());
 }
 
-size_t writeElfNote(ArrayRef<uint8_t> dst, ArrayRef<const uint8_t> desc, NEO::ConstStringRef name, uint32_t type) {
+size_t writeElfNote(std::span<uint8_t> dst, std::span<const uint8_t> desc, NEO::ConstStringRef name, uint32_t type) {
     auto noteSize = sizeof(NEO::Elf::ElfNoteSection) + alignUp(desc.size(), 4U) + alignUp(name.size() + 1U, 4U);
     UNRECOVERABLE_IF(dst.size() < noteSize)
 
-    memset(dst.begin(), 0, noteSize);
-    auto note = reinterpret_cast<NEO::Elf::ElfNoteSection *>(dst.begin());
+    memset(dst.data(), 0, noteSize);
+    auto note = reinterpret_cast<NEO::Elf::ElfNoteSection *>(dst.data());
     note->descSize = static_cast<uint32_t>(desc.size());
     note->nameSize = static_cast<uint32_t>(name.size() + 1U);
     note->type = type;
-    auto noteName = ptrOffset(dst.begin(), sizeof(NEO::Elf::ElfNoteSection));
-    std::memcpy(noteName, name.begin(), name.size());
+    auto noteName = ptrOffset(dst.data(), sizeof(NEO::Elf::ElfNoteSection));
+    std::memcpy(noteName, name.data(), name.size());
     auto noteDesc = ptrOffset(noteName, note->nameSize);
-    std::memcpy(noteDesc, desc.begin(), desc.size());
+    std::memcpy(noteDesc, desc.data(), desc.size());
     return noteSize;
 }
 
-size_t writeIntelGTNote(ArrayRef<uint8_t> dst, NEO::Zebin::Elf::IntelGTSectionType sectionType, ArrayRef<const uint8_t> desc) {
+size_t writeIntelGTNote(std::span<uint8_t> dst, NEO::Zebin::Elf::IntelGTSectionType sectionType, std::span<const uint8_t> desc) {
     return writeElfNote(dst, desc, NEO::Zebin::Elf::intelGTNoteOwnerName, static_cast<uint32_t>(sectionType));
 }
 
-size_t writeIntelGTVersionNote(ArrayRef<uint8_t> dst, NEO::ConstStringRef version) {
+size_t writeIntelGTVersionNote(std::span<uint8_t> dst, NEO::ConstStringRef version) {
     std::vector<uint8_t> desc(version.length() + 1U, 0U);
     memcpy_s(desc.data(), desc.size(), version.begin(), version.length());
     return writeIntelGTNote(dst, NEO::Zebin::Elf::zebinVersion, {desc.data(), desc.size()});
@@ -346,11 +349,11 @@ std::vector<uint8_t> createIntelGTNoteSection(NEO::ConstStringRef version, AOT::
     const size_t noteSectionSize = sizeof(NEO::Elf::ElfNoteSection) * 2 + 8U * 2 + alignUp(version.length() + 1, 4U) + sizeof(AOT::PRODUCT_CONFIG);
     std::vector<uint8_t> intelGTNotesSection(noteSectionSize, 0);
     size_t noteOffset = 0U;
-    noteOffset += writeIntelGTVersionNote(ArrayRef<uint8_t>(ptrOffset(intelGTNotesSection.data(), noteOffset), intelGTNotesSection.size() - noteOffset), version);
+    noteOffset += writeIntelGTVersionNote(std::span<uint8_t>(intelGTNotesSection).subspan(noteOffset), version);
 
-    writeIntelGTNote(ArrayRef<uint8_t>(ptrOffset(intelGTNotesSection.data(), noteOffset), intelGTNotesSection.size() - noteOffset),
+    writeIntelGTNote(std::span<uint8_t>(intelGTNotesSection).subspan(noteOffset),
                      NEO::Zebin::Elf::IntelGTSectionType::productConfig,
-                     ArrayRef<const uint8_t>::fromAny(&productConfig, 1U));
+                     reinterpretSpan<const uint8_t>(&productConfig, 1U));
     return intelGTNotesSection;
 }
 
@@ -358,19 +361,19 @@ std::vector<uint8_t> createIntelGTNoteSection(PRODUCT_FAMILY productFamily, GFXC
     const size_t noteSectionSize = sizeof(NEO::Elf::ElfNoteSection) * 4U + 4U * 8U + 3U * 4U + alignUp(version.length() + 1, 4U);
     std::vector<uint8_t> intelGTNotes(noteSectionSize, 0);
     size_t noteOffset = 0U;
-    noteOffset += writeIntelGTNote(ArrayRef<uint8_t>(ptrOffset(intelGTNotes.data(), noteOffset), intelGTNotes.size() - noteOffset),
+    noteOffset += writeIntelGTNote(std::span<uint8_t>(intelGTNotes).subspan(noteOffset),
                                    NEO::Zebin::Elf::productFamily,
-                                   ArrayRef<const uint8_t>::fromAny(&productFamily, 1U));
+                                   reinterpretSpan<const uint8_t>(&productFamily, 1U));
 
-    noteOffset += writeIntelGTNote(ArrayRef<uint8_t>(ptrOffset(intelGTNotes.data(), noteOffset), intelGTNotes.size() - noteOffset),
+    noteOffset += writeIntelGTNote(std::span<uint8_t>(intelGTNotes).subspan(noteOffset),
                                    NEO::Zebin::Elf::gfxCore,
-                                   ArrayRef<const uint8_t>::fromAny(&coreFamily, 1U));
+                                   reinterpretSpan<const uint8_t>(&coreFamily, 1U));
 
-    noteOffset += writeIntelGTNote(ArrayRef<uint8_t>(ptrOffset(intelGTNotes.data(), noteOffset), intelGTNotes.size() - noteOffset),
+    noteOffset += writeIntelGTNote(std::span<uint8_t>(intelGTNotes).subspan(noteOffset),
                                    NEO::Zebin::Elf::targetMetadata,
-                                   ArrayRef<const uint8_t>::fromAny(&flags.packed, 1U));
+                                   reinterpretSpan<const uint8_t>(&flags.packed, 1U));
 
-    writeIntelGTVersionNote(ArrayRef<uint8_t>(ptrOffset(intelGTNotes.data(), noteOffset), intelGTNotes.size() - noteOffset),
+    writeIntelGTVersionNote(std::span<uint8_t>(intelGTNotes).subspan(noteOffset),
                             version);
     return intelGTNotes;
 }

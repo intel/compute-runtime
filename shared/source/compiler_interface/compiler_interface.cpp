@@ -30,6 +30,7 @@
 #include "ocl_igc_interface/platform_helper.h"
 
 #include <fstream>
+#include <span>
 
 namespace NEO {
 SpinLock CompilerInterface::spinlock;
@@ -85,9 +86,9 @@ TranslationErrorCode CompilerInterface::build(
     }
 
     auto *igcMain = igc.entryPoint.get();
-    auto inSrc = CIF::Builtins::CreateConstBuffer(igcMain, input.src.begin(), input.src.size());
-    auto fclOptions = CIF::Builtins::CreateConstBuffer(igcMain, input.apiOptions.begin(), input.apiOptions.size());
-    auto fclInternalOptions = CIF::Builtins::CreateConstBuffer(igcMain, input.internalOptions.begin(), input.internalOptions.size());
+    auto inSrc = CIF::Builtins::CreateConstBuffer(igcMain, input.src.data(), input.src.size());
+    auto fclOptions = CIF::Builtins::CreateConstBuffer(igcMain, input.apiOptions.data(), input.apiOptions.size());
+    auto fclInternalOptions = CIF::Builtins::CreateConstBuffer(igcMain, input.internalOptions.data(), input.internalOptions.size());
 
     auto idsBuffer = CIF::Builtins::CreateConstBuffer(igcMain, nullptr, 0);
     auto valuesBuffer = CIF::Builtins::CreateConstBuffer(igcMain, nullptr, 0);
@@ -226,10 +227,10 @@ TranslationErrorCode CompilerInterface::compile(
     } else {
         fclMain = fcl.entryPoint.get();
     }
-    auto fclSrc = CIF::Builtins::CreateConstBuffer(fclMain, input.src.begin(), input.src.size());
+    auto fclSrc = CIF::Builtins::CreateConstBuffer(fclMain, input.src.data(), input.src.size());
     const auto frontendApiOptions = input.getFrontendApiOptions();
     auto fclOptions = CIF::Builtins::CreateConstBuffer(fclMain, frontendApiOptions.data(), frontendApiOptions.size());
-    auto fclInternalOptions = CIF::Builtins::CreateConstBuffer(fclMain, input.internalOptions.begin(), input.internalOptions.size());
+    auto fclInternalOptions = CIF::Builtins::CreateConstBuffer(fclMain, input.internalOptions.data(), input.internalOptions.size());
 
     CIF::RAII::UPtr_t<NEO::OclTranslationOutputTag> fclOutput;
     if (this->useIgcAsFcl(&device)) {
@@ -274,7 +275,7 @@ TranslationErrorCode CompilerInterface::link(
         kernelFileHash = cache->getCachedFileName(device.getHardwareInfo(),
                                                   input.src,
                                                   input.apiOptions,
-                                                  input.internalOptions, ArrayRef<const char>(), ArrayRef<const char>(), igc.revision, igc.igcRegKeys, igc.libSize, igc.libMTime);
+                                                  input.internalOptions, std::span<const char>(), std::span<const char>(), igc.revision, igc.igcRegKeys, igc.libSize, igc.libMTime);
 
         bool success = CompilerCacheHelper::loadCacheAndSetOutput(*cache, kernelFileHash, output);
         if (success) {
@@ -283,9 +284,9 @@ TranslationErrorCode CompilerInterface::link(
     }
 
     auto *igcMain = igc.entryPoint.get();
-    auto inSrc = CIF::Builtins::CreateConstBuffer(igcMain, input.src.begin(), input.src.size());
-    auto igcOptions = CIF::Builtins::CreateConstBuffer(igcMain, input.apiOptions.begin(), input.apiOptions.size());
-    auto igcInternalOptions = CIF::Builtins::CreateConstBuffer(igcMain, input.internalOptions.begin(), input.internalOptions.size());
+    auto inSrc = CIF::Builtins::CreateConstBuffer(igcMain, input.src.data(), input.src.size());
+    auto igcOptions = CIF::Builtins::CreateConstBuffer(igcMain, input.apiOptions.data(), input.apiOptions.size());
+    auto igcInternalOptions = CIF::Builtins::CreateConstBuffer(igcMain, input.internalOptions.data(), input.internalOptions.size());
 
     if (inSrc == nullptr) {
         return TranslationErrorCode::unknownError;
@@ -328,7 +329,7 @@ TranslationErrorCode CompilerInterface::link(
     return TranslationErrorCode::success;
 }
 
-TranslationErrorCode CompilerInterface::getSpecConstantsInfo(const NEO::Device &device, ArrayRef<const char> src, SpecConstantInfo &output,
+TranslationErrorCode CompilerInterface::getSpecConstantsInfo(const NEO::Device &device, std::span<const char> src, SpecConstantInfo &output,
                                                              IGC::CodeType::CodeType_t srcCodeType) {
     if (false == isIgcAvailable(&device)) {
         return TranslationErrorCode::compilerNotAvailable;
@@ -337,7 +338,7 @@ TranslationErrorCode CompilerInterface::getSpecConstantsInfo(const NEO::Device &
     auto igcTranslationCtx = createIgcTranslationCtx(device, srcCodeType, IGC::CodeType::oclGenBin);
 
     auto *igcMain = getIgc(&device)->entryPoint.get();
-    auto inSrc = CIF::Builtins::CreateConstBuffer(igcMain, src.begin(), src.size());
+    auto inSrc = CIF::Builtins::CreateConstBuffer(igcMain, src.data(), src.size());
     output.idsBuffer = CIF::Builtins::CreateConstBuffer(igcMain, nullptr, 0);
     output.sizesBuffer = CIF::Builtins::CreateConstBuffer(igcMain, nullptr, 0);
 
@@ -359,9 +360,9 @@ TranslationErrorCode CompilerInterface::createLibrary(
     }
 
     auto *igcMain = getIgc(&device)->entryPoint.get();
-    auto igcSrc = CIF::Builtins::CreateConstBuffer(igcMain, input.src.begin(), input.src.size());
-    auto igcOptions = CIF::Builtins::CreateConstBuffer(igcMain, input.apiOptions.begin(), input.apiOptions.size());
-    auto igcInternalOptions = CIF::Builtins::CreateConstBuffer(igcMain, input.internalOptions.begin(), input.internalOptions.size());
+    auto igcSrc = CIF::Builtins::CreateConstBuffer(igcMain, input.src.data(), input.src.size());
+    auto igcOptions = CIF::Builtins::CreateConstBuffer(igcMain, input.apiOptions.data(), input.apiOptions.size());
+    auto igcInternalOptions = CIF::Builtins::CreateConstBuffer(igcMain, input.internalOptions.data(), input.internalOptions.size());
 
     auto intermediateRepresentation = IGC::CodeType::llvmBc;
     auto igcTranslationCtx = createIgcTranslationCtx(device, IGC::CodeType::elf, intermediateRepresentation);

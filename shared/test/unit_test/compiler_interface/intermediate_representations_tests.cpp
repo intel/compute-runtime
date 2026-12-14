@@ -6,16 +6,18 @@
  */
 
 #include "shared/source/compiler_interface/intermediate_representations.h"
+#include "shared/source/utilities/span_helper.h"
 #include "shared/test/common/helpers/spirv_test_helper.h"
 #include "shared/test/common/test_macros/test.h"
 
 #include <cstring>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
 
 TEST(HasSameMagic, WhenMagicIsMatchedThenReturnTrue) {
-    EXPECT_TRUE(NEO::hasSameMagic("abcd", ArrayRef<const char>("abcdefg").toArrayRef<const uint8_t>()));
+    EXPECT_TRUE(NEO::hasSameMagic("abcd", reinterpretSpan<const uint8_t>("abcdefg")));
 }
 
 TEST(HasSameMagic, WhenBinaryIsNullptrThenReturnFalse) {
@@ -23,11 +25,11 @@ TEST(HasSameMagic, WhenBinaryIsNullptrThenReturnFalse) {
 }
 
 TEST(HasSameMagic, WhenBinaryIsShorterThanExpectedMagicThenReturnFalse) {
-    EXPECT_FALSE(NEO::hasSameMagic("abcd", ArrayRef<const char>("ab").toArrayRef<const uint8_t>()));
+    EXPECT_FALSE(NEO::hasSameMagic("abcd", reinterpretSpan<const uint8_t>("ab")));
 }
 
 TEST(HasSameMagic, WhenMagicIsNotMatchedThenReturnFalse) {
-    EXPECT_FALSE(NEO::hasSameMagic("abcd", ArrayRef<const char>("abcefg").toArrayRef<const uint8_t>()));
+    EXPECT_FALSE(NEO::hasSameMagic("abcd", reinterpretSpan<const uint8_t>("abcefg")));
 }
 
 static constexpr uint8_t llvmBinary[] = "BC\xc0\xde     ";
@@ -37,11 +39,11 @@ TEST(IsLlvmBitcode, WhenLlvmMagicWasFoundThenBinaryIsValidLLvm) {
 }
 
 TEST(IsLlvmBitcode, WhenBinaryIsNullptrThenBinaryIsNotValidLLvm) {
-    EXPECT_FALSE(NEO::isLlvmBitcode(ArrayRef<const uint8_t>()));
+    EXPECT_FALSE(NEO::isLlvmBitcode(std::span<const uint8_t>()));
 }
 
 TEST(IsLlvmBitcode, WhenBinaryIsShorterThanLllvMagicThenBinaryIsNotValidLLvm) {
-    EXPECT_FALSE(NEO::isLlvmBitcode(ArrayRef<const uint8_t>(llvmBinary, 2)));
+    EXPECT_FALSE(NEO::isLlvmBitcode(std::span<const uint8_t>(llvmBinary, 2)));
 }
 
 TEST(IsLlvmBitcode, WhenBinaryDoesNotContainLllvMagicThenBinaryIsNotValidLLvm) {
@@ -53,16 +55,16 @@ static constexpr uint32_t spirv[16] = {0x03022307};
 static constexpr uint32_t spirvInvEndianes[16] = {0x07230203};
 
 TEST(IsSpirVBitcode, WhenSpirvMagicWasFoundThenBinaryIsValidSpirv) {
-    EXPECT_TRUE(NEO::isSpirVBitcode(ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(&spirv), sizeof(spirv))));
-    EXPECT_TRUE(NEO::isSpirVBitcode(ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(&spirvInvEndianes), sizeof(spirvInvEndianes))));
+    EXPECT_TRUE(NEO::isSpirVBitcode(std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(&spirv), sizeof(spirv))));
+    EXPECT_TRUE(NEO::isSpirVBitcode(std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(&spirvInvEndianes), sizeof(spirvInvEndianes))));
 }
 
 TEST(IsSpirVBitcode, WhenBinaryIsNullptrThenBinaryIsNotValidSpirv) {
-    EXPECT_FALSE(NEO::isSpirVBitcode(ArrayRef<const uint8_t>()));
+    EXPECT_FALSE(NEO::isSpirVBitcode(std::span<const uint8_t>()));
 }
 
 TEST(IsSpirVBitcode, WhenBinaryIsShorterThanLllvMagicThenBinaryIsNotValidSpirv) {
-    EXPECT_FALSE(NEO::isSpirVBitcode(ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(&spirvInvEndianes), 2)));
+    EXPECT_FALSE(NEO::isSpirVBitcode(std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(&spirvInvEndianes), 2)));
 }
 
 TEST(IsSpirVBitcode, WhenBinaryDoesNotContainLllvMagicThenBinaryIsNotValidSpirv) {
@@ -70,12 +72,12 @@ TEST(IsSpirVBitcode, WhenBinaryDoesNotContainLllvMagicThenBinaryIsNotValidSpirv)
     EXPECT_FALSE(NEO::isSpirVBitcode(notSpirvBinary));
 }
 
-static ArrayRef<const uint8_t> asBinary(const std::vector<uint32_t> &words) {
-    return ArrayRef<const uint8_t>::fromAny(words.data(), words.size());
+static std::span<const uint8_t> asBinary(const std::vector<uint32_t> &words) {
+    return reinterpretSpan<const uint8_t>(words);
 }
 
-static ArrayRef<const uint8_t> asBinary(const std::string &text) {
-    return ArrayRef<const uint8_t>::fromAny(text.data(), text.size());
+static std::span<const uint8_t> asBinary(const std::string &text) {
+    return reinterpretSpan<const uint8_t>(text);
 }
 
 TEST(GetIgcaTargetFromSpirv, WhenModuleHasModuleLevelTargetArchitectureInstructionThenItsTargetIsReturned) {

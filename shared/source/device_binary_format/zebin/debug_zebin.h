@@ -8,7 +8,6 @@
 #pragma once
 #include "shared/source/device_binary_format/elf/elf_decoder.h"
 #include "shared/source/device_binary_format/zebin/zebin_elf.h"
-#include "shared/source/utilities/arrayref.h"
 
 #include <limits>
 #include <span>

@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <span>
 
 using namespace NEO;
 
@@ -267,7 +268,7 @@ TEST_F(L0DebuggerLinuxTest, givenUpstreamDebuggerWhenRegisterElfCalledThenHandle
 
     IsaDebugData::nextDebugDataMapHandle.store(0u);
     const char elfData[] = "01234567890";
-    const ArrayRef<const char> debugZebin(elfData, 10);
+    const std::span<const char> debugZebin(elfData, 10);
     auto handle = device->getL0Debugger()->registerElf(debugZebin);
     EXPECT_EQ(handle, 0u);
     handle = device->getL0Debugger()->registerElf(debugZebin);
@@ -290,7 +291,7 @@ TEST_F(L0DebuggerLinuxTest, givenUpstreamDebuggerWhenRegisterElfCalledThenElfFil
 
     IsaDebugData::nextDebugDataMapHandle.store(0u);
     const char elfData[] = "01234567890";
-    const ArrayRef<const char> debugZebin(elfData, 10);
+    const std::span<const char> debugZebin(elfData, 10);
     std::string expectedFilename = "/tmp/intel-gpu-debugger/12345/elf-0";
 
     NEO::WhiteBox<NEO::DebuggerL0>::initDebuggingInOs(neoDevice->executionEnvironment->rootDeviceEnvironments[0]->osInterface.get());

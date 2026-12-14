@@ -10,6 +10,8 @@
 #include "shared/test/common/mocks/windows/mock_wddm_allocation.h"
 #include "shared/test/common/os_interface/windows/wddm_fixture.h"
 
+#include <span>
+
 using namespace NEO;
 
 struct WddmMemoryOperationsHandlerTest : public WddmTest {
@@ -47,7 +49,7 @@ struct WddmMemoryOperationsHandlerTest : public WddmTest {
 
 TEST_F(WddmMemoryOperationsHandlerTest, givenRegularAllocationWhenMakingResidentAllocationThenMakeResidentIsCalledAndAllocationIsMarkedAsExplicitlyResident) {
     wddmAllocation->setExplicitlyMadeResident(false);
-    EXPECT_EQ(wddmMemoryOperationsHandler->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&allocationPtr, 1), false, false), MemoryOperationsStatus::success);
+    EXPECT_EQ(wddmMemoryOperationsHandler->makeResident(nullptr, std::span<GraphicsAllocation *>(&allocationPtr, 1), false, false), MemoryOperationsStatus::success);
     EXPECT_EQ(wddmMemoryOperationsHandler->isResident(nullptr, *wddmAllocation), MemoryOperationsStatus::success);
     EXPECT_TRUE(wddmAllocation->isExplicitlyMadeResident());
 }
@@ -56,7 +58,7 @@ TEST_F(WddmMemoryOperationsHandlerTest, givenFragmentedAllocationWhenMakingResid
     allocationPtr = wddmFragmentedAllocation.get();
     allocationPtr->setExplicitlyMadeResident(false);
 
-    EXPECT_EQ(wddmMemoryOperationsHandler->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&allocationPtr, 1), false, false), MemoryOperationsStatus::success);
+    EXPECT_EQ(wddmMemoryOperationsHandler->makeResident(nullptr, std::span<GraphicsAllocation *>(&allocationPtr, 1), false, false), MemoryOperationsStatus::success);
     EXPECT_EQ(wddmMemoryOperationsHandler->isResident(nullptr, *wddmFragmentedAllocation), MemoryOperationsStatus::success);
     EXPECT_TRUE(allocationPtr->isExplicitlyMadeResident());
 }
@@ -67,7 +69,7 @@ TEST_F(WddmMemoryOperationsHandlerTest, givenVariousAllocationsWhenMakingResiden
         allocation->setExplicitlyMadeResident(false);
     }
 
-    EXPECT_EQ(wddmMemoryOperationsHandler->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(allocationData), false, false), MemoryOperationsStatus::success);
+    EXPECT_EQ(wddmMemoryOperationsHandler->makeResident(nullptr, std::span<GraphicsAllocation *>(allocationData), false, false), MemoryOperationsStatus::success);
     EXPECT_EQ(wddmMemoryOperationsHandler->isResident(nullptr, *wddmAllocation), MemoryOperationsStatus::success);
     EXPECT_EQ(wddmMemoryOperationsHandler->isResident(nullptr, *wddmFragmentedAllocation), MemoryOperationsStatus::success);
 
@@ -92,7 +94,7 @@ TEST_F(WddmMemoryOperationsHandlerTest, givenAllocationsWithMoreHandlesThanOnSta
         allocations.push_back(std::move(allocation));
     }
 
-    EXPECT_EQ(MemoryOperationsStatus::success, wddmMemoryOperationsHandler->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(allocationPtrs), false, false));
+    EXPECT_EQ(MemoryOperationsStatus::success, wddmMemoryOperationsHandler->makeResident(nullptr, std::span<GraphicsAllocation *>(allocationPtrs), false, false));
     EXPECT_EQ(expectedHandles.size(), wddm->makeResidentResult.handleCount);
     EXPECT_EQ(expectedHandles, wddm->makeResidentResult.handlePack);
 }
@@ -101,7 +103,7 @@ TEST_F(WddmMemoryOperationsHandlerTest, givenRegularAllocationWhenEvictingReside
     wddm->callBaseEvict = true;
     allocationPtr->setExplicitlyMadeResident(false);
 
-    EXPECT_EQ(wddmMemoryOperationsHandler->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&allocationPtr, 1), false, false), MemoryOperationsStatus::success);
+    EXPECT_EQ(wddmMemoryOperationsHandler->makeResident(nullptr, std::span<GraphicsAllocation *>(&allocationPtr, 1), false, false), MemoryOperationsStatus::success);
     EXPECT_TRUE(allocationPtr->isExplicitlyMadeResident());
 
     EXPECT_EQ(wddmMemoryOperationsHandler->evict(nullptr, *wddmAllocation), MemoryOperationsStatus::success);
@@ -114,7 +116,7 @@ TEST_F(WddmMemoryOperationsHandlerTest, givenRegularAllocationWhenEvictingReside
 TEST_F(WddmMemoryOperationsHandlerTest, givenExplicitlyResidentAllocationWhenReleasingExplicitResidencyThenItIsEvicted) {
     wddm->callBaseEvict = true;
     allocationPtr->setExplicitlyMadeResident(false);
-    EXPECT_EQ(wddmMemoryOperationsHandler->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&allocationPtr, 1), false, false), MemoryOperationsStatus::success);
+    EXPECT_EQ(wddmMemoryOperationsHandler->makeResident(nullptr, std::span<GraphicsAllocation *>(&allocationPtr, 1), false, false), MemoryOperationsStatus::success);
 
     EXPECT_EQ(wddmMemoryOperationsHandler->releaseExplicitResidency(nullptr, *wddmAllocation), MemoryOperationsStatus::success);
 
@@ -126,7 +128,7 @@ TEST_F(WddmMemoryOperationsHandlerTest, givenFragmentedAllocationWhenEvictingRes
     allocationPtr = wddmFragmentedAllocation.get();
     allocationPtr->setExplicitlyMadeResident(false);
 
-    EXPECT_EQ(wddmMemoryOperationsHandler->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&allocationPtr, 1), false, false), MemoryOperationsStatus::success);
+    EXPECT_EQ(wddmMemoryOperationsHandler->makeResident(nullptr, std::span<GraphicsAllocation *>(&allocationPtr, 1), false, false), MemoryOperationsStatus::success);
     EXPECT_TRUE(allocationPtr->isExplicitlyMadeResident());
 
     EXPECT_EQ(wddmMemoryOperationsHandler->evict(nullptr, *wddmFragmentedAllocation), MemoryOperationsStatus::success);
@@ -140,7 +142,7 @@ TEST_F(WddmMemoryOperationsHandlerTest, givenVariousAllocationsWhenEvictingResid
         allocation->setExplicitlyMadeResident(false);
     }
     wddm->evictResult.called = 0;
-    EXPECT_EQ(wddmMemoryOperationsHandler->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(allocationData), false, false), MemoryOperationsStatus::success);
+    EXPECT_EQ(wddmMemoryOperationsHandler->makeResident(nullptr, std::span<GraphicsAllocation *>(allocationData), false, false), MemoryOperationsStatus::success);
     EXPECT_TRUE(wddmAllocation->isExplicitlyMadeResident());
     EXPECT_TRUE(wddmFragmentedAllocation->isExplicitlyMadeResident());
 
@@ -164,7 +166,7 @@ TEST_F(WddmMemoryOperationsHandlerTest, givenVariousAllocationsWhenFreeResidentA
         allocation->setExplicitlyMadeResident(false);
     }
     wddm->evictResult.called = 0;
-    EXPECT_EQ(wddmMemoryOperationsHandler->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(allocationData), false, false), MemoryOperationsStatus::success);
+    EXPECT_EQ(wddmMemoryOperationsHandler->makeResident(nullptr, std::span<GraphicsAllocation *>(allocationData), false, false), MemoryOperationsStatus::success);
     EXPECT_TRUE(wddmAllocation->isExplicitlyMadeResident());
     EXPECT_TRUE(wddmFragmentedAllocation->isExplicitlyMadeResident());
 
@@ -190,8 +192,8 @@ TEST_F(WddmMemoryOperationsHandlerTest, givenResidentSharedPhysicalMemoryMapping
     siblingMapping.setSharedPhysicalMemoryMapping(true);
     GraphicsAllocation *siblingMappingPtr = &siblingMapping;
 
-    EXPECT_EQ(MemoryOperationsStatus::success, wddmMemoryOperationsHandler->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&allocationPtr, 1), false, false));
-    EXPECT_EQ(MemoryOperationsStatus::success, wddmMemoryOperationsHandler->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&siblingMappingPtr, 1), false, false));
+    EXPECT_EQ(MemoryOperationsStatus::success, wddmMemoryOperationsHandler->makeResident(nullptr, std::span<GraphicsAllocation *>(&allocationPtr, 1), false, false));
+    EXPECT_EQ(MemoryOperationsStatus::success, wddmMemoryOperationsHandler->makeResident(nullptr, std::span<GraphicsAllocation *>(&siblingMappingPtr, 1), false, false));
 
     EXPECT_EQ(MemoryOperationsStatus::success, wddmMemoryOperationsHandler->free(nullptr, *wddmAllocation));
     EXPECT_EQ(MemoryOperationsStatus::success, wddmMemoryOperationsHandler->isResident(nullptr, siblingMapping));
@@ -205,7 +207,7 @@ TEST_F(WddmMemoryOperationsHandlerTest, givenNotResidentPhysicalAllocationWithHa
     mapping.handle = wddmAllocation->handle;
     mapping.setSharedPhysicalMemoryMapping(true);
     GraphicsAllocation *mappingPtr = &mapping;
-    EXPECT_EQ(MemoryOperationsStatus::success, wddmMemoryOperationsHandler->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&mappingPtr, 1), false, false));
+    EXPECT_EQ(MemoryOperationsStatus::success, wddmMemoryOperationsHandler->makeResident(nullptr, std::span<GraphicsAllocation *>(&mappingPtr, 1), false, false));
 
     wddmAllocation->setExplicitlyMadeResident(false);
     wddmAllocation->getPhysicalMappingsInfo().handlesSharedWithMappings = true;
@@ -219,7 +221,7 @@ TEST_F(WddmMemoryOperationsHandlerTest, givenNotResidentPhysicalAllocationWithPh
     mapping.handle = wddmAllocation->handle;
     mapping.setSharedPhysicalMemoryMapping(true);
     GraphicsAllocation *mappingPtr = &mapping;
-    EXPECT_EQ(MemoryOperationsStatus::success, wddmMemoryOperationsHandler->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&mappingPtr, 1), false, false));
+    EXPECT_EQ(MemoryOperationsStatus::success, wddmMemoryOperationsHandler->makeResident(nullptr, std::span<GraphicsAllocation *>(&mappingPtr, 1), false, false));
 
     wddmAllocation->setExplicitlyMadeResident(false);
     ASSERT_FALSE(wddmAllocation->getPhysicalMappingsInfo().handlesSharedWithMappings);
@@ -258,6 +260,6 @@ TEST_F(WddmMemoryOperationsHandlerTest, givenExplicitlyResidentAllocationsWhenMa
     auto *residentAllocations{static_cast<WddmResidentAllocationsContainerProxy *>(resAlloc)};
     residentAllocations->resourceHandles.push_back(0x42); // avoid quick-return for an empty vector
 
-    EXPECT_EQ(wddmMemoryOperationsHandler->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(allocationData), false, false), MemoryOperationsStatus::outOfMemory);
+    EXPECT_EQ(wddmMemoryOperationsHandler->makeResident(nullptr, std::span<GraphicsAllocation *>(allocationData), false, false), MemoryOperationsStatus::outOfMemory);
     EXPECT_EQ(wddm->evictResult.called, 0U);
 }

@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2021-2025 Intel Corporation
+ * Copyright (C) 2021-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -11,6 +11,8 @@
 #include "shared/test/common/mocks/mock_elf.h"
 #include "shared/test/common/mocks/mock_modules_zebin.h"
 #include "shared/test/common/test_macros/test.h"
+
+#include <span>
 
 using namespace NEO::Zebin::Elf;
 TEST(DebugZebinTest, givenValidZebinThenDebugZebinIsGenerated) {
@@ -26,16 +28,16 @@ TEST(DebugZebinTest, givenValidZebinThenDebugZebinIsGenerated) {
 
     using Segment = NEO::Zebin::Debug::Segments::Segment;
 
-    elfEncoder.appendSection(SHT_PROGBITS, SectionNames::textPrefix.str() + "kernel", ArrayRef<const uint8_t>(kernelISA, sizeof(kernelISA)));
+    elfEncoder.appendSection(SHT_PROGBITS, SectionNames::textPrefix.str() + "kernel", std::span<const uint8_t>(kernelISA, sizeof(kernelISA)));
     auto kernelSectionIndex = elfEncoder.getLastSectionHeaderIndex();
-    elfEncoder.appendSection(SHT_PROGBITS, SectionNames::dataConst, ArrayRef<const uint8_t>(constData, sizeof(constData)));
+    elfEncoder.appendSection(SHT_PROGBITS, SectionNames::dataConst, std::span<const uint8_t>(constData, sizeof(constData)));
     auto constDataSectionIndex = elfEncoder.getLastSectionHeaderIndex();
-    elfEncoder.appendSection(SHT_PROGBITS, SectionNames::dataGlobal, ArrayRef<const uint8_t>(varData, sizeof(varData)));
+    elfEncoder.appendSection(SHT_PROGBITS, SectionNames::dataGlobal, std::span<const uint8_t>(varData, sizeof(varData)));
     auto varDataSectionIndex = elfEncoder.getLastSectionHeaderIndex();
-    elfEncoder.appendSection(SHT_PROGBITS, SectionNames::dataConstString, ArrayRef<const uint8_t>(stringData, sizeof(stringData)));
-    elfEncoder.appendSection(SHT_PROGBITS, SectionNames::debugInfo, ArrayRef<const uint8_t>(debugInfo, sizeof(debugInfo)));
+    elfEncoder.appendSection(SHT_PROGBITS, SectionNames::dataConstString, std::span<const uint8_t>(stringData, sizeof(stringData)));
+    elfEncoder.appendSection(SHT_PROGBITS, SectionNames::debugInfo, std::span<const uint8_t>(debugInfo, sizeof(debugInfo)));
     auto debugInfoSectionIndex = elfEncoder.getLastSectionHeaderIndex();
-    elfEncoder.appendSection(SHT_PROGBITS, SectionNames::debugAbbrev, ArrayRef<const uint8_t>(debugAbbrev, sizeof(debugAbbrev)));
+    elfEncoder.appendSection(SHT_PROGBITS, SectionNames::debugAbbrev, std::span<const uint8_t>(debugAbbrev, sizeof(debugAbbrev)));
     auto debugAbbrevSectionIndex = elfEncoder.getLastSectionHeaderIndex();
     elfEncoder.appendSection(SHT_ZEBIN_ZEINFO, SectionNames::zeInfo, std::string{});
     auto zeInfoSectionIndex = elfEncoder.getLastSectionHeaderIndex();
@@ -118,8 +120,8 @@ TEST(DebugZebinTest, givenValidZebinThenDebugZebinIsGenerated) {
     debugRelocations[6].setSymbolTableIndex(6);
     debugRelocations[6].setRelocationType(R_PER_THREAD_PAYLOAD_OFFSET);
 
-    elfEncoder.appendSection(SHT_SYMTAB, SectionNames::symtab, ArrayRef<const uint8_t>(reinterpret_cast<uint8_t *>(symbols), sizeof(symbols)));
-    auto &relaHeader = elfEncoder.appendSection(SHT_RELA, SpecialSectionNames::relaPrefix.str() + SectionNames::debugInfo.str(), ArrayRef<const uint8_t>(reinterpret_cast<uint8_t *>(debugRelocations), sizeof(debugRelocations)));
+    elfEncoder.appendSection(SHT_SYMTAB, SectionNames::symtab, std::span<const uint8_t>(reinterpret_cast<uint8_t *>(symbols), sizeof(symbols)));
+    auto &relaHeader = elfEncoder.appendSection(SHT_RELA, SpecialSectionNames::relaPrefix.str() + SectionNames::debugInfo.str(), std::span<const uint8_t>(reinterpret_cast<uint8_t *>(debugRelocations), sizeof(debugRelocations)));
     relaHeader.info = debugInfoSectionIndex;
 
     NEO::Zebin::Debug::Segments segments;
@@ -178,7 +180,7 @@ TEST(DebugZebinTest, givenValidZebinThenDebugZebinIsGenerated) {
             fileSzVarData = sectionHeader->size;
             EXPECT_EQ(segments.varData.address, sectionHeader->addr);
         } else if (refSectionName == SectionNames::debugInfo) {
-            auto ptrDebugInfo = sectionData.begin();
+            auto ptrDebugInfo = sectionData.data();
             EXPECT_EQ(segments.nameToSegMap["kernel"].address + symbols[0].value + debugRelocations[0].addend,
                       *reinterpret_cast<const uint64_t *>(ptrDebugInfo + debugRelocations[0].offset));
 
@@ -205,7 +207,7 @@ TEST(DebugZebinTest, givenValidZebinThenDebugZebinIsGenerated) {
         } else if (refSectionName == SectionNames::symtab) {
             using ElfSymbolT = ElfSymbolEntry<EI_CLASS_64>;
             size_t symbolCount = static_cast<size_t>(sectionHeader->size) / static_cast<size_t>(sectionHeader->entsize);
-            ArrayRef<const ElfSymbolT> debugSymbols = {reinterpret_cast<const ElfSymbolT *>(sectionData.begin()), symbolCount};
+            std::span<const ElfSymbolT> debugSymbols = {reinterpret_cast<const ElfSymbolT *>(sectionData.data()), symbolCount};
 
             EXPECT_EQ(7U, debugSymbols.size());
             EXPECT_EQ(segments.nameToSegMap["kernel"].address + symbols[0].value, debugSymbols[0].value);
@@ -219,7 +221,7 @@ TEST(DebugZebinTest, givenValidZebinThenDebugZebinIsGenerated) {
         } else {
             EXPECT_EQ(zebin.sectionHeaders[i].header->size, sectionHeader->size);
             if (sectionHeader->size > 0U) {
-                EXPECT_TRUE(memcmp(zebin.sectionHeaders[i].data.begin(), sectionData.begin(), sectionData.size()) == 0);
+                EXPECT_TRUE(memcmp(zebin.sectionHeaders[i].data.data(), sectionData.data(), sectionData.size()) == 0);
             }
         }
     }
@@ -250,7 +252,7 @@ TEST(DebugZebinTest, givenInvalidZebinThenDebugZebinIsNotGenerated) {
                           'E',
                           'L',
                           'F'};
-    auto debugZebin = NEO::Zebin::Debug::createDebugZebin(ArrayRef<const uint8_t>(notZebin, sizeof(notZebin)), {});
+    auto debugZebin = NEO::Zebin::Debug::createDebugZebin(std::span<const uint8_t>(notZebin, sizeof(notZebin)), {});
     EXPECT_EQ(0U, debugZebin.size());
 }
 
@@ -258,7 +260,7 @@ TEST(DebugZebinTest, givenSymTabShndxUndefinedThenDoNotApplyRelocations) {
     MockElfEncoder<> elfEncoder;
 
     uint8_t kernelISA[8] = {0U};
-    elfEncoder.appendSection(SHT_PROGBITS, SectionNames::textPrefix.str() + "kernel", ArrayRef<const uint8_t>(kernelISA, sizeof(kernelISA)));
+    elfEncoder.appendSection(SHT_PROGBITS, SectionNames::textPrefix.str() + "kernel", std::span<const uint8_t>(kernelISA, sizeof(kernelISA)));
     auto kernelSectionIndex = elfEncoder.getLastSectionHeaderIndex();
 
     using SymbolEntry = ElfSymbolEntry<ElfIdentifierClass::EI_CLASS_64>;
@@ -276,8 +278,8 @@ TEST(DebugZebinTest, givenSymTabShndxUndefinedThenDoNotApplyRelocations) {
     relocation.setSymbolTableIndex(0);
     relocation.setRelocationType(R_ZE_SYM_ADDR);
 
-    elfEncoder.appendSection(SHT_SYMTAB, SectionNames::symtab, ArrayRef<const uint8_t>(reinterpret_cast<uint8_t *>(&symbol), sizeof(symbol)));
-    auto &relaHeader = elfEncoder.appendSection(SHT_RELA, SpecialSectionNames::relaPrefix.str() + SectionNames::textPrefix.str() + "kernel", ArrayRef<const uint8_t>(reinterpret_cast<uint8_t *>(&relocation), sizeof(relocation)));
+    elfEncoder.appendSection(SHT_SYMTAB, SectionNames::symtab, std::span<const uint8_t>(reinterpret_cast<uint8_t *>(&symbol), sizeof(symbol)));
+    auto &relaHeader = elfEncoder.appendSection(SHT_RELA, SpecialSectionNames::relaPrefix.str() + SectionNames::textPrefix.str() + "kernel", std::span<const uint8_t>(reinterpret_cast<uint8_t *>(&relocation), sizeof(relocation)));
     relaHeader.info = kernelSectionIndex;
 
     auto zebin = elfEncoder.encode();

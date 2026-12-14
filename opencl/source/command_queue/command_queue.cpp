@@ -37,7 +37,6 @@
 #include "shared/source/os_interface/product_helper.h"
 #include "shared/source/release_helpers/release_helper/release_helper.h"
 #include "shared/source/utilities/api_intercept.h"
-#include "shared/source/utilities/arrayref.h"
 #include "shared/source/utilities/logger.h"
 #include "shared/source/utilities/pool_allocators.h"
 #include "shared/source/utilities/staging_buffer_manager.h"

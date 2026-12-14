@@ -19,12 +19,13 @@
 
 #include <algorithm>
 #include <iostream>
+#include <span>
 
 namespace NEO {
 ;
 DrmMemoryOperationsHandlerDefault::~DrmMemoryOperationsHandlerDefault() = default;
 
-MemoryOperationsStatus DrmMemoryOperationsHandlerDefault::makeResidentWithinOsContext(OsContext *osContext, ArrayRef<GraphicsAllocation *> gfxAllocations, bool evictable, const bool forcePagingFence, const bool acquireLock) {
+MemoryOperationsStatus DrmMemoryOperationsHandlerDefault::makeResidentWithinOsContext(OsContext *osContext, std::span<GraphicsAllocation *> gfxAllocations, bool evictable, const bool forcePagingFence, const bool acquireLock) {
     std::unique_lock<std::mutex> lock;
     if (acquireLock) {
         lock = std::unique_lock<std::mutex>(this->mutex);
@@ -35,7 +36,7 @@ MemoryOperationsStatus DrmMemoryOperationsHandlerDefault::makeResidentWithinOsCo
     return MemoryOperationsStatus::success;
 }
 
-MemoryOperationsStatus DrmMemoryOperationsHandlerDefault::makeResident(Device *device, ArrayRef<GraphicsAllocation *> gfxAllocations, bool isDummyExecNeeded, const bool forcePagingFence) {
+MemoryOperationsStatus DrmMemoryOperationsHandlerDefault::makeResident(Device *device, std::span<GraphicsAllocation *> gfxAllocations, bool isDummyExecNeeded, const bool forcePagingFence) {
     OsContext *osContext = nullptr;
     auto ret = this->makeResidentWithinOsContext(osContext, gfxAllocations, false, forcePagingFence, true);
     if (!isDummyExecNeeded || ret != MemoryOperationsStatus::success) {
@@ -54,7 +55,7 @@ MemoryOperationsStatus DrmMemoryOperationsHandlerDefault::decompress(Device *dev
     return MemoryOperationsStatus::unsupported;
 }
 
-MemoryOperationsStatus DrmMemoryOperationsHandlerDefault::lock(Device *device, ArrayRef<GraphicsAllocation *> gfxAllocations) {
+MemoryOperationsStatus DrmMemoryOperationsHandlerDefault::lock(Device *device, std::span<GraphicsAllocation *> gfxAllocations) {
     OsContext *osContext = nullptr;
     for (auto gfxAllocation = gfxAllocations.begin(); gfxAllocation != gfxAllocations.end(); gfxAllocation++) {
         (*gfxAllocation)->setLockedMemory(true);
@@ -127,7 +128,7 @@ int DrmMemoryOperationsHandlerDefault::evictImpl(OsContext *osContext, GraphicsA
     return 0;
 }
 
-MemoryOperationsStatus DrmMemoryOperationsHandlerDefault::flushDummyExec(Device *device, ArrayRef<GraphicsAllocation *> gfxAllocations) {
+MemoryOperationsStatus DrmMemoryOperationsHandlerDefault::flushDummyExec(Device *device, std::span<GraphicsAllocation *> gfxAllocations) {
     std::lock_guard<std::mutex> lock(mutex);
     auto memoryManager = reinterpret_cast<DrmMemoryManager *>(device->getMemoryManager());
 

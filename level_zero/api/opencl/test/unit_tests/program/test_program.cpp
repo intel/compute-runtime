@@ -13,6 +13,7 @@
 #include "shared/source/device_binary_format/zebin/zebin_elf.h"
 #include "shared/source/device_binary_format/zebin/zeinfo.h"
 #include "shared/source/helpers/compiler_product_helper.h"
+#include "shared/source/utilities/span_helper.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/mocks/mock_elf.h"
@@ -924,13 +925,13 @@ TEST_F(ClProgramCompileLinkTests, givenLlvmBcLibraryProgramWhenQueryingProgramBi
     const auto binary = getProgramBinary(library);
     std::string decodeErrors;
     std::string decodeWarnings;
-    auto elf = NEO::Elf::decodeElf<NEO::Elf::EI_CLASS_64>(ArrayRef<const uint8_t>(binary.data(), binary.size()), decodeErrors, decodeWarnings);
+    auto elf = NEO::Elf::decodeElf<NEO::Elf::EI_CLASS_64>(binary, decodeErrors, decodeWarnings);
     ASSERT_NE(nullptr, elf.elfFileHeader);
     EXPECT_EQ(NEO::Elf::ET_OPENCL_LIBRARY, elf.elfFileHeader->type);
     const auto irSection = std::ranges::find_if(elf.sectionHeaders, [](const auto &section) { return NEO::Elf::SHT_OPENCL_LLVM_BINARY == section.header->type; });
     ASSERT_NE(elf.sectionHeaders.end(), irSection);
     ASSERT_EQ(sizeof(llvmBcBlob), irSection->data.size());
-    EXPECT_EQ(0, memcmp(llvmBcBlob, irSection->data.begin(), sizeof(llvmBcBlob)));
+    EXPECT_EQ(0, memcmp(llvmBcBlob, irSection->data.data(), sizeof(llvmBcBlob)));
 
     const size_t length = binary.size();
     const unsigned char *binaryData = binary.data();
@@ -955,13 +956,13 @@ TEST_F(ClProgramCompileLinkTests, givenSpirvCompiledObjectWhenQueryingProgramBin
     const auto binary = getProgramBinary(compiledObject);
     std::string decodeErrors;
     std::string decodeWarnings;
-    auto elf = NEO::Elf::decodeElf<NEO::Elf::EI_CLASS_64>(ArrayRef<const uint8_t>(binary.data(), binary.size()), decodeErrors, decodeWarnings);
+    auto elf = NEO::Elf::decodeElf<NEO::Elf::EI_CLASS_64>(binary, decodeErrors, decodeWarnings);
     ASSERT_NE(nullptr, elf.elfFileHeader);
     EXPECT_EQ(NEO::Elf::ET_OPENCL_OBJECTS, elf.elfFileHeader->type);
     const auto irSection = std::ranges::find_if(elf.sectionHeaders, [](const auto &section) { return NEO::Elf::SHT_OPENCL_SPIRV == section.header->type; });
     ASSERT_NE(elf.sectionHeaders.end(), irSection);
     ASSERT_EQ(sizeof(spirvBlob), irSection->data.size());
-    EXPECT_EQ(0, memcmp(spirvBlob, irSection->data.begin(), sizeof(spirvBlob)));
+    EXPECT_EQ(0, memcmp(spirvBlob, irSection->data.data(), sizeof(spirvBlob)));
 
     const size_t length = binary.size();
     const unsigned char *binaryData = binary.data();
@@ -992,11 +993,11 @@ TEST_F(ClProgramCompileLinkTests, givenCompiledObjectWithBuildOptionsWhenProgram
     const auto binary = getProgramBinary(compiledProgram);
     std::string decodeErrors;
     std::string decodeWarnings;
-    auto elf = NEO::Elf::decodeElf<NEO::Elf::EI_CLASS_64>(ArrayRef<const uint8_t>(binary.data(), binary.size()), decodeErrors, decodeWarnings);
+    auto elf = NEO::Elf::decodeElf<NEO::Elf::EI_CLASS_64>(binary, decodeErrors, decodeWarnings);
     ASSERT_NE(nullptr, elf.elfFileHeader);
     const auto optionsSection = std::ranges::find_if(elf.sectionHeaders, [](const auto &section) { return NEO::Elf::SHT_OPENCL_OPTIONS == section.header->type; });
     ASSERT_NE(elf.sectionHeaders.end(), optionsSection);
-    EXPECT_EQ(std::string(compileOptions), std::string(reinterpret_cast<const char *>(optionsSection->data.begin()), optionsSection->data.size()));
+    EXPECT_EQ(std::string(compileOptions), std::string(reinterpret_cast<const char *>(optionsSection->data.data()), optionsSection->data.size()));
 
     const size_t length = binary.size();
     const unsigned char *binaryData = binary.data();
@@ -1108,7 +1109,7 @@ TEST_F(ClProgramCompileLinkTests, givenOclElfCompiledObjectWithoutIrWhenCreatePr
 
     NEO::Elf::ElfEncoder<NEO::Elf::EI_CLASS_64> elfEncoder;
     elfEncoder.getElfFileHeader().type = NEO::Elf::ET_OPENCL_OBJECTS;
-    elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_OPTIONS, NEO::Elf::SectionNamesOpenCl::buildOptions, ArrayRef<const uint8_t>::fromAny("-cl-opt-disable", 15u));
+    elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_OPTIONS, NEO::Elf::SectionNamesOpenCl::buildOptions, reinterpretSpan<const uint8_t>("-cl-opt-disable", 15u));
     const auto binary = elfEncoder.encode();
 
     const size_t length = binary.size();
@@ -1131,7 +1132,7 @@ TEST_F(ClProgramCompileLinkTests, givenOclElfExecutableWhenCreateProgramWithBina
 
     NEO::Elf::ElfEncoder<NEO::Elf::EI_CLASS_64> elfEncoder;
     elfEncoder.getElfFileHeader().type = NEO::Elf::ET_OPENCL_EXECUTABLE;
-    elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, NEO::Elf::SectionNamesOpenCl::spirvObject, ArrayRef<const uint8_t>::fromAny(spirvBlob, sizeof(spirvBlob) / sizeof(spirvBlob[0])));
+    elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, NEO::Elf::SectionNamesOpenCl::spirvObject, reinterpretSpan<const uint8_t>(spirvBlob, sizeof(spirvBlob) / sizeof(spirvBlob[0])));
     const auto binary = elfEncoder.encode();
 
     const size_t length = binary.size();
@@ -1239,7 +1240,7 @@ kernels:
         symbols[1].info = NEO::Elf::SymbolTableType::STT_NOTYPE | NEO::Elf::SymbolTableBind::STB_GLOBAL << 4;
         symbols[1].shndx = NEO::Elf::SHN_UNDEF;
         elfEncoder.appendSection(NEO::Elf::SHT_SYMTAB, NEO::Zebin::Elf::SectionNames::symtab,
-                                 ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(symbols), sizeof(symbols)));
+                                 reinterpretSpan<const uint8_t>(symbols));
 
         NEO::Elf::ElfRel<NEO::Elf::EI_CLASS_64> kernelRelocation = {};
         kernelRelocation.offset = 0x8;

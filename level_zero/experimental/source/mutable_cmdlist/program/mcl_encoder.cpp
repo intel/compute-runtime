@@ -391,9 +391,9 @@ void MclEncoder::parseZebin(std::span<const uint8_t> zebin) {
         auto secNameRef = ConstStringRef(secName);
         if (hdr->type == SHT_REL) {
             auto targetSecName = secNameRef.substr(SectionNames::relTablePrefix.length() - 1); // leave the '.' at the end
-            sectionsElfRelocs[targetSecName.str()] = {reinterpret_cast<const ElfRel *>(data.begin()), hdr->size / hdr->entsize};
+            sectionsElfRelocs[targetSecName.str()] = {reinterpret_cast<const ElfRel *>(data.data()), hdr->size / hdr->entsize};
         } else if (hdr->type == SHT_SYMTAB) {
-            elfSymbols = {reinterpret_cast<const ElfSymbol *>(data.begin()), hdr->size / hdr->entsize};
+            elfSymbols = {reinterpret_cast<const ElfSymbol *>(data.data()), hdr->size / hdr->entsize};
         } else if (hdr->type == SHT_PROGBITS) {
             if (secNameRef == SectionNames::dataConst) {
                 dataConst = data;

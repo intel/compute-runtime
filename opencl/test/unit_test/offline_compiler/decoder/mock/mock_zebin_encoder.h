@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022-2025 Intel Corporation
+ * Copyright (C) 2022-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -9,8 +9,11 @@
 #include "shared/offline_compiler/source/decoder/zebin_manipulator.h"
 #include "shared/offline_compiler/source/ocloc_api.h"
 #include "shared/source/device_binary_format/elf/elf_encoder.h"
+#include "shared/source/utilities/span_helper.h"
 
 #include "opencl/test/unit_test/offline_compiler/decoder/mock/mock_iga_wrapper.h"
+
+#include <span>
 
 template <NEO::Elf::ElfIdentifierClass numBits>
 struct MockZebinEncoder : public NEO::Zebin::Manipulator::ZebinEncoder<numBits> {
@@ -32,7 +35,7 @@ struct MockZebinEncoder : public NEO::Zebin::Manipulator::ZebinEncoder<numBits> 
         this->iga = std::move(iga);
         retValGetIntelGTNotes.resize(1);
         retValGetIntelGTNotes[0].type = NEO::Zebin::Elf::IntelGTSectionType::productFamily;
-        retValGetIntelGTNotes[0].data = ArrayRef<const uint8_t>::fromAny(&productFamily, 1);
+        retValGetIntelGTNotes[0].data = reinterpretSpan<const uint8_t>(&productFamily, 1);
     }
 
     ErrorCode loadSectionsInfo(std::vector<SectionInfo> &sectionInfos) override {
@@ -67,7 +70,7 @@ struct MockZebinEncoder : public NEO::Zebin::Manipulator::ZebinEncoder<numBits> 
         return retValAppendSections;
     }
 
-    std::string parseKernelAssembly(ArrayRef<const char> kernelAssembly) override {
+    std::string parseKernelAssembly(std::span<const char> kernelAssembly) override {
         parseKernelAssemblyCalled = true;
         if (callBaseParseKernelAssembly) {
             return Base::parseKernelAssembly(kernelAssembly);

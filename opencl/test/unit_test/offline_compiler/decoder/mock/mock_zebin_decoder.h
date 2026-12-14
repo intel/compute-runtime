@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022-2025 Intel Corporation
+ * Copyright (C) 2022-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -9,6 +9,8 @@
 #include "shared/offline_compiler/source/decoder/zebin_manipulator.h"
 #include "shared/offline_compiler/source/ocloc_api.h"
 #include "shared/source/device_binary_format/elf/elf_decoder.h"
+
+#include <span>
 
 struct MockIgaWrapper;
 
@@ -30,7 +32,7 @@ struct MockZebinDecoder : public NEO::Zebin::Manipulator::ZebinDecoder<numBits> 
         this->iga = std::move(iga);
     };
 
-    ErrorCode decodeZebin(ArrayRef<const uint8_t> zebin, ElfT &outElf) override {
+    ErrorCode decodeZebin(std::span<const uint8_t> zebin, ElfT &outElf) override {
         if (callBaseDecodeZebin) {
             return Base::decodeZebin(zebin, outElf);
         }

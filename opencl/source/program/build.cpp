@@ -106,8 +106,8 @@ cl_int Program::build(
             inputArgs.internalOptions = std::span<const char>(internalOptions.c_str(), internalOptions.length());
             inputArgs.specializedValues = this->specConstantsValues;
             DBG_LOG(LogApiCalls,
-                    "Build Options", inputArgs.apiOptions.begin(),
-                    "\nBuild Internal Options", inputArgs.internalOptions.begin());
+                    "Build Options", inputArgs.apiOptions.data(),
+                    "\nBuild Internal Options", inputArgs.internalOptions.data());
             NEO::TranslationOutput compilerOuput = {};
 
             for (const auto &clDevice : deviceVector) {

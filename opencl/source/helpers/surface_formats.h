@@ -7,7 +7,6 @@
 
 #pragma once
 #include "shared/source/helpers/surface_format_info.h"
-#include "shared/source/utilities/arrayref.h"
 
 #include "CL/cl.h"
 

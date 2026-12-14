@@ -12,6 +12,8 @@
 #include "level_zero/core/source/image/internal_core_image_ext.h"
 #include "level_zero/core/source/sampler/sampler_hw.h"
 
+#include <span>
+
 namespace L0 {
 template <GFXCORE_FAMILY gfxCoreFamily>
 ze_result_t SamplerCoreFamily<gfxCoreFamily>::initialize(Device *device, const ze_sampler_desc_t *desc) {
@@ -129,7 +131,7 @@ ze_result_t SamplerCoreFamily<gfxCoreFamily>::initialize(Device *device, const z
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
-void SamplerCoreFamily<gfxCoreFamily>::copySamplerStateToDSH(ArrayRef<uint8_t> dynamicStateHeap,
+void SamplerCoreFamily<gfxCoreFamily>::copySamplerStateToDSH(std::span<uint8_t> dynamicStateHeap,
                                                              const uint32_t samplerOffset) {
     using GfxFamily = typename NEO::GfxFamilyMapper<gfxCoreFamily>::GfxFamily;
     using SAMPLER_STATE = typename GfxFamily::SAMPLER_STATE;

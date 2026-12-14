@@ -71,7 +71,7 @@ DG2TEST_F(Dg2UnpackSingleDeviceBinaryAr, WhenFailedToUnpackMatchWithDg2ProductCo
     EXPECT_NE(nullptr, decodedAr.magic);
     bool foundMatch = false;
     for (const auto &file : decodedAr.files) {
-        if (file.fileData.begin() == unpacked.deviceBinary.begin()) {
+        if (file.fileData.data() == unpacked.deviceBinary.data()) {
             foundMatch = true;
             EXPECT_TRUE(file.fileName.startsWith((requiredPointerSize + "." + anotherProductConfig).c_str()));
             break;

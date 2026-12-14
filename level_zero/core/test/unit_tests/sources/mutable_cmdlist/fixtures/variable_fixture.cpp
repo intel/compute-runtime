@@ -14,6 +14,8 @@
 
 #include "level_zero/core/source/event/event.h"
 
+#include <span>
+
 namespace L0 {
 namespace ult {
 
@@ -196,16 +198,16 @@ void VariableFixture::createMutableIndirectOffset() {
     indirectOffsets->workDimensions = offsets.workDimensions;
     fillOffsets(indirectOffsets->globalWorkOffset, offsets.globalWorkOffset, 3);
 
-    ArrayRef<uint8_t> inlineDataRef;
+    std::span<uint8_t> inlineDataRef;
 
     size_t crossThreadDataSize = this->crossThreadDataSize;
     if (this->inlineData) {
         crossThreadDataSize -= this->mutableComputeWalker->getInlineDataSize();
         inlineDataRef = {reinterpret_cast<uint8_t *>(this->mutableComputeWalker->getInlineDataPointer()), this->mutableComputeWalker->getInlineDataSize()};
     }
-    ArrayRef<uint8_t> crossThreadDataRef = {this->crossThreadData.get(), crossThreadDataSize};
+    std::span<uint8_t> crossThreadDataRef = {this->crossThreadData.get(), crossThreadDataSize};
 
-    ArrayRef<uint8_t> perThreadDataRef;
+    std::span<uint8_t> perThreadDataRef;
     if (this->usePerThread) {
         perThreadDataRef = {this->perThreadData.get(), this->perThreadDataSize};
     }

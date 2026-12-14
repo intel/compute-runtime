@@ -9,6 +9,7 @@
 #include "shared/source/os_interface/linux/drm_memory_operations_handler.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 
+#include <span>
 #include <vector>
 
 namespace NEO {
@@ -19,10 +20,10 @@ class DrmMemoryOperationsHandlerDefault : public DrmMemoryOperationsHandler {
     DrmMemoryOperationsHandlerDefault(const RootDeviceEnvironment &rootDeviceEnvironment, uint32_t rootDeviceIndex) : DrmMemoryOperationsHandler(rootDeviceEnvironment, rootDeviceIndex) {}
     ~DrmMemoryOperationsHandlerDefault() override;
 
-    MemoryOperationsStatus makeResidentWithinOsContext(OsContext *osContext, ArrayRef<GraphicsAllocation *> gfxAllocations, bool evictable, const bool forcePagingFence, const bool acquireLock) override;
-    MemoryOperationsStatus makeResident(Device *device, ArrayRef<GraphicsAllocation *> gfxAllocations, bool isDummyExecNeeded, const bool forcePagingFence) override;
+    MemoryOperationsStatus makeResidentWithinOsContext(OsContext *osContext, std::span<GraphicsAllocation *> gfxAllocations, bool evictable, const bool forcePagingFence, const bool acquireLock) override;
+    MemoryOperationsStatus makeResident(Device *device, std::span<GraphicsAllocation *> gfxAllocations, bool isDummyExecNeeded, const bool forcePagingFence) override;
     MemoryOperationsStatus decompress(Device *device, GraphicsAllocation &gfxAllocation) override;
-    MemoryOperationsStatus lock(Device *device, ArrayRef<GraphicsAllocation *> gfxAllocations) override;
+    MemoryOperationsStatus lock(Device *device, std::span<GraphicsAllocation *> gfxAllocations) override;
     MemoryOperationsStatus isResident(Device *device, GraphicsAllocation &gfxAllocation) override;
     MemoryOperationsStatus evictWithinOsContext(OsContext *osContext, GraphicsAllocation &gfxAllocation) override;
     MemoryOperationsStatus evict(Device *device, GraphicsAllocation &gfxAllocation) override;
@@ -31,7 +32,7 @@ class DrmMemoryOperationsHandlerDefault : public DrmMemoryOperationsHandler {
     [[nodiscard]] std::unique_lock<std::mutex> lockHandlerIfUsed() override;
 
     MemoryOperationsStatus evictUnusedAllocations(bool waitForCompletion, bool isLockNeeded) override;
-    MOCKABLE_VIRTUAL MemoryOperationsStatus flushDummyExec(Device *device, ArrayRef<GraphicsAllocation *> gfxAllocations);
+    MOCKABLE_VIRTUAL MemoryOperationsStatus flushDummyExec(Device *device, std::span<GraphicsAllocation *> gfxAllocations);
 
     bool obtainAndResetNewResourcesSinceLastRingSubmit() override;
 

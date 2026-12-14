@@ -19,6 +19,7 @@
 #include "shared/source/helpers/file_io.h"
 #include "shared/source/helpers/product_config_helper.h"
 #include "shared/source/helpers/string.h"
+#include "shared/source/utilities/span_helper.h"
 #include "shared/test/common/helpers/gtest_helpers.h"
 #include "shared/test/common/helpers/mock_file_io.h"
 #include "shared/test/common/helpers/stream_capture.h"
@@ -35,6 +36,7 @@
 #include <algorithm>
 #include <array>
 #include <filesystem>
+#include <span>
 #include <stdexcept>
 #include <string>
 
@@ -739,7 +741,7 @@ __kernel void k(){
     NEO::setIgcDebugVars(prevIgcDebugVars);
 
     std::string decodeErr, decodeWarn;
-    ArrayRef<const uint8_t> rawElf(reinterpret_cast<const uint8_t *>(receivedInput.data()), receivedInput.size());
+    std::span<const uint8_t> rawElf(reinterpret_cast<const uint8_t *>(receivedInput.data()), receivedInput.size());
     auto elf = NEO::Elf::decodeElf(rawElf, decodeErr, decodeWarn);
     ASSERT_NE(nullptr, elf.elfFileHeader) << decodeWarn << " " << decodeErr;
     EXPECT_EQ(NEO::Elf::ET_OPENCL_SOURCE, elf.elfFileHeader->type);
@@ -748,12 +750,12 @@ __kernel void k(){
 
     ASSERT_NE(NEO::Elf::SHN_UNDEF, elf.elfFileHeader->shStrNdx);
     auto sectionNamesSection = elf.sectionHeaders.begin() + elf.elfFileHeader->shStrNdx;
-    auto elfStrings = sectionNamesSection->data.toArrayRef<const char>();
+    auto elfStrings = reinterpretSpan<const char>(sectionNamesSection->data);
     for (const auto &section : elf.sectionHeaders) {
         if (NEO::Elf::SHT_OPENCL_SOURCE == section.header->type) {
             sourceSection = &section;
         } else if (NEO::Elf::SHT_OPENCL_HEADER == section.header->type) {
-            auto sectionName = elfStrings.begin() + section.header->name;
+            auto sectionName = elfStrings.data() + section.header->name;
             if (0 == strcmp("includeA.h", sectionName)) {
                 headerASection = &section;
             } else if (0 == strcmp("includeB.h", sectionName)) {
@@ -766,15 +768,15 @@ __kernel void k(){
 
     ASSERT_NE(nullptr, sourceSection);
     EXPECT_EQ(sourcesLen[0], sourceSection->data.size());
-    EXPECT_STREQ(main, reinterpret_cast<const char *>(sourceSection->data.begin()));
+    EXPECT_STREQ(main, reinterpret_cast<const char *>(sourceSection->data.data()));
 
     ASSERT_NE(nullptr, headerASection);
     EXPECT_EQ(sourcesLen[0], sourceSection->data.size());
-    EXPECT_STREQ(headerA, reinterpret_cast<const char *>(headerASection->data.begin()));
+    EXPECT_STREQ(headerA, reinterpret_cast<const char *>(headerASection->data.data()));
 
     ASSERT_NE(nullptr, headerBSection);
     EXPECT_EQ(sourcesLen[0], sourceSection->data.size());
-    EXPECT_STREQ(headerB, reinterpret_cast<const char *>(headerBSection->data.begin()));
+    EXPECT_STREQ(headerB, reinterpret_cast<const char *>(headerBSection->data.data()));
 
     oclocFreeOutput(&numOutputs, &outputs, &outputsLen, &ouputsNames);
 }
@@ -1160,13 +1162,13 @@ TEST(OclocApiTests, GivenValidCommandLineAndFatBinariesWhenConcatenatingThenNewF
     std::vector<uint8_t> fatBinary1;
     {
         NEO::Ar::ArEncoder arEncoder(true);
-        arEncoder.appendFileEntry(file1Name, ArrayRef<const uint8_t>::fromAny(file1.data(), file1.size()));
+        arEncoder.appendFileEntry(file1Name, reinterpretSpan<const uint8_t>(file1));
         fatBinary1 = arEncoder.encode();
     }
     std::vector<uint8_t> fatBinary2;
     {
         NEO::Ar::ArEncoder arEncoder(true);
-        arEncoder.appendFileEntry(file2Name, ArrayRef<const uint8_t>::fromAny(file2.data(), file2.size()));
+        arEncoder.appendFileEntry(file2Name, reinterpretSpan<const uint8_t>(file2));
         fatBinary2 = arEncoder.encode();
     }
 
@@ -1210,7 +1212,7 @@ TEST(OclocApiTests, GivenValidCommandLineAndFatBinariesWhenConcatenatingThenNewF
     ASSERT_NE(std::numeric_limits<uint32_t>::max(), fatBinaryIdx);
 
     std::string errors, warnings;
-    auto ar = NEO::Ar::decodeAr(ArrayRef<const uint8_t>::fromAny(outputData[fatBinaryIdx], static_cast<size_t>(outputLen[fatBinaryIdx])),
+    auto ar = NEO::Ar::decodeAr(reinterpretSpan<const uint8_t>(outputData[fatBinaryIdx], static_cast<size_t>(outputLen[fatBinaryIdx])),
                                 errors, warnings);
     EXPECT_TRUE(errors.empty());
     EXPECT_TRUE(warnings.empty());
@@ -1221,11 +1223,11 @@ TEST(OclocApiTests, GivenValidCommandLineAndFatBinariesWhenConcatenatingThenNewF
         if (file.fileName == file1Name) {
             hasFatBinary1 = true;
             ASSERT_EQ(file1.size(), file.fileData.size());
-            EXPECT_EQ(0, memcmp(file1.data(), file.fileData.begin(), file1.size()));
+            EXPECT_EQ(0, memcmp(file1.data(), file.fileData.data(), file1.size()));
         } else if (file.fileName == file2Name) {
             hasFatBinary2 = true;
             ASSERT_EQ(file2.size(), file.fileData.size());
-            EXPECT_EQ(0, memcmp(file2.data(), file.fileData.begin(), file2.size()));
+            EXPECT_EQ(0, memcmp(file2.data(), file.fileData.data(), file2.size()));
         }
     }
 

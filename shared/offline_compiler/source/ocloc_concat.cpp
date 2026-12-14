@@ -18,8 +18,10 @@
 #include "shared/source/device_binary_format/zebin/zebin_elf.h"
 #include "shared/source/device_binary_format/zebin/zeinfo_decoder.h"
 #include "shared/source/helpers/product_config_helper.h"
+#include "shared/source/utilities/span_helper.h"
 
 #include <algorithm>
+#include <span>
 
 namespace NEO {
 namespace {
@@ -37,7 +39,7 @@ std::string getIgcaTargetFromElf(std::span<const uint8_t> binary) {
         } else if (Zebin::Elf::SHT_ZEBIN_PISA == section.header->type) {
             igcaTarget = getIgcaTargetFromPisa(section.data);
         } else if (Zebin::Elf::SHT_ZEBIN_ZEINFO == section.header->type) {
-            zeInfo = ConstStringRef(reinterpret_cast<const char *>(section.data.begin()), section.data.size());
+            zeInfo = ConstStringRef(reinterpret_cast<const char *>(section.data.data()), section.data.size());
         }
     }
     if (igcaTarget.empty()) {
@@ -79,7 +81,7 @@ OclocConcat::ErrorCode OclocConcat::initialize(const std::vector<std::string> &a
     return error;
 }
 
-Ar::Ar OclocConcat::decodeAr(ArrayRef<const uint8_t> arFile, std::string &outErrors, std::string &outWarnings) {
+Ar::Ar OclocConcat::decodeAr(std::span<const uint8_t> arFile, std::string &outErrors, std::string &outWarnings) {
     return NEO::Ar::decodeAr(arFile, outErrors, outWarnings);
 }
 
@@ -143,7 +145,7 @@ AOT::PRODUCT_CONFIG OclocConcat::getAOTProductConfigFromBinary(std::span<const u
     bool productConfigFound = false;
     for (auto &note : intelGTNotes) {
         if (note.type == Zebin::Elf::IntelGTSectionType::productConfig) {
-            productConfig = *reinterpret_cast<const AOT::PRODUCT_CONFIG *>(note.data.begin());
+            productConfig = *reinterpret_cast<const AOT::PRODUCT_CONFIG *>(note.data.data());
             productConfigFound = true;
             break;
         }
@@ -159,7 +161,7 @@ OclocConcat::ErrorCode OclocConcat::concatenate() {
     Entries entries;
     for (auto &fileName : fileNamesToConcat) {
         auto file = argHelper->readBinaryFile(fileName);
-        auto fileRef = std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(file.data()), file.size());
+        auto fileRef = reinterpretSpan<const uint8_t>(file);
 
         Entries fileEntries;
         if (NEO::Ar::isAr(fileRef)) {

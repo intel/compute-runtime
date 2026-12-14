@@ -118,8 +118,8 @@ std::optional<ModulesPackageBinary> ModulesPackageBinary::decode(std::span<const
         return ret;
     }
 
-    auto manifest = ModulesPackageManifest::load(std::string_view(reinterpret_cast<const char *>(manifestFileEntry->fileData.begin()), manifestFileEntry->fileData.size()),
-                                                 outErrReason, outWarning);
+    const auto manifestText = reinterpretSpan<const char>(manifestFileEntry->fileData);
+    auto manifest = ModulesPackageManifest::load({manifestText.begin(), manifestText.end()}, outErrReason, outWarning);
     if (false == manifest.has_value()) {
         outErrReason += "NEO::ModulesPackage : Could not load manifest file\n";
         ret.reset();

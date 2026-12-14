@@ -6,8 +6,6 @@
  */
 
 #pragma once
-#include "shared/source/utilities/arrayref.h"
-
 #include "level_zero/core/test/black_box_tests/common/zello_common.h"
 #include "level_zero/core/test/black_box_tests/common/zello_compile.h"
 #include "level_zero/driver_experimental/mcl_ext/zex_mutable_cmdlist_ext.h"
@@ -17,6 +15,7 @@
 #include <chrono>
 #include <memory>
 #include <ostream>
+#include <span>
 #include <unordered_map>
 #include <vector>
 
@@ -138,7 +137,7 @@ class ExecEnv {
 
 class MclProgram {
   public:
-    static MclProgram *loadProgramFromBinary(ArrayRef<const char> programData, ExecEnv *env);
+    static MclProgram *loadProgramFromBinary(std::span<const char> programData, ExecEnv *env);
 
     struct Var {
         std::string name;
@@ -163,7 +162,7 @@ class MclProgram {
     }
 
   protected:
-    MclProgram(ArrayRef<const char> programData, ExecEnv *env);
+    MclProgram(std::span<const char> programData, ExecEnv *env);
 
     std::unordered_map<std::string, zex_variable_handle_t> vars;
     std::vector<const zex_variable_info_t *> varInfoVec;

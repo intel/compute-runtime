@@ -17,6 +17,7 @@
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/helpers/product_config_helper.h"
 #include "shared/source/os_interface/product_helper.h"
+#include "shared/source/utilities/span_helper.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/mocks/mock_execution_environment.h"
@@ -26,8 +27,10 @@
 
 #include "platforms.h"
 
+#include <span>
+
 TEST(IsDeviceBinaryFormatAr, GivenValidBinaryThenReturnTrue) {
-    auto emptyArchive = ArrayRef<const uint8_t>::fromAny(NEO::Ar::arMagic.begin(), NEO::Ar::arMagic.size());
+    auto emptyArchive = reinterpretSpan<const uint8_t>(NEO::Ar::arMagic);
     EXPECT_TRUE(NEO::isDeviceBinaryFormat<NEO::DeviceBinaryFormat::archive>(emptyArchive));
 }
 
@@ -50,7 +53,7 @@ TEST(UnpackSingleDeviceBinaryAr, WhenFailedToDecodeArThenUnpackingFails) {
 }
 
 TEST(UnpackSingleDeviceBinaryAr, WhenFailedToFindMatchingBinariesThenUnpackingFails) {
-    auto emptyArchive = ArrayRef<const uint8_t>::fromAny(NEO::Ar::arMagic.begin(), NEO::Ar::arMagic.size());
+    auto emptyArchive = reinterpretSpan<const uint8_t>(NEO::Ar::arMagic);
     std::string unpackErrors;
     std::string unpackWarnings;
     auto unpackResult = NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::archive>(emptyArchive, "", {}, unpackErrors, unpackWarnings);
@@ -100,7 +103,7 @@ TEST(UnpackSingleDeviceBinaryAr, WhenBinaryWithProductConfigIsFoundThenChooseItA
     auto decodedAr = NEO::Ar::decodeAr(arData, unpackErrors, unpackWarnings);
     EXPECT_NE(nullptr, decodedAr.magic);
     ASSERT_EQ(4U, decodedAr.files.size());
-    EXPECT_EQ(unpacked.deviceBinary.begin(), decodedAr.files[1].fileData.begin());
+    EXPECT_EQ(unpacked.deviceBinary.data(), decodedAr.files[1].fileData.data());
     EXPECT_EQ(unpacked.deviceBinary.size(), decodedAr.files[1].fileData.size());
     EXPECT_EQ(NEO::DeviceBinaryFormat::zebin, unpacked.format);
 }
@@ -174,7 +177,7 @@ TEST(UnpackSingleDeviceBinaryAr, WhenMultipleBinariesMatchedThenChooseBestMatch)
     auto decodedAr = NEO::Ar::decodeAr(arData, unpackErrors, unpackWarnings);
     EXPECT_NE(nullptr, decodedAr.magic);
     ASSERT_EQ(4U, decodedAr.files.size());
-    EXPECT_EQ(unpacked.deviceBinary.begin(), decodedAr.files[3].fileData.begin());
+    EXPECT_EQ(unpacked.deviceBinary.data(), decodedAr.files[3].fileData.data());
     EXPECT_EQ(unpacked.deviceBinary.size(), decodedAr.files[3].fileData.size());
     EXPECT_EQ(NEO::DeviceBinaryFormat::zebin, unpacked.format);
 }
@@ -207,7 +210,7 @@ TEST(UnpackSingleDeviceBinaryAr, WhenBestMatchWithProductFamilyIsntFullMatchThen
     auto decodedAr = NEO::Ar::decodeAr(arData, unpackErrors, unpackWarnings);
     EXPECT_NE(nullptr, decodedAr.magic);
     ASSERT_EQ(3U, decodedAr.files.size());
-    EXPECT_EQ(unpacked.deviceBinary.begin(), decodedAr.files[1].fileData.begin());
+    EXPECT_EQ(unpacked.deviceBinary.data(), decodedAr.files[1].fileData.data());
     EXPECT_EQ(unpacked.deviceBinary.size(), decodedAr.files[1].fileData.size());
     EXPECT_EQ(NEO::DeviceBinaryFormat::zebin, unpacked.format);
 }
@@ -240,7 +243,7 @@ TEST(UnpackSingleDeviceBinaryAr, WhenBestMatchWithProductConfigIsntFullMatchThen
     auto decodedAr = NEO::Ar::decodeAr(arData, unpackErrors, unpackWarnings);
     EXPECT_NE(nullptr, decodedAr.magic);
     ASSERT_EQ(3U, decodedAr.files.size());
-    EXPECT_EQ(unpacked.deviceBinary.begin(), decodedAr.files[1].fileData.begin());
+    EXPECT_EQ(unpacked.deviceBinary.data(), decodedAr.files[1].fileData.data());
     EXPECT_EQ(unpacked.deviceBinary.size(), decodedAr.files[1].fileData.size());
     EXPECT_EQ(NEO::DeviceBinaryFormat::zebin, unpacked.format);
 }
@@ -287,7 +290,7 @@ TEST(UnpackSingleDeviceBinaryAr, WhenFailedToUnpackMatchWithProductConfigThenTry
     auto decodedAr = NEO::Ar::decodeAr(arData, unpackErrors, unpackWarnings);
     EXPECT_NE(nullptr, decodedAr.magic);
     ASSERT_EQ(5U, decodedAr.files.size());
-    EXPECT_EQ(unpacked.deviceBinary.begin(), decodedAr.files[3].fileData.begin());
+    EXPECT_EQ(unpacked.deviceBinary.data(), decodedAr.files[3].fileData.data());
     EXPECT_EQ(unpacked.deviceBinary.size(), decodedAr.files[3].fileData.size());
     EXPECT_EQ(NEO::DeviceBinaryFormat::zebin, unpacked.format);
 }
@@ -322,7 +325,7 @@ TEST(UnpackSingleDeviceBinaryAr, WhenFailedToUnpackBestMatchWithProductFamilyThe
     auto decodedAr = NEO::Ar::decodeAr(arData, unpackErrors, unpackWarnings);
     EXPECT_NE(nullptr, decodedAr.magic);
     ASSERT_EQ(4U, decodedAr.files.size());
-    EXPECT_EQ(unpacked.deviceBinary.begin(), decodedAr.files[1].fileData.begin());
+    EXPECT_EQ(unpacked.deviceBinary.data(), decodedAr.files[1].fileData.data());
     EXPECT_EQ(unpacked.deviceBinary.size(), decodedAr.files[1].fileData.size());
     EXPECT_EQ(NEO::DeviceBinaryFormat::zebin, unpacked.format);
 }
@@ -334,11 +337,11 @@ TEST(UnpackSingleDeviceBinaryAr, WhenDeviceBinaryNotMatchedButIrWithProductFamil
 
     NEO::Elf::ElfEncoder<NEO::Elf::EI_CLASS_64> elfEnc64;
     elfEnc64.getElfFileHeader().type = NEO::Elf::ET_OPENCL_LIBRARY;
-    elfEnc64.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, NEO::Elf::SectionNamesOpenCl::spirvObject, ArrayRef<const uint8_t>::fromAny(NEO::spirvMagic.begin(), NEO::spirvMagic.size()));
+    elfEnc64.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, NEO::Elf::SectionNamesOpenCl::spirvObject, reinterpretSpan<const uint8_t>(NEO::spirvMagic));
     auto elfData = elfEnc64.encode();
 
     NEO::Ar::ArEncoder encoder{true};
-    ASSERT_TRUE(encoder.appendFileEntry(requiredPointerSize + "." + requiredProduct, ArrayRef<const uint8_t>(elfData)));
+    ASSERT_TRUE(encoder.appendFileEntry(requiredPointerSize + "." + requiredProduct, elfData));
 
     NEO::TargetDevice target;
     target.productFamily = static_cast<PRODUCT_FAMILY>(zebin.elfHeader->machine);
@@ -369,11 +372,11 @@ TEST(UnpackSingleDeviceBinaryAr, WhenDeviceBinaryNotMatchedButIrWithProductConfi
 
     NEO::Elf::ElfEncoder<NEO::Elf::EI_CLASS_64> elfEnc64;
     elfEnc64.getElfFileHeader().type = NEO::Elf::ET_OPENCL_LIBRARY;
-    elfEnc64.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, NEO::Elf::SectionNamesOpenCl::spirvObject, ArrayRef<const uint8_t>::fromAny(NEO::spirvMagic.begin(), NEO::spirvMagic.size()));
+    elfEnc64.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, NEO::Elf::SectionNamesOpenCl::spirvObject, reinterpretSpan<const uint8_t>(NEO::spirvMagic));
     auto elfData = elfEnc64.encode();
 
     NEO::Ar::ArEncoder encoder{true};
-    ASSERT_TRUE(encoder.appendFileEntry(requiredPointerSize + "." + requiredProductConfig, ArrayRef<const uint8_t>(elfData)));
+    ASSERT_TRUE(encoder.appendFileEntry(requiredPointerSize + "." + requiredProductConfig, elfData));
 
     NEO::TargetDevice target;
     target.productFamily = static_cast<PRODUCT_FAMILY>(zebin.elfHeader->machine);
@@ -399,12 +402,12 @@ TEST(UnpackSingleDeviceBinaryAr, WhenDeviceBinaryNotMatchedButGenericIrFileAvail
     NEO::Elf::ElfEncoder<NEO::Elf::EI_CLASS_64> elfEncoder;
     elfEncoder.getElfFileHeader().type = NEO::Elf::ET_OPENCL_OBJECTS;
 
-    const auto spirvFile{ArrayRef<const uint8_t>::fromAny(NEO::spirvMagic.begin(), NEO::spirvMagic.size())};
+    const auto spirvFile{reinterpretSpan<const uint8_t>(NEO::spirvMagic)};
     elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, NEO::Elf::SectionNamesOpenCl::spirvObject, spirvFile);
 
     const auto elfData = elfEncoder.encode();
     NEO::Ar::ArEncoder encoder{true};
-    ASSERT_TRUE(encoder.appendFileEntry("generic_ir", ArrayRef<const uint8_t>(elfData)));
+    ASSERT_TRUE(encoder.appendFileEntry("generic_ir", elfData));
 
     NEO::TargetDevice target;
     target.productFamily = static_cast<PRODUCT_FAMILY>(zebin.elfHeader->machine);
@@ -434,7 +437,7 @@ TEST(UnpackSingleDeviceBinaryAr, GivenInvalidGenericIrFileWhenDeviceBinaryNotMat
     elfEncoder.getElfFileHeader().type = NEO::Elf::ET_OPENCL_OBJECTS;
 
     const auto elfData = elfEncoder.encode();
-    ASSERT_TRUE(encoder.appendFileEntry("generic_ir", ArrayRef<const uint8_t>(elfData)));
+    ASSERT_TRUE(encoder.appendFileEntry("generic_ir", elfData));
 
     NEO::TargetDevice target;
     target.productFamily = static_cast<PRODUCT_FAMILY>(zebin.elfHeader->machine);
@@ -464,11 +467,11 @@ TEST(UnpackSingleDeviceBinaryAr, WhenDeviceBinaryMatchedButHasNoIrAndGenericIrFi
     elfEncoderIr.getElfFileHeader().type = NEO::Elf::ET_OPENCL_OBJECTS;
 
     const std::string customSprivContent{"\x07\x23\x02\x03This is a custom file, with SPIR-V magic!"};
-    const auto spirvFile{ArrayRef<const uint8_t>::fromAny(customSprivContent.data(), customSprivContent.size())};
+    const auto spirvFile{reinterpretSpan<const uint8_t>(customSprivContent)};
     elfEncoderIr.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, NEO::Elf::SectionNamesOpenCl::spirvObject, spirvFile);
 
     const auto elfIrData = elfEncoderIr.encode();
-    ASSERT_TRUE(encoder.appendFileEntry("generic_ir", ArrayRef<const uint8_t>(elfIrData)));
+    ASSERT_TRUE(encoder.appendFileEntry("generic_ir", elfIrData));
 
     NEO::TargetDevice target;
     target.productFamily = static_cast<PRODUCT_FAMILY>(zebin.elfHeader->machine);
@@ -485,7 +488,7 @@ TEST(UnpackSingleDeviceBinaryAr, WhenDeviceBinaryMatchedButHasNoIrAndGenericIrFi
     ASSERT_FALSE(unpacked.intermediateRepresentation.empty());
     ASSERT_EQ(customSprivContent.size(), unpacked.intermediateRepresentation.size());
 
-    const auto isSpirvSameAsInGenericIr = std::memcmp(customSprivContent.data(), unpacked.intermediateRepresentation.begin(), customSprivContent.size()) == 0;
+    const auto isSpirvSameAsInGenericIr = std::memcmp(customSprivContent.data(), unpacked.intermediateRepresentation.data(), customSprivContent.size()) == 0;
     EXPECT_TRUE(isSpirvSameAsInGenericIr);
     EXPECT_EQ(IGC::CodeType::spirV, unpacked.intermediateRepresentationCodeType);
     EXPECT_TRUE(unpacked.isIntermediateRepresentationFromGenericIr);
@@ -497,7 +500,7 @@ static std::vector<uint8_t> createGenericIrWithPisa(NEO::ConstStringRef pisa) {
     NEO::Elf::ElfEncoder<NEO::Elf::EI_CLASS_64> elfEncoder;
     elfEncoder.getElfFileHeader().type = NEO::Elf::ET_REL;
     elfEncoder.getElfFileHeader().machine = NEO::Elf::ElfMachine::EM_INTELGT;
-    elfEncoder.appendSection(NEO::Zebin::Elf::SHT_ZEBIN_PISA, NEO::Zebin::Elf::SectionNames::pisa, ArrayRef<const uint8_t>::fromAny(pisa.data(), pisa.size()));
+    elfEncoder.appendSection(NEO::Zebin::Elf::SHT_ZEBIN_PISA, NEO::Zebin::Elf::SectionNames::pisa, reinterpretSpan<const uint8_t>(pisa));
     return elfEncoder.encode();
 }
 
@@ -507,7 +510,7 @@ TEST(UnpackSingleDeviceBinaryAr, WhenDeviceBinaryNotMatchedButGenericIrWithPisaA
     const NEO::ConstStringRef pisa = ".version 1.0;\n.target 60c;\n";
 
     NEO::Ar::ArEncoder encoder{true};
-    ASSERT_TRUE(encoder.appendFileEntry(NEO::Ar::SpecialFileNames::genericIr, ArrayRef<const uint8_t>(createGenericIrWithPisa(pisa))));
+    ASSERT_TRUE(encoder.appendFileEntry(NEO::Ar::SpecialFileNames::genericIr, std::span<const uint8_t>(createGenericIrWithPisa(pisa))));
 
     NEO::TargetDevice target;
     target.productFamily = static_cast<PRODUCT_FAMILY>(zebin.elfHeader->machine);
@@ -522,7 +525,7 @@ TEST(UnpackSingleDeviceBinaryAr, WhenDeviceBinaryNotMatchedButGenericIrWithPisaA
     EXPECT_TRUE(unpackWarnings.empty()) << unpackWarnings;
 
     EXPECT_TRUE(unpacked.deviceBinary.empty());
-    EXPECT_EQ(pisa, NEO::ConstStringRef(reinterpret_cast<const char *>(unpacked.intermediateRepresentation.begin()), unpacked.intermediateRepresentation.size()));
+    EXPECT_EQ(pisa, NEO::ConstStringRef(reinterpret_cast<const char *>(unpacked.intermediateRepresentation.data()), unpacked.intermediateRepresentation.size()));
     EXPECT_EQ(NEO::pisaCodeType, unpacked.intermediateRepresentationCodeType);
 }
 
@@ -532,7 +535,7 @@ TEST(UnpackSingleDeviceBinaryAr, GivenForceCompatibilityModeWhenOnlyGenericIrWit
     const NEO::ConstStringRef pisa = ".version 1.0;\n.target 60c;\n";
 
     NEO::Ar::ArEncoder encoder{true};
-    ASSERT_TRUE(encoder.appendFileEntry(NEO::Ar::SpecialFileNames::genericIr, ArrayRef<const uint8_t>(createGenericIrWithPisa(pisa))));
+    ASSERT_TRUE(encoder.appendFileEntry(NEO::Ar::SpecialFileNames::genericIr, std::span<const uint8_t>(createGenericIrWithPisa(pisa))));
 
     NEO::TargetDevice target;
     target.productFamily = productFamily;
@@ -545,7 +548,7 @@ TEST(UnpackSingleDeviceBinaryAr, GivenForceCompatibilityModeWhenOnlyGenericIrWit
     EXPECT_TRUE(unpackErrors.empty()) << unpackErrors;
 
     EXPECT_TRUE(unpacked.deviceBinary.empty());
-    EXPECT_EQ(pisa, NEO::ConstStringRef(reinterpret_cast<const char *>(unpacked.intermediateRepresentation.begin()), unpacked.intermediateRepresentation.size()));
+    EXPECT_EQ(pisa, NEO::ConstStringRef(reinterpret_cast<const char *>(unpacked.intermediateRepresentation.data()), unpacked.intermediateRepresentation.size()));
     EXPECT_EQ(NEO::pisaCodeType, unpacked.intermediateRepresentationCodeType);
 }
 
@@ -558,7 +561,7 @@ TEST(UnpackSingleDeviceBinaryAr, WhenDeviceBinaryMatchedButHasNoIrAndGenericIrWi
 
     NEO::Ar::ArEncoder encoder{true};
     ASSERT_TRUE(encoder.appendFileEntry(requiredPointerSize + "." + requiredProduct + "." + requiredStepping, zebin.storage));
-    ASSERT_TRUE(encoder.appendFileEntry(NEO::Ar::SpecialFileNames::genericIr, ArrayRef<const uint8_t>(createGenericIrWithPisa(pisa))));
+    ASSERT_TRUE(encoder.appendFileEntry(NEO::Ar::SpecialFileNames::genericIr, std::span<const uint8_t>(createGenericIrWithPisa(pisa))));
 
     NEO::TargetDevice target;
     target.productFamily = static_cast<PRODUCT_FAMILY>(zebin.elfHeader->machine);
@@ -573,13 +576,13 @@ TEST(UnpackSingleDeviceBinaryAr, WhenDeviceBinaryMatchedButHasNoIrAndGenericIrWi
     EXPECT_TRUE(unpackWarnings.empty()) << unpackWarnings;
 
     EXPECT_FALSE(unpacked.deviceBinary.empty());
-    EXPECT_EQ(pisa, NEO::ConstStringRef(reinterpret_cast<const char *>(unpacked.intermediateRepresentation.begin()), unpacked.intermediateRepresentation.size()));
+    EXPECT_EQ(pisa, NEO::ConstStringRef(reinterpret_cast<const char *>(unpacked.intermediateRepresentation.data()), unpacked.intermediateRepresentation.size()));
     EXPECT_EQ(NEO::pisaCodeType, unpacked.intermediateRepresentationCodeType);
 }
 
 TEST(UnpackSingleDeviceBinaryAr, WhenDeviceBinaryMatchedAlreadyHasIrAndGenericIrFileAvailableThenGenericIrIsIgnored) {
     ZebinTestData::ValidEmptyProgram zebin;
-    const auto spirvContent = ArrayRef<const uint8_t>::fromAny(NEO::spirvMagic.begin(), NEO::spirvMagic.size());
+    const auto spirvContent = reinterpretSpan<const uint8_t>(NEO::spirvMagic);
     zebin.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, "spirv", spirvContent);
 
     std::string requiredProduct = NEO::hardwarePrefix[productFamily];
@@ -593,9 +596,9 @@ TEST(UnpackSingleDeviceBinaryAr, WhenDeviceBinaryMatchedAlreadyHasIrAndGenericIr
     elfEncoderIr.getElfFileHeader().type = NEO::Elf::ET_OPENCL_OBJECTS;
     const std::string differentSpirv{"\x07\x23\x02\x03 different-spirv-in-generic-ir"};
     elfEncoderIr.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, NEO::Elf::SectionNamesOpenCl::spirvObject,
-                               ArrayRef<const uint8_t>::fromAny(differentSpirv.data(), differentSpirv.size()));
+                               reinterpretSpan<const uint8_t>(differentSpirv));
     auto elfIrData = elfEncoderIr.encode();
-    ASSERT_TRUE(encoder.appendFileEntry("generic_ir", ArrayRef<const uint8_t>(elfIrData)));
+    ASSERT_TRUE(encoder.appendFileEntry("generic_ir", elfIrData));
 
     NEO::TargetDevice target;
     target.productFamily = static_cast<PRODUCT_FAMILY>(zebin.elfHeader->machine);
@@ -612,7 +615,7 @@ TEST(UnpackSingleDeviceBinaryAr, WhenDeviceBinaryMatchedAlreadyHasIrAndGenericIr
     ASSERT_FALSE(unpacked.deviceBinary.empty());
     ASSERT_FALSE(unpacked.intermediateRepresentation.empty());
     ASSERT_EQ(NEO::spirvMagic.size(), unpacked.intermediateRepresentation.size());
-    EXPECT_EQ(0, memcmp(NEO::spirvMagic.begin(), unpacked.intermediateRepresentation.begin(), NEO::spirvMagic.size()));
+    EXPECT_EQ(0, memcmp(NEO::spirvMagic.data(), unpacked.intermediateRepresentation.data(), NEO::spirvMagic.size()));
     EXPECT_FALSE(unpacked.isIntermediateRepresentationFromGenericIr);
 }
 
@@ -624,17 +627,17 @@ TEST(UnpackSingleDeviceBinaryAr, WhenOnlyIrIsAvailableThenUseOneFromBestMatchedB
 
     NEO::Elf::ElfEncoder<NEO::Elf::EI_CLASS_64> elfEnc64Best;
     elfEnc64Best.getElfFileHeader().type = NEO::Elf::ET_OPENCL_LIBRARY;
-    elfEnc64Best.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, NEO::Elf::SectionNamesOpenCl::spirvObject, ArrayRef<const uint8_t>::fromAny(NEO::llvmBcMagic.begin(), NEO::llvmBcMagic.size()));
+    elfEnc64Best.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, NEO::Elf::SectionNamesOpenCl::spirvObject, reinterpretSpan<const uint8_t>(NEO::llvmBcMagic));
     auto elfDataBest = elfEnc64Best.encode();
 
     NEO::Elf::ElfEncoder<NEO::Elf::EI_CLASS_64> elfEnc64Second;
     elfEnc64Second.getElfFileHeader().type = NEO::Elf::ET_OPENCL_LIBRARY;
-    elfEnc64Second.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, NEO::Elf::SectionNamesOpenCl::spirvObject, ArrayRef<const uint8_t>::fromAny(NEO::spirvMagic.begin(), NEO::spirvMagic.size()));
+    elfEnc64Second.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, NEO::Elf::SectionNamesOpenCl::spirvObject, reinterpretSpan<const uint8_t>(NEO::spirvMagic));
     auto elfDataSecond = elfEnc64Second.encode();
 
     NEO::Ar::ArEncoder encoder{true};
-    ASSERT_TRUE(encoder.appendFileEntry(requiredPointerSize + "." + requiredProduct, ArrayRef<const uint8_t>(elfDataSecond)));
-    ASSERT_TRUE(encoder.appendFileEntry(requiredPointerSize + "." + requiredProduct + "." + requiredStepping, ArrayRef<const uint8_t>(elfDataBest)));
+    ASSERT_TRUE(encoder.appendFileEntry(requiredPointerSize + "." + requiredProduct, elfDataSecond));
+    ASSERT_TRUE(encoder.appendFileEntry(requiredPointerSize + "." + requiredProduct + "." + requiredStepping, elfDataBest));
 
     NEO::TargetDevice target;
     target.productFamily = static_cast<PRODUCT_FAMILY>(zebin.elfHeader->machine);
@@ -784,8 +787,8 @@ struct UnpackSingleDeviceBinaryArIgcaTest : public ::testing::Test {
         NEO::Elf::ElfEncoder<NEO::Elf::EI_CLASS_64> elfEncoder;
         elfEncoder.getElfFileHeader().type = NEO::Elf::ET_OPENCL_OBJECTS;
         const auto spirv = std::string(reinterpret_cast<const char *>(NEO::spirvMagic.begin()), NEO::spirvMagic.size()) + entryName;
-        elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, NEO::Elf::SectionNamesOpenCl::spirvObject, ArrayRef<const uint8_t>::fromAny(spirv.data(), spirv.size()));
-        ASSERT_TRUE(encoder.appendFileEntry(entryName, ArrayRef<const uint8_t>(elfEncoder.encode())));
+        elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, NEO::Elf::SectionNamesOpenCl::spirvObject, reinterpretSpan<const uint8_t>(spirv));
+        ASSERT_TRUE(encoder.appendFileEntry(entryName, std::span<const uint8_t>(elfEncoder.encode())));
     }
 
     void appendDeviceBinary(const std::string &entryName) {
@@ -799,11 +802,13 @@ struct UnpackSingleDeviceBinaryArIgcaTest : public ::testing::Test {
         return NEO::unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::archive>(arData, NEO::hardwarePrefix[productFamily], target, unpackErrors, unpackWarnings);
     }
 
-    std::string getSourceEntryName(ArrayRef<const uint8_t> data) {
+    std::string getSourceEntryName(std::span<const uint8_t> data) {
         std::string errors, warnings;
         const auto decodedAr = NEO::Ar::decodeAr(arData, errors, warnings);
         for (const auto &file : decodedAr.files) {
-            if ((false == data.empty()) && (data.begin() >= file.fileData.begin()) && (data.end() <= file.fileData.end())) {
+            const auto *fileBegin = file.fileData.data();
+            const auto *fileEnd = fileBegin + file.fileData.size();
+            if ((false == data.empty()) && (data.data() >= fileBegin) && (data.data() + data.size() <= fileEnd)) {
                 return file.fileName.str();
             }
         }

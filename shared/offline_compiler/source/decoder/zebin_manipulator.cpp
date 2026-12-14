@@ -20,6 +20,7 @@
 #include "shared/source/utilities/span_helper.h"
 
 #include <algorithm>
+#include <span>
 
 namespace NEO::Zebin::Manipulator {
 
@@ -40,7 +41,7 @@ ErrorCode parseIntelGTNotesSectionForDevice(const std::vector<Zebin::Elf::IntelG
 
     if (productConfigNoteId != std::numeric_limits<size_t>::max()) {
         UNRECOVERABLE_IF(sizeof(uint32_t) != intelGTNotes[productConfigNoteId].data.size());
-        auto productConfig = *reinterpret_cast<const uint32_t *>(intelGTNotes[productConfigNoteId].data.begin());
+        auto productConfig = *reinterpret_cast<const uint32_t *>(intelGTNotes[productConfigNoteId].data.data());
 
         NEO::HardwareInfo hwInfo;
         const auto &deviceAotMap = argHelper->productConfigHelper->getDeviceAotInfo();
@@ -56,12 +57,12 @@ ErrorCode parseIntelGTNotesSectionForDevice(const std::vector<Zebin::Elf::IntelG
         }
     } else if (productFamilyNoteId != std::numeric_limits<size_t>::max()) {
         UNRECOVERABLE_IF(sizeof(PRODUCT_FAMILY) != intelGTNotes[productFamilyNoteId].data.size());
-        auto productFamily = *reinterpret_cast<const PRODUCT_FAMILY *>(intelGTNotes[productFamilyNoteId].data.begin());
+        auto productFamily = *reinterpret_cast<const PRODUCT_FAMILY *>(intelGTNotes[productFamilyNoteId].data.data());
         iga->setProductFamily(productFamily);
         return OCLOC_SUCCESS;
     } else if (gfxCoreNoteId != std::numeric_limits<size_t>::max()) {
         UNRECOVERABLE_IF(sizeof(GFXCORE_FAMILY) != intelGTNotes[gfxCoreNoteId].data.size());
-        auto gfxCore = *reinterpret_cast<const GFXCORE_FAMILY *>(intelGTNotes[gfxCoreNoteId].data.begin());
+        auto gfxCore = *reinterpret_cast<const GFXCORE_FAMILY *>(intelGTNotes[gfxCoreNoteId].data.data());
         iga->setGfxCore(gfxCore);
         return OCLOC_SUCCESS;
     }
@@ -312,7 +313,7 @@ void ZebinDecoder<numBits>::dumpSectionInfo(const std::vector<SectionInfo> &sect
 }
 
 template <Elf::ElfIdentifierClass numBits>
-ErrorCode ZebinDecoder<numBits>::decodeZebin(ArrayRef<const uint8_t> zebin, ElfT &outElf) {
+ErrorCode ZebinDecoder<numBits>::decodeZebin(std::span<const uint8_t> zebin, ElfT &outElf) {
     std::string errors, warnings;
     outElf = Elf::decodeElf<numBits>(zebin, errors, warnings);
 
@@ -580,7 +581,7 @@ std::string ZebinEncoder<numBits>::getFilePath(const std::string &filename) {
 }
 
 template <Elf::ElfIdentifierClass numBits>
-std::string ZebinEncoder<numBits>::parseKernelAssembly(ArrayRef<const char> kernelAssembly) {
+std::string ZebinEncoder<numBits>::parseKernelAssembly(std::span<const char> kernelAssembly) {
     std::string kernelAssemblyString(kernelAssembly.begin(), kernelAssembly.end());
     std::string outBinary;
     if (iga->tryAssembleGenISA(kernelAssemblyString, outBinary)) {

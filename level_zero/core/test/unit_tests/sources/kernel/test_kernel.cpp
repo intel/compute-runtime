@@ -53,6 +53,8 @@
 #include "level_zero/core/test/unit_tests/mocks/mock_kernel.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_module.h"
 
+#include <span>
+
 namespace NEO {
 void populatePointerKernelArg(KernelDescriptor &desc, ArgDescPointer &dst,
                               CrossThreadDataOffset stateless, uint8_t pointerSize, SurfaceStateHeapOffset bindful, CrossThreadDataOffset bindless,
@@ -4847,7 +4849,7 @@ TEST_F(KernelGlobalWorkOffsetTests, whenSettingGlobalOffsetThenCrossThreadDataIs
     kernelImp->patchGlobalOffset();
 
     const NEO::KernelDescriptor &desc = kernelImp->getImmutableData()->getDescriptor();
-    auto dst = ArrayRef<const uint8_t>(kernelImp->getCrossThreadData(), kernelImp->getCrossThreadDataSize());
+    auto dst = std::span<const uint8_t>(kernelImp->getCrossThreadData(), kernelImp->getCrossThreadDataSize());
     EXPECT_EQ(*(dst.begin() + desc.payloadMappings.dispatchTraits.globalWorkOffset[0]), globalOffsetx);
     EXPECT_EQ(*(dst.begin() + desc.payloadMappings.dispatchTraits.globalWorkOffset[1]), globalOffsety);
     EXPECT_EQ(*(dst.begin() + desc.payloadMappings.dispatchTraits.globalWorkOffset[2]), globalOffsetz);
@@ -4964,7 +4966,7 @@ TEST_F(KernelWorkDimTests, givenGroupCountsWhenPatchingWorkDimThenCrossThreadDat
 
     mockKernelImmData->mockKernelDescriptor->payloadMappings.dispatchTraits.workDim = 0x0u;
 
-    auto destinationBuffer = ArrayRef<const uint8_t>(kernel->getCrossThreadData(), kernel->getCrossThreadDataSize());
+    auto destinationBuffer = std::span<const uint8_t>(kernel->getCrossThreadData(), kernel->getCrossThreadDataSize());
     auto &kernelDescriptor = mockKernelImmData->getDescriptor();
     auto workDimInCrossThreadDataPtr = destinationBuffer.begin() + kernelDescriptor.payloadMappings.dispatchTraits.workDim;
     EXPECT_EQ(*workDimInCrossThreadDataPtr, 0u);

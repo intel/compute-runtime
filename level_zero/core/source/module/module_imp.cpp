@@ -247,9 +247,9 @@ std::vector<uint8_t> ModuleTranslationUnit::generateElfFromSpirVAndLlvmBc(const 
                 specConstValues.push_back(specConst.second);
             }
             elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_SPIRV_SC_IDS, NEO::Elf::SectionNamesOpenCl::spirvSpecConstIds,
-                                     reinterpretSpan<const uint8_t>(specConstIds.begin(), specConstIds.size()));
+                                     reinterpretSpan<const uint8_t>(specConstIds));
             elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_SPIRV_SC_VALUES, NEO::Elf::SectionNamesOpenCl::spirvSpecConstValues,
-                                     reinterpretSpan<const uint8_t>(specConstValues.begin(), specConstValues.size()));
+                                     reinterpretSpan<const uint8_t>(specConstValues));
         }
 
         auto sectionType = NEO::Elf::SHT_OPENCL_SPIRV;
@@ -582,7 +582,7 @@ ze_result_t ModuleTranslationUnit::createFromNativeBinary(const char *input, siz
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "%s\n", decodeErrors.c_str());
         return ZE_RESULT_ERROR_MODULE_BUILD_FAILURE;
     } else {
-        this->irBinary = makeCopy(reinterpret_cast<const char *>(singleDeviceBinary.intermediateRepresentation.begin()), singleDeviceBinary.intermediateRepresentation.size());
+        this->irBinary = makeCopy(singleDeviceBinary.intermediateRepresentation.data(), singleDeviceBinary.intermediateRepresentation.size());
         this->irBinarySize = singleDeviceBinary.intermediateRepresentation.size();
         this->irCodeType = singleDeviceBinary.intermediateRepresentationCodeType;
         this->options = singleDeviceBinary.buildOptions.str();
@@ -590,7 +590,7 @@ ze_result_t ModuleTranslationUnit::createFromNativeBinary(const char *input, siz
         this->specConstantsValues = NEO::getSpecConstantsFromBinary(singleDeviceBinary);
 
         if (false == singleDeviceBinary.debugData.empty()) {
-            this->debugData = makeCopy(reinterpret_cast<const char *>(singleDeviceBinary.debugData.begin()), singleDeviceBinary.debugData.size());
+            this->debugData = makeCopy(singleDeviceBinary.debugData.data(), singleDeviceBinary.debugData.size());
             this->debugDataSize = singleDeviceBinary.debugData.size();
         }
 
@@ -626,11 +626,11 @@ ze_result_t ModuleTranslationUnit::createFromNativeBinary(const char *input, siz
             return ZE_RESULT_ERROR_INVALID_NATIVE_BINARY;
         }
         if ((false == singleDeviceBinary.deviceBinary.empty()) && (false == rebuild)) {
-            this->unpackedDeviceBinary = makeCopy<char>(reinterpret_cast<const char *>(singleDeviceBinary.deviceBinary.begin()), singleDeviceBinary.deviceBinary.size());
+            this->unpackedDeviceBinary = makeCopy<char>(singleDeviceBinary.deviceBinary.data(), singleDeviceBinary.deviceBinary.size());
             this->unpackedDeviceBinarySize = singleDeviceBinary.deviceBinary.size();
             // If the Native Binary was an Archive, then packedTargetDeviceBinary will be the packed Binary for the Target Device.
             if (singleDeviceBinary.packedTargetDeviceBinary.size() > 0) {
-                this->packedDeviceBinary = makeCopy<char>(reinterpret_cast<const char *>(singleDeviceBinary.packedTargetDeviceBinary.data()), singleDeviceBinary.packedTargetDeviceBinary.size());
+                this->packedDeviceBinary = makeCopy<char>(singleDeviceBinary.packedTargetDeviceBinary.data(), singleDeviceBinary.packedTargetDeviceBinary.size());
                 this->packedDeviceBinarySize = singleDeviceBinary.packedTargetDeviceBinary.size();
             } else {
                 this->packedDeviceBinary = makeCopy<char>(reinterpret_cast<const char *>(archive.data()), archive.size());

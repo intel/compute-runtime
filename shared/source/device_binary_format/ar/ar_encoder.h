@@ -8,7 +8,6 @@
 #pragma once
 
 #include "shared/source/device_binary_format/ar/ar.h"
-#include "shared/source/utilities/arrayref.h"
 #include "shared/source/utilities/const_stringref.h"
 
 #include <cstdint>

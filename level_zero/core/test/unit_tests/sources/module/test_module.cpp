@@ -29,6 +29,7 @@
 #include "shared/source/program/kernel_info.h"
 #include "shared/source/program/program_initialization.h"
 #include "shared/source/utilities/isa_pool_allocator.h"
+#include "shared/source/utilities/span_helper.h"
 #include "shared/test/common/compiler_interface/linker_mock.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/implicit_args_test_helper.h"
@@ -70,6 +71,7 @@
 #include "platforms.h"
 
 #include <algorithm>
+#include <span>
 
 namespace L0 {
 namespace ult {
@@ -1099,7 +1101,7 @@ TEST_F(ModuleSpecConstantsLongTests, givenSpecializationConstantsSetWhenCompiler
       public:
         FailingMockCompilerInterfaceWithSpecConstants(uint32_t moduleNumSpecConstants) : MockCompilerInterfaceWithSpecConstants<uint32_t, uint64_t>(moduleNumSpecConstants) {}
         NEO::TranslationErrorCode getSpecConstantsInfo(const NEO::Device &device,
-                                                       ArrayRef<const char> srcSpirV, NEO::SpecConstantInfo &output,
+                                                       std::span<const char> srcSpirV, NEO::SpecConstantInfo &output,
                                                        IGC::CodeType::CodeType_t srcCodeType) override {
             return NEO::TranslationErrorCode::compilerNotAvailable;
         }
@@ -1224,7 +1226,7 @@ TEST_F(ModuleSpecConstantsLongTests, givenSpecializationConstantsSetWhenCompiler
       public:
         FailingMockCompilerInterfaceWithSpecConstants(uint32_t moduleNumSpecConstants) : MockCompilerInterfaceWithSpecConstants<uint32_t, uint64_t>(moduleNumSpecConstants) {}
         NEO::TranslationErrorCode getSpecConstantsInfo(const NEO::Device &device,
-                                                       ArrayRef<const char> srcSpirV, NEO::SpecConstantInfo &output,
+                                                       std::span<const char> srcSpirV, NEO::SpecConstantInfo &output,
                                                        IGC::CodeType::CodeType_t srcCodeType) override {
             return NEO::TranslationErrorCode::compilerNotAvailable;
         }
@@ -4287,9 +4289,9 @@ HWTEST_F(ModuleTranslationUnitTest, GivenZebinWithSpecConstantsWhenCreatingFromN
     const uint32_t specConstIds[] = {1u, 2u, 3u};
     const uint64_t specConstValues[] = {100u, 200u, 300u};
     zebin.appendSection(NEO::Zebin::Elf::SHT_ZEBIN_MISC, NEO::Zebin::Elf::SectionNames::specConstantsIds,
-                        ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(specConstIds), sizeof(specConstIds)));
+                        reinterpretSpan<const uint8_t>(specConstIds));
     zebin.appendSection(NEO::Zebin::Elf::SHT_ZEBIN_MISC, NEO::Zebin::Elf::SectionNames::specConstantsValues,
-                        ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(specConstValues), sizeof(specConstValues)));
+                        reinterpretSpan<const uint8_t>(specConstValues));
 
     L0::ModuleTranslationUnit moduleTu(this->device);
     ze_result_t result = ZE_RESULT_ERROR_MODULE_BUILD_FAILURE;
@@ -4393,7 +4395,7 @@ kernels:
     uint8_t kernelIsa[8]{0U};
     ZebinTestData::ValidEmptyProgram zebin;
     zebin.removeSection(NEO::Zebin::Elf::SectionHeaderTypeZebin::SHT_ZEBIN_ZEINFO, NEO::Zebin::Elf::SectionNames::zeInfo);
-    zebin.appendSection(NEO::Zebin::Elf::SectionHeaderTypeZebin::SHT_ZEBIN_ZEINFO, NEO::Zebin::Elf::SectionNames::zeInfo, ArrayRef<const uint8_t>::fromAny(validZeInfo.data(), validZeInfo.size()));
+    zebin.appendSection(NEO::Zebin::Elf::SectionHeaderTypeZebin::SHT_ZEBIN_ZEINFO, NEO::Zebin::Elf::SectionNames::zeInfo, reinterpretSpan<const uint8_t>(validZeInfo));
     zebin.appendSection(NEO::Elf::SHT_PROGBITS, NEO::Zebin::Elf::SectionNames::textPrefix.str() + "kernel_with_default_maxWGS", {kernelIsa, sizeof(kernelIsa)});
     zebin.appendSection(NEO::Elf::SHT_PROGBITS, NEO::Zebin::Elf::SectionNames::textPrefix.str() + "kernel_with_reduced_maxWGS", {kernelIsa, sizeof(kernelIsa)});
     zebin.elfHeader->machine = this->device->getNEODevice()->getHardwareInfo().platform.eProductFamily;
@@ -4440,7 +4442,7 @@ kernels:
     uint8_t kernelIsa[8]{0U};
     ZebinTestData::ValidEmptyProgram zebin;
     zebin.removeSection(NEO::Zebin::Elf::SectionHeaderTypeZebin::SHT_ZEBIN_ZEINFO, NEO::Zebin::Elf::SectionNames::zeInfo);
-    zebin.appendSection(NEO::Zebin::Elf::SectionHeaderTypeZebin::SHT_ZEBIN_ZEINFO, NEO::Zebin::Elf::SectionNames::zeInfo, ArrayRef<const uint8_t>::fromAny(validZeInfo.data(), validZeInfo.size()));
+    zebin.appendSection(NEO::Zebin::Elf::SectionHeaderTypeZebin::SHT_ZEBIN_ZEINFO, NEO::Zebin::Elf::SectionNames::zeInfo, reinterpretSpan<const uint8_t>(validZeInfo));
     zebin.appendSection(NEO::Elf::SHT_PROGBITS, NEO::Zebin::Elf::SectionNames::textPrefix.str() + "kernel_with_default_maxWGS", {kernelIsa, sizeof(kernelIsa)});
     zebin.appendSection(NEO::Elf::SHT_PROGBITS, NEO::Zebin::Elf::SectionNames::textPrefix.str() + "kernel_with_reduced_maxWGS", {kernelIsa, sizeof(kernelIsa)});
     zebin.elfHeader->machine = this->device->getNEODevice()->getHardwareInfo().platform.eProductFamily;
@@ -4511,7 +4513,7 @@ kernels:
     symbolTable[1].size = 4;
     symbolTable[1].value = 0;
     elfEncoder.appendSection(NEO::Elf::SHT_SYMTAB, NEO::Zebin::Elf::SectionNames::symtab,
-                             ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(symbolTable), sizeof(symbolTable)));
+                             reinterpretSpan<const uint8_t>(symbolTable));
     elfEncoder.appendSection(NEO::Zebin::Elf::SHT_ZEBIN_ZEINFO, NEO::Zebin::Elf::SectionNames::zeInfo, zeInfo);
     auto zebin = elfEncoder.encode();
 
@@ -4570,7 +4572,7 @@ kernels:
     symbolTable[1].size = 4;
     symbolTable[1].value = 0;
     elfEncoder.appendSection(NEO::Elf::SHT_SYMTAB, NEO::Zebin::Elf::SectionNames::symtab,
-                             ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(symbolTable), sizeof(symbolTable)));
+                             reinterpretSpan<const uint8_t>(symbolTable));
     elfEncoder.appendSection(NEO::Zebin::Elf::SHT_ZEBIN_ZEINFO, NEO::Zebin::Elf::SectionNames::zeInfo, zeInfo);
     auto zebin = elfEncoder.encode();
 
@@ -4612,9 +4614,9 @@ kernels:
     MockElfEncoder<> elfEncoder;
     elfEncoder.getElfFileHeader().type = NEO::Zebin::Elf::ET_ZEBIN_EXE;
     elfEncoder.appendSection(NEO::Elf::SHT_PROGBITS, NEO::Zebin::Elf::SectionNames::textPrefix.str() + "kernel", std::string{});
-    elfEncoder.appendSection(NEO::Elf::SHT_PROGBITS, NEO::Zebin::Elf::SectionNames::dataConst, ArrayRef<const uint8_t>(sectionData.data(), constantDataSize));
+    elfEncoder.appendSection(NEO::Elf::SHT_PROGBITS, NEO::Zebin::Elf::SectionNames::dataConst, std::span<const uint8_t>(sectionData.data(), constantDataSize));
     auto dataConstSectionIndex = elfEncoder.getLastSectionHeaderIndex();
-    elfEncoder.appendSection(NEO::Elf::SHT_PROGBITS, NEO::Zebin::Elf::SectionNames::dataGlobal, ArrayRef<const uint8_t>(sectionData.data(), globalDataSize));
+    elfEncoder.appendSection(NEO::Elf::SHT_PROGBITS, NEO::Zebin::Elf::SectionNames::dataGlobal, std::span<const uint8_t>(sectionData.data(), globalDataSize));
     auto dataGlobalSectionIndex = elfEncoder.getLastSectionHeaderIndex();
 
     NEO::Elf::ElfSymbolEntry<NEO::Elf::ElfIdentifierClass::EI_CLASS_64> symbolTable[2] = {};
@@ -4631,7 +4633,7 @@ kernels:
     symbolTable[1].value = 0;
 
     elfEncoder.appendSection(NEO::Elf::SHT_SYMTAB, NEO::Zebin::Elf::SectionNames::symtab,
-                             ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(symbolTable), sizeof(symbolTable)));
+                             reinterpretSpan<const uint8_t>(symbolTable));
     elfEncoder.appendSection(NEO::Zebin::Elf::SHT_ZEBIN_ZEINFO, NEO::Zebin::Elf::SectionNames::zeInfo, zeInfo);
     auto zebin = elfEncoder.encode();
 
@@ -4715,7 +4717,7 @@ kernels:
     symbolTable[1].size = 4;
     symbolTable[1].value = 0;
     elfEncoder.appendSection(NEO::Elf::SHT_SYMTAB, NEO::Zebin::Elf::SectionNames::symtab,
-                             ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(symbolTable), sizeof(symbolTable)));
+                             reinterpretSpan<const uint8_t>(symbolTable));
     elfEncoder.appendSection(NEO::Zebin::Elf::SHT_ZEBIN_ZEINFO, NEO::Zebin::Elf::SectionNames::zeInfo, zeInfo);
     auto zebin = elfEncoder.encode();
 
@@ -6687,7 +6689,7 @@ kernels:
     ASSERT_NE(nullptr, module->translationUnit->debugData.get());
 
     std::string errors, warnings;
-    auto outElf = Elf::decodeElf<NEO::Elf::EI_CLASS_64>(ArrayRef<const uint8_t>(debugData.get(), debugDataSize), errors, warnings);
+    auto outElf = Elf::decodeElf<NEO::Elf::EI_CLASS_64>(std::span<const uint8_t>(debugData.get(), debugDataSize), errors, warnings);
 
     auto kernel1 = module->kernelImmData[0].get();
     auto kernel2 = module->kernelImmData[1].get();

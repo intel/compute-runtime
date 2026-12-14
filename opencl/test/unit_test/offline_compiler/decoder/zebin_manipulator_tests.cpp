@@ -11,6 +11,7 @@
 #include "shared/source/device_binary_format/elf/elf_encoder.h"
 #include "shared/source/helpers/product_config_helper.h"
 #include "shared/source/utilities/io_functions.h"
+#include "shared/source/utilities/span_helper.h"
 #include "shared/test/common/helpers/stream_capture.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/mocks/mock_elf.h"
@@ -23,6 +24,7 @@
 #include "opencl/test/unit_test/offline_compiler/mock/mock_argument_helper.h"
 
 #include <platforms.h>
+#include <span>
 
 template <NEO::Elf::ElfIdentifierClass numBits>
 struct MockZebin {
@@ -153,10 +155,10 @@ TEST(ZebinManipulatorTests, GivenValidZebinWhenItIsDisassembledAndAssembledBackT
         EXPECT_EQ(OCLOC_SUCCESS, retVal);
 
         // Check
-        ArrayRef<uint8_t> rebuiltZebin(asmDataOutputs[0], static_cast<size_t>(asmLenOutputs[0]));
+        std::span<uint8_t> rebuiltZebin(asmDataOutputs[0], static_cast<size_t>(asmLenOutputs[0]));
         EXPECT_EQ(zebin->size(), rebuiltZebin.size());
         if (zebin->size() == rebuiltZebin.size()) {
-            EXPECT_EQ(0, std::memcmp(zebin->data(), rebuiltZebin.begin(), zebin->size()));
+            EXPECT_EQ(0, std::memcmp(zebin->data(), rebuiltZebin.data(), zebin->size()));
         }
 
         oclocFreeOutput(&disasmNumOutputs, &disasmDataOutputs, &disasmLenOutputs, &disasmNameOutputs);
@@ -273,7 +275,7 @@ TEST(ZebinManipulatorTests, GivenIntelGTNotesWithProductFamilyWhenParsingIntelGT
     std::vector<NEO::Zebin::Elf::IntelGTNote> intelGTnotes;
     intelGTnotes.resize(1);
     intelGTnotes[0].type = NEO::Zebin::Elf::IntelGTSectionType::productFamily;
-    intelGTnotes[0].data = ArrayRef<const uint8_t>::fromAny(&productFamily, 1);
+    intelGTnotes[0].data = reinterpretSpan<const uint8_t>(&productFamily, 1);
 
     auto iga = std::make_unique<MockIgaWrapper>();
     auto retVal = NEO::Zebin::Manipulator::parseIntelGTNotesSectionForDevice(intelGTnotes, iga.get(), nullptr);
@@ -286,7 +288,7 @@ TEST(ZebinManipulatorTests, GivenIntelGTNotesWithGfxCoreFamilyWhenParsingIntelGT
     std::vector<NEO::Zebin::Elf::IntelGTNote> intelGTnotes;
     intelGTnotes.resize(1);
     intelGTnotes[0].type = NEO::Zebin::Elf::IntelGTSectionType::gfxCore;
-    intelGTnotes[0].data = ArrayRef<const uint8_t>::fromAny(&gfxCore, 1);
+    intelGTnotes[0].data = reinterpretSpan<const uint8_t>(&gfxCore, 1);
 
     auto iga = std::make_unique<MockIgaWrapper>();
     auto retVal = NEO::Zebin::Manipulator::parseIntelGTNotesSectionForDevice(intelGTnotes, iga.get(), nullptr);
@@ -304,7 +306,7 @@ TEST(ZebinManipulatorTests, GivenIntelGTNotesWithValidProductConfigWhenParsingIn
     std::vector<NEO::Zebin::Elf::IntelGTNote> intelGTnotes;
     intelGTnotes.resize(1);
     intelGTnotes[0].type = NEO::Zebin::Elf::IntelGTSectionType::productConfig;
-    intelGTnotes[0].data = ArrayRef<const uint8_t>::fromAny(&productConfig, 1u);
+    intelGTnotes[0].data = reinterpretSpan<const uint8_t>(&productConfig, 1u);
 
     auto iga = std::make_unique<MockIgaWrapper>();
     auto retVal = NEO::Zebin::Manipulator::parseIntelGTNotesSectionForDevice(intelGTnotes, iga.get(), &argHelper);
@@ -321,7 +323,7 @@ TEST(ZebinManipulatorTests, GivenIntelGTNotesWithInvalidProductConfigWhenParsing
     std::vector<NEO::Zebin::Elf::IntelGTNote> intelGTnotes;
     intelGTnotes.resize(1);
     intelGTnotes[0].type = NEO::Zebin::Elf::IntelGTSectionType::productConfig;
-    intelGTnotes[0].data = ArrayRef<const uint8_t>::fromAny(&productConfig, 1u);
+    intelGTnotes[0].data = reinterpretSpan<const uint8_t>(&productConfig, 1u);
 
     auto iga = std::make_unique<MockIgaWrapper>();
     auto retVal = NEO::Zebin::Manipulator::parseIntelGTNotesSectionForDevice(intelGTnotes, iga.get(), &argHelper);
@@ -394,7 +396,7 @@ TEST_F(ZebinDecoderTests, GivenInvalidIntelGTNotesWhenDecodeThenErrorIsReturned)
     decoder.returnValueGetIntelGTNotes.resize(1);
     const std::string zebinVersion = "1.0";
     decoder.returnValueGetIntelGTNotes[0].type = NEO::Zebin::Elf::IntelGTSectionType::zebinVersion;
-    decoder.returnValueGetIntelGTNotes[0].data = ArrayRef<const uint8_t>::fromAny(zebinVersion.data(), zebinVersion.length());
+    decoder.returnValueGetIntelGTNotes[0].data = reinterpretSpan<const uint8_t>(zebinVersion);
 
     const auto retVal = decoder.decode();
     EXPECT_EQ(OCLOC_INVALID_DEVICE, retVal);
@@ -454,7 +456,7 @@ TEST_F(ZebinDecoderTests, GivenNoFailsWhenDecodeThenSuccessIsReturned) {
     decoder.returnValueGetIntelGTNotes.resize(1);
     const PRODUCT_FAMILY productFamily = PRODUCT_FAMILY::IGFX_DG2;
     decoder.returnValueGetIntelGTNotes[0].type = NEO::Zebin::Elf::IntelGTSectionType::productFamily;
-    decoder.returnValueGetIntelGTNotes[0].data = ArrayRef<const uint8_t>::fromAny(&productFamily, 1U);
+    decoder.returnValueGetIntelGTNotes[0].data = reinterpretSpan<const uint8_t>(&productFamily, 1U);
 
     const auto retVal = decoder.decode();
     EXPECT_EQ(OCLOC_SUCCESS, retVal);
@@ -464,7 +466,7 @@ TEST_F(ZebinDecoderTests, GivenInvalidZebinWhenDecodeZebinThenErrorIsReturned) {
     decoder.callBaseDecodeZebin = true;
     uint8_t invalidFile[16] = {0};
     NEO::Elf::Elf<NEO::Elf::EI_CLASS_64> elf;
-    const auto retVal = decoder.decodeZebin(ArrayRef<const uint8_t>::fromAny(invalidFile, 16), elf);
+    const auto retVal = decoder.decodeZebin(reinterpretSpan<const uint8_t>(invalidFile, 16), elf);
     EXPECT_EQ(OCLOC_INVALID_FILE, retVal);
     EXPECT_EQ("decodeElf error: Invalid or missing ELF header\n", getOutput());
 }

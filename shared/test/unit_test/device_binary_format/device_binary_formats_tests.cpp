@@ -13,6 +13,7 @@
 #include "shared/source/device_binary_format/elf/ocl_elf.h"
 #include "shared/source/program/kernel_info.h"
 #include "shared/source/program/program_info.h"
+#include "shared/source/utilities/span_helper.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/mocks/mock_ail_configuration.h"
@@ -41,7 +42,7 @@ TEST(IsAnyDeviceBinaryFormat, GivenOclElfFormatThenReturnsTrue) {
 }
 
 TEST(IsAnyDeviceBinaryFormat, GivenArFormatThenReturnsTrue) {
-    EXPECT_TRUE(NEO::isAnyDeviceBinaryFormat(ArrayRef<const uint8_t>::fromAny(NEO::Ar::arMagic.begin(), NEO::Ar::arMagic.size())));
+    EXPECT_TRUE(NEO::isAnyDeviceBinaryFormat(reinterpretSpan<const uint8_t>(NEO::Ar::arMagic)));
 }
 
 TEST(IsAnyDeviceBinaryFormat, GivenZebinFormatThenReturnsTrue) {
@@ -127,7 +128,7 @@ TEST(UnpackSingleDeviceBinary, GivenZebinThenReturnSelf) {
         EXPECT_TRUE(unpacked.buildOptions.empty());
         EXPECT_TRUE(unpacked.debugData.empty());
         EXPECT_FALSE(unpacked.deviceBinary.empty());
-        EXPECT_EQ(zebin->data(), unpacked.deviceBinary.begin());
+        EXPECT_EQ(zebin->data(), unpacked.deviceBinary.data());
         EXPECT_EQ(zebin->size(), unpacked.deviceBinary.size());
         EXPECT_TRUE(unpacked.intermediateRepresentation.empty());
         EXPECT_EQ(NEO::DeviceBinaryFormat::zebin, unpacked.format);
@@ -168,7 +169,7 @@ TEST(IsAnyPackedDeviceBinaryFormat, GivenOclElfFormatThenReturnsTrue) {
 }
 
 TEST(IsAnyPackedDeviceBinaryFormat, GivenArFormatThenReturnsTrue) {
-    EXPECT_TRUE(NEO::isAnyPackedDeviceBinaryFormat(ArrayRef<const uint8_t>::fromAny(NEO::Ar::arMagic.begin(), NEO::Ar::arMagic.size())));
+    EXPECT_TRUE(NEO::isAnyPackedDeviceBinaryFormat(reinterpretSpan<const uint8_t>(NEO::Ar::arMagic)));
 }
 
 TEST(IsAnyPackedDeviceBinaryFormat, GivenZebinFormatThenReturnsTrue) {
@@ -301,7 +302,7 @@ kernels:
     uint8_t kernelIsa[8]{0U};
     ZebinTestData::ValidEmptyProgram zebin;
     zebin.removeSection(NEO::Zebin::Elf::SectionHeaderTypeZebin::SHT_ZEBIN_ZEINFO, NEO::Zebin::Elf::SectionNames::zeInfo);
-    zebin.appendSection(NEO::Zebin::Elf::SectionHeaderTypeZebin::SHT_ZEBIN_ZEINFO, NEO::Zebin::Elf::SectionNames::zeInfo, ArrayRef<const uint8_t>::fromAny(validZeInfo.data(), validZeInfo.size()));
+    zebin.appendSection(NEO::Zebin::Elf::SectionHeaderTypeZebin::SHT_ZEBIN_ZEINFO, NEO::Zebin::Elf::SectionNames::zeInfo, reinterpretSpan<const uint8_t>(validZeInfo));
     zebin.appendSection(NEO::Elf::SHT_PROGBITS, NEO::Zebin::Elf::SectionNames::textPrefix.str() + "kernel_bindless", {kernelIsa, sizeof(kernelIsa)});
     zebin.elfHeader->machine = NEO::defaultHwInfo->platform.eProductFamily;
 
@@ -356,8 +357,8 @@ TEST(GetSpecConstantsFromBinary, GivenMismatchedSpecConstantsSizesThenReturnsEmp
 
     const uint32_t specConstIds[] = {1u, 2u, 3u};
     const uint64_t specConstValues[] = {100u, 200u};
-    binary.specConstantsIds = ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(specConstIds), sizeof(specConstIds));
-    binary.specConstantsValues = ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(specConstValues), sizeof(specConstValues));
+    binary.specConstantsIds = reinterpretSpan<const uint8_t>(specConstIds);
+    binary.specConstantsValues = reinterpretSpan<const uint8_t>(specConstValues);
 
     auto result = NEO::getSpecConstantsFromBinary(binary);
     EXPECT_TRUE(result.empty());
@@ -367,7 +368,7 @@ TEST(GetSpecConstantsFromBinary, GivenOnlySpecConstantsIdsSetThenReturnsEmptyMap
     NEO::SingleDeviceBinary binary;
 
     const uint32_t specConstIds[] = {1u, 2u, 3u};
-    binary.specConstantsIds = ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(specConstIds), sizeof(specConstIds));
+    binary.specConstantsIds = reinterpretSpan<const uint8_t>(specConstIds);
 
     auto result = NEO::getSpecConstantsFromBinary(binary);
     EXPECT_TRUE(result.empty());
@@ -377,7 +378,7 @@ TEST(GetSpecConstantsFromBinary, GivenOnlySpecConstantsValuesSetThenReturnsEmpty
     NEO::SingleDeviceBinary binary;
 
     const uint64_t specConstValues[] = {100u, 200u, 300u};
-    binary.specConstantsValues = ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(specConstValues), sizeof(specConstValues));
+    binary.specConstantsValues = reinterpretSpan<const uint8_t>(specConstValues);
 
     auto result = NEO::getSpecConstantsFromBinary(binary);
     EXPECT_TRUE(result.empty());
@@ -395,8 +396,8 @@ TEST(GetSpecConstantsFromBinary, GivenMatchingSpecConstantsIdAndValueSizesThenRe
 
     const uint32_t specConstIds[] = {1u, 2u, 3u};
     const uint64_t specConstValues[] = {100u, 200u, 300u};
-    binary.specConstantsIds = ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(specConstIds), sizeof(specConstIds));
-    binary.specConstantsValues = ArrayRef<const uint8_t>(reinterpret_cast<const uint8_t *>(specConstValues), sizeof(specConstValues));
+    binary.specConstantsIds = reinterpretSpan<const uint8_t>(specConstIds);
+    binary.specConstantsValues = reinterpretSpan<const uint8_t>(specConstValues);
 
     auto result = NEO::getSpecConstantsFromBinary(binary);
     EXPECT_EQ(3u, result.size());

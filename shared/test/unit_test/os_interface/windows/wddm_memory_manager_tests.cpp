@@ -46,6 +46,7 @@
 #include "shared/test/common/test_macros/hw_test.h"
 
 #include <memory>
+#include <span>
 
 using namespace NEO;
 
@@ -1973,7 +1974,7 @@ TEST_F(WddmMemoryManagerSimpleTest, GivenMappedDeviceMemoryMadeResidentWhenUnmap
     EXPECT_FALSE(static_cast<WddmAllocation *>(mappedAllocation)->isPhysicalMemoryReservation());
 
     auto memoryOperationsInterface = executionEnvironment.rootDeviceEnvironments[physicalAllocation->getRootDeviceIndex()]->memoryOperationsInterface.get();
-    EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsInterface->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&mappedAllocation, 1), false, true));
+    EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsInterface->makeResident(nullptr, std::span<GraphicsAllocation *>(&mappedAllocation, 1), false, true));
     EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsInterface->isResident(nullptr, *physicalAllocation));
 
     EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(multiGraphicsAllocation, mappedAllocation, gpuRange, allocationData.size, osContext));
@@ -2035,8 +2036,8 @@ TEST_F(WddmMemoryManagerSimpleTest, GivenTwoResidentMappingsOfPhysicalDeviceMemo
     ASSERT_NE(nullptr, secondMappedAllocation);
 
     auto memoryOperationsInterface = executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->memoryOperationsInterface.get();
-    EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsInterface->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&firstMappedAllocation, 1), false, true));
-    EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsInterface->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&secondMappedAllocation, 1), false, true));
+    EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsInterface->makeResident(nullptr, std::span<GraphicsAllocation *>(&firstMappedAllocation, 1), false, true));
+    EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsInterface->makeResident(nullptr, std::span<GraphicsAllocation *>(&secondMappedAllocation, 1), false, true));
 
     EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(firstMapping, firstMappedAllocation, firstGpuRange, allocationData.size, osContext));
     EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsInterface->isResident(nullptr, *secondMappedAllocation));
@@ -2071,8 +2072,8 @@ TEST_F(WddmMemoryManagerSimpleTest, GivenTwoResidentMappingsOfPhysicalDeviceMemo
     auto secondMappedAllocation = secondMapping.getGraphicsAllocation(rootDeviceIndex);
     ASSERT_NE(nullptr, firstMappedAllocation);
     ASSERT_NE(nullptr, secondMappedAllocation);
-    EXPECT_EQ(MemoryOperationsStatus::success, mockMemoryOperations->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&firstMappedAllocation, 1), false, true));
-    EXPECT_EQ(MemoryOperationsStatus::success, mockMemoryOperations->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&secondMappedAllocation, 1), false, true));
+    EXPECT_EQ(MemoryOperationsStatus::success, mockMemoryOperations->makeResident(nullptr, std::span<GraphicsAllocation *>(&firstMappedAllocation, 1), false, true));
+    EXPECT_EQ(MemoryOperationsStatus::success, mockMemoryOperations->makeResident(nullptr, std::span<GraphicsAllocation *>(&secondMappedAllocation, 1), false, true));
 
     EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(firstMapping, firstMappedAllocation, firstGpuRange, allocationData.size, osContext));
     ASSERT_EQ(1u, mockMemoryOperations->gfxAllocationsForMakeResident.size());
@@ -2101,14 +2102,14 @@ TEST_F(WddmMemoryManagerSimpleTest, GivenResidentMappingOfPhysicalDeviceMemoryWh
     EXPECT_TRUE(memoryManager->mapPhysicalDeviceMemoryToVirtualMemory(firstMapping, physicalAllocation, firstGpuRange, allocationData.size, nullptr, 0u));
     auto firstMappedAllocation = firstMapping.getGraphicsAllocation(rootDeviceIndex);
     ASSERT_NE(nullptr, firstMappedAllocation);
-    EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsInterface->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&firstMappedAllocation, 1), false, true));
+    EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsInterface->makeResident(nullptr, std::span<GraphicsAllocation *>(&firstMappedAllocation, 1), false, true));
 
     for (uint32_t iteration = 0; iteration < 3u; iteration++) {
         MultiGraphicsAllocation secondMapping(rootDeviceIndex);
         EXPECT_TRUE(memoryManager->mapPhysicalDeviceMemoryToVirtualMemory(secondMapping, physicalAllocation, secondGpuRange, allocationData.size, nullptr, 0u));
         auto secondMappedAllocation = secondMapping.getGraphicsAllocation(rootDeviceIndex);
         ASSERT_NE(nullptr, secondMappedAllocation);
-        EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsInterface->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&secondMappedAllocation, 1), false, true));
+        EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsInterface->makeResident(nullptr, std::span<GraphicsAllocation *>(&secondMappedAllocation, 1), false, true));
         EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(secondMapping, secondMappedAllocation, secondGpuRange, allocationData.size, osContext));
         EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsInterface->isResident(nullptr, *firstMappedAllocation));
     }
@@ -2142,9 +2143,9 @@ TEST_F(WddmMemoryManagerSimpleTest, GivenMappingMadeResidentTwiceAndEvictedSibli
     ASSERT_NE(nullptr, firstMappedAllocation);
     ASSERT_NE(nullptr, secondMappedAllocation);
 
-    EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsInterface->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&firstMappedAllocation, 1), false, true));
-    EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsInterface->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&secondMappedAllocation, 1), false, true));
-    EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsInterface->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&firstMappedAllocation, 1), false, true));
+    EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsInterface->makeResident(nullptr, std::span<GraphicsAllocation *>(&firstMappedAllocation, 1), false, true));
+    EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsInterface->makeResident(nullptr, std::span<GraphicsAllocation *>(&secondMappedAllocation, 1), false, true));
+    EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsInterface->makeResident(nullptr, std::span<GraphicsAllocation *>(&firstMappedAllocation, 1), false, true));
     EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsInterface->evict(nullptr, *secondMappedAllocation));
 
     EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(firstMapping, firstMappedAllocation, firstGpuRange, allocationData.size, osContext));
@@ -2172,8 +2173,8 @@ TEST_F(WddmMemoryManagerSimpleTest, GivenParkedMappingMadeResidentWhenPhysicalDe
     auto mappedAllocation = mapping.getGraphicsAllocation(rootDeviceIndex);
     ASSERT_NE(nullptr, mappedAllocation);
     EXPECT_TRUE(memoryManager->unMapPhysicalDeviceMemoryFromVirtualMemory(mapping, mappedAllocation, gpuRange, allocationData.size, osContext));
-    EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsInterface->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&mappedAllocation, 1), false, true));
-    EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsInterface->makeResident(nullptr, ArrayRef<GraphicsAllocation *>(&mappedAllocation, 1), false, true));
+    EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsInterface->makeResident(nullptr, std::span<GraphicsAllocation *>(&mappedAllocation, 1), false, true));
+    EXPECT_EQ(MemoryOperationsStatus::success, memoryOperationsInterface->makeResident(nullptr, std::span<GraphicsAllocation *>(&mappedAllocation, 1), false, true));
 
     MockWddmAllocation handleProbe(rootDeviceEnvironment->getGmmHelper());
     handleProbe.setHandle(physicalAllocation->getDefaultHandle(), 0u);

@@ -13,10 +13,12 @@
 
 #include "gtest/gtest.h"
 
+#include <span>
+
 namespace NEO {
 
 void MockGmmResourceInfo::setSurfaceFormat() {
-    auto iterate = [&](ArrayRef<const ClSurfaceFormatInfo> formats) {
+    auto iterate = [&](std::span<const ClSurfaceFormatInfo> formats) {
         if (!surfaceFormatInfo) {
             for (auto &format : formats) {
                 if (mockResourceCreateParams.Format == toGmmResourceFormat(format.surfaceFormat.gmmSurfaceFormat)) {

@@ -22,6 +22,7 @@
 #include "shared/source/os_interface/os_context.h"
 
 #include <algorithm>
+#include <span>
 
 namespace NEO {
 
@@ -59,7 +60,7 @@ const EngineControlContainer &DrmMemoryOperationsHandlerBind::getEnginesForResid
     return device->getAllEngines();
 }
 
-MemoryOperationsStatus DrmMemoryOperationsHandlerBind::makeResident(Device *device, ArrayRef<GraphicsAllocation *> gfxAllocations, bool isDummyExecNeeded, const bool forcePagingFence) {
+MemoryOperationsStatus DrmMemoryOperationsHandlerBind::makeResident(Device *device, std::span<GraphicsAllocation *> gfxAllocations, bool isDummyExecNeeded, const bool forcePagingFence) {
     MemoryOperationsStatus result = MemoryOperationsStatus::success;
     for (const auto &engine : getEnginesForResidency(device)) {
         if (!isEngineInResidencyScope(engine, *device)) {
@@ -191,14 +192,14 @@ MemoryOperationsStatus DrmMemoryOperationsHandlerBind::changeVirtualMemoryAccess
     return MemoryOperationsStatus::success;
 }
 
-MemoryOperationsStatus DrmMemoryOperationsHandlerBind::lock(Device *device, ArrayRef<GraphicsAllocation *> gfxAllocations) {
+MemoryOperationsStatus DrmMemoryOperationsHandlerBind::lock(Device *device, std::span<GraphicsAllocation *> gfxAllocations) {
     for (auto gfxAllocation = gfxAllocations.begin(); gfxAllocation != gfxAllocations.end(); gfxAllocation++) {
         (*gfxAllocation)->setLockedMemory(true);
     }
     return makeResident(device, gfxAllocations, false, false);
 }
 
-MemoryOperationsStatus DrmMemoryOperationsHandlerBind::makeResidentWithinOsContext(OsContext *osContext, ArrayRef<GraphicsAllocation *> gfxAllocations, bool evictable, const bool forcePagingFence, const bool acquireLock) {
+MemoryOperationsStatus DrmMemoryOperationsHandlerBind::makeResidentWithinOsContext(OsContext *osContext, std::span<GraphicsAllocation *> gfxAllocations, bool evictable, const bool forcePagingFence, const bool acquireLock) {
     auto deviceBitfield = osContext->getDeviceBitfield();
 
     std::lock_guard<std::mutex> lock(mutex);
