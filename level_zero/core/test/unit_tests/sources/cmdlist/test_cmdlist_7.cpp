@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/source/device/sub_device.h"
 #include "shared/source/helpers/compiler_product_helper.h"
 #include "shared/source/helpers/constants.h"
 #include "shared/source/helpers/hw_mapper.h"

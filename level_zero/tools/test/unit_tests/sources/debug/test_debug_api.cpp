@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/source/device/sub_device.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/stream_capture.h"
 #include "shared/test/common/helpers/variable_backup.h"

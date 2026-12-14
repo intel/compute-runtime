@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/source/device/sub_device.h"
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/release_helpers/release_helper/release_helper.h"
 #include "shared/test/common/helpers/unit_test_helper.h"

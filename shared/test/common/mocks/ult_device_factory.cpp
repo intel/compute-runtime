@@ -8,6 +8,7 @@
 #include "shared/test/common/mocks/ult_device_factory.h"
 
 #include "shared/source/command_stream/command_stream_receiver.h"
+#include "shared/source/device/sub_device.h"
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/os_interface/device_factory.h"

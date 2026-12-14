@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/source/device/sub_device.h"
 #include "shared/test/common/mocks/mock_device.h"
 
 #include "level_zero/core/source/device/device.h"

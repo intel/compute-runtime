@@ -7,7 +7,6 @@
 
 #pragma once
 #include "shared/source/device/root_device.h"
-#include "shared/source/device/sub_device.h"
 #include "shared/source/execution_environment/execution_environment.h"
 #include "shared/source/execution_environment/root_device_environment.h"
 #include "shared/test/common/helpers/default_hw_info.h"
@@ -35,42 +34,6 @@ inline bool invokeMockQueryPeerAccess(Device &device, const MockQueryPeerAccessF
     }
     return device.Device::queryPeerAccess(peerDevice, probeAllocPtr, handle);
 }
-
-struct MockSubDevice : public SubDevice {
-    using Device::allEngines;
-    using Device::createEngines;
-    using Device::lowPrioritySecondaryEngines;
-    using Device::secondaryEngines;
-    using Device::tryGetInternalSecondaryEngine;
-    using SubDevice::getDeviceBitfield;
-    using SubDevice::getGlobalMemorySize;
-    using SubDevice::SubDevice;
-
-    ~MockSubDevice() override;
-
-    MockSubDevice(ExecutionEnvironment *executionEnvironment, uint32_t subDeviceIndex, Device &rootDevice) : SubDevice(executionEnvironment, subDeviceIndex, rootDevice) {
-        this->deferredImmediateCmdListEnabled = false;
-    }
-
-    std::unique_ptr<CommandStreamReceiver> createCommandStreamReceiver() const override;
-    static decltype(&createCommandStream) createCommandStreamReceiverFunc;
-
-    bool failOnCreateEngine = false;
-    bool pollForCompletionCalled = false;
-
-    bool createEngine(EngineTypeUsage engineTypeUsage) override;
-    void pollForCompletion() override {
-        pollForCompletionCalled = true;
-        Device::pollForCompletion();
-    }
-
-    bool queryPeerAccess(Device &peerDevice, GraphicsAllocation **probeAllocPtr, uint64_t *handle) override {
-        return invokeMockQueryPeerAccess(*this, queryPeerAccessFunc, peerDevice, probeAllocPtr, handle);
-    }
-    bool isDeferredImmediateCmdListEnabled() const override;
-
-    MockQueryPeerAccessFunc queryPeerAccessFunc;
-};
 
 class MockDevice : public RootDevice {
   public:
@@ -168,9 +131,7 @@ class MockDevice : public RootDevice {
         return createWithExecutionEnvironment<T>(pHwInfo, executionEnvironment, rootDeviceIndex);
     }
 
-    SubDevice *createSubDevice(uint32_t subDeviceIndex) override {
-        return Device::create<MockSubDevice>(executionEnvironment, subDeviceIndex, *this);
-    }
+    SubDevice *createSubDevice(uint32_t subDeviceIndex) override;
 
     std::unique_ptr<CommandStreamReceiver> createCommandStreamReceiver() const override;
 
@@ -255,6 +216,8 @@ class MockAlignedMallocManagerDevice : public MockDevice {
 };
 
 struct EnvironmentWithCsrWrapper {
+    EnvironmentWithCsrWrapper();
+
     template <typename CsrType>
     void setCsrType() {
         createSubDeviceCsrFuncBackup = EnvironmentWithCsrWrapper::createCommandStreamReceiver<CsrType>;
@@ -268,7 +231,7 @@ struct EnvironmentWithCsrWrapper {
         return new CsrType(executionEnvironment, rootDeviceIndex, deviceBitfield);
     }
 
-    VariableBackup<decltype(MockSubDevice::createCommandStreamReceiverFunc)> createSubDeviceCsrFuncBackup{&MockSubDevice::createCommandStreamReceiverFunc};
+    VariableBackup<decltype(&createCommandStream)> createSubDeviceCsrFuncBackup;
     VariableBackup<decltype(MockDevice::createCommandStreamReceiverFunc)> createRootDeviceCsrFuncBackup{&MockDevice::createCommandStreamReceiverFunc};
 };
 
