@@ -349,6 +349,63 @@ TEST_F(EnqueueKernelEventFixture, givenInvalidWorkDimWhenEnqueueNDCountKernelThe
     EXPECT_EQ(0u, capturingCmdList.totalCalls());
 }
 
+TEST_F(EnqueueKernelEventFixture, givenThreeDimensionsWithLocalWorkSizeAndGlobalWorkOffsetWhenEnqueueNDCountKernelThenAllDimensionsArePassedToLaunch) {
+    const size_t globalWorkOffset[3] = {5, 6, 7};
+    const size_t workgroupCount[3] = {8, 9, 10};
+    const size_t localWorkSize[3] = {2, 3, 4};
+    l0Kernel->privateState.groupSize[0] = 2u;
+    l0Kernel->privateState.groupSize[1] = 3u;
+    l0Kernel->privateState.groupSize[2] = 4u;
+
+    EXPECT_EQ(CL_SUCCESS, clEnqueueNDCountKernelINTEL(getCommandQueue(), kernel.get(), 3, globalWorkOffset, workgroupCount, localWorkSize, 0, nullptr, nullptr));
+
+    EXPECT_EQ(5u, l0Kernel->privateState.globalOffsets[0]);
+    EXPECT_EQ(6u, l0Kernel->privateState.globalOffsets[1]);
+    EXPECT_EQ(7u, l0Kernel->privateState.globalOffsets[2]);
+    ASSERT_EQ(1u, capturingCmdList.appendLaunchKernelArgs.count());
+    EXPECT_EQ(8u, capturingCmdList.appendLaunchKernelArgs[0].groupCount.groupCountX);
+    EXPECT_EQ(9u, capturingCmdList.appendLaunchKernelArgs[0].groupCount.groupCountY);
+    EXPECT_EQ(10u, capturingCmdList.appendLaunchKernelArgs[0].groupCount.groupCountZ);
+}
+
+TEST_F(EnqueueKernelEventFixture, givenOneDimensionWithoutGlobalWorkOffsetWhenEnqueueNDCountKernelThenUnusedDimensionsAreOneAndOffsetIsZero) {
+    const size_t workgroupCount[1] = {8};
+    const size_t localWorkSize[1] = {2};
+    l0Kernel->privateState.groupSize[0] = 2u;
+    l0Kernel->privateState.groupSize[1] = 1u;
+    l0Kernel->privateState.groupSize[2] = 1u;
+    l0Kernel->privateState.globalOffsets[0] = 5u;
+    l0Kernel->privateState.globalOffsets[1] = 6u;
+    l0Kernel->privateState.globalOffsets[2] = 7u;
+
+    EXPECT_EQ(CL_SUCCESS, clEnqueueNDCountKernelINTEL(getCommandQueue(), kernel.get(), 1, nullptr, workgroupCount, localWorkSize, 0, nullptr, nullptr));
+
+    EXPECT_EQ(0u, l0Kernel->privateState.globalOffsets[0]);
+    EXPECT_EQ(0u, l0Kernel->privateState.globalOffsets[1]);
+    EXPECT_EQ(0u, l0Kernel->privateState.globalOffsets[2]);
+    ASSERT_EQ(1u, capturingCmdList.appendLaunchKernelArgs.count());
+    EXPECT_EQ(8u, capturingCmdList.appendLaunchKernelArgs[0].groupCount.groupCountX);
+    EXPECT_EQ(1u, capturingCmdList.appendLaunchKernelArgs[0].groupCount.groupCountY);
+    EXPECT_EQ(1u, capturingCmdList.appendLaunchKernelArgs[0].groupCount.groupCountZ);
+}
+
+TEST_F(EnqueueKernelEventFixture, givenKernelWithRequiredWorkGroupSizeAndNoLocalWorkSizeWhenEnqueueNDCountKernelThenRequiredSizeIsUsedForUsedDimensions) {
+    const size_t workgroupCount[2] = {8, 9};
+    l0Kernel->getDescriptor().kernelAttributes.requiredWorkgroupSize[0] = 4u;
+    l0Kernel->getDescriptor().kernelAttributes.requiredWorkgroupSize[1] = 3u;
+    l0Kernel->getDescriptor().kernelAttributes.requiredWorkgroupSize[2] = 1u;
+    l0Kernel->privateState.groupSize[0] = 4u;
+    l0Kernel->privateState.groupSize[1] = 3u;
+    l0Kernel->privateState.groupSize[2] = 1u;
+
+    EXPECT_EQ(CL_SUCCESS, clEnqueueNDCountKernelINTEL(getCommandQueue(), kernel.get(), 2, nullptr, workgroupCount, nullptr, 0, nullptr, nullptr));
+
+    ASSERT_EQ(1u, capturingCmdList.appendLaunchKernelArgs.count());
+    EXPECT_EQ(8u, capturingCmdList.appendLaunchKernelArgs[0].groupCount.groupCountX);
+    EXPECT_EQ(9u, capturingCmdList.appendLaunchKernelArgs[0].groupCount.groupCountY);
+    EXPECT_EQ(1u, capturingCmdList.appendLaunchKernelArgs[0].groupCount.groupCountZ);
+}
+
 struct WhiteBoxNonUniformProgram : public Program {
     using Program::allowNonUniform;
     using Program::Program;

@@ -40,15 +40,6 @@ namespace LEO {
 
 namespace {
 
-template <typename SourceT>
-std::array<uint32_t, 3> toUint32Dims(cl_uint workDim, const SourceT *values, uint32_t defaultValue) {
-    std::array<uint32_t, 3> dims{defaultValue, defaultValue, defaultValue};
-    for (cl_uint dim = 0; dim < workDim; ++dim) {
-        dims[dim] = static_cast<uint32_t>(values[dim]);
-    }
-    return dims;
-}
-
 template <typename CallT>
 cl_int callForEachKernelHandle(const std::map<uint32_t, ze_kernel_handle_t> &kernelHandles, CallT &&call) {
     cl_int result = CL_SUCCESS;

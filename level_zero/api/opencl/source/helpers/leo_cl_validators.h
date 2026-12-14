@@ -166,6 +166,15 @@ template <typename... CastObjs>
     return value <= std::numeric_limits<uint32_t>::max();
 }
 
+template <typename SourceT>
+[[nodiscard]] inline std::array<uint32_t, 3> toUint32Dims(cl_uint workDim, const SourceT *values, uint32_t defaultValue) {
+    std::array<uint32_t, 3> dims{defaultValue, defaultValue, defaultValue};
+    for (cl_uint dim = 0; dim < workDim; ++dim) {
+        dims[dim] = static_cast<uint32_t>(values[dim]);
+    }
+    return dims;
+}
+
 [[nodiscard]] inline constexpr bool rectArgsFitInUint32(const size_t *origin, const size_t *region,
                                                         size_t rowPitch, size_t slicePitch) noexcept {
     return std::ranges::all_of(std::array{origin[0], origin[1], origin[2], region[0], region[1], region[2], rowPitch, slicePitch}, fitsInUint32);

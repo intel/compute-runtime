@@ -39,6 +39,7 @@
 #include "CL/cl.h"
 
 #include <algorithm>
+#include <array>
 
 namespace NEO {
 namespace LEO {
@@ -1528,31 +1529,19 @@ CL_API_ENTRY cl_int CL_API_CALL clEnqueueNDCountKernelINTEL(
     auto cmdlistHandle = pCommandQueue->getL0Handle();
     auto lock = pCommandQueue->takeOwnership();
 
-    uint32_t gwo[3] = {globalWorkOffset ? static_cast<uint32_t>(globalWorkOffset[0]) : 0,
-                       workDim > 1 ? static_cast<uint32_t>(globalWorkOffset ? globalWorkOffset[1] : 0) : 0,
-                       workDim > 2 ? static_cast<uint32_t>(globalWorkOffset ? globalWorkOffset[2] : 0) : 0};
-
+    const auto gwo = globalWorkOffset ? NEO::LEO::toUint32Dims(workDim, globalWorkOffset, 0u) : std::array<uint32_t, 3>{};
     zeKernelSetGlobalOffsetExp(kernelHandle, gwo[0], gwo[1], gwo[2]);
 
-    ze_group_count_t wgc{static_cast<uint32_t>(workgroupCount[0]),
-                         workDim > 1 ? static_cast<uint32_t>(workgroupCount[1]) : 1u,
-                         workDim > 2 ? static_cast<uint32_t>(workgroupCount[2]) : 1u};
+    const auto groupCounts = NEO::LEO::toUint32Dims(workDim, workgroupCount, 1u);
+    ze_group_count_t wgc{groupCounts[0], groupCounts[1], groupCounts[2]};
 
-    uint32_t lws[3] = {1, 1, 1};
+    std::array<uint32_t, 3> lws = {1, 1, 1};
     ze_result_t ret = ZE_RESULT_SUCCESS;
 
     if (localWorkSize) {
-        lws[0] = static_cast<uint32_t>(localWorkSize[0]);
-        if (workDim > 1) {
-            lws[1] = static_cast<uint32_t>(localWorkSize[1]);
-        }
-        if (workDim > 2) {
-            lws[2] = static_cast<uint32_t>(localWorkSize[2]);
-        }
+        lws = NEO::LEO::toUint32Dims(workDim, localWorkSize, 1u);
     } else if (const auto &requiredWorkgroupSize = pKernel->getL0Object()->getKernelDescriptor().kernelAttributes.requiredWorkgroupSize; requiredWorkgroupSize[0]) {
-        lws[0] = requiredWorkgroupSize[0];
-        lws[1] = workDim > 1 ? requiredWorkgroupSize[1] : 1u;
-        lws[2] = workDim > 2 ? requiredWorkgroupSize[2] : 1u;
+        lws = NEO::LEO::toUint32Dims(workDim, requiredWorkgroupSize, 1u);
     } else {
         ret = zeKernelSuggestGroupSize(kernelHandle, wgc.groupCountX, wgc.groupCountY, wgc.groupCountZ, &lws[0], &lws[1], &lws[2]);
         if (ret != ZE_RESULT_SUCCESS) {
@@ -1566,9 +1555,9 @@ CL_API_ENTRY cl_int CL_API_CALL clEnqueueNDCountKernelINTEL(
     }
 
     if (isConcurrent) {
-        const size_t resolvedLws[3] = {lws[0], lws[1], lws[2]};
+        const std::array<size_t, 3> resolvedLws = {lws[0], lws[1], lws[2]};
         size_t maximalNumberOfWorkgroupsAllowed = 0;
-        auto countRet = pKernel->getMaxConcurrentWorkGroupCount(workDim, resolvedLws, &maximalNumberOfWorkgroupsAllowed);
+        auto countRet = pKernel->getMaxConcurrentWorkGroupCount(workDim, resolvedLws.data(), &maximalNumberOfWorkgroupsAllowed);
         if (countRet != CL_SUCCESS) [[unlikely]] {
             return tracingScope.exit(countRet);
         }
