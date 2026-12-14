@@ -3235,7 +3235,7 @@ TEST_F(EventSynchronizeTest, GivenShortTimeoutAndNotReadyEventWhenHostSynchroniz
     event->csrs[0] = csr.get();
 
     constexpr uint64_t timeoutNanoseconds = 1;
-    EXPECT_EQ(CpuIntrinsicsTests::tpauseCounter, 0u);
+    CpuIntrinsicsTests::tpauseCounter = 0u;
     auto result = event->hostSynchronize(timeoutNanoseconds);
     EXPECT_EQ(CpuIntrinsicsTests::tpauseCounter, 0u);
     CpuIntrinsicsTests::tpauseCounter = 0;
@@ -3258,7 +3258,7 @@ TEST_F(EventSynchronizeTest, GivenUllsLightThresholdAndShortTimeoutWhenHostSynch
     event->csrs[0] = csr.get();
 
     constexpr uint64_t timeoutNanoseconds = 1;
-    EXPECT_EQ(CpuIntrinsicsTests::tpauseCounter, 0u);
+    CpuIntrinsicsTests::tpauseCounter = 0u;
     auto result = event->hostSynchronize(timeoutNanoseconds);
     EXPECT_EQ(CpuIntrinsicsTests::tpauseCounter, 0u);
     CpuIntrinsicsTests::tpauseCounter = 0;

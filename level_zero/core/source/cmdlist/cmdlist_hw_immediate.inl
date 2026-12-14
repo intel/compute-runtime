@@ -2499,7 +2499,8 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::synchronizeInOrderExe
         bool signaled = true;
 
         if (csr->getType() != NEO::CommandStreamReceiverType::aub) {
-            signaled = inOrderExecInfo->pollCounterCompletion(waitValue, inOrderExecInfo->getAllocationOffset(), hostCounterSlot, timeDiff / 1000, true);
+            const auto waitTimeInMicroSeconds = (this->queueThrottle == NEO::QueueThrottle::HIGH) ? 0u : timeDiff / 1000;
+            signaled = inOrderExecInfo->pollCounterCompletion(waitValue, inOrderExecInfo->getAllocationOffset(), hostCounterSlot, waitTimeInMicroSeconds, true);
         }
 
         if (signaled) {
@@ -2518,14 +2519,10 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::synchronizeInOrderExe
             break;
         }
 
-        if (timeout == std::numeric_limits<uint64_t>::max()) {
-            continue;
-        } else if (timeout == 0) {
+        timeDiff = static_cast<uint64_t>(hangCheckTime - waitStartTime);
+        if (timeout == 0) {
             break;
         }
-
-        const auto now = NEO::HostClock::getCurrentTimeInNs();
-        timeDiff = static_cast<uint64_t>(now - waitStartTime);
     } while (timeDiff < timeout);
 
     return status;

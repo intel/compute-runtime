@@ -39,11 +39,17 @@
 #include "level_zero/core/test/unit_tests/mocks/mock_image.h"
 #include "level_zero/driver_experimental/zex_api.h"
 
+#include <functional>
 #include <type_traits>
 #include <variant>
 
 namespace CpuIntrinsicsTests {
 extern std::atomic<uint32_t> yieldCounter;
+extern std::atomic<uint32_t> pauseCounter;
+extern volatile TagAddressType *pauseAddress;
+extern std::function<void()> setupPauseAddress;
+extern std::atomic_uint32_t tpauseCounter;
+extern std::function<void()> controlTpause;
 } // namespace CpuIntrinsicsTests
 
 namespace L0 {
@@ -649,6 +655,83 @@ HWTEST_F(InOrderCmdListTests, givenInOrderImmediateCommandListWhenHostSynchroniz
     EXPECT_LT(yieldCountBefore, CpuIntrinsicsTests::yieldCounter.load());
 
     inOrderExecInfo->setLastWaitedCounterValue(inOrderExecInfo->getCounterValue(), inOrderExecInfo->getAllocationOffset());
+}
+
+HWTEST_F(InOrderCmdListTests, givenTpauseWaitpkgWhenHostSynchronizeWithInfiniteTimeoutWaitsLongerThanThresholdThenTpauseIsUsed) {
+    VariableBackup<NEO::WaitUtils::WaitpkgUse> waitpkgUseBackup(&NEO::WaitUtils::waitpkgUse, NEO::WaitUtils::WaitpkgUse::tpause);
+    VariableBackup<int64_t> waitpkgThresholdBackup(&NEO::WaitUtils::waitPkgThresholdInMicroSeconds, 0);
+    VariableBackup<uint32_t> waitCountBackup(&NEO::WaitUtils::waitCount, 1u);
+
+    auto immCmdList = createImmCmdList<FamilyType::gfxCoreFamily>();
+    auto eventPool = createEvents<FamilyType>(1, false);
+
+    immCmdList->appendLaunchKernel(kernel->toHandle(), groupCount, events[0]->toHandle(), 0, nullptr, launchParams);
+    immCmdList->latestFlushIsHostVisible = true;
+
+    auto &inOrderExecInfo = immCmdList->inOrderExecInfo;
+    auto counterAddress = ptrOffset(inOrderExecInfo->getBaseHostAddress(0), inOrderExecInfo->getAllocationOffset());
+    *counterAddress = 0;
+    const uint64_t waitValue = inOrderExecInfo->getCounterValue();
+
+    ASSERT_FALSE(inOrderExecInfo->isCounterAlreadyDone(waitValue, inOrderExecInfo->getAllocationOffset()));
+
+    constexpr uint32_t maxPausesBeforeCompletion = 1'000'000u;
+    TagAddressType pauseScratch = 0;
+    VariableBackup<volatile TagAddressType *> pauseAddressBackup(&CpuIntrinsicsTests::pauseAddress, &pauseScratch);
+    VariableBackup<std::function<void()>> setupPauseAddressBackup(&CpuIntrinsicsTests::setupPauseAddress, [&]() {
+        if (CpuIntrinsicsTests::pauseCounter >= maxPausesBeforeCompletion) {
+            *counterAddress = waitValue;
+        }
+    });
+    VariableBackup<std::function<void()>> controlTpauseBackup(&CpuIntrinsicsTests::controlTpause, [&]() {
+        *counterAddress = waitValue;
+    });
+    CpuIntrinsicsTests::pauseCounter = 0u;
+    CpuIntrinsicsTests::tpauseCounter = 0u;
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, immCmdList->hostSynchronize(std::numeric_limits<uint64_t>::max(), false));
+
+    EXPECT_EQ(1u, CpuIntrinsicsTests::tpauseCounter.exchange(0u));
+    EXPECT_LT(CpuIntrinsicsTests::pauseCounter.exchange(0u), maxPausesBeforeCompletion);
+}
+
+HWTEST_F(InOrderCmdListTests, givenHighQueueThrottleAndTpauseWaitpkgWhenHostSynchronizeWithInfiniteTimeoutWaitsLongerThanThresholdThenTpauseIsNotUsed) {
+    VariableBackup<NEO::WaitUtils::WaitpkgUse> waitpkgUseBackup(&NEO::WaitUtils::waitpkgUse, NEO::WaitUtils::WaitpkgUse::tpause);
+    VariableBackup<int64_t> waitpkgThresholdBackup(&NEO::WaitUtils::waitPkgThresholdInMicroSeconds, 0);
+    VariableBackup<uint32_t> waitCountBackup(&NEO::WaitUtils::waitCount, 1u);
+
+    auto immCmdList = createImmCmdList<FamilyType::gfxCoreFamily>();
+    immCmdList->queueThrottle = NEO::QueueThrottle::HIGH;
+    auto eventPool = createEvents<FamilyType>(1, false);
+
+    immCmdList->appendLaunchKernel(kernel->toHandle(), groupCount, events[0]->toHandle(), 0, nullptr, launchParams);
+    immCmdList->latestFlushIsHostVisible = true;
+
+    auto &inOrderExecInfo = immCmdList->inOrderExecInfo;
+    auto counterAddress = ptrOffset(inOrderExecInfo->getBaseHostAddress(0), inOrderExecInfo->getAllocationOffset());
+    *counterAddress = 0;
+    const uint64_t waitValue = inOrderExecInfo->getCounterValue();
+
+    ASSERT_FALSE(inOrderExecInfo->isCounterAlreadyDone(waitValue, inOrderExecInfo->getAllocationOffset()));
+
+    constexpr uint32_t pausesBeforeCompletion = 1000u;
+    TagAddressType pauseScratch = 0;
+    VariableBackup<volatile TagAddressType *> pauseAddressBackup(&CpuIntrinsicsTests::pauseAddress, &pauseScratch);
+    VariableBackup<std::function<void()>> setupPauseAddressBackup(&CpuIntrinsicsTests::setupPauseAddress, [&]() {
+        if (CpuIntrinsicsTests::pauseCounter >= pausesBeforeCompletion) {
+            *counterAddress = waitValue;
+        }
+    });
+    VariableBackup<std::function<void()>> controlTpauseBackup(&CpuIntrinsicsTests::controlTpause, [&]() {
+        *counterAddress = waitValue;
+    });
+    CpuIntrinsicsTests::pauseCounter = 0u;
+    CpuIntrinsicsTests::tpauseCounter = 0u;
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, immCmdList->hostSynchronize(std::numeric_limits<uint64_t>::max(), false));
+
+    EXPECT_EQ(0u, CpuIntrinsicsTests::tpauseCounter.exchange(0u));
+    EXPECT_GE(CpuIntrinsicsTests::pauseCounter.exchange(0u), pausesBeforeCompletion);
 }
 
 HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenDebugFlagSetWhenEventHostSyncCalledThenCallWaitUserFence) {
