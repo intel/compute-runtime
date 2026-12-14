@@ -19,6 +19,7 @@
 #include "shared/source/program/kernel_info.h"
 #include "shared/source/program/program_info.h"
 #include "shared/source/utilities/logger.h"
+#include "shared/source/utilities/span_helper.h"
 
 #include "platforms.h"
 
@@ -220,7 +221,7 @@ DecodeError decodeIntelGTNoteSection(std::span<const uint8_t> intelGTNotesSectio
         if (intelGTNote->type == Elf::IntelGTSectionType::zebinVersion) {
             isValidGTNote &= notesData[descSz - 1] == '\0';
             if (false == isValidGTNote) {
-                outWarning.append("DeviceBinaryFormat::zebin :  Versioning string is not null-terminated: " + ConstStringRef(reinterpret_cast<const char *>(notesData.data()), descSz).str() + " - note will not be used.\n");
+                outWarning.append("DeviceBinaryFormat::zebin :  Versioning string is not null-terminated: " + std::string(asText(notesData)) + " - note will not be used.\n");
                 continue;
             }
         }
@@ -251,8 +252,7 @@ DecodeError extractZebinSections(NEO::Elf::Elf<numBits> &elf, ZebinSections<numB
         return DecodeError::invalidBinary;
     }
 
-    auto sectionHeaderNamesData = elf.sectionHeaders[elf.elfFileHeader->shStrNdx].data;
-    ConstStringRef sectionHeaderNamesString(reinterpret_cast<const char *>(sectionHeaderNamesData.data()), sectionHeaderNamesData.size());
+    ConstStringRef sectionHeaderNamesString(asText(elf.sectionHeaders[elf.elfFileHeader->shStrNdx].data));
 
     for (auto &elfSectionHeader : elf.sectionHeaders) {
         ConstStringRef sectionName = ConstStringRef(sectionHeaderNamesString.begin() + elfSectionHeader.header->name);
@@ -381,8 +381,7 @@ ConstStringRef extractZeInfoMetadataString(const std::span<const uint8_t> zebin,
     auto decodedElf = NEO::Elf::decodeElf<numBits>(zebin, outErrReason, outWarning);
     for (const auto &sectionHeader : decodedElf.sectionHeaders) {
         if (sectionHeader.header->type == Elf::SHT_ZEBIN_ZEINFO) {
-            auto zeInfoData = sectionHeader.data;
-            return ConstStringRef{reinterpret_cast<const char *>(zeInfoData.data()), zeInfoData.size()};
+            return ConstStringRef{asText(sectionHeader.data)};
         }
     }
     return ConstStringRef{};
@@ -461,8 +460,7 @@ DecodeError decodeZebin(ProgramInfo &dst, NEO::Elf::Elf<numBits> &elf, std::stri
         return DecodeError::success;
     }
 
-    auto metadataSectionData = zebinSections.zeInfoSections[0]->data;
-    ConstStringRef zeinfo(reinterpret_cast<const char *>(metadataSectionData.data()), metadataSectionData.size());
+    ConstStringRef zeinfo(asText(zebinSections.zeInfoSections[0]->data));
 
     std::string logStr("\n=== ZEInfo logging begin ===\n");
     logStr.append(zeinfo.str());
@@ -509,8 +507,7 @@ template std::span<const uint8_t> getKernelHeap<Elf::EI_CLASS_32>(ConstStringRef
 template std::span<const uint8_t> getKernelHeap<Elf::EI_CLASS_64>(ConstStringRef &kernelName, Elf::Elf<Elf::EI_CLASS_64> &elf, const ZebinSections<Elf::EI_CLASS_64> &zebinSections);
 template <Elf::ElfIdentifierClass numBits>
 std::span<const uint8_t> getKernelHeap(ConstStringRef &kernelName, Elf::Elf<numBits> &elf, const ZebinSections<numBits> &zebinSections) {
-    auto sectionHeaderNamesData = elf.sectionHeaders[elf.elfFileHeader->shStrNdx].data;
-    ConstStringRef sectionHeaderNamesString(reinterpret_cast<const char *>(sectionHeaderNamesData.data()), sectionHeaderNamesData.size());
+    ConstStringRef sectionHeaderNamesString(asText(elf.sectionHeaders[elf.elfFileHeader->shStrNdx].data));
     for (auto *textSection : zebinSections.textKernelSections) {
         ConstStringRef sectionName = ConstStringRef(sectionHeaderNamesString.begin() + textSection->header->name);
         if (getKernelNameFromSectionName(sectionName) == kernelName) {

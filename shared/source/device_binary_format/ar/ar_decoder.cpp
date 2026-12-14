@@ -7,6 +7,8 @@
 
 #include "shared/source/device_binary_format/ar/ar_decoder.h"
 
+#include "shared/source/utilities/span_helper.h"
+
 #include <cstdint>
 
 namespace NEO {
@@ -60,7 +62,7 @@ Ar decodeAr(const std::span<const uint8_t> binary, std::string &outErrReason, st
                 auto longFileNamePos = readDecimal<sizeof(fileEntryHeader->identifier) - 1>(fileEntryHeader->identifier + 1);
                 fileEntry.fileName = {};
                 if (longFileNamePos.has_value()) {
-                    fileEntry.fileName = readLongFileName(ConstStringRef(reinterpret_cast<const char *>(ret.longFileNamesEntry.fileData.data()), ret.longFileNamesEntry.fileData.size()), static_cast<size_t>(*longFileNamePos));
+                    fileEntry.fileName = readLongFileName(ConstStringRef(asText(ret.longFileNamesEntry.fileData)), static_cast<size_t>(*longFileNamePos));
                 }
                 if (fileEntry.fileName.empty()) {
                     outErrReason = "Corrupt AR archive - long file name entry has broken identifier : '" + std::string(fileEntryHeader->identifier, sizeof(fileEntryHeader->identifier)) + "'";

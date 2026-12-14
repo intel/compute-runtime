@@ -997,7 +997,7 @@ TEST_F(ClProgramCompileLinkTests, givenCompiledObjectWithBuildOptionsWhenProgram
     ASSERT_NE(nullptr, elf.elfFileHeader);
     const auto optionsSection = std::ranges::find_if(elf.sectionHeaders, [](const auto &section) { return NEO::Elf::SHT_OPENCL_OPTIONS == section.header->type; });
     ASSERT_NE(elf.sectionHeaders.end(), optionsSection);
-    EXPECT_EQ(std::string(compileOptions), std::string(reinterpret_cast<const char *>(optionsSection->data.data()), optionsSection->data.size()));
+    EXPECT_EQ(std::string_view(compileOptions), asText(optionsSection->data));
 
     const size_t length = binary.size();
     const unsigned char *binaryData = binary.data();

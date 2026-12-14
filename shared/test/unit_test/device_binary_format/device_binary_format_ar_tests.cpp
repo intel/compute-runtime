@@ -525,7 +525,7 @@ TEST(UnpackSingleDeviceBinaryAr, WhenDeviceBinaryNotMatchedButGenericIrWithPisaA
     EXPECT_TRUE(unpackWarnings.empty()) << unpackWarnings;
 
     EXPECT_TRUE(unpacked.deviceBinary.empty());
-    EXPECT_EQ(pisa, NEO::ConstStringRef(reinterpret_cast<const char *>(unpacked.intermediateRepresentation.data()), unpacked.intermediateRepresentation.size()));
+    EXPECT_EQ(pisa, NEO::ConstStringRef(asText(unpacked.intermediateRepresentation)));
     EXPECT_EQ(NEO::pisaCodeType, unpacked.intermediateRepresentationCodeType);
 }
 
@@ -548,7 +548,7 @@ TEST(UnpackSingleDeviceBinaryAr, GivenForceCompatibilityModeWhenOnlyGenericIrWit
     EXPECT_TRUE(unpackErrors.empty()) << unpackErrors;
 
     EXPECT_TRUE(unpacked.deviceBinary.empty());
-    EXPECT_EQ(pisa, NEO::ConstStringRef(reinterpret_cast<const char *>(unpacked.intermediateRepresentation.data()), unpacked.intermediateRepresentation.size()));
+    EXPECT_EQ(pisa, NEO::ConstStringRef(asText(unpacked.intermediateRepresentation)));
     EXPECT_EQ(NEO::pisaCodeType, unpacked.intermediateRepresentationCodeType);
 }
 
@@ -576,7 +576,7 @@ TEST(UnpackSingleDeviceBinaryAr, WhenDeviceBinaryMatchedButHasNoIrAndGenericIrWi
     EXPECT_TRUE(unpackWarnings.empty()) << unpackWarnings;
 
     EXPECT_FALSE(unpacked.deviceBinary.empty());
-    EXPECT_EQ(pisa, NEO::ConstStringRef(reinterpret_cast<const char *>(unpacked.intermediateRepresentation.data()), unpacked.intermediateRepresentation.size()));
+    EXPECT_EQ(pisa, NEO::ConstStringRef(asText(unpacked.intermediateRepresentation)));
     EXPECT_EQ(NEO::pisaCodeType, unpacked.intermediateRepresentationCodeType);
 }
 

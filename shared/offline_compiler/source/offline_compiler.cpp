@@ -886,12 +886,10 @@ int OfflineCompiler::buildSourceCode() {
     }
 
     if (allowCaching) {
-        std::span<const char> specIdsRef = useSpecConsts ? std::span<const char>(reinterpret_cast<const char *>(specConstantIds.data()),
-                                                                                 specConstantIds.size() * sizeof(uint32_t))
+        std::span<const char> specIdsRef = useSpecConsts ? reinterpretSpan<const char>(specConstantIds)
                                                          : std::span<const char>();
 
-        std::span<const char> specValuesRef = useSpecConsts ? std::span<const char>(reinterpret_cast<const char *>(specConstantValues.data()),
-                                                                                    specConstantValues.size() * sizeof(uint64_t))
+        std::span<const char> specValuesRef = useSpecConsts ? reinterpretSpan<const char>(specConstantValues)
                                                             : std::span<const char>();
 
         genHash = cache->getCachedFileName(getHardwareInfo(),

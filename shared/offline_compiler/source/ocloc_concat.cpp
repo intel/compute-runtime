@@ -39,7 +39,7 @@ std::string getIgcaTargetFromElf(std::span<const uint8_t> binary) {
         } else if (Zebin::Elf::SHT_ZEBIN_PISA == section.header->type) {
             igcaTarget = getIgcaTargetFromPisa(section.data);
         } else if (Zebin::Elf::SHT_ZEBIN_ZEINFO == section.header->type) {
-            zeInfo = ConstStringRef(reinterpret_cast<const char *>(section.data.data()), section.data.size());
+            zeInfo = ConstStringRef(asText(section.data));
         }
     }
     if (igcaTarget.empty()) {

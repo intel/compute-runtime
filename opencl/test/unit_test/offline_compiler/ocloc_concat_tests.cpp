@@ -124,7 +124,7 @@ TEST(OclocConcatTest, GivenZebinWithoutAOTProductConfigWhenConcatenatingThenErro
     ZebinTestData::ValidEmptyProgram<Elf::EI_CLASS_32> zebin32;
     for (auto zebin : {&zebin64.storage, &zebin32.storage}) {
         MockOclocArgHelper::FilesMap mockArgHelperFilesMap{
-            {"zebin.bin", std::string(reinterpret_cast<const char *>(zebin->data()), zebin->size())}};
+            {"zebin.bin", std::string(asText(*zebin))}};
         MockOclocArgHelper mockArgHelper{mockArgHelperFilesMap};
         auto oclocConcat = MockOclocConcat(&mockArgHelper);
         mockArgHelper.messagePrinter.setSuppressMessages(true);
@@ -154,9 +154,9 @@ TEST(OclocConcatTest, GivenZebinWithAOTNoteAndFatBinaryWhenConcatenatingThenCorr
     zebin32.appendSection(Elf::SHT_NOTE, Zebin::Elf::SectionNames::noteIntelGT, intelGTNote);
 
     MockOclocArgHelper::FilesMap mockArgHelperFilesMap{
-        {"binary64.bin", std::string(reinterpret_cast<const char *>(zebin64.storage.data()), zebin64.storage.size())},
-        {"binary32.bin", std::string(reinterpret_cast<const char *>(zebin32.storage.data()), zebin32.storage.size())},
-        {"fatBinary.ar", std::string(reinterpret_cast<const char *>(fatBinary.data()), fatBinary.size())}};
+        {"binary64.bin", std::string(asText(zebin64.storage))},
+        {"binary32.bin", std::string(asText(zebin32.storage))},
+        {"fatBinary.ar", std::string(asText(fatBinary))}};
     MockOclocArgHelper mockArgHelper{mockArgHelperFilesMap};
     mockArgHelper.interceptOutput = true;
     mockArgHelper.messagePrinter.setSuppressMessages(true);
@@ -226,7 +226,7 @@ std::string createFatBinary(const std::vector<std::pair<std::string, std::vector
         arEncoder.appendFileEntry(entryName, entryData);
     }
     const auto fatBinary = arEncoder.encode();
-    return std::string(reinterpret_cast<const char *>(fatBinary.data()), fatBinary.size());
+    return std::string(asText(fatBinary));
 }
 
 std::vector<uint8_t> createGenericIrWithIgcaTarget(uint32_t architecture, uint32_t specifiers) {
@@ -240,7 +240,7 @@ std::string createZebinWithIr(uint32_t irSectionType, ConstStringRef irSectionNa
     zebin.appendSection(Elf::SHT_NOTE, Zebin::Elf::SectionNames::noteIntelGT,
                         ZebinTestData::createIntelGTNoteSection(versionToString(NEO::Zebin::ZeInfo::zeInfoDecoderVersion), AOT::PRODUCT_CONFIG::TGL));
     zebin.appendSection(irSectionType, irSectionName, ir);
-    return std::string(reinterpret_cast<const char *>(zebin.storage.data()), zebin.storage.size());
+    return std::string(asText(zebin.storage));
 }
 
 std::vector<std::string> getEntryNames(const std::vector<Ar::ArFileEntryHeaderAndData> &entries) {
@@ -268,7 +268,7 @@ TEST(OclocConcatTest, GivenSpirvAndPisaFilesWhenConcatenatingThenTheyAreWrappedI
     auto spirvSection = std::find_if(spirvElf.sectionHeaders.begin(), spirvElf.sectionHeaders.end(),
                                      [](const auto &section) { return section.header->type == Elf::SHT_OPENCL_SPIRV; });
     ASSERT_NE(spirvElf.sectionHeaders.end(), spirvSection);
-    EXPECT_EQ(spirv, std::string(reinterpret_cast<const char *>(spirvSection->data.data()), spirvSection->data.size()));
+    EXPECT_EQ(spirv, asText(spirvSection->data));
 
     auto pisaElf = Elf::decodeElf(entries[1].fileData, errors, warnings);
     ASSERT_NE(nullptr, pisaElf.elfFileHeader);
@@ -277,7 +277,7 @@ TEST(OclocConcatTest, GivenSpirvAndPisaFilesWhenConcatenatingThenTheyAreWrappedI
     auto pisaSection = std::find_if(pisaElf.sectionHeaders.begin(), pisaElf.sectionHeaders.end(),
                                     [](const auto &section) { return section.header->type == Zebin::Elf::SHT_ZEBIN_PISA; });
     ASSERT_NE(pisaElf.sectionHeaders.end(), pisaSection);
-    EXPECT_EQ(pisa, std::string(reinterpret_cast<const char *>(pisaSection->data.data()), pisaSection->data.size()));
+    EXPECT_EQ(pisa, asText(pisaSection->data));
 }
 
 TEST(OclocConcatTest, GivenPisaFileWithoutPisaExtensionWhenConcatenatingThenErrorIsReturned) {
@@ -318,7 +318,7 @@ TEST(OclocConcatTest, GivenZebinWithSpirvAndPisaSectionsWhenConcatenatingThenIgc
     zebin.appendSection(Zebin::Elf::SHT_ZEBIN_SPIRV, Zebin::Elf::SectionNames::spv, reinterpretSpan<const uint8_t>(spirv));
     zebin.appendSection(Zebin::Elf::SHT_ZEBIN_PISA, Zebin::Elf::SectionNames::pisa, reinterpretSpan<const uint8_t>(pisa));
 
-    const auto fatBinary = concatenateFiles({{"zebin.bin", std::string(reinterpret_cast<const char *>(zebin.storage.data()), zebin.storage.size())}}, {"zebin.bin"});
+    const auto fatBinary = concatenateFiles({{"zebin.bin", std::string(asText(zebin.storage))}}, {"zebin.bin"});
     EXPECT_EQ((std::vector<std::string>{"64.12.0.0.igca_60c"}), getEntryNames(decodeEntries(fatBinary)));
 }
 
@@ -340,7 +340,7 @@ TEST(OclocConcatTest, GivenZebinWithIgcaTargetInZeInfoWhenConcatenatingThenItIsU
         if (testCase.hasPisa) {
             zebin.appendSection(Zebin::Elf::SHT_ZEBIN_PISA, Zebin::Elf::SectionNames::pisa, reinterpretSpan<const uint8_t>(pisa));
         }
-        const auto fatBinary = concatenateFiles({{"zebin.bin", std::string(reinterpret_cast<const char *>(zebin.storage.data()), zebin.storage.size())}}, {"zebin.bin"});
+        const auto fatBinary = concatenateFiles({{"zebin.bin", std::string(asText(zebin.storage))}}, {"zebin.bin"});
         EXPECT_EQ(std::vector<std::string>{testCase.expectedEntryName}, getEntryNames(decodeEntries(fatBinary)));
     }
 }

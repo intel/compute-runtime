@@ -10,6 +10,7 @@
 #include "shared/source/device_binary_format/elf/elf_decoder.h"
 #include "shared/source/device_binary_format/elf/elf_encoder.h"
 #include "shared/source/device_binary_format/elf/ocl_elf.h"
+#include "shared/source/utilities/span_helper.h"
 
 namespace NEO {
 
@@ -69,7 +70,7 @@ SingleDeviceBinary unpackSingleDeviceBinary<NEO::DeviceBinaryFormat::oclElf>(con
             continue;
 
         case Elf::SHT_OPENCL_OPTIONS:
-            ret.buildOptions = ConstStringRef(reinterpret_cast<const char *>(sectionData.data()), sectionData.size());
+            ret.buildOptions = ConstStringRef(asText(sectionData));
             break;
 
         case Elf::SHT_OPENCL_DEV_DEBUG:

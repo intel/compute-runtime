@@ -20,6 +20,7 @@
 #include <numeric>
 #include <ranges>
 #include <span>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -1230,6 +1231,13 @@ TEST(ReinterpretSpan, givenSpanWhenReinterpretingToSmallerTypeThenSizeIsScaledAn
     auto bytes = reinterpretSpan<const uint8_t>(std::span<const uint32_t>(data));
     EXPECT_EQ(sizeof(data), bytes.size());
     EXPECT_EQ(reinterpret_cast<const uint8_t *>(data), bytes.data());
+}
+
+TEST(AsText, givenBytesWhenViewingAsTextThenTextCoversSameMemory) {
+    const uint8_t bytes[] = {'a', 'b', 'c'};
+    const auto text = asText(bytes);
+    EXPECT_EQ(std::string_view("abc"), text);
+    EXPECT_EQ(reinterpret_cast<const char *>(bytes), text.data());
 }
 
 TEST(LookupArrayFindGreaterEqual, WhenLookingForElementThenReturnFirstThatIsEqualOrGreater) {

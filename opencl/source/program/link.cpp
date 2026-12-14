@@ -116,7 +116,7 @@ cl_int Program::link(
 
         TranslationInput inputArgs = {IGC::CodeType::elf, IGC::CodeType::undefined};
 
-        inputArgs.src = std::span<const char>(reinterpret_cast<const char *>(clLinkInput.data()), clLinkInput.size());
+        inputArgs.src = reinterpretSpan<const char>(clLinkInput);
         inputArgs.apiOptions = std::span<const char>(options.c_str(), options.length());
         inputArgs.internalOptions = std::span<const char>(internalOptions.c_str(), internalOptions.length());
 

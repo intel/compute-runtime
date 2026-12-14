@@ -8,8 +8,10 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <ranges>
 #include <span>
+#include <string_view>
 
 template <typename DataType, typename AnyT>
 std::span<DataType> reinterpretSpan(AnyT *any, size_t anyCount) {
@@ -22,4 +24,8 @@ template <typename DataType, std::ranges::contiguous_range RangeT>
     requires std::ranges::borrowed_range<RangeT>
 std::span<DataType> reinterpretSpan(RangeT &&range) {
     return reinterpretSpan<DataType>(std::ranges::data(range), std::ranges::size(range));
+}
+
+inline std::string_view asText(std::span<const uint8_t> bytes) {
+    return std::string_view(reinterpret_cast<const char *>(bytes.data()), bytes.size());
 }

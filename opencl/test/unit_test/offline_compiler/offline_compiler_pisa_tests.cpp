@@ -7,6 +7,7 @@
 
 #include "shared/offline_compiler/source/offline_compiler.h"
 #include "shared/source/compiler_interface/intermediate_representations.h"
+#include "shared/source/utilities/span_helper.h"
 #include "shared/test/common/helpers/stream_capture.h"
 #include "shared/test/common/mocks/mock_compiler_cache.h"
 #include "shared/test/common/mocks/mock_compilers.h"
@@ -304,7 +305,7 @@ TEST(OclocPisa, GivenEmitPisaAndIrInputTypeSplitBetweenCommandLineAndOclocOption
 
 TEST(OclocPisa, GivenAllowCachingWhenBuildingSpirvInputWithAndWithoutEmitPisaThenDifferentGenBinaryHashesAreUsed) {
     const std::array<uint8_t, 4> spirvMagic = {0x03, 0x02, 0x23, 0x07};
-    const std::string spirvSource(reinterpret_cast<const char *>(spirvMagic.data()), spirvMagic.size());
+    const std::string spirvSource(asText(spirvMagic));
     const std::vector<std::vector<std::string>> extraArgs = {
         {},
         {"-options", "-emit_pisa"},

@@ -436,7 +436,7 @@ ze_result_t ModuleTranslationUnit::staticLinkSpirVAndLlvmBc(const std::vector<co
 
     auto spirvElfSource = generateElfFromSpirVAndLlvmBc(inputSpirVs, inputModuleSizes, inputSpecConstantsValues, inputLlvmBcs, inputLlvmBcSizes);
 
-    linkInputArgs.src = std::span<const char>(reinterpret_cast<const char *>(spirvElfSource.data()), spirvElfSource.size());
+    linkInputArgs.src = reinterpretSpan<const char>(spirvElfSource);
     linkInputArgs.apiOptions = std::span<const char>(options.c_str(), options.length());
     linkInputArgs.internalOptions = std::span<const char>(internalOptions.c_str(), internalOptions.length());
     return this->compileGenBinary(linkInputArgs, compileMode);
@@ -516,7 +516,7 @@ ze_result_t ModuleTranslationUnit::buildFromSourceWithHeaders(ze_module_format_t
     }
     std::vector<uint8_t> compileData = elfEncoder.encode();
     NEO::TranslationInput inputArgs = {IGC::CodeType::elf, IGC::CodeType::undefined};
-    inputArgs.src = std::span<const char>(reinterpret_cast<const char *>(compileData.data()), compileData.size());
+    inputArgs.src = reinterpretSpan<const char>(compileData);
     inputArgs.apiOptions = std::span<const char>(this->options.c_str(), this->options.length());
     const std::string frontendApiOptions = removeBackendOnlyOptions(this->options);
     inputArgs.frontendApiOptions = std::span<const char>(frontendApiOptions.c_str(), frontendApiOptions.length());

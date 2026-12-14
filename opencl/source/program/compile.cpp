@@ -14,6 +14,7 @@
 #include "shared/source/device_binary_format/elf/elf_encoder.h"
 #include "shared/source/device_binary_format/elf/ocl_elf.h"
 #include "shared/source/helpers/compiler_options_parser.h"
+#include "shared/source/utilities/span_helper.h"
 
 #include "opencl/source/cl_device/cl_device.h"
 
@@ -127,7 +128,7 @@ cl_int Program::compile(
             NEO::CompilerOptions::concatenateAppend(internalOptions, NEO::debugManager.flags.InjectInternalBuildOptions.get());
         }
 
-        inputArgs.src = std::span<const char>(reinterpret_cast<const char *>(compileData.data()), compileData.size());
+        inputArgs.src = reinterpretSpan<const char>(compileData);
         inputArgs.apiOptions = std::span<const char>(options.c_str(), options.length());
         inputArgs.internalOptions = std::span<const char>(internalOptions.c_str(), internalOptions.length());
 

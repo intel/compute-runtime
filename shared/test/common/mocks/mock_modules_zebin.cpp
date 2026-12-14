@@ -57,8 +57,7 @@ NEO::Elf::ElfSectionHeader<numBits> &ValidEmptyProgram<numBits>::appendSection(u
     NEO::Elf::ElfEncoder<numBits> enc;
     enc.getElfFileHeader() = *decoded.elfFileHeader;
     int sectionIt = 0;
-    auto sectionHeaderNamesData = decoded.sectionHeaders[decoded.elfFileHeader->shStrNdx].data;
-    NEO::ConstStringRef sectionHeaderNamesString(reinterpret_cast<const char *>(sectionHeaderNamesData.data()), sectionHeaderNamesData.size());
+    NEO::ConstStringRef sectionHeaderNamesString(asText(decoded.sectionHeaders[decoded.elfFileHeader->shStrNdx].data));
     for (const auto &section : decoded.sectionHeaders) {
         switch (section.header->type) {
         case NEO::Elf::SHN_UNDEF:
@@ -78,8 +77,7 @@ NEO::Elf::ElfSectionHeader<numBits> &ValidEmptyProgram<numBits>::appendSection(u
     storage = enc.encode();
     recalcPtr();
     decoded = NEO::Elf::decodeElf<numBits>(storage, err, warn);
-    sectionHeaderNamesData = decoded.sectionHeaders[decoded.elfFileHeader->shStrNdx].data;
-    sectionHeaderNamesString = NEO::ConstStringRef(reinterpret_cast<const char *>(sectionHeaderNamesData.data()), sectionHeaderNamesData.size());
+    sectionHeaderNamesString = NEO::ConstStringRef(asText(decoded.sectionHeaders[decoded.elfFileHeader->shStrNdx].data));
     for (const auto &section : decoded.sectionHeaders) {
         if ((sectionType == section.header->type) && (sectionLabel == sectionHeaderNamesString.data() + section.header->name)) {
             return const_cast<NEO::Elf::ElfSectionHeader<numBits> &>(*section.header);
@@ -97,8 +95,7 @@ void ValidEmptyProgram<numBits>::removeSection(uint32_t sectionType, NEO::ConstS
     NEO::Elf::ElfEncoder<numBits> enc;
     enc.getElfFileHeader() = *decoded.elfFileHeader;
     int sectionIt = 0;
-    auto sectionHeaderNamesData = decoded.sectionHeaders[decoded.elfFileHeader->shStrNdx].data;
-    NEO::ConstStringRef sectionHeaderNamesString(reinterpret_cast<const char *>(sectionHeaderNamesData.data()), sectionHeaderNamesData.size());
+    NEO::ConstStringRef sectionHeaderNamesString(asText(decoded.sectionHeaders[decoded.elfFileHeader->shStrNdx].data));
     for (const auto &section : decoded.sectionHeaders) {
         bool add = true;
         switch (section.header->type) {

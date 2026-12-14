@@ -8,6 +8,7 @@
 #include "shared/source/compiler_interface/intermediate_representations.h"
 
 #include "shared/source/helpers/string.h"
+#include "shared/source/utilities/span_helper.h"
 
 #include "spirv/unified1/spirv.hpp"
 
@@ -21,10 +22,6 @@
 
 namespace NEO {
 namespace {
-std::string_view asText(std::span<const uint8_t> binary) {
-    return std::string_view(reinterpret_cast<const char *>(binary.data()), binary.size());
-}
-
 bool isCommentStart(std::string_view text) {
     return text.starts_with("//") || text.starts_with("#") || text.starts_with("/*");
 }
