@@ -270,6 +270,56 @@ TEST_F_DEFAULT(AsyncEventsHandlerMtTests, givenCallbackAddedConcurrentlyWithUser
     }
 }
 
+TEST_F_DEFAULT(AsyncEventsHandlerMtTests, givenCallbacksAddedConcurrentlyWithEventAbortWhenAllThreadsFinishThenEachCallbackWasExecutedExactlyOnce) {
+    auto handler = installMockHandler(true);
+    constexpr uint32_t iterations = 100u;
+    constexpr uint32_t numCallbackThreads = 4u;
+
+    for (uint32_t iteration = 0; iteration < iterations; iteration++) {
+        auto event = new MockAsyncEvent(CL_COMMAND_MARKER, commandQueue);
+        std::vector<CallbackTracker *> iterationTrackers;
+        for (uint32_t i = 0; i < numCallbackThreads; i++) {
+            iterationTrackers.push_back(&createTracker());
+        }
+        std::atomic<bool> start{false};
+        std::vector<std::thread> threads;
+
+        for (uint32_t i = 0; i < numCallbackThreads; i++) {
+            threads.emplace_back([&, i]() {
+                while (!start) {
+                    std::this_thread::yield();
+                }
+                event->addCallback(&CallbackTracker::callback, CL_COMPLETE, iterationTrackers[i]);
+            });
+        }
+        threads.emplace_back([&]() {
+            while (!start) {
+                std::this_thread::yield();
+            }
+            event->abortExecutionDueToGpuHang();
+        });
+
+        start = true;
+        for (auto &thread : threads) {
+            thread.join();
+        }
+
+        for (uint32_t i = 0; i < numCallbackThreads; i++) {
+            EXPECT_TRUE(iterationTrackers[i]->waitForCount(1u)) << "iteration " << iteration << " callback " << i;
+            EXPECT_EQ(Event::executionAbortedDueToGpuHang, iterationTrackers[i]->lastStatus);
+        }
+        EXPECT_FALSE(event->peekHasCallbacks());
+
+        clReleaseEvent(event);
+    }
+
+    handler->closeThread();
+
+    for (auto &tracker : trackers) {
+        EXPECT_EQ(1u, tracker->count);
+    }
+}
+
 } // namespace ult
 } // namespace LEO
 } // namespace NEO

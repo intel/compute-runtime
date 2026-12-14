@@ -255,6 +255,7 @@ void Event::addCallback(Callback::ClbFuncT fn, cl_int type, void *data) {
     const auto status = this->peekExecutionStatus();
     if (status <= CL_COMPLETE) {
         this->executeCallbacks(status);
+        return;
     }
 
     if (!this->isUserEvent()) {

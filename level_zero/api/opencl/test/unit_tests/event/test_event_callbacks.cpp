@@ -264,6 +264,41 @@ TEST_F(EventCallbacksTests, givenAbortedEventWhenQueryingStatusThenTheAbortStatu
     clReleaseEvent(event);
 }
 
+TEST_F(EventCallbacksTests, givenAbortedEventWhenSettingCallbackThenItIsExecutedImmediatelyAndNotRegistered) {
+    auto mockHandler = installMockHandler(false);
+    auto event = new WhiteBoxEvent(CL_COMMAND_MARKER, commandQueue);
+    event->abortExecutionDueToGpuHang();
+    auto &tracker = createTracker();
+
+    EXPECT_EQ(CL_SUCCESS, clSetEventCallback(event, CL_COMPLETE, &CallbackTracker::callback, &tracker));
+
+    EXPECT_EQ(1u, tracker.count);
+    EXPECT_EQ(Event::executionAbortedDueToGpuHang, tracker.lastStatus);
+    EXPECT_FALSE(event->peekHasCallbacks());
+    EXPECT_TRUE(mockHandler->peekIsRegisterListEmpty());
+    EXPECT_FALSE(mockHandler->openThreadCalled);
+
+    clReleaseEvent(event);
+}
+
+TEST_F(EventCallbacksTests, givenEventCompletedByStatusQueryWhenAddingRunningCallbackThenItIsExecutedImmediatelyAndNotRegistered) {
+    auto mockHandler = installMockHandler(false);
+    auto event = new WhiteBoxEvent(CL_COMMAND_MARKER, commandQueue);
+    signalEvent(event);
+    ASSERT_EQ(CL_COMPLETE, event->queryAndUpdateEventStatus());
+    auto &tracker = createTracker();
+
+    event->addCallback(&CallbackTracker::callback, CL_RUNNING, &tracker);
+
+    EXPECT_EQ(1u, tracker.count);
+    EXPECT_EQ(CL_RUNNING, tracker.lastStatus);
+    EXPECT_FALSE(event->peekHasCallbacks());
+    EXPECT_TRUE(mockHandler->peekIsRegisterListEmpty());
+    EXPECT_FALSE(mockHandler->openThreadCalled);
+
+    clReleaseEvent(event);
+}
+
 TEST_F(EventCallbacksTests, givenCompletedEventWhenQueryingStatusAgainThenTheCachedStatusIsReturned) {
     auto event = new WhiteBoxEvent(CL_COMMAND_MARKER, commandQueue);
     EXPECT_EQ(CL_SUBMITTED, event->queryAndUpdateEventStatus());
