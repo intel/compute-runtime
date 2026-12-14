@@ -234,7 +234,7 @@ inline ze_result_t MutableCommandListCoreFamily<gfxCoreFamily>::appendVariableLa
     ze_group_count_t threadGroupDimensions = {1U, 1U, 1U};
     ze_result_t ret = this->validateLaunchParams(*kernel, launchParams, threadGroupDimensions);
     if (ret == ZE_RESULT_SUCCESS && this->nextAppendKernelMutable) {
-        ret = validateKernelGroupLaunchParams(kernel, threadGroupDimensions);
+        ret = validateKernelGroupLaunchParams(kernel, launchParams, threadGroupDimensions);
     }
     if (ret != ZE_RESULT_SUCCESS) {
         clearMutableAppendData();

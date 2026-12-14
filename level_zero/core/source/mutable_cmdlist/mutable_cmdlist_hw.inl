@@ -150,7 +150,7 @@ ze_result_t MutableCommandListCoreFamily<gfxCoreFamily>::initialize(Device *devi
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
-inline ze_result_t MutableCommandListCoreFamily<gfxCoreFamily>::validateKernelGroupLaunchParams(Kernel *kernel, const ze_group_count_t &threadGroupDimensions) {
+inline ze_result_t MutableCommandListCoreFamily<gfxCoreFamily>::validateKernelGroupLaunchParams(Kernel *kernel, const CmdListKernelLaunchParams &launchParams, const ze_group_count_t &threadGroupDimensions) {
     auto kernelGroup = this->kernelMutations[(nextCommandId - 1)].kernelGroup;
     if (kernelGroup == nullptr) {
         return ZE_RESULT_SUCCESS;
@@ -159,7 +159,7 @@ inline ze_result_t MutableCommandListCoreFamily<gfxCoreFamily>::validateKernelGr
         if (mutableViewKernel->getKernel() == kernel) {
             continue;
         }
-        auto result = this->validateLaunchParams(*mutableViewKernel->getKernel(), CmdListKernelLaunchParams{}, threadGroupDimensions);
+        auto result = this->validateLaunchParams(*mutableViewKernel->getKernel(), launchParams, threadGroupDimensions);
         if (result != ZE_RESULT_SUCCESS) {
             return result;
         }
@@ -176,7 +176,7 @@ inline ze_result_t MutableCommandListCoreFamily<gfxCoreFamily>::appendLaunchKern
     MutableAppendEvents mutableEventParams = {};
 
     if (this->nextAppendKernelMutable) {
-        auto result = validateKernelGroupLaunchParams(Kernel::fromHandle(kernelHandle), threadGroupDimensions);
+        auto result = validateKernelGroupLaunchParams(Kernel::fromHandle(kernelHandle), launchParams, threadGroupDimensions);
         if (result != ZE_RESULT_SUCCESS) {
             clearMutableAppendData();
             return result;
@@ -315,6 +315,7 @@ inline ze_result_t MutableCommandListCoreFamily<gfxCoreFamily>::appendLaunchKern
             mutableCmdlistAppendLaunchParams.requiredDispatchWalkOrderFromApi = launchParams.requiredDispatchWalkOrder;
             mutableCmdlistAppendLaunchParams.requiredPartitionDimFromApi = launchParams.requiredPartitionDim;
             mutableCmdlistAppendLaunchParams.isCooperativeFromApi = launchParams.isCooperative;
+            mutableCmdlistAppendLaunchParams.launchParamsExtFromApi = launchParams.launchParamsExt;
 
             currentKernelVariables = &mutableCmdlistAppendLaunchParams.currentMutableKernel->getKernelVariables();
         } else {
@@ -978,6 +979,7 @@ ze_result_t MutableCommandListCoreFamily<gfxCoreFamily>::captureKernelGroupVaria
     launchParams.requiredDispatchWalkOrder = parentMutableAppendLaunchParams.requiredDispatchWalkOrderFromApi;
     launchParams.requiredPartitionDim = parentMutableAppendLaunchParams.requiredPartitionDimFromApi;
     launchParams.isCooperative = parentMutableAppendLaunchParams.isCooperativeFromApi;
+    launchParams.launchParamsExt = parentMutableAppendLaunchParams.launchParamsExtFromApi;
     NEO::EncodeKernelArgsExt dispatchKernelArgsExt{};
     launchParams.outDispatchKernelArgsExt = &dispatchKernelArgsExt;
 

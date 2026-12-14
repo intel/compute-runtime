@@ -25,6 +25,7 @@ struct MutableAppendLaunchKernelWithParams {
     uint32_t maxKernelGroupIndirectHeap = 0;
     uint32_t extraPayloadSpaceForKernelGroup = 0;
     MutableFlags mutationFlags = 0;
+    CmdListKernelLaunchParamsExt launchParamsExtFromApi{};
     NEO::RequiredPartitionDim requiredPartitionDimFromApi = NEO::RequiredPartitionDim::none;
     NEO::RequiredDispatchWalkOrder requiredDispatchWalkOrderFromApi = NEO::RequiredDispatchWalkOrder::none;
 
@@ -191,7 +192,7 @@ struct MutableCommandListCoreFamily : public MutableCommandListImp, public Comma
                                                           const ze_group_count_t &threadGroupDimensions,
                                                           Event *event,
                                                           MutableAppendLaunchKernelWithParams &parentMutableAppendLaunchParams);
-    ze_result_t validateKernelGroupLaunchParams(Kernel *kernel, const ze_group_count_t &threadGroupDimensions);
+    ze_result_t validateKernelGroupLaunchParams(Kernel *kernel, const CmdListKernelLaunchParams &launchParams, const ze_group_count_t &threadGroupDimensions);
     void storeWaitEventsVariables(uint32_t numWaitEvents,
                                   ze_event_handle_t *phWaitEvents,
                                   MutableAppendEvents &mutableEventParams);
