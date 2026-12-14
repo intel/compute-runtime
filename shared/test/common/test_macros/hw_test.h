@@ -922,8 +922,6 @@
          true);                                                                                                                                           \
     void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
 
-#include "per_product_test_definitions.h"
-
 #define HWTEST_TYPED_TEST(CaseName, TestName)                                                                  \
     CHECK_TEST_NAME_LENGTH(CaseName, TestName)                                                                 \
     template <typename gtest_TypeParam_>                                                                       \

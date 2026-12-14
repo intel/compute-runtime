@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/test/common/test_macros/header/per_product_test_definitions.h"
 #include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/core/test/aub_tests/command_stream/copy_engine_aub_tests_xehp_and_later.h"

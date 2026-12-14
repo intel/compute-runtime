@@ -7,6 +7,7 @@
 
 #include "shared/source/os_interface/os_time.h"
 #include "shared/source/utilities/hw_timestamps.h"
+#include "shared/test/common/test_macros/header/per_product_test_definitions.h"
 #include "shared/test/common/test_macros/test.h"
 
 #include "opencl/source/command_queue/command_queue_hw.h"
