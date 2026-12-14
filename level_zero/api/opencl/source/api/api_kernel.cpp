@@ -17,6 +17,7 @@
 #include "level_zero/api/opencl/source/helpers/l0_to_cl_return_types_mapper.h"
 #include "level_zero/api/opencl/source/helpers/leo_base_object.h"
 #include "level_zero/api/opencl/source/helpers/leo_cl_validators.h"
+#include "level_zero/api/opencl/source/helpers/leo_per_root_device_handles.h"
 #include "level_zero/api/opencl/source/kernel/leo_kernel.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_buffer.h"
@@ -96,17 +97,15 @@ cl_kernel CL_API_CALL clCreateKernel(cl_program clProgram,
     ze_kernel_desc_t kernelDesc{ZE_STRUCTURE_TYPE_KERNEL_DESC, nullptr, 0, kernelName};
     std::map<uint32_t, ze_kernel_handle_t> kernelHandles{};
 
-    for (const auto &[rootDeviceIndex, moduleHandle] : pProgram->getModuleHandles()) {
-        ze_kernel_handle_t kernelHandle{};
-        auto ret = zeKernelCreate(moduleHandle, &kernelDesc, &kernelHandle);
-        if (ZE_RESULT_SUCCESS != ret) [[unlikely]] {
-            for (auto &[idx, handle] : kernelHandles) {
-                zeKernelDestroy(handle);
-            }
-            err.set(L0ToClResultMapper(ret));
-            return tracingScope.exit(nullptr);
-        }
-        kernelHandles[rootDeviceIndex] = kernelHandle;
+    const auto ret = NEO::LEO::createPerRootDevice(
+        pProgram->getModuleHandles(),
+        [](const auto &moduleEntry) { return moduleEntry.first; },
+        [&kernelDesc](const auto &moduleEntry, ze_kernel_handle_t &kernelHandle) { return zeKernelCreate(moduleEntry.second, &kernelDesc, &kernelHandle); },
+        [](ze_kernel_handle_t kernelHandle) { zeKernelDestroy(kernelHandle); },
+        kernelHandles);
+    if (ZE_RESULT_SUCCESS != ret) [[unlikely]] {
+        err.set(L0ToClResultMapper(ret));
+        return tracingScope.exit(nullptr);
     }
 
     return tracingScope.exit(new NEO::LEO::Kernel(std::move(kernelHandles), pProgram));

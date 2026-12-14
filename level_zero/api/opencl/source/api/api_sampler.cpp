@@ -12,6 +12,7 @@
 #include "level_zero/api/opencl/source/helpers/l0_to_cl_return_types_mapper.h"
 #include "level_zero/api/opencl/source/helpers/leo_base_object.h"
 #include "level_zero/api/opencl/source/helpers/leo_cl_validators.h"
+#include "level_zero/api/opencl/source/helpers/leo_per_root_device_handles.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/api/opencl/source/sampler/leo_sampler.h"
 #include "level_zero/api/opencl/source/tracing/leo_tracing_notify.h"
@@ -154,21 +155,16 @@ cl_sampler CL_API_CALL clCreateSamplerWithProperties(cl_context context,
     samplerDesc.pNext = &lodExtDesc;
 
     std::map<uint32_t, ze_sampler_handle_t> samplerHandles{};
-    for (auto clDevice : pContext->getClDevices()) {
-        const auto rootDeviceIndex = clDevice->getRootDeviceIndex();
-        if (samplerHandles.contains(rootDeviceIndex)) {
-            continue;
-        }
-        ze_sampler_handle_t handle{};
-        auto createResult = zeSamplerCreate(pContext->getL0ContextHandle(), clDevice->getL0Handle(), &samplerDesc, &handle);
-        if (createResult != ZE_RESULT_SUCCESS) {
-            for (auto &[idx, h] : samplerHandles) {
-                zeSamplerDestroy(h);
-            }
-            err.set(L0ToClResultMapper(createResult));
-            return tracingScope.exit(nullptr);
-        }
-        samplerHandles[rootDeviceIndex] = handle;
+    const auto l0ContextHandle = pContext->getL0ContextHandle();
+    const auto createResult = NEO::LEO::createPerRootDevice(
+        pContext->getClDevices(),
+        [](const NEO::LEO::ClDevice *clDevice) { return clDevice->getRootDeviceIndex(); },
+        [l0ContextHandle, &samplerDesc](const NEO::LEO::ClDevice *clDevice, ze_sampler_handle_t &samplerHandle) { return zeSamplerCreate(l0ContextHandle, clDevice->getL0Handle(), &samplerDesc, &samplerHandle); },
+        [](ze_sampler_handle_t samplerHandle) { zeSamplerDestroy(samplerHandle); },
+        samplerHandles);
+    if (createResult != ZE_RESULT_SUCCESS) {
+        err.set(L0ToClResultMapper(createResult));
+        return tracingScope.exit(nullptr);
     }
 
     return tracingScope.exit(new NEO::LEO::Sampler(pContext, std::move(samplerHandles), samplerProperties));

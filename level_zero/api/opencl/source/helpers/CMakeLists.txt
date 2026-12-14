@@ -17,6 +17,7 @@ set(LEO_HELPERS_SRCS
     ${CMAKE_CURRENT_SOURCE_DIR}/leo_copy_region_helpers.h
     ${CMAKE_CURRENT_SOURCE_DIR}/leo_get_info_status_mapper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/leo_info_writer.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/leo_per_root_device_handles.h
     ${CMAKE_CURRENT_SOURCE_DIR}/leo_gl_helper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/leo_gmm_types_converter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/leo_gmm_types_converter.h
