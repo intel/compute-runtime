@@ -11,13 +11,31 @@
 
 namespace NEO {
 
+static const Wddm *getWddmDriverModel(const RootDeviceEnvironment &rootDeviceEnvironment) {
+    if (!rootDeviceEnvironment.osInterface) {
+        return nullptr;
+    }
+    const auto driverModel = rootDeviceEnvironment.osInterface->getDriverModel();
+    if (driverModel->getDriverModelType() != DriverModelType::wddm) {
+        return nullptr;
+    }
+    return driverModel->as<Wddm>();
+}
+
 void Device::getAdapterLuid(std::array<uint8_t, CommonConstants::luidSize> &luid) {
-    const LUID adapterLuid = getRootDeviceEnvironment().osInterface->getDriverModel()->as<Wddm>()->getAdapterLuid();
+    const auto wddm = getWddmDriverModel(getRootDeviceEnvironment());
+    if (!wddm) {
+        return;
+    }
+    const LUID adapterLuid = wddm->getAdapterLuid();
     memcpy_s(&luid, CommonConstants::luidSize, &adapterLuid, sizeof(luid));
 }
 
 bool Device::verifyAdapterLuid() {
-    const LUID adapterLuid = getRootDeviceEnvironment().osInterface->getDriverModel()->as<Wddm>()->getAdapterLuid();
-    return getRootDeviceEnvironment().osInterface->getDriverModel()->as<Wddm>()->verifyAdapterLuid(adapterLuid);
+    const auto wddm = getWddmDriverModel(getRootDeviceEnvironment());
+    if (!wddm) {
+        return false;
+    }
+    return wddm->verifyAdapterLuid(wddm->getAdapterLuid());
 }
 } // namespace NEO

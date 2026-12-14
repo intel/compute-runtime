@@ -14,6 +14,7 @@
 #include "shared/test/common/helpers/raii_gfx_core_helper.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/mocks/mock_device.h"
+#include "shared/test/common/mocks/mock_driver_model.h"
 #include "shared/test/common/mocks/mock_execution_environment.h"
 #include "shared/test/common/mocks/mock_ostime_win.h"
 #include "shared/test/common/mocks/mock_wddm.h"
@@ -39,6 +40,30 @@ TEST_F(DeviceTest, GivenDeviceWhenVerifyAdapterLuidThenTrueIsReturned) {
     pDevice->executionEnvironment->rootDeviceEnvironments[0]->osInterface->setDriverModel(std::unique_ptr<DriverModel>(mockWddm));
 
     EXPECT_TRUE(pDevice->verifyAdapterLuid());
+}
+
+TEST_F(DeviceTest, GivenNoOsInterfaceWhenGetAndVerifyAdapterLuidThenLuidIsNotChangedAndFalseIsReturned) {
+    std::array<uint8_t, CommonConstants::luidSize> luid;
+    luid.fill(0x5a);
+    const auto expectedLuid = luid;
+    pDevice->executionEnvironment->rootDeviceEnvironments[0]->osInterface.reset();
+    pDevice->getAdapterLuid(luid);
+
+    EXPECT_EQ(expectedLuid, luid);
+    EXPECT_FALSE(pDevice->verifyAdapterLuid());
+}
+
+TEST_F(DeviceTest, GivenNonWddmDriverModelWhenGetAndVerifyAdapterLuidThenLuidIsNotChangedAndFalseIsReturned) {
+    std::array<uint8_t, CommonConstants::luidSize> luid;
+    luid.fill(0x5a);
+    const auto expectedLuid = luid;
+    auto &rootDeviceEnvironment = *pDevice->executionEnvironment->rootDeviceEnvironments[0];
+    rootDeviceEnvironment.osInterface.reset(new NEO::OSInterface);
+    rootDeviceEnvironment.osInterface->setDriverModel(std::make_unique<MockDriverModel>());
+    pDevice->getAdapterLuid(luid);
+
+    EXPECT_EQ(expectedLuid, luid);
+    EXPECT_FALSE(pDevice->verifyAdapterLuid());
 }
 
 TEST_F(DeviceTest, GivenFailingVerifyAdapterLuidWhenGetAdapterMaskThenMaskIsNotSet) {
