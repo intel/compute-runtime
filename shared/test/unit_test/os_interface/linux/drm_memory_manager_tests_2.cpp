@@ -313,6 +313,28 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerUsmHostPtrFragmentsTests, givenUnalignedExter
     memoryManager->freeGraphicsMemoryImpl(alloc);
 }
 
+HWTEST_TEMPLATED_F(DrmMemoryManagerUsmHostPtrFragmentsTests, givenUnalignedUsmHostAllocationWhenAllocatingThenEveryFragmentBufferObjectHasReadOnlySettingOfAllocation) {
+    mock->ioctlExpected.gemUserptr = 6;
+    mock->ioctlExpected.gemWait = 6;
+    mock->ioctlExpected.gemClose = 6;
+
+    for (const bool readOnly : {false, true}) {
+        AllocationProperties properties(rootDeviceIndex, false, 2 * MemoryConstants::pageSize, AllocationType::bufferHostMemory, false, mockDeviceBitfield);
+        properties.flags.isUSMHostAllocation = true;
+        properties.flags.readOnly = readOnly;
+        auto alloc = static_cast<DrmAllocation *>(memoryManager->allocateGraphicsMemoryWithProperties(properties, ptrOffset(hostPtrBase, 0x40)));
+        ASSERT_NE(nullptr, alloc);
+        ASSERT_EQ(3u, alloc->getFragmentCount());
+
+        for (auto fragmentId = 0u; fragmentId < 3u; fragmentId++) {
+            auto bo = static_cast<OsHandleLinux *>(alloc->fragmentsStorage->fragmentStorageData[fragmentId].osHandleStorage)->bo;
+            EXPECT_EQ(readOnly, bo->isReadOnlyGpuResource());
+        }
+
+        memoryManager->freeGraphicsMemoryImpl(alloc);
+    }
+}
+
 HWTEST_TEMPLATED_F(DrmMemoryManagerUsmHostPtrFragmentsTests, givenTwoUsmHostAllocationsInOnePageWhenFirstIsFreedThenSharedFragmentIsReleasedOnlyWithSecond) {
     mock->ioctlExpected.gemUserptr = 1;
     mock->ioctlExpected.gemWait = 1;

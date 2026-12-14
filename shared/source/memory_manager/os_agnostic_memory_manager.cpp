@@ -454,12 +454,7 @@ MemoryManager::AllocationStatus OsAgnosticMemoryManager::populateOsHandles(OsHan
             handleStorage.fragmentStorageData[i].osHandleStorage = new OsHandleOsAgnostic();
             handleStorage.fragmentStorageData[i].residency = new ResidencyData(maxOsContextCount);
 
-            FragmentStorage newFragment = {};
-            newFragment.fragmentCpuPointer = const_cast<void *>(handleStorage.fragmentStorageData[i].cpuPtr);
-            newFragment.fragmentSize = handleStorage.fragmentStorageData[i].fragmentSize;
-            newFragment.osInternalStorage = handleStorage.fragmentStorageData[i].osHandleStorage;
-            newFragment.residency = handleStorage.fragmentStorageData[i].residency;
-            hostPtrManager->storeFragment(rootDeviceIndex, newFragment);
+            hostPtrManager->storeFragment(rootDeviceIndex, handleStorage.fragmentStorageData[i]);
         }
     }
     return AllocationStatus::Success;

@@ -7,8 +7,10 @@
 
 #include "shared/source/memory_manager/host_ptr_manager.h"
 
+#include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/helpers/abort.h"
 #include "shared/source/helpers/aligned_memory.h"
+#include "shared/source/memory_manager/allocation_properties.h"
 #include "shared/source/memory_manager/memory_manager.h"
 
 using namespace NEO;
@@ -139,6 +141,7 @@ void HostPtrManager::storeFragment(uint32_t rootDeviceIndex, AllocationStorageDa
     fragment.fragmentSize = storageData.fragmentSize;
     fragment.osInternalStorage = storageData.osHandleStorage;
     fragment.residency = storageData.residency;
+    fragment.readOnly = storageData.readOnly;
     storeFragment(rootDeviceIndex, fragment);
 }
 
@@ -249,20 +252,38 @@ FragmentStorage *HostPtrManager::getFragmentAndCheckForOverlaps(uint32_t rootDev
     return nullptr;
 }
 
-OsHandleStorage HostPtrManager::prepareOsStorageForAllocation(MemoryManager &memoryManager, size_t size, const void *ptr, uint32_t rootDeviceIndex, bool abortOnOverlap) {
+bool HostPtrManager::hasStoredFragmentWithOtherReadOnlySetting(const AllocationRequirements &requirements, bool readOnly) {
+    for (auto fragmentId = 0u; fragmentId < requirements.requiredFragmentsCount; fragmentId++) {
+        const auto &requiredFragment = requirements.allocationFragments[fragmentId];
+        auto overlapStatus = OverlapStatus::FRAGMENT_NOT_CHECKED;
+        const auto storedFragment = this->getFragmentAndCheckForOverlaps(requirements.rootDeviceIndex, requiredFragment.allocationPtr, requiredFragment.allocationSize, overlapStatus);
+        if (storedFragment != nullptr && storedFragment->readOnly != readOnly) {
+            return true;
+        }
+    }
+    return false;
+}
+
+OsHandleStorage HostPtrManager::prepareOsStorageForAllocation(MemoryManager &memoryManager, const AllocationData &allocationData) {
     std::lock_guard<decltype(allocationsMutex)> lock(allocationsMutex);
-    auto requirements = HostPtrManager::getAllocationRequirements(rootDeviceIndex, ptr, size);
+    const auto rootDeviceIndex = allocationData.rootDeviceIndex;
+    const bool readOnly = allocationData.flags.readOnly;
+    auto requirements = HostPtrManager::getAllocationRequirements(rootDeviceIndex, allocationData.hostPtr, allocationData.size);
     if (checkAllocationsForOverlapping(memoryManager, &requirements) == RequirementsStatus::fatal) {
-        UNRECOVERABLE_IF(abortOnOverlap);
+        UNRECOVERABLE_IF(!allocationData.flags.isUSMHostAllocation);
+        return {};
+    }
+    if (debugManager.flags.EnableUsmHostPtrFragments.get() == 1 && this->hasStoredFragmentWithOtherReadOnlySetting(requirements, readOnly)) {
         return {};
     }
     auto osStorage = populateAlreadyAllocatedFragments(requirements);
-    const auto rangeStart = reinterpret_cast<uintptr_t>(ptr);
-    const auto rangeEnd = rangeStart + size;
+    const auto rangeStart = reinterpret_cast<uintptr_t>(allocationData.hostPtr);
+    const auto rangeEnd = rangeStart + allocationData.size;
     for (auto fragmentId = 0u; fragmentId < osStorage.fragmentCount; fragmentId++) {
         auto &fragment = osStorage.fragmentStorageData[fragmentId];
         const auto fragmentStart = reinterpret_cast<uintptr_t>(fragment.cpuPtr);
         fragment.partiallyCoveredByAllocation = fragmentStart < rangeStart || fragmentStart + fragment.fragmentSize > rangeEnd;
+        fragment.readOnly = readOnly;
     }
     if (osStorage.fragmentCount > 0) {
         bool reusedFragments[maxFragmentsCount] = {};

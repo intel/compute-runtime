@@ -55,6 +55,7 @@ struct FragmentStorage {
     OsHandle *osInternalStorage = nullptr;
     ResidencyData *residency = nullptr;
     bool driverAllocation = false;
+    bool readOnly = false;
 };
 
 struct AllocationStorageData {
@@ -63,6 +64,7 @@ struct AllocationStorageData {
     const void *cpuPtr = nullptr;
     bool freeTheFragment = false;
     bool partiallyCoveredByAllocation = false;
+    bool readOnly = false;
     ResidencyData *residency = nullptr;
 };
 

@@ -10,6 +10,7 @@
 #include <mutex>
 
 namespace NEO {
+struct AllocationData;
 struct AllocationRequirements;
 struct AllocationStorageData;
 struct OsHandleStorage;
@@ -39,7 +40,7 @@ class MemoryManager;
 class HostPtrManager {
   public:
     FragmentStorage *getFragment(HostPtrEntryKey key);
-    OsHandleStorage prepareOsStorageForAllocation(MemoryManager &memoryManager, size_t size, const void *ptr, uint32_t rootDeviceIndex, bool abortOnOverlap);
+    OsHandleStorage prepareOsStorageForAllocation(MemoryManager &memoryManager, const AllocationData &allocationData);
     void releaseHandleStorage(uint32_t rootDeviceIndex, OsHandleStorage &fragments);
     bool releaseHostPtr(uint32_t rootDeviceIndex, const void *ptr);
     void storeFragment(uint32_t rootDeviceIndex, AllocationStorageData &storageData);
@@ -51,6 +52,7 @@ class HostPtrManager {
     OsHandleStorage populateAlreadyAllocatedFragments(AllocationRequirements &requirements);
     FragmentStorage *getFragmentAndCheckForOverlaps(uint32_t rootDeviceIndex, const void *inputPtr, size_t size, OverlapStatus &overlappingStatus);
     RequirementsStatus checkAllocationsForOverlapping(MemoryManager &memoryManager, AllocationRequirements *requirements);
+    bool hasStoredFragmentWithOtherReadOnlySetting(const AllocationRequirements &requirements, bool readOnly);
 
     HostPtrFragmentsContainer::iterator findElement(HostPtrEntryKey key);
     HostPtrFragmentsContainer partialAllocations;

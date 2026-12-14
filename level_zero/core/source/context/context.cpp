@@ -241,9 +241,6 @@ ze_result_t Context::allocHostMem(const ze_host_mem_alloc_desc_t *hostMemDesc,
         const bool unalignedImport = NEO::debugManager.flags.EnableUsmHostPtrFragments.get() == 1 &&
                                      !isAligned<MemoryConstants::pageSize>(lookupTable.externalMemmapSystem.systemMemory, lookupTable.externalMemmapSystem.size);
         if (unalignedImport) {
-            if (unifiedMemoryProperties.allocationFlags.flags.readOnly) {
-                return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-            }
             if (alignment != 0) {
                 return ZE_RESULT_ERROR_UNSUPPORTED_ALIGNMENT;
             }

@@ -9,6 +9,7 @@
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/constants.h"
 #include "shared/source/helpers/ptr_math.h"
+#include "shared/source/memory_manager/allocation_properties.h"
 #include "shared/source/os_interface/os_context.h"
 #include "shared/test/common/fixtures/memory_manager_fixture.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
@@ -853,6 +854,16 @@ TEST_F(HostPtrManagerTest, GivenHostPtrManagerFilledWithFragmentsWhenAskedForOve
 
 using HostPtrAllocationTest = Test<MemoryManagerWithCsrFixture>;
 
+namespace {
+AllocationData createHostPtrAllocationData(const void *hostPtr, size_t size, uint32_t rootDeviceIndex) {
+    AllocationData allocationData;
+    allocationData.hostPtr = hostPtr;
+    allocationData.size = size;
+    allocationData.rootDeviceIndex = rootDeviceIndex;
+    return allocationData;
+}
+} // namespace
+
 TEST_F(HostPtrAllocationTest, givenTwoAllocationsThatSharesOneFragmentWhenOneIsDestroyedThenFragmentRemains) {
 
     void *cpuPtr1 = reinterpret_cast<void *>(0x100001);
@@ -880,7 +891,7 @@ TEST_F(HostPtrAllocationTest, givenFragmentReusedFromLiveAllocationWhenPopulatin
 
     memoryManager->callBasePopulateOsHandles = false;
     memoryManager->populateOsHandlesResult = MemoryManager::AllocationStatus::Error;
-    auto osStorage = hostPtrManager->prepareOsStorageForAllocation(*memoryManager, MemoryConstants::pageSize, ptrOffset(storedPtr, MemoryConstants::pageSize / 2), rootDeviceIndex, true);
+    auto osStorage = hostPtrManager->prepareOsStorageForAllocation(*memoryManager, createHostPtrAllocationData(ptrOffset(storedPtr, MemoryConstants::pageSize / 2), MemoryConstants::pageSize, rootDeviceIndex));
     EXPECT_EQ(0u, osStorage.fragmentCount);
     EXPECT_EQ(1, hostPtrManager->getFragment({storedPtr, rootDeviceIndex})->refCount);
 
@@ -895,7 +906,7 @@ TEST_F(HostPtrAllocationTest, whenPrepareOsHandlesForAllocationThenPopulateAsMan
     for (uint32_t expectedFragmentCount = 1; expectedFragmentCount <= 3; expectedFragmentCount++, allocationSize += MemoryConstants::pageSize) {
         auto requirements = hostPtrManager->getAllocationRequirements(csr->getRootDeviceIndex(), cpuPtr, allocationSize);
         EXPECT_EQ(expectedFragmentCount, requirements.requiredFragmentsCount);
-        auto osStorage = hostPtrManager->prepareOsStorageForAllocation(*memoryManager, allocationSize, cpuPtr, 0, true);
+        auto osStorage = hostPtrManager->prepareOsStorageForAllocation(*memoryManager, createHostPtrAllocationData(cpuPtr, allocationSize, 0));
         EXPECT_EQ(expectedFragmentCount, osStorage.fragmentCount);
         EXPECT_EQ(expectedFragmentCount, hostPtrManager->getFragmentCount());
         hostPtrManager->releaseHandleStorage(csr->getRootDeviceIndex(), osStorage);
@@ -919,7 +930,7 @@ TEST_F(HostPtrAllocationTest, givenHostRangeWhenPreparingOsStorageThenOnlyFragme
     auto hostPtrManager = static_cast<MockHostPtrManager *>(memoryManager->getHostPtrManager());
     const auto rootDeviceIndex = csr->getRootDeviceIndex();
     for (const auto &hostRange : hostRanges) {
-        auto osStorage = hostPtrManager->prepareOsStorageForAllocation(*memoryManager, hostRange.size, reinterpret_cast<void *>(hostRange.ptr), rootDeviceIndex, true);
+        auto osStorage = hostPtrManager->prepareOsStorageForAllocation(*memoryManager, createHostPtrAllocationData(reinterpret_cast<void *>(hostRange.ptr), hostRange.size, rootDeviceIndex));
         ASSERT_EQ(hostRange.partiallyCoveredFragments.size(), osStorage.fragmentCount);
         for (auto fragmentId = 0u; fragmentId < osStorage.fragmentCount; fragmentId++) {
             EXPECT_EQ(hostRange.partiallyCoveredFragments[fragmentId], osStorage.fragmentStorageData[fragmentId].partiallyCoveredByAllocation);
@@ -1355,7 +1366,9 @@ TEST_F(HostPtrAllocationTest, givenStoredFragmentOfLiveAllocationWhenPreparingOs
     auto allocation = memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{rootDeviceIndex, false, MemoryConstants::pageSize, csr->getOsContext().getDeviceBitfield()}, storedPtr);
     ASSERT_NE(nullptr, allocation);
 
-    auto osStorage = hostPtrManager->prepareOsStorageForAllocation(*memoryManager, 4 * MemoryConstants::pageSize - 0x80, reinterpret_cast<void *>(0x100040), rootDeviceIndex, false);
+    auto usmHostAllocationData = createHostPtrAllocationData(reinterpret_cast<void *>(0x100040), 4 * MemoryConstants::pageSize - 0x80, rootDeviceIndex);
+    usmHostAllocationData.flags.isUSMHostAllocation = true;
+    auto osStorage = hostPtrManager->prepareOsStorageForAllocation(*memoryManager, usmHostAllocationData);
     EXPECT_EQ(0u, osStorage.fragmentCount);
     EXPECT_EQ(1u, hostPtrManager->getFragmentCount());
     EXPECT_EQ(1, hostPtrManager->getFragment({storedPtr, rootDeviceIndex})->refCount);
@@ -1379,7 +1392,9 @@ TEST_F(HostPtrAllocationTest, givenStoredFragmentOfTemporaryAllocationCompletedD
     currentGpuTag = 1;
     csr->latestSentTaskCount = taskCountReady - 1;
 
-    auto osStorage = hostPtrManager->prepareOsStorageForAllocation(*memoryManager, 4 * MemoryConstants::pageSize, reinterpret_cast<void *>(0x100000), rootDeviceIndex, false);
+    auto usmHostAllocationData = createHostPtrAllocationData(reinterpret_cast<void *>(0x100000), 4 * MemoryConstants::pageSize, rootDeviceIndex);
+    usmHostAllocationData.flags.isUSMHostAllocation = true;
+    auto osStorage = hostPtrManager->prepareOsStorageForAllocation(*memoryManager, usmHostAllocationData);
     EXPECT_EQ(1u, osStorage.fragmentCount);
     EXPECT_EQ(1u, hostPtrManager->getFragmentCount());
     EXPECT_EQ(reinterpret_cast<void *>(0x100000), osStorage.fragmentStorageData[0].cpuPtr);
@@ -1403,5 +1418,52 @@ TEST_F(HostPtrAllocationTest, givenUsmHostPtrFragmentsEnabledWhenFreeingAllocati
 
         memoryManager->freeGraphicsMemory(allocation);
         EXPECT_EQ(static_cast<uint32_t>(usmHostPtrFragments), memoryManager->handleFenceCompletionCalled.load());
+    }
+}
+
+TEST_F(HostPtrAllocationTest, givenStoredFragmentWhenPreparingOsStorageForAllocationSharingItsPageThenFragmentIsReusedUnlessReadOnlySettingDiffers) {
+    struct SharingCase {
+        int32_t usmHostPtrFragments;
+        bool storedReadOnly;
+        bool sharingUsmHostAllocation;
+        bool sharingReadOnly;
+        bool fragmentReused;
+    };
+    const SharingCase sharingCases[] = {
+        {1, false, true, true, false},
+        {1, true, true, false, false},
+        {1, true, true, true, true},
+        {1, true, false, false, false},
+        {1, false, false, false, true},
+        {0, true, true, false, true}};
+    DebugManagerStateRestore restorer;
+    auto hostPtrManager = static_cast<MockHostPtrManager *>(memoryManager->getHostPtrManager());
+    const auto rootDeviceIndex = csr->getRootDeviceIndex();
+    const void *storedRange = reinterpret_cast<void *>(0x100040);
+    const void *sharingRange = reinterpret_cast<void *>(0x100800);
+    constexpr size_t rangeSize = 0x100;
+
+    for (const auto &sharingCase : sharingCases) {
+        debugManager.flags.EnableUsmHostPtrFragments.set(sharingCase.usmHostPtrFragments);
+        auto storedAllocationData = createHostPtrAllocationData(storedRange, rangeSize, rootDeviceIndex);
+        storedAllocationData.flags.isUSMHostAllocation = true;
+        storedAllocationData.flags.readOnly = sharingCase.storedReadOnly;
+        auto storedStorage = hostPtrManager->prepareOsStorageForAllocation(*memoryManager, storedAllocationData);
+        ASSERT_EQ(1u, storedStorage.fragmentCount);
+
+        auto sharingAllocationData = createHostPtrAllocationData(sharingRange, rangeSize, rootDeviceIndex);
+        sharingAllocationData.flags.isUSMHostAllocation = sharingCase.sharingUsmHostAllocation;
+        sharingAllocationData.flags.readOnly = sharingCase.sharingReadOnly;
+        auto osStorage = hostPtrManager->prepareOsStorageForAllocation(*memoryManager, sharingAllocationData);
+        EXPECT_EQ(sharingCase.fragmentReused ? 1u : 0u, osStorage.fragmentCount);
+        EXPECT_EQ(sharingCase.fragmentReused ? 2 : 1, hostPtrManager->getFragment({storedRange, rootDeviceIndex})->refCount);
+
+        if (sharingCase.fragmentReused) {
+            hostPtrManager->releaseHandleStorage(rootDeviceIndex, osStorage);
+            memoryManager->cleanOsHandles(osStorage, rootDeviceIndex);
+        }
+        hostPtrManager->releaseHandleStorage(rootDeviceIndex, storedStorage);
+        memoryManager->cleanOsHandles(storedStorage, rootDeviceIndex);
+        EXPECT_EQ(0u, hostPtrManager->getFragmentCount());
     }
 }

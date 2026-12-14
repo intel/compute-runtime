@@ -1197,26 +1197,39 @@ TEST_F(MemoryTest, givenUnalignedUseHostPtrWhenAllocatingReadOnlyHostMemoryThenA
     alignedFree(buffer);
 }
 
-TEST_F(MemoryTest, givenUsmHostPtrFragmentsEnabledWhenAllocatingReadOnlyHostMemoryWithExternalMemmapThenUnalignedSystemMemoryOrSizeIsRejected) {
+TEST_F(MemoryTest, givenUsmHostPtrFragmentsEnabledWhenImportingUnalignedMemmapRangesSharingHostPageThenReadOnlyFlagMustMatch) {
     DebugManagerStateRestore restorer;
     debugManager.flags.EnableUsmHostPtrFragments.set(1);
-    auto buffer = alignedMalloc(2 * MemoryConstants::pageSize, MemoryConstants::pageSize);
-    ze_external_memmap_sysmem_ext_desc_t sysMemDesc = {ZE_STRUCTURE_TYPE_EXTERNAL_MEMMAP_SYSMEM_EXT_DESC, nullptr, ptrOffset(buffer, 0x40), MemoryConstants::pageSize};
-    ze_host_mem_alloc_desc_t hostDesc = {};
-    hostDesc.flags = ZE_HOST_MEM_ALLOC_FLAG_MEM_READ_ONLY;
-    hostDesc.pNext = &sysMemDesc;
-    void *ptr = nullptr;
+    constexpr size_t rangeSize = 0x100;
+    auto buffer = alignedMalloc(MemoryConstants::pageSize, MemoryConstants::pageSize);
+    ze_external_memmap_sysmem_ext_desc_t firstDesc = {ZE_STRUCTURE_TYPE_EXTERNAL_MEMMAP_SYSMEM_EXT_DESC, nullptr, ptrOffset(buffer, 0x40), rangeSize};
+    ze_external_memmap_sysmem_ext_desc_t secondDesc = {ZE_STRUCTURE_TYPE_EXTERNAL_MEMMAP_SYSMEM_EXT_DESC, nullptr, ptrOffset(buffer, 0x800), rangeSize};
+    constexpr ze_host_mem_alloc_flags_t readOnlyFlags = ZE_HOST_MEM_ALLOC_FLAG_MEM_READ_ONLY;
+    constexpr ze_host_mem_alloc_flags_t readWriteFlags = 0u;
 
-    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, context->allocHostMem(&hostDesc, MemoryConstants::pageSize, 1u, &ptr));
-    sysMemDesc.pSystemMemory = buffer;
-    sysMemDesc.size = MemoryConstants::pageSize + 1;
-    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, context->allocHostMem(&hostDesc, MemoryConstants::pageSize, 1u, &ptr));
-    EXPECT_EQ(nullptr, ptr);
+    for (const auto &[firstFlags, otherFlags] : {std::pair{readOnlyFlags, readWriteFlags}, std::pair{readWriteFlags, readOnlyFlags}}) {
+        ze_host_mem_alloc_desc_t firstHostDesc = {ZE_STRUCTURE_TYPE_HOST_MEM_ALLOC_DESC, &firstDesc, firstFlags};
+        ze_host_mem_alloc_desc_t sameFlagsHostDesc = {ZE_STRUCTURE_TYPE_HOST_MEM_ALLOC_DESC, &secondDesc, firstFlags};
+        ze_host_mem_alloc_desc_t otherFlagsHostDesc = {ZE_STRUCTURE_TYPE_HOST_MEM_ALLOC_DESC, &secondDesc, otherFlags};
 
-    sysMemDesc.size = MemoryConstants::pageSize;
-    EXPECT_EQ(ZE_RESULT_SUCCESS, context->allocHostMem(&hostDesc, MemoryConstants::pageSize, 1u, &ptr));
-    EXPECT_EQ(buffer, ptr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
+        void *firstPtr = nullptr;
+        ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocHostMem(&firstHostDesc, rangeSize, 0u, &firstPtr));
+        EXPECT_EQ(firstDesc.pSystemMemory, firstPtr);
+
+        void *secondPtr = nullptr;
+        EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, context->allocHostMem(&otherFlagsHostDesc, rangeSize, 0u, &secondPtr));
+        EXPECT_EQ(nullptr, secondPtr);
+
+        ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocHostMem(&sameFlagsHostDesc, rangeSize, 0u, &secondPtr));
+        EXPECT_EQ(secondDesc.pSystemMemory, secondPtr);
+        EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(secondPtr));
+        EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(firstPtr));
+
+        secondPtr = nullptr;
+        ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocHostMem(&otherFlagsHostDesc, rangeSize, 0u, &secondPtr));
+        EXPECT_EQ(secondDesc.pSystemMemory, secondPtr);
+        EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(secondPtr));
+    }
     alignedFree(buffer);
 }
 

@@ -813,7 +813,7 @@ bool DrmMemoryManager::overlapsFragmentBackedImport(uint32_t rootDeviceIndex, ui
 
 GraphicsAllocation *DrmMemoryManager::allocateUSMHostGraphicsMemoryFromFragments(const AllocationData &allocationData) {
     const auto rootDeviceIndex = allocationData.rootDeviceIndex;
-    auto osStorage = hostPtrManager->prepareOsStorageForAllocation(*this, allocationData.size, allocationData.hostPtr, rootDeviceIndex, false);
+    auto osStorage = hostPtrManager->prepareOsStorageForAllocation(*this, allocationData);
     if (osStorage.fragmentCount == 0) {
         return nullptr;
     }
@@ -2855,6 +2855,7 @@ AllocationStatus DrmMemoryManager::populateOsHandles(OsHandleStorage &handleStor
                 handleStorage.fragmentStorageData[i].freeTheFragment = true;
                 return AllocationStatus::Error;
             }
+            osHandle->bo->setAsReadOnly(handleStorage.fragmentStorageData[i].readOnly);
             if (usmHostPtrFragmentsEnabled && handleStorage.fragmentStorageData[i].partiallyCoveredByAllocation) {
                 const auto &rootDeviceEnvironment = *executionEnvironment.rootDeviceEnvironments[rootDeviceIndex];
                 const auto usageType = CacheSettingsHelper::getGmmUsageTypeForCachelineMisalignedUserPtr(*rootDeviceEnvironment.getHardwareInfo(), rootDeviceEnvironment.getReleaseHelper());
