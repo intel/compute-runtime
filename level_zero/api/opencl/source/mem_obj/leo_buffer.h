@@ -10,6 +10,7 @@
 #include "level_zero/api/opencl/source/mem_obj/leo_mem_obj.h"
 
 namespace NEO {
+class MemoryManager;
 class MultiGraphicsAllocation;
 class SVMAllocsManager;
 struct SvmAllocationData;

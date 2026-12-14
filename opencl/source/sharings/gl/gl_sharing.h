@@ -16,6 +16,7 @@
 #include "gl_types.h"
 
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <unordered_map>
 

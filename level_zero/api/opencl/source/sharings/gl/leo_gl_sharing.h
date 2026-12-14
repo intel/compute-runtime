@@ -15,6 +15,7 @@
 #include "CL/cl_gl.h"
 #include "leo_gl_types.h"
 
+#include <memory>
 #include <mutex>
 #include <unordered_map>
 #include <utility>
@@ -26,6 +27,7 @@ using PCL_GL_SYNC_INFO = CL_GL_SYNC_INFO *;
 
 namespace NEO {
 class DriverModel;
+class GraphicsAllocation;
 class OSInterface;
 class OsContext;
 } // namespace NEO

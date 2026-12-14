@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2018-2023 Intel Corporation
+ * Copyright (C) 2018-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -11,6 +11,7 @@
 #include "CL/cl_dx9_media_sharing.h"
 
 #include <map>
+#include <vector>
 
 struct ErrorCodeHelper;
 namespace NEO {

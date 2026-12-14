@@ -18,6 +18,7 @@ struct _tagCLGLBufferInfo;
 namespace NEO {
 class Buffer;
 class Context;
+class GraphicsAllocation;
 
 class GlBuffer : public GlSharing, NEO::NonCopyableAndNonMovableClass {
   public:

@@ -16,11 +16,15 @@
 #include "third_party/opengl_headers/GL/mesa_glinterop.h"
 
 #include <EGL/eglext.h>
+#include <utility>
+#include <vector>
 
 typedef struct _XDisplay *GLXDisplay;
 typedef struct __GLXcontextRec *GLXContext;
 
 namespace NEO {
+class GraphicsAllocation;
+
 // OpenGL API names
 typedef const GLubyte *(*PFNglGetString)(GLenum name);
 typedef const GLubyte *(*PFNglGetStringi)(GLenum name, GLuint index);

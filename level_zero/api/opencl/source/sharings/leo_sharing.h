@@ -6,11 +6,14 @@
  */
 
 #pragma once
-#include "shared/source/memory_manager/graphics_allocation.h"
+#include "shared/source/os_interface/os_handle.h"
 
 #include <level_zero/ze_api.h>
 
 #include "CL/cl.h"
+
+#include <cstddef>
+#include <cstdint>
 
 namespace NEO {
 namespace LEO {

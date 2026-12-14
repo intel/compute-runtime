@@ -7,6 +7,8 @@
 
 #include "level_zero/api/opencl/source/sharings/leo_sharing.h"
 
+#include "shared/source/memory_manager/graphics_allocation.h"
+
 #include "level_zero/api/opencl/source/cl_device/leo_cl_device.h"
 #include "level_zero/api/opencl/source/context/leo_context.h"
 #include "level_zero/api/opencl/source/helpers/leo_cl_memory_properties_helpers.h"

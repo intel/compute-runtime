@@ -1,11 +1,13 @@
 /*
- * Copyright (C) 2018-2025 Intel Corporation
+ * Copyright (C) 2018-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
  */
 
 #include "sharing.h"
+
+#include "shared/source/memory_manager/graphics_allocation.h"
 
 #include "opencl/source/mem_obj/mem_obj.h"
 

@@ -16,6 +16,7 @@
 #include "shared/source/memory_manager/host_ptr_defines.h"
 #include "shared/source/memory_manager/memadvise_flags.h"
 #include "shared/source/memory_manager/memory_pool.h"
+#include "shared/source/os_interface/os_handle.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 
 #include <atomic>
@@ -24,7 +25,6 @@
 
 namespace NEO {
 
-using osHandle = unsigned int;
 inline osHandle toOsHandle(const void *handle) {
 
     return static_cast<osHandle>(castToUint64(handle));

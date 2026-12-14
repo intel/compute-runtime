@@ -9,9 +9,9 @@
 
 #include "shared/source/debugger/debugger.h"
 #include "shared/source/helpers/non_copyable_or_moveable.h"
-#include "shared/source/memory_manager/graphics_allocation.h"
 #include "shared/source/memory_manager/unified_memory_pooling_facade.h"
 #include "shared/source/memory_manager/unified_memory_properties.h"
+#include "shared/source/os_interface/os_handle.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 
 #include "level_zero/core/source/driver/base_driver.h"

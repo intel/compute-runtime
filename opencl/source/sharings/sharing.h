@@ -6,7 +6,10 @@
  */
 
 #pragma once
-#include "shared/source/memory_manager/graphics_allocation.h"
+#include "shared/source/os_interface/os_handle.h"
+
+#include <cstddef>
+#include <cstdint>
 
 namespace NEO {
 class Context;

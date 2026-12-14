@@ -12,7 +12,7 @@
 #include "shared/source/helpers/path.h"
 #include "shared/source/os_interface/linux/elements_struct.h"
 #include "shared/source/os_interface/linux/sys_calls.h"
-#include "shared/source/os_interface/os_handle.h"
+#include "shared/source/os_interface/unified_handle.h"
 
 #include <algorithm>
 #include <dirent.h>

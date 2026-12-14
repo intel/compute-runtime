@@ -9,7 +9,12 @@
 
 #include "opencl/source/sharings/gl/gl_sharing.h"
 
+#include <utility>
+#include <vector>
+
 namespace NEO {
+class GraphicsAllocation;
+
 // OpenGL API names
 typedef GLboolean(OSAPI *PFNOGLSetSharedOCLContextStateINTEL)(GLDisplay hdcHandle, GLContext contextHandle, GLboolean state, GLvoid *pContextInfo);
 typedef GLboolean(OSAPI *PFNOGLAcquireSharedBufferINTEL)(GLDisplay hdcHandle, GLContext contextHandle, GLContext backupContextHandle, GLvoid *pBufferInfo);
