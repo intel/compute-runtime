@@ -4338,7 +4338,7 @@ TEST_F(TimestampEventCreate, givenEventCreatedWithTimestampThenIsTimestampEventF
     EXPECT_TRUE(event->isEventTimestampFlagSet());
 }
 
-TEST_F(TimestampEventCreate, givenEventTimestampsCreatedWhenResetIsInvokedThenTimestampPacketsAreNotAllocated) {
+TEST_F(TimestampEventCreate, givenEventTimestampsCreatedWhenResetAndHostSignalAreInvokedThenTimestampPacketsAreAllocatedOnlyByQueryTimestampsExp) {
     EXPECT_FALSE(event->kernelEventCompletionData.areTimestampPacketsAllocated());
 
     event->reset();
@@ -4346,7 +4346,16 @@ TEST_F(TimestampEventCreate, givenEventTimestampsCreatedWhenResetIsInvokedThenTi
     EXPECT_EQ(1u, event->kernelEventCompletionData.getPacketsUsed());
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, event->hostSignal(false));
+    EXPECT_FALSE(event->kernelEventCompletionData.areTimestampPacketsAllocated());
+
+    uint32_t count = 1u;
+    ze_kernel_timestamp_result_t result = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, event->queryTimestampsExp(device, &count, &result));
     EXPECT_TRUE(event->kernelEventCompletionData.areTimestampPacketsAllocated());
+    EXPECT_EQ(Event::State::STATE_SIGNALED, result.context.kernelStart);
+    EXPECT_EQ(Event::State::STATE_SIGNALED, result.global.kernelStart);
+    EXPECT_EQ(Event::State::STATE_SIGNALED, result.context.kernelEnd);
+    EXPECT_EQ(Event::State::STATE_SIGNALED, result.global.kernelEnd);
 }
 
 TEST_F(TimestampEventCreate, givenSingleTimestampEventThenAllocationSizeCreatedForAllTimestamps) {
@@ -4372,6 +4381,7 @@ TEST_F(TimestampEventCreate, givenTimestampEventThenAllocationsIsDependentIfAllo
 }
 
 TEST_F(TimestampEventCreate, givenEventWhenSignaledAndResetFromTheHostThenCorrectDataAreSet) {
+    EXPECT_EQ(ZE_RESULT_NOT_READY, event->queryStatus(0));
     event->hostSignal(false);
     ze_result_t result = event->queryStatus(0);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
@@ -4399,6 +4409,7 @@ TEST_F(TimestampEventCreate, givenPacketsInUseExceedingCompletionDataCapacityWhe
 }
 
 TEST_F(TimestampEventCreate, givenPacketsInUseAtCompletionDataCapacityWhenHostSignalThenAllPacketsAreSignaled) {
+    EXPECT_EQ(ZE_RESULT_NOT_READY, event->queryStatus(0));
     event->setPacketsInUse(NEO::TimestampPacketConstants::preferredPacketCount);
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, event->hostSignal(false));
@@ -4502,12 +4513,6 @@ TEST_F(EventQueryTimestampExpWithRootDeviceAndSubDevices, givenEventWhenQuerytim
     eventRoot->hostAddressFromPool = packetData;
 
     ze_kernel_timestamp_result_t results[2];
-    uint32_t numPackets = 2;
-
-    for (uint32_t packetId = 0; packetId < numPackets; packetId++) {
-        eventRoot->kernelEventCompletionData.assignDataToAllTimestamps(packetId, eventRoot->hostAddressFromPool);
-        eventRoot->hostAddressFromPool = ptrOffset(eventRoot->hostAddressFromPool, NEO::TimestampPackets<uint32_t, NEO::TimestampPacketConstants::preferredPacketCount>::getSinglePacketSize());
-    }
 
     uint32_t pCount = 0;
     result = eventRoot->queryTimestampsExp(L0::Device::fromHandle(rootDeviceHandle), &pCount, nullptr);
@@ -4526,14 +4531,8 @@ TEST_F(EventQueryTimestampExpWithRootDeviceAndSubDevices, givenEventWhenQuerytim
     eventSub0 = std::unique_ptr<EventImp<uint32_t>>(static_cast<EventImp<uint32_t> *>(L0::Event::create<uint32_t>(eventPool.get(), &eventDesc, subdevice, result)));
     ASSERT_NE(nullptr, eventSub0);
 
-    numPackets = 1;
     eventSub0->setPacketsInUse(1u);
     eventSub0->hostAddressFromPool = packetData;
-
-    for (uint32_t packetId = 0; packetId < numPackets; packetId++) {
-        eventSub0->kernelEventCompletionData.assignDataToAllTimestamps(packetId, eventSub0->hostAddressFromPool);
-        eventSub0->hostAddressFromPool = ptrOffset(eventSub0->hostAddressFromPool, NEO::TimestampPackets<uint32_t, NEO::TimestampPacketConstants::preferredPacketCount>::getSinglePacketSize());
-    }
 
     pCount = 0;
     result = eventSub0->queryTimestampsExp(subdevice, &pCount, nullptr);
@@ -4553,14 +4552,8 @@ TEST_F(EventQueryTimestampExpWithRootDeviceAndSubDevices, givenEventWhenQuerytim
     eventSub1 = std::unique_ptr<EventImp<uint32_t>>(static_cast<EventImp<uint32_t> *>(L0::Event::create<uint32_t>(eventPool.get(), &eventDesc, subdevice, result)));
     ASSERT_NE(nullptr, eventSub1);
 
-    numPackets = 1;
     eventSub1->setPacketsInUse(1u);
     eventSub1->hostAddressFromPool = packetData;
-
-    for (uint32_t packetId = 0; packetId < numPackets; packetId++) {
-        eventSub1->kernelEventCompletionData.assignDataToAllTimestamps(packetId, eventSub1->hostAddressFromPool);
-        eventSub1->hostAddressFromPool = ptrOffset(eventSub1->hostAddressFromPool, NEO::TimestampPackets<uint32_t, NEO::TimestampPacketConstants::preferredPacketCount>::getSinglePacketSize());
-    }
 
     pCount = 0;
     result = eventSub1->queryTimestampsExp(subdevice, &pCount, nullptr);
@@ -5084,10 +5077,6 @@ TEST_F(TimestampEventUsedPacketSignalCreate, givenNonAggregatedStorageEventWhenC
     packetData[1].globalEnd = 8u;
 
     event->hostAddressFromPool = packetData;
-    for (uint32_t packetId = 0; packetId < 2u; packetId++) {
-        event->kernelEventCompletionData.assignDataToAllTimestamps(packetId, event->hostAddressFromPool);
-        event->hostAddressFromPool = ptrOffset(event->hostAddressFromPool, NEO::TimestampPackets<uint32_t, NEO::TimestampPacketConstants::preferredPacketCount>::getSinglePacketSize());
-    }
 
     // Size query reports the full packet count (not 1 like it would for aggregated storage event).
     uint32_t count = 0;

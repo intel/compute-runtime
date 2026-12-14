@@ -814,7 +814,7 @@ ze_result_t EventImp<TagSizeT>::hostEventSetValueTimestamps(Event::State eventSt
     setRemainingPackets(eventVal, baseGpuAddr, baseHostAddr, packets);
 
     UNRECOVERABLE_IF(packetsToSet > NEO::TimestampPacketConstants::preferredPacketCount);
-    if (eventState == Event::STATE_INITIAL && !kernelEventCompletionData.areTimestampPacketsAllocated()) {
+    if (!kernelEventCompletionData.areTimestampPacketsAllocated()) {
         return ZE_RESULT_SUCCESS;
     }
 
@@ -1318,9 +1318,7 @@ ze_result_t EventImp<TagSizeT>::queryTimestampsExp(Device *device, uint32_t *cou
         return ZE_RESULT_SUCCESS;
     }
 
-    if (isAggregatedEvent(this)) {
-        assignAggregatedEventCompletionData();
-    }
+    assignKernelEventCompletionData(getHostAddress());
 
     for (auto i = 0u; i < *count; i++) {
         ze_kernel_timestamp_result_t &result = *(timestamps + i);
