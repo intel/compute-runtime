@@ -53,6 +53,7 @@ struct Caps {
     bool block2DStoreSupported = false;
     bool bufferPoolAllocatorSupported = false;
     bool cacheFlushPriorToImageReadRequired = false;
+    bool compactPageTableForLocalMemory = false;
     bool deviceConfigStringTileCountIncluded = false;
     bool deviceConfigStringXeCuSegmentIncluded = false;
     bool directSubmissionLightSupported = false;

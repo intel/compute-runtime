@@ -38,6 +38,7 @@ struct CapsXeHpgCore {
 
     static constexpr bool bFloat16ConversionSupported = true;
     static constexpr bool bufferPoolAllocatorSupported = true;
+    static constexpr bool compactPageTableForLocalMemory = true;
     static constexpr bool dotProductAccumulateSystolicSupported = true;
     static constexpr bool dummyBlitWaRequired = true;
     static constexpr bool globalBindlessAllocatorEnabled = true;

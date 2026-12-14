@@ -73,6 +73,7 @@ TEST(CapsSetupTest, givenEveryEnabledProductConfigWhenSettingUpCapsThenHwInfoIsI
         EXPECT_EQ(expectedCaps->block2DStoreSupported, hwInfo.caps.block2DStoreSupported);
         EXPECT_EQ(expectedCaps->bufferPoolAllocatorSupported, hwInfo.caps.bufferPoolAllocatorSupported);
         EXPECT_EQ(expectedCaps->cacheFlushPriorToImageReadRequired, hwInfo.caps.cacheFlushPriorToImageReadRequired);
+        EXPECT_EQ(expectedCaps->compactPageTableForLocalMemory, hwInfo.caps.compactPageTableForLocalMemory);
         EXPECT_EQ(expectedCaps->deviceConfigStringTileCountIncluded, hwInfo.caps.deviceConfigStringTileCountIncluded);
         EXPECT_EQ(expectedCaps->deviceConfigStringXeCuSegmentIncluded, hwInfo.caps.deviceConfigStringXeCuSegmentIncluded);
         EXPECT_EQ(expectedCaps->directSubmissionLightSupported, hwInfo.caps.directSubmissionLightSupported);
@@ -167,6 +168,7 @@ TEST(CapsTest, givenDefaultCapsThenValuesAreCorrect) {
     EXPECT_FALSE(caps.block2DStoreSupported);
     EXPECT_FALSE(caps.bufferPoolAllocatorSupported);
     EXPECT_FALSE(caps.cacheFlushPriorToImageReadRequired);
+    EXPECT_FALSE(caps.compactPageTableForLocalMemory);
     EXPECT_FALSE(caps.deviceConfigStringTileCountIncluded);
     EXPECT_FALSE(caps.deviceConfigStringXeCuSegmentIncluded);
     EXPECT_FALSE(caps.directSubmissionLightSupported);

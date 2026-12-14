@@ -77,6 +77,7 @@ TEST(CapsXeHpcTest, givenPvcReleaseWhenMaterializingCapsThenCapabilitiesAreCorre
     EXPECT_TRUE(capsPvc.block2DStoreSupported);
     EXPECT_FALSE(capsPvc.bufferPoolAllocatorSupported);
     EXPECT_FALSE(capsPvc.cacheFlushPriorToImageReadRequired);
+    EXPECT_FALSE(capsPvc.compactPageTableForLocalMemory);
     EXPECT_FALSE(capsPvc.deviceConfigStringTileCountIncluded);
     EXPECT_FALSE(capsPvc.deviceConfigStringXeCuSegmentIncluded);
     EXPECT_FALSE(capsPvc.directSubmissionLightSupported);
@@ -160,6 +161,7 @@ TEST(CapsXeHpcTest, givenPvcVgReleaseWhenMaterializingCapsThenCapabilitiesAreCor
     EXPECT_TRUE(capsPvcVg.block2DStoreSupported);
     EXPECT_FALSE(capsPvcVg.bufferPoolAllocatorSupported);
     EXPECT_FALSE(capsPvcVg.cacheFlushPriorToImageReadRequired);
+    EXPECT_FALSE(capsPvcVg.compactPageTableForLocalMemory);
     EXPECT_FALSE(capsPvcVg.deviceConfigStringTileCountIncluded);
     EXPECT_FALSE(capsPvcVg.deviceConfigStringXeCuSegmentIncluded);
     EXPECT_FALSE(capsPvcVg.directSubmissionLightSupported);

@@ -2956,7 +2956,8 @@ ze_result_t Context::mapPhysicalDeviceMemoryToPeers(NEO::MultiGraphicsAllocation
             continue;
         }
         const auto peerDevice = Device::fromHandle(this->devices.at(rootDeviceIndex))->getNEODevice()->getRootDevice();
-        if (peerDevice->canAccessPeer(physicalAllocation.device)) {
+        // A compact page table block that maps local memory cannot also map memory imported from another device.
+        if (!peerDevice->getHardwareInfo().caps.compactPageTableForLocalMemory && peerDevice->canAccessPeer(physicalAllocation.device)) {
             peerRootDeviceIndices.pushUnique(rootDeviceIndex);
         }
     }

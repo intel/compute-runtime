@@ -2875,6 +2875,9 @@ struct PeerMappedPhysicalDeviceMemoryTest : public Test<MultiDeviceFixture> {
         this->originalMemoryManager = this->driverHandle->getMemoryManager();
         this->memoryManager = std::make_unique<PeerMappingDeviceMemoryManagerMock>(*this->driverHandle->devices[0]->getNEODevice()->getExecutionEnvironment());
         this->driverHandle->setMemoryManager(this->memoryManager.get());
+        for (uint32_t rootDeviceIndex = 0; rootDeviceIndex < this->numRootDevices; rootDeviceIndex++) {
+            this->setCompactPageTableForLocalMemory(rootDeviceIndex, false);
+        }
 
         auto ownerDevice = this->driverHandle->devices[ownerRootDeviceIndex];
         this->context->settings.enableSvmHeapReservation = true;
@@ -2893,6 +2896,10 @@ struct PeerMappedPhysicalDeviceMemoryTest : public Test<MultiDeviceFixture> {
 
     NEO::MockMemoryOperations *getMemoryOperations(uint32_t rootDeviceIndex) {
         return static_cast<NEO::MockMemoryOperations *>(this->driverHandle->devices[rootDeviceIndex]->getNEODevice()->getRootDeviceEnvironment().memoryOperationsInterface.get());
+    }
+
+    void setCompactPageTableForLocalMemory(uint32_t rootDeviceIndex, bool compactPageTableForLocalMemory) {
+        this->driverHandle->devices[rootDeviceIndex]->getNEODevice()->getRootDeviceEnvironment().getMutableHardwareInfo()->caps.compactPageTableForLocalMemory = compactPageTableForLocalMemory;
     }
 
     ze_result_t mapPhysicalMemory() {
@@ -2969,6 +2976,17 @@ TEST_F(PeerMappedPhysicalDeviceMemoryTest, givenPeerDevicesThatCannotAccessOwner
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, context->unMapVirtualMem(ptr, pageSize));
     EXPECT_EQ(0u, memoryManager->peerAllocationsPassedToUnmap);
+}
+
+TEST_F(PeerMappedPhysicalDeviceMemoryTest, givenPeerDeviceWithCompactPageTableForLocalMemoryWhenMappingPhysicalDeviceMemoryThenPeerMappingIsNotRequestedForThatPeer) {
+    debugManager.flags.ForceZeDeviceCanAccessPerReturnValue.set(1);
+    setCompactPageTableForLocalMemory(2u, true);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, mapPhysicalMemory());
+    EXPECT_EQ(1u, memoryManager->peerMapCalledCount);
+    EXPECT_EQ((std::vector<uint32_t>{0u, 3u}), memoryManager->requestedPeerRootDeviceIndices);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->unMapVirtualMem(ptr, pageSize));
 }
 
 TEST_F(PeerMappedPhysicalDeviceMemoryTest, givenReservationOutsideSvmHeapWhenMappingPhysicalDeviceMemoryThenOnlyPeersHoldingTheGpuRangeAreRequested) {

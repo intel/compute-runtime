@@ -54,6 +54,7 @@ namespace NEO {
     NEO_COPY_CAP_FUNC(block2DStoreSupported)                                     \
     NEO_COPY_CAP_FUNC(bufferPoolAllocatorSupported)                              \
     NEO_COPY_CAP_FUNC(cacheFlushPriorToImageReadRequired)                        \
+    NEO_COPY_CAP_FUNC(compactPageTableForLocalMemory)                            \
     NEO_COPY_CAP_FUNC(deviceConfigStringTileCountIncluded)                       \
     NEO_COPY_CAP_FUNC(deviceConfigStringXeCuSegmentIncluded)                     \
     NEO_COPY_CAP_FUNC(directSubmissionLightSupported)                            \

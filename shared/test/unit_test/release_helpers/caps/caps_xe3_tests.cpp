@@ -94,6 +94,7 @@ TEST(CapsXe3Test, givenPtlHReleaseWhenMaterializingCapsThenCapabilitiesAreCorrec
     EXPECT_TRUE(capsPtlHB0.block2DStoreSupported);
     EXPECT_TRUE(capsPtlHA0.bufferPoolAllocatorSupported);
     EXPECT_TRUE(capsPtlHA0.cacheFlushPriorToImageReadRequired);
+    EXPECT_FALSE(capsPtlHA0.compactPageTableForLocalMemory);
     EXPECT_TRUE(capsPtlHA0.deviceConfigStringTileCountIncluded);
     EXPECT_FALSE(capsPtlHA0.deviceConfigStringXeCuSegmentIncluded);
     EXPECT_FALSE(capsPtlHA0.directSubmissionLightSupported);
@@ -173,6 +174,7 @@ TEST(CapsXe3Test, givenPtlHReleaseWhenMaterializingCapsThenCapabilitiesAreCorrec
     EXPECT_TRUE(capsPtlHB0.blitImageAllowedForDepthFormat);
     EXPECT_TRUE(capsPtlHB0.bufferPoolAllocatorSupported);
     EXPECT_TRUE(capsPtlHB0.cacheFlushPriorToImageReadRequired);
+    EXPECT_FALSE(capsPtlHB0.compactPageTableForLocalMemory);
     EXPECT_TRUE(capsPtlHB0.deviceConfigStringTileCountIncluded);
     EXPECT_FALSE(capsPtlHB0.deviceConfigStringXeCuSegmentIncluded);
     EXPECT_FALSE(capsPtlHB0.directSubmissionLightSupported);
@@ -254,6 +256,7 @@ TEST(CapsXe3Test, givenPtlUReleaseWhenMaterializingCapsThenCapabilitiesAreCorrec
     EXPECT_TRUE(capsPtlU.block2DStoreSupported);
     EXPECT_TRUE(capsPtlU.bufferPoolAllocatorSupported);
     EXPECT_TRUE(capsPtlU.cacheFlushPriorToImageReadRequired);
+    EXPECT_FALSE(capsPtlU.compactPageTableForLocalMemory);
     EXPECT_TRUE(capsPtlU.deviceConfigStringTileCountIncluded);
     EXPECT_FALSE(capsPtlU.deviceConfigStringXeCuSegmentIncluded);
     EXPECT_FALSE(capsPtlU.directSubmissionLightSupported);
@@ -337,6 +340,7 @@ TEST(CapsXe3Test, givenWclReleaseWhenMaterializingCapsThenCapabilitiesAreCorrect
     EXPECT_TRUE(capsWcl.block2DStoreSupported);
     EXPECT_TRUE(capsWcl.bufferPoolAllocatorSupported);
     EXPECT_TRUE(capsWcl.cacheFlushPriorToImageReadRequired);
+    EXPECT_FALSE(capsWcl.compactPageTableForLocalMemory);
     EXPECT_TRUE(capsWcl.deviceConfigStringTileCountIncluded);
     EXPECT_FALSE(capsWcl.deviceConfigStringXeCuSegmentIncluded);
     EXPECT_FALSE(capsWcl.directSubmissionLightSupported);
@@ -420,6 +424,7 @@ TEST(CapsXe3Test, givenNvlSReleaseWhenMaterializingCapsThenCapabilitiesAreCorrec
     EXPECT_TRUE(capsNvlS.block2DStoreSupported);
     EXPECT_TRUE(capsNvlS.bufferPoolAllocatorSupported);
     EXPECT_TRUE(capsNvlS.cacheFlushPriorToImageReadRequired);
+    EXPECT_FALSE(capsNvlS.compactPageTableForLocalMemory);
     EXPECT_TRUE(capsNvlS.deviceConfigStringTileCountIncluded);
     EXPECT_FALSE(capsNvlS.deviceConfigStringXeCuSegmentIncluded);
     EXPECT_FALSE(capsNvlS.directSubmissionLightSupported);
@@ -503,6 +508,7 @@ TEST(CapsXe3Test, givenNvlUReleaseWhenMaterializingCapsThenCapabilitiesAreCorrec
     EXPECT_TRUE(capsNvlU.block2DStoreSupported);
     EXPECT_TRUE(capsNvlU.bufferPoolAllocatorSupported);
     EXPECT_TRUE(capsNvlU.cacheFlushPriorToImageReadRequired);
+    EXPECT_FALSE(capsNvlU.compactPageTableForLocalMemory);
     EXPECT_TRUE(capsNvlU.deviceConfigStringTileCountIncluded);
     EXPECT_FALSE(capsNvlU.deviceConfigStringXeCuSegmentIncluded);
     EXPECT_FALSE(capsNvlU.directSubmissionLightSupported);
