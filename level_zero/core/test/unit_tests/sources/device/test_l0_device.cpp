@@ -1056,6 +1056,23 @@ TEST_F(DeviceHostPointerTest, givenHostPointerNotAcceptedByKernelAndHostPointerC
     delete[] buffer;
 }
 
+TEST_F(DeviceHostPointerTest, givenHostCopyAllowedWhenAllocatingMemoryFromHostPtrThenHostCopySourcePropertyIsSetAccordingly) {
+    auto memoryManager = static_cast<MockMemoryManager *>(driverHandle->getMemoryManager());
+    size_t size = 55;
+    auto buffer = std::make_unique<uint64_t[]>(size);
+
+    auto allocation = device->allocateMemoryFromHostPtr(buffer.get(), size, true);
+    ASSERT_NE(nullptr, memoryManager->lastAllocationProperties);
+    EXPECT_TRUE(memoryManager->lastAllocationProperties->flags.hostCopySource);
+    ASSERT_NE(nullptr, allocation);
+    memoryManager->freeGraphicsMemory(allocation);
+
+    allocation = device->allocateMemoryFromHostPtr(buffer.get(), size, false);
+    ASSERT_NE(nullptr, memoryManager->lastAllocationProperties);
+    EXPECT_FALSE(memoryManager->lastAllocationProperties->flags.hostCopySource);
+    EXPECT_EQ(nullptr, allocation);
+}
+
 TEST_F(DeviceHostPointerTest, givenPointerOutsideCpuVirtualAddressRangeThenAllocationIsNullAndHostCopyIsNotAttempted) {
     REQUIRE_64BIT_OR_SKIP();
 

@@ -21,8 +21,8 @@
 namespace {
 struct ReusableAllocationRequirements {
     ReusableAllocationRequirements() = delete;
-    ReusableAllocationRequirements(NEO::CommandStreamReceiver *csr, const void *requiredPtr, size_t requiredMinimalSize, NEO::AllocationType allocationType, bool forceSystemMemoryFlag, bool *nonUsmHostPtrPartialOverlapFound)
-        : csr(csr), requiredPtr(requiredPtr), requiredMinimalSize(requiredMinimalSize), allocationType(allocationType), forceSystemMemoryFlag(forceSystemMemoryFlag), nonUsmHostPtrPartialOverlapFound(nonUsmHostPtrPartialOverlapFound) {
+    ReusableAllocationRequirements(NEO::CommandStreamReceiver *csr, const void *requiredPtr, size_t requiredMinimalSize, NEO::AllocationType allocationType, bool forceSystemMemoryFlag, bool *nonUsmHostPtrPartialOverlapFound, bool writableRequired)
+        : csr(csr), requiredPtr(requiredPtr), requiredMinimalSize(requiredMinimalSize), allocationType(allocationType), forceSystemMemoryFlag(forceSystemMemoryFlag), nonUsmHostPtrPartialOverlapFound(nonUsmHostPtrPartialOverlapFound), writableRequired(writableRequired) {
 
         if (csr) {
             csrTagAddress = csr->getTagAddress();
@@ -47,6 +47,7 @@ struct ReusableAllocationRequirements {
     uint32_t tagOffset = 0;
     bool forceSystemMemoryFlag = false;
     bool *nonUsmHostPtrPartialOverlapFound = nullptr;
+    bool writableRequired = false;
 };
 
 bool checkTagAddressReady(ReusableAllocationRequirements *requirements, NEO::GraphicsAllocation *gfxAllocation, volatile TagAddressType *tagAddress) {
@@ -66,6 +67,20 @@ bool checkTagAddressReady(ReusableAllocationRequirements *requirements, NEO::Gra
     return checkTagAddressReady(requirements, gfxAllocation, requirements->csrTagAddress);
 }
 
+void detectPartialOverlap(NEO::GraphicsAllocation *curr, const ReusableAllocationRequirements *req, NEO::AllocationUsage allocationUsage) {
+    const bool detectPartialOverlap = (req->nonUsmHostPtrPartialOverlapFound != nullptr && curr->getAllocationType() == NEO::AllocationType::externalHostPtr && allocationUsage == NEO::TEMPORARY_ALLOCATION);
+    if (detectPartialOverlap) {
+        const auto importedStartPtr = curr->getUnderlyingBuffer();
+        const auto pageAlignedSize = alignSizeWholePage(importedStartPtr, curr->getUnderlyingBufferSize()) - static_cast<size_t>(curr->getAllocationOffset());
+        const auto importedEndPtr = ptrOffset(importedStartPtr, pageAlignedSize);
+        const auto requiredStartPtr = req->requiredPtr;
+        const auto requiredEndPtr = ptrOffset(requiredStartPtr, req->requiredMinimalSize);
+        if (importedStartPtr <= requiredEndPtr && importedEndPtr >= requiredStartPtr) {
+            *req->nonUsmHostPtrPartialOverlapFound = true;
+        }
+    }
+}
+
 template <typename IteratorT>
 IteratorT findMatchingAllocation(IteratorT first, IteratorT last, NEO::AllocationUsage allocationUsage, ReusableAllocationRequirements *req) {
     for (auto it = first; it != last; ++it) {
@@ -73,6 +88,10 @@ IteratorT findMatchingAllocation(IteratorT first, IteratorT last, NEO::Allocatio
         const bool typeMatch = (req->allocationType == curr->getAllocationType());
         const bool sizeMatch = (curr->getUnderlyingBufferSize() >= req->requiredMinimalSize);
         const bool memMatch = (curr->storageInfo.systemMemoryForced == req->forceSystemMemoryFlag);
+        if (typeMatch && memMatch && req->writableRequired && curr->isReadOnlyGpuResource()) {
+            detectPartialOverlap(curr, req, allocationUsage);
+            continue;
+        }
 
         if (typeMatch && memMatch) {
             if (sizeMatch) {
@@ -104,17 +123,7 @@ IteratorT findMatchingAllocation(IteratorT first, IteratorT last, NEO::Allocatio
                     return it;
                 }
             } else {
-                const bool detectPartialOverlap = (req->nonUsmHostPtrPartialOverlapFound != nullptr && curr->getAllocationType() == NEO::AllocationType::externalHostPtr && allocationUsage == NEO::TEMPORARY_ALLOCATION);
-                if (detectPartialOverlap) {
-                    const auto importedStartPtr = curr->getUnderlyingBuffer();
-                    const auto pageAlignedSize = alignSizeWholePage(importedStartPtr, curr->getUnderlyingBufferSize()) - static_cast<size_t>(curr->getAllocationOffset());
-                    const auto importedEndPtr = ptrOffset(importedStartPtr, pageAlignedSize);
-                    const auto requiredStartPtr = req->requiredPtr;
-                    const auto requiredEndPtr = ptrOffset(requiredStartPtr, req->requiredMinimalSize);
-                    if (importedStartPtr <= requiredEndPtr && importedEndPtr >= requiredStartPtr) {
-                        *req->nonUsmHostPtrPartialOverlapFound = true;
-                    }
-                }
+                detectPartialOverlap(curr, req, allocationUsage);
             }
         }
     }
@@ -174,14 +183,18 @@ std::unique_ptr<GraphicsAllocation> AllocationsList::detachAllocation(size_t req
 }
 
 std::unique_ptr<GraphicsAllocation> AllocationsList::detachAllocation(size_t requiredMinimalSize, const void *requiredPtr, bool forceSystemMemoryFlag, CommandStreamReceiver *commandStreamReceiver, AllocationType allocationType, bool *nonUsmHostPtrPartialOverlapFound) {
-    ReusableAllocationRequirements req(commandStreamReceiver, requiredPtr, requiredMinimalSize, allocationType, forceSystemMemoryFlag, nonUsmHostPtrPartialOverlapFound);
+    return this->detachAllocation(requiredMinimalSize, requiredPtr, forceSystemMemoryFlag, commandStreamReceiver, allocationType, nonUsmHostPtrPartialOverlapFound, false);
+}
+
+std::unique_ptr<GraphicsAllocation> AllocationsList::detachAllocation(size_t requiredMinimalSize, const void *requiredPtr, bool forceSystemMemoryFlag, CommandStreamReceiver *commandStreamReceiver, AllocationType allocationType, bool *nonUsmHostPtrPartialOverlapFound, bool writableRequired) {
+    ReusableAllocationRequirements req(commandStreamReceiver, requiredPtr, requiredMinimalSize, allocationType, forceSystemMemoryFlag, nonUsmHostPtrPartialOverlapFound, writableRequired);
 
     std::lock_guard<std::mutex> lock(this->allocationsMutex);
     return this->detachFirstMatching([&](auto first, auto last) { return findMatchingAllocation(first, last, this->allocationUsage, &req); });
 }
 
 std::unique_ptr<GraphicsAllocation> AllocationsList::detachAllocation(size_t requiredMinimalSize, const void *requiredPtr, bool forceSystemMemoryFlag, CommandStreamReceiver *commandStreamReceiver, AllocationType allocationType, Device &device) {
-    ReusableAllocationRequirements req(commandStreamReceiver, requiredPtr, requiredMinimalSize, allocationType, forceSystemMemoryFlag, nullptr);
+    ReusableAllocationRequirements req(commandStreamReceiver, requiredPtr, requiredMinimalSize, allocationType, forceSystemMemoryFlag, nullptr, false);
     req.device = &device;
     if (!commandStreamReceiver) {
         req.rootDeviceIndex = device.getRootDeviceIndex();

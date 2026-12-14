@@ -152,6 +152,56 @@ HWTEST_F(CommandListCreateTests, givenHostAllocInMapWhenGettingAllocInRangeThenA
     commandList->hostPtrMap.clear();
 }
 
+HWTEST_F(CommandListCreateTests, givenReadOnlyHostAllocInMapWhenWritableAllocIsRequiredThenAllocFromMapIsNotReturned) {
+    auto commandList = std::make_unique<WhiteBox<::L0::CommandListCoreFamily<FamilyType::gfxCoreFamily>>>();
+    commandList->initialize(device, NEO::EngineGroupType::copy, 0u);
+    uint64_t gpuAddress = 0x1200;
+    const void *cpuPtr = reinterpret_cast<const void *>(gpuAddress);
+    size_t allocSize = 0x1000;
+    NEO::MockGraphicsAllocation alloc(const_cast<void *>(cpuPtr), gpuAddress, allocSize);
+    alloc.readOnlyGpuResource = true;
+    commandList->hostPtrMap.insert(std::make_pair(cpuPtr, &alloc));
+
+    auto insideBufferPtr = ptrOffset(cpuPtr, 0x10);
+    auto insideBufferSize = allocSize - 0x20;
+
+    EXPECT_EQ(&alloc, commandList->getAllocationFromHostPtrMap(cpuPtr, allocSize, false, nullptr, false));
+    EXPECT_EQ(nullptr, commandList->getAllocationFromHostPtrMap(cpuPtr, allocSize, false, nullptr, true));
+
+    EXPECT_EQ(&alloc, commandList->getAllocationFromHostPtrMap(insideBufferPtr, insideBufferSize, false, nullptr, false));
+    EXPECT_EQ(nullptr, commandList->getAllocationFromHostPtrMap(insideBufferPtr, insideBufferSize, false, nullptr, true));
+    commandList->hostPtrMap.clear();
+}
+
+HWTEST_F(CommandListCreateTests, givenReadOnlyHostAllocInMapWhenHostPtrAllocIsRequestedAsCopyDestinationThenWritableAllocReplacesItInMap) {
+    auto commandList = std::make_unique<WhiteBox<::L0::CommandListCoreFamily<FamilyType::gfxCoreFamily>>>();
+    commandList->initialize(device, NEO::EngineGroupType::copy, 0u);
+    uint64_t gpuAddress = 0x1200;
+    const void *cpuPtr = reinterpret_cast<const void *>(gpuAddress);
+    size_t allocSize = 0x1000;
+    auto readOnlyAlloc = new NEO::MockGraphicsAllocation(const_cast<void *>(cpuPtr), gpuAddress, allocSize);
+    readOnlyAlloc->allocationType = NEO::AllocationType::externalHostPtr;
+    readOnlyAlloc->readOnlyGpuResource = true;
+    commandList->hostPtrMap.insert(std::make_pair(cpuPtr, readOnlyAlloc));
+
+    EXPECT_EQ(readOnlyAlloc, commandList->getHostPtrAlloc(cpuPtr, allocSize, true, false));
+
+    auto destinationAlloc = commandList->getHostPtrAlloc(cpuPtr, allocSize, false, false);
+    ASSERT_NE(nullptr, destinationAlloc);
+    EXPECT_NE(readOnlyAlloc, destinationAlloc);
+    EXPECT_FALSE(destinationAlloc->isReadOnlyGpuResource());
+
+    ASSERT_EQ(1u, commandList->getHostPtrMap().size());
+    EXPECT_EQ(destinationAlloc, commandList->getHostPtrMap().begin()->second);
+
+    auto &deallocationContainer = commandList->commandContainer.getDeallocationContainer();
+    auto readOnlyAllocPosition = std::find(deallocationContainer.begin(), deallocationContainer.end(), readOnlyAlloc);
+    ASSERT_NE(deallocationContainer.end(), readOnlyAllocPosition);
+    deallocationContainer.erase(readOnlyAllocPosition);
+    delete readOnlyAlloc;
+    EXPECT_EQ(deallocationContainer.end(), std::find(deallocationContainer.begin(), deallocationContainer.end(), destinationAlloc));
+}
+
 HWTEST_F(CommandListCreateTests, givenHostAllocInMapWhenSizeIsOutOfRangeThenNullPtrReturned) {
     auto commandList = std::make_unique<WhiteBox<::L0::CommandListCoreFamily<FamilyType::gfxCoreFamily>>>();
     commandList->initialize(device, NEO::EngineGroupType::copy, 0u);

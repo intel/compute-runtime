@@ -31,6 +31,8 @@ class MockGraphicsAllocation : public MemoryAllocation {
     using MemoryAllocation::memoryPool;
     using MemoryAllocation::objectNotResident;
     using MemoryAllocation::objectNotUsed;
+    bool isReadOnlyGpuResource() const override { return readOnlyGpuResource; }
+    bool readOnlyGpuResource = false;
     using MemoryAllocation::size;
     using MemoryAllocation::usageInfos;
 

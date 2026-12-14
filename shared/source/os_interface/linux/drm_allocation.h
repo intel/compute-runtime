@@ -158,6 +158,7 @@ class DrmAllocation : public GraphicsAllocation {
     MOCKABLE_VIRTUAL bool shouldAllocationPageFault(const Drm *drm);
     void registerMemoryToUnmap(void *pointer, size_t size, MemoryUnmapFunction unmapFunction);
     void setAsReadOnly() override;
+    bool isReadOnlyGpuResource() const override;
     void setIsaDebugDataHandle(uint32_t handle);
     void setDrmResourceClass(DrmResourceClass resourceClassToSet);
     void deferSharedBoUnbind() { sharedBoUnbindDeferred = true; }

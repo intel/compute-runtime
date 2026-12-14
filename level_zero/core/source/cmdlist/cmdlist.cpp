@@ -317,16 +317,16 @@ NEO::GraphicsAllocation *CommandList::reserveQueryKernelTimestampsData(size_t si
     return allocation;
 }
 
-NEO::GraphicsAllocation *CommandList::getAllocationFromHostPtrMap(const void *buffer, uint64_t bufferSize, bool copyOffload, bool *nonUsmHostPtrPartialOverlapFound) {
+NEO::GraphicsAllocation *CommandList::getAllocationFromHostPtrMap(const void *buffer, uint64_t bufferSize, bool copyOffload, bool *nonUsmHostPtrPartialOverlapFound, bool writableRequired) {
     auto allocation = hostPtrMap.lower_bound(buffer);
     if (allocation != hostPtrMap.end()) {
-        if (buffer == allocation->first && ptrOffset(allocation->first, allocation->second->getUnderlyingBufferSize()) >= ptrOffset(buffer, bufferSize)) {
+        if (buffer == allocation->first && ptrOffset(allocation->first, allocation->second->getUnderlyingBufferSize()) >= ptrOffset(buffer, bufferSize) && !(writableRequired && allocation->second->isReadOnlyGpuResource())) {
             return allocation->second;
         }
     }
     if (allocation != hostPtrMap.begin()) {
         allocation--;
-        if (ptrOffset(allocation->first, allocation->second->getUnderlyingBufferSize()) >= ptrOffset(buffer, bufferSize)) {
+        if (ptrOffset(allocation->first, allocation->second->getUnderlyingBufferSize()) >= ptrOffset(buffer, bufferSize) && !(writableRequired && allocation->second->isReadOnlyGpuResource())) {
             return allocation->second;
         }
     }
@@ -334,7 +334,7 @@ NEO::GraphicsAllocation *CommandList::getAllocationFromHostPtrMap(const void *bu
         UNRECOVERABLE_IF(this->cmdQImmediate == nullptr);
         auto csr = getCsr(copyOffload);
 
-        auto allocation = csr->getInternalAllocationStorage()->obtainTemporaryAllocationWithPtr(bufferSize, buffer, NEO::AllocationType::externalHostPtr, nonUsmHostPtrPartialOverlapFound);
+        auto allocation = csr->getInternalAllocationStorage()->obtainTemporaryAllocationWithPtr(bufferSize, buffer, NEO::AllocationType::externalHostPtr, nonUsmHostPtrPartialOverlapFound, writableRequired);
         if (allocation != nullptr) {
             auto alloc = allocation.get();
             alloc->incrementHostPtrTaskCountAssignment();
@@ -346,7 +346,11 @@ NEO::GraphicsAllocation *CommandList::getAllocationFromHostPtrMap(const void *bu
 }
 
 NEO::GraphicsAllocation *CommandList::getAllocationFromHostPtrMap(const void *buffer, uint64_t bufferSize, bool copyOffload) {
-    return getAllocationFromHostPtrMap(buffer, bufferSize, copyOffload, nullptr);
+    return getAllocationFromHostPtrMap(buffer, bufferSize, copyOffload, nullptr, false);
+}
+
+NEO::GraphicsAllocation *CommandList::getAllocationFromHostPtrMap(const void *buffer, uint64_t bufferSize, bool copyOffload, bool *nonUsmHostPtrPartialOverlapFound) {
+    return getAllocationFromHostPtrMap(buffer, bufferSize, copyOffload, nonUsmHostPtrPartialOverlapFound, false);
 }
 
 NEO::GraphicsAllocation *CommandList::getHostPtrAlloc(const void *buffer, uint64_t bufferSize, bool hostCopyAllowed, bool copyOffload) {
@@ -357,7 +361,7 @@ NEO::GraphicsAllocation *CommandList::getHostPtrAlloc(const void *buffer, uint64
         }
     }
 
-    NEO::GraphicsAllocation *alloc = getAllocationFromHostPtrMap(buffer, bufferSize, copyOffload);
+    NEO::GraphicsAllocation *alloc = getAllocationFromHostPtrMap(buffer, bufferSize, copyOffload, nullptr, !hostCopyAllowed);
     if (alloc) {
         return alloc;
     }
@@ -370,7 +374,11 @@ NEO::GraphicsAllocation *CommandList::getHostPtrAlloc(const void *buffer, uint64
         auto csr = getCsr(copyOffload);
         csr->getInternalAllocationStorage()->storeAllocationWithTaskCount(std::unique_ptr<NEO::GraphicsAllocation>(alloc), NEO::AllocationUsage::TEMPORARY_ALLOCATION, csr->peekTaskCount());
     } else if (alloc->getAllocationType() == NEO::AllocationType::externalHostPtr) {
-        hostPtrMap.emplace(buffer, alloc);
+        auto emplaced = hostPtrMap.emplace(buffer, alloc);
+        if (!emplaced.second) {
+            commandContainer.getDeallocationContainer().push_back(emplaced.first->second);
+            emplaced.first->second = alloc;
+        }
     } else {
         commandContainer.getDeallocationContainer().push_back(alloc);
     }

@@ -272,6 +272,21 @@ TEST(MemoryManagerTest, givenImportedHostPtrPropertyWhenGettingAllocationDataThe
     EXPECT_EQ(1u, allocData.flags.isImportedHostPtr);
 }
 
+TEST(MemoryManagerTest, givenHostCopySourcePropertyWhenGettingAllocationDataThenItIsPassedToAllocationData) {
+    MockExecutionEnvironment executionEnvironment(defaultHwInfo.get());
+    MockMemoryManager memoryManager(false, false, executionEnvironment);
+    int hostMemory = 0;
+
+    AllocationData allocData;
+    AllocationProperties properties(mockRootDeviceIndex, false, sizeof(hostMemory), AllocationType::externalHostPtr, false, mockDeviceBitfield);
+    memoryManager.getAllocationData(allocData, properties, &hostMemory, memoryManager.createStorageInfoFromProperties(properties));
+    EXPECT_EQ(0u, allocData.flags.hostCopySource);
+
+    properties.flags.hostCopySource = true;
+    memoryManager.getAllocationData(allocData, properties, &hostMemory, memoryManager.createStorageInfoFromProperties(properties));
+    EXPECT_EQ(1u, allocData.flags.hostCopySource);
+}
+
 TEST(MemoryManagerTest, givenReadOnlyPropertyWhenGettingAllocationDataThenItIsPassedToAllocationData) {
     MockExecutionEnvironment executionEnvironment(defaultHwInfo.get());
     MockMemoryManager memoryManager(false, false, executionEnvironment);

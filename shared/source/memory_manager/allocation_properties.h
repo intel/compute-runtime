@@ -34,7 +34,8 @@ struct AllocationProperties {
             uint32_t readOnly : 1;
             uint32_t ipcSupportedAllocationByDefault : 1;
             uint32_t isImportedHostPtr : 1;
-            uint32_t reserved : 15;
+            uint32_t hostCopySource : 1;
+            uint32_t reserved : 14;
         } flags;
         uint32_t allFlags = 0;
     };
@@ -123,8 +124,9 @@ struct AllocationData {
             uint32_t cantBeReadOnly : 1;
             uint32_t ipcSupportedAllocationByDefault : 1;
             uint32_t isImportedHostPtr : 1;
+            uint32_t hostCopySource : 1;
             uint32_t readOnly : 1;
-            uint32_t reserved : 12;
+            uint32_t reserved : 11;
         } flags;
         uint32_t allFlags = 0;
     };

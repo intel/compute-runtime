@@ -183,8 +183,8 @@ void MemoryManager::cleanTemporaryAllocations(const CommandStreamReceiver &csr, 
         });
 }
 
-std::unique_ptr<GraphicsAllocation> MemoryManager::obtainTemporaryAllocationWithPtr(CommandStreamReceiver *csr, size_t requiredSize, const void *requiredPtr, AllocationType allocationType, bool *nonUsmHostPtrPartialOverlapFound) {
-    return temporaryAllocations->detachAllocation(requiredSize, requiredPtr, csr, allocationType, nonUsmHostPtrPartialOverlapFound);
+std::unique_ptr<GraphicsAllocation> MemoryManager::obtainTemporaryAllocationWithPtr(CommandStreamReceiver *csr, size_t requiredSize, const void *requiredPtr, AllocationType allocationType, bool *nonUsmHostPtrPartialOverlapFound, bool writableRequired) {
+    return temporaryAllocations->detachAllocation(requiredSize, requiredPtr, false, csr, allocationType, nonUsmHostPtrPartialOverlapFound, writableRequired);
 }
 
 std::unique_ptr<GraphicsAllocation> MemoryManager::obtainTemporaryAllocationWithPtr(CommandStreamReceiver *csr, size_t requiredSize, const void *requiredPtr, AllocationType allocationType) {
@@ -884,6 +884,7 @@ bool MemoryManager::getAllocationData(AllocationData &allocationData, const Allo
     allocationData.flags.shareable = properties.flags.shareable;
     allocationData.flags.ipcSupportedAllocationByDefault = properties.flags.ipcSupportedAllocationByDefault;
     allocationData.flags.isImportedHostPtr = properties.flags.isImportedHostPtr;
+    allocationData.flags.hostCopySource = properties.flags.hostCopySource;
     allocationData.flags.readOnly = properties.flags.readOnly;
     allocationData.flags.isHostInaccessibleAllocation = properties.flags.isHostInaccessibleAllocation;
     allocationData.flags.requiresCpuAccess = GraphicsAllocation::isCpuAccessRequired(properties.allocationType);

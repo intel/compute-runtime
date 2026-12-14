@@ -6,6 +6,7 @@
  */
 
 #include "shared/source/gmm_helper/gmm.h"
+#include "shared/source/memory_manager/internal_allocation_storage.h"
 #include "shared/source/memory_manager/unified_memory_manager.h"
 #include "shared/source/utilities/wait_util.h"
 #include "shared/test/common/helpers/variable_backup.h"
@@ -2392,6 +2393,39 @@ HWTEST_F(AppendMemoryLockedCopyTest, givenImmediateCommandListAndNonUsmPtrWhenOb
 
     EXPECT_FALSE(memCopyInfo.srcIsPartialOverlapNonUsmHostPtr);
     EXPECT_FALSE(memCopyInfo.dstIsPartialOverlapNonUsmHostPtr);
+}
+
+HWTEST_F(AppendMemoryLockedCopyTest, givenImmediateCommandListAndReadOnlyTemporaryAllocationWhenObtainAllocDataThenItIsNotReusedAsDestination) {
+    ze_command_queue_desc_t queueDesc = {};
+    auto csr = device->getNEODevice()->getDefaultEngine().commandStreamReceiver;
+    auto queue = std::make_unique<Mock<CommandQueue>>(device, csr, &queueDesc);
+    MockCommandListImmediateHw<FamilyType::gfxCoreFamily> cmdList;
+    cmdList.cmdQImmediate = queue.get();
+    cmdList.initialize(device, NEO::EngineGroupType::renderCompute, 0u);
+
+    constexpr uint64_t gpuAddress = 0x1000;
+    void *readOnlyBuffer = reinterpret_cast<void *>(gpuAddress);
+    void *otherBuffer = reinterpret_cast<void *>(0x8000);
+    size_t bufferSize = 0x800;
+
+    auto readOnlyAllocation = new NEO::MockGraphicsAllocation(readOnlyBuffer, gpuAddress, MemoryConstants::pageSize);
+    readOnlyAllocation->allocationType = NEO::AllocationType::externalHostPtr;
+    readOnlyAllocation->readOnlyGpuResource = true;
+    csr->getInternalAllocationStorage()->storeAllocationWithTaskCount(std::unique_ptr<NEO::GraphicsAllocation>(readOnlyAllocation), NEO::AllocationUsage::TEMPORARY_ALLOCATION, csr->peekTaskCount());
+
+    CpuMemCopyInfo destinationCopyInfo(readOnlyBuffer, otherBuffer, bufferSize);
+    cmdList.obtainAllocData(destinationCopyInfo, false, std::nullopt);
+    EXPECT_TRUE(destinationCopyInfo.dstIsPartialOverlapNonUsmHostPtr);
+    EXPECT_EQ(nullptr, destinationCopyInfo.dstAllocInfo.cachedHostAlloc);
+
+    CpuMemCopyInfo sourceCopyInfo(otherBuffer, readOnlyBuffer, bufferSize);
+    cmdList.obtainAllocData(sourceCopyInfo, false, std::nullopt);
+    EXPECT_EQ(readOnlyAllocation, sourceCopyInfo.srcAllocInfo.cachedHostAlloc);
+    EXPECT_TRUE(sourceCopyInfo.srcIsImportedHostPtr);
+    EXPECT_FALSE(sourceCopyInfo.srcIsPartialOverlapNonUsmHostPtr);
+
+    auto detached = csr->getInternalAllocationStorage()->obtainTemporaryAllocationWithPtr(bufferSize, readOnlyBuffer, NEO::AllocationType::externalHostPtr);
+    EXPECT_EQ(readOnlyAllocation, detached.get());
 }
 
 HWTEST_F(AppendMemoryLockedCopyTest, givenImmediateCommandListAndSrcIsPartialOverlappingPtrWhenAppendMemoryCopyThenReturnsSuccess) {

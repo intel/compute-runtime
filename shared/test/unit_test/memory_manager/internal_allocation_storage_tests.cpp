@@ -745,3 +745,63 @@ TEST_F(InternalAllocationStorageTest, givenExternalHostPtrAllocationWhenObtained
     EXPECT_TRUE(csr->getTemporaryAllocations().peekIsEmpty());
     memoryManager->freeGraphicsMemory(result.release());
 }
+
+TEST_F(InternalAllocationStorageTest, givenReadOnlyTemporaryAllocationWhenWritableAllocationIsRequiredThenItIsNotObtained) {
+    constexpr uint64_t gpuAddress = 0x1000;
+    auto cpuPtr = reinterpret_cast<void *>(gpuAddress);
+    auto readOnlyAllocation = new MockGraphicsAllocation(cpuPtr, gpuAddress, MemoryConstants::pageSize);
+    readOnlyAllocation->allocationType = AllocationType::externalHostPtr;
+    readOnlyAllocation->readOnlyGpuResource = true;
+
+    storage->storeAllocationWithTaskCount(std::unique_ptr<GraphicsAllocation>(readOnlyAllocation), TEMPORARY_ALLOCATION, 2u);
+    *csr->getTagAddress() = 1u;
+
+    auto writableAllocation = storage->obtainTemporaryAllocationWithPtr(MemoryConstants::pageSize, cpuPtr, AllocationType::externalHostPtr, nullptr, true);
+    EXPECT_EQ(nullptr, writableAllocation);
+    EXPECT_FALSE(csr->getTemporaryAllocations().peekIsEmpty());
+
+    auto readableAllocation = storage->obtainTemporaryAllocationWithPtr(MemoryConstants::pageSize, cpuPtr, AllocationType::externalHostPtr, nullptr, false);
+    EXPECT_EQ(readOnlyAllocation, readableAllocation.get());
+    EXPECT_TRUE(csr->getTemporaryAllocations().peekIsEmpty());
+}
+
+TEST_F(InternalAllocationStorageTest, givenReadOnlyTemporaryAllocationOverlappingRequestWhenWritableAllocationIsRequiredThenOverlapIsReportedAndItIsNotObtained) {
+    constexpr uint64_t gpuAddress = 0x1000;
+    auto cpuPtr = reinterpret_cast<void *>(gpuAddress);
+    auto readOnlyAllocation = new MockGraphicsAllocation(cpuPtr, gpuAddress, MemoryConstants::pageSize);
+    readOnlyAllocation->allocationType = AllocationType::externalHostPtr;
+    readOnlyAllocation->readOnlyGpuResource = true;
+
+    storage->storeAllocationWithTaskCount(std::unique_ptr<GraphicsAllocation>(readOnlyAllocation), TEMPORARY_ALLOCATION, 2u);
+    *csr->getTagAddress() = 1u;
+
+    bool overlapFound = false;
+    auto writableAllocation = storage->obtainTemporaryAllocationWithPtr(MemoryConstants::pageSize, cpuPtr, AllocationType::externalHostPtr, &overlapFound, true);
+    EXPECT_EQ(nullptr, writableAllocation);
+    EXPECT_TRUE(overlapFound);
+
+    overlapFound = false;
+    auto readableAllocation = storage->obtainTemporaryAllocationWithPtr(MemoryConstants::pageSize, cpuPtr, AllocationType::externalHostPtr, &overlapFound, false);
+    EXPECT_EQ(readOnlyAllocation, readableAllocation.get());
+    EXPECT_FALSE(overlapFound);
+}
+
+TEST_F(InternalAllocationStorageTest, givenReadOnlyAndWritableTemporaryAllocationsOfSamePtrWhenWritableAllocationIsRequiredThenWritableOneIsObtained) {
+    constexpr uint64_t gpuAddress = 0x1000;
+    auto cpuPtr = reinterpret_cast<void *>(gpuAddress);
+    auto readOnlyAllocation = new MockGraphicsAllocation(cpuPtr, gpuAddress, MemoryConstants::pageSize);
+    readOnlyAllocation->allocationType = AllocationType::externalHostPtr;
+    readOnlyAllocation->readOnlyGpuResource = true;
+    auto writableAllocation = new MockGraphicsAllocation(cpuPtr, gpuAddress, MemoryConstants::pageSize);
+    writableAllocation->allocationType = AllocationType::externalHostPtr;
+
+    storage->storeAllocationWithTaskCount(std::unique_ptr<GraphicsAllocation>(readOnlyAllocation), TEMPORARY_ALLOCATION, 2u);
+    storage->storeAllocationWithTaskCount(std::unique_ptr<GraphicsAllocation>(writableAllocation), TEMPORARY_ALLOCATION, 2u);
+    *csr->getTagAddress() = 1u;
+
+    auto obtained = storage->obtainTemporaryAllocationWithPtr(MemoryConstants::pageSize, cpuPtr, AllocationType::externalHostPtr, nullptr, true);
+    EXPECT_EQ(writableAllocation, obtained.get());
+
+    auto remaining = storage->obtainTemporaryAllocationWithPtr(MemoryConstants::pageSize, cpuPtr, AllocationType::externalHostPtr);
+    EXPECT_EQ(readOnlyAllocation, remaining.get());
+}

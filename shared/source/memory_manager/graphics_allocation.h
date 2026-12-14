@@ -287,6 +287,7 @@ class GraphicsAllocation : NEO::NonCopyableAndNonMovableClass {
 
     MemoryPool getMemoryPool() const { return memoryPool; }
     virtual void setAsReadOnly() {};
+    virtual bool isReadOnlyGpuResource() const { return false; }
 
     bool isUsed() const {
         if (parentAllocation) {

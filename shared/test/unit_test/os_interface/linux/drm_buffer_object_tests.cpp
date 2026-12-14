@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/source/os_interface/linux/drm_allocation.h"
 #include "shared/source/os_interface/linux/ioctl_helper.h"
 #include "shared/source/os_interface/os_interface.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
@@ -662,6 +663,45 @@ TEST(DrmBufferObject, givenDrmWhenBindOperationFailsThenFenceValueNotGrow) {
     drm->bindBufferObject(osContext, 0, &bo, false);
 
     EXPECT_EQ(drm->fenceVal[0], initFenceValue);
+}
+
+uint32_t countBindAttemptsOnFailureWithErrno(int errnoValue) {
+    auto executionEnvironment = new ExecutionEnvironment;
+    executionEnvironment->setDebuggingMode(NEO::DebuggingMode::online);
+    executionEnvironment->prepareRootDeviceEnvironments(1);
+    executionEnvironment->rootDeviceEnvironments[0]->setHwInfoAndInitHelpers(defaultHwInfo.get());
+    executionEnvironment->rootDeviceEnvironments[0]->initGmm();
+    executionEnvironment->rootDeviceEnvironments[0]->osInterface = std::make_unique<OSInterface>();
+
+    auto drm = new DrmMock(*executionEnvironment->rootDeviceEnvironments[0]);
+    drm->requirePerContextVM = false;
+    drm->isVMBindImmediateSupported = true;
+    drm->baseErrno = false;
+    drm->errnoRetVal = errnoValue;
+    auto ioctlHelper = std::make_unique<MockIoctlHelper>(*drm);
+    auto mockIoctlHelper = ioctlHelper.get();
+    ioctlHelper->vmBindResult = -1;
+    ioctlHelper->requiresUserFenceSetupResult = true;
+    drm->ioctlHelper.reset(ioctlHelper.release());
+
+    executionEnvironment->rootDeviceEnvironments[0]->osInterface->setDriverModel(std::unique_ptr<DriverModel>(drm));
+    executionEnvironment->rootDeviceEnvironments[0]->memoryOperationsInterface = DrmMemoryOperationsHandler::create(*drm, 0u, false);
+    std::unique_ptr<Device> device(MockDevice::createWithExecutionEnvironment<MockDevice>(defaultHwInfo.get(), executionEnvironment, 0));
+
+    auto &engines = device->getExecutionEnvironment()->memoryManager->getRegisteredEngines(device->getRootDeviceIndex());
+    auto osContextCount = engines.size();
+    auto osContext = engines[osContextCount / 2].osContext;
+    MockBufferObject bo(device->getRootDeviceIndex(), drm, 3, 0, 0, osContextCount);
+    EXPECT_NE(0, drm->bindBufferObject(osContext, 0, &bo, false));
+    return mockIoctlHelper->vmBindCalled;
+}
+
+TEST(DrmBufferObject, givenBindFailureWithEpermWhenBindingBufferObjectThenBindIsNotRetriedAfterEviction) {
+    EXPECT_EQ(1u, countBindAttemptsOnFailureWithErrno(EPERM));
+}
+
+TEST(DrmBufferObject, givenBindFailureWithOtherErrnoWhenBindingBufferObjectThenBindIsRetriedAfterEviction) {
+    EXPECT_EQ(2u, countBindAttemptsOnFailureWithErrno(EFAULT));
 }
 
 TEST(DrmBufferObject, givenDrmWhenBindOperationSucceedsThenFenceValueGrow) {
@@ -1440,4 +1480,19 @@ TEST(DrmBufferObjectHandleWrapperTest, GivenWrapperWhenMoveConstructingAnotherOb
     EXPECT_EQ(-1, firstBoHandleWrapper.boHandle);
 
     EXPECT_EQ(2, secondBoHandleWrapper.controlBlock->refCount);
+}
+
+TEST_F(DrmBufferObjectTest, givenDrmAllocationWhenAnyBufferObjectIsReadOnlyThenAllocationIsReportedAsReadOnlyGpuResource) {
+    BufferObject readOnlyBo(0, mock.get(), 3, 1, 1024, 1);
+    BufferObject writableBo(0, mock.get(), 3, 2, 1024, 1);
+    DrmAllocation drmAllocation(0, 1u /*num gmms*/, AllocationType::externalHostPtr, &writableBo, nullptr, 0u, 0u, MemoryPool::system4KBPages);
+    GraphicsAllocation &graphicsAllocation = drmAllocation;
+
+    EXPECT_FALSE(graphicsAllocation.isReadOnlyGpuResource());
+
+    drmAllocation.getBufferObjectToModify(1) = &readOnlyBo;
+    EXPECT_FALSE(graphicsAllocation.isReadOnlyGpuResource());
+
+    readOnlyBo.setAsReadOnly(true);
+    EXPECT_TRUE(graphicsAllocation.isReadOnlyGpuResource());
 }

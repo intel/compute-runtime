@@ -2039,7 +2039,8 @@ int Drm::bindAddDebugData(OsContext *osContext, BufferObject *bo, uint32_t vmHan
 
 int Drm::bindBufferObject(OsContext *osContext, uint32_t vmHandleId, BufferObject *bo, const bool forcePagingFence) {
     auto ret = changeBufferObjectBinding(this, osContext, vmHandleId, bo, true, forcePagingFence);
-    if (ret != 0) {
+    // Eviction cannot fix a permission failure.
+    if (ret != 0 && getErrno() != EPERM) {
         auto isAsyncFence = bo->isAsyncPagingFenceRequired();
         static_cast<DrmMemoryOperationsHandlerBind *>(this->rootDeviceEnvironment.memoryOperationsInterface.get())->evictUnusedAllocations(false, isAsyncFence);
         ret = changeBufferObjectBinding(this, osContext, vmHandleId, bo, true, forcePagingFence);

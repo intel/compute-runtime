@@ -2482,6 +2482,52 @@ TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenEnabledHostMemoryValid
     gfxPartition->freeGpuAddressRange(allocatedPointer, dummySize2);
 }
 
+TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenEnabledHostMemoryValidationAndVmBindNotAvailableWhenHostCopySourceCausesPinningFailWithEpermThenBindIsNotRetriedAndAllocationIsNull) {
+    std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false,
+                                                                                                    false,
+                                                                                                    true,
+                                                                                                    *executionEnvironment));
+
+    memoryManager->allRegisteredEngines[this->device->getRootDeviceIndex()] = EngineControlContainer{this->device->allEngines};
+    for (auto &engine : memoryManager->getRegisteredEngines(this->device->getRootDeviceIndex())) {
+        engine.osContext->incRefInternal();
+    }
+
+    mock->reset();
+    size_t dummySize = 13u;
+
+    DrmMockCustom::IoctlResExt ioctlResExt = {1, -1};
+    ioctlResExt.no.push_back(2);
+    ioctlResExt.no.push_back(3);
+    mock->ioctlResExt = &ioctlResExt;
+    mock->errnoValue = EPERM;
+    mock->ioctlExpected.gemUserptr = 1;
+    mock->ioctlExpected.execbuffer2 = 3;
+    mock->ioctlExpected.gemClose = 1;
+
+    AllocationData allocationData;
+    allocationData.size = dummySize;
+    allocationData.hostPtr = reinterpret_cast<const void *>(0x5001);
+    allocationData.rootDeviceIndex = device->getRootDeviceIndex();
+    allocationData.flags.hostCopySource = true;
+
+    auto gfxPartition = memoryManager->getGfxPartition(device->getRootDeviceIndex());
+
+    auto allocatedPointer = gfxPartition->heapAllocate(HeapIndex::heapStandard, dummySize);
+    gfxPartition->freeGpuAddressRange(allocatedPointer, dummySize);
+
+    auto allocation = memoryManager->allocateGraphicsMemoryForNonSvmHostPtr(allocationData);
+
+    EXPECT_EQ(nullptr, allocation);
+    mock->testIoctls();
+    mock->ioctlResExt = &mock->none;
+
+    size_t dummySize2 = 13u;
+    auto allocatedPointer2 = gfxPartition->heapAllocate(HeapIndex::heapStandard, dummySize2);
+    EXPECT_EQ(allocatedPointer2, allocatedPointer);
+    gfxPartition->freeGpuAddressRange(allocatedPointer, dummySize2);
+}
+
 TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenEnabledHostMemoryValidationWhenHostPtrDoesntCausePinningFailThenAllocateMemoryForNonSvmHostPtrReturnsAllocation) {
     std::unique_ptr<TestedDrmMemoryManager> memoryManager(new (std::nothrow) TestedDrmMemoryManager(false,
                                                                                                     false,
@@ -2516,6 +2562,116 @@ TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenEnabledHostMemoryValid
     mock->ioctlResExt = &mock->none;
 
     memoryManager->freeGraphicsMemory(allocation);
+}
+
+struct DrmMockWithObservedBind : public DrmMockCustom {
+    DrmMockWithObservedBind(RootDeviceEnvironment &rootDeviceEnvironment)
+        : DrmMockCustom(std::make_unique<HwDeviceIdDrm>(mockFd, mockPciPath), rootDeviceEnvironment) {}
+
+    int bindBufferObject(OsContext *osContext, uint32_t vmHandleId, BufferObject *bo, const bool forcePagingFence) override {
+        readOnlyAtBind.push_back(bo->isReadOnlyGpuResource());
+        if (failWritableBind && !bo->isReadOnlyGpuResource()) {
+            return -1;
+        }
+        if (failReadOnlyBind && bo->isReadOnlyGpuResource()) {
+            return -1;
+        }
+        return 0;
+    }
+
+    std::vector<bool> readOnlyAtBind;
+    bool failWritableBind = true;
+    bool failReadOnlyBind = false;
+};
+
+struct DrmMemoryManagerHostPtrReadOnlyRetryTest : public ::testing::Test {
+    void SetUp() override {
+        debugManager.flags.DeferOsContextInitialization.set(0);
+        executionEnvironment = new ExecutionEnvironment;
+        executionEnvironment->prepareRootDeviceEnvironments(1);
+        auto &rootDeviceEnvironment = *executionEnvironment->rootDeviceEnvironments[0];
+        rootDeviceEnvironment.setHwInfoAndInitHelpers(defaultHwInfo.get());
+        rootDeviceEnvironment.osInterface = std::make_unique<OSInterface>();
+        drm = new DrmMockWithObservedBind(rootDeviceEnvironment);
+        drm->reset();
+        drm->setupIoctlHelper(rootDeviceEnvironment.getHardwareInfo()->platform.eProductFamily);
+        drm->createVirtualMemoryAddressSpace(NEO::GfxCoreHelper::getSubDevicesCount(rootDeviceEnvironment.getHardwareInfo()));
+        drm->reset();
+        rootDeviceEnvironment.osInterface->setDriverModel(std::unique_ptr<DriverModel>(drm));
+        rootDeviceEnvironment.memoryOperationsInterface = DrmMemoryOperationsHandler::create(*drm, 0u, false);
+        rootDeviceEnvironment.initGmm();
+        std::vector<MemoryRegion> regionInfo(2);
+        regionInfo[0].region = {drm_i915_gem_memory_class::I915_MEMORY_CLASS_SYSTEM, 0};
+        regionInfo[0].probedSize = 8 * MemoryConstants::gigaByte;
+        regionInfo[1].region = {drm_i915_gem_memory_class::I915_MEMORY_CLASS_DEVICE, 0};
+        regionInfo[1].probedSize = 16 * MemoryConstants::gigaByte;
+        drm->memoryInfo.reset(new MockedMemoryInfo(regionInfo, *drm));
+        executionEnvironment->memoryManager.reset(new TestedDrmMemoryManager(false, false, false, *executionEnvironment));
+        device.reset(MockDevice::createWithExecutionEnvironment<MockDevice>(defaultHwInfo.get(), executionEnvironment, 0));
+
+        drm->isVmBindAvailableCall.callParent = false;
+        drm->isVmBindAvailableCall.returnValue = true;
+        rootDeviceEnvironment.memoryOperationsInterface = DrmMemoryOperationsHandler::create(*drm, 0u, false);
+        memoryManager.reset(new TestedDrmMemoryManager(false, false, true, *executionEnvironment));
+        memoryManager->allRegisteredEngines[device->getRootDeviceIndex()] = EngineControlContainer{device->allEngines};
+        for (auto &engine : memoryManager->getRegisteredEngines(device->getRootDeviceIndex())) {
+            engine.osContext->incRefInternal();
+        }
+    }
+
+    GraphicsAllocation *allocateHostPtr(bool copySource, int errnoToReturn) {
+        drm->errnoValue = errnoToReturn;
+
+        AllocationData allocationData;
+        allocationData.size = 13u;
+        allocationData.hostPtr = reinterpret_cast<const void *>(0x5001);
+        allocationData.rootDeviceIndex = device->getRootDeviceIndex();
+        allocationData.flags.hostCopySource = copySource;
+
+        return memoryManager->allocateGraphicsMemoryForNonSvmHostPtr(allocationData);
+    }
+
+    DebugManagerStateRestore restore;
+    ExecutionEnvironment *executionEnvironment = nullptr;
+    DrmMockWithObservedBind *drm = nullptr;
+    std::unique_ptr<MockDevice> device;
+    std::unique_ptr<TestedDrmMemoryManager> memoryManager;
+};
+
+TEST_F(DrmMemoryManagerHostPtrReadOnlyRetryTest, givenHostCopySourceWhenWritableBindFailsWithEpermThenBufferObjectIsBoundReadOnly) {
+    auto allocation = allocateHostPtr(true, EPERM);
+
+    ASSERT_NE(nullptr, allocation);
+    auto bo = static_cast<DrmAllocation *>(allocation)->getBO();
+    ASSERT_NE(nullptr, bo);
+    EXPECT_TRUE(bo->isReadOnlyGpuResource());
+    ASSERT_EQ(2u, drm->readOnlyAtBind.size());
+    EXPECT_FALSE(drm->readOnlyAtBind[0]);
+    EXPECT_TRUE(drm->readOnlyAtBind[1]);
+
+    memoryManager->freeGraphicsMemory(allocation);
+}
+
+TEST_F(DrmMemoryManagerHostPtrReadOnlyRetryTest, givenHostCopySourceWhenWritableBindFailsWithEpermAndReadOnlyBindFailsThenAllocationFails) {
+    drm->failReadOnlyBind = true;
+    auto allocation = allocateHostPtr(true, EPERM);
+
+    EXPECT_EQ(nullptr, allocation);
+    EXPECT_EQ(2u, drm->readOnlyAtBind.size());
+}
+
+TEST_F(DrmMemoryManagerHostPtrReadOnlyRetryTest, givenHostCopySourceWhenWritableBindFailsWithOtherErrnoThenBindIsNotRetried) {
+    auto allocation = allocateHostPtr(true, EFAULT);
+
+    EXPECT_EQ(nullptr, allocation);
+    EXPECT_EQ(1u, drm->readOnlyAtBind.size());
+}
+
+TEST_F(DrmMemoryManagerHostPtrReadOnlyRetryTest, givenNotHostCopySourceWhenWritableBindFailsWithEpermThenBindIsNotRetried) {
+    auto allocation = allocateHostPtr(false, EPERM);
+
+    EXPECT_EQ(nullptr, allocation);
+    EXPECT_EQ(1u, drm->readOnlyAtBind.size());
 }
 
 TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenEnabledHostMemoryValidationWhenAllocatingMemoryForNonSvmHostPtrThenAllocatedCorrectly) {

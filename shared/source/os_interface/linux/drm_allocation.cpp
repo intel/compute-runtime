@@ -455,6 +455,15 @@ void DrmAllocation::setAsReadOnly() {
     }
 }
 
+bool DrmAllocation::isReadOnlyGpuResource() const {
+    for (auto bo : getBOs()) {
+        if (bo && bo->isReadOnlyGpuResource()) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void DrmAllocation::setIsaDebugDataHandle(uint32_t handle) {
     auto &bos = getBOs();
     for (auto bo : bos) {

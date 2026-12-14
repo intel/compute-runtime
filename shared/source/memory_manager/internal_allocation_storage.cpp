@@ -84,8 +84,12 @@ std::unique_ptr<GraphicsAllocation> InternalAllocationStorage::obtainTemporaryAl
 }
 
 std::unique_ptr<GraphicsAllocation> InternalAllocationStorage::obtainTemporaryAllocationWithPtr(size_t requiredSize, const void *requiredPtr, AllocationType allocationType, bool *nonUsmHostPtrPartialOverlapFound) {
+    return obtainTemporaryAllocationWithPtr(requiredSize, requiredPtr, allocationType, nonUsmHostPtrPartialOverlapFound, false);
+}
+
+std::unique_ptr<GraphicsAllocation> InternalAllocationStorage::obtainTemporaryAllocationWithPtr(size_t requiredSize, const void *requiredPtr, AllocationType allocationType, bool *nonUsmHostPtrPartialOverlapFound, bool writableRequired) {
     auto memoryManager = commandStreamReceiver.getMemoryManager();
-    return memoryManager->obtainTemporaryAllocationWithPtr(&commandStreamReceiver, requiredSize, requiredPtr, allocationType, nonUsmHostPtrPartialOverlapFound);
+    return memoryManager->obtainTemporaryAllocationWithPtr(&commandStreamReceiver, requiredSize, requiredPtr, allocationType, nonUsmHostPtrPartialOverlapFound, writableRequired);
 }
 
 AllocationsList &InternalAllocationStorage::getTemporaryAllocations() {

@@ -147,6 +147,11 @@ TEST(GraphicsAllocationTest, givenGraphicsAllocationWhenCheckingPartialObjectMap
     EXPECT_FALSE(graphicsAllocation.isPartialObjectMapping());
 }
 
+TEST(GraphicsAllocationTest, givenGraphicsAllocationWhenCheckingReadOnlyGpuResourceThenDefaultImplementationReturnsFalse) {
+    MockGraphicsAllocation graphicsAllocation;
+    EXPECT_FALSE(graphicsAllocation.GraphicsAllocation::isReadOnlyGpuResource());
+}
+
 TEST(GraphicsAllocationTest, givenGraphicsAllocationWhenCheckingInternalHandleThenDefaultImplementationReturnsFalse) {
     MockGraphicsAllocation graphicsAllocation;
     EXPECT_FALSE(graphicsAllocation.hasInternalHandle(0u));

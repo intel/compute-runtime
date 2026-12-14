@@ -914,7 +914,14 @@ BufferObjects DrmMemoryManager::createBufferObjectsForNonSvmHostPtr(size_t realA
             auto vmHandleId = Math::getMinLsbSet(static_cast<uint32_t>(allocationData.storageInfo.subDeviceBitfield.to_ulong()));
             auto defaultContext = getDefaultEngineContext(rootDeviceIndex, allocationData.storageInfo.subDeviceBitfield);
 
-            int result = pinBBs.at(rootDeviceIndex)->validateHostPtr(&boPtr, 1, defaultContext, vmHandleId, static_cast<OsContextLinux *>(defaultContext)->getDrmContextIds()[0]);
+            auto &drm = getDrm(rootDeviceIndex);
+            auto drmContextId = static_cast<OsContextLinux *>(defaultContext)->getDrmContextIds()[0];
+            int result = pinBBs.at(rootDeviceIndex)->validateHostPtr(&boPtr, 1, defaultContext, vmHandleId, drmContextId);
+            if (result != 0 && allocationData.flags.hostCopySource && drm.isVmBindAvailable() && drm.getErrno() == EPERM) {
+                // A writable bind of a read-only CPU mapping is refused. The range is only read by the GPU, so bind it read-only.
+                bo->setAsReadOnly(true);
+                result = pinBBs.at(rootDeviceIndex)->validateHostPtr(&boPtr, 1, defaultContext, vmHandleId, drmContextId);
+            }
             if (result != 0) {
                 unreference(bo.release(), true);
                 releaseGpuRange(reinterpret_cast<void *>(gpuVirtualAddress), alignedSize, rootDeviceIndex);

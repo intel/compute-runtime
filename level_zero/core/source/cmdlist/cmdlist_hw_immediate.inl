@@ -3019,7 +3019,7 @@ void CommandListCoreFamilyImmediate<gfxCoreFamily>::obtainAllocData(CpuMemCopyIn
             cpuMemCopyInfo.dstIsImportedHostPtr = true;
             cpuMemCopyInfo.dstAllocInfo.importedHostAlloc = hostAlloc;
         } else {
-            auto cachedAlloc = this->getAllocationFromHostPtrMap(cpuMemCopyInfo.dstPtr, cpuMemCopyInfo.size, copyOffload, &cpuMemCopyInfo.dstIsPartialOverlapNonUsmHostPtr);
+            auto cachedAlloc = this->getAllocationFromHostPtrMap(cpuMemCopyInfo.dstPtr, cpuMemCopyInfo.size, copyOffload, &cpuMemCopyInfo.dstIsPartialOverlapNonUsmHostPtr, true);
             cpuMemCopyInfo.dstIsImportedHostPtr = cachedAlloc != nullptr;
             cpuMemCopyInfo.dstAllocInfo.cachedHostAlloc = cachedAlloc;
         }
