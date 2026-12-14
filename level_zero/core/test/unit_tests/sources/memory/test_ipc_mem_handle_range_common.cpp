@@ -18,6 +18,7 @@
 #include "level_zero/core/source/device/device.h"
 #include "level_zero/core/test/unit_tests/fixtures/memory_ipc_fixture.h"
 
+#include <cerrno>
 #include <cstring>
 #include <functional>
 #include <vector>
@@ -110,6 +111,17 @@ class CommonRangeMemoryManager : public MemoryManagerOpenIpcMock {
         return new NEO::MockGraphicsAllocation(properties.rootDeviceIndex, reinterpret_cast<void *>(0x9000), MemoryConstants::pageSize);
     }
 
+    int getImportHandleFromReservedHandleData(void *reservedHandleData, uint32_t rootDeviceIndex) override {
+        return importHandleFromReservedHandleDataResult;
+    }
+
+    bool isRemoteReadAllowedForReservedHandleData(const void *reservedHandleData, uint32_t rootDeviceIndex) override {
+        return remoteReadAllowedPerCall.at(isRemoteReadAllowedCalled++);
+    }
+
+    int importHandleFromReservedHandleDataResult = -1;
+    std::vector<bool> remoteReadAllowedPerCall;
+    uint32_t isRemoteReadAllowedCalled = 0u;
     bool lastUncachedBias = false;
     bool failImportFdHandles = false;
     bool createHostAllocationCalled = false;
@@ -163,17 +175,18 @@ struct CommonRangeContext : public L0::Context {
         type = opaqueData.memoryType;
         processId = opaqueData.processId;
         poolOffset = opaqueData.poolOffset;
-        reservedHandleData = nullptr;
+        reservedHandleData = chunkReservedHandleData;
         compressedMemory = false;
         isOpaqueHandle = true;
     }
 
     OpaqueHandleImportResult importOpaqueHandleWithFallback(uint64_t handle, unsigned int processId, std::optional<uint64_t> cacheID, void *reservedHandleData, NEO::Device *neoDevice) override {
-        return {handle, true};
+        return {handle, !failOpaqueImport};
     }
 
     void releaseImportedRangeChunkHandles(const std::vector<std::pair<uint64_t, uint64_t>> &importedChunks) override {
         releaseImportedCalls++;
+        releasedChunks.insert(releasedChunks.end(), importedChunks.begin(), importedChunks.end());
         if (importedChunks.empty()) {
             Context::releaseImportedRangeChunkHandles(importedChunks);
         }
@@ -182,6 +195,9 @@ struct CommonRangeContext : public L0::Context {
     uint32_t maxIpcRangeHandleCount = 1024u;
     uint32_t freeMemCalls = 0u;
     uint32_t releaseImportedCalls = 0u;
+    bool failOpaqueImport = false;
+    void *chunkReservedHandleData = nullptr;
+    std::vector<std::pair<uint64_t, uint64_t>> releasedChunks;
 };
 
 struct IpcMemHandleRangeCommonTest : public MemoryOpenIpcHandleTest {
@@ -505,6 +521,67 @@ TEST_F(IpcMemHandleRangeCommonTest, givenNoLeadingOffsetWhenOpeningRangeHandleTh
     EXPECT_FALSE(rangeMemoryManager->lastUncachedBias);
 
     rangeContext->freeMem(ptr);
+}
+
+TEST_F(IpcMemHandleRangeCommonTest, givenOpaqueImportFailsWhenOpeningRangeHandleThenChunksAreImportedFromReservedHandleDataWithoutImportCacheRefAndRemoteReadIsDeniedWhenAnyChunkDeniesIt) {
+    buildTransport(2u, static_cast<uint8_t>(InternalIpcMemoryType::deviceUnifiedMemory), 0u, false);
+    auto ipcHandle = buildHandle(static_cast<uint8_t>(InternalIpcMemoryType::ipcRangeTransport));
+    uint8_t reservedHandleData[32] = {1};
+    rangeContext->failOpaqueImport = true;
+    rangeContext->chunkReservedHandleData = reservedHandleData;
+    rangeMemoryManager->importHandleFromReservedHandleDataResult = 77;
+
+    for (const auto &remoteReadAllowedPerChunk : std::vector<std::vector<bool>>{{true, true}, {true, false}, {false, true}}) {
+        rangeMemoryManager->remoteReadAllowedPerCall = remoteReadAllowedPerChunk;
+        rangeMemoryManager->isRemoteReadAllowedCalled = 0u;
+        rangeContext->releasedChunks.clear();
+
+        void *ptr = nullptr;
+        EXPECT_EQ(ZE_RESULT_SUCCESS, rangeContext->callOpenIpcRangeHandle(device->toHandle(), ipcHandle, 0u, &ptr));
+        EXPECT_EQ((std::vector<std::pair<uint64_t, uint64_t>>{{77u, 0u}, {77u, 0u}}), rangeContext->releasedChunks);
+        auto allocData = driverHandle->svmAllocsManager->getSVMAlloc(ptr);
+        ASSERT_NE(nullptr, allocData);
+        EXPECT_EQ(!remoteReadAllowedPerChunk[0] || !remoteReadAllowedPerChunk[1], allocData->remoteReadDenied);
+
+        rangeContext->freeMem(ptr);
+    }
+}
+
+TEST_F(IpcMemHandleRangeCommonTest, givenOpaqueImportFailsAndReservedHandleDataImportFailsWhenOpeningRangeHandleThenInvalidArgumentIsReturned) {
+    buildTransport(2u, static_cast<uint8_t>(InternalIpcMemoryType::deviceUnifiedMemory), 0u, false);
+    auto ipcHandle = buildHandle(static_cast<uint8_t>(InternalIpcMemoryType::ipcRangeTransport));
+    uint8_t reservedHandleData[32] = {1};
+    rangeContext->failOpaqueImport = true;
+    rangeContext->chunkReservedHandleData = reservedHandleData;
+
+    void *ptr = nullptr;
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, rangeContext->callOpenIpcRangeHandle(device->toHandle(), ipcHandle, 0u, &ptr));
+    EXPECT_EQ(1u, rangeContext->releaseImportedCalls);
+}
+
+TEST_F(IpcMemHandleRangeCommonTest, givenOpaqueImportFailsAndReservedHandleDataImportFailsWithErrnoWhenOpeningRangeHandleThenErrnoIsMappedAndNoChunkIsImported) {
+    buildTransport(2u, static_cast<uint8_t>(InternalIpcMemoryType::deviceUnifiedMemory), 0u, false);
+    auto ipcHandle = buildHandle(static_cast<uint8_t>(InternalIpcMemoryType::ipcRangeTransport));
+    uint8_t reservedHandleData[32] = {1};
+    rangeContext->failOpaqueImport = true;
+    rangeContext->chunkReservedHandleData = reservedHandleData;
+    rangeMemoryManager->importHandleFromReservedHandleDataResult = -EHOSTUNREACH;
+
+    void *ptr = nullptr;
+    EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, rangeContext->callOpenIpcRangeHandle(device->toHandle(), ipcHandle, 0u, &ptr));
+    EXPECT_EQ(1u, rangeContext->releaseImportedCalls);
+    EXPECT_TRUE(rangeContext->releasedChunks.empty());
+}
+
+TEST_F(IpcMemHandleRangeCommonTest, givenOpaqueImportFailsAndNoReservedHandleDataWhenOpeningRangeHandleThenInvalidArgumentIsReturned) {
+    buildTransport(2u, static_cast<uint8_t>(InternalIpcMemoryType::deviceUnifiedMemory), 0u, false);
+    auto ipcHandle = buildHandle(static_cast<uint8_t>(InternalIpcMemoryType::ipcRangeTransport));
+    rangeContext->failOpaqueImport = true;
+    rangeMemoryManager->importHandleFromReservedHandleDataResult = 77;
+
+    void *ptr = nullptr;
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, rangeContext->callOpenIpcRangeHandle(device->toHandle(), ipcHandle, 0u, &ptr));
+    EXPECT_EQ(1u, rangeContext->releaseImportedCalls);
 }
 
 TEST_F(IpcMemHandleRangeCommonTest, givenChunkTypeNotMatchingRangeClassWhenOpeningRangeHandleThenInvalidArgumentIsReturned) {

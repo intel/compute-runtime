@@ -581,6 +581,15 @@ class ContextWhiteboxForEventPoolIpcTesting : public ::L0::Context {
 
     using ::L0::Context::releaseIpcEventPoolHandle;
     using ::L0::Context::trackIpcEventPoolHandle;
+
+    OpaqueHandleImportResult importOpaqueHandleWithFallback(uint64_t handle, unsigned int processId, std::optional<uint64_t> cacheID, void *reservedHandleData, NEO::Device *neoDevice) override {
+        if (failOpaqueImport) {
+            return {0, false, false};
+        }
+        return ::L0::Context::importOpaqueHandleWithFallback(handle, processId, cacheID, reservedHandleData, neoDevice);
+    }
+
+    bool failOpaqueImport = false;
 };
 
 using EventPoolIPCHandleTests = Test<DeviceFixture>;
@@ -1513,6 +1522,157 @@ TEST_F(EventPoolIpcFabricAccessTests, whenOpeningOpaqueIpcHostVisibleEventPoolHa
     EXPECT_EQ(0u, memManager.closeInternalHandleCalled);
 
     EXPECT_EQ(eventPool->destroy(), ZE_RESULT_SUCCESS);
+}
+
+TEST_F(EventPoolIpcFabricAccessTests, whenOpeningOpaqueIpcEventPoolHandleAndOpaqueImportFailsThenEventPoolIsImportedOnlyFromReservedHandleData) {
+    uint32_t numEvents = 4;
+    ze_event_pool_desc_t poolDesc = {
+        ZE_STRUCTURE_TYPE_EVENT_POOL_DESC,
+        nullptr,
+        ZE_EVENT_POOL_FLAG_HOST_VISIBLE | ZE_EVENT_POOL_FLAG_IPC | ZE_EVENT_POOL_FLAG_KERNEL_TIMESTAMP,
+        numEvents};
+
+    context->settings.useOpaqueHandle = OpaqueHandlingType::pidfd;
+    driverHandle.isFabricAccessSupportedResult = true;
+
+    auto deviceHandle = device->toHandle();
+    ze_result_t result = ZE_RESULT_SUCCESS;
+    MemoryManagerEventPoolIpcReservedHandleMock memManager(*neoDevice->getExecutionEnvironment());
+    memManager.callParentAllocateGraphicsMemoryWithProperties = false;
+    VariableBackup<NEO::MemoryManager *> memoryManagerBackup(&driverHandle.memoryManager, &memManager);
+    auto eventPool = EventPool::create(&driverHandle, context, 1, &deviceHandle, &poolDesc, result);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    ASSERT_NE(nullptr, eventPool);
+
+    ze_ipc_event_pool_handle_t ipcHandle = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, eventPool->getIpcHandle(&ipcHandle));
+
+    ContextWhiteboxForEventPoolIpcTesting importContext(&driverHandle);
+    importContext.failOpaqueImport = true;
+    importContext.settings.useOpaqueHandle = OpaqueHandlingType::pidfd;
+    importContext.rootDeviceIndices.pushUnique(neoDevice->getRootDeviceIndex());
+    memManager.importHandleFromReservedHandleDataResult = 123;
+
+    ze_event_pool_handle_t ipcPoolHandle = {};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, EventPool::openEventPoolIpcHandle(ipcHandle, &ipcPoolHandle, &driverHandle, &importContext, 1, &deviceHandle));
+    EXPECT_EQ(1u, memManager.createFromSharedHandleCalled);
+    EXPECT_EQ(1u, memManager.getImportHandleFromReservedHandleDataCalled);
+
+    auto ipcPool = static_cast<WhiteBox<::L0::EventPool> *>(L0::EventPool::fromHandle(ipcPoolHandle));
+    EXPECT_EQ(0u, ipcPool->importedIpcCacheId);
+    EXPECT_EQ(nullptr, ipcPool->importedIpcDriverHandle);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, ipcPool->closeIpcHandle());
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, eventPool->destroy());
+}
+
+TEST_F(EventPoolIpcFabricAccessTests, whenOpeningOpaqueIpcEventPoolHandleAndOpaqueImportAndReservedHandleDataImportFailThenInvalidArgumentIsReturned) {
+    uint32_t numEvents = 4;
+    ze_event_pool_desc_t poolDesc = {
+        ZE_STRUCTURE_TYPE_EVENT_POOL_DESC,
+        nullptr,
+        ZE_EVENT_POOL_FLAG_HOST_VISIBLE | ZE_EVENT_POOL_FLAG_IPC | ZE_EVENT_POOL_FLAG_KERNEL_TIMESTAMP,
+        numEvents};
+
+    context->settings.useOpaqueHandle = OpaqueHandlingType::pidfd;
+    driverHandle.isFabricAccessSupportedResult = true;
+
+    auto deviceHandle = device->toHandle();
+    ze_result_t result = ZE_RESULT_SUCCESS;
+    MemoryManagerEventPoolIpcReservedHandleMock memManager(*neoDevice->getExecutionEnvironment());
+    memManager.callParentAllocateGraphicsMemoryWithProperties = false;
+    VariableBackup<NEO::MemoryManager *> memoryManagerBackup(&driverHandle.memoryManager, &memManager);
+    auto eventPool = EventPool::create(&driverHandle, context, 1, &deviceHandle, &poolDesc, result);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    ASSERT_NE(nullptr, eventPool);
+
+    ze_ipc_event_pool_handle_t ipcHandle = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, eventPool->getIpcHandle(&ipcHandle));
+
+    ContextWhiteboxForEventPoolIpcTesting importContext(&driverHandle);
+    importContext.failOpaqueImport = true;
+    importContext.settings.useOpaqueHandle = OpaqueHandlingType::pidfd;
+    importContext.rootDeviceIndices.pushUnique(neoDevice->getRootDeviceIndex());
+
+    ze_event_pool_handle_t ipcPoolHandle = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, EventPool::openEventPoolIpcHandle(ipcHandle, &ipcPoolHandle, &driverHandle, &importContext, 1, &deviceHandle));
+    EXPECT_EQ(0u, memManager.createFromSharedHandleCalled);
+    EXPECT_EQ(1u, memManager.getImportHandleFromReservedHandleDataCalled);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, eventPool->destroy());
+}
+
+TEST_F(EventPoolIpcFabricAccessTests, whenOpeningOpaqueIpcEventPoolHandleAndOpaqueImportFailsAndReservedHandleDataImportFailsWithErrnoThenErrnoIsMapped) {
+    uint32_t numEvents = 4;
+    ze_event_pool_desc_t poolDesc = {
+        ZE_STRUCTURE_TYPE_EVENT_POOL_DESC,
+        nullptr,
+        ZE_EVENT_POOL_FLAG_HOST_VISIBLE | ZE_EVENT_POOL_FLAG_IPC | ZE_EVENT_POOL_FLAG_KERNEL_TIMESTAMP,
+        numEvents};
+
+    context->settings.useOpaqueHandle = OpaqueHandlingType::pidfd;
+    driverHandle.isFabricAccessSupportedResult = true;
+
+    auto deviceHandle = device->toHandle();
+    ze_result_t result = ZE_RESULT_SUCCESS;
+    MemoryManagerEventPoolIpcReservedHandleMock memManager(*neoDevice->getExecutionEnvironment());
+    memManager.callParentAllocateGraphicsMemoryWithProperties = false;
+    memManager.importHandleFromReservedHandleDataResult = -EHOSTUNREACH;
+    VariableBackup<NEO::MemoryManager *> memoryManagerBackup(&driverHandle.memoryManager, &memManager);
+    auto eventPool = EventPool::create(&driverHandle, context, 1, &deviceHandle, &poolDesc, result);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    ASSERT_NE(nullptr, eventPool);
+
+    ze_ipc_event_pool_handle_t ipcHandle = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, eventPool->getIpcHandle(&ipcHandle));
+
+    ContextWhiteboxForEventPoolIpcTesting importContext(&driverHandle);
+    importContext.failOpaqueImport = true;
+    importContext.settings.useOpaqueHandle = OpaqueHandlingType::pidfd;
+    importContext.rootDeviceIndices.pushUnique(neoDevice->getRootDeviceIndex());
+
+    ze_event_pool_handle_t ipcPoolHandle = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, EventPool::openEventPoolIpcHandle(ipcHandle, &ipcPoolHandle, &driverHandle, &importContext, 1, &deviceHandle));
+    EXPECT_EQ(0u, memManager.createFromSharedHandleCalled);
+    EXPECT_EQ(1u, memManager.getImportHandleFromReservedHandleDataCalled);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, eventPool->destroy());
+}
+
+TEST_F(EventPoolIpcFabricAccessTests, whenOpeningOpaqueIpcEventPoolHandleWithoutReservedHandleDataAndOpaqueImportFailsThenInvalidArgumentIsReturned) {
+    uint32_t numEvents = 4;
+    ze_event_pool_desc_t poolDesc = {
+        ZE_STRUCTURE_TYPE_EVENT_POOL_DESC,
+        nullptr,
+        ZE_EVENT_POOL_FLAG_HOST_VISIBLE | ZE_EVENT_POOL_FLAG_IPC | ZE_EVENT_POOL_FLAG_KERNEL_TIMESTAMP,
+        numEvents};
+
+    context->settings.useOpaqueHandle = OpaqueHandlingType::pidfd;
+    driverHandle.isFabricAccessSupportedResult = false;
+
+    auto deviceHandle = device->toHandle();
+    ze_result_t result = ZE_RESULT_SUCCESS;
+    MemoryManagerEventPoolIpcReservedHandleMock memManager(*neoDevice->getExecutionEnvironment());
+    memManager.callParentAllocateGraphicsMemoryWithProperties = false;
+    VariableBackup<NEO::MemoryManager *> memoryManagerBackup(&driverHandle.memoryManager, &memManager);
+    auto eventPool = EventPool::create(&driverHandle, context, 1, &deviceHandle, &poolDesc, result);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    ASSERT_NE(nullptr, eventPool);
+
+    ze_ipc_event_pool_handle_t ipcHandle = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, eventPool->getIpcHandle(&ipcHandle));
+
+    ContextWhiteboxForEventPoolIpcTesting importContext(&driverHandle);
+    importContext.failOpaqueImport = true;
+    importContext.settings.useOpaqueHandle = OpaqueHandlingType::pidfd;
+    importContext.rootDeviceIndices.pushUnique(neoDevice->getRootDeviceIndex());
+
+    ze_event_pool_handle_t ipcPoolHandle = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, EventPool::openEventPoolIpcHandle(ipcHandle, &ipcPoolHandle, &driverHandle, &importContext, 1, &deviceHandle));
+    EXPECT_EQ(0u, memManager.createFromSharedHandleCalled);
+    EXPECT_EQ(0u, memManager.getImportHandleFromReservedHandleDataCalled);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, eventPool->destroy());
 }
 
 TEST_F(EventPoolIpcFabricAccessTests, whenDestroyingImportedOpaqueEventPoolThenOpaqueHandleImportCacheRefIsReleased) {

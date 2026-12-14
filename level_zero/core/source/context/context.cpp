@@ -1833,6 +1833,8 @@ ze_result_t Context::openIpcRangeHandle(ze_device_handle_t hDevice,
     // Per-chunk physical offset (carried in each chunk's poolOffset) so the importer reproduces each object at the same offset.
     std::vector<uint64_t> physicalOffsets;
     physicalOffsets.reserve(header.numHandles);
+    constexpr uint64_t noImportCacheID = 0u;
+    bool remoteReadDenied = false;
     for (uint32_t i = 0; i < header.numHandles; i++) {
         uint64_t handle;
         uint8_t type;
@@ -1863,16 +1865,25 @@ ze_result_t Context::openIpcRangeHandle(ze_device_handle_t hDevice,
         std::memcpy(&chunkData, ipcHandles[i].data, sizeof(chunkData));
         const uint64_t cacheID = chunkData.computeCacheID();
         auto importResult = importOpaqueHandleWithFallback(handle, processId, cacheID, reservedHandleData, neoDevice);
+        uint64_t importHandle = importResult.importHandle;
+        uint64_t importCacheID = cacheID;
         if (!importResult.success) {
-            releaseImportedRangeChunkHandles(importedChunks);
-            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+            const int reservedHandleFd = reservedHandleData ? memoryManager->getImportHandleFromReservedHandleData(reservedHandleData, neoDevice->getRootDeviceIndex()) : -1;
+            if (reservedHandleFd < 0) {
+                releaseImportedRangeChunkHandles(importedChunks);
+                return getErrorCodeForFabricError(reservedHandleFd, ZE_RESULT_ERROR_INVALID_ARGUMENT);
+            }
+            importHandle = static_cast<uint64_t>(reservedHandleFd);
+            importCacheID = noImportCacheID;
+            remoteReadDenied = remoteReadDenied || !memoryManager->isRemoteReadAllowedForReservedHandleData(reservedHandleData, neoDevice->getRootDeviceIndex());
         }
-        handles.push_back(static_cast<NEO::osHandle>(importResult.importHandle));
-        importedChunks.push_back({importResult.importHandle, cacheID});
+        handles.push_back(static_cast<NEO::osHandle>(importHandle));
+        importedChunks.push_back({importHandle, importCacheID});
         physicalOffsets.push_back(chunkPoolOffset);
     }
 
     NEO::SvmAllocationData allocDataInternal(neoDevice->getRootDeviceIndex());
+    allocDataInternal.remoteReadDenied = remoteReadDenied;
     NEO::GraphicsAllocation *rangeAllocation = nullptr;
     if (rangeIsHost) {
         // Host reserved memory uses CPU mmap and cannot go through the device merge.

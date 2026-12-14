@@ -830,6 +830,7 @@ ze_result_t EventPool::openEventPoolIpcHandle(const ze_ipc_event_pool_handle_t &
     uint32_t parentID = 0;
     uint32_t shareWithNoNTHandle = 0;
     uint64_t importHandle = static_cast<uint64_t>(poolData.handle.val);
+    bool importOnlyFromReservedHandleData = false;
 
     // Non-empty reservedHandleData: exporter captured a fallback handle. Only trust it if this side
     // also enables useOpaqueHandle.
@@ -859,14 +860,17 @@ ze_result_t EventPool::openEventPoolIpcHandle(const ze_ipc_event_pool_handle_t &
                 reservedHandleData,
                 neoDevice);
 
-            if (!importResult.success) {
+            if (importResult.success) {
+                importHandle = importResult.importHandle;
+
+                // Record the cache ref taken above so ~EventPool releases it on both success and open-failure paths.
+                eventPool->importedIpcCacheId = cacheId;
+                eventPool->importedIpcDriverHandle = driver;
+            } else if (reservedHandleData != nullptr) {
+                importOnlyFromReservedHandleData = true;
+            } else {
                 return ZE_RESULT_ERROR_INVALID_ARGUMENT;
             }
-            importHandle = importResult.importHandle;
-
-            // Record the cache ref taken above so ~EventPool releases it on both success and open-failure paths.
-            eventPool->importedIpcCacheId = cacheId;
-            eventPool->importedIpcDriverHandle = driver;
         }
 
         if (NEO::debugManager.flags.EnableipcSupportedAllocationByDefault.get()) {
@@ -899,12 +903,15 @@ ze_result_t EventPool::openEventPoolIpcHandle(const ze_ipc_event_pool_handle_t &
     unifiedMemoryProperties.flags.ipcSupportedAllocationByDefault = shareWithNoNTHandle;
     unifiedMemoryProperties.subDevicesBitfield = neoDevice->getDeviceBitfield();
     auto memoryManager = driver->getMemoryManager();
-    NEO::GraphicsAllocation *alloc = memoryManager->createGraphicsAllocationFromSharedHandle(osHandleData,
-                                                                                             unifiedMemoryProperties,
-                                                                                             false,
-                                                                                             eventPool->isHostVisibleEventPoolAllocation,
-                                                                                             false,
-                                                                                             nullptr);
+    NEO::GraphicsAllocation *alloc = nullptr;
+    if (!importOnlyFromReservedHandleData) {
+        alloc = memoryManager->createGraphicsAllocationFromSharedHandle(osHandleData,
+                                                                        unifiedMemoryProperties,
+                                                                        false,
+                                                                        eventPool->isHostVisibleEventPoolAllocation,
+                                                                        false,
+                                                                        nullptr);
+    }
 
     // Primary import failed - retry via the reserved fallback handle (mirrors importMemHandle).
     int fallbackFd = 0;
@@ -923,6 +930,8 @@ ze_result_t EventPool::openEventPoolIpcHandle(const ze_ipc_event_pool_handle_t &
                 uint64_t fallbackHandle = static_cast<uint64_t>(fallbackFd);
                 memoryManager->closeInternalHandle(fallbackHandle, 0u, nullptr);
             }
+        } else if (importOnlyFromReservedHandleData) {
+            return getErrorCodeForFabricError(fallbackFd, ZE_RESULT_ERROR_INVALID_ARGUMENT);
         }
     }
 
