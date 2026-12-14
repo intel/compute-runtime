@@ -5277,3 +5277,14 @@ TEST(MmioTimestampPtrHelperTest, givenHighDwordChangedDuringReadWhenReadingThenR
     EXPECT_EQ(0x200000100u, mmioTimestampPtrHelper.read());
     EXPECT_EQ(4u, mmioTimestampPtrHelper.readHighDwordCalled);
 }
+
+TEST(DeviceDummyAllocationTest, givenDeviceWhenCreatedThenDummyAllocationPropertiesUseRootDeviceBitfield) {
+    auto executionEnvironment = new MockExecutionEnvironment(defaultHwInfo.get(), false, 1);
+    auto rootDeviceEnvironment = static_cast<MockRootDeviceEnvironment *>(executionEnvironment->rootDeviceEnvironments[0].get());
+    auto device = std::unique_ptr<MockDevice>(MockDevice::createWithExecutionEnvironment<MockDevice>(defaultHwInfo.get(), executionEnvironment, 0u));
+    ASSERT_NE(nullptr, device);
+
+    ASSERT_NE(nullptr, rootDeviceEnvironment->dummyBlitProperties);
+    EXPECT_EQ(rootDeviceEnvironment->getRootDeviceBitfield(), rootDeviceEnvironment->dummyBlitProperties->subDevicesBitfield);
+    EXPECT_NE(systemMemoryBitfield, rootDeviceEnvironment->dummyBlitProperties->subDevicesBitfield);
+}

@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2018-2025 Intel Corporation
+ * Copyright (C) 2018-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -18,6 +18,7 @@ class BuiltIns;
 
 struct MockRootDeviceEnvironment : public RootDeviceEnvironment {
     using BaseClass = RootDeviceEnvironment;
+    using RootDeviceEnvironment::dummyBlitProperties;
     using RootDeviceEnvironment::hwInfo;
     using RootDeviceEnvironment::isDummyAllocationInitialized;
     using RootDeviceEnvironment::isWddmOnLinuxEnable;

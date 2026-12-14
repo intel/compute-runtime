@@ -336,7 +336,7 @@ void RootDeviceEnvironment::initDummyAllocation() {
 
 void RootDeviceEnvironment::setDummyBlitProperties(uint32_t rootDeviceIndex) {
     size_t size = 32 * MemoryConstants::kiloByte;
-    this->dummyBlitProperties = std::make_unique<AllocationProperties>(rootDeviceIndex, size, NEO::AllocationType::buffer, systemMemoryBitfield);
+    this->dummyBlitProperties = std::make_unique<AllocationProperties>(rootDeviceIndex, size, NEO::AllocationType::buffer, getRootDeviceBitfield());
 }
 
 GraphicsAllocation *RootDeviceEnvironment::getDummyAllocation() const {
