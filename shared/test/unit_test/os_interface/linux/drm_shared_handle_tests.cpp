@@ -1241,7 +1241,7 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTestImpl, givenUncacheableFlagWhenCreatingAll
     memoryManager->freeGraphicsMemory(graphicsAllocation);
 }
 
-HWTEST_TEMPLATED_F(DrmMemoryManagerTestImpl, givenMultipleSharedHandlesWhenCreatingAllocationThenPatIndexIsQueriedWithMatchingCpuCacheability) {
+HWTEST_TEMPLATED_F(DrmMemoryManagerTestImpl, givenMultipleSharedHandlesWhenCreatingAllocationThenPatIndexIsQueriedWithCpuCacheableGmm) {
     debugManager.flags.EnableLocalMemory.set(1);
     mock->ioctlExpected.primeFdToHandle = 4;
     mock->ioctlExpected.gemWait = 2;
@@ -1263,7 +1263,7 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTestImpl, givenMultipleSharedHandlesWhenCreat
 
         EXPECT_EQ(2u, mockClientContext->getPatIndexQueryCalled);
         EXPECT_EQ(drmAllocation->getGmm(1)->gmmResourceInfo->peekGmmResourceInfo(), mockClientContext->passedResourceInfoForGetPatIndexQuery);
-        EXPECT_EQ(!uncacheable, mockClientContext->passedCpuCacheableSettingForGetPatIndexQuery);
+        EXPECT_TRUE(mockClientContext->passedCpuCacheableSettingForGetPatIndexQuery);
         for (auto bo : drmAllocation->getBOs()) {
             EXPECT_NE(CommonConstants::unsupportedPatIndex, bo->peekPatIndex());
         }
