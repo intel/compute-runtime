@@ -29,8 +29,8 @@ void HardwareContextController::createHardwareContexts(aub_stream::AubManager &a
             params.contextId = osContext.getContextId();
             params.primaryContextId = aub_stream::hardwareContextId::invalidContextId;
             params.priority = 0;
-            if (osContext.hasPriorityLevel()) {
-                params.priority = osContext.getPriorityLevel();
+            if (osContext.hasHwPriority()) {
+                params.priority = static_cast<uint32_t>(osContext.getHwPriority());
 
                 // clear priority flags
                 params.flags &= ~(aub_stream::hardwareContextFlags::highPriority | aub_stream::hardwareContextFlags::lowPriority);

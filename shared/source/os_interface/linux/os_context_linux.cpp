@@ -119,23 +119,23 @@ bool OsContextLinux::isDirectSubmissionLightActive() const {
     return this->isDirectSubmissionActive() && !this->getDrm().isVmBindAvailable();
 }
 
-void OsContextLinux::overridePriority(uint32_t newPriority) {
-    if (!priorityLevel.has_value()) {
-        defaultPriorityLevel = newPriority;
-        priorityLevel = newPriority;
+void OsContextLinux::overrideHwPriority(HwQueuePriority newPriority) {
+    if (!hwPriority.has_value()) {
+        defaultHwPriority = newPriority;
+        hwPriority = newPriority;
     }
-    // change of priority level of an already initialized context
-    else if (this->isPartOfContextGroup() && priorityLevel.value() != newPriority && this->drmContextIds.size() > 0) {
+    // change of hw priority of an already initialized context
+    else if (this->isPartOfContextGroup() && hwPriority.value() != newPriority && this->drmContextIds.size() > 0) {
         if (debugManager.flags.PrintSecondaryContextEngineInfo.get()) {
             std::stringstream contextEngineInfo;
-            contextEngineInfo << "Overriding priority osContextId: " << this->getContextId() << " previous priorityLevel: " << std::to_string(this->getPriorityLevel()) << " new priority: " << newPriority << "\n";
+            contextEngineInfo << "Overriding priority osContextId: " << this->getContextId() << " previous hwPriority: " << std::to_string(static_cast<uint32_t>(this->getHwPriority())) << " new priority: " << static_cast<uint32_t>(newPriority) << "\n";
             PRINT_STRING(debugManager.flags.PrintSecondaryContextEngineInfo.get(), stdout, "%s", contextEngineInfo.str().c_str());
         }
 
         for (auto drmContextId : this->drmContextIds) {
-            drm.getIoctlHelper()->setContextGroupPriority(drmContextId, newPriority);
+            drm.getIoctlHelper()->setContextGroupPriority(drmContextId, static_cast<uint32_t>(newPriority));
         }
-        priorityLevel = newPriority;
+        hwPriority = newPriority;
     }
 }
 

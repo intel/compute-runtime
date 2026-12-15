@@ -1008,7 +1008,7 @@ HWTEST2_F(BcsCsrSelectionCommandQueueTests, givenContextGroupAndNoDedicatedHpCop
 
     auto regularQueue = createQueue(nullptr);
     regularQueue->bcsInitialized = false;
-    regularQueue->priority = QueuePriority::medium;
+    regularQueue->priority = QueuePriority::normal;
     EXPECT_FALSE(regularQueue->selectCsrForBuiltinOperation(args).getOsContext().isHighPriority());
 
     auto hpQueue = createQueue(nullptr);

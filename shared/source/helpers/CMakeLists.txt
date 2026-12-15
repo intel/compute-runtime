@@ -155,6 +155,8 @@ set(NEO_CORE_HELPERS
     ${CMAKE_CURRENT_SOURCE_DIR}/product_config_helper_former.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/product_config_helper_former.h
     ${CMAKE_CURRENT_SOURCE_DIR}/ptr_math.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/queue_priority.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/queue_priority.h
     ${CMAKE_CURRENT_SOURCE_DIR}/ray_tracing_helper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/register_offsets.h
     ${CMAKE_CURRENT_SOURCE_DIR}/registered_method_dispatcher.h

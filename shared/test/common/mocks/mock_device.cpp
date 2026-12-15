@@ -226,11 +226,11 @@ bool MockDevice::areSecondaryEnginesAvailable() const {
     return Device::areSecondaryEnginesAvailable();
 }
 
-EngineControl *MockDevice::getSecondaryEngineCsr(EngineTypeUsage engineTypeUsage, std::optional<uint32_t> priorityLevel) {
+EngineControl *MockDevice::getSecondaryEngineCsr(EngineTypeUsage engineTypeUsage, std::optional<HwQueuePriority> hwPriority) {
     if (disableSecondaryEngines) {
         return nullptr;
     }
-    return RootDevice::getSecondaryEngineCsr(engineTypeUsage, priorityLevel);
+    return RootDevice::getSecondaryEngineCsr(engineTypeUsage, hwPriority);
 }
 
 bool MockDevice::isDeferredImmediateCmdListEnabled() const {

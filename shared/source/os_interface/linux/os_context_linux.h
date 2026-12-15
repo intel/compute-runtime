@@ -47,7 +47,7 @@ class OsContextLinux : public OsContext {
     uint64_t *getFenceAddr(uint32_t deviceIndex) { return &pagingFence[deviceIndex]; }
     void waitForBind(uint32_t drmIterator);
     bool isDirectSubmissionLightActive() const override;
-    void overridePriority(uint32_t newPriority) override;
+    void overrideHwPriority(HwQueuePriority newPriority) override;
     bool isPriorityChangeSupported() const override {
         return true;
     }

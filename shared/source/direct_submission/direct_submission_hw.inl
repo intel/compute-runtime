@@ -23,6 +23,7 @@
 #include "shared/source/helpers/flush_stamp.h"
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/ptr_math.h"
+#include "shared/source/helpers/queue_priority.h"
 #include "shared/source/memory_manager/allocation_properties.h"
 #include "shared/source/memory_manager/graphics_allocation.h"
 #include "shared/source/memory_manager/memory_manager.h"
@@ -102,8 +103,8 @@ DirectSubmissionHw<GfxFamily, Dispatcher>::DirectSubmissionHw(const DirectSubmis
     if (!this->osContext.isExclusivelyHpContext()) {
         if (this->osContext.isHighPriority()) {
             this->isSwitchOnUnsuccessful = true;
-        } else if (this->osContext.hasPriorityLevel()) {
-            this->isSwitchOnUnsuccessful = this->osContext.getPriorityLevel() == gfxCoreHelper.getHwQueuePriority(gfxCoreHelper.getHighestQueuePriorityLevel());
+        } else if (this->osContext.hasHwPriority()) {
+            this->isSwitchOnUnsuccessful = this->osContext.getHwPriority() == gfxCoreHelper.getHwQueuePriority(getHighestQueuePriorityLevel(gfxCoreHelper));
         }
     }
     if (debugManager.flags.DirectSubmissionSwitchSemaphoreMode.get() != -1) {

@@ -1527,7 +1527,7 @@ void CommandStreamReceiver::printDeviceIndex() {
                  this->osContext->getEngineType(),
                  EngineHelpers::engineTypeToString(this->osContext->getEngineType()).c_str(),
                  EngineHelpers::engineUsageToString(this->osContext->getEngineUsage()).c_str(),
-                 this->osContext->hasPriorityLevel() ? std::to_string(this->osContext->getPriorityLevel()).c_str() : "std::nullopt");
+                 this->osContext->hasHwPriority() ? std::to_string(static_cast<uint32_t>(this->osContext->getHwPriority())).c_str() : "std::nullopt");
 }
 
 void CommandStreamReceiver::checkForNewResources(TaskCountType submittedTaskCount, TaskCountType allocationTaskCount, GraphicsAllocation &gfxAllocation) {

@@ -38,10 +38,17 @@ class MockGfxCoreHelperHw : public GfxCoreHelperHw<GfxFamily> {
         }
         return GfxCoreHelperHw<GfxFamily>::calculateAvailableThreadCount(hwInfo, grfCount, rootDeviceEnvironment);
     }
+    uint32_t getQueuePriorityLevels() const override {
+        if (this->queuePriorityLevels.has_value()) {
+            return this->queuePriorityLevels.value();
+        }
+        return GfxCoreHelperHw<GfxFamily>::getQueuePriorityLevels();
+    }
     mutable uint32_t alignThreadGroupCountToDssSizeCalledTimes = 0;
     bool setIsLockable = true;
     bool perContextSipRequired = false;
     bool sipExternalLibRequired = false;
     std::optional<uint32_t> availableThreadCount;
+    std::optional<uint32_t> queuePriorityLevels;
 };
 } // namespace NEO

@@ -126,11 +126,11 @@ TEST_F(SecondaryContextsTest, givenMatchingPriorityContextWhenReusingThenItIsPre
     }
     ASSERT_NE(nullptr, marked);
     // Ensure it is the only one with priority 2
-    marked->osContext->overridePriority(2);
+    marked->osContext->overrideHwPriority(HwQueuePriority{2});
 
-    auto ecMatch = secondary->getEngine(EngineUsage::regular, 2);
+    auto ecMatch = secondary->getEngine(EngineUsage::regular, HwQueuePriority{2});
     ASSERT_NE(nullptr, ecMatch);
-    EXPECT_EQ(2u, ecMatch->osContext->getPriorityLevel());
+    EXPECT_EQ(HwQueuePriority{2}, ecMatch->osContext->getHwPriority());
 }
 
 TEST_F(SecondaryContextsTest, givenUnsetPriorityContextWhenRequestingNewPriorityThenItIsOverridden) {
@@ -151,19 +151,19 @@ TEST_F(SecondaryContextsTest, givenUnsetPriorityContextWhenRequestingNewPriority
         auto ec = secondary->getEngine(EngineUsage::regular, std::nullopt);
         ASSERT_NE(nullptr, ec);
         // Do not set any priority on purpose; find a context with no priority
-        if (!ec->osContext->hasPriorityLevel()) {
+        if (!ec->osContext->hasHwPriority()) {
             noPriorityCtx = ec;
             break;
         }
     }
     ASSERT_NE(nullptr, noPriorityCtx);
 
-    const auto requestedPriority = 1u;
+    const auto requestedPriority = HwQueuePriority{1};
     auto ec = secondary->getEngine(EngineUsage::regular, requestedPriority);
     ASSERT_NE(nullptr, ec);
     // Selected context should now have the requested priority (it was unset before)
-    EXPECT_TRUE(ec->osContext->hasPriorityLevel());
-    EXPECT_EQ(requestedPriority, ec->osContext->getPriorityLevel());
+    EXPECT_TRUE(ec->osContext->hasHwPriority());
+    EXPECT_EQ(requestedPriority, ec->osContext->getHwPriority());
 }
 
 TEST_F(SecondaryContextsTest, givenSetPriorityContextsWhenRequestingDifferentPriorityThenDoNotOverride) {
@@ -176,16 +176,16 @@ TEST_F(SecondaryContextsTest, givenSetPriorityContextsWhenRequestingDifferentPri
     for (uint32_t i = 0; i < contextsCount; i++) {
         auto ec = secondary->getEngine(EngineUsage::regular, std::nullopt);
         ASSERT_NE(nullptr, ec);
-        if (!ec->osContext->hasPriorityLevel()) {
-            ec->osContext->overridePriority(1);
+        if (!ec->osContext->hasHwPriority()) {
+            ec->osContext->overrideHwPriority(HwQueuePriority{1});
         }
     }
 
     // Request a priority that does not exist; expect selection but no forced change
-    const auto requestedPriority = 2u;
+    const auto requestedPriority = HwQueuePriority{2};
     auto ec = secondary->getEngine(EngineUsage::regular, requestedPriority);
     ASSERT_NE(nullptr, ec);
-    EXPECT_NE(requestedPriority, ec->osContext->getPriorityLevel()); // should remain as previously set
+    EXPECT_NE(requestedPriority, ec->osContext->getHwPriority()); // should remain as previously set
 }
 
 TEST_F(SecondaryContextsTest, givenHighPriorityPoolWhenRequestingThenContextsAreInitializedAndReused) {
@@ -232,12 +232,12 @@ TEST_F(SecondaryContextsTest, givenMatchingPriorityInHighPriorityPoolWhenRequest
         }
     }
     ASSERT_NE(nullptr, marked);
-    marked->osContext->overridePriority(1);
+    marked->osContext->overrideHwPriority(HwQueuePriority{1});
 
     // Request a high-priority engine with priority=1
-    auto ecMatch = secondary->getEngine(EngineUsage::highPriority, 1);
+    auto ecMatch = secondary->getEngine(EngineUsage::highPriority, HwQueuePriority{1});
     ASSERT_NE(nullptr, ecMatch);
-    EXPECT_EQ(1u, ecMatch->osContext->getPriorityLevel());
+    EXPECT_EQ(HwQueuePriority{1}, ecMatch->osContext->getHwPriority());
 }
 
 TEST_F(SecondaryContextsTest, givenNoMatchingPriorityInHighPriorityPoolWhenRequestingThenFallsBackToDefault) {
@@ -249,13 +249,13 @@ TEST_F(SecondaryContextsTest, givenNoMatchingPriorityInHighPriorityPoolWhenReque
     for (uint32_t i = 0; i < secondary->highPriorityEnginesTotal; i++) {
         auto ec = secondary->getEngine(EngineUsage::highPriority, std::nullopt);
         ASSERT_NE(nullptr, ec);
-        ec->osContext->overridePriority(1); // Set all contexts to priority=1
+        ec->osContext->overrideHwPriority(HwQueuePriority{1}); // Set all contexts to priority=1
     }
 
     // Request a high-priority engine with priority=2 (no match)
-    auto ec = secondary->getEngine(EngineUsage::highPriority, 2);
+    auto ec = secondary->getEngine(EngineUsage::highPriority, HwQueuePriority{2});
     ASSERT_NE(nullptr, ec);
-    EXPECT_EQ(2u, ec->osContext->getPriorityLevel());
+    EXPECT_EQ(HwQueuePriority{2}, ec->osContext->getHwPriority());
 }
 
 TEST(SecondaryContextsTests, givenOsContextWithNoPriorityLevelWhenRequestingEngineWithASpecificPriorityLevelThenSetPriorityLevelForOsContext) {
@@ -268,7 +268,7 @@ TEST(SecondaryContextsTests, givenOsContextWithNoPriorityLevelWhenRequestingEngi
     // Prepare a mock OsContext with no specific priority level
     EngineDescriptor engineDescriptor({aub_stream::ENGINE_CCS, EngineUsage::regular}, 1, PreemptionMode::Disabled, false);
     auto osContext = std::make_unique<MockOsContext>(0, engineDescriptor);
-    EXPECT_FALSE(osContext->hasPriorityLevel());
+    EXPECT_FALSE(osContext->hasHwPriority());
 
     // Attach the OsContext to an EngineControl
     engineControl.osContext = osContext.get();
@@ -276,10 +276,10 @@ TEST(SecondaryContextsTests, givenOsContextWithNoPriorityLevelWhenRequestingEngi
     secondaryContexts.regularEnginesTotal = 1;
 
     // Request engine with a specific priorityLevel
-    std::optional<uint32_t> requestedPriority = 1;
+    std::optional<HwQueuePriority> requestedPriority = HwQueuePriority{1};
     auto result = secondaryContexts.getEngine(EngineUsage::regular, requestedPriority);
     EXPECT_EQ(result, &secondaryContexts.engines[0]);
-    EXPECT_EQ(1u, osContext->getPriorityLevel());
+    EXPECT_EQ(HwQueuePriority{1}, osContext->getHwPriority());
     EXPECT_EQ(1u, engineControl.commandStreamReceiver->getOwningQueueCount());
     engineControl.commandStreamReceiver->releaseQueueOwnership();
 }

@@ -12,6 +12,7 @@
 #include "shared/source/helpers/array_count.h"
 #include "shared/source/helpers/compiler_product_helper.h"
 #include "shared/source/helpers/gfx_core_helper.h"
+#include "shared/source/helpers/queue_priority.h"
 #include "shared/source/helpers/ray_tracing_helper.h"
 #include "shared/source/memory_manager/allocations_list.h"
 #include "shared/source/memory_manager/gfx_partition.h"
@@ -2320,9 +2321,9 @@ HWTEST_F(InternalEngineFromSecondaryContextTests, givenUseSecondaryContextForInt
 
     auto primaryOsContext = secondaryEngines.engines[0].osContext;
     ASSERT_FALSE(primaryOsContext->isPriorityChangeSupported());
-    primaryOsContext->overridePriority(1u);
+    primaryOsContext->overrideHwPriority(HwQueuePriority{1});
 
-    auto regularEngine = device->getSecondaryEngineCsr({aub_stream::EngineType::ENGINE_CCS, EngineUsage::regular}, 2u);
+    auto regularEngine = device->getSecondaryEngineCsr({aub_stream::EngineType::ENGINE_CCS, EngineUsage::regular}, HwQueuePriority{2});
     ASSERT_NE(nullptr, regularEngine);
     EXPECT_EQ(secondaryEngines.engines[0].commandStreamReceiver, regularEngine->commandStreamReceiver);
 }
@@ -3446,7 +3447,7 @@ HWTEST_F(DeviceTests, givenDebugFlagSetWhenCreatingSecondaryEnginesThenCreateCor
 
         auto &secondaryEngines = device->secondaryEngines[EngineHelpers::mapCcsIndexToEngineType(0)];
 
-        EXPECT_EQ(nullptr, secondaryEngines.getEngine(EngineUsage::highPriority, 0));
+        EXPECT_EQ(nullptr, secondaryEngines.getEngine(EngineUsage::highPriority, HwQueuePriority{0}));
     }
     {
         debugManager.flags.OverrideNumHighPriorityContexts.set(contextGroupSize);
@@ -3456,7 +3457,7 @@ HWTEST_F(DeviceTests, givenDebugFlagSetWhenCreatingSecondaryEnginesThenCreateCor
 
         auto &secondaryEngines = device->secondaryEngines[EngineHelpers::mapCcsIndexToEngineType(0)];
 
-        EXPECT_EQ(nullptr, secondaryEngines.getEngine(EngineUsage::regular, 0));
+        EXPECT_EQ(nullptr, secondaryEngines.getEngine(EngineUsage::regular, HwQueuePriority{0}));
     }
 }
 
@@ -3480,18 +3481,18 @@ HWTEST_F(DeviceTests, givenPriorityLevelWhenGetSecondaryEnginesThenPriorityLevel
 
     capture.captureStdout();
     auto &gfxCoreHelper = device->getRootDeviceEnvironment().getHelper<GfxCoreHelper>();
-    auto priorityLevel = gfxCoreHelper.getHwQueuePriority(gfxCoreHelper.getLowestQueuePriorityLevel());
+    auto hwPriority = gfxCoreHelper.getHwQueuePriority(getLowestQueuePriorityLevel(gfxCoreHelper));
 
-    auto engineControl = secondaryEngines.getEngine(EngineUsage::regular, priorityLevel);
+    auto engineControl = secondaryEngines.getEngine(EngineUsage::regular, hwPriority);
     auto capturedStdout = capture.getCapturedStdout();
 
     std::stringstream expectedContextEngineInfo;
-    expectedContextEngineInfo << "SecondaryContexts::getEngine-> engineType: CCS engineUsage: Regular index: 0 osContextId: " << engineControl->osContext->getContextId() << " osContext->priorityLevel: " << priorityLevel;
+    expectedContextEngineInfo << "SecondaryContexts::getEngine-> engineType: CCS engineUsage: Regular index: 0 osContextId: " << engineControl->osContext->getContextId() << " osContext->hwPriority: " << static_cast<uint32_t>(hwPriority);
 
     EXPECT_NE(nullptr, engineControl);
     EXPECT_TRUE(hasSubstr(capturedStdout, expectedContextEngineInfo.str().c_str())) << capturedStdout;
-    EXPECT_TRUE(engineControl->osContext->hasPriorityLevel());
-    EXPECT_EQ(priorityLevel, engineControl->osContext->getPriorityLevel());
+    EXPECT_TRUE(engineControl->osContext->hasHwPriority());
+    EXPECT_EQ(hwPriority, engineControl->osContext->getHwPriority());
 }
 
 HWTEST_F(DeviceTests, givenNulloptPriorityLevelWhenGetSecondaryEnginesThenPriorityLevelIsNotOverrideInOsContext) {
@@ -3514,7 +3515,7 @@ HWTEST_F(DeviceTests, givenNulloptPriorityLevelWhenGetSecondaryEnginesThenPriori
 
     auto &gfxCoreHelper = device->getRootDeviceEnvironment().getHelper<GfxCoreHelper>();
     StreamCapture capture;
-    auto priorityLevel = gfxCoreHelper.getHwQueuePriority(gfxCoreHelper.getLowestQueuePriorityLevel());
+    auto hwPriority = gfxCoreHelper.getHwQueuePriority(getLowestQueuePriorityLevel(gfxCoreHelper));
 
     ASSERT_EQ(contextGroupSize, device->secondaryEngines[aub_stream::EngineType::ENGINE_CCS].engines.size());
 
@@ -3524,22 +3525,22 @@ HWTEST_F(DeviceTests, givenNulloptPriorityLevelWhenGetSecondaryEnginesThenPriori
     // primary context
     auto engineControl = secondaryEngines.getEngine(EngineUsage::regular, std::nullopt);
     auto capturedStdout = capture.getCapturedStdout();
-    expectedContextEngineInfoForPrimary << "SecondaryContexts::getEngine-> engineType: CCS engineUsage: Regular index: 0 osContextId: " << engineControl->osContext->getContextId() << " osContext->priorityLevel: " << priorityLevel;
+    expectedContextEngineInfoForPrimary << "SecondaryContexts::getEngine-> engineType: CCS engineUsage: Regular index: 0 osContextId: " << engineControl->osContext->getContextId() << " osContext->hwPriority: " << static_cast<uint32_t>(hwPriority);
 
     EXPECT_NE(nullptr, engineControl);
     EXPECT_TRUE(hasSubstr(capturedStdout, expectedContextEngineInfoForPrimary.str().c_str())) << capturedStdout;
-    EXPECT_TRUE(engineControl->osContext->hasPriorityLevel());
-    EXPECT_EQ(priorityLevel, engineControl->osContext->getPriorityLevel());
+    EXPECT_TRUE(engineControl->osContext->hasHwPriority());
+    EXPECT_EQ(hwPriority, engineControl->osContext->getHwPriority());
 
     // second context
     capture.captureStdout();
     engineControl = secondaryEngines.getEngine(EngineUsage::regular, std::nullopt);
     capturedStdout = capture.getCapturedStdout();
-    expectedContextEngineInfo << "SecondaryContexts::getEngine-> engineType: CCS engineUsage: Regular index: 1 osContextId: " << engineControl->osContext->getContextId() << " osContext->priorityLevel: std::nullopt";
+    expectedContextEngineInfo << "SecondaryContexts::getEngine-> engineType: CCS engineUsage: Regular index: 1 osContextId: " << engineControl->osContext->getContextId() << " osContext->hwPriority: std::nullopt";
 
     EXPECT_NE(nullptr, engineControl);
     EXPECT_TRUE(hasSubstr(capturedStdout, expectedContextEngineInfo.str().c_str())) << capturedStdout;
-    EXPECT_FALSE(engineControl->osContext->hasPriorityLevel());
+    EXPECT_FALSE(engineControl->osContext->hasHwPriority());
 }
 
 HWTEST_F(DeviceTests, givenReleasedSecondaryContextWhenSelectingEngineThenReuseOnlyAfterLastQueueReleasesMatchingPriority) {
@@ -3638,14 +3639,14 @@ HWTEST_F(DeviceTests, givenPriorityChangeSupportedWhenReusingFreeSecondaryContex
     ASSERT_TRUE(engine->commandStreamReceiver->initializeResources(device->getPreemptionMode()));
 
     const bool priorityChangeSupported = engine->osContext->isPriorityChangeSupported();
-    const auto defaultPriority = engine->osContext->getDefaultPriorityLevel();
+    const auto defaultPriority = engine->osContext->getDefaultHwPriority();
     engine->commandStreamReceiver->releaseQueueOwnership();
 
-    auto reusedWithPriority = contexts.getEngine(EngineUsage::regular, 1u);
+    auto reusedWithPriority = contexts.getEngine(EngineUsage::regular, HwQueuePriority{1});
     ASSERT_NE(nullptr, reusedWithPriority);
     if (priorityChangeSupported) {
         EXPECT_EQ(engine, reusedWithPriority);
-        EXPECT_EQ(1u, reusedWithPriority->osContext->getPriorityLevel());
+        EXPECT_EQ(HwQueuePriority{1}, reusedWithPriority->osContext->getHwPriority());
     } else {
         EXPECT_NE(engine, reusedWithPriority);
     }
@@ -3655,7 +3656,7 @@ HWTEST_F(DeviceTests, givenPriorityChangeSupportedWhenReusingFreeSecondaryContex
         auto reusedWithoutPriority = contexts.getEngine(EngineUsage::regular, std::nullopt);
         ASSERT_NE(nullptr, reusedWithoutPriority);
         EXPECT_EQ(engine, reusedWithoutPriority);
-        EXPECT_EQ(defaultPriority.value(), reusedWithoutPriority->osContext->getPriorityLevel());
+        EXPECT_EQ(defaultPriority.value(), reusedWithoutPriority->osContext->getHwPriority());
         reusedWithoutPriority->commandStreamReceiver->releaseQueueOwnership();
     }
 }
@@ -3807,10 +3808,10 @@ HWTEST_F(DeviceTests, givenAllSecondaryContextsInUseAndNoContextWithRequestedPri
     ASSERT_EQ(contexts.regularEnginesTotal, contexts.npIndices.size());
     ASSERT_EQ(contexts.highPriorityEnginesTotal, contexts.hpIndices.size());
 
-    constexpr uint32_t assignedPriority = 2u;
-    constexpr uint32_t unavailablePriority = 1000u;
+    constexpr HwQueuePriority assignedPriority{2};
+    constexpr HwQueuePriority unavailablePriority{1000};
     for (auto &engine : contexts.engines) {
-        engine.osContext->overridePriority(assignedPriority);
+        engine.osContext->overrideHwPriority(assignedPriority);
         ASSERT_FALSE(engine.osContext->isPriorityChangeSupported());
     }
     ASSERT_FALSE(contexts.selectLeastLoadedIndex(contexts.npIndices, unavailablePriority, false, 0u).has_value());
@@ -3833,10 +3834,10 @@ HWTEST_F(DeviceTests, givenAllSecondaryContextsInUseAndNoContextWithRequestedPri
         fallbackEngine->commandStreamReceiver->releaseQueueOwnership();
 
         const auto &poolIndices = (usage == EngineUsage::highPriority) ? contexts.hpIndices : contexts.npIndices;
-        const auto poolPriority = contexts.engines[poolIndices[0]].osContext->getPriorityLevel();
+        const auto poolPriority = contexts.engines[poolIndices[0]].osContext->getHwPriority();
         auto matchingEngine = contexts.getEngineWithoutSharedContextPriorityOverride(usage, poolPriority);
         ASSERT_NE(nullptr, matchingEngine);
-        EXPECT_EQ(poolPriority, matchingEngine->osContext->getPriorityLevel());
+        EXPECT_EQ(poolPriority, matchingEngine->osContext->getHwPriority());
         matchingEngine->commandStreamReceiver->releaseQueueOwnership();
     }
 }
@@ -3861,13 +3862,13 @@ HWTEST_F(DeviceTests, givenOwnedContextsWithDifferentPrioritiesWhenSelectingLeas
     auto &contexts = device->secondaryEngines[aub_stream::ENGINE_CCS];
     ASSERT_GE(contexts.engines.size(), 2u);
 
-    constexpr uint32_t requestedPriority = 1u;
-    constexpr uint32_t otherPriority = 2u;
+    constexpr HwQueuePriority requestedPriority{1};
+    constexpr HwQueuePriority otherPriority{2};
     const EngineDescriptor engineDescriptor({aub_stream::ENGINE_CCS, EngineUsage::regular}, device->getDeviceBitfield(), PreemptionMode::Disabled, false);
     PriorityChangeOsContext matchingPriorityContext(0, 0, engineDescriptor);
     PriorityChangeOsContext otherPriorityContext(0, 0, engineDescriptor);
-    matchingPriorityContext.overridePriority(requestedPriority);
-    otherPriorityContext.overridePriority(otherPriority);
+    matchingPriorityContext.overrideHwPriority(requestedPriority);
+    otherPriorityContext.overrideHwPriority(otherPriority);
 
     for (uint32_t engineIndex = 0; engineIndex < 2; engineIndex++) {
         auto commandStreamReceiver = contexts.engines[engineIndex].commandStreamReceiver;
@@ -3893,7 +3894,7 @@ HWTEST_F(DeviceTests, givenOwnedContextsWithDifferentPrioritiesWhenSelectingLeas
     const std::vector<int32_t> candidates = {0, 1};
     EXPECT_EQ(0, contexts.selectLeastLoadedIndex(candidates, requestedPriority, false, 0u));
 
-    constexpr uint32_t unusedPriority = 3u;
+    constexpr HwQueuePriority unusedPriority{3};
     EXPECT_EQ(1, contexts.selectLeastLoadedIndex(candidates, unusedPriority, false, 0u));
 
     contexts.engines[0].osContext = originalMatchingOsContext;
@@ -3914,18 +3915,18 @@ HWTEST_F(DeviceTests, givenNonDefaultPriorityLevelWhenGetEngineThenReturnNotPrim
     hwInfo.featureTable.ftrBcsInfo = 0;
     hwInfo.capabilityTable.defaultEngineType = aub_stream::ENGINE_CCS;
     hwInfo.gtSystemInfo.CCSInfo.NumberOfCCSEnabled = 1;
-    auto nonDefaultPriorityLevel = 1u;
+    auto nonDefaultHwPriority = HwQueuePriority{1};
     {
         auto device = std::unique_ptr<MockDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(&hwInfo));
         auto &secondaryEngines = device->secondaryEngines[EngineHelpers::mapCcsIndexToEngineType(0)];
         auto engine = secondaryEngines.getEngine(EngineUsage::regular, std::nullopt);
         EXPECT_TRUE(engine->osContext->getIsPrimaryEngine());
-        EXPECT_NE(nonDefaultPriorityLevel, engine->osContext->getPriorityLevel());
+        EXPECT_NE(nonDefaultHwPriority, engine->osContext->getHwPriority());
     }
     {
         auto device = std::unique_ptr<MockDevice>(MockDevice::createWithNewExecutionEnvironment<MockDevice>(&hwInfo));
         auto &secondaryEngines = device->secondaryEngines[EngineHelpers::mapCcsIndexToEngineType(0)];
-        EXPECT_FALSE(secondaryEngines.getEngine(EngineUsage::regular, nonDefaultPriorityLevel)->osContext->getIsPrimaryEngine());
+        EXPECT_FALSE(secondaryEngines.getEngine(EngineUsage::regular, nonDefaultHwPriority)->osContext->getIsPrimaryEngine());
     }
 }
 

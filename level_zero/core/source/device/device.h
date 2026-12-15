@@ -310,7 +310,7 @@ struct Device : _ze_device_handle_t, NEO::NonCopyableAndNonMovableClass {
     bool fabricEdgeSupportsAtomics(const FabricEdge &edge) const;
     ze_result_t selectCsrForOrdinalAndIndex(NEO::CommandStreamReceiver **csr, uint32_t ordinal, uint32_t index, ze_command_queue_priority_t priority, std::optional<int> priorityLevel, uint8_t powerHint,
                                             bool sharedContextPriorityOverrideAllowed, bool *queueOwnershipTaken);
-    bool tryAssignSecondaryContext(aub_stream::EngineType engineType, NEO::EngineUsage engineUsage, std::optional<uint32_t> priorityLevel, bool sharedContextPriorityOverrideAllowed, NEO::CommandStreamReceiver **csr);
+    bool tryAssignSecondaryContext(aub_stream::EngineType engineType, NEO::EngineUsage engineUsage, std::optional<NEO::HwQueuePriority> hwPriority, bool sharedContextPriorityOverrideAllowed, NEO::CommandStreamReceiver **csr);
     void getIntelXeDeviceProperties(ze_base_properties_t *extendedProperties) const;
     void getDotProductProperties(ze_base_properties_t *extendedProperties) const;
     void getReadonlyMemoryExtProperties(ze_base_properties_t *extendedProperties);

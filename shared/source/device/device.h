@@ -57,6 +57,7 @@ class UsmMemAllocPool;
 class UsmMemAllocPoolsFacade;
 enum class CommandStreamReceiverType;
 enum class EngineGroupType : uint32_t;
+enum class HwQueuePriority : uint32_t;
 struct PhysicalDevicePciBusInfo;
 
 struct SelectorCopyEngine : NonCopyableAndNonMovableClass {
@@ -87,10 +88,10 @@ struct SecondaryContexts : NEO::NonCopyableAndNonMovableClass {
     }
     SecondaryContexts &operator=(SecondaryContexts &&other) noexcept = delete;
 
-    EngineControl *getEngine(const EngineUsage usage, std::optional<uint32_t> priority);
-    EngineControl *getEngineWithoutSharedContextPriorityOverride(const EngineUsage usage, std::optional<uint32_t> priority);
-    EngineControl *selectEngine(const EngineUsage usage, std::optional<uint32_t> priority, bool sharedContextPriorityOverrideAllowed);
-    std::optional<int32_t> selectLeastLoadedIndex(const std::vector<int32_t> &candidateIndices, std::optional<uint32_t> hwPriority,
+    EngineControl *getEngine(const EngineUsage usage, std::optional<HwQueuePriority> hwPriority);
+    EngineControl *getEngineWithoutSharedContextPriorityOverride(const EngineUsage usage, std::optional<HwQueuePriority> hwPriority);
+    EngineControl *selectEngine(const EngineUsage usage, std::optional<HwQueuePriority> hwPriority, bool sharedContextPriorityOverrideAllowed);
+    std::optional<int32_t> selectLeastLoadedIndex(const std::vector<int32_t> &candidateIndices, std::optional<HwQueuePriority> hwPriority,
                                                   bool requireFreeAndInitialized, size_t scanStartOffset) const;
 
     EnginesT engines;                                 // vector of secondary EngineControls
@@ -268,8 +269,8 @@ class Device : public ReferenceTrackedObject<Device>, NEO::NonCopyableAndNonMova
     bool isStateSipRequired() const;
     bool isCompilerInterfaceRequired() const;
 
-    MOCKABLE_VIRTUAL EngineControl *getSecondaryEngineCsr(EngineTypeUsage engineTypeUsage, std::optional<uint32_t> hwPriority);
-    EngineControl *getSecondaryEngineCsrWithoutSharedContextPriorityOverride(EngineTypeUsage engineTypeUsage, std::optional<uint32_t> hwPriority);
+    MOCKABLE_VIRTUAL EngineControl *getSecondaryEngineCsr(EngineTypeUsage engineTypeUsage, std::optional<HwQueuePriority> hwPriority);
+    EngineControl *getSecondaryEngineCsrWithoutSharedContextPriorityOverride(EngineTypeUsage engineTypeUsage, std::optional<HwQueuePriority> hwPriority);
     bool isSecondaryContextEngineType(aub_stream::EngineType type) {
         return EngineHelpers::isCcs(type) || EngineHelpers::isBcs(type);
     }
@@ -340,7 +341,7 @@ class Device : public ReferenceTrackedObject<Device>, NEO::NonCopyableAndNonMova
     Device(ExecutionEnvironment *executionEnvironment, const uint32_t rootDeviceIndex);
 
     MOCKABLE_VIRTUAL void initializeCaps();
-    EngineControl *acquireSecondaryEngineCsr(EngineTypeUsage engineTypeUsage, std::optional<uint32_t> hwPriority, bool sharedContextPriorityOverrideAllowed);
+    EngineControl *acquireSecondaryEngineCsr(EngineTypeUsage engineTypeUsage, std::optional<HwQueuePriority> hwPriority, bool sharedContextPriorityOverrideAllowed);
 
     template <typename T>
     static T *createDeviceInternals(T *device) {

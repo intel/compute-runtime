@@ -58,7 +58,7 @@ class CommandQueueHw : public CommandQueue {
             this->selectLowPriorityGpgpuEngine();
 
         } else if (clPriority & static_cast<cl_queue_priority_khr>(CL_QUEUE_PRIORITY_MED_KHR)) {
-            priority = QueuePriority::medium;
+            priority = QueuePriority::normal;
         } else if (clPriority & static_cast<cl_queue_priority_khr>(CL_QUEUE_PRIORITY_HIGH_KHR)) {
             priority = QueuePriority::high;
         }

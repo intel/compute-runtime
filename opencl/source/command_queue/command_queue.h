@@ -11,6 +11,7 @@
 #include "shared/source/helpers/completion_stamp.h"
 #include "shared/source/helpers/engine_node_helper.h"
 #include "shared/source/helpers/map_operation_type.h"
+#include "shared/source/helpers/queue_priority.h"
 #include "shared/source/helpers/timestamp_packet_container.h"
 #include "shared/source/indirect_heap/indirect_heap_type.h"
 #include "shared/source/memory_manager/graphics_allocation.h"
@@ -64,12 +65,6 @@ class MemObj;
 class TagNodeBase;
 enum class MapOperationType;
 struct EngineControl;
-
-enum class QueuePriority {
-    low,
-    medium,
-    high
-};
 
 template <>
 struct OpenCLObjectMapper<_cl_command_queue> {
@@ -527,7 +522,7 @@ class CommandQueue : public BaseObject<_cl_command_queue> {
     cl_uint queueFamilyIndex = 0;
     cl_uint queueIndexWithinFamily = 0;
 
-    QueuePriority priority = QueuePriority::medium;
+    QueuePriority priority = QueuePriority::normal;
     QueueThrottle throttle = QueueThrottle::MEDIUM;
     EnqueueProperties::Operation latestSentEnqueueType = EnqueueProperties::Operation::none;
     uint64_t sliceCount = QueueSliceCount::defaultSliceCount;

@@ -189,24 +189,4 @@ bool GfxCoreHelper::isWorkaroundRequired(uint32_t lowestSteppingWithBug, uint32_
     return (lowestHwRevIdWithBug <= hwInfo.platform.usRevId && hwInfo.platform.usRevId < hwRevIdWithFix);
 }
 
-int32_t GfxCoreHelper::getHighestQueuePriorityLevel() const {
-    auto numLevels = getQueuePriorityLevels();
-    if (numLevels == 1) {
-        return 0;
-    }
-    return -static_cast<int32_t>(numLevels / 2);
-}
-
-int32_t GfxCoreHelper::getLowestQueuePriorityLevel() const {
-    auto numLevels = getQueuePriorityLevels();
-    if (numLevels == 1) {
-        return 0;
-    }
-    return (static_cast<int32_t>(Math::divideAndRoundUp(numLevels, 2))) - 1;
-}
-
-int32_t GfxCoreHelper::getDefaultQueuePriorityLevel() const {
-    return 0;
-}
-
 } // namespace NEO

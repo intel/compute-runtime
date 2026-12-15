@@ -171,7 +171,7 @@ class MockDevice : public RootDevice {
         return getGlobalMemorySizeReturn;
     }
 
-    EngineControl *getSecondaryEngineCsr(EngineTypeUsage engineTypeUsage, std::optional<uint32_t> priorityLevel) override;
+    EngineControl *getSecondaryEngineCsr(EngineTypeUsage engineTypeUsage, std::optional<HwQueuePriority> hwPriority) override;
     bool isDeferredImmediateCmdListEnabled() const override;
     bool areSecondaryEnginesAvailable() const override;
 

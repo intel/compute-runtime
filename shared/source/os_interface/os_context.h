@@ -19,6 +19,7 @@ class ProductHelper;
 
 struct DirectSubmissionProperties;
 struct HardwareInfo;
+enum class HwQueuePriority : uint32_t;
 
 class OsContext : public ReferenceTrackedObject<OsContext> {
   public:
@@ -38,19 +39,19 @@ class OsContext : public ReferenceTrackedObject<OsContext> {
     EngineUsage getEngineUsage() const { return engineUsage; }
     bool isLatePreemptionStartTarget() const { return engineType == aub_stream::EngineType::ENGINE_CCS && engineUsage == EngineUsage::regular && !isPartOfContextGroup(); }
     void overrideEngineUsage(EngineUsage usage) { engineUsage = usage; }
-    virtual void overridePriority(uint32_t newPriority) {
-        if (!priorityLevel.has_value()) {
-            defaultPriorityLevel = newPriority;
-            priorityLevel = newPriority;
+    virtual void overrideHwPriority(HwQueuePriority newPriority) {
+        if (!hwPriority.has_value()) {
+            defaultHwPriority = newPriority;
+            hwPriority = newPriority;
         }
     }
 
-    bool hasPriorityLevel() const { return priorityLevel.has_value(); }
-    uint32_t getPriorityLevel() const {
-        UNRECOVERABLE_IF(!priorityLevel.has_value());
-        return priorityLevel.value();
+    bool hasHwPriority() const { return hwPriority.has_value(); }
+    HwQueuePriority getHwPriority() const {
+        UNRECOVERABLE_IF(!hwPriority.has_value());
+        return hwPriority.value();
     }
-    std::optional<uint32_t> getDefaultPriorityLevel() const { return defaultPriorityLevel; }
+    std::optional<HwQueuePriority> getDefaultHwPriority() const { return defaultHwPriority; }
     bool isRegular() const { return engineUsage == EngineUsage::regular; }
     bool isLowPriority() const { return engineUsage == EngineUsage::lowPriority; }
     bool isHighPriority() const { return engineUsage == EngineUsage::highPriority; }
@@ -155,8 +156,8 @@ class OsContext : public ReferenceTrackedObject<OsContext> {
     const uint32_t numSupportedDevices;
     aub_stream::EngineType engineType = aub_stream::ENGINE_RCS;
     EngineUsage engineUsage;
-    std::optional<uint32_t> priorityLevel = std::nullopt;
-    std::optional<uint32_t> defaultPriorityLevel = std::nullopt;
+    std::optional<HwQueuePriority> hwPriority = std::nullopt;
+    std::optional<HwQueuePriority> defaultHwPriority = std::nullopt;
     const bool rootDevice = false;
     bool defaultContext = false;
     bool directSubmissionSupported = false;

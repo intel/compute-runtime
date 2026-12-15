@@ -12,6 +12,7 @@
 #include "shared/source/helpers/compiler_product_helper.h"
 #include "shared/source/helpers/engine_node_helper.h"
 #include "shared/source/helpers/gfx_core_helper.h"
+#include "shared/source/helpers/queue_priority.h"
 #include "shared/source/helpers/ray_tracing_helper.h"
 #include "shared/source/helpers/required_libs_helpers.h"
 #include "shared/source/kernel/kernel_properties.h"
@@ -4788,7 +4789,7 @@ HWTEST_F(DeviceTest, givenContextGroupSupportedWhenGettingHighPriorityCsrThenCor
     {
         MockExecutionEnvironment *executionEnvironment = new MockExecutionEnvironment{&hwInfo};
         auto *neoMockDevice = NEO::MockDevice::createWithExecutionEnvironment<NEO::MockDevice>(&hwInfo, executionEnvironment, rootDeviceIndex);
-        auto highestPriorityLevel = mockExecutionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->getHelper<GfxCoreHelper>().getHighestQueuePriorityLevel();
+        auto highestPriorityLevel = static_cast<int32_t>(getHighestQueuePriorityLevel(mockExecutionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->getHelper<GfxCoreHelper>()));
         MockDeviceImp mockDevice(neoMockDevice);
 
         NEO::CommandStreamReceiver *highPriorityCsr = nullptr;

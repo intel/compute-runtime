@@ -454,7 +454,7 @@ HWTEST_F(LowPriorityCommandQueueTest, GivenDeviceWithSubdevicesWhenCreatingLowPr
 
 std::pair<uint32_t, QueuePriority> priorityParams[3]{
     std::make_pair(CL_QUEUE_PRIORITY_LOW_KHR, QueuePriority::low),
-    std::make_pair(CL_QUEUE_PRIORITY_MED_KHR, QueuePriority::medium),
+    std::make_pair(CL_QUEUE_PRIORITY_MED_KHR, QueuePriority::normal),
     std::make_pair(CL_QUEUE_PRIORITY_HIGH_KHR, QueuePriority::high)};
 
 class ClCreateCommandQueueWithPropertiesApiPriority : public ClCreateCommandQueueWithPropertiesApi,

@@ -12,6 +12,7 @@
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/in_order_cmd_helpers.h"
 #include "shared/source/helpers/pipe_control_args.h"
+#include "shared/source/helpers/queue_priority.h"
 #include "shared/source/memory_manager/allocation_properties.h"
 #include "shared/test/common/cmd_parse/hw_parse.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
@@ -123,10 +124,11 @@ HWTEST2_F(CommandEncodeStatesTestXe3pAndLater, givenHighestPriorityLevelSetWhenP
     using QUEUE_SWITCH_MODE = typename MI_SEMAPHORE_WAIT::QUEUE_SWITCH_MODE;
 
     struct MockOsContext : public OsContext {
-        using OsContext::priorityLevel;
+        using OsContext::hwPriority;
     };
-    auto highestPriority = pDevice->getGfxCoreHelper().getHwQueuePriority(pDevice->getGfxCoreHelper().getHighestQueuePriorityLevel());
-    reinterpret_cast<MockOsContext *>(pDevice->getDefaultEngine().osContext)->priorityLevel = highestPriority;
+    auto &gfxCoreHelper = pDevice->getGfxCoreHelper();
+    auto highestPriority = gfxCoreHelper.getHwQueuePriority(getHighestQueuePriorityLevel(gfxCoreHelper));
+    reinterpret_cast<MockOsContext *>(pDevice->getDefaultEngine().osContext)->hwPriority = highestPriority;
 
     MockDirectSubmissionHw<FamilyType, RenderDispatcher<FamilyType>> directSubmission(*pDevice->getDefaultEngine().commandStreamReceiver);
     bool ret = directSubmission.initialize(false);

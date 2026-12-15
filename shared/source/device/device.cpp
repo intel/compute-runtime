@@ -25,6 +25,7 @@
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/helpers/options.h"
+#include "shared/source/helpers/queue_priority.h"
 #include "shared/source/helpers/ray_tracing_helper.h"
 #include "shared/source/memory_manager/allocation_properties.h"
 #include "shared/source/memory_manager/graphics_allocation.h"
@@ -647,7 +648,7 @@ bool Device::createEngine(EngineTypeUsage engineTypeUsage) {
     osContext->setIsPrimaryEngine(isPrimaryEngine);
     osContext->setIsDefaultEngine(isDefaultEngine);
     if (isPrimaryEngine) {
-        osContext->overridePriority(gfxCoreHelper.getHwQueuePriority(gfxCoreHelper.getLowestQueuePriorityLevel()));
+        osContext->overrideHwPriority(gfxCoreHelper.getHwQueuePriority(getLowestQueuePriorityLevel(gfxCoreHelper)));
     }
     DEBUG_BREAK_IF(getDeviceBitfield().count() > 1 && !osContext->isRootDevice());
 
@@ -751,15 +752,15 @@ bool Device::createSecondaryEngine(CommandStreamReceiver *primaryCsr, EngineType
     return true;
 }
 
-EngineControl *Device::getSecondaryEngineCsr(EngineTypeUsage engineTypeUsage, std::optional<uint32_t> hwPriority) {
+EngineControl *Device::getSecondaryEngineCsr(EngineTypeUsage engineTypeUsage, std::optional<HwQueuePriority> hwPriority) {
     return acquireSecondaryEngineCsr(engineTypeUsage, hwPriority, true);
 }
 
-EngineControl *Device::getSecondaryEngineCsrWithoutSharedContextPriorityOverride(EngineTypeUsage engineTypeUsage, std::optional<uint32_t> hwPriority) {
+EngineControl *Device::getSecondaryEngineCsrWithoutSharedContextPriorityOverride(EngineTypeUsage engineTypeUsage, std::optional<HwQueuePriority> hwPriority) {
     return acquireSecondaryEngineCsr(engineTypeUsage, hwPriority, false);
 }
 
-EngineControl *Device::acquireSecondaryEngineCsr(EngineTypeUsage engineTypeUsage, std::optional<uint32_t> hwPriority, bool sharedContextPriorityOverrideAllowed) {
+EngineControl *Device::acquireSecondaryEngineCsr(EngineTypeUsage engineTypeUsage, std::optional<HwQueuePriority> hwPriority, bool sharedContextPriorityOverrideAllowed) {
     auto &secondaryEnginesForUsage = engineTypeUsage.second == EngineUsage::lowPriority ? this->lowPrioritySecondaryEngines : this->secondaryEngines;
     auto secondaryEnginesIt = secondaryEnginesForUsage.find(engineTypeUsage.first);
     if (secondaryEnginesIt == secondaryEnginesForUsage.end()) {
@@ -1475,20 +1476,20 @@ const EngineGroupT *Device::tryGetRegularEngineGroup(EngineGroupType engineGroup
     return nullptr;
 }
 
-static bool isPriorityLevelUsable(const OsContext &osContext, std::optional<uint32_t> hwPriority) {
-    if (!osContext.hasPriorityLevel() || osContext.isPriorityChangeSupported()) {
+static bool isHwPriorityUsable(const OsContext &osContext, std::optional<HwQueuePriority> hwPriority) {
+    if (!osContext.hasHwPriority() || osContext.isPriorityChangeSupported()) {
         return true;
     }
-    const auto requestedPriority = hwPriority.has_value() ? hwPriority : osContext.getDefaultPriorityLevel();
-    return requestedPriority.has_value() && osContext.getPriorityLevel() == requestedPriority.value();
+    const auto requestedPriority = hwPriority.has_value() ? hwPriority : osContext.getDefaultHwPriority();
+    return requestedPriority.has_value() && osContext.getHwPriority() == requestedPriority.value();
 }
 
-static bool isPriorityLevelMatching(const OsContext &osContext, std::optional<uint32_t> hwPriority) {
-    const auto requestedPriority = hwPriority.has_value() ? hwPriority : osContext.getDefaultPriorityLevel();
+static bool isHwPriorityMatching(const OsContext &osContext, std::optional<HwQueuePriority> hwPriority) {
+    const auto requestedPriority = hwPriority.has_value() ? hwPriority : osContext.getDefaultHwPriority();
     if (!requestedPriority.has_value()) {
-        return !osContext.hasPriorityLevel();
+        return !osContext.hasHwPriority();
     }
-    return osContext.hasPriorityLevel() && (osContext.getPriorityLevel() == requestedPriority.value());
+    return osContext.hasHwPriority() && (osContext.getHwPriority() == requestedPriority.value());
 }
 
 namespace {
@@ -1510,7 +1511,7 @@ struct LeastLoadedCandidate {
 };
 } // namespace
 
-std::optional<int32_t> SecondaryContexts::selectLeastLoadedIndex(const std::vector<int32_t> &candidateIndices, std::optional<uint32_t> hwPriority,
+std::optional<int32_t> SecondaryContexts::selectLeastLoadedIndex(const std::vector<int32_t> &candidateIndices, std::optional<HwQueuePriority> hwPriority,
                                                                  bool requireFreeAndInitialized, size_t scanStartOffset) const {
     if (candidateIndices.empty()) {
         return std::nullopt;
@@ -1527,7 +1528,7 @@ std::optional<int32_t> SecondaryContexts::selectLeastLoadedIndex(const std::vect
         if (requireFreeAndInitialized && (commandStreamReceiver->getOwningQueueCount() > 0 || !commandStreamReceiver->isInitialized())) {
             continue;
         }
-        if (!isPriorityLevelUsable(*engine.osContext, hwPriority)) {
+        if (!isHwPriorityUsable(*engine.osContext, hwPriority)) {
             continue;
         }
 
@@ -1535,7 +1536,7 @@ std::optional<int32_t> SecondaryContexts::selectLeastLoadedIndex(const std::vect
         const auto owningQueueCount = commandStreamReceiver->getOwningQueueCount();
         const auto taskCount = commandStreamReceiver->peekTaskCount();
         usableCandidate.consider(index, load, owningQueueCount, taskCount);
-        if (!requireFreeAndInitialized && isPriorityLevelMatching(*engine.osContext, hwPriority)) {
+        if (!requireFreeAndInitialized && isHwPriorityMatching(*engine.osContext, hwPriority)) {
             matchingPriorityCandidate.consider(index, load, owningQueueCount, taskCount);
         }
     }
@@ -1543,15 +1544,15 @@ std::optional<int32_t> SecondaryContexts::selectLeastLoadedIndex(const std::vect
     return matchingPriorityCandidate.index.has_value() ? matchingPriorityCandidate.index : usableCandidate.index;
 }
 
-EngineControl *SecondaryContexts::getEngine(EngineUsage usage, std::optional<uint32_t> hwPriority) {
+EngineControl *SecondaryContexts::getEngine(EngineUsage usage, std::optional<HwQueuePriority> hwPriority) {
     return selectEngine(usage, hwPriority, true);
 }
 
-EngineControl *SecondaryContexts::getEngineWithoutSharedContextPriorityOverride(EngineUsage usage, std::optional<uint32_t> hwPriority) {
+EngineControl *SecondaryContexts::getEngineWithoutSharedContextPriorityOverride(EngineUsage usage, std::optional<HwQueuePriority> hwPriority) {
     return selectEngine(usage, hwPriority, false);
 }
 
-EngineControl *SecondaryContexts::selectEngine(EngineUsage usage, std::optional<uint32_t> hwPriority, bool sharedContextPriorityOverrideAllowed) {
+EngineControl *SecondaryContexts::selectEngine(EngineUsage usage, std::optional<HwQueuePriority> hwPriority, bool sharedContextPriorityOverrideAllowed) {
     auto secondaryEngineIndex = 0;
     bool sharedContextSelected = false;
 
@@ -1600,12 +1601,12 @@ EngineControl *SecondaryContexts::selectEngine(EngineUsage usage, std::optional<
         if (regularEnginesTotal == 0) {
             return nullptr;
         }
-        bool isSamePriorityLevel = (hwPriority.has_value() && engines[secondaryEngineIndex].osContext->hasPriorityLevel())
-                                       ? (hwPriority.value() == engines[secondaryEngineIndex].osContext->getPriorityLevel())
-                                       : true;
+        bool isSameHwPriority = (hwPriority.has_value() && engines[secondaryEngineIndex].osContext->hasHwPriority())
+                                    ? (hwPriority.value() == engines[secondaryEngineIndex].osContext->getHwPriority())
+                                    : true;
         bool priorityChangeSupported = engines[secondaryEngineIndex].osContext->isPriorityChangeSupported();
 
-        if (npIndices.size() == 0 && (isSamePriorityLevel || priorityChangeSupported)) {
+        if (npIndices.size() == 0 && (isSameHwPriority || priorityChangeSupported)) {
             regularCounter.fetch_add(1);
             npIndices.push_back(secondaryEngineIndex);
         }
@@ -1631,19 +1632,19 @@ EngineControl *SecondaryContexts::selectEngine(EngineUsage usage, std::optional<
 
     DEBUG_BREAK_IF(internalEngineIndex != 0 && static_cast<uint32_t>(secondaryEngineIndex) == internalEngineIndex);
     auto &selectedEngine = engines[secondaryEngineIndex];
-    if (sharedContextSelected && !sharedContextPriorityOverrideAllowed && hwPriority.has_value() && !isPriorityLevelMatching(*selectedEngine.osContext, hwPriority)) {
+    if (sharedContextSelected && !sharedContextPriorityOverrideAllowed && hwPriority.has_value() && !isHwPriorityMatching(*selectedEngine.osContext, hwPriority)) {
         return nullptr;
     }
     if (hwPriority.has_value()) {
-        selectedEngine.osContext->overridePriority(hwPriority.value());
-    } else if (reusableIndex.has_value() && selectedEngine.osContext->getDefaultPriorityLevel().has_value()) {
-        selectedEngine.osContext->overridePriority(selectedEngine.osContext->getDefaultPriorityLevel().value());
+        selectedEngine.osContext->overrideHwPriority(hwPriority.value());
+    } else if (reusableIndex.has_value() && selectedEngine.osContext->getDefaultHwPriority().has_value()) {
+        selectedEngine.osContext->overrideHwPriority(selectedEngine.osContext->getDefaultHwPriority().value());
     }
     selectedEngine.commandStreamReceiver->retainQueueOwnership();
 
     if (debugManager.flags.PrintSecondaryContextEngineInfo.get()) {
         std::stringstream contextEngineInfo;
-        contextEngineInfo << "SecondaryContexts::getEngine-> engineType: " << EngineHelpers::engineTypeToString(engines[secondaryEngineIndex].getEngineType()).c_str() << " engineUsage: " << EngineHelpers::engineUsageToString(usage).c_str() << " index: " << secondaryEngineIndex << " osContextId: " << engines[secondaryEngineIndex].osContext->getContextId() << " osContext->priorityLevel: " << (engines[secondaryEngineIndex].osContext->hasPriorityLevel() ? std::to_string(engines[secondaryEngineIndex].osContext->getPriorityLevel()) : "std::nullopt") << " \n";
+        contextEngineInfo << "SecondaryContexts::getEngine-> engineType: " << EngineHelpers::engineTypeToString(engines[secondaryEngineIndex].getEngineType()).c_str() << " engineUsage: " << EngineHelpers::engineUsageToString(usage).c_str() << " index: " << secondaryEngineIndex << " osContextId: " << engines[secondaryEngineIndex].osContext->getContextId() << " osContext->hwPriority: " << (engines[secondaryEngineIndex].osContext->hasHwPriority() ? std::to_string(static_cast<uint32_t>(engines[secondaryEngineIndex].osContext->getHwPriority())) : "std::nullopt") << " \n";
         PRINT_STRING(debugManager.flags.PrintSecondaryContextEngineInfo.get(), stdout, "%s", contextEngineInfo.str().c_str());
     }
     return &engines[secondaryEngineIndex];

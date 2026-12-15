@@ -295,7 +295,7 @@ HWTEST_TEMPLATED_F(WddmCommandStreamTest, givenPrintIndicesEnabledWhenFlushThenP
     capture.captureStdout();
     csr->flush(batchBuffer, csr->getResidencyAllocations());
 
-    auto priority = csr->getOsContext().hasPriorityLevel() ? std::to_string(csr->getOsContext().getPriorityLevel()) : "std::nullopt";
+    auto priority = csr->getOsContext().hasHwPriority() ? std::to_string(static_cast<uint32_t>(csr->getOsContext().getHwPriority())) : "std::nullopt";
     const std::string engineType = EngineHelpers::engineTypeToString(csr->getOsContext().getEngineType());
     const std::string engineUsage = EngineHelpers::engineUsageToString(csr->getOsContext().getEngineUsage());
     std::ostringstream expectedValue;

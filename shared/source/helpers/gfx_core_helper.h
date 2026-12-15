@@ -36,6 +36,8 @@ enum class DebuggingMode : uint32_t;
 enum class PostSyncMode : uint32_t;
 enum class CachePolicy : uint32_t;
 enum class CacheRegion : uint16_t;
+enum class HwQueuePriority : uint32_t;
+enum class QueuePriorityLevel : int32_t;
 class GmmHelper;
 class GraphicsAllocation;
 class TagAllocatorBase;
@@ -206,10 +208,7 @@ class GfxCoreHelper {
     virtual bool isExtendedUsmPoolSizeEnabled() const = 0;
     virtual bool isUsmPoolManagerSupported(InternalMemoryType memoryType) const = 0;
     virtual bool crossEngineCacheFlushRequired() const = 0;
-    int32_t getHighestQueuePriorityLevel() const;
-    int32_t getLowestQueuePriorityLevel() const;
-    int32_t getDefaultQueuePriorityLevel() const;
-    virtual uint32_t getHwQueuePriority(int32_t apiPriority) const = 0;
+    virtual HwQueuePriority getHwQueuePriority(QueuePriorityLevel level) const = 0;
     virtual bool isWalkerPostSyncSkipEnabled(bool isBarrierUsedForImplicitDependency) const = 0;
     virtual bool isPerContextDebugSipRequired() const = 0;
     virtual void initCommandLevelMocsDefaults(GmmHelper &gmmHelper) const = 0;
@@ -436,7 +435,7 @@ class GfxCoreHelperHw : public GfxCoreHelper {
     bool isSipExternalLibRequired() const override;
 
     uint32_t getQueuePriorityLevels() const override;
-    uint32_t getHwQueuePriority(int32_t apiPriority) const override;
+    HwQueuePriority getHwQueuePriority(QueuePriorityLevel level) const override;
 
     bool isExtendedUsmPoolSizeEnabled() const override;
 

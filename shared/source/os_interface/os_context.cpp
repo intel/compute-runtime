@@ -58,12 +58,12 @@ bool OsContext::isImmediateContextInitializationEnabled(bool isDefaultEngine) co
 bool OsContext::ensureContextInitialized() {
     std::call_once(contextInitializedFlag, [this] {
         PRINT_STRING(debugManager.flags.PrintOsContextInitializations.get(), stdout,
-                     "OsContext initialization: contextId=%d usage=%s type=%s isRootDevice=%d priorityLevel=%s\n",
+                     "OsContext initialization: contextId=%d usage=%s type=%s isRootDevice=%d hwPriority=%s\n",
                      contextId,
                      EngineHelpers::engineUsageToString(engineUsage).c_str(),
                      EngineHelpers::engineTypeToString(engineType).c_str(),
                      static_cast<int>(rootDevice),
-                     hasPriorityLevel() ? std::to_string(getPriorityLevel()).c_str() : "std::nullopt");
+                     hasHwPriority() ? std::to_string(static_cast<uint32_t>(getHwPriority())).c_str() : "std::nullopt");
 
         if (!initializeContext()) {
             contextInitialized = false;

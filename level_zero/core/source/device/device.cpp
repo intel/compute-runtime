@@ -33,6 +33,7 @@
 #include "shared/source/helpers/in_order_cmd_helpers.h"
 #include "shared/source/helpers/path.h"
 #include "shared/source/helpers/product_config_helper.h"
+#include "shared/source/helpers/queue_priority.h"
 #include "shared/source/helpers/ray_tracing_helper.h"
 #include "shared/source/helpers/required_libs_helpers.h"
 #include "shared/source/helpers/surface_format_info.h"
@@ -1685,8 +1686,8 @@ Device *Device::create(DriverHandle *driverHandle, NEO::Device *neoDevice, bool 
     device->populateSubDeviceCopyEngineGroups();
     auto &productHelper = device->getProductHelper();
     device->calculationForDisablingEuFusionWithDpasNeeded = productHelper.isCalculationForDisablingEuFusionWithDpasNeeded(hwInfo);
-    device->queuePriorityHigh = gfxCoreHelper.getHighestQueuePriorityLevel();
-    device->queuePriorityLow = gfxCoreHelper.getLowestQueuePriorityLevel();
+    device->queuePriorityHigh = static_cast<int32_t>(NEO::getHighestQueuePriorityLevel(gfxCoreHelper));
+    device->queuePriorityLow = static_cast<int32_t>(NEO::getLowestQueuePriorityLevel(gfxCoreHelper));
 
     return device;
 }
@@ -1993,7 +1994,8 @@ bool Device::isQueueGroupOrdinalAndIndexValid(uint32_t ordinal, uint32_t index) 
 
 ze_command_queue_priority_t Device::getEffectiveQueuePriority(ze_command_queue_priority_t priority, std::optional<int> priorityLevel, bool copyOnly) {
     if (priorityLevel.has_value()) {
-        priority = (priorityLevel.value() < 0) ? ZE_COMMAND_QUEUE_PRIORITY_PRIORITY_HIGH : ZE_COMMAND_QUEUE_PRIORITY_NORMAL;
+        auto levelPriority = NEO::getQueuePriorityFromLevel(NEO::QueuePriorityLevel{priorityLevel.value()});
+        priority = (levelPriority == NEO::QueuePriority::high) ? ZE_COMMAND_QUEUE_PRIORITY_PRIORITY_HIGH : ZE_COMMAND_QUEUE_PRIORITY_NORMAL;
     }
 
     if (priority == ZE_COMMAND_QUEUE_PRIORITY_PRIORITY_HIGH) {
@@ -2099,9 +2101,9 @@ ze_result_t Device::selectCsrForOrdinalAndIndex(NEO::CommandStreamReceiver **csr
     if (secondaryContextsEnabled &&
         neoDevice->areSecondaryEnginesAvailable() &&
         neoDevice->isSecondaryContextEngineType(osContext.getEngineType())) {
-        std::optional<uint32_t> hwPriority = std::nullopt;
+        std::optional<NEO::HwQueuePriority> hwPriority = std::nullopt;
         if (priorityLevel.has_value()) {
-            hwPriority = gfxCoreHelper.getHwQueuePriority(priorityLevel.value());
+            hwPriority = gfxCoreHelper.getHwQueuePriority(NEO::QueuePriorityLevel{priorityLevel.value()});
         }
         if (!selectedDevice->tryAssignSecondaryContext(osContext.getEngineType(), contextPriority, hwPriority, sharedContextPriorityOverrideAllowed, csr)) {
             return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
@@ -2112,7 +2114,7 @@ ze_result_t Device::selectCsrForOrdinalAndIndex(NEO::CommandStreamReceiver **csr
     return ZE_RESULT_SUCCESS;
 }
 
-bool Device::tryAssignSecondaryContext(aub_stream::EngineType engineType, NEO::EngineUsage engineUsage, std::optional<uint32_t> hwPriority, bool sharedContextPriorityOverrideAllowed, NEO::CommandStreamReceiver **csr) {
+bool Device::tryAssignSecondaryContext(aub_stream::EngineType engineType, NEO::EngineUsage engineUsage, std::optional<NEO::HwQueuePriority> hwPriority, bool sharedContextPriorityOverrideAllowed, NEO::CommandStreamReceiver **csr) {
 
     NEO::EngineTypeUsage engineTypeUsage;
     engineTypeUsage.first = engineType;

@@ -4664,8 +4664,8 @@ TEST_F(IoctlHelperXeCreateDrmContextTest, givenContextWithoutPriorityValueWhenIn
     MockOsContextLinux osContext(*drm, 0, 5u, NEO::EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_CCS, EngineUsage::regular}));
 
     osContext.initializeContext();
-    ASSERT_TRUE(osContext.hasPriorityLevel());
-    EXPECT_EQ(0u, osContext.getPriorityLevel());
+    ASSERT_TRUE(osContext.hasHwPriority());
+    EXPECT_EQ(HwQueuePriority{0}, osContext.getHwPriority());
 }
 
 TEST_F(IoctlHelperXeTest, whenInitializeIoctlHelperAndLowLatencyNotAvailableThenFlagNotSet) {
@@ -5000,13 +5000,13 @@ struct OsContextLinuxOverridePriorityTest : ::testing::Test {
 TEST_F(OsContextLinuxOverridePriorityTest, givenContextWithNoPriorityWhenOverridingPriorityThenPriorityIsSet) {
     OsContextLinux osContext(*drm, 0, 1u, EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_CCS, EngineUsage::regular}));
 
-    EXPECT_FALSE(osContext.hasPriorityLevel());
+    EXPECT_FALSE(osContext.hasHwPriority());
 
-    const uint32_t newPriority = 3;
-    osContext.overridePriority(newPriority);
+    const HwQueuePriority newPriority{3};
+    osContext.overrideHwPriority(newPriority);
 
-    EXPECT_TRUE(osContext.hasPriorityLevel());
-    EXPECT_EQ(newPriority, osContext.getPriorityLevel());
+    EXPECT_TRUE(osContext.hasHwPriority());
+    EXPECT_EQ(newPriority, osContext.getHwPriority());
     EXPECT_EQ(0u, mockIoctlHelper->getSetContextGroupPriorityCallCount());
 }
 
@@ -5014,16 +5014,16 @@ TEST_F(OsContextLinuxOverridePriorityTest, givenContextWithExistingPriorityWhenO
     OsContextLinux osContext(*drm, 0, 1u, EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_CCS, EngineUsage::regular}));
     osContext.setContextGroupCount(8);
 
-    const uint32_t initialPriority = 2;
-    osContext.overridePriority(initialPriority);
+    const HwQueuePriority initialPriority{2};
+    osContext.overrideHwPriority(initialPriority);
     osContext.ensureContextInitialized();
 
     mockIoctlHelper->reset();
 
     // Try to override with the same priority
-    osContext.overridePriority(initialPriority);
+    osContext.overrideHwPriority(initialPriority);
 
-    EXPECT_EQ(initialPriority, osContext.getPriorityLevel());
+    EXPECT_EQ(initialPriority, osContext.getHwPriority());
     EXPECT_EQ(0u, mockIoctlHelper->getSetContextGroupPriorityCallCount());
 }
 
@@ -5031,16 +5031,16 @@ TEST_F(OsContextLinuxOverridePriorityTest, givenContextNotInGroupWhenOverridingI
     OsContextLinux osContext(*drm, 0, 1u, EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_CCS, EngineUsage::regular}));
     // Don't set context group
 
-    const uint32_t initialPriority = 2;
-    osContext.overridePriority(initialPriority);
+    const HwQueuePriority initialPriority{2};
+    osContext.overrideHwPriority(initialPriority);
     osContext.ensureContextInitialized();
 
     mockIoctlHelper->reset();
 
-    const uint32_t newPriority = 5;
-    osContext.overridePriority(newPriority);
+    const HwQueuePriority newPriority{5};
+    osContext.overrideHwPriority(newPriority);
 
-    EXPECT_EQ(initialPriority, osContext.getPriorityLevel());
+    EXPECT_EQ(initialPriority, osContext.getHwPriority());
     EXPECT_EQ(0u, mockIoctlHelper->getSetContextGroupPriorityCallCount());
 }
 
@@ -5048,14 +5048,14 @@ TEST_F(OsContextLinuxOverridePriorityTest, givenContextInGroupWithNoDrmContextId
     OsContextLinux osContext(*drm, 0, 1u, EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_CCS, EngineUsage::regular}));
     osContext.setContextGroupCount(8);
 
-    const uint32_t initialPriority = 2;
-    osContext.overridePriority(initialPriority);
+    const HwQueuePriority initialPriority{2};
+    osContext.overrideHwPriority(initialPriority);
     ASSERT_EQ(0u, osContext.getDrmContextIds().size());
 
-    const uint32_t newPriority = 5;
-    osContext.overridePriority(newPriority);
+    const HwQueuePriority newPriority{5};
+    osContext.overrideHwPriority(newPriority);
 
-    EXPECT_EQ(initialPriority, osContext.getPriorityLevel());
+    EXPECT_EQ(initialPriority, osContext.getHwPriority());
     EXPECT_EQ(0u, mockIoctlHelper->getSetContextGroupPriorityCallCount());
 }
 
@@ -5063,8 +5063,8 @@ TEST_F(OsContextLinuxOverridePriorityTest, givenInitializedContextInGroupWhenOve
     OsContextLinux osContext(*drm, 0, 1u, EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_CCS, EngineUsage::regular}));
     osContext.setContextGroupCount(8);
 
-    const uint32_t initialPriority = 2;
-    osContext.overridePriority(initialPriority);
+    const HwQueuePriority initialPriority{2};
+    osContext.overrideHwPriority(initialPriority);
 
     osContext.ensureContextInitialized();
     const auto drmContextIds = osContext.getDrmContextIds();
@@ -5072,16 +5072,16 @@ TEST_F(OsContextLinuxOverridePriorityTest, givenInitializedContextInGroupWhenOve
 
     mockIoctlHelper->reset();
 
-    const uint32_t newPriority = 5;
-    osContext.overridePriority(newPriority);
+    const HwQueuePriority newPriority{5};
+    osContext.overrideHwPriority(newPriority);
 
-    EXPECT_EQ(newPriority, osContext.getPriorityLevel());
+    EXPECT_EQ(newPriority, osContext.getHwPriority());
     EXPECT_EQ(drmContextIds.size(), mockIoctlHelper->getSetContextGroupPriorityCallCount());
 
     for (size_t i = 0; i < drmContextIds.size(); i++) {
         const auto &call = mockIoctlHelper->getSetContextGroupPriorityCall(i);
         EXPECT_EQ(drmContextIds[i], call.drmContextId);
-        EXPECT_EQ(newPriority, call.hwPriority);
+        EXPECT_EQ(static_cast<uint32_t>(newPriority), call.hwPriority);
     }
 }
 
@@ -5093,8 +5093,8 @@ TEST_F(OsContextLinuxOverridePriorityTest, givenMultipleDrmContextIdsWhenOverrid
     OsContextLinux osContext(*drm, 0, 1u, engineDescriptor);
     osContext.setContextGroupCount(8);
 
-    const uint32_t initialPriority = 2;
-    osContext.overridePriority(initialPriority);
+    const HwQueuePriority initialPriority{2};
+    osContext.overrideHwPriority(initialPriority);
 
     osContext.ensureContextInitialized();
     const auto drmContextIds = osContext.getDrmContextIds();
@@ -5103,16 +5103,16 @@ TEST_F(OsContextLinuxOverridePriorityTest, givenMultipleDrmContextIdsWhenOverrid
 
     mockIoctlHelper->reset();
 
-    const uint32_t newPriority = 7;
-    osContext.overridePriority(newPriority);
+    const HwQueuePriority newPriority{7};
+    osContext.overrideHwPriority(newPriority);
 
-    EXPECT_EQ(newPriority, osContext.getPriorityLevel());
+    EXPECT_EQ(newPriority, osContext.getHwPriority());
     EXPECT_EQ(numContexts, mockIoctlHelper->getSetContextGroupPriorityCallCount());
 
     for (size_t i = 0; i < numContexts; i++) {
         const auto &call = mockIoctlHelper->getSetContextGroupPriorityCall(i);
         EXPECT_EQ(drmContextIds[i], call.drmContextId);
-        EXPECT_EQ(newPriority, call.hwPriority);
+        EXPECT_EQ(static_cast<uint32_t>(newPriority), call.hwPriority);
     }
 }
 
@@ -5126,20 +5126,20 @@ TEST_F(OsContextLinuxOverridePriorityTest, givenDebugFlagEnabledWhenOverridingIn
     OsContextLinux osContext(*drm, 0, 1u, EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_CCS, EngineUsage::regular}));
     osContext.setContextGroupCount(8);
 
-    const uint32_t initialPriority = 2;
-    osContext.overridePriority(initialPriority);
+    const HwQueuePriority initialPriority{2};
+    osContext.overrideHwPriority(initialPriority);
 
     osContext.ensureContextInitialized();
     const auto drmContextIdsCount = osContext.getDrmContextIds().size();
 
-    const uint32_t newPriority = 5;
-    osContext.overridePriority(newPriority);
+    const HwQueuePriority newPriority{5};
+    osContext.overrideHwPriority(newPriority);
 
     std::string output = capture.getCapturedStdout();
     ASSERT_GT(drmContextIdsCount, 0u);
 
     EXPECT_NE(std::string::npos, output.find("Overriding priority osContextId:"));
-    EXPECT_NE(std::string::npos, output.find("previous priorityLevel:"));
+    EXPECT_NE(std::string::npos, output.find("previous hwPriority:"));
     EXPECT_NE(std::string::npos, output.find("new priority:"));
 }
 
@@ -5153,14 +5153,14 @@ TEST_F(OsContextLinuxOverridePriorityTest, givenDebugFlagDisabledWhenOverridingI
     OsContextLinux osContext(*drm, 0, 1u, EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_CCS, EngineUsage::regular}));
     osContext.setContextGroupCount(8);
 
-    const uint32_t initialPriority = 2;
-    osContext.overridePriority(initialPriority);
+    const HwQueuePriority initialPriority{2};
+    osContext.overrideHwPriority(initialPriority);
 
     osContext.ensureContextInitialized();
     const auto drmContextIdsCount = osContext.getDrmContextIds().size();
 
-    const uint32_t newPriority = 5;
-    osContext.overridePriority(newPriority);
+    const HwQueuePriority newPriority{5};
+    osContext.overrideHwPriority(newPriority);
 
     std::string output = capture.getCapturedStdout();
     ASSERT_GT(drmContextIdsCount, 0u);
@@ -5171,52 +5171,52 @@ TEST_F(OsContextLinuxOverridePriorityTest, givenDebugFlagDisabledWhenOverridingI
 TEST_F(OsContextLinuxOverridePriorityTest, givenZeroPriorityWhenOverridingThenPriorityIsSetToZero) {
     OsContextLinux osContext(*drm, 0, 1u, EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_CCS, EngineUsage::regular}));
 
-    EXPECT_FALSE(osContext.hasPriorityLevel());
+    EXPECT_FALSE(osContext.hasHwPriority());
 
-    const uint32_t newPriority = 0;
-    osContext.overridePriority(newPriority);
+    const HwQueuePriority newPriority{0};
+    osContext.overrideHwPriority(newPriority);
 
-    EXPECT_TRUE(osContext.hasPriorityLevel());
-    EXPECT_EQ(newPriority, osContext.getPriorityLevel());
+    EXPECT_TRUE(osContext.hasHwPriority());
+    EXPECT_EQ(newPriority, osContext.getHwPriority());
 }
 
 TEST_F(OsContextLinuxOverridePriorityTest, givenHighPriorityValueWhenOverridingThenPriorityIsSet) {
     OsContextLinux osContext(*drm, 0, 1u, EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_CCS, EngineUsage::regular}));
 
-    EXPECT_FALSE(osContext.hasPriorityLevel());
+    EXPECT_FALSE(osContext.hasHwPriority());
 
-    const uint32_t newPriority = 7;
-    osContext.overridePriority(newPriority);
+    const HwQueuePriority newPriority{7};
+    osContext.overrideHwPriority(newPriority);
 
-    EXPECT_TRUE(osContext.hasPriorityLevel());
-    EXPECT_EQ(newPriority, osContext.getPriorityLevel());
+    EXPECT_TRUE(osContext.hasHwPriority());
+    EXPECT_EQ(newPriority, osContext.getHwPriority());
 }
 
 TEST_F(OsContextLinuxOverridePriorityTest, givenContextInGroupWhenOverridingMultipleTimesThenAllOverridesSucceed) {
     OsContextLinux osContext(*drm, 0, 1u, EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_CCS, EngineUsage::regular}));
     osContext.setContextGroupCount(8);
 
-    const uint32_t initialPriority = 2;
-    osContext.overridePriority(initialPriority);
+    const HwQueuePriority initialPriority{2};
+    osContext.overrideHwPriority(initialPriority);
 
     osContext.ensureContextInitialized();
     ASSERT_GT(osContext.getDrmContextIds().size(), 0u);
-    ASSERT_EQ(initialPriority, osContext.getPriorityLevel());
+    ASSERT_EQ(initialPriority, osContext.getHwPriority());
 
     mockIoctlHelper->reset();
 
     // First override
-    const uint32_t firstNewPriority = 5;
-    osContext.overridePriority(firstNewPriority);
-    EXPECT_EQ(firstNewPriority, osContext.getPriorityLevel());
+    const HwQueuePriority firstNewPriority{5};
+    osContext.overrideHwPriority(firstNewPriority);
+    EXPECT_EQ(firstNewPriority, osContext.getHwPriority());
     EXPECT_GT(mockIoctlHelper->getSetContextGroupPriorityCallCount(), 0u);
 
     mockIoctlHelper->reset();
 
     // Second override
-    const uint32_t secondNewPriority = 3;
-    osContext.overridePriority(secondNewPriority);
-    EXPECT_EQ(secondNewPriority, osContext.getPriorityLevel());
+    const HwQueuePriority secondNewPriority{3};
+    osContext.overrideHwPriority(secondNewPriority);
+    EXPECT_EQ(secondNewPriority, osContext.getHwPriority());
     EXPECT_GT(mockIoctlHelper->getSetContextGroupPriorityCallCount(), 0u);
 }
 

@@ -229,8 +229,8 @@ TEST(OSContext, givenOsContextWhenCreatedThenPriorityLevelIsNotSet) {
     auto engineDescriptor = EngineDescriptorHelper::getDefaultDescriptor();
     auto osContext = OsContext::create(nullptr, 0, 0, engineDescriptor);
 
-    EXPECT_FALSE(osContext->hasPriorityLevel());
-    EXPECT_ANY_THROW(osContext->getPriorityLevel()); // Default value
+    EXPECT_FALSE(osContext->hasHwPriority());
+    EXPECT_ANY_THROW(osContext->getHwPriority()); // Default value
 
     delete osContext;
 }
@@ -239,9 +239,9 @@ TEST(OSContext, givenOsContextWhenOverridingPriorityThenPriorityLevelIsSet) {
     auto engineDescriptor = EngineDescriptorHelper::getDefaultDescriptor();
     auto osContext = OsContext::create(nullptr, 0, 0, engineDescriptor);
 
-    osContext->overridePriority(2);
-    EXPECT_TRUE(osContext->hasPriorityLevel());
-    EXPECT_EQ(2u, osContext->getPriorityLevel());
+    osContext->overrideHwPriority(HwQueuePriority{2});
+    EXPECT_TRUE(osContext->hasHwPriority());
+    EXPECT_EQ(HwQueuePriority{2}, osContext->getHwPriority());
 
     delete osContext;
 }
@@ -250,11 +250,11 @@ TEST(OSContext, givenOsContextWithPriorityLevelWhenOverridingAgainThenPriorityLe
     auto engineDescriptor = EngineDescriptorHelper::getDefaultDescriptor();
     auto osContext = OsContext::create(nullptr, 0, 0, engineDescriptor);
 
-    osContext->overridePriority(3);
-    osContext->overridePriority(7); // Second override should be ignored
+    osContext->overrideHwPriority(HwQueuePriority{3});
+    osContext->overrideHwPriority(HwQueuePriority{7}); // Second override should be ignored
 
-    EXPECT_TRUE(osContext->hasPriorityLevel());
-    EXPECT_EQ(3u, osContext->getPriorityLevel()); // Should remain 3
+    EXPECT_TRUE(osContext->hasHwPriority());
+    EXPECT_EQ(HwQueuePriority{3}, osContext->getHwPriority()); // Should remain 3
 
     delete osContext;
 }
@@ -434,7 +434,7 @@ TEST_F(DeferredOsContextCreationTests, givenPrintOsContextInitializationsIsSetWh
 
     capture.captureStdout();
     osContext->ensureContextInitialized();
-    std::string expectedMessage = "OsContext initialization: contextId=0 usage=Regular type=RCS isRootDevice=0 priorityLevel=std::nullopt\n";
+    std::string expectedMessage = "OsContext initialization: contextId=0 usage=Regular type=RCS isRootDevice=0 hwPriority=std::nullopt\n";
     EXPECT_EQ(expectedMessage, capture.getCapturedStdout());
 }
 

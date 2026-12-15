@@ -23,6 +23,7 @@
 #include "shared/source/helpers/local_id_gen.h"
 #include "shared/source/helpers/pipe_control_args.h"
 #include "shared/source/helpers/pipe_control_traits.h"
+#include "shared/source/helpers/queue_priority.h"
 #include "shared/source/helpers/surface_format_info.h"
 #include "shared/source/helpers/timestamp_packet.h"
 #include "shared/source/image/image_surface_state.h"
@@ -897,11 +898,11 @@ uint32_t GfxCoreHelperHw<Family>::getQueuePriorityLevels() const {
 }
 
 template <typename Family>
-uint32_t GfxCoreHelperHw<Family>::getHwQueuePriority(int32_t apiPriority) const {
-    if (apiPriority < 0) {
-        return 2;
+HwQueuePriority GfxCoreHelperHw<Family>::getHwQueuePriority(QueuePriorityLevel level) const {
+    if (getQueuePriorityFromLevel(level) == QueuePriority::high) {
+        return HwQueuePriority{2};
     } else {
-        return 0;
+        return HwQueuePriority{0};
     }
 }
 
