@@ -2561,7 +2561,7 @@ TEST_F(OfflineCompilerTests, WhenParsingBinToCharArrayThenCorrectFileIsGenerated
                                         "uint32_t SchedulerBinary_" +
                          devicePrefix + "[10] = {\n"
                                         "    0x40032302, 0x90800756, 0x05340301, 0x66097860, 0x101010ff, 0x40032302, 0x90800756, 0x05340301, \n"
-                                        "    0x66097860, 0xff000000};\n";
+                                        "    0x66097860, 0x000000ff};\n";
     EXPECT_EQ(retArray, target);
 
     delete pOfflineCompiler;

@@ -1675,7 +1675,7 @@ std::string OfflineCompiler::parseBinAsCharArray(uint8_t *binary, size_t size, s
             uint32_t lastUint = 0;
             uint8_t *pLastUint = (uint8_t *)&lastUint;
             for (uint32_t j = 0; j < lastBytes; j++) {
-                pLastUint[sizeof(uint32_t) - 1 - j] = binary[i * 4 + j];
+                pLastUint[j] = binary[i * 4 + j];
             }
             out << "0x" << std::hex << std::setw(8) << std::setfill('0') << lastUint;
         }
