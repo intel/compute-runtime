@@ -360,7 +360,7 @@ SubmissionStatus CommandStreamReceiverHw<GfxFamily>::programHeaplessProlog(Devic
 
     handleAllocationsResidencyForHeaplessProlog(commandStream, device);
 
-    auto submissionStatus = this->flushSmallTask(commandStream, commandStreamStart);
+    auto submissionStatus = this->flushSmallTask(commandStream, commandStreamStart, true);
     this->latestFlushedTaskCount = taskCount.load();
 
     return submissionStatus;
@@ -456,7 +456,7 @@ SubmissionStatus CommandStreamReceiverHw<GfxFamily>::initializeDeviceWithFirstSu
     }
 
     if (EngineHelpers::isBcs(this->osContext->getEngineType())) {
-        status = this->flushMiFlushDW(true);
+        status = this->flushMiFlushDW(true, true);
     } else {
         status = programHeaplessProlog(device);
     }

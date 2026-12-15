@@ -4061,7 +4061,7 @@ HWTEST_F(CommandStreamReceiverHwTest, givenStreamWhenFlushingSmallTaskThenStream
     auto &commandStreamReceiver = pDevice->getUltCommandStreamReceiver<FamilyType>();
     auto &stream = commandStreamReceiver.getCS(4096u);
 
-    EXPECT_EQ(SubmissionStatus::success, commandStreamReceiver.flushSmallTask(stream, stream.getUsed()));
+    EXPECT_EQ(SubmissionStatus::success, commandStreamReceiver.flushSmallTask(stream, stream.getUsed(), true));
 
     EXPECT_EQ(commandStreamReceiver.peekTaskCount(), stream.getGraphicsAllocation()->getTaskCount(commandStreamReceiver.getOsContext().getContextId()));
 }
@@ -4072,22 +4072,22 @@ HWTEST_F(CommandStreamReceiverHwTest, givenUnsuccessOnFlushWhenFlushingSmallTask
 
     commandStreamReceiver.taskCount = 1u;
     commandStreamReceiver.flushReturnValue = SubmissionStatus::failed;
-    commandStreamReceiver.flushSmallTask(stream, stream.getUsed());
+    commandStreamReceiver.flushSmallTask(stream, stream.getUsed(), true);
     EXPECT_EQ(1u, commandStreamReceiver.taskCount);
 
     commandStreamReceiver.flushReturnValue = SubmissionStatus::outOfMemory;
-    commandStreamReceiver.flushSmallTask(stream, stream.getUsed());
+    commandStreamReceiver.flushSmallTask(stream, stream.getUsed(), true);
     EXPECT_EQ(1u, commandStreamReceiver.taskCount);
 
     commandStreamReceiver.flushReturnValue = SubmissionStatus::outOfHostMemory;
-    commandStreamReceiver.flushSmallTask(stream, stream.getUsed());
+    commandStreamReceiver.flushSmallTask(stream, stream.getUsed(), true);
     EXPECT_EQ(1u, commandStreamReceiver.taskCount);
 
     commandStreamReceiver.flushReturnValue = SubmissionStatus::unsupported;
-    commandStreamReceiver.flushSmallTask(stream, stream.getUsed());
+    commandStreamReceiver.flushSmallTask(stream, stream.getUsed(), true);
     EXPECT_EQ(1u, commandStreamReceiver.taskCount);
 
     commandStreamReceiver.flushReturnValue = SubmissionStatus::deviceUninitialized;
-    commandStreamReceiver.flushSmallTask(stream, stream.getUsed());
+    commandStreamReceiver.flushSmallTask(stream, stream.getUsed(), true);
     EXPECT_EQ(1u, commandStreamReceiver.taskCount);
 }

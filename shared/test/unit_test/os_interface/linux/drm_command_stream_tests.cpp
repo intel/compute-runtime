@@ -14,6 +14,7 @@
 #include "shared/source/os_interface/linux/ioctl_helper.h"
 #include "shared/test/common/helpers/batch_buffer_helper.h"
 #include "shared/test/common/helpers/stream_capture.h"
+#include "shared/test/common/libult/ult_command_stream_receiver.h"
 #include "shared/test/common/mocks/linux/mock_drm_allocation.h"
 #include "shared/test/common/mocks/mock_allocation_properties.h"
 #include "shared/test/common/mocks/mock_graphics_allocation.h"
@@ -1684,6 +1685,237 @@ HWTEST_TEMPLATED_F(DrmCommandStreamEnhancedTest, givenMergeWithResidencyContaine
     EXPECT_EQ(NEO::SubmissionStatus::outOfMemory, res);
 
     mm->freeGraphicsMemory(commandBuffer);
+}
+
+struct OutOfMemoryOnMergeMemoryOperationsHandler : public DrmMemoryOperationsHandlerDefault {
+    using DrmMemoryOperationsHandlerDefault::DrmMemoryOperationsHandlerDefault;
+
+    MemoryOperationsStatus mergeWithResidencyContainer(OsContext *osContext, ResidencyContainer &residencyContainer) override {
+        mergedResidencies.push_back(residencyContainer);
+        return mergedResidencies.size() <= outOfMemoryMerges ? MemoryOperationsStatus::outOfMemory : MemoryOperationsStatus::success;
+    }
+
+    std::vector<ResidencyContainer> mergedResidencies;
+    size_t outOfMemoryMerges = 1;
+};
+
+struct DrmCommandStreamOutOfMemoryRetryTest : public DrmCommandStreamEnhancedTest {
+    template <typename FamilyType>
+    SubmissionStatus flushWithOutOfMemoryOnMerge(bool vmBindAvailable, TaskCountType latestFlushedTaskCount, size_t outOfMemoryMerges) {
+        auto testedCsr = static_cast<TestedDrmCommandStreamReceiver<FamilyType> *>(csr);
+        *const_cast<bool *>(&testedCsr->vmBindAvailable) = vmBindAvailable;
+        operationHandler = new OutOfMemoryOnMergeMemoryOperationsHandler(*executionEnvironment->rootDeviceEnvironments[0], rootDeviceIndex);
+        operationHandler->outOfMemoryMerges = outOfMemoryMerges;
+        executionEnvironment->rootDeviceEnvironments[0]->memoryOperationsInterface.reset(operationHandler);
+
+        testedCsr->taskCount = 5u;
+        testedCsr->latestFlushedTaskCount = latestFlushedTaskCount;
+        testedCsr->latestSentTaskCount = 6u;
+        *testedCsr->getTagAddress() = 5u;
+
+        commandBuffer = mm->allocateGraphicsMemoryWithProperties(MockAllocationProperties{csr->getRootDeviceIndex(), MemoryConstants::pageSize, AllocationType::commandBuffer});
+        allocation = mm->allocateGraphicsMemoryWithProperties(MockAllocationProperties{csr->getRootDeviceIndex(), MemoryConstants::pageSize});
+        LinearStream cs(commandBuffer);
+        CommandStreamReceiverHw<FamilyType>::addBatchBufferEnd(cs, nullptr);
+        EncodeNoop<FamilyType>::alignToCacheLine(cs);
+        BatchBuffer batchBuffer = BatchBufferHelper::createDefaultBatchBuffer(cs.getGraphicsAllocation(), &cs, cs.getUsed());
+        csr->getResidencyAllocations().push_back(allocation);
+
+        auto ret = csr->flush(batchBuffer, csr->getResidencyAllocations());
+        csr->getResidencyAllocations().clear();
+        return ret;
+    }
+
+    template <typename GfxFamily>
+    void tearDownT() {
+        mm->freeGraphicsMemory(allocation);
+        mm->freeGraphicsMemory(commandBuffer);
+        DrmCommandStreamEnhancedTest::tearDownT<GfxFamily>();
+    }
+
+    template <typename GfxFamily>
+    UltCommandStreamReceiver<GfxFamily> *getOtherCsrWithTasksWithoutTagUpdate() {
+        for (const auto &engine : mm->getRegisteredEngines(rootDeviceIndex)) {
+            if (engine.commandStreamReceiver != csr) {
+                auto otherCsr = static_cast<UltCommandStreamReceiver<GfxFamily> *>(engine.commandStreamReceiver);
+                otherCsr->callFlushTagUpdate = false;
+                otherCsr->taskCount = 2u;
+                otherCsr->latestFlushedTaskCount = 1u;
+                *otherCsr->tagAddress = 2u;
+                return otherCsr;
+            }
+        }
+        return nullptr;
+    }
+
+    OutOfMemoryOnMergeMemoryOperationsHandler *operationHandler = nullptr;
+    GraphicsAllocation *commandBuffer = nullptr;
+    GraphicsAllocation *allocation = nullptr;
+};
+
+HWTEST_TEMPLATED_F(DrmCommandStreamOutOfMemoryRetryTest, givenUpdateTagFromWaitAndTasksWithoutTagUpdateWhenResidencyIsOutOfMemoryThenTagIsUpdatedForSubmittedTasksAndResidencyIsRetried) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.UpdateTaskCountFromWait.set(3);
+
+    EXPECT_EQ(SubmissionStatus::success, flushWithOutOfMemoryOnMerge<FamilyType>(true, 3u, 1u));
+
+    ASSERT_EQ(3u, operationHandler->mergedResidencies.size());
+    auto &firstResidency = operationHandler->mergedResidencies[0];
+    EXPECT_NE(firstResidency.end(), std::find(firstResidency.begin(), firstResidency.end(), allocation));
+    auto &tagUpdateResidency = operationHandler->mergedResidencies[1];
+    EXPECT_EQ(tagUpdateResidency.end(), std::find(tagUpdateResidency.begin(), tagUpdateResidency.end(), allocation));
+    EXPECT_EQ(firstResidency, operationHandler->mergedResidencies[2]);
+    EXPECT_EQ(5u, csr->peekTaskCount());
+    EXPECT_EQ(5u, csr->peekLatestFlushedTaskCount());
+    EXPECT_EQ(6u, csr->peekLatestSentTaskCount());
+}
+
+HWTEST_TEMPLATED_F(DrmCommandStreamOutOfMemoryRetryTest, givenUpdateTagFromWaitAndAllTasksWithTagUpdateWhenResidencyIsOutOfMemoryThenFlushReturnsOutOfMemoryWithoutRetry) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.UpdateTaskCountFromWait.set(3);
+
+    EXPECT_EQ(SubmissionStatus::outOfMemory, flushWithOutOfMemoryOnMerge<FamilyType>(true, 5u, 1u));
+
+    EXPECT_EQ(1u, operationHandler->mergedResidencies.size());
+}
+
+HWTEST_TEMPLATED_F(DrmCommandStreamOutOfMemoryRetryTest, givenUpdateTagFromWaitDisabledWhenResidencyIsOutOfMemoryThenFlushReturnsOutOfMemoryWithoutRetry) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.UpdateTaskCountFromWait.set(0);
+
+    EXPECT_EQ(SubmissionStatus::outOfMemory, flushWithOutOfMemoryOnMerge<FamilyType>(true, 3u, 1u));
+
+    EXPECT_EQ(1u, operationHandler->mergedResidencies.size());
+    EXPECT_EQ(3u, csr->peekLatestFlushedTaskCount());
+}
+
+HWTEST_TEMPLATED_F(DrmCommandStreamOutOfMemoryRetryTest, givenUpdateTagFromWaitWhenResidencyAndTagUpdateAreOutOfMemoryThenFlushReturnsOutOfMemoryWithoutRetry) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.UpdateTaskCountFromWait.set(3);
+
+    EXPECT_EQ(SubmissionStatus::outOfMemory, flushWithOutOfMemoryOnMerge<FamilyType>(true, 3u, 2u));
+
+    EXPECT_EQ(2u, operationHandler->mergedResidencies.size());
+    EXPECT_EQ(5u, csr->peekTaskCount());
+    EXPECT_EQ(6u, csr->peekLatestSentTaskCount());
+    EXPECT_EQ(3u, csr->peekLatestFlushedTaskCount());
+}
+
+HWTEST_TEMPLATED_F(DrmCommandStreamOutOfMemoryRetryTest, givenUpdateTagFromWaitWhenWaitForSubmittedTasksFailsAfterOutOfMemoryThenFlushReturnsOutOfMemoryWithoutRetry) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.UpdateTaskCountFromWait.set(3);
+    auto testedCsr = static_cast<TestedDrmCommandStreamReceiver<FamilyType> *>(csr);
+    testedCsr->waitForCompletionWithTimeoutCallBase = false;
+    testedCsr->waitForCompletionWithTimeoutResult = WaitStatus::gpuHang;
+
+    EXPECT_EQ(SubmissionStatus::outOfMemory, flushWithOutOfMemoryOnMerge<FamilyType>(true, 3u, 1u));
+
+    EXPECT_EQ(2u, operationHandler->mergedResidencies.size());
+    EXPECT_EQ(1u, testedCsr->waitForCompletionWithTimeoutCalled);
+}
+
+HWTEST_TEMPLATED_F(DrmCommandStreamOutOfMemoryRetryTest, givenOtherCsrWithTasksWithoutTagUpdateWhenResidencyIsOutOfMemoryThenTagOfOtherCsrIsFlushedAndResidencyIsRetried) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.UpdateTaskCountFromWait.set(3);
+    auto otherCsr = getOtherCsrWithTasksWithoutTagUpdate<FamilyType>();
+    ASSERT_NE(nullptr, otherCsr);
+
+    EXPECT_EQ(SubmissionStatus::success, flushWithOutOfMemoryOnMerge<FamilyType>(true, 5u, 1u));
+
+    EXPECT_TRUE(otherCsr->flushTagUpdateCalled);
+    ASSERT_EQ(2u, operationHandler->mergedResidencies.size());
+    EXPECT_EQ(operationHandler->mergedResidencies[0], operationHandler->mergedResidencies[1]);
+    EXPECT_EQ(5u, csr->peekLatestFlushedTaskCount());
+}
+
+HWTEST_TEMPLATED_F(DrmCommandStreamOutOfMemoryRetryTest, givenOtherCsrOwnedByAnotherThreadWhenResidencyIsOutOfMemoryThenTagOfOtherCsrIsNotFlushedAndFlushReturnsOutOfMemory) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.UpdateTaskCountFromWait.set(3);
+    auto otherCsr = getOtherCsrWithTasksWithoutTagUpdate<FamilyType>();
+    ASSERT_NE(nullptr, otherCsr);
+    otherCsr->tryObtainUniqueOwnershipFails = true;
+
+    EXPECT_EQ(SubmissionStatus::outOfMemory, flushWithOutOfMemoryOnMerge<FamilyType>(true, 5u, 1u));
+
+    EXPECT_FALSE(otherCsr->flushTagUpdateCalled);
+    EXPECT_EQ(1u, operationHandler->mergedResidencies.size());
+}
+
+HWTEST_TEMPLATED_F(DrmCommandStreamOutOfMemoryRetryTest, givenOtherCsrWithPendingResidencyWhenResidencyIsOutOfMemoryThenTagOfOtherCsrIsNotFlushedAndFlushReturnsOutOfMemory) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.UpdateTaskCountFromWait.set(3);
+    auto otherCsr = getOtherCsrWithTasksWithoutTagUpdate<FamilyType>();
+    ASSERT_NE(nullptr, otherCsr);
+    MockGraphicsAllocation pendingAllocation;
+    otherCsr->getResidencyAllocations().push_back(&pendingAllocation);
+
+    EXPECT_EQ(SubmissionStatus::outOfMemory, flushWithOutOfMemoryOnMerge<FamilyType>(true, 5u, 1u));
+
+    EXPECT_FALSE(otherCsr->flushTagUpdateCalled);
+    EXPECT_EQ(1u, operationHandler->mergedResidencies.size());
+    ASSERT_EQ(1u, otherCsr->getResidencyAllocations().size());
+    EXPECT_EQ(&pendingAllocation, otherCsr->getResidencyAllocations()[0]);
+    otherCsr->getResidencyAllocations().clear();
+}
+
+HWTEST_TEMPLATED_F(DrmCommandStreamOutOfMemoryRetryTest, givenOtherCsrWithoutUpdateTagFromWaitWhenResidencyIsOutOfMemoryThenTagOfOtherCsrIsNotFlushedAndFlushReturnsOutOfMemory) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.UpdateTaskCountFromWait.set(3);
+    auto otherCsr = getOtherCsrWithTasksWithoutTagUpdate<FamilyType>();
+    ASSERT_NE(nullptr, otherCsr);
+    otherCsr->updateTagFromWaitDisabled = true;
+
+    EXPECT_EQ(SubmissionStatus::outOfMemory, flushWithOutOfMemoryOnMerge<FamilyType>(true, 5u, 1u));
+
+    EXPECT_FALSE(otherCsr->flushTagUpdateCalled);
+    EXPECT_EQ(1u, operationHandler->mergedResidencies.size());
+}
+
+HWTEST_TEMPLATED_F(DrmCommandStreamOutOfMemoryRetryTest, givenTagFlushOfOtherCsrFailingWhenResidencyIsOutOfMemoryThenOtherCsrIsNotAwaitedAndFlushReturnsOutOfMemory) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.UpdateTaskCountFromWait.set(3);
+    auto otherCsr = getOtherCsrWithTasksWithoutTagUpdate<FamilyType>();
+    ASSERT_NE(nullptr, otherCsr);
+    otherCsr->flushTagUpdateResult = SubmissionStatus::outOfMemory;
+
+    EXPECT_EQ(SubmissionStatus::outOfMemory, flushWithOutOfMemoryOnMerge<FamilyType>(true, 5u, 1u));
+
+    EXPECT_TRUE(otherCsr->flushTagUpdateCalled);
+    EXPECT_EQ(0u, otherCsr->waitForCompletionWithTimeoutTaskCountCalled);
+    EXPECT_EQ(1u, operationHandler->mergedResidencies.size());
+}
+
+HWTEST_TEMPLATED_F(DrmCommandStreamOutOfMemoryRetryTest, givenTaskSubmittedToOtherCsrAfterItsTagIsFlushedWhenWaitingForSubmittedTasksThenTaskCountFlushedUnderLockIsAwaited) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.UpdateTaskCountFromWait.set(3);
+    std::vector<UltCommandStreamReceiver<FamilyType> *> otherCsrs;
+    for (const auto &engine : mm->getRegisteredEngines(rootDeviceIndex)) {
+        if (engine.commandStreamReceiver != csr) {
+            auto otherCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(engine.commandStreamReceiver);
+            otherCsr->callFlushTagUpdate = false;
+            otherCsr->callBaseWaitForCompletionWithTimeout = false;
+            otherCsr->taskCount = 2u;
+            otherCsr->latestFlushedTaskCount = 1u;
+            otherCsrs.push_back(otherCsr);
+        }
+    }
+    ASSERT_LE(2u, otherCsrs.size());
+    auto lastOtherCsr = otherCsrs.back();
+    otherCsrs.front()->onWaitForCompletionWithTimeout = [lastOtherCsr]() { lastOtherCsr->taskCount = 3u; };
+
+    EXPECT_EQ(SubmissionStatus::success, flushWithOutOfMemoryOnMerge<FamilyType>(true, 5u, 1u));
+
+    EXPECT_EQ(1u, lastOtherCsr->waitForCompletionWithTimeoutTaskCountCalled);
+    EXPECT_EQ(2u, lastOtherCsr->latestWaitForCompletionWithTimeoutTaskCount);
+}
+
+HWTEST_TEMPLATED_F(DrmCommandStreamOutOfMemoryRetryTest, givenVmBindNotAvailableWhenResidencyIsOutOfMemoryThenFlushReturnsOutOfMemoryWithoutRetry) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.UpdateTaskCountFromWait.set(3);
+
+    EXPECT_EQ(SubmissionStatus::outOfMemory, flushWithOutOfMemoryOnMerge<FamilyType>(false, 3u, 1u));
+
+    EXPECT_EQ(1u, operationHandler->mergedResidencies.size());
 }
 
 HWTEST_TEMPLATED_F(DrmCommandStreamEnhancedTest, givenNoAllocsInMemoryOperationHandlerDefaultWhenFlushThenDrmMemoryOperationHandlerIsNotLocked) {

@@ -208,7 +208,7 @@ HWTEST_F(CommandStreamReceiverFlushTaskTests, whenFlushSmallTaskThenCommandStrea
 
     auto &stream = csr.getCS(2 * MemoryConstants::cacheLineSize);
     stream.getSpace(MemoryConstants::cacheLineSize - sizeof(MI_BATCH_BUFFER_END) - 2);
-    EXPECT_EQ(SubmissionStatus::success, csr.flushSmallTask(stream, stream.getUsed()));
+    EXPECT_EQ(SubmissionStatus::success, csr.flushSmallTask(stream, stream.getUsed(), true));
 
     auto usedAfter = csr.commandStream.getUsed();
 

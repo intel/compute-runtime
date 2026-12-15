@@ -82,16 +82,16 @@ HWTEST_F(CommandStreamReceiverHwTest, givenOutOfMemoryFailureOnFlushWhenFlushing
 
     commandStreamReceiver.flushReturnValue = SubmissionStatus::outOfMemory;
 
-    EXPECT_EQ(SubmissionStatus::outOfMemory, commandStreamReceiver.flushMiFlushDW(false));
+    EXPECT_EQ(SubmissionStatus::outOfMemory, commandStreamReceiver.flushMiFlushDW(false, true));
 
     commandStreamReceiver.flushReturnValue = SubmissionStatus::outOfHostMemory;
-    EXPECT_EQ(SubmissionStatus::outOfHostMemory, commandStreamReceiver.flushMiFlushDW(false));
+    EXPECT_EQ(SubmissionStatus::outOfHostMemory, commandStreamReceiver.flushMiFlushDW(false, true));
 }
 
 HWTEST_F(CommandStreamReceiverHwTest, givenCsrWhenFlushingMiFlushDwThenCommandStreamAllocationTaskCountIsUpdated) {
     auto &commandStreamReceiver = pDevice->getUltCommandStreamReceiver<FamilyType>();
 
-    EXPECT_EQ(SubmissionStatus::success, commandStreamReceiver.flushMiFlushDW(false));
+    EXPECT_EQ(SubmissionStatus::success, commandStreamReceiver.flushMiFlushDW(false, true));
 
     auto commandStreamAllocation = commandStreamReceiver.commandStream.getGraphicsAllocation();
     ASSERT_NE(nullptr, commandStreamAllocation);
@@ -103,10 +103,10 @@ HWTEST_F(CommandStreamReceiverHwTest, givenOutOfMemoryFailureOnFlushWhenFlushing
 
     commandStreamReceiver.flushReturnValue = SubmissionStatus::outOfMemory;
 
-    EXPECT_EQ(SubmissionStatus::outOfMemory, commandStreamReceiver.flushPipeControl(false));
+    EXPECT_EQ(SubmissionStatus::outOfMemory, commandStreamReceiver.flushPipeControl(false, true));
 
     commandStreamReceiver.flushReturnValue = SubmissionStatus::outOfHostMemory;
-    EXPECT_EQ(SubmissionStatus::outOfHostMemory, commandStreamReceiver.flushPipeControl(false));
+    EXPECT_EQ(SubmissionStatus::outOfHostMemory, commandStreamReceiver.flushPipeControl(false, true));
 }
 
 HWTEST_F(CommandStreamReceiverHwTest, givenOutOfMemoryFailureOnFlushWhenFlushingTagUpdateThenErrorIsPropagated) {
@@ -629,6 +629,83 @@ HWTEST_F(CommandStreamReceiverHwTest, givenTaskCountUpdateOnlyFlushWhenItFailsOr
     EXPECT_EQ(6u, ultCsr.latestTaskCountUpdateOnlyFlushTaskCount);
 }
 
+HWTEST_F(CommandStreamReceiverHwTest, givenSubmittedTasksWhenFlushingTagUpdateForSubmittedTasksThenCurrentTaskCountIsWrittenToTagWithoutNewTaskCount) {
+    using PIPE_CONTROL = typename FamilyType::PIPE_CONTROL;
+    using MI_FLUSH_DW = typename FamilyType::MI_FLUSH_DW;
+    auto &ultCsr = pDevice->getUltCommandStreamReceiver<FamilyType>();
+    auto osContext = reinterpret_cast<MockOsContext *>(ultCsr.osContext);
+    const auto engineType = osContext->engineType;
+    const auto tagAddress = ultCsr.getTagAllocation()->getGpuAddress();
+
+    for (const bool isBcs : {false, true}) {
+        osContext->engineType = isBcs ? aub_stream::ENGINE_BCS : aub_stream::ENGINE_CCS;
+        ultCsr.taskCount = 5u;
+        ultCsr.latestFlushedTaskCount = 3u;
+        ultCsr.latestSentTaskCount = 6u;
+        ultCsr.lateMidThreadPreemptionStartSubmissionPending = true;
+        ultCsr.isWalkerWithProfilingEnqueued = true;
+        const auto commandStreamStart = ultCsr.commandStream.getUsed();
+        const bool latestFlushIsTaskCountUpdateOnly = ultCsr.isLatestFlushIsTaskCountUpdateOnly();
+
+        EXPECT_EQ(SubmissionStatus::success, ultCsr.flushTagUpdateForSubmittedTasks());
+
+        EXPECT_EQ(5u, ultCsr.peekTaskCount());
+        EXPECT_EQ(5u, ultCsr.peekLatestFlushedTaskCount());
+        EXPECT_EQ(6u, ultCsr.peekLatestSentTaskCount());
+        EXPECT_EQ(latestFlushIsTaskCountUpdateOnly, ultCsr.isLatestFlushIsTaskCountUpdateOnly());
+        EXPECT_TRUE(ultCsr.lateMidThreadPreemptionStartSubmissionPending);
+        EXPECT_TRUE(ultCsr.isWalkerWithProfilingEnqueued);
+        ultCsr.lateMidThreadPreemptionStartSubmissionPending = false;
+        ultCsr.isWalkerWithProfilingEnqueued = false;
+
+        HardwareParse hwParser;
+        hwParser.parseCommands<FamilyType>(ultCsr.commandStream, commandStreamStart);
+        bool tagWritten = false;
+        if (isBcs) {
+            for (auto &cmd : findAll<MI_FLUSH_DW *>(hwParser.cmdList.begin(), hwParser.cmdList.end())) {
+                auto miFlush = genCmdCast<MI_FLUSH_DW *>(*cmd);
+                tagWritten |= miFlush->getDestinationAddress() == tagAddress && miFlush->getImmediateData() == 5u;
+            }
+        } else {
+            for (auto &cmd : findAll<PIPE_CONTROL *>(hwParser.cmdList.begin(), hwParser.cmdList.end())) {
+                auto pipeControl = genCmdCast<PIPE_CONTROL *>(*cmd);
+                tagWritten |= UnitTestHelper<FamilyType>::getPipeControlPostSyncAddress(*pipeControl) == tagAddress && pipeControl->getImmediateData() == 5u;
+            }
+        }
+        EXPECT_TRUE(tagWritten);
+    }
+    osContext->engineType = engineType;
+}
+
+HWTEST_F(CommandStreamReceiverHwTest, givenTagUpdateNotFittingInCommandStreamWhenFlushingTagUpdateForSubmittedTasksThenCommandStreamIsNotReplacedAndOutOfMemoryIsReturned) {
+    auto &ultCsr = pDevice->getUltCommandStreamReceiver<FamilyType>();
+    ultCsr.getCS(MemoryConstants::pageSize);
+    auto commandStreamAllocation = ultCsr.commandStream.getGraphicsAllocation();
+    ultCsr.commandStream.getSpace(ultCsr.commandStream.getAvailableSpace());
+    ultCsr.taskCount = 5u;
+    ultCsr.latestFlushedTaskCount = 3u;
+
+    EXPECT_EQ(SubmissionStatus::outOfMemory, ultCsr.flushTagUpdateForSubmittedTasks());
+
+    EXPECT_EQ(commandStreamAllocation, ultCsr.commandStream.getGraphicsAllocation());
+    EXPECT_EQ(5u, ultCsr.peekTaskCount());
+    EXPECT_EQ(3u, ultCsr.peekLatestFlushedTaskCount());
+}
+
+HWTEST_F(CommandStreamReceiverHwTest, givenFailingFlushWhenFlushingTagUpdateForSubmittedTasksThenErrorIsReturnedAndTaskCountsAreNotChanged) {
+    auto &ultCsr = pDevice->getUltCommandStreamReceiver<FamilyType>();
+    ultCsr.taskCount = 5u;
+    ultCsr.latestFlushedTaskCount = 3u;
+    ultCsr.latestSentTaskCount = 6u;
+    ultCsr.flushReturnValue = SubmissionStatus::outOfMemory;
+
+    EXPECT_EQ(SubmissionStatus::outOfMemory, ultCsr.flushTagUpdateForSubmittedTasks());
+
+    EXPECT_EQ(5u, ultCsr.peekTaskCount());
+    EXPECT_EQ(3u, ultCsr.peekLatestFlushedTaskCount());
+    EXPECT_EQ(6u, ultCsr.peekLatestSentTaskCount());
+}
+
 HWTEST_F(CommandStreamReceiverHwTest, whenFlushTagUpdateThenSetPassNumClients) {
     auto &ultCsr = pDevice->getUltCommandStreamReceiver<FamilyType>();
 
@@ -890,7 +967,7 @@ HWTEST2_F(CommandStreamReceiverHwTest,
 HWTEST_F(CommandStreamReceiverHwTest, givenFlushPipeControlWhenFlushWithoutStateCacheFlushThenExpectNoStateCacheFlushFlagsSet) {
     auto &commandStreamReceiver = pDevice->getUltCommandStreamReceiver<FamilyType>();
 
-    commandStreamReceiver.flushPipeControl(false);
+    commandStreamReceiver.flushPipeControl(false, true);
 
     EXPECT_FALSE(UnitTestHelper<FamilyType>::findStateCacheFlushPipeControl(commandStreamReceiver, commandStreamReceiver.commandStream));
 }

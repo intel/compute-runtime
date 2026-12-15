@@ -539,11 +539,18 @@ class UltCommandStreamReceiver : public CommandStreamReceiverHw<GfxFamily> {
     }
     SubmissionStatus flushTagUpdate() override {
         flushTagUpdateCalled = true;
-        auto ret = SubmissionStatus::success;
+        auto ret = flushTagUpdateResult;
         if (this->callFlushTagUpdate) {
             ret = CommandStreamReceiverHw<GfxFamily>::flushTagUpdate();
         }
         return ret;
+    }
+
+    bool isUpdateTagFromWaitEnabled() override {
+        if (this->updateTagFromWaitDisabled) {
+            return false;
+        }
+        return BaseClass::isUpdateTagFromWaitEnabled();
     }
 
     void initProgrammingFlags() override {
@@ -554,6 +561,13 @@ class UltCommandStreamReceiver : public CommandStreamReceiverHw<GfxFamily> {
     std::unique_lock<CommandStreamReceiver::MutexType> obtainUniqueOwnership() override {
         recursiveLockCounter++;
         return CommandStreamReceiverHw<GfxFamily>::obtainUniqueOwnership();
+    }
+
+    std::unique_lock<CommandStreamReceiver::MutexType> tryObtainUniqueOwnership() override {
+        if (tryObtainUniqueOwnershipFails) {
+            return std::unique_lock<CommandStreamReceiver::MutexType>();
+        }
+        return CommandStreamReceiverHw<GfxFamily>::tryObtainUniqueOwnership();
     }
 
     TaskCountType flushBcsTask(const BlitPropertiesContainer &blitPropertiesContainer, bool blocking, Device &device) override {
@@ -888,6 +902,9 @@ class UltCommandStreamReceiver : public CommandStreamReceiverHw<GfxFamily> {
     std::atomic_bool flushBatchedSubmissionsCalled = false;
     std::atomic_bool flushTagUpdateCalled = false;
     bool callFlushTagUpdate = true;
+    SubmissionStatus flushTagUpdateResult = SubmissionStatus::success;
+    bool updateTagFromWaitDisabled = false;
+    bool tryObtainUniqueOwnershipFails = false;
     bool callBaseStopDirectSubmission = true;
     bool initProgrammingFlagsCalled = false;
     bool multiOsContextCapable = false;

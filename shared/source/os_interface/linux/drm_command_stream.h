@@ -68,8 +68,10 @@ class DrmCommandStreamReceiver : public DeviceCommandStreamReceiver<GfxFamily> {
     MOCKABLE_VIRTUAL int exec(const BatchBuffer &batchBuffer, uint32_t vmHandleId, uint32_t drmContextId, uint32_t index);
     MOCKABLE_VIRTUAL void readBackAllocation(void *source);
     bool isUserFenceWaitActive();
+    bool flushTagsOfSubmittedTasks(ResidencyContainer &allocationsForResidency);
 
     static constexpr size_t initialExecStorageSize = 512;
+    static constexpr int64_t submittedTasksWaitTimeoutUs = 1'000'000;
 
     std::vector<BufferObject *> residency;
     std::vector<ExecObject> execObjectsStorage;

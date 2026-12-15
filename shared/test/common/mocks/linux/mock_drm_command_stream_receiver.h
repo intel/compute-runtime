@@ -37,6 +37,7 @@ class TestedDrmCommandStreamReceiver : public DrmCommandStreamReceiver<GfxFamily
     using CommandStreamReceiver::globalFenceAllocation;
     using CommandStreamReceiver::heaplessPrologProgrammed;
     using CommandStreamReceiver::immWritePostSyncWriteOffset;
+    using CommandStreamReceiver::latestFlushedTaskCount;
     using CommandStreamReceiver::latestSentTaskCount;
     using CommandStreamReceiver::makeResident;
     using CommandStreamReceiver::pushAllocationsForMakeResident;
@@ -122,6 +123,7 @@ class TestedDrmCommandStreamReceiver : public DrmCommandStreamReceiver<GfxFamily
     }
 
     ADDMETHOD(flushInternal, SubmissionStatus, true, SubmissionStatus::success, (const BatchBuffer &batchBuffer, ResidencyContainer &allocationsForResidency), (batchBuffer, allocationsForResidency));
+    ADDMETHOD(waitForCompletionWithTimeout, WaitStatus, true, WaitStatus::ready, (const WaitParams &params, TaskCountType taskCountToWait), (params, taskCountToWait));
 
     void readBackAllocation(void *source) override {
         latestReadBackAddress = source;

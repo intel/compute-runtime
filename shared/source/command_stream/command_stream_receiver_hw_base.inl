@@ -1315,26 +1315,69 @@ template <typename GfxFamily>
 inline SubmissionStatus CommandStreamReceiverHw<GfxFamily>::flushTagUpdate() {
     if (this->osContext != nullptr) {
         if (EngineHelpers::isBcs(this->osContext->getEngineType())) {
-            return this->flushMiFlushDW(false);
+            return this->flushMiFlushDW(false, true);
         } else {
-            return this->flushPipeControl(false);
+            return this->flushPipeControl(false, true);
         }
     }
     return SubmissionStatus::deviceUninitialized;
 }
 
 template <typename GfxFamily>
-inline SubmissionStatus CommandStreamReceiverHw<GfxFamily>::flushMiFlushDW(bool initializeProlog) {
+inline SubmissionStatus CommandStreamReceiverHw<GfxFamily>::flushTagUpdateForSubmittedTasks() {
+    const bool isBcs = EngineHelpers::isBcs(this->osContext->getEngineType());
+    const auto requiredSize = this->getCmdSizeForTagUpdate(isBcs);
+    if (this->commandStream.getGraphicsAllocation() != nullptr && this->commandStream.getAvailableSpace() < requiredSize) {
+        return SubmissionStatus::outOfMemory;
+    }
+    const TaskCountType latestFlushedTaskCountBeforeTagUpdate = this->latestFlushedTaskCount;
+    const TaskCountType latestSentTaskCountBeforeTagUpdate = this->latestSentTaskCount;
+    const bool latestFlushIsTaskCountUpdateOnlyBeforeTagUpdate = this->latestFlushIsTaskCountUpdateOnly;
+    const bool lateMidThreadPreemptionStartSubmissionPendingBeforeTagUpdate = this->lateMidThreadPreemptionStartSubmissionPending;
+    const bool pageTableManagerRegistersSubmissionPendingBeforeTagUpdate = this->pageTableManagerRegistersSubmissionPending;
+    const auto pendingSubmissionRequestsBeforeTagUpdate = this->peekPendingSubmissionRequests();
+
+    this->latestSentTaskCount = this->taskCount.load();
+    this->lateMidThreadPreemptionStartSubmissionPending = false;
+    this->pageTableManagerRegistersSubmissionPending = false;
+
+    const auto submissionStatus = isBcs ? this->flushMiFlushDW(false, false) : this->flushPipeControl(false, false);
+
+    this->latestSentTaskCount = latestSentTaskCountBeforeTagUpdate;
+    this->latestFlushIsTaskCountUpdateOnly = latestFlushIsTaskCountUpdateOnlyBeforeTagUpdate;
+    this->lateMidThreadPreemptionStartSubmissionPending = lateMidThreadPreemptionStartSubmissionPendingBeforeTagUpdate;
+    this->pageTableManagerRegistersSubmissionPending = pageTableManagerRegistersSubmissionPendingBeforeTagUpdate;
+    this->restorePendingSubmissionRequests(pendingSubmissionRequestsBeforeTagUpdate);
+    if (submissionStatus != SubmissionStatus::success) {
+        this->latestFlushedTaskCount = latestFlushedTaskCountBeforeTagUpdate;
+    }
+    return submissionStatus;
+}
+
+template <typename GfxFamily>
+size_t CommandStreamReceiverHw<GfxFamily>::getCmdSizeForTagUpdate(bool isBcs) const {
+    if (isBcs) {
+        const NEO::EncodeDummyBlitWaArgs waArgs{false, const_cast<RootDeviceEnvironment *>(&peekRootDeviceEnvironment())};
+        return MemorySynchronizationCommands<GfxFamily>::getSizeForSingleAdditionalSynchronization(NEO::FenceType::release, peekRootDeviceEnvironment()) +
+               EncodeMiFlushDW<GfxFamily>::getCommandSizeWithWa(waArgs) +
+               getCmdSizeForPageTableManagerRegisters();
+    }
+    return MemorySynchronizationCommands<GfxFamily>::getSizeForBarrierWithPostSyncOperation(peekRootDeviceEnvironment(), NEO::PostSyncMode::immediateData) +
+           this->getCmdSizeForPrologue() +
+           getCmdSizeForPageTableManagerRegisters();
+}
+
+template <typename GfxFamily>
+inline SubmissionStatus CommandStreamReceiverHw<GfxFamily>::flushMiFlushDW(bool initializeProlog, bool newTaskCount) {
     auto lock = obtainUniqueOwnership();
+    const TaskCountType tagValue = newTaskCount ? taskCount + 1 : taskCount.load();
 
     NEO::EncodeDummyBlitWaArgs waArgs{false, const_cast<RootDeviceEnvironment *>(&peekRootDeviceEnvironment())};
     MiFlushArgs args{waArgs};
     args.commandWithPostSync = true;
     args.notifyEnable = isUsedNotifyEnableForPostSync();
 
-    size_t requiredSize = MemorySynchronizationCommands<GfxFamily>::getSizeForSingleAdditionalSynchronization(NEO::FenceType::release, peekRootDeviceEnvironment()) +
-                          EncodeMiFlushDW<GfxFamily>::getCommandSizeWithWa(waArgs) +
-                          getCmdSizeForPageTableManagerRegisters();
+    size_t requiredSize = this->getCmdSizeForTagUpdate(true);
 
     if (initializeProlog) {
         requiredSize += getCmdsSizeForHardwareContext();
@@ -1351,18 +1394,19 @@ inline SubmissionStatus CommandStreamReceiverHw<GfxFamily>::flushMiFlushDW(bool 
 
     NEO::MemorySynchronizationCommands<GfxFamily>::addAdditionalSynchronization(commandStream, 0, NEO::FenceType::release, peekRootDeviceEnvironment());
 
-    EncodeMiFlushDW<GfxFamily>::programWithWa(commandStream, tagAllocation->getGpuAddress(), taskCount + 1, args);
+    EncodeMiFlushDW<GfxFamily>::programWithWa(commandStream, tagAllocation->getGpuAddress(), tagValue, args);
 
     makeResident(*tagAllocation);
 
-    auto submissionStatus = this->flushSmallTask(commandStream, commandStreamStart);
+    auto submissionStatus = this->flushSmallTask(commandStream, commandStreamStart, newTaskCount);
     this->latestFlushedTaskCount = taskCount.load();
     return submissionStatus;
 }
 
 template <typename GfxFamily>
-SubmissionStatus CommandStreamReceiverHw<GfxFamily>::flushPipeControl(bool stateCacheFlush) {
+SubmissionStatus CommandStreamReceiverHw<GfxFamily>::flushPipeControl(bool stateCacheFlush, bool newTaskCount) {
     auto lock = obtainUniqueOwnership();
+    const TaskCountType tagValue = newTaskCount ? taskCount + 1 : taskCount.load();
 
     PipeControlArgs args;
     args.dcFlushEnable = this->dcFlushSupport;
@@ -1377,8 +1421,7 @@ SubmissionStatus CommandStreamReceiverHw<GfxFamily>::flushPipeControl(bool state
         args.tlbInvalidation = this->isTlbFlushRequiredForStateCacheFlush();
     }
 
-    auto dispatchSize = MemorySynchronizationCommands<GfxFamily>::getSizeForBarrierWithPostSyncOperation(peekRootDeviceEnvironment(), NEO::PostSyncMode::immediateData) + this->getCmdSizeForPrologue() +
-                        getCmdSizeForPageTableManagerRegisters();
+    auto dispatchSize = this->getCmdSizeForTagUpdate(false);
 
     auto &commandStream = getCS(dispatchSize);
     auto commandStreamStart = commandStream.getUsed();
@@ -1390,13 +1433,13 @@ SubmissionStatus CommandStreamReceiverHw<GfxFamily>::flushPipeControl(bool state
     MemorySynchronizationCommands<GfxFamily>::addBarrierWithPostSyncOperation(commandStream,
                                                                               PostSyncMode::immediateData,
                                                                               getTagAllocation()->getGpuAddress(),
-                                                                              taskCount + 1,
+                                                                              tagValue,
                                                                               peekRootDeviceEnvironment(),
                                                                               args);
 
     makeResident(*tagAllocation);
 
-    auto submissionStatus = this->flushSmallTask(commandStream, commandStreamStart);
+    auto submissionStatus = this->flushSmallTask(commandStream, commandStreamStart, newTaskCount);
     this->latestFlushedTaskCount = taskCount.load();
     return submissionStatus;
 }
@@ -1426,7 +1469,7 @@ void CommandStreamReceiverHw<GfxFamily>::handlePageTableManagerRegistersSubmissi
 }
 
 template <typename GfxFamily>
-SubmissionStatus CommandStreamReceiverHw<GfxFamily>::flushSmallTask(LinearStream &commandStreamTask, size_t commandStreamStartTask) {
+SubmissionStatus CommandStreamReceiverHw<GfxFamily>::flushSmallTask(LinearStream &commandStreamTask, size_t commandStreamStartTask, bool newTaskCount) {
     void *endingCmdPtr = nullptr;
     programEndingCmd(commandStreamTask, &endingCmdPtr, isAnyDirectSubmissionEnabled(), false, EngineHelpers::isBcs(this->osContext->getEngineType()));
 
@@ -1451,6 +1494,10 @@ SubmissionStatus CommandStreamReceiverHw<GfxFamily>::flushSmallTask(LinearStream
                             nullptr, false, getThrottleFromPowerSavingUint(this->getUmdPowerHintValue()), QueueSliceCount::defaultSliceCount,
                             commandStreamTask.getUsed(), &commandStreamTask, endingCmdPtr, this->getNumClients(), true, false, true, true};
 
+    if (!newTaskCount) {
+        return flushHandler(batchBuffer, getResidencyAllocations());
+    }
+
     this->latestSentTaskCount = taskCount + 1;
     auto submissionStatus = flushHandler(batchBuffer, getResidencyAllocations());
     if (submissionStatus == SubmissionStatus::success) {
@@ -1462,7 +1509,7 @@ SubmissionStatus CommandStreamReceiverHw<GfxFamily>::flushSmallTask(LinearStream
 
 template <typename GfxFamily>
 SubmissionStatus CommandStreamReceiverHw<GfxFamily>::sendRenderStateCacheFlush() {
-    return this->flushPipeControl(true);
+    return this->flushPipeControl(true, true);
 }
 
 template <typename GfxFamily>
@@ -2709,7 +2756,7 @@ bool CommandStreamReceiverHw<GfxFamily>::submitDependencyUpdate(TagNodeBase *tag
             args);
     }
     makeResident(*(tag->getBaseGraphicsAllocation()->getDefaultGraphicsAllocation()));
-    auto submissionStatus = this->flushSmallTask(commandStream, commandStreamStart);
+    auto submissionStatus = this->flushSmallTask(commandStream, commandStreamStart, true);
     return submissionStatus == SubmissionStatus::success;
 }
 
@@ -2742,7 +2789,7 @@ void CommandStreamReceiverHw<GfxFamily>::submitLateMidThreadPreemptionStart() {
     dispatchLateMidThreadPreemptionStart(commandStream);
     makeResidentPreemptionAllocation();
 
-    this->flushSmallTask(commandStream, commandStreamStart);
+    this->flushSmallTask(commandStream, commandStreamStart, true);
 }
 
 template <typename GfxFamily>

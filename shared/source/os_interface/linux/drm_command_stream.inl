@@ -139,6 +139,13 @@ SubmissionStatus DrmCommandStreamReceiver<GfxFamily>::flush(BatchBuffer &batchBu
     }
 
     MemoryOperationsStatus retVal = memoryOperationsInterface->mergeWithResidencyContainer(this->osContext, allocationsForResidency);
+    if (retVal == MemoryOperationsStatus::outOfMemory &&
+        this->vmBindAvailable &&
+        !batchBuffer.taskCountUpdateOnly &&
+        this->isUpdateTagFromWaitEnabled() &&
+        this->flushTagsOfSubmittedTasks(allocationsForResidency)) {
+        retVal = memoryOperationsInterface->mergeWithResidencyContainer(this->osContext, allocationsForResidency);
+    }
     if (retVal != MemoryOperationsStatus::success) {
         if (retVal == MemoryOperationsStatus::outOfMemory) {
             return SubmissionStatus::outOfMemory;
@@ -424,6 +431,42 @@ bool DrmCommandStreamReceiver<GfxFamily>::isKmdWaitModeActive() {
 template <typename GfxFamily>
 inline bool DrmCommandStreamReceiver<GfxFamily>::isUserFenceWaitActive() {
     return (this->vmBindAvailable && useUserFenceWait);
+}
+
+template <typename GfxFamily>
+bool DrmCommandStreamReceiver<GfxFamily>::flushTagsOfSubmittedTasks(ResidencyContainer &allocationsForResidency) {
+    std::vector<std::pair<CommandStreamReceiver *, TaskCountType>> flushedCsrs;
+    if (this->peekLatestFlushedTaskCount() < this->peekTaskCount()) {
+        ResidencyContainer pendingAllocations;
+        pendingAllocations.swap(allocationsForResidency);
+        const auto submissionStatus = this->flushTagUpdateForSubmittedTasks();
+        allocationsForResidency.swap(pendingAllocations);
+        if (submissionStatus == SubmissionStatus::success) {
+            flushedCsrs.emplace_back(this, this->peekTaskCount());
+        }
+    }
+
+    for (const auto &engine : this->getMemoryManager()->getRegisteredEngines(this->rootDeviceIndex)) {
+        auto otherCsr = engine.commandStreamReceiver;
+        if (otherCsr == this) {
+            continue;
+        }
+        auto otherCsrLock = otherCsr->tryObtainUniqueOwnership();
+        if (otherCsrLock.owns_lock() &&
+            otherCsr->getResidencyAllocations().empty() &&
+            otherCsr->isUpdateTagFromWaitEnabled() &&
+            otherCsr->peekLatestFlushedTaskCount() < otherCsr->peekTaskCount() &&
+            otherCsr->flushTagUpdate() == SubmissionStatus::success) {
+            flushedCsrs.emplace_back(otherCsr, otherCsr->peekTaskCount());
+        }
+    }
+
+    bool anyTagUpdated = false;
+    for (const auto &[flushedCsr, flushedTaskCount] : flushedCsrs) {
+        const WaitParams waitParams{false, true, false, submittedTasksWaitTimeoutUs};
+        anyTagUpdated |= flushedCsr->waitForCompletionWithTimeout(waitParams, flushedTaskCount) == WaitStatus::ready;
+    }
+    return anyTagUpdated;
 }
 
 template <typename GfxFamily>

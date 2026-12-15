@@ -132,7 +132,8 @@ struct UltCommandStreamReceiverTest
                                     size_t startOffset = 0) {
         return commandStreamReceiver.flushSmallTask(
             commandStream,
-            startOffset);
+            startOffset,
+            true);
     }
 
     template <typename GfxFamily>

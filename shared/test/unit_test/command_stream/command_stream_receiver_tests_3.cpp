@@ -2752,13 +2752,13 @@ HWTEST_F(CommandStreamReceiverHwTest, givenAuxTableRegistersSubmissionFailureWhe
     commandStreamReceiver.pageTableManager.reset(pageTableManager);
 
     commandStreamReceiver.flushReturnValue = SubmissionStatus::outOfMemory;
-    EXPECT_EQ(SubmissionStatus::outOfMemory, commandStreamReceiver.flushMiFlushDW(false));
+    EXPECT_EQ(SubmissionStatus::outOfMemory, commandStreamReceiver.flushMiFlushDW(false, true));
     EXPECT_EQ(1u, pageTableManager->initContextAuxTableRegisterCalled);
     EXPECT_TRUE(commandStreamReceiver.isPageTableManagerInitializationRequired());
 
     commandStreamReceiver.flushReturnValue = SubmissionStatus::success;
     auto csrStreamStart = commandStreamReceiver.commandStream.getUsed();
-    EXPECT_EQ(SubmissionStatus::success, commandStreamReceiver.flushMiFlushDW(false));
+    EXPECT_EQ(SubmissionStatus::success, commandStreamReceiver.flushMiFlushDW(false, true));
 
     EXPECT_EQ(2u, pageTableManager->initContextAuxTableRegisterCalled);
     EXPECT_FALSE(commandStreamReceiver.isPageTableManagerInitializationRequired());
@@ -2862,7 +2862,7 @@ HWTEST_F(CommandStreamReceiverHwTest, givenPageTableManagerWhenFlushingPipeContr
     commandStreamReceiver.pageTableManager.reset(pageTableManager);
 
     auto usedSize = commandStreamReceiver.commandStream.getUsed();
-    EXPECT_EQ(SubmissionStatus::success, commandStreamReceiver.flushPipeControl(false));
+    EXPECT_EQ(SubmissionStatus::success, commandStreamReceiver.flushPipeControl(false, true));
 
     EXPECT_EQ(1u, pageTableManager->initContextAuxTableRegisterCalled);
     EXPECT_FALSE(commandStreamReceiver.isPageTableManagerInitializationRequired());
@@ -2870,7 +2870,7 @@ HWTEST_F(CommandStreamReceiverHwTest, givenPageTableManagerWhenFlushingPipeContr
     EXPECT_EQ(usedSize, commandStreamReceiver.latestFlushedBatchBuffer.startOffset);
 
     usedSize = commandStreamReceiver.commandStream.getUsed();
-    EXPECT_EQ(SubmissionStatus::success, commandStreamReceiver.flushPipeControl(false));
+    EXPECT_EQ(SubmissionStatus::success, commandStreamReceiver.flushPipeControl(false, true));
 
     EXPECT_EQ(1u, pageTableManager->initContextAuxTableRegisterCalled);
     EXPECT_EQ(0u, AuxTableLriWritingPageTableMngr<FamilyType>::countLris(commandStreamReceiver.commandStream, usedSize));
@@ -2883,7 +2883,7 @@ HWTEST_F(CommandStreamReceiverHwTest, givenPageTableManagerWhenFlushingMiFlushDw
     commandStreamReceiver.pageTableManager.reset(pageTableManager);
 
     auto usedSize = commandStreamReceiver.commandStream.getUsed();
-    EXPECT_EQ(SubmissionStatus::success, commandStreamReceiver.flushMiFlushDW(false));
+    EXPECT_EQ(SubmissionStatus::success, commandStreamReceiver.flushMiFlushDW(false, true));
 
     EXPECT_EQ(1u, pageTableManager->initContextAuxTableRegisterCalled);
     EXPECT_FALSE(commandStreamReceiver.isPageTableManagerInitializationRequired());
@@ -2897,12 +2897,12 @@ HWTEST_F(CommandStreamReceiverHwTest, givenAuxTableRegistersSubmissionFailureWhe
     commandStreamReceiver.pageTableManager.reset(pageTableManager);
 
     commandStreamReceiver.flushReturnValue = SubmissionStatus::outOfMemory;
-    EXPECT_EQ(SubmissionStatus::outOfMemory, commandStreamReceiver.flushPipeControl(false));
+    EXPECT_EQ(SubmissionStatus::outOfMemory, commandStreamReceiver.flushPipeControl(false, true));
     EXPECT_TRUE(commandStreamReceiver.isPageTableManagerInitializationRequired());
 
     commandStreamReceiver.flushReturnValue = SubmissionStatus::success;
     auto usedSize = commandStreamReceiver.commandStream.getUsed();
-    EXPECT_EQ(SubmissionStatus::success, commandStreamReceiver.flushPipeControl(false));
+    EXPECT_EQ(SubmissionStatus::success, commandStreamReceiver.flushPipeControl(false, true));
 
     EXPECT_EQ(2u, pageTableManager->initContextAuxTableRegisterCalled);
     EXPECT_FALSE(commandStreamReceiver.isPageTableManagerInitializationRequired());
@@ -2910,7 +2910,7 @@ HWTEST_F(CommandStreamReceiverHwTest, givenAuxTableRegistersSubmissionFailureWhe
 
     usedSize = commandStreamReceiver.commandStream.getUsed();
     commandStreamReceiver.flushReturnValue = SubmissionStatus::outOfMemory;
-    EXPECT_EQ(SubmissionStatus::outOfMemory, commandStreamReceiver.flushPipeControl(false));
+    EXPECT_EQ(SubmissionStatus::outOfMemory, commandStreamReceiver.flushPipeControl(false, true));
 
     EXPECT_FALSE(commandStreamReceiver.isPageTableManagerInitializationRequired());
     EXPECT_EQ(0u, AuxTableLriWritingPageTableMngr<FamilyType>::countLris(commandStreamReceiver.commandStream, usedSize));
