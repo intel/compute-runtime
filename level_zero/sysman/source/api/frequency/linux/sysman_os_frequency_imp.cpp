@@ -131,6 +131,13 @@ ze_result_t LinuxFrequencyImp::osFrequencyGetState(zes_freq_state_t *pState) {
 
     pSysfsAccess->clearFdCache();
 
+    result = getActual(pState->actual);
+    if (ZE_RESULT_SUCCESS != result) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr,
+                     "error@<%s> <getActual returned 0x%x>\n", NEO_FUNCTION_NAME, result);
+        pState->actual = -1;
+    }
+
     result = getRequest(pState->request);
     if (ZE_RESULT_SUCCESS != result) {
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr,
@@ -150,13 +157,6 @@ ze_result_t LinuxFrequencyImp::osFrequencyGetState(zes_freq_state_t *pState) {
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr,
                      "error@<%s> <getEfficient returned 0x%x>\n", NEO_FUNCTION_NAME, result);
         pState->efficient = -1;
-    }
-
-    result = getActual(pState->actual);
-    if (ZE_RESULT_SUCCESS != result) {
-        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr,
-                     "error@<%s> <getActual returned 0x%x>\n", NEO_FUNCTION_NAME, result);
-        pState->actual = -1;
     }
 
     result = getCurrentVoltage(pState->currentVoltage);

@@ -176,6 +176,17 @@ TEST_F(SysmanDeviceFrequencyFixtureXe, GivenValidFrequencyHandleWhenCallingZesFr
     }
 }
 
+TEST_F(SysmanDeviceFrequencyFixtureXe, GivenIdleGtThatIsWokenByReadingRequestFrequencyWhenCallingZesFrequencyGetStateThenZeroActualFrequencyIsReturned) {
+    auto handles = getFreqHandles(handleComponentCount);
+    for (auto handle : handles) {
+        sysfsAccess->mockGtIsIdle = true;
+        zes_freq_state_t state{ZES_STRUCTURE_TYPE_FREQ_STATE};
+        EXPECT_EQ(ZE_RESULT_SUCCESS, zesFrequencyGetState(handle, &state));
+        EXPECT_DOUBLE_EQ(request, state.request);
+        EXPECT_DOUBLE_EQ(0.0, state.actual);
+    }
+}
+
 TEST_F(SysmanDeviceFrequencyFixtureXe, GivenValidStatePointerWhenValidatingfrequencyGetStateWhenOneOfTheFrequencyStateThenNegativeValueIsReturned) {
     auto subDeviceCount = pLinuxSysmanImp->getSubDeviceCount();
     ze_bool_t onSubdevice = (subDeviceCount == 0) ? false : true;

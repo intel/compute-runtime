@@ -100,6 +100,7 @@ struct MockXeFrequencySysfsAccess : public L0::Sysman::SysFsAccessInterface {
     bool mockDetailedReasonReadSuccess = true;
     bool mockDirectoryExists = true;
     bool mockMediaDirectoryExists = true;
+    bool mockGtIsIdle = false;
 
     ze_result_t setValU32(const std::string file, uint32_t val) {
         if ((file.compare(throttleReasonStatusFile) == 0) || (file.compare(throttleReasonStatusFileMedia) == 0)) {
@@ -146,12 +147,13 @@ struct MockXeFrequencySysfsAccess : public L0::Sysman::SysFsAccessInterface {
             if (mockReadRequestResult != ZE_RESULT_SUCCESS) {
                 return mockReadRequestResult;
             }
+            mockGtIsIdle = false;
             val = mockRequest;
         } else if ((file.compare(actualFreqFile) == 0) || (file.compare(actualFreqFileMedia) == 0)) {
             if (mockReadActualResult != ZE_RESULT_SUCCESS) {
                 return mockReadActualResult;
             }
-            val = mockActual;
+            val = mockGtIsIdle ? 0.0 : mockActual;
         } else if ((file.compare(efficientFreqFile) == 0) || (file.compare(efficientFreqFileMedia) == 0)) {
             if (mockReadEfficientResult != ZE_RESULT_SUCCESS) {
                 return mockReadEfficientResult;
