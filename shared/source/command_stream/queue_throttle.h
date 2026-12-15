@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2020-2024 Intel Corporation
+ * Copyright (C) 2020-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -16,4 +16,5 @@ enum QueueThrottle : uint32_t {
 };
 
 QueueThrottle getThrottleFromPowerSavingUint(uint8_t value);
+QueueThrottle getSubmissionThrottle(QueueThrottle queueThrottle, uint8_t powerSavingValue);
 } // namespace NEO

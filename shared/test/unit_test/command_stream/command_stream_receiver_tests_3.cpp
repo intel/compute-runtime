@@ -2979,3 +2979,42 @@ HWTEST_F(CommandStreamReceiverHwTest, givenScratchAllocationFailureWhenReserving
 
     memoryManager->forceFailureInPrimaryAllocation = false;
 }
+
+HWTEST2_F(CommandStreamReceiverHwTest, givenImmediateDispatchFlagsWithThrottleWhenFlushImmediateTaskThenBatchBufferHasThisThrottle, IsAtLeastXeCore) {
+    auto &commandStreamReceiver = pDevice->getUltCommandStreamReceiver<FamilyType>();
+    const bool heapless = commandStreamReceiver.heaplessModeEnabled;
+    const bool heaplessPrologProgrammed = commandStreamReceiver.heaplessPrologProgrammed;
+    commandStreamReceiver.recordFlushedBatchBuffer = true;
+
+    for (const auto throttle : {QueueThrottle::LOW, QueueThrottle::HIGH, QueueThrottle::MEDIUM}) {
+        auto startOffset = commandStream.getUsed();
+        UnitTestHelper<FamilyType>::getSpaceAndInitWalkerCmd(commandStream, heapless);
+        immediateFlushTaskFlags.throttle = throttle;
+
+        if (heaplessPrologProgrammed) {
+            commandStreamReceiver.flushImmediateTaskHeapless(commandStream, startOffset, immediateFlushTaskFlags, *pDevice);
+        } else {
+            commandStreamReceiver.flushImmediateTask(commandStream, startOffset, immediateFlushTaskFlags, *pDevice);
+        }
+
+        EXPECT_EQ(throttle, commandStreamReceiver.latestFlushedBatchBuffer.throttle);
+    }
+}
+
+HWTEST_F(CommandStreamReceiverHwTest, givenBcsDispatchFlagsWithThrottleWhenFlushBcsTaskThenBatchBufferHasThisThrottle) {
+    MockOsContext mockOsContext(0, EngineDescriptorHelper::getDefaultDescriptor({aub_stream::EngineType::ENGINE_BCS, EngineUsage::regular}));
+    MockCsrHw<FamilyType> commandStreamReceiver(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
+    commandStreamReceiver.setupContext(mockOsContext);
+    commandStreamReceiver.initializeTagAllocation();
+    commandStreamReceiver.recordFlushedBatchBuffer = true;
+
+    for (const auto throttle : {QueueThrottle::LOW, QueueThrottle::HIGH, QueueThrottle::MEDIUM}) {
+        auto startOffset = commandStream.getUsed();
+        DispatchBcsFlags dispatchBcsFlags(false, false, false);
+        dispatchBcsFlags.throttle = throttle;
+
+        commandStreamReceiver.flushBcsTask(commandStream, startOffset, dispatchBcsFlags, pDevice->getHardwareInfo());
+
+        EXPECT_EQ(throttle, commandStreamReceiver.latestFlushedBatchBuffer.throttle);
+    }
+}

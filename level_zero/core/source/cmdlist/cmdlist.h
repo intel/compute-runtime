@@ -376,6 +376,8 @@ struct CommandList : _ze_command_list_handle_t {
     void setAdditionalBlitPropertiesFromMemoryCopyParams(NEO::BlitProperties &blitProperties, const CmdListMemoryCopyParams &memoryCopyParams) const;
 
     void setOrdinal(uint32_t ord) { ordinal = ord; }
+    NEO::QueueThrottle getQueueThrottle() const { return this->queueThrottle; }
+    void setQueueThrottle(NEO::QueueThrottle throttle) { this->queueThrottle = throttle; }
     void setCommandListPerThreadScratchSize(uint32_t slotId, uint32_t size) {
         UNRECOVERABLE_IF(slotId > 1);
         commandListPerThreadScratchSize[slotId] = size;

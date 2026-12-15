@@ -313,6 +313,33 @@ HWTEST_F(CommandQueueSynchronizeTest, givenLowThrottleHintWhenCallingSynchronize
     queue->destroy();
 }
 
+HWTEST_F(CommandQueueSynchronizeTest, givenThrottleHintWhenExecutingCommandListsThenSubmissionUsesQueueThrottle) {
+    for (const auto throttle : {NEO::QueueThrottle::LOW, NEO::QueueThrottle::HIGH}) {
+        L0::ze_queue_throttle_ext_desc_t throttleDesc;
+        throttleDesc.throttle = throttle;
+        ze_command_queue_desc_t desc = {};
+        desc.pNext = &throttleDesc;
+        ze_command_queue_handle_t commandQueue = {};
+        ASSERT_EQ(ZE_RESULT_SUCCESS, context->createCommandQueue(device, &desc, &commandQueue));
+        auto queue = L0::CommandQueue::fromHandle(commandQueue);
+
+        auto csr = static_cast<NEO::UltCommandStreamReceiver<FamilyType> *>(queue->getCsr());
+        csr->recordFlushedBatchBuffer = true;
+        csr->latestFlushedBatchBuffer.throttle = NEO::QueueThrottle::MEDIUM;
+
+        ze_result_t returnValue;
+        std::unique_ptr<L0::CommandList> commandList(L0::CommandList::create(device, NEO::EngineGroupType::compute, 0u, returnValue, false));
+        ASSERT_NE(nullptr, commandList);
+        commandList->close();
+        auto commandListHandle = commandList->toHandle();
+        CommandListExecutionInternalOptions internalOptions = {};
+        EXPECT_EQ(ZE_RESULT_SUCCESS, queue->executeCommandLists(1, &commandListHandle, nullptr, internalOptions));
+
+        EXPECT_EQ(throttle, csr->latestFlushedBatchBuffer.throttle);
+        queue->destroy();
+    }
+}
+
 HWTEST_F(CommandQueueSynchronizeTest, givenLowThrottleHintWhenCallingSynchronizeWithFiniteTimeoutThenKmdWaitIsNotUsed) {
     auto csr = std::unique_ptr<SynchronizeCsr<FamilyType>>(new SynchronizeCsr<FamilyType>(*device->getNEODevice()->getExecutionEnvironment(),
                                                                                           device->getNEODevice()->getDeviceBitfield()));

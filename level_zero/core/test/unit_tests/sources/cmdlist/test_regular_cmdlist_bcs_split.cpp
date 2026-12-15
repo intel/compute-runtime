@@ -7,6 +7,7 @@
 
 #include "shared/test/common/cmd_parse/gen_cmd_parse.h"
 #include "shared/test/common/helpers/unit_test_helper.h"
+#include "shared/test/common/libult/ult_command_stream_receiver.h"
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/mocks/mock_memory_manager.h"
 #include "shared/test/common/test_macros/hw_test.h"
@@ -305,6 +306,48 @@ HWTEST2_F(RegularCmdListBcsSplitTests, givenRegularCmdListWhenExecuteCommandList
 
     for (auto i = 0u; i < cmdList->subCmdListsForRecordedBcsSplit.size(); i++) {
         EXPECT_NE(0u, static_cast<WhiteBox<CommandList> *>(bcsSplit->cmdLists[i])->cmdQImmediate->getTaskCount());
+    }
+}
+
+HWTEST2_F(RegularCmdListBcsSplitTests, givenQueueThrottleAndSplitCmdListsWithOtherThrottleWhenExecutingRecordedBcsSplitThenSubCopiesAreSubmittedWithQueueThrottle, IsAtLeastXeHpcCore) {
+    auto cmdList = createBcsSplitRegularCmdList<FamilyType::gfxCoreFamily>();
+
+    auto bcsSplit = static_cast<Device *>(device)->bcsSplit.get();
+
+    constexpr size_t totalSize = 32 * MemoryConstants::megaByte;
+    constexpr size_t perEngineMaxSize = 8 * MemoryConstants::megaByte;
+
+    cmdList->getRegularCmdListsForSplit(totalSize, perEngineMaxSize, bcsSplit->cmdLists.size());
+    cmdList->close();
+    ASSERT_FALSE(cmdList->subCmdListsForRecordedBcsSplit.empty());
+
+    ze_command_queue_desc_t desc = {};
+    desc.flags = ZE_COMMAND_QUEUE_FLAG_IN_ORDER;
+
+    auto csr = device->getNEODevice()->getEngine(device->getProductHelper().getDefaultCopyEngine(), EngineUsage::regular).commandStreamReceiver;
+
+    auto mockCmdQ = makeZeUniquePtr<MockCommandQueueHw<FamilyType::gfxCoreFamily>>(device, csr, &desc);
+    mockCmdQ->initialize(true, false, false);
+
+    auto handle = cmdList->toHandle();
+
+    for (const auto throttle : {NEO::QueueThrottle::LOW, NEO::QueueThrottle::HIGH, NEO::QueueThrottle::MEDIUM}) {
+        const auto staleThrottle = (throttle == NEO::QueueThrottle::HIGH) ? NEO::QueueThrottle::LOW : NEO::QueueThrottle::HIGH;
+        mockCmdQ->setQueueThrottle(throttle);
+        for (auto i = 0u; i < cmdList->subCmdListsForRecordedBcsSplit.size(); i++) {
+            bcsSplit->cmdLists[i]->setQueueThrottle(staleThrottle);
+            auto ultCsr = static_cast<NEO::UltCommandStreamReceiver<FamilyType> *>(bcsSplit->cmdLists[i]->getCsr(false));
+            ultCsr->recordFlushedBatchBuffer = true;
+            ultCsr->latestFlushedBatchBuffer.throttle = staleThrottle;
+        }
+
+        CommandListExecutionInternalOptions internalOptions = {};
+        EXPECT_EQ(ZE_RESULT_SUCCESS, mockCmdQ->executeCommandLists(1, &handle, nullptr, internalOptions));
+
+        for (auto i = 0u; i < cmdList->subCmdListsForRecordedBcsSplit.size(); i++) {
+            auto ultCsr = static_cast<NEO::UltCommandStreamReceiver<FamilyType> *>(bcsSplit->cmdLists[i]->getCsr(false));
+            EXPECT_EQ(throttle, ultCsr->latestFlushedBatchBuffer.throttle);
+        }
     }
 }
 

@@ -312,7 +312,10 @@ ze_result_t CommandQueue::dispatchRecordedBcsSplit(CommandList *commandList, con
         internalOptions.countersCrossSyncContainer = preparePatchPreambleCrossSyncForSubCmdList(commandList, subCmdList, ctx);
 
         auto subCmdListHandle = subCmdList->toHandle();
-        auto result = splitCmdLists[engineIndex]->appendCommandLists(1, &subCmdListHandle, nullptr, 0, nullptr, internalOptions);
+        auto splitCmdList = splitCmdLists[engineIndex];
+        auto splitCsrLock = splitCmdList->getCsr(false)->obtainUniqueOwnership();
+        splitCmdList->setQueueThrottle(this->queueThrottle);
+        auto result = splitCmdList->appendCommandLists(1, &subCmdListHandle, nullptr, 0, nullptr, internalOptions);
         if (result != ZE_RESULT_SUCCESS) {
             return result;
         }
@@ -385,7 +388,7 @@ NEO::SubmissionStatus CommandQueue::submitBatchBuffer(size_t offset, void *endin
     UNRECOVERABLE_IF(csr == nullptr);
 
     NEO::BatchBuffer batchBuffer(this->startingCmdBuffer->getGraphicsAllocation(), offset, 0, 0, nullptr, false,
-                                 NEO::getThrottleFromPowerSavingUint(csr->getUmdPowerHintValue()), NEO::QueueSliceCount::defaultSliceCount,
+                                 NEO::getSubmissionThrottle(this->queueThrottle, csr->getUmdPowerHintValue()), NEO::QueueSliceCount::defaultSliceCount,
                                  this->startingCmdBuffer->getUsed(), this->startingCmdBuffer, endingCmdPtr, csr->getNumClients(), true, false, true, false);
     batchBuffer.disableFlatRingBuffer = true;
 

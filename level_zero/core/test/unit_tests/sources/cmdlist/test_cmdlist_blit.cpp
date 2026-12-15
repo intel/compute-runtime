@@ -1746,6 +1746,28 @@ HWTEST2_F(AggregatedBcsSplitTests, givenEventAllocationWhenAppendCalledThenMakeR
     context->freeMem(ptr);
 }
 
+HWTEST2_F(AggregatedBcsSplitTests, givenCmdListWithQueueThrottleWhenSplitCopyIsAppendedThenSubCopiesAreSubmittedWithThisThrottle, IsAtLeastXeHpcCore) {
+    auto ptr = allocHostMem();
+
+    for (const auto throttle : {NEO::QueueThrottle::LOW, NEO::QueueThrottle::HIGH}) {
+        cmdList->setQueueThrottle(throttle);
+        for (auto &subCmdList : bcsSplit->cmdLists) {
+            auto ultCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(subCmdList->getCsr(false));
+            ultCsr->recordFlushedBatchBuffer = true;
+            ultCsr->latestFlushedBatchBuffer.throttle = NEO::QueueThrottle::MEDIUM;
+        }
+
+        EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList->appendMemoryCopy(ptr, ptr, copySize, nullptr, 0, nullptr, copyParams));
+
+        for (auto &subCmdList : bcsSplit->cmdLists) {
+            auto ultCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(subCmdList->getCsr(false));
+            EXPECT_EQ(throttle, ultCsr->latestFlushedBatchBuffer.throttle);
+        }
+    }
+
+    context->freeMem(ptr);
+}
+
 HWTEST2_F(AggregatedBcsSplitTests, givenAggregatedEventWithMatchingCounterValueWhenAppendCopyCalledThenDontUseSubCopyEvents, IsAtLeastXeHpcCore) {
     using MI_FLUSH_DW = typename FamilyType::MI_FLUSH_DW;
     using MI_ATOMIC = typename FamilyType::MI_ATOMIC;

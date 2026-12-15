@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/source/command_container/command_encoder.h"
 #include "shared/source/command_stream/queue_throttle.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/libult/ult_command_stream_receiver.h"
@@ -149,6 +150,49 @@ HWTEST_F(CommandListThrottleHostSynchronizeTests, givenInOrderImmediateCommandLi
     ASSERT_EQ(1u, csr->waitForTaskCountWithKmdNotifyInputParams.size());
     EXPECT_EQ(1u, csr->waitForTaskCountWithKmdNotifyInputParams[0].taskCountToWait);
     EXPECT_EQ(NEO::QueueThrottle::LOW, csr->waitForTaskCountWithKmdNotifyInputParams[0].throttle);
+}
+
+struct CommandListThrottleSubmissionTests : public CommandListThrottleTests {
+    template <typename FamilyType>
+    void expectSubmissionWithQueueThrottle(NEO::EngineGroupType engineGroupType) {
+        for (const auto throttle : {NEO::QueueThrottle::LOW, NEO::QueueThrottle::HIGH}) {
+            ze_queue_throttle_ext_desc_t throttleDesc;
+            throttleDesc.throttle = throttle;
+
+            ze_command_queue_desc_t desc = {};
+            desc.stype = ZE_STRUCTURE_TYPE_COMMAND_QUEUE_DESC;
+            desc.pNext = &throttleDesc;
+
+            ze_result_t returnValue;
+            std::unique_ptr<L0::CommandList> commandList(CommandList::createImmediate(device, &desc, false, engineGroupType, returnValue));
+            ASSERT_NE(nullptr, commandList);
+
+            auto csr = static_cast<NEO::UltCommandStreamReceiver<FamilyType> *>(commandList->getCsr(false));
+            csr->recordFlushedBatchBuffer = true;
+            csr->latestFlushedBatchBuffer.throttle = NEO::QueueThrottle::MEDIUM;
+
+            auto &commandListImmediate = static_cast<MockCommandListImmediate<FamilyType::gfxCoreFamily> &>(*commandList);
+            NEO::EncodeNoop<FamilyType>::emitNoop(*commandListImmediate.getCmdContainer().getCommandStream(), sizeof(uint32_t));
+            ASSERT_EQ(ZE_RESULT_SUCCESS, commandListImmediate.executeCommandListImmediateWithFlushTask(false, false, false, NEO::AppendOperations::nonKernel, false, false, nullptr, nullptr));
+
+            EXPECT_EQ(throttle, csr->latestFlushedBatchBuffer.throttle);
+        }
+    }
+};
+
+HWTEST_F(CommandListThrottleSubmissionTests, givenComputeImmediateCommandListWithThrottleWhenAppendingThenSubmissionUsesQueueThrottle) {
+    expectSubmissionWithQueueThrottle<FamilyType>(NEO::EngineGroupType::renderCompute);
+}
+
+HWTEST2_F(CommandListThrottleSubmissionTests, givenComputeImmediateCommandListWithThrottleAndImmediateFlushTaskDisabledWhenAppendingThenSubmissionUsesQueueThrottle, IsAtMostXe3Core) {
+    DebugManagerStateRestore restorer;
+    NEO::debugManager.flags.UseImmediateFlushTask.set(0);
+
+    expectSubmissionWithQueueThrottle<FamilyType>(NEO::EngineGroupType::renderCompute);
+}
+
+HWTEST_F(CommandListThrottleSubmissionTests, givenCopyImmediateCommandListWithThrottleWhenAppendingThenSubmissionUsesQueueThrottle) {
+    expectSubmissionWithQueueThrottle<FamilyType>(NEO::EngineGroupType::copy);
 }
 
 struct CommandListBatteryAwareHostSynchronizeTests : public CommandListThrottleHostSynchronizeTests {

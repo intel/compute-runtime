@@ -173,6 +173,13 @@ TEST(DirectSubmissionControllerTests, givenPowerSavingUintWhenCallingGetThrottle
     EXPECT_EQ(QueueThrottle::LOW, getThrottleFromPowerSavingUint(100u));
 }
 
+TEST(DirectSubmissionControllerTests, givenQueueThrottleAndPowerSavingUintWhenCallingGetSubmissionThrottleThenPowerSavingForcesLowAndOtherwiseQueueThrottleIsReturned) {
+    for (const auto queueThrottle : {QueueThrottle::LOW, QueueThrottle::MEDIUM, QueueThrottle::HIGH}) {
+        EXPECT_EQ(queueThrottle, getSubmissionThrottle(queueThrottle, 0u));
+        EXPECT_EQ(QueueThrottle::LOW, getSubmissionThrottle(queueThrottle, 1u));
+    }
+}
+
 TEST(DirectSubmissionControllerTests, givenDirectSubmissionControllerWhenEnqueueWaitForPagingFenceThenWaitInQueue) {
     MockExecutionEnvironment executionEnvironment;
     executionEnvironment.prepareRootDeviceEnvironments(1);

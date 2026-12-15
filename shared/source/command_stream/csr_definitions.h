@@ -49,6 +49,7 @@ struct DispatchBcsFlags {
     LinearStream *optionalEpilogueCmdStream = nullptr;
     size_t optionalEpilogueCmdStreamStartOffset = 0u;
     AppendOperations dispatchOperation = AppendOperations::none;
+    QueueThrottle throttle = QueueThrottle::MEDIUM;
     bool flushTaskCount = false;
     bool hasStallingCmds = false;
     bool hasRelaxedOrderingDependencies = false;
@@ -143,6 +144,7 @@ struct ImmediateDispatchFlags {
     bool hasStallingCmds = false;
     bool isWalkerWithProfilingEnqueued = false;
     bool hasMidThreadPreemptionKernel = false;
+    QueueThrottle throttle = QueueThrottle::MEDIUM;
 };
 
 } // namespace NEO

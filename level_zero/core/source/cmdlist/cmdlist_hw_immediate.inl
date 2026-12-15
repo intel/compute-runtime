@@ -286,6 +286,7 @@ NEO::CompletionStamp CommandListCoreFamilyImmediate<gfxCoreFamily>::flushBcsTask
     dispatchBcsFlags.optionalEpilogueCmdStream = getOptionalEpilogueCmdStream(&cmdStreamTask, appendOperation);
     dispatchBcsFlags.optionalEpilogueCmdStreamStartOffset = this->cmdListCurrentStartOffset;
     dispatchBcsFlags.dispatchOperation = appendOperation;
+    dispatchBcsFlags.throttle = this->queueThrottle;
 
     CommandList::storeReferenceTsToMappedEvents(true);
 
@@ -426,17 +427,18 @@ NEO::CompletionStamp CommandListCoreFamilyImmediate<gfxCoreFamily>::flushImmedia
     NEO::LinearStream *optionalEpilogueCmdStream = getOptionalEpilogueCmdStream(&cmdStreamTask, appendOperation);
 
     NEO::ImmediateDispatchFlags dispatchFlags{
-        &this->requiredStreamState,          // requiredState
-        sshCpuPointer,                       // sshCpuBase
-        optionalEpilogueCmdStream,           // optionalEpilogueCmdStream
-        this->cmdListCurrentStartOffset,     // optionalEpilogueCmdStreamStartOffset
-        appendOperation,                     // dispatchOperation
-        this->isSyncModeQueue,               // blockingAppend
-        requireTaskCountUpdate,              // requireTaskCountUpdate
-        hasRelaxedOrderingDependencies,      // hasRelaxedOrderingDependencies
-        hasStallingCmds,                     // hasStallingCmds
-        this->isWalkerWithProfilingEnqueued, // isWalkerWithProfilingEnqueued
-        this->hasMidThreadPreemptionKernel() // hasMidThreadPreemptionKernel
+        &this->requiredStreamState,           // requiredState
+        sshCpuPointer,                        // sshCpuBase
+        optionalEpilogueCmdStream,            // optionalEpilogueCmdStream
+        this->cmdListCurrentStartOffset,      // optionalEpilogueCmdStreamStartOffset
+        appendOperation,                      // dispatchOperation
+        this->isSyncModeQueue,                // blockingAppend
+        requireTaskCountUpdate,               // requireTaskCountUpdate
+        hasRelaxedOrderingDependencies,       // hasRelaxedOrderingDependencies
+        hasStallingCmds,                      // hasStallingCmds
+        this->isWalkerWithProfilingEnqueued,  // isWalkerWithProfilingEnqueued
+        this->hasMidThreadPreemptionKernel(), // hasMidThreadPreemptionKernel
+        this->queueThrottle                   // throttle
     };
     this->isWalkerWithProfilingEnqueued = false;
     CommandList::storeReferenceTsToMappedEvents(true);
@@ -461,16 +463,18 @@ NEO::CompletionStamp CommandListCoreFamilyImmediate<gfxCoreFamily>::flushImmedia
     NEO::LinearStream *optionalEpilogueCmdStream = getOptionalEpilogueCmdStream(&cmdStreamTask, appendOperation);
 
     NEO::ImmediateDispatchFlags dispatchFlags{
-        nullptr,                            // requiredState
-        sshCpuPointer,                      // sshCpuBase
-        optionalEpilogueCmdStream,          // optionalEpilogueCmdStream
-        this->cmdListCurrentStartOffset,    // optionalEpilogueCmdStreamStartOffset
-        appendOperation,                    // dispatchOperation
-        this->isSyncModeQueue,              // blockingAppend
-        requireTaskCountUpdate,             // requireTaskCountUpdate
-        hasRelaxedOrderingDependencies,     // hasRelaxedOrderingDependencies
-        hasStallingCmds,                    // hasStallingCmds
-        this->isWalkerWithProfilingEnqueued // isWalkerWithProfilingEnqueued
+        nullptr,                             // requiredState
+        sshCpuPointer,                       // sshCpuBase
+        optionalEpilogueCmdStream,           // optionalEpilogueCmdStream
+        this->cmdListCurrentStartOffset,     // optionalEpilogueCmdStreamStartOffset
+        appendOperation,                     // dispatchOperation
+        this->isSyncModeQueue,               // blockingAppend
+        requireTaskCountUpdate,              // requireTaskCountUpdate
+        hasRelaxedOrderingDependencies,      // hasRelaxedOrderingDependencies
+        hasStallingCmds,                     // hasStallingCmds
+        this->isWalkerWithProfilingEnqueued, // isWalkerWithProfilingEnqueued
+        false,                               // hasMidThreadPreemptionKernel
+        this->queueThrottle                  // throttle
     };
     this->isWalkerWithProfilingEnqueued = false;
     CommandList::storeReferenceTsToMappedEvents(true);
@@ -486,35 +490,35 @@ NEO::CompletionStamp CommandListCoreFamilyImmediate<gfxCoreFamily>::flushRegular
     auto csr = getCsr(false);
 
     NEO::DispatchFlags dispatchFlags(
-        nullptr,                                                          // barrierTimestampPacketNodes
-        {},                                                               // pipelineSelectArgs
-        nullptr,                                                          // flushStampReference
-        NEO::getThrottleFromPowerSavingUint(csr->getUmdPowerHintValue()), // throttle
-        this->getCommandListPreemptionMode(),                             // preemptionMode
-        GrfConfig::notApplicable,                                         // numGrfRequired
-        NEO::L3CachingSettings::l3CacheOn,                                // l3CacheSettings
-        NEO::ThreadArbitrationPolicy::NotPresent,                         // threadArbitrationPolicy
-        NEO::AdditionalKernelExecInfo::notApplicable,                     // additionalKernelExecInfo
-        NEO::KernelExecutionType::notApplicable,                          // kernelExecutionType
-        NEO::MemoryCompressionState::notApplicable,                       // memoryCompressionState
-        NEO::QueueSliceCount::defaultSliceCount,                          // sliceCount
-        this->isSyncModeQueue,                                            // blocking
-        this->isSyncModeQueue,                                            // dcFlush
-        this->getCommandListSLMEnable(),                                  // useSLM
-        this->isSyncModeQueue || requireTaskCountUpdate,                  // guardCommandBufferWithPipeControl
-        false,                                                            // gsba32BitRequired
-        false,                                                            // lowPriority
-        true,                                                             // implicitFlush
-        csr->isNTo1SubmissionModelEnabled(),                              // outOfOrderExecutionAllowed
-        false,                                                            // epilogueRequired
-        this->device->getNEODevice()->getNumGenericSubDevices() > 1,      // areMultipleSubDevicesInContext
-        false,                                                            // memoryMigrationRequired
-        false,                                                            // textureCacheFlush
-        hasStallingCmds,                                                  // hasStallingCmds
-        hasRelaxedOrderingDependencies,                                   // hasRelaxedOrderingDependencies
-        false,                                                            // stateCacheInvalidation
-        false,                                                            // isStallingCommandsOnNextFlushRequired
-        false                                                             // isDcFlushRequiredOnStallingCommandsOnNextFlush
+        nullptr,                                                                      // barrierTimestampPacketNodes
+        {},                                                                           // pipelineSelectArgs
+        nullptr,                                                                      // flushStampReference
+        NEO::getSubmissionThrottle(this->queueThrottle, csr->getUmdPowerHintValue()), // throttle
+        this->getCommandListPreemptionMode(),                                         // preemptionMode
+        GrfConfig::notApplicable,                                                     // numGrfRequired
+        NEO::L3CachingSettings::l3CacheOn,                                            // l3CacheSettings
+        NEO::ThreadArbitrationPolicy::NotPresent,                                     // threadArbitrationPolicy
+        NEO::AdditionalKernelExecInfo::notApplicable,                                 // additionalKernelExecInfo
+        NEO::KernelExecutionType::notApplicable,                                      // kernelExecutionType
+        NEO::MemoryCompressionState::notApplicable,                                   // memoryCompressionState
+        NEO::QueueSliceCount::defaultSliceCount,                                      // sliceCount
+        this->isSyncModeQueue,                                                        // blocking
+        this->isSyncModeQueue,                                                        // dcFlush
+        this->getCommandListSLMEnable(),                                              // useSLM
+        this->isSyncModeQueue || requireTaskCountUpdate,                              // guardCommandBufferWithPipeControl
+        false,                                                                        // gsba32BitRequired
+        false,                                                                        // lowPriority
+        true,                                                                         // implicitFlush
+        csr->isNTo1SubmissionModelEnabled(),                                          // outOfOrderExecutionAllowed
+        false,                                                                        // epilogueRequired
+        this->device->getNEODevice()->getNumGenericSubDevices() > 1,                  // areMultipleSubDevicesInContext
+        false,                                                                        // memoryMigrationRequired
+        false,                                                                        // textureCacheFlush
+        hasStallingCmds,                                                              // hasStallingCmds
+        hasRelaxedOrderingDependencies,                                               // hasRelaxedOrderingDependencies
+        false,                                                                        // stateCacheInvalidation
+        false,                                                                        // isStallingCommandsOnNextFlushRequired
+        false                                                                         // isDcFlushRequiredOnStallingCommandsOnNextFlush
     );
 
     dispatchFlags.isWalkerWithProfilingEnqueued = this->getAndClearIsWalkerWithProfilingEnqueued();

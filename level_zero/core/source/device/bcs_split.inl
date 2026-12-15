@@ -66,6 +66,7 @@ ze_result_t BcsSplit::appendImmediateSplitCall(CommandListCoreFamilyImmediate<gf
         auto subCmdList = static_cast<CommandListCoreFamilyImmediate<gfxCoreFamily> *>(cmdListsForSplit[i]);
 
         auto lock = subCmdList->getCsr(false)->obtainUniqueOwnership();
+        subCmdList->setQueueThrottle(cmdList->getQueueThrottle());
 
         auto spaceCheckStatus = subCmdList->checkAvailableSpace(numWaitEvents, hasRelaxedOrderingDependencies, estimatedCmdBufferSize, false);
         if (spaceCheckStatus != ZE_RESULT_SUCCESS) {
