@@ -8,11 +8,9 @@
 #include "shared/source/helpers/driver_model_type.h"
 #include "shared/source/os_interface/device_factory.h"
 #include "shared/source/os_interface/linux/hw_device_id.h"
-#include "shared/source/os_interface/os_interface.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/mocks/mock_execution_environment.h"
-#include "shared/test/common/os_interface/linux/drm_mock_extended.h"
 #include "shared/test/common/os_interface/windows/mock_wddm_memory_manager.h"
 
 #include "level_zero/core/source/cache/cache_reservation.h"
@@ -220,11 +218,6 @@ struct ZeDeviceCacheReservationTest : public ::testing::Test {
         driverHandle = std::make_unique<Mock<L0::DriverHandle>>();
         driverHandle->initialize(std::move(devices));
         device = driverHandle->devices[0];
-
-        auto &rootDeviceEnvironment{neoDevice->getRootDeviceEnvironmentRef()};
-        rootDeviceEnvironment.osInterface.reset(new NEO::OSInterface);
-        mockDriverModel = new DrmMockExtended(rootDeviceEnvironment);
-        rootDeviceEnvironment.osInterface->setDriverModel(std::unique_ptr<DriverModel>(mockDriverModel));
     }
 
     void TearDown() override {
@@ -232,7 +225,6 @@ struct ZeDeviceCacheReservationTest : public ::testing::Test {
         execEnv->decRefInternal();
     }
 
-    DrmMockExtended *mockDriverModel = nullptr;
     std::unique_ptr<Mock<L0::DriverHandle>> driverHandle;
     NEO::ExecutionEnvironment *execEnv;
     NEO::Device *neoDevice = nullptr;
@@ -338,18 +330,6 @@ TEST_F(ZeDeviceCacheReservationTest, WhenCallingZeDeviceReserveCacheExtFailsToRe
     }
 }
 
-TEST_F(ZeDeviceCacheReservationTest, givenNonDrmDriverModelWhenCallingZeDeviceReserveCacheExtThenUnsupportedFeatureFlagReturned) {
-    size_t cacheLevel = 3;
-    size_t cacheReservationSize = 1024;
-
-    auto mockCacheReservation = new MockCacheReservation(*device, true);
-    static_cast<Device *>(device)->cacheReservation.reset(mockCacheReservation);
-    mockDriverModel->getDriverModelTypeCallBase = false;
-
-    auto result = zeDeviceReserveCacheExt(device->toHandle(), cacheLevel, cacheReservationSize);
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
-}
-
 TEST_F(ZeDeviceCacheReservationTest, WhenCallingZeDeviceSetCacheAdviceExtWithDefaultCacheRegionThenDriverShouldDefaultToNonReservedRegion) {
     auto mockCacheReservation = new MockCacheReservation(*device, true);
     static_cast<Device *>(device)->cacheReservation.reset(mockCacheReservation);
@@ -362,19 +342,6 @@ TEST_F(ZeDeviceCacheReservationTest, WhenCallingZeDeviceSetCacheAdviceExtWithDef
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
 
     EXPECT_EQ(ze_cache_ext_region_t::ZE_CACHE_EXT_REGION_ZE_CACHE_NON_RESERVED_REGION, mockCacheReservation->receivedCacheRegion);
-}
-
-TEST_F(ZeDeviceCacheReservationTest, givenNonDrmDriverModelWhenCallingZeDeviceSetCacheAdviceExtThenUnsupportedFeatureFlagReturned) {
-    auto mockCacheReservation = new MockCacheReservation(*device, true);
-    static_cast<Device *>(device)->cacheReservation.reset(mockCacheReservation);
-
-    void *ptr = reinterpret_cast<void *>(0x123456789);
-    size_t regionSize = 512;
-    ze_cache_ext_region_t cacheRegion = ze_cache_ext_region_t::ZE_CACHE_EXT_REGION_ZE_CACHE_REGION_DEFAULT;
-    mockDriverModel->getDriverModelTypeCallBase = false;
-
-    auto result = zeDeviceSetCacheAdviceExt(device->toHandle(), ptr, regionSize, cacheRegion);
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
 }
 
 TEST_F(ZeDeviceCacheReservationTest, WhenCallingZeDeviceSetCacheAdviceExtOnDeviceWithNoSupportForCacheReservationThenReturnErrorUnsupportedFeature) {

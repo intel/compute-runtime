@@ -71,7 +71,8 @@ class CacheReservationFixture : public DeviceFixture {
         rootDeviceEnvironment.osInterface->setDriverModel(std::unique_ptr<DriverModel>(mockDrm));
         rootDeviceEnvironment.initGmm();
 
-        cache = static_cast<Device *>(device)->cacheReservation.get();
+        device->cacheReservation = CacheReservation::create(*device);
+        cache = device->cacheReservation.get();
         ASSERT_NE(nullptr, cache);
     }
     void tearDown() {
@@ -326,7 +327,8 @@ class L2CacheReservationFixture : public DeviceFixture {
         rootDeviceEnvironment.osInterface.reset(new NEO::OSInterface);
         rootDeviceEnvironment.osInterface->setDriverModel(std::unique_ptr<DriverModel>(mockDrm));
 
-        cache = reinterpret_cast<MockCacheReservationImpl *>(static_cast<Device *>(device)->cacheReservation.get());
+        device->cacheReservation = CacheReservation::create(*device);
+        cache = static_cast<MockCacheReservationImpl *>(device->cacheReservation.get());
         ASSERT_NE(nullptr, cache);
     }
     void tearDown() {

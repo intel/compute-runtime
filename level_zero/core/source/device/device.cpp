@@ -1328,7 +1328,7 @@ ze_result_t Device::getCacheProperties(uint32_t *pCount, ze_device_cache_propert
         if (extendedProperties->stype == ZE_STRUCTURE_TYPE_CACHE_RESERVATION_EXT_DESC) {
             constexpr size_t cacheLevel{3U};
             auto cacheReservationProperties = reinterpret_cast<ze_cache_reservation_ext_desc_t *>(extendedProperties);
-            cacheReservationProperties->maxCacheReservationSize = cacheReservation->getMaxCacheReservationSize(cacheLevel);
+            cacheReservationProperties->maxCacheReservationSize = this->cacheReservation ? this->cacheReservation->getMaxCacheReservationSize(cacheLevel) : 0U;
         } else if (extendedProperties->stype == ZE_STRUCTURE_TYPE_DEVICE_CACHELINE_SIZE_EXT) {
             auto cacheLineSizeProperties = reinterpret_cast<ze_device_cache_line_size_ext_t *>(extendedProperties);
             cacheLineSizeProperties->cacheLineSize = hardwareInfo.caps.cacheLineSize;
@@ -1349,8 +1349,7 @@ void Device::getMemRangeHandleProperties(ze_device_external_memory_properties_t 
 }
 
 ze_result_t Device::reserveCache(size_t cacheLevel, size_t cacheReservationSize) {
-    auto osInterface = neoDevice->getRootDeviceEnvironment().osInterface.get();
-    if (!osInterface || osInterface->getDriverModel()->getDriverModelType() != NEO::DriverModelType::drm) {
+    if (!this->cacheReservation) {
         return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
     }
 
@@ -1375,8 +1374,7 @@ ze_result_t Device::reserveCache(size_t cacheLevel, size_t cacheReservationSize)
 }
 
 ze_result_t Device::setCacheAdvice(void *ptr, size_t regionSize, ze_cache_ext_region_t cacheRegion) {
-    auto osInterface = neoDevice->getRootDeviceEnvironment().osInterface.get();
-    if (!osInterface || osInterface->getDriverModel()->getDriverModelType() != NEO::DriverModelType::drm) {
+    if (!this->cacheReservation) {
         return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
     }
 

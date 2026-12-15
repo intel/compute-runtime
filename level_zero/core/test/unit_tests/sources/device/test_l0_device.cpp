@@ -994,8 +994,17 @@ TEST_F(DeviceTest, givenNonEmptyAllocationsListAndUnproperAllocationTypeWhenRequ
     EXPECT_FALSE(device->allocationsForReuse->peekIsEmpty());
 }
 
-TEST_F(DeviceTest, givenNoOsInterfaceWhenUseCacheReservationApiThenUnsupportedFeatureErrorIsReturned) {
+TEST_F(DeviceTest, givenNoOsInterfaceWhenUseCacheReservationApiThenUnsupportedFeatureErrorAndZeroMaxCacheReservationSizeAreReturned) {
     EXPECT_EQ(nullptr, neoDevice->getRootDeviceEnvironment().osInterface.get());
+
+    ze_cache_reservation_ext_desc_t cacheReservationExtDesc{ZE_STRUCTURE_TYPE_CACHE_RESERVATION_EXT_DESC};
+    cacheReservationExtDesc.maxCacheReservationSize = 1U;
+    ze_device_cache_properties_t deviceCacheProperties{ZE_STRUCTURE_TYPE_DEVICE_CACHE_PROPERTIES};
+    deviceCacheProperties.pNext = &cacheReservationExtDesc;
+    uint32_t count = 1;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, device->getCacheProperties(&count, &deviceCacheProperties));
+    EXPECT_EQ(0u, cacheReservationExtDesc.maxCacheReservationSize);
+
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, device->reserveCache(0, 0));
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, device->setCacheAdvice(nullptr, 0, ze_cache_ext_region_t::ZE_CACHE_EXT_REGION_ZE_CACHE_REGION_DEFAULT));
 }

@@ -19,6 +19,16 @@
 namespace L0 {
 
 std::unique_ptr<CacheReservation> CacheReservation::create(Device &device) {
+    auto osInterface = device.getOsInterface();
+    if (!osInterface) {
+        return nullptr;
+    }
+
+    auto driverModel = osInterface->getDriverModel();
+    if (driverModel->getDriverModelType() != NEO::DriverModelType::drm || driverModel->as<NEO::Drm>()->getCacheInfo() == nullptr) {
+        return nullptr;
+    }
+
     return std::make_unique<CacheReservationImpl>(device);
 }
 
@@ -109,7 +119,6 @@ size_t CacheReservationImpl::getMaxCacheReservationSize(size_t cacheLevel) {
     auto drm = device.getOsInterface()->getDriverModel()->as<NEO::Drm>();
 
     auto cacheInfo = drm->getCacheInfo();
-    DEBUG_BREAK_IF(cacheInfo == nullptr);
     return cacheInfo->getMaxReservationCacheSize(toCacheLevel(static_cast<uint16_t>(cacheLevel)));
 }
 
