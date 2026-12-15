@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022-2025 Intel Corporation
+ * Copyright (C) 2022-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -7,6 +7,7 @@
 
 #ifdef ENABLE_DYNAMIC_MEMORY_TRACKING
 
+#include <algorithm>
 #include <atomic>
 #include <cassert>
 #include <cinttypes>
@@ -34,15 +35,18 @@ void collectBacktrace() {
     printf("\n backtrace collected -- START --\n");
 
     for (int symbolId = 0; symbolId < pointersCount; symbolId++) {
-        Dl_info info;
-        dladdr(addresses[symbolId], &info);
-        char *realname;
-        int status;
-        realname = abi::__cxa_demangle(info.dli_sname, 0, 0, &status);
+        Dl_info info{};
+        char *realname = nullptr;
+        if (dladdr(addresses[symbolId], &info) != 0 && info.dli_sname != nullptr) {
+            int status = 0;
+            realname = abi::__cxa_demangle(info.dli_sname, nullptr, nullptr, &status);
+        }
         if (realname) {
             printf("%s %s\n", info.dli_fname, realname);
+        } else if (functions != nullptr) {
+            printf("%s\n", functions[symbolId]);
         } else {
-            printf("%s %s\n", functions[symbolId], info.dli_sname);
+            printf("%p\n", addresses[symbolId]);
         }
         free(realname);
     }
@@ -52,36 +56,36 @@ void collectBacktrace() {
     free(functions);
 }
 
-void *operator new(size_t size) {
+static void *allocateNoThrow(size_t size) noexcept {
     if (enableBacktrace) {
         collectBacktrace();
     }
 
-    return malloc(size);
+    return malloc(std::max<size_t>(size, 1u));
+}
+
+static void *allocateOrThrow(size_t size) {
+    auto ptr = allocateNoThrow(size);
+    if (ptr == nullptr) {
+        throw std::bad_alloc();
+    }
+    return ptr;
+}
+
+void *operator new(size_t size) {
+    return allocateOrThrow(size);
 }
 
 void *operator new(size_t size, const std::nothrow_t &) noexcept {
-    if (enableBacktrace) {
-        collectBacktrace();
-    }
-
-    return malloc(size);
+    return allocateNoThrow(size);
 }
 
 void *operator new[](size_t size) {
-    if (enableBacktrace) {
-        collectBacktrace();
-    }
-
-    return malloc(size);
+    return allocateOrThrow(size);
 }
 
-void *operator new[](size_t size, const std::nothrow_t &t) noexcept {
-    if (enableBacktrace) {
-        collectBacktrace();
-    }
-
-    return malloc(size);
+void *operator new[](size_t size, const std::nothrow_t &) noexcept {
+    return allocateNoThrow(size);
 }
 
 void operator delete(void *p) noexcept {
