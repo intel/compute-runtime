@@ -630,9 +630,11 @@ TEST_F(MetricEnumerationMultiDeviceTest, givenErrorGeneralOnCalculateMetricsWhen
     EXPECT_EQ(totalMetricCount, subDeviceCount * oaConcurrentGroup.metricSetParams.MetricsCount);
 
     // Copy calculated metrics. CalculateMetrics returns CC_ERROR_GENERAL for first sub device.
-    std::vector<uint32_t> metricCounts(dataCount);
+    std::vector<uint32_t> metricCounts(dataCount, totalMetricCount);
     std::vector<zet_typed_value_t> caculatedRawResults(totalMetricCount);
     EXPECT_EQ(L0::zetMetricGroupCalculateMultipleMetricValuesExp(metricGroupHandle, ZET_METRIC_GROUP_CALCULATION_TYPE_METRIC_VALUES, rawResultsSize, rawResults, &dataCount, &totalMetricCount, metricCounts.data(), caculatedRawResults.data()), ZE_RESULT_ERROR_UNKNOWN);
+    EXPECT_EQ(dataCount, 0u);
+    EXPECT_EQ(totalMetricCount, 0u);
     EXPECT_EQ(metricCounts[0], 0u);
     EXPECT_EQ(metricCounts[1], 0u);
 }
@@ -683,6 +685,11 @@ TEST_F(MetricEnumerationMultiDeviceTest, givenCorrectRawDataHeaderWhenZetMetricG
     uint32_t metricCount = 0;
     EXPECT_NE(oaConcurrentGroup.metricSetParams.QueryReportSize, rawResultsSize);
     EXPECT_EQ(zetMetricGroupCalculateMetricValues(metricGroupHandle, ZET_METRIC_GROUP_CALCULATION_TYPE_METRIC_VALUES, rawResultsSize, rawResults, &metricCount, nullptr), ZE_RESULT_ERROR_INVALID_ARGUMENT);
+    EXPECT_EQ(metricCount, 0u);
+
+    metricCount = oaConcurrentGroup.metricSetParams.MetricsCount;
+    std::vector<zet_typed_value_t> caculatedRawResults(metricCount);
+    EXPECT_EQ(zetMetricGroupCalculateMetricValues(metricGroupHandle, ZET_METRIC_GROUP_CALCULATION_TYPE_METRIC_VALUES, rawResultsSize, rawResults, &metricCount, caculatedRawResults.data()), ZE_RESULT_ERROR_INVALID_ARGUMENT);
     EXPECT_EQ(metricCount, 0u);
 }
 

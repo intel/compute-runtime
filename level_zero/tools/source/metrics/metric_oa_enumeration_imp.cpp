@@ -897,6 +897,7 @@ ze_result_t OaMetricGroupImp::calculateMetricValues(const zet_metric_group_calcu
     if ((rawDataSize >= sizeof(OaMetricGroupCalculateHeader)) && (pRawHeader->magic == OaMetricGroupCalculateHeader::magicValue)) {
         METRICS_LOG_ERR("%s", "The call is not supported for multiple devices");
         METRICS_LOG_ERR("%s", "Please use zetMetricGroupCalculateMultipleMetricValuesExp instead");
+        *pMetricValueCount = 0;
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
@@ -927,10 +928,8 @@ ze_result_t OaMetricGroupImp::calculateMetricValuesExp(const zet_metric_group_ca
                 pMetricCounts[0] = *pTotalMetricValueCount;
             }
         } else {
-            if (calculationCountOnly) {
-                *pSetCount = 0;
-                *pTotalMetricValueCount = 0;
-            } else {
+            *pSetCount = 0;
+            if (!calculationCountOnly) {
                 pMetricCounts[0] = 0;
             }
         }
@@ -987,6 +986,9 @@ ze_result_t OaMetricGroupImp::calculateMetricValuesExp(const zet_metric_group_ca
         if (metricGroupCount == 0) {
             result = getCalculatedMetricValues(type, pRawDataSizesUnpacked[0], pRawDataOffsetUnpacked, *pTotalMetricValueCount, pMetricValues);
             pMetricCounts[0] = *pTotalMetricValueCount;
+            if (result != ZE_RESULT_SUCCESS) {
+                *pSetCount = 0;
+            }
 
         } else {
             UNRECOVERABLE_IF(*pSetCount > metricGroupCount);
@@ -1011,6 +1013,7 @@ ze_result_t OaMetricGroupImp::calculateMetricValuesExp(const zet_metric_group_ca
                     for (size_t j = 0; j < *pSetCount; j++) {
                         pMetricCounts[j] = 0;
                     }
+                    *pSetCount = 0;
                     *pTotalMetricValueCount = 0;
                     break;
                 }
@@ -1101,6 +1104,8 @@ ze_result_t OaMetricGroupImp::getCalculatedMetricValues(const zet_metric_group_c
 
     uint32_t calculatedReportCount = 0;
     uint32_t expectedMetricValueCount = 0;
+    const uint32_t maxMetricValueCount = metricValueCount;
+    metricValueCount = 0;
 
     if (pCalculatedData == nullptr) {
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
@@ -1131,18 +1136,18 @@ ze_result_t OaMetricGroupImp::getCalculatedMetricValues(const zet_metric_group_c
     if (result == ZE_RESULT_SUCCESS) {
 
         // Adjust copied reports to buffer provided by the user.
-        metricValueCount = std::min<uint32_t>(metricValueCount, calculatedReportCount * properties.metricCount);
+        const uint32_t copiedMetricValueCount = std::min<uint32_t>(maxMetricValueCount, calculatedReportCount * properties.metricCount);
 
         // Translate metrics from metrics discovery to oneAPI format.
         switch (type) {
         case ZET_METRIC_GROUP_CALCULATION_TYPE_METRIC_VALUES:
-            for (size_t i = 0; i < metricValueCount; ++i) {
+            for (size_t i = 0; i < copiedMetricValueCount; ++i) {
                 copyValue(calculatedMetrics[i], pCalculatedData[i]);
             }
             break;
 
         case ZET_METRIC_GROUP_CALCULATION_TYPE_MAX_METRIC_VALUES:
-            for (size_t i = 0; i < metricValueCount; ++i) {
+            for (size_t i = 0; i < copiedMetricValueCount; ++i) {
                 copyValue(maximumValues[i], pCalculatedData[i]);
             }
             break;
@@ -1150,6 +1155,10 @@ ze_result_t OaMetricGroupImp::getCalculatedMetricValues(const zet_metric_group_c
         default:
             result = ZE_RESULT_ERROR_UNKNOWN;
             break;
+        }
+
+        if (result == ZE_RESULT_SUCCESS) {
+            metricValueCount = copiedMetricValueCount;
         }
     }
 
