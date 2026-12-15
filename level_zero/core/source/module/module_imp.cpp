@@ -7,6 +7,7 @@
 
 #include "level_zero/core/source/module/module_imp.h"
 
+#include "shared/source/ail/ail_configuration.h"
 #include "shared/source/aub/aub_center.h"
 #include "shared/source/aub/aub_kernel_info_helper.h"
 #include "shared/source/command_stream/command_stream_receiver.h"
@@ -109,6 +110,14 @@ IgcaTarget getIgcaTarget(IGC::CodeType::CodeType_t intermediateType, std::span<c
         return {};
     }
     return ProductConfigHelper::parseIgcaTarget(getIgcaTargetName(intermediateType, intermediateRepresentation));
+}
+
+bool isDivergentBarrierHandlingRequired(const NEO::Device &neoDevice) {
+    if (NEO::debugManager.flags.EnableDivergentBarrierHandling.get()) {
+        return true;
+    }
+    const auto ailHelper = neoDevice.getRootDeviceEnvironment().getAILConfigurationHelper();
+    return ailHelper != nullptr && ailHelper->handleDivergentBarriers();
 }
 
 bool isIgcaTargetCompatibleWithDevice(const Device &device, const IgcaTarget &moduleIgcaTarget) {
@@ -999,7 +1008,7 @@ ze_result_t ModuleImp::buildFromSpirVProgramExt(const ze_module_desc_t *desc, co
             inputLlvmBcSizes.push_back(inputSize);
         }
     }
-    if (type == ModuleType::user && NEO::debugManager.flags.EnableDivergentBarrierHandling.get()) {
+    if (type == ModuleType::user && isDivergentBarrierHandlingRequired(*this->device->getNEODevice())) {
         NEO::CompilerOptions::concatenateAppend(internalBuildOptions, NEO::CompilerOptions::enableDivergentBarriers);
     }
     // LEO link: apply the OpenCL-C contract options carried on the module desc.
@@ -1071,7 +1080,7 @@ inline ze_result_t ModuleImp::initializeTranslationUnit(const ze_module_desc_t *
                 NEO::CompilerOptions::concatenateAppend(buildOptions, NEO::debugManager.flags.InjectApiBuildOptions.get());
             }
 
-            if (NEO::debugManager.flags.EnableDivergentBarrierHandling.get()) {
+            if (isDivergentBarrierHandlingRequired(*neoDevice)) {
                 NEO::CompilerOptions::concatenateAppend(internalBuildOptions, NEO::CompilerOptions::enableDivergentBarriers);
             }
         }

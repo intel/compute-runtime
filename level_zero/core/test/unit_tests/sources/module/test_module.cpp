@@ -39,6 +39,7 @@
 #include "shared/test/common/helpers/unit_test_helper.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/libult/ult_command_stream_receiver.h"
+#include "shared/test/common/mocks/mock_ail_configuration.h"
 #include "shared/test/common/mocks/mock_aub_manager.h"
 #include "shared/test/common/mocks/mock_compiler_interface.h"
 #include "shared/test/common/mocks/mock_compiler_product_helper.h"
@@ -1466,6 +1467,28 @@ TEST_F(ModuleStaticLinkTests, givenEnabledDivergentBarrierWhenStaticLinkingSpirV
     MockCompilerInterface *compilerInterface = new MockCompilerInterface();
     auto rootDeviceEnvironment = neoDevice->getExecutionEnvironment()->rootDeviceEnvironments[0].get();
     rootDeviceEnvironment->compilerInterface.reset(compilerInterface);
+    mockTranslationUnit = new MockModuleTranslationUnit(device);
+    mockTranslationUnit->processUnpackedBinaryCallBase = false;
+
+    loadModules(testMultiple);
+
+    setupExpProgramDesc(ZE_MODULE_FORMAT_IL_SPIRV, testMultiple);
+
+    auto module = new Module(device, nullptr, ModuleType::user);
+    module->translationUnit.reset(mockTranslationUnit);
+    ze_result_t result = module->initialize(&combinedModuleDesc, neoDevice);
+    EXPECT_EQ(result, ZE_RESULT_SUCCESS);
+    EXPECT_TRUE(NEO::CompilerOptions::contains(compilerInterface->inputInternalOptions, NEO::CompilerOptions::enableDivergentBarriers));
+    module->destroy();
+}
+
+TEST_F(ModuleStaticLinkTests, givenAilWithHandleDivergentBarriersWhenStaticLinkingSpirVModulesThenInternalOptionIsAdded) {
+    MockCompilerInterface *compilerInterface = new MockCompilerInterface();
+    auto rootDeviceEnvironment = neoDevice->getExecutionEnvironment()->rootDeviceEnvironments[0].get();
+    rootDeviceEnvironment->compilerInterface.reset(compilerInterface);
+    auto mockAil = std::make_unique<NEO::MockAILConfiguration>();
+    mockAil->setHandleDivergentBarriers(true);
+    rootDeviceEnvironment->ailConfiguration = std::move(mockAil);
     mockTranslationUnit = new MockModuleTranslationUnit(device);
     mockTranslationUnit->processUnpackedBinaryCallBase = false;
 
@@ -5566,6 +5589,39 @@ TEST_F(ModuleTest, GivenEnabledDivergentBarrierWhenBuildingBuiltinModuleThenInte
     module->initialize(&moduleDesc, device->getNEODevice());
 
     EXPECT_FALSE(CompilerOptions::contains(compilerInterface->buildInternalOptions, CompilerOptions::enableDivergentBarriers));
+}
+
+struct ModuleAilDivergentBarrierTest : public ModuleTest {
+    std::string buildModuleAndGetInternalOptions(ModuleType moduleType, bool ailHandleDivergentBarriers) {
+        auto &rootDeviceEnvironment = *device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()];
+        auto mockAil = std::make_unique<NEO::MockAILConfiguration>();
+        mockAil->setHandleDivergentBarriers(ailHandleDivergentBarriers);
+        rootDeviceEnvironment.ailConfiguration = std::move(mockAil);
+        auto compilerInterface = new NEO::MockCompilerInterfaceCaptureBuildOptions();
+        rootDeviceEnvironment.compilerInterface.reset(compilerInterface);
+
+        uint8_t binary[10];
+        ze_module_desc_t moduleDesc = {};
+        moduleDesc.format = ZE_MODULE_FORMAT_IL_SPIRV;
+        moduleDesc.pInputModule = binary;
+        moduleDesc.inputSize = 10;
+
+        auto module = std::make_unique<L0::ModuleImp>(device, nullptr, moduleType);
+        module->initialize(&moduleDesc, device->getNEODevice());
+        return compilerInterface->buildInternalOptions;
+    }
+};
+
+TEST_F(ModuleAilDivergentBarrierTest, GivenAilWithHandleDivergentBarriersWhenBuildingUserModuleThenInternalOptionIsAdded) {
+    EXPECT_TRUE(CompilerOptions::contains(buildModuleAndGetInternalOptions(ModuleType::user, true), CompilerOptions::enableDivergentBarriers));
+}
+
+TEST_F(ModuleAilDivergentBarrierTest, GivenAilWithoutHandleDivergentBarriersWhenBuildingUserModuleThenInternalOptionIsNotAdded) {
+    EXPECT_FALSE(CompilerOptions::contains(buildModuleAndGetInternalOptions(ModuleType::user, false), CompilerOptions::enableDivergentBarriers));
+}
+
+TEST_F(ModuleAilDivergentBarrierTest, GivenAilWithHandleDivergentBarriersWhenBuildingBuiltinModuleThenInternalOptionIsNotAdded) {
+    EXPECT_FALSE(CompilerOptions::contains(buildModuleAndGetInternalOptions(ModuleType::builtin, true), CompilerOptions::enableDivergentBarriers));
 }
 
 TEST_F(ModuleTest, whenContainsStatefulAccessIsCalledThenResultIsCorrect) {
