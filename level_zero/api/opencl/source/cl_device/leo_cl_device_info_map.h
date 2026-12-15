@@ -176,6 +176,7 @@ template<> struct Map<CL_DEVICE_WORK_GROUP_COLLECTIVE_FUNCTIONS_SUPPORT     > : 
 template<> struct Map<CL_DEVICE_INTEGER_DOT_PRODUCT_CAPABILITIES_KHR                              > : public ClMapBase<CL_DEVICE_INTEGER_DOT_PRODUCT_CAPABILITIES_KHR,                              cl_device_integer_dot_product_capabilities_khr,                                   &ClDeviceInfo::integerDotCapabilities> {};
 template<> struct Map<CL_DEVICE_INTEGER_DOT_PRODUCT_ACCELERATION_PROPERTIES_4x8BIT_PACKED_KHR     > : public ClMapBase<CL_DEVICE_INTEGER_DOT_PRODUCT_ACCELERATION_PROPERTIES_4x8BIT_PACKED_KHR,     cl_device_integer_dot_product_acceleration_properties_khr,                        &ClDeviceInfo::integerDotAccelerationProperties4x8BitPacked> {};
 template<> struct Map<CL_DEVICE_INTEGER_DOT_PRODUCT_ACCELERATION_PROPERTIES_8BIT_KHR              > : public ClMapBase<CL_DEVICE_INTEGER_DOT_PRODUCT_ACCELERATION_PROPERTIES_8BIT_KHR,              cl_device_integer_dot_product_acceleration_properties_khr,                        &ClDeviceInfo::integerDotAccelerationProperties8Bit> {};
+template<> struct Map<CL_DEVICE_KERNEL_CLOCK_CAPABILITIES_KHR                                     > : public ClMapBase<CL_DEVICE_KERNEL_CLOCK_CAPABILITIES_KHR,                                     cl_device_kernel_clock_capabilities_khr,                                          &ClDeviceInfo::kernelClockCapabilities> {};
 
 // clang-format on
 

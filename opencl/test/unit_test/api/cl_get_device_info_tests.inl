@@ -279,6 +279,7 @@ TEST_F(clGetDeviceInfoTests, GivenClDeviceExtensionsParamWhenGettingDeviceInfoTh
         "cl_khr_subgroup_shuffle_relative ",
         "cl_khr_subgroup_clustered_reduce ",
         "cl_khr_subgroup_rotate ",
+        "cl_khr_kernel_clock ",
         "cl_intel_device_attribute_query ",
         "cl_khr_suggested_local_work_size ",
         "cl_intel_split_work_group_barrier "};
@@ -342,6 +343,11 @@ TEST_F(clGetDeviceInfoTests, SpirvQueryForSpirvExtensionsReturnsSpirvExtensions)
         return std::strcmp(extension, "SPV_KHR_subgroup_rotate") == 0;
     });
     EXPECT_NE(spirvExtensions.end(), subgroupRotateIt);
+
+    const auto shaderClockIt = std::find_if(spirvExtensions.begin(), spirvExtensions.end(), [](const char *extension) {
+        return std::strcmp(extension, "SPV_KHR_shader_clock") == 0;
+    });
+    EXPECT_NE(spirvExtensions.end(), shaderClockIt);
 }
 
 TEST_F(clGetDeviceInfoTests, SpirvQueryForSpirvExtendedInstructionSetsReturnsSpirvExtendedInstructionSets) {
@@ -408,6 +414,10 @@ TEST_F(clGetDeviceInfoTests, SpirvQueryForSpirvCapabilitiesReturnsSpirvCapabilit
     const auto subgroupRotateIt = std::find(spirvCapabilities.begin(), spirvCapabilities.end(),
                                             static_cast<cl_uint>(spv::CapabilityGroupNonUniformRotateKHR));
     EXPECT_NE(spirvCapabilities.end(), subgroupRotateIt);
+
+    const auto shaderClockIt = std::find(spirvCapabilities.begin(), spirvCapabilities.end(),
+                                         static_cast<cl_uint>(spv::CapabilityShaderClockKHR));
+    EXPECT_NE(spirvCapabilities.end(), shaderClockIt);
 }
 
 TEST_F(clGetDeviceInfoTests, GivenMockedIgcYamlWhenQueryingSpirvInfoThroughApiThenIgcSourcedExtensionsAndCapabilitiesAreReturned) {
@@ -630,5 +640,21 @@ TEST_F(clGetDeviceInfoTests, givenClDeviceWhenGetInfoForIntegerDot8BitPackedProp
     EXPECT_TRUE(integerDotAccelerationProperties8BitPacked.mixed_signedness_accelerated);
     EXPECT_TRUE(integerDotAccelerationProperties8BitPacked.signed_accelerated);
     EXPECT_TRUE(integerDotAccelerationProperties8BitPacked.unsigned_accelerated);
+}
+
+TEST_F(clGetDeviceInfoTests, givenClDeviceWhenGetInfoForKernelClockCapabilitiesThenAllScopesAreReported) {
+    size_t paramRetSize = 0;
+    cl_device_kernel_clock_capabilities_khr kernelClockCapabilities{};
+
+    cl_int retVal = clGetDeviceInfo(
+        testedClDevice,
+        CL_DEVICE_KERNEL_CLOCK_CAPABILITIES_KHR,
+        sizeof(kernelClockCapabilities),
+        &kernelClockCapabilities,
+        &paramRetSize);
+    EXPECT_EQ(CL_SUCCESS, retVal);
+    EXPECT_EQ(sizeof(cl_device_kernel_clock_capabilities_khr), paramRetSize);
+    EXPECT_EQ(static_cast<cl_device_kernel_clock_capabilities_khr>(CL_DEVICE_KERNEL_CLOCK_SCOPE_DEVICE_KHR | CL_DEVICE_KERNEL_CLOCK_SCOPE_WORK_GROUP_KHR | CL_DEVICE_KERNEL_CLOCK_SCOPE_SUB_GROUP_KHR),
+              kernelClockCapabilities);
 }
 } // namespace ULT
