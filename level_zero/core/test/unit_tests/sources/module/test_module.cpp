@@ -4029,6 +4029,36 @@ HWTEST_F(ModuleTranslationUnitTest, GivenRebuildFlagWhenCreatingModuleFromNative
     EXPECT_TRUE(containsWarning);
 }
 
+HWTEST_F(ModuleTranslationUnitTest, GivenNativeBinaryWithInvalidMagicWhenCreatingModuleThenBuildLogContainsDecodeError) {
+    const uint8_t binary[16] = {0x01, 0x02, 0x03, 0x04};
+
+    ze_module_desc_t moduleDesc = {};
+    moduleDesc.format = ZE_MODULE_FORMAT_NATIVE;
+    moduleDesc.pInputModule = binary;
+    moduleDesc.inputSize = sizeof(binary);
+
+    std::unique_ptr<ModuleBuildLog> moduleBuildLog{ModuleBuildLog::create()};
+    Module module(device, moduleBuildLog.get(), ModuleType::user);
+
+    EXPECT_EQ(ZE_RESULT_ERROR_MODULE_BUILD_FAILURE, module.initialize(&moduleDesc, neoDevice));
+
+    size_t buildLogSize{};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, moduleBuildLog->getString(&buildLogSize, nullptr));
+    std::string buildLog(buildLogSize, '\0');
+    ASSERT_EQ(ZE_RESULT_SUCCESS, moduleBuildLog->getString(&buildLogSize, buildLog.data()));
+    EXPECT_NE(std::string::npos, buildLog.find("Unknown format"));
+}
+
+HWTEST_F(ModuleTranslationUnitTest, GivenUnpackedBinaryWithInvalidMagicWhenProcessingThenBuildLogContainsDecodeError) {
+    MockModuleTU tu(device);
+    constexpr size_t binarySize = 16;
+    tu.unpackedDeviceBinary = std::make_unique<char[]>(binarySize);
+    tu.unpackedDeviceBinarySize = binarySize;
+
+    EXPECT_EQ(ZE_RESULT_ERROR_MODULE_BUILD_FAILURE, tu.processUnpackedBinary());
+    EXPECT_NE(std::string::npos, tu.buildLog.find("Unknown format"));
+}
+
 HWTEST_F(ModuleTranslationUnitTest, GivenRebuildFlagWhenCreatingModuleFromNativeBinaryWithPisaThenModuleRecompilationWarningIsIssued) {
     DebugManagerStateRestore dgbRestorer;
     NEO::debugManager.flags.RebuildPrecompiledKernels.set(true);

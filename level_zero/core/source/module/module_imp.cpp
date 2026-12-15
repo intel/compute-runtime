@@ -577,6 +577,7 @@ ze_result_t ModuleTranslationUnit::createFromNativeBinary(const char *input, siz
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "%s\n", decodeWarnings.c_str());
     }
     if (singleDeviceBinary.intermediateRepresentation.empty() && singleDeviceBinary.deviceBinary.empty()) {
+        this->updateBuildLog(decodeErrors);
         CREATE_DEBUG_STRING(str, "%s\n", decodeErrors.c_str());
         driverHandle->setErrorDescription(std::string(str.get()));
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "%s\n", decodeErrors.c_str());
@@ -684,6 +685,7 @@ ze_result_t ModuleTranslationUnit::processUnpackedBinary() {
     }
 
     if (NEO::DecodeError::success != decodeError) {
+        this->updateBuildLog(decodeErrors);
         CREATE_DEBUG_STRING(str, "%s\n", decodeErrors.c_str());
         driverHandle->setErrorDescription(std::string(str.get()));
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "%s\n", decodeErrors.c_str());
