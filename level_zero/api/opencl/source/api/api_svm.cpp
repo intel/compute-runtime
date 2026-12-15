@@ -14,6 +14,7 @@
 
 #include "level_zero/api/opencl/extensions/public/cl_ext_private.h"
 #include "level_zero/api/opencl/source/api/leo_api.h"
+#include "level_zero/api/opencl/source/api/leo_api_internal.h"
 #include "level_zero/api/opencl/source/cl_device/leo_cl_device.h"
 #include "level_zero/api/opencl/source/context/leo_context.h"
 #include "level_zero/api/opencl/source/helpers/cl_to_l0_handles.h"
@@ -70,22 +71,26 @@ bool parseUsmProperties(const cl_mem_properties_intel *properties, MemoryPropert
                                                            ClMemoryPropertiesHelper::ObjType::unknown, context);
 }
 
-cl_int memFree(cl_context context, void *ptr, bool blocking) {
+cl_int validatedMemFree(cl_context context, void *ptr, bool blocking) {
     auto [retVal, pContext] = NEO::LEO::validateAndCast(std::make_tuple(context));
     if (retVal != CL_SUCCESS) [[unlikely]] {
         return retVal;
     }
 
+    return memFree(*pContext, ptr, blocking);
+}
+
+} // namespace
+
+cl_int memFree(Context &context, void *ptr, bool blocking) {
     if (!ptr) {
         return CL_SUCCESS;
     }
 
     ze_memory_free_ext_desc_t freeDesc{ZE_STRUCTURE_TYPE_MEMORY_FREE_EXT_DESC, nullptr, 0};
     freeDesc.freePolicy = blocking ? ZE_DRIVER_MEMORY_FREE_POLICY_EXT_FLAG_BLOCKING_FREE : ZE_DRIVER_MEMORY_FREE_POLICY_EXT_FLAG_DEFER_FREE;
-    return L0ToClResultMapper(zeMemFreeExt(pContext->getL0ContextHandle(), &freeDesc, ptr));
+    return L0ToClResultMapper(zeMemFreeExt(context.getL0ContextHandle(), &freeDesc, ptr));
 }
-
-} // namespace
 
 extern "C" {
 
@@ -143,7 +148,7 @@ void CL_API_CALL clSVMFree(cl_context context,
         return;
     }
 
-    clMemFreeINTEL(context, svmPointer);
+    memFree(*pContext, svmPointer, false);
     tracingScope.exit();
 }
 
@@ -281,14 +286,14 @@ CL_API_ENTRY cl_int CL_API_CALL clMemFreeINTEL(
     cl_context context,
     void *ptr) {
     TRACING_ENTER(ClMemFreeINTEL, &context, &ptr);
-    return tracingScope.exit(memFree(context, ptr, false));
+    return tracingScope.exit(validatedMemFree(context, ptr, false));
 }
 
 CL_API_ENTRY cl_int CL_API_CALL clMemBlockingFreeINTEL(
     cl_context context,
     void *ptr) {
     TRACING_ENTER(ClMemBlockingFreeINTEL, &context, &ptr);
-    return tracingScope.exit(memFree(context, ptr, true));
+    return tracingScope.exit(validatedMemFree(context, ptr, true));
 }
 
 CL_API_ENTRY cl_int CL_API_CALL clGetMemAllocInfoINTEL(

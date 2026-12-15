@@ -8,6 +8,7 @@
 #include "shared/source/helpers/get_info.h"
 
 #include "level_zero/api/opencl/source/api/leo_api.h"
+#include "level_zero/api/opencl/source/api/leo_api_internal.h"
 #include "level_zero/api/opencl/source/command_queue/leo_command_queue.h"
 #include "level_zero/api/opencl/source/context/leo_context.h"
 #include "level_zero/api/opencl/source/event/leo_event.h"
@@ -18,6 +19,35 @@
 #include <level_zero/ze_api.h>
 
 #include "CL/cl.h"
+
+namespace NEO {
+namespace LEO {
+
+cl_int setEventCallback(Event &event, cl_int commandExecCallbackType, void(CL_CALLBACK *funcNotify)(cl_event, cl_int, void *), void *userData) {
+    switch (commandExecCallbackType) {
+    case CL_QUEUED:
+    case CL_SUBMITTED:
+        funcNotify(&event, commandExecCallbackType, userData);
+        break;
+    case CL_RUNNING:
+    case CL_COMPLETE:
+        if (event.queryAndUpdateEventStatus() != CL_COMPLETE) {
+            event.addCallback(funcNotify, commandExecCallbackType, userData);
+            break;
+        }
+        if (commandExecCallbackType == CL_COMPLETE) {
+            event.makeResultsVisibleToHost();
+        }
+        funcNotify(&event, commandExecCallbackType, userData);
+        break;
+    default:
+        return CL_INVALID_VALUE;
+    }
+    return CL_SUCCESS;
+}
+
+} // namespace LEO
+} // namespace NEO
 
 cl_int CL_API_CALL clWaitForEvents(cl_uint numEvents,
                                    const cl_event *eventList) {
@@ -108,26 +138,7 @@ cl_int CL_API_CALL clSetEventCallback(cl_event event,
         return tracingScope.exit(retVal);
     }
 
-    switch (commandExecCallbackType) {
-    case CL_QUEUED:
-    case CL_SUBMITTED:
-        funcNotify(event, commandExecCallbackType, userData);
-        break;
-    case CL_RUNNING:
-    case CL_COMPLETE:
-        if (pEvent->queryAndUpdateEventStatus() != CL_COMPLETE) {
-            pEvent->addCallback(funcNotify, commandExecCallbackType, userData);
-            break;
-        }
-        if (commandExecCallbackType == CL_COMPLETE) {
-            pEvent->makeResultsVisibleToHost();
-        }
-        funcNotify(event, commandExecCallbackType, userData);
-        break;
-    default:
-        return tracingScope.exit(CL_INVALID_VALUE);
-    }
-    return tracingScope.exit(CL_SUCCESS);
+    return tracingScope.exit(NEO::LEO::setEventCallback(*pEvent, commandExecCallbackType, funcNotify, userData));
 }
 
 cl_int CL_API_CALL clGetEventProfilingInfo(cl_event event,

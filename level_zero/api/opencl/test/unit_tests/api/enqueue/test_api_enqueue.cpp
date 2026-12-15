@@ -349,6 +349,25 @@ TEST_F(EnqueueKernelEventFixture, givenInvalidWorkDimWhenEnqueueNDCountKernelThe
     EXPECT_EQ(0u, capturingCmdList.totalCalls());
 }
 
+TEST_F(EnqueueKernelEventFixture, givenKernelWhenEnqueueTaskThenSingleWorkGroupLaunchWithNdRangeCommandTypeIsAppended) {
+    l0Kernel->privateState.groupSize[0] = 1u;
+    l0Kernel->privateState.groupSize[1] = 1u;
+    l0Kernel->privateState.groupSize[2] = 1u;
+    cl_event outEvent = nullptr;
+
+    EXPECT_EQ(CL_SUCCESS, clEnqueueTask(getCommandQueue(), kernel.get(), 0, nullptr, &outEvent));
+
+    ASSERT_EQ(1u, capturingCmdList.appendLaunchKernelArgs.count());
+    EXPECT_EQ(1u, capturingCmdList.appendLaunchKernelArgs[0].groupCount.groupCountX);
+    EXPECT_EQ(1u, capturingCmdList.appendLaunchKernelArgs[0].groupCount.groupCountY);
+    EXPECT_EQ(1u, capturingCmdList.appendLaunchKernelArgs[0].groupCount.groupCountZ);
+    ASSERT_NE(nullptr, outEvent);
+    EXPECT_EQ(static_cast<cl_command_type>(CL_COMMAND_NDRANGE_KERNEL), castToObject<Event>(outEvent)->getCommandType());
+    EXPECT_EQ(castToObject<Event>(outEvent)->getL0Handle(), capturingCmdList.appendLaunchKernelArgs[0].signalEvent);
+
+    EXPECT_EQ(CL_SUCCESS, clReleaseEvent(outEvent));
+}
+
 TEST_F(EnqueueKernelEventFixture, givenThreeDimensionsWithLocalWorkSizeAndGlobalWorkOffsetWhenEnqueueNDCountKernelThenAllDimensionsArePassedToLaunch) {
     const size_t globalWorkOffset[3] = {5, 6, 7};
     const size_t workgroupCount[3] = {8, 9, 10};

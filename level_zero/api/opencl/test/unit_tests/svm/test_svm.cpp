@@ -22,6 +22,7 @@
 #include "level_zero/api/opencl/source/command_queue/leo_command_queue.h"
 #include "level_zero/api/opencl/source/context/leo_context.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_buffer.h"
+#include "level_zero/api/opencl/source/tracing/leo_tracing_api.h"
 #include "level_zero/api/opencl/test/common/fixtures/capturing_command_list.h"
 #include "level_zero/api/opencl/test/common/fixtures/leo_event_callbacks_fixture.h"
 #include "level_zero/api/opencl/test/common/fixtures/ocl_fixture.h"
@@ -32,6 +33,7 @@
 #include "CL/cl.h"
 #include "CL/cl_ext.h"
 
+#include <array>
 #include <memory>
 #include <vector>
 
@@ -701,6 +703,29 @@ TEST_F(ClEnqueueSvmMapTest, givenWriteInvalidateMappedSvmBufferWhenUnmappedThenH
     EXPECT_EQ(nullptr, svmManager->getSvmMapOperation(&svmStorage));
 }
 
+TEST_F(ClEnqueueSvmMapTest, givenSvmBufferWhenMappedAndUnmappedWithOutputEventsThenEventsCarryMapBufferAndUnmapCommandTypes) {
+    registerDeviceStorageAlloc();
+
+    cl_int errcode = CL_SUCCESS;
+    auto buffer = clUniquePtr(castToObject<Buffer>(clCreateBuffer(clContext, CL_MEM_READ_WRITE | CL_MEM_USE_HOST_PTR, sizeof(svmStorage), &svmStorage, &errcode)));
+    ASSERT_EQ(CL_SUCCESS, errcode);
+    ASSERT_NE(nullptr, buffer);
+
+    cl_event mapEvent = nullptr;
+    auto mappedPtr = clEnqueueMapBuffer(commandQueue, buffer.get(), CL_TRUE, CL_MAP_READ | CL_MAP_WRITE, 0, sizeof(svmStorage), 0, nullptr, &mapEvent, &errcode);
+    ASSERT_EQ(CL_SUCCESS, errcode);
+    ASSERT_NE(nullptr, mapEvent);
+    EXPECT_EQ(static_cast<cl_command_type>(CL_COMMAND_MAP_BUFFER), castToObject<Event>(mapEvent)->getCommandType());
+
+    cl_event unmapEvent = nullptr;
+    EXPECT_EQ(CL_SUCCESS, clEnqueueUnmapMemObject(commandQueue, buffer.get(), mappedPtr, 0, nullptr, &unmapEvent));
+    ASSERT_NE(nullptr, unmapEvent);
+    EXPECT_EQ(static_cast<cl_command_type>(CL_COMMAND_UNMAP_MEM_OBJECT), castToObject<Event>(unmapEvent)->getCommandType());
+
+    EXPECT_EQ(CL_SUCCESS, clReleaseEvent(mapEvent));
+    EXPECT_EQ(CL_SUCCESS, clReleaseEvent(unmapEvent));
+}
+
 struct ClEnqueueUsmHintTest : public ClEnqueueSvmMapTest {
     cl_int migrateMem(cl_uint numEventsInWaitList, const cl_event *eventWaitList, cl_event *event) {
         return clEnqueueMigrateMemINTEL(commandQueue, &svmStorage, sizeof(svmStorage), 0, numEventsInWaitList, eventWaitList, event);
@@ -981,6 +1006,52 @@ TEST_F(ClEnqueueSvmFreeTest, givenWaitListEventFromOtherContextWhenClEnqueueSVMF
     EXPECT_EQ(0u, freeRecord.callCount);
 
     EXPECT_EQ(CL_SUCCESS, clReleaseEvent(userEvent));
+}
+
+struct ClEnqueueSvmFreeTracingTest : public ClEnqueueSvmFreeTest {
+    void SetUp() override {
+        ClEnqueueSvmFreeTest::SetUp();
+        tracedCount = 0u;
+        cl_device_id clDeviceId = clDevice;
+        ASSERT_EQ(CL_SUCCESS, clCreateTracingHandleINTEL(clDeviceId, &recordTracedFunction, nullptr, &tracingHandle));
+        for (const auto fid : {CL_FUNCTION_clEnqueueSVMFree, CL_FUNCTION_clEnqueueMarkerWithWaitList, CL_FUNCTION_clSetEventCallback,
+                               CL_FUNCTION_clSVMFree, CL_FUNCTION_clMemFreeINTEL, CL_FUNCTION_clReleaseEvent}) {
+            ASSERT_EQ(CL_SUCCESS, clSetTracingPointINTEL(tracingHandle, fid, CL_TRUE));
+        }
+        ASSERT_EQ(CL_SUCCESS, clEnableTracingINTEL(tracingHandle));
+    }
+
+    void TearDown() override {
+        if (tracingHandle) {
+            clDisableTracingINTEL(tracingHandle);
+            clDestroyTracingHandleINTEL(tracingHandle);
+        }
+        ClEnqueueSvmFreeTest::TearDown();
+    }
+
+    static void recordTracedFunction(ClFunctionId fid, cl_callback_data *callbackData, void *userData) {
+        if (tracedCount < tracedFunctions.size()) {
+            tracedFunctions[tracedCount++] = fid;
+        }
+    }
+
+    static inline std::array<ClFunctionId, 16> tracedFunctions{};
+    static inline size_t tracedCount = 0u;
+    cl_tracing_handle tracingHandle = nullptr;
+};
+
+TEST_F(ClEnqueueSvmFreeTracingTest, givenTracingEnabledWhenDeferredDefaultSvmFreeRunsOnEventCompletionThenOnlyClEnqueueSvmFreeIsTraced) {
+    EXPECT_EQ(CL_SUCCESS, clEnqueueSVMFree(commandQueue, 2, svmPointers, nullptr, nullptr, 0, nullptr, nullptr));
+    ASSERT_EQ(1u, mockHandler->registerList.size());
+    auto pEvent = mockHandler->registerList[0];
+    EXPECT_TRUE(pEvent->peekHasCallbacks());
+
+    completeEvent(pEvent);
+
+    EXPECT_FALSE(pEvent->peekHasCallbacks());
+    ASSERT_EQ(2u, tracedCount);
+    EXPECT_EQ(CL_FUNCTION_clEnqueueSVMFree, tracedFunctions[0]);
+    EXPECT_EQ(CL_FUNCTION_clEnqueueSVMFree, tracedFunctions[1]);
 }
 
 } // namespace ult

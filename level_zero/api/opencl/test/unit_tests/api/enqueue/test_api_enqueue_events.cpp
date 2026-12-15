@@ -219,7 +219,7 @@ TEST_F(EnqueueEventPlumbingFixture, givenUsmCommandsWhenEnqueuedThenReturnedEven
     clReleaseEvent(outEvent);
 }
 
-TEST_F(EnqueueEventPlumbingFixture, givenSvmMemcpyWhenEnqueuedThenCommandTypeIsOverriddenAfterDelegation) {
+TEST_F(EnqueueEventPlumbingFixture, givenSvmMemcpyWhenEnqueuedThenEventCarriesSvmMemcpyCommandType) {
     cl_event outEvent = nullptr;
 
     ASSERT_EQ(CL_SUCCESS, clEnqueueSVMMemcpy(getCommandQueue(), CL_FALSE, usmLikeDst.data(), usmLikeSrc.data(),
@@ -232,7 +232,7 @@ TEST_F(EnqueueEventPlumbingFixture, givenSvmMemcpyWhenEnqueuedThenCommandTypeIsO
     clReleaseEvent(outEvent);
 }
 
-TEST_F(EnqueueEventPlumbingFixture, givenSvmMemFillWhenEnqueuedThenCommandTypeIsOverriddenAfterDelegation) {
+TEST_F(EnqueueEventPlumbingFixture, givenSvmMemFillWhenEnqueuedThenEventCarriesSvmMemFillCommandType) {
     cl_event outEvent = nullptr;
 
     ASSERT_EQ(CL_SUCCESS, clEnqueueSVMMemFill(getCommandQueue(), usmLikeDst.data(), &pattern, sizeof(pattern),
@@ -474,6 +474,63 @@ TEST_F(EnqueueUseHostPtrBufferMapFixture, givenL0EventCreationFailsWhenNotZeroCo
     EXPECT_EQ(CL_SUCCESS, clReleaseMemObject(useHostPtrBuffer));
 }
 
+TEST_F(EnqueueUseHostPtrBufferMapFixture, givenEachBufferMapPathWhenMappedAndUnmappedWithOutputEventsThenEventsCarryMapBufferAndUnmapCommandTypes) {
+    const bool zeroCopyModes[] = {true, false};
+    const cl_map_flags mapFlagsList[] = {CL_MAP_READ, CL_MAP_READ | CL_MAP_WRITE, CL_MAP_WRITE_INVALIDATE_REGION};
+    for (const auto zeroCopy : zeroCopyModes) {
+        for (const auto mapFlags : mapFlagsList) {
+            auto useHostPtrBuffer = createUseHostPtrBuffer(zeroCopy);
+            cl_event mapEvent = nullptr;
+            cl_int errcode = CL_INVALID_VALUE;
+            auto mappedPtr = clEnqueueMapBuffer(getCommandQueue(), useHostPtrBuffer, CL_FALSE, mapFlags, 0, hostStorage.size(), 0, nullptr, &mapEvent, &errcode);
+            ASSERT_EQ(CL_SUCCESS, errcode);
+            ASSERT_NE(nullptr, mapEvent);
+            EXPECT_EQ(static_cast<cl_command_type>(CL_COMMAND_MAP_BUFFER), commandTypeOf(mapEvent));
+
+            cl_event unmapEvent = nullptr;
+            EXPECT_EQ(CL_SUCCESS, clEnqueueUnmapMemObject(getCommandQueue(), useHostPtrBuffer, mappedPtr, 0, nullptr, &unmapEvent));
+            ASSERT_NE(nullptr, unmapEvent);
+            EXPECT_EQ(static_cast<cl_command_type>(CL_COMMAND_UNMAP_MEM_OBJECT), commandTypeOf(unmapEvent));
+
+            EXPECT_EQ(CL_SUCCESS, clReleaseEvent(mapEvent));
+            EXPECT_EQ(CL_SUCCESS, clReleaseEvent(unmapEvent));
+            EXPECT_EQ(CL_SUCCESS, clReleaseMemObject(useHostPtrBuffer));
+        }
+    }
+}
+
+TEST_F(EnqueueUseHostPtrBufferMapFixture, givenNotZeroCopyBufferWhenUnmappingNullPtrThenInvalidValueIsReturnedAndNothingIsAppended) {
+    auto useHostPtrBuffer = createUseHostPtrBuffer(false);
+    capturingCmdList.clearCaptures();
+
+    EXPECT_EQ(CL_INVALID_VALUE, clEnqueueUnmapMemObject(getCommandQueue(), useHostPtrBuffer, nullptr, 0, nullptr, nullptr));
+
+    EXPECT_EQ(0u, capturingCmdList.totalCalls());
+    EXPECT_EQ(CL_SUCCESS, clReleaseMemObject(useHostPtrBuffer));
+}
+
+TEST_F(EnqueueUseHostPtrBufferMapFixture, givenZeroCopyBufferWhenUnmappingPointerThatWasNotMappedThenInvalidValueIsReturnedAndNothingIsAppended) {
+    auto useHostPtrBuffer = createUseHostPtrBuffer(true);
+    capturingCmdList.clearCaptures();
+
+    EXPECT_EQ(CL_INVALID_VALUE, clEnqueueUnmapMemObject(getCommandQueue(), useHostPtrBuffer, hostStorage.data(), 0, nullptr, nullptr));
+
+    EXPECT_EQ(0u, capturingCmdList.totalCalls());
+    EXPECT_EQ(CL_SUCCESS, clReleaseMemObject(useHostPtrBuffer));
+}
+
+TEST_F(EnqueueUseHostPtrBufferMapFixture, givenMappedBufferWhenUnmappedTwiceThenSecondUnmapReturnsInvalidValue) {
+    auto useHostPtrBuffer = createUseHostPtrBuffer(true);
+    cl_int errcode = CL_INVALID_VALUE;
+    auto mappedPtr = clEnqueueMapBuffer(getCommandQueue(), useHostPtrBuffer, CL_TRUE, CL_MAP_READ, 0, hostStorage.size(), 0, nullptr, nullptr, &errcode);
+    ASSERT_EQ(CL_SUCCESS, errcode);
+
+    EXPECT_EQ(CL_SUCCESS, clEnqueueUnmapMemObject(getCommandQueue(), useHostPtrBuffer, mappedPtr, 0, nullptr, nullptr));
+    EXPECT_EQ(CL_INVALID_VALUE, clEnqueueUnmapMemObject(getCommandQueue(), useHostPtrBuffer, mappedPtr, 0, nullptr, nullptr));
+
+    EXPECT_EQ(CL_SUCCESS, clReleaseMemObject(useHostPtrBuffer));
+}
+
 struct EnqueueImageEventPlumbingFixture : public EnqueueEventPlumbingFixture {
     void SetUp() override {
         EnqueueEventPlumbingFixture::SetUp();
@@ -630,6 +687,35 @@ TEST_F(EnqueueImageEventPlumbingFixture, givenL0EventCreationFailsWhenEnqueuingI
             return errcode;
         },
     });
+    EXPECT_EQ(0u, capturingCmdList.totalCalls());
+}
+
+TEST_F(EnqueueImageEventPlumbingFixture, givenEachImageMapPathWhenMappedAndUnmappedWithOutputEventsThenEventsCarryMapImageAndUnmapCommandTypes) {
+    const cl_map_flags mapFlagsList[] = {CL_MAP_READ, CL_MAP_WRITE, CL_MAP_WRITE_INVALIDATE_REGION};
+    for (const auto mapFlags : mapFlagsList) {
+        size_t rowPitch = 0;
+        cl_event mapEvent = nullptr;
+        cl_int errcode = CL_INVALID_VALUE;
+        auto mappedPtr = clEnqueueMapImage(getCommandQueue(), image, CL_FALSE, mapFlags, origin.data(), region.data(), &rowPitch, nullptr, 0, nullptr, &mapEvent, &errcode);
+        ASSERT_EQ(CL_SUCCESS, errcode);
+        ASSERT_NE(nullptr, mapEvent);
+        EXPECT_EQ(static_cast<cl_command_type>(CL_COMMAND_MAP_IMAGE), commandTypeOf(mapEvent));
+
+        cl_event unmapEvent = nullptr;
+        EXPECT_EQ(CL_SUCCESS, clEnqueueUnmapMemObject(getCommandQueue(), image, mappedPtr, 0, nullptr, &unmapEvent));
+        ASSERT_NE(nullptr, unmapEvent);
+        EXPECT_EQ(static_cast<cl_command_type>(CL_COMMAND_UNMAP_MEM_OBJECT), commandTypeOf(unmapEvent));
+
+        EXPECT_EQ(CL_SUCCESS, clReleaseEvent(mapEvent));
+        EXPECT_EQ(CL_SUCCESS, clReleaseEvent(unmapEvent));
+    }
+}
+
+TEST_F(EnqueueImageEventPlumbingFixture, givenImageWhenUnmappingNullPtrThenInvalidValueIsReturnedAndNothingIsAppended) {
+    capturingCmdList.clearCaptures();
+
+    EXPECT_EQ(CL_INVALID_VALUE, clEnqueueUnmapMemObject(getCommandQueue(), image, nullptr, 0, nullptr, nullptr));
+
     EXPECT_EQ(0u, capturingCmdList.totalCalls());
 }
 
