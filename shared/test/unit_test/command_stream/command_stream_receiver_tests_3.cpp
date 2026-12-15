@@ -208,6 +208,31 @@ HWTEST_F(CommandStreamReceiverHwTest, givenUcResourceRequiresTagUpdateWhenFlushT
     EXPECT_EQ(csrAddress, address);
 }
 
+HWTEST_F(CommandStreamReceiverHwTest, givenBlitPropertiesWithOrWithoutQueueSwitchPointPollAllocationWhenFlushBcsTaskThenPollAllocationIsMadeResidentOnlyWhenSet) {
+    MockOsContext mockOsContext(0, EngineDescriptorHelper::getDefaultDescriptor({aub_stream::EngineType::ENGINE_BCS, EngineUsage::regular}));
+    MockCsrHw<FamilyType> commandStreamReceiver(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
+    commandStreamReceiver.setupContext(mockOsContext);
+    commandStreamReceiver.initializeTagAllocation();
+    auto &madeResidentAllocations = commandStreamReceiver.madeResidentGfxAllocations;
+
+    MockGraphicsAllocation srcAllocation;
+    MockGraphicsAllocation dstAllocation;
+    MockGraphicsAllocation pollAllocation;
+
+    for (GraphicsAllocation *queueSwitchPointPollAllocation : {static_cast<GraphicsAllocation *>(nullptr), static_cast<GraphicsAllocation *>(&pollAllocation)}) {
+        madeResidentAllocations.clear();
+        auto blitProperties = BlitProperties::constructPropertiesForCopy(&dstAllocation, 0, &srcAllocation, 0, 0, 0, {1, 1, 1}, 0, 0, 0, 0, nullptr, false);
+        blitProperties.queueSwitchPointPollAllocation = queueSwitchPointPollAllocation;
+
+        BlitPropertiesContainer container;
+        container.push_back(blitProperties);
+        commandStreamReceiver.flushBcsTask(container, false, *pDevice);
+
+        EXPECT_NE(madeResidentAllocations.end(), std::find(madeResidentAllocations.begin(), madeResidentAllocations.end(), &srcAllocation));
+        EXPECT_EQ(queueSwitchPointPollAllocation != nullptr, madeResidentAllocations.end() != std::find(madeResidentAllocations.begin(), madeResidentAllocations.end(), &pollAllocation));
+    }
+}
+
 HWTEST_F(CommandStreamReceiverHwTest, givenUcResourceRequiresTagUpdateWhenFlushBcsTaskWithBlitPropertiesThenMiFlushDwProgrammedWithUcTagAddress) {
     using MI_FLUSH_DW = typename FamilyType::MI_FLUSH_DW;
     MockOsContext mockOsContext(0, EngineDescriptorHelper::getDefaultDescriptor({aub_stream::EngineType::ENGINE_BCS, EngineUsage::regular}));

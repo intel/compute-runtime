@@ -15,6 +15,7 @@ namespace NEO {
 
 class Device;
 class GraphicsAllocation;
+struct BlitProperties;
 struct RootDeviceEnvironment;
 
 enum class BlitOperationResult {
@@ -52,6 +53,7 @@ struct BlitHelper {
                                                          size_t size, DeviceBitfield memoryBanks);
     static bool isQueueSwitchPointAfterBlitRequired(const RootDeviceEnvironment &rootDeviceEnvironment);
     static bool isQueueSwitchPointAfterBlitProgrammingRequired(const RootDeviceEnvironment &rootDeviceEnvironment, bool highPriority, bool reusableCommandBuffer);
+    static void setupQueueSwitchPoints(BlitProperties &blitProperties, RootDeviceEnvironment &rootDeviceEnvironment, bool reusableCommandBuffer);
 };
 
 } // namespace NEO

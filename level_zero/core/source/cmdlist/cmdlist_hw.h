@@ -466,7 +466,7 @@ struct CommandListCoreFamily : public CommandList {
     static uint64_t getOffsetFromAllocationBase(const AlignedAllocationData &allocationData);
     MOCKABLE_VIRTUAL uint32_t getRegionOffsetForAppendMemoryCopyBlitRegion(AlignedAllocationData *allocationData);
     void handlePostSubmissionState();
-    void setQueueSwitchPointPollGpuAddress(NEO::BlitProperties &blitProperties);
+    void setupBlitQueueSwitchPoints(NEO::BlitProperties &blitProperties);
 
     MOCKABLE_VIRTUAL void setAdditionalBlitProperties(NEO::BlitProperties &blitProperties, Event *signalEvent, uint64_t forceAggregatedEventIncValue, bool useAdditionalTimestamp);
     bool arePostBlitWACmdsRequired() const;
@@ -530,7 +530,6 @@ struct CommandListCoreFamily : public CommandList {
     void dispatchInOrderPostOperationBarrier(Event *signalOperation, bool dcFlushRequired, bool copyOperation);
     NEO::GraphicsAllocation *getDeviceCounterAllocForResidency(NEO::GraphicsAllocation *counterDeviceAlloc);
     bool isHighPriorityImmediateCmdList() const;
-    bool areBlitQueueSwitchPointsRequired(bool highPriority) const;
     bool areBlitQueueSwitchPointsPossible() const;
     void prefetchKernelMemory(NEO::LinearStream &cmdStream, const Kernel &kernel, const NEO::GraphicsAllocation *iohAllocation, size_t iohOffset, CommandToPatchContainer *outListCommands,
                               uint64_t cmdId, size_t estimateSizeForPrefetch);

@@ -5523,8 +5523,9 @@ HWTEST_F(MemoryTransferFromAllocationBlitTest, givenBlitterWhenTransferringMemor
     EXPECT_EQ(graphicsAllocation.getGpuAddress() + srcOffset, bcsCsr.receivedBlitProperties[0].srcGpuAddress);
 }
 
-HWTEST_F(MemoryTransferFromAllocationBlitTest, givenQueueSwitchPointDebugFlagWhenBlittingFromAllocationOrMemsetThenFlushedBlitPropertiesRequireQueueSwitchPointsOnlyWhenProgrammingIsRequired) {
+HWTEST_F(MemoryTransferFromAllocationBlitTest, givenQueueSwitchPointDebugFlagWhenBlittingFromAllocationOrMemsetThenFlushedBlitPropertiesRequireQueueSwitchPointsPollingDummyAllocationOnlyWhenProgrammingIsRequired) {
     auto &bcsCsr = getBcsCsr<FamilyType>();
+    auto &rootDeviceEnvironment = deviceFactory->rootDevices[0]->getRootDeviceEnvironmentRef();
     for (int32_t programQueueSwitchPointAfterBlit : {0, 1}) {
         DebugManagerStateRestore restorer;
         debugManager.flags.ProgramQueueSwitchPointAfterBlit.set(programQueueSwitchPointAfterBlit);
@@ -5533,11 +5534,15 @@ HWTEST_F(MemoryTransferFromAllocationBlitTest, givenQueueSwitchPointDebugFlagWhe
         EXPECT_EQ(BlitOperationResult::success, BlitHelper::blitMemoryFromAllocation(*deviceFactory->rootDevices[0], &graphicsAllocation, 0u, destData, {dataSize, 1, 1}));
         ASSERT_EQ(1u, bcsCsr.receivedBlitProperties.size());
         EXPECT_EQ(expectedQueueSwitchPointsRequired, bcsCsr.receivedBlitProperties[0].queueSwitchPointsRequired);
+        auto expectedPollAllocation = expectedQueueSwitchPointsRequired ? rootDeviceEnvironment.getDummyAllocation() : nullptr;
+        EXPECT_EQ(expectedQueueSwitchPointsRequired, expectedPollAllocation != nullptr);
+        EXPECT_EQ(expectedPollAllocation, bcsCsr.receivedBlitProperties[0].queueSwitchPointPollAllocation);
         expectSingleBlitFromAllocationAndReleaseHostPtr(bcsCsr.receivedBlitProperties);
 
         EXPECT_EQ(BlitOperationResult::success, BlitHelper::blitMemsetAllocation(*deviceFactory->rootDevices[0], &graphicsAllocation, 0u, 0, dataSize));
         ASSERT_EQ(1u, bcsCsr.receivedBlitProperties.size());
         EXPECT_EQ(expectedQueueSwitchPointsRequired, bcsCsr.receivedBlitProperties[0].queueSwitchPointsRequired);
+        EXPECT_EQ(expectedPollAllocation, bcsCsr.receivedBlitProperties[0].queueSwitchPointPollAllocation);
     }
 }
 

@@ -141,7 +141,9 @@ void BlitCommandsHelper<GfxFamily>::initQueueSwitchPointSemaphore(QueueSwitchPoi
 template <typename GfxFamily>
 void BlitCommandsHelper<GfxFamily>::initQueueSwitchPointSemaphoreForBlit(QueueSwitchPointSemaphore<GfxFamily> &semaphore, const RootDeviceEnvironment &rootDeviceEnvironment, const BlitProperties &blitProperties) {
     initQueueSwitchPointSemaphore(semaphore, rootDeviceEnvironment);
-    semaphore.pollGpuAddress = blitProperties.queueSwitchPointPollGpuAddress;
+    if (blitProperties.queueSwitchPointPollAllocation) {
+        semaphore.pollGpuAddress = blitProperties.queueSwitchPointPollAllocation->getGpuAddress();
+    }
 }
 
 template <typename GfxFamily>

@@ -101,7 +101,7 @@ bool PrintfHandler::printEnqueueOutput() {
                                                             printfOutputDecompressed.get(),
                                                             printfSurface->getGpuAddress(),
                                                             0, 0, 0, Vec3<size_t>(printfOutputSize, 0, 0), 0, 0, 0, 0));
-        blitPropertiesContainer.back().queueSwitchPointsRequired = BlitHelper::isQueueSwitchPointAfterBlitProgrammingRequired(device.getRootDeviceEnvironment(), false, false);
+        BlitHelper::setupQueueSwitchPoints(blitPropertiesContainer.back(), device.getRootDeviceEnvironmentRef(), false);
 
         const auto newTaskCount = bcsEngine->commandStreamReceiver->flushBcsTask(blitPropertiesContainer, true, device);
         if (newTaskCount > CompletionStamp::notReady) {

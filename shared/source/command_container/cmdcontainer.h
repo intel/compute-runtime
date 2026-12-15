@@ -87,7 +87,6 @@ class CommandContainer : public NonCopyableAndNonMovableClass {
     uint64_t getResidencyContainerStamp() const { return residencyContainerStamp; }
 
     LinearStream *getCommandStream() { return commandStream.get(); }
-    LinearStream *getSecondaryCommandStreamForImmediateCmdList() const { return secondaryCommandStreamForImmediateCmdList.get(); }
 
     IndirectHeap *getIndirectHeap(HeapType heapType);
 

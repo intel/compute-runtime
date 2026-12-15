@@ -2654,7 +2654,7 @@ HWTEST_F(BlitTests, givenQueueSwitchPointSemaphoreWithOrWithoutPollGpuAddressWhe
     }
 }
 
-HWTEST2_F(BlitTests, givenQueueSwitchPointPollGpuAddressWhenDispatchingCopiesAndFillsThenEverySemaphorePollsItOtherwiseItsOwnCommandBufferAddress, IsAtLeastXe3pCore) {
+HWTEST2_F(BlitTests, givenQueueSwitchPointPollAllocationWhenDispatchingCopiesAndFillsThenEverySemaphorePollsItOtherwiseItsOwnCommandBufferAddress, IsAtLeastXe3pCore) {
     using MI_SEMAPHORE_WAIT = typename FamilyType::MI_SEMAPHORE_WAIT;
     using DispatchFunction = BlitCommandsResult (*)(const BlitProperties &, LinearStream &, RootDeviceEnvironment &);
 
@@ -2666,6 +2666,7 @@ HWTEST2_F(BlitTests, givenQueueSwitchPointPollGpuAddressWhenDispatchingCopiesAnd
     MockGraphicsAllocation srcAllocation;
     MockGraphicsAllocation dstAllocation;
     MockGraphicsAllocation clearColorAllocation;
+    MockGraphicsAllocation pollAllocation(nullptr, 0x123450000u, MemoryConstants::pageSize);
     MockGraphicsAllocation fillAllocation(0, 1u, AllocationType::internalHostMemory, reinterpret_cast<void *>(0x1234), 0x1000, 0, colorFillSize,
                                           MemoryPool::system4KBPages, MemoryManager::maxOsContextCount);
     const Vec3<size_t> copySize = {0x100, 0x40, 0x1};
@@ -2686,11 +2687,11 @@ HWTEST2_F(BlitTests, givenQueueSwitchPointPollGpuAddressWhenDispatchingCopiesAnd
         {&byteFillProperties, &BlitCommandsHelper<FamilyType>::dispatchBlitMemoryFill},
         {&colorFillProperties, &BlitCommandsHelper<FamilyType>::dispatchBlitMemoryFill}};
 
-    for (uint64_t pollGpuAddress : {uint64_t{0u}, uint64_t{0x123450000u}}) {
+    for (GraphicsAllocation *queueSwitchPointPollAllocation : {static_cast<GraphicsAllocation *>(nullptr), static_cast<GraphicsAllocation *>(&pollAllocation)}) {
         for (size_t dispatchIndex = 0; dispatchIndex < std::size(dispatches); dispatchIndex++) {
             auto &[blitProperties, dispatch] = dispatches[dispatchIndex];
             blitProperties->queueSwitchPointsRequired = true;
-            blitProperties->queueSwitchPointPollGpuAddress = pollGpuAddress;
+            blitProperties->queueSwitchPointPollAllocation = queueSwitchPointPollAllocation;
 
             std::vector<uint8_t> streamBuffer(MemoryConstants::pageSize64k);
             LinearStream stream(streamBuffer.data(), streamBuffer.size());
@@ -2705,7 +2706,7 @@ HWTEST2_F(BlitTests, givenQueueSwitchPointPollGpuAddressWhenDispatchingCopiesAnd
                 uint64_t semaphoreAddress = 0;
                 memcpy(&semaphoreAddress, ptrOffset(*semaphore, addressOffset), sizeof(semaphoreAddress));
                 const uint64_t ownCommandBufferAddress = stream.getGpuBase() + ptrDiff(*semaphore, stream.getCpuBase());
-                const uint64_t expectedAddress = pollGpuAddress != 0 ? pollGpuAddress : ownCommandBufferAddress;
+                const uint64_t expectedAddress = queueSwitchPointPollAllocation ? queueSwitchPointPollAllocation->getGpuAddress() : ownCommandBufferAddress;
                 EXPECT_EQ(alignDown(expectedAddress, MI_SEMAPHORE_WAIT::SEMAPHOREADDRESS_ALIGN_SIZE), semaphoreAddress) << dispatchIndex;
             }
         }

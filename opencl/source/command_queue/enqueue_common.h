@@ -632,7 +632,7 @@ BlitProperties CommandQueueHw<GfxFamily>::processDispatchForBlitEnqueue(CommandS
     auto blitProperties = ClBlitProperties::constructProperties(blitDirection, blitCommandStreamReceiver,
                                                                 multiDispatchInfo.peekBuiltinOpParams());
     blitProperties.highPriority = blitCommandStreamReceiver.getOsContext().isHighPriority();
-    blitProperties.queueSwitchPointsRequired = NEO::BlitHelper::isQueueSwitchPointAfterBlitProgrammingRequired(blitCommandStreamReceiver.peekRootDeviceEnvironment(), blitProperties.highPriority, false);
+    NEO::BlitHelper::setupQueueSwitchPoints(blitProperties, getDevice().getRootDeviceEnvironmentRef(), false);
     if (!queueBlocked) {
         eventsRequest.fillCsrDependenciesForTimestampPacketContainer(blitProperties.csrDependencies, blitCommandStreamReceiver,
                                                                      CsrDependencies::DependenciesType::all);

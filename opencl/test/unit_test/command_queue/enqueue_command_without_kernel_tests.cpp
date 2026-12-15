@@ -381,7 +381,10 @@ HWTEST_F(DispatchFlagsBlitTests, givenBcsCsrWithHighOrRegularPriorityContextWhen
                                                                                 eventsRequest, nullptr, CL_COMMAND_COPY_BUFFER, true, false, nullptr);
         EXPECT_EQ(engineUsage == EngineUsage::highPriority, blitProperties.highPriority);
         EXPECT_EQ(engineUsage == EngineUsage::regular, blitProperties.queueSwitchPointsRequired);
+        auto expectedPollAllocation = engineUsage == EngineUsage::regular ? device->getRootDeviceEnvironment().getDummyAllocation() : nullptr;
+        EXPECT_EQ(expectedPollAllocation, blitProperties.queueSwitchPointPollAllocation);
     }
+    EXPECT_NE(nullptr, device->getRootDeviceEnvironment().getDummyAllocation());
     bcsCsr.setupContext(*mockCmdQ->bcsEngines[0]->osContext);
 }
 

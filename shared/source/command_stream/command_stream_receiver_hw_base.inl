@@ -1226,6 +1226,9 @@ TaskCountType CommandStreamReceiverHw<GfxFamily>::flushBcsTask(const BlitPropert
         if (blitProperties.clearColorAllocation) {
             makeResident(*blitProperties.clearColorAllocation);
         }
+        if (blitProperties.queueSwitchPointPollAllocation) {
+            makeResident(*blitProperties.queueSwitchPointPollAllocation);
+        }
         if (blitProperties.multiRootDeviceEventSync != nullptr) {
             args.commandWithPostSync = true;
             args.notifyEnable = isUsedNotifyEnableForPostSync();

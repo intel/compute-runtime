@@ -57,7 +57,7 @@ BlitOperationResult blitMemoryBanks(const Device &device, GraphicsAllocation *me
                                                             hostPtr,
                                                             (memory->getGpuAddress() + offset),
                                                             0, 0, 0, size, 0, 0, 0, 0));
-        blitPropertiesContainer.back().queueSwitchPointsRequired = BlitHelper::isQueueSwitchPointAfterBlitProgrammingRequired(pDeviceForBlit->getRootDeviceEnvironment(), false, false);
+        BlitHelper::setupQueueSwitchPoints(blitPropertiesContainer.back(), pDeviceForBlit->getRootDeviceEnvironmentRef(), false);
 
         const auto newTaskCount = bcsEngine->commandStreamReceiver->flushBcsTask(blitPropertiesContainer, true, *pDeviceForBlit);
         if (newTaskCount == CompletionStamp::gpuHang) {
@@ -125,7 +125,7 @@ BlitOperationResult BlitHelper::blitMemsetAllocationBanks(const Device &device, 
         blitPropertiesContainer.push_back(
             BlitProperties::constructPropertiesForMemoryFill(
                 memory, 0, size, patternToCommand, 1, offset));
-        blitPropertiesContainer.back().queueSwitchPointsRequired = BlitHelper::isQueueSwitchPointAfterBlitProgrammingRequired(pDeviceForBlit->getRootDeviceEnvironment(), false, false);
+        BlitHelper::setupQueueSwitchPoints(blitPropertiesContainer.back(), pDeviceForBlit->getRootDeviceEnvironmentRef(), false);
 
         const auto newTaskCount = bcsEngine->commandStreamReceiver->flushBcsTask(blitPropertiesContainer, true, *pDeviceForBlit);
         if (newTaskCount == CompletionStamp::gpuHang) {
@@ -150,6 +150,15 @@ bool BlitHelper::isQueueSwitchPointAfterBlitProgrammingRequired(const RootDevice
         return false;
     }
     return debugManager.flags.ProgramQueueSwitchPointAfterBlit.get() == 1 || reusableCommandBuffer || rootDeviceEnvironment.isHighPriorityCopyContextInUse();
+}
+
+void BlitHelper::setupQueueSwitchPoints(BlitProperties &blitProperties, RootDeviceEnvironment &rootDeviceEnvironment, bool reusableCommandBuffer) {
+    blitProperties.queueSwitchPointsRequired = isQueueSwitchPointAfterBlitProgrammingRequired(rootDeviceEnvironment, blitProperties.highPriority, reusableCommandBuffer);
+    if (!blitProperties.queueSwitchPointsRequired) {
+        return;
+    }
+    rootDeviceEnvironment.initDummyAllocation();
+    blitProperties.queueSwitchPointPollAllocation = rootDeviceEnvironment.getDummyAllocation();
 }
 
 } // namespace NEO
