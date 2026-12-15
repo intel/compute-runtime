@@ -1471,7 +1471,7 @@ ze_result_t Closure<CaptureApi::zeCommandListAppendQueryKernelTimestamps>::insta
                                                            apiArgs.numEvents,
                                                            getOptionalData(queryEvents),
                                                            apiArgs.dstptr,
-                                                           getOptionalData(indirectArgs.offsets),
+                                                           apiArgs.pOffsets,
                                                            eventParams.hSignalEvent, eventParams.numWaitEvents, eventParams.phWaitEvents);
     handleExternalCbSignalEvent(L0::Event::fromHandle(eventParams.hSignalEvent), instantiateContext);
     return result;
@@ -1913,7 +1913,7 @@ ze_result_t Closure<CaptureApi::zeCommandListAppendQueryKernelTimestamps>::invok
     auto waitEventsList = getClosureWaitEventsList<CaptureApi::zeCommandListAppendQueryKernelTimestamps>(apiArgs, indirectArgs, externalStorage);
     return cb(apiArgs.hCommandList, apiArgs.numEvents,
               const_cast<ze_event_handle_t *>(getOptionalData(indirectArgs.events)),
-              apiArgs.dstptr, getOptionalData(indirectArgs.offsets),
+              apiArgs.dstptr, apiArgs.pOffsets,
               apiArgs.hSignalEvent, static_cast<uint32_t>(waitEventsList.size()), waitEventsList.empty() ? nullptr : waitEventsList.data(), userData);
 }
 

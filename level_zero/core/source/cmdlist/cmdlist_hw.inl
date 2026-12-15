@@ -4859,12 +4859,11 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendQueryKernelTimestamps(
             return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
         }
 
-        auto offsetValPtr = static_cast<uintptr_t>(pOffsetAllocationStruct.alloc->getGpuAddress());
+        auto offsetValPtr = static_cast<uintptr_t>(pOffsetAllocationStruct.alignedAllocationPtr + pOffsetAllocationStruct.offset);
         commandContainer.addToResidencyContainer(pOffsetAllocationStruct.alloc);
         builtinKernel = device->getBuiltinFunctionsLib()->getFunction(BufferBuiltIn::queryKernelTimestampsWithOffsets, builtInMode);
         builtinKernel->setArgBufferWithAlloc(2, offsetValPtr, pOffsetAllocationStruct.alloc, nullptr);
         builtinKernel->setArgumentValue(3u, sizeof(uint32_t), &useOnlyGlobalTimestampsValue);
-        offsetValPtr += sizeof(size_t);
     }
 
     uint32_t groupSizeX = 1u;

@@ -760,6 +760,37 @@ inline std::unique_ptr<MockDeviceForSpv> createDeviceWithTimestampBuiltins(L0::D
     return testDevice;
 }
 
+HWTEST2_F(AppendQueryKernelTimestamps, givenOffsetsNotAtStartOfAllocationWhenAppendQueryKernelTimestampsThenOffsetsArgumentPointsToPassedOffsets, IsAtLeastXeHpcCore) {
+    auto testDevice = createDeviceWithTimestampBuiltins(device, driverHandle.get());
+    device = testDevice.get();
+
+    MockCommandListForAppendLaunchKernel<FamilyType::gfxCoreFamily> commandList;
+    commandList.initialize(device, NEO::EngineGroupType::renderCompute, 0u);
+
+    MockEvent event;
+    ze_event_handle_t events[2] = {event.toHandle(), event.toHandle()};
+
+    constexpr size_t offsetsAllocationSize = 128;
+    void *dstPtr;
+    void *offsetsAllocation;
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    context->getDevices().insert(std::make_pair(device->getRootDeviceIndex(), device->toHandle()));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocDeviceMem(device, &deviceDesc, 128, 1, &dstPtr));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocDeviceMem(device, &deviceDesc, offsetsAllocationSize, 1, &offsetsAllocation));
+    auto offsets = static_cast<size_t *>(ptrOffset(offsetsAllocation, offsetsAllocationSize / 2));
+
+    CmdListWaitEventParameters waitEventsParameters{};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandList.appendQueryKernelTimestamps(2u, events, dstPtr, offsets, nullptr, 0u, nullptr, waitEventsParameters));
+
+    L0::Kernel *builtinKernel = device->getBuiltinFunctionsLib()->getFunction(BufferBuiltIn::queryKernelTimestampsWithOffsets, commandList.defaultBuiltInMode);
+    const auto &offsetsArg = builtinKernel->getImmutableData()->getDescriptor().payloadMappings.explicitArgs[2].as<NEO::ArgDescPointer>();
+    ASSERT_TRUE(NEO::isValidOffset(offsetsArg.stateless));
+    EXPECT_EQ(reinterpret_cast<uint64_t>(offsets), *reinterpret_cast<const uint64_t *>(ptrOffset(builtinKernel->getCrossThreadData(), offsetsArg.stateless)));
+
+    context->freeMem(dstPtr);
+    context->freeMem(offsetsAllocation);
+}
+
 HWTEST_F(AppendQueryKernelTimestamps, givenTimestampPoolDisabledWhenAppendQueryKernelTimestampsTwiceThenEventDataOfBothCallsIsPlacedInOneAllocation) {
     DebugManagerStateRestore restorer;
     NEO::debugManager.flags.EnableTimestampPoolAllocator.set(0);

@@ -1357,15 +1357,10 @@ struct Closure<CaptureApi::zeCommandListAppendQueryKernelTimestamps> {
     struct IndirectArgs : IndirectArgsWithWaitEvents {
         IndirectArgs(const Closure::ApiArgs &apiArgs, ClosureExternalStorage &externalStorage) : IndirectArgsWithWaitEvents(apiArgs, externalStorage) {
             events.resize(apiArgs.numEvents);
-            offsets.resize(apiArgs.numEvents);
             std::copy_n(apiArgs.phEvents, apiArgs.numEvents, events.begin());
-            if (apiArgs.pOffsets) {
-                std::copy_n(apiArgs.pOffsets, apiArgs.numEvents, offsets.begin());
-            }
         }
 
         StackVec<ze_event_handle_t, 1> events;
-        StackVec<size_t, 1> offsets;
     } indirectArgs;
 
     Closure(const ApiArgs &apiArgs, ClosureExternalStorage &externalStorage) : apiArgs(apiArgs), indirectArgs(apiArgs, externalStorage) {}

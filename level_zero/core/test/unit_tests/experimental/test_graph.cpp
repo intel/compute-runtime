@@ -4254,6 +4254,69 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, GraphInternalEventTest, givenTimestampQueriesWhenGr
     EXPECT_EQ(ZE_RESULT_SUCCESS, zeEventDestroy(hExternalEvent));
 }
 
+static ze_result_t ZE_VISITOR_CCONV queryKernelTimestampsOffsetsVisitor(ze_command_list_handle_t hCommandList, uint32_t numEvents, ze_event_handle_t *phEvents, void *dstptr, const size_t *pOffsets,
+                                                                        ze_event_handle_t hSignalEvent, uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents, void *userData) {
+    static_cast<std::vector<const size_t *> *>(userData)->push_back(pOffsets);
+    return ZE_RESULT_SUCCESS;
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE, GraphInternalEventTest, givenTimestampQueriesWithAndWithoutOffsetsWhenGraphIsInstantiatedOrVisitedThenCapturedOffsetsPointerIsPassedWithoutReadingIt) {
+    struct QueryRecordingCommandList : CommandIdRecordingCommandList<FamilyType::gfxCoreFamily> {
+        using CommandIdRecordingCommandList<FamilyType::gfxCoreFamily>::CommandIdRecordingCommandList;
+
+        ze_result_t appendQueryKernelTimestamps(uint32_t numEvents, ze_event_handle_t *phEvents, void *dstptr, const size_t *pOffsets,
+                                                ze_event_handle_t hSignalEvent, uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents,
+                                                CmdListWaitEventParameters &waitEventsParameters) override {
+            passedOffsets.push_back(pOffsets);
+            return ZE_RESULT_SUCCESS;
+        }
+
+        std::vector<const size_t *> passedOffsets;
+    };
+
+    GraphsCleanupGuard graphCleanup;
+    ze_event_counter_based_desc_t eventDesc = {
+        .stype = ZE_STRUCTURE_TYPE_EVENT_COUNTER_BASED_DESC,
+        .flags = ZE_EVENT_COUNTER_BASED_FLAG_IMMEDIATE | ZE_EVENT_COUNTER_BASED_FLAG_NON_IMMEDIATE | ZE_EVENT_COUNTER_BASED_FLAG_DEVICE_TIMESTAMP};
+    ze_event_handle_t hEvents[2] = {};
+    for (auto &hEvent : hEvents) {
+        ASSERT_EQ(ZE_RESULT_SUCCESS, zeEventCounterBasedCreate(context->toHandle(), device->toHandle(), &eventDesc, &hEvent));
+    }
+
+    DriverBackedGraphContextReturningSpecificCmdList ctx(context->getDriverHandle());
+    MockGraphCmdListWithContext recordingCmdList{&ctx};
+    recordingCmdList.device = this->device;
+    auto srcGraph = std::make_unique<MockGraph>(&ctx, L0::GraphCreationParams{.preallocated = true});
+    auto hGraph = srcGraph->toHandle();
+    auto hCmdList = recordingCmdList.toHandle();
+    ze_kernel_timestamp_result_t results[2] = {};
+    auto offsets = reinterpret_cast<const size_t *>(0x1000);
+
+    ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListBeginCaptureIntoGraphExp(hCmdList, hGraph, nullptr));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, zeCommandListAppendQueryKernelTimestamps(hCmdList, 2, hEvents, results, nullptr, nullptr, 0, nullptr));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, zeCommandListAppendQueryKernelTimestamps(hCmdList, 2, hEvents, results, offsets, nullptr, 0, nullptr));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListEndGraphCaptureExp(hCmdList, &hGraph, nullptr));
+
+    auto *executionCmdList = new QueryRecordingCommandList(this->device);
+    ctx.cmdListsToReturn.push_back(executionCmdList);
+    ExecutableGraph execGraph;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, execGraph.instantiateFrom(*srcGraph));
+
+    EXPECT_EQ((std::vector<const size_t *>{nullptr, offsets}), executionCmdList->passedOffsets);
+
+    std::vector<const size_t *> visitedOffsets;
+    for (const auto &capturedCommand : srcGraph->getCapturedCommands()) {
+        const auto &closure = std::get<Closure<CaptureApi::zeCommandListAppendQueryKernelTimestamps>>(capturedCommand);
+        EXPECT_EQ(ZE_RESULT_SUCCESS, closure.invokeVisitor(reinterpret_cast<void *>(queryKernelTimestampsOffsetsVisitor), &visitedOffsets, srcGraph->getExternalStorage()));
+    }
+    EXPECT_EQ((std::vector<const size_t *>{nullptr, offsets}), visitedOffsets);
+
+    srcGraph.reset();
+    for (auto hEvent : hEvents) {
+        EXPECT_EQ(ZE_RESULT_SUCCESS, zeEventDestroy(hEvent));
+    }
+}
+
 struct GraphNodeInstantiateFixture : public GraphInternalEventFixture {
     void setUp() {
         GraphInternalEventFixture::setUp();
