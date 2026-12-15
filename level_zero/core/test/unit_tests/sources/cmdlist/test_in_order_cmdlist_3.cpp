@@ -2197,6 +2197,22 @@ HWTEST2_F(InOrderCmdListTests, givenPreviousOperationIsNotKernelWhenCheckingIfIm
     context->freeMem(dstBuffer);
 }
 
+HWTEST2_F(InOrderCmdListTests, givenPreviousOperationIsBuiltInKernelWhenCheckingIfImplicitDependencyIsReplaceableThenItIsNotReplaceable, MatchAny) {
+    auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
+    CmdListKernelLaunchParams params = {};
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList->appendLaunchKernel(kernel->toHandle(), groupCount, nullptr, 0, nullptr, launchParams));
+    cmdList->setTextureCacheFlushPending(false);
+    EXPECT_TRUE(cmdList->isImplicitInOrderDependencyReplaceable(params));
+
+    CmdListKernelLaunchParams builtInLaunchParams = {};
+    builtInLaunchParams.isBuiltInKernel = true;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList->appendLaunchKernel(kernel->toHandle(), groupCount, nullptr, 0, nullptr, builtInLaunchParams));
+    cmdList->setTextureCacheFlushPending(false);
+    EXPECT_FALSE(cmdList->latestOperationIsComputeWalker);
+    EXPECT_FALSE(cmdList->isImplicitInOrderDependencyReplaceable(params));
+}
+
 template <GFXCORE_FAMILY gfxCoreFamily>
 struct ImplicitDependencySkippingCmdList : public WhiteBox<L0::CommandListCoreFamily<gfxCoreFamily>> {
     bool canSkipImplicitInOrderDependency(CmdListKernelLaunchParams &launchParams, const Kernel &kernel) override {

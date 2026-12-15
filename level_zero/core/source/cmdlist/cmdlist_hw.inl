@@ -689,7 +689,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernel(ze_kernel_h
         .nonWalkerInOrderCmdsChaining = launchParams.inOrderNonWalkerSignalingRequired && event && !event->isCounterBased(),
         .copyOffloadOperation = false,
         .apiRequiredExternalGraphEvent = false,
-        .computeWalkerOperation = true};
+        .computeWalkerOperation = !launchParams.isBuiltInKernel};
     handleInOrderDependencyCounter(event, inOrderDependencyParams);
 
     if (this->synchronizedDispatchMode != NEO::SynchronizedDispatchMode::disabled) {
