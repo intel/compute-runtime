@@ -17,6 +17,10 @@
 #include <linux/types.h>
 #include <sys/ioctl.h>
 
+#ifndef __counted_by
+#define __counted_by(m)
+#endif
+
 namespace NEO {
 namespace EuDebugPrelimV11Uapi {
 #include "third_party/uapi-eudebug/prelim-v11/xe_drm_prelim.h"
