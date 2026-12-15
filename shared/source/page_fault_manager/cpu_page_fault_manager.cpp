@@ -199,6 +199,7 @@ void CpuPageFaultManager::selectGpuDomainHandler() {
 void CpuPageFaultManager::setAubWritable(bool writable, void *ptr, SVMAllocsManager *unifiedMemoryManager) {
     UNRECOVERABLE_IF(ptr == nullptr);
     auto svmAllocData = unifiedMemoryManager->getSVMAlloc(ptr);
+    UNRECOVERABLE_IF(svmAllocData == nullptr);
     auto gpuAlloc = svmAllocData->gpuAllocations.getDefaultGraphicsAllocation();
 
     if (svmAllocData->cpuAllocation) {
@@ -211,8 +212,9 @@ void CpuPageFaultManager::setAubWritable(bool writable, void *ptr, SVMAllocsMana
 
 void CpuPageFaultManager::setCpuAllocEvictable(bool evictable, void *ptr, SVMAllocsManager *unifiedMemoryManager) {
     UNRECOVERABLE_IF(ptr == nullptr);
-    auto cpuAlloc = unifiedMemoryManager->getSVMAlloc(ptr)->cpuAllocation;
-    cpuAlloc->setEvictable(evictable);
+    auto svmAllocData = unifiedMemoryManager->getSVMAlloc(ptr);
+    UNRECOVERABLE_IF(svmAllocData == nullptr);
+    svmAllocData->cpuAllocation->setEvictable(evictable);
 }
 
 } // namespace NEO

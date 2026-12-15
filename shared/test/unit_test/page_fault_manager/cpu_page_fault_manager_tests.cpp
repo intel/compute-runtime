@@ -828,6 +828,13 @@ TEST_F(PageFaultManagerTest, givenUnifiedMemoryAllocWhenSetAubWritableIsCalledTh
     unifiedMemoryManager->freeSVMAlloc(alloc1);
 }
 
+TEST_F(PageFaultManagerTest, givenPointerNotTrackedBySvmManagerWhenSetAubWritableOrSetCpuAllocEvictableIsCalledThenAbortIsThrown) {
+    void *untrackedPtr = reinterpret_cast<void *>(0x1);
+
+    EXPECT_THROW(pageFaultManager->baseAubWritable(false, untrackedPtr, unifiedMemoryManager.get()), std::exception);
+    EXPECT_THROW(pageFaultManager->baseCpuAllocEvictable(false, untrackedPtr, unifiedMemoryManager.get()), std::exception);
+}
+
 TEST_F(PageFaultManagerTest, givenUnifiedMemoryAllocWhenMigratedBetweenCpuAndGpuThenSetCpuAllocEvictableAccordingly) {
     void *ptr = reinterpret_cast<void *>(0x1);
 
