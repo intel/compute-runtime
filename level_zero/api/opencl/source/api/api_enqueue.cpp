@@ -92,13 +92,9 @@ cl_int enqueueBarrier(CommandQueue &commandQueue, cl_uint numEventsInWaitList, c
         return CL_INVALID_CONTEXT;
     }
 
-    auto lock = commandQueue.takeOwnership();
-    auto [waitEvents, hSignalEvent, eventSetupResult] = Event::setupEvents(numEventsInWaitList, eventWaitList, event, commandType, &commandQueue);
-    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-        return eventSetupResult;
-    }
-
-    return appendBarrier(commandQueue, hSignalEvent, waitEvents);
+    return Event::appendWithEvents(numEventsInWaitList, eventWaitList, event, commandType, &commandQueue, [&](std::unique_lock<std::recursive_mutex> &, EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+        return appendBarrier(commandQueue, hSignalEvent, waitEvents);
+    });
 }
 
 cl_int enqueueWriteBuffer(CommandQueue &commandQueue,
@@ -115,20 +111,17 @@ cl_int enqueueWriteBuffer(CommandQueue &commandQueue,
         return CL_INVALID_OPERATION;
     }
 
-    auto lock = commandQueue.takeOwnership();
-    auto [waitEvents, hSignalEvent, eventSetupResult] = Event::setupEvents(numEventsInWaitList, eventWaitList, event, commandType, &commandQueue);
-    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-        return eventSetupResult;
-    }
-    ze_result_t ret = commandQueue.appendHostMemoryCopy(ptrOffset(buffer.getUsmPtr(), offset),
-                                                        ptr,
-                                                        cb,
-                                                        hSignalEvent,
-                                                        waitEvents.size(),
-                                                        waitEvents.data());
-    ret = synchronizeIfBlocking(commandQueue, blockingWrite, ret, lock);
+    return Event::appendWithEvents(numEventsInWaitList, eventWaitList, event, commandType, &commandQueue, [&](std::unique_lock<std::recursive_mutex> &lock, EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+        ze_result_t ret = commandQueue.appendHostMemoryCopy(ptrOffset(buffer.getUsmPtr(), offset),
+                                                            ptr,
+                                                            cb,
+                                                            hSignalEvent,
+                                                            waitEvents.size(),
+                                                            waitEvents.data());
+        ret = synchronizeIfBlocking(commandQueue, blockingWrite, ret, lock);
 
-    return L0ToClResultMapper(ret);
+        return L0ToClResultMapper(ret);
+    });
 }
 
 cl_int enqueueWriteImage(CommandQueue &commandQueue,
@@ -151,30 +144,26 @@ cl_int enqueueWriteImage(CommandQueue &commandQueue,
         return retVal;
     }
 
-    auto lock = commandQueue.takeOwnership();
-    auto [waitEvents, hSignalEvent, eventSetupResult] = Event::setupEvents(numEventsInWaitList, eventWaitList, event, commandType, &commandQueue);
-    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-        return eventSetupResult;
-    }
+    return Event::appendWithEvents(numEventsInWaitList, eventWaitList, event, commandType, &commandQueue, [&](std::unique_lock<std::recursive_mutex> &lock, EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+        auto mipDesc = createZeImageRegionWithMipLevel(&image, origin, region);
+        auto l0Image = image.getL0Object();
+        resolveHostPitchesForCustomPitchImage(l0Image->hasCustomPitch(), l0Image->getImageInfo().surfaceFormat->imageElementSizeInBytes, region, inputRowPitch, inputSlicePitch);
 
-    auto mipDesc = createZeImageRegionWithMipLevel(&image, origin, region);
-    auto l0Image = image.getL0Object();
-    resolveHostPitchesForCustomPitchImage(l0Image->hasCustomPitch(), l0Image->getImageInfo().surfaceFormat->imageElementSizeInBytes, region, inputRowPitch, inputSlicePitch);
+        UNRECOVERABLE_IF(!fitsInUint32(inputRowPitch) || !fitsInUint32(inputSlicePitch));
 
-    UNRECOVERABLE_IF(!fitsInUint32(inputRowPitch) || !fitsInUint32(inputSlicePitch));
+        migrateToQueue(image, commandQueue, waitEvents);
+        ze_result_t ret = commandQueue.appendHostImageCopyFromMemory(image.getL0Handle(commandQueue.getDevice()->getRootDeviceIndex()),
+                                                                     ptr,
+                                                                     &mipDesc,
+                                                                     getL0ImageRowPitch(image.getClObjectType(), inputRowPitch, inputSlicePitch),
+                                                                     static_cast<uint32_t>(inputSlicePitch),
+                                                                     hSignalEvent,
+                                                                     waitEvents.size(),
+                                                                     waitEvents.data());
+        ret = synchronizeIfBlocking(commandQueue, blockingWrite, ret, lock);
 
-    migrateToQueue(image, commandQueue, waitEvents);
-    ze_result_t ret = commandQueue.appendHostImageCopyFromMemory(image.getL0Handle(commandQueue.getDevice()->getRootDeviceIndex()),
-                                                                 ptr,
-                                                                 &mipDesc,
-                                                                 getL0ImageRowPitch(image.getClObjectType(), inputRowPitch, inputSlicePitch),
-                                                                 static_cast<uint32_t>(inputSlicePitch),
-                                                                 hSignalEvent,
-                                                                 waitEvents.size(),
-                                                                 waitEvents.data());
-    ret = synchronizeIfBlocking(commandQueue, blockingWrite, ret, lock);
-
-    return L0ToClResultMapper(ret);
+        return L0ToClResultMapper(ret);
+    });
 }
 
 cl_int enqueueNDRangeKernel(CommandQueue &commandQueue,
@@ -211,13 +200,10 @@ cl_int enqueueNDRangeKernel(CommandQueue &commandQueue,
     auto cmdlistHandle = commandQueue.getL0Handle();
 
     if (!globalWorkSize || globalWorkSize[0] == 0) {
-        auto lock = commandQueue.takeOwnership();
-        auto [waitEvents, hSignalEvent, eventSetupResult] = Event::setupEvents(numEventsInWaitList, eventWaitList, event, commandType, &commandQueue);
-        if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-            return eventSetupResult;
-        }
-        kernelLock.unlock();
-        return appendBarrier(commandQueue, hSignalEvent, waitEvents);
+        return Event::appendWithEvents(numEventsInWaitList, eventWaitList, event, commandType, &commandQueue, [&](std::unique_lock<std::recursive_mutex> &, EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+            kernelLock.unlock();
+            return appendBarrier(commandQueue, hSignalEvent, waitEvents);
+        });
     }
 
     auto lock = commandQueue.takeOwnership();
@@ -229,30 +215,28 @@ cl_int enqueueNDRangeKernel(CommandQueue &commandQueue,
         return setupRetVal;
     }
 
-    auto [waitEvents, hSignalEvent, eventSetupResult] = Event::setupEvents(numEventsInWaitList, eventWaitList, event, commandType, &commandQueue);
-    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-        return eventSetupResult;
-    }
+    Event::WithoutTracingScope withoutTracingScope;
+    return Event::appendWithEvents(withoutTracingScope, lock, numEventsInWaitList, eventWaitList, event, commandType, &commandQueue, [&](std::unique_lock<std::recursive_mutex> &, EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+        if (commandQueue.isPerfCountersEnabled() && event) {
+            auto pEvent = castToObject<Event>(*event);
+            auto perfCounterNode = pEvent->getHwPerfCounterNode();
+            auto perfCounters = commandQueue.getPerfCounters();
 
-    if (commandQueue.isPerfCountersEnabled() && event) {
-        auto pEvent = castToObject<Event>(*event);
-        auto perfCounterNode = pEvent->getHwPerfCounterNode();
-        auto perfCounters = commandQueue.getPerfCounters();
-
-        if (perfCounterNode && perfCounters) {
-            auto l0Event = L0::Event::fromHandle(hSignalEvent);
-            l0Event->setPerfCounterNode(perfCounterNode);
+            if (perfCounterNode && perfCounters) {
+                auto l0Event = L0::Event::fromHandle(hSignalEvent);
+                l0Event->setPerfCounterNode(perfCounterNode);
+            }
         }
-    }
 
-    makeKernelArgsResident(kernel, commandQueue, waitEvents);
+        makeKernelArgsResident(kernel, commandQueue, waitEvents);
 
-    if (nonUniformLaunchArgs.has_value()) [[unlikely]] {
-        ret = commandQueue.getL0Object()->appendLaunchKernelNonUniform(kernelHandle, *nonUniformLaunchArgs, hSignalEvent, static_cast<uint32_t>(waitEvents.size()), waitEvents.data(), false);
-    } else {
-        ret = zeCommandListAppendLaunchKernel(cmdlistHandle, kernelHandle, &wgc, hSignalEvent, waitEvents.size(), waitEvents.data());
-    }
-    return L0ToClResultMapper(ret);
+        if (nonUniformLaunchArgs.has_value()) [[unlikely]] {
+            ret = commandQueue.getL0Object()->appendLaunchKernelNonUniform(kernelHandle, *nonUniformLaunchArgs, hSignalEvent, static_cast<uint32_t>(waitEvents.size()), waitEvents.data(), false);
+        } else {
+            ret = zeCommandListAppendLaunchKernel(cmdlistHandle, kernelHandle, &wgc, hSignalEvent, waitEvents.size(), waitEvents.data());
+        }
+        return L0ToClResultMapper(ret);
+    });
 }
 
 cl_int enqueueMemFill(CommandQueue &commandQueue,
@@ -264,19 +248,16 @@ cl_int enqueueMemFill(CommandQueue &commandQueue,
                       const cl_event *eventWaitList,
                       cl_event *event,
                       cl_command_type commandType) {
-    auto lock = commandQueue.takeOwnership();
-    auto [waitEvents, hSignalEvent, eventSetupResult] = Event::setupEvents(numEventsInWaitList, eventWaitList, event, commandType, &commandQueue);
-    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-        return eventSetupResult;
-    }
-    return L0ToClResultMapper(zeCommandListAppendMemoryFill(commandQueue.getL0Handle(),
-                                                            dstPtr,
-                                                            pattern,
-                                                            patternSize,
-                                                            size,
-                                                            hSignalEvent,
-                                                            waitEvents.size(),
-                                                            waitEvents.data()));
+    return Event::appendWithEvents(numEventsInWaitList, eventWaitList, event, commandType, &commandQueue, [&](std::unique_lock<std::recursive_mutex> &, EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+        return L0ToClResultMapper(zeCommandListAppendMemoryFill(commandQueue.getL0Handle(),
+                                                                dstPtr,
+                                                                pattern,
+                                                                patternSize,
+                                                                size,
+                                                                hSignalEvent,
+                                                                waitEvents.size(),
+                                                                waitEvents.data()));
+    });
 }
 
 cl_int enqueueMemcpy(CommandQueue &commandQueue,
@@ -294,20 +275,17 @@ cl_int enqueueMemcpy(CommandQueue &commandQueue,
         return CL_MEM_COPY_OVERLAP;
     }
 
-    auto lock = commandQueue.takeOwnership();
-    auto [waitEvents, hSignalEvent, eventSetupResult] = Event::setupEvents(numEventsInWaitList, eventWaitList, event, commandType, &commandQueue);
-    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-        return eventSetupResult;
-    }
-    ze_result_t ret = commandQueue.appendHostMemoryCopy(dstPtr,
-                                                        srcPtr,
-                                                        size,
-                                                        hSignalEvent,
-                                                        waitEvents.size(),
-                                                        waitEvents.data());
-    ret = synchronizeIfBlocking(commandQueue, blocking, ret, lock);
+    return Event::appendWithEvents(numEventsInWaitList, eventWaitList, event, commandType, &commandQueue, [&](std::unique_lock<std::recursive_mutex> &lock, EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+        ze_result_t ret = commandQueue.appendHostMemoryCopy(dstPtr,
+                                                            srcPtr,
+                                                            size,
+                                                            hSignalEvent,
+                                                            waitEvents.size(),
+                                                            waitEvents.data());
+        ret = synchronizeIfBlocking(commandQueue, blocking, ret, lock);
 
-    return L0ToClResultMapper(ret);
+        return L0ToClResultMapper(ret);
+    });
 }
 
 cl_int enqueueSvmMap(CommandQueue &commandQueue,
@@ -322,32 +300,29 @@ cl_int enqueueSvmMap(CommandQueue &commandQueue,
     auto svmAllocsManager = commandQueue.getContext()->getSvmAllocsManager();
     auto svmData = svmAllocsManager->getSVMAlloc(svmPtr);
 
-    auto lock = commandQueue.takeOwnership();
-    auto [waitEvents, hSignalEvent, eventSetupResult] = Event::setupEvents(numEventsInWaitList, eventWaitList, event, commandType, &commandQueue);
-    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-        return eventSetupResult;
-    }
-    ze_result_t ret = ZE_RESULT_SUCCESS;
+    return Event::appendWithEvents(numEventsInWaitList, eventWaitList, event, commandType, &commandQueue, [&](std::unique_lock<std::recursive_mutex> &lock, EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+        ze_result_t ret = ZE_RESULT_SUCCESS;
 
-    if (hasSvmDeviceStorage(svmData) && svmAllocsManager->getSvmMapOperation(svmPtr) == nullptr) {
-        auto cpuAllocation = svmData->cpuAllocation;
-        auto svmBasePtr = cpuAllocation->getUnderlyingBuffer();
-        const size_t svmOffset = ptrDiff(svmPtr, svmBasePtr);
-        L0::CmdListMemoryCopyParams memoryCopyParams{};
-        memoryCopyParams.dstAllocInfo.explicitAlloc = cpuAllocation;
-        auto dstPtr = reinterpret_cast<void *>(cpuAllocation->getGpuAddress() + svmOffset);
+        if (hasSvmDeviceStorage(svmData) && svmAllocsManager->getSvmMapOperation(svmPtr) == nullptr) {
+            auto cpuAllocation = svmData->cpuAllocation;
+            auto svmBasePtr = cpuAllocation->getUnderlyingBuffer();
+            const size_t svmOffset = ptrDiff(svmPtr, svmBasePtr);
+            L0::CmdListMemoryCopyParams memoryCopyParams{};
+            memoryCopyParams.dstAllocInfo.explicitAlloc = cpuAllocation;
+            auto dstPtr = reinterpret_cast<void *>(cpuAllocation->getGpuAddress() + svmOffset);
 
-        ret = commandQueue.getL0Object()->appendMemoryCopy(dstPtr, svmPtr, size, hSignalEvent,
-                                                           waitEvents.size(), waitEvents.data(),
-                                                           memoryCopyParams);
-        svmAllocsManager->insertSvmMapOperation(svmPtr, size, svmBasePtr, svmOffset, mapFlags == CL_MAP_READ);
-    } else {
-        ret = zeCommandListAppendBarrier(commandQueue.getL0Handle(), hSignalEvent, waitEvents.size(), waitEvents.data());
-    }
+            ret = commandQueue.getL0Object()->appendMemoryCopy(dstPtr, svmPtr, size, hSignalEvent,
+                                                               waitEvents.size(), waitEvents.data(),
+                                                               memoryCopyParams);
+            svmAllocsManager->insertSvmMapOperation(svmPtr, size, svmBasePtr, svmOffset, mapFlags == CL_MAP_READ);
+        } else {
+            ret = zeCommandListAppendBarrier(commandQueue.getL0Handle(), hSignalEvent, waitEvents.size(), waitEvents.data());
+        }
 
-    ret = synchronizeIfBlocking(commandQueue, blockingMap, ret, lock);
+        ret = synchronizeIfBlocking(commandQueue, blockingMap, ret, lock);
 
-    return L0ToClResultMapper(ret);
+        return L0ToClResultMapper(ret);
+    });
 }
 
 cl_int enqueueSvmUnmap(CommandQueue &commandQueue,
@@ -359,33 +334,30 @@ cl_int enqueueSvmUnmap(CommandQueue &commandQueue,
     auto svmAllocsManager = commandQueue.getContext()->getSvmAllocsManager();
     auto svmData = svmAllocsManager->getSVMAlloc(svmPtr);
 
-    auto lock = commandQueue.takeOwnership();
-    auto [waitEvents, hSignalEvent, eventSetupResult] = Event::setupEvents(numEventsInWaitList, eventWaitList, event, commandType, &commandQueue);
-    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-        return eventSetupResult;
-    }
-    ze_result_t ret = ZE_RESULT_SUCCESS;
+    return Event::appendWithEvents(numEventsInWaitList, eventWaitList, event, commandType, &commandQueue, [&](std::unique_lock<std::recursive_mutex> &, EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+        ze_result_t ret = ZE_RESULT_SUCCESS;
 
-    auto mapOperation = hasSvmDeviceStorage(svmData) ? svmAllocsManager->getSvmMapOperation(svmPtr) : nullptr;
-    if (mapOperation && !mapOperation->readOnlyMap) {
-        auto cpuAllocation = svmData->cpuAllocation;
-        cpuAllocation->setAubWritable(true, NEO::GraphicsAllocation::defaultBank);
-        cpuAllocation->setTbxWritable(true, NEO::GraphicsAllocation::defaultBank);
-        L0::CmdListMemoryCopyParams memoryCopyParams{};
-        memoryCopyParams.srcAllocInfo.explicitAlloc = cpuAllocation;
-        auto srcPtr = reinterpret_cast<const void *>(cpuAllocation->getGpuAddress() + mapOperation->offset);
+        auto mapOperation = hasSvmDeviceStorage(svmData) ? svmAllocsManager->getSvmMapOperation(svmPtr) : nullptr;
+        if (mapOperation && !mapOperation->readOnlyMap) {
+            auto cpuAllocation = svmData->cpuAllocation;
+            cpuAllocation->setAubWritable(true, NEO::GraphicsAllocation::defaultBank);
+            cpuAllocation->setTbxWritable(true, NEO::GraphicsAllocation::defaultBank);
+            L0::CmdListMemoryCopyParams memoryCopyParams{};
+            memoryCopyParams.srcAllocInfo.explicitAlloc = cpuAllocation;
+            auto srcPtr = reinterpret_cast<const void *>(cpuAllocation->getGpuAddress() + mapOperation->offset);
 
-        ret = commandQueue.getL0Object()->appendMemoryCopy(svmPtr, srcPtr, mapOperation->regionSize, hSignalEvent,
-                                                           waitEvents.size(), waitEvents.data(),
-                                                           memoryCopyParams);
-    } else {
-        ret = zeCommandListAppendBarrier(commandQueue.getL0Handle(), hSignalEvent, waitEvents.size(), waitEvents.data());
-    }
-    if (mapOperation) {
-        svmAllocsManager->removeSvmMapOperation(svmPtr);
-    }
+            ret = commandQueue.getL0Object()->appendMemoryCopy(svmPtr, srcPtr, mapOperation->regionSize, hSignalEvent,
+                                                               waitEvents.size(), waitEvents.data(),
+                                                               memoryCopyParams);
+        } else {
+            ret = zeCommandListAppendBarrier(commandQueue.getL0Handle(), hSignalEvent, waitEvents.size(), waitEvents.data());
+        }
+        if (mapOperation) {
+            svmAllocsManager->removeSvmMapOperation(svmPtr);
+        }
 
-    return L0ToClResultMapper(ret);
+        return L0ToClResultMapper(ret);
+    });
 }
 
 } // namespace
@@ -413,21 +385,17 @@ cl_int CL_API_CALL clEnqueueReadBuffer(cl_command_queue commandQueue,
         return tracingScope.exit(CL_INVALID_OPERATION);
     }
 
-    auto lock = pCommandQueue->takeOwnership();
-    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_READ_BUFFER, pCommandQueue);
-    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(eventSetupResult);
-    }
+    return NEO::LEO::Event::appendWithEvents(tracingScope, numEventsInWaitList, eventWaitList, event, CL_COMMAND_READ_BUFFER, pCommandQueue, [&, pCommandQueue = pCommandQueue, pBuffer = pBuffer](std::unique_lock<std::recursive_mutex> &lock, NEO::LEO::EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+        ze_result_t ret = pCommandQueue->appendHostMemoryCopy(ptr,
+                                                              ptrOffset(pBuffer->getUsmPtr(), offset),
+                                                              cb,
+                                                              hSignalEvent,
+                                                              waitEvents.size(),
+                                                              waitEvents.data());
+        ret = synchronizeIfBlocking(*pCommandQueue, blockingRead, ret, lock);
 
-    ze_result_t ret = pCommandQueue->appendHostMemoryCopy(ptr,
-                                                          ptrOffset(pBuffer->getUsmPtr(), offset),
-                                                          cb,
-                                                          hSignalEvent,
-                                                          waitEvents.size(),
-                                                          waitEvents.data());
-    ret = synchronizeIfBlocking(*pCommandQueue, blockingRead, ret, lock);
-
-    return tracingScope.exit(L0ToClResultMapper(ret));
+        return tracingScope.exit(L0ToClResultMapper(ret));
+    });
 }
 
 cl_int CL_API_CALL clEnqueueReadBufferRect(cl_command_queue commandQueue,
@@ -456,19 +424,15 @@ cl_int CL_API_CALL clEnqueueReadBufferRect(cl_command_queue commandQueue,
         return tracingScope.exit(CL_INVALID_OPERATION);
     }
 
-    auto lock = pCommandQueue->takeOwnership();
-    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_READ_BUFFER_RECT, pCommandQueue);
-    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(eventSetupResult);
-    }
+    return NEO::LEO::Event::appendWithEvents(tracingScope, numEventsInWaitList, eventWaitList, event, CL_COMMAND_READ_BUFFER_RECT, pCommandQueue, [&, pCommandQueue = pCommandQueue, pBuffer = pBuffer](std::unique_lock<std::recursive_mutex> &lock, NEO::LEO::EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+        ze_result_t ret = NEO::LEO::appendMemoryCopyRect(pCommandQueue->getL0Handle(),
+                                                         ptr, {hostOrigin, hostRowPitch, hostSlicePitch},
+                                                         pBuffer->getUsmPtr(), {bufferOrigin, bufferRowPitch, bufferSlicePitch},
+                                                         region, hSignalEvent, waitEvents.size(), waitEvents.data());
+        ret = synchronizeIfBlocking(*pCommandQueue, blockingRead, ret, lock);
 
-    ze_result_t ret = NEO::LEO::appendMemoryCopyRect(pCommandQueue->getL0Handle(),
-                                                     ptr, {hostOrigin, hostRowPitch, hostSlicePitch},
-                                                     pBuffer->getUsmPtr(), {bufferOrigin, bufferRowPitch, bufferSlicePitch},
-                                                     region, hSignalEvent, waitEvents.size(), waitEvents.data());
-    ret = synchronizeIfBlocking(*pCommandQueue, blockingRead, ret, lock);
-
-    return tracingScope.exit(L0ToClResultMapper(ret));
+        return tracingScope.exit(L0ToClResultMapper(ret));
+    });
 }
 
 cl_int CL_API_CALL clEnqueueWriteBuffer(cl_command_queue commandQueue,
@@ -517,19 +481,15 @@ cl_int CL_API_CALL clEnqueueWriteBufferRect(cl_command_queue commandQueue,
         return tracingScope.exit(CL_INVALID_OPERATION);
     }
 
-    auto lock = pCommandQueue->takeOwnership();
-    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_WRITE_BUFFER_RECT, pCommandQueue);
-    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(eventSetupResult);
-    }
+    return NEO::LEO::Event::appendWithEvents(tracingScope, numEventsInWaitList, eventWaitList, event, CL_COMMAND_WRITE_BUFFER_RECT, pCommandQueue, [&, pCommandQueue = pCommandQueue, pBuffer = pBuffer](std::unique_lock<std::recursive_mutex> &lock, NEO::LEO::EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+        ze_result_t ret = NEO::LEO::appendMemoryCopyRect(pCommandQueue->getL0Handle(),
+                                                         pBuffer->getUsmPtr(), {bufferOrigin, bufferRowPitch, bufferSlicePitch},
+                                                         ptr, {hostOrigin, hostRowPitch, hostSlicePitch},
+                                                         region, hSignalEvent, waitEvents.size(), waitEvents.data());
+        ret = synchronizeIfBlocking(*pCommandQueue, blockingWrite, ret, lock);
 
-    ze_result_t ret = NEO::LEO::appendMemoryCopyRect(pCommandQueue->getL0Handle(),
-                                                     pBuffer->getUsmPtr(), {bufferOrigin, bufferRowPitch, bufferSlicePitch},
-                                                     ptr, {hostOrigin, hostRowPitch, hostSlicePitch},
-                                                     region, hSignalEvent, waitEvents.size(), waitEvents.data());
-    ret = synchronizeIfBlocking(*pCommandQueue, blockingWrite, ret, lock);
-
-    return tracingScope.exit(L0ToClResultMapper(ret));
+        return tracingScope.exit(L0ToClResultMapper(ret));
+    });
 }
 
 cl_int CL_API_CALL clEnqueueFillBuffer(cl_command_queue commandQueue,
@@ -549,21 +509,17 @@ cl_int CL_API_CALL clEnqueueFillBuffer(cl_command_queue commandQueue,
         return tracingScope.exit(retVal);
     }
 
-    auto lock = pCommandQueue->takeOwnership();
-    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_FILL_BUFFER, pCommandQueue);
-    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(eventSetupResult);
-    }
-
-    cl_int tracingRetVal = L0ToClResultMapper(zeCommandListAppendMemoryFill(pCommandQueue->getL0Handle(),
-                                                                            ptrOffset(pBuffer->getUsmPtr(), offset),
-                                                                            pattern,
-                                                                            patternSize,
-                                                                            size,
-                                                                            hSignalEvent,
-                                                                            waitEvents.size(),
-                                                                            waitEvents.data()));
-    return tracingScope.exit(tracingRetVal);
+    return NEO::LEO::Event::appendWithEvents(tracingScope, numEventsInWaitList, eventWaitList, event, CL_COMMAND_FILL_BUFFER, pCommandQueue, [&, pCommandQueue = pCommandQueue, pBuffer = pBuffer](std::unique_lock<std::recursive_mutex> &, NEO::LEO::EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+        cl_int tracingRetVal = L0ToClResultMapper(zeCommandListAppendMemoryFill(pCommandQueue->getL0Handle(),
+                                                                                ptrOffset(pBuffer->getUsmPtr(), offset),
+                                                                                pattern,
+                                                                                patternSize,
+                                                                                size,
+                                                                                hSignalEvent,
+                                                                                waitEvents.size(),
+                                                                                waitEvents.data()));
+        return tracingScope.exit(tracingRetVal);
+    });
 }
 
 cl_int CL_API_CALL clEnqueueCopyBuffer(cl_command_queue commandQueue,
@@ -583,20 +539,16 @@ cl_int CL_API_CALL clEnqueueCopyBuffer(cl_command_queue commandQueue,
         return tracingScope.exit(retVal);
     }
 
-    auto lock = pCommandQueue->takeOwnership();
-    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_COPY_BUFFER, pCommandQueue);
-    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(eventSetupResult);
-    }
-
-    cl_int tracingRetVal = L0ToClResultMapper(zeCommandListAppendMemoryCopy(pCommandQueue->getL0Handle(),
-                                                                            ptrOffset(pDstBuffer->getUsmPtr(), dstOffset),
-                                                                            ptrOffset(pSrcBuffer->getUsmPtr(), srcOffset),
-                                                                            cb,
-                                                                            hSignalEvent,
-                                                                            waitEvents.size(),
-                                                                            waitEvents.data()));
-    return tracingScope.exit(tracingRetVal);
+    return NEO::LEO::Event::appendWithEvents(tracingScope, numEventsInWaitList, eventWaitList, event, CL_COMMAND_COPY_BUFFER, pCommandQueue, [&, pCommandQueue = pCommandQueue, pSrcBuffer = pSrcBuffer, pDstBuffer = pDstBuffer](std::unique_lock<std::recursive_mutex> &, NEO::LEO::EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+        cl_int tracingRetVal = L0ToClResultMapper(zeCommandListAppendMemoryCopy(pCommandQueue->getL0Handle(),
+                                                                                ptrOffset(pDstBuffer->getUsmPtr(), dstOffset),
+                                                                                ptrOffset(pSrcBuffer->getUsmPtr(), srcOffset),
+                                                                                cb,
+                                                                                hSignalEvent,
+                                                                                waitEvents.size(),
+                                                                                waitEvents.data()));
+        return tracingScope.exit(tracingRetVal);
+    });
 }
 
 cl_int CL_API_CALL clEnqueueCopyBufferRect(cl_command_queue commandQueue,
@@ -620,18 +572,14 @@ cl_int CL_API_CALL clEnqueueCopyBufferRect(cl_command_queue commandQueue,
         return tracingScope.exit(retVal);
     }
 
-    auto lock = pCommandQueue->takeOwnership();
-    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_COPY_BUFFER_RECT, pCommandQueue);
-    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(eventSetupResult);
-    }
+    return NEO::LEO::Event::appendWithEvents(tracingScope, numEventsInWaitList, eventWaitList, event, CL_COMMAND_COPY_BUFFER_RECT, pCommandQueue, [&, pCommandQueue = pCommandQueue, pSrcBuffer = pSrcBuffer, pDstBuffer = pDstBuffer](std::unique_lock<std::recursive_mutex> &, NEO::LEO::EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+        ze_result_t ret = NEO::LEO::appendMemoryCopyRect(pCommandQueue->getL0Handle(),
+                                                         pDstBuffer->getUsmPtr(), {dstOrigin, dstRowPitch, dstSlicePitch},
+                                                         pSrcBuffer->getUsmPtr(), {srcOrigin, srcRowPitch, srcSlicePitch},
+                                                         region, hSignalEvent, waitEvents.size(), waitEvents.data());
 
-    ze_result_t ret = NEO::LEO::appendMemoryCopyRect(pCommandQueue->getL0Handle(),
-                                                     pDstBuffer->getUsmPtr(), {dstOrigin, dstRowPitch, dstSlicePitch},
-                                                     pSrcBuffer->getUsmPtr(), {srcOrigin, srcRowPitch, srcSlicePitch},
-                                                     region, hSignalEvent, waitEvents.size(), waitEvents.data());
-
-    return tracingScope.exit(L0ToClResultMapper(ret));
+        return tracingScope.exit(L0ToClResultMapper(ret));
+    });
 }
 
 cl_int CL_API_CALL clEnqueueReadImage(cl_command_queue commandQueue,
@@ -662,30 +610,26 @@ cl_int CL_API_CALL clEnqueueReadImage(cl_command_queue commandQueue,
         return tracingScope.exit(retVal);
     }
 
-    auto lock = pCommandQueue->takeOwnership();
-    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_READ_IMAGE, pCommandQueue);
-    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(eventSetupResult);
-    }
+    return NEO::LEO::Event::appendWithEvents(tracingScope, numEventsInWaitList, eventWaitList, event, CL_COMMAND_READ_IMAGE, pCommandQueue, [&, pCommandQueue = pCommandQueue, pImage = pImage](std::unique_lock<std::recursive_mutex> &lock, NEO::LEO::EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+        auto mipDesc = createZeImageRegionWithMipLevel(pImage, origin, region);
+        auto l0Image = pImage->getL0Object();
+        resolveHostPitchesForCustomPitchImage(l0Image->hasCustomPitch(), l0Image->getImageInfo().surfaceFormat->imageElementSizeInBytes, region, rowPitch, slicePitch);
 
-    auto mipDesc = createZeImageRegionWithMipLevel(pImage, origin, region);
-    auto l0Image = pImage->getL0Object();
-    resolveHostPitchesForCustomPitchImage(l0Image->hasCustomPitch(), l0Image->getImageInfo().surfaceFormat->imageElementSizeInBytes, region, rowPitch, slicePitch);
+        UNRECOVERABLE_IF(!NEO::LEO::fitsInUint32(rowPitch) || !NEO::LEO::fitsInUint32(slicePitch));
 
-    UNRECOVERABLE_IF(!NEO::LEO::fitsInUint32(rowPitch) || !NEO::LEO::fitsInUint32(slicePitch));
+        migrateToQueue(*pImage, *pCommandQueue, waitEvents);
+        ze_result_t ret = pCommandQueue->appendHostImageCopyToMemory(ptr,
+                                                                     pImage->getL0Handle(pCommandQueue->getDevice()->getRootDeviceIndex()),
+                                                                     &mipDesc,
+                                                                     getL0ImageRowPitch(pImage->getClObjectType(), rowPitch, slicePitch),
+                                                                     static_cast<uint32_t>(slicePitch),
+                                                                     hSignalEvent,
+                                                                     waitEvents.size(),
+                                                                     waitEvents.data());
+        ret = synchronizeIfBlocking(*pCommandQueue, blockingRead, ret, lock);
 
-    migrateToQueue(*pImage, *pCommandQueue, waitEvents);
-    ze_result_t ret = pCommandQueue->appendHostImageCopyToMemory(ptr,
-                                                                 pImage->getL0Handle(pCommandQueue->getDevice()->getRootDeviceIndex()),
-                                                                 &mipDesc,
-                                                                 getL0ImageRowPitch(pImage->getClObjectType(), rowPitch, slicePitch),
-                                                                 static_cast<uint32_t>(slicePitch),
-                                                                 hSignalEvent,
-                                                                 waitEvents.size(),
-                                                                 waitEvents.data());
-    ret = synchronizeIfBlocking(*pCommandQueue, blockingRead, ret, lock);
-
-    return tracingScope.exit(L0ToClResultMapper(ret));
+        return tracingScope.exit(L0ToClResultMapper(ret));
+    });
 }
 
 cl_int CL_API_CALL clEnqueueWriteImage(cl_command_queue commandQueue,
@@ -731,19 +675,15 @@ cl_int CL_API_CALL clEnqueueFillImage(cl_command_queue commandQueue,
         return tracingScope.exit(retVal);
     }
 
-    auto queueLock = pCommandQueue->takeOwnership();
-    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_FILL_IMAGE, pCommandQueue);
-    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(eventSetupResult);
-    }
+    return NEO::LEO::Event::appendWithEvents(tracingScope, numEventsInWaitList, eventWaitList, event, CL_COMMAND_FILL_IMAGE, pCommandQueue, [&, pCommandQueue = pCommandQueue, pImage = pImage](std::unique_lock<std::recursive_mutex> &, NEO::LEO::EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+        if (pImage->getClObjectType() != CL_MEM_OBJECT_IMAGE1D_BUFFER) {
+            migrateToQueue(*pImage, *pCommandQueue, waitEvents);
+        }
+        ze_result_t ret = pImage->appendFill(pCommandQueue->getL0Handle(), pCommandQueue->getDevice(), fillColor, origin, region,
+                                             hSignalEvent, static_cast<uint32_t>(waitEvents.size()), waitEvents.data());
 
-    if (pImage->getClObjectType() != CL_MEM_OBJECT_IMAGE1D_BUFFER) {
-        migrateToQueue(*pImage, *pCommandQueue, waitEvents);
-    }
-    ze_result_t ret = pImage->appendFill(pCommandQueue->getL0Handle(), pCommandQueue->getDevice(), fillColor, origin, region,
-                                         hSignalEvent, static_cast<uint32_t>(waitEvents.size()), waitEvents.data());
-
-    return tracingScope.exit(L0ToClResultMapper(ret));
+        return tracingScope.exit(L0ToClResultMapper(ret));
+    });
 }
 
 cl_int CL_API_CALL clEnqueueCopyImage(cl_command_queue commandQueue,
@@ -768,27 +708,23 @@ cl_int CL_API_CALL clEnqueueCopyImage(cl_command_queue commandQueue,
         return tracingScope.exit(retVal);
     }
 
-    auto lock = pCommandQueue->takeOwnership();
-    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_COPY_IMAGE, pCommandQueue);
-    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(eventSetupResult);
-    }
+    return NEO::LEO::Event::appendWithEvents(tracingScope, numEventsInWaitList, eventWaitList, event, CL_COMMAND_COPY_IMAGE, pCommandQueue, [&, pCommandQueue = pCommandQueue, pSrcImage = pSrcImage, pDstImage = pDstImage](std::unique_lock<std::recursive_mutex> &, NEO::LEO::EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+        auto srcMipDesc = createZeImageRegionWithMipLevel(pSrcImage, srcOrigin, region);
+        auto dstMipDesc = createZeImageRegionWithMipLevel(pDstImage, dstOrigin, region);
 
-    auto srcMipDesc = createZeImageRegionWithMipLevel(pSrcImage, srcOrigin, region);
-    auto dstMipDesc = createZeImageRegionWithMipLevel(pDstImage, dstOrigin, region);
-
-    const auto copyImageRootDeviceIndex = pCommandQueue->getDevice()->getRootDeviceIndex();
-    migrateToQueue(*pSrcImage, *pCommandQueue, waitEvents);
-    migrateToQueue(*pDstImage, *pCommandQueue, waitEvents);
-    ze_result_t ret = zeCommandListAppendImageCopyRegion(pCommandQueue->getL0Handle(),
-                                                         pDstImage->getL0Handle(copyImageRootDeviceIndex),
-                                                         pSrcImage->getL0Handle(copyImageRootDeviceIndex),
-                                                         &dstMipDesc,
-                                                         &srcMipDesc,
-                                                         hSignalEvent,
-                                                         waitEvents.size(),
-                                                         waitEvents.data());
-    return tracingScope.exit(L0ToClResultMapper(ret));
+        const auto copyImageRootDeviceIndex = pCommandQueue->getDevice()->getRootDeviceIndex();
+        migrateToQueue(*pSrcImage, *pCommandQueue, waitEvents);
+        migrateToQueue(*pDstImage, *pCommandQueue, waitEvents);
+        ze_result_t ret = zeCommandListAppendImageCopyRegion(pCommandQueue->getL0Handle(),
+                                                             pDstImage->getL0Handle(copyImageRootDeviceIndex),
+                                                             pSrcImage->getL0Handle(copyImageRootDeviceIndex),
+                                                             &dstMipDesc,
+                                                             &srcMipDesc,
+                                                             hSignalEvent,
+                                                             waitEvents.size(),
+                                                             waitEvents.data());
+        return tracingScope.exit(L0ToClResultMapper(ret));
+    });
 }
 
 cl_int CL_API_CALL clEnqueueCopyImageToBuffer(cl_command_queue commandQueue,
@@ -813,23 +749,19 @@ cl_int CL_API_CALL clEnqueueCopyImageToBuffer(cl_command_queue commandQueue,
         return tracingScope.exit(retVal);
     }
 
-    auto lock = pCommandQueue->takeOwnership();
-    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_COPY_IMAGE_TO_BUFFER, pCommandQueue);
-    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(eventSetupResult);
-    }
+    return NEO::LEO::Event::appendWithEvents(tracingScope, numEventsInWaitList, eventWaitList, event, CL_COMMAND_COPY_IMAGE_TO_BUFFER, pCommandQueue, [&, pCommandQueue = pCommandQueue, pSrcImage = pSrcImage, pDstBuffer = pDstBuffer](std::unique_lock<std::recursive_mutex> &, NEO::LEO::EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+        auto mipDesc = createZeImageRegionWithMipLevel(pSrcImage, srcOrigin, region);
 
-    auto mipDesc = createZeImageRegionWithMipLevel(pSrcImage, srcOrigin, region);
+        migrateToQueue(*pSrcImage, *pCommandQueue, waitEvents);
+        ze_result_t ret = pCommandQueue->appendImageCopyToBuffer(ptrOffset(pDstBuffer->getUsmPtr(), dstOffset),
+                                                                 pSrcImage->getL0Handle(pCommandQueue->getDevice()->getRootDeviceIndex()),
+                                                                 &mipDesc,
+                                                                 hSignalEvent,
+                                                                 static_cast<uint32_t>(waitEvents.size()),
+                                                                 waitEvents.data());
 
-    migrateToQueue(*pSrcImage, *pCommandQueue, waitEvents);
-    ze_result_t ret = pCommandQueue->appendImageCopyToBuffer(ptrOffset(pDstBuffer->getUsmPtr(), dstOffset),
-                                                             pSrcImage->getL0Handle(pCommandQueue->getDevice()->getRootDeviceIndex()),
-                                                             &mipDesc,
-                                                             hSignalEvent,
-                                                             static_cast<uint32_t>(waitEvents.size()),
-                                                             waitEvents.data());
-
-    return tracingScope.exit(L0ToClResultMapper(ret));
+        return tracingScope.exit(L0ToClResultMapper(ret));
+    });
 }
 
 cl_int CL_API_CALL clEnqueueCopyBufferToImage(cl_command_queue commandQueue,
@@ -854,23 +786,19 @@ cl_int CL_API_CALL clEnqueueCopyBufferToImage(cl_command_queue commandQueue,
         return tracingScope.exit(retVal);
     }
 
-    auto lock = pCommandQueue->takeOwnership();
-    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_COPY_BUFFER_TO_IMAGE, pCommandQueue);
-    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(eventSetupResult);
-    }
+    return NEO::LEO::Event::appendWithEvents(tracingScope, numEventsInWaitList, eventWaitList, event, CL_COMMAND_COPY_BUFFER_TO_IMAGE, pCommandQueue, [&, pCommandQueue = pCommandQueue, pSrcBuffer = pSrcBuffer, pDstImage = pDstImage](std::unique_lock<std::recursive_mutex> &, NEO::LEO::EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+        auto mipDesc = createZeImageRegionWithMipLevel(pDstImage, dstOrigin, region);
 
-    auto mipDesc = createZeImageRegionWithMipLevel(pDstImage, dstOrigin, region);
+        migrateToQueue(*pDstImage, *pCommandQueue, waitEvents);
+        ze_result_t ret = pCommandQueue->appendBufferCopyToImage(pDstImage->getL0Handle(pCommandQueue->getDevice()->getRootDeviceIndex()),
+                                                                 ptrOffset(pSrcBuffer->getUsmPtr(), srcOffset),
+                                                                 &mipDesc,
+                                                                 hSignalEvent,
+                                                                 static_cast<uint32_t>(waitEvents.size()),
+                                                                 waitEvents.data());
 
-    migrateToQueue(*pDstImage, *pCommandQueue, waitEvents);
-    ze_result_t ret = pCommandQueue->appendBufferCopyToImage(pDstImage->getL0Handle(pCommandQueue->getDevice()->getRootDeviceIndex()),
-                                                             ptrOffset(pSrcBuffer->getUsmPtr(), srcOffset),
-                                                             &mipDesc,
-                                                             hSignalEvent,
-                                                             static_cast<uint32_t>(waitEvents.size()),
-                                                             waitEvents.data());
-
-    return tracingScope.exit(L0ToClResultMapper(ret));
+        return tracingScope.exit(L0ToClResultMapper(ret));
+    });
 }
 
 void *CL_API_CALL clEnqueueMapBuffer(cl_command_queue commandQueue,
@@ -911,19 +839,14 @@ void *CL_API_CALL clEnqueueMapBuffer(cl_command_queue commandQueue,
         } else if (NEO::isValueSet(mapFlags, CL_MAP_WRITE_INVALIDATE_REGION)) {
             errcodeHelper.set(enqueueBarrier(*pCommandQueue, numEventsInWaitList, eventWaitList, event, CL_COMMAND_MAP_BUFFER));
         } else {
-            auto lock = pCommandQueue->takeOwnership();
-            auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_MAP_BUFFER, pCommandQueue);
-            if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-                errcodeHelper.set(eventSetupResult);
-                return tracingScope.exit(nullptr);
-            }
-
-            errcodeHelper.set(L0ToClResultMapper(pCommandQueue->appendHostMemoryCopy(ptrOffset(pBuffer->getCpuPtr(), offset),
-                                                                                     ptrOffset(pBuffer->getUsmPtr(), offset),
-                                                                                     cb,
-                                                                                     hSignalEvent,
-                                                                                     waitEvents.size(),
-                                                                                     waitEvents.data())));
+            errcodeHelper.set(NEO::LEO::Event::appendWithEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_MAP_BUFFER, pCommandQueue, [&, pCommandQueue = pCommandQueue, pBuffer = pBuffer](std::unique_lock<std::recursive_mutex> &, NEO::LEO::EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+                return L0ToClResultMapper(pCommandQueue->appendHostMemoryCopy(ptrOffset(pBuffer->getCpuPtr(), offset),
+                                                                              ptrOffset(pBuffer->getUsmPtr(), offset),
+                                                                              cb,
+                                                                              hSignalEvent,
+                                                                              waitEvents.size(),
+                                                                              waitEvents.data()));
+            }));
         }
     } else {
         errcodeHelper.set(enqueueBarrier(*pCommandQueue, numEventsInWaitList, eventWaitList, event, CL_COMMAND_MAP_BUFFER));
@@ -1016,31 +939,27 @@ void *CL_API_CALL clEnqueueMapImage(cl_command_queue commandQueue,
     if (NEO::isValueSet(mapFlags, CL_MAP_WRITE_INVALIDATE_REGION)) {
         errcodeHelper.set(enqueueBarrier(*pCommandQueue, numEventsInWaitList, eventWaitList, event, CL_COMMAND_MAP_IMAGE));
     } else {
-        auto lock = pCommandQueue->takeOwnership();
-        auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_MAP_IMAGE, pCommandQueue);
-        if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-            errcodeHelper.set(eventSetupResult);
-            return tracingScope.exit(nullptr);
-        }
+        errcodeHelper.set(NEO::LEO::Event::appendWithEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_MAP_IMAGE, pCommandQueue, [&, pCommandQueue = pCommandQueue, pImage = pImage](std::unique_lock<std::recursive_mutex> &lock, NEO::LEO::EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+            auto mipDesc = createZeImageRegionWithMipLevel(pImage, origin, region);
 
-        auto mipDesc = createZeImageRegionWithMipLevel(pImage, origin, region);
+            const auto mapRowPitch = static_cast<uint32_t>(hostRowPitch);
+            const auto mapSlicePitch = static_cast<uint32_t>(hostSlicePitch);
 
-        const auto mapRowPitch = static_cast<uint32_t>(hostRowPitch);
-        const auto mapSlicePitch = static_cast<uint32_t>(hostSlicePitch);
-
-        migrateToQueue(*pImage, *pCommandQueue, waitEvents);
-        errcodeHelper.set(L0ToClResultMapper(pCommandQueue->appendHostImageCopyToMemory(ptrOffset(pImage->getCpuPtr(), offset),
-                                                                                        pImage->getL0Handle(pCommandQueue->getDevice()->getRootDeviceIndex()),
-                                                                                        &mipDesc,
-                                                                                        getL0ImageRowPitch(pImage->getClObjectType(), mapRowPitch, mapSlicePitch),
-                                                                                        mapSlicePitch,
-                                                                                        hSignalEvent,
-                                                                                        waitEvents.size(),
-                                                                                        waitEvents.data())));
-        lock.unlock();
-        if (blockingMap && errcodeHelper.localErrcode == CL_SUCCESS) {
-            errcodeHelper.set(L0ToClResultMapper(pCommandQueue->finish()));
-        }
+            migrateToQueue(*pImage, *pCommandQueue, waitEvents);
+            cl_int appendResult = L0ToClResultMapper(pCommandQueue->appendHostImageCopyToMemory(ptrOffset(pImage->getCpuPtr(), offset),
+                                                                                                pImage->getL0Handle(pCommandQueue->getDevice()->getRootDeviceIndex()),
+                                                                                                &mipDesc,
+                                                                                                getL0ImageRowPitch(pImage->getClObjectType(), mapRowPitch, mapSlicePitch),
+                                                                                                mapSlicePitch,
+                                                                                                hSignalEvent,
+                                                                                                waitEvents.size(),
+                                                                                                waitEvents.data()));
+            lock.unlock();
+            if (blockingMap && appendResult == CL_SUCCESS) {
+                appendResult = L0ToClResultMapper(pCommandQueue->finish());
+            }
+            return appendResult;
+        }));
     }
     if (errcodeHelper.localErrcode != CL_SUCCESS) {
         return tracingScope.exit(nullptr);
@@ -1146,13 +1065,9 @@ cl_int CL_API_CALL clEnqueueMigrateMemObjects(cl_command_queue commandQueue,
         return tracingScope.exit(CL_INVALID_VALUE);
     }
 
-    auto lock = pCommandQueue->takeOwnership();
-    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_MIGRATE_MEM_OBJECTS, pCommandQueue);
-    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(eventSetupResult);
-    }
-
-    return tracingScope.exit(appendBarrier(*pCommandQueue, hSignalEvent, waitEvents));
+    return NEO::LEO::Event::appendWithEvents(tracingScope, numEventsInWaitList, eventWaitList, event, CL_COMMAND_MIGRATE_MEM_OBJECTS, pCommandQueue, [&, pCommandQueue = pCommandQueue](std::unique_lock<std::recursive_mutex> &, NEO::LEO::EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+        return tracingScope.exit(appendBarrier(*pCommandQueue, hSignalEvent, waitEvents));
+    });
 }
 
 cl_int CL_API_CALL clEnqueueNDRangeKernel(cl_command_queue commandQueue,
@@ -1230,13 +1145,9 @@ cl_int CL_API_CALL clEnqueueSVMMigrateMem(cl_command_queue commandQueue,
         return tracingScope.exit(retVal);
     }
 
-    auto lock = pCommandQueue->takeOwnership();
-    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_SVM_MIGRATE_MEM, pCommandQueue);
-    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(eventSetupResult);
-    }
-
-    return tracingScope.exit(appendBarrier(*pCommandQueue, hSignalEvent, waitEvents));
+    return NEO::LEO::Event::appendWithEvents(tracingScope, numEventsInWaitList, eventWaitList, event, CL_COMMAND_SVM_MIGRATE_MEM, pCommandQueue, [&, pCommandQueue = pCommandQueue](std::unique_lock<std::recursive_mutex> &, NEO::LEO::EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+        return tracingScope.exit(appendBarrier(*pCommandQueue, hSignalEvent, waitEvents));
+    });
 }
 
 cl_int CL_API_CALL clEnqueueSVMFree(cl_command_queue commandQueue,
@@ -1326,21 +1237,17 @@ CL_API_ENTRY cl_int CL_API_CALL clEnqueueMemsetINTEL(
         return tracingScope.exit(retVal);
     }
 
-    auto lock = pCommandQueue->takeOwnership();
-    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_MEMSET_INTEL, pCommandQueue);
-    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(eventSetupResult);
-    }
-
-    cl_int tracingRetVal = L0ToClResultMapper(zeCommandListAppendMemoryFill(pCommandQueue->getL0Handle(),
-                                                                            dstPtr,
-                                                                            &value,
-                                                                            1u,
-                                                                            size,
-                                                                            hSignalEvent,
-                                                                            waitEvents.size(),
-                                                                            waitEvents.data()));
-    return tracingScope.exit(tracingRetVal);
+    return NEO::LEO::Event::appendWithEvents(tracingScope, numEventsInWaitList, eventWaitList, event, CL_COMMAND_MEMSET_INTEL, pCommandQueue, [&, pCommandQueue = pCommandQueue](std::unique_lock<std::recursive_mutex> &, NEO::LEO::EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+        cl_int tracingRetVal = L0ToClResultMapper(zeCommandListAppendMemoryFill(pCommandQueue->getL0Handle(),
+                                                                                dstPtr,
+                                                                                &value,
+                                                                                1u,
+                                                                                size,
+                                                                                hSignalEvent,
+                                                                                waitEvents.size(),
+                                                                                waitEvents.data()));
+        return tracingScope.exit(tracingRetVal);
+    });
 }
 
 CL_API_ENTRY cl_int CL_API_CALL clEnqueueMemFillINTEL(
@@ -1534,15 +1441,12 @@ CL_API_ENTRY cl_int CL_API_CALL clEnqueueMigrateMemINTEL(
         return tracingScope.exit(retVal);
     }
 
-    auto lock = pCommandQueue->takeOwnership();
-    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_MIGRATEMEM_INTEL, pCommandQueue);
-    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(eventSetupResult);
-    }
-    auto cmdlistHandle = pCommandQueue->getL0Handle();
+    return NEO::LEO::Event::appendWithEvents(tracingScope, numEventsInWaitList, eventWaitList, event, CL_COMMAND_MIGRATEMEM_INTEL, pCommandQueue, [&, pCommandQueue = pCommandQueue](std::unique_lock<std::recursive_mutex> &, NEO::LEO::EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+        auto cmdlistHandle = pCommandQueue->getL0Handle();
 
-    const auto ret = appendBetweenWaitAndSignal(cmdlistHandle, waitEvents, hSignalEvent, [&] { return zeCommandListAppendMemoryPrefetch(cmdlistHandle, ptr, size); });
-    return tracingScope.exit(L0ToClResultMapper(ret));
+        const auto ret = appendBetweenWaitAndSignal(cmdlistHandle, waitEvents, hSignalEvent, [&] { return zeCommandListAppendMemoryPrefetch(cmdlistHandle, ptr, size); });
+        return tracingScope.exit(L0ToClResultMapper(ret));
+    });
 }
 
 CL_API_ENTRY cl_int CL_API_CALL clEnqueueMemAdviseINTEL(
@@ -1559,18 +1463,15 @@ CL_API_ENTRY cl_int CL_API_CALL clEnqueueMemAdviseINTEL(
         return tracingScope.exit(retVal);
     }
 
-    auto lock = pCommandQueue->takeOwnership();
-    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_MEMADVISE_INTEL, pCommandQueue);
-    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(eventSetupResult);
-    }
-    auto cmdlistHandle = pCommandQueue->getL0Handle();
-    auto deviceHandle = pCommandQueue->getDevice()->getL0Handle();
+    return NEO::LEO::Event::appendWithEvents(tracingScope, numEventsInWaitList, eventWaitList, event, CL_COMMAND_MEMADVISE_INTEL, pCommandQueue, [&, pCommandQueue = pCommandQueue](std::unique_lock<std::recursive_mutex> &, NEO::LEO::EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+        auto cmdlistHandle = pCommandQueue->getL0Handle();
+        auto deviceHandle = pCommandQueue->getDevice()->getL0Handle();
 
-    const auto ret = appendBetweenWaitAndSignal(cmdlistHandle, waitEvents, hSignalEvent, [&] {
-        return zeCommandListAppendMemAdvise(cmdlistHandle, deviceHandle, ptr, size, static_cast<ze_memory_advice_t>(advice));
+        const auto ret = appendBetweenWaitAndSignal(cmdlistHandle, waitEvents, hSignalEvent, [&] {
+            return zeCommandListAppendMemAdvise(cmdlistHandle, deviceHandle, ptr, size, static_cast<ze_memory_advice_t>(advice));
+        });
+        return tracingScope.exit(L0ToClResultMapper(ret));
     });
-    return tracingScope.exit(L0ToClResultMapper(ret));
 }
 
 CL_API_ENTRY cl_int CL_API_CALL clEnqueueNDCountKernelINTEL(
@@ -1655,18 +1556,15 @@ CL_API_ENTRY cl_int CL_API_CALL clEnqueueNDCountKernelINTEL(
         }
     }
 
-    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_NDRANGE_KERNEL, pCommandQueue);
-    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-        return tracingScope.exit(eventSetupResult);
-    }
+    return NEO::LEO::Event::appendWithEvents(tracingScope, lock, numEventsInWaitList, eventWaitList, event, CL_COMMAND_NDRANGE_KERNEL, pCommandQueue, [&, pCommandQueue = pCommandQueue, pKernel = pKernel](std::unique_lock<std::recursive_mutex> &, NEO::LEO::EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+        makeKernelArgsResident(*pKernel, *pCommandQueue, waitEvents);
 
-    makeKernelArgsResident(*pKernel, *pCommandQueue, waitEvents);
+        ret = isConcurrent
+                  ? zeCommandListAppendLaunchCooperativeKernel(cmdlistHandle, kernelHandle, &wgc, hSignalEvent, waitEvents.size(), waitEvents.data())
+                  : zeCommandListAppendLaunchKernel(cmdlistHandle, kernelHandle, &wgc, hSignalEvent, waitEvents.size(), waitEvents.data());
 
-    ret = isConcurrent
-              ? zeCommandListAppendLaunchCooperativeKernel(cmdlistHandle, kernelHandle, &wgc, hSignalEvent, waitEvents.size(), waitEvents.data())
-              : zeCommandListAppendLaunchKernel(cmdlistHandle, kernelHandle, &wgc, hSignalEvent, waitEvents.size(), waitEvents.data());
-
-    return tracingScope.exit(L0ToClResultMapper(ret));
+        return tracingScope.exit(L0ToClResultMapper(ret));
+    });
 }
 
 CL_API_ENTRY cl_int CL_API_CALL clEnqueueAcquireExternalMemObjectsKHR(

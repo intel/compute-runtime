@@ -125,19 +125,15 @@ cl_int CommandBuffer::enqueue(CommandQueue *commandQueue, cl_uint numEventsInWai
         return CL_INVALID_OPERATION;
     }
 
-    auto lock = commandQueue->takeOwnership();
-    auto [waitEvents, hSignalEvent, eventSetupResult] = Event::setupEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_COMMAND_BUFFER_KHR, commandQueue);
-    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-        return eventSetupResult;
-    }
-
-    auto result = zeCommandListImmediateAppendCommandListsExp(commandQueue->getL0Handle(), 1, &this->cmdListHandle,
-                                                              hSignalEvent, waitEvents.size(), waitEvents.data());
-    if (result == ZE_RESULT_SUCCESS && std::find(this->replayQueues.begin(), this->replayQueues.end(), commandQueue) == this->replayQueues.end()) {
-        commandQueue->incRefInternal();
-        this->replayQueues.push_back(commandQueue);
-    }
-    return L0ToClResultMapper(result);
+    return Event::appendWithEvents(numEventsInWaitList, eventWaitList, event, CL_COMMAND_COMMAND_BUFFER_KHR, commandQueue, [&](std::unique_lock<std::recursive_mutex> &, EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+        auto result = zeCommandListImmediateAppendCommandListsExp(commandQueue->getL0Handle(), 1, &this->cmdListHandle,
+                                                                  hSignalEvent, waitEvents.size(), waitEvents.data());
+        if (result == ZE_RESULT_SUCCESS && std::find(this->replayQueues.begin(), this->replayQueues.end(), commandQueue) == this->replayQueues.end()) {
+            commandQueue->incRefInternal();
+            this->replayQueues.push_back(commandQueue);
+        }
+        return L0ToClResultMapper(result);
+    });
 }
 
 cl_int CommandBuffer::getInfo(cl_command_buffer_info_khr paramName, size_t paramValueSize,

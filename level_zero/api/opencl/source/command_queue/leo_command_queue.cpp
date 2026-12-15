@@ -368,32 +368,28 @@ cl_int CommandQueue::enqueueSharingOperation(cl_uint numObjects,
         }
     }
 
-    auto lock = this->takeOwnership();
-    auto [waitEvents, hSignalEvent, eventSetupResult] = NEO::LEO::Event::setupEvents(numEventsInWaitList, eventWaitList, oclEvent, cmdType, this);
-    if (eventSetupResult != CL_SUCCESS) [[unlikely]] {
-        return eventSetupResult;
-    }
-
-    const std::span memObjectList{memObjects, numObjects};
-    for (const auto object : memObjectList) {
-        auto &acquireCount = castToObject<MemObj>(object)->acquireCount;
-        if constexpr (operation == SharingOperation::acquire) {
-            ++acquireCount;
-        } else {
-            --acquireCount;
+    return NEO::LEO::Event::appendWithEvents(numEventsInWaitList, eventWaitList, oclEvent, cmdType, this, [&](std::unique_lock<std::recursive_mutex> &, EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
+        const std::span memObjectList{memObjects, numObjects};
+        for (const auto object : memObjectList) {
+            auto &acquireCount = castToObject<MemObj>(object)->acquireCount;
+            if constexpr (operation == SharingOperation::acquire) {
+                ++acquireCount;
+            } else {
+                --acquireCount;
+            }
         }
-    }
 
-    auto sharingUserData = std::make_unique<SharingUserData>(SharingUserData{this->clDevice->getDevice().getRootDeviceIndex(),
-                                                                             {memObjectList.begin(), memObjectList.end()}});
+        auto sharingUserData = std::make_unique<SharingUserData>(SharingUserData{this->clDevice->getDevice().getRootDeviceIndex(),
+                                                                                 {memObjectList.begin(), memObjectList.end()}});
 
-    return L0ToClResultMapper(L0::zeCommandListAppendHostFunction(this->cmdListHandle,
-                                                                  runSharingOperation<operation>,
-                                                                  sharingUserData.release(),
-                                                                  nullptr,
-                                                                  hSignalEvent,
-                                                                  waitEvents.size(),
-                                                                  waitEvents.data()));
+        return L0ToClResultMapper(L0::zeCommandListAppendHostFunction(this->cmdListHandle,
+                                                                      runSharingOperation<operation>,
+                                                                      sharingUserData.release(),
+                                                                      nullptr,
+                                                                      hSignalEvent,
+                                                                      waitEvents.size(),
+                                                                      waitEvents.data()));
+    });
 }
 
 EventHandleSpan CommandQueue::storeDependencies(cl_uint numEvents, const cl_event *eventWaitList) {

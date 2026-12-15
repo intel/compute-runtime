@@ -111,6 +111,38 @@ class Event : public BaseObject<_cl_event> {
     static cl_int createIfRequested(cl_event *event, cl_command_type commandType, NEO::LEO::CommandQueue *commandQueue,
                                     std::unique_ptr<Event> &createdEvent);
 
+    struct WithoutTracingScope {
+        cl_int exit(cl_int result) { return result; }
+    };
+
+    template <typename AppendFunc>
+    static cl_int appendWithEvents(cl_uint numEventsInWaitList, const cl_event *eventWaitList,
+                                   cl_event *event, cl_command_type commandType,
+                                   NEO::LEO::CommandQueue *commandQueue, AppendFunc &&append) {
+        WithoutTracingScope withoutTracingScope;
+        return appendWithEvents(withoutTracingScope, numEventsInWaitList, eventWaitList, event, commandType, commandQueue, std::forward<AppendFunc>(append));
+    }
+
+    template <typename TracingScopeT, typename AppendFunc>
+    static cl_int appendWithEvents(TracingScopeT &tracingScope, cl_uint numEventsInWaitList, const cl_event *eventWaitList,
+                                   cl_event *event, cl_command_type commandType,
+                                   NEO::LEO::CommandQueue *commandQueue, AppendFunc &&append) {
+        auto lock = commandQueue->takeOwnership();
+        return appendWithEvents(tracingScope, lock, numEventsInWaitList, eventWaitList, event, commandType, commandQueue, std::forward<AppendFunc>(append));
+    }
+
+    template <typename TracingScopeT, typename AppendFunc>
+    static cl_int appendWithEvents(TracingScopeT &tracingScope, std::unique_lock<std::recursive_mutex> &lock,
+                                   cl_uint numEventsInWaitList, const cl_event *eventWaitList,
+                                   cl_event *event, cl_command_type commandType,
+                                   NEO::LEO::CommandQueue *commandQueue, AppendFunc &&append) {
+        auto [waitEvents, signalEvent, result] = Event::setupEvents(numEventsInWaitList, eventWaitList, event, commandType, commandQueue);
+        if (result != CL_SUCCESS) [[unlikely]] {
+            return tracingScope.exit(result);
+        }
+        return append(lock, waitEvents, signalEvent);
+    }
+
     cl_int getProfilingInfo(cl_profiling_info paramName,
                             size_t paramValueSize,
                             void *paramValue,

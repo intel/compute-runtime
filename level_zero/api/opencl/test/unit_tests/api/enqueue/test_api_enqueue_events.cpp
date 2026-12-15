@@ -671,6 +671,11 @@ TEST_F(EnqueueImageEventPlumbingFixture, givenBlockingWriteImageWhenEnqueuedThen
     EXPECT_EQ(1u, capturingCmdList.hostSynchronizeArgs.count());
 }
 
+TEST_F(EnqueueImageEventPlumbingFixture, givenImageWhenCopyImageEnqueuedThenImageCopyRegionIsAppended) {
+    EXPECT_EQ(CL_SUCCESS, clEnqueueCopyImage(getCommandQueue(), image, image, origin.data(), origin.data(), region.data(), 0, nullptr, nullptr));
+    EXPECT_EQ(1u, capturingCmdList.appendImageCopyRegionArgs.count());
+}
+
 TEST_F(EnqueueImageEventPlumbingFixture, givenL0EventCreationFailsWhenEnqueuingImageCommandsWithOutputEventThenOutOfResourcesIsReturnedAndNothingIsAppended) {
     const std::array<uint32_t, 4> fillColor{};
     FailingEventCreationHook::expectEachEnqueueFailsWithOutOfResourcesAndNoEvent({

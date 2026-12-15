@@ -328,6 +328,11 @@ TEST_F(EnqueueKernelEventFixture, givenL0EventCreationFailsWhenEnqueuingKernelWi
     EXPECT_EQ(0u, capturingCmdList.totalCalls());
 }
 
+TEST_F(EnqueueKernelEventFixture, givenNullGlobalWorkSizeWhenEnqueueNDRangeKernelThenBarrierIsAppended) {
+    EXPECT_EQ(CL_SUCCESS, clEnqueueNDRangeKernel(getCommandQueue(), kernel.get(), 1, nullptr, nullptr, nullptr, 0, nullptr, nullptr));
+    EXPECT_EQ(1u, capturingCmdList.appendBarrierArgs.count());
+}
+
 TEST_F(EnqueueKernelEventFixture, givenZeroLocalWorkSizeDimensionWhenEnqueueNDRangeKernelThenInvalidWorkGroupSizeIsReturnedAndNothingIsAppended) {
     size_t globalWorkSize[3] = {1, 1, 1};
     const size_t zeroLocalWorkSizes[][3] = {{0, 1, 1}, {1, 0, 1}, {1, 1, 0}, {0, 0, 0}};
