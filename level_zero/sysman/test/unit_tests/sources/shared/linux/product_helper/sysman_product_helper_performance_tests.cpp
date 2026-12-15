@@ -6,9 +6,9 @@
  */
 
 #include "shared/test/common/helpers/default_hw_info.h"
-#include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/performance/linux/mock_sysfs_performance_prelim.h"
@@ -43,7 +43,9 @@ TEST_P(SysmanProductHelperPerformanceTestAtMostDg2, GivenMediaPerformanceFactorW
     EXPECT_EQ(1, multiplier);
 }
 
-HWTEST2_F(SysmanProductHelperPerformanceTest, GivenMediaPerformanceFactorWhenGettingMediaPerformanceMultiplierForProductFamilyIsPVCThenValidMultiplierIsReturned, IsPVC) {
+using SysmanProductHelperPerformanceTestPvc = SysmanPlatformFixture<SysmanProductHelperPerformanceTest, IGFX_PVC>;
+
+TEST_F(SysmanProductHelperPerformanceTestPvc, GivenMediaPerformanceFactorWhenGettingMediaPerformanceMultiplierForProductFamilyIsPVCThenValidMultiplierIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
 
     double performanceFactor = 0;

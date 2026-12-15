@@ -13,6 +13,7 @@
 
 #include "level_zero/core/source/driver/driver.h"
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 
 namespace L0 {
@@ -23,22 +24,30 @@ using HasZesInitSupport = IsAnyProducts<IGFX_LUNARLAKE,
                                         IGFX_BMG>;
 
 using SysmanProductHelperSysmanInitTest = SysmanDeviceFixture;
-HWTEST2_F(SysmanProductHelperSysmanInitTest, GivenValidProductHelperHandleWhenQueryingForZesInitSupportThenTrueIsReturned, IsLNL) {
+using SysmanProductHelperSysmanInitTestLnl = SysmanPlatformFixture<SysmanProductHelperSysmanInitTest, IGFX_LUNARLAKE>;
+
+TEST_F(SysmanProductHelperSysmanInitTestLnl, GivenValidProductHelperHandleWhenQueryingForZesInitSupportThenTrueIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     EXPECT_TRUE(pSysmanProductHelper->isZesInitSupported());
 }
 
-HWTEST2_F(SysmanProductHelperSysmanInitTest, GivenValidProductHelperHandleWhenQueryingForZesInitSupportThenTrueIsReturned, IsBMG) {
+using SysmanProductHelperSysmanInitTestBmg = SysmanPlatformFixture<SysmanProductHelperSysmanInitTest, IGFX_BMG>;
+
+TEST_F(SysmanProductHelperSysmanInitTestBmg, GivenValidProductHelperHandleWhenQueryingForZesInitSupportThenTrueIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     EXPECT_TRUE(pSysmanProductHelper->isZesInitSupported());
 }
 
-HWTEST2_F(SysmanProductHelperSysmanInitTest, GivenValidProductHelperHandleWhenQueryingForZesInitSupportThenFalseIsReturned, IsPVC) {
+using SysmanProductHelperSysmanInitTestPvc = SysmanPlatformFixture<SysmanProductHelperSysmanInitTest, IGFX_PVC>;
+
+TEST_F(SysmanProductHelperSysmanInitTestPvc, GivenValidProductHelperHandleWhenQueryingForZesInitSupportThenFalseIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     EXPECT_FALSE(pSysmanProductHelper->isZesInitSupported());
 }
 
-HWTEST2_F(SysmanProductHelperSysmanInitTest, GivenValidProductHelperHandleWhenQueryingForZesInitSupportThenTrueIsReturned, IsPTL) {
+using SysmanProductHelperSysmanInitTestPtl = SysmanPlatformFixture<SysmanProductHelperSysmanInitTest, IGFX_PTL>;
+
+TEST_F(SysmanProductHelperSysmanInitTestPtl, GivenValidProductHelperHandleWhenQueryingForZesInitSupportThenTrueIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     EXPECT_TRUE(pSysmanProductHelper->isZesInitSupported());
 }
@@ -49,7 +58,9 @@ class SysmanNewPlatformInitTest : public ::testing::Test {
     void TearDown() override {};
 };
 
-HWTEST2_F(SysmanNewPlatformInitTest, GivenLegacySysmanVariableSetWhenSysmanInitOnLinuxIsCalledThenUnSupportedErrorIsReturned, IsPVC) {
+using SysmanNewPlatformInitTestPvc = SysmanPlatformFixture<SysmanNewPlatformInitTest, IGFX_PVC>;
+
+TEST_F(SysmanNewPlatformInitTestPvc, GivenLegacySysmanVariableSetWhenSysmanInitOnLinuxIsCalledThenUnSupportedErrorIsReturned) {
     L0::sysmanInitFromCore = true;
     auto execEnv = new NEO::ExecutionEnvironment();
     execEnv->prepareRootDeviceEnvironments(1);
@@ -62,7 +73,9 @@ HWTEST2_F(SysmanNewPlatformInitTest, GivenLegacySysmanVariableSetWhenSysmanInitO
     L0::sysmanInitFromCore = false;
 }
 
-HWTEST2_F(SysmanNewPlatformInitTest, GivenLegacySysmanVariableSetWhenSysmanInitOnLinuxIsCalledThenSuccessIsReturned, IsBMG) {
+using SysmanNewPlatformInitTestBmg = SysmanPlatformFixture<SysmanNewPlatformInitTest, IGFX_BMG>;
+
+TEST_F(SysmanNewPlatformInitTestBmg, GivenLegacySysmanVariableSetWhenSysmanInitOnLinuxIsCalledThenSuccessIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsRealpath)> mockRealPath(&NEO::SysCalls::sysCallsRealpath, [](const char *path, char *buf) -> char * {
         constexpr size_t sizeofPath = sizeof("/sys/devices/pci0000:00/0000:00:02.0");
         strcpy_s(buf, sizeofPath, "/sys/devices/pci0000:00/0000:00:02.0");

@@ -8,9 +8,9 @@
 #include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
-#include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/frequency/linux/mock_sysfs_frequency_xe.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
@@ -106,7 +106,9 @@ TEST_P(SysmanProductHelperFrequencyTestFixtureBmgOrCri, GivenValidFrequencyHandl
     }
 }
 
-HWTEST2_F(SysmanProductHelperFrequencyTestFixture, GivenValidFrequencyHandleWhenCallingZesFrequencyGetStateAndExtensionStructureTypeIsNotValidThenExpectNoDetailedReasonAndUtilizationLimitedIsEnabled, IsCRI) {
+using SysmanProductHelperFrequencyTestFixtureCri = SysmanPlatformFixture<SysmanProductHelperFrequencyTestFixture, IGFX_CRI>;
+
+TEST_F(SysmanProductHelperFrequencyTestFixtureCri, GivenValidFrequencyHandleWhenCallingZesFrequencyGetStateAndExtensionStructureTypeIsNotValidThenExpectNoDetailedReasonAndUtilizationLimitedIsEnabled) {
     auto handles = getFreqHandles(handleComponentCount);
     for (auto handle : handles) {
         zes_intel_freq_throttle_detailed_reason_exp_t throttleReasons = {};
@@ -125,7 +127,7 @@ HWTEST2_F(SysmanProductHelperFrequencyTestFixture, GivenValidFrequencyHandleWhen
     }
 }
 
-HWTEST2_F(SysmanProductHelperFrequencyTestFixture, GivenValidProductHelperInstanceWhenCallingGetThrottleReasonsAndBaseDirectoryDoesNotExistThenExpectNoDetailedReasonAndUtilizationLimitedIsEnabled, IsCRI) {
+TEST_F(SysmanProductHelperFrequencyTestFixtureCri, GivenValidProductHelperInstanceWhenCallingGetThrottleReasonsAndBaseDirectoryDoesNotExistThenExpectNoDetailedReasonAndUtilizationLimitedIsEnabled) {
     std::unique_ptr<PublicLinuxFrequencyImp> pLinuxFrequencyImp = std::make_unique<PublicLinuxFrequencyImp>(pOsSysman, 0, 0, ZES_FREQ_DOMAIN_GPU);
     zes_intel_freq_throttle_detailed_reason_exp_t throttleReasons = {};
     throttleReasons.stype = ZES_INTEL_STRUCTURE_TYPE_FREQUENCY_THROTTLE_DETAILED_REASON_EXP;
@@ -146,7 +148,7 @@ HWTEST2_F(SysmanProductHelperFrequencyTestFixture, GivenValidProductHelperInstan
     EXPECT_EQ(expectedAggregatedReasons, state.throttleReasons);
 }
 
-HWTEST2_F(SysmanProductHelperFrequencyTestFixture, GivenValidFrequencyHandleWhenCallingZesFrequencyGetStateAndThrottleReasonFileReadFailsThenExpectNoDetailedReasonAndUtilizationLimitedIsEnabled, IsCRI) {
+TEST_F(SysmanProductHelperFrequencyTestFixtureCri, GivenValidFrequencyHandleWhenCallingZesFrequencyGetStateAndThrottleReasonFileReadFailsThenExpectNoDetailedReasonAndUtilizationLimitedIsEnabled) {
     auto handles = getFreqHandles(handleComponentCount);
     for (auto handle : handles) {
         zes_intel_freq_throttle_detailed_reason_exp_t throttleReasons = {};
@@ -167,7 +169,7 @@ HWTEST2_F(SysmanProductHelperFrequencyTestFixture, GivenValidFrequencyHandleWhen
     }
 }
 
-HWTEST2_F(SysmanProductHelperFrequencyTestFixture, GivenValidFrequencyHandleWhenCallingZesFrequencyGetStateAndNoThrottleReasonsAreSetThenExpectNoDetailedReasonAndUtilizationLimitedIsEnabled, IsCRI) {
+TEST_F(SysmanProductHelperFrequencyTestFixtureCri, GivenValidFrequencyHandleWhenCallingZesFrequencyGetStateAndNoThrottleReasonsAreSetThenExpectNoDetailedReasonAndUtilizationLimitedIsEnabled) {
     auto handles = getFreqHandles(handleComponentCount);
     for (auto handle : handles) {
         zes_intel_freq_throttle_detailed_reason_exp_t throttleReasons = {};
@@ -187,7 +189,7 @@ HWTEST2_F(SysmanProductHelperFrequencyTestFixture, GivenValidFrequencyHandleWhen
     }
 }
 
-HWTEST2_F(SysmanProductHelperFrequencyTestFixture, GivenValidFrequencyHandleWhenCallingZesFrequencyGetStateAndDetailedThrottleReasonsAreSetOrAvailableThenProperThrottleReasonsAreReturned, IsCRI) {
+TEST_F(SysmanProductHelperFrequencyTestFixtureCri, GivenValidFrequencyHandleWhenCallingZesFrequencyGetStateAndDetailedThrottleReasonsAreSetOrAvailableThenProperThrottleReasonsAreReturned) {
     auto handles = getFreqHandles(handleComponentCount);
     // Iterate over all combinations of the three mock flags (true/false)
     for (bool cardPL1 : {false, true}) {
@@ -242,7 +244,7 @@ HWTEST2_F(SysmanProductHelperFrequencyTestFixture, GivenValidFrequencyHandleWhen
     }
 }
 
-HWTEST2_F(SysmanProductHelperFrequencyTestFixture, GivenPwrbrkReasonIsSetWhenCallingGetThrottleReasonsThenPsuAlertFlagIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperFrequencyTestFixtureCri, GivenPwrbrkReasonIsSetWhenCallingGetThrottleReasonsThenPsuAlertFlagIsReturned) {
     pSysfsAccess->setValU32(detailedThrottleReasonStatusFile, validReasonValue);
     pSysfsAccess->setValU32(pwrbrkReasonFile, validReasonValue);
 
@@ -284,7 +286,7 @@ TEST_P(SysmanProductHelperFrequencyTestFixtureNotBmgOrCri, GivenValidProductHelp
     EXPECT_TRUE(pSysmanProductHelper->isMediaDomainSupported(pLinuxSysmanImp));
 }
 
-HWTEST2_F(SysmanProductHelperFrequencyTestFixture, GivenCriProductHelperInstanceWhenQueryingMediaDomainSupportThenMediaDomainIsSupportedWithoutImageSupport, IsCRI) {
+TEST_F(SysmanProductHelperFrequencyTestFixtureCri, GivenCriProductHelperInstanceWhenQueryingMediaDomainSupportThenMediaDomainIsSupportedWithoutImageSupport) {
     auto &rootDeviceEnvironment = pLinuxSysmanImp->getParentSysmanDeviceImp()->getRootDeviceEnvironmentRef();
     rootDeviceEnvironment.getMutableHardwareInfo()->capabilityTable.supportsImages = false;
 
@@ -295,7 +297,7 @@ TEST_P(SysmanProductHelperFrequencyTestFixtureBmgOrCri, GivenValidProductHelperI
     EXPECT_TRUE(pSysmanProductHelper->isMemoryDomainSupported());
 }
 
-HWTEST2_F(SysmanProductHelperFrequencyTestFixture, GivenValidDeviceHandleWhenEnumeratingFrequencyDomainsWithNoImageSupportThenMediaDomainIsAlsoEnumerated, IsCRI) {
+TEST_F(SysmanProductHelperFrequencyTestFixtureCri, GivenValidDeviceHandleWhenEnumeratingFrequencyDomainsWithNoImageSupportThenMediaDomainIsAlsoEnumerated) {
     auto &rootDeviceEnvironment = pLinuxSysmanImp->getParentSysmanDeviceImp()->getRootDeviceEnvironmentRef();
     rootDeviceEnvironment.getMutableHardwareInfo()->capabilityTable.supportsImages = false;
 
@@ -484,7 +486,7 @@ TEST_P(SysmanProductHelperFrequencyTestFixtureBmgOrCri, GivenValidFrequencyHandl
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pFrequencyImp->frequencySetRange(&limits));
 }
 
-HWTEST2_F(SysmanProductHelperFrequencyTestFixture, GivenValidFrequencyHandleWhenCallingFrequencyGetStateOnMemoryDomainThenValidValuesAreReturned, IsCRI) {
+TEST_F(SysmanProductHelperFrequencyTestFixtureCri, GivenValidFrequencyHandleWhenCallingFrequencyGetStateOnMemoryDomainThenValidValuesAreReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, [](const char *path, char *buf, size_t bufsize) -> int {
         std::map<std::string, std::string> fileNameLinkMap = {
             {"/sys/class/intel_pmt/telem1", "../../devices/pci0000:89/0000:89:02.0/0000:8a:00.0/0000:8b:01.0/0000:8c:00.0/intel-dvsec-2.1.auto/intel_pmt/telem1/"},
@@ -563,7 +565,7 @@ HWTEST2_F(SysmanProductHelperFrequencyTestFixture, GivenValidFrequencyHandleWhen
     }
 }
 
-HWTEST2_F(SysmanProductHelperFrequencyTestFixture, GivenValidFrequencyHandleWhenPmtReadValueFailsForMemoryDomainThenActualFrequencyAndVoltageReturnErrorValues, IsCRI) {
+TEST_F(SysmanProductHelperFrequencyTestFixtureCri, GivenValidFrequencyHandleWhenPmtReadValueFailsForMemoryDomainThenActualFrequencyAndVoltageReturnErrorValues) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, [](const char *path, char *buf, size_t bufsize) -> int {
         std::map<std::string, std::string> fileNameLinkMap = {
             {"/sys/class/intel_pmt/telem1", "../../devices/pci0000:89/0000:89:02.0/0000:8a:00.0/0000:8b:01.0/0000:8c:00.0/intel-dvsec-2.1.auto/intel_pmt/telem1/"},
@@ -660,7 +662,9 @@ TEST_P(SysmanProductHelperFrequencyTestFixtureBmgOrCri, GivenValidFrequencyHandl
     }
 }
 
-HWTEST2_F(SysmanProductHelperFrequencyTestFixture, GivenValidFrequencyHandleWhenCallingFrequencyGetStateOnMemoryDomainThenValidValuesAreReturnedForBmg, IsBMG) {
+using SysmanProductHelperFrequencyTestFixtureBmg = SysmanPlatformFixture<SysmanProductHelperFrequencyTestFixture, IGFX_BMG>;
+
+TEST_F(SysmanProductHelperFrequencyTestFixtureBmg, GivenValidFrequencyHandleWhenCallingFrequencyGetStateOnMemoryDomainThenValidValuesAreReturnedForBmg) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, [](const char *path, char *buf, size_t bufsize) -> int {
         std::map<std::string, std::string> fileNameLinkMap = {
             {"/sys/class/intel_pmt/telem1", "../../devices/pci0000:89/0000:89:02.0/0000:8a:00.0/0000:8b:01.0/0000:8c:00.0/intel-dvsec-2.1.auto/intel_pmt/telem1/"},
@@ -736,7 +740,7 @@ HWTEST2_F(SysmanProductHelperFrequencyTestFixture, GivenValidFrequencyHandleWhen
     }
 }
 
-HWTEST2_F(SysmanProductHelperFrequencyTestFixture, GivenValidFrequencyHandleWhenPmtReadValueFailsForMemoryDomainThenActualFrequencyAndVoltageReturnErrorValuesForBmg, IsBMG) {
+TEST_F(SysmanProductHelperFrequencyTestFixtureBmg, GivenValidFrequencyHandleWhenPmtReadValueFailsForMemoryDomainThenActualFrequencyAndVoltageReturnErrorValuesForBmg) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, [](const char *path, char *buf, size_t bufsize) -> int {
         std::map<std::string, std::string> fileNameLinkMap = {
             {"/sys/class/intel_pmt/telem1", "../../devices/pci0000:89/0000:89:02.0/0000:8a:00.0/0000:8b:01.0/0000:8c:00.0/intel-dvsec-2.1.auto/intel_pmt/telem1/"},
@@ -838,7 +842,9 @@ TEST_P(SysmanDeviceFrequencyFixtureXeNotBmgOrCri, GivenComponentCountZeroAndVali
     EXPECT_EQ(handle, static_cast<zes_freq_handle_t>(0UL));
 }
 
-HWTEST2_F(SysmanDeviceFrequencyFixtureXe, GivenValidFrequencyHandleAndZeroCountWhenCallingZesFrequencyGetAvailableClocksThenCallSucceeds, IsPVC) {
+using SysmanDeviceFrequencyFixtureXePvc = SysmanPlatformFixture<SysmanDeviceFrequencyFixtureXe, IGFX_PVC>;
+
+TEST_F(SysmanDeviceFrequencyFixtureXePvc, GivenValidFrequencyHandleAndZeroCountWhenCallingZesFrequencyGetAvailableClocksThenCallSucceeds) {
     auto handles = getFreqHandles(handleComponentCount);
     for (auto handle : handles) {
         EXPECT_NE(handle, nullptr);
@@ -848,7 +854,7 @@ HWTEST2_F(SysmanDeviceFrequencyFixtureXe, GivenValidFrequencyHandleAndZeroCountW
     }
 }
 
-HWTEST2_F(SysmanDeviceFrequencyFixtureXe, GivenValidFrequencyHandleAndZeroCountWhenCountIsMoreThanNumClocksThenCallSucceeds, IsPVC) {
+TEST_F(SysmanDeviceFrequencyFixtureXePvc, GivenValidFrequencyHandleAndZeroCountWhenCountIsMoreThanNumClocksThenCallSucceeds) {
     auto handles = getFreqHandles(handleComponentCount);
     for (auto handle : handles) {
         EXPECT_NE(handle, nullptr);
@@ -858,7 +864,7 @@ HWTEST2_F(SysmanDeviceFrequencyFixtureXe, GivenValidFrequencyHandleAndZeroCountW
     }
 }
 
-HWTEST2_F(SysmanDeviceFrequencyFixtureXe, GivenValidFrequencyHandleAndZeroCountWhenCountIsLessThanNumClocksThenCallSucceeds, IsPVC) {
+TEST_F(SysmanDeviceFrequencyFixtureXePvc, GivenValidFrequencyHandleAndZeroCountWhenCountIsLessThanNumClocksThenCallSucceeds) {
     auto handles = getFreqHandles(handleComponentCount);
     for (auto handle : handles) {
         EXPECT_NE(handle, nullptr);
@@ -867,7 +873,7 @@ HWTEST2_F(SysmanDeviceFrequencyFixtureXe, GivenValidFrequencyHandleAndZeroCountW
     }
 }
 
-HWTEST2_F(SysmanDeviceFrequencyFixtureXe, GivenValidFrequencyHandleAndCorrectCountWhenCallingZesFrequencyGetAvailableClocksThenCallSucceeds, IsPVC) {
+TEST_F(SysmanDeviceFrequencyFixtureXePvc, GivenValidFrequencyHandleAndCorrectCountWhenCallingZesFrequencyGetAvailableClocksThenCallSucceeds) {
     auto handles = getFreqHandles(handleComponentCount);
     for (auto handle : handles) {
         uint32_t count = 0;

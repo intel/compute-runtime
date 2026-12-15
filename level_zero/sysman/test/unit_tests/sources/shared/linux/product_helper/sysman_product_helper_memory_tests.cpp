@@ -10,9 +10,9 @@
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/mocks/linux/mock_ioctl_helper.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
-#include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/memory/linux/mock_memory.h"
@@ -226,7 +226,9 @@ static std::vector<zes_mem_handle_t> getMemoryHandles(zes_device_handle_t device
     return handles;
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWhenCallingGetMemoryBandwidthAndReadGuidFailsThenErrorIsReturned, IsPVC) {
+using SysmanProductHelperMemoryTestPvc = SysmanPlatformFixture<SysmanProductHelperMemoryTest, IGFX_PVC>;
+
+TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWhenCallingGetMemoryBandwidthAndReadGuidFailsThenErrorIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
     VariableBackup<int> mockErrno(&errno);
@@ -245,7 +247,7 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWhenCal
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, pSysmanProductHelper->getMemoryBandwidth(&bandwidth, pLinuxSysmanImp, subDeviceId));
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWhenCallingGetMemoryBandwidthAndVfid0IsActiveThenVerifyBandWidthIsValid, IsPVC) {
+TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWhenCallingGetMemoryBandwidthAndVfid0IsActiveThenVerifyBandWidthIsValid) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -274,7 +276,7 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWhenCal
     EXPECT_EQ(bandwidth.maxBandwidth, expectedBandwidth);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWhenCallingGetMemoryBandwidthAndVfid1IsActiveThenVerifyBandWidthIsValid, IsPVC) {
+TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWhenCallingGetMemoryBandwidthAndVfid1IsActiveThenVerifyBandWidthIsValid) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -305,7 +307,7 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWhenCal
     EXPECT_EQ(bandwidth.maxBandwidth, expectedBandwidth);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWhenCallingGetMemoryBandwidthTwiceAndVfid1IsActiveThenVerifyBandWidthIsValid, IsPVC) {
+TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWhenCallingGetMemoryBandwidthTwiceAndVfid1IsActiveThenVerifyBandWidthIsValid) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -337,7 +339,7 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWhenCal
     EXPECT_EQ(bandwidth.maxBandwidth, expectedBandwidth);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWhenCallingGetMemoryBandwidthForEachSubdeviceAndVfid1IsActiveThenVerifyBandWidthIsValid, IsPVC) {
+TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWhenCallingGetMemoryBandwidthForEachSubdeviceAndVfid1IsActiveThenVerifyBandWidthIsValid) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -370,7 +372,7 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWhenCal
     EXPECT_EQ(bandwidth.maxBandwidth, expectedBandwidth);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenBothVfid0AndVfid1ActiveAndGuidNotSetWhenCallingGetBandwidthThenFailureIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperMemoryTestPvc, GivenBothVfid0AndVfid1ActiveAndGuidNotSetWhenCallingGetBandwidthThenFailureIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -404,7 +406,7 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenBothVfid0AndVfid1ActiveAndGuidNotS
     EXPECT_EQ(pSysmanProductHelper->getMemoryBandwidth(&bandwidth, pLinuxSysmanImp, subDeviceId), ZE_RESULT_ERROR_UNKNOWN);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenBothVfid0AndVfid1NotActiveAndGuidNotSetWhenCallingGetBandwidthThenFailureIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperMemoryTestPvc, GivenBothVfid0AndVfid1NotActiveAndGuidNotSetWhenCallingGetBandwidthThenFailureIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -438,7 +440,7 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenBothVfid0AndVfid1NotActiveAndGuidN
     EXPECT_EQ(pSysmanProductHelper->getMemoryBandwidth(&bandwidth, pLinuxSysmanImp, subDeviceId), ZE_RESULT_ERROR_UNKNOWN);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenVfid0ReadFailsAndGuidNotSetWhenCallingGetBandwidthThenFailureIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperMemoryTestPvc, GivenVfid0ReadFailsAndGuidNotSetWhenCallingGetBandwidthThenFailureIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
     VariableBackup<int> mockErrno(&errno);
@@ -469,7 +471,7 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenVfid0ReadFailsAndGuidNotSetWhenCal
     EXPECT_EQ(pSysmanProductHelper->getMemoryBandwidth(&bandwidth, pLinuxSysmanImp, subDeviceId), ZE_RESULT_ERROR_NOT_AVAILABLE);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenVfid0ActiveAndVfid1ReadFailsAndGuidNotSetWhenCallingGetBandwidthThenFailureIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperMemoryTestPvc, GivenVfid0ActiveAndVfid1ReadFailsAndGuidNotSetWhenCallingGetBandwidthThenFailureIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
     VariableBackup<int> mockErrno(&errno);
@@ -505,7 +507,7 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenVfid0ActiveAndVfid1ReadFailsAndGui
     EXPECT_EQ(pSysmanProductHelper->getMemoryBandwidth(&bandwidth, pLinuxSysmanImp, subDeviceId), ZE_RESULT_ERROR_NOT_AVAILABLE);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenHbm0ReadFailsAndGuidNotSetWhenCallingGetBandwidthAndVfid0IsActiveThenFailureIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperMemoryTestPvc, GivenHbm0ReadFailsAndGuidNotSetWhenCallingGetBandwidthAndVfid0IsActiveThenFailureIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -550,7 +552,7 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenHbm0ReadFailsAndGuidNotSetWhenCall
     EXPECT_EQ(result, ZE_RESULT_ERROR_NOT_AVAILABLE);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenHbm0WriteFailsAndGuidNotSetWhenCallingGetBandwidthAndVfid0IsActiveThenFailureIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperMemoryTestPvc, GivenHbm0WriteFailsAndGuidNotSetWhenCallingGetBandwidthAndVfid0IsActiveThenFailureIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -595,7 +597,7 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenHbm0WriteFailsAndGuidNotSetWhenCal
     EXPECT_EQ(result, ZE_RESULT_ERROR_NOT_AVAILABLE);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenVfid0ReadLFailsWhenCallingGetBandwidthAndVfid0IsActiveThenFailureIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperMemoryTestPvc, GivenVfid0ReadLFailsWhenCallingGetBandwidthAndVfid0IsActiveThenFailureIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -635,7 +637,7 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenVfid0ReadLFailsWhenCallingGetBandw
     EXPECT_EQ(result, ZE_RESULT_ERROR_NOT_AVAILABLE);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenVfid0ReadHFailsWhenCallingGetBandwidthAndVfid0IsActiveThenFailureIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperMemoryTestPvc, GivenVfid0ReadHFailsWhenCallingGetBandwidthAndVfid0IsActiveThenFailureIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -675,7 +677,7 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenVfid0ReadHFailsWhenCallingGetBandw
     EXPECT_EQ(result, ZE_RESULT_ERROR_NOT_AVAILABLE);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenVfid0WriteLFailsWhenCallingGetBandwidthAndVfid0IsActiveThenFailureIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperMemoryTestPvc, GivenVfid0WriteLFailsWhenCallingGetBandwidthAndVfid0IsActiveThenFailureIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -715,7 +717,7 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenVfid0WriteLFailsWhenCallingGetBand
     EXPECT_EQ(result, ZE_RESULT_ERROR_NOT_AVAILABLE);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenVfid0WriteHFailsWhenCallingGetBandwidthAndVfid0IsActiveThenFailureIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperMemoryTestPvc, GivenVfid0WriteHFailsWhenCallingGetBandwidthAndVfid0IsActiveThenFailureIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -755,7 +757,7 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenVfid0WriteHFailsWhenCallingGetBand
     EXPECT_EQ(result, ZE_RESULT_ERROR_NOT_AVAILABLE);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenInvalidGuidWhenCallingGetBandwidthThenFailureIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperMemoryTestPvc, GivenInvalidGuidWhenCallingGetBandwidthThenFailureIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
 
@@ -781,7 +783,9 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenInvalidGuidWhenCallingGetBandwidth
     EXPECT_EQ(result, ZE_RESULT_ERROR_UNSUPPORTED_FEATURE);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWhenCallingGetMemoryBandwidthAndReadGuidFailsThenErrorIsReturned, IsDG2) {
+using SysmanProductHelperMemoryTestDg2 = SysmanPlatformFixture<SysmanProductHelperMemoryTest, IGFX_DG2>;
+
+TEST_F(SysmanProductHelperMemoryTestDg2, GivenSysmanProductHelperInstanceWhenCallingGetMemoryBandwidthAndReadGuidFailsThenErrorIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
     VariableBackup<int> mockErrno(&errno);
@@ -800,7 +804,7 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWhenCal
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, pSysmanProductHelper->getMemoryBandwidth(&bandwidth, pLinuxSysmanImp, subDeviceId));
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenInvalidGuidWhenCallingGetBandwidthThenFailureIsReturned, IsDG2) {
+TEST_F(SysmanProductHelperMemoryTestDg2, GivenInvalidGuidWhenCallingGetBandwidthThenFailureIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSingleTelemetryNodeSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSingleTelemetryNodeSuccess);
 
@@ -826,7 +830,9 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenInvalidGuidWhenCallingGetBandwidth
     EXPECT_EQ(result, ZE_RESULT_ERROR_UNSUPPORTED_FEATURE);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWhenCallingGetMemoryBandwidthAPIsThenErrorIsReturned, IsDG1) {
+using SysmanProductHelperMemoryTestDg1 = SysmanPlatformFixture<SysmanProductHelperMemoryTest, IGFX_DG1>;
+
+TEST_F(SysmanProductHelperMemoryTestDg1, GivenSysmanProductHelperInstanceWhenCallingGetMemoryBandwidthAPIsThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     zes_mem_properties_t properties;
     bool isSubdevice = true;
@@ -846,7 +852,7 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWhenCal
     EXPECT_EQ(result, ZE_RESULT_ERROR_UNSUPPORTED_FEATURE);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWithPrelimInterfaceWhenCallingGetMemoryPropertiesThenVerifyPropertiesAreProper, IsDG2) {
+TEST_F(SysmanProductHelperMemoryTestDg2, GivenSysmanProductHelperInstanceWithPrelimInterfaceWhenCallingGetMemoryPropertiesThenVerifyPropertiesAreProper) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     zes_mem_properties_t properties;
     bool isSubdevice = true;
@@ -872,7 +878,7 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWithPre
     EXPECT_EQ(properties.busWidth, memoryBusWidth);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceAndPhysicalSizeReadFailsWhenCallingGetMemoryPropertiesThenVerifyPhysicalSizeIsZero, IsDG2) {
+TEST_F(SysmanProductHelperMemoryTestDg2, GivenSysmanProductHelperInstanceAndPhysicalSizeReadFailsWhenCallingGetMemoryPropertiesThenVerifyPhysicalSizeIsZero) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     zes_mem_properties_t properties;
     bool isSubdevice = true;
@@ -892,7 +898,7 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceAndPhys
     EXPECT_EQ(properties.physicalSize, 0u);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWhenCallingMemoryAPIsThenSuccessIsReturned, IsDG2) {
+TEST_F(SysmanProductHelperMemoryTestDg2, GivenSysmanProductHelperInstanceWhenCallingMemoryAPIsThenSuccessIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSingleTelemetryNodeSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSingleTelemetryNodeSuccess);
@@ -925,7 +931,7 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWhenCal
     EXPECT_GT(bandwidth.timestamp, 0u);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWhenCallingGetMemoryBandwidthTwiceThenSuccessIsReturned, IsDG2) {
+TEST_F(SysmanProductHelperMemoryTestDg2, GivenSysmanProductHelperInstanceWhenCallingGetMemoryBandwidthTwiceThenSuccessIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSingleTelemetryNodeSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSingleTelemetryNodeSuccess);
@@ -958,7 +964,7 @@ TEST(SysmanProductHelperTest, GivenInvalidProductFamilyWhenCallingProductHelperC
     EXPECT_EQ(nullptr, pSysmanProductHelper);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWhenCallingGetMemoryPropertiesAndQuerySystemInfoFailsThenDdrMemoryTypeAndNumberOfChannelsAsUnknownAreReturned, IsPVC) {
+TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWhenCallingGetMemoryPropertiesAndQuerySystemInfoFailsThenDdrMemoryTypeAndNumberOfChannelsAsUnknownAreReturned) {
 
     std::unique_ptr<MockMemoryNeoDrm> pDrm = std::make_unique<MockMemoryNeoDrm>(const_cast<NEO::RootDeviceEnvironment &>(pSysmanDeviceImp->getRootDeviceEnvironment()));
     pDrm->mockQuerySystemInfoReturnValue.push_back(false);
@@ -979,7 +985,7 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWhenCal
     EXPECT_EQ(properties.busWidth, memoryBusWidth);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWhenCallingGetMemoryPropertiesAndQuerySystemInfoSucceedsButMemSysInfoIsNullThenDdrMemoryTypeAndNumberOfChannelsAsUnknownAreReturned, IsPVC) {
+TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWhenCallingGetMemoryPropertiesAndQuerySystemInfoSucceedsButMemSysInfoIsNullThenDdrMemoryTypeAndNumberOfChannelsAsUnknownAreReturned) {
 
     std::unique_ptr<MockMemoryNeoDrm> pDrm = std::make_unique<MockMemoryNeoDrm>(const_cast<NEO::RootDeviceEnvironment &>(pSysmanDeviceImp->getRootDeviceEnvironment()));
     pDrm->mockQuerySystemInfoReturnValue.push_back(true);
@@ -1000,7 +1006,7 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWhenCal
     EXPECT_EQ(properties.busWidth, memoryBusWidth);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWithHbm2MemoryTypeWhenCallingGetMemoryPropertiesThenSuccessIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWithHbm2MemoryTypeWhenCallingGetMemoryPropertiesThenSuccessIsReturned) {
 
     std::unique_ptr<MockMemoryNeoDrm> pDrm = std::make_unique<MockMemoryNeoDrm>(const_cast<NEO::RootDeviceEnvironment &>(pSysmanDeviceImp->getRootDeviceEnvironment()));
     pDrm->setMemoryType(NEO::DeviceBlobConstants::MemoryType::hbm2);
@@ -1021,7 +1027,7 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWithHbm
     EXPECT_EQ(properties.busWidth, memoryBusWidth);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWithLpddr4MemoryTypeWhenCallingGetMemoryPropertiesThenSuccessIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWithLpddr4MemoryTypeWhenCallingGetMemoryPropertiesThenSuccessIsReturned) {
 
     std::unique_ptr<MockMemoryNeoDrm> pDrm = std::make_unique<MockMemoryNeoDrm>(const_cast<NEO::RootDeviceEnvironment &>(pSysmanDeviceImp->getRootDeviceEnvironment()));
     pDrm->setMemoryType(NEO::DeviceBlobConstants::MemoryType::lpddr4);
@@ -1042,7 +1048,7 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWithLpd
     EXPECT_EQ(properties.busWidth, memoryBusWidth);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWithLpddr5MemoryTypeWhenCallingGetMemoryPropertiesThenSuccessIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWithLpddr5MemoryTypeWhenCallingGetMemoryPropertiesThenSuccessIsReturned) {
 
     std::unique_ptr<MockMemoryNeoDrm> pDrm = std::make_unique<MockMemoryNeoDrm>(const_cast<NEO::RootDeviceEnvironment &>(pSysmanDeviceImp->getRootDeviceEnvironment()));
     pDrm->setMemoryType(NEO::DeviceBlobConstants::MemoryType::lpddr5);
@@ -1063,7 +1069,7 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWithLpd
     EXPECT_EQ(properties.busWidth, memoryBusWidth);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWithInvalidMemoryTypeWhenCallingGetMemoryPropertiesThenErrorIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWithInvalidMemoryTypeWhenCallingGetMemoryPropertiesThenErrorIsReturned) {
 
     std::unique_ptr<MockMemoryNeoDrm> pDrm = std::make_unique<MockMemoryNeoDrm>(const_cast<NEO::RootDeviceEnvironment &>(pSysmanDeviceImp->getRootDeviceEnvironment()));
     pDrm->setMemoryType(INT_MAX);
@@ -1077,7 +1083,7 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWithInv
     EXPECT_EQ(result, ZE_RESULT_ERROR_UNSUPPORTED_FEATURE);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWhenCallingMemoryGetStateThenSuccessIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWhenCallingMemoryGetStateThenSuccessIsReturned) {
 
     setupMockDrmWithMemoryType(pSysmanDeviceImp, NEO::DeviceBlobConstants::MemoryType::hbm2e);
 
@@ -1090,7 +1096,7 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWhenCal
     EXPECT_EQ(state.free, NEO::unallocatedSizeRegionOne);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceAndIdiReadFailsWhenCallingZesMemoryGetBandwidthThenErrorIsReturned, IsDG2) {
+TEST_F(SysmanProductHelperMemoryTestDg2, GivenSysmanProductHelperInstanceAndIdiReadFailsWhenCallingZesMemoryGetBandwidthThenErrorIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSingleTelemetryNodeSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSingleTelemetryNodeSuccess);
@@ -1124,7 +1130,7 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceAndIdiR
     EXPECT_EQ(result, ZE_RESULT_ERROR_NOT_AVAILABLE);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceAndReadingMaxBwFailsWhenCallingGetMemoryBandwidthThenErrorIsReturnedAndMaxBwIsZero, IsDG2) {
+TEST_F(SysmanProductHelperMemoryTestDg2, GivenSysmanProductHelperInstanceAndReadingMaxBwFailsWhenCallingGetMemoryBandwidthThenErrorIsReturnedAndMaxBwIsZero) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSingleTelemetryNodeSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSingleTelemetryNodeSuccess);
@@ -1166,7 +1172,7 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceAndRead
     EXPECT_EQ(bandwidth.maxBandwidth, 0u);
 }
 
-HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceAndBothVfid0AndVfid1AreTrueWhenGettingMemoryBandwidthThenErrorIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceAndBothVfid0AndVfid1AreTrueWhenGettingMemoryBandwidthThenErrorIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -1195,7 +1201,9 @@ HWTEST2_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceAndBoth
     EXPECT_EQ(result, ZE_RESULT_ERROR_UNKNOWN);
 }
 
-HWTEST2_F(SysmanDeviceFixture, GivenValidMemoryHandleWhenCallingZesMemoryGetPropertiesThenSuccessIsReturned, IsPVC) {
+using SysmanDeviceFixturePvc = SysmanPlatformFixture<SysmanDeviceFixture, IGFX_PVC>;
+
+TEST_F(SysmanDeviceFixturePvc, GivenValidMemoryHandleWhenCallingZesMemoryGetPropertiesThenSuccessIsReturned) {
 
     setupMockDrmWithMemoryType(pSysmanDeviceImp, NEO::DeviceBlobConstants::MemoryType::hbm2e);
 
@@ -1226,7 +1234,9 @@ HWTEST2_F(SysmanDeviceFixture, GivenValidMemoryHandleWhenCallingZesMemoryGetProp
     }
 }
 
-HWTEST2_F(SysmanDeviceFixture, GivenValidMemoryHandleWhenCallingZesMemoryGetPropertiesThenSuccessIsReturned, IsDG1) {
+using SysmanDeviceFixtureDg1 = SysmanPlatformFixture<SysmanDeviceFixture, IGFX_DG1>;
+
+TEST_F(SysmanDeviceFixtureDg1, GivenValidMemoryHandleWhenCallingZesMemoryGetPropertiesThenSuccessIsReturned) {
 
     setupMockDrmWithMemoryType(pSysmanDeviceImp, NEO::DeviceBlobConstants::MemoryType::hbm2e);
 
@@ -1246,7 +1256,9 @@ HWTEST2_F(SysmanDeviceFixture, GivenValidMemoryHandleWhenCallingZesMemoryGetProp
     }
 }
 
-HWTEST2_F(SysmanDeviceFixture, GivenValidMemoryHandleWhenCallingZesMemoryGetPropertiesThenSuccessIsReturned, IsDG2) {
+using SysmanDeviceFixtureDg2 = SysmanPlatformFixture<SysmanDeviceFixture, IGFX_DG2>;
+
+TEST_F(SysmanDeviceFixtureDg2, GivenValidMemoryHandleWhenCallingZesMemoryGetPropertiesThenSuccessIsReturned) {
 
     setupMockDrmWithMemoryType(pSysmanDeviceImp, NEO::DeviceBlobConstants::MemoryType::gddr6);
 
@@ -1266,7 +1278,7 @@ HWTEST2_F(SysmanDeviceFixture, GivenValidMemoryHandleWhenCallingZesMemoryGetProp
     }
 }
 
-HWTEST2_F(SysmanDeviceFixture, GivenValidMemoryHandleWhenCallingZesMemoryGetBandwidthWhenVfid1IsActiveThenValidBandwidthAndSuccessIsReturned, IsPVC) {
+TEST_F(SysmanDeviceFixturePvc, GivenValidMemoryHandleWhenCallingZesMemoryGetBandwidthWhenVfid1IsActiveThenValidBandwidthAndSuccessIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -1300,7 +1312,7 @@ HWTEST2_F(SysmanDeviceFixture, GivenValidMemoryHandleWhenCallingZesMemoryGetBand
     }
 }
 
-HWTEST2_F(SysmanDeviceFixture, GivenValidMemoryHandleWhenCallingZesMemoryGetBandwidthThenSuccessIsReturnedAndBandwidthIsValid, IsDG2) {
+TEST_F(SysmanDeviceFixtureDg2, GivenValidMemoryHandleWhenCallingZesMemoryGetBandwidthThenSuccessIsReturnedAndBandwidthIsValid) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSingleTelemetryNodeSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSingleTelemetryNodeSuccess);
@@ -1325,7 +1337,9 @@ HWTEST2_F(SysmanDeviceFixture, GivenValidMemoryHandleWhenCallingZesMemoryGetBand
     }
 }
 
-HWTEST2_F(SysmanMultiDeviceFixture, GivenValidDevicePointerWhenGettingMemoryPropertiesThenValidMemoryPropertiesRetrieved, IsPVC) {
+using SysmanMultiDeviceFixturePvc = SysmanPlatformFixture<SysmanMultiDeviceFixture, IGFX_PVC>;
+
+TEST_F(SysmanMultiDeviceFixturePvc, GivenValidDevicePointerWhenGettingMemoryPropertiesThenValidMemoryPropertiesRetrieved) {
 
     setupMockDrmWithMemoryType(pSysmanDeviceImp, NEO::DeviceBlobConstants::MemoryType::hbm2e);
 
@@ -1347,7 +1361,7 @@ HWTEST2_F(SysmanMultiDeviceFixture, GivenValidDevicePointerWhenGettingMemoryProp
     }
 }
 
-HWTEST2_F(SysmanMultiDeviceFixture, GivenValidMemoryHandleWhenCallingZesMemoryGetStateThenVerifySysmanMemoryGetStateCallSucceedsAndHealthIsOK, IsPVC) {
+TEST_F(SysmanMultiDeviceFixturePvc, GivenValidMemoryHandleWhenCallingZesMemoryGetStateThenVerifySysmanMemoryGetStateCallSucceedsAndHealthIsOK) {
 
     setupMockDrmWithMemoryType(pSysmanDeviceImp, NEO::DeviceBlobConstants::MemoryType::hbm2e);
 

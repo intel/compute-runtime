@@ -6,10 +6,10 @@
  */
 
 #include "shared/test/common/helpers/default_hw_info.h"
-#include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper_hw.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/global_operations/linux/mock_global_operations.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
@@ -21,7 +21,9 @@ namespace Sysman {
 namespace ult {
 
 using SysmanProductHelperGlobalOperationsTest = SysmanDeviceFixture;
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleWhenQueryingRepairStatusSupportThenTrueIsReturned, IsPVC) {
+using SysmanProductHelperGlobalOperationsTestPvc = SysmanPlatformFixture<SysmanProductHelperGlobalOperationsTest, IGFX_PVC>;
+
+TEST_F(SysmanProductHelperGlobalOperationsTestPvc, GivenValidProductHelperHandleWhenQueryingRepairStatusSupportThenTrueIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     EXPECT_EQ(true, pSysmanProductHelper->isRepairStatusSupported());
 }
@@ -34,7 +36,9 @@ TEST_P(SysmanProductHelperGlobalOperationsTestNotPVC, GivenValidProductHelperHan
     EXPECT_EQ(false, pSysmanProductHelper->isRepairStatusSupported());
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleAndSysfsReadFailsWhenCallingMemoryGetPageOfflineStateExpThenErrorIsReturned, IsCRI) {
+using SysmanProductHelperGlobalOperationsTestCri = SysmanPlatformFixture<SysmanProductHelperGlobalOperationsTest, IGFX_CRI>;
+
+TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandleAndSysfsReadFailsWhenCallingMemoryGetPageOfflineStateExpThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     zes_intel_mem_page_status_exp_t pageStatus = ZES_INTEL_MEM_PAGE_STATUS_EXP_OFFLINE;
     uint32_t count = 0;
@@ -45,7 +49,7 @@ HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandle
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleAndSysfsFileIsEmptyWhenCallingMemoryGetPageOfflineStateExpThenZeroOfflinePagesAndSuccessIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandleAndSysfsFileIsEmptyWhenCallingMemoryGetPageOfflineStateExpThenZeroOfflinePagesAndSuccessIsReturned) {
     uint32_t expectedCount = 0u;
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     zes_intel_mem_page_status_exp_t pageStatus = ZES_INTEL_MEM_PAGE_STATUS_EXP_OFFLINE;
@@ -57,7 +61,7 @@ HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandle
     EXPECT_EQ(expectedCount, count);
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleAndSysfsFileHasRepeatedEntriesWhenCallingMemoryGetPageOfflineStateExpThenSingleEntryOfOfflinePagesAndSuccessIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandleAndSysfsFileHasRepeatedEntriesWhenCallingMemoryGetPageOfflineStateExpThenSingleEntryOfOfflinePagesAndSuccessIsReturned) {
 
     uint32_t expectedCount = 1u;
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
@@ -79,7 +83,7 @@ HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandle
     }
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleAndSysfsFileHasNoColonEntryWhenCallingMemoryGetPageOfflineStateExpThenErrorIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandleAndSysfsFileHasNoColonEntryWhenCallingMemoryGetPageOfflineStateExpThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockGlobalOperationsSysfsAccess>();
     pSysfsAccess->mockFileWithNoColonEntry = true;
@@ -91,7 +95,7 @@ HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandle
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, result);
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleAndSysfsFileHasOneColonEntryWhenCallingMemoryGetPageOfflineStateExpThenErrorIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandleAndSysfsFileHasOneColonEntryWhenCallingMemoryGetPageOfflineStateExpThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockGlobalOperationsSysfsAccess>();
     pSysfsAccess->mockFileWithOneColonEntry = true;
@@ -103,7 +107,7 @@ HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandle
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, result);
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleAndSysfsFileHasNoFieldsEntryWhenCallingMemoryGetPageOfflineStateExpThenErrorIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandleAndSysfsFileHasNoFieldsEntryWhenCallingMemoryGetPageOfflineStateExpThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockGlobalOperationsSysfsAccess>();
     pSysfsAccess->mockFileWithNoFieldsEntry = true;
@@ -115,7 +119,7 @@ HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandle
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, result);
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleAndSysfsFileHasNoSizeFieldWhenCallingMemoryGetPageOfflineStateExpThenErrorIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandleAndSysfsFileHasNoSizeFieldWhenCallingMemoryGetPageOfflineStateExpThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockGlobalOperationsSysfsAccess>();
     pSysfsAccess->mockFileWithNoSizeField = true;
@@ -127,7 +131,7 @@ HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandle
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, result);
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleAndSysfsFileHasInvalidAddressWhenCallingMemoryGetPageOfflineStateExpThenErrorIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandleAndSysfsFileHasInvalidAddressWhenCallingMemoryGetPageOfflineStateExpThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockGlobalOperationsSysfsAccess>();
     pSysfsAccess->mockFileWithInvalidAddress = true;
@@ -139,7 +143,7 @@ HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandle
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, result);
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleAndSysfsFileHasInvalidSizeWhenCallingMemoryGetPageOfflineStateExpThenErrorIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandleAndSysfsFileHasInvalidSizeWhenCallingMemoryGetPageOfflineStateExpThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockGlobalOperationsSysfsAccess>();
     pSysfsAccess->mockFileWithInvalidSize = true;
@@ -151,7 +155,7 @@ HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandle
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, result);
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleAndSysfsFileHasNoStatusWhenCallingMemoryGetPageOfflineStateExpThenErrorIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandleAndSysfsFileHasNoStatusWhenCallingMemoryGetPageOfflineStateExpThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockGlobalOperationsSysfsAccess>();
     pSysfsAccess->mockFileWithNoStatus = true;
@@ -163,7 +167,7 @@ HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandle
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, result);
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleAndSysfsFileHasInvalidStatusWhenCallingMemoryGetPageOfflineStateExpThenErrorIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandleAndSysfsFileHasInvalidStatusWhenCallingMemoryGetPageOfflineStateExpThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockGlobalOperationsSysfsAccess>();
     pSysfsAccess->mockFileWithInvalidStatus = true;
@@ -175,7 +179,7 @@ HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandle
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, result);
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleAndSysfsReadFailsWhenCallingGetMaxMemoryOfflinePagesThenErrorIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandleAndSysfsReadFailsWhenCallingGetMaxMemoryOfflinePagesThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockGlobalOperationsSysfsAccess>();
     pSysfsAccess->mockReadError = ZE_RESULT_ERROR_NOT_AVAILABLE;
@@ -184,7 +188,7 @@ HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandle
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleWhenCallingGetMaxMemoryOfflinePagesThenProperValuesAndSuccessIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandleWhenCallingGetMaxMemoryOfflinePagesThenProperValuesAndSuccessIsReturned) {
     uint32_t expectedMaxOfflinePages = 10000u;
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockGlobalOperationsSysfsAccess>();
@@ -194,7 +198,7 @@ HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandle
     EXPECT_EQ(expectedMaxOfflinePages, maxOfflinePages);
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleAndSysfsFileHasNoColonEntryWhenCallingGetMaxMemoryOfflinePagesThenErrorIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandleAndSysfsFileHasNoColonEntryWhenCallingGetMaxMemoryOfflinePagesThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockGlobalOperationsSysfsAccess>();
     pSysfsAccess->mockFileWithNoColonEntry = true;
@@ -203,7 +207,7 @@ HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandle
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleAndSysfsFileHasNoMaxPagesLineWhenCallingGetMaxMemoryOfflinePagesThenErrorIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandleAndSysfsFileHasNoMaxPagesLineWhenCallingGetMaxMemoryOfflinePagesThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockGlobalOperationsSysfsAccess>();
     pSysfsAccess->mockFileWithEmptyLines = true;
@@ -212,7 +216,7 @@ HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandle
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleAndSysfsFileHasInvalidMaxPageEntryWhenCallingGetMaxMemoryOfflinePagesThenErrorIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandleAndSysfsFileHasInvalidMaxPageEntryWhenCallingGetMaxMemoryOfflinePagesThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockGlobalOperationsSysfsAccess>();
     pSysfsAccess->mockFileWithInvalidMaxPageEntry = true;
@@ -221,7 +225,7 @@ HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandle
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleAndSysfsFileHasMaxPagesWithNoValueWhenCallingGetMaxMemoryOfflinePagesThenErrorIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandleAndSysfsFileHasMaxPagesWithNoValueWhenCallingGetMaxMemoryOfflinePagesThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockGlobalOperationsSysfsAccess>();
     pSysfsAccess->mockFileWithMaxPagesNoValue = true;
@@ -249,7 +253,7 @@ TEST_P(SysmanProductHelperGlobalOperationsTestNotCRI, GivenValidProductHelperHan
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidDeviceUidWhenCallingGetSocUidThenSocUidIsParsedAndSuccessIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidDeviceUidWhenCallingGetSocUidThenSocUidIsParsedAndSuccessIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockGlobalOperationsSysfsAccess>();
     zes_uuid_t socUid = {};
@@ -259,7 +263,7 @@ HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenValidDeviceUidWhenCallin
     EXPECT_EQ(0, memcmp(expectedSocUid, socUid.id, ZES_MAX_UUID_SIZE));
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenUpperCaseDeviceUidWhenCallingGetSocUidThenSocUidIsParsedAndSuccessIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenUpperCaseDeviceUidWhenCallingGetSocUidThenSocUidIsParsedAndSuccessIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockGlobalOperationsSysfsAccess>();
     pSysfsAccess->mockSocUidVal = "AABBCCDDEEFF0011";
@@ -270,7 +274,7 @@ HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenUpperCaseDeviceUidWhenCa
     EXPECT_EQ(0, memcmp(expectedSocUid, socUid.id, ZES_MAX_UUID_SIZE));
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenSysfsReadFailsWhenCallingGetSocUidThenErrorIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenSysfsReadFailsWhenCallingGetSocUidThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockGlobalOperationsSysfsAccess>();
     pSysfsAccess->mockSocUidReadResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
@@ -278,7 +282,7 @@ HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenSysfsReadFailsWhenCallin
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, pSysmanProductHelper->getSocUid(pSysfsAccess.get(), &socUid));
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenInvalidDeviceUidWhenCallingGetSocUidThenUnknownErrorIsReturnedAndOutputIsNotModified, IsCRI) {
+TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenInvalidDeviceUidWhenCallingGetSocUidThenUnknownErrorIsReturnedAndOutputIsNotModified) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockGlobalOperationsSysfsAccess>();
     const std::vector<std::string> invalidSocUids = {
@@ -301,7 +305,7 @@ HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenInvalidDeviceUidWhenCall
     }
 }
 
-HWTEST2_F(SysmanProductHelperGlobalOperationsTest, GivenDeviceUidWithNonHexFirstCharacterOfByteWhenCallingGetSocUidThenUnknownErrorIsReturnedAndOutputIsNotModified, IsCRI) {
+TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenDeviceUidWithNonHexFirstCharacterOfByteWhenCallingGetSocUidThenUnknownErrorIsReturnedAndOutputIsNotModified) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockGlobalOperationsSysfsAccess>();
     pSysfsAccess->mockSocUidVal = "76f7020e2140g65b";
@@ -320,7 +324,9 @@ TEST_P(SysmanProductHelperGlobalOperationsTestNotCRI, GivenValidProductHelperHan
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pSysmanProductHelper->getSocUid(pSysfsAccess.get(), &socUid));
 }
 
-HWTEST2_F(SysmanDeviceFixture, GivenValidDeviceHandleWhenCallingMemoryGetPageOfflineStateExpThenSuccessIsReturned, IsCRI) {
+using SysmanDeviceFixtureCri = SysmanPlatformFixture<SysmanDeviceFixture, IGFX_CRI>;
+
+TEST_F(SysmanDeviceFixtureCri, GivenValidDeviceHandleWhenCallingMemoryGetPageOfflineStateExpThenSuccessIsReturned) {
     uint32_t expectedNumberMemoryPageOffline = 1u;
     uint32_t expectedNumberMemoryPagePendingOffline = 2u; // Both 'P' and 'F' status map to pending offline
     auto pSysfsAccess = std::make_unique<MockGlobalOperationsSysfsAccess>();
@@ -381,7 +387,7 @@ TEST_P(SysmanDeviceFixtureNotCRI, GivenValidExtensionStructureWhenCallingZesDevi
     EXPECT_EQ(expectedMaxOfflinePages, memPageOfflineProperties.maxOfflinePages);
 }
 
-HWTEST2_F(SysmanDeviceFixture, GivenDeviceNameIsEmptyWhenCallingZesDeviceGetPropertiesThenModelNameIsDefaultNameWithProductCodeName, IsCRI) {
+TEST_F(SysmanDeviceFixtureCri, GivenDeviceNameIsEmptyWhenCallingZesDeviceGetPropertiesThenModelNameIsDefaultNameWithProductCodeName) {
     pLinuxSysmanImp->getParentSysmanDeviceImp()->getRootDeviceEnvironmentRef().osTime = MockOSTime::create();
     pLinuxSysmanImp->getParentSysmanDeviceImp()->getRootDeviceEnvironmentRef().osTime->setDeviceTimerResolution();
     auto pHwInfo = pLinuxSysmanImp->getSysmanDeviceImp()->getRootDeviceEnvironment().getMutableHardwareInfo();
@@ -395,7 +401,7 @@ HWTEST2_F(SysmanDeviceFixture, GivenDeviceNameIsEmptyWhenCallingZesDeviceGetProp
     EXPECT_STREQ(expectedModelName.str().c_str(), properties.modelName);
 }
 
-HWTEST2_F(SysmanDeviceFixture, GivenDeviceNameIsSetWhenCallingZesDeviceGetPropertiesThenModelNameIsDeviceNameWithProductCodeName, IsCRI) {
+TEST_F(SysmanDeviceFixtureCri, GivenDeviceNameIsSetWhenCallingZesDeviceGetPropertiesThenModelNameIsDeviceNameWithProductCodeName) {
     pLinuxSysmanImp->getParentSysmanDeviceImp()->getRootDeviceEnvironmentRef().osTime = MockOSTime::create();
     pLinuxSysmanImp->getParentSysmanDeviceImp()->getRootDeviceEnvironmentRef().osTime->setDeviceTimerResolution();
     auto pHwInfo = pLinuxSysmanImp->getSysmanDeviceImp()->getRootDeviceEnvironment().getMutableHardwareInfo();
@@ -406,7 +412,7 @@ HWTEST2_F(SysmanDeviceFixture, GivenDeviceNameIsSetWhenCallingZesDeviceGetProper
     EXPECT_STREQ("IntelTestDevice Crescent Island", properties.modelName);
 }
 
-HWTEST2_F(SysmanDeviceFixture, GivenDeviceNameIsLongerThanModelNameWhenCallingZesDeviceGetPropertiesThenModelNameIsTruncatedAndNullTerminated, IsCRI) {
+TEST_F(SysmanDeviceFixtureCri, GivenDeviceNameIsLongerThanModelNameWhenCallingZesDeviceGetPropertiesThenModelNameIsTruncatedAndNullTerminated) {
     pLinuxSysmanImp->getParentSysmanDeviceImp()->getRootDeviceEnvironmentRef().osTime = MockOSTime::create();
     pLinuxSysmanImp->getParentSysmanDeviceImp()->getRootDeviceEnvironmentRef().osTime->setDeviceTimerResolution();
     auto pHwInfo = pLinuxSysmanImp->getSysmanDeviceImp()->getRootDeviceEnvironment().getMutableHardwareInfo();

@@ -7,11 +7,12 @@
 
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
-#include "shared/test/common/test_macros/hw_test.h"
+#include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/core/source/driver/driver_handle.h"
 #include "level_zero/core/test/unit_tests/fixtures/device_fixture.h"
 #include "level_zero/sysman/source/api/pci/sysman_pci_utils.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/pci/linux/mock_sysfs_pci.h"
 #include "level_zero/sysman/test/unit_tests/sources/shared/linux/kmd_interface/mock_sysman_kmd_interface_xe.h"
@@ -75,7 +76,9 @@ class ZesPcieDowngradeFixture : public SysmanDeviceFixture {
     }
 };
 
-HWTEST2_F(ZesPcieDowngradeFixture, GivenValidSysmanHandleAndFwInterfaceIsAbsentWhenCallingZesIntelDevicePciLinkSpeedUpdateExpThenVerifyApiCallReturnFailure, IsBMG) {
+using ZesPcieDowngradeFixtureBmg = SysmanPlatformFixture<ZesPcieDowngradeFixture, IGFX_BMG>;
+
+TEST_F(ZesPcieDowngradeFixtureBmg, GivenValidSysmanHandleAndFwInterfaceIsAbsentWhenCallingZesIntelDevicePciLinkSpeedUpdateExpThenVerifyApiCallReturnFailure) {
     L0::Sysman::PciImp *tempPciImp = new L0::Sysman::PciImp(pOsSysman);
     pLinuxSysmanImp->pFwUtilInterface = nullptr;
     tempPciImp->init();
@@ -87,7 +90,7 @@ HWTEST2_F(ZesPcieDowngradeFixture, GivenValidSysmanHandleAndFwInterfaceIsAbsentW
     delete tempPciImp;
 }
 
-HWTEST2_F(ZesPcieDowngradeFixture, GivenValidSysmanHandleAndFwInterfaceIsAbsentWhenCallingZesDevicePciLinkSpeedUpdateExtThenVerifyApiCallReturnFailure, IsBMG) {
+TEST_F(ZesPcieDowngradeFixtureBmg, GivenValidSysmanHandleAndFwInterfaceIsAbsentWhenCallingZesDevicePciLinkSpeedUpdateExtThenVerifyApiCallReturnFailure) {
     L0::Sysman::PciImp *tempPciImp = new L0::Sysman::PciImp(pOsSysman);
     pLinuxSysmanImp->pFwUtilInterface = nullptr;
     tempPciImp->init();
@@ -99,7 +102,7 @@ HWTEST2_F(ZesPcieDowngradeFixture, GivenValidSysmanHandleAndFwInterfaceIsAbsentW
     delete tempPciImp;
 }
 
-HWTEST2_F(ZesPcieDowngradeFixture, GivenValidSysmanHandleWhenCallingZesIntelDevicePciLinkSpeedUpdateExpThenVerifyApiCallSucceed, IsBMG) {
+TEST_F(ZesPcieDowngradeFixtureBmg, GivenValidSysmanHandleWhenCallingZesIntelDevicePciLinkSpeedUpdateExpThenVerifyApiCallSucceed) {
     ze_bool_t downgradeUpgrade = true;
     zes_device_action_t pendingAction = {};
     pSysfsAccess->mockpcieDowngradeStatus = 0;
@@ -107,7 +110,7 @@ HWTEST2_F(ZesPcieDowngradeFixture, GivenValidSysmanHandleWhenCallingZesIntelDevi
     EXPECT_EQ(ZES_DEVICE_ACTION_COLD_SYSTEM_REBOOT, pendingAction);
 }
 
-HWTEST2_F(ZesPcieDowngradeFixture, GivenValidSysmanHandleWhenCallingZesDevicePciLinkSpeedUpdateExtThenVerifyApiCallSucceed, IsBMG) {
+TEST_F(ZesPcieDowngradeFixtureBmg, GivenValidSysmanHandleWhenCallingZesDevicePciLinkSpeedUpdateExtThenVerifyApiCallSucceed) {
     ze_bool_t downgradeUpgrade = true;
     zes_device_action_t pendingAction = {};
     pSysfsAccess->mockpcieDowngradeStatus = 0;
@@ -115,7 +118,7 @@ HWTEST2_F(ZesPcieDowngradeFixture, GivenValidSysmanHandleWhenCallingZesDevicePci
     EXPECT_EQ(ZES_DEVICE_ACTION_COLD_SYSTEM_REBOOT, pendingAction);
 }
 
-HWTEST2_F(ZesPcieDowngradeFixture, GivenValidSysmanHandleWhenCallingZesIntelDevicePciLinkSpeedUpdateExpAndAttemptingUpgradeThenVerifyApiCallSucceed, IsBMG) {
+TEST_F(ZesPcieDowngradeFixtureBmg, GivenValidSysmanHandleWhenCallingZesIntelDevicePciLinkSpeedUpdateExpAndAttemptingUpgradeThenVerifyApiCallSucceed) {
     ze_bool_t downgradeUpgrade = false;
     zes_device_action_t pendingAction = {};
     pSysfsAccess->mockpcieDowngradeStatus = 1;
@@ -123,7 +126,7 @@ HWTEST2_F(ZesPcieDowngradeFixture, GivenValidSysmanHandleWhenCallingZesIntelDevi
     EXPECT_EQ(ZES_DEVICE_ACTION_COLD_SYSTEM_REBOOT, pendingAction);
 }
 
-HWTEST2_F(ZesPcieDowngradeFixture, GivenValidSysmanHandleWhenCallingZesDevicePciLinkSpeedUpdateExtAndAttemptingUpgradeThenVerifyApiCallSucceed, IsBMG) {
+TEST_F(ZesPcieDowngradeFixtureBmg, GivenValidSysmanHandleWhenCallingZesDevicePciLinkSpeedUpdateExtAndAttemptingUpgradeThenVerifyApiCallSucceed) {
     ze_bool_t downgradeUpgrade = false;
     zes_device_action_t pendingAction = {};
     pSysfsAccess->mockpcieDowngradeStatus = 1;
@@ -131,49 +134,49 @@ HWTEST2_F(ZesPcieDowngradeFixture, GivenValidSysmanHandleWhenCallingZesDevicePci
     EXPECT_EQ(ZES_DEVICE_ACTION_COLD_SYSTEM_REBOOT, pendingAction);
 }
 
-HWTEST2_F(ZesPcieDowngradeFixture, GivenValidSysmanHandleWhenCallingZesIntelDevicePciLinkSpeedUpdateExpAndFwUtilsGetGfspConfigCallFailsThenVerifyApiCallFails, IsBMG) {
+TEST_F(ZesPcieDowngradeFixtureBmg, GivenValidSysmanHandleWhenCallingZesIntelDevicePciLinkSpeedUpdateExpAndFwUtilsGetGfspConfigCallFailsThenVerifyApiCallFails) {
     ze_bool_t downgradeUpgrade = true;
     zes_device_action_t pendingAction = {};
     pMockFwInterface->mockFwGetGfspConfigResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, zesIntelDevicePciLinkSpeedUpdateExp(device, downgradeUpgrade, &pendingAction));
 }
 
-HWTEST2_F(ZesPcieDowngradeFixture, GivenValidSysmanHandleWhenCallingZesDevicePciLinkSpeedUpdateExtAndFwUtilsGetGfspConfigCallFailsThenVerifyApiCallFails, IsBMG) {
+TEST_F(ZesPcieDowngradeFixtureBmg, GivenValidSysmanHandleWhenCallingZesDevicePciLinkSpeedUpdateExtAndFwUtilsGetGfspConfigCallFailsThenVerifyApiCallFails) {
     ze_bool_t downgradeUpgrade = true;
     zes_device_action_t pendingAction = {};
     pMockFwInterface->mockFwGetGfspConfigResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, zesDevicePciLinkSpeedUpdateExt(device, downgradeUpgrade, &pendingAction));
 }
 
-HWTEST2_F(ZesPcieDowngradeFixture, GivenValidSysmanHandleWhenCallingZesIntelDevicePciLinkSpeedUpdateExpAndFwUtilsSetGfspConfigCallFailsThenVerifyApiCallFails, IsBMG) {
+TEST_F(ZesPcieDowngradeFixtureBmg, GivenValidSysmanHandleWhenCallingZesIntelDevicePciLinkSpeedUpdateExpAndFwUtilsSetGfspConfigCallFailsThenVerifyApiCallFails) {
     ze_bool_t downgradeUpgrade = true;
     zes_device_action_t pendingAction = {};
     pMockFwInterface->mockFwSetGfspConfigResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, zesIntelDevicePciLinkSpeedUpdateExp(device, downgradeUpgrade, &pendingAction));
 }
 
-HWTEST2_F(ZesPcieDowngradeFixture, GivenValidSysmanHandleWhenCallingZesDevicePciLinkSpeedUpdateExtAndFwUtilsSetGfspConfigCallFailsThenVerifyApiCallFails, IsBMG) {
+TEST_F(ZesPcieDowngradeFixtureBmg, GivenValidSysmanHandleWhenCallingZesDevicePciLinkSpeedUpdateExtAndFwUtilsSetGfspConfigCallFailsThenVerifyApiCallFails) {
     ze_bool_t downgradeUpgrade = true;
     zes_device_action_t pendingAction = {};
     pMockFwInterface->mockFwSetGfspConfigResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, zesDevicePciLinkSpeedUpdateExt(device, downgradeUpgrade, &pendingAction));
 }
 
-HWTEST2_F(ZesPcieDowngradeFixture, GivenValidSysmanHandleWhenCallingZesIntelDevicePciLinkSpeedUpdateExpAndSysfsReadFailsThenVerifyApiCallFails, IsBMG) {
+TEST_F(ZesPcieDowngradeFixtureBmg, GivenValidSysmanHandleWhenCallingZesIntelDevicePciLinkSpeedUpdateExpAndSysfsReadFailsThenVerifyApiCallFails) {
     ze_bool_t downgradeUpgrade = true;
     zes_device_action_t pendingAction = {};
     pSysfsAccess->mockReadFailure = true;
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, zesIntelDevicePciLinkSpeedUpdateExp(device, downgradeUpgrade, &pendingAction));
 }
 
-HWTEST2_F(ZesPcieDowngradeFixture, GivenValidSysmanHandleWhenCallingZesDevicePciLinkSpeedUpdateExtAndSysfsReadFailsThenVerifyApiCallFails, IsBMG) {
+TEST_F(ZesPcieDowngradeFixtureBmg, GivenValidSysmanHandleWhenCallingZesDevicePciLinkSpeedUpdateExtAndSysfsReadFailsThenVerifyApiCallFails) {
     ze_bool_t downgradeUpgrade = true;
     zes_device_action_t pendingAction = {};
     pSysfsAccess->mockReadFailure = true;
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, zesDevicePciLinkSpeedUpdateExt(device, downgradeUpgrade, &pendingAction));
 }
 
-HWTEST2_F(ZesPcieDowngradeFixture, GivenValidSysmanHandleWhenCallingZesIntelDevicePciLinkSpeedUpdateExpAndCurrentAndPendingStatesAreSameThenCorrectPendingActionIsReturned, IsBMG) {
+TEST_F(ZesPcieDowngradeFixtureBmg, GivenValidSysmanHandleWhenCallingZesIntelDevicePciLinkSpeedUpdateExpAndCurrentAndPendingStatesAreSameThenCorrectPendingActionIsReturned) {
     ze_bool_t downgradeUpgrade = true;
     zes_device_action_t pendingAction = {};
     pSysfsAccess->mockpcieDowngradeStatus = 1;
@@ -182,7 +185,7 @@ HWTEST2_F(ZesPcieDowngradeFixture, GivenValidSysmanHandleWhenCallingZesIntelDevi
     EXPECT_EQ(ZES_DEVICE_ACTION_NONE, pendingAction);
 }
 
-HWTEST2_F(ZesPcieDowngradeFixture, GivenValidSysmanHandleWhenCallingZesDevicePciLinkSpeedUpdateExtAndCurrentAndPendingStatesAreSameThenCorrectPendingActionIsReturned, IsBMG) {
+TEST_F(ZesPcieDowngradeFixtureBmg, GivenValidSysmanHandleWhenCallingZesDevicePciLinkSpeedUpdateExtAndCurrentAndPendingStatesAreSameThenCorrectPendingActionIsReturned) {
     ze_bool_t downgradeUpgrade = true;
     zes_device_action_t pendingAction = {};
     pSysfsAccess->mockpcieDowngradeStatus = 1;
@@ -191,7 +194,7 @@ HWTEST2_F(ZesPcieDowngradeFixture, GivenValidSysmanHandleWhenCallingZesDevicePci
     EXPECT_EQ(ZES_DEVICE_ACTION_NONE, pendingAction);
 }
 
-HWTEST2_F(ZesPcieDowngradeFixture, GivenValidSysmanHandleWhenPciConfigSpaceReadSucceedsThenValidValuesAreReturned, IsBMG) {
+TEST_F(ZesPcieDowngradeFixtureBmg, GivenValidSysmanHandleWhenPciConfigSpaceReadSucceedsThenValidValuesAreReturned) {
     auto openMockReturnSuccess = +[](const char *pathname, int flags) -> int {
         return 5;
     };

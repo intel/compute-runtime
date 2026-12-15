@@ -5,10 +5,11 @@
  *
  */
 
-#include "shared/test/common/test_macros/hw_test.h"
+#include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/sysman/source/driver/sysman_os_driver.h"
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper_hw.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/firmware/linux/mock_zes_sysman_firmware.h"
 #include "level_zero/sysman/test/unit_tests/sources/shared/linux/kmd_interface/mock_sysman_kmd_interface_xe.h"
 
@@ -75,7 +76,9 @@ class ZesSysmanProductHelperFirmwareFixtureXe : public SysmanDeviceFixture {
     }
 };
 
-HWTEST2_F(ZesSysmanProductHelperFirmwareFixtureXe, GivenComponentCountZeroAndLateBindingIsSupportedThenWhenCallingZesFirmwareGetProperCountIsReturned, IsBMG) {
+using ZesSysmanProductHelperFirmwareFixtureXeBmg = SysmanPlatformFixture<ZesSysmanProductHelperFirmwareFixtureXe, IGFX_BMG>;
+
+TEST_F(ZesSysmanProductHelperFirmwareFixtureXeBmg, GivenComponentCountZeroAndLateBindingIsSupportedThenWhenCallingZesFirmwareGetProperCountIsReturned) {
     constexpr uint32_t mockFwHandlesCount = 5;
     std::vector<zes_firmware_handle_t> firmwareHandle{};
     uint32_t count = 0;
@@ -99,7 +102,7 @@ HWTEST2_F(ZesSysmanProductHelperFirmwareFixtureXe, GivenComponentCountZeroAndLat
     EXPECT_EQ(count, mockFwHandlesCount);
 }
 
-HWTEST2_F(ZesSysmanProductHelperFirmwareFixtureXe, GivenLateBindingFirmwareIsNotSupportedThenValidCountIsReturned, IsBMG) {
+TEST_F(ZesSysmanProductHelperFirmwareFixtureXeBmg, GivenLateBindingFirmwareIsNotSupportedThenValidCountIsReturned) {
 
     constexpr uint32_t mockFwHandlesCount = 3;
     pSysfsAccess->canReadResult = ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
@@ -112,7 +115,7 @@ HWTEST2_F(ZesSysmanProductHelperFirmwareFixtureXe, GivenLateBindingFirmwareIsNot
     EXPECT_EQ(count, mockFwHandlesCount);
 }
 
-HWTEST2_F(ZesSysmanProductHelperFirmwareFixtureXe, GivenValidLateBindingFirmwareHandleWhenFlashingFirmwareThenSuccessIsReturned, IsBMG) {
+TEST_F(ZesSysmanProductHelperFirmwareFixtureXeBmg, GivenValidLateBindingFirmwareHandleWhenFlashingFirmwareThenSuccessIsReturned) {
     constexpr uint32_t mockFwHandlesCount = 5;
     initFirmware();
 
@@ -128,7 +131,7 @@ HWTEST2_F(ZesSysmanProductHelperFirmwareFixtureXe, GivenValidLateBindingFirmware
     }
 }
 
-HWTEST2_F(ZesSysmanProductHelperFirmwareFixtureXe, GivenValidLateBindingFirmwareHandleWhenGettingFirmwarePropertiesThenValidVersionIsReturned, IsBMG) {
+TEST_F(ZesSysmanProductHelperFirmwareFixtureXeBmg, GivenValidLateBindingFirmwareHandleWhenGettingFirmwarePropertiesThenValidVersionIsReturned) {
 
     constexpr uint32_t mockFwHandlesCount = 5;
     initFirmware();
@@ -143,7 +146,7 @@ HWTEST2_F(ZesSysmanProductHelperFirmwareFixtureXe, GivenValidLateBindingFirmware
     }
 }
 
-HWTEST2_F(ZesSysmanProductHelperFirmwareFixtureXe, GivenValidLateBindingFirmwareHandleWhenGettingFirmwarePropertiesAndSysFsReadFailsThenVersionIsUnknown, IsBMG) {
+TEST_F(ZesSysmanProductHelperFirmwareFixtureXeBmg, GivenValidLateBindingFirmwareHandleWhenGettingFirmwarePropertiesAndSysFsReadFailsThenVersionIsUnknown) {
 
     constexpr uint32_t mockFwHandlesCount = 5;
     pSysfsAccess->readResult = ZE_RESULT_ERROR_UNKNOWN;
@@ -159,12 +162,14 @@ HWTEST2_F(ZesSysmanProductHelperFirmwareFixtureXe, GivenValidLateBindingFirmware
     }
 }
 
-HWTEST2_F(ZesSysmanProductHelperFirmwareFixtureXe, GivenCRIProductHelperWhenCheckingFlashOverrideSupportThenTrueIsReturned, IsCRI) {
+using ZesSysmanProductHelperFirmwareFixtureXeCri = SysmanPlatformFixture<ZesSysmanProductHelperFirmwareFixtureXe, IGFX_CRI>;
+
+TEST_F(ZesSysmanProductHelperFirmwareFixtureXeCri, GivenCRIProductHelperWhenCheckingFlashOverrideSupportThenTrueIsReturned) {
     auto pSysmanProductHelper = pLinuxSysmanImp->getSysmanProductHelper();
     EXPECT_TRUE(pSysmanProductHelper->isFlashOverrideSupported());
 }
 
-HWTEST2_F(ZesSysmanProductHelperFirmwareFixtureXe, GivenFirmwareInterfaceReportingPscWhenCallingEnumerateThenPscHandleIsNotReturned, IsCRI) {
+TEST_F(ZesSysmanProductHelperFirmwareFixtureXeCri, GivenFirmwareInterfaceReportingPscWhenCallingEnumerateThenPscHandleIsNotReturned) {
     pSysfsAccess->canReadResult = ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
 
     uint32_t count = 0;
@@ -180,19 +185,11 @@ HWTEST2_F(ZesSysmanProductHelperFirmwareFixtureXe, GivenFirmwareInterfaceReporti
     EXPECT_EQ((std::vector<std::string>{"GFX", "OptionROM", "Flash_Override"}), firmwareNames);
 }
 
-HWTEST2_F(ZesSysmanProductHelperFirmwareFixtureXe, GivenValidDeviceHandleAndFirmwareUnSupportedWhenCallingEnumerateThenOnlyFlashOverrideHandleIsReturned, IsCRI) {
-    struct MockSysmanProductHelperFirmware : L0::Sysman::SysmanProductHelperHw<IGFX_CRI> {
-        MockSysmanProductHelperFirmware() = default;
-        void getDeviceSupportedFwTypes(FirmwareUtil *pFwInterface, std::vector<std::string> &fwTypes) override {
-            return;
-        }
-    };
+TEST_F(ZesSysmanProductHelperFirmwareFixtureXeCri, GivenValidDeviceHandleAndFirmwareUnSupportedWhenCallingEnumerateThenOnlyFlashOverrideHandleIsReturned) {
+    pMockFwInterface->isFirmwareVersionsSupported = false;
 
     // Disable late binding firmware by making sysfs read fail
     pSysfsAccess->canReadResult = ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
-
-    std::unique_ptr<SysmanProductHelper> pSysmanProductHelper = std::make_unique<MockSysmanProductHelperFirmware>();
-    std::swap(pLinuxSysmanImp->pSysmanProductHelper, pSysmanProductHelper);
 
     // Clear existing handles
     for (const auto &handle : pSysmanDeviceImp->pFirmwareHandleContext->handleList) {
@@ -216,7 +213,7 @@ HWTEST2_F(ZesSysmanProductHelperFirmwareFixtureXe, GivenValidDeviceHandleAndFirm
     EXPECT_STREQ(properties.name, "Flash_Override");
 }
 
-HWTEST2_F(ZesSysmanProductHelperFirmwareFixtureXe, GivenNullFirmwareInterfaceWhenCallingEnumerateThenFlashOverrideHandleIsStillReturned, IsCRI) {
+TEST_F(ZesSysmanProductHelperFirmwareFixtureXeCri, GivenNullFirmwareInterfaceWhenCallingEnumerateThenFlashOverrideHandleIsStillReturned) {
     // Set firmware interface to null
     pLinuxSysmanImp->pFwUtilInterface = nullptr;
 

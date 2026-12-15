@@ -8,8 +8,8 @@
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
 #include "shared/test/common/test_macros/header/common_matchers.h"
-#include "shared/test/common/test_macros/hw_test.h"
 
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/ecc/linux/mock_ecc.h"
 
@@ -253,13 +253,15 @@ TEST_P(ZesEccFixtureDg2OrBmg, GivenValidSysmanHandleWhenCallingEccSetStateAndEcc
     EXPECT_EQ(ZES_DEVICE_ACTION_WARM_CARD_RESET, props.pendingAction);
 }
 
-HWTEST2_F(ZesEccFixture, GivenNoTelemNodesAvailableWhenGetEccStateIsCalledThenUnsupportedFeatureIsReturned, IsCRI) {
+using ZesEccFixtureCri = SysmanPlatformFixture<ZesEccFixture, IGFX_CRI>;
+
+TEST_F(ZesEccFixtureCri, GivenNoTelemNodesAvailableWhenGetEccStateIsCalledThenUnsupportedFeatureIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkNoTelemNodes);
     zes_device_ecc_properties_t state{};
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesDeviceGetEccState(device, &state));
 }
 
-HWTEST2_F(ZesEccFixture, GivenEccStateKeyMissingFromTelemMapWhenGetEccStateIsCalledThenUnsupportedFeatureIsReturned, IsCRI) {
+TEST_F(ZesEccFixtureCri, GivenEccStateKeyMissingFromTelemMapWhenGetEccStateIsCalledThenUnsupportedFeatureIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkEccSingleTelemNodeSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenEccSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, [](int fd, void *buf, size_t count, off_t offset) -> ssize_t {
@@ -281,7 +283,7 @@ HWTEST2_F(ZesEccFixture, GivenEccStateKeyMissingFromTelemMapWhenGetEccStateIsCal
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesDeviceGetEccState(device, &state));
 }
 
-HWTEST2_F(ZesEccFixture, GivenGuidReadFailsWhenGetEccStateIsCalledThenUnsupportedFeatureIsReturned, IsCRI) {
+TEST_F(ZesEccFixtureCri, GivenGuidReadFailsWhenGetEccStateIsCalledThenUnsupportedFeatureIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkEccSingleTelemNodeSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenEccSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, [](int fd, void *buf, size_t count, off_t offset) -> ssize_t {
@@ -296,7 +298,7 @@ HWTEST2_F(ZesEccFixture, GivenGuidReadFailsWhenGetEccStateIsCalledThenUnsupporte
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesDeviceGetEccState(device, &state));
 }
 
-HWTEST2_F(ZesEccFixture, GivenReadValueFailsWhenGetEccStateIsCalledThenNotAvailableIsReturned, IsCRI) {
+TEST_F(ZesEccFixtureCri, GivenReadValueFailsWhenGetEccStateIsCalledThenNotAvailableIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkEccSingleTelemNodeSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenEccSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, [](int fd, void *buf, size_t count, off_t offset) -> ssize_t {
@@ -321,7 +323,7 @@ HWTEST2_F(ZesEccFixture, GivenReadValueFailsWhenGetEccStateIsCalledThenNotAvaila
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, zesDeviceGetEccState(device, &state));
 }
 
-HWTEST2_F(ZesEccFixture, GivenEccEnabledInPmtWhenGetEccStateIsCalledThenEnabledStateIsReturned, IsCRI) {
+TEST_F(ZesEccFixtureCri, GivenEccEnabledInPmtWhenGetEccStateIsCalledThenEnabledStateIsReturned) {
     static uint32_t mockEccStateValue = 0x1u;
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkEccSingleTelemNodeSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenEccSuccess);
@@ -351,7 +353,7 @@ HWTEST2_F(ZesEccFixture, GivenEccEnabledInPmtWhenGetEccStateIsCalledThenEnabledS
     EXPECT_EQ(ZES_DEVICE_ACTION_NONE, state.pendingAction);
 }
 
-HWTEST2_F(ZesEccFixture, GivenEccDisabledInPmtWhenGetEccStateIsCalledThenDisabledStateIsReturned, IsCRI) {
+TEST_F(ZesEccFixtureCri, GivenEccDisabledInPmtWhenGetEccStateIsCalledThenDisabledStateIsReturned) {
     static uint32_t mockEccStateValue = 0x0u;
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkEccSingleTelemNodeSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenEccSuccess);
@@ -379,7 +381,7 @@ HWTEST2_F(ZesEccFixture, GivenEccDisabledInPmtWhenGetEccStateIsCalledThenDisable
     EXPECT_EQ(ZES_DEVICE_ECC_STATE_DISABLED, state.currentState);
 }
 
-HWTEST2_F(ZesEccFixture, GivenOnlyNonBit0SetInEccStateWhenGetEccStateIsCalledThenDisabledStateIsReturned, IsCRI) {
+TEST_F(ZesEccFixtureCri, GivenOnlyNonBit0SetInEccStateWhenGetEccStateIsCalledThenDisabledStateIsReturned) {
     static uint32_t mockEccStateValue = 0x2u;
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkEccSingleTelemNodeSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenEccSuccess);
@@ -407,7 +409,7 @@ HWTEST2_F(ZesEccFixture, GivenOnlyNonBit0SetInEccStateWhenGetEccStateIsCalledThe
     EXPECT_EQ(ZES_DEVICE_ECC_STATE_DISABLED, state.currentState);
 }
 
-HWTEST2_F(ZesEccFixture, GivenDefaultPropertiesExtInPNextWhenGetEccStateIsCalledThenExpectValidValues, IsCRI) {
+TEST_F(ZesEccFixtureCri, GivenDefaultPropertiesExtInPNextWhenGetEccStateIsCalledThenExpectValidValues) {
     static uint32_t mockEccStateValue = 0x1u;
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkEccSingleTelemNodeSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenEccSuccess);
@@ -439,7 +441,7 @@ HWTEST2_F(ZesEccFixture, GivenDefaultPropertiesExtInPNextWhenGetEccStateIsCalled
     EXPECT_EQ(ZES_DEVICE_ECC_STATE_ENABLED, extProps.defaultState);
 }
 
-HWTEST2_F(ZesEccFixture, GivenWrongStypeInPNextChainWhenGetEccStateIsCalledThenDefaultStateIsNotModified, IsCRI) {
+TEST_F(ZesEccFixtureCri, GivenWrongStypeInPNextChainWhenGetEccStateIsCalledThenDefaultStateIsNotModified) {
     static uint32_t mockEccStateValue = 0x1u;
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkEccSingleTelemNodeSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenEccSuccess);
@@ -471,7 +473,7 @@ HWTEST2_F(ZesEccFixture, GivenWrongStypeInPNextChainWhenGetEccStateIsCalledThenD
     EXPECT_EQ(ZES_DEVICE_ECC_STATE_FORCE_UINT32, extProps.defaultState);
 }
 
-HWTEST2_F(ZesEccFixture, GivenEccEnabledInPmtWhenGetEccAvailableIsCalledThenAvailableIsTrue, IsCRI) {
+TEST_F(ZesEccFixtureCri, GivenEccEnabledInPmtWhenGetEccAvailableIsCalledThenAvailableIsTrue) {
     static uint32_t mockEccStateValue = 0x1u;
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkEccSingleTelemNodeSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenEccSuccess);
@@ -499,7 +501,7 @@ HWTEST2_F(ZesEccFixture, GivenEccEnabledInPmtWhenGetEccAvailableIsCalledThenAvai
     EXPECT_TRUE(available);
 }
 
-HWTEST2_F(ZesEccFixture, GivenEccDisabledInPmtWhenGetEccAvailableIsCalledThenAvailableIsFalse, IsCRI) {
+TEST_F(ZesEccFixtureCri, GivenEccDisabledInPmtWhenGetEccAvailableIsCalledThenAvailableIsFalse) {
     static uint32_t mockEccStateValue = 0x0u;
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkEccSingleTelemNodeSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenEccSuccess);
@@ -527,13 +529,13 @@ HWTEST2_F(ZesEccFixture, GivenEccDisabledInPmtWhenGetEccAvailableIsCalledThenAva
     EXPECT_FALSE(available);
 }
 
-HWTEST2_F(ZesEccFixture, GivenNoTelemNodesAvailableWhenGetEccAvailableIsCalledThenUnsupportedFeatureIsReturned, IsCRI) {
+TEST_F(ZesEccFixtureCri, GivenNoTelemNodesAvailableWhenGetEccAvailableIsCalledThenUnsupportedFeatureIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkNoTelemNodes);
     ze_bool_t available = true;
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesDeviceEccAvailable(device, &available));
 }
 
-HWTEST2_F(ZesEccFixture, GivenCriPlatformWhenGetEccConfigurableIsCalledThenReturnsFalse, IsCRI) {
+TEST_F(ZesEccFixtureCri, GivenCriPlatformWhenGetEccConfigurableIsCalledThenReturnsFalse) {
     ze_bool_t configurable = true;
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceEccConfigurable(device, &configurable));
     EXPECT_FALSE(configurable);

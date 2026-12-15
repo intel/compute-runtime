@@ -8,10 +8,10 @@
 #include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
-#include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
 #include "level_zero/sysman/source/sysman_const.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mocks/mock_sysman_product_helper.h"
 #include "level_zero/sysman/test/unit_tests/sources/power/linux/mock_sysfs_power_xe.h"
@@ -82,7 +82,9 @@ static void copyFromMockContainer(void *buf, size_t count, off_t offset, off_t c
     memcpy(buf, containerBytes + (offset - containerOffset), count);
 }
 
-HWTEST2_F(SysmanDevicePowerFixtureXe, GivenVariousPowerLimitFileExistanceStatesWhenIsPowerModuleSupportedIsCalledForRootDeviceHandleThenCorrectSupportStatusIsReturnedForCardDomain, IsBMG) {
+using SysmanDevicePowerFixtureXeBmg = SysmanPlatformFixture<SysmanDevicePowerFixtureXe, IGFX_BMG>;
+
+TEST_F(SysmanDevicePowerFixtureXeBmg, GivenVariousPowerLimitFileExistanceStatesWhenIsPowerModuleSupportedIsCalledForRootDeviceHandleThenCorrectSupportStatusIsReturnedForCardDomain) {
     // Loop through all combinations of the three boolean flags (false/true) for the file existence
     for (bool isEnergyCounterFilePresent : {false, true}) {
         for (bool isPmtBasedPowerSupported : {false, true}) {
@@ -118,7 +120,9 @@ HWTEST2_F(SysmanDevicePowerFixtureXe, GivenVariousPowerLimitFileExistanceStatesW
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenComponentCountZeroWhenEnumeratingPowerDomainsWhenPmtSupportIsAvailableThenValidCountIsReturned, IsBMG) {
+using SysmanXeProductHelperPowerTestBmg = SysmanPlatformFixture<SysmanXeProductHelperPowerTest, IGFX_BMG>;
+
+TEST_F(SysmanXeProductHelperPowerTestBmg, GivenComponentCountZeroWhenEnumeratingPowerDomainsWhenPmtSupportIsAvailableThenValidCountIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsStat)> mockStat(&NEO::SysCalls::sysCallsStat, &mockStatSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -312,7 +316,9 @@ TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceW
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenSysmanProductHelperInstanceWhenGettingPowerEnergyCounterForMemoryDomainAndReadValueFailsThenFailureIsReturned, IsCRI) {
+using SysmanXeProductHelperPowerTestCri = SysmanPlatformFixture<SysmanXeProductHelperPowerTest, IGFX_CRI>;
+
+TEST_F(SysmanXeProductHelperPowerTestCri, GivenSysmanProductHelperInstanceWhenGettingPowerEnergyCounterForMemoryDomainAndReadValueFailsThenFailureIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsStat)> mockStat(&NEO::SysCalls::sysCallsStat, &mockStatSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -343,7 +349,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenSysmanProductHelperInstanceWhenGe
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandlesWhenGettingPowerEnergyCounterThenValidValuesAreReturnedFromBothOobmsmAndPunitPath, IsBMG) {
+TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandlesWhenGettingPowerEnergyCounterThenValidValuesAreReturnedFromBothOobmsmAndPunitPath) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsStat)> mockStat(&NEO::SysCalls::sysCallsStat, &mockStatSuccess);
@@ -565,7 +571,7 @@ static ssize_t mockPreadPunitRev1EnergyCounters(int fd, void *buf, size_t count,
     return count;
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenPunitRev1WhenGettingPowerEnergyCounterThenTimestampIsCalculatedFromXtalCountDiv1000, IsCRI) {
+TEST_F(SysmanXeProductHelperPowerTestCri, GivenPunitRev1WhenGettingPowerEnergyCounterThenTimestampIsCalculatedFromXtalCountDiv1000) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsStat)> mockStat(&NEO::SysCalls::sysCallsStat, &mockStatSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -639,7 +645,7 @@ TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenHwmonEnergyCounterReadFailsA
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandlesWithPmtBasedPowerNotSupportedButSysfsReadSucceedsWhenGettingPowerEnergyCounterThenValidPowerReadingsRetrievedFromSysfsNode, IsBMG) {
+TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandlesWithPmtBasedPowerNotSupportedButSysfsReadSucceedsWhenGettingPowerEnergyCounterThenValidPowerReadingsRetrievedFromSysfsNode) {
     std::vector<zes_power_domain_t> powerDomains = {ZES_POWER_DOMAIN_PACKAGE, ZES_POWER_DOMAIN_CARD};
     for (const auto &powerDomain : powerDomains) {
         zes_power_energy_counter_t energyCounter = {};
@@ -651,7 +657,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandlesWithPmtBasedPowe
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleForPowerDomainsAndSysfsReadResultsForSustainedPowerLimitWhenGetLimitsExtIsCalledThenProperResultsAreReturned, IsBMG) {
+TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleForPowerDomainsAndSysfsReadResultsForSustainedPowerLimitWhenGetLimitsExtIsCalledThenProperResultsAreReturned) {
     pFsAccess->isCardBurstPowerLimitFilePresent = false;
     pFsAccess->isPackageBurstPowerLimitFilePresent = false;
     pFsAccess->isCardCriticalPowerLimitFilePresent = false;
@@ -691,7 +697,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleForPowerDomainsAn
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleForPowerDomainsAndSysfsWriteResultsForSustainedPowerLimitIntervalWhenSetLimitsExtIsCalledThenProperResultsAreReturned, IsBMG) {
+TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleForPowerDomainsAndSysfsWriteResultsForSustainedPowerLimitIntervalWhenSetLimitsExtIsCalledThenProperResultsAreReturned) {
     pFsAccess->isCardBurstPowerLimitFilePresent = false;
     pFsAccess->isPackageBurstPowerLimitFilePresent = false;
     pFsAccess->isCardCriticalPowerLimitFilePresent = false;
@@ -727,7 +733,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleForPowerDomainsAn
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleForPowerDomainsAndSysfsReadResultsForBurstPowerLimitWhenGetLimitsExtIsCalledThenProperResultsAreReturned, IsBMG) {
+TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleForPowerDomainsAndSysfsReadResultsForBurstPowerLimitWhenGetLimitsExtIsCalledThenProperResultsAreReturned) {
     pFsAccess->isCardSustainedPowerLimitFilePresent = false;
     pFsAccess->isPackageSustainedPowerLimitFilePresent = false;
     pFsAccess->isCardCriticalPowerLimitFilePresent = false;
@@ -767,7 +773,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleForPowerDomainsAn
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleForPowerDomainsAndSysfsWriteResultsForBurstPowerLimitIntervalWhenSetLimitsExtIsCalledThenProperResultsAreReturned, IsBMG) {
+TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleForPowerDomainsAndSysfsWriteResultsForBurstPowerLimitIntervalWhenSetLimitsExtIsCalledThenProperResultsAreReturned) {
     pFsAccess->isCardSustainedPowerLimitFilePresent = false;
     pFsAccess->isPackageSustainedPowerLimitFilePresent = false;
     pFsAccess->isCardCriticalPowerLimitFilePresent = false;
@@ -803,7 +809,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleForPowerDomainsAn
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleForPowerDomainsAndSysfsReadResultsForPeakPowerLimitWhenGetLimitsExtIsCalledThenProperResultsAreReturned, IsBMG) {
+TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleForPowerDomainsAndSysfsReadResultsForPeakPowerLimitWhenGetLimitsExtIsCalledThenProperResultsAreReturned) {
     pFsAccess->isCardSustainedPowerLimitFilePresent = false;
     pFsAccess->isPackageSustainedPowerLimitFilePresent = false;
     pFsAccess->isCardBurstPowerLimitFilePresent = false;
@@ -840,7 +846,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleForPowerDomainsAn
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleForPowerDomainsAndSysfsReadSucceedsForAllLimitsWhenGetLimitsExtIsCalledThenProperLimitValuesAreReturned, IsBMG) {
+TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleForPowerDomainsAndSysfsReadSucceedsForAllLimitsWhenGetLimitsExtIsCalledThenProperLimitValuesAreReturned) {
 
     std::vector<zes_power_domain_t> powerDomains = {ZES_POWER_DOMAIN_CARD, ZES_POWER_DOMAIN_PACKAGE};
 
@@ -886,7 +892,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleForPowerDomainsAn
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleForPowerDomainAndSysfsWriteResultsForPowerLimitsWhenSetLimitsExtIsCalledThenProperResultsAreReturned, IsBMG) {
+TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleForPowerDomainAndSysfsWriteResultsForPowerLimitsWhenSetLimitsExtIsCalledThenProperResultsAreReturned) {
     std::vector<zes_power_domain_t> powerDomains = {ZES_POWER_DOMAIN_CARD, ZES_POWER_DOMAIN_PACKAGE};
 
     for (auto powerDomain : powerDomains) {
@@ -956,7 +962,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleForPowerDomainAnd
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleWhenCallingGetPowerLimitsExtWithLimitedCountThenOnlyRequestedNumberOfLimitsAreReturned, IsBMG) {
+TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleWhenCallingGetPowerLimitsExtWithLimitedCountThenOnlyRequestedNumberOfLimitsAreReturned) {
     std::vector<zes_power_domain_t> powerDomains = {ZES_POWER_DOMAIN_CARD, ZES_POWER_DOMAIN_PACKAGE};
 
     for (auto powerDomain : powerDomains) {
@@ -979,7 +985,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleWhenCallingGetPow
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleWhenCallingGetPowerLimitsExtWithCountGreaterThanAvailableThenAllAvailableLimitsAreReturned, IsBMG) {
+TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleWhenCallingGetPowerLimitsExtWithCountGreaterThanAvailableThenAllAvailableLimitsAreReturned) {
     std::vector<zes_power_domain_t> powerDomains = {ZES_POWER_DOMAIN_CARD, ZES_POWER_DOMAIN_PACKAGE};
 
     for (auto powerDomain : powerDomains) {
@@ -996,7 +1002,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleWhenCallingGetPow
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleWhenCallingGetPowerLimitsExtWithLimitedCountAndOnlySustainedAvailableThenOnlyRequestedNumberOfLimitsAreReturned, IsBMG) {
+TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleWhenCallingGetPowerLimitsExtWithLimitedCountAndOnlySustainedAvailableThenOnlyRequestedNumberOfLimitsAreReturned) {
     pFsAccess->isCardBurstPowerLimitFilePresent = false;
     pFsAccess->isPackageBurstPowerLimitFilePresent = false;
     pFsAccess->isCardCriticalPowerLimitFilePresent = false;
@@ -1028,7 +1034,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleWhenCallingGetPow
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleWhenCallingGetPowerLimitsExtWithLimitedCountAndOnlyBurstAvailableThenOnlyRequestedNumberOfLimitsAreReturned, IsBMG) {
+TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleWhenCallingGetPowerLimitsExtWithLimitedCountAndOnlyBurstAvailableThenOnlyRequestedNumberOfLimitsAreReturned) {
     pFsAccess->isCardSustainedPowerLimitFilePresent = false;
     pFsAccess->isPackageSustainedPowerLimitFilePresent = false;
     pFsAccess->isCardCriticalPowerLimitFilePresent = false;
@@ -1060,7 +1066,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleWhenCallingGetPow
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleWhenCallingGetPowerLimitsExtWithLimitedCountAndOnlyPeakAvailableThenOnlyRequestedNumberOfLimitsAreReturned, IsBMG) {
+TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleWhenCallingGetPowerLimitsExtWithLimitedCountAndOnlyPeakAvailableThenOnlyRequestedNumberOfLimitsAreReturned) {
     pFsAccess->isCardSustainedPowerLimitFilePresent = false;
     pFsAccess->isPackageSustainedPowerLimitFilePresent = false;
     pFsAccess->isCardBurstPowerLimitFilePresent = false;
@@ -1091,7 +1097,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleWhenCallingGetPow
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleWhenCallingGetPowerLimitsExtWithLimitedCountAndSustainedAndBurstAvailableThenOnlyRequestedNumberOfLimitsAreReturned, IsBMG) {
+TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleWhenCallingGetPowerLimitsExtWithLimitedCountAndSustainedAndBurstAvailableThenOnlyRequestedNumberOfLimitsAreReturned) {
     pFsAccess->isCardCriticalPowerLimitFilePresent = false;
     pFsAccess->isPackageCriticalPowerLimitFilePresent = false;
 
@@ -1130,7 +1136,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleWhenCallingGetPow
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleWhenCallingGetPropertiesThenVerifyCorrectValuesAreReturned, IsCRI) {
+TEST_F(SysmanXeProductHelperPowerTestCri, GivenValidPowerHandleWhenCallingGetPropertiesThenVerifyCorrectValuesAreReturned) {
     auto handles = getPowerHandles();
     for (auto handle : handles) {
         ASSERT_NE(nullptr, handle);
@@ -1143,7 +1149,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleWhenCallingGetPro
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenDefaultPowerLimitReadFailsWhenCallingGetPropertiesThenDefaultMinAndMaxLimitsAreReturnedAsUnsupported, IsCRI) {
+TEST_F(SysmanXeProductHelperPowerTestCri, GivenDefaultPowerLimitReadFailsWhenCallingGetPropertiesThenDefaultMinAndMaxLimitsAreReturnedAsUnsupported) {
     pFsAccess->defaultReadResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
     auto handles = getPowerHandles();
     for (auto handle : handles) {
@@ -1172,7 +1178,7 @@ TEST_P(SysmanXeProductHelperPowerTestNotCRI, GivenValidProductHelperHandleWhenCa
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenVariousPowerLimitFileExistanceStatesWhenGetLimitsExt2IsCalledThenCorrectValuesAreReturnedForCardAndPackageDomains, IsCRI) {
+TEST_F(SysmanXeProductHelperPowerTestCri, GivenVariousPowerLimitFileExistanceStatesWhenGetLimitsExt2IsCalledThenCorrectValuesAreReturnedForCardAndPackageDomains) {
     std::vector<zes_power_domain_t> powerDomains = {ZES_POWER_DOMAIN_CARD, ZES_POWER_DOMAIN_PACKAGE};
     for (auto powerDomain : powerDomains) {
         // Loop through all combinations of PL1 (sustained) and PL2 (burst) file existences
@@ -1222,7 +1228,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenVariousPowerLimitFileExistanceSta
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenVariousPowerLimitFileExistanceStatesWhenSetLimitsExt2IsCalledThenSuccessIsReturned, IsCRI) {
+TEST_F(SysmanXeProductHelperPowerTestCri, GivenVariousPowerLimitFileExistanceStatesWhenSetLimitsExt2IsCalledThenSuccessIsReturned) {
     std::vector<zes_power_domain_t> powerDomains = {ZES_POWER_DOMAIN_CARD, ZES_POWER_DOMAIN_PACKAGE};
     for (auto powerDomain : powerDomains) {
         for (bool sustainedLimitFilePresent : {false, true}) {
@@ -1251,7 +1257,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenVariousPowerLimitFileExistanceSta
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenVariousPowerLimitFileReadStatusesWhenSetLimitsExt2IsCalledThenCorrectValuesAreAppliedForCardAndPackageDomains, IsCRI) {
+TEST_F(SysmanXeProductHelperPowerTestCri, GivenVariousPowerLimitFileReadStatusesWhenSetLimitsExt2IsCalledThenCorrectValuesAreAppliedForCardAndPackageDomains) {
     std::vector<zes_power_domain_t> powerDomains = {ZES_POWER_DOMAIN_CARD, ZES_POWER_DOMAIN_PACKAGE};
     for (auto powerDomain : powerDomains) {
 
@@ -1300,7 +1306,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenVariousPowerLimitFileReadStatuses
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenCardDomainAndOnlyCriticalLimitFilePresentWhenSetLimitsExt2IsCalledThenCriticalLimitIsUpdatedWithMultiplier, IsCRI) {
+TEST_F(SysmanXeProductHelperPowerTestCri, GivenCardDomainAndOnlyCriticalLimitFilePresentWhenSetLimitsExt2IsCalledThenCriticalLimitIsUpdatedWithMultiplier) {
     pFsAccess->isCardSustainedPowerLimitFilePresent = false;
     pFsAccess->isCardBurstPowerLimitFilePresent = false;
     pFsAccess->isCardCriticalPowerLimitFilePresent = true;
@@ -1319,7 +1325,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenCardDomainAndOnlyCriticalLimitFil
     EXPECT_EQ(burstLimitBeforeSet, pFsAccess->burstPowerLimitVal);
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenCardDomainAndCriticalLimitWriteFailsWhenSetLimitsExt2IsCalledThenMappedErrorIsReturned, IsCRI) {
+TEST_F(SysmanXeProductHelperPowerTestCri, GivenCardDomainAndCriticalLimitWriteFailsWhenSetLimitsExt2IsCalledThenMappedErrorIsReturned) {
     pFsAccess->isCardSustainedPowerLimitFilePresent = false;
     pFsAccess->isCardBurstPowerLimitFilePresent = false;
     pFsAccess->isCardCriticalPowerLimitFilePresent = true;
@@ -1330,7 +1336,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenCardDomainAndCriticalLimitWriteFa
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pPowerImp->setLimitsExt2(300u));
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenPackageDomainAndOnlyCriticalLimitFilePresentWhenSetLimitsExt2IsCalledThenDependencyUnavailableIsReturned, IsCRI) {
+TEST_F(SysmanXeProductHelperPowerTestCri, GivenPackageDomainAndOnlyCriticalLimitFilePresentWhenSetLimitsExt2IsCalledThenDependencyUnavailableIsReturned) {
     pFsAccess->isPackageSustainedPowerLimitFilePresent = false;
     pFsAccess->isPackageBurstPowerLimitFilePresent = false;
     pFsAccess->isPackageCriticalPowerLimitFilePresent = true;
@@ -1342,7 +1348,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenPackageDomainAndOnlyCriticalLimit
     EXPECT_EQ(criticalLimitBeforeSet, pFsAccess->criticalPowerLimitVal);
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenPowerHandlesWhenGetAndSetLimitsExt2AreCalledThenUnsupportedFeatureErrorIsReturnedForGpuAndMemoryDomains, IsCRI) {
+TEST_F(SysmanXeProductHelperPowerTestCri, GivenPowerHandlesWhenGetAndSetLimitsExt2AreCalledThenUnsupportedFeatureErrorIsReturnedForGpuAndMemoryDomains) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsStat)> mockStat(&NEO::SysCalls::sysCallsStat, &mockStatSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -1380,7 +1386,7 @@ HWTEST2_F(SysmanXeProductHelperPowerTest, GivenPowerHandlesWhenGetAndSetLimitsEx
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenSysfsReadFailsWithVariousErrorCodesWhenGetLimitsExt2IsCalledThenCorrectErrorCodesAreReturned, IsCRI) {
+TEST_F(SysmanXeProductHelperPowerTestCri, GivenSysfsReadFailsWithVariousErrorCodesWhenGetLimitsExt2IsCalledThenCorrectErrorCodesAreReturned) {
     std::vector<zes_power_domain_t> powerDomains = {ZES_POWER_DOMAIN_CARD, ZES_POWER_DOMAIN_PACKAGE};
     std::vector<ze_result_t> errorCodes = {
         ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS,
@@ -1540,7 +1546,7 @@ TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceW
     }
 }
 
-HWTEST2_F(SysmanXeProductHelperPowerTest, GivenSysmanProductHelperInstanceWhenCallingGetPowerUsageForMemoryDomainAndVramEnergyReadValueFailsThenFailureIsReturned, IsCRI) {
+TEST_F(SysmanXeProductHelperPowerTestCri, GivenSysmanProductHelperInstanceWhenCallingGetPowerUsageForMemoryDomainAndVramEnergyReadValueFailsThenFailureIsReturned) {
     static int readFailCount = 1;
     static int energyCounterReadCount = 0;
 

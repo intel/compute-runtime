@@ -6,9 +6,9 @@
  */
 
 #include "shared/test/common/helpers/default_hw_info.h"
-#include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/vf_management/linux/mock_sysfs_vf_management.h"
@@ -46,7 +46,9 @@ class SysmanProductHelperVfManagementTest : public SysmanDeviceFixture {
     }
 };
 
-HWTEST2_F(SysmanProductHelperVfManagementTest, GivenSysmanProductHelperWhenCheckingIsVfMemoryUtilizationSupportedThenTrueValueIsReturned, IsDG2) {
+using SysmanProductHelperVfManagementTestDg2 = SysmanPlatformFixture<SysmanProductHelperVfManagementTest, IGFX_DG2>;
+
+TEST_F(SysmanProductHelperVfManagementTestDg2, GivenSysmanProductHelperWhenCheckingIsVfMemoryUtilizationSupportedThenTrueValueIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
     EXPECT_TRUE(pSysmanProductHelper->isVfMemoryUtilizationSupported());
 }
@@ -59,7 +61,7 @@ TEST_P(SysmanProductHelperVfManagementTestNotDG2, GivenSysmanProductHelperWhenCh
     EXPECT_FALSE(pSysmanProductHelper->isVfMemoryUtilizationSupported());
 }
 
-HWTEST2_F(SysmanProductHelperVfManagementTest, GivenValidVfHandleWhenQueryingMemoryUtilizationThenMemoryParamsAreReturnedCorrectly, IsDG2) {
+TEST_F(SysmanProductHelperVfManagementTestDg2, GivenValidVfHandleWhenQueryingMemoryUtilizationThenMemoryParamsAreReturnedCorrectly) {
     auto handles = getEnabledVfHandles(mockHandleCount);
     for (auto hSysmanVf : handles) {
         ASSERT_NE(nullptr, hSysmanVf);
@@ -75,7 +77,7 @@ HWTEST2_F(SysmanProductHelperVfManagementTest, GivenValidVfHandleWhenQueryingMem
     }
 }
 
-HWTEST2_F(SysmanProductHelperVfManagementTest, GivenValidVfHandleWhenQueryingMemoryUtilizationWithoutMemUtilOutputParamTwiceThenApiReturnedCorrectly, IsDG2) {
+TEST_F(SysmanProductHelperVfManagementTestDg2, GivenValidVfHandleWhenQueryingMemoryUtilizationWithoutMemUtilOutputParamTwiceThenApiReturnedCorrectly) {
     auto handles = getEnabledVfHandles(mockHandleCount);
     for (auto hSysmanVf : handles) {
         ASSERT_NE(nullptr, hSysmanVf);
@@ -91,7 +93,7 @@ HWTEST2_F(SysmanProductHelperVfManagementTest, GivenValidVfHandleWhenQueryingMem
     }
 }
 
-HWTEST2_F(SysmanProductHelperVfManagementTest, GivenValidVfHandleWhenQueryingMemoryUtilizationWithSysfsAbsentThenUnSupportedErrorIsReturned, IsDG2) {
+TEST_F(SysmanProductHelperVfManagementTestDg2, GivenValidVfHandleWhenQueryingMemoryUtilizationWithSysfsAbsentThenUnSupportedErrorIsReturned) {
     auto handles = getEnabledVfHandles(mockHandleCount);
     for (auto hSysmanVf : handles) {
         ASSERT_NE(nullptr, hSysmanVf);

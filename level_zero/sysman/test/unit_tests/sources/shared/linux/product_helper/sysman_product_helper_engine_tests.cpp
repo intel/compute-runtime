@@ -7,10 +7,11 @@
 
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
-#include "shared/test/common/test_macros/hw_test.h"
+#include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/sysman/source/shared/linux/kmd_interface/sysman_kmd_interface.h"
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/engine/linux/mock_engine_prelim.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 
@@ -83,7 +84,9 @@ class SysmanProductHelperEngineTestsFixture : public SysmanMultiDeviceFixture {
     }
 };
 
-HWTEST2_F(SysmanProductHelperEngineTestsFixture, GivenComponentCountZeroWhenCallingZesDeviceEnumEngineGroupsThenSuccessAndNonZeroCountIsReturned, IsPVC) {
+using SysmanProductHelperEngineTestsFixturePvc = SysmanPlatformFixture<SysmanProductHelperEngineTestsFixture, IGFX_PVC>;
+
+TEST_F(SysmanProductHelperEngineTestsFixturePvc, GivenComponentCountZeroWhenCallingZesDeviceEnumEngineGroupsThenSuccessAndNonZeroCountIsReturned) {
     uint32_t count = 0;
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceEnumEngineGroups(device->toHandle(), &count, NULL));
     EXPECT_EQ(count, handleCountForMultiDeviceFixture);
@@ -98,7 +101,7 @@ HWTEST2_F(SysmanProductHelperEngineTestsFixture, GivenComponentCountZeroWhenCall
     EXPECT_EQ(count, handleCountForMultiDeviceFixture);
 }
 
-HWTEST2_F(SysmanProductHelperEngineTestsFixture, GivenValidEngineHandlesWhenCallingZesEngineGetPropertiesThenSuccessIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperEngineTestsFixturePvc, GivenValidEngineHandlesWhenCallingZesEngineGetPropertiesThenSuccessIsReturned) {
     zes_engine_properties_t properties;
     auto handles = getEngineHandles(handleCountForMultiDeviceFixture);
     for (auto handle : handles) {
@@ -133,7 +136,7 @@ HWTEST2_F(SysmanProductHelperEngineTestsFixture, GivenValidEngineHandlesWhenCall
     EXPECT_TRUE(properties.onSubdevice);
 }
 
-HWTEST2_F(SysmanProductHelperEngineTestsFixture, GivenHandleQueryItemCalledAndPmuInterfaceOpenFailsWhenCallingZesEngineGetActivityThenErrorIsReturnedAndHandlesRemainEnumerated, IsPVC) {
+TEST_F(SysmanProductHelperEngineTestsFixturePvc, GivenHandleQueryItemCalledAndPmuInterfaceOpenFailsWhenCallingZesEngineGetActivityThenErrorIsReturnedAndHandlesRemainEnumerated) {
 
     pSysmanDeviceImp->pEngineHandleContext->handleList.clear();
     pSysmanDeviceImp->pEngineHandleContext->init(pOsSysman->getSubDeviceCount());

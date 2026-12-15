@@ -6,9 +6,9 @@
  */
 
 #include "shared/test/common/helpers/default_hw_info.h"
-#include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/frequency/linux/mock_sysman_frequency.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
@@ -360,7 +360,9 @@ TEST_P(SysmanDeviceFrequencyFixtureNotBmgOrCri, GivenComponentCountZeroWhenEnume
     }
 }
 
-HWTEST2_F(SysmanDeviceFrequencyFixture, GivenValidFrequencyHandleAndZeroCountWhenCallingZesFrequencyGetAvailableClocksThenCallSucceeds, IsPVC) {
+using SysmanDeviceFrequencyFixturePvc = SysmanPlatformFixture<SysmanDeviceFrequencyFixture, IGFX_PVC>;
+
+TEST_F(SysmanDeviceFrequencyFixturePvc, GivenValidFrequencyHandleAndZeroCountWhenCallingZesFrequencyGetAvailableClocksThenCallSucceeds) {
     auto handles = getFreqHandles(handleComponentCount);
     for (auto handle : handles) {
         EXPECT_NE(handle, nullptr);
@@ -370,7 +372,7 @@ HWTEST2_F(SysmanDeviceFrequencyFixture, GivenValidFrequencyHandleAndZeroCountWhe
     }
 }
 
-HWTEST2_F(SysmanDeviceFrequencyFixture, GivenValidFrequencyHandleAndZeroCountWhenCountIsMoreThanNumClocksThenCallSucceeds, IsPVC) {
+TEST_F(SysmanDeviceFrequencyFixturePvc, GivenValidFrequencyHandleAndZeroCountWhenCountIsMoreThanNumClocksThenCallSucceeds) {
     auto handles = getFreqHandles(handleComponentCount);
     for (auto handle : handles) {
         EXPECT_NE(handle, nullptr);
@@ -380,7 +382,7 @@ HWTEST2_F(SysmanDeviceFrequencyFixture, GivenValidFrequencyHandleAndZeroCountWhe
     }
 }
 
-HWTEST2_F(SysmanDeviceFrequencyFixture, GivenValidFrequencyHandleAndZeroCountWhenCountIsLessThanNumClocksThenCallSucceeds, IsPVC) {
+TEST_F(SysmanDeviceFrequencyFixturePvc, GivenValidFrequencyHandleAndZeroCountWhenCountIsLessThanNumClocksThenCallSucceeds) {
     auto handles = getFreqHandles(handleComponentCount);
     for (auto handle : handles) {
         EXPECT_NE(handle, nullptr);
@@ -389,7 +391,7 @@ HWTEST2_F(SysmanDeviceFrequencyFixture, GivenValidFrequencyHandleAndZeroCountWhe
     }
 }
 
-HWTEST2_F(SysmanDeviceFrequencyFixture, GivenValidFrequencyHandleAndCorrectCountWhenCallingZesFrequencyGetAvailableClocksThenCallSucceeds, IsPVC) {
+TEST_F(SysmanDeviceFrequencyFixturePvc, GivenValidFrequencyHandleAndCorrectCountWhenCallingZesFrequencyGetAvailableClocksThenCallSucceeds) {
     auto handles = getFreqHandles(handleComponentCount);
     for (auto handle : handles) {
         uint32_t count = 0;

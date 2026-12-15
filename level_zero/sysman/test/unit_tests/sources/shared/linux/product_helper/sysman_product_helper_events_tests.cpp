@@ -5,7 +5,7 @@
  *
  */
 
-#include "shared/test/common/test_macros/hw_test.h"
+#include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/sysman/source/api/events/linux/sysman_os_events_imp.h"
 #include "level_zero/sysman/source/api/events/linux/sysman_os_events_netlink.h"
@@ -13,6 +13,7 @@
 #include "level_zero/sysman/source/driver/sysman_driver_handle_imp.h"
 #include "level_zero/sysman/source/shared/linux/nl_api/sysman_drm_ras_types.h"
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/nl_api/mock_nl_api.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/nl_api/mock_sysman_drm_nl_api.h"
@@ -89,7 +90,9 @@ class SysmanProductHelperEventsTest : public SysmanDeviceFixture {
     }
 };
 
-HWTEST2_F(SysmanProductHelperEventsTest, GivenNetlinkInitializeSucceedsWhenInitIsCalledThenPDrmNlIsNotNullOnCRI, IsCRI) {
+using SysmanProductHelperEventsTestCri = SysmanPlatformFixture<SysmanProductHelperEventsTest, IGFX_CRI>;
+
+TEST_F(SysmanProductHelperEventsTestCri, GivenNetlinkInitializeSucceedsWhenInitIsCalledThenPDrmNlIsNotNullOnCRI) {
     auto pPublicLinuxSysmanDriverImp = std::make_unique<PublicLinuxSysmanDriverImpForProductHelper>();
     auto pMockDrmNl = std::make_unique<MockDrmNlApiForProductHelper>("testCard");
 
@@ -119,7 +122,7 @@ HWTEST2_F(SysmanProductHelperEventsTest, GivenNetlinkInitializeSucceedsWhenInitI
     pPublicLinuxSysmanDriverImp->pDrmNl = nullptr;
 }
 
-HWTEST2_F(SysmanProductHelperEventsTest, GivenNetlinkInitializeFailsWhenListNodesFailsThenErrorIsReturnedOnCRI, IsCRI) {
+TEST_F(SysmanProductHelperEventsTestCri, GivenNetlinkInitializeFailsWhenListNodesFailsThenErrorIsReturnedOnCRI) {
 
     auto pPublicLinuxSysmanDriverImp = std::make_unique<PublicLinuxSysmanDriverImpForProductHelper>();
     auto pMockDrmNl = std::make_unique<MockDrmNlApiForProductHelper>("testCard");
@@ -139,7 +142,7 @@ HWTEST2_F(SysmanProductHelperEventsTest, GivenNetlinkInitializeFailsWhenListNode
     pPublicLinuxSysmanDriverImp->pDrmNl = nullptr;
 }
 
-HWTEST2_F(SysmanProductHelperEventsTest, GivenNetlinkInitializeFailsWhenSubscribeFailsThenErrorIsReturnedOnCRI, IsCRI) {
+TEST_F(SysmanProductHelperEventsTestCri, GivenNetlinkInitializeFailsWhenSubscribeFailsThenErrorIsReturnedOnCRI) {
     auto pPublicLinuxSysmanDriverImp = std::make_unique<PublicLinuxSysmanDriverImpForProductHelper>();
     auto pMockDrmNl = std::make_unique<MockDrmNlApiForProductHelper>("testCard");
 

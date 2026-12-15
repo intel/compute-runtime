@@ -12,6 +12,7 @@
 #include "level_zero/sysman/source/api/ras/linux/ras_util/sysman_ras_util.h"
 #include "level_zero/sysman/source/shared/linux/nl_api/sysman_drm_ras_types.h"
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/ras/linux/mock_sysman_ras.h"
@@ -41,25 +42,31 @@ class MockLinuxRasSources : public L0::Sysman::LinuxRasSources {
     ze_result_t osRasGetConfigExp(const uint32_t count, zes_ras_config_exp_t *pConfig) override { return getConfigReturnStatus; }
 };
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenSysmanProductHelperInstanceWhenQueryingRasInterfaceThenVerifyProperInterfacesAreReturned, IsPVC) {
+using SysmanProductHelperRasTestPvc = SysmanPlatformFixture<SysmanProductHelperRasTest, IGFX_PVC>;
+
+TEST_F(SysmanProductHelperRasTestPvc, GivenSysmanProductHelperInstanceWhenQueryingRasInterfaceThenVerifyProperInterfacesAreReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(NEO::defaultHwInfo->platform.eProductFamily);
     EXPECT_EQ(RasInterfaceType::pmu, pSysmanProductHelper->getGtRasUtilInterface());
     EXPECT_EQ(RasInterfaceType::gsc, pSysmanProductHelper->getHbmRasUtilInterface());
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenSysmanProductHelperInstanceWhenQueryingRasInterfaceThenVerifyProperInterfacesAreReturned, IsDG2) {
+using SysmanProductHelperRasTestDg2 = SysmanPlatformFixture<SysmanProductHelperRasTest, IGFX_DG2>;
+
+TEST_F(SysmanProductHelperRasTestDg2, GivenSysmanProductHelperInstanceWhenQueryingRasInterfaceThenVerifyProperInterfacesAreReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(NEO::defaultHwInfo->platform.eProductFamily);
     EXPECT_EQ(RasInterfaceType::pmu, pSysmanProductHelper->getGtRasUtilInterface());
     EXPECT_EQ(RasInterfaceType::none, pSysmanProductHelper->getHbmRasUtilInterface());
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenSysmanProductHelperInstanceWhenQueryingRasInterfaceThenVerifyProperInterfacesAreReturned, IsCRI) {
+using SysmanProductHelperRasTestCri = SysmanPlatformFixture<SysmanProductHelperRasTest, IGFX_CRI>;
+
+TEST_F(SysmanProductHelperRasTestCri, GivenSysmanProductHelperInstanceWhenQueryingRasInterfaceThenVerifyProperInterfacesAreReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(NEO::defaultHwInfo->platform.eProductFamily);
     EXPECT_EQ(RasInterfaceType::netlink, pSysmanProductHelper->getGtRasUtilInterface());
     EXPECT_EQ(RasInterfaceType::netlink, pSysmanProductHelper->getHbmRasUtilInterface());
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenValidRasHandleWhenRequestingCountWithRasGetStateExpThenCountIsNotZero, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenValidRasHandleWhenRequestingCountWithRasGetStateExpThenCountIsNotZero) {
     bool isSubDevice = true;
     uint32_t subDeviceId = 0u;
 
@@ -73,7 +80,9 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenValidRasHandleWhenRequestingCountWith
     EXPECT_EQ(4u, count);
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenValidRasHandleWhenRequestingCountWithRasGetStateExpThenCountIsNotZero, IsDG1) {
+using SysmanProductHelperRasTestDg1 = SysmanPlatformFixture<SysmanProductHelperRasTest, IGFX_DG1>;
+
+TEST_F(SysmanProductHelperRasTestDg1, GivenValidRasHandleWhenRequestingCountWithRasGetStateExpThenCountIsNotZero) {
     bool isSubDevice = true;
     uint32_t subDeviceId = 0u;
 
@@ -87,7 +96,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenValidRasHandleWhenRequestingCountWith
     EXPECT_EQ(3u, count);
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenValidRasHandleAndRasSourcesWhenCallingRasGetStateThenSuccessIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenValidRasHandleAndRasSourcesWhenCallingRasGetStateThenSuccessIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, [](const char *path, char *buf, size_t bufsize) -> int {
         constexpr size_t sizeofPath = sizeof("/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:01.0/0000:03:00.0");
@@ -135,7 +144,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenValidRasHandleAndRasSourcesWhenCallin
     EXPECT_EQ(state.category[ZES_RAS_ERROR_CAT_DISPLAY_ERRORS], 0u);
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenValidRasHandleAndRasSourcesWhenCallingRasGetStateStateExpThenSuccessIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenValidRasHandleAndRasSourcesWhenCallingRasGetStateStateExpThenSuccessIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, [](const char *path, char *buf, size_t bufsize) -> int {
         constexpr size_t sizeofPath = sizeof("/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:01.0/0000:03:00.0");
@@ -213,14 +222,14 @@ TEST_P(SysmanProductHelperRasTestGtRasSupportedProduct, GivenPmuRasUtilForUncorr
     EXPECT_NE(categories.end(), std::find(categories.begin(), categories.end(), ZES_RAS_ERROR_CATEGORY_EXP_L3FABRIC_ERRORS));
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenGscRasUtilWhenCallingGetSupportedErrorCategoriesExpThenMemoryErrorCategoryIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenGscRasUtilWhenCallingGetSupportedErrorCategoriesExpThenMemoryErrorCategoryIsReturned) {
     auto pRasUtil = std::make_unique<GscRasUtil>(ZES_RAS_ERROR_TYPE_CORRECTABLE, pLinuxSysmanImp, 0u);
     auto categories = pRasUtil->getSupportedErrorCategoriesExp();
     EXPECT_EQ(1u, categories.size());
     EXPECT_EQ(ZES_RAS_ERROR_CATEGORY_EXP_MEMORY_ERRORS, categories[0]);
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenNetlinkRasUtilWhenCallingGetSupportedErrorCategoriesExpThenAllCategoriesExceptScaleErrorsAreReturned, IsCRI) {
+TEST_F(SysmanProductHelperRasTestCri, GivenNetlinkRasUtilWhenCallingGetSupportedErrorCategoriesExpThenAllCategoriesExceptScaleErrorsAreReturned) {
     auto pRasUtil = std::make_unique<MockRasNetlinkUtil>(ZES_RAS_ERROR_TYPE_CORRECTABLE, pLinuxSysmanImp, 0u);
     MockRasNetlinkUtil::rasErrorList[pRasUtil->rasNodeId] = {
         {0, "core-compute", 10, 0}, {0, "device-memory", 20, 0}, {0, "fabric", 30, 0}, {0, "scale", 40, 0}, {0, "pcie", 50, 0}, {0, "soc-internal", 60, 0}};
@@ -287,7 +296,7 @@ TEST_P(SysmanProductHelperRasTestGtRasSupportedProduct, GivenLinuxRasImpWhenCall
     EXPECT_EQ(fullCount - 1u, partialCount);
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWithHbmSourceWhenCallingOsRasGetSupportedCategoriesExpThenMemoryErrorCategoryIsIncluded, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenLinuxRasImpWithHbmSourceWhenCallingOsRasGetSupportedCategoriesExpThenMemoryErrorCategoryIsIncluded) {
     bool isSubDevice = false;
     uint32_t subDeviceId = 0u;
 
@@ -310,12 +319,12 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWithHbmSourceWhenCallingOs
     EXPECT_NE(categories.end(), std::find(categories.begin(), categories.end(), ZES_RAS_ERROR_CATEGORY_EXP_MEMORY_ERRORS));
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenSysmanProductHelperInstanceWhenCallingIsNetlinkEventSupportedThenTrueValueIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperRasTestCri, GivenSysmanProductHelperInstanceWhenCallingIsNetlinkEventSupportedThenTrueValueIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(NEO::defaultHwInfo->platform.eProductFamily);
     EXPECT_TRUE(pSysmanProductHelper->isNetlinkEventSupported());
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenSysmanProductHelperInstanceWhenCallingIsNetlinkEventSupportedThenFalseValueIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenSysmanProductHelperInstanceWhenCallingIsNetlinkEventSupportedThenFalseValueIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(NEO::defaultHwInfo->platform.eProductFamily);
     EXPECT_FALSE(pSysmanProductHelper->isNetlinkEventSupported());
 }
@@ -425,7 +434,7 @@ TEST_P(SysmanProductHelperRasTestGtRasSupportedProduct, GivenPmuRasUtilWhenCalli
     EXPECT_EQ(state2.errorCounter, 0u);
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenGscRasUtilWhenCallingRasGetStateExp2WithMemoryErrorCategoryThenSuccessAndValidCounterIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenGscRasUtilWhenCallingRasGetStateExp2WithMemoryErrorCategoryThenSuccessAndValidCounterIsReturned) {
     auto pFwInterface = std::make_unique<MockRasFwInterface>();
     pFwInterface->mockMemorySuccess = true;
     VariableBackup<L0::Sysman::FirmwareUtil *> fwBackup(&pLinuxSysmanImp->pFwUtilInterface);
@@ -438,7 +447,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenGscRasUtilWhenCallingRasGetStateExp2W
     EXPECT_EQ(state2.errorCounter, hbmCorrectableErrorCount);
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenGscRasUtilWhenCallingRasGetStateExp2WithNonMemoryErrorCategoryThenZeroCounterIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenGscRasUtilWhenCallingRasGetStateExp2WithNonMemoryErrorCategoryThenZeroCounterIsReturned) {
     auto pFwInterface = std::make_unique<MockRasFwInterface>();
     pFwInterface->mockMemorySuccess = true;
     VariableBackup<L0::Sysman::FirmwareUtil *> fwBackup(&pLinuxSysmanImp->pFwUtilInterface);
@@ -451,7 +460,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenGscRasUtilWhenCallingRasGetStateExp2W
     EXPECT_EQ(state2.errorCounter, 0u);
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenGscRasUtilWhenFwCallFailsAndCallingRasGetStateExp2ThenErrorIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenGscRasUtilWhenFwCallFailsAndCallingRasGetStateExp2ThenErrorIsReturned) {
     auto pFwInterface = std::make_unique<MockRasFwInterface>();
     VariableBackup<L0::Sysman::FirmwareUtil *> fwBackup(&pLinuxSysmanImp->pFwUtilInterface);
     pLinuxSysmanImp->pFwUtilInterface = pFwInterface.get();
@@ -462,7 +471,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenGscRasUtilWhenFwCallFailsAndCallingRa
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pRasUtil->rasGetStateExp2(1u, &category, &state2));
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenGscRasUtilWhenCallingRasGetStateExp2WithNonMemoryErrorCategoryAndFwFailsThenSuccessAndZeroCounterIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenGscRasUtilWhenCallingRasGetStateExp2WithNonMemoryErrorCategoryAndFwFailsThenSuccessAndZeroCounterIsReturned) {
     auto pFwInterface = std::make_unique<MockRasFwInterface>();
     VariableBackup<L0::Sysman::FirmwareUtil *> fwBackup(&pLinuxSysmanImp->pFwUtilInterface);
     pLinuxSysmanImp->pFwUtilInterface = pFwInterface.get();
@@ -474,7 +483,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenGscRasUtilWhenCallingRasGetStateExp2W
     EXPECT_EQ(0u, state2.errorCounter);
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenGscRasUtilWhenCallingRasGetStateExp2WithMixedCategoriesIncludingMemoryThenMemoryCounterIsValidAndOthersAreZero, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenGscRasUtilWhenCallingRasGetStateExp2WithMixedCategoriesIncludingMemoryThenMemoryCounterIsValidAndOthersAreZero) {
     auto pFwInterface = std::make_unique<MockRasFwInterface>();
     pFwInterface->mockMemorySuccess = true;
     VariableBackup<L0::Sysman::FirmwareUtil *> fwBackup(&pLinuxSysmanImp->pFwUtilInterface);
@@ -607,7 +616,7 @@ TEST_P(SysmanProductHelperRasTestGtRasSupportedProduct, GivenPmuOpenFailsWhenCal
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pLinuxRasImp->osRasGetStateExp2(1u, &category, &state2));
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWhenCallingOsRasGetStateExp2ForHbmThenSuccessIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenLinuxRasImpWhenCallingOsRasGetStateExp2ForHbmThenSuccessIsReturned) {
     auto pFwInterface = std::make_unique<MockRasFwInterface>();
     pFwInterface->mockMemorySuccess = true;
     VariableBackup<L0::Sysman::FirmwareUtil *> fwBackup(&pLinuxSysmanImp->pFwUtilInterface);
@@ -634,7 +643,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWhenCallingOsRasGetStateEx
     EXPECT_EQ(state2.errorCounter, hbmUncorrectableErrorCount);
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWhenCallingOsRasGetStateExp2WithNonMemoryErrorCategoryForHbmThenZeroCounterIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenLinuxRasImpWhenCallingOsRasGetStateExp2WithNonMemoryErrorCategoryForHbmThenZeroCounterIsReturned) {
     auto pFwInterface = std::make_unique<MockRasFwInterface>();
     pFwInterface->mockMemorySuccess = true;
     VariableBackup<L0::Sysman::FirmwareUtil *> fwBackup(&pLinuxSysmanImp->pFwUtilInterface);
@@ -653,7 +662,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWhenCallingOsRasGetStateEx
     EXPECT_EQ(state2.errorCounter, 0u);
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasSourceHbmWhenCallingOsRasGetConfigExpThenUnsupportedFeatureIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenLinuxRasSourceHbmWhenCallingOsRasGetConfigExpThenUnsupportedFeatureIsReturned) {
     bool isSubDevice = false;
     uint32_t subDeviceId = 0u;
     auto hbmSource = std::make_unique<L0::Sysman::LinuxRasSourceHbm>(pLinuxSysmanImp, ZES_RAS_ERROR_TYPE_CORRECTABLE, isSubDevice, subDeviceId);
@@ -662,14 +671,14 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasSourceHbmWhenCallingOsRasGetC
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, hbmSource->osRasSetConfigExp(0, &config));
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenGscRasUtilWhenCallingRasGetConfigExpThenUnsupportedFeatureIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenGscRasUtilWhenCallingRasGetConfigExpThenUnsupportedFeatureIsReturned) {
     auto pRasUtil = std::make_unique<GscRasUtil>(ZES_RAS_ERROR_TYPE_CORRECTABLE, pLinuxSysmanImp, 0u);
     zes_ras_config_exp_t config = {};
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pRasUtil->rasGetConfigExp(0, &config));
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pRasUtil->rasSetConfigExp(0, &config));
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWithHbmSourceWhenCallingOsRasGetConfigExpThenUnsupportedFeatureIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenLinuxRasImpWithHbmSourceWhenCallingOsRasGetConfigExpThenUnsupportedFeatureIsReturned) {
     bool isSubDevice = false;
     uint32_t subDeviceId = 0u;
 
@@ -682,7 +691,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWithHbmSourceWhenCallingOs
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pLinuxRasImp->osRasSetConfigExp(0, &config));
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWithMockSourceWhenCallingOsRasGetConfigExpSucceedsThenSuccessIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenLinuxRasImpWithMockSourceWhenCallingOsRasGetConfigExpSucceedsThenSuccessIsReturned) {
     bool isSubDevice = false;
     uint32_t subDeviceId = 0u;
 
@@ -698,7 +707,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWithMockSourceWhenCallingO
     EXPECT_EQ(ZE_RESULT_SUCCESS, pLinuxRasImp->osRasSetConfigExp(0, &config));
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWithMockSourceWhenCallingOsRasGetConfigExpFailsThenErrorIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenLinuxRasImpWithMockSourceWhenCallingOsRasGetConfigExpFailsThenErrorIsReturned) {
     bool isSubDevice = false;
     uint32_t subDeviceId = 0u;
 
@@ -714,7 +723,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWithMockSourceWhenCallingO
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, pLinuxRasImp->osRasSetConfigExp(0, &config));
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWithMockSourceWhenCallingOsRasGetStateAndSourceReturnsInsufficientPermissionsThenInsufficientPermissionsIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenLinuxRasImpWithMockSourceWhenCallingOsRasGetStateAndSourceReturnsInsufficientPermissionsThenInsufficientPermissionsIsReturned) {
     bool isSubDevice = false;
     uint32_t subDeviceId = 0u;
 
@@ -728,7 +737,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWithMockSourceWhenCallingO
     EXPECT_EQ(ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS, pLinuxRasImp->osRasGetState(state, false));
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWithMockSourceWhenCallingOsRasGetStateAndSourceReturnsUnsupportedFeatureThenUnsupportedFeatureIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenLinuxRasImpWithMockSourceWhenCallingOsRasGetStateAndSourceReturnsUnsupportedFeatureThenUnsupportedFeatureIsReturned) {
     bool isSubDevice = false;
     uint32_t subDeviceId = 0u;
 
@@ -740,7 +749,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWithMockSourceWhenCallingO
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pLinuxRasImp->osRasGetState(state, false));
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWithMixedMockSourcesWhenCallingOsRasGetStateThenInsufficientPermissionsIsPreserved, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenLinuxRasImpWithMixedMockSourcesWhenCallingOsRasGetStateThenInsufficientPermissionsIsPreserved) {
     bool isSubDevice = false;
     uint32_t subDeviceId = 0u;
 
@@ -757,7 +766,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWithMixedMockSourcesWhenCa
     EXPECT_EQ(ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS, pLinuxRasImp->osRasGetState(state, false));
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWithMockSourceWhenCallingOsRasGetStateExpAndSourceReturnsUnsupportedFeatureThenDependencyUnavailableIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenLinuxRasImpWithMockSourceWhenCallingOsRasGetStateExpAndSourceReturnsUnsupportedFeatureThenDependencyUnavailableIsReturned) {
     bool isSubDevice = false;
     uint32_t subDeviceId = 0u;
 
@@ -770,7 +779,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWithMockSourceWhenCallingO
     EXPECT_EQ(ZE_RESULT_ERROR_DEPENDENCY_UNAVAILABLE, pLinuxRasImp->osRasGetStateExp(&count, &state));
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWithMixedMockSourcesWhenCallingOsRasGetStateExpThenInsufficientPermissionsIsPreserved, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenLinuxRasImpWithMixedMockSourcesWhenCallingOsRasGetStateExpThenInsufficientPermissionsIsPreserved) {
     bool isSubDevice = false;
     uint32_t subDeviceId = 0u;
 
@@ -788,7 +797,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWithMixedMockSourcesWhenCa
     EXPECT_EQ(ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS, pLinuxRasImp->osRasGetStateExp(&count, &state));
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWithMockSourceWhenCallingOsRasGetStateExp2AndSourceReturnsUnsupportedFeatureThenUnsupportedFeatureIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenLinuxRasImpWithMockSourceWhenCallingOsRasGetStateExp2AndSourceReturnsUnsupportedFeatureThenUnsupportedFeatureIsReturned) {
     bool isSubDevice = false;
     uint32_t subDeviceId = 0u;
 
@@ -801,7 +810,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWithMockSourceWhenCallingO
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pLinuxRasImp->osRasGetStateExp2(1u, &category, &state));
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWithMixedMockSourcesWhenCallingOsRasGetStateExp2ThenInsufficientPermissionsIsPreserved, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenLinuxRasImpWithMixedMockSourcesWhenCallingOsRasGetStateExp2ThenInsufficientPermissionsIsPreserved) {
     bool isSubDevice = false;
     uint32_t subDeviceId = 0u;
 
@@ -819,7 +828,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWithMixedMockSourcesWhenCa
     EXPECT_EQ(ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS, pLinuxRasImp->osRasGetStateExp2(1u, &category, &state));
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWithMockSourceWhenCallingOsRasGetStateExpAndSourceReturnsInsufficientPermissionsThenInsufficientPermissionsIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenLinuxRasImpWithMockSourceWhenCallingOsRasGetStateExpAndSourceReturnsInsufficientPermissionsThenInsufficientPermissionsIsReturned) {
     bool isSubDevice = false;
     uint32_t subDeviceId = 0u;
 
@@ -834,7 +843,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWithMockSourceWhenCallingO
     EXPECT_EQ(ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS, pLinuxRasImp->osRasGetStateExp(&count, &state));
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWithMockSourceWhenCallingOsRasGetStateExp2AndSourceReturnsInsufficientPermissionsThenInsufficientPermissionsIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenLinuxRasImpWithMockSourceWhenCallingOsRasGetStateExp2AndSourceReturnsInsufficientPermissionsThenInsufficientPermissionsIsReturned) {
     bool isSubDevice = false;
     uint32_t subDeviceId = 0u;
 
@@ -849,7 +858,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenLinuxRasImpWithMockSourceWhenCallingO
     EXPECT_EQ(ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS, pLinuxRasImp->osRasGetStateExp2(1u, &category, &state));
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenValidRasHandleWhenCallingRasGetAndSetConfigExpThenUnsupportedFeatureIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenValidRasHandleWhenCallingRasGetAndSetConfigExpThenUnsupportedFeatureIsReturned) {
     auto pRasImp = std::make_unique<RasImp>(pOsSysman, ZES_RAS_ERROR_TYPE_CORRECTABLE, false, 0);
     const uint32_t count = 0u;
     zes_ras_config_exp_t config = {};
@@ -857,7 +866,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenValidRasHandleWhenCallingRasGetAndSet
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pRasImp->rasSetConfigExp(count, &config));
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenProductWithoutCperOnQuerySupportWhenCallingGetAndSetRasCperOnQueryThenUnsupportedFeatureIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenProductWithoutCperOnQuerySupportWhenCallingGetAndSetRasCperOnQueryThenUnsupportedFeatureIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(NEO::defaultHwInfo->platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockRasSysfsAccess>();
 
@@ -866,7 +875,7 @@ HWTEST2_F(SysmanProductHelperRasTest, GivenProductWithoutCperOnQuerySupportWhenC
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pSysmanProductHelper->setRasCperOnQuery(pSysfsAccess.get(), true));
 }
 
-HWTEST2_F(SysmanProductHelperRasTest, GivenProductWithoutCperOnQuerySupportWhenCallingRasGetAndSetCperOnQueryExpThenUnsupportedFeatureIsReturned, IsPVC) {
+TEST_F(SysmanProductHelperRasTestPvc, GivenProductWithoutCperOnQuerySupportWhenCallingRasGetAndSetCperOnQueryExpThenUnsupportedFeatureIsReturned) {
     ze_bool_t enabled = false;
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, SysmanDevice::rasGetCperOnQueryExp(pSysmanDevice->toHandle(), &enabled));
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, SysmanDevice::rasSetCperOnQueryExp(pSysmanDevice->toHandle(), true));

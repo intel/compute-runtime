@@ -7,9 +7,10 @@
 
 #include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/helpers/variable_backup.h"
-#include "shared/test/common/test_macros/hw_test.h"
+#include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/ras/linux/mock_sysman_ras.h"
 
@@ -19,7 +20,9 @@ namespace ult {
 
 using SysmanProductHelperRasXeTest = SysmanDeviceFixture;
 
-HWTEST2_F(SysmanProductHelperRasXeTest, GivenCperOnQueryNodeIsClearedWhenCallingGetRasCperOnQueryThenFalseIsReturned, IsCRI) {
+using SysmanProductHelperRasXeTestCri = SysmanPlatformFixture<SysmanProductHelperRasXeTest, IGFX_CRI>;
+
+TEST_F(SysmanProductHelperRasXeTestCri, GivenCperOnQueryNodeIsClearedWhenCallingGetRasCperOnQueryThenFalseIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(NEO::defaultHwInfo->platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockRasSysfsAccess>();
     pSysfsAccess->mockCperOnQueryVal = 0u;
@@ -29,7 +32,7 @@ HWTEST2_F(SysmanProductHelperRasXeTest, GivenCperOnQueryNodeIsClearedWhenCalling
     EXPECT_FALSE(enabled);
 }
 
-HWTEST2_F(SysmanProductHelperRasXeTest, GivenCperOnQueryNodeIsSetWhenCallingGetRasCperOnQueryThenTrueIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperRasXeTestCri, GivenCperOnQueryNodeIsSetWhenCallingGetRasCperOnQueryThenTrueIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(NEO::defaultHwInfo->platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockRasSysfsAccess>();
     pSysfsAccess->mockCperOnQueryVal = 1u;
@@ -39,7 +42,7 @@ HWTEST2_F(SysmanProductHelperRasXeTest, GivenCperOnQueryNodeIsSetWhenCallingGetR
     EXPECT_TRUE(enabled);
 }
 
-HWTEST2_F(SysmanProductHelperRasXeTest, GivenSysfsReadFailsWhenCallingGetRasCperOnQueryThenErrorIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperRasXeTestCri, GivenSysfsReadFailsWhenCallingGetRasCperOnQueryThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(NEO::defaultHwInfo->platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockRasSysfsAccess>();
     pSysfsAccess->mockCperOnQueryReadResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
@@ -48,7 +51,7 @@ HWTEST2_F(SysmanProductHelperRasXeTest, GivenSysfsReadFailsWhenCallingGetRasCper
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, pSysmanProductHelper->getRasCperOnQuery(pSysfsAccess.get(), &enabled));
 }
 
-HWTEST2_F(SysmanProductHelperRasXeTest, GivenCperOnQueryIsEnabledAndDisabledWhenCallingSetRasCperOnQueryThenNodeIsUpdated, IsCRI) {
+TEST_F(SysmanProductHelperRasXeTestCri, GivenCperOnQueryIsEnabledAndDisabledWhenCallingSetRasCperOnQueryThenNodeIsUpdated) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(NEO::defaultHwInfo->platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockRasSysfsAccess>();
 
@@ -59,7 +62,7 @@ HWTEST2_F(SysmanProductHelperRasXeTest, GivenCperOnQueryIsEnabledAndDisabledWhen
     EXPECT_EQ(0u, pSysfsAccess->mockCperOnQueryVal);
 }
 
-HWTEST2_F(SysmanProductHelperRasXeTest, GivenSysfsWriteFailsWhenCallingSetRasCperOnQueryThenErrorIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperRasXeTestCri, GivenSysfsWriteFailsWhenCallingSetRasCperOnQueryThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(NEO::defaultHwInfo->platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockRasSysfsAccess>();
     pSysfsAccess->mockCperOnQueryWriteResult = ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS;
@@ -67,7 +70,7 @@ HWTEST2_F(SysmanProductHelperRasXeTest, GivenSysfsWriteFailsWhenCallingSetRasCpe
     EXPECT_EQ(ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS, pSysmanProductHelper->setRasCperOnQuery(pSysfsAccess.get(), true));
 }
 
-HWTEST2_F(SysmanProductHelperRasXeTest, GivenCperOnQueryNodeIsSetWhenCallingRasGetCperOnQueryExpThenTrueIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperRasXeTestCri, GivenCperOnQueryNodeIsSetWhenCallingRasGetCperOnQueryExpThenTrueIsReturned) {
     auto pSysfsAccess = std::make_unique<MockRasSysfsAccess>();
     VariableBackup<L0::Sysman::SysFsAccessInterface *> sysfsBackup(&pLinuxSysmanImp->pSysfsAccess, pSysfsAccess.get());
     pSysfsAccess->mockCperOnQueryVal = 1u;
@@ -77,7 +80,7 @@ HWTEST2_F(SysmanProductHelperRasXeTest, GivenCperOnQueryNodeIsSetWhenCallingRasG
     EXPECT_TRUE(enabled);
 }
 
-HWTEST2_F(SysmanProductHelperRasXeTest, GivenCperOnQueryIsStartedAndStoppedWhenCallingRasSetCperOnQueryExpThenNodeIsUpdated, IsCRI) {
+TEST_F(SysmanProductHelperRasXeTestCri, GivenCperOnQueryIsStartedAndStoppedWhenCallingRasSetCperOnQueryExpThenNodeIsUpdated) {
     auto pSysfsAccess = std::make_unique<MockRasSysfsAccess>();
     VariableBackup<L0::Sysman::SysFsAccessInterface *> sysfsBackup(&pLinuxSysmanImp->pSysfsAccess, pSysfsAccess.get());
 
@@ -88,7 +91,7 @@ HWTEST2_F(SysmanProductHelperRasXeTest, GivenCperOnQueryIsStartedAndStoppedWhenC
     EXPECT_EQ(0u, pSysfsAccess->mockCperOnQueryVal);
 }
 
-HWTEST2_F(SysmanProductHelperRasXeTest, GivenSysfsReadFailsWhenCallingRasGetCperOnQueryExpThenErrorIsReturned, IsCRI) {
+TEST_F(SysmanProductHelperRasXeTestCri, GivenSysfsReadFailsWhenCallingRasGetCperOnQueryExpThenErrorIsReturned) {
     auto pSysfsAccess = std::make_unique<MockRasSysfsAccess>();
     VariableBackup<L0::Sysman::SysFsAccessInterface *> sysfsBackup(&pLinuxSysmanImp->pSysfsAccess, pSysfsAccess.get());
     pSysfsAccess->mockCperOnQueryReadResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
