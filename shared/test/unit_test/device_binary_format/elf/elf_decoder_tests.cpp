@@ -18,6 +18,7 @@
 
 #include "gtest/gtest.h"
 
+#include <limits>
 #include <span>
 #include <string>
 #include <vector>
@@ -290,6 +291,100 @@ TEST(ElfDecoder, WhenOutOfBoundsSectionHeaderTableOffsetThenDecodingFails) {
     ASSERT_FALSE(decodeErrors.empty());
     EXPECT_STREQ("Out of bounds section headers table", decodeErrors.c_str());
     EXPECT_TRUE(decodeWarnings.empty());
+}
+
+TEST(ElfDecoder, GivenProgramHeaderTableOffsetThatWrapsAroundWhenDecodingThenDecodingFails) {
+    ElfFileHeader<EI_CLASS_64> header;
+    header.phNum = 1;
+    header.phOff = std::numeric_limits<uint64_t>::max() - header.phEntSize + 1;
+
+    std::string decodeWarnings;
+    std::string decodeErrors;
+    auto elf64 = decodeElf<EI_CLASS_64>(reinterpretSpan<const uint8_t>(&header, 1U), decodeErrors, decodeWarnings);
+    EXPECT_EQ(nullptr, elf64.elfFileHeader);
+    EXPECT_STREQ("Out of bounds program headers table", decodeErrors.c_str());
+}
+
+TEST(ElfDecoder, GivenSectionHeaderTableOffsetThatWrapsAroundWhenDecodingThenDecodingFails) {
+    ElfFileHeader<EI_CLASS_64> header;
+    header.shNum = 1;
+    header.shOff = std::numeric_limits<uint64_t>::max() - header.shEntSize + 1;
+
+    std::string decodeWarnings;
+    std::string decodeErrors;
+    auto elf64 = decodeElf<EI_CLASS_64>(reinterpretSpan<const uint8_t>(&header, 1U), decodeErrors, decodeWarnings);
+    EXPECT_EQ(nullptr, elf64.elfFileHeader);
+    EXPECT_STREQ("Out of bounds section headers table", decodeErrors.c_str());
+}
+
+TEST(ElfDecoder, GivenProgramHeaderEntrySizeSmallerThanProgramHeaderWhenDecodingThenDecodingFails) {
+    std::vector<uint8_t> storage;
+    ElfFileHeader<EI_CLASS_64> header;
+    header.phOff = header.ehSize;
+    header.phNum = 2;
+    header.phEntSize = 0;
+    storage.insert(storage.end(), reinterpret_cast<const uint8_t *>(&header), reinterpret_cast<const uint8_t *>(&header + 1));
+    ElfProgramHeader<EI_CLASS_64> programHeader;
+    storage.insert(storage.end(), reinterpret_cast<const uint8_t *>(&programHeader), reinterpret_cast<const uint8_t *>(&programHeader + 1));
+
+    std::string decodeWarnings;
+    std::string decodeErrors;
+    auto elf64 = decodeElf<EI_CLASS_64>(storage, decodeErrors, decodeWarnings);
+    EXPECT_EQ(nullptr, elf64.elfFileHeader);
+    EXPECT_STREQ("Out of bounds program headers table", decodeErrors.c_str());
+}
+
+TEST(ElfDecoder, GivenSectionHeaderEntrySizeSmallerThanSectionHeaderWhenDecodingThenDecodingFails) {
+    std::vector<uint8_t> storage;
+    ElfFileHeader<EI_CLASS_64> header;
+    header.shOff = header.ehSize;
+    header.shNum = 2;
+    header.shEntSize = 0;
+    storage.insert(storage.end(), reinterpret_cast<const uint8_t *>(&header), reinterpret_cast<const uint8_t *>(&header + 1));
+    ElfSectionHeader<EI_CLASS_64> sectionHeader;
+    storage.insert(storage.end(), reinterpret_cast<const uint8_t *>(&sectionHeader), reinterpret_cast<const uint8_t *>(&sectionHeader + 1));
+
+    std::string decodeWarnings;
+    std::string decodeErrors;
+    auto elf64 = decodeElf<EI_CLASS_64>(storage, decodeErrors, decodeWarnings);
+    EXPECT_EQ(nullptr, elf64.elfFileHeader);
+    EXPECT_STREQ("Out of bounds section headers table", decodeErrors.c_str());
+}
+
+TEST(ElfDecoder, GivenProgramHeaderDataRangeThatWrapsAroundWhenDecodingThenDecodingFails) {
+    std::vector<uint8_t> storage;
+    ElfFileHeader<EI_CLASS_64> header;
+    header.phOff = header.ehSize;
+    header.phNum = 1;
+    storage.insert(storage.end(), reinterpret_cast<const uint8_t *>(&header), reinterpret_cast<const uint8_t *>(&header + 1));
+    ElfProgramHeader<EI_CLASS_64> programHeader;
+    programHeader.offset = std::numeric_limits<uint64_t>::max();
+    programHeader.fileSz = 2;
+    storage.insert(storage.end(), reinterpret_cast<const uint8_t *>(&programHeader), reinterpret_cast<const uint8_t *>(&programHeader + 1));
+
+    std::string decodeWarnings;
+    std::string decodeErrors;
+    auto elf64 = decodeElf<EI_CLASS_64>(storage, decodeErrors, decodeWarnings);
+    EXPECT_EQ(nullptr, elf64.elfFileHeader);
+    EXPECT_STREQ("Out of bounds program header offset/filesz, program header idx : 0", decodeErrors.c_str());
+}
+
+TEST(ElfDecoder, GivenSectionHeaderDataRangeThatWrapsAroundWhenDecodingThenDecodingFails) {
+    std::vector<uint8_t> storage;
+    ElfFileHeader<EI_CLASS_64> header;
+    header.shOff = header.ehSize;
+    header.shNum = 1;
+    storage.insert(storage.end(), reinterpret_cast<const uint8_t *>(&header), reinterpret_cast<const uint8_t *>(&header + 1));
+    ElfSectionHeader<EI_CLASS_64> sectionHeader;
+    sectionHeader.offset = std::numeric_limits<uint64_t>::max();
+    sectionHeader.size = 2;
+    storage.insert(storage.end(), reinterpret_cast<const uint8_t *>(&sectionHeader), reinterpret_cast<const uint8_t *>(&sectionHeader + 1));
+
+    std::string decodeWarnings;
+    std::string decodeErrors;
+    auto elf64 = decodeElf<EI_CLASS_64>(storage, decodeErrors, decodeWarnings);
+    EXPECT_EQ(nullptr, elf64.elfFileHeader);
+    EXPECT_STREQ("Out of bounds section header offset/size, section header idx : 0", decodeErrors.c_str());
 }
 
 TEST(ElfDecoder, WhenValidProgramHeaderTableEntriesThenDecodingSucceedsAndNoWarningsOrErrorsEmitted) {

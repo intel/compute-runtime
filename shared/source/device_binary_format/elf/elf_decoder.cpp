@@ -15,6 +15,18 @@ namespace NEO {
 
 namespace Elf {
 
+namespace {
+bool isRangeInBounds(uint64_t offset, uint64_t size, size_t binarySize) {
+    return (offset <= binarySize) && (size <= binarySize - offset);
+}
+
+template <typename EntryT>
+bool isTableInBounds(uint64_t tableOffset, uint16_t entryCount, uint16_t entrySize, size_t binarySize) {
+    const bool entriesFit = (entryCount == 0U) || (entrySize >= sizeof(EntryT));
+    return entriesFit && isRangeInBounds(tableOffset, static_cast<uint64_t>(entryCount) * entrySize, binarySize);
+}
+} // namespace
+
 template <ElfIdentifierClass numBits>
 bool decodeNoteSection(std::span<const uint8_t> sectionData, std::vector<DecodedNote> &out, std::string &outErrReason, std::string &outWarning) {
     uint64_t pos = 0;
@@ -67,19 +79,19 @@ Elf<numBits> decodeElf(const std::span<const uint8_t> binary, std::string &outEr
         return {};
     }
 
-    if (ret.elfFileHeader->phOff + static_cast<uint32_t>(ret.elfFileHeader->phNum * ret.elfFileHeader->phEntSize) > binary.size()) {
+    if (!isTableInBounds<ElfProgramHeader<numBits>>(ret.elfFileHeader->phOff, ret.elfFileHeader->phNum, ret.elfFileHeader->phEntSize, binary.size())) {
         outErrReason = "Out of bounds program headers table";
         return {};
     }
 
-    if (ret.elfFileHeader->shOff + static_cast<uint32_t>(ret.elfFileHeader->shNum * ret.elfFileHeader->shEntSize) > binary.size()) {
+    if (!isTableInBounds<ElfSectionHeader<numBits>>(ret.elfFileHeader->shOff, ret.elfFileHeader->shNum, ret.elfFileHeader->shEntSize, binary.size())) {
         outErrReason = "Out of bounds section headers table";
         return {};
     }
 
     const ElfProgramHeader<numBits> *programHeader = reinterpret_cast<const ElfProgramHeader<numBits> *>(binary.data() + ret.elfFileHeader->phOff);
     for (decltype(ret.elfFileHeader->phNum) i = 0; i < ret.elfFileHeader->phNum; ++i) {
-        if (programHeader->offset + programHeader->fileSz > binary.size()) {
+        if (!isRangeInBounds(programHeader->offset, programHeader->fileSz, binary.size())) {
             outErrReason = "Out of bounds program header offset/filesz, program header idx : " + std::to_string(i);
             return {};
         }
@@ -92,7 +104,7 @@ Elf<numBits> decodeElf(const std::span<const uint8_t> binary, std::string &outEr
     for (decltype(ret.elfFileHeader->shNum) i = 0; i < ret.elfFileHeader->shNum; ++i) {
         std::span<const uint8_t> data;
         if (SHT_NOBITS != sectionHeader->type) {
-            if (sectionHeader->offset + sectionHeader->size > binary.size()) {
+            if (!isRangeInBounds(sectionHeader->offset, sectionHeader->size, binary.size())) {
                 outErrReason = "Out of bounds section header offset/size, section header idx : " + std::to_string(i);
                 return {};
             }
