@@ -5,8 +5,9 @@
  *
  */
 
+#include "shared/source/xe_hpc_core/hw_cmds_xe_hpc_core_base.h"
+#include "shared/source/xe_hpc_core/hw_info_xe_hpc_core.h"
 #include "shared/test/common/test_macros/header/per_product_test_definitions.h"
-#include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/core/test/aub_tests/command_stream/copy_engine_aub_tests_xehp_and_later.h"
 
