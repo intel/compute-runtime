@@ -13,6 +13,8 @@
 #include "level_zero/core/source/image/image.h"
 #include "level_zero/core/source/image/image_allocation_cache_types.h"
 
+#include "CL/cl.h"
+
 #include <initializer_list>
 #include <memory>
 #include <mutex>
@@ -27,6 +29,7 @@ struct SurfaceStateInHeapInfo;
 
 namespace L0 {
 struct Device;
+struct ImageImplicitArgs;
 
 struct ImageImp : public Image, NEO::NonCopyableAndNonMovableClass {
     ze_result_t destroy() override;
@@ -83,7 +86,7 @@ struct ImageImp : public Image, NEO::NonCopyableAndNonMovableClass {
         this->mimickedImagefor3Ch = value;
     }
 
-    void populateImageImplicitArgs(NEO::ImageImplicitArgs &imageImplicitArgs);
+    void populateImageImplicitArgs(ImageImplicitArgs &imageImplicitArgs);
     bool obtainImplicitArgsTag();
     bool writeImplicitArgsToTag();
     static cl_channel_type overrideChannelTypeForDepthInt24Image(cl_channel_type clChannelType, bool isDepthStencil,

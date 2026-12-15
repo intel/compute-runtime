@@ -36,6 +36,7 @@
 #include "level_zero/core/source/image/image_formats.h"
 #include "level_zero/core/source/image/image_hw.h"
 #include "level_zero/core/source/image/image_imp.h"
+#include "level_zero/core/source/image/image_implicit_args.h"
 #include "level_zero/core/source/sampler/sampler.h"
 
 #include "encode_surface_state_args.h"
@@ -863,7 +864,7 @@ void ImageCoreFamily<gfxCoreFamily>::encodeImplicitArgsSurfaceState() {
 
     NEO::EncodeSurfaceStateArgs encodeArgs;
     encodeArgs.outMemory = implicitArgsSurfaceStateStorage.data();
-    encodeArgs.size = NEO::ImageImplicitArgs::getSize();
+    encodeArgs.size = ImageImplicitArgs::getSize();
     encodeArgs.graphicsAddress = implicitArgsTag->getGpuAddress();
     encodeArgs.gmmHelper = gmmHelper;
     encodeArgs.allocation = implicitArgsAllocation;

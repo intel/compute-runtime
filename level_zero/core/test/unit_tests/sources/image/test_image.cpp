@@ -36,6 +36,7 @@
 #include "level_zero/core/source/gfx_core_helpers/l0_gfx_core_helper.h"
 #include "level_zero/core/source/image/image_format_desc_helper.h"
 #include "level_zero/core/source/image/image_formats.h"
+#include "level_zero/core/source/image/image_implicit_args.h"
 #include "level_zero/core/source/image/internal_core_image_ext.h"
 #include "level_zero/core/test/common/ult_helpers_l0.h"
 #include "level_zero/core/test/unit_tests/fixtures/device_fixture_extended.h"

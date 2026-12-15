@@ -31,6 +31,7 @@
 #include "level_zero/core/source/image/image_allocation_cache.h"
 #include "level_zero/core/source/image/image_format_desc_helper.h"
 #include "level_zero/core/source/image/image_formats.h"
+#include "level_zero/core/source/image/image_implicit_args.h"
 
 #include "neo_igfxfmid.h"
 #include "third_party/opencl_headers/CL/cl_gl.h"
@@ -499,17 +500,17 @@ bool ImageImp::obtainImplicitArgsTag() {
 }
 
 bool ImageImp::writeImplicitArgsToTag() {
-    NEO::ImageImplicitArgs imageImplicitArgs{};
+    ImageImplicitArgs imageImplicitArgs{};
     populateImageImplicitArgs(imageImplicitArgs);
 
     auto cpuBase = implicitArgsTag->getCpuBase();
     if (cpuBase == nullptr) {
         return false;
     }
-    memcpy_s(cpuBase, NEO::ImageImplicitArgs::getSize(), &imageImplicitArgs, NEO::ImageImplicitArgs::getSize());
+    memcpy_s(cpuBase, ImageImplicitArgs::getSize(), &imageImplicitArgs, ImageImplicitArgs::getSize());
 
     auto csr = device->getNEODevice()->getDefaultEngine().commandStreamReceiver;
-    csr->writeTagAllocationChunkToSimulation(*implicitArgsTag, 0, NEO::ImageImplicitArgs::getSize());
+    csr->writeTagAllocationChunkToSimulation(*implicitArgsTag, 0, ImageImplicitArgs::getSize());
     return true;
 }
 
@@ -522,7 +523,7 @@ cl_channel_type ImageImp::overrideChannelTypeForDepthInt24Image(cl_channel_type 
     return clChannelType;
 }
 
-void ImageImp::populateImageImplicitArgs(NEO::ImageImplicitArgs &imageImplicitArgs) {
+void ImageImp::populateImageImplicitArgs(ImageImplicitArgs &imageImplicitArgs) {
     imageImplicitArgs.structVersion = 0;
     imageImplicitArgs.imageWidth = imgInfo.imgDesc.imageWidth;
     imageImplicitArgs.imageHeight = imgInfo.imgDesc.imageHeight;

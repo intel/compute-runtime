@@ -8,8 +8,6 @@
 #pragma once
 #include "shared/source/debug_settings/debug_settings_manager.h"
 
-#include "third_party/opencl_headers/CL/cl_ext.h"
-
 #include <cstdint>
 #include <cstdio>
 
@@ -291,23 +289,6 @@ struct ImageInfo {
         PRINT_STRING(NEO::debugManager.flags.PrintImgInfo.get(), stdout, "  forceTiling: %d\n", static_cast<int>(forceTiling));
     }
 };
-
-struct ImageImplicitArgs {
-    const uint8_t structSize = sizeof(ImageImplicitArgs);
-    uint8_t structVersion;
-    uint64_t imageWidth;
-    uint64_t imageHeight;
-    uint64_t imageDepth;
-    uint64_t imageArraySize;
-    uint32_t numSamples;
-    cl_channel_type channelType;
-    cl_channel_order channelOrder;
-    uint32_t numMipLevels;
-
-    static constexpr uint8_t getSize() { return sizeof(ImageImplicitArgs); }
-};
-
-static_assert(ImageImplicitArgs::getSize() == 56);
 
 struct McsSurfaceInfo {
     uint32_t pitch;

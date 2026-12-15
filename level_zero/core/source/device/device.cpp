@@ -65,6 +65,7 @@
 #include "level_zero/core/source/gfx_core_helpers/l0_gfx_core_helper.h"
 #include "level_zero/core/source/helpers/properties_parser.h"
 #include "level_zero/core/source/image/image.h"
+#include "level_zero/core/source/image/image_implicit_args.h"
 #include "level_zero/core/source/module/module.h"
 #include "level_zero/core/source/module/module_build_log.h"
 #include "level_zero/core/source/mutable_cmdlist/mutable_cmdlist.h"
@@ -2650,7 +2651,7 @@ NEO::TagAllocatorBase *Device::getImageImplicitArgsAllocator() {
 
         if (!this->imageImplicitArgsAllocator.get()) {
             RootDeviceIndicesContainer rootDeviceIndices = {getNEODevice()->getRootDeviceIndex()};
-            const size_t tagStride = alignUp(static_cast<size_t>(NEO::ImageImplicitArgs::getSize()), static_cast<size_t>(getHwInfo().caps.cacheLineSize));
+            const size_t tagStride = alignUp(static_cast<size_t>(ImageImplicitArgs::getSize()), static_cast<size_t>(getHwInfo().caps.cacheLineSize));
             imageImplicitArgsAllocator = std::make_unique<NEO::TagAllocator<NEO::ImageImplicitArgsNodeType>>(rootDeviceIndices, getNEODevice()->getMemoryManager(), static_cast<uint32_t>(MemoryConstants::pageSize64k / tagStride),
                                                                                                              tagStride, tagStride, 0, false, false, getNEODevice()->getDeviceBitfield());
         }
