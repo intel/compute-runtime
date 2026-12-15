@@ -1805,16 +1805,30 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::hostSynchronize(uint6
     auto tempAllocsCleanupRequired = handlePostWaitOperations && (mainStorageCleanupNeeded || copyOffloadCleanupNeeded);
 
     bool inOrderWaitAllowed = (isInOrderExecutionEnabled() && !this->inOrderWaitsDisabled && !tempAllocsCleanupRequired && this->latestFlushIsHostVisible && !this->isInOrderCounterSignalPending() && this->queueThrottle != NEO::QueueThrottle::LOW);
+    const bool inOrderCounterDone = inOrderWaitAllowed && inOrderExecInfo->isCounterAlreadyDone(inOrderExecInfo->getCounterValue(), inOrderExecInfo->getAllocationOffset());
 
-    if (inOrderWaitAllowed && !inOrderExecInfo->isCounterAlreadyDone(inOrderExecInfo->getCounterValue(), inOrderExecInfo->getAllocationOffset())) {
+    const bool batteryAwareWait = (NEO::debugManager.flags.ExperimentalBatteryAwareHostSynchronize.get() == 1) &&
+                                  (timeout == std::numeric_limits<uint64_t>::max()) &&
+                                  (this->queueThrottle == NEO::QueueThrottle::MEDIUM);
+    const bool inOrderKmdWaitOnBattery = batteryAwareWait && inOrderWaitAllowed && !inOrderCounterDone && !mainQueueCsr->getAcLineConnected(true);
+    inOrderWaitAllowed &= !inOrderKmdWaitOnBattery;
+
+    if (inOrderWaitAllowed && !inOrderCounterDone) {
         status = synchronizeInOrderExecution(timeout, (waitQueue != this->cmdQImmediate));
     } else if (!inOrderWaitAllowed) {
         const auto indefinitelyPoll = timeout == std::numeric_limits<uint64_t>::max();
 
+        auto isKmdWaitOnBatteryRequired = [&](NEO::CommandStreamReceiver *csrToWait, TaskCountType taskCountToWait) {
+            if (!batteryAwareWait || csrToWait->testTaskCountReady(csrToWait->getTagAddress(), taskCountToWait)) {
+                return false;
+            }
+            return (inOrderKmdWaitOnBattery && (csrToWait == mainQueueCsr)) || !csrToWait->getAcLineConnected(true);
+        };
+
         auto waitOnQueue = [&](CommandQueue *queueToWait, TaskCountType taskCountToWait, NEO::CommandStreamReceiver *csrToWait, uint64_t timeoutNs) -> NEO::WaitStatus {
             const bool indefiniteWait = timeoutNs == std::numeric_limits<uint64_t>::max();
 
-            if (indefiniteWait && queueToWait->getUseKmdWaitFunction()) {
+            if (indefiniteWait && (queueToWait->getUseKmdWaitFunction() || isKmdWaitOnBatteryRequired(csrToWait, taskCountToWait))) {
                 return csrToWait->waitForTaskCountWithKmdNotifyFallback(taskCountToWait,
                                                                         csrToWait->obtainCurrentFlushStamp(),
                                                                         true,

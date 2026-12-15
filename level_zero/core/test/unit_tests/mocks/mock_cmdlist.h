@@ -344,6 +344,7 @@ struct WhiteBox<L0::CommandListCoreFamilyImmediate<gfxCoreFamily>>
     using BaseClass::syncDispatchQueueId;
     using BaseClass::synchronizedDispatchMode;
     using BaseClass::synchronizeInOrderExecution;
+    using BaseClass::taskCountBeforeReassignment;
     using BaseClass::transferDirectionRequiresBcsSplit;
     using BaseClass::tryReassignCsrAtSafeTransitionPoint;
     using BaseClass::useAdditionalBlitProperties;
