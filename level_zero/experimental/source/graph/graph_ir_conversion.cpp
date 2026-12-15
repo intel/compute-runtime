@@ -149,7 +149,7 @@ constexpr bool hasNoOperationKey(CaptureApi api) {
 struct OperationKeyReader {
     template <CaptureApi api>
     uint64_t operator()(const Closure<api> &closure) const {
-        if constexpr (requires { closure.indirectArgs.capturedLaunchKernelState; }) {
+        if constexpr (IsGraphNodeDescriptorApi<api>) {
             const void *pNext = closure.indirectArgs.capturedLaunchKernelState ? closure.indirectArgs.capturedLaunchKernelState->clonedPNext : nullptr;
             const auto *cooperativeDesc = findExtension<ze_command_list_append_launch_kernel_param_cooperative_desc_t>(pNext, ZE_STRUCTURE_TYPE_COMMAND_LIST_APPEND_PARAM_COOPERATIVE_DESC);
             const auto family = ((nullptr != cooperativeDesc) && cooperativeDesc->isCooperative) ? LaunchFamily::cooperative : LaunchFamily::regular;

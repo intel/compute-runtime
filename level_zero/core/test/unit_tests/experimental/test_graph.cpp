@@ -147,6 +147,30 @@ static ze_result_t ZE_VISITOR_CCONV launchKernelWithArgumentsVisitor(
     return ZE_RESULT_SUCCESS;
 }
 
+struct LaunchKernelVisitorCapture {
+    ze_command_list_handle_t hCommandList = nullptr;
+    ze_kernel_handle_t hKernel = nullptr;
+    ze_group_count_t groupCounts = {0, 0, 0};
+    bool wasCalled = false;
+};
+
+static ze_result_t ZE_VISITOR_CCONV launchKernelVisitor(
+    ze_command_list_handle_t hCommandList,
+    ze_kernel_handle_t hKernel,
+    const ze_group_count_t *pGroupCounts,
+    ze_event_handle_t,
+    uint32_t,
+    ze_event_handle_t *,
+    void *userData) {
+
+    auto *capture = reinterpret_cast<LaunchKernelVisitorCapture *>(userData);
+    capture->hCommandList = hCommandList;
+    capture->hKernel = hKernel;
+    capture->groupCounts = *pGroupCounts;
+    capture->wasCalled = true;
+    return ZE_RESULT_SUCCESS;
+}
+
 TEST(GraphTestApiCreate, GivenNonNullPNextThenGraphCreateReturnsError) {
     GraphsCleanupGuard graphCleanup;
     ContextStubMock ctx;
@@ -655,6 +679,114 @@ TEST_F(GraphTestApiCaptureWithDevice, GivenZeCommandListAppendLaunchKernelWithAr
     EXPECT_EQ(apiArgs.groupSizes.groupSizeX, capture.groupSizes.groupSizeX);
     EXPECT_EQ(apiArgs.groupSizes.groupSizeY, capture.groupSizes.groupSizeY);
     EXPECT_EQ(apiArgs.groupSizes.groupSizeZ, capture.groupSizes.groupSizeZ);
+}
+
+TEST_F(GraphTestApiCaptureWithDevice, GivenAppendLaunchKernelAndAppendLaunchCooperativeKernelClosuresWithImplicitNodesWhenGroupCountOfNodesIsUpdatedThenVisitorGetsUpdatedGroupCount) {
+    GraphsCleanupGuard graphCleanup;
+
+    Mock<Module> module(this->device, nullptr);
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
+    kernel.setModule(&module);
+    L0::ClosureExternalStorage storage;
+    storage.implicitGraphNodeFlags = ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT;
+    const ze_group_count_t capturedGroupCount = {2, 3, 4};
+
+    auto launchKernelApiArgs = Closure<CaptureApi::zeCommandListAppendLaunchKernel>::ApiArgs{
+        .hCommandList = immCmdListHandle,
+        .kernelHandle = kernel.toHandle(),
+        .launchKernelArgs = &capturedGroupCount,
+        .hSignalEvent = nullptr,
+        .numWaitEvents = 0,
+        .phWaitEvents = nullptr};
+    Closure<CaptureApi::zeCommandListAppendLaunchKernel> launchKernelClosure(launchKernelApiArgs, storage);
+    ASSERT_EQ(ZE_RESULT_SUCCESS, storage.lastResult);
+    auto launchKernelNode = std::move(storage.graphNode);
+    ASSERT_NE(nullptr, launchKernelNode);
+
+    auto cooperativeApiArgs = Closure<CaptureApi::zeCommandListAppendLaunchCooperativeKernel>::ApiArgs{
+        .hCommandList = immCmdListHandle,
+        .kernelHandle = kernel.toHandle(),
+        .launchKernelArgs = &capturedGroupCount,
+        .hSignalEvent = nullptr,
+        .numWaitEvents = 0,
+        .phWaitEvents = nullptr};
+    Closure<CaptureApi::zeCommandListAppendLaunchCooperativeKernel> cooperativeClosure(cooperativeApiArgs, storage);
+    ASSERT_EQ(ZE_RESULT_SUCCESS, storage.lastResult);
+    auto cooperativeNode = std::move(storage.graphNode);
+    ASSERT_NE(nullptr, cooperativeNode);
+
+    const ze_group_count_t launchKernelUpdateGroupCount = {5, 6, 7};
+    const ze_group_count_t cooperativeUpdateGroupCount = {8, 9, 10};
+    launchKernelNode->updateGroupCount(launchKernelUpdateGroupCount);
+    cooperativeNode->updateGroupCount(cooperativeUpdateGroupCount);
+
+    LaunchKernelVisitorCapture launchKernelCapture{};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, launchKernelClosure.invokeVisitor(reinterpret_cast<void *>(launchKernelVisitor), &launchKernelCapture, storage));
+    EXPECT_TRUE(launchKernelCapture.wasCalled);
+    EXPECT_EQ(immCmdListHandle, launchKernelCapture.hCommandList);
+    EXPECT_EQ(launchKernelClosure.indirectArgs.capturedKernel.get(), launchKernelCapture.hKernel);
+    EXPECT_EQ(launchKernelUpdateGroupCount.groupCountX, launchKernelCapture.groupCounts.groupCountX);
+    EXPECT_EQ(launchKernelUpdateGroupCount.groupCountY, launchKernelCapture.groupCounts.groupCountY);
+    EXPECT_EQ(launchKernelUpdateGroupCount.groupCountZ, launchKernelCapture.groupCounts.groupCountZ);
+
+    LaunchKernelVisitorCapture cooperativeCapture{};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, cooperativeClosure.invokeVisitor(reinterpret_cast<void *>(launchKernelVisitor), &cooperativeCapture, storage));
+    EXPECT_TRUE(cooperativeCapture.wasCalled);
+    EXPECT_EQ(immCmdListHandle, cooperativeCapture.hCommandList);
+    EXPECT_EQ(cooperativeClosure.indirectArgs.capturedKernel.get(), cooperativeCapture.hKernel);
+    EXPECT_EQ(cooperativeUpdateGroupCount.groupCountX, cooperativeCapture.groupCounts.groupCountX);
+    EXPECT_EQ(cooperativeUpdateGroupCount.groupCountY, cooperativeCapture.groupCounts.groupCountY);
+    EXPECT_EQ(cooperativeUpdateGroupCount.groupCountZ, cooperativeCapture.groupCounts.groupCountZ);
+}
+
+TEST_F(GraphTestApiCaptureWithDevice, GivenAppendLaunchKernelAndAppendLaunchCooperativeKernelClosuresWithoutImplicitNodesWhenInvokingVisitorThenCapturedGroupCountIsPassed) {
+    GraphsCleanupGuard graphCleanup;
+
+    Mock<Module> module(this->device, nullptr);
+    Mock<KernelImp> kernel(device->getNEODevice()->getGmmHelper());
+    kernel.setModule(&module);
+    L0::ClosureExternalStorage storage;
+    const ze_group_count_t launchKernelGroupCount = {2, 3, 4};
+    const ze_group_count_t cooperativeGroupCount = {5, 6, 7};
+
+    auto launchKernelApiArgs = Closure<CaptureApi::zeCommandListAppendLaunchKernel>::ApiArgs{
+        .hCommandList = immCmdListHandle,
+        .kernelHandle = kernel.toHandle(),
+        .launchKernelArgs = &launchKernelGroupCount,
+        .hSignalEvent = nullptr,
+        .numWaitEvents = 0,
+        .phWaitEvents = nullptr};
+    Closure<CaptureApi::zeCommandListAppendLaunchKernel> launchKernelClosure(launchKernelApiArgs, storage);
+    EXPECT_EQ(nullptr, launchKernelClosure.indirectArgs.capturedLaunchKernelState);
+
+    auto cooperativeApiArgs = Closure<CaptureApi::zeCommandListAppendLaunchCooperativeKernel>::ApiArgs{
+        .hCommandList = immCmdListHandle,
+        .kernelHandle = kernel.toHandle(),
+        .launchKernelArgs = &cooperativeGroupCount,
+        .hSignalEvent = nullptr,
+        .numWaitEvents = 0,
+        .phWaitEvents = nullptr};
+    Closure<CaptureApi::zeCommandListAppendLaunchCooperativeKernel> cooperativeClosure(cooperativeApiArgs, storage);
+    EXPECT_EQ(nullptr, cooperativeClosure.indirectArgs.capturedLaunchKernelState);
+    EXPECT_EQ(nullptr, storage.graphNode);
+
+    LaunchKernelVisitorCapture launchKernelCapture{};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, launchKernelClosure.invokeVisitor(reinterpret_cast<void *>(launchKernelVisitor), &launchKernelCapture, storage));
+    EXPECT_TRUE(launchKernelCapture.wasCalled);
+    EXPECT_EQ(immCmdListHandle, launchKernelCapture.hCommandList);
+    EXPECT_EQ(launchKernelClosure.indirectArgs.capturedKernel.get(), launchKernelCapture.hKernel);
+    EXPECT_EQ(launchKernelGroupCount.groupCountX, launchKernelCapture.groupCounts.groupCountX);
+    EXPECT_EQ(launchKernelGroupCount.groupCountY, launchKernelCapture.groupCounts.groupCountY);
+    EXPECT_EQ(launchKernelGroupCount.groupCountZ, launchKernelCapture.groupCounts.groupCountZ);
+
+    LaunchKernelVisitorCapture cooperativeCapture{};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, cooperativeClosure.invokeVisitor(reinterpret_cast<void *>(launchKernelVisitor), &cooperativeCapture, storage));
+    EXPECT_TRUE(cooperativeCapture.wasCalled);
+    EXPECT_EQ(immCmdListHandle, cooperativeCapture.hCommandList);
+    EXPECT_EQ(cooperativeClosure.indirectArgs.capturedKernel.get(), cooperativeCapture.hKernel);
+    EXPECT_EQ(cooperativeGroupCount.groupCountX, cooperativeCapture.groupCounts.groupCountX);
+    EXPECT_EQ(cooperativeGroupCount.groupCountY, cooperativeCapture.groupCounts.groupCountY);
+    EXPECT_EQ(cooperativeGroupCount.groupCountZ, cooperativeCapture.groupCounts.groupCountZ);
 }
 
 TEST_F(GraphTestApiCaptureWithDevice, GivenAppendKernelWithParametersClosureWithGraphNodeWhenMovedThenGraphNodeHandleAddressIsStableAndGraphNodeReferencesFollowMoveTarget) {
@@ -3116,6 +3248,59 @@ TEST_F(GraphInstantiationValidation, GivenMutableGraphWithLaunchKernelImplicitNo
     }
 }
 
+TEST_F(GraphInstantiationValidation, GivenMutableGraphWithLaunchKernelImplicitNodesWhenCapturingAppendLaunchKernelAndAppendLaunchCooperativeKernelInRootAndForkedSubgraphThenImplicitNodesAreReturnedByRootGraphInCaptureOrder) {
+    GraphsCleanupGuard graphCleanup;
+    debugManager.flags.OverrideMutableGraphCapability.set(static_cast<int32_t>(ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT | ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_INSTRUCTION));
+    ContextStubMock ctx;
+    MockGraphCmdListWithContext cmdlist{&ctx};
+    cmdlist.device = this->device;
+    auto cmdListHandle = cmdlist.toHandle();
+    MockGraphCmdListWithContext childCmdlist{&ctx};
+    childCmdlist.device = this->device;
+    Mock<Event> forkEvent;
+    auto forkEventHandle = forkEvent.toHandle();
+    Mock<Event> joinEvent;
+    auto joinEventHandle = joinEvent.toHandle();
+    Mock<Module> module(this->device, nullptr);
+    Mock<KernelImp> kernel(this->device->getNEODevice()->getGmmHelper());
+    kernel.setModule(&module);
+    const ze_group_count_t groupCount = {1, 1, 1};
+
+    Graph srcGraph(&ctx, {.preallocated = true, .mutableGraph = true, .launchKernelImplicitNodes = true});
+    Graph *srcGraphPtr = &srcGraph;
+    Graph *childGraph = nullptr;
+
+    srcGraph.startCapturingFrom(cmdlist, false);
+    cmdlist.setGraphCaptureTarget(&srcGraph);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, L0::captureCommand<CaptureApi::zeCommandListAppendLaunchKernel>(cmdlist, srcGraphPtr, nullptr, cmdListHandle, kernel.toHandle(), &groupCount, nullptr, 0U, nullptr));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, L0::captureCommand<CaptureApi::zeCommandListAppendBarrier>(cmdlist, srcGraphPtr, nullptr, cmdListHandle, forkEventHandle, 0U, nullptr));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, L0::captureCommand<CaptureApi::zeCommandListAppendLaunchKernel>(childCmdlist, childGraph, nullptr, &childCmdlist, kernel.toHandle(), &groupCount, nullptr, 1U, &forkEventHandle));
+    ASSERT_NE(nullptr, childGraph);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, L0::captureCommand<CaptureApi::zeCommandListAppendLaunchCooperativeKernel>(childCmdlist, childGraph, nullptr, &childCmdlist, kernel.toHandle(), &groupCount, joinEventHandle, 0U, nullptr));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, L0::captureCommand<CaptureApi::zeCommandListAppendBarrier>(cmdlist, srcGraphPtr, nullptr, cmdListHandle, nullptr, 1U, &joinEventHandle));
+    srcGraph.stopCapturing();
+
+    uint32_t nodesCount = 0U;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, srcGraph.getNodes(&nodesCount, nullptr));
+    ASSERT_EQ(3u, nodesCount);
+    std::array<ze_graph_node_handle_t, 3> nodeHandles = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, srcGraph.getNodes(&nodesCount, nodeHandles.data()));
+
+    const auto &rootClosure = std::get<Closure<CaptureApi::zeCommandListAppendLaunchKernel>>(srcGraph.getCapturedCommands()[0]);
+    const auto &childLaunchKernelClosure = std::get<Closure<CaptureApi::zeCommandListAppendLaunchKernel>>(childGraph->getCapturedCommands()[0]);
+    const auto &childCooperativeClosure = std::get<Closure<CaptureApi::zeCommandListAppendLaunchCooperativeKernel>>(childGraph->getCapturedCommands()[1]);
+    ASSERT_NE(nullptr, rootClosure.indirectArgs.capturedLaunchKernelState);
+    ASSERT_NE(nullptr, childLaunchKernelClosure.indirectArgs.capturedLaunchKernelState);
+    ASSERT_NE(nullptr, childCooperativeClosure.indirectArgs.capturedLaunchKernelState);
+    EXPECT_EQ(nodeHandles[0], rootClosure.indirectArgs.capturedLaunchKernelState->graphNodeHandle);
+    EXPECT_EQ(nodeHandles[1], childLaunchKernelClosure.indirectArgs.capturedLaunchKernelState->graphNodeHandle);
+    EXPECT_EQ(nodeHandles[2], childCooperativeClosure.indirectArgs.capturedLaunchKernelState->graphNodeHandle);
+    for (uint32_t nodeIndex = 0U; nodeIndex < nodesCount; ++nodeIndex) {
+        EXPECT_EQ(nodeIndex, GraphNode::fromHandle(nodeHandles[nodeIndex])->getIndex());
+        EXPECT_EQ(static_cast<ze_mutable_graph_node_exp_flags_t>(ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT), GraphNode::fromHandle(nodeHandles[nodeIndex])->getFlags());
+    }
+}
+
 TEST_F(GraphInstantiationValidation, GivenFlatCaptureWhenCapturingAppendKernelsWithGraphNodeDescriptorThenGraphNodesAreNotCreated) {
     GraphsCleanupGuard graphCleanup;
     processUsesGraphs.store(true);
@@ -3709,6 +3894,173 @@ TEST_F(GraphTestInstantiationTest, GivenCapturedLaunchKernelImplicitNodesWhenUpd
     EXPECT_EQ(1U, globalOffset[0]);
     EXPECT_EQ(2U, globalOffset[1]);
     EXPECT_EQ(3U, globalOffset[2]);
+}
+
+TEST_F(GraphTestInstantiationTest, GivenMutableGraphWithLaunchKernelImplicitNodesWhenCapturingAppendLaunchKernelAndAppendLaunchCooperativeKernelThenNodesWithDeviceFlagsExceptKernelInstructionAreCreated) {
+    GraphsCleanupGuard graphCleanup;
+    debugManager.flags.OverrideMutableGraphCapability.set(static_cast<int32_t>(ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT | ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT | ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_INSTRUCTION));
+    constexpr ze_mutable_graph_node_exp_flags_t expectedImplicitNodeFlags = ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT | ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT;
+
+    MockGraphContextReturningSpecificCmdList ctx;
+    Mock<Module> module(this->device, nullptr);
+    Mock<KernelImp> kernel(this->device->getNEODevice()->getGmmHelper());
+    kernel.setModule(&module);
+    const ze_kernel_handle_t kernelHandle = kernel.toHandle();
+
+    const ze_group_count_t launchKernelGroupCount = {2, 3, 4};
+    const ze_group_count_t cooperativeGroupCount = {5, 6, 7};
+
+    MockGraph srcGraph(&ctx, {.preallocated = true, .mutableGraph = true, .launchKernelImplicitNodes = true});
+    auto srcGraphHandle = srcGraph.toHandle();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListBeginCaptureIntoGraphExp(immCmdListHandle, srcGraphHandle, nullptr));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zeCommandListAppendLaunchKernel(immCmdListHandle, kernelHandle, &launchKernelGroupCount, nullptr, 0, nullptr));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zeCommandListAppendLaunchCooperativeKernel(immCmdListHandle, kernelHandle, &cooperativeGroupCount, nullptr, 0, nullptr));
+    EXPECT_EQ(nullptr, srcGraph.recordedApiCommands.externalStorage.graphNode.get());
+    EXPECT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListEndGraphCaptureExp(immCmdListHandle, &srcGraphHandle, nullptr));
+
+    uint32_t graphNodesCount = 0U;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, L0::zeGraphGetNodesExp(srcGraphHandle, &graphNodesCount, nullptr));
+    ASSERT_EQ(2u, graphNodesCount);
+    std::array<ze_graph_node_handle_t, 2> graphNodes = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, L0::zeGraphGetNodesExp(srcGraphHandle, &graphNodesCount, graphNodes.data()));
+
+    ze_graph_node_exp_properties_t nodeProperties = {ZE_STRUCTURE_TYPE_GRAPH_NODE_EXP_PROPERTIES};
+    for (const auto graphNodeHandle : graphNodes) {
+        EXPECT_EQ(ZE_RESULT_SUCCESS, L0::GraphNode::fromHandle(graphNodeHandle)->getProperties(&nodeProperties));
+        EXPECT_EQ(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, nodeProperties.type);
+        EXPECT_EQ(expectedImplicitNodeFlags, nodeProperties.flags);
+    }
+
+    const auto &capturedCommands = srcGraph.getCapturedCommands();
+    ASSERT_EQ(2u, capturedCommands.size());
+    auto &launchKernelClosure = std::get<Closure<CaptureApi::zeCommandListAppendLaunchKernel>>(capturedCommands[0]);
+    auto &cooperativeClosure = std::get<Closure<CaptureApi::zeCommandListAppendLaunchCooperativeKernel>>(capturedCommands[1]);
+
+    ASSERT_NE(nullptr, launchKernelClosure.indirectArgs.capturedLaunchKernelState);
+    const auto &launchKernelState = *launchKernelClosure.indirectArgs.capturedLaunchKernelState;
+    EXPECT_EQ(graphNodes[0], launchKernelState.graphNodeHandle);
+    EXPECT_EQ(nullptr, launchKernelState.clonedPNext);
+    EXPECT_EQ(&launchKernelState.groupCounts, &launchKernelClosure.getGroupCounts());
+    EXPECT_EQ(2u, launchKernelState.groupCounts.groupCountX);
+    EXPECT_EQ(3u, launchKernelState.groupCounts.groupCountY);
+    EXPECT_EQ(4u, launchKernelState.groupCounts.groupCountZ);
+    auto launchKernelNode = static_cast<MockGraphNode *>(L0::GraphNode::fromHandle(graphNodes[0]));
+    EXPECT_EQ(0u, launchKernelNode->getIndex());
+    EXPECT_EQ(&launchKernelState.groupCounts, launchKernelNode->getGroupCounts());
+    EXPECT_EQ(launchKernelClosure.indirectArgs.capturedKernel.get(), launchKernelNode->getKernel());
+    EXPECT_EQ(kernelHandle, launchKernelNode->getCurrentKernelEntry().userKernel);
+
+    ASSERT_NE(nullptr, cooperativeClosure.indirectArgs.capturedLaunchKernelState);
+    const auto &cooperativeState = *cooperativeClosure.indirectArgs.capturedLaunchKernelState;
+    EXPECT_EQ(graphNodes[1], cooperativeState.graphNodeHandle);
+    EXPECT_EQ(nullptr, cooperativeState.clonedPNext);
+    EXPECT_EQ(&cooperativeState.groupCounts, &cooperativeClosure.getGroupCounts());
+    EXPECT_EQ(5u, cooperativeState.groupCounts.groupCountX);
+    EXPECT_EQ(6u, cooperativeState.groupCounts.groupCountY);
+    EXPECT_EQ(7u, cooperativeState.groupCounts.groupCountZ);
+    auto cooperativeNode = static_cast<MockGraphNode *>(L0::GraphNode::fromHandle(graphNodes[1]));
+    EXPECT_EQ(1u, cooperativeNode->getIndex());
+    EXPECT_EQ(&cooperativeState.groupCounts, cooperativeNode->getGroupCounts());
+    EXPECT_EQ(cooperativeClosure.indirectArgs.capturedKernel.get(), cooperativeNode->getKernel());
+    EXPECT_EQ(kernelHandle, cooperativeNode->getCurrentKernelEntry().userKernel);
+}
+
+TEST_F(GraphTestInstantiationTest, GivenMutableGraphWithoutLaunchKernelImplicitNodesWhenCapturingAppendLaunchKernelAndAppendLaunchCooperativeKernelThenNoGraphNodeIsCreatedAndCapturedGroupCountIsUsed) {
+    GraphsCleanupGuard graphCleanup;
+    debugManager.flags.OverrideMutableGraphCapability.set(static_cast<int32_t>(allMutableGraphNodeFlagsExceptKernelInstruction));
+
+    MockGraphContextReturningSpecificCmdList ctx;
+    Mock<Module> module(this->device, nullptr);
+    Mock<KernelImp> kernel(this->device->getNEODevice()->getGmmHelper());
+    kernel.setModule(&module);
+    const ze_kernel_handle_t kernelHandle = kernel.toHandle();
+    const ze_group_count_t groupCount = {1, 1, 1};
+
+    MockGraph srcGraph(&ctx, {.preallocated = true, .mutableGraph = true});
+    auto srcGraphHandle = srcGraph.toHandle();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListBeginCaptureIntoGraphExp(immCmdListHandle, srcGraphHandle, nullptr));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zeCommandListAppendLaunchKernel(immCmdListHandle, kernelHandle, &groupCount, nullptr, 0, nullptr));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zeCommandListAppendLaunchCooperativeKernel(immCmdListHandle, kernelHandle, &groupCount, nullptr, 0, nullptr));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListEndGraphCaptureExp(immCmdListHandle, &srcGraphHandle, nullptr));
+
+    uint32_t graphNodesCount = 0U;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, L0::zeGraphGetNodesExp(srcGraphHandle, &graphNodesCount, nullptr));
+    EXPECT_EQ(0u, graphNodesCount);
+
+    const auto &capturedCommands = srcGraph.getCapturedCommands();
+    ASSERT_EQ(2u, capturedCommands.size());
+    auto &launchKernelClosure = std::get<Closure<CaptureApi::zeCommandListAppendLaunchKernel>>(capturedCommands[0]);
+    auto &cooperativeClosure = std::get<Closure<CaptureApi::zeCommandListAppendLaunchCooperativeKernel>>(capturedCommands[1]);
+    EXPECT_EQ(nullptr, launchKernelClosure.indirectArgs.capturedLaunchKernelState);
+    EXPECT_EQ(&launchKernelClosure.indirectArgs.launchKernelArgs, &launchKernelClosure.getGroupCounts());
+    EXPECT_EQ(nullptr, cooperativeClosure.indirectArgs.capturedLaunchKernelState);
+    EXPECT_EQ(&cooperativeClosure.indirectArgs.launchKernelArgs, &cooperativeClosure.getGroupCounts());
+}
+
+TEST_F(GraphTestInstantiationTest, GivenImplicitNodeOfAppendLaunchKernelAndCapturesBeyondReservedCommandsWhenUpdatingGroupCountOfNodeThenCapturedCommandUsesUpdatedGroupCount) {
+    GraphsCleanupGuard graphCleanup;
+    debugManager.flags.OverrideMutableGraphCapability.set(static_cast<int32_t>(ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT));
+    constexpr auto commandsReservedByGraph = static_cast<uint32_t>(RecordedApiCommands::initialCommandsCapacity);
+
+    MockGraphContextReturningSpecificCmdList ctx;
+    Mock<Module> module(this->device, nullptr);
+    Mock<KernelImp> kernel(this->device->getNEODevice()->getGmmHelper());
+    kernel.setModule(&module);
+    const ze_kernel_handle_t kernelHandle = kernel.toHandle();
+    const ze_group_count_t groupCount = {5, 6, 7};
+
+    MockGraph srcGraph(&ctx, {.preallocated = true, .mutableGraph = true, .launchKernelImplicitNodes = true});
+    auto srcGraphHandle = srcGraph.toHandle();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListBeginCaptureIntoGraphExp(immCmdListHandle, srcGraphHandle, nullptr));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zeCommandListAppendLaunchKernel(immCmdListHandle, kernelHandle, &groupCount, nullptr, 0, nullptr));
+    for (uint32_t i = 0u; i < commandsReservedByGraph; ++i) {
+        EXPECT_EQ(ZE_RESULT_SUCCESS, zeCommandListAppendLaunchCooperativeKernel(immCmdListHandle, kernelHandle, &groupCount, nullptr, 0, nullptr));
+    }
+    EXPECT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListEndGraphCaptureExp(immCmdListHandle, &srcGraphHandle, nullptr));
+
+    const auto &capturedCommands = srcGraph.getCapturedCommands();
+    ASSERT_EQ(commandsReservedByGraph + 1u, capturedCommands.size());
+    uint32_t graphNodesCount = 1U;
+    ze_graph_node_handle_t launchKernelNode = nullptr;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, L0::zeGraphGetNodesExp(srcGraphHandle, &graphNodesCount, &launchKernelNode));
+
+    ze_graph_node_update_group_count_exp_desc_t groupCountDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_GROUP_COUNT_EXP_DESC};
+    groupCountDesc.groupCount = {2, 3, 4};
+    const void *groupCountUpdateDesc = &groupCountDesc;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, L0::zeGraphNodesUpdateExp(srcGraphHandle, 1, &launchKernelNode, &groupCountUpdateDesc, nullptr));
+
+    auto &launchKernelClosure = std::get<Closure<CaptureApi::zeCommandListAppendLaunchKernel>>(capturedCommands[0]);
+    EXPECT_EQ(2u, launchKernelClosure.getGroupCounts().groupCountX);
+    EXPECT_EQ(3u, launchKernelClosure.getGroupCounts().groupCountY);
+    EXPECT_EQ(4u, launchKernelClosure.getGroupCounts().groupCountZ);
+    EXPECT_EQ(5u, launchKernelClosure.indirectArgs.launchKernelArgs.groupCountX);
+    EXPECT_EQ(6u, launchKernelClosure.indirectArgs.launchKernelArgs.groupCountY);
+    EXPECT_EQ(7u, launchKernelClosure.indirectArgs.launchKernelArgs.groupCountZ);
+}
+
+TEST_F(GraphTestInstantiationTest, GivenImplicitNodeFlagsWithKernelInstructionWhenCapturingAppendLaunchKernelAndAppendLaunchCooperativeKernelThenCaptureFailsAndNoGraphNodeIsCreated) {
+    GraphsCleanupGuard graphCleanup;
+    debugManager.flags.OverrideMutableGraphCapability.set(static_cast<int32_t>(allMutableGraphNodeFlagsExceptKernelInstruction));
+
+    MockGraphContextReturningSpecificCmdList ctx;
+    Mock<Module> module(this->device, nullptr);
+    Mock<KernelImp> kernel(this->device->getNEODevice()->getGmmHelper());
+    kernel.setModule(&module);
+    const ze_kernel_handle_t kernelHandle = kernel.toHandle();
+    const ze_group_count_t groupCount = {1, 1, 1};
+
+    MockGraph srcGraph(&ctx, {.preallocated = true, .mutableGraph = true, .launchKernelImplicitNodes = true});
+    auto srcGraphHandle = srcGraph.toHandle();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListBeginCaptureIntoGraphExp(immCmdListHandle, srcGraphHandle, nullptr));
+    srcGraph.recordedApiCommands.externalStorage.implicitGraphNodeFlags = ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_INSTRUCTION;
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, zeCommandListAppendLaunchKernel(immCmdListHandle, kernelHandle, &groupCount, nullptr, 0, nullptr));
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, zeCommandListAppendLaunchCooperativeKernel(immCmdListHandle, kernelHandle, &groupCount, nullptr, 0, nullptr));
+    EXPECT_EQ(nullptr, srcGraph.recordedApiCommands.externalStorage.graphNode.get());
+    EXPECT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListEndGraphCaptureExp(immCmdListHandle, &srcGraphHandle, nullptr));
+
+    uint32_t graphNodesCount = 0U;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, L0::zeGraphGetNodesExp(srcGraphHandle, &graphNodesCount, nullptr));
+    EXPECT_EQ(0u, graphNodesCount);
 }
 
 TEST(GraphGetNodesTest, GivenNotMutableGraphWhenGettingNodesThenInvalidArgumentIsReturned) {
@@ -4433,6 +4785,46 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeInstantiateTest, givenGraphNodeCommandIdFa
     EXPECT_TRUE(eventInfo.getCbWaitEventInfos().empty());
 }
 
+HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeInstantiateTest, givenImplicitNodesOfAppendLaunchKernelAndAppendLaunchCooperativeKernelAndCommandIdFailureWhenInstantiatingThenErrorIsReturnedAndNothingIsAppendedOrStored) {
+    CommandIdRecordingCommandList<FamilyType::gfxCoreFamily> executionCmdList(this->device);
+    executionCmdList.mutableCommandList.getNextCommandIdResult = ZE_RESULT_ERROR_INVALID_ARGUMENT;
+    externalStorage.implicitGraphNodeFlags = nodeFlags;
+    const ze_group_count_t groupCount = {1, 1, 1};
+
+    auto launchKernelApiArgs = Closure<CaptureApi::zeCommandListAppendLaunchKernel>::ApiArgs{
+        .hCommandList = executionCmdList.toHandle(),
+        .kernelHandle = kernel->toHandle(),
+        .launchKernelArgs = &groupCount,
+        .hSignalEvent = nullptr,
+        .numWaitEvents = 0,
+        .phWaitEvents = nullptr};
+    Closure<CaptureApi::zeCommandListAppendLaunchKernel> launchKernelClosure(launchKernelApiArgs, externalStorage);
+    ASSERT_EQ(ZE_RESULT_SUCCESS, externalStorage.lastResult);
+    auto launchKernelNode = std::move(externalStorage.graphNode);
+    ASSERT_NE(nullptr, launchKernelNode);
+
+    auto cooperativeApiArgs = Closure<CaptureApi::zeCommandListAppendLaunchCooperativeKernel>::ApiArgs{
+        .hCommandList = executionCmdList.toHandle(),
+        .kernelHandle = kernel->toHandle(),
+        .launchKernelArgs = &groupCount,
+        .hSignalEvent = nullptr,
+        .numWaitEvents = 0,
+        .phWaitEvents = nullptr};
+    Closure<CaptureApi::zeCommandListAppendLaunchCooperativeKernel> cooperativeClosure(cooperativeApiArgs, externalStorage);
+    ASSERT_EQ(ZE_RESULT_SUCCESS, externalStorage.lastResult);
+    auto cooperativeNode = std::move(externalStorage.graphNode);
+    ASSERT_NE(nullptr, cooperativeNode);
+
+    ClosureInstantiateContext instantiateContext{&eventInfo, nullptr, nullptr, &nodeCommands};
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, launchKernelClosure.instantiateTo(&executionCmdList, externalStorage, instantiateContext, std::nullopt));
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, cooperativeClosure.instantiateTo(&executionCmdList, externalStorage, instantiateContext, std::nullopt));
+
+    EXPECT_EQ((std::vector<ze_mutable_graph_node_exp_flags_t>{nodeFlags, nodeFlags}), executionCmdList.mutableCommandList.recordedFlags);
+    EXPECT_EQ(0u, executionCmdList.appendLaunchKernelCalled);
+    EXPECT_EQ(nullptr, nodeCommands[0].commandList);
+    EXPECT_TRUE(eventInfo.getCbWaitEventInfos().empty());
+}
+
 HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeInstantiateTest, givenInstantiateContextWithoutNodeCommandsWhenHandlingGraphNodeCommandThenCommandIdIsRequestedOnlyForWaitEvents) {
     CommandIdRecordingCommandList<FamilyType::gfxCoreFamily> executionCmdList(this->device);
     auto closure = createKernelWithParametersClosure(executionCmdList.toHandle(), nodeFlags);
@@ -4583,6 +4975,54 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, GraphInstantiation, GivenMutableGraphWithLaunchKern
     const auto &secondNodeCommand = nodeCommands[GraphNode::fromHandle(nodeHandles[1])->getIndex()];
     EXPECT_EQ(2u, secondNodeCommand.commandId);
     EXPECT_EQ(executionCmdList, secondNodeCommand.commandList);
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE, GraphInstantiation, GivenMutableGraphWithImplicitNodesOfAppendLaunchKernelAndAppendLaunchCooperativeKernelWhenInstantiatingThenCommandOfEachImplicitNodeIsObtainedWithImplicitFlagsAndStoredAtNodeIndex) {
+    GraphsCleanupGuard graphCleanup;
+    debugManager.flags.OverrideMutableGraphCapability.set(static_cast<int32_t>(ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT | ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GLOBAL_OFFSET | ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_INSTRUCTION));
+    constexpr ze_mutable_graph_node_exp_flags_t expectedImplicitNodeFlags = ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT | ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GLOBAL_OFFSET;
+    MockGraphContextReturningSpecificCmdList ctx;
+    MockGraphCmdListWithContext cmdlist{&ctx};
+    cmdlist.device = this->device;
+    auto cmdListHandle = cmdlist.toHandle();
+    Mock<Module> module(this->device, nullptr);
+    Mock<KernelImp> kernel(this->device->getNEODevice()->getGmmHelper());
+    kernel.setModule(&module);
+    const ze_group_count_t groupCount = {1, 1, 1};
+
+    MockGraph srcGraph(&ctx, {.preallocated = true, .mutableGraph = true, .launchKernelImplicitNodes = true});
+    Graph *srcGraphPtr = &srcGraph;
+    srcGraph.startCapturingFrom(cmdlist, false);
+    cmdlist.setGraphCaptureTarget(&srcGraph);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, L0::captureCommand<CaptureApi::zeCommandListAppendLaunchKernel>(cmdlist, srcGraphPtr, nullptr, cmdListHandle, kernel.toHandle(), &groupCount, nullptr, 0U, nullptr));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, L0::captureCommand<CaptureApi::zeCommandListAppendBarrier>(cmdlist, srcGraphPtr, nullptr, cmdListHandle, nullptr, 0U, nullptr));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, L0::captureCommand<CaptureApi::zeCommandListAppendLaunchCooperativeKernel>(cmdlist, srcGraphPtr, nullptr, cmdListHandle, kernel.toHandle(), &groupCount, nullptr, 0U, nullptr));
+    srcGraph.stopCapturing();
+    srcGraph.captureTargetDesc.hDevice = this->device->toHandle();
+
+    uint32_t nodesCount = 0U;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, srcGraph.getNodes(&nodesCount, nullptr));
+    ASSERT_EQ(2u, nodesCount);
+    std::array<ze_graph_node_handle_t, 2> nodeHandles = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, srcGraph.getNodes(&nodesCount, nodeHandles.data()));
+
+    auto executionCmdList = new CommandIdRecordingCommandList<FamilyType::gfxCoreFamily>(this->device);
+    ctx.cmdListsToReturn.push_back(executionCmdList);
+
+    GraphInstatiateSettings instantiateAsFlat(nullptr, false);
+    MockExecutableGraph execGraph;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, execGraph.instantiateFrom(srcGraph, instantiateAsFlat));
+
+    const std::vector<ze_mutable_graph_node_exp_flags_t> expectedRecordedFlags = {expectedImplicitNodeFlags, expectedImplicitNodeFlags};
+    EXPECT_EQ(expectedRecordedFlags, executionCmdList->mutableCommandList.recordedFlags);
+    const auto &nodeCommands = *execGraph.getNodeCommands().get();
+    ASSERT_EQ(2u, nodeCommands.size());
+    const auto &launchKernelNodeCommand = nodeCommands[GraphNode::fromHandle(nodeHandles[0])->getIndex()];
+    EXPECT_EQ(1u, launchKernelNodeCommand.commandId);
+    EXPECT_EQ(executionCmdList, launchKernelNodeCommand.commandList);
+    const auto &cooperativeNodeCommand = nodeCommands[GraphNode::fromHandle(nodeHandles[1])->getIndex()];
+    EXPECT_EQ(2u, cooperativeNodeCommand.commandId);
+    EXPECT_EQ(executionCmdList, cooperativeNodeCommand.commandList);
 }
 
 TEST_F(GraphInternalEventTest, givenCounterBasedEventWhenGraphIsInstantiatedThenInternalEventPreservesTimestampMode) {

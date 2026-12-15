@@ -747,8 +747,13 @@ inline bool getCommandsGraphExternalSignalFlag(TArgs... args) {
 }
 
 template <CaptureApi api>
-concept IsGraphNodeCreatingApi = (api == CaptureApi::zeCommandListAppendLaunchKernelWithParameters) ||
-                                 (api == CaptureApi::zeCommandListAppendLaunchKernelWithArguments);
+concept IsGraphNodeDescriptorApi = (api == CaptureApi::zeCommandListAppendLaunchKernelWithParameters) ||
+                                   (api == CaptureApi::zeCommandListAppendLaunchKernelWithArguments);
+
+template <CaptureApi api>
+concept IsGraphNodeCreatingApi = IsGraphNodeDescriptorApi<api> ||
+                                 (api == CaptureApi::zeCommandListAppendLaunchKernel) ||
+                                 (api == CaptureApi::zeCommandListAppendLaunchCooperativeKernel);
 
 inline constexpr ze_mutable_graph_node_exp_flags_t allMutableGraphNodeFlagsExceptKernelInstruction = ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT |
                                                                                                      ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT |
@@ -780,32 +785,33 @@ struct CapturedLaunchKernelState {
     void *clonedPNext = nullptr;
     std::vector<ze_kernel_handle_t> kernelGroup; // the cloned kernel group descriptor points here, not to the application's array
     ze_graph_node_handle_t graphNodeHandle = nullptr;
+    ze_group_count_t groupCounts = {};
 };
 
 static_assert(NEO::NonCopyableAndNonMovable<CapturedLaunchKernelState>);
 
 template <CaptureApi api, typename... TArgs>
-    requires IsGraphNodeCreatingApi<api>
+    requires IsGraphNodeDescriptorApi<api>
 inline bool isCommandsGraphNodeDescriptorPresent(TArgs... args) {
     typename Closure<api>::ApiArgs structuredApiArgs{args...};
     return isGraphNodeDescriptorPresent(structuredApiArgs.pNext);
 }
 
 template <CaptureApi api, typename... TArgs>
-    requires(false == IsGraphNodeCreatingApi<api>)
+    requires(false == IsGraphNodeDescriptorApi<api>)
 inline bool isCommandsGraphNodeDescriptorPresent(TArgs... args) {
     return false;
 }
 
 template <CaptureApi api, typename... TArgs>
-    requires IsGraphNodeCreatingApi<api>
+    requires IsGraphNodeDescriptorApi<api>
 inline bool areCommandsGraphNodeDescriptorFlagsSupported(TArgs... args) {
     typename Closure<api>::ApiArgs structuredApiArgs{args...};
     return areGraphNodeDescriptorFlagsSupported(structuredApiArgs.hCommandList, structuredApiArgs.pNext);
 }
 
 template <CaptureApi api, typename... TArgs>
-    requires(false == IsGraphNodeCreatingApi<api>)
+    requires(false == IsGraphNodeDescriptorApi<api>)
 inline bool areCommandsGraphNodeDescriptorFlagsSupported(TArgs... args) {
     return true;
 }
@@ -1504,12 +1510,22 @@ struct Closure<CaptureApi::zeCommandListAppendLaunchKernel> {
         IndirectArgs(const Closure::ApiArgs &apiArgs, ClosureExternalStorage &externalStorage);
         ze_group_count_t launchKernelArgs;
         std::unique_ptr<KernelImp> capturedKernel;
+        std::unique_ptr<CapturedLaunchKernelState> capturedLaunchKernelState;
     } indirectArgs;
 
     Closure(const ApiArgs &apiArgs, ClosureExternalStorage &externalStorage) : apiArgs(apiArgs), indirectArgs(apiArgs, externalStorage) {}
 
     ze_result_t instantiateTo(L0::CommandList *executionTarget, ClosureExternalStorage &externalStorage, ClosureInstantiateContext &instantiateContext, std::optional<EventParams> enforcedEvents) const;
     ze_result_t invokeVisitor(void *visitorCallback, void *userData, ClosureExternalStorage &externalStorage) const;
+
+    auto getGroupCounts() -> ze_group_count_t & {
+        return const_cast<ze_group_count_t &>(std::as_const(*this).getGroupCounts());
+    }
+
+    auto getGroupCounts() const -> const ze_group_count_t & {
+        const auto *state = this->indirectArgs.capturedLaunchKernelState.get();
+        return (nullptr != state) ? state->groupCounts : this->indirectArgs.launchKernelArgs;
+    }
 };
 
 template <>
@@ -1529,12 +1545,22 @@ struct Closure<CaptureApi::zeCommandListAppendLaunchCooperativeKernel> {
         IndirectArgs(const Closure::ApiArgs &apiArgs, ClosureExternalStorage &externalStorage);
         ze_group_count_t launchKernelArgs;
         std::unique_ptr<KernelImp> capturedKernel;
+        std::unique_ptr<CapturedLaunchKernelState> capturedLaunchKernelState;
     } indirectArgs;
 
     Closure(const ApiArgs &apiArgs, ClosureExternalStorage &externalStorage) : apiArgs(apiArgs), indirectArgs(apiArgs, externalStorage) {}
 
     ze_result_t instantiateTo(L0::CommandList *executionTarget, ClosureExternalStorage &externalStorage, ClosureInstantiateContext &instantiateContext, std::optional<EventParams> enforcedEvents) const;
     ze_result_t invokeVisitor(void *visitorCallback, void *userData, ClosureExternalStorage &externalStorage) const;
+
+    auto getGroupCounts() -> ze_group_count_t & {
+        return const_cast<ze_group_count_t &>(std::as_const(*this).getGroupCounts());
+    }
+
+    auto getGroupCounts() const -> const ze_group_count_t & {
+        const auto *state = this->indirectArgs.capturedLaunchKernelState.get();
+        return (nullptr != state) ? state->groupCounts : this->indirectArgs.launchKernelArgs;
+    }
 };
 
 template <>

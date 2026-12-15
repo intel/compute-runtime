@@ -163,10 +163,12 @@ struct OrderedCommandsRegistry final {
 };
 
 struct RecordedApiCommands {
+    static constexpr size_t initialCommandsCapacity = 16u;
+
     MOCKABLE_VIRTUAL ~RecordedApiCommands() = default;
 
     RecordedApiCommands() {
-        commands.reserve(16);
+        commands.reserve(initialCommandsCapacity);
     }
 
     bool empty() const {
@@ -304,7 +306,7 @@ struct GraphNode : _ze_graph_node_handle_t {
             entry.groupSize = groupSize;
             return ZE_RESULT_SUCCESS;
         }
-        // WithParameters, any kernel: the append takes the group size from the kernel clone.
+        // Kernel entry without group size storage: the append takes the group size from the kernel clone.
         UNRECOVERABLE_IF(nullptr == entry.kernel);
         return entry.kernel->setGroupSize(groupSize.groupSizeX, groupSize.groupSizeY, groupSize.groupSizeZ);
     }
@@ -319,7 +321,7 @@ struct GraphNode : _ze_graph_node_handle_t {
         if (entry.groupSize.has_value()) {
             return *entry.groupSize;
         }
-        // WithParameters, any kernel: the append takes the group size from the kernel clone.
+        // Kernel entry without group size storage: the append takes the group size from the kernel clone.
         UNRECOVERABLE_IF(nullptr == entry.kernel);
         const auto kernelGroupSize = entry.kernel->getGroupSize();
         return {kernelGroupSize[0], kernelGroupSize[1], kernelGroupSize[2]};

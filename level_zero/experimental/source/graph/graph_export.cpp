@@ -789,7 +789,7 @@ std::vector<std::pair<std::string, std::string>> extractParameters<CaptureApi::z
 
     auto params = createBaseParams(closure.apiArgs);
     addKernelInformation(params, closure.apiArgs.kernelHandle);
-    params.emplace_back("launchFuncArgs", formatGroupCount(closure.indirectArgs.launchKernelArgs));
+    params.emplace_back("launchFuncArgs", formatGroupCount(closure.getGroupCounts()));
     addCommonEventParameters(params, closure, storage);
 
     return params;
@@ -1013,7 +1013,7 @@ std::vector<std::pair<std::string, std::string>> extractParameters<CaptureApi::z
 
     auto params = createBaseParams(closure.apiArgs);
     addKernelInformation(params, closure.apiArgs.kernelHandle);
-    params.emplace_back("launchFuncArgs", formatGroupCount(closure.indirectArgs.launchKernelArgs));
+    params.emplace_back("launchFuncArgs", formatGroupCount(closure.getGroupCounts()));
     addCommonEventParameters(params, closure, storage);
 
     return params;

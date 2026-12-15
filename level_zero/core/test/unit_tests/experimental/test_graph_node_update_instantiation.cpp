@@ -327,6 +327,47 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeGroupCountUpdateInstantiationTest, givenGr
     this->expectGlobalWorkSizeOfMutableCommand(*mutableCommandList, parametersAppendIndex, groupCountUpdateGroupCount, this->testGroupSize);
 }
 
+HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeGroupCountUpdateInstantiationTest, givenGroupCountOfImplicitNodesOfAppendLaunchKernelAndAppendLaunchCooperativeKernelUpdatedWhenInstantiatingExecutableGraphThenMutableCommandsUseUpdatedGroupCount) {
+    constexpr size_t launchKernelAppendIndex = 0U;
+    constexpr size_t cooperativeAppendIndex = 1U;
+    this->setupDispatchTraitsCrossThreadDataOffsets();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, zeKernelSetGroupSize(this->kernelHandle, this->testGroupSize.groupSizeX, this->testGroupSize.groupSizeY, this->testGroupSize.groupSizeZ));
+
+    L0::Graph srcGraph(this->context, {.preallocated = true, .mutableGraph = true, .launchKernelImplicitNodes = true});
+    auto srcGraphHandle = srcGraph.toHandle();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListBeginCaptureIntoGraphExp(this->immCmdListHandle, srcGraphHandle, nullptr));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zeCommandListAppendLaunchKernel(this->immCmdListHandle, this->kernelHandle, &this->testGroupCount, nullptr, 0U, nullptr));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zeCommandListAppendLaunchCooperativeKernel(this->immCmdListHandle, this->kernelHandle, &this->testGroupCount, nullptr, 0U, nullptr));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, L0::zeCommandListEndGraphCaptureExp(this->immCmdListHandle, &srcGraphHandle, nullptr));
+
+    uint32_t graphNodesCount = 0U;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeGraphGetNodesExp(srcGraphHandle, &graphNodesCount, nullptr));
+    ASSERT_EQ(capturedNodesCount, graphNodesCount);
+    NodeHandles nodeHandles = {nullptr, nullptr};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeGraphGetNodesExp(srcGraphHandle, &graphNodesCount, nodeHandles.data()));
+
+    const ze_group_count_t launchKernelUpdateGroupCount = {2U, 3U, 4U};
+    const ze_group_count_t cooperativeUpdateGroupCount = {2U, 1U, 1U};
+    ze_graph_node_update_group_count_exp_desc_t launchKernelGroupCountDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_GROUP_COUNT_EXP_DESC};
+    launchKernelGroupCountDesc.groupCount = launchKernelUpdateGroupCount;
+    ze_graph_node_update_group_count_exp_desc_t cooperativeGroupCountDesc = {ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_GROUP_COUNT_EXP_DESC};
+    cooperativeGroupCountDesc.groupCount = cooperativeUpdateGroupCount;
+    std::array<const void *, capturedNodesCount> updateDescs = {&launchKernelGroupCountDesc, &cooperativeGroupCountDesc};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, L0::zeGraphNodesUpdateExp(srcGraphHandle, capturedNodesCount, nodeHandles.data(), updateDescs.data(), nullptr));
+
+    MockExecutableGraph execGraph;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, execGraph.instantiateFrom(srcGraph));
+    const auto mutableCommandList = this->getSharedMutableCommandList<FamilyType::gfxCoreFamily>(execGraph, nodeHandles);
+    ASSERT_NE(nullptr, mutableCommandList);
+    const auto launchKernelCommandId = this->getNodeCommand(execGraph, nodeHandles[launchKernelAppendIndex]).commandId;
+    const auto cooperativeCommandId = this->getNodeCommand(execGraph, nodeHandles[cooperativeAppendIndex]).commandId;
+
+    this->expectGroupCountOfMutableCommand<FamilyType>(*mutableCommandList, launchKernelCommandId, launchKernelAppendIndex, launchKernelUpdateGroupCount);
+    this->expectGlobalWorkSizeOfMutableCommand(*mutableCommandList, launchKernelAppendIndex, launchKernelUpdateGroupCount, this->testGroupSize);
+    this->expectGroupCountOfMutableCommand<FamilyType>(*mutableCommandList, cooperativeCommandId, cooperativeAppendIndex, cooperativeUpdateGroupCount);
+    this->expectGlobalWorkSizeOfMutableCommand(*mutableCommandList, cooperativeAppendIndex, cooperativeUpdateGroupCount, this->testGroupSize);
+}
+
 using GraphNodeGroupSizeUpdateInstantiationTest = Test<GraphNodeUpdateInstantiationFixture<ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_SIZE>>;
 
 HWCMDTEST_F(IGFX_XE_HP_CORE, GraphNodeGroupSizeUpdateInstantiationTest, givenGroupSizeOfGraphNodesUpdatedWhenInstantiatingExecutableGraphThenMutableCommandsUseUpdatedGroupSize) {

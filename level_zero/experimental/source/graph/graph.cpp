@@ -125,8 +125,409 @@ inline void updateKernelGroupCountForClosure(Closure<api> &closure, const ze_gro
         } else if constexpr (api == CaptureApi::zeCommandListAppendLaunchKernelWithArguments) {
             closure.apiArgs.groupCounts = *groupCount;
         } else {
-            closure.indirectArgs.launchKernelArgs = *groupCount;
+            closure.getGroupCounts() = *groupCount;
         }
+    }
+}
+
+ze_mutable_graph_node_exp_flags_t getDeviceMutableGraphCapabilities(const L0::CommandList &commandList) {
+    const auto &rootDeviceEnvironment = commandList.getDevice()->getNEODevice()->getRootDeviceEnvironment();
+    return L0GfxCoreHelper::getMutableGraphCapabilities(rootDeviceEnvironment);
+}
+
+inline const auto &getKernelExplicitArgs(const KernelImp &kernel) {
+    return kernel.getKernelDescriptor().payloadMappings.explicitArgs;
+}
+
+inline bool requestsKernelSwitch(ze_mutable_graph_node_exp_flags_t nodeFlags, const ze_graph_node_update_launch_kernel_exp_desc_t &launchKernelDesc) {
+    return (0u != (nodeFlags & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_INSTRUCTION)) && (nullptr != launchKernelDesc.hKernel);
+}
+
+inline ze_result_t validateLaunchKernelArgumentsUpdate(const GraphNode &graphNode, const KernelImp *targetKernel, const ze_graph_node_update_launch_kernel_exp_desc_t &launchKernelDesc) {
+    if (0u == (graphNode.getEffectiveFlags() & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT)) {
+        return ZE_RESULT_SUCCESS;
+    }
+    const auto &explicitArgs = getKernelExplicitArgs(*targetKernel);
+    if ((false == explicitArgs.empty()) && ((nullptr == launchKernelDesc.pArgSizes) || (nullptr == launchKernelDesc.pArgValues))) {
+        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+    }
+    for (uint32_t argIndex = 0U; argIndex < explicitArgs.size(); ++argIndex) {
+        if (false == CommandList::isKernelStateArgumentSizeValid(explicitArgs[argIndex], launchKernelDesc.pArgSizes[argIndex])) {
+            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+        }
+    }
+    return ZE_RESULT_SUCCESS;
+}
+
+inline ze_result_t validateKernelArgumentUpdate(const GraphNode &graphNode, const KernelImp *targetKernel, const ze_graph_node_update_kernel_argument_exp_desc_t &kernelArgumentDesc) {
+    if (0u == (graphNode.getEffectiveFlags() & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT)) {
+        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+    }
+    const auto &explicitArgs = getKernelExplicitArgs(*targetKernel);
+    if ((kernelArgumentDesc.argIndex >= explicitArgs.size()) ||
+        (false == CommandList::isKernelStateArgumentSizeValid(explicitArgs[kernelArgumentDesc.argIndex], kernelArgumentDesc.argSize))) {
+        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+    }
+    return ZE_RESULT_SUCCESS;
+}
+
+inline ze_result_t validateGraphNodeUpdateDescriptors(const GraphNode &graphNode, const KernelImp *currentKernel, const void *pUpdateDesc, GraphNodeUpdatePlan &updatePlan) {
+    if (nullptr == pUpdateDesc) {
+        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+    }
+    const auto nodeFlags = graphNode.getEffectiveFlags();
+    const KernelImp *targetKernel = currentKernel;
+    bool kernelDescriptorSeen = false;
+    auto desc = static_cast<const ze_base_desc_t *>(pUpdateDesc);
+    while (desc) {
+        if (desc->stype == ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_LAUNCH_KERNEL_EXP_DESC) {
+            if (kernelDescriptorSeen) {
+                return ZE_RESULT_ERROR_INVALID_DESCRIPTOR_CHAIN_EXP;
+            }
+            const auto &launchKernelDesc = *reinterpret_cast<const ze_graph_node_update_launch_kernel_exp_desc_t *>(desc);
+            if (requestsKernelSwitch(nodeFlags, launchKernelDesc)) {
+                updatePlan.kernelEntryIndex = graphNode.findKernelEntryIndex(launchKernelDesc.hKernel);
+                if (false == updatePlan.kernelEntryIndex.has_value()) {
+                    return ZE_RESULT_ERROR_INVALID_KERNEL_HANDLE;
+                }
+                targetKernel = graphNode.getKernelEntryKernel(*updatePlan.kernelEntryIndex);
+            }
+            const auto result = validateLaunchKernelArgumentsUpdate(graphNode, targetKernel, launchKernelDesc);
+            if (ZE_RESULT_SUCCESS != result) {
+                return result;
+            }
+        } else if (desc->stype == ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_KERNEL_ARGUMENT_EXP_DESC) {
+            const auto result = validateKernelArgumentUpdate(graphNode, targetKernel, *reinterpret_cast<const ze_graph_node_update_kernel_argument_exp_desc_t *>(desc));
+            if (ZE_RESULT_SUCCESS != result) {
+                return result;
+            }
+        } else if (desc->stype == ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_GROUP_COUNT_EXP_DESC) {
+            if (0u == (nodeFlags & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT)) {
+                return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+            }
+        } else if (desc->stype == ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_GROUP_SIZE_EXP_DESC) {
+            if (0u == (nodeFlags & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_SIZE)) {
+                return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+            }
+        } else if (desc->stype == ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_GLOBAL_OFFSET_EXP_DESC) {
+            if (0u == (nodeFlags & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GLOBAL_OFFSET)) {
+                return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+            }
+        } else {
+            return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+        }
+        kernelDescriptorSeen = true;
+        desc = static_cast<const ze_base_desc_t *>(desc->pNext);
+    }
+    return ZE_RESULT_SUCCESS;
+}
+
+template <typename GetCurrentKernelT>
+inline ze_result_t validateGraphNodesUpdate(const GraphNodesContainer &graphNodes, uint32_t numNodes, const ze_graph_node_handle_t *phNodes, const void *const *ppUpdateDescs, std::vector<GraphNodeUpdatePlan> &updatePlans, const GetCurrentKernelT &getCurrentKernel) {
+    updatePlans.assign(numNodes, {});
+    for (uint32_t i = 0U; i < numNodes; ++i) {
+        if (nullptr == phNodes[i]) {
+            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+        }
+        const auto *graphNode = GraphNode::fromHandle(phNodes[i]);
+        const auto nodeIndex = graphNode->getIndex();
+        if ((nodeIndex >= graphNodes.size()) || (graphNodes[nodeIndex].get() != graphNode)) {
+            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+        }
+        const auto result = validateGraphNodeUpdateDescriptors(*graphNode, getCurrentKernel(*graphNode), ppUpdateDescs[i], updatePlans[i]);
+        if (ZE_RESULT_SUCCESS != result) {
+            return result;
+        }
+    }
+    return ZE_RESULT_SUCCESS;
+}
+
+inline ze_result_t applyGraphNodeUpdateDescriptors(GraphNode &graphNode, const GraphNodeUpdatePlan &updatePlan, const void *pUpdateDesc) {
+    if (updatePlan.kernelEntryIndex.has_value()) {
+        graphNode.selectKernelEntry(*updatePlan.kernelEntryIndex);
+    }
+    const auto nodeFlags = graphNode.getEffectiveFlags();
+    const auto storedKernelArguments = graphNode.getStoredKernelArguments();
+    auto desc = static_cast<const ze_base_desc_t *>(pUpdateDesc);
+    while (desc) {
+        if (desc->stype == ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_LAUNCH_KERNEL_EXP_DESC) {
+            auto launchKernelDesc = reinterpret_cast<const ze_graph_node_update_launch_kernel_exp_desc_t *>(desc);
+            if (0u != (nodeFlags & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT)) {
+                const auto numKernelArguments = getKernelExplicitArgs(*graphNode.getKernel()).size();
+                for (uint32_t argIndex = 0U; argIndex < numKernelArguments; ++argIndex) {
+                    const auto result = graphNode.updateKernelArgument(storedKernelArguments, launchKernelDesc->pArgValues[argIndex], launchKernelDesc->pArgSizes[argIndex], argIndex);
+                    if (ZE_RESULT_SUCCESS != result) {
+                        return result;
+                    }
+                }
+            }
+            if (0u != (nodeFlags & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT)) {
+                graphNode.updateGroupCount(launchKernelDesc->groupCount);
+            }
+            if (0u != (nodeFlags & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_SIZE)) {
+                auto result = graphNode.updateGroupSize(launchKernelDesc->groupSize);
+                if (ZE_RESULT_SUCCESS != result) {
+                    return result;
+                }
+            }
+        } else if (desc->stype == ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_KERNEL_ARGUMENT_EXP_DESC) {
+            const auto kernelArgumentDesc = reinterpret_cast<const ze_graph_node_update_kernel_argument_exp_desc_t *>(desc);
+            const auto result = graphNode.updateKernelArgument(storedKernelArguments, kernelArgumentDesc->pArgValue, kernelArgumentDesc->argSize, kernelArgumentDesc->argIndex);
+            if (ZE_RESULT_SUCCESS != result) {
+                return result;
+            }
+        } else if (desc->stype == ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_GROUP_COUNT_EXP_DESC) {
+            auto groupCountDesc = reinterpret_cast<const ze_graph_node_update_group_count_exp_desc_t *>(desc);
+            graphNode.updateGroupCount(groupCountDesc->groupCount);
+        } else if (desc->stype == ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_GLOBAL_OFFSET_EXP_DESC) {
+            auto globalOffsetDesc = reinterpret_cast<const ze_graph_node_update_global_offset_exp_desc_t *>(desc);
+            auto result = graphNode.updateGlobalOffset(globalOffsetDesc->offsetX, globalOffsetDesc->offsetY, globalOffsetDesc->offsetZ);
+            if (ZE_RESULT_SUCCESS != result) {
+                return result;
+            }
+        } else {
+            auto groupSizeDesc = reinterpret_cast<const ze_graph_node_update_group_size_exp_desc_t *>(desc);
+            auto result = graphNode.updateGroupSize(groupSizeDesc->groupSize);
+            if (ZE_RESULT_SUCCESS != result) {
+                return result;
+            }
+        }
+        desc = static_cast<const ze_base_desc_t *>(desc->pNext);
+    }
+    return ZE_RESULT_SUCCESS;
+}
+
+template <typename ContainerT>
+auto getOptionalData(ContainerT &container) {
+    return container.empty() ? nullptr : container.data();
+}
+
+inline L0::CommandList *resolveExecutionTargetForInstantiate(L0::CommandList *executionTarget, ze_command_list_handle_t hCommandList) {
+    if (nullptr != executionTarget) {
+        return executionTarget;
+    }
+    return L0::CommandList::fromHandle(hCommandList);
+}
+
+SubstitutedWaitEvents substituteEventList(std::span<const ze_event_handle_t> events, const GraphInternalEvents *internalEvents, bool externalWaitEvents) {
+    SubstitutedWaitEvents substitutedEvents;
+    for (auto hEvent : events) {
+        substitutedEvents.push_back((internalEvents && externalWaitEvents == false) ? internalEvents->getInternal(hEvent) : hEvent);
+    }
+    return substitutedEvents;
+}
+
+struct ExternalEventProperties {
+    bool signalEventExternal = false;
+    bool waitEventsExternal = false;
+};
+
+struct InstantiationEventParams : EventParams {
+    InstantiationEventParams(EventParams events, const GraphInternalEvents *internalEvents, const ExternalEventProperties &eventProperties)
+        : EventParams(events), waitEvents(substituteEventList({events.phWaitEvents, events.numWaitEvents}, internalEvents, eventProperties.waitEventsExternal)) {
+        if (internalEvents && eventProperties.signalEventExternal == false) {
+            hSignalEvent = internalEvents->getInternal(hSignalEvent);
+        }
+        phWaitEvents = getOptionalData(waitEvents);
+    }
+
+    InstantiationEventParams(const InstantiationEventParams &) = delete;
+
+    SubstitutedWaitEvents waitEvents;
+};
+
+template <CaptureApi api, typename IndirectArgsT>
+InstantiationEventParams getEffectiveEventParams(const typename Closure<api>::ApiArgs &apiArgs,
+                                                 IndirectArgsT &indirectArgs,
+                                                 ClosureExternalStorage &externalStorage,
+                                                 std::optional<EventParams> enforcedEvents,
+                                                 ClosureInstantiateContext &instantiateContext,
+                                                 const ExternalEventProperties &eventProperties) {
+    if (enforcedEvents.has_value()) {
+        return {*enforcedEvents, instantiateContext.internalEvents, eventProperties};
+    }
+
+    auto waitEventsList = getClosureWaitEventsList<api>(apiArgs, indirectArgs, externalStorage);
+    auto signalEventHandle = getClosureSignalEvent<api>(apiArgs);
+    if (signalEventHandle) {
+        auto effectiveSignalEvent = instantiateContext.internalEvents->getInternal(signalEventHandle);
+        if (L0::Event::fromHandle(effectiveSignalEvent)->isExternalEvent() || eventProperties.signalEventExternal) {
+            UNRECOVERABLE_IF(nullptr == instantiateContext.cbEventInfoContainer);
+            instantiateContext.storedCbEventState.storeFromEvent(L0::Event::fromHandle(signalEventHandle));
+        }
+    }
+    return {EventParams{
+                .hSignalEvent = signalEventHandle,
+                .numWaitEvents = static_cast<uint32_t>(waitEventsList.size()),
+                .phWaitEvents = waitEventsList.empty() ? nullptr : waitEventsList.data()},
+            instantiateContext.internalEvents, eventProperties};
+}
+
+auto hasSameTimestampNodes(const NEO::InOrderExecEventHelper &eventHelper,
+                           const NEO::InOrderExecEventHelper &graphHelper) -> bool {
+    if (eventHelper.getTimestampNodesCount() != graphHelper.getTimestampNodesCount() ||
+        eventHelper.getAdditionalTimestampNodesCount() != graphHelper.getAdditionalTimestampNodesCount()) {
+        return false;
+    }
+    for (size_t i = 0; i < graphHelper.getTimestampNodesCount(); ++i) {
+        if (eventHelper.getTimestampNode(i) != graphHelper.getTimestampNode(i)) {
+            return false;
+        }
+    }
+    for (size_t i = 0; i < graphHelper.getAdditionalTimestampNodesCount(); ++i) {
+        if (eventHelper.getAdditionalTimestampNode(i) != graphHelper.getAdditionalTimestampNode(i)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+auto attachGraphTimestampNodes(NEO::InOrderExecEventHelper &eventHelper,
+                               const NEO::InOrderExecEventHelper &graphHelper) -> void {
+    // graph keeps its own reference for its whole lifetime, event gets an additional one
+    // which is dropped when the event is re-signaled (node moved to release list -> returnTag)
+    for (size_t i = 0; i < graphHelper.getTimestampNodesCount(); ++i) {
+        auto node = graphHelper.getTimestampNode(i);
+        node->incRefCount();
+        eventHelper.addTimestampNode(node);
+    }
+    for (size_t i = 0; i < graphHelper.getAdditionalTimestampNodesCount(); ++i) {
+        auto node = graphHelper.getAdditionalTimestampNode(i);
+        node->incRefCount();
+        eventHelper.addAdditionalTimestampNode(node);
+    }
+}
+
+inline const ze_graph_node_exp_desc_t *findGraphNodeDescriptor(const void *pNext) {
+    auto desc = static_cast<const ze_base_desc_t *>(pNext);
+    while (desc) {
+        if (desc->stype == ZE_STRUCTURE_TYPE_GRAPH_NODE_EXP_DESC) {
+            return reinterpret_cast<const ze_graph_node_exp_desc_t *>(desc);
+        }
+        desc = static_cast<const ze_base_desc_t *>(desc->pNext);
+    }
+    return nullptr;
+}
+
+inline ze_result_t addGroupKernelEntries(GraphNode &graphNode, const void *pNext, ze_kernel_handle_t appendedKernel, const ze_group_count_t &groupCount) {
+    const auto kernelDataDesc = PNextRange(pNext).get<ze_mutable_kernel_data_exp_desc_t>(static_cast<ze_structure_type_t>(ZE_STRUCTURE_TYPE_MUTABLE_KERNEL_DATA_EXP_DESC));
+    if ((nullptr == kernelDataDesc) || (0u == kernelDataDesc->numKernels)) {
+        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+    }
+    if (nullptr == kernelDataDesc->phKernelGroup) {
+        return ZE_RESULT_ERROR_INVALID_NULL_POINTER;
+    }
+    std::unordered_set<ze_kernel_handle_t> collectedKernels;
+    collectedKernels.reserve(kernelDataDesc->numKernels);
+    graphNode.reserveKernelEntries(kernelDataDesc->numKernels);
+    for (uint32_t kernelIndex = 0u; kernelIndex < kernelDataDesc->numKernels; ++kernelIndex) {
+        const auto kernelHandle = kernelDataDesc->phKernelGroup[kernelIndex];
+        if (nullptr == kernelHandle) {
+            return ZE_RESULT_ERROR_INVALID_NULL_HANDLE;
+        }
+        if (collectedKernels.insert(kernelHandle).second && (appendedKernel != kernelHandle)) {
+            graphNode.addKernelEntry(kernelHandle, groupCount);
+        }
+    }
+    if (false == collectedKernels.contains(appendedKernel)) {
+        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+    }
+    return ZE_RESULT_SUCCESS;
+}
+
+inline void updateClonedGraphNodeHandlePointer(void *clonedPNext, ze_graph_node_handle_t *phNodeHandle) {
+    auto clonedGraphNodeDesc = const_cast<ze_graph_node_exp_desc_t *>(findGraphNodeDescriptor(clonedPNext));
+    UNRECOVERABLE_IF(nullptr == clonedGraphNodeDesc);
+    clonedGraphNodeDesc->phNodeHandle = phNodeHandle;
+}
+
+inline ze_result_t createLaunchKernelGraphNode(const void *pNext, CapturedLaunchKernelState &state, ze_kernel_handle_t userKernel, KernelImp *kernel, const ze_group_count_t &groupCount, ClosureExternalStorage &externalStorage) {
+    const auto graphNodeDesc = findGraphNodeDescriptor(pNext);
+    ze_mutable_graph_node_exp_flags_t nodeFlags = 0u;
+    if (nullptr != graphNodeDesc) {
+        if (false == externalStorage.graphNodeCreationEnabled) {
+            updateClonedGraphNodeHandlePointer(state.clonedPNext, nullptr);
+            return ZE_RESULT_SUCCESS;
+        }
+        if (nullptr == graphNodeDesc->phNodeHandle) {
+            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+        }
+        nodeFlags = graphNodeDesc->flags;
+    } else if (0u != externalStorage.implicitGraphNodeFlags) {
+        nodeFlags = externalStorage.implicitGraphNodeFlags;
+    } else {
+        return ZE_RESULT_SUCCESS;
+    }
+    auto graphNode = std::make_unique<GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, nodeFlags);
+    graphNode->setKernel(kernel);
+    graphNode->setUserKernel(userKernel);
+    if (0u != (resolveGraphNodeFlags(nodeFlags) & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_INSTRUCTION)) {
+        if (auto result = addGroupKernelEntries(*graphNode, pNext, userKernel, groupCount); ZE_RESULT_SUCCESS != result) {
+            return result;
+        }
+    }
+    state.graphNodeHandle = graphNode->toHandle();
+    if (nullptr != graphNodeDesc) {
+        *graphNodeDesc->phNodeHandle = state.graphNodeHandle;
+        updateClonedGraphNodeHandlePointer(state.clonedPNext, &state.graphNodeHandle);
+    }
+    externalStorage.graphNode = std::move(graphNode);
+    return ZE_RESULT_SUCCESS;
+}
+
+ze_result_t createImplicitLaunchKernelGraphNode(std::unique_ptr<CapturedLaunchKernelState> &state, ze_kernel_handle_t userKernel, KernelImp *kernel, const ze_group_count_t &groupCount, ClosureExternalStorage &externalStorage) {
+    if (0u == externalStorage.implicitGraphNodeFlags) {
+        return ZE_RESULT_SUCCESS;
+    }
+    state = std::make_unique<CapturedLaunchKernelState>();
+    state->groupCounts = groupCount;
+    if (auto result = createLaunchKernelGraphNode(nullptr, *state, userKernel, kernel, state->groupCounts, externalStorage); ZE_RESULT_SUCCESS != result) {
+        return result;
+    }
+    updateGraphNodeReferences(state->graphNodeHandle, &state->groupCounts, nullptr);
+    return ZE_RESULT_SUCCESS;
+}
+
+ze_graph_node_handle_t getGraphNodeHandle(const CapturedLaunchKernelState *state) {
+    return (nullptr != state) ? state->graphNodeHandle : nullptr;
+}
+
+void copyKernelGroup(CapturedLaunchKernelState &state) {
+    const auto *kernelGroupDesc = L0::PNextRange{state.clonedPNext}.get<ze_mutable_kernel_data_exp_desc_t>(static_cast<ze_structure_type_t>(ZE_STRUCTURE_TYPE_MUTABLE_KERNEL_DATA_EXP_DESC));
+    if ((nullptr == kernelGroupDesc) || (nullptr == kernelGroupDesc->phKernelGroup)) {
+        return;
+    }
+    state.kernelGroup.assign(kernelGroupDesc->phKernelGroup, kernelGroupDesc->phKernelGroup + kernelGroupDesc->numKernels);
+    const_cast<ze_mutable_kernel_data_exp_desc_t *>(kernelGroupDesc)->phKernelGroup = state.kernelGroup.data();
+}
+
+uint32_t getRecordedCommandsCountWithSubgraphs(const Graph &graph) {
+    auto estimatedNumberOfCommands = static_cast<uint32_t>(graph.getCapturedCommands().size());
+    for (const auto *subgraph : graph.getSubgraphs()) {
+        estimatedNumberOfCommands += getRecordedCommandsCountWithSubgraphs(*subgraph);
+    }
+    return estimatedNumberOfCommands;
+}
+
+void prepareExecSubGraphs(const Graph &currLevelSrc, ExecutableGraph &parent, std::unordered_map<const Graph *, ExecSubGraphBuilder> &subgraphs) {
+    std::unique_ptr<ExecutableGraph> currLevelDst = std::make_unique<ExecutableGraph>(parent.getOrderedCommands().share(),
+                                                                                      parent.getExternalCbEventInfoContainer().share(),
+                                                                                      parent.getNodeCommands().share());
+    subgraphs[&currLevelSrc] = {currLevelDst.get()};
+    for (auto &child : currLevelSrc.getSubgraphs()) {
+        prepareExecSubGraphs(*child, *currLevelDst, subgraphs);
+    }
+    parent.addSubgraph(std::move(currLevelDst));
+}
+
+inline void getSubgraphsWithPostJoinCommands(Graph &graph, std::unordered_set<const Graph *> &subgraphsWithPostJoinCommands) {
+    const auto &resolvedJoins = graph.getResolvedJoins();
+    for (auto *subgraph : graph.getSubgraphs()) {
+        auto resolvedSubgraphJoinIt = resolvedJoins.find(subgraph);
+        if ((resolvedSubgraphJoinIt == resolvedJoins.end()) || (false == subgraph->isLastCommand(resolvedSubgraphJoinIt->second.joinSignalCommandId))) {
+            subgraphsWithPostJoinCommands.insert(subgraph);
+        }
+        getSubgraphsWithPostJoinCommands(*subgraph, subgraphsWithPostJoinCommands);
     }
 }
 
@@ -361,11 +762,6 @@ ze_result_t Graph::obtainGraphDumpSettings(const ze_base_desc_t *desc,
     return ZE_RESULT_SUCCESS;
 }
 
-static ze_mutable_graph_node_exp_flags_t getDeviceMutableGraphCapabilities(const L0::CommandList &commandList) {
-    const auto &rootDeviceEnvironment = commandList.getDevice()->getNEODevice()->getRootDeviceEnvironment();
-    return L0GfxCoreHelper::getMutableGraphCapabilities(rootDeviceEnvironment);
-}
-
 void Graph::startCapturingFrom(L0::CommandList &captureSrc, bool isSubGraph) {
     this->captureSrc = &captureSrc;
     if (false == isSubGraph) {
@@ -564,172 +960,6 @@ auto Graph::getNodes(uint32_t *pGraphNodesCount, ze_graph_node_handle_t *phGraph
     return ZE_RESULT_SUCCESS;
 }
 
-namespace {
-
-inline const auto &getKernelExplicitArgs(const KernelImp &kernel) {
-    return kernel.getKernelDescriptor().payloadMappings.explicitArgs;
-}
-
-inline bool requestsKernelSwitch(ze_mutable_graph_node_exp_flags_t nodeFlags, const ze_graph_node_update_launch_kernel_exp_desc_t &launchKernelDesc) {
-    return (0u != (nodeFlags & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_INSTRUCTION)) && (nullptr != launchKernelDesc.hKernel);
-}
-
-inline ze_result_t validateLaunchKernelArgumentsUpdate(const GraphNode &graphNode, const KernelImp *targetKernel, const ze_graph_node_update_launch_kernel_exp_desc_t &launchKernelDesc) {
-    if (0u == (graphNode.getEffectiveFlags() & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT)) {
-        return ZE_RESULT_SUCCESS;
-    }
-    const auto &explicitArgs = getKernelExplicitArgs(*targetKernel);
-    if ((false == explicitArgs.empty()) && ((nullptr == launchKernelDesc.pArgSizes) || (nullptr == launchKernelDesc.pArgValues))) {
-        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-    }
-    for (uint32_t argIndex = 0U; argIndex < explicitArgs.size(); ++argIndex) {
-        if (false == CommandList::isKernelStateArgumentSizeValid(explicitArgs[argIndex], launchKernelDesc.pArgSizes[argIndex])) {
-            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-        }
-    }
-    return ZE_RESULT_SUCCESS;
-}
-
-inline ze_result_t validateKernelArgumentUpdate(const GraphNode &graphNode, const KernelImp *targetKernel, const ze_graph_node_update_kernel_argument_exp_desc_t &kernelArgumentDesc) {
-    if (0u == (graphNode.getEffectiveFlags() & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT)) {
-        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-    }
-    const auto &explicitArgs = getKernelExplicitArgs(*targetKernel);
-    if ((kernelArgumentDesc.argIndex >= explicitArgs.size()) ||
-        (false == CommandList::isKernelStateArgumentSizeValid(explicitArgs[kernelArgumentDesc.argIndex], kernelArgumentDesc.argSize))) {
-        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-    }
-    return ZE_RESULT_SUCCESS;
-}
-
-inline ze_result_t validateGraphNodeUpdateDescriptors(const GraphNode &graphNode, const KernelImp *currentKernel, const void *pUpdateDesc, GraphNodeUpdatePlan &updatePlan) {
-    if (nullptr == pUpdateDesc) {
-        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-    }
-    const auto nodeFlags = graphNode.getEffectiveFlags();
-    const KernelImp *targetKernel = currentKernel;
-    bool kernelDescriptorSeen = false;
-    auto desc = static_cast<const ze_base_desc_t *>(pUpdateDesc);
-    while (desc) {
-        if (desc->stype == ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_LAUNCH_KERNEL_EXP_DESC) {
-            if (kernelDescriptorSeen) {
-                return ZE_RESULT_ERROR_INVALID_DESCRIPTOR_CHAIN_EXP;
-            }
-            const auto &launchKernelDesc = *reinterpret_cast<const ze_graph_node_update_launch_kernel_exp_desc_t *>(desc);
-            if (requestsKernelSwitch(nodeFlags, launchKernelDesc)) {
-                updatePlan.kernelEntryIndex = graphNode.findKernelEntryIndex(launchKernelDesc.hKernel);
-                if (false == updatePlan.kernelEntryIndex.has_value()) {
-                    return ZE_RESULT_ERROR_INVALID_KERNEL_HANDLE;
-                }
-                targetKernel = graphNode.getKernelEntryKernel(*updatePlan.kernelEntryIndex);
-            }
-            const auto result = validateLaunchKernelArgumentsUpdate(graphNode, targetKernel, launchKernelDesc);
-            if (ZE_RESULT_SUCCESS != result) {
-                return result;
-            }
-        } else if (desc->stype == ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_KERNEL_ARGUMENT_EXP_DESC) {
-            const auto result = validateKernelArgumentUpdate(graphNode, targetKernel, *reinterpret_cast<const ze_graph_node_update_kernel_argument_exp_desc_t *>(desc));
-            if (ZE_RESULT_SUCCESS != result) {
-                return result;
-            }
-        } else if (desc->stype == ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_GROUP_COUNT_EXP_DESC) {
-            if (0u == (nodeFlags & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT)) {
-                return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-            }
-        } else if (desc->stype == ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_GROUP_SIZE_EXP_DESC) {
-            if (0u == (nodeFlags & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_SIZE)) {
-                return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-            }
-        } else if (desc->stype == ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_GLOBAL_OFFSET_EXP_DESC) {
-            if (0u == (nodeFlags & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GLOBAL_OFFSET)) {
-                return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-            }
-        } else {
-            return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
-        }
-        kernelDescriptorSeen = true;
-        desc = static_cast<const ze_base_desc_t *>(desc->pNext);
-    }
-    return ZE_RESULT_SUCCESS;
-}
-
-template <typename GetCurrentKernelT>
-inline ze_result_t validateGraphNodesUpdate(const GraphNodesContainer &graphNodes, uint32_t numNodes, const ze_graph_node_handle_t *phNodes, const void *const *ppUpdateDescs, std::vector<GraphNodeUpdatePlan> &updatePlans, const GetCurrentKernelT &getCurrentKernel) {
-    updatePlans.assign(numNodes, {});
-    for (uint32_t i = 0U; i < numNodes; ++i) {
-        if (nullptr == phNodes[i]) {
-            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-        }
-        const auto *graphNode = GraphNode::fromHandle(phNodes[i]);
-        const auto nodeIndex = graphNode->getIndex();
-        if ((nodeIndex >= graphNodes.size()) || (graphNodes[nodeIndex].get() != graphNode)) {
-            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-        }
-        const auto result = validateGraphNodeUpdateDescriptors(*graphNode, getCurrentKernel(*graphNode), ppUpdateDescs[i], updatePlans[i]);
-        if (ZE_RESULT_SUCCESS != result) {
-            return result;
-        }
-    }
-    return ZE_RESULT_SUCCESS;
-}
-
-inline ze_result_t applyGraphNodeUpdateDescriptors(GraphNode &graphNode, const GraphNodeUpdatePlan &updatePlan, const void *pUpdateDesc) {
-    if (updatePlan.kernelEntryIndex.has_value()) {
-        graphNode.selectKernelEntry(*updatePlan.kernelEntryIndex);
-    }
-    const auto nodeFlags = graphNode.getEffectiveFlags();
-    const auto storedKernelArguments = graphNode.getStoredKernelArguments();
-    auto desc = static_cast<const ze_base_desc_t *>(pUpdateDesc);
-    while (desc) {
-        if (desc->stype == ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_LAUNCH_KERNEL_EXP_DESC) {
-            auto launchKernelDesc = reinterpret_cast<const ze_graph_node_update_launch_kernel_exp_desc_t *>(desc);
-            if (0u != (nodeFlags & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_ARGUMENT)) {
-                const auto numKernelArguments = getKernelExplicitArgs(*graphNode.getKernel()).size();
-                for (uint32_t argIndex = 0U; argIndex < numKernelArguments; ++argIndex) {
-                    const auto result = graphNode.updateKernelArgument(storedKernelArguments, launchKernelDesc->pArgValues[argIndex], launchKernelDesc->pArgSizes[argIndex], argIndex);
-                    if (ZE_RESULT_SUCCESS != result) {
-                        return result;
-                    }
-                }
-            }
-            if (0u != (nodeFlags & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_COUNT)) {
-                graphNode.updateGroupCount(launchKernelDesc->groupCount);
-            }
-            if (0u != (nodeFlags & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_GROUP_SIZE)) {
-                auto result = graphNode.updateGroupSize(launchKernelDesc->groupSize);
-                if (ZE_RESULT_SUCCESS != result) {
-                    return result;
-                }
-            }
-        } else if (desc->stype == ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_KERNEL_ARGUMENT_EXP_DESC) {
-            const auto kernelArgumentDesc = reinterpret_cast<const ze_graph_node_update_kernel_argument_exp_desc_t *>(desc);
-            const auto result = graphNode.updateKernelArgument(storedKernelArguments, kernelArgumentDesc->pArgValue, kernelArgumentDesc->argSize, kernelArgumentDesc->argIndex);
-            if (ZE_RESULT_SUCCESS != result) {
-                return result;
-            }
-        } else if (desc->stype == ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_GROUP_COUNT_EXP_DESC) {
-            auto groupCountDesc = reinterpret_cast<const ze_graph_node_update_group_count_exp_desc_t *>(desc);
-            graphNode.updateGroupCount(groupCountDesc->groupCount);
-        } else if (desc->stype == ZE_STRUCTURE_TYPE_GRAPH_NODE_UPDATE_GLOBAL_OFFSET_EXP_DESC) {
-            auto globalOffsetDesc = reinterpret_cast<const ze_graph_node_update_global_offset_exp_desc_t *>(desc);
-            auto result = graphNode.updateGlobalOffset(globalOffsetDesc->offsetX, globalOffsetDesc->offsetY, globalOffsetDesc->offsetZ);
-            if (ZE_RESULT_SUCCESS != result) {
-                return result;
-            }
-        } else {
-            auto groupSizeDesc = reinterpret_cast<const ze_graph_node_update_group_size_exp_desc_t *>(desc);
-            auto result = graphNode.updateGroupSize(groupSizeDesc->groupSize);
-            if (ZE_RESULT_SUCCESS != result) {
-                return result;
-            }
-        }
-        desc = static_cast<const ze_base_desc_t *>(desc->pNext);
-    }
-    return ZE_RESULT_SUCCESS;
-}
-
-} // namespace
-
 auto Graph::updateNodes(uint32_t numNodes, ze_graph_node_handle_t *phNodes, const void **ppUpdateDescs) -> ze_result_t {
     if (false == this->mutableGraph) {
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
@@ -821,18 +1051,6 @@ void Graph::unregisterSignallingEvents() {
     for (const auto &recordedSignal : this->recordedSignals) {
         internalEvents.setSignalFrom(recordedSignal.first, nullptr);
     }
-}
-
-template <typename ContainerT>
-auto getOptionalData(ContainerT &container) {
-    return container.empty() ? nullptr : container.data();
-}
-
-inline L0::CommandList *resolveExecutionTargetForInstantiate(L0::CommandList *executionTarget, ze_command_list_handle_t hCommandList) {
-    if (nullptr != executionTarget) {
-        return executionTarget;
-    }
-    return L0::CommandList::fromHandle(hCommandList);
 }
 
 ze_result_t GraphInternalEvents::addInternalEvent(L0::Event *originalEvent, ze_context_handle_t hContext) {
@@ -950,95 +1168,6 @@ ze_result_t handleGraphNodeCommandWithExternalCbWaitEvents(ze_graph_node_handle_
     }
     registerExternalCbWaitEvents(numWaitEvents, phWaitEvents, instantiateContext, executionTarget, externalWaitEventPresent, commandId);
     return ZE_RESULT_SUCCESS;
-}
-
-SubstitutedWaitEvents substituteEventList(std::span<const ze_event_handle_t> events, const GraphInternalEvents *internalEvents, bool externalWaitEvents) {
-    SubstitutedWaitEvents substitutedEvents;
-    for (auto hEvent : events) {
-        substitutedEvents.push_back((internalEvents && externalWaitEvents == false) ? internalEvents->getInternal(hEvent) : hEvent);
-    }
-    return substitutedEvents;
-}
-
-struct ExternalEventProperties {
-    bool signalEventExternal = false;
-    bool waitEventsExternal = false;
-};
-
-struct InstantiationEventParams : EventParams {
-    InstantiationEventParams(EventParams events, const GraphInternalEvents *internalEvents, const ExternalEventProperties &eventProperties)
-        : EventParams(events), waitEvents(substituteEventList({events.phWaitEvents, events.numWaitEvents}, internalEvents, eventProperties.waitEventsExternal)) {
-        if (internalEvents && eventProperties.signalEventExternal == false) {
-            hSignalEvent = internalEvents->getInternal(hSignalEvent);
-        }
-        phWaitEvents = getOptionalData(waitEvents);
-    }
-
-    InstantiationEventParams(const InstantiationEventParams &) = delete;
-
-    SubstitutedWaitEvents waitEvents;
-};
-
-template <CaptureApi api, typename IndirectArgsT>
-InstantiationEventParams getEffectiveEventParams(const typename Closure<api>::ApiArgs &apiArgs,
-                                                 IndirectArgsT &indirectArgs,
-                                                 ClosureExternalStorage &externalStorage,
-                                                 std::optional<EventParams> enforcedEvents,
-                                                 ClosureInstantiateContext &instantiateContext,
-                                                 const ExternalEventProperties &eventProperties) {
-    if (enforcedEvents.has_value()) {
-        return {*enforcedEvents, instantiateContext.internalEvents, eventProperties};
-    }
-
-    auto waitEventsList = getClosureWaitEventsList<api>(apiArgs, indirectArgs, externalStorage);
-    auto signalEventHandle = getClosureSignalEvent<api>(apiArgs);
-    if (signalEventHandle) {
-        auto effectiveSignalEvent = instantiateContext.internalEvents->getInternal(signalEventHandle);
-        if (L0::Event::fromHandle(effectiveSignalEvent)->isExternalEvent() || eventProperties.signalEventExternal) {
-            UNRECOVERABLE_IF(nullptr == instantiateContext.cbEventInfoContainer);
-            instantiateContext.storedCbEventState.storeFromEvent(L0::Event::fromHandle(signalEventHandle));
-        }
-    }
-    return {EventParams{
-                .hSignalEvent = signalEventHandle,
-                .numWaitEvents = static_cast<uint32_t>(waitEventsList.size()),
-                .phWaitEvents = waitEventsList.empty() ? nullptr : waitEventsList.data()},
-            instantiateContext.internalEvents, eventProperties};
-}
-
-static auto hasSameTimestampNodes(const NEO::InOrderExecEventHelper &eventHelper,
-                                  const NEO::InOrderExecEventHelper &graphHelper) -> bool {
-    if (eventHelper.getTimestampNodesCount() != graphHelper.getTimestampNodesCount() ||
-        eventHelper.getAdditionalTimestampNodesCount() != graphHelper.getAdditionalTimestampNodesCount()) {
-        return false;
-    }
-    for (size_t i = 0; i < graphHelper.getTimestampNodesCount(); ++i) {
-        if (eventHelper.getTimestampNode(i) != graphHelper.getTimestampNode(i)) {
-            return false;
-        }
-    }
-    for (size_t i = 0; i < graphHelper.getAdditionalTimestampNodesCount(); ++i) {
-        if (eventHelper.getAdditionalTimestampNode(i) != graphHelper.getAdditionalTimestampNode(i)) {
-            return false;
-        }
-    }
-    return true;
-}
-
-static auto attachGraphTimestampNodes(NEO::InOrderExecEventHelper &eventHelper,
-                                      const NEO::InOrderExecEventHelper &graphHelper) -> void {
-    // graph keeps its own reference for its whole lifetime, event gets an additional one
-    // which is dropped when the event is re-signaled (node moved to release list -> returnTag)
-    for (size_t i = 0; i < graphHelper.getTimestampNodesCount(); ++i) {
-        auto node = graphHelper.getTimestampNode(i);
-        node->incRefCount();
-        eventHelper.addTimestampNode(node);
-    }
-    for (size_t i = 0; i < graphHelper.getAdditionalTimestampNodesCount(); ++i) {
-        auto node = graphHelper.getAdditionalTimestampNode(i);
-        node->incRefCount();
-        eventHelper.addAdditionalTimestampNode(node);
-    }
 }
 
 ExternalCbEventInfoContainer::~ExternalCbEventInfoContainer() {
@@ -1189,87 +1318,14 @@ void ExternalCbEventInfoContainer::commitMclForExternalCbWaitEvents() {
 
 ClosureExternalStorage::~ClosureExternalStorage() = default;
 
-inline const ze_graph_node_exp_desc_t *findGraphNodeDescriptor(const void *pNext) {
-    auto desc = static_cast<const ze_base_desc_t *>(pNext);
-    while (desc) {
-        if (desc->stype == ZE_STRUCTURE_TYPE_GRAPH_NODE_EXP_DESC) {
-            return reinterpret_cast<const ze_graph_node_exp_desc_t *>(desc);
-        }
-        desc = static_cast<const ze_base_desc_t *>(desc->pNext);
-    }
-    return nullptr;
-}
-
-inline ze_result_t addGroupKernelEntries(GraphNode &graphNode, const void *pNext, ze_kernel_handle_t appendedKernel, const ze_group_count_t &groupCount) {
-    const auto kernelDataDesc = PNextRange(pNext).get<ze_mutable_kernel_data_exp_desc_t>(static_cast<ze_structure_type_t>(ZE_STRUCTURE_TYPE_MUTABLE_KERNEL_DATA_EXP_DESC));
-    if ((nullptr == kernelDataDesc) || (0u == kernelDataDesc->numKernels)) {
-        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-    }
-    if (nullptr == kernelDataDesc->phKernelGroup) {
-        return ZE_RESULT_ERROR_INVALID_NULL_POINTER;
-    }
-    std::unordered_set<ze_kernel_handle_t> collectedKernels;
-    collectedKernels.reserve(kernelDataDesc->numKernels);
-    graphNode.reserveKernelEntries(kernelDataDesc->numKernels);
-    for (uint32_t kernelIndex = 0u; kernelIndex < kernelDataDesc->numKernels; ++kernelIndex) {
-        const auto kernelHandle = kernelDataDesc->phKernelGroup[kernelIndex];
-        if (nullptr == kernelHandle) {
-            return ZE_RESULT_ERROR_INVALID_NULL_HANDLE;
-        }
-        if (collectedKernels.insert(kernelHandle).second && (appendedKernel != kernelHandle)) {
-            graphNode.addKernelEntry(kernelHandle, groupCount);
-        }
-    }
-    if (false == collectedKernels.contains(appendedKernel)) {
-        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-    }
-    return ZE_RESULT_SUCCESS;
-}
-
-inline void updateClonedGraphNodeHandlePointer(void *clonedPNext, ze_graph_node_handle_t *phNodeHandle) {
-    auto clonedGraphNodeDesc = const_cast<ze_graph_node_exp_desc_t *>(findGraphNodeDescriptor(clonedPNext));
-    UNRECOVERABLE_IF(nullptr == clonedGraphNodeDesc);
-    clonedGraphNodeDesc->phNodeHandle = phNodeHandle;
+CapturedLaunchKernelState::~CapturedLaunchKernelState() {
+    CommandList::freeClonedAppendKernelExtensions(this->clonedPNext);
 }
 
 void updateGraphNodeReferences(ze_graph_node_handle_t graphNodeHandle, ze_group_count_t *groupCounts, ze_group_size_t *groupSizes) {
     auto graphNode = GraphNode::fromHandle(graphNodeHandle);
     graphNode->setGroupCounts(groupCounts);
     graphNode->setGroupSizes(groupSizes);
-}
-
-inline ze_result_t createLaunchKernelGraphNode(const void *pNext, CapturedLaunchKernelState &state, ze_kernel_handle_t userKernel, KernelImp *kernel, const ze_group_count_t &groupCount, ClosureExternalStorage &externalStorage) {
-    const auto graphNodeDesc = findGraphNodeDescriptor(pNext);
-    ze_mutable_graph_node_exp_flags_t nodeFlags = 0u;
-    if (nullptr != graphNodeDesc) {
-        if (false == externalStorage.graphNodeCreationEnabled) {
-            updateClonedGraphNodeHandlePointer(state.clonedPNext, nullptr);
-            return ZE_RESULT_SUCCESS;
-        }
-        if (nullptr == graphNodeDesc->phNodeHandle) {
-            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-        }
-        nodeFlags = graphNodeDesc->flags;
-    } else if (0u != externalStorage.implicitGraphNodeFlags) {
-        nodeFlags = externalStorage.implicitGraphNodeFlags;
-    } else {
-        return ZE_RESULT_SUCCESS;
-    }
-    auto graphNode = std::make_unique<GraphNode>(ZE_GRAPH_NODE_EXP_TYPE_LAUNCH_KERNEL, nodeFlags);
-    graphNode->setKernel(kernel);
-    graphNode->setUserKernel(userKernel);
-    if (0u != (resolveGraphNodeFlags(nodeFlags) & ZE_MUTABLE_GRAPH_NODE_EXP_FLAG_KERNEL_INSTRUCTION)) {
-        if (auto result = addGroupKernelEntries(*graphNode, pNext, userKernel, groupCount); ZE_RESULT_SUCCESS != result) {
-            return result;
-        }
-    }
-    state.graphNodeHandle = graphNode->toHandle();
-    if (nullptr != graphNodeDesc) {
-        *graphNodeDesc->phNodeHandle = state.graphNodeHandle;
-        updateClonedGraphNodeHandlePointer(state.clonedPNext, &state.graphNodeHandle);
-    }
-    externalStorage.graphNode = std::move(graphNode);
-    return ZE_RESULT_SUCCESS;
 }
 
 ze_result_t Closure<CaptureApi::zeCommandListAppendMemoryCopy>::instantiateTo(L0::CommandList *executionTarget, ClosureExternalStorage &externalStorage, ClosureInstantiateContext &instantiateContext, std::optional<EventParams> enforcedEvents) const {
@@ -1561,13 +1617,16 @@ Closure<CaptureApi::zeCommandListAppendLaunchKernel>::IndirectArgs::IndirectArgs
     this->launchKernelArgs = *apiArgs.launchKernelArgs;
     auto kernel = static_cast<KernelImp *>(Kernel::fromHandle(apiArgs.kernelHandle));
     this->capturedKernel = kernel->makeDependentClone();
+    externalStorage.lastResult = createImplicitLaunchKernelGraphNode(this->capturedLaunchKernelState, apiArgs.kernelHandle, this->capturedKernel.get(), this->launchKernelArgs, externalStorage);
 }
 
 ze_result_t Closure<CaptureApi::zeCommandListAppendLaunchKernel>::instantiateTo(L0::CommandList *executionTarget, ClosureExternalStorage &externalStorage, ClosureInstantiateContext &instantiateContext, std::optional<EventParams> enforcedEvents) const {
     auto eventParams = getEffectiveEventParams<CaptureApi::zeCommandListAppendLaunchKernel>(apiArgs, indirectArgs, externalStorage, enforcedEvents, instantiateContext, {false, false});
-    handleExternalCbWaitEvents(eventParams.numWaitEvents, eventParams.phWaitEvents, instantiateContext, executionTarget, false);
+    if (auto ret = handleGraphNodeCommandWithExternalCbWaitEvents(getGraphNodeHandle(this->indirectArgs.capturedLaunchKernelState.get()), eventParams.numWaitEvents, eventParams.phWaitEvents, instantiateContext, executionTarget); ZE_RESULT_SUCCESS != ret) {
+        return ret;
+    }
     auto *kernelHandle = this->indirectArgs.capturedKernel.get();
-    auto result = zeCommandListAppendLaunchKernel(resolveExecutionTargetForInstantiate(executionTarget, apiArgs.hCommandList), kernelHandle, &indirectArgs.launchKernelArgs, eventParams.hSignalEvent, eventParams.numWaitEvents, eventParams.phWaitEvents);
+    auto result = zeCommandListAppendLaunchKernel(resolveExecutionTargetForInstantiate(executionTarget, this->apiArgs.hCommandList), kernelHandle, &this->getGroupCounts(), eventParams.hSignalEvent, eventParams.numWaitEvents, eventParams.phWaitEvents);
     handleExternalCbSignalEvent(L0::Event::fromHandle(eventParams.hSignalEvent), instantiateContext);
     return result;
 }
@@ -1576,13 +1635,16 @@ Closure<CaptureApi::zeCommandListAppendLaunchCooperativeKernel>::IndirectArgs::I
     this->launchKernelArgs = *apiArgs.launchKernelArgs;
     auto kernel = static_cast<KernelImp *>(Kernel::fromHandle(apiArgs.kernelHandle));
     this->capturedKernel = kernel->makeDependentClone();
+    externalStorage.lastResult = createImplicitLaunchKernelGraphNode(this->capturedLaunchKernelState, apiArgs.kernelHandle, this->capturedKernel.get(), this->launchKernelArgs, externalStorage);
 }
 
 ze_result_t Closure<CaptureApi::zeCommandListAppendLaunchCooperativeKernel>::instantiateTo(L0::CommandList *executionTarget, ClosureExternalStorage &externalStorage, ClosureInstantiateContext &instantiateContext, std::optional<EventParams> enforcedEvents) const {
     auto eventParams = getEffectiveEventParams<CaptureApi::zeCommandListAppendLaunchCooperativeKernel>(apiArgs, indirectArgs, externalStorage, enforcedEvents, instantiateContext, {false, false});
-    handleExternalCbWaitEvents(eventParams.numWaitEvents, eventParams.phWaitEvents, instantiateContext, executionTarget, false);
+    if (auto ret = handleGraphNodeCommandWithExternalCbWaitEvents(getGraphNodeHandle(this->indirectArgs.capturedLaunchKernelState.get()), eventParams.numWaitEvents, eventParams.phWaitEvents, instantiateContext, executionTarget); ZE_RESULT_SUCCESS != ret) {
+        return ret;
+    }
     auto *kernelHandle = this->indirectArgs.capturedKernel.get();
-    auto result = zeCommandListAppendLaunchCooperativeKernel(resolveExecutionTargetForInstantiate(executionTarget, apiArgs.hCommandList), kernelHandle, &indirectArgs.launchKernelArgs, eventParams.hSignalEvent, eventParams.numWaitEvents, eventParams.phWaitEvents);
+    auto result = zeCommandListAppendLaunchCooperativeKernel(resolveExecutionTargetForInstantiate(executionTarget, this->apiArgs.hCommandList), kernelHandle, &this->getGroupCounts(), eventParams.hSignalEvent, eventParams.numWaitEvents, eventParams.phWaitEvents);
     handleExternalCbSignalEvent(L0::Event::fromHandle(eventParams.hSignalEvent), instantiateContext);
     return result;
 }
@@ -1619,19 +1681,6 @@ ze_result_t Closure<CaptureApi::zeCommandListAppendLaunchMultipleKernelsIndirect
     auto result = zeCommandListAppendLaunchMultipleKernelsIndirect(resolveExecutionTargetForInstantiate(executionTarget, apiArgs.hCommandList), apiArgs.numKernels, phKernelClones.data(), apiArgs.pCountBuffer, apiArgs.launchArgsBuffer, eventParams.hSignalEvent, eventParams.numWaitEvents, eventParams.phWaitEvents);
     handleExternalCbSignalEvent(L0::Event::fromHandle(eventParams.hSignalEvent), instantiateContext);
     return result;
-}
-
-CapturedLaunchKernelState::~CapturedLaunchKernelState() {
-    CommandList::freeClonedAppendKernelExtensions(this->clonedPNext);
-}
-
-static void copyKernelGroup(CapturedLaunchKernelState &state) {
-    const auto *kernelGroupDesc = L0::PNextRange{state.clonedPNext}.get<ze_mutable_kernel_data_exp_desc_t>(static_cast<ze_structure_type_t>(ZE_STRUCTURE_TYPE_MUTABLE_KERNEL_DATA_EXP_DESC));
-    if ((nullptr == kernelGroupDesc) || (nullptr == kernelGroupDesc->phKernelGroup)) {
-        return;
-    }
-    state.kernelGroup.assign(kernelGroupDesc->phKernelGroup, kernelGroupDesc->phKernelGroup + kernelGroupDesc->numKernels);
-    const_cast<ze_mutable_kernel_data_exp_desc_t *>(kernelGroupDesc)->phKernelGroup = state.kernelGroup.data();
 }
 
 Closure<CaptureApi::zeCommandListAppendLaunchKernelWithParameters>::IndirectArgs::IndirectArgs(const ApiArgs &apiArgs, ClosureExternalStorage &externalStorage) : IndirectArgsWithWaitEvents(apiArgs, externalStorage), capturedLaunchKernelState(std::make_unique<CapturedLaunchKernelState>()) {
@@ -1954,15 +2003,15 @@ ze_result_t Closure<CaptureApi::zeCommandListAppendImageCopyFromMemoryExt>::invo
 ze_result_t Closure<CaptureApi::zeCommandListAppendLaunchKernel>::invokeVisitor(void *visitorCallback, void *userData, ClosureExternalStorage &externalStorage) const {
     auto cb = reinterpret_cast<ze_result_t(ZE_VISITOR_CCONV *)(ze_command_list_handle_t, ze_kernel_handle_t, const ze_group_count_t *, ze_event_handle_t, uint32_t, ze_event_handle_t *, void *)>(visitorCallback);
     auto waitEventsList = getClosureWaitEventsList<CaptureApi::zeCommandListAppendLaunchKernel>(apiArgs, indirectArgs, externalStorage);
-    return cb(apiArgs.hCommandList, indirectArgs.capturedKernel.get(), &indirectArgs.launchKernelArgs,
-              apiArgs.hSignalEvent, static_cast<uint32_t>(waitEventsList.size()), waitEventsList.empty() ? nullptr : waitEventsList.data(), userData);
+    return cb(this->apiArgs.hCommandList, this->indirectArgs.capturedKernel.get(), &this->getGroupCounts(),
+              this->apiArgs.hSignalEvent, static_cast<uint32_t>(waitEventsList.size()), waitEventsList.empty() ? nullptr : waitEventsList.data(), userData);
 }
 
 ze_result_t Closure<CaptureApi::zeCommandListAppendLaunchCooperativeKernel>::invokeVisitor(void *visitorCallback, void *userData, ClosureExternalStorage &externalStorage) const {
     auto cb = reinterpret_cast<ze_result_t(ZE_VISITOR_CCONV *)(ze_command_list_handle_t, ze_kernel_handle_t, const ze_group_count_t *, ze_event_handle_t, uint32_t, ze_event_handle_t *, void *)>(visitorCallback);
     auto waitEventsList = getClosureWaitEventsList<CaptureApi::zeCommandListAppendLaunchCooperativeKernel>(apiArgs, indirectArgs, externalStorage);
-    return cb(apiArgs.hCommandList, indirectArgs.capturedKernel.get(), &indirectArgs.launchKernelArgs,
-              apiArgs.hSignalEvent, static_cast<uint32_t>(waitEventsList.size()), waitEventsList.empty() ? nullptr : waitEventsList.data(), userData);
+    return cb(this->apiArgs.hCommandList, this->indirectArgs.capturedKernel.get(), &this->getGroupCounts(),
+              this->apiArgs.hSignalEvent, static_cast<uint32_t>(waitEventsList.size()), waitEventsList.empty() ? nullptr : waitEventsList.data(), userData);
 }
 
 ze_result_t Closure<CaptureApi::zeCommandListAppendLaunchKernelIndirect>::invokeVisitor(void *visitorCallback, void *userData, ClosureExternalStorage &externalStorage) const {
@@ -2097,14 +2146,6 @@ ExecutableGraph::~ExecutableGraph() {
     }
 }
 
-uint32_t getRecordedCommandsCountWithSubgraphs(const Graph &graph) {
-    auto estimatedNumberOfCommands = static_cast<uint32_t>(graph.getCapturedCommands().size());
-    for (const auto *subgraph : graph.getSubgraphs()) {
-        estimatedNumberOfCommands += getRecordedCommandsCountWithSubgraphs(*subgraph);
-    }
-    return estimatedNumberOfCommands;
-}
-
 L0::CommandList *ExecutableGraph::allocateAndAddCommandListSubmissionNode(uint32_t estimatedNumberOfCommands) {
     ze_command_list_handle_t newCmdListHandle = nullptr;
     src->getContext()->createCommandList(src->getCaptureTargetDesc().hDevice, &src->getCaptureTargetDesc().desc, &newCmdListHandle, estimatedNumberOfCommands);
@@ -2116,17 +2157,6 @@ L0::CommandList *ExecutableGraph::allocateAndAddCommandListSubmissionNode(uint32
     this->myCommandLists.emplace_back(newCmdList);
     return newCmdList;
 }
-
-void prepareExecSubGraphs(const Graph &currLevelSrc, ExecutableGraph &parent, std::unordered_map<const Graph *, ExecSubGraphBuilder> &subgraphs) {
-    std::unique_ptr<ExecutableGraph> currLevelDst = std::make_unique<ExecutableGraph>(parent.getOrderedCommands().share(),
-                                                                                      parent.getExternalCbEventInfoContainer().share(),
-                                                                                      parent.getNodeCommands().share());
-    subgraphs[&currLevelSrc] = {currLevelDst.get()};
-    for (auto &child : currLevelSrc.getSubgraphs()) {
-        prepareExecSubGraphs(*child, *currLevelDst, subgraphs);
-    }
-    parent.addSubgraph(std::move(currLevelDst));
-};
 
 ExecGraphBuilder::ExecGraphBuilder(Graph &rootSrc, ExecutableGraph &rootDst) : rootSrc(rootSrc), rootDst(rootDst) {
     this->subgraphs[&rootSrc] = {&rootDst};
@@ -2142,17 +2172,6 @@ ExecGraphBuilder::~ExecGraphBuilder() {
     }
     if (trailingEventsPool) {
         trailingEventsPool->destroy();
-    }
-}
-
-inline void getSubgraphsWithPostJoinCommands(Graph &graph, std::unordered_set<const Graph *> &subgraphsWithPostJoinCommands) {
-    const auto &resolvedJoins = graph.getResolvedJoins();
-    for (auto *subgraph : graph.getSubgraphs()) {
-        auto resolvedSubgraphJoinIt = resolvedJoins.find(subgraph);
-        if ((resolvedSubgraphJoinIt == resolvedJoins.end()) || (false == subgraph->isLastCommand(resolvedSubgraphJoinIt->second.joinSignalCommandId))) {
-            subgraphsWithPostJoinCommands.insert(subgraph);
-        }
-        getSubgraphsWithPostJoinCommands(*subgraph, subgraphsWithPostJoinCommands);
     }
 }
 
