@@ -232,15 +232,14 @@ Image *VASurface::createSharedVaSurface(Context *context, VASharingFunctions *sh
     }
 
     const cl_image_format imgFormat = {sharedSurfaceInfo.channelOrder, sharedSurfaceInfo.channelType};
-    ze_image_handle_t imageHandle{};
-    const auto ret = createSharedImage(context, l0imageDesc, imgFormat, baseImageHandle, imageHandle);
-    if (ret != ZE_RESULT_SUCCESS) {
+    ze_result_t ret = ZE_RESULT_SUCCESS;
+    auto image = createSharedImage(context, flags, l0imageDesc, imgFormat, baseImageHandle, ret);
+    if (image == nullptr) {
         errorCode.set(L0ToClResultMapper(ret));
         return nullptr;
     }
     sharedFd.release();
 
-    auto image = createSharedImageObject(context, flags, imageHandle, baseImageHandle, imgFormat);
     image->setSharingHandler(new VASurface(sharingFunctions, *surface, context->getInteropUserSyncEnabled()));
 
     return image;

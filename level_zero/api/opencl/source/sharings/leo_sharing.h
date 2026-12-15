@@ -24,8 +24,8 @@ class MemObj;
 
 ze_external_memory_import_fd_t createOpaqueFdImportDesc(int fd);
 ze_external_memory_import_win32_handle_t createWin32HandleImportDesc(void *sharedHandle);
-ze_result_t createSharedImage(Context *context, ze_image_desc_t &imageDesc, const cl_image_format &imageFormat,
-                              ze_image_handle_t baseImageHandle, ze_image_handle_t &imageHandle);
+Image *createSharedImage(Context *context, cl_mem_flags flags, ze_image_desc_t &imageDesc, const cl_image_format &imageFormat,
+                         ze_image_handle_t baseImageHandle, ze_result_t &result);
 Image *createSharedImageObject(Context *context, cl_mem_flags flags, ze_image_handle_t imageHandle, ze_image_handle_t baseImageHandle,
                                const cl_image_format &imageFormat);
 

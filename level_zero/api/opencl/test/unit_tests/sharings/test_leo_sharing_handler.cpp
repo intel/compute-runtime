@@ -406,11 +406,11 @@ TEST_F(SharingHandlerFixture, givenBaseImageWhenSharedImageViewCreationFailsThen
     imageDesc.height = 4u;
     imageDesc.depth = 1u;
     const cl_image_format imageFormat{CL_R, CL_UNORM_INT8};
-    ze_image_handle_t imageHandle = nullptr;
+    ze_result_t result = ZE_RESULT_SUCCESS;
 
-    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, createSharedImage(leoContext.get(), imageDesc, imageFormat, baseImageHandle, imageHandle));
+    EXPECT_EQ(nullptr, createSharedImage(leoContext.get(), CL_MEM_READ_WRITE, imageDesc, imageFormat, baseImageHandle, result));
 
-    EXPECT_EQ(nullptr, imageHandle);
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, result);
     EXPECT_EQ(1u, baseImageDestroyCount);
     EXPECT_EQ(nullptr, imageDesc.pNext);
 }

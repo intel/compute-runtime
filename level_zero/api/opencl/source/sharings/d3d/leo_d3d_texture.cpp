@@ -245,13 +245,12 @@ Image *D3DTexture<D3D>::create2d(Context *context, D3DTexture2d *d3dTexture, cl_
     const auto [clChannelOrder, clChannelType] = dxgiToOpenCLImageFormat(textureDesc.Format, imagePlane);
     const cl_image_format imageFormat{clChannelOrder, clChannelType};
 
-    ze_image_handle_t imageHandle{};
-    const auto ret = createSharedImage(context, l0imageDesc, imageFormat, baseImageHandle, imageHandle);
-    if (ret != ZE_RESULT_SUCCESS) {
+    ze_result_t ret = ZE_RESULT_SUCCESS;
+    auto image = createSharedImage(context, flags, l0imageDesc, imageFormat, baseImageHandle, ret);
+    if (image == nullptr) {
         return releaseOnFailure(ret);
     }
 
-    auto image = createSharedImageObject(context, flags, imageHandle, baseImageHandle, imageFormat);
     image->setSharingHandler(new D3DTexture<D3D>(context, d3dTexture, subresource, textureStaging, sharedResource));
     return image;
 }
@@ -298,9 +297,9 @@ Image *D3DTexture<D3D>::create3d(Context *context, D3DTexture3d *d3dTexture, cl_
     const auto [clChannelOrder, clChannelType] = dxgiToOpenCLImageFormat(textureDesc.Format, ImagePlane::noPlane);
     const cl_image_format imageFormat{clChannelOrder, clChannelType};
 
-    ze_image_handle_t imageHandle{};
-    const auto ret = createSharedImage(context, l0imageDesc, imageFormat, nullptr, imageHandle);
-    if (ret != ZE_RESULT_SUCCESS) {
+    ze_result_t ret = ZE_RESULT_SUCCESS;
+    auto image = createSharedImage(context, flags, l0imageDesc, imageFormat, nullptr, ret);
+    if (image == nullptr) {
         if (!sharedResource) {
             sharingFcns->release(textureStaging);
         }
@@ -308,7 +307,6 @@ Image *D3DTexture<D3D>::create3d(Context *context, D3DTexture3d *d3dTexture, cl_
         return nullptr;
     }
 
-    auto image = createSharedImageObject(context, flags, imageHandle, nullptr, imageFormat);
     image->setSharingHandler(new D3DTexture<D3D>(context, d3dTexture, subresource, textureStaging, sharedResource));
     return image;
 }

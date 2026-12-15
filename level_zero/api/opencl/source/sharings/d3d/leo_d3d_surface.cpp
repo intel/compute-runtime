@@ -117,9 +117,9 @@ Image *D3DSurface::create(Context *context, cl_dx9_surface_info_khr *surfaceInfo
         l0imageDesc.pNext = &l0imagePlanarDesc;
     }
 
-    ze_image_handle_t imageHandle{};
-    const auto ret = createSharedImage(context, l0imageDesc, imgFormat, baseImageHandle, imageHandle);
-    if (ret != ZE_RESULT_SUCCESS) {
+    ze_result_t ret = ZE_RESULT_SUCCESS;
+    auto image = createSharedImage(context, flags, l0imageDesc, imgFormat, baseImageHandle, ret);
+    if (image == nullptr) {
         if (surfaceStaging != nullptr) {
             sharingFcns->release(surfaceStaging);
         }
@@ -127,7 +127,6 @@ Image *D3DSurface::create(Context *context, cl_dx9_surface_info_khr *surfaceInfo
         return nullptr;
     }
 
-    auto image = createSharedImageObject(context, flags, imageHandle, baseImageHandle, imgFormat);
     image->setSharingHandler(new D3DSurface(context, surfaceInfo, surfaceStaging, plane, imagePlane, adapterType, isSharedResource, lockable));
     return image;
 }

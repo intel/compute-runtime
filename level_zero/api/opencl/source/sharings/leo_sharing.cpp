@@ -35,8 +35,8 @@ ze_external_memory_import_win32_handle_t createWin32HandleImportDesc(void *share
     return importDesc;
 }
 
-ze_result_t createSharedImage(Context *context, ze_image_desc_t &imageDesc, const cl_image_format &imageFormat,
-                              ze_image_handle_t baseImageHandle, ze_image_handle_t &imageHandle) {
+Image *createSharedImage(Context *context, cl_mem_flags flags, ze_image_desc_t &imageDesc, const cl_image_format &imageFormat,
+                         ze_image_handle_t baseImageHandle, ze_result_t &result) {
     Image::clToL0ImageFormat(imageDesc.format, imageFormat.image_channel_order, imageFormat.image_channel_data_type);
 
     ze_srgb_ext_desc_t srgbExtDesc{ZE_STRUCTURE_TYPE_SRGB_EXT_DESC, imageDesc.pNext, Image::isSRGB(imageFormat.image_channel_order)};
@@ -44,13 +44,17 @@ ze_result_t createSharedImage(Context *context, ze_image_desc_t &imageDesc, cons
 
     auto l0Context = context->getL0ContextHandle();
     auto l0Device = context->getClDevice()->getL0Handle();
-    const auto result = baseImageHandle ? zeImageViewCreateExp(l0Context, l0Device, &imageDesc, baseImageHandle, &imageHandle)
-                                        : zeImageCreate(l0Context, l0Device, &imageDesc, &imageHandle);
+    ze_image_handle_t imageHandle{};
+    result = baseImageHandle ? zeImageViewCreateExp(l0Context, l0Device, &imageDesc, baseImageHandle, &imageHandle)
+                             : zeImageCreate(l0Context, l0Device, &imageDesc, &imageHandle);
     imageDesc.pNext = srgbExtDesc.pNext;
-    if (result != ZE_RESULT_SUCCESS && baseImageHandle != nullptr) {
-        zeImageDestroy(baseImageHandle);
+    if (result != ZE_RESULT_SUCCESS) {
+        if (baseImageHandle != nullptr) {
+            zeImageDestroy(baseImageHandle);
+        }
+        return nullptr;
     }
-    return result;
+    return createSharedImageObject(context, flags, imageHandle, baseImageHandle, imageFormat);
 }
 
 Image *createSharedImageObject(Context *context, cl_mem_flags flags, ze_image_handle_t imageHandle, ze_image_handle_t baseImageHandle,
