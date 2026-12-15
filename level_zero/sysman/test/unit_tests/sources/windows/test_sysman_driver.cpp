@@ -165,6 +165,12 @@ TEST_F(SysmanDriverHandleTest,
     result = zesDriverGetExtensionFunctionAddress(driverHandle->toHandle(), "zesIntelDeviceMemoryGetPageOfflineStateExp2", &funPtr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
 
+    result = zesDriverGetExtensionFunctionAddress(driverHandle->toHandle(), "zesIntelDriverRescanDevicesExp", &funPtr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    result = zesDriverGetExtensionFunctionAddress(driverHandle->toHandle(), "zesIntelDriverRescanDevicesExp2", &funPtr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
     result = zesDriverGetExtensionFunctionAddress(driverHandle->toHandle(), "zesIntelDeviceGetPowerOffReasonExp", &funPtr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
 
@@ -191,7 +197,7 @@ using SysmanRescanDriverHandleTest = SysmanDriverHandleTest;
 
 TEST_F(SysmanRescanDriverHandleTest, GivenWddmDriverWhenCallingGetDeviceRescanThenUnsupportedFeatureIsReturned) {
     uint32_t count = 0;
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, driverHandle->getDeviceRescan(&count, nullptr));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, driverHandle->getDeviceRescan(DeviceRescanMode::existingDevices, &count, nullptr));
 }
 
 TEST_F(SysmanRescanDriverHandleTest, GivenNullOsSysmanDriverWhenCallingGetDeviceRescanThenUninitializedIsReturned) {
@@ -199,7 +205,7 @@ TEST_F(SysmanRescanDriverHandleTest, GivenNullOsSysmanDriverWhenCallingGetDevice
     driverHandle->pOsSysmanDriver = nullptr;
 
     uint32_t count = 0;
-    EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, driverHandle->getDeviceRescan(&count, nullptr));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, driverHandle->getDeviceRescan(DeviceRescanMode::existingDevices, &count, nullptr));
 
     driverHandle->pOsSysmanDriver = savedOsSysmanDriver;
 }

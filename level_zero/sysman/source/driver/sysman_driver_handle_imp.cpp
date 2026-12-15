@@ -50,6 +50,7 @@ void *getSysmanExtensionFunctionAddress(const std::string &functionName) {
     RETURN_FUNC_PTR_IF_EXIST(zesIntelDeviceMemoryGetPageOfflineStateExp);
     RETURN_FUNC_PTR_IF_EXIST(zesIntelDeviceMemoryGetPageOfflineStateExp2);
     RETURN_FUNC_PTR_IF_EXIST(zesIntelDriverRescanDevicesExp);
+    RETURN_FUNC_PTR_IF_EXIST(zesIntelDriverRescanDevicesExp2);
     RETURN_FUNC_PTR_IF_EXIST(zesIntelDeviceGetPowerOffReasonExp);
     RETURN_FUNC_PTR_IF_EXIST(zesIntelEngineStartActivityCollectionExp);
     RETURN_FUNC_PTR_IF_EXIST(zesIntelEngineStopActivityCollectionExp);
@@ -410,13 +411,17 @@ ze_result_t SysmanDriverHandleImp::enumInfoLogs(uint32_t *pCount, zes_info_log_h
     return pOsSysmanDriver->enumInfoLogs(pCount, phInfoLogs);
 }
 
-ze_result_t SysmanDriverHandleImp::getDeviceRescan(uint32_t *pCount, zes_device_handle_t *phDevices) {
+ze_result_t SysmanDriverHandleImp::getDeviceRescan(DeviceRescanMode mode, uint32_t *pCount, zes_device_handle_t *phDevices) {
     std::lock_guard<std::mutex> lock(rescanMutex);
 
     if (pOsSysmanDriver == nullptr) {
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr,
                      "%s", "Os Sysman Driver Not initialized\n");
         return ZE_RESULT_ERROR_UNINITIALIZED;
+    }
+
+    if (mode == DeviceRescanMode::allDevices) {
+        return ZE_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
     }
 
     return pOsSysmanDriver->rescanDevices(this, pCount, phDevices);

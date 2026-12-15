@@ -151,10 +151,20 @@ ze_result_t ZE_APICALL zesIntelDevicePciLinkSpeedUpdateExp(
 ///////////////////////////////////////////////////////////////////////////////
 /// @brief Driver device rescan extension Version(s)
 typedef enum _zes_intel_driver_rescan_devices_exp_version_t {
-    ZES_INTEL_DRIVER_RESCAN_DEVICES_EXP_VERSION_1_0 = ZE_MAKE_VERSION(1, 0),     ///< version 1.0
-    ZES_INTEL_DRIVER_RESCAN_DEVICES_EXP_VERSION_CURRENT = ZE_MAKE_VERSION(1, 0), ///< latest known version
+    ZES_INTEL_DRIVER_RESCAN_DEVICES_EXP_VERSION_1_0 = ZE_MAKE_VERSION(1, 0),                               ///< version 1.0
+    ZES_INTEL_DRIVER_RESCAN_DEVICES_EXP_VERSION_1_1 = ZE_MAKE_VERSION(1, 1),                               ///< version 1.1, adds ::zesIntelDriverRescanDevicesExp2 and ::zes_intel_device_rescan_mode_exp_t
+    ZES_INTEL_DRIVER_RESCAN_DEVICES_EXP_VERSION_CURRENT = ZES_INTEL_DRIVER_RESCAN_DEVICES_EXP_VERSION_1_1, ///< latest known version
     ZES_INTEL_DRIVER_RESCAN_DEVICES_EXP_VERSION_FORCE_UINT32 = 0x7fffffff
 } zes_intel_driver_rescan_devices_exp_version_t;
+
+///////////////////////////////////////////////////////////////////////////////
+/// @brief Supported device rescan modes
+typedef enum _zes_intel_device_rescan_mode_exp_t {
+    ZES_INTEL_DEVICE_RESCAN_MODE_EXP_EXISTING_DEVICES = 0, ///< Only refresh the devices already known to the sysman driver instance.
+    ZES_INTEL_DEVICE_RESCAN_MODE_EXP_ALL_DEVICES = 1,      ///< Refresh the known devices and also discover the devices that have
+                                                           ///< appeared since the previous discovery.
+    ZES_INTEL_DEVICE_RESCAN_MODE_EXP_FORCE_UINT32 = 0x7fffffff
+} zes_intel_device_rescan_mode_exp_t;
 
 ///////////////////////////////////////////////////////////////////////////////
 /// @brief Rescan the sysman devices within a sysman driver
@@ -163,6 +173,8 @@ typedef enum _zes_intel_driver_rescan_devices_exp_version_t {
 ///     - This function refreshes the devices of a sysman driver instance. Call it after an
 ///       external event that can change the set of devices, or the PCI address of a device,
 ///       such as a device reset, a hot-plug, a hot-unplug etc.
+///     - This function is equivalent to ::zesIntelDriverRescanDevicesExp2 with
+///       ::ZES_INTEL_DEVICE_RESCAN_MODE_EXP_EXISTING_DEVICES mode.
 ///     - The count reported by this function is the number of devices present in the system.
 ///       It can differ from the count returned by a previous call to ::zesDeviceGet.
 ///     - A device that is still present keeps its handle, and the handles of its components,
@@ -201,6 +213,60 @@ ze_result_t ZE_APICALL zesIntelDriverRescanDevicesExp(
     zes_device_handle_t *phDevices ///< [in,out][optional][range(0, *pCount)] array of handle of sysman devices.
                                    ///< if count is less than the number of sysman devices available, then
                                    ///< driver shall only retrieve that number of sysman devices.
+);
+
+///////////////////////////////////////////////////////////////////////////////
+/// @brief Rescan the sysman devices within a sysman driver, version 2
+///
+/// @details
+///     - This function refreshes the devices of a sysman driver instance based on the rescan
+///       mode. Call it after an external event that can change the set of devices, or the PCI
+///       address of a device, such as a device reset, a hot-plug, a hot-unplug etc.
+///     - The count reported by this function is the number of devices found by the rescan.
+///       It can differ from the count returned by a previous call to ::zesDeviceGet.
+///     - In ::ZES_INTEL_DEVICE_RESCAN_MODE_EXP_EXISTING_DEVICES mode, a device that has appeared
+///       since the previous discovery is neither discovered nor returned.
+///     - A device that is still present keeps its handle, and the handles of its components,
+///       valid. A device that is no longer present is not returned by this function or by any
+///       subsequent call to ::zesDeviceGet, and its handle and the handles of its components
+///       become invalid and must not be used by the application.
+///     - The handles returned are those of the devices managed by this sysman driver instance
+///       after the rescan. Subsequent calls to ::zesDeviceGet return the same handles, in the
+///       same order, until the next call to this function.
+///     - This function blocks until the rescan has completed. The application must not call it
+///       from simultaneous threads with the same sysman driver handle, and while it is
+///       executing must not call any other sysman function with that driver handle or with any
+///       device or component handle retrieved from it. Any concurrent call may return stale or
+///       incorrect data.
+///
+/// @returns
+///     - ::ZE_RESULT_SUCCESS
+///     - ::ZE_RESULT_ERROR_UNINITIALIZED
+///     - ::ZE_RESULT_ERROR_UNKNOWN
+///         + There were problems discovering the devices present in the system.
+///     - ::ZE_RESULT_ERROR_UNSUPPORTED_FEATURE
+///         + The sysman driver instance does not support rescanning devices.
+///     - ::ZE_RESULT_ERROR_UNSUPPORTED_ENUMERATION
+///         + The sysman driver instance does not support the requested rescan mode.
+///     - ::ZE_RESULT_ERROR_DEPENDENCY_UNAVAILABLE
+///     - ::ZE_RESULT_ERROR_INVALID_NULL_HANDLE
+///         + `nullptr == hDriver`
+///     - ::ZE_RESULT_ERROR_INVALID_ENUMERATION
+///         + `::ZES_INTEL_DEVICE_RESCAN_MODE_EXP_ALL_DEVICES < mode`
+///     - ::ZE_RESULT_ERROR_INVALID_NULL_POINTER
+///         + `nullptr == pCount`
+ze_result_t ZE_APICALL zesIntelDriverRescanDevicesExp2(
+    zes_driver_handle_t hDriver,             ///< [in] handle of the sysman driver instance
+    zes_intel_device_rescan_mode_exp_t mode, ///< [in] rescan mode
+    uint32_t *pCount,                        ///< [in,out] pointer to the number of sysman devices.
+                                             ///< if count is zero, then the driver shall update the value with the
+                                             ///< total number of sysman devices available.
+                                             ///< if count is greater than the number of sysman devices available, then
+                                             ///< the driver shall update the value with the correct number of sysman
+                                             ///< devices available.
+    zes_device_handle_t *phDevices           ///< [in,out][optional][range(0, *pCount)] array of handle of sysman devices.
+                                             ///< if count is less than the number of sysman devices available, then
+                                             ///< driver shall only retrieve that number of sysman devices.
 );
 
 ///////////////////////////////////////////////////////////////////////////////

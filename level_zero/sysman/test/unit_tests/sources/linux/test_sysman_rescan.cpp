@@ -374,9 +374,15 @@ TEST_F(SysmanRescanDriverHandleTest, GivenNullOsSysmanDriverWhenCallingGetDevice
     pSysmanDriverHandleImp->pOsSysmanDriver = nullptr;
 
     uint32_t count = 0;
-    EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, pSysmanDriverHandleImp->getDeviceRescan(&count, nullptr));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, pSysmanDriverHandleImp->getDeviceRescan(DeviceRescanMode::existingDevices, &count, nullptr));
 
     pSysmanDriverHandleImp->pOsSysmanDriver = savedOsSysmanDriver;
+}
+
+TEST_F(SysmanRescanDriverHandleTest, GivenAllDevicesModeWhenCallingGetDeviceRescanThenUnsupportedEnumerationIsReturnedAndCountIsNotUpdated) {
+    uint32_t count = 0;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_ENUMERATION, pSysmanDriverHandleImp->getDeviceRescan(DeviceRescanMode::allDevices, &count, nullptr));
+    EXPECT_EQ(0u, count);
 }
 
 TEST_F(SysmanRescanDriverHandleTest, GivenCountZeroAndNonNullDevicesWhenCallingGetDeviceRescanThenDiscoveryLoopRunsAndDeviceCountIsReturned) {
@@ -391,7 +397,7 @@ TEST_F(SysmanRescanDriverHandleTest, GivenCountZeroAndNonNullDevicesWhenCallingG
 
     uint32_t count = 0;
     zes_device_handle_t handle = nullptr;
-    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(&count, &handle));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(DeviceRescanMode::existingDevices, &count, &handle));
     EXPECT_EQ(0u, count);
     EXPECT_EQ(0u, pMockOsSysmanDriver->updateHwDeviceIdCalled);
 }
@@ -404,7 +410,7 @@ TEST_F(SysmanRescanDriverHandleTest, GivenCountZeroAndNullDevicesWhenCallingGetD
     setupSingleDiscoveredDevice("0000:03:00.0");
 
     uint32_t count = 0;
-    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(&count, nullptr));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(DeviceRescanMode::existingDevices, &count, nullptr));
     EXPECT_EQ(1u, count);
 }
 
@@ -419,7 +425,7 @@ TEST_F(SysmanRescanDriverHandleTest, GivenGetPciBdfFailsWhenCallingGetDeviceResc
 
     uint32_t count = 1;
     std::vector<zes_device_handle_t> handles(count, nullptr);
-    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, pSysmanDriverHandleImp->getDeviceRescan(&count, handles.data()));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, pSysmanDriverHandleImp->getDeviceRescan(DeviceRescanMode::existingDevices, &count, handles.data()));
 }
 
 TEST_F(SysmanRescanDriverHandleTest, GivenGetPciUuidFailsAndNoKnownDeviceAtBdfWhenCallingGetDeviceRescanThenDeviceIsSkipped) {
@@ -433,7 +439,7 @@ TEST_F(SysmanRescanDriverHandleTest, GivenGetPciUuidFailsAndNoKnownDeviceAtBdfWh
 
     uint32_t count = 1;
     std::vector<zes_device_handle_t> handles(count, nullptr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(&count, handles.data()));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(DeviceRescanMode::existingDevices, &count, handles.data()));
     EXPECT_EQ(0u, pMockOsSysmanDriver->updateHwDeviceIdCalled);
 }
 
@@ -455,7 +461,7 @@ TEST_F(SysmanRescanDriverHandleTest, GivenGetPciUuidFailsAndKnownDeviceAtBdfWhen
 
     uint32_t count = 1;
     std::vector<zes_device_handle_t> handles(count, nullptr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(&count, handles.data()));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(DeviceRescanMode::existingDevices, &count, handles.data()));
     EXPECT_EQ(1u, pMockOsSysmanDriver->updateHwDeviceIdCalled);
     EXPECT_EQ(1u, pMockOsSysman->updateBdfDependentDataCalled);
 
@@ -473,11 +479,11 @@ TEST_F(SysmanRescanDriverHandleTest, GivenGetPciUuidFailsAndUnparsableBdfWhenCal
     pMockOsSysmanDriver->mockGetPciUuidResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
 
     uint32_t count = 0;
-    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(&count, nullptr));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(DeviceRescanMode::existingDevices, &count, nullptr));
     EXPECT_EQ(1u, count);
 
     std::vector<zes_device_handle_t> handles(count, nullptr);
-    EXPECT_EQ(ZE_RESULT_ERROR_DEPENDENCY_UNAVAILABLE, pSysmanDriverHandleImp->getDeviceRescan(&count, handles.data()));
+    EXPECT_EQ(ZE_RESULT_ERROR_DEPENDENCY_UNAVAILABLE, pSysmanDriverHandleImp->getDeviceRescan(DeviceRescanMode::existingDevices, &count, handles.data()));
     EXPECT_EQ(0u, pMockOsSysmanDriver->updateHwDeviceIdCalled);
 }
 
@@ -493,7 +499,7 @@ TEST_F(SysmanRescanDriverHandleTest, GivenUnknownPciUuidWhenCallingGetDeviceResc
 
     uint32_t count = 1;
     std::vector<zes_device_handle_t> handles(count, nullptr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(&count, handles.data()));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(DeviceRescanMode::existingDevices, &count, handles.data()));
     EXPECT_EQ(0u, pMockOsSysmanDriver->updateHwDeviceIdCalled);
 }
 
@@ -524,7 +530,7 @@ TEST_F(SysmanRescanDriverHandleTest, GivenBdfChangedForCachedUuidWhenCallingGetD
 
     uint32_t count = 1;
     std::vector<zes_device_handle_t> handles(count, nullptr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(&count, handles.data()));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(DeviceRescanMode::existingDevices, &count, handles.data()));
     EXPECT_EQ(1u, pMockOsSysmanDriver->updateHwDeviceIdCalled);
     EXPECT_EQ(1u, pMockOsSysman->updateBdfDependentDataCalled);
 
@@ -552,7 +558,7 @@ TEST_F(SysmanRescanDriverHandleTest, GivenBdfChangedForCachedUuidWhenCallingGetD
 
     uint32_t count = 1;
     std::vector<zes_device_handle_t> handles(count, nullptr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(&count, handles.data()));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(DeviceRescanMode::existingDevices, &count, handles.data()));
     ASSERT_EQ(1u, pMockOsSysmanDriver->updateHwDeviceIdCalled);
 
     EXPECT_EQ(uuidDeviceMapAtInit, pSysmanDriverHandleImp->getUuidDeviceMap());
@@ -578,7 +584,7 @@ TEST_F(SysmanRescanDriverHandleTest, GivenUpdateHwDeviceIdFailsForRelocatedDevic
 
     uint32_t count = 1;
     std::vector<zes_device_handle_t> handles(count, nullptr);
-    EXPECT_EQ(ZE_RESULT_ERROR_DEVICE_LOST, pSysmanDriverHandleImp->getDeviceRescan(&count, handles.data()));
+    EXPECT_EQ(ZE_RESULT_ERROR_DEVICE_LOST, pSysmanDriverHandleImp->getDeviceRescan(DeviceRescanMode::existingDevices, &count, handles.data()));
 
     pSysmanDeviceImp->pOsSysman = pOrigOsSysman;
 }
@@ -600,7 +606,7 @@ TEST_F(SysmanRescanDriverHandleTest, GivenUpdateBdfDependentDataFailsForRelocate
 
     uint32_t count = 1;
     std::vector<zes_device_handle_t> handles(count, nullptr);
-    EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, pSysmanDriverHandleImp->getDeviceRescan(&count, handles.data()));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, pSysmanDriverHandleImp->getDeviceRescan(DeviceRescanMode::existingDevices, &count, handles.data()));
 
     pSysmanDeviceImp->pOsSysman = pOrigOsSysman;
 }
@@ -623,11 +629,11 @@ TEST_F(SysmanRescanDriverHandleTest, GivenBdfUnchangedForCachedUuidWhenCallingGe
 
     uint32_t count = 1;
     std::vector<zes_device_handle_t> handles(count, nullptr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(&count, handles.data()));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(DeviceRescanMode::existingDevices, &count, handles.data()));
     ASSERT_EQ(1u, pMockOsSysmanDriver->updateHwDeviceIdCalled);
 
     count = 1;
-    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(&count, handles.data()));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(DeviceRescanMode::existingDevices, &count, handles.data()));
     EXPECT_EQ(2u, pMockOsSysmanDriver->updateHwDeviceIdCalled);
     EXPECT_EQ(2u, pMockOsSysman->updateBdfDependentDataCalled);
 
@@ -652,7 +658,7 @@ TEST_F(SysmanRescanDriverHandleTest, GivenKnownDeviceNotDiscoveredWhenCallingGet
 
     uint32_t count = 1;
     zes_device_handle_t handle = nullptr;
-    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(&count, &handle));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(DeviceRescanMode::existingDevices, &count, &handle));
     EXPECT_EQ(0u, count);
     EXPECT_EQ(nullptr, handle);
 
@@ -676,7 +682,7 @@ TEST_F(SysmanRescanDriverHandleTest, GivenLostDeviceHandleWhenCallingSysmanApiTh
 
     uint32_t count = 1;
     zes_device_handle_t handle = nullptr;
-    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(&count, &handle));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(DeviceRescanMode::existingDevices, &count, &handle));
     ASSERT_TRUE(pSysmanDriverHandleImp->isLostSysmanDevice(pSysmanDevice));
 
     zes_device_handle_t staleHandle = pSysmanDevice->toHandle();
@@ -703,7 +709,7 @@ TEST_F(SysmanRescanDriverHandleTest, GivenLostDeviceHandleWhenListeningForEvents
 
     uint32_t count = 1;
     zes_device_handle_t handle = nullptr;
-    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(&count, &handle));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(DeviceRescanMode::existingDevices, &count, &handle));
     ASSERT_TRUE(pSysmanDriverHandleImp->isLostSysmanDevice(pSysmanDevice));
 
     zes_device_handle_t staleHandle = pSysmanDevice->toHandle();
@@ -721,11 +727,11 @@ TEST_F(SysmanRescanDriverHandleTest, GivenAllDevicesLostWhenCallingGetDeviceResc
 
     uint32_t count = 1;
     zes_device_handle_t handle = nullptr;
-    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(&count, &handle));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(DeviceRescanMode::existingDevices, &count, &handle));
     ASSERT_TRUE(pSysmanDriverHandleImp->sysmanDevices.empty());
 
     count = 0;
-    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(&count, nullptr));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(DeviceRescanMode::existingDevices, &count, nullptr));
     EXPECT_EQ(1u, count);
 }
 
@@ -753,7 +759,7 @@ TEST_F(SysmanRescanDriverHandleTest, GivenDeviceRelocatedWhenCallingGetDeviceRes
 
     uint32_t count = 1;
     std::vector<zes_device_handle_t> handles(count, nullptr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(&count, handles.data()));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(DeviceRescanMode::existingDevices, &count, handles.data()));
     ASSERT_EQ(1u, pMockOsSysmanDriver->updateHwDeviceIdCalled);
 
     EXPECT_EQ(nullptr, LinuxSysmanDriverImp::getSysmanDeviceByPciBusInfo(pSysmanDriverHandleImp, oldBusInfo));
@@ -867,7 +873,7 @@ TEST_F(SysmanRescanDriverHandleTest, GivenKnownUuidWhenCallingGetDeviceRescanThe
 
     uint32_t count = 1;
     std::vector<zes_device_handle_t> handles(count, nullptr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(&count, handles.data()));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(DeviceRescanMode::existingDevices, &count, handles.data()));
     ASSERT_EQ(1u, pMockOsSysmanDriver->updateHwDeviceIdCalled);
     EXPECT_EQ("0000:ab:00.0", pMockOsSysmanDriver->lastUpdateHwDeviceIdPciPath);
 
@@ -947,7 +953,7 @@ TEST_F(SysmanRescanPciUuidReadAtInitTest, GivenCardNodeRenumberedToAnotherGpuBef
 
     uint32_t count = 1;
     zes_device_handle_t handle = nullptr;
-    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(&count, &handle));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(DeviceRescanMode::existingDevices, &count, &handle));
     EXPECT_EQ(1u, count);
     EXPECT_EQ(pSysmanDevice->toHandle(), handle);
     EXPECT_EQ(1u, pMockOsSysmanDriver->updateHwDeviceIdCalled);
@@ -980,11 +986,11 @@ TEST_F(SysmanRescanTwoDevicesTest, GivenFirstDeviceLostWhenCallingGetDeviceResca
     pMockOsSysmanDriver->mockPciUuid = mockRescanPciUuid;
 
     uint32_t count = 0;
-    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(&count, nullptr));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(DeviceRescanMode::existingDevices, &count, nullptr));
     EXPECT_EQ(1u, count);
 
     std::vector<zes_device_handle_t> handles(count, nullptr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(&count, handles.data()));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(DeviceRescanMode::existingDevices, &count, handles.data()));
     ASSERT_EQ(1u, count);
     EXPECT_EQ(pSurvivingDevice->toHandle(), handles[0]);
     ASSERT_EQ(1u, pSysmanDriverHandleImp->sysmanDevices.size());
@@ -1014,11 +1020,11 @@ TEST_F(SysmanRescanTwoDevicesTest, GivenDeviceInSurvivabilityModeWhenCallingGetD
     pSurvivabilityDevice->isDeviceInSurvivabilityMode = true;
 
     uint32_t count = 0;
-    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(&count, nullptr));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(DeviceRescanMode::existingDevices, &count, nullptr));
     EXPECT_EQ(2u, count);
 
     std::vector<zes_device_handle_t> handles(count, nullptr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(&count, handles.data()));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanDriverHandleImp->getDeviceRescan(DeviceRescanMode::existingDevices, &count, handles.data()));
     ASSERT_EQ(2u, count);
     EXPECT_EQ(pDiscoveredDevice->toHandle(), handles[0]);
     EXPECT_EQ(pSurvivabilityDevice->toHandle(), handles[1]);
@@ -1100,7 +1106,7 @@ TEST_F(SysmanRescanTwoDevicesTest, GivenTwoDevicesSwappedBdfsWhenReinitializingT
 
 using SysmanRescanApiTest = SysmanDeviceFixture;
 
-TEST_F(SysmanRescanApiTest, GivenSysmanOnlyInitWhenCallingRescanEntrypointThenDriverHandleIsInvoked) {
+TEST_F(SysmanRescanApiTest, GivenSysmanOnlyInitWhenCallingRescanExp2EntrypointThenDriverHandleIsInvoked) {
     VariableBackup<const char *> pciDevicesDirectoryBackup(&Os::pciDevicesDirectory, "/");
     VariableBackup<std::map<std::string, std::vector<std::string>>> directoryFilesMapBackup(&NEO::directoryFilesMap);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, [](const char *pathname, int flags) -> int {
@@ -1111,23 +1117,35 @@ TEST_F(SysmanRescanApiTest, GivenSysmanOnlyInitWhenCallingRescanEntrypointThenDr
     NEO::directoryFilesMap[Os::pciDevicesDirectory].push_back("/pci-0000:03:00.0-render");
 
     uint32_t count = 0;
-    EXPECT_EQ(ZE_RESULT_SUCCESS, zesIntelDriverRescanDevicesExp(driverHandle->toHandle(), &count, nullptr));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesIntelDriverRescanDevicesExp2(driverHandle->toHandle(), ZES_INTEL_DEVICE_RESCAN_MODE_EXP_EXISTING_DEVICES, &count, nullptr));
     EXPECT_EQ(1u, count);
 }
 
-TEST_F(SysmanRescanApiTest, GivenSysmanInitFromCoreWhenCallingRescanEntrypointThenUnsupportedFeatureIsReturned) {
+TEST_F(SysmanRescanApiTest, GivenSysmanInitFromCoreWhenCallingRescanExp2EntrypointThenUnsupportedFeatureIsReturned) {
     VariableBackup<bool> sysmanInitFromCoreBackup(&L0::sysmanInitFromCore, true);
 
     uint32_t count = 0;
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesIntelDriverRescanDevicesExp(driverHandle->toHandle(), &count, nullptr));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesIntelDriverRescanDevicesExp2(driverHandle->toHandle(), ZES_INTEL_DEVICE_RESCAN_MODE_EXP_EXISTING_DEVICES, &count, nullptr));
 }
 
-TEST_F(SysmanRescanApiTest, GivenNeitherInitFlagSetWhenCallingRescanEntrypointThenUninitializedIsReturned) {
+TEST_F(SysmanRescanApiTest, GivenNeitherInitFlagSetWhenCallingRescanExp2EntrypointThenUninitializedIsReturned) {
     VariableBackup<bool> sysmanInitFromCoreBackup(&L0::sysmanInitFromCore, false);
     VariableBackup<bool> sysmanOnlyInitBackup(&L0::Sysman::sysmanOnlyInit, false);
 
     uint32_t count = 0;
-    EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, zesIntelDriverRescanDevicesExp(driverHandle->toHandle(), &count, nullptr));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, zesIntelDriverRescanDevicesExp2(driverHandle->toHandle(), ZES_INTEL_DEVICE_RESCAN_MODE_EXP_EXISTING_DEVICES, &count, nullptr));
+}
+
+TEST_F(SysmanRescanApiTest, GivenAllDevicesModeWhenCallingRescanExp2EntrypointThenUnsupportedEnumerationIsReturned) {
+    uint32_t count = 0;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_ENUMERATION, zesIntelDriverRescanDevicesExp2(driverHandle->toHandle(), ZES_INTEL_DEVICE_RESCAN_MODE_EXP_ALL_DEVICES, &count, nullptr));
+    EXPECT_EQ(0u, count);
+}
+
+TEST_F(SysmanRescanApiTest, GivenInvalidModeWhenCallingRescanExp2EntrypointThenInvalidEnumerationIsReturned) {
+    uint32_t count = 0;
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ENUMERATION, zesIntelDriverRescanDevicesExp2(driverHandle->toHandle(), ZES_INTEL_DEVICE_RESCAN_MODE_EXP_FORCE_UINT32, &count, nullptr));
+    EXPECT_EQ(0u, count);
 }
 
 class SysmanRescanEndToEndTest : public SysmanDeviceFixture {

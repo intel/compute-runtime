@@ -46,14 +46,23 @@ ze_result_t ZE_APICALL zesIntelDeviceMemoryGetPageOfflineStateExp2(zes_device_ha
     }
 }
 
-ze_result_t ZE_APICALL zesIntelDriverRescanDevicesExp(zes_driver_handle_t hDriver, uint32_t *pCount, zes_device_handle_t *phDevices) {
+ze_result_t ZE_APICALL zesIntelDriverRescanDevicesExp2(zes_driver_handle_t hDriver, zes_intel_device_rescan_mode_exp_t mode, uint32_t *pCount, zes_device_handle_t *phDevices) {
     if (L0::sysmanInitFromCore) {
         return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
     } else if (L0::Sysman::sysmanOnlyInit) {
-        return L0::Sysman::SysmanDriverHandle::fromHandle(hDriver)->getDeviceRescan(pCount, phDevices);
+        if (mode > ZES_INTEL_DEVICE_RESCAN_MODE_EXP_ALL_DEVICES) {
+            return ZE_RESULT_ERROR_INVALID_ENUMERATION;
+        }
+        const auto rescanMode = (mode == ZES_INTEL_DEVICE_RESCAN_MODE_EXP_ALL_DEVICES) ? L0::Sysman::DeviceRescanMode::allDevices
+                                                                                       : L0::Sysman::DeviceRescanMode::existingDevices;
+        return L0::Sysman::SysmanDriverHandle::fromHandle(hDriver)->getDeviceRescan(rescanMode, pCount, phDevices);
     } else {
         return ZE_RESULT_ERROR_UNINITIALIZED;
     }
+}
+
+ze_result_t ZE_APICALL zesIntelDriverRescanDevicesExp(zes_driver_handle_t hDriver, uint32_t *pCount, zes_device_handle_t *phDevices) {
+    return L0::zesIntelDriverRescanDevicesExp2(hDriver, ZES_INTEL_DEVICE_RESCAN_MODE_EXP_EXISTING_DEVICES, pCount, phDevices);
 }
 
 ze_result_t ZE_APICALL zesIntelDeviceGetPowerOffReasonExp(zes_device_handle_t hDevice, zes_intel_device_power_off_reason_exp_t *pReason) {
@@ -148,6 +157,10 @@ ze_result_t ZE_APICALL zesIntelDeviceGetPowerOffReasonExp(zes_device_handle_t hD
 
 ze_result_t ZE_APICALL zesIntelDriverRescanDevicesExp(zes_driver_handle_t hDriver, uint32_t *pCount, zes_device_handle_t *phDevices) {
     return L0::zesIntelDriverRescanDevicesExp(hDriver, pCount, phDevices);
+}
+
+ze_result_t ZE_APICALL zesIntelDriverRescanDevicesExp2(zes_driver_handle_t hDriver, zes_intel_device_rescan_mode_exp_t mode, uint32_t *pCount, zes_device_handle_t *phDevices) {
+    return L0::zesIntelDriverRescanDevicesExp2(hDriver, mode, pCount, phDevices);
 }
 
 ze_result_t ZE_APICALL zesIntelEngineStartActivityCollectionExp(zes_engine_handle_t hEngine) {

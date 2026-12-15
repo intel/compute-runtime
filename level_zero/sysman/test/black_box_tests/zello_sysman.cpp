@@ -3078,32 +3078,33 @@ void testSysmanDeviceHealth(ze_device_handle_t &device, zes_device_health_status
     }
 }
 
-typedef ze_result_t(ZE_APICALL *zesIntelDriverRescanDevicesExp_pfn)(
+typedef ze_result_t(ZE_APICALL *zesIntelDriverRescanDevicesExp2_pfn)(
     zes_driver_handle_t hDriver,
+    zes_intel_device_rescan_mode_exp_t mode,
     uint32_t *pCount,
     zes_device_handle_t *phDevices);
 
-zesIntelDriverRescanDevicesExp_pfn zesIntelDriverRescanDevicesExpPtr = nullptr;
+zesIntelDriverRescanDevicesExp2_pfn zesIntelDriverRescanDevicesExp2Ptr = nullptr;
 
 void getDriverRescanExpFunctionPointers(zes_driver_handle_t driverHandle) {
-    VALIDATECALL(zesDriverGetExtensionFunctionAddress(driverHandle, "zesIntelDriverRescanDevicesExp", reinterpret_cast<void **>(&zesIntelDriverRescanDevicesExpPtr)));
+    VALIDATECALL(zesDriverGetExtensionFunctionAddress(driverHandle, "zesIntelDriverRescanDevicesExp2", reinterpret_cast<void **>(&zesIntelDriverRescanDevicesExp2Ptr)));
 }
 
 void testSysmanDriverRescan(zes_driver_handle_t driver, std::vector<ze_device_handle_t> &devices) {
     std::cout << std::endl
               << " ----  Driver Rescan tests ---- " << std::endl;
 
-    if (!zesIntelDriverRescanDevicesExpPtr) {
+    if (!zesIntelDriverRescanDevicesExp2Ptr) {
         std::cout << "Driver Rescan EXP function pointer not available" << std::endl;
         return;
     }
 
     uint32_t rescanCount = 0;
-    VALIDATECALL(zesIntelDriverRescanDevicesExpPtr(driver, &rescanCount, nullptr));
+    VALIDATECALL(zesIntelDriverRescanDevicesExp2Ptr(driver, ZES_INTEL_DEVICE_RESCAN_MODE_EXP_EXISTING_DEVICES, &rescanCount, nullptr));
     std::cout << "Number of devices reported by rescan = " << rescanCount << std::endl;
 
     std::vector<zes_device_handle_t> rescannedDevices(rescanCount);
-    VALIDATECALL(zesIntelDriverRescanDevicesExpPtr(driver, &rescanCount, rescannedDevices.data()));
+    VALIDATECALL(zesIntelDriverRescanDevicesExp2Ptr(driver, ZES_INTEL_DEVICE_RESCAN_MODE_EXP_EXISTING_DEVICES, &rescanCount, rescannedDevices.data()));
 
     // Exercise all telemetry modules on the original device handles to confirm they remain valid
     // and functional after the rescan.

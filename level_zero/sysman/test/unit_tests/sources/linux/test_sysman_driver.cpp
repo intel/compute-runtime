@@ -414,6 +414,12 @@ TEST_F(SysmanDriverHandleTest,
     result = zesDriverGetExtensionFunctionAddress(driverHandle, "zesIntelDeviceMemoryGetPageOfflineStateExp2", &funPtr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
 
+    result = zesDriverGetExtensionFunctionAddress(driverHandle, "zesIntelDriverRescanDevicesExp", &funPtr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    result = zesDriverGetExtensionFunctionAddress(driverHandle, "zesIntelDriverRescanDevicesExp2", &funPtr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
     result = zesDriverGetExtensionFunctionAddress(driverHandle, "zesIntelDeviceGetPowerOffReasonExp", &funPtr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
 

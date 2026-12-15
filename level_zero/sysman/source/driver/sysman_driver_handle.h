@@ -24,6 +24,11 @@ class ExecutionEnvironment;
 namespace L0 {
 namespace Sysman {
 
+enum class DeviceRescanMode {
+    existingDevices,
+    allDevices
+};
+
 struct SysmanDriverHandle : BaseDriver, NEO::NonCopyableAndNonMovableClass {
     static constexpr uint32_t initialDriverVersionValue = 0x01030000;
 
@@ -46,7 +51,7 @@ struct SysmanDriverHandle : BaseDriver, NEO::NonCopyableAndNonMovableClass {
                                                  zes_event_type_flags_t *pDriverEvents) = 0;
     virtual ze_result_t driverEventRegister(zes_event_type_flags_t events) = 0;
     virtual ze_result_t enumInfoLogs(uint32_t *pCount, zes_info_log_handle_t *phInfoLogs) = 0;
-    virtual ze_result_t getDeviceRescan(uint32_t *pCount, zes_device_handle_t *phDevices) = 0;
+    virtual ze_result_t getDeviceRescan(DeviceRescanMode mode, uint32_t *pCount, zes_device_handle_t *phDevices) = 0;
     virtual ze_result_t getApiVersion(zes_api_version_t *pVersion) = 0;
     virtual ze_result_t getDriverProperties(zes_driver_properties_t *pProperties) = 0;
     virtual ze_result_t getPciDeviceProperties(uint32_t *pCount, zes_driver_pci_device_properties_t *pProperties) = 0;
