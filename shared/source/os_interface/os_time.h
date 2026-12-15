@@ -50,16 +50,19 @@ class MmioTimestampPtrHelper {
   public:
     MmioTimestampPtrHelper() = default;
     MmioTimestampPtrHelper(const volatile uint32_t *low, const volatile uint32_t *high) : lowDword(low), highDword(high) {}
+    MmioTimestampPtrHelper(const volatile uint32_t *low, const volatile uint32_t *high, uint64_t counterTicksPerTimestampTick)
+        : lowDword(low), highDword(high), counterTicksPerTimestampTick(counterTicksPerTimestampTick) {}
 
     bool isAvailable() const { return lowDword != nullptr && highDword != nullptr; }
 
-    uint64_t read() const { return readSplitTimestamp(*this); }
+    uint64_t read() const { return readSplitTimestamp(*this) / counterTicksPerTimestampTick; }
     uint32_t readLowDword() const { return *lowDword; }
     MOCKABLE_VIRTUAL uint32_t readHighDword() const { return *highDword; }
 
   protected:
     const volatile uint32_t *lowDword = nullptr;
     const volatile uint32_t *highDword = nullptr;
+    uint64_t counterTicksPerTimestampTick = 1u;
 };
 
 class DeviceTime {

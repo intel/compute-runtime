@@ -5279,6 +5279,13 @@ TEST(MmioTimestampPtrHelperTest, givenHighDwordChangedDuringReadWhenReadingThenR
     EXPECT_EQ(4u, mmioTimestampPtrHelper.readHighDwordCalled);
 }
 
+TEST(MmioTimestampPtrHelperTest, givenCounterTicksPerTimestampTickWhenReadingThenCounterValueIsConvertedToTimestampTicks) {
+    uint32_t timestampDwords[2] = {0x100u, 0x2u};
+    MmioTimestampPtrHelper mmioTimestampPtrHelper(&timestampDwords[0], &timestampDwords[1], 4u);
+
+    EXPECT_EQ(0x200000100u / 4, mmioTimestampPtrHelper.read());
+}
+
 TEST(DeviceDummyAllocationTest, givenDeviceWhenCreatedThenDummyAllocationPropertiesUseRootDeviceBitfield) {
     auto executionEnvironment = new MockExecutionEnvironment(defaultHwInfo.get(), false, 1);
     auto rootDeviceEnvironment = static_cast<MockRootDeviceEnvironment *>(executionEnvironment->rootDeviceEnvironments[0].get());
