@@ -4095,7 +4095,6 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerHostIpcTrackingTest, givenConsumeFdTrueAndMap
     mock->ioctlExpected.gemClose = 1;
 
     VariableBackup<uint32_t> closeCalledBackup(&SysCalls::closeFuncCalled, 0u);
-    VariableBackup<int> closeArgBackup(&SysCalls::closeFuncArgPassed, 0);
 
     int testFd = 123;
     void *testMappedPtr = reinterpret_cast<void *>(0x12345000);
@@ -4113,8 +4112,7 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerHostIpcTrackingTest, givenConsumeFdTrueAndMap
         testFd, properties, testMappedPtr, false, true);
 
     EXPECT_EQ(allocation, nullptr);
-    EXPECT_EQ(1u, SysCalls::closeFuncCalled);
-    EXPECT_EQ(testFd, SysCalls::closeFuncArgPassed);
+    EXPECT_EQ(0u, SysCalls::closeFuncCalled);
     EXPECT_GT(memoryManager->unreferenceCalled, unreferenceBefore);
     EXPECT_EQ(sysMemBefore, memoryManager->getUsedSystemMemorySize());
 }
@@ -4125,7 +4123,6 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerHostIpcTrackingTest, givenConsumeFdTrueAndNoB
     mock->ioctlExpected.gemClose = 1;
 
     VariableBackup<uint32_t> closeCalledBackup(&SysCalls::closeFuncCalled, 0u);
-    VariableBackup<int> closeArgBackup(&SysCalls::closeFuncArgPassed, 0);
 
     int testFd = 123;
 
@@ -4143,8 +4140,7 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerHostIpcTrackingTest, givenConsumeFdTrueAndNoB
         testFd, properties, nullptr, false, true);
 
     EXPECT_EQ(allocation, nullptr);
-    EXPECT_EQ(1u, SysCalls::closeFuncCalled);
-    EXPECT_EQ(testFd, SysCalls::closeFuncArgPassed);
+    EXPECT_EQ(0u, SysCalls::closeFuncCalled);
     EXPECT_EQ(sysMemBefore, memoryManager->getUsedSystemMemorySize());
     EXPECT_EQ(unregisterBefore, memoryManager->unregisterAllocationCalled);
     EXPECT_EQ(0u, memoryManager->callsToCloseSharedHandle);
@@ -4157,7 +4153,6 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerHostIpcTrackingTest, givenNewBoCreationWhenRe
     mock->ioctlExpected.gemClose = 1;
 
     VariableBackup<uint32_t> closeCalledBackup(&SysCalls::closeFuncCalled, 0u);
-    VariableBackup<int> closeArgBackup(&SysCalls::closeFuncArgPassed, 0);
     VariableBackup<off_t> lseekRetValBackup(&SysCalls::lseekReturn, MemoryConstants::pageSize);
 
     int testFd = 123;
@@ -4179,8 +4174,7 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerHostIpcTrackingTest, givenNewBoCreationWhenRe
         testFd, properties, nullptr, false, true);
 
     EXPECT_EQ(allocation, nullptr);
-    EXPECT_EQ(1u, SysCalls::closeFuncCalled);
-    EXPECT_EQ(testFd, SysCalls::closeFuncArgPassed);
+    EXPECT_EQ(0u, SysCalls::closeFuncCalled);
     EXPECT_EQ(sysMemBefore, memoryManager->getUsedSystemMemorySize());
     EXPECT_EQ(unregisterBefore, memoryManager->unregisterAllocationCalled);
     EXPECT_EQ(0u, memoryManager->callsToCloseSharedHandle);
@@ -4210,7 +4204,6 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerHostIpcTrackingTest, givenConsumeFdTrueAndReu
     ASSERT_NE(allocation1, nullptr);
 
     VariableBackup<uint32_t> closeCalledBackup(&SysCalls::closeFuncCalled, 0u);
-    VariableBackup<int> closeArgBackup(&SysCalls::closeFuncArgPassed, 0);
 
     memoryManager->failRegisterSysMemAlloc = true;
 
@@ -4221,8 +4214,7 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerHostIpcTrackingTest, givenConsumeFdTrueAndReu
         testFd2, properties, nullptr, true, true);
 
     EXPECT_EQ(allocation2, nullptr);
-    EXPECT_EQ(1u, SysCalls::closeFuncCalled);
-    EXPECT_EQ(testFd2, SysCalls::closeFuncArgPassed);
+    EXPECT_EQ(0u, SysCalls::closeFuncCalled);
     EXPECT_EQ(sysMemBefore, memoryManager->getUsedSystemMemorySize());
     EXPECT_EQ(unregisterBefore, memoryManager->unregisterAllocationCalled);
     EXPECT_EQ(0u, memoryManager->callsToCloseSharedHandle);

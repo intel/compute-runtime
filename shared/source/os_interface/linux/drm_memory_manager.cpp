@@ -2577,7 +2577,8 @@ GraphicsAllocation *DrmMemoryManager::createGraphicsAllocationFromExistingStorag
         if (ret < 0) {
             return nullptr;
         }
-        auto result = createUSMHostAllocationFromSharedHandle(static_cast<osHandle>(internalHandle), properties, ptr, true, true);
+        auto result = importUSMHostAllocationFromSharedHandle(static_cast<osHandle>(internalHandle), properties, ptr, true, true);
+        SysCalls::close(static_cast<int>(internalHandle));
         static_cast<DrmAllocation *>(defaultAlloc)->clearInternalHandle(0u);
         return result;
     } else {
@@ -4449,6 +4450,18 @@ DrmAllocation *DrmMemoryManager::createUSMHostAllocationFromSharedHandle(osHandl
                                                                          void *mappedPtr,
                                                                          bool reuseSharedAllocation,
                                                                          bool consumeFd) {
+    auto allocation = importUSMHostAllocationFromSharedHandle(handle, properties, mappedPtr, reuseSharedAllocation, consumeFd);
+    if (allocation != nullptr && consumeFd) {
+        SysCalls::close(handle);
+    }
+    return allocation;
+}
+
+DrmAllocation *DrmMemoryManager::importUSMHostAllocationFromSharedHandle(osHandle handle,
+                                                                         const AllocationProperties &properties,
+                                                                         void *mappedPtr,
+                                                                         bool reuseSharedAllocation,
+                                                                         bool consumeFd) {
     PrimeHandle openFd{};
     openFd.fileDescriptor = handle;
 
@@ -4472,17 +4485,10 @@ DrmAllocation *DrmMemoryManager::createUSMHostAllocationFromSharedHandle(osHandl
         PRINT_STRING(debugManager.flags.PrintDebugMessages.get(), stderr, str.get());
         DEBUG_BREAK_IF(true);
 
-        if (consumeFd) {
-            SysCalls::close(handle);
-        }
-
         return nullptr;
     }
 
     if (mappedPtr) {
-        if (consumeFd) {
-            SysCalls::close(handle);
-        }
         auto gmm = createGmm(properties.size);
         auto bo = new BufferObject(properties.rootDeviceIndex, &drm, queryPatIndex(gmm.get()), openFd.handle, properties.size, maxOsContextCount);
         bo->setAddress(properties.gpuAddress);
@@ -4509,9 +4515,6 @@ DrmAllocation *DrmMemoryManager::createUSMHostAllocationFromSharedHandle(osHandl
 
     const bool useBooMmap = drm.getMemoryInfo() && properties.useMmapObject;
     if (!useBooMmap) {
-        if (consumeFd) {
-            SysCalls::close(handle);
-        }
         auto gmm = createGmm(properties.size);
         auto bo = new BufferObject(properties.rootDeviceIndex, &drm, queryPatIndex(gmm.get()), std::move(boHandleWrapper), properties.size, maxOsContextCount);
         bo->setAddress(properties.gpuAddress);
@@ -4545,11 +4548,6 @@ DrmAllocation *DrmMemoryManager::createUSMHostAllocationFromSharedHandle(osHandl
     if (bo == nullptr) {
         void *cpuPointer = nullptr;
         size_t size = SysCalls::lseek(handle, 0, SEEK_END);
-        auto closeConsumedFd = [&]() {
-            if (consumeFd) {
-                SysCalls::close(handle);
-            }
-        };
         UNRECOVERABLE_IF(size == std::numeric_limits<size_t>::max());
 
         memoryPool = MemoryPool::system4KBPages;
@@ -4570,7 +4568,6 @@ DrmAllocation *DrmMemoryManager::createUSMHostAllocationFromSharedHandle(osHandl
 
         if (cpuPointer == MAP_FAILED) {
             PRINT_STRING(debugManager.flags.PrintDebugMessages.get(), stderr, "%s", "mmap return of MAP_FAILED\n");
-            closeConsumedFd();
             delete bo;
             return nullptr;
         }
@@ -4578,7 +4575,6 @@ DrmAllocation *DrmMemoryManager::createUSMHostAllocationFromSharedHandle(osHandl
         bo->setAddress(reinterpret_cast<uintptr_t>(cpuPointer));
 
         const bool mapped = mapImportedHostMemoryForCpu(handle, drm, *bo, cpuPointer, size, 0u);
-        closeConsumedFd();
         if (!mapped) {
             this->munmapFunction(cpuPointer, size);
             delete bo;
@@ -4627,9 +4623,6 @@ DrmAllocation *DrmMemoryManager::createUSMHostAllocationFromSharedHandle(osHandl
         return drmAllocation.release();
     }
 
-    if (consumeFd) {
-        SysCalls::close(handle);
-    }
     auto gmmHelper = getGmmHelper(properties.rootDeviceIndex);
     auto canonizedGpuAddress = gmmHelper->canonize(castToUint64(reinterpret_cast<void *>(bo->peekAddress())));
     auto allocation = std::make_unique<DrmAllocation>(properties.rootDeviceIndex, 1u /*num gmms*/, properties.allocationType, bo, reinterpret_cast<void *>(bo->peekAddress()), bo->peekSize(),

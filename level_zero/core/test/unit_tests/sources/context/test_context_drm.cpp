@@ -98,7 +98,7 @@ TEST_F(GetMemHandlePtrTest, givenExternalFdImportViaAllocDeviceMemWhenSuccessful
     EXPECT_EQ(1u, NEO::SysCalls::closeFuncCalled);
 }
 
-TEST_F(GetMemHandlePtrTest, givenExternalFdImportViaAllocHostMemWhenSuccessfulThenImportedFdIsClosed) {
+TEST_F(GetMemHandlePtrTest, givenExternalFdImportViaAllocHostMemWhenSuccessfulThenContextDoesNotCloseFdConsumedByImport) {
     MemoryManagerMemHandleMock *fixtureMemoryManager = static_cast<MemoryManagerMemHandleMock *>(currMemoryManager);
     fixtureMemoryManager->ntHandle = false;
 
@@ -115,7 +115,7 @@ TEST_F(GetMemHandlePtrTest, givenExternalFdImportViaAllocHostMemWhenSuccessfulTh
     ze_result_t result = context->allocHostMem(&hostDesc, 10, 1u, &ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
     EXPECT_NE(nullptr, ptr);
-    EXPECT_EQ(1u, NEO::SysCalls::closeFuncCalled);
+    EXPECT_EQ(0u, NEO::SysCalls::closeFuncCalled);
 }
 
 TEST_F(GetMemHandlePtrTest, whenCallingGetMemHandlePtrWithInvalidHandleThenNullptrIsReturned) {

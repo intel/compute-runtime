@@ -534,7 +534,7 @@ TEST_F(DrmMemoryManagerUsmSharedHandleCpuMapTest, givenDmaBufMmapFailsAndDeviceM
     ASSERT_EQ(1u, SharedHandleCpuMapRecorder::fileMaps.size());
     EXPECT_EQ(testFd, SharedHandleCpuMapRecorder::fileMaps[0].fd);
     EXPECT_EQ(1u, mmapOffsetLookupsDuringImport());
-    EXPECT_EQ(1u, SysCalls::closeFuncCalled);
+    EXPECT_EQ(0u, SysCalls::closeFuncCalled);
     EXPECT_EQ(sysMemBefore, memoryManager->getUsedSystemMemorySize());
     EXPECT_EQ(sharedBosBefore, memoryManager->sharingBufferObjects.size());
 }
@@ -549,7 +549,7 @@ TEST_F(DrmMemoryManagerUsmSharedHandleCpuMapTest, givenAllCpuMappingsFailWhenImp
 
     EXPECT_EQ(nullptr, allocation);
     EXPECT_EQ(2u, SharedHandleCpuMapRecorder::fileMaps.size());
-    EXPECT_EQ(1u, SysCalls::closeFuncCalled);
+    EXPECT_EQ(0u, SysCalls::closeFuncCalled);
     EXPECT_EQ(sysMemBefore, memoryManager->getUsedSystemMemorySize());
     EXPECT_EQ(sharedBosBefore, memoryManager->sharingBufferObjects.size());
 }
@@ -684,9 +684,8 @@ TEST_F(DrmMemoryManagerUsmSharedHandleTest, givenDefaultConsumeFdWhenCreateUSMHo
     memoryManager->freeGraphicsMemory(allocation);
 }
 
-TEST_F(DrmMemoryManagerUsmSharedHandleTest, givenConsumeFdTrueAndIoctlFailureWhenCreateUSMHostAllocationFromSharedHandleThenFdIsClosedAndNullptrReturned) {
+TEST_F(DrmMemoryManagerUsmSharedHandleTest, givenConsumeFdTrueAndIoctlFailureWhenCreateUSMHostAllocationFromSharedHandleThenFdIsNotClosedAndNullptrReturned) {
     VariableBackup<uint32_t> closeCalledBackup(&SysCalls::closeFuncCalled, 0u);
-    VariableBackup<int> closeArgBackup(&SysCalls::closeFuncArgPassed, 0);
 
     int testFd = 123;
 
@@ -699,8 +698,7 @@ TEST_F(DrmMemoryManagerUsmSharedHandleTest, givenConsumeFdTrueAndIoctlFailureWhe
         testFd, properties, nullptr, false, true);
 
     EXPECT_EQ(allocation, nullptr);
-    EXPECT_EQ(1u, SysCalls::closeFuncCalled);
-    EXPECT_EQ(testFd, SysCalls::closeFuncArgPassed);
+    EXPECT_EQ(0u, SysCalls::closeFuncCalled);
 }
 
 TEST_F(DrmMemoryManagerUsmSharedHandleTest, givenConsumeFdFalseAndIoctlFailureWhenCreateUSMHostAllocationFromSharedHandleThenFdIsNotClosedAndNullptrReturned) {
@@ -722,7 +720,6 @@ TEST_F(DrmMemoryManagerUsmSharedHandleTest, givenConsumeFdFalseAndIoctlFailureWh
 
 TEST_F(DrmMemoryManagerUsmSharedHandleTest, givenConsumeFdTrueAndMappedPtrWhenRegisterSysMemAllocFailsThenNullptrReturnedAndBoUnreferenced) {
     VariableBackup<uint32_t> closeCalledBackup(&SysCalls::closeFuncCalled, 0u);
-    VariableBackup<int> closeArgBackup(&SysCalls::closeFuncArgPassed, 0);
 
     int testFd = 123;
     void *testMappedPtr = reinterpret_cast<void *>(0x12345000);
@@ -740,15 +737,13 @@ TEST_F(DrmMemoryManagerUsmSharedHandleTest, givenConsumeFdTrueAndMappedPtrWhenRe
         testFd, properties, testMappedPtr, false, true);
 
     EXPECT_EQ(allocation, nullptr);
-    EXPECT_EQ(1u, SysCalls::closeFuncCalled);
-    EXPECT_EQ(testFd, SysCalls::closeFuncArgPassed);
+    EXPECT_EQ(0u, SysCalls::closeFuncCalled);
     EXPECT_GT(memoryManager->unreferenceCalled, unreferenceBefore);
     EXPECT_EQ(sysMemBefore, memoryManager->getUsedSystemMemorySize());
 }
 
 TEST_F(DrmMemoryManagerUsmSharedHandleTest, givenConsumeFdTrueAndNoBooMmapWhenRegisterSysMemAllocFailsThenNullptrReturnedAndAccountingConsistent) {
     VariableBackup<uint32_t> closeCalledBackup(&SysCalls::closeFuncCalled, 0u);
-    VariableBackup<int> closeArgBackup(&SysCalls::closeFuncArgPassed, 0);
 
     int testFd = 123;
 
@@ -766,8 +761,7 @@ TEST_F(DrmMemoryManagerUsmSharedHandleTest, givenConsumeFdTrueAndNoBooMmapWhenRe
         testFd, properties, nullptr, false, true);
 
     EXPECT_EQ(allocation, nullptr);
-    EXPECT_EQ(1u, SysCalls::closeFuncCalled);
-    EXPECT_EQ(testFd, SysCalls::closeFuncArgPassed);
+    EXPECT_EQ(0u, SysCalls::closeFuncCalled);
     EXPECT_EQ(sysMemBefore, memoryManager->getUsedSystemMemorySize());
     EXPECT_EQ(unregisterBefore, memoryManager->unregisterAllocationCalled);
     EXPECT_EQ(0u, memoryManager->callsToCloseSharedHandle);
@@ -775,7 +769,6 @@ TEST_F(DrmMemoryManagerUsmSharedHandleTest, givenConsumeFdTrueAndNoBooMmapWhenRe
 
 TEST_F(DrmMemoryManagerUsmSharedHandleTest, givenNewBoCreationWhenRegisterSysMemAllocFailsThenNullptrReturnedAndAccountingConsistent) {
     VariableBackup<uint32_t> closeCalledBackup(&SysCalls::closeFuncCalled, 0u);
-    VariableBackup<int> closeArgBackup(&SysCalls::closeFuncArgPassed, 0);
     VariableBackup<off_t> lseekRetValBackup(&SysCalls::lseekReturn, MemoryConstants::pageSize);
 
     int testFd = 123;
@@ -800,8 +793,7 @@ TEST_F(DrmMemoryManagerUsmSharedHandleTest, givenNewBoCreationWhenRegisterSysMem
         testFd, properties, nullptr, false, true);
 
     EXPECT_EQ(allocation, nullptr);
-    EXPECT_EQ(1u, SysCalls::closeFuncCalled);
-    EXPECT_EQ(testFd, SysCalls::closeFuncArgPassed);
+    EXPECT_EQ(0u, SysCalls::closeFuncCalled);
     EXPECT_EQ(sysMemBefore, memoryManager->getUsedSystemMemorySize());
     EXPECT_EQ(unregisterBefore, memoryManager->unregisterAllocationCalled);
     EXPECT_EQ(0u, memoryManager->callsToCloseSharedHandle);
@@ -829,7 +821,6 @@ TEST_F(DrmMemoryManagerUsmSharedHandleTest, givenConsumeFdTrueAndReuseSharedAllo
     ASSERT_NE(allocation1, nullptr);
 
     VariableBackup<uint32_t> closeCalledBackup(&SysCalls::closeFuncCalled, 0u);
-    VariableBackup<int> closeArgBackup(&SysCalls::closeFuncArgPassed, 0);
 
     memoryManager->failRegisterSysMemAlloc = true;
 
@@ -840,8 +831,7 @@ TEST_F(DrmMemoryManagerUsmSharedHandleTest, givenConsumeFdTrueAndReuseSharedAllo
         testFd2, properties, nullptr, true, true);
 
     EXPECT_EQ(allocation2, nullptr);
-    EXPECT_EQ(1u, SysCalls::closeFuncCalled);
-    EXPECT_EQ(testFd2, SysCalls::closeFuncArgPassed);
+    EXPECT_EQ(0u, SysCalls::closeFuncCalled);
     EXPECT_EQ(sysMemBefore, memoryManager->getUsedSystemMemorySize());
     EXPECT_EQ(unregisterBefore, memoryManager->unregisterAllocationCalled);
     EXPECT_EQ(0u, memoryManager->callsToCloseSharedHandle);
@@ -1132,6 +1122,54 @@ TEST_F(DrmMemoryManagerLocalMemoryTest, givenMultiRootDeviceEnvironmentWhenCreat
     for (uint32_t i = 0; i < rootDevicesNumber; i++) {
         memoryManager->freeGraphicsMemory(multiGraphics.getGraphicsAllocation(i));
     }
+    executionEnvironment->rootDeviceEnvironments[0]->osInterface.reset(osInterface);
+}
+
+TEST_F(DrmMemoryManagerLocalMemoryTest, givenMultiRootDeviceEnvironmentWhenCreateMultiGraphicsAllocationFailsOnSecondaryDeviceThenExportedFdIsClosedOnce) {
+    uint32_t rootDevicesNumber = 2u;
+    MultiGraphicsAllocation multiGraphics(rootDevicesNumber);
+    auto osInterface = executionEnvironment->rootDeviceEnvironments[0]->osInterface.release();
+
+    executionEnvironment->prepareRootDeviceEnvironments(rootDevicesNumber);
+    for (uint32_t i = 0; i < rootDevicesNumber; i++) {
+        executionEnvironment->rootDeviceEnvironments[i]->setHwInfoAndInitHelpers(defaultHwInfo.get());
+        auto drm = createDrmForRootDevice(i, true);
+        if (i == 1) {
+            drm->fdToHandleRetVal = -1;
+        }
+    }
+
+    memoryManager = new TestedDrmMemoryManager(true, false, false, *executionEnvironment);
+    executionEnvironment->memoryManager.reset(memoryManager);
+
+    auto drmMock0 = getDrm(0);
+    drmMock0->outputFd = 7;
+
+    size_t size = 4096u;
+    AllocationProperties properties(0u, true, size, AllocationType::bufferHostMemory, false, {});
+    properties.flags.forceSystemMemory = true;
+
+    auto primaryAlloc = memoryManager->allocateGraphicsMemoryWithProperties(properties);
+    ASSERT_NE(primaryAlloc, nullptr);
+    ASSERT_NE(static_cast<DrmAllocation *>(primaryAlloc)->getMmapPtr(), nullptr);
+
+    multiGraphics.addAllocation(primaryAlloc);
+
+    AllocationProperties secondaryProps(1u, true, size, AllocationType::bufferHostMemory, false, {});
+    secondaryProps.flags.forceSystemMemory = true;
+    secondaryProps.flags.isUSMHostAllocation = true;
+    secondaryProps.flags.allocateMemory = false;
+
+    VariableBackup<uint32_t> closeCalledBackup(&SysCalls::closeFuncCalled, 0u);
+    VariableBackup<int> closeArgBackup(&SysCalls::closeFuncArgPassed, 0);
+
+    auto result = memoryManager->createGraphicsAllocationFromExistingStorage(
+        secondaryProps, reinterpret_cast<void *>(primaryAlloc->getUnderlyingBuffer()), multiGraphics);
+    EXPECT_EQ(nullptr, result);
+    EXPECT_EQ(1u, SysCalls::closeFuncCalled);
+    EXPECT_EQ(7, SysCalls::closeFuncArgPassed);
+
+    memoryManager->freeGraphicsMemory(primaryAlloc);
     executionEnvironment->rootDeviceEnvironments[0]->osInterface.reset(osInterface);
 }
 

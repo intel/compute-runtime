@@ -417,6 +417,7 @@ struct Context : _ze_context_handle_t, NEO::NonCopyableAndNonMovableClass {
         uint64_t importHandle;
         bool success;
         bool opaqueHandlesAttempted = false;
+        bool ownsImportHandle = false;
     };
 
     MOCKABLE_VIRTUAL OpaqueHandleImportResult importOpaqueHandleWithFallback(uint64_t handle,

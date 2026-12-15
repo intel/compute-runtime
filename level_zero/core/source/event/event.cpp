@@ -830,6 +830,7 @@ ze_result_t EventPool::openEventPoolIpcHandle(const ze_ipc_event_pool_handle_t &
     uint32_t parentID = 0;
     uint32_t shareWithNoNTHandle = 0;
     uint64_t importHandle = static_cast<uint64_t>(poolData.handle.val);
+    bool ownsImportHandle = false;
     bool importOnlyFromReservedHandleData = false;
 
     // Non-empty reservedHandleData: exporter captured a fallback handle. Only trust it if this side
@@ -862,6 +863,7 @@ ze_result_t EventPool::openEventPoolIpcHandle(const ze_ipc_event_pool_handle_t &
 
             if (importResult.success) {
                 importHandle = importResult.importHandle;
+                ownsImportHandle = importResult.ownsImportHandle;
 
                 // Record the cache ref taken above so ~EventPool releases it on both success and open-failure paths.
                 eventPool->importedIpcCacheId = cacheId;
@@ -911,6 +913,9 @@ ze_result_t EventPool::openEventPoolIpcHandle(const ze_ipc_event_pool_handle_t &
                                                                         eventPool->isHostVisibleEventPoolAllocation,
                                                                         false,
                                                                         nullptr);
+        if (alloc == nullptr && ownsImportHandle) {
+            memoryManager->closeInternalHandle(importHandle, 0u, nullptr);
+        }
     }
 
     // Primary import failed - retry via the reserved fallback handle (mirrors importMemHandle).
@@ -925,8 +930,7 @@ ze_result_t EventPool::openEventPoolIpcHandle(const ze_ipc_event_pool_handle_t &
                                                                             eventPool->isHostVisibleEventPoolAllocation,
                                                                             false,
                                                                             nullptr);
-            // Host IPC imports consume the fd; a failed device import leaves it owned by us.
-            if (alloc == nullptr && !eventPool->isHostVisibleEventPoolAllocation) {
+            if (alloc == nullptr) {
                 uint64_t fallbackHandle = static_cast<uint64_t>(fallbackFd);
                 memoryManager->closeInternalHandle(fallbackHandle, 0u, nullptr);
             }

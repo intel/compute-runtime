@@ -200,7 +200,6 @@ ze_result_t Context::allocHostMem(const ze_host_mem_alloc_desc_t *hostMemDesc,
             if (nullptr == *ptr) {
                 return ZE_RESULT_ERROR_INVALID_ARGUMENT;
             }
-            closeExternalHandle(lookupTable.sharedHandleType.fd);
         } else {
             UNRECOVERABLE_IF(!lookupTable.sharedHandleType.isNTHandle);
             NEO::SvmAllocationData importedAllocData(Device::fromHandle(this->devices.begin()->second)->getRootDeviceIndex());

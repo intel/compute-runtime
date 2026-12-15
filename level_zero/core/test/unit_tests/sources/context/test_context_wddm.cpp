@@ -106,6 +106,14 @@ TEST_F(ContextStaticIpcTest, givenDriverHandleWhenCallingStaticIsIPCHandleSharin
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 
+using ContextOpaqueHandleImportTest = Test<DeviceFixture>;
+TEST_F(ContextOpaqueHandleImportTest, whenImportingOpaqueHandleThenPeerHandleIsReturnedWithoutOwnership) {
+    auto result = context->importOpaqueHandleWithFallback(42u, 1234u, std::nullopt, nullptr, neoDevice);
+    EXPECT_TRUE(result.success);
+    EXPECT_EQ(42u, result.importHandle);
+    EXPECT_FALSE(result.ownsImportHandle);
+}
+
 using ContextLockableMemoryForHostMapping = Test<DeviceFixture>;
 TEST_F(ContextLockableMemoryForHostMapping, whenCallingIsLockableMemoryRequiredForHostMappingThenTrueIsReturned) {
     EXPECT_TRUE(context->isLockableMemoryRequiredForHostMapping(neoDevice));

@@ -152,6 +152,13 @@ TEST_F(IpcImportFdLifetimeTest, givenFailedDeviceImportWhenImportingThenOwnedFdI
     EXPECT_TRUE(driverHandle->opaqueHandleImportCache.empty());
 }
 
+TEST_F(IpcImportFdLifetimeTest, givenFailedOpaqueHostImportWhenImportingThenOwnedFdIsClosed) {
+    driverHandle->failHandleLookup = true;
+    EXPECT_EQ(nullptr, open(true, nullptr, true).second);
+    EXPECT_EQ((std::vector<int>{100, 200}), closedFds);
+    EXPECT_TRUE(driverHandle->opaqueHandleImportCache.empty());
+}
+
 TEST_F(IpcImportFdLifetimeTest, givenFailedFdAcquisitionWhenImportingThenBorrowedExporterFdIsNotClosed) {
     NEO::SysCalls::sysCallsPidfdGetfd = [](int, int, unsigned int) { return -1; };
     EXPECT_EQ(nullptr, open().second);
@@ -403,6 +410,7 @@ TEST_F(IpcImportFdLifetimeTest, givenForcedSocketImportWithCachingWhenReimportin
     auto result = context->importOpaqueHandleWithFallback(42, 1234, 123456, nullptr, neoDevice);
     EXPECT_TRUE(result.success);
     EXPECT_TRUE(result.opaqueHandlesAttempted);
+    EXPECT_TRUE(result.ownsImportHandle);
     EXPECT_EQ(350u, result.importHandle);
     EXPECT_EQ(1u, driverHandle->opaqueHandleImportCache.size());
 
@@ -410,6 +418,7 @@ TEST_F(IpcImportFdLifetimeTest, givenForcedSocketImportWithCachingWhenReimportin
     auto cachedResult = context->importOpaqueHandleWithFallback(42, 1234, 123456, nullptr, neoDevice);
     EXPECT_TRUE(cachedResult.success);
     EXPECT_FALSE(cachedResult.opaqueHandlesAttempted);
+    EXPECT_TRUE(cachedResult.ownsImportHandle);
     EXPECT_EQ(352u, cachedResult.importHandle);
     EXPECT_EQ(0, NEO::SysCalls::pidfdopenCalled);
     EXPECT_EQ(0, NEO::SysCalls::pidfdgetfdCalled);

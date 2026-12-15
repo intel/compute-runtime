@@ -155,28 +155,31 @@ Context::OpaqueHandleImportResult Context::importOpaqueHandleWithFallback(uint64
         }
     }
 
-    return {importHandle, handleRetrieved || socketFallbackSuccess, opaqueHandlesAttempted};
+    const bool imported = handleRetrieved || socketFallbackSuccess;
+    return {importHandle, imported, opaqueHandlesAttempted, imported};
 }
 
 std::pair<NEO::GraphicsAllocation *, void *> Context::importOpaqueFdHandle(NEO::Device *neoDevice, uint64_t handle, NEO::AllocationType allocationType, bool isHostIpcAllocation, unsigned int processId, ze_ipc_memory_flags_t flags, void *reservedHandleData, bool compressedMemory, uint64_t physicalOffset, NEO::SvmAllocationData &importedAllocData) {
     const auto imported = importOpaqueHandleWithFallback(handle, processId, std::nullopt, reservedHandleData, neoDevice);
     auto importOnce = [&](uint64_t fd) {
         struct ScopedImportFd : NEO::NonCopyableAndNonMovableClass {
-            ScopedImportFd(int fd, bool owned) : fd(fd), owned(owned) {}
+            explicit ScopedImportFd(int fd) : fd(fd) {}
 
             int fd;
-            bool owned;
+            bool owned = true;
             ~ScopedImportFd() {
                 if (owned) {
                     NEO::SysCalls::close(fd);
                 }
             }
-        } scopedFd{static_cast<int>(fd), !isHostIpcAllocation};
+        } scopedFd{static_cast<int>(fd)};
         static_assert(NEO::NonCopyableAndNonMovable<ScopedImportFd>);
 
         NEO::GraphicsAllocation *alloc = nullptr;
         auto ptr = driverHandle->importFdHandle(neoDevice, flags, fd, allocationType, isHostIpcAllocation, nullptr, &alloc, importedAllocData, compressedMemory, physicalOffset);
-        if (alloc && scopedFd.owned) {
+        if (alloc && isHostIpcAllocation) {
+            scopedFd.owned = false;
+        } else if (alloc) {
             alloc->setSharedHandle(NEO::Sharing::nonSharedResource);
         }
         return std::make_pair(alloc, ptr);
