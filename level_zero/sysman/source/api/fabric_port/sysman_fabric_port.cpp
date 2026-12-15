@@ -17,7 +17,6 @@ namespace Sysman {
 
 FabricPortHandleContext::FabricPortHandleContext(OsSysman *pOsSysman) {
     pFabricDevice = new FabricDeviceImp(pOsSysman);
-    UNRECOVERABLE_IF(nullptr == pFabricDevice);
     handleList.clear();
 }
 
@@ -34,7 +33,6 @@ ze_result_t FabricPortHandleContext::init() {
 
     for (uint32_t portNum = 0; portNum < numPorts; portNum++) {
         std::unique_ptr<FabricPort> pFabricPort = std::make_unique<FabricPortImp>(pFabricDevice, portNum);
-        UNRECOVERABLE_IF(nullptr == pFabricPort);
         handleList.push_back(std::move(pFabricPort));
     }
     return ZE_RESULT_SUCCESS;

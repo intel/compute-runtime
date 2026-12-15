@@ -8,7 +8,6 @@
 #include "level_zero/tools/source/sysman/linux/pmt/pmt.h"
 
 #include "shared/source/debug_settings/debug_settings_manager.h"
-#include "shared/source/helpers/debug_helpers.h"
 #include "shared/source/os_interface/linux/file_descriptor.h"
 
 #include "level_zero/core/source/device/device.h"
@@ -193,7 +192,6 @@ void PlatformMonitoringTech::create(const std::vector<ze_device_handle_t> &devic
             SysmanDeviceImp::getSysmanDeviceInfo(deviceHandle, subdeviceId, onSubdevice, true);
             auto productFamily = SysmanDeviceImp::getProductFamily(Device::fromHandle(deviceHandle));
             auto pPmt = new PlatformMonitoringTech(pFsAccess, onSubdevice, subdeviceId);
-            UNRECOVERABLE_IF(nullptr == pPmt);
             PlatformMonitoringTech::doInitPmtObject(pFsAccess, subdeviceId, pPmt,
                                                     gpuUpstreamPortPath, mapOfSubDeviceIdToPmtObject, productFamily);
         }

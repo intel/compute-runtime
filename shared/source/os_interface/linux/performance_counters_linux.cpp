@@ -24,7 +24,6 @@ std::unique_ptr<PerformanceCounters> PerformanceCounters::create(Device *device)
     auto counter = std::make_unique<PerformanceCountersLinux>();
     auto drm = device->getRootDeviceEnvironment().osInterface->getDriverModel()->as<Drm>();
     auto &gfxCoreHelper = device->getGfxCoreHelper();
-    UNRECOVERABLE_IF(counter == nullptr);
 
     if (!device->isSubDevice()) {
 

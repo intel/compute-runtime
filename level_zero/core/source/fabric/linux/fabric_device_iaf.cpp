@@ -91,7 +91,6 @@ bool FabricDeviceIaf::getEdgeProperty(FabricVertex *neighborVertex, ze_fabric_ed
 
 FabricSubDeviceIaf::FabricSubDeviceIaf(Device *device) : device(device) {
     pIafNlApi = std::make_unique<IafNlApi>();
-    UNRECOVERABLE_IF(nullptr == pIafNlApi);
 }
 
 ze_result_t FabricSubDeviceIaf::enumerate() {

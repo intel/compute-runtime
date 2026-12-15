@@ -7,7 +7,6 @@
 
 #include "level_zero/core/source/module/module_build_log.h"
 
-#include "shared/source/helpers/debug_helpers.h"
 #include "shared/source/helpers/string.h"
 
 #include <string>
@@ -69,7 +68,6 @@ struct ModuleBuildLogImp : public ModuleBuildLog {
 
 ModuleBuildLog *ModuleBuildLog::create() {
     auto moduleBuildLog = new ModuleBuildLogImp();
-    UNRECOVERABLE_IF(moduleBuildLog == nullptr);
     return moduleBuildLog;
 }
 

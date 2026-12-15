@@ -46,10 +46,7 @@ class SysmanDevicePciFixture : public SysmanDeviceFixture {
         delete pSysmanDeviceImp->pPci;
 
         pSysmanDeviceImp->pPci = new PciImp(pOsSysman);
-
-        if (pSysmanDeviceImp->pPci) {
-            pSysmanDeviceImp->pPci->init();
-        }
+        pSysmanDeviceImp->pPci->init();
     }
 
     void TearDown() override {
@@ -71,10 +68,7 @@ class SysmanDevicePciFixture : public SysmanDeviceFixture {
         delete pSysmanDeviceImp->pPci;
 
         pSysmanDeviceImp->pPci = new PciImp(pOsSysman);
-
-        if (pSysmanDeviceImp->pPci) {
-            pSysmanDeviceImp->pPci->init();
-        }
+        pSysmanDeviceImp->pPci->init();
     }
 
     MockMemoryManagerSysman *pMemoryManager = nullptr;

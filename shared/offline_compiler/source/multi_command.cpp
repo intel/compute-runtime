@@ -57,10 +57,8 @@ MultiCommand *MultiCommand::create(const std::vector<std::string> &args, int &re
     retVal = OCLOC_SUCCESS;
     auto pMultiCommand = new MultiCommand();
 
-    if (pMultiCommand) {
-        pMultiCommand->argHelper = helper;
-        retVal = pMultiCommand->initialize(args);
-    }
+    pMultiCommand->argHelper = helper;
+    retVal = pMultiCommand->initialize(args);
 
     if (retVal != OCLOC_SUCCESS) {
         delete pMultiCommand;

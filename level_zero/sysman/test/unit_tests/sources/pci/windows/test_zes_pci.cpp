@@ -56,10 +56,7 @@ class SysmanDevicePciFixture : public SysmanDeviceFixture {
         delete pSysmanDeviceImp->pPci;
         pSysmanDeviceImp->getRootDeviceEnvironment().getMutableHardwareInfo()->capabilityTable.isIntegratedDevice = false;
         pSysmanDeviceImp->pPci = new PciImp(pOsSysman);
-
-        if (pSysmanDeviceImp->pPci) {
-            pSysmanDeviceImp->pPci->init();
-        }
+        pSysmanDeviceImp->pPci->init();
     }
 
     void TearDown() override {
@@ -74,10 +71,7 @@ class SysmanDevicePciFixture : public SysmanDeviceFixture {
         pSysmanDeviceImp->getRootDeviceEnvironment().getMutableHardwareInfo()->capabilityTable.isIntegratedDevice = !supported;
 
         pSysmanDeviceImp->pPci = new PciImp(pOsSysman);
-
-        if (pSysmanDeviceImp->pPci) {
-            pSysmanDeviceImp->pPci->init();
-        }
+        pSysmanDeviceImp->pPci->init();
     }
 };
 

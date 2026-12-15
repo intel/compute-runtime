@@ -1,13 +1,11 @@
 /*
- * Copyright (C) 2020-2025 Intel Corporation
+ * Copyright (C) 2020-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
  */
 
 #include "level_zero/tools/source/sysman/linux/os_sysman_driver_imp.h"
-
-#include "shared/source/helpers/debug_helpers.h"
 
 #include "level_zero/tools/source/sysman/events/linux/os_events_imp.h"
 #include "level_zero/tools/source/sysman/linux/udev/udev_lib.h"
@@ -48,7 +46,6 @@ LinuxSysmanDriverImp::~LinuxSysmanDriverImp() {
 
 OsSysmanDriver *OsSysmanDriver::create() {
     LinuxSysmanDriverImp *pLinuxSysmanDriverImp = new LinuxSysmanDriverImp();
-    DEBUG_BREAK_IF(nullptr == pLinuxSysmanDriverImp);
     return static_cast<OsSysmanDriver *>(pLinuxSysmanDriverImp);
 }
 

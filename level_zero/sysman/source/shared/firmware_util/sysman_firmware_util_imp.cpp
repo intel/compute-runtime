@@ -327,7 +327,6 @@ FirmwareUtilImp::~FirmwareUtilImp() {
 FirmwareUtil *FirmwareUtil::create(uint16_t domain, uint8_t bus, uint8_t device, uint8_t function) {
     for (const auto &libName : FirmwareUtilImp::fwUtilLibraryNames) {
         FirmwareUtilImp *pFwUtilImp = new FirmwareUtilImp(domain, bus, device, function);
-        UNRECOVERABLE_IF(nullptr == pFwUtilImp);
 
         NEO::OsLibraryCreateProperties properties(libName);
         properties.customLoadFlags = &FirmwareUtilImp::fwUtilLoadFlags;

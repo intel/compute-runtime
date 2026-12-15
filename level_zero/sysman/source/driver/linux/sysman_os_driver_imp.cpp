@@ -96,7 +96,6 @@ ze_result_t LinuxDriverImp::initializeInSurvivabilityMode(std::vector<std::uniqu
 
 SysmanDriverHandle *LinuxDriverImp::createInSurvivabilityMode(std::vector<std::unique_ptr<NEO::HwDeviceId>> &&hwDeviceId, ze_result_t *returnValue) {
     SysmanDriverHandleImp *driverHandle = new SysmanDriverHandleImp;
-    UNRECOVERABLE_IF(nullptr == driverHandle);
     ze_result_t res = initializeInSurvivabilityMode(std::move(hwDeviceId), driverHandle);
     if (res != ZE_RESULT_SUCCESS) {
         delete driverHandle;

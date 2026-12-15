@@ -287,7 +287,6 @@ ze_result_t OaMetricGroupImp::openForDevice(Device *pDevice, zet_metric_streamer
     }
 
     auto pMetricStreamer = new OaMetricStreamerImp();
-    UNRECOVERABLE_IF(pMetricStreamer == nullptr);
     pMetricStreamer->initialize(pDevice->toHandle(), toHandle());
 
     const ze_result_t result = pMetricStreamer->updateStreamerDescriptionAndStartMeasurements(desc, isNotificationEnabled);
@@ -318,7 +317,6 @@ ze_result_t OaMetricGroupImp::streamerOpen(
     if (pDevice->metricContext->isImplicitScalingCapable()) {
         const uint32_t subDeviceCount = pDevice->numSubDevices;
         auto pMetricStreamer = new OaMetricStreamerImp();
-        UNRECOVERABLE_IF(pMetricStreamer == nullptr);
 
         auto &metricStreamers = pMetricStreamer->getMetricStreamers();
         metricStreamers.resize(subDeviceCount);

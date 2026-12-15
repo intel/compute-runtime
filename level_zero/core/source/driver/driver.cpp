@@ -43,7 +43,6 @@ void Driver::initialize(ze_result_t *result) {
     }
 
     auto executionEnvironment = new NEO::ExecutionEnvironment();
-    UNRECOVERABLE_IF(nullptr == executionEnvironment);
 
     if (!flags.ExperimentalEnableL0DebuggerForOpenCL.get()) {
         const auto dbgMode = NEO::getDebuggingMode(flags.ZET_ENABLE_PROGRAM_DEBUGGING.get());

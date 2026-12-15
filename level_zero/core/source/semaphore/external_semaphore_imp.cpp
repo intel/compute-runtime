@@ -42,9 +42,6 @@ void ExternalSemaphoreImp::semaphoreSignal(NEO::DriverModel &driverModel, const 
 ze_result_t
 ExternalSemaphore::importExternalSemaphore(ze_device_handle_t device, const ze_external_semaphore_ext_desc_t *semaphoreDesc, ze_external_semaphore_ext_handle_t *phSemaphore) {
     auto externalSemaphore = new ExternalSemaphoreImp();
-    if (externalSemaphore == nullptr) {
-        return ZE_RESULT_ERROR_OUT_OF_HOST_MEMORY;
-    }
 
     auto result = externalSemaphore->initialize(device, semaphoreDesc);
     if (result != ZE_RESULT_SUCCESS) {

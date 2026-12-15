@@ -253,7 +253,6 @@ NetlinkRasUtil::NetlinkRasUtil(zes_ras_error_type_t type, LinuxSysmanImp *pLinux
     std::string devicePciBdf = pLinuxSysmanImp->getDevicePciBdf();
 
     drmNl = std::make_unique<DrmNlApi>();
-    UNRECOVERABLE_IF(drmNl.get() == nullptr);
 
     // Determine the appropriate node name based on RAS error type
     std::string targetNodeName = "";

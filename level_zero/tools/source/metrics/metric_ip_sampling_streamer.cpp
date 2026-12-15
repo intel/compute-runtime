@@ -40,7 +40,6 @@ ze_result_t IpSamplingMetricGroupImp::streamerOpen(
     }
 
     auto pStreamerImp = new IpSamplingMetricStreamerImp(source);
-    UNRECOVERABLE_IF(pStreamerImp == nullptr);
 
     const ze_result_t result = source.getMetricOsInterface()->startMeasurement(desc->notifyEveryNReports, desc->samplingPeriod);
     if (result == ZE_RESULT_SUCCESS) {
@@ -510,7 +509,6 @@ ze_result_t MultiDeviceIpSamplingMetricGroupImp::streamerOpen(
     }
 
     auto pStreamerImp = new MultiDeviceIpSamplingMetricStreamerImp(subDeviceStreamers);
-    UNRECOVERABLE_IF(pStreamerImp == nullptr);
 
     pStreamerImp->attachEvent(hNotificationEvent);
     *phMetricStreamer = pStreamerImp->toHandle();

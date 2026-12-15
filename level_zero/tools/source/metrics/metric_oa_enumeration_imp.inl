@@ -16,7 +16,6 @@ Metric *OaMetricImp::create(MetricSource &metricSource,
                             zet_metric_properties_t &properties,
                             bool isPredefined) {
     auto pMetric = new OaMetricImp(metricSource, metricScopes);
-    UNRECOVERABLE_IF(pMetric == nullptr);
     pMetric->initialize(properties);
     pMetric->isPredefined = isPredefined;
     if constexpr (std::is_same_v<MdapiEntryType, MetricsDiscovery::IMetric_1_0>) {

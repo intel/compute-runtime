@@ -272,7 +272,6 @@ void FabricDeviceAccessNl::populateGuidMap() {
 FabricDeviceAccessNl::FabricDeviceAccessNl(OsSysman *pOsSysman) {
     pLinuxSysmanImp = static_cast<LinuxSysmanImp *>(pOsSysman);
     pIafNlApi = new IafNlApi;
-    UNRECOVERABLE_IF(nullptr == pIafNlApi);
 }
 
 FabricDeviceAccessNl::~FabricDeviceAccessNl() {

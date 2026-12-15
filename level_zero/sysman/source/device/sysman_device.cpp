@@ -17,7 +17,6 @@ namespace Sysman {
 SysmanDevice *SysmanDevice::create(NEO::ExecutionEnvironment &executionEnvironment, const uint32_t rootDeviceIndex) {
 
     SysmanDeviceImp *pSysmanDevice = new SysmanDeviceImp(&executionEnvironment, rootDeviceIndex);
-    DEBUG_BREAK_IF(!pSysmanDevice);
     if (pSysmanDevice->init() != ZE_RESULT_SUCCESS) {
         delete pSysmanDevice;
         pSysmanDevice = nullptr;

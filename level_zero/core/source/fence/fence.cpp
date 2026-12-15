@@ -21,7 +21,6 @@ static constexpr TaskCountType fenceNotReady = NEO::CompletionStamp::notReady;
 
 Fence *Fence::create(CommandQueue *cmdQueue, const ze_fence_desc_t *desc) {
     auto fence = new Fence(cmdQueue);
-    UNRECOVERABLE_IF(fence == nullptr);
     fence->reset(!!(desc->flags & ZE_FENCE_FLAG_SIGNALED));
     return fence;
 }

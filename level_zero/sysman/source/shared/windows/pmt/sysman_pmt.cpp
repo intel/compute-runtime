@@ -183,7 +183,6 @@ ze_result_t PlatformMonitoringTech::init() {
 std::unique_ptr<PlatformMonitoringTech> PlatformMonitoringTech::create(SysmanProductHelper *pSysmanProductHelper, uint32_t bus, uint32_t device, uint32_t function) {
     std::unique_ptr<PlatformMonitoringTech> pPmt;
     pPmt = std::make_unique<PlatformMonitoringTech>(pSysmanProductHelper, bus, device, function);
-    UNRECOVERABLE_IF(nullptr == pPmt);
 
     if ((pPmt->getDeviceInterface() != ZE_RESULT_SUCCESS) || (pPmt->init() != ZE_RESULT_SUCCESS)) {
         pPmt.reset(nullptr);

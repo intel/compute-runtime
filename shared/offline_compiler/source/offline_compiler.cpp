@@ -126,14 +126,12 @@ OfflineCompiler *OfflineCompiler::create(size_t numArgs, const std::vector<std::
     retVal = OCLOC_SUCCESS;
     auto pOffCompiler = new OfflineCompiler();
 
-    if (pOffCompiler) {
-        pOffCompiler->argHelper = helper;
-        pOffCompiler->fclFacade = std::make_unique<OclocFclFacade>(helper);
-        pOffCompiler->igcFacade = std::make_unique<OclocIgcFacade>(helper);
-        retVal = pOffCompiler->initialize(numArgs, allArgs, dumpFiles);
-        if (pOffCompiler->useIgcAsFcl()) {
-            pOffCompiler->fclFacade = std::make_unique<OclocIgcAsFcl>(helper);
-        }
+    pOffCompiler->argHelper = helper;
+    pOffCompiler->fclFacade = std::make_unique<OclocFclFacade>(helper);
+    pOffCompiler->igcFacade = std::make_unique<OclocIgcFacade>(helper);
+    retVal = pOffCompiler->initialize(numArgs, allArgs, dumpFiles);
+    if (pOffCompiler->useIgcAsFcl()) {
+        pOffCompiler->fclFacade = std::make_unique<OclocIgcAsFcl>(helper);
     }
 
     if (retVal != OCLOC_SUCCESS) {

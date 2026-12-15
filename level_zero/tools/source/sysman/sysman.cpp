@@ -42,7 +42,6 @@ SysmanDevice *SysmanDeviceHandleContext::init(ze_device_handle_t coreDevice) {
     }
 
     SysmanDeviceImp *sysmanDevice = new SysmanDeviceImp(coreDevice);
-    DEBUG_BREAK_IF(!sysmanDevice);
     if (ZE_RESULT_SUCCESS != sysmanDevice->init()) {
         delete sysmanDevice;
         sysmanDevice = nullptr;

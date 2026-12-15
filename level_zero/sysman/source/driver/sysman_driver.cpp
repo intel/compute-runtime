@@ -57,7 +57,6 @@ void SysmanDriverImp::initialize(ze_result_t *result, zes_init_flags_t flags) {
     const bool allowDeferredDiscovery = (flags & ZES_INIT_FLAG_NO_DEVICES) != 0;
 
     auto executionEnvironment = new NEO::ExecutionEnvironment();
-    UNRECOVERABLE_IF(nullptr == executionEnvironment);
     executionEnvironment->incRefInternal();
 
     HwDeviceIds hwDeviceIds = discoverHwDevices(*executionEnvironment);

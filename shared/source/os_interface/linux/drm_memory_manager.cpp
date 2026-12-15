@@ -1586,9 +1586,6 @@ GraphicsAllocation *DrmMemoryManager::allocateMemoryByKMD(const AllocationData &
     bo->setBOType(boType);
 
     auto allocation = new DrmAllocation(allocationData.rootDeviceIndex, 1u /*num gmms*/, allocationData.type, bo.get(), nullptr, gpuRange, bufferSize, memoryPool);
-    if (!allocation) {
-        return nullptr;
-    }
     bo.release();
 
     allocation->setDefaultGmm(std::move(gmm));

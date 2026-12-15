@@ -7,7 +7,6 @@
 
 #include "level_zero/tools/source/sysman/linux/udev/udev_lib_imp.h"
 
-#include "shared/source/helpers/debug_helpers.h"
 #include "shared/source/utilities/directory.h"
 
 namespace L0 {
@@ -78,7 +77,6 @@ UdevLibImp::~UdevLibImp() {};
 
 UdevLib *UdevLib::create() {
     UdevLibImp *pUdevLib = new UdevLibImp();
-    UNRECOVERABLE_IF(nullptr == pUdevLib);
     pUdevLib->libraryHandle.reset(NEO::OsLibrary::loadFunc(std::string(libUdevlFile)));
     if (pUdevLib->libraryHandle == nullptr || pUdevLib->loadEntryPoints() == false || !pUdevLib->init()) {
         delete pUdevLib;

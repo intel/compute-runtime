@@ -209,7 +209,6 @@ ze_result_t SysmanDriverHandleImp::getExtensionFunctionAddress(const char *pFunc
 
 SysmanDriverHandle *SysmanDriverHandle::create(NEO::ExecutionEnvironment &executionEnvironment, ze_result_t *returnValue) {
     SysmanDriverHandleImp *driverHandle = new SysmanDriverHandleImp;
-    UNRECOVERABLE_IF(nullptr == driverHandle);
 
     ze_result_t res = driverHandle->initialize(executionEnvironment);
     if (res != ZE_RESULT_SUCCESS) {
@@ -232,7 +231,6 @@ void SysmanDriverHandleImp::initializeDeferredMode(NEO::ExecutionEnvironment *ex
 
 SysmanDriverHandle *SysmanDriverHandle::createDeferred(NEO::ExecutionEnvironment &executionEnvironment, ze_result_t *returnValue) {
     SysmanDriverHandleImp *driverHandle = new SysmanDriverHandleImp;
-    UNRECOVERABLE_IF(nullptr == driverHandle);
 
     // Set deferred discovery mode
     driverHandle->initializeDeferredMode(&executionEnvironment);

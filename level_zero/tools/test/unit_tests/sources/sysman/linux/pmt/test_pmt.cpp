@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2021-2023 Intel Corporation
+ * Copyright (C) 2021-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -214,7 +214,6 @@ TEST_F(ZesPmtFixtureMultiDevice, GivenValidSyscallsWhenDoingPMTInitThenPMTmapOfS
         auto pPmt = new PublicPlatformMonitoringTech(pTestFsAccess.get(), deviceProperties.flags & ZE_DEVICE_PROPERTY_FLAG_SUBDEVICE,
                                                      deviceProperties.subdeviceId);
         auto productFamily = SysmanDeviceImp::getProductFamily(Device::fromHandle(deviceHandle));
-        UNRECOVERABLE_IF(nullptr == pPmt);
         PublicPlatformMonitoringTech::doInitPmtObject(pTestFsAccess.get(), deviceProperties.subdeviceId, pPmt,
                                                       gpuUpstreamPortPathInPmt, mapOfSubDeviceIdToPmtObject, productFamily);
         auto subDeviceIdToPmtEntry = mapOfSubDeviceIdToPmtObject.find(deviceProperties.subdeviceId);
@@ -232,7 +231,6 @@ TEST_F(ZesPmtFixtureMultiDevice, GivenBaseOffsetReadFailWhenDoingPMTInitThenPMTm
         auto pPmt = new PublicPlatformMonitoringTech(pTestFsAccess.get(), deviceProperties.flags & ZE_DEVICE_PROPERTY_FLAG_SUBDEVICE,
                                                      deviceProperties.subdeviceId);
         auto productFamily = SysmanDeviceImp::getProductFamily(Device::fromHandle(deviceHandle));
-        UNRECOVERABLE_IF(nullptr == pPmt);
         PublicPlatformMonitoringTech::doInitPmtObject(pTestFsAccess.get(), deviceProperties.subdeviceId, pPmt,
                                                       gpuUpstreamPortPathInPmt, mapOfSubDeviceIdToPmtObject, productFamily);
         EXPECT_TRUE(mapOfSubDeviceIdToPmtObject.empty());

@@ -69,7 +69,6 @@ PmuInterfaceImp::PmuInterfaceImp(LinuxSysmanImp *pLinuxSysmanImp) {
 
 PmuInterface *PmuInterface::create(LinuxSysmanImp *pLinuxSysmanImp) {
     PmuInterfaceImp *pPmuInterfaceImp = new PmuInterfaceImp(pLinuxSysmanImp);
-    UNRECOVERABLE_IF(nullptr == pPmuInterfaceImp);
     return pPmuInterfaceImp;
 }
 

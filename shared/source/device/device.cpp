@@ -988,7 +988,6 @@ void Device::allocateSyncBufferHandler() {
     std::unique_lock<std::mutex> lock(mutex);
     if (syncBufferHandler.get() == nullptr) {
         syncBufferHandler = std::make_unique<SyncBufferHandler>(*this);
-        UNRECOVERABLE_IF(syncBufferHandler.get() == nullptr);
     }
 }
 

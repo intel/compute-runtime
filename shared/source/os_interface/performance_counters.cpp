@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2018-2024 Intel Corporation
+ * Copyright (C) 2018-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -22,7 +22,6 @@ namespace NEO {
 //////////////////////////////////////////////////////
 PerformanceCounters::PerformanceCounters() {
     metricsLibrary = std::make_unique<MetricsLibrary>();
-    UNRECOVERABLE_IF(metricsLibrary == nullptr);
 }
 
 //////////////////////////////////////////////////////

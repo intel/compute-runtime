@@ -8,7 +8,6 @@
 #include "level_zero/tools/source/sysman/firmware_util/firmware_util_imp.h"
 
 #include "shared/source/debug_settings/debug_settings_manager.h"
-#include "shared/source/helpers/debug_helpers.h"
 
 namespace L0 {
 const std::string fwDeviceInitByDevice = "igsc_device_init_by_device_info";
@@ -193,7 +192,6 @@ FirmwareUtilImp::~FirmwareUtilImp() {
 FirmwareUtil *FirmwareUtil::create(uint16_t domain, uint8_t bus, uint8_t device, uint8_t function) {
     for (const auto &libName : FirmwareUtilImp::fwUtilLibraryNames) {
         FirmwareUtilImp *pFwUtilImp = new FirmwareUtilImp(domain, bus, device, function);
-        UNRECOVERABLE_IF(nullptr == pFwUtilImp);
 
         NEO::OsLibraryCreateProperties properties(libName);
         properties.customLoadFlags = &FirmwareUtilImp::fwUtilLoadFlags;

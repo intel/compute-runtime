@@ -73,7 +73,6 @@ static int drmNlOperationGetMaxRetiredPages(struct nl_cache_ops *ops, struct gen
 
 DrmNlApi::DrmNlApi() {
     pNlApi.reset(new NlApi);
-    UNRECOVERABLE_IF(pNlApi.get() == nullptr);
     setupNlOperations();
     currentOperation = std::make_unique<Operation>(0, nullptr);
 }

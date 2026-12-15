@@ -59,9 +59,6 @@ ze_result_t DriverHandle::createContext(const ze_context_desc_t *desc,
                                         ze_device_handle_t *phDevices,
                                         ze_context_handle_t *phContext) {
     Context *context = new Context(this);
-    if (nullptr == context) {
-        return ZE_RESULT_ERROR_OUT_OF_HOST_MEMORY;
-    }
 
     if (desc->pNext) {
         const ze_base_desc_t *extendedDesc = reinterpret_cast<const ze_base_desc_t *>(desc->pNext);
@@ -336,9 +333,6 @@ ze_result_t DriverHandle::initialize(std::vector<std::unique_ptr<NEO::Device>> n
 
         if (this->svmAllocsManager == nullptr) {
             this->svmAllocsManager = new NEO::SVMAllocsManager(this->memoryManager);
-            if (this->svmAllocsManager == nullptr) {
-                return ZE_RESULT_ERROR_OUT_OF_HOST_MEMORY;
-            }
         }
 
         const auto rootDeviceIndex = neoDevice->getRootDeviceIndex();
@@ -408,7 +402,6 @@ ze_result_t DriverHandle::initialize(std::vector<std::unique_ptr<NEO::Device>> n
 
 DriverHandle *DriverHandle::create(std::vector<std::unique_ptr<NEO::Device>> devices, ze_result_t *returnValue) {
     DriverHandle *driverHandle = new DriverHandle;
-    UNRECOVERABLE_IF(nullptr == driverHandle);
 
     driverHandle->enableProgramDebugging = static_cast<NEO::DebuggingMode>(NEO::debugManager.flags.ZET_ENABLE_PROGRAM_DEBUGGING.get());
     driverHandle->enableSysman = NEO::debugManager.flags.ZES_ENABLE_SYSMAN.get();

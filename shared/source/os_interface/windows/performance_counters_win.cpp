@@ -22,7 +22,6 @@ std::unique_ptr<PerformanceCounters> PerformanceCounters::create(Device *device)
     auto counter = std::make_unique<PerformanceCountersWin>();
     auto wddm = device->getRootDeviceEnvironment().osInterface->getDriverModel()->as<Wddm>();
     auto &gfxCoreHelper = device->getGfxCoreHelper();
-    UNRECOVERABLE_IF(counter == nullptr);
 
     counter->clientData.Windows.Adapter = reinterpret_cast<void *>(static_cast<UINT_PTR>(wddm->getAdapter()));
     counter->clientData.Windows.Device = reinterpret_cast<void *>(static_cast<UINT_PTR>(wddm->getDeviceHandle()));

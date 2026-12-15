@@ -286,7 +286,6 @@ Metric *OaMetricFromProgrammable::create(MetricSource &metricSource, zet_metric_
                                          zet_metric_group_sampling_type_flags_t supportedSamplingTypes) {
     std::vector<MetricScopeImp *> scopes;
     auto pMetric = new OaMetricFromProgrammable(metricSource, scopes);
-    UNRECOVERABLE_IF(pMetric == nullptr);
     pMetric->initialize(properties);
     pMetric->pClonedPrototype = pClonedPrototype;
     pMetric->isPredefined = false;
@@ -313,7 +312,6 @@ MetricGroup *OaMetricGroupUserDefined::create(zet_metric_group_properties_t &pro
                                               MetricSource &metricSource) {
 
     auto pMetricGroup = new OaMetricGroupUserDefined(properties, metricSet, concurrentGroup, concurrentGroupIndex, metricSource);
-    UNRECOVERABLE_IF(pMetricGroup == nullptr);
     pMetricGroup->addMetricGroupType(ZET_METRIC_GROUP_TYPE_EXP_FLAG_USER_CREATED);
 
     return pMetricGroup;

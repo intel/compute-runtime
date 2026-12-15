@@ -601,7 +601,6 @@ bool LinuxSysmanDriverImp::hasCperRecordRetained() const {
 
 OsSysmanDriver *OsSysmanDriver::create() {
     LinuxSysmanDriverImp *pLinuxSysmanDriverImp = new LinuxSysmanDriverImp();
-    DEBUG_BREAK_IF(nullptr == pLinuxSysmanDriverImp);
     return static_cast<OsSysmanDriver *>(pLinuxSysmanDriverImp);
 }
 

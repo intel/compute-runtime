@@ -17,7 +17,6 @@ namespace Sysman {
 
 SysmanDevice *OsSysmanSurvivabilityDevice::createSurvivabilityDevice(std::unique_ptr<NEO::HwDeviceId> hwDeviceId) {
     SysmanDeviceImp *pSysmanDevice = new SysmanDeviceImp();
-    DEBUG_BREAK_IF(!pSysmanDevice);
     ze_result_t result = pSysmanDevice->pOsSysman->initSurvivabilityMode(std::move(hwDeviceId));
     pSysmanDevice->isDeviceInSurvivabilityMode = true;
     pSysmanDevice->isDeviceInBootSurvivabilityMode = true;
