@@ -499,9 +499,12 @@ bool displayAllMetricGroups() {
 
         const zet_metric_group_handle_t metricGroupHandle = metricGroups[i];
         zet_metric_group_properties_t metricGroupProperties = {ZET_STRUCTURE_TYPE_METRIC_GROUP_PROPERTIES, nullptr};
+        zet_intel_metric_group_parent_properties_exp_t parentProperties{};
+        parentProperties.stype = ZET_INTEL_STRUCTURE_TYPE_METRIC_GROUP_PARENT_EXP_PROPERTIES;
+        parentProperties.pNext = nullptr;
         zet_metric_group_type_exp_t metricGroupType{};
         metricGroupType.stype = ZET_STRUCTURE_TYPE_METRIC_GROUP_TYPE_EXP;
-        metricGroupType.pNext = nullptr;
+        metricGroupType.pNext = &parentProperties;
         metricGroupType.type = ZET_METRIC_GROUP_TYPE_EXP_FLAG_FORCE_UINT32;
         metricGroupProperties.pNext = &metricGroupType;
         VALIDATECALL(zetMetricGroupGetProperties(metricGroupHandle, &metricGroupProperties));
@@ -511,6 +514,7 @@ bool displayAllMetricGroups() {
         LOG(zmu::LogLevel::INFO) << "\t -> name: " << metricGroupProperties.name << " | "
                                  << "samplingType: " << metricGroupProperties.samplingType << " | "
                                  << "domain: " << metricGroupProperties.domain << " | "
+                                 << "parent: " << parentProperties.id << " (" << parentProperties.name << ": " << parentProperties.description << ") | "
                                  << "metricCount: " << metricGroupProperties.metricCount << " | "
                                  << "type: " << metricGroupType.type << std::endl;
 

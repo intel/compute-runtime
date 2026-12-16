@@ -324,6 +324,12 @@ ze_result_t IpSamplingMetricSourceImp::handleMetricGroupExtendedProperties(zet_m
             auto calcProperties = reinterpret_cast<zet_intel_metric_group_calculation_properties_exp_t *>(extendedProperties);
             calcProperties->isTimeFilterSupported = false;
             retVal = ZE_RESULT_SUCCESS;
+        } else if (static_cast<uint32_t>(extendedProperties->stype) == ZET_INTEL_STRUCTURE_TYPE_METRIC_GROUP_PARENT_EXP_PROPERTIES) {
+            auto parentProperties = reinterpret_cast<zet_intel_metric_group_parent_properties_exp_t *>(extendedProperties);
+            parentProperties->id = ipSamplinDomainId;
+            strcpy_s(parentProperties->name, ZET_MAX_METRIC_GROUP_NAME, pBaseProperties->name);
+            strcpy_s(parentProperties->description, ZET_MAX_METRIC_GROUP_DESCRIPTION, pBaseProperties->description);
+            retVal = ZE_RESULT_SUCCESS;
         }
 
         pNext = extendedProperties->pNext;

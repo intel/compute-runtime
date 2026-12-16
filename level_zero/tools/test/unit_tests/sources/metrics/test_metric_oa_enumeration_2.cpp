@@ -1230,6 +1230,58 @@ TEST_F(MetricEnumerationTest, givenOaQueryMetricGroupAndOaOrOaMertStreamerMetric
     }
 }
 
+TEST_F(MetricEnumerationTest, givenMetricGroupsWithSameNameInOaAndOam0WhenParentPropertiesAreRequestedThenEachReturnsItsOwnParentGroup) {
+
+    // OA metric set gives a time based and an event based metric group, OAM0 one with the same name only a time based one.
+    MockOaConcurrentGroup oaConcurrentGroup;
+    oaConcurrentGroup.metricSetParams.ApiMask = MetricsDiscovery::API_TYPE_IOSTREAM | MetricsDiscovery::API_TYPE_OCL;
+
+    MockOaConcurrentGroup oaM0ConcurrentGroup;
+    oaM0ConcurrentGroup.concurrentGroupParams.SymbolName = "OAM0";
+    oaM0ConcurrentGroup.concurrentGroupParams.Description = "OAM0 description";
+    oaM0ConcurrentGroup.metricSetParams.ApiMask = MetricsDiscovery::API_TYPE_IOSTREAM;
+
+    openMetricsAdapter();
+
+    setupDefaultMocksForMetricDevice(metricsDevice);
+
+    addConcurrentGroup(oaConcurrentGroup);
+    addConcurrentGroup(oaM0ConcurrentGroup);
+
+    uint32_t metricGroupCount = 0;
+    EXPECT_EQ(zetMetricGroupGet(device->toHandle(), &metricGroupCount, nullptr), ZE_RESULT_SUCCESS);
+    EXPECT_EQ(metricGroupCount, 3u);
+    std::vector<zet_metric_group_handle_t> metricGroupHandles(metricGroupCount);
+    EXPECT_EQ(zetMetricGroupGet(device->toHandle(), &metricGroupCount, metricGroupHandles.data()), ZE_RESULT_SUCCESS);
+
+    const std::vector<std::pair<const char *, const char *>> expectedParents = {{"OA", "OA description"},
+                                                                                {"OA", "OA description"},
+                                                                                {"OAM0", "OAM0 description"}};
+    std::vector<uint32_t> parentIds(metricGroupCount, UINT32_MAX);
+    for (uint32_t i = 0; i < metricGroupCount; i++) {
+        zet_intel_metric_group_parent_properties_exp_t parentProperties{};
+        parentProperties.stype = ZET_INTEL_STRUCTURE_TYPE_METRIC_GROUP_PARENT_EXP_PROPERTIES;
+        parentProperties.pNext = nullptr;
+        parentProperties.id = UINT32_MAX;
+        zet_metric_group_type_exp_t metricGroupType{};
+        metricGroupType.stype = ZET_STRUCTURE_TYPE_METRIC_GROUP_TYPE_EXP;
+        metricGroupType.pNext = &parentProperties;
+        metricGroupType.type = ZET_METRIC_GROUP_TYPE_EXP_FLAG_FORCE_UINT32;
+        zet_metric_group_properties_t metricGroupProperties = {ZET_STRUCTURE_TYPE_METRIC_GROUP_PROPERTIES, &metricGroupType};
+
+        EXPECT_EQ(zetMetricGroupGetProperties(metricGroupHandles[i], &metricGroupProperties), ZE_RESULT_SUCCESS);
+        EXPECT_STREQ(metricGroupProperties.name, "Metric set name");
+        EXPECT_NE(metricGroupType.type, ZET_METRIC_GROUP_TYPE_EXP_FLAG_FORCE_UINT32);
+        EXPECT_STREQ(parentProperties.name, expectedParents[i].first);
+        EXPECT_STREQ(parentProperties.description, expectedParents[i].second);
+        parentIds[i] = parentProperties.id;
+    }
+    EXPECT_NE(parentIds[0], UINT32_MAX);
+    EXPECT_EQ(parentIds[0], parentIds[1]);
+    EXPECT_NE(parentIds[0], parentIds[2]);
+    EXPECT_NE(parentIds[2], UINT32_MAX);
+}
+
 TEST_F(MetricEnumerationMultiDeviceTest, givenRootDeviceOaMetricGroupsFromDifferentDomainsWhenGetConcurrentMetricGroupsIsCalledThenMetricGroupsAreGroupedTogether) {
 
     metricsDeviceParams.ConcurrentGroupsCount = 2;

@@ -201,10 +201,27 @@ HWTEST2_F(MetricIpSamplingEnumerationTest, GivenDependenciesAvailableWhenMetricG
     }
 }
 
+HWTEST2_F(MetricIpSamplingEnumerationTest, GivenDependenciesAvailableWhenMetricGroupParentPropertiesAreRequestedThenParentIdAndMetricGroupNameAndDescriptionAreReturned, HasIPSamplingSupport) {
+
+    for (auto device : rootOneSubDev) {
+        zet_metric_group_handle_t hMetricGroup = MetricIpSamplingMultiDevFixture::getMetricGroupForDevice(device);
+        zet_intel_metric_group_parent_properties_exp_t parentProperties{};
+        parentProperties.stype = ZET_INTEL_STRUCTURE_TYPE_METRIC_GROUP_PARENT_EXP_PROPERTIES;
+        parentProperties.pNext = nullptr;
+        parentProperties.id = UINT32_MAX;
+        zet_metric_group_properties_t metricGroupProperties = {ZET_STRUCTURE_TYPE_METRIC_GROUP_PROPERTIES, &parentProperties};
+        EXPECT_EQ(zetMetricGroupGetProperties(hMetricGroup, &metricGroupProperties), ZE_RESULT_SUCCESS);
+        EXPECT_EQ(parentProperties.id, metricGroupProperties.domain);
+        EXPECT_STREQ(parentProperties.name, "EuStallSampling");
+        EXPECT_STREQ(parentProperties.description, "EU stall sampling");
+    }
+}
+
 using DriverExtensionsTest = Test<ExtensionFixture>;
 
 TEST_F(DriverExtensionsTest, givenDriverHandleWhenAskingForExtensionsThenReturnCorrectVersions) {
     verifyExtensionDefinition(ZET_INTEL_METRIC_CALCULATION_EXP_NAME, ZET_INTEL_METRIC_CALCULATION_EXP_VERSION_CURRENT);
+    verifyExtensionDefinition(ZET_INTEL_METRIC_GROUP_PARENT_EXP_NAME, ZET_INTEL_METRIC_GROUP_PARENT_EXP_VERSION_CURRENT);
     verifyExtensionDefinition(ZET_CONCURRENT_METRIC_GROUPS_EXP_NAME, ZET_CONCURRENT_METRIC_GROUPS_EXP_VERSION_CURRENT);
     verifyExtensionDefinition(ZET_METRIC_GROUP_MARKER_EXP_NAME, ZET_METRIC_GROUP_MARKER_EXP_VERSION_CURRENT);
     verifyExtensionDefinition(ZET_METRIC_SOURCE_ID_EXP_NAME, ZET_METRIC_SOURCE_ID_EXP_VERSION_CURRENT);

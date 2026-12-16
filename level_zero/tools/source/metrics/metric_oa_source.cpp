@@ -290,6 +290,15 @@ ze_result_t OaMetricSourceImp::handleMetricGroupExtendedProperties(zet_metric_gr
                 calcProperties->isTimeFilterSupported = false;
             }
             retVal = ZE_RESULT_SUCCESS;
+        } else if (extendedProperties->stype == ZET_INTEL_STRUCTURE_TYPE_METRIC_GROUP_PARENT_EXP_PROPERTIES) {
+            auto parentProperties = reinterpret_cast<zet_intel_metric_group_parent_properties_exp_t *>(extendedProperties);
+            auto oaMetricGroupImp = static_cast<OaMetricGroupImp *>(MetricGroup::fromHandle(hMetricGroup));
+            auto concurrentGroupParams = oaMetricGroupImp->getReferenceConcurrentGroup()->GetParams();
+            DEBUG_BREAK_IF(concurrentGroupParams == nullptr);
+            parentProperties->id = oaMetricGroupImp->getConcurrentGroupIndex();
+            snprintf(parentProperties->name, sizeof(parentProperties->name), "%s", concurrentGroupParams->SymbolName);
+            snprintf(parentProperties->description, sizeof(parentProperties->description), "%s", concurrentGroupParams->Description);
+            retVal = ZE_RESULT_SUCCESS;
         }
         pNext = extendedProperties->pNext;
     }

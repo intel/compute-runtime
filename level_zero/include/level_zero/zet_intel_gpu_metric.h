@@ -330,6 +330,33 @@ ze_result_t ZE_APICALL zetIntelMetricTypeIpBitsExp(zet_metric_group_handle_t met
                                                    zet_intel_metric_type_ip_bits_exp_t *pMetricTypeIpBitsExp); ///< [in,out][optional][range(0, *apiCount)] pointer to the array of structures describing
                                                                                                                ///< the bits for each API entry.
 
+#ifndef ZET_INTEL_METRIC_GROUP_PARENT_EXP_NAME
+/// @brief Extension name to query the parent group of Intel metric groups
+#define ZET_INTEL_METRIC_GROUP_PARENT_EXP_NAME "ZET_intel_metric_group_parent"
+#endif // ZET_INTEL_METRIC_GROUP_PARENT_EXP_NAME
+
+///////////////////////////////////////////////////////////////////////////////
+/// @brief Metric Group Parent extension Version(s)
+typedef enum _zet_intel_metric_group_parent_exp_version_t {
+    ZET_INTEL_METRIC_GROUP_PARENT_EXP_VERSION_1_0 = ZE_MAKE_VERSION(1, 0),                             ///< version 1.0
+    ZET_INTEL_METRIC_GROUP_PARENT_EXP_VERSION_CURRENT = ZET_INTEL_METRIC_GROUP_PARENT_EXP_VERSION_1_0, ///< latest known version
+    ZET_INTEL_METRIC_GROUP_PARENT_EXP_VERSION_FORCE_UINT32 = 0x7fffffff
+} zet_intel_metric_group_parent_exp_version_t;
+
+///////////////////////////////////////////////////////////////////////////////
+/// @brief Query the parent group a metric group belongs to.
+/// Metric groups with the same name but different parent groups collect data from different places.
+/// This structure can be passed in the 'pNext' of zet_metric_group_properties_t
+typedef struct _zet_intel_metric_group_parent_properties_exp_t {
+    zet_structure_type_ext_t stype;                     ///< [in] type of this structure
+    void *pNext;                                        ///< [in][optional] must be null or a pointer to an extension-specific
+                                                        ///< structure (i.e. contains stype and pNext).
+    uint32_t id;                                        ///< [out] ID of the parent group, the same for all metric groups
+                                                        ///< of one parent group on the device.
+    char name[ZET_MAX_METRIC_GROUP_NAME];               ///< [out] name of the parent group, a human readable string.
+    char description[ZET_MAX_METRIC_GROUP_DESCRIPTION]; ///< [out] description of the parent group, a human readable string.
+} zet_intel_metric_group_parent_properties_exp_t;
+
 #if defined(__cplusplus)
 } // extern "C"
 #endif

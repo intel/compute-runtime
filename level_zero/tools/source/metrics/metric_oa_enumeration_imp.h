@@ -235,6 +235,7 @@ struct OaMetricGroupImp : public MetricGroupImp {
     void addMetricGroupType(zet_metric_group_type_exp_flags_t type) { metricGroupType |= type; }
     zet_metric_group_type_exp_flags_t getMetricGroupType() const { return metricGroupType; }
     MetricsDiscovery::IMetricSet_1_5 *getReferenceMetricSet() const { return pReferenceMetricSet; }
+    MetricsDiscovery::IConcurrentGroup_1_13 *getReferenceConcurrentGroup() const { return pReferenceConcurrentGroup; }
 
   protected:
     void copyProperties(const zet_metric_group_properties_t &source,
