@@ -942,8 +942,12 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendBarrier(ze_even
     const auto copyOffloadQueue = this->cmdQImmediateCopyOffload[DualStreamCopyOffload::copyOffloadReadIndex];
     const bool dualStreamCopyOffload = isDualStreamCopyOffloadOperation(true) && copyOffloadQueue != nullptr;
 
+    const auto mainTaskCount = this->cmdQImmediate->getTaskCount();
+    const auto copyOffloadTaskCount = dualStreamCopyOffload ? copyOffloadQueue->getTaskCount() : 0;
     bool isStallingOperation = true;
     bool copyOffloadSynchronizationRequired = dualStreamCopyOffload;
+    bool barrierWithoutDependencies = false;
+    bool redundantBarrier = false;
 
     if (isInOrderExecutionEnabled()) {
         if (isSkippingInOrderBarrierAllowed(hSignalEvent, numWaitEvents, phWaitEvents, signalEventParameters.apiRequestForGraphExternal)) {
@@ -954,18 +958,22 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendBarrier(ze_even
         signalEventParameters.relaxedOrderingDispatch = waitEventsParameters.relaxedOrderingAllowed = isRelaxedOrderingDispatchAllowed(numWaitEvents, false);
         isStallingOperation = hasStallingCmdsForRelaxedOrdering(numWaitEvents, waitEventsParameters.relaxedOrderingAllowed);
     } else {
-        const auto mainTaskCount = this->cmdQImmediate->getTaskCount();
-        const auto copyOffloadTaskCount = dualStreamCopyOffload ? copyOffloadQueue->getTaskCount() : 0;
         const bool pendingCommands = this->commandContainer.getCommandStream()->getUsed() != this->cmdListCurrentStartOffset;
-        const bool barrierWithoutDependencies = !pendingCommands && numWaitEvents == 0 && !this->isCopyOnly(false) &&
-                                                this->synchronizedDispatchMode == NEO::SynchronizedDispatchMode::disabled;
+        barrierWithoutDependencies = !pendingCommands && numWaitEvents == 0 && !this->isCopyOnly(false) &&
+                                     this->synchronizedDispatchMode == NEO::SynchronizedDispatchMode::disabled;
         if (barrierWithoutDependencies) {
-            const bool redundantBarrier = this->lastBarrierTaskCounts.matches(mainTaskCount, copyOffloadTaskCount);
+            redundantBarrier = this->lastBarrierTaskCounts.matches(mainTaskCount, copyOffloadTaskCount);
             const auto copyOffloadTaskCountNotSynchronizedWithMainQueue = redundantBarrier ? 0 : copyOffloadTaskCount;
             auto signalEvent = Event::fromHandle(hSignalEvent);
+            const auto isPriorWorkCompleted = [&]() {
+                return this->lastHostSynchronizeTaskCounts.matches(mainTaskCount, copyOffloadTaskCount) ||
+                       this->areTaskCountsReady(mainTaskCount, copyOffloadTaskCountNotSynchronizedWithMainQueue) ||
+                       (redundantBarrier && (!this->dcFlushSupport || this->getCsr(false)->peekHostObservedCompletedTaskCount() >= this->lastBarrierDependencyTaskCounts.main.load()) &&
+                        this->areTaskCountsReady(this->lastBarrierDependencyTaskCounts) && this->waitForPreviousBarrierCompletion(mainTaskCount, copyOffloadTaskCount));
+            };
             if (signalEvent && (redundantBarrier || !this->dcFlushSupport || this->getCsr(false)->peekHostObservedCompletedTaskCount() >= mainTaskCount) && !signalEvent->isEventTimestampFlagSet() &&
                 !signalEvent->isSignalWithUserInterrupt() && !signalEvent->isCounterBased() && !Event::isAggregatedEvent(signalEvent) &&
-                (this->lastHostSynchronizeTaskCounts.matches(mainTaskCount, copyOffloadTaskCount) || this->areTaskCountsReady(mainTaskCount, copyOffloadTaskCountNotSynchronizedWithMainQueue))) {
+                isPriorWorkCompleted()) {
                 return signalEvent->hostSignal(false);
             }
             if (redundantBarrier) {
@@ -990,9 +998,15 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendBarrier(ze_even
         ret = CommandListCoreFamily<gfxCoreFamily>::appendBarrier(hSignalEvent, numWaitEvents, phWaitEvents, waitEventsParameters, signalEventParameters);
 
         this->dependenciesPresent = true;
-        ret = flushImmediate(ret, true, isStallingOperation, waitEventsParameters.relaxedOrderingAllowed, NEO::AppendOperations::nonKernel, false, hSignalEvent, false, nullptr, nullptr);
+        const bool requireTaskCountUpdate = barrierWithoutDependencies && this->dcFlushSupport;
+        ret = flushImmediate(ret, true, isStallingOperation, waitEventsParameters.relaxedOrderingAllowed, NEO::AppendOperations::nonKernel, false, hSignalEvent, requireTaskCountUpdate, nullptr, nullptr);
     }
     if (ret == ZE_RESULT_SUCCESS && !isInOrderExecutionEnabled()) {
+        if (!barrierWithoutDependencies) {
+            this->lastBarrierDependencyTaskCounts.invalidate();
+        } else if (!redundantBarrier) {
+            this->lastBarrierDependencyTaskCounts.store(mainTaskCount, copyOffloadTaskCount);
+        }
         this->lastBarrierTaskCounts.store(this->cmdQImmediate->getTaskCount(),
                                           dualStreamCopyOffload ? copyOffloadQueue->getTaskCount() : 0);
     }
@@ -2096,7 +2110,7 @@ bool CommandListCoreFamilyImmediate<gfxCoreFamily>::hasPendingStagingDependency(
         return !this->inOrderExecInfo->isCounterDone(this->stagingDependencyCounterValue, this->stagingDependencyAllocationOffset, this->stagingDependencyHostCounterSlot);
     }
 
-    return !this->areTaskCountsReady(this->stagingDependencyTaskCounts.main.load(), this->stagingDependencyTaskCounts.copyOffload.load());
+    return !this->areTaskCountsReady(this->stagingDependencyTaskCounts);
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
@@ -2116,6 +2130,25 @@ bool CommandListCoreFamilyImmediate<gfxCoreFamily>::areTaskCountsReady(TaskCount
         }
     }
     return true;
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
+bool CommandListCoreFamilyImmediate<gfxCoreFamily>::areTaskCountsReady(const SynchronizationTaskCounts &taskCounts) const {
+    return this->areTaskCountsReady(taskCounts.main.load(), taskCounts.copyOffload.load());
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
+bool CommandListCoreFamilyImmediate<gfxCoreFamily>::waitForPreviousBarrierCompletion(TaskCountType mainTaskCount, TaskCountType copyOffloadTaskCount) {
+    constexpr int64_t waitTimeoutInMicroseconds = 1000;
+    const NEO::WaitParams boundedWait{false, true, false, waitTimeoutInMicroseconds};
+    const auto copyOffloadQueue = this->cmdQImmediateCopyOffload[DualStreamCopyOffload::copyOffloadReadIndex];
+    const bool completed = (mainTaskCount == 0 || this->getCsr(false)->waitForCompletionWithTimeout(boundedWait, mainTaskCount) == NEO::WaitStatus::ready) &&
+                           (copyOffloadTaskCount == 0 || copyOffloadQueue == nullptr ||
+                            copyOffloadQueue->getCsr()->waitForCompletionWithTimeout(boundedWait, copyOffloadTaskCount) == NEO::WaitStatus::ready);
+    if (!completed) {
+        this->lastBarrierDependencyTaskCounts.invalidate();
+    }
+    return completed;
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>

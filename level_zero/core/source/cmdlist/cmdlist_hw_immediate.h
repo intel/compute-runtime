@@ -348,8 +348,11 @@ struct CommandListCoreFamilyImmediate : public CommandListCoreFamily<gfxCoreFami
         std::atomic<TaskCountType> copyOffload{0};
     };
     SynchronizationTaskCounts lastBarrierTaskCounts;
+    SynchronizationTaskCounts lastBarrierDependencyTaskCounts;
     SynchronizationTaskCounts lastHostSynchronizeTaskCounts;
     SynchronizationTaskCounts stagingDependencyTaskCounts;
+    bool areTaskCountsReady(const SynchronizationTaskCounts &taskCounts) const;
+    bool waitForPreviousBarrierCompletion(TaskCountType mainTaskCount, TaskCountType copyOffloadTaskCount);
     NEO::CommandStreamReceiver *csrBeforeReassignment = nullptr;
     NEO::CommandStreamReceiver *scratchReservationCsr = nullptr;
     std::array<uint32_t, 2> reservedPerThreadScratchSize{};
