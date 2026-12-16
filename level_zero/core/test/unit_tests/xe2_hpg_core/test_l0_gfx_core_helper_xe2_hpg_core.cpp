@@ -15,6 +15,7 @@
 #include "shared/test/common/test_macros/header/per_product_test_definitions.h"
 #include "shared/test/common/test_macros/test.h"
 
+#include "level_zero/core/source/context/context.h"
 #include "level_zero/core/source/device/device.h"
 #include "level_zero/core/source/driver/driver_handle.h"
 #include "level_zero/core/source/gfx_core_helpers/l0_gfx_core_helper.h"
@@ -318,6 +319,52 @@ XE2_HPG_CORETEST_F(L0GfxCoreHelperTestXe2Hpg, GivenL0GfxCoreHelperWhenCheckingMe
     auto &l0GfxCoreHelper = rootDeviceEnvironment.getHelper<L0GfxCoreHelper>();
 
     EXPECT_FALSE(l0GfxCoreHelper.supportMetricsAggregation());
+}
+
+XE2_HPG_CORETEST_F(L0GfxCoreHelperTestXe2Hpg, givenDecompressStatusWhenDecompressingForP2pThenOnlyFailureIsReported) {
+    auto memoryOperations = new NEO::MockMemoryOperations;
+    neoDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface.reset(memoryOperations);
+    auto &l0GfxCoreHelper = neoDevice->getRootDeviceEnvironment().getHelper<L0GfxCoreHelper>();
+    NEO::MockGraphicsAllocation allocation(0u, nullptr, MemoryConstants::pageSize);
+
+    memoryOperations->decompressResult = NEO::MemoryOperationsStatus::failed;
+    EXPECT_FALSE(l0GfxCoreHelper.p2pDecompressBufferIfRequired(&allocation, driverHandle.get()));
+    memoryOperations->decompressResult = NEO::MemoryOperationsStatus::success;
+    EXPECT_TRUE(l0GfxCoreHelper.p2pDecompressBufferIfRequired(&allocation, driverHandle.get()));
+    memoryOperations->decompressResult = NEO::MemoryOperationsStatus::unsupported;
+    EXPECT_TRUE(l0GfxCoreHelper.p2pDecompressBufferIfRequired(&allocation, driverHandle.get()));
+    EXPECT_EQ(3u, memoryOperations->decompressDevices.size());
+
+    memoryOperations->decompressResult = NEO::MemoryOperationsStatus::failed;
+    NEO::MockGraphicsAllocation allocationOfRootOutsideDriverHandle(1u, nullptr, MemoryConstants::pageSize);
+    EXPECT_TRUE(l0GfxCoreHelper.p2pDecompressBufferIfRequired(&allocationOfRootOutsideDriverHandle, driverHandle.get()));
+    EXPECT_EQ(3u, memoryOperations->decompressDevices.size());
+}
+
+XE2_HPG_CORETEST_F(L0GfxCoreHelperTestXe2Hpg, givenP2pDecompressFailsWhenGettingIpcHandleOrExportFdThenIncompatibleResourceIsReturned) {
+    auto memoryOperations = new NEO::MockMemoryOperations;
+    neoDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]->memoryOperationsInterface.reset(memoryOperations);
+
+    ze_device_mem_alloc_desc_t deviceDesc{ZE_STRUCTURE_TYPE_DEVICE_MEM_ALLOC_DESC};
+    void *ptr = nullptr;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocDeviceMem(device->toHandle(), &deviceDesc, MemoryConstants::pageSize64k, 0u, &ptr));
+
+    memoryOperations->decompressResult = NEO::MemoryOperationsStatus::failed;
+    ze_ipc_mem_handle_t ipcHandle{};
+    EXPECT_EQ(ZE_RESULT_ERROR_INCOMPATIBLE_RESOURCE, context->getIpcMemHandle(ptr, nullptr, &ipcHandle));
+
+    ze_external_memory_export_fd_t exportFd{ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_EXPORT_FD};
+    exportFd.flags = ZE_EXTERNAL_MEMORY_TYPE_FLAG_DMA_BUF;
+    exportFd.fd = -1;
+    ze_memory_allocation_properties_t memoryProperties{ZE_STRUCTURE_TYPE_MEMORY_ALLOCATION_PROPERTIES, &exportFd};
+    EXPECT_EQ(ZE_RESULT_ERROR_INCOMPATIBLE_RESOURCE, context->getMemAllocProperties(ptr, &memoryProperties, nullptr));
+    EXPECT_EQ(-1, exportFd.fd);
+
+    memoryOperations->decompressResult = NEO::MemoryOperationsStatus::success;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->getIpcMemHandle(ptr, nullptr, &ipcHandle));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->putIpcMemHandle(ipcHandle));
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
 }
 
 using L0GfxCoreHelperMultiDeviceTestXe2Hpg = Test<MultiDeviceFixture>;

@@ -55,7 +55,8 @@ ze_mutable_graph_node_exp_flags_t L0GfxCoreHelperHw<Family>::getPlatformMutableG
 }
 
 template <typename Family>
-void L0GfxCoreHelperHw<Family>::p2pDecompressBufferIfRequired(NEO::GraphicsAllocation *alloc, DriverHandle *driverHandle) const {
+bool L0GfxCoreHelperHw<Family>::p2pDecompressBufferIfRequired(NEO::GraphicsAllocation *alloc, DriverHandle *driverHandle) const {
+    return true;
 }
 
 } // namespace L0

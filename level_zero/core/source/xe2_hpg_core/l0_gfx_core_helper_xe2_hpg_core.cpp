@@ -39,7 +39,7 @@ bool L0GfxCoreHelperHw<Family>::alwaysAllocateEventInLocalMem() const {
 }
 
 template <>
-void L0GfxCoreHelperHw<Family>::p2pDecompressBufferIfRequired(NEO::GraphicsAllocation *alloc, DriverHandle *driverHandle) const {
+bool L0GfxCoreHelperHw<Family>::p2pDecompressBufferIfRequired(NEO::GraphicsAllocation *alloc, DriverHandle *driverHandle) const {
     // Devices of a driver handle are one product family, so they are not indexed by root device index.
     for (auto device : driverHandle->devices) {
         auto neoDevice = device->getNEODevice();
@@ -48,10 +48,11 @@ void L0GfxCoreHelperHw<Family>::p2pDecompressBufferIfRequired(NEO::GraphicsAlloc
         }
         auto memoryOperationsIface = neoDevice->getRootDeviceEnvironment().memoryOperationsInterface.get();
         if (memoryOperationsIface) {
-            memoryOperationsIface->decompress(neoDevice, *alloc);
+            return memoryOperationsIface->decompress(neoDevice, *alloc) != NEO::MemoryOperationsStatus::failed;
         }
         break;
     }
+    return true;
 }
 
 #include "level_zero/core/source/gfx_core_helpers/l0_gfx_core_helper_from_xe2_hpg_to_xe3.inl"

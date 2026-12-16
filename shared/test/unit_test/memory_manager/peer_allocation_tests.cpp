@@ -121,6 +121,7 @@ struct PeerAllocationTest : public ::testing::Test {
         };
         deps.decompressP2P = [&](GraphicsAllocation *) {
             ++decompressCalls;
+            return true;
         };
         return deps;
     }
@@ -215,7 +216,7 @@ TEST_F(PeerAllocationTest, givenSingleHandleAllocationWhenGettingPeerAllocationT
     EXPECT_NE(nullptr, result);
     EXPECT_EQ(1u, importFdCalls);
     EXPECT_EQ(0u, importFdsCalls);
-    EXPECT_EQ(0u, decompressCalls);
+    EXPECT_EQ(1u, decompressCalls);
     EXPECT_EQ(1u, storage.allocations.count(basePtr));
 }
 
@@ -389,7 +390,7 @@ TEST_F(PeerAllocationTest, givenMultiHandleAllocationWhenGettingPeerAllocationTh
         capturedHandles = handles;
         return reinterpret_cast<void *>(0xBADC0FFEULL);
     };
-    deps.decompressP2P = [&](GraphicsAllocation *) { ++decompressCalls; };
+    deps.decompressP2P = [&](GraphicsAllocation *) { ++decompressCalls; return true; };
 
     void *basePtr = reinterpret_cast<void *>(0x3000);
     uintptr_t peerGpuAddress = 0;
@@ -559,7 +560,7 @@ TEST_F(PeerAllocationFdTrackingTest, givenMultiHandleAllocationWhenImportSucceed
                         GraphicsAllocation **, SvmAllocationData &, bool) -> void * {
         return reinterpret_cast<void *>(0xBADC0FFEULL);
     };
-    deps.decompressP2P = [](GraphicsAllocation *) {};
+    deps.decompressP2P = [](GraphicsAllocation *) { return true; };
 
     void *basePtr = reinterpret_cast<void *>(0x10000);
     uintptr_t peerGpuAddress = 0;
@@ -600,7 +601,7 @@ TEST_F(PeerAllocationFdTrackingTest, givenMultiHandlePeekFailsMidWayWhenGettingP
         importFdsCalled = true;
         return reinterpret_cast<void *>(0xBADC0FFEULL);
     };
-    deps.decompressP2P = [](GraphicsAllocation *) {};
+    deps.decompressP2P = [](GraphicsAllocation *) { return true; };
 
     void *basePtr = reinterpret_cast<void *>(0x11000);
     uintptr_t peerGpuAddress = 0;
@@ -642,7 +643,7 @@ TEST_F(PeerAllocationFdTrackingTest, givenSingleHandleImportSucceedsWhenGettingP
     };
     deps.importFds = [](Device *, const std::vector<osHandle> &, void *, GraphicsAllocation **,
                         SvmAllocationData &, bool) -> void * { return nullptr; };
-    deps.decompressP2P = [](GraphicsAllocation *) {};
+    deps.decompressP2P = [](GraphicsAllocation *) { return true; };
 
     void *basePtr = reinterpret_cast<void *>(0x12000);
     uintptr_t peerGpuAddress = 0;
@@ -676,7 +677,7 @@ TEST_F(PeerAllocationFdTrackingTest, givenMultiHandleAllocationWithHandleExporte
                         GraphicsAllocation **, SvmAllocationData &, bool) -> void * {
         return reinterpret_cast<void *>(0xBADC0FFEULL);
     };
-    deps.decompressP2P = [](GraphicsAllocation *) {};
+    deps.decompressP2P = [](GraphicsAllocation *) { return true; };
 
     void *basePtr = reinterpret_cast<void *>(0x13000);
     uintptr_t peerGpuAddress = 0;
@@ -711,7 +712,7 @@ TEST_F(PeerAllocationFdTrackingTest, givenMultiHandlePeekFailsMidWayWhenFirstHan
                         GraphicsAllocation **, SvmAllocationData &, bool) -> void * {
         return reinterpret_cast<void *>(0xBADC0FFEULL);
     };
-    deps.decompressP2P = [](GraphicsAllocation *) {};
+    deps.decompressP2P = [](GraphicsAllocation *) { return true; };
 
     void *basePtr = reinterpret_cast<void *>(0x14000);
     uintptr_t peerGpuAddress = 0;
@@ -748,7 +749,7 @@ TEST_F(PeerAllocationFdTrackingTest, givenSingleHandleExportedBeforeImportWhenIm
     };
     deps.importFds = [](Device *, const std::vector<osHandle> &, void *, GraphicsAllocation **,
                         SvmAllocationData &, bool) -> void * { return nullptr; };
-    deps.decompressP2P = [](GraphicsAllocation *) {};
+    deps.decompressP2P = [](GraphicsAllocation *) { return true; };
 
     void *basePtr = reinterpret_cast<void *>(0x15000);
     uintptr_t peerGpuAddress = 0;
@@ -779,7 +780,7 @@ TEST_F(PeerAllocationFdTrackingTest, givenSingleHandleImportFailsWhenGettingPeer
     };
     deps.importFds = [](Device *, const std::vector<osHandle> &, void *, GraphicsAllocation **,
                         SvmAllocationData &, bool) -> void * { return nullptr; };
-    deps.decompressP2P = [](GraphicsAllocation *) {};
+    deps.decompressP2P = [](GraphicsAllocation *) { return true; };
 
     void *basePtr = reinterpret_cast<void *>(0x13000);
     uintptr_t peerGpuAddress = 0;
@@ -816,6 +817,7 @@ TEST_F(PeerAllocationTest, givenCachedPeerAllocationWhenDecompressRequestedThenD
     deps.decompressP2P = [&](GraphicsAllocation *alloc) {
         ++decompressCalls;
         decompressedAlloc = alloc;
+        return true;
     };
 
     uintptr_t peerGpuAddress = 0;
@@ -871,7 +873,7 @@ TEST_F(PeerAllocationReservedHandleTest, givenSingleHandleAndReservedDataAvailab
     };
     deps.importFds = [](Device *, const std::vector<osHandle> &, void *, GraphicsAllocation **,
                         SvmAllocationData &, bool) -> void * { return nullptr; };
-    deps.decompressP2P = [](GraphicsAllocation *) {};
+    deps.decompressP2P = [](GraphicsAllocation *) { return true; };
 
     void *basePtr = reinterpret_cast<void *>(0x20000);
     uintptr_t peerGpuAddress = 0;
@@ -919,7 +921,7 @@ TEST_F(PeerAllocationReservedHandleTest, givenSingleHandleAndReservedDataAvailab
     };
     deps.importFds = [](Device *, const std::vector<osHandle> &, void *, GraphicsAllocation **,
                         SvmAllocationData &, bool) -> void * { return nullptr; };
-    deps.decompressP2P = [](GraphicsAllocation *) {};
+    deps.decompressP2P = [](GraphicsAllocation *) { return true; };
 
     void *basePtr = reinterpret_cast<void *>(0x21000);
     uintptr_t peerGpuAddress = 0;
@@ -965,7 +967,7 @@ TEST_F(PeerAllocationReservedHandleTest, givenSingleHandleAndReservedDataUnavail
     };
     deps.importFds = [](Device *, const std::vector<osHandle> &, void *, GraphicsAllocation **,
                         SvmAllocationData &, bool) -> void * { return nullptr; };
-    deps.decompressP2P = [](GraphicsAllocation *) {};
+    deps.decompressP2P = [](GraphicsAllocation *) { return true; };
 
     void *basePtr = reinterpret_cast<void *>(0x22000);
     uintptr_t peerGpuAddress = 0;
@@ -1001,7 +1003,7 @@ TEST_F(PeerAllocationReservedHandleTest, givenSingleHandleFallbackWhenReservedHa
     };
     deps.importFds = [](Device *, const std::vector<osHandle> &, void *, GraphicsAllocation **,
                         SvmAllocationData &, bool) -> void * { return nullptr; };
-    deps.decompressP2P = [](GraphicsAllocation *) {};
+    deps.decompressP2P = [](GraphicsAllocation *) { return true; };
 
     void *basePtr = reinterpret_cast<void *>(0x23000);
     uintptr_t peerGpuAddress = 0;
@@ -1036,7 +1038,7 @@ TEST_F(PeerAllocationReservedHandleTest, givenMultiHandleAndReservedDataAvailabl
         firstImportHandles = handles;
         return reinterpret_cast<void *>(0xBADC0FFEULL);
     };
-    deps.decompressP2P = [](GraphicsAllocation *) {};
+    deps.decompressP2P = [](GraphicsAllocation *) { return true; };
 
     void *basePtr = reinterpret_cast<void *>(0x24000);
     uintptr_t peerGpuAddress = 0;
@@ -1082,7 +1084,7 @@ TEST_F(PeerAllocationReservedHandleTest, givenMultiHandleAndReservedDataAvailabl
         }
         return (importFdsCalls == 1) ? nullptr : reinterpret_cast<void *>(0xBADC0FFEULL);
     };
-    deps.decompressP2P = [](GraphicsAllocation *) {};
+    deps.decompressP2P = [](GraphicsAllocation *) { return true; };
 
     void *basePtr = reinterpret_cast<void *>(0x25000);
     uintptr_t peerGpuAddress = 0;
@@ -1134,7 +1136,7 @@ TEST_F(PeerAllocationReservedHandleTest, givenMultiHandleFallbackWhenAReservedHa
         ++importFdsCalls;
         return nullptr;
     };
-    deps.decompressP2P = [](GraphicsAllocation *) {};
+    deps.decompressP2P = [](GraphicsAllocation *) { return true; };
 
     void *basePtr = reinterpret_cast<void *>(0x26000);
     uintptr_t peerGpuAddress = 0;
@@ -1187,7 +1189,7 @@ TEST_F(PeerAllocationReservedHandleTest, givenSingleHandleFdImportFailsWhenReser
     };
     deps.importFds = [](Device *, const std::vector<osHandle> &, void *, GraphicsAllocation **,
                         SvmAllocationData &, bool) -> void * { return nullptr; };
-    deps.decompressP2P = [](GraphicsAllocation *) {};
+    deps.decompressP2P = [](GraphicsAllocation *) { return true; };
 
     void *basePtr = reinterpret_cast<void *>(0x27000);
     uintptr_t peerGpuAddress = 0;
@@ -1220,7 +1222,7 @@ TEST_F(PeerAllocationReservedHandleTest, givenMultiHandleAndReservedDataUnavaila
         ++importFdsCalls;
         return nullptr;
     };
-    deps.decompressP2P = [](GraphicsAllocation *) {};
+    deps.decompressP2P = [](GraphicsAllocation *) { return true; };
 
     void *basePtr = reinterpret_cast<void *>(0x28000);
     uintptr_t peerGpuAddress = 0;
@@ -1262,4 +1264,110 @@ TEST_F(PeerAllocationTest, givenCachedPeerAllocationWhenDecompressNotRequestedTh
 
     EXPECT_EQ(&cachedAlloc, result);
     EXPECT_EQ(0u, decompressCalls);
+}
+
+TEST_F(PeerAllocationTest, givenCrossRootImportWithoutDecompressRequestWhenGettingPeerAllocationThenSourceIsDecompressedOnceBeforeImport) {
+    SVMAllocsManager::MapBasedAllocationTracker storage;
+    MockMultiHandleGraphicsAllocation source(0u, nullptr, 0u);
+    source.numHandles = 0u;
+
+    SvmAllocationData sourceData(numRootDevices);
+    sourceData.gpuAllocations.addAllocation(&source);
+
+    uint32_t importFdCalls = 0, importFdsCalls = 0, decompressCalls = 0;
+    auto deps = makeCountingDeps(importFdCalls, importFdsCalls, decompressCalls);
+    std::vector<const char *> events;
+    GraphicsAllocation *decompressedAlloc = nullptr;
+    deps.decompressP2P = [&](GraphicsAllocation *alloc) {
+        events.push_back("decompress");
+        decompressedAlloc = alloc;
+        return true;
+    };
+    deps.importFd = [&](Device *, uint64_t, AllocationType, void *, GraphicsAllocation **,
+                        SvmAllocationData &, bool) -> void * {
+        events.push_back("import");
+        return reinterpret_cast<void *>(0xBADC0FFEULL);
+    };
+
+    void *basePtr = reinterpret_cast<void *>(0x29000);
+    uintptr_t peerGpuAddress = 0;
+    SvmAllocationData *peerData = nullptr;
+
+    auto result = memoryManager->getOrImportPeerAllocation(device1.get(), svmAllocsManager.get(),
+                                                           storage, &sourceData, basePtr,
+                                                           &peerGpuAddress, &peerData, false, deps);
+
+    EXPECT_NE(nullptr, result);
+    ASSERT_EQ(2u, events.size());
+    EXPECT_STREQ("decompress", events[0]);
+    EXPECT_STREQ("import", events[1]);
+    EXPECT_EQ(&source, decompressedAlloc);
+}
+
+TEST_F(PeerAllocationTest, givenDecompressFailsWhenImportingPeerAllocationThenNullptrIsReturnedAndNothingIsExportedOrImported) {
+    SVMAllocsManager::MapBasedAllocationTracker storage;
+    MockMultiHandleGraphicsAllocation source(0u, nullptr, 0u);
+    source.numHandles = 2u;
+
+    SvmAllocationData sourceData(numRootDevices);
+    sourceData.gpuAllocations.addAllocation(&source);
+
+    for (bool decompressRequested : {false, true}) {
+        uint32_t importFdCalls = 0, importFdsCalls = 0, decompressCalls = 0;
+        auto deps = makeCountingDeps(importFdCalls, importFdsCalls, decompressCalls);
+        deps.decompressP2P = [&](GraphicsAllocation *) {
+            ++decompressCalls;
+            return false;
+        };
+
+        void *basePtr = reinterpret_cast<void *>(0x2A000);
+        uintptr_t peerGpuAddress = 0;
+        SvmAllocationData *peerData = nullptr;
+
+        auto result = memoryManager->getOrImportPeerAllocation(device1.get(), svmAllocsManager.get(),
+                                                               storage, &sourceData, basePtr,
+                                                               &peerGpuAddress, &peerData, decompressRequested, deps);
+
+        EXPECT_EQ(nullptr, result);
+        EXPECT_EQ(1u, decompressCalls);
+        EXPECT_EQ(0u, source.peekInternalHandleIndexedCalls);
+        EXPECT_EQ(0u, importFdCalls);
+        EXPECT_EQ(0u, importFdsCalls);
+        EXPECT_EQ(0u, storage.allocations.count(basePtr));
+    }
+}
+
+TEST_F(PeerAllocationTest, givenCachedPeerAllocationAndDecompressFailsWhenDecompressRequestedThenNullptrIsReturned) {
+    SVMAllocsManager::MapBasedAllocationTracker storage;
+
+    MockGraphicsAllocation source(0u, nullptr, 0u);
+    SvmAllocationData sourceData(numRootDevices);
+    sourceData.gpuAllocations.addAllocation(&source);
+
+    MockGraphicsAllocation cachedAlloc(1u, nullptr, 0u);
+    cachedAlloc.gpuAddress = 0xCAFECAFEull;
+    SvmAllocationData cachedData(numRootDevices);
+    cachedData.gpuAllocations.addAllocation(&cachedAlloc);
+
+    void *basePtr = reinterpret_cast<void *>(0x2B000);
+    storage.allocations.insert(std::make_pair(basePtr, cachedData));
+
+    uint32_t importFdCalls = 0, importFdsCalls = 0, decompressCalls = 0;
+    auto deps = makeCountingDeps(importFdCalls, importFdsCalls, decompressCalls);
+    deps.decompressP2P = [&](GraphicsAllocation *) {
+        ++decompressCalls;
+        return false;
+    };
+
+    uintptr_t peerGpuAddress = 0;
+    SvmAllocationData *peerData = nullptr;
+
+    auto result = memoryManager->getOrImportPeerAllocation(device1.get(), svmAllocsManager.get(),
+                                                           storage, &sourceData, basePtr,
+                                                           &peerGpuAddress, &peerData, true, deps);
+
+    EXPECT_EQ(nullptr, result);
+    EXPECT_EQ(1u, decompressCalls);
+    EXPECT_EQ(0u, importFdCalls);
+    EXPECT_EQ(0u, importFdsCalls);
 }

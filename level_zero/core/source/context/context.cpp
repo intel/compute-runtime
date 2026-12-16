@@ -1210,7 +1210,10 @@ ze_result_t Context::getIpcMemHandlesImpl(const void *ptr,
 
     auto rootDeviceEnv = memoryManager->peekExecutionEnvironment().rootDeviceEnvironments[alloc->getRootDeviceIndex()].get();
     auto &l0GfxCoreHelper = rootDeviceEnv->getHelper<L0GfxCoreHelper>();
-    l0GfxCoreHelper.p2pDecompressBufferIfRequired(alloc, this->getDriverHandle());
+    // A handle to memory that stays compressed is unreadable to other devices and to DMA importers.
+    if (!l0GfxCoreHelper.p2pDecompressBufferIfRequired(alloc, this->getDriverHandle())) {
+        return ZE_RESULT_ERROR_INCOMPATIBLE_RESOURCE;
+    }
 
     if (numIpcHandles) {
         uint32_t numHandles = alloc->getNumHandles();
@@ -2021,6 +2024,9 @@ ze_result_t Context::handleAllocationExtensions(NEO::GraphicsAllocation *alloc, 
             ze_ipc_mem_handle_t ipcHandle;
             uint64_t handle = 0;
             auto result = getIpcMemHandle(reinterpret_cast<void *>(alloc->getGpuAddress()), nullptr, &ipcHandle);
+            if (result == ZE_RESULT_ERROR_INCOMPATIBLE_RESOURCE) {
+                return result;
+            }
             if (result != ZE_RESULT_SUCCESS) {
                 // If this memory is not an SVM Allocation like Images, then retrieve only the handle untracked.
                 auto ret = alloc->peekInternalHandle(driverHandle->getMemoryManager(), handle, nullptr);

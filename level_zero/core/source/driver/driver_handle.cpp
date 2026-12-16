@@ -924,7 +924,7 @@ NEO::GraphicsAllocation *DriverHandle::getPeerAllocation(Device *device,
     };
     deps.decompressP2P = [device, this](NEO::GraphicsAllocation *alloc) {
         auto &l0GfxCoreHelper = device->getNEODevice()->getRootDeviceEnvironment().getHelper<L0GfxCoreHelper>();
-        l0GfxCoreHelper.p2pDecompressBufferIfRequired(alloc, this);
+        return l0GfxCoreHelper.p2pDecompressBufferIfRequired(alloc, this);
     };
 
     return this->getMemoryManager()->getOrImportPeerAllocation(device->getNEODevice(),

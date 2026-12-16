@@ -131,7 +131,8 @@ class L0GfxCoreHelper : public NEO::ApiGfxCoreHelper {
     virtual size_t getMaxFillPatternSizeForCopyEngine() const = 0;
     virtual uint64_t getSupportedCustomOperations1() const = 0;
     virtual uint64_t getSupportedCustomOperations2() const = 0;
-    virtual void p2pDecompressBufferIfRequired(NEO::GraphicsAllocation *alloc, L0::DriverHandle *driverHandle) const = 0;
+    // Returns false when the allocation had to be decompressed for sharing and could not be.
+    virtual bool p2pDecompressBufferIfRequired(NEO::GraphicsAllocation *alloc, L0::DriverHandle *driverHandle) const = 0;
     virtual void adjustBuiltInImageModeToBindful(NEO::BuiltIn::AddressingMode &mode) const = 0;
 
   protected:
@@ -196,7 +197,7 @@ class L0GfxCoreHelperHw : public L0GfxCoreHelper {
     size_t getMaxFillPatternSizeForCopyEngine() const override;
     uint64_t getSupportedCustomOperations1() const override;
     uint64_t getSupportedCustomOperations2() const override;
-    void p2pDecompressBufferIfRequired(NEO::GraphicsAllocation *alloc, L0::DriverHandle *driverHandle) const override;
+    bool p2pDecompressBufferIfRequired(NEO::GraphicsAllocation *alloc, L0::DriverHandle *driverHandle) const override;
     void adjustBuiltInImageModeToBindful(NEO::BuiltIn::AddressingMode &mode) const override;
 };
 

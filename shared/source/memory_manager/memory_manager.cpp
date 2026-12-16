@@ -1896,7 +1896,8 @@ GraphicsAllocation *MemoryManager::getOrImportPeerAllocation(Device *device,
     std::unique_lock<SpinLock> lock(storage.mutex);
 
     auto iter = storage.allocations.find(basePtr);
-    if (iter != storage.allocations.end()) {
+    const bool isCachedImport = iter != storage.allocations.end();
+    if (isCachedImport) {
         peerAllocDataInternal = &iter->second;
         alloc = peerAllocDataInternal->gpuAllocations.getDefaultGraphicsAllocation();
         UNRECOVERABLE_IF(alloc == nullptr);
@@ -1906,6 +1907,12 @@ GraphicsAllocation *MemoryManager::getOrImportPeerAllocation(Device *device,
         UNRECOVERABLE_IF(alloc == nullptr);
         // A peer import binds the physical memory again in the peer VM with full access.
         if (alloc->isVirtualMemoryAccessRestricted()) {
+            return nullptr;
+        }
+        // Decompress before the import: the import can pin the memory, after which the kernel
+        // cannot decompress it, and another device cannot read the memory while it is compressed.
+        if (deps.decompressP2P && alloc->getRootDeviceIndex() != device->getRootDeviceIndex() &&
+            !deps.decompressP2P(alloc)) {
             return nullptr;
         }
         uint32_t numHandles = alloc->getNumHandles();
@@ -2031,10 +2038,11 @@ GraphicsAllocation *MemoryManager::getOrImportPeerAllocation(Device *device,
         }
     }
 
-    if (decompressP2PAllocation && deps.decompressP2P) {
+    if (isCachedImport && decompressP2PAllocation && deps.decompressP2P) {
         const auto sourceAlloc = allocData->gpuAllocations.getDefaultGraphicsAllocation();
-        if (sourceAlloc && (sourceAlloc->getRootDeviceIndex() != device->getRootDeviceIndex())) {
-            deps.decompressP2P(sourceAlloc);
+        if (sourceAlloc && (sourceAlloc->getRootDeviceIndex() != device->getRootDeviceIndex()) &&
+            !deps.decompressP2P(sourceAlloc)) {
+            return nullptr;
         }
     }
 
