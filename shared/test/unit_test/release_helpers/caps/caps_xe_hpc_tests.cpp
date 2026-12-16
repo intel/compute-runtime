@@ -119,6 +119,7 @@ TEST(CapsXeHpcTest, givenPvcReleaseWhenMaterializingCapsThenCapabilitiesAreCorre
     EXPECT_FALSE(capsPvc.singleDispatchRequiredForMultiCCS);
     EXPECT_FALSE(capsPvc.splitMatrixMultiplyAccumulateSupported);
     EXPECT_FALSE(capsPvc.storageInfoAdjustmentRequired);
+    EXPECT_TRUE(capsPvc.textureCacheInvalidationOnTlbFlushRequired);
     EXPECT_FALSE(capsPvc.useLocalPreferredForCacheableBuffers);
 }
 
@@ -203,5 +204,6 @@ TEST(CapsXeHpcTest, givenPvcVgReleaseWhenMaterializingCapsThenCapabilitiesAreCor
     EXPECT_FALSE(capsPvcVg.singleDispatchRequiredForMultiCCS);
     EXPECT_FALSE(capsPvcVg.splitMatrixMultiplyAccumulateSupported);
     EXPECT_FALSE(capsPvcVg.storageInfoAdjustmentRequired);
+    EXPECT_TRUE(capsPvcVg.textureCacheInvalidationOnTlbFlushRequired);
     EXPECT_FALSE(capsPvcVg.useLocalPreferredForCacheableBuffers);
 }

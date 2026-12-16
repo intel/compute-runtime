@@ -57,6 +57,7 @@ inline void RenderDispatcher<GfxFamily>::dispatchTlbFlush(LinearStream &cmdBuffe
     PipeControlArgs args;
     args.tlbInvalidation = true;
     args.pipeControlFlushEnable = true;
+    args.textureCacheInvalidationEnable = rootDeviceEnvironment.getHardwareInfo()->caps.textureCacheInvalidationOnTlbFlushRequired;
 
     MemorySynchronizationCommands<GfxFamily>::addSingleBarrier(cmdBuffer, args);
 }

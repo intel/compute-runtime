@@ -49,6 +49,7 @@ struct CapsXeHpcCore {
     static constexpr bool rcsExposureDisabled = true;
     static constexpr bool readOnlyAllocationsSupported = true;
     static constexpr bool scratchSpaceBasePointerInGrf = true;
+    static constexpr bool textureCacheInvalidationOnTlbFlushRequired = true;
 };
 
 struct CapsPvc : CapsXeHpcCore {

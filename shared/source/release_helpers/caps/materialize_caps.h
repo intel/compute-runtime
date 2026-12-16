@@ -97,6 +97,7 @@ namespace NEO {
     NEO_COPY_CAP_FUNC(singleDispatchRequiredForMultiCCS)                         \
     NEO_COPY_CAP_FUNC(splitMatrixMultiplyAccumulateSupported)                    \
     NEO_COPY_CAP_FUNC(storageInfoAdjustmentRequired)                             \
+    NEO_COPY_CAP_FUNC(textureCacheInvalidationOnTlbFlushRequired)                \
     NEO_COPY_CAP_FUNC(useLocalPreferredForCacheableBuffers)
 
 template <typename SourceCaps>

@@ -96,6 +96,7 @@ struct Caps {
     bool singleDispatchRequiredForMultiCCS = false;
     bool splitMatrixMultiplyAccumulateSupported = false;
     bool storageInfoAdjustmentRequired = false;
+    bool textureCacheInvalidationOnTlbFlushRequired = false;
     bool useLocalPreferredForCacheableBuffers = false;
 
     constexpr bool operator==(const Caps &) const = default;

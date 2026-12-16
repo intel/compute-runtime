@@ -116,6 +116,7 @@ TEST(CapsSetupTest, givenEveryEnabledProductConfigWhenSettingUpCapsThenHwInfoIsI
         EXPECT_EQ(expectedCaps->singleDispatchRequiredForMultiCCS, hwInfo.caps.singleDispatchRequiredForMultiCCS);
         EXPECT_EQ(expectedCaps->splitMatrixMultiplyAccumulateSupported, hwInfo.caps.splitMatrixMultiplyAccumulateSupported);
         EXPECT_EQ(expectedCaps->storageInfoAdjustmentRequired, hwInfo.caps.storageInfoAdjustmentRequired);
+        EXPECT_EQ(expectedCaps->textureCacheInvalidationOnTlbFlushRequired, hwInfo.caps.textureCacheInvalidationOnTlbFlushRequired);
         EXPECT_EQ(expectedCaps->useLocalPreferredForCacheableBuffers, hwInfo.caps.useLocalPreferredForCacheableBuffers);
     }
 }
@@ -211,5 +212,6 @@ TEST(CapsTest, givenDefaultCapsThenValuesAreCorrect) {
     EXPECT_FALSE(caps.singleDispatchRequiredForMultiCCS);
     EXPECT_FALSE(caps.splitMatrixMultiplyAccumulateSupported);
     EXPECT_FALSE(caps.storageInfoAdjustmentRequired);
+    EXPECT_FALSE(caps.textureCacheInvalidationOnTlbFlushRequired);
     EXPECT_FALSE(caps.useLocalPreferredForCacheableBuffers);
 }

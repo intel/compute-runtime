@@ -42,9 +42,9 @@ struct CapsXeLpgCore {
     static constexpr bool newResidencyModelSupported = true;
     static constexpr bool numRtStacksPerDssFixedValue = true;
     static constexpr bool preferredSlmForFullDssOccupancy = true;
-    static constexpr bool preImageReadFlushRequired = true;
     static constexpr bool rayTracingSupported = true;
     static constexpr bool scratchSpaceBasePointerInGrf = true;
+    static constexpr bool textureCacheInvalidationOnTlbFlushRequired = true;
 };
 
 struct CapsMtlU : CapsXeLpgCore {

@@ -102,6 +102,7 @@ TEST(CapsGen12LpTest, givenTglReleaseWhenMaterializingCapsThenCapabilitiesAreCor
     EXPECT_FALSE(capsTgl.singleDispatchRequiredForMultiCCS);
     EXPECT_FALSE(capsTgl.splitMatrixMultiplyAccumulateSupported);
     EXPECT_FALSE(capsTgl.storageInfoAdjustmentRequired);
+    EXPECT_TRUE(capsTgl.textureCacheInvalidationOnTlbFlushRequired);
     EXPECT_FALSE(capsTgl.useLocalPreferredForCacheableBuffers);
 }
 
@@ -186,6 +187,7 @@ TEST(CapsGen12LpTest, givenRklReleaseWhenMaterializingCapsThenCapabilitiesAreCor
     EXPECT_FALSE(capsRkl.singleDispatchRequiredForMultiCCS);
     EXPECT_FALSE(capsRkl.splitMatrixMultiplyAccumulateSupported);
     EXPECT_FALSE(capsRkl.storageInfoAdjustmentRequired);
+    EXPECT_TRUE(capsRkl.textureCacheInvalidationOnTlbFlushRequired);
     EXPECT_FALSE(capsRkl.useLocalPreferredForCacheableBuffers);
 }
 
@@ -270,6 +272,7 @@ TEST(CapsGen12LpTest, givenAdlSReleaseWhenMaterializingCapsThenCapabilitiesAreCo
     EXPECT_FALSE(capsAdlS.singleDispatchRequiredForMultiCCS);
     EXPECT_FALSE(capsAdlS.splitMatrixMultiplyAccumulateSupported);
     EXPECT_FALSE(capsAdlS.storageInfoAdjustmentRequired);
+    EXPECT_TRUE(capsAdlS.textureCacheInvalidationOnTlbFlushRequired);
     EXPECT_FALSE(capsAdlS.useLocalPreferredForCacheableBuffers);
 }
 
@@ -354,6 +357,7 @@ TEST(CapsGen12LpTest, givenAdlPReleaseWhenMaterializingCapsThenCapabilitiesAreCo
     EXPECT_FALSE(capsAdlP.singleDispatchRequiredForMultiCCS);
     EXPECT_FALSE(capsAdlP.splitMatrixMultiplyAccumulateSupported);
     EXPECT_FALSE(capsAdlP.storageInfoAdjustmentRequired);
+    EXPECT_TRUE(capsAdlP.textureCacheInvalidationOnTlbFlushRequired);
     EXPECT_FALSE(capsAdlP.useLocalPreferredForCacheableBuffers);
 }
 
@@ -438,6 +442,7 @@ TEST(CapsGen12LpTest, givenAdlNReleaseWhenMaterializingCapsThenCapabilitiesAreCo
     EXPECT_FALSE(capsAdlN.singleDispatchRequiredForMultiCCS);
     EXPECT_FALSE(capsAdlN.splitMatrixMultiplyAccumulateSupported);
     EXPECT_FALSE(capsAdlN.storageInfoAdjustmentRequired);
+    EXPECT_TRUE(capsAdlN.textureCacheInvalidationOnTlbFlushRequired);
     EXPECT_FALSE(capsAdlN.useLocalPreferredForCacheableBuffers);
 }
 
@@ -522,5 +527,6 @@ TEST(CapsGen12LpTest, givenDg1ReleaseWhenMaterializingCapsThenCapabilitiesAreCor
     EXPECT_FALSE(capsDg1.singleDispatchRequiredForMultiCCS);
     EXPECT_FALSE(capsDg1.splitMatrixMultiplyAccumulateSupported);
     EXPECT_TRUE(capsDg1.storageInfoAdjustmentRequired);
+    EXPECT_TRUE(capsDg1.textureCacheInvalidationOnTlbFlushRequired);
     EXPECT_FALSE(capsDg1.useLocalPreferredForCacheableBuffers);
 }

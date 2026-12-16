@@ -111,7 +111,7 @@ TEST(CapsXeLpgTest, givenMtlUReleaseWhenMaterializingCapsThenCapabilitiesAreCorr
     EXPECT_FALSE(capsMtlUA0.pipeControlPriorToPipelineSelectWaRequired);
     EXPECT_FALSE(capsMtlUA0.postImageWriteFlushRequired);
     EXPECT_TRUE(capsMtlUA0.preferredSlmForFullDssOccupancy);
-    EXPECT_TRUE(capsMtlUA0.preImageReadFlushRequired);
+    EXPECT_FALSE(capsMtlUA0.preImageReadFlushRequired);
     EXPECT_FALSE(capsMtlUA0.programAdditionalStallPriorToBarrierWithTimestamp);
     EXPECT_TRUE(capsMtlUA0.programAllStateComputeCommandFieldsWARequired);
     EXPECT_FALSE(capsMtlUA0.queryPeerAccess);
@@ -126,6 +126,7 @@ TEST(CapsXeLpgTest, givenMtlUReleaseWhenMaterializingCapsThenCapabilitiesAreCorr
     EXPECT_FALSE(capsMtlUA0.singleDispatchRequiredForMultiCCS);
     EXPECT_FALSE(capsMtlUA0.splitMatrixMultiplyAccumulateSupported);
     EXPECT_FALSE(capsMtlUA0.storageInfoAdjustmentRequired);
+    EXPECT_TRUE(capsMtlUA0.textureCacheInvalidationOnTlbFlushRequired);
     EXPECT_FALSE(capsMtlUA0.useLocalPreferredForCacheableBuffers);
 
     EXPECT_FALSE(capsMtlUB0.forcedSharedSystemPatIndex.has_value());
@@ -189,7 +190,7 @@ TEST(CapsXeLpgTest, givenMtlUReleaseWhenMaterializingCapsThenCapabilitiesAreCorr
     EXPECT_FALSE(capsMtlUB0.pipeControlPriorToPipelineSelectWaRequired);
     EXPECT_FALSE(capsMtlUB0.postImageWriteFlushRequired);
     EXPECT_TRUE(capsMtlUB0.preferredSlmForFullDssOccupancy);
-    EXPECT_TRUE(capsMtlUB0.preImageReadFlushRequired);
+    EXPECT_FALSE(capsMtlUB0.preImageReadFlushRequired);
     EXPECT_FALSE(capsMtlUB0.programAdditionalStallPriorToBarrierWithTimestamp);
     EXPECT_FALSE(capsMtlUB0.programAllStateComputeCommandFieldsWARequired);
     EXPECT_FALSE(capsMtlUB0.queryPeerAccess);
@@ -202,6 +203,7 @@ TEST(CapsXeLpgTest, givenMtlUReleaseWhenMaterializingCapsThenCapabilitiesAreCorr
     EXPECT_FALSE(capsMtlUB0.singleDispatchRequiredForMultiCCS);
     EXPECT_FALSE(capsMtlUB0.splitMatrixMultiplyAccumulateSupported);
     EXPECT_FALSE(capsMtlUB0.storageInfoAdjustmentRequired);
+    EXPECT_TRUE(capsMtlUB0.textureCacheInvalidationOnTlbFlushRequired);
     EXPECT_FALSE(capsMtlUB0.useLocalPreferredForCacheableBuffers);
 }
 
@@ -276,7 +278,7 @@ TEST(CapsXeLpgTest, givenMtlHReleaseWhenMaterializingCapsThenCapabilitiesAreCorr
     EXPECT_FALSE(capsMtlHA0.pipeControlPriorToPipelineSelectWaRequired);
     EXPECT_FALSE(capsMtlHA0.postImageWriteFlushRequired);
     EXPECT_TRUE(capsMtlHA0.preferredSlmForFullDssOccupancy);
-    EXPECT_TRUE(capsMtlHA0.preImageReadFlushRequired);
+    EXPECT_FALSE(capsMtlHA0.preImageReadFlushRequired);
     EXPECT_FALSE(capsMtlHA0.programAdditionalStallPriorToBarrierWithTimestamp);
     EXPECT_TRUE(capsMtlHA0.programAllStateComputeCommandFieldsWARequired);
     EXPECT_FALSE(capsMtlHA0.queryPeerAccess);
@@ -291,6 +293,7 @@ TEST(CapsXeLpgTest, givenMtlHReleaseWhenMaterializingCapsThenCapabilitiesAreCorr
     EXPECT_FALSE(capsMtlHA0.singleDispatchRequiredForMultiCCS);
     EXPECT_FALSE(capsMtlHA0.splitMatrixMultiplyAccumulateSupported);
     EXPECT_FALSE(capsMtlHA0.storageInfoAdjustmentRequired);
+    EXPECT_TRUE(capsMtlHA0.textureCacheInvalidationOnTlbFlushRequired);
     EXPECT_FALSE(capsMtlHA0.useLocalPreferredForCacheableBuffers);
 
     EXPECT_FALSE(capsMtlHB0.forcedSharedSystemPatIndex.has_value());
@@ -354,7 +357,7 @@ TEST(CapsXeLpgTest, givenMtlHReleaseWhenMaterializingCapsThenCapabilitiesAreCorr
     EXPECT_FALSE(capsMtlHB0.pipeControlPriorToPipelineSelectWaRequired);
     EXPECT_FALSE(capsMtlHB0.postImageWriteFlushRequired);
     EXPECT_TRUE(capsMtlHB0.preferredSlmForFullDssOccupancy);
-    EXPECT_TRUE(capsMtlHB0.preImageReadFlushRequired);
+    EXPECT_FALSE(capsMtlHB0.preImageReadFlushRequired);
     EXPECT_FALSE(capsMtlHB0.programAdditionalStallPriorToBarrierWithTimestamp);
     EXPECT_FALSE(capsMtlHB0.programAllStateComputeCommandFieldsWARequired);
     EXPECT_FALSE(capsMtlHB0.queryPeerAccess);
@@ -367,6 +370,7 @@ TEST(CapsXeLpgTest, givenMtlHReleaseWhenMaterializingCapsThenCapabilitiesAreCorr
     EXPECT_FALSE(capsMtlHB0.singleDispatchRequiredForMultiCCS);
     EXPECT_FALSE(capsMtlHB0.splitMatrixMultiplyAccumulateSupported);
     EXPECT_FALSE(capsMtlHB0.storageInfoAdjustmentRequired);
+    EXPECT_TRUE(capsMtlHB0.textureCacheInvalidationOnTlbFlushRequired);
     EXPECT_FALSE(capsMtlHB0.useLocalPreferredForCacheableBuffers);
 }
 
@@ -437,7 +441,7 @@ TEST(CapsXeLpgTest, givenArlHReleaseWhenMaterializingCapsThenCapabilitiesAreCorr
     EXPECT_TRUE(capsArlH.pipeControlPriorToPipelineSelectWaRequired);
     EXPECT_FALSE(capsArlH.postImageWriteFlushRequired);
     EXPECT_TRUE(capsArlH.preferredSlmForFullDssOccupancy);
-    EXPECT_TRUE(capsArlH.preImageReadFlushRequired);
+    EXPECT_FALSE(capsArlH.preImageReadFlushRequired);
     EXPECT_FALSE(capsArlH.programAdditionalStallPriorToBarrierWithTimestamp);
     EXPECT_FALSE(capsArlH.programAllStateComputeCommandFieldsWARequired);
     EXPECT_FALSE(capsArlH.queryPeerAccess);
@@ -451,5 +455,6 @@ TEST(CapsXeLpgTest, givenArlHReleaseWhenMaterializingCapsThenCapabilitiesAreCorr
     EXPECT_FALSE(capsArlH.singleDispatchRequiredForMultiCCS);
     EXPECT_FALSE(capsArlH.splitMatrixMultiplyAccumulateSupported);
     EXPECT_FALSE(capsArlH.storageInfoAdjustmentRequired);
+    EXPECT_TRUE(capsArlH.textureCacheInvalidationOnTlbFlushRequired);
     EXPECT_FALSE(capsArlH.useLocalPreferredForCacheableBuffers);
 }

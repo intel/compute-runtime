@@ -48,13 +48,13 @@ struct CapsXeHpgCore {
     static constexpr bool pipeControlPriorToNonPipelinedStateCommandsBaseWARequired = true;
     static constexpr bool postImageWriteFlushRequired = true;
     static constexpr bool preferredSlmForFullDssOccupancy = true;
-    static constexpr bool preImageReadFlushRequired = true;
     static constexpr bool programAllStateComputeCommandFieldsWARequired = true;
     static constexpr bool rayTracingSupported = true;
     static constexpr bool rcsExposureDisabled = true;
     static constexpr bool scratchSpaceBasePointerInGrf = true;
     static constexpr bool splitMatrixMultiplyAccumulateSupported = true;
     static constexpr bool storageInfoAdjustmentRequired = is32bit;
+    static constexpr bool textureCacheInvalidationOnTlbFlushRequired = true;
     static constexpr bool useLocalPreferredForCacheableBuffers = true;
 };
 
