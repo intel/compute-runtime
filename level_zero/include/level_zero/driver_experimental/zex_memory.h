@@ -105,13 +105,13 @@ zexMemOpenIpcHandles(
 ///       which was provided during allocation.
 ///    - The application is responsible for properly flushing/sequencing host
 ///       writes towards the device memory.
-///    - To potentially solve ZE_RESULT_ERROR_INCOMPATIBLE_RESOURCE the user may
-///       need to allocate with ::ze_memory_compression_hints_ext_desc_t set to
+///    - Intended only for discrete devices, where device memory is mapped through the PCI BAR.
+///       It is not intended for integrated devices, where device memory is system memory and
+///       the application should use host USM (::zeMemAllocHost) instead.
+///    - Allocating with ::ze_memory_compression_hints_ext_desc_t set to
 ///       ::ZE_MEMORY_COMPRESSION_HINTS_EXT_FLAG_UNCOMPRESSED and without
-///       ::ze_external_memory_export_desc_t.
-///    - Intended for discrete devices, where device memory is mapped through the PCI BAR.
-///       On integrated devices device memory is system memory, the application should
-///       use host USM (::zeMemAllocHost) instead.
+///       ::ze_external_memory_export_desc_t is another mechanism to make the allocation
+///       compatible with host mapping, it is not a recommended one.
 ///    - pNext points to extensible list of extensions that may be added in future (none defined yet).
 ///
 /// @returns
