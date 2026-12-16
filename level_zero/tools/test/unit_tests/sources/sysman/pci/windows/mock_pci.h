@@ -128,7 +128,7 @@ struct Mock<PciKmdSysManager> : public PciKmdSysManager {
     }
 
     Mock() = default;
-    ~Mock() = default;
+    ~Mock() override = default;
 };
 
 } // namespace ult
