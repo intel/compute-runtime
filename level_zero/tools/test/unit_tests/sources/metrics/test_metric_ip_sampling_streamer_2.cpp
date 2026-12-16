@@ -146,9 +146,9 @@ HWTEST2_PRODUCT_F(MetricIpSamplingCalcOpSingleDeviceTest, GivenIpSamplingCalcOpO
     // with it: calculating what is still cached without being handed any raw data is what a last call is
     // for, and the caller is expected to hand the raw data it did not consume back instead.
     totalMetricReportCount = 1;
-    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_SIZE, zetIntelMetricCalculateValuesExp(0u, rawdata,
-                                                                             hCalculationOperation, false, &usedSize,
-                                                                             &totalMetricReportCount, metricResults.data()));
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, zetIntelMetricCalculateValuesExp(0u, rawdata,
+                                                                                 hCalculationOperation, false, &usedSize,
+                                                                                 &totalMetricReportCount, metricResults.data()));
     EXPECT_EQ(totalMetricReportCount, 0U);
     EXPECT_EQ(usedSize, 0U);
 
@@ -1294,9 +1294,9 @@ HWTEST2_F(MetricIpSamplingCalcAggregationTest, GivenIpSamplingCalcOpOnRootDevice
         // An empty buffer holds no raw report to process, so a call that is not the last one has nothing
         // to do with it, not even calculate what is still cached.
         totalMetricReportCount = 1;
-        EXPECT_EQ(ZE_RESULT_ERROR_INVALID_SIZE, zetIntelMetricCalculateValuesExp(0u, reinterpret_cast<uint8_t *>(rawDataWithHeader.data()),
-                                                                                 calcOp, false, &usedSize,
-                                                                                 &totalMetricReportCount, metricResults.data()));
+        EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, zetIntelMetricCalculateValuesExp(0u, reinterpret_cast<uint8_t *>(rawDataWithHeader.data()),
+                                                                                     calcOp, false, &usedSize,
+                                                                                     &totalMetricReportCount, metricResults.data()));
         EXPECT_EQ(totalMetricReportCount, 0U);
         EXPECT_EQ(usedSize, 0U);
 

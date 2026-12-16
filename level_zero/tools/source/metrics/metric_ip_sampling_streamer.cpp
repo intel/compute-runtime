@@ -402,7 +402,7 @@ ze_result_t IpSamplingMetricCalcOpImp::metricCalculateValues(const size_t rawDat
     if ((rawDataSize == 0) && !lastCall) {
         METRICS_LOG_ERR("%s", "Raw data is empty on a call that is not the last one of the calculation");
         *pTotalMetricReportCount = 0;
-        return ZE_RESULT_ERROR_INVALID_SIZE;
+        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
     if (areAllCachesEmpty()) {
