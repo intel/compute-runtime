@@ -492,6 +492,11 @@ struct EventPoolIpcMockGraphicsAllocation : public NEO::MockGraphicsAllocation {
         return peekInternalHandleRetCode;
     }
 
+    bool hasInternalHandle(uint32_t handleId) const override {
+        return handleId == 0u && handleCached;
+    }
+
+    bool handleCached = false;
     int peekInternalHandleRetCode = 0;
     uint64_t peekInternalHandleValue = 0;
     size_t reservedHandleDataSize = 32;
@@ -518,9 +523,15 @@ class MemoryManagerEventPoolIpcMock : public NEO::MockMemoryManager {
             return NEO::MockMemoryManager::allocateGraphicsMemoryWithProperties(properties);
         }
         alloc = new EventPoolIpcMockGraphicsAllocation(&buffer, sizeof(buffer));
+        alloc->handleCached = handleCached;
+        alloc->peekInternalHandleRetCode = peekInternalHandleRetCode;
+        alloc->peekInternalHandleValue = peekInternalHandleValue;
         alloc->setShareableHostMemory(true);
         return alloc;
     }
+    bool handleCached = false;
+    int peekInternalHandleRetCode = 0;
+    uint64_t peekInternalHandleValue = 0;
     char buffer[256];
     EventPoolIpcMockGraphicsAllocation *alloc = nullptr;
     bool callParentCreateGraphicsAllocationFromSharedHandle = true;
@@ -597,6 +608,49 @@ class ContextWhiteboxForEventPoolIpcTesting : public ::L0::Context {
 };
 
 using EventPoolIPCHandleTests = Test<DeviceFixture>;
+
+TEST_F(EventPoolIPCHandleTests, givenDeviceIpcPoolDestroyedWithoutExportThenOnlyACachedHandleIsClosed) {
+    MemoryManagerEventPoolIpcReleaseMock memoryManager(*neoDevice->executionEnvironment);
+    VariableBackup<NEO::MemoryManager *> memoryManagerBackup(&driverHandle->memoryManager, &memoryManager);
+    memoryManager.callParentAllocateGraphicsMemoryWithProperties = false;
+    memoryManager.peekInternalHandleValue = 100u;
+    ze_event_pool_desc_t desc = {ZE_STRUCTURE_TYPE_EVENT_POOL_DESC, nullptr, ZE_EVENT_POOL_FLAG_IPC, 1};
+    auto deviceHandle = device->toHandle();
+
+    for (bool cached : {false, true}) {
+        memoryManager.closeInternalHandleCalled = 0;
+        memoryManager.handleCached = cached;
+        ze_result_t result{};
+        std::unique_ptr<L0::EventPool> pool(L0::EventPool::create(driverHandle.get(), context, 1, &deviceHandle, &desc, result));
+        ASSERT_EQ(ZE_RESULT_SUCCESS, result);
+        ASSERT_NE(nullptr, pool);
+        EXPECT_EQ(0u, memoryManager.closeInternalHandleCalled);
+        pool.reset();
+        EXPECT_EQ(cached ? 1u : 0u, memoryManager.closeInternalHandleCalled) << "cached=" << cached;
+        if (cached) {
+            EXPECT_EQ(memoryManager.peekInternalHandleValue, memoryManager.lastClosedHandle);
+            EXPECT_EQ(0u, memoryManager.lastHandleId);
+        }
+    }
+}
+
+TEST_F(EventPoolIPCHandleTests, givenFailedHandleQueryDuringDeviceIpcPoolCreationThenExportIsUnsupportedAndNoHandleIsClosed) {
+    MemoryManagerEventPoolIpcReleaseMock memoryManager(*neoDevice->executionEnvironment);
+    VariableBackup<NEO::MemoryManager *> memoryManagerBackup(&driverHandle->memoryManager, &memoryManager);
+    memoryManager.callParentAllocateGraphicsMemoryWithProperties = false;
+    memoryManager.peekInternalHandleRetCode = -1;
+    ze_event_pool_desc_t desc = {ZE_STRUCTURE_TYPE_EVENT_POOL_DESC, nullptr, ZE_EVENT_POOL_FLAG_IPC, 1};
+    auto deviceHandle = device->toHandle();
+    ze_result_t result{};
+    std::unique_ptr<L0::EventPool> pool(L0::EventPool::create(driverHandle.get(), context, 1, &deviceHandle, &desc, result));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, result);
+    ASSERT_NE(nullptr, pool);
+
+    ze_ipc_event_pool_handle_t ipcHandle{};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pool->getIpcHandle(&ipcHandle));
+    pool.reset();
+    EXPECT_EQ(0u, memoryManager.closeInternalHandleCalled);
+}
 
 TEST_F(EventPoolIPCHandleTests, whenGettingIpcHandleForEventPoolThenHandleAndNumberOfEventsAreReturnedInHandle) {
     uint32_t numEvents = 4;

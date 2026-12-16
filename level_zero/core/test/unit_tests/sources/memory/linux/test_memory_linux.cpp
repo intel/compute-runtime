@@ -1126,6 +1126,24 @@ int countExportedFdClose(int fd) {
 }
 } // namespace
 
+TEST_F(MemoryExportImportObtainFdTest, givenDeviceEventPoolDestroyedWithoutExportThenCachedFdIsClosed) {
+    auto drm = executionEnvironment->rootDeviceEnvironments[0]->osInterface->getDriverModel()->as<DrmMockResources>();
+    drm->outputFd = firstExportedFd;
+    closeCountsPerExportedFd.fill(0u);
+    currMemoryManager->closeFunction = countExportedFdClose;
+
+    ze_event_pool_desc_t desc = {ZE_STRUCTURE_TYPE_EVENT_POOL_DESC, nullptr, ZE_EVENT_POOL_FLAG_IPC | ZE_EVENT_POOL_FLAG_KERNEL_TIMESTAMP, 1};
+    auto deviceHandle = device->toHandle();
+    ze_result_t result{};
+    auto pool = EventPool::create(driverHandle.get(), context.get(), 1, &deviceHandle, &desc, result);
+    ASSERT_EQ(ZE_RESULT_SUCCESS, result);
+    ASSERT_NE(nullptr, pool);
+    EXPECT_EQ(0u, closeCountsPerExportedFd[0]);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pool->destroy());
+    EXPECT_EQ(1, drm->ioctlCount.handleToPrimeFd.load());
+    EXPECT_EQ(1u, closeCountsPerExportedFd[0]);
+}
+
 struct MemoryExportImportObtainFdCloseTest : public MemoryExportImportObtainFdTest {
     void SetUp() override {
         MemoryExportImportObtainFdTest::SetUp();

@@ -152,6 +152,9 @@ ze_result_t EventPool::initialize(DriverHandle *driver, Context *context, uint32
                 if (isIpcPoolFlagSet()) {
                     uint64_t handle = 0;
                     this->isShareableEventMemory = (graphicsAllocation->peekInternalHandle(memoryManager, handle, nullptr) == 0);
+                    if (this->isShareableEventMemory && graphicsAllocation->hasInternalHandle(0u)) {
+                        unexportedIpcHandle = handle;
+                    }
                 }
             }
         }
@@ -193,6 +196,9 @@ EventPool::~EventPool() {
     if (eventPoolAllocations) {
         auto graphicsAllocations = eventPoolAllocations->getGraphicsAllocations();
         auto memoryManager = devices[0]->getDriverHandle()->getMemoryManager();
+        if (unexportedIpcHandle) {
+            memoryManager->closeInternalHandle(*unexportedIpcHandle, 0u, eventPoolAllocations->getDefaultGraphicsAllocation());
+        }
         auto sharedTsAlloc = this->sharedTimestampAllocation ? this->sharedTimestampAllocation->getGraphicsAllocation() : nullptr;
         for (auto gpuAllocation : graphicsAllocations) {
             if (gpuAllocation != sharedTsAlloc) {
@@ -755,6 +761,7 @@ ze_result_t EventPool::getIpcHandle(ze_ipc_event_pool_handle_t *ipcHandle) {
     auto memoryManager = context->getDriverHandle()->getMemoryManager();
     auto allocation = eventPoolAllocations->getDefaultGraphicsAllocation();
 
+    std::lock_guard lock{ipcExportMutex};
     // Get the primary handle first, exactly as before - this must not be affected by whether
     // reserved handle data is available or not.
     uint64_t handle{};
@@ -765,6 +772,7 @@ ze_result_t EventPool::getIpcHandle(ze_ipc_event_pool_handle_t *ipcHandle) {
 
     // Track the exported handle so that zeEventPoolPutIpcHandle can release it (mirrors IPC memory).
     context->trackIpcEventPoolHandle(handle, allocation);
+    unexportedIpcHandle.reset();
     this->exportedIpcHandle = handle;
     this->hasExportedIpcHandle = true;
 

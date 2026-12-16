@@ -24,6 +24,7 @@
 #include <limits>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -654,6 +655,8 @@ struct EventPool : _ze_event_pool_handle_t {
 
     ze_event_pool_flags_t eventPoolFlags{};
 
+    std::mutex ipcExportMutex;
+    std::optional<uint64_t> unexportedIpcHandle;
     uint64_t exportedIpcHandle = 0;
 
     // Opaque-handle import cache ref taken when this pool was imported; released in ~EventPool.
