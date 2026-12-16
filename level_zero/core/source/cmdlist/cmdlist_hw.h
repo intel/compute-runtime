@@ -98,7 +98,7 @@ struct CmdListHandleInOrderDependencyParams {
     bool nonWalkerInOrderCmdsChaining = false;
     bool copyOffloadOperation = false;
     bool apiRequiredExternalGraphEvent = false;
-    bool computeWalkerOperation = false;
+    bool userKernelOperation = false;
 };
 
 template <GFXCORE_FAMILY gfxCoreFamily>
@@ -589,7 +589,7 @@ struct CommandListCoreFamily : public CommandList {
     std::vector<EventData> queryKernelTimestampsHostData;
     bool latestOperationHasCbEventWithProfiling = false;
     bool latestOperationRequiredNonWalkerInOrderCmdsChaining = false;
-    bool latestOperationIsComputeWalker = false;
+    bool latestOperationIsUserKernel = false;
     bool duplicatedInOrderCounterStorageEnabled = false;
     bool inOrderAtomicSignalingEnabled = false;
     bool copyOperationFenceSupported = false;

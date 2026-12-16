@@ -2174,12 +2174,12 @@ HWTEST2_F(InOrderCmdListTests, givenPreviousOperationIsNotKernelWhenCheckingIfIm
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList->appendLaunchKernel(kernel->toHandle(), groupCount, nullptr, 0, nullptr, launchParams));
     cmdList->setTextureCacheFlushPending(false);
-    EXPECT_TRUE(cmdList->latestOperationIsComputeWalker);
+    EXPECT_TRUE(cmdList->latestOperationIsUserKernel);
     EXPECT_TRUE(cmdList->isImplicitInOrderDependencyReplaceable(params));
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList->appendMemoryCopy(dstBuffer, srcBuffer, 64, nullptr, 0, nullptr, copyParams));
     cmdList->setTextureCacheFlushPending(false);
-    EXPECT_FALSE(cmdList->latestOperationIsComputeWalker);
+    EXPECT_FALSE(cmdList->latestOperationIsUserKernel);
     EXPECT_FALSE(cmdList->isImplicitInOrderDependencyReplaceable(params));
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList->appendLaunchKernel(kernel->toHandle(), groupCount, nullptr, 0, nullptr, launchParams));
@@ -2187,11 +2187,11 @@ HWTEST2_F(InOrderCmdListTests, givenPreviousOperationIsNotKernelWhenCheckingIfIm
     EXPECT_TRUE(cmdList->isImplicitInOrderDependencyReplaceable(params));
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, zeCommandListAppendBarrier(cmdList->toHandle(), nullptr, 0, nullptr));
-    EXPECT_FALSE(cmdList->latestOperationIsComputeWalker);
+    EXPECT_FALSE(cmdList->latestOperationIsUserKernel);
     EXPECT_FALSE(cmdList->isImplicitInOrderDependencyReplaceable(params));
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList->reset());
-    EXPECT_FALSE(cmdList->latestOperationIsComputeWalker);
+    EXPECT_FALSE(cmdList->latestOperationIsUserKernel);
 
     context->freeMem(srcBuffer);
     context->freeMem(dstBuffer);
@@ -2209,7 +2209,7 @@ HWTEST2_F(InOrderCmdListTests, givenPreviousOperationIsBuiltInKernelWhenChecking
     builtInLaunchParams.isBuiltInKernel = true;
     EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList->appendLaunchKernel(kernel->toHandle(), groupCount, nullptr, 0, nullptr, builtInLaunchParams));
     cmdList->setTextureCacheFlushPending(false);
-    EXPECT_FALSE(cmdList->latestOperationIsComputeWalker);
+    EXPECT_FALSE(cmdList->latestOperationIsUserKernel);
     EXPECT_FALSE(cmdList->isImplicitInOrderDependencyReplaceable(params));
 }
 

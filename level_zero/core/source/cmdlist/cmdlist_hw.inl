@@ -181,7 +181,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::reset() {
     }
 
     latestOperationRequiredNonWalkerInOrderCmdsChaining = false;
-    latestOperationIsComputeWalker = false;
+    latestOperationIsUserKernel = false;
     taskCountUpdateFenceRequired = false;
     textureCacheFlushPending = false;
     closedCmdList = false;
@@ -267,7 +267,7 @@ void CommandListCoreFamily<gfxCoreFamily>::handleInOrderDependencyCounter(Event 
     }
 
     this->latestOperationRequiredNonWalkerInOrderCmdsChaining = params.nonWalkerInOrderCmdsChaining;
-    this->latestOperationIsComputeWalker = params.computeWalkerOperation;
+    this->latestOperationIsUserKernel = params.userKernelOperation;
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
@@ -681,7 +681,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernel(ze_kernel_h
         .nonWalkerInOrderCmdsChaining = launchParams.inOrderNonWalkerSignalingRequired && event && !event->isCounterBased(),
         .copyOffloadOperation = false,
         .apiRequiredExternalGraphEvent = false,
-        .computeWalkerOperation = !launchParams.isBuiltInKernel};
+        .userKernelOperation = !launchParams.isBuiltInKernel};
     handleInOrderDependencyCounter(event, inOrderDependencyParams);
 
     if (this->synchronizedDispatchMode != NEO::SynchronizedDispatchMode::disabled) {
@@ -5361,7 +5361,7 @@ bool CommandListCoreFamily<gfxCoreFamily>::isSkippingInOrderBarrierAllowed(ze_ev
 
 template <GFXCORE_FAMILY gfxCoreFamily>
 void CommandListCoreFamily<gfxCoreFamily>::setupEventParamsForInOrderBarrierSkip(ze_event_handle_t hSignalEvent, bool apiRequiredExternalGraphEvent) {
-    this->latestOperationIsComputeWalker = false;
+    this->latestOperationIsUserKernel = false;
 
     if (hSignalEvent) {
         auto event = Event::fromHandle(hSignalEvent);
@@ -5971,7 +5971,7 @@ bool CommandListCoreFamily<gfxCoreFamily>::hasInOrderDependencies() const {
 
 template <GFXCORE_FAMILY gfxCoreFamily>
 bool CommandListCoreFamily<gfxCoreFamily>::isImplicitInOrderDependencyReplaceable(const CmdListKernelLaunchParams &launchParams) {
-    return hasInOrderDependencies() && this->latestOperationIsComputeWalker && (this->partitionCount == 1) && !launchParams.relaxedOrderingDispatch &&
+    return hasInOrderDependencies() && this->latestOperationIsUserKernel && (this->partitionCount == 1) && !launchParams.relaxedOrderingDispatch &&
            !this->latestFlushIsDualCopyOffload && !this->implicitDependencyOnPreviousCsrPending &&
            !isTextureCacheFlushPending() && (asMutable() == nullptr);
 }
