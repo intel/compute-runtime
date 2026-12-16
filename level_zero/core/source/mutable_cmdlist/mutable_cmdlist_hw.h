@@ -10,6 +10,8 @@
 #include "level_zero/core/source/cmdlist/cmdlist_hw.h"
 #include "level_zero/core/source/mutable_cmdlist/mutable_cmdlist_imp.h"
 
+#include "cmdlist_launch_params_ext.h"
+
 namespace L0 {
 namespace MCL {
 struct MutableComputeWalker;
