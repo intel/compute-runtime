@@ -118,8 +118,8 @@ bool fastEventsOverflowed() {
     return fastEventsAllocatedCount > maxEvents || fastEventsDeallocatedCount > maxEvents;
 }
 
-template <AllocationEvent::EventType typeValid, AllocationEvent::EventType typeFail>
-static void *allocate(size_t size) {
+template <AllocationEvent::EventType typeValid, AllocationEvent::EventType typeFail, bool injectFailure>
+static void *allocateOrNull(size_t size) {
     onAllocationEvent();
 
     if (size > maxAllowedAllocationSize) {
@@ -137,59 +137,7 @@ static void *allocate(size_t size) {
         auto indexAllocation = MemoryManagement::indexAllocation.fetch_add(1);
         indexAllocation %= maxEvents;
 
-        auto &eventAllocation = eventsAllocated[indexAllocation];
-        eventAllocation.size = size;
-
-        allocatedMemory = allocateSystemMemory(size);
-        if (allocatedMemory == nullptr) {
-            eventAllocation.address = nullptr;
-            eventAllocation.event = typeFail;
-            throw std::bad_alloc();
-        }
-
-        eventAllocation.address = allocatedMemory;
-        eventAllocation.event = typeValid;
-#if defined(__linux__)
-        eventAllocation.frames = logTraces ? backtrace(eventAllocation.callstack, AllocationEvent::CallStackSize) : 0;
-#elif defined(_WIN32)
-        eventAllocation.frames = logTraces ? CaptureStackBackTrace(0, AllocationEvent::CallStackSize, eventAllocation.callstack, NULL) : 0;
-#else
-        eventAllocation.frames = 0;
-#endif
-        eventAllocation.fastLeakDetectionEnabled = fastLeakDetectionEnabled;
-
-        numAllocations++;
-    } else {
-        allocatedMemory = allocateSystemMemory(size);
-    }
-
-    if (allocatedMemory) {
-        recordFastEvent(fastEventsAllocated, fastEventsAllocatedCount, allocatedMemory);
-    }
-
-    return allocatedMemory;
-}
-
-template <AllocationEvent::EventType typeValid, AllocationEvent::EventType typeFail>
-static void *allocate(size_t size, const std::nothrow_t &) {
-    onAllocationEvent();
-
-    if (size > maxAllowedAllocationSize) {
-        return nullptr;
-    }
-
-    if (!fastLeakDetectionEnabled) {
-        return allocateSystemMemory(size);
-    }
-
-    void *allocatedMemory;
-
-    if (detailedAllocationLoggingActive) {
-
-        auto indexAllocation = MemoryManagement::indexAllocation.fetch_add(1);
-        indexAllocation %= maxEvents;
-
-        allocatedMemory = indexAllocation == failingAllocation
+        allocatedMemory = injectFailure && indexAllocation == failingAllocation
                               ? nullptr
                               : allocateSystemMemory(size);
 
@@ -217,6 +165,20 @@ static void *allocate(size_t size, const std::nothrow_t &) {
     }
 
     return allocatedMemory;
+}
+
+template <AllocationEvent::EventType typeValid, AllocationEvent::EventType typeFail>
+static void *allocate(size_t size) {
+    auto allocatedMemory = allocateOrNull<typeValid, typeFail, false>(size);
+    if (allocatedMemory == nullptr) {
+        throw std::bad_alloc();
+    }
+    return allocatedMemory;
+}
+
+template <AllocationEvent::EventType typeValid, AllocationEvent::EventType typeFail>
+static void *allocate(size_t size, const std::nothrow_t &) {
+    return allocateOrNull<typeValid, typeFail, true>(size);
 }
 
 template <AllocationEvent::EventType typeValid>
@@ -292,6 +254,10 @@ size_t enumerateLeak(size_t indexAllocationTop, size_t indexDeallocationTop, boo
         auto &eventAllocation = eventsAllocated[currentIndex];
 
         if (requireCallStack && eventAllocation.frames == 0) {
+            continue;
+        }
+
+        if (eventAllocation.address == nullptr) {
             continue;
         }
 

@@ -15,6 +15,8 @@
 #include "gtest/gtest-spi.h"
 #include "gtest/gtest.h"
 
+#include <new>
+
 using MemoryManagement::AllocationEvent;
 using MemoryManagement::eventsAllocated;
 using MemoryManagement::eventsDeallocated;
@@ -48,6 +50,30 @@ TEST(allocation, GivenFailingAllocationOneWhenCreatingAllocationsThenOnlyOneAllo
     EXPECT_EQ(nullptr, ptr2); // NOLINT(clang-analyzer-cplusplus.NewDelete)
     EXPECT_EQ(previousAllocations, currentAllocations);
     MemoryManagement::detailedAllocationLoggingActive = false;
+}
+
+TEST(allocation, GivenSizeAboveMaxAllowedAllocationSizeWhenCallingThrowingOperatorNewThenBadAllocIsThrown) {
+    const auto size = MemoryManagement::maxAllowedAllocationSize + 1;
+    void *ptr = nullptr;
+    void *arrayPtr = nullptr;
+    EXPECT_THROW(ptr = ::operator new(size), std::bad_alloc);
+    EXPECT_THROW(arrayPtr = ::operator new[](size), std::bad_alloc);
+    ::operator delete(ptr);
+    ::operator delete[](arrayPtr);
+}
+
+TEST(allocation, GivenFailedAllocationWhenEnumeratingLeaksThenFailedAllocationIsNotReportedAsLeak) {
+    ASSERT_EQ(static_cast<size_t>(-1), failingAllocation);
+    MemoryManagement::detailedAllocationLoggingActive = true;
+    MemoryManagement::indexAllocation = 0;
+
+    failingAllocation = 0;
+    auto ptr = new (std::nothrow) char;
+    failingAllocation = -1;
+    MemoryManagement::detailedAllocationLoggingActive = false;
+
+    EXPECT_EQ(nullptr, ptr);
+    EXPECT_EQ(MemoryManagement::invalidLeakIndex, MemoryManagement::enumerateLeak(1, 0, false, false));
 }
 
 struct MemoryManagementTest : public MemoryManagementFixture,

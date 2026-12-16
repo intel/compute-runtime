@@ -58,6 +58,7 @@ extern std::atomic<void *> fastEventsDeallocated[maxEvents];
 extern std::atomic<size_t> fastEventsAllocatedCount;
 extern std::atomic<size_t> fastEventsDeallocatedCount;
 extern size_t failingAllocation;
+extern const size_t maxAllowedAllocationSize;
 extern std::atomic<size_t> numAllocations;
 extern std::atomic<size_t> indexAllocation;
 extern std::atomic<size_t> indexDeallocation;

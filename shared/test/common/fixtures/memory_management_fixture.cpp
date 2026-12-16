@@ -113,10 +113,6 @@ void MemoryManagementFixture::clearFailingAllocation() {
                                              << event.address
                                              << ", allocation size=" << event.size << printCallStack(event);
         break;
-    case AllocationEvent::EVENT_NEW_ARRAY_NOTHROW_FAIL:
-    case AllocationEvent::EVENT_NEW_ARRAY_FAIL:
-    case AllocationEvent::EVENT_NEW_NOTHROW_FAIL:
-    case AllocationEvent::EVENT_NEW_FAIL:
     case AllocationEvent::EVENT_UNKNOWN:
     default:
         return ::testing::AssertionFailure() << "Unknown event[" << leakIndex << "] detected. allocation size=" << event.size;
