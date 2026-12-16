@@ -2946,6 +2946,20 @@ TEST(DrmTest, givenNoForcedSharedSystemPatIndexWhenGettingSharedSystemPatIndexTh
     EXPECT_EQ(CommonConstants::unvalidatedPatIndex, drm.getSharedSystemPatIndex());
 }
 
+TEST(DrmTest, givenOverrideSharedSystemPatIndexWhenGettingSharedSystemPatIndexThenOverriddenPatIndexIsReturned) {
+    DebugManagerStateRestore restore;
+    debugManager.flags.OverrideSharedSystemPatIndex.set(9);
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    DrmMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
+    auto &caps = executionEnvironment->rootDeviceEnvironments[0]->getMutableHardwareInfo()->caps;
+
+    caps.forcedSharedSystemPatIndex = 7u;
+    EXPECT_EQ(9u, drm.getSharedSystemPatIndex());
+
+    caps.forcedSharedSystemPatIndex = std::nullopt;
+    EXPECT_EQ(9u, drm.getSharedSystemPatIndex());
+}
+
 TEST(DrmTest, GivenDefaultAndCallgetSharedSytemBindFlagsThenAutoresetIsSet) {
     auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
     DrmMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
@@ -3155,6 +3169,22 @@ TEST_F(DrmUserptrPatIndexTest, givenSharedSystemPatIndexUsedForUserptrAndDisable
     debugManager.flags.Disable2WayCoherencyOverride.set(true);
     hardwareInfo->caps.forcedSharedSystemPatIndex = 2u;
     hardwareInfo->caps.sharedSystemPatIndexUsedForUserptr = true;
+
+    EXPECT_EQ(mockReleaseHelper->overrideSystemMemoryPatIndex(5u), drm->overrideUserptrPatIndex(5u));
+}
+
+TEST_F(DrmUserptrPatIndexTest, givenSharedSystemPatIndexUsedForUserptrAndOverrideSharedSystemPatIndexSetWhenOverridingUserptrPatIndexThenOverriddenSharedSystemPatIndexIsReturned) {
+    debugManager.flags.OverrideSharedSystemPatIndex.set(9);
+    hardwareInfo->caps.forcedSharedSystemPatIndex = 2u;
+    hardwareInfo->caps.sharedSystemPatIndexUsedForUserptr = true;
+
+    EXPECT_EQ(9u, drm->overrideUserptrPatIndex(5u));
+}
+
+TEST_F(DrmUserptrPatIndexTest, givenSharedSystemPatIndexNotUsedForUserptrAndOverrideSharedSystemPatIndexSetWhenOverridingUserptrPatIndexThenSystemMemoryPatIndexOverrideIsReturned) {
+    debugManager.flags.OverrideSharedSystemPatIndex.set(9);
+    hardwareInfo->caps.forcedSharedSystemPatIndex = 2u;
+    hardwareInfo->caps.sharedSystemPatIndexUsedForUserptr = false;
 
     EXPECT_EQ(mockReleaseHelper->overrideSystemMemoryPatIndex(5u), drm->overrideUserptrPatIndex(5u));
 }

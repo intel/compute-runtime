@@ -1766,7 +1766,7 @@ uint64_t Drm::overrideUserptrPatIndex(uint64_t patIndex) const {
     const auto &caps = this->getHardwareInfo()->caps;
     const bool patIndexOverriddenByDebugFlag = debugManager.flags.EnableOverrideToPat19ForSystemMemory.get() != -1 || debugManager.flags.Disable2WayCoherencyOverride.get();
     if (caps.sharedSystemPatIndexUsedForUserptr && !patIndexOverriddenByDebugFlag) {
-        return caps.forcedSharedSystemPatIndex.value();
+        return this->getSharedSystemPatIndex();
     }
     return this->rootDeviceEnvironment.getReleaseHelper().overrideSystemMemoryPatIndex(patIndex);
 }
@@ -2129,6 +2129,9 @@ int Drm::createDrmVirtualMemory(uint32_t &drmVmId) {
 }
 
 uint64_t Drm::getSharedSystemPatIndex() const {
+    if (debugManager.flags.OverrideSharedSystemPatIndex.get() != -1) {
+        return static_cast<uint64_t>(debugManager.flags.OverrideSharedSystemPatIndex.get());
+    }
     if (const auto &forcedSharedSystemPatIndex = this->getHardwareInfo()->caps.forcedSharedSystemPatIndex) {
         return *forcedSharedSystemPatIndex;
     }
