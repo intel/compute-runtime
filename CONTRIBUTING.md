@@ -46,7 +46,9 @@ All contributions should follow specific [commit message](#commit-message-guidel
 ### 4. Patch submission
 
 Create a pull request on github once you are confident that your changes are complete and fulfill
-the requirements above. Make sure your commit message follows these rules:
+the requirements above. We use the last commit message, not the GitHub pull request title or
+description, as the message for the merged change. Make sure it describes the entire change
+and follows these rules:
 * each line has 80 character limit
 * title (first line) should be self-contained (i.e. make sense without looking at the body)
 * additional description can be provided in the body
