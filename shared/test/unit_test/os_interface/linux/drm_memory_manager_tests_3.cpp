@@ -4281,11 +4281,11 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenNotSetUs
 
     auto gmm = allocation->getDefaultGmm();
     EXPECT_NE(nullptr, gmm);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.NonLocalOnly);
+    auto *resourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_FALSE(resourceDesc->flags.nonLocalOnly);
 
-    EXPECT_EQ(RESOURCE_BUFFER, gmmResourceParams->Type);
-    EXPECT_EQ(sizeAligned, gmmResourceParams->BaseWidth64);
+    EXPECT_EQ(GmmResourceType::buffer, resourceDesc->type);
+    EXPECT_EQ(sizeAligned, resourceDesc->width);
     EXPECT_NE(nullptr, gmm->gmmResourceInfo->peekHandle());
     EXPECT_NE(0u, gmm->gmmResourceInfo->getHAlign());
 
@@ -4421,8 +4421,8 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenNotSetUs
 
     auto gmm = allocation->getDefaultGmm();
     EXPECT_NE(nullptr, gmm);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.NonLocalOnly);
+    auto *resourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_FALSE(resourceDesc->flags.nonLocalOnly);
 
     auto gpuAddress = allocation->getGpuAddress();
 
@@ -4620,8 +4620,8 @@ TEST_F(DrmMemoryManagerWithLocalMemoryAndExplicitExpectationsTest, givenEnabled2
 
     auto gmm = allocation->getDefaultGmm();
     EXPECT_NE(nullptr, gmm);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.NonLocalOnly);
+    auto *resourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_FALSE(resourceDesc->flags.nonLocalOnly);
 
     auto gpuAddress = allocation->getGpuAddress();
     auto sizeAligned = alignUp(allocData.imgInfo->size, MemoryConstants::pageSize2M);

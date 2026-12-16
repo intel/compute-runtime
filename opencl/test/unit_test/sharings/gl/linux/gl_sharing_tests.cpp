@@ -137,8 +137,8 @@ TEST_F(GlSharingTests, givenSharedHandleAllocationWithGmmAndNoGmmResourceInfoWhe
     ASSERT_NE(nullptr, memoryManager.sharedHandleAllocationGmm);
     ASSERT_NE(nullptr, graphicsAllocation->getDefaultGmm());
     EXPECT_NE(memoryManager.sharedHandleAllocationGmm, graphicsAllocation->getDefaultGmm());
-    const auto *gmmResourceParams = reinterpret_cast<const GMM_RESCREATE_PARAMS *>(graphicsAllocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(GMM_RESOURCE_USAGE_UNKNOWN, gmmResourceParams->Usage);
+    const auto *resourceDesc = &graphicsAllocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_EQ(GmmResourceUsageType::unknown, resourceDesc->usage);
 
     mockGlSharingFunctions->graphicsAllocationsForGlBufferReuse.clear();
     memoryManager.freeGraphicsMemory(graphicsAllocation);

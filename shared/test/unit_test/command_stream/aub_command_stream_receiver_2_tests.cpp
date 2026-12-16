@@ -274,8 +274,8 @@ HWTEST_F(AubCommandStreamReceiverTests, givenNoCpuPtrAndNotLockableAllocationWhe
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
     auto mockGmm = std::make_unique<MockGmm>(aubExecutionEnvironment->executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper(), nullptr, initSize, initSize, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
-    auto *mockGmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(mockGmm->resourceParamsData.data());
-    mockGmmResourceParams->Flags.Info.NotLockable = true;
+    auto *mockResourceDesc = &mockGmm->resourceCreateDesc;
+    mockResourceDesc->flags.notLockable = true;
     allocation.setDefaultGmm(std::move(mockGmm));
 
     uint64_t gpuAddress{};
@@ -313,8 +313,8 @@ HWTEST_F(AubCommandStreamReceiverTests, givenNoCpuPtrAndLockableAllocationWhenGe
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
     auto mockGmm = std::make_unique<MockGmm>(aubExecutionEnvironment->executionEnvironment->rootDeviceEnvironments[0]->getGmmHelper(), nullptr, initSize, initSize, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
-    auto *mockGmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(mockGmm->resourceParamsData.data());
-    mockGmmResourceParams->Flags.Info.NotLockable = false;
+    auto *mockResourceDesc = &mockGmm->resourceCreateDesc;
+    mockResourceDesc->flags.notLockable = false;
     allocation.setDefaultGmm(std::move(mockGmm));
 
     uint64_t gpuAddress{};
@@ -576,8 +576,8 @@ HWTEST_F(AubCommandStreamReceiverNoHostPtrTests, givenAubCommandStreamReceiverWh
     AllocationProperties allocProperties{0u /* rootDeviceIndex */, true /* allocateMemory */, &imgInfo, AllocationType::image, deviceBitfield};
     auto imageAllocation = memoryManager->allocateGraphicsMemoryInPreferredPool(allocProperties, nullptr);
     ASSERT_NE(nullptr, imageAllocation);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(imageAllocation->getDefaultGmm()->resourceParamsData.data());
-    gmmResourceParams->Flags.Info.NotLockable = false;
+    auto *resourceDesc = &imageAllocation->getDefaultGmm()->resourceCreateDesc;
+    resourceDesc->flags.notLockable = false;
 
     EXPECT_TRUE(aubCsr->writeMemory(*imageAllocation));
 

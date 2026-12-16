@@ -7,7 +7,6 @@
 
 #include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
-#include "shared/source/gmm_helper/gmm_lib.h"
 #include "shared/source/utilities/logger_neo_only.h"
 #include "shared/test/common/helpers/stream_capture.h"
 #include "shared/test/common/libult/linux/drm_mock.h"
@@ -38,9 +37,9 @@ TEST(FileLogger, GivenLogAllocationMemoryPoolFlagThenLogsCorrectInfo) {
 
     allocation.setGmm(std::make_unique<MockGmm>(gmmHelper), 0);
 
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation.getDefaultGmm()->resourceParamsData.data());
-    gmmResourceParams->Usage = GMM_RESOURCE_USAGE_TYPE_ENUM::GMM_RESOURCE_USAGE_OCL_BUFFER;
-    gmmResourceParams->Flags.Info.Cacheable = true;
+    auto *resourceDesc = &allocation.getDefaultGmm()->resourceCreateDesc;
+    resourceDesc->usage = GmmResourceUsageType::oclBuffer;
+    resourceDesc->flags.cpuCacheable = true;
 
     auto canonizedGpuAddress = gmmHelper->canonize(0x12345);
 
@@ -105,9 +104,9 @@ TEST(FileLogger, givenLogAllocationStdoutWhenLogAllocationThenLogToStdoutInstead
 
     allocation.setGmm(std::make_unique<MockGmm>(gmmHelper), 0);
 
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation.getDefaultGmm()->resourceParamsData.data());
-    gmmResourceParams->Usage = GMM_RESOURCE_USAGE_TYPE_ENUM::GMM_RESOURCE_USAGE_OCL_BUFFER;
-    gmmResourceParams->Flags.Info.Cacheable = true;
+    auto *resourceDesc = &allocation.getDefaultGmm()->resourceCreateDesc;
+    resourceDesc->usage = GmmResourceUsageType::oclBuffer;
+    resourceDesc->flags.cpuCacheable = true;
 
     auto canonizedGpuAddress = gmmHelper->canonize(0x12345);
 
@@ -166,9 +165,9 @@ TEST(FileLogger, GivenDrmAllocationWithoutBOThenNoHandleLogged) {
 
     allocation.setGmm(std::make_unique<MockGmm>(gmmHelper), 0);
 
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation.getDefaultGmm()->resourceParamsData.data());
-    gmmResourceParams->Usage = GMM_RESOURCE_USAGE_TYPE_ENUM::GMM_RESOURCE_USAGE_OCL_BUFFER;
-    gmmResourceParams->Flags.Info.Cacheable = true;
+    auto *resourceDesc = &allocation.getDefaultGmm()->resourceCreateDesc;
+    resourceDesc->usage = GmmResourceUsageType::oclBuffer;
+    resourceDesc->flags.cpuCacheable = true;
     logAllocation(fileLogger, &allocation, nullptr);
     std::thread::id thisThread = std::this_thread::get_id();
 

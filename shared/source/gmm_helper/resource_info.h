@@ -16,6 +16,7 @@
 namespace NEO {
 class GmmClientContext;
 enum class GmmFormat : uint32_t;
+struct GmmResourceCreateDesc;
 enum class ImageTilingMode;
 
 enum class GmmCompressionType : uint8_t {
@@ -37,6 +38,8 @@ struct GmmCpuBltParams {
 class GmmResourceInfo : NonCopyableAndNonMovableClass {
   public:
     static GmmResourceInfo *create(GmmClientContext *clientContext, GMM_RESCREATE_PARAMS *resourceCreateParams);
+
+    static GmmResourceInfo *create(GmmClientContext *clientContext, const GmmResourceCreateDesc &resourceDesc);
 
     static GmmResourceInfo *create(GmmClientContext *clientContext, GMM_RESOURCE_INFO *inputGmmResourceInfo);
 
@@ -139,6 +142,8 @@ class GmmResourceInfo : NonCopyableAndNonMovableClass {
     GmmResourceInfo() = default;
 
     GmmResourceInfo(GmmClientContext *clientContext, GMM_RESCREATE_PARAMS *resourceCreateParams);
+
+    GmmResourceInfo(GmmClientContext *clientContext, const GmmResourceCreateDesc &resourceDesc);
 
     GmmResourceInfo(GmmClientContext *clientContext, GMM_RESOURCE_INFO *inputGmmResourceInfo);
 

@@ -25,6 +25,7 @@ class ReserveGpuVirtualAddressGmm;
 class FreeReservedGpuVirtualAddressGmm;
 class DeallocateGmm;
 enum class GmmFormat : uint32_t;
+struct GmmResourceCreateDesc;
 
 class GmmClientContext : public NonCopyableClass {
   public:
@@ -36,6 +37,7 @@ class GmmClientContext : public NonCopyableClass {
     MOCKABLE_VIRTUAL uint32_t cachePolicyGetPATIndex(GMM_RESOURCE_INFO &gmmResourceInfo, GmmResourceUsageType usage, bool compressed, bool cpuCacheable);
 
     MOCKABLE_VIRTUAL GMM_RESOURCE_INFO *createResInfoObject(GMM_RESCREATE_PARAMS *pCreateParams);
+    MOCKABLE_VIRTUAL GMM_RESOURCE_INFO *createResInfoObject(const GmmResourceCreateDesc &resourceDesc);
     MOCKABLE_VIRTUAL GMM_RESOURCE_INFO *copyResInfoObject(GMM_RESOURCE_INFO *pSrcRes);
     MOCKABLE_VIRTUAL void destroyResInfoObject(GMM_RESOURCE_INFO *pResInfo);
     MOCKABLE_VIRTUAL GMM_RESOURCE_INFO *getGmmResInfoFromExternalResourceHandle(const void *externalResourceHandle);

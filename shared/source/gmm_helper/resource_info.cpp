@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2020-2023 Intel Corporation
+ * Copyright (C) 2020-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -12,6 +12,12 @@
 namespace NEO {
 GmmResourceInfo *GmmResourceInfo::create(GmmClientContext *clientContext, GMM_RESCREATE_PARAMS *resourceCreateParams) {
     auto resourceInfo = new GmmResourceInfo(clientContext, resourceCreateParams);
+    UNRECOVERABLE_IF(resourceInfo->peekHandle() == 0);
+    return resourceInfo;
+}
+
+GmmResourceInfo *GmmResourceInfo::create(GmmClientContext *clientContext, const GmmResourceCreateDesc &resourceDesc) {
+    auto resourceInfo = new GmmResourceInfo(clientContext, resourceDesc);
     UNRECOVERABLE_IF(resourceInfo->peekHandle() == 0);
     return resourceInfo;
 }

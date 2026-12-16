@@ -9,7 +9,6 @@
 #include "shared/source/execution_environment/root_device_environment.h"
 #include "shared/source/gmm_helper/gmm.h"
 #include "shared/source/gmm_helper/gmm_format.h"
-#include "shared/source/gmm_helper/gmm_lib.h"
 #include "shared/source/helpers/array_count.h"
 #include "shared/source/helpers/image_plane.h"
 #include "shared/source/memory_manager/graphics_allocation.h"
@@ -857,7 +856,7 @@ TEST_F(VaSharingTests, givenSimpleParamsWhenCreateSurfaceIsCalledThenSetImgObjec
     EXPECT_EQ(0u, sharedImg->getHostPtrSlicePitch());
     EXPECT_NE(0u, sharedImg->getHostPtrRowPitch());
     EXPECT_TRUE(sharedImg->getFlags() == CL_MEM_READ_WRITE);
-    EXPECT_TRUE(sharedImg->getCubeFaceIndex() == __GMM_NO_CUBE_MAP);
+    EXPECT_EQ(gmmNoCubeMap, sharedImg->getCubeFaceIndex());
 
     EXPECT_EQ(vaSharing->sharingHandle, sharedImg->getGraphicsAllocation(rootDeviceIndex)->peekSharedHandle());
 }
@@ -954,8 +953,8 @@ TEST_F(VaSharingTests, givenP010FormatWhenCreatingSharedVaSurfaceForPlane0ThenCo
     EXPECT_EQ(static_cast<cl_channel_type>(CL_UNORM_INT16), vaSurface->getImageFormat().image_channel_data_type);
     EXPECT_EQ(static_cast<cl_channel_order>(CL_R), vaSurface->getImageFormat().image_channel_order);
     EXPECT_EQ(GmmFormat::r16Unorm, vaSurface->getSurfaceFormatInfo().surfaceFormat.gmmSurfaceFormat);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(graphicsAllocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(GMM_RESOURCE_FORMAT::GMM_FORMAT_P010, gmmResourceParams->Format);
+    auto *resourceDesc = &graphicsAllocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_EQ(GmmFormat::p010, resourceDesc->format);
     EXPECT_EQ(CL_SUCCESS, errCode);
 }
 
@@ -969,8 +968,8 @@ TEST_F(VaSharingTests, givenP010FormatWhenCreatingSharedVaSurfaceForPlane1ThenCo
     EXPECT_EQ(static_cast<cl_channel_type>(CL_UNORM_INT16), vaSurface->getImageFormat().image_channel_data_type);
     EXPECT_EQ(static_cast<cl_channel_order>(CL_RG), vaSurface->getImageFormat().image_channel_order);
     EXPECT_EQ(GmmFormat::r16g16Unorm, vaSurface->getSurfaceFormatInfo().surfaceFormat.gmmSurfaceFormat);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(graphicsAllocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(GMM_RESOURCE_FORMAT::GMM_FORMAT_P010, gmmResourceParams->Format);
+    auto *resourceDesc = &graphicsAllocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_EQ(GmmFormat::p010, resourceDesc->format);
     EXPECT_EQ(CL_SUCCESS, errCode);
 }
 
@@ -984,8 +983,8 @@ TEST_F(VaSharingTests, givenP016FormatWhenCreatingSharedVaSurfaceForPlane0ThenCo
     EXPECT_EQ(static_cast<cl_channel_type>(CL_UNORM_INT16), vaSurface->getImageFormat().image_channel_data_type);
     EXPECT_EQ(static_cast<cl_channel_order>(CL_R), vaSurface->getImageFormat().image_channel_order);
     EXPECT_EQ(GmmFormat::r16Unorm, vaSurface->getSurfaceFormatInfo().surfaceFormat.gmmSurfaceFormat);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(graphicsAllocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(GMM_RESOURCE_FORMAT::GMM_FORMAT_P016, gmmResourceParams->Format);
+    auto *resourceDesc = &graphicsAllocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_EQ(GmmFormat::p016, resourceDesc->format);
     EXPECT_EQ(CL_SUCCESS, errCode);
 }
 
@@ -999,8 +998,8 @@ TEST_F(VaSharingTests, givenP016FormatWhenCreatingSharedVaSurfaceForPlane1ThenCo
     EXPECT_EQ(static_cast<cl_channel_type>(CL_UNORM_INT16), vaSurface->getImageFormat().image_channel_data_type);
     EXPECT_EQ(static_cast<cl_channel_order>(CL_RG), vaSurface->getImageFormat().image_channel_order);
     EXPECT_EQ(GmmFormat::r16g16Unorm, vaSurface->getSurfaceFormatInfo().surfaceFormat.gmmSurfaceFormat);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(graphicsAllocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(GMM_RESOURCE_FORMAT::GMM_FORMAT_P016, gmmResourceParams->Format);
+    auto *resourceDesc = &graphicsAllocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_EQ(GmmFormat::p016, resourceDesc->format);
     EXPECT_EQ(CL_SUCCESS, errCode);
 }
 
@@ -1014,8 +1013,8 @@ TEST_F(VaSharingTests, givenRGBAFormatWhenCreatingSharedVaSurfaceForPlane0ThenCo
     EXPECT_EQ(static_cast<cl_channel_type>(CL_UNORM_INT8), vaSurface->getImageFormat().image_channel_data_type);
     EXPECT_EQ(static_cast<cl_channel_order>(CL_RGBA), vaSurface->getImageFormat().image_channel_order);
     EXPECT_EQ(GmmFormat::r8g8b8a8Unorm, vaSurface->getSurfaceFormatInfo().surfaceFormat.gmmSurfaceFormat);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(graphicsAllocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(GMM_RESOURCE_FORMAT::GMM_FORMAT_R8G8B8A8_UNORM_TYPE, gmmResourceParams->Format);
+    auto *resourceDesc = &graphicsAllocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_EQ(GmmFormat::r8g8b8a8Unorm, resourceDesc->format);
     EXPECT_EQ(CL_SUCCESS, errCode);
 }
 
@@ -1046,8 +1045,8 @@ TEST_F(VaSharingTests, givenYUY2FormatWhenCreatingSharedVaSurfaceThenCorrectForm
     EXPECT_EQ(static_cast<cl_channel_type>(CL_UNORM_INT8), vaSurface->getImageFormat().image_channel_data_type);
     EXPECT_EQ(static_cast<cl_channel_order>(CL_YUYV_INTEL), vaSurface->getImageFormat().image_channel_order);
     EXPECT_EQ(GmmFormat::ycrcbNormal, vaSurface->getSurfaceFormatInfo().surfaceFormat.gmmSurfaceFormat);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(graphicsAllocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(GMM_RESOURCE_FORMAT::GMM_FORMAT_YCRCB_NORMAL, gmmResourceParams->Format);
+    auto *resourceDesc = &graphicsAllocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_EQ(GmmFormat::ycrcbNormal, resourceDesc->format);
     EXPECT_EQ(CL_SUCCESS, errCode);
 }
 
@@ -1083,8 +1082,8 @@ TEST_F(VaSharingTests, givenEnabledExtendedVaFormatsAndRGBPFormatWhenCreatingSha
     EXPECT_EQ(static_cast<cl_channel_type>(CL_UNORM_INT8), vaSurface->getImageFormat().image_channel_data_type);
     EXPECT_EQ(static_cast<cl_channel_order>(CL_R), vaSurface->getImageFormat().image_channel_order);
     EXPECT_EQ(GmmFormat::r8Unorm, vaSurface->getSurfaceFormatInfo().surfaceFormat.gmmSurfaceFormat);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(graphicsAllocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(GMM_RESOURCE_FORMAT::GMM_FORMAT_RGBP, gmmResourceParams->Format);
+    auto *resourceDesc = &graphicsAllocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_EQ(GmmFormat::rgbp, resourceDesc->format);
     EXPECT_EQ(CL_SUCCESS, errCode);
 }
 
@@ -1108,8 +1107,8 @@ TEST_F(VaSharingTests, givenEnabledExtendedVaFormatsAndRGBPFormatWhenCreatingSha
     EXPECT_EQ(static_cast<cl_channel_type>(CL_UNORM_INT8), vaSurface->getImageFormat().image_channel_data_type);
     EXPECT_EQ(static_cast<cl_channel_order>(CL_R), vaSurface->getImageFormat().image_channel_order);
     EXPECT_EQ(GmmFormat::r8Unorm, vaSurface->getSurfaceFormatInfo().surfaceFormat.gmmSurfaceFormat);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(graphicsAllocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(GMM_RESOURCE_FORMAT::GMM_FORMAT_RGBP, gmmResourceParams->Format);
+    auto *resourceDesc = &graphicsAllocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_EQ(GmmFormat::rgbp, resourceDesc->format);
     EXPECT_EQ(CL_SUCCESS, errCode);
 }
 
@@ -1133,8 +1132,8 @@ TEST_F(VaSharingTests, givenEnabledExtendedVaFormatsAndRGBPFormatWhenCreatingSha
     EXPECT_EQ(static_cast<cl_channel_type>(CL_UNORM_INT8), vaSurface->getImageFormat().image_channel_data_type);
     EXPECT_EQ(static_cast<cl_channel_order>(CL_R), vaSurface->getImageFormat().image_channel_order);
     EXPECT_EQ(GmmFormat::r8Unorm, vaSurface->getSurfaceFormatInfo().surfaceFormat.gmmSurfaceFormat);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(graphicsAllocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(GMM_RESOURCE_FORMAT::GMM_FORMAT_RGBP, gmmResourceParams->Format);
+    auto *resourceDesc = &graphicsAllocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_EQ(GmmFormat::rgbp, resourceDesc->format);
     EXPECT_EQ(CL_SUCCESS, errCode);
 }
 
@@ -1204,8 +1203,8 @@ TEST_F(VaSharingTests, givenEnabledExtendedVaFormatsAndNV12FormatWhenCreatingSha
     EXPECT_EQ(static_cast<cl_channel_type>(CL_UNORM_INT8), vaSurface->getImageFormat().image_channel_data_type);
     EXPECT_EQ(static_cast<cl_channel_order>(CL_R), vaSurface->getImageFormat().image_channel_order);
     EXPECT_EQ(GmmFormat::r8Unorm, vaSurface->getSurfaceFormatInfo().surfaceFormat.gmmSurfaceFormat);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(graphicsAllocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(GMM_RESOURCE_FORMAT::GMM_FORMAT_NV12, gmmResourceParams->Format);
+    auto *resourceDesc = &graphicsAllocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_EQ(GmmFormat::nv12, resourceDesc->format);
     EXPECT_EQ(CL_SUCCESS, errCode);
 }
 

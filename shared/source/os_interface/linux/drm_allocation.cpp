@@ -10,7 +10,6 @@
 #include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/execution_environment/root_device_environment.h"
 #include "shared/source/gmm_helper/gmm.h"
-#include "shared/source/gmm_helper/gmm_lib.h"
 #include "shared/source/helpers/basic_math.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/os_interface/linux/cache_info.h"
@@ -93,9 +92,8 @@ std::string DrmAllocation::getPatIndexInfoString() const {
     if (gmm) {
         ss << " Gmm resource usage: "
            << "[ " << gmm->getUsageTypeString() << " ],";
-        auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-        ss << " Cacheable: " << gmmResourceParams->Flags.Info.Cacheable;
-        ss << " NotLockable: " << gmmResourceParams->Flags.Info.NotLockable;
+        ss << " Cacheable: " << gmm->resourceCreateDesc.flags.cpuCacheable;
+        ss << " NotLockable: " << gmm->resourceCreateDesc.flags.notLockable;
     }
     return ss.str();
 }

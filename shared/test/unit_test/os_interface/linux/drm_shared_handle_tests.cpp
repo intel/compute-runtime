@@ -934,8 +934,8 @@ TEST_F(DrmMemoryManagerUsmHostImportGmmTest, givenLocalMemorySupportedWhenCreate
         ASSERT_NE(nullptr, allocation);
         auto gmm = allocation->getDefaultGmm();
         ASSERT_NE(nullptr, gmm);
-        auto resourceParams = reinterpret_cast<const GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-        EXPECT_EQ(1u, resourceParams->Flags.Info.NonLocalOnly);
+        auto resourceParams = &gmm->resourceCreateDesc;
+        EXPECT_TRUE(resourceParams->flags.nonLocalOnly);
     }
 }
 
@@ -957,8 +957,8 @@ TEST_F(DrmMemoryManagerUsmHostImportGmmTest, givenReusedBoWhenCreateUSMHostAlloc
     ASSERT_NE(nullptr, gmm);
     EXPECT_NE(allocation->getDefaultGmm(), gmm);
     expectNotCompressedBufferGmm(*gmm, reusedAllocation->getBO()->peekSize());
-    auto resourceParams = reinterpret_cast<const GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(1u, resourceParams->Flags.Info.NonLocalOnly);
+    auto resourceParams = &gmm->resourceCreateDesc;
+    EXPECT_TRUE(resourceParams->flags.nonLocalOnly);
     EXPECT_EQ(0u, mockClientContext->getPatIndexQueryCalled);
     EXPECT_EQ(0x1234u, reusedAllocation->getBO()->peekPatIndex());
 }

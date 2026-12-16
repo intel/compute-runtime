@@ -5063,10 +5063,10 @@ TEST_F(DrmAllocationTests, givenPatIndexInputsWhenCreatingBufferGmmThenResourceF
     for (const bool isSystemMemory : {false, true}) {
         auto gmm = drm.createBufferGmm(AllocationType::buffer, CachePolicy::writeBack, isSystemMemory, MemoryConstants::pageSize);
 
-        const auto *resourceParams = reinterpret_cast<const GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
+        const auto *resourceDesc = &gmm->resourceCreateDesc;
         EXPECT_EQ(expectedUsage, gmm->getResourceUsageType());
-        EXPECT_EQ(isSystemMemory, static_cast<bool>(resourceParams->Flags.Info.NonLocalOnly));
-        EXPECT_FALSE(static_cast<bool>(resourceParams->Flags.Info.NotLockable));
+        EXPECT_EQ(isSystemMemory, static_cast<bool>(resourceDesc->flags.nonLocalOnly));
+        EXPECT_FALSE(static_cast<bool>(resourceDesc->flags.notLockable));
         EXPECT_FALSE(gmm->getPreferNoCpuAccess());
         EXPECT_FALSE(gmm->isCompressionEnabled());
     }
@@ -5081,10 +5081,10 @@ TEST_F(DrmAllocationTests, givenUsageTypeAndCpuCacheableWhenCreatingBufferGmmThe
         for (const bool cpuCacheable : {false, true}) {
             auto gmm = drm.createBufferGmm(usageType, cpuCacheable, true, MemoryConstants::pageSize);
 
-            const auto *resourceParams = reinterpret_cast<const GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
+            const auto *resourceDesc = &gmm->resourceCreateDesc;
             EXPECT_EQ(usageType, gmm->getResourceUsageType());
-            EXPECT_EQ(cpuCacheable, static_cast<bool>(resourceParams->Flags.Info.Cacheable));
-            EXPECT_TRUE(static_cast<bool>(resourceParams->Flags.Info.NonLocalOnly));
+            EXPECT_EQ(cpuCacheable, static_cast<bool>(resourceDesc->flags.cpuCacheable));
+            EXPECT_TRUE(static_cast<bool>(resourceDesc->flags.nonLocalOnly));
             EXPECT_FALSE(gmm->getPreferNoCpuAccess());
             EXPECT_FALSE(gmm->isCompressionEnabled());
         }

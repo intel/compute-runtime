@@ -7,6 +7,7 @@
 
 #include "shared/source/gmm_helper/client_context/gmm_client_context.h"
 #include "shared/source/gmm_helper/gmm_format_helper.h"
+#include "shared/source/gmm_helper/gmm_resource_create_desc_helper.h"
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/constants.h"
 #include "shared/source/helpers/debug_helpers.h"
@@ -23,6 +24,11 @@ GmmResourceInfo *GmmResourceInfo::create(GmmClientContext *clientContext, GMM_RE
     auto resourceInfo = new MockGmmResourceInfo(resourceCreateParams);
     resourceInfo->compressionFormatClientContext = clientContext;
     return resourceInfo;
+}
+
+GmmResourceInfo *GmmResourceInfo::create(GmmClientContext *clientContext, const GmmResourceCreateDesc &resourceDesc) {
+    auto createParams = toGmmResCreateParams(resourceDesc);
+    return GmmResourceInfo::create(clientContext, &createParams);
 }
 
 GmmResourceInfo *GmmResourceInfo::create(GmmClientContext *clientContext, GMM_RESOURCE_INFO *inputGmmResourceInfo) {

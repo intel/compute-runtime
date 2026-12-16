@@ -23,6 +23,10 @@ set(NEO_CORE_GMM_HELPER
     ${CMAKE_CURRENT_SOURCE_DIR}/gmm_helper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/gmm_interface.h
     ${CMAKE_CURRENT_SOURCE_DIR}/gmm_lib.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/gmm_resource_create_desc.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/gmm_resource_create_desc_helper.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/gmm_resource_create_desc_helper.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/definitions${BRANCH_DIR_SUFFIX}gmm_resource_create_desc_extension.h
     ${CMAKE_CURRENT_SOURCE_DIR}/gmm_resource_usage_helper.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/gmm_resource_usage_helper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/gmm_resource_usage_type.h

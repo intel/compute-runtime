@@ -11,9 +11,7 @@
 #include "shared/source/gmm_helper/cache_settings_helper.h"
 #include "shared/source/gmm_helper/client_context/gmm_client_context.h"
 #include "shared/source/gmm_helper/gmm_format.h"
-#include "shared/source/gmm_helper/gmm_format_helper.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
-#include "shared/source/gmm_helper/gmm_resource_usage_helper.h"
 #include "shared/source/gmm_helper/resource_info.h"
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/basic_math.h"
@@ -29,23 +27,22 @@
 namespace NEO {
 Gmm::Gmm(GmmHelper *gmmHelper, const void *alignedPtr, size_t alignedSize, size_t alignment, GmmResourceUsageType gmmResourceUsage,
          const StorageInfo &storageInfo, const GmmRequirements &gmmRequirements) : gmmHelper(gmmHelper) {
-    initializeResourceParams();
-    auto *resourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(this->resourceParamsData.data());
-    resourceParams->Type = RESOURCE_BUFFER;
-    resourceParams->Format = GMM_FORMAT_GENERIC_8BIT;
-    resourceParams->BaseWidth64 = static_cast<uint64_t>(alignedSize);
-    resourceParams->BaseHeight = 1;
-    resourceParams->Depth = 1;
-    resourceParams->BaseAlignment = static_cast<uint32_t>(alignment);
+    auto &desc = this->resourceCreateDesc;
+    desc.type = GmmResourceType::buffer;
+    desc.format = GmmFormat::generic8bit;
+    desc.width = static_cast<uint64_t>(alignedSize);
+    desc.height = 1;
+    desc.depth = 1;
+    desc.alignment = static_cast<uint32_t>(alignment);
     if ((nullptr == alignedPtr) && (false == gmmRequirements.allowLargePages)) {
-        resourceParams->Flags.Info.NoOptimizationPadding = true;
-        if ((resourceParams->BaseWidth64 & MemoryConstants::page64kMask) == 0) {
-            resourceParams->BaseWidth64 += MemoryConstants::pageSize;
+        desc.flags.noOptimizationPadding = true;
+        if ((desc.width & MemoryConstants::page64kMask) == 0) {
+            desc.width += MemoryConstants::pageSize;
         }
     }
 
-    this->setResourceUsageType(gmmResourceUsage);
-    resourceParams->Flags.Info.Linear = 1;
+    this->resourceCreateDesc.usage = gmmResourceUsage;
+    desc.flags.linear = true;
 
     this->preferNoCpuAccess = CacheSettingsHelper::preferNoCpuAccess(gmmResourceUsage, gmmHelper->getRootDeviceEnvironment());
     bool cpuCacheable = !this->preferNoCpuAccess && !this->isLocalMemoryPlacement(storageInfo) && !CacheSettingsHelper::isUncachedType(gmmResourceUsage);
@@ -57,20 +54,19 @@ Gmm::Gmm(GmmHelper *gmmHelper, const void *alignedPtr, size_t alignedSize, size_
         cpuCacheable = !!NEO::debugManager.flags.OverrideGmmCacheableField.get();
     }
 
-    resourceParams->Flags.Info.Cacheable = cpuCacheable;
+    desc.flags.cpuCacheable = cpuCacheable;
 
-    resourceParams->Flags.Gpu.Texture = 1;
+    desc.flags.texture = true;
 
     if (alignedPtr) {
-        resourceParams->Flags.Info.ExistingSysMem = 1;
-        resourceParams->pExistingSysMem = castToUint64(alignedPtr);
-        resourceParams->ExistingSysMemSize = alignedSize;
+        desc.existingSysMem = alignedPtr;
+        desc.existingSysMemSize = alignedSize;
     } else {
-        resourceParams->NoGfxMemory = 1u;
+        desc.flags.noGfxMemory = true;
     }
 
-    if (resourceParams->BaseWidth64 >= GmmHelper::maxPossiblePitch) {
-        resourceParams->Flags.Gpu.NoRestriction = 1;
+    if (desc.width >= GmmHelper::maxPossiblePitch) {
+        desc.flags.noRestriction = true;
     }
 
     applyAuxFlagsForBuffer(gmmRequirements.preferCompressed && !storageInfo.isLockable);
@@ -78,14 +74,13 @@ Gmm::Gmm(GmmHelper *gmmHelper, const void *alignedPtr, size_t alignedSize, size_
     applyAppResource(storageInfo);
     applyDebugOverrides();
 
-    gmmResourceInfo.reset(GmmResourceInfo::create(gmmHelper->getClientContext(), resourceParams));
+    gmmResourceInfo.reset(GmmResourceInfo::create(gmmHelper->getClientContext(), this->resourceCreateDesc));
     applyPhysicalAdapterIndex(storageInfo);
 }
 
 Gmm::Gmm(GmmHelper *gmmHelper, GmmResourceInfo *inputGmm) : Gmm(gmmHelper, inputGmm, false) {}
 
 Gmm::Gmm(GmmHelper *gmmHelper, GmmResourceInfo *inputGmm, bool openingHandle) : gmmHelper(gmmHelper) {
-    initializeResourceParams();
     gmmResourceInfo.reset(GmmResourceInfo::create(gmmHelper->getClientContext(), inputGmm->peekGmmResourceInfo(), openingHandle));
     applyDebugOverrides();
 }
@@ -93,15 +88,13 @@ Gmm::Gmm(GmmHelper *gmmHelper, GmmResourceInfo *inputGmm, bool openingHandle) : 
 Gmm::~Gmm() = default;
 
 Gmm::Gmm(GmmHelper *gmmHelper, ImageInfo &inputOutputImgInfo, const StorageInfo &storageInfo, bool preferCompressed) : gmmHelper(gmmHelper) {
-    initializeResourceParams();
-    auto *resourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(this->resourceParamsData.data());
     preferCompressed &= !storageInfo.isLockable;
     setupImageResourceParams(inputOutputImgInfo, preferCompressed);
     applyMemoryFlags(storageInfo);
     applyAppResource(storageInfo);
     applyDebugOverrides();
 
-    this->gmmResourceInfo.reset(GmmResourceInfo::create(gmmHelper->getClientContext(), resourceParams));
+    this->gmmResourceInfo.reset(GmmResourceInfo::create(gmmHelper->getClientContext(), this->resourceCreateDesc));
     UNRECOVERABLE_IF(this->gmmResourceInfo == nullptr);
     applyPhysicalAdapterIndex(storageInfo);
 
@@ -114,21 +107,21 @@ void Gmm::setupImageResourceParams(ImageInfo &imgInfo, bool preferCompressed) {
     uint32_t imageDepth = 1;
     uint32_t imageCount = 1;
 
-    auto *resourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(this->resourceParamsData.data());
+    auto &desc = this->resourceCreateDesc;
 
     switch (imgInfo.imgDesc.imageType) {
     case ImageType::image1D:
     case ImageType::image1DArray:
     case ImageType::image1DBuffer:
-        resourceParams->Type = GMM_RESOURCE_TYPE::RESOURCE_1D;
+        desc.type = GmmResourceType::image1D;
         break;
     case ImageType::image2D:
     case ImageType::image2DArray:
-        resourceParams->Type = GMM_RESOURCE_TYPE::RESOURCE_2D;
+        desc.type = GmmResourceType::image2D;
         imageHeight = static_cast<uint32_t>(imgInfo.imgDesc.imageHeight);
         break;
     case ImageType::image3D:
-        resourceParams->Type = GMM_RESOURCE_TYPE::RESOURCE_3D;
+        desc.type = GmmResourceType::image3D;
         imageHeight = static_cast<uint32_t>(imgInfo.imgDesc.imageHeight);
         imageDepth = static_cast<uint32_t>(imgInfo.imgDesc.imageDepth);
         break;
@@ -141,48 +134,24 @@ void Gmm::setupImageResourceParams(ImageInfo &imgInfo, bool preferCompressed) {
         imageCount = static_cast<uint32_t>(imgInfo.imgDesc.imageArraySize);
     }
 
-    resourceParams->Flags.Info.Linear = imgInfo.linearStorage;
+    desc.flags.linear = imgInfo.linearStorage;
 
-    switch (imgInfo.forceTiling) {
-    case ImageTilingMode::tiledW:
-        resourceParams->Flags.Info.TiledW = true;
-        break;
-    case ImageTilingMode::tiledX:
-        resourceParams->Flags.Info.TiledX = true;
-        break;
-    case ImageTilingMode::tiledY:
-        resourceParams->Flags.Info.TiledY = true;
-        break;
-    case ImageTilingMode::tiledYf:
-        resourceParams->Flags.Info.TiledYf = true;
-        break;
-    case ImageTilingMode::tiledYs:
-        resourceParams->Flags.Info.TiledYs = true;
-        break;
-    case ImageTilingMode::tiled4:
-        resourceParams->Flags.Info.Tile4 = true;
-        break;
-    case ImageTilingMode::tiled64:
-        resourceParams->Flags.Info.Tile64 = true;
-        break;
-    default:
-        break;
-    }
+    desc.tiling = imgInfo.forceTiling;
 
     const auto &hwInfo = *gmmHelper->getHardwareInfo();
     auto &productHelper = gmmHelper->getRootDeviceEnvironment().getHelper<ProductHelper>();
-    resourceParams->NoGfxMemory = 1; // dont allocate, only query for params
+    desc.flags.noGfxMemory = true; // dont allocate, only query for params
 
-    this->setResourceUsageType(CacheSettingsHelper::getGmmUsageType(AllocationType::image, false, productHelper, hwInfo));
+    this->resourceCreateDesc.usage = CacheSettingsHelper::getGmmUsageType(AllocationType::image, false, productHelper, hwInfo);
 
-    resourceParams->Format = toGmmResourceFormat(imgInfo.surfaceFormat->gmmSurfaceFormat);
-    resourceParams->Flags.Gpu.Texture = 1;
-    resourceParams->BaseWidth64 = imageWidth;
-    resourceParams->BaseHeight = imageHeight;
-    resourceParams->Depth = imageDepth;
-    resourceParams->ArraySize = imageCount;
-    resourceParams->Flags.Wa.__ForceOtherHVALIGN4 = hwInfo.caps.hvAlign4Required;
-    resourceParams->MaxLod = imgInfo.baseMipLevel + imgInfo.mipCount;
+    desc.format = imgInfo.surfaceFormat->gmmSurfaceFormat;
+    desc.flags.texture = true;
+    desc.width = imageWidth;
+    desc.height = imageHeight;
+    desc.depth = imageDepth;
+    desc.arraySize = imageCount;
+    desc.flags.hvAlign4Forced = hwInfo.caps.hvAlign4Required;
+    desc.maxLod = imgInfo.baseMipLevel + imgInfo.mipCount;
 
     applyAuxFlagsForImage(imgInfo, preferCompressed);
 }
@@ -194,23 +163,23 @@ void Gmm::applyAuxFlagsForBuffer(bool preferCompression) {
     bool allowCompression = GfxCoreHelper::compressedBuffersSupported(*hardwareInfo) &&
                             preferCompression;
 
-    auto *resourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(this->resourceParamsData.data());
+    auto &desc = this->resourceCreateDesc;
 
     if (allowCompression) {
         gfxCoreHelper.applyRenderCompressionFlag(*this, 1);
-        resourceParams->Flags.Gpu.CCS = 1;
-        resourceParams->Flags.Gpu.UnifiedAuxSurface = 1;
+        desc.compression.ccs = true;
+        desc.compression.unifiedAuxSurface = true;
         compressionEnabled = true;
     } else {
         gfxCoreHelper.applyRenderCompressionFlag(*this, 0);
-        resourceParams->Flags.Gpu.CCS = 0;
-        resourceParams->Flags.Gpu.UnifiedAuxSurface = 0;
+        desc.compression.ccs = false;
+        desc.compression.unifiedAuxSurface = false;
         compressionEnabled = false;
     }
 
     PRINT_STRING(debugManager.flags.PrintGmmCompressionParams.get(), stdout,
                  "\nGmm Resource compression params: \n\tFlags.Gpu.CCS: %u\n\tFlags.Gpu.UnifiedAuxSurface: %u\n\tFlags.Info.RenderCompressed: %u",
-                 resourceParams->Flags.Gpu.CCS, resourceParams->Flags.Gpu.UnifiedAuxSurface, resourceParams->Flags.Info.RenderCompressed);
+                 desc.compression.ccs, desc.compression.unifiedAuxSurface, desc.compression.renderCompressed);
 
     gfxCoreHelper.applyAdditionalCompressionSettings(*this, !compressionEnabled);
 }
@@ -220,9 +189,9 @@ void Gmm::applyAuxFlagsForImage(ImageInfo &imgInfo, bool preferCompressed) {
     auto &rootDeviceEnvironment = gmmHelper->getRootDeviceEnvironment();
     auto &gfxCoreHelper = rootDeviceEnvironment.getHelper<GfxCoreHelper>();
     auto hardwareInfo = rootDeviceEnvironment.getHardwareInfo();
-    auto *resourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(this->resourceParamsData.data());
+    auto &desc = this->resourceCreateDesc;
 
-    if (resourceParams->Flags.Info.MediaCompressed) {
+    if (desc.compression.mediaCompressed) {
         compressionFormat = gmmHelper->getClientContext()->getMediaSurfaceStateCompressionFormat(imgInfo.surfaceFormat->gmmSurfaceFormat);
     } else {
         compressionFormat = gmmHelper->getClientContext()->getSurfaceStateCompressionFormat(imgInfo.surfaceFormat->gmmSurfaceFormat);
@@ -252,16 +221,16 @@ void Gmm::applyAuxFlagsForImage(ImageInfo &imgInfo, bool preferCompressed) {
     if (imgInfo.useLocalMemory || !hardwareInfo->featureTable.flags.ftrLocalMemory) {
         if (allowCompression) {
             gfxCoreHelper.applyRenderCompressionFlag(*this, 1);
-            resourceParams->Flags.Gpu.CCS = 1;
-            resourceParams->Flags.Gpu.UnifiedAuxSurface = 1;
-            resourceParams->Flags.Gpu.IndirectClearColor = 1;
+            desc.compression.ccs = true;
+            desc.compression.unifiedAuxSurface = true;
+            desc.compression.indirectClearColor = true;
             this->compressionEnabled = true;
         }
     }
 
     PRINT_STRING(debugManager.flags.PrintGmmCompressionParams.get(), stdout,
                  "\nGmm Resource compression params: \n\tFlags.Gpu.CCS: %u\n\tFlags.Gpu.UnifiedAuxSurface: %u\n\tFlags.Info.RenderCompressed: %u",
-                 resourceParams->Flags.Gpu.CCS, resourceParams->Flags.Gpu.UnifiedAuxSurface, resourceParams->Flags.Info.RenderCompressed);
+                 desc.compression.ccs, desc.compression.unifiedAuxSurface, desc.compression.renderCompressed);
 
     gfxCoreHelper.applyAdditionalCompressionSettings(*this, !compressionEnabled);
 }
@@ -276,11 +245,11 @@ void Gmm::queryImageParams(ImageInfo &imgInfo) {
         imgInfo.rowPitch = imgInfo.rowPitch * (this->gmmResourceInfo->getBitsPerPixel() >> 3);
     }
 
-    auto *resourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(this->resourceParamsData.data());
+    auto &desc = this->resourceCreateDesc;
 
     // calculate slice pitch
-    if ((resourceParams->Type == GMM_RESOURCE_TYPE::RESOURCE_2D ||
-         resourceParams->Type == GMM_RESOURCE_TYPE::RESOURCE_1D) &&
+    if ((desc.type == GmmResourceType::image2D ||
+         desc.type == GmmResourceType::image1D) &&
         imageCount == 1) {
         // 2D or 1D or 1Darray with array_size=1
         imgInfo.slicePitch = imgInfo.size;
@@ -432,11 +401,11 @@ uint32_t Gmm::getAuxQPitch() {
 void Gmm::applyMemoryFlags(const StorageInfo &storageInfo) {
     auto hardwareInfo = gmmHelper->getHardwareInfo();
 
-    auto *resourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(this->resourceParamsData.data());
+    auto &desc = this->resourceCreateDesc;
 
     if (hardwareInfo->featureTable.flags.ftrLocalMemory) {
         if (storageInfo.systemMemoryPlacement) {
-            resourceParams->Flags.Info.NonLocalOnly = 1;
+            desc.flags.nonLocalOnly = true;
         } else {
             // `extraMemoryFlagsRequired()` is only virtual in tests where it is overridden by a mock for no better alternative
             const bool extraFlagsRequired{extraMemoryFlagsRequired()}; // NOLINT(clang-analyzer-optin.cplusplus.VirtualCall)
@@ -446,35 +415,35 @@ void Gmm::applyMemoryFlags(const StorageInfo &storageInfo) {
             if (!extraFlagsRequired || gmmHelper->isLocalOnlyAllocationMode()) {
                 if (!storageInfo.isLockable) {
                     if (storageInfo.localOnlyRequired) {
-                        resourceParams->Flags.Info.LocalOnly = 1;
+                        desc.flags.localOnly = true;
                     }
                 }
             }
         }
     }
     if (!storageInfo.isLockable) {
-        resourceParams->Flags.Info.NotLockable = 1;
+        desc.flags.notLockable = true;
     }
 
     if (hardwareInfo->featureTable.flags.ftrMultiTileArch) {
-        resourceParams->MultiTileArch.Enable = 1;
+        desc.multiTileArch.enable = true;
         if (storageInfo.systemMemoryPlacement) {
-            resourceParams->MultiTileArch.GpuVaMappingSet = hardwareInfo->gtSystemInfo.MultiTileArchInfo.TileMask;
-            resourceParams->MultiTileArch.LocalMemPreferredSet = 0;
-            resourceParams->MultiTileArch.LocalMemEligibilitySet = 0;
+            desc.multiTileArch.gpuVaMappingSet = hardwareInfo->gtSystemInfo.MultiTileArchInfo.TileMask;
+            desc.multiTileArch.localMemPreferredSet = 0;
+            desc.multiTileArch.localMemEligibilitySet = 0;
 
         } else {
             auto tileSelected = std::max(storageInfo.memoryBanks.to_ulong(), 1lu);
 
             if (storageInfo.cloningOfPageTables) {
-                resourceParams->MultiTileArch.GpuVaMappingSet = static_cast<uint8_t>(storageInfo.pageTablesVisibility.to_ulong());
+                desc.multiTileArch.gpuVaMappingSet = static_cast<uint8_t>(storageInfo.pageTablesVisibility.to_ulong());
             } else {
-                resourceParams->MultiTileArch.TileInstanced = storageInfo.tileInstanced;
-                resourceParams->MultiTileArch.GpuVaMappingSet = static_cast<uint8_t>(tileSelected);
+                desc.multiTileArch.tileInstanced = storageInfo.tileInstanced;
+                desc.multiTileArch.gpuVaMappingSet = static_cast<uint8_t>(tileSelected);
             }
 
-            resourceParams->MultiTileArch.LocalMemPreferredSet = static_cast<uint8_t>(tileSelected);
-            resourceParams->MultiTileArch.LocalMemEligibilitySet = static_cast<uint8_t>(tileSelected);
+            desc.multiTileArch.localMemPreferredSet = static_cast<uint8_t>(tileSelected);
+            desc.multiTileArch.localMemEligibilitySet = static_cast<uint8_t>(tileSelected);
         }
     }
 }
@@ -488,8 +457,8 @@ void Gmm::applyPhysicalAdapterIndex(const StorageInfo &storageInfo) {
     if (!hardwareInfo->capabilityTable.hasMultiplePhysicalAdapters()) {
         return;
     }
-    const auto *resourceParams = reinterpret_cast<const GMM_RESCREATE_PARAMS *>(this->resourceParamsData.data());
-    if (!this->isLocalMemoryPlacement(storageInfo) || resourceParams->Flags.Info.ExistingSysMem || storageInfo.subDeviceBitfield.count() != 1u) {
+    const auto &desc = this->resourceCreateDesc;
+    if (!this->isLocalMemoryPlacement(storageInfo) || desc.existingSysMem != nullptr || storageInfo.subDeviceBitfield.count() != 1u) {
         return;
     }
     const auto physicalAdapterIndex = Math::getMinLsbSet(static_cast<uint32_t>(storageInfo.subDeviceBitfield.to_ulong()));
@@ -500,11 +469,11 @@ void Gmm::applyPhysicalAdapterIndex(const StorageInfo &storageInfo) {
 
 void Gmm::applyDebugOverrides() {
     if (-1 != debugManager.flags.OverrideGmmResourceUsageField.get()) {
-        this->setResourceUsageType(static_cast<GmmResourceUsageType>(debugManager.flags.OverrideGmmResourceUsageField.get()));
+        this->resourceCreateDesc.usage = static_cast<GmmResourceUsageType>(debugManager.flags.OverrideGmmResourceUsageField.get());
     }
 
     if (true == (debugManager.flags.ForceAllResourcesUncached.get())) {
-        this->setResourceUsageType(GmmResourceUsageType::surfaceUncached);
+        this->resourceCreateDesc.usage = GmmResourceUsageType::surfaceUncached;
     }
 }
 
@@ -531,14 +500,8 @@ std::string Gmm::getUsageTypeString() {
     }
 }
 
-void Gmm::setResourceUsageType(GmmResourceUsageType usage) {
-    this->resourceUsageType = usage;
-    auto *resourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(this->resourceParamsData.data());
-    resourceParams->Usage = toGmmResourceUsage(usage);
-}
-
 GmmResourceUsageType Gmm::getResourceUsageType() const {
-    return this->resourceUsageType;
+    return this->resourceCreateDesc.usage;
 }
 
 } // namespace NEO

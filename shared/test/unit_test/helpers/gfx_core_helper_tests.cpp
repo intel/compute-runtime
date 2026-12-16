@@ -1029,14 +1029,14 @@ TEST_F(GfxCoreHelperTest, WhenGettingIsCpuImageTransferPreferredThenFalseIsRetur
 HWTEST_F(GfxCoreHelperTest, whenSetCompressedFlagThenProperFlagSet) {
     auto &gfxCoreHelper = getHelper<GfxCoreHelper>();
     auto gmm = std::make_unique<MockGmm>(pDevice->getGmmHelper());
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    gmmResourceParams->Flags.Info.RenderCompressed = 0;
+    auto *resourceDesc = &gmm->resourceCreateDesc;
+    resourceDesc->compression.renderCompressed = false;
 
     gfxCoreHelper.applyRenderCompressionFlag(*gmm, 1);
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Info.RenderCompressed);
+    EXPECT_TRUE(resourceDesc->compression.renderCompressed);
 
     gfxCoreHelper.applyRenderCompressionFlag(*gmm, 0);
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.RenderCompressed);
+    EXPECT_FALSE(resourceDesc->compression.renderCompressed);
 }
 
 HWTEST2_F(GfxCoreHelperTest, whenCheckingCrossEngineCacheFlushRequirementThenReturnTrue, IsAtMostDg2) {

@@ -63,15 +63,15 @@ using ProductHelperAtLeastXe2Tests = ::Test<DeviceFixture>;
 
 HWTEST2_F(GmmAdditionalCompressionSettingsTests, whenApplyAdditionalCompressionSettingsThenSetNotCompressed, IsAtLeastXe2HpgCore) {
     auto gmm = std::make_unique<MockGmm>(getGmmHelper());
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    gmmResourceParams->Flags.Info.NotCompressed = 0;
+    auto *resourceDesc = &gmm->resourceCreateDesc;
+    resourceDesc->compression.notCompressed = false;
 
     auto &gfxCoreHelper = this->executionEnvironment->rootDeviceEnvironments[0]->getHelper<GfxCoreHelper>();
     gfxCoreHelper.applyAdditionalCompressionSettings(*gmm, true);
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Info.NotCompressed);
+    EXPECT_TRUE(resourceDesc->compression.notCompressed);
 
     gfxCoreHelper.applyAdditionalCompressionSettings(*gmm, false);
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.NotCompressed);
+    EXPECT_FALSE(resourceDesc->compression.notCompressed);
 }
 
 HWTEST2_F(GmmAdditionalCompressionSettingsTests, givenDebugFlagSetWhenCreatingGmmResourceThenPrintCompressionSettings, IsAtLeastXe2HpgCore) {
@@ -82,14 +82,14 @@ HWTEST2_F(GmmAdditionalCompressionSettingsTests, givenDebugFlagSetWhenCreatingGm
     capture.captureStdout();
 
     auto gmm = std::make_unique<MockGmm>(getGmmHelper());
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    auto &flags = gmmResourceParams->Flags;
+    auto *resourceDesc = &gmm->resourceCreateDesc;
+    auto &compression = resourceDesc->compression;
 
     std::string output = capture.getCapturedStdout();
     ASSERT_NE(0u, output.size());
 
     char expectedStr[512] = {};
-    snprintf(expectedStr, 512, "\n\tFlags.Info.NotCompressed: %u", flags.Info.NotCompressed);
+    snprintf(expectedStr, 512, "\n\tFlags.Info.NotCompressed: %u", compression.notCompressed);
 
     EXPECT_TRUE(hasSubstr(output, std::string(expectedStr)));
 }
@@ -99,9 +99,9 @@ HWTEST2_F(GmmAdditionalCompressionSettingsTests, givenCompressionIsFalseAndCache
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
     auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Info.NotCompressed);
-    EXPECT_EQ(MockCacheSettingsHelper::isCpuCachingOfDeviceBuffersAllowed(*executionEnvironment->rootDeviceEnvironments[0]), gmmResourceParams->Flags.Info.Cacheable);
+    auto *resourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_TRUE(resourceDesc->compression.notCompressed);
+    EXPECT_EQ(MockCacheSettingsHelper::isCpuCachingOfDeviceBuffersAllowed(*executionEnvironment->rootDeviceEnvironments[0]), resourceDesc->flags.cpuCacheable);
 }
 
 HWTEST2_F(GmmAdditionalCompressionSettingsTests, givenCompressionIsTrueAndCacheableTypeThenClearNotCompressedAndClearCacheable, IsAtLeastXe2HpgCore) {
@@ -109,9 +109,9 @@ HWTEST2_F(GmmAdditionalCompressionSettingsTests, givenCompressionIsTrueAndCachea
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = true;
     auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.NotCompressed);
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.Cacheable);
+    auto *resourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_FALSE(resourceDesc->compression.notCompressed);
+    EXPECT_FALSE(resourceDesc->flags.cpuCacheable);
 }
 
 HWTEST2_F(GmmAdditionalCompressionSettingsTests, givenCompressionIsFalseAndNotCacheableTypeThenSetNotCompressedAndClearCacheable, IsAtLeastXe2HpgCore) {
@@ -119,9 +119,9 @@ HWTEST2_F(GmmAdditionalCompressionSettingsTests, givenCompressionIsFalseAndNotCa
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
     auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBufferCachelineMisaligned, StorageInfo{}, gmmRequirements);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Info.NotCompressed);
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.Cacheable);
+    auto *resourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_TRUE(resourceDesc->compression.notCompressed);
+    EXPECT_FALSE(resourceDesc->flags.cpuCacheable);
 }
 
 HWTEST2_F(GmmAdditionalCompressionSettingsTests, givenCompressionIsTrueAndNotCacheableTypeThenClearNotCompressedAndClearCacheable, IsAtLeastXe2HpgCore) {
@@ -129,9 +129,9 @@ HWTEST2_F(GmmAdditionalCompressionSettingsTests, givenCompressionIsTrueAndNotCac
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = true;
     auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBufferCachelineMisaligned, StorageInfo{}, gmmRequirements);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.NotCompressed);
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.Cacheable);
+    auto *resourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_FALSE(resourceDesc->compression.notCompressed);
+    EXPECT_FALSE(resourceDesc->flags.cpuCacheable);
 }
 
 HWTEST2_F(GmmAdditionalCompressionSettingsTests, givenCompressionIsTrueAndImageLocalMemoryIsTrueWhenUseApplyAuxFlagsForImageThenClearNotCompressed, IsAtLeastXe2HpgCore) {
@@ -141,26 +141,26 @@ HWTEST2_F(GmmAdditionalCompressionSettingsTests, givenCompressionIsTrueAndImageL
     gmmRequirements.preferCompressed = false;
     auto gmm = std::make_unique<MockGmm>(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
     gmm->setupImageResourceParams(imgInfo, true);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.NotCompressed);
+    auto *resourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_FALSE(resourceDesc->compression.notCompressed);
 
     gmm->setCompressionEnabled(false);
 
     imgInfo.useLocalMemory = false;
     gmm->setupImageResourceParams(imgInfo, false);
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Info.NotCompressed);
+    EXPECT_TRUE(resourceDesc->compression.notCompressed);
 
     imgInfo.useLocalMemory = true;
     gmm->setupImageResourceParams(imgInfo, false);
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Info.NotCompressed);
+    EXPECT_TRUE(resourceDesc->compression.notCompressed);
 
     imgInfo.useLocalMemory = false;
     gmm->setupImageResourceParams(imgInfo, true);
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Info.NotCompressed);
+    EXPECT_TRUE(resourceDesc->compression.notCompressed);
 
     imgInfo.useLocalMemory = true;
     gmm->setupImageResourceParams(imgInfo, true);
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.NotCompressed);
+    EXPECT_FALSE(resourceDesc->compression.notCompressed);
 }
 
 HWTEST2_F(GmmAdditionalCompressionSettingsTests, givenEnabledAndPreferredE2ECWhenApplyingForBuffersThenSetValidFlags, IsAtLeastXe2HpgCore) {
@@ -172,9 +172,9 @@ HWTEST2_F(GmmAdditionalCompressionSettingsTests, givenEnabledAndPreferredE2ECWhe
     localPlatformDevice.capabilityTable.ftrRenderCompressedBuffers = true;
 
     gmm->applyAuxFlagsForBuffer(true);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Gpu.CCS);
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Gpu.UnifiedAuxSurface);
+    auto *resourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_TRUE(resourceDesc->compression.ccs);
+    EXPECT_TRUE(resourceDesc->compression.unifiedAuxSurface);
     EXPECT_TRUE(gmm->isCompressionEnabled());
 }
 
@@ -189,19 +189,19 @@ HWTEST2_F(GmmAdditionalCompressionSettingsTests, givenDisabledE2ECAndEnabledDebu
     localPlatformDevice.capabilityTable.ftrRenderCompressedBuffers = false;
 
     gmm.applyAuxFlagsForBuffer(true);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm.resourceParamsData.data());
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Gpu.CCS);
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Gpu.UnifiedAuxSurface);
+    auto *resourceDesc = &gmm.resourceCreateDesc;
+    EXPECT_TRUE(resourceDesc->compression.ccs);
+    EXPECT_TRUE(resourceDesc->compression.unifiedAuxSurface);
     EXPECT_TRUE(gmm.isCompressionEnabled());
 
-    *gmmResourceParams = GMM_RESCREATE_PARAMS{};
+    *resourceDesc = GmmResourceCreateDesc{};
     gmm.setCompressionEnabled(false);
     debugManager.flags.RenderCompressedBuffersEnabled.set(0);
     localPlatformDevice.capabilityTable.ftrRenderCompressedBuffers = true;
 
     gmm.applyAuxFlagsForBuffer(true);
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Gpu.CCS);
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Gpu.UnifiedAuxSurface);
+    EXPECT_FALSE(resourceDesc->compression.ccs);
+    EXPECT_FALSE(resourceDesc->compression.unifiedAuxSurface);
     EXPECT_FALSE(gmm.isCompressionEnabled());
 }
 
@@ -215,12 +215,12 @@ HWTEST2_F(GmmAdditionalCompressionSettingsTests, givenAllValidInputsWhenQuerying
     auto compressionFormat = queryGmm->gmmResourceInfo->getSurfaceStateCompressionFormat();
     EXPECT_GT(compressionFormat, 0u);
 
-    auto *queryGmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(queryGmm->resourceParamsData.data());
-    EXPECT_EQ(0u, queryGmmResourceParams->Flags.Info.TiledY);
-    EXPECT_EQ(0u, queryGmmResourceParams->Flags.Info.Linear);
-    EXPECT_EQ(1u, queryGmmResourceParams->Flags.Gpu.CCS);
-    EXPECT_EQ(1u, queryGmmResourceParams->Flags.Gpu.UnifiedAuxSurface);
-    EXPECT_EQ(1u, queryGmmResourceParams->Flags.Gpu.IndirectClearColor);
+    auto *queryResourceDesc = &queryGmm->resourceCreateDesc;
+    EXPECT_NE(ImageTilingMode::tiledY, queryResourceDesc->tiling);
+    EXPECT_FALSE(queryResourceDesc->flags.linear);
+    EXPECT_TRUE(queryResourceDesc->compression.ccs);
+    EXPECT_TRUE(queryResourceDesc->compression.unifiedAuxSurface);
+    EXPECT_TRUE(queryResourceDesc->compression.indirectClearColor);
     EXPECT_TRUE(queryGmm->isCompressionEnabled());
 }
 
@@ -230,20 +230,20 @@ HWTEST2_F(GmmAdditionalCompressionSettingsTests, givenNotAllowedCompressionAndEn
     debugManager.flags.RenderCompressedImagesEnabled.set(1);
     localPlatformDevice.capabilityTable.ftrRenderCompressedImages = false;
     auto queryGmm = MockGmm::queryImgParams(getGmmHelper(), imgInfo, true);
-    auto *queryGmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(queryGmm->resourceParamsData.data());
+    auto *queryResourceDesc = &queryGmm->resourceCreateDesc;
 
-    EXPECT_EQ(0u, queryGmmResourceParams->Flags.Info.Linear);
-    EXPECT_EQ(1u, queryGmmResourceParams->Flags.Gpu.CCS);
-    EXPECT_EQ(1u, queryGmmResourceParams->Flags.Gpu.UnifiedAuxSurface);
-    EXPECT_EQ(1u, queryGmmResourceParams->Flags.Gpu.IndirectClearColor);
+    EXPECT_FALSE(queryResourceDesc->flags.linear);
+    EXPECT_TRUE(queryResourceDesc->compression.ccs);
+    EXPECT_TRUE(queryResourceDesc->compression.unifiedAuxSurface);
+    EXPECT_TRUE(queryResourceDesc->compression.indirectClearColor);
     EXPECT_TRUE(queryGmm->isCompressionEnabled());
 
     debugManager.flags.RenderCompressedImagesEnabled.set(0);
     queryGmm = MockGmm::queryImgParams(getGmmHelper(), imgInfo, true);
-    queryGmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(queryGmm->resourceParamsData.data());
+    queryResourceDesc = &queryGmm->resourceCreateDesc;
 
-    EXPECT_EQ(0u, queryGmmResourceParams->Flags.Gpu.CCS);
-    EXPECT_EQ(0u, queryGmmResourceParams->Flags.Gpu.UnifiedAuxSurface);
-    EXPECT_EQ(0u, queryGmmResourceParams->Flags.Gpu.IndirectClearColor);
+    EXPECT_FALSE(queryResourceDesc->compression.ccs);
+    EXPECT_FALSE(queryResourceDesc->compression.unifiedAuxSurface);
+    EXPECT_FALSE(queryResourceDesc->compression.indirectClearColor);
     EXPECT_FALSE(queryGmm->isCompressionEnabled());
 }

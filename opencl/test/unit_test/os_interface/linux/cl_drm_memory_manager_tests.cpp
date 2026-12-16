@@ -5,7 +5,6 @@
  *
  */
 
-#include "shared/source/gmm_helper/gmm_lib.h"
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/constants.h"
 #include "shared/source/helpers/image_plane.h"
@@ -651,9 +650,9 @@ HWTEST_TEMPLATED_F(ClDrmMemoryManagerTest, givenOsHandleWithNonTiledObjectWhenCr
 
     auto gmm = graphicsAllocation->getDefaultGmm();
     ASSERT_NE(nullptr, gmm);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Info.Linear);
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.TiledY);
+    auto *resourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_TRUE(resourceDesc->flags.linear);
+    EXPECT_NE(ImageTilingMode::tiledY, resourceDesc->tiling);
 
     memoryManager->freeGraphicsMemory(graphicsAllocation);
 }
@@ -695,8 +694,8 @@ HWTEST_TEMPLATED_F(ClDrmMemoryManagerTest, givenOsHandleWithTileYObjectWhenCreat
 
     auto gmm = graphicsAllocation->getDefaultGmm();
     ASSERT_NE(nullptr, gmm);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.Linear);
+    auto *resourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_FALSE(resourceDesc->flags.linear);
 
     memoryManager->freeGraphicsMemory(graphicsAllocation);
 }
@@ -738,8 +737,8 @@ HWTEST_TEMPLATED_F(ClDrmMemoryManagerTest, givenDrmMemoryManagerWhenCreateFromSh
 
     auto gmm = graphicsAllocation->getDefaultGmm();
     ASSERT_NE(nullptr, gmm);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.Linear);
+    auto *resourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_FALSE(resourceDesc->flags.linear);
 
     memoryManager->freeGraphicsMemory(graphicsAllocation);
 }

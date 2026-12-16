@@ -9,7 +9,6 @@
 
 #include "shared/source/command_stream/preemption_mode.h"
 #include "shared/source/debug_settings/debug_settings_manager.h"
-#include "shared/source/gmm_helper/gmm_lib.h"
 #include "shared/source/helpers/api_specific_config.h"
 #include "shared/source/helpers/blit_properties.h"
 #include "shared/source/helpers/constants.h"
@@ -596,8 +595,8 @@ HWTEST_F(ProductHelperTest, givenNotLockableAllocationWhenGettingIsBlitCopyRequi
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
     auto mockGmm = std::make_unique<MockGmm>(gmmHelper, nullptr, 100, 100, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
-    auto *mockGmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(mockGmm->resourceParamsData.data());
-    mockGmmResourceParams->Flags.Info.NotLockable = true;
+    auto *mockResourceDesc = &mockGmm->resourceCreateDesc;
+    mockResourceDesc->flags.notLockable = true;
     graphicsAllocation.setDefaultGmm(std::move(mockGmm));
 
     auto &rootDeviceEnvironment = *executionEnvironment.rootDeviceEnvironments[0];

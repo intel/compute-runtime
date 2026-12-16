@@ -7,7 +7,6 @@
 
 #include "shared/source/gmm_helper/cache_settings_helper.h"
 #include "shared/source/gmm_helper/gmm.h"
-#include "shared/source/gmm_helper/gmm_lib.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/memory_manager/allocation_properties.h"
 #include "shared/source/memory_manager/os_agnostic_memory_manager.h"
@@ -45,9 +44,9 @@ class OsAgnosticMemoryManagerBufferGmmTests : public ::testing::Test {
         ASSERT_NE(nullptr, gmm);
         EXPECT_EQ(expectedUsage, gmm->getResourceUsageType());
         EXPECT_FALSE(gmm->isCompressionEnabled());
-        auto resourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-        EXPECT_EQ(allocation->getUnderlyingBufferSize(), resourceParams->BaseWidth64);
-        EXPECT_EQ(isSystemMemory, !!resourceParams->Flags.Info.NonLocalOnly);
+        auto resourceParams = &gmm->resourceCreateDesc;
+        EXPECT_EQ(allocation->getUnderlyingBufferSize(), resourceParams->width);
+        EXPECT_EQ(isSystemMemory, !!resourceParams->flags.nonLocalOnly);
     }
 
     HardwareInfo hwInfo{};

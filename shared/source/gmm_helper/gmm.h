@@ -6,14 +6,13 @@
  */
 
 #pragma once
-#include "shared/source/gmm_helper/gmm_resource_usage_type.h"
+#include "shared/source/gmm_helper/gmm_resource_create_desc.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
-#include <vector>
 
 namespace NEO {
 enum class ImagePlane;
@@ -80,7 +79,7 @@ class Gmm {
     uint32_t getAuxQPitch();
     bool getPreferNoCpuAccess() const { return preferNoCpuAccess; }
 
-    std::vector<uint8_t> resourceParamsData;
+    GmmResourceCreateDesc resourceCreateDesc;
     std::unique_ptr<GmmResourceInfo> gmmResourceInfo;
 
     std::string getUsageTypeString();
@@ -94,13 +93,10 @@ class Gmm {
     MOCKABLE_VIRTUAL bool extraMemoryFlagsRequired();
     void applyExtraMemoryFlags(const StorageInfo &storageInfo);
     void applyDebugOverrides();
-    void setResourceUsageType(GmmResourceUsageType usage);
     bool isLocalMemoryPlacement(const StorageInfo &storageInfo) const;
     void applyPhysicalAdapterIndex(const StorageInfo &storageInfo);
-    void initializeResourceParams();
     GmmHelper *gmmHelper = nullptr;
 
-    GmmResourceUsageType resourceUsageType = GmmResourceUsageType::unknown;
     bool compressionEnabled = false;
     bool preferNoCpuAccess = false;
 };

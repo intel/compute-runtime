@@ -7,7 +7,6 @@
 
 #include "shared/source/command_stream/command_stream_receiver.h"
 #include "shared/source/gmm_helper/gmm.h"
-#include "shared/source/gmm_helper/gmm_lib.h"
 #include "shared/source/helpers/compiler_product_helper.h"
 #include "shared/source/memory_manager/migration_sync_data.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
@@ -86,10 +85,10 @@ HWTEST_F(MigrationControllerTests, givenNotLockableImageAllocationWithDefinedLoc
     auto srcAllocation = pImage->getMultiGraphicsAllocation().getGraphicsAllocation(0);
     auto dstAllocation = pImage->getMultiGraphicsAllocation().getGraphicsAllocation(1);
 
-    auto *srcAllocationGmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(srcAllocation->getDefaultGmm()->resourceParamsData.data());
-    srcAllocationGmmResourceParams->Flags.Info.NotLockable = 1;
-    auto *dstAllocationGmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(dstAllocation->getDefaultGmm()->resourceParamsData.data());
-    dstAllocationGmmResourceParams->Flags.Info.NotLockable = 1;
+    auto *srcAllocationResourceDesc = &srcAllocation->getDefaultGmm()->resourceCreateDesc;
+    srcAllocationResourceDesc->flags.notLockable = true;
+    auto *dstAllocationResourceDesc = &dstAllocation->getDefaultGmm()->resourceCreateDesc;
+    dstAllocationResourceDesc->flags.notLockable = true;
 
     EXPECT_FALSE(srcAllocation->isAllocationLockable());
     EXPECT_FALSE(dstAllocation->isAllocationLockable());
@@ -128,10 +127,10 @@ HWTEST_F(MigrationControllerTests, givenNotLockableBufferAllocationWithDefinedLo
     srcAllocation->setDefaultGmm(std::move(gmm0));
     dstAllocation->setDefaultGmm(std::move(gmm1));
 
-    auto *srcAllocationGmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(srcAllocation->getDefaultGmm()->resourceParamsData.data());
-    srcAllocationGmmResourceParams->Flags.Info.NotLockable = 1;
-    auto *dstAllocationGmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(dstAllocation->getDefaultGmm()->resourceParamsData.data());
-    dstAllocationGmmResourceParams->Flags.Info.NotLockable = 1;
+    auto *srcAllocationResourceDesc = &srcAllocation->getDefaultGmm()->resourceCreateDesc;
+    srcAllocationResourceDesc->flags.notLockable = true;
+    auto *dstAllocationResourceDesc = &dstAllocation->getDefaultGmm()->resourceCreateDesc;
+    dstAllocationResourceDesc->flags.notLockable = true;
 
     EXPECT_FALSE(srcAllocation->isAllocationLockable());
     EXPECT_FALSE(dstAllocation->isAllocationLockable());
@@ -217,8 +216,8 @@ HWTEST_F(MigrationControllerTests, givenMultiGraphicsAllocationUsedInOneCsrWhenH
     ASSERT_TRUE(pImage->getMultiGraphicsAllocation().requiresMigrations());
 
     for (auto rootDeviceIndex = 0; rootDeviceIndex <= 1; ++rootDeviceIndex) {
-        auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(pImage->getMultiGraphicsAllocation().getGraphicsAllocation(rootDeviceIndex)->getDefaultGmm()->resourceParamsData.data());
-        gmmResourceParams->Flags.Info.NotLockable = false;
+        auto *resourceDesc = &pImage->getMultiGraphicsAllocation().getGraphicsAllocation(rootDeviceIndex)->getDefaultGmm()->resourceCreateDesc;
+        resourceDesc->flags.notLockable = false;
     }
 
     auto migrationSyncData = static_cast<MockMigrationSyncData *>(pImage->getMultiGraphicsAllocation().getMigrationSyncData());

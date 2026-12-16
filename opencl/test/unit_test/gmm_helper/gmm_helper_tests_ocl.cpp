@@ -6,6 +6,7 @@
  */
 
 #include "shared/source/gmm_helper/gmm_format.h"
+#include "shared/source/gmm_helper/gmm_resource_create_desc_helper.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/helpers/image_plane.h"
 #include "shared/source/os_interface/gl_wrapper.h"
@@ -211,8 +212,8 @@ TEST_P(GmmImgTest, WhenUpdatingImgInfoAndDescThenInformationIsCorrect) {
     auto imgInfo = MockGmm::initImgInfo(imgDesc, 0, nullptr);
     auto queryGmm = MockGmm::queryImgParams(getGmmHelper(), imgInfo, false);
 
-    auto *queryGmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(queryGmm->resourceParamsData.data());
-    auto mockResInfo = new MyMockGmmResourceInfo(queryGmmResourceParams);
+    auto queryCreateParams = toGmmResCreateParams(queryGmm->resourceCreateDesc);
+    auto mockResInfo = new MyMockGmmResourceInfo(&queryCreateParams);
     queryGmm->gmmResourceInfo.reset(mockResInfo);
 
     queryGmm->updateImgInfoAndDesc(updateImgInfo, arrayIndex, yuvPlane);
@@ -306,8 +307,8 @@ TEST_F(GmmImgTest, givenImgInfoWhenUpdatingOffsetsThenGmmIsCalledToGetOffsets) {
 
     ImageInfo imgInfo = MockGmm::initImgInfo(imgDesc, 0, nullptr);
     std::unique_ptr<Gmm> gmm = MockGmm::queryImgParams(getGmmHelper(), imgInfo, false);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    MyMockGmmResourceInfo *mockGmmResourceInfo = new MyMockGmmResourceInfo(gmmResourceParams);
+    auto createParams = toGmmResCreateParams(gmm->resourceCreateDesc);
+    MyMockGmmResourceInfo *mockGmmResourceInfo = new MyMockGmmResourceInfo(&createParams);
     gmm->gmmResourceInfo.reset(mockGmmResourceInfo);
 
     mockGmmResourceInfo->expectedArrayIndex = 7;
@@ -533,9 +534,9 @@ TEST_F(GmmLocalMemoryTests, givenUseLocalMemoryInImageInfoFalseWhenGmmIsCreatedT
     imgInfo.useLocalMemory = false;
 
     auto gmm = std::make_unique<Gmm>(getGmmHelper(), imgInfo, StorageInfo{}, false);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Info.NonLocalOnly);
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.LocalOnly);
+    auto *resourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_TRUE(resourceDesc->flags.nonLocalOnly);
+    EXPECT_FALSE(resourceDesc->flags.localOnly);
 }
 
 TEST_F(MultiTileGmmTests, whenCreateGmmWithImageInfoThenEnableMultiTileArch) {
@@ -553,14 +554,14 @@ TEST_F(MultiTileGmmTests, whenCreateGmmWithImageInfoThenEnableMultiTileArch) {
 
     imgInfo.useLocalMemory = false;
     auto gmm = std::make_unique<Gmm>(getGmmHelper(), imgInfo, StorageInfo{}, false);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Info.NonLocalOnly);
-    EXPECT_EQ(1u, gmmResourceParams->MultiTileArch.Enable);
+    auto *resourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_TRUE(resourceDesc->flags.nonLocalOnly);
+    EXPECT_TRUE(resourceDesc->multiTileArch.enable);
     imgInfo.useLocalMemory = true;
     gmm = std::make_unique<Gmm>(getGmmHelper(), imgInfo, StorageInfo{}, false);
-    gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Info.NonLocalOnly);
-    EXPECT_EQ(1u, gmmResourceParams->MultiTileArch.Enable);
+    resourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_TRUE(resourceDesc->flags.nonLocalOnly);
+    EXPECT_TRUE(resourceDesc->multiTileArch.enable);
 }
 
 } // namespace NEO

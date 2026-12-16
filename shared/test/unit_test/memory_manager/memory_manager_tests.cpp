@@ -2211,10 +2211,10 @@ TEST(OsAgnosticMemoryManager, givenDefaultMemoryManagerWhenAllocateGraphicsMemor
 
     auto imageAllocation = memoryManager.allocateGraphicsMemoryForImage(allocationData);
     ASSERT_NE(nullptr, imageAllocation);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(imageAllocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_TRUE(gmmResourceParams->Usage == GMM_RESOURCE_USAGE_TYPE::GMM_RESOURCE_USAGE_OCL_IMAGE);
+    auto *resourceDesc = &imageAllocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_TRUE(resourceDesc->usage == GmmResourceUsageType::oclImage);
     EXPECT_EQ(executionEnvironment.rootDeviceEnvironments[0]->getHardwareInfo()->featureTable.flags.ftrLocalMemory,
-              gmmResourceParams->Flags.Info.NonLocalOnly);
+              resourceDesc->flags.nonLocalOnly);
     memoryManager.freeGraphicsMemory(imageAllocation);
 }
 
@@ -2255,8 +2255,8 @@ TEST(OsAgnosticMemoryManager, givenHostPtrAllocationWithDefaultGmmWhenAllocateGr
     ASSERT_NE(nullptr, imageAllocation);
     EXPECT_EQ(hostMemory.data(), imageAllocation->getUnderlyingBuffer());
     ASSERT_NE(nullptr, imageAllocation->getDefaultGmm());
-    const auto *gmmResourceParams = reinterpret_cast<const GMM_RESCREATE_PARAMS *>(imageAllocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_IMAGE, gmmResourceParams->Usage);
+    const auto *resourceDesc = &imageAllocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_EQ(GmmResourceUsageType::oclImage, resourceDesc->usage);
 
     memoryManager.freeGraphicsMemory(imageAllocation);
 }
@@ -2279,8 +2279,8 @@ TEST(OsAgnosticMemoryManager, givenCompressedBuffersSupportedWhenAllocatingLinea
     auto imageAllocation = makeUniqueGraphicsAllocation(&memoryManager, memoryManager.allocateGraphicsMemoryForImage(allocationData));
     ASSERT_NE(nullptr, imageAllocation);
     ASSERT_NE(nullptr, imageAllocation->getDefaultGmm());
-    const auto *gmmResourceParams = reinterpret_cast<const GMM_RESCREATE_PARAMS *>(imageAllocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_IMAGE, gmmResourceParams->Usage);
+    const auto *resourceDesc = &imageAllocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_EQ(GmmResourceUsageType::oclImage, resourceDesc->usage);
 }
 
 TEST(OsAgnosticMemoryManager, givenDestroyedTagAllocationWhenWaitForCompletiionThenWaitForTaskCountIsNotCalled) {
@@ -2364,8 +2364,8 @@ TEST(OsAgnosticMemoryManager, givenCompressionEnabledWhenAllocateGraphicsMemoryW
     EXPECT_EQ(MemoryPool::system4KBPages, allocation->getMemoryPool());
     EXPECT_NE(nullptr, allocation->getDefaultGmm());
     EXPECT_EQ(true, allocation->getDefaultGmm()->isCompressionEnabled());
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(MemoryConstants::pageSize, gmmResourceParams->BaseAlignment);
+    auto *resourceDesc = &allocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_EQ(MemoryConstants::pageSize, resourceDesc->alignment);
     memoryManager.freeGraphicsMemory(allocation);
 }
 
@@ -2379,8 +2379,8 @@ TEST(OsAgnosticMemoryManager, givenMemoryManagerWith64KBPagesEnabledWhenAllocate
     auto allocation = memoryManager.allocateGraphicsMemory64kb(allocationData);
     EXPECT_NE(nullptr, allocation);
     EXPECT_EQ(MemoryPool::system64KBPages, allocation->getMemoryPool());
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(MemoryConstants::pageSize64k, gmmResourceParams->BaseAlignment);
+    auto *resourceDesc = &allocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_EQ(MemoryConstants::pageSize64k, resourceDesc->alignment);
     memoryManager.freeGraphicsMemory(allocation);
 }
 
@@ -2395,8 +2395,8 @@ TEST(OsAgnosticMemoryManager, givenRequestedAlignmentBiggerThan64kbWhenAllocateG
     ASSERT_NE(nullptr, allocation);
     EXPECT_EQ(MemoryConstants::pageSize2M, memoryManager.alignAllocationData.alignment);
     EXPECT_TRUE(isAligned<MemoryConstants::pageSize2M>(allocation->getUnderlyingBuffer()));
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(MemoryConstants::pageSize2M, gmmResourceParams->BaseAlignment);
+    auto *resourceDesc = &allocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_EQ(MemoryConstants::pageSize2M, resourceDesc->alignment);
     memoryManager.freeGraphicsMemory(allocation);
 }
 
@@ -2413,8 +2413,8 @@ TEST(OsAgnosticMemoryManager, givenMemoryManagerWith64KBPagesEnabledAndCompressi
     auto allocation = memoryManager.allocateGraphicsMemory64kb(allocationData);
     EXPECT_NE(nullptr, allocation);
     EXPECT_EQ(MemoryPool::system64KBPages, allocation->getMemoryPool());
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_GT(gmmResourceParams->BaseAlignment, MemoryConstants::pageSize);
+    auto *resourceDesc = &allocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_GT(resourceDesc->alignment, MemoryConstants::pageSize);
     memoryManager.freeGraphicsMemory(allocation);
 }
 
@@ -3213,7 +3213,7 @@ TEST(MemoryManager, givenShareableWhenAllocatingGraphicsMemoryThenAllocateSharea
     AllocationData allocationData;
     allocationData.size = 4096u;
     allocationData.type = AllocationType::buffer;
-    allocationData.flags.shareable = true;
+    allocationData.flags.shareable = 1u;
 
     auto allocation = memoryManager.allocateGraphicsMemory(allocationData);
     EXPECT_NE(nullptr, allocation);
@@ -4411,7 +4411,7 @@ TEST(MemoryManagerTest, givenDebugModuleAreaAllocationTypeWhenCallingGetAllocati
     MockMemoryManager mockMemoryManager;
 
     mockMemoryManager.getAllocationData(allocData, properties, nullptr, mockMemoryManager.createStorageInfoFromProperties(properties));
-    EXPECT_EQ(1u, allocData.flags.use32BitFrontWindow);
+    EXPECT_TRUE(allocData.flags.use32BitFrontWindow);
 }
 
 TEST(MemoryManagerTest, givenStorageInfoWithParamsWhenGettingAllocDataForSystemMemoryThenSetSystemMemoryFlag) {
@@ -4425,7 +4425,7 @@ TEST(MemoryManagerTest, givenStorageInfoWithParamsWhenGettingAllocDataForSystemM
     EXPECT_NE(0lu, storageInfo.memoryBanks.to_ulong());
 
     mockMemoryManager.getAllocationData(allocData, properties, nullptr, storageInfo);
-    EXPECT_EQ(1u, allocData.flags.useSystemMemory);
+    EXPECT_TRUE(allocData.flags.useSystemMemory);
     EXPECT_TRUE(allocData.storageInfo.systemMemoryPlacement);
 }
 
@@ -4440,7 +4440,7 @@ TEST(MemoryManagerTest, givenStorageInfoWithParamsWhenGettingAllocDataForLocalMe
     EXPECT_NE(0lu, storageInfo.memoryBanks.to_ulong());
 
     mockMemoryManager.getAllocationData(allocData, properties, nullptr, storageInfo);
-    EXPECT_EQ(0u, allocData.flags.useSystemMemory);
+    EXPECT_FALSE(allocData.flags.useSystemMemory);
     EXPECT_FALSE(allocData.storageInfo.systemMemoryPlacement);
 }
 

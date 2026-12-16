@@ -7,6 +7,7 @@
 
 #pragma once
 #include "shared/source/debug_settings/debug_settings_manager.h"
+#include "shared/source/helpers/image_tiling_mode.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -224,17 +225,6 @@ struct ImageDescriptor {
     uint32_t numMipLevels;
     uint32_t numSamples;
     bool fromParent;
-};
-
-enum class ImageTilingMode {
-    tiledX,
-    tiledY,
-    tiledW,
-    notTiled,
-    tiled4,
-    tiled64,
-    tiledYf,
-    tiledYs,
 };
 
 struct ImageInfo {

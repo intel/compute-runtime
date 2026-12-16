@@ -19,6 +19,11 @@ GmmResourceInfo::GmmResourceInfo(GmmClientContext *clientContext, GMM_RESCREATE_
     createResourceInfo(resourceInfoPtr);
 }
 
+GmmResourceInfo::GmmResourceInfo(GmmClientContext *clientContext, const GmmResourceCreateDesc &resourceDesc) : clientContext(clientContext) {
+    auto resourceInfoPtr = clientContext->createResInfoObject(resourceDesc);
+    createResourceInfo(resourceInfoPtr);
+}
+
 GmmResourceInfo::GmmResourceInfo(GmmClientContext *clientContext, GMM_RESOURCE_INFO *inputGmmResourceInfo) : GmmResourceInfo(clientContext, inputGmmResourceInfo, false) {}
 
 GmmResourceInfo::GmmResourceInfo(GmmClientContext *clientContext, GMM_RESOURCE_INFO *inputGmmResourceInfo, bool openingHandle) : clientContext(clientContext) {

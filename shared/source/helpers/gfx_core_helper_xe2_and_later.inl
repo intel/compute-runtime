@@ -17,15 +17,15 @@ const AuxTranslationMode GfxCoreHelperHw<Family>::defaultAuxTranslationMode = Au
 
 template <>
 void GfxCoreHelperHw<Family>::applyAdditionalCompressionSettings(Gmm &gmm, bool isNotCompressed) const {
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm.resourceParamsData.data());
-    gmmResourceParams->Flags.Info.NotCompressed = isNotCompressed;
+    auto &resourceDesc = gmm.resourceCreateDesc;
+    resourceDesc.compression.notCompressed = isNotCompressed;
     if (!isNotCompressed) {
-        gmmResourceParams->Flags.Info.Cacheable = 0;
+        resourceDesc.flags.cpuCacheable = false;
         gmm.applyExtraAuxInitFlag();
     }
 
     PRINT_STRING(debugManager.flags.PrintGmmCompressionParams.get(), stdout,
-                 "\n\tFlags.Info.NotCompressed: %u", gmmResourceParams->Flags.Info.NotCompressed);
+                 "\n\tFlags.Info.NotCompressed: %u", resourceDesc.compression.notCompressed);
 }
 
 template <typename GfxFamily>

@@ -254,11 +254,11 @@ TEST_F(BufferWithWddmMemory, GivenMisalignedHostPtrAndMultiplePagesSizeWhenAsked
         EXPECT_NE(0u, osHandle->handle);
 
         EXPECT_NE(nullptr, osHandle->gmm);
-        auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(osHandle->gmm->resourceParamsData.data());
+        auto *resourceDesc = &osHandle->gmm->resourceCreateDesc;
         EXPECT_EQ(reqs.allocationFragments[i].allocationPtr,
-                  reinterpret_cast<void *>(gmmResourceParams->pExistingSysMem));
+                  resourceDesc->existingSysMem);
         EXPECT_EQ(reqs.allocationFragments[i].allocationSize,
-                  gmmResourceParams->BaseWidth);
+                  resourceDesc->width);
     }
     memoryManager->freeGraphicsMemory(graphicsAllocation);
     EXPECT_EQ(0u, hostPtrManager->getFragmentCount());

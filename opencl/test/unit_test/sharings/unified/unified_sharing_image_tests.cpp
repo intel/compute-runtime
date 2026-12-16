@@ -153,8 +153,7 @@ TEST_F(UnifiedSharingImageTestsWithMemoryManager, givenSharedBufferWhenSwappingG
 
     auto gmm = allocation.getDefaultGmm();
     EXPECT_TRUE(imgInfo.linearStorage);
-    ASSERT_FALSE(gmm->resourceParamsData.empty());
-    EXPECT_EQ(1u, reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data())->Flags.Info.Linear);
+    EXPECT_TRUE(gmm->resourceCreateDesc.flags.linear);
 }
 
 struct MemoryManagerReturningCompressedAllocations : UnifiedSharingMockMemoryManager<true> {

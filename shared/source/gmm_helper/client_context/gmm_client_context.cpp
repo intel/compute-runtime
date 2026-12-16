@@ -12,6 +12,7 @@
 #include "shared/source/gmm_helper/client_context/gmm_handle_allocator.h"
 #include "shared/source/gmm_helper/gmm_format_helper.h"
 #include "shared/source/gmm_helper/gmm_interface.h"
+#include "shared/source/gmm_helper/gmm_resource_create_desc_helper.h"
 #include "shared/source/gmm_helper/gmm_resource_usage_helper.h"
 #include "shared/source/gmm_helper/resource_info.h"
 #include "shared/source/helpers/debug_helpers.h"
@@ -62,6 +63,11 @@ void GmmClientContext::initialize(const RootDeviceEnvironment &rootDeviceEnviron
 
 GMM_RESOURCE_INFO *GmmClientContext::createResInfoObject(GMM_RESCREATE_PARAMS *pCreateParams) {
     return clientContext->CreateResInfoObject(pCreateParams);
+}
+
+GMM_RESOURCE_INFO *GmmClientContext::createResInfoObject(const GmmResourceCreateDesc &resourceDesc) {
+    auto createParams = toGmmResCreateParams(resourceDesc);
+    return this->createResInfoObject(&createParams);
 }
 
 GMM_RESOURCE_INFO *GmmClientContext::copyResInfoObject(GMM_RESOURCE_INFO *pSrcRes) {

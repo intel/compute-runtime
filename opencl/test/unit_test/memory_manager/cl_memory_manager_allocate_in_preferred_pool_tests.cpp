@@ -7,7 +7,6 @@
 
 #include "shared/source/execution_environment/execution_environment.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
-#include "shared/source/gmm_helper/gmm_lib.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/memory_manager/gfx_partition.h"
 #include "shared/test/common/mocks/mock_device.h"
@@ -47,8 +46,8 @@ TEST(MemoryManagerTest, givenEnabledLocalMemoryWhenAllocatingSharedResourceCopyT
     auto allocation = memoryManager.allocateGraphicsMemoryInPreferredPool(allocProperties, nullptr);
     ASSERT_NE(nullptr, allocation);
     EXPECT_EQ(MemoryPool::localMemory, allocation->getMemoryPool());
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.NonLocalOnly);
+    auto *resourceDesc = &allocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_FALSE(resourceDesc->flags.nonLocalOnly);
 
     auto gmmHelper = memoryManager.getGmmHelper(allocation->getRootDeviceIndex());
     auto &productHelper = executionEnvironment->rootDeviceEnvironments[allocation->getRootDeviceIndex()]->getProductHelper();

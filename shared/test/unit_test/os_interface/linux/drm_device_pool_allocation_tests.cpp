@@ -84,8 +84,8 @@ TEST_F(DrmMemoryManagerLocalMemoryTest, givenMemoryInfoWhenAllocatingLinearImage
     ASSERT_NE(nullptr, allocation);
     EXPECT_EQ(1u, ioctlHelper->createGemExtCalls.size());
     ASSERT_NE(nullptr, allocation->getDefaultGmm());
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(GMM_RESOURCE_TYPE::RESOURCE_1D, gmmResourceParams->Type);
+    auto *resourceDesc = &allocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_EQ(GmmResourceType::image1D, resourceDesc->type);
 }
 
 TEST_F(DrmMemoryManagerLocalMemoryTest, givenMemoryInfoAndNotUseObjectMmapPropertyWhenAllocateWithAlignmentThenUserptrIsUsed) {
@@ -344,8 +344,8 @@ TEST_F(DrmMemoryManagerLocalMemoryTest, givenGraphicsAllocationInDevicePoolIsAll
 
     auto gmm = allocation->getDefaultGmm();
     ASSERT_NE(nullptr, gmm);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.NonLocalOnly);
+    auto *resourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_FALSE(resourceDesc->flags.nonLocalOnly);
 
     auto gpuAddress = allocation->getGpuAddress();
     auto &productHelper = *executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]->productHelper;
@@ -821,14 +821,14 @@ HWTEST2_F(DrmMemoryManagerLocalMemoryTest, givenNotSetUseSystemMemoryWhenGraphic
     allocData.flags.preferCompressed = CompressionSelector::preferCompressedAllocation(properties);
     auto buffer = memoryManager->allocateGraphicsMemoryInDevicePool(allocData, status);
     ASSERT_NE(nullptr, buffer);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(buffer->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.RenderCompressed);
+    auto *resourceDesc = &buffer->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_FALSE(resourceDesc->compression.renderCompressed);
 
     allocData.flags.preferCompressed = true;
     auto bufferCompressed = memoryManager->allocateGraphicsMemoryInDevicePool(allocData, status);
     ASSERT_NE(nullptr, bufferCompressed);
-    gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(bufferCompressed->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Info.RenderCompressed);
+    resourceDesc = &bufferCompressed->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_TRUE(resourceDesc->compression.renderCompressed);
 
     memoryManager->freeGraphicsMemory(buffer);
     memoryManager->freeGraphicsMemory(bufferCompressed);

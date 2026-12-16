@@ -7,6 +7,7 @@
 
 #include "shared/source/execution_environment/execution_environment.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
+#include "shared/source/gmm_helper/gmm_resource_create_desc_helper.h"
 #include "shared/source/gmm_helper/resource_info.h"
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/app_resource_defines.h"
@@ -191,8 +192,8 @@ TEST_F(WddmMemoryManagerTests, GivenoverrideAllocationCpuCacheableWhenAllocateUs
 
     ASSERT_NE(nullptr, graphicsAllocation);
 
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(graphicsAllocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_TRUE(gmmResourceParams->Flags.Info.Cacheable);
+    auto *resourceDesc = &graphicsAllocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_TRUE(resourceDesc->flags.cpuCacheable);
 
     memoryManager->freeGraphicsMemory(graphicsAllocation);
 }
@@ -294,8 +295,8 @@ TEST_F(WddmMemoryManagerTests, givenMemoryManagerWith64KBPagesEnabledWhenAllocat
     allocationData.alignment = 2 * MemoryConstants::pageSize64k;
     auto allocation = memoryManager.allocateGraphicsMemory64kb(allocationData);
 
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(gmmResourceParams->BaseAlignment, allocationData.alignment);
+    auto *resourceDesc = &allocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_EQ(resourceDesc->alignment, allocationData.alignment);
     memoryManager.freeGraphicsMemory(allocation);
 }
 
@@ -851,10 +852,10 @@ class WddmMemoryManagerSimpleTest : public ::testing::Test {
         EXPECT_NE(nullptr, allocation);
         EXPECT_EQ(MemoryManager::AllocationStatus::Success, status);
         EXPECT_EQ(MemoryPool::localMemory, allocation->getMemoryPool());
-        auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation->getDefaultGmm()->resourceParamsData.data());
-        EXPECT_EQ(0u, gmmResourceParams->Flags.Info.NonLocalOnly);
+        auto *resourceDesc = &allocation->getDefaultGmm()->resourceCreateDesc;
+        EXPECT_FALSE(resourceDesc->flags.nonLocalOnly);
         EXPECT_EQ(alignUp(allocationSize, expectedAlignment), allocation->getUnderlyingBufferSize());
-        EXPECT_EQ(expectedAlignment, gmmResourceParams->BaseAlignment);
+        EXPECT_EQ(expectedAlignment, resourceDesc->alignment);
 
         memoryManager->freeGraphicsMemory(allocation);
     }
@@ -890,13 +891,13 @@ class WddmMemoryManagerSimpleTest : public ::testing::Test {
             uint64_t totalSizeFromGmms = 0u;
             for (uint32_t gmmId = 0u; gmmId < allocation->getNumGmms(); ++gmmId) {
                 Gmm *gmm = allocation->getGmm(gmmId);
-                auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-                EXPECT_EQ(0u, gmmResourceParams->Flags.Info.NonLocalOnly);
-                EXPECT_EQ(2 * MemoryConstants::megaByte, gmmResourceParams->BaseAlignment);
-                EXPECT_TRUE(isAligned(gmmResourceParams->BaseWidth64, gmmResourceParams->BaseAlignment));
+                auto *resourceDesc = &gmm->resourceCreateDesc;
+                EXPECT_FALSE(resourceDesc->flags.nonLocalOnly);
+                EXPECT_EQ(2 * MemoryConstants::megaByte, resourceDesc->alignment);
+                EXPECT_TRUE(isAligned(resourceDesc->width, resourceDesc->alignment));
                 EXPECT_TRUE(gmm->isCompressionEnabled());
 
-                totalSizeFromGmms += gmmResourceParams->BaseWidth64;
+                totalSizeFromGmms += resourceDesc->width;
             }
             EXPECT_EQ(static_cast<uint64_t>(allocData.size), totalSizeFromGmms);
 
@@ -977,9 +978,9 @@ TEST_F(WddmMemoryManagerSimpleTest, givenMemoryManagerWhenAllocateGraphicsMemory
     auto allocation = memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{csr->getRootDeviceIndex(), MemoryConstants::pageSize});
     EXPECT_NE(nullptr, allocation);
     EXPECT_EQ(MemoryPool::system4KBPages, allocation->getMemoryPool());
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(executionEnvironment.rootDeviceEnvironments[0]->getHardwareInfo()->featureTable.flags.ftrLocalMemory,
-              gmmResourceParams->Flags.Info.NonLocalOnly);
+    auto *resourceDesc = &allocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_EQ(static_cast<bool>(executionEnvironment.rootDeviceEnvironments[0]->getHardwareInfo()->featureTable.flags.ftrLocalMemory),
+              resourceDesc->flags.nonLocalOnly);
     memoryManager->freeGraphicsMemory(allocation);
 }
 
@@ -1076,9 +1077,9 @@ TEST_F(WddmMemoryManagerSimpleTest, givenMemoryManagerWith64KBPagesEnabledWhenAl
     EXPECT_NE(nullptr, allocation);
     EXPECT_EQ(MemoryPool::system64KBPages, allocation->getMemoryPool());
 
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(executionEnvironment.rootDeviceEnvironments[0]->getHardwareInfo()->featureTable.flags.ftrLocalMemory,
-              gmmResourceParams->Flags.Info.NonLocalOnly);
+    auto *resourceDesc = &allocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_EQ(static_cast<bool>(executionEnvironment.rootDeviceEnvironments[0]->getHardwareInfo()->featureTable.flags.ftrLocalMemory),
+              resourceDesc->flags.nonLocalOnly);
 
     memoryManager->freeGraphicsMemory(allocation);
 }
@@ -1149,8 +1150,8 @@ TEST_F(WddmMemoryManagerSimpleTest, givenMemoryManagerWhenAllocateGraphicsMemory
     ASSERT_NE(nullptr, allocation);
     EXPECT_EQ(MemoryPool::system4KBPages, allocation->getMemoryPool());
     for (size_t i = 0; i < allocation->getFragmentCount(); i++) {
-        auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(static_cast<OsHandleWin *>(allocation->fragmentsStorage->fragmentStorageData[i].osHandleStorage)->gmm->resourceParamsData.data());
-        EXPECT_EQ(1u, gmmResourceParams->Flags.Info.NonLocalOnly);
+        auto *resourceDesc = &static_cast<OsHandleWin *>(allocation->fragmentsStorage->fragmentStorageData[i].osHandleStorage)->gmm->resourceCreateDesc;
+        EXPECT_TRUE(resourceDesc->flags.nonLocalOnly);
     }
     memoryManager->freeGraphicsMemory(allocation);
 }
@@ -1164,9 +1165,9 @@ TEST_F(WddmMemoryManagerSimpleTest, givenMemoryManagerWhenAllocate32BitGraphicsM
 
     ASSERT_NE(nullptr, allocation);
     EXPECT_EQ(MemoryPool::system4KBPagesWith32BitGpuAddressing, allocation->getMemoryPool());
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(executionEnvironment.rootDeviceEnvironments[0]->getHardwareInfo()->featureTable.flags.ftrLocalMemory,
-              gmmResourceParams->Flags.Info.NonLocalOnly);
+    auto *resourceDesc = &allocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_EQ(static_cast<bool>(executionEnvironment.rootDeviceEnvironments[0]->getHardwareInfo()->featureTable.flags.ftrLocalMemory),
+              resourceDesc->flags.nonLocalOnly);
 
     memoryManager->freeGraphicsMemory(allocation);
 }
@@ -1180,9 +1181,9 @@ TEST_F(WddmMemoryManagerSimpleTest, givenMemoryManagerWith64KBPagesDisabledWhenA
     auto svmAllocation = memoryManager->allocateGraphicsMemoryWithProperties({csr->getRootDeviceIndex(), size, AllocationType::svmZeroCopy, mockDeviceBitfield});
     EXPECT_NE(nullptr, svmAllocation);
     EXPECT_EQ(MemoryPool::system4KBPages, svmAllocation->getMemoryPool());
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(svmAllocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(executionEnvironment.rootDeviceEnvironments[0]->getHardwareInfo()->featureTable.flags.ftrLocalMemory,
-              gmmResourceParams->Flags.Info.NonLocalOnly);
+    auto *resourceDesc = &svmAllocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_EQ(static_cast<bool>(executionEnvironment.rootDeviceEnvironments[0]->getHardwareInfo()->featureTable.flags.ftrLocalMemory),
+              resourceDesc->flags.nonLocalOnly);
     memoryManager->freeGraphicsMemory(svmAllocation);
 }
 
@@ -1730,8 +1731,8 @@ TEST_F(WddmMemoryManagerSimpleTest, givenHostPtrFragmentsWhenAllocatingGraphicsM
     ASSERT_NE(nullptr, gmm);
     const auto expectedUsage = CacheSettingsHelper::getGmmUsageType(allocationData.type, false, rootDeviceEnvironment->getProductHelper(), *rootDeviceEnvironment->getHardwareInfo());
     EXPECT_EQ(expectedUsage, gmm->getResourceUsageType());
-    auto resourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(allocationData.size, resourceParams->BaseWidth64);
+    auto resourceParams = &gmm->resourceCreateDesc;
+    EXPECT_EQ(allocationData.size, resourceParams->width);
 
     memoryManager->freeGraphicsMemory(allocation);
     alignedFree(memory);
@@ -4336,7 +4337,7 @@ TEST_F(WddmMemoryManagerSimpleTest, givenEnabledLocalMemoryWhenAllocatingMemoryI
                                          NEO::AllocationType::buffer,
                                          false,
                                          mockDeviceBitfield};
-    properties.flags.use32BitFrontWindow = true;
+    properties.flags.use32BitFrontWindow = 1;
 
     auto buffer = memoryManager->allocateGraphicsMemoryWithProperties(properties);
 
@@ -4483,8 +4484,8 @@ TEST_F(WddmMemoryManagerSimpleTest, givenNotSetUseSystemMemoryWhenGraphicsAlloca
     EXPECT_NE(nullptr, allocation);
     EXPECT_EQ(MemoryManager::AllocationStatus::Success, status);
     EXPECT_EQ(MemoryPool::localMemory, allocation->getMemoryPool());
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.NonLocalOnly);
+    auto *resourceDesc = &allocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_FALSE(resourceDesc->flags.nonLocalOnly);
 
     memoryManager->freeGraphicsMemory(allocation);
 }
@@ -4597,15 +4598,15 @@ TEST_F(WddmMemoryManagerSimpleTest, givenShareableAllocationWhenAllocateInDevice
     EXPECT_NE(nullptr, allocation);
     EXPECT_EQ(MemoryManager::AllocationStatus::Success, status);
     EXPECT_EQ(MemoryPool::localMemory, allocation->getMemoryPool());
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.NonLocalOnly);
+    auto *resourceDesc = &allocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_FALSE(resourceDesc->flags.nonLocalOnly);
     EXPECT_TRUE(isAligned<MemoryConstants::pageSize64k>(allocation->getUnderlyingBufferSize()));
     uint64_t handle = 0;
     allocation->peekInternalHandle(memoryManager.get(), handle, nullptr);
     EXPECT_NE(handle, 0u);
 
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Info.LocalOnly);
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Info.NotLockable);
+    EXPECT_TRUE(resourceDesc->flags.localOnly);
+    EXPECT_TRUE(resourceDesc->flags.notLockable);
 
     memoryManager->freeGraphicsMemory(allocation);
 }
@@ -4631,14 +4632,14 @@ TEST_F(WddmMemoryManagerSimpleTest, givenShareableAllocationWhenAllocateGraphics
     auto allocation = memoryManager->allocateGraphicsMemoryInPreferredPool(properties, nullptr);
     EXPECT_NE(nullptr, allocation);
     EXPECT_EQ(MemoryPool::localMemory, allocation->getMemoryPool());
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.NonLocalOnly);
+    auto *resourceDesc = &allocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_FALSE(resourceDesc->flags.nonLocalOnly);
     uint64_t handle = 0;
     allocation->peekInternalHandle(memoryManager.get(), handle, nullptr);
     EXPECT_NE(handle, 0u);
 
-    EXPECT_EQ(!memoryManagerHwInfo.caps.useLocalPreferredForCacheableBuffers, gmmResourceParams->Flags.Info.LocalOnly);
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Info.NotLockable);
+    EXPECT_EQ(!memoryManagerHwInfo.caps.useLocalPreferredForCacheableBuffers, resourceDesc->flags.localOnly);
+    EXPECT_TRUE(resourceDesc->flags.notLockable);
 
     memoryManager->freeGraphicsMemory(allocation);
 }
@@ -4663,9 +4664,9 @@ TEST_F(WddmMemoryManagerSimpleTest, givenLocalOnlyModeWhenAllocatingInternalAllo
         ASSERT_NE(nullptr, allocation);
         EXPECT_EQ(MemoryPool::localMemory, allocation->getMemoryPool());
         EXPECT_TRUE(allocation->storageInfo.localOnlyRequired);
-        auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation->getDefaultGmm()->resourceParamsData.data());
-        EXPECT_EQ(0u, gmmResourceParams->Flags.Info.NonLocalOnly);
-        EXPECT_EQ(allocation->storageInfo.isLockable ? 0u : 1u, gmmResourceParams->Flags.Info.LocalOnly);
+        auto *resourceDesc = &allocation->getDefaultGmm()->resourceCreateDesc;
+        EXPECT_FALSE(resourceDesc->flags.nonLocalOnly);
+        EXPECT_EQ(!allocation->storageInfo.isLockable, resourceDesc->flags.localOnly);
 
         memoryManager->freeGraphicsMemory(allocation);
     }
@@ -4851,8 +4852,8 @@ TEST_F(WddmMemoryManagerSimpleTest, givenEnabledLocalMemoryAndAllowed32BitWhen32
     ASSERT_NE(nullptr, allocation);
     EXPECT_EQ(MemoryManager::AllocationStatus::Success, status);
     EXPECT_EQ(MemoryPool::localMemory, allocation->getMemoryPool());
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.NonLocalOnly);
+    auto *resourceDesc = &allocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_FALSE(resourceDesc->flags.nonLocalOnly);
 
     memoryManager->freeGraphicsMemory(allocation);
 }
@@ -4985,8 +4986,8 @@ TEST_F(WddmMemoryManagerSimpleTest, givenResourceTagInStorageInfoWhenAllocatePhy
 
     EXPECT_STREQ("TESTBUF", allocation->storageInfo.resourceTag);
 
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(0, compareResourceTag(gmmResourceParams, "TESTBUF"));
+    auto createParams = toGmmResCreateParams(allocation->getDefaultGmm()->resourceCreateDesc);
+    EXPECT_EQ(0, compareResourceTag(&createParams, "TESTBUF"));
 
     memoryManager->freeGraphicsMemory(allocation);
 }
@@ -5006,8 +5007,8 @@ TEST_F(WddmMemoryManagerSimpleTest, givenResourceTagInStorageInfoWhenAllocateMem
 
     EXPECT_STREQ("TESTBUF", allocation->storageInfo.resourceTag);
 
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(0, compareResourceTag(gmmResourceParams, "TESTBUF"));
+    auto createParams = toGmmResCreateParams(allocation->getDefaultGmm()->resourceCreateDesc);
+    EXPECT_EQ(0, compareResourceTag(&createParams, "TESTBUF"));
 
     memoryManager->freeGraphicsMemory(allocation);
 }
@@ -5030,8 +5031,8 @@ TEST_F(WddmMemoryManagerSimpleTest, givenResourceTagInStorageInfoWhenAllocateHug
     EXPECT_STREQ("HUGEBUF", allocation->storageInfo.resourceTag);
 
     for (auto gmmId = 0u; gmmId < allocation->getNumGmms(); ++gmmId) {
-        auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation->getGmm(gmmId)->resourceParamsData.data());
-        EXPECT_EQ(0, compareResourceTag(gmmResourceParams, "HUGEBUF")) << "GMM index " << gmmId;
+        auto createParams = toGmmResCreateParams(allocation->getGmm(gmmId)->resourceCreateDesc);
+        EXPECT_EQ(0, compareResourceTag(&createParams, "HUGEBUF")) << "GMM index " << gmmId;
     }
 
     memoryManager->freeGraphicsMemory(allocation);
@@ -5054,8 +5055,8 @@ TEST_F(WddmMemoryManagerSimpleTest, givenResourceTagInStorageInfoWhenAllocateGra
 
     EXPECT_STREQ("HOSTPTR", allocation->storageInfo.resourceTag);
 
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(0, compareResourceTag(gmmResourceParams, "HOSTPTR"));
+    auto createParams = toGmmResCreateParams(allocation->getDefaultGmm()->resourceCreateDesc);
+    EXPECT_EQ(0, compareResourceTag(&createParams, "HOSTPTR"));
 
     memoryManager->freeGraphicsMemory(allocation);
 }
@@ -5077,8 +5078,8 @@ TEST_F(WddmMemoryManagerSimpleTest, givenResourceTagInStorageInfoWhenAllocateGra
 
     EXPECT_STREQ("HSTMEM", allocation->storageInfo.resourceTag);
 
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(0, compareResourceTag(gmmResourceParams, "HSTMEM"));
+    auto createParams = toGmmResCreateParams(allocation->getDefaultGmm()->resourceCreateDesc);
+    EXPECT_EQ(0, compareResourceTag(&createParams, "HSTMEM"));
 
     memoryManager->freeGraphicsMemory(allocation);
 }
@@ -5104,8 +5105,8 @@ TEST_F(WddmMemoryManagerSimpleTest, givenResourceTagInStorageInfoWhenAllocate32B
 
     EXPECT_STREQ("KERNLISA", allocation->storageInfo.resourceTag);
 
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(0, compareResourceTag(gmmResourceParams, "KERNLISA"));
+    auto createParams = toGmmResCreateParams(allocation->getDefaultGmm()->resourceCreateDesc);
+    EXPECT_EQ(0, compareResourceTag(&createParams, "KERNLISA"));
 
     mockMemoryManager->freeGraphicsMemory(allocation);
 }
@@ -5390,9 +5391,9 @@ TEST_F(WddmMemoryManagerSimpleTest, givenLockableLocalMemoryAllocationAboveSyste
     const auto maxChunkSize = memoryManager->getHugeGfxMemoryChunkSize(GfxMemoryAllocationMethod::allocateByKmd, false);
     uint64_t totalSizeFromGmms = 0u;
     for (uint32_t gmmId = 0u; gmmId < allocation->getNumGmms(); ++gmmId) {
-        auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation->getGmm(gmmId)->resourceParamsData.data());
-        EXPECT_LE(gmmResourceParams->BaseWidth64, maxChunkSize);
-        totalSizeFromGmms += gmmResourceParams->BaseWidth64;
+        auto *resourceDesc = &allocation->getGmm(gmmId)->resourceCreateDesc;
+        EXPECT_LE(resourceDesc->width, maxChunkSize);
+        totalSizeFromGmms += resourceDesc->width;
     }
     EXPECT_EQ(static_cast<uint64_t>(allocData.size), totalSizeFromGmms);
 
@@ -5476,14 +5477,14 @@ HWTEST2_F(WddmMemoryManagerSimpleTest, givenPreferCompressionFlagWhenAllocating6
 
     csr->pageTableManager = std::make_unique<MockGmmPageTableMngr>();
     auto nonCompressedAllocation = memoryManager->allocateGraphicsMemoryWithProperties({mockRootDeviceIndex, 1u, AllocationType::buffer, mockDeviceBitfield});
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(nonCompressedAllocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.RenderCompressed);
+    auto *resourceDesc = &nonCompressedAllocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_FALSE(resourceDesc->compression.renderCompressed);
 
     AllocationProperties properties = {mockRootDeviceIndex, 1u, AllocationType::buffer, mockDeviceBitfield};
     properties.flags.preferCompressed = true;
     auto compressedAllocation = memoryManager->allocateGraphicsMemoryWithProperties(properties);
-    gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(compressedAllocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Info.RenderCompressed);
+    resourceDesc = &compressedAllocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_TRUE(resourceDesc->compression.renderCompressed);
 
     memoryManager->freeGraphicsMemory(nonCompressedAllocation);
     memoryManager->freeGraphicsMemory(compressedAllocation);
@@ -6169,9 +6170,9 @@ TEST_F(WddmMemoryManagerTest, GivenAlignedPointerWhenAllocate32BitMemoryThenGmmC
     uint32_t size = 4096;
     void *ptr = reinterpret_cast<void *>(4096);
     auto *gpuAllocation = memoryManager->allocate32BitGraphicsMemory(rootDeviceIndex, size, ptr, AllocationType::buffer);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gpuAllocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(ptr, reinterpret_cast<void *>(gmmResourceParams->pExistingSysMem));
-    EXPECT_EQ(size, gmmResourceParams->ExistingSysMemSize);
+    auto *resourceDesc = &gpuAllocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_EQ(ptr, resourceDesc->existingSysMem);
+    EXPECT_EQ(size, resourceDesc->existingSysMemSize);
     memoryManager->freeGraphicsMemory(gpuAllocation);
 }
 
@@ -6180,9 +6181,9 @@ TEST_F(WddmMemoryManagerTest, GivenUnAlignedPointerAndSizeWhenAllocate32BitMemor
     uint32_t size = 0x1001;
     void *ptr = reinterpret_cast<void *>(0x1001);
     auto *gpuAllocation = memoryManager->allocate32BitGraphicsMemory(rootDeviceIndex, size, ptr, AllocationType::buffer);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gpuAllocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(reinterpret_cast<void *>(0x1000), reinterpret_cast<void *>(gmmResourceParams->pExistingSysMem));
-    EXPECT_EQ(0x2000u, gmmResourceParams->ExistingSysMemSize);
+    auto *resourceDesc = &gpuAllocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_EQ(reinterpret_cast<const void *>(0x1000), resourceDesc->existingSysMem);
+    EXPECT_EQ(0x2000u, resourceDesc->existingSysMemSize);
     memoryManager->freeGraphicsMemory(gpuAllocation);
 }
 
@@ -6580,8 +6581,8 @@ TEST_F(WddmMemoryManagerSimpleTestWithLocalMemory, givenLocalMemoryAndImageOrSha
         EXPECT_NE(nullptr, allocation);
         EXPECT_EQ(MemoryManager::AllocationStatus::Success, status);
         EXPECT_EQ(MemoryPool::localMemory, allocation->getMemoryPool());
-        auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation->getDefaultGmm()->resourceParamsData.data());
-        EXPECT_EQ(0u, gmmResourceParams->Flags.Info.NonLocalOnly);
+        auto *resourceDesc = &allocation->getDefaultGmm()->resourceCreateDesc;
+        EXPECT_FALSE(resourceDesc->flags.nonLocalOnly);
         EXPECT_TRUE(allocData.imgInfo->useLocalMemory);
         memoryManager->freeGraphicsMemory(allocation);
     }
@@ -6682,8 +6683,8 @@ HWTEST_F(MockWddmMemoryManagerTest, givenEnabled64kbPagesWhenAllocationIsCreated
     EXPECT_EQ(MemoryConstants::pageSize64k, graphicsAllocation->getUnderlyingBufferSize());
     EXPECT_NE(0llu, graphicsAllocation->getGpuAddress());
     EXPECT_NE(nullptr, graphicsAllocation->getUnderlyingBuffer());
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(graphicsAllocation->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(MockCacheSettingsHelper::isCpuCachingOfDeviceBuffersAllowed(*executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]), gmmResourceParams->Flags.Info.Cacheable);
+    auto *resourceDesc = &graphicsAllocation->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_EQ(MockCacheSettingsHelper::isCpuCachingOfDeviceBuffersAllowed(*executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]), resourceDesc->flags.cpuCacheable);
 
     memoryManager.freeGraphicsMemory(graphicsAllocation);
 }

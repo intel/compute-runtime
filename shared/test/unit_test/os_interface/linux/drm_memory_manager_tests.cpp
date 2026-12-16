@@ -462,14 +462,14 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, GivenAllocatePhysicalHostMemoryThenSucc
         EXPECT_NE(nullptr, allocation);
         EXPECT_EQ(0u, allocation->getGpuAddress());
 
-        auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(allocation->getDefaultGmm()->resourceParamsData.data());
+        auto *resourceDesc = &allocation->getDefaultGmm()->resourceCreateDesc;
         if (productHelper.overrideAllocationCpuCacheable(allocationData)) {
-            EXPECT_TRUE(gmmResourceParams->Flags.Info.Cacheable);
+            EXPECT_TRUE(resourceDesc->flags.cpuCacheable);
         } else {
             auto gmmResourceUsage = CacheSettingsHelper::getGmmUsageType(allocationData.type, allocationData.flags.uncacheable, productHelper, *gmmHelper->getHardwareInfo());
             auto preferNoCpuAccess = CacheSettingsHelper::preferNoCpuAccess(gmmResourceUsage, gmmHelper->getRootDeviceEnvironment());
             bool cacheable = !preferNoCpuAccess && !CacheSettingsHelper::isUncachedType(gmmResourceUsage);
-            EXPECT_EQ(cacheable, gmmResourceParams->Flags.Info.Cacheable);
+            EXPECT_EQ(cacheable, resourceDesc->flags.cpuCacheable);
         }
 
         memoryManager->freeGraphicsMemory(allocation);
@@ -1869,8 +1869,8 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, GivenSharedHandleAllocationWithoutImage
 
     auto gmm = graphicsAllocation->getDefaultGmm();
     ASSERT_NE(nullptr, gmm);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_TRUE(gmmResourceParams->Flags.Info.Cacheable);
+    auto *resourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_TRUE(resourceDesc->flags.cpuCacheable);
 
     memoryManager->freeGraphicsMemory(graphicsAllocation);
 }
@@ -1892,14 +1892,14 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, GivenSharedHandleAllocationWithCompress
 
     auto gmm = graphicsAllocation->getDefaultGmm();
     ASSERT_NE(nullptr, gmm);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
+    auto *resourceDesc = &gmm->resourceCreateDesc;
 
     auto gmmHelper = executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]->getGmmHelper();
     auto &productHelper = executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]->getHelper<ProductHelper>();
     auto gmmResourceUsage = CacheSettingsHelper::getGmmUsageType(AllocationType::buffer, false, productHelper, *gmmHelper->getHardwareInfo());
     auto preferNoCpuAccess = CacheSettingsHelper::preferNoCpuAccess(gmmResourceUsage, *executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]);
     bool expectedCacheable = !preferNoCpuAccess && !CacheSettingsHelper::isUncachedType(gmmResourceUsage);
-    EXPECT_EQ(expectedCacheable, gmmResourceParams->Flags.Info.Cacheable);
+    EXPECT_EQ(expectedCacheable, resourceDesc->flags.cpuCacheable);
 
     memoryManager->freeGraphicsMemory(graphicsAllocation);
 }
@@ -1928,8 +1928,8 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, GivenSharedHandleAllocationWithUncachea
     EXPECT_EQ(expectedUsageType, gmm->getResourceUsageType());
     EXPECT_TRUE(CacheSettingsHelper::isUncachedType(gmm->getResourceUsageType()));
 
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_TRUE(gmmResourceParams->Flags.Info.Cacheable);
+    auto *resourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_TRUE(resourceDesc->flags.cpuCacheable);
 
     memoryManager->freeGraphicsMemory(graphicsAllocation);
 }
@@ -2901,8 +2901,8 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, GivenMemoryManagerWhenAllocateByKmdThen
     allocationData.alignment = 8 * MemoryConstants::megaByte;
     auto allocation = memoryManager->allocateMemoryByKMD(allocationData);
     auto gmm = allocation->getDefaultGmm();
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(gmmResourceParams->BaseAlignment, allocationData.alignment);
+    auto *resourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_EQ(resourceDesc->alignment, allocationData.alignment);
 
     memoryManager->freeGraphicsMemory(allocation);
 }

@@ -109,8 +109,8 @@ bool WddmMock::mapGpuVirtualAddress(Gmm *gmm, D3DKMT_HANDLE handle, D3DGPU_VIRTU
     mapGpuVirtualAddressResult.cpuPtrPassed = reinterpret_cast<void *>(preferredAddress);
     mapGpuVirtualAddressResult.uint64ParamPassed = preferredAddress;
 
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    mapGpuVirtualAddressResult.alignment = gmmResourceParams->BaseAlignment;
+    auto *resourceDesc = &gmm->resourceCreateDesc;
+    mapGpuVirtualAddressResult.alignment = resourceDesc->alignment;
     if (mapGpuVaFailFromCall != 0u && mapGpuVirtualAddressResult.called >= mapGpuVaFailFromCall) {
         return mapGpuVirtualAddressResult.success = false;
     }

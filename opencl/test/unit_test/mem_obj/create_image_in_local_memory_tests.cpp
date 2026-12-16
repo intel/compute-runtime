@@ -7,7 +7,6 @@
 
 #include "shared/source/gmm_helper/gmm.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
-#include "shared/source/gmm_helper/gmm_lib.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/memory_manager/gfx_partition.h"
 #include "shared/source/memory_manager/memory_pool.h"
@@ -83,8 +82,8 @@ TEST_F(ImageInLocalMemoryTest, givenImageWithoutHostPtrWhenLocalMemoryIsEnabledT
     EXPECT_EQ(MemoryPool::localMemory, imgGfxAlloc->getMemoryPool());
     EXPECT_LE(imageDesc.image_width * surfaceFormat->surfaceFormat.imageElementSizeInBytes, imgGfxAlloc->getUnderlyingBufferSize());
     EXPECT_EQ(AllocationType::image, imgGfxAlloc->getAllocationType());
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(imgGfxAlloc->getDefaultGmm()->resourceParamsData.data());
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.NonLocalOnly);
+    auto *resourceDesc = &imgGfxAlloc->getDefaultGmm()->resourceCreateDesc;
+    EXPECT_FALSE(resourceDesc->flags.nonLocalOnly);
 
     auto gmmHelper = context->getDevice(0)->getGmmHelper();
     auto &productHelper = context->getDevice(0)->getProductHelper();

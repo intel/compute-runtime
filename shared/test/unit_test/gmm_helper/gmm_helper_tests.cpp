@@ -10,10 +10,13 @@
 #include "shared/source/gmm_helper/gmm_format.h"
 #include "shared/source/gmm_helper/gmm_format_helper.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
+#include "shared/source/gmm_helper/gmm_resource_create_desc.h"
+#include "shared/source/gmm_helper/gmm_resource_create_desc_helper.h"
 #include "shared/source/gmm_helper/gmm_resource_usage_helper.h"
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/image_plane.h"
+#include "shared/source/helpers/ptr_math.h"
 #include "shared/test/common/fixtures/mock_execution_environment_gmm_fixture.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/gtest_helpers.h"
@@ -27,6 +30,8 @@
 #include "shared/test/common/mocks/mock_memory_manager.h"
 #include "shared/test/common/mocks/mock_product_helper.h"
 #include "shared/test/common/test_macros/hw_test.h"
+
+#include <array>
 
 using MockExecutionEnvironmentGmmFixtureTest = Test<NEO::MockExecutionEnvironmentGmmFixture>;
 
@@ -92,8 +97,8 @@ TEST_F(GmmHelperTests, WhenGmmIsCreatedThenAllResourceAreCreated) {
     ASSERT_TRUE(gmm->gmmResourceInfo.get() != nullptr);
 
     void *pGmmSysMem = gmm->gmmResourceInfo->getSystemMemPointer();
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(gmmResourceParams->Flags.Gpu.NoRestriction, 0u);
+    auto *gmmResourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_FALSE(gmmResourceDesc->flags.noRestriction);
     EXPECT_TRUE(pSysMem == pGmmSysMem);
 }
 
@@ -108,23 +113,22 @@ TEST_F(GmmHelperTests, GivenUncacheableWhenGmmIsCreatedThenAllResourceAreCreated
     ASSERT_TRUE(gmm->gmmResourceInfo.get() != nullptr);
 
     void *pGmmSysMem = gmm->gmmResourceInfo->getSystemMemPointer();
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(gmmResourceParams->Flags.Gpu.NoRestriction, 0u);
+    auto *gmmResourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_FALSE(gmmResourceDesc->flags.noRestriction);
     EXPECT_TRUE(pSysMem == pGmmSysMem);
-    EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_BUFFER_CSR_UC, gmmResourceParams->Usage);
+    EXPECT_EQ(GmmResourceUsageType::oclBufferCsrUc, gmmResourceDesc->usage);
 }
 
 TEST_F(GmmHelperTests, givenHostPointerWithHighestBitSetWhenGmmIsCreatedThenItHasTheSameAddress) {
     uintptr_t addressWithHighestBitSet = 0xffff0000;
     auto address = reinterpret_cast<void *>(addressWithHighestBitSet);
-    auto expectedAddress = castToUint64(address);
 
     GmmRequirements gmmRequirements{};
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
     std::unique_ptr<Gmm> gmm(new Gmm(getGmmHelper(), address, 4096, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements));
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(gmmResourceParams->pExistingSysMem, expectedAddress);
+    auto *gmmResourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_EQ(address, gmmResourceDesc->existingSysMem);
 }
 
 TEST_F(GmmHelperTests, GivenBufferSizeLargerThenMaxPitchWhenAskedForGmmCreationThenGmmResourceIsCreatedWithNoRestrictionsFlag) {
@@ -139,8 +143,8 @@ TEST_F(GmmHelperTests, GivenBufferSizeLargerThenMaxPitchWhenAskedForGmmCreationT
 
     ASSERT_NE(nullptr, gmmRes.gmmResourceInfo);
 
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmmRes.resourceParamsData.data());
-    EXPECT_EQ(gmmResourceParams->Flags.Gpu.NoRestriction, 1u);
+    auto *gmmResourceDesc = &gmmRes.resourceCreateDesc;
+    EXPECT_TRUE(gmmResourceDesc->flags.noRestriction);
 }
 
 TEST_F(GmmHelperTests, givenGmmCreatedFromExistingGmmThenHelperDoesNotReleaseParentGmm) {
@@ -227,19 +231,18 @@ TEST_F(GmmHelperTests, WhenQueryingImgParamsThenCorrectValuesAreReturned) {
 
     const auto &hwInfo = *this->rootDeviceEnvironment->getHardwareInfo();
 
-    auto *queryGmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(queryGmm->resourceParamsData.data());
-    EXPECT_EQ(queryGmmResourceParams->Type, GMM_RESOURCE_TYPE::RESOURCE_3D);
-    EXPECT_EQ(queryGmmResourceParams->NoGfxMemory, 1u);
+    auto *queryResourceDesc = &queryGmm->resourceCreateDesc;
+    EXPECT_EQ(queryResourceDesc->type, GmmResourceType::image3D);
+    EXPECT_TRUE(queryResourceDesc->flags.noGfxMemory);
 
-    EXPECT_EQ(queryGmmResourceParams->Usage, GMM_RESOURCE_USAGE_TYPE::GMM_RESOURCE_USAGE_OCL_IMAGE);
-    EXPECT_EQ(static_cast<uint32_t>(queryGmmResourceParams->Format),
-              static_cast<uint32_t>(GMM_RESOURCE_FORMAT::GMM_FORMAT_R8G8B8A8_UNORM));
-    EXPECT_EQ(queryGmmResourceParams->Flags.Gpu.Texture, 1u);
-    EXPECT_EQ(queryGmmResourceParams->BaseWidth64, 17u);
-    EXPECT_EQ(queryGmmResourceParams->BaseHeight, 17u);
-    EXPECT_EQ(queryGmmResourceParams->Depth, 17u);
-    EXPECT_EQ(queryGmmResourceParams->ArraySize, 1u);
-    EXPECT_EQ(!!queryGmmResourceParams->Flags.Wa.__ForceOtherHVALIGN4, hwInfo.caps.hvAlign4Required);
+    EXPECT_EQ(queryResourceDesc->usage, GmmResourceUsageType::oclImage);
+    EXPECT_EQ(GmmFormat::r8g8b8a8Unorm, queryResourceDesc->format);
+    EXPECT_TRUE(queryResourceDesc->flags.texture);
+    EXPECT_EQ(queryResourceDesc->width, 17u);
+    EXPECT_EQ(queryResourceDesc->height, 17u);
+    EXPECT_EQ(queryResourceDesc->depth, 17u);
+    EXPECT_EQ(queryResourceDesc->arraySize, 1u);
+    EXPECT_EQ(!!queryResourceDesc->flags.hvAlign4Forced, hwInfo.caps.hvAlign4Required);
 }
 
 TEST_F(GmmHelperTests, givenWidthWhenCreatingResourceThenSetWidth64Field) {
@@ -249,8 +252,8 @@ TEST_F(GmmHelperTests, givenWidthWhenCreatingResourceThenSetWidth64Field) {
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
     Gmm gmm(getGmmHelper(), dummyPtr, allocationSize, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm.resourceParamsData.data());
-    EXPECT_EQ(static_cast<uint64_t>(allocationSize), gmmResourceParams->BaseWidth64);
+    auto *gmmResourceDesc = &gmm.resourceCreateDesc;
+    EXPECT_EQ(static_cast<uint64_t>(allocationSize), gmmResourceDesc->width);
 }
 
 TEST_F(GmmHelperTests, givenNullptrWhenGmmConstructorIsCalledThenNoGfxMemoryIsProperlySet) {
@@ -260,8 +263,8 @@ TEST_F(GmmHelperTests, givenNullptrWhenGmmConstructorIsCalledThenNoGfxMemoryIsPr
     gmmRequirements.preferCompressed = false;
     std::unique_ptr<Gmm> gmm(new Gmm(getGmmHelper(), pSysMem, 4096, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements));
 
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(gmmResourceParams->NoGfxMemory, 1u);
+    auto *gmmResourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_TRUE(gmmResourceDesc->flags.noGfxMemory);
 }
 
 HWTEST_F(GmmHelperTests, givenGmmWithForceLocalMemThenNonLocalIsSetToFalse) {
@@ -271,8 +274,8 @@ HWTEST_F(GmmHelperTests, givenGmmWithForceLocalMemThenNonLocalIsSetToFalse) {
     gmmRequirements.preferCompressed = false;
     std::unique_ptr<Gmm> gmm(new Gmm(getGmmHelper(), pSysMem, 4096, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements));
 
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(gmmResourceParams->Flags.Info.NonLocalOnly, 0u);
+    auto *gmmResourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_FALSE(gmmResourceDesc->flags.nonLocalOnly);
 }
 
 TEST_F(GmmHelperTests, givenPtrWhenGmmConstructorIsCalledThenNoGfxMemoryIsProperlySet) {
@@ -282,8 +285,8 @@ TEST_F(GmmHelperTests, givenPtrWhenGmmConstructorIsCalledThenNoGfxMemoryIsProper
     gmmRequirements.preferCompressed = false;
     std::unique_ptr<Gmm> gmm(new Gmm(getGmmHelper(), pSysMem, 4096, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements));
 
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(gmmResourceParams->NoGfxMemory, 0u);
+    auto *gmmResourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_FALSE(gmmResourceDesc->flags.noGfxMemory);
 }
 
 TEST_F(GmmHelperTests, givenPlanarFormatsWhenQueryingImageParamsThenUvOffsetIsQueried) {
@@ -320,9 +323,9 @@ TEST_F(GmmHelperTests, givenTilingModeSetToTileYWhenHwSupportsTilingThenTileYFla
     imgInfo.linearStorage = false;
     auto gmm = std::make_unique<Gmm>(getGmmHelper(), imgInfo, StorageInfo{}, false);
 
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(gmmResourceParams->Flags.Info.Linear, 0u);
-    EXPECT_EQ(gmmResourceParams->Flags.Info.TiledY, 0u);
+    auto *gmmResourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_FALSE(gmmResourceDesc->flags.linear);
+    EXPECT_NE(ImageTilingMode::tiledY, gmmResourceDesc->tiling);
 }
 
 TEST_F(GmmHelperTests, givenTilingModeSetToNonTiledWhenCreatingGmmThenLinearFlagIsSet) {
@@ -336,9 +339,9 @@ TEST_F(GmmHelperTests, givenTilingModeSetToNonTiledWhenCreatingGmmThenLinearFlag
     imgInfo.linearStorage = true;
     auto gmm = std::make_unique<Gmm>(getGmmHelper(), imgInfo, StorageInfo{}, false);
 
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(gmmResourceParams->Flags.Info.Linear, 1u);
-    EXPECT_EQ(gmmResourceParams->Flags.Info.TiledY, 0u);
+    auto *gmmResourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_TRUE(gmmResourceDesc->flags.linear);
+    EXPECT_NE(ImageTilingMode::tiledY, gmmResourceDesc->tiling);
 }
 
 using GmmCanonizeTests = GmmHelperTests;
@@ -470,8 +473,8 @@ TEST_F(GmmHelperTests, givenMipmapedInputWhenAskedForHalingThenNonDefaultValueIs
 
     auto queryGmm = MockGmm::queryImgParams(getGmmHelper(), imgInfo, false);
 
-    auto *queryGmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(queryGmm->resourceParamsData.data());
-    EXPECT_EQ(static_cast<int>(queryGmmResourceParams->MaxLod), mipLevel);
+    auto *queryResourceDesc = &queryGmm->resourceCreateDesc;
+    EXPECT_EQ(static_cast<int>(queryResourceDesc->maxLod), mipLevel);
 }
 
 struct GmmMediaCompressedTests : public GmmHelperTests {
@@ -610,15 +613,15 @@ TEST_F(GmmHelperTests, givenDebugFlagSetWhenCreatingResourceThenPrintCompression
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = true;
     auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    auto &flags = gmmResourceParams->Flags;
+    auto *gmmResourceDesc = &gmm->resourceCreateDesc;
+    auto &compression = gmmResourceDesc->compression;
 
     std::string output = capture.getCapturedStdout();
     ASSERT_NE(0u, output.size());
 
     char expectedStr[512] = {};
     snprintf(expectedStr, 512, "\nGmm Resource compression params: \n\tFlags.Gpu.CCS: %u\n\tFlags.Gpu.UnifiedAuxSurface: %u\n\tFlags.Info.RenderCompressed: %u",
-             flags.Gpu.CCS, flags.Gpu.UnifiedAuxSurface, flags.Info.RenderCompressed);
+             compression.ccs, compression.unifiedAuxSurface, compression.renderCompressed);
 
     EXPECT_TRUE(hasSubstr(output, std::string(expectedStr)));
 }
@@ -639,15 +642,15 @@ TEST_F(GmmHelperTests, givenDebugFlagSetWhenCreatingImageResourceThenPrintCompre
     auto imgInfo = MockGmm::initImgInfo(imgDesc, 0, nullptr);
 
     auto gmm = MockGmm::queryImgParams(getGmmHelper(), imgInfo, true);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    auto &flags = gmmResourceParams->Flags;
+    auto *gmmResourceDesc = &gmm->resourceCreateDesc;
+    auto &compression = gmmResourceDesc->compression;
 
     std::string output = capture.getCapturedStdout();
     ASSERT_NE(0u, output.size());
 
     char expectedStr[512] = {};
     snprintf(expectedStr, 512, "\nGmm Resource compression params: \n\tFlags.Gpu.CCS: %u\n\tFlags.Gpu.UnifiedAuxSurface: %u\n\tFlags.Info.RenderCompressed: %u",
-             flags.Gpu.CCS, flags.Gpu.UnifiedAuxSurface, flags.Info.RenderCompressed);
+             compression.ccs, compression.unifiedAuxSurface, compression.renderCompressed);
 
     EXPECT_TRUE(hasSubstr(output, std::string(expectedStr)));
 }
@@ -658,8 +661,8 @@ TEST_F(GmmHelperTests, givenAlignmentValueWhenConstructingGmmThenSetAlignmentInR
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
     Gmm gmm{getGmmHelper(), nullptr, 1, alignment, GmmResourceUsageType::oclBuffer, {}, gmmRequirements};
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm.resourceParamsData.data());
-    EXPECT_EQ(alignment, gmmResourceParams->BaseAlignment);
+    auto *gmmResourceDesc = &gmm.resourceCreateDesc;
+    EXPECT_EQ(alignment, gmmResourceDesc->alignment);
 }
 
 TEST_F(GmmHelperTests, givenInvalidFlagsSetWhenAskedForUnifiedAuxTranslationCapabilityThenReturnFalse) {
@@ -684,8 +687,8 @@ TEST_F(GmmHelperTests, whenLargePagesAreExplicitlyAllowedAndUserPtrIsNullThenAll
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
     Gmm gmm(getGmmHelper(), nullptr, allocationSize, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm.resourceParamsData.data());
-    EXPECT_FALSE(gmmResourceParams->Flags.Info.NoOptimizationPadding);
+    auto *gmmResourceDesc = &gmm.resourceCreateDesc;
+    EXPECT_FALSE(gmmResourceDesc->flags.noOptimizationPadding);
 }
 
 TEST_F(GmmHelperTests, whenLargePagesAreExplicitlyDisallowedButUserPtrIsNotNullThenAllowOptimizationPadding) {
@@ -695,8 +698,8 @@ TEST_F(GmmHelperTests, whenLargePagesAreExplicitlyDisallowedButUserPtrIsNotNullT
     gmmRequirements.allowLargePages = false;
     gmmRequirements.preferCompressed = false;
     Gmm gmm(getGmmHelper(), dummyPtr, allocationSize, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm.resourceParamsData.data());
-    EXPECT_FALSE(gmmResourceParams->Flags.Info.NoOptimizationPadding);
+    auto *gmmResourceDesc = &gmm.resourceCreateDesc;
+    EXPECT_FALSE(gmmResourceDesc->flags.noOptimizationPadding);
 }
 
 TEST_F(GmmHelperTests, whenLargePagesAreExplicitlyDisallowedAndUserPtrIsNullThenDisableOptimizationPadding) {
@@ -705,8 +708,8 @@ TEST_F(GmmHelperTests, whenLargePagesAreExplicitlyDisallowedAndUserPtrIsNullThen
     gmmRequirements.allowLargePages = false;
     gmmRequirements.preferCompressed = false;
     Gmm gmm(getGmmHelper(), nullptr, allocationSize, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm.resourceParamsData.data());
-    EXPECT_TRUE(gmmResourceParams->Flags.Info.NoOptimizationPadding);
+    auto *gmmResourceDesc = &gmm.resourceCreateDesc;
+    EXPECT_TRUE(gmmResourceDesc->flags.noOptimizationPadding);
 }
 
 TEST_F(GmmHelperTests, givenSizeIsMisallignedTo64kbWhenForceDisablingLargePagesThenSizeIsPreserved) {
@@ -716,8 +719,8 @@ TEST_F(GmmHelperTests, givenSizeIsMisallignedTo64kbWhenForceDisablingLargePagesT
     gmmRequirements.allowLargePages = false;
     gmmRequirements.preferCompressed = false;
     Gmm gmm(getGmmHelper(), dummyPtr, allocationSize, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm.resourceParamsData.data());
-    EXPECT_EQ(allocationSize, gmmResourceParams->BaseWidth64);
+    auto *gmmResourceDesc = &gmm.resourceCreateDesc;
+    EXPECT_EQ(allocationSize, gmmResourceDesc->width);
 }
 
 TEST_F(GmmHelperTests, givenSizeIsAllignedTo64kbWhenForceDisablingLargePagesThenSizeIsAlteredToBreak64kbAlignment) {
@@ -726,8 +729,8 @@ TEST_F(GmmHelperTests, givenSizeIsAllignedTo64kbWhenForceDisablingLargePagesThen
     gmmRequirements.allowLargePages = false;
     gmmRequirements.preferCompressed = false;
     Gmm gmm(getGmmHelper(), nullptr, allocationSize, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm.resourceParamsData.data());
-    EXPECT_EQ(allocationSize + MemoryConstants::pageSize, gmmResourceParams->BaseWidth64);
+    auto *gmmResourceDesc = &gmm.resourceCreateDesc;
+    EXPECT_EQ(allocationSize + MemoryConstants::pageSize, gmmResourceDesc->width);
 }
 
 TEST_F(GmmHelperTests, givenAdapterBdfWhenComparingMemoryLayoutThenDataMatchesOriginalStruct) {
@@ -1450,10 +1453,10 @@ TEST_F(GmmCompressionTests, givenEnabledAndNotPreferredE2ECWhenApplyingForBuffer
     localPlatformDevice->capabilityTable.ftrRenderCompressedBuffers = true;
 
     gmm->applyAuxFlagsForBuffer(false);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.RenderCompressed);
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Gpu.CCS);
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Gpu.UnifiedAuxSurface);
+    auto *gmmResourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_FALSE(gmmResourceDesc->compression.renderCompressed);
+    EXPECT_FALSE(gmmResourceDesc->compression.ccs);
+    EXPECT_FALSE(gmmResourceDesc->compression.unifiedAuxSurface);
     EXPECT_FALSE(gmm->isCompressionEnabled());
 }
 
@@ -1466,10 +1469,10 @@ TEST_F(GmmCompressionTests, givenDisabledAndPreferredE2ECWhenApplyingForBuffersT
     localPlatformDevice->capabilityTable.ftrRenderCompressedBuffers = false;
 
     gmm->applyAuxFlagsForBuffer(true);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.RenderCompressed);
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Gpu.CCS);
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Gpu.UnifiedAuxSurface);
+    auto *gmmResourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_FALSE(gmmResourceDesc->compression.renderCompressed);
+    EXPECT_FALSE(gmmResourceDesc->compression.ccs);
+    EXPECT_FALSE(gmmResourceDesc->compression.unifiedAuxSurface);
     EXPECT_FALSE(gmm->isCompressionEnabled());
 }
 
@@ -1482,13 +1485,13 @@ HWTEST_F(GmmCompressionTests, givenAllValidInputsWhenQueryingThenSetAppropriateF
     auto compressionFormat = queryGmm->gmmResourceInfo->getSurfaceStateCompressionFormat();
     EXPECT_GT(compressionFormat, 0u);
 
-    auto *queryGmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(queryGmm->resourceParamsData.data());
-    EXPECT_EQ(0u, queryGmmResourceParams->Flags.Info.TiledY);
-    EXPECT_EQ(0u, queryGmmResourceParams->Flags.Info.Linear);
-    EXPECT_EQ(1u, queryGmmResourceParams->Flags.Info.RenderCompressed);
-    EXPECT_EQ(1u, queryGmmResourceParams->Flags.Gpu.CCS);
-    EXPECT_EQ(1u, queryGmmResourceParams->Flags.Gpu.UnifiedAuxSurface);
-    EXPECT_EQ(1u, queryGmmResourceParams->Flags.Gpu.IndirectClearColor);
+    auto *queryResourceDesc = &queryGmm->resourceCreateDesc;
+    EXPECT_NE(ImageTilingMode::tiledY, queryResourceDesc->tiling);
+    EXPECT_FALSE(queryResourceDesc->flags.linear);
+    EXPECT_TRUE(queryResourceDesc->compression.renderCompressed);
+    EXPECT_TRUE(queryResourceDesc->compression.ccs);
+    EXPECT_TRUE(queryResourceDesc->compression.unifiedAuxSurface);
+    EXPECT_TRUE(queryResourceDesc->compression.indirectClearColor);
     EXPECT_TRUE(queryGmm->isCompressionEnabled());
 }
 
@@ -1503,11 +1506,11 @@ TEST_F(GmmCompressionTests, givenAllValidInputsAndNoLocalMemoryRequestWhenQueryi
     auto compressionFormat = queryGmm->gmmResourceInfo->getSurfaceStateCompressionFormat();
     EXPECT_GT(compressionFormat, 0u);
 
-    auto *queryGmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(queryGmm->resourceParamsData.data());
-    EXPECT_EQ(0u, queryGmmResourceParams->Flags.Info.RenderCompressed);
-    EXPECT_EQ(0u, queryGmmResourceParams->Flags.Gpu.CCS);
-    EXPECT_EQ(0u, queryGmmResourceParams->Flags.Gpu.UnifiedAuxSurface);
-    EXPECT_EQ(0u, queryGmmResourceParams->Flags.Gpu.IndirectClearColor);
+    auto *queryResourceDesc = &queryGmm->resourceCreateDesc;
+    EXPECT_FALSE(queryResourceDesc->compression.renderCompressed);
+    EXPECT_FALSE(queryResourceDesc->compression.ccs);
+    EXPECT_FALSE(queryResourceDesc->compression.unifiedAuxSurface);
+    EXPECT_FALSE(queryResourceDesc->compression.indirectClearColor);
     EXPECT_FALSE(queryGmm->isCompressionEnabled());
 }
 
@@ -1515,12 +1518,12 @@ TEST_F(GmmCompressionTests, givenNotAllowedRenderCompressionWhenQueryingThenSetA
     localPlatformDevice->capabilityTable.ftrRenderCompressedImages = false;
     auto queryGmm = MockGmm::queryImgParams(getGmmHelper(), imgInfo, true);
 
-    auto *queryGmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(queryGmm->resourceParamsData.data());
-    EXPECT_EQ(0u, queryGmmResourceParams->Flags.Info.Linear);
-    EXPECT_EQ(0u, queryGmmResourceParams->Flags.Info.RenderCompressed);
-    EXPECT_EQ(0u, queryGmmResourceParams->Flags.Gpu.CCS);
-    EXPECT_EQ(0u, queryGmmResourceParams->Flags.Gpu.UnifiedAuxSurface);
-    EXPECT_EQ(0u, queryGmmResourceParams->Flags.Gpu.IndirectClearColor);
+    auto *queryResourceDesc = &queryGmm->resourceCreateDesc;
+    EXPECT_FALSE(queryResourceDesc->flags.linear);
+    EXPECT_FALSE(queryResourceDesc->compression.renderCompressed);
+    EXPECT_FALSE(queryResourceDesc->compression.ccs);
+    EXPECT_FALSE(queryResourceDesc->compression.unifiedAuxSurface);
+    EXPECT_FALSE(queryResourceDesc->compression.indirectClearColor);
     EXPECT_FALSE(queryGmm->isCompressionEnabled());
 }
 
@@ -1530,23 +1533,23 @@ HWTEST_F(GmmCompressionTests, givenNotAllowedCompressionAndEnabledDebugFlagWhenQ
     localPlatformDevice->capabilityTable.ftrRenderCompressedImages = false;
     auto queryGmm = MockGmm::queryImgParams(getGmmHelper(), imgInfo, true);
 
-    auto *queryGmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(queryGmm->resourceParamsData.data());
-    EXPECT_EQ(0u, queryGmmResourceParams->Flags.Info.Linear);
-    EXPECT_EQ(1u, queryGmmResourceParams->Flags.Info.RenderCompressed);
-    EXPECT_EQ(1u, queryGmmResourceParams->Flags.Gpu.CCS);
-    EXPECT_EQ(1u, queryGmmResourceParams->Flags.Gpu.UnifiedAuxSurface);
-    EXPECT_EQ(1u, queryGmmResourceParams->Flags.Gpu.IndirectClearColor);
+    auto *queryResourceDesc = &queryGmm->resourceCreateDesc;
+    EXPECT_FALSE(queryResourceDesc->flags.linear);
+    EXPECT_TRUE(queryResourceDesc->compression.renderCompressed);
+    EXPECT_TRUE(queryResourceDesc->compression.ccs);
+    EXPECT_TRUE(queryResourceDesc->compression.unifiedAuxSurface);
+    EXPECT_TRUE(queryResourceDesc->compression.indirectClearColor);
     EXPECT_TRUE(queryGmm->isCompressionEnabled());
 
     debugManager.flags.RenderCompressedImagesEnabled.set(0);
     localPlatformDevice->capabilityTable.ftrRenderCompressedImages = true;
     queryGmm = MockGmm::queryImgParams(getGmmHelper(), imgInfo, true);
 
-    queryGmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(queryGmm->resourceParamsData.data());
-    EXPECT_EQ(0u, queryGmmResourceParams->Flags.Info.RenderCompressed);
-    EXPECT_EQ(0u, queryGmmResourceParams->Flags.Gpu.CCS);
-    EXPECT_EQ(0u, queryGmmResourceParams->Flags.Gpu.UnifiedAuxSurface);
-    EXPECT_EQ(0u, queryGmmResourceParams->Flags.Gpu.IndirectClearColor);
+    queryResourceDesc = &queryGmm->resourceCreateDesc;
+    EXPECT_FALSE(queryResourceDesc->compression.renderCompressed);
+    EXPECT_FALSE(queryResourceDesc->compression.ccs);
+    EXPECT_FALSE(queryResourceDesc->compression.unifiedAuxSurface);
+    EXPECT_FALSE(queryResourceDesc->compression.indirectClearColor);
     EXPECT_FALSE(queryGmm->isCompressionEnabled());
 }
 
@@ -1574,17 +1577,17 @@ HWTEST_F(GmmCompressionTests, whenConstructedWithPreferCompressionFlagThenApplyA
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
     Gmm gmm1(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements);
-    auto *gmmResourceParams1 = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm1.resourceParamsData.data());
-    EXPECT_EQ(0u, gmmResourceParams1->Flags.Info.RenderCompressed);
+    auto *resourceDesc1 = &gmm1.resourceCreateDesc;
+    EXPECT_FALSE(resourceDesc1->compression.renderCompressed);
 
     Gmm gmm2(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements);
-    auto *gmmResourceParams2 = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm2.resourceParamsData.data());
-    EXPECT_EQ(0u, gmmResourceParams2->Flags.Info.RenderCompressed);
+    auto *resourceDesc2 = &gmm2.resourceCreateDesc;
+    EXPECT_FALSE(resourceDesc2->compression.renderCompressed);
 
     gmmRequirements.preferCompressed = true;
     Gmm gmm3(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements);
-    auto *gmmResourceParams3 = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm3.resourceParamsData.data());
-    EXPECT_EQ(1u, gmmResourceParams3->Flags.Info.RenderCompressed);
+    auto *resourceDesc3 = &gmm3.resourceCreateDesc;
+    EXPECT_TRUE(resourceDesc3->compression.renderCompressed);
 }
 
 TEST_F(GmmCompressionTests, givenMediaCompressedImageApplyAuxFlagsForImageThenSetFlagsToCompressed) {
@@ -1592,9 +1595,9 @@ TEST_F(GmmCompressionTests, givenMediaCompressedImageApplyAuxFlagsForImageThenSe
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
     MockGmm gmm(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm.resourceParamsData.data());
-    gmmResourceParams->Flags.Info.MediaCompressed = true;
-    gmmResourceParams->Flags.Info.RenderCompressed = false;
+    auto *gmmResourceDesc = &gmm.resourceCreateDesc;
+    gmmResourceDesc->compression.mediaCompressed = true;
+    gmmResourceDesc->compression.renderCompressed = false;
     gmm.setupImageResourceParams(imgInfo, true);
 
     EXPECT_TRUE(gmm.isCompressionEnabled());
@@ -1610,9 +1613,9 @@ HWTEST2_F(GmmCompressionTests, givenGmmCreatedFromExistingGmmWithRenderCompressi
     flags->Gpu.UnifiedAuxSurface = true;
     flags->Info.MediaCompressed = true;
     flags->Info.RenderCompressed = false;
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm.resourceParamsData.data());
-    gmmResourceParams->Flags.Info.MediaCompressed = false;
-    gmmResourceParams->Flags.Info.RenderCompressed = true;
+    auto *gmmResourceDesc = &gmm.resourceCreateDesc;
+    gmmResourceDesc->compression.mediaCompressed = false;
+    gmmResourceDesc->compression.renderCompressed = true;
     gmm.setupImageResourceParams(imgInfo, true);
 
     EXPECT_TRUE(gmm.isCompressionEnabled());
@@ -1627,9 +1630,9 @@ HWTEST2_F(GmmCompressionTests, givenGmmCreatedFromExistingGmmWithCompressionDisa
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
     MockGmm gmm(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm.resourceParamsData.data());
-    gmmResourceParams->Flags.Info.MediaCompressed = false;
-    gmmResourceParams->Flags.Info.RenderCompressed = false;
+    auto *gmmResourceDesc = &gmm.resourceCreateDesc;
+    gmmResourceDesc->compression.mediaCompressed = false;
+    gmmResourceDesc->compression.renderCompressed = false;
     gmm.setupImageResourceParams(imgInfo, false);
 
     EXPECT_FALSE(gmm.isCompressionEnabled());
@@ -1643,9 +1646,9 @@ TEST_F(GmmCompressionTests, givenRenderCompressedImageApplyAuxFlagsForImageThenS
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
     MockGmm gmm(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm.resourceParamsData.data());
-    gmmResourceParams->Flags.Info.MediaCompressed = false;
-    gmmResourceParams->Flags.Info.RenderCompressed = true;
+    auto *gmmResourceDesc = &gmm.resourceCreateDesc;
+    gmmResourceDesc->compression.mediaCompressed = false;
+    gmmResourceDesc->compression.renderCompressed = true;
     gmm.setupImageResourceParams(imgInfo, true);
 
     EXPECT_TRUE(gmm.isCompressionEnabled());
@@ -1660,10 +1663,10 @@ HWTEST_F(GmmCompressionTests, givenEnabledAndPreferredE2ECWhenApplyingForBuffers
     localPlatformDevice->capabilityTable.ftrRenderCompressedBuffers = true;
 
     gmm->applyAuxFlagsForBuffer(true);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Info.RenderCompressed);
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Gpu.CCS);
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Gpu.UnifiedAuxSurface);
+    auto *gmmResourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_TRUE(gmmResourceDesc->compression.renderCompressed);
+    EXPECT_TRUE(gmmResourceDesc->compression.ccs);
+    EXPECT_TRUE(gmmResourceDesc->compression.unifiedAuxSurface);
     EXPECT_TRUE(gmm->isCompressionEnabled());
 }
 
@@ -1678,22 +1681,21 @@ HWTEST_F(GmmCompressionTests, givenDisabledE2ECAndEnabledDebugFlagWhenApplyingFo
     localPlatformDevice->capabilityTable.ftrRenderCompressedBuffers = false;
 
     gmm.applyAuxFlagsForBuffer(true);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm.resourceParamsData.data());
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Info.RenderCompressed);
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Gpu.CCS);
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Gpu.UnifiedAuxSurface);
+    auto *gmmResourceDesc = &gmm.resourceCreateDesc;
+    EXPECT_TRUE(gmmResourceDesc->compression.renderCompressed);
+    EXPECT_TRUE(gmmResourceDesc->compression.ccs);
+    EXPECT_TRUE(gmmResourceDesc->compression.unifiedAuxSurface);
     EXPECT_TRUE(gmm.isCompressionEnabled());
 
-    *gmmResourceParams = GMM_RESCREATE_PARAMS{};
+    *gmmResourceDesc = GmmResourceCreateDesc{};
     gmm.setCompressionEnabled(false);
     debugManager.flags.RenderCompressedBuffersEnabled.set(0);
     localPlatformDevice->capabilityTable.ftrRenderCompressedBuffers = true;
 
     gmm.applyAuxFlagsForBuffer(true);
-    gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm.resourceParamsData.data());
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.RenderCompressed);
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Gpu.CCS);
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Gpu.UnifiedAuxSurface);
+    EXPECT_FALSE(gmmResourceDesc->compression.renderCompressed);
+    EXPECT_FALSE(gmmResourceDesc->compression.ccs);
+    EXPECT_FALSE(gmmResourceDesc->compression.unifiedAuxSurface);
     EXPECT_FALSE(gmm.isCompressionEnabled());
 }
 
@@ -1724,9 +1726,9 @@ TEST_F(GmmLocalMemoryTests, givenFtrLocalMemoryWhenUseSystemMemoryIsTrueThenNonL
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
     auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Info.NonLocalOnly);
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.LocalOnly);
+    auto *gmmResourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_TRUE(gmmResourceDesc->flags.nonLocalOnly);
+    EXPECT_FALSE(gmmResourceDesc->flags.localOnly);
 }
 
 TEST_F(GmmLocalMemoryTests, givenFtrLocalMemoryWhenUsingLocalMemoryAndAllocationIsLockableThenAllFlagsAreCleared) {
@@ -1738,10 +1740,10 @@ TEST_F(GmmLocalMemoryTests, givenFtrLocalMemoryWhenUsingLocalMemoryAndAllocation
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
     auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.NonLocalOnly);
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.LocalOnly);
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.NotLockable);
+    auto *gmmResourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_FALSE(gmmResourceDesc->flags.nonLocalOnly);
+    EXPECT_FALSE(gmmResourceDesc->flags.localOnly);
+    EXPECT_FALSE(gmmResourceDesc->flags.notLockable);
 }
 
 TEST_F(GmmHelperTests, givenNotLockableAllocationWhenCreatingGmmThenNotLockableFlagsIsSetAndLocalAndNonLocalOnlyAreNotSet) {
@@ -1753,10 +1755,10 @@ TEST_F(GmmHelperTests, givenNotLockableAllocationWhenCreatingGmmThenNotLockableF
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
     auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.NonLocalOnly);
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.LocalOnly);
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Info.NotLockable);
+    auto *gmmResourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_FALSE(gmmResourceDesc->flags.nonLocalOnly);
+    EXPECT_FALSE(gmmResourceDesc->flags.localOnly);
+    EXPECT_TRUE(gmmResourceDesc->flags.notLockable);
 }
 
 TEST_F(GmmLocalMemoryTests, givenLocalMemoryAndNotLockableAllocationAndStorageInfoWithLocalOnlyRequiredWhenPreparingFlagsForGmmThenNotLockableAndLocalOnlyIsSet) {
@@ -1770,9 +1772,9 @@ TEST_F(GmmLocalMemoryTests, givenLocalMemoryAndNotLockableAllocationAndStorageIn
     gmmRequirements.preferCompressed = false;
     auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements);
 
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Info.LocalOnly);
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Info.NotLockable);
+    auto *gmmResourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_TRUE(gmmResourceDesc->flags.localOnly);
+    EXPECT_TRUE(gmmResourceDesc->flags.notLockable);
 }
 
 TEST_F(GmmLocalMemoryTests, givenLocalMemoryAndStorageInfoWithLocalOnlyRequiredWhenPreparingFlagsForGmmThenNotLockableAndLocalOnlyAreSet) {
@@ -1789,9 +1791,9 @@ TEST_F(GmmLocalMemoryTests, givenLocalMemoryAndStorageInfoWithLocalOnlyRequiredW
     for (auto csrMode = static_cast<int32_t>(CommandStreamReceiverType::hardware); csrMode < static_cast<int32_t>(CommandStreamReceiverType::typesNum); csrMode++) {
         debugManager.flags.SetCommandStreamReceiver.set(csrMode);
         auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements);
-        auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-        EXPECT_EQ(1u, gmmResourceParams->Flags.Info.LocalOnly);
-        EXPECT_EQ(1u, gmmResourceParams->Flags.Info.NotLockable);
+        auto *gmmResourceDesc = &gmm->resourceCreateDesc;
+        EXPECT_TRUE(gmmResourceDesc->flags.localOnly);
+        EXPECT_TRUE(gmmResourceDesc->flags.notLockable);
     }
 }
 
@@ -1802,9 +1804,9 @@ TEST_F(GmmLocalMemoryTests, givenSystemMemoryAndStorageInfoWithLocalOnlyRequired
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
     auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Info.NonLocalOnly);
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.LocalOnly);
+    auto *gmmResourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_TRUE(gmmResourceDesc->flags.nonLocalOnly);
+    EXPECT_FALSE(gmmResourceDesc->flags.localOnly);
 }
 
 TEST_F(GmmLocalMemoryTests, givenLocalMemoryAndStorageInfoWithoutLocalOnlyRequiredWhenPreparingFlagsForGmmThenLocalOnlyIsNotSet) {
@@ -1814,9 +1816,9 @@ TEST_F(GmmLocalMemoryTests, givenLocalMemoryAndStorageInfoWithoutLocalOnlyRequir
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
     auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements);
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Info.NonLocalOnly);
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.LocalOnly);
+    auto *gmmResourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_TRUE(gmmResourceDesc->flags.nonLocalOnly);
+    EXPECT_FALSE(gmmResourceDesc->flags.localOnly);
 }
 
 TEST_F(GmmHelperTests, givenCompressionEnabledWhenUsingLocalMemoryAndAllocationIsNotLockableThenNotLockableAndLocalOnlyFlagsAreSetAndNonLocalOnlyIsNotSet) {
@@ -1831,10 +1833,10 @@ TEST_F(GmmHelperTests, givenCompressionEnabledWhenUsingLocalMemoryAndAllocationI
     gmmRequirements.preferCompressed = true;
     auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements);
     EXPECT_TRUE(gmm->isCompressionEnabled());
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.NonLocalOnly);
-    EXPECT_EQ(defaultHwInfo->featureTable.flags.ftrLocalMemory, gmmResourceParams->Flags.Info.LocalOnly);
-    EXPECT_EQ(1u, gmmResourceParams->Flags.Info.NotLockable);
+    auto *gmmResourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_FALSE(gmmResourceDesc->flags.nonLocalOnly);
+    EXPECT_EQ(static_cast<bool>(defaultHwInfo->featureTable.flags.ftrLocalMemory), gmmResourceDesc->flags.localOnly);
+    EXPECT_TRUE(gmmResourceDesc->flags.notLockable);
 }
 
 TEST_F(GmmHelperTests, givenCompressionSupportedWhenAllocationIsLockableThenGmmHasNoCompression) {
@@ -1849,8 +1851,8 @@ TEST_F(GmmHelperTests, givenCompressionSupportedWhenAllocationIsLockableThenGmmH
     gmmRequirements.preferCompressed = true;
     auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements);
     EXPECT_FALSE(gmm->isCompressionEnabled());
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-    EXPECT_EQ(0u, gmmResourceParams->Flags.Info.NotLockable);
+    auto *gmmResourceDesc = &gmm->resourceCreateDesc;
+    EXPECT_FALSE(gmmResourceDesc->flags.notLockable);
 }
 
 TEST_F(GmmLocalMemoryTests, givenFtrLocalMemoryWhenUseSystemMemoryIsFalseAndAllocationIsNotLockableThenLocalAndNonLocalOnlyAndNotLockableFlagsAreNotSet) {
@@ -1865,10 +1867,10 @@ TEST_F(GmmLocalMemoryTests, givenFtrLocalMemoryWhenUseSystemMemoryIsFalseAndAllo
         storageInfo.systemMemoryPlacement = false;
         storageInfo.isLockable = false;
         auto gmm = std::make_unique<Gmm>(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements);
-        auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm->resourceParamsData.data());
-        EXPECT_EQ(0u, gmmResourceParams->Flags.Info.NonLocalOnly);
-        EXPECT_EQ(0u, gmmResourceParams->Flags.Info.LocalOnly);
-        EXPECT_EQ(1u, gmmResourceParams->Flags.Info.NotLockable);
+        auto *gmmResourceDesc = &gmm->resourceCreateDesc;
+        EXPECT_FALSE(gmmResourceDesc->flags.nonLocalOnly);
+        EXPECT_FALSE(gmmResourceDesc->flags.localOnly);
+        EXPECT_TRUE(gmmResourceDesc->flags.notLockable);
     }
 }
 
@@ -1880,9 +1882,9 @@ TEST_F(MultiTileGmmTests, givenMultiTileAllocationWhenGmmIsCreatedWithEmptyMempo
     gmmRequirements.preferCompressed = false;
     Gmm gmm(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements);
 
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm.resourceParamsData.data());
-    EXPECT_EQ(1u, gmmResourceParams->MultiTileArch.Enable);
-    EXPECT_EQ(0u, gmmResourceParams->MultiTileArch.TileInstanced);
+    auto *gmmResourceDesc = &gmm.resourceCreateDesc;
+    EXPECT_TRUE(gmmResourceDesc->multiTileArch.enable);
+    EXPECT_FALSE(gmmResourceDesc->multiTileArch.tileInstanced);
 }
 
 TEST_F(MultiTileGmmTests, givenMultiTileAllocationWithoutCloningWhenGmmIsCreatedThenSetMinimumOneTile) {
@@ -1895,12 +1897,12 @@ TEST_F(MultiTileGmmTests, givenMultiTileAllocationWithoutCloningWhenGmmIsCreated
     gmmRequirements.preferCompressed = false;
     Gmm gmm(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements);
 
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm.resourceParamsData.data());
-    EXPECT_EQ(1u, gmmResourceParams->MultiTileArch.Enable);
-    EXPECT_EQ(1u, gmmResourceParams->MultiTileArch.GpuVaMappingSet);
-    EXPECT_EQ(1u, gmmResourceParams->MultiTileArch.LocalMemPreferredSet);
-    EXPECT_EQ(1u, gmmResourceParams->MultiTileArch.LocalMemEligibilitySet);
-    EXPECT_EQ(0u, gmmResourceParams->MultiTileArch.TileInstanced);
+    auto *gmmResourceDesc = &gmm.resourceCreateDesc;
+    EXPECT_TRUE(gmmResourceDesc->multiTileArch.enable);
+    EXPECT_EQ(1u, gmmResourceDesc->multiTileArch.gpuVaMappingSet);
+    EXPECT_EQ(1u, gmmResourceDesc->multiTileArch.localMemPreferredSet);
+    EXPECT_EQ(1u, gmmResourceDesc->multiTileArch.localMemEligibilitySet);
+    EXPECT_FALSE(gmmResourceDesc->multiTileArch.tileInstanced);
 }
 
 TEST_F(MultiTileGmmTests, givenMultiTileWhenGmmIsCreatedWithNonLocalMemoryThenMultitileArchIsPropertlyFilled) {
@@ -1910,12 +1912,12 @@ TEST_F(MultiTileGmmTests, givenMultiTileWhenGmmIsCreatedWithNonLocalMemoryThenMu
     gmmRequirements.preferCompressed = false;
     Gmm gmm(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements);
 
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm.resourceParamsData.data());
-    EXPECT_EQ(1u, gmmResourceParams->MultiTileArch.Enable);
-    EXPECT_EQ(customTileMask, gmmResourceParams->MultiTileArch.GpuVaMappingSet);
-    EXPECT_EQ(0u, gmmResourceParams->MultiTileArch.LocalMemPreferredSet);
-    EXPECT_EQ(0u, gmmResourceParams->MultiTileArch.LocalMemEligibilitySet);
-    EXPECT_EQ(0u, gmmResourceParams->MultiTileArch.TileInstanced);
+    auto *gmmResourceDesc = &gmm.resourceCreateDesc;
+    EXPECT_TRUE(gmmResourceDesc->multiTileArch.enable);
+    EXPECT_EQ(customTileMask, gmmResourceDesc->multiTileArch.gpuVaMappingSet);
+    EXPECT_EQ(0u, gmmResourceDesc->multiTileArch.localMemPreferredSet);
+    EXPECT_EQ(0u, gmmResourceDesc->multiTileArch.localMemEligibilitySet);
+    EXPECT_FALSE(gmmResourceDesc->multiTileArch.tileInstanced);
 }
 
 TEST_F(MultiTileGmmTests, givenMultiTileWhenGmmIsCreatedWithSpecificMemoryBanksThenMultitileArchIsEnabled) {
@@ -1928,12 +1930,12 @@ TEST_F(MultiTileGmmTests, givenMultiTileWhenGmmIsCreatedWithSpecificMemoryBanksT
     gmmRequirements.preferCompressed = false;
     Gmm gmm(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements);
 
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm.resourceParamsData.data());
-    EXPECT_EQ(1u, gmmResourceParams->MultiTileArch.Enable);
-    EXPECT_EQ(storageInfo.memoryBanks, gmmResourceParams->MultiTileArch.LocalMemPreferredSet);
-    EXPECT_EQ(storageInfo.memoryBanks, gmmResourceParams->MultiTileArch.GpuVaMappingSet);
-    EXPECT_EQ(storageInfo.memoryBanks, gmmResourceParams->MultiTileArch.LocalMemEligibilitySet);
-    EXPECT_EQ(0u, gmmResourceParams->MultiTileArch.TileInstanced);
+    auto *gmmResourceDesc = &gmm.resourceCreateDesc;
+    EXPECT_TRUE(gmmResourceDesc->multiTileArch.enable);
+    EXPECT_EQ(storageInfo.memoryBanks, gmmResourceDesc->multiTileArch.localMemPreferredSet);
+    EXPECT_EQ(storageInfo.memoryBanks, gmmResourceDesc->multiTileArch.gpuVaMappingSet);
+    EXPECT_EQ(storageInfo.memoryBanks, gmmResourceDesc->multiTileArch.localMemEligibilitySet);
+    EXPECT_FALSE(gmmResourceDesc->multiTileArch.tileInstanced);
 }
 
 TEST_F(MultiTileGmmTests, givenMultiTileWhenGmmIsCreatedWithCloningEnabledThenGpuVaMappingDependsOnPageTablesVisibityBitfield) {
@@ -1947,12 +1949,12 @@ TEST_F(MultiTileGmmTests, givenMultiTileWhenGmmIsCreatedWithCloningEnabledThenGp
     gmmRequirements.preferCompressed = false;
     Gmm gmm(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements);
 
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm.resourceParamsData.data());
-    EXPECT_EQ(1u, gmmResourceParams->MultiTileArch.Enable);
-    EXPECT_EQ(storageInfo.memoryBanks, gmmResourceParams->MultiTileArch.LocalMemPreferredSet);
-    EXPECT_EQ(storageInfo.pageTablesVisibility, gmmResourceParams->MultiTileArch.GpuVaMappingSet);
-    EXPECT_EQ(storageInfo.memoryBanks, gmmResourceParams->MultiTileArch.LocalMemEligibilitySet);
-    EXPECT_EQ(0u, gmmResourceParams->MultiTileArch.TileInstanced);
+    auto *gmmResourceDesc = &gmm.resourceCreateDesc;
+    EXPECT_TRUE(gmmResourceDesc->multiTileArch.enable);
+    EXPECT_EQ(storageInfo.memoryBanks, gmmResourceDesc->multiTileArch.localMemPreferredSet);
+    EXPECT_EQ(storageInfo.pageTablesVisibility, gmmResourceDesc->multiTileArch.gpuVaMappingSet);
+    EXPECT_EQ(storageInfo.memoryBanks, gmmResourceDesc->multiTileArch.localMemEligibilitySet);
+    EXPECT_FALSE(gmmResourceDesc->multiTileArch.tileInstanced);
 }
 
 TEST_F(MultiTileGmmTests, whenAllocationIsTileInstancedWithoutClonningPageTablesThenResourceParamsHaveTileInstancedEnabled) {
@@ -1966,9 +1968,9 @@ TEST_F(MultiTileGmmTests, whenAllocationIsTileInstancedWithoutClonningPageTables
     gmmRequirements.preferCompressed = false;
     Gmm gmm(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements);
 
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm.resourceParamsData.data());
-    EXPECT_EQ(1u, gmmResourceParams->MultiTileArch.Enable);
-    EXPECT_EQ(1u, gmmResourceParams->MultiTileArch.TileInstanced);
+    auto *gmmResourceDesc = &gmm.resourceCreateDesc;
+    EXPECT_TRUE(gmmResourceDesc->multiTileArch.enable);
+    EXPECT_TRUE(gmmResourceDesc->multiTileArch.tileInstanced);
 }
 
 TEST_F(MultiTileGmmTests, whenAllocationIsTileInstancedWithClonningPageTablesThenResourceParamsHaveTileInstancedDisabled) {
@@ -1980,9 +1982,9 @@ TEST_F(MultiTileGmmTests, whenAllocationIsTileInstancedWithClonningPageTablesThe
     gmmRequirements.preferCompressed = false;
     Gmm gmm(getGmmHelper(), nullptr, 1, 0, GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements);
 
-    auto *gmmResourceParams = reinterpret_cast<GMM_RESCREATE_PARAMS *>(gmm.resourceParamsData.data());
-    EXPECT_EQ(1u, gmmResourceParams->MultiTileArch.Enable);
-    EXPECT_EQ(0u, gmmResourceParams->MultiTileArch.TileInstanced);
+    auto *gmmResourceDesc = &gmm.resourceCreateDesc;
+    EXPECT_TRUE(gmmResourceDesc->multiTileArch.enable);
+    EXPECT_FALSE(gmmResourceDesc->multiTileArch.tileInstanced);
 }
 
 struct PhysicalAdaptersGmmTests : GmmLocalMemoryTests {
@@ -2095,4 +2097,138 @@ TEST(GmmResourceUsageTest, givenEachGmmResourceUsageWhenTranslatingToGmmResource
 
 TEST(GmmResourceUsageTest, givenUnknownGmmResourceUsageWhenTranslatingToGmmResourceUsageThenUnknownUsageIsReturned) {
     EXPECT_EQ(GMM_RESOURCE_USAGE_UNKNOWN, toGmmResourceUsage(GmmResourceUsageType::unknown));
+}
+
+TEST(GmmResourceCreateDescTest, givenResourceCreateDescWhenTranslatingToGmmResCreateParamsThenShapeFormatAndUsageAreTranslated) {
+    GmmResourceCreateDesc resourceDesc{};
+    resourceDesc.type = GmmResourceType::image3D;
+    resourceDesc.format = GmmFormat::r8g8b8a8Unorm;
+    resourceDesc.usage = GmmResourceUsageType::oclImage;
+    resourceDesc.width = 0x1'0000'0001ULL;
+    resourceDesc.height = 32;
+    resourceDesc.depth = 4;
+    resourceDesc.arraySize = 2;
+    resourceDesc.maxLod = 3;
+    resourceDesc.alignment = 4096;
+
+    auto params = toGmmResCreateParams(resourceDesc);
+
+    EXPECT_EQ(RESOURCE_3D, params.Type);
+    EXPECT_EQ(GMM_FORMAT_R8G8B8A8_UNORM, params.Format);
+    EXPECT_EQ(GMM_RESOURCE_USAGE_OCL_IMAGE, params.Usage);
+    EXPECT_EQ(0x1'0000'0001ULL, params.BaseWidth64);
+    EXPECT_EQ(32u, params.BaseHeight);
+    EXPECT_EQ(4u, params.Depth);
+    EXPECT_EQ(2u, params.ArraySize);
+    EXPECT_EQ(3u, params.MaxLod);
+    EXPECT_EQ(4096u, params.BaseAlignment);
+}
+
+TEST(GmmResourceCreateDescTest, givenEachResourceTypeWhenTranslatingToGmmResCreateParamsThenGmmResourceTypeIsSet) {
+    for (const auto &[type, gmmType] : {std::pair{GmmResourceType::invalid, RESOURCE_INVALID}, std::pair{GmmResourceType::buffer, RESOURCE_BUFFER},
+                                        std::pair{GmmResourceType::image1D, RESOURCE_1D}, std::pair{GmmResourceType::image2D, RESOURCE_2D},
+                                        std::pair{GmmResourceType::image3D, RESOURCE_3D}}) {
+        GmmResourceCreateDesc resourceDesc{};
+        resourceDesc.type = type;
+        EXPECT_EQ(gmmType, toGmmResCreateParams(resourceDesc).Type);
+    }
+}
+
+TEST(GmmResourceCreateDescTest, givenEachTilingModeWhenTranslatingToGmmResCreateParamsThenOnlyMatchingTilingFlagIsSet) {
+    for (const auto tiling : {ImageTilingMode::notTiled, ImageTilingMode::tiledW, ImageTilingMode::tiledX, ImageTilingMode::tiledY,
+                              ImageTilingMode::tiledYf, ImageTilingMode::tiledYs, ImageTilingMode::tiled4, ImageTilingMode::tiled64}) {
+        GmmResourceCreateDesc resourceDesc{};
+        resourceDesc.tiling = tiling;
+        auto params = toGmmResCreateParams(resourceDesc);
+        EXPECT_EQ(tiling == ImageTilingMode::tiledW, params.Flags.Info.TiledW);
+        EXPECT_EQ(tiling == ImageTilingMode::tiledX, params.Flags.Info.TiledX);
+        EXPECT_EQ(tiling == ImageTilingMode::tiledY, params.Flags.Info.TiledY);
+        EXPECT_EQ(tiling == ImageTilingMode::tiledYf, params.Flags.Info.TiledYf);
+        EXPECT_EQ(tiling == ImageTilingMode::tiledYs, params.Flags.Info.TiledYs);
+        EXPECT_EQ(tiling == ImageTilingMode::tiled4, params.Flags.Info.Tile4);
+        EXPECT_EQ(tiling == ImageTilingMode::tiled64, params.Flags.Info.Tile64);
+    }
+}
+
+TEST(GmmResourceCreateDescTest, givenExistingSystemMemoryWhenTranslatingToGmmResCreateParamsThenExistingSysMemIsSet) {
+    uintptr_t addressWithHighestBitSet = 0xffff0000;
+    GmmResourceCreateDesc resourceDesc{};
+    resourceDesc.existingSysMem = reinterpret_cast<const void *>(addressWithHighestBitSet);
+    resourceDesc.existingSysMemSize = MemoryConstants::pageSize;
+
+    auto params = toGmmResCreateParams(resourceDesc);
+
+    EXPECT_EQ(1u, params.Flags.Info.ExistingSysMem);
+    EXPECT_EQ(0x00000000ffff0000ULL, params.pExistingSysMem);
+    EXPECT_EQ(MemoryConstants::pageSize, params.ExistingSysMemSize);
+}
+
+TEST(GmmResourceCreateDescTest, givenNoExistingSystemMemoryWhenTranslatingToGmmResCreateParamsThenExistingSysMemIsNotSet) {
+    GmmResourceCreateDesc resourceDesc{};
+    resourceDesc.existingSysMemSize = MemoryConstants::pageSize;
+
+    auto params = toGmmResCreateParams(resourceDesc);
+
+    EXPECT_EQ(0u, params.Flags.Info.ExistingSysMem);
+    EXPECT_EQ(0u, params.pExistingSysMem);
+    EXPECT_EQ(0u, params.ExistingSysMemSize);
+}
+
+namespace {
+using GmmResourceCreateDescSetter = void (*)(GmmResourceCreateDesc &);
+
+constexpr std::array<GmmResourceCreateDescSetter, 18> gmmResourceCreateDescBoolSetters = {
+    [](GmmResourceCreateDesc &desc) { desc.flags.linear = true; },
+    [](GmmResourceCreateDesc &desc) { desc.flags.cpuCacheable = true; },
+    [](GmmResourceCreateDesc &desc) { desc.flags.localOnly = true; },
+    [](GmmResourceCreateDesc &desc) { desc.flags.nonLocalOnly = true; },
+    [](GmmResourceCreateDesc &desc) { desc.flags.notLockable = true; },
+    [](GmmResourceCreateDesc &desc) { desc.flags.noGfxMemory = true; },
+    [](GmmResourceCreateDesc &desc) { desc.flags.noOptimizationPadding = true; },
+    [](GmmResourceCreateDesc &desc) { desc.flags.noRestriction = true; },
+    [](GmmResourceCreateDesc &desc) { desc.flags.texture = true; },
+    [](GmmResourceCreateDesc &desc) { desc.flags.hvAlign4Forced = true; },
+    [](GmmResourceCreateDesc &desc) { desc.compression.renderCompressed = true; },
+    [](GmmResourceCreateDesc &desc) { desc.compression.mediaCompressed = true; },
+    [](GmmResourceCreateDesc &desc) { desc.compression.notCompressed = true; },
+    [](GmmResourceCreateDesc &desc) { desc.compression.ccs = true; },
+    [](GmmResourceCreateDesc &desc) { desc.compression.unifiedAuxSurface = true; },
+    [](GmmResourceCreateDesc &desc) { desc.compression.indirectClearColor = true; },
+    [](GmmResourceCreateDesc &desc) { desc.multiTileArch.enable = true; },
+    [](GmmResourceCreateDesc &desc) { desc.multiTileArch.tileInstanced = true; }};
+
+std::array<bool, 18> getGmmResCreateParamsBoolFlags(const GMM_RESCREATE_PARAMS &params) {
+    return {params.Flags.Info.Linear != 0, params.Flags.Info.Cacheable != 0, params.Flags.Info.LocalOnly != 0,
+            params.Flags.Info.NonLocalOnly != 0, params.Flags.Info.NotLockable != 0, params.NoGfxMemory != 0,
+            params.Flags.Info.NoOptimizationPadding != 0, params.Flags.Gpu.NoRestriction != 0, params.Flags.Gpu.Texture != 0,
+            params.Flags.Wa.__ForceOtherHVALIGN4 != 0, params.Flags.Info.RenderCompressed != 0, params.Flags.Info.MediaCompressed != 0,
+            params.Flags.Info.NotCompressed != 0, params.Flags.Gpu.CCS != 0, params.Flags.Gpu.UnifiedAuxSurface != 0,
+            params.Flags.Gpu.IndirectClearColor != 0, params.MultiTileArch.Enable != 0, params.MultiTileArch.TileInstanced != 0};
+}
+} // namespace
+
+TEST(GmmResourceCreateDescTest, givenSingleFlagSetWhenTranslatingToGmmResCreateParamsThenOnlyMatchingGmmFlagIsSet) {
+    for (size_t setterIndex = 0; setterIndex < gmmResourceCreateDescBoolSetters.size(); setterIndex++) {
+        GmmResourceCreateDesc resourceDesc{};
+        gmmResourceCreateDescBoolSetters[setterIndex](resourceDesc);
+
+        auto translatedFlags = getGmmResCreateParamsBoolFlags(toGmmResCreateParams(resourceDesc));
+
+        for (size_t flagIndex = 0; flagIndex < translatedFlags.size(); flagIndex++) {
+            EXPECT_EQ(setterIndex == flagIndex, translatedFlags[flagIndex]) << "set " << setterIndex << ", checked " << flagIndex;
+        }
+    }
+}
+
+TEST(GmmResourceCreateDescTest, givenMultiTileArchMasksWhenTranslatingToGmmResCreateParamsThenEachMaskIsCopiedToItsField) {
+    GmmResourceCreateDesc resourceDesc{};
+    resourceDesc.multiTileArch.gpuVaMappingSet = 0b0001;
+    resourceDesc.multiTileArch.localMemPreferredSet = 0b0010;
+    resourceDesc.multiTileArch.localMemEligibilitySet = 0b0100;
+
+    auto params = toGmmResCreateParams(resourceDesc);
+
+    EXPECT_EQ(0b0001u, params.MultiTileArch.GpuVaMappingSet);
+    EXPECT_EQ(0b0010u, params.MultiTileArch.LocalMemPreferredSet);
+    EXPECT_EQ(0b0100u, params.MultiTileArch.LocalMemEligibilitySet);
 }
