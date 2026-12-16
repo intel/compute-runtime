@@ -77,18 +77,21 @@ const std::string CompilerCache::getCachedFileName(const HardwareInfo &hwInfo, c
         std::lock_guard<std::mutex> lock(cacheAccessMtx);
         auto fp = NEO::IoFunctions::fopenPtr(traceFilePath.c_str(), "w");
         if (fp) {
+            auto printSpanLine = [fp](const std::span<const char> text) {
+                NEO::IoFunctions::fprintf(fp, "%.*s\n", static_cast<int>(text.size()), text.empty() ? "" : text.data());
+            };
             NEO::IoFunctions::fprintf(fp, "---- igcRevision ----\n");
-            NEO::IoFunctions::fprintf(fp, "%s\n", igcRevision.data());
+            printSpanLine(igcRevision);
             NEO::IoFunctions::fprintf(fp, "  libSize=%llu\n", igcLibSize);
             NEO::IoFunctions::fprintf(fp, "  libMTime=%llu\n", igcLibMTime);
             NEO::IoFunctions::fprintf(fp, "---- igcRegKeys ----\n");
-            NEO::IoFunctions::fprintf(fp, "%s\n", igcRegKeys.size() > 0 ? igcRegKeys.data() : "");
+            printSpanLine(igcRegKeys);
             NEO::IoFunctions::fprintf(fp, "---- input ----\n");
             NEO::IoFunctions::fprintf(fp, "<%s>\n", inputFilePath.c_str());
             NEO::IoFunctions::fprintf(fp, "---- options ----\n");
-            NEO::IoFunctions::fprintf(fp, "%s\n", options.data());
+            printSpanLine(options);
             NEO::IoFunctions::fprintf(fp, "---- internal options ----\n");
-            NEO::IoFunctions::fprintf(fp, "%s\n", internalOptions.data());
+            printSpanLine(internalOptions);
             NEO::IoFunctions::fprintf(fp, "---- specialization constants ----\n");
             NEO::IoFunctions::fprintf(fp, "specIds=");
             for (size_t idx = 0; idx < specIds.size(); idx++) {

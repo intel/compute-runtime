@@ -381,6 +381,34 @@ TEST(CompilerCacheTests, GivenBinaryCacheWhenDebugFlagIsSetAndOpenFailesThenNoCl
     EXPECT_EQ(IoFunctions::mockFwriteCalled, 0u);
 }
 
+TEST(CompilerCacheTests, GivenTextSpansWithoutNullTerminatorWhenTracingThenOnlySpanContentIsPrinted) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.BinaryCacheTrace.set(true);
+
+    static std::string *traceOutputPtr;
+    std::string traceOutput;
+    VariableBackup<std::string *> traceOutputBkp(&traceOutputPtr, &traceOutput);
+
+    VariableBackup<NEO::IoFunctions::vfprintfFuncPtr> mockVFprintf(&NEO::IoFunctions::vfprintfPtr, [](FILE *, const char *formatStr, va_list args) -> int {
+        char line[256];
+        const int written = vsnprintf(line, sizeof(line), formatStr, args);
+        traceOutputPtr->append(line);
+        return written;
+    });
+
+    const char textStorage[] = "valueTAIL";
+    const std::span<const char> text(textStorage, strlen("value"));
+    HardwareInfo hwInfo = *defaultHwInfo;
+    CompilerCache cache(CompilerCacheConfig{});
+    cache.getCachedFileName(hwInfo, std::span<const char>(), text, text, std::span<const char>(), std::span<const char>(), text, text, 0u, 0);
+
+    EXPECT_NE(std::string::npos, traceOutput.find("---- igcRevision ----\nvalue\n"));
+    EXPECT_NE(std::string::npos, traceOutput.find("---- igcRegKeys ----\nvalue\n"));
+    EXPECT_NE(std::string::npos, traceOutput.find("---- options ----\nvalue\n"));
+    EXPECT_NE(std::string::npos, traceOutput.find("---- internal options ----\nvalue\n"));
+    EXPECT_EQ(std::string::npos, traceOutput.find("TAIL"));
+}
+
 TEST(CompilerCacheTests, GivenEmptyBinaryWhenCachingThenBinaryIsNotCached) {
     CompilerCache cache(CompilerCacheConfig{});
     bool ret = cache.cacheBinary("some_hash", nullptr, 12u);
