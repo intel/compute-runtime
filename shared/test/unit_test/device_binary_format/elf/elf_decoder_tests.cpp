@@ -919,6 +919,99 @@ TEST(ElfDecoder, GivenElfWithRelocationsWhenDecodedThenCorrectRelocationsAndSymo
     EXPECT_EQ(SymbolTableBind::STB_GLOBAL, elf64.extractSymbolBind(symbolTable[3]));
 }
 
+class ElfDecoderStringTableTest : public ::testing::Test {
+  public:
+    Elf<EI_CLASS_64> createElfWithStringTable(size_t stringTableSize) {
+        Elf<EI_CLASS_64> elf;
+        elf.elfFileHeader = &header;
+        elf.sectionHeaders.push_back({&sectionHeader, std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(stringTableStorage.data()), stringTableSize)});
+        return elf;
+    }
+
+    const std::string_view stringTableStorage{"\0name\0XYZ\0", 10};
+    const size_t nameOffset = stringTableStorage.find("name");
+    const size_t terminatedStringTableSize = stringTableStorage.find("XYZ");
+    ElfFileHeader<EI_CLASS_64> header;
+    ElfSectionHeader<EI_CLASS_64> sectionHeader;
+};
+
+TEST_F(ElfDecoderStringTableTest, givenNameOffsetOutsideStringTableWhenGettingNamesThenEmptyStringIsReturned) {
+    auto elf = createElfWithStringTable(terminatedStringTableSize);
+    EXPECT_EQ("name", elf.getSymbolName(static_cast<uint32_t>(nameOffset)));
+
+    for (const auto outOfBoundsOffset : {terminatedStringTableSize, terminatedStringTableSize + 1}) {
+        sectionHeader.name = static_cast<uint32_t>(outOfBoundsOffset);
+        EXPECT_EQ("", elf.getSectionName(0u));
+        EXPECT_EQ("", elf.getSymbolName(static_cast<uint32_t>(outOfBoundsOffset)));
+    }
+}
+
+TEST_F(ElfDecoderStringTableTest, givenStringTableWithoutTerminatingNullWhenGettingNameThenNameEndsAtStringTableEnd) {
+    auto elf = createElfWithStringTable(nameOffset + std::string_view("na").size());
+    EXPECT_EQ("na", elf.getSymbolName(static_cast<uint32_t>(nameOffset)));
+}
+
+TEST_F(ElfDecoderStringTableTest, givenStringTableIndexOutsideSectionHeadersWhenGettingNamesThenEmptyStringIsReturned) {
+    auto elf = createElfWithStringTable(terminatedStringTableSize);
+    header.shStrNdx = 1;
+    sectionHeader.name = static_cast<uint32_t>(nameOffset);
+    EXPECT_EQ("", elf.getSectionName(0u));
+    EXPECT_EQ("", elf.getSymbolName(static_cast<uint32_t>(nameOffset)));
+}
+
+template <typename ElfRelocationT>
+std::vector<uint8_t> createElfWithRelocationToSymbol(SectionHeaderType relocationSectionType, uint64_t symbolIndex, uint32_t symbolNameOffset) {
+    MockElfEncoder<> elfEncoder;
+    ElfSymbolEntry<EI_CLASS_64> symbol;
+    symbol.name = symbolNameOffset;
+    elfEncoder.appendSection(SHT_SYMTAB, SpecialSectionNames::symtab, std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(&symbol), sizeof(symbol)));
+
+    ElfRelocationT relocation;
+    relocation.setSymbolTableIndex(symbolIndex);
+    elfEncoder.appendSection(relocationSectionType, SpecialSectionNames::relPrefix.str() + SpecialSectionNames::text.str(), std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(&relocation), sizeof(relocation)));
+    return elfEncoder.encode();
+}
+
+template <typename ElfRelocationT>
+void verifyRelocationSymbolIndexBounds(SectionHeaderType relocationSectionType) {
+    std::string decodeWarnings;
+    std::string decodeErrors;
+    auto validElf = createElfWithRelocationToSymbol<ElfRelocationT>(relocationSectionType, 0u, 0u);
+    auto decodedElf = decodeElf<EI_CLASS_64>(validElf, decodeErrors, decodeWarnings);
+    EXPECT_NE(nullptr, decodedElf.elfFileHeader);
+    EXPECT_TRUE(decodeErrors.empty());
+
+    for (const uint64_t outOfBoundsIndex : {uint64_t{1u}, uint64_t{std::numeric_limits<uint32_t>::max()}}) {
+        decodeErrors.clear();
+        auto invalidElf = createElfWithRelocationToSymbol<ElfRelocationT>(relocationSectionType, outOfBoundsIndex, 0u);
+        decodedElf = decodeElf<EI_CLASS_64>(invalidElf, decodeErrors, decodeWarnings);
+        EXPECT_EQ(nullptr, decodedElf.elfFileHeader);
+        EXPECT_TRUE(hasSubstr(decodeErrors, "Out of bounds relocation symbol index"));
+    }
+}
+
+TEST(ElfDecoder, givenRelSymbolIndexOutsideSymbolTableWhenDecodingThenDecodingFails) {
+    verifyRelocationSymbolIndexBounds<ElfRel<EI_CLASS_64>>(SHT_REL);
+}
+
+TEST(ElfDecoder, givenRelaSymbolIndexOutsideSymbolTableWhenDecodingThenDecodingFails) {
+    verifyRelocationSymbolIndexBounds<ElfRela<EI_CLASS_64>>(SHT_RELA);
+}
+
+TEST(ElfDecoder, givenRelocationSymbolNameOffsetOutsideStringTableWhenDecodingThenRelocationSymbolNameIsEmpty) {
+    const std::vector<std::vector<uint8_t>> elfFiles = {
+        createElfWithRelocationToSymbol<ElfRel<EI_CLASS_64>>(SHT_REL, 0u, std::numeric_limits<uint32_t>::max()),
+        createElfWithRelocationToSymbol<ElfRela<EI_CLASS_64>>(SHT_RELA, 0u, std::numeric_limits<uint32_t>::max())};
+    for (const auto &elfFile : elfFiles) {
+        std::string decodeWarnings;
+        std::string decodeErrors;
+        auto decodedElf = decodeElf<EI_CLASS_64>(elfFile, decodeErrors, decodeWarnings);
+        ASSERT_TRUE(decodeErrors.empty());
+        ASSERT_EQ(1u, decodedElf.getRelocations().size());
+        EXPECT_EQ("", decodedElf.getRelocations()[0].symbolName);
+    }
+}
+
 TEST(DecodeElfNoteSection, GivenEmptyDataSectionThenDecodeAsZeroEntries) {
     std::vector<NEO::Elf::DecodedNote> decodedNotes;
     std::string err, warn;

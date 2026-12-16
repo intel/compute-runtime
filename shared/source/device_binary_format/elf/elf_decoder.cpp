@@ -20,6 +20,10 @@ bool isRangeInBounds(uint64_t offset, uint64_t size, size_t binarySize) {
     return (offset <= binarySize) && (size <= binarySize - offset);
 }
 
+bool isIndexInBounds(int index, size_t count) {
+    return static_cast<size_t>(index) < count;
+}
+
 template <typename EntryT>
 bool isTableInBounds(uint64_t tableOffset, uint16_t entryCount, uint16_t entrySize, size_t binarySize) {
     const bool entriesFit = (entryCount == 0U) || (entrySize >= sizeof(EntryT));
@@ -150,7 +154,6 @@ bool Elf<numBits>::decodeRelocations(SectionHeaderAndData<numBits> &sectionHeade
             return false;
         }
         size_t numberOfEntries = static_cast<size_t>(sectionHeaderData.header->size / sectionHeaderData.header->entsize);
-        auto sectionHeaderNamesData = sectionHeaders[elfFileHeader->shStrNdx].data;
         int targetSectionIndex = sectionHeaderData.header->info;
         auto sectionName = getSectionName(targetSectionIndex);
         auto debugDataRelocation = isDebugDataRelocation(ConstStringRef(sectionName.c_str()));
@@ -166,9 +169,13 @@ bool Elf<numBits>::decodeRelocations(SectionHeaderAndData<numBits> &sectionHeade
         for (auto i = previousEntries; i < allEntries; i++) {
 
             int symbolIndex = extractSymbolIndex<ElfRela<numBits>>(*rela);
+            if (false == isIndexInBounds(symbolIndex, symbolTable.size())) {
+                outError.append("Out of bounds relocation symbol index : " + std::to_string(symbolIndex) + "\n");
+                return false;
+            }
             auto relocType = extractRelocType<ElfRela<numBits>>(*rela);
             int symbolSectionIndex = symbolTable[symbolIndex].shndx;
-            std::string name = std::string(reinterpret_cast<const char *>(sectionHeaderNamesData.data()) + symbolTable[symbolIndex].name);
+            std::string name = getName(symbolTable[symbolIndex].name);
 
             RelocationInfo relocInfo = {symbolSectionIndex, symbolIndex, targetSectionIndex, rela->addend, rela->offset, relocType, std::move(name)};
 
@@ -185,7 +192,6 @@ bool Elf<numBits>::decodeRelocations(SectionHeaderAndData<numBits> &sectionHeade
         }
         auto numberOfEntries = static_cast<size_t>(sectionHeaderData.header->size / sectionHeaderData.header->entsize);
 
-        auto sectionHeaderNamesData = sectionHeaders[elfFileHeader->shStrNdx].data;
         int targetSectionIndex = sectionHeaderData.header->info;
         auto sectionName = getSectionName(targetSectionIndex);
         auto debugDataRelocation = isDebugDataRelocation(ConstStringRef(sectionName.c_str()));
@@ -200,9 +206,13 @@ bool Elf<numBits>::decodeRelocations(SectionHeaderAndData<numBits> &sectionHeade
 
         for (auto i = previousEntries; i < allEntries; i++) {
             int symbolIndex = extractSymbolIndex<ElfRel<numBits>>(*reloc);
+            if (false == isIndexInBounds(symbolIndex, symbolTable.size())) {
+                outError.append("Out of bounds relocation symbol index : " + std::to_string(symbolIndex) + "\n");
+                return false;
+            }
             auto relocType = extractRelocType<ElfRel<numBits>>(*reloc);
             int symbolSectionIndex = symbolTable[symbolIndex].shndx;
-            std::string name = std::string(reinterpret_cast<const char *>(sectionHeaderNamesData.data()) + symbolTable[symbolIndex].name);
+            std::string name = getName(symbolTable[symbolIndex].name);
 
             RelocationInfo relocInfo = {symbolSectionIndex, symbolIndex, targetSectionIndex, 0, reloc->offset, relocType, std::move(name)};
 
