@@ -410,7 +410,7 @@ DECLARE_DEBUG_VARIABLE(int64_t, EventHostSynchronizeLinuxUserFenceKmdWaitTimeout
 DECLARE_DEBUG_VARIABLE(bool, EventHostSynchronizeWindowsDiscreteKmdWait, true, "Enable Windows discrete device KMD wait for long zeEventHostSynchronize without direct submission when EventHostSynchronizeWaitStrategy is 3")
 DECLARE_DEBUG_VARIABLE(int32_t, EventHostSynchronizeWindowsDiscreteKmdWaitUlls, -1, "Extend EventHostSynchronizeWindowsDiscreteKmdWait to direct submission (ULLS). -1: default (enabled), 0: disabled, 1: enabled")
 DECLARE_DEBUG_VARIABLE(int64_t, EventHostSynchronizeWindowsDiscreteKmdWaitTimeoutNanoseconds, 500000, "Timeout in nanoseconds for each Windows discrete device KMD wait in zeEventHostSynchronize when EventHostSynchronizeWindowsDiscreteKmdWait is enabled")
-DECLARE_DEBUG_VARIABLE(int32_t, ExperimentalBatteryAwareHostSynchronize, -1, "-1: default (disabled), 0: disabled, 1: enabled. When enabled and AC line is disconnected, infinite hostSynchronize of immediate command list with medium throttle polls for a limited time and then waits in KMD")
+DECLARE_DEBUG_VARIABLE(int32_t, ExperimentalBatteryAwareHostSynchronize, -1, "-1: default (enabled), 0: disabled, 1: enabled. When enabled and AC line is disconnected, infinite hostSynchronize of immediate command list with medium throttle polls for a limited time and then waits in KMD")
 
 /*LOGGING FLAGS*/
 DECLARE_DEBUG_VARIABLE(std::string, ForceLoggingDirectory, std::string("unk"), "Force directory for debug logs")

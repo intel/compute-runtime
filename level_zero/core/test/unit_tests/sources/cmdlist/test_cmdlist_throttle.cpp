@@ -158,7 +158,7 @@ struct CommandListBatteryAwareHostSynchronizeTests : public CommandListThrottleH
         csr->getAcLineConnectedCallBase = false;
         csr->getAcLineConnectedReturnValue = acLineConnected;
         csr->getAcLineConnectedCalled = 0u;
-        csr->testTaskCountReadyReturnValue = false;
+        csr->isTagReachedReturnValue = false;
         return csr;
     }
 
@@ -172,7 +172,7 @@ struct CommandListBatteryAwareHostSynchronizeTests : public CommandListThrottleH
                 secondCsr->getAcLineConnectedCallBase = false;
                 secondCsr->getAcLineConnectedReturnValue = false;
                 secondCsr->getAcLineConnectedCalled = 0u;
-                secondCsr->testTaskCountReadyReturnValue = false;
+                secondCsr->isTagReachedReturnValue = false;
                 return secondCsr;
             }
         }
@@ -182,22 +182,33 @@ struct CommandListBatteryAwareHostSynchronizeTests : public CommandListThrottleH
     DebugManagerStateRestore restorer;
 };
 
-HWTEST_F(CommandListBatteryAwareHostSynchronizeTests, givenBatteryAwareHostSynchronizeNotEnabledAndAcLineDisconnectedWhenHostSynchronizeWithInfiniteTimeoutThenAcLineIsNotQueriedAndKmdWaitIsNotUsed) {
-    for (const auto flagValue : {-1, 0}) {
-        NEO::debugManager.flags.ExperimentalBatteryAwareHostSynchronize.set(flagValue);
-        auto commandList = createImmediateCmdList(NEO::QueueThrottle::MEDIUM, 0);
-        ASSERT_NE(nullptr, commandList);
-        auto csr = prepareCsrForWaitWithAcLine<FamilyType>(commandList.get(), false);
+HWTEST_F(CommandListBatteryAwareHostSynchronizeTests, givenBatteryAwareHostSynchronizeDisabledAndAcLineDisconnectedWhenHostSynchronizeWithInfiniteTimeoutThenAcLineIsNotQueriedAndKmdWaitIsNotUsed) {
+    NEO::debugManager.flags.ExperimentalBatteryAwareHostSynchronize.set(0);
+    auto commandList = createImmediateCmdList(NEO::QueueThrottle::MEDIUM, 0);
+    ASSERT_NE(nullptr, commandList);
+    auto csr = prepareCsrForWaitWithAcLine<FamilyType>(commandList.get(), false);
 
-        EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->hostSynchronize(std::numeric_limits<uint64_t>::max()));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->hostSynchronize(std::numeric_limits<uint64_t>::max()));
 
-        EXPECT_EQ(0u, csr->getAcLineConnectedCalled);
-        EXPECT_EQ(0u, csr->waitForTaskCountWithKmdNotifyInputParams.size());
-        EXPECT_TRUE(csr->latestWaitForCompletionWithTimeoutWaitParams.indefinitelyPoll);
-    }
+    EXPECT_EQ(0u, csr->getAcLineConnectedCalled);
+    EXPECT_EQ(0u, csr->waitForTaskCountWithKmdNotifyInputParams.size());
+    EXPECT_TRUE(csr->latestWaitForCompletionWithTimeoutWaitParams.indefinitelyPoll);
 }
 
-HWTEST_F(CommandListBatteryAwareHostSynchronizeTests, givenBatteryAwareHostSynchronizeEnabledAndAcLineConnectedWhenHostSynchronizeWithInfiniteTimeoutThenAcLineStatusIsUpdatedAndKmdWaitIsNotUsed) {
+HWTEST_F(CommandListBatteryAwareHostSynchronizeTests, givenDefaultBatteryAwareHostSynchronizeAndAcLineDisconnectedWhenHostSynchronizeWithInfiniteTimeoutThenKmdWaitWithMediumThrottleIsUsed) {
+    auto commandList = createImmediateCmdList(NEO::QueueThrottle::MEDIUM, 0);
+    ASSERT_NE(nullptr, commandList);
+    auto csr = prepareCsrForWaitWithAcLine<FamilyType>(commandList.get(), false);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->hostSynchronize(std::numeric_limits<uint64_t>::max()));
+
+    EXPECT_EQ(1u, csr->getAcLineConnectedCalled);
+    ASSERT_EQ(1u, csr->waitForTaskCountWithKmdNotifyInputParams.size());
+    EXPECT_EQ(1u, csr->waitForTaskCountWithKmdNotifyInputParams[0].taskCountToWait);
+    EXPECT_EQ(NEO::QueueThrottle::MEDIUM, csr->waitForTaskCountWithKmdNotifyInputParams[0].throttle);
+}
+
+HWTEST_F(CommandListBatteryAwareHostSynchronizeTests, givenBatteryAwareHostSynchronizeEnabledAndAcLineConnectedWhenHostSynchronizeWithInfiniteTimeoutThenCachedAcLineStatusIsCheckedAndKmdWaitIsNotUsed) {
     NEO::debugManager.flags.ExperimentalBatteryAwareHostSynchronize.set(1);
     auto commandList = createImmediateCmdList(NEO::QueueThrottle::MEDIUM, 0);
     ASSERT_NE(nullptr, commandList);
@@ -206,9 +217,35 @@ HWTEST_F(CommandListBatteryAwareHostSynchronizeTests, givenBatteryAwareHostSynch
     EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->hostSynchronize(std::numeric_limits<uint64_t>::max()));
 
     EXPECT_EQ(1u, csr->getAcLineConnectedCalled);
-    EXPECT_TRUE(csr->getAcLineConnectedLastUpdateStatus);
+    EXPECT_FALSE(csr->getAcLineConnectedLastUpdateStatus);
     EXPECT_EQ(0u, csr->waitForTaskCountWithKmdNotifyInputParams.size());
     EXPECT_TRUE(csr->latestWaitForCompletionWithTimeoutWaitParams.indefinitelyPoll);
+}
+
+HWTEST_F(CommandListBatteryAwareHostSynchronizeTests, givenBatteryAwareHostSynchronizeEnabledAndTaskCountLagAtAcLineCheckThresholdWhenHostSynchronizeWithInfiniteTimeoutThenCachedAcLineStatusIsUsed) {
+    NEO::debugManager.flags.ExperimentalBatteryAwareHostSynchronize.set(1);
+    auto commandList = createImmediateCmdList(NEO::QueueThrottle::MEDIUM, 0);
+    ASSERT_NE(nullptr, commandList);
+    auto csr = prepareCsrForWaitWithAcLine<FamilyType>(commandList.get(), true);
+    CommandList::whiteboxCast(commandList.get())->cmdQImmediate->setTaskCount(*csr->getTagAddress() + NEO::KmdNotifyConstants::minimumTaskCountDiffToCheckAcLine);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->hostSynchronize(std::numeric_limits<uint64_t>::max()));
+
+    EXPECT_EQ(1u, csr->getAcLineConnectedCalled);
+    EXPECT_FALSE(csr->getAcLineConnectedLastUpdateStatus);
+}
+
+HWTEST_F(CommandListBatteryAwareHostSynchronizeTests, givenBatteryAwareHostSynchronizeEnabledAndTaskCountLagAboveAcLineCheckThresholdWhenHostSynchronizeWithInfiniteTimeoutThenAcLineStatusIsRefreshed) {
+    NEO::debugManager.flags.ExperimentalBatteryAwareHostSynchronize.set(1);
+    auto commandList = createImmediateCmdList(NEO::QueueThrottle::MEDIUM, 0);
+    ASSERT_NE(nullptr, commandList);
+    auto csr = prepareCsrForWaitWithAcLine<FamilyType>(commandList.get(), true);
+    CommandList::whiteboxCast(commandList.get())->cmdQImmediate->setTaskCount(*csr->getTagAddress() + NEO::KmdNotifyConstants::minimumTaskCountDiffToCheckAcLine + 1);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->hostSynchronize(std::numeric_limits<uint64_t>::max()));
+
+    EXPECT_EQ(1u, csr->getAcLineConnectedCalled);
+    EXPECT_TRUE(csr->getAcLineConnectedLastUpdateStatus);
 }
 
 HWTEST_F(CommandListBatteryAwareHostSynchronizeTests, givenBatteryAwareHostSynchronizeEnabledAndAcLineDisconnectedWhenHostSynchronizeWithInfiniteTimeoutThenKmdWaitWithMediumThrottleIsUsed) {
@@ -230,7 +267,7 @@ HWTEST_F(CommandListBatteryAwareHostSynchronizeTests, givenBatteryAwareHostSynch
     auto commandList = createImmediateCmdList(NEO::QueueThrottle::MEDIUM, 0);
     ASSERT_NE(nullptr, commandList);
     auto csr = prepareCsrForWaitWithAcLine<FamilyType>(commandList.get(), false);
-    csr->testTaskCountReadyReturnValue = true;
+    csr->isTagReachedReturnValue = true;
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->hostSynchronize(std::numeric_limits<uint64_t>::max()));
 
@@ -238,7 +275,7 @@ HWTEST_F(CommandListBatteryAwareHostSynchronizeTests, givenBatteryAwareHostSynch
     EXPECT_EQ(0u, csr->waitForTaskCountWithKmdNotifyInputParams.size());
 }
 
-HWTEST_F(CommandListBatteryAwareHostSynchronizeTests, givenBatteryAwareHostSynchronizeEnabledAndAcLineDisconnectedAndCsrBeforeReassignmentWhenHostSynchronizeWithInfiniteTimeoutThenAcLineStatusIsUpdatedAndKmdWaitIsUsedOnBothCsrs) {
+HWTEST_F(CommandListBatteryAwareHostSynchronizeTests, givenBatteryAwareHostSynchronizeEnabledAndAcLineDisconnectedAndCsrBeforeReassignmentWhenHostSynchronizeWithInfiniteTimeoutThenAcLineStatusIsCheckedAndKmdWaitIsUsedOnBothCsrs) {
     NEO::debugManager.flags.ExperimentalBatteryAwareHostSynchronize.set(1);
     auto commandList = createImmediateCmdList(NEO::QueueThrottle::MEDIUM, 0);
     ASSERT_NE(nullptr, commandList);
@@ -256,7 +293,7 @@ HWTEST_F(CommandListBatteryAwareHostSynchronizeTests, givenBatteryAwareHostSynch
 
     EXPECT_EQ(1u, csr->getAcLineConnectedCalled);
     EXPECT_EQ(1u, previousCsr->getAcLineConnectedCalled);
-    EXPECT_TRUE(previousCsr->getAcLineConnectedLastUpdateStatus);
+    EXPECT_FALSE(previousCsr->getAcLineConnectedLastUpdateStatus);
     ASSERT_EQ(1u, previousCsr->waitForTaskCountWithKmdNotifyInputParams.size());
     EXPECT_EQ(2u, previousCsr->waitForTaskCountWithKmdNotifyInputParams[0].taskCountToWait);
     EXPECT_EQ(NEO::QueueThrottle::MEDIUM, previousCsr->waitForTaskCountWithKmdNotifyInputParams[0].throttle);
@@ -269,7 +306,7 @@ HWTEST_F(CommandListBatteryAwareHostSynchronizeTests, givenBatteryAwareHostSynch
     auto commandList = createImmediateCmdList(NEO::QueueThrottle::MEDIUM, 0);
     ASSERT_NE(nullptr, commandList);
     auto csr = prepareCsrForWaitWithAcLine<FamilyType>(commandList.get(), false);
-    csr->testTaskCountReadyReturnValue = true;
+    csr->isTagReachedReturnValue = true;
     csr->latestFlushedTaskCount = 1u;
 
     auto copyOffloadCsr = prepareSecondCsrForWaitOnBattery<FamilyType>(csr);
@@ -341,13 +378,13 @@ HWTEST_F(CommandListBatteryAwareHostSynchronizeTests, givenBatteryAwareHostSynch
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->hostSynchronize(std::numeric_limits<uint64_t>::max()));
 
-    EXPECT_EQ(1u, csr->getAcLineConnectedCalled);
+    EXPECT_EQ(2u, csr->getAcLineConnectedCalled);
     ASSERT_EQ(1u, csr->waitForTaskCountWithKmdNotifyInputParams.size());
     EXPECT_EQ(1u, csr->waitForTaskCountWithKmdNotifyInputParams[0].taskCountToWait);
     EXPECT_EQ(NEO::QueueThrottle::MEDIUM, csr->waitForTaskCountWithKmdNotifyInputParams[0].throttle);
 }
 
-HWTEST_F(CommandListBatteryAwareHostSynchronizeTests, givenBatteryAwareHostSynchronizeEnabledAndAcLineDisconnectedAndPendingInOrderCounterAndCsrBeforeReassignmentWhenHostSynchronizeWithInfiniteTimeoutThenAcLineIsQueriedOncePerCsrAndKmdWaitIsUsedOnBothCsrs) {
+HWTEST_F(CommandListBatteryAwareHostSynchronizeTests, givenBatteryAwareHostSynchronizeEnabledAndAcLineDisconnectedAndPendingInOrderCounterAndCsrBeforeReassignmentWhenHostSynchronizeWithInfiniteTimeoutThenAcLineStatusIsCheckedOnBothCsrsAndKmdWaitIsUsedOnBothCsrs) {
     NEO::debugManager.flags.ExperimentalBatteryAwareHostSynchronize.set(1);
     auto commandList = createImmediateCmdList(NEO::QueueThrottle::MEDIUM, ZE_COMMAND_QUEUE_FLAG_IN_ORDER);
     ASSERT_NE(nullptr, commandList);
@@ -365,7 +402,7 @@ HWTEST_F(CommandListBatteryAwareHostSynchronizeTests, givenBatteryAwareHostSynch
     EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->hostSynchronize(std::numeric_limits<uint64_t>::max()));
     whiteBoxCmdList->csrBeforeReassignment = nullptr;
 
-    EXPECT_EQ(1u, csr->getAcLineConnectedCalled);
+    EXPECT_EQ(2u, csr->getAcLineConnectedCalled);
     EXPECT_EQ(1u, previousCsr->getAcLineConnectedCalled);
     ASSERT_EQ(1u, previousCsr->waitForTaskCountWithKmdNotifyInputParams.size());
     EXPECT_EQ(2u, previousCsr->waitForTaskCountWithKmdNotifyInputParams[0].taskCountToWait);

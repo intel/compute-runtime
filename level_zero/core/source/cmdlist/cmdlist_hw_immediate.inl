@@ -22,6 +22,7 @@
 #include "shared/source/helpers/engine_node_helper.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/helpers/in_order_cmd_helpers.h"
+#include "shared/source/helpers/kmd_notify_properties.h"
 #include "shared/source/helpers/state_base_address_helper.h"
 #include "shared/source/helpers/surface_format_info.h"
 #include "shared/source/memory_manager/internal_allocation_storage.h"
@@ -1809,10 +1810,16 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::hostSynchronize(uint6
     bool inOrderWaitAllowed = (isInOrderExecutionEnabled() && !this->inOrderWaitsDisabled && !tempAllocsCleanupRequired && this->latestFlushIsHostVisible && !this->isInOrderCounterSignalPending() && this->queueThrottle != NEO::QueueThrottle::LOW);
     const bool inOrderCounterDone = inOrderWaitAllowed && inOrderExecInfo->isCounterAlreadyDone(inOrderExecInfo->getCounterValue(), inOrderExecInfo->getAllocationOffset());
 
-    const bool batteryAwareWait = (NEO::debugManager.flags.ExperimentalBatteryAwareHostSynchronize.get() == 1) &&
+    const bool batteryAwareWait = (NEO::debugManager.flags.ExperimentalBatteryAwareHostSynchronize.get() != 0) &&
                                   (timeout == std::numeric_limits<uint64_t>::max()) &&
                                   (this->queueThrottle == NEO::QueueThrottle::MEDIUM);
-    const bool inOrderKmdWaitOnBattery = batteryAwareWait && inOrderWaitAllowed && !inOrderCounterDone && !mainQueueCsr->getAcLineConnected(true);
+    auto isOnBattery = [](NEO::CommandStreamReceiver *csrToCheck, TaskCountType taskCountToWait) {
+        const TagAddressType currentTag = *csrToCheck->getTagAddress();
+        const bool refreshAcLineStatus = (currentTag < taskCountToWait) && ((taskCountToWait - currentTag) > NEO::KmdNotifyConstants::minimumTaskCountDiffToCheckAcLine);
+        return !csrToCheck->getAcLineConnected(refreshAcLineStatus);
+    };
+
+    const bool inOrderKmdWaitOnBattery = batteryAwareWait && inOrderWaitAllowed && !inOrderCounterDone && isOnBattery(mainQueueCsr, mainQueueTaskCount);
     inOrderWaitAllowed &= !inOrderKmdWaitOnBattery;
 
     if (inOrderWaitAllowed && !inOrderCounterDone) {
@@ -1821,10 +1828,10 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::hostSynchronize(uint6
         const auto indefinitelyPoll = timeout == std::numeric_limits<uint64_t>::max();
 
         auto isKmdWaitOnBatteryRequired = [&](NEO::CommandStreamReceiver *csrToWait, TaskCountType taskCountToWait) {
-            if (!batteryAwareWait || csrToWait->testTaskCountReady(csrToWait->getTagAddress(), taskCountToWait)) {
+            if (!batteryAwareWait || csrToWait->isTagReached(csrToWait->getTagAddress(), taskCountToWait, false)) {
                 return false;
             }
-            return (inOrderKmdWaitOnBattery && (csrToWait == mainQueueCsr)) || !csrToWait->getAcLineConnected(true);
+            return isOnBattery(csrToWait, taskCountToWait);
         };
 
         auto waitOnQueue = [&](CommandQueue *queueToWait, TaskCountType taskCountToWait, NEO::CommandStreamReceiver *csrToWait, uint64_t timeoutNs) -> NEO::WaitStatus {
