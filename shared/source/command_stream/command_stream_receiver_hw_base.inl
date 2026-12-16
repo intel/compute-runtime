@@ -2470,6 +2470,9 @@ void CommandStreamReceiverHw<GfxFamily>::dispatchImmediateFlushClientBufferComma
             this->taskCount + 1,
             peekRootDeviceEnvironment(),
             args);
+    } else if (dispatchFlags.hasMidThreadPreemptionKernel && !isDirectSubmissionEnabled()) {
+        PipeControlArgs args = {};
+        MemorySynchronizationCommands<GfxFamily>::addSingleBarrier(epilogueCommandStream, args);
     }
 
     makeResident(*immediateCommandStream.getGraphicsAllocation());

@@ -306,6 +306,16 @@ HWTEST2_F(CommandListXe2AndLaterPreemptionTest, givenMidThreadPreemptionDeviceWh
     EXPECT_FALSE(commandList->hasMidThreadPreemptionKernel());
 }
 
+HWTEST2_F(CommandListXe2AndLaterPreemptionTest, givenMidThreadPreemptionDeviceWhenImmediateCommandListSubmitsKernelThenMidThreadPreemptionKernelIsNotTrackedForNextSubmission, Platforms) {
+    neoDevice->preemptionMode = NEO::PreemptionMode::MidThread;
+    ze_group_count_t groupCount{1, 1, 1};
+    CmdListKernelLaunchParams launchParams = {};
+
+    mockKernelImmData->kernelDescriptor->kernelAttributes.flags.requiresDisabledMidThreadPreemption = false;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandListImmediate->appendLaunchKernel(kernel->toHandle(), groupCount, nullptr, 0, nullptr, launchParams));
+    EXPECT_FALSE(commandListImmediate->hasMidThreadPreemptionKernel());
+}
+
 HWTEST2_F(CommandListXe2AndLaterPreemptionTest, givenMidThreadPreemptionAllocationOnDemandWhenExecutingCommandListsThenPreemptionStateIsProgrammedOnceOnFirstMidThreadPreemptionKernel, IsWithinXe2HpgCoreAndXe3Core) {
     using STATE_CONTEXT_DATA_BASE_ADDRESS = typename FamilyType::STATE_CONTEXT_DATA_BASE_ADDRESS;
     using STATE_SIP = typename FamilyType::STATE_SIP;

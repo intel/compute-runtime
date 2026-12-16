@@ -730,6 +730,7 @@ inline ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::executeCommand
     // save offset from immediate stream - even when not used to dispatch commands, can be used for epilogue
     this->cmdListCurrentStartOffset = this->commandContainer.getCommandStream()->getUsed();
     this->containsAnyKernel = false;
+    this->midThreadPreemptionKernelAppended = false;
     this->handlePostSubmissionState();
 
     if (NEO::debugManager.flags.LogKernelDispatchStats.get()) {

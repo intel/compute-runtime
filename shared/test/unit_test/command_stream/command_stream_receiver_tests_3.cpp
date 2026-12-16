@@ -1294,6 +1294,51 @@ HWTEST_F(CommandStreamReceiverHwTest, givenEpilogueStreamAvailableWhenFlushImmed
     commandStreamReceiver.getMemoryManager()->freeGraphicsMemoryImpl(commandBuffer);
 }
 
+HWTEST_F(CommandStreamReceiverHwTest, givenMidThreadPreemptionKernelWithoutTaskCountUpdateWhenFlushImmediateTaskCalledThenStallingPipeControlIsDispatchedOnlyWithoutDirectSubmission) {
+    using PIPE_CONTROL = typename FamilyType::PIPE_CONTROL;
+    auto &commandStreamReceiver = pDevice->getUltCommandStreamReceiver<FamilyType>();
+    auto heaplessPrologProgrammed = commandStreamReceiver.heaplessPrologProgrammed;
+
+    GraphicsAllocation *commandBuffer = commandStreamReceiver.getMemoryManager()->allocateGraphicsMemoryWithProperties(MockAllocationProperties{commandStreamReceiver.getRootDeviceIndex(), MemoryConstants::pageSize});
+    ASSERT_NE(nullptr, commandBuffer);
+    LinearStream epilogueStream(commandBuffer);
+
+    auto flushAndGetEpiloguePipeControls = [&](bool hasMidThreadPreemptionKernel, bool directSubmissionAvailable) {
+        commandStreamReceiver.directSubmissionAvailable = directSubmissionAvailable;
+        immediateFlushTaskFlags.hasMidThreadPreemptionKernel = hasMidThreadPreemptionKernel;
+        immediateFlushTaskFlags.optionalEpilogueCmdStream = &epilogueStream;
+        epilogueStream.replaceBuffer(commandBuffer->getUnderlyingBuffer(), commandBuffer->getUnderlyingBufferSize());
+
+        if (heaplessPrologProgrammed) {
+            commandStreamReceiver.flushImmediateTaskHeapless(commandStream, commandStream.getUsed(), immediateFlushTaskFlags, *pDevice);
+        } else {
+            commandStreamReceiver.flushImmediateTask(commandStream, commandStream.getUsed(), immediateFlushTaskFlags, *pDevice);
+        }
+
+        HardwareParse hwParser;
+        hwParser.parseCommands<FamilyType>(epilogueStream, 0);
+        std::vector<PIPE_CONTROL *> pipeControls;
+        for (auto &iterator : findAll<PIPE_CONTROL *>(hwParser.cmdList.begin(), hwParser.cmdList.end())) {
+            pipeControls.push_back(genCmdCast<PIPE_CONTROL *>(*iterator));
+        }
+        return pipeControls;
+    };
+
+    EXPECT_EQ(0u, flushAndGetEpiloguePipeControls(false, false).size());
+
+    commandStreamReceiver.directSubmission.reset(new MockDirectSubmissionHw<FamilyType, RenderDispatcher<FamilyType>>(commandStreamReceiver));
+    EXPECT_EQ(0u, flushAndGetEpiloguePipeControls(true, true).size());
+    commandStreamReceiver.directSubmission.reset();
+
+    auto pipeControls = flushAndGetEpiloguePipeControls(true, false);
+    ASSERT_EQ(1u, pipeControls.size());
+    auto pipeControl = pipeControls[0];
+    EXPECT_TRUE(pipeControl->getCommandStreamerStallEnable());
+    EXPECT_EQ(PIPE_CONTROL::POST_SYNC_OPERATION_NO_WRITE, pipeControl->getPostSyncOperation());
+
+    commandStreamReceiver.getMemoryManager()->freeGraphicsMemoryImpl(commandBuffer);
+}
+
 template <typename FamilyType>
 void enableSimulationChunkWriteTracking(UltCommandStreamReceiver<FamilyType> &commandStreamReceiver) {
     commandStreamReceiver.commandStreamReceiverType = CommandStreamReceiverType::tbx;

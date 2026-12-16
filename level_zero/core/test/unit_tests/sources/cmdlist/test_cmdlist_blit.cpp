@@ -6,6 +6,7 @@
  */
 
 #include "shared/source/command_stream/command_stream_receiver.h"
+#include "shared/source/direct_submission/dispatchers/render_dispatcher.h"
 #include "shared/source/helpers/blit_commands_helper.h"
 #include "shared/source/helpers/blit_properties.h"
 #include "shared/source/helpers/hw_info.h"
@@ -18,6 +19,7 @@
 #include "shared/test/common/helpers/unit_test_helper.h"
 #include "shared/test/common/libult/ult_command_stream_receiver.h"
 #include "shared/test/common/mocks/mock_allocations_list.h"
+#include "shared/test/common/mocks/mock_direct_submission_hw.h"
 #include "shared/test/common/mocks/mock_execution_environment.h"
 #include "shared/test/common/mocks/mock_gmm.h"
 #include "shared/test/common/mocks/mock_gmm_resource_info.h"
@@ -1693,6 +1695,12 @@ HWTEST2_F(AggregatedBcsSplitTests, givenCopyOffloadEnabledWhenAppendWithEventCal
 
     ze_result_t returnValue;
     auto computeCommandList = createCmdList(false);
+
+    auto computeCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(computeCommandList->getCsr(false));
+    auto directSubmission = std::make_unique<MockDirectSubmissionHw<FamilyType, RenderDispatcher<FamilyType>>>(*computeCsr);
+    ASSERT_TRUE(directSubmission->initialize(false));
+    computeCsr->directSubmission = std::move(directSubmission);
+    computeCsr->directSubmissionAvailable = true;
 
     auto ptr = allocHostMem();
 
