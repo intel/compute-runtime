@@ -1863,7 +1863,8 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::hostSynchronize(uint6
             }
 
             const int64_t timeoutInMicroSeconds = indefiniteWait ? 0 : static_cast<int64_t>(timeoutNs / 1000);
-            return csrToWait->waitForCompletionWithTimeout(NEO::WaitParams{indefiniteWait, !indefiniteWait, false, timeoutInMicroSeconds}, taskCountToWait);
+            const bool pollWithoutWaitFunction = indefiniteWait && (this->queueThrottle == NEO::QueueThrottle::HIGH);
+            return csrToWait->waitForCompletionWithTimeout(NEO::WaitParams{pollWithoutWaitFunction, !indefiniteWait, false, timeoutInMicroSeconds}, taskCountToWait);
         };
 
         auto waitStatus = NEO::WaitStatus::ready;

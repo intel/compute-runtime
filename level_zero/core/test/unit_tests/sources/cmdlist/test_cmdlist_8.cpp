@@ -2732,7 +2732,7 @@ HWTEST_F(ImmediateCommandListHostSynchronize, givenMaxTimeoutIsProvidedWaitParam
 
     auto waitParams = csr->latestWaitForCompletionWithTimeoutWaitParams;
     EXPECT_FALSE(waitParams.enableTimeout);
-    EXPECT_TRUE(waitParams.indefinitelyPoll);
+    EXPECT_FALSE(waitParams.indefinitelyPoll);
 
     EXPECT_EQ(0u, csr->waitForTaskCountWithKmdNotifyInputParams.size());
 }

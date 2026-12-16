@@ -126,8 +126,20 @@ HWTEST_F(CommandListThrottleHostSynchronizeTests, givenImmediateCommandListWithL
     EXPECT_EQ(NEO::QueueThrottle::LOW, csr->waitForTaskCountWithKmdNotifyInputParams[0].throttle);
 }
 
-HWTEST_F(CommandListThrottleHostSynchronizeTests, givenImmediateCommandListWithMediumThrottleWhenHostSynchronizeWithInfiniteTimeoutThenKmdWaitIsNotUsed) {
+HWTEST_F(CommandListThrottleHostSynchronizeTests, givenImmediateCommandListWithMediumThrottleWhenHostSynchronizeWithInfiniteTimeoutThenKmdWaitIsNotUsedAndWaitFunctionIsNotSkipped) {
     auto commandList = createImmediateCmdList(NEO::QueueThrottle::MEDIUM, 0);
+    ASSERT_NE(nullptr, commandList);
+    auto csr = prepareCsrForWait<FamilyType>(commandList.get());
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->hostSynchronize(std::numeric_limits<uint64_t>::max()));
+
+    EXPECT_EQ(0u, csr->waitForTaskCountWithKmdNotifyInputParams.size());
+    EXPECT_FALSE(csr->latestWaitForCompletionWithTimeoutWaitParams.indefinitelyPoll);
+    EXPECT_FALSE(csr->latestWaitForCompletionWithTimeoutWaitParams.enableTimeout);
+}
+
+HWTEST_F(CommandListThrottleHostSynchronizeTests, givenImmediateCommandListWithHighThrottleWhenHostSynchronizeWithInfiniteTimeoutThenKmdWaitIsNotUsedAndWaitFunctionIsSkipped) {
+    auto commandList = createImmediateCmdList(NEO::QueueThrottle::HIGH, 0);
     ASSERT_NE(nullptr, commandList);
     auto csr = prepareCsrForWait<FamilyType>(commandList.get());
 
@@ -236,7 +248,7 @@ HWTEST_F(CommandListBatteryAwareHostSynchronizeTests, givenBatteryAwareHostSynch
 
     EXPECT_EQ(0u, csr->getAcLineConnectedCalled);
     EXPECT_EQ(0u, csr->waitForTaskCountWithKmdNotifyInputParams.size());
-    EXPECT_TRUE(csr->latestWaitForCompletionWithTimeoutWaitParams.indefinitelyPoll);
+    EXPECT_FALSE(csr->latestWaitForCompletionWithTimeoutWaitParams.indefinitelyPoll);
 }
 
 HWTEST_F(CommandListBatteryAwareHostSynchronizeTests, givenDefaultBatteryAwareHostSynchronizeAndAcLineDisconnectedWhenHostSynchronizeWithInfiniteTimeoutThenKmdWaitWithMediumThrottleIsUsed) {
@@ -263,7 +275,7 @@ HWTEST_F(CommandListBatteryAwareHostSynchronizeTests, givenBatteryAwareHostSynch
     EXPECT_EQ(1u, csr->getAcLineConnectedCalled);
     EXPECT_FALSE(csr->getAcLineConnectedLastUpdateStatus);
     EXPECT_EQ(0u, csr->waitForTaskCountWithKmdNotifyInputParams.size());
-    EXPECT_TRUE(csr->latestWaitForCompletionWithTimeoutWaitParams.indefinitelyPoll);
+    EXPECT_FALSE(csr->latestWaitForCompletionWithTimeoutWaitParams.indefinitelyPoll);
 }
 
 HWTEST_F(CommandListBatteryAwareHostSynchronizeTests, givenBatteryAwareHostSynchronizeEnabledAndTaskCountLagAtAcLineCheckThresholdWhenHostSynchronizeWithInfiniteTimeoutThenCachedAcLineStatusIsUsed) {
