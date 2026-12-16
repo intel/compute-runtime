@@ -5,7 +5,6 @@
  *
  */
 
-#include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
 
@@ -42,7 +41,7 @@ class SysmanProductHelperFrequencyTestFixture : public SysmanDeviceFixture {
     void SetUp() override {
         SysmanDeviceFixture::SetUp();
         pSysfsAccess = std::make_unique<MockXeFrequencySysfsAccess>();
-        pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+        pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
         pSysmanKmdInterface = new MockSysmanKmdInterfaceXe(pLinuxSysmanImp->getSysmanProductHelper());
         pLinuxSysmanImp->pSysmanKmdInterface.reset(pSysmanKmdInterface);
         pLinuxSysmanImp->pSysfsAccess = pSysfsAccess.get();
@@ -273,10 +272,7 @@ TEST_P(SysmanProductHelperFrequencyTestFixtureBmgOrCri, GivenPwrbrkReasonReadFai
     EXPECT_EQ(0u, throttleReason & ZES_FREQ_THROTTLE_REASON_FLAG_PSU_ALERT);
 }
 
-using SysmanProductHelperFrequencyTestFixtureNotBmgOrCri = SysmanPlatformParamFixture<SysmanProductHelperFrequencyTestFixture>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperFrequencyTestFixtureNotBmgOrCri, IsNotBmgOrCri);
-
-TEST_P(SysmanProductHelperFrequencyTestFixtureNotBmgOrCri, GivenValidProductHelperInstanceWhenQueryingMediaDomainSupportThenCapabilityTableImageSupportIsReturned) {
+TEST_F(SysmanProductHelperFrequencyTestFixture, GivenValidProductHelperInstanceWhenQueryingMediaDomainSupportThenCapabilityTableImageSupportIsReturned) {
     auto &rootDeviceEnvironment = pLinuxSysmanImp->getParentSysmanDeviceImp()->getRootDeviceEnvironmentRef();
 
     rootDeviceEnvironment.getMutableHardwareInfo()->capabilityTable.supportsImages = false;
@@ -474,7 +470,7 @@ TEST_P(SysmanProductHelperFrequencyTestFixtureBmgOrCri, GivenValidFrequencyHandl
     }
 }
 
-TEST_P(SysmanProductHelperFrequencyTestFixtureBmgOrCri, GivenValidFrequencyHandleWhenCallingFrequencySetRangeOnMemoryDomainThenUnsupportedFeatureIsReturned) {
+TEST_F(SysmanProductHelperFrequencyTestFixture, GivenValidFrequencyHandleWhenCallingFrequencySetRangeOnMemoryDomainThenUnsupportedFeatureIsReturned) {
     auto subDeviceCount = pLinuxSysmanImp->getSubDeviceCount();
     ze_bool_t onSubdevice = (subDeviceCount == 0) ? false : true;
     uint32_t subdeviceId = 0;
@@ -802,7 +798,7 @@ TEST_F(SysmanProductHelperFrequencyTestFixtureBmg, GivenValidFrequencyHandleWhen
     }
 }
 
-TEST_P(SysmanProductHelperFrequencyTestFixtureNotBmgOrCri, GivenValidProductHelperInstanceWhenCallingFrequencyMethodsDirectlyForMemoryDomainThenUnsupportedFeatureIsReturned) {
+TEST_F(SysmanProductHelperFrequencyTestFixture, GivenValidProductHelperInstanceWhenCallingFrequencyMethodsDirectlyForMemoryDomainThenUnsupportedFeatureIsReturned) {
     double actual = 0.0;
     double voltage = 0.0;
     uint32_t subdeviceId = 0;
@@ -814,10 +810,7 @@ TEST_P(SysmanProductHelperFrequencyTestFixtureNotBmgOrCri, GivenValidProductHelp
               pSysmanProductHelper->getCurrentVoltage(pLinuxSysmanImp, ZES_FREQ_DOMAIN_MEMORY, subdeviceId, &voltage));
 }
 
-using SysmanDeviceFrequencyFixtureXeNotBmgOrCri = SysmanPlatformParamFixture<SysmanDeviceFrequencyFixtureXe>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanDeviceFrequencyFixtureXeNotBmgOrCri, IsNotBmgOrCri);
-
-TEST_P(SysmanDeviceFrequencyFixtureXeNotBmgOrCri, GivenComponentCountZeroWhenEnumeratingFrequencyHandlesThenNonZeroCountIsReturnedAndCallSucceeds) {
+TEST_F(SysmanDeviceFrequencyFixtureXe, GivenComponentCountZeroWhenEnumeratingFrequencyHandlesThenNonZeroCountIsReturnedAndCallSucceeds) {
     uint32_t count = 0U;
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceEnumFrequencyDomains(device->toHandle(), &count, nullptr));
@@ -833,7 +826,7 @@ TEST_P(SysmanDeviceFrequencyFixtureXeNotBmgOrCri, GivenComponentCountZeroWhenEnu
     }
 }
 
-TEST_P(SysmanDeviceFrequencyFixtureXeNotBmgOrCri, GivenComponentCountZeroAndValidPtrWhenEnumeratingFrequencyHandlesThenNonZeroCountAndNoHandlesAreReturnedAndCallSucceeds) {
+TEST_F(SysmanDeviceFrequencyFixtureXe, GivenComponentCountZeroAndValidPtrWhenEnumeratingFrequencyHandlesThenNonZeroCountAndNoHandlesAreReturnedAndCallSucceeds) {
     uint32_t count = 0U;
     zes_freq_handle_t handle = static_cast<zes_freq_handle_t>(0UL);
 
@@ -891,10 +884,7 @@ TEST_F(SysmanDeviceFrequencyFixtureXePvc, GivenValidFrequencyHandleAndCorrectCou
     }
 }
 
-using SysmanDeviceFrequencyFixtureXeAtLeastXe2HpgCore = SysmanPlatformParamFixture<SysmanDeviceFrequencyFixtureXe>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanDeviceFrequencyFixtureXeAtLeastXe2HpgCore, IsAtLeastXe2HpgCore);
-
-TEST_P(SysmanDeviceFrequencyFixtureXeAtLeastXe2HpgCore, GivenValidFrequencyLimitsWhenCallingFrequencySetRangeForFailures1ThenAPIExitsGracefully) {
+TEST_F(SysmanDeviceFrequencyFixtureXe, GivenValidFrequencyLimitsWhenCallingFrequencySetRangeForFailures1ThenAPIExitsGracefully) {
     auto subDeviceCount = pLinuxSysmanImp->getSubDeviceCount();
     ze_bool_t onSubdevice = (subDeviceCount == 0) ? false : true;
     uint32_t subdeviceId = 0;
@@ -911,7 +901,7 @@ TEST_P(SysmanDeviceFrequencyFixtureXeAtLeastXe2HpgCore, GivenValidFrequencyLimit
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, pFrequencyImp->frequencySetRange(&limits));
 }
 
-TEST_P(SysmanDeviceFrequencyFixtureXeAtLeastXe2HpgCore, GivenValidFrequencyLimitsWhenCallingFrequencySetRangeForFailuresThenAPIExitsGracefully) {
+TEST_F(SysmanDeviceFrequencyFixtureXe, GivenValidFrequencyLimitsWhenCallingFrequencySetRangeForFailuresThenAPIExitsGracefully) {
     auto subDeviceCount = pLinuxSysmanImp->getSubDeviceCount();
     ze_bool_t onSubdevice = (subDeviceCount == 0) ? false : true;
     uint32_t subdeviceId = 0;
@@ -928,7 +918,7 @@ TEST_P(SysmanDeviceFrequencyFixtureXeAtLeastXe2HpgCore, GivenValidFrequencyLimit
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, pFrequencyImp->frequencySetRange(&limits));
 }
 
-TEST_P(SysmanDeviceFrequencyFixtureXeAtLeastXe2HpgCore, GivenValidFrequencyHandleWhenCallingZesFrequencySetRangeThenVerifyZesFrequencySetRangeCallSucceeds) {
+TEST_F(SysmanDeviceFrequencyFixtureXe, GivenValidFrequencyHandleWhenCallingZesFrequencySetRangeThenVerifyZesFrequencySetRangeCallSucceeds) {
     auto handles = getFreqHandles(handleComponentCount);
     for (auto handle : handles) {
         const double startingMin = 900.0;
@@ -947,7 +937,7 @@ TEST_P(SysmanDeviceFrequencyFixtureXeAtLeastXe2HpgCore, GivenValidFrequencyHandl
     }
 }
 
-TEST_P(SysmanDeviceFrequencyFixtureXeAtLeastXe2HpgCore, GivenNegativeRangeWhenSetRangeIsCalledAndGettingDefaultMaxValueFailsThenNoFreqRangeIsInEffect) {
+TEST_F(SysmanDeviceFrequencyFixtureXe, GivenNegativeRangeWhenSetRangeIsCalledAndGettingDefaultMaxValueFailsThenNoFreqRangeIsInEffect) {
     auto handles = getFreqHandles(handleComponentCount);
     for (auto &handle : handles) {
         const double negativeMin = -1;
@@ -963,7 +953,7 @@ TEST_P(SysmanDeviceFrequencyFixtureXeAtLeastXe2HpgCore, GivenNegativeRangeWhenSe
     }
 }
 
-TEST_P(SysmanDeviceFrequencyFixtureXeAtLeastXe2HpgCore, GivenValidFrequencyHandleWhenCallingZesFrequencySetRangeThenVerifyCallSucceeds) {
+TEST_F(SysmanDeviceFrequencyFixtureXe, GivenValidFrequencyHandleWhenCallingZesFrequencySetRangeThenVerifyCallSucceeds) {
     auto handles = getFreqHandles(handleComponentCount);
     for (auto handle : handles) {
         const double startingMax = 600.0;

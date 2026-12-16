@@ -5,7 +5,6 @@
  *
  */
 
-#include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
 
@@ -82,9 +81,7 @@ static void copyFromMockContainer(void *buf, size_t count, off_t offset, off_t c
     memcpy(buf, containerBytes + (offset - containerOffset), count);
 }
 
-using SysmanDevicePowerFixtureXeBmg = SysmanPlatformFixture<SysmanDevicePowerFixtureXe, IGFX_BMG>;
-
-TEST_F(SysmanDevicePowerFixtureXeBmg, GivenVariousPowerLimitFileExistanceStatesWhenIsPowerModuleSupportedIsCalledForRootDeviceHandleThenCorrectSupportStatusIsReturnedForCardDomain) {
+TEST_F(SysmanDevicePowerFixtureXe, GivenVariousPowerLimitFileExistanceStatesWhenIsPowerModuleSupportedIsCalledForRootDeviceHandleThenCorrectSupportStatusIsReturnedForCardDomain) {
     // Loop through all combinations of the three boolean flags (false/true) for the file existence
     for (bool isEnergyCounterFilePresent : {false, true}) {
         for (bool isPmtBasedPowerSupported : {false, true}) {
@@ -162,7 +159,7 @@ TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceW
         std::string_view validOobmsmGuid = "";
         std::string_view validPunitGuid = "";
 
-        if (defaultHwInfo->platform.eProductFamily == IGFX_BMG) {
+        if (activeSysmanTestProduct == IGFX_BMG) {
             validOobmsmGuid = "0x5e2f8211";
             validPunitGuid = "0x1e2f8200";
         } else {
@@ -179,14 +176,14 @@ TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceW
         }
         return count;
     });
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_power_energy_counter_t energyCounter = {};
     auto result = pSysmanProductHelper->getPowerEnergyCounter(&energyCounter, pLinuxSysmanImp, ZES_POWER_DOMAIN_UNKNOWN, 0u);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
 }
 
 TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceWhenGettingPowerEnergyCounterAndNoTelemNodesAreAvailableThenFailureIsReturned) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_power_energy_counter_t energyCounter = {};
     auto result = pSysmanProductHelper->getPowerEnergyCounter(&energyCounter, pLinuxSysmanImp, ZES_POWER_DOMAIN_CARD, 0u);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -204,7 +201,7 @@ TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceW
         return count;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_power_energy_counter_t energyCounter = {};
     auto result = pSysmanProductHelper->getPowerEnergyCounter(&energyCounter, pLinuxSysmanImp, ZES_POWER_DOMAIN_CARD, 0u);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -227,7 +224,7 @@ TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceW
         return count;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_power_energy_counter_t energyCounter = {};
     auto result = pSysmanProductHelper->getPowerEnergyCounter(&energyCounter, pLinuxSysmanImp, ZES_POWER_DOMAIN_CARD, 0u);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -246,10 +243,10 @@ TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceW
         std::string_view validPunitGuid = "";
         ssize_t ret = count;
 
-        if (defaultHwInfo->platform.eProductFamily == IGFX_BMG) {
+        if (activeSysmanTestProduct == IGFX_BMG) {
             validOobmsmGuid = "0x5e2f8211";
             validPunitGuid = "0x1e2f8200";
-        } else if (defaultHwInfo->platform.eProductFamily == IGFX_CRI) {
+        } else if (activeSysmanTestProduct == IGFX_CRI) {
             validOobmsmGuid = "0x5e2fa230";
             validPunitGuid = "0x1e2fa030";
         }
@@ -307,12 +304,11 @@ TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceW
         return ret;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_power_energy_counter_t energyCounter = {};
-    while (readFailCount <= 3) {
+    for (readFailCount = 1; readFailCount <= 3; readFailCount++) {
         auto result = pSysmanProductHelper->getPowerEnergyCounter(&energyCounter, pLinuxSysmanImp, ZES_POWER_DOMAIN_CARD, 0u);
         EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
-        readFailCount++;
     }
 }
 
@@ -343,7 +339,7 @@ TEST_F(SysmanXeProductHelperPowerTestCri, GivenSysmanProductHelperInstanceWhenGe
         return count;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_power_energy_counter_t energyCounter = {};
     auto result = pSysmanProductHelper->getPowerEnergyCounter(&energyCounter, pLinuxSysmanImp, ZES_POWER_DOMAIN_MEMORY, 0u);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
@@ -449,10 +445,10 @@ static ssize_t mockPreadPunitEnergyCounters(int fd, void *buf, size_t count, off
     std::string_view validOobmsmGuid = "";
     std::string_view validPunitGuid = "";
 
-    if (defaultHwInfo->platform.eProductFamily == IGFX_BMG) {
+    if (activeSysmanTestProduct == IGFX_BMG) {
         validOobmsmGuid = "0x5e2f8211";
         validPunitGuid = "0x1e2f8200";
-    } else if (defaultHwInfo->platform.eProductFamily == IGFX_CRI) {
+    } else if (activeSysmanTestProduct == IGFX_CRI) {
         validOobmsmGuid = "0x5e2fa230";
         validPunitGuid = "0x1e2fa030";
     }
@@ -530,7 +526,7 @@ TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenValidPowerHandlesWhenGetting
             continue;
         }
 
-        const bool isCriMemoryDomain = (defaultHwInfo->platform.eProductFamily == IGFX_CRI) && (extProperties.domain == ZES_POWER_DOMAIN_MEMORY);
+        const bool isCriMemoryDomain = (sysmanHwInfo.platform.eProductFamily == IGFX_CRI) && (extProperties.domain == ZES_POWER_DOMAIN_MEMORY);
         const uint64_t expectedEnergyCounter = isCriMemoryDomain ? punitMockMemoryEnergyCounterInMicroJoules : punitMockEnergyCounterInMicroJoules;
         EXPECT_EQ(expectedEnergyCounter, energyCounter.energy);
         EXPECT_EQ(punitMockTimestampInMicroSeconds, energyCounter.timestamp);
@@ -578,7 +574,7 @@ TEST_F(SysmanXeProductHelperPowerTestCri, GivenPunitRev1WhenGettingPowerEnergyCo
     VariableBackup<bool> allowFakeDevicePathBackup(&NEO::SysCalls::allowFakeDevicePath, true);
     VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, &mockPreadPunitRev1EnergyCounters);
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     for (auto powerDomain : {ZES_POWER_DOMAIN_CARD, ZES_POWER_DOMAIN_PACKAGE}) {
         zes_power_energy_counter_t energyCounter = {};
         EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanProductHelper->getPowerEnergyCounter(&energyCounter, pLinuxSysmanImp, powerDomain, 0u));
@@ -625,7 +621,7 @@ TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenHwmonEnergyCounterNotReadabl
     }
 }
 
-TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenHwmonEnergyCounterReadableDuringInitAndReadFailsLaterWhenGettingPowerEnergyCounterForCardAndPackageDomainsThenErrorIsReturnedWithoutSwitchingToPmt) {
+TEST_F(SysmanXeProductHelperPowerTest, GivenHwmonEnergyCounterReadableDuringInitAndReadFailsLaterWhenGettingPowerEnergyCounterForCardAndPackageDomainsThenErrorIsReturnedWithoutSwitchingToPmt) {
     for (auto powerDomain : {ZES_POWER_DOMAIN_CARD, ZES_POWER_DOMAIN_PACKAGE}) {
         pFsAccess->energyCounterReadResult = ZE_RESULT_SUCCESS;
         auto pLinuxPowerImp = std::make_unique<XePublicLinuxPowerImp>(pOsSysman, false, 0, powerDomain);
@@ -635,7 +631,7 @@ TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenHwmonEnergyCounterReadableDu
     }
 }
 
-TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenHwmonEnergyCounterReadFailsAndPmtBasedPowerNotSupportedWhenGettingPowerEnergyCounterForCardAndPackageDomainsThenErrorIsReturned) {
+TEST_F(SysmanXeProductHelperPowerTest, GivenHwmonEnergyCounterReadFailsAndPmtBasedPowerNotSupportedWhenGettingPowerEnergyCounterForCardAndPackageDomainsThenErrorIsReturned) {
     pFsAccess->energyCounterReadResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
 
     for (auto powerDomain : {ZES_POWER_DOMAIN_CARD, ZES_POWER_DOMAIN_PACKAGE}) {
@@ -645,7 +641,7 @@ TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenHwmonEnergyCounterReadFailsA
     }
 }
 
-TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandlesWithPmtBasedPowerNotSupportedButSysfsReadSucceedsWhenGettingPowerEnergyCounterThenValidPowerReadingsRetrievedFromSysfsNode) {
+TEST_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandlesWithPmtBasedPowerNotSupportedButSysfsReadSucceedsWhenGettingPowerEnergyCounterThenValidPowerReadingsRetrievedFromSysfsNode) {
     std::vector<zes_power_domain_t> powerDomains = {ZES_POWER_DOMAIN_PACKAGE, ZES_POWER_DOMAIN_CARD};
     for (const auto &powerDomain : powerDomains) {
         zes_power_energy_counter_t energyCounter = {};
@@ -657,7 +653,7 @@ TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandlesWithPmtBasedPowe
     }
 }
 
-TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleForPowerDomainsAndSysfsReadResultsForSustainedPowerLimitWhenGetLimitsExtIsCalledThenProperResultsAreReturned) {
+TEST_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleForPowerDomainsAndSysfsReadResultsForSustainedPowerLimitWhenGetLimitsExtIsCalledThenProperResultsAreReturned) {
     pFsAccess->isCardBurstPowerLimitFilePresent = false;
     pFsAccess->isPackageBurstPowerLimitFilePresent = false;
     pFsAccess->isCardCriticalPowerLimitFilePresent = false;
@@ -697,7 +693,7 @@ TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleForPowerDomainsAn
     }
 }
 
-TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleForPowerDomainsAndSysfsWriteResultsForSustainedPowerLimitIntervalWhenSetLimitsExtIsCalledThenProperResultsAreReturned) {
+TEST_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleForPowerDomainsAndSysfsWriteResultsForSustainedPowerLimitIntervalWhenSetLimitsExtIsCalledThenProperResultsAreReturned) {
     pFsAccess->isCardBurstPowerLimitFilePresent = false;
     pFsAccess->isPackageBurstPowerLimitFilePresent = false;
     pFsAccess->isCardCriticalPowerLimitFilePresent = false;
@@ -733,7 +729,7 @@ TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleForPowerDomainsAn
     }
 }
 
-TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleForPowerDomainsAndSysfsReadResultsForBurstPowerLimitWhenGetLimitsExtIsCalledThenProperResultsAreReturned) {
+TEST_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleForPowerDomainsAndSysfsReadResultsForBurstPowerLimitWhenGetLimitsExtIsCalledThenProperResultsAreReturned) {
     pFsAccess->isCardSustainedPowerLimitFilePresent = false;
     pFsAccess->isPackageSustainedPowerLimitFilePresent = false;
     pFsAccess->isCardCriticalPowerLimitFilePresent = false;
@@ -773,7 +769,7 @@ TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleForPowerDomainsAn
     }
 }
 
-TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleForPowerDomainsAndSysfsWriteResultsForBurstPowerLimitIntervalWhenSetLimitsExtIsCalledThenProperResultsAreReturned) {
+TEST_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleForPowerDomainsAndSysfsWriteResultsForBurstPowerLimitIntervalWhenSetLimitsExtIsCalledThenProperResultsAreReturned) {
     pFsAccess->isCardSustainedPowerLimitFilePresent = false;
     pFsAccess->isPackageSustainedPowerLimitFilePresent = false;
     pFsAccess->isCardCriticalPowerLimitFilePresent = false;
@@ -809,7 +805,7 @@ TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleForPowerDomainsAn
     }
 }
 
-TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleForPowerDomainsAndSysfsReadResultsForPeakPowerLimitWhenGetLimitsExtIsCalledThenProperResultsAreReturned) {
+TEST_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleForPowerDomainsAndSysfsReadResultsForPeakPowerLimitWhenGetLimitsExtIsCalledThenProperResultsAreReturned) {
     pFsAccess->isCardSustainedPowerLimitFilePresent = false;
     pFsAccess->isPackageSustainedPowerLimitFilePresent = false;
     pFsAccess->isCardBurstPowerLimitFilePresent = false;
@@ -846,7 +842,7 @@ TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleForPowerDomainsAn
     }
 }
 
-TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleForPowerDomainsAndSysfsReadSucceedsForAllLimitsWhenGetLimitsExtIsCalledThenProperLimitValuesAreReturned) {
+TEST_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleForPowerDomainsAndSysfsReadSucceedsForAllLimitsWhenGetLimitsExtIsCalledThenProperLimitValuesAreReturned) {
 
     std::vector<zes_power_domain_t> powerDomains = {ZES_POWER_DOMAIN_CARD, ZES_POWER_DOMAIN_PACKAGE};
 
@@ -892,7 +888,7 @@ TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleForPowerDomainsAn
     }
 }
 
-TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleForPowerDomainAndSysfsWriteResultsForPowerLimitsWhenSetLimitsExtIsCalledThenProperResultsAreReturned) {
+TEST_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleForPowerDomainAndSysfsWriteResultsForPowerLimitsWhenSetLimitsExtIsCalledThenProperResultsAreReturned) {
     std::vector<zes_power_domain_t> powerDomains = {ZES_POWER_DOMAIN_CARD, ZES_POWER_DOMAIN_PACKAGE};
 
     for (auto powerDomain : powerDomains) {
@@ -962,7 +958,7 @@ TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleForPowerDomainAnd
     }
 }
 
-TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleWhenCallingGetPowerLimitsExtWithLimitedCountThenOnlyRequestedNumberOfLimitsAreReturned) {
+TEST_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleWhenCallingGetPowerLimitsExtWithLimitedCountThenOnlyRequestedNumberOfLimitsAreReturned) {
     std::vector<zes_power_domain_t> powerDomains = {ZES_POWER_DOMAIN_CARD, ZES_POWER_DOMAIN_PACKAGE};
 
     for (auto powerDomain : powerDomains) {
@@ -985,7 +981,7 @@ TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleWhenCallingGetPow
     }
 }
 
-TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleWhenCallingGetPowerLimitsExtWithCountGreaterThanAvailableThenAllAvailableLimitsAreReturned) {
+TEST_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleWhenCallingGetPowerLimitsExtWithCountGreaterThanAvailableThenAllAvailableLimitsAreReturned) {
     std::vector<zes_power_domain_t> powerDomains = {ZES_POWER_DOMAIN_CARD, ZES_POWER_DOMAIN_PACKAGE};
 
     for (auto powerDomain : powerDomains) {
@@ -1002,7 +998,7 @@ TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleWhenCallingGetPow
     }
 }
 
-TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleWhenCallingGetPowerLimitsExtWithLimitedCountAndOnlySustainedAvailableThenOnlyRequestedNumberOfLimitsAreReturned) {
+TEST_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleWhenCallingGetPowerLimitsExtWithLimitedCountAndOnlySustainedAvailableThenOnlyRequestedNumberOfLimitsAreReturned) {
     pFsAccess->isCardBurstPowerLimitFilePresent = false;
     pFsAccess->isPackageBurstPowerLimitFilePresent = false;
     pFsAccess->isCardCriticalPowerLimitFilePresent = false;
@@ -1034,7 +1030,7 @@ TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleWhenCallingGetPow
     }
 }
 
-TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleWhenCallingGetPowerLimitsExtWithLimitedCountAndOnlyBurstAvailableThenOnlyRequestedNumberOfLimitsAreReturned) {
+TEST_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleWhenCallingGetPowerLimitsExtWithLimitedCountAndOnlyBurstAvailableThenOnlyRequestedNumberOfLimitsAreReturned) {
     pFsAccess->isCardSustainedPowerLimitFilePresent = false;
     pFsAccess->isPackageSustainedPowerLimitFilePresent = false;
     pFsAccess->isCardCriticalPowerLimitFilePresent = false;
@@ -1066,7 +1062,7 @@ TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleWhenCallingGetPow
     }
 }
 
-TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleWhenCallingGetPowerLimitsExtWithLimitedCountAndOnlyPeakAvailableThenOnlyRequestedNumberOfLimitsAreReturned) {
+TEST_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleWhenCallingGetPowerLimitsExtWithLimitedCountAndOnlyPeakAvailableThenOnlyRequestedNumberOfLimitsAreReturned) {
     pFsAccess->isCardSustainedPowerLimitFilePresent = false;
     pFsAccess->isPackageSustainedPowerLimitFilePresent = false;
     pFsAccess->isCardBurstPowerLimitFilePresent = false;
@@ -1097,7 +1093,7 @@ TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleWhenCallingGetPow
     }
 }
 
-TEST_F(SysmanXeProductHelperPowerTestBmg, GivenValidPowerHandleWhenCallingGetPowerLimitsExtWithLimitedCountAndSustainedAndBurstAvailableThenOnlyRequestedNumberOfLimitsAreReturned) {
+TEST_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleWhenCallingGetPowerLimitsExtWithLimitedCountAndSustainedAndBurstAvailableThenOnlyRequestedNumberOfLimitsAreReturned) {
     pFsAccess->isCardCriticalPowerLimitFilePresent = false;
     pFsAccess->isPackageCriticalPowerLimitFilePresent = false;
 
@@ -1163,10 +1159,7 @@ TEST_F(SysmanXeProductHelperPowerTestCri, GivenDefaultPowerLimitReadFailsWhenCal
     }
 }
 
-using SysmanXeProductHelperPowerTestNotCRI = SysmanPlatformParamFixture<SysmanXeProductHelperPowerTest>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanXeProductHelperPowerTestNotCRI, IsNotCRI);
-
-TEST_P(SysmanXeProductHelperPowerTestNotCRI, GivenValidProductHelperHandleWhenCallingGetAndSetLimitsExt2ThenUnsupportedFeatureErrorIsReturned) {
+TEST_F(SysmanXeProductHelperPowerTest, GivenValidProductHelperHandleWhenCallingGetAndSetLimitsExt2ThenUnsupportedFeatureErrorIsReturned) {
     auto handles = getPowerHandles();
     for (auto handle : handles) {
         ASSERT_NE(nullptr, handle);
@@ -1410,22 +1403,16 @@ TEST_F(SysmanXeProductHelperPowerTestCri, GivenSysfsReadFailsWithVariousErrorCod
 }
 
 TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenValidProductHelperHandleWhenCheckingIfPmtBasedPowerIsSupportedThenTrueIsReturned) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     EXPECT_TRUE(pSysmanProductHelper->isPmtBasedPowerSupported());
 }
 
-using SysmanXeProductHelperPowerTestNotDg2BmgOrCri = SysmanPlatformParamFixture<SysmanXeProductHelperPowerTest>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanXeProductHelperPowerTestNotDg2BmgOrCri, IsNotDg2BmgOrCri);
-
-TEST_P(SysmanXeProductHelperPowerTestNotDg2BmgOrCri, GivenValidProductHelperHandleWhenCheckingIfPmtBasedPowerIsSupportedThenFalseIsReturned) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+TEST_F(SysmanXeProductHelperPowerTest, GivenValidProductHelperHandleWhenCheckingIfPmtBasedPowerIsSupportedThenFalseIsReturned) {
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     EXPECT_FALSE(pSysmanProductHelper->isPmtBasedPowerSupported());
 }
 
-using SysmanXeProductHelperPowerTestNotBmgOrCri = SysmanPlatformParamFixture<SysmanXeProductHelperPowerTest>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanXeProductHelperPowerTestNotBmgOrCri, IsNotBmgOrCri);
-
-TEST_P(SysmanXeProductHelperPowerTestNotBmgOrCri, GivenValidPowerHandleWhenCallingGetPowerUsageThenUnsupportedFeatureIsReturned) {
+TEST_F(SysmanXeProductHelperPowerTest, GivenValidPowerHandleWhenCallingGetPowerUsageThenUnsupportedFeatureIsReturned) {
     auto handles = getPowerHandles();
     for (auto handle : handles) {
         ASSERT_NE(nullptr, handle);
@@ -1437,7 +1424,7 @@ TEST_P(SysmanXeProductHelperPowerTestNotBmgOrCri, GivenValidPowerHandleWhenCalli
 }
 
 TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceWhenCallingGetPowerUsageAndNoTelemDataFoundThenUnsupportedFeatureIsReturned) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     uint32_t instantPower = 0u;
     uint32_t averagePower = 0u;
     auto result = pSysmanProductHelper->getPowerUsage(pLinuxSysmanImp, ZES_POWER_DOMAIN_CARD, &instantPower, &averagePower);
@@ -1456,7 +1443,7 @@ TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceW
         return count;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     uint32_t instantPower = 0u;
     uint32_t averagePower = 0u;
     auto result = pSysmanProductHelper->getPowerUsage(pLinuxSysmanImp, ZES_POWER_DOMAIN_CARD, &instantPower, &averagePower);
@@ -1480,7 +1467,7 @@ TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceW
         return count;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     uint32_t instantPower = 0u;
     uint32_t averagePower = 0u;
     auto result = pSysmanProductHelper->getPowerUsage(pLinuxSysmanImp, ZES_POWER_DOMAIN_CARD, &instantPower, &averagePower);
@@ -1503,7 +1490,7 @@ TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceW
         constexpr uint64_t accumPsysEnergyOffset = 52; // ACCUM_PSYS_ENERGY for CARD domain
         ssize_t ret = count;
 
-        if (defaultHwInfo->platform.eProductFamily == IGFX_BMG) {
+        if (activeSysmanTestProduct == IGFX_BMG) {
             validPunitGuid = "0x1e2f8201";
         } else {
             validPunitGuid = "0x1e2fa030";
@@ -1536,7 +1523,7 @@ TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceW
         return ret;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     uint32_t instantPower = 0u;
     uint32_t averagePower = 0u;
     for (readFailCount = 1; readFailCount <= 4; readFailCount++) {
@@ -1583,7 +1570,7 @@ TEST_F(SysmanXeProductHelperPowerTestCri, GivenSysmanProductHelperInstanceWhenCa
         return ret;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     uint32_t instantPower = 0u;
     uint32_t averagePower = 0u;
     for (readFailCount = 1; readFailCount <= 4; readFailCount++) {
@@ -1617,7 +1604,7 @@ TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceW
         constexpr uint64_t mockVramEnergyContainerE1 = (static_cast<uint64_t>(mockEnergyCounterE1) << 32) | mockEnergyCounterE1;
         constexpr uint64_t mockVramEnergyContainerE2 = (static_cast<uint64_t>(mockEnergyCounterE2) << 32) | mockEnergyCounterE2;
 
-        if (defaultHwInfo->platform.eProductFamily == IGFX_BMG) {
+        if (activeSysmanTestProduct == IGFX_BMG) {
             validPunitGuid = "0x1e2f8201";
         } else {
             validPunitGuid = "0x1e2fa030";
@@ -1655,7 +1642,7 @@ TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceW
         return count;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     uint32_t instantPower = 0u;
     uint32_t averagePower = 0u;
 
@@ -1681,7 +1668,7 @@ TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceW
             break;
         case ZES_POWER_DOMAIN_MEMORY:
             EXPECT_EQ(ZE_RESULT_SUCCESS, result);
-            if (defaultHwInfo->platform.eProductFamily == IGFX_BMG) {
+            if (sysmanHwInfo.platform.eProductFamily == IGFX_BMG) {
                 EXPECT_EQ(static_cast<uint32_t>(convertU13p3((instantPowerContainerValue >> 16) & 0xFFFF) * milliFactor), instantPower); // instantaneous memory power: bits [16:31]
                 EXPECT_EQ(expectedAveragePower, averagePower);                                                                           // average power from energy counter delta
             } else {
@@ -1695,7 +1682,7 @@ TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceW
             EXPECT_EQ(expectedAveragePower, averagePower);                                                                           // average power from energy counter delta
             break;
         case ZES_POWER_DOMAIN_GPU:
-            if (defaultHwInfo->platform.eProductFamily == IGFX_BMG) {
+            if (sysmanHwInfo.platform.eProductFamily == IGFX_BMG) {
                 EXPECT_EQ(ZE_RESULT_SUCCESS, result);
                 EXPECT_EQ(0u, instantPower);
                 EXPECT_EQ(expectedAveragePower, averagePower); // average power from energy counter delta
@@ -1727,7 +1714,7 @@ TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceW
         constexpr uint32_t mockEnergyCounterE1 = 0x10000;
         constexpr uint32_t mockEnergyCounterE2 = 0x18000;
 
-        if (defaultHwInfo->platform.eProductFamily == IGFX_BMG) {
+        if (activeSysmanTestProduct == IGFX_BMG) {
             validPunitGuid = "0x1e2f8201";
         } else {
             validPunitGuid = "0x1e2fa030";
@@ -1754,7 +1741,7 @@ TEST_P(SysmanXeProductHelperPowerTestBmgOrCri, GivenSysmanProductHelperInstanceW
         return count;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
 
     constexpr uint64_t instantPowerContainerValue = 0x5678ABCD12344321;
     constexpr uint32_t unsetPowerValue = 0xFFFFFFFFu;

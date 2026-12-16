@@ -5,10 +5,9 @@
  *
  */
 
-#include "shared/test/common/test_macros/hw_test.h"
+#include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
-#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/global_operations/linux/mock_global_operations.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 
@@ -83,10 +82,7 @@ TEST_F(SysmanGlobalOperationsHelperFixturePvc, GivenDeviceIsRepairedWhenCallingG
     EXPECT_EQ(ZES_REPAIR_STATUS_PERFORMED, deviceState.repaired);
 }
 
-using SysmanGlobalOperationsHelperFixtureNotPVC = SysmanPlatformParamFixture<SysmanGlobalOperationsHelperFixture>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanGlobalOperationsHelperFixtureNotPVC, IsNotPVC);
-
-TEST_P(SysmanGlobalOperationsHelperFixtureNotPVC, GivenDeviceIsRepairedWhenCallingGetDeviceStateThenZesResetReasonFlagRepairedIsReturned) {
+TEST_F(SysmanGlobalOperationsHelperFixture, GivenDeviceIsRepairedWhenCallingGetDeviceStateThenZesResetReasonFlagRepairedIsReturned) {
     pMockFwInterface->mockIfrStatus = true;
 
     zes_device_state_t deviceState = {};
@@ -103,7 +99,7 @@ TEST_F(SysmanGlobalOperationsHelperFixturePvc, GivenDeviceIsRepairedWhenCallingG
     EXPECT_EQ(ZES_REPAIR_STATUS_NOT_PERFORMED, deviceState.repaired);
 }
 
-TEST_P(SysmanGlobalOperationsHelperFixtureNotPVC, GivenDeviceIsRepairedWhenCallingGetDeviceStateAndFirmwareRepairStatusIsFalseThenZesResetReasonFlagRepairedIsNotReturned) {
+TEST_F(SysmanGlobalOperationsHelperFixture, GivenDeviceIsRepairedWhenCallingGetDeviceStateAndFirmwareRepairStatusIsFalseThenZesResetReasonFlagRepairedIsNotReturned) {
     pMockFwInterface->mockIfrStatus = false;
 
     zes_device_state_t deviceState = {};
@@ -112,7 +108,7 @@ TEST_P(SysmanGlobalOperationsHelperFixtureNotPVC, GivenDeviceIsRepairedWhenCalli
     EXPECT_EQ(ZES_REPAIR_STATUS_UNSUPPORTED, deviceState.repaired);
 }
 
-TEST_F(SysmanGlobalOperationsHelperFixture, GivenDeviceIsRepairedWhenCallingGetDeviceStateAndFirmwareRepairStatusFailsThenZesResetReasonFlagRepairedIsNotReturned) {
+TEST_F(SysmanGlobalOperationsHelperFixturePvc, GivenDeviceIsRepairedWhenCallingGetDeviceStateAndFirmwareRepairStatusFailsThenZesResetReasonFlagRepairedIsNotReturned) {
     pMockFwInterface->mockIfrError = ZE_RESULT_ERROR_UNKNOWN;
 
     zes_device_state_t deviceState = {};

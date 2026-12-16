@@ -63,10 +63,6 @@ TEST_F(ZesEccFixture, GivenValidSysmanHandleAndEccUnsupportedWhenCallingEccApisT
 }
 
 TEST_F(ZesEccFixture, GivenBdfChangedWhenCallingReInitThenCachedFwInterfaceIsRefreshedToTheNewInstance) {
-    // ECC only routes through the FwUtil when the product supports ecc configuration.
-    struct MockSysmanProductHelperEccSupported : L0::Sysman::SysmanProductHelperHw<IGFX_UNKNOWN> {
-        bool isEccConfigurationSupported() override { return true; }
-    };
     std::unique_ptr<SysmanProductHelper> pSysmanProductHelper = std::make_unique<MockSysmanProductHelperEccSupported>();
     std::swap(pLinuxSysmanImp->pSysmanProductHelper, pSysmanProductHelper);
 

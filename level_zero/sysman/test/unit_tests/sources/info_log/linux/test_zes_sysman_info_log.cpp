@@ -6,7 +6,6 @@
  */
 
 #include "shared/source/helpers/string.h"
-#include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
 
@@ -35,7 +34,7 @@ static constexpr uint64_t noTimeout = UINT64_MAX;
 // is never reached within a test, while staying well clear of a uint64 overflow when added to 'now'.
 static constexpr uint64_t largeTimeoutMs = 60ULL * 60ULL * 1000ULL;
 
-class SysmanInfoLogFixture : public ::testing::Test {
+class SysmanInfoLogFixture : public SysmanHwInfoTest {
   protected:
     void SetUp() override {
         allowFakeDevicePathBackup = true;
@@ -56,7 +55,7 @@ class SysmanInfoLogFixture : public ::testing::Test {
         execEnv = new NEO::ExecutionEnvironment();
         execEnv->prepareRootDeviceEnvironments(numRootDevices);
         for (auto i = 0u; i < execEnv->rootDeviceEnvironments.size(); i++) {
-            execEnv->rootDeviceEnvironments[i]->setHwInfoAndInitHelpers(NEO::defaultHwInfo.get());
+            initSysmanTestRootDeviceEnvironment(*execEnv->rootDeviceEnvironments[i], &sysmanHwInfo);
             execEnv->rootDeviceEnvironments[i]->osInterface = std::make_unique<NEO::OSInterface>();
             execEnv->rootDeviceEnvironments[i]->osInterface->setDriverModel(std::make_unique<SysmanMockDrm>(*execEnv->rootDeviceEnvironments[i]));
         }

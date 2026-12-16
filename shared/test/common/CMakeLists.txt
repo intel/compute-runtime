@@ -25,6 +25,7 @@ if(NOT MSVC)
                               ${NEO_SHARED_TEST_DIRECTORY}/common/helpers/memory_management.cpp
                               ${NEO_SHARED_TEST_DIRECTORY}/common/test_macros/test_excludes.cpp
                               ${NEO_SHARED_TEST_DIRECTORY}/common/test_macros/test_matcher_registry.cpp
+                              ${NEO_SHARED_TEST_DIRECTORY}/common/ult_watchdog_listener.cpp
                               PROPERTIES COMPILE_OPTIONS "-O2;-fno-lto"
   )
 endif()

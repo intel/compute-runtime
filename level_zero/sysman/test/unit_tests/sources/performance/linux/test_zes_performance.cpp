@@ -5,17 +5,15 @@
  *
  */
 
-#include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
-#include "shared/test/common/test_macros/hw_test.h"
+#include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/sysman/source/api/performance/linux/sysman_os_performance_imp.h"
 #include "level_zero/sysman/source/api/performance/sysman_performance.h"
 #include "level_zero/sysman/source/api/performance/sysman_performance_imp.h"
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper_hw.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
-#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/performance/linux/mock_sysfs_performance.h"
 
@@ -149,10 +147,7 @@ TEST_F(ZesPerformanceFixtureI915, GivenKmdInterfaceWhenGettingSysFsFilenamesForP
     EXPECT_STREQ(std::string(i915MediaFreqFactorScaleFileName0).c_str(), pSysmanKmdInterface->getSysfsFilePath(SysfsName::sysfsNamePerformanceMediaFrequencyFactorScale, 0, true).c_str());
 }
 
-using ZesPerformanceFixtureI915XeCore = SysmanPlatformParamFixture<ZesPerformanceFixtureI915>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(ZesPerformanceFixtureI915XeCore, IsXeCore);
-
-TEST_P(ZesPerformanceFixtureI915XeCore, GivenValidSysmanHandleWhenRetrievingPerfThenValidHandlesAreReturned) {
+TEST_F(ZesPerformanceFixtureI915, GivenValidSysmanHandleWhenRetrievingPerfThenValidHandlesAreReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsStat)> mockStat(&NEO::SysCalls::sysCallsStat, &mockStatSuccess);
 
@@ -174,7 +169,7 @@ TEST_P(ZesPerformanceFixtureI915XeCore, GivenValidSysmanHandleWhenRetrievingPerf
     EXPECT_EQ(count, mockI915HandleCount);
 }
 
-TEST_P(ZesPerformanceFixtureI915XeCore, GivenValidPerfHandleWhenGettingPerformancePropertiesThenValidPropertiesReturned) {
+TEST_F(ZesPerformanceFixtureI915, GivenValidPerfHandleWhenGettingPerformancePropertiesThenValidPropertiesReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsStat)> mockStat(&NEO::SysCalls::sysCallsStat, &mockStatSuccess);
 
@@ -202,7 +197,7 @@ TEST_F(ZesPerformanceFixtureI915, GivenBaseAndOtherDomainTypeWhenGettingPerfHand
     delete pLinuxPerformanceImp;
 }
 
-TEST_P(ZesPerformanceFixtureI915XeCore, GivenMediaDomainTypeWhenGettingPerfHandlesThenValidHandleIsRetrieved) {
+TEST_F(ZesPerformanceFixtureI915, GivenMediaDomainTypeWhenGettingPerfHandlesThenValidHandleIsRetrieved) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsStat)> mockStat(&NEO::SysCalls::sysCallsStat, &mockStatSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -252,9 +247,7 @@ TEST_F(ZesPerformanceFixtureI915, GivenValidPerfHandleAndPreadFailsWhenGettingPe
     EXPECT_EQ(count, mockCount);
 }
 
-using ZesPerformanceFixtureI915Pvc = SysmanPlatformFixture<ZesPerformanceFixtureI915, IGFX_PVC>;
-
-TEST_F(ZesPerformanceFixtureI915Pvc, GivenValidPerfHandleAndInvalidArgumentWhenSettingMediaConfigForProductFamilyPVCThenErrorIsReturned) {
+TEST_F(ZesPerformanceFixtureI915, GivenValidPerfHandleAndInvalidArgumentWhenSettingMediaConfigThenErrorIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsStat)> mockStat(&NEO::SysCalls::sysCallsStat, &mockStatSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -269,6 +262,8 @@ TEST_F(ZesPerformanceFixtureI915Pvc, GivenValidPerfHandleAndInvalidArgumentWhenS
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesPerformanceFactorGetProperties(handles[0], &properties));
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, zesPerformanceFactorSetConfig(handles[0], setFactor));
 }
+
+using ZesPerformanceFixtureI915Pvc = SysmanPlatformFixture<ZesPerformanceFixtureI915, IGFX_PVC>;
 
 TEST_F(ZesPerformanceFixtureI915Pvc, GivenValidPerfHandleWhenSettingMediaConfigAndGettingMediaConfigWhenProductFamilyIsPVCThenValidConfigIsReturned) {
 
@@ -330,10 +325,7 @@ TEST_F(ZesPerformanceFixtureXe, GivenKmdInterfaceWhenGettingSysFsFilenamesForPer
     EXPECT_STREQ(std::string(sysPwrBalanceFileName).c_str(), pSysmanKmdInterface->getSysfsFilePath(SysfsName::sysfsNamePerformanceSystemPowerBalance, 0, false).c_str());
 }
 
-using ZesPerformanceFixtureXeXeCore = SysmanPlatformParamFixture<ZesPerformanceFixtureXe>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(ZesPerformanceFixtureXeXeCore, IsXeCore);
-
-TEST_P(ZesPerformanceFixtureXeXeCore, GivenPerfFactorDomainsWhenGettingPerfHandlesThenVerifyPerfFactorIsNotSupported) {
+TEST_F(ZesPerformanceFixtureXe, GivenXeKmdInterfaceWhenGettingPerfHandlesThenVerifyPerfFactorIsNotSupported) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsStat)> mockStat(&NEO::SysCalls::sysCallsStat, &mockStatSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, &mockReadSuccess);
@@ -398,7 +390,7 @@ TEST_F(ZesPerformanceFixtureXe, GivenPerfFactorDomainsWhenGettingPerfHandlesThen
 using ZesProductHelperPerformanceTest = SysmanDeviceFixture;
 
 TEST_F(ZesProductHelperPerformanceTest, GivenPerformanceModuleWhenQueryingPerfFactorSupportedThenPerfFactorIsSupported) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     EXPECT_EQ(true, pSysmanProductHelper->isPerfFactorSupported());
 }
 

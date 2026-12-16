@@ -5,7 +5,6 @@
  *
  */
 
-#include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
 
@@ -80,14 +79,14 @@ static uint32_t toIeee754(float temperature) {
 }
 
 static uint32_t toSocTemperatureFormat(float temperature) {
-    return (defaultHwInfo->platform.eProductFamily == IGFX_CRI) ? toIeee754(temperature) : static_cast<uint32_t>(temperature);
+    return (activeSysmanTestProduct == IGFX_CRI) ? toIeee754(temperature) : static_cast<uint32_t>(temperature);
 }
 
 using SysmanProductHelperTemperatureTestDg1 = SysmanPlatformFixture<SysmanProductHelperTemperatureTest, IGFX_DG1>;
 
 TEST_F(SysmanProductHelperTemperatureTestDg1, GivenSysmanProductHelperInstanceAndNoTelemNodesAvailableWhenGettingGlobalTemperatureThenFailureIsReturned) {
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGlobalMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -95,7 +94,7 @@ TEST_F(SysmanProductHelperTemperatureTestDg1, GivenSysmanProductHelperInstanceAn
 
 TEST_F(SysmanProductHelperTemperatureTestDg1, GivenSysmanProductHelperInstanceAndNoTelemNodesAvailableWhenGettingGpuMaxTemperatureThenFailureIsReturned) {
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGpuMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -114,7 +113,7 @@ TEST_F(SysmanProductHelperTemperatureTestDg1, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGlobalMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
@@ -140,7 +139,7 @@ TEST_F(SysmanProductHelperTemperatureTestDg1, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGlobalMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -172,7 +171,7 @@ TEST_F(SysmanProductHelperTemperatureTestDg1, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGlobalMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
@@ -210,7 +209,7 @@ TEST_F(SysmanProductHelperTemperatureTestDg1, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGlobalMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
@@ -254,7 +253,7 @@ TEST_F(SysmanProductHelperTemperatureTestDg1, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGlobalMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
@@ -273,7 +272,7 @@ TEST_F(SysmanProductHelperTemperatureTestDg1, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGpuMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
@@ -299,7 +298,7 @@ TEST_F(SysmanProductHelperTemperatureTestDg1, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGpuMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -331,7 +330,7 @@ TEST_F(SysmanProductHelperTemperatureTestDg1, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGpuMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
@@ -341,7 +340,7 @@ using SysmanProductHelperTemperatureTestPvc = SysmanPlatformFixture<SysmanProduc
 
 TEST_F(SysmanProductHelperTemperatureTestPvc, GivenSysmanProductHelperInstanceAndNoTelemNodesAvailableWhenGettingGlobalTemperatureThenFailureIsReturned) {
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGlobalMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -349,7 +348,7 @@ TEST_F(SysmanProductHelperTemperatureTestPvc, GivenSysmanProductHelperInstanceAn
 
 TEST_F(SysmanProductHelperTemperatureTestPvc, GivenSysmanProductHelperInstanceAndNoTelemNodesAvailableWhenGettingGpuMaxTemperatureThenFailureIsReturned) {
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGpuMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -357,7 +356,7 @@ TEST_F(SysmanProductHelperTemperatureTestPvc, GivenSysmanProductHelperInstanceAn
 
 TEST_F(SysmanProductHelperTemperatureTestPvc, GivenSysmanProductHelperInstanceAndNoTelemNodesAvailableWhenGettingMemoryMaxTemperatureThenFailureIsReturned) {
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getMemoryMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -376,7 +375,7 @@ TEST_F(SysmanProductHelperTemperatureTestPvc, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGlobalMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
@@ -402,7 +401,7 @@ TEST_F(SysmanProductHelperTemperatureTestPvc, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGlobalMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -435,7 +434,7 @@ TEST_F(SysmanProductHelperTemperatureTestPvc, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGlobalMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
@@ -454,7 +453,7 @@ TEST_F(SysmanProductHelperTemperatureTestPvc, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGpuMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
@@ -480,7 +479,7 @@ TEST_F(SysmanProductHelperTemperatureTestPvc, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGpuMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -513,7 +512,7 @@ TEST_F(SysmanProductHelperTemperatureTestPvc, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGpuMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
@@ -532,7 +531,7 @@ TEST_F(SysmanProductHelperTemperatureTestPvc, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getMemoryMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
@@ -558,7 +557,7 @@ TEST_F(SysmanProductHelperTemperatureTestPvc, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getMemoryMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -591,37 +590,37 @@ TEST_F(SysmanProductHelperTemperatureTestPvc, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getMemoryMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
 }
 
 TEST_F(SysmanProductHelperTemperatureTestPvc, GivenValidHandleWhenQueryingMemoryTemperatureSupportThenTrueIsReturned) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     bool result = pSysmanProductHelper->isMemoryMaxTemperatureSupported();
     EXPECT_EQ(true, result);
 }
 
 using SysmanProductHelperTemperatureTestDg2 = SysmanPlatformFixture<SysmanProductHelperTemperatureTest, IGFX_DG2>;
 
-TEST_F(SysmanProductHelperTemperatureTestDg2, GivenSysmanProductHelperInstanceAndNoTelemNodesAvailableWhenGettingGlobalTemperatureThenFailureIsReturned) {
+TEST_F(SysmanProductHelperTemperatureTest, GivenSysmanProductHelperInstanceAndNoTelemNodesAvailableWhenGettingGlobalTemperatureThenFailureIsReturned) {
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGlobalMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
 }
 
-TEST_F(SysmanProductHelperTemperatureTestDg2, GivenSysmanProductHelperInstanceAndNoTelemNodesAvailableWhenGettingGpuMaxTemperatureThenFailureIsReturned) {
+TEST_F(SysmanProductHelperTemperatureTest, GivenSysmanProductHelperInstanceAndNoTelemNodesAvailableWhenGettingGpuMaxTemperatureThenFailureIsReturned) {
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGpuMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
 }
 
-TEST_F(SysmanProductHelperTemperatureTestDg2, GivenSysmanProductHelperInstanceAndGuidReadFailsWhenGettingGlobalTemperatureThenErrorIsReturned) {
+TEST_F(SysmanProductHelperTemperatureTest, GivenSysmanProductHelperInstanceAndGuidReadFailsWhenGettingGlobalTemperatureThenErrorIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSingleTelemetryNodesSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
     VariableBackup<int> mockErrno(&errno);
@@ -634,7 +633,7 @@ TEST_F(SysmanProductHelperTemperatureTestDg2, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGlobalMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
@@ -660,7 +659,7 @@ TEST_F(SysmanProductHelperTemperatureTestDg2, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGlobalMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -693,13 +692,13 @@ TEST_F(SysmanProductHelperTemperatureTestDg2, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGlobalMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
 }
 
-TEST_F(SysmanProductHelperTemperatureTestDg2, GivenSysmanProductHelperInstanceAndGuidReadFailsWhenGettingGpuMaxTemperatureThenErrorIsReturned) {
+TEST_F(SysmanProductHelperTemperatureTest, GivenSysmanProductHelperInstanceAndGuidReadFailsWhenGettingGpuMaxTemperatureThenErrorIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkMultiTelemetryNodesSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
     VariableBackup<int> mockErrno(&errno);
@@ -712,7 +711,7 @@ TEST_F(SysmanProductHelperTemperatureTestDg2, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGpuMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
@@ -738,7 +737,7 @@ TEST_F(SysmanProductHelperTemperatureTestDg2, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGpuMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -770,22 +769,22 @@ TEST_F(SysmanProductHelperTemperatureTestDg2, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGpuMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
 }
 
-TEST_F(SysmanProductHelperTemperatureTestDg2, GivenSysmanProductHelperInstanceWhenGettingMemoryMaxTemperatureThenUnSupportedIsReturned) {
+TEST_F(SysmanProductHelperTemperatureTest, GivenSysmanProductHelperInstanceWhenGettingMemoryMaxTemperatureThenUnSupportedIsReturned) {
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getMemoryMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
 }
 
-TEST_F(SysmanProductHelperTemperatureTestDg2, GivenValidHandleWhenQueryingMemoryTemperatureSupportThenFalseIsReturned) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+TEST_F(SysmanProductHelperTemperatureTest, GivenValidHandleWhenQueryingMemoryTemperatureSupportThenFalseIsReturned) {
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     bool result = pSysmanProductHelper->isMemoryMaxTemperatureSupported();
     EXPECT_EQ(false, result);
 }
@@ -794,25 +793,25 @@ using SysmanProductHelperTemperatureTestBmgOrCri = SysmanPlatformParamFixture<Sy
 SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperTemperatureTestBmgOrCri, IsBmgOrCri);
 
 TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInstanceWhenQueryingIsMemoryMaxTemperatureSupportedThenTrueIsReturned) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     EXPECT_TRUE(pSysmanProductHelper->isMemoryMaxTemperatureSupported());
 }
 
 using SysmanProductHelperTemperatureTestBmg = SysmanPlatformFixture<SysmanProductHelperTemperatureTest, IGFX_BMG>;
 
 TEST_F(SysmanProductHelperTemperatureTestBmg, GivenSysmanProductHelperInstanceWhenQueryingIsTemperatureReadFromSysfsSupportedThenTrueIsReturned) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     EXPECT_TRUE(pSysmanProductHelper->isTemperatureReadFromSysfsSupported());
 }
 
-TEST_F(SysmanProductHelperTemperatureTestDg2, GivenSysmanProductHelperInstanceWhenQueryingIsTemperatureReadFromSysfsSupportedThenFalseIsReturned) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+TEST_F(SysmanProductHelperTemperatureTest, GivenSysmanProductHelperInstanceWhenQueryingIsTemperatureReadFromSysfsSupportedThenFalseIsReturned) {
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     EXPECT_FALSE(pSysmanProductHelper->isTemperatureReadFromSysfsSupported());
 }
 
 TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInstanceAndNoTelemNodesAvailableWhenGettingGpuMaxTemperatureThenFailureIsReturned) {
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGpuMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -831,7 +830,7 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGpuMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -851,7 +850,7 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGpuMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -872,20 +871,21 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGpuMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
 }
 
 TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInstanceWhenGettingGpuMaxTemperatureThenValidValueIsReturned) {
-    static uint32_t rawGpuMaxTemperature = toSocTemperatureFormat(10.0f);
+    static uint32_t rawGpuMaxTemperature;
+    rawGpuMaxTemperature = toSocTemperatureFormat(10.0f);
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSingleTelemetryNodesSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, [](int fd, void *buf, size_t count, off_t offset) -> ssize_t {
         uint64_t telemOffset = 0;
         std::string validGuid = "";
-        if (defaultHwInfo->platform.eProductFamily == IGFX_CRI) {
+        if (activeSysmanTestProduct == IGFX_CRI) {
             validGuid = "0x5e2fa230";
         } else {
             validGuid = "0x5e2f8211";
@@ -901,7 +901,7 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGpuMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
@@ -910,7 +910,7 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
 
 TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInstanceAndNoTelemNodesAvailableWhenGettingMemoryMaxTemperatureThenFailureIsReturned) {
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getMemoryMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -929,7 +929,7 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getMemoryMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -949,7 +949,7 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getMemoryMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -970,7 +970,7 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getMemoryMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -983,7 +983,7 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
     VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, [](int fd, void *buf, size_t count, off_t offset) -> ssize_t {
         uint64_t telemOffset = 0;
         std::string validGuid = "";
-        if (defaultHwInfo->platform.eProductFamily == IGFX_CRI) {
+        if (activeSysmanTestProduct == IGFX_CRI) {
             validGuid = "0x5e2fa230";
         } else {
             validGuid = "0x5e2f8211";
@@ -999,7 +999,7 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getMemoryMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
@@ -1014,7 +1014,7 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
         uint64_t telemOffset = 0;
         std::string validGuid = "";
         long gpuMaxTemperatureKeyOffset = 0;
-        if (defaultHwInfo->platform.eProductFamily == IGFX_CRI) {
+        if (activeSysmanTestProduct == IGFX_CRI) {
             validGuid = "0x5e2fa230";
             gpuMaxTemperatureKeyOffset = 128;
         } else {
@@ -1036,14 +1036,15 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGlobalMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
 }
 
 TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInstanceWhenGettingGlobalMaxTemperatureAndGetMemoryMaxTemperatureFailsThenFailureIsReturned) {
-    static uint32_t rawGpuMaxTemperature = toSocTemperatureFormat(10.0f);
+    static uint32_t rawGpuMaxTemperature;
+    rawGpuMaxTemperature = toSocTemperatureFormat(10.0f);
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSingleTelemetryNodesSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
     VariableBackup<int> mockErrno(&errno);
@@ -1052,7 +1053,7 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
         std::string validGuid = "";
         long gpuMaxTemperatureKeyOffset = 0;
         long memoryMaxTemperatureKeyOffset = 0;
-        if (defaultHwInfo->platform.eProductFamily == IGFX_CRI) {
+        if (activeSysmanTestProduct == IGFX_CRI) {
             validGuid = "0x5e2fa230";
             gpuMaxTemperatureKeyOffset = 128;
             memoryMaxTemperatureKeyOffset = 132;
@@ -1078,25 +1079,27 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGlobalMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
 }
 
 TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInstanceWhenGettingGlobalMaxTemperatureThenValidValueIsReturned) {
-    static uint32_t rawGpuMaxTemperature = toSocTemperatureFormat(10.0f);
+    static int guidReadCount;
+    guidReadCount = 0;
+    static uint32_t rawGpuMaxTemperature;
+    rawGpuMaxTemperature = toSocTemperatureFormat(10.0f);
     static uint32_t memoryMaxTemperature = 20;
     static uint32_t vrTemperature[4] = {toIeee754(15.0f), toIeee754(25.0f), toIeee754(30.0f), toIeee754(35.0f)};
     static uint32_t vrTemperatureBmg[4] = {45, 25, 30, 35};
     // Sensor 1: 40 degree celsius, Sensor 2: 30 degree celsius
     static uint64_t ambientTemperature = packAmbientTemperatures(toIeee754(40.0f), toIeee754(30.0f));
 
-    auto readLinkFunc = (defaultHwInfo->platform.eProductFamily == IGFX_CRI) ? &mockReadLinkMultiTelemetryNodesSuccess : &mockReadLinkSingleTelemetryNodesSuccess;
+    auto readLinkFunc = (sysmanHwInfo.platform.eProductFamily == IGFX_CRI) ? &mockReadLinkMultiTelemetryNodesSuccess : &mockReadLinkSingleTelemetryNodesSuccess;
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, readLinkFunc);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, [](int fd, void *buf, size_t count, off_t offset) -> ssize_t {
-        static int guidReadCount = 0;
         uint64_t telemOffset = 0;
         std::string validGuid1 = "";
         std::string validGuid2 = "";
@@ -1105,7 +1108,7 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
         long vrTemp0Offset = -1, vrTemp1Offset = -1, vrTemp2Offset = -1, vrTemp3Offset = -1;
         long ambTempOffset = -1;
 
-        if (defaultHwInfo->platform.eProductFamily == IGFX_CRI) {
+        if (activeSysmanTestProduct == IGFX_CRI) {
             validGuid1 = "0x1e2fa030"; // VR and ambient temps
             validGuid2 = "0x5e2fa230"; // SOC and VRAM temps
             gpuMaxTemperatureKeyOffset = 128;
@@ -1131,7 +1134,7 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
         } else if (fd == 5) {
             // For CRI: Alternate between two GUIDs since data is in different nodes
             // For BMG: Always return same GUID since all temp data is in one node
-            if (defaultHwInfo->platform.eProductFamily == IGFX_CRI) {
+            if (activeSysmanTestProduct == IGFX_CRI) {
                 if (guidReadCount % 2 == 0) {
                     memcpy(buf, validGuid1.data(), count);
                 } else {
@@ -1147,13 +1150,13 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
             } else if (offset == memoryMaxTemperatureKeyOffset) {
                 memcpy(buf, &memoryMaxTemperature, count);
             } else if (offset == vrTemp0Offset) {
-                memcpy(buf, (defaultHwInfo->platform.eProductFamily == IGFX_CRI) ? &vrTemperature[0] : &vrTemperatureBmg[0], count);
+                memcpy(buf, (activeSysmanTestProduct == IGFX_CRI) ? &vrTemperature[0] : &vrTemperatureBmg[0], count);
             } else if (offset == vrTemp1Offset) {
-                memcpy(buf, (defaultHwInfo->platform.eProductFamily == IGFX_CRI) ? &vrTemperature[1] : &vrTemperatureBmg[1], count);
+                memcpy(buf, (activeSysmanTestProduct == IGFX_CRI) ? &vrTemperature[1] : &vrTemperatureBmg[1], count);
             } else if (offset == vrTemp2Offset) {
-                memcpy(buf, (defaultHwInfo->platform.eProductFamily == IGFX_CRI) ? &vrTemperature[2] : &vrTemperatureBmg[2], count);
+                memcpy(buf, (activeSysmanTestProduct == IGFX_CRI) ? &vrTemperature[2] : &vrTemperatureBmg[2], count);
             } else if (offset == vrTemp3Offset) {
-                memcpy(buf, (defaultHwInfo->platform.eProductFamily == IGFX_CRI) ? &vrTemperature[3] : &vrTemperatureBmg[3], count);
+                memcpy(buf, (activeSysmanTestProduct == IGFX_CRI) ? &vrTemperature[3] : &vrTemperatureBmg[3], count);
             } else if (offset == ambTempOffset) {
                 memcpy(buf, &ambientTemperature, count);
             }
@@ -1162,11 +1165,11 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGlobalMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
-    if (defaultHwInfo->platform.eProductFamily == IGFX_CRI) {
+    if (sysmanHwInfo.platform.eProductFamily == IGFX_CRI) {
         EXPECT_EQ(40.0, temperature);
     } else {
         EXPECT_EQ(45.0, temperature); // BMG uses 45 as raw VR0 value
@@ -1174,15 +1177,17 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
 }
 
 TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInstanceWhenGettingGlobalMaxTemperatureAndgetVoltageRegulatorTemperatureFailsThenFailureIsReturned) {
-    static uint32_t rawGpuMaxTemperature = toSocTemperatureFormat(10.0f);
+    static int guidReadCount;
+    guidReadCount = 0;
+    static uint32_t rawGpuMaxTemperature;
+    rawGpuMaxTemperature = toSocTemperatureFormat(10.0f);
     static uint32_t memoryMaxTemperature = 20;
 
-    auto readLinkFunc = (defaultHwInfo->platform.eProductFamily == IGFX_CRI) ? &mockReadLinkMultiTelemetryNodesSuccess : &mockReadLinkSingleTelemetryNodesSuccess;
+    auto readLinkFunc = (sysmanHwInfo.platform.eProductFamily == IGFX_CRI) ? &mockReadLinkMultiTelemetryNodesSuccess : &mockReadLinkSingleTelemetryNodesSuccess;
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, readLinkFunc);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
     VariableBackup<int> mockErrno(&errno);
     VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, [](int fd, void *buf, size_t count, off_t offset) -> ssize_t {
-        static int guidReadCount = 0;
         uint64_t telemOffset = 0;
         std::string validGuid1 = "";
         std::string validGuid2 = "";
@@ -1190,7 +1195,7 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
         long memoryMaxTemperatureKeyOffset = 0;
         long vrTempOffset = 0;
 
-        if (defaultHwInfo->platform.eProductFamily == IGFX_CRI) {
+        if (activeSysmanTestProduct == IGFX_CRI) {
             validGuid1 = "0x1e2fa030";
             validGuid2 = "0x5e2fa230";
             gpuMaxTemperatureKeyOffset = 128;
@@ -1207,7 +1212,7 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
         if (fd == 4) {
             memcpy(buf, &telemOffset, count);
         } else if (fd == 5) {
-            if (defaultHwInfo->platform.eProductFamily == IGFX_CRI) {
+            if (activeSysmanTestProduct == IGFX_CRI) {
                 if (guidReadCount % 2 == 0) {
                     memcpy(buf, validGuid1.data(), count);
                 } else {
@@ -1231,7 +1236,7 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGlobalMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
@@ -1241,7 +1246,8 @@ using SysmanProductHelperTemperatureTestCri = SysmanPlatformFixture<SysmanProduc
 
 TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceWhenGettingGlobalMaxTemperatureAndgetGpuBoardTemperatureFailsThenFailureIsReturned) {
     VariableBackup<int> mockErrno(&errno);
-    static uint32_t rawGpuMaxTemperature = toSocTemperatureFormat(10.0f);
+    static uint32_t rawGpuMaxTemperature;
+    rawGpuMaxTemperature = toSocTemperatureFormat(10.0f);
     static uint32_t memoryMaxTemperature = 20;
     static uint32_t vrTemperature[4] = {toIeee754(15.0f), toIeee754(25.0f), toIeee754(30.0f), toIeee754(35.0f)};
 
@@ -1297,14 +1303,17 @@ TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceWh
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGlobalMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
 }
 
 TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenValidTemperatureHandleWhenZesGetTemperatureStateIsCalledThenValidTemperatureValueForEachSensorTypeIsReturned) {
-    static uint32_t rawGpuMaxTemperature = toSocTemperatureFormat(10.0f);
+    static int guidReadCount;
+    guidReadCount = 0;
+    static uint32_t rawGpuMaxTemperature;
+    rawGpuMaxTemperature = toSocTemperatureFormat(10.0f);
     static uint32_t memoryMaxTemperature = 20;
     static uint32_t vrTemperature[4] = {toIeee754(15.0f), toIeee754(25.0f), toIeee754(30.0f), toIeee754(35.0f)};
     static uint32_t vrTemperatureBmg[4] = {45, 25, 30, 35};
@@ -1312,13 +1321,12 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenValidTemperatureHandleWh
     static uint32_t compositeTemperatureRaw = std::bit_cast<uint32_t>(compositeTemperature);
     static uint64_t ambientTemperature = packAmbientTemperatures(toIeee754(40.0f), toIeee754(30.0f));
 
-    auto readLinkFunc = (defaultHwInfo->platform.eProductFamily == IGFX_CRI) ? &mockReadLinkMultiTelemetryNodesSuccess : &mockReadLinkSingleTelemetryNodesSuccess;
+    auto readLinkFunc = (sysmanHwInfo.platform.eProductFamily == IGFX_CRI) ? &mockReadLinkMultiTelemetryNodesSuccess : &mockReadLinkSingleTelemetryNodesSuccess;
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, readLinkFunc);
     VariableBackup<decltype(NEO::SysCalls::sysCallsStat)> mockStat(&NEO::SysCalls::sysCallsStat, &mockStatSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
     VariableBackup<bool> allowFakeDevicePathBackup(&NEO::SysCalls::allowFakeDevicePath, true);
     VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, [](int fd, void *buf, size_t count, off_t offset) -> ssize_t {
-        static int guidReadCount = 0;
         uint64_t telemOffset = 0;
         std::string validGuid1 = "";
         std::string validGuid2 = "";
@@ -1328,7 +1336,7 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenValidTemperatureHandleWh
         long vrTemp0Offset = -1, vrTemp1Offset = -1, vrTemp2Offset = -1, vrTemp3Offset = -1;
         long ambTempOffset = -1;
 
-        if (defaultHwInfo->platform.eProductFamily == IGFX_CRI) {
+        if (activeSysmanTestProduct == IGFX_CRI) {
             validGuid1 = "0x1e2fa030";
             validGuid2 = "0x5e2fa230";
             gpuMaxTemperatureKeyOffset = 128;
@@ -1355,7 +1363,7 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenValidTemperatureHandleWh
         } else if (fd == 5) {
             // For CRI: Alternate between two GUIDs since data is in different nodes
             // For BMG: Always return same GUID since all temp data is in one node
-            if (defaultHwInfo->platform.eProductFamily == IGFX_CRI) {
+            if (activeSysmanTestProduct == IGFX_CRI) {
                 if (guidReadCount % 2 == 0) {
                     memcpy(buf, validGuid1.data(), count);
                 } else {
@@ -1371,13 +1379,13 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenValidTemperatureHandleWh
             } else if (offset == memoryMaxTemperatureKeyOffset) {
                 memcpy(buf, &memoryMaxTemperature, count);
             } else if (offset == vrTemp0Offset) {
-                memcpy(buf, (defaultHwInfo->platform.eProductFamily == IGFX_CRI) ? &vrTemperature[0] : &vrTemperatureBmg[0], count);
+                memcpy(buf, (activeSysmanTestProduct == IGFX_CRI) ? &vrTemperature[0] : &vrTemperatureBmg[0], count);
             } else if (offset == vrTemp1Offset) {
-                memcpy(buf, (defaultHwInfo->platform.eProductFamily == IGFX_CRI) ? &vrTemperature[1] : &vrTemperatureBmg[1], count);
+                memcpy(buf, (activeSysmanTestProduct == IGFX_CRI) ? &vrTemperature[1] : &vrTemperatureBmg[1], count);
             } else if (offset == vrTemp2Offset) {
-                memcpy(buf, (defaultHwInfo->platform.eProductFamily == IGFX_CRI) ? &vrTemperature[2] : &vrTemperatureBmg[2], count);
+                memcpy(buf, (activeSysmanTestProduct == IGFX_CRI) ? &vrTemperature[2] : &vrTemperatureBmg[2], count);
             } else if (offset == vrTemp3Offset) {
-                memcpy(buf, (defaultHwInfo->platform.eProductFamily == IGFX_CRI) ? &vrTemperature[3] : &vrTemperatureBmg[3], count);
+                memcpy(buf, (activeSysmanTestProduct == IGFX_CRI) ? &vrTemperature[3] : &vrTemperatureBmg[3], count);
             } else if (offset == ambTempOffset) {
                 memcpy(buf, &ambientTemperature, count);
             } else if (offset == compositeTempOffset) {
@@ -1392,7 +1400,7 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenValidTemperatureHandleWh
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
     // CRI: 1 Global + 1 GPU + 1 Memory + 1 VR Max + 1 GPU Board Max + 4 VR + 2 GPU Board + 1 Composite = 12 handles
     // BMG: 1 Global + 1 GPU + 1 Memory + 1 VR Max + 4 VR = 8 handles
-    uint32_t expectedCount = (defaultHwInfo->platform.eProductFamily == IGFX_CRI) ? 12u : 8u;
+    uint32_t expectedCount = (sysmanHwInfo.platform.eProductFamily == IGFX_CRI) ? 12u : 8u;
     EXPECT_EQ(count, expectedCount);
 
     uint32_t testcount = count + 1;
@@ -1423,14 +1431,14 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenValidTemperatureHandleWh
         } else if (properties.type == ZES_TEMP_SENSORS_GLOBAL) {
             ASSERT_EQ(ZE_RESULT_SUCCESS, zesTemperatureGetState(handle, &temperature));
             // BMG: max(gpu=10, mem=20, vr=45) = 45 (VR0=45 raw for BMG)
-            if (defaultHwInfo->platform.eProductFamily == IGFX_CRI) {
+            if (sysmanHwInfo.platform.eProductFamily == IGFX_CRI) {
                 EXPECT_EQ(40.0, temperature);
             } else {
                 EXPECT_EQ(45.0, temperature); // BMG includes VR max (45)
             }
         } else if (properties.type == ZES_TEMP_SENSORS_VOLTAGE_REGULATOR) {
             ASSERT_EQ(ZE_RESULT_SUCCESS, zesTemperatureGetState(handle, &temperature));
-            EXPECT_EQ((defaultHwInfo->platform.eProductFamily == IGFX_CRI) ? 35.0 : 45.0, temperature);
+            EXPECT_EQ((sysmanHwInfo.platform.eProductFamily == IGFX_CRI) ? 35.0 : 45.0, temperature);
         } else if (properties.type == ZES_TEMP_SENSORS_GPU_BOARD) {
             ASSERT_EQ(ZE_RESULT_SUCCESS, zesTemperatureGetState(handle, &temperature));
             EXPECT_EQ(40.0, temperature);
@@ -1448,14 +1456,14 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenValidTemperatureHandleWh
 
     // Each voltage regulator sensor reports its own value
     std::vector<double> expectedVrTemperatures = {};
-    if (defaultHwInfo->platform.eProductFamily == IGFX_CRI) {
+    if (sysmanHwInfo.platform.eProductFamily == IGFX_CRI) {
         expectedVrTemperatures = {15.0, 25.0, 30.0, 35.0};
     } else {
         expectedVrTemperatures = {45.0, 25.0, 30.0, 35.0};
     }
     EXPECT_EQ(vrTemperatures, expectedVrTemperatures);
 
-    if (defaultHwInfo->platform.eProductFamily == IGFX_CRI) {
+    if (sysmanHwInfo.platform.eProductFamily == IGFX_CRI) {
         std::vector<double> expectedGpuBoardTemperatures = {40.0, 30.0};
         EXPECT_EQ(gpuBoardTemperatures, expectedGpuBoardTemperatures);
     } else {
@@ -1466,7 +1474,7 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenValidTemperatureHandleWh
 // CRI Temperature Tests
 
 TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceWhenQueryingGuidToKeyOffsetMapThenValidMapIsReturned) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     auto pGuidToKeyOffsetMap = pSysmanProductHelper->getGuidToKeyOffsetMap();
     ASSERT_NE(nullptr, pGuidToKeyOffsetMap);
     EXPECT_GT(pGuidToKeyOffsetMap->size(), 0u);
@@ -1474,7 +1482,7 @@ TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceWh
 
 TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceAndNoTelemNodesAvailableWhenGettingGpuMaxTemperatureThenFailureIsReturned) {
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGpuMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -1482,7 +1490,7 @@ TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceAn
 
 TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceAndNoTelemNodesAvailableWhenGettingMemoryMaxTemperatureThenFailureIsReturned) {
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getMemoryMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -1510,7 +1518,7 @@ TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGpuMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
@@ -1518,7 +1526,7 @@ TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceAn
 
 TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInstanceAndNoTelemNodesAvailableWhenGettingGlobalMaxTemperatureThenFailureIsReturned) {
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGlobalMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -1526,7 +1534,7 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
 
 TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInstanceAndNoTelemNodesAvailableWhenGettingVRTemperatureThenFailureIsReturned) {
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getVoltageRegulatorTemperature(pLinuxSysmanImp, &temperature, subdeviceId, 0u);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -1536,7 +1544,7 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
 
 TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceAndNoTelemNodesAvailableWhenGettingGpuBoardTemperatureThenFailureIsReturned) {
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGpuBoardTemperature(pLinuxSysmanImp, &temperature, subdeviceId, 0u);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -1557,7 +1565,7 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getVoltageRegulatorTemperature(pLinuxSysmanImp, &temperature, subdeviceId, 0u);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -1576,7 +1584,7 @@ TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGpuBoardTemperature(pLinuxSysmanImp, &temperature, subdeviceId, 0u);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -1596,7 +1604,7 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getVoltageRegulatorTemperature(pLinuxSysmanImp, &temperature, subdeviceId, 0u);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -1616,7 +1624,7 @@ TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGpuBoardTemperature(pLinuxSysmanImp, &temperature, subdeviceId, 0u);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -1637,7 +1645,7 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getVoltageRegulatorTemperature(pLinuxSysmanImp, &temperature, subdeviceId, 0u);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -1658,7 +1666,7 @@ TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGpuBoardTemperature(pLinuxSysmanImp, &temperature, subdeviceId, 0u);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -1668,7 +1676,7 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
     static uint32_t mockVrTemperature[4] = {toIeee754(45.5f), toIeee754(50.0f), toIeee754(55.0f), toIeee754(60.25f)};
     static uint32_t mockVrTemperatureBmg[4] = {45, 50, 55, 60}; // BMG values: all raw values
 
-    auto readLinkFunc = (defaultHwInfo->platform.eProductFamily == IGFX_CRI) ? &mockReadLinkSingleTelemetryNodesSuccess : &mockReadLinkSingleTelemetryNodesSuccess;
+    auto readLinkFunc = (sysmanHwInfo.platform.eProductFamily == IGFX_CRI) ? &mockReadLinkSingleTelemetryNodesSuccess : &mockReadLinkSingleTelemetryNodesSuccess;
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, readLinkFunc);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, [](int fd, void *buf, size_t count, off_t offset) -> ssize_t {
@@ -1676,7 +1684,7 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
         std::string validGuid = "";
         long vr0Offset = -1, vr1Offset = -1, vr2Offset = -1, vr3Offset = -1;
 
-        if (defaultHwInfo->platform.eProductFamily == IGFX_CRI) {
+        if (activeSysmanTestProduct == IGFX_CRI) {
             validGuid = "0x1e2fa030";
             vr0Offset = 224;
             vr1Offset = 228;
@@ -1697,24 +1705,24 @@ TEST_P(SysmanProductHelperTemperatureTestBmgOrCri, GivenSysmanProductHelperInsta
             memcpy(buf, validGuid.data(), count);
         } else if (fd == 6) {
             if (offset == vr0Offset) {
-                memcpy(buf, (defaultHwInfo->platform.eProductFamily == IGFX_CRI) ? &mockVrTemperature[0] : &mockVrTemperatureBmg[0], count);
+                memcpy(buf, (activeSysmanTestProduct == IGFX_CRI) ? &mockVrTemperature[0] : &mockVrTemperatureBmg[0], count);
             } else if (offset == vr1Offset) {
-                memcpy(buf, (defaultHwInfo->platform.eProductFamily == IGFX_CRI) ? &mockVrTemperature[1] : &mockVrTemperatureBmg[1], count);
+                memcpy(buf, (activeSysmanTestProduct == IGFX_CRI) ? &mockVrTemperature[1] : &mockVrTemperatureBmg[1], count);
             } else if (offset == vr2Offset) {
-                memcpy(buf, (defaultHwInfo->platform.eProductFamily == IGFX_CRI) ? &mockVrTemperature[2] : &mockVrTemperatureBmg[2], count);
+                memcpy(buf, (activeSysmanTestProduct == IGFX_CRI) ? &mockVrTemperature[2] : &mockVrTemperatureBmg[2], count);
             } else if (offset == vr3Offset) {
-                memcpy(buf, (defaultHwInfo->platform.eProductFamily == IGFX_CRI) ? &mockVrTemperature[3] : &mockVrTemperatureBmg[3], count);
+                memcpy(buf, (activeSysmanTestProduct == IGFX_CRI) ? &mockVrTemperature[3] : &mockVrTemperatureBmg[3], count);
             }
         }
         return count;
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
 
     // Each voltage regulator sensor is queried individually and reports its own value
     // BMG: All VR temperatures are raw values read directly from 32-bit registers
-    std::vector<double> expectedTemperatures = (defaultHwInfo->platform.eProductFamily == IGFX_CRI) ? std::vector<double>{45.5, 50.0, 55.0, 60.25} : std::vector<double>{45.0, 50.0, 55.0, 60.0};
+    std::vector<double> expectedTemperatures = (sysmanHwInfo.platform.eProductFamily == IGFX_CRI) ? std::vector<double>{45.5, 50.0, 55.0, 60.25} : std::vector<double>{45.0, 50.0, 55.0, 60.0};
 
     for (uint32_t sensorIndex = 0; sensorIndex < expectedTemperatures.size(); sensorIndex++) {
         double temperature = 0;
@@ -1750,7 +1758,7 @@ TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceWh
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
 
     // Each ambient sensor packed in the container is queried individually
     double temperature = 0;
@@ -1791,7 +1799,7 @@ TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
 
     // The available sensor still reports its value, only the unavailable one returns an error
     double temperature = 0;
@@ -1830,7 +1838,7 @@ TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
 
     for (uint32_t sensorIndex = 0; sensorIndex < 2u; sensorIndex++) {
         double temperature = 0;
@@ -1873,7 +1881,7 @@ TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
 
     // Sensors reporting a valid value are unaffected by the unavailable ones
     double temperature = 0;
@@ -1922,7 +1930,7 @@ TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
 
     for (uint32_t sensorIndex = 0; sensorIndex < 4u; sensorIndex++) {
         double temperature = 0;
@@ -1967,7 +1975,7 @@ TEST_F(SysmanProductHelperTemperatureTestBmg, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
 
     double temperature = 0;
     EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanProductHelper->getVoltageRegulatorMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId));
@@ -1976,7 +1984,8 @@ TEST_F(SysmanProductHelperTemperatureTestBmg, GivenSysmanProductHelperInstanceAn
 
 TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceAndSomeVRAndGpuBoardSensorsAreNotAvailableWhenGettingGlobalMaxTemperatureThenUnavailableSensorsAreIgnored) {
     // VR 0 and VR 3 are not available, GPU board sensor 1 is not available
-    static uint32_t rawGpuMaxTemperature = toSocTemperatureFormat(10.0f);
+    static uint32_t rawGpuMaxTemperature;
+    rawGpuMaxTemperature = toSocTemperatureFormat(10.0f);
     static uint32_t memoryMaxTemperature = 20;
     static uint32_t mockVrTemperature[4] = {0xFFFFFFFF, toIeee754(52.5f), toIeee754(47.0f), 0xFFFFFFFF};
     static uint64_t mockAmbientTempContainer = packAmbientTemperatures(toIeee754(42.75f), 0xFFFFFFFF);
@@ -2026,7 +2035,7 @@ TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
 
     double temperature = 0;
     EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanProductHelper->getGlobalMaxTemperature(pLinuxSysmanImp, &temperature, subdeviceId));
@@ -2063,7 +2072,7 @@ TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
 
     // VR 2 reports positive infinity, the value is reported as is for that sensor
     double temperature = 0;
@@ -2098,7 +2107,7 @@ TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceWh
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getVoltageRegulatorTemperature(pLinuxSysmanImp, &temperature, subdeviceId, 0u);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
@@ -2136,7 +2145,7 @@ TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceWh
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getVoltageRegulatorTemperature(pLinuxSysmanImp, &temperature, subdeviceId, 3u);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
@@ -2169,7 +2178,7 @@ TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceWh
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGpuBoardTemperature(pLinuxSysmanImp, &temperature, subdeviceId, 0u);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
@@ -2315,12 +2324,9 @@ TEST_F(SysmanProductHelperTemperatureTestCri, GivenValidTemperatureHandleWhenZes
     EXPECT_EQ(gpuBoardCount, 2u);
 }
 
-using SysmanProductHelperTemperatureTestAtMostBMG = SysmanPlatformParamFixture<SysmanProductHelperTemperatureTest>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperTemperatureTestAtMostBMG, IsAtMostBMG);
-
-TEST_P(SysmanProductHelperTemperatureTestAtMostBMG, GivenSysmanProductHelperInstanceWhenReadingVRTemperatureOnAnUnsupportedPlatformThenErrorIsReturned) {
+TEST_F(SysmanProductHelperTemperatureTest, GivenSysmanProductHelperInstanceWhenReadingVRTemperatureOnAnUnsupportedPlatformThenErrorIsReturned) {
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getVoltageRegulatorTemperature(pLinuxSysmanImp, &temperature, subdeviceId, 0u);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -2328,9 +2334,9 @@ TEST_P(SysmanProductHelperTemperatureTestAtMostBMG, GivenSysmanProductHelperInst
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
 }
 
-TEST_P(SysmanProductHelperTemperatureTestAtMostBMG, GivenSysmanProductHelperInstanceWhenReadingGpuBoardTemperatureOnAnUnsupportedPlatformThenErrorIsReturned) {
+TEST_F(SysmanProductHelperTemperatureTest, GivenSysmanProductHelperInstanceWhenReadingGpuBoardTemperatureOnAnUnsupportedPlatformThenErrorIsReturned) {
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getGpuBoardTemperature(pLinuxSysmanImp, &temperature, subdeviceId, 0u);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -2339,7 +2345,7 @@ TEST_P(SysmanProductHelperTemperatureTestAtMostBMG, GivenSysmanProductHelperInst
 }
 
 TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceWhenGetSupportedSensorsIsCalledThenCompositeTemperatureSensorIsIncluded) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     std::map<zes_temp_sensors_t, uint32_t> supportedSensorTypeMap;
     pSysmanProductHelper->getSupportedSensors(supportedSensorTypeMap);
     EXPECT_TRUE(supportedSensorTypeMap.contains(ZES_TEMP_SENSORS_COMPOSITE));
@@ -2347,7 +2353,7 @@ TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceWh
 
 TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceAndNoTelemNodesAvailableWhenGettingCompositeTemperatureThenFailureIsReturned) {
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getCompositeTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -2366,7 +2372,7 @@ TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getCompositeTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -2388,7 +2394,7 @@ TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getCompositeTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -2409,7 +2415,7 @@ TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getCompositeTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -2437,7 +2443,7 @@ TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceWh
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
 
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getCompositeTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
@@ -2466,7 +2472,7 @@ TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceAn
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getCompositeTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
@@ -2495,15 +2501,15 @@ TEST_F(SysmanProductHelperTemperatureTestCri, GivenSysmanProductHelperInstanceWh
     });
 
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getCompositeTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
 }
 
-TEST_P(SysmanProductHelperTemperatureTestAtMostBMG, GivenSysmanProductHelperInstanceWhenReadingCompositeTemperatureOnAnUnsupportedPlatformThenErrorIsReturned) {
+TEST_F(SysmanProductHelperTemperatureTest, GivenSysmanProductHelperInstanceWhenReadingCompositeTemperatureOnAnUnsupportedPlatformThenErrorIsReturned) {
     uint32_t subdeviceId = 0;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     double temperature = 0;
     ze_result_t result = pSysmanProductHelper->getCompositeTemperature(pLinuxSysmanImp, &temperature, subdeviceId);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);

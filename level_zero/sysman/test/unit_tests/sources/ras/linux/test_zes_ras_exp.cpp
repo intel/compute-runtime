@@ -12,7 +12,6 @@
 #include "level_zero/sysman/source/api/ras/linux/ras_util/sysman_ras_util.h"
 #include "level_zero/sysman/source/sysman_const.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
-#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/ras/linux/mock_sysman_ras.h"
 
@@ -191,10 +190,9 @@ TEST_F(SysmanRasExpFixturePvc, GivenValidRasHandleWhenCallingZesRasGetStateExpTh
     }
 }
 
-using SysmanRasExpFixtureGtRasSupportedProduct = SysmanPlatformParamFixture<SysmanRasExpFixture>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanRasExpFixtureGtRasSupportedProduct, IsGtRasSupportedProduct);
+using SysmanRasExpFixtureWithGtRas = SysmanGtRasSupportFixture<SysmanRasExpFixture>;
 
-TEST_P(SysmanRasExpFixtureGtRasSupportedProduct, GivenValidRasHandleWhenCallingZesRasGetStateExpForGtAndLowerPCountRequestedThenSuccessIsReturned) {
+TEST_F(SysmanRasExpFixtureWithGtRas, GivenValidRasHandleWhenCallingZesRasGetStateExpForGtAndLowerPCountRequestedThenSuccessIsReturned) {
     VariableBackup<L0::Sysman::FsAccessInterface *> fsBackup(&pLinuxSysmanImp->pFsAccess);
     pLinuxSysmanImp->pFsAccess = pFsAccess.get();
 
@@ -308,7 +306,7 @@ TEST_F(SysmanRasExpFixturePvc, GivenValidRasHandleWhenCallingZesRasGetStateExpFo
     }
 }
 
-TEST_P(SysmanRasExpFixtureGtRasSupportedProduct, GivenValidRasHandleWhenCallingZesRasGetStateExpForGtInterfaceAndUnableToRetrieveConfigValuesAndOtherInterfacesAreAbsentThenCallFails) {
+TEST_F(SysmanRasExpFixtureWithGtRas, GivenValidRasHandleWhenCallingZesRasGetStateExpForGtInterfaceAndUnableToRetrieveConfigValuesAndOtherInterfacesAreAbsentThenCallFails) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, [](const char *path, char *buf, size_t bufsize) -> int {
         constexpr size_t sizeofPath = sizeof("/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:01.0/0000:03:00.0");
@@ -342,7 +340,7 @@ TEST_P(SysmanRasExpFixtureGtRasSupportedProduct, GivenValidRasHandleWhenCallingZ
     }
 }
 
-TEST_P(SysmanRasExpFixtureGtRasSupportedProduct, GivenValidRasHandleWhenCallingZesRasGetStateExpForGtInterfaceAndPerfEventOpenFailsAndOtherInterfacesAreAbsentThenCallFails) {
+TEST_F(SysmanRasExpFixtureWithGtRas, GivenValidRasHandleWhenCallingZesRasGetStateExpForGtInterfaceAndPerfEventOpenFailsAndOtherInterfacesAreAbsentThenCallFails) {
 
     VariableBackup<L0::Sysman::FirmwareUtil *> fwBackup(&pLinuxSysmanImp->pFwUtilInterface);
     pLinuxSysmanImp->pFwUtilInterface = pRasFwUtilInterface.get();
@@ -366,7 +364,7 @@ TEST_P(SysmanRasExpFixtureGtRasSupportedProduct, GivenValidRasHandleWhenCallingZ
     }
 }
 
-TEST_P(SysmanRasExpFixtureGtRasSupportedProduct, GivenValidRasHandleWhenCallingZesRasGetStateExpForGtInterfaceAndPmuReadFailsAndOtherInterfacesArePresentThenCallFails) {
+TEST_F(SysmanRasExpFixtureWithGtRas, GivenValidRasHandleWhenCallingZesRasGetStateExpForGtInterfaceAndPmuReadFailsAndOtherInterfacesArePresentThenCallFails) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, [](const char *path, char *buf, size_t bufsize) -> int {
         constexpr size_t sizeofPath = sizeof("/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:01.0/0000:03:00.0");
@@ -436,7 +434,7 @@ TEST_F(SysmanRasExpFixture, GivenPmuRasUtilWhenPmuReadFailsWithPermissionErrorTh
     EXPECT_EQ(ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS, rasUtil.rasGetStateExp2(1u, &category, &state));
 }
 
-TEST_P(SysmanRasExpFixtureGtRasSupportedProduct, GivenValidRasHandleWhenCallingZesRasGetStateExpForGtInterfaceAndPerfEventOpenCallFailsThenVerifyAPICallFails) {
+TEST_F(SysmanRasExpFixtureWithGtRas, GivenValidRasHandleWhenCallingZesRasGetStateExpForGtInterfaceAndPerfEventOpenCallFailsThenVerifyAPICallFails) {
     pPmuInterface->mockPmuReadResult = false;
     VariableBackup<L0::Sysman::PmuInterface *> pmuBackup(&pLinuxSysmanImp->pPmuInterface);
     pLinuxSysmanImp->pPmuInterface = pPmuInterface.get();
@@ -485,7 +483,7 @@ TEST_F(SysmanRasExpFixturePvc, GivenValidRasHandleWhenCallingZesGetRasStateExpAn
     }
 }
 
-TEST_P(SysmanRasExpFixtureGtRasSupportedProduct, GivenValidRasHandleWhenCallingzesRasClearStateExpForGtAndRasErrorsAreNotretrievedBeforeThenVerifyCategoryIsNotAvailable) {
+TEST_F(SysmanRasExpFixtureWithGtRas, GivenValidRasHandleWhenCallingzesRasClearStateExpForGtAndRasErrorsAreNotretrievedBeforeThenVerifyCategoryIsNotAvailable) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, [](const char *path, char *buf, size_t bufsize) -> int {
         constexpr size_t sizeofPath = sizeof("/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:01.0/0000:03:00.0");
@@ -523,7 +521,7 @@ TEST_P(SysmanRasExpFixtureGtRasSupportedProduct, GivenValidRasHandleWhenCallingz
     }
 }
 
-TEST_P(SysmanRasExpFixtureGtRasSupportedProduct, GivenValidRasHandleWhenCallingzesRasClearStateExpAndGetStateExpForGtThenVerifyErrorCountersAreCleared) {
+TEST_F(SysmanRasExpFixtureWithGtRas, GivenValidRasHandleWhenCallingzesRasClearStateExpAndGetStateExpForGtThenVerifyErrorCountersAreCleared) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, [](const char *path, char *buf, size_t bufsize) -> int {
         constexpr size_t sizeofPath = sizeof("/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:01.0/0000:03:00.0");
@@ -686,7 +684,7 @@ TEST_F(SysmanRasExpFixturePvc, GivenValidRasHandleWhenCallingzesGetClearStateExp
     }
 }
 
-TEST_P(SysmanRasExpFixtureGtRasSupportedProduct, GivenValidRasHandleWhenCallingzesGetClearStateExpWithoutWritePermissionsThenCallFails) {
+TEST_F(SysmanRasExpFixtureWithGtRas, GivenValidRasHandleWhenCallingzesGetClearStateExpWithoutWritePermissionsThenCallFails) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, [](const char *path, char *buf, size_t bufsize) -> int {
         constexpr size_t sizeofPath = sizeof("/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:01.0/0000:03:00.0");
         strcpy_s(buf, sizeofPath, "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:01.0/0000:03:00.0");
@@ -719,7 +717,7 @@ TEST_P(SysmanRasExpFixtureGtRasSupportedProduct, GivenValidRasHandleWhenCallingz
     }
 }
 
-TEST_P(SysmanRasExpFixtureGtRasSupportedProduct, GivenValidRasHandleWhenCallingzesGetClearStateExpWithUnknownCategoryThenNotAvailableIsReturned) {
+TEST_F(SysmanRasExpFixtureWithGtRas, GivenValidRasHandleWhenCallingzesGetClearStateExpWithUnknownCategoryThenNotAvailableIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, [](const char *path, char *buf, size_t bufsize) -> int {
         constexpr size_t sizeofPath = sizeof("/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:01.0/0000:03:00.0");
         strcpy_s(buf, sizeofPath, "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:01.0/0000:03:00.0");
@@ -1089,10 +1087,9 @@ TEST_F(SysmanRasExpMultiDeviceFixturePvc, GivenValidRasHandleWhenCallingZesRasGe
     }
 }
 
-using SysmanRasExpMultiDeviceFixtureGtRasSupportedProduct = SysmanPlatformParamFixture<SysmanRasExpMultiDeviceFixture>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanRasExpMultiDeviceFixtureGtRasSupportedProduct, IsGtRasSupportedProduct);
+using SysmanRasExpMultiDeviceFixtureWithGtRas = SysmanGtRasSupportFixture<SysmanRasExpMultiDeviceFixture>;
 
-TEST_P(SysmanRasExpMultiDeviceFixtureGtRasSupportedProduct, GivenValidRasHandleWhenCallingzesRasClearStateExpAndGetStateExpForGtThenVerifyErrorCountersAreCleared) {
+TEST_F(SysmanRasExpMultiDeviceFixtureWithGtRas, GivenValidRasHandleWhenCallingzesRasClearStateExpAndGetStateExpForGtThenVerifyErrorCountersAreCleared) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, [](const char *path, char *buf, size_t bufsize) -> int {
         constexpr size_t sizeofPath = sizeof("/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:01.0/0000:03:00.0");

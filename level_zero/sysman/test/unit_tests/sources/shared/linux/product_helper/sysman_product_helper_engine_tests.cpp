@@ -11,7 +11,6 @@
 
 #include "level_zero/sysman/source/shared/linux/kmd_interface/sysman_kmd_interface.h"
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
-#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/engine/linux/mock_engine_prelim.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 
@@ -84,9 +83,7 @@ class SysmanProductHelperEngineTestsFixture : public SysmanMultiDeviceFixture {
     }
 };
 
-using SysmanProductHelperEngineTestsFixturePvc = SysmanPlatformFixture<SysmanProductHelperEngineTestsFixture, IGFX_PVC>;
-
-TEST_F(SysmanProductHelperEngineTestsFixturePvc, GivenComponentCountZeroWhenCallingZesDeviceEnumEngineGroupsThenSuccessAndNonZeroCountIsReturned) {
+TEST_F(SysmanProductHelperEngineTestsFixture, GivenComponentCountZeroWhenCallingZesDeviceEnumEngineGroupsThenSuccessAndNonZeroCountIsReturned) {
     uint32_t count = 0;
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceEnumEngineGroups(device->toHandle(), &count, NULL));
     EXPECT_EQ(count, handleCountForMultiDeviceFixture);
@@ -101,7 +98,7 @@ TEST_F(SysmanProductHelperEngineTestsFixturePvc, GivenComponentCountZeroWhenCall
     EXPECT_EQ(count, handleCountForMultiDeviceFixture);
 }
 
-TEST_F(SysmanProductHelperEngineTestsFixturePvc, GivenValidEngineHandlesWhenCallingZesEngineGetPropertiesThenSuccessIsReturned) {
+TEST_F(SysmanProductHelperEngineTestsFixture, GivenValidEngineHandlesWhenCallingZesEngineGetPropertiesThenSuccessIsReturned) {
     zes_engine_properties_t properties;
     auto handles = getEngineHandles(handleCountForMultiDeviceFixture);
     for (auto handle : handles) {
@@ -136,7 +133,7 @@ TEST_F(SysmanProductHelperEngineTestsFixturePvc, GivenValidEngineHandlesWhenCall
     EXPECT_TRUE(properties.onSubdevice);
 }
 
-TEST_F(SysmanProductHelperEngineTestsFixturePvc, GivenHandleQueryItemCalledAndPmuInterfaceOpenFailsWhenCallingZesEngineGetActivityThenErrorIsReturnedAndHandlesRemainEnumerated) {
+TEST_F(SysmanProductHelperEngineTestsFixture, GivenHandleQueryItemCalledAndPmuInterfaceOpenFailsWhenCallingZesEngineGetActivityThenErrorIsReturnedAndHandlesRemainEnumerated) {
 
     pSysmanDeviceImp->pEngineHandleContext->handleList.clear();
     pSysmanDeviceImp->pEngineHandleContext->init(pOsSysman->getSubDeviceCount());

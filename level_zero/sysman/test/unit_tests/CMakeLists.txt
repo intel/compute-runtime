@@ -20,17 +20,9 @@ ADD_SUPPORTED_TEST_PRODUCT_FAMILIES_DEFINITION()
 
 add_executable(${TARGET_NAME}
                ${CMAKE_CURRENT_SOURCE_DIR}/CMakeLists.txt
-               ${NEO_SOURCE_DIR}/level_zero/core/test/common/ult_specific_config_l0.cpp
-               ${NEO_SOURCE_DIR}/level_zero/core/test/common/ult_config_listener_l0.cpp
-               ${NEO_SOURCE_DIR}/level_zero/core/test/common/ult_config_listener_l0.h
-               ${NEO_SOURCE_DIR}/level_zero/core/test/unit_tests/mock.h
-               ${NEO_SOURCE_DIR}/level_zero/core/test/unit_tests/white_box.h
                ${NEO_SOURCE_DIR}/level_zero/core/test/unit_tests/sources/builtin/create_ult_builtin_functions_lib.cpp
                ${NEO_SOURCE_DIR}/level_zero/tools/test/unit_tests/sources/debug/debug_session_helper.cpp
-               ${NEO_SHARED_TEST_DIRECTORY}/common/common_main.cpp
-               ${NEO_SHARED_TEST_DIRECTORY}/common/helpers/mock_sip_listener.cpp
                ${NEO_SHARED_TEST_DIRECTORY}/common/helpers/virtual_file_system_listener.cpp
-               ${NEO_SHARED_TEST_DIRECTORY}/common/tests_configuration.h
 )
 
 target_sources(${TARGET_NAME} PRIVATE
@@ -93,3 +85,15 @@ endif()
 add_dependencies(unit_tests ${TARGET_NAME})
 
 create_source_tree(${TARGET_NAME} ${L0_ROOT_DIR}/..)
+
+unset(GTEST_OUTPUT_SYSMAN)
+if(DEFINED GTEST_OUTPUT_DIR)
+  set(GTEST_OUTPUT_SYSMAN "--gtest_output=json:${GTEST_OUTPUT_DIR}/ze_intel_gpu_sysman-all-products-unit_tests-results.json")
+endif()
+
+add_custom_target(run_sysman_unit_tests
+                  COMMAND ${NEO_RUN_INTERCEPTOR_LIST} $<TARGET_FILE:${TARGET_NAME}> ${GTEST_EXCEPTION_OPTIONS} --gtest_repeat=${GTEST_REPEAT} ${GTEST_SHUFFLE} ${GTEST_OUTPUT_SYSMAN} ${L0_TESTS_LISTENER_OPTION} ${GTEST_FILTER_OPTION}
+                  DEPENDS ${TARGET_NAME}
+                  WORKING_DIRECTORY ${TargetDir}
+)
+set_target_properties(run_sysman_unit_tests PROPERTIES FOLDER ${TARGET_NAME_L0})

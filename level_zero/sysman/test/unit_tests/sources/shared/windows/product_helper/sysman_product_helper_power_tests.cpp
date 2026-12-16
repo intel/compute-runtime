@@ -7,13 +7,12 @@
 
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/os_interface/windows/mock_sys_calls.h"
-#include "shared/test/common/test_macros/hw_test.h"
+#include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/sysman/source/api/power/sysman_power.h"
 #include "level_zero/sysman/source/api/power/windows/sysman_os_power_imp.h"
 #include "level_zero/sysman/source/sysman_const.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
-#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/power/windows/mock_power.h"
 #include "level_zero/sysman/test/unit_tests/sources/shared/windows/product_helper/mock_cri_pmt_telemetry.h"
 #include "level_zero/sysman/test/unit_tests/sources/windows/mock_sysman_fixture.h"
@@ -348,10 +347,7 @@ TEST_F(SysmanProductHelperPowerTestBmg, GivenValidPowerHandleWhenGettingPowerPro
     }
 }
 
-using SysmanProductHelperPowerTestAtMostDg2 = SysmanPlatformParamFixture<SysmanProductHelperPowerTest>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperPowerTestAtMostDg2, IsAtMostDg2);
-
-TEST_P(SysmanProductHelperPowerTestAtMostDg2, GivenValidEnergyCounterOnlyPowerDomainWhenGettingPowerGetPropertiesThenUnsupportedIsReturned) {
+TEST_F(SysmanProductHelperPowerTest, GivenValidEnergyCounterOnlyPowerDomainWhenGettingPowerGetPropertiesThenUnsupportedIsReturned) {
     // Setting allow set calls or not
     init(true);
     std::unique_ptr<WddmPowerImp> pWddmPowerImp = std::make_unique<WddmPowerImp>(pOsSysman, false, 0, ZES_POWER_DOMAIN_MEMORY);
@@ -359,7 +355,7 @@ TEST_P(SysmanProductHelperPowerTestAtMostDg2, GivenValidEnergyCounterOnlyPowerDo
     ASSERT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pWddmPowerImp->getProperties(&powerProperties));
 }
 
-TEST_P(SysmanProductHelperPowerTestAtMostDg2, GivenValidEnergyCounterOnlyPowerDomainWhenGettingPowerGetPropertiesExtThenUnsupportedIsReturned) {
+TEST_F(SysmanProductHelperPowerTest, GivenValidEnergyCounterOnlyPowerDomainWhenGettingPowerGetPropertiesExtThenUnsupportedIsReturned) {
     // Setting allow set calls or not
     init(true);
     std::unique_ptr<WddmPowerImp> pWddmPowerImp = std::make_unique<WddmPowerImp>(pOsSysman, false, 0, ZES_POWER_DOMAIN_MEMORY);

@@ -10,6 +10,7 @@
 #include "level_zero/sysman/source/api/ras/linux/ras_util/sysman_ras_util.h"
 #include "level_zero/sysman/source/api/ras/linux/sysman_os_ras_imp.h"
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper_hw.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/nl_api/mock_nl_api.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/nl_api/mock_sysman_drm_nl_api.h"
@@ -213,6 +214,20 @@ TEST_F(SysmanRasNetlinkFixture, GivenNetlinkRasUtilInterfaceWhenRasNodesIsEmptyA
     };
 
     MockRasNetlinkUtil::getSupportedRasErrorTypes(errorType, pLinuxSysmanImp, isSubDevice, subDeviceId);
+    EXPECT_EQ(errorType.size(), 2u);
+    EXPECT_TRUE(errorType.contains(ZES_RAS_ERROR_TYPE_CORRECTABLE));
+    EXPECT_TRUE(errorType.contains(ZES_RAS_ERROR_TYPE_UNCORRECTABLE));
+}
+
+using SysmanRasNetlinkFixtureCri = SysmanPlatformFixture<SysmanRasNetlinkFixture, IGFX_CRI>;
+
+TEST_F(SysmanRasNetlinkFixtureCri, GivenNetlinkGtRasInterfaceWhenGettingSupportedRasErrorTypesFromGtSourceThenNetlinkErrorTypesAreReturned) {
+    NetlinkRasUtil::createDrmNlApi = createMockDrmNlApiWithErrorList;
+    std::swap(pLinuxSysmanImp->pSysmanProductHelper, pSysmanProductHelper);
+    std::set<zes_ras_error_type_t> errorType = {};
+    LinuxRasSourceGt::getSupportedRasErrorTypes(errorType, pOsSysman, false, 0u);
+    std::swap(pLinuxSysmanImp->pSysmanProductHelper, pSysmanProductHelper);
+
     EXPECT_EQ(errorType.size(), 2u);
     EXPECT_TRUE(errorType.contains(ZES_RAS_ERROR_TYPE_CORRECTABLE));
     EXPECT_TRUE(errorType.contains(ZES_RAS_ERROR_TYPE_UNCORRECTABLE));

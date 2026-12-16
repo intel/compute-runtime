@@ -228,7 +228,9 @@ TEST_F(ZesEngineFixtureI915, GivenNonRootUserWhenCallingZesDeviceEnumEngineGroup
     mockFsAccess.mockIsRootUser = true;
 }
 
-TEST_F(ZesEngineFixtureI915, givenEngineInfoQuerySupportedWhenQueryingEngineInfoThenEngineInfoIsCreatedWithEngines) {
+using ZesEngineFixtureI915WithNeoDrmMock = SysmanDefaultProductFixture<ZesEngineFixtureI915>;
+
+TEST_F(ZesEngineFixtureI915WithNeoDrmMock, givenEngineInfoQuerySupportedWhenQueryingEngineInfoThenEngineInfoIsCreatedWithEngines) {
     auto drm = std::make_unique<DrmMockEngine>((const_cast<NEO::RootDeviceEnvironment &>(pSysmanDeviceImp->getRootDeviceEnvironment())));
     ASSERT_NE(nullptr, drm);
     std::vector<MemoryRegion> memRegions{
@@ -240,7 +242,7 @@ TEST_F(ZesEngineFixtureI915, givenEngineInfoQuerySupportedWhenQueryingEngineInfo
     EXPECT_EQ(2u, engineInfo->getEngineInfos().size());
 }
 
-TEST_F(ZesEngineFixtureI915, GivenEngineInfoWithVideoQuerySupportedWhenQueryingEngineInfoWithVideoThenEngineInfoIsCreatedWithEngines) {
+TEST_F(ZesEngineFixtureI915WithNeoDrmMock, GivenEngineInfoWithVideoQuerySupportedWhenQueryingEngineInfoWithVideoThenEngineInfoIsCreatedWithEngines) {
     auto drm = std::make_unique<DrmMockEngine>((const_cast<NEO::RootDeviceEnvironment &>(pSysmanDeviceImp->getRootDeviceEnvironment())));
     ASSERT_NE(nullptr, drm);
     std::vector<MemoryRegion> memRegions{
@@ -260,7 +262,7 @@ TEST_F(ZesEngineFixtureI915, GivenOsEngineNotOverridingActivityCollectionWhenCal
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pEngineImp->engineStopActivityCollection());
 }
 
-TEST_F(ZesEngineFixtureI915, GivenEngineInfoWithVideoQueryFailsThenFailureIsReturned) {
+TEST_F(ZesEngineFixtureI915WithNeoDrmMock, GivenEngineInfoWithVideoQueryFailsThenFailureIsReturned) {
     auto drm = std::make_unique<DrmMockEngineInfoFailing>((const_cast<NEO::RootDeviceEnvironment &>(pSysmanDeviceImp->getRootDeviceEnvironment())));
     ASSERT_NE(nullptr, drm);
     EXPECT_FALSE(drm->sysmanQueryEngineInfo());

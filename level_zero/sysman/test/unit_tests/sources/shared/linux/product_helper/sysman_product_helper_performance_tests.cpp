@@ -5,11 +5,10 @@
  *
  */
 
-#include "shared/test/common/helpers/default_hw_info.h"
+#include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
-#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/performance/linux/mock_sysfs_performance_prelim.h"
 
@@ -17,13 +16,10 @@ namespace L0 {
 namespace Sysman {
 namespace ult {
 
-using SysmanProductHelperPerformanceTest = ::testing::Test;
+using SysmanProductHelperPerformanceTest = SysmanHwInfoTest;
 
-using SysmanProductHelperPerformanceTestAtMostDg2 = SysmanPlatformParamFixture<SysmanProductHelperPerformanceTest>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperPerformanceTestAtMostDg2, IsAtMostDg2);
-
-TEST_P(SysmanProductHelperPerformanceTestAtMostDg2, GivenMediaPerformanceFactorWhenGettingMediaPerformanceMultiplierForProductsAtMostDg2ThenValidMultiplierIsReturned) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+TEST_F(SysmanProductHelperPerformanceTest, GivenMediaPerformanceFactorWhenGettingMediaPerformanceMultiplierThenValidMultiplierIsReturned) {
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
 
     double performanceFactor = 0;
     double multiplier = 0;
@@ -46,7 +42,7 @@ TEST_P(SysmanProductHelperPerformanceTestAtMostDg2, GivenMediaPerformanceFactorW
 using SysmanProductHelperPerformanceTestPvc = SysmanPlatformFixture<SysmanProductHelperPerformanceTest, IGFX_PVC>;
 
 TEST_F(SysmanProductHelperPerformanceTestPvc, GivenMediaPerformanceFactorWhenGettingMediaPerformanceMultiplierForProductFamilyIsPVCThenValidMultiplierIsReturned) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
 
     double performanceFactor = 0;
     double multiplier = 0;

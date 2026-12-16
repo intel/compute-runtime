@@ -8,10 +8,9 @@
 #include "shared/source/execution_environment/root_device_environment.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/os_interface/windows/mock_sys_calls.h"
-#include "shared/test/common/test_macros/hw_test.h"
+#include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
-#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/pci/windows/mock_pci.h"
 #include "level_zero/sysman/test/unit_tests/sources/windows/mock_sysman_fixture.h"
 
@@ -194,10 +193,7 @@ TEST_F(SysmanProductHelperPciTestCri, GivenAnyPciConfigTelemetryReadFailsWhenGet
     }
 }
 
-using SysmanProductHelperPciTestNotCRI = SysmanPlatformParamFixture<SysmanProductHelperPciTest>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperPciTestNotCRI, IsNotCRI);
-
-TEST_P(SysmanProductHelperPciTestNotCRI, GivenProductWithoutPciConfigStateSupportWhenGettingPciStateWithPciConfigExtensionThenUnsupportedFeatureIsReturned) {
+TEST_F(SysmanProductHelperPciTest, GivenProductWithoutPciConfigStateSupportWhenGettingPciStateWithPciConfigExtensionThenUnsupportedFeatureIsReturned) {
     zes_intel_pci_config_exp_state_t configState = {};
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, getPciConfigState(configState));
 }

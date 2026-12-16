@@ -19,6 +19,14 @@ namespace L0 {
 namespace Sysman {
 namespace ult {
 
+class SysmanDeviceMemoryIntegratedFixture : public SysmanDeviceMemoryFixture {
+  protected:
+    void SetUp() override {
+        sysmanHwInfo.capabilityTable.isIntegratedDevice = true;
+        SysmanDeviceMemoryFixture::SetUp();
+    }
+};
+
 TEST_F(SysmanDeviceMemoryFixture, DISABLED_GivenComponentCountZeroWhenEnumeratingMemoryModulesWithLocalMemorySupportThenValidCountIsReturnedAndVerifySysmanPowerGetCallSucceeds) {
     setLocalSupportedAndReinit(true);
 
@@ -100,18 +108,11 @@ TEST_F(SysmanDeviceMemoryFixture, GivenValidMemoryHandleWhenCallingGettingProper
         EXPECT_EQ(zesMemoryGetProperties(handle, &properties), ZE_RESULT_SUCCESS);
         EXPECT_FALSE(properties.onSubdevice);
         EXPECT_EQ(properties.subdeviceId, 0u);
-        if (defaultHwInfo->capabilityTable.isIntegratedDevice) {
-            EXPECT_EQ(properties.location, ZES_MEM_LOC_SYSTEM);
-            EXPECT_EQ(properties.physicalSize, NEO::SysCalls::physicallyInstalledSystemMemoryInKilobytes * MemoryConstants::kiloByte);
-            EXPECT_EQ(properties.numChannels, -1);
-            EXPECT_EQ(properties.busWidth, -1);
-        } else {
-            EXPECT_EQ(properties.type, ZES_MEM_TYPE_GDDR6);
-            EXPECT_EQ(properties.location, ZES_MEM_LOC_DEVICE);
-            EXPECT_EQ(properties.physicalSize, pKmdSysManager->mockMemoryPhysicalSize);
-            EXPECT_EQ(static_cast<uint32_t>(properties.numChannels), pKmdSysManager->mockMemoryChannels);
-            EXPECT_EQ(static_cast<uint32_t>(properties.busWidth), pKmdSysManager->mockMemoryBus);
-        }
+        EXPECT_EQ(properties.type, ZES_MEM_TYPE_GDDR6);
+        EXPECT_EQ(properties.location, ZES_MEM_LOC_DEVICE);
+        EXPECT_EQ(properties.physicalSize, pKmdSysManager->mockMemoryPhysicalSize);
+        EXPECT_EQ(static_cast<uint32_t>(properties.numChannels), pKmdSysManager->mockMemoryChannels);
+        EXPECT_EQ(static_cast<uint32_t>(properties.busWidth), pKmdSysManager->mockMemoryBus);
     }
 }
 
@@ -259,80 +260,89 @@ TEST_F(SysmanDeviceMemoryFixture, GivenValidOsMemoryObjectWhenGettingMemoryBandW
         mockMemoryCurrentBandwidthWrite,
         mockMemoryMaxBandwidth, mockMemoryBandwidthTimestamp};
     zes_mem_bandwidth_t bandwidth = mockedBandwidth;
-    if (defaultHwInfo->capabilityTable.isIntegratedDevice) {
-        EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pWddmMemoryImp->getBandwidth(&bandwidth));
-    } else {
-        EXPECT_EQ(ZE_RESULT_SUCCESS, pWddmMemoryImp->getBandwidth(&bandwidth));
-        EXPECT_EQ(mockMemoryCurrentBandwidthRead, bandwidth.readCounter);
-        EXPECT_EQ(mockMemoryCurrentBandwidthWrite, bandwidth.writeCounter);
-        EXPECT_EQ(mockMemoryMaxBandwidth, bandwidth.maxBandwidth);
-        EXPECT_EQ(mockMemoryBandwidthTimestamp, bandwidth.timestamp);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pWddmMemoryImp->getBandwidth(&bandwidth));
+    EXPECT_EQ(mockMemoryCurrentBandwidthRead, bandwidth.readCounter);
+    EXPECT_EQ(mockMemoryCurrentBandwidthWrite, bandwidth.writeCounter);
+    EXPECT_EQ(mockMemoryMaxBandwidth, bandwidth.maxBandwidth);
+    EXPECT_EQ(mockMemoryBandwidthTimestamp, bandwidth.timestamp);
+}
+
+TEST_F(SysmanDeviceMemoryIntegratedFixture, GivenValidMemoryHandleWhenGettingStateThenSizeFromKmdIsReturned) {
+    pKmdSysManager->mockMemoryDomains = 1;
+    clearMemHandleListAndReinit();
+
+    auto handles = getMemoryHandles(1u);
+    for (auto handle : handles) {
+        ASSERT_NE(handle, nullptr);
+        zes_mem_state_t state{};
+        EXPECT_EQ(zesMemoryGetState(handle, &state), ZE_RESULT_SUCCESS);
+        EXPECT_EQ(state.health, ZES_MEM_HEALTH_OK);
+        EXPECT_EQ(state.size, pKmdSysManager->mockMemoryCurrentTotalAllocableMem);
     }
 }
 
-TEST_F(SysmanDeviceMemoryFixture, GivenMockedComponentCountZeroWhenEnumeratingMemoryModulesThenExpectNonZeroCountAndValidHandlesForIntegratedPlatforms) {
+TEST_F(SysmanDeviceMemoryFixture, GivenMockedComponentCountZeroWhenEnumeratingMemoryModulesThenZeroCountIsReturned) {
+    pKmdSysManager->mockMemoryDomains = 0;
+    clearMemHandleListAndReinit();
+
+    uint32_t count = 0;
+    EXPECT_EQ(zesDeviceEnumMemoryModules(pSysmanDevice->toHandle(), &count, nullptr), ZE_RESULT_SUCCESS);
+    EXPECT_EQ(count, 0u);
+}
+
+TEST_F(SysmanDeviceMemoryIntegratedFixture, GivenMockedComponentCountZeroWhenEnumeratingMemoryModulesThenExpectNonZeroCountAndValidHandlesForIntegratedPlatforms) {
     pKmdSysManager->mockMemoryDomains = 0;
     clearMemHandleListAndReinit();
 
     uint32_t count = 0;
     EXPECT_EQ(zesDeviceEnumMemoryModules(pSysmanDevice->toHandle(), &count, nullptr), ZE_RESULT_SUCCESS);
 
-    if (defaultHwInfo->capabilityTable.isIntegratedDevice) {
-        EXPECT_EQ(count, 1u);
-        std::vector<zes_mem_handle_t> handles(count, nullptr);
-        EXPECT_EQ(zesDeviceEnumMemoryModules(pSysmanDevice->toHandle(), &count, handles.data()), ZE_RESULT_SUCCESS);
-        for (auto handle : handles) {
-            EXPECT_NE(handle, nullptr);
-        }
-    } else {
-        EXPECT_EQ(count, 0u);
+    EXPECT_EQ(count, 1u);
+    std::vector<zes_mem_handle_t> handles(count, nullptr);
+    EXPECT_EQ(zesDeviceEnumMemoryModules(pSysmanDevice->toHandle(), &count, handles.data()), ZE_RESULT_SUCCESS);
+    for (auto handle : handles) {
+        EXPECT_NE(handle, nullptr);
     }
 }
 
-TEST_F(SysmanDeviceMemoryFixture, GivenMockedComponentCountZeroWhenEnumeratingMemoryModulesThenExpectNonZeroCountAndValidPropertiesForIntegratedPlatforms) {
+TEST_F(SysmanDeviceMemoryIntegratedFixture, GivenMockedComponentCountZeroWhenEnumeratingMemoryModulesThenExpectNonZeroCountAndValidPropertiesForIntegratedPlatforms) {
     pKmdSysManager->mockMemoryDomains = 0;
     clearMemHandleListAndReinit();
 
     uint32_t count = 0;
     EXPECT_EQ(zesDeviceEnumMemoryModules(pSysmanDevice->toHandle(), &count, nullptr), ZE_RESULT_SUCCESS);
 
-    if (defaultHwInfo->capabilityTable.isIntegratedDevice) {
-        EXPECT_EQ(count, 1u);
-        std::vector<zes_mem_handle_t> handles(count, nullptr);
-        EXPECT_EQ(zesDeviceEnumMemoryModules(pSysmanDevice->toHandle(), &count, handles.data()), ZE_RESULT_SUCCESS);
-        for (auto handle : handles) {
-            EXPECT_NE(handle, nullptr);
-            zes_mem_properties_t properties{};
-            EXPECT_EQ(zesMemoryGetProperties(handle, &properties), ZE_RESULT_SUCCESS);
+    EXPECT_EQ(count, 1u);
+    std::vector<zes_mem_handle_t> handles(count, nullptr);
+    EXPECT_EQ(zesDeviceEnumMemoryModules(pSysmanDevice->toHandle(), &count, handles.data()), ZE_RESULT_SUCCESS);
+    for (auto handle : handles) {
+        EXPECT_NE(handle, nullptr);
+        zes_mem_properties_t properties{};
+        EXPECT_EQ(zesMemoryGetProperties(handle, &properties), ZE_RESULT_SUCCESS);
 
-            EXPECT_EQ(properties.location, ZES_MEM_LOC_SYSTEM);
-            EXPECT_FALSE(properties.onSubdevice);
-            EXPECT_EQ(properties.subdeviceId, 0u);
-            EXPECT_EQ(properties.physicalSize, NEO::SysCalls::physicallyInstalledSystemMemoryInKilobytes * MemoryConstants::kiloByte);
-        }
-    } else {
-        EXPECT_EQ(count, 0u);
+        EXPECT_EQ(properties.location, ZES_MEM_LOC_SYSTEM);
+        EXPECT_FALSE(properties.onSubdevice);
+        EXPECT_EQ(properties.subdeviceId, 0u);
+        EXPECT_EQ(properties.physicalSize, NEO::SysCalls::physicallyInstalledSystemMemoryInKilobytes * MemoryConstants::kiloByte);
+        EXPECT_EQ(properties.numChannels, -1);
+        EXPECT_EQ(properties.busWidth, -1);
     }
 }
 
-TEST_F(SysmanDeviceMemoryFixture, GivenMockedComponentCountZeroWhenEnumeratingMemoryModulesThenExpectNonZeroCountAndGetBandwidthNotSupportedForIntegratedPlatforms) {
+TEST_F(SysmanDeviceMemoryIntegratedFixture, GivenMockedComponentCountZeroWhenEnumeratingMemoryModulesThenExpectNonZeroCountAndGetBandwidthNotSupportedForIntegratedPlatforms) {
     pKmdSysManager->mockMemoryDomains = 0;
     clearMemHandleListAndReinit();
 
     uint32_t count = 0;
     EXPECT_EQ(zesDeviceEnumMemoryModules(pSysmanDevice->toHandle(), &count, nullptr), ZE_RESULT_SUCCESS);
 
-    if (defaultHwInfo->capabilityTable.isIntegratedDevice) {
-        EXPECT_EQ(count, 1u);
-        std::vector<zes_mem_handle_t> handles(count, nullptr);
-        EXPECT_EQ(zesDeviceEnumMemoryModules(pSysmanDevice->toHandle(), &count, handles.data()), ZE_RESULT_SUCCESS);
-        for (auto handle : handles) {
-            EXPECT_NE(handle, nullptr);
-            zes_mem_bandwidth_t bandwidth{};
-            EXPECT_EQ(zesMemoryGetBandwidth(handle, &bandwidth), ZE_RESULT_ERROR_UNSUPPORTED_FEATURE);
-        }
-    } else {
-        EXPECT_EQ(count, 0u);
+    EXPECT_EQ(count, 1u);
+    std::vector<zes_mem_handle_t> handles(count, nullptr);
+    EXPECT_EQ(zesDeviceEnumMemoryModules(pSysmanDevice->toHandle(), &count, handles.data()), ZE_RESULT_SUCCESS);
+    for (auto handle : handles) {
+        EXPECT_NE(handle, nullptr);
+        zes_mem_bandwidth_t bandwidth{};
+        EXPECT_EQ(zesMemoryGetBandwidth(handle, &bandwidth), ZE_RESULT_ERROR_UNSUPPORTED_FEATURE);
     }
 }
 

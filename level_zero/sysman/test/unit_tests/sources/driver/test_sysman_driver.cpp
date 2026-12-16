@@ -226,7 +226,10 @@ TEST(SysmanDriverDeferredDiscoveryOsAgnostic,
      GivenCreateDeferredHandleWhenCalledDirectlyThenHandleIsInDeferredMode) {
     SysmanDriverImpWithRealDeferred driver;
     L0::Sysman::globalSysmanDriver = nullptr;
-    auto *env = new NEO::MockExecutionEnvironment();
+    auto hwInfo = createGenericSysmanTestHwInfo();
+    auto *env = new NEO::ExecutionEnvironment();
+    env->prepareRootDeviceEnvironments(1);
+    initSysmanTestRootDeviceEnvironment(*env->rootDeviceEnvironments[0], &hwInfo);
     env->incRefInternal(); // deferred handle takes this ref; destructor calls decRefInternal
     ze_result_t result = ZE_RESULT_ERROR_UNINITIALIZED;
 
@@ -364,9 +367,13 @@ TEST(SysmanDriverDeferredDiscoveryOsAgnostic,
 
 TEST(SysmanDriverDeferredDiscoveryOsAgnostic,
      GivenRealDeferredHandleWhenGetDeviceCalledThenRealDiscoverHwDevicesEntered) {
+    ScopedDefaultHwInfo scopedDefaultHwInfo(defaultSysmanTestProduct());
     SysmanDriverImpWithRealDeferred driver;
     L0::Sysman::globalSysmanDriver = nullptr;
-    auto *env = new NEO::MockExecutionEnvironment();
+    auto hwInfo = createGenericSysmanTestHwInfo();
+    auto *env = new NEO::ExecutionEnvironment();
+    env->prepareRootDeviceEnvironments(1);
+    initSysmanTestRootDeviceEnvironment(*env->rootDeviceEnvironments[0], &hwInfo);
     env->incRefInternal();
     ze_result_t result = ZE_RESULT_ERROR_UNINITIALIZED;
 

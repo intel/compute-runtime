@@ -5,7 +5,9 @@
  *
  */
 
+#include "shared/source/execution_environment/execution_environment.h"
 #include "shared/source/helpers/string.h"
+#include "shared/source/os_interface/os_interface.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/variable_backup.h"
 
@@ -57,6 +59,14 @@ TEST(zesInit, whenCallingZesInitWhenDriverInitFailsThenUninitializedIsReturned) 
     auto result = zesInit(0);
     EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, result);
     EXPECT_EQ(1u, driver.initCalledCount);
+}
+
+TEST(SysmanDriverDiscovery, GivenMockAdapterOfDefaultProductWhenDiscoveringAndInitializingDevicesThenOneDeviceIsInitialized) {
+    ScopedDefaultHwInfo scopedDefaultHwInfo(defaultSysmanTestProduct());
+    NEO::ExecutionEnvironment executionEnvironment;
+    auto hwDeviceIds = NEO::OSInterface::discoverDevices(executionEnvironment);
+
+    EXPECT_EQ(1u, SysmanDriverImp::discoverAndInitializeDevices(executionEnvironment, hwDeviceIds, "error"));
 }
 
 bool verifyExtensionDefinition(std::vector<zes_driver_extension_properties_t> &extensionsReturned, uint32_t count) {

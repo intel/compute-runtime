@@ -84,7 +84,27 @@ class ZesEccFixture : public SysmanDeviceFixture {
 using ZesEccFixtureDg2OrBmg = SysmanPlatformParamFixture<ZesEccFixture>;
 SYSMAN_INSTANTIATE_FOR_PRODUCTS(ZesEccFixtureDg2OrBmg, isDg2OrBmg);
 
-TEST_P(ZesEccFixtureDg2OrBmg, GivenValidSysmanHandleAndFwInterfaceIsPresentWhenCallingZesDeviceEccAvailableTwiceThenVerifyApiCallSucceeds) {
+TEST_P(ZesEccFixtureDg2OrBmg, GivenSysmanProductHelperInstanceWhenQueryingEccConfigurationSupportThenTrueIsReturned) {
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
+    EXPECT_TRUE(pSysmanProductHelper->isEccConfigurationSupported());
+}
+
+class ZesEccConfigurationSupportedFixture : public ZesEccFixture {
+  protected:
+    void SetUp() override {
+        ZesEccFixture::SetUp();
+        std::swap(this->pLinuxSysmanImp->pSysmanProductHelper, this->pProductHelper);
+    }
+
+    void TearDown() override {
+        std::swap(this->pLinuxSysmanImp->pSysmanProductHelper, this->pProductHelper);
+        ZesEccFixture::TearDown();
+    }
+
+    std::unique_ptr<L0::Sysman::SysmanProductHelper> pProductHelper = std::make_unique<MockSysmanProductHelperEccSupported>();
+};
+
+TEST_F(ZesEccConfigurationSupportedFixture, GivenValidSysmanHandleAndFwInterfaceIsPresentWhenCallingZesDeviceEccAvailableTwiceThenVerifyApiCallSucceeds) {
     ze_bool_t eccAvailable = false;
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceEccAvailable(device, &eccAvailable));
     EXPECT_EQ(true, eccAvailable);
@@ -94,7 +114,7 @@ TEST_P(ZesEccFixtureDg2OrBmg, GivenValidSysmanHandleAndFwInterfaceIsPresentWhenC
     EXPECT_EQ(true, eccAvailable);
 }
 
-TEST_P(ZesEccFixtureDg2OrBmg, GivenValidSysmanHandleAndFwInterfaceIsPresentWhenCallingZesDeviceEccConfigurableTwiceThenVerifyApiCallSucceeds) {
+TEST_F(ZesEccConfigurationSupportedFixture, GivenValidSysmanHandleAndFwInterfaceIsPresentWhenCallingZesDeviceEccConfigurableTwiceThenVerifyApiCallSucceeds) {
     ze_bool_t eccConfigurable = false;
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceEccConfigurable(device, &eccConfigurable));
     EXPECT_EQ(true, eccConfigurable);
@@ -104,7 +124,7 @@ TEST_P(ZesEccFixtureDg2OrBmg, GivenValidSysmanHandleAndFwInterfaceIsPresentWhenC
     EXPECT_EQ(true, eccConfigurable);
 }
 
-TEST_P(ZesEccFixtureDg2OrBmg, GivenValidSysmanHandleAndFwInterfaceIsAbsentWhenCallingEccApiThenVerifyApiCallReturnFailure) {
+TEST_F(ZesEccConfigurationSupportedFixture, GivenValidSysmanHandleAndFwInterfaceIsAbsentWhenCallingEccApiThenVerifyApiCallReturnFailure) {
     ze_bool_t eccConfigurable = true;
     ze_bool_t eccAvailable = true;
     L0::Sysman::EccImp *tempEccImp = new L0::Sysman::EccImp(pOsSysman);
@@ -120,7 +140,7 @@ TEST_P(ZesEccFixtureDg2OrBmg, GivenValidSysmanHandleAndFwInterfaceIsAbsentWhenCa
     delete tempEccImp;
 }
 
-TEST_P(ZesEccFixtureDg2OrBmg, GivenValidSysmanHandleAndFwGetEccConfigFailsWhenCallingZesDeviceEccConfigurableAndAvailableThenVerifyApiCallReturnsFailure) {
+TEST_F(ZesEccConfigurationSupportedFixture, GivenValidSysmanHandleAndFwGetEccConfigFailsWhenCallingZesDeviceEccConfigurableAndAvailableThenVerifyApiCallReturnsFailure) {
     ze_bool_t eccConfigurable = true;
     ze_bool_t eccAvailable = true;
     pMockFwInterface->mockFwGetEccAvailableResult = ZE_RESULT_ERROR_UNINITIALIZED;
@@ -130,7 +150,7 @@ TEST_P(ZesEccFixtureDg2OrBmg, GivenValidSysmanHandleAndFwGetEccConfigFailsWhenCa
     EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, zesDeviceEccConfigurable(device, &eccConfigurable));
 }
 
-TEST_P(ZesEccFixtureDg2OrBmg, GivenValidSysmanHandleAndCurrentStateIsNoneWhenCallingZesDeviceEccConfigurableAndAvailableThenNotSupportedEccIsReturned) {
+TEST_F(ZesEccConfigurationSupportedFixture, GivenValidSysmanHandleAndCurrentStateIsNoneWhenCallingZesDeviceEccConfigurableAndAvailableThenNotSupportedEccIsReturned) {
     ze_bool_t eccConfigurable = true;
     ze_bool_t eccAvailable = true;
     pMockFwInterface->mockEccAvailable = false;
@@ -142,7 +162,7 @@ TEST_P(ZesEccFixtureDg2OrBmg, GivenValidSysmanHandleAndCurrentStateIsNoneWhenCal
     EXPECT_EQ(false, eccConfigurable);
 }
 
-TEST_P(ZesEccFixtureDg2OrBmg, GivenValidSysmanHandleAndFwInterfaceIsPresentWhenCallingZesDeviceGetEccStateThenApiCallSucceeds) {
+TEST_F(ZesEccConfigurationSupportedFixture, GivenValidSysmanHandleAndFwInterfaceIsPresentWhenCallingZesDeviceGetEccStateThenApiCallSucceeds) {
     zes_device_ecc_properties_t props = {};
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceGetEccState(device, &props));
     EXPECT_EQ(ZES_DEVICE_ECC_STATE_DISABLED, props.currentState);
@@ -150,7 +170,7 @@ TEST_P(ZesEccFixtureDg2OrBmg, GivenValidSysmanHandleAndFwInterfaceIsPresentWhenC
     EXPECT_EQ(ZES_DEVICE_ACTION_NONE, props.pendingAction);
 }
 
-TEST_P(ZesEccFixtureDg2OrBmg, GivenValidSysmanHandleAndFwInterfaceIsPresentWhenCallingZesDeviceGetEccStateWithDefaultExtensionStructureThenApiCallSucceeds) {
+TEST_F(ZesEccConfigurationSupportedFixture, GivenValidSysmanHandleAndFwInterfaceIsPresentWhenCallingZesDeviceGetEccStateWithDefaultExtensionStructureThenApiCallSucceeds) {
     zes_device_ecc_properties_t props = {};
     zes_device_ecc_default_properties_ext_t extProps = {};
     extProps.stype = ZES_STRUCTURE_TYPE_DEVICE_ECC_DEFAULT_PROPERTIES_EXT;
@@ -162,7 +182,7 @@ TEST_P(ZesEccFixtureDg2OrBmg, GivenValidSysmanHandleAndFwInterfaceIsPresentWhenC
     EXPECT_EQ(ZES_DEVICE_ACTION_NONE, props.pendingAction);
 }
 
-TEST_P(ZesEccFixtureDg2OrBmg, GivenValidSysmanHandleAndFwInterfaceIsPresentWhenCallingZesDeviceGetEccStateWithWrongDefaultExtensionStructureThenApiCallSucceeds) {
+TEST_F(ZesEccConfigurationSupportedFixture, GivenValidSysmanHandleAndFwInterfaceIsPresentWhenCallingZesDeviceGetEccStateWithWrongDefaultExtensionStructureThenApiCallSucceeds) {
     zes_device_ecc_properties_t props = {};
     zes_device_ecc_default_properties_ext_t extProps = {};
     extProps.stype = ZES_STRUCTURE_TYPE_FORCE_UINT32;
@@ -175,7 +195,7 @@ TEST_P(ZesEccFixtureDg2OrBmg, GivenValidSysmanHandleAndFwInterfaceIsPresentWhenC
     EXPECT_EQ(ZES_DEVICE_ACTION_NONE, props.pendingAction);
 }
 
-TEST_P(ZesEccFixtureDg2OrBmg, GivenValidSysmanHandleAndFwGetEccConfigFailsWhenCallingZesDeviceGetEccStateThenApiCallReturnFailure) {
+TEST_F(ZesEccConfigurationSupportedFixture, GivenValidSysmanHandleAndFwGetEccConfigFailsWhenCallingZesDeviceGetEccStateThenApiCallReturnFailure) {
     zes_device_ecc_properties_t props = {};
     pMockFwInterface->mockFwGetEccConfigResult = ZE_RESULT_ERROR_UNINITIALIZED;
     EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, zesDeviceGetEccState(device, &props));
@@ -183,7 +203,7 @@ TEST_P(ZesEccFixtureDg2OrBmg, GivenValidSysmanHandleAndFwGetEccConfigFailsWhenCa
     EXPECT_EQ(ZES_DEVICE_ECC_STATE_UNAVAILABLE, props.pendingState);
 }
 
-TEST_P(ZesEccFixtureDg2OrBmg, GivenValidSysmanHandleAndFwInterfaceIsPresentWhenCallingZesDeviceSetEccStateThenApiCallSucceeds) {
+TEST_F(ZesEccConfigurationSupportedFixture, GivenValidSysmanHandleAndFwInterfaceIsPresentWhenCallingZesDeviceSetEccStateThenApiCallSucceeds) {
     zes_device_ecc_desc_t newState = {ZES_STRUCTURE_TYPE_DEVICE_STATE, nullptr, ZES_DEVICE_ECC_STATE_ENABLED};
     zes_device_ecc_properties_t props = {};
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceSetEccState(device, &newState, &props));
@@ -192,26 +212,26 @@ TEST_P(ZesEccFixtureDg2OrBmg, GivenValidSysmanHandleAndFwInterfaceIsPresentWhenC
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceSetEccState(device, &newState, &props));
 }
 
-TEST_P(ZesEccFixtureDg2OrBmg, GivenValidSysmanHandleAndFwInterfaceIsPresentWhenCallingZesDeviceSetEccStateWithUnavailableEnumThenUnsupportedIsReturned) {
+TEST_F(ZesEccConfigurationSupportedFixture, GivenValidSysmanHandleAndFwInterfaceIsPresentWhenCallingZesDeviceSetEccStateWithUnavailableEnumThenUnsupportedIsReturned) {
     zes_device_ecc_desc_t newState = {ZES_STRUCTURE_TYPE_DEVICE_STATE, nullptr, ZES_DEVICE_ECC_STATE_UNAVAILABLE};
     zes_device_ecc_properties_t props = {};
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesDeviceSetEccState(device, &newState, &props));
 }
 
-TEST_P(ZesEccFixtureDg2OrBmg, GivenValidSysmanHandleAndFwInterfaceIsPresentWhenCallingZesDeviceSetEccStateWithInvalidEnumThenFailureIsReturned) {
+TEST_F(ZesEccConfigurationSupportedFixture, GivenValidSysmanHandleAndFwInterfaceIsPresentWhenCallingZesDeviceSetEccStateWithInvalidEnumThenFailureIsReturned) {
     zes_device_ecc_desc_t newState = {ZES_STRUCTURE_TYPE_DEVICE_STATE, nullptr, ZES_DEVICE_ECC_STATE_FORCE_UINT32};
     zes_device_ecc_properties_t props = {};
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ENUMERATION, zesDeviceSetEccState(device, &newState, &props));
 }
 
-TEST_P(ZesEccFixtureDg2OrBmg, GivenValidSysmanHandleAndFwSetEccConfigFailsWhenCallingZesDeviceSetEccStateThenFailureIsReturned) {
+TEST_F(ZesEccConfigurationSupportedFixture, GivenValidSysmanHandleAndFwSetEccConfigFailsWhenCallingZesDeviceSetEccStateThenFailureIsReturned) {
     zes_device_ecc_desc_t newState = {ZES_STRUCTURE_TYPE_DEVICE_STATE, nullptr, ZES_DEVICE_ECC_STATE_ENABLED};
     zes_device_ecc_properties_t props = {};
     pMockFwInterface->mockFwSetEccConfigResult = ZE_RESULT_ERROR_UNINITIALIZED;
     EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, zesDeviceSetEccState(device, &newState, &props));
 }
 
-TEST_P(ZesEccFixtureDg2OrBmg, GivenValidSysmanHandleWhenCallingEccSetStateAndEccGetStateThenVerifyApiCallSuccedsAndValidStatesAreReturned) {
+TEST_F(ZesEccConfigurationSupportedFixture, GivenValidSysmanHandleWhenCallingEccSetStateAndEccGetStateThenVerifyApiCallSuccedsAndValidStatesAreReturned) {
     zes_device_ecc_desc_t newState = {ZES_STRUCTURE_TYPE_DEVICE_STATE, nullptr, ZES_DEVICE_ECC_STATE_ENABLED};
     zes_device_ecc_properties_t props = {};
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceSetEccState(device, &newState, &props));
@@ -235,7 +255,7 @@ TEST_P(ZesEccFixtureDg2OrBmg, GivenValidSysmanHandleWhenCallingEccSetStateAndEcc
     EXPECT_EQ(ZES_DEVICE_ECC_STATE_UNAVAILABLE, props.currentState);
 }
 
-TEST_P(ZesEccFixtureDg2OrBmg, GivenValidSysmanHandleWhenCallingEccSetStateAndEccGetStateThenVerifyApiCallSuccedsAndValidActionIsReturned) {
+TEST_F(ZesEccConfigurationSupportedFixture, GivenValidSysmanHandleWhenCallingEccSetStateAndEccGetStateThenVerifyApiCallSuccedsAndValidActionIsReturned) {
     zes_device_ecc_desc_t newState = {ZES_STRUCTURE_TYPE_DEVICE_STATE, nullptr, ZES_DEVICE_ECC_STATE_ENABLED};
     zes_device_ecc_properties_t props = {};
     pMockFwInterface->mockCurrentState = eccStateEnable;

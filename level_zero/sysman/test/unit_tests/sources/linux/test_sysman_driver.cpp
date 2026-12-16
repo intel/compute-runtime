@@ -7,7 +7,6 @@
 
 #include "shared/source/helpers/string.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
-#include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
 
@@ -68,12 +67,12 @@ TEST(zesInit, whenCallingZesDriverGetWithoutZesInitThenZesDriverGetCallNotSuccee
     EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, zesDriverGet(&count, nullptr));
 }
 
-struct SysmanDriverTestNoDeviceCreate : public ::testing::Test {
+struct SysmanDriverTestNoDeviceCreate : public SysmanHwInfoTest {
     void SetUp() override {
         executionEnvironment = new NEO::ExecutionEnvironment();
         executionEnvironment->prepareRootDeviceEnvironments(numRootDevices);
         for (auto i = 0u; i < executionEnvironment->rootDeviceEnvironments.size(); i++) {
-            executionEnvironment->rootDeviceEnvironments[i]->setHwInfoAndInitHelpers(NEO::defaultHwInfo.get());
+            initSysmanTestRootDeviceEnvironment(*executionEnvironment->rootDeviceEnvironments[i], &sysmanHwInfo);
             executionEnvironment->rootDeviceEnvironments[i]->osInterface = std::make_unique<NEO::OSInterface>();
             executionEnvironment->rootDeviceEnvironments[i]->osInterface->setDriverModel(std::make_unique<SysmanMockDrm>(*executionEnvironment->rootDeviceEnvironments[i]));
         }
@@ -113,7 +112,8 @@ TEST_F(SysmanDriverTestNoDeviceCreate, GivenRealpathSysCallFailWhenInitializingS
     this->executionEnvironment->decRefInternal();
 }
 
-TEST(SysmanDriverHandleCreate, GivenOneDeviceFailureWhenInitializingSysmanDriverWithArrayOfDevicesThenDriverCreatedWithRemainingDevices) {
+using SysmanDriverHandleCreate = SysmanHwInfoTest;
+TEST_F(SysmanDriverHandleCreate, GivenOneDeviceFailureWhenInitializingSysmanDriverWithArrayOfDevicesThenDriverCreatedWithRemainingDevices) {
     const uint32_t numRootDevices = 3u;
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsRealpath)> mockRealPath(&NEO::SysCalls::sysCallsRealpath, [](const char *path, char *buf) -> char * {
@@ -137,7 +137,7 @@ TEST(SysmanDriverHandleCreate, GivenOneDeviceFailureWhenInitializingSysmanDriver
     auto executionEnvironment = new NEO::ExecutionEnvironment();
     executionEnvironment->prepareRootDeviceEnvironments(numRootDevices);
     for (auto i = 0u; i < executionEnvironment->rootDeviceEnvironments.size(); i++) {
-        executionEnvironment->rootDeviceEnvironments[i]->setHwInfoAndInitHelpers(NEO::defaultHwInfo.get());
+        initSysmanTestRootDeviceEnvironment(*executionEnvironment->rootDeviceEnvironments[i], &sysmanHwInfo);
         executionEnvironment->rootDeviceEnvironments[i]->osInterface = std::make_unique<NEO::OSInterface>();
         executionEnvironment->rootDeviceEnvironments[i]->osInterface->setDriverModel(std::make_unique<SysmanMockDrm>(*executionEnvironment->rootDeviceEnvironments[i]));
     }
@@ -154,7 +154,7 @@ TEST(SysmanDriverHandleCreate, GivenOneDeviceFailureWhenInitializingSysmanDriver
     executionEnvironment->decRefInternal();
 }
 
-struct SysmanDriverHandleTest : public ::testing::Test {
+struct SysmanDriverHandleTest : public SysmanHwInfoTest {
     void SetUp() override {
         VariableBackup<decltype(NEO::SysCalls::sysCallsRealpath)> mockRealPath(&NEO::SysCalls::sysCallsRealpath, [](const char *path, char *buf) -> char * {
             constexpr size_t sizeofPath = sizeof("/sys/devices/pci0000:00/0000:00:02.0");
@@ -172,7 +172,7 @@ struct SysmanDriverHandleTest : public ::testing::Test {
         executionEnvironment = new NEO::ExecutionEnvironment();
         executionEnvironment->prepareRootDeviceEnvironments(numRootDevices);
         for (auto i = 0u; i < executionEnvironment->rootDeviceEnvironments.size(); i++) {
-            executionEnvironment->rootDeviceEnvironments[i]->setHwInfoAndInitHelpers(NEO::defaultHwInfo.get());
+            initSysmanTestRootDeviceEnvironment(*executionEnvironment->rootDeviceEnvironments[i], &sysmanHwInfo);
             executionEnvironment->rootDeviceEnvironments[i]->osInterface = std::make_unique<NEO::OSInterface>();
             executionEnvironment->rootDeviceEnvironments[i]->osInterface->setDriverModel(std::make_unique<SysmanMockDrm>(*executionEnvironment->rootDeviceEnvironments[i]));
         }
@@ -553,6 +553,7 @@ TEST_F(SysmanDriverHandleTest, GivenUninitializedDriverHandleWhenCallingGetUuidT
 }
 
 TEST(SysmanDriverInit, GivenValidSysmanImpObjectWhenCallingInitWithSysmanInitFromCoreSetAsTrueThenSysmanInitFails) {
+    ScopedDefaultHwInfo scopedDefaultHwInfo(defaultSysmanTestProduct());
     L0::sysmanInitFromCore = true;
     std::unique_ptr<SysmanDriverImp> pSysmanDriverImp = std::make_unique<SysmanDriverImp>();
     EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, pSysmanDriverImp->driverInit(0));
@@ -561,6 +562,7 @@ TEST(SysmanDriverInit, GivenValidSysmanImpObjectWhenCallingInitWithSysmanInitFro
 }
 
 TEST(SysmanDriverDeferredDiscovery, GivenImmediateInitWithoutDevicesAndNoFlagThenInitFails) {
+    ScopedDefaultHwInfo scopedDefaultHwInfo(defaultSysmanTestProduct());
     // Mock no devices found
     VariableBackup<decltype(NEO::SysCalls::sysCallsRealpath)> mockRealPath(&NEO::SysCalls::sysCallsRealpath, [](const char *path, char *buf) -> char * {
         return nullptr;
@@ -582,6 +584,7 @@ TEST(SysmanDriverDeferredDiscovery, GivenImmediateInitWithoutDevicesAndNoFlagThe
 }
 
 TEST(SysmanDriverDeferredDiscovery, GivenDeferredInitWithoutDevicesWhenDiscoveryFindsZeroDevicesThenDeviceGetFailsWithZeroDevices) {
+    ScopedDefaultHwInfo scopedDefaultHwInfo(defaultSysmanTestProduct());
     // Mock no devices found during both initial and deferred discovery
     VariableBackup<decltype(NEO::SysCalls::sysCallsRealpath)> mockRealPath(&NEO::SysCalls::sysCallsRealpath, [](const char *path, char *buf) -> char * {
         return nullptr;
@@ -614,6 +617,7 @@ TEST(SysmanDriverDeferredDiscovery, GivenDeferredInitWithoutDevicesWhenDiscovery
 }
 
 TEST(SysmanDriverDeferredDiscovery, GivenDeferredInitWithoutDevicesWhenDiscoveryFindsDevicesThenDevicesAreEnumerated) {
+    ScopedDefaultHwInfo scopedDefaultHwInfo(defaultSysmanTestProduct());
     static int callCount = 0;
     callCount = 0;
 

@@ -8,11 +8,10 @@
 #include "shared/source/execution_environment/root_device_environment.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/os_interface/windows/mock_sys_calls.h"
-#include "shared/test/common/test_macros/hw_test.h"
+#include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/sysman/source/sysman_const.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
-#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/pci/windows/mock_pci.h"
 #include "level_zero/sysman/test/unit_tests/sources/windows/mock_sysman_fixture.h"
 
@@ -217,10 +216,7 @@ TEST_F(SysmanDevicePciFixture, GivenValidSysmanHandleWhenCallingzetSysmanPciGetB
     }
 }
 
-using SysmanDevicePciFixtureAtMostDg2 = SysmanPlatformParamFixture<SysmanDevicePciFixture>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanDevicePciFixtureAtMostDg2, IsAtMostDg2);
-
-TEST_P(SysmanDevicePciFixtureAtMostDg2, GivenValidSysmanHandleWhenCallingzesPciGetStatsThenCallReturnsUnsupported) {
+TEST_F(SysmanDevicePciFixture, GivenValidSysmanHandleWhenCallingzesPciGetStatsThenCallReturnsUnsupported) {
     zes_pci_stats_t stats;
     ze_result_t result = zesDevicePciGetStats(pSysmanDevice->toHandle(), &stats);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
@@ -321,10 +317,7 @@ TEST_F(SysmanDevicePciFixtureBmg, GivenValidSysmanHandleWhenCallingGetProperties
     delete pPciImp;
 }
 
-using SysmanDevicePciFixtureNotBmgOrCri = SysmanPlatformParamFixture<SysmanDevicePciFixture>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanDevicePciFixtureNotBmgOrCri, IsNotBmgOrCri);
-
-TEST_P(SysmanDevicePciFixtureNotBmgOrCri, GivenValidSysmanHandleWhenCallingGetPropertiesThenPropertiesAreSetToFalse) {
+TEST_F(SysmanDevicePciFixture, GivenValidSysmanHandleWhenCallingGetPropertiesThenPropertiesAreSetToFalse) {
     zes_pci_properties_t properties = {};
     WddmPciImp *pPciImp = new WddmPciImp(pOsSysman);
     EXPECT_EQ(ZE_RESULT_SUCCESS, pPciImp->getProperties(&properties));

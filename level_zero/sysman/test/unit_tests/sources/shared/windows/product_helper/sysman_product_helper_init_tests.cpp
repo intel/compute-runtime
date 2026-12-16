@@ -19,35 +19,35 @@ using SysmanProductHelperSysmanInitTest = SysmanDeviceFixture;
 using SysmanProductHelperSysmanInitTestLnl = SysmanPlatformFixture<SysmanProductHelperSysmanInitTest, IGFX_LUNARLAKE>;
 
 TEST_F(SysmanProductHelperSysmanInitTestLnl, GivenValidProductHelperHandleWhenQueryingForZesInitSupportThenTrueIsReturned) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     EXPECT_TRUE(pSysmanProductHelper->isZesInitSupported());
 }
 
 using SysmanProductHelperSysmanInitTestBmg = SysmanPlatformFixture<SysmanProductHelperSysmanInitTest, IGFX_BMG>;
 
 TEST_F(SysmanProductHelperSysmanInitTestBmg, GivenValidProductHelperHandleWhenQueryingForZesInitSupportThenTrueIsReturned) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     EXPECT_TRUE(pSysmanProductHelper->isZesInitSupported());
 }
 
 using SysmanProductHelperSysmanInitTestPvc = SysmanPlatformFixture<SysmanProductHelperSysmanInitTest, IGFX_PVC>;
 
 TEST_F(SysmanProductHelperSysmanInitTestPvc, GivenValidProductHelperHandleWhenQueryingForZesInitSupportThenFalseIsReturned) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     EXPECT_FALSE(pSysmanProductHelper->isZesInitSupported());
 }
 
 using SysmanProductHelperSysmanInitTestPtl = SysmanPlatformFixture<SysmanProductHelperSysmanInitTest, IGFX_PTL>;
 
 TEST_F(SysmanProductHelperSysmanInitTestPtl, GivenValidProductHelperHandleWhenQueryingForZesInitSupportThenTrueIsReturned) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     EXPECT_TRUE(pSysmanProductHelper->isZesInitSupported());
 }
 
 using SysmanProductHelperSysmanInitTestNvls = SysmanPlatformFixture<SysmanProductHelperSysmanInitTest, IGFX_NVL_XE3G>;
 
 TEST_F(SysmanProductHelperSysmanInitTestNvls, GivenValidProductHelperHandleWhenQueryingForZesInitSupportThenTrueIsReturned) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     EXPECT_TRUE(pSysmanProductHelper->isZesInitSupported());
 }
 

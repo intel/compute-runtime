@@ -5,9 +5,6 @@
  *
  */
 
-#include "shared/test/common/helpers/default_hw_info.h"
-#include "shared/test/common/test_macros/hw_test.h"
-
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
@@ -28,7 +25,7 @@ class SysmanProductHelperStandbyXeFixture : public SysmanDeviceFixture {
 
     void SetUp() override {
         SysmanDeviceFixture::SetUp();
-        pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+        pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
         pSysmanKmdInterface = std::make_unique<MockSysmanKmdInterfaceXe>(pSysmanProductHelper.get());
         pSysfsAccess = std::make_unique<MockStandbySysfsAccessInterface>();
     }

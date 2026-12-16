@@ -20,6 +20,7 @@
 #include "level_zero/sysman/source/shared/linux/sysman_fs_access_interface.h"
 #include "level_zero/sysman/source/shared/linux/zes_os_sysman_driver_imp.h"
 #include "level_zero/sysman/source/shared/linux/zes_os_sysman_imp.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_test_hw_info.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_drm.h"
 
 #include "gtest/gtest.h"
@@ -54,7 +55,7 @@ class PublicLinuxSysmanImp : public L0::Sysman::LinuxSysmanImp {
     using LinuxSysmanImp::rootPath;
 };
 
-class SysmanDeviceFixture : public ::testing::Test {
+class SysmanDeviceFixture : public SysmanHwInfoTest {
   public:
     SysmanDeviceFixture();
     ~SysmanDeviceFixture() override;

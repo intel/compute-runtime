@@ -6,66 +6,70 @@
  */
 
 #include "shared/source/helpers/string.h"
-#include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/mocks/mock_driver_model.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
-#include "shared/test/common/test_macros/hw_test.h"
+#include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/core/source/driver/driver.h"
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 
 namespace L0 {
 namespace Sysman {
 namespace ult {
 
-using HasZesInitSupport = IsAnyProducts<IGFX_LUNARLAKE,
-                                        IGFX_BMG>;
-
 using SysmanProductHelperSysmanInitTest = SysmanDeviceFixture;
+
+using SysmanProductHelperAllProductsTest = SysmanPlatformParamFixture<SysmanDeviceFixture>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperAllProductsTest, MatchAny);
+
+TEST_P(SysmanProductHelperAllProductsTest, GivenValidLinuxSysmanImpObjectWhenCallingGetSysmanProductHelperThenNotNullObjectIsReturned) {
+    auto pSysmanProductHelper = pLinuxSysmanImp->getSysmanProductHelper();
+    EXPECT_NE(nullptr, pSysmanProductHelper);
+}
+
 using SysmanProductHelperSysmanInitTestLnl = SysmanPlatformFixture<SysmanProductHelperSysmanInitTest, IGFX_LUNARLAKE>;
 
 TEST_F(SysmanProductHelperSysmanInitTestLnl, GivenValidProductHelperHandleWhenQueryingForZesInitSupportThenTrueIsReturned) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     EXPECT_TRUE(pSysmanProductHelper->isZesInitSupported());
 }
 
 using SysmanProductHelperSysmanInitTestBmg = SysmanPlatformFixture<SysmanProductHelperSysmanInitTest, IGFX_BMG>;
 
 TEST_F(SysmanProductHelperSysmanInitTestBmg, GivenValidProductHelperHandleWhenQueryingForZesInitSupportThenTrueIsReturned) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     EXPECT_TRUE(pSysmanProductHelper->isZesInitSupported());
 }
 
 using SysmanProductHelperSysmanInitTestPvc = SysmanPlatformFixture<SysmanProductHelperSysmanInitTest, IGFX_PVC>;
 
 TEST_F(SysmanProductHelperSysmanInitTestPvc, GivenValidProductHelperHandleWhenQueryingForZesInitSupportThenFalseIsReturned) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     EXPECT_FALSE(pSysmanProductHelper->isZesInitSupported());
 }
 
 using SysmanProductHelperSysmanInitTestPtl = SysmanPlatformFixture<SysmanProductHelperSysmanInitTest, IGFX_PTL>;
 
 TEST_F(SysmanProductHelperSysmanInitTestPtl, GivenValidProductHelperHandleWhenQueryingForZesInitSupportThenTrueIsReturned) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     EXPECT_TRUE(pSysmanProductHelper->isZesInitSupported());
 }
 
-class SysmanNewPlatformInitTest : public ::testing::Test {
+class SysmanNewPlatformInitTest : public SysmanHwInfoTest {
   public:
     void SetUp() override {};
     void TearDown() override {};
 };
 
-using SysmanNewPlatformInitTestPvc = SysmanPlatformFixture<SysmanNewPlatformInitTest, IGFX_PVC>;
-
-TEST_F(SysmanNewPlatformInitTestPvc, GivenLegacySysmanVariableSetWhenSysmanInitOnLinuxIsCalledThenUnSupportedErrorIsReturned) {
+TEST_F(SysmanNewPlatformInitTest, GivenLegacySysmanVariableSetWhenSysmanInitOnLinuxIsCalledThenUnSupportedErrorIsReturned) {
     L0::sysmanInitFromCore = true;
     auto execEnv = new NEO::ExecutionEnvironment();
     execEnv->prepareRootDeviceEnvironments(1);
-    execEnv->rootDeviceEnvironments[0]->setHwInfoAndInitHelpers(NEO::defaultHwInfo.get());
+    initSysmanTestRootDeviceEnvironment(*execEnv->rootDeviceEnvironments[0], &sysmanHwInfo);
     execEnv->rootDeviceEnvironments[0]->osInterface = std::make_unique<NEO::OSInterface>();
     execEnv->rootDeviceEnvironments[0]->osInterface->setDriverModel(std::make_unique<NEO::MockDriverModelDRM>());
     auto pSysmanDeviceImp = std::make_unique<L0::Sysman::SysmanDeviceImp>(execEnv, 0);
@@ -92,7 +96,7 @@ TEST_F(SysmanNewPlatformInitTestBmg, GivenLegacySysmanVariableSetWhenSysmanInitO
     L0::sysmanInitFromCore = true;
     auto execEnv = new NEO::ExecutionEnvironment();
     execEnv->prepareRootDeviceEnvironments(1);
-    execEnv->rootDeviceEnvironments[0]->setHwInfoAndInitHelpers(NEO::defaultHwInfo.get());
+    initSysmanTestRootDeviceEnvironment(*execEnv->rootDeviceEnvironments[0], &sysmanHwInfo);
     execEnv->rootDeviceEnvironments[0]->osInterface = std::make_unique<NEO::OSInterface>();
     execEnv->rootDeviceEnvironments[0]->osInterface->setDriverModel(std::make_unique<SysmanMockDrm>(*execEnv->rootDeviceEnvironments[0]));
     auto pSysmanDeviceImp = std::make_unique<L0::Sysman::SysmanDeviceImp>(execEnv, 0);

@@ -69,8 +69,6 @@ constexpr uint64_t mockIdiWriteVal = 9u;
 constexpr uint64_t mockDisplayVc1ReadVal = 10u;
 constexpr uint64_t numberMcChannels = 16;
 
-constexpr uint64_t mockIntegratedDeviceAvailableMemory = 8192 * 1024;
-constexpr uint64_t mockIntegratedDeviceFreeMemory = 4096 * 1024;
 constexpr uint64_t mockIntegratedDevicePhysicalSize = 16384 * 1024;
 
 namespace L0 {

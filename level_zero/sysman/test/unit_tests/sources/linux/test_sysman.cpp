@@ -9,7 +9,6 @@
 #include "shared/source/execution_environment/root_device_environment.h"
 #include "shared/source/helpers/string.h"
 #include "shared/source/os_interface/os_interface.h"
-#include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/mocks/mock_driver_info.h"
 #include "shared/test/common/mocks/mock_driver_model.h"
@@ -61,7 +60,7 @@ void SysmanDeviceFixture::SetUp() {
     execEnv = new NEO::ExecutionEnvironment();
     execEnv->prepareRootDeviceEnvironments(numRootDevices);
     for (auto i = 0u; i < execEnv->rootDeviceEnvironments.size(); i++) {
-        execEnv->rootDeviceEnvironments[i]->setHwInfoAndInitHelpers(NEO::defaultHwInfo.get());
+        initSysmanTestRootDeviceEnvironment(*execEnv->rootDeviceEnvironments[i], &sysmanHwInfo);
         execEnv->rootDeviceEnvironments[i]->osInterface = std::make_unique<NEO::OSInterface>();
         execEnv->rootDeviceEnvironments[i]->osInterface->setDriverModel(std::make_unique<SysmanMockDrm>(*execEnv->rootDeviceEnvironments[i]));
     }
@@ -798,10 +797,11 @@ TEST_F(SysmanDeviceFixture, GivenValidEffectiveUserIdCheckWhetherPermissionsRetu
     }
 }
 
-TEST(SysmanUnknownDriverModelTest, GivenDriverModelTypeIsNotDrmWhenExecutingSysmanOnLinuxThenErrorIsReturned) {
+using SysmanUnknownDriverModelTest = SysmanHwInfoTest;
+TEST_F(SysmanUnknownDriverModelTest, GivenDriverModelTypeIsNotDrmWhenExecutingSysmanOnLinuxThenErrorIsReturned) {
     auto execEnv = new NEO::ExecutionEnvironment();
     execEnv->prepareRootDeviceEnvironments(1);
-    execEnv->rootDeviceEnvironments[0]->setHwInfoAndInitHelpers(NEO::defaultHwInfo.get());
+    initSysmanTestRootDeviceEnvironment(*execEnv->rootDeviceEnvironments[0], &sysmanHwInfo);
     execEnv->rootDeviceEnvironments[0]->osInterface = std::make_unique<NEO::OSInterface>();
     execEnv->rootDeviceEnvironments[0]->osInterface->setDriverModel(std::make_unique<NEO::MockDriverModel>());
 
@@ -810,12 +810,13 @@ TEST(SysmanUnknownDriverModelTest, GivenDriverModelTypeIsNotDrmWhenExecutingSysm
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pLinuxSysmanImp->init());
 }
 
-TEST(SysmanTest, GivenDrmDriverModelWhenInitFailsDueToMissingZesInitSupportThenCleanupIsCalled) {
-    VariableBackup<SysmanProductHelperCreateFunctionType> sysmanProductHelperBackup(&sysmanProductHelperFactory[defaultHwInfo->platform.eProductFamily], []() -> std::unique_ptr<SysmanProductHelper> { return std::make_unique<MockSysmanProductHelper>(); });
+using SysmanTest = SysmanHwInfoTest;
+TEST_F(SysmanTest, GivenDrmDriverModelWhenInitFailsDueToMissingZesInitSupportThenCleanupIsCalled) {
+    VariableBackup<SysmanProductHelperCreateFunctionType> sysmanProductHelperBackup(&sysmanProductHelperFactory[sysmanHwInfo.platform.eProductFamily], []() -> std::unique_ptr<SysmanProductHelper> { return std::make_unique<MockSysmanProductHelper>(); });
     VariableBackup<bool> sysmanInitFromCoreBackup(&sysmanInitFromCore, true);
     auto execEnv = std::make_unique<NEO::ExecutionEnvironment>();
     execEnv->prepareRootDeviceEnvironments(1);
-    execEnv->rootDeviceEnvironments[0]->setHwInfoAndInitHelpers(NEO::defaultHwInfo.get());
+    initSysmanTestRootDeviceEnvironment(*execEnv->rootDeviceEnvironments[0], &sysmanHwInfo);
     execEnv->rootDeviceEnvironments[0]->osInterface = std::make_unique<NEO::OSInterface>();
     execEnv->rootDeviceEnvironments[0]->osInterface->setDriverModel(std::make_unique<NEO::MockDriverModel>(NEO::DriverModelType::drm));
 
@@ -873,7 +874,7 @@ TEST_F(SysmanDeviceFixture, GivenValidDeviceHandleWithValidBdfInfoWhenCallingGet
 TEST_F(SysmanDeviceFixture, GivenNullOsInterfaceObjectWhenRetrievingUuidsOfDeviceThenNoUuidsAreReturned) {
     auto execEnv = new NEO::ExecutionEnvironment();
     execEnv->prepareRootDeviceEnvironments(1);
-    execEnv->rootDeviceEnvironments[0]->setHwInfoAndInitHelpers(NEO::defaultHwInfo.get());
+    initSysmanTestRootDeviceEnvironment(*execEnv->rootDeviceEnvironments[0], &sysmanHwInfo);
     execEnv->rootDeviceEnvironments[0]->osInterface = std::make_unique<NEO::OSInterface>();
     execEnv->rootDeviceEnvironments[0]->osInterface->setDriverModel(std::make_unique<NEO::MockDriverModel>());
 
@@ -892,7 +893,7 @@ TEST_F(SysmanDeviceFixture, GivenInvalidPciBusInfoWhenRetrievingUuidThenFalseIsR
     DebugManagerStateRestore restore;
     auto execEnv = new NEO::ExecutionEnvironment();
     execEnv->prepareRootDeviceEnvironments(1);
-    execEnv->rootDeviceEnvironments[0]->setHwInfoAndInitHelpers(NEO::defaultHwInfo.get());
+    initSysmanTestRootDeviceEnvironment(*execEnv->rootDeviceEnvironments[0], &sysmanHwInfo);
     execEnv->rootDeviceEnvironments[0]->osInterface = std::make_unique<NEO::OSInterface>();
 
     auto driverModel = std::make_unique<NEO::MockDriverModel>();
@@ -1035,8 +1036,7 @@ TEST_F(SysmanDeviceFixture, GivenValidSysFsAccessWhenCallingReInitThenDeviceName
         }
         static struct dirent entry = {};
         strcpy_s(entry.d_name, sizeof(entry.d_name), entries[index++]);
-        return &entry;
-    });
+        return &entry; });
 
     auto pSysFsAccess = std::make_unique<PublicSysFsAccessInterface>();
     pSysFsAccess->reinit("/dev/dri/card2");

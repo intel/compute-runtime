@@ -366,7 +366,9 @@ TEST_F(ZesEngineFixturePrelim, GivenActivityCollectionStoppedWhenPmuOpenFailsThe
     }
 }
 
-TEST_F(ZesEngineFixturePrelim, GivenValidDrmObjectWhenCallingsysmanQueryEngineInfoMethodThenSuccessIsReturned) {
+using ZesEngineFixturePrelimWithNeoDrmMock = SysmanDefaultProductFixture<ZesEngineFixturePrelim>;
+
+TEST_F(ZesEngineFixturePrelimWithNeoDrmMock, GivenValidDrmObjectWhenCallingsysmanQueryEngineInfoMethodThenSuccessIsReturned) {
     auto drm = std::make_unique<DrmMockEngine>(const_cast<NEO::RootDeviceEnvironment &>(pSysmanDeviceImp->getRootDeviceEnvironment()));
     ASSERT_NE(nullptr, drm);
     EXPECT_TRUE(drm->sysmanQueryEngineInfo());

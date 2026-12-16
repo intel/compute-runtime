@@ -17,7 +17,7 @@ namespace L0 {
 namespace Sysman {
 namespace ult {
 
-class SysmanDeviceFixtureWithCore : public SysmanDeviceFixture, public L0::ult::DeviceFixture {
+class SysmanDeviceFixtureWithCoreBase : public SysmanDeviceFixture, public L0::ult::DeviceFixture {
   protected:
     void SetUp() override {
         SysmanDeviceFixture::SetUp();
@@ -28,6 +28,8 @@ class SysmanDeviceFixtureWithCore : public SysmanDeviceFixture, public L0::ult::
         SysmanDeviceFixture::TearDown();
     }
 };
+
+using SysmanDeviceFixtureWithCore = SysmanDefaultProductFixture<SysmanDeviceFixtureWithCoreBase>;
 
 TEST_F(SysmanDeviceFixtureWithCore, GivenValidCoreHandleWhenRetrievingSysmanDeviceThenNonNullHandleIsReturned) {
     auto coreDeviceHandle = L0::Device::fromHandle(device->toHandle());
@@ -203,11 +205,6 @@ class SysmanDriverFromHandleFixture : public SysmanDeviceFixtureWithCore {
     SysmanDriverHandleImp *originalGlobalDriver = nullptr;
 };
 
-static void prepareGlobalSysman(MockSysmanDriverHandleForFromHandle *mockSysman) {
-    L0::Sysman::driverCount = 1;
-    L0::Sysman::globalSysmanDriverHandle = static_cast<_ze_driver_handle_t *>(mockSysman);
-}
-
 TEST_F(SysmanDriverFromHandleFixture, GivenNullHandleWhenFromHandleCalledThenReturnsNull) {
     auto result = SysmanDriverHandle::fromHandle(nullptr);
     EXPECT_EQ(result, nullptr);
@@ -229,7 +226,6 @@ TEST_F(SysmanDriverFromHandleFixture, GivenCoreDriverHandleWhenFromHandleCalledA
 TEST_F(SysmanDriverFromHandleFixture, GivenCoreDriverHandleWhenFromHandleCalledAndGetDeviceFailsThenNullPtrIsReturned) {
     mockDriverHandle->mode = MockDriverHandleForFromHandle::failCountQuery;
     auto coreHandle = static_cast<ze_driver_handle_t>(static_cast<DriverHandle *>(mockDriverHandle.get()));
-    prepareGlobalSysman(mockSysmanDriver.get());
     auto result = SysmanDriverHandle::fromHandle(coreHandle);
     mockDriverHandle->mode = MockDriverHandleForFromHandle::successTwoCalls;
     EXPECT_EQ(result, nullptr);
@@ -238,7 +234,6 @@ TEST_F(SysmanDriverFromHandleFixture, GivenCoreDriverHandleWhenFromHandleCalledA
 TEST_F(SysmanDriverFromHandleFixture, GivenCoreDriverHandleWhenFromHandleCalledAndGetDeviceReturnsDeviceCountZeroThenNullPtrIsReturned) {
     mockDriverHandle->mode = MockDriverHandleForFromHandle::zeroDevices;
     auto coreHandle = static_cast<ze_driver_handle_t>(static_cast<DriverHandle *>(mockDriverHandle.get()));
-    prepareGlobalSysman(mockSysmanDriver.get());
     mockSysmanDriver->clearCoreToSysmanDriverMapping();
     auto result = SysmanDriverHandle::fromHandle(coreHandle);
     mockDriverHandle->mode = MockDriverHandleForFromHandle::successTwoCalls;

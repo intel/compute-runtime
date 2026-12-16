@@ -11,18 +11,13 @@
 #include "shared/source/utilities/wait_util.h"
 #include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/helpers/ult_hw_config.h"
-#include "shared/test/common/libult/signal_utils.h"
 #include "shared/test/common/mocks/mock_sip.h"
 #include "shared/test/common/test_macros/test_base.h"
 #include "shared/test/common/test_macros/test_matcher_registry.h"
 
 #include "aubstream/aubstream.h"
 
-extern bool enableAlarm;
-
 namespace NEO {
-
-extern unsigned int testCaseMaxTimeInMs;
 
 void BaseUltConfigListener::snapshotHwInfo() {
     referencedHwInfo = *defaultHwInfo;
@@ -30,15 +25,9 @@ void BaseUltConfigListener::snapshotHwInfo() {
     referencedWorkaroundTableHash = referencedHwInfo.workaroundTable.asHash();
 }
 
-void BaseUltConfigListener::OnTestIterationStart(const ::testing::UnitTest &, int) {
-    lastTest.reserve(maxTestNameLength);
+void BaseUltConfigListener::OnTestIterationStart(const ::testing::UnitTest &unitTest, int iteration) {
+    UltWatchdogListener::OnTestIterationStart(unitTest, iteration);
     snapshotHwInfo();
-    markIterationStart();
-    resetAlarm(enableAlarm);
-}
-
-void BaseUltConfigListener::OnTestIterationEnd(const ::testing::UnitTest &, int) {
-    pauseAlarm(enableAlarm);
 }
 
 void BaseUltConfigListener::OnTestStart(const ::testing::TestInfo &testInfo) {
@@ -47,7 +36,7 @@ void BaseUltConfigListener::OnTestStart(const ::testing::TestInfo &testInfo) {
         GTEST_SKIP();
     }
 
-    lastTest.assign(testInfo.test_suite_name()).append(".").append(testInfo.name());
+    UltWatchdogListener::OnTestStart(testInfo);
     WaitUtils::waitpkgUse = WaitUtils::WaitpkgUse::uninitialized;
     WaitUtils::waitPkgThresholdInMicroSeconds = WaitUtils::defaultWaitPkgThresholdInMicroSeconds;
     WaitUtils::waitPkgThresholdForEventHostSyncInMicroSeconds = WaitUtils::defaultWaitPkgThresholdForEventHostSyncInMicroSeconds;
@@ -59,20 +48,14 @@ void BaseUltConfigListener::OnTestStart(const ::testing::TestInfo &testInfo) {
     maxOsContextCountBackup = MemoryManager::maxOsContextCount;
 
     stateSaveAreaHeaderSnapshot = MockSipData::mockSipKernel->getStateSaveAreaHeader();
-
-    testStartCpuTimeInMs = getProcessCpuTimeInMs();
 }
 
-void BaseUltConfigListener::OnTestEnd(const ::testing::TestInfo &) {
+void BaseUltConfigListener::OnTestEnd(const ::testing::TestInfo &testInfo) {
     if (testExcluded) {
         return;
     }
 
-    auto testCpuTimeInMs = getProcessCpuTimeInMs() - testStartCpuTimeInMs;
-
-    if (enableAlarm) {
-        EXPECT_LT(testCpuTimeInMs, testCaseMaxTimeInMs);
-    }
+    UltWatchdogListener::OnTestEnd(testInfo);
     aub_stream::injectMMIOListLegacy(aub_stream::MMIOList{});
 
     // Ensure that global state is restored

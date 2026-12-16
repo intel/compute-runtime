@@ -7,9 +7,9 @@
 
 #pragma once
 
-#include "shared/source/helpers/hw_info.h"
-#include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/test_macros/hw_test.h"
+
+#include "level_zero/sysman/test/unit_tests/common/sysman_test_hw_info.h"
 
 #include "gtest/gtest.h"
 
@@ -19,24 +19,9 @@
 namespace L0::Sysman::ult {
 
 template <typename BaseFixture>
-class SysmanPlatformParamFixture : public BaseFixture, public ::testing::WithParamInterface<PRODUCT_FAMILY> {
+class SysmanPlatformParamFixture : public ::testing::WithParamInterface<PRODUCT_FAMILY>, public SysmanProductFixture<BaseFixture> {
   public:
-    void SetUp() override {
-        if (NEO::defaultHwInfo->platform.eProductFamily != this->GetParam()) {
-            GTEST_SKIP();
-        }
-        this->productMatched = true;
-        BaseFixture::SetUp();
-    }
-
-    void TearDown() override {
-        if (this->productMatched) {
-            BaseFixture::TearDown();
-        }
-    }
-
-  private:
-    bool productMatched = false;
+    SysmanPlatformParamFixture() : SysmanProductFixture<BaseFixture>(this->GetParam()) {}
 };
 
 template <typename MatcherType>

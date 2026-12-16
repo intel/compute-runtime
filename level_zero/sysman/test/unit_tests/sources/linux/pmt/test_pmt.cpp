@@ -5,7 +5,6 @@
  *
  */
 
-#include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
 #include "shared/test/common/test_macros/test.h"
@@ -114,44 +113,42 @@ using ZesPmtFixture = SysmanDeviceFixture;
 
 using ZesPmtFixturePvc = SysmanPlatformFixture<ZesPmtFixture, IGFX_PVC>;
 
-TEST_F(ZesPmtFixturePvc, GivenTelemNodesAreNotAvailableWhenCallingIsTelemetrySupportAvailableThenFalseValueIsReturned) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+TEST_F(ZesPmtFixture, GivenTelemNodesAreNotAvailableWhenCallingIsTelemetrySupportAvailableThenFalseValueIsReturned) {
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     std::swap(pLinuxSysmanImp->pSysmanProductHelper, pSysmanProductHelper);
     uint32_t subDeviceId = 0;
     EXPECT_FALSE(PlatformMonitoringTech::isTelemetrySupportAvailable(pLinuxSysmanImp, subDeviceId));
 }
 
-TEST_F(ZesPmtFixturePvc, GivenOffsetReadFailsWhenCallingIsTelemetrySupportAvailableThenFalseValueIsReturned) {
+TEST_F(ZesPmtFixture, GivenMultipleTelemNodesAndOffsetReadFailsWhenCallingIsTelemetrySupportAvailableThenFalseValueIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkMultiTelemetryNodesSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, &mockReadOffsetFail);
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     std::swap(pLinuxSysmanImp->pSysmanProductHelper, pSysmanProductHelper);
     uint32_t subDeviceId = 0;
     EXPECT_FALSE(PlatformMonitoringTech::isTelemetrySupportAvailable(pLinuxSysmanImp, subDeviceId));
 }
 
-using ZesPmtFixtureDg2 = SysmanPlatformFixture<ZesPmtFixture, IGFX_DG2>;
-
-TEST_F(ZesPmtFixtureDg2, GivenOffsetReadFailsWhenCallingIsTelemetrySupportAvailableThenFalseValueIsReturned) {
+TEST_F(ZesPmtFixture, GivenSingleTelemNodeAndOffsetReadFailsWhenCallingIsTelemetrySupportAvailableThenFalseValueIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSingleTelemetryNodesSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, &mockReadOffsetFail);
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     std::swap(pLinuxSysmanImp->pSysmanProductHelper, pSysmanProductHelper);
     uint32_t subDeviceId = 0;
     EXPECT_FALSE(PlatformMonitoringTech::isTelemetrySupportAvailable(pLinuxSysmanImp, subDeviceId));
 }
 
-TEST_F(ZesPmtFixturePvc, GivenGuidReadFailsWhenCallingIsTelemetrySupportAvailableThenFalseValueIsReturned) {
+TEST_F(ZesPmtFixture, GivenGuidReadFailsWhenCallingIsTelemetrySupportAvailableThenFalseValueIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkMultiTelemetryNodesSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, &mockReadGuidFail);
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     std::swap(pLinuxSysmanImp->pSysmanProductHelper, pSysmanProductHelper);
     uint32_t subDeviceId = 0;
     EXPECT_FALSE(PlatformMonitoringTech::isTelemetrySupportAvailable(pLinuxSysmanImp, subDeviceId));
@@ -162,7 +159,7 @@ TEST_F(ZesPmtFixturePvc, GivenGuidDoesNotGiveKeyOffsetMapWhenCallingIsTelemetryS
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, &mockReadIncorrectGuid);
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     std::swap(pLinuxSysmanImp->pSysmanProductHelper, pSysmanProductHelper);
     uint32_t subDeviceId = 0;
     EXPECT_FALSE(PlatformMonitoringTech::isTelemetrySupportAvailable(pLinuxSysmanImp, subDeviceId));
@@ -187,7 +184,7 @@ TEST_F(ZesPmtFixturePvc, GivenTelemDoesNotExistWhenCallingIsTelemetrySupportAvai
         return count;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     std::swap(pLinuxSysmanImp->pSysmanProductHelper, pSysmanProductHelper);
     uint32_t subDeviceId = 0;
     EXPECT_FALSE(PlatformMonitoringTech::isTelemetrySupportAvailable(pLinuxSysmanImp, subDeviceId));

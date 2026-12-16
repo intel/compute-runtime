@@ -5,18 +5,16 @@
  *
  */
 
-#include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/mocks/linux/mock_ioctl_helper.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
-#include "shared/test/common/test_macros/hw_test.h"
+#include "shared/test/common/test_macros/test.h"
 #include "shared/test/common/test_macros/test_checks_shared.h"
 
 #include "level_zero/sysman/source/device/sysman_device_imp.h"
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper_hw.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
-#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/memory/linux/mock_memory.h"
 #include "level_zero/sysman/test/unit_tests/sources/shared/linux/kmd_interface/mock_sysman_kmd_interface_i915.h"
@@ -89,7 +87,7 @@ class SysmanDeviceMemoryFixtureI915 : public SysmanDeviceMemoryFixture {
         debugManager.flags.EnableLocalMemory.set(1);
         SysmanDeviceFixture::SetUp();
         device = pSysmanDeviceImp;
-        auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+        auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
         pSysmanDeviceImp->pMemoryHandleContext->handleList.clear();
         pLinuxSysmanImp->pSysmanProductHelper = std::move(pSysmanProductHelper);
         pDrm = new MockMemoryNeoDrm(const_cast<NEO::RootDeviceEnvironment &>(pSysmanDeviceImp->getRootDeviceEnvironment()));
@@ -104,38 +102,48 @@ class SysmanDeviceMemoryFixtureI915 : public SysmanDeviceMemoryFixture {
     }
 };
 
-TEST_F(SysmanDeviceMemoryFixtureI915, GivenComponentCountZeroWhenEnumeratingMemoryModulesWithNoLocalMemorySupportThenZeroCountIsReturnedForDiscretePlatforms) {
-    if (!defaultHwInfo->capabilityTable.isIntegratedDevice) {
-        setLocalSupportedAndReinit(false);
+class SysmanDiscreteDeviceMemoryFixtureI915 : public SysmanDeviceMemoryFixtureI915 {
+  protected:
+    void SetUp() override {
+        sysmanHwInfo.capabilityTable.isIntegratedDevice = false;
+        SysmanDeviceMemoryFixtureI915::SetUp();
     }
+};
+
+class SysmanIntegratedDeviceMemoryFixtureI915 : public SysmanDeviceMemoryFixtureI915 {
+  protected:
+    void SetUp() override {
+        sysmanHwInfo.capabilityTable.isIntegratedDevice = true;
+        SysmanDeviceMemoryFixtureI915::SetUp();
+    }
+};
+
+using SysmanCriDeviceMemoryFixtureI915 = SysmanPlatformFixture<SysmanDeviceMemoryFixtureI915, IGFX_CRI>;
+
+TEST_F(SysmanDiscreteDeviceMemoryFixtureI915, GivenComponentCountZeroWhenEnumeratingMemoryModulesWithNoLocalMemorySupportThenZeroCountIsReturned) {
+    setLocalSupportedAndReinit(false);
     uint32_t count = 0;
     EXPECT_EQ(zesDeviceEnumMemoryModules(device->toHandle(), &count, nullptr), ZE_RESULT_SUCCESS);
-    if (defaultHwInfo->capabilityTable.isIntegratedDevice) {
-        EXPECT_EQ(count, 1u);
-    } else {
-        EXPECT_EQ(count, 0u);
-    }
+    EXPECT_EQ(count, 0u);
 }
 
-TEST_F(SysmanDeviceMemoryFixtureI915, GivenInvalidComponentCountWhenEnumeratingMemoryModulesWithNoLocalMemorySupportThenZeroCountIsReturnedForDiscretePlatforms) {
-    if (!defaultHwInfo->capabilityTable.isIntegratedDevice) {
-        setLocalSupportedAndReinit(false);
-    }
+TEST_F(SysmanIntegratedDeviceMemoryFixtureI915, GivenComponentCountZeroWhenEnumeratingMemoryModulesThenOneModuleIsReturned) {
     uint32_t count = 0;
     EXPECT_EQ(zesDeviceEnumMemoryModules(device->toHandle(), &count, nullptr), ZE_RESULT_SUCCESS);
-    if (defaultHwInfo->capabilityTable.isIntegratedDevice) {
-        EXPECT_EQ(count, 1u);
-    } else {
-        EXPECT_EQ(count, 0u);
-    }
+    EXPECT_EQ(count, 1u);
+}
 
-    count = count + 1;
+TEST_F(SysmanDiscreteDeviceMemoryFixtureI915, GivenInvalidComponentCountWhenEnumeratingMemoryModulesWithNoLocalMemorySupportThenZeroCountIsReturned) {
+    setLocalSupportedAndReinit(false);
+    uint32_t count = 1;
     EXPECT_EQ(zesDeviceEnumMemoryModules(device->toHandle(), &count, nullptr), ZE_RESULT_SUCCESS);
-    if (defaultHwInfo->capabilityTable.isIntegratedDevice) {
-        EXPECT_EQ(count, 1u);
-    } else {
-        EXPECT_EQ(count, 0u);
-    }
+    EXPECT_EQ(count, 0u);
+}
+
+TEST_F(SysmanIntegratedDeviceMemoryFixtureI915, GivenInvalidComponentCountWhenEnumeratingMemoryModulesThenOneModuleIsReturned) {
+    uint32_t count = 2;
+    EXPECT_EQ(zesDeviceEnumMemoryModules(device->toHandle(), &count, nullptr), ZE_RESULT_SUCCESS);
+    EXPECT_EQ(count, 1u);
 }
 
 TEST_F(SysmanDeviceMemoryFixtureI915, GivenComponentCountZeroWhenEnumeratingMemoryModulesThenValidCountIsReturned) {
@@ -186,8 +194,7 @@ TEST_F(SysmanDeviceMemoryFixtureI915, GivenValidMemoryHandleWhenCallingMemoryGet
     EXPECT_EQ(state.health, ZES_MEM_HEALTH_UNKNOWN);
 }
 
-TEST_F(SysmanDeviceMemoryFixtureI915, GivenValidMemoryHandleWhenCallingZesSysmanMemoryGetStateAndIoctlReturnedErrorThenApiReturnsError) {
-    REQUIRE_DISCRETE_DEVICE_OR_SKIP(*defaultHwInfo);
+TEST_F(SysmanDiscreteDeviceMemoryFixtureI915, GivenValidMemoryHandleWhenCallingZesSysmanMemoryGetStateAndIoctlReturnedErrorThenApiReturnsError) {
     auto ioctlHelper = static_cast<SysmanMemoryMockIoctlHelper *>(pDrm->ioctlHelper.get());
     ioctlHelper->returnEmptyMemoryInfo = true;
     ioctlHelper->mockErrorNumber = EBUSY;
@@ -204,8 +211,7 @@ TEST_F(SysmanDeviceMemoryFixtureI915, GivenValidMemoryHandleWhenCallingZesSysman
     }
 }
 
-TEST_F(SysmanDeviceMemoryFixtureI915, GivenValidMemoryHandleWhenCallingZesSysmanMemoryGetStateAndDeviceIsNotAvailableThenDeviceLostErrorIsReturned) {
-    REQUIRE_DISCRETE_DEVICE_OR_SKIP(*defaultHwInfo);
+TEST_F(SysmanDiscreteDeviceMemoryFixtureI915, GivenValidMemoryHandleWhenCallingZesSysmanMemoryGetStateAndDeviceIsNotAvailableThenDeviceLostErrorIsReturned) {
     auto ioctlHelper = static_cast<SysmanMemoryMockIoctlHelper *>(pDrm->ioctlHelper.get());
     ioctlHelper->returnEmptyMemoryInfo = true;
     ioctlHelper->mockErrorNumber = ENODEV;
@@ -223,10 +229,7 @@ TEST_F(SysmanDeviceMemoryFixtureI915, GivenValidMemoryHandleWhenCallingZesSysman
     }
 }
 
-using SysmanDeviceMemoryFixtureI915NotCRI = SysmanPlatformParamFixture<SysmanDeviceMemoryFixtureI915>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanDeviceMemoryFixtureI915NotCRI, IsNotCRI);
-
-TEST_P(SysmanDeviceMemoryFixtureI915NotCRI, GivenMemoryVendorIdExtensionWhenCallingZesMemoryGetPropertiesAndVendorIdIsNotSupportedThenZeroVendorIdAndSuccessIsReturned) {
+TEST_F(SysmanDeviceMemoryFixtureI915, GivenMemoryVendorIdExtensionWhenCallingZesMemoryGetPropertiesAndVendorIdIsNotSupportedThenZeroVendorIdAndSuccessIsReturned) {
     auto handles = getMemoryHandles(memoryHandleComponentCount);
     for (auto handle : handles) {
         ASSERT_NE(nullptr, handle);
@@ -245,7 +248,7 @@ TEST_P(SysmanDeviceMemoryFixtureI915NotCRI, GivenMemoryVendorIdExtensionWhenCall
     }
 }
 
-TEST_P(SysmanDeviceMemoryFixtureI915NotCRI, GivenMemoryHandleOfUnsupportedProductWhenCallingMemoryBandwidthSampleApisThenUnsupportedFeatureIsReturned) {
+TEST_F(SysmanDeviceMemoryFixtureI915, GivenMemoryHandleOfUnsupportedProductWhenCallingMemoryBandwidthSampleApisThenUnsupportedFeatureIsReturned) {
     auto handles = getMemoryHandles(memoryHandleComponentCount);
     zes_intel_mem_bandwidth_exp_t bandwidth = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_EXP};
     uint8_t sample[64] = {};
@@ -256,9 +259,7 @@ TEST_P(SysmanDeviceMemoryFixtureI915NotCRI, GivenMemoryHandleOfUnsupportedProduc
     }
 }
 
-using SysmanDeviceMemoryFixtureI915Cri = SysmanPlatformFixture<SysmanDeviceMemoryFixtureI915, IGFX_CRI>;
-
-TEST_F(SysmanDeviceMemoryFixtureI915Cri, GivenMemoryBandwidthSamplePropertiesExtensionWhenCallingZesMemoryGetPropertiesThenSampleSizeAndMaxSampleIntervalAreReturned) {
+TEST_F(SysmanCriDeviceMemoryFixtureI915, GivenMemoryBandwidthSamplePropertiesExtensionWhenCallingZesMemoryGetPropertiesThenSampleSizeAndMaxSampleIntervalAreReturned) {
     auto handles = getMemoryHandles(memoryHandleComponentCount);
     for (auto handle : handles) {
         ASSERT_NE(nullptr, handle);
@@ -272,7 +273,7 @@ TEST_F(SysmanDeviceMemoryFixtureI915Cri, GivenMemoryBandwidthSamplePropertiesExt
     }
 }
 
-TEST_P(SysmanDeviceMemoryFixtureI915NotCRI, GivenMemoryBandwidthSamplePropertiesExtensionAndUnsupportedProductWhenCallingZesMemoryGetPropertiesThenUnsupportedFeatureIsReturned) {
+TEST_F(SysmanDeviceMemoryFixtureI915, GivenMemoryBandwidthSamplePropertiesExtensionAndUnsupportedProductWhenCallingZesMemoryGetPropertiesThenUnsupportedFeatureIsReturned) {
     auto handles = getMemoryHandles(memoryHandleComponentCount);
     for (auto handle : handles) {
         ASSERT_NE(nullptr, handle);
@@ -283,7 +284,7 @@ TEST_P(SysmanDeviceMemoryFixtureI915NotCRI, GivenMemoryBandwidthSampleProperties
     }
 }
 
-TEST_F(SysmanDeviceMemoryFixtureI915Cri, GivenMemoryHandleAndTooSmallSampleWhenCallingMemoryBandwidthSampleApisThenInvalidSizeIsReturned) {
+TEST_F(SysmanCriDeviceMemoryFixtureI915, GivenMemoryHandleAndTooSmallSampleWhenCallingMemoryBandwidthSampleApisThenInvalidSizeIsReturned) {
     auto handles = getMemoryHandles(memoryHandleComponentCount);
     zes_intel_mem_bandwidth_exp_t bandwidth = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_EXP};
     uint8_t sample[1] = {};
@@ -376,8 +377,7 @@ TEST_F(SysmanDeviceMemoryFixtureI915, GivenUnsupportedExtensionStypeWhenCallingZ
     }
 }
 
-TEST_F(SysmanDeviceMemoryFixtureI915, GivenCpuVisibleExtensionWhenCallingZesMemoryGetStateThenCpuVisibleSizeAndUsedAreReturned) {
-    REQUIRE_DISCRETE_DEVICE_OR_SKIP(*defaultHwInfo);
+TEST_F(SysmanDiscreteDeviceMemoryFixtureI915, GivenCpuVisibleExtensionWhenCallingZesMemoryGetStateThenCpuVisibleSizeAndUsedAreReturned) {
     auto ioctlHelper = static_cast<SysmanMemoryMockIoctlHelper *>(pDrm->ioctlHelper.get());
     ioctlHelper->returnCpuVisibleMemoryInfo = true;
     auto handles = getMemoryHandles(memoryHandleComponentCount);
@@ -397,8 +397,7 @@ TEST_F(SysmanDeviceMemoryFixtureI915, GivenCpuVisibleExtensionWhenCallingZesMemo
     }
 }
 
-TEST_F(SysmanDeviceMemoryFixtureI915, GivenCpuVisibleExtensionWhenCallingGetStateForSubdeviceThenCpuVisibleValuesOfSubdeviceRegionAreReturned) {
-    REQUIRE_DISCRETE_DEVICE_OR_SKIP(*defaultHwInfo);
+TEST_F(SysmanDiscreteDeviceMemoryFixtureI915, GivenCpuVisibleExtensionWhenCallingGetStateForSubdeviceThenCpuVisibleValuesOfSubdeviceRegionAreReturned) {
     auto ioctlHelper = static_cast<SysmanMemoryMockIoctlHelper *>(pDrm->ioctlHelper.get());
     ioctlHelper->returnCpuVisibleMemoryInfo = true;
     auto pLinuxMemoryImp = std::make_unique<PublicLinuxMemoryImp>(pOsSysman, true, 1);
@@ -415,8 +414,7 @@ TEST_F(SysmanDeviceMemoryFixtureI915, GivenCpuVisibleExtensionWhenCallingGetStat
     EXPECT_EQ(cpuVisibleState.cpuVisibleUsed, mockCpuVisibleUsedRegionFour);
 }
 
-TEST_F(SysmanDeviceMemoryFixtureI915, GivenUnsupportedExtensionStypeWhenCallingZesMemoryGetStateThenInvalidArgumentIsReturned) {
-    REQUIRE_DISCRETE_DEVICE_OR_SKIP(*defaultHwInfo);
+TEST_F(SysmanDiscreteDeviceMemoryFixtureI915, GivenUnsupportedExtensionStypeWhenCallingZesMemoryGetStateThenInvalidArgumentIsReturned) {
     auto handles = getMemoryHandles(memoryHandleComponentCount);
     for (auto handle : handles) {
         ASSERT_NE(nullptr, handle);
@@ -432,8 +430,7 @@ TEST_F(SysmanDeviceMemoryFixtureI915, GivenUnsupportedExtensionStypeWhenCallingZ
     }
 }
 
-TEST_F(SysmanDeviceMemoryFixtureI915, GivenCpuVisibleExtensionAndMemoryInfoCreationFailsWhenCallingZesMemoryGetStateThenCpuVisibleValuesAreZero) {
-    REQUIRE_DISCRETE_DEVICE_OR_SKIP(*defaultHwInfo);
+TEST_F(SysmanDiscreteDeviceMemoryFixtureI915, GivenCpuVisibleExtensionAndMemoryInfoCreationFailsWhenCallingZesMemoryGetStateThenCpuVisibleValuesAreZero) {
     auto ioctlHelper = static_cast<SysmanMemoryMockIoctlHelper *>(pDrm->ioctlHelper.get());
     ioctlHelper->returnEmptyMemoryInfo = true;
     ioctlHelper->mockErrorNumber = EBUSY;
@@ -454,7 +451,7 @@ TEST_F(SysmanDeviceMemoryFixtureI915, GivenCpuVisibleExtensionAndMemoryInfoCreat
     errno = 0;
 }
 
-class SysmanMultiDeviceMemoryFixture : public SysmanMultiDeviceFixture {
+class SysmanIntegratedMultiDeviceMemoryFixture : public SysmanMultiDeviceFixture {
   protected:
     MockMemoryNeoDrm *pDrm = nullptr;
     L0::Sysman::SysmanDevice *device = nullptr;
@@ -464,6 +461,7 @@ class SysmanMultiDeviceMemoryFixture : public SysmanMultiDeviceFixture {
 
     void SetUp() override {
         debugManager.flags.EnableLocalMemory.set(1);
+        sysmanHwInfo.capabilityTable.isIntegratedDevice = true;
         SysmanMultiDeviceFixture::SetUp();
 
         pSysmanKmdInterface = new MockSysmanKmdInterfacePrelim(pLinuxSysmanImp->getSysmanProductHelper());
@@ -493,8 +491,7 @@ class SysmanMultiDeviceMemoryFixture : public SysmanMultiDeviceFixture {
     }
 };
 
-TEST_F(SysmanMultiDeviceMemoryFixture, GivenMemFreeAndMemAvailableMissingInMemInfoWhenCallingGetStateThenFreeAndSizeValuesAreZero) {
-    REQUIRE_INTEGRATED_DEVICE_OR_SKIP(*defaultHwInfo);
+TEST_F(SysmanIntegratedMultiDeviceMemoryFixture, GivenMemFreeAndMemAvailableMissingInMemInfoWhenCallingGetStateThenFreeAndSizeValuesAreZero) {
     pFsAccess->customMemInfo = {
         "Buffers: 158772 kB",
         "Cached: 11744244 kB"};
@@ -507,8 +504,7 @@ TEST_F(SysmanMultiDeviceMemoryFixture, GivenMemFreeAndMemAvailableMissingInMemIn
     EXPECT_EQ(state.size, 0u);
 }
 
-TEST_F(SysmanMultiDeviceMemoryFixture, GivenMemInfoWithoutColonSeparatorWhenCallingGetStateThenFreeAndSizeValuesAreZero) {
-    REQUIRE_INTEGRATED_DEVICE_OR_SKIP(*defaultHwInfo);
+TEST_F(SysmanIntegratedMultiDeviceMemoryFixture, GivenMemInfoWithoutColonSeparatorWhenCallingGetStateThenFreeAndSizeValuesAreZero) {
     pFsAccess->customMemInfo = {
         "Buffers 158772 kB",
         "Cached 11744244 kB"};
@@ -521,8 +517,7 @@ TEST_F(SysmanMultiDeviceMemoryFixture, GivenMemInfoWithoutColonSeparatorWhenCall
     EXPECT_EQ(state.size, 0u);
 }
 
-TEST_F(SysmanMultiDeviceMemoryFixture, GivenMemInfoIsEmptyWhenCallingGetStateThenFreeAndSizeValuesAreZero) {
-    REQUIRE_INTEGRATED_DEVICE_OR_SKIP(*defaultHwInfo);
+TEST_F(SysmanIntegratedMultiDeviceMemoryFixture, GivenMemInfoIsEmptyWhenCallingGetStateThenFreeAndSizeValuesAreZero) {
     pFsAccess->customMemInfo = {""};
     auto handles = getMemoryHandles(pOsSysman->getSubDeviceCount());
     zes_mem_state_t state = {};
@@ -533,8 +528,7 @@ TEST_F(SysmanMultiDeviceMemoryFixture, GivenMemInfoIsEmptyWhenCallingGetStateThe
     EXPECT_EQ(state.size, 0u);
 }
 
-TEST_F(SysmanMultiDeviceMemoryFixture, GivenIntegratedDeviceAndCpuVisibleExtensionWhenCallingGetStateThenCpuVisibleValuesAreZero) {
-    REQUIRE_INTEGRATED_DEVICE_OR_SKIP(*defaultHwInfo);
+TEST_F(SysmanIntegratedMultiDeviceMemoryFixture, GivenIntegratedDeviceAndCpuVisibleExtensionWhenCallingGetStateThenCpuVisibleValuesAreZero) {
     auto handles = getMemoryHandles(pOsSysman->getSubDeviceCount());
     zes_intel_mem_cpu_visible_exp_state_t cpuVisibleState = {};
     cpuVisibleState.stype = ZES_INTEL_STRUCTURE_TYPE_MEMORY_CPU_VISIBLE_EXP_STATE;
@@ -548,8 +542,7 @@ TEST_F(SysmanMultiDeviceMemoryFixture, GivenIntegratedDeviceAndCpuVisibleExtensi
     EXPECT_EQ(cpuVisibleState.cpuVisibleUsed, 0u);
 }
 
-TEST_F(SysmanMultiDeviceMemoryFixture, GivenIntegratedDeviceAndUnsupportedExtensionStypeWhenCallingGetStateThenInvalidArgumentIsReturned) {
-    REQUIRE_INTEGRATED_DEVICE_OR_SKIP(*defaultHwInfo);
+TEST_F(SysmanIntegratedMultiDeviceMemoryFixture, GivenIntegratedDeviceAndUnsupportedExtensionStypeWhenCallingGetStateThenInvalidArgumentIsReturned) {
     auto handles = getMemoryHandles(pOsSysman->getSubDeviceCount());
     zes_base_state_t unsupportedState = {};
     unsupportedState.stype = ZES_STRUCTURE_TYPE_MEM_STATE;

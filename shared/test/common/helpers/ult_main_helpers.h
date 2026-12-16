@@ -35,6 +35,7 @@ bool parseCommonUltOption(int argc, char **argv, int &argIndex, UltCommandLineOp
 CCustomEventListener *replaceDefaultResultPrinter(::testing::TestEventListeners &listeners);
 void appendCommonUltListeners(::testing::TestEventListeners &listeners);
 void reportTestStats(const UltCommandLineOptions &options);
+void applyUltMainWorkarounds();
 
 template <DebugFunctionalityLevel debugLevel>
 void readDebugSettingsFromConfig(DebugSettingsManager<debugLevel> &settingsManager) {

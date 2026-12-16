@@ -5,14 +5,13 @@
  *
  */
 
-#include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
+#include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/sysman/source/shared/linux/pmt/sysman_pmt.h"
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
-#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mocks/mock_sysman_product_helper.h"
 #include "level_zero/sysman/test/unit_tests/sources/temperature/linux/mock_sysfs_temperature.h"
@@ -46,7 +45,7 @@ TEST_F(SysmanProductHelperPmtTestDg1, GivenSysmanProductHelperInstanceWhenGetGui
                                                                                                {{"SOC_TEMPERATURES", 0x60},
                                                                                                 {"COMPUTE_TEMPERATURES", 0x68}}}};
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     auto pGuidToKeyOffsetMap = pSysmanProductHelper->getGuidToKeyOffsetMap();
     EXPECT_NE(nullptr, pGuidToKeyOffsetMap);
     EXPECT_EQ(mockDg1GuidToKeyOffsetMap.at("0x490e01").at("SOC_TEMPERATURES"), (*pGuidToKeyOffsetMap).at("0x490e01").at("SOC_TEMPERATURES"));
@@ -60,7 +59,7 @@ TEST_F(SysmanProductHelperPmtTestDg2, GivenSysmanProductHelperInstanceWhenGetGui
                                                                                                {{"PACKAGE_ENERGY", 1032},
                                                                                                 {"SOC_TEMPERATURES", 56}}}};
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     auto pGuidToKeyOffsetMap = pSysmanProductHelper->getGuidToKeyOffsetMap();
     EXPECT_NE(nullptr, pGuidToKeyOffsetMap);
     EXPECT_EQ(mockDg2GuidToKeyOffsetMap.at("0x4f95").at("PACKAGE_ENERGY"), (*pGuidToKeyOffsetMap).at("0x4f95").at("PACKAGE_ENERGY"));
@@ -76,7 +75,7 @@ TEST_F(SysmanProductHelperPmtTestPvc, GivenSysmanProductHelperInstanceWhenGetGui
                                                                                                 {"TileMinTemperature", 40},
                                                                                                 {"TileMaxTemperature", 44}}}};
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     auto pGuidToKeyOffsetMap = pSysmanProductHelper->getGuidToKeyOffsetMap();
     EXPECT_NE(nullptr, pGuidToKeyOffsetMap);
     EXPECT_EQ(mockPvcGuidToKeyOffsetMap.at("0xb15a0edc").at("HBM0MaxDeviceTemperature"), (*pGuidToKeyOffsetMap).at("0xb15a0edc").at("HBM0MaxDeviceTemperature"));
@@ -92,7 +91,7 @@ TEST_F(SysmanProductHelperPmtTestBmg, GivenSysmanProductHelperInstanceWhenGetGui
                                                                                                {{"reg_PCIESS_rx_bytecount_lsb", 280},
                                                                                                 {"reg_PCIESS_tx_bytecount_msb", 284}}}};
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     auto pGuidToKeyOffsetMap = pSysmanProductHelper->getGuidToKeyOffsetMap();
     EXPECT_NE(nullptr, pGuidToKeyOffsetMap);
     EXPECT_EQ(mockBmgGuidToKeyOffsetMap.at("0x5e2f8210").at("reg_PCIESS_rx_bytecount_lsb"), (*pGuidToKeyOffsetMap).at("0x5e2f8210").at("reg_PCIESS_rx_bytecount_lsb"));
@@ -109,7 +108,7 @@ TEST_F(SysmanProductHelperPmtTestBmg, GivenSysmanProductHelperInstanceWhenGetGui
                                                                                                 {"VCCGT_ENERGY_ACCUMULATOR", 1628},
                                                                                                 {"VCCDDR_ENERGY_ACCUMULATOR", 1640}}}};
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     auto pGuidToKeyOffsetMap = pSysmanProductHelper->getGuidToKeyOffsetMap();
     EXPECT_NE(nullptr, pGuidToKeyOffsetMap);
     EXPECT_EQ(mockBmgGuidToKeyOffsetMap.at("0x1e2f8202").at("XTAL_CLK_FREQUENCY"), (*pGuidToKeyOffsetMap).at("0x1e2f8202").at("XTAL_CLK_FREQUENCY"));
@@ -121,10 +120,7 @@ TEST_F(SysmanProductHelperPmtTestBmg, GivenSysmanProductHelperInstanceWhenGetGui
     EXPECT_EQ(mockBmgGuidToKeyOffsetMap.at("0x1e2f8202").at("VCCDDR_ENERGY_ACCUMULATOR"), (*pGuidToKeyOffsetMap).at("0x1e2f8202").at("VCCDDR_ENERGY_ACCUMULATOR"));
 }
 
-using SysmanProductHelperPmtTestBmgOrCri = SysmanPlatformParamFixture<SysmanProductHelperPmtTest>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperPmtTestBmgOrCri, IsBmgOrCri);
-
-TEST_P(SysmanProductHelperPmtTestBmgOrCri, GivenGuidToKeyOffsetMapIsEmptyWhenGettingTelemetryOffsetMapsThenErrorIsReturned) {
+TEST_F(SysmanProductHelperPmtTest, GivenGuidToKeyOffsetMapIsEmptyWhenGettingTelemetryOffsetMapsThenErrorIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)>
         mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSingleTelemetryNodesSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);

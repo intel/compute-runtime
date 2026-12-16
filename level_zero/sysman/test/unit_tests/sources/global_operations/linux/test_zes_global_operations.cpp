@@ -11,7 +11,6 @@
 #include "shared/test/common/mocks/mock_driver_model.h"
 #include "shared/test/common/mocks/mock_product_helper.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
-#include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/sysman/source/api/pci/sysman_pci_utils.h"
 #include "level_zero/sysman/source/driver/sysman_driver_handle_imp.h"
@@ -161,9 +160,8 @@ class SysmanGlobalOperationsIntegratedFixture : public SysmanGlobalOperationsFix
     void SetUp() override {
         SysmanGlobalOperationsFixture::SetUp();
         auto mockHardwareInfo = device->getHardwareInfo();
-        // auto mockHardwareInfo = neoDevice->getHardwareInfo();
         mockHardwareInfo.capabilityTable.isIntegratedDevice = true;
-        device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()]->setHwInfoAndInitHelpers(&mockHardwareInfo);
+        initSysmanTestRootDeviceEnvironment(*device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()], &mockHardwareInfo);
     }
 
     void TearDown() override {
@@ -394,7 +392,9 @@ TEST_F(SysmanGlobalOperationsFixture,
     EXPECT_TRUE(0 == unknown.compare(properties.boardNumber));
 }
 
-TEST_F(SysmanGlobalOperationsFixture,
+using SysmanGlobalOperationsFixturePvc = SysmanPlatformFixture<SysmanGlobalOperationsFixture, IGFX_PVC>;
+
+TEST_F(SysmanGlobalOperationsFixturePvc,
        GivenValidDeviceHandleAndPpinandBoardNumberOffsetAreAbsentWhenCallingzesGlobalOperationsGetPropertiesThenInvalidSerialNumberAndBoardNumberAreReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, [](const char *path, char *buf, size_t bufsize) -> int {
@@ -454,7 +454,7 @@ TEST_F(SysmanGlobalOperationsFixture,
     EXPECT_TRUE(0 == unknown.compare(properties.boardNumber));
 }
 
-TEST_F(SysmanGlobalOperationsFixture,
+TEST_F(SysmanGlobalOperationsFixturePvc,
        GivenValidDeviceHandleAndReadTelemDataFailsWhenCallingzesGlobalOperationsGetPropertiesThenInvalidSerialNumberAndBoardNumberAreReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, [](const char *path, char *buf, size_t bufsize) -> int {
@@ -985,7 +985,9 @@ TEST_F(SysmanGlobalOperationsFixture, GivenGemCreateIoctlFailsWithEINVALWhenCall
     EXPECT_EQ(0u, deviceState.reset);
 }
 
-TEST_F(SysmanGlobalOperationsFixture, GivenDeviceInUseWhenCallingZesDeviceResetExtThenResetExtCallReturnSuccess) {
+using SysmanGlobalOperationsFixtureWithNeoDrmMock = SysmanDefaultProductFixture<SysmanGlobalOperationsFixture>;
+
+TEST_F(SysmanGlobalOperationsFixtureWithNeoDrmMock, GivenDeviceInUseWhenCallingZesDeviceResetExtThenResetExtCallReturnSuccess) {
     init(true);
 
     std::unique_ptr<SysmanProductHelper> pSysmanProductHelper = std::make_unique<MockSysmanProductHelper>();
@@ -1036,14 +1038,14 @@ TEST_F(SysmanGlobalOperationsFixture, GivenDeviceInUseWhenCallingZesDeviceResetE
     EXPECT_EQ(ZE_RESULT_ERROR_HANDLE_OBJECT_IN_USE, result);
 }
 
-TEST_F(SysmanGlobalOperationsFixture, GivenDeviceInUseWhenCallingResetExtWithInvalidTypeThenFailureIsReturned) {
+TEST_F(SysmanGlobalOperationsFixtureWithNeoDrmMock, GivenDeviceInUseWhenCallingResetExtWithInvalidTypeThenFailureIsReturned) {
     init(true);
     zes_reset_properties_t pProperties = {.stype = ZES_STRUCTURE_TYPE_RESET_PROPERTIES, .pNext = nullptr, .force = true, .resetType = ZES_RESET_TYPE_FORCE_UINT32};
     ze_result_t result = zesDeviceResetExt(pSysmanDevice->toHandle(), &pProperties);
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, result);
 }
 
-TEST_F(SysmanGlobalOperationsFixture, GivenGettingSysfsPathFailsWhenCallingResetExtThenFailureIsReturned) {
+TEST_F(SysmanGlobalOperationsFixtureWithNeoDrmMock, GivenGettingSysfsPathFailsWhenCallingResetExtThenFailureIsReturned) {
     init(true);
     pSysfsAccess->mockDeviceUnbound = true;
     zes_reset_properties_t pProperties = {.stype = ZES_STRUCTURE_TYPE_RESET_PROPERTIES, .pNext = nullptr, .force = true, .resetType = ZES_RESET_TYPE_FORCE_UINT32};
@@ -1051,7 +1053,7 @@ TEST_F(SysmanGlobalOperationsFixture, GivenGettingSysfsPathFailsWhenCallingReset
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
 }
 
-TEST_F(SysmanGlobalOperationsFixture, GivenDeviceInWedgedStateWhenColdResetSucceedsThenWedgedStateIsCleared) {
+TEST_F(SysmanGlobalOperationsFixtureWithNeoDrmMock, GivenDeviceInWedgedStateWhenColdResetSucceedsThenWedgedStateIsCleared) {
     init(true);
 
     std::unique_ptr<SysmanProductHelper> pSysmanProductHelper = std::make_unique<MockSysmanProductHelper>();
@@ -1071,7 +1073,7 @@ TEST_F(SysmanGlobalOperationsFixture, GivenDeviceInWedgedStateWhenColdResetSucce
     EXPECT_FALSE(pLinuxSysmanImp->isDeviceInWedgedState);
 }
 
-TEST_F(SysmanGlobalOperationsFixture, GivenDeviceInWedgedStateWhenWarmResetSucceedsThenWedgedStateIsNotCleared) {
+TEST_F(SysmanGlobalOperationsFixtureWithNeoDrmMock, GivenDeviceInWedgedStateWhenWarmResetSucceedsThenWedgedStateIsNotCleared) {
     init(true);
 
     std::unique_ptr<SysmanProductHelper> pSysmanProductHelper = std::make_unique<MockSysmanProductHelper>();
@@ -1091,7 +1093,7 @@ TEST_F(SysmanGlobalOperationsFixture, GivenDeviceInWedgedStateWhenWarmResetSucce
     EXPECT_TRUE(pLinuxSysmanImp->isDeviceInWedgedState);
 }
 
-TEST_F(SysmanGlobalOperationsFixture, GivenDeviceInWedgedStateWhenFlrResetSucceedsThenWedgedStateIsNotCleared) {
+TEST_F(SysmanGlobalOperationsFixtureWithNeoDrmMock, GivenDeviceInWedgedStateWhenFlrResetSucceedsThenWedgedStateIsNotCleared) {
     init(true);
 
     std::unique_ptr<SysmanProductHelper> pSysmanProductHelper = std::make_unique<MockSysmanProductHelper>();
@@ -1507,7 +1509,7 @@ TEST_F(SysmanGlobalOperationsFixture,
        GivenValidDeviceHandleWhenCallingGetPropertiesAndOnDemandPageFaultNotSupportedThenFlagIsNotSetInCoreProperties) {
     auto mockHardwareInfo = device->getHardwareInfo();
     mockHardwareInfo.capabilityTable.supportsOnDemandPageFaults = false;
-    device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()]->setHwInfoAndInitHelpers(&mockHardwareInfo);
+    initSysmanTestRootDeviceEnvironment(*device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()], &mockHardwareInfo);
     zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES};
 
     ze_result_t result = zesDeviceGetProperties(device, &properties);
@@ -1515,18 +1517,28 @@ TEST_F(SysmanGlobalOperationsFixture,
     EXPECT_FALSE(properties.core.flags & ZE_DEVICE_PROPERTY_FLAG_ONDEMANDPAGING);
 }
 
-using SysmanGlobalOperationsFixtureXeHpgCore = SysmanPlatformParamFixture<SysmanGlobalOperationsFixture>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanGlobalOperationsFixtureXeHpgCore, IsXeHpgCore);
-
-TEST_P(SysmanGlobalOperationsFixtureXeHpgCore, GivenValidDeviceHandleWhenCallingGetPropertiesnAndIsNotIntegratedDeviceThenFlagIsNotSetInCoreProperties) {
+TEST_F(SysmanGlobalOperationsFixture, GivenValidDeviceHandleWhenCallingGetPropertiesnAndIsNotIntegratedDeviceThenFlagIsNotSetInCoreProperties) {
     auto mockHardwareInfo = device->getHardwareInfo();
     mockHardwareInfo.capabilityTable.isIntegratedDevice = false;
-    device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()]->setHwInfoAndInitHelpers(&mockHardwareInfo);
+    initSysmanTestRootDeviceEnvironment(*device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()], &mockHardwareInfo);
     zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES};
 
     ze_result_t result = zesDeviceGetProperties(device, &properties);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
     EXPECT_FALSE(properties.core.flags & ZE_DEVICE_PROPERTY_FLAG_INTEGRATED);
+}
+
+TEST_F(SysmanGlobalOperationsFixture, GivenValidDeviceHandleWhenCallingGetPropertiesAndOnDemandPageFaultSupportedAndIsIntegratedDeviceThenFlagsAreSetInCoreProperties) {
+    auto mockHardwareInfo = device->getHardwareInfo();
+    mockHardwareInfo.capabilityTable.supportsOnDemandPageFaults = true;
+    mockHardwareInfo.capabilityTable.isIntegratedDevice = true;
+    initSysmanTestRootDeviceEnvironment(*device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()], &mockHardwareInfo);
+    zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES};
+
+    ze_result_t result = zesDeviceGetProperties(device, &properties);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_TRUE(properties.core.flags & ZE_DEVICE_PROPERTY_FLAG_ONDEMANDPAGING);
+    EXPECT_TRUE(properties.core.flags & ZE_DEVICE_PROPERTY_FLAG_INTEGRATED);
 }
 
 TEST_F(SysmanGlobalOperationsFixture, GivenValidDeviceHandleWhenCallingGetPropertiesThenCorrectCorePropertiesAreReturned) {
@@ -1631,7 +1643,7 @@ TEST_F(SysmanDevicePropertiesExtensionTest,
        GivenValidDeviceHandleWhenCallingGetPropertiesForExtensionAndOnDemandPageFaultNotSupportedThenFlagIsNotSet) {
     auto mockHardwareInfo = device->getHardwareInfo();
     mockHardwareInfo.capabilityTable.supportsOnDemandPageFaults = false;
-    device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()]->setHwInfoAndInitHelpers(&mockHardwareInfo);
+    initSysmanTestRootDeviceEnvironment(*device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()], &mockHardwareInfo);
     zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES};
     zes_device_ext_properties_t extProperties = {ZES_STRUCTURE_TYPE_DEVICE_EXT_PROPERTIES};
     properties.pNext = &extProperties;
@@ -1641,13 +1653,10 @@ TEST_F(SysmanDevicePropertiesExtensionTest,
     EXPECT_FALSE(extProperties.flags & ZES_DEVICE_PROPERTY_FLAG_ONDEMANDPAGING);
 }
 
-using SysmanDevicePropertiesExtensionTestXeHpgCore = SysmanPlatformParamFixture<SysmanDevicePropertiesExtensionTest>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanDevicePropertiesExtensionTestXeHpgCore, IsXeHpgCore);
-
-TEST_P(SysmanDevicePropertiesExtensionTestXeHpgCore, GivenValidDeviceHandleWhenCallingGetPropertiesForExtensionAndIsNotIntegratedDeviceThenFlagIsNotSet) {
+TEST_F(SysmanDevicePropertiesExtensionTest, GivenValidDeviceHandleWhenCallingGetPropertiesForExtensionAndIsNotIntegratedDeviceThenFlagIsNotSet) {
     auto mockHardwareInfo = device->getHardwareInfo();
     mockHardwareInfo.capabilityTable.isIntegratedDevice = false;
-    device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()]->setHwInfoAndInitHelpers(&mockHardwareInfo);
+    initSysmanTestRootDeviceEnvironment(*device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()], &mockHardwareInfo);
     zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES};
     zes_device_ext_properties_t extProperties = {ZES_STRUCTURE_TYPE_DEVICE_EXT_PROPERTIES};
     properties.pNext = &extProperties;
@@ -1655,6 +1664,21 @@ TEST_P(SysmanDevicePropertiesExtensionTestXeHpgCore, GivenValidDeviceHandleWhenC
     ze_result_t result = zesDeviceGetProperties(device, &properties);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
     EXPECT_FALSE(extProperties.flags & ZES_DEVICE_PROPERTY_FLAG_INTEGRATED);
+}
+
+TEST_F(SysmanDevicePropertiesExtensionTest, GivenValidDeviceHandleWhenCallingGetPropertiesForExtensionAndOnDemandPageFaultSupportedAndIsIntegratedDeviceThenFlagsAreSet) {
+    auto mockHardwareInfo = device->getHardwareInfo();
+    mockHardwareInfo.capabilityTable.supportsOnDemandPageFaults = true;
+    mockHardwareInfo.capabilityTable.isIntegratedDevice = true;
+    initSysmanTestRootDeviceEnvironment(*device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()], &mockHardwareInfo);
+    zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES};
+    zes_device_ext_properties_t extProperties = {ZES_STRUCTURE_TYPE_DEVICE_EXT_PROPERTIES};
+    properties.pNext = &extProperties;
+
+    ze_result_t result = zesDeviceGetProperties(device, &properties);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_TRUE(extProperties.flags & ZES_DEVICE_PROPERTY_FLAG_ONDEMANDPAGING);
+    EXPECT_TRUE(extProperties.flags & ZES_DEVICE_PROPERTY_FLAG_INTEGRATED);
 }
 
 TEST_F(SysmanDevicePropertiesExtensionTest,
@@ -1679,10 +1703,7 @@ class SysmanDevicePropertiesExtensionTestMultiDevice : public SysmanMultiDeviceF
     }
 };
 
-using SysmanDevicePropertiesExtensionTestMultiDeviceXeHpcCore = SysmanPlatformParamFixture<SysmanDevicePropertiesExtensionTestMultiDevice>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanDevicePropertiesExtensionTestMultiDeviceXeHpcCore, IsXeHpcCore);
-
-TEST_P(SysmanDevicePropertiesExtensionTestMultiDeviceXeHpcCore, GivenValidDeviceHandleWhenCallingGetPropertiesForExtensionThenSubDeviceFlagSetCorrectly) {
+TEST_F(SysmanDevicePropertiesExtensionTestMultiDevice, GivenValidDeviceHandleWhenCallingGetPropertiesForExtensionThenSubDeviceFlagSetCorrectly) {
     zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES};
     zes_device_ext_properties_t extProperties = {ZES_STRUCTURE_TYPE_DEVICE_EXT_PROPERTIES};
     properties.pNext = &extProperties;
@@ -1713,7 +1734,6 @@ TEST_F(SysmanDevicePropertiesExtensionTestMultiDevice,
 
 TEST_F(SysmanDeviceFixture, GivenValidDeviceHandleWhenCallingDeviceGetStateThenSuccessResultIsReturned) {
 
-    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
     auto pDrm = new DrmGlobalOpsMock(const_cast<NEO::RootDeviceEnvironment &>(pSysmanDeviceImp->getRootDeviceEnvironment()));
     pDrm->setupIoctlHelper(pSysmanDeviceImp->getRootDeviceEnvironment().getHardwareInfo()->platform.eProductFamily);
     auto &osInterface = pSysmanDeviceImp->getRootDeviceEnvironment().osInterface;
@@ -1829,10 +1849,7 @@ TEST_F(SysmanGlobalOperationsUuidFixture, GivenLinuxGlobalOperationsWhenCallingC
 }
 
 using SysmanSubDevicePropertiesExperimentalTestMultiDevice = SysmanMultiDeviceFixture;
-using SysmanSubDevicePropertiesExperimentalTestMultiDeviceXeHpcCore = SysmanPlatformParamFixture<SysmanSubDevicePropertiesExperimentalTestMultiDevice>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanSubDevicePropertiesExperimentalTestMultiDeviceXeHpcCore, IsXeHpcCore);
-
-TEST_P(SysmanSubDevicePropertiesExperimentalTestMultiDeviceXeHpcCore, GivenValidDeviceHandleWhenCallingGetSubDevicePropertiesThenApiSucceeds) {
+TEST_F(SysmanSubDevicePropertiesExperimentalTestMultiDevice, GivenValidDeviceHandleWhenCallingGetSubDevicePropertiesThenApiSucceeds) {
     uint32_t count = 0;
     ze_result_t result = zesDeviceGetSubDevicePropertiesExp(pSysmanDevice, &count, nullptr);
     EXPECT_TRUE(count > 0);
@@ -1842,7 +1859,7 @@ TEST_P(SysmanSubDevicePropertiesExperimentalTestMultiDeviceXeHpcCore, GivenValid
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
 }
 
-TEST_P(SysmanSubDevicePropertiesExperimentalTestMultiDeviceXeHpcCore, GivenValidDeviceHandleWhenCallingGetSubDevicePropertiesTwiceThenApiResultsMatch) {
+TEST_F(SysmanSubDevicePropertiesExperimentalTestMultiDevice, GivenValidDeviceHandleWhenCallingGetSubDevicePropertiesTwiceThenApiResultsMatch) {
     uint32_t count = 0;
     ze_result_t result = zesDeviceGetSubDevicePropertiesExp(pSysmanDevice, &count, nullptr);
     EXPECT_EQ(true, (count > 0));
@@ -1870,10 +1887,7 @@ class SysmanDeviceGetByUuidExperimentalTestMultiDevice : public SysmanMultiDevic
     }
 };
 
-using SysmanDeviceGetByUuidExperimentalTestMultiDeviceXeHpcCore = SysmanPlatformParamFixture<SysmanDeviceGetByUuidExperimentalTestMultiDevice>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanDeviceGetByUuidExperimentalTestMultiDeviceXeHpcCore, IsXeHpcCore);
-
-TEST_P(SysmanDeviceGetByUuidExperimentalTestMultiDeviceXeHpcCore, GivenValidDriverHandleWhenCallingGetDeviceByUuidWithInvalidUuidThenErrorResultIsReturned) {
+TEST_F(SysmanDeviceGetByUuidExperimentalTestMultiDevice, GivenValidDriverHandleWhenCallingGetDeviceByUuidWithInvalidUuidThenErrorResultIsReturned) {
     zes_uuid_t uuid = {};
     zes_device_handle_t phDevice;
     ze_bool_t onSubdevice;
@@ -1883,7 +1897,7 @@ TEST_P(SysmanDeviceGetByUuidExperimentalTestMultiDeviceXeHpcCore, GivenValidDriv
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, result);
 }
 
-TEST_P(SysmanDeviceGetByUuidExperimentalTestMultiDeviceXeHpcCore, GivenValidDriverHandleWhenCallingGetDeviceByUuidWithValidUuidThenCorrectDeviceIsReturned) {
+TEST_F(SysmanDeviceGetByUuidExperimentalTestMultiDevice, GivenValidDriverHandleWhenCallingGetDeviceByUuidWithValidUuidThenCorrectDeviceIsReturned) {
 
     zes_device_properties_t properties = {};
     ze_result_t result = zesDeviceGetProperties(pSysmanDevice, &properties);
@@ -1962,6 +1976,27 @@ TEST_F(SysmanGlobalOperationsUuidFixture, GivenInvalidPciBusInfoWhenRetrievingUu
     bool result = pGlobalOperationsImp->pOsGlobalOperations->getUuid(uuid);
     EXPECT_EQ(false, result);
     debugManager.flags.EnableChipsetUniqueUUID.set(prevFlag);
+}
+
+using SysmanGlobalOperationsUuidFixtureIsGen12LP = SysmanPlatformParamFixture<SysmanGlobalOperationsUuidFixture>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanGlobalOperationsUuidFixtureIsGen12LP, IsGen12LP);
+
+TEST_P(SysmanGlobalOperationsUuidFixtureIsGen12LP, GivenChipsetUniqueUuidNotSupportedWhenRetrievingUuidThenUuidIsGeneratedFromPciBusInfo) {
+    initGlobalOps();
+
+    PhysicalDevicePciBusInfo pciBusInfo = {};
+    pciBusInfo.pciDomain = 0x5678;
+    pciBusInfo.pciBus = 0x9;
+    pciBusInfo.pciDevice = 0xA;
+    pciBusInfo.pciFunction = 0xB;
+    setPciBusInfo(execEnv, pciBusInfo, 0);
+
+    std::array<uint8_t, CommonConstants::uuidSize> expectedUuid = {};
+    EXPECT_TRUE(pGlobalOperationsImp->pOsGlobalOperations->generateUuidFromPciBusInfo(pciBusInfo, expectedUuid));
+
+    std::array<uint8_t, CommonConstants::uuidSize> uuid = {};
+    EXPECT_TRUE(pGlobalOperationsImp->pOsGlobalOperations->getUuid(uuid));
+    EXPECT_EQ(expectedUuid, uuid);
 }
 
 class SysmanGlobalOperationsSerialNumberFixture : public SysmanDeviceFixture {
@@ -2147,7 +2182,7 @@ TEST_F(SysmanGlobalOperationsFixture,
     mockHardwareInfo.gtSystemInfo.EUCount = 64;
     mockHardwareInfo.gtSystemInfo.ThreadCount = 512;
     mockHardwareInfo.caps.dotProductAccumulateSystolicSupported = true;
-    device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()]->setHwInfoAndInitHelpers(&mockHardwareInfo);
+    initSysmanTestRootDeviceEnvironment(*device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()], &mockHardwareInfo);
 
     zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES};
     zes_device_gpu_topology_ext_properties_t gpuTopologyProperties = {ZES_STRUCTURE_TYPE_DEVICE_GPU_TOPOLOGY_EXT_PROPERTIES};
@@ -2171,7 +2206,7 @@ TEST_F(SysmanGlobalOperationsFixture,
     mockHardwareInfo.gtSystemInfo.EUCount = 64;
     mockHardwareInfo.gtSystemInfo.ThreadCount = 512;
     mockHardwareInfo.caps.dotProductAccumulateSystolicSupported = false;
-    device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()]->setHwInfoAndInitHelpers(&mockHardwareInfo);
+    initSysmanTestRootDeviceEnvironment(*device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()], &mockHardwareInfo);
 
     zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES};
     zes_device_gpu_topology_ext_properties_t gpuTopologyProperties = {ZES_STRUCTURE_TYPE_DEVICE_GPU_TOPOLOGY_EXT_PROPERTIES};
@@ -2195,7 +2230,7 @@ TEST_F(SysmanGlobalOperationsFixture,
     mockHardwareInfo.gtSystemInfo.EUCount = 52;
     mockHardwareInfo.gtSystemInfo.ThreadCount = 416;
     mockHardwareInfo.caps.dotProductAccumulateSystolicSupported = true;
-    device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()]->setHwInfoAndInitHelpers(&mockHardwareInfo);
+    initSysmanTestRootDeviceEnvironment(*device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()], &mockHardwareInfo);
 
     zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES};
     zes_device_gpu_topology_ext_properties_t gpuTopologyProperties = {ZES_STRUCTURE_TYPE_DEVICE_GPU_TOPOLOGY_EXT_PROPERTIES};
@@ -2221,7 +2256,7 @@ TEST_F(SysmanGlobalOperationsFixture,
     mockHardwareInfo.gtSystemInfo.SubSliceCount = 7;
     mockHardwareInfo.gtSystemInfo.EUCount = 52;
     mockHardwareInfo.gtSystemInfo.ThreadCount = 416;
-    device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()]->setHwInfoAndInitHelpers(&mockHardwareInfo);
+    initSysmanTestRootDeviceEnvironment(*device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()], &mockHardwareInfo);
 
     zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES};
     zes_device_gpu_topology_ext_properties_t gpuTopologyProperties = {ZES_STRUCTURE_TYPE_DEVICE_GPU_TOPOLOGY_EXT_PROPERTIES};
@@ -2289,10 +2324,7 @@ TEST_F(SysmanGlobalOperationsFixtureCri, GivenDeviceUidSysfsReadFailsWhenCalling
     EXPECT_EQ(0, memcmp(expectedSocUid, socUidProperties.socUid.id, ZES_MAX_UUID_SIZE));
 }
 
-using SysmanGlobalOperationsFixtureNotCRI = SysmanPlatformParamFixture<SysmanGlobalOperationsFixture>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanGlobalOperationsFixtureNotCRI, IsNotCRI);
-
-TEST_P(SysmanGlobalOperationsFixtureNotCRI, GivenUnsupportedProductWhenCallingZesDeviceGetPropertiesForSocUidPropertiesThenSocUidIsZero) {
+TEST_F(SysmanGlobalOperationsFixture, GivenUnsupportedProductWhenCallingZesDeviceGetPropertiesForSocUidPropertiesThenSocUidIsZero) {
     zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES};
     zes_device_soc_uid_ext_properties_t socUidProperties = {ZES_STRUCTURE_TYPE_DEVICE_SOC_UID_EXT_PROPERTIES};
     memset(socUidProperties.socUid.id, 0xff, ZES_MAX_UUID_SIZE);

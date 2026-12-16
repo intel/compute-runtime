@@ -5,10 +5,7 @@
  *
  */
 
-#include "shared/test/common/helpers/default_hw_info.h"
-
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
-#include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 
@@ -26,14 +23,12 @@ using SysmanProductHelperDeviceTestHasUpstreamPort = SysmanPlatformParamFixture<
 SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperDeviceTestHasUpstreamPort, HasUpstreamPort);
 
 TEST_P(SysmanProductHelperDeviceTestHasUpstreamPort, GivenValidProductHelperHandleWhenQueryingForUpstreamPortConnectivityThenVerifyUpstreamPortIsConnected) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     EXPECT_TRUE(pSysmanProductHelper->isUpstreamPortConnected());
 }
 
-using SysmanProductHelperDeviceTestMtl = SysmanPlatformFixture<SysmanProductHelperDeviceTest, IGFX_METEORLAKE>;
-
-TEST_F(SysmanProductHelperDeviceTestMtl, GivenValidProductHelperHandleWhenQueryingForUpstreamPortConnectivityThenVerifyUpstreamPortIsNotConnected) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+TEST_F(SysmanProductHelperDeviceTest, GivenValidProductHelperHandleWhenQueryingForUpstreamPortConnectivityThenVerifyUpstreamPortIsNotConnected) {
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     EXPECT_FALSE(pSysmanProductHelper->isUpstreamPortConnected());
 }
 

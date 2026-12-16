@@ -6,6 +6,7 @@
  */
 
 #include "level_zero/sysman/source/shared/windows/product_helper/sysman_product_helper.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/windows/mock_sysman_fixture.h"
 
 #include "gtest/gtest.h"
@@ -14,14 +15,15 @@ namespace L0 {
 namespace Sysman {
 namespace ult {
 
-using SysmanProductHelperTest = SysmanDeviceFixture;
+using SysmanProductHelperTest = SysmanPlatformParamFixture<SysmanDeviceFixture>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperTest, MatchAny);
 
-TEST_F(SysmanProductHelperTest, GivenValidWddmSysmanImpObjectWhenCallingGetSysmanProductHelperThenNotNullObjectIsReturned) {
+TEST_P(SysmanProductHelperTest, GivenValidWddmSysmanImpObjectWhenCallingGetSysmanProductHelperThenNotNullObjectIsReturned) {
     auto pSysmanProductHelper = pWddmSysmanImp->getSysmanProductHelper();
     EXPECT_NE(nullptr, pSysmanProductHelper);
 }
 
-TEST_F(SysmanProductHelperTest, GivenInvalidProductFamilyWhenCallingProductHelperCreateThenNullPtrIsReturned) {
+TEST(SysmanProductHelperCreateTest, GivenInvalidProductFamilyWhenCallingProductHelperCreateThenNullPtrIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(IGFX_UNKNOWN);
     EXPECT_EQ(nullptr, pSysmanProductHelper);
 }

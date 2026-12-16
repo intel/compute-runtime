@@ -5,13 +5,12 @@
  *
  */
 
-#include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
+#include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
-#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/power/linux/mock_sysfs_power.h"
 
@@ -85,37 +84,34 @@ using SysmanProductHelperPowerTestPvc = SysmanPlatformFixture<SysmanProductHelpe
 TEST_F(SysmanProductHelperPowerTestPvc, GivenValidProductHelperHandleWhenCallingGetPowerLimitValueThenCorrectValueIsReturned) {
     uint64_t testValue = 3000;
     int32_t expectedValue = 3000;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     EXPECT_EQ(expectedValue, pSysmanProductHelper->getPowerLimitValue(testValue));
 }
 
-using SysmanProductHelperPowerTestNotPVC = SysmanPlatformParamFixture<SysmanProductHelperPowerTest>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperPowerTestNotPVC, IsNotPVC);
-
-TEST_P(SysmanProductHelperPowerTestNotPVC, GivenValidProductHelperHandleWhenCallingGetPowerLimitValueThenCorrectValueIsReturned) {
+TEST_F(SysmanProductHelperPowerTest, GivenValidProductHelperHandleWhenCallingGetPowerLimitValueThenCorrectValueIsReturned) {
     uint64_t testValue = 3000;
     int32_t expectedValue = 3;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     EXPECT_EQ(expectedValue, pSysmanProductHelper->getPowerLimitValue(testValue));
 }
 
 TEST_F(SysmanProductHelperPowerTestPvc, GivenValidProductHelperHandleWhenCallingSetPowerLimitValueThenCorrectValueIsReturned) {
     int32_t testValue = 3000;
     uint64_t expectedValue = 3000;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     EXPECT_EQ(expectedValue, pSysmanProductHelper->setPowerLimitValue(testValue));
 }
 
-TEST_P(SysmanProductHelperPowerTestNotPVC, GivenValidProductHelperHandleWhenCallingSetPowerLimitValueThenCorrectValueIsReturned) {
+TEST_F(SysmanProductHelperPowerTest, GivenValidProductHelperHandleWhenCallingSetPowerLimitValueThenCorrectValueIsReturned) {
     int32_t testValue = 3;
     uint64_t expectedValue = 3000;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     EXPECT_EQ(expectedValue, pSysmanProductHelper->setPowerLimitValue(testValue));
 }
 
 TEST_F(SysmanProductHelperPowerTestPvc, GivenValidProductHelperHandleWhenCallingGetPowerLimitUnitThenCorrectPowerLimitUnitIsReturned) {
     zes_limit_unit_t expectedPowerUnit = ZES_LIMIT_UNIT_CURRENT;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     EXPECT_EQ(expectedPowerUnit, pSysmanProductHelper->getPowerLimitUnit());
 }
 
@@ -129,39 +125,36 @@ TEST_F(SysmanProductHelperPowerTestPvc, GivenValidProductHelperHandleWhenCalling
     EXPECT_EQ(SysfsValueUnit::milli, pSysmanKmdInterface->getNativeUnit(SysfsName::sysfsNamePackageCriticalPowerLimit));
 }
 
-TEST_P(SysmanProductHelperPowerTestNotPVC, GivenValidProductHelperHandleWhenFetchingPackageCriticalPowerLimitFileThenFilenameIsReturned) {
+TEST_F(SysmanProductHelperPowerTest, GivenValidProductHelperHandleWhenFetchingPackageCriticalPowerLimitFileThenFilenameIsReturned) {
     auto pSysmanKmdInterface = pLinuxSysmanImp->getSysmanKmdInterface();
     EXPECT_STREQ("power1_crit", pSysmanKmdInterface->getSysfsFilePath(SysfsName::sysfsNamePackageCriticalPowerLimit, 0, false).c_str());
 }
 
-TEST_P(SysmanProductHelperPowerTestNotPVC, GivenValidProductHelperHandleWhenCallingGetPackageCriticalPowerLimitNativeUnitThenCorrectValueIsReturned) {
+TEST_F(SysmanProductHelperPowerTest, GivenValidProductHelperHandleWhenCallingGetPackageCriticalPowerLimitNativeUnitThenCorrectValueIsReturned) {
     auto pSysmanKmdInterface = pLinuxSysmanImp->getSysmanKmdInterface();
     EXPECT_EQ(SysfsValueUnit::micro, pSysmanKmdInterface->getNativeUnit(SysfsName::sysfsNamePackageCriticalPowerLimit));
 }
 
-TEST_P(SysmanProductHelperPowerTestNotPVC, GivenValidProductHelperHandleWhenCallingGetPowerLimitUnitThenCorrectPowerLimitUnitIsReturned) {
+TEST_F(SysmanProductHelperPowerTest, GivenValidProductHelperHandleWhenCallingGetPowerLimitUnitThenCorrectPowerLimitUnitIsReturned) {
     zes_limit_unit_t expectedPowerUnit = ZES_LIMIT_UNIT_POWER;
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     EXPECT_EQ(expectedPowerUnit, pSysmanProductHelper->getPowerLimitUnit());
 }
 
 using SysmanProductHelperPowerTestDg2 = SysmanPlatformFixture<SysmanProductHelperPowerTest, IGFX_DG2>;
 
 TEST_F(SysmanProductHelperPowerTestDg2, GivenValidProductHelperHandleWhenCheckingIfPmtBasedPowerIsSupportedThenTrueIsReturned) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     EXPECT_TRUE(pSysmanProductHelper->isPmtBasedPowerSupported());
 }
 
-using SysmanProductHelperPowerTestNotDG2 = SysmanPlatformParamFixture<SysmanProductHelperPowerTest>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperPowerTestNotDG2, IsNotDG2);
-
-TEST_P(SysmanProductHelperPowerTestNotDG2, GivenValidPowerHandleForPackageDomainWhenGettingPowerEnergyCounterThenFailureIsReturned) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+TEST_F(SysmanProductHelperPowerTest, GivenValidPowerHandleForPackageDomainWhenGettingPowerEnergyCounterThenFailureIsReturned) {
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_power_energy_counter_t energyCounter = {};
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pSysmanProductHelper->getPowerEnergyCounter(&energyCounter, pLinuxSysmanImp, ZES_POWER_DOMAIN_PACKAGE, 0));
 }
 
-TEST_F(SysmanProductHelperPowerTestDg2, GivenValidPowerHandleForPackageDomainWithTelemetrySupportNotAvailableAndSysfsNodeReadFailsWhenGettingPowerEnergyCounterThenFailureIsReturned) {
+TEST_F(SysmanProductHelperPowerTest, GivenValidPowerHandleForPackageDomainWithTelemetrySupportNotAvailableAndSysfsNodeReadFailsWhenGettingPowerEnergyCounterThenFailureIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkFailure);
     zes_power_energy_counter_t energyCounter = {};
     std::unique_ptr<PublicLinuxPowerImp> pLinuxPowerImp(new PublicLinuxPowerImp(pOsSysman, false, 0, ZES_POWER_DOMAIN_PACKAGE));
@@ -305,7 +298,7 @@ TEST_F(SysmanProductHelperPowerTestDg2, GivenValidPowerHandleForPackageDomainWit
     EXPECT_GE(energyCounter.timestamp, timeStampInitial);
 }
 
-TEST_F(SysmanProductHelperPowerTestPvc, GivenValidSubdevicePowerHandleForPackageDomainWithTelemetrySupportNotAvailableAndSysfsNodeReadFailsWhenGettingPowerEnergyCounterThenFailureIsReturned) {
+TEST_F(SysmanProductHelperPowerTest, GivenValidSubdevicePowerHandleForPackageDomainWithTelemetrySupportNotAvailableAndSysfsNodeReadFailsWhenGettingPowerEnergyCounterThenFailureIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkFailure);
     zes_power_energy_counter_t energyCounter = {};
     std::unique_ptr<PublicLinuxPowerImp> pLinuxPowerImp(new PublicLinuxPowerImp(pOsSysman, true, 0, ZES_POWER_DOMAIN_PACKAGE));
@@ -314,9 +307,7 @@ TEST_F(SysmanProductHelperPowerTestPvc, GivenValidSubdevicePowerHandleForPackage
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, pLinuxPowerImp->getEnergyCounter(&energyCounter));
 }
 
-using SysmanProductHelperPowerTestDg1 = SysmanPlatformFixture<SysmanProductHelperPowerTest, IGFX_DG1>;
-
-TEST_F(SysmanProductHelperPowerTestDg1, GivenValidPowerHandleWhenSettingPowerLimitsThenUnsupportedFeatureErrorIsReturned) {
+TEST_F(SysmanProductHelperPowerTest, GivenValidPowerHandleWhenSettingPowerLimitsThenUnsupportedFeatureErrorIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -337,7 +328,7 @@ TEST_F(SysmanProductHelperPowerTestDg1, GivenValidPowerHandleWhenSettingPowerLim
     }
 }
 
-TEST_F(SysmanProductHelperPowerTestDg1, GivenComponentCountZeroWhenEnumeratingPowerDomainsThenValidPowerHandlesIsReturned) {
+TEST_F(SysmanProductHelperPowerTest, GivenComponentCountZeroWhenEnumeratingPowerDomainsThenValidPowerHandlesIsReturned) {
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -355,10 +346,7 @@ TEST_F(SysmanProductHelperPowerTestDg1, GivenComponentCountZeroWhenEnumeratingPo
     }
 }
 
-using SysmanProductHelperPowerTestXeCore = SysmanPlatformParamFixture<SysmanProductHelperPowerTest>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperPowerTestXeCore, IsXeCore);
-
-TEST_P(SysmanProductHelperPowerTestXeCore, GivenSetPowerLimitsWhenGettingPowerLimitsWhenHwmonInterfaceExistThenLimitsSetEarlierAreRetrieved) {
+TEST_F(SysmanProductHelperPowerTest, GivenSetPowerLimitsWhenGettingPowerLimitsWhenHwmonInterfaceExistThenLimitsSetEarlierAreRetrieved) {
     auto handles = getPowerHandles(powerHandleComponentCount);
     for (auto handle : handles) {
         ASSERT_NE(nullptr, handle);
@@ -438,7 +426,7 @@ TEST_F(SysmanProductHelperPowerTestPvc, GivenValidPowerHandlesWhenCallingSetAndG
     }
 }
 
-TEST_F(SysmanProductHelperPowerTestDg1, GivenValidPowerHandlesWhenCallingSetAndGetPowerLimitExtThenLimitsSetEarlierAreRetrieved) {
+TEST_F(SysmanProductHelperPowerTest, GivenValidPowerHandlesWhenCallingSetAndGetPowerLimitExtThenLimitsSetEarlierAreRetrieved) {
     auto handles = getPowerHandles(powerHandleComponentCount);
     for (auto handle : handles) {
         ASSERT_NE(nullptr, handle);
@@ -483,37 +471,7 @@ TEST_F(SysmanProductHelperPowerTestDg1, GivenValidPowerHandlesWhenCallingSetAndG
     }
 }
 
-TEST_F(SysmanProductHelperPowerTestPvc, GivenValidPowerHandleAndWritingToPeakLimitSysNodesFailsWhenCallingSetPowerLimitsExtThenProperErrorCodesReturned) {
-    auto handles = getPowerHandles(powerHandleComponentCount);
-
-    pFsAccess->mockWritePeakLimitResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
-
-    for (auto handle : handles) {
-        ASSERT_NE(nullptr, handle);
-        uint32_t count = mockLimitCount;
-        std::vector<zes_power_limit_ext_desc_t> allLimits(mockLimitCount);
-        EXPECT_EQ(ZE_RESULT_SUCCESS, zesPowerGetLimitsExt(handle, &count, allLimits.data()));
-
-        EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesPowerSetLimitsExt(handle, &count, allLimits.data()));
-    }
-}
-
-TEST_F(SysmanProductHelperPowerTestDg1, GivenValidPowerHandleAndWritingToPeakLimitSysNodesFailsWhenCallingSetPowerLimitsExtThenProperErrorCodesReturned) {
-    auto handles = getPowerHandles(powerHandleComponentCount);
-
-    pFsAccess->mockWritePeakLimitResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
-
-    for (auto handle : handles) {
-        ASSERT_NE(nullptr, handle);
-        uint32_t count = mockLimitCount;
-        std::vector<zes_power_limit_ext_desc_t> allLimits(mockLimitCount);
-        EXPECT_EQ(ZE_RESULT_SUCCESS, zesPowerGetLimitsExt(handle, &count, allLimits.data()));
-
-        EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesPowerSetLimitsExt(handle, &count, allLimits.data()));
-    }
-}
-
-TEST_P(SysmanProductHelperPowerTestXeCore, GivenValidPowerHandleAndPermissionsThenFirstDisableSustainedPowerLimitAndThenEnableItAndCheckSuccesIsReturned) {
+TEST_F(SysmanProductHelperPowerTest, GivenValidPowerHandleAndPermissionsThenFirstDisableSustainedPowerLimitAndThenEnableItAndCheckSuccesIsReturned) {
     auto handles = getPowerHandles(powerHandleComponentCount);
     ASSERT_NE(nullptr, handles[0]);
     zes_power_sustained_limit_t sustainedSet = {};
@@ -526,7 +484,7 @@ TEST_P(SysmanProductHelperPowerTestXeCore, GivenValidPowerHandleAndPermissionsTh
     EXPECT_EQ(sustainedGet.power, sustainedSet.power);
 }
 
-TEST_P(SysmanProductHelperPowerTestXeCore, GivenValidPowerHandleWhenWritingToSustainedPowerEnableNodeWithoutPermissionsThenErrorIsReturned) {
+TEST_F(SysmanProductHelperPowerTest, GivenValidPowerHandleWhenWritingToSustainedPowerEnableNodeWithoutPermissionsThenErrorIsReturned) {
     auto handles = getPowerHandles(powerHandleComponentCount);
     ASSERT_NE(nullptr, handles[0]);
 
@@ -541,7 +499,7 @@ constexpr uint32_t powerHandleComponentCountMultiDevice = 3u;
 
 using SysmanProductHelperPowerMultiDeviceTestPvc = SysmanPlatformFixture<SysmanProductHelperPowerMultiDeviceTest, IGFX_PVC>;
 
-TEST_F(SysmanProductHelperPowerMultiDeviceTestPvc, GivenValidPowerHandlesWithTelemetrySupportNotAvailableAsTelemNodeIsInaccessibleWhenGettingPowerEnergyCounterThenEnergyCounterIsRetrievedThroughSysfsNode) {
+TEST_F(SysmanProductHelperPowerMultiDeviceTest, GivenValidPowerHandlesWithTelemetrySupportNotAvailableAsTelemNodeIsInaccessibleWhenGettingPowerEnergyCounterThenEnergyCounterIsRetrievedThroughSysfsNode) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsStat)> mockStat(&NEO::SysCalls::sysCallsStat, &mockStatSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -585,10 +543,7 @@ TEST_F(SysmanProductHelperPowerMultiDeviceTestPvc, GivenValidPowerHandlesWithTel
     }
 }
 
-using SysmanProductHelperPowerMultiDeviceTestXeCore = SysmanPlatformParamFixture<SysmanProductHelperPowerMultiDeviceTest>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperPowerMultiDeviceTestXeCore, IsXeCore);
-
-TEST_P(SysmanProductHelperPowerMultiDeviceTestXeCore, GivenSetPowerLimitsWhenGettingPowerLimitsThenLimitsSetEarlierAreRetrieved) {
+TEST_F(SysmanProductHelperPowerMultiDeviceTest, GivenSetPowerLimitsWhenGettingPowerLimitsThenLimitsSetEarlierAreRetrieved) {
     auto handles = getPowerHandles(powerHandleComponentCountMultiDevice);
     for (auto handle : handles) {
         ASSERT_NE(nullptr, handle);
@@ -696,7 +651,7 @@ TEST_F(SysmanProductHelperPowerMultiDeviceTestPvc, GivenValidPowerHandlesWhenCal
     }
 }
 
-TEST_F(SysmanProductHelperPowerTestPvc, GivenValidPowerHandleWhenCallingGetPowerLimitsExtWithLimitedCountThenOnlyRequestedNumberOfLimitsAreReturned) {
+TEST_F(SysmanProductHelperPowerTest, GivenValidPowerHandleWhenCallingGetPowerLimitsExtWithLimitedCountThenOnlyRequestedNumberOfLimitsAreReturned) {
     auto handles = getPowerHandles(powerHandleComponentCount);
     for (auto handle : handles) {
         ASSERT_NE(nullptr, handle);
@@ -723,7 +678,7 @@ TEST_F(SysmanProductHelperPowerTestPvc, GivenValidPowerHandleWhenCallingGetPower
     }
 }
 
-TEST_F(SysmanProductHelperPowerTestPvc, GivenValidPowerHandleWhenCallingGetPowerLimitsExtWithCountGreaterThanAvailableThenAllAvailableLimitsAreReturned) {
+TEST_F(SysmanProductHelperPowerTest, GivenValidPowerHandleWhenCallingGetPowerLimitsExtWithCountGreaterThanAvailableThenAllAvailableLimitsAreReturned) {
     auto handles = getPowerHandles(powerHandleComponentCount);
     for (auto handle : handles) {
         ASSERT_NE(nullptr, handle);

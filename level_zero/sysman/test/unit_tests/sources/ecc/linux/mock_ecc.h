@@ -11,6 +11,7 @@
 
 #include "level_zero/sysman/source/api/ecc/sysman_ecc_imp.h"
 #include "level_zero/sysman/source/shared/firmware_util/sysman_firmware_util.h"
+#include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper_hw.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 
 #include <string_view>
@@ -24,6 +25,10 @@ inline constexpr std::string_view eccRealPathTelem1 = "/sys/devices/pci0000:89/0
 inline constexpr std::string_view eccTelem1OffsetFileName = "/sys/class/intel_pmt/telem1/offset";
 inline constexpr std::string_view eccTelem1GuidFileName = "/sys/class/intel_pmt/telem1/guid";
 inline constexpr std::string_view eccTelem1TelemFileName = "/sys/class/intel_pmt/telem1/telem";
+
+struct MockSysmanProductHelperEccSupported : public L0::Sysman::SysmanProductHelperHw<IGFX_UNKNOWN> {
+    bool isEccConfigurationSupported() override { return true; }
+};
 
 struct MockEccFwInterface : public L0::Sysman::FirmwareUtil {
     ze_result_t mockFwGetEccConfigResult = ZE_RESULT_SUCCESS;

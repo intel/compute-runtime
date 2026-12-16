@@ -13,10 +13,8 @@
 #include "shared/source/helpers/product_config_helper.h"
 #include "shared/source/helpers/stdio.h"
 #include "shared/source/helpers/string.h"
-#include "shared/source/utilities/allocation_logger.h"
 #include "shared/source/utilities/cpu_info.h"
 #include "shared/source/utilities/io_functions.h"
-#include "shared/source/utilities/logger.h"
 #include "shared/test/common/helpers/custom_event_listener.h"
 #include "shared/test/common/helpers/default_hw_info.inl"
 #include "shared/test/common/helpers/inject_debug_keys.h"
@@ -41,15 +39,10 @@
 #include <algorithm>
 #include <cctype>
 #include <fstream>
-#include <iomanip>
 #include <iostream>
-#include <mutex>
 #include <optional>
-#include <sstream>
 #include <thread>
-#if !defined(__linux__)
-#include <regex>
-#else
+#if defined(__linux__)
 #include <sys/prctl.h>
 #endif
 
@@ -149,18 +142,7 @@ std::string getRunPath(char *argv0) {
 }
 std::thread::id tempThreadID;
 void applyCommonWorkarounds() {
-    {
-        std::mutex mtx;
-        std::unique_lock<std::mutex> stateLock(mtx);
-    }
-    {
-        std::stringstream ss("1");
-        int val;
-        ss >> val;
-    }
-
-    // initialize rand
-    srand(static_cast<unsigned int>(time(nullptr)));
+    NEO::applyUltMainWorkarounds();
 
     if (threadsAllowed) {
         // Create at least on thread to prevent false memory leaks in tests using threads
@@ -174,10 +156,6 @@ void applyCommonWorkarounds() {
         };
     }
 
-    // Create loggers to prevent false memory leaks
-    NEO::fileLoggerInstance();
-    NEO::allocationLoggerInstance();
-
     // Force initialization of inverted compatibility mapping here so its allocations happen before memory-leak listener is enabled.
     // This prevents false-positive leak reports.
     ProductConfigHelper::getInvertedCompatibilityMapping();
@@ -185,13 +163,6 @@ void applyCommonWorkarounds() {
 
 bool enableAlarm = ENABLE_ALARM_DEFAULT;
 int main(int argc, char **argv) {
-#if !defined(__linux__)
-    std::regex dummyRegex{"dummyRegex"};   // these dummy objects are neededed to prevent false-positive
-    std::wstringstream dummyWstringstream; // leaks when using instances of std::regex and std::wstringstream in tests
-    dummyWstringstream << std::setw(4)     // in Windows Release builds
-                       << std::setfill(L'0')
-                       << std::hex << 5;
-#endif
     int retVal = 0;
     UltCommandLineOptions ultOptions;
     bool enableAbrt = true;

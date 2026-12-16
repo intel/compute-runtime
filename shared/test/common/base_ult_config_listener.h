@@ -7,6 +7,7 @@
 
 #pragma once
 #include "shared/source/helpers/hw_info.h"
+#include "shared/test/common/ult_watchdog_listener.h"
 
 #include "gtest/gtest.h"
 
@@ -14,10 +15,9 @@
 
 namespace NEO {
 
-class BaseUltConfigListener : public ::testing::EmptyTestEventListener {
+class BaseUltConfigListener : public UltWatchdogListener {
   protected:
     void OnTestIterationStart(const ::testing::UnitTest &, int) override;
-    void OnTestIterationEnd(const ::testing::UnitTest &, int) override;
     void OnTestStart(const ::testing::TestInfo &) override;
     void OnTestEnd(const ::testing::TestInfo &) override;
 
@@ -29,7 +29,6 @@ class BaseUltConfigListener : public ::testing::EmptyTestEventListener {
     HardwareInfo referencedHwInfo;
     uint64_t referencedFeatureTableHash = 0;
     uint64_t referencedWorkaroundTableHash = 0;
-    uint64_t testStartCpuTimeInMs = 0;
     uint32_t maxOsContextCountBackup = 0;
     std::vector<char> stateSaveAreaHeaderSnapshot{100};
 };

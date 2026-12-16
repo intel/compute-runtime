@@ -76,9 +76,7 @@ class ZesSysmanProductHelperFirmwareFixtureXe : public SysmanDeviceFixture {
     }
 };
 
-using ZesSysmanProductHelperFirmwareFixtureXeBmg = SysmanPlatformFixture<ZesSysmanProductHelperFirmwareFixtureXe, IGFX_BMG>;
-
-TEST_F(ZesSysmanProductHelperFirmwareFixtureXeBmg, GivenComponentCountZeroAndLateBindingIsSupportedThenWhenCallingZesFirmwareGetProperCountIsReturned) {
+TEST_F(ZesSysmanProductHelperFirmwareFixtureXe, GivenComponentCountZeroAndLateBindingIsSupportedThenWhenCallingZesFirmwareGetProperCountIsReturned) {
     constexpr uint32_t mockFwHandlesCount = 5;
     std::vector<zes_firmware_handle_t> firmwareHandle{};
     uint32_t count = 0;
@@ -102,7 +100,7 @@ TEST_F(ZesSysmanProductHelperFirmwareFixtureXeBmg, GivenComponentCountZeroAndLat
     EXPECT_EQ(count, mockFwHandlesCount);
 }
 
-TEST_F(ZesSysmanProductHelperFirmwareFixtureXeBmg, GivenLateBindingFirmwareIsNotSupportedThenValidCountIsReturned) {
+TEST_F(ZesSysmanProductHelperFirmwareFixtureXe, GivenLateBindingFirmwareIsNotSupportedThenValidCountIsReturned) {
 
     constexpr uint32_t mockFwHandlesCount = 3;
     pSysfsAccess->canReadResult = ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
@@ -115,7 +113,7 @@ TEST_F(ZesSysmanProductHelperFirmwareFixtureXeBmg, GivenLateBindingFirmwareIsNot
     EXPECT_EQ(count, mockFwHandlesCount);
 }
 
-TEST_F(ZesSysmanProductHelperFirmwareFixtureXeBmg, GivenValidLateBindingFirmwareHandleWhenFlashingFirmwareThenSuccessIsReturned) {
+TEST_F(ZesSysmanProductHelperFirmwareFixtureXe, GivenValidLateBindingFirmwareHandleWhenFlashingFirmwareThenSuccessIsReturned) {
     constexpr uint32_t mockFwHandlesCount = 5;
     initFirmware();
 
@@ -131,7 +129,7 @@ TEST_F(ZesSysmanProductHelperFirmwareFixtureXeBmg, GivenValidLateBindingFirmware
     }
 }
 
-TEST_F(ZesSysmanProductHelperFirmwareFixtureXeBmg, GivenValidLateBindingFirmwareHandleWhenGettingFirmwarePropertiesThenValidVersionIsReturned) {
+TEST_F(ZesSysmanProductHelperFirmwareFixtureXe, GivenValidLateBindingFirmwareHandleWhenGettingFirmwarePropertiesThenValidVersionIsReturned) {
 
     constexpr uint32_t mockFwHandlesCount = 5;
     initFirmware();
@@ -146,7 +144,7 @@ TEST_F(ZesSysmanProductHelperFirmwareFixtureXeBmg, GivenValidLateBindingFirmware
     }
 }
 
-TEST_F(ZesSysmanProductHelperFirmwareFixtureXeBmg, GivenValidLateBindingFirmwareHandleWhenGettingFirmwarePropertiesAndSysFsReadFailsThenVersionIsUnknown) {
+TEST_F(ZesSysmanProductHelperFirmwareFixtureXe, GivenValidLateBindingFirmwareHandleWhenGettingFirmwarePropertiesAndSysFsReadFailsThenVersionIsUnknown) {
 
     constexpr uint32_t mockFwHandlesCount = 5;
     pSysfsAccess->readResult = ZE_RESULT_ERROR_UNKNOWN;

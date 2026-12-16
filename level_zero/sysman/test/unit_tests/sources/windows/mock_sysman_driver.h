@@ -8,11 +8,11 @@
 #pragma once
 
 #include "shared/source/execution_environment/root_device_environment.h"
-#include "shared/test/common/helpers/default_hw_info.h"
 
 #include "level_zero/sysman/source/driver/sysman_driver.h"
 #include "level_zero/sysman/source/driver/sysman_driver_handle_imp.h"
 #include "level_zero/sysman/source/driver/sysman_driver_imp.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_test_hw_info.h"
 #include "level_zero/sysman/test/unit_tests/sources/windows/mock_sysman_wddm.h"
 
 #include "gtest/gtest.h"
@@ -58,14 +58,14 @@ struct MockSysmanDriver : public ::L0::Sysman::SysmanDriverImp {
     bool useBaseInit = true;
 };
 
-class SysmanDriverHandleTest : public ::testing::Test {
+class SysmanDriverHandleTest : public SysmanHwInfoTest {
   public:
     void SetUp() override {
 
         execEnv = new NEO::ExecutionEnvironment();
         execEnv->prepareRootDeviceEnvironments(numRootDevices);
         for (auto i = 0u; i < execEnv->rootDeviceEnvironments.size(); i++) {
-            execEnv->rootDeviceEnvironments[i]->setHwInfoAndInitHelpers(NEO::defaultHwInfo.get());
+            initSysmanTestRootDeviceEnvironment(*execEnv->rootDeviceEnvironments[i], &sysmanHwInfo);
             execEnv->rootDeviceEnvironments[i]->osInterface = std::make_unique<NEO::OSInterface>();
             execEnv->rootDeviceEnvironments[i]->osInterface->setDriverModel(std::make_unique<SysmanMockWddm>(*execEnv->rootDeviceEnvironments[i]));
         }

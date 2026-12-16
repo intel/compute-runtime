@@ -5,15 +5,15 @@
  *
  */
 
+#include "shared/source/os_interface/os_library.h"
 #include "shared/source/os_interface/product_helper.h"
-#include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/mocks/linux/mock_ioctl_helper.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
+#include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
-#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/memory/linux/mock_memory.h"
 #include "level_zero/sysman/test/unit_tests/sources/shared/linux/kmd_interface/mock_sysman_kmd_interface_i915.h"
@@ -228,6 +228,18 @@ static std::vector<zes_mem_handle_t> getMemoryHandles(zes_device_handle_t device
 
 using SysmanProductHelperMemoryTestPvc = SysmanPlatformFixture<SysmanProductHelperMemoryTest, IGFX_PVC>;
 
+TEST_F(SysmanProductHelperMemoryTestPvc, GivenFirmwareInterfaceIsNotAvailableWhenCallingGetMemoryHealthIndicatorThenHealthIsUnknown) {
+    VariableBackup<decltype(NEO::OsLibrary::loadFunc)> loadFuncBackup(&NEO::OsLibrary::loadFunc, [](const NEO::OsLibraryCreateProperties &) -> NEO::OsLibrary * {
+        return nullptr;
+    });
+    VariableBackup<L0::Sysman::FirmwareUtil *> fwUtilInterfaceBackup(&pLinuxSysmanImp->pFwUtilInterface, nullptr);
+
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
+    zes_mem_health_t health = ZES_MEM_HEALTH_OK;
+    pSysmanProductHelper->getMemoryHealthIndicator(pLinuxSysmanImp, &health);
+    EXPECT_EQ(ZES_MEM_HEALTH_UNKNOWN, health);
+}
+
 TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWhenCallingGetMemoryBandwidthAndReadGuidFailsThenErrorIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -241,7 +253,7 @@ TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWhenCal
         return count;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     uint32_t subDeviceId = 0;
     zes_mem_bandwidth_t bandwidth = {};
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, pSysmanProductHelper->getMemoryBandwidth(&bandwidth, pLinuxSysmanImp, subDeviceId));
@@ -253,7 +265,7 @@ TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWhenCal
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, &mockReadSuccess);
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_mem_properties_t properties;
     bool isSubdevice = true;
     uint32_t subDeviceId = 0;
@@ -282,7 +294,7 @@ TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWhenCal
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, &mockReadSuccess64BitRead);
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_mem_properties_t properties;
     bool isSubdevice = true;
     uint32_t subDeviceId = 0;
@@ -313,7 +325,7 @@ TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWhenCal
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, &mockReadSuccess64BitRead);
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     uint32_t subDeviceId = 0;
 
     zes_mem_bandwidth_t bandwidth = {};
@@ -345,7 +357,7 @@ TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWhenCal
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, &mockReadSuccess64BitRead);
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     uint32_t subDeviceId = 0;
 
     zes_mem_bandwidth_t bandwidth = {};
@@ -400,7 +412,7 @@ TEST_F(SysmanProductHelperMemoryTestPvc, GivenBothVfid0AndVfid1ActiveAndGuidNotS
         return count;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     uint32_t subDeviceId = 0;
     zes_mem_bandwidth_t bandwidth = {};
     EXPECT_EQ(pSysmanProductHelper->getMemoryBandwidth(&bandwidth, pLinuxSysmanImp, subDeviceId), ZE_RESULT_ERROR_UNKNOWN);
@@ -434,7 +446,7 @@ TEST_F(SysmanProductHelperMemoryTestPvc, GivenBothVfid0AndVfid1NotActiveAndGuidN
         return count;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     uint32_t subDeviceId = 0;
     zes_mem_bandwidth_t bandwidth = {};
     EXPECT_EQ(pSysmanProductHelper->getMemoryBandwidth(&bandwidth, pLinuxSysmanImp, subDeviceId), ZE_RESULT_ERROR_UNKNOWN);
@@ -464,7 +476,7 @@ TEST_F(SysmanProductHelperMemoryTestPvc, GivenVfid0ReadFailsAndGuidNotSetWhenCal
         return count;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     uint32_t subDeviceId = 0;
 
     zes_mem_bandwidth_t bandwidth = {};
@@ -500,7 +512,7 @@ TEST_F(SysmanProductHelperMemoryTestPvc, GivenVfid0ActiveAndVfid1ReadFailsAndGui
         return count;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     uint32_t subDeviceId = 0;
 
     zes_mem_bandwidth_t bandwidth = {};
@@ -539,7 +551,7 @@ TEST_F(SysmanProductHelperMemoryTestPvc, GivenHbm0ReadFailsAndGuidNotSetWhenCall
         return count;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_mem_properties_t properties;
     bool isSubdevice = true;
     uint32_t subDeviceId = 0;
@@ -584,7 +596,7 @@ TEST_F(SysmanProductHelperMemoryTestPvc, GivenHbm0WriteFailsAndGuidNotSetWhenCal
         return count;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_mem_properties_t properties;
     bool isSubdevice = true;
     uint32_t subDeviceId = 0;
@@ -629,7 +641,7 @@ TEST_F(SysmanProductHelperMemoryTestPvc, GivenVfid0ReadLFailsWhenCallingGetBandw
         return count;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     uint32_t subDeviceId = 0;
 
     zes_mem_bandwidth_t bandwidth{};
@@ -669,7 +681,7 @@ TEST_F(SysmanProductHelperMemoryTestPvc, GivenVfid0ReadHFailsWhenCallingGetBandw
         return count;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     uint32_t subDeviceId = 0;
 
     zes_mem_bandwidth_t bandwidth{};
@@ -709,7 +721,7 @@ TEST_F(SysmanProductHelperMemoryTestPvc, GivenVfid0WriteLFailsWhenCallingGetBand
         return count;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     uint32_t subDeviceId = 0;
 
     zes_mem_bandwidth_t bandwidth{};
@@ -749,7 +761,7 @@ TEST_F(SysmanProductHelperMemoryTestPvc, GivenVfid0WriteHFailsWhenCallingGetBand
         return count;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     uint32_t subDeviceId = 0;
 
     zes_mem_bandwidth_t bandwidth{};
@@ -775,7 +787,7 @@ TEST_F(SysmanProductHelperMemoryTestPvc, GivenInvalidGuidWhenCallingGetBandwidth
         return count;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     uint32_t subDeviceId = 0;
 
     zes_mem_bandwidth_t bandwidth{};
@@ -798,7 +810,7 @@ TEST_F(SysmanProductHelperMemoryTestDg2, GivenSysmanProductHelperInstanceWhenCal
         return count;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     uint32_t subDeviceId = 0;
     zes_mem_bandwidth_t bandwidth = {};
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, pSysmanProductHelper->getMemoryBandwidth(&bandwidth, pLinuxSysmanImp, subDeviceId));
@@ -822,7 +834,7 @@ TEST_F(SysmanProductHelperMemoryTestDg2, GivenInvalidGuidWhenCallingGetBandwidth
         return count;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     uint32_t subDeviceId = 0;
 
     zes_mem_bandwidth_t bandwidth{};
@@ -833,7 +845,7 @@ TEST_F(SysmanProductHelperMemoryTestDg2, GivenInvalidGuidWhenCallingGetBandwidth
 using SysmanProductHelperMemoryTestDg1 = SysmanPlatformFixture<SysmanProductHelperMemoryTest, IGFX_DG1>;
 
 TEST_F(SysmanProductHelperMemoryTestDg1, GivenSysmanProductHelperInstanceWhenCallingGetMemoryBandwidthAPIsThenErrorIsReturned) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_mem_properties_t properties;
     bool isSubdevice = true;
     uint32_t subDeviceId = 0;
@@ -852,8 +864,8 @@ TEST_F(SysmanProductHelperMemoryTestDg1, GivenSysmanProductHelperInstanceWhenCal
     EXPECT_EQ(result, ZE_RESULT_ERROR_UNSUPPORTED_FEATURE);
 }
 
-TEST_F(SysmanProductHelperMemoryTestDg2, GivenSysmanProductHelperInstanceWithPrelimInterfaceWhenCallingGetMemoryPropertiesThenVerifyPropertiesAreProper) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+TEST_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWithPrelimInterfaceWhenCallingGetMemoryPropertiesThenVerifyPropertiesAreProper) {
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_mem_properties_t properties;
     bool isSubdevice = true;
     uint32_t subDeviceId = 0;
@@ -878,8 +890,8 @@ TEST_F(SysmanProductHelperMemoryTestDg2, GivenSysmanProductHelperInstanceWithPre
     EXPECT_EQ(properties.busWidth, memoryBusWidth);
 }
 
-TEST_F(SysmanProductHelperMemoryTestDg2, GivenSysmanProductHelperInstanceAndPhysicalSizeReadFailsWhenCallingGetMemoryPropertiesThenVerifyPhysicalSizeIsZero) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+TEST_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceAndPhysicalSizeReadFailsWhenCallingGetMemoryPropertiesThenVerifyPhysicalSizeIsZero) {
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_mem_properties_t properties;
     bool isSubdevice = true;
     uint32_t subDeviceId = 0;
@@ -904,7 +916,7 @@ TEST_F(SysmanProductHelperMemoryTestDg2, GivenSysmanProductHelperInstanceWhenCal
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSingleTelemetryNodeSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, &mockReadIdiFilesSuccess);
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_mem_properties_t properties;
     uint64_t expectedReadCounters = 0, expectedWriteCounters = 0, expectedBandwidth = 0;
     bool isSubdevice = true;
@@ -937,7 +949,7 @@ TEST_F(SysmanProductHelperMemoryTestDg2, GivenSysmanProductHelperInstanceWhenCal
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSingleTelemetryNodeSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, &mockReadIdiFilesSuccess);
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_mem_bandwidth_t bandwidth;
     uint32_t subDeviceId = 0;
     uint64_t expectedReadCounters = 0, expectedWriteCounters = 0, expectedBandwidth = 0;
@@ -964,12 +976,12 @@ TEST(SysmanProductHelperTest, GivenInvalidProductFamilyWhenCallingProductHelperC
     EXPECT_EQ(nullptr, pSysmanProductHelper);
 }
 
-TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWhenCallingGetMemoryPropertiesAndQuerySystemInfoFailsThenDdrMemoryTypeAndNumberOfChannelsAsUnknownAreReturned) {
+TEST_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWhenCallingGetMemoryPropertiesAndQuerySystemInfoFailsThenDdrMemoryTypeAndNumberOfChannelsAsUnknownAreReturned) {
 
     std::unique_ptr<MockMemoryNeoDrm> pDrm = std::make_unique<MockMemoryNeoDrm>(const_cast<NEO::RootDeviceEnvironment &>(pSysmanDeviceImp->getRootDeviceEnvironment()));
     pDrm->mockQuerySystemInfoReturnValue.push_back(false);
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_mem_properties_t properties = {};
     bool isSubdevice = false;
     uint32_t subDeviceId = 0u;
@@ -985,12 +997,12 @@ TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWhenCal
     EXPECT_EQ(properties.busWidth, memoryBusWidth);
 }
 
-TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWhenCallingGetMemoryPropertiesAndQuerySystemInfoSucceedsButMemSysInfoIsNullThenDdrMemoryTypeAndNumberOfChannelsAsUnknownAreReturned) {
+TEST_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWhenCallingGetMemoryPropertiesAndQuerySystemInfoSucceedsButMemSysInfoIsNullThenDdrMemoryTypeAndNumberOfChannelsAsUnknownAreReturned) {
 
     std::unique_ptr<MockMemoryNeoDrm> pDrm = std::make_unique<MockMemoryNeoDrm>(const_cast<NEO::RootDeviceEnvironment &>(pSysmanDeviceImp->getRootDeviceEnvironment()));
     pDrm->mockQuerySystemInfoReturnValue.push_back(true);
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_mem_properties_t properties = {};
     bool isSubdevice = false;
     uint32_t subDeviceId = 0u;
@@ -1006,12 +1018,12 @@ TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWhenCal
     EXPECT_EQ(properties.busWidth, memoryBusWidth);
 }
 
-TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWithHbm2MemoryTypeWhenCallingGetMemoryPropertiesThenSuccessIsReturned) {
+TEST_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWithHbm2MemoryTypeWhenCallingGetMemoryPropertiesThenSuccessIsReturned) {
 
     std::unique_ptr<MockMemoryNeoDrm> pDrm = std::make_unique<MockMemoryNeoDrm>(const_cast<NEO::RootDeviceEnvironment &>(pSysmanDeviceImp->getRootDeviceEnvironment()));
     pDrm->setMemoryType(NEO::DeviceBlobConstants::MemoryType::hbm2);
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_mem_properties_t properties = {};
     bool isSubdevice = false;
     uint32_t subDeviceId = 0u;
@@ -1027,12 +1039,12 @@ TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWithHbm
     EXPECT_EQ(properties.busWidth, memoryBusWidth);
 }
 
-TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWithLpddr4MemoryTypeWhenCallingGetMemoryPropertiesThenSuccessIsReturned) {
+TEST_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWithLpddr4MemoryTypeWhenCallingGetMemoryPropertiesThenSuccessIsReturned) {
 
     std::unique_ptr<MockMemoryNeoDrm> pDrm = std::make_unique<MockMemoryNeoDrm>(const_cast<NEO::RootDeviceEnvironment &>(pSysmanDeviceImp->getRootDeviceEnvironment()));
     pDrm->setMemoryType(NEO::DeviceBlobConstants::MemoryType::lpddr4);
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_mem_properties_t properties = {};
     bool isSubdevice = false;
     uint32_t subDeviceId = 0u;
@@ -1048,12 +1060,12 @@ TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWithLpd
     EXPECT_EQ(properties.busWidth, memoryBusWidth);
 }
 
-TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWithLpddr5MemoryTypeWhenCallingGetMemoryPropertiesThenSuccessIsReturned) {
+TEST_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWithLpddr5MemoryTypeWhenCallingGetMemoryPropertiesThenSuccessIsReturned) {
 
     std::unique_ptr<MockMemoryNeoDrm> pDrm = std::make_unique<MockMemoryNeoDrm>(const_cast<NEO::RootDeviceEnvironment &>(pSysmanDeviceImp->getRootDeviceEnvironment()));
     pDrm->setMemoryType(NEO::DeviceBlobConstants::MemoryType::lpddr5);
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_mem_properties_t properties = {};
     bool isSubdevice = false;
     uint32_t subDeviceId = 0u;
@@ -1069,12 +1081,12 @@ TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWithLpd
     EXPECT_EQ(properties.busWidth, memoryBusWidth);
 }
 
-TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWithInvalidMemoryTypeWhenCallingGetMemoryPropertiesThenErrorIsReturned) {
+TEST_F(SysmanProductHelperMemoryTest, GivenSysmanProductHelperInstanceWithInvalidMemoryTypeWhenCallingGetMemoryPropertiesThenErrorIsReturned) {
 
     std::unique_ptr<MockMemoryNeoDrm> pDrm = std::make_unique<MockMemoryNeoDrm>(const_cast<NEO::RootDeviceEnvironment &>(pSysmanDeviceImp->getRootDeviceEnvironment()));
     pDrm->setMemoryType(INT_MAX);
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_mem_properties_t properties = {};
     bool isSubdevice = false;
     uint32_t subDeviceId = 0u;
@@ -1122,7 +1134,7 @@ TEST_F(SysmanProductHelperMemoryTestDg2, GivenSysmanProductHelperInstanceAndIdiR
         return count;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     uint32_t subDeviceId = 0;
 
     zes_mem_bandwidth_t bandwidth{};
@@ -1163,7 +1175,7 @@ TEST_F(SysmanProductHelperMemoryTestDg2, GivenSysmanProductHelperInstanceAndRead
         return count;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     uint32_t subDeviceId = 0;
 
     zes_mem_bandwidth_t bandwidth{};
@@ -1193,7 +1205,7 @@ TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceAndBoth
         return count;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     uint32_t subDeviceId = 0;
 
     zes_mem_bandwidth_t bandwidth{};
@@ -1203,7 +1215,7 @@ TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceAndBoth
 
 using SysmanDeviceFixturePvc = SysmanPlatformFixture<SysmanDeviceFixture, IGFX_PVC>;
 
-TEST_F(SysmanDeviceFixturePvc, GivenValidMemoryHandleWhenCallingZesMemoryGetPropertiesThenSuccessIsReturned) {
+TEST_F(SysmanDeviceFixture, GivenValidMemoryHandleWithHbmMemoryWhenCallingZesMemoryGetPropertiesThenSuccessIsReturned) {
 
     setupMockDrmWithMemoryType(pSysmanDeviceImp, NEO::DeviceBlobConstants::MemoryType::hbm2e);
 
@@ -1258,7 +1270,7 @@ TEST_F(SysmanDeviceFixtureDg1, GivenValidMemoryHandleWhenCallingZesMemoryGetProp
 
 using SysmanDeviceFixtureDg2 = SysmanPlatformFixture<SysmanDeviceFixture, IGFX_DG2>;
 
-TEST_F(SysmanDeviceFixtureDg2, GivenValidMemoryHandleWhenCallingZesMemoryGetPropertiesThenSuccessIsReturned) {
+TEST_F(SysmanDeviceFixture, GivenValidMemoryHandleWithGddr6MemoryWhenCallingZesMemoryGetPropertiesThenSuccessIsReturned) {
 
     setupMockDrmWithMemoryType(pSysmanDeviceImp, NEO::DeviceBlobConstants::MemoryType::gddr6);
 
@@ -1339,7 +1351,7 @@ TEST_F(SysmanDeviceFixtureDg2, GivenValidMemoryHandleWhenCallingZesMemoryGetBand
 
 using SysmanMultiDeviceFixturePvc = SysmanPlatformFixture<SysmanMultiDeviceFixture, IGFX_PVC>;
 
-TEST_F(SysmanMultiDeviceFixturePvc, GivenValidDevicePointerWhenGettingMemoryPropertiesThenValidMemoryPropertiesRetrieved) {
+TEST_F(SysmanMultiDeviceFixture, GivenValidDevicePointerWhenGettingMemoryPropertiesThenValidMemoryPropertiesRetrieved) {
 
     setupMockDrmWithMemoryType(pSysmanDeviceImp, NEO::DeviceBlobConstants::MemoryType::hbm2e);
 
@@ -1390,10 +1402,7 @@ TEST_F(SysmanMultiDeviceFixturePvc, GivenValidMemoryHandleWhenCallingZesMemoryGe
     EXPECT_EQ(state2.free, NEO::unallocatedSizeRegionFour);
 }
 
-using SysmanMultiDeviceFixtureNotPVC = SysmanPlatformParamFixture<SysmanMultiDeviceFixture>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanMultiDeviceFixtureNotPVC, IsNotPVC);
-
-TEST_P(SysmanMultiDeviceFixtureNotPVC, GivenValidMemoryHandleWhenCallingZesMemoryGetStateThenVerifySysmanMemoryGetStateCallSucceedsAndHealthIsUnknown) {
+TEST_F(SysmanMultiDeviceFixture, GivenValidMemoryHandleWhenCallingZesMemoryGetStateThenVerifySysmanMemoryGetStateCallSucceedsAndHealthIsUnknown) {
 
     setupMockDrmWithMemoryType(pSysmanDeviceImp, NEO::DeviceBlobConstants::MemoryType::hbm2e);
 
@@ -1415,25 +1424,15 @@ TEST_P(SysmanMultiDeviceFixtureNotPVC, GivenValidMemoryHandleWhenCallingZesMemor
     ze_result_t result = zesMemoryGetState(handles[0], &state1);
     EXPECT_EQ(result, ZE_RESULT_SUCCESS);
     EXPECT_EQ(state1.health, ZES_MEM_HEALTH_UNKNOWN);
-    if (defaultHwInfo->capabilityTable.isIntegratedDevice) {
-        EXPECT_EQ(state1.size, mockIntegratedDeviceAvailableMemory);
-        EXPECT_EQ(state1.free, mockIntegratedDeviceFreeMemory);
-    } else {
-        EXPECT_EQ(state1.size, NEO::probedSizeRegionOne);
-        EXPECT_EQ(state1.free, NEO::unallocatedSizeRegionOne);
-    }
+    EXPECT_EQ(state1.size, NEO::probedSizeRegionOne);
+    EXPECT_EQ(state1.free, NEO::unallocatedSizeRegionOne);
 
     zes_mem_state_t state2 = {};
     result = zesMemoryGetState(handles[1], &state2);
     EXPECT_EQ(result, ZE_RESULT_SUCCESS);
     EXPECT_EQ(state2.health, ZES_MEM_HEALTH_UNKNOWN);
-    if (defaultHwInfo->capabilityTable.isIntegratedDevice) {
-        EXPECT_EQ(state2.size, mockIntegratedDeviceAvailableMemory);
-        EXPECT_EQ(state2.free, mockIntegratedDeviceFreeMemory);
-    } else {
-        EXPECT_EQ(state2.size, NEO::probedSizeRegionFour);
-        EXPECT_EQ(state2.free, NEO::unallocatedSizeRegionFour);
-    }
+    EXPECT_EQ(state2.size, NEO::probedSizeRegionFour);
+    EXPECT_EQ(state2.free, NEO::unallocatedSizeRegionFour);
 }
 
 } // namespace ult

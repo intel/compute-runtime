@@ -18,6 +18,7 @@
 #include "level_zero/sysman/source/api/ras/sysman_ras.h"
 #include "level_zero/sysman/source/api/ras/sysman_ras_imp.h"
 #include "level_zero/sysman/source/shared/firmware_util/sysman_firmware_util.h"
+#include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper_hw.h"
 #include "level_zero/sysman/source/shared/linux/sysman_fs_access_interface.h"
 #include "level_zero/sysman/source/shared/linux/zes_os_sysman_imp.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_hw_device_id.h"
@@ -31,6 +32,25 @@ namespace ult {
 
 using IsGtRasSupportedProduct = IsWithinProducts<IGFX_DG1, IGFX_PVC>;
 using isRasNotSupportedProduct = IsNotWithinProducts<IGFX_DG1, IGFX_PVC>;
+
+struct MockSysmanProductHelperGtRas : public L0::Sysman::SysmanProductHelperHw<IGFX_UNKNOWN> {
+    RasInterfaceType getGtRasUtilInterface() override { return RasInterfaceType::pmu; }
+};
+
+template <typename BaseFixture>
+class SysmanGtRasSupportFixture : public BaseFixture {
+  protected:
+    void SetUp() override {
+        BaseFixture::SetUp();
+        std::swap(this->pLinuxSysmanImp->pSysmanProductHelper, this->pProductHelper);
+    }
+    void TearDown() override {
+        std::swap(this->pLinuxSysmanImp->pSysmanProductHelper, this->pProductHelper);
+        BaseFixture::TearDown();
+    }
+
+    std::unique_ptr<L0::Sysman::SysmanProductHelper> pProductHelper = std::make_unique<MockSysmanProductHelperGtRas>();
+};
 
 const std::string deviceDir("device");
 const std::string eventsDir("/sys/devices/i915_0000_03_00.0/events");

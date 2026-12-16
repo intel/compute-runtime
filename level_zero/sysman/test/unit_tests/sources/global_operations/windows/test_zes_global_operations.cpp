@@ -8,10 +8,9 @@
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/mocks/mock_ostime.h"
 #include "shared/test/common/mocks/mock_product_helper.h"
-#include "shared/test/common/test_macros/hw_test.h"
+#include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/sysman/source/api/global_operations/windows/sysman_os_global_operations_imp.h"
-#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/global_operations/windows/mock_global_operations.h"
 #include "level_zero/sysman/test/unit_tests/sources/windows/mock_sysman_fixture.h"
 #include "level_zero/zes_intel_gpu_sysman.h"
@@ -427,7 +426,7 @@ TEST_F(SysmanDevicePropertiesFixture,
        GivenValidDeviceHandleWhenCallingGetPropertiesAndOnDemandPageFaultNotSupportedThenFlagIsNotSetInCoreProperties) {
     auto mockHardwareInfo = device->getHardwareInfo();
     mockHardwareInfo.capabilityTable.supportsOnDemandPageFaults = false;
-    device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()]->setHwInfoAndInitHelpers(&mockHardwareInfo);
+    initSysmanTestRootDeviceEnvironment(*device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()], &mockHardwareInfo);
     zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES};
 
     ze_result_t result = zesDeviceGetProperties(device, &properties);
@@ -471,18 +470,28 @@ TEST_F(SysmanDevicePropertiesFixture,
     EXPECT_STREQ("unknown", gpuTopologyProperties.generationName);
 }
 
-using SysmanDevicePropertiesFixtureXeHpgCore = SysmanPlatformParamFixture<SysmanDevicePropertiesFixture>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanDevicePropertiesFixtureXeHpgCore, IsXeHpgCore);
-
-TEST_P(SysmanDevicePropertiesFixtureXeHpgCore, GivenValidDeviceHandleWhenCallingGetPropertiesnAndIsNotIntegratedDeviceThenFlagIsNotSetInCoreProperties) {
+TEST_F(SysmanDevicePropertiesFixture, GivenValidDeviceHandleWhenCallingGetPropertiesnAndIsNotIntegratedDeviceThenFlagIsNotSetInCoreProperties) {
     auto mockHardwareInfo = device->getHardwareInfo();
     mockHardwareInfo.capabilityTable.isIntegratedDevice = false;
-    device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()]->setHwInfoAndInitHelpers(&mockHardwareInfo);
+    initSysmanTestRootDeviceEnvironment(*device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()], &mockHardwareInfo);
     zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES};
 
     ze_result_t result = zesDeviceGetProperties(device, &properties);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
     EXPECT_FALSE(properties.core.flags & ZE_DEVICE_PROPERTY_FLAG_INTEGRATED);
+}
+
+TEST_F(SysmanDevicePropertiesFixture, GivenValidDeviceHandleWhenCallingGetPropertiesAndOnDemandPageFaultSupportedAndIsIntegratedDeviceThenFlagsAreSetInCoreProperties) {
+    auto mockHardwareInfo = device->getHardwareInfo();
+    mockHardwareInfo.capabilityTable.supportsOnDemandPageFaults = true;
+    mockHardwareInfo.capabilityTable.isIntegratedDevice = true;
+    initSysmanTestRootDeviceEnvironment(*device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()], &mockHardwareInfo);
+    zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES};
+
+    ze_result_t result = zesDeviceGetProperties(device, &properties);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_TRUE(properties.core.flags & ZE_DEVICE_PROPERTY_FLAG_ONDEMANDPAGING);
+    EXPECT_TRUE(properties.core.flags & ZE_DEVICE_PROPERTY_FLAG_INTEGRATED);
 }
 
 class SysmanGlobalOperationsSerialNumberFixture : public SysmanDeviceFixture {
@@ -668,7 +677,7 @@ TEST_F(SysmanDevicePropertiesFixture,
     mockHardwareInfo.gtSystemInfo.EUCount = 64;
     mockHardwareInfo.gtSystemInfo.ThreadCount = 512;
     mockHardwareInfo.caps.dotProductAccumulateSystolicSupported = true;
-    device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()]->setHwInfoAndInitHelpers(&mockHardwareInfo);
+    initSysmanTestRootDeviceEnvironment(*device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()], &mockHardwareInfo);
 
     zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES};
     zes_device_gpu_topology_ext_properties_t gpuTopologyProperties = {ZES_STRUCTURE_TYPE_DEVICE_GPU_TOPOLOGY_EXT_PROPERTIES};
@@ -692,7 +701,7 @@ TEST_F(SysmanDevicePropertiesFixture,
     mockHardwareInfo.gtSystemInfo.EUCount = 64;
     mockHardwareInfo.gtSystemInfo.ThreadCount = 512;
     mockHardwareInfo.caps.dotProductAccumulateSystolicSupported = false;
-    device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()]->setHwInfoAndInitHelpers(&mockHardwareInfo);
+    initSysmanTestRootDeviceEnvironment(*device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()], &mockHardwareInfo);
 
     zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES};
     zes_device_gpu_topology_ext_properties_t gpuTopologyProperties = {ZES_STRUCTURE_TYPE_DEVICE_GPU_TOPOLOGY_EXT_PROPERTIES};
@@ -716,7 +725,7 @@ TEST_F(SysmanDevicePropertiesFixture,
     mockHardwareInfo.gtSystemInfo.EUCount = 52;
     mockHardwareInfo.gtSystemInfo.ThreadCount = 416;
     mockHardwareInfo.caps.dotProductAccumulateSystolicSupported = true;
-    device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()]->setHwInfoAndInitHelpers(&mockHardwareInfo);
+    initSysmanTestRootDeviceEnvironment(*device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()], &mockHardwareInfo);
 
     zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES};
     zes_device_gpu_topology_ext_properties_t gpuTopologyProperties = {ZES_STRUCTURE_TYPE_DEVICE_GPU_TOPOLOGY_EXT_PROPERTIES};
@@ -742,7 +751,7 @@ TEST_F(SysmanDevicePropertiesFixture,
     mockHardwareInfo.gtSystemInfo.SubSliceCount = 7;
     mockHardwareInfo.gtSystemInfo.EUCount = 52;
     mockHardwareInfo.gtSystemInfo.ThreadCount = 416;
-    device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()]->setHwInfoAndInitHelpers(&mockHardwareInfo);
+    initSysmanTestRootDeviceEnvironment(*device->getExecutionEnvironment()->rootDeviceEnvironments[device->getRootDeviceIndex()], &mockHardwareInfo);
 
     zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES};
     zes_device_gpu_topology_ext_properties_t gpuTopologyProperties = {ZES_STRUCTURE_TYPE_DEVICE_GPU_TOPOLOGY_EXT_PROPERTIES};

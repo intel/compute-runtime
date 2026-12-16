@@ -5,10 +5,8 @@
  *
  */
 
-#include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
-#include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
@@ -834,7 +832,7 @@ TEST_P(SysmanDeviceTemperatureFixtureBmgOrCri, GivenSysfsTemperatureSupportedAnd
 
 using SysmanDeviceTemperatureFixtureDg2 = SysmanPlatformFixture<SysmanDeviceTemperatureFixture, IGFX_DG2>;
 
-TEST_F(SysmanDeviceTemperatureFixtureDg2, GivenProductWithoutSysfsTemperatureSupportAndNonPrivilegedUserWhenGettingMemoryTemperatureThenTelemetryIsUsed) {
+TEST_F(SysmanDeviceTemperatureFixture, GivenProductWithoutSysfsTemperatureSupportAndNonPrivilegedUserWhenGettingMemoryTemperatureThenTelemetryIsUsed) {
     setUpHwmonKmdInterfaceXe();
     pFsAccess->isRootUserResult = false;
     pFsAccess->memoryTemperatureExists = true;
@@ -925,7 +923,7 @@ TEST_P(SysmanDeviceTemperatureFixtureBmgOrCri, GivenHwmonGpuAndMemoryTemperature
     });
     VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, [](int fd, void *buf, size_t count, off_t offset) -> ssize_t {
         const uint64_t telemOffset = 0;
-        const std::string guid = (defaultHwInfo->platform.eProductFamily == IGFX_CRI) ? "0x1e2fa030" : "0x5e2f8211";
+        const std::string guid = (activeSysmanTestProduct == IGFX_CRI) ? "0x1e2fa030" : "0x5e2f8211";
         if (fd == 4) {
             memcpy(buf, &telemOffset, std::min(count, sizeof(telemOffset)));
         } else if (fd == 5) {
@@ -988,7 +986,7 @@ TEST_P(SysmanDeviceTemperatureFixtureBmgOrCri, GivenSysfsTemperatureSupportedAnd
     EXPECT_FALSE(temperatureImp.isTempModuleSupported());
 }
 
-TEST_F(SysmanDeviceTemperatureFixtureDg2, GivenProductWithoutSysfsTemperatureSupportAndNonPrivilegedUserWhenGettingGpuTemperatureThenTelemetryIsUsed) {
+TEST_F(SysmanDeviceTemperatureFixture, GivenProductWithoutSysfsTemperatureSupportAndNonPrivilegedUserWhenGettingGpuTemperatureThenTelemetryIsUsed) {
     setUpHwmonKmdInterfaceXe();
     pFsAccess->isRootUserResult = false;
     pFsAccess->gpuTemperatureExists = true;

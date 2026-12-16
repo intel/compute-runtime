@@ -116,6 +116,7 @@ set(neo_libult_common_SRCS_LIB_ULT
     ${NEO_SHARED_TEST_DIRECTORY}/common/helpers/test_files.h
     ${NEO_SHARED_TEST_DIRECTORY}/common/helpers/ult_main_helpers.cpp
     ${NEO_SHARED_TEST_DIRECTORY}/common/helpers/ult_main_helpers.h
+    ${NEO_SHARED_TEST_DIRECTORY}/common/helpers/ult_main_workarounds.cpp
     ${NEO_SHARED_TEST_DIRECTORY}/common/helpers/unit_test_helper.h
     ${NEO_SHARED_TEST_DIRECTORY}/common/helpers/unit_test_helper.inl
     ${NEO_SHARED_TEST_DIRECTORY}/common/helpers/file_io.cpp
@@ -140,6 +141,8 @@ set(neo_libult_common_SRCS_LIB_ULT
     ${NEO_SHARED_TEST_DIRECTORY}/common/test_macros/test_matcher_registry.h
     ${NEO_SHARED_TEST_DIRECTORY}/common/test_macros/test_checks_shared.cpp
     ${NEO_SHARED_TEST_DIRECTORY}/common/test_macros/test_checks_shared.h
+    ${NEO_SHARED_TEST_DIRECTORY}/common/ult_watchdog_listener.cpp
+    ${NEO_SHARED_TEST_DIRECTORY}/common/ult_watchdog_listener.h
     ${NEO_SHARED_TEST_DIRECTORY}/common/utilities/cpuintrinsics.cpp
 )
 

@@ -954,9 +954,7 @@ TEST_F(SysmanDevicePmtMaxInterfacesFixtureCri, GivenProductSupportingThreePmtInt
     EXPECT_NE(nullptr, pPmt);
 }
 
-using SysmanDevicePmtMaxInterfacesFixtureBmg = SysmanPlatformFixture<SysmanDevicePmtMaxInterfacesFixture, IGFX_BMG>;
-
-TEST_F(SysmanDevicePmtMaxInterfacesFixtureBmg, GivenProductSupportingTwoPmtInterfacesWhenThreeTelemetryInterfacesAreDiscoveredThenCreateFails) {
+TEST_F(SysmanDevicePmtMaxInterfacesFixture, GivenProductSupportingTwoPmtInterfacesWhenThreeTelemetryInterfacesAreDiscoveredThenCreateFails) {
     std::unique_ptr<PlatformMonitoringTech> pPmt = PublicPlatformMonitoringTech::create(pWddmSysmanImp->getSysmanProductHelper(), 0, 0, 0);
     EXPECT_EQ(nullptr, pPmt);
 }

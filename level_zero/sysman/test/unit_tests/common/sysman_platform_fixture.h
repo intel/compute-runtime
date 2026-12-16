@@ -7,32 +7,14 @@
 
 #pragma once
 
-#include "shared/source/helpers/hw_info.h"
-#include "shared/test/common/helpers/default_hw_info.h"
-
-#include "gtest/gtest.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_test_hw_info.h"
 
 namespace L0::Sysman::ult {
 
 template <typename BaseFixture, PRODUCT_FAMILY fixtureProduct>
-class SysmanPlatformFixture : public BaseFixture {
+class SysmanPlatformFixture : public SysmanProductFixture<BaseFixture> {
   public:
-    void SetUp() override {
-        if (NEO::defaultHwInfo->platform.eProductFamily != fixtureProduct) {
-            GTEST_SKIP();
-        }
-        this->productMatched = true;
-        BaseFixture::SetUp();
-    }
-
-    void TearDown() override {
-        if (this->productMatched) {
-            BaseFixture::TearDown();
-        }
-    }
-
-  private:
-    bool productMatched = false;
+    SysmanPlatformFixture() : SysmanProductFixture<BaseFixture>(fixtureProduct) {}
 };
 
 } // namespace L0::Sysman::ult

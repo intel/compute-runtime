@@ -5,13 +5,12 @@
  *
  */
 
-#include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
+#include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
-#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/pci/linux/mock_sysfs_pci.h"
 
@@ -172,15 +171,23 @@ static ssize_t mockPreadSuccess(int fd, void *buf, size_t count, off_t offset) {
 using SysmanProductHelperPciTestBmg = SysmanPlatformFixture<SysmanProductHelperPciTest, IGFX_BMG>;
 
 TEST_F(SysmanProductHelperPciTestBmg, GivenSysmanProductHelperInstanceWhenGetPciStatsIsCalledAndTelemNodesAreNotAvailableThenCallFails) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_pci_stats_t stats = {};
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pSysmanProductHelper->getPciStats(&stats, pLinuxSysmanImp));
 }
 
-using SysmanProductHelperPciTestCri = SysmanPlatformFixture<SysmanProductHelperPciTest, IGFX_CRI>;
+class SysmanProductHelperPciTestCri : public SysmanPlatformFixture<SysmanProductHelperPciTest, IGFX_CRI> {
+  protected:
+    VariableBackup<std::string> mockValidGuidBackup{&mockValidGuid, std::string("0x5e2fa230")};
+};
+
+TEST_F(SysmanProductHelperPciTestCri, GivenSysmanProductHelperInstanceWhenQueryingMaxPcieGenSupportedThenGen5IsReturned) {
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
+    EXPECT_EQ(5, pSysmanProductHelper->maxPcieGenSupported());
+}
 
 TEST_F(SysmanProductHelperPciTestCri, GivenSysmanProductHelperInstanceWhenGetPciStatsIsCalledAndTelemNodesAreNotAvailableThenCallFails) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_pci_stats_t stats = {};
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pSysmanProductHelper->getPciStats(&stats, pLinuxSysmanImp));
 }
@@ -188,7 +195,7 @@ TEST_F(SysmanProductHelperPciTestCri, GivenSysmanProductHelperInstanceWhenGetPci
 TEST_F(SysmanProductHelperPciTestBmg, GivenSysmanProductHelperInstanceWhenGetPciStatsIsCalledAndReadGuidFromPmtUtilFailsThenCallFails) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_pci_stats_t stats = {};
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pSysmanProductHelper->getPciStats(&stats, pLinuxSysmanImp));
 }
@@ -196,7 +203,7 @@ TEST_F(SysmanProductHelperPciTestBmg, GivenSysmanProductHelperInstanceWhenGetPci
 TEST_F(SysmanProductHelperPciTestCri, GivenSysmanProductHelperInstanceWhenGetPciStatsIsCalledAndReadGuidFromPmtUtilFailsThenCallFails) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_pci_stats_t stats = {};
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pSysmanProductHelper->getPciStats(&stats, pLinuxSysmanImp));
 }
@@ -211,7 +218,7 @@ TEST_F(SysmanProductHelperPciTestBmg, GivenSysmanProductHelperInstanceWhenGetPci
         }
         return count;
     });
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_pci_stats_t stats = {};
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pSysmanProductHelper->getPciStats(&stats, pLinuxSysmanImp));
 }
@@ -226,7 +233,7 @@ TEST_F(SysmanProductHelperPciTestCri, GivenSysmanProductHelperInstanceWhenGetPci
         }
         return count;
     });
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_pci_stats_t stats = {};
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pSysmanProductHelper->getPciStats(&stats, pLinuxSysmanImp));
 }
@@ -245,13 +252,12 @@ TEST_F(SysmanProductHelperPciTestBmg, GivenSysmanProductHelperInstanceWhenGetPci
         return it != telem3FileAndFdMap.end() ? it->second : -1;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_pci_stats_t stats = {};
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, pSysmanProductHelper->getPciStats(&stats, pLinuxSysmanImp));
 }
 
 TEST_F(SysmanProductHelperPciTestCri, GivenSysmanProductHelperInstanceWhenGetPciStatsIsCalledAndTelemFileIsNotAvailableThenCallFails) {
-    mockValidGuid = "0x5e2fa230"; // Guid present in guidToKeyOffsetMap for CRI
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, &mockPreadSuccess);
     VariableBackup<int> mockErrno(&errno);
@@ -265,7 +271,7 @@ TEST_F(SysmanProductHelperPciTestCri, GivenSysmanProductHelperInstanceWhenGetPci
         return it != telem3FileAndFdMap.end() ? it->second : -1;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_pci_stats_t stats = {};
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, pSysmanProductHelper->getPciStats(&stats, pLinuxSysmanImp));
 }
@@ -351,7 +357,7 @@ TEST_F(SysmanProductHelperPciTestBmg, GivenSysmanProductHelperInstanceWhenGetPci
         return count;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_pci_stats_t stats = {};
     while (readFailCount <= 8) {
         EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, pSysmanProductHelper->getPciStats(&stats, pLinuxSysmanImp));
@@ -364,7 +370,7 @@ TEST_F(SysmanProductHelperPciTestBmg, GivenSysmanProductHelperInstanceWhenGetPci
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, &mockPreadSuccess);
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
 
     zes_pci_stats_t stats = {};
     EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanProductHelper->getPciStats(&stats, pLinuxSysmanImp));
@@ -412,7 +418,6 @@ TEST_F(SysmanProductHelperPciTestBmg, GivenValidDeviceHandleWhenDeviceGetPciProp
 
 TEST_F(SysmanProductHelperPciTestCri, GivenSysmanProductHelperInstanceWhenGetPciStatsIsCalledAndReadValueFromPmtUtilFailsThenCallFails) {
     static int readFailCount = 1;
-    mockValidGuid = "0x5e2fa230"; // Guid present in guidToKeyOffsetMap for CRI
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
     VariableBackup<int> mockErrno(&errno);
@@ -468,7 +473,7 @@ TEST_F(SysmanProductHelperPciTestCri, GivenSysmanProductHelperInstanceWhenGetPci
         return count;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_pci_stats_t stats = {};
     while (readFailCount <= 5) {
         EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, pSysmanProductHelper->getPciStats(&stats, pLinuxSysmanImp));
@@ -482,7 +487,6 @@ TEST_F(SysmanProductHelperPciTestCri, GivenValidSysmanDeviceHandleWhenDeviceGetP
     VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, &mockPreadSuccess);
 
     zes_pci_stats_t stats = {};
-    mockValidGuid = "0x5e2fa230"; // Guid present in guidToKeyOffsetMap for CRI
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesDevicePciGetStats(pSysmanDevice->toHandle(), &stats));
 
     uint64_t mockRxCounter = packInto64Bit(mockRxCounterMsb, mockRxCounterLsb);
@@ -509,7 +513,7 @@ TEST_F(SysmanProductHelperPciTestCri, GivenValidDeviceHandleWhenDeviceGetPciProp
 }
 
 TEST_F(SysmanProductHelperPciTestCri, GivenSysmanProductHelperInstanceWhenGetPciConfigStateIsCalledAndTelemNodesAreNotAvailableThenCallFails) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_intel_pci_config_exp_state_t configState = {};
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pSysmanProductHelper->getPciConfigState(&configState, pLinuxSysmanImp));
 }
@@ -524,14 +528,13 @@ TEST_F(SysmanProductHelperPciTestCri, GivenSysmanProductHelperInstanceWhenGetPci
         }
         return count;
     });
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_intel_pci_config_exp_state_t configState = {};
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pSysmanProductHelper->getPciConfigState(&configState, pLinuxSysmanImp));
 }
 
 TEST_F(SysmanProductHelperPciTestCri, GivenSysmanProductHelperInstanceWhenGetPciConfigStateIsCalledAndReadValueFromPmtUtilFailsThenCallFails) {
     static int readFailCount = 1;
-    mockValidGuid = "0x5e2fa230"; // Guid present in guidToKeyOffsetMap for CRI
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
     VariableBackup<int> mockErrno(&errno);
@@ -562,7 +565,7 @@ TEST_F(SysmanProductHelperPciTestCri, GivenSysmanProductHelperInstanceWhenGetPci
         return count;
     });
 
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_intel_pci_config_exp_state_t configState = {};
     while (readFailCount <= 3) {
         EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, pSysmanProductHelper->getPciConfigState(&configState, pLinuxSysmanImp));
@@ -579,7 +582,6 @@ TEST_F(SysmanProductHelperPciTestCri, GivenValidSysmanDeviceHandleWhenDeviceGetP
     zes_intel_pci_config_exp_state_t configState = {};
     configState.stype = ZES_INTEL_STRUCTURE_TYPE_PCI_CONFIG_EXP_STATE;
     pciState.pNext = &configState;
-    mockValidGuid = "0x5e2fa230"; // Guid present in guidToKeyOffsetMap for CRI
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesDevicePciGetState(pSysmanDevice->toHandle(), &pciState));
 
     EXPECT_EQ(mockDsCommandParityErrors, configState.dsCommandParityErrors);
@@ -589,26 +591,20 @@ TEST_F(SysmanProductHelperPciTestCri, GivenValidSysmanDeviceHandleWhenDeviceGetP
     EXPECT_EQ(mockLtssmState, configState.linkPresentState);
 }
 
-using SysmanProductHelperPciTestNotCRI = SysmanPlatformParamFixture<SysmanProductHelperPciTest>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperPciTestNotCRI, IsNotCRI);
-
-TEST_P(SysmanProductHelperPciTestNotCRI, GivenSysmanProductHelperInstanceWhenGetPciConfigStateIsCalledThenCallFails) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+TEST_F(SysmanProductHelperPciTest, GivenSysmanProductHelperInstanceWhenGetPciConfigStateIsCalledThenCallFails) {
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_intel_pci_config_exp_state_t configState = {};
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pSysmanProductHelper->getPciConfigState(&configState, pLinuxSysmanImp));
 }
 
-using SysmanProductHelperPciTestNotBmgOrCri = SysmanPlatformParamFixture<SysmanProductHelperPciTest>;
-SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperPciTestNotBmgOrCri, IsNotBmgOrCri);
-
-TEST_P(SysmanProductHelperPciTestNotBmgOrCri, GivenSysmanProductHelperInstanceWhenGetPciStatsIsCalledThenCallFails) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+TEST_F(SysmanProductHelperPciTest, GivenSysmanProductHelperInstanceWhenGetPciStatsIsCalledThenCallFails) {
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_pci_stats_t stats;
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pSysmanProductHelper->getPciStats(&stats, pLinuxSysmanImp));
 }
 
-TEST_P(SysmanProductHelperPciTestNotBmgOrCri, GivenSysmanProductHelperInstanceWhenGetPciPropertiesIsCalledThenCallFails) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(defaultHwInfo->platform.eProductFamily);
+TEST_F(SysmanProductHelperPciTest, GivenSysmanProductHelperInstanceWhenGetPciPropertiesIsCalledThenCallFails) {
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
 
     zes_pci_properties_t properties = {};
     EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanProductHelper->getPciProperties(&properties));
