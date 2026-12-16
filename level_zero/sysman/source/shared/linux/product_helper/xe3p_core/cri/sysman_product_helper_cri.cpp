@@ -37,7 +37,6 @@ constexpr static uint32_t transactionSize = 64;
 constexpr static uint32_t memoryBridgeCount = 2;
 constexpr static uint32_t maxMemoryMsuCount = 20;
 constexpr static uint32_t msuBitmaskMask = (1u << maxMemoryMsuCount) - 1;
-constexpr static uint32_t vramFrequencyClockRatio = 4;
 constexpr static uint32_t maxVrTemperatureSensorCount = 4;
 constexpr static uint32_t maxGpuBoardTemperatureSensorCount = 2;
 constexpr static uint32_t temperatureNotAvailable = 0xFFFFFFFF;
@@ -1218,7 +1217,7 @@ ze_result_t SysmanProductHelperHw<gfxProduct>::getActualFrequency(LinuxSysmanImp
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Failed to read value for key: %s, returning error:0x%x \n", NEO_FUNCTION_NAME, key.c_str(), result);
         return result;
     }
-    *pActual = static_cast<double>(memoryActualFreq & 0xFFFF) / vramFrequencyClockRatio;
+    *pActual = static_cast<double>(memoryActualFreq & 0xFFFF);
 
     return result;
 }
