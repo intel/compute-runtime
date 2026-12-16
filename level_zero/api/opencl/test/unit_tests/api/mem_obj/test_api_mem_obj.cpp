@@ -1578,6 +1578,21 @@ struct LeoBufferMemoryTest : public LeoZeroCopyUseHostPtrTest {
         return castToObject<Buffer>(buffer);
     }
 
+    Buffer *createBufferWithFlagsIntel(cl_mem_flags_intel flagsIntel, cl_mem_flags extraFlags, void *ptr) {
+        const cl_mem_properties properties[] = {CL_MEM_FLAGS, CL_MEM_READ_WRITE | extraFlags,
+                                                CL_MEM_FLAGS_INTEL, flagsIntel,
+                                                0};
+        cl_int errcode = CL_INVALID_VALUE;
+        auto buffer = clCreateBufferWithProperties(leoContext.get(), properties, 0, bufferSize, ptr, &errcode);
+        EXPECT_EQ(CL_SUCCESS, errcode);
+        return castToObject<Buffer>(buffer);
+    }
+
+    bool isLocallyUncached(Buffer *buffer) {
+        auto allocData = svmManager->getSVMAlloc(buffer->getUsmPtr());
+        return allocData && allocData->allocationFlagsProperty.flags.locallyUncachedResource;
+    }
+
     DebugManagerStateRestore restorer;
 };
 
@@ -1754,6 +1769,65 @@ TEST_F(LeoBufferMemoryTest, givenDiscreteDeviceAndDefaultLeoBufferMemoryWhenCrea
     ASSERT_EQ(1u, capturingCmdList.appendMemoryCopyArgs.count());
     EXPECT_EQ(static_cast<const void *>(hostPtr), capturingCmdList.appendMemoryCopyArgs[0].srcptr);
     EXPECT_EQ(buffer->getUsmPtr(), capturingCmdList.appendMemoryCopyArgs[0].dstptr);
+
+    EXPECT_EQ(CL_SUCCESS, clReleaseMemObject(buffer));
+}
+
+TEST_F(LeoBufferMemoryTest, givenLocallyUncachedResourceFlagWhenCreatingDeviceBufferThenDeviceUsmIsUncached) {
+    auto buffer = createBufferWithFlagsIntel(CL_MEM_LOCALLY_UNCACHED_RESOURCE, 0, nullptr);
+    ASSERT_NE(nullptr, buffer);
+
+    EXPECT_EQ(InternalMemoryType::deviceUnifiedMemory, getMemoryType(buffer));
+    EXPECT_TRUE(isLocallyUncached(buffer));
+
+    EXPECT_EQ(CL_SUCCESS, clReleaseMemObject(buffer));
+}
+
+TEST_F(LeoBufferMemoryTest, givenLocallyUncachedResourceFlagWhenCreatingHostBufferThenHostUsmIsUncached) {
+    auto buffer = createBufferWithFlagsIntel(CL_MEM_LOCALLY_UNCACHED_RESOURCE, CL_MEM_FORCE_HOST_MEMORY_INTEL, nullptr);
+    ASSERT_NE(nullptr, buffer);
+
+    EXPECT_EQ(InternalMemoryType::hostUnifiedMemory, getMemoryType(buffer));
+    EXPECT_TRUE(isLocallyUncached(buffer));
+
+    EXPECT_EQ(CL_SUCCESS, clReleaseMemObject(buffer));
+}
+
+TEST_F(LeoBufferMemoryTest, givenLocallyUncachedResourceFlagWhenImportingHostPtrForUseHostPtrBufferThenImportedAllocationIsUncached) {
+    auto buffer = createBufferWithFlagsIntel(CL_MEM_LOCALLY_UNCACHED_RESOURCE, CL_MEM_USE_HOST_PTR, hostPtr);
+    ASSERT_NE(nullptr, buffer);
+
+    EXPECT_EQ(hostPtr, svmManager->getSVMAlloc(buffer->getUsmPtr())->gpuAllocations.getDefaultGraphicsAllocation()->getUnderlyingBuffer());
+    EXPECT_TRUE(isLocallyUncached(buffer));
+
+    EXPECT_EQ(CL_SUCCESS, clReleaseMemObject(buffer));
+}
+
+TEST_F(LeoBufferMemoryTest, givenLocallyUncachedSurfaceStateResourceFlagWhenCreatingDeviceBufferThenDeviceUsmIsUncached) {
+    auto buffer = createBufferWithFlagsIntel(CL_MEM_LOCALLY_UNCACHED_SURFACE_STATE_RESOURCE, 0, nullptr);
+    ASSERT_NE(nullptr, buffer);
+
+    EXPECT_EQ(InternalMemoryType::deviceUnifiedMemory, getMemoryType(buffer));
+    EXPECT_TRUE(isLocallyUncached(buffer));
+
+    EXPECT_EQ(CL_SUCCESS, clReleaseMemObject(buffer));
+}
+
+TEST_F(LeoBufferMemoryTest, givenLocallyUncachedSurfaceStateResourceFlagWhenImportingHostPtrForUseHostPtrBufferThenImportedAllocationIsUncached) {
+    auto buffer = createBufferWithFlagsIntel(CL_MEM_LOCALLY_UNCACHED_SURFACE_STATE_RESOURCE, CL_MEM_USE_HOST_PTR, hostPtr);
+    ASSERT_NE(nullptr, buffer);
+
+    EXPECT_EQ(hostPtr, svmManager->getSVMAlloc(buffer->getUsmPtr())->gpuAllocations.getDefaultGraphicsAllocation()->getUnderlyingBuffer());
+    EXPECT_TRUE(isLocallyUncached(buffer));
+
+    EXPECT_EQ(CL_SUCCESS, clReleaseMemObject(buffer));
+}
+
+TEST_F(LeoBufferMemoryTest, givenNoLocallyUncachedResourceFlagWhenCreatingBufferThenUsmIsNotUncached) {
+    auto buffer = createBuffer();
+    ASSERT_NE(nullptr, buffer);
+
+    EXPECT_FALSE(isLocallyUncached(buffer));
 
     EXPECT_EQ(CL_SUCCESS, clReleaseMemObject(buffer));
 }

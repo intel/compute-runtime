@@ -31,6 +31,7 @@ class Buffer : public MemObj {
     static Buffer *createSharedBuffer(Context *context, cl_mem_flags flags, SharingHandler *sharingHandler, MultiGraphicsAllocation &&multiGraphicsAllocation);
     static bool isZeroCopyAllowedForHostPtr(const void *hostPtr, size_t size, MemoryManager *memoryManager);
     static void *allocateWithHostPtr(Context *context, void *hostPtr, size_t size, const MemoryProperties &memoryProperties);
+    static bool isLocallyUncached(const MemoryProperties &memoryProperties);
     static void *tryImportUserPtr(Context *context, void *hostPtr, size_t size, const MemoryProperties &memoryProperties, bool preferHostMemory);
     static bool validateHandleType(const MemoryProperties &memoryProperties, UnifiedSharingMemoryDescription &extMem);
 

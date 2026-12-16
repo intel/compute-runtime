@@ -129,6 +129,10 @@ cl_mem CL_API_CALL clCreateBufferWithProperties(cl_context context,
             compressionHints.flags = ZE_MEMORY_COMPRESSION_HINTS_EXT_FLAG_UNCOMPRESSED;
         }
 
+        const bool locallyUncached = NEO::LEO::Buffer::isLocallyUncached(memoryProperties);
+        const ze_host_mem_alloc_flags_t hostAllocFlags = locallyUncached ? ZE_HOST_MEM_ALLOC_FLAG_BIAS_UNCACHED : 0;
+        const ze_device_mem_alloc_flags_t deviceAllocFlags = locallyUncached ? ZE_DEVICE_MEM_ALLOC_FLAG_BIAS_UNCACHED : 0;
+
         const bool preferHostMemory = memoryProperties.flags.forceHostMemory ||
                                       (debugManager.flags.LeoBufferMemory.get() == 1);
         const bool isDiscrete = pContext->getL0Object()->getDriverHandle()->getMemoryManager()->isLocalMemorySupported(pContext->getClDevice()->getRootDeviceIndex());
@@ -160,15 +164,15 @@ cl_mem CL_API_CALL clCreateBufferWithProperties(cl_context context,
             } else {
                 hostMemoryAllocated = useHostMemory;
                 if (hostMemoryAllocated) {
-                    ze_host_mem_alloc_desc_t hostAllocDesc{ZE_STRUCTURE_TYPE_HOST_MEM_ALLOC_DESC, nullptr, 0};
+                    ze_host_mem_alloc_desc_t hostAllocDesc{ZE_STRUCTURE_TYPE_HOST_MEM_ALLOC_DESC, nullptr, hostAllocFlags};
                     ret = zeMemAllocHost(pContext->getL0ContextHandle(), &hostAllocDesc, size, 0, &ptr);
                     cpuPtr = ptr;
                 } else {
-                    ze_device_mem_alloc_desc_t deviceAllocDesc{ZE_STRUCTURE_TYPE_DEVICE_MEM_ALLOC_DESC, compressionHints.flags ? &compressionHints : nullptr, 0, 0};
+                    ze_device_mem_alloc_desc_t deviceAllocDesc{ZE_STRUCTURE_TYPE_DEVICE_MEM_ALLOC_DESC, compressionHints.flags ? &compressionHints : nullptr, deviceAllocFlags, 0};
                     if (pContext->isSingleDeviceContext()) {
                         ret = zeMemAllocDevice(pContext->getL0ContextHandle(), &deviceAllocDesc, size, 0, pContext->getL0Object()->getDevices().begin()->second, &ptr);
                     } else {
-                        ze_host_mem_alloc_desc_t sharedHostDesc{ZE_STRUCTURE_TYPE_HOST_MEM_ALLOC_DESC, nullptr, 0};
+                        ze_host_mem_alloc_desc_t sharedHostDesc{ZE_STRUCTURE_TYPE_HOST_MEM_ALLOC_DESC, nullptr, hostAllocFlags};
                         ret = zeMemAllocShared(pContext->getL0ContextHandle(), &deviceAllocDesc, &sharedHostDesc, size, 0, nullptr, &ptr);
                     }
                 }

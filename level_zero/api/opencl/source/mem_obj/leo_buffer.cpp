@@ -159,10 +159,15 @@ void *Buffer::allocateWithHostPtr(Context *context, void *hostPtr, size_t size, 
     allocData.size = allocation->getAllocationOffset() + size;
     allocData.memoryType = InternalMemoryType::hostUnifiedMemory;
     allocData.allocationFlagsProperty.hostptr = castToUint64(hostPtr);
+    allocData.allocationFlagsProperty.flags.locallyUncachedResource = isLocallyUncached(memoryProperties);
     allocData.device = nullptr;
     registerSvmAllocation(svmAllocsManager, allocData);
 
     return reinterpret_cast<void *>(allocation->getGpuAddress());
+}
+
+bool Buffer::isLocallyUncached(const MemoryProperties &memoryProperties) {
+    return memoryProperties.flags.locallyUncachedResource || memoryProperties.flags.locallyUncachedInSurfaceState;
 }
 
 void *Buffer::tryImportUserPtr(Context *context, void *hostPtr, size_t size, const MemoryProperties &memoryProperties, bool preferHostMemory) {
