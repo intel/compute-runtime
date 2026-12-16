@@ -343,7 +343,8 @@ void AUBCommandStreamReceiverHw<GfxFamily>::writeMemory(uint64_t gpuAddress, voi
 
 template <typename GfxFamily>
 bool AUBCommandStreamReceiverHw<GfxFamily>::writeMemory(GraphicsAllocation &gfxAllocation, bool isChunkCopy, uint64_t gpuVaChunkOffset, size_t chunkSize) {
-    if (!this->isAubWritable(gfxAllocation)) {
+    const bool writeAllowed = isChunkCopy ? gfxAllocation.isAubDumpAllowed() : this->isAubWritable(gfxAllocation);
+    if (!writeAllowed) {
         return false;
     }
 
@@ -425,7 +426,6 @@ void AUBCommandStreamReceiverHw<GfxFamily>::writePooledMemory(SharedPoolAllocati
             writeMemory(gfxAllocation, false, 0, 0);
         }
 
-        gfxAllocation.setAubWritable(true, allBanks);
         [[maybe_unused]] const auto writeMemoryStatus = writeMemory(gfxAllocation, true, sharedPoolAllocation.getOffset(), sharedPoolAllocation.getSize());
         DEBUG_BREAK_IF(!writeMemoryStatus);
         gfxAllocation.setAubWritable(false, allBanks);

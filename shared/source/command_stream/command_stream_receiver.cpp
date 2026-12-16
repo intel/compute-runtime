@@ -7,7 +7,6 @@
 
 #include "shared/source/command_stream/command_stream_receiver.h"
 
-#include "shared/source/aub/aub_helper.h"
 #include "shared/source/command_container/implicit_scaling.h"
 #include "shared/source/command_stream/aub_subcapture_status.h"
 #include "shared/source/command_stream/front_end_controller.h"
@@ -1418,19 +1417,13 @@ void CommandStreamReceiver::writeAllocationChunkToSimulation(GraphicsAllocation 
         chunkSize = gfxAllocation.getUnderlyingBufferSize();
         gfxAllocation.setSimulationInitialUploadDone(true);
     }
-    setWritableForSimulation(true, gfxAllocation);
-
     const bool useChunkCopy = isChunkCopySupportedForSimulation();
-    const uint64_t selectedChunkOffset = useChunkCopy ? chunkOffset : 0;
-    const size_t selectedChunkSize = useChunkCopy ? chunkSize : 0;
-    [[maybe_unused]] const bool writeStatus = writeMemory(gfxAllocation,
-                                                          useChunkCopy,
-                                                          selectedChunkOffset,
-                                                          selectedChunkSize);
-
-    if (AubHelper::isOneTimeAubWritableAllocationType(gfxAllocation.getAllocationType())) {
-        setWritableForSimulation(false, gfxAllocation);
+    if (!useChunkCopy) {
+        setWritableForSimulation(true, gfxAllocation);
+        chunkOffset = 0u;
+        chunkSize = 0u;
     }
+    [[maybe_unused]] const bool writeStatus = writeMemory(gfxAllocation, useChunkCopy, chunkOffset, chunkSize);
     DEBUG_BREAK_IF(!writeStatus);
 }
 

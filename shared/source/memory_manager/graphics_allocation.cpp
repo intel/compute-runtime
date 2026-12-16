@@ -132,7 +132,7 @@ void GraphicsAllocation::setAubWritable(bool writable, uint32_t banks) {
     aubInfo.aubWritable = static_cast<uint32_t>(setBits(aubInfo.aubWritable, writable, banks));
 }
 
-bool GraphicsAllocation::isAubWritable(uint32_t banks) const {
+bool GraphicsAllocation::isAubDumpAllowed() const {
     if (getIsImported()) {
         return false;
     }
@@ -143,8 +143,11 @@ bool GraphicsAllocation::isAubWritable(uint32_t banks) const {
             return false;
         }
     }
+    return true;
+}
 
-    return isAnyBitSet(aubInfo.aubWritable, banks);
+bool GraphicsAllocation::isAubWritable(uint32_t banks) const {
+    return isAubDumpAllowed() && isAnyBitSet(aubInfo.aubWritable, banks);
 }
 
 void GraphicsAllocation::setTbxWritable(bool writable, uint32_t banks) {

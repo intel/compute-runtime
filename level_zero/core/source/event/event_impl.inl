@@ -846,8 +846,6 @@ void EventImp<TagSizeT>::copyTbxData(uint64_t dstGpuVa, size_t copySize) {
         csrs[0]->writeMemory(*alloc, false, 0, 0);
     }
 
-    alloc->setTbxWritable(true, allBanks);
-
     auto offset = ptrDiff(dstGpuVa, alloc->getGpuAddress());
 
     csrs[0]->writeMemory(*alloc, true, offset, copySize);

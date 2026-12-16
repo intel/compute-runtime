@@ -245,6 +245,7 @@ class GraphicsAllocation : NEO::NonCopyableAndNonMovableClass {
 
     void setAubWritable(bool writable, uint32_t banks);
     bool isAubWritable(uint32_t banks) const;
+    bool isAubDumpAllowed() const;
     void setTbxWritable(bool writable, uint32_t banks);
     bool isTbxWritable(uint32_t banks) const;
     void setAllocDumpable(bool dumpable, bool bcsDumpOnly) {

@@ -396,6 +396,48 @@ HWTEST_F(AubFileStreamTests, givenAubCommandStreamReceiverWhenMakeResidentIsCall
     EXPECT_TRUE(*aubCsr.writeMemoryWithAubManagerCalled);
 }
 
+HWTEST_F(AubFileStreamTests, givenNonAubWritableAllocationWhenWriteMemoryIsCalledForChunkThenChunkIsWrittenWithAubManager) {
+    MockAubCsr<FamilyType> aubCsr("", true, *pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
+    MockOsContext osContext(0, EngineDescriptorHelper::getDefaultDescriptor());
+    aubCsr.setupContext(osContext);
+    aubCsr.initializeEngine();
+
+    MockGraphicsAllocation allocation(reinterpret_cast<void *>(0x1000), 0x1000);
+    aubCsr.setAubWritable(false, allocation);
+
+    EXPECT_TRUE(aubCsr.writeMemory(allocation, true, MemoryConstants::cacheLineSize, MemoryConstants::cacheLineSize));
+    EXPECT_TRUE(*aubCsr.writeMemoryWithAubManagerCalled);
+    EXPECT_FALSE(aubCsr.isAubWritable(allocation));
+}
+
+HWTEST_F(AubFileStreamTests, givenImportedAllocationWhenWriteMemoryIsCalledForChunkThenNothingIsWritten) {
+    MockAubCsr<FamilyType> aubCsr("", true, *pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
+    MockOsContext osContext(0, EngineDescriptorHelper::getDefaultDescriptor());
+    aubCsr.setupContext(osContext);
+    aubCsr.initializeEngine();
+
+    MockGraphicsAllocation allocation(reinterpret_cast<void *>(0x1000), 0x1000);
+    allocation.setIsImported();
+
+    EXPECT_FALSE(aubCsr.writeMemory(allocation, true, MemoryConstants::cacheLineSize, MemoryConstants::cacheLineSize));
+    EXPECT_FALSE(*aubCsr.writeMemoryWithAubManagerCalled);
+}
+
+HWTEST_F(AubFileStreamTests, givenAubCsrWithoutAubManagerWhenWritingAllocationChunkToSimulationThenAllocationIsMadeAubWritableAndWritten) {
+    MockOsContext osContext(0, EngineDescriptorHelper::getDefaultDescriptor());
+    MockAubCsr<FamilyType> aubCsr("", true, *pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
+    aubCsr.aubManager = nullptr;
+    aubCsr.setupContext(osContext);
+
+    MockGraphicsAllocation allocation(reinterpret_cast<void *>(0x1000), 0x1000);
+    aubCsr.setAubWritable(false, allocation);
+
+    aubCsr.writeAllocationChunkToSimulation(allocation, MemoryConstants::cacheLineSize, MemoryConstants::cacheLineSize);
+
+    EXPECT_TRUE(aubCsr.isAubWritable(allocation));
+    EXPECT_TRUE(aubCsr.lockStreamCalled);
+}
+
 HWTEST_F(AubFileStreamTests, givenAubCommandStreamReceiverWhenExpectMemoryEqualIsCalledThenItShouldCallTheExpectedHwContextFunctions) {
     MockAubCsr<FamilyType> aubCsr("", true, *pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
     MockOsContext osContext(0, EngineDescriptorHelper::getDefaultDescriptor());

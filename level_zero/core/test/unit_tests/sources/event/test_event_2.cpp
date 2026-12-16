@@ -1658,6 +1658,7 @@ HWTEST_F(EventTests, GivenCsrTbxModeWhenEventCreatedAndSignaledThenEventAllocati
     EXPECT_TRUE(ultCsr.writeMemoryParams.latestChunkedMode);
     EXPECT_EQ(event->getSinglePacketSize(), ultCsr.writeMemoryParams.latestChunkSize);
     EXPECT_EQ(0u + offsetInSharedAlloc, ultCsr.writeMemoryParams.latestGpuVaChunkOffset);
+    EXPECT_FALSE(ultCsr.writeMemoryParams.latestAllocationTbxWritable);
 
     EXPECT_FALSE(eventAllocation->isTbxWritable(expectedBanks));
 

@@ -383,7 +383,7 @@ bool TbxCommandStreamReceiverHw<GfxFamily>::writeMemory(GraphicsAllocation &gfxA
     auto allocType = gfxAllocation.getAllocationType();
     this->registerAllocationWithTbxFaultMngrIfTbxFaultable(&gfxAllocation, cpuAddress, size);
 
-    if (!this->isTbxWritable(gfxAllocation)) {
+    if (!isChunkCopy && !this->isTbxWritable(gfxAllocation)) {
         return false;
     }
 
@@ -443,7 +443,6 @@ void TbxCommandStreamReceiverHw<GfxFamily>::writePooledMemory(SharedPoolAllocati
             writeMemory(gfxAllocation, false, 0, 0);
         }
 
-        gfxAllocation.setTbxWritable(true, allBanks);
         [[maybe_unused]] const auto writeMemoryStatus = writeMemory(gfxAllocation, true, sharedPoolAllocation.getOffset(), sharedPoolAllocation.getSize());
         DEBUG_BREAK_IF(!writeMemoryStatus);
         gfxAllocation.setTbxWritable(false, allBanks);

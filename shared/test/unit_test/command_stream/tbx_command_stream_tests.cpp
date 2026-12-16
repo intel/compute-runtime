@@ -231,6 +231,33 @@ HWTEST_F(TbxCommandStreamTests, givenTbxCommandStreamReceiverWhenWriteMemoryIsCa
     memoryManager->freeGraphicsMemory(graphicsAllocation);
 }
 
+HWTEST_F(TbxCommandStreamTests, givenOneTimeWritableAllocationAlreadyWrittenWhenWriteMemoryIsCalledForChunkThenChunkIsWrittenAndAllocationStaysNonWritable) {
+    TbxCommandStreamReceiverHw<FamilyType> *tbxCsr = (TbxCommandStreamReceiverHw<FamilyType> *)pCommandStreamReceiver;
+    tbxCsr->initializeEngine();
+    MemoryManager *memoryManager = tbxCsr->getMemoryManager();
+    ASSERT_NE(nullptr, memoryManager);
+
+    auto graphicsAllocation = memoryManager->allocateGraphicsMemoryWithProperties({pCommandStreamReceiver->getRootDeviceIndex(), MemoryConstants::pageSize, AllocationType::buffer, pDevice->getDeviceBitfield()});
+    ASSERT_NE(nullptr, graphicsAllocation);
+
+    tbxCsr->setTbxWritable(false, *graphicsAllocation);
+    EXPECT_TRUE(tbxCsr->writeMemory(*graphicsAllocation, true, MemoryConstants::cacheLineSize, MemoryConstants::cacheLineSize));
+    EXPECT_FALSE(tbxCsr->isTbxWritable(*graphicsAllocation));
+
+    memoryManager->freeGraphicsMemory(graphicsAllocation);
+}
+
+HWTEST_F(TbxCommandStreamTests, givenTbxCommandStreamReceiverWhenSetWritableForSimulationIsCalledThenTbxWritableFlagIsUpdated) {
+    auto tbxCsr = static_cast<TbxCommandStreamReceiverHw<FamilyType> *>(pCommandStreamReceiver);
+    MockGraphicsAllocation allocation(reinterpret_cast<void *>(0x1000), 0x1000);
+
+    tbxCsr->setWritableForSimulation(false, allocation);
+    EXPECT_FALSE(tbxCsr->isTbxWritable(allocation));
+
+    tbxCsr->setWritableForSimulation(true, allocation);
+    EXPECT_TRUE(tbxCsr->isTbxWritable(allocation));
+}
+
 HWTEST_F(TbxCommandStreamTests, givenTbxCommandStreamReceiverWhenWriteMemoryIsCalledForGraphicsAllocationWithZeroSizeThenItShouldReturnFalse) {
     TbxCommandStreamReceiverHw<FamilyType> *tbxCsr = (TbxCommandStreamReceiverHw<FamilyType> *)pCommandStreamReceiver;
     tbxCsr->initializeEngine();

@@ -716,7 +716,7 @@ HWTEST_F(CommandStreamReceiverTest, givenInactiveAubSubCaptureWhenWritingAllocat
     EXPECT_TRUE(allocation.isSimulationInitialUploadDone());
 }
 
-HWTEST_F(CommandStreamReceiverTest, givenSimulationModeWhenWritingAllocationChunkThenUseChunkOffsetAndRestoreWritableForOneTimeAllocation) {
+HWTEST_F(CommandStreamReceiverTest, givenSimulationModeWhenWritingAllocationChunkThenUseChunkOffsetWithoutChangingWritableFlag) {
     SimulationWriteTrackingCsr<FamilyType> csr(*pDevice->getExecutionEnvironment(), pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
     csr.commandStreamReceiverType = CommandStreamReceiverType::tbx;
     csr.chunkCopySupported = true;
@@ -732,10 +732,26 @@ HWTEST_F(CommandStreamReceiverTest, givenSimulationModeWhenWritingAllocationChun
     EXPECT_TRUE(csr.lastChunkCopyMode);
     EXPECT_EQ(8u, csr.lastChunkOffset);
     EXPECT_EQ(16u, csr.lastChunkSize);
-    EXPECT_EQ(2u, csr.setWritableCallCount);
-    ASSERT_EQ(2u, csr.writableTransitions.size());
-    EXPECT_EQ(true, csr.writableTransitions[0]);
-    EXPECT_EQ(false, csr.writableTransitions[1]);
+    EXPECT_EQ(0u, csr.setWritableCallCount);
+}
+
+HWTEST_F(CommandStreamReceiverTest, givenSimulationModeWithoutChunkCopySupportWhenWritingAllocationChunkThenWholeAllocationIsMadeWritableAndWritten) {
+    SimulationWriteTrackingCsr<FamilyType> csr(*pDevice->getExecutionEnvironment(), pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
+    csr.commandStreamReceiverType = CommandStreamReceiverType::aub;
+    csr.chunkCopySupported = false;
+
+    uint8_t storage[64] = {};
+    MockGraphicsAllocation allocation(storage, 0x2000, sizeof(storage));
+    allocation.allocationType = AllocationType::tagBuffer;
+
+    csr.writeAllocationChunkToSimulation(allocation, 8u, 16u);
+
+    EXPECT_EQ(1u, csr.writeMemoryCallCount);
+    EXPECT_FALSE(csr.lastChunkCopyMode);
+    EXPECT_EQ(0u, csr.lastChunkOffset);
+    EXPECT_EQ(0u, csr.lastChunkSize);
+    ASSERT_EQ(1u, csr.writableTransitions.size());
+    EXPECT_TRUE(csr.writableTransitions[0]);
 }
 
 HWTEST_F(CommandStreamReceiverTest, givenSimulationModeWhenWritingBatchBufferThenWriteRangeFromStartOffsetToUsedSize) {

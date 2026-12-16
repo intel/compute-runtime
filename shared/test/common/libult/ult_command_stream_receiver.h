@@ -86,6 +86,7 @@ struct WriteMemoryParams {
     uint32_t totalCallCount = 0;
     uint32_t chunkWriteCallCount = 0;
     bool latestChunkedMode = false;
+    bool latestAllocationTbxWritable = false;
 };
 
 struct MonitoredFence;
@@ -363,6 +364,7 @@ class UltCommandStreamReceiver : public CommandStreamReceiverHw<GfxFamily> {
         writeMemoryParams.latestChunkedMode = isChunkCopy;
         writeMemoryParams.latestGpuVaChunkOffset = gpuVaChunkOffset;
         writeMemoryParams.latestChunkSize = chunkSize;
+        writeMemoryParams.latestAllocationTbxWritable = gfxAllocation.isTbxWritable(GraphicsAllocation::allBanks);
 
         return BaseClass::writeMemory(gfxAllocation, isChunkCopy, gpuVaChunkOffset, chunkSize);
     }

@@ -132,6 +132,9 @@ bool CommandStreamReceiverWithAUBDump<BaseCSR>::writeMemory(GraphicsAllocation &
     const size_t aubChunkSize = chunkWriteForAub ? chunkSize : 0;
     bool aubWriteStatus = true;
     if (aubCSR && !aubCSR->isAubSubCaptureInactive()) {
+        if (isChunkCopy && !chunkWriteForAub) {
+            aubCSR->setWritableForSimulation(true, gfxAllocation);
+        }
         aubWriteStatus = aubCSR->writeMemory(gfxAllocation,
                                              chunkWriteForAub,
                                              aubChunkOffset,

@@ -490,6 +490,31 @@ HWTEST_TEMPLATED_P(CommandStreamReceiverWithAubDumpTest, givenNonHardwareBaseCsr
     }
 }
 
+HWTEST_TEMPLATED_P(CommandStreamReceiverWithAubDumpTest, givenAubCsrWhenWritingMemoryChunkThenAllocationIsMadeWritableOnlyForAubCsrWithoutChunkCopySupport) {
+    MockGraphicsAllocation mockAllocation;
+
+    auto csrWithAubDump = getCsrWithAubDump<FamilyType>();
+    csrWithAubDump->commandStreamReceiverType = CommandStreamReceiverType::tbx;
+    csrWithAubDump->chunkCopySupported = true;
+    if (createAubCSR) {
+        csrWithAubDump->getAubMockCsr().chunkCopySupported = true;
+    }
+
+    csrWithAubDump->writeMemory(mockAllocation, true, 3u, 5u);
+
+    EXPECT_EQ(0u, csrWithAubDump->setWritableForSimulationCallCount);
+    if (createAubCSR) {
+        EXPECT_EQ(0u, csrWithAubDump->getAubMockCsr().setWritableForSimulationCallCount);
+
+        csrWithAubDump->getAubMockCsr().chunkCopySupported = false;
+        csrWithAubDump->writeMemory(mockAllocation, true, 3u, 5u);
+
+        EXPECT_EQ(0u, csrWithAubDump->setWritableForSimulationCallCount);
+        EXPECT_EQ(1u, csrWithAubDump->getAubMockCsr().setWritableForSimulationCallCount);
+        EXPECT_FALSE(csrWithAubDump->getAubMockCsr().writeMemoryParams.latestChunkedMode);
+    }
+}
+
 HWTEST_TEMPLATED_P(CommandStreamReceiverWithAubDumpTest, givenAubCsrWithInactiveSubCaptureWhenWritingMemoryAndSettingWritabilityThenOnlyBaseCsrIsUsed) {
     MockGraphicsAllocation mockAllocation;
 

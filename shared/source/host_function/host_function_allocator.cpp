@@ -85,7 +85,6 @@ void HostFunctionAllocator::allocateStorage() {
         constexpr uint32_t allBanks = std::numeric_limits<uint32_t>::max();
         auto lock = csr->obtainHostAllocationLock();
         for (auto *ga : multiAllocation->getGraphicsAllocations()) {
-            ga->setTbxWritable(true, allBanks);
             csr->writeMemory(*ga, true, 0, static_cast<uint32_t>(storageSize));
             ga->setTbxWritable(false, allBanks);
         }
