@@ -1096,6 +1096,15 @@ void Context::releaseIpcEventPoolHandle(uint64_t handle) {
     }
 }
 
+void Context::releaseIpcEventPoolHandleOnDestroy(uint64_t handle, const NEO::GraphicsAllocation *allocation) {
+    auto lock = driverHandle->lockIPCHandleMap();
+    auto &ipcMap = driverHandle->getIPCHandleMap();
+    auto ipcIter = ipcMap.find(handle);
+    if (ipcIter != ipcMap.end() && ipcIter->second->alloc == allocation) {
+        this->eraseIpcHandleTracking(ipcIter);
+    }
+}
+
 ze_result_t Context::putIpcEventPoolHandle(ze_ipc_event_pool_handle_t ipcEventPoolHandle) {
     // getIpcHandle always writes IpcOpaqueEventPoolData, so parse it as such (see event.h).
     IpcOpaqueEventPoolData &ipcData = *reinterpret_cast<IpcOpaqueEventPoolData *>(ipcEventPoolHandle.data);

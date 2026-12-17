@@ -183,10 +183,8 @@ ze_result_t EventPool::initialize(DriverHandle *driver, Context *context, uint32
 }
 
 EventPool::~EventPool() {
-    // Release any IPC handle exported via getIpcHandle that was not released with zeEventPoolPutIpcHandle.
     if (this->hasExportedIpcHandle && context) {
-        context->releaseIpcEventPoolHandle(this->exportedIpcHandle);
-        this->hasExportedIpcHandle = false;
+        context->releaseIpcEventPoolHandleOnDestroy(this->exportedIpcHandle, eventPoolAllocations->getDefaultGraphicsAllocation());
     }
     // Release the opaque-handle import cache ref taken while opening this imported pool.
     if (this->importedIpcCacheId != 0 && this->importedIpcDriverHandle) {

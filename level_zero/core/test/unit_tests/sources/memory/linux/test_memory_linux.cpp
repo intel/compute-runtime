@@ -1172,6 +1172,33 @@ struct MemoryExportImportObtainFdCloseTest : public MemoryExportImportObtainFdTe
     void *ptr = nullptr;
 };
 
+TEST_F(MemoryExportImportObtainFdCloseTest, givenEventPoolFdReusedByDeviceMemoryAfterPutWhenPoolIsDestroyedThenMemoryExportRemainsOpen) {
+    ze_event_pool_desc_t desc = {ZE_STRUCTURE_TYPE_EVENT_POOL_DESC, nullptr, ZE_EVENT_POOL_FLAG_IPC, 1};
+    auto deviceHandle = device->toHandle();
+    ze_result_t result{};
+    std::unique_ptr<L0::EventPool> pool(EventPool::create(driverHandle.get(), context.get(), 1, &deviceHandle, &desc, result));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, result);
+    ASSERT_NE(nullptr, pool);
+    ze_ipc_event_pool_handle_t poolHandle{};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, pool->getIpcHandle(&poolHandle));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->putIpcEventPoolHandle(poolHandle));
+    ASSERT_EQ(1u, closeCountsPerExportedFd[0]);
+
+    auto drm = executionEnvironment->rootDeviceEnvironments[0]->osInterface->getDriverModel()->as<DrmMockResources>();
+    drm->outputFd = firstExportedFd;
+    ze_ipc_mem_handle_t memoryHandle{};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->getIpcMemHandle(ptr, nullptr, &memoryHandle));
+    ASSERT_TRUE(driverHandle->getIPCHandleMap().contains(firstExportedFd));
+
+    pool.reset();
+    EXPECT_TRUE(driverHandle->getIPCHandleMap().contains(firstExportedFd));
+    EXPECT_EQ(1u, closeCountsPerExportedFd[0]);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->putIpcMemHandle(memoryHandle));
+    EXPECT_EQ(2u, closeCountsPerExportedFd[0]);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
+    EXPECT_EQ(2u, closeCountsPerExportedFd[0]);
+}
+
 TEST_F(MemoryExportImportObtainFdCloseTest, givenIpcExportedAllocationWhenPeerAllocationIsImportedAndMemoryIsFreedThenEachExportedFdIsClosedOnce) {
     exportIpcHandles();
     importPeerAllocation();

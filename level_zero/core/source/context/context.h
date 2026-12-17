@@ -230,6 +230,7 @@ struct Context : _ze_context_handle_t, NEO::NonCopyableAndNonMovableClass {
     MOCKABLE_VIRTUAL ze_result_t putIpcEventPoolHandle(ze_ipc_event_pool_handle_t ipcEventPoolHandle);
     void trackIpcEventPoolHandle(uint64_t handle, NEO::GraphicsAllocation *alloc);
     void releaseIpcEventPoolHandle(uint64_t handle);
+    void releaseIpcEventPoolHandleOnDestroy(uint64_t handle, const NEO::GraphicsAllocation *allocation);
     MOCKABLE_VIRTUAL ze_result_t getIpcMemHandle(const void *ptr,
                                                  void *pNext,
                                                  ze_ipc_mem_handle_t *pIpcHandle);

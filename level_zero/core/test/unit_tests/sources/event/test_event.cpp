@@ -916,6 +916,26 @@ TEST_F(EventPoolIPCHandleTests, givenUnknownIpcHandleWhenPuttingIpcHandleThenSuc
     context->settings.useOpaqueHandle = useOpaque;
 }
 
+TEST_F(EventPoolIPCHandleTests, givenMultipleOutstandingExportsWhenDestroyingEventPoolThenHandleIsClosedOnceAndTrackingIsRemoved) {
+    MemoryManagerEventPoolIpcReleaseMock memoryManager(*neoDevice->executionEnvironment);
+    VariableBackup<NEO::MemoryManager *> memoryManagerBackup(&driverHandle->memoryManager, &memoryManager);
+    ze_event_pool_desc_t desc = {ZE_STRUCTURE_TYPE_EVENT_POOL_DESC, nullptr, ZE_EVENT_POOL_FLAG_HOST_VISIBLE | ZE_EVENT_POOL_FLAG_IPC, 1};
+    auto deviceHandle = device->toHandle();
+    ze_result_t result{};
+    std::unique_ptr<L0::EventPool> pool(L0::EventPool::create(driverHandle.get(), context, 1, &deviceHandle, &desc, result));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, result);
+    ASSERT_NE(nullptr, pool);
+    ze_ipc_event_pool_handle_t handle{};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, pool->getIpcHandle(&handle));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, pool->getIpcHandle(&handle));
+    ASSERT_EQ(1u, driverHandle->getIPCHandleMap().size());
+    EXPECT_EQ(2u, driverHandle->getIPCHandleMap().begin()->second->refcnt);
+
+    pool.reset();
+    EXPECT_TRUE(driverHandle->getIPCHandleMap().empty());
+    EXPECT_EQ(1u, memoryManager.closeInternalHandleCalled);
+}
+
 TEST_F(EventPoolIPCHandleTests, givenGetIpcHandleWhenDestroyingEventPoolWithoutPutThenHandleIsReleasedFromMap) {
     uint32_t numEvents = 4;
     ze_event_pool_desc_t eventPoolDesc = {
