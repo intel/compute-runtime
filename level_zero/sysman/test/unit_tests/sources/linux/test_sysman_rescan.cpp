@@ -79,7 +79,7 @@ TEST_F(SysmanRescanLinuxDriverImpTest, GivenDrmHwDeviceIdAndValidUuidFileWhenCal
     NEO::HwDeviceIdDrm hwDeviceId(-1, mockPciPath.c_str());
 
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, [](const char *pathname, int flags) -> int {
-        if (std::string(pathname).find("device_uuid") != std::string::npos) {
+        if (std::string(pathname).find("device_uid") != std::string::npos) {
             return 7;
         }
         return -1;
@@ -887,7 +887,7 @@ class SysmanRescanPciUuidReadAtInitTest : public SysmanDeviceFixture {
 
     void SetUp() override {
         VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, [](const char *pathname, int flags) -> int {
-            if (std::string_view(pathname).find("device_uuid") != std::string_view::npos) {
+            if (std::string_view(pathname).find("device_uid") != std::string_view::npos) {
                 return pciUuidFileDescriptor;
             }
             return NEO::SysCalls::openFuncRetVal;

@@ -88,7 +88,7 @@ ze_result_t LinuxSysmanDriverImp::getPciUuidForHwDevice(NEO::HwDeviceId *hwDevic
         return result;
     }
 
-    std::string uuidPath = "/sys/bus/pci/devices/" + pciBdf + "/device_uuid";
+    std::string uuidPath = "/sys/bus/pci/devices/" + pciBdf + "/device_uid";
     result = FsAccessInterface::create()->read(uuidPath, pciUuid);
     if (result != ZE_RESULT_SUCCESS) {
         pciUuid.clear();

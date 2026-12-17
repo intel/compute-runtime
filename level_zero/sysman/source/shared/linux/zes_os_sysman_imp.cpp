@@ -807,7 +807,7 @@ std::string LinuxSysmanImp::getPciUuid() {
         return pciUuid;
     }
 
-    std::string pciUuidPath = "device/device_uuid";
+    std::string pciUuidPath = "device/device_uid";
     std::string uuidStr;
     ze_result_t result = pSysfsAccess->read(pciUuidPath, uuidStr);
     if (result != ZE_RESULT_SUCCESS) {

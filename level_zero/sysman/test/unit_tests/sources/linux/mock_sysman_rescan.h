@@ -48,7 +48,7 @@ class MockRescanSysfsAccess : public L0::Sysman::SysFsAccessInterface {
         if (mockReadResult != ZE_RESULT_SUCCESS) {
             return mockReadResult;
         }
-        if (file.find("device_uuid") != std::string::npos) {
+        if (file.find("device_uid") != std::string::npos) {
             val = mockUuid;
             return ZE_RESULT_SUCCESS;
         }
