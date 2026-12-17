@@ -8,6 +8,7 @@
 #include "va_sharing_functions.h"
 
 #include "shared/source/debug_settings/debug_settings_manager.h"
+#include "shared/source/helpers/string.h"
 
 #include "opencl/source/sharings/va/va_surface.h"
 

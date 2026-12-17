@@ -8,6 +8,7 @@
 #include "level_zero/tools/source/debug/linux/prelim/debug_session.h"
 
 #include "shared/source/debug_settings/debug_settings_manager.h"
+#include "shared/source/debug_settings/debugger_logging.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/array_count.h"

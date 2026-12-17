@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include "shared/source/helpers/string.h"
+
 #include "level_zero/core/source/device/device.h"
 #include "level_zero/core/test/unit_tests/fixtures/device_fixture_extended.h"
 #include "level_zero/tools/source/metrics/metric_ip_sampling_source.h"

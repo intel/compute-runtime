@@ -12,6 +12,7 @@
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/app_resource_defines.h"
 #include "shared/source/helpers/array_count.h"
+#include "shared/source/helpers/string.h"
 #include "shared/source/memory_manager/external_memory_type.h"
 #include "shared/source/memory_manager/gfx_partition.h"
 #include "shared/source/memory_manager/local_memory_usage.h"

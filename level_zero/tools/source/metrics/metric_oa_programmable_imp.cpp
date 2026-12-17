@@ -7,6 +7,8 @@
 
 #include "level_zero/tools/source/metrics/metric_oa_programmable_imp.h"
 
+#include "shared/source/helpers/string.h"
+
 #include "level_zero/tools/source/metrics/metric.h"
 #include "level_zero/tools/source/metrics/metric_oa_enumeration_imp.h"
 #include "level_zero/tools/source/metrics/metric_oa_enumeration_imp.inl"

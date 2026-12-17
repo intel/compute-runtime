@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/source/debug_settings/debugger_logging.h"
 #include "shared/source/debugger/linux/debugger_xe.h"
 #include "shared/source/execution_environment/root_device_environment.h"
 #include "shared/source/helpers/debug_helpers.h"

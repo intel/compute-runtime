@@ -19,6 +19,7 @@
 #include "shared/source/device_binary_format/device_binary_formats.h"
 #include "shared/source/helpers/compiler_product_helper.h"
 #include "shared/source/helpers/hw_info.h"
+#include "shared/source/helpers/string.h"
 #include "shared/source/os_interface/os_inc_base.h"
 
 #include "cif/common/cif_main.h"

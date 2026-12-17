@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/source/debug_settings/debugger_logging.h"
 #include "shared/source/debug_settings/definitions/translate_debug_settings.h"
 #include "shared/source/helpers/api_specific_config.h"
 #include "shared/source/helpers/flush_caches_bitmask.h"

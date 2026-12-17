@@ -10,6 +10,7 @@ set(NEO_CORE_DEBUG_SETTINGS
     ${CMAKE_CURRENT_SOURCE_DIR}/debug_settings_manager.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/debug_variables_base.inl
     ${CMAKE_CURRENT_SOURCE_DIR}/debug_variables_helper.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/debugger_logging.h
     ${CMAKE_CURRENT_SOURCE_DIR}/release_variables_base.inl
     ${CMAKE_CURRENT_SOURCE_DIR}/env_variables_base.inl
     ${CMAKE_CURRENT_SOURCE_DIR}/definitions${BRANCH_DIR_SUFFIX}debug_variables.inl
