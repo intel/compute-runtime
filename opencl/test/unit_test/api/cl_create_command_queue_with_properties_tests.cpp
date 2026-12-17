@@ -6,6 +6,7 @@
  */
 
 #include "shared/source/command_stream/command_stream_receiver.h"
+#include "shared/source/helpers/definitions/engine_group_types.h"
 #include "shared/source/helpers/engine_node_helper.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/os_interface/os_context.h"
@@ -397,7 +398,7 @@ TEST_F(ClCreateCommandQueueWithPropertiesApi, givenValidFamilyAndIndexSelectedWh
 TEST_F(ClCreateCommandQueueWithPropertiesApi, givenInvalidQueueFamilySelectedWhenCreatingQueueThenFail) {
     cl_queue_properties queueProperties[] = {
         CL_QUEUE_FAMILY_INTEL,
-        CommonConstants::engineGroupCount,
+        engineGroupCount,
         CL_QUEUE_INDEX_INTEL,
         0,
         0,

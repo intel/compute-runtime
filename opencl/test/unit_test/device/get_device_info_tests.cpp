@@ -6,6 +6,7 @@
  */
 
 #include "shared/source/helpers/compiler_product_helper.h"
+#include "shared/source/helpers/definitions/engine_group_types.h"
 #include "shared/source/helpers/get_info.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/raii_gfx_core_helper.h"
@@ -725,7 +726,7 @@ HWTEST_F(GetDeviceInfoQueueFamilyTest, givenSingleDeviceWhenInitializingCapsThen
     size_t paramRetSize{};
     cl_int retVal{};
 
-    cl_queue_family_properties_intel families[CommonConstants::engineGroupCount];
+    cl_queue_family_properties_intel families[engineGroupCount];
     retVal = clDevice.getDeviceInfo(CL_DEVICE_QUEUE_FAMILY_PROPERTIES_INTEL, sizeof(families), families, &paramRetSize);
     EXPECT_EQ(CL_SUCCESS, retVal);
     EXPECT_EQ(2u, paramRetSize / sizeof(cl_queue_family_properties_intel));
@@ -752,7 +753,7 @@ HWTEST_F(GetDeviceInfoQueueFamilyTest, givenSubDeviceWhenInitializingCapsThenRet
     size_t paramRetSize{};
     cl_int retVal{};
 
-    cl_queue_family_properties_intel families[CommonConstants::engineGroupCount];
+    cl_queue_family_properties_intel families[engineGroupCount];
     retVal = clDevice.getDeviceInfo(CL_DEVICE_QUEUE_FAMILY_PROPERTIES_INTEL, sizeof(families), families, &paramRetSize);
     EXPECT_EQ(CL_SUCCESS, retVal);
     EXPECT_EQ(2u, paramRetSize / sizeof(cl_queue_family_properties_intel));
@@ -791,7 +792,7 @@ HWTEST_F(GetDeviceInfoQueueFamilyTest, givenSubDeviceWithoutSupportedEngineWhenI
 
     // subdevice 0
     {
-        cl_queue_family_properties_intel families[CommonConstants::engineGroupCount];
+        cl_queue_family_properties_intel families[engineGroupCount];
         retVal = clDevice0.getDeviceInfo(CL_DEVICE_QUEUE_FAMILY_PROPERTIES_INTEL, sizeof(families), families, &paramRetSize);
         EXPECT_EQ(CL_SUCCESS, retVal);
         EXPECT_EQ(2u, paramRetSize / sizeof(cl_queue_family_properties_intel));
@@ -807,7 +808,7 @@ HWTEST_F(GetDeviceInfoQueueFamilyTest, givenSubDeviceWithoutSupportedEngineWhenI
 
     // subdevice 1
     {
-        cl_queue_family_properties_intel families[CommonConstants::engineGroupCount];
+        cl_queue_family_properties_intel families[engineGroupCount];
         retVal = clDevice1.getDeviceInfo(CL_DEVICE_QUEUE_FAMILY_PROPERTIES_INTEL, sizeof(families), families, &paramRetSize);
         EXPECT_EQ(CL_SUCCESS, retVal);
         EXPECT_EQ(1u, paramRetSize / sizeof(cl_queue_family_properties_intel));
@@ -831,7 +832,7 @@ HWTEST_F(GetDeviceInfoQueueFamilyTest, givenDeviceRootDeviceWhenInitializingCaps
     size_t paramRetSize{};
     cl_int retVal{};
 
-    cl_queue_family_properties_intel families[CommonConstants::engineGroupCount];
+    cl_queue_family_properties_intel families[engineGroupCount];
     retVal = clDevice.getDeviceInfo(CL_DEVICE_QUEUE_FAMILY_PROPERTIES_INTEL, sizeof(families), families, &paramRetSize);
     EXPECT_EQ(CL_SUCCESS, retVal);
     EXPECT_EQ(1u, paramRetSize / sizeof(cl_queue_family_properties_intel));

@@ -8,7 +8,7 @@
 #pragma once
 
 #include "shared/source/compiler_interface/oclc_extensions.h"
-#include "shared/source/helpers/constants.h"
+#include "shared/source/helpers/definitions/engine_group_types.h"
 
 #include "opencl/extensions/public/cl_ext_private.h"
 
@@ -65,7 +65,7 @@ struct ClDeviceInfo {
     cl_device_partition_property                                                  partitionProperties[2];
     cl_device_partition_property                                                  partitionType[3];
     cl_device_svm_capabilities                                                    svmCapabilities;
-    StackVec<cl_queue_family_properties_intel, CommonConstants::engineGroupCount> queueFamilyProperties;
+    StackVec<cl_queue_family_properties_intel, engineGroupCount>                  queueFamilyProperties;
     double                                                                        platformHostTimerResolution;
     size_t                                                                        planarYuvMaxWidth;
     size_t                                                                        planarYuvMaxHeight;

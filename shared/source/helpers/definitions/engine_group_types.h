@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2020-2023 Intel Corporation
+ * Copyright (C) 2020-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -19,6 +19,8 @@ enum class EngineGroupType : uint32_t {
     cooperativeCompute,
     maxEngineGroups
 };
+
+inline constexpr uint32_t engineGroupCount = static_cast<uint32_t>(EngineGroupType::maxEngineGroups);
 
 struct EngineHelper {
     static bool isCopyOnlyEngineType(EngineGroupType type) {

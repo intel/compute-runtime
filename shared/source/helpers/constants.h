@@ -6,7 +6,6 @@
  */
 
 #pragma once
-#include "shared/source/helpers/definitions/engine_group_types.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -95,7 +94,6 @@ inline constexpr uint32_t invalidStepping = std::numeric_limits<uint32_t>::max()
 inline constexpr uint32_t invalidRevisionID = std::numeric_limits<uint16_t>::max();
 inline constexpr uint32_t maximalSimdSize = 32;
 inline constexpr uint32_t maximalSizeOfAtomicType = 8;
-inline constexpr uint32_t engineGroupCount = static_cast<uint32_t>(NEO::EngineGroupType::maxEngineGroups);
 inline constexpr uint32_t maxWorkgroupSize = 1024u;
 inline constexpr uint32_t maxBarrierRegisterPerSlice = 32u;
 inline constexpr uint32_t minimalSyncBufferSize = 12;
