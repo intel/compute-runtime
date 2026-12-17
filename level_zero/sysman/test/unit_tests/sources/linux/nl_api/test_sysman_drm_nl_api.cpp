@@ -673,7 +673,7 @@ TEST_F(SysmanDrmNlApiFixture, GivenAckOnlyOperationWhenCallingHandleAckThenOpera
     EXPECT_EQ(ZE_RESULT_SUCCESS, operation.result);
 }
 
-TEST_F(SysmanDrmNlApiFixture, GivenEachKernelErrnoWhenCallingHandleErrorThenOperationEndsWithTheMatchingResult) {
+TEST_F(SysmanDrmNlApiFixture, GivenEachKernelErrnoOfEitherSignWhenCallingHandleErrorThenOperationEndsWithTheMatchingResult) {
     const std::pair<int, ze_result_t> errnoToResult[] = {
         {EPERM, ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS},
         {EACCES, ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS},
@@ -686,13 +686,15 @@ TEST_F(SysmanDrmNlApiFixture, GivenEachKernelErrnoWhenCallingHandleErrorThenOper
         {EAGAIN, ZE_RESULT_ERROR_UNKNOWN}};
 
     for (const auto &[errnoValue, expectedResult] : errnoToResult) {
-        MockDrmNlApi::Operation operation(drmNlApi.get(), DRM_RAS_CMD_SET_ERROR_THRESHOLD, false, nullptr);
-        struct nlmsgerr error = {};
-        error.error = -errnoValue;
+        for (const int sign : {-1, 1}) {
+            MockDrmNlApi::Operation operation(drmNlApi.get(), DRM_RAS_CMD_SET_ERROR_THRESHOLD, false, nullptr);
+            struct nlmsgerr error = {};
+            error.error = sign * errnoValue;
 
-        EXPECT_EQ(NL_STOP, drmNlApi->handleError(&error, operation));
-        EXPECT_TRUE(operation.done);
-        EXPECT_EQ(expectedResult, operation.result);
+            EXPECT_EQ(NL_STOP, drmNlApi->handleError(&error, operation));
+            EXPECT_TRUE(operation.done);
+            EXPECT_EQ(expectedResult, operation.result);
+        }
     }
 }
 

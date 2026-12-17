@@ -229,7 +229,7 @@ TEST_F(SysmanRasNetlinkFixture, GivenListNodesFailsAfterReturningSomeNodesWhenIn
     EXPECT_TRUE(MockRasNetlinkUtil::rasNodes.empty());
 }
 
-TEST_F(SysmanRasNetlinkFixture, GivenGetErrorsListFailsWhenCallingGetSupportedRasErrorTypesThenNoTypesAreReturnedAndNextCallFetchesErrorListsAgain) {
+TEST_F(SysmanRasNetlinkFixture, GivenGetErrorsListFailsWhenCallingGetSupportedRasErrorTypesThenErrorTypesAreReturnedWithoutCachingErrorListsAndNextCallFetchesThem) {
     std::set<zes_ras_error_type_t> errorType = {};
     bool isSubDevice = false;
     uint32_t subDeviceId = 0;
@@ -238,31 +238,16 @@ TEST_F(SysmanRasNetlinkFixture, GivenGetErrorsListFailsWhenCallingGetSupportedRa
 
     NetlinkRasUtil::createDrmNlApi = createMockDrmNlApiFailingGetErrorsList;
     MockRasNetlinkUtil::getSupportedRasErrorTypes(errorType, pLinuxSysmanImp, isSubDevice, subDeviceId);
-    EXPECT_TRUE(errorType.empty());
+    EXPECT_EQ(errorType.size(), 2u);
     EXPECT_TRUE(MockRasNetlinkUtil::rasErrorList.empty());
 
+    errorType.clear();
     NetlinkRasUtil::createDrmNlApi = createMockDrmNlApiWithErrorList;
     MockRasNetlinkUtil::getSupportedRasErrorTypes(errorType, pLinuxSysmanImp, isSubDevice, subDeviceId);
     EXPECT_EQ(errorType.size(), 2u);
     ASSERT_EQ(MockRasNetlinkUtil::rasErrorList.size(), 2u);
     EXPECT_EQ(MockRasNetlinkUtil::rasErrorList.at(correctableNodeId).size(), 2u);
     EXPECT_EQ(MockRasNetlinkUtil::rasErrorList.at(uncorrectableNodeId).size(), 2u);
-}
-
-TEST_F(SysmanRasNetlinkFixture, GivenRetiredPagesNodeWhenCallingGetSupportedRasErrorTypesThenNoErrorListIsCachedForIt) {
-    std::set<zes_ras_error_type_t> errorType = {};
-    bool isSubDevice = false;
-    uint32_t subDeviceId = 0;
-    constexpr uint32_t retiredPagesNodeId = 5u;
-
-    MockRasNetlinkUtil::rasNodes.push_back({retiredPagesNodeId, pLinuxSysmanImp->getDevicePciBdf(), "retired-pages", DRM_RAS_NODE_TYPE_RETIRED_PAGES});
-    MockRasNetlinkUtil::rasErrorList.clear();
-    NetlinkRasUtil::createDrmNlApi = createMockDrmNlApiWithErrorList;
-
-    MockRasNetlinkUtil::getSupportedRasErrorTypes(errorType, pLinuxSysmanImp, isSubDevice, subDeviceId);
-    EXPECT_EQ(errorType.size(), 2u);
-    EXPECT_EQ(MockRasNetlinkUtil::rasErrorList.size(), 2u);
-    EXPECT_FALSE(MockRasNetlinkUtil::rasErrorList.contains(retiredPagesNodeId));
 }
 
 TEST_F(SysmanRasNetlinkFixture, GivenRasNetlinkUtilInterfaceWhenCreatingRasUtilPtrThenValidPtrIsReturned) {
@@ -282,6 +267,17 @@ TEST_F(SysmanRasNetlinkFixture, GivenRasNodesWithMatchingNodeNameAndDeviceNameWh
 
     rasUtil = std::make_unique<MockRasNetlinkUtil>(ZES_RAS_ERROR_TYPE_UNCORRECTABLE, pLinuxSysmanImp, 0u);
     EXPECT_EQ(rasUtil->rasNodeId, 1u);
+}
+
+TEST_F(SysmanRasNetlinkFixture, GivenNodeOfAnotherTypeWithTheSameNameBeforeTheErrorCounterNodeWhenConstructingNetlinkRasUtilThenTheErrorCounterNodeIdIsSet) {
+    constexpr uint32_t otherTypeNodeId = 5u;
+    constexpr uint32_t errorCounterNodeId = 6u;
+    const std::string devicePciBdf = pLinuxSysmanImp->getDevicePciBdf();
+    MockRasNetlinkUtil::rasNodes = {{otherTypeNodeId, devicePciBdf, "correctable-errors", DRM_RAS_NODE_TYPE_RETIRED_PAGES},
+                                    {errorCounterNodeId, devicePciBdf, "correctable-errors", DRM_RAS_NODE_TYPE_ERROR_COUNTER}};
+
+    auto rasUtil = std::make_unique<MockRasNetlinkUtil>(ZES_RAS_ERROR_TYPE_CORRECTABLE, pLinuxSysmanImp, 0u);
+    EXPECT_EQ(rasUtil->rasNodeId, errorCounterNodeId);
 }
 
 TEST_F(SysmanRasNetlinkFixture, GivenRasNodesWithMatchingNodeNameButNonMatchingDeviceNameWhenConstructingNetlinkRasUtilThenRasNodeIdIsInvalid) {
@@ -331,6 +327,45 @@ TEST_F(SysmanRasNetlinkFixture, GivenRasNodeOfAnotherDeviceWhenCallingGetSupport
     MockRasNetlinkUtil::getSupportedRasErrorTypes(errorType, pLinuxSysmanImp, isSubDevice, subDeviceId);
     EXPECT_EQ(errorType.size(), 1u);
     EXPECT_TRUE(errorType.contains(ZES_RAS_ERROR_TYPE_CORRECTABLE));
+}
+
+TEST_F(SysmanRasNetlinkFixture, GivenRasNodeWithErrorCounterNameButAnotherNodeTypeWhenCallingGetSupportedRasErrorTypesThenNoErrorTypeIsReturnedAndNoErrorListIsReadForIt) {
+    std::set<zes_ras_error_type_t> errorType = {};
+    bool isSubDevice = false;
+    uint32_t subDeviceId = 0;
+
+    const std::string devicePciBdf = pLinuxSysmanImp->getDevicePciBdf();
+    MockRasNetlinkUtil::rasNodes = {{correctableNodeId, devicePciBdf, "correctable-errors", DRM_RAS_NODE_TYPE_RETIRED_PAGES},
+                                    {uncorrectableNodeId, devicePciBdf, "uncorrectable-errors", DRM_RAS_NODE_TYPE_ERROR_COUNTER}};
+    MockRasNetlinkUtil::rasErrorList.clear();
+    NetlinkRasUtil::createDrmNlApi = createMockDrmNlApiWithErrorList;
+
+    MockRasNetlinkUtil::getSupportedRasErrorTypes(errorType, pLinuxSysmanImp, isSubDevice, subDeviceId);
+    EXPECT_EQ(errorType.size(), 1u);
+    EXPECT_TRUE(errorType.contains(ZES_RAS_ERROR_TYPE_UNCORRECTABLE));
+    EXPECT_EQ(MockRasNetlinkUtil::rasErrorList.size(), 1u);
+    EXPECT_TRUE(MockRasNetlinkUtil::rasErrorList.contains(uncorrectableNodeId));
+}
+
+TEST_F(SysmanRasNetlinkFixture, GivenRasNodesOfAnotherDeviceAndARetiredPagesNodeWhenCallingGetSupportedRasErrorTypesThenOnlyTheErrorListsOfTheErrorCounterNodesOfThisDeviceAreRead) {
+    std::set<zes_ras_error_type_t> errorType = {};
+    bool isSubDevice = false;
+    uint32_t subDeviceId = 0;
+
+    const std::string devicePciBdf = pLinuxSysmanImp->getDevicePciBdf();
+    MockRasNetlinkUtil::rasNodes = {{0, "0000:00:99.0", "correctable-errors", DRM_RAS_NODE_TYPE_ERROR_COUNTER},
+                                    {1, devicePciBdf, "correctable-errors", DRM_RAS_NODE_TYPE_ERROR_COUNTER},
+                                    {2, "0000:00:99.0", "uncorrectable-errors", DRM_RAS_NODE_TYPE_ERROR_COUNTER},
+                                    {3, devicePciBdf, "uncorrectable-errors", DRM_RAS_NODE_TYPE_ERROR_COUNTER},
+                                    {4, devicePciBdf, "retired-pages", DRM_RAS_NODE_TYPE_RETIRED_PAGES}};
+    MockRasNetlinkUtil::rasErrorList.clear();
+    NetlinkRasUtil::createDrmNlApi = createMockDrmNlApiWithErrorList;
+
+    MockRasNetlinkUtil::getSupportedRasErrorTypes(errorType, pLinuxSysmanImp, isSubDevice, subDeviceId);
+
+    EXPECT_EQ(2u, MockRasNetlinkUtil::rasErrorList.size());
+    EXPECT_EQ(2u, MockRasNetlinkUtil::rasErrorList.at(1).size());
+    EXPECT_EQ(2u, MockRasNetlinkUtil::rasErrorList.at(3).size());
 }
 
 TEST_F(SysmanRasNetlinkFixture, GivenNumCategoriesRequestedLessThanAvailableWhenCallingRasGetStateExpThenOnlyRequestedCategoriesArePopulated) {

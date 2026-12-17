@@ -148,6 +148,7 @@ class NetlinkRasUtil : public RasUtil {
 
   protected:
     static std::map<zes_ras_error_category_exp_t, std::string_view> createCategoryToErrorNameMap(LinuxSysmanImp *pLinuxSysmanImp);
+    static const std::vector<DrmErrorCounter> *findCachedErrorList(const uint32_t nodeId);
     static constexpr uint32_t invalidRasNodeId = std::numeric_limits<uint32_t>::max();
     bool isRasNodeResolved() const { return this->rasNodeId != invalidRasNodeId; }
     LinuxSysmanImp *pLinuxSysmanImp = nullptr;

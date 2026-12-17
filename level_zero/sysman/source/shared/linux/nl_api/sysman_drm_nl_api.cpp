@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <errno.h>
 #include <linux/netlink.h>
 
@@ -178,7 +179,8 @@ int DrmNlApi::handleAck(Operation &operation) {
 }
 
 int DrmNlApi::handleError(const struct nlmsgerr *error, Operation &operation) {
-    switch (-error->error) {
+    const int errnoValue = std::abs(error->error);
+    switch (errnoValue) {
     case EPERM:
     case EACCES:
         operation.result = ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS;
@@ -207,7 +209,7 @@ int DrmNlApi::handleError(const struct nlmsgerr *error, Operation &operation) {
         break;
     }
     operation.done = true;
-    PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Kernel rejected netlink command %d (errno:%d) and returning error:0x%x \n", NEO_FUNCTION_NAME, operation.cmdOp, -error->error, operation.result);
+    PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Kernel rejected netlink command %d (errno:%d) and returning error:0x%x \n", NEO_FUNCTION_NAME, operation.cmdOp, errnoValue, operation.result);
     return NL_STOP;
 }
 
@@ -463,7 +465,7 @@ ze_result_t DrmNlApi::setRequestCallbacks(struct nl_sock *sock, Operation &opera
     return ZE_RESULT_SUCCESS;
 }
 
-ze_result_t DrmNlApi::allocMsg(const uint16_t &cmdOp, const int resolvedFamilyId, const bool useDumpFlags, struct nl_msg *&msg) {
+ze_result_t DrmNlApi::allocMsg(const uint16_t &cmdOp, const int resolvedFamilyId, const bool isDump, struct nl_msg *&msg) {
     msg = pNlApi->nlmsgAlloc();
     if (nullptr == msg) {
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): nlmsg_alloc() failed to allocate the message of netlink command %d and returning error:0x%x \n", NEO_FUNCTION_NAME, cmdOp, ZE_RESULT_ERROR_UNKNOWN);
@@ -471,8 +473,8 @@ ze_result_t DrmNlApi::allocMsg(const uint16_t &cmdOp, const int resolvedFamilyId
     }
 
     int flags = NLM_F_REQUEST | NLM_F_ACK;
-    if (useDumpFlags) {
-        flags |= NLM_F_ROOT | NLM_F_MATCH;
+    if (isDump) {
+        flags |= NLM_F_DUMP;
     }
 
     if (nullptr == pNlApi->genlmsgPut(msg, NL_AUTO_PORT, NL_AUTO_SEQ, resolvedFamilyId, 0, flags, cmdOp, 1)) {

@@ -40,11 +40,11 @@ uint32_t NetlinkRasUtil::rasGetCategoryCount() {
 }
 
 std::vector<zes_ras_error_category_exp_t> NetlinkRasUtil::getSupportedErrorCategoriesExp() {
-    auto it = rasErrorList.find(rasNodeId);
-    if (it == rasErrorList.end()) {
+    const auto *cachedErrorList = findCachedErrorList(rasNodeId);
+    if (cachedErrorList == nullptr) {
         return {};
     }
-    const auto &errorList = it->second;
+    const auto &errorList = *cachedErrorList;
     std::vector<zes_ras_error_category_exp_t> categories;
     for (const auto &entry : this->categoryToErrorNameMap) {
         auto err = std::find_if(errorList.begin(), errorList.end(),

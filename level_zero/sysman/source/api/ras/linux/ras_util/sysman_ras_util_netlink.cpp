@@ -49,37 +49,39 @@ void NetlinkRasUtil::getSupportedRasErrorTypes(std::set<zes_ras_error_type_t> &e
         return;
     }
 
-    std::lock_guard<std::mutex> lock(rasErrorListMutex);
+    const std::string &devicePciBdf = pLinuxSysmanImp->getDevicePciBdf();
+    for (const auto &node : rasNodes) {
+        // rasNodes holds the nodes of every device, and reading the error list of a node resumes its device
+        if ((node.deviceName != devicePciBdf) || (node.nodeType != DRM_RAS_NODE_TYPE_ERROR_COUNTER)) {
+            continue;
+        }
 
-    if (rasErrorList.empty()) {
-        std::map<uint32_t, std::vector<DrmErrorCounter>> listedErrors;
-        for (const auto &node : rasNodes) {
-            if (node.nodeType != DRM_RAS_NODE_TYPE_ERROR_COUNTER) {
-                continue;
-            }
-            ze_result_t result = pDrmNlApi->getErrorsList(node.nodeId, listedErrors[node.nodeId]);
+        if (node.nodeName == "correctable-errors") {
+            errorType.insert(ZES_RAS_ERROR_TYPE_CORRECTABLE);
+        } else if (node.nodeName == "uncorrectable-errors") {
+            errorType.insert(ZES_RAS_ERROR_TYPE_UNCORRECTABLE);
+        } else {
+            continue;
+        }
+
+        if (findCachedErrorList(node.nodeId) == nullptr) {
+            std::vector<DrmErrorCounter> errorList;
+            ze_result_t result = pDrmNlApi->getErrorsList(node.nodeId, errorList);
             if (result != ZE_RESULT_SUCCESS) {
                 PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr,
                              "Failed to list netlink RAS errors of node %u: 0x%x\n", node.nodeId, result);
-                return;
+                continue;
             }
-        }
-        rasErrorList = std::move(listedErrors);
-    }
-
-    // Get device PCI BDF string to match with RAS nodes
-    std::string devicePciBdf = pLinuxSysmanImp->getDevicePciBdf();
-
-    // Determine supported error types based on available RAS nodes info i.e. device and node names
-    for (const auto &node : rasNodes) {
-        if (node.deviceName == devicePciBdf) {
-            if (node.nodeName == "correctable-errors") {
-                errorType.insert(ZES_RAS_ERROR_TYPE_CORRECTABLE);
-            } else if (node.nodeName == "uncorrectable-errors") {
-                errorType.insert(ZES_RAS_ERROR_TYPE_UNCORRECTABLE);
-            }
+            std::lock_guard<std::mutex> lock(rasErrorListMutex);
+            rasErrorList.try_emplace(node.nodeId, std::move(errorList));
         }
     }
+}
+
+const std::vector<DrmErrorCounter> *NetlinkRasUtil::findCachedErrorList(const uint32_t nodeId) {
+    std::lock_guard<std::mutex> lock(rasErrorListMutex);
+    const auto it = rasErrorList.find(nodeId);
+    return (it != rasErrorList.end()) ? &it->second : nullptr;
 }
 
 ze_result_t NetlinkRasUtil::rasGetState(zes_ras_state_t &state, ze_bool_t clear) {
@@ -152,12 +154,12 @@ ze_result_t NetlinkRasUtil::rasClearStateExp(zes_ras_error_category_exp_t catego
     }
     std::string_view errorName = categoryToErrorNameIt->second;
 
-    auto rasErrorListIt = rasErrorList.find(rasNodeId);
-    if (rasErrorListIt == rasErrorList.end()) {
+    const auto *cachedErrorList = findCachedErrorList(rasNodeId);
+    if (cachedErrorList == nullptr) {
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): No error list found for RAS node and returning error:0x%x \n", NEO_FUNCTION_NAME, ZE_RESULT_ERROR_DEPENDENCY_UNAVAILABLE);
         return ZE_RESULT_ERROR_DEPENDENCY_UNAVAILABLE;
     }
-    const auto &errorList = rasErrorListIt->second;
+    const auto &errorList = *cachedErrorList;
 
     auto err = std::find_if(errorList.begin(), errorList.end(),
                             [&](const DrmErrorCounter &counter) -> bool {
@@ -176,13 +178,13 @@ ze_result_t NetlinkRasUtil::rasGetConfigExp(const uint32_t count, zes_ras_config
     // Retrieve the cached Netlink error counters associated with this RAS node.
     // These counters are used to map a Level Zero RAS category to the
     // corresponding Netlink error ID required for threshold queries.
-    auto errListIt = rasErrorList.find(rasNodeId);
-    if (errListIt == rasErrorList.end()) {
+    const auto *cachedErrorList = findCachedErrorList(rasNodeId);
+    if (cachedErrorList == nullptr) {
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): No error list found for RAS node and returning error:0x%x \n", NEO_FUNCTION_NAME, ZE_RESULT_ERROR_DEPENDENCY_UNAVAILABLE);
         return ZE_RESULT_ERROR_DEPENDENCY_UNAVAILABLE;
     }
 
-    const auto &errorList = errListIt->second;
+    const auto &errorList = *cachedErrorList;
 
     for (uint32_t i = 0; i < count; i++) {
         // Translate the requested RAS category into its corresponding Netlink error name.
@@ -233,12 +235,12 @@ ze_result_t NetlinkRasUtil::rasSetConfigExp(const uint32_t count, const zes_ras_
     // For each requested category, look up the corresponding Netlink error name via categoryToErrorNameMap,
     // then find the matching error counter in the cached error list and call setErrorThreshold on the
     // Netlink interface.
-    auto errListIt = rasErrorList.find(rasNodeId);
-    if (errListIt == rasErrorList.end()) {
+    const auto *cachedErrorList = findCachedErrorList(rasNodeId);
+    if (cachedErrorList == nullptr) {
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): No error list found for RAS node and returning error:0x%x \n", NEO_FUNCTION_NAME, ZE_RESULT_ERROR_DEPENDENCY_UNAVAILABLE);
         return ZE_RESULT_ERROR_DEPENDENCY_UNAVAILABLE;
     }
-    const auto &errorList = errListIt->second;
+    const auto &errorList = *cachedErrorList;
 
     for (uint32_t i = 0; i < count; i++) {
         auto categoryIt = this->categoryToErrorNameMap.find(pConfig[i].category);
@@ -277,9 +279,9 @@ NetlinkRasUtil::NetlinkRasUtil(zes_ras_error_type_t type, LinuxSysmanImp *pLinux
         targetNodeName = "uncorrectable-errors";
     }
 
-    // Find the nodeId matching the target node name and device name from the static nodes list
+    // Find the error counter node matching the target node name and device name from the static nodes list
     for (const auto &node : rasNodes) {
-        if ((node.nodeName == targetNodeName) && (node.deviceName == devicePciBdf)) {
+        if ((node.nodeName == targetNodeName) && (node.deviceName == devicePciBdf) && (node.nodeType == DRM_RAS_NODE_TYPE_ERROR_COUNTER)) {
             rasNodeId = node.nodeId;
             break;
         }

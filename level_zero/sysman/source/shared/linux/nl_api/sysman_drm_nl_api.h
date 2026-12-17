@@ -88,7 +88,7 @@ class DrmNlApi {
     ze_result_t initSocketBase(struct nl_sock *&sock, int &resolvedFamilyId);
     void freeNlSocket(struct nl_sock *&sock);
     ze_result_t setRequestCallbacks(struct nl_sock *sock, Operation &operation);
-    ze_result_t allocMsg(const uint16_t &cmdOp, const int resolvedFamilyId, const bool useDumpFlags, struct nl_msg *&msg);
+    ze_result_t allocMsg(const uint16_t &cmdOp, const int resolvedFamilyId, const bool isDump, struct nl_msg *&msg);
     ze_result_t issueRequest(const uint16_t cmdOp, const bool isDump, std::initializer_list<U32Attribute> attributes, void *pOutput);
     ze_result_t performTransaction(struct nl_sock *sock, struct nl_msg *msg, Operation &operation);
 

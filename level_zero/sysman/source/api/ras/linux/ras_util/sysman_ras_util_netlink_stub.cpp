@@ -28,6 +28,10 @@ void NetlinkRasUtil::getSupportedRasErrorTypes(std::set<zes_ras_error_type_t> &e
     return;
 }
 
+const std::vector<DrmErrorCounter> *NetlinkRasUtil::findCachedErrorList(const uint32_t nodeId) {
+    return nullptr;
+}
+
 ze_result_t NetlinkRasUtil::rasGetState(zes_ras_state_t &state, ze_bool_t clear) {
     return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
 }
