@@ -15,7 +15,6 @@
 #include "shared/source/helpers/engine_node_helper.h"
 #include "shared/source/helpers/memory_properties_flags.h"
 #include "shared/source/memory_manager/address_range.h"
-#include "shared/source/memory_manager/alignment_selector.h"
 #include "shared/source/memory_manager/definitions/storage_info.h"
 #include "shared/source/memory_manager/engine_completion_snapshot.h"
 #include "shared/source/memory_manager/graphics_allocation.h"
@@ -560,7 +559,6 @@ class MemoryManager {
     std::unique_ptr<PrefetchManager> prefetchManager;
     OSMemory::ReservedCpuAddressRange reservedCpuAddressRange;
     std::vector<std::unique_ptr<HeapAssigner>> heapAssigners;
-    AlignmentSelector alignmentSelector = {};
     std::unique_ptr<std::once_flag[]> checkIsaPlacementOnceFlags;
     std::vector<bool> isaInLocalMemory;
     std::unordered_map<std::string, KernelAllocationInfo> kernelAllocationMap;

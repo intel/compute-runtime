@@ -8,6 +8,7 @@
 #pragma once
 #include "shared/source/command_stream/submission_status.h"
 #include "shared/source/helpers/constants.h"
+#include "shared/source/memory_manager/alignment_selector.h"
 #include "shared/source/memory_manager/memory_manager.h"
 #include "shared/source/os_interface/linux/drm_buffer_object.h"
 #include "shared/source/os_interface/linux/sys_calls.h"
@@ -257,6 +258,7 @@ class DrmMemoryManager : public MemoryManager {
     template <typename Func>
     bool processOverAllocationBanks(GraphicsAllocation *graphicsAllocation, DeviceBitfield handleMask, Func funcToProcess);
 
+    AlignmentSelector alignmentSelector = {};
     std::vector<BufferObject *> pinBBs;
     std::vector<void *> memoryForPinBBs;
     size_t pinThreshold = 8 * MemoryConstants::megaByte;

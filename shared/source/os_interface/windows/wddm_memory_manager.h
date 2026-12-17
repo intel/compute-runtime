@@ -7,6 +7,7 @@
 
 #pragma once
 #include "shared/source/helpers/non_copyable_or_moveable.h"
+#include "shared/source/memory_manager/alignment_selector.h"
 #include "shared/source/memory_manager/memory_manager.h"
 #include "shared/source/os_interface/os_context.h"
 #include "shared/source/os_interface/os_memory.h"
@@ -150,6 +151,7 @@ class WddmMemoryManager : public MemoryManager, NEO::NonCopyableAndNonMovableCla
     template <bool is32Bit = is32bit>
     bool adjustGpuPtrToHostAddressSpace(WddmAllocation &wddmAllocation, void *&requiredGpuVa);
     bool isStatelessAccessRequired(AllocationType type);
+    AlignmentSelector alignmentSelector = {};
     AlignedMallocRestrictions mallocRestrictions;
     std::unique_ptr<OSMemory> osMemory;
     std::unique_ptr<PdhInterface> pdhInterface;
