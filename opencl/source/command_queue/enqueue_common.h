@@ -22,6 +22,7 @@
 #include "shared/source/memory_manager/surface.h"
 #include "shared/source/memory_manager/unified_memory_manager.h"
 #include "shared/source/os_interface/os_context.h"
+#include "shared/source/os_interface/product_helper.h"
 #include "shared/source/program/sync_buffer_handler.h"
 #include "shared/source/utilities/tag_allocator.h"
 

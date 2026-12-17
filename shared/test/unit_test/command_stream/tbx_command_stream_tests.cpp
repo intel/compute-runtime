@@ -21,6 +21,7 @@
 #include "shared/source/memory_manager/memory_banks.h"
 #include "shared/source/memory_manager/os_agnostic_memory_manager.h"
 #include "shared/source/memory_manager/unified_memory_properties.h"
+#include "shared/source/os_interface/product_helper.h"
 #include "shared/source/page_fault_manager/cpu_page_fault_manager.h"
 #include "shared/source/utilities/shared_pool_allocation.h"
 #include "shared/test/common/fixtures/cpu_page_fault_manager_tests_fixture.h"

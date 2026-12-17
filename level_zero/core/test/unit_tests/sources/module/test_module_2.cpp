@@ -13,6 +13,7 @@
 #include "shared/source/device_binary_format/elf/ocl_elf.h"
 #include "shared/source/helpers/compiler_product_helper.h"
 #include "shared/source/kernel/kernel_properties.h"
+#include "shared/source/os_interface/product_helper.h"
 #include "shared/source/utilities/span_helper.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/spirv_test_helper.h"

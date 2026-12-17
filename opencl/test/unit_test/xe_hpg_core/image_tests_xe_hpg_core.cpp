@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/source/os_interface/product_helper.h"
 #include "shared/test/common/test_macros/header/per_product_test_definitions.h"
 
 #include "opencl/source/helpers/cl_memory_properties_helpers.h"

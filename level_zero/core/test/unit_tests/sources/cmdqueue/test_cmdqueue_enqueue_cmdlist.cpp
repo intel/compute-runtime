@@ -11,6 +11,7 @@
 #include "shared/source/command_stream/preemption.h"
 #include "shared/source/command_stream/scratch_space_controller.h"
 #include "shared/source/helpers/compiler_product_helper.h"
+#include "shared/source/os_interface/product_helper.h"
 #include "shared/source/utilities/kernel_dispatch_stats.h"
 #include "shared/source/utilities/software_tags_manager.h"
 #include "shared/test/common/cmd_parse/gen_cmd_parse.h"

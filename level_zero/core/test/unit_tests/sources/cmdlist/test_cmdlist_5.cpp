@@ -14,6 +14,7 @@
 #include "shared/source/memory_manager/allocations_list.h"
 #include "shared/source/memory_manager/internal_allocation_storage.h"
 #include "shared/source/memory_manager/unified_memory_manager.h"
+#include "shared/source/os_interface/product_helper.h"
 #include "shared/source/utilities/generic_pool.h"
 #include "shared/source/utilities/heap_allocator.h"
 #include "shared/source/utilities/logger.h"

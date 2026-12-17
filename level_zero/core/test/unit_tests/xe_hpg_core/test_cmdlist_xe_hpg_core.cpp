@@ -13,6 +13,7 @@
 #include "shared/source/helpers/state_base_address.h"
 #include "shared/source/kernel/kernel_descriptor.h"
 #include "shared/source/memory_manager/unified_memory_manager.h"
+#include "shared/source/os_interface/product_helper.h"
 #include "shared/test/common/cmd_parse/gen_cmd_parse.h"
 #include "shared/test/common/helpers/test_traits_platforms.h"
 #include "shared/test/common/helpers/unit_test_helper.h"

@@ -23,7 +23,6 @@
 #include "shared/source/memory_manager/memadvise_flags.h"
 #include "shared/source/memory_manager/unified_memory_reuse.h"
 #include "shared/source/os_interface/os_memory.h"
-#include "shared/source/os_interface/product_helper.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 #include "shared/source/utilities/stackvec.h"
 
@@ -68,6 +67,8 @@ class HostPtrManager;
 class OsContext;
 class PrefetchManager;
 class HeapAllocator;
+class ProductHelper;
+enum class GfxMemoryAllocationMethod : uint32_t;
 struct HeapAssigner;
 
 using MultiDeviceEngineControlContainer = StackVec<EngineControlContainer, 6u>;

@@ -19,6 +19,7 @@
 #include "shared/source/helpers/compiler_product_helper.h"
 #include "shared/source/helpers/path.h"
 #include "shared/source/indirect_heap/indirect_heap_type.h"
+#include "shared/source/os_interface/product_helper.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/gtest_helpers.h"
 #include "shared/test/common/helpers/test_traits.h"

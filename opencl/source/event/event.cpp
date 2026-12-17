@@ -26,6 +26,7 @@
 #include "shared/source/memory_manager/multi_graphics_allocation.h"
 #include "shared/source/os_interface/os_time.h"
 #include "shared/source/os_interface/performance_counters.h"
+#include "shared/source/os_interface/product_helper.h"
 #include "shared/source/utilities/logger.h"
 #include "shared/source/utilities/perf_counter.h"
 #include "shared/source/utilities/staging_buffer_manager.h"

@@ -14,6 +14,7 @@
 #include "shared/source/helpers/blit_properties.h"
 #include "shared/source/memory_manager/allocation_properties.h"
 #include "shared/source/memory_manager/memory_manager.h"
+#include "shared/source/os_interface/product_helper.h"
 #include "shared/source/program/print_formatter.h"
 
 #include "level_zero/core/source/device/device.h"
