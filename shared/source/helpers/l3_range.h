@@ -13,6 +13,7 @@
 #include "shared/source/helpers/is_pow2.h"
 #include "shared/source/utilities/stackvec.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <limits>
 

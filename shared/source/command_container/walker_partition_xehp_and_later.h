@@ -18,6 +18,7 @@
 #include "shared/source/helpers/pipe_control_args.h"
 #include "shared/source/helpers/ptr_math.h"
 #include "shared/source/helpers/string.h"
+#include "shared/source/helpers/vec.h"
 
 #include <cassert>
 #include <optional>

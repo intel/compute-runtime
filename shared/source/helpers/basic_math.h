@@ -6,10 +6,10 @@
  */
 
 #pragma once
-#include "shared/source/helpers/vec.h"
 
-#include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
 
 namespace Math {
@@ -89,14 +89,6 @@ constexpr uint32_t log2(uint64_t value) {
 
 constexpr bool isDivisibleByPowerOfTwoDivisor(uint32_t number, uint32_t divisor) {
     return (number & (divisor - 1)) == 0;
-}
-
-constexpr size_t computeTotalElementsCount(const Vec3<size_t> &inputVector) {
-    size_t minElementCount = 1;
-    auto xDim = std::max(minElementCount, inputVector.x);
-    auto yDim = std::max(minElementCount, inputVector.y);
-    auto zDim = std::max(minElementCount, inputVector.z);
-    return xDim * yDim * zDim;
 }
 
 template <typename T>

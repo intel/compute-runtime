@@ -11,12 +11,12 @@
 #include "shared/source/command_stream/submissions_aggregator.h"
 #include "shared/source/execution_environment/execution_environment.h"
 #include "shared/source/helpers/append_operations.h"
-#include "shared/source/helpers/basic_math.h"
 #include "shared/source/helpers/compiler_product_helper.h"
 #include "shared/source/helpers/engine_control.h"
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/pause_on_gpu_properties.h"
 #include "shared/source/helpers/preamble.h"
+#include "shared/source/helpers/vec_math.h"
 #include "shared/source/kernel/grf_config.h"
 #include "shared/source/memory_manager/allocation_properties.h"
 #include "shared/source/memory_manager/internal_allocation_storage.h"
@@ -45,6 +45,8 @@
 #include "opencl/test/unit_test/mocks/mock_cl_device_factory.h"
 #include "opencl/test/unit_test/mocks/mock_command_queue_hw.h"
 #include "opencl/test/unit_test/mocks/ult_cl_device_factory_with_platform.h"
+
+#include <algorithm>
 
 using namespace NEO;
 

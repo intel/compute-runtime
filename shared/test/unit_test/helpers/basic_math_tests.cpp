@@ -9,6 +9,7 @@
 #include "shared/source/helpers/basic_math_float.h"
 #include "shared/source/helpers/is_pow2.h"
 #include "shared/source/helpers/vec.h"
+#include "shared/source/helpers/vec_math.h"
 
 #include "gtest/gtest.h"
 

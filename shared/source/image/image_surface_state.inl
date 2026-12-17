@@ -14,6 +14,8 @@
 #include "shared/source/helpers/surface_format_info.h"
 #include "shared/source/image/image_surface_state.h"
 
+#include <algorithm>
+
 namespace NEO {
 
 template <typename GfxFamily>

@@ -14,6 +14,8 @@
 #include "opencl/test/unit_test/fixtures/cl_device_fixture.h"
 #include "opencl/test/unit_test/fixtures/device_info_fixture.h"
 
+#include <algorithm>
+
 using namespace NEO;
 
 using Xe2HpgCoreClDeviceCaps = Test<ClDeviceFixture>;

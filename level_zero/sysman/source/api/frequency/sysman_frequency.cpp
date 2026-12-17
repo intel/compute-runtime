@@ -7,11 +7,11 @@
 
 #include "level_zero/sysman/source/api/frequency/sysman_frequency.h"
 
-#include "shared/source/helpers/basic_math.h"
-
 #include "level_zero/sysman/source/api/frequency/sysman_frequency_imp.h"
 #include "level_zero/sysman/source/api/frequency/sysman_os_frequency.h"
 #include "level_zero/sysman/source/device/os_sysman.h"
+
+#include <algorithm>
 
 namespace L0 {
 namespace Sysman {

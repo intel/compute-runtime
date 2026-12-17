@@ -20,6 +20,8 @@
 
 #include "gtest/gtest.h"
 
+#include <algorithm>
+
 using DrmQueryTopologyTest = ::testing::Test;
 using DrmQueryTest = ::testing::Test;
 

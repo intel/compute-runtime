@@ -28,6 +28,7 @@
 #include "shared/source/utilities/directory.h"
 #include "shared/source/utilities/logger.h"
 
+#include <algorithm>
 #include <ios>
 #include <ostream>
 #include <sstream>
