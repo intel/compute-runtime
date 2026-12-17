@@ -7,6 +7,7 @@
 
 #include "shared/source/gmm_helper/client_context/gmm_handle_allocator.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
+#include "shared/source/gmm_helper/gmm_resource_create_desc.h"
 #include "shared/source/gmm_helper/resource_info.h"
 #include "shared/source/helpers/constants.h"
 #include "shared/source/helpers/hw_info.h"
@@ -54,10 +55,10 @@ TEST(GmmResourceInfo, WhenGmmHandleAllocatorIsPresentThenItsBeingUsedForCreating
     gmmClientCtx.setHandleAllocator(std::make_unique<MockGmmHandleAllocator>());
     auto handleAllocator = static_cast<MockGmmHandleAllocator *>(gmmClientCtx.getHandleAllocator());
 
-    GMM_RESCREATE_PARAMS createParams = {};
-    createParams.Type = RESOURCE_BUFFER;
-    createParams.Format = GMM_FORMAT_R8G8B8A8_SINT;
-    auto resInfo = static_cast<NEO::MockGmmResourceInfo *>(NEO::GmmResourceInfo::create(nullptr, &createParams));
+    GmmResourceCreateDesc resourceDesc{};
+    resourceDesc.type = GmmResourceType::buffer;
+    resourceDesc.format = GmmFormat::r8g8b8a8Sint;
+    auto resInfo = static_cast<NEO::MockGmmResourceInfo *>(NEO::GmmResourceInfo::create(nullptr, resourceDesc));
     ASSERT_NE(nullptr, resInfo);
     resInfo->clientContext = &gmmClientCtx;
 
@@ -88,10 +89,10 @@ TEST(GmmResourceInfo, GivenGmmResourceInfoAndHandleAllocatorInClientContextWhenD
     gmmClientCtx.setHandleAllocator(std::make_unique<MockGmmHandleAllocator>());
     auto handleAllocator = static_cast<MockGmmHandleAllocator *>(gmmClientCtx.getHandleAllocator());
 
-    GMM_RESCREATE_PARAMS createParams = {};
-    createParams.Type = RESOURCE_BUFFER;
-    createParams.Format = GMM_FORMAT_R8G8B8A8_SINT;
-    auto resInfo = static_cast<NEO::MockGmmResourceInfo *>(NEO::GmmResourceInfo::create(nullptr, &createParams));
+    GmmResourceCreateDesc resourceDesc{};
+    resourceDesc.type = GmmResourceType::buffer;
+    resourceDesc.format = GmmFormat::r8g8b8a8Sint;
+    auto resInfo = static_cast<NEO::MockGmmResourceInfo *>(NEO::GmmResourceInfo::create(nullptr, resourceDesc));
     ASSERT_NE(nullptr, resInfo);
     resInfo->clientContext = &gmmClientCtx;
     resInfo->createResourceInfo(nullptr);
@@ -102,7 +103,7 @@ TEST(GmmResourceInfo, GivenGmmResourceInfoAndHandleAllocatorInClientContextWhenD
 
     EXPECT_EQ(0U, opened.size());
 
-    auto resInfo2 = static_cast<NEO::MockGmmResourceInfo *>(NEO::GmmResourceInfo::create(nullptr, reinterpret_cast<GMM_RESOURCE_INFO *>(resInfo), true));
+    auto resInfo2 = static_cast<NEO::MockGmmResourceInfo *>(NEO::GmmResourceInfo::create(nullptr, *resInfo, true));
     ASSERT_NE(nullptr, resInfo2);
     resInfo2->clientContext = &gmmClientCtx;
     resInfo2->decodeResourceInfo(static_cast<GMM_RESOURCE_INFO *>(resInfo->GmmResourceInfo::peekHandle()));
@@ -147,10 +148,10 @@ TEST(GmmResourceInfo, GivenResourceInfoWhenRefreshIsCalledTiwceThenOpenHandleIsC
     gmmClientCtx.setHandleAllocator(std::make_unique<MockGmmHandleAllocator>());
     auto handleAllocator = static_cast<MockGmmHandleAllocator *>(gmmClientCtx.getHandleAllocator());
 
-    GMM_RESCREATE_PARAMS createParams = {};
-    createParams.Type = RESOURCE_BUFFER;
-    createParams.Format = GMM_FORMAT_R8G8B8A8_SINT;
-    auto resInfo = static_cast<NEO::MockGmmResourceInfo *>(NEO::GmmResourceInfo::create(nullptr, &createParams));
+    GmmResourceCreateDesc resourceDesc{};
+    resourceDesc.type = GmmResourceType::buffer;
+    resourceDesc.format = GmmFormat::r8g8b8a8Sint;
+    auto resInfo = static_cast<NEO::MockGmmResourceInfo *>(NEO::GmmResourceInfo::create(nullptr, resourceDesc));
     ASSERT_NE(nullptr, resInfo);
     resInfo->clientContext = &gmmClientCtx;
     resInfo->createResourceInfo(nullptr);
@@ -161,7 +162,7 @@ TEST(GmmResourceInfo, GivenResourceInfoWhenRefreshIsCalledTiwceThenOpenHandleIsC
 
     EXPECT_EQ(0U, opened.size());
 
-    auto resInfo2 = static_cast<NEO::MockGmmResourceInfo *>(NEO::GmmResourceInfo::create(nullptr, reinterpret_cast<GMM_RESOURCE_INFO *>(resInfo), true));
+    auto resInfo2 = static_cast<NEO::MockGmmResourceInfo *>(NEO::GmmResourceInfo::create(nullptr, *resInfo, true));
     ASSERT_NE(nullptr, resInfo2);
     resInfo2->clientContext = &gmmClientCtx;
     resInfo2->decodeResourceInfo(static_cast<GMM_RESOURCE_INFO *>(resInfo->GmmResourceInfo::peekHandle()));
@@ -197,6 +198,29 @@ TEST(GmmResourceInfo, GivenResourceInfoWhenRefreshIsCalledTiwceThenOpenHandleIsC
     EXPECT_EQ(3U, opened.size());
     EXPECT_EQ(2U, destroyed.size());
     EXPECT_NE(destroyed.end(), std::find(destroyed.begin(), destroyed.end(), handle));
+}
+
+TEST(GmmResourceInfo, givenSourceResourceInfoWhenClonedWithOpeningHandleThenSourceResourceIsOpenedThroughHandleAllocator) {
+    struct GmmResourceInfoWithCtors : GmmResourceInfo {
+        GmmResourceInfoWithCtors(GmmClientContext *clientContext, const GmmResourceCreateDesc &resourceDesc) : GmmResourceInfo(clientContext, resourceDesc) {}
+        GmmResourceInfoWithCtors(GmmClientContext *clientContext, const GmmResourceInfo &sourceResourceInfo, bool openingHandle) : GmmResourceInfo(clientContext, sourceResourceInfo, openingHandle) {}
+    };
+
+    auto hwInfo = *defaultHwInfo;
+    MockExecutionEnvironment executionEnvironment{&hwInfo};
+    NEO::MockGmmClientContext gmmClientCtx{};
+    gmmClientCtx.initialize(*executionEnvironment.rootDeviceEnvironments[0]);
+    gmmClientCtx.setHandleAllocator(std::make_unique<MockGmmHandleAllocator>());
+    auto handleAllocator = static_cast<MockGmmHandleAllocator *>(gmmClientCtx.getHandleAllocator());
+
+    GmmResourceCreateDesc resourceDesc{};
+    resourceDesc.type = GmmResourceType::buffer;
+    GmmResourceInfoWithCtors sourceResInfo(&gmmClientCtx, resourceDesc);
+    GmmResourceInfoWithCtors resInfo(&gmmClientCtx, sourceResInfo, true);
+
+    EXPECT_EQ(std::vector<char *>{reinterpret_cast<char *>(sourceResInfo.peekGmmResourceInfo())}, handleAllocator->openedHandles);
+    EXPECT_NE(nullptr, resInfo.peekGmmResourceInfo());
+    EXPECT_NE(sourceResInfo.peekGmmResourceInfo(), resInfo.peekGmmResourceInfo());
 }
 
 TEST(GmmResourceInfo, WhenUsingBaseHandleAllocatorThenHandlesAreEmpty) {

@@ -14,24 +14,20 @@
 
 namespace NEO {
 
-GmmResourceInfo::GmmResourceInfo(GmmClientContext *clientContext, GMM_RESCREATE_PARAMS *resourceCreateParams) : clientContext(clientContext) {
-    auto resourceInfoPtr = clientContext->createResInfoObject(resourceCreateParams);
-    createResourceInfo(resourceInfoPtr);
-}
-
 GmmResourceInfo::GmmResourceInfo(GmmClientContext *clientContext, const GmmResourceCreateDesc &resourceDesc) : clientContext(clientContext) {
     auto resourceInfoPtr = clientContext->createResInfoObject(resourceDesc);
     createResourceInfo(resourceInfoPtr);
 }
 
-GmmResourceInfo::GmmResourceInfo(GmmClientContext *clientContext, GMM_RESOURCE_INFO *inputGmmResourceInfo) : GmmResourceInfo(clientContext, inputGmmResourceInfo, false) {}
+GmmResourceInfo::GmmResourceInfo(GmmClientContext *clientContext, GMM_RESOURCE_INFO *inputGmmResourceInfo) : clientContext(clientContext) {
+    this->createResourceInfo(clientContext->copyResInfoObject(inputGmmResourceInfo));
+}
 
-GmmResourceInfo::GmmResourceInfo(GmmClientContext *clientContext, GMM_RESOURCE_INFO *inputGmmResourceInfo, bool openingHandle) : clientContext(clientContext) {
+GmmResourceInfo::GmmResourceInfo(GmmClientContext *clientContext, const GmmResourceInfo &sourceResourceInfo, bool openingHandle) : clientContext(clientContext) {
     if (openingHandle) {
-        decodeResourceInfo(inputGmmResourceInfo);
+        this->decodeResourceInfo(sourceResourceInfo.peekGmmResourceInfo());
     } else {
-        auto resourceInfoPtr = clientContext->copyResInfoObject(inputGmmResourceInfo);
-        createResourceInfo(resourceInfoPtr);
+        this->createResourceInfo(clientContext->copyResInfoObject(sourceResourceInfo.peekGmmResourceInfo()));
     }
 }
 

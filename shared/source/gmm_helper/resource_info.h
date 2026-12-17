@@ -15,6 +15,7 @@
 
 namespace NEO {
 class GmmClientContext;
+class SharedSection;
 enum class GmmFormat : uint32_t;
 struct GmmResourceCreateDesc;
 enum class ImageTilingMode;
@@ -37,13 +38,13 @@ struct GmmCpuBltParams {
 
 class GmmResourceInfo : NonCopyableAndNonMovableClass {
   public:
-    static GmmResourceInfo *create(GmmClientContext *clientContext, GMM_RESCREATE_PARAMS *resourceCreateParams);
+    static GmmResourceInfo *create(GmmClientContext *clientContext, const SharedSection &sharedSection);
 
     static GmmResourceInfo *create(GmmClientContext *clientContext, const GmmResourceCreateDesc &resourceDesc);
 
     static GmmResourceInfo *create(GmmClientContext *clientContext, GMM_RESOURCE_INFO *inputGmmResourceInfo);
 
-    static GmmResourceInfo *create(GmmClientContext *clientContext, GMM_RESOURCE_INFO *inputGmmResourceInfo, bool openingHandle);
+    static GmmResourceInfo *create(GmmClientContext *clientContext, const GmmResourceInfo &sourceResourceInfo, bool openingHandle);
 
     MOCKABLE_VIRTUAL ~GmmResourceInfo();
 
@@ -141,13 +142,13 @@ class GmmResourceInfo : NonCopyableAndNonMovableClass {
 
     GmmResourceInfo() = default;
 
-    GmmResourceInfo(GmmClientContext *clientContext, GMM_RESCREATE_PARAMS *resourceCreateParams);
+    GmmResourceInfo(GmmClientContext *clientContext, const SharedSection &sharedSection);
 
     GmmResourceInfo(GmmClientContext *clientContext, const GmmResourceCreateDesc &resourceDesc);
 
     GmmResourceInfo(GmmClientContext *clientContext, GMM_RESOURCE_INFO *inputGmmResourceInfo);
 
-    GmmResourceInfo(GmmClientContext *clientContext, GMM_RESOURCE_INFO *inputGmmResourceInfo, bool openingHandle);
+    GmmResourceInfo(GmmClientContext *clientContext, const GmmResourceInfo &sourceResourceInfo, bool openingHandle);
 
     void createResourceInfo(GMM_RESOURCE_INFO *resourceInfoPtr);
     void decodeResourceInfo(GMM_RESOURCE_INFO *inputGmmResourceInfo);

@@ -7,6 +7,7 @@
 
 #include "shared/source/command_container/command_encoder.h"
 #include "shared/source/device/device.h"
+#include "shared/source/gmm_helper/gmm_resource_create_desc.h"
 #include "shared/source/gmm_helper/resource_info.h"
 #include "shared/source/helpers/blit_commands_helper.h"
 #include "shared/source/helpers/blit_properties.h"
@@ -164,10 +165,10 @@ GEN12LPTEST_F(BlitTests, givenTiledSrcAndDestinationImagesWhenAppendImageCommand
                                              MemoryPool::system4KBPages, MemoryManager::maxOsContextCount);
     for (auto mockAllocation : {&mockAllocationSrc, &mockAllocationDst}) {
         auto gmm = std::make_unique<MockGmm>(pDevice->getGmmHelper());
-        GMM_RESCREATE_PARAMS gmmParams = {};
-        auto resourceInfo = std::make_unique<MockGmmResourceInfo>(&gmmParams);
+        GmmResourceCreateDesc resourceDesc{};
+        resourceDesc.tiling = ImageTilingMode::tiledY;
+        auto resourceInfo = std::make_unique<MockGmmResourceInfo>(resourceDesc);
         resourceInfo->overrideReturnedRenderPitch(0x100);
-        resourceInfo->mockResourceCreateParams.Flags.Info.TiledY = 1;
         gmm->gmmResourceInfo.reset(resourceInfo.release());
         mockAllocation->setGmm(std::move(gmm), 0);
     }
@@ -195,10 +196,10 @@ GEN12LPTEST_F(BlitTests, givenLinearSrcAndDestinationImagesWhenAppendImageComman
                                              MemoryPool::system4KBPages, MemoryManager::maxOsContextCount);
     for (auto mockAllocation : {&mockAllocationSrc, &mockAllocationDst}) {
         auto gmm = std::make_unique<MockGmm>(pDevice->getGmmHelper());
-        GMM_RESCREATE_PARAMS gmmParams = {};
-        auto resourceInfo = std::make_unique<MockGmmResourceInfo>(&gmmParams);
+        GmmResourceCreateDesc resourceDesc{};
+        resourceDesc.flags.linear = true;
+        auto resourceInfo = std::make_unique<MockGmmResourceInfo>(resourceDesc);
         resourceInfo->overrideReturnedRenderPitch(0x100);
-        resourceInfo->mockResourceCreateParams.Flags.Info.Linear = 1;
         gmm->gmmResourceInfo.reset(resourceInfo.release());
         mockAllocation->setGmm(std::move(gmm), 0);
     }

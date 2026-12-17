@@ -1018,7 +1018,7 @@ GraphicsAllocation *WddmMemoryManager::createBufferAllocationFromSection(const S
 }
 
 GraphicsAllocation *WddmMemoryManager::createImageAllocationFromSection(const SharedSection &section, const AllocationProperties &properties) {
-    auto gmmParams = section.getGmmParams();
+    const auto &gmmParams = section.getGmmParams();
     bool isImage = gmmParams.Type == RESOURCE_1D || gmmParams.Type == RESOURCE_2D || gmmParams.Type == RESOURCE_3D;
     if (!isImage || !gmmParams.Flags.Info.Linear) {
         return nullptr;
@@ -1026,7 +1026,7 @@ GraphicsAllocation *WddmMemoryManager::createImageAllocationFromSection(const Sh
 
     auto view = section.getView();
     auto gmmHelper = getGmmHelper(properties.rootDeviceIndex);
-    std::unique_ptr<GmmResourceInfo> resourceInfo(GmmResourceInfo::create(gmmHelper->getClientContext(), &gmmParams));
+    std::unique_ptr<GmmResourceInfo> resourceInfo(GmmResourceInfo::create(gmmHelper->getClientContext(), section));
     auto gmm = std::make_unique<Gmm>(gmmHelper, resourceInfo.get());
 
     auto size = gmm->gmmResourceInfo->getSizeAllocation();

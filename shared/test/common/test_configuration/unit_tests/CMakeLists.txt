@@ -1,5 +1,5 @@
 #
-# Copyright (C) 2021-2025 Intel Corporation
+# Copyright (C) 2021-2026 Intel Corporation
 #
 # SPDX-License-Identifier: MIT
 #
@@ -13,11 +13,13 @@ set(NEO_SHARED_unit_tests_configurations
 if(WIN32)
   list(APPEND NEO_SHARED_unit_tests_configurations
        ${NEO_SHARED_TEST_DIRECTORY}/common/mocks/windows/create_mock_gmm_memory.cpp
+       ${NEO_SHARED_TEST_DIRECTORY}/common/mocks/windows/mock_gmm_resource_info_shared_section.cpp
        ${NEO_SHARED_TEST_DIRECTORY}/common/os_interface/windows/os_memory_virtual_alloc_ult.cpp
   )
 elseif(UNIX AND NOT DISABLE_WDDM_LINUX)
   list(APPEND NEO_SHARED_unit_tests_configurations
        ${NEO_SHARED_TEST_DIRECTORY}/common/mocks/windows/create_mock_gmm_memory.cpp
+       ${NEO_SHARED_TEST_DIRECTORY}/common/mocks/windows/mock_gmm_resource_info_shared_section.cpp
   )
 endif()
 list(APPEND NEO_SHARED_unit_tests_configurations

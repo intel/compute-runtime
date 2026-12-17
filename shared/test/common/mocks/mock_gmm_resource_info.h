@@ -19,7 +19,9 @@ class MockGmmResourceInfo : public GmmResourceInfo {
   public:
     ~MockGmmResourceInfo() override;
 
-    MockGmmResourceInfo(GMM_RESCREATE_PARAMS *resourceCreateParams);
+    MockGmmResourceInfo(const GmmResourceCreateDesc &resourceDesc);
+
+    MockGmmResourceInfo(const SharedSection &sharedSection);
 
     MockGmmResourceInfo(GMM_RESOURCE_INFO *inputGmmResourceInfo);
 

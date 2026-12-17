@@ -1194,28 +1194,34 @@ TEST_F(GmmHelperTests, whenResourceIsCreatedThenHandleItsOwnership) {
     struct MyMockResourecInfo : public GmmResourceInfo {
         using GmmResourceInfo::resourceInfo;
 
-        MyMockResourecInfo(GmmClientContext *clientContext, GMM_RESCREATE_PARAMS *inputParams) : GmmResourceInfo(clientContext, inputParams) {};
+        MyMockResourecInfo(GmmClientContext *clientContext, const GmmResourceCreateDesc &resourceDesc) : GmmResourceInfo(clientContext, resourceDesc) {};
         MyMockResourecInfo(GmmClientContext *clientContext, GMM_RESOURCE_INFO *inputGmmResourceInfo) : GmmResourceInfo(clientContext, inputGmmResourceInfo) {};
+        MyMockResourecInfo(GmmClientContext *clientContext, const GmmResourceInfo &sourceResourceInfo) : GmmResourceInfo(clientContext, sourceResourceInfo, false) {};
     };
 
-    GMM_RESCREATE_PARAMS gmmParams = {};
-    gmmParams.Type = RESOURCE_BUFFER;
-    gmmParams.Format = GMM_FORMAT_GENERIC_8BIT;
-    gmmParams.BaseWidth64 = 1;
-    gmmParams.BaseHeight = 1;
-    gmmParams.Depth = 1;
-    gmmParams.Flags.Info.Linear = 1;
-    gmmParams.Flags.Info.Cacheable = 1;
-    gmmParams.Flags.Gpu.Texture = 1;
-    gmmParams.Usage = GMM_RESOURCE_USAGE_OCL_BUFFER;
+    GmmResourceCreateDesc resourceDesc{};
+    resourceDesc.type = GmmResourceType::buffer;
+    resourceDesc.format = GmmFormat::generic8bit;
+    resourceDesc.width = 1;
+    resourceDesc.height = 1;
+    resourceDesc.depth = 1;
+    resourceDesc.flags.linear = true;
+    resourceDesc.flags.cpuCacheable = true;
+    resourceDesc.flags.texture = true;
+    resourceDesc.usage = GmmResourceUsageType::oclBuffer;
 
-    MyMockResourecInfo myMockResourceInfo1(getGmmClientContext(), &gmmParams);
+    MyMockResourecInfo myMockResourceInfo1(getGmmClientContext(), resourceDesc);
     EXPECT_NE(nullptr, myMockResourceInfo1.resourceInfo.get());
 
     MyMockResourecInfo myMockResourceInfo2(getGmmClientContext(), myMockResourceInfo1.resourceInfo.get());
     EXPECT_NE(nullptr, myMockResourceInfo2.resourceInfo.get());
 
     EXPECT_NE(myMockResourceInfo1.resourceInfo.get(), myMockResourceInfo2.resourceInfo.get());
+
+    MyMockResourecInfo myMockResourceInfo3(getGmmClientContext(), myMockResourceInfo1);
+    EXPECT_NE(nullptr, myMockResourceInfo3.resourceInfo.get());
+
+    EXPECT_NE(myMockResourceInfo1.resourceInfo.get(), myMockResourceInfo3.resourceInfo.get());
 }
 
 using GmmEnvironmentTest = MockExecutionEnvironmentGmmFixtureTest;

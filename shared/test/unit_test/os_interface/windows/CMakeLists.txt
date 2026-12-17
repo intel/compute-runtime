@@ -58,6 +58,7 @@ if(WIN32 OR(UNIX AND NOT DISABLE_WDDM_LINUX))
                  ${CMAKE_CURRENT_SOURCE_DIR}/wddm23_tests.cpp
                  ${CMAKE_CURRENT_SOURCE_DIR}/wddm32_tests.cpp
                  ${CMAKE_CURRENT_SOURCE_DIR}/gdi_interface_tests.cpp
+                 ${CMAKE_CURRENT_SOURCE_DIR}/gmm_resource_info_shared_section_tests.cpp
                  ${CMAKE_CURRENT_SOURCE_DIR}/wddm_address_space_tests.cpp
                  ${CMAKE_CURRENT_SOURCE_DIR}/wddm_mapper_tests.cpp
                  ${CMAKE_CURRENT_SOURCE_DIR}/wddm_tests.cpp

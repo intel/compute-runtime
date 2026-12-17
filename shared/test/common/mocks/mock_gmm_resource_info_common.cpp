@@ -7,6 +7,7 @@
 
 #include "shared/source/gmm_helper/client_context/gmm_client_context.h"
 #include "shared/source/gmm_helper/gmm_format_helper.h"
+#include "shared/source/gmm_helper/gmm_resource_create_desc.h"
 #include "shared/source/gmm_helper/gmm_resource_create_desc_helper.h"
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/constants.h"
@@ -16,34 +17,29 @@
 namespace NEO {
 std::atomic<uint32_t> MockGmmResourceInfo::createdFromParamsCount{0u};
 
-GmmResourceInfo *GmmResourceInfo::create(GmmClientContext *clientContext, GMM_RESCREATE_PARAMS *resourceCreateParams) {
-    if (resourceCreateParams->Type == GMM_RESOURCE_TYPE::RESOURCE_INVALID) {
+GmmResourceInfo *GmmResourceInfo::create(GmmClientContext *clientContext, const GmmResourceCreateDesc &resourceDesc) {
+    if (resourceDesc.type == GmmResourceType::invalid) {
         return nullptr;
     }
     MockGmmResourceInfo::createdFromParamsCount++;
-    auto resourceInfo = new MockGmmResourceInfo(resourceCreateParams);
+    auto resourceInfo = new MockGmmResourceInfo(resourceDesc);
     resourceInfo->compressionFormatClientContext = clientContext;
     return resourceInfo;
 }
 
-GmmResourceInfo *GmmResourceInfo::create(GmmClientContext *clientContext, const GmmResourceCreateDesc &resourceDesc) {
-    auto createParams = toGmmResCreateParams(resourceDesc);
-    return GmmResourceInfo::create(clientContext, &createParams);
-}
-
 GmmResourceInfo *GmmResourceInfo::create(GmmClientContext *clientContext, GMM_RESOURCE_INFO *inputGmmResourceInfo) {
-    return GmmResourceInfo::create(clientContext, inputGmmResourceInfo, false);
-}
-
-GmmResourceInfo *GmmResourceInfo::create(GmmClientContext *clientContext, GMM_RESOURCE_INFO *inputGmmResourceInfo, bool openingHandle) {
     auto resourceInfo = new MockGmmResourceInfo(inputGmmResourceInfo);
     resourceInfo->compressionFormatClientContext = clientContext;
     return resourceInfo;
 }
 
-MockGmmResourceInfo::MockGmmResourceInfo(GMM_RESCREATE_PARAMS *resourceCreateParams) {
-    mockResourceCreateParams = *resourceCreateParams;
-    setupDefaultActions();
+GmmResourceInfo *GmmResourceInfo::create(GmmClientContext *clientContext, const GmmResourceInfo &sourceResourceInfo, bool openingHandle) {
+    return GmmResourceInfo::create(clientContext, sourceResourceInfo.peekGmmResourceInfo());
+}
+
+MockGmmResourceInfo::MockGmmResourceInfo(const GmmResourceCreateDesc &resourceDesc) {
+    this->mockResourceCreateParams = toGmmResCreateParams(resourceDesc);
+    this->setupDefaultActions();
 }
 
 MockGmmResourceInfo::MockGmmResourceInfo(GMM_RESOURCE_INFO *inputGmmResourceInfo) {

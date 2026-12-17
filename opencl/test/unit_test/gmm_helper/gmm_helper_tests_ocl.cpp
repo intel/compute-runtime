@@ -6,7 +6,8 @@
  */
 
 #include "shared/source/gmm_helper/gmm_format.h"
-#include "shared/source/gmm_helper/gmm_resource_create_desc_helper.h"
+#include "shared/source/gmm_helper/gmm_lib.h"
+#include "shared/source/gmm_helper/gmm_resource_create_desc.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/helpers/image_plane.h"
 #include "shared/source/os_interface/gl_wrapper.h"
@@ -159,7 +160,7 @@ INSTANTIATE_TEST_SUITE_P(
 
 TEST_P(GmmImgTest, WhenUpdatingImgInfoAndDescThenInformationIsCorrect) {
     struct MyMockGmmResourceInfo : MockGmmResourceInfo {
-        MyMockGmmResourceInfo(GMM_RESCREATE_PARAMS *resourceCreateParams) : MockGmmResourceInfo(resourceCreateParams) {}
+        using MockGmmResourceInfo::MockGmmResourceInfo;
         GMM_STATUS getOffset(GMM_REQ_OFFSET_INFO &reqOffsetInfo) override {
             givenReqInfo[getOffsetCalled] = reqOffsetInfo;
             getOffsetCalled++;
@@ -212,8 +213,7 @@ TEST_P(GmmImgTest, WhenUpdatingImgInfoAndDescThenInformationIsCorrect) {
     auto imgInfo = MockGmm::initImgInfo(imgDesc, 0, nullptr);
     auto queryGmm = MockGmm::queryImgParams(getGmmHelper(), imgInfo, false);
 
-    auto queryCreateParams = toGmmResCreateParams(queryGmm->resourceCreateDesc);
-    auto mockResInfo = new MyMockGmmResourceInfo(&queryCreateParams);
+    auto mockResInfo = new MyMockGmmResourceInfo(queryGmm->resourceCreateDesc);
     queryGmm->gmmResourceInfo.reset(mockResInfo);
 
     queryGmm->updateImgInfoAndDesc(updateImgInfo, arrayIndex, yuvPlane);
@@ -275,7 +275,7 @@ TEST_F(GmmImgTest, givenImgInfoWhenUpdatingOffsetsThenGmmIsCalledToGetOffsets) {
     };
 
     struct MyMockGmmResourceInfo : MockGmmResourceInfo {
-        MyMockGmmResourceInfo(GMM_RESCREATE_PARAMS *resourceCreateParams) : MockGmmResourceInfo(resourceCreateParams) {}
+        using MockGmmResourceInfo::MockGmmResourceInfo;
         GMM_STATUS getOffset(GMM_REQ_OFFSET_INFO &reqOffsetInfo) override {
             EXPECT_EQ(1u, reqOffsetInfo.ReqRender);
             EXPECT_EQ(0u, reqOffsetInfo.Slice);
@@ -307,8 +307,7 @@ TEST_F(GmmImgTest, givenImgInfoWhenUpdatingOffsetsThenGmmIsCalledToGetOffsets) {
 
     ImageInfo imgInfo = MockGmm::initImgInfo(imgDesc, 0, nullptr);
     std::unique_ptr<Gmm> gmm = MockGmm::queryImgParams(getGmmHelper(), imgInfo, false);
-    auto createParams = toGmmResCreateParams(gmm->resourceCreateDesc);
-    MyMockGmmResourceInfo *mockGmmResourceInfo = new MyMockGmmResourceInfo(&createParams);
+    MyMockGmmResourceInfo *mockGmmResourceInfo = new MyMockGmmResourceInfo(gmm->resourceCreateDesc);
     gmm->gmmResourceInfo.reset(mockGmmResourceInfo);
 
     mockGmmResourceInfo->expectedArrayIndex = 7;

@@ -27,6 +27,7 @@ endif()
 if(WIN32 OR(UNIX AND NOT DISABLE_WDDM_LINUX))
   list(APPEND NEO_SHARED_aub_tests_configurations
        ${NEO_SHARED_DIRECTORY}/gmm_helper/windows/create_gmm_memory.cpp
+       ${NEO_SHARED_DIRECTORY}/gmm_helper/windows/create_resource_info_from_section.cpp
   )
 endif()
 
