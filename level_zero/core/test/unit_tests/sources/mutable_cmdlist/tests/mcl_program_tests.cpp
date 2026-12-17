@@ -5,8 +5,10 @@
  *
  */
 
+#include "shared/source/device_binary_format/zebin/zebin_elf.h"
 #include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/mocks/mock_device.h"
+#include "shared/test/common/mocks/mock_elf.h"
 #include "shared/test/common/mocks/mock_graphics_allocation.h"
 #include "shared/test/common/test_macros/test.h"
 
@@ -15,6 +17,7 @@
 #include "level_zero/experimental/source/mutable_cmdlist/program/mcl_decoder.h"
 #include "level_zero/experimental/source/mutable_cmdlist/program/mcl_encoder.h"
 
+#include <algorithm>
 #include <array>
 #include <limits>
 #include <memory>
@@ -241,6 +244,103 @@ TEST_F(MclDecoderSymbolIdTest, givenDispatchSymbolIdWhenDecodingElfThenOnlyIdsBe
     EXPECT_TRUE(decodeElf(encodeDispatch(static_cast<uint16_t>(symbolCount - 1))));
     EXPECT_FALSE(decodeElf(encodeDispatch(static_cast<uint16_t>(symbolCount))));
     EXPECT_FALSE(decodeElf(encodeDispatch(std::numeric_limits<uint16_t>::max())));
+}
+
+class MclEncoderZebinTest : public ::testing::Test {
+  public:
+    using ElfSymbol = NEO::Elf::ElfSymbolEntry<NEO::Elf::EI_CLASS_64>;
+    using ElfRel = NEO::Elf::ElfRel<NEO::Elf::EI_CLASS_64>;
+
+    std::vector<uint8_t> encodeZebinWithFunctionRelocation(const std::string &relSectionName, uint64_t functionOffset, uint64_t functionSize) {
+        MockElfEncoder<> elfEncoder;
+        elfEncoder.appendSection(NEO::Elf::SHT_PROGBITS, NEO::Zebin::Elf::SectionNames::functions, std::span<const uint8_t>(functions));
+
+        std::array<ElfSymbol, 2> symbols = {};
+        symbols[1].shndx = static_cast<ElfSymbol::Shndx>(elfEncoder.getLastSectionHeaderIndex());
+        symbols[1].value = functionOffset;
+        symbols[1].size = functionSize;
+        if (false == textSection.empty()) {
+            elfEncoder.appendSection(NEO::Elf::SHT_PROGBITS, NEO::Zebin::Elf::SectionNames::text, std::span<const uint8_t>(textSection));
+        }
+        elfEncoder.appendSection(NEO::Elf::SHT_SYMTAB, NEO::Zebin::Elf::SectionNames::symtab, std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(symbols.data()), sizeof(symbols)));
+
+        ElfRel relocation = {};
+        relocation.setSymbolTableIndex(1u);
+        elfEncoder.appendSection(NEO::Elf::SHT_REL, relSectionName, std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(&relocation), sizeof(relocation)));
+        return elfEncoder.encode();
+    }
+
+    std::vector<uint8_t> parseFunctionIntoInstructionHeap(uint64_t functionOffset, uint64_t functionSize) {
+        MockMclEncoder encoder;
+        encoder.parseZebin(encodeZebinWithFunctionRelocation(relDataConstSectionName, functionOffset, functionSize));
+        return encoder.program.ih;
+    }
+
+    const std::string relDataConstSectionName = ".rel" + NEO::Zebin::Elf::SectionNames::dataConst.str();
+    const std::array<uint8_t, 16> functions = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
+    std::vector<uint8_t> textSection;
+};
+
+TEST_F(MclEncoderZebinTest, givenZebinWithDataSectionsWhenEncodedAndDecodedThenDataSegmentsContainSectionData) {
+    const std::array<uint8_t, 8> constData = {1, 2, 3, 4, 5, 6, 7, 8};
+    const std::array<uint8_t, 12> globalData = {11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22};
+    const std::array<uint8_t, 4> stringData = {'a', 'b', 'c', '\0'};
+
+    MockElfEncoder<> elfEncoder;
+    elfEncoder.appendSection(NEO::Elf::SHT_PROGBITS, NEO::Zebin::Elf::SectionNames::dataConst, std::span<const uint8_t>(constData));
+    elfEncoder.appendSection(NEO::Elf::SHT_PROGBITS, NEO::Zebin::Elf::SectionNames::dataGlobal, std::span<const uint8_t>(globalData));
+    elfEncoder.appendSection(NEO::Elf::SHT_PROGBITS, NEO::Zebin::Elf::SectionNames::dataConstString, std::span<const uint8_t>(stringData));
+    auto zebin = elfEncoder.encode();
+
+    MockMclEncoder encoder;
+    encoder.parseZebin(zebin);
+    auto binary = encoder.encodeProgram();
+
+    Decoder::MclDecoder decoder;
+    ASSERT_TRUE(decoder.decodeElf({binary.data(), binary.size()}));
+    auto &segments = decoder.getSegments();
+    EXPECT_TRUE(std::ranges::equal(constData, segments.consts.initData));
+    EXPECT_TRUE(std::ranges::equal(globalData, segments.vars.initData));
+    EXPECT_TRUE(std::ranges::equal(stringData, segments.strings.initData));
+}
+
+TEST_F(MclEncoderZebinTest, givenZebinWithInvalidSectionHeadersTableWhenParsedThenZebinIsNotUsed) {
+    auto zebin = encodeZebinWithFunctionRelocation(relDataConstSectionName, 0u, functions.size());
+    reinterpret_cast<NEO::Elf::ElfFileHeader<NEO::Elf::EI_CLASS_64> *>(zebin.data())->shOff = zebin.size();
+
+    MockMclEncoder encoder;
+    encoder.parseZebin(zebin);
+    EXPECT_FALSE(encoder.usesZebin);
+}
+
+TEST_F(MclEncoderZebinTest, givenFunctionSymbolWithinFunctionsSectionWhenParsedThenFunctionIsCopiedToInstructionHeap) {
+    constexpr uint64_t functionOffset = 4u;
+    auto instructionHeap = parseFunctionIntoInstructionHeap(functionOffset, functions.size() - functionOffset);
+    EXPECT_TRUE(std::ranges::equal(std::span<const uint8_t>(functions).subspan(functionOffset), instructionHeap));
+}
+
+TEST_F(MclEncoderZebinTest, givenTextSectionAfterFunctionsSectionWhenFunctionSymbolIsParsedThenFunctionIsCopiedFromFunctionsSection) {
+    textSection = {101, 102, 103, 104};
+    auto instructionHeap = parseFunctionIntoInstructionHeap(0u, functions.size());
+    EXPECT_TRUE(std::ranges::equal(functions, instructionHeap));
+}
+
+TEST_F(MclEncoderZebinTest, givenFunctionSymbolOutsideFunctionsSectionWhenParsedThenFunctionIsNotCopiedToInstructionHeap) {
+    constexpr uint64_t maxValue = std::numeric_limits<uint64_t>::max();
+    const std::array<std::pair<uint64_t, uint64_t>, 4> outOfBoundsFunctions = {{{0u, functions.size() + 1},
+                                                                                {1u, functions.size()},
+                                                                                {functions.size() + 1, 0u},
+                                                                                {maxValue, 2u}}};
+    for (const auto &[functionOffset, functionSize] : outOfBoundsFunctions) {
+        EXPECT_TRUE(parseFunctionIntoInstructionHeap(functionOffset, functionSize).empty());
+    }
+}
+
+TEST_F(MclEncoderZebinTest, givenRelocationSectionNameWithoutRelTablePrefixWhenParsedThenSectionIsSkipped) {
+    MockMclEncoder encoder;
+    EXPECT_NO_THROW(encoder.parseZebin(encodeZebinWithFunctionRelocation("r", 0u, functions.size())));
+    EXPECT_TRUE(encoder.usesZebin);
+    EXPECT_TRUE(encoder.program.ih.empty());
 }
 
 } // namespace ult

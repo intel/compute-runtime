@@ -368,7 +368,7 @@ void MclEncoder::parseZebin(std::span<const uint8_t> zebin) {
     using ElfSymbol = ElfSymbolEntry<EI_CLASS_64>;
 
     std::string warnings, errors;
-    auto elf = decodeElf(zebin, warnings, errors);
+    auto elf = decodeElf(zebin, errors, warnings);
     if (false == errors.empty()) {
         DEBUG_BREAK_IF(true);
         return;
@@ -380,8 +380,6 @@ void MclEncoder::parseZebin(std::span<const uint8_t> zebin) {
     std::span<const uint8_t> dataVar;
     std::span<const uint8_t> dataString;
 
-    std::span<const uint8_t> refExternalFunctions;
-
     for (size_t i = 0; i < elf.sectionHeaders.size(); i++) {
         auto &section = elf.sectionHeaders[i];
         auto &hdr = section.header;
@@ -390,6 +388,10 @@ void MclEncoder::parseZebin(std::span<const uint8_t> zebin) {
         auto secName = elf.getSectionName(static_cast<uint32_t>(i));
         auto secNameRef = ConstStringRef(secName);
         if (hdr->type == SHT_REL) {
+            if (false == secNameRef.startsWith(SectionNames::relTablePrefix.data())) {
+                DEBUG_BREAK_IF(true);
+                continue;
+            }
             auto targetSecName = secNameRef.substr(SectionNames::relTablePrefix.length() - 1); // leave the '.' at the end
             sectionsElfRelocs[targetSecName.str()] = {reinterpret_cast<const ElfRel *>(data.data()), hdr->size / hdr->entsize};
         } else if (hdr->type == SHT_SYMTAB) {
@@ -401,15 +403,13 @@ void MclEncoder::parseZebin(std::span<const uint8_t> zebin) {
                 dataVar = data;
             } else if (secNameRef == SectionNames::dataConstString) {
                 dataString = data;
-            } else if ((secNameRef == SectionNames::functions) || (secNameRef == SectionNames::text)) {
-                refExternalFunctions = data;
             }
         }
     }
 
-    std::copy(dataConst.begin(), dataConst.end(), program.consts.begin());
-    std::copy(dataVar.begin(), dataVar.end(), program.vars.begin());
-    std::copy(dataString.begin(), dataString.end(), program.strings.begin());
+    program.consts.assign(dataConst.begin(), dataConst.end());
+    program.vars.assign(dataVar.begin(), dataVar.end());
+    program.strings.assign(dataString.begin(), dataString.end());
 
     // check used zebin symbols in relocs
     std::set<uint64_t> usedSymbolsId;
@@ -434,15 +434,20 @@ void MclEncoder::parseZebin(std::span<const uint8_t> zebin) {
 
         if (symbolSectionName == SectionNames::functions) {
             // add function to IH
+            const auto functionsData = elf.sectionHeaders[elfSymbol.shndx].data;
             auto offsetInFunctions = elfSymbol.value;
             auto funcSize = elfSymbol.size;
-            std::span<const uint8_t> refFunc = {ptrOffset(refExternalFunctions.data(), offsetInFunctions), funcSize};
+            const bool isFunctionInSection = funcSize <= functionsData.size() && offsetInFunctions <= functionsData.size() - funcSize;
+            DEBUG_BREAK_IF(false == isFunctionInSection);
+            if (isFunctionInSection) {
+                const auto refFunc = functionsData.subspan(offsetInFunctions, funcSize);
 
-            symbolValue = program.ih.size();
-            symbolSection = Sections::SectionType::shtIh;
-            symbolType = Symbols::SymbolType::function;
-            program.ih.insert(program.ih.end(), refFunc.begin(), refFunc.end());
-            symbolName = Symbols::SymbolNames::functionPrefix.str() + symbolName;
+                symbolValue = program.ih.size();
+                symbolSection = Sections::SectionType::shtIh;
+                symbolType = Symbols::SymbolType::function;
+                program.ih.insert(program.ih.end(), refFunc.begin(), refFunc.end());
+                symbolName = Symbols::SymbolNames::functionPrefix.str() + symbolName;
+            }
         } else {
             auto [symSec, offset] = getSectionTypeAndOffset(symbolSectionName);
             symbolSection = symSec;

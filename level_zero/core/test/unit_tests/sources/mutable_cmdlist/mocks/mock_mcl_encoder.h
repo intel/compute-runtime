@@ -14,6 +14,7 @@ namespace L0::ult {
 struct MockMclEncoder : public MCL::Program::Encoder::MclEncoder {
     using MCL::Program::Encoder::MclEncoder::addSymbol;
     using MCL::Program::Encoder::MclEncoder::program;
+    using MCL::Program::Encoder::MclEncoder::usesZebin;
 };
 
 } // namespace L0::ult
