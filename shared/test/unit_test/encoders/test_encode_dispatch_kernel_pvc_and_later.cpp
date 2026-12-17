@@ -5,6 +5,8 @@
  *
  */
 
+#include "shared/source/command_container/command_encoder.h"
+#include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/in_order_cmd_helpers.h"
 #include "shared/source/kernel/grf_config.h"
 #include "shared/test/common/cmd_parse/gen_cmd_parse.h"

@@ -6,6 +6,7 @@
  */
 
 #include "shared/source/helpers/blit_commands_helper.h"
+#include "shared/source/helpers/timestamp_packet.inl"
 #include "shared/source/utilities/host_clock.h"
 #include "shared/source/utilities/wait_util.h"
 

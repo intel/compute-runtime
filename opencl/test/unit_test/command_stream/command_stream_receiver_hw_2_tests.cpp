@@ -13,6 +13,7 @@
 #include "shared/source/helpers/fence_type.h"
 #include "shared/source/helpers/flush_stamp.h"
 #include "shared/source/helpers/image_plane.h"
+#include "shared/source/helpers/timestamp_packet.inl"
 #include "shared/source/release_helpers/release_helper/release_helper.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/engine_descriptor_helper.h"

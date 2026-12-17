@@ -13,6 +13,7 @@
 #include "shared/source/helpers/blit_helper.h"
 #include "shared/source/helpers/blit_properties.h"
 #include "shared/source/helpers/common_types.h"
+#include "shared/source/helpers/compiler_product_helper.h"
 #include "shared/source/helpers/definitions/command_encoder_args.h"
 #include "shared/source/helpers/fence_type.h"
 #include "shared/test/common/cmd_parse/hw_parse.h"

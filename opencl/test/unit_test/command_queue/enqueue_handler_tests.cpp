@@ -9,6 +9,7 @@
 #include "shared/source/command_stream/wait_status.h"
 #include "shared/source/helpers/compiler_product_helper.h"
 #include "shared/source/helpers/engine_node_helper.h"
+#include "shared/source/helpers/timestamp_packet.inl"
 #include "shared/source/kernel/kernel_descriptor.h"
 #include "shared/source/program/heap_info.h"
 #include "shared/source/program/kernel_info.h"

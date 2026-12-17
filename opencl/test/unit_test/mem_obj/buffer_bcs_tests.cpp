@@ -8,6 +8,7 @@
 #include "shared/source/command_stream/queue_throttle.h"
 #include "shared/source/command_stream/wait_status.h"
 #include "shared/source/helpers/engine_node_helper.h"
+#include "shared/source/helpers/timestamp_packet.inl"
 #include "shared/source/memory_manager/allocations_list.h"
 #include "shared/source/memory_manager/unified_memory_manager.h"
 #include "shared/test/common/cmd_parse/hw_parse.h"

@@ -8,6 +8,7 @@
 #include "shared/source/command_stream/submission_status.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/source/helpers/pause_on_gpu_properties.h"
+#include "shared/source/helpers/timestamp_packet.inl"
 #include "shared/test/common/cmd_parse/hw_parse.h"
 #include "shared/test/common/helpers/unit_test_helper.h"
 #include "shared/test/common/helpers/variable_backup.h"
