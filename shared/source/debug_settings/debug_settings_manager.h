@@ -6,7 +6,6 @@
  */
 
 #pragma once
-#include "shared/source/helpers/enum_cast.h"
 #include "shared/source/helpers/non_copyable_or_moveable.h"
 #include "shared/source/helpers/options.h"
 #include "shared/source/utilities/io_functions.h"
@@ -385,8 +384,8 @@ void printStringForMacroUseOnly(FileLoggerProxy<useRealFile> &loggerProvider, FI
 
     const auto redirectionMode = [&]() {
         const auto flag = NEO::debugManager.flags.ForcePrintsRedirection.get();
-        if (flag > -1 && flag < toUnderlying(RedirectionMode::maxSentinel)) {
-            return toEnum<RedirectionMode>(flag);
+        if (flag > -1 && flag < static_cast<int32_t>(RedirectionMode::maxSentinel)) {
+            return static_cast<RedirectionMode>(flag);
         }
         return RedirectionMode::inactive;
     }();
