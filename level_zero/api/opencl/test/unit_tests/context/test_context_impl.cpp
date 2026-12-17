@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/test/common/mocks/mock_svm_manager.h"
 #include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/api/opencl/extensions/public/cl_ext_private.h"
@@ -476,6 +477,37 @@ TEST_F(ContextImplFixture, givenContextWhenObtainingTimestampEventThenItIsDistin
 
     context->returnRegularEvent(regularEvent, false);
     context->returnRegularEvent(timestampEvent, true);
+}
+
+TEST_F(ContextImplFixture, givenLastContextDestroyedThenUsmAllocCachesAreTrimmed) {
+    auto originalSvmManager = driverHandle->svmAllocsManager;
+    MockSVMAllocsManager mockSvmManager(driverHandle->getMemoryManager());
+    driverHandle->svmAllocsManager = &mockSvmManager;
+
+    {
+        auto context = createContext();
+        EXPECT_EQ(0u, mockSvmManager.trimUSMAllocCachesCalled);
+    }
+    EXPECT_EQ(1u, mockSvmManager.trimUSMAllocCachesCalled);
+
+    driverHandle->svmAllocsManager = originalSvmManager;
+}
+
+TEST_F(ContextImplFixture, givenMultipleContextsWhenNotLastIsDestroyedThenUsmAllocCachesAreNotTrimmed) {
+    auto originalSvmManager = driverHandle->svmAllocsManager;
+    MockSVMAllocsManager mockSvmManager(driverHandle->getMemoryManager());
+    driverHandle->svmAllocsManager = &mockSvmManager;
+
+    auto firstContext = createContext();
+    {
+        auto secondContext = createContext();
+    }
+    EXPECT_EQ(0u, mockSvmManager.trimUSMAllocCachesCalled);
+
+    firstContext.reset();
+    EXPECT_EQ(1u, mockSvmManager.trimUSMAllocCachesCalled);
+
+    driverHandle->svmAllocsManager = originalSvmManager;
 }
 
 } // namespace ult

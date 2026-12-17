@@ -158,6 +158,7 @@ class Context : public BaseObject<_cl_context> {
     std::vector<ClDevice *> clDevices{};
     RootDeviceIndicesContainer rootDeviceIndices{};
     std::map<uint32_t, DeviceBitfield> deviceBitfields{};
+    Platform *platform = nullptr;
     ze_context_handle_t contextHandle = nullptr;
     std::map<uint32_t, ze_command_list_handle_t> internalCopyCmdLists{};
     std::map<uint32_t, ze_command_list_handle_t> internalComputeCmdLists{};

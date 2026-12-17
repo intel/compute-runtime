@@ -45,7 +45,12 @@ class Platform : public BaseObject<_cl_platform_id> {
 
     void tryNotifyGtpinInit();
 
+    void incActiveContextCount();
+    void decActiveContextCount();
+
   protected:
+    std::mutex activeContextCountMutex;
+    uint32_t activeContextCount = 0u;
     std::unique_ptr<AsyncEventsHandler> asyncEventsHandler = std::make_unique<AsyncEventsHandler>();
     std::vector<std::unique_ptr<ClDevice>> clDevices;
     std::string name = "Intel(R) OpenCL Graphics";

@@ -62,6 +62,11 @@ Context::Context(const cl_context_properties *properties, ze_context_handle_t co
         l0Devices.push_back(clDevice->getL0Handle());
     }
     this->regularEventsManager = std::make_unique<RegularEventsManager>(contextHandle, std::move(l0Devices));
+
+    if (!this->clDevices.empty()) {
+        this->platform = this->clDevices[0]->getPlatform();
+        this->platform->incActiveContextCount();
+    }
 }
 
 Context::~Context() {
@@ -82,6 +87,10 @@ Context::~Context() {
 
     for (auto callback : std::ranges::reverse_view(callbacks)) {
         callback.first(this, callback.second);
+    }
+
+    if (this->platform) {
+        this->platform->decActiveContextCount();
     }
 }
 

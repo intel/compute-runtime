@@ -8,7 +8,9 @@
 #include "level_zero/api/opencl/source/platform/leo_platform.h"
 
 #include "shared/source/debug_settings/debug_settings_manager.h"
+#include "shared/source/helpers/debug_helpers.h"
 #include "shared/source/helpers/hw_info.h"
+#include "shared/source/memory_manager/unified_memory_manager.h"
 #include "shared/source/pin/pin.h"
 
 #include "level_zero/api/opencl/source/cl_device/leo_cl_device.h"
@@ -113,6 +115,20 @@ void Platform::tryNotifyGtpinInit() {
             PinContext::init("OpenGTPinOCL");
         }
     });
+}
+
+void Platform::incActiveContextCount() {
+    std::lock_guard<std::mutex> lock(this->activeContextCountMutex);
+    ++this->activeContextCount;
+}
+
+void Platform::decActiveContextCount() {
+    std::lock_guard<std::mutex> lock(this->activeContextCountMutex);
+    DEBUG_BREAK_IF(this->activeContextCount == 0u);
+    --this->activeContextCount;
+    if (this->activeContextCount == 0u) {
+        L0::DriverHandle::fromHandle(this->driverHandle)->getSvmAllocsManager()->trimUSMAllocCaches();
+    }
 }
 
 } // namespace LEO
