@@ -8,6 +8,7 @@
 #include "shared/source/command_stream/command_stream_receiver.h"
 #include "shared/source/os_interface/gl_wrapper.h"
 
+#include "opencl/extensions/public/cl_gl_private_intel.h"
 #include "opencl/source/api/leo_forwarding.h"
 #include "opencl/source/command_queue/command_queue.h"
 #include "opencl/source/context/context.h"
