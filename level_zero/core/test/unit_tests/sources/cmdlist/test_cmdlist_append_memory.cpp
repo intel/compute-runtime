@@ -9,7 +9,7 @@
 #include "shared/source/command_stream/csr_definitions.h"
 #include "shared/source/command_stream/transfer_direction.h"
 #include "shared/source/helpers/append_operations.h"
-#include "shared/source/helpers/definitions/engine_group_types.h"
+#include "shared/source/helpers/engine_group_types.h"
 #include "shared/source/helpers/register_offsets.h"
 #include "shared/source/memory_manager/internal_allocation_storage.h"
 #include "shared/source/memory_manager/unified_memory_manager.h"

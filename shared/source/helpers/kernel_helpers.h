@@ -9,7 +9,7 @@
 
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/constants.h"
-#include "shared/source/helpers/definitions/engine_group_types.h"
+#include "shared/source/helpers/engine_group_types.h"
 #include "shared/source/kernel/kernel_descriptor.h"
 
 #include <algorithm>

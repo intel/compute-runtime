@@ -16,7 +16,7 @@
 #include "shared/source/helpers/bit_helpers.h"
 #include "shared/source/helpers/cache_policy.h"
 #include "shared/source/helpers/definitions/command_encoder_args.h"
-#include "shared/source/helpers/definitions/engine_group_types.h"
+#include "shared/source/helpers/engine_group_types.h"
 #include "shared/source/helpers/heap_base_address_model.h"
 #include "shared/source/helpers/in_order_cmd_helpers.h"
 #include "shared/source/helpers/private_allocs_to_reuse_container.h"

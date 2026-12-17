@@ -7,7 +7,7 @@
 
 #pragma once
 #include "shared/source/helpers/definitions/command_encoder_args.h"
-#include "shared/source/helpers/definitions/engine_group_types.h"
+#include "shared/source/helpers/engine_group_types.h"
 
 #include "level_zero/core/source/mutable_cmdlist/mcl_types.h"
 #include "level_zero/core/source/mutable_cmdlist/mutable_indirect_data.h"

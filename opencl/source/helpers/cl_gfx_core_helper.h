@@ -8,7 +8,7 @@
 #pragma once
 
 #include "shared/source/helpers/api_gfx_core_helper.h"
-#include "shared/source/helpers/definitions/engine_group_types.h"
+#include "shared/source/helpers/engine_group_types.h"
 
 #include "opencl/extensions/public/cl_ext_private.h"
 

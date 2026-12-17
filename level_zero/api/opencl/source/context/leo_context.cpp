@@ -8,7 +8,7 @@
 #include "level_zero/api/opencl/source/context/leo_context.h"
 
 #include "shared/source/helpers/debug_helpers.h"
-#include "shared/source/helpers/definitions/engine_group_types.h"
+#include "shared/source/helpers/engine_group_types.h"
 #include "shared/source/helpers/get_info.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/memory_manager/memory_manager.h"

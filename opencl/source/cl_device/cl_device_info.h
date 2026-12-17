@@ -8,7 +8,7 @@
 #pragma once
 
 #include "shared/source/compiler_interface/oclc_extensions.h"
-#include "shared/source/helpers/definitions/engine_group_types.h"
+#include "shared/source/helpers/engine_group_types.h"
 
 #include "opencl/extensions/public/cl_ext_private.h"
 

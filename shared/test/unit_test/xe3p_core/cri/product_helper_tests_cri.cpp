@@ -11,7 +11,7 @@
 #include "shared/source/helpers/common_types.h"
 #include "shared/source/helpers/compiler_product_helper.h"
 #include "shared/source/helpers/constants.h"
-#include "shared/source/helpers/definitions/engine_group_types.h"
+#include "shared/source/helpers/engine_group_types.h"
 #include "shared/source/kernel/kernel_properties.h"
 #include "shared/source/os_interface/product_helper.h"
 #include "shared/source/unified_memory/unified_memory.h"

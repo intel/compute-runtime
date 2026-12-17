@@ -7,7 +7,7 @@
 
 #pragma once
 
-#include "shared/source/helpers/definitions/engine_group_types.h"
+#include "shared/source/helpers/engine_group_types.h"
 #include "shared/test/common/helpers/variable_backup.h"
 
 #include "level_zero/core/source/cmdlist/cmdlist_launch_params.h"

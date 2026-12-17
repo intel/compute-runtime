@@ -7,8 +7,8 @@
 
 #pragma once
 
-#include "shared/source/helpers/definitions/engine_group_types.h"
 #include "shared/source/helpers/device_bitfield.h"
+#include "shared/source/helpers/engine_group_types.h"
 
 #include "aubstream/engine_node.h"
 
