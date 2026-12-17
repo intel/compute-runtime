@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2023-2025 Intel Corporation
+ * Copyright (C) 2023-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -46,10 +46,6 @@ class DrmMockExtended : public DrmMock {
     ContextParamEngines<1 + maxEngineCount> receivedContextParamEngines{};
 
     int storedRetValForSetParamEngines = 0;
-
-    uint16_t closIndex = 0;
-    uint16_t maxNumWays = 32;
-    uint32_t allocNumWays = 0;
 
     uint32_t i915QuerySuccessCount = std::numeric_limits<uint32_t>::max();
 

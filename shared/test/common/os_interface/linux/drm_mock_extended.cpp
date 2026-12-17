@@ -106,38 +106,6 @@ int DrmMockExtended::handleRemainingRequests(DrmIoctl request, void *arg) {
         auto mmapArg = static_cast<GemMmapOffset *>(arg);
         mmapArg->offset = 0;
         return mmapOffsetRetVal;
-    } else if (request == DrmIoctl::gemClosReserve && (arg != nullptr)) {
-        auto closReserveArg = static_cast<prelim_drm_i915_gem_clos_reserve *>(arg);
-        this->closIndex++;
-        if (closIndex == 0) {
-            return EINVAL;
-        }
-        closReserveArg->clos_index = closIndex;
-        return 0;
-    } else if (request == DrmIoctl::gemClosFree && (arg != nullptr)) {
-        auto closFreeArg = static_cast<prelim_drm_i915_gem_clos_free *>(arg);
-        if (closFreeArg->clos_index > closIndex) {
-            return EINVAL;
-        }
-        this->closIndex--;
-        return 0;
-    } else if (request == DrmIoctl::gemCacheReserve && (arg != nullptr)) {
-        auto cacheReserveArg = static_cast<prelim_drm_i915_gem_cache_reserve *>(arg);
-        if (cacheReserveArg->clos_index > closIndex) {
-            return EINVAL;
-        }
-        const auto cacheLevel{toCacheLevel(cacheReserveArg->cache_level)};
-        auto cacheInfo = this->getCacheInfo();
-        auto maxReservationNumWays = cacheInfo ? cacheInfo->getMaxReservationNumWays(cacheLevel) : maxNumWays;
-        if (cacheReserveArg->num_ways > maxReservationNumWays) {
-            return EINVAL;
-        }
-        auto freeNumWays = maxReservationNumWays - this->allocNumWays;
-        if (cacheReserveArg->num_ways > freeNumWays) {
-            return EINVAL;
-        }
-        this->allocNumWays += cacheReserveArg->num_ways;
-        return 0;
     } else if ((request == DrmIoctl::debuggerOpen) && (arg != nullptr)) {
         auto debuggerOpen = reinterpret_cast<prelim_drm_i915_debugger_open_param *>(arg);
         inputDebuggerOpen = *debuggerOpen;

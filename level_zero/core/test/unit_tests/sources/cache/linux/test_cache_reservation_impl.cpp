@@ -52,23 +52,23 @@ class CacheReservationFixture : public DeviceFixture {
         DeviceFixture::setUp();
 
         auto &rootDeviceEnvironment{*neoDevice->executionEnvironment->rootDeviceEnvironments[0]};
-        const PRODUCT_FAMILY productFamily{rootDeviceEnvironment.getHardwareInfo()->platform.eProductFamily};
+        auto drm = std::make_unique<DrmMockExtended>(rootDeviceEnvironment);
+        mockDrm = drm.get();
+        auto ioctlHelper = std::make_unique<MockIoctlHelper>(*mockDrm);
+        mockIoctlHelper = ioctlHelper.get();
+        mockDrm->ioctlHelper = std::move(ioctlHelper);
 
-        mockDrm = new DrmMockExtended(rootDeviceEnvironment);
-        mockDrm->ioctlHelper = IoctlHelper::getI915Helper(productFamily, "2.0", *mockDrm);
-        mockDrm->ioctlHelper->initialize();
-
-        CacheReservationParameters l2CacheParameters{};
         l2CacheParameters.maxSize = 1;
         l2CacheParameters.maxNumRegions = 1;
         l2CacheParameters.maxNumWays = 2;
-        CacheReservationParameters l3CacheParameters{};
         l3CacheParameters.maxSize = 1024;
         l3CacheParameters.maxNumRegions = 1;
         l3CacheParameters.maxNumWays = 32;
-        mockDrm->cacheInfo.reset(new MockCacheInfo(*mockDrm->ioctlHelper, l2CacheParameters, l3CacheParameters));
-        rootDeviceEnvironment.osInterface.reset(new NEO::OSInterface);
-        rootDeviceEnvironment.osInterface->setDriverModel(std::unique_ptr<DriverModel>(mockDrm));
+        mockIoctlHelper->closAllocResult = CacheRegion::region1;
+        mockIoctlHelper->closAllocWaysResult = l3CacheParameters.maxNumWays;
+        mockDrm->cacheInfo = std::make_unique<MockCacheInfo>(*mockDrm->ioctlHelper, l2CacheParameters, l3CacheParameters);
+        rootDeviceEnvironment.osInterface = std::make_unique<NEO::OSInterface>();
+        rootDeviceEnvironment.osInterface->setDriverModel(std::move(drm));
         rootDeviceEnvironment.initGmm();
 
         device->cacheReservation = CacheReservation::create(*device);
@@ -79,8 +79,11 @@ class CacheReservationFixture : public DeviceFixture {
         DeviceFixture::tearDown();
     }
 
+    CacheReservationParameters l2CacheParameters{};
+    CacheReservationParameters l3CacheParameters{};
     CacheReservation *cache = nullptr;
     DrmMockExtended *mockDrm = nullptr;
+    MockIoctlHelper *mockIoctlHelper = nullptr;
 };
 
 using CacheReservationTest = Test<CacheReservationFixture>;
@@ -88,6 +91,7 @@ using CacheReservationTest = Test<CacheReservationFixture>;
 HWTEST2_F(CacheReservationTest, GivenCacheReservationSupportedWhenReservingL3CacheThenReservationIsAcquiredAndReleasedAppropriately, IsCacheReservationSupported) {
     constexpr size_t cacheLevel{3U};
     constexpr size_t cacheReservationSize{128U};
+    mockIoctlHelper->closAllocWaysResult = static_cast<uint16_t>(l3CacheParameters.maxNumWays * cacheReservationSize / l3CacheParameters.maxSize);
 
     auto result1 = cache->reserveCache(cacheLevel, cacheReservationSize);
     EXPECT_TRUE(result1);
@@ -106,6 +110,7 @@ HWTEST2_F(CacheReservationTest, GivenCacheReservationSupportedWhenReservingCache
     constexpr size_t cacheLevel{3U};
     constexpr size_t cacheReservationSize1{128U};
     constexpr size_t cacheReservationSize2{64U};
+    mockIoctlHelper->closAllocWaysResult = static_cast<uint16_t>(l3CacheParameters.maxNumWays * cacheReservationSize1 / l3CacheParameters.maxSize);
 
     auto result1 = cache->reserveCache(cacheLevel, cacheReservationSize1);
     EXPECT_TRUE(result1);
@@ -135,7 +140,8 @@ HWTEST2_F(CacheReservationTest, GivenCacheReservationSupportedWhenReservingL2Cac
     constexpr size_t cacheLevel{2U};
     constexpr size_t cacheReservationSize1{1U};
 
-    mockDrm->closIndex = 2U; // force next returned closIndex to be 3
+    mockIoctlHelper->closAllocResult = CacheRegion::region3;
+    mockIoctlHelper->closAllocWaysResult = l2CacheParameters.maxNumWays;
     auto result1 = cache->reserveCache(cacheLevel, cacheReservationSize1);
     EXPECT_TRUE(result1);
     auto cacheImpl = static_cast<MockCacheReservationImpl *>(cache);
@@ -189,7 +195,7 @@ HWTEST2_F(CacheReservationTest, GivenCacheReservationSupportedWhenCallingSetCach
 
 HWTEST2_F(CacheReservationTest, GivenCacheReservationSupportedWhenCallingSetCacheAdviceOnReservedRegionWithoutPriorCacheReservationThenReturnFalseWithoutReservingCacheRegion, IsCacheReservationSupported) {
     auto mockCacheInfo = static_cast<MockCacheInfo *>(mockDrm->cacheInfo.get());
-    mockDrm->cacheInfo.reset(new CacheInfo(*mockDrm->ioctlHelper, mockCacheInfo->l2ReservationLimits, mockCacheInfo->l3ReservationLimits));
+    mockDrm->cacheInfo = std::make_unique<CacheInfo>(*mockDrm->ioctlHelper, mockCacheInfo->l2ReservationLimits, mockCacheInfo->l3ReservationLimits);
 
     auto cacheImpl = static_cast<MockCacheReservationImpl *>(cache);
     EXPECT_EQ(CacheRegion::none, cacheImpl->reservedL3CacheRegion);
@@ -213,7 +219,7 @@ HWTEST2_F(CacheReservationTest, GivenCacheReservationSupportedWhenCallingSetCach
 
     auto result = cache->setCacheAdvice(ptr, size, cacheRegion);
     EXPECT_FALSE(result);
-    EXPECT_EQ(0u, mockDrm->closIndex);
+    EXPECT_EQ(0u, mockIoctlHelper->closAllocCalled);
     EXPECT_EQ(CacheRegion::defaultRegion, bo.peekCacheRegion());
 }
 
@@ -317,15 +323,16 @@ class L2CacheReservationFixture : public DeviceFixture {
         l2CacheParameters.maxNumWays = 2;
 
         auto &rootDeviceEnvironment{*neoDevice->executionEnvironment->rootDeviceEnvironments[0]};
-        mockDrm = new DrmMockExtended(rootDeviceEnvironment);
-        auto mockIoctlHelper{new MockIoctlHelper{*mockDrm}};
-        mockDrm->ioctlHelper.reset(mockIoctlHelper);
+        auto drm = std::make_unique<DrmMockExtended>(rootDeviceEnvironment);
+        mockDrm = drm.get();
+        auto mockIoctlHelper = std::make_unique<MockIoctlHelper>(*mockDrm);
         mockIoctlHelper->closAllocResult = CacheRegion::region3;
         mockIoctlHelper->closAllocWaysResult = l2CacheParameters.maxNumWays;
+        mockDrm->ioctlHelper = std::move(mockIoctlHelper);
 
-        mockDrm->cacheInfo.reset(new MockCacheInfo(*mockDrm->ioctlHelper, l2CacheParameters, l3CacheParameters));
-        rootDeviceEnvironment.osInterface.reset(new NEO::OSInterface);
-        rootDeviceEnvironment.osInterface->setDriverModel(std::unique_ptr<DriverModel>(mockDrm));
+        mockDrm->cacheInfo = std::make_unique<MockCacheInfo>(*mockDrm->ioctlHelper, l2CacheParameters, l3CacheParameters);
+        rootDeviceEnvironment.osInterface = std::make_unique<NEO::OSInterface>();
+        rootDeviceEnvironment.osInterface->setDriverModel(std::move(drm));
 
         device->cacheReservation = CacheReservation::create(*device);
         cache = static_cast<MockCacheReservationImpl *>(device->cacheReservation.get());
