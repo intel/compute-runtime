@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/source/os_interface/windows/wddm_allocation.h"
 #include "shared/test/common/helpers/stream_capture.h"
 #include "shared/test/common/mocks/mock_device.h"
@@ -685,12 +686,41 @@ TEST_F(DebugApiWindowsTest, givenDebugSessionInitializeCalledAndEventQueueIsNotA
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
     EXPECT_TRUE(session->moduleDebugAreaCaptured);
-    EXPECT_EQ(session->debugAreaVA, 0x12345678U);
+    EXPECT_EQ(session->moduleDebugAreaInfo.gpuVa.load(), 0x12345678U);
+    EXPECT_EQ(session->moduleDebugAreaInfo.size.load(), 0x1000U);
     EXPECT_EQ(1u, mockWddm->dbgUmdEscapeActionCalled[DBGUMD_ACTION_ATTACH_DEBUGGER]);
     EXPECT_EQ(3u, mockWddm->dbgUmdEscapeActionCalled[DBGUMD_ACTION_READ_EVENT]);
     EXPECT_EQ(1u, mockWddm->dbgUmdEscapeActionCalled[DBGUMD_ACTION_READ_ALLOCATION_DATA]);
     EXPECT_EQ(session->processId, config.pid);
     EXPECT_EQ(session->debugHandle, mockWddm->debugHandle);
+}
+
+TEST_F(DebugApiWindowsTest, givenModuleDebugAreaCapturedWhenReadingDebugScratchRegistersThenModuleDebugAreaAddressAndSizeAreReturned) {
+    zet_debug_config_t config = {};
+    config.pid = 0x1234;
+
+    mockWddm->numEvents = 1;
+    mockWddm->eventQueue[0].readEventType = DBGUMD_READ_EVENT_ALLOCATION_DATA_INFO;
+    mockWddm->eventQueue[0].eventParamsBuffer.eventParamsBuffer.ReadAdditionalAllocDataParams.NumOfDebugData = 1;
+    GFX_ALLOCATION_DEBUG_DATA_INFO *allocDebugDataInfo = reinterpret_cast<GFX_ALLOCATION_DEBUG_DATA_INFO *>(&mockWddm->eventQueue[0].eventParamsBuffer.eventParamsBuffer.ReadAdditionalAllocDataParams.DebugDataBufferPtr);
+    allocDebugDataInfo->DataType = MODULE_HEAP_DEBUG_AREA;
+
+    WddmAllocation::RegistrationData registrationData = {0xFFFF800100000000, 0x10000};
+    mockWddm->readAllocationDataOutParams.outData = &registrationData;
+    mockWddm->readAllocationDataOutParams.outDataSize = sizeof(registrationData);
+
+    auto session = std::make_unique<MockDebugSessionWindows>(config, device);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, session->initialize());
+
+    SIP::version version = {3, 0, 0};
+    initStateSaveArea(session->stateSaveAreaHeader, version, device);
+    session->ensureThreadStopped({0, 0, 0, 0}, 1u);
+
+    uint64_t scratch[2] = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, session->readRegisters({0, 0, 0, 0}, ZET_DEBUG_REGSET_TYPE_DEBUG_SCRATCH_INTEL_GPU, 0, 2, scratch));
+    auto gmmHelper = neoDevice->getGmmHelper();
+    EXPECT_EQ(gmmHelper->canonize(registrationData.gpuVirtualAddress), scratch[0]);
+    EXPECT_EQ(registrationData.size, scratch[1]);
 }
 
 TEST_F(DebugApiWindowsTest, givenDebugSessionCloseConnectionCalledWithoutInitializationThenFalseIsReturned) {
@@ -1631,14 +1661,14 @@ TEST_F(DebugApiWindowsTest, GivenModuleDebugAreaVaWhenReadingModuleDebugAreaThen
     session->debugHandle = MockDebugSessionWindows::mockDebugHandle;
     session->allContexts.insert(0x12345);
     session->moduleDebugAreaCaptured = true;
-    session->debugAreaVA = 0xABCDABCD;
+    session->moduleDebugAreaInfo.gpuVa.store(0xABCDABCD);
 
     DebugAreaHeader debugArea;
     debugArea.reserved1 = 1;
     debugArea.pgsize = uint8_t(4);
     debugArea.version = 1;
     mockWddm->srcReadBuffer = &debugArea;
-    mockWddm->srcReadBufferBaseAddress = session->debugAreaVA;
+    mockWddm->srcReadBufferBaseAddress = session->moduleDebugAreaInfo.gpuVa.load();
 
     auto retVal = session->readModuleDebugArea();
     EXPECT_TRUE(retVal);
@@ -1655,12 +1685,12 @@ TEST_F(DebugApiWindowsTest, GivenModuleDebugAreaVaWhenReadingModuleDebugAreaRetu
     session->debugHandle = MockDebugSessionWindows::mockDebugHandle;
     session->allContexts.insert(0x12345);
     session->moduleDebugAreaCaptured = true;
-    session->debugAreaVA = 0xABCDABCD;
+    session->moduleDebugAreaInfo.gpuVa.store(0xABCDABCD);
 
     DebugAreaHeader debugArea;
     debugArea.magic[0] = 'x';
     mockWddm->srcReadBuffer = &debugArea;
-    mockWddm->srcReadBufferBaseAddress = session->debugAreaVA;
+    mockWddm->srcReadBufferBaseAddress = session->moduleDebugAreaInfo.gpuVa.load();
 
     auto retVal = session->readModuleDebugArea();
     EXPECT_FALSE(retVal);

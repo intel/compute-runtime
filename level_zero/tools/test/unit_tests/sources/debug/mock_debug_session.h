@@ -122,6 +122,9 @@ struct DebugSessionMock : public L0::DebugSession {
     bool readModuleDebugArea() override {
         return true;
     }
+    DebugAreaInfo getModuleDebugAreaInfo() override {
+        return {0, 0};
+    }
 
     ze_result_t readRegistersImp(EuThread::ThreadId thread, zet_debug_regset_type_intel_gpu_t type, uint32_t start, uint32_t count, void *pRegisterValues) override {
         return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
@@ -408,6 +411,7 @@ struct MockDebugSession : public L0::DebugSessionImp {
 
     void startAsyncThread() override {}
     bool readModuleDebugArea() override { return true; }
+    DebugAreaInfo getModuleDebugAreaInfo() override { return {0, 0}; }
 
     bool getRegisterAccessProperties(EuThread::ThreadId *threadId, uint32_t *pCount, zet_debug_regset_properties_t *pRegisterSetProperties) override {
         registerAccessPropertiesCalled = true;

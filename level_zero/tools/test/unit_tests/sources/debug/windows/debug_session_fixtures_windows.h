@@ -37,7 +37,6 @@ struct MockDebugSessionWindows : DebugSessionWindows {
     using DebugSessionWindows::closeAsyncThread;
     using DebugSessionWindows::continueExecutionImp;
     using DebugSessionWindows::debugArea;
-    using DebugSessionWindows::debugAreaVA;
     using DebugSessionWindows::debugHandle;
     using DebugSessionWindows::ElfRange;
     using DebugSessionWindows::eventsToAck;
@@ -47,6 +46,7 @@ struct MockDebugSessionWindows : DebugSessionWindows {
     using DebugSessionWindows::interruptImp;
     using DebugSessionWindows::invalidHandle;
     using DebugSessionWindows::moduleDebugAreaCaptured;
+    using DebugSessionWindows::moduleDebugAreaInfo;
     using DebugSessionWindows::processId;
     using DebugSessionWindows::pushApiEvent;
     using DebugSessionWindows::readAllocationDebugData;

@@ -132,7 +132,7 @@ struct DebugSession : _zet_debug_session_handle_t {
         uint64_t gpuVa;
         uint64_t size;
     };
-    virtual DebugAreaInfo getModuleDebugAreaInfo() { return {0, 0}; }
+    virtual DebugAreaInfo getModuleDebugAreaInfo() = 0;
     virtual ze_result_t readSbaBuffer(EuThread::ThreadId threadId, NEO::SbaTrackedAddresses &sbaBuffer) = 0;
 
     void fillDevicesFromThread(ze_device_thread_t thread, std::vector<uint8_t> &devices);

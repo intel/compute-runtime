@@ -88,6 +88,9 @@ struct DebugSessionWindows : DebugSessionImp {
 
     void enqueueApiEvent(zet_debug_event_t &debugEvent) override;
     bool readModuleDebugArea() override;
+    DebugAreaInfo getModuleDebugAreaInfo() override {
+        return {this->moduleDebugAreaInfo.gpuVa.load(), this->moduleDebugAreaInfo.size.load()};
+    }
     void startAsyncThread() override;
     void closeAsyncThread();
 
@@ -125,7 +128,10 @@ struct DebugSessionWindows : DebugSessionImp {
         uint32_t size;
     };
 
-    uint64_t debugAreaVA{};
+    struct {
+        std::atomic<uint64_t> gpuVa{0};
+        std::atomic<uint64_t> size{0};
+    } moduleDebugAreaInfo;
     NEO::DebugAreaHeader debugArea{};
     std::atomic<uint64_t> stateSaveAreaVA{0};
     std::atomic<size_t> stateSaveAreaSize{0};

@@ -273,11 +273,12 @@ ze_result_t DebugSessionWindows::handleAllocationDataEvent(uint32_t seqNo, DBGUM
             return result;
         }
 
-        if (allocationDebugData->DataType == MODULE_HEAP_DEBUG_AREA) {
-            DEBUG_BREAK_IF(moduleDebugAreaCaptured && (registrationData.gpuVirtualAddress != this->debugAreaVA));
+        if (dataType == MODULE_HEAP_DEBUG_AREA) {
+            DEBUG_BREAK_IF(moduleDebugAreaCaptured && (registrationData.gpuVirtualAddress != this->moduleDebugAreaInfo.gpuVa.load() || registrationData.size != this->moduleDebugAreaInfo.size.load()));
+            this->moduleDebugAreaInfo.gpuVa.store(registrationData.gpuVirtualAddress);
+            this->moduleDebugAreaInfo.size.store(registrationData.size);
             moduleDebugAreaCaptured = true;
-            this->debugAreaVA = registrationData.gpuVirtualAddress;
-        } else if (allocationDebugData->DataType == SIP_CONTEXT_SAVE_AREA) {
+        } else if (dataType == SIP_CONTEXT_SAVE_AREA) {
             DEBUG_BREAK_IF(stateSaveAreaCaptured && (registrationData.gpuVirtualAddress != this->stateSaveAreaVA.load()));
             stateSaveAreaVA.store(registrationData.gpuVirtualAddress);
             stateSaveAreaSize.store(registrationData.size);
@@ -847,12 +848,12 @@ void DebugSessionWindows::getSbaBufferGpuVa(uint64_t &gpuVa) {
 
 bool DebugSessionWindows::readModuleDebugArea() {
 
-    uint64_t memoryHandle = 0;
-    uint64_t gpuVa = this->debugAreaVA;
-
     if (!moduleDebugAreaCaptured) {
         return false;
     }
+
+    uint64_t memoryHandle = 0;
+    uint64_t gpuVa = this->moduleDebugAreaInfo.gpuVa.load();
 
     std::unique_lock<std::mutex> lock(asyncThreadMutex);
     if (allContexts.empty()) {
