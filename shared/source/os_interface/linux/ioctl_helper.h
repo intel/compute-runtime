@@ -11,8 +11,8 @@
 #include "shared/source/helpers/topology_map.h"
 #include "shared/source/os_interface/linux/drm_debug.h"
 #include "shared/source/os_interface/linux/drm_wrappers.h"
+#include "shared/source/os_interface/linux/eudebug_interface_type.h"
 #include "shared/source/os_interface/linux/memory_unmap_function.h"
-#include "shared/source/os_interface/linux/xe/eudebug/eudebug_interface.h"
 #include "shared/source/os_interface/os_time.h"
 #include "shared/source/os_interface/user_fence.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
@@ -54,6 +54,7 @@ struct HardwareIpVersion;
 struct EngineInfo;
 struct DrmQueryTopologyData;
 struct TimeStampData;
+struct VmBindOpExtDebugData;
 
 class MemoryInfo;
 
@@ -318,8 +319,8 @@ class IoctlHelper {
     virtual uint32_t queryHwIpVersion(PRODUCT_FAMILY productFamily) { return 0; }
     virtual EuDebugInterfaceType getEuDebugInterfaceType() { return EuDebugInterfaceType::maxValue; }
     virtual bool isDrmFabricSupported() const { return false; }
-    virtual int bindAddDebugData(std::vector<VmBindOpExtDebugData> debugDataVec, uint32_t vmHandleId, VmBindExtUserFenceT *vmBindExtUserFence, bool isAdd) { return 0; };
-    virtual std::optional<std::vector<VmBindOpExtDebugData>> addDebugDataAndCreateBindOpVec(BufferObject *bo, uint32_t vmId, bool isAdd) { return std::nullopt; };
+    virtual int bindAddDebugData(std::vector<VmBindOpExtDebugData> debugDataVec, uint32_t vmHandleId, VmBindExtUserFenceT *vmBindExtUserFence, bool isAdd);
+    virtual std::optional<std::vector<VmBindOpExtDebugData>> addDebugDataAndCreateBindOpVec(BufferObject *bo, uint32_t vmId, bool isAdd);
     virtual bool requireBoChunksForLargeHostPtrs() const { return false; }
     virtual bool setContextGroupPriority(uint32_t drmContextId, uint32_t hwPriority) { return false; }
 

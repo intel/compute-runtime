@@ -10,7 +10,6 @@
 #include "shared/source/os_interface/linux/drm_debug.h"
 #include "shared/source/os_interface/linux/engine_info.h"
 #include "shared/source/os_interface/linux/ioctl_helper.h"
-#include "shared/source/os_interface/linux/xe/eudebug/eudebug_interface.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 
 #include <bitset>
@@ -18,6 +17,8 @@
 #include <optional>
 
 namespace NEO {
+
+class EuDebugInterface;
 
 namespace XeDrm {
 struct drm_xe_engine_class_instance; // NOLINT(readability-identifier-naming)

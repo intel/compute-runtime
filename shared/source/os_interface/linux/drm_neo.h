@@ -13,7 +13,6 @@
 #include "shared/source/memory_manager/definitions/engine_limits.h"
 #include "shared/source/os_interface/linux/drm_debug.h"
 #include "shared/source/os_interface/linux/drm_wrappers.h"
-#include "shared/source/os_interface/linux/xe/eudebug/eudebug_interface.h"
 #include "shared/source/os_interface/os_interface.h"
 #include "shared/source/os_interface/user_fence.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
@@ -45,6 +44,7 @@ constexpr uint32_t chunkingModeDevice = 2;
 enum class AllocationType;
 enum class CachePolicy : uint32_t;
 enum class CacheRegion : uint16_t;
+enum class EuDebugInterfaceType : uint32_t;
 enum class SubmissionStatus : uint32_t;
 
 class BufferObject;

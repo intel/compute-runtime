@@ -6,17 +6,14 @@
  */
 
 #pragma once
+
+#include "shared/source/os_interface/linux/eudebug_interface_type.h"
 #include "shared/source/os_interface/linux/xe/eudebug/eudebug_wrappers.h"
 
 #include <memory>
 #include <string>
 namespace NEO {
 
-enum class EuDebugInterfaceType : uint32_t {
-    upstream,
-    prelim,
-    maxValue
-};
 class EuDebugInterface {
   public:
     static std::unique_ptr<EuDebugInterface> create(const std::string &sysFsPciPath);

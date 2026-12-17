@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include "shared/source/os_interface/linux/xe/eudebug/eudebug_wrappers.h"
 #include "shared/source/os_interface/linux/xe/ioctl_helper_xe.h"
 #include "shared/source/os_interface/linux/xe/xe_log_helper.h"
 

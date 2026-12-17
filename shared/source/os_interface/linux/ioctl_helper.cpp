@@ -21,6 +21,7 @@
 #include "shared/source/os_interface/linux/file_descriptor.h"
 #include "shared/source/os_interface/linux/os_context_linux.h"
 #include "shared/source/os_interface/linux/sys_calls.h"
+#include "shared/source/os_interface/linux/xe/eudebug/eudebug_wrappers.h"
 
 #include "drm.h"
 
@@ -28,6 +29,14 @@
 #include <sstream>
 
 namespace NEO {
+
+int IoctlHelper::bindAddDebugData(std::vector<VmBindOpExtDebugData> debugDataVec, uint32_t vmHandleId, VmBindExtUserFenceT *vmBindExtUserFence, bool isAdd) {
+    return 0;
+}
+
+std::optional<std::vector<VmBindOpExtDebugData>> IoctlHelper::addDebugDataAndCreateBindOpVec(BufferObject *bo, uint32_t vmId, bool isAdd) {
+    return std::nullopt;
+}
 
 void IoctlHelper::setExternalContext(ExternalCtx *ctx) {
     externalCtx = ctx;
