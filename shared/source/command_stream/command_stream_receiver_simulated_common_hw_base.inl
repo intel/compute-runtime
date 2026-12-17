@@ -45,9 +45,7 @@ void CommandStreamReceiverSimulatedCommonHw<GfxFamily>::setupContext(OsContext &
         flags |= aub_stream::hardwareContextFlags::lowPriority;
     }
 
-    if (aubManager) {
-        hardwareContextController = std::make_unique<HardwareContextController>(*aubManager, osContext, flags);
-    }
+    hardwareContextController = std::make_unique<HardwareContextController>(osContext, flags);
 }
 
 template <typename GfxFamily>
@@ -128,11 +126,9 @@ CommandStreamReceiverSimulatedCommonHw<GfxFamily>::CommandStreamReceiverSimulate
 }
 template <typename GfxFamily>
 CommandStreamReceiverSimulatedCommonHw<GfxFamily>::~CommandStreamReceiverSimulatedCommonHw() {
-    if (aubManager) {
-        if (hardwareContextController) {
-            for (auto &hardwareContext : hardwareContextController->hardwareContexts) {
-                aubManager->releaseHardwareContext(hardwareContext.release());
-            }
+    if (hardwareContextController) {
+        for (auto &hardwareContext : hardwareContextController->hardwareContexts) {
+            aubManager->releaseHardwareContext(hardwareContext.release());
         }
     }
 }

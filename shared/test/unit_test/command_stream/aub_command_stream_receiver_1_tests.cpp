@@ -219,7 +219,7 @@ HWTEST_F(AubCommandStreamReceiverTests, givenAubCommandStreamReceiverInSubCaptur
     ResidencyContainer allocationsForResidency = {&allocation};
     aubCsr->processResidency(allocationsForResidency, 0u);
 
-    EXPECT_FALSE(aubCsr->writeMemoryCalled);
+    EXPECT_FALSE(aubCsr->writeMemoryGfxAllocCalled);
 }
 
 HWTEST_F(AubCommandStreamReceiverTests, givenAubCsrAndResidentAllocationWhenProcessResidencyIsCalledThenWriteMemoryIsCalledOnResidentAllocations) {
@@ -281,7 +281,7 @@ HWTEST_F(AubCommandStreamReceiverTests, givenAubCommandStreamReceiverInSubCaptur
     ResidencyContainer allocationsForResidency = {&allocation};
     aubCsr->processResidency(allocationsForResidency, 0u);
 
-    EXPECT_FALSE(aubCsr->writeMemoryCalled);
+    EXPECT_FALSE(*aubCsr->writeMemoryWithAubManagerCalled);
 }
 
 HWTEST_F(AubCommandStreamReceiverTests, givenAubCommandStreamReceiverInSubCaptureModeWhenFlushIsCalledButSubCaptureIsDisabledThenItShouldntInitializeEngineInfo) {

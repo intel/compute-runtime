@@ -12,7 +12,6 @@
 #include "shared/source/helpers/flat_batch_buffer_helper.h"
 #include "shared/source/helpers/hardware_context_controller.h"
 #include "shared/source/helpers/neo_driver_version.h"
-#include "shared/source/memory_manager/page_table.h"
 #include "shared/source/os_interface/os_context.h"
 #include "shared/source/os_interface/os_inc_base.h"
 #include "shared/test/common/fixtures/aub_command_stream_receiver_fixture.h"
@@ -423,21 +422,6 @@ HWTEST_F(AubFileStreamTests, givenImportedAllocationWhenWriteMemoryIsCalledForCh
     EXPECT_FALSE(*aubCsr.writeMemoryWithAubManagerCalled);
 }
 
-HWTEST_F(AubFileStreamTests, givenAubCsrWithoutAubManagerWhenWritingAllocationChunkToSimulationThenAllocationIsMadeAubWritableAndWritten) {
-    MockOsContext osContext(0, EngineDescriptorHelper::getDefaultDescriptor());
-    MockAubCsr<FamilyType> aubCsr("", true, *pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
-    aubCsr.aubManager = nullptr;
-    aubCsr.setupContext(osContext);
-
-    MockGraphicsAllocation allocation(reinterpret_cast<void *>(0x1000), 0x1000);
-    aubCsr.setAubWritable(false, allocation);
-
-    aubCsr.writeAllocationChunkToSimulation(allocation, MemoryConstants::cacheLineSize, MemoryConstants::cacheLineSize);
-
-    EXPECT_TRUE(aubCsr.isAubWritable(allocation));
-    EXPECT_TRUE(aubCsr.lockStreamCalled);
-}
-
 HWTEST_F(AubFileStreamTests, givenAubCommandStreamReceiverWhenExpectMemoryEqualIsCalledThenItShouldCallTheExpectedHwContextFunctions) {
     MockAubCsr<FamilyType> aubCsr("", true, *pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
     MockOsContext osContext(0, EngineDescriptorHelper::getDefaultDescriptor());
@@ -482,8 +466,6 @@ HWTEST_F(AubFileStreamTests, givenAubCommandStreamReceiverWithAubManagerWhenInit
 
     std::string commentWithDriverVersion = "driver version: " + std::string(driverVersion);
     EXPECT_EQ(mockAubManager->receivedComments, commentWithDriverVersion);
-
-    aubCsr.aubManager = nullptr;
 }
 
 HWTEST_F(AubFileStreamTests, givenDisabledGeneratingPerProcessAubNameAndAubCommandStreamReceiverWhenCreateFullFilePathIsCalledThenFileNameIsExtendedWithRootDeviceIndex) {

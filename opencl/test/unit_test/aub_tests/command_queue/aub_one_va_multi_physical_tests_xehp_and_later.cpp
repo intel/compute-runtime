@@ -1,10 +1,11 @@
 /*
- * Copyright (C) 2022-2025 Intel Corporation
+ * Copyright (C) 2022-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
  */
 
+#include "shared/source/helpers/aligned_memory.h"
 #include "shared/test/common/test_macros/hw_test.h"
 #include "shared/test/common/tests_configuration.h"
 #include "shared/test/common/utilities/base_object_utils.h"

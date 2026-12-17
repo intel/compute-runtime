@@ -13,9 +13,6 @@
 #include <mutex>
 
 namespace NEO {
-class PDPE;
-class PML4;
-
 class AubSubCaptureManager;
 
 template <typename GfxFamily>
@@ -42,9 +39,8 @@ class AUBCommandStreamReceiverHw : public CommandStreamReceiverSimulatedHw<GfxFa
     void makeResidentExternal(AllocationView &allocationView);
     void makeNonResidentExternal(uint64_t gpuAddress);
 
-    void writeMemory(uint64_t gpuAddress, void *cpuAddress, size_t size, uint32_t memoryBank, uint64_t entryBits) override;
     bool writeMemory(GraphicsAllocation &gfxAllocation, bool isChunkCopy, uint64_t gpuVaChunkOffset, size_t chunkSize) override;
-    bool isChunkCopySupportedForSimulation() const override { return aubManager != nullptr; }
+    bool isChunkCopySupportedForSimulation() const override { return true; }
     void setWritableForSimulation(bool writable, GraphicsAllocation &gfxAllocation) override {
         this->setAubWritable(writable, gfxAllocation);
     }
@@ -94,8 +90,6 @@ class AUBCommandStreamReceiverHw : public CommandStreamReceiverSimulatedHw<GfxFa
     std::unique_ptr<AubSubCaptureManager> subCaptureManager;
     bool standalone;
 
-    std::unique_ptr<std::conditional<is64bit, PML4, PDPE>::type> ppgtt;
-    std::unique_ptr<PDPE> ggtt;
     uint32_t getGUCWorkQueueItemHeader();
 
     CommandStreamReceiverType getType() const override {

@@ -9,7 +9,6 @@
 #include "shared/source/command_stream/command_stream_receiver_simulated_hw.h"
 #include "shared/source/command_stream/tbx_command_stream_receiver.h"
 #include "shared/source/command_stream/wait_status.h"
-#include "shared/source/memory_manager/page_table.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 
 #include <array>
@@ -70,7 +69,6 @@ class TbxCommandStreamReceiverHw : public CommandStreamReceiverSimulatedHw<GfxFa
 
     void processEviction() override;
     SubmissionStatus processResidency(ResidencyContainer &allocationsForResidency, uint32_t handleId) override;
-    void writeMemory(uint64_t gpuAddress, void *cpuAddress, size_t size, uint32_t memoryBank, uint64_t entryBits) override;
     bool writeMemory(GraphicsAllocation &gfxAllocation, bool isChunkCopy, uint64_t gpuVaChunkOffset, size_t chunkSize) override;
     bool isChunkCopySupportedForSimulation() const override { return true; }
     void setWritableForSimulation(bool writable, GraphicsAllocation &gfxAllocation) override {
@@ -116,10 +114,6 @@ class TbxCommandStreamReceiverHw : public CommandStreamReceiverSimulatedHw<GfxFa
 
     std::unique_ptr<AubSubCaptureManager> subCaptureManager;
     bool streamInitialized = false;
-
-    std::unique_ptr<PhysicalAddressAllocator> physicalAddressAllocator;
-    std::unique_ptr<std::conditional<is64bit, PML4, PDPE>::type> ppgtt;
-    std::unique_ptr<PDPE> ggtt;
 
     std::set<GraphicsAllocation *> allocationsForDownload = {};
 

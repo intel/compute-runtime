@@ -40,7 +40,6 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
-#include <type_traits>
 
 namespace NEO {
 
@@ -57,17 +56,13 @@ TbxCommandStreamReceiverHw<GfxFamily>::TbxCommandStreamReceiverHw(ExecutionEnvir
 
     forceSkipResourceCleanupRequired = true;
 
-    const auto &releaseHelper = executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->getReleaseHelper();
-    physicalAddressAllocator.reset(this->createPhysicalAddressAllocator(&this->peekHwInfo(), releaseHelper));
     executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->initAubCenter(this->localMemoryEnabled, "", this->getType());
     simulationAubCenter = executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->aubCenter.get();
     UNRECOVERABLE_IF(nullptr == simulationAubCenter);
 
     aubManager = simulationAubCenter->getAubManager();
+    UNRECOVERABLE_IF(nullptr == aubManager);
     allocationMemorySharedWithSimulator = simulationAubCenter->isAllocationMemorySharedWithSimulator();
-
-    ppgtt = std::make_unique<std::conditional<is64bit, PML4, PDPE>::type>(physicalAddressAllocator.get());
-    ggtt = std::make_unique<PDPE>(physicalAddressAllocator.get());
 
     this->downloadAllocationImpl = [this](GraphicsAllocation &graphicsAllocation, uint64_t chunkOffset, size_t chunkSize) {
         this->downloadAllocationChunkTbx(graphicsAllocation, chunkOffset, chunkSize);
@@ -271,13 +266,11 @@ CommandStreamReceiver *TbxCommandStreamReceiverHw<GfxFamily>::create(const std::
             csr->subCaptureManager = std::make_unique<AubSubCaptureManager>(fullName, *subCaptureCommon, ApiSpecificConfig::getRegistryPath());
         }
 
-        if (csr->aubManager) {
-            if (!csr->aubManager->isOpen()) {
-                const auto aubFilePath = csr->subCaptureManager ? csr->subCaptureManager->getSubCaptureFileName("") : fullName;
-                AUBCommandStreamReceiver::createDirectoriesForFilePath(aubFilePath);
-                csr->aubManager->open(aubFilePath);
-                UNRECOVERABLE_IF(!csr->aubManager->isOpen());
-            }
+        if (!csr->aubManager->isOpen()) {
+            const auto aubFilePath = csr->subCaptureManager ? csr->subCaptureManager->getSubCaptureFileName("") : fullName;
+            AUBCommandStreamReceiver::createDirectoriesForFilePath(aubFilePath);
+            csr->aubManager->open(aubFilePath);
+            UNRECOVERABLE_IF(!csr->aubManager->isOpen());
         }
     } else {
         csr = new TbxCommandStreamReceiverHw<GfxFamily>(executionEnvironment, rootDeviceIndex, deviceBitfield);
@@ -288,9 +281,7 @@ CommandStreamReceiver *TbxCommandStreamReceiverHw<GfxFamily>::create(const std::
 template <typename GfxFamily>
 SubmissionStatus TbxCommandStreamReceiverHw<GfxFamily>::flush(BatchBuffer &batchBuffer, ResidencyContainer &allocationsForResidency) {
     if (subCaptureManager) {
-        if (aubManager) {
-            aubManager->pause(false);
-        }
+        aubManager->pause(false);
     }
 
     initializeEngine();
@@ -315,14 +306,12 @@ SubmissionStatus TbxCommandStreamReceiverHw<GfxFamily>::flush(BatchBuffer &batch
     processResidency(allocationsForResidency, 0u);
 
     if (subCaptureManager) {
-        if (aubManager) {
-            auto status = subCaptureManager->getSubCaptureStatus();
-            if (!status.wasActiveInPreviousEnqueue && status.isActive) {
-                overrideRingHead = true;
-            }
-            if (!status.wasActiveInPreviousEnqueue && !status.isActive) {
-                aubManager->pause(true);
-            }
+        auto status = subCaptureManager->getSubCaptureStatus();
+        if (!status.wasActiveInPreviousEnqueue && status.isActive) {
+            overrideRingHead = true;
+        }
+        if (!status.wasActiveInPreviousEnqueue && !status.isActive) {
+            aubManager->pause(true);
         }
     }
 
@@ -366,11 +355,6 @@ void TbxCommandStreamReceiverHw<GfxFamily>::pollForCompletion(bool skipTaskCount
 }
 
 template <typename GfxFamily>
-void TbxCommandStreamReceiverHw<GfxFamily>::writeMemory(uint64_t gpuAddress, void *cpuAddress, size_t size, uint32_t memoryBank, uint64_t entryBits) {
-    UNRECOVERABLE_IF(!isEngineInitialized);
-}
-
-template <typename GfxFamily>
 bool TbxCommandStreamReceiverHw<GfxFamily>::writeMemory(GraphicsAllocation &gfxAllocation, bool isChunkCopy, uint64_t gpuVaChunkOffset, size_t chunkSize) {
     uint64_t gpuAddress;
     void *cpuAddress;
@@ -391,16 +375,7 @@ bool TbxCommandStreamReceiverHw<GfxFamily>::writeMemory(GraphicsAllocation &gfxA
 
     initializeEngine();
 
-    if (aubManager) {
-        this->writeAllocationWithAubManager(gfxAllocation, isChunkCopy, gpuVaChunkOffset, chunkSize);
-    } else {
-        if (isChunkCopy) {
-            gpuAddress += gpuVaChunkOffset;
-            cpuAddress = ptrOffset(cpuAddress, static_cast<uintptr_t>(gpuVaChunkOffset));
-            size = chunkSize;
-        }
-        writeMemory(gpuAddress, cpuAddress, size, this->getMemoryBank(&gfxAllocation), this->getPPGTTAdditionalBits(&gfxAllocation));
-    }
+    this->writeAllocationWithAubManager(gfxAllocation, isChunkCopy, gpuVaChunkOffset, chunkSize);
 
     if (AubHelper::isOneTimeAubWritableAllocationType(allocType)) {
         this->setTbxWritable(false, gfxAllocation);

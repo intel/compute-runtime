@@ -12,6 +12,7 @@
 #include "shared/source/command_stream/tbx_command_stream_receiver_hw.h"
 #include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
+#include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/engine_node_helper.h"
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/hardware_context_controller.h"
@@ -952,23 +953,6 @@ HWTEST_F(TbxCommandSteamSimpleTest, givenSubmissionNotCompletedWithinTimeoutWhen
     EXPECT_EQ(expectedDownloadedAllocations, downloadedAllocations);
     std::set<GraphicsAllocation *> expectedAllocationsForDownload = {&completedAllocation, &submittedAllocation, &laterSubmittedAllocation, &unusedAllocation};
     EXPECT_EQ(expectedAllocationsForDownload, tbxCsr.allocationsForDownload);
-}
-
-HWTEST_F(TbxCommandSteamSimpleTest, whenTbxCommandStreamReceiverIsCreatedThenPPGTTAndGGTTCreatedHavePhysicalAddressAllocatorSet) {
-    MockTbxCsr<FamilyType> tbxCsr(*pDevice->executionEnvironment, pDevice->getDeviceBitfield());
-
-    uintptr_t address = 0x20000;
-    auto physicalAddress = tbxCsr.ppgtt->map(address, MemoryConstants::pageSize, 0, MemoryBanks::mainBank);
-    EXPECT_NE(0u, physicalAddress);
-
-    physicalAddress = tbxCsr.ggtt->map(address, MemoryConstants::pageSize, 0, MemoryBanks::mainBank);
-    EXPECT_NE(0u, physicalAddress);
-}
-
-HWTEST_F(TbxCommandSteamSimpleTest, givenTbxCommandStreamReceiverWhenPhysicalAddressAllocatorIsCreatedThenItIsNotNull) {
-    MockTbxCsr<FamilyType> tbxCsr(*pDevice->executionEnvironment, pDevice->getDeviceBitfield());
-    std::unique_ptr<PhysicalAddressAllocator> allocator(tbxCsr.createPhysicalAddressAllocator(&hardwareInfo, pDevice->getReleaseHelper()));
-    ASSERT_NE(nullptr, allocator);
 }
 
 HWTEST_F(TbxCommandStreamTests, givenTbxCommandStreamReceiverWhenFlushIsCalledThenItShouldCallTheExpectedHwContextFunctions) {

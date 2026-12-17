@@ -30,60 +30,6 @@ using namespace NEO;
 
 using CommandStreamSimulatedTests = GfxCoreHelperTest;
 
-HWTEST_F(CommandStreamSimulatedTests, givenLocalMemoryAndAllocationWithStorageInfoNonZeroWhenMemoryBankIsQueriedThenBankForAllocationDeviceIsReturned) {
-    ExecutionEnvironment executionEnvironment;
-    hardwareInfo.featureTable.flags.ftrLocalMemory = true;
-    executionEnvironment.prepareRootDeviceEnvironments(1);
-    executionEnvironment.rootDeviceEnvironments[0]->setHwInfoAndInitHelpers(&hardwareInfo);
-    executionEnvironment.initializeMemoryManager();
-
-    MemoryAllocation allocation(0, 1u /*num gmms*/, AllocationType::unknown, nullptr, reinterpret_cast<void *>(0x1000), 0x1000u,
-                                MemoryConstants::pageSize, 0, MemoryPool::localMemory, false, MemoryManager::maxOsContextCount);
-    allocation.storageInfo.memoryBanks = 0x2u;
-
-    auto csr = std::make_unique<MockSimulatedCsrHw<FamilyType>>(executionEnvironment, 0, 1);
-
-    if (csr->localMemoryEnabled) {
-        auto bank = csr->getMemoryBank(&allocation);
-        EXPECT_EQ(MemoryBanks::getBankForLocalMemory(1), bank);
-    }
-}
-
-HWTEST_F(CommandStreamSimulatedTests, givenLocalMemoryAndNonLocalMemoryAllocationWithStorageInfoNonZeroWhenMemoryBankIsQueriedThenMainBankIsReturned) {
-    ExecutionEnvironment executionEnvironment;
-    hardwareInfo.featureTable.flags.ftrLocalMemory = true;
-    executionEnvironment.prepareRootDeviceEnvironments(1);
-    executionEnvironment.rootDeviceEnvironments[0]->setHwInfoAndInitHelpers(&hardwareInfo);
-
-    executionEnvironment.initializeMemoryManager();
-    MemoryAllocation allocation(0, 1u /*num gmms*/, AllocationType::unknown, nullptr, reinterpret_cast<void *>(0x1000), 0x1000u,
-                                MemoryConstants::pageSize, 0, MemoryPool::system4KBPages, false, MemoryManager::maxOsContextCount);
-    allocation.storageInfo.memoryBanks = 0x2u;
-
-    auto csr = std::make_unique<MockSimulatedCsrHw<FamilyType>>(executionEnvironment, 0, 1);
-    auto bank = csr->getMemoryBank(&allocation);
-    EXPECT_EQ(MemoryBanks::mainBank, bank);
-}
-
-HWTEST_F(CommandStreamSimulatedTests, givenLocalMemoryAndAllocationWithStorageInfoZeroWhenMemoryBankIsQueriedThenBankForCsrIsReturned) {
-    ExecutionEnvironment executionEnvironment;
-    hardwareInfo.featureTable.flags.ftrLocalMemory = true;
-    executionEnvironment.prepareRootDeviceEnvironments(1);
-    executionEnvironment.rootDeviceEnvironments[0]->setHwInfoAndInitHelpers(&hardwareInfo);
-    executionEnvironment.initializeMemoryManager();
-
-    MemoryAllocation allocation(0, 1u /*num gmms*/, AllocationType::unknown, nullptr, reinterpret_cast<void *>(0x1000), 0x1000u,
-                                MemoryConstants::pageSize, 0, MemoryPool::localMemory, false, MemoryManager::maxOsContextCount);
-    allocation.storageInfo.memoryBanks = 0x0u;
-
-    DeviceBitfield deviceBitfield(0b100);
-    auto csr = std::make_unique<MockSimulatedCsrHw<FamilyType>>(executionEnvironment, 0, deviceBitfield);
-    auto osContext = executionEnvironment.memoryManager->createAndRegisterOsContext(csr.get(), EngineDescriptorHelper::getDefaultDescriptor(deviceBitfield));
-    csr->setupContext(*osContext);
-    auto bank = csr->getMemoryBank(&allocation);
-    EXPECT_EQ(MemoryBanks::getBankForLocalMemory(2), bank);
-}
-
 HWTEST_F(CommandStreamSimulatedTests, givenLocalMemoryAndNonLocalMemoryAllocationWithStorageInfoNonZeroWhenMemoryBanksBitfieldIsQueriedThenBanksBitfieldForSystemMemoryIsReturned) {
     ExecutionEnvironment executionEnvironment;
     hardwareInfo.featureTable.flags.ftrLocalMemory = true;
@@ -196,31 +142,6 @@ HWTEST_F(CommandStreamSimulatedTests, givenLocalMemoryAndAllocationWithStorageIn
     auto banksBitfield = csr->getMemoryBanksBitfield(&allocation);
     EXPECT_EQ(1u, banksBitfield.count());
     EXPECT_TRUE(banksBitfield.test(deviceIndex));
-}
-
-HWTEST_F(CommandStreamSimulatedTests, givenMultipleBitsInStorageInfoWhenQueryingDeviceIndexThenLowestDeviceIndexIsReturned) {
-    StorageInfo storageInfo;
-
-    storageInfo.memoryBanks = {1u | (1u << 2u)};
-    auto deviceIndex = CommandStreamReceiverSimulatedHw<FamilyType>::getDeviceIndexFromStorageInfo(storageInfo);
-    EXPECT_EQ(0u, deviceIndex);
-
-    storageInfo.memoryBanks = (1u << 2u) | (1u << 3u);
-
-    deviceIndex = CommandStreamReceiverSimulatedHw<FamilyType>::getDeviceIndexFromStorageInfo(storageInfo);
-    EXPECT_EQ(2u, deviceIndex);
-}
-
-HWTEST_F(CommandStreamSimulatedTests, givenSingleBitInStorageInfoWhenQueryingDeviceIndexThenCorrectDeviceIndexIsReturned) {
-
-    StorageInfo storageInfo;
-
-    for (uint32_t i = 0; i < 4u; i++) {
-        storageInfo.memoryBanks.reset();
-        storageInfo.memoryBanks.set(i);
-        auto deviceIndex = CommandStreamReceiverSimulatedHw<FamilyType>::getDeviceIndexFromStorageInfo(storageInfo);
-        EXPECT_EQ(i, deviceIndex);
-    }
 }
 
 HWTEST_F(CommandStreamSimulatedTests, givenSimulatedCommandStreamReceiverWhenCloningPageTableIsRequiredThenAubManagerIsUsedForWriteMemory) {
@@ -343,7 +264,7 @@ HWTEST_F(CommandStreamSimulatedTests, givenTileInstancedAllocationWhenWriteMemor
     auto csr = std::make_unique<MockSimulatedCsrHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
     csr->aubManager = mockManager.get();
     MockOsContext osContext(0, EngineDescriptorHelper::getDefaultDescriptor(0b11));
-    csr->hardwareContextController = std::make_unique<HardwareContextController>(*mockManager, osContext, 0);
+    csr->hardwareContextController = std::make_unique<HardwareContextController>(osContext, 0);
     csr->hardwareContextController->createHardwareContexts(*mockManager);
     auto firstMockHardwareContext = static_cast<MockHardwareContext *>(csr->hardwareContextController->hardwareContexts[0].get());
     auto secondMockHardwareContext = static_cast<MockHardwareContext *>(csr->hardwareContextController->hardwareContexts[1].get());
@@ -370,7 +291,7 @@ HWTEST_F(CommandStreamSimulatedTests, givenCompressedTileInstancedAllocationWhen
     auto csr = std::make_unique<MockSimulatedCsrHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
     csr->aubManager = mockManager.get();
     MockOsContext osContext(0, EngineDescriptorHelper::getDefaultDescriptor(0b11));
-    csr->hardwareContextController = std::make_unique<HardwareContextController>(*mockManager, osContext, 0);
+    csr->hardwareContextController = std::make_unique<HardwareContextController>(osContext, 0);
     csr->hardwareContextController->createHardwareContexts(*mockManager);
     auto firstMockHardwareContext = static_cast<MockHardwareContext *>(csr->hardwareContextController->hardwareContexts[0].get());
     firstMockHardwareContext->storeAllocationParams = true;
@@ -413,7 +334,7 @@ HWTEST_F(CommandStreamSimulatedTests, givenUncachedTileInstancedAllocationWhenWr
     auto csr = std::make_unique<MockSimulatedCsrHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
     csr->aubManager = mockManager.get();
     MockOsContext osContext(0, EngineDescriptorHelper::getDefaultDescriptor(0b11));
-    csr->hardwareContextController = std::make_unique<HardwareContextController>(*mockManager, osContext, 0);
+    csr->hardwareContextController = std::make_unique<HardwareContextController>(osContext, 0);
     csr->hardwareContextController->createHardwareContexts(*mockManager);
     auto firstMockHardwareContext = static_cast<MockHardwareContext *>(csr->hardwareContextController->hardwareContexts[0].get());
     firstMockHardwareContext->storeAllocationParams = true;
@@ -456,7 +377,7 @@ HWTEST_F(CommandStreamSimulatedTests, givenTileInstancedAllocationWithMissingMem
     auto csr = std::make_unique<MockSimulatedCsrHw<FamilyType>>(*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield());
     csr->aubManager = mockManager.get();
     MockOsContext osContext(0, EngineDescriptorHelper::getDefaultDescriptor(0b11));
-    csr->hardwareContextController = std::make_unique<HardwareContextController>(*mockManager, osContext, 0);
+    csr->hardwareContextController = std::make_unique<HardwareContextController>(osContext, 0);
     csr->hardwareContextController->createHardwareContexts(*mockManager);
     auto firstMockHardwareContext = static_cast<MockHardwareContext *>(csr->hardwareContextController->hardwareContexts[0].get());
     auto secondMockHardwareContext = static_cast<MockHardwareContext *>(csr->hardwareContextController->hardwareContexts[1].get());
@@ -495,7 +416,7 @@ HWTEST_F(CommandStreamSimulatedTests, givenSpecificMemoryPoolAllocationWhenWrite
     csr->aubManager = mockManager.get();
 
     MockOsContext osContext(0, EngineDescriptorHelper::getDefaultDescriptor());
-    csr->hardwareContextController = std::make_unique<HardwareContextController>(*mockManager, osContext, 0);
+    csr->hardwareContextController = std::make_unique<HardwareContextController>(osContext, 0);
     csr->setupContext(osContext);
     csr->initializeEngine();
     auto mockHardwareContext = static_cast<MockHardwareContext *>(csr->hardwareContextController->hardwareContexts[0].get());

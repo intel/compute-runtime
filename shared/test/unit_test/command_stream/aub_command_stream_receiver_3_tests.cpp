@@ -168,7 +168,7 @@ TEST_F(HardwareContextContainerTests, givenOsContextWithMultipleDevicesSupported
     MockAubManager aubManager;
     MockOsContext osContext(1, EngineDescriptorHelper::getDefaultDescriptor(0b11));
 
-    HardwareContextController hwContextControler(aubManager, osContext, 0);
+    HardwareContextController hwContextControler(osContext, 0);
     hwContextControler.createHardwareContexts(aubManager);
 
     EXPECT_EQ(2u, hwContextControler.hardwareContexts.size());
@@ -185,7 +185,7 @@ TEST_F(HardwareContextContainerTests, givenAdditionalMmioListWhenInitializingHwC
 
     MockAubManager aubManager;
     MockOsContext osContext(1, EngineDescriptorHelper::getDefaultDescriptor(0b11));
-    HardwareContextController hwContextContainer(aubManager, osContext, 0);
+    HardwareContextController hwContextContainer(osContext, 0);
     hwContextContainer.createHardwareContexts(aubManager);
     ASSERT_EQ(2u, hwContextContainer.hardwareContexts.size());
 
@@ -204,7 +204,7 @@ TEST_F(HardwareContextContainerTests, givenAdditionalMmioListWhenInitializingHwC
 TEST_F(HardwareContextContainerTests, givenNoAdditionalMmioListWhenInitializingHwContextsThenNoMmioIsWritten) {
     MockAubManager aubManager;
     MockOsContext osContext(1, EngineDescriptorHelper::getDefaultDescriptor());
-    HardwareContextController hwContextContainer(aubManager, osContext, 0);
+    HardwareContextController hwContextContainer(osContext, 0);
     hwContextContainer.createHardwareContexts(aubManager);
 
     hwContextContainer.initialize();
@@ -217,7 +217,7 @@ TEST_F(HardwareContextContainerTests, givenNoAdditionalMmioListWhenInitializingH
 TEST_F(HardwareContextContainerTests, givenSingleHwContextWhenSubmitMethodIsCalledOnHwContextControllerThenSubmitIsCalled) {
     MockAubManager aubManager;
     MockOsContext osContext(1, EngineDescriptorHelper::getDefaultDescriptor());
-    HardwareContextController hwContextContainer(aubManager, osContext, 0);
+    HardwareContextController hwContextContainer(osContext, 0);
     EXPECT_EQ(0u, hwContextContainer.hardwareContexts.size());
     hwContextContainer.createHardwareContexts(aubManager);
     EXPECT_EQ(1u, hwContextContainer.hardwareContexts.size());
@@ -236,7 +236,7 @@ TEST_F(HardwareContextContainerTests, givenSingleHwContextWhenSubmitMethodIsCall
 TEST_F(HardwareContextContainerTests, givenSingleHwContextWhenWriteMemoryIsCalledThenWholeMemoryBanksArePassed) {
     MockAubManager aubManager;
     MockOsContext osContext(1, EngineDescriptorHelper::getDefaultDescriptor());
-    HardwareContextController hwContextContainer(aubManager, osContext, 0);
+    HardwareContextController hwContextContainer(osContext, 0);
     hwContextContainer.createHardwareContexts(aubManager);
     EXPECT_EQ(1u, hwContextContainer.hardwareContexts.size());
 
@@ -252,7 +252,7 @@ TEST_F(HardwareContextContainerTests, givenSingleHwContextWhenWriteMemoryIsCalle
 TEST_F(HardwareContextContainerTests, givenMultipleHwContextWhenSingleMethodIsCalledThenUseAllContexts) {
     MockAubManager aubManager;
     MockOsContext osContext(1, EngineDescriptorHelper::getDefaultDescriptor(0b11));
-    HardwareContextController hwContextContainer(aubManager, osContext, 0);
+    HardwareContextController hwContextContainer(osContext, 0);
     EXPECT_EQ(0u, hwContextContainer.hardwareContexts.size());
     hwContextContainer.createHardwareContexts(aubManager);
     EXPECT_EQ(2u, hwContextContainer.hardwareContexts.size());
@@ -296,7 +296,7 @@ TEST_F(HardwareContextContainerTests, givenMultipleHwContextWhenSingleMethodIsCa
 TEST_F(HardwareContextContainerTests, givenActiveAndInactiveHwContextsWhenResubmitInactiveContextsIsCalledThenOnlyInactiveContextIsResubmitted) {
     MockAubManager aubManager;
     MockOsContext osContext(1, EngineDescriptorHelper::getDefaultDescriptor(0b11));
-    HardwareContextController hwContextContainer(aubManager, osContext, 0);
+    HardwareContextController hwContextContainer(osContext, 0);
     hwContextContainer.createHardwareContexts(aubManager);
     ASSERT_EQ(2u, hwContextContainer.hardwareContexts.size());
 
@@ -314,7 +314,7 @@ TEST_F(HardwareContextContainerTests, givenActiveAndInactiveHwContextsWhenResubm
 TEST_F(HardwareContextContainerTests, givenHwContextWhenWriteMMIOIsCalledThenUseFirstContext) {
     MockAubManager aubManager;
     MockOsContext osContext(1, EngineDescriptorHelper::getDefaultDescriptor());
-    HardwareContextController hwContextContainer(aubManager, osContext, 0);
+    HardwareContextController hwContextContainer(osContext, 0);
     EXPECT_EQ(0u, hwContextContainer.hardwareContexts.size());
     hwContextContainer.createHardwareContexts(aubManager);
     EXPECT_EQ(1u, hwContextContainer.hardwareContexts.size());
@@ -331,7 +331,7 @@ TEST_F(HardwareContextContainerTests, givenHwContextWhenWriteMMIOIsCalledThenUse
 TEST_F(HardwareContextContainerTests, givenMultipleHwContextWhenSingleMethodIsCalledThenUseFirstContext) {
     MockAubManager aubManager;
     MockOsContext osContext(1, EngineDescriptorHelper::getDefaultDescriptor(0b11));
-    HardwareContextController hwContextContainer(aubManager, osContext, 0);
+    HardwareContextController hwContextContainer(osContext, 0);
     hwContextContainer.createHardwareContexts(aubManager);
     EXPECT_EQ(2u, hwContextContainer.hardwareContexts.size());
 

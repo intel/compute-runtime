@@ -14,7 +14,6 @@
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/string.h"
 #include "shared/source/memory_manager/graphics_allocation.h"
-#include "shared/source/memory_manager/physical_address_allocator.h"
 #include "shared/source/os_interface/os_context.h"
 
 #include "aubstream/allocation_params.h"
@@ -27,7 +26,6 @@ class CommandStreamReceiverSimulatedHw : public CommandStreamReceiverSimulatedCo
   protected:
     using CommandStreamReceiverSimulatedCommonHw<GfxFamily>::CommandStreamReceiverSimulatedCommonHw;
     using CommandStreamReceiverSimulatedCommonHw<GfxFamily>::osContext;
-    using CommandStreamReceiverSimulatedCommonHw<GfxFamily>::getDeviceIndex;
     using CommandStreamReceiverSimulatedCommonHw<GfxFamily>::aubManager;
     using CommandStreamReceiverSimulatedCommonHw<GfxFamily>::hardwareContextController;
     using CommandStreamReceiverSimulatedCommonHw<GfxFamily>::writeMemory;
@@ -35,27 +33,7 @@ class CommandStreamReceiverSimulatedHw : public CommandStreamReceiverSimulatedCo
 
   public:
     uint32_t getMemoryBank(GraphicsAllocation *allocation) const {
-        if (aubManager) {
-            return static_cast<uint32_t>(getMemoryBanksBitfield(allocation).to_ulong());
-        }
-
-        uint32_t deviceIndexChosen = allocation->storageInfo.memoryBanks.any()
-                                         ? getDeviceIndexFromStorageInfo(allocation->storageInfo)
-                                         : getDeviceIndex();
-
-        if (allocation->getMemoryPool() == MemoryPool::localMemory) {
-            return MemoryBanks::getBankForLocalMemory(deviceIndexChosen);
-        }
-        return MemoryBanks::getBank(deviceIndexChosen);
-    }
-
-    static uint32_t getDeviceIndexFromStorageInfo(StorageInfo storageInfo) {
-        uint32_t deviceIndex = 0;
-        while (!storageInfo.memoryBanks.test(0)) {
-            storageInfo.memoryBanks >>= 1;
-            deviceIndex++;
-        }
-        return deviceIndex;
+        return static_cast<uint32_t>(getMemoryBanksBitfield(allocation).to_ulong());
     }
 
     DeviceBitfield getMemoryBanksBitfield(GraphicsAllocation *allocation) const {
@@ -70,11 +48,6 @@ class CommandStreamReceiverSimulatedHw : public CommandStreamReceiverSimulatedCo
         return {};
     }
 
-    PhysicalAddressAllocator *createPhysicalAddressAllocator(const HardwareInfo *hwInfo, const ReleaseHelper &releaseHelper) {
-        const auto bankSize = AubHelper::getPerTileLocalMemorySize(hwInfo, releaseHelper);
-        const auto devicesCount = GfxCoreHelper::getSubDevicesCount(hwInfo);
-        return new PhysicalAddressAllocatorHw<GfxFamily>(bankSize, devicesCount);
-    }
     aub_stream::AllocationParams createAllocationParams(GraphicsAllocation &graphicsAllocation, uint64_t gpuAddress, const void *cpuAddress, size_t size) const {
         int hint = graphicsAllocation.getAllocationType() == AllocationType::commandBuffer
                        ? aub_stream::DataTypeHintValues::TraceBatchBuffer

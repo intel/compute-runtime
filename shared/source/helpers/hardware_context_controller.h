@@ -18,7 +18,7 @@ class OsContext;
 class HardwareContextController {
   public:
     HardwareContextController() = delete;
-    HardwareContextController(aub_stream::AubManager &aubManager, OsContext &osContext, uint32_t flags);
+    HardwareContextController(OsContext &osContext, uint32_t flags);
 
     void initialize();
     void pollForCompletion();

@@ -15,7 +15,7 @@
 #include "aubstream/aubstream.h"
 using namespace NEO;
 
-HardwareContextController::HardwareContextController(aub_stream::AubManager &aubManager, OsContext &osContext, uint32_t flags) : osContext(osContext), flags(flags) {}
+HardwareContextController::HardwareContextController(OsContext &osContext, uint32_t flags) : osContext(osContext), flags(flags) {}
 
 void HardwareContextController::createHardwareContexts(aub_stream::AubManager &aubManager) {
     auto deviceBitfield = osContext.getDeviceBitfield();

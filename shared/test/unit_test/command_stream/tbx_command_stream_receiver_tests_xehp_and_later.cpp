@@ -8,8 +8,6 @@
 #include "shared/source/command_stream/tbx_command_stream_receiver_hw.h"
 #include "shared/source/memory_manager/memory_banks.h"
 #include "shared/source/memory_manager/memory_pool.h"
-#include "shared/source/memory_manager/physical_address_allocator.h"
-#include "shared/source/release_helpers/release_helper/release_helper.h"
 #include "shared/test/common/fixtures/device_fixture.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/gfx_core_helper_tests.h"
@@ -111,32 +109,6 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, XeHPAndLaterTbxCommandStreamReceiverTests, givenLoc
     tbxCsr->deviceIndex = 3u;
     bank = tbxCsr->getMemoryBankForGtt();
     EXPECT_EQ(MemoryBanks::getBankForLocalMemory(3), bank);
-}
-
-HWCMDTEST_F(IGFX_XE_HP_CORE, XeHPAndLaterTbxCommandStreamReceiverTests, whenPhysicalAllocatorIsCreatedThenItHasCorrectBankSizeAndNumberOfBanks) {
-    setUpImpl<FamilyType>();
-    std::unique_ptr<MockDevice> device(MockDevice::createWithNewExecutionEnvironment<MockDevice>(&hardwareInfo));
-    auto tbxCsr = std::make_unique<MockTbxCommandStreamReceiverHw<FamilyType>>(*device->executionEnvironment, device->getRootDeviceIndex(), device->getDeviceBitfield());
-    auto physicalAddressAllocator = tbxCsr->physicalAddressAllocator.get();
-    auto allocator = reinterpret_cast<PhysicalAddressAllocatorHw<FamilyType> *>(physicalAddressAllocator);
-    auto expectedBankSize = pDevice->getReleaseHelper().getTotalMemBankSize();
-
-    EXPECT_EQ(expectedBankSize, allocator->getBankSize());
-    EXPECT_EQ(1u, allocator->getNumberOfBanks());
-}
-
-HWCMDTEST_F(IGFX_XE_HP_CORE, XeHPAndLaterTbxCommandStreamReceiverTests, whenPhysicalAllocatorIsCreatedFor4TilesThenItHasCorrectBankSizeAndNumberOfBanks) {
-    DebugManagerStateRestore restorer;
-    debugManager.flags.CreateMultipleSubDevices.set(4);
-    setUpImpl<FamilyType>();
-    std::unique_ptr<MockDevice> device(MockDevice::createWithNewExecutionEnvironment<MockDevice>(&hardwareInfo));
-    auto tbxCsr = std::make_unique<MockTbxCommandStreamReceiverHw<FamilyType>>(*device->executionEnvironment, device->getRootDeviceIndex(), device->getDeviceBitfield());
-    auto physicalAddressAllocator = tbxCsr->physicalAddressAllocator.get();
-    auto allocator = reinterpret_cast<PhysicalAddressAllocatorHw<FamilyType> *>(physicalAddressAllocator);
-    auto expectedBankSize = pDevice->getReleaseHelper().getTotalMemBankSize() / 4;
-
-    EXPECT_EQ(expectedBankSize, allocator->getBankSize());
-    EXPECT_EQ(4u, allocator->getNumberOfBanks());
 }
 
 HWCMDTEST_F(IGFX_XE_HP_CORE, XeHPAndLaterTbxCommandStreamReceiverTests, whenAskedForPollForCompletionParametersThenReturnCorrectValues) {

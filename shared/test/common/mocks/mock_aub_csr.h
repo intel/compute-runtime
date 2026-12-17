@@ -76,10 +76,6 @@ struct MockAubCsr : public AUBCommandStreamReceiverHw<GfxFamily> {
         AUBCommandStreamReceiverHw<GfxFamily>::initializeEngine();
         initializeEngineCalled = true;
     }
-    void writeMemory(uint64_t gpuAddress, void *cpuAddress, size_t size, uint32_t memoryBank, uint64_t entryBits) override {
-        AUBCommandStreamReceiverHw<GfxFamily>::writeMemory(gpuAddress, cpuAddress, size, memoryBank, entryBits);
-        writeMemoryCalled = true;
-    }
     bool writeMemory(GraphicsAllocation &gfxAllocation, bool isChunkCopy, uint64_t gpuVaChunkOffset, size_t chunkSize) override {
         writeMemoryChunkCallCount++;
         return AUBCommandStreamReceiverHw<GfxFamily>::writeMemory(gfxAllocation, isChunkCopy, gpuVaChunkOffset, chunkSize);
@@ -151,7 +147,6 @@ struct MockAubCsr : public AUBCommandStreamReceiverHw<GfxFamily> {
     bool flushBatchedSubmissionsCalled = false;
     bool initProgrammingFlagsCalled = false;
     bool initializeEngineCalled = false;
-    bool writeMemoryCalled = false;
     bool writeMemoryGfxAllocCalled = false;
     std::unique_ptr<bool> writeMemoryWithAubManagerCalled;
     bool writeMMIOCalled = false;

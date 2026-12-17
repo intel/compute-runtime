@@ -7,7 +7,6 @@
 
 #pragma once
 #include "shared/source/aub/aub_subcapture.h"
-#include "shared/source/memory_manager/physical_address_allocator.h"
 #include "shared/source/os_interface/mapped_file.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 
@@ -26,14 +25,6 @@ class AubCenter {
 
     AubCenter();
     virtual ~AubCenter();
-
-    void initPhysicalAddressAllocator(PhysicalAddressAllocator *pPhysicalAddressAllocator) {
-        physicalAddressAllocator = std::unique_ptr<PhysicalAddressAllocator>(pPhysicalAddressAllocator);
-    }
-
-    PhysicalAddressAllocator *getPhysicalAddressAllocator() const {
-        return physicalAddressAllocator.get();
-    }
 
     AubSubCaptureCommon *getSubCaptureCommon() const {
         return subCaptureCommon.get();
@@ -60,7 +51,6 @@ class AubCenter {
     bool isTbxSharedMemorySizeSufficient(uint64_t requiredFileSize, const aub_stream::AubManagerOptions &options) const;
     void unmapTbxSharedMemory(aub_stream::SharedMemoryInfo &sharedMemoryInfo);
 
-    std::unique_ptr<PhysicalAddressAllocator> physicalAddressAllocator;
     std::unique_ptr<MappedFile> sharedSystemMemory;
     std::unique_ptr<MappedFile> sharedLocalMemory;
     std::unique_ptr<TbxInProcessSimulator> inProcessSimulator;

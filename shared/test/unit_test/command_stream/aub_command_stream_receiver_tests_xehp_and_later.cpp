@@ -13,7 +13,6 @@
 #include "shared/source/memory_manager/memory_pool.h"
 #include "shared/source/os_interface/device_factory.h"
 #include "shared/source/os_interface/os_context.h"
-#include "shared/source/release_helpers/release_helper/release_helper.h"
 #include "shared/test/common/fixtures/device_fixture.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/engine_descriptor_helper.h"
@@ -55,7 +54,6 @@ template <typename FamilyType>
 class MockAubCsrXeHPAndLater : public AUBCommandStreamReceiverHw<FamilyType> {
   public:
     using CommandStreamReceiverHw<FamilyType>::localMemoryEnabled;
-    using CommandStreamReceiverSimulatedHw<FamilyType>::createPhysicalAddressAllocator;
 
     MockAubCsrXeHPAndLater(const std::string &fileName,
                            bool standalone, ExecutionEnvironment &executionEnvironment,
@@ -153,34 +151,6 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, XeHPAndLaterAubCommandStreamReceiverTests, givenLoc
     aubCsr->deviceIndex = 3u;
     bank = aubCsr->getMemoryBankForGtt();
     EXPECT_EQ(MemoryBanks::getBankForLocalMemory(3), bank);
-}
-
-HWCMDTEST_F(IGFX_XE_HP_CORE, XeHPAndLaterAubCommandStreamReceiverTests, whenPhysicalAllocatorIsCreatedThenItHasCorrectBankSizeAndNumberOfBanks) {
-    setUpImpl<FamilyType>();
-
-    std::unique_ptr<MockAubCsrXeHPAndLater<FamilyType>> aubCsr(new MockAubCsrXeHPAndLater<FamilyType>("", true, *pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()));
-
-    auto physicalAddressAllocator = std::unique_ptr<PhysicalAddressAllocator>(aubCsr->createPhysicalAddressAllocator(&pDevice->getHardwareInfo(), pDevice->getReleaseHelper()));
-    auto allocator = reinterpret_cast<PhysicalAddressAllocatorHw<FamilyType> *>(physicalAddressAllocator.get());
-    auto expectedBankSize = pDevice->getReleaseHelper().getTotalMemBankSize();
-
-    EXPECT_EQ(expectedBankSize, allocator->getBankSize());
-    EXPECT_EQ(1u, allocator->getNumberOfBanks());
-}
-
-HWCMDTEST_F(IGFX_XE_HP_CORE, XeHPAndLaterAubCommandStreamReceiverTests, whenPhysicalAllocatorIsCreatedWith4TileConfigThenItHasCorrectBankSizeAndNumberOfBanks) {
-    DebugManagerStateRestore restorer;
-    debugManager.flags.CreateMultipleSubDevices.set(4);
-    setUpImpl<FamilyType>();
-
-    std::unique_ptr<MockAubCsrXeHPAndLater<FamilyType>> aubCsr(new MockAubCsrXeHPAndLater<FamilyType>("", true, *pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()));
-
-    auto physicalAddressAllocator = std::unique_ptr<PhysicalAddressAllocator>(aubCsr->createPhysicalAddressAllocator(&pDevice->getHardwareInfo(), pDevice->getReleaseHelper()));
-    auto allocator = reinterpret_cast<PhysicalAddressAllocatorHw<FamilyType> *>(physicalAddressAllocator.get());
-    auto expectedBankSize = pDevice->getReleaseHelper().getTotalMemBankSize() / 4;
-
-    EXPECT_EQ(expectedBankSize, allocator->getBankSize());
-    EXPECT_EQ(4u, allocator->getNumberOfBanks());
 }
 
 HWCMDTEST_F(IGFX_XE_HP_CORE, XeHPAndLaterAubCommandStreamReceiverTests, givenGraphicsAlloctionWithLocalMemoryPoolWhenGetMemoryBankIsCalledThenBanksBitfieldForCsrDeviceIndexIsReturned) {

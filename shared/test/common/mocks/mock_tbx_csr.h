@@ -62,11 +62,6 @@ class MockTbxCsr : public TbxCommandStreamReceiverHw<GfxFamily> {
         }
     }
 
-    void writeMemory(uint64_t gpuAddress, void *cpuAddress, size_t size, uint32_t memoryBank, uint64_t entryBits) override {
-        TbxCommandStreamReceiverHw<GfxFamily>::writeMemory(gpuAddress, cpuAddress, size, memoryBank, entryBits);
-        writeMemoryCalled = true;
-    }
-
     bool writeMemory(GraphicsAllocation &gfxAllocation, bool isChunkCopy, uint64_t gpuVaChunkOffset, size_t chunkSize) override {
         writeMemoryChunkCallCount++;
         return TbxCommandStreamReceiverHw<GfxFamily>::writeMemory(gfxAllocation, isChunkCopy, gpuVaChunkOffset, chunkSize);
@@ -104,7 +99,6 @@ class MockTbxCsr : public TbxCommandStreamReceiverHw<GfxFamily> {
     bool initializeEngineCalled = false;
     std::unique_ptr<bool> writeMemoryWithAubManagerCalled;
     mutable std::vector<AllocationType> allocationTypesWrittenInChunksWithAubManager;
-    bool writeMemoryCalled = false;
     bool writeMemoryGfxAllocCalled = false;
     bool submitBatchBufferCalled = false;
     bool overrideRingHeadPassed = false;

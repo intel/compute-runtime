@@ -24,9 +24,7 @@ CommandStreamReceiverWithAUBDump<BaseCSR>::CommandStreamReceiverWithAUBDump(cons
                                                                             uint32_t rootDeviceIndex,
                                                                             const DeviceBitfield deviceBitfield)
     : BaseCSR(executionEnvironment, rootDeviceIndex, deviceBitfield) {
-    bool isAubManager = executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->aubCenter && executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->aubCenter->getAubManager();
-    bool isTbxMode = CommandStreamReceiverType::tbx == BaseCSR::getType();
-    bool createAubCsr = (isAubManager && isTbxMode) ? false : true;
+    bool createAubCsr = CommandStreamReceiverType::tbx != BaseCSR::getType();
     if (createAubCsr) {
         aubCSR.reset(AUBCommandStreamReceiver::create(baseName, false, executionEnvironment, rootDeviceIndex, deviceBitfield));
         UNRECOVERABLE_IF(!aubCSR);

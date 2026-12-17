@@ -55,7 +55,6 @@ set(NEO_CORE_MEMORY_MANAGER
     ${CMAKE_CURRENT_SOURCE_DIR}/os_agnostic_memory_manager.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/os_agnostic_memory_manager.h
     ${CMAKE_CURRENT_SOURCE_DIR}/peer_allocations_fn.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/physical_address_allocator.h
     ${CMAKE_CURRENT_SOURCE_DIR}/residency.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/residency.h
     ${CMAKE_CURRENT_SOURCE_DIR}/residency_container.h
@@ -73,9 +72,6 @@ set(NEO_CORE_MEMORY_MANAGER
     ${CMAKE_CURRENT_SOURCE_DIR}/allocation_reuse_cache.h
     ${CMAKE_CURRENT_SOURCE_DIR}/unified_memory_reuse_cleaner.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/unified_memory_reuse_cleaner.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/page_table.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/page_table.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/page_table.inl
     ${CMAKE_CURRENT_SOURCE_DIR}/prefetch_manager.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/prefetch_manager.h
     ${CMAKE_CURRENT_SOURCE_DIR}/usm_pool_params.h

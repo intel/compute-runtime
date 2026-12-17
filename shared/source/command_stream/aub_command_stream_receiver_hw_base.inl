@@ -34,7 +34,6 @@
 #include "shared/source/memory_manager/graphics_allocation.h"
 #include "shared/source/memory_manager/memory_manager.h"
 #include "shared/source/memory_manager/memory_operations_handler.h"
-#include "shared/source/memory_manager/page_table.h"
 #include "shared/source/utilities/shared_pool_allocation.h"
 
 #include "aubstream/aubstream.h"
@@ -42,7 +41,6 @@
 #include <cstdint>
 #include <limits>
 #include <sstream>
-#include <type_traits>
 #include <utility>
 
 namespace NEO {
@@ -65,15 +63,7 @@ AUBCommandStreamReceiverHw<GfxFamily>::AUBCommandStreamReceiverHw(const std::str
     subCaptureManager = std::make_unique<AubSubCaptureManager>(fileName, *subCaptureCommon, ApiSpecificConfig::getRegistryPath());
 
     aubManager = aubCenter->getAubManager();
-
-    const auto &releaseHelper = executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->getReleaseHelper();
-    if (!aubCenter->getPhysicalAddressAllocator()) {
-        aubCenter->initPhysicalAddressAllocator(this->createPhysicalAddressAllocator(&this->peekHwInfo(), releaseHelper));
-    }
-    auto physicalAddressAllocator = aubCenter->getPhysicalAddressAllocator();
-    UNRECOVERABLE_IF(nullptr == physicalAddressAllocator);
-    ppgtt = std::make_unique<std::conditional<is64bit, PML4, PDPE>::type>(physicalAddressAllocator);
-    ggtt = std::make_unique<PDPE>(physicalAddressAllocator);
+    UNRECOVERABLE_IF(nullptr == aubManager);
 
     if (debugManager.flags.CsrDispatchMode.get()) {
         this->dispatchMode = (DispatchMode)debugManager.flags.CsrDispatchMode.get();
@@ -113,45 +103,42 @@ bool AUBCommandStreamReceiverHw<GfxFamily>::reopenFile(const std::string &fileNa
 
 template <typename GfxFamily>
 void AUBCommandStreamReceiverHw<GfxFamily>::initFile(const std::string &fileName) {
-    if (aubManager) {
-        if (!aubManager->isOpen()) {
-            AUBCommandStreamReceiver::createDirectoriesForFilePath(fileName);
-            aubManager->open(fileName);
-            // This UNRECOVERABLE_IF most probably means the AUB file could not be created - check the write permissions of the target directory
-            UNRECOVERABLE_IF(!aubManager->isOpen());
+    if (!aubManager->isOpen()) {
+        AUBCommandStreamReceiver::createDirectoriesForFilePath(fileName);
+        aubManager->open(fileName);
+        // This UNRECOVERABLE_IF most probably means the AUB file could not be created - check the write permissions of the target directory
+        UNRECOVERABLE_IF(!aubManager->isOpen());
 
-            std::ostringstream str;
-            str << "driver version: " << driverVersion;
-            aubManager->addComment(str.str().c_str());
+        std::ostringstream str;
+        str << "driver version: " << driverVersion;
+        aubManager->addComment(str.str().c_str());
 
-            std::string strWithNonDefaultFlags;
-            std::string strWithAllFlags;
+        std::string strWithNonDefaultFlags;
+        std::string strWithAllFlags;
 
-            debugManager.getStringWithFlags(strWithAllFlags, strWithNonDefaultFlags);
-            auto vectorWithNonDefaultFlags = StringHelpers::split(strWithNonDefaultFlags, "\n");
-            for (auto &comment : vectorWithNonDefaultFlags) {
-                aubManager->addComment((comment).c_str());
-            }
+        debugManager.getStringWithFlags(strWithAllFlags, strWithNonDefaultFlags);
+        auto vectorWithNonDefaultFlags = StringHelpers::split(strWithNonDefaultFlags, "\n");
+        for (auto &comment : vectorWithNonDefaultFlags) {
+            aubManager->addComment((comment).c_str());
         }
-        return;
     }
 }
 
 template <typename GfxFamily>
 void AUBCommandStreamReceiverHw<GfxFamily>::closeFile() {
-    if (aubManager && aubManager->isOpen()) {
+    if (aubManager->isOpen()) {
         aubManager->close();
     }
 }
 
 template <typename GfxFamily>
 bool AUBCommandStreamReceiverHw<GfxFamily>::isFileOpen() const {
-    return aubManager ? aubManager->isOpen() : false;
+    return aubManager->isOpen();
 }
 
 template <typename GfxFamily>
 const std::string AUBCommandStreamReceiverHw<GfxFamily>::getFileName() {
-    return aubManager ? aubManager->getFileName() : std::string{};
+    return aubManager->getFileName();
 }
 
 template <typename GfxFamily>
@@ -337,11 +324,6 @@ void AUBCommandStreamReceiverHw<GfxFamily>::makeNonResidentExternal(uint64_t gpu
     }
 }
 template <typename GfxFamily>
-void AUBCommandStreamReceiverHw<GfxFamily>::writeMemory(uint64_t gpuAddress, void *cpuAddress, size_t size, uint32_t memoryBank, uint64_t entryBits) {
-    UNRECOVERABLE_IF(!isEngineInitialized);
-}
-
-template <typename GfxFamily>
 bool AUBCommandStreamReceiverHw<GfxFamily>::writeMemory(GraphicsAllocation &gfxAllocation, bool isChunkCopy, uint64_t gpuVaChunkOffset, size_t chunkSize) {
     const bool writeAllowed = isChunkCopy ? gfxAllocation.isAubDumpAllowed() : this->isAubWritable(gfxAllocation);
     if (!writeAllowed) {
@@ -360,11 +342,7 @@ bool AUBCommandStreamReceiverHw<GfxFamily>::writeMemory(GraphicsAllocation &gfxA
 
     auto streamLocked = lockStream();
 
-    if (aubManager) {
-        this->writeMemoryWithAubManager(gfxAllocation, isChunkCopy, gpuVaChunkOffset, chunkSize);
-    } else {
-        UNRECOVERABLE_IF(isChunkCopy);
-    }
+    this->writeMemoryWithAubManager(gfxAllocation, isChunkCopy, gpuVaChunkOffset, chunkSize);
 
     streamLocked.unlock();
 
@@ -527,10 +505,7 @@ AubSubCaptureStatus AUBCommandStreamReceiverHw<GfxFamily>::checkAndActivateAubSu
 template <typename GfxFamily>
 void AUBCommandStreamReceiverHw<GfxFamily>::addAubComment(const char *message) {
     auto streamLocked = lockStream();
-    if (aubManager) {
-        aubManager->addComment(message);
-        return;
-    }
+    aubManager->addComment(message);
 }
 
 template <typename GfxFamily>
