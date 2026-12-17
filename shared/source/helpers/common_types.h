@@ -8,7 +8,6 @@
 #pragma once
 #include "shared/source/helpers/debug_helpers.h"
 #include "shared/source/helpers/enum_cast.h"
-#include "shared/source/sku_info/sku_info_base.h"
 
 #include <cstdint>
 #include <limits>
@@ -140,16 +139,4 @@ inline bool getLocalOnlyFlagForMode(LocalMemAllocationMode usmDeviceAllocationMo
 namespace InterruptId {
 static constexpr uint32_t notUsed = std::numeric_limits<uint32_t>::max();
 }
-
-struct BcsSplitSettings {
-    BcsInfoMask allEngines = {};
-    BcsInfoMask h2dEngines = {};
-    BcsInfoMask d2hEngines = {};
-    size_t perEngineMaxSize = 1;
-    uint32_t minRequiredTotalCsrCount = 0;
-    uint32_t requiredTileCount = 0;
-    bool enabled = false;
-    bool copyOffloadOnly = false;
-    bool highPriorityQueuesSupported = true;
-};
 } // namespace NEO
