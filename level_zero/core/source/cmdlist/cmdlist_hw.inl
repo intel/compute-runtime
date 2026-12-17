@@ -4802,6 +4802,9 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendQueryKernelTimestamps(
     const size_t *pOffsets, ze_event_handle_t hSignalEvent,
     uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents,
     CmdListWaitEventParameters &waitEventsParameters) {
+    if (isCopyOnly(false)) {
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+    }
     if (numEvents == 0) {
         ze_result_t ret = ZE_RESULT_SUCCESS;
         if (numWaitEvents > 0) {
