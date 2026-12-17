@@ -144,7 +144,7 @@ TEST_F(WddmTests, whenGettingDeviceMemoryMaxClockRateThenZeroIsReturned) {
 
 TEST_F(WddmTests, whenGettingDeviceMemoryMaxBandwidthThenZeroIsReturned) {
     init();
-    EXPECT_EQ(0u, wddm->getDeviceMemoryMaxBandwidthInMbps(0));
+    EXPECT_EQ(0u, wddm->getDeviceMemoryMaxBandwidthInMegaBytesPerSecond(0));
 }
 
 TEST_F(WddmTests, whenCreatingContextWithPowerHintSuccessIsReturned) {

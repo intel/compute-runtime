@@ -72,7 +72,7 @@ class DriverModel : public NonCopyableClass {
         return 0u;
     }
 
-    virtual uint32_t getDeviceMemoryMaxBandwidthInMbps(uint32_t tileId) {
+    virtual uint32_t getDeviceMemoryMaxBandwidthInMegaBytesPerSecond(uint32_t tileId) {
         return 0u;
     }
 

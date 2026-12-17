@@ -160,7 +160,7 @@ TEST(DrmTest, givenValidMemoryFrequencyFileWhenGetDeviceMemoryMaxClockRateInMhzI
     EXPECT_EQ(1u, SysCalls::openFuncCalled);
 }
 
-TEST(DrmTest, GivenValidSysfsNodeWhenGetDeviceMemoryMaxBandwidthInMbpsIsCalledThenReturnSuccess) {
+TEST(DrmTest, GivenValidSysfsNodeWhenGetDeviceMemoryMaxBandwidthInMegaBytesPerSecondIsCalledThenReturnSuccess) {
     auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
     DrmMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
     drm.ioctlHelper = std::make_unique<MockIoctlHelper>(drm);
@@ -175,7 +175,7 @@ TEST(DrmTest, GivenValidSysfsNodeWhenGetDeviceMemoryMaxBandwidthInMbpsIsCalledTh
         memcpy(buf, testData.data(), testData.length() + 1);
         return 4;
     });
-    EXPECT_EQ(800u, drm.getDeviceMemoryMaxBandwidthInMbps(0));
+    EXPECT_EQ(800u, drm.getDeviceMemoryMaxBandwidthInMegaBytesPerSecond(0));
 }
 
 TEST(DrmTest, givenFailedProductHelperSetupHardwareInfoWhenDrmSetupHardwareInfoCalledThenFailureIsReturned) {
@@ -368,7 +368,7 @@ TEST(DrmTest, givenSysfsNodeReadFailsWithImproperDataWhenGetDeviceMemoryMaxClock
     EXPECT_EQ(0u, drm.getDeviceMemoryMaxClockRateInMhz(0));
 }
 
-TEST(DrmTest, givenSysfsFileOpenFailsWhenGetDeviceMemoryMaxBandwidthInMbpsIsCalledThenZeroIsReturned) {
+TEST(DrmTest, givenSysfsFileOpenFailsWhenGetDeviceMemoryMaxBandwidthInMegaBytesPerSecondIsCalledThenZeroIsReturned) {
     auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
     DrmMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
     drm.ioctlHelper = std::make_unique<MockIoctlHelper>(drm);
@@ -378,10 +378,10 @@ TEST(DrmTest, givenSysfsFileOpenFailsWhenGetDeviceMemoryMaxBandwidthInMbpsIsCall
         return -1;
     });
 
-    EXPECT_EQ(0u, drm.getDeviceMemoryMaxBandwidthInMbps(0));
+    EXPECT_EQ(0u, drm.getDeviceMemoryMaxBandwidthInMegaBytesPerSecond(0));
 }
 
-TEST(DrmTest, givenErrnoSetAfterSysfsReadWhenGetDeviceMemoryMaxBandwidthInMbpsIsCalledThenZeroIsReturned) {
+TEST(DrmTest, givenErrnoSetAfterSysfsReadWhenGetDeviceMemoryMaxBandwidthInMegaBytesPerSecondIsCalledThenZeroIsReturned) {
     auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
     DrmMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
     drm.ioctlHelper = std::make_unique<MockIoctlHelper>(drm);
@@ -397,10 +397,10 @@ TEST(DrmTest, givenErrnoSetAfterSysfsReadWhenGetDeviceMemoryMaxBandwidthInMbpsIs
         errno = 1;
         return 4;
     });
-    EXPECT_EQ(0u, drm.getDeviceMemoryMaxBandwidthInMbps(0));
+    EXPECT_EQ(0u, drm.getDeviceMemoryMaxBandwidthInMegaBytesPerSecond(0));
 }
 
-TEST(DrmTest, givenSysfsNodeReadFailsWithImproperDataWhenGetDeviceMemoryMaxBandwidthInMbpsIsCalledThenReturnError) {
+TEST(DrmTest, givenSysfsNodeReadFailsWithImproperDataWhenGetDeviceMemoryMaxBandwidthInMegaBytesPerSecondIsCalledThenReturnError) {
     auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
     DrmMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
     drm.ioctlHelper = std::make_unique<MockIoctlHelper>(drm);
@@ -415,17 +415,17 @@ TEST(DrmTest, givenSysfsNodeReadFailsWithImproperDataWhenGetDeviceMemoryMaxBandw
         memcpy(buf, testData.data(), testData.length() + 1);
         return 4;
     });
-    EXPECT_EQ(0u, drm.getDeviceMemoryMaxBandwidthInMbps(0));
+    EXPECT_EQ(0u, drm.getDeviceMemoryMaxBandwidthInMegaBytesPerSecond(0));
 }
 
-TEST(DrmTest, givenEmptySysfsFilePathWhenGetDeviceMemoryMaxBandwidthInMbpsIsCalledThenReturnErrorWithoutOpeningFile) {
+TEST(DrmTest, givenEmptySysfsFilePathWhenGetDeviceMemoryMaxBandwidthInMegaBytesPerSecondIsCalledThenReturnErrorWithoutOpeningFile) {
     auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
     DrmMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
 
     drm.setPciPath("device");
     VariableBackup<decltype(SysCalls::openFuncCalled)> openCounter(&SysCalls::openFuncCalled, 0u);
 
-    EXPECT_EQ(0u, drm.getDeviceMemoryMaxBandwidthInMbps(0));
+    EXPECT_EQ(0u, drm.getDeviceMemoryMaxBandwidthInMegaBytesPerSecond(0));
     EXPECT_EQ(0u, SysCalls::openFuncCalled);
 }
 

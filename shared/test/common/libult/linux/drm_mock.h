@@ -412,13 +412,13 @@ class DrmMock : public Drm {
         return storedGetDeviceMemoryMaxClockRateInMhzStatus ? 800u : 0u;
     }
 
-    bool storedGetDeviceMemoryMaxBandwidthInMbpsStatus = true;
-    bool useBaseGetDeviceMemoryMaxBandwidthInMbps = true;
-    uint32_t getDeviceMemoryMaxBandwidthInMbps(uint32_t tileId) override {
-        if (useBaseGetDeviceMemoryMaxBandwidthInMbps) {
-            return Drm::getDeviceMemoryMaxBandwidthInMbps(tileId);
+    bool storedGetDeviceMemoryMaxBandwidthInMegaBytesPerSecondStatus = true;
+    bool useBaseGetDeviceMemoryMaxBandwidthInMegaBytesPerSecond = true;
+    uint32_t getDeviceMemoryMaxBandwidthInMegaBytesPerSecond(uint32_t tileId) override {
+        if (useBaseGetDeviceMemoryMaxBandwidthInMegaBytesPerSecond) {
+            return Drm::getDeviceMemoryMaxBandwidthInMegaBytesPerSecond(tileId);
         }
-        return storedGetDeviceMemoryMaxBandwidthInMbpsStatus ? 800u : 0u;
+        return storedGetDeviceMemoryMaxBandwidthInMegaBytesPerSecondStatus ? 800u : 0u;
     }
 
     bool storedGetDeviceMemoryPhysicalSizeInBytesStatus = true;

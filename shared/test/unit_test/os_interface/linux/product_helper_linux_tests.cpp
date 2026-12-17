@@ -391,17 +391,17 @@ HWTEST2_F(ProductHelperTestLinux, givenDriverModelWithoutMemoryBandwidthSupportW
 }
 
 HWTEST2_F(ProductHelperTestLinux, givenFailingDrmQueryWhenGettingDeviceMemoryMaxBandWidthInBytesPerSecondThenZeroIsReturned, IsNotPvcOrBmg) {
-    drm->useBaseGetDeviceMemoryMaxBandwidthInMbps = false;
-    drm->storedGetDeviceMemoryMaxBandwidthInMbpsStatus = false;
+    drm->useBaseGetDeviceMemoryMaxBandwidthInMegaBytesPerSecond = false;
+    drm->storedGetDeviceMemoryMaxBandwidthInMegaBytesPerSecondStatus = false;
 
     EXPECT_EQ(0u, productHelper->getDeviceMemoryMaxBandWidthInBytesPerSecond(pInHwInfo, osInterface, 0));
 }
 
 HWTEST2_F(ProductHelperTestLinux, givenSuccessfulDrmQueryWhenGettingDeviceMemoryMaxBandWidthInBytesPerSecondThenValueReportedByDrmIsConvertedToBytesPerSecond, IsNotPvcOrBmg) {
-    drm->useBaseGetDeviceMemoryMaxBandwidthInMbps = false;
-    drm->storedGetDeviceMemoryMaxBandwidthInMbpsStatus = true;
+    drm->useBaseGetDeviceMemoryMaxBandwidthInMegaBytesPerSecond = false;
+    drm->storedGetDeviceMemoryMaxBandwidthInMegaBytesPerSecondStatus = true;
 
-    EXPECT_EQ(100000000u, productHelper->getDeviceMemoryMaxBandWidthInBytesPerSecond(pInHwInfo, osInterface, 0));
+    EXPECT_EQ(800000000u, productHelper->getDeviceMemoryMaxBandWidthInBytesPerSecond(pInHwInfo, osInterface, 0));
 }
 
 HWTEST2_F(ProductHelperTestLinux, givenProductHelperBeforeXe2WhenOverrideDirectSubmissionTimeoutsThenTimeoutsAreNotChanged, IsAtMostXeCore) {

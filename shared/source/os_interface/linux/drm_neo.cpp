@@ -279,7 +279,7 @@ bool Drm::readSysFsAsUint32(const std::string &relativeFilePath, uint32_t &readV
 
     std::string readString(64, '\0');
     errno = 0;
-    if (readSysFsAsString(relativeFilePath, readString) == false) {
+    if (!readSysFsAsString(relativeFilePath, readString)) {
         return false;
     }
 
@@ -1249,12 +1249,12 @@ uint32_t Drm::getDeviceMemoryMaxClockRateInMhz(uint32_t tileId) {
     return clkRate;
 }
 
-uint32_t Drm::getDeviceMemoryMaxBandwidthInMbps(uint32_t tileId) {
-    uint32_t maxBandwidthInMbps = 0u;
-    if (readSysFsAsUint32(ioctlHelper->getFileForMaxMemoryBandwidthOfSubDevice(tileId), maxBandwidthInMbps) == false) {
+uint32_t Drm::getDeviceMemoryMaxBandwidthInMegaBytesPerSecond(uint32_t tileId) {
+    uint32_t maxBandwidthInMegaBytesPerSecond = 0u;
+    if (!readSysFsAsUint32(ioctlHelper->getFileForMaxMemoryBandwidthOfSubDevice(tileId), maxBandwidthInMegaBytesPerSecond)) {
         return 0u;
     }
-    return maxBandwidthInMbps;
+    return maxBandwidthInMegaBytesPerSecond;
 }
 
 uint64_t Drm::getDeviceMemoryPhysicalSizeInBytes(uint32_t tileId) {

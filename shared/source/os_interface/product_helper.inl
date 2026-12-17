@@ -230,8 +230,8 @@ uint64_t ProductHelperHw<gfxProduct>::getDeviceMemoryMaxBandWidthInBytesPerSecon
     if (osIface == nullptr) {
         return 0u;
     }
-    constexpr uint64_t bytesPerSecondInMbps = 1'000'000u / 8u;
-    return osIface->getDriverModel()->getDeviceMemoryMaxBandwidthInMbps(subDeviceIndex) * bytesPerSecondInMbps;
+    constexpr uint64_t bytesPerSecondInMegaBytesPerSecond = 1'000'000u;
+    return osIface->getDriverModel()->getDeviceMemoryMaxBandwidthInMegaBytesPerSecond(subDeviceIndex) * bytesPerSecondInMegaBytesPerSecond;
 }
 
 template <PRODUCT_FAMILY gfxProduct>
