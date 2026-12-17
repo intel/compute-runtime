@@ -7599,6 +7599,45 @@ TEST_F(IntelGTNotesFixture, GivenNotNullTerminatedVersioningStringWhenGettingInt
     EXPECT_STREQ("DeviceBinaryFormat::zebin :  Versioning string is not null-terminated: 1.15 - note will not be used.\n", outWarning.c_str());
 }
 
+TEST_F(IntelGTNotesFixture, GivenEmptyVersioningStringWhenGettingIntelGTNotesThenEmitWarningAndDontUseIt) {
+    Zebin::Elf::ElfNoteSection elfNoteSection = {};
+    elfNoteSection.type = 4;
+    elfNoteSection.descSize = 0u;
+    elfNoteSection.nameSize = 8u;
+
+    auto sectionDataSize = sizeof(Zebin::Elf::ElfNoteSection) + elfNoteSection.nameSize;
+    auto noteIntelGTSectionData = std::make_unique<uint8_t[]>(sectionDataSize);
+    appendSingleIntelGTSectionData(elfNoteSection, noteIntelGTSectionData.get(), nullptr, Zebin::Elf::intelGTNoteOwnerName.str().c_str(), sectionDataSize);
+    zebin.appendSection(Zebin::Elf::SHT_NOTE, Zebin::Elf::SectionNames::noteIntelGT, reinterpretSpan<uint8_t>(noteIntelGTSectionData.get(), sectionDataSize));
+
+    std::string outErrReason, outWarning;
+    auto elf = Zebin::Elf::decodeElf<Zebin::Elf::EI_CLASS_64>(zebin.storage, outErrReason, outWarning);
+
+    std::vector<Zebin::Elf::IntelGTNote> intelGTNotes = {};
+    auto decodeError = NEO::Zebin::getIntelGTNotes(elf, intelGTNotes, outErrReason, outWarning);
+    EXPECT_EQ(DecodeError::success, decodeError);
+    EXPECT_EQ(0u, intelGTNotes.size());
+    EXPECT_TRUE(outErrReason.empty());
+    EXPECT_STREQ("DeviceBinaryFormat::zebin :  Versioning string is not null-terminated:  - note will not be used.\n", outWarning.c_str());
+}
+
+TEST_F(IntelGTNotesFixture, GivenNoteNameSizeThatOverflowsWhenAlignedWhenGettingIntelGTNotesThenReturnError) {
+    Zebin::Elf::ElfNoteSection elfNoteSection = {};
+    elfNoteSection.type = Zebin::Elf::IntelGTSectionType::productFamily;
+    elfNoteSection.descSize = 0u;
+    elfNoteSection.nameSize = std::numeric_limits<uint32_t>::max();
+    zebin.appendSection(Zebin::Elf::SHT_NOTE, Zebin::Elf::SectionNames::noteIntelGT, reinterpretSpan<uint8_t>(&elfNoteSection, 1u));
+
+    std::string outErrReason, outWarning;
+    auto elf = Zebin::Elf::decodeElf<Zebin::Elf::EI_CLASS_64>(zebin.storage, outErrReason, outWarning);
+
+    std::vector<Zebin::Elf::IntelGTNote> intelGTNotes = {};
+    auto decodeError = NEO::Zebin::getIntelGTNotes(elf, intelGTNotes, outErrReason, outWarning);
+    EXPECT_EQ(DecodeError::invalidBinary, decodeError);
+    EXPECT_EQ(0u, intelGTNotes.size());
+    EXPECT_NE(std::string::npos, outErrReason.find("DeviceBinaryFormat::zebin : Offsetting will cause out-of-bound memory read!")) << outErrReason;
+}
+
 TEST_F(IntelGTNotesFixture, GivenInvalidVersioningWhenValidatingTargetDeviceThenReturnFalse) {
     Zebin::Elf::ElfNoteSection elfNoteSection = {};
     elfNoteSection.type = 4;

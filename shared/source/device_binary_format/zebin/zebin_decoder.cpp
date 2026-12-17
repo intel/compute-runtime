@@ -191,17 +191,20 @@ DecodeError decodeIntelGTNoteSection(std::span<const uint8_t> intelGTNotesSectio
     uint64_t currentPos = 0;
     auto sectionSize = intelGTNotesSection.size();
     while (currentPos < sectionSize) {
-        auto intelGTNote = reinterpret_cast<const Elf::ElfNoteSection *>(intelGTNotesSection.data() + currentPos);
-        auto nameSz = intelGTNote->nameSize;
-        auto descSz = intelGTNote->descSize;
-
-        auto currOffset = sizeof(Elf::ElfNoteSection) + alignUp(nameSz, 4) + alignUp(descSz, 4);
+        const Elf::ElfNoteSection *intelGTNote = nullptr;
+        uint64_t currOffset = sizeof(Elf::ElfNoteSection);
+        if (currentPos + currOffset <= sectionSize) {
+            intelGTNote = reinterpret_cast<const Elf::ElfNoteSection *>(intelGTNotesSection.data() + currentPos);
+            currOffset += alignUp(static_cast<uint64_t>(intelGTNote->nameSize), 4) + alignUp(static_cast<uint64_t>(intelGTNote->descSize), 4);
+        }
         if (currentPos + currOffset > sectionSize) {
             intelGTNotes.clear();
             outErrReason.append("DeviceBinaryFormat::zebin : Offsetting will cause out-of-bound memory read! Section size: " + std::to_string(sectionSize) +
                                 ", current section data offset: " + std::to_string(currentPos) + ", next offset : " + std::to_string(currOffset) + "\n");
             return DecodeError::invalidBinary;
         }
+        auto nameSz = intelGTNote->nameSize;
+        auto descSz = intelGTNote->descSize;
         currentPos += currOffset;
 
         auto ownerName = reinterpret_cast<const char *>(ptrOffset(intelGTNote, sizeof(Elf::ElfNoteSection)));
@@ -219,7 +222,7 @@ DecodeError decodeIntelGTNoteSection(std::span<const uint8_t> intelGTNotesSectio
         }
         auto notesData = std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(ptrOffset(ownerName, nameSz)), descSz);
         if (intelGTNote->type == Elf::IntelGTSectionType::zebinVersion) {
-            isValidGTNote &= notesData[descSz - 1] == '\0';
+            isValidGTNote &= (false == notesData.empty()) && (notesData.back() == '\0');
             if (false == isValidGTNote) {
                 outWarning.append("DeviceBinaryFormat::zebin :  Versioning string is not null-terminated: " + std::string(asText(notesData)) + " - note will not be used.\n");
                 continue;

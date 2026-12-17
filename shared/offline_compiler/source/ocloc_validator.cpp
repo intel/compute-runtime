@@ -11,6 +11,8 @@
 #include "shared/source/compiler_interface/external_functions.h"
 #include "shared/source/compiler_interface/linker.h"
 #include "shared/source/device_binary_format/zebin/zebin_decoder.h"
+#include "shared/source/helpers/hw_info.h"
+#include "shared/source/helpers/product_config_helper.h"
 #include "shared/source/program/kernel_info.h"
 #include "shared/source/program/program_info.h"
 #include "shared/source/utilities/span_helper.h"
@@ -26,6 +28,35 @@ ProgramInfo::~ProgramInfo() {
 
 namespace Ocloc {
 using namespace NEO;
+
+template <Elf::ElfIdentifierClass numBits>
+void setTargetGrfSize(ProgramInfo &programInfo, Elf::Elf<numBits> &elf, OclocArgHelper &argHelper) {
+    if (nullptr == elf.elfFileHeader) {
+        return;
+    }
+    std::string errors;
+    std::string warnings;
+    Zebin::ZebinSections<numBits> zebinSections;
+    if ((DecodeError::success != Zebin::extractZebinSections(elf, zebinSections, errors, warnings)) || (1U != zebinSections.noteIntelGTSections.size())) {
+        return;
+    }
+    std::vector<Zebin::Elf::IntelGTNote> intelGTNotes;
+    Zebin::decodeIntelGTNoteSection<numBits>(zebinSections.noteIntelGTSections[0]->data, intelGTNotes, errors, warnings);
+    for (const auto &intelGTNote : intelGTNotes) {
+        DeviceAotInfo deviceAotInfo{};
+        if ((Zebin::Elf::IntelGTSectionType::productConfig == intelGTNote.type) && (sizeof(uint32_t) == intelGTNote.data.size()) &&
+            argHelper.productConfigHelper->getDeviceAotInfoForProductConfig(*reinterpret_cast<const uint32_t *>(intelGTNote.data.data()), deviceAotInfo)) {
+            programInfo.grfSize = deviceAotInfo.hwInfo->capabilityTable.grfSize;
+        }
+    }
+}
+
+template <Elf::ElfIdentifierClass numBits>
+DecodeError decodeZebinForTarget(ProgramInfo &programInfo, std::span<const uint8_t> deviceBinary, OclocArgHelper &argHelper, std::string &errors, std::string &warnings) {
+    auto elf = Elf::decodeElf<numBits>(deviceBinary, errors, warnings);
+    setTargetGrfSize(programInfo, elf, argHelper);
+    return Zebin::decodeZebin(programInfo, elf, errors, warnings);
+}
 
 int validate(const std::vector<std::string> &args, OclocArgHelper *argHelper) {
     NEO::ProgramInfo programInfo;
@@ -57,14 +88,9 @@ int validate(const std::vector<std::string> &args, OclocArgHelper *argHelper) {
         return -2;
     }
 
-    NEO::DecodeError decodeResult;
-    if (NEO::Elf::isElf<NEO::Elf::EI_CLASS_32>(deviceBinary)) {
-        auto elf = NEO::Elf::decodeElf<NEO::Elf::EI_CLASS_32>(deviceBinary, errors, warnings);
-        decodeResult = NEO::Zebin::decodeZebin(programInfo, elf, errors, warnings);
-    } else {
-        auto elf = NEO::Elf::decodeElf<NEO::Elf::EI_CLASS_64>(deviceBinary, errors, warnings);
-        decodeResult = NEO::Zebin::decodeZebin(programInfo, elf, errors, warnings);
-    }
+    auto decodeResult = NEO::Elf::isElf<NEO::Elf::EI_CLASS_32>(deviceBinary)
+                            ? decodeZebinForTarget<NEO::Elf::EI_CLASS_32>(programInfo, deviceBinary, *argHelper, errors, warnings)
+                            : decodeZebinForTarget<NEO::Elf::EI_CLASS_64>(programInfo, deviceBinary, *argHelper, errors, warnings);
 
     if (false == warnings.empty()) {
         argHelper->printf("Validator detected potential problems :\n%s\n", warnings.c_str());
