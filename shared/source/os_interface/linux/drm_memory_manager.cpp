@@ -1280,10 +1280,8 @@ bool DrmMemoryManager::mapPhysicalHostMemoryToVirtualMemory(RootDeviceIndicesCon
                                            Sharing::nonSharedResource, memoryPool, getGmmHelper(drmPhysicalAllocation->getRootDeviceIndex())->canonize(bo->peekAddress()));
     drmAllocation->setDefaultGmm(std::move(gmm));
 
-    if (vmBindAvailable) {
-        // vm_bind carries the physical offset/length to the kernel, placing the BO at gpuRange.
-        bo->bind(getDefaultOsContext(drmPhysicalAllocation->getRootDeviceIndex()), 0, false);
-    }
+    // vm_bind carries the physical offset/length to the kernel, placing the BO at gpuRange.
+    const bool bound = !vmBindAvailable || bo->bind(getDefaultOsContext(drmPhysicalAllocation->getRootDeviceIndex()), 0, false) == 0;
     // On a non-vmBind system the mapping is softpinned via the legacy execbuffer path. It is made
     // resident on demand by the command list that references the VA (the pointer is resolved to
     // this allocation and added to the per-submission residency container). It must NOT be forced
@@ -1298,8 +1296,14 @@ bool DrmMemoryManager::mapPhysicalHostMemoryToVirtualMemory(RootDeviceIndicesCon
     drmAllocation->setMmapSize(cpuMapSize);
     drmAllocation->setCpuPtrAndGpuAddress(addrToPtr(gpuRange), gpuRange);
     drmAllocation->setReservedAddressRange(addrToPtr(cpuMapAddress), cpuMapSize);
+    if (!bound || this->registerSysMemAlloc(drmAllocation) != AllocationStatus::Success) {
+        drmAllocation->setMmapPtr(nullptr);
+        drmAllocation->setMmapSize(0u);
+        this->freeGraphicsMemory(drmAllocation, true);
+        this->releaseVirtualMemoryReservationRange(addrToPtr(cpuMapAddress), cpuMapSize, isSvmReservation);
+        return false;
+    }
     multiGraphicsAllocation.addAllocation(drmAllocation);
-    this->registerSysMemAlloc(drmAllocation);
 
     if (rootDeviceIndices.size() == 1) {
         return true;

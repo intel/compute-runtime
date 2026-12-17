@@ -1750,7 +1750,7 @@ ze_result_t Context::getIpcRangeHandle(const void *ptr,
         entry.transportPtr = transportPtr;
         entry.transportHandleKey = getIpcHandleKey(*pIpcHandle);
         entry.ipcHandle = *pIpcHandle;
-        entry.chunkCacheKeys = chunkAllocations;
+        entry.chunkCacheKeys = std::move(chunkAllocations);
         entry.handleKeys = std::move(handleKeys);
         this->ipcRangeTransports.push_back(std::move(entry));
         this->ipcRangeTransportsPresent.store(true, std::memory_order_release);

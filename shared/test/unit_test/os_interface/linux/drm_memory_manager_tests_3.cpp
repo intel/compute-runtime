@@ -3697,6 +3697,65 @@ TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenSingleRootDeviceWhenMa
     memoryManager->freeGraphicsMemory(physicalAllocation);
 }
 
+class DrmMemoryManagerHostMappingBindFailureTest : public PhysicalHostOffsetMapFixture {
+  public:
+    void SetUp() override {
+        PhysicalHostOffsetMapFixture::SetUp();
+        physicalAllocation = createPhysicalHostAllocation();
+        ASSERT_NE(nullptr, physicalAllocation);
+        mock->isVmBindAvailableCall.callParent = false;
+
+        ioctlHelper = new MockIoctlHelperWithCapture(*mock);
+        ioctlHelper->vmBindResult = -1;
+        mock->ioctlHelper.reset(ioctlHelper);
+        auto &rootDeviceEnvironment = *executionEnvironment->rootDeviceEnvironments[rootDeviceIndex];
+        rootDeviceEnvironment.memoryOperationsInterface = std::make_unique<DrmMemoryOperationsHandlerBind>(rootDeviceEnvironment, rootDeviceIndex);
+        memoryManager->mmapFunction = capturingHostMmap;
+    }
+
+    void TearDown() override {
+        memoryManager->freeGraphicsMemory(physicalAllocation);
+        mock->isVmBindAvailableCall.callParent = true;
+        PhysicalHostOffsetMapFixture::TearDown();
+    }
+
+    void expectMappingFailsAndIsRolledBack() {
+        RootDeviceIndicesContainer rootDeviceIndices;
+        rootDeviceIndices.pushUnique(rootDeviceIndex);
+        MultiGraphicsAllocation multiGraphicsAllocation{1u};
+        const auto usedSystemMemorySizeBefore = memoryManager->getUsedSystemMemorySize();
+        capturedHostMmapProt = -1;
+
+        EXPECT_FALSE(memoryManager->mapPhysicalHostMemoryToVirtualMemory(rootDeviceIndices, multiGraphicsAllocation, physicalAllocation, gpuAddress, mappingSize, 0u, true));
+
+        EXPECT_NE(0u, ioctlHelper->vmBindCalled);
+        EXPECT_EQ(nullptr, multiGraphicsAllocation.getGraphicsAllocation(rootDeviceIndex));
+        EXPECT_EQ(usedSystemMemorySizeBefore, memoryManager->getUsedSystemMemorySize());
+        EXPECT_EQ(reinterpret_cast<void *>(gpuAddress), capturedHostMmapAddr);
+        EXPECT_EQ(mappingSize, capturedHostMmapLen);
+        EXPECT_EQ(PROT_NONE, capturedHostMmapProt);
+    }
+
+    DrmAllocation *physicalAllocation = nullptr;
+    MockIoctlHelperWithCapture *ioctlHelper = nullptr;
+};
+
+TEST_F(DrmMemoryManagerHostMappingBindFailureTest, givenVmBindFailsWhenMappingPhysicalHostMemoryThenMappingIsRolledBack) {
+    mock->isVmBindAvailableCall.returnValue = true;
+
+    expectMappingFailsAndIsRolledBack();
+}
+
+TEST_F(DrmMemoryManagerHostMappingBindFailureTest, givenEachAllocationMadeResidentAndBindFailsWhenMappingPhysicalHostMemoryThenMappingIsRolledBack) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.MakeEachAllocationResident.set(1);
+    mock->isVmBindAvailableCall.returnValue = false;
+    mock->vmIdToCreate = 1;
+    mock->createVirtualMemoryAddressSpace(1);
+
+    expectMappingFailsAndIsRolledBack();
+}
+
 TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenSingleRootDeviceWhenMappingPhysicalHostMemoryWithOffsetThenWindowIsRelocatedOntoTheReservationAndCarriedByGpuBind) {
     mock->isVmBindAvailableCall.callParent = false;
     mock->isVmBindAvailableCall.returnValue = true;
