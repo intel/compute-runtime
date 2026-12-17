@@ -4606,12 +4606,6 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, GraphInternalEventTest, givenTimestampQueriesWhenGr
     EXPECT_EQ(ZE_RESULT_SUCCESS, zeEventDestroy(hExternalEvent));
 }
 
-static ze_result_t ZE_VISITOR_CCONV queryKernelTimestampsOffsetsVisitor(ze_command_list_handle_t hCommandList, uint32_t numEvents, ze_event_handle_t *phEvents, void *dstptr, const size_t *pOffsets,
-                                                                        ze_event_handle_t hSignalEvent, uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents, void *userData) {
-    static_cast<std::vector<const size_t *> *>(userData)->push_back(pOffsets);
-    return ZE_RESULT_SUCCESS;
-}
-
 HWCMDTEST_F(IGFX_XE_HP_CORE, GraphInternalEventTest, givenTimestampQueriesWithAndWithoutOffsetsWhenGraphIsInstantiatedOrVisitedThenCapturedOffsetsPointerIsPassedWithoutReadingIt) {
     struct QueryRecordingCommandList : CommandIdRecordingCommandList<FamilyType::gfxCoreFamily> {
         using CommandIdRecordingCommandList<FamilyType::gfxCoreFamily>::CommandIdRecordingCommandList;
@@ -4620,6 +4614,12 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, GraphInternalEventTest, givenTimestampQueriesWithAn
                                                 ze_event_handle_t hSignalEvent, uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents,
                                                 CmdListWaitEventParameters &waitEventsParameters) override {
             passedOffsets.push_back(pOffsets);
+            return ZE_RESULT_SUCCESS;
+        }
+
+        static ze_result_t ZE_VISITOR_CCONV offsetsVisitor(ze_command_list_handle_t hCommandList, uint32_t numEvents, ze_event_handle_t *phEvents, void *dstptr, const size_t *pOffsets,
+                                                           ze_event_handle_t hSignalEvent, uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents, void *userData) {
+            static_cast<std::vector<const size_t *> *>(userData)->push_back(pOffsets);
             return ZE_RESULT_SUCCESS;
         }
 
@@ -4659,7 +4659,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, GraphInternalEventTest, givenTimestampQueriesWithAn
     std::vector<const size_t *> visitedOffsets;
     for (const auto &capturedCommand : srcGraph->getCapturedCommands()) {
         const auto &closure = std::get<Closure<CaptureApi::zeCommandListAppendQueryKernelTimestamps>>(capturedCommand);
-        EXPECT_EQ(ZE_RESULT_SUCCESS, closure.invokeVisitor(reinterpret_cast<void *>(queryKernelTimestampsOffsetsVisitor), &visitedOffsets, srcGraph->getExternalStorage()));
+        EXPECT_EQ(ZE_RESULT_SUCCESS, closure.invokeVisitor(reinterpret_cast<void *>(QueryRecordingCommandList::offsetsVisitor), &visitedOffsets, srcGraph->getExternalStorage()));
     }
     EXPECT_EQ((std::vector<const size_t *>{nullptr, offsets}), visitedOffsets);
 
