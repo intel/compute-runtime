@@ -30,7 +30,7 @@
 #include "shared/test/common/mocks/mock_product_helper.h"
 #include "shared/test/common/mocks/mock_sip.h"
 #include "shared/test/common/mocks/ult_device_factory.h"
-#include "shared/test/common/test_macros/hw_test.h"
+#include "shared/test/common/test_macros/hw_test_family_macros.h"
 #include "shared/test/common/utilities/logger_tests.h"
 
 #include "level_zero/api/core/ze_graph_api_entrypoints.h"

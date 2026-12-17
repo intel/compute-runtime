@@ -7,7 +7,7 @@
 
 #include "shared/source/helpers/heap_assigner.h"
 #include "shared/source/memory_manager/allocation_type.h"
-#include "shared/test/common/test_macros/hw_test.h"
+#include "shared/test/common/test_macros/hw_test_family_macros.h"
 
 #include "opencl/test/unit_test/fixtures/cl_device_fixture.h"
 

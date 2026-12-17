@@ -10,7 +10,7 @@
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/os_interface/linux/drm_mock_cache_info.h"
 #include "shared/test/common/os_interface/linux/drm_mock_extended.h"
-#include "shared/test/common/test_macros/hw_test.h"
+#include "shared/test/common/test_macros/hw_test_family_macros.h"
 
 #include "level_zero/core/source/semaphore/external_semaphore_imp.h"
 #include "level_zero/core/test/unit_tests/fixtures/device_fixture.h"

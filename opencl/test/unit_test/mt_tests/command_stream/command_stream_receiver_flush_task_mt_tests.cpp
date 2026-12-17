@@ -8,7 +8,7 @@
 #include "shared/source/command_stream/linear_stream.h"
 #include "shared/source/memory_manager/surface.h"
 #include "shared/test/common/mocks/mock_command_stream_receiver.h"
-#include "shared/test/common/test_macros/hw_test.h"
+#include "shared/test/common/test_macros/hw_test_family_macros.h"
 
 #include "opencl/source/helpers/task_information.h"
 #include "opencl/source/program/printf_handler.h"

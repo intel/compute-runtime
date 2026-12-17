@@ -35,7 +35,7 @@
 #include "shared/test/common/mocks/mock_compilers.h"
 #include "shared/test/common/mocks/mock_io_functions.h"
 #include "shared/test/common/mocks/mock_modules_zebin.h"
-#include "shared/test/common/test_macros/hw_test.h"
+#include "shared/test/common/test_macros/hw_test_family_macros.h"
 
 #include "opencl/test/unit_test/offline_compiler/mock/mock_ocloc_fcl_facade.h"
 #include "opencl/test/unit_test/offline_compiler/mock/mock_ocloc_igc_facade.h"
