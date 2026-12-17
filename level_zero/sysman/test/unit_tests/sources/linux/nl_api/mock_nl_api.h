@@ -12,6 +12,7 @@
 #include "level_zero/sysman/source/shared/linux/nl_api/sysman_iaf_nl_api.h"
 #include "level_zero/sysman/source/shared/linux/nl_api/sysman_nl_api.h"
 
+#include <functional>
 #include <map>
 
 namespace L0 {
@@ -68,9 +69,12 @@ class MockNlApi : public L0::Sysman::NlApi {
     std::vector<int> mockGenlOpsResolveReturnValue{};
     std::vector<int> mockGenCtrlResolveReturnValue{};
     std::vector<int> mockNlSocketModifyCbReturnValue{};
+    std::vector<int> mockNlSocketModifyErrCbReturnValue{};
     std::vector<int> mockNlRecvmsgsDefaultReturnValue{};
     std::vector<int> mockGenlUnregisterFamilyReturnValue{};
-    uint32_t genlUnregisterFamilyCallCount = 0;
+    std::vector<int> mockGenlmsgParseReturnValue{};
+    uint32_t genlCtrlResolveCalled = 0;
+    uint32_t loadEntryPointsCalled = 0;
     std::vector<int> mockNlSendAutoReturnValue{};
     std::vector<bool> mockLoadEntryPointsReturnValue{};
     std::vector<bool> isMockGenlRegisterFamilyRepeatedCall{};
@@ -88,7 +92,7 @@ class MockNlApi : public L0::Sysman::NlApi {
     bool clearErrorCounter = false;
     bool setThreshold = false;
     bool getThreshold = false;
-    bool isErrorDataInvalid = false;
+    int mockKernelError = 0;
     static constexpr uint32_t noPayloadLengthOverride = 0u;
     struct MockRetiredPageEntry {
         uint64_t address = 0;
@@ -114,12 +118,14 @@ class MockNlApi : public L0::Sysman::NlApi {
     MyNlattr *eventAttrChain = nullptr;
     struct nl_sock *eventSocketPtr = nullptr; // Track the event socket for proper identification
     bool processingEventSocket = false;       // Flag to indicate we're currently processing event socket operation
+    std::function<void()> beforeDrmReplyDelivery = nullptr;
 
     int genlUnregisterFamily(struct genl_ops *ops) override;
     int genlHandleMsg(struct nl_msg *msg, void *arg) override;
     int genlOpsResolve(struct nl_sock *sock, struct genl_ops *ops) override;
     int genlCtrlResolve(struct nl_sock *sock, const char *name) override;
     void *genlmsgPut(struct nl_msg *msg, uint32_t port, uint32_t seq, int family, int hdrlen, int flags, uint8_t cmd, uint8_t version) override;
+    int genlmsgParse(struct nlmsghdr *nlh, int hdrlen, struct nlattr **attrs, int maxType, const struct nla_policy *policy) override;
     int nlRecvmsgsDefault(struct nl_sock *sock) override;
     void *nlaData(const struct nlattr *attr) override;
     char *nlaGetString(const struct nlattr *attr) override;
@@ -145,6 +151,7 @@ class MockNlApi : public L0::Sysman::NlApi {
     struct nl_sock *nlSocketAlloc() override;
     int genlConnect(struct nl_sock *sock) override;
     int nlSocketModifyCb(struct nl_sock *sock, enum nl_cb_type type, enum nl_cb_kind kind, nl_recvmsg_msg_cb_t cb, void *arg) override;
+    int nlSocketModifyErrCb(struct nl_sock *sock, enum nl_cb_kind kind, nl_recvmsg_err_cb_t cb, void *arg) override;
     struct nlattr *nlaNestStart(struct nl_msg *msg, int id) override;
     int nlaNestEnd(struct nl_msg *msg, struct nlattr *attr) override;
 
@@ -165,14 +172,6 @@ class MockNlApi : public L0::Sysman::NlApi {
     uint32_t nlmsgHdrCalled = 0u;
     uint32_t mockThresholdValue = 100u;
 
-    void setNlmsgHdrError(int errorCode) {
-        mockNlmsghdr.err.error = errorCode;
-    }
-
-    void setNlmsgHdrType(uint16_t type) {
-        mockNlmsghdr.hdr.nlmsg_type = type;
-    }
-
     MockNlApi() = default;
     ~MockNlApi() override {
         if (eventAttrChain != nullptr) {
@@ -184,6 +183,7 @@ class MockNlApi : public L0::Sysman::NlApi {
     nl_recvmsg_msg_cb_t myValidCallback = nullptr;
     nl_recvmsg_msg_cb_t myAckCallback = nullptr;
     nl_recvmsg_msg_cb_t myFinishCallback = nullptr;
+    nl_recvmsg_err_cb_t myErrorCallback = nullptr;
     void *myArgP = nullptr;
 
     static constexpr L0::Sysman::IafPortId testPortId{0x10000000U, 0x1U, 7};
@@ -245,10 +245,13 @@ class MockNlApi : public L0::Sysman::NlApi {
     void validateId(bool checkFabricId, bool checkAttachId, bool checkPortNumber);
     MyNlattr *copyId(struct genl_info &info, MyNlattr *next, bool checkFabricId, bool checkAttachId, bool checkPortNumber);
     MyNlattr *addAttrib(struct genl_info &info, MyNlattr *next, uint16_t type, uint64_t content);
-    MyNlattr *addUintAttrib(struct genl_info &info, MyNlattr *next, uint16_t type, uint64_t content, uint32_t payloadLengthOverride);
     MyNlattr *addNested(struct genl_info &info, MyNlattr *next, uint16_t type, MyNlattr *nested);
     MyNlattr *addDefaultAttribs(struct genl_info &info, MyNlattr *next);
     MyNlattr *addPort(struct genl_info &info, MyNlattr *next, zes_fabric_port_id_t *port);
+    bool isDrmReplyRequested() const;
+    void deliverDrmReplies(struct nl_msg *msg, nl_recvmsg_msg_cb_t validCallback, void *callbackArg);
+
+    MyNlattr *drmReplyAttrChain = nullptr;
 };
 
 } // namespace ult

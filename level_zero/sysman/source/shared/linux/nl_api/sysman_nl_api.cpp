@@ -18,6 +18,7 @@ static constexpr std::string_view genlConnectRoutine = "genl_connect";
 static constexpr std::string_view genlCtrlResolveRoutine = "genl_ctrl_resolve";
 static constexpr std::string_view genlHandleMsgRoutine = "genl_handle_msg";
 static constexpr std::string_view genlmsgPutRoutine = "genlmsg_put";
+static constexpr std::string_view genlmsgParseRoutine = "genlmsg_parse";
 static constexpr std::string_view genlOpsResolveRoutine = "genl_ops_resolve";
 static constexpr std::string_view genlRegisterFamilyRoutine = "genl_register_family";
 static constexpr std::string_view genlUnregisterFamilyRoutine = "genl_unregister_family";
@@ -27,6 +28,7 @@ static constexpr std::string_view nlSocketAllocRoutine = "nl_socket_alloc";
 static constexpr std::string_view nlSocketDisableSeqCheckRoutine = "nl_socket_disable_seq_check";
 static constexpr std::string_view nlSocketFreeRoutine = "nl_socket_free";
 static constexpr std::string_view nlSocketModifyCbRoutine = "nl_socket_modify_cb";
+static constexpr std::string_view nlSocketModifyErrCbRoutine = "nl_socket_modify_err_cb";
 static constexpr std::string_view nlaDataRoutine = "nla_data";
 static constexpr std::string_view nlaGetStringRoutine = "nla_get_string";
 static constexpr std::string_view nlaGetU32Routine = "nla_get_u32";
@@ -70,6 +72,7 @@ bool NlApi::loadEntryPoints() {
     ok = ok && getSymbolAddr(genlCtrlResolveRoutine, genlCtrlResolveEntry);
     ok = ok && getSymbolAddr(genlHandleMsgRoutine, genlHandleMsgEntry);
     ok = ok && getSymbolAddr(genlmsgPutRoutine, genlmsgPutEntry);
+    ok = ok && getSymbolAddr(genlmsgParseRoutine, genlmsgParseEntry);
     ok = ok && getSymbolAddr(genlOpsResolveRoutine, genlOpsResolveEntry);
     ok = ok && getSymbolAddr(genlRegisterFamilyRoutine, genlRegisterFamilyEntry);
     ok = ok && getSymbolAddr(genlUnregisterFamilyRoutine, genlUnregisterFamilyEntry);
@@ -79,6 +82,7 @@ bool NlApi::loadEntryPoints() {
     ok = ok && getSymbolAddr(nlSocketDisableSeqCheckRoutine, nlSocketDisableSeqCheckEntry);
     ok = ok && getSymbolAddr(nlSocketFreeRoutine, nlSocketFreeEntry);
     ok = ok && getSymbolAddr(nlSocketModifyCbRoutine, nlSocketModifyCbEntry);
+    ok = ok && getSymbolAddr(nlSocketModifyErrCbRoutine, nlSocketModifyErrCbEntry);
     ok = ok && getSymbolAddr(nlaDataRoutine, nlaDataEntry);
     ok = ok && getSymbolAddr(nlaGetStringRoutine, nlaGetStringEntry);
     ok = ok && getSymbolAddr(nlaGetU32Routine, nlaGetU32Entry);
@@ -129,6 +133,11 @@ void *NlApi::genlmsgPut(struct nl_msg *msg, uint32_t port, uint32_t seq, int fam
     return (*genlmsgPutEntry)(msg, port, seq, family, hdrlen, flags, cmd, version);
 }
 
+int NlApi::genlmsgParse(struct nlmsghdr *nlh, int hdrlen, struct nlattr **attrs, int maxType, const struct nla_policy *policy) {
+    UNRECOVERABLE_IF(nullptr == genlmsgParseEntry);
+    return (*genlmsgParseEntry)(nlh, hdrlen, attrs, maxType, policy);
+}
+
 int NlApi::genlOpsResolve(struct nl_sock *sock, struct genl_ops *ops) {
     UNRECOVERABLE_IF(nullptr == genlOpsResolveEntry);
     return (*genlOpsResolveEntry)(sock, ops);
@@ -174,6 +183,11 @@ void NlApi::nlSocketFree(struct nl_sock *sock) {
 int NlApi::nlSocketModifyCb(struct nl_sock *sock, enum nl_cb_type type, enum nl_cb_kind kind, nl_recvmsg_msg_cb_t cb, void *arg) {
     UNRECOVERABLE_IF(nullptr == nlSocketModifyCbEntry);
     return (*nlSocketModifyCbEntry)(sock, type, kind, cb, arg);
+}
+
+int NlApi::nlSocketModifyErrCb(struct nl_sock *sock, enum nl_cb_kind kind, nl_recvmsg_err_cb_t cb, void *arg) {
+    UNRECOVERABLE_IF(nullptr == nlSocketModifyErrCbEntry);
+    return (*nlSocketModifyErrCbEntry)(sock, kind, cb, arg);
 }
 
 void *NlApi::nlaData(const struct nlattr *attr) {

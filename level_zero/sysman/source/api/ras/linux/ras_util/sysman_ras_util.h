@@ -16,6 +16,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <string_view>
 #include <vector>
@@ -156,6 +157,8 @@ class NetlinkRasUtil : public RasUtil {
     uint32_t rasNodeId = invalidRasNodeId;
     static std::vector<DrmRasNode> rasNodes;
     static std::map<uint32_t, std::vector<DrmErrorCounter>> rasErrorList;
+    static std::mutex rasNodesMutex;
+    static std::mutex rasErrorListMutex;
 };
 
 class RasUtilNone : public RasUtil {

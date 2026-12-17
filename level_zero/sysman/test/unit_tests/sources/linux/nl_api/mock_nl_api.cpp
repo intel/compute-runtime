@@ -14,7 +14,6 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <cstring>
 #include <errno.h>
 #include <linux/netlink.h>
 
@@ -53,19 +52,18 @@ MyNlattr *MockNlApi::copyId(struct genl_info &info, MyNlattr *next, bool copyFab
     return next;
 }
 
-MyNlattr *MockNlApi::addAttrib(struct genl_info &info, MyNlattr *next, uint16_t type, uint64_t content) {
+static MyNlattr *appendAttrib(MyNlattr *next, uint16_t type, uint64_t content, uint32_t payloadLength) {
     next->type = type;
     next->content = content;
-    if (nullptr == info.attrs[type]) {
-        info.attrs[type] = reinterpret_cast<struct nlattr *>(next);
-    }
+    next->payloadLength = payloadLength;
     return next->addNext();
 }
 
-MyNlattr *MockNlApi::addUintAttrib(struct genl_info &info, MyNlattr *next, uint16_t type, uint64_t content, uint32_t payloadLengthOverride) {
-    const uint32_t payloadLength = (content == static_cast<uint32_t>(content)) ? sizeof(uint32_t) : sizeof(uint64_t);
-    next->payloadLength = (payloadLengthOverride != noPayloadLengthOverride) ? payloadLengthOverride : payloadLength;
-    return addAttrib(info, next, type, content);
+MyNlattr *MockNlApi::addAttrib(struct genl_info &info, MyNlattr *next, uint16_t type, uint64_t content) {
+    if (nullptr == info.attrs[type]) {
+        info.attrs[type] = reinterpret_cast<struct nlattr *>(next);
+    }
+    return appendAttrib(next, type, content, 0);
 }
 
 MyNlattr *MockNlApi::addNested(struct genl_info &info, MyNlattr *next, uint16_t type, MyNlattr *nested) {
@@ -98,29 +96,18 @@ MyNlattr *MockNlApi::addPort(struct genl_info &info, MyNlattr *next, zes_fabric_
     return next;
 }
 
-void *MockNlApi::genlmsgPut(struct nl_msg *msg, uint32_t port, uint32_t seq, int family, int hdrlen, int flags, uint8_t cmd, uint8_t version) {
-    if (pOps == nullptr) {
-        return nullptr;
+static uint32_t getUintPayloadLength(uint64_t content, uint32_t payloadLengthOverride) {
+    if (payloadLengthOverride != MockNlApi::noPayloadLengthOverride) {
+        return payloadLengthOverride;
     }
+    return (content == static_cast<uint32_t>(content)) ? sizeof(uint32_t) : sizeof(uint64_t);
+}
 
-    auto updateCmdIndex = [this, cmd]() {
-        for (int i = 0; i < pOps->o_ncmds; i++) {
-            if (pOps->o_cmds[i].c_id == cmd) {
-                cmdIndex = i;
-                break;
-            }
-        }
-    };
-
-    const bool isDrmFamily = (pOps->o_name != nullptr) && (0 == std::strcmp(pOps->o_name, DRM_RAS_FAMILY_NAME));
+void *MockNlApi::genlmsgPut(struct nl_msg *msg, uint32_t port, uint32_t seq, int family, int hdrlen, int flags, uint8_t cmd, uint8_t version) {
     isDumpRequest = (flags & NLM_F_DUMP) == NLM_F_DUMP;
+    attribs.clear();
 
     if (!mockGenlmsgPutReturnValue.empty()) {
-        // Keep legacy IAF test behavior for mocked genlmsgPut return paths,
-        // but resolve command index for DRM to avoid command-id collisions with IAF values.
-        if (isDrmFamily) {
-            updateCmdIndex();
-        }
         void *returnPtr = mockGenlmsgPutReturnValue.front();
         if (isRepeated != true) {
             mockGenlmsgPutReturnValue.erase(mockGenlmsgPutReturnValue.begin());
@@ -128,8 +115,106 @@ void *MockNlApi::genlmsgPut(struct nl_msg *msg, uint32_t port, uint32_t seq, int
         return returnPtr;
     }
 
-    updateCmdIndex();
+    if (pOps == nullptr) {
+        return msg;
+    }
+
+    for (int i = 0; i < pOps->o_ncmds; i++) {
+        if (pOps->o_cmds[i].c_id == cmd) {
+            cmdIndex = i;
+            break;
+        }
+    }
     return &pOps->o_cmds[cmdIndex];
+}
+
+int MockNlApi::genlmsgParse(struct nlmsghdr *nlh, int hdrlen, struct nlattr **attrs, int maxType, const struct nla_policy *policy) {
+    std::fill_n(attrs, maxType + 1, nullptr);
+    for (auto *attr = reinterpret_cast<MyNlattr *>(nlh); MyNlattr::isValid(attr); attr = attr->next) {
+        if ((attr->type > 0) && (attr->type <= maxType) && (attrs[attr->type] == nullptr)) {
+            attrs[attr->type] = reinterpret_cast<struct nlattr *>(attr);
+        }
+    }
+
+    int returnValue = 0;
+    if (!mockGenlmsgParseReturnValue.empty()) {
+        returnValue = mockGenlmsgParseReturnValue.front();
+        if (isRepeated != true) {
+            mockGenlmsgParseReturnValue.erase(mockGenlmsgParseReturnValue.begin());
+        }
+    }
+    return returnValue;
+}
+
+bool MockNlApi::isDrmReplyRequested() const {
+    return readSingleError || queryErrorList || queryNodeList || queryRetiredPages || queryMaxRetiredPages || getThreshold;
+}
+
+void MockNlApi::deliverDrmReplies(struct nl_msg *msg, nl_recvmsg_msg_cb_t validCallback, void *callbackArg) {
+    if (beforeDrmReplyDelivery != nullptr) {
+        auto hook = std::move(beforeDrmReplyDelivery);
+        beforeDrmReplyDelivery = nullptr;
+        hook();
+    }
+
+    auto deliverReply = [&](MyNlattr *head) {
+        drmReplyAttrChain = head;
+        validCallback(msg, callbackArg);
+        drmReplyAttrChain = nullptr;
+        delete head;
+    };
+
+    if (queryRetiredPages) {
+        for (const auto &page : mockRetiredPages) {
+            MyNlattr *head = new MyNlattr;
+            MyNlattr *next = head;
+            if (!page.omitAddress) {
+                next = appendAttrib(next, DRM_RAS_A_RETIRED_PAGE_ATTRS_ADDRESS, page.address, getUintPayloadLength(page.address, page.addressPayloadLengthOverride));
+            }
+            if (!page.omitSize) {
+                next = appendAttrib(next, DRM_RAS_A_RETIRED_PAGE_ATTRS_SIZE, page.size, getUintPayloadLength(page.size, page.sizePayloadLengthOverride));
+            }
+            if (!page.omitStatus) {
+                appendAttrib(next, DRM_RAS_A_RETIRED_PAGE_ATTRS_STATUS, page.status, 0);
+            }
+            deliverReply(head);
+        }
+        return;
+    }
+
+    MyNlattr *head = new MyNlattr;
+    MyNlattr *next = head;
+    if (readSingleError) {
+        if (isErrorCounterAvailable) {
+            next = appendAttrib(next, DRM_RAS_A_ERROR_COUNTER_ATTRS_NODE_ID, 0, 0);
+            next = appendAttrib(next, DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_ID, 1, 0);
+            next = appendAttrib(next, DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_NAME, 7, 0);
+            appendAttrib(next, DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_VALUE, 1, 0);
+        }
+    } else if (queryErrorList) {
+        for (int errorIdx = 0; errorIdx < 3; errorIdx++) {
+            next = appendAttrib(next, DRM_RAS_A_ERROR_COUNTER_ATTRS_NODE_ID, 0, 0);
+            if (isErrorAvailable) {
+                next = appendAttrib(next, DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_NAME, 7, 0);
+            }
+            next = appendAttrib(next, DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_ID, 5 + errorIdx, 0);
+            next = appendAttrib(next, DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_VALUE, 10 + errorIdx, 0);
+        }
+    } else if (queryNodeList) {
+        next = appendAttrib(next, DRM_RAS_A_NODE_ATTRS_NODE_ID, 0, 0);
+        next = appendAttrib(next, DRM_RAS_A_NODE_ATTRS_DEVICE_NAME, 0, 0);
+        next = appendAttrib(next, DRM_RAS_A_NODE_ATTRS_NODE_NAME, 0, 0);
+        appendAttrib(next, DRM_RAS_A_NODE_ATTRS_NODE_TYPE, 1, 0);
+    } else if (queryMaxRetiredPages) {
+        if (!omitRetiredPagesMax) {
+            appendAttrib(next, DRM_RAS_A_RETIRED_PAGE_ATTRS_MAX_PAGES, mockRetiredPagesMax, getUintPayloadLength(mockRetiredPagesMax, mockRetiredPagesMaxPayloadLengthOverride));
+        }
+    } else if (getThreshold) {
+        next = appendAttrib(next, DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_ID, 1, 0);
+        next = appendAttrib(next, DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_NAME, 7, 0);
+        appendAttrib(next, DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_THRESHOLD, mockThresholdValue, 0);
+    }
+    deliverReply(head);
 }
 
 int MockNlApi::genlHandleMsg(struct nl_msg *msg, void *arg) {
@@ -141,258 +226,165 @@ int MockNlApi::genlHandleMsg(struct nl_msg *msg, void *arg) {
     for (auto i = 0; i < _IAF_ATTR_COUNT; i++) {
         info.attrs[i] = nullptr;
     }
-    const bool isDrmFamily = (pOps != nullptr) && (pOps->o_name != nullptr) && (0 == std::strcmp(pOps->o_name, DRM_RAS_FAMILY_NAME));
+    next = addDefaultAttribs(info, next);
 
-    if (!isDrmFamily) {
-        next = addDefaultAttribs(info, next);
+    switch (pOps->o_cmds[cmdIndex].c_id) {
+    case IAF_CMD_OP_FPORT_STATUS_QUERY:
+        validateId(true, true, true);
 
-        switch (pOps->o_cmds[cmdIndex].c_id) {
-        case IAF_CMD_OP_FPORT_STATUS_QUERY:
-            validateId(true, true, true);
-
-            for (auto i = 0U; i < 1; i++) {
-                MyNlattr *nested = new MyNlattr;
-                MyNlattr *nextNested = nested;
-                nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_HEALTH, fportHealth);
-                nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_ISSUE_LQI, fportIssueLqi);
-                nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_ISSUE_LWD, fportIssueLwd);
-                nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_ISSUE_RATE, fportIssueRate);
-                nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_ERROR_FAILED, fportReasonFailed);
-                nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_ERROR_ISOLATED, fportReasonIsolated);
-                nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_ERROR_LINK_DOWN, fportReasonLinkDown);
-                nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_ERROR_FLAPPING, fportReasonFlapping);
-                addAttrib(info, nextNested, IAF_ATTR_FPORT_ERROR_DID_NOT_TRAIN, fportReasonDidNotTrain);
-                next = addNested(info, next, IAF_ATTR_FABRIC_PORT, nested);
-            }
-            break;
-        case IAF_CMD_OP_FABRIC_DEVICE_PROPERTIES:
-            validateId(true, false, false);
-
-            if (true == addSubDeviceCount) {
-                addAttrib(info, next, IAF_ATTR_SUBDEVICE_COUNT, 2);
-            }
-            break;
-        case IAF_CMD_OP_FPORT_PROPERTIES:
-            validateId(true, false, false);
-
-            for (auto i = 0U; i < 1; i++) {
-                MyNlattr *nested = new MyNlattr;
-                MyNlattr *nextNested = nested;
-                nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_NEIGHBOR_GUID, testGuid);
-                nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_NEIGHBOR_PORT_NUMBER, testPortId.portNumber);
-                nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_LINK_WIDTH_ENABLED, useInvalidWidth ? 0 : linkWidth1x);
-                nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_LINK_WIDTH_ACTIVE, useInvalidWidth ? 0 : linkWidth2x);
-                nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_BPS_LINK_SPEED_ACTIVE, linkSpeed);
-                nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_LINK_WIDTH_DOWNGRADE_RX_ACTIVE, useInvalidWidth ? 0 : linkWidth3x);
-                nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_LINK_WIDTH_DOWNGRADE_TX_ACTIVE, useInvalidWidth ? 0 : linkWidth4x);
-                addAttrib(info, nextNested, IAF_ATTR_FPORT_BPS_LINK_SPEED_MAX, linkSpeed);
-                next = addNested(info, next, IAF_ATTR_FABRIC_PORT, nested);
-            }
-            break;
-        case IAF_CMD_OP_SUB_DEVICE_PROPERTIES_GET:
-            validateId(true, false, false);
-
-            if (true == addGUID) {
-                next = addAttrib(info, next, IAF_ATTR_GUID, testGuid);
-            }
-            next = addAttrib(info, next, IAF_ATTR_EXTENDED_PORT_COUNT, 13);
-            next = addAttrib(info, next, IAF_ATTR_FABRIC_PORT_COUNT, 8);
-            next = addAttrib(info, next, IAF_ATTR_SWITCH_LIFETIME, 12);
-            next = addAttrib(info, next, IAF_ATTR_ROUTING_MODE_SUPPORTED, 1);
-            next = addAttrib(info, next, IAF_ATTR_ROUTING_MODE_ENABLED, 1);
-            next = addAttrib(info, next, IAF_ATTR_EHHANCED_PORT_0_PRESENT, 1);
-            for (auto i = addPortZeroAndTypeDisconnected ? 0U : 1U; i <= 8U; i++) {
-                MyNlattr *nested = new MyNlattr;
-                MyNlattr *nextNested = nested;
-                nextNested = addAttrib(info, nextNested, IAF_ATTR_FABRIC_PORT_NUMBER, i);
-                addAttrib(info, nextNested, IAF_ATTR_FABRIC_PORT_TYPE, addPortZeroAndTypeDisconnected ? IAF_FPORT_TYPE_DISCONNECTED : IAF_FPORT_TYPE_FIXED);
-                next = addNested(info, next, IAF_ATTR_FABRIC_PORT, nested);
-            }
-            for (auto i = 9U; i <= 12U; i++) {
-                next = addAttrib(info, next, IAF_ATTR_BRIDGE_PORT_NUMBER, i);
-            }
-
-            break;
-        case IAF_CMD_OP_FPORT_XMIT_RECV_COUNTS:
-            validateId(true, true, true);
-
-            if (true == addRxTxCounters) {
-                next = addAttrib(info, next, IAF_ATTR_FPORT_TX_BYTES, txCounter);
-                addAttrib(info, next, IAF_ATTR_FPORT_RX_BYTES, rxCounter);
-            }
-            break;
-        case IAF_CMD_OP_FPORT_THROUGHPUT:
-            validateId(false, false, false);
-
-            if (true == addRxTxCounters) {
-                for (auto i = 0U; i < testMultiPortThroughputCount; i++) {
-                    MyNlattr *nested = new MyNlattr;
-                    MyNlattr *nextNested = nested;
-                    nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_TX_BYTES, txCounter);
-                    nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_RX_BYTES, rxCounter);
-                    nextNested = addAttrib(info, nextNested, IAF_ATTR_FABRIC_ID, testPortId.fabricId);
-                    nextNested = addAttrib(info, nextNested, IAF_ATTR_SD_INDEX, testPortId.attachId);
-                    addAttrib(info, nextNested, IAF_ATTR_FABRIC_PORT_NUMBER, testPortId.portNumber + i);
-                    next = addNested(info, next, IAF_ATTR_FABRIC_PORT_THROUGHPUT, nested);
-                }
-            }
-            break;
-        case IAF_CMD_OP_PORT_STATE_QUERY:
-            validateId(true, true, true);
-
-            for (auto i = 0U; i < 1; i++) {
-                MyNlattr *nested = new MyNlattr;
-                MyNlattr *nextNested = nested;
-                nextNested = addAttrib(info, nextNested, IAF_ATTR_FABRIC_PORT_NUMBER, testPortId.portNumber);
-                addAttrib(info, nextNested, IAF_ATTR_ENABLED_STATE, 1);
-                next = addNested(info, next, IAF_ATTR_FABRIC_PORT, nested);
-            }
-            break;
-        case IAF_CMD_OP_PORT_BEACON_STATE_QUERY:
-            validateId(true, true, true);
-
-            for (auto i = 0U; i < 1; i++) {
-                MyNlattr *nested = new MyNlattr;
-                MyNlattr *nextNested = nested;
-                addAttrib(info, nextNested, IAF_ATTR_ENABLED_STATE, 1);
-                next = addNested(info, next, IAF_ATTR_FABRIC_PORT, nested);
-            }
-            break;
-        case IAF_CMD_OP_ROUTING_GEN_QUERY:
-            validateId(false, false, false);
-
-            if (true == addRoutingGenStartEnd) {
-                next = addAttrib(info, next, IAF_ATTR_ROUTING_GEN_START, genStart);
-                addAttrib(info, next, IAF_ATTR_ROUTING_GEN_END, genEnd);
-            }
-            break;
-        case IAF_CMD_OP_DEVICE_ENUM:
-            validateId(false, false, false);
-
-            next = addAttrib(info, next, IAF_ATTR_ENTRIES, testFabricIds.size());
-            for (auto i = 0U; i < testFabricIds.size(); i++) {
-                MyNlattr *nested = new MyNlattr;
-                MyNlattr *nextNested = nested;
-                nextNested = addAttrib(info, nextNested, IAF_ATTR_FABRIC_ID, testFabricIds[i]);
-                nextNested = addAttrib(info, nextNested, IAF_ATTR_DEV_NAME, 0UL);
-                nextNested = addAttrib(info, nextNested, IAF_ATTR_PARENT_DEV_NAME, 0UL);
-                nextNested = addAttrib(info, nextNested, IAF_ATTR_SOCKET_ID, 0UL);
-                nextNested = addAttrib(info, nextNested, IAF_ATTR_PCI_SLOT_NUM, 0UL);
-                nextNested = addAttrib(info, nextNested, IAF_ATTR_SUBDEVICE_COUNT, 0UL);
-                nextNested = addAttrib(info, nextNested, IAF_ATTR_VERSION, 0UL);
-                addAttrib(info, nextNested, IAF_ATTR_PRODUCT_TYPE, 0UL);
-                next = addNested(info, next, IAF_ATTR_FABRIC_DEVICE, nested);
-            }
-            break;
-        case IAF_CMD_OP_PORT_BEACON_ENABLE:
-        case IAF_CMD_OP_PORT_BEACON_DISABLE:
-        case IAF_CMD_OP_PORT_ENABLE:
-        case IAF_CMD_OP_PORT_DISABLE:
-        case IAF_CMD_OP_PORT_USAGE_ENABLE:
-        case IAF_CMD_OP_PORT_USAGE_DISABLE:
-            validateId(true, true, true);
-            copyId(info, next, true, true, true);
-            break;
-        case IAF_CMD_OP_REM_REQUEST:
-            validateId(false, false, false);
-            break;
+        for (auto i = 0U; i < 1; i++) {
+            MyNlattr *nested = new MyNlattr;
+            MyNlattr *nextNested = nested;
+            nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_HEALTH, fportHealth);
+            nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_ISSUE_LQI, fportIssueLqi);
+            nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_ISSUE_LWD, fportIssueLwd);
+            nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_ISSUE_RATE, fportIssueRate);
+            nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_ERROR_FAILED, fportReasonFailed);
+            nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_ERROR_ISOLATED, fportReasonIsolated);
+            nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_ERROR_LINK_DOWN, fportReasonLinkDown);
+            nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_ERROR_FLAPPING, fportReasonFlapping);
+            addAttrib(info, nextNested, IAF_ATTR_FPORT_ERROR_DID_NOT_TRAIN, fportReasonDidNotTrain);
+            next = addNested(info, next, IAF_ATTR_FABRIC_PORT, nested);
         }
+        break;
+    case IAF_CMD_OP_FABRIC_DEVICE_PROPERTIES:
+        validateId(true, false, false);
+
+        if (true == addSubDeviceCount) {
+            addAttrib(info, next, IAF_ATTR_SUBDEVICE_COUNT, 2);
+        }
+        break;
+    case IAF_CMD_OP_FPORT_PROPERTIES:
+        validateId(true, false, false);
+
+        for (auto i = 0U; i < 1; i++) {
+            MyNlattr *nested = new MyNlattr;
+            MyNlattr *nextNested = nested;
+            nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_NEIGHBOR_GUID, testGuid);
+            nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_NEIGHBOR_PORT_NUMBER, testPortId.portNumber);
+            nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_LINK_WIDTH_ENABLED, useInvalidWidth ? 0 : linkWidth1x);
+            nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_LINK_WIDTH_ACTIVE, useInvalidWidth ? 0 : linkWidth2x);
+            nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_BPS_LINK_SPEED_ACTIVE, linkSpeed);
+            nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_LINK_WIDTH_DOWNGRADE_RX_ACTIVE, useInvalidWidth ? 0 : linkWidth3x);
+            nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_LINK_WIDTH_DOWNGRADE_TX_ACTIVE, useInvalidWidth ? 0 : linkWidth4x);
+            addAttrib(info, nextNested, IAF_ATTR_FPORT_BPS_LINK_SPEED_MAX, linkSpeed);
+            next = addNested(info, next, IAF_ATTR_FABRIC_PORT, nested);
+        }
+        break;
+    case IAF_CMD_OP_SUB_DEVICE_PROPERTIES_GET:
+        validateId(true, false, false);
+
+        if (true == addGUID) {
+            next = addAttrib(info, next, IAF_ATTR_GUID, testGuid);
+        }
+        next = addAttrib(info, next, IAF_ATTR_EXTENDED_PORT_COUNT, 13);
+        next = addAttrib(info, next, IAF_ATTR_FABRIC_PORT_COUNT, 8);
+        next = addAttrib(info, next, IAF_ATTR_SWITCH_LIFETIME, 12);
+        next = addAttrib(info, next, IAF_ATTR_ROUTING_MODE_SUPPORTED, 1);
+        next = addAttrib(info, next, IAF_ATTR_ROUTING_MODE_ENABLED, 1);
+        next = addAttrib(info, next, IAF_ATTR_EHHANCED_PORT_0_PRESENT, 1);
+        for (auto i = addPortZeroAndTypeDisconnected ? 0U : 1U; i <= 8U; i++) {
+            MyNlattr *nested = new MyNlattr;
+            MyNlattr *nextNested = nested;
+            nextNested = addAttrib(info, nextNested, IAF_ATTR_FABRIC_PORT_NUMBER, i);
+            addAttrib(info, nextNested, IAF_ATTR_FABRIC_PORT_TYPE, addPortZeroAndTypeDisconnected ? IAF_FPORT_TYPE_DISCONNECTED : IAF_FPORT_TYPE_FIXED);
+            next = addNested(info, next, IAF_ATTR_FABRIC_PORT, nested);
+        }
+        for (auto i = 9U; i <= 12U; i++) {
+            next = addAttrib(info, next, IAF_ATTR_BRIDGE_PORT_NUMBER, i);
+        }
+
+        break;
+    case IAF_CMD_OP_FPORT_XMIT_RECV_COUNTS:
+        validateId(true, true, true);
+
+        if (true == addRxTxCounters) {
+            next = addAttrib(info, next, IAF_ATTR_FPORT_TX_BYTES, txCounter);
+            addAttrib(info, next, IAF_ATTR_FPORT_RX_BYTES, rxCounter);
+        }
+        break;
+    case IAF_CMD_OP_FPORT_THROUGHPUT:
+        validateId(false, false, false);
+
+        if (true == addRxTxCounters) {
+            for (auto i = 0U; i < testMultiPortThroughputCount; i++) {
+                MyNlattr *nested = new MyNlattr;
+                MyNlattr *nextNested = nested;
+                nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_TX_BYTES, txCounter);
+                nextNested = addAttrib(info, nextNested, IAF_ATTR_FPORT_RX_BYTES, rxCounter);
+                nextNested = addAttrib(info, nextNested, IAF_ATTR_FABRIC_ID, testPortId.fabricId);
+                nextNested = addAttrib(info, nextNested, IAF_ATTR_SD_INDEX, testPortId.attachId);
+                addAttrib(info, nextNested, IAF_ATTR_FABRIC_PORT_NUMBER, testPortId.portNumber + i);
+                next = addNested(info, next, IAF_ATTR_FABRIC_PORT_THROUGHPUT, nested);
+            }
+        }
+        break;
+    case IAF_CMD_OP_PORT_STATE_QUERY:
+        validateId(true, true, true);
+
+        for (auto i = 0U; i < 1; i++) {
+            MyNlattr *nested = new MyNlattr;
+            MyNlattr *nextNested = nested;
+            nextNested = addAttrib(info, nextNested, IAF_ATTR_FABRIC_PORT_NUMBER, testPortId.portNumber);
+            addAttrib(info, nextNested, IAF_ATTR_ENABLED_STATE, 1);
+            next = addNested(info, next, IAF_ATTR_FABRIC_PORT, nested);
+        }
+        break;
+    case IAF_CMD_OP_PORT_BEACON_STATE_QUERY:
+        validateId(true, true, true);
+
+        for (auto i = 0U; i < 1; i++) {
+            MyNlattr *nested = new MyNlattr;
+            MyNlattr *nextNested = nested;
+            addAttrib(info, nextNested, IAF_ATTR_ENABLED_STATE, 1);
+            next = addNested(info, next, IAF_ATTR_FABRIC_PORT, nested);
+        }
+        break;
+    case IAF_CMD_OP_ROUTING_GEN_QUERY:
+        validateId(false, false, false);
+
+        if (true == addRoutingGenStartEnd) {
+            next = addAttrib(info, next, IAF_ATTR_ROUTING_GEN_START, genStart);
+            addAttrib(info, next, IAF_ATTR_ROUTING_GEN_END, genEnd);
+        }
+        break;
+    case IAF_CMD_OP_DEVICE_ENUM:
+        validateId(false, false, false);
+
+        next = addAttrib(info, next, IAF_ATTR_ENTRIES, testFabricIds.size());
+        for (auto i = 0U; i < testFabricIds.size(); i++) {
+            MyNlattr *nested = new MyNlattr;
+            MyNlattr *nextNested = nested;
+            nextNested = addAttrib(info, nextNested, IAF_ATTR_FABRIC_ID, testFabricIds[i]);
+            nextNested = addAttrib(info, nextNested, IAF_ATTR_DEV_NAME, 0UL);
+            nextNested = addAttrib(info, nextNested, IAF_ATTR_PARENT_DEV_NAME, 0UL);
+            nextNested = addAttrib(info, nextNested, IAF_ATTR_SOCKET_ID, 0UL);
+            nextNested = addAttrib(info, nextNested, IAF_ATTR_PCI_SLOT_NUM, 0UL);
+            nextNested = addAttrib(info, nextNested, IAF_ATTR_SUBDEVICE_COUNT, 0UL);
+            nextNested = addAttrib(info, nextNested, IAF_ATTR_VERSION, 0UL);
+            addAttrib(info, nextNested, IAF_ATTR_PRODUCT_TYPE, 0UL);
+            next = addNested(info, next, IAF_ATTR_FABRIC_DEVICE, nested);
+        }
+        break;
+    case IAF_CMD_OP_PORT_BEACON_ENABLE:
+    case IAF_CMD_OP_PORT_BEACON_DISABLE:
+    case IAF_CMD_OP_PORT_ENABLE:
+    case IAF_CMD_OP_PORT_DISABLE:
+    case IAF_CMD_OP_PORT_USAGE_ENABLE:
+    case IAF_CMD_OP_PORT_USAGE_DISABLE:
+        validateId(true, true, true);
+        copyId(info, next, true, true, true);
+        break;
+    case IAF_CMD_OP_REM_REQUEST:
+        validateId(false, false, false);
+        break;
     }
 
     info.nlh = reinterpret_cast<struct nlmsghdr *>(head);
     bool succeeded = false;
 
-    if (readSingleError) {
-        if (isErrorCounterAvailable) {
-            next = addAttrib(info, next, DRM_RAS_A_ERROR_COUNTER_ATTRS_NODE_ID, 0);
-            next = addAttrib(info, next, DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_ID, 1);
-            next = addAttrib(info, next, DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_NAME, 7);
-            addAttrib(info, next, DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_VALUE, 1);
-        }
-        for (int i = 0; i < pOps->o_ncmds; i++) {
-            if (pOps->o_cmds[i].c_id == DRM_RAS_CMD_GET_ERROR_COUNTER) {
-                if (0 == (pOps->o_cmds[i].c_msg_parser)(reinterpret_cast<struct nl_cache_ops *>(this), &pOps->o_cmds[i], &info, arg)) {
-                    succeeded = true;
-                }
-            }
-        }
-    } else if (queryErrorList) {
-        for (int errorIdx = 0; errorIdx < 3; errorIdx++) {
-            next = addAttrib(info, next, DRM_RAS_A_ERROR_COUNTER_ATTRS_NODE_ID, 0);
-            if (isErrorAvailable) {
-                next = addAttrib(info, next, DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_NAME, 7);
-            }
-            next = addAttrib(info, next, DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_ID, 5 + errorIdx);
-            next = addAttrib(info, next, DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_VALUE, 10 + errorIdx);
-        }
-        for (int i = 0; i < pOps->o_ncmds; i++) {
-            if (pOps->o_cmds[i].c_id == DRM_RAS_CMD_GET_ERROR_COUNTER) {
-                if (0 == (pOps->o_cmds[i].c_msg_parser)(reinterpret_cast<struct nl_cache_ops *>(this), &pOps->o_cmds[i], &info, arg)) {
-                    succeeded = true;
-                }
-            }
-        }
-    } else if (queryNodeList) {
-        next = addAttrib(info, next, DRM_RAS_A_NODE_ATTRS_NODE_ID, 0);
-        next = addAttrib(info, next, DRM_RAS_A_NODE_ATTRS_DEVICE_NAME, 0);
-        next = addAttrib(info, next, DRM_RAS_A_NODE_ATTRS_NODE_NAME, 0);
-        addAttrib(info, next, DRM_RAS_A_NODE_ATTRS_NODE_TYPE, 1);
-        for (int i = 0; i < pOps->o_ncmds; i++) {
-            if (pOps->o_cmds[i].c_id == DRM_RAS_CMD_LIST_NODES) {
-                if (0 == (pOps->o_cmds[i].c_msg_parser)(reinterpret_cast<struct nl_cache_ops *>(this), &pOps->o_cmds[i], &info, arg)) {
-                    succeeded = true;
-                }
-            }
-        }
-    } else if (queryRetiredPages) {
-        for (const auto &page : mockRetiredPages) {
-            std::fill_n(info.attrs, _IAF_ATTR_COUNT, nullptr);
-            if (!page.omitAddress) {
-                next = addUintAttrib(info, next, DRM_RAS_A_RETIRED_PAGE_ATTRS_ADDRESS, page.address, page.addressPayloadLengthOverride);
-            }
-            if (!page.omitSize) {
-                next = addUintAttrib(info, next, DRM_RAS_A_RETIRED_PAGE_ATTRS_SIZE, page.size, page.sizePayloadLengthOverride);
-            }
-            if (!page.omitStatus) {
-                next = addAttrib(info, next, DRM_RAS_A_RETIRED_PAGE_ATTRS_STATUS, page.status);
-            }
-            for (int i = 0; i < pOps->o_ncmds; i++) {
-                if (pOps->o_cmds[i].c_id == DRM_RAS_CMD_GET_RETIRED_PAGES) {
-                    (pOps->o_cmds[i].c_msg_parser)(reinterpret_cast<struct nl_cache_ops *>(this), &pOps->o_cmds[i], &info, arg);
-                }
-            }
-        }
+    if (0 == (pOps->o_cmds[cmdIndex].c_msg_parser)(reinterpret_cast<struct nl_cache_ops *>(this), &pOps->o_cmds[cmdIndex], &info, arg)) {
         succeeded = true;
-    } else if (queryMaxRetiredPages) {
-        if (!omitRetiredPagesMax) {
-            addUintAttrib(info, next, DRM_RAS_A_RETIRED_PAGE_ATTRS_MAX_PAGES, mockRetiredPagesMax, mockRetiredPagesMaxPayloadLengthOverride);
-        }
-        for (int i = 0; i < pOps->o_ncmds; i++) {
-            if (pOps->o_cmds[i].c_id == DRM_RAS_CMD_GET_RETIRED_PAGES_INFO) {
-                if (0 == (pOps->o_cmds[i].c_msg_parser)(reinterpret_cast<struct nl_cache_ops *>(this), &pOps->o_cmds[i], &info, arg)) {
-                    succeeded = true;
-                }
-            }
-        }
-    } else if (getThreshold) {
-        next = addAttrib(info, next, DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_ID, 1);
-        next = addAttrib(info, next, DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_NAME, 7);
-        addAttrib(info, next, DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_THRESHOLD, mockThresholdValue);
-        for (int i = 0; i < pOps->o_ncmds; i++) {
-            if (pOps->o_cmds[i].c_id == DRM_RAS_CMD_GET_ERROR_THRESHOLD && pOps->o_cmds[i].c_msg_parser != nullptr) {
-                if (0 == (pOps->o_cmds[i].c_msg_parser)(reinterpret_cast<struct nl_cache_ops *>(this), &pOps->o_cmds[i], &info, arg)) {
-                    succeeded = true;
-                }
-            }
-        }
-    } else if (clearErrorCounter) {
-        // CLEAR_ERROR_COUNTER is ACK-only, no data parser needed
-        // Just mark as succeeded so the test continues
-        succeeded = true;
-    } else {
-        if (0 == (pOps->o_cmds[cmdIndex].c_msg_parser)(reinterpret_cast<struct nl_cache_ops *>(this), &pOps->o_cmds[cmdIndex], &info, arg)) {
-            succeeded = true;
-        }
     }
 
     delete head;
@@ -418,13 +410,13 @@ int MockNlApi::genlOpsResolve(struct nl_sock *sock, struct genl_ops *ops) {
     EXPECT_EQ(0U, ops->o_hdrsize);
     EXPECT_NE(nullptr, ops->o_cmds);
 
-    attribs.clear();
     pOps = ops;
 
     return returnValue;
 }
 
 int MockNlApi::genlCtrlResolve(struct nl_sock *sock, const char *name) {
+    genlCtrlResolveCalled++;
     int returnValue = 0;
     if (!mockGenCtrlResolveReturnValue.empty()) {
         returnValue = mockGenCtrlResolveReturnValue.front();
@@ -473,13 +465,6 @@ int MockNlApi::nlRecvmsgsDefault(struct nl_sock *sock) {
 
     // Only call callbacks once per message
     if (shouldCallCallback) {
-        // Set error in mock header if clearErrorCounter/setThreshold and isErrorDataInvalid
-        if ((clearErrorCounter || setThreshold) && isErrorDataInvalid) {
-            mockNlmsghdr.hdr.nlmsg_type = NLMSG_ERROR;
-            mockNlmsghdr.hdr.nlmsg_len = NLMSG_LENGTH(sizeof(struct nlmsgerr));
-            mockNlmsghdr.err.error = -EINVAL;
-        }
-
         // For receiveEventData on event socket, prepare event attribute chain
         if (isEventSocket && receiveEventData) {
             // Clean up old event attribute chain if it exists
@@ -504,21 +489,41 @@ int MockNlApi::nlRecvmsgsDefault(struct nl_sock *sock) {
             }
         }
 
+        // A request issued from beforeDrmReplyDelivery replaces the callbacks, so use the ones of this socket
+        const nl_recvmsg_msg_cb_t validCallback = myValidCallback;
+        const nl_recvmsg_msg_cb_t ackCallback = myAckCallback;
+        const nl_recvmsg_msg_cb_t finishCallback = myFinishCallback;
+        const nl_recvmsg_err_cb_t errorCallback = myErrorCallback;
+        void *callbackArg = myArgP;
+        const bool dumpRequest = isDumpRequest;
+
+        if (!isEventSocket && mockKernelError != 0 && errorCallback != nullptr) {
+            struct nlmsgerr kernelError = {};
+            kernelError.error = mockKernelError;
+            errorCallback(nullptr, &kernelError, callbackArg);
+            callbackInvoked = true;
+            return -NLE_FAILURE;
+        }
+
         // Call the appropriate callback
         struct nl_msg *msg = nlmsgAlloc();
         int callbackResult = 0;
 
         // For clearErrorCounter or setThreshold (ACK-only), call the ACK callback
-        if ((clearErrorCounter || setThreshold) && myAckCallback != nullptr) {
-            callbackResult = myAckCallback(msg, myArgP);
+        if ((clearErrorCounter || setThreshold) && ackCallback != nullptr) {
+            callbackResult = ackCallback(msg, callbackArg);
         }
-        // For data commands, call the VALID callback
-        else if (myValidCallback != nullptr) {
-            callbackResult = myValidCallback(msg, myArgP);
+        // For DRM data commands, deliver one VALID message per reply
+        else if (!isEventSocket && isDrmReplyRequested() && validCallback != nullptr) {
+            deliverDrmReplies(msg, validCallback, callbackArg);
+        }
+        // For other data commands, call the VALID callback
+        else if (validCallback != nullptr) {
+            callbackResult = validCallback(msg, callbackArg);
         }
 
-        if (isDumpRequest && !isEventSocket && myFinishCallback != nullptr) {
-            myFinishCallback(msg, myArgP);
+        if (dumpRequest && !isEventSocket && finishCallback != nullptr) {
+            finishCallback(msg, callbackArg);
         }
 
         nlmsgFree(msg);
@@ -632,7 +637,9 @@ int MockNlApi::nlaPutU32(struct nl_msg *msg, int id, uint32_t data) {
         EXPECT_FALSE(attribs.contains(id));
         attribs[id] = data;
     }
-    EXPECT_EQ(NLA_U32, pOps->o_cmds[cmdIndex].c_attr_policy[id].type);
+    if (pOps != nullptr) {
+        EXPECT_EQ(NLA_U32, pOps->o_cmds[cmdIndex].c_attr_policy[id].type);
+    }
     return 0;
 }
 
@@ -731,6 +738,7 @@ int MockNlApi::nlSendAuto(struct nl_sock *sock, struct nl_msg *msg) {
 }
 
 bool MockNlApi::loadEntryPoints() {
+    loadEntryPointsCalled++;
     bool returnValue = true;
     if (!mockLoadEntryPointsReturnValue.empty()) {
         returnValue = mockLoadEntryPointsReturnValue.front();
@@ -801,8 +809,20 @@ int MockNlApi::nlSocketModifyCb(struct nl_sock *sock, enum nl_cb_type type, enum
     return returnValue;
 }
 
+int MockNlApi::nlSocketModifyErrCb(struct nl_sock *sock, enum nl_cb_kind kind, nl_recvmsg_err_cb_t cb, void *arg) {
+    int returnValue = 0;
+    myErrorCallback = cb;
+    myArgP = arg;
+    if (!mockNlSocketModifyErrCbReturnValue.empty()) {
+        returnValue = mockNlSocketModifyErrCbReturnValue.front();
+        if (isRepeated != true) {
+            mockNlSocketModifyErrCbReturnValue.erase(mockNlSocketModifyErrCbReturnValue.begin());
+        }
+    }
+    return returnValue;
+}
+
 int MockNlApi::genlUnregisterFamily(struct genl_ops *ops) {
-    genlUnregisterFamilyCallCount++;
     int returnValue = 0;
     if (!mockGenlUnregisterFamilyReturnValue.empty()) {
         returnValue = mockGenlUnregisterFamilyReturnValue.front();
@@ -815,7 +835,9 @@ int MockNlApi::genlUnregisterFamily(struct genl_ops *ops) {
 
 struct nlmsghdr *MockNlApi::nlmsgHdr(struct nl_msg *msg) {
     nlmsgHdrCalled++;
-    mockNlmsghdr.hdr.nlmsg_type = NLMSG_ERROR;
+    if (drmReplyAttrChain != nullptr) {
+        return reinterpret_cast<struct nlmsghdr *>(drmReplyAttrChain);
+    }
     mockNlmsghdr.hdr.nlmsg_len = NLMSG_LENGTH(sizeof(struct nlmsgerr));
     return nlmsgHdrResult;
 }

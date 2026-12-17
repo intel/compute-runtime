@@ -14,13 +14,15 @@
 
 #include "third_party/uapi/drm-next/drm/drm_ras.h"
 
+#include <atomic>
+#include <initializer_list>
 #include <linux/types.h>
+#include <mutex>
+#include <utility>
 #include <vector>
 
 namespace L0 {
 namespace Sysman {
-
-class Operation;
 
 class DrmNlApi {
   public:
@@ -42,67 +44,55 @@ class DrmNlApi {
     MOCKABLE_VIRTUAL int getEventSocketFd() const;
     MOCKABLE_VIRTUAL bool isSubscribedToEvents() const { return eventSubscribed; }
 
-    int handleMsg(struct nl_msg *msg);
-    int handleAck(struct nl_msg *msg);
-    int handleFinish(struct nl_msg *msg);
-    int handleEventMsg(struct nl_msg *msg);
-    ze_result_t listNodesRsp(struct nl_cache_ops *ops, struct genl_cmd *cmd, struct genl_info *info);
-    ze_result_t getErrorListRsp(struct nl_cache_ops *ops, struct genl_cmd *cmd, struct genl_info *info);
-    ze_result_t getSingleErrorCounterRsp(struct nl_cache_ops *ops, struct genl_cmd *cmd, struct genl_info *info);
-    ze_result_t getErrorThresholdRsp(struct nl_cache_ops *ops, struct genl_cmd *cmd, struct genl_info *info);
-    ze_result_t getRetiredPagesRsp(struct nl_cache_ops *ops, struct genl_cmd *cmd, struct genl_info *info);
-    ze_result_t getMaxRetiredPagesRsp(struct nl_cache_ops *ops, struct genl_cmd *cmd, struct genl_info *info);
-
-  protected:
     struct Operation {
+        Operation(DrmNlApi *drmNlApi, uint16_t cmdOp, bool isDump, void *pOutput) : drmNlApi(drmNlApi), pOutput(pOutput), cmdOp(cmdOp), isDump(isDump) {}
+        DrmNlApi *drmNlApi;
         void *pOutput;
-        ze_result_t result = ZE_RESULT_ERROR_UNKNOWN;
+        ze_result_t result = ZE_RESULT_SUCCESS;
         uint16_t cmdOp;
+        bool isDump;
         bool done = false;
-        bool parseSingleErrorCounter = false;
-        Operation(uint16_t cmdOp, void *pOutput) : pOutput(pOutput), cmdOp(cmdOp) {}
     };
 
-    ze_result_t initConnection();
+    int handleMsg(struct nl_msg *msg, Operation &operation);
+    int handleAck(Operation &operation);
+    int handleFinish(struct nl_msg *msg, Operation &operation);
+    int handleError(const struct nlmsgerr *error, Operation &operation);
+    int handleEventMsg(struct nl_msg *msg);
+    void listNodesRsp(const struct nlmsghdr *nlh, Operation &operation);
+    void getErrorListRsp(const struct nlmsghdr *nlh, Operation &operation);
+    void getSingleErrorCounterRsp(struct nlattr **attrs, Operation &operation);
+    void getErrorThresholdRsp(struct nlattr **attrs, Operation &operation);
+    void getRetiredPagesRsp(struct nlattr **attrs, Operation &operation);
+    void getMaxRetiredPagesRsp(struct nlattr **attrs, Operation &operation);
+
+  protected:
+    using U32Attribute = std::pair<int, uint32_t>;
+    static constexpr int unresolvedFamilyId = -1;
+
+    ze_result_t loadNlEntryPoints();
     ze_result_t parseEventMessage(struct nl_msg *msg, DrmRasEvent &event);
     ze_result_t initEventSocket();
-    void cleanupConnection();
     void cleanupEventSocket();
 
     std::unique_ptr<NlApi> pNlApi;
-    std::unique_ptr<Operation> currentOperation = nullptr;
     struct nl_sock *nlEventSock = nullptr;
-    int familyId = 0;
+    std::atomic<int> familyId{unresolvedFamilyId};
     int eventGroupId = -1;
     bool eventReady = false;
-    bool isInitDone = false;
-    bool isDrmRasFamilyRegistered = false;
+    std::once_flag entryPointsLoadOnce;
+    bool entryPointsLoaded = false;
     bool eventSubscribed = false;
 
   private:
     ze_result_t initSocketBase(struct nl_sock *&sock, int &resolvedFamilyId);
     void freeNlSocket(struct nl_sock *&sock);
-    ze_result_t allocMsg(const uint16_t &cmdOp, const bool useDumpFlags, struct nl_msg *&msg);
-    ze_result_t issueRequestReadOne(const uint16_t cmdOp, const uint32_t &nodeId, const uint32_t &errorId, void *pOutput);
-    ze_result_t issueRequestQueryErrors(const uint16_t &cmdOp, const uint32_t &nodeId, void *pOutput);
-    ze_result_t issueRequestSetThreshold(const uint32_t &nodeId, const uint32_t &errorId, const uint32_t &threshold);
-    ze_result_t issueRequestGetThreshold(const uint32_t &nodeId, const uint32_t &errorId, void *pOutput);
-    ze_result_t performTransaction(const uint16_t &cmdOp, struct nl_msg *msg, void *pOutput, const bool parseSingleErrorCounter);
-    ze_result_t issueRequestListNodes(void *pOutput);
-    ze_result_t issueRequestClearErrorCounter(const uint32_t &nodeId, const uint32_t &errorId);
-    ze_result_t issueRequestRetiredPages(const uint16_t cmdOp, const bool isDump, const uint32_t &nodeId, void *pOutput);
-    void setupNlOperations();
+    ze_result_t setRequestCallbacks(struct nl_sock *sock, Operation &operation);
+    ze_result_t allocMsg(const uint16_t &cmdOp, const int resolvedFamilyId, const bool useDumpFlags, struct nl_msg *&msg);
+    ze_result_t issueRequest(const uint16_t cmdOp, const bool isDump, std::initializer_list<U32Attribute> attributes, void *pOutput);
+    ze_result_t performTransaction(struct nl_sock *sock, struct nl_msg *msg, Operation &operation);
 
-    static constexpr int numNlCmds = 8;
-    struct genl_cmd newCmds[numNlCmds] = {};
-    struct nla_policy nodePolicy[DRM_RAS_A_NODE_ATTRS_MAX + 1] = {};
-    struct nla_policy errorPolicy[DRM_RAS_A_ERROR_COUNTER_ATTRS_MAX + 1] = {};
-    struct nla_policy eventPolicy[DRM_RAS_A_ERROR_EVENT_ATTRS_MAX + 1] = {};
-    struct nla_policy retiredPagePolicy[DRM_RAS_A_RETIRED_PAGE_ATTRS_MAX + 1] = {};
-    struct genl_ops ops = {};
-    std::string deviceName = {};
     DrmRasEvent pendingEvent = {};
-    struct nl_sock *nlSock = nullptr;
 };
 
 } // namespace Sysman

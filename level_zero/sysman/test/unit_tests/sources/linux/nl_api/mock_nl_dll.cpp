@@ -18,6 +18,10 @@ extern "C" {
 static int mockCallback(struct nl_msg *msg, void *arg) {
     return NL_OK;
 }
+
+static int mockErrorCallback(struct sockaddr_nl *sender, struct nlmsgerr *error, void *arg) {
+    return NL_STOP;
+}
 }
 
 struct nl_sock MockNlDll::mockNlSock;
@@ -27,6 +31,7 @@ struct nlattr MockNlDll::mockNlattr;
 struct nlattr MockNlDll::mockNextNlattr;
 struct genl_ops MockNlDll::mockGenlOps;
 nl_recvmsg_msg_cb_t MockNlDll::mockCb = mockCallback;
+nl_recvmsg_err_cb_t MockNlDll::mockErrCb = mockErrorCallback;
 const std::string MockNlDll::mockStr = "mockString";
 
 extern "C" {
@@ -57,6 +62,13 @@ void *mockGenlmsgPut(struct nl_msg *msg, uint32_t port, uint32_t seq, int family
     EXPECT_EQ(MockNlDll::mockFlags, flags);
     EXPECT_EQ(MockNlDll::mockVersion, version);
     return msg;
+}
+
+int mockGenlmsgParse(struct nlmsghdr *nlh, int hdrlen, struct nlattr **attrs, int maxType, const struct nla_policy *policy) {
+    EXPECT_EQ(&MockNlDll::mockNlmsghdr, nlh);
+    EXPECT_EQ(MockNlDll::mockHdrlen, hdrlen);
+    EXPECT_EQ(MockNlDll::mockType, maxType);
+    return 0;
 }
 
 int mockGenlOpsResolve(struct nl_sock *sock, struct genl_ops *ops) {
@@ -94,6 +106,14 @@ int mockNlSocketModifyCb(struct nl_sock *sock, enum nl_cb_type type, enum nl_cb_
     EXPECT_EQ(MockNlDll::mockCbType, type);
     EXPECT_EQ(MockNlDll::mockCbKind, kind);
     EXPECT_EQ(MockNlDll::mockCb, cb);
+    EXPECT_EQ(MockNlDll::mockArgP, arg);
+    return 0;
+}
+
+int mockNlSocketModifyErrCb(struct nl_sock *sock, enum nl_cb_kind kind, nl_recvmsg_err_cb_t cb, void *arg) {
+    EXPECT_EQ(&MockNlDll::mockNlSock, sock);
+    EXPECT_EQ(MockNlDll::mockCbKind, kind);
+    EXPECT_EQ(MockNlDll::mockErrCb, cb);
     EXPECT_EQ(MockNlDll::mockArgP, arg);
     return 0;
 }
@@ -263,6 +283,7 @@ MockNlDll::MockNlDll() {
     funcMap["genl_ctrl_resolve"] = reinterpret_cast<void *>(&mockGenlCtrlResolve);
     funcMap["genl_handle_msg"] = reinterpret_cast<void *>(&mockGenlHandleMsg);
     funcMap["genlmsg_put"] = reinterpret_cast<void *>(&mockGenlmsgPut);
+    funcMap["genlmsg_parse"] = reinterpret_cast<void *>(&mockGenlmsgParse);
     funcMap["genl_ops_resolve"] = reinterpret_cast<void *>(&mockGenlOpsResolve);
     funcMap["genl_register_family"] = reinterpret_cast<void *>(&mockGenlRegisterFamily);
     funcMap["genl_unregister_family"] = reinterpret_cast<void *>(&mockGenlUnregisterFamily);
@@ -272,6 +293,7 @@ MockNlDll::MockNlDll() {
     funcMap["nl_socket_disable_seq_check"] = reinterpret_cast<void *>(&mockNlSocketDisableSeqCheck);
     funcMap["nl_socket_free"] = reinterpret_cast<void *>(&mockNlSocketFree);
     funcMap["nl_socket_modify_cb"] = reinterpret_cast<void *>(&mockNlSocketModifyCb);
+    funcMap["nl_socket_modify_err_cb"] = reinterpret_cast<void *>(&mockNlSocketModifyErrCb);
     funcMap["nla_data"] = reinterpret_cast<void *>(&mockNlaData);
     funcMap["nla_get_u32"] = reinterpret_cast<void *>(&mockNlaGetU32);
     funcMap["nla_get_string"] = reinterpret_cast<void *>(&mockNlaGetString);

@@ -41,6 +41,7 @@ class MockNlDll : public NEO::OsLibrary {
     static struct nlattr mockNextNlattr;
     static struct genl_ops mockGenlOps;
     static nl_recvmsg_msg_cb_t mockCb;
+    static nl_recvmsg_err_cb_t mockErrCb;
     static const std::string mockStr;
 
     constexpr static int mockFamilyId = 0x2020;

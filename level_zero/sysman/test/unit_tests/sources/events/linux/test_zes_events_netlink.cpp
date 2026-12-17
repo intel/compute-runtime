@@ -35,8 +35,6 @@ void setupMockNlApiForSuccess(MockNlApi *mockNlApi, int socketFd = 42) {
     mockNlApi->mockNlSocketAllocReturnValue.push_back(reinterpret_cast<struct nl_sock *>(0x5678)); // event socket
     mockNlApi->mockGenlConnectReturnValue.push_back(0);
     mockNlApi->mockGenCtrlResolveReturnValue.push_back(42);
-    mockNlApi->mockGenlRegisterFamilyReturnValue.push_back(0);
-    mockNlApi->mockGenlOpsResolveReturnValue.push_back(0);
     mockNlApi->mockGenlCtrlResolveGrpReturnValue.push_back(100);
     mockNlApi->mockNlSocketAddMembershipReturnValue.push_back(0);
     mockNlApi->mockNlSocketSetNonblockingReturnValue.push_back(0);
@@ -54,7 +52,6 @@ class MockDrmNlApiForEvents : public MockDrmNlApi {
         pNlApi = std::make_unique<MockNlApi>();
         mockNlApi = static_cast<MockNlApi *>(pNlApi.get());
         setupMockNlApiForSuccess(mockNlApi, mockSocketFd);
-        isInitDone = true;
     }
 
     ~MockDrmNlApiForEvents() override = default;

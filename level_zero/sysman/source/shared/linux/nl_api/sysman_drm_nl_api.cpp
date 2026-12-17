@@ -12,6 +12,8 @@
 
 #include "level_zero/sysman/source/shared/linux/zes_os_sysman_driver_imp.h"
 
+#include <algorithm>
+#include <array>
 #include <errno.h>
 #include <linux/netlink.h>
 
@@ -21,213 +23,215 @@ namespace Sysman {
 extern "C" {
 
 static int globalDrmHandleMsg(struct nl_msg *msg, void *arg) {
-    DrmNlApi *pDrmNlApi = reinterpret_cast<DrmNlApi *>(arg);
-    return pDrmNlApi->handleMsg(msg);
+    auto *pOperation = reinterpret_cast<DrmNlApi::Operation *>(arg);
+    return pOperation->drmNlApi->handleMsg(msg, *pOperation);
 }
 
 static int globalDrmHandleAck(struct nl_msg *msg, void *arg) {
-    DrmNlApi *pDrmNlApi = reinterpret_cast<DrmNlApi *>(arg);
-    return pDrmNlApi->handleAck(msg);
+    auto *pOperation = reinterpret_cast<DrmNlApi::Operation *>(arg);
+    return pOperation->drmNlApi->handleAck(*pOperation);
 }
 
 static int globalDrmHandleFinish(struct nl_msg *msg, void *arg) {
-    DrmNlApi *pDrmNlApi = reinterpret_cast<DrmNlApi *>(arg);
-    return pDrmNlApi->handleFinish(msg);
+    auto *pOperation = reinterpret_cast<DrmNlApi::Operation *>(arg);
+    return pOperation->drmNlApi->handleFinish(msg, *pOperation);
+}
+
+static int globalDrmHandleError(struct sockaddr_nl *sender, struct nlmsgerr *error, void *arg) {
+    auto *pOperation = reinterpret_cast<DrmNlApi::Operation *>(arg);
+    return pOperation->drmNlApi->handleError(error, *pOperation);
 }
 
 static int globalDrmHandleEventMsg(struct nl_msg *msg, void *arg) {
     DrmNlApi *pDrmNlApi = reinterpret_cast<DrmNlApi *>(arg);
     return pDrmNlApi->handleEventMsg(msg);
 }
-
-static int drmNlOperationReadAll(struct nl_cache_ops *ops, struct genl_cmd *cmd, struct genl_info *info, void *arg) {
-    DrmNlApi *drmNlApi = reinterpret_cast<DrmNlApi *>(arg);
-    drmNlApi->getErrorListRsp(ops, cmd, info);
-    return NL_OK;
 }
 
-static int drmNlOperationListNodes(struct nl_cache_ops *ops, struct genl_cmd *cmd, struct genl_info *info, void *arg) {
-    DrmNlApi *drmNlApi = reinterpret_cast<DrmNlApi *>(arg);
-    drmNlApi->listNodesRsp(ops, cmd, info);
-    return NL_OK;
-}
+struct ReplyPolicy {
+    int maxAttr;
+    const struct nla_policy *policy;
+};
 
-static int drmNlOperationGetThreshold(struct nl_cache_ops *ops, struct genl_cmd *cmd, struct genl_info *info, void *arg) {
-    DrmNlApi *drmNlApi = reinterpret_cast<DrmNlApi *>(arg);
-    drmNlApi->getErrorThresholdRsp(ops, cmd, info);
-    return NL_OK;
-}
+static constexpr int maxReplyAttr = std::max<int>({DRM_RAS_A_NODE_ATTRS_MAX, DRM_RAS_A_ERROR_COUNTER_ATTRS_MAX, DRM_RAS_A_RETIRED_PAGE_ATTRS_MAX});
 
-static int drmNlOperationGetRetiredPages(struct nl_cache_ops *ops, struct genl_cmd *cmd, struct genl_info *info, void *arg) {
-    DrmNlApi *drmNlApi = reinterpret_cast<DrmNlApi *>(arg);
-    drmNlApi->getRetiredPagesRsp(ops, cmd, info);
-    return NL_OK;
-}
+static ReplyPolicy getReplyPolicy(const uint16_t cmdOp) {
+    static const auto nodePolicy = [] {
+        std::array<struct nla_policy, DRM_RAS_A_NODE_ATTRS_MAX + 1> policy = {};
+        policy[DRM_RAS_A_NODE_ATTRS_NODE_ID].type = NLA_U32;
+        policy[DRM_RAS_A_NODE_ATTRS_DEVICE_NAME].type = NLA_NUL_STRING;
+        policy[DRM_RAS_A_NODE_ATTRS_NODE_NAME].type = NLA_NUL_STRING;
+        policy[DRM_RAS_A_NODE_ATTRS_NODE_TYPE].type = NLA_U32;
+        return policy;
+    }();
+    static const auto errorCounterPolicy = [] {
+        std::array<struct nla_policy, DRM_RAS_A_ERROR_COUNTER_ATTRS_MAX + 1> policy = {};
+        policy[DRM_RAS_A_ERROR_COUNTER_ATTRS_NODE_ID].type = NLA_U32;
+        policy[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_ID].type = NLA_U32;
+        policy[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_NAME].type = NLA_NUL_STRING;
+        policy[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_VALUE].type = NLA_U32;
+        policy[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_THRESHOLD].type = NLA_U32;
+        return policy;
+    }();
+    static const auto retiredPagePolicy = [] {
+        std::array<struct nla_policy, DRM_RAS_A_RETIRED_PAGE_ATTRS_MAX + 1> policy = {};
+        policy[DRM_RAS_A_RETIRED_PAGE_ATTRS_NODE_ID].type = NLA_U32;
+        policy[DRM_RAS_A_RETIRED_PAGE_ATTRS_STATUS].type = NLA_U32;
+        return policy;
+    }();
 
-static int drmNlOperationGetMaxRetiredPages(struct nl_cache_ops *ops, struct genl_cmd *cmd, struct genl_info *info, void *arg) {
-    DrmNlApi *drmNlApi = reinterpret_cast<DrmNlApi *>(arg);
-    drmNlApi->getMaxRetiredPagesRsp(ops, cmd, info);
-    return NL_OK;
-}
+    switch (cmdOp) {
+    case DRM_RAS_CMD_LIST_NODES:
+        return {DRM_RAS_A_NODE_ATTRS_MAX, nodePolicy.data()};
+    case DRM_RAS_CMD_GET_RETIRED_PAGES:
+    case DRM_RAS_CMD_GET_RETIRED_PAGES_INFO:
+        return {DRM_RAS_A_RETIRED_PAGE_ATTRS_MAX, retiredPagePolicy.data()};
+    default:
+        return {DRM_RAS_A_ERROR_COUNTER_ATTRS_MAX, errorCounterPolicy.data()};
+    }
 }
 
 DrmNlApi::DrmNlApi() {
     pNlApi.reset(new NlApi);
-    setupNlOperations();
-    currentOperation = std::make_unique<Operation>(0, nullptr);
 }
 
 DrmNlApi::~DrmNlApi() {
     if (eventSubscribed) {
         cleanupEventSocket();
     }
-    if (nullptr != nlSock) {
-        pNlApi->nlSocketFree(nlSock);
-        nlSock = nullptr;
-    }
 }
 
-ze_result_t DrmNlApi::getErrorCounter(const uint32_t &nodeId,
-                                      const uint32_t &errorId,
-                                      DrmErrorCounter &errorCounter) {
-    return issueRequestReadOne(DRM_RAS_CMD_GET_ERROR_COUNTER, nodeId, errorId, reinterpret_cast<void *>(&errorCounter));
+ze_result_t DrmNlApi::getErrorCounter(const uint32_t &nodeId, const uint32_t &errorId, DrmErrorCounter &errorCounter) {
+    return issueRequest(DRM_RAS_CMD_GET_ERROR_COUNTER, false, {{DRM_RAS_A_ERROR_COUNTER_ATTRS_NODE_ID, nodeId}, {DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_ID, errorId}}, reinterpret_cast<void *>(&errorCounter));
 }
 
-ze_result_t DrmNlApi::getErrorsList(const uint32_t &nodeId,
-                                    std::vector<DrmErrorCounter> &errorList) {
-    return issueRequestQueryErrors(DRM_RAS_CMD_GET_ERROR_COUNTER, nodeId, reinterpret_cast<void *>(&errorList));
+ze_result_t DrmNlApi::getErrorsList(const uint32_t &nodeId, std::vector<DrmErrorCounter> &errorList) {
+    return issueRequest(DRM_RAS_CMD_GET_ERROR_COUNTER, true, {{DRM_RAS_A_ERROR_COUNTER_ATTRS_NODE_ID, nodeId}}, reinterpret_cast<void *>(&errorList));
 }
 
-ze_result_t DrmNlApi::setErrorThreshold(const uint32_t &nodeId,
-                                        const uint32_t &errorId,
-                                        const uint32_t &threshold) {
-    return issueRequestSetThreshold(nodeId, errorId, threshold);
+ze_result_t DrmNlApi::setErrorThreshold(const uint32_t &nodeId, const uint32_t &errorId, const uint32_t &threshold) {
+    return issueRequest(DRM_RAS_CMD_SET_ERROR_THRESHOLD, false, {{DRM_RAS_A_ERROR_COUNTER_ATTRS_NODE_ID, nodeId}, {DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_ID, errorId}, {DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_THRESHOLD, threshold}}, nullptr);
 }
 
-ze_result_t DrmNlApi::getErrorThreshold(const uint32_t &nodeId,
-                                        const uint32_t &errorId,
-                                        DrmErrorThreshold &threshold) {
-    return issueRequestGetThreshold(nodeId, errorId, reinterpret_cast<void *>(&threshold));
+ze_result_t DrmNlApi::getErrorThreshold(const uint32_t &nodeId, const uint32_t &errorId, DrmErrorThreshold &threshold) {
+    return issueRequest(DRM_RAS_CMD_GET_ERROR_THRESHOLD, false, {{DRM_RAS_A_ERROR_COUNTER_ATTRS_NODE_ID, nodeId}, {DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_ID, errorId}}, reinterpret_cast<void *>(&threshold));
 }
 
 ze_result_t DrmNlApi::clearErrorCounter(const uint32_t &nodeId, const uint32_t &errorId) {
-    return issueRequestClearErrorCounter(nodeId, errorId);
+    return issueRequest(DRM_RAS_CMD_CLEAR_ERROR_COUNTER, false, {{DRM_RAS_A_ERROR_COUNTER_ATTRS_NODE_ID, nodeId}, {DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_ID, errorId}}, nullptr);
 }
 
 ze_result_t DrmNlApi::getRetiredPages(const uint32_t &nodeId, std::vector<DrmRetiredPage> &pageList) {
-    return issueRequestRetiredPages(DRM_RAS_CMD_GET_RETIRED_PAGES, true, nodeId, reinterpret_cast<void *>(&pageList));
+    return issueRequest(DRM_RAS_CMD_GET_RETIRED_PAGES, true, {{DRM_RAS_A_RETIRED_PAGE_ATTRS_NODE_ID, nodeId}}, reinterpret_cast<void *>(&pageList));
 }
 
 ze_result_t DrmNlApi::getMaxRetiredPages(const uint32_t &nodeId, uint64_t &maxPages) {
-    return issueRequestRetiredPages(DRM_RAS_CMD_GET_RETIRED_PAGES_INFO, false, nodeId, reinterpret_cast<void *>(&maxPages));
+    return issueRequest(DRM_RAS_CMD_GET_RETIRED_PAGES_INFO, false, {{DRM_RAS_A_RETIRED_PAGE_ATTRS_NODE_ID, nodeId}}, reinterpret_cast<void *>(&maxPages));
 }
 
-int DrmNlApi::handleMsg(struct nl_msg *msg) {
-    return pNlApi->genlHandleMsg(msg, reinterpret_cast<void *>(this));
-}
-
-int DrmNlApi::handleAck(struct nl_msg *msg) {
-    auto isAckOnlyCmd = [](uint16_t cmdOp) {
-        return cmdOp == DRM_RAS_CMD_CLEAR_ERROR_COUNTER || cmdOp == DRM_RAS_CMD_SET_ERROR_THRESHOLD;
-    };
-
+int DrmNlApi::handleMsg(struct nl_msg *msg, Operation &operation) {
     struct nlmsghdr *nlh = pNlApi->nlmsgHdr(msg);
-    if (!nlh) {
-        if (currentOperation && isAckOnlyCmd(currentOperation->cmdOp)) {
-            currentOperation->result = ZE_RESULT_ERROR_UNKNOWN;
-            currentOperation->done = true;
-            PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Netlink ACK of command %d has no message header and returning error:0x%x \n", NEO_FUNCTION_NAME, currentOperation->cmdOp, currentOperation->result);
-        }
+    const ReplyPolicy replyPolicy = getReplyPolicy(operation.cmdOp);
+    std::array<struct nlattr *, maxReplyAttr + 1> attrs = {};
+    const int parseResult = pNlApi->genlmsgParse(nlh, 0, attrs.data(), replyPolicy.maxAttr, replyPolicy.policy);
+    if (parseResult < 0) {
+        operation.result = ZE_RESULT_ERROR_UNKNOWN;
+        operation.done = true;
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Reply to netlink command %d failed attribute validation (libnl error:%d) and returning error:0x%x \n", NEO_FUNCTION_NAME, operation.cmdOp, parseResult, operation.result);
         return NL_STOP;
     }
 
-    if (nlh->nlmsg_type == NLMSG_ERROR) {
-        if (nlh->nlmsg_len < NLMSG_LENGTH(sizeof(struct nlmsgerr))) {
-            if (currentOperation && isAckOnlyCmd(currentOperation->cmdOp)) {
-                currentOperation->result = ZE_RESULT_ERROR_UNKNOWN;
-                currentOperation->done = true;
-                PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Netlink ACK of command %d is too short to carry an error code and returning error:0x%x \n", NEO_FUNCTION_NAME, currentOperation->cmdOp, currentOperation->result);
-            }
-            return NL_STOP;
+    switch (operation.cmdOp) {
+    case DRM_RAS_CMD_LIST_NODES:
+        listNodesRsp(nlh, operation);
+        break;
+    case DRM_RAS_CMD_GET_ERROR_COUNTER:
+        if (operation.isDump) {
+            getErrorListRsp(nlh, operation);
+        } else {
+            getSingleErrorCounterRsp(attrs.data(), operation);
         }
-        auto *err = static_cast<struct nlmsgerr *>(NLMSG_DATA(nlh));
-        if (currentOperation && isAckOnlyCmd(currentOperation->cmdOp)) {
-            if (err->error == 0) {
-                currentOperation->result = ZE_RESULT_SUCCESS;
-            } else {
-                switch (-err->error) {
-                case EPERM:
-                case EACCES:
-                    currentOperation->result = ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS;
-                    break;
-                case ENOENT:
-                    currentOperation->result = ZE_RESULT_ERROR_INVALID_ARGUMENT;
-                    break;
-                case ENODEV:
-                    currentOperation->result = ZE_RESULT_ERROR_DEVICE_LOST;
-                    break;
-                case EINVAL:
-                    currentOperation->result = ZE_RESULT_ERROR_INVALID_ARGUMENT;
-                    break;
-                case EOPNOTSUPP:
-                case ENOSYS:
-                    currentOperation->result = ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
-                    break;
-                case EBUSY:
-                    currentOperation->result = ZE_RESULT_NOT_READY;
-                    break;
-                default:
-                    currentOperation->result = ZE_RESULT_ERROR_UNKNOWN;
-                    break;
-                }
-                PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Kernel rejected netlink command %d (errno:%d) and returning error:0x%x \n", NEO_FUNCTION_NAME, currentOperation->cmdOp, -err->error, currentOperation->result);
-            }
-            currentOperation->done = true;
-        }
+        break;
+    case DRM_RAS_CMD_GET_ERROR_THRESHOLD:
+        getErrorThresholdRsp(attrs.data(), operation);
+        break;
+    case DRM_RAS_CMD_GET_RETIRED_PAGES:
+        getRetiredPagesRsp(attrs.data(), operation);
+        break;
+    case DRM_RAS_CMD_GET_RETIRED_PAGES_INFO:
+        getMaxRetiredPagesRsp(attrs.data(), operation);
+        break;
     }
+    return NL_OK;
+}
+
+int DrmNlApi::handleAck(Operation &operation) {
+    const bool isAckOnlyCmd = (operation.cmdOp == DRM_RAS_CMD_CLEAR_ERROR_COUNTER) || (operation.cmdOp == DRM_RAS_CMD_SET_ERROR_THRESHOLD);
+    if (isAckOnlyCmd) {
+        operation.result = ZE_RESULT_SUCCESS;
+    } else if (!operation.done) {
+        operation.result = ZE_RESULT_ERROR_UNKNOWN;
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Netlink command %d was acknowledged without a reply and returning error:0x%x \n", NEO_FUNCTION_NAME, operation.cmdOp, operation.result);
+    }
+    operation.done = true;
     return NL_STOP;
 }
 
-int DrmNlApi::handleFinish(struct nl_msg *msg) {
+int DrmNlApi::handleError(const struct nlmsgerr *error, Operation &operation) {
+    switch (-error->error) {
+    case EPERM:
+    case EACCES:
+        operation.result = ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS;
+        break;
+    case ENOENT:
+        // The kernel reports a stale family id, after a reload of the drm module, as ENOENT,
+        // the same errno that the drm-ras commands return for an unknown node or error.
+        familyId = unresolvedFamilyId;
+        operation.result = ZE_RESULT_ERROR_INVALID_ARGUMENT;
+        break;
+    case ENODEV:
+        operation.result = ZE_RESULT_ERROR_DEVICE_LOST;
+        break;
+    case EINVAL:
+        operation.result = ZE_RESULT_ERROR_INVALID_ARGUMENT;
+        break;
+    case EOPNOTSUPP:
+    case ENOSYS:
+        operation.result = ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+        break;
+    case EBUSY:
+        operation.result = ZE_RESULT_NOT_READY;
+        break;
+    default:
+        operation.result = ZE_RESULT_ERROR_UNKNOWN;
+        break;
+    }
+    operation.done = true;
+    PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Kernel rejected netlink command %d (errno:%d) and returning error:0x%x \n", NEO_FUNCTION_NAME, operation.cmdOp, -error->error, operation.result);
+    return NL_STOP;
+}
+
+int DrmNlApi::handleFinish(struct nl_msg *msg, Operation &operation) {
     struct nlmsghdr *nlh = pNlApi->nlmsgHdr(msg);
     if (nlh->nlmsg_len >= NLMSG_LENGTH(sizeof(int))) {
         const int dumpError = *static_cast<int *>(NLMSG_DATA(nlh));
         if (dumpError < 0) {
-            currentOperation->result = (dumpError == -EPERM) ? ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS : ZE_RESULT_ERROR_UNKNOWN;
-            PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Netlink dump of command %d ended with an error (errno:%d) and returning error:0x%x \n", NEO_FUNCTION_NAME, currentOperation->cmdOp, -dumpError, currentOperation->result);
+            operation.result = (dumpError == -EPERM) ? ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS : ZE_RESULT_ERROR_UNKNOWN;
+            PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Netlink dump of command %d ended with an error (errno:%d) and returning error:0x%x \n", NEO_FUNCTION_NAME, operation.cmdOp, -dumpError, operation.result);
         }
     }
-    currentOperation->done = true;
+    operation.done = true;
     return NL_STOP;
 }
 
 ze_result_t DrmNlApi::listNodes(std::vector<DrmRasNode> &nodeList) {
-    return issueRequestListNodes(reinterpret_cast<void *>(&nodeList));
+    return issueRequest(DRM_RAS_CMD_LIST_NODES, true, {}, reinterpret_cast<void *>(&nodeList));
 }
 
-ze_result_t DrmNlApi::issueRequestListNodes(void *pOutput) {
-    ze_result_t result = initConnection();
-    if (ZE_RESULT_SUCCESS != result) {
-        return result;
-    }
-
-    struct nl_msg *msg;
-    result = allocMsg(DRM_RAS_CMD_LIST_NODES, true, msg);
-    if (ZE_RESULT_SUCCESS == result) {
-        result = performTransaction(DRM_RAS_CMD_LIST_NODES, msg, pOutput, false);
-    }
-
-    cleanupConnection();
-    return result;
-}
-
-ze_result_t DrmNlApi::listNodesRsp(struct nl_cache_ops *ops,
-                                   struct genl_cmd *cmd,
-                                   struct genl_info *info) {
-    std::vector<DrmRasNode> *nodeList = reinterpret_cast<std::vector<DrmRasNode> *>(currentOperation->pOutput);
+void DrmNlApi::listNodesRsp(const struct nlmsghdr *nlh, Operation &operation) {
+    std::vector<DrmRasNode> *nodeList = reinterpret_cast<std::vector<DrmRasNode> *>(operation.pOutput);
     UNRECOVERABLE_IF(nodeList == nullptr);
 
-    const struct nlmsghdr *nlh = info->nlh;
     auto nla = pNlApi->nlmsgAttrdata(nlh, GENL_HDRLEN);
     auto rem = pNlApi->nlmsgAttrlen(nlh, GENL_HDRLEN);
 
@@ -252,20 +256,14 @@ ze_result_t DrmNlApi::listNodesRsp(struct nl_cache_ops *ops,
         nla = pNlApi->nlaNext(nla, &rem);
     }
 
-    currentOperation->done = true;
-    return ZE_RESULT_SUCCESS;
+    operation.done = true;
 }
 
-ze_result_t DrmNlApi::getErrorListRsp(struct nl_cache_ops *ops, struct genl_cmd *cmd, struct genl_info *info) {
-    if (currentOperation->parseSingleErrorCounter) {
-        return getSingleErrorCounterRsp(ops, cmd, info);
-    }
-
+void DrmNlApi::getErrorListRsp(const struct nlmsghdr *nlh, Operation &operation) {
     std::vector<DrmErrorCounter> *errorList =
-        reinterpret_cast<std::vector<DrmErrorCounter> *>(currentOperation->pOutput);
+        reinterpret_cast<std::vector<DrmErrorCounter> *>(operation.pOutput);
     UNRECOVERABLE_IF(errorList == nullptr);
 
-    const struct nlmsghdr *nlh = info->nlh;
     auto nla = pNlApi->nlmsgAttrdata(nlh, GENL_HDRLEN);
     auto rem = pNlApi->nlmsgAttrlen(nlh, GENL_HDRLEN);
 
@@ -292,54 +290,51 @@ ze_result_t DrmNlApi::getErrorListRsp(struct nl_cache_ops *ops, struct genl_cmd 
         nla = pNlApi->nlaNext(nla, &rem);
     }
 
-    currentOperation->done = true;
-    return ZE_RESULT_SUCCESS;
+    operation.done = true;
 }
 
-ze_result_t DrmNlApi::getSingleErrorCounterRsp(struct nl_cache_ops *ops, struct genl_cmd *cmd, struct genl_info *info) {
-    DrmErrorCounter *errorCounter = reinterpret_cast<DrmErrorCounter *>(currentOperation->pOutput);
+void DrmNlApi::getSingleErrorCounterRsp(struct nlattr **attrs, Operation &operation) {
+    DrmErrorCounter *errorCounter = reinterpret_cast<DrmErrorCounter *>(operation.pOutput);
     UNRECOVERABLE_IF(errorCounter == nullptr);
 
-    if (info->attrs[DRM_RAS_A_ERROR_COUNTER_ATTRS_NODE_ID]) {
+    if (attrs[DRM_RAS_A_ERROR_COUNTER_ATTRS_NODE_ID]) {
         errorCounter->nodeId = pNlApi->nlaGetU32(
-            info->attrs[DRM_RAS_A_ERROR_COUNTER_ATTRS_NODE_ID]);
+            attrs[DRM_RAS_A_ERROR_COUNTER_ATTRS_NODE_ID]);
     }
-    if (info->attrs[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_ID]) {
+    if (attrs[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_ID]) {
         errorCounter->errorId = pNlApi->nlaGetU32(
-            info->attrs[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_ID]);
+            attrs[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_ID]);
     }
-    if (info->attrs[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_NAME]) {
+    if (attrs[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_NAME]) {
         errorCounter->errorName = pNlApi->nlaGetString(
-            info->attrs[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_NAME]);
+            attrs[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_NAME]);
     }
-    if (info->attrs[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_VALUE]) {
+    if (attrs[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_VALUE]) {
         errorCounter->errorValue = pNlApi->nlaGetU32(
-            info->attrs[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_VALUE]);
+            attrs[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_VALUE]);
     }
 
-    currentOperation->done = true;
-    return ZE_RESULT_SUCCESS;
+    operation.done = true;
 }
 
-ze_result_t DrmNlApi::getErrorThresholdRsp(struct nl_cache_ops *ops, struct genl_cmd *cmd, struct genl_info *info) {
-    DrmErrorThreshold *threshold = reinterpret_cast<DrmErrorThreshold *>(currentOperation->pOutput);
+void DrmNlApi::getErrorThresholdRsp(struct nlattr **attrs, Operation &operation) {
+    DrmErrorThreshold *threshold = reinterpret_cast<DrmErrorThreshold *>(operation.pOutput);
     UNRECOVERABLE_IF(threshold == nullptr);
 
-    if (info->attrs[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_ID]) {
+    if (attrs[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_ID]) {
         threshold->errorId = pNlApi->nlaGetU32(
-            info->attrs[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_ID]);
+            attrs[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_ID]);
     }
-    if (info->attrs[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_NAME]) {
+    if (attrs[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_NAME]) {
         threshold->errorName = pNlApi->nlaGetString(
-            info->attrs[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_NAME]);
+            attrs[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_NAME]);
     }
-    if (info->attrs[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_THRESHOLD]) {
+    if (attrs[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_THRESHOLD]) {
         threshold->threshold = pNlApi->nlaGetU32(
-            info->attrs[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_THRESHOLD]);
+            attrs[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_THRESHOLD]);
     }
 
-    currentOperation->done = true;
-    return ZE_RESULT_SUCCESS;
+    operation.done = true;
 }
 
 static bool nlaGetUint(NlApi *pNlApi, const struct nlattr *nla, uint64_t &value) {
@@ -355,51 +350,46 @@ static bool nlaGetUint(NlApi *pNlApi, const struct nlattr *nla, uint64_t &value)
     return false;
 }
 
-ze_result_t DrmNlApi::getRetiredPagesRsp(struct nl_cache_ops *ops, struct genl_cmd *cmd, struct genl_info *info) {
-    std::vector<DrmRetiredPage> *pageList = reinterpret_cast<std::vector<DrmRetiredPage> *>(currentOperation->pOutput);
+void DrmNlApi::getRetiredPagesRsp(struct nlattr **attrs, Operation &operation) {
+    std::vector<DrmRetiredPage> *pageList = reinterpret_cast<std::vector<DrmRetiredPage> *>(operation.pOutput);
     UNRECOVERABLE_IF(pageList == nullptr);
 
-    const struct nlattr *address = info->attrs[DRM_RAS_A_RETIRED_PAGE_ATTRS_ADDRESS];
-    const struct nlattr *size = info->attrs[DRM_RAS_A_RETIRED_PAGE_ATTRS_SIZE];
-    const struct nlattr *status = info->attrs[DRM_RAS_A_RETIRED_PAGE_ATTRS_STATUS];
+    const struct nlattr *address = attrs[DRM_RAS_A_RETIRED_PAGE_ATTRS_ADDRESS];
+    const struct nlattr *size = attrs[DRM_RAS_A_RETIRED_PAGE_ATTRS_SIZE];
+    const struct nlattr *status = attrs[DRM_RAS_A_RETIRED_PAGE_ATTRS_STATUS];
 
     if (address == nullptr || size == nullptr || status == nullptr) {
-        currentOperation->result = ZE_RESULT_ERROR_UNKNOWN;
-        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Retired page is missing its address, size or status and returning error:0x%x \n", NEO_FUNCTION_NAME, currentOperation->result);
-        return currentOperation->result;
+        operation.result = ZE_RESULT_ERROR_UNKNOWN;
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Retired page is missing its address, size or status and returning error:0x%x \n", NEO_FUNCTION_NAME, operation.result);
+        return;
     }
 
     DrmRetiredPage page = {};
     if (!nlaGetUint(pNlApi.get(), address, page.address) || !nlaGetUint(pNlApi.get(), size, page.size)) {
-        currentOperation->result = ZE_RESULT_ERROR_UNKNOWN;
-        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Retired page address or size has an unexpected length and returning error:0x%x \n", NEO_FUNCTION_NAME, currentOperation->result);
-        return currentOperation->result;
+        operation.result = ZE_RESULT_ERROR_UNKNOWN;
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Retired page address or size has an unexpected length and returning error:0x%x \n", NEO_FUNCTION_NAME, operation.result);
+        return;
     }
     page.status = pNlApi->nlaGetU32(status);
     pageList->push_back(page);
-
-    return ZE_RESULT_SUCCESS;
 }
 
-ze_result_t DrmNlApi::getMaxRetiredPagesRsp(struct nl_cache_ops *ops, struct genl_cmd *cmd, struct genl_info *info) {
-    uint64_t *maxPages = reinterpret_cast<uint64_t *>(currentOperation->pOutput);
+void DrmNlApi::getMaxRetiredPagesRsp(struct nlattr **attrs, Operation &operation) {
+    uint64_t *maxPages = reinterpret_cast<uint64_t *>(operation.pOutput);
     UNRECOVERABLE_IF(maxPages == nullptr);
-    currentOperation->done = true;
+    operation.done = true;
 
-    const struct nlattr *maxPagesAttr = info->attrs[DRM_RAS_A_RETIRED_PAGE_ATTRS_MAX_PAGES];
+    const struct nlattr *maxPagesAttr = attrs[DRM_RAS_A_RETIRED_PAGE_ATTRS_MAX_PAGES];
     if (maxPagesAttr == nullptr) {
-        currentOperation->result = ZE_RESULT_ERROR_UNKNOWN;
-        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Retired pages info is missing its max pages and returning error:0x%x \n", NEO_FUNCTION_NAME, currentOperation->result);
-        return currentOperation->result;
+        operation.result = ZE_RESULT_ERROR_UNKNOWN;
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Retired pages info is missing its max pages and returning error:0x%x \n", NEO_FUNCTION_NAME, operation.result);
+        return;
     }
 
     if (!nlaGetUint(pNlApi.get(), maxPagesAttr, *maxPages)) {
-        currentOperation->result = ZE_RESULT_ERROR_UNKNOWN;
-        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Retired pages info max pages has an unexpected length and returning error:0x%x \n", NEO_FUNCTION_NAME, currentOperation->result);
-        return currentOperation->result;
+        operation.result = ZE_RESULT_ERROR_UNKNOWN;
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Retired pages info max pages has an unexpected length and returning error:0x%x \n", NEO_FUNCTION_NAME, operation.result);
     }
-
-    return ZE_RESULT_SUCCESS;
 }
 
 ze_result_t DrmNlApi::initSocketBase(struct nl_sock *&sock, int &resolvedFamilyId) {
@@ -411,82 +401,34 @@ ze_result_t DrmNlApi::initSocketBase(struct nl_sock *&sock, int &resolvedFamilyI
 
     int retval = pNlApi->genlConnect(sock);
     if (retval < 0) {
-        pNlApi->nlSocketFree(sock);
-        sock = nullptr;
+        freeNlSocket(sock);
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): genl_connect() failed to connect the netlink socket (libnl error:%d) and returning error:0x%x \n", NEO_FUNCTION_NAME, retval, ZE_RESULT_ERROR_UNKNOWN);
         return ZE_RESULT_ERROR_UNKNOWN;
     }
 
+    resolvedFamilyId = familyId;
+    if (unresolvedFamilyId != resolvedFamilyId) {
+        return ZE_RESULT_SUCCESS;
+    }
+
     resolvedFamilyId = pNlApi->genlCtrlResolve(sock, DRM_RAS_FAMILY_NAME);
     if (resolvedFamilyId < 0) {
-        pNlApi->nlSocketFree(sock);
-        sock = nullptr;
+        freeNlSocket(sock);
         const ze_result_t result = (resolvedFamilyId == -NLE_OBJ_NOTFOUND) ? ZE_RESULT_ERROR_UNSUPPORTED_FEATURE : ZE_RESULT_ERROR_UNKNOWN;
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): genl_ctrl_resolve() failed to resolve the %s netlink family (libnl error:%d) and returning error:0x%x \n", NEO_FUNCTION_NAME, DRM_RAS_FAMILY_NAME, resolvedFamilyId, result);
         return result;
     }
 
+    familyId = resolvedFamilyId;
     return ZE_RESULT_SUCCESS;
 }
 
-ze_result_t DrmNlApi::initConnection() {
-
-    if (!isInitDone) {
-        if (!pNlApi->loadEntryPoints()) {
-            PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Failed to load the libnl entry points and returning error:0x%x \n", NEO_FUNCTION_NAME, ZE_RESULT_ERROR_DEPENDENCY_UNAVAILABLE);
-            return ZE_RESULT_ERROR_DEPENDENCY_UNAVAILABLE;
-        }
-        isInitDone = true;
+ze_result_t DrmNlApi::loadNlEntryPoints() {
+    std::call_once(entryPointsLoadOnce, [this]() { entryPointsLoaded = pNlApi->loadEntryPoints(); });
+    if (!entryPointsLoaded) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Failed to load the libnl entry points and returning error:0x%x \n", NEO_FUNCTION_NAME, ZE_RESULT_ERROR_DEPENDENCY_UNAVAILABLE);
+        return ZE_RESULT_ERROR_DEPENDENCY_UNAVAILABLE;
     }
-
-    int resolvedFamilyId = 0;
-    ze_result_t result = initSocketBase(nlSock, resolvedFamilyId);
-    if (ZE_RESULT_SUCCESS != result) {
-        return result;
-    }
-
-    int retval = pNlApi->genlRegisterFamily(&ops);
-    if (retval != 0) {
-        freeNlSocket(nlSock);
-        result = (-NLE_EXIST == retval) ? ZE_RESULT_NOT_READY : ZE_RESULT_ERROR_UNKNOWN;
-        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): genl_register_family() failed to register the netlink operations (libnl error:%d) and returning error:0x%x \n", NEO_FUNCTION_NAME, retval, result);
-        return result;
-    }
-    isDrmRasFamilyRegistered = true;
-
-    retval = pNlApi->genlOpsResolve(nlSock, &ops);
-    if (retval < 0) {
-        cleanupConnection();
-        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): genl_ops_resolve() failed to resolve the netlink operations (libnl error:%d) and returning error:0x%x \n", NEO_FUNCTION_NAME, retval, ZE_RESULT_ERROR_UNKNOWN);
-        return ZE_RESULT_ERROR_UNKNOWN;
-    }
-
-    familyId = resolvedFamilyId;
-
-    retval = pNlApi->nlSocketModifyCb(nlSock, NL_CB_VALID, NL_CB_CUSTOM,
-                                      globalDrmHandleMsg, reinterpret_cast<void *>(this));
-    if (retval < 0) {
-        cleanupConnection();
-        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): nl_socket_modify_cb() failed to set the valid message callback (libnl error:%d) and returning error:0x%x \n", NEO_FUNCTION_NAME, retval, ZE_RESULT_ERROR_UNKNOWN);
-        return ZE_RESULT_ERROR_UNKNOWN;
-    }
-
-    retval = pNlApi->nlSocketModifyCb(nlSock, NL_CB_ACK, NL_CB_CUSTOM,
-                                      globalDrmHandleAck, reinterpret_cast<void *>(this));
-    if (retval < 0) {
-        cleanupConnection();
-        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): nl_socket_modify_cb() failed to set the ACK callback (libnl error:%d) and returning error:0x%x \n", NEO_FUNCTION_NAME, retval, ZE_RESULT_ERROR_UNKNOWN);
-        return ZE_RESULT_ERROR_UNKNOWN;
-    }
-
-    retval = pNlApi->nlSocketModifyCb(nlSock, NL_CB_FINISH, NL_CB_CUSTOM,
-                                      globalDrmHandleFinish, reinterpret_cast<void *>(this));
-    if (retval < 0) {
-        cleanupConnection();
-        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): nl_socket_modify_cb() failed to set the dump finish callback (libnl error:%d) and returning error:0x%x \n", NEO_FUNCTION_NAME, retval, ZE_RESULT_ERROR_UNKNOWN);
-        return ZE_RESULT_ERROR_UNKNOWN;
-    }
-
     return ZE_RESULT_SUCCESS;
 }
 
@@ -495,18 +437,33 @@ void DrmNlApi::freeNlSocket(struct nl_sock *&sock) {
     sock = nullptr;
 }
 
-void DrmNlApi::cleanupConnection() {
-    freeNlSocket(nlSock);
+ze_result_t DrmNlApi::setRequestCallbacks(struct nl_sock *sock, Operation &operation) {
+    struct RequestCallback {
+        enum nl_cb_type type;
+        nl_recvmsg_msg_cb_t callback;
+        const char *name;
+    };
+    const std::array<RequestCallback, 3> requestCallbacks = {{{NL_CB_VALID, globalDrmHandleMsg, "valid message"},
+                                                              {NL_CB_ACK, globalDrmHandleAck, "ACK"},
+                                                              {NL_CB_FINISH, globalDrmHandleFinish, "dump finish"}}};
 
-    pNlApi->genlUnregisterFamily(&ops);
-    isDrmRasFamilyRegistered = false;
+    for (const auto &requestCallback : requestCallbacks) {
+        const int retval = pNlApi->nlSocketModifyCb(sock, requestCallback.type, NL_CB_CUSTOM, requestCallback.callback, reinterpret_cast<void *>(&operation));
+        if (retval < 0) {
+            PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): nl_socket_modify_cb() failed to set the %s callback (libnl error:%d) and returning error:0x%x \n", NEO_FUNCTION_NAME, requestCallback.name, retval, ZE_RESULT_ERROR_UNKNOWN);
+            return ZE_RESULT_ERROR_UNKNOWN;
+        }
+    }
 
-    familyId = 0;
-    eventGroupId = -1;
-    eventSubscribed = false;
+    const int retval = pNlApi->nlSocketModifyErrCb(sock, NL_CB_CUSTOM, globalDrmHandleError, reinterpret_cast<void *>(&operation));
+    if (retval < 0) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): nl_socket_modify_err_cb() failed to set the error callback (libnl error:%d) and returning error:0x%x \n", NEO_FUNCTION_NAME, retval, ZE_RESULT_ERROR_UNKNOWN);
+        return ZE_RESULT_ERROR_UNKNOWN;
+    }
+    return ZE_RESULT_SUCCESS;
 }
 
-ze_result_t DrmNlApi::allocMsg(const uint16_t &cmdOp, const bool useDumpFlags, struct nl_msg *&msg) {
+ze_result_t DrmNlApi::allocMsg(const uint16_t &cmdOp, const int resolvedFamilyId, const bool useDumpFlags, struct nl_msg *&msg) {
     msg = pNlApi->nlmsgAlloc();
     if (nullptr == msg) {
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): nlmsg_alloc() failed to allocate the message of netlink command %d and returning error:0x%x \n", NEO_FUNCTION_NAME, cmdOp, ZE_RESULT_ERROR_UNKNOWN);
@@ -518,7 +475,7 @@ ze_result_t DrmNlApi::allocMsg(const uint16_t &cmdOp, const bool useDumpFlags, s
         flags |= NLM_F_ROOT | NLM_F_MATCH;
     }
 
-    if (nullptr == pNlApi->genlmsgPut(msg, NL_AUTO_PORT, NL_AUTO_SEQ, familyId, 0, flags, cmdOp, 1)) {
+    if (nullptr == pNlApi->genlmsgPut(msg, NL_AUTO_PORT, NL_AUTO_SEQ, resolvedFamilyId, 0, flags, cmdOp, 1)) {
         pNlApi->nlmsgFree(msg);
         msg = nullptr;
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): genlmsg_put() failed to add the header of netlink command %d and returning error:0x%x \n", NEO_FUNCTION_NAME, cmdOp, ZE_RESULT_ERROR_UNKNOWN);
@@ -528,234 +485,63 @@ ze_result_t DrmNlApi::allocMsg(const uint16_t &cmdOp, const bool useDumpFlags, s
     return ZE_RESULT_SUCCESS;
 }
 
-ze_result_t DrmNlApi::performTransaction(const uint16_t &cmdOp, struct nl_msg *msg, void *pOutput, const bool parseSingleErrorCounter) {
-    UNRECOVERABLE_IF(currentOperation == nullptr);
-    currentOperation->cmdOp = cmdOp;
-    currentOperation->pOutput = pOutput;
-    currentOperation->parseSingleErrorCounter = parseSingleErrorCounter;
-    currentOperation->done = false;
-    currentOperation->result = ZE_RESULT_SUCCESS;
-
-    const int sendResult = pNlApi->nlSendAuto(nlSock, msg);
+ze_result_t DrmNlApi::performTransaction(struct nl_sock *sock, struct nl_msg *msg, Operation &operation) {
+    const int sendResult = pNlApi->nlSendAuto(sock, msg);
+    pNlApi->nlmsgFree(msg);
     if (sendResult < 0) {
-        pNlApi->nlmsgFree(msg);
-        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): nl_send_auto() failed to send netlink command %d (libnl error:%d) and returning error:0x%x \n", NEO_FUNCTION_NAME, cmdOp, sendResult, ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS);
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): nl_send_auto() failed to send netlink command %d (libnl error:%d) and returning error:0x%x \n", NEO_FUNCTION_NAME, operation.cmdOp, sendResult, ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS);
         return ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS;
     }
-    pNlApi->nlmsgFree(msg);
 
-    while (!currentOperation->done) {
-        int res = pNlApi->nlRecvmsgsDefault(nlSock);
+    while (!operation.done) {
+        const int res = pNlApi->nlRecvmsgsDefault(sock);
         if (res < 0) {
-            currentOperation->result = (res == -NLE_PERM) ? ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS : ZE_RESULT_ERROR_UNKNOWN;
-            currentOperation->done = true;
-            PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): nl_recvmsgs_default() failed to receive the reply to netlink command %d (libnl error:%d) and returning error:0x%x \n", NEO_FUNCTION_NAME, cmdOp, res, currentOperation->result);
+            // libnl returns an error after handleError too; keep the result that handleError took from the errno
+            if (operation.result == ZE_RESULT_SUCCESS) {
+                operation.result = ZE_RESULT_ERROR_UNKNOWN;
+                PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): nl_recvmsgs_default() failed to receive the reply to netlink command %d (libnl error:%d) and returning error:0x%x \n", NEO_FUNCTION_NAME, operation.cmdOp, res, operation.result);
+            }
+            operation.done = true;
         }
     }
 
-    return currentOperation->result;
+    return operation.result;
 }
 
-ze_result_t DrmNlApi::issueRequestReadOne(const uint16_t cmdOp, const uint32_t &nodeId, const uint32_t &errorId, void *pOutput) {
-    ze_result_t result = initConnection();
+ze_result_t DrmNlApi::issueRequest(const uint16_t cmdOp, const bool isDump, std::initializer_list<U32Attribute> attributes, void *pOutput) {
+    ze_result_t result = loadNlEntryPoints();
     if (ZE_RESULT_SUCCESS != result) {
         return result;
     }
 
-    struct nl_msg *msg;
-    result = allocMsg(cmdOp, false, msg);
-    if (ZE_RESULT_SUCCESS == result) {
-        pNlApi->nlaPutU32(msg, DRM_RAS_A_ERROR_COUNTER_ATTRS_NODE_ID, nodeId);
-        pNlApi->nlaPutU32(msg, DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_ID, errorId);
-        result = performTransaction(cmdOp, msg, pOutput, true);
-    }
-
-    cleanupConnection();
-    return result;
-}
-
-ze_result_t DrmNlApi::issueRequestQueryErrors(const uint16_t &cmdOp, const uint32_t &nodeId, void *pOutput) {
-    ze_result_t result = initConnection();
+    struct nl_sock *sock = nullptr;
+    int resolvedFamilyId = unresolvedFamilyId;
+    result = initSocketBase(sock, resolvedFamilyId);
     if (ZE_RESULT_SUCCESS != result) {
         return result;
     }
 
-    struct nl_msg *msg;
-    result = allocMsg(cmdOp, true, msg);
+    Operation operation(this, cmdOp, isDump, pOutput);
+    result = setRequestCallbacks(sock, operation);
     if (ZE_RESULT_SUCCESS == result) {
-        pNlApi->nlaPutU32(msg, DRM_RAS_A_ERROR_COUNTER_ATTRS_NODE_ID, nodeId);
-        result = performTransaction(cmdOp, msg, pOutput, false);
+        struct nl_msg *msg = nullptr;
+        result = allocMsg(cmdOp, resolvedFamilyId, isDump, msg);
+        if (ZE_RESULT_SUCCESS == result) {
+            for (const auto &[attributeId, value] : attributes) {
+                pNlApi->nlaPutU32(msg, attributeId, value);
+            }
+            result = performTransaction(sock, msg, operation);
+        }
     }
 
-    cleanupConnection();
+    freeNlSocket(sock);
     return result;
-}
-
-ze_result_t DrmNlApi::issueRequestSetThreshold(const uint32_t &nodeId, const uint32_t &errorId, const uint32_t &threshold) {
-    ze_result_t result = initConnection();
-    if (ZE_RESULT_SUCCESS != result) {
-        return result;
-    }
-
-    struct nl_msg *msg;
-    result = allocMsg(DRM_RAS_CMD_SET_ERROR_THRESHOLD, false, msg);
-    if (ZE_RESULT_SUCCESS == result) {
-        pNlApi->nlaPutU32(msg, DRM_RAS_A_ERROR_COUNTER_ATTRS_NODE_ID, nodeId);
-        pNlApi->nlaPutU32(msg, DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_ID, errorId);
-        pNlApi->nlaPutU32(msg, DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_THRESHOLD, threshold);
-        result = performTransaction(DRM_RAS_CMD_SET_ERROR_THRESHOLD, msg, nullptr, false);
-    }
-
-    cleanupConnection();
-    return result;
-}
-
-ze_result_t DrmNlApi::issueRequestGetThreshold(const uint32_t &nodeId, const uint32_t &errorId, void *pOutput) {
-    ze_result_t result = initConnection();
-    if (ZE_RESULT_SUCCESS != result) {
-        return result;
-    }
-
-    struct nl_msg *msg;
-    result = allocMsg(DRM_RAS_CMD_GET_ERROR_THRESHOLD, false, msg);
-    if (ZE_RESULT_SUCCESS == result) {
-        pNlApi->nlaPutU32(msg, DRM_RAS_A_ERROR_COUNTER_ATTRS_NODE_ID, nodeId);
-        pNlApi->nlaPutU32(msg, DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_ID, errorId);
-        result = performTransaction(DRM_RAS_CMD_GET_ERROR_THRESHOLD, msg, pOutput, false);
-    }
-
-    cleanupConnection();
-    return result;
-}
-
-ze_result_t DrmNlApi::issueRequestClearErrorCounter(const uint32_t &nodeId, const uint32_t &errorId) {
-    ze_result_t result = initConnection();
-    if (ZE_RESULT_SUCCESS != result) {
-        return result;
-    }
-
-    struct nl_msg *msg;
-    result = allocMsg(DRM_RAS_CMD_CLEAR_ERROR_COUNTER, false, msg);
-    if (ZE_RESULT_SUCCESS == result) {
-        pNlApi->nlaPutU32(msg, DRM_RAS_A_ERROR_COUNTER_ATTRS_NODE_ID, nodeId);
-        pNlApi->nlaPutU32(msg, DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_ID, errorId);
-        result = performTransaction(DRM_RAS_CMD_CLEAR_ERROR_COUNTER, msg, nullptr, false);
-    }
-
-    cleanupConnection();
-    return result;
-}
-
-ze_result_t DrmNlApi::issueRequestRetiredPages(const uint16_t cmdOp, const bool isDump, const uint32_t &nodeId, void *pOutput) {
-    ze_result_t result = initConnection();
-    if (ZE_RESULT_SUCCESS != result) {
-        return result;
-    }
-
-    struct nl_msg *msg;
-    result = allocMsg(cmdOp, isDump, msg);
-    if (ZE_RESULT_SUCCESS == result) {
-        pNlApi->nlaPutU32(msg, DRM_RAS_A_RETIRED_PAGE_ATTRS_NODE_ID, nodeId);
-        result = performTransaction(cmdOp, msg, pOutput, false);
-    }
-
-    cleanupConnection();
-    return result;
-}
-
-void DrmNlApi::setupNlOperations() {
-    // Setup node attribute policy
-    memset(nodePolicy, 0, sizeof(nla_policy) * (DRM_RAS_A_NODE_ATTRS_MAX + 1));
-    nodePolicy[DRM_RAS_A_NODE_ATTRS_NODE_ID].type = NLA_U32;
-    nodePolicy[DRM_RAS_A_NODE_ATTRS_DEVICE_NAME].type = NLA_NUL_STRING;
-    nodePolicy[DRM_RAS_A_NODE_ATTRS_NODE_NAME].type = NLA_NUL_STRING;
-    nodePolicy[DRM_RAS_A_NODE_ATTRS_NODE_TYPE].type = NLA_U32;
-
-    // Setup error counter attribute policy, shared by the error counter and the error threshold commands
-    memset(errorPolicy, 0, sizeof(nla_policy) * (DRM_RAS_A_ERROR_COUNTER_ATTRS_MAX + 1));
-    errorPolicy[DRM_RAS_A_ERROR_COUNTER_ATTRS_NODE_ID].type = NLA_U32;
-    errorPolicy[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_ID].type = NLA_U32;
-    errorPolicy[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_NAME].type = NLA_NUL_STRING;
-    errorPolicy[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_VALUE].type = NLA_U32;
-    errorPolicy[DRM_RAS_A_ERROR_COUNTER_ATTRS_ERROR_THRESHOLD].type = NLA_U32;
-
-    // Setup error event attribute policy
-    memset(eventPolicy, 0, sizeof(nla_policy) * (DRM_RAS_A_ERROR_EVENT_ATTRS_MAX + 1));
-    eventPolicy[DRM_RAS_A_ERROR_EVENT_ATTRS_DEVICE_NAME].type = NLA_NUL_STRING;
-    eventPolicy[DRM_RAS_A_ERROR_EVENT_ATTRS_NODE_ID].type = NLA_U32;
-    eventPolicy[DRM_RAS_A_ERROR_EVENT_ATTRS_NODE_NAME].type = NLA_NUL_STRING;
-    eventPolicy[DRM_RAS_A_ERROR_EVENT_ATTRS_ERROR_ID].type = NLA_U32;
-    eventPolicy[DRM_RAS_A_ERROR_EVENT_ATTRS_ERROR_NAME].type = NLA_NUL_STRING;
-    eventPolicy[DRM_RAS_A_ERROR_EVENT_ATTRS_ERROR_VALUE].type = NLA_U32;
-
-    memset(retiredPagePolicy, 0, sizeof(nla_policy) * (DRM_RAS_A_RETIRED_PAGE_ATTRS_MAX + 1));
-    retiredPagePolicy[DRM_RAS_A_RETIRED_PAGE_ATTRS_NODE_ID].type = NLA_U32;
-    retiredPagePolicy[DRM_RAS_A_RETIRED_PAGE_ATTRS_STATUS].type = NLA_U32;
-
-    // Setup commands
-    memset(newCmds, 0, sizeof(newCmds));
-
-    newCmds[0].c_id = DRM_RAS_CMD_LIST_NODES;
-    newCmds[0].c_name = const_cast<char *>("LIST_NODES");
-    newCmds[0].c_maxattr = DRM_RAS_A_NODE_ATTRS_MAX;
-    newCmds[0].c_attr_policy = nodePolicy;
-    newCmds[0].c_msg_parser = &drmNlOperationListNodes;
-
-    newCmds[1].c_id = DRM_RAS_CMD_GET_ERROR_COUNTER;
-    newCmds[1].c_name = const_cast<char *>("GET_ERROR_COUNTER");
-    newCmds[1].c_maxattr = DRM_RAS_A_ERROR_COUNTER_ATTRS_MAX;
-    newCmds[1].c_attr_policy = errorPolicy;
-    newCmds[1].c_msg_parser = &drmNlOperationReadAll;
-
-    newCmds[2].c_id = DRM_RAS_CMD_CLEAR_ERROR_COUNTER;
-    newCmds[2].c_name = const_cast<char *>("CLEAR_ERROR_COUNTER");
-    newCmds[2].c_maxattr = DRM_RAS_A_ERROR_COUNTER_ATTRS_MAX;
-    newCmds[2].c_attr_policy = errorPolicy;
-    newCmds[2].c_msg_parser = nullptr; // ACK-only command, no data parser needed
-
-    newCmds[3].c_id = DRM_RAS_CMD_ERROR_EVENT;
-    newCmds[3].c_name = const_cast<char *>("ERROR_EVENT");
-    newCmds[3].c_maxattr = DRM_RAS_A_ERROR_EVENT_ATTRS_MAX;
-    newCmds[3].c_attr_policy = eventPolicy;
-    newCmds[3].c_msg_parser = nullptr; // Events parsed in handleEventMsg
-
-    newCmds[4].c_id = DRM_RAS_CMD_GET_ERROR_THRESHOLD;
-    newCmds[4].c_name = const_cast<char *>("GET_ERROR_THRESHOLD");
-    newCmds[4].c_maxattr = DRM_RAS_A_ERROR_COUNTER_ATTRS_MAX;
-    newCmds[4].c_attr_policy = errorPolicy;
-    newCmds[4].c_msg_parser = &drmNlOperationGetThreshold;
-
-    newCmds[5].c_id = DRM_RAS_CMD_SET_ERROR_THRESHOLD;
-    newCmds[5].c_name = const_cast<char *>("SET_ERROR_THRESHOLD");
-    newCmds[5].c_maxattr = DRM_RAS_A_ERROR_COUNTER_ATTRS_MAX;
-    newCmds[5].c_attr_policy = errorPolicy;
-    newCmds[5].c_msg_parser = nullptr; // SET has no reply payload; ACK is handled by NL_CB_ACK
-
-    newCmds[6].c_id = DRM_RAS_CMD_GET_RETIRED_PAGES;
-    newCmds[6].c_name = const_cast<char *>("GET_RETIRED_PAGES");
-    newCmds[6].c_maxattr = DRM_RAS_A_RETIRED_PAGE_ATTRS_MAX;
-    newCmds[6].c_attr_policy = retiredPagePolicy;
-    newCmds[6].c_msg_parser = &drmNlOperationGetRetiredPages;
-
-    newCmds[7].c_id = DRM_RAS_CMD_GET_RETIRED_PAGES_INFO;
-    newCmds[7].c_name = const_cast<char *>("GET_RETIRED_PAGES_INFO");
-    newCmds[7].c_maxattr = DRM_RAS_A_RETIRED_PAGE_ATTRS_MAX;
-    newCmds[7].c_attr_policy = retiredPagePolicy;
-    newCmds[7].c_msg_parser = &drmNlOperationGetMaxRetiredPages;
-
-    ops.o_name = const_cast<char *>(DRM_RAS_FAMILY_NAME);
-    ops.o_hdrsize = 0U;
-    ops.o_cmds = newCmds;
-    ops.o_ncmds = numNlCmds;
 }
 
 ze_result_t DrmNlApi::subscribeToEvents() {
-    if (!isInitDone) {
-        if (!pNlApi->loadEntryPoints()) {
-            PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Failed to load the libnl entry points and returning error:0x%x \n", NEO_FUNCTION_NAME, ZE_RESULT_ERROR_DEPENDENCY_UNAVAILABLE);
-            return ZE_RESULT_ERROR_DEPENDENCY_UNAVAILABLE;
-        }
-        isInitDone = true;
+    const ze_result_t result = loadNlEntryPoints();
+    if (ZE_RESULT_SUCCESS != result) {
+        return result;
     }
 
     return initEventSocket();

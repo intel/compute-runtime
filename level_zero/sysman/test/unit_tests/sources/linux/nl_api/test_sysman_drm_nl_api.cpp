@@ -10,6 +10,8 @@
 
 #include "gtest/gtest.h"
 
+#include <array>
+
 struct nl_sock {};
 
 namespace L0 {
@@ -19,7 +21,6 @@ namespace ult {
 class SysmanDrmNlApiFixture : public ::testing::Test {
   protected:
     std::unique_ptr<MockDrmNlApi> drmNlApi = nullptr;
-    struct genl_ops ops = {};
     struct nl_sock nlSock = {};
     struct nl_sock nlEventSock = {}; // Separate socket for event subscriptions
 
@@ -30,14 +31,11 @@ class SysmanDrmNlApiFixture : public ::testing::Test {
     void TearDown() override {
     }
 
-    std::unique_ptr<MockNlApi> setupInitConnectionSuccess(bool enableRepeatedCalls = false) {
+    std::unique_ptr<MockNlApi> setupConnectionSuccess(bool enableRepeatedCalls = false) {
         auto pNlApi = std::make_unique<MockNlApi>();
         pNlApi->mockLoadEntryPointsReturnValue.push_back(true);
         pNlApi->mockNlSocketAllocReturnValue.push_back(&nlSock);
         pNlApi->mockGenlConnectReturnValue.push_back(0);
-        pNlApi->mockGenlRegisterFamilyReturnValue.push_back(0);
-        pNlApi->mockGenlRegisterFamilyArgumentValue.push_back(&ops);
-        pNlApi->isMockGenlRegisterFamilyRepeatedCall.push_back(true);
         pNlApi->mockGenCtrlResolveReturnValue.push_back(1);
         pNlApi->mockNlSocketModifyCbReturnValue.push_back(0);
         if (enableRepeatedCalls) {
@@ -47,7 +45,7 @@ class SysmanDrmNlApiFixture : public ::testing::Test {
     }
 
     std::unique_ptr<MockNlApi> setupMockNlApiForReadSingleOperation(bool enableRepeatedCalls = false) {
-        auto pNlApi = setupInitConnectionSuccess(enableRepeatedCalls);
+        auto pNlApi = setupConnectionSuccess(enableRepeatedCalls);
         pNlApi->mockGenlmsgPutReturnValue.push_back(pNlApi.get());
         pNlApi->mockNlSendAutoReturnValue.push_back(1);
         pNlApi->mockNlRecvmsgsDefaultReturnValue.push_back(0);
@@ -57,7 +55,7 @@ class SysmanDrmNlApiFixture : public ::testing::Test {
     }
 
     std::unique_ptr<MockNlApi> setupMockNlApiForReadAllOperation(bool enableRepeatedCalls = false) {
-        auto pNlApi = setupInitConnectionSuccess(enableRepeatedCalls);
+        auto pNlApi = setupConnectionSuccess(enableRepeatedCalls);
         pNlApi->mockGenlmsgPutReturnValue.push_back(pNlApi.get());
         pNlApi->mockNlSendAutoReturnValue.push_back(1);
         pNlApi->mockNlRecvmsgsDefaultReturnValue.push_back(0);
@@ -66,17 +64,21 @@ class SysmanDrmNlApiFixture : public ::testing::Test {
         return pNlApi;
     }
 
-    std::unique_ptr<MockNlApi> setupMockNlApiForListNodesOperation(bool enableRepeatedCalls = false) {
-        auto pNlApi = setupInitConnectionSuccess(enableRepeatedCalls);
-        pNlApi->mockGenlmsgPutReturnValue.push_back(pNlApi.get());
+    void addListNodesRequest(MockNlApi *pNlApi) {
+        pNlApi->mockGenlmsgPutReturnValue.push_back(pNlApi);
         pNlApi->mockNlSendAutoReturnValue.push_back(1);
         pNlApi->mockNlRecvmsgsDefaultReturnValue.push_back(0);
         pNlApi->queryNodeList = true;
+    }
+
+    std::unique_ptr<MockNlApi> setupMockNlApiForListNodesOperation(bool enableRepeatedCalls = false) {
+        auto pNlApi = setupConnectionSuccess(enableRepeatedCalls);
+        addListNodesRequest(pNlApi.get());
         return pNlApi;
     }
 
     std::unique_ptr<MockNlApi> setupMockNlApiForRetiredPagesOperation() {
-        auto pNlApi = setupInitConnectionSuccess();
+        auto pNlApi = setupConnectionSuccess();
         pNlApi->mockGenlmsgPutReturnValue.push_back(pNlApi.get());
         pNlApi->mockNlSendAutoReturnValue.push_back(1);
         pNlApi->mockNlRecvmsgsDefaultReturnValue.push_back(0);
@@ -85,7 +87,7 @@ class SysmanDrmNlApiFixture : public ::testing::Test {
     }
 
     std::unique_ptr<MockNlApi> setupMockNlApiForMaxRetiredPagesOperation() {
-        auto pNlApi = setupInitConnectionSuccess();
+        auto pNlApi = setupConnectionSuccess();
         pNlApi->mockGenlmsgPutReturnValue.push_back(pNlApi.get());
         pNlApi->mockNlSendAutoReturnValue.push_back(1);
         pNlApi->mockNlRecvmsgsDefaultReturnValue.push_back(0);
@@ -93,13 +95,12 @@ class SysmanDrmNlApiFixture : public ::testing::Test {
         return pNlApi;
     }
 
-    std::unique_ptr<MockNlApi> setupMockNlApiForClearOperation(bool errorDataInvalid = false) {
-        auto pNlApi = setupInitConnectionSuccess();
+    std::unique_ptr<MockNlApi> setupMockNlApiForClearOperation() {
+        auto pNlApi = setupConnectionSuccess();
         pNlApi->mockGenlmsgPutReturnValue.push_back(pNlApi.get());
         pNlApi->mockNlSendAutoReturnValue.push_back(1);
         pNlApi->mockNlRecvmsgsDefaultReturnValue.push_back(0);
         pNlApi->clearErrorCounter = true;
-        pNlApi->isErrorDataInvalid = errorDataInvalid;
         return pNlApi;
     }
 
@@ -120,18 +121,17 @@ class SysmanDrmNlApiFixture : public ::testing::Test {
         return pNlApi;
     }
 
-    std::unique_ptr<MockNlApi> setupMockNlApiForSetThresholdOperation(bool errorDataInvalid = false) {
-        auto pNlApi = setupInitConnectionSuccess();
+    std::unique_ptr<MockNlApi> setupMockNlApiForSetThresholdOperation() {
+        auto pNlApi = setupConnectionSuccess();
         pNlApi->mockGenlmsgPutReturnValue.push_back(pNlApi.get());
         pNlApi->mockNlSendAutoReturnValue.push_back(1);
         pNlApi->mockNlRecvmsgsDefaultReturnValue.push_back(0);
         pNlApi->setThreshold = true;
-        pNlApi->isErrorDataInvalid = errorDataInvalid;
         return pNlApi;
     }
 
     std::unique_ptr<MockNlApi> setupMockNlApiForGetThresholdOperation() {
-        auto pNlApi = setupInitConnectionSuccess();
+        auto pNlApi = setupConnectionSuccess();
         pNlApi->mockGenlmsgPutReturnValue.push_back(pNlApi.get());
         pNlApi->mockNlSendAutoReturnValue.push_back(1);
         pNlApi->mockNlRecvmsgsDefaultReturnValue.push_back(0);
@@ -140,125 +140,70 @@ class SysmanDrmNlApiFixture : public ::testing::Test {
     }
 };
 
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndLoadEntryPointsFailsWhenCallingInitConnectionThenErrorIsReturned) {
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->mockLoadEntryPointsReturnValue.push_back(false);
+TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndNlSocketAllocFailsWhenCallingGetErrorCounterThenErrorIsReturned) {
+    auto pNlApi = setupConnectionSuccess();
+    pNlApi->mockNlSocketAllocReturnValue = {nullptr};
     drmNlApi->pNlApi = std::move(pNlApi);
-    EXPECT_EQ(ZE_RESULT_ERROR_DEPENDENCY_UNAVAILABLE, drmNlApi->initConnection());
+    DrmErrorCounter errorCounter = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->getErrorCounter(0, 0, errorCounter));
 }
 
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndNlSocketAllocFailsWhenCallingInitConnectionThenErrorIsReturned) {
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->mockLoadEntryPointsReturnValue.push_back(true);
-    pNlApi->mockNlSocketAllocReturnValue.push_back(nullptr);
+TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndGenlConnectFailsWhenCallingGetErrorCounterThenErrorIsReturnedAndTheSocketIsFreed) {
+    auto pNlApi = setupConnectionSuccess();
+    pNlApi->mockGenlConnectReturnValue = {-1};
+    auto pMockNlApi = pNlApi.get();
     drmNlApi->pNlApi = std::move(pNlApi);
-    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->initConnection());
+    DrmErrorCounter errorCounter = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->getErrorCounter(0, 0, errorCounter));
+    EXPECT_EQ(1u, pMockNlApi->nlSocketFreeCalled);
 }
 
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndGenlConnectFailsWhenCallingInitConnectionThenErrorIsReturned) {
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->mockLoadEntryPointsReturnValue.push_back(true);
-    pNlApi->mockNlSocketAllocReturnValue.push_back(&nlSock);
-    pNlApi->mockGenlConnectReturnValue.push_back(-1);
+TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndGenlCtrlResolveFailsWhenCallingGetErrorCounterThenErrorIsReturnedAndTheSocketIsFreed) {
+    auto pNlApi = setupConnectionSuccess();
+    pNlApi->mockGenCtrlResolveReturnValue = {-1};
+    auto pMockNlApi = pNlApi.get();
     drmNlApi->pNlApi = std::move(pNlApi);
-    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->initConnection());
+    DrmErrorCounter errorCounter = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->getErrorCounter(0, 0, errorCounter));
+    EXPECT_EQ(1u, pMockNlApi->nlSocketFreeCalled);
 }
 
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndGenlRegisterFamilyReturnsExistWhenCallingInitConnectionThenErrorIsReturned) {
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->mockLoadEntryPointsReturnValue.push_back(true);
-    pNlApi->mockNlSocketAllocReturnValue.push_back(&nlSock);
-    pNlApi->mockGenlConnectReturnValue.push_back(0);
-    pNlApi->mockGenlRegisterFamilyReturnValue.push_back(-6);
-    pNlApi->isMockGenlRegisterFamilyRepeatedCall.push_back(true);
+TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndDrmRasFamilyIsNotFoundWhenCallingGetErrorCounterThenUnsupportedFeatureIsReturned) {
+    auto pNlApi = setupConnectionSuccess();
+    pNlApi->mockGenCtrlResolveReturnValue = {-NLE_OBJ_NOTFOUND};
     drmNlApi->pNlApi = std::move(pNlApi);
-    EXPECT_EQ(ZE_RESULT_NOT_READY, drmNlApi->initConnection());
+    DrmErrorCounter errorCounter = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, drmNlApi->getErrorCounter(0, 0, errorCounter));
 }
 
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndGenlRegisterFamilyReturnsOtherErrorWhenCallingInitConnectionThenErrorIsReturned) {
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->mockLoadEntryPointsReturnValue.push_back(true);
-    pNlApi->mockNlSocketAllocReturnValue.push_back(&nlSock);
-    pNlApi->mockGenlConnectReturnValue.push_back(0);
-    pNlApi->mockGenlRegisterFamilyReturnValue.push_back(-1);
-    pNlApi->isMockGenlRegisterFamilyRepeatedCall.push_back(true);
+TEST_F(SysmanDrmNlApiFixture, GivenNlSocketModifyCbFailsForTheValidMessageCallbackWhenCallingGetErrorCounterThenErrorIsReturnedAndTheSocketIsFreed) {
+    auto pNlApi = setupConnectionSuccess();
+    pNlApi->mockNlSocketModifyCbReturnValue = {-1};
+    auto pMockNlApi = pNlApi.get();
     drmNlApi->pNlApi = std::move(pNlApi);
-    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->initConnection());
+    DrmErrorCounter errorCounter = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->getErrorCounter(0, 0, errorCounter));
+    EXPECT_EQ(1u, pMockNlApi->nlSocketFreeCalled);
 }
 
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndGenlOpsResolveFailsWhenCallingInitConnectionThenErrorIsReturned) {
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->mockLoadEntryPointsReturnValue.push_back(true);
-    pNlApi->mockNlSocketAllocReturnValue.push_back(&nlSock);
-    pNlApi->mockGenlConnectReturnValue.push_back(0);
-    pNlApi->mockGenlRegisterFamilyReturnValue.push_back(0);
-    pNlApi->isMockGenlRegisterFamilyRepeatedCall.push_back(false);
-    pNlApi->mockGenlOpsResolveReturnValue.push_back(-1);
+TEST_F(SysmanDrmNlApiFixture, GivenNlSocketModifyCbFailsForTheAckCallbackWhenCallingGetErrorCounterThenErrorIsReturnedAndTheSocketIsFreed) {
+    auto pNlApi = setupConnectionSuccess();
+    pNlApi->mockNlSocketModifyCbReturnValue = {0, -1};
+    auto pMockNlApi = pNlApi.get();
     drmNlApi->pNlApi = std::move(pNlApi);
-    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->initConnection());
+    DrmErrorCounter errorCounter = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->getErrorCounter(0, 0, errorCounter));
+    EXPECT_EQ(1u, pMockNlApi->nlSocketFreeCalled);
 }
 
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndGenlCtrlResolveFailsWhenCallingInitConnectionThenErrorIsReturned) {
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->mockLoadEntryPointsReturnValue.push_back(true);
-    pNlApi->mockNlSocketAllocReturnValue.push_back(&nlSock);
-    pNlApi->mockGenlConnectReturnValue.push_back(0);
-    pNlApi->mockGenlRegisterFamilyReturnValue.push_back(0);
-    pNlApi->isMockGenlRegisterFamilyRepeatedCall.push_back(false);
-    pNlApi->mockGenlOpsResolveReturnValue.push_back(0);
-    pNlApi->mockGenCtrlResolveReturnValue.push_back(-1);
+TEST_F(SysmanDrmNlApiFixture, GivenNlSocketModifyErrCbFailsWhenCallingGetErrorCounterThenErrorIsReturnedAndTheSocketIsFreed) {
+    auto pNlApi = setupConnectionSuccess();
+    pNlApi->mockNlSocketModifyErrCbReturnValue = {-1};
+    auto pMockNlApi = pNlApi.get();
     drmNlApi->pNlApi = std::move(pNlApi);
-    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->initConnection());
-}
-
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndDrmRasFamilyIsNotFoundWhenCallingInitConnectionThenUnsupportedFeatureIsReturned) {
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->mockLoadEntryPointsReturnValue.push_back(true);
-    pNlApi->mockNlSocketAllocReturnValue.push_back(&nlSock);
-    pNlApi->mockGenlConnectReturnValue.push_back(0);
-    pNlApi->mockGenCtrlResolveReturnValue.push_back(-NLE_OBJ_NOTFOUND);
-    drmNlApi->pNlApi = std::move(pNlApi);
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, drmNlApi->initConnection());
-}
-
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndNlSocketModifyCbFailsWhenCallingInitConnectionThenErrorIsReturned) {
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->mockLoadEntryPointsReturnValue.push_back(true);
-    pNlApi->mockNlSocketAllocReturnValue.push_back(&nlSock);
-    pNlApi->mockGenlConnectReturnValue.push_back(0);
-    pNlApi->mockGenlRegisterFamilyReturnValue.push_back(0);
-    pNlApi->isMockGenlRegisterFamilyRepeatedCall.push_back(false);
-    pNlApi->mockGenlOpsResolveReturnValue.push_back(0);
-    pNlApi->mockGenCtrlResolveReturnValue.push_back(1);
-    pNlApi->mockNlSocketModifyCbReturnValue.push_back(-1);
-    drmNlApi->pNlApi = std::move(pNlApi);
-    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->initConnection());
-}
-
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndNlSocketModifyCbFailsForHandleAckWhenCallingInitConnectionThenErrorIsReturned) {
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->mockLoadEntryPointsReturnValue.push_back(true);
-    pNlApi->mockNlSocketAllocReturnValue.push_back(&nlSock);
-    pNlApi->mockGenlConnectReturnValue.push_back(0);
-    pNlApi->mockGenlRegisterFamilyReturnValue.push_back(0);
-    pNlApi->isMockGenlRegisterFamilyRepeatedCall.push_back(false);
-    pNlApi->mockGenlOpsResolveReturnValue.push_back(0);
-    pNlApi->mockGenCtrlResolveReturnValue.push_back(1);
-    pNlApi->mockNlSocketModifyCbReturnValue.push_back(0);
-    pNlApi->mockNlSocketModifyCbReturnValue.push_back(-1);
-    drmNlApi->pNlApi = std::move(pNlApi);
-    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->initConnection());
-}
-
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWhenCallingInitConnectionThenSuccessIsReturned) {
-    drmNlApi->pNlApi = setupInitConnectionSuccess();
-    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->initConnection());
-}
-
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWhenInitConnectionIsCalledTwiceThenSecondCallReturnsSuccess) {
-    drmNlApi->pNlApi = setupInitConnectionSuccess(true);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->initConnection());
-    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->initConnection());
+    DrmErrorCounter errorCounter = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->getErrorCounter(0, 0, errorCounter));
+    EXPECT_EQ(1u, pMockNlApi->nlSocketFreeCalled);
 }
 
 TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndAllocMsgSucceedsWhenCallingGetErrorCounterThenSuccessIsReturned) {
@@ -284,7 +229,7 @@ TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndLoadEntryPointsFailsWhenCa
 }
 
 TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndAllocMsgFailsWhenCallingGetErrorCountersThenErrorIsReturned) {
-    auto pNlApi = setupInitConnectionSuccess();
+    auto pNlApi = setupConnectionSuccess();
     pNlApi->mockNlmsgAllocReturnValue.push_back(nullptr);
     drmNlApi->pNlApi = std::move(pNlApi);
     DrmErrorCounter errorCounter = {};
@@ -292,7 +237,7 @@ TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndAllocMsgFailsWhenCallingGe
 }
 
 TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndGenlmsgPutFailsWhenCallingGetErrorCounterThenErrorIsReturned) {
-    auto pNlApi = setupInitConnectionSuccess(true);
+    auto pNlApi = setupConnectionSuccess(true);
     pNlApi->mockGenlmsgPutReturnValue.push_back(nullptr);
     drmNlApi->pNlApi = std::move(pNlApi);
     DrmErrorCounter errorCounter = {};
@@ -308,7 +253,7 @@ TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndLoadEntryPointsFailsWhenCa
 }
 
 TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndAllocMsgFailsWhenCallingGetErrorsListThenErrorIsReturned) {
-    auto pNlApi = setupInitConnectionSuccess();
+    auto pNlApi = setupConnectionSuccess();
     pNlApi->mockNlmsgAllocReturnValue.push_back(nullptr);
     drmNlApi->pNlApi = std::move(pNlApi);
     std::vector<DrmErrorCounter> errorList = {};
@@ -316,7 +261,7 @@ TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndAllocMsgFailsWhenCallingGe
 }
 
 TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndGenlMsgPutFailsWhenCallingGetErrorsListThenErrorIsReturned) {
-    auto pNlApi = setupInitConnectionSuccess(true);
+    auto pNlApi = setupConnectionSuccess(true);
     pNlApi->mockGenlmsgPutReturnValue.push_back(nullptr);
     drmNlApi->pNlApi = std::move(pNlApi);
     std::vector<DrmErrorCounter> errorList = {};
@@ -324,7 +269,7 @@ TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndGenlMsgPutFailsWhenCalling
 }
 
 TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndNlSendAutoFailsWhenCallingGetErrorsListThenErrorIsReturned) {
-    auto pNlApi = setupInitConnectionSuccess();
+    auto pNlApi = setupConnectionSuccess();
     pNlApi->mockGenlmsgPutReturnValue.push_back(pNlApi.get());
     pNlApi->mockNlSendAutoReturnValue.push_back(-1);
     pNlApi->mockNlRecvmsgsDefaultReturnValue.push_back(0);
@@ -333,18 +278,16 @@ TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndNlSendAutoFailsWhenCalling
     EXPECT_EQ(ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS, drmNlApi->getErrorsList(0, errorList));
 }
 
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndNlRecvmsgsDefaultFailsWithPermissionErrorWhenCallingGetErrorsListThenErrorIsReturned) {
-    auto pNlApi = setupInitConnectionSuccess();
-    pNlApi->mockGenlmsgPutReturnValue.push_back(pNlApi.get());
-    pNlApi->mockNlSendAutoReturnValue.push_back(1);
-    pNlApi->mockNlRecvmsgsDefaultReturnValue.push_back(-NLE_PERM);
+TEST_F(SysmanDrmNlApiFixture, GivenKernelRejectsTheDumpWithEpermWhenCallingGetErrorsListThenInsufficientPermissionsIsReturned) {
+    auto pNlApi = setupMockNlApiForReadAllOperation();
+    pNlApi->mockKernelError = -EPERM;
     drmNlApi->pNlApi = std::move(pNlApi);
     std::vector<DrmErrorCounter> errorList = {};
     EXPECT_EQ(ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS, drmNlApi->getErrorsList(0, errorList));
 }
 
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndNlRecvmsgsDefaultFailsWithNonPermErrorWhenCallingGetErrorsListThenUnknownErrorIsReturned) {
-    auto pNlApi = setupInitConnectionSuccess();
+TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndNlRecvmsgsDefaultFailsWhenCallingGetErrorsListThenUnknownErrorIsReturned) {
+    auto pNlApi = setupConnectionSuccess();
     pNlApi->mockGenlmsgPutReturnValue.push_back(pNlApi.get());
     pNlApi->mockNlSendAutoReturnValue.push_back(1);
     pNlApi->mockNlRecvmsgsDefaultReturnValue.push_back(-NLE_FAILURE);
@@ -377,7 +320,7 @@ TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndLoadEntryPointsFailsWhenCa
 }
 
 TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndAllocMsgFailsWhenCallingListNodesThenErrorIsReturned) {
-    auto pNlApi = setupInitConnectionSuccess();
+    auto pNlApi = setupConnectionSuccess();
     pNlApi->mockNlmsgAllocReturnValue.push_back(nullptr);
     drmNlApi->pNlApi = std::move(pNlApi);
     drmNlApi->callRealListNodes = true;
@@ -386,7 +329,7 @@ TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndAllocMsgFailsWhenCallingLi
 }
 
 TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndGenlmsgPutFailsWhenCallingListNodesThenErrorIsReturned) {
-    auto pNlApi = setupInitConnectionSuccess(true);
+    auto pNlApi = setupConnectionSuccess(true);
     pNlApi->mockGenlmsgPutReturnValue.push_back(nullptr);
     drmNlApi->pNlApi = std::move(pNlApi);
     drmNlApi->callRealListNodes = true;
@@ -412,7 +355,7 @@ TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndLoadEntryPointsFailsWhenCa
 }
 
 TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndAllocMsgFailsWhenCallingGetRetiredPagesThenErrorIsReturned) {
-    auto pNlApi = setupInitConnectionSuccess();
+    auto pNlApi = setupConnectionSuccess();
     pNlApi->mockNlmsgAllocReturnValue.push_back(nullptr);
     drmNlApi->pNlApi = std::move(pNlApi);
     drmNlApi->callRealGetRetiredPages = true;
@@ -421,7 +364,7 @@ TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndAllocMsgFailsWhenCallingGe
 }
 
 TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndGenlmsgPutFailsWhenCallingGetMaxRetiredPagesThenErrorIsReturned) {
-    auto pNlApi = setupInitConnectionSuccess(true);
+    auto pNlApi = setupConnectionSuccess(true);
     pNlApi->mockGenlmsgPutReturnValue.push_back(nullptr);
     drmNlApi->pNlApi = std::move(pNlApi);
     drmNlApi->callRealGetMaxRetiredPages = true;
@@ -430,7 +373,7 @@ TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndGenlmsgPutFailsWhenCalling
 }
 
 TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndNlSendAutoFailsWhenCallingGetRetiredPagesThenErrorIsReturned) {
-    auto pNlApi = setupInitConnectionSuccess();
+    auto pNlApi = setupConnectionSuccess();
     pNlApi->mockGenlmsgPutReturnValue.push_back(pNlApi.get());
     pNlApi->mockNlSendAutoReturnValue.push_back(-1);
     pNlApi->mockNlRecvmsgsDefaultReturnValue.push_back(0);
@@ -441,10 +384,8 @@ TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndNlSendAutoFailsWhenCalling
 }
 
 TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndKernelDeniesTheDumpWhenCallingGetRetiredPagesThenInsufficientPermissionsIsReturned) {
-    auto pNlApi = setupInitConnectionSuccess();
-    pNlApi->mockGenlmsgPutReturnValue.push_back(pNlApi.get());
-    pNlApi->mockNlSendAutoReturnValue.push_back(1);
-    pNlApi->mockNlRecvmsgsDefaultReturnValue.push_back(-NLE_PERM);
+    auto pNlApi = setupMockNlApiForRetiredPagesOperation();
+    pNlApi->mockKernelError = -EPERM;
     drmNlApi->pNlApi = std::move(pNlApi);
     drmNlApi->callRealGetRetiredPages = true;
     std::vector<DrmRetiredPage> pages = {};
@@ -452,18 +393,16 @@ TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndKernelDeniesTheDumpWhenCal
 }
 
 TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndKernelDeniesTheRequestWhenCallingGetMaxRetiredPagesThenInsufficientPermissionsIsReturned) {
-    auto pNlApi = setupInitConnectionSuccess();
-    pNlApi->mockGenlmsgPutReturnValue.push_back(pNlApi.get());
-    pNlApi->mockNlSendAutoReturnValue.push_back(1);
-    pNlApi->mockNlRecvmsgsDefaultReturnValue.push_back(-NLE_PERM);
+    auto pNlApi = setupMockNlApiForMaxRetiredPagesOperation();
+    pNlApi->mockKernelError = -EPERM;
     drmNlApi->pNlApi = std::move(pNlApi);
     drmNlApi->callRealGetMaxRetiredPages = true;
     uint64_t maxPages = 0;
     EXPECT_EQ(ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS, drmNlApi->getMaxRetiredPages(0, maxPages));
 }
 
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndNlRecvmsgsDefaultFailsWithNonPermErrorWhenCallingGetRetiredPagesThenUnknownErrorIsReturned) {
-    auto pNlApi = setupInitConnectionSuccess();
+TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndNlRecvmsgsDefaultFailsWhenCallingGetRetiredPagesThenUnknownErrorIsReturned) {
+    auto pNlApi = setupConnectionSuccess();
     pNlApi->mockGenlmsgPutReturnValue.push_back(pNlApi.get());
     pNlApi->mockNlSendAutoReturnValue.push_back(1);
     pNlApi->mockNlRecvmsgsDefaultReturnValue.push_back(-NLE_OBJ_NOTFOUND);
@@ -667,18 +606,21 @@ TEST_F(SysmanDrmNlApiFixture, GivenMaxPagesHasAnUnexpectedLengthWhenCallingGetMa
     EXPECT_EQ(0u, maxPages);
 }
 
-TEST_F(SysmanDrmNlApiFixture, GivenNlSocketModifyCbFailsForTheFinishCallbackWhenCallingInitConnectionThenErrorIsReturned) {
-    auto pNlApi = setupInitConnectionSuccess();
-    pNlApi->mockNlSocketModifyCbReturnValue.push_back(0);
-    pNlApi->mockNlSocketModifyCbReturnValue.push_back(-1);
+TEST_F(SysmanDrmNlApiFixture, GivenNlSocketModifyCbFailsForTheFinishCallbackWhenCallingGetRetiredPagesThenErrorIsReturnedAndTheSocketIsFreed) {
+    auto pNlApi = setupConnectionSuccess();
+    pNlApi->mockNlSocketModifyCbReturnValue = {0, 0, -1};
+    auto pMockNlApi = pNlApi.get();
     drmNlApi->pNlApi = std::move(pNlApi);
-    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->initConnection());
-    EXPECT_FALSE(drmNlApi->isDrmRasFamilyRegistered);
+    drmNlApi->callRealGetRetiredPages = true;
+    std::vector<DrmRetiredPage> pages = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->getRetiredPages(0, pages));
+    EXPECT_EQ(1u, pMockNlApi->nlSocketFreeCalled);
 }
 
 TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndKernelReturnsErrorWhenCallingClearErrorCounterThenErrorIsReturned) {
-    bool isKernelDataInvalid = true;
-    drmNlApi->pNlApi = setupMockNlApiForClearOperation(isKernelDataInvalid);
+    auto pNlApi = setupMockNlApiForClearOperation();
+    pNlApi->mockKernelError = -EINVAL;
+    drmNlApi->pNlApi = std::move(pNlApi);
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, drmNlApi->clearErrorCounter(0, 0));
 }
 
@@ -688,7 +630,7 @@ TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWhenCallingClearErrorCounterT
 }
 
 TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndAllocMsgFailsWhenCallingClearErrorCounterThenErrorIsReturned) {
-    auto pNlApi = setupInitConnectionSuccess();
+    auto pNlApi = setupConnectionSuccess();
     pNlApi->mockNlmsgAllocReturnValue.push_back(nullptr);
     drmNlApi->pNlApi = std::move(pNlApi);
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->clearErrorCounter(0, 0));
@@ -701,438 +643,57 @@ TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndLoadEntryPointsFailsWhenCa
     EXPECT_EQ(ZE_RESULT_ERROR_DEPENDENCY_UNAVAILABLE, drmNlApi->clearErrorCounter(0, 0));
 }
 
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWithGetErrorCounterOperationWhenCallingHandleAckThenOperationStateRemainsUnchangedAndSuccessIsReturned) {
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->mockNlmsghdr.hdr.nlmsg_type = NLMSG_ERROR;
-    pNlApi->mockNlmsghdr.hdr.nlmsg_len = NLMSG_LENGTH(sizeof(struct nlmsgerr));
-    pNlApi->mockNlmsghdr.err.error = -EINVAL;
+TEST_F(SysmanDrmNlApiFixture, GivenGetErrorCounterOperationWithoutReplyWhenCallingHandleAckThenOperationEndsWithUnknownError) {
+    MockDrmNlApi::Operation operation(drmNlApi.get(), DRM_RAS_CMD_GET_ERROR_COUNTER, false, nullptr);
 
-    drmNlApi->pNlApi = std::move(pNlApi);
-    drmNlApi->currentOperation = std::make_unique<MockDrmNlApi::Operation>(DRM_RAS_CMD_GET_ERROR_COUNTER, nullptr);
-    drmNlApi->currentOperation->done = false;
-    drmNlApi->currentOperation->result = ZE_RESULT_SUCCESS;
+    int result = drmNlApi->handleAck(operation);
 
-    struct nl_msg *msg = drmNlApi->pNlApi->nlmsgAlloc();
-
-    int result = drmNlApi->handleAck(msg);
-
-    EXPECT_FALSE(drmNlApi->currentOperation->done);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->currentOperation->result);
+    EXPECT_TRUE(operation.done);
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, operation.result);
     EXPECT_EQ(NL_STOP, result);
-
-    drmNlApi->pNlApi->nlmsgFree(msg);
 }
 
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWithNullCurrentOperationWhenCallingHandleAckThenNoOperationIsPerformedAndNlStopIsReturned) {
-    auto pNlApi = std::make_unique<MockNlApi>();
+TEST_F(SysmanDrmNlApiFixture, GivenGetErrorCounterOperationWithReplyWhenCallingHandleAckThenResultOfReplyIsKept) {
+    MockDrmNlApi::Operation operation(drmNlApi.get(), DRM_RAS_CMD_GET_ERROR_COUNTER, false, nullptr);
+    operation.done = true;
 
-    pNlApi->mockNlmsghdr.hdr.nlmsg_type = NLMSG_ERROR;
-    pNlApi->mockNlmsghdr.hdr.nlmsg_len = NLMSG_LENGTH(sizeof(struct nlmsgerr));
-    pNlApi->mockNlmsghdr.err.error = -EINVAL;
+    int result = drmNlApi->handleAck(operation);
 
-    drmNlApi->pNlApi = std::move(pNlApi);
-    drmNlApi->currentOperation = nullptr;
-
-    struct nl_msg *msg = drmNlApi->pNlApi->nlmsgAlloc();
-    int result = drmNlApi->handleAck(msg);
-
+    EXPECT_TRUE(operation.done);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, operation.result);
     EXPECT_EQ(NL_STOP, result);
-    EXPECT_EQ(nullptr, drmNlApi->currentOperation);
-
-    drmNlApi->pNlApi->nlmsgFree(msg);
 }
 
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWithNonErrorMessageTypeWhenCallingHandleAckThenNlStopIsReturned) {
+TEST_F(SysmanDrmNlApiFixture, GivenAckOnlyOperationWhenCallingHandleAckThenOperationEndsWithSuccess) {
+    MockDrmNlApi::Operation operation(drmNlApi.get(), DRM_RAS_CMD_CLEAR_ERROR_COUNTER, false, nullptr);
+    operation.result = ZE_RESULT_ERROR_UNKNOWN;
 
-    static struct {
-        struct nlmsghdr hdr;
-    } customHeader;
-
-    customHeader.hdr.nlmsg_type = NLMSG_DONE;
-    customHeader.hdr.nlmsg_len = NLMSG_LENGTH(0);
-
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->nlmsgHdrResult = &customHeader.hdr;
-
-    drmNlApi->pNlApi = std::move(pNlApi);
-
-    drmNlApi->currentOperation = std::make_unique<MockDrmNlApi::Operation>(DRM_RAS_CMD_CLEAR_ERROR_COUNTER, nullptr);
-    drmNlApi->currentOperation->done = false;
-    drmNlApi->currentOperation->result = ZE_RESULT_SUCCESS;
-
-    struct nl_msg *msg = drmNlApi->pNlApi->nlmsgAlloc();
-
-    int result = drmNlApi->handleAck(msg);
-
-    EXPECT_FALSE(drmNlApi->currentOperation->done);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->currentOperation->result);
-    EXPECT_EQ(NL_STOP, result);
-
-    drmNlApi->pNlApi->nlmsgFree(msg);
+    EXPECT_EQ(NL_STOP, drmNlApi->handleAck(operation));
+    EXPECT_TRUE(operation.done);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, operation.result);
 }
 
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWithMalformedErrorMessageWhenCallingHandleAckThenOperationReturnsErrorAndNlStopIsReturned) {
-
-    static struct {
-        struct nlmsghdr hdr;
-    } malformedHeader;
-
-    malformedHeader.hdr.nlmsg_type = NLMSG_ERROR;
-
-    // Set length to only include header, not nlmsgerr payload
-    malformedHeader.hdr.nlmsg_len = NLMSG_LENGTH(0);
-
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->nlmsgHdrResult = &malformedHeader.hdr;
-
-    drmNlApi->pNlApi = std::move(pNlApi);
-
-    drmNlApi->currentOperation = std::make_unique<MockDrmNlApi::Operation>(DRM_RAS_CMD_CLEAR_ERROR_COUNTER, nullptr);
-    drmNlApi->currentOperation->done = false;
-    drmNlApi->currentOperation->result = ZE_RESULT_SUCCESS;
-
-    struct nl_msg *msg = drmNlApi->pNlApi->nlmsgAlloc();
-    int result = drmNlApi->handleAck(msg);
-
-    EXPECT_TRUE(drmNlApi->currentOperation->done);
-    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->currentOperation->result);
-    EXPECT_EQ(NL_STOP, result);
-
-    drmNlApi->pNlApi->nlmsgFree(msg);
-}
-
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWithNullHeaderWhenCallingHandleAckForClearOperationThenOperationReturnsError) {
-
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->nlmsgHdrResult = nullptr;
-
-    drmNlApi->pNlApi = std::move(pNlApi);
-
-    drmNlApi->currentOperation = std::make_unique<MockDrmNlApi::Operation>(DRM_RAS_CMD_CLEAR_ERROR_COUNTER, nullptr);
-    drmNlApi->currentOperation->done = false;
-    drmNlApi->currentOperation->result = ZE_RESULT_SUCCESS;
-
-    struct nl_msg *msg = drmNlApi->pNlApi->nlmsgAlloc();
-    int result = drmNlApi->handleAck(msg);
-
-    EXPECT_TRUE(drmNlApi->currentOperation->done);
-    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->currentOperation->result);
-    EXPECT_EQ(NL_STOP, result);
-
-    drmNlApi->pNlApi->nlmsgFree(msg);
-}
-
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWhenKernelReturnsEPERMErrorOnClearErrorCounterThenInsufficientPermissionsErrorIsReturned) {
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->mockNlmsghdr.hdr.nlmsg_type = NLMSG_ERROR;
-    pNlApi->mockNlmsghdr.hdr.nlmsg_len = NLMSG_LENGTH(sizeof(struct nlmsgerr));
-    pNlApi->mockNlmsghdr.err.error = -EPERM;
-
-    drmNlApi->pNlApi = std::move(pNlApi);
-    drmNlApi->currentOperation = std::make_unique<MockDrmNlApi::Operation>(DRM_RAS_CMD_CLEAR_ERROR_COUNTER, nullptr);
-    drmNlApi->currentOperation->done = false;
-    drmNlApi->currentOperation->result = ZE_RESULT_SUCCESS;
-
-    struct nl_msg *msg = drmNlApi->pNlApi->nlmsgAlloc();
-    int result = drmNlApi->handleAck(msg);
-
-    EXPECT_TRUE(drmNlApi->currentOperation->done);
-    EXPECT_EQ(ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS, drmNlApi->currentOperation->result);
-    EXPECT_EQ(NL_STOP, result);
-
-    drmNlApi->pNlApi->nlmsgFree(msg);
-}
-
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWhenKernelReturnsEACCESErrorOnClearErrorCounterThenInsufficientPermissionsErrorIsReturned) {
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->mockNlmsghdr.hdr.nlmsg_type = NLMSG_ERROR;
-    pNlApi->mockNlmsghdr.hdr.nlmsg_len = NLMSG_LENGTH(sizeof(struct nlmsgerr));
-    pNlApi->mockNlmsghdr.err.error = -EACCES;
-
-    drmNlApi->pNlApi = std::move(pNlApi);
-    drmNlApi->currentOperation = std::make_unique<MockDrmNlApi::Operation>(DRM_RAS_CMD_CLEAR_ERROR_COUNTER, nullptr);
-    drmNlApi->currentOperation->done = false;
-    drmNlApi->currentOperation->result = ZE_RESULT_SUCCESS;
-
-    struct nl_msg *msg = drmNlApi->pNlApi->nlmsgAlloc();
-    int result = drmNlApi->handleAck(msg);
-
-    EXPECT_TRUE(drmNlApi->currentOperation->done);
-    EXPECT_EQ(ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS, drmNlApi->currentOperation->result);
-    EXPECT_EQ(NL_STOP, result);
-
-    drmNlApi->pNlApi->nlmsgFree(msg);
-}
-
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWhenKernelReturnsENOENTErrorOnClearErrorCounterThenInvalidArgumentErrorIsReturned) {
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->mockNlmsghdr.hdr.nlmsg_type = NLMSG_ERROR;
-    pNlApi->mockNlmsghdr.hdr.nlmsg_len = NLMSG_LENGTH(sizeof(struct nlmsgerr));
-    pNlApi->mockNlmsghdr.err.error = -ENOENT;
-
-    drmNlApi->pNlApi = std::move(pNlApi);
-    drmNlApi->currentOperation = std::make_unique<MockDrmNlApi::Operation>(DRM_RAS_CMD_CLEAR_ERROR_COUNTER, nullptr);
-    drmNlApi->currentOperation->done = false;
-    drmNlApi->currentOperation->result = ZE_RESULT_SUCCESS;
-
-    struct nl_msg *msg = drmNlApi->pNlApi->nlmsgAlloc();
-    int result = drmNlApi->handleAck(msg);
-
-    EXPECT_TRUE(drmNlApi->currentOperation->done);
-    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, drmNlApi->currentOperation->result);
-    EXPECT_EQ(NL_STOP, result);
-
-    drmNlApi->pNlApi->nlmsgFree(msg);
-}
-
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWhenKernelReturnsENODEVErrorOnClearErrorCounterThenDeviceLostErrorIsReturned) {
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->mockNlmsghdr.hdr.nlmsg_type = NLMSG_ERROR;
-    pNlApi->mockNlmsghdr.hdr.nlmsg_len = NLMSG_LENGTH(sizeof(struct nlmsgerr));
-    pNlApi->mockNlmsghdr.err.error = -ENODEV;
-
-    drmNlApi->pNlApi = std::move(pNlApi);
-    drmNlApi->currentOperation = std::make_unique<MockDrmNlApi::Operation>(DRM_RAS_CMD_CLEAR_ERROR_COUNTER, nullptr);
-    drmNlApi->currentOperation->done = false;
-    drmNlApi->currentOperation->result = ZE_RESULT_SUCCESS;
-
-    struct nl_msg *msg = drmNlApi->pNlApi->nlmsgAlloc();
-    int result = drmNlApi->handleAck(msg);
-
-    EXPECT_TRUE(drmNlApi->currentOperation->done);
-    EXPECT_EQ(ZE_RESULT_ERROR_DEVICE_LOST, drmNlApi->currentOperation->result);
-    EXPECT_EQ(NL_STOP, result);
-
-    drmNlApi->pNlApi->nlmsgFree(msg);
-}
-
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWhenKernelReturnsEINVALErrorOnClearErrorCounterThenInvalidArgumentErrorIsReturned) {
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->mockNlmsghdr.hdr.nlmsg_type = NLMSG_ERROR;
-    pNlApi->mockNlmsghdr.hdr.nlmsg_len = NLMSG_LENGTH(sizeof(struct nlmsgerr));
-    pNlApi->mockNlmsghdr.err.error = -EINVAL;
-
-    drmNlApi->pNlApi = std::move(pNlApi);
-    drmNlApi->currentOperation = std::make_unique<MockDrmNlApi::Operation>(DRM_RAS_CMD_CLEAR_ERROR_COUNTER, nullptr);
-    drmNlApi->currentOperation->done = false;
-    drmNlApi->currentOperation->result = ZE_RESULT_SUCCESS;
-
-    struct nl_msg *msg = drmNlApi->pNlApi->nlmsgAlloc();
-    int result = drmNlApi->handleAck(msg);
-
-    EXPECT_TRUE(drmNlApi->currentOperation->done);
-    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, drmNlApi->currentOperation->result);
-    EXPECT_EQ(NL_STOP, result);
-
-    drmNlApi->pNlApi->nlmsgFree(msg);
-}
-
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWhenKernelReturnsEOPNOTSUPPErrorOnClearErrorCounterThenUnsupportedFeatureErrorIsReturned) {
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->mockNlmsghdr.hdr.nlmsg_type = NLMSG_ERROR;
-    pNlApi->mockNlmsghdr.hdr.nlmsg_len = NLMSG_LENGTH(sizeof(struct nlmsgerr));
-    pNlApi->mockNlmsghdr.err.error = -EOPNOTSUPP;
-
-    drmNlApi->pNlApi = std::move(pNlApi);
-    drmNlApi->currentOperation = std::make_unique<MockDrmNlApi::Operation>(DRM_RAS_CMD_CLEAR_ERROR_COUNTER, nullptr);
-    drmNlApi->currentOperation->done = false;
-    drmNlApi->currentOperation->result = ZE_RESULT_SUCCESS;
-
-    struct nl_msg *msg = drmNlApi->pNlApi->nlmsgAlloc();
-    int result = drmNlApi->handleAck(msg);
-
-    EXPECT_TRUE(drmNlApi->currentOperation->done);
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, drmNlApi->currentOperation->result);
-    EXPECT_EQ(NL_STOP, result);
-
-    drmNlApi->pNlApi->nlmsgFree(msg);
-}
-
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWhenKernelReturnsENOSYSErrorOnClearErrorCounterThenUnsupportedFeatureErrorIsReturned) {
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->mockNlmsghdr.hdr.nlmsg_type = NLMSG_ERROR;
-    pNlApi->mockNlmsghdr.hdr.nlmsg_len = NLMSG_LENGTH(sizeof(struct nlmsgerr));
-    pNlApi->mockNlmsghdr.err.error = -ENOSYS;
-
-    drmNlApi->pNlApi = std::move(pNlApi);
-    drmNlApi->currentOperation = std::make_unique<MockDrmNlApi::Operation>(DRM_RAS_CMD_CLEAR_ERROR_COUNTER, nullptr);
-    drmNlApi->currentOperation->done = false;
-    drmNlApi->currentOperation->result = ZE_RESULT_SUCCESS;
-
-    struct nl_msg *msg = drmNlApi->pNlApi->nlmsgAlloc();
-    int result = drmNlApi->handleAck(msg);
-
-    EXPECT_TRUE(drmNlApi->currentOperation->done);
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, drmNlApi->currentOperation->result);
-    EXPECT_EQ(NL_STOP, result);
-
-    drmNlApi->pNlApi->nlmsgFree(msg);
-}
-
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWhenKernelReturnsEBUSYErrorOnClearErrorCounterThenNotReadyErrorIsReturned) {
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->mockNlmsghdr.hdr.nlmsg_type = NLMSG_ERROR;
-    pNlApi->mockNlmsghdr.hdr.nlmsg_len = NLMSG_LENGTH(sizeof(struct nlmsgerr));
-    pNlApi->mockNlmsghdr.err.error = -EBUSY;
-
-    drmNlApi->pNlApi = std::move(pNlApi);
-    drmNlApi->currentOperation = std::make_unique<MockDrmNlApi::Operation>(DRM_RAS_CMD_CLEAR_ERROR_COUNTER, nullptr);
-    drmNlApi->currentOperation->done = false;
-    drmNlApi->currentOperation->result = ZE_RESULT_SUCCESS;
-
-    struct nl_msg *msg = drmNlApi->pNlApi->nlmsgAlloc();
-    int result = drmNlApi->handleAck(msg);
-
-    EXPECT_TRUE(drmNlApi->currentOperation->done);
-    EXPECT_EQ(ZE_RESULT_NOT_READY, drmNlApi->currentOperation->result);
-    EXPECT_EQ(NL_STOP, result);
-
-    drmNlApi->pNlApi->nlmsgFree(msg);
-}
-
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWhenKernelReturnsUnknownErrorOnClearErrorCounterThenUnknownErrorIsReturned) {
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->mockNlmsghdr.hdr.nlmsg_type = NLMSG_ERROR;
-    pNlApi->mockNlmsghdr.hdr.nlmsg_len = NLMSG_LENGTH(sizeof(struct nlmsgerr));
-    pNlApi->mockNlmsghdr.err.error = -EAGAIN;
-
-    drmNlApi->pNlApi = std::move(pNlApi);
-    drmNlApi->currentOperation = std::make_unique<MockDrmNlApi::Operation>(DRM_RAS_CMD_CLEAR_ERROR_COUNTER, nullptr);
-    drmNlApi->currentOperation->done = false;
-    drmNlApi->currentOperation->result = ZE_RESULT_SUCCESS;
-
-    struct nl_msg *msg = drmNlApi->pNlApi->nlmsgAlloc();
-    int result = drmNlApi->handleAck(msg);
-
-    EXPECT_TRUE(drmNlApi->currentOperation->done);
-    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->currentOperation->result);
-    EXPECT_EQ(NL_STOP, result);
-
-    drmNlApi->pNlApi->nlmsgFree(msg);
-}
-
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWhenKernelReturnsSuccessOnClearErrorCounterThenSuccessIsReturned) {
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->mockNlmsghdr.hdr.nlmsg_type = NLMSG_ERROR;
-    pNlApi->mockNlmsghdr.hdr.nlmsg_len = NLMSG_LENGTH(sizeof(struct nlmsgerr));
-    pNlApi->mockNlmsghdr.err.error = 0;
-
-    drmNlApi->pNlApi = std::move(pNlApi);
-    drmNlApi->currentOperation = std::make_unique<MockDrmNlApi::Operation>(DRM_RAS_CMD_CLEAR_ERROR_COUNTER, nullptr);
-    drmNlApi->currentOperation->done = false;
-    drmNlApi->currentOperation->result = ZE_RESULT_ERROR_UNKNOWN;
-
-    struct nl_msg *msg = drmNlApi->pNlApi->nlmsgAlloc();
-    int result = drmNlApi->handleAck(msg);
-
-    EXPECT_TRUE(drmNlApi->currentOperation->done);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->currentOperation->result);
-    EXPECT_EQ(NL_STOP, result);
-
-    drmNlApi->pNlApi->nlmsgFree(msg);
-}
-
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndNlmsgHdrReturnsNullWhenCallingHandleAckThenNlStopAndSuccessIsReturned) {
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->nlmsgHdrResult = nullptr;
-
-    drmNlApi->pNlApi = std::move(pNlApi);
-    drmNlApi->currentOperation = std::make_unique<MockDrmNlApi::Operation>(DRM_RAS_CMD_CLEAR_ERROR_COUNTER, nullptr);
-    drmNlApi->currentOperation->done = false;
-    drmNlApi->currentOperation->result = ZE_RESULT_SUCCESS;
-
-    struct nl_msg *msg = drmNlApi->pNlApi->nlmsgAlloc();
-    int result = drmNlApi->handleAck(msg);
-
-    EXPECT_TRUE(drmNlApi->currentOperation->done);
-    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->currentOperation->result);
-    EXPECT_EQ(NL_STOP, result);
-
-    drmNlApi->pNlApi->nlmsgFree(msg);
-}
-
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWithNullHeaderAndGetErrorCounterOperationWhenCallingHandleAckThenOperationStateRemainsUnchanged) {
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->nlmsgHdrResult = nullptr;
-
-    drmNlApi->pNlApi = std::move(pNlApi);
-    drmNlApi->currentOperation = std::make_unique<MockDrmNlApi::Operation>(DRM_RAS_CMD_GET_ERROR_COUNTER, nullptr);
-    drmNlApi->currentOperation->done = false;
-    drmNlApi->currentOperation->result = ZE_RESULT_SUCCESS;
-
-    struct nl_msg *msg = drmNlApi->pNlApi->nlmsgAlloc();
-    int result = drmNlApi->handleAck(msg);
-
-    EXPECT_FALSE(drmNlApi->currentOperation->done);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->currentOperation->result);
-    EXPECT_EQ(NL_STOP, result);
-
-    drmNlApi->pNlApi->nlmsgFree(msg);
-}
-
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWithNullHeaderAndNullCurrentOperationWhenCallingHandleAckThenNlStopIsReturned) {
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->nlmsgHdrResult = nullptr;
-
-    drmNlApi->pNlApi = std::move(pNlApi);
-    drmNlApi->currentOperation = nullptr;
-
-    struct nl_msg *msg = drmNlApi->pNlApi->nlmsgAlloc();
-    int result = drmNlApi->handleAck(msg);
-
-    EXPECT_EQ(NL_STOP, result);
-    EXPECT_EQ(nullptr, drmNlApi->currentOperation);
-
-    drmNlApi->pNlApi->nlmsgFree(msg);
-}
-
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWithMalformedErrorMessageAndGetErrorCounterOperationWhenCallingHandleAckThenOperationStateRemainsUnchanged) {
-    static struct {
-        struct nlmsghdr hdr;
-    } malformedHeader;
-
-    malformedHeader.hdr.nlmsg_type = NLMSG_ERROR;
-    malformedHeader.hdr.nlmsg_len = NLMSG_LENGTH(0);
-
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->nlmsgHdrResult = &malformedHeader.hdr;
-
-    drmNlApi->pNlApi = std::move(pNlApi);
-    drmNlApi->currentOperation = std::make_unique<MockDrmNlApi::Operation>(DRM_RAS_CMD_GET_ERROR_COUNTER, nullptr);
-    drmNlApi->currentOperation->done = false;
-    drmNlApi->currentOperation->result = ZE_RESULT_SUCCESS;
-
-    struct nl_msg *msg = drmNlApi->pNlApi->nlmsgAlloc();
-    int result = drmNlApi->handleAck(msg);
-
-    EXPECT_FALSE(drmNlApi->currentOperation->done);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->currentOperation->result);
-    EXPECT_EQ(NL_STOP, result);
-
-    drmNlApi->pNlApi->nlmsgFree(msg);
-}
-
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWithMalformedErrorMessageAndNullCurrentOperationWhenCallingHandleAckThenNlStopIsReturned) {
-    static struct {
-        struct nlmsghdr hdr;
-    } malformedHeader;
-
-    malformedHeader.hdr.nlmsg_type = NLMSG_ERROR;
-    malformedHeader.hdr.nlmsg_len = NLMSG_LENGTH(0); // Too small
-
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->nlmsgHdrResult = &malformedHeader.hdr;
-
-    drmNlApi->pNlApi = std::move(pNlApi);
-    drmNlApi->currentOperation = nullptr;
-
-    struct nl_msg *msg = drmNlApi->pNlApi->nlmsgAlloc();
-    int result = drmNlApi->handleAck(msg);
-
-    EXPECT_EQ(NL_STOP, result);
-    EXPECT_EQ(nullptr, drmNlApi->currentOperation);
-
-    drmNlApi->pNlApi->nlmsgFree(msg);
+TEST_F(SysmanDrmNlApiFixture, GivenEachKernelErrnoWhenCallingHandleErrorThenOperationEndsWithTheMatchingResult) {
+    const std::pair<int, ze_result_t> errnoToResult[] = {
+        {EPERM, ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS},
+        {EACCES, ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS},
+        {ENOENT, ZE_RESULT_ERROR_INVALID_ARGUMENT},
+        {EINVAL, ZE_RESULT_ERROR_INVALID_ARGUMENT},
+        {ENODEV, ZE_RESULT_ERROR_DEVICE_LOST},
+        {EOPNOTSUPP, ZE_RESULT_ERROR_UNSUPPORTED_FEATURE},
+        {ENOSYS, ZE_RESULT_ERROR_UNSUPPORTED_FEATURE},
+        {EBUSY, ZE_RESULT_NOT_READY},
+        {EAGAIN, ZE_RESULT_ERROR_UNKNOWN}};
+
+    for (const auto &[errnoValue, expectedResult] : errnoToResult) {
+        MockDrmNlApi::Operation operation(drmNlApi.get(), DRM_RAS_CMD_SET_ERROR_THRESHOLD, false, nullptr);
+        struct nlmsgerr error = {};
+        error.error = -errnoValue;
+
+        EXPECT_EQ(NL_STOP, drmNlApi->handleError(&error, operation));
+        EXPECT_TRUE(operation.done);
+        EXPECT_EQ(expectedResult, operation.result);
+    }
 }
 
 TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWhenCallingSubscribeToEventsSuccessfullyThenSuccessIsReturned) {
@@ -1779,20 +1340,13 @@ TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWhenParseEventMessageWithOnly
     drmNlApi->pNlApi->nlmsgFree(msg);
 }
 
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWhenSubscribeToEventsCalledTwiceAfterUnsubscribeThenInittedRemainsTrue) {
-
+TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWhenSubscribeToEventsCalledTwiceAfterUnsubscribeThenEntryPointsAreLoadedOnce) {
     drmNlApi->pNlApi = setupMockNlApiForEventSubscription(true);
-    ze_result_t result = drmNlApi->subscribeToEvents();
-    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
-    EXPECT_TRUE(drmNlApi->isInitDone);
-
-    result = drmNlApi->unsubscribeFromEvents();
-    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
-    EXPECT_TRUE(drmNlApi->isInitDone);
-
-    result = drmNlApi->subscribeToEvents();
-    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
-    EXPECT_TRUE(drmNlApi->isInitDone);
+    auto pMockNlApi = static_cast<MockNlApi *>(drmNlApi->pNlApi.get());
+    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->subscribeToEvents());
+    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->unsubscribeFromEvents());
+    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->subscribeToEvents());
+    EXPECT_EQ(1u, pMockNlApi->loadEntryPointsCalled);
 }
 
 TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWhenCallingSetErrorThresholdThenSuccessIsReturned) {
@@ -1808,7 +1362,7 @@ TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndLoadEntryPointsFailsWhenCa
 }
 
 TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndAllocMsgFailsWhenCallingSetErrorThresholdThenErrorIsReturned) {
-    auto pNlApi = setupInitConnectionSuccess();
+    auto pNlApi = setupConnectionSuccess();
     pNlApi->mockNlmsgAllocReturnValue.push_back(nullptr);
     drmNlApi->pNlApi = std::move(pNlApi);
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->DrmNlApi::setErrorThreshold(0, 1, 500));
@@ -1830,7 +1384,7 @@ TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndLoadEntryPointsFailsWhenCa
 }
 
 TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndAllocMsgFailsWhenCallingGetErrorThresholdThenErrorIsReturned) {
-    auto pNlApi = setupInitConnectionSuccess();
+    auto pNlApi = setupConnectionSuccess();
     pNlApi->mockNlmsgAllocReturnValue.push_back(nullptr);
     drmNlApi->pNlApi = std::move(pNlApi);
     DrmErrorThreshold threshold = {};
@@ -1839,73 +1393,93 @@ TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceAndAllocMsgFailsWhenCallingGe
 
 TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiAndNoThresholdAttrsWhenCallingGetErrorThresholdRspThenThresholdRemainsZero) {
     DrmErrorThreshold threshold = {};
-    drmNlApi->currentOperation = std::make_unique<MockDrmNlApi::Operation>(DRM_RAS_CMD_GET_ERROR_THRESHOLD, &threshold);
+    MockDrmNlApi::Operation operation(drmNlApi.get(), DRM_RAS_CMD_GET_ERROR_THRESHOLD, false, &threshold);
+    drmNlApi->pNlApi = std::make_unique<MockNlApi>();
 
-    auto pNlApi = std::make_unique<MockNlApi>();
-    drmNlApi->pNlApi = std::move(pNlApi);
-
-    auto attrs = std::make_unique<struct nlattr *[]>(DRM_RAS_A_ERROR_COUNTER_ATTRS_MAX + 1);
-    std::fill(attrs.get(), attrs.get() + DRM_RAS_A_ERROR_COUNTER_ATTRS_MAX + 1, nullptr);
-
-    struct genl_info info = {};
-    info.attrs = attrs.get();
-    info.nlh = nullptr;
-
-    drmNlApi->getErrorThresholdRsp(nullptr, nullptr, &info);
+    std::array<struct nlattr *, DRM_RAS_A_ERROR_COUNTER_ATTRS_MAX + 1> attrs = {};
+    drmNlApi->getErrorThresholdRsp(attrs.data(), operation);
 
     EXPECT_EQ(0u, threshold.errorId);
     EXPECT_EQ(0u, threshold.threshold);
 }
 
-TEST_F(SysmanDrmNlApiFixture, GivenGenlRegisterFamilyFailsWhenInitConnectionCalledThenGenlUnregisterFamilyIsNotCalled) {
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->mockLoadEntryPointsReturnValue.push_back(true);
-    pNlApi->mockNlSocketAllocReturnValue.push_back(&nlSock);
-    pNlApi->mockGenlConnectReturnValue.push_back(0);
-    pNlApi->mockGenCtrlResolveReturnValue.push_back(1);
-    pNlApi->mockGenlRegisterFamilyReturnValue.push_back(-1);
-    pNlApi->isMockGenlRegisterFamilyRepeatedCall.push_back(true);
-
-    MockNlApi *rawPNlApi = pNlApi.get();
+TEST_F(SysmanDrmNlApiFixture, GivenAnEarlierRequestWhenIssuingAnotherRequestThenEntryPointsAreNotReloadedAndTheFamilyIsNotResolvedAgain) {
+    auto pNlApi = setupMockNlApiForListNodesOperation(true);
+    auto pMockNlApi = pNlApi.get();
     drmNlApi->pNlApi = std::move(pNlApi);
-
-    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->initConnection());
-    EXPECT_EQ(0u, rawPNlApi->genlUnregisterFamilyCallCount);
+    drmNlApi->callRealListNodes = true;
+    std::vector<DrmRasNode> nodeList = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->listNodes(nodeList));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->listNodes(nodeList));
+    EXPECT_EQ(1u, pMockNlApi->loadEntryPointsCalled);
+    EXPECT_EQ(1u, pMockNlApi->genlCtrlResolveCalled);
 }
 
-TEST_F(SysmanDrmNlApiFixture, GivenGenlRegisterFamilySucceedsAndGenlOpsResolveFailsWhenInitConnectionCalledThenGenlUnregisterFamilyIsCalledOnce) {
-    auto pNlApi = std::make_unique<MockNlApi>();
-    pNlApi->mockLoadEntryPointsReturnValue.push_back(true);
-    pNlApi->mockNlSocketAllocReturnValue.push_back(&nlSock);
-    pNlApi->mockGenlConnectReturnValue.push_back(0);
-    pNlApi->mockGenCtrlResolveReturnValue.push_back(1);
-    pNlApi->mockGenlRegisterFamilyReturnValue.push_back(0);
-    pNlApi->isMockGenlRegisterFamilyRepeatedCall.push_back(false);
-    pNlApi->mockGenlOpsResolveReturnValue.push_back(-1);
-
-    MockNlApi *rawPNlApi = pNlApi.get();
+TEST_F(SysmanDrmNlApiFixture, GivenKernelRejectsARequestWithEnoentWhenIssuingAnotherRequestThenTheFamilyIsResolvedAgain) {
+    auto pNlApi = setupConnectionSuccess(true);
+    pNlApi->mockGenlmsgPutReturnValue.push_back(pNlApi.get());
+    pNlApi->mockKernelError = -ENOENT;
+    auto pMockNlApi = pNlApi.get();
     drmNlApi->pNlApi = std::move(pNlApi);
-
-    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->initConnection());
-    EXPECT_EQ(1u, rawPNlApi->genlUnregisterFamilyCallCount);
+    DrmErrorCounter errorCounter = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, drmNlApi->getErrorCounter(0, 0, errorCounter));
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, drmNlApi->getErrorCounter(0, 0, errorCounter));
+    EXPECT_EQ(2u, pMockNlApi->genlCtrlResolveCalled);
 }
 
-TEST_F(SysmanDrmNlApiFixture, GivenSuccessfulInitConnectionWhenCleanupConnectionCalledThenConnectionStateIsReset) {
-    drmNlApi->pNlApi = setupInitConnectionSuccess();
+TEST_F(SysmanDrmNlApiFixture, GivenReplyFailsAttributeValidationWhenCallingGetErrorCounterThenUnknownErrorIsReturned) {
+    auto pNlApi = setupMockNlApiForReadSingleOperation();
+    pNlApi->mockGenlmsgParseReturnValue.push_back(-NLE_RANGE);
+    drmNlApi->pNlApi = std::move(pNlApi);
+    DrmErrorCounter errorCounter = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, drmNlApi->getErrorCounter(0, 0, errorCounter));
+}
 
-    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->initConnection());
-    EXPECT_EQ(1, drmNlApi->familyId);
-    EXPECT_TRUE(drmNlApi->isDrmRasFamilyRegistered);
+TEST_F(SysmanDrmNlApiFixture, GivenSetErrorThresholdOperationWhenCallingHandleMsgThenTheMessageIsIgnoredAndTheOperationWaitsForTheAck) {
+    drmNlApi->pNlApi = std::make_unique<MockNlApi>();
+    MockDrmNlApi::Operation operation(drmNlApi.get(), DRM_RAS_CMD_SET_ERROR_THRESHOLD, false, nullptr);
 
-    drmNlApi->eventSubscribed = true;
-    drmNlApi->eventGroupId = 42;
+    struct nl_msg *msg = drmNlApi->pNlApi->nlmsgAlloc();
 
-    drmNlApi->cleanupConnection();
+    int result = drmNlApi->handleMsg(msg, operation);
 
-    EXPECT_EQ(0, drmNlApi->familyId);
-    EXPECT_EQ(-1, drmNlApi->eventGroupId);
-    EXPECT_FALSE(drmNlApi->eventSubscribed);
-    EXPECT_FALSE(drmNlApi->isDrmRasFamilyRegistered);
+    EXPECT_FALSE(operation.done);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, operation.result);
+    EXPECT_EQ(NL_OK, result);
+
+    drmNlApi->pNlApi->nlmsgFree(msg);
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenSubscribedToEventsWhenIssuingRequestOnTheSameInstanceThenTheSubscriptionIsKept) {
+    auto pNlApi = setupMockNlApiForEventSubscription();
+    pNlApi->mockNlSocketAllocReturnValue.push_back(&nlSock);
+    addListNodesRequest(pNlApi.get());
+    drmNlApi->pNlApi = std::move(pNlApi);
+    drmNlApi->callRealListNodes = true;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->subscribeToEvents());
+
+    std::vector<DrmRasNode> nodeList = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->listNodes(nodeList));
+    EXPECT_EQ(1u, nodeList.size());
+    EXPECT_TRUE(drmNlApi->isSubscribedToEvents());
+    EXPECT_NE(-1, drmNlApi->getEventSocketFd());
+}
+
+TEST_F(SysmanDrmNlApiFixture, GivenRequestInFlightWhenAnotherRequestIsIssuedOnTheSameInstanceThenEachRequestGetsItsOwnReply) {
+    auto pNlApi = setupMockNlApiForListNodesOperation(true);
+    std::vector<DrmRasNode> innerNodeList = {};
+    ze_result_t innerResult = ZE_RESULT_ERROR_UNKNOWN;
+    pNlApi->beforeDrmReplyDelivery = [&]() {
+        innerResult = drmNlApi->listNodes(innerNodeList);
+    };
+    drmNlApi->pNlApi = std::move(pNlApi);
+    drmNlApi->callRealListNodes = true;
+
+    std::vector<DrmRasNode> outerNodeList = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->listNodes(outerNodeList));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, innerResult);
+    EXPECT_EQ(1u, outerNodeList.size());
+    EXPECT_EQ(1u, innerNodeList.size());
 }
 
 } // namespace ult

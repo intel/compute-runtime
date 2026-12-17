@@ -17,18 +17,8 @@ namespace ult {
 
 class MockDrmNlApi : public L0::Sysman::DrmNlApi {
   public:
-    using DrmNlApi::cleanupConnection;
-    using DrmNlApi::currentOperation;
-    using DrmNlApi::eventGroupId;
     using DrmNlApi::eventReady;
-    using DrmNlApi::eventSubscribed;
-    using DrmNlApi::familyId;
-    using DrmNlApi::handleAck;
-    using DrmNlApi::initConnection;
-    using DrmNlApi::isDrmRasFamilyRegistered;
-    using DrmNlApi::isInitDone;
     using DrmNlApi::nlEventSock;
-    using DrmNlApi::Operation;
     using DrmNlApi::parseEventMessage;
     using DrmNlApi::pNlApi;
     MockDrmNlApi(std::string devId) : L0::Sysman::DrmNlApi() {}
@@ -105,13 +95,13 @@ class MockDrmNlApi : public L0::Sysman::DrmNlApi {
         if (callRealListNodes) {
             return DrmNlApi::listNodes(nodeList);
         }
-        if (listNodesReturnStatus != ZE_RESULT_SUCCESS) {
+        if (!mockListNodesReturnData.empty()) {
+            nodeList = mockListNodesReturnData;
             return listNodesReturnStatus;
         }
 
-        if (!mockListNodesReturnData.empty()) {
-            nodeList = mockListNodesReturnData;
-            return ZE_RESULT_SUCCESS;
+        if (listNodesReturnStatus != ZE_RESULT_SUCCESS) {
+            return listNodesReturnStatus;
         }
 
         DrmRasNode node1 = {};

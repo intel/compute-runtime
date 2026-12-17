@@ -21,16 +21,22 @@ namespace Sysman {
 
 std::vector<DrmRasNode> NetlinkRasUtil::rasNodes;
 std::map<uint32_t, std::vector<DrmErrorCounter>> NetlinkRasUtil::rasErrorList;
+std::mutex NetlinkRasUtil::rasNodesMutex;
+std::mutex NetlinkRasUtil::rasErrorListMutex;
 std::unique_ptr<DrmNlApi> (*NetlinkRasUtil::createDrmNlApi)() = []() { return std::make_unique<DrmNlApi>(); };
 
 ze_result_t NetlinkRasUtil::initializeRasNodes(DrmNlApi *pDrmNl) {
+    std::lock_guard<std::mutex> lock(rasNodesMutex);
     if (rasNodes.empty()) {
-        ze_result_t result = pDrmNl->listNodes(rasNodes);
+        // listNodes may fill a partial list before failing; readers treat a non-empty rasNodes as complete
+        std::vector<DrmRasNode> listedNodes;
+        ze_result_t result = pDrmNl->listNodes(listedNodes);
         if (result != ZE_RESULT_SUCCESS) {
             PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr,
                          "Failed to list netlink RAS nodes: 0x%x\n", result);
             return result;
         }
+        rasNodes = std::move(listedNodes);
     }
     return ZE_RESULT_SUCCESS;
 }
@@ -43,13 +49,22 @@ void NetlinkRasUtil::getSupportedRasErrorTypes(std::set<zes_ras_error_type_t> &e
         return;
     }
 
-    // Cache the error list for each discovered node if not already populated.
+    std::lock_guard<std::mutex> lock(rasErrorListMutex);
+
     if (rasErrorList.empty()) {
+        std::map<uint32_t, std::vector<DrmErrorCounter>> listedErrors;
         for (const auto &node : rasNodes) {
-            std::vector<DrmErrorCounter> errorList;
-            pDrmNlApi->getErrorsList(node.nodeId, errorList);
-            rasErrorList[node.nodeId] = std::move(errorList);
+            if (node.nodeType != DRM_RAS_NODE_TYPE_ERROR_COUNTER) {
+                continue;
+            }
+            ze_result_t result = pDrmNlApi->getErrorsList(node.nodeId, listedErrors[node.nodeId]);
+            if (result != ZE_RESULT_SUCCESS) {
+                PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr,
+                             "Failed to list netlink RAS errors of node %u: 0x%x\n", node.nodeId, result);
+                return;
+            }
         }
+        rasErrorList = std::move(listedErrors);
     }
 
     // Get device PCI BDF string to match with RAS nodes

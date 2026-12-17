@@ -50,6 +50,7 @@ TEST_F(SysmanNlApiFixture, GivenNlApiWhenMissingDllEntryPointThenVerifyLoadEntry
     EXPECT_FALSE(testLoadEntryPointsWithMissingFunction("genl_ctrl_resolve"));
     EXPECT_FALSE(testLoadEntryPointsWithMissingFunction("genl_handle_msg"));
     EXPECT_FALSE(testLoadEntryPointsWithMissingFunction("genlmsg_put"));
+    EXPECT_FALSE(testLoadEntryPointsWithMissingFunction("genlmsg_parse"));
     EXPECT_FALSE(testLoadEntryPointsWithMissingFunction("genl_ops_resolve"));
     EXPECT_FALSE(testLoadEntryPointsWithMissingFunction("genl_register_family"));
     EXPECT_FALSE(testLoadEntryPointsWithMissingFunction("genl_unregister_family"));
@@ -59,6 +60,7 @@ TEST_F(SysmanNlApiFixture, GivenNlApiWhenMissingDllEntryPointThenVerifyLoadEntry
     EXPECT_FALSE(testLoadEntryPointsWithMissingFunction("nl_socket_disable_seq_check"));
     EXPECT_FALSE(testLoadEntryPointsWithMissingFunction("nl_socket_free"));
     EXPECT_FALSE(testLoadEntryPointsWithMissingFunction("nl_socket_modify_cb"));
+    EXPECT_FALSE(testLoadEntryPointsWithMissingFunction("nl_socket_modify_err_cb"));
     EXPECT_FALSE(testLoadEntryPointsWithMissingFunction("nla_data"));
     EXPECT_FALSE(testLoadEntryPointsWithMissingFunction("nla_get_u32"));
     EXPECT_FALSE(testLoadEntryPointsWithMissingFunction("nla_get_string"));
@@ -108,6 +110,11 @@ TEST_F(SysmanNlApiFixture, GivenNlApiWhenCompleteMockNlDllThenVerifyGenlmsgPutRe
     EXPECT_NE(nullptr, testNlApi.genlmsgPut(&MockNlDll::mockNlMsg, MockNlDll::mockPort, MockNlDll::mockSeq, MockNlDll::mockFamilyId, MockNlDll::mockHdrlen, MockNlDll::mockFlags, MockNlDll::mockCmd, MockNlDll::mockVersion));
 }
 
+TEST_F(SysmanNlApiFixture, GivenNlApiWhenCompleteMockNlDllThenVerifyGenlmsgParseReturnsZero) {
+    struct nlattr *attrs[MockNlDll::mockType + 1] = {};
+    EXPECT_EQ(0, testNlApi.genlmsgParse(&MockNlDll::mockNlmsghdr, MockNlDll::mockHdrlen, attrs, MockNlDll::mockType, nullptr));
+}
+
 TEST_F(SysmanNlApiFixture, GivenNlApiWhenCompleteMockNlDllThenVerifyGenlOpsResolveReturnsZero) {
     EXPECT_EQ(0, testNlApi.genlOpsResolve(&MockNlDll::mockNlSock, &MockNlDll::mockGenlOps));
 }
@@ -134,6 +141,10 @@ TEST_F(SysmanNlApiFixture, GivenNlApiWhenCompleteMockNlDllThenVerifyNlSocketFree
 
 TEST_F(SysmanNlApiFixture, GivenValidNlSockWhenCallingNlSocketModifyCbThenVerifyNlSocketModifyCbReturnsZero) {
     EXPECT_EQ(0, testNlApi.nlSocketModifyCb(&MockNlDll::mockNlSock, MockNlDll::mockCbType, MockNlDll::mockCbKind, MockNlDll::mockCb, MockNlDll::mockArgP));
+}
+
+TEST_F(SysmanNlApiFixture, GivenValidNlSockWhenCallingNlSocketModifyErrCbThenVerifyNlSocketModifyErrCbReturnsZero) {
+    EXPECT_EQ(0, testNlApi.nlSocketModifyErrCb(&MockNlDll::mockNlSock, MockNlDll::mockCbKind, MockNlDll::mockErrCb, MockNlDll::mockArgP));
 }
 
 TEST_F(SysmanNlApiFixture, GivenNlApiWhenCompleteMockNlDllThenVerifyNlRecvmsgsDefaultReturnsZero) {
