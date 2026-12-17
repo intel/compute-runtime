@@ -122,19 +122,19 @@ TEST_F(AllocUsmHostDefaultMultiDeviceMemoryTest, givenDriverHandleWhenCallingIni
     L0UltHelper::cleanupUsmAllocPoolsAndReuse(driverHandle.get());
     mockProductHelpers[0]->isHostUsmPoolAllocatorSupportedResult = false;
     mockProductHelpers[1]->isHostUsmPoolAllocatorSupportedResult = false;
-    driverHandle->initHostUsmAllocPool(true);
+    driverHandle->initHostUsmAllocPool();
     EXPECT_EQ(nullptr, driverHandle->usmHostMemAllocPoolFacade.getPool());
 
     L0UltHelper::cleanupUsmAllocPoolsAndReuse(driverHandle.get());
     mockProductHelpers[0]->isHostUsmPoolAllocatorSupportedResult = true;
     mockProductHelpers[1]->isHostUsmPoolAllocatorSupportedResult = false;
-    driverHandle->initHostUsmAllocPool(true);
+    driverHandle->initHostUsmAllocPool();
     EXPECT_EQ(nullptr, driverHandle->usmHostMemAllocPoolFacade.getPool());
 
     L0UltHelper::cleanupUsmAllocPoolsAndReuse(driverHandle.get());
     mockProductHelpers[0]->isHostUsmPoolAllocatorSupportedResult = true;
     mockProductHelpers[1]->isHostUsmPoolAllocatorSupportedResult = true;
-    driverHandle->initHostUsmAllocPool(true);
+    driverHandle->initHostUsmAllocPool();
     ASSERT_NE(nullptr, driverHandle->usmHostMemAllocPoolFacade.getPool());
     EXPECT_TRUE(driverHandle->usmHostMemAllocPoolFacade.getPool()->isInitialized());
 
@@ -144,7 +144,7 @@ TEST_F(AllocUsmHostDefaultMultiDeviceMemoryTest, givenDriverHandleWhenCallingIni
         L0UltHelper::cleanupUsmAllocPoolsAndReuse(driverHandle.get());
         mockProductHelpers[0]->isHostUsmPoolAllocatorSupportedResult = true;
         mockProductHelpers[1]->isHostUsmPoolAllocatorSupportedResult = true;
-        driverHandle->initHostUsmAllocPool(false);
+        driverHandle->initHostUsmAllocPool();
         if (NEO::DeviceFactory::isHwModeSelected()) {
             ASSERT_NE(nullptr, driverHandle->usmHostMemAllocPoolFacade.getPool());
             EXPECT_TRUE(driverHandle->usmHostMemAllocPoolFacade.getPool()->isInitialized());
@@ -156,7 +156,7 @@ TEST_F(AllocUsmHostDefaultMultiDeviceMemoryTest, givenDriverHandleWhenCallingIni
     L0UltHelper::cleanupUsmAllocPoolsAndReuse(driverHandle.get());
     auto debuggerL0 = DebuggerL0::create(l0Devices[1]->getNEODevice());
     executionEnvironment->rootDeviceEnvironments[1]->debugger.reset(debuggerL0.release());
-    driverHandle->initHostUsmAllocPool(false);
+    driverHandle->initHostUsmAllocPool();
     EXPECT_EQ(nullptr, driverHandle->usmHostMemAllocPoolFacade.getPool());
 }
 
@@ -164,12 +164,12 @@ using AllocUsmHostDefaultMemoryTest = AllocUsmPoolMemoryTest<-1, -1, 0, false>;
 TEST_F(AllocUsmHostDefaultMemoryTest, givenDriverHandleWhenCallingInitHostUsmAllocPoolThenInitIfEnabledAndNoDebugger) {
     L0UltHelper::cleanupUsmAllocPoolsAndReuse(driverHandle.get());
     mockProductHelpers[0]->isHostUsmPoolAllocatorSupportedResult = false;
-    driverHandle->initHostUsmAllocPool(false);
+    driverHandle->initHostUsmAllocPool();
     EXPECT_EQ(nullptr, driverHandle->usmHostMemAllocPoolFacade.getPool());
 
     L0UltHelper::cleanupUsmAllocPoolsAndReuse(driverHandle.get());
     mockProductHelpers[0]->isHostUsmPoolAllocatorSupportedResult = true;
-    driverHandle->initHostUsmAllocPool(false);
+    driverHandle->initHostUsmAllocPool();
     ASSERT_NE(nullptr, driverHandle->usmHostMemAllocPoolFacade.getPool());
     EXPECT_TRUE(driverHandle->usmHostMemAllocPoolFacade.getPool()->isInitialized());
 
@@ -178,7 +178,7 @@ TEST_F(AllocUsmHostDefaultMemoryTest, givenDriverHandleWhenCallingInitHostUsmAll
         debugManager.flags.SetCommandStreamReceiver.set(static_cast<int32_t>(csrType));
         L0UltHelper::cleanupUsmAllocPoolsAndReuse(driverHandle.get());
         mockProductHelpers[0]->isHostUsmPoolAllocatorSupportedResult = true;
-        driverHandle->initHostUsmAllocPool(false);
+        driverHandle->initHostUsmAllocPool();
         if (NEO::DeviceFactory::isHwModeSelected()) {
             ASSERT_NE(nullptr, driverHandle->usmHostMemAllocPoolFacade.getPool());
             EXPECT_TRUE(driverHandle->usmHostMemAllocPoolFacade.getPool()->isInitialized());
@@ -190,7 +190,7 @@ TEST_F(AllocUsmHostDefaultMemoryTest, givenDriverHandleWhenCallingInitHostUsmAll
     L0UltHelper::cleanupUsmAllocPoolsAndReuse(driverHandle.get());
     auto debuggerL0 = DebuggerL0::create(l0Devices[0]->getNEODevice());
     executionEnvironment->rootDeviceEnvironments[0]->debugger.reset(debuggerL0.release());
-    driverHandle->initHostUsmAllocPool(false);
+    driverHandle->initHostUsmAllocPool();
     EXPECT_EQ(nullptr, driverHandle->usmHostMemAllocPoolFacade.getPool());
 }
 
@@ -513,7 +513,7 @@ TEST_F(AllocUsmDeviceDefaultSinglePoolMemoryTest, givenDeviceWhenCallingInitDevi
         neoDevice->getDeviceUsmMemAllocPoolFacade().cleanup();
         executionEnvironment->rootDeviceEnvironments[0]->debugger.reset(nullptr);
         mockProductHelpers[0]->isDeviceUsmPoolAllocatorSupportedResult = true;
-        driverHandle->initDeviceUsmAllocPool(*neoDevice, numRootDevices > 1);
+        driverHandle->initDeviceUsmAllocPool(*neoDevice);
         EXPECT_NE(nullptr, neoDevice->getDeviceUsmMemAllocPoolFacade().getPool());
     }
     for (int32_t csrType = 0; csrType < static_cast<int32_t>(CommandStreamReceiverType::typesNum); ++csrType) {
@@ -523,7 +523,7 @@ TEST_F(AllocUsmDeviceDefaultSinglePoolMemoryTest, givenDeviceWhenCallingInitDevi
         neoDevice->getDeviceUsmMemAllocPoolFacade().cleanup();
         executionEnvironment->rootDeviceEnvironments[0]->debugger.reset(nullptr);
         mockProductHelpers[0]->isDeviceUsmPoolAllocatorSupportedResult = true;
-        driverHandle->initDeviceUsmAllocPool(*neoDevice, numRootDevices > 1);
+        driverHandle->initDeviceUsmAllocPool(*neoDevice);
         EXPECT_EQ(NEO::DeviceFactory::isHwModeSelected(), nullptr != neoDevice->getDeviceUsmMemAllocPoolFacade().getPool());
     }
     {
@@ -531,7 +531,7 @@ TEST_F(AllocUsmDeviceDefaultSinglePoolMemoryTest, givenDeviceWhenCallingInitDevi
         neoDevice->getDeviceUsmMemAllocPoolFacade().cleanup();
         executionEnvironment->rootDeviceEnvironments[0]->debugger.reset(nullptr);
         mockProductHelpers[0]->isDeviceUsmPoolAllocatorSupportedResult = false;
-        driverHandle->initDeviceUsmAllocPool(*neoDevice, numRootDevices > 1);
+        driverHandle->initDeviceUsmAllocPool(*neoDevice);
         EXPECT_EQ(nullptr, neoDevice->getDeviceUsmMemAllocPoolFacade().getPool());
     }
     {
@@ -540,7 +540,7 @@ TEST_F(AllocUsmDeviceDefaultSinglePoolMemoryTest, givenDeviceWhenCallingInitDevi
         neoDevice->getDeviceUsmMemAllocPoolFacade().cleanup();
         executionEnvironment->rootDeviceEnvironments[0]->debugger.reset(debuggerL0.release());
         mockProductHelpers[0]->isDeviceUsmPoolAllocatorSupportedResult = true;
-        driverHandle->initDeviceUsmAllocPool(*neoDevice, numRootDevices > 1);
+        driverHandle->initDeviceUsmAllocPool(*neoDevice);
         EXPECT_EQ(nullptr, neoDevice->getDeviceUsmMemAllocPoolFacade().getPool());
     }
 }

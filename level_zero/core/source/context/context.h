@@ -210,7 +210,7 @@ struct Context : _ze_context_handle_t, NEO::NonCopyableAndNonMovableClass {
                                                 size_t alignment,
                                                 void **ptr);
     MOCKABLE_VIRTUAL ze_result_t freeMem(const void *ptr);
-    MOCKABLE_VIRTUAL ze_result_t freeMem(const void *ptr, bool blocking);
+    MOCKABLE_VIRTUAL ze_result_t freeMem(const void *ptr, NEO::FreePolicyType freePolicy);
     MOCKABLE_VIRTUAL ze_result_t freeMemExt(const ze_memory_free_ext_desc_t *pMemFreeDesc,
                                             void *ptr);
     MOCKABLE_VIRTUAL ze_result_t registerMemoryFreeCallback(zex_memory_free_callback_ext_desc_t *pfnCallbackDesc, void *ptr);

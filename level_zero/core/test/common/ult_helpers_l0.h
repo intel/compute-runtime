@@ -26,9 +26,9 @@ struct L0UltHelper {
     }
 
     static void initUsmAllocPools(DriverHandle *driverHandle) {
-        driverHandle->initHostUsmAllocPool(driverHandle->numDevices > 1);
+        driverHandle->initHostUsmAllocPool();
         for (auto device : driverHandle->devices) {
-            driverHandle->initDeviceUsmAllocPool(*device->getNEODevice(), driverHandle->numDevices > 1);
+            driverHandle->initDeviceUsmAllocPool(*device->getNEODevice());
         }
     }
 };

@@ -156,26 +156,23 @@ bool Platform::initialize(std::vector<std::unique_ptr<Device>> devices) {
 
     state = StateIniting;
 
-    RootDeviceIndicesContainer rootDeviceIndices;
-    std::map<uint32_t, DeviceBitfield> deviceBitfields;
-
     for (auto &inputDevice : devices) {
         ClDevice *pClDevice = nullptr;
         auto pDevice = inputDevice.release();
         UNRECOVERABLE_IF(!pDevice);
         pClDevice = new ClDevice{*pDevice, this};
         this->clDevices.push_back(pClDevice);
-        rootDeviceIndices.pushUnique(pClDevice->getRootDeviceIndex());
+        this->rootDeviceIndices.pushUnique(pClDevice->getRootDeviceIndex());
     }
 
-    for (auto &rootDeviceIndex : rootDeviceIndices) {
+    for (auto &rootDeviceIndex : this->rootDeviceIndices) {
         DeviceBitfield deviceBitfield{};
         for (const auto &pDevice : this->clDevices) {
             if (pDevice->getRootDeviceIndex() == rootDeviceIndex) {
                 deviceBitfield |= pDevice->getDeviceBitfield();
             }
         }
-        deviceBitfields.emplace(rootDeviceIndex, deviceBitfield);
+        this->deviceBitfields.emplace(rootDeviceIndex, deviceBitfield);
     }
 
     this->svmAllocsManager = new SVMAllocsManager(this->clDevices[0]->getMemoryManager());
@@ -186,7 +183,7 @@ bool Platform::initialize(std::vector<std::unique_ptr<Device>> devices) {
     this->svmAllocsManager->initUsmAllocationsCaches(rootDevices);
 
     bool requiresWritableStaging = this->clDevices[0]->getDefaultEngine().commandStreamReceiver->getType() != CommandStreamReceiverType::hardware;
-    this->stagingBufferManager = new StagingBufferManager(this->svmAllocsManager, rootDeviceIndices, deviceBitfields, requiresWritableStaging);
+    this->stagingBufferManager = new StagingBufferManager(this->svmAllocsManager, this->rootDeviceIndices, this->deviceBitfields, requiresWritableStaging);
 
     DEBUG_BREAK_IF(this->platformInfo);
     this->platformInfo.reset(new PlatformInfo);
@@ -334,24 +331,8 @@ void Platform::initializeHostUsmAllocationPool() {
     }
     usmHostAllocPoolingEnabled = UsmMemAllocPoolsFacade::poolingEnabled(InternalMemoryType::hostUnifiedMemory, usmHostAllocPoolingEnabled);
     if (usmHostAllocPoolingEnabled) {
-        for (auto &device : this->clDevices) {
-            rootDeviceIndices.pushUnique(device->getRootDeviceIndex());
-        }
-
-        for (auto &rootDeviceIndex : rootDeviceIndices) {
-            DeviceBitfield deviceBitfield{};
-            for (const auto &pDevice : this->clDevices) {
-                if (pDevice->getRootDeviceIndex() == rootDeviceIndex) {
-                    deviceBitfield |= pDevice->getDeviceBitfield();
-                }
-            }
-            deviceBitfields.emplace(rootDeviceIndex, deviceBitfield);
-        }
-
-        UnifiedMemoryProperties memoryProperties(InternalMemoryType::hostUnifiedMemory, MemoryConstants::pageSize2M,
-                                                 rootDeviceIndices, deviceBitfields);
         auto &device = this->clDevices[0]->getDevice();
-        this->usmHostMemAllocPoolsManager.initialize(InternalMemoryType::hostUnifiedMemory, rootDeviceIndices, deviceBitfields, &device, svmMemoryManager, {});
+        this->usmHostMemAllocPoolsManager.initialize(InternalMemoryType::hostUnifiedMemory, this->rootDeviceIndices, this->deviceBitfields, &device, svmMemoryManager, {});
     }
     this->usmPoolInitialized = true;
 }

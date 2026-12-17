@@ -740,10 +740,10 @@ void Context::freeSvmAllocation(void *ptr, NEO::SvmAllocationData *svmData, NEO:
 }
 
 ze_result_t Context::freeMem(const void *ptr) {
-    return this->freeMem(ptr, false);
+    return this->freeMem(ptr, NEO::FreePolicyType::none);
 }
 
-ze_result_t Context::freeMem(const void *ptr, bool blocking) {
+ze_result_t Context::freeMem(const void *ptr, NEO::FreePolicyType freePolicy) {
     auto allocData = this->driverHandle->svmAllocsManager->getSVMAlloc(ptr);
     if (allocData == nullptr) {
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
@@ -763,7 +763,6 @@ ze_result_t Context::freeMem(const void *ptr, bool blocking) {
         this->eraseSharedMakeResidentAllocations(*allocData);
     }
 
-    const auto freePolicy = blocking ? NEO::FreePolicyType::blocking : NEO::FreePolicyType::none;
     if (this->tryFreeViaPooling(ptr, allocData, poolLookup.pool, freePolicy)) {
         return ZE_RESULT_SUCCESS;
     }
@@ -775,40 +774,13 @@ ze_result_t Context::freeMem(const void *ptr, bool blocking) {
 
 ze_result_t Context::freeMemExt(const ze_memory_free_ext_desc_t *pMemFreeDesc,
                                 void *ptr) {
-    const bool blocking = pMemFreeDesc->freePolicy == ZE_DRIVER_MEMORY_FREE_POLICY_EXT_FLAG_BLOCKING_FREE;
-    if (blocking) {
-        return this->freeMem(ptr, true);
+    if (pMemFreeDesc->freePolicy == ZE_DRIVER_MEMORY_FREE_POLICY_EXT_FLAG_BLOCKING_FREE) {
+        return this->freeMem(ptr, NEO::FreePolicyType::blocking);
     }
     if (pMemFreeDesc->freePolicy == ZE_DRIVER_MEMORY_FREE_POLICY_EXT_FLAG_DEFER_FREE) {
-        auto allocData = this->driverHandle->svmAllocsManager->getSVMAlloc(ptr);
-        if (allocData == nullptr) {
-            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-        }
-        auto poolLookup = getUsmPoolOwningPtr(ptr, allocData);
-        if (poolLookup.pool && false == poolLookup.isAllocatedInPool()) {
-            // ptr is within usm pool address space but is not allocated
-            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-        }
-
-        // Required, not just for parity with freeMem: the usm reuse cache hands this
-        // SvmAllocationData to the next allocation, so a list left behind here would fire
-        // for an unrelated pointer.
-        this->invokeMemFreeCallbacks(ptr, *allocData, poolLookup.pool);
-
-        this->releaseIpcHandle(ptr, *allocData, poolLookup.pool);
-
-        if (allocData->memoryType == InternalMemoryType::sharedUnifiedMemory) {
-            this->eraseSharedMakeResidentAllocations(*allocData);
-        }
-
-        if (this->tryFreeViaPooling(ptr, allocData, poolLookup.pool, NEO::FreePolicyType::defer)) {
-            return ZE_RESULT_SUCCESS;
-        }
-
-        this->freeSvmAllocation(const_cast<void *>(ptr), allocData, NEO::FreePolicyType::defer);
-        return ZE_RESULT_SUCCESS;
+        return this->freeMem(ptr, NEO::FreePolicyType::defer);
     }
-    return this->freeMem(ptr, false);
+    return this->freeMem(ptr, NEO::FreePolicyType::none);
 }
 
 ze_result_t Context::registerMemoryFreeCallback(zex_memory_free_callback_ext_desc_t *pfnCallbackDesc, void *ptr) {

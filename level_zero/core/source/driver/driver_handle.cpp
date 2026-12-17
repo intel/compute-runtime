@@ -421,7 +421,7 @@ DriverHandle *DriverHandle::create(std::vector<std::unique_ptr<NEO::Device>> dev
 
 void DriverHandle::initHostUsmAllocPoolOnce() {
     std::call_once(this->hostUsmPoolOnceFlag, [this]() {
-        this->initHostUsmAllocPool(this->numDevices > 1);
+        this->initHostUsmAllocPool();
     });
 }
 
@@ -506,12 +506,12 @@ bool DriverHandle::releaseRecycledDeviceMemory(NEO::Device &device) {
 void DriverHandle::initDeviceUsmAllocPoolOnce() {
     std::call_once(this->deviceUsmPoolOnceFlag, [this]() {
         for (auto &device : this->devices) {
-            this->initDeviceUsmAllocPool(*device->getNEODevice(), this->numDevices > 1);
+            this->initDeviceUsmAllocPool(*device->getNEODevice());
         }
     });
 }
 
-void DriverHandle::initHostUsmAllocPool(bool multiDevice) {
+void DriverHandle::initHostUsmAllocPool() {
     auto usmHostAllocPoolingEnabled = NEO::ApiSpecificConfig::isHostUsmPoolingEnabled();
     for (auto device : this->devices) {
         usmHostAllocPoolingEnabled &= device->getNEODevice()->getProductHelper().isHostUsmPoolAllocatorSupported() &&
@@ -526,7 +526,7 @@ void DriverHandle::initHostUsmAllocPool(bool multiDevice) {
     }
 }
 
-void DriverHandle::initDeviceUsmAllocPool(NEO::Device &device, bool multiDevice) {
+void DriverHandle::initDeviceUsmAllocPool(NEO::Device &device) {
     auto &hwInfo = device.getHardwareInfo();
     auto &l0GfxCoreHelper = device.getRootDeviceEnvironment().getHelper<L0GfxCoreHelper>();
     const bool compressionEnabledByDefault = l0GfxCoreHelper.usmCompressionSupported(hwInfo) && l0GfxCoreHelper.forceDefaultUsmCompressionSupport();
@@ -536,7 +536,7 @@ void DriverHandle::initDeviceUsmAllocPool(NEO::Device &device, bool multiDevice)
                                                                          device.getProductHelper().isDeviceUsmPoolAllocatorSupported() &&
                                                                          nullptr == device.getL0Debugger() &&
                                                                          NEO::DeviceFactory::isHwModeSelected() &&
-                                                                         (!multiDevice || device.getProductHelper().isMultiDeviceUsmPoolAllocatorSupported()));
+                                                                         (this->numDevices <= 1 || device.getProductHelper().isMultiDeviceUsmPoolAllocatorSupported()));
 
     if (enabled) {
         const bool uncompressedPool = isAccessedByAnyPeer(this->devices, device);

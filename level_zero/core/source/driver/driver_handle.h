@@ -156,9 +156,9 @@ class DriverHandle : public BaseDriver, public NEO::NonCopyableAndNonMovableClas
     void clearCachedImportHandle(uint64_t cacheID);
     int duplicateFd(int fd);
     void closeFd(int fd);
-    void initHostUsmAllocPool(bool multiDevice);
+    void initHostUsmAllocPool();
     void initHostUsmAllocPoolOnce();
-    void initDeviceUsmAllocPool(NEO::Device &device, bool multiDevice);
+    void initDeviceUsmAllocPool(NEO::Device &device);
     void initDeviceUsmAllocPoolOnce();
     void initUsmPooling();
     uint64_t getRecycledDeviceMemorySize(NEO::Device &device);
