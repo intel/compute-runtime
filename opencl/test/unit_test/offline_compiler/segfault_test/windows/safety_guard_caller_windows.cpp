@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2018-2022 Intel Corporation
+ * Copyright (C) 2018-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -15,4 +15,8 @@ int generateSegfaultWithSafetyGuard(SegfaultHelper *segfaultHelper) {
     int retVal = -60;
 
     return safetyGuard.call<int, SegfaultHelper, decltype(&SegfaultHelper::generateSegfault)>(segfaultHelper, &SegfaultHelper::generateSegfault, retVal);
+}
+
+bool isSegfaultSignalBlocked() {
+    return false;
 }
