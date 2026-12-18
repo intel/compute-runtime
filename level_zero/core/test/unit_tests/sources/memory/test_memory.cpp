@@ -5774,6 +5774,32 @@ HWTEST_F(MultipleDevicePeerAllocationTest, whenFreeingNotKnownPointerThenInvalid
     EXPECT_EQ(result, ZE_RESULT_ERROR_INVALID_ARGUMENT);
 }
 
+HWTEST_F(MultipleDevicePeerAllocationTest, givenSharedAllocationOwnedByOtherRootDeviceWhenSettingHostAtomicAccessAttributeThenInvalidArgumentIsReturned) {
+    struct MockProductHelperHostAtomic : NEO::ProductHelperHw<IGFX_UNKNOWN> {
+        uint64_t getHostMemCapabilities() const override {
+            return (UnifiedSharedMemoryFlags::access | UnifiedSharedMemoryFlags::atomicAccess | UnifiedSharedMemoryFlags::concurrentAccess | UnifiedSharedMemoryFlags::concurrentAtomicAccess);
+        }
+    };
+    L0::Device *device0 = driverHandle->devices[0];
+    L0::Device *device1 = driverHandle->devices[1];
+    std::unique_ptr<ProductHelper> productHelper = std::make_unique<MockProductHelperHostAtomic>();
+    std::swap(device1->getNEODevice()->getRootDeviceEnvironmentRef().productHelper, productHelper);
+
+    const size_t size = MemoryConstants::pageSize;
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    ze_host_mem_alloc_desc_t hostDesc = {};
+    void *ptr = nullptr;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocSharedMem(device0->toHandle(), &deviceDesc, &hostDesc, size, 1, &ptr));
+    auto allocData = driverHandle->getSvmAllocsManager()->getSVMAlloc(ptr);
+    ASSERT_NE(nullptr, allocData);
+    ASSERT_EQ(nullptr, allocData->gpuAllocations.getGraphicsAllocation(device1->getRootDeviceIndex()));
+
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, context->setAtomicAccessAttribute(device1->toHandle(), ptr, size, ZE_MEMORY_ATOMIC_ATTR_EXP_FLAG_HOST_ATOMICS));
+
+    std::swap(device1->getNEODevice()->getRootDeviceEnvironmentRef().productHelper, productHelper);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
+}
+
 HWTEST_F(MultipleDevicePeerAllocationTest, givenDeviceAllocationPassedToAppendBlitFillAndImportFdHandleFailingThenInvalidArgumentIsReturned) {
     MemoryManagerOpenIpcMock *fixtureMemoryManager = static_cast<MemoryManagerOpenIpcMock *>(currMemoryManager);
     fixtureMemoryManager->failOnCreateGraphicsAllocationFromSharedHandle = true;

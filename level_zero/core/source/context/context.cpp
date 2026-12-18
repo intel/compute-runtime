@@ -2194,6 +2194,9 @@ ze_result_t Context::setAtomicAccessAttribute(ze_device_handle_t hDevice, const 
     } else {
         auto memoryManager = device->getDriverHandle()->getMemoryManager();
         auto alloc = allocData->gpuAllocations.getGraphicsAllocation(device->getRootDeviceIndex());
+        if (alloc == nullptr) {
+            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+        }
         // set even if the call fails, since the KMD may already have changed the mode
         allocData->isAtomicAccessSet = true;
         if (!memoryManager->setAtomicAccess(alloc, size, mode, device->getRootDeviceIndex())) {
