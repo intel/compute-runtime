@@ -986,6 +986,7 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendBarrier(ze_even
         }
     }
 
+    const bool requireTaskCountUpdate = barrierWithoutDependencies && this->dcFlushSupport && hSignalEvent != nullptr;
     if (!isInOrderExecutionEnabled() && copyOffloadSynchronizationRequired) {
         ret = appendBarrierWithCopyOffloadSynchronization(hSignalEvent, numWaitEvents, phWaitEvents, waitEventsParameters, isStallingOperation);
     } else {
@@ -999,11 +1000,11 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendBarrier(ze_even
         ret = CommandListCoreFamily<gfxCoreFamily>::appendBarrier(hSignalEvent, numWaitEvents, phWaitEvents, waitEventsParameters, signalEventParameters);
 
         this->dependenciesPresent = true;
-        const bool requireTaskCountUpdate = barrierWithoutDependencies && this->dcFlushSupport;
         ret = flushImmediate(ret, true, isStallingOperation, waitEventsParameters.relaxedOrderingAllowed, NEO::AppendOperations::nonKernel, false, hSignalEvent, requireTaskCountUpdate, nullptr, nullptr);
     }
     if (ret == ZE_RESULT_SUCCESS && !isInOrderExecutionEnabled()) {
-        if (!barrierWithoutDependencies) {
+        const bool barrierCompletionVisibleOnHost = !this->dcFlushSupport || requireTaskCountUpdate;
+        if (!barrierWithoutDependencies || !barrierCompletionVisibleOnHost) {
             this->lastBarrierDependencyTaskCounts.invalidate();
         } else if (!redundantBarrier) {
             this->lastBarrierDependencyTaskCounts.store(mainTaskCount, copyOffloadTaskCount);

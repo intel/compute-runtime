@@ -1169,6 +1169,10 @@ struct OutOfOrderImmediateCmdListBarrierFixture : public DeviceFixture {
     }
 
     bool appendBarrierAndCheckIfSubmitted(Event &signalEvent) {
+        return appendBarrierAndCheckIfSubmitted(signalEvent.toHandle());
+    }
+
+    bool appendBarrierAndCheckIfSubmitted(ze_event_handle_t hSignalEvent) {
         auto cmdStream = commandList->getCmdContainer().getCommandStream();
         auto waitEventsParameters = getWaitEventParameters();
         CmdListSignalEventParameters signalEventParameters = {
@@ -1176,7 +1180,7 @@ struct OutOfOrderImmediateCmdListBarrierFixture : public DeviceFixture {
         };
         const auto usedBefore = cmdStream->getUsed();
         const auto taskCountBefore = getQueue()->getTaskCount();
-        EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->appendBarrier(signalEvent.toHandle(), 0, nullptr, waitEventsParameters, signalEventParameters));
+        EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->appendBarrier(hSignalEvent, 0, nullptr, waitEventsParameters, signalEventParameters));
         const bool submitted = getQueue()->getTaskCount() != taskCountBefore;
         EXPECT_EQ(submitted, cmdStream->getUsed() != usedBefore);
         return submitted;
@@ -1504,6 +1508,38 @@ HWTEST_F(OutOfOrderImmediateCmdListBarrier, givenDcFlushSupportWhenBarrierWithou
     } else {
         EXPECT_TRUE(csr->recordedDispatchFlags.guardCommandBufferWithPipeControl);
     }
+}
+
+HWTEST_F(OutOfOrderImmediateCmdListBarrier, givenDcFlushSupportWhenBarrierWithoutDependenciesAndWithoutSignalEventIsSubmittedThenTaskCountUpdateIsNotRequired) {
+    auto workEvent = signalWorkEvent<FamilyType>(true, ZE_EVENT_SCOPE_FLAG_HOST);
+    auto csr = static_cast<NEO::UltCommandStreamReceiver<FamilyType> *>(commandList->getCsr(false));
+    csr->recordedImmediateDispatchFlags.requireTaskCountUpdate = true;
+    csr->recordedDispatchFlags.guardCommandBufferWithPipeControl = true;
+
+    ASSERT_TRUE(appendBarrierAndCheckIfSubmitted(nullptr));
+
+    if (L0GfxCoreHelper::useImmediateComputeFlushTask(device->getNEODevice()->getRootDeviceEnvironment())) {
+        EXPECT_FALSE(csr->recordedImmediateDispatchFlags.requireTaskCountUpdate);
+    } else {
+        EXPECT_FALSE(csr->recordedDispatchFlags.guardCommandBufferWithPipeControl);
+    }
+}
+
+HWTEST_F(OutOfOrderImmediateCmdListBarrier, givenDcFlushSupportAndSubmittedBarrierWithoutSignalEventWhoseDependencyIsCompletedOnHostWhenAppendingRedundantBarrierWithSignalEventThenBarrierIsSubmittedWithoutWaitingForSubmittedBarrier) {
+    if (commandList->isHeaplessModeEnabled()) {
+        GTEST_SKIP();
+    }
+    auto workEvent = signalWorkEvent<FamilyType>(true, ZE_EVENT_SCOPE_FLAG_HOST);
+    ASSERT_TRUE(appendBarrierAndCheckIfSubmitted(nullptr));
+
+    completeEventOnHost(*workEvent);
+
+    auto csr = static_cast<NEO::UltCommandStreamReceiver<FamilyType> *>(commandList->getCsr(false));
+    csr->callBaseWaitForCompletionWithTimeout = false;
+    const auto waitCallsBefore = csr->waitForCompletionWithTimeoutTaskCountCalled.load();
+    auto event = createEvent(eventPool.get(), 0, 2);
+    EXPECT_TRUE(appendBarrierAndCheckIfSubmitted(*event));
+    EXPECT_EQ(waitCallsBefore, csr->waitForCompletionWithTimeoutTaskCountCalled.load());
 }
 
 HWTEST_F(OutOfOrderImmediateCmdListBarrier, givenDcFlushSupportAndSubmittedBarrierWhoseDependencyIsReachedByTagOnlyWhenAppendingRedundantBarrierWithSignalEventThenBarrierIsSubmitted) {
