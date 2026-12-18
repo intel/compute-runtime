@@ -2643,6 +2643,7 @@ TEST_F(DriverExtensionsTest, givenDriverHandleWhenAskingForExtensionsThenReturnC
     verifyExtensionDefinition(ZE_PCI_PROPERTIES_EXT_NAME, ZE_PCI_PROPERTIES_EXT_VERSION_CURRENT);
     verifyExtensionDefinition(ZE_RAYTRACING_EXT_NAME, ZE_RAYTRACING_EXT_VERSION_CURRENT);
     verifyExtensionDefinition(ZE_RTAS_EXT_NAME, ZE_RTAS_BUILDER_EXT_VERSION_CURRENT);
+    verifyExtensionDefinition(ZE_SRGB_EXT_NAME, ZE_SRGB_EXT_VERSION_CURRENT);
     verifyExtensionDefinition(ZE_RECORD_REPLAY_GRAPH_EXT_NAME, ZE_RECORD_REPLAY_GRAPH_EXT_VERSION_1_0);
     verifyExtensionDefinition(ZE_MUTABLE_COMMAND_LIST_EXT_NAME, ZE_MUTABLE_COMMAND_LIST_EXT_VERSION_1_0);
 
