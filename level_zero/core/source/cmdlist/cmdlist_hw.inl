@@ -249,7 +249,9 @@ void CommandListCoreFamily<gfxCoreFamily>::handleInOrderDependencyCounter(Event 
 
     if (signalEvent) {
         if (signalEvent->getInOrderIncrementValue(this->partitionCount) == 0) {
-            if (signalEvent->isCounterBased() || params.nonWalkerInOrderCmdsChaining || (isImmediateType() && this->duplicatedInOrderCounterStorageEnabled)) {
+            const bool regularEventTrackedByCounter = !isInOrderCounterSignalPending() &&
+                                                      (params.nonWalkerInOrderCmdsChaining || (isImmediateType() && this->duplicatedInOrderCounterStorageEnabled));
+            if (signalEvent->isCounterBased() || regularEventTrackedByCounter) {
                 assignInOrderExecInfoToEvent(signalEvent, params.apiRequiredExternalGraphEvent);
             } else {
                 signalEvent->unsetInOrderExecInfo();
@@ -678,7 +680,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernel(ze_kernel_h
     auto res = appendLaunchKernelWithParams(kernel, threadGroupDimensions, event, launchParams);
 
     CmdListHandleInOrderDependencyParams inOrderDependencyParams{
-        .nonWalkerInOrderCmdsChaining = launchParams.inOrderNonWalkerSignalingRequired && event && !event->isCounterBased(),
+        .nonWalkerInOrderCmdsChaining = launchParams.inOrderNonWalkerSignalingRequired && event && !event->isCounterBased() && !this->latestOperationHasCbEventWithProfiling,
         .copyOffloadOperation = false,
         .apiRequiredExternalGraphEvent = false,
         .userKernelOperation = !launchParams.isBuiltInKernel};
@@ -749,7 +751,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelIndirect(ze_
     appendSignalEventPostWalker(event, nullptr, nullptr, false, false, false);
 
     CmdListHandleInOrderDependencyParams inOrderDependencyParams{
-        .nonWalkerInOrderCmdsChaining = isInOrderNonWalkerSignalingRequired(event),
+        .nonWalkerInOrderCmdsChaining = isInOrderNonWalkerSignalingRequired(event) && !this->latestOperationHasCbEventWithProfiling,
         .copyOffloadOperation = false,
         .apiRequiredExternalGraphEvent = false};
 

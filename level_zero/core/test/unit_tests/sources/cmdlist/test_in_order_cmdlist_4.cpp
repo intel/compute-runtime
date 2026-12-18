@@ -72,7 +72,7 @@ HWTEST_F(InOrderCmdListTests, givenEmptyCounterBasedEventWhenPassedAsWaitEventTo
     EXPECT_TRUE(findAll<MI_SEMAPHORE_WAIT *>(cmdList.begin(), cmdList.end()).empty());
 }
 
-HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenCmdsChainingFromAppendCopyWhenDispatchingKernelThenProgramSemaphoreOnce) {
+HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenRegularEventFromAppendCopyWhenDispatchingKernelThenDontProgramChainingSemaphore) {
     using MI_SEMAPHORE_WAIT = typename FamilyType::MI_SEMAPHORE_WAIT;
     DebugManagerStateRestore restorer;
     NEO::debugManager.flags.EnableL3FlushAfterPostSync.set(1);
@@ -103,13 +103,12 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenCmdsChainingFromAppendCop
 
     immCmdList->appendLaunchKernel(kernel->toHandle(), groupCount, nullptr, 0, nullptr, launchParams);
 
-    uint32_t numSemaphores = immCmdList->eventSignalPipeControl(false, immCmdList->getDcFlushRequired(events[0]->isSignalScope())) ? 1 : 2;
-
     offset = cmdStream->getUsed();
     immCmdList->appendMemoryCopy(alloc, alloc, 1, eventHandle, 0, nullptr, copyParams);
-    findSemaphores(heaplessEnabled ? 1 : numSemaphores); // implicit dependency + optional chaining
+    EXPECT_FALSE(immCmdList->latestOperationRequiredNonWalkerInOrderCmdsChaining);
+    findSemaphores(1); // implicit dependency
 
-    numSemaphores = immCmdList->eventSignalPipeControl(false, immCmdList->getDcFlushRequired(events[0]->isSignalScope())) ? 1 : 0;
+    uint32_t numSemaphores = immCmdList->eventSignalPipeControl(false, immCmdList->getDcFlushRequired(events[0]->isSignalScope())) ? 1 : 0;
 
     offset = cmdStream->getUsed();
     immCmdList->appendMemoryCopy(alloc, alloc, 1, nullptr, 0, nullptr, copyParams);
@@ -117,7 +116,8 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenCmdsChainingFromAppendCop
 
     offset = cmdStream->getUsed();
     immCmdList->appendMemoryCopyRegion(alloc, &region, 1, 1, alloc, &region, 1, 1, eventHandle, 0, nullptr, copyParams);
-    findSemaphores(heaplessEnabled ? 1 : 2); // implicit dependency + chaining
+    EXPECT_FALSE(immCmdList->latestOperationRequiredNonWalkerInOrderCmdsChaining);
+    findSemaphores(1); // implicit dependency
 
     offset = cmdStream->getUsed();
     immCmdList->appendMemoryCopyRegion(alloc, &region, 1, 1, alloc, &region, 1, 1, nullptr, 0, nullptr, copyParams);
@@ -126,7 +126,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenCmdsChainingFromAppendCop
     context->freeMem(alloc);
 }
 
-HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenCmdsChainingFromAppendCopyAndFlushRequiredWhenDispatchingKernelThenProgramSemaphoreOnce) {
+HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenRegularEventFromAppendCopyAndFlushRequiredWhenDispatchingKernelThenDontProgramChainingSemaphore) {
     using MI_SEMAPHORE_WAIT = typename FamilyType::MI_SEMAPHORE_WAIT;
 
     DebugManagerStateRestore restorer;
@@ -157,17 +157,18 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenCmdsChainingFromAppendCop
 
     offset = cmdStream->getUsed();
     immCmdList->appendMemoryCopy(&copyData, &copyData, 1, eventHandle, 0, nullptr, copyParams);
-    auto nSemaphores = heaplessEnabled ? 1 : (dcFlushRequired ? 1 : 2);
-    findSemaphores(nSemaphores); // implicit dependency + timestamp chaining
+    EXPECT_FALSE(immCmdList->latestOperationRequiredNonWalkerInOrderCmdsChaining);
+    findSemaphores(1); // implicit dependency
 
     offset = cmdStream->getUsed();
     immCmdList->appendMemoryCopy(&copyData, &copyData, 1, nullptr, 0, nullptr, copyParams);
-    nSemaphores = heaplessEnabled ? 1 : (dcFlushRequired ? 1 : 0);
+    auto nSemaphores = heaplessEnabled ? 1 : (dcFlushRequired ? 1 : 0);
     findSemaphores(nSemaphores); // implicit dependency or already waited on previous call
 
     offset = cmdStream->getUsed();
     immCmdList->appendMemoryCopyRegion(&copyData, &region, 1, 1, &copyData, &region, 1, 1, eventHandle, 0, nullptr, copyParams);
-    findSemaphores(heaplessEnabled ? 1 : 2); // implicit dependency + chaining
+    EXPECT_FALSE(immCmdList->latestOperationRequiredNonWalkerInOrderCmdsChaining);
+    findSemaphores(1); // implicit dependency
 
     offset = cmdStream->getUsed();
     immCmdList->appendMemoryCopyRegion(&copyData, &region, 1, 1, &copyData, &region, 1, 1, nullptr, 0, nullptr, copyParams);
@@ -1023,7 +1024,7 @@ HWTEST_F(InOrderCmdListTests, givenAggregatedEventWhenAppendSignalOnImmediateCmd
     context->freeMem(devAddress);
 }
 
-HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenInOrderModeWhenProgrammingRegularEventThenClearAndChainWithSyncAllocSignaling) {
+HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenInOrderModeWhenProgrammingRegularEventThenSkipEventClearAndCounterSignal) {
     using MI_STORE_DATA_IMM = typename FamilyType::MI_STORE_DATA_IMM;
     using MI_SEMAPHORE_WAIT = typename FamilyType::MI_SEMAPHORE_WAIT;
     using WalkerType = typename FamilyType::DefaultWalkerType;
@@ -1045,21 +1046,15 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenInOrderModeWhenProgrammin
     GenCmdList cmdList;
     ASSERT_TRUE(FamilyType::Parse::parseCommandBuffer(cmdList, cmdStream->getCpuBase(), cmdStream->getUsed()));
 
-    auto sdiItor = find<MI_STORE_DATA_IMM *>(cmdList.begin(), cmdList.end());
-    ASSERT_NE(cmdList.end(), sdiItor);
-
-    auto sdiCmd = genCmdCast<MI_STORE_DATA_IMM *>(*sdiItor);
-    ASSERT_NE(nullptr, sdiCmd);
-
-    EXPECT_EQ(events[0]->getCompletionFieldGpuAddress(device), sdiCmd->getAddress());
-    EXPECT_EQ(0u, sdiCmd->getStoreQword());
-    EXPECT_EQ(Event::STATE_CLEARED, sdiCmd->getDataDword0());
-
-    auto walkerItor = find<WalkerType *>(sdiItor, cmdList.end());
-    ASSERT_NE(cmdList.end(), walkerItor);
-
     auto eventBaseGpuVa = events[0]->getPacketAddress(device);
     auto eventEndGpuVa = events[0]->getCompletionFieldGpuAddress(device);
+
+    for (auto sdiItor = find<MI_STORE_DATA_IMM *>(cmdList.begin(), cmdList.end()); sdiItor != cmdList.end(); sdiItor = find<MI_STORE_DATA_IMM *>(++sdiItor, cmdList.end())) {
+        EXPECT_NE(eventEndGpuVa, genCmdCast<MI_STORE_DATA_IMM *>(*sdiItor)->getAddress());
+    }
+
+    auto walkerItor = find<WalkerType *>(cmdList.begin(), cmdList.end());
+    ASSERT_NE(cmdList.end(), walkerItor);
 
     auto walker = genCmdCast<WalkerType *>(*walkerItor);
     auto &postSync = walker->getPostSync();
@@ -1068,19 +1063,17 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenInOrderModeWhenProgrammin
     EXPECT_EQ(PostSyncType::OPERATION::OPERATION_WRITE_IMMEDIATE_DATA, postSync.getOperation());
     EXPECT_EQ(eventBaseGpuVa, postSync.getDestinationAddress());
 
-    auto semaphoreCmd = genCmdCast<MI_SEMAPHORE_WAIT *>(++walker);
-    ASSERT_NE(nullptr, semaphoreCmd);
+    for (auto semaphoreItor = find<MI_SEMAPHORE_WAIT *>(walkerItor, cmdList.end()); semaphoreItor != cmdList.end(); semaphoreItor = find<MI_SEMAPHORE_WAIT *>(++semaphoreItor, cmdList.end())) {
+        EXPECT_NE(eventEndGpuVa, NEO::UnitTestHelper<FamilyType>::getSemaphoreWaitAddress(genCmdCast<MI_SEMAPHORE_WAIT *>(*semaphoreItor)));
+    }
+    for (auto sdiAfterWalkerItor = find<MI_STORE_DATA_IMM *>(walkerItor, cmdList.end()); sdiAfterWalkerItor != cmdList.end(); sdiAfterWalkerItor = find<MI_STORE_DATA_IMM *>(++sdiAfterWalkerItor, cmdList.end())) {
+        EXPECT_NE(immCmdList->inOrderExecInfo->getBaseDeviceAddress(), genCmdCast<MI_STORE_DATA_IMM *>(*sdiAfterWalkerItor)->getAddress());
+    }
 
-    EXPECT_EQ(static_cast<uint32_t>(Event::State::STATE_CLEARED), NEO::UnitTestHelper<FamilyType>::getSemaphoreWaitData(semaphoreCmd));
-    EXPECT_EQ(eventEndGpuVa, NEO::UnitTestHelper<FamilyType>::getSemaphoreWaitAddress(semaphoreCmd));
-    EXPECT_EQ(MI_SEMAPHORE_WAIT::COMPARE_OPERATION::COMPARE_OPERATION_SAD_NOT_EQUAL_SDD, semaphoreCmd->getCompareOperation());
-
-    sdiCmd = genCmdCast<MI_STORE_DATA_IMM *>(++semaphoreCmd);
-    ASSERT_NE(nullptr, sdiCmd);
-
-    EXPECT_EQ(immCmdList->inOrderExecInfo->getBaseDeviceAddress(), sdiCmd->getAddress());
-    EXPECT_EQ(immCmdList->isQwordInOrderCounter(), sdiCmd->getStoreQword());
-    EXPECT_EQ(1u, sdiCmd->getDataDword0());
+    EXPECT_TRUE(immCmdList->latestOperationHasCbEventWithProfiling);
+    EXPECT_TRUE(immCmdList->isInOrderCounterSignalPending());
+    EXPECT_FALSE(immCmdList->latestOperationRequiredNonWalkerInOrderCmdsChaining);
+    EXPECT_FALSE(events[0]->getInOrderExecEventHelper().isDataAssigned());
 }
 
 HWTEST_F(InOrderCmdListTests, givenHostVisibleEventOnLatestFlushWhenCallingSynchronizeThenUseInOrderSync) {

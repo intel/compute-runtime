@@ -230,7 +230,7 @@ HWTEST_F(CopyOffloadInOrderTests, givenRemoteCopyWhenCheckingCopyOffloadThenLoca
     EXPECT_TRUE(immCmdList->isCopyOffloadAllowed(&srcAlloc, &dstAlloc, true, true, 0));
 }
 
-HWCMDTEST_F(IGFX_XE_HP_CORE, CopyOffloadInOrderTests, givenCmdsChainingWhenDispatchingCopyOffloadThenDontSkipImplictDependency) {
+HWCMDTEST_F(IGFX_XE_HP_CORE, CopyOffloadInOrderTests, givenKernelWithRegularEventWhenDispatchingCopyOffloadThenDontSkipImplictDependency) {
     using MI_SEMAPHORE_WAIT = typename FamilyType::MI_SEMAPHORE_WAIT;
 
     auto immCmdList = createImmCmdListWithOffload<FamilyType::gfxCoreFamily>();
@@ -264,8 +264,8 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, CopyOffloadInOrderTests, givenCmdsChainingWhenDispa
     };
 
     immCmdList->appendLaunchKernel(kernel->toHandle(), groupCount, eventHandle, 0, nullptr, launchParams);
-    findSemaphores(1); // chaining
-    EXPECT_TRUE(immCmdList->latestOperationRequiredNonWalkerInOrderCmdsChaining || !immCmdList->isHeaplessModeEnabled());
+    findSemaphores(0);
+    EXPECT_FALSE(immCmdList->latestOperationRequiredNonWalkerInOrderCmdsChaining);
 
     offset = cmdStream->getUsed();
     uint32_t copyData = 0;

@@ -1958,6 +1958,7 @@ HWTEST_F(StagingBuffersFixture, givenSharedSystemAllowedAndInOrderCmdListWithPen
     cmdList.initialize(device, NEO::EngineGroupType::compute, 0u);
     cmdList.enableInOrderExecution();
     cmdList.inOrderExecInfo->addCounterValue(1);
+    cmdList.inOrderExecInfo->setProgrammedCounterValue(cmdList.inOrderExecInfo->getCounterValue());
     *cmdList.inOrderExecInfo->getBaseHostAddress(0) = 0;
 
     size_t src[size] = {};
@@ -2088,6 +2089,7 @@ HWTEST_F(StagingBuffersExternalDependencyFixture, givenInOrderCmdListWithPending
 HWTEST_F(StagingBuffersExternalDependencyFixture, givenInOrderCmdListWithPendingDeviceCopyWaitingOnEventWhenAppendMemoryCopyFromHostThenStagingNotUsed) {
     MockCommandListImmediateHw<FamilyType::gfxCoreFamily> cmdList;
     initializeCmdList(cmdList, true);
+    makeQueueTaskCountPending(cmdList);
     ASSERT_EQ(ZE_RESULT_SUCCESS, cmdList.appendMemoryCopy(usmDeviceDst, usmDevice, size, nullptr, 1, &hostSignaledEvent, copyParams));
 
     size_t src[size] = {};
@@ -2779,6 +2781,7 @@ HWTEST2_F(StagingImageBuffersFixture, givenSharedSystemAllowedAndInOrderCmdListW
     cmdList.initialize(device, NEO::EngineGroupType::compute, 0u);
     cmdList.enableInOrderExecution();
     cmdList.inOrderExecInfo->addCounterValue(1);
+    cmdList.inOrderExecInfo->setProgrammedCounterValue(cmdList.inOrderExecInfo->getCounterValue());
     *cmdList.inOrderExecInfo->getBaseHostAddress(0) = 0;
 
     ze_image_desc_t imgDesc = {};
@@ -2864,6 +2867,7 @@ HWTEST2_F(StagingImageBuffersFixture, givenSharedSystemNotAllowedAndInOrderCmdLi
     cmdList.initialize(device, NEO::EngineGroupType::compute, 0u);
     cmdList.enableInOrderExecution();
     cmdList.inOrderExecInfo->addCounterValue(1);
+    cmdList.inOrderExecInfo->setProgrammedCounterValue(cmdList.inOrderExecInfo->getCounterValue());
     *cmdList.inOrderExecInfo->getBaseHostAddress(0) = 0;
 
     ze_image_desc_t imgDesc = {};

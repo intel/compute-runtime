@@ -905,7 +905,6 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenCounterBasedTimestampEven
     auto eventPool = createEvents<FamilyType>(1, true);
     auto event1 = std::make_unique<TimestampCompletionMockEvent>(eventPool.get(), device, false);
     auto event2 = std::make_unique<TimestampCompletionMockEvent>(eventPool.get(), device, false);
-    auto event3 = std::make_unique<TimestampCompletionMockEvent>(eventPool.get(), device, false);
 
     event1->enableCounterBasedMode(true, ZE_EVENT_POOL_COUNTER_BASED_EXP_FLAG_IMMEDIATE);
     event1->getInOrderExecEventHelper().initializeLocalTempStorage();
@@ -919,39 +918,57 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenCounterBasedTimestampEven
     event2->setEventTimestampFlag(true);
     event2->useContextEndForVerification = false;
 
-    event3->disableImplicitCounterBasedMode();
-    event3->assignKernelEventCompletionDataFailCounter = 2;
-    event3->setEventTimestampFlag(true);
-
     cmdList->appendLaunchKernel(kernel->toHandle(), groupCount, event1->toHandle(), 0, nullptr, launchParams);
     event1->hostEventSetValue(Event::STATE_CLEARED);
 
     cmdList->appendLaunchKernel(kernel->toHandle(), groupCount, event2->toHandle(), 0, nullptr, launchParams);
     event2->hostEventSetValue(Event::STATE_CLEARED);
 
-    cmdList->appendLaunchKernel(kernel->toHandle(), groupCount, event3->toHandle(), 0, nullptr, launchParams);
-    event3->hostEventSetValue(Event::STATE_CLEARED);
-
     event1->getInOrderExecEventHelper().setLastWaitedCounterValue(2, 0);
     event2->getInOrderExecEventHelper().setLastWaitedCounterValue(2, 0);
-    event3->getInOrderExecEventHelper().setLastWaitedCounterValue(3, 0);
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, event1->queryStatus(0));
     EXPECT_EQ(ZE_RESULT_SUCCESS, event2->queryStatus(0));
-    EXPECT_EQ(ZE_RESULT_SUCCESS, event3->queryStatus(0));
 
     ze_kernel_timestamp_result_t kernelTimestamps = {};
 
     event1->assignKernelEventCompletionDataCalled = 0;
     event2->assignKernelEventCompletionDataCalled = 0;
-    event3->assignKernelEventCompletionDataCalled = 0;
     event1->queryKernelTimestamp(&kernelTimestamps);
     event2->queryKernelTimestamp(&kernelTimestamps);
-    event3->queryKernelTimestamp(&kernelTimestamps);
 
     EXPECT_EQ(event1->assignKernelEventCompletionDataFailCounter + 1, event1->assignKernelEventCompletionDataCalled);
     EXPECT_EQ(event2->assignKernelEventCompletionDataFailCounter + 1, event2->assignKernelEventCompletionDataCalled);
-    EXPECT_EQ(event3->assignKernelEventCompletionDataFailCounter + 1, event3->assignKernelEventCompletionDataCalled);
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenRegularTimestampEventTrackedByInOrderCounterWhenQueryingTimestampThenEnsureItsCompletion) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.InOrderDuplicatedCounterStorageEnabled.set(1);
+
+    auto cmdList = createImmCmdList<FamilyType::gfxCoreFamily>();
+
+    auto eventPool = createEvents<FamilyType>(1, true);
+    auto event = std::make_unique<TimestampCompletionMockEvent>(eventPool.get(), device, false);
+    event->disableImplicitCounterBasedMode();
+    event->assignKernelEventCompletionDataFailCounter = 2;
+    event->setEventTimestampFlag(true);
+
+    if (cmdList->isInOrderNonWalkerSignalingRequired(event.get())) {
+        GTEST_SKIP();
+    }
+
+    cmdList->appendLaunchKernel(kernel->toHandle(), groupCount, event->toHandle(), 0, nullptr, launchParams);
+    event->hostEventSetValue(Event::STATE_CLEARED);
+    ASSERT_TRUE(event->getInOrderExecEventHelper().isDataAssigned());
+
+    event->getInOrderExecEventHelper().setLastWaitedCounterValue(1, 0);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, event->queryStatus(0));
+
+    ze_kernel_timestamp_result_t kernelTimestamps = {};
+    event->assignKernelEventCompletionDataCalled = 0;
+    event->queryKernelTimestamp(&kernelTimestamps);
+
+    EXPECT_EQ(event->assignKernelEventCompletionDataFailCounter + 1, event->assignKernelEventCompletionDataCalled);
 }
 
 HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenCounterBasedTimestampEventWithNotCompletedCounterWhenQueryingTimestampThenCheckTimestampOnceWithoutWaiting) {
@@ -1065,6 +1082,9 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenCounterBasedEventWithoutT
 }
 
 HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenRegularTimestampEventWithNotCompletedCounterWhenQueryingThenReturnNotReadyWithoutWaiting) {
+    DebugManagerStateRestore restorer;
+    NEO::debugManager.flags.InOrderDuplicatedCounterStorageEnabled.set(1);
+
     auto cmdList = createImmCmdList<FamilyType::gfxCoreFamily>();
 
     auto eventPool = createEvents<FamilyType>(1, true);
@@ -1075,9 +1095,14 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenRegularTimestampEventWith
     event->assignKernelEventCompletionDataFailCounter = std::numeric_limits<uint32_t>::max();
     event->completionTimeout = 0;
 
+    if (cmdList->isInOrderNonWalkerSignalingRequired(event.get())) {
+        GTEST_SKIP();
+    }
+
     cmdList->appendLaunchKernel(kernel->toHandle(), groupCount, event->toHandle(), 0, nullptr, launchParams);
     event->hostEventSetValue(Event::STATE_CLEARED);
     ASSERT_FALSE(event->isCounterBased());
+    ASSERT_TRUE(event->getInOrderExecEventHelper().isDataAssigned());
     auto hostCounterAddress = cmdList->inOrderExecInfo->isHostStorageDuplicated() ? cmdList->inOrderExecInfo->getBaseHostAddress(0) : static_cast<uint64_t *>(cmdList->inOrderExecInfo->getDeviceCounterAllocation()->getUnderlyingBuffer());
     *hostCounterAddress = 0;
 
@@ -1444,39 +1469,61 @@ HWTEST_F(InOrderCmdListTests, givenInOrderEventWhenAppendEventResetCalledThenRet
 }
 
 HWTEST_F(InOrderCmdListTests, givenRegularEventWithTemporaryInOrderDataAssignmentWhenSynchronizedThenKeepItUntilReset) {
-    auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
+    DebugManagerStateRestore restorer;
+    NEO::debugManager.flags.InOrderDuplicatedCounterStorageEnabled.set(1);
 
-    auto hostAddress = static_cast<uint64_t *>(cmdList->inOrderExecInfo->getDeviceCounterAllocation()->getUnderlyingBuffer());
-
-    if (cmdList->isHeaplessModeEnabled() && cmdList->inOrderExecInfo->isHostStorageDuplicated()) {
-        hostAddress = static_cast<uint64_t *>(cmdList->inOrderExecInfo->getBaseHostAddress(0));
-    }
+    auto immCmdList = createImmCmdList<FamilyType::gfxCoreFamily>();
 
     auto eventPool = createEvents<FamilyType>(1, true);
     events[0]->makeCounterBasedImplicitlyDisabled(eventPool->getAllocation());
 
-    auto nonWalkerSignallingSupported = cmdList->isInOrderNonWalkerSignalingRequired(events[0].get());
-
-    cmdList->appendLaunchKernel(kernel->toHandle(), groupCount, events[0]->toHandle(), 0, nullptr, launchParams);
-
-    EXPECT_EQ(nonWalkerSignallingSupported, events[0]->getInOrderExecEventHelper().isDataAssigned());
-
-    EXPECT_EQ(ZE_RESULT_NOT_READY, events[0]->hostSynchronize(1));
-    EXPECT_EQ(nonWalkerSignallingSupported, events[0]->getInOrderExecEventHelper().isDataAssigned());
-
-    if (nonWalkerSignallingSupported) {
-        *hostAddress = 1;
-    } else {
-        *reinterpret_cast<uint64_t *>(events[0]->getCompletionFieldHostAddress()) = Event::STATE_SIGNALED;
+    if (immCmdList->isInOrderNonWalkerSignalingRequired(events[0].get())) {
+        GTEST_SKIP();
     }
 
-    EXPECT_EQ(ZE_RESULT_SUCCESS, events[0]->hostSynchronize(1));
-    EXPECT_EQ(nonWalkerSignallingSupported, events[0]->getInOrderExecEventHelper().isDataAssigned());
+    immCmdList->appendLaunchKernel(kernel->toHandle(), groupCount, events[0]->toHandle(), 0, nullptr, launchParams);
+    ASSERT_TRUE(events[0]->getInOrderExecEventHelper().isDataAssigned());
 
-    cmdList->appendLaunchKernel(kernel->toHandle(), groupCount, events[0]->toHandle(), 0, nullptr, launchParams);
-    EXPECT_EQ(nonWalkerSignallingSupported, events[0]->getInOrderExecEventHelper().isDataAssigned());
+    auto hostAddress = immCmdList->inOrderExecInfo->isHostStorageDuplicated() ? immCmdList->inOrderExecInfo->getBaseHostAddress(0) : static_cast<uint64_t *>(immCmdList->inOrderExecInfo->getDeviceCounterAllocation()->getUnderlyingBuffer());
+    *hostAddress = 0;
+
+    EXPECT_EQ(ZE_RESULT_NOT_READY, events[0]->queryStatus(0));
+    EXPECT_TRUE(events[0]->getInOrderExecEventHelper().isDataAssigned());
+
+    *hostAddress = 1;
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, events[0]->queryStatus(0));
+    EXPECT_TRUE(events[0]->getInOrderExecEventHelper().isDataAssigned());
+
+    immCmdList->appendLaunchKernel(kernel->toHandle(), groupCount, events[0]->toHandle(), 0, nullptr, launchParams);
+    EXPECT_TRUE(events[0]->getInOrderExecEventHelper().isDataAssigned());
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, events[0]->reset());
+    EXPECT_FALSE(events[0]->getInOrderExecEventHelper().isDataAssigned());
+
+    *hostAddress = immCmdList->inOrderExecInfo->getCounterValue();
+}
+
+HWTEST_F(InOrderCmdListTests, givenRegularEventSignaledWithoutInOrderCounterWhenSynchronizedThenUseEventPacket) {
+    auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
+
+    auto eventPool = createEvents<FamilyType>(1, true);
+    events[0]->makeCounterBasedImplicitlyDisabled(eventPool->getAllocation());
+
+    if (!cmdList->isInOrderNonWalkerSignalingRequired(events[0].get())) {
+        GTEST_SKIP();
+    }
+
+    cmdList->appendLaunchKernel(kernel->toHandle(), groupCount, events[0]->toHandle(), 0, nullptr, launchParams);
+
+    EXPECT_TRUE(cmdList->isInOrderCounterSignalPending());
+    EXPECT_FALSE(events[0]->getInOrderExecEventHelper().isDataAssigned());
+
+    EXPECT_EQ(ZE_RESULT_NOT_READY, events[0]->hostSynchronize(1));
+
+    *reinterpret_cast<uint64_t *>(events[0]->getCompletionFieldHostAddress()) = Event::STATE_SIGNALED;
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, events[0]->hostSynchronize(1));
     EXPECT_FALSE(events[0]->getInOrderExecEventHelper().isDataAssigned());
 }
 
@@ -1491,16 +1538,9 @@ HWTEST_F(InOrderCmdListTests, givenInOrderModeWheUsingRegularEventThenSetInOrder
 
     cmdList->appendLaunchKernel(kernel->toHandle(), groupCount, events[0]->toHandle(), 0, nullptr, launchParams);
     EXPECT_FALSE(events[0]->isCounterBased());
-
-    if (cmdList->isInOrderNonWalkerSignalingRequired(events[0].get())) {
-        EXPECT_EQ(events[0]->getInOrderExecBaseSignalValue(), 1u);
-        EXPECT_TRUE(events[0]->getInOrderExecEventHelper().isDataAssigned());
-        EXPECT_EQ(events[0]->getInOrderAllocationOffset(), counterOffset);
-    } else {
-        EXPECT_EQ(events[0]->getInOrderExecBaseSignalValue(), 0u);
-        EXPECT_FALSE(events[0]->getInOrderExecEventHelper().isDataAssigned());
-        EXPECT_EQ(events[0]->getInOrderAllocationOffset(), 0u);
-    }
+    EXPECT_EQ(events[0]->getInOrderExecBaseSignalValue(), 0u);
+    EXPECT_FALSE(events[0]->getInOrderExecEventHelper().isDataAssigned());
+    EXPECT_EQ(events[0]->getInOrderAllocationOffset(), 0u);
 
     auto copyCmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(true);
 
@@ -1526,11 +1566,11 @@ HWTEST_F(InOrderCmdListTests, givenInOrderModeWheUsingRegularEventAndImmediateCm
     events[0]->makeCounterBasedImplicitlyDisabled(eventPool->getAllocation());
     cmdList->appendLaunchKernel(kernel->toHandle(), groupCount, events[0]->toHandle(), 0, nullptr, launchParams);
 
-    if (cmdList->isInOrderNonWalkerSignalingRequired(events[0].get()) || cmdList->duplicatedInOrderCounterStorageEnabled) {
+    if (!cmdList->isInOrderNonWalkerSignalingRequired(events[0].get()) && cmdList->duplicatedInOrderCounterStorageEnabled) {
         EXPECT_EQ(events[0]->getInOrderExecBaseSignalValue(), 1u);
         EXPECT_TRUE(events[0]->getInOrderExecEventHelper().isDataAssigned());
     } else {
-        EXPECT_LE(events[0]->getInOrderExecBaseSignalValue(), 1u);
+        EXPECT_FALSE(events[0]->getInOrderExecEventHelper().isDataAssigned());
     }
 
     auto tsEventPool = createEvents<FamilyType>(1, true);
@@ -1551,13 +1591,15 @@ HWTEST_F(InOrderCmdListTests, givenInOrderModeWheUsingRegularEventAndImmediateCm
 }
 
 HWTEST_F(InOrderCmdListTests, givenRegularEventWithInOrderExecInfoWhenReusedOnRegularCmdListThenUnsetInOrderData) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.InOrderDuplicatedCounterStorageEnabled.set(1);
+
     auto immCmdList = createImmCmdList<FamilyType::gfxCoreFamily>();
 
     auto eventPool = createEvents<FamilyType>(1, false);
     events[0]->makeCounterBasedImplicitlyDisabled(eventPool->getAllocation());
 
-    auto nonWalkerSignallingSupported = immCmdList->isInOrderNonWalkerSignalingRequired(events[0].get());
-    if (!nonWalkerSignallingSupported) {
+    if (immCmdList->isInOrderNonWalkerSignalingRequired(events[0].get())) {
         GTEST_SKIP();
     }
 
@@ -1565,7 +1607,7 @@ HWTEST_F(InOrderCmdListTests, givenRegularEventWithInOrderExecInfoWhenReusedOnRe
 
     immCmdList->appendLaunchKernel(kernel->toHandle(), groupCount, events[0]->toHandle(), 0, nullptr, launchParams);
 
-    EXPECT_EQ(nonWalkerSignallingSupported, events[0]->getInOrderExecEventHelper().isDataAssigned());
+    ASSERT_TRUE(events[0]->getInOrderExecEventHelper().isDataAssigned());
 
     immCmdList->inOrderExecInfo.reset();
     EXPECT_FALSE(immCmdList->isInOrderExecutionEnabled());
@@ -2464,7 +2506,7 @@ HWTEST_F(InOrderCmdListTests, givenImplicitEventConvertionEnabledWhenCallingAppe
     EXPECT_FALSE(events[0]->getInOrderExecEventHelper().isDataAssigned());
 }
 
-HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenCmdsChainingWhenDispatchingKernelThenProgramSemaphoreOnce) {
+HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenRegularEventWhenDispatchingKernelThenDontProgramChainingSemaphore) {
     using MI_SEMAPHORE_WAIT = typename FamilyType::MI_SEMAPHORE_WAIT;
 
     auto immCmdList = createImmCmdList<FamilyType::gfxCoreFamily>();
@@ -2505,7 +2547,8 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenCmdsChainingWhenDispatchi
     };
 
     immCmdList->appendLaunchKernel(kernel->toHandle(), groupCount, eventHandle, 0, nullptr, launchParams);
-    findSemaphores(1); // chaining
+    EXPECT_FALSE(immCmdList->latestOperationRequiredNonWalkerInOrderCmdsChaining);
+    findSemaphores(0);
     expectCounterUpdate();
 
     offset = cmdStream->getUsed();
@@ -2515,7 +2558,8 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenCmdsChainingWhenDispatchi
 
     offset = cmdStream->getUsed();
     immCmdList->appendLaunchKernel(kernel->toHandle(), groupCount, eventHandle, 0, nullptr, launchParams);
-    findSemaphores(2); // implicit dependency + chaining
+    EXPECT_FALSE(immCmdList->latestOperationRequiredNonWalkerInOrderCmdsChaining);
+    findSemaphores(1); // implicit dependency
     expectCounterUpdate();
 
     offset = cmdStream->getUsed();
@@ -2525,7 +2569,8 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenCmdsChainingWhenDispatchi
 
     offset = cmdStream->getUsed();
     immCmdList->appendLaunchKernel(kernel->toHandle(), groupCount, eventHandle, 0, nullptr, launchParams);
-    findSemaphores(2); // implicit dependency + chaining
+    EXPECT_FALSE(immCmdList->latestOperationRequiredNonWalkerInOrderCmdsChaining);
+    findSemaphores(1); // implicit dependency
     expectCounterUpdate();
 
     offset = cmdStream->getUsed();
@@ -2535,7 +2580,8 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenCmdsChainingWhenDispatchi
 
     offset = cmdStream->getUsed();
     immCmdList->appendLaunchKernel(kernel->toHandle(), groupCount, eventHandle, 0, nullptr, launchParams);
-    findSemaphores(2); // implicit dependency + chaining
+    EXPECT_FALSE(immCmdList->latestOperationRequiredNonWalkerInOrderCmdsChaining);
+    findSemaphores(1); // implicit dependency
     expectCounterUpdate();
 
     offset = cmdStream->getUsed();
@@ -2545,7 +2591,8 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenCmdsChainingWhenDispatchi
 
     offset = cmdStream->getUsed();
     immCmdList->appendLaunchKernel(kernel->toHandle(), groupCount, eventHandle, 0, nullptr, launchParams);
-    findSemaphores(2); // implicit dependency + chaining
+    EXPECT_FALSE(immCmdList->latestOperationRequiredNonWalkerInOrderCmdsChaining);
+    findSemaphores(1); // implicit dependency
     expectCounterUpdate();
 
     offset = cmdStream->getUsed();
@@ -2555,7 +2602,8 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenCmdsChainingWhenDispatchi
 
     offset = cmdStream->getUsed();
     immCmdList->appendLaunchKernel(kernel->toHandle(), groupCount, eventHandle, 0, nullptr, launchParams);
-    findSemaphores(2); // implicit dependency + chaining
+    EXPECT_FALSE(immCmdList->latestOperationRequiredNonWalkerInOrderCmdsChaining);
+    findSemaphores(1); // implicit dependency
     expectCounterUpdate();
 
     offset = cmdStream->getUsed();

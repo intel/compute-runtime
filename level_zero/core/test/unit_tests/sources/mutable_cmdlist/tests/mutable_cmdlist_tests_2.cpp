@@ -58,11 +58,7 @@ using MutableCommandListInOrderNoSem64Test = Test<MutableCommandListFixture<true
 HWCMDTEST_F(IGFX_XE_HP_CORE,
             MutableCommandListInOrderTest,
             givenInOrderMutableCmdListWhenAppendingKernelWithSignalEventRegularTimestampAndMutateItThenExpectPatchNewEventAddress) {
-    using MI_STORE_DATA_IMM = typename FamilyType::MI_STORE_DATA_IMM;
-    using MI_SEMAPHORE_WAIT = typename FamilyType::MI_SEMAPHORE_WAIT;
     using WalkerType = typename FamilyType::PorWalkerType;
-
-    auto mockBaseCmdListHw = static_cast<WhiteBox<::L0::CommandListCoreFamily<FamilyType::gfxCoreFamily>> *>(this->mutableCommandList.get()->base);
 
     mutableCommandIdDesc.flags = ZE_MUTABLE_COMMAND_EXT_FLAG_SIGNAL_EVENT;
 
@@ -91,27 +87,13 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
     ASSERT_EQ(1u, signalEvents.size());
 
     auto baseGpuVa = event->getGpuAddress(this->device);
-    auto completionGpuVa = event->getCompletionFieldGpuAddress(this->device);
 
     auto walkerCmd = reinterpret_cast<WalkerType *>(mutableCommandList->mutableWalkerCmds[0]->getWalkerCmdPointer());
     auto walkerPostSyncAddress = NEO::UnitTestHelper<FamilyType>::getWalkerActivePostSyncAddress(walkerCmd);
     EXPECT_EQ(baseGpuVa, walkerPostSyncAddress);
 
-    MI_STORE_DATA_IMM *sdiCmd = nullptr;
-    MI_SEMAPHORE_WAIT *semCmd = nullptr;
-    if (mockBaseCmdListHw->duplicatedInOrderCounterStorageEnabled == false) {
-        ASSERT_EQ(1u, signalEvents[0]->getStoreDataImmList().size());
-        auto mutableSdi = signalEvents[0]->getStoreDataImmList()[0];
-        auto mockMutableSdi = static_cast<MockMutableStoreDataImmHw<FamilyType> *>(mutableSdi);
-        sdiCmd = reinterpret_cast<MI_STORE_DATA_IMM *>(mockMutableSdi->storeDataImm);
-        EXPECT_EQ(completionGpuVa, sdiCmd->getAddress());
-
-        ASSERT_EQ(1u, signalEvents[0]->getSemWaitList().size());
-        auto mutableSem = signalEvents[0]->getSemWaitList()[0];
-        auto mockMutableSem = static_cast<MockMutableSemaphoreWaitHw<FamilyType> *>(mutableSem);
-        semCmd = reinterpret_cast<MI_SEMAPHORE_WAIT *>(mockMutableSem->semWait);
-        EXPECT_EQ(completionGpuVa, NEO::UnitTestHelper<FamilyType>::getSemaphoreWaitAddress(semCmd));
-    }
+    EXPECT_EQ(0u, signalEvents[0]->getStoreDataImmList().size());
+    EXPECT_EQ(0u, signalEvents[0]->getSemWaitList().size());
 
     result = mutableCommandList->updateMutableCommandSignalEvent(commandId, this->eventHandles[1]);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
@@ -128,23 +110,15 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
 
     baseGpuVa = newEvent->getGpuAddress(this->device);
-    completionGpuVa = newEvent->getCompletionFieldGpuAddress(this->device);
 
     walkerPostSyncAddress = NEO::UnitTestHelper<FamilyType>::getWalkerActivePostSyncAddress(walkerCmd);
     EXPECT_EQ(baseGpuVa, walkerPostSyncAddress);
-
-    if (mockBaseCmdListHw->duplicatedInOrderCounterStorageEnabled == false) {
-        EXPECT_EQ(completionGpuVa, sdiCmd->getAddress());
-        EXPECT_EQ(completionGpuVa, NEO::UnitTestHelper<FamilyType>::getSemaphoreWaitAddress(semCmd));
-    }
 }
 
 HWCMDTEST_F(IGFX_XE_HP_CORE,
             MutableCommandListInOrderTest,
             givenInOrderMutableCmdListOnDcFlushPlatformWhenAppendingKernelWithSignalEventRegularSignalScopeAndMutateItThenExpectPatchNewEventAddress) {
     using PIPE_CONTROL = typename FamilyType::PIPE_CONTROL;
-    using MI_STORE_DATA_IMM = typename FamilyType::MI_STORE_DATA_IMM;
-    using MI_SEMAPHORE_WAIT = typename FamilyType::MI_SEMAPHORE_WAIT;
     auto &productHelper = this->neoDevice->getProductHelper();
     if (productHelper.isL3FlushAfterPostSyncSupported()) {
         GTEST_SKIP();
@@ -180,23 +154,11 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
     ASSERT_EQ(1u, signalEvents.size());
 
     auto baseGpuVa = event->getGpuAddress(this->device);
-    auto completionGpuVa = event->getCompletionFieldGpuAddress(this->device);
 
-    MI_STORE_DATA_IMM *sdiCmd = nullptr;
-    MI_SEMAPHORE_WAIT *semCmd = nullptr;
     PIPE_CONTROL *pipeControlCmd = nullptr;
 
-    ASSERT_EQ(1u, signalEvents[0]->getStoreDataImmList().size());
-    auto mutableSdi = signalEvents[0]->getStoreDataImmList()[0];
-    auto mockMutableSdi = static_cast<MockMutableStoreDataImmHw<FamilyType> *>(mutableSdi);
-    sdiCmd = reinterpret_cast<MI_STORE_DATA_IMM *>(mockMutableSdi->storeDataImm);
-    EXPECT_EQ(completionGpuVa, sdiCmd->getAddress());
-
-    ASSERT_EQ(1u, signalEvents[0]->getSemWaitList().size());
-    auto mutableSem = signalEvents[0]->getSemWaitList()[0];
-    auto mockMutableSem = static_cast<MockMutableSemaphoreWaitHw<FamilyType> *>(mutableSem);
-    semCmd = reinterpret_cast<MI_SEMAPHORE_WAIT *>(mockMutableSem->semWait);
-    EXPECT_EQ(completionGpuVa, NEO::UnitTestHelper<FamilyType>::getSemaphoreWaitAddress(semCmd));
+    EXPECT_EQ(0u, signalEvents[0]->getStoreDataImmList().size());
+    EXPECT_EQ(0u, signalEvents[0]->getSemWaitList().size());
 
     ASSERT_EQ(1u, mutableCommandList->mutablePipeControlCmds.size());
     auto mockMutablePipeControl = static_cast<MockMutablePipeControlHw<FamilyType> *>(mutableCommandList->mutablePipeControlCmds[0].get());
@@ -219,10 +181,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
 
     baseGpuVa = newEvent->getGpuAddress(this->device);
-    completionGpuVa = newEvent->getCompletionFieldGpuAddress(this->device);
 
-    EXPECT_EQ(completionGpuVa, sdiCmd->getAddress());
-    EXPECT_EQ(completionGpuVa, NEO::UnitTestHelper<FamilyType>::getSemaphoreWaitAddress(semCmd));
     postSyncAddress = NEO::UnitTestHelper<FamilyType>::getPipeControlPostSyncAddress(*pipeControlCmd);
     EXPECT_EQ(baseGpuVa, postSyncAddress);
 }
@@ -230,8 +189,6 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
 HWCMDTEST_F(IGFX_XE_HP_CORE,
             MutableCommandListInOrderTest,
             givenInOrderMutableCmdListOnDcFlushPlatformWhenAppendingKernelWithSignalEventRegularSignalScopeTimestampAndMutateItThenExpectPatchNewEventAddress) {
-    using MI_STORE_DATA_IMM = typename FamilyType::MI_STORE_DATA_IMM;
-    using MI_SEMAPHORE_WAIT = typename FamilyType::MI_SEMAPHORE_WAIT;
     using MI_STORE_REGISTER_MEM = typename FamilyType::MI_STORE_REGISTER_MEM;
 
     auto &productHelper = this->neoDevice->getProductHelper();
@@ -270,22 +227,11 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
     auto baseGpuVa = event->getGpuAddress(this->device);
     auto completionGpuVa = event->getCompletionFieldGpuAddress(this->device);
 
-    MI_STORE_DATA_IMM *sdiCmd = nullptr;
     MI_STORE_REGISTER_MEM *srmBaseCmd = nullptr;
     MI_STORE_REGISTER_MEM *srmComplCmd = nullptr;
-    MI_SEMAPHORE_WAIT *semCmd = nullptr;
 
-    ASSERT_EQ(1u, signalEvents[0]->getStoreDataImmList().size());
-    auto mutableSdi = signalEvents[0]->getStoreDataImmList()[0];
-    auto mockMutableSdi = static_cast<MockMutableStoreDataImmHw<FamilyType> *>(mutableSdi);
-    sdiCmd = reinterpret_cast<MI_STORE_DATA_IMM *>(mockMutableSdi->storeDataImm);
-    EXPECT_EQ(completionGpuVa, sdiCmd->getAddress());
-
-    ASSERT_EQ(1u, signalEvents[0]->getSemWaitList().size());
-    auto mutableSem = signalEvents[0]->getSemWaitList()[0];
-    auto mockMutableSem = static_cast<MockMutableSemaphoreWaitHw<FamilyType> *>(mutableSem);
-    semCmd = reinterpret_cast<MI_SEMAPHORE_WAIT *>(mockMutableSem->semWait);
-    EXPECT_EQ(completionGpuVa, NEO::UnitTestHelper<FamilyType>::getSemaphoreWaitAddress(semCmd));
+    EXPECT_EQ(0u, signalEvents[0]->getStoreDataImmList().size());
+    EXPECT_EQ(0u, signalEvents[0]->getSemWaitList().size());
 
     for (auto &mutableStoreRegMem : signalEvents[0]->getStoreRegMemList()) {
         auto mockMutableStoreRegMem = static_cast<MockMutableStoreRegisterMemHw<FamilyType> *>(mutableStoreRegMem);
@@ -317,8 +263,6 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
     baseGpuVa = newEvent->getGpuAddress(this->device);
     completionGpuVa = newEvent->getCompletionFieldGpuAddress(this->device);
 
-    EXPECT_EQ(completionGpuVa, sdiCmd->getAddress());
-    EXPECT_EQ(completionGpuVa, NEO::UnitTestHelper<FamilyType>::getSemaphoreWaitAddress(semCmd));
     EXPECT_EQ(completionGpuVa, srmComplCmd->getMemoryAddress());
     EXPECT_EQ(baseGpuVa, srmBaseCmd->getMemoryAddress());
 }

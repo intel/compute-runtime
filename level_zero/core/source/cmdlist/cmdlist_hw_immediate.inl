@@ -2079,6 +2079,10 @@ bool CommandListCoreFamilyImmediate<gfxCoreFamily>::hasPendingInOrderWork() cons
         return false;
     }
 
+    if (this->isInOrderCounterSignalPending()) {
+        return !this->areTaskCountsReady(this->cmdQImmediate->getTaskCount(), 0);
+    }
+
     return !this->inOrderExecInfo->isCounterDone(this->inOrderExecInfo->getCounterValue(), this->inOrderExecInfo->getAllocationOffset(), this->inOrderExecInfo->getLastSignalHostSlot());
 }
 
@@ -2086,10 +2090,13 @@ template <GFXCORE_FAMILY gfxCoreFamily>
 void CommandListCoreFamilyImmediate<gfxCoreFamily>::recordStagingDependency() {
     this->externalDependencyProgrammed = false;
     if (isInOrderExecutionEnabled()) {
-        this->stagingDependencyCounterValue = this->inOrderExecInfo->getCounterValue();
-        this->stagingDependencyAllocationOffset = this->inOrderExecInfo->getAllocationOffset();
-        this->stagingDependencyHostCounterSlot = this->inOrderExecInfo->getLastSignalHostSlot();
-        return;
+        if (!this->isInOrderCounterSignalPending()) {
+            this->stagingDependencyCounterValue = this->inOrderExecInfo->getCounterValue();
+            this->stagingDependencyAllocationOffset = this->inOrderExecInfo->getAllocationOffset();
+            this->stagingDependencyHostCounterSlot = this->inOrderExecInfo->getLastSignalHostSlot();
+            return;
+        }
+        this->stagingDependencyCounterValue = 0;
     }
 
     const auto copyOffloadQueue = this->cmdQImmediateCopyOffload[DualStreamCopyOffload::copyOffloadReadIndex];
@@ -2100,10 +2107,7 @@ void CommandListCoreFamilyImmediate<gfxCoreFamily>::recordStagingDependency() {
 
 template <GFXCORE_FAMILY gfxCoreFamily>
 bool CommandListCoreFamilyImmediate<gfxCoreFamily>::hasPendingStagingDependency() const {
-    if (isInOrderExecutionEnabled()) {
-        if (this->stagingDependencyCounterValue == 0) {
-            return false;
-        }
+    if (isInOrderExecutionEnabled() && this->stagingDependencyCounterValue != 0) {
         const bool counterRestartedAfterRecord = this->stagingDependencyAllocationOffset == this->inOrderExecInfo->getAllocationOffset() &&
                                                  this->stagingDependencyCounterValue > this->inOrderExecInfo->getCounterValue();
         if (counterRestartedAfterRecord) {
@@ -2159,8 +2163,11 @@ bool CommandListCoreFamilyImmediate<gfxCoreFamily>::preferCopyThroughLockedPtr(C
         return true;
     }
 
-    if (hSignalEvent != nullptr && Event::fromHandle(hSignalEvent)->isEventTimestampFlagSet()) {
-        return false;
+    if (hSignalEvent != nullptr) {
+        auto signalEvent = Event::fromHandle(hSignalEvent);
+        if (signalEvent->isEventTimestampFlagSet() || (signalEvent->isCounterBased() && this->isInOrderCounterSignalPending())) {
+            return false;
+        }
     }
 
     if (!this->copyThroughLockedPtrEnabled || this->isSmallBarConfigPresent) {

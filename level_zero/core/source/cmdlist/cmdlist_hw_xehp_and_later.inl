@@ -318,29 +318,23 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelWithParams(K
         inOrderExecSignalRequired = (this->isInOrderExecutionEnabled() && !launchParams.isKernelSplitOperation && !launchParams.pipeControlSignalling);
         inOrderNonWalkerSignalling = launchParams.inOrderNonWalkerSignalingRequired;
 
-        if (inOrderExecSignalRequired) {
-            if (inOrderNonWalkerSignalling) {
-                if (!event->isCounterBased()) {
-                    dispatchEventPostSyncOperation(event, nullptr, launchParams.outListCommands, Event::STATE_CLEARED, false, false, false, false);
+        if (inOrderExecSignalRequired && !inOrderNonWalkerSignalling && !signalCounterAfterPerfCountersQueryEnd) {
+            if (!skipWalkerPostSync) {
+                inOrderCounterValue = this->inOrderExecInfo->getCounterValue() + getInOrderIncrementValue();
+                if (this->inOrderAtomicSignalingEnabled) {
+                    inOrderAtomicSignallingValue = getInOrderAtomicSignallingValue(true);
                 }
-            } else if (!signalCounterAfterPerfCountersQueryEnd) {
-                if (!skipWalkerPostSync) {
-                    inOrderCounterValue = this->inOrderExecInfo->getCounterValue() + getInOrderIncrementValue();
-                    if (this->inOrderAtomicSignalingEnabled) {
-                        inOrderAtomicSignallingValue = getInOrderAtomicSignallingValue(true);
-                    }
-                    inOrderExecInfo = this->inOrderExecInfo.get();
-                    this->inOrderExecInfo->setProgrammedCounterValue(inOrderCounterValue);
+                inOrderExecInfo = this->inOrderExecInfo.get();
+                this->inOrderExecInfo->setProgrammedCounterValue(inOrderCounterValue);
+            }
+            if (event && event->isCounterBased()) {
+                if (interruptEvent && !NEO::ImplicitScalingHelper::isImplicitScalingEnabled(neoDevice->getDeviceBitfield(), true)) {
+                    inOrderExecInfo->setupInterruptFence();
                 }
-                if (event && event->isCounterBased()) {
-                    if (interruptEvent && !NEO::ImplicitScalingHelper::isImplicitScalingEnabled(neoDevice->getDeviceBitfield(), true)) {
-                        inOrderExecInfo->setupInterruptFence();
-                    }
 
-                    if (event->getInOrderIncrementValue(this->partitionCount) > 0) {
-                        inOrderIncrementGpuAddress = event->getInOrderExecEventHelper().getBaseDeviceAddress();
-                        inOrderIncrementValue = event->getInOrderIncrementValue(this->partitionCount);
-                    }
+                if (event->getInOrderIncrementValue(this->partitionCount) > 0) {
+                    inOrderIncrementGpuAddress = event->getInOrderExecEventHelper().getBaseDeviceAddress();
+                    inOrderIncrementValue = event->getInOrderIncrementValue(this->partitionCount);
                 }
             }
         }
@@ -490,12 +484,9 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelWithParams(K
 
     if (inOrderExecSignalRequired) {
         if (inOrderNonWalkerSignalling) {
+            this->latestOperationHasCbEventWithProfiling = true;
             if (event->isCounterBased()) {
-                this->latestOperationHasCbEventWithProfiling = true;
                 event->setCbEventWithProfiling(true);
-            } else {
-                appendWaitOnSingleEvent<PatchCbEventTimestampPostSyncSemaphoreWait>(event, launchParams.outListCommands, false, false);
-                appendSignalInOrderDependencyCounter(event, false, false, false, false);
             }
         } else {
             UNRECOVERABLE_IF(!dispatchKernelArgs.outWalkerPtr);

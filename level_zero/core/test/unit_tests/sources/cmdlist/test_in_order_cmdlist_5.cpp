@@ -799,12 +799,13 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenImmediateCmdListWhenDoing
     EXPECT_TRUE(events[0]->isAlreadyCompleted());
 
     immCmdList->appendLaunchKernel(kernel->toHandle(), groupCount, nullptr, 0, nullptr, launchParams);
+    const bool counterSignalPending = immCmdList->isInOrderCounterSignalPending();
 
     immCmdList->appendMemoryCopy(deviceAlloc, &hostCopyData, 1, eventHandle, 0, nullptr, copyParams);
 
     EXPECT_TRUE(events[0]->getInOrderExecEventHelper().isDataAssigned());
-    EXPECT_EQ(2u, events[0]->getInOrderExecBaseSignalValue());
-    EXPECT_TRUE(events[0]->isAlreadyCompleted());
+    EXPECT_EQ(counterSignalPending ? 3u : 2u, events[0]->getInOrderExecBaseSignalValue());
+    EXPECT_EQ(!counterSignalPending, events[0]->isAlreadyCompleted());
 
     context->freeMem(deviceAlloc);
 }

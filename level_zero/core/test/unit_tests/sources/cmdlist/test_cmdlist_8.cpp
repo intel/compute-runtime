@@ -408,6 +408,7 @@ HWTEST_F(AppendMemoryLockedCopyTest, givenInOrderImmediateCommandListAndUsmHostP
     auto hostCounter = ptrOffset(inOrderExecInfo->getBaseHostAddress(0), inOrderExecInfo->getAllocationOffset());
 
     inOrderExecInfo->addCounterValue(1);
+    inOrderExecInfo->setProgrammedCounterValue(inOrderExecInfo->getCounterValue());
     *hostCounter = 0;
 
     auto yieldCountBefore = CpuIntrinsicsTests::yieldCounter.load();
@@ -447,6 +448,7 @@ HWTEST_F(AppendMemoryLockedCopyTest, givenInOrderImmediateCommandListAndUsmHostP
     auto hostCounter = ptrOffset(inOrderExecInfo->getBaseHostAddress(0), inOrderExecInfo->getAllocationOffset());
 
     inOrderExecInfo->addCounterValue(1);
+    inOrderExecInfo->setProgrammedCounterValue(inOrderExecInfo->getCounterValue());
     *hostCounter = 0;
     EXPECT_FALSE(cmdList.preferCopyThroughLockedPtr(cpuMemCopyInfo, nullptr, 0, nullptr));
 
@@ -476,6 +478,7 @@ HWTEST_F(AppendMemoryLockedCopyTest, givenSyncModeInOrderImmediateCommandListWhe
     auto hostCounter = ptrOffset(inOrderExecInfo->getBaseHostAddress(0), inOrderExecInfo->getAllocationOffset());
 
     inOrderExecInfo->addCounterValue(1);
+    inOrderExecInfo->setProgrammedCounterValue(inOrderExecInfo->getCounterValue());
     *hostCounter = 0;
 
     EXPECT_TRUE(cmdList.hasPendingInOrderWork());
@@ -509,6 +512,7 @@ HWTEST_F(AppendMemoryLockedCopyTest, givenMultiPartitionInOrderImmediateCommandL
     auto secondPartition = ptrOffset(firstPartition, device->getL0GfxCoreHelper().getImmediateWritePostSyncOffset());
 
     inOrderExecInfo->addCounterValue(1);
+    inOrderExecInfo->setProgrammedCounterValue(inOrderExecInfo->getCounterValue());
     *firstPartition = 0;
     *secondPartition = 0;
     EXPECT_TRUE(cmdList.hasPendingInOrderWork());
@@ -518,6 +522,108 @@ HWTEST_F(AppendMemoryLockedCopyTest, givenMultiPartitionInOrderImmediateCommandL
 
     *secondPartition = inOrderExecInfo->getCounterValue();
     EXPECT_FALSE(cmdList.hasPendingInOrderWork());
+}
+
+HWTEST_F(AppendMemoryLockedCopyTest, givenInOrderImmediateCommandListWithPendingCounterSignalWhenHasPendingInOrderWorkCalledThenCheckTaskCount) {
+    auto csr = device->getNEODevice()->getDefaultEngine().commandStreamReceiver;
+    ze_command_queue_desc_t queueDesc = {};
+    auto queue = std::make_unique<Mock<CommandQueue>>(device, csr, &queueDesc);
+    MockCommandListImmediateHw<FamilyType::gfxCoreFamily> cmdList;
+    cmdList.cmdQImmediate = queue.get();
+    cmdList.initialize(device, NEO::EngineGroupType::renderCompute, 0u);
+    cmdList.enableInOrderExecution();
+
+    auto inOrderExecInfo = cmdList.inOrderExecInfo.get();
+    auto hostCounter = ptrOffset(inOrderExecInfo->getBaseHostAddress(0), inOrderExecInfo->getAllocationOffset());
+
+    inOrderExecInfo->addCounterValue(1);
+    *hostCounter = 0;
+    ASSERT_TRUE(cmdList.isInOrderCounterSignalPending());
+
+    const TaskCountType submittedTaskCount = csr->peekHostObservedCompletedTaskCount() + 10;
+    queue->taskCount = submittedTaskCount;
+
+    *csr->getTagAddress() = submittedTaskCount - 1;
+    EXPECT_TRUE(cmdList.hasPendingInOrderWork());
+
+    *csr->getTagAddress() = submittedTaskCount;
+    EXPECT_FALSE(cmdList.hasPendingInOrderWork());
+}
+
+HWTEST_F(AppendMemoryLockedCopyTest, givenInOrderImmediateCommandListWithPendingCounterSignalWhenStagingDependencyRecordedThenCheckTaskCount) {
+    auto csr = device->getNEODevice()->getDefaultEngine().commandStreamReceiver;
+    ze_command_queue_desc_t queueDesc = {};
+    auto queue = std::make_unique<Mock<CommandQueue>>(device, csr, &queueDesc);
+    MockCommandListImmediateHw<FamilyType::gfxCoreFamily> cmdList;
+    cmdList.cmdQImmediate = queue.get();
+    cmdList.initialize(device, NEO::EngineGroupType::renderCompute, 0u);
+    cmdList.enableInOrderExecution();
+
+    auto inOrderExecInfo = cmdList.inOrderExecInfo.get();
+    auto hostCounter = ptrOffset(inOrderExecInfo->getBaseHostAddress(0), inOrderExecInfo->getAllocationOffset());
+
+    inOrderExecInfo->addCounterValue(1);
+    *hostCounter = 0;
+    ASSERT_TRUE(cmdList.isInOrderCounterSignalPending());
+
+    const TaskCountType submittedTaskCount = csr->peekHostObservedCompletedTaskCount() + 10;
+    queue->taskCount = submittedTaskCount;
+    *csr->getTagAddress() = submittedTaskCount - 1;
+
+    cmdList.recordStagingDependency();
+    EXPECT_TRUE(cmdList.hasPendingStagingDependency());
+
+    *csr->getTagAddress() = submittedTaskCount;
+    EXPECT_FALSE(cmdList.hasPendingStagingDependency());
+
+    inOrderExecInfo->setProgrammedCounterValue(inOrderExecInfo->getCounterValue());
+    cmdList.recordStagingDependency();
+    EXPECT_TRUE(cmdList.hasPendingStagingDependency());
+
+    *hostCounter = inOrderExecInfo->getCounterValue();
+    EXPECT_FALSE(cmdList.hasPendingStagingDependency());
+}
+
+HWTEST_F(AppendMemoryLockedCopyTest, givenCompletedInOrderImmediateCommandListWithPendingCounterSignalWhenPreferCopyThroughLockedPtrCalledWithCounterBasedSignalEventThenReturnFalse) {
+    allocateHostBuffer();
+    allocateDeviceBuffer();
+    auto csr = device->getNEODevice()->getDefaultEngine().commandStreamReceiver;
+    ze_command_queue_desc_t queueDesc = {};
+    auto queue = std::make_unique<Mock<CommandQueue>>(device, csr, &queueDesc);
+    MockCommandListImmediateHw<FamilyType::gfxCoreFamily> cmdList;
+    cmdList.copyThroughLockedPtrEnabled = true;
+    cmdList.cmdQImmediate = queue.get();
+    cmdList.initialize(device, NEO::EngineGroupType::renderCompute, 0u);
+    cmdList.enableInOrderExecution();
+
+    CpuMemCopyInfo cpuMemCopyInfo(devicePtr, hostPtr, 1024);
+    ASSERT_TRUE(device->getDriverHandle()->findAllocationDataForRange(hostPtr, 1024, cpuMemCopyInfo.srcAllocInfo.svmAlloc));
+    ASSERT_TRUE(device->getDriverHandle()->findAllocationDataForRange(devicePtr, 1024, cpuMemCopyInfo.dstAllocInfo.svmAlloc));
+
+    auto inOrderExecInfo = cmdList.inOrderExecInfo.get();
+    auto hostCounter = ptrOffset(inOrderExecInfo->getBaseHostAddress(0), inOrderExecInfo->getAllocationOffset());
+
+    inOrderExecInfo->addCounterValue(1);
+    *hostCounter = 0;
+    ASSERT_TRUE(cmdList.isInOrderCounterSignalPending());
+
+    const TaskCountType submittedTaskCount = csr->peekHostObservedCompletedTaskCount() + 10;
+    queue->taskCount = submittedTaskCount;
+    *csr->getTagAddress() = submittedTaskCount;
+
+    ze_event_counter_based_desc_t eventDesc = {ZE_STRUCTURE_TYPE_EVENT_COUNTER_BASED_DESC};
+    eventDesc.flags = ZE_EVENT_COUNTER_BASED_FLAG_IMMEDIATE;
+    ze_event_handle_t eventHandle = nullptr;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, Event::counterBasedCreate(context->toHandle(), device->toHandle(), &eventDesc, &eventHandle));
+    std::unique_ptr<L0::Event> eventObject(L0::Event::fromHandle(eventHandle));
+    ASSERT_TRUE(eventObject->isCounterBased());
+
+    EXPECT_TRUE(cmdList.preferCopyThroughLockedPtr(cpuMemCopyInfo, nullptr, 0, nullptr));
+    EXPECT_FALSE(cmdList.preferCopyThroughLockedPtr(cpuMemCopyInfo, eventHandle, 0, nullptr));
+
+    inOrderExecInfo->setProgrammedCounterValue(inOrderExecInfo->getCounterValue());
+    *hostCounter = inOrderExecInfo->getCounterValue();
+    EXPECT_TRUE(cmdList.preferCopyThroughLockedPtr(cpuMemCopyInfo, eventHandle, 0, nullptr));
 }
 
 HWTEST_F(AppendMemoryLockedCopyTest, givenInOrderImmediateCommandListWhenCopySizeAboveThresholdThenDoNotReadInOrderCounter) {
@@ -543,6 +649,7 @@ HWTEST_F(AppendMemoryLockedCopyTest, givenInOrderImmediateCommandListWhenCopySiz
 
     auto inOrderExecInfo = cmdList.inOrderExecInfo.get();
     inOrderExecInfo->addCounterValue(1);
+    inOrderExecInfo->setProgrammedCounterValue(inOrderExecInfo->getCounterValue());
     *ptrOffset(inOrderExecInfo->getBaseHostAddress(0), inOrderExecInfo->getAllocationOffset()) = 0;
 
     auto pauseCountBefore = CpuIntrinsicsTests::pauseCounter.load();
@@ -566,6 +673,7 @@ HWTEST_F(AppendMemoryLockedCopyTest, givenInOrderImmediateCommandListAndNonUsmHo
 
     auto inOrderExecInfo = cmdList.inOrderExecInfo.get();
     inOrderExecInfo->addCounterValue(1);
+    inOrderExecInfo->setProgrammedCounterValue(inOrderExecInfo->getCounterValue());
     *ptrOffset(inOrderExecInfo->getBaseHostAddress(0), inOrderExecInfo->getAllocationOffset()) = 0;
 
     EXPECT_TRUE(cmdList.hasPendingInOrderWork());
