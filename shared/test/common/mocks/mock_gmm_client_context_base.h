@@ -8,6 +8,7 @@
 #pragma once
 #include "shared/source/gmm_helper/client_context/gmm_client_context.h"
 #include "shared/source/gmm_helper/gmm_format.h"
+#include "shared/source/gmm_helper/gmm_resource_usage_type.h"
 
 #include <atomic>
 #include <optional>

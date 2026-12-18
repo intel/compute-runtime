@@ -6,7 +6,6 @@
  */
 
 #pragma once
-#include "shared/source/gmm_helper/gmm_resource_usage_type.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -18,6 +17,7 @@ inline constexpr uint32_t unknownMocs = -1;
 namespace NEO {
 
 enum class AllocationType;
+enum class GmmResourceUsageType : uint32_t;
 struct HardwareInfo;
 class ProductHelper;
 class ReleaseHelper;

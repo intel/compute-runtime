@@ -7,10 +7,10 @@
 
 #pragma once
 #include "shared/source/gmm_helper/gmm_lib.h"
-#include "shared/source/gmm_helper/gmm_resource_usage_type.h"
 #include "shared/source/helpers/non_copyable_or_moveable.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 
@@ -25,6 +25,7 @@ class ReserveGpuVirtualAddressGmm;
 class FreeReservedGpuVirtualAddressGmm;
 class DeallocateGmm;
 enum class GmmFormat : uint32_t;
+enum class GmmResourceUsageType : uint32_t;
 struct GmmResourceCreateDesc;
 
 class GmmClientContext : public NonCopyableClass {

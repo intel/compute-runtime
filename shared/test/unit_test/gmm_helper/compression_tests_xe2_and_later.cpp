@@ -6,6 +6,7 @@
  */
 
 #include "shared/source/gmm_helper/gmm_format.h"
+#include "shared/source/gmm_helper/gmm_resource_usage_type.h"
 #include "shared/source/gmm_helper/resource_info.h"
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/hw_info.h"

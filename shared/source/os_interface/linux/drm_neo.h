@@ -8,7 +8,6 @@
 #pragma once
 #include "shared/source/debugger/linux/debugger_xe.h"
 #include "shared/source/gmm_helper/adapter_bdf.h"
-#include "shared/source/gmm_helper/gmm_resource_usage_type.h"
 #include "shared/source/helpers/driver_model_type.h"
 #include "shared/source/memory_manager/definitions/engine_limits.h"
 #include "shared/source/os_interface/linux/drm_debug.h"
@@ -45,6 +44,7 @@ enum class AllocationType;
 enum class CachePolicy : uint32_t;
 enum class CacheRegion : uint16_t;
 enum class EuDebugInterfaceType : uint32_t;
+enum class GmmResourceUsageType : uint32_t;
 enum class SubmissionStatus : uint32_t;
 
 class BufferObject;

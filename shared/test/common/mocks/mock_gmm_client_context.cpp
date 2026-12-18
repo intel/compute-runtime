@@ -7,6 +7,8 @@
 
 #include "mock_gmm_client_context.h"
 
+#include "shared/source/gmm_helper/gmm_resource_usage_type.h"
+
 namespace NEO {
 
 MEMORY_OBJECT_CONTROL_STATE MockGmmClientContextBase::cachePolicyGetMemoryObject(GMM_RESOURCE_INFO &gmmResourceInfo, GmmResourceUsageType usage) {

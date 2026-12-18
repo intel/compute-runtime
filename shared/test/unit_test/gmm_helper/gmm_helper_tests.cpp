@@ -13,6 +13,7 @@
 #include "shared/source/gmm_helper/gmm_resource_create_desc.h"
 #include "shared/source/gmm_helper/gmm_resource_create_desc_helper.h"
 #include "shared/source/gmm_helper/gmm_resource_usage_helper.h"
+#include "shared/source/gmm_helper/gmm_resource_usage_type.h"
 #include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/image_plane.h"

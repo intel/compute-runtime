@@ -7,7 +7,6 @@
 
 #pragma once
 #include "shared/source/gmm_helper/gmm_format.h"
-#include "shared/source/gmm_helper/gmm_resource_usage_type.h"
 #include "shared/source/helpers/image_tiling_mode.h"
 
 #include "gmm_resource_create_desc_extension.h"
@@ -16,6 +15,8 @@
 #include <cstdint>
 
 namespace NEO {
+
+enum class GmmResourceUsageType : uint32_t;
 
 enum class GmmResourceType : uint32_t {
     invalid = 0,
@@ -58,7 +59,7 @@ struct GmmResourceMultiTileArch {
 struct GmmResourceCreateDesc {
     GmmResourceType type = GmmResourceType::invalid;
     GmmFormat format = GmmFormat::invalid;
-    GmmResourceUsageType usage = GmmResourceUsageType::unknown;
+    GmmResourceUsageType usage{};
     uint64_t width = 0;
     uint32_t height = 0;
     uint32_t depth = 0;

@@ -6,7 +6,6 @@
  */
 
 #pragma once
-#include "shared/source/gmm_helper/gmm_resource_usage_type.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 
 #include <cstddef>
@@ -17,6 +16,7 @@ namespace NEO {
 class Gmm;
 class GmmClientContext;
 enum class AllocationType;
+enum class GmmResourceUsageType : uint32_t;
 struct HardwareInfo;
 struct RootDeviceEnvironment;
 

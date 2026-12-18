@@ -9,6 +9,7 @@
 
 #include "shared/source/command_stream/preemption_mode.h"
 #include "shared/source/debug_settings/debug_settings_manager.h"
+#include "shared/source/gmm_helper/gmm_resource_usage_type.h"
 #include "shared/source/helpers/api_specific_config.h"
 #include "shared/source/helpers/bcs_split_settings.h"
 #include "shared/source/helpers/blit_properties.h"
