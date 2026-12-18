@@ -399,6 +399,45 @@ ze_result_t KernelImp::setArgumentValue(uint32_t argIndex, size_t argSize,
     return (this->*privateState.kernelArgHandlers[argIndex])(argIndex, argSize, pArgValue);
 }
 
+ze_result_t KernelImp::setArgumentValues(void **arguments) {
+    const auto lock = this->module->getDevice()->getDriverHandle()->getSvmAllocsManager()->obtainReadContainerLock();
+    this->svmAllocsContainerReadLock = &lock;
+
+    const auto &args = getImmutableData()->getDescriptor().payloadMappings.explicitArgs;
+    auto result = ZE_RESULT_SUCCESS;
+    for (auto i = 0u; i < args.size() && result == ZE_RESULT_SUCCESS; i++) {
+        const auto &arg = args[i];
+        auto argSize = sizeof(void *);
+        const void *argValue = arguments[i];
+
+        switch (arg.type) {
+        case NEO::ArgDescriptor::argTPointer:
+            if (arg.getTraits().getAddressQualifier() == NEO::KernelArgMetadata::AddrLocal) {
+                argSize = *reinterpret_cast<const size_t *>(argValue);
+                argValue = nullptr;
+            }
+            break;
+        case NEO::ArgDescriptor::argTValue:
+            argSize = std::numeric_limits<size_t>::max();
+            break;
+        default:
+            break;
+        }
+        result = this->setArgumentValue(i, argSize, argValue);
+    }
+
+    this->svmAllocsContainerReadLock = nullptr;
+    return result;
+}
+
+NEO::SvmAllocationData *KernelImp::getSvmAllocData(const void *ptr) const {
+    const auto svmAllocsManager = this->module->getDevice()->getDriverHandle()->getSvmAllocsManager();
+    if (this->svmAllocsContainerReadLock) {
+        return svmAllocsManager->getSVMAllocWithHeldLock(ptr, *this->svmAllocsContainerReadLock);
+    }
+    return svmAllocsManager->getSVMAlloc(ptr);
+}
+
 void KernelImp::setGroupCount(uint32_t groupCountX, uint32_t groupCountY, uint32_t groupCountZ) {
     const NEO::KernelDescriptor &desc = getImmutableData()->getDescriptor();
     const auto &groupSize{this->privateState.groupSize};
@@ -782,7 +821,7 @@ ze_result_t KernelImp::setArgBufferWithAlloc(uint32_t argIndex, uintptr_t argVal
     }
 
     if (!allocData) {
-        allocData = this->module->getDevice()->getDriverHandle()->getSvmAllocsManager()->getSVMAlloc(reinterpret_cast<void *>(allocation->getGpuAddress()));
+        allocData = this->getSvmAllocData(reinterpret_cast<void *>(allocation->getGpuAddress()));
     }
     if (allocData) {
         bool argWasUncacheable = privateState.isArgUncached[argIndex];
@@ -831,7 +870,7 @@ ze_result_t KernelImp::setArgBuffer(uint32_t argIndex, size_t argSize, const voi
         return ZE_RESULT_SUCCESS;
     }
 
-    auto allocData = svmAllocsManager->getSVMAlloc(requestedAddress);
+    auto allocData = this->getSvmAllocData(requestedAddress);
     if (recordNamesRequestedAddress && allocData && allocData->existedAtCounter(requestedAddress, argInfo.allocIdMemoryManagerCounter)) {
         argInfo.allocIdMemoryManagerCounter = allocationsCounter;
         return ZE_RESULT_SUCCESS;

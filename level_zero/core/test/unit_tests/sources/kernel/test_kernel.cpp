@@ -303,6 +303,72 @@ struct MockKernelWithCallTracking : Mock<::L0::KernelImp> {
 
 using SetKernelArgCacheTest = Test<ModuleFixture>;
 
+struct MockKernelRecordingSvmContainerLock : Mock<::L0::KernelImp> {
+    using Mock<::L0::KernelImp>::Mock;
+
+    using ::L0::KernelImp::privateState;
+    using ::L0::KernelImp::svmAllocsContainerReadLock;
+
+    ze_result_t setArgumentValue(uint32_t argIndex, size_t argSize, const void *pArgValue) override {
+        svmContainerLockedPerArgument.push_back(this->svmAllocsContainerReadLock != nullptr && this->svmAllocsContainerReadLock->owns_lock());
+        if (argIndex == failingArgIndex) {
+            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+        }
+        if (argIndex != 0u) {
+            return ZE_RESULT_SUCCESS;
+        }
+        return KernelImp::setArgumentValue(argIndex, argSize, pArgValue);
+    }
+
+    std::vector<bool> svmContainerLockedPerArgument;
+    uint32_t failingArgIndex = std::numeric_limits<uint32_t>::max();
+};
+
+TEST_F(SetKernelArgCacheTest, givenUsmPointerArgumentWhenSetArgumentValuesThenEachArgumentIsSetUnderSvmContainerLockAndLockIsReleasedAfterwards) {
+    MockKernelRecordingSvmContainerLock mockKernel(device->getNEODevice()->getGmmHelper());
+    mockKernel.setModule(module.get());
+    ze_kernel_desc_t desc = {};
+    desc.pKernelName = kernelName.c_str();
+    mockKernel.initialize(&desc);
+
+    const auto argCount = mockKernel.getImmutableData()->getDescriptor().payloadMappings.explicitArgs.size();
+    ASSERT_LT(0u, argCount);
+    ASSERT_TRUE(mockKernel.getImmutableData()->getDescriptor().payloadMappings.explicitArgs[0].is<NEO::ArgDescriptor::argTPointer>());
+
+    auto svmAllocsManager = device->getDriverHandle()->getSvmAllocsManager();
+    auto svmAllocation = svmAllocsManager->createSVMAlloc(4096, NEO::SVMAllocsManager::SvmAllocationProperties{}, context->rootDeviceIndices, context->deviceBitfields);
+    ASSERT_NE(nullptr, svmAllocation);
+    std::vector<void *> arguments(argCount, &svmAllocation);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, mockKernel.setArgumentValues(arguments.data()));
+
+    EXPECT_EQ(std::vector<bool>(argCount, true), mockKernel.svmContainerLockedPerArgument);
+    EXPECT_EQ(nullptr, mockKernel.svmAllocsContainerReadLock);
+    EXPECT_EQ(svmAllocation, mockKernel.privateState.kernelArgInfos[0].value);
+    EXPECT_EQ(svmAllocsManager->getSVMAlloc(svmAllocation)->getAllocId(), mockKernel.privateState.kernelArgInfos[0].allocId);
+
+    svmAllocsManager->freeSVMAlloc(svmAllocation);
+}
+
+TEST_F(SetKernelArgCacheTest, givenFailingArgumentWhenSetArgumentValuesThenErrorIsReturnedRemainingArgumentsAreSkippedAndSvmContainerLockIsReleased) {
+    MockKernelRecordingSvmContainerLock mockKernel(device->getNEODevice()->getGmmHelper());
+    mockKernel.setModule(module.get());
+    ze_kernel_desc_t desc = {};
+    desc.pKernelName = kernelName.c_str();
+    mockKernel.initialize(&desc);
+    mockKernel.failingArgIndex = 0u;
+
+    const auto argCount = mockKernel.getImmutableData()->getDescriptor().payloadMappings.explicitArgs.size();
+    ASSERT_LT(0u, argCount);
+    void *usmPointer = nullptr;
+    std::vector<void *> arguments(argCount, &usmPointer);
+
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, mockKernel.setArgumentValues(arguments.data()));
+
+    EXPECT_EQ(std::vector<bool>{true}, mockKernel.svmContainerLockedPerArgument);
+    EXPECT_EQ(nullptr, mockKernel.svmAllocsContainerReadLock);
+}
+
 TEST_F(SetKernelArgCacheTest, givenPooledBufferArgumentWhenChunkIsReallocatedAtSameAddressThenSetArgBufferWithAllocIsCalledAgain) {
     DebugManagerStateRestore restorer;
     NEO::debugManager.flags.EnableUsmAllocationPoolManager.set(0);

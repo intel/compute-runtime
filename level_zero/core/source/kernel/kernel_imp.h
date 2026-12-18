@@ -19,6 +19,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <shared_mutex>
 #include <vector>
 
 namespace NEO {
@@ -57,6 +58,7 @@ struct KernelImp : Kernel {
     ze_result_t getProperties(ze_kernel_properties_t *pKernelProperties) override;
 
     ze_result_t setArgumentValue(uint32_t argIndex, size_t argSize, const void *pArgValue) override;
+    ze_result_t setArgumentValues(void **arguments);
 
     void setGroupCount(uint32_t groupCountX, uint32_t groupCountY, uint32_t groupCountZ) override;
     void patchRegionParams(const CmdListKernelLaunchParams &launchParams, const ze_group_count_t &threadGroupDimensions) override;
@@ -268,12 +270,14 @@ struct KernelImp : Kernel {
     std::span<uint8_t> getCrossThreadDataSpan() { return privateState.crossThreadData; }
     std::span<uint8_t> getSurfaceStateHeapDataSpan() { return privateState.surfaceStateHeapData; }
     std::span<uint8_t> getDynamicStateHeapDataSpan() { return privateState.dynamicStateHeapData; }
+    NEO::SvmAllocationData *getSvmAllocData(const void *ptr) const;
 
     Module *module = nullptr;
 
     std::unique_ptr<KernelSharedState> ownedSharedState = nullptr;
     KernelSharedState *sharedState = nullptr;
     KernelMutableState privateState{};
+    const std::shared_lock<std::shared_mutex> *svmAllocsContainerReadLock = nullptr;
 };
 
 } // namespace L0

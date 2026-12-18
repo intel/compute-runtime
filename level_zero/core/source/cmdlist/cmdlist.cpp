@@ -512,33 +512,7 @@ ze_result_t CommandList::setKernelState(Kernel *kernel, const ze_group_size_t gr
         return ZE_RESULT_ERROR_INVALID_NULL_POINTER;
     }
 
-    auto lock = static_cast<KernelImp *>(kernel)->getParentModule().getDevice()->getDriverHandle()->getSvmAllocsManager()->obtainReadContainerLock();
-
-    for (auto i = 0u; i < args.size(); i++) {
-
-        auto &arg = args[i];
-        auto argSize = sizeof(void *);
-        auto argValue = arguments[i];
-
-        switch (arg.type) {
-        case NEO::ArgDescriptor::argTPointer:
-            if (arg.getTraits().getAddressQualifier() == NEO::KernelArgMetadata::AddrLocal) {
-                argSize = *reinterpret_cast<const size_t *>(argValue);
-                argValue = nullptr;
-            }
-            break;
-        case NEO::ArgDescriptor::argTValue:
-            argSize = std::numeric_limits<size_t>::max();
-            break;
-        default:
-            break;
-        }
-        result = kernel->setArgumentValue(i, argSize, argValue);
-        if (result != ZE_RESULT_SUCCESS) {
-            return result;
-        }
-    }
-    return ZE_RESULT_SUCCESS;
+    return static_cast<KernelImp *>(kernel)->setArgumentValues(arguments);
 }
 
 bool CommandList::isKernelStateArgumentSizeValid(const NEO::ArgDescriptor &argDescriptor, size_t argSize) {

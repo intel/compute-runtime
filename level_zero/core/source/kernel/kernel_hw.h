@@ -50,7 +50,7 @@ struct KernelHw : public KernelImp {
         size_t bufferSizeForSsh = alloc->getUnderlyingBufferSize();
         // If the allocation is part of a mapped virtual range, then set size to maximum to allow for access across multiple virtual ranges.
         Device *device = module->getDevice();
-        auto allocData = device->getDriverHandle()->getSvmAllocsManager()->getSVMAlloc(reinterpret_cast<void *>(alloc->getGpuAddress()));
+        auto allocData = this->getSvmAllocData(reinterpret_cast<void *>(alloc->getGpuAddress()));
 
         const auto &rootDeviceEnvironment = device->getNEODevice()->getRootDeviceEnvironment();
         auto &gfxCoreHelper = device->getNEODevice()->getGfxCoreHelper();

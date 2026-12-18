@@ -1600,8 +1600,8 @@ std::unique_lock<std::mutex> SVMAllocsManager::obtainOwnership() {
     return std::unique_lock<std::mutex>(mtxForIndirectAccess);
 }
 
-SVMAllocsManager::ContainerReadLockTypeRAIIHelper SVMAllocsManager::obtainReadContainerLock() {
-    return ContainerReadLockTypeRAIIHelper(*this);
+SVMAllocsManager::ContainerReadLockType SVMAllocsManager::obtainReadContainerLock() {
+    return ContainerReadLockType(mtx);
 }
 
 void SVMAllocsManager::insertSVMAlloc(void *svmPtr, const SvmAllocationData &allocData) {

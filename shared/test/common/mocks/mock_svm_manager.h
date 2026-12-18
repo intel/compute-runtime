@@ -19,7 +19,6 @@
 namespace NEO {
 struct MockSVMAllocsManager : public SVMAllocsManager {
   public:
-    using SVMAllocsManager::containerLockedById;
     using SVMAllocsManager::deferFreeInFlight;
     using SVMAllocsManager::freeSVMData;
     using SVMAllocsManager::initUsmAllocationsCache;

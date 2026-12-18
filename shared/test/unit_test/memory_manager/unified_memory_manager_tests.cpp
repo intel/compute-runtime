@@ -282,6 +282,26 @@ TEST_F(SVMLocalMemoryAllocatorTest, whenPointerWithOffsetPassedThenProperDataRet
     svmManager->freeSVMAlloc(ptr, true);
 }
 
+TEST_F(SVMLocalMemoryAllocatorTest, givenReadContainerLockHeldWhenGettingSvmAllocWithHeldLockThenSameDataAsWithoutLockIsReturned) {
+    std::unique_ptr<UltDeviceFactory> deviceFactory(new UltDeviceFactory(1, 2));
+    auto device = deviceFactory->rootDevices[0];
+    auto svmManager = std::make_unique<MockSVMAllocsManager>(device->getMemoryManager());
+
+    UnifiedMemoryProperties unifiedMemoryProperties(InternalMemoryType::deviceUnifiedMemory, 1, rootDeviceIndices, deviceBitfields);
+    unifiedMemoryProperties.device = device;
+
+    auto ptr = svmManager->createUnifiedMemoryAllocation(4096, unifiedMemoryProperties);
+    ASSERT_NE(nullptr, ptr);
+    auto expectedAllocData = svmManager->getSVMAlloc(ptr);
+    ASSERT_NE(nullptr, expectedAllocData);
+    {
+        const auto lock = svmManager->obtainReadContainerLock();
+        EXPECT_TRUE(lock.owns_lock());
+        EXPECT_EQ(expectedAllocData, svmManager->getSVMAllocWithHeldLock(ptrOffset(ptr, 4u), lock));
+    }
+    svmManager->freeSVMAlloc(ptr, true);
+}
+
 TEST_F(SVMLocalMemoryAllocatorTest, whenMultiplePointerWithOffsetPassedThenProperDataRetrieved) {
 
     std::unique_ptr<UltDeviceFactory> deviceFactory(new UltDeviceFactory(1, 2));
