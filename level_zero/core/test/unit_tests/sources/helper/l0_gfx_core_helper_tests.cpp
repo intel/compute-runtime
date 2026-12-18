@@ -1350,7 +1350,7 @@ HWTEST2_F(L0GfxCoreHelperTest, GivenL0GfxCoreHelperWhenGettingSupportedCustomOpe
     EXPECT_EQ(0u, l0GfxCoreHelper.getSupportedCustomOperations2());
 }
 
-HWTEST2_F(L0GfxCoreHelperTest, givenL0GfxCoreHelperBeforeXe3pWhenAskingForOutOfOrderImmediateCopyOffloadSupportThenReturnFalse, IsAtMostXe3Core) {
+HWTEST2_F(L0GfxCoreHelperTest, givenL0GfxCoreHelperBeforeXe3WhenAskingForOutOfOrderImmediateCopyOffloadSupportThenReturnFalse, IsAtMostXe2HpgCore) {
     MockExecutionEnvironment executionEnvironment;
     auto &rootDeviceEnvironment = *executionEnvironment.rootDeviceEnvironments[0].get();
     auto &l0GfxCoreHelper = rootDeviceEnvironment.getHelper<L0GfxCoreHelper>();
@@ -1358,7 +1358,7 @@ HWTEST2_F(L0GfxCoreHelperTest, givenL0GfxCoreHelperBeforeXe3pWhenAskingForOutOfO
     EXPECT_FALSE(l0GfxCoreHelper.isCopyOffloadForOutOfOrderImmediateCmdListSupported());
 }
 
-HWTEST2_F(L0GfxCoreHelperTest, givenL0GfxCoreHelperFromXe3pWhenAskingForOutOfOrderImmediateCopyOffloadSupportThenReturnTrue, IsAtLeastXe3pCore) {
+HWTEST2_F(L0GfxCoreHelperTest, givenL0GfxCoreHelperFromXe3WhenAskingForOutOfOrderImmediateCopyOffloadSupportThenReturnTrue, IsAtLeastXe3Core) {
     MockExecutionEnvironment executionEnvironment;
     auto &rootDeviceEnvironment = *executionEnvironment.rootDeviceEnvironments[0].get();
     auto &l0GfxCoreHelper = rootDeviceEnvironment.getHelper<L0GfxCoreHelper>();

@@ -700,7 +700,7 @@ HWTEST2_F(CopyOffloadInOrderTests, givenDualStreamCopyOffloadWhenCopyEngineNotRe
     EXPECT_EQ(20u, copyCsr->latestWaitForCompletionWithTimeoutTaskCount.load());
 }
 
-HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderImmediateCmdListWithCopyOffloadHintWhenCreatingThenEnableCopyOffload, IsAtLeastXe3pCore) {
+HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderImmediateCmdListWithCopyOffloadHintWhenCreatingThenEnableCopyOffload, IsAtLeastXe3Core) {
     NEO::debugManager.flags.ForceCopyOperationOffloadForComputeCmdList.set(-1);
 
     ASSERT_TRUE(device->getL0GfxCoreHelper().isCopyOffloadForOutOfOrderImmediateCmdListSupported());
@@ -741,7 +741,7 @@ HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderImmediateCmdListWithCopyOffloa
     zeCommandListDestroy(cmdListHandle);
 }
 
-HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWhenAppendingCopyThenUseCopyQueue, IsAtLeastXe3pCore) {
+HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWhenAppendingCopyThenUseCopyQueue, IsAtLeastXe3Core) {
     debugManager.flags.OverrideCopyOffloadMode.set(CopyOffloadModes::dualStream);
 
     auto immCmdList = createOutOfOrderImmCmdListWithOffload<FamilyType::gfxCoreFamily>();
@@ -767,7 +767,7 @@ HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWhenAppen
     context->freeMem(usmDevice);
 }
 
-HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWhenHostSynchronizeThenWaitOnBothCsrTaskCountsEvenWhenLastFlushWasCompute, IsAtLeastXe3pCore) {
+HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWhenHostSynchronizeThenWaitOnBothCsrTaskCountsEvenWhenLastFlushWasCompute, IsAtLeastXe3Core) {
     debugManager.flags.OverrideCopyOffloadMode.set(CopyOffloadModes::dualStream);
 
     auto immCmdList = createOutOfOrderImmCmdListWithOffload<FamilyType::gfxCoreFamily>();
@@ -798,7 +798,7 @@ HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWhenHostS
     EXPECT_EQ(20u, copyCsr->latestWaitForCompletionWithTimeoutTaskCount.load());
 }
 
-HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWhenSynchronizingAgainThenOnlyUnchangedTaskCountsAreSkipped, IsAtLeastXe3pCore) {
+HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWhenSynchronizingAgainThenOnlyUnchangedTaskCountsAreSkipped, IsAtLeastXe3Core) {
     debugManager.flags.OverrideCopyOffloadMode.set(CopyOffloadModes::dualStream);
     auto immCmdList = createOutOfOrderImmCmdListWithOffload<FamilyType::gfxCoreFamily>();
     ASSERT_NE(nullptr, immCmdList->cmdQImmediateCopyOffload[DualStreamCopyOffload::copyOffloadReadIndex]);
@@ -843,7 +843,7 @@ HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWhenSynch
     EXPECT_EQ(22u, copyCsr->latestWaitForCompletionWithTimeoutTaskCount.load());
 }
 
-HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWhenRepeatingBarriersThenNewCopyWorkRequiresAnotherBarrier, IsAtLeastXe3pCore) {
+HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWhenRepeatingBarriersThenNewCopyWorkRequiresAnotherBarrier, IsAtLeastXe3Core) {
     debugManager.flags.OverrideCopyOffloadMode.set(CopyOffloadModes::dualStream);
     auto immCmdList = createOutOfOrderImmCmdListWithOffload<FamilyType::gfxCoreFamily>();
     ASSERT_NE(nullptr, immCmdList->cmdQImmediateCopyOffload[DualStreamCopyOffload::copyOffloadReadIndex]);
@@ -877,7 +877,7 @@ HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWhenRepea
     context->freeMem(usmDevice);
 }
 
-HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWhenAppendingBarrierWithSignalEventThenOnlyCompletedWorkAllowsHostSignal, IsAtLeastXe3pCore) {
+HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWhenAppendingBarrierWithSignalEventThenOnlyCompletedWorkAllowsHostSignal, IsAtLeastXe3Core) {
     debugManager.flags.OverrideCopyOffloadMode.set(CopyOffloadModes::dualStream);
     auto immCmdList = createOutOfOrderImmCmdListWithOffload<FamilyType::gfxCoreFamily>();
     ASSERT_NE(nullptr, immCmdList->cmdQImmediateCopyOffload[DualStreamCopyOffload::copyOffloadReadIndex]);
@@ -927,7 +927,7 @@ HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWhenAppen
     context->freeMem(usmDevice);
 }
 
-HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWhenAppendBarrierThenBothEnginesWaitForEachOther, IsAtLeastXe3pCore) {
+HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWhenAppendBarrierThenBothEnginesWaitForEachOther, IsAtLeastXe3Core) {
     using MI_SEMAPHORE_WAIT = typename FamilyType::MI_SEMAPHORE_WAIT;
 
     debugManager.flags.OverrideCopyOffloadMode.set(CopyOffloadModes::dualStream);
@@ -1011,7 +1011,7 @@ HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWhenAppen
     context->freeMem(usmDevice);
 }
 
-HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWithoutPriorCopyWhenAppendBarrierThenOnlyCopyEngineWaitsForComputeEngine, IsAtLeastXe3pCore) {
+HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWithoutPriorCopyWhenAppendBarrierThenOnlyCopyEngineWaitsForComputeEngine, IsAtLeastXe3Core) {
     using MI_SEMAPHORE_WAIT = typename FamilyType::MI_SEMAPHORE_WAIT;
 
     debugManager.flags.OverrideCopyOffloadMode.set(CopyOffloadModes::dualStream);
@@ -1065,13 +1065,14 @@ HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWithoutPr
     EXPECT_TRUE(waitsOnComputeEngine);
 }
 
-HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWhenAppendBarrierThenSubmitToComputeAndCopyOffloadQueues, IsAtLeastXe3pCore) {
+HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWhenAppendBarrierThenSubmitToComputeAndCopyOffloadQueues, IsAtLeastXe3Core) {
     debugManager.flags.OverrideCopyOffloadMode.set(CopyOffloadModes::dualStream);
 
     auto immCmdList = createOutOfOrderImmCmdListWithOffload<FamilyType::gfxCoreFamily>();
     ASSERT_NE(nullptr, immCmdList->cmdQImmediateCopyOffload[DualStreamCopyOffload::copyOffloadReadIndex]);
     ASSERT_FALSE(immCmdList->isInOrderExecutionEnabled());
 
+    static_cast<UltCommandStreamReceiver<FamilyType> *>(immCmdList->getCsr(false))->taskCount = 1;
     immCmdList->cmdQImmediate->setTaskCount(1);
     const auto mainQueueTaskCount = immCmdList->cmdQImmediate->getTaskCount();
     const auto copyOffloadQueueTaskCount = immCmdList->cmdQImmediateCopyOffload[DualStreamCopyOffload::copyOffloadReadIndex]->getTaskCount();
@@ -1098,7 +1099,7 @@ HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWhenAppen
     EXPECT_TRUE(immCmdList->latestFlushIsDualCopyOffload);
 }
 
-HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWhenAppendBarrierWithSignalEventThenEventIsSignaledFromCopyOffloadQueue, IsAtLeastXe3pCore) {
+HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWhenAppendBarrierWithSignalEventThenEventIsSignaledFromCopyOffloadQueue, IsAtLeastXe3Core) {
     debugManager.flags.OverrideCopyOffloadMode.set(CopyOffloadModes::dualStream);
 
     auto immCmdList = createOutOfOrderImmCmdListWithOffload<FamilyType::gfxCoreFamily>();
@@ -1148,7 +1149,7 @@ HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWhenAppen
     EXPECT_EQ(mainCsr, event->getCsrForCacheFlush());
 }
 
-HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadAndNoWorkSinceLastBarrierWhenAppendBarrierWithTimestampEventThenSubmitOnlyToComputeQueue, IsAtLeastXe3pCore) {
+HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadAndNoWorkSinceLastBarrierWhenAppendBarrierWithTimestampEventThenSubmitOnlyToComputeQueue, IsAtLeastXe3Core) {
     debugManager.flags.OverrideCopyOffloadMode.set(CopyOffloadModes::dualStream);
 
     auto immCmdList = createOutOfOrderImmCmdListWithOffload<FamilyType::gfxCoreFamily>();
@@ -1205,7 +1206,7 @@ HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadAndNoWork
     EXPECT_EQ(immCmdList->cmdQImmediate->getTaskCount(), cleanupTaskCount);
 }
 
-HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadAndCompletedMainQueueWorkWhenAppendRedundantBarrierWithSignalEventThenNothingIsSubmittedAndEventIsCompletedOnHost, IsAtLeastXe3pCore) {
+HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadAndCompletedMainQueueWorkWhenAppendRedundantBarrierWithSignalEventThenNothingIsSubmittedAndEventIsCompletedOnHost, IsAtLeastXe3Core) {
     debugManager.flags.OverrideCopyOffloadMode.set(CopyOffloadModes::dualStream);
 
     auto immCmdList = createOutOfOrderImmCmdListWithOffload<FamilyType::gfxCoreFamily>();
@@ -1258,7 +1259,7 @@ HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadAndComple
     EXPECT_EQ(ZE_RESULT_SUCCESS, event->queryStatus(0));
 }
 
-HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWhenAppendBarrierThenWaitEventParametersFromCallerArePassedToBaseImplementation, IsAtLeastXe3pCore) {
+HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWhenAppendBarrierThenWaitEventParametersFromCallerArePassedToBaseImplementation, IsAtLeastXe3Core) {
     debugManager.flags.OverrideCopyOffloadMode.set(CopyOffloadModes::dualStream);
 
     auto immCmdList = createOutOfOrderImmCmdListWithOffload<FamilyType::gfxCoreFamily>();

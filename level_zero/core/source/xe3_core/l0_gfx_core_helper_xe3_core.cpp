@@ -27,5 +27,10 @@ uint32_t L0GfxCoreHelperHw<Family>::getGrfRegisterCount(uint32_t *regPtr) const 
     return (regPtr[4] & 0x1FF);
 }
 
+template <>
+bool L0GfxCoreHelperHw<Family>::isCopyOffloadForOutOfOrderImmediateCmdListSupported() const {
+    return true;
+}
+
 template class L0GfxCoreHelperHw<Family>;
 } // namespace L0
