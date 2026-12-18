@@ -81,6 +81,9 @@ CommandContainer::~CommandContainer() {
                 getHeapHelper()->storeHeapAllocation(deallocation);
             }
         }
+        for (auto replacedHeap : replacedHeaps) {
+            heapHelper->storeHeapAllocation(replacedHeap);
+        }
     }
 }
 
@@ -220,6 +223,13 @@ void CommandContainer::addToResidencyContainer(GraphicsAllocation *alloc) {
 void CommandContainer::clearResidencyContainer() {
     this->residencyContainer.clear();
     this->residencyContainerStamp = acquireResidencyContainerStamp();
+
+    // the submission that made the replaced heaps resident also updated their task counts,
+    // so they can only be reused once it completed
+    for (auto replacedHeap : this->replacedHeaps) {
+        getHeapHelper()->storeHeapAllocation(replacedHeap);
+    }
+    this->replacedHeaps.clear();
 }
 
 bool CommandContainer::swapStreams() {
@@ -403,7 +413,10 @@ void CommandContainer::createAndAssignNewHeap(HeapType heapType, size_t size) {
     auto newBase = indirectHeap->getHeapGpuBase();
     addToResidencyContainer(newAlloc);
     if (this->immediateCmdListCsr) {
-        this->storeAllocationAndFlushTagUpdate(oldAlloc);
+        // commands appended since the last submission may use the old heap: keep it resident
+        // for the pending submission, and only recycle it after that has been flushed
+        addToResidencyContainer(oldAlloc);
+        this->replacedHeaps.push_back(oldAlloc);
     } else {
         getDeallocationContainer().push_back(oldAlloc);
     }
@@ -825,6 +838,11 @@ GraphicsAllocation *CommandContainer::findGraphicsAllocationForCpuAddress(void *
     for (auto *deallocation : deallocationContainer) {
         if (containsCpuAddress(deallocation)) {
             return deallocation;
+        }
+    }
+    for (auto *replacedHeap : replacedHeaps) {
+        if (containsCpuAddress(replacedHeap)) {
+            return replacedHeap;
         }
     }
 

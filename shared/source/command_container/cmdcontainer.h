@@ -261,6 +261,9 @@ class CommandContainer : public NonCopyableAndNonMovableClass {
     CmdBufferContainer cmdBufferAllocations;
     ResidencyContainer residencyContainer;
     std::vector<GraphicsAllocation *> deallocationContainer;
+    // heaps of an immediate command list replaced since its last submission, which commands
+    // in the pending submission may still use: recycled once that submission was flushed
+    std::vector<GraphicsAllocation *> replacedHeaps;
     HeapContainer sshAllocations;
 
     HeapReserveData dynamicStateHeapReserveData;
