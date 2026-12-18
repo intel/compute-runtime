@@ -23,6 +23,7 @@
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/stream_capture.h"
 #include "shared/test/common/libult/ult_command_stream_receiver.h"
+#include "shared/test/common/mocks/mock_bindless_heaps_helper.h"
 #include "shared/test/common/mocks/mock_command_stream_receiver.h"
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/mocks/mock_direct_submission_hw.h"
@@ -183,6 +184,158 @@ HWTEST_F(CommandListExecuteImmediate, whenExecutingCommandListImmediateWithFlush
     auto &commandListImmediate = static_cast<MockCommandListImmediate<FamilyType::gfxCoreFamily> &>(*commandList);
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, commandListImmediate.executeCommandListImmediateWithFlushTask(false, false, false, NEO::AppendOperations::nonKernel, false, false, nullptr, nullptr));
+}
+
+HWTEST2_F(CommandListExecuteImmediate, givenHeaplessWhenExecutingCommandListImmediateWithFlushTaskThenSuccessIsReturned, IsHeaplessRequired) {
+
+    std::unique_ptr<L0::CommandList> commandList;
+    const ze_command_queue_desc_t desc = {};
+    ze_result_t returnValue;
+    commandList.reset(CommandList::createImmediate(device, &desc, false, NEO::EngineGroupType::renderCompute, returnValue));
+    auto &commandListImmediate = static_cast<MockCommandListImmediate<FamilyType::gfxCoreFamily> &>(*commandList);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandListImmediate.executeCommandListImmediateWithFlushTask(false, false, false, NEO::AppendOperations::kernel, false, false, nullptr, nullptr));
+}
+
+HWTEST2_F(CommandListExecuteImmediate, givenHeaplessAndRegisterInstructionCacheFlushWhenExecutingCommandListImmediateWithFlushTaskThenSuccessIsReturned, IsHeaplessRequired) {
+
+    using PIPE_CONTROL = typename FamilyType::PIPE_CONTROL;
+
+    ze_command_queue_desc_t desc = {};
+
+    std::unique_ptr<L0::CommandList> commandList;
+    ze_result_t returnValue;
+    commandList.reset(CommandList::createImmediate(device, &desc, false, NEO::EngineGroupType::renderCompute, returnValue));
+    auto &commandListImmediate = static_cast<MockCommandListImmediate<FamilyType::gfxCoreFamily> &>(*commandList);
+    commandListImmediate.getCsr(false)->registerInstructionCacheFlush();
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandListImmediate.executeCommandListImmediateWithFlushTask(false, false, false, NEO::AppendOperations::kernel, false, false, nullptr, nullptr));
+
+    GenCmdList cmdList;
+    auto &commandStream = commandListImmediate.getCsr(false)->getCS();
+    FamilyType::Parse::parseCommandBuffer(cmdList, commandStream.getCpuBase(), commandStream.getUsed());
+    auto pipeControls = findAll<PIPE_CONTROL *>(cmdList.begin(), cmdList.end());
+    EXPECT_NE(0u, pipeControls.size());
+    bool instructionCacheFlushFound = false;
+
+    for (auto &cmd : pipeControls) {
+        auto pipeControl = reinterpret_cast<PIPE_CONTROL *>(*cmd);
+
+        if (pipeControl->getInstructionCacheInvalidateEnable() == true) {
+            instructionCacheFlushFound = true;
+        }
+    }
+
+    EXPECT_TRUE(instructionCacheFlushFound);
+    EXPECT_FALSE(commandListImmediate.getCsr(false)->isInstructionCacheFlushRequired());
+}
+
+HWTEST2_F(CommandListExecuteImmediate, givenHeaplessAndStateCacheDirtyWhenExecutingCommandListImmediateWithFlushTaskThenSuccessIsReturned, IsHeaplessRequired) {
+
+    using PIPE_CONTROL = typename FamilyType::PIPE_CONTROL;
+
+    std::unique_ptr<L0::CommandList> commandList;
+    const ze_command_queue_desc_t desc = {};
+    ze_result_t returnValue;
+    commandList.reset(CommandList::createImmediate(device, &desc, false, NEO::EngineGroupType::renderCompute, returnValue));
+    auto &commandListImmediate = static_cast<MockCommandListImmediate<FamilyType::gfxCoreFamily> &>(*commandList);
+
+    auto csr = commandListImmediate.getCsr(false);
+    auto contextId = csr->getOsContext().getContextId();
+    auto bindlessHeapHelper = new MockBindlesHeapsHelper(neoDevice, false);
+    bindlessHeapHelper->stateCacheDirtyForContext.at(contextId) = true;
+    ASSERT_TRUE(bindlessHeapHelper->getStateDirtyForContext(contextId));
+    neoDevice->getExecutionEnvironment()->rootDeviceEnvironments[neoDevice->getRootDeviceIndex()]->bindlessHeapsHelper.reset(bindlessHeapHelper);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandListImmediate.executeCommandListImmediateWithFlushTask(false, false, false, NEO::AppendOperations::kernel, false, false, nullptr, nullptr));
+
+    GenCmdList cmdList;
+    auto &commandStream = commandListImmediate.getCsr(false)->getCS();
+    FamilyType::Parse::parseCommandBuffer(cmdList, commandStream.getCpuBase(), commandStream.getUsed());
+    auto pipeControls = findAll<PIPE_CONTROL *>(cmdList.begin(), cmdList.end());
+    EXPECT_NE(0u, pipeControls.size());
+    bool stateCacheFlushFound = false;
+
+    for (auto &cmd : pipeControls) {
+        auto pipeControl = reinterpret_cast<PIPE_CONTROL *>(*cmd);
+
+        if (pipeControl->getStateCacheInvalidationEnable() == true) {
+            stateCacheFlushFound = true;
+        }
+    }
+
+    EXPECT_TRUE(stateCacheFlushFound);
+    EXPECT_FALSE(bindlessHeapHelper->getStateDirtyForContext(contextId));
+}
+
+HWTEST2_F(CommandListExecuteImmediate, givenStreamStatesUnsupportedAndDirtyStatesWhenHandleHeapsAndResidencyForImmediateRegularTaskIsCalledThenStatesHaveNotChanged, IsAtLeastXe3pCore) {
+
+    std::unique_ptr<L0::CommandList> commandList;
+    const ze_command_queue_desc_t desc = {};
+
+    ze_result_t returnValue;
+    constexpr bool streamStatesSupported = false;
+    {
+        void *sshCpuBaseAddress = nullptr;
+        commandList.reset(CommandList::createImmediate(device, &desc, false, NEO::EngineGroupType::renderCompute, returnValue));
+        auto &commandListImmediate = static_cast<MockCommandListImmediate<FamilyType::gfxCoreFamily> &>(*commandList);
+        commandListImmediate.cmdListHeapAddressModel = HeapAddressModel::globalStateless;
+        commandListImmediate.getCsr(false)->createGlobalStatelessHeap();
+
+        commandListImmediate.requiredStreamState.stateBaseAddress.surfaceStateBaseAddress.isDirty = true;
+        commandListImmediate.template handleHeapsAndResidencyForImmediateRegularTask<streamStatesSupported>(sshCpuBaseAddress);
+        EXPECT_TRUE(commandListImmediate.requiredStreamState.stateBaseAddress.surfaceStateBaseAddress.isDirty);
+    }
+    {
+
+        void *sshCpuBaseAddress = nullptr;
+        commandList.reset(CommandList::createImmediate(device, &desc, false, NEO::EngineGroupType::renderCompute, returnValue));
+        auto &commandListImmediate = static_cast<MockCommandListImmediate<FamilyType::gfxCoreFamily> &>(*commandList);
+        commandListImmediate.cmdListHeapAddressModel = HeapAddressModel::globalBindless;
+        commandListImmediate.immediateCmdListHeapSharing = true;
+        commandListImmediate.dynamicHeapRequired = true;
+        auto &commandContainer = commandListImmediate.commandContainer;
+        NEO::MockGraphicsAllocation mockHeapAllocation;
+        commandContainer.getSurfaceStateHeapReserve().indirectHeapReservation->replaceGraphicsAllocation(&mockHeapAllocation);
+        commandContainer.getDynamicStateHeapReserve().indirectHeapReservation->replaceGraphicsAllocation(&mockHeapAllocation);
+        commandListImmediate.requiredStreamState.stateBaseAddress.bindingTablePoolBaseAddress.isDirty = true;
+        commandListImmediate.requiredStreamState.stateBaseAddress.dynamicStateBaseAddress.isDirty = true;
+        commandListImmediate.template handleHeapsAndResidencyForImmediateRegularTask<streamStatesSupported>(sshCpuBaseAddress);
+        EXPECT_TRUE(commandListImmediate.requiredStreamState.stateBaseAddress.bindingTablePoolBaseAddress.isDirty);
+        EXPECT_TRUE(commandListImmediate.requiredStreamState.stateBaseAddress.dynamicStateBaseAddress.isDirty);
+    }
+    {
+
+        void *sshCpuBaseAddress = nullptr;
+        commandList.reset(CommandList::createImmediate(device, &desc, false, NEO::EngineGroupType::renderCompute, returnValue));
+        auto &commandListImmediate = static_cast<MockCommandListImmediate<FamilyType::gfxCoreFamily> &>(*commandList);
+        commandListImmediate.cmdListHeapAddressModel = HeapAddressModel::privateHeaps;
+        commandListImmediate.immediateCmdListHeapSharing = false;
+        commandListImmediate.dynamicHeapRequired = true;
+        auto &commandContainer = commandListImmediate.commandContainer;
+
+        NEO::MockGraphicsAllocation mockSshAllocation;
+        NEO::MockGraphicsAllocation mockDshAllocation;
+        NEO::ReservedIndirectHeap reservedSsh(&mockSshAllocation);
+        NEO::ReservedIndirectHeap reservedDsh(&mockDshAllocation);
+        auto sshHeapPtr = &reservedSsh;
+        auto dshHeapPtr = &reservedDsh;
+        constexpr size_t alignment = 64;
+        HeapReserveArguments sshReserveArgs = {sshHeapPtr, 0, alignment};
+        HeapReserveArguments dshReserveArgs = {dshHeapPtr, 0, alignment};
+        class MockCommandContainer : public CommandContainer {
+          public:
+            using CommandContainer::reserveSpaceForDispatch;
+        };
+        bool dshSupport = true;
+        static_cast<MockCommandContainer *>(&commandContainer)->reserveSpaceForDispatch(sshReserveArgs, dshReserveArgs, dshSupport);
+
+        commandListImmediate.requiredStreamState.stateBaseAddress.bindingTablePoolBaseAddress.isDirty = true;
+        commandListImmediate.requiredStreamState.stateBaseAddress.dynamicStateBaseAddress.isDirty = true;
+        commandListImmediate.template handleHeapsAndResidencyForImmediateRegularTask<streamStatesSupported>(sshCpuBaseAddress);
+        EXPECT_TRUE(commandListImmediate.requiredStreamState.stateBaseAddress.bindingTablePoolBaseAddress.isDirty);
+        EXPECT_TRUE(commandListImmediate.requiredStreamState.stateBaseAddress.dynamicStateBaseAddress.isDirty);
+    }
 }
 
 HWTEST_F(CommandListExecuteImmediate, whenExecutingCommandListImmediateWithFlushTaskWithMemAdvicesThenMemAdvicesAreDispatchedAndSuccessIsReturned) {

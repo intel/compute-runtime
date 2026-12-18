@@ -40,6 +40,7 @@
 #include "shared/test/common/mocks/mock_graphics_allocation.h"
 #include "shared/test/common/mocks/mock_memory_operations_handler.h"
 #include "shared/test/common/mocks/mock_product_helper.h"
+#include "shared/test/common/test_macros/heapless_matchers.h"
 #include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/core/source/cmdqueue/cmdqueue_cmdlist_execution_context.h"
@@ -860,6 +861,70 @@ HWTEST_F(CommandQueueIndirectAllocations, givenCtxWitNohIndirectAccessWhenExecut
     ctx.hasIndirectAccess = false;
     ctx.isDispatchTaskCountPostSyncRequired = false;
     commandQueue->executeCommandListsRegular(ctx, 1, &cmdListHandle, nullptr);
+    EXPECT_EQ(commandQueue->handleIndirectAllocationResidencyCalledTimes, 0u);
+    commandQueue->destroy();
+}
+
+HWTEST2_F(CommandQueueIndirectAllocations, givenCtxWithIndirectAccessAndHeaplessWhenExecutingCommandListImmediateWithFlushTaskThenHandleIndirectAccessCalled, IsHeaplessRequired) {
+
+    ze_command_queue_desc_t desc = {};
+    auto csr = neoDevice->getDefaultEngine().commandStreamReceiver;
+    auto commandQueue = new MockCommandQueueHandleIndirectAllocs<FamilyType::gfxCoreFamily>(device, csr, &desc);
+    commandQueue->initialize(false, false, false);
+
+    ze_result_t returnValue;
+    std::unique_ptr<L0::CommandList> commandList(CommandList::create(device, NEO::EngineGroupType::compute, 0u, returnValue, false));
+    auto cmdListHandle = commandList->toHandle();
+    commandList->close();
+
+    CommandListExecutionInternalOptions internalOptions = {};
+    auto ctx = CommandListExecutionContext{&cmdListHandle,
+                                           1,
+                                           csr->getPreemptionMode(),
+                                           device,
+                                           csr->getScratchSpaceController(),
+                                           csr->getGlobalStatelessHeapAllocation(),
+                                           internalOptions,
+                                           false,
+                                           csr->isProgramActivePartitionConfigRequired(),
+                                           false};
+
+    ctx.hasIndirectAccess = true;
+    ctx.isDispatchTaskCountPostSyncRequired = false;
+    ctx.pipelineCmdsDispatch = false;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandQueue->executeCommandListsRegularHeapless(ctx, 1, &cmdListHandle, nullptr));
+    EXPECT_EQ(commandQueue->handleIndirectAllocationResidencyCalledTimes, 1u);
+    commandQueue->destroy();
+}
+
+HWTEST2_F(CommandQueueIndirectAllocations, givenCtxWithNoIndirectAccessAndHeaplessWhenExecutingCommandListImmediateWithFlushTaskThenHandleIndirectAccessNotCalled, IsHeaplessRequired) {
+
+    ze_command_queue_desc_t desc = {};
+    auto csr = neoDevice->getDefaultEngine().commandStreamReceiver;
+    auto commandQueue = new MockCommandQueueHandleIndirectAllocs<FamilyType::gfxCoreFamily>(device, csr, &desc);
+    commandQueue->initialize(false, false, false);
+
+    ze_result_t returnValue;
+    std::unique_ptr<L0::CommandList> commandList(CommandList::create(device, NEO::EngineGroupType::compute, 0u, returnValue, false));
+    commandList->close();
+    auto cmdListHandle = commandList.get()->toHandle();
+
+    CommandListExecutionInternalOptions internalOptions = {};
+    auto ctx = CommandListExecutionContext{&cmdListHandle,
+                                           1,
+                                           csr->getPreemptionMode(),
+                                           device,
+                                           csr->getScratchSpaceController(),
+                                           csr->getGlobalStatelessHeapAllocation(),
+                                           internalOptions,
+                                           false,
+                                           csr->isProgramActivePartitionConfigRequired(),
+                                           false};
+
+    ctx.hasIndirectAccess = false;
+    ctx.isDispatchTaskCountPostSyncRequired = false;
+    ctx.pipelineCmdsDispatch = false;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandQueue->executeCommandListsRegularHeapless(ctx, 1, &cmdListHandle, nullptr));
     EXPECT_EQ(commandQueue->handleIndirectAllocationResidencyCalledTimes, 0u);
     commandQueue->destroy();
 }
