@@ -291,6 +291,8 @@ bool verifyExtensionDefinition(std::vector<zes_driver_extension_properties_t> &e
         {ZES_DEVICE_INDEX_EXT_NAME, ZES_DEVICE_INDEX_EXT_VERSION_CURRENT},
         {ZES_DEVICE_GPU_TOPOLOGY_EXT_NAME, ZES_DEVICE_GPU_TOPOLOGY_EXT_VERSION_CURRENT},
         {ZES_DEVICE_SOC_UID_EXT_NAME, ZES_DEVICE_SOC_UID_EXT_VERSION_CURRENT},
+        {ZES_DEVICE_PAGE_OFFLINE_EXT_NAME, ZES_DEVICE_PAGE_OFFLINE_EXT_VERSION_CURRENT},
+        {ZES_DEVICE_RAS_CPER_ON_QUERY_EXT_NAME, ZES_DEVICE_RAS_CPER_ON_QUERY_EXT_VERSION_CURRENT},
         {ZES_INTEL_DRIVER_NAME_EXP_PROPERTY_NAME, ZES_INTEL_DRIVER_NAME_EXP_PROPERTIES_VERSION_CURRENT},
         {ZES_INTEL_FREQ_THROTTLE_REASON_EXP_NAME, ZES_INTEL_FREQ_THROTTLE_REASON_EXP_VERSION_CURRENT},
         {ZES_INTEL_MEMORY_PAGE_OFFLINE_EXP_NAME, ZES_INTEL_MEMORY_PAGE_OFFLINE_EXP_VERSION_CURRENT},
@@ -522,7 +524,7 @@ TEST_F(SysmanDriverHandleTest, GivenNeitherInitFlagSetWhenCallingGetDriverProper
 TEST_F(SysmanDriverHandleTest, GivenSysmanOnlyInitWhenCallingGetApiVersionEntrypointThenExpectedVersionIsReturned) {
     zes_api_version_t version = {};
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesDriverGetApiVersion(driverHandle->toHandle(), &version));
-    EXPECT_EQ(ZES_API_VERSION_1_21, version);
+    EXPECT_EQ(ZES_API_VERSION_1_22, version);
 }
 
 TEST_F(SysmanDriverHandleTest, GivenSysmanInitFromCoreWhenCallingGetApiVersionEntrypointThenUnsupportedFeatureIsReturned) {

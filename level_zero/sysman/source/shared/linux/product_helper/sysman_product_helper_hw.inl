@@ -150,8 +150,10 @@ ze_result_t SysmanProductHelperHw<gfxProduct>::getMemoryBandwidth(zes_mem_bandwi
 }
 
 template <PRODUCT_FAMILY gfxProduct>
-ze_result_t SysmanProductHelperHw<gfxProduct>::getMemoryBandwidthSampleProperties(zes_intel_mem_bandwidth_sample_properties_exp_t *pProperties) {
-    return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+void SysmanProductHelperHw<gfxProduct>::getMemoryBandwidthSampleProperties(zes_mem_bandwidth_sample_properties_t *pProperties) {
+    pProperties->sampleSize = 0;
+    pProperties->minSampleIntervalUs = 0;
+    pProperties->maxSampleIntervalUs = 0;
 }
 
 template <PRODUCT_FAMILY gfxProduct>
@@ -160,7 +162,7 @@ ze_result_t SysmanProductHelperHw<gfxProduct>::getMemoryBandwidthSample(LinuxSys
 }
 
 template <PRODUCT_FAMILY gfxProduct>
-ze_result_t SysmanProductHelperHw<gfxProduct>::calculateMemoryBandwidthFromSamples(LinuxSysmanImp *pLinuxSysmanImp, uint32_t subdeviceId, size_t sampleSize, const void *pSampleStart, const void *pSampleEnd, zes_intel_mem_bandwidth_exp_t *pBandwidth) {
+ze_result_t SysmanProductHelperHw<gfxProduct>::calculateMemoryBandwidthFromSamples(LinuxSysmanImp *pLinuxSysmanImp, uint32_t subdeviceId, size_t sampleSize, const void *pSampleStart, const void *pSampleEnd, zes_mem_bandwidth_sample_result_t *pBandwidth) {
     return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
 }
 
@@ -394,12 +396,12 @@ RasInterfaceType SysmanProductHelperHw<gfxProduct>::getHbmRasUtilInterface() {
 }
 
 template <PRODUCT_FAMILY gfxProduct>
-ze_result_t SysmanProductHelperHw<gfxProduct>::getRasCperOnQuery(SysFsAccessInterface *pSysFsAccess, ze_bool_t *pEnabled) {
+ze_result_t SysmanProductHelperHw<gfxProduct>::getRasCperOnQueryExt(SysFsAccessInterface *pSysFsAccess, ze_bool_t *pEnabled) {
     return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
 }
 
 template <PRODUCT_FAMILY gfxProduct>
-ze_result_t SysmanProductHelperHw<gfxProduct>::setRasCperOnQuery(SysFsAccessInterface *pSysFsAccess, ze_bool_t enable) {
+ze_result_t SysmanProductHelperHw<gfxProduct>::setRasCperOnQueryExt(SysFsAccessInterface *pSysFsAccess, ze_bool_t enable) {
     return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
 }
 
@@ -589,7 +591,7 @@ ze_result_t SysmanProductHelperHw<gfxProduct>::memoryGetPageOfflineStateExp(SysF
 }
 
 template <PRODUCT_FAMILY gfxProduct>
-ze_result_t SysmanProductHelperHw<gfxProduct>::getMaxMemoryOfflinePages(SysFsAccessInterface *pSysFsAccess, uint32_t *pMaxOfflinePages) {
+ze_result_t SysmanProductHelperHw<gfxProduct>::getMaxMemoryOfflinePagesExp(SysFsAccessInterface *pSysFsAccess, uint32_t *pMaxOfflinePages) {
     return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
 }
 

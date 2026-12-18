@@ -723,7 +723,7 @@ RasInterfaceType SysmanProductHelperHw<gfxProduct>::getHbmRasUtilInterface() {
 }
 
 template <>
-ze_result_t SysmanProductHelperHw<gfxProduct>::getRasCperOnQuery(SysFsAccessInterface *pSysFsAccess, ze_bool_t *pEnabled) {
+ze_result_t SysmanProductHelperHw<gfxProduct>::getRasCperOnQueryExt(SysFsAccessInterface *pSysFsAccess, ze_bool_t *pEnabled) {
     uint32_t cperOnQuery = 0;
     ze_result_t result = pSysFsAccess->read(rasCperOnQueryFile, cperOnQuery);
     if (result != ZE_RESULT_SUCCESS) {
@@ -736,7 +736,7 @@ ze_result_t SysmanProductHelperHw<gfxProduct>::getRasCperOnQuery(SysFsAccessInte
 }
 
 template <>
-ze_result_t SysmanProductHelperHw<gfxProduct>::setRasCperOnQuery(SysFsAccessInterface *pSysFsAccess, ze_bool_t enable) {
+ze_result_t SysmanProductHelperHw<gfxProduct>::setRasCperOnQueryExt(SysFsAccessInterface *pSysFsAccess, ze_bool_t enable) {
     const uint64_t cperOnQuery = enable ? 1u : 0u;
     ze_result_t result = pSysFsAccess->write(rasCperOnQueryFile, cperOnQuery);
     if (result != ZE_RESULT_SUCCESS) {
@@ -1562,7 +1562,7 @@ ze_result_t SysmanProductHelperHw<gfxProduct>::getMemoryBandwidth(zes_mem_bandwi
 
 // The read request counters are 32 bits and the write request counters are 31 bits wide, and both wrap
 // around. The delta of a counter between two samples is right only if it wrapped around at most once.
-constexpr static double memoryBandwidthMaxSampleIntervalSeconds = 2.5;
+constexpr static uint64_t memoryBandwidthMaxSampleIntervalUs = 2500000u;
 constexpr static uint32_t memoryBandwidthWriteCounterMask = 0x7FFFFFFFu;
 constexpr static uint32_t memoryBandwidthSampleMagic = 0x5357424Du;
 constexpr static uint32_t memoryBandwidthSampleLayoutVersion = 1u;
@@ -1610,10 +1610,10 @@ static ze_result_t readMemoryBandwidthSampleCounters(const std::map<std::string,
 }
 
 template <>
-ze_result_t SysmanProductHelperHw<gfxProduct>::getMemoryBandwidthSampleProperties(zes_intel_mem_bandwidth_sample_properties_exp_t *pProperties) {
+void SysmanProductHelperHw<gfxProduct>::getMemoryBandwidthSampleProperties(zes_mem_bandwidth_sample_properties_t *pProperties) {
     pProperties->sampleSize = sizeof(MemoryBandwidthSample);
-    pProperties->maxSampleInterval = memoryBandwidthMaxSampleIntervalSeconds;
-    return ZE_RESULT_SUCCESS;
+    pProperties->minSampleIntervalUs = 0;
+    pProperties->maxSampleIntervalUs = memoryBandwidthMaxSampleIntervalUs;
 }
 
 template <>
@@ -1653,7 +1653,7 @@ ze_result_t SysmanProductHelperHw<gfxProduct>::getMemoryBandwidthSample(LinuxSys
 }
 
 template <>
-ze_result_t SysmanProductHelperHw<gfxProduct>::calculateMemoryBandwidthFromSamples(LinuxSysmanImp *pLinuxSysmanImp, uint32_t subdeviceId, size_t sampleSize, const void *pSampleStart, const void *pSampleEnd, zes_intel_mem_bandwidth_exp_t *pBandwidth) {
+ze_result_t SysmanProductHelperHw<gfxProduct>::calculateMemoryBandwidthFromSamples(LinuxSysmanImp *pLinuxSysmanImp, uint32_t subdeviceId, size_t sampleSize, const void *pSampleStart, const void *pSampleEnd, zes_mem_bandwidth_sample_result_t *pBandwidth) {
     if (sampleSize < sizeof(MemoryBandwidthSample)) {
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Sample size %zu is smaller than %zu, returning error:0x%x \n", NEO_FUNCTION_NAME, sampleSize, sizeof(MemoryBandwidthSample), ZE_RESULT_ERROR_INVALID_SIZE);
         return ZE_RESULT_ERROR_INVALID_SIZE;
@@ -1669,11 +1669,12 @@ ze_result_t SysmanProductHelperHw<gfxProduct>::calculateMemoryBandwidthFromSampl
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): The end sample is not after the start sample, returning error:0x%x \n", NEO_FUNCTION_NAME, ZE_RESULT_ERROR_INVALID_ARGUMENT);
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
-    const double intervalSeconds = static_cast<double>(intervalUs) / microFactor;
-    if (intervalSeconds > memoryBandwidthMaxSampleIntervalSeconds) {
-        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Time delta of %f seconds between the samples is more than the maximum of %f seconds, returning error:0x%x \n", NEO_FUNCTION_NAME, intervalSeconds, memoryBandwidthMaxSampleIntervalSeconds, ZE_RESULT_ERROR_INVALID_ARGUMENT);
+    if (static_cast<uint64_t>(intervalUs) > memoryBandwidthMaxSampleIntervalUs) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Time delta of %llu us between the samples is more than the maximum of %llu us, returning error:0x%x \n", NEO_FUNCTION_NAME,
+                     static_cast<unsigned long long>(intervalUs), static_cast<unsigned long long>(memoryBandwidthMaxSampleIntervalUs), ZE_RESULT_ERROR_INVALID_ARGUMENT);
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
+    const double intervalSeconds = static_cast<double>(intervalUs) / microFactor;
 
     const uint64_t sourceId = getMemoryBandwidthSampleSourceId(pLinuxSysmanImp);
     for (const auto *pSample : {&start, &end}) {
@@ -1927,7 +1928,7 @@ ze_result_t SysmanProductHelperHw<gfxProduct>::memoryGetPageOfflineStateExp(SysF
 }
 
 template <>
-ze_result_t SysmanProductHelperHw<gfxProduct>::getMaxMemoryOfflinePages(SysFsAccessInterface *pSysFsAccess, uint32_t *pMaxOfflinePages) {
+ze_result_t SysmanProductHelperHw<gfxProduct>::getMaxMemoryOfflinePagesExp(SysFsAccessInterface *pSysFsAccess, uint32_t *pMaxOfflinePages) {
 
     // Read vram_bad_pages file to extract the maximum number of pages that can be offlined
     // File format:

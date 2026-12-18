@@ -20,6 +20,7 @@
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
 #include "level_zero/sysman/source/shared/linux/sysman_fs_access_interface.h"
 #include "level_zero/sysman/source/shared/linux/zes_os_sysman_imp.h"
+#include "level_zero/sysman/source/sysman_const.h"
 #include "level_zero/zes_intel_gpu_sysman.h"
 
 #include <sstream>
@@ -43,13 +44,18 @@ ze_result_t LinuxMemoryImp::getExtensionProperties(void *pNext) {
         if (pExtProps->stype == ZES_STRUCTURE_TYPE_MEMORY_VENDOR_INFO_EXT_PROPERTIES) {
             this->fillVendorInfo(reinterpret_cast<zes_memory_vendor_info_ext_properties_t *>(pExtProps));
         } else if (pExtProps->stype == ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_PROPERTIES_EXP) {
-            auto pSampleProps = reinterpret_cast<zes_intel_mem_bandwidth_sample_properties_exp_t *>(pExtProps);
-            auto result = pLinuxSysmanImp->getSysmanProductHelper()->getMemoryBandwidthSampleProperties(pSampleProps);
-            if (result != ZE_RESULT_SUCCESS) {
+            zes_mem_bandwidth_sample_properties_t sampleProperties = {ZES_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_PROPERTIES, nullptr};
+            pLinuxSysmanImp->getSysmanProductHelper()->getMemoryBandwidthSampleProperties(&sampleProperties);
+            if (sampleProperties.sampleSize == 0) {
                 PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr,
-                             "Error@ %s(): Memory bandwidth sample properties are not available, returning error:0x%x \n", NEO_FUNCTION_NAME, result);
-                return result;
+                             "Error@ %s(): Memory bandwidth sample properties are not available, returning error:0x%x \n", NEO_FUNCTION_NAME, ZE_RESULT_ERROR_UNSUPPORTED_FEATURE);
+                return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
             }
+            auto pSampleProps = reinterpret_cast<zes_intel_mem_bandwidth_sample_properties_exp_t *>(pExtProps);
+            pSampleProps->sampleSize = sampleProperties.sampleSize;
+            pSampleProps->maxSampleInterval = static_cast<double>(sampleProperties.maxSampleIntervalUs) / microFactor;
+        } else if (pExtProps->stype == ZES_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_PROPERTIES) {
+            pLinuxSysmanImp->getSysmanProductHelper()->getMemoryBandwidthSampleProperties(reinterpret_cast<zes_mem_bandwidth_sample_properties_t *>(pExtProps));
         }
         pNext = pExtProps->pNext;
     }
@@ -83,7 +89,7 @@ ze_result_t LinuxMemoryImp::getBandwidthSample(size_t sampleSize, void *pSample)
     return pSysmanProductHelper->getMemoryBandwidthSample(pLinuxSysmanImp, subdeviceId, sampleSize, pSample);
 }
 
-ze_result_t LinuxMemoryImp::calculateBandwidthFromSamples(size_t sampleSize, const void *pSampleStart, const void *pSampleEnd, zes_intel_mem_bandwidth_exp_t *pBandwidth) {
+ze_result_t LinuxMemoryImp::calculateBandwidthFromSamples(size_t sampleSize, const void *pSampleStart, const void *pSampleEnd, zes_mem_bandwidth_sample_result_t *pBandwidth) {
     auto pSysmanProductHelper = pLinuxSysmanImp->getSysmanProductHelper();
     return pSysmanProductHelper->calculateMemoryBandwidthFromSamples(pLinuxSysmanImp, subdeviceId, sampleSize, pSampleStart, pSampleEnd, pBandwidth);
 }

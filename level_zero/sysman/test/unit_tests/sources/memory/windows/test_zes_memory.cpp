@@ -193,12 +193,28 @@ TEST_F(SysmanDeviceMemoryVendorInfoFixture, GivenProductHelperFailsToGetVendorId
 TEST_F(SysmanDeviceMemoryVendorInfoFixture, GivenVendorInfoFollowedByUnsupportedExtensionWhenGettingExtensionPropertiesThenVendorInfoIsFilledAndUnsupportedFeatureIsReturned) {
     auto pWddmMemoryImp = createMemoryImpWithVendorId(mockMicronVendorId, ZE_RESULT_SUCCESS);
 
-    zes_intel_mem_bandwidth_sample_properties_exp_t sampleProperties = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_PROPERTIES_EXP};
+    zes_base_properties_t unsupportedProperties = {ZES_STRUCTURE_TYPE_MEM_PROPERTIES};
     zes_memory_vendor_info_ext_properties_t vendorInfo = {ZES_STRUCTURE_TYPE_MEMORY_VENDOR_INFO_EXT_PROPERTIES};
-    vendorInfo.pNext = &sampleProperties;
+    vendorInfo.pNext = &unsupportedProperties;
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pWddmMemoryImp->getExtensionProperties(&vendorInfo));
     EXPECT_EQ(mockMicronVendorId, vendorInfo.vendorId);
     EXPECT_STREQ("Micron", vendorInfo.vendorName);
+}
+
+TEST_F(SysmanDeviceMemoryVendorInfoFixture, GivenVendorInfoFollowedByBandwidthSamplePropertiesWhenGettingExtensionPropertiesThenSuccessIsReturnedAndSamplePropertiesAreZero) {
+    auto pWddmMemoryImp = createMemoryImpWithVendorId(mockMicronVendorId, ZE_RESULT_SUCCESS);
+
+    zes_mem_bandwidth_sample_properties_t sampleProperties = {ZES_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_PROPERTIES};
+    sampleProperties.sampleSize = 1;
+    sampleProperties.minSampleIntervalUs = 1;
+    sampleProperties.maxSampleIntervalUs = 1;
+    zes_memory_vendor_info_ext_properties_t vendorInfo = {ZES_STRUCTURE_TYPE_MEMORY_VENDOR_INFO_EXT_PROPERTIES};
+    vendorInfo.pNext = &sampleProperties;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pWddmMemoryImp->getExtensionProperties(&vendorInfo));
+    EXPECT_EQ(mockMicronVendorId, vendorInfo.vendorId);
+    EXPECT_EQ(0u, sampleProperties.sampleSize);
+    EXPECT_EQ(0u, sampleProperties.minSampleIntervalUs);
+    EXPECT_EQ(0u, sampleProperties.maxSampleIntervalUs);
 }
 
 TEST_F(SysmanDeviceMemoryFixture, GivenValidMemoryHandleWhenCallingMemoryBandwidthSampleApisThenUnsupportedFeatureIsReturned) {
@@ -211,12 +227,12 @@ TEST_F(SysmanDeviceMemoryFixture, GivenValidMemoryHandleWhenCallingMemoryBandwid
     std::vector<zes_mem_handle_t> handles(count, nullptr);
     EXPECT_EQ(zesDeviceEnumMemoryModules(pSysmanDevice->toHandle(), &count, handles.data()), ZE_RESULT_SUCCESS);
 
-    zes_intel_mem_bandwidth_exp_t bandwidth = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_EXP};
+    zes_mem_bandwidth_sample_result_t bandwidth = {ZES_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_RESULT};
     uint8_t sample[64] = {};
     for (auto handle : handles) {
         ASSERT_NE(nullptr, handle);
-        EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesIntelMemoryBandwidthSampleGetExp(handle, sizeof(sample), sample));
-        EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesIntelMemoryBandwidthSampleCalculateExp(handle, sizeof(sample), sample, sample, &bandwidth));
+        EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesMemoryBandwidthSampleGet(handle, sizeof(sample), sample));
+        EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesMemoryBandwidthSampleCalculate(handle, sizeof(sample), sample, sample, &bandwidth));
     }
 }
 

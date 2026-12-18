@@ -20,16 +20,16 @@ namespace Sysman {
 
 std::unique_ptr<DrmNlApi> (*NetlinkPageOfflineUtil::createDrmNlApi)() = []() { return std::make_unique<DrmNlApi>(); };
 
-static zes_intel_mem_page_status_exp_t toPageStatus(uint32_t retiredPageStatus) {
+static zes_device_page_status_ext_t toPageStatus(uint32_t retiredPageStatus) {
     switch (retiredPageStatus) {
     case DRM_RAS_RETIRED_PAGE_STATUS_RETIRED:
-        return ZES_INTEL_MEM_PAGE_STATUS_EXP_OFFLINE;
+        return ZES_DEVICE_PAGE_STATUS_EXT_OFFLINE;
     case DRM_RAS_RETIRED_PAGE_STATUS_PENDING:
-        return ZES_INTEL_MEM_PAGE_STATUS_EXP_PENDING_OFFLINE;
+        return ZES_DEVICE_PAGE_STATUS_EXT_PENDING_OFFLINE;
     case DRM_RAS_RETIRED_PAGE_STATUS_FAILED:
-        return ZES_INTEL_MEM_PAGE_STATUS_EXP_ERROR_OFFLINE;
+        return ZES_DEVICE_PAGE_STATUS_EXT_ERROR_OFFLINE;
     default:
-        return ZES_INTEL_MEM_PAGE_STATUS_EXP_UNKNOWN;
+        return ZES_DEVICE_PAGE_STATUS_EXT_UNKNOWN;
     }
 }
 
@@ -72,40 +72,40 @@ static ze_result_t readPages(const std::string &devicePciBdf, std::vector<DrmRet
     return ZE_RESULT_SUCCESS;
 }
 
-static ze_result_t reportPages(const std::vector<DrmRetiredPage> &pages, uint32_t *pCount, zes_intel_mem_page_info_exp2_t *pPageOfflineInfo) {
-    const uint32_t pageCount = static_cast<uint32_t>(pages.size());
-    if ((*pCount == 0) || (pPageOfflineInfo == nullptr)) {
+static ze_result_t reportPages(const std::vector<DrmRetiredPage> &pages, uint64_t *pCount, zes_device_page_info_ext_t *pPageInfo) {
+    const uint64_t pageCount = static_cast<uint64_t>(pages.size());
+    if ((*pCount == 0) || (pPageInfo == nullptr)) {
         *pCount = pageCount;
         return ZE_RESULT_SUCCESS;
     }
 
-    const uint32_t filledPageCount = std::min(*pCount, pageCount);
-    for (uint32_t index = 0; index < filledPageCount; index++) {
-        if (pPageOfflineInfo[index].pNext != nullptr) {
-            PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): pPageOfflineInfo[%u].pNext is not nullptr and returning error:0x%x \n", NEO_FUNCTION_NAME, index, ZE_RESULT_ERROR_INVALID_ARGUMENT);
+    const size_t filledPageCount = static_cast<size_t>(std::min(*pCount, pageCount));
+    for (size_t index = 0; index < filledPageCount; index++) {
+        if (pPageInfo[index].pNext != nullptr) {
+            PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): pPageInfo[%zu].pNext is not nullptr and returning error:0x%x \n", NEO_FUNCTION_NAME, index, ZE_RESULT_ERROR_INVALID_ARGUMENT);
             return ZE_RESULT_ERROR_INVALID_ARGUMENT;
         }
     }
 
     *pCount = filledPageCount;
-    for (uint32_t index = 0; index < filledPageCount; index++) {
-        pPageOfflineInfo[index].pageAddress = pages[index].address;
-        pPageOfflineInfo[index].pageSize = pages[index].size;
-        pPageOfflineInfo[index].pageStatus = toPageStatus(pages[index].status);
-        pPageOfflineInfo[index].pageOfflineCause = ZES_INTEL_MEM_PAGE_OFFLINE_CAUSE_EXP_DOUBLE_BIT_ECC_ERROR;
+    for (size_t index = 0; index < filledPageCount; index++) {
+        pPageInfo[index].pageAddress = pages[index].address;
+        pPageInfo[index].pageSize = pages[index].size;
+        pPageInfo[index].pageStatus = toPageStatus(pages[index].status);
+        pPageInfo[index].pageOfflineCause = ZES_DEVICE_PAGE_OFFLINE_CAUSE_EXT_DOUBLE_BIT_ECC_ERROR;
     }
 
     return ZE_RESULT_SUCCESS;
 }
 
-ze_result_t NetlinkPageOfflineUtil::getPageOfflineState(uint32_t *pCount, zes_intel_mem_page_info_exp2_t *pPageOfflineInfo) {
+ze_result_t NetlinkPageOfflineUtil::getPageOfflineState(uint64_t *pCount, zes_device_page_info_ext_t *pPageInfo) {
     std::vector<DrmRetiredPage> pages = {};
     ze_result_t result = readPages(pLinuxSysmanImp->getDevicePciBdf(), pages);
     if (result != ZE_RESULT_SUCCESS) {
         return result;
     }
 
-    return reportPages(pages, pCount, pPageOfflineInfo);
+    return reportPages(pages, pCount, pPageInfo);
 }
 
 ze_result_t NetlinkPageOfflineUtil::getMaxOfflinePages(uint64_t *pMaxOfflinePages) {

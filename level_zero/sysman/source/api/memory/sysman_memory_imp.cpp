@@ -52,7 +52,7 @@ ze_result_t MemoryImp::memoryGetBandwidthSample(size_t sampleSize, void *pSample
     return pOsMemory->getBandwidthSample(sampleSize, pSample);
 }
 
-ze_result_t MemoryImp::memoryCalculateBandwidthFromSamples(size_t sampleSize, const void *pSampleStart, const void *pSampleEnd, zes_intel_mem_bandwidth_exp_t *pBandwidth) {
+ze_result_t MemoryImp::memoryCalculateBandwidthFromSamples(size_t sampleSize, const void *pSampleStart, const void *pSampleEnd, zes_mem_bandwidth_sample_result_t *pBandwidth) {
     return pOsMemory->calculateBandwidthFromSamples(sampleSize, pSampleStart, pSampleEnd, pBandwidth);
 }
 

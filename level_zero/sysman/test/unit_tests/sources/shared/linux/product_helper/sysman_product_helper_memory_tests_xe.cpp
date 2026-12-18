@@ -1404,19 +1404,12 @@ class SysmanProductHelperMemoryBandwidthSampleTest : public SysmanProductHelperM
     static constexpr size_t sampleSubdeviceIdOffset = sampleSourceIdOffset + sizeof(uint64_t);
     static constexpr size_t sampleMsuBitmaskOffset = sampleSubdeviceIdOffset + sizeof(uint32_t);
     static constexpr size_t sampleTimestampOffset = sampleMsuBitmaskOffset + sizeof(uint32_t);
-    static constexpr double microSecondsPerSecond = 1000000.0;
     static constexpr uint64_t sampleIntervalUs = 1000000;
 
-    size_t getSampleSize() {
-        zes_intel_mem_bandwidth_sample_properties_exp_t properties = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_PROPERTIES_EXP};
-        EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanProductHelper->getMemoryBandwidthSampleProperties(&properties));
-        return properties.sampleSize;
-    }
-
-    uint64_t getMaxSampleIntervalUs() {
-        zes_intel_mem_bandwidth_sample_properties_exp_t properties = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_PROPERTIES_EXP};
-        EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanProductHelper->getMemoryBandwidthSampleProperties(&properties));
-        return static_cast<uint64_t>(properties.maxSampleInterval * microSecondsPerSecond);
+    zes_mem_bandwidth_sample_properties_t getSampleProperties() {
+        zes_mem_bandwidth_sample_properties_t properties = {ZES_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_PROPERTIES};
+        pSysmanProductHelper->getMemoryBandwidthSampleProperties(&properties);
+        return properties;
     }
 
     static uint64_t getSampleTimestamp(const std::vector<uint8_t> &sample) {
@@ -1440,29 +1433,30 @@ class SysmanProductHelperMemoryBandwidthSampleTest : public SysmanProductHelperM
 
 using SysmanProductHelperMemoryBandwidthSampleTestCri = SysmanPlatformFixture<SysmanProductHelperMemoryBandwidthSampleTest, IGFX_CRI>;
 
-TEST_F(SysmanProductHelperMemoryBandwidthSampleTestCri, GivenMemoryBandwidthSamplePropertiesWhenGettingThemThenSampleSizeAndMaxSampleIntervalAreReturned) {
-    zes_intel_mem_bandwidth_sample_properties_exp_t properties = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_PROPERTIES_EXP};
-    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanProductHelper->getMemoryBandwidthSampleProperties(&properties));
+TEST_F(SysmanProductHelperMemoryBandwidthSampleTestCri, GivenMemoryBandwidthSamplePropertiesWhenGettingThemThenSampleSizeAndSampleIntervalsAreReturned) {
+    zes_mem_bandwidth_sample_properties_t properties = {ZES_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_PROPERTIES};
+    pSysmanProductHelper->getMemoryBandwidthSampleProperties(&properties);
     EXPECT_GT(properties.sampleSize, 0u);
-    EXPECT_DOUBLE_EQ(properties.maxSampleInterval, 2.5);
+    EXPECT_EQ(0u, properties.minSampleIntervalUs);
+    EXPECT_EQ(2500000u, properties.maxSampleIntervalUs);
 }
 
 TEST_F(SysmanProductHelperMemoryBandwidthSampleTestCri, GivenTwoSamplesWithWrappedCountersWhenCalculatingMemoryBandwidthThenBandwidthOfEnabledMsusIsReturned) {
-    std::vector<uint8_t> startSample(getSampleSize());
-    std::vector<uint8_t> endSample(getSampleSize());
+    std::vector<uint8_t> startSample(getSampleProperties().sampleSize);
+    std::vector<uint8_t> endSample(getSampleProperties().sampleSize);
     takeStartAndEndSamples(startSample, endSample);
 
-    zes_intel_mem_bandwidth_exp_t bandwidth = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_EXP};
+    zes_mem_bandwidth_sample_result_t bandwidth = {ZES_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_RESULT};
     EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanProductHelper->calculateMemoryBandwidthFromSamples(pLinuxSysmanImp, subdeviceId, startSample.size(), startSample.data(), endSample.data(), &bandwidth));
-    EXPECT_EQ(bandwidth.stype, ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_EXP);
+    EXPECT_EQ(bandwidth.stype, ZES_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_RESULT);
     EXPECT_EQ(bandwidth.intervalUs, sampleIntervalUs);
     EXPECT_EQ(bandwidth.readBandwidth, mockCriExpectedReadRequests * mockCriTransactionSize);
     EXPECT_EQ(bandwidth.writeBandwidth, mockCriExpectedWriteRequests * mockCriTransactionSize);
 }
 
 TEST_F(SysmanProductHelperMemoryBandwidthSampleTestCri, GivenSampleSizeSmallerThanRequiredWhenGettingOrCalculatingMemoryBandwidthSampleThenInvalidSizeIsReturned) {
-    std::vector<uint8_t> sample(getSampleSize());
-    zes_intel_mem_bandwidth_exp_t bandwidth = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_EXP};
+    std::vector<uint8_t> sample(getSampleProperties().sampleSize);
+    zes_mem_bandwidth_sample_result_t bandwidth = {ZES_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_RESULT};
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_SIZE, pSysmanProductHelper->getMemoryBandwidthSample(pLinuxSysmanImp, subdeviceId, sample.size() - 1, sample.data()));
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_SIZE, pSysmanProductHelper->calculateMemoryBandwidthFromSamples(pLinuxSysmanImp, subdeviceId, sample.size() - 1, sample.data(), sample.data(), &bandwidth));
 }
@@ -1471,29 +1465,29 @@ TEST_F(SysmanProductHelperMemoryBandwidthSampleTestCri, GivenNoTelemNodesAvailab
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLinkFails(&NEO::SysCalls::sysCallsReadlink, [](const char *path, char *buf, size_t bufsize) -> int {
         return -1;
     });
-    std::vector<uint8_t> sample(getSampleSize());
+    std::vector<uint8_t> sample(getSampleProperties().sampleSize);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pSysmanProductHelper->getMemoryBandwidthSample(pLinuxSysmanImp, subdeviceId, sample.size(), sample.data()));
 }
 
 TEST_F(SysmanProductHelperMemoryBandwidthSampleTestCri, GivenMsuBitmaskIsZeroWhenGettingMemoryBandwidthSampleThenNotAvailableIsReturned) {
     mockBandwidthSampleMsuBitmask = 0;
-    std::vector<uint8_t> sample(getSampleSize());
+    std::vector<uint8_t> sample(getSampleProperties().sampleSize);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, pSysmanProductHelper->getMemoryBandwidthSample(pLinuxSysmanImp, subdeviceId, sample.size(), sample.data()));
 }
 
 TEST_F(SysmanProductHelperMemoryBandwidthSampleTestCri, GivenCounterReadFailsWhenGettingMemoryBandwidthSampleThenNotAvailableIsReturned) {
     mockBandwidthSampleCounterReadFails = true;
-    std::vector<uint8_t> sample(getSampleSize());
+    std::vector<uint8_t> sample(getSampleProperties().sampleSize);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, pSysmanProductHelper->getMemoryBandwidthSample(pLinuxSysmanImp, subdeviceId, sample.size(), sample.data()));
 }
 
 TEST_F(SysmanProductHelperMemoryBandwidthSampleTestCri, GivenSamplesNotTakenWithGetMemoryBandwidthSampleWhenCalculatingMemoryBandwidthThenInvalidArgumentIsReturned) {
-    std::vector<uint8_t> validSample(getSampleSize());
-    std::vector<uint8_t> zeroSample(getSampleSize(), 0);
+    std::vector<uint8_t> validSample(getSampleProperties().sampleSize);
+    std::vector<uint8_t> zeroSample(getSampleProperties().sampleSize, 0);
     EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanProductHelper->getMemoryBandwidthSample(pLinuxSysmanImp, subdeviceId, validSample.size(), validSample.data()));
     const uint64_t validTimestamp = getSampleTimestamp(validSample);
 
-    zes_intel_mem_bandwidth_exp_t bandwidth = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_EXP};
+    zes_mem_bandwidth_sample_result_t bandwidth = {ZES_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_RESULT};
     setSampleTimestamp(zeroSample, validTimestamp - 1);
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, pSysmanProductHelper->calculateMemoryBandwidthFromSamples(pLinuxSysmanImp, subdeviceId, zeroSample.size(), zeroSample.data(), validSample.data(), &bandwidth));
     setSampleTimestamp(zeroSample, validTimestamp + 1);
@@ -1501,22 +1495,22 @@ TEST_F(SysmanProductHelperMemoryBandwidthSampleTestCri, GivenSamplesNotTakenWith
 }
 
 TEST_F(SysmanProductHelperMemoryBandwidthSampleTestCri, GivenSamplesOfAnotherSubdeviceWhenCalculatingMemoryBandwidthThenInvalidArgumentIsReturned) {
-    std::vector<uint8_t> startSample(getSampleSize());
-    std::vector<uint8_t> endSample(getSampleSize());
+    std::vector<uint8_t> startSample(getSampleProperties().sampleSize);
+    std::vector<uint8_t> endSample(getSampleProperties().sampleSize);
     takeStartAndEndSamples(startSample, endSample);
 
-    zes_intel_mem_bandwidth_exp_t bandwidth = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_EXP};
+    zes_mem_bandwidth_sample_result_t bandwidth = {ZES_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_RESULT};
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, pSysmanProductHelper->calculateMemoryBandwidthFromSamples(pLinuxSysmanImp, subdeviceId + 1, startSample.size(), startSample.data(), endSample.data(), &bandwidth));
 }
 
 TEST_F(SysmanProductHelperMemoryBandwidthSampleTestCri, GivenSampleWithSingleCorruptedHeaderFieldWhenCalculatingMemoryBandwidthThenInvalidArgumentIsReturned) {
-    std::vector<uint8_t> startSample(getSampleSize());
-    std::vector<uint8_t> endSample(getSampleSize());
+    std::vector<uint8_t> startSample(getSampleProperties().sampleSize);
+    std::vector<uint8_t> endSample(getSampleProperties().sampleSize);
     takeStartAndEndSamples(startSample, endSample);
 
     constexpr size_t headerFieldOffsets[] = {sampleMagicOffset, sampleLayoutVersionOffset, sampleSourceIdOffset, sampleSubdeviceIdOffset};
 
-    zes_intel_mem_bandwidth_exp_t bandwidth = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_EXP};
+    zes_mem_bandwidth_sample_result_t bandwidth = {ZES_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_RESULT};
     EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanProductHelper->calculateMemoryBandwidthFromSamples(pLinuxSysmanImp, subdeviceId, startSample.size(), startSample.data(), endSample.data(), &bandwidth));
 
     for (const auto offset : headerFieldOffsets) {
@@ -1529,55 +1523,58 @@ TEST_F(SysmanProductHelperMemoryBandwidthSampleTestCri, GivenSampleWithSingleCor
 }
 
 TEST_F(SysmanProductHelperMemoryBandwidthSampleTestCri, GivenEndSampleTakenBeforeStartSampleWhenCalculatingMemoryBandwidthThenInvalidArgumentIsReturned) {
-    std::vector<uint8_t> startSample(getSampleSize());
-    std::vector<uint8_t> endSample(getSampleSize());
+    std::vector<uint8_t> startSample(getSampleProperties().sampleSize);
+    std::vector<uint8_t> endSample(getSampleProperties().sampleSize);
     takeStartAndEndSamples(startSample, endSample);
 
-    zes_intel_mem_bandwidth_exp_t bandwidth = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_EXP};
+    zes_mem_bandwidth_sample_result_t bandwidth = {ZES_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_RESULT};
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, pSysmanProductHelper->calculateMemoryBandwidthFromSamples(pLinuxSysmanImp, subdeviceId, startSample.size(), endSample.data(), startSample.data(), &bandwidth));
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, pSysmanProductHelper->calculateMemoryBandwidthFromSamples(pLinuxSysmanImp, subdeviceId, startSample.size(), startSample.data(), startSample.data(), &bandwidth));
 }
 
 TEST_F(SysmanProductHelperMemoryBandwidthSampleTestCri, GivenSamplesTakenExactlyMaxSampleIntervalApartWhenCalculatingMemoryBandwidthThenSuccessIsReturned) {
-    std::vector<uint8_t> startSample(getSampleSize());
-    std::vector<uint8_t> endSample(getSampleSize());
+    std::vector<uint8_t> startSample(getSampleProperties().sampleSize);
+    std::vector<uint8_t> endSample(getSampleProperties().sampleSize);
     takeStartAndEndSamples(startSample, endSample);
-    const uint64_t maxSampleIntervalUs = getMaxSampleIntervalUs();
+    const uint64_t maxSampleIntervalUs = getSampleProperties().maxSampleIntervalUs;
     setSampleTimestamp(endSample, getSampleTimestamp(startSample) + maxSampleIntervalUs);
 
-    zes_intel_mem_bandwidth_exp_t bandwidth = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_EXP};
+    zes_mem_bandwidth_sample_result_t bandwidth = {ZES_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_RESULT};
     EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanProductHelper->calculateMemoryBandwidthFromSamples(pLinuxSysmanImp, subdeviceId, startSample.size(), startSample.data(), endSample.data(), &bandwidth));
     EXPECT_EQ(bandwidth.intervalUs, maxSampleIntervalUs);
 }
 
 TEST_F(SysmanProductHelperMemoryBandwidthSampleTestCri, GivenSamplesTakenMoreThanMaxSampleIntervalApartWhenCalculatingMemoryBandwidthThenInvalidArgumentIsReturned) {
-    std::vector<uint8_t> startSample(getSampleSize());
-    std::vector<uint8_t> endSample(getSampleSize());
+    std::vector<uint8_t> startSample(getSampleProperties().sampleSize);
+    std::vector<uint8_t> endSample(getSampleProperties().sampleSize);
     takeStartAndEndSamples(startSample, endSample);
-    setSampleTimestamp(endSample, getSampleTimestamp(startSample) + getMaxSampleIntervalUs() + 1);
+    setSampleTimestamp(endSample, getSampleTimestamp(startSample) + getSampleProperties().maxSampleIntervalUs + 1);
 
-    zes_intel_mem_bandwidth_exp_t bandwidth = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_EXP};
+    zes_mem_bandwidth_sample_result_t bandwidth = {ZES_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_RESULT};
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, pSysmanProductHelper->calculateMemoryBandwidthFromSamples(pLinuxSysmanImp, subdeviceId, startSample.size(), startSample.data(), endSample.data(), &bandwidth));
 }
 
 TEST_F(SysmanProductHelperMemoryBandwidthSampleTestCri, GivenSamplesWithDifferentMsuBitmaskWhenCalculatingMemoryBandwidthThenInvalidArgumentIsReturned) {
-    std::vector<uint8_t> startSample(getSampleSize());
-    std::vector<uint8_t> endSample(getSampleSize());
+    std::vector<uint8_t> startSample(getSampleProperties().sampleSize);
+    std::vector<uint8_t> endSample(getSampleProperties().sampleSize);
     EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanProductHelper->getMemoryBandwidthSample(pLinuxSysmanImp, subdeviceId, startSample.size(), startSample.data()));
     mockBandwidthSampleMsuBitmask = mockCriMsuBitmask & ~1u;
     EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanProductHelper->getMemoryBandwidthSample(pLinuxSysmanImp, subdeviceId, endSample.size(), endSample.data()));
     setSampleTimestamp(endSample, getSampleTimestamp(startSample) + sampleIntervalUs);
 
-    zes_intel_mem_bandwidth_exp_t bandwidth = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_EXP};
+    zes_mem_bandwidth_sample_result_t bandwidth = {ZES_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_RESULT};
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, pSysmanProductHelper->calculateMemoryBandwidthFromSamples(pLinuxSysmanImp, subdeviceId, startSample.size(), startSample.data(), endSample.data(), &bandwidth));
 }
 
-TEST_F(SysmanProductHelperMemoryXeTest, GivenSysmanProductHelperInstanceWhenCallingMemoryBandwidthSampleFunctionsThenUnsupportedFeatureIsReturned) {
+TEST_F(SysmanProductHelperMemoryXeTest, GivenSysmanProductHelperInstanceWhenCallingMemoryBandwidthSampleFunctionsThenZeroSampleSizeAndUnsupportedFeatureAreReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
-    zes_intel_mem_bandwidth_sample_properties_exp_t properties = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_PROPERTIES_EXP};
-    zes_intel_mem_bandwidth_exp_t bandwidth = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_EXP};
+    zes_mem_bandwidth_sample_properties_t properties = {ZES_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_PROPERTIES, nullptr, 1u, 1u, 1u};
+    zes_mem_bandwidth_sample_result_t bandwidth = {ZES_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_RESULT};
     std::vector<uint8_t> sample(64);
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pSysmanProductHelper->getMemoryBandwidthSampleProperties(&properties));
+    pSysmanProductHelper->getMemoryBandwidthSampleProperties(&properties);
+    EXPECT_EQ(0u, properties.sampleSize);
+    EXPECT_EQ(0u, properties.minSampleIntervalUs);
+    EXPECT_EQ(0u, properties.maxSampleIntervalUs);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pSysmanProductHelper->getMemoryBandwidthSample(pLinuxSysmanImp, 0, sample.size(), sample.data()));
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pSysmanProductHelper->calculateMemoryBandwidthFromSamples(pLinuxSysmanImp, 0, sample.size(), sample.data(), sample.data(), &bandwidth));
 }

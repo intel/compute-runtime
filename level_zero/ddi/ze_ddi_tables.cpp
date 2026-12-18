@@ -82,7 +82,7 @@ DriverDispatch::DriverDispatch() {
     this->tools.Debug = &this->toolsDebug;
 
     this->sysman.isValidFlag = true;
-    this->sysman.version = ZE_API_VERSION_1_21;
+    this->sysman.version = ZE_API_VERSION_1_22;
     this->sysman.Global = &this->sysmanGlobal;
     this->sysman.Device = &this->sysmanDevice;
     this->sysman.DeviceExp = &this->sysmanDeviceExp;
@@ -499,6 +499,10 @@ DriverDispatch::DriverDispatch() {
     this->sysmanDevice.pfnPciLinkSpeedUpdateExt = L0::zesDevicePciLinkSpeedUpdateExt;
     this->sysmanDevice.pfnGetHealthStatusExt = L0::zesDeviceGetHealthStatusExt;
     this->sysmanDevice.pfnSetHealthStatusExt = L0::zesDeviceSetHealthStatusExt;
+    this->sysmanDevice.pfnGetPowerEventReasonExt = L0::zesDeviceGetPowerEventReasonExt;
+    this->sysmanDevice.pfnGetMemoryPageOfflineStateExt = L0::zesDeviceGetMemoryPageOfflineStateExt;
+    this->sysmanDevice.pfnRasGetCperOnQueryExt = L0::zesDeviceRasGetCperOnQueryExt;
+    this->sysmanDevice.pfnRasSetCperOnQueryExt = L0::zesDeviceRasSetCperOnQueryExt;
     this->sysmanDeviceExp.pfnGetSubDevicePropertiesExp = L0::zesDeviceGetSubDevicePropertiesExp;
     this->sysmanDeviceExp.pfnEnumActiveVFExp = L0::zesDeviceEnumActiveVFExp;
     this->sysmanDeviceExp.pfnEnumEnabledVFExp = L0::zesDeviceEnumEnabledVFExp;
@@ -588,6 +592,8 @@ DriverDispatch::DriverDispatch() {
     this->sysmanMemory.pfnGetProperties = L0::zesMemoryGetProperties;
     this->sysmanMemory.pfnGetState = L0::zesMemoryGetState;
     this->sysmanMemory.pfnGetBandwidth = L0::zesMemoryGetBandwidth;
+    this->sysmanMemory.pfnBandwidthSampleGet = L0::zesMemoryBandwidthSampleGet;
+    this->sysmanMemory.pfnBandwidthSampleCalculate = L0::zesMemoryBandwidthSampleCalculate;
     this->sysmanFabricPort.pfnGetProperties = L0::zesFabricPortGetProperties;
     this->sysmanFabricPort.pfnGetLinkType = L0::zesFabricPortGetLinkType;
     this->sysmanFabricPort.pfnGetConfig = L0::zesFabricPortGetConfig;

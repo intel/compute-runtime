@@ -14,6 +14,14 @@
 #include "level_zero/tools/source/sysman/sysman.h"
 #include "level_zero/zes_intel_gpu_sysman.h"
 
+#include <vector>
+
+static_assert(static_cast<uint32_t>(ZES_INTEL_MEM_PAGE_STATUS_EXP_UNKNOWN) == static_cast<uint32_t>(ZES_DEVICE_PAGE_STATUS_EXT_UNKNOWN));
+static_assert(static_cast<uint32_t>(ZES_INTEL_MEM_PAGE_STATUS_EXP_OFFLINE) == static_cast<uint32_t>(ZES_DEVICE_PAGE_STATUS_EXT_OFFLINE));
+static_assert(static_cast<uint32_t>(ZES_INTEL_MEM_PAGE_STATUS_EXP_PENDING_OFFLINE) == static_cast<uint32_t>(ZES_DEVICE_PAGE_STATUS_EXT_PENDING_OFFLINE));
+static_assert(static_cast<uint32_t>(ZES_INTEL_MEM_PAGE_STATUS_EXP_ERROR_OFFLINE) == static_cast<uint32_t>(ZES_DEVICE_PAGE_STATUS_EXT_ERROR_OFFLINE));
+static_assert(static_cast<uint32_t>(ZES_INTEL_MEM_PAGE_OFFLINE_CAUSE_EXP_DOUBLE_BIT_ECC_ERROR) == static_cast<uint32_t>(ZES_DEVICE_PAGE_OFFLINE_CAUSE_EXT_DOUBLE_BIT_ECC_ERROR));
+
 namespace L0 {
 
 ze_result_t ZE_APICALL zesIntelDevicePciLinkSpeedUpdateExp(zes_device_handle_t hDevice, ze_bool_t downgradeUpgrade, zes_device_action_t *pendingAction) {
@@ -40,7 +48,37 @@ ze_result_t ZE_APICALL zesIntelDeviceMemoryGetPageOfflineStateExp2(zes_device_ha
     if (L0::sysmanInitFromCore) {
         return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
     } else if (L0::Sysman::sysmanOnlyInit) {
-        return L0::Sysman::SysmanDevice::memoryGetPageOfflineStateExp2(hDevice, pCount, pPageOfflineInfo);
+        if ((*pCount == 0) || (pPageOfflineInfo == nullptr)) {
+            uint64_t pageCount = 0;
+            const ze_result_t result = L0::Sysman::SysmanDevice::memoryGetPageOfflineStateExt(hDevice, &pageCount, nullptr);
+            if (result == ZE_RESULT_SUCCESS) {
+                *pCount = static_cast<uint32_t>(pageCount);
+            }
+            return result;
+        }
+
+        uint64_t pageCount = *pCount;
+        std::vector<zes_device_page_info_ext_t> pageInfo(*pCount, {ZES_STRUCTURE_TYPE_DEVICE_PAGE_INFO_EXT});
+        const ze_result_t result = L0::Sysman::SysmanDevice::memoryGetPageOfflineStateExt(hDevice, &pageCount, pageInfo.data());
+        if (result != ZE_RESULT_SUCCESS) {
+            return result;
+        }
+
+        const uint32_t filledPageCount = static_cast<uint32_t>(pageCount);
+        for (uint32_t index = 0; index < filledPageCount; index++) {
+            if (pPageOfflineInfo[index].pNext != nullptr) {
+                return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+            }
+        }
+
+        *pCount = filledPageCount;
+        for (uint32_t index = 0; index < filledPageCount; index++) {
+            pPageOfflineInfo[index].pageAddress = pageInfo[index].pageAddress;
+            pPageOfflineInfo[index].pageSize = pageInfo[index].pageSize;
+            pPageOfflineInfo[index].pageStatus = static_cast<zes_intel_mem_page_status_exp_t>(pageInfo[index].pageStatus);
+            pPageOfflineInfo[index].pageOfflineCause = static_cast<zes_intel_mem_page_offline_cause_exp_t>(pageInfo[index].pageOfflineCause);
+        }
+        return ZE_RESULT_SUCCESS;
     } else {
         return ZE_RESULT_ERROR_UNINITIALIZED;
     }
@@ -99,7 +137,7 @@ ze_result_t ZE_APICALL zesIntelDeviceRasGetCperOnQueryExp(zes_device_handle_t hD
     if (L0::sysmanInitFromCore) {
         return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
     } else if (L0::Sysman::sysmanOnlyInit) {
-        return L0::Sysman::SysmanDevice::rasGetCperOnQueryExp(hDevice, pEnabled);
+        return L0::Sysman::SysmanDevice::rasGetCperOnQueryExt(hDevice, pEnabled);
     } else {
         return ZE_RESULT_ERROR_UNINITIALIZED;
     }
@@ -109,7 +147,7 @@ ze_result_t ZE_APICALL zesIntelDeviceRasSetCperOnQueryExp(zes_device_handle_t hD
     if (L0::sysmanInitFromCore) {
         return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
     } else if (L0::Sysman::sysmanOnlyInit) {
-        return L0::Sysman::SysmanDevice::rasSetCperOnQueryExp(hDevice, enable);
+        return L0::Sysman::SysmanDevice::rasSetCperOnQueryExt(hDevice, enable);
     } else {
         return ZE_RESULT_ERROR_UNINITIALIZED;
     }
@@ -129,7 +167,14 @@ ze_result_t ZE_APICALL zesIntelMemoryBandwidthSampleCalculateExp(zes_mem_handle_
     if (L0::sysmanInitFromCore) {
         return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
     } else if (L0::Sysman::sysmanOnlyInit) {
-        return L0::Sysman::Memory::fromHandle(hMemory)->memoryCalculateBandwidthFromSamples(sampleSize, pSampleStart, pSampleEnd, pBandwidth);
+        zes_mem_bandwidth_sample_result_t bandwidth = {ZES_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_RESULT, nullptr};
+        const ze_result_t result = L0::Sysman::Memory::fromHandle(hMemory)->memoryCalculateBandwidthFromSamples(sampleSize, pSampleStart, pSampleEnd, &bandwidth);
+        if (result == ZE_RESULT_SUCCESS) {
+            pBandwidth->readBandwidth = bandwidth.readBandwidth;
+            pBandwidth->writeBandwidth = bandwidth.writeBandwidth;
+            pBandwidth->intervalUs = bandwidth.intervalUs;
+        }
+        return result;
     } else {
         return ZE_RESULT_ERROR_UNINITIALIZED;
     }

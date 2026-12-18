@@ -203,10 +203,16 @@ ze_result_t WddmMemoryImp::getVendorId(uint32_t *pVendorId) {
 ze_result_t WddmMemoryImp::getExtensionProperties(void *pNext) {
     while (pNext) {
         auto pExtProps = reinterpret_cast<zes_base_properties_t *>(pNext);
-        if (pExtProps->stype != ZES_STRUCTURE_TYPE_MEMORY_VENDOR_INFO_EXT_PROPERTIES) {
+        if (pExtProps->stype == ZES_STRUCTURE_TYPE_MEMORY_VENDOR_INFO_EXT_PROPERTIES) {
+            this->fillVendorInfo(reinterpret_cast<zes_memory_vendor_info_ext_properties_t *>(pExtProps));
+        } else if (pExtProps->stype == ZES_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_PROPERTIES) {
+            auto pSampleProperties = reinterpret_cast<zes_mem_bandwidth_sample_properties_t *>(pExtProps);
+            pSampleProperties->sampleSize = 0;
+            pSampleProperties->minSampleIntervalUs = 0;
+            pSampleProperties->maxSampleIntervalUs = 0;
+        } else {
             return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
         }
-        this->fillVendorInfo(reinterpret_cast<zes_memory_vendor_info_ext_properties_t *>(pExtProps));
         pNext = pExtProps->pNext;
     }
     return ZE_RESULT_SUCCESS;
@@ -216,7 +222,7 @@ ze_result_t WddmMemoryImp::getBandwidthSample(size_t sampleSize, void *pSample) 
     return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
 }
 
-ze_result_t WddmMemoryImp::calculateBandwidthFromSamples(size_t sampleSize, const void *pSampleStart, const void *pSampleEnd, zes_intel_mem_bandwidth_exp_t *pBandwidth) {
+ze_result_t WddmMemoryImp::calculateBandwidthFromSamples(size_t sampleSize, const void *pSampleStart, const void *pSampleEnd, zes_mem_bandwidth_sample_result_t *pBandwidth) {
     return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
 }
 

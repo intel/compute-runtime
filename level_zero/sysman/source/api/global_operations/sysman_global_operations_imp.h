@@ -30,10 +30,11 @@ class GlobalOperationsImp : public GlobalOperations, NEO::NonCopyableAndNonMovab
     ze_result_t deviceGetState(zes_device_state_t *pState) override;
     ze_result_t resetExt(zes_reset_properties_t *pProperties) override;
     ze_result_t memoryGetPageOfflineStateExp(zes_intel_mem_page_status_exp_t pageStatus, uint32_t *pCount, zes_intel_mem_page_info_exp_t *pPageOfflineInfo) override;
-    ze_result_t memoryGetPageOfflineStateExp2(uint32_t *pCount, zes_intel_mem_page_info_exp2_t *pPageOfflineInfo) override;
+    ze_result_t memoryGetPageOfflineStateExt(uint64_t *pCount, zes_device_page_info_ext_t *pPageInfo) override;
     ze_result_t getDeviceHealthStatus(zes_device_health_status_ext_t *pHealth) override;
     ze_result_t setDeviceHealthStatus(zes_device_health_status_ext_t health) override;
     ze_result_t getPowerOffReasonExp(zes_intel_device_power_off_reason_exp_t *pReason) override;
+    ze_result_t getPowerEventReasonExt(zes_device_power_event_reason_ext_t *pReason) override;
     OsGlobalOperations *pOsGlobalOperations = nullptr;
 
     GlobalOperationsImp() = default;

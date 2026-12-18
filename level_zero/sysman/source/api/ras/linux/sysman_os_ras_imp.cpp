@@ -41,14 +41,14 @@ void OsRas::getSupportedRasErrorTypes(std::set<zes_ras_error_type_t> &errorType,
     }
 }
 
-ze_result_t OsRas::getCperOnQuery(OsSysman *pOsSysman, ze_bool_t *pEnabled) {
+ze_result_t OsRas::getCperOnQueryExt(OsSysman *pOsSysman, ze_bool_t *pEnabled) {
     auto pLinuxSysmanImp = static_cast<LinuxSysmanImp *>(pOsSysman);
-    return pLinuxSysmanImp->getSysmanProductHelper()->getRasCperOnQuery(&pLinuxSysmanImp->getSysfsAccess(), pEnabled);
+    return pLinuxSysmanImp->getSysmanProductHelper()->getRasCperOnQueryExt(&pLinuxSysmanImp->getSysfsAccess(), pEnabled);
 }
 
-ze_result_t OsRas::setCperOnQuery(OsSysman *pOsSysman, ze_bool_t enable) {
+ze_result_t OsRas::setCperOnQueryExt(OsSysman *pOsSysman, ze_bool_t enable) {
     auto pLinuxSysmanImp = static_cast<LinuxSysmanImp *>(pOsSysman);
-    return pLinuxSysmanImp->getSysmanProductHelper()->setRasCperOnQuery(&pLinuxSysmanImp->getSysfsAccess(), enable);
+    return pLinuxSysmanImp->getSysmanProductHelper()->setRasCperOnQueryExt(&pLinuxSysmanImp->getSysfsAccess(), enable);
 }
 
 ze_result_t LinuxRasImp::osRasGetConfig(zes_ras_config_t *config) {

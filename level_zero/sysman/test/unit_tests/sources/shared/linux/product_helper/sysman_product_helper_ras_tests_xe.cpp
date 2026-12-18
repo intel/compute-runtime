@@ -21,82 +21,82 @@ using SysmanProductHelperRasXeTest = SysmanDeviceFixture;
 
 using SysmanProductHelperRasXeTestCri = SysmanPlatformFixture<SysmanProductHelperRasXeTest, IGFX_CRI>;
 
-TEST_F(SysmanProductHelperRasXeTestCri, GivenCperOnQueryNodeIsClearedWhenCallingGetRasCperOnQueryThenFalseIsReturned) {
+TEST_F(SysmanProductHelperRasXeTestCri, GivenCperOnQueryNodeIsClearedWhenCallingGetRasCperOnQueryExtThenFalseIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockRasSysfsAccess>();
     pSysfsAccess->mockCperOnQueryVal = 0u;
 
     ze_bool_t enabled = true;
-    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanProductHelper->getRasCperOnQuery(pSysfsAccess.get(), &enabled));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanProductHelper->getRasCperOnQueryExt(pSysfsAccess.get(), &enabled));
     EXPECT_FALSE(enabled);
 }
 
-TEST_F(SysmanProductHelperRasXeTestCri, GivenCperOnQueryNodeIsSetWhenCallingGetRasCperOnQueryThenTrueIsReturned) {
+TEST_F(SysmanProductHelperRasXeTestCri, GivenCperOnQueryNodeIsSetWhenCallingGetRasCperOnQueryExtThenTrueIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockRasSysfsAccess>();
     pSysfsAccess->mockCperOnQueryVal = 1u;
 
     ze_bool_t enabled = false;
-    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanProductHelper->getRasCperOnQuery(pSysfsAccess.get(), &enabled));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanProductHelper->getRasCperOnQueryExt(pSysfsAccess.get(), &enabled));
     EXPECT_TRUE(enabled);
 }
 
-TEST_F(SysmanProductHelperRasXeTestCri, GivenSysfsReadFailsWhenCallingGetRasCperOnQueryThenErrorIsReturned) {
+TEST_F(SysmanProductHelperRasXeTestCri, GivenSysfsReadFailsWhenCallingGetRasCperOnQueryExtThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockRasSysfsAccess>();
     pSysfsAccess->mockCperOnQueryReadResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
 
     ze_bool_t enabled = false;
-    EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, pSysmanProductHelper->getRasCperOnQuery(pSysfsAccess.get(), &enabled));
+    EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, pSysmanProductHelper->getRasCperOnQueryExt(pSysfsAccess.get(), &enabled));
 }
 
-TEST_F(SysmanProductHelperRasXeTestCri, GivenCperOnQueryIsEnabledAndDisabledWhenCallingSetRasCperOnQueryThenNodeIsUpdated) {
+TEST_F(SysmanProductHelperRasXeTestCri, GivenCperOnQueryIsEnabledAndDisabledWhenCallingSetRasCperOnQueryExtThenNodeIsUpdated) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockRasSysfsAccess>();
 
-    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanProductHelper->setRasCperOnQuery(pSysfsAccess.get(), true));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanProductHelper->setRasCperOnQueryExt(pSysfsAccess.get(), true));
     EXPECT_EQ(1u, pSysfsAccess->mockCperOnQueryVal);
 
-    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanProductHelper->setRasCperOnQuery(pSysfsAccess.get(), false));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanProductHelper->setRasCperOnQueryExt(pSysfsAccess.get(), false));
     EXPECT_EQ(0u, pSysfsAccess->mockCperOnQueryVal);
 }
 
-TEST_F(SysmanProductHelperRasXeTestCri, GivenSysfsWriteFailsWhenCallingSetRasCperOnQueryThenErrorIsReturned) {
+TEST_F(SysmanProductHelperRasXeTestCri, GivenSysfsWriteFailsWhenCallingSetRasCperOnQueryExtThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockRasSysfsAccess>();
     pSysfsAccess->mockCperOnQueryWriteResult = ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS;
 
-    EXPECT_EQ(ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS, pSysmanProductHelper->setRasCperOnQuery(pSysfsAccess.get(), true));
+    EXPECT_EQ(ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS, pSysmanProductHelper->setRasCperOnQueryExt(pSysfsAccess.get(), true));
 }
 
-TEST_F(SysmanProductHelperRasXeTestCri, GivenCperOnQueryNodeIsSetWhenCallingRasGetCperOnQueryExpThenTrueIsReturned) {
+TEST_F(SysmanProductHelperRasXeTestCri, GivenCperOnQueryNodeIsSetWhenCallingRasGetCperOnQueryExtThenTrueIsReturned) {
     auto pSysfsAccess = std::make_unique<MockRasSysfsAccess>();
     VariableBackup<L0::Sysman::SysFsAccessInterface *> sysfsBackup(&pLinuxSysmanImp->pSysfsAccess, pSysfsAccess.get());
     pSysfsAccess->mockCperOnQueryVal = 1u;
 
     ze_bool_t enabled = false;
-    EXPECT_EQ(ZE_RESULT_SUCCESS, SysmanDevice::rasGetCperOnQueryExp(pSysmanDevice->toHandle(), &enabled));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, SysmanDevice::rasGetCperOnQueryExt(pSysmanDevice->toHandle(), &enabled));
     EXPECT_TRUE(enabled);
 }
 
-TEST_F(SysmanProductHelperRasXeTestCri, GivenCperOnQueryIsStartedAndStoppedWhenCallingRasSetCperOnQueryExpThenNodeIsUpdated) {
+TEST_F(SysmanProductHelperRasXeTestCri, GivenCperOnQueryIsStartedAndStoppedWhenCallingRasSetCperOnQueryExtThenNodeIsUpdated) {
     auto pSysfsAccess = std::make_unique<MockRasSysfsAccess>();
     VariableBackup<L0::Sysman::SysFsAccessInterface *> sysfsBackup(&pLinuxSysmanImp->pSysfsAccess, pSysfsAccess.get());
 
-    EXPECT_EQ(ZE_RESULT_SUCCESS, SysmanDevice::rasSetCperOnQueryExp(pSysmanDevice->toHandle(), true));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, SysmanDevice::rasSetCperOnQueryExt(pSysmanDevice->toHandle(), true));
     EXPECT_EQ(1u, pSysfsAccess->mockCperOnQueryVal);
 
-    EXPECT_EQ(ZE_RESULT_SUCCESS, SysmanDevice::rasSetCperOnQueryExp(pSysmanDevice->toHandle(), false));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, SysmanDevice::rasSetCperOnQueryExt(pSysmanDevice->toHandle(), false));
     EXPECT_EQ(0u, pSysfsAccess->mockCperOnQueryVal);
 }
 
-TEST_F(SysmanProductHelperRasXeTestCri, GivenSysfsReadFailsWhenCallingRasGetCperOnQueryExpThenErrorIsReturned) {
+TEST_F(SysmanProductHelperRasXeTestCri, GivenSysfsReadFailsWhenCallingRasGetCperOnQueryExtThenErrorIsReturned) {
     auto pSysfsAccess = std::make_unique<MockRasSysfsAccess>();
     VariableBackup<L0::Sysman::SysFsAccessInterface *> sysfsBackup(&pLinuxSysmanImp->pSysfsAccess, pSysfsAccess.get());
     pSysfsAccess->mockCperOnQueryReadResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
 
     ze_bool_t enabled = false;
-    EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, SysmanDevice::rasGetCperOnQueryExp(pSysmanDevice->toHandle(), &enabled));
+    EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, SysmanDevice::rasGetCperOnQueryExt(pSysmanDevice->toHandle(), &enabled));
 }
 
 } // namespace ult

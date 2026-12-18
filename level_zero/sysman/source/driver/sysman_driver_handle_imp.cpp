@@ -426,7 +426,7 @@ ze_result_t SysmanDriverHandleImp::getDeviceRescan(DeviceRescanMode mode, uint32
 }
 
 zes_api_version_t SysmanDriverHandle::getSupportedApiVersion() {
-    return ZES_API_VERSION_1_21;
+    return ZES_API_VERSION_1_22;
 }
 
 ze_result_t SysmanDriverHandleImp::getApiVersion(zes_api_version_t *pVersion) {

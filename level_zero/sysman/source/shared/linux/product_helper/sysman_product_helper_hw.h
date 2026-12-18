@@ -31,9 +31,9 @@ class SysmanProductHelperHw : public SysmanProductHelper {
     // Memory
     ze_result_t getMemoryProperties(zes_mem_properties_t *pProperties, LinuxSysmanImp *pLinuxSysmanImp, NEO::Drm *pDrm, SysmanKmdInterface *pSysmanKmdInterface, uint32_t subDeviceId, bool isSubdevice) override;
     ze_result_t getMemoryBandwidth(zes_mem_bandwidth_t *pBandwidth, LinuxSysmanImp *pLinuxSysmanImp, uint32_t subdeviceId) override;
-    ze_result_t getMemoryBandwidthSampleProperties(zes_intel_mem_bandwidth_sample_properties_exp_t *pProperties) override;
+    void getMemoryBandwidthSampleProperties(zes_mem_bandwidth_sample_properties_t *pProperties) override;
     ze_result_t getMemoryBandwidthSample(LinuxSysmanImp *pLinuxSysmanImp, uint32_t subdeviceId, size_t sampleSize, void *pSample) override;
-    ze_result_t calculateMemoryBandwidthFromSamples(LinuxSysmanImp *pLinuxSysmanImp, uint32_t subdeviceId, size_t sampleSize, const void *pSampleStart, const void *pSampleEnd, zes_intel_mem_bandwidth_exp_t *pBandwidth) override;
+    ze_result_t calculateMemoryBandwidthFromSamples(LinuxSysmanImp *pLinuxSysmanImp, uint32_t subdeviceId, size_t sampleSize, const void *pSampleStart, const void *pSampleEnd, zes_mem_bandwidth_sample_result_t *pBandwidth) override;
     void getMemoryHealthIndicator(LinuxSysmanImp *pLinuxSysmanImp, zes_mem_health_t *health) override;
     ze_result_t getNumberOfMemoryChannels(LinuxSysmanImp *pLinuxSysmanImp, uint32_t *pNumChannels) override;
     ze_result_t getMemoryVendorId(LinuxSysmanImp *pLinuxSysmanImp, uint32_t *pVendorId) override;
@@ -58,14 +58,14 @@ class SysmanProductHelperHw : public SysmanProductHelper {
     // Ras
     RasInterfaceType getGtRasUtilInterface() override;
     RasInterfaceType getHbmRasUtilInterface() override;
-    ze_result_t getRasCperOnQuery(SysFsAccessInterface *pSysFsAccess, ze_bool_t *pEnabled) override;
-    ze_result_t setRasCperOnQuery(SysFsAccessInterface *pSysFsAccess, ze_bool_t enable) override;
+    ze_result_t getRasCperOnQueryExt(SysFsAccessInterface *pSysFsAccess, ze_bool_t *pEnabled) override;
+    ze_result_t setRasCperOnQueryExt(SysFsAccessInterface *pSysFsAccess, ze_bool_t enable) override;
     const std::set<zes_ras_error_category_exp_t> &getRasNetlinkSupportedErrorCategories() override;
 
     // global ops
     bool isRepairStatusSupported() override;
     ze_result_t memoryGetPageOfflineStateExp(SysFsAccessInterface *pSysFsAccess, zes_intel_mem_page_status_exp_t pageStatus, uint32_t *pCount, std::vector<MemPageInfo> &memPageInfoList, zes_intel_mem_page_info_exp_t *pPageOfflineInfo) override;
-    ze_result_t getMaxMemoryOfflinePages(SysFsAccessInterface *pSysFsAccess, uint32_t *pMaxOfflinePages) override;
+    ze_result_t getMaxMemoryOfflinePagesExp(SysFsAccessInterface *pSysFsAccess, uint32_t *pMaxOfflinePages) override;
     ze_result_t getSocUid(SysFsAccessInterface *pSysFsAccess, zes_uuid_t *pSocUid) override;
     std::string getGpuGeneration() override;
     std::string getProductCodeName() override;

@@ -409,7 +409,7 @@ ze_result_t SysmanDevice::memoryGetPageOfflineStateExp(zes_device_handle_t hDevi
     return pSysmanDevice->memoryGetPageOfflineStateExp(pageStatus, pCount, pPageOfflineInfo);
 }
 
-ze_result_t SysmanDevice::memoryGetPageOfflineStateExp2(zes_device_handle_t hDevice, uint32_t *pCount, zes_intel_mem_page_info_exp2_t *pPageOfflineInfo) {
+ze_result_t SysmanDevice::memoryGetPageOfflineStateExt(zes_device_handle_t hDevice, uint64_t *pCount, zes_device_page_info_ext_t *pPageInfo) {
     auto pSysmanDevice = L0::Sysman::SysmanDevice::fromHandle(hDevice);
     if (pSysmanDevice == nullptr) {
         return getUnresolvedHandleResult(hDevice);
@@ -417,7 +417,7 @@ ze_result_t SysmanDevice::memoryGetPageOfflineStateExp2(zes_device_handle_t hDev
     if (pSysmanDevice->isDeviceInSurvivabilityMode) {
         return ZE_RESULT_ERROR_SURVIVABILITY_MODE_DETECTED;
     }
-    return pSysmanDevice->memoryGetPageOfflineStateExp2(pCount, pPageOfflineInfo);
+    return pSysmanDevice->memoryGetPageOfflineStateExt(pCount, pPageInfo);
 }
 
 ze_result_t SysmanDevice::getDeviceHealthStatus(zes_device_handle_t hDevice, zes_device_health_status_ext_t *pHealth) {
@@ -450,18 +450,15 @@ ze_result_t SysmanDevice::getPowerOffReasonExp(zes_device_handle_t hDevice, zes_
     return pSysmanDevice->getPowerOffReasonExp(pReason);
 }
 
-ze_result_t SysmanDevice::rasGetCperOnQueryExp(zes_device_handle_t hDevice, ze_bool_t *pEnabled) {
+ze_result_t SysmanDevice::getPowerEventReasonExt(zes_device_handle_t hDevice, zes_device_power_event_reason_ext_t *pReason) {
     auto pSysmanDevice = L0::Sysman::SysmanDevice::fromHandle(hDevice);
     if (pSysmanDevice == nullptr) {
         return getUnresolvedHandleResult(hDevice);
     }
-    if (pSysmanDevice->isDeviceInSurvivabilityMode) {
-        return ZE_RESULT_ERROR_SURVIVABILITY_MODE_DETECTED;
-    }
-    return pSysmanDevice->rasGetCperOnQueryExp(pEnabled);
+    return pSysmanDevice->getPowerEventReasonExt(pReason);
 }
 
-ze_result_t SysmanDevice::rasSetCperOnQueryExp(zes_device_handle_t hDevice, ze_bool_t enable) {
+ze_result_t SysmanDevice::rasGetCperOnQueryExt(zes_device_handle_t hDevice, ze_bool_t *pEnabled) {
     auto pSysmanDevice = L0::Sysman::SysmanDevice::fromHandle(hDevice);
     if (pSysmanDevice == nullptr) {
         return getUnresolvedHandleResult(hDevice);
@@ -469,7 +466,18 @@ ze_result_t SysmanDevice::rasSetCperOnQueryExp(zes_device_handle_t hDevice, ze_b
     if (pSysmanDevice->isDeviceInSurvivabilityMode) {
         return ZE_RESULT_ERROR_SURVIVABILITY_MODE_DETECTED;
     }
-    return pSysmanDevice->rasSetCperOnQueryExp(enable);
+    return pSysmanDevice->rasGetCperOnQueryExt(pEnabled);
+}
+
+ze_result_t SysmanDevice::rasSetCperOnQueryExt(zes_device_handle_t hDevice, ze_bool_t enable) {
+    auto pSysmanDevice = L0::Sysman::SysmanDevice::fromHandle(hDevice);
+    if (pSysmanDevice == nullptr) {
+        return getUnresolvedHandleResult(hDevice);
+    }
+    if (pSysmanDevice->isDeviceInSurvivabilityMode) {
+        return ZE_RESULT_ERROR_SURVIVABILITY_MODE_DETECTED;
+    }
+    return pSysmanDevice->rasSetCperOnQueryExt(enable);
 }
 
 } // namespace Sysman

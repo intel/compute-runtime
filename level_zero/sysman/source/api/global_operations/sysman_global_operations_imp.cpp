@@ -169,15 +169,21 @@ ze_result_t GlobalOperationsImp::deviceGetProperties(zes_device_properties_t *pP
             memcpy_s(gpuTopologyProperties->generationName, ZES_STRING_PROPERTY_SIZE, generationName.data(), length);
         } else if (pNext->stype == ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_OFFLINE_PROPERTIES_EXP) {
             auto memPageOfflineProperties = reinterpret_cast<zes_intel_mem_page_offline_properties_exp_t *>(pNext);
-            ze_result_t result = pOsGlobalOperations->getMaxMemoryOfflinePages(&memPageOfflineProperties->maxOfflinePages);
+            ze_result_t result = pOsGlobalOperations->getMaxMemoryOfflinePagesExp(&memPageOfflineProperties->maxOfflinePages);
             if (result != ZE_RESULT_SUCCESS) {
                 memPageOfflineProperties->maxOfflinePages = 0;
             }
         } else if (pNext->stype == ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_OFFLINE_PROPERTIES_EXP2) {
             auto memPageOfflineProperties = reinterpret_cast<zes_intel_mem_page_offline_properties_exp2_t *>(pNext);
-            ze_result_t result = pOsGlobalOperations->getMaxMemoryOfflinePagesExp2(&memPageOfflineProperties->maxOfflinePages);
+            ze_result_t result = pOsGlobalOperations->getMaxMemoryOfflinePagesExt(&memPageOfflineProperties->maxOfflinePages);
             if (result != ZE_RESULT_SUCCESS) {
                 memPageOfflineProperties->maxOfflinePages = 0;
+            }
+        } else if (pNext->stype == ZES_STRUCTURE_TYPE_DEVICE_PAGE_OFFLINE_EXT_PROPERTIES) {
+            auto pageOfflineProperties = reinterpret_cast<zes_device_page_offline_ext_properties_t *>(pNext);
+            ze_result_t result = pOsGlobalOperations->getMaxMemoryOfflinePagesExt(&pageOfflineProperties->maxLimitOfflinePages);
+            if (result != ZE_RESULT_SUCCESS) {
+                pageOfflineProperties->maxLimitOfflinePages = 0;
             }
         } else if (pNext->stype == ZES_STRUCTURE_TYPE_DEVICE_SOC_UID_EXT_PROPERTIES) {
             auto socUidProperties = reinterpret_cast<zes_device_soc_uid_ext_properties_t *>(pNext);
@@ -234,9 +240,9 @@ ze_result_t GlobalOperationsImp::memoryGetPageOfflineStateExp(zes_intel_mem_page
     return pOsGlobalOperations->memoryGetPageOfflineStateExp(pageStatus, pCount, pPageOfflineInfo);
 }
 
-ze_result_t GlobalOperationsImp::memoryGetPageOfflineStateExp2(uint32_t *pCount, zes_intel_mem_page_info_exp2_t *pPageOfflineInfo) {
+ze_result_t GlobalOperationsImp::memoryGetPageOfflineStateExt(uint64_t *pCount, zes_device_page_info_ext_t *pPageInfo) {
     initGlobalOperations();
-    return pOsGlobalOperations->memoryGetPageOfflineStateExp2(pCount, pPageOfflineInfo);
+    return pOsGlobalOperations->memoryGetPageOfflineStateExt(pCount, pPageInfo);
 }
 
 ze_result_t GlobalOperationsImp::getDeviceHealthStatus(zes_device_health_status_ext_t *pHealth) {
@@ -252,6 +258,11 @@ ze_result_t GlobalOperationsImp::setDeviceHealthStatus(zes_device_health_status_
 ze_result_t GlobalOperationsImp::getPowerOffReasonExp(zes_intel_device_power_off_reason_exp_t *pReason) {
     initGlobalOperations();
     return pOsGlobalOperations->getPowerOffReasonExp(pReason);
+}
+
+ze_result_t GlobalOperationsImp::getPowerEventReasonExt(zes_device_power_event_reason_ext_t *pReason) {
+    initGlobalOperations();
+    return pOsGlobalOperations->getPowerEventReasonExt(pReason);
 }
 
 void GlobalOperationsImp::init() {

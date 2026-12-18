@@ -709,23 +709,16 @@ void testSysmanEcc(ze_device_handle_t &device) {
     }
 }
 
-// Experimental power off reason API function pointer
-typedef ze_result_t(ZE_APICALL *zesIntelDeviceGetPowerOffReasonExp_pfn)(
-    zes_device_handle_t hDevice,
-    zes_intel_device_power_off_reason_exp_t *pReason);
-
-zesIntelDeviceGetPowerOffReasonExp_pfn zesIntelDeviceGetPowerOffReasonExpPtr = nullptr;
-
-std::string getPowerOffReasonsString(zes_intel_device_power_off_reason_exp_flags_t reasons) {
-    static const std::map<zes_intel_device_power_off_reason_exp_flag_t, std::string> powerOffReasonMap{
-        {ZES_INTEL_DEVICE_POWER_OFF_REASON_EXP_FLAG_FIRMWARE_DOWNLOAD, "FIRMWARE DOWNLOAD"},
-        {ZES_INTEL_DEVICE_POWER_OFF_REASON_EXP_FLAG_THERMAL_TRIP, "THERMAL TRIP"},
-        {ZES_INTEL_DEVICE_POWER_OFF_REASON_EXP_FLAG_OOB_ALERT, "OOB ALERT"},
-        {ZES_INTEL_DEVICE_POWER_OFF_REASON_EXP_FLAG_OOB_RESET, "OOB RESET"},
-        {ZES_INTEL_DEVICE_POWER_OFF_REASON_EXP_FLAG_CATASTROPHIC_ERROR, "CATASTROPHIC ERROR"}};
+std::string getPowerEventReasonsString(zes_device_power_event_reason_ext_flags_t reasons) {
+    static const std::map<zes_device_power_event_reason_ext_flag_t, std::string> powerEventReasonMap{
+        {ZES_DEVICE_POWER_EVENT_REASON_EXT_FLAG_FIRMWARE_DOWNLOAD, "FIRMWARE DOWNLOAD"},
+        {ZES_DEVICE_POWER_EVENT_REASON_EXT_FLAG_THERMAL_TRIP, "THERMAL TRIP"},
+        {ZES_DEVICE_POWER_EVENT_REASON_EXT_FLAG_OOB_REQUEST, "OOB REQUEST"},
+        {ZES_DEVICE_POWER_EVENT_REASON_EXT_FLAG_OOB_RESET, "OOB RESET"},
+        {ZES_DEVICE_POWER_EVENT_REASON_EXT_FLAG_CATASTROPHIC_ERROR, "CATASTROPHIC ERROR"}};
 
     std::string reasonsString;
-    for (const auto &[flag, name] : powerOffReasonMap) {
+    for (const auto &[flag, name] : powerEventReasonMap) {
         if (reasons & flag) {
             if (!reasonsString.empty()) {
                 reasonsString += ", ";
@@ -734,9 +727,19 @@ std::string getPowerOffReasonsString(zes_intel_device_power_off_reason_exp_flags
         }
     }
     if (reasonsString.empty()) {
-        return "Unknown power off reason(s): " + std::to_string(reasons);
+        return "Unknown power event reason(s): " + std::to_string(reasons);
     }
     return reasonsString;
+}
+
+void printPowerEventReason(zes_device_handle_t device) {
+    zes_device_power_event_reason_ext_t powerEventReason = {ZES_STRUCTURE_TYPE_DEVICE_POWER_EVENT_REASON_EXT, nullptr, 0};
+    const ze_result_t reasonResult = zesDeviceGetPowerEventReasonExt(device, &powerEventReason);
+    if (reasonResult != ZE_RESULT_SUCCESS) {
+        std::cout << "zesDeviceGetPowerEventReasonExt() failed with " << getErrorString(reasonResult) << std::endl;
+        return;
+    }
+    std::cout << "Power event reason = " << getPowerEventReasonsString(powerEventReason.reasons) << std::endl;
 }
 
 void printDeviceExtStateFlags(ze_device_handle_t &device, zes_device_state_ext_flags_t flags) {
@@ -752,28 +755,18 @@ void printDeviceExtStateFlags(ze_device_handle_t &device, zes_device_state_ext_f
     if (flags & ZES_DEVICE_STATE_EXT_FLAG_FLASH_OVERRIDE) {
         std::cout << "Device has FLASH OVERRIDE enabled" << std::endl;
     }
-    if (flags & ZES_INTEL_DEVICE_STATE_EXP_FLAG_GPU_LOST) {
+    if (flags & ZES_DEVICE_STATE_EXT_FLAG_GPU_LOST) {
         std::cout << "Device is LOST (PCI path inaccessible)" << std::endl;
     }
-    if (flags & ZES_INTEL_DEVICE_STATE_EXP_FLAG_DRIVER_NOT_LOADED) {
+    if (flags & ZES_DEVICE_STATE_EXT_FLAG_DRIVER_NOT_LOADED) {
         std::cout << "Device has NO DRIVER loaded" << std::endl;
     }
     if (flags & ZES_INTEL_DEVICE_STATE_EXP_FLAG_LOW_POWER) {
         std::cout << "Device is in LOW POWER state" << std::endl;
     }
-    if (flags & ZES_INTEL_DEVICE_STATE_EXP_FLAG_POWER_OFF_PENDING) {
-        std::cout << "Device is about to be POWERED OFF" << std::endl;
-        if (zesIntelDeviceGetPowerOffReasonExpPtr == nullptr) {
-            std::cout << "zesIntelDeviceGetPowerOffReasonExp() is not available, power off reason cannot be retrieved" << std::endl;
-            return;
-        }
-        zes_intel_device_power_off_reason_exp_t powerOffReason = {ZES_INTEL_STRUCTURE_TYPE_DEVICE_POWER_OFF_REASON_EXP, nullptr, 0};
-        ze_result_t reasonResult = zesIntelDeviceGetPowerOffReasonExpPtr(device, &powerOffReason);
-        if (reasonResult != ZE_RESULT_SUCCESS) {
-            std::cout << "zesIntelDeviceGetPowerOffReasonExp() failed with " << getErrorString(reasonResult) << std::endl;
-            return;
-        }
-        std::cout << "Power off reason = " << getPowerOffReasonsString(powerOffReason.reasons) << std::endl;
+    if (flags & ZES_DEVICE_STATE_EXT_FLAG_POWER_EVENT_PENDING) {
+        std::cout << "Device is about to undergo a POWER EVENT" << std::endl;
+        printPowerEventReason(device);
     }
 }
 
@@ -1312,22 +1305,6 @@ void testSysmanRasExp(ze_device_handle_t &device, bool doSet = false, uint64_t s
     }
 }
 
-typedef ze_result_t(ZE_APICALL *zesIntelDeviceRasGetCperOnQueryExp_pfn)(
-    zes_device_handle_t hDevice,
-    ze_bool_t *pEnabled);
-
-typedef ze_result_t(ZE_APICALL *zesIntelDeviceRasSetCperOnQueryExp_pfn)(
-    zes_device_handle_t hDevice,
-    ze_bool_t enable);
-
-zesIntelDeviceRasGetCperOnQueryExp_pfn zesIntelDeviceRasGetCperOnQueryExpPtr = nullptr;
-zesIntelDeviceRasSetCperOnQueryExp_pfn zesIntelDeviceRasSetCperOnQueryExpPtr = nullptr;
-
-void getRasCperOnQueryExpFunctionPointers(zes_driver_handle_t driverHandle) {
-    VALIDATECALL(zesDriverGetExtensionFunctionAddress(driverHandle, "zesIntelDeviceRasGetCperOnQueryExp", reinterpret_cast<void **>(&zesIntelDeviceRasGetCperOnQueryExpPtr)));
-    VALIDATECALL(zesDriverGetExtensionFunctionAddress(driverHandle, "zesIntelDeviceRasSetCperOnQueryExp", reinterpret_cast<void **>(&zesIntelDeviceRasSetCperOnQueryExpPtr)));
-}
-
 void queryRasCountersOfFirstErrorSet(ze_device_handle_t &device) {
     uint32_t count = 0;
     VALIDATECALL(zesDeviceEnumRasErrorSets(device, &count, nullptr));
@@ -1373,14 +1350,9 @@ void testSysmanRasCperOnQuery(ze_device_handle_t &device) {
     std::cout << std::endl
               << " ----  Ras CPER log on counter query tests ---- " << std::endl;
 
-    if ((zesIntelDeviceRasGetCperOnQueryExpPtr == nullptr) || (zesIntelDeviceRasSetCperOnQueryExpPtr == nullptr)) {
-        std::cout << "Ras CPER on query EXP function pointers not available" << std::endl;
-        return;
-    }
-
     ze_bool_t originalEnabled = false;
-    ze_result_t result = zesIntelDeviceRasGetCperOnQueryExpPtr(device, &originalEnabled);
-    std::cout << "  zesIntelDeviceRasGetCperOnQueryExp : " << getErrorString(result) << std::endl;
+    ze_result_t result = zesDeviceRasGetCperOnQueryExt(device, &originalEnabled);
+    std::cout << "  zesDeviceRasGetCperOnQueryExt : " << getErrorString(result) << std::endl;
     if (result != ZE_RESULT_SUCCESS) {
         return;
     }
@@ -1393,21 +1365,21 @@ void testSysmanRasCperOnQuery(ze_device_handle_t &device) {
     }
 
     const ze_bool_t toggledEnabled = originalEnabled ? false : true;
-    result = zesIntelDeviceRasSetCperOnQueryExpPtr(device, toggledEnabled);
-    std::cout << "  zesIntelDeviceRasSetCperOnQueryExp : " << getErrorString(result)
+    result = zesDeviceRasSetCperOnQueryExt(device, toggledEnabled);
+    std::cout << "  zesDeviceRasSetCperOnQueryExt : " << getErrorString(result)
               << " (" << (toggledEnabled ? "start" : "stop") << ")" << std::endl;
     if (result != ZE_RESULT_SUCCESS) {
         return;
     }
 
     ze_bool_t readBackEnabled = false;
-    result = zesIntelDeviceRasGetCperOnQueryExpPtr(device, &readBackEnabled);
+    result = zesDeviceRasGetCperOnQueryExt(device, &readBackEnabled);
     const bool isSettingConfirmed = (result == ZE_RESULT_SUCCESS);
     if (isSettingConfirmed) {
         std::cout << "  Setting after the set              : " << (readBackEnabled ? "started" : "stopped")
                   << ((readBackEnabled == toggledEnabled) ? " (as requested)" : " (NOT as requested)") << std::endl;
     } else {
-        std::cout << "  zesIntelDeviceRasGetCperOnQueryExp : " << getErrorString(result)
+        std::cout << "  zesDeviceRasGetCperOnQueryExt : " << getErrorString(result)
                   << ", skipping the counter query" << std::endl;
     }
 
@@ -1416,7 +1388,7 @@ void testSysmanRasCperOnQuery(ze_device_handle_t &device) {
     }
 
     std::cout << "  Restoring the original setting      : "
-              << getErrorString(zesIntelDeviceRasSetCperOnQueryExpPtr(device, originalEnabled)) << std::endl;
+              << getErrorString(zesDeviceRasSetCperOnQueryExt(device, originalEnabled)) << std::endl;
 }
 
 void testSysmanRas(ze_device_handle_t &device) {
@@ -2022,32 +1994,11 @@ void printMemoryBandwidthSamplesFromCounters(const zes_mem_handle_t &handle, uin
     }
 }
 
-typedef ze_result_t(ZE_APICALL *zesIntelMemoryBandwidthSampleGetExp_pfn)(
-    zes_mem_handle_t hMemory, size_t sampleSize, void *pSample);
-typedef ze_result_t(ZE_APICALL *zesIntelMemoryBandwidthSampleCalculateExp_pfn)(
-    zes_mem_handle_t hMemory, size_t sampleSize, const void *pSampleStart, const void *pSampleEnd, zes_intel_mem_bandwidth_exp_t *pBandwidth);
-
-zesIntelMemoryBandwidthSampleGetExp_pfn zesIntelMemoryBandwidthSampleGetExpPtr = nullptr;
-zesIntelMemoryBandwidthSampleCalculateExp_pfn zesIntelMemoryBandwidthSampleCalculateExpPtr = nullptr;
-
-void getMemoryBandwidthSampleExpFunctionPointers(zes_driver_handle_t driverHandle) {
-    if (zesDriverGetExtensionFunctionAddress(driverHandle, "zesIntelMemoryBandwidthSampleGetExp", reinterpret_cast<void **>(&zesIntelMemoryBandwidthSampleGetExpPtr)) != ZE_RESULT_SUCCESS ||
-        zesDriverGetExtensionFunctionAddress(driverHandle, "zesIntelMemoryBandwidthSampleCalculateExp", reinterpret_cast<void **>(&zesIntelMemoryBandwidthSampleCalculateExpPtr)) != ZE_RESULT_SUCCESS) {
-        zesIntelMemoryBandwidthSampleGetExpPtr = nullptr;
-        zesIntelMemoryBandwidthSampleCalculateExpPtr = nullptr;
-    }
-}
-
-void printMemoryBandwidthSamplesFromSampleExp(const zes_mem_handle_t &handle, uint32_t iterations, uint32_t intervalMs) {
+void printMemoryBandwidthSamplesFromSamples(const zes_mem_handle_t &handle, uint32_t iterations, uint32_t intervalMs) {
     constexpr double bytesPerMegaByte = 1000.0 * 1000.0;
 
-    if (zesIntelMemoryBandwidthSampleGetExpPtr == nullptr || zesIntelMemoryBandwidthSampleCalculateExpPtr == nullptr) {
-        std::cout << "zesIntelMemoryBandwidthSample*Exp is not available, skipping bandwidth calculation for this memory module" << std::endl;
-        return;
-    }
-
     zes_mem_properties_t memoryProperties = {};
-    zes_intel_mem_bandwidth_sample_properties_exp_t sampleProperties = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_PROPERTIES_EXP};
+    zes_mem_bandwidth_sample_properties_t sampleProperties = {ZES_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_PROPERTIES};
     memoryProperties.pNext = &sampleProperties;
     ze_result_t result = zesMemoryGetProperties(handle, &memoryProperties);
     if (result != ZE_RESULT_SUCCESS || sampleProperties.sampleSize == 0) {
@@ -2059,23 +2010,27 @@ void printMemoryBandwidthSamplesFromSampleExp(const zes_mem_handle_t &handle, ui
     const bool maxBandwidthKnown = (zesMemoryGetBandwidth(handle, &maxBandwidthReading) == ZE_RESULT_SUCCESS) && (maxBandwidthReading.maxBandwidth != 0);
     const uint64_t maxBandwidth = maxBandwidthReading.maxBandwidth;
 
-    std::cout << " --- Memory bandwidth (zesIntelMemoryBandwidthSample*Exp) over " << iterations << " samples, " << intervalMs << " ms apart --- " << std::endl;
+    std::cout << " --- Memory bandwidth (zesMemoryBandwidthSample*) over " << iterations << " samples, " << intervalMs << " ms apart --- " << std::endl;
     std::cout << "note: no workload is submitted by this test, run one alongside it for the numbers below to be meaningful" << std::endl;
     if (maxBandwidthKnown) {
         std::cout << "maxBandwidth = " << formatBandwidthValue(maxBandwidth / bytesPerMegaByte) << " MB/sec" << std::endl;
     } else {
         std::cout << "maxBandwidth = not available" << std::endl;
     }
-    constexpr double milliSecondsPerSecond = 1000.0;
-    if (intervalMs / milliSecondsPerSecond > sampleProperties.maxSampleInterval) {
-        std::cout << "WARNING: the interval is longer than maxSampleInterval = " << sampleProperties.maxSampleInterval << " s, zesIntelMemoryBandwidthSampleCalculateExp will reject the samples" << std::endl;
+    constexpr uint64_t microSecondsPerMilliSecond = 1000;
+    const uint64_t intervalUs = static_cast<uint64_t>(intervalMs) * microSecondsPerMilliSecond;
+    if (intervalUs > sampleProperties.maxSampleIntervalUs) {
+        std::cout << "WARNING: the interval is longer than maxSampleIntervalUs = " << sampleProperties.maxSampleIntervalUs << " us, zesMemoryBandwidthSampleCalculate will reject the samples" << std::endl;
+    }
+    if (intervalUs < sampleProperties.minSampleIntervalUs) {
+        std::cout << "WARNING: the interval is shorter than minSampleIntervalUs = " << sampleProperties.minSampleIntervalUs << " us, the results may be inaccurate" << std::endl;
     }
 
     std::vector<uint8_t> previousSample(sampleProperties.sampleSize);
     std::vector<uint8_t> currentSample(sampleProperties.sampleSize);
-    result = zesIntelMemoryBandwidthSampleGetExpPtr(handle, previousSample.size(), previousSample.data());
+    result = zesMemoryBandwidthSampleGet(handle, previousSample.size(), previousSample.data());
     if (result != ZE_RESULT_SUCCESS) {
-        std::cout << getErrorString(result) << " returned by zesIntelMemoryBandwidthSampleGetExp, skipping bandwidth calculation for this memory module" << std::endl;
+        std::cout << getErrorString(result) << " returned by zesMemoryBandwidthSampleGet, skipping bandwidth calculation for this memory module" << std::endl;
         return;
     }
 
@@ -2086,17 +2041,17 @@ void printMemoryBandwidthSamplesFromSampleExp(const zes_mem_handle_t &handle, ui
         const uint32_t sampleNumber = sample + 1;
         std::this_thread::sleep_for(std::chrono::milliseconds(intervalMs));
 
-        result = zesIntelMemoryBandwidthSampleGetExpPtr(handle, currentSample.size(), currentSample.data());
+        result = zesMemoryBandwidthSampleGet(handle, currentSample.size(), currentSample.data());
         if (result != ZE_RESULT_SUCCESS) {
-            std::cout << getErrorString(result) << " returned by zesIntelMemoryBandwidthSampleGetExp, abandoning bandwidth calculation for this memory module" << std::endl;
+            std::cout << getErrorString(result) << " returned by zesMemoryBandwidthSampleGet, abandoning bandwidth calculation for this memory module" << std::endl;
             return;
         }
 
-        zes_intel_mem_bandwidth_exp_t bandwidth = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_EXP};
-        result = zesIntelMemoryBandwidthSampleCalculateExpPtr(handle, currentSample.size(), previousSample.data(), currentSample.data(), &bandwidth);
+        zes_mem_bandwidth_sample_result_t bandwidth = {ZES_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_RESULT};
+        result = zesMemoryBandwidthSampleCalculate(handle, currentSample.size(), previousSample.data(), currentSample.data(), &bandwidth);
         previousSample.swap(currentSample);
         if (result != ZE_RESULT_SUCCESS) {
-            std::cout << "sample " << sampleNumber << "/" << iterations << " skipped: " << getErrorString(result) << " returned by zesIntelMemoryBandwidthSampleCalculateExp" << std::endl;
+            std::cout << "sample " << sampleNumber << "/" << iterations << " skipped: " << getErrorString(result) << " returned by zesMemoryBandwidthSampleCalculate" << std::endl;
             continue;
         }
 
@@ -2207,7 +2162,7 @@ void testSysmanMemory(ze_device_handle_t &device, uint32_t bandwidthIterations, 
         }
 
         printMemoryBandwidthSamplesFromCounters(handle, bandwidthIterations, bandwidthIntervalMs);
-        printMemoryBandwidthSamplesFromSampleExp(handle, bandwidthIterations, bandwidthIntervalMs);
+        printMemoryBandwidthSamplesFromSamples(handle, bandwidthIterations, bandwidthIntervalMs);
     }
 }
 
@@ -2367,19 +2322,9 @@ void testSysmanListenEventsEx(ze_driver_handle_t driver, std::vector<ze_device_h
                 if (pEvents[index] & ZES_EVENT_TYPE_FLAG_SURVIVABILITY_MODE_DETECTED) {
                     std::cout << "Device " << index << " got SURVIVABILITY_MODE_DETECTED event" << std::endl;
                 }
-                if (pEvents[index] & ZES_INTEL_EVENT_TYPE_EXP_FLAG_DEVICE_POWER_OFF_PENDING) {
-                    std::cout << "Device " << index << " got DEVICE_POWER_OFF_PENDING event" << std::endl;
-                    if (zesIntelDeviceGetPowerOffReasonExpPtr == nullptr) {
-                        std::cout << "zesIntelDeviceGetPowerOffReasonExp() is not available, power off reason cannot be retrieved" << std::endl;
-                        continue;
-                    }
-                    zes_intel_device_power_off_reason_exp_t powerOffReason = {ZES_INTEL_STRUCTURE_TYPE_DEVICE_POWER_OFF_REASON_EXP, nullptr, 0};
-                    ze_result_t reasonResult = zesIntelDeviceGetPowerOffReasonExpPtr(devices[index], &powerOffReason);
-                    if (reasonResult != ZE_RESULT_SUCCESS) {
-                        std::cout << "zesIntelDeviceGetPowerOffReasonExp() failed with " << getErrorString(reasonResult) << std::endl;
-                        continue;
-                    }
-                    std::cout << "Power off reason = " << getPowerOffReasonsString(powerOffReason.reasons) << std::endl;
+                if (pEvents[index] & ZES_EVENT_TYPE_FLAG_DEVICE_POWER_EVENT_PENDING_EXT) {
+                    std::cout << "Device " << index << " got DEVICE_POWER_EVENT_PENDING event" << std::endl;
+                    printPowerEventReason(devices[index]);
                 }
             }
         }
@@ -2497,28 +2442,12 @@ void testSysmanFabricPort(ze_device_handle_t &device) {
     }
 }
 
-// Experimental Global Operations APIs function pointers
-typedef ze_result_t(ZE_APICALL *zesIntelDeviceMemoryGetPageOfflineStateExp_pfn)(
-    zes_device_handle_t hDevice,
-    zes_intel_mem_page_status_exp_t pageStatus,
-    uint32_t *pCount,
-    zes_intel_mem_page_info_exp_t *pPageOfflineInfo);
-
-zesIntelDeviceMemoryGetPageOfflineStateExp_pfn zesIntelDeviceMemoryGetPageOfflineStateExpPtr = nullptr;
-
-typedef ze_result_t(ZE_APICALL *zesIntelDeviceMemoryGetPageOfflineStateExp2_pfn)(
-    zes_device_handle_t hDevice,
-    uint32_t *pCount,
-    zes_intel_mem_page_info_exp2_t *pPageOfflineInfo);
-
-zesIntelDeviceMemoryGetPageOfflineStateExp2_pfn zesIntelDeviceMemoryGetPageOfflineStateExp2Ptr = nullptr;
-
-std::string getMemPageStatusString(zes_intel_mem_page_status_exp_t status) {
-    static const std::map<zes_intel_mem_page_status_exp_t, std::string> memPageStatusMap{
-        {ZES_INTEL_MEM_PAGE_STATUS_EXP_UNKNOWN, "ZES_INTEL_MEM_PAGE_STATUS_EXP_UNKNOWN"},
-        {ZES_INTEL_MEM_PAGE_STATUS_EXP_OFFLINE, "ZES_INTEL_MEM_PAGE_STATUS_EXP_OFFLINE"},
-        {ZES_INTEL_MEM_PAGE_STATUS_EXP_PENDING_OFFLINE, "ZES_INTEL_MEM_PAGE_STATUS_EXP_PENDING_OFFLINE"},
-        {ZES_INTEL_MEM_PAGE_STATUS_EXP_ERROR_OFFLINE, "ZES_INTEL_MEM_PAGE_STATUS_EXP_ERROR_OFFLINE"}};
+std::string getMemPageStatusString(zes_device_page_status_ext_t status) {
+    static const std::map<zes_device_page_status_ext_t, std::string> memPageStatusMap{
+        {ZES_DEVICE_PAGE_STATUS_EXT_UNKNOWN, "ZES_DEVICE_PAGE_STATUS_EXT_UNKNOWN"},
+        {ZES_DEVICE_PAGE_STATUS_EXT_OFFLINE, "ZES_DEVICE_PAGE_STATUS_EXT_OFFLINE"},
+        {ZES_DEVICE_PAGE_STATUS_EXT_PENDING_OFFLINE, "ZES_DEVICE_PAGE_STATUS_EXT_PENDING_OFFLINE"},
+        {ZES_DEVICE_PAGE_STATUS_EXT_ERROR_OFFLINE, "ZES_DEVICE_PAGE_STATUS_EXT_ERROR_OFFLINE"}};
     auto it = memPageStatusMap.find(status);
     if (it == memPageStatusMap.end()) {
         return "Unknown memory page status " + std::to_string(status);
@@ -2526,11 +2455,11 @@ std::string getMemPageStatusString(zes_intel_mem_page_status_exp_t status) {
     return it->second;
 }
 
-std::string getMemPageOfflineCauseString(zes_intel_mem_page_offline_cause_exp_t cause) {
-    static const std::map<zes_intel_mem_page_offline_cause_exp_t, std::string> memPageOfflineCauseMap{
-        {ZES_INTEL_MEM_PAGE_OFFLINE_CAUSE_EXP_UNKNOWN, "ZES_INTEL_MEM_PAGE_OFFLINE_CAUSE_EXP_UNKNOWN"},
-        {ZES_INTEL_MEM_PAGE_OFFLINE_CAUSE_EXP_SINGLE_BIT_ECC_ERROR, "ZES_INTEL_MEM_PAGE_OFFLINE_CAUSE_EXP_SINGLE_BIT_ECC_ERROR"},
-        {ZES_INTEL_MEM_PAGE_OFFLINE_CAUSE_EXP_DOUBLE_BIT_ECC_ERROR, "ZES_INTEL_MEM_PAGE_OFFLINE_CAUSE_EXP_DOUBLE_BIT_ECC_ERROR"}};
+std::string getMemPageOfflineCauseString(zes_device_page_offline_cause_ext_t cause) {
+    static const std::map<zes_device_page_offline_cause_ext_t, std::string> memPageOfflineCauseMap{
+        {ZES_DEVICE_PAGE_OFFLINE_CAUSE_EXT_UNKNOWN, "ZES_DEVICE_PAGE_OFFLINE_CAUSE_EXT_UNKNOWN"},
+        {ZES_DEVICE_PAGE_OFFLINE_CAUSE_EXT_SINGLE_BIT_ECC_ERROR, "ZES_DEVICE_PAGE_OFFLINE_CAUSE_EXT_SINGLE_BIT_ECC_ERROR"},
+        {ZES_DEVICE_PAGE_OFFLINE_CAUSE_EXT_DOUBLE_BIT_ECC_ERROR, "ZES_DEVICE_PAGE_OFFLINE_CAUSE_EXT_DOUBLE_BIT_ECC_ERROR"}};
     auto it = memPageOfflineCauseMap.find(cause);
     if (it == memPageOfflineCauseMap.end()) {
         return "Unknown memory page offline cause " + std::to_string(cause);
@@ -2538,17 +2467,11 @@ std::string getMemPageOfflineCauseString(zes_intel_mem_page_offline_cause_exp_t 
     return it->second;
 }
 
-void printMemPageInfo(const zes_intel_mem_page_info_exp2_t &page) {
+void printMemPageInfo(const zes_device_page_info_ext_t &page) {
     std::cout << "Page Device Address = 0x" << std::hex << page.pageAddress << std::dec << std::endl;
     std::cout << "Page Size = " << page.pageSize << std::endl;
     std::cout << "Page Status = " << getMemPageStatusString(page.pageStatus) << std::endl;
     std::cout << "Page Offline Cause = " << getMemPageOfflineCauseString(page.pageOfflineCause) << std::endl;
-}
-
-void getGlobalOperationsExpFunctionPointers(zes_driver_handle_t driverHandle) {
-    VALIDATECALL(zesDriverGetExtensionFunctionAddress(driverHandle, "zesIntelDeviceMemoryGetPageOfflineStateExp", reinterpret_cast<void **>(&zesIntelDeviceMemoryGetPageOfflineStateExpPtr)));
-    VALIDATECALL(zesDriverGetExtensionFunctionAddress(driverHandle, "zesIntelDeviceMemoryGetPageOfflineStateExp2", reinterpret_cast<void **>(&zesIntelDeviceMemoryGetPageOfflineStateExp2Ptr)));
-    VALIDATECALL(zesDriverGetExtensionFunctionAddress(driverHandle, "zesIntelDeviceGetPowerOffReasonExp", reinterpret_cast<void **>(&zesIntelDeviceGetPowerOffReasonExpPtr)));
 }
 
 void testSysmanGlobalOperations(ze_device_handle_t &device) {
@@ -2644,57 +2567,24 @@ void testSysmanGlobalOperations(ze_device_handle_t &device) {
         std::cout << std::endl;
     }
 
-    if (zesIntelDeviceMemoryGetPageOfflineStateExpPtr) {
-        uint32_t offlinePageCount = 0;
-        VALIDATECALL(zesIntelDeviceMemoryGetPageOfflineStateExpPtr(device, ZES_INTEL_MEM_PAGE_STATUS_EXP_OFFLINE, &offlinePageCount, nullptr));
-        std::vector<zes_intel_mem_page_info_exp_t> offlinePageInfo(offlinePageCount, {ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_INFO_EXP, nullptr});
-        VALIDATECALL(zesIntelDeviceMemoryGetPageOfflineStateExpPtr(device, ZES_INTEL_MEM_PAGE_STATUS_EXP_OFFLINE, &offlinePageCount, offlinePageInfo.data()));
-        if (verbose) {
-            std::cout << "Number of offline pages = " << offlinePageCount << std::endl;
-            for (const auto &page : offlinePageInfo) {
-                std::cout << "Offline Page State:" << std::endl;
-                std::cout << "Page Address = 0x" << std::hex << page.pageAddress << std::dec << std::endl;
-                std::cout << "Page Size = " << page.pageSize << std::endl;
-            }
-        }
-
-        uint32_t pendingOfflinePageCount = 0;
-        VALIDATECALL(zesIntelDeviceMemoryGetPageOfflineStateExpPtr(device, ZES_INTEL_MEM_PAGE_STATUS_EXP_PENDING_OFFLINE, &pendingOfflinePageCount, nullptr));
-        std::vector<zes_intel_mem_page_info_exp_t> pendingOfflinePageInfo(pendingOfflinePageCount, {ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_INFO_EXP, nullptr});
-        VALIDATECALL(zesIntelDeviceMemoryGetPageOfflineStateExpPtr(device, ZES_INTEL_MEM_PAGE_STATUS_EXP_PENDING_OFFLINE, &pendingOfflinePageCount, pendingOfflinePageInfo.data()));
-        if (verbose) {
-            std::cout << "Number of pending offline pages = " << pendingOfflinePageCount << std::endl;
-            for (const auto &page : pendingOfflinePageInfo) {
-                std::cout << "Pending Offline Page State:" << std::endl;
-                std::cout << "Page Address = 0x" << std::hex << page.pageAddress << std::dec << std::endl;
-                std::cout << "Page Size = " << page.pageSize << std::endl;
-            }
+    uint64_t pageCount = 0;
+    VALIDATECALL(zesDeviceGetMemoryPageOfflineStateExt(device, &pageCount, nullptr));
+    std::vector<zes_device_page_info_ext_t> pageInfo(pageCount, {ZES_STRUCTURE_TYPE_DEVICE_PAGE_INFO_EXT, nullptr});
+    VALIDATECALL(zesDeviceGetMemoryPageOfflineStateExt(device, &pageCount, pageInfo.data()));
+    pageInfo.resize(pageCount);
+    if (verbose) {
+        std::cout << "Number of pages in any status = " << pageCount << std::endl;
+        for (const auto &page : pageInfo) {
+            printMemPageInfo(page);
         }
     }
 
-    if (zesIntelDeviceMemoryGetPageOfflineStateExp2Ptr) {
-        uint32_t pageCount = 0;
-        VALIDATECALL(zesIntelDeviceMemoryGetPageOfflineStateExp2Ptr(device, &pageCount, nullptr));
-        std::vector<zes_intel_mem_page_info_exp2_t> pageInfo(pageCount, {ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_INFO_EXP2, nullptr});
-        VALIDATECALL(zesIntelDeviceMemoryGetPageOfflineStateExp2Ptr(device, &pageCount, pageInfo.data()));
-        pageInfo.resize(pageCount);
-        if (verbose) {
-            std::cout << "Number of pages in any status = " << pageCount << std::endl;
-            for (const auto &page : pageInfo) {
-                printMemPageInfo(page);
-            }
-        }
-    }
-
-    zes_intel_mem_page_offline_properties_exp_t pageOfflineProperties = {ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_OFFLINE_PROPERTIES_EXP};
-    zes_intel_mem_page_offline_properties_exp2_t pageOfflinePropertiesExp2 = {ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_OFFLINE_PROPERTIES_EXP2};
-    pageOfflineProperties.pNext = &pageOfflinePropertiesExp2;
+    zes_device_page_offline_ext_properties_t pageOfflineProperties = {ZES_STRUCTURE_TYPE_DEVICE_PAGE_OFFLINE_EXT_PROPERTIES};
     properties.pNext = &pageOfflineProperties;
     VALIDATECALL(zesDeviceGetProperties(device, &properties));
     if (verbose) {
         std::cout << "Page Offline Properties:" << std::endl;
-        std::cout << "Maximum Number of Pages allowed to be offline = " << pageOfflineProperties.maxOfflinePages << std::endl;
-        std::cout << "Maximum Number of Pages allowed to be offline (Exp2) = " << pageOfflinePropertiesExp2.maxOfflinePages << std::endl;
+        std::cout << "Maximum Number of Pages allowed to be offline = " << pageOfflineProperties.maxLimitOfflinePages << std::endl;
     }
 }
 
@@ -3108,7 +2998,6 @@ void testSysmanDriverRescan(zes_driver_handle_t driver, std::vector<ze_device_ha
 
     // Exercise all telemetry modules on the original device handles to confirm they remain valid
     // and functional after the rescan.
-    getGlobalOperationsExpFunctionPointers(driver);
     std::vector<std::string> emptyBuf;
     uint32_t pciDeviceIndex = 0;
     uint32_t powerDeviceIndex = 0;
@@ -3118,7 +3007,6 @@ void testSysmanDriverRescan(zes_driver_handle_t driver, std::vector<ze_device_ha
     // telemetry still responds on the original handles, not to measure bandwidth
     constexpr uint32_t rescanBandwidthIterations = 1;
     constexpr uint32_t rescanBandwidthIntervalMs = 100;
-    getMemoryBandwidthSampleExpFunctionPointers(driver);
     std::for_each(devices.begin(), devices.end(), [&](auto device) {
         testSysmanPci(device, emptyBuf, pciDeviceIndex);
         testSysmanFrequency(device);
@@ -4217,7 +4105,6 @@ int main(int argc, char *argv[]) {
         buf.clear();
     }
     if (isParamEnabled(argc, argv, "-z", "--survive", &optind)) {
-        getGlobalOperationsExpFunctionPointers(driver);
         std::for_each(devices.begin(), devices.end(), [&](auto device) {
             testSysmanSurvivability(device);
         });
@@ -4305,7 +4192,6 @@ int main(int argc, char *argv[]) {
         });
     }
     if (isParamEnabled(argc, argv, "-g", "--global", &optind)) {
-        getGlobalOperationsExpFunctionPointers(driver);
         std::for_each(devices.begin(), devices.end(), [&](auto device) {
             testSysmanGlobalOperations(device);
         });
@@ -4348,7 +4234,6 @@ int main(int argc, char *argv[]) {
             optind = optind + 2;
         }
 
-        getMemoryBandwidthSampleExpFunctionPointers(driver);
         std::for_each(devices.begin(), devices.end(), [&](auto device) {
             testSysmanMemory(device, bandwidthIterations, bandwidthIntervalMs);
         });
@@ -4387,7 +4272,6 @@ int main(int argc, char *argv[]) {
         buf.clear();
     }
     if (isParamEnabled(argc, argv, "-rq", "--rascperonquery", &optind)) {
-        getRasCperOnQueryExpFunctionPointers(driver);
         std::for_each(devices.begin(), devices.end(), [&](auto device) {
             testSysmanRasCperOnQuery(device);
         });
@@ -4434,19 +4318,18 @@ int main(int argc, char *argv[]) {
         }
     }
     if (isParamEnabled(argc, argv, "-E", "--event", &optind)) {
-        getGlobalOperationsExpFunctionPointers(driver);
         std::for_each(devices.begin(), devices.end(), [&](auto device) {
             VALIDATECALL(zesDeviceEventRegister(device,
                                                 ZES_EVENT_TYPE_FLAG_DEVICE_RESET_REQUIRED | ZES_EVENT_TYPE_FLAG_DEVICE_DETACH |
                                                     ZES_EVENT_TYPE_FLAG_DEVICE_ATTACH | ZES_EVENT_TYPE_FLAG_RAS_CORRECTABLE_ERRORS |
                                                     ZES_EVENT_TYPE_FLAG_RAS_UNCORRECTABLE_ERRORS | ZES_EVENT_TYPE_FLAG_FABRIC_PORT_HEALTH | ZES_EVENT_TYPE_FLAG_MEM_HEALTH | ZES_EVENT_TYPE_FLAG_SURVIVABILITY_MODE_DETECTED |
-                                                    ZES_INTEL_EVENT_TYPE_EXP_FLAG_DEVICE_POWER_OFF_PENDING));
+                                                    ZES_EVENT_TYPE_FLAG_DEVICE_POWER_EVENT_PENDING_EXT));
         });
         testSysmanListenEventsEx(driver, devices,
                                  ZES_EVENT_TYPE_FLAG_DEVICE_RESET_REQUIRED | ZES_EVENT_TYPE_FLAG_DEVICE_DETACH |
                                      ZES_EVENT_TYPE_FLAG_DEVICE_ATTACH | ZES_EVENT_TYPE_FLAG_RAS_CORRECTABLE_ERRORS |
                                      ZES_EVENT_TYPE_FLAG_RAS_UNCORRECTABLE_ERRORS | ZES_EVENT_TYPE_FLAG_FABRIC_PORT_HEALTH | ZES_EVENT_TYPE_FLAG_SURVIVABILITY_MODE_DETECTED |
-                                     ZES_INTEL_EVENT_TYPE_EXP_FLAG_DEVICE_POWER_OFF_PENDING);
+                                     ZES_EVENT_TYPE_FLAG_DEVICE_POWER_EVENT_PENDING_EXT);
     }
     if (isParamEnabled(argc, argv, "-F", "--fabricport", &optind)) {
         std::for_each(devices.begin(), devices.end(), [&](auto device) {

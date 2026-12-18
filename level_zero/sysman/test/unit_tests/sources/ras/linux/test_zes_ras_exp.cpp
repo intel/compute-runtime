@@ -1359,18 +1359,34 @@ TEST_F(SysmanRasExpMultiDeviceFixturePvc, GivenValidRasHandleWhenCallingzesRasCl
     }
 }
 
-TEST_F(SysmanRasExpFixture, GivenNullDeviceHandleWhenCallingRasGetAndSetCperOnQueryExpThenUninitializedIsReturned) {
+TEST_F(SysmanRasExpFixture, GivenNullDeviceHandleWhenCallingRasGetAndSetCperOnQueryExtThenUninitializedIsReturned) {
     ze_bool_t enabled = false;
-    EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, SysmanDevice::rasGetCperOnQueryExp(nullptr, &enabled));
-    EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, SysmanDevice::rasSetCperOnQueryExp(nullptr, true));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, SysmanDevice::rasGetCperOnQueryExt(nullptr, &enabled));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, SysmanDevice::rasSetCperOnQueryExt(nullptr, true));
 }
 
-TEST_F(SysmanRasExpFixture, GivenDeviceInSurvivabilityModeWhenCallingRasGetAndSetCperOnQueryExpThenSurvivabilityModeDetectedIsReturned) {
+TEST_F(SysmanRasExpFixture, GivenDeviceInSurvivabilityModeWhenCallingRasGetAndSetCperOnQueryExtThenSurvivabilityModeDetectedIsReturned) {
     pSysmanDeviceImp->isDeviceInSurvivabilityMode = true;
 
     ze_bool_t enabled = false;
-    EXPECT_EQ(ZE_RESULT_ERROR_SURVIVABILITY_MODE_DETECTED, SysmanDevice::rasGetCperOnQueryExp(device->toHandle(), &enabled));
-    EXPECT_EQ(ZE_RESULT_ERROR_SURVIVABILITY_MODE_DETECTED, SysmanDevice::rasSetCperOnQueryExp(device->toHandle(), true));
+    EXPECT_EQ(ZE_RESULT_ERROR_SURVIVABILITY_MODE_DETECTED, SysmanDevice::rasGetCperOnQueryExt(device->toHandle(), &enabled));
+    EXPECT_EQ(ZE_RESULT_ERROR_SURVIVABILITY_MODE_DETECTED, SysmanDevice::rasSetCperOnQueryExt(device->toHandle(), true));
+
+    pSysmanDeviceImp->isDeviceInSurvivabilityMode = false;
+}
+
+TEST_F(SysmanRasExpFixture, GivenNullDeviceHandleWhenCallingIntelRasGetAndSetCperOnQueryExpThenUninitializedIsReturned) {
+    ze_bool_t enabled = false;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, zesIntelDeviceRasGetCperOnQueryExp(nullptr, &enabled));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, zesIntelDeviceRasSetCperOnQueryExp(nullptr, true));
+}
+
+TEST_F(SysmanRasExpFixture, GivenDeviceInSurvivabilityModeWhenCallingIntelRasGetAndSetCperOnQueryExpThenSurvivabilityModeDetectedIsReturned) {
+    pSysmanDeviceImp->isDeviceInSurvivabilityMode = true;
+
+    ze_bool_t enabled = false;
+    EXPECT_EQ(ZE_RESULT_ERROR_SURVIVABILITY_MODE_DETECTED, zesIntelDeviceRasGetCperOnQueryExp(device->toHandle(), &enabled));
+    EXPECT_EQ(ZE_RESULT_ERROR_SURVIVABILITY_MODE_DETECTED, zesIntelDeviceRasSetCperOnQueryExp(device->toHandle(), true));
 
     pSysmanDeviceImp->isDeviceInSurvivabilityMode = false;
 }

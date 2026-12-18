@@ -77,15 +77,15 @@ class SysmanPageOfflineNetlinkFixture : public SysmanDeviceFixture {
         SysmanDeviceFixture::TearDown();
     }
 
-    uint32_t queryCount() {
-        uint32_t count = 0;
+    uint64_t queryCount() {
+        uint64_t count = 0;
         EXPECT_EQ(ZE_RESULT_SUCCESS, pPageOfflineUtil->getPageOfflineState(&count, nullptr));
         return count;
     }
 
-    std::vector<zes_intel_mem_page_info_exp2_t> queryPages() {
-        uint32_t count = queryCount();
-        std::vector<zes_intel_mem_page_info_exp2_t> pageInfo(count, {ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_INFO_EXP2});
+    std::vector<zes_device_page_info_ext_t> queryPages() {
+        uint64_t count = queryCount();
+        std::vector<zes_device_page_info_ext_t> pageInfo(count, {ZES_STRUCTURE_TYPE_DEVICE_PAGE_INFO_EXT});
         EXPECT_EQ(ZE_RESULT_SUCCESS, pPageOfflineUtil->getPageOfflineState(&count, pageInfo.data()));
         pageInfo.resize(count);
         return pageInfo;
@@ -96,13 +96,13 @@ SysmanPageOfflineNetlinkFixture *SysmanPageOfflineNetlinkFixture::currentFixture
 
 TEST_F(SysmanPageOfflineNetlinkFixture, GivenNoRetiredPagesNodeIsPublishedWhenQueryingPageOfflineStateThenUnsupportedFeatureIsReturned) {
     nodeType = DRM_RAS_NODE_TYPE_ERROR_COUNTER;
-    uint32_t count = 0;
+    uint64_t count = 0;
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pPageOfflineUtil->getPageOfflineState(&count, nullptr));
 }
 
 TEST_F(SysmanPageOfflineNetlinkFixture, GivenNodeBelongsToAnotherDeviceWhenQueryingPageOfflineStateThenUnsupportedFeatureIsReturned) {
     nodeDeviceName = otherDevicePciBdf;
-    uint32_t count = 0;
+    uint64_t count = 0;
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pPageOfflineUtil->getPageOfflineState(&count, nullptr));
 }
 
@@ -116,14 +116,14 @@ TEST_F(SysmanPageOfflineNetlinkFixture, GivenSeveralRetiredPagesNodesWhenQueryin
     auto pages = queryPages();
     ASSERT_EQ(2u, pages.size());
     EXPECT_EQ(0x2fc000000u, pages[0].pageAddress);
-    EXPECT_EQ(ZES_INTEL_MEM_PAGE_STATUS_EXP_OFFLINE, pages[0].pageStatus);
+    EXPECT_EQ(ZES_DEVICE_PAGE_STATUS_EXT_OFFLINE, pages[0].pageStatus);
     EXPECT_EQ(0x3fc000000u, pages[1].pageAddress);
-    EXPECT_EQ(ZES_INTEL_MEM_PAGE_STATUS_EXP_PENDING_OFFLINE, pages[1].pageStatus);
+    EXPECT_EQ(ZES_DEVICE_PAGE_STATUS_EXT_PENDING_OFFLINE, pages[1].pageStatus);
 }
 
 TEST_F(SysmanPageOfflineNetlinkFixture, GivenListNodesFailsWhenQueryingPageOfflineStateThenTheErrorIsReturned) {
     listNodesResult = ZE_RESULT_NOT_READY;
-    uint32_t count = 0;
+    uint64_t count = 0;
     EXPECT_EQ(ZE_RESULT_NOT_READY, pPageOfflineUtil->getPageOfflineState(&count, nullptr));
 }
 
@@ -136,8 +136,8 @@ TEST_F(SysmanPageOfflineNetlinkFixture, GivenListNodesFailsWhenQueryingMaxOfflin
 TEST_F(SysmanPageOfflineNetlinkFixture, GivenTheDumpFailsWhenFillingThePagesThenTheErrorIsReturnedAndNothingIsWritten) {
     retiredPages = {{0x2fc000000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_RETIRED}};
     retiredPagesResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
-    uint32_t count = 1;
-    zes_intel_mem_page_info_exp2_t pageInfo = {ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_INFO_EXP2};
+    uint64_t count = 1;
+    zes_device_page_info_ext_t pageInfo = {ZES_STRUCTURE_TYPE_DEVICE_PAGE_INFO_EXT};
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, pPageOfflineUtil->getPageOfflineState(&count, &pageInfo));
     EXPECT_EQ(1u, count);
     EXPECT_EQ(0u, pageInfo.pageAddress);
@@ -150,7 +150,7 @@ TEST_F(SysmanPageOfflineNetlinkFixture, GivenTheDumpCarriesNoPagesWhenQueryingPa
 TEST_F(SysmanPageOfflineNetlinkFixture, GivenANonZeroCountAndNoArrayWhenQueryingPageOfflineStateThenTheCountOfAllPagesIsReturned) {
     retiredPages = {{0x2fc000000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_RETIRED}};
 
-    uint32_t count = 5;
+    uint64_t count = 5;
     EXPECT_EQ(ZE_RESULT_SUCCESS, pPageOfflineUtil->getPageOfflineState(&count, nullptr));
     EXPECT_EQ(1u, count);
 }
@@ -161,25 +161,25 @@ TEST_F(SysmanPageOfflineNetlinkFixture, GivenPagesOfEveryStatusWhenFetchingThePa
                     {0x2fc003000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_FAILED},
                     {0x2fc004000, 0x1000, 0xabcdu}};
 
-    uint32_t count = 4;
-    zes_intel_mem_page_info_exp2_t initialPageInfo = {ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_INFO_EXP2};
-    initialPageInfo.pageOfflineCause = ZES_INTEL_MEM_PAGE_OFFLINE_CAUSE_EXP_SINGLE_BIT_ECC_ERROR;
-    std::vector<zes_intel_mem_page_info_exp2_t> pageInfo(count, initialPageInfo);
+    uint64_t count = 4;
+    zes_device_page_info_ext_t initialPageInfo = {ZES_STRUCTURE_TYPE_DEVICE_PAGE_INFO_EXT};
+    initialPageInfo.pageOfflineCause = ZES_DEVICE_PAGE_OFFLINE_CAUSE_EXT_SINGLE_BIT_ECC_ERROR;
+    std::vector<zes_device_page_info_ext_t> pageInfo(count, initialPageInfo);
     EXPECT_EQ(ZE_RESULT_SUCCESS, pPageOfflineUtil->getPageOfflineState(&count, pageInfo.data()));
     ASSERT_EQ(4u, count);
 
     EXPECT_EQ(0x2fc000000u, pageInfo[0].pageAddress);
     EXPECT_EQ(0x1000u, pageInfo[0].pageSize);
-    EXPECT_EQ(ZES_INTEL_MEM_PAGE_STATUS_EXP_OFFLINE, pageInfo[0].pageStatus);
+    EXPECT_EQ(ZES_DEVICE_PAGE_STATUS_EXT_OFFLINE, pageInfo[0].pageStatus);
     EXPECT_EQ(0x2fc001000u, pageInfo[1].pageAddress);
     EXPECT_EQ(0x2000u, pageInfo[1].pageSize);
-    EXPECT_EQ(ZES_INTEL_MEM_PAGE_STATUS_EXP_PENDING_OFFLINE, pageInfo[1].pageStatus);
+    EXPECT_EQ(ZES_DEVICE_PAGE_STATUS_EXT_PENDING_OFFLINE, pageInfo[1].pageStatus);
     EXPECT_EQ(0x2fc003000u, pageInfo[2].pageAddress);
-    EXPECT_EQ(ZES_INTEL_MEM_PAGE_STATUS_EXP_ERROR_OFFLINE, pageInfo[2].pageStatus);
+    EXPECT_EQ(ZES_DEVICE_PAGE_STATUS_EXT_ERROR_OFFLINE, pageInfo[2].pageStatus);
     EXPECT_EQ(0x2fc004000u, pageInfo[3].pageAddress);
-    EXPECT_EQ(ZES_INTEL_MEM_PAGE_STATUS_EXP_UNKNOWN, pageInfo[3].pageStatus);
+    EXPECT_EQ(ZES_DEVICE_PAGE_STATUS_EXT_UNKNOWN, pageInfo[3].pageStatus);
     for (const auto &page : pageInfo) {
-        EXPECT_EQ(ZES_INTEL_MEM_PAGE_OFFLINE_CAUSE_EXP_DOUBLE_BIT_ECC_ERROR, page.pageOfflineCause);
+        EXPECT_EQ(ZES_DEVICE_PAGE_OFFLINE_CAUSE_EXT_DOUBLE_BIT_ECC_ERROR, page.pageOfflineCause);
     }
 }
 
@@ -188,8 +188,8 @@ TEST_F(SysmanPageOfflineNetlinkFixture, GivenAFetchWithASmallerCountWhenFetching
                     {0x2fc001000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_PENDING},
                     {0x2fc002000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_FAILED}};
 
-    uint32_t count = 1;
-    std::vector<zes_intel_mem_page_info_exp2_t> pageInfo(2, {ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_INFO_EXP2});
+    uint64_t count = 1;
+    std::vector<zes_device_page_info_ext_t> pageInfo(2, {ZES_STRUCTURE_TYPE_DEVICE_PAGE_INFO_EXT});
     EXPECT_EQ(ZE_RESULT_SUCCESS, pPageOfflineUtil->getPageOfflineState(&count, pageInfo.data()));
     EXPECT_EQ(1u, count);
     EXPECT_EQ(0x2fc000000u, pageInfo[0].pageAddress);
@@ -199,8 +199,8 @@ TEST_F(SysmanPageOfflineNetlinkFixture, GivenAFetchWithASmallerCountWhenFetching
 TEST_F(SysmanPageOfflineNetlinkFixture, GivenAFetchWithALargerCountWhenFetchingThePagesThenTheCountIsSetToThePagesWritten) {
     retiredPages = {{0x2fc000000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_RETIRED}};
 
-    uint32_t count = 3;
-    std::vector<zes_intel_mem_page_info_exp2_t> pageInfo(count, {ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_INFO_EXP2});
+    uint64_t count = 3;
+    std::vector<zes_device_page_info_ext_t> pageInfo(count, {ZES_STRUCTURE_TYPE_DEVICE_PAGE_INFO_EXT});
     EXPECT_EQ(ZE_RESULT_SUCCESS, pPageOfflineUtil->getPageOfflineState(&count, pageInfo.data()));
     EXPECT_EQ(1u, count);
     EXPECT_EQ(0x2fc000000u, pageInfo[0].pageAddress);
@@ -211,9 +211,9 @@ TEST_F(SysmanPageOfflineNetlinkFixture, GivenAnElementWithNonNullPNextWhenFetchi
     retiredPages = {{0x2fc000000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_RETIRED},
                     {0x2fc001000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_RETIRED}};
 
-    uint32_t count = 2;
-    zes_intel_mem_page_info_exp2_t extension = {};
-    std::vector<zes_intel_mem_page_info_exp2_t> pageInfo(count, {ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_INFO_EXP2});
+    uint64_t count = 2;
+    zes_device_page_info_ext_t extension = {};
+    std::vector<zes_device_page_info_ext_t> pageInfo(count, {ZES_STRUCTURE_TYPE_DEVICE_PAGE_INFO_EXT});
     pageInfo[1].pNext = &extension;
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, pPageOfflineUtil->getPageOfflineState(&count, pageInfo.data()));
     EXPECT_EQ(2u, count);
@@ -223,9 +223,9 @@ TEST_F(SysmanPageOfflineNetlinkFixture, GivenAnElementWithNonNullPNextWhenFetchi
 TEST_F(SysmanPageOfflineNetlinkFixture, GivenNonNullPNextOnElementBeyondThePagesAvailableWhenFetchingThePagesThenSuccessIsReturned) {
     retiredPages = {{0x2fc000000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_RETIRED}};
 
-    uint32_t count = 2;
-    zes_intel_mem_page_info_exp2_t extension = {};
-    std::vector<zes_intel_mem_page_info_exp2_t> pageInfo(count, {ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_INFO_EXP2});
+    uint64_t count = 2;
+    zes_device_page_info_ext_t extension = {};
+    std::vector<zes_device_page_info_ext_t> pageInfo(count, {ZES_STRUCTURE_TYPE_DEVICE_PAGE_INFO_EXT});
     pageInfo[1].pNext = &extension;
     EXPECT_EQ(ZE_RESULT_SUCCESS, pPageOfflineUtil->getPageOfflineState(&count, pageInfo.data()));
     EXPECT_EQ(1u, count);
@@ -236,12 +236,12 @@ TEST_F(SysmanPageOfflineNetlinkFixture, GivenAPageIsQueuedWhenItIsRetiredLaterTh
     retiredPages = {{0x2fc000000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_PENDING}};
     auto pages = queryPages();
     ASSERT_EQ(1u, pages.size());
-    EXPECT_EQ(ZES_INTEL_MEM_PAGE_STATUS_EXP_PENDING_OFFLINE, pages[0].pageStatus);
+    EXPECT_EQ(ZES_DEVICE_PAGE_STATUS_EXT_PENDING_OFFLINE, pages[0].pageStatus);
 
     retiredPages = {{0x2fc000000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_RETIRED}};
     pages = queryPages();
     ASSERT_EQ(1u, pages.size());
-    EXPECT_EQ(ZES_INTEL_MEM_PAGE_STATUS_EXP_OFFLINE, pages[0].pageStatus);
+    EXPECT_EQ(ZES_DEVICE_PAGE_STATUS_EXT_OFFLINE, pages[0].pageStatus);
 }
 
 TEST_F(SysmanPageOfflineNetlinkFixture, GivenAPageLargerThan4GiBWhenFetchingThePagesThenTheFullSizeAndTheAddressAreReported) {
@@ -287,8 +287,52 @@ TEST_F(SysmanPageOfflineNetlinkFixture, GivenTheNodeIsGoneAfterAQueryWhenQueryin
 
     nodeType = DRM_RAS_NODE_TYPE_ERROR_COUNTER;
 
-    uint32_t count = 0;
+    uint64_t count = 0;
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pPageOfflineUtil->getPageOfflineState(&count, nullptr));
+}
+
+TEST_F(SysmanPageOfflineNetlinkFixture, GivenValidDeviceHandleWhenCallingZesDeviceGetMemoryPageOfflineStateExtThenEveryPageOfTheDeviceIsReported) {
+    retiredPages = {{0x2fc000000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_RETIRED},
+                    {0x2fc001000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_FAILED}};
+
+    uint64_t count = 0;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceGetMemoryPageOfflineStateExt(pSysmanDevice->toHandle(), &count, nullptr));
+    ASSERT_EQ(2u, count);
+
+    std::vector<zes_device_page_info_ext_t> pageInfo(count, {ZES_STRUCTURE_TYPE_DEVICE_PAGE_INFO_EXT});
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceGetMemoryPageOfflineStateExt(pSysmanDevice->toHandle(), &count, pageInfo.data()));
+    EXPECT_EQ(2u, count);
+    EXPECT_EQ(0x2fc000000u, pageInfo[0].pageAddress);
+    EXPECT_EQ(ZES_DEVICE_PAGE_STATUS_EXT_OFFLINE, pageInfo[0].pageStatus);
+    EXPECT_EQ(0x2fc001000u, pageInfo[1].pageAddress);
+    EXPECT_EQ(ZES_DEVICE_PAGE_STATUS_EXT_ERROR_OFFLINE, pageInfo[1].pageStatus);
+    EXPECT_EQ(ZES_DEVICE_PAGE_OFFLINE_CAUSE_EXT_DOUBLE_BIT_ECC_ERROR, pageInfo[1].pageOfflineCause);
+}
+
+TEST_F(SysmanPageOfflineNetlinkFixture, GivenPageOfflineExtPropertiesStructureWhenCallingZesDeviceGetPropertiesThenMaxLimitOfflinePagesIsReported) {
+    pLinuxSysmanImp->getParentSysmanDeviceImp()->getRootDeviceEnvironmentRef().osTime = MockOSTime::create();
+    pLinuxSysmanImp->getParentSysmanDeviceImp()->getRootDeviceEnvironmentRef().osTime->setDeviceTimerResolution();
+
+    maxPages = 1ull << 40;
+    zes_device_page_offline_ext_properties_t pageOfflineProperties = {ZES_STRUCTURE_TYPE_DEVICE_PAGE_OFFLINE_EXT_PROPERTIES, nullptr, 0};
+    zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES, &pageOfflineProperties};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceGetProperties(pSysmanDevice->toHandle(), &properties));
+    EXPECT_EQ(1ull << 40, pageOfflineProperties.maxLimitOfflinePages);
+}
+
+TEST_F(SysmanPageOfflineNetlinkFixture, GivenNoRetiredPagesNodeWhenCallingZesDeviceGetPropertiesWithPageOfflineExtPropertiesStructureThenMaxLimitOfflinePagesIsZero) {
+    pLinuxSysmanImp->getParentSysmanDeviceImp()->getRootDeviceEnvironmentRef().osTime = MockOSTime::create();
+    pLinuxSysmanImp->getParentSysmanDeviceImp()->getRootDeviceEnvironmentRef().osTime->setDeviceTimerResolution();
+
+    nodeType = DRM_RAS_NODE_TYPE_ERROR_COUNTER;
+    zes_device_page_offline_ext_properties_t pageOfflineProperties = {ZES_STRUCTURE_TYPE_DEVICE_PAGE_OFFLINE_EXT_PROPERTIES, nullptr, 10};
+    zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES, &pageOfflineProperties};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceGetProperties(pSysmanDevice->toHandle(), &properties));
+    EXPECT_EQ(0u, pageOfflineProperties.maxLimitOfflinePages);
+}
+
+TEST(SysmanPageOfflineNetlinkTest, GivenTheDefaultDrmNlApiFactoryWhenCreatingTheDrmNlApiThenAnInstanceIsReturned) {
+    EXPECT_NE(nullptr, NetlinkPageOfflineUtil::createDrmNlApi());
 }
 
 TEST_F(SysmanPageOfflineNetlinkFixture, GivenValidDeviceHandleWhenCallingZesIntelDeviceMemoryGetPageOfflineStateExp2ThenEveryPageOfTheDeviceIsReported) {
@@ -331,8 +375,59 @@ TEST_F(SysmanPageOfflineNetlinkFixture, GivenNoRetiredPagesNodeWhenCallingZesDev
     EXPECT_EQ(0u, memPageOfflineProperties.maxOfflinePages);
 }
 
-TEST(SysmanPageOfflineNetlinkTest, GivenTheDefaultDrmNlApiFactoryWhenCreatingTheDrmNlApiThenAnInstanceIsReturned) {
-    EXPECT_NE(nullptr, NetlinkPageOfflineUtil::createDrmNlApi());
+TEST_F(SysmanPageOfflineNetlinkFixture, GivenListNodesFailsWhenQueryingPageOfflineStateExp2ThenTheErrorIsReturned) {
+    listNodesResult = ZE_RESULT_NOT_READY;
+    uint32_t count = 0;
+    EXPECT_EQ(ZE_RESULT_NOT_READY, zesIntelDeviceMemoryGetPageOfflineStateExp2(pSysmanDevice->toHandle(), &count, nullptr));
+}
+
+TEST_F(SysmanPageOfflineNetlinkFixture, GivenListNodesFailsWhenFetchingThePagesWithExp2ThenTheErrorIsReturnedAndNothingIsWritten) {
+    listNodesResult = ZE_RESULT_NOT_READY;
+    uint32_t count = 1;
+    zes_intel_mem_page_info_exp2_t pageInfo = {ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_INFO_EXP2};
+    EXPECT_EQ(ZE_RESULT_NOT_READY, zesIntelDeviceMemoryGetPageOfflineStateExp2(pSysmanDevice->toHandle(), &count, &pageInfo));
+    EXPECT_EQ(1u, count);
+    EXPECT_EQ(0u, pageInfo.pageAddress);
+}
+
+TEST_F(SysmanPageOfflineNetlinkFixture, GivenPagesOfEveryStatusWhenFetchingThePagesWithExp2ThenEachStatusIsMapped) {
+    retiredPages = {{0x2fc000000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_RETIRED},
+                    {0x2fc001000, 0x2000, DRM_RAS_RETIRED_PAGE_STATUS_PENDING},
+                    {0x2fc003000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_FAILED},
+                    {0x2fc004000, 0x1000, 0xabcdu}};
+
+    uint32_t count = 4;
+    std::vector<zes_intel_mem_page_info_exp2_t> pageInfo(count, {ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_INFO_EXP2});
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesIntelDeviceMemoryGetPageOfflineStateExp2(pSysmanDevice->toHandle(), &count, pageInfo.data()));
+    ASSERT_EQ(4u, count);
+
+    EXPECT_EQ(0x2fc001000u, pageInfo[1].pageAddress);
+    EXPECT_EQ(0x2000u, pageInfo[1].pageSize);
+    EXPECT_EQ(ZES_INTEL_MEM_PAGE_STATUS_EXP_OFFLINE, pageInfo[0].pageStatus);
+    EXPECT_EQ(ZES_INTEL_MEM_PAGE_STATUS_EXP_PENDING_OFFLINE, pageInfo[1].pageStatus);
+    EXPECT_EQ(ZES_INTEL_MEM_PAGE_STATUS_EXP_ERROR_OFFLINE, pageInfo[2].pageStatus);
+    EXPECT_EQ(ZES_INTEL_MEM_PAGE_STATUS_EXP_UNKNOWN, pageInfo[3].pageStatus);
+}
+
+TEST_F(SysmanPageOfflineNetlinkFixture, GivenAFetchWithASmallerCountWhenFetchingThePagesWithExp2ThenOnlyThatManyPagesAreWritten) {
+    retiredPages = {{0x2fc000000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_RETIRED},
+                    {0x2fc001000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_PENDING}};
+
+    uint32_t count = 1;
+    std::vector<zes_intel_mem_page_info_exp2_t> pageInfo(2, {ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_INFO_EXP2});
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesIntelDeviceMemoryGetPageOfflineStateExp2(pSysmanDevice->toHandle(), &count, pageInfo.data()));
+    EXPECT_EQ(1u, count);
+    EXPECT_EQ(0x2fc000000u, pageInfo[0].pageAddress);
+    EXPECT_EQ(0u, pageInfo[1].pageAddress);
+}
+
+TEST_F(SysmanPageOfflineNetlinkFixture, GivenAnElementWithNonNullPNextWhenFetchingThePagesWithExp2ThenInvalidArgumentIsReturned) {
+    retiredPages = {{0x2fc000000, 0x1000, DRM_RAS_RETIRED_PAGE_STATUS_RETIRED}};
+
+    uint32_t count = 1;
+    zes_intel_mem_page_info_exp2_t extension = {};
+    zes_intel_mem_page_info_exp2_t pageInfo = {ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_INFO_EXP2, &extension};
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, zesIntelDeviceMemoryGetPageOfflineStateExp2(pSysmanDevice->toHandle(), &count, &pageInfo));
 }
 
 } // namespace ult

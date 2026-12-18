@@ -111,38 +111,38 @@ TEST_F(SysmanRasFixture, GivenValidRasHandleWhenCallingRasGetStateExp2ThenErrorI
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pRasImp->rasGetStateExp2(count, &category, &state));
 }
 
-TEST_F(SysmanRasFixture, GivenNullDeviceHandleWhenCallingRasGetAndSetCperOnQueryExpThenUninitializedIsReturned) {
+TEST_F(SysmanRasFixture, GivenNullDeviceHandleWhenCallingRasGetAndSetCperOnQueryExtThenUninitializedIsReturned) {
     ze_bool_t enabled = false;
-    EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, L0::Sysman::SysmanDevice::rasGetCperOnQueryExp(nullptr, &enabled));
-    EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, L0::Sysman::SysmanDevice::rasSetCperOnQueryExp(nullptr, true));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, L0::Sysman::SysmanDevice::rasGetCperOnQueryExt(nullptr, &enabled));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, L0::Sysman::SysmanDevice::rasSetCperOnQueryExt(nullptr, true));
 }
 
-TEST_F(SysmanRasFixture, GivenNoGlobalSysmanDriverWhenCallingRasGetAndSetCperOnQueryExpThenUninitializedIsReturned) {
+TEST_F(SysmanRasFixture, GivenNoGlobalSysmanDriverWhenCallingRasGetAndSetCperOnQueryExtThenUninitializedIsReturned) {
     VariableBackup<decltype(L0::Sysman::globalSysmanDriver)> globalSysmanDriverBackup(&L0::Sysman::globalSysmanDriver, nullptr);
 
     ze_bool_t enabled = false;
-    EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, L0::Sysman::SysmanDevice::rasGetCperOnQueryExp(pSysmanDevice->toHandle(), &enabled));
-    EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, L0::Sysman::SysmanDevice::rasSetCperOnQueryExp(pSysmanDevice->toHandle(), true));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, L0::Sysman::SysmanDevice::rasGetCperOnQueryExt(pSysmanDevice->toHandle(), &enabled));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNINITIALIZED, L0::Sysman::SysmanDevice::rasSetCperOnQueryExt(pSysmanDevice->toHandle(), true));
 }
 
-TEST_F(SysmanRasFixture, GivenDeviceInSurvivabilityModeWhenCallingRasGetAndSetCperOnQueryExpThenSurvivabilityModeDetectedIsReturned) {
+TEST_F(SysmanRasFixture, GivenDeviceInSurvivabilityModeWhenCallingRasGetAndSetCperOnQueryExtThenSurvivabilityModeDetectedIsReturned) {
     pSysmanDevice->isDeviceInSurvivabilityMode = true;
 
     ze_bool_t enabled = false;
-    EXPECT_EQ(ZE_RESULT_ERROR_SURVIVABILITY_MODE_DETECTED, L0::Sysman::SysmanDevice::rasGetCperOnQueryExp(pSysmanDevice->toHandle(), &enabled));
-    EXPECT_EQ(ZE_RESULT_ERROR_SURVIVABILITY_MODE_DETECTED, L0::Sysman::SysmanDevice::rasSetCperOnQueryExp(pSysmanDevice->toHandle(), true));
+    EXPECT_EQ(ZE_RESULT_ERROR_SURVIVABILITY_MODE_DETECTED, L0::Sysman::SysmanDevice::rasGetCperOnQueryExt(pSysmanDevice->toHandle(), &enabled));
+    EXPECT_EQ(ZE_RESULT_ERROR_SURVIVABILITY_MODE_DETECTED, L0::Sysman::SysmanDevice::rasSetCperOnQueryExt(pSysmanDevice->toHandle(), true));
 
     pSysmanDevice->isDeviceInSurvivabilityMode = false;
 }
 
-TEST_F(SysmanRasFixture, GivenValidDeviceHandleWhenCallingRasGetCperOnQueryExpThenUnsupportedFeatureIsReturned) {
+TEST_F(SysmanRasFixture, GivenValidDeviceHandleWhenCallingRasGetCperOnQueryExtThenUnsupportedFeatureIsReturned) {
     ze_bool_t enabled = false;
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, L0::Sysman::SysmanDevice::rasGetCperOnQueryExp(pSysmanDevice->toHandle(), &enabled));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, L0::Sysman::SysmanDevice::rasGetCperOnQueryExt(pSysmanDevice->toHandle(), &enabled));
 }
 
-TEST_F(SysmanRasFixture, GivenValidDeviceHandleWhenCallingRasSetCperOnQueryExpThenUnsupportedFeatureIsReturnedForBothEnableAndDisable) {
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, L0::Sysman::SysmanDevice::rasSetCperOnQueryExp(pSysmanDevice->toHandle(), true));
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, L0::Sysman::SysmanDevice::rasSetCperOnQueryExp(pSysmanDevice->toHandle(), false));
+TEST_F(SysmanRasFixture, GivenValidDeviceHandleWhenCallingRasSetCperOnQueryExtThenUnsupportedFeatureIsReturnedForBothEnableAndDisable) {
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, L0::Sysman::SysmanDevice::rasSetCperOnQueryExt(pSysmanDevice->toHandle(), true));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, L0::Sysman::SysmanDevice::rasSetCperOnQueryExt(pSysmanDevice->toHandle(), false));
 }
 
 TEST_F(SysmanRasFixture, GivenValidRasHandlesWhenCallingReInitOnRasHandleContextThenHandlesRemainValid) {

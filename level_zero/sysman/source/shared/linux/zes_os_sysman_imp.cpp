@@ -56,14 +56,20 @@ namespace Sysman {
 
 const std::string LinuxSysmanImp::deviceDir("device");
 
-const std::map<std::string, zes_intel_device_power_off_reason_exp_flags_t> alertReasonToPowerOffReasonMap = {
-    {"none", ZES_INTEL_DEVICE_POWER_OFF_REASON_EXP_FLAG_NONE},
-    {"unknown", ZES_INTEL_DEVICE_POWER_OFF_REASON_EXP_FLAG_NONE},
-    {"Firmware Download", ZES_INTEL_DEVICE_POWER_OFF_REASON_EXP_FLAG_FIRMWARE_DOWNLOAD},
-    {"Thermal Trip", ZES_INTEL_DEVICE_POWER_OFF_REASON_EXP_FLAG_THERMAL_TRIP},
-    {"OOB Request", ZES_INTEL_DEVICE_POWER_OFF_REASON_EXP_FLAG_OOB_ALERT},
-    {"OOB Reset", ZES_INTEL_DEVICE_POWER_OFF_REASON_EXP_FLAG_OOB_RESET},
-    {"Catastrophic", ZES_INTEL_DEVICE_POWER_OFF_REASON_EXP_FLAG_CATASTROPHIC_ERROR}};
+const std::map<std::string, zes_device_power_event_reason_ext_flags_t> alertReasonToPowerEventReasonMap = {
+    {"none", 0},
+    {"unknown", 0},
+    {"Firmware Download", ZES_DEVICE_POWER_EVENT_REASON_EXT_FLAG_FIRMWARE_DOWNLOAD},
+    {"Thermal Trip", ZES_DEVICE_POWER_EVENT_REASON_EXT_FLAG_THERMAL_TRIP},
+    {"OOB Request", ZES_DEVICE_POWER_EVENT_REASON_EXT_FLAG_OOB_REQUEST},
+    {"OOB Reset", ZES_DEVICE_POWER_EVENT_REASON_EXT_FLAG_OOB_RESET},
+    {"Catastrophic", ZES_DEVICE_POWER_EVENT_REASON_EXT_FLAG_CATASTROPHIC_ERROR}};
+
+static_assert(static_cast<uint32_t>(ZES_INTEL_DEVICE_POWER_OFF_REASON_EXP_FLAG_FIRMWARE_DOWNLOAD) == static_cast<uint32_t>(ZES_DEVICE_POWER_EVENT_REASON_EXT_FLAG_FIRMWARE_DOWNLOAD));
+static_assert(static_cast<uint32_t>(ZES_INTEL_DEVICE_POWER_OFF_REASON_EXP_FLAG_THERMAL_TRIP) == static_cast<uint32_t>(ZES_DEVICE_POWER_EVENT_REASON_EXT_FLAG_THERMAL_TRIP));
+static_assert(static_cast<uint32_t>(ZES_INTEL_DEVICE_POWER_OFF_REASON_EXP_FLAG_OOB_ALERT) == static_cast<uint32_t>(ZES_DEVICE_POWER_EVENT_REASON_EXT_FLAG_OOB_REQUEST));
+static_assert(static_cast<uint32_t>(ZES_INTEL_DEVICE_POWER_OFF_REASON_EXP_FLAG_OOB_RESET) == static_cast<uint32_t>(ZES_DEVICE_POWER_EVENT_REASON_EXT_FLAG_OOB_RESET));
+static_assert(static_cast<uint32_t>(ZES_INTEL_DEVICE_POWER_OFF_REASON_EXP_FLAG_CATASTROPHIC_ERROR) == static_cast<uint32_t>(ZES_DEVICE_POWER_EVENT_REASON_EXT_FLAG_CATASTROPHIC_ERROR));
 
 ze_result_t LinuxSysmanImp::init() {
     subDeviceCount = NEO::GfxCoreHelper::getSubDevicesCount(&pParentSysmanDeviceImp->getHardwareInfo());
@@ -255,40 +261,71 @@ std::string LinuxSysmanImp::getIntelGraphicsHwmonFile(uint32_t subdeviceId, bool
     return this->pSysmanKmdInterface->getFsAccess()->fileExists(hwmonFile) ? hwmonFile : std::string{};
 }
 
-bool LinuxSysmanImp::isPowerOffPending() {
+bool LinuxSysmanImp::isPowerEventPending() {
     if (getAlertReasonFilePath().empty()) {
         return false;
     }
-    zes_intel_device_power_off_reason_exp_flags_t reasons = ZES_INTEL_DEVICE_POWER_OFF_REASON_EXP_FLAG_NONE;
-    return (readPowerOffReasons(reasons) == ZE_RESULT_SUCCESS) && (reasons != ZES_INTEL_DEVICE_POWER_OFF_REASON_EXP_FLAG_NONE);
+    zes_device_power_event_reason_ext_flags_t reasons = 0;
+    return (readPowerEventReasons(reasons) == ZE_RESULT_SUCCESS) && (reasons != 0);
 }
 
-ze_result_t LinuxSysmanImp::readPowerOffReasons(zes_intel_device_power_off_reason_exp_flags_t &reasons) {
+ze_result_t LinuxSysmanImp::readAlertReasonLines(std::vector<std::string> &alertReasonLines) {
     const std::string alertReasonSysFsNodeName = getAlertReasonFilePath();
     if (alertReasonSysFsNodeName.empty()) {
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Alert reason node is unavailable and returning error:0x%x \n", NEO_FUNCTION_NAME, ZE_RESULT_ERROR_UNSUPPORTED_FEATURE);
         return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
     }
 
-    std::vector<std::string> alertReasonLines = {};
     ze_result_t result = pFsAccess->read(alertReasonSysFsNodeName, alertReasonLines);
     if (result != ZE_RESULT_SUCCESS) {
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): FsAccess->read() failed to read %s and returning error:0x%x \n", NEO_FUNCTION_NAME, alertReasonSysFsNodeName.c_str(), result);
+    }
+    return result;
+}
+
+ze_result_t LinuxSysmanImp::readPowerOffReasons(zes_intel_device_power_off_reason_exp_flags_t &reasons) {
+    std::vector<std::string> alertReasonLines = {};
+    ze_result_t result = readAlertReasonLines(alertReasonLines);
+    if (result != ZE_RESULT_SUCCESS) {
         return result;
     }
 
     if (alertReasonLines.empty()) {
-        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): No alert reason reported by %s \n", NEO_FUNCTION_NAME, alertReasonSysFsNodeName.c_str());
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): No alert reason reported \n", NEO_FUNCTION_NAME);
         DEBUG_BREAK_IF(1);
         return ZE_RESULT_ERROR_UNKNOWN;
     }
 
     const std::string &alertReason = alertReasonLines.front();
-    auto alertReasonFlag = alertReasonToPowerOffReasonMap.find(alertReason);
-    if (alertReasonFlag == alertReasonToPowerOffReasonMap.end()) {
-        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Unrecognized alert reason %s reported by %s \n", NEO_FUNCTION_NAME, alertReason.c_str(), alertReasonSysFsNodeName.c_str());
+    auto alertReasonFlag = alertReasonToPowerEventReasonMap.find(alertReason);
+    if (alertReasonFlag == alertReasonToPowerEventReasonMap.end()) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Unrecognized alert reason %s reported \n", NEO_FUNCTION_NAME, alertReason.c_str());
         DEBUG_BREAK_IF(1);
         return ZE_RESULT_ERROR_UNKNOWN;
+    }
+
+    reasons = static_cast<zes_intel_device_power_off_reason_exp_flags_t>(alertReasonFlag->second);
+    return ZE_RESULT_SUCCESS;
+}
+
+ze_result_t LinuxSysmanImp::readPowerEventReasons(zes_device_power_event_reason_ext_flags_t &reasons) {
+    std::vector<std::string> alertReasonLines = {};
+    ze_result_t result = readAlertReasonLines(alertReasonLines);
+    if (result != ZE_RESULT_SUCCESS) {
+        return result;
+    }
+
+    reasons = 0;
+    if (alertReasonLines.empty()) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): No alert reason reported \n", NEO_FUNCTION_NAME);
+        return ZE_RESULT_SUCCESS;
+    }
+
+    const std::string &alertReason = alertReasonLines.front();
+    auto alertReasonFlag = alertReasonToPowerEventReasonMap.find(alertReason);
+    if (alertReasonFlag == alertReasonToPowerEventReasonMap.end()) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Unrecognized alert reason %s reported \n", NEO_FUNCTION_NAME, alertReason.c_str());
+        return ZE_RESULT_SUCCESS;
     }
 
     reasons = alertReasonFlag->second;

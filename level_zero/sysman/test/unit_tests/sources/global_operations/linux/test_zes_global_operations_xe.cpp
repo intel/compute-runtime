@@ -456,7 +456,7 @@ TEST_F(SysmanGlobalOperationsFixtureXe, GivenPciPathInaccessibleWhenCallingDevic
     ze_result_t result = zesDeviceGetState(device, &deviceState);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
 
-    EXPECT_EQ(static_cast<uint32_t>(ZES_INTEL_DEVICE_STATE_EXP_FLAG_GPU_LOST), extState.flags);
+    EXPECT_EQ(static_cast<uint32_t>(ZES_DEVICE_STATE_EXT_FLAG_GPU_LOST), extState.flags);
 }
 
 TEST_F(SysmanGlobalOperationsFixtureXe, GivenPciPathAccessibleButDriverNotLoadedWhenCallingDeviceGetStateWithExtensionThenDriverNotLoadedFlagIsSet) {
@@ -476,7 +476,7 @@ TEST_F(SysmanGlobalOperationsFixtureXe, GivenPciPathAccessibleButDriverNotLoaded
     ze_result_t result = zesDeviceGetState(device, &deviceState);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
 
-    EXPECT_EQ(static_cast<uint32_t>(ZES_INTEL_DEVICE_STATE_EXP_FLAG_DRIVER_NOT_LOADED), extState.flags);
+    EXPECT_EQ(static_cast<uint32_t>(ZES_DEVICE_STATE_EXT_FLAG_DRIVER_NOT_LOADED), extState.flags);
 }
 
 TEST_F(SysmanGlobalOperationsFixtureXe, GivenPciPathAccessibleAndSampleIoctlSucceedsWhenCallingDeviceGetStateWithExtensionThenNormalFlagIsSet) {
@@ -812,14 +812,14 @@ TEST_F(SysmanGlobalOperationsFixtureXe,
     pSysmanDeviceImp->isDeviceInSurvivabilityMode = false;
 }
 
-TEST_F(SysmanGlobalOperationsFixtureXe, GivenAlertReasonNodeReportsAlertReasonWhenCallingDeviceGetStateWithExtensionThenWedgedAndPowerOffPendingFlagsAreSet) {
+TEST_F(SysmanGlobalOperationsFixtureXe, GivenAlertReasonNodeReportsAlertReasonWhenCallingDeviceGetStateWithExtensionThenWedgedAndPowerEventPendingFlagsAreSet) {
     pFsAccess->mockAlertReason = "Thermal Trip";
 
-    const uint32_t expectedFlags = ZES_DEVICE_STATE_EXT_FLAG_WEDGED | ZES_INTEL_DEVICE_STATE_EXP_FLAG_POWER_OFF_PENDING;
+    const uint32_t expectedFlags = ZES_DEVICE_STATE_EXT_FLAG_WEDGED | ZES_DEVICE_STATE_EXT_FLAG_POWER_EVENT_PENDING;
     EXPECT_EQ(expectedFlags, getDeviceStateExtFlags());
 }
 
-TEST_F(SysmanGlobalOperationsFixtureXe, GivenAlertReasonNodeIsUnreadableWhenCallingDeviceGetStateWithExtensionThenPowerOffPendingFlagIsNotSet) {
+TEST_F(SysmanGlobalOperationsFixtureXe, GivenAlertReasonNodeIsUnreadableWhenCallingDeviceGetStateWithExtensionThenPowerEventPendingFlagIsNotSet) {
     pFsAccess->mockAlertReason = "Thermal Trip";
     pFsAccess->mockAlertReasonReadResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
     pLinuxSysmanImp->isDeviceInWedgedState = true;
@@ -827,18 +827,147 @@ TEST_F(SysmanGlobalOperationsFixtureXe, GivenAlertReasonNodeIsUnreadableWhenCall
     EXPECT_EQ(static_cast<uint32_t>(ZES_DEVICE_STATE_EXT_FLAG_WEDGED), getDeviceStateExtFlags());
 }
 
-TEST_F(SysmanGlobalOperationsFixtureXe, GivenAlertReasonNodeReportsNoneWhenCallingDeviceGetStateWithExtensionThenPowerOffPendingFlagIsNotSet) {
+TEST_F(SysmanGlobalOperationsFixtureXe, GivenAlertReasonNodeReportsNoneWhenCallingDeviceGetStateWithExtensionThenPowerEventPendingFlagIsNotSet) {
     pFsAccess->mockAlertReason = "none";
     pLinuxSysmanImp->isDeviceInWedgedState = true;
 
     EXPECT_EQ(static_cast<uint32_t>(ZES_DEVICE_STATE_EXT_FLAG_WEDGED), getDeviceStateExtFlags());
 }
 
-TEST_F(SysmanGlobalOperationsFixtureXe, GivenAlertReasonNodeReportsUnknownWhenCallingDeviceGetStateWithExtensionThenPowerOffPendingFlagIsNotSet) {
+TEST_F(SysmanGlobalOperationsFixtureXe, GivenAlertReasonNodeReportsUnknownWhenCallingDeviceGetStateWithExtensionThenPowerEventPendingFlagIsNotSet) {
     pFsAccess->mockAlertReason = "unknown";
     pLinuxSysmanImp->isDeviceInWedgedState = true;
 
     EXPECT_EQ(static_cast<uint32_t>(ZES_DEVICE_STATE_EXT_FLAG_WEDGED), getDeviceStateExtFlags());
+}
+
+TEST_F(SysmanGlobalOperationsFixtureXe, GivenAlertReasonNodeReportsUnknownWhenCallingZesDeviceGetPowerEventReasonExtThenNoReasonIsReturned) {
+    pFsAccess->mockAlertReason = "unknown";
+
+    zes_device_power_event_reason_ext_t powerEventReason = {ZES_STRUCTURE_TYPE_DEVICE_POWER_EVENT_REASON_EXT, nullptr, ZES_DEVICE_POWER_EVENT_REASON_EXT_FLAG_THERMAL_TRIP};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceGetPowerEventReasonExt(device->toHandle(), &powerEventReason));
+    EXPECT_EQ(static_cast<zes_device_power_event_reason_ext_flags_t>(0u), powerEventReason.reasons);
+}
+
+TEST_F(SysmanGlobalOperationsFixtureXe, GivenUnrecognizedAlertReasonWhenCallingDeviceGetStateWithExtensionThenPowerEventPendingFlagIsNotSet) {
+    pFsAccess->mockAlertReason = "Some Unknown Reason";
+    pLinuxSysmanImp->isDeviceInWedgedState = true;
+
+    EXPECT_EQ(static_cast<uint32_t>(ZES_DEVICE_STATE_EXT_FLAG_WEDGED), getDeviceStateExtFlags());
+}
+
+TEST_F(SysmanGlobalOperationsFixtureXe, GivenEachSupportedAlertReasonWhenCallingZesDeviceGetPowerEventReasonExtThenMatchingReasonIsReturned) {
+    const std::map<std::string, zes_device_power_event_reason_ext_flags_t> alertReasonToReason = {
+        {"Firmware Download", ZES_DEVICE_POWER_EVENT_REASON_EXT_FLAG_FIRMWARE_DOWNLOAD},
+        {"Thermal Trip", ZES_DEVICE_POWER_EVENT_REASON_EXT_FLAG_THERMAL_TRIP},
+        {"OOB Request", ZES_DEVICE_POWER_EVENT_REASON_EXT_FLAG_OOB_REQUEST},
+        {"OOB Reset", ZES_DEVICE_POWER_EVENT_REASON_EXT_FLAG_OOB_RESET},
+        {"Catastrophic", ZES_DEVICE_POWER_EVENT_REASON_EXT_FLAG_CATASTROPHIC_ERROR}};
+
+    for (const auto &[alertReason, expectedReason] : alertReasonToReason) {
+        pFsAccess->mockAlertReason = alertReason;
+        zes_device_power_event_reason_ext_t powerEventReason = {ZES_STRUCTURE_TYPE_DEVICE_POWER_EVENT_REASON_EXT, nullptr, 0};
+        EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceGetPowerEventReasonExt(device->toHandle(), &powerEventReason));
+        EXPECT_EQ(expectedReason, powerEventReason.reasons);
+    }
+}
+
+TEST_F(SysmanGlobalOperationsFixtureXe, GivenAlertReasonIsReportedOnAnOtherwiseHealthyDeviceWhenCallingDeviceGetStateWithExtensionThenNormalFlagIsNotSet) {
+    pFsAccess->mockAlertReason = "Thermal Trip";
+
+    VariableBackup<decltype(NEO::SysCalls::sysCallsIoctl)> mockIoctl(&NEO::SysCalls::sysCallsIoctl, mockDrmVersionIoctl);
+
+    uint32_t expectedFlags = ZES_DEVICE_STATE_EXT_FLAG_WEDGED | ZES_DEVICE_STATE_EXT_FLAG_POWER_EVENT_PENDING;
+    EXPECT_EQ(expectedFlags, getDeviceStateExtFlags());
+}
+
+TEST_F(SysmanGlobalOperationsFixtureXe, GivenDriverNotLoadedAndAlertReasonNodeReportsAlertReasonWhenCallingDeviceGetStateWithExtensionThenOnlyPowerEventPendingFlagsAreSet) {
+    pFsAccess->mockDriverLoaded = false;
+    pFsAccess->mockAlertReason = "Thermal Trip";
+
+    uint32_t expectedFlags = ZES_DEVICE_STATE_EXT_FLAG_WEDGED | ZES_DEVICE_STATE_EXT_FLAG_POWER_EVENT_PENDING;
+    EXPECT_EQ(expectedFlags, getDeviceStateExtFlags());
+}
+
+TEST_F(SysmanGlobalOperationsFixtureXe, GivenNoAlertReasonAndDriverNotLoadedWhenCallingDeviceGetStateWithExtensionThenDriverNotLoadedFlagIsSet) {
+    pFsAccess->mockDriverLoaded = false;
+    pFsAccess->mockAlertReason = "none";
+
+    EXPECT_EQ(static_cast<uint32_t>(ZES_DEVICE_STATE_EXT_FLAG_DRIVER_NOT_LOADED), getDeviceStateExtFlags());
+}
+
+TEST_F(SysmanGlobalOperationsFixtureXe, GivenNoAlertReasonWhenCallingDeviceGetStateWithExtensionThenPowerEventPendingFlagIsNotSet) {
+    pFsAccess->mockAlertReason = "none";
+    pLinuxSysmanImp->isDeviceInWedgedState = true;
+
+    EXPECT_EQ(static_cast<uint32_t>(ZES_DEVICE_STATE_EXT_FLAG_WEDGED), getDeviceStateExtFlags());
+}
+
+TEST_F(SysmanGlobalOperationsFixtureXe, GivenAlertReasonNodeIsNotExposedByKmdWhenCallingDeviceGetStateWithExtensionThenPowerEventPendingFlagIsNotSet) {
+    pSysmanKmdInterface->mockNodeFileNameUnavailable = true;
+    pFsAccess->mockAlertReason = "Thermal Trip";
+    pLinuxSysmanImp->isDeviceInWedgedState = true;
+
+    EXPECT_EQ(static_cast<uint32_t>(ZES_DEVICE_STATE_EXT_FLAG_WEDGED), getDeviceStateExtFlags());
+}
+
+TEST_F(SysmanGlobalOperationsFixtureXe, GivenAlertReasonNodeIsNotExposedByKmdWhenCallingZesDeviceGetPowerEventReasonExtThenUnsupportedFeatureIsReturned) {
+    pSysmanKmdInterface->mockNodeFileNameUnavailable = true;
+
+    zes_device_power_event_reason_ext_t powerEventReason = {ZES_STRUCTURE_TYPE_DEVICE_POWER_EVENT_REASON_EXT, nullptr, 0};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesDeviceGetPowerEventReasonExt(device->toHandle(), &powerEventReason));
+}
+
+TEST_F(SysmanGlobalOperationsFixtureXe, GivenDevicePciPathIsUnavailableWhenCallingZesDeviceGetPowerEventReasonExtThenUnsupportedFeatureIsReturned) {
+    pSysfsAccess->mockDeviceUnbound = true;
+
+    zes_device_power_event_reason_ext_t powerEventReason = {ZES_STRUCTURE_TYPE_DEVICE_POWER_EVENT_REASON_EXT, nullptr, 0};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesDeviceGetPowerEventReasonExt(device->toHandle(), &powerEventReason));
+}
+
+TEST_F(SysmanGlobalOperationsFixtureXe, GivenAlertReasonNodeIsUnreadableWhenCallingZesDeviceGetPowerEventReasonExtThenReadErrorIsReturned) {
+    pFsAccess->mockAlertReasonReadResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
+
+    zes_device_power_event_reason_ext_t powerEventReason = {ZES_STRUCTURE_TYPE_DEVICE_POWER_EVENT_REASON_EXT, nullptr, 0};
+    EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, zesDeviceGetPowerEventReasonExt(device->toHandle(), &powerEventReason));
+}
+
+TEST_F(SysmanGlobalOperationsFixtureXe, GivenAlertReasonNodeIsNotReadableByUserWhenCallingZesDeviceGetPowerEventReasonExtThenInsufficientPermissionsIsReturned) {
+    pFsAccess->mockAlertReasonReadResult = ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS;
+
+    zes_device_power_event_reason_ext_t powerEventReason = {ZES_STRUCTURE_TYPE_DEVICE_POWER_EVENT_REASON_EXT, nullptr, 0};
+    EXPECT_EQ(ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS, zesDeviceGetPowerEventReasonExt(device->toHandle(), &powerEventReason));
+}
+
+TEST_F(SysmanGlobalOperationsFixtureXe, GivenEmptyAlertReasonNodeWhenCallingZesDeviceGetPowerEventReasonExtThenSuccessAndNoReasonIsReturned) {
+    pFsAccess->mockAlertReason = "";
+
+    zes_device_power_event_reason_ext_t powerEventReason = {ZES_STRUCTURE_TYPE_DEVICE_POWER_EVENT_REASON_EXT, nullptr, ZES_DEVICE_POWER_EVENT_REASON_EXT_FLAG_THERMAL_TRIP};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceGetPowerEventReasonExt(device->toHandle(), &powerEventReason));
+    EXPECT_EQ(static_cast<zes_device_power_event_reason_ext_flags_t>(0u), powerEventReason.reasons);
+}
+
+TEST_F(SysmanGlobalOperationsFixtureXe, GivenAlertReasonNodeReportsNoneWhenCallingZesDeviceGetPowerEventReasonExtThenNoReasonIsReturned) {
+    pFsAccess->mockAlertReason = "none";
+
+    zes_device_power_event_reason_ext_t powerEventReason = {ZES_STRUCTURE_TYPE_DEVICE_POWER_EVENT_REASON_EXT, nullptr, ZES_DEVICE_POWER_EVENT_REASON_EXT_FLAG_THERMAL_TRIP};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceGetPowerEventReasonExt(device->toHandle(), &powerEventReason));
+    EXPECT_EQ(static_cast<zes_device_power_event_reason_ext_flags_t>(0u), powerEventReason.reasons);
+}
+
+TEST_F(SysmanGlobalOperationsFixtureXe, GivenUnrecognizedAlertReasonWhenCallingZesDeviceGetPowerEventReasonExtThenSuccessAndNoReasonIsReturned) {
+    pFsAccess->mockAlertReason = "Some Unknown Reason";
+
+    zes_device_power_event_reason_ext_t powerEventReason = {ZES_STRUCTURE_TYPE_DEVICE_POWER_EVENT_REASON_EXT, nullptr, ZES_DEVICE_POWER_EVENT_REASON_EXT_FLAG_THERMAL_TRIP};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceGetPowerEventReasonExt(device->toHandle(), &powerEventReason));
+    EXPECT_EQ(static_cast<zes_device_power_event_reason_ext_flags_t>(0u), powerEventReason.reasons);
+}
+
+TEST_F(SysmanGlobalOperationsFixtureXe, GivenPciPathIsInaccessibleWhenCallingDeviceGetStateWithExtensionThenOnlyGpuLostFlagIsSet) {
+    pFsAccess->mockDevicePciPathAccessible = false;
+    pFsAccess->mockAlertReason = "Thermal Trip";
+
+    EXPECT_EQ(static_cast<uint32_t>(ZES_DEVICE_STATE_EXT_FLAG_GPU_LOST), getDeviceStateExtFlags());
 }
 
 TEST_F(SysmanGlobalOperationsFixtureXe, GivenAlertReasonNodeReportsUnknownWhenCallingZesIntelDeviceGetPowerOffReasonExpThenNoReasonIsReturned) {
@@ -847,13 +976,6 @@ TEST_F(SysmanGlobalOperationsFixtureXe, GivenAlertReasonNodeReportsUnknownWhenCa
     zes_intel_device_power_off_reason_exp_t powerOffReason = {ZES_INTEL_STRUCTURE_TYPE_DEVICE_POWER_OFF_REASON_EXP, nullptr, ZES_INTEL_DEVICE_POWER_OFF_REASON_EXP_FLAG_THERMAL_TRIP};
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesIntelDeviceGetPowerOffReasonExp(device->toHandle(), &powerOffReason));
     EXPECT_EQ(static_cast<zes_intel_device_power_off_reason_exp_flags_t>(ZES_INTEL_DEVICE_POWER_OFF_REASON_EXP_FLAG_NONE), powerOffReason.reasons);
-}
-
-TEST_F(SysmanGlobalOperationsFixtureXe, GivenUnrecognizedAlertReasonWhenCallingDeviceGetStateWithExtensionThenPowerOffPendingFlagIsNotSet) {
-    pFsAccess->mockAlertReason = "Some Unknown Reason";
-    pLinuxSysmanImp->isDeviceInWedgedState = true;
-
-    EXPECT_EQ(static_cast<uint32_t>(ZES_DEVICE_STATE_EXT_FLAG_WEDGED), getDeviceStateExtFlags());
 }
 
 TEST_F(SysmanGlobalOperationsFixtureXe, GivenEachSupportedAlertReasonWhenCallingZesIntelDeviceGetPowerOffReasonExpThenMatchingReasonIsReturned) {
@@ -870,45 +992,6 @@ TEST_F(SysmanGlobalOperationsFixtureXe, GivenEachSupportedAlertReasonWhenCalling
         EXPECT_EQ(ZE_RESULT_SUCCESS, zesIntelDeviceGetPowerOffReasonExp(device->toHandle(), &powerOffReason));
         EXPECT_EQ(expectedReason, powerOffReason.reasons);
     }
-}
-
-TEST_F(SysmanGlobalOperationsFixtureXe, GivenAlertReasonIsReportedOnAnOtherwiseHealthyDeviceWhenCallingDeviceGetStateWithExtensionThenNormalFlagIsNotSet) {
-    pFsAccess->mockAlertReason = "Thermal Trip";
-
-    VariableBackup<decltype(NEO::SysCalls::sysCallsIoctl)> mockIoctl(&NEO::SysCalls::sysCallsIoctl, mockDrmVersionIoctl);
-
-    uint32_t expectedFlags = ZES_DEVICE_STATE_EXT_FLAG_WEDGED | ZES_INTEL_DEVICE_STATE_EXP_FLAG_POWER_OFF_PENDING;
-    EXPECT_EQ(expectedFlags, getDeviceStateExtFlags());
-}
-
-TEST_F(SysmanGlobalOperationsFixtureXe, GivenDriverNotLoadedAndAlertReasonNodeReportsAlertReasonWhenCallingDeviceGetStateWithExtensionThenOnlyPowerOffPendingFlagsAreSet) {
-    pFsAccess->mockDriverLoaded = false;
-    pFsAccess->mockAlertReason = "Thermal Trip";
-
-    uint32_t expectedFlags = ZES_DEVICE_STATE_EXT_FLAG_WEDGED | ZES_INTEL_DEVICE_STATE_EXP_FLAG_POWER_OFF_PENDING;
-    EXPECT_EQ(expectedFlags, getDeviceStateExtFlags());
-}
-
-TEST_F(SysmanGlobalOperationsFixtureXe, GivenNoAlertReasonAndDriverNotLoadedWhenCallingDeviceGetStateWithExtensionThenDriverNotLoadedFlagIsSet) {
-    pFsAccess->mockDriverLoaded = false;
-    pFsAccess->mockAlertReason = "none";
-
-    EXPECT_EQ(static_cast<uint32_t>(ZES_INTEL_DEVICE_STATE_EXP_FLAG_DRIVER_NOT_LOADED), getDeviceStateExtFlags());
-}
-
-TEST_F(SysmanGlobalOperationsFixtureXe, GivenNoAlertReasonWhenCallingDeviceGetStateWithExtensionThenPowerOffPendingFlagIsNotSet) {
-    pFsAccess->mockAlertReason = "none";
-    pLinuxSysmanImp->isDeviceInWedgedState = true;
-
-    EXPECT_EQ(static_cast<uint32_t>(ZES_DEVICE_STATE_EXT_FLAG_WEDGED), getDeviceStateExtFlags());
-}
-
-TEST_F(SysmanGlobalOperationsFixtureXe, GivenAlertReasonNodeIsNotExposedByKmdWhenCallingDeviceGetStateWithExtensionThenPowerOffPendingFlagIsNotSet) {
-    pSysmanKmdInterface->mockNodeFileNameUnavailable = true;
-    pFsAccess->mockAlertReason = "Thermal Trip";
-    pLinuxSysmanImp->isDeviceInWedgedState = true;
-
-    EXPECT_EQ(static_cast<uint32_t>(ZES_DEVICE_STATE_EXT_FLAG_WEDGED), getDeviceStateExtFlags());
 }
 
 TEST_F(SysmanGlobalOperationsFixtureXe, GivenAlertReasonNodeIsNotExposedByKmdWhenCallingZesIntelDeviceGetPowerOffReasonExpThenUnsupportedFeatureIsReturned) {
@@ -959,13 +1042,6 @@ TEST_F(SysmanGlobalOperationsFixtureXe, GivenUnrecognizedAlertReasonWhenCallingZ
 
     zes_intel_device_power_off_reason_exp_t powerOffReason = {ZES_INTEL_STRUCTURE_TYPE_DEVICE_POWER_OFF_REASON_EXP, nullptr, 0};
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, zesIntelDeviceGetPowerOffReasonExp(device->toHandle(), &powerOffReason));
-}
-
-TEST_F(SysmanGlobalOperationsFixtureXe, GivenPciPathIsInaccessibleWhenCallingDeviceGetStateWithExtensionThenOnlyGpuLostFlagIsSet) {
-    pFsAccess->mockDevicePciPathAccessible = false;
-    pFsAccess->mockAlertReason = "Thermal Trip";
-
-    EXPECT_EQ(static_cast<uint32_t>(ZES_INTEL_DEVICE_STATE_EXP_FLAG_GPU_LOST), getDeviceStateExtFlags());
 }
 
 } // namespace ult

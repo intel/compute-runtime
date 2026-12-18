@@ -73,8 +73,10 @@ class LinuxSysmanImp : public OsSysman, NEO::NonCopyableAndNonMovableClass {
     static std::string getPciRootPortDirectoryPath(std::string realPciPath);
     std::string getAlertReasonFilePath();
     std::string getIntelGraphicsHwmonFile(uint32_t subdeviceId, bool isSubdevice, NodeName nodeName);
+    ze_result_t readAlertReasonLines(std::vector<std::string> &alertReasonLines);
     ze_result_t readPowerOffReasons(zes_intel_device_power_off_reason_exp_flags_t &reasons);
-    bool isPowerOffPending();
+    ze_result_t readPowerEventReasons(zes_device_power_event_reason_ext_flags_t &reasons);
+    bool isPowerEventPending();
     PRODUCT_FAMILY getProductFamilyFromDeviceId(uint32_t deviceId);
     PRODUCT_FAMILY getProductFamily() const;
     SysmanHwDeviceIdDrm::SingleInstance getSysmanHwDeviceIdInstance();

@@ -250,48 +250,61 @@ TEST_F(SysmanDeviceMemoryFixtureI915, GivenMemoryVendorIdExtensionWhenCallingZes
 
 TEST_F(SysmanDeviceMemoryFixtureI915, GivenMemoryHandleOfUnsupportedProductWhenCallingMemoryBandwidthSampleApisThenUnsupportedFeatureIsReturned) {
     auto handles = getMemoryHandles(memoryHandleComponentCount);
-    zes_intel_mem_bandwidth_exp_t bandwidth = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_EXP};
+    zes_mem_bandwidth_sample_result_t bandwidth = {ZES_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_RESULT};
+    zes_intel_mem_bandwidth_exp_t bandwidthExp = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_EXP, nullptr, 1u, 2u, 3u};
     uint8_t sample[64] = {};
     for (auto handle : handles) {
         ASSERT_NE(nullptr, handle);
+        EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesMemoryBandwidthSampleGet(handle, sizeof(sample), sample));
+        EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesMemoryBandwidthSampleCalculate(handle, sizeof(sample), sample, sample, &bandwidth));
         EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesIntelMemoryBandwidthSampleGetExp(handle, sizeof(sample), sample));
-        EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesIntelMemoryBandwidthSampleCalculateExp(handle, sizeof(sample), sample, sample, &bandwidth));
+        EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesIntelMemoryBandwidthSampleCalculateExp(handle, sizeof(sample), sample, sample, &bandwidthExp));
     }
 }
 
-TEST_F(SysmanCriDeviceMemoryFixtureI915, GivenMemoryBandwidthSamplePropertiesExtensionWhenCallingZesMemoryGetPropertiesThenSampleSizeAndMaxSampleIntervalAreReturned) {
+TEST_F(SysmanCriDeviceMemoryFixtureI915, GivenMemoryBandwidthSamplePropertiesWhenCallingZesMemoryGetPropertiesThenSampleSizeAndSampleIntervalsAreReturned) {
     auto handles = getMemoryHandles(memoryHandleComponentCount);
     for (auto handle : handles) {
         ASSERT_NE(nullptr, handle);
         zes_mem_properties_t properties = {};
-        zes_intel_mem_bandwidth_sample_properties_exp_t sampleProperties = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_PROPERTIES_EXP};
+        zes_mem_bandwidth_sample_properties_t sampleProperties = {ZES_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_PROPERTIES};
         properties.pNext = &sampleProperties;
         EXPECT_EQ(ZE_RESULT_SUCCESS, zesMemoryGetProperties(handle, &properties));
         EXPECT_EQ(properties.pNext, &sampleProperties);
         EXPECT_GT(sampleProperties.sampleSize, 0u);
-        EXPECT_DOUBLE_EQ(sampleProperties.maxSampleInterval, 2.5);
+        EXPECT_EQ(0u, sampleProperties.minSampleIntervalUs);
+        EXPECT_EQ(2500000u, sampleProperties.maxSampleIntervalUs);
     }
 }
 
-TEST_F(SysmanDeviceMemoryFixtureI915, GivenMemoryBandwidthSamplePropertiesExtensionAndUnsupportedProductWhenCallingZesMemoryGetPropertiesThenUnsupportedFeatureIsReturned) {
+TEST_F(SysmanDeviceMemoryFixtureI915, GivenMemoryBandwidthSamplePropertiesAndUnsupportedProductWhenCallingZesMemoryGetPropertiesThenSuccessAndZeroSampleSizeAreReturned) {
     auto handles = getMemoryHandles(memoryHandleComponentCount);
     for (auto handle : handles) {
         ASSERT_NE(nullptr, handle);
         zes_mem_properties_t properties = {};
-        zes_intel_mem_bandwidth_sample_properties_exp_t sampleProperties = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_PROPERTIES_EXP};
+        zes_mem_bandwidth_sample_properties_t sampleProperties = {ZES_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_PROPERTIES, nullptr, 1u, 1u, 1u};
         properties.pNext = &sampleProperties;
-        EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesMemoryGetProperties(handle, &properties));
+        EXPECT_EQ(ZE_RESULT_SUCCESS, zesMemoryGetProperties(handle, &properties));
+        EXPECT_EQ(0u, sampleProperties.sampleSize);
+        EXPECT_EQ(0u, sampleProperties.minSampleIntervalUs);
+        EXPECT_EQ(0u, sampleProperties.maxSampleIntervalUs);
     }
 }
 
 TEST_F(SysmanCriDeviceMemoryFixtureI915, GivenMemoryHandleAndTooSmallSampleWhenCallingMemoryBandwidthSampleApisThenInvalidSizeIsReturned) {
     auto handles = getMemoryHandles(memoryHandleComponentCount);
-    zes_intel_mem_bandwidth_exp_t bandwidth = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_EXP};
+    zes_mem_bandwidth_sample_result_t bandwidth = {ZES_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_RESULT};
+    zes_intel_mem_bandwidth_exp_t bandwidthExp = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_EXP, nullptr, 1u, 2u, 3u};
     uint8_t sample[1] = {};
     for (auto handle : handles) {
         ASSERT_NE(nullptr, handle);
+        EXPECT_EQ(ZE_RESULT_ERROR_INVALID_SIZE, zesMemoryBandwidthSampleGet(handle, sizeof(sample), sample));
+        EXPECT_EQ(ZE_RESULT_ERROR_INVALID_SIZE, zesMemoryBandwidthSampleCalculate(handle, sizeof(sample), sample, sample, &bandwidth));
         EXPECT_EQ(ZE_RESULT_ERROR_INVALID_SIZE, zesIntelMemoryBandwidthSampleGetExp(handle, sizeof(sample), sample));
-        EXPECT_EQ(ZE_RESULT_ERROR_INVALID_SIZE, zesIntelMemoryBandwidthSampleCalculateExp(handle, sizeof(sample), sample, sample, &bandwidth));
+        EXPECT_EQ(ZE_RESULT_ERROR_INVALID_SIZE, zesIntelMemoryBandwidthSampleCalculateExp(handle, sizeof(sample), sample, sample, &bandwidthExp));
+        EXPECT_EQ(1u, bandwidthExp.readBandwidth);
+        EXPECT_EQ(2u, bandwidthExp.writeBandwidth);
+        EXPECT_EQ(3u, bandwidthExp.intervalUs);
     }
 }
 
@@ -451,6 +464,32 @@ TEST_F(SysmanDiscreteDeviceMemoryFixtureI915, GivenCpuVisibleExtensionAndMemoryI
     errno = 0;
 }
 
+class MockBandwidthSampleMemory : public L0::Sysman::Memory {
+  public:
+    ze_result_t memoryGetProperties(zes_mem_properties_t *pProperties) override { return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE; }
+    ze_result_t memoryGetBandwidth(zes_mem_bandwidth_t *pBandwidth) override { return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE; }
+    ze_result_t memoryGetState(zes_mem_state_t *pState) override { return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE; }
+    ze_result_t memoryGetBandwidthSample(size_t sampleSize, void *pSample) override { return ZE_RESULT_SUCCESS; }
+    ze_result_t memoryCalculateBandwidthFromSamples(size_t sampleSize, const void *pSampleStart, const void *pSampleEnd, zes_mem_bandwidth_sample_result_t *pBandwidth) override {
+        pBandwidth->readBandwidth = 100u;
+        pBandwidth->writeBandwidth = 200u;
+        pBandwidth->intervalUs = 300u;
+        return ZE_RESULT_SUCCESS;
+    }
+};
+
+TEST_F(SysmanDeviceMemoryFixture, GivenSampleCalculationSucceedsWhenCallingIntelMemoryBandwidthSampleCalculateExpThenBandwidthIsReturned) {
+    MockBandwidthSampleMemory memory;
+    uint8_t sample[64] = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesIntelMemoryBandwidthSampleGetExp(memory.toHandle(), sizeof(sample), sample));
+
+    zes_intel_mem_bandwidth_exp_t bandwidth = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_EXP};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesIntelMemoryBandwidthSampleCalculateExp(memory.toHandle(), sizeof(sample), sample, sample, &bandwidth));
+    EXPECT_EQ(100u, bandwidth.readBandwidth);
+    EXPECT_EQ(200u, bandwidth.writeBandwidth);
+    EXPECT_EQ(300u, bandwidth.intervalUs);
+}
+
 class SysmanIntegratedMultiDeviceMemoryFixture : public SysmanMultiDeviceFixture {
   protected:
     MockMemoryNeoDrm *pDrm = nullptr;
@@ -550,6 +589,31 @@ TEST_F(SysmanIntegratedMultiDeviceMemoryFixture, GivenIntegratedDeviceAndUnsuppo
     state.pNext = &unsupportedState;
 
     EXPECT_EQ(zesMemoryGetState(handles[0], &state), ZE_RESULT_ERROR_INVALID_ARGUMENT);
+}
+
+TEST_F(SysmanCriDeviceMemoryFixtureI915, GivenMemoryBandwidthSamplePropertiesExtensionWhenCallingZesMemoryGetPropertiesThenSampleSizeAndMaxSampleIntervalAreReturned) {
+    auto handles = getMemoryHandles(memoryHandleComponentCount);
+    for (auto handle : handles) {
+        ASSERT_NE(nullptr, handle);
+        zes_mem_properties_t properties = {};
+        zes_intel_mem_bandwidth_sample_properties_exp_t sampleProperties = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_PROPERTIES_EXP};
+        properties.pNext = &sampleProperties;
+        EXPECT_EQ(ZE_RESULT_SUCCESS, zesMemoryGetProperties(handle, &properties));
+        EXPECT_EQ(properties.pNext, &sampleProperties);
+        EXPECT_GT(sampleProperties.sampleSize, 0u);
+        EXPECT_DOUBLE_EQ(sampleProperties.maxSampleInterval, 2.5);
+    }
+}
+
+TEST_F(SysmanDeviceMemoryFixtureI915, GivenMemoryBandwidthSamplePropertiesExtensionAndUnsupportedProductWhenCallingZesMemoryGetPropertiesThenUnsupportedFeatureIsReturned) {
+    auto handles = getMemoryHandles(memoryHandleComponentCount);
+    for (auto handle : handles) {
+        ASSERT_NE(nullptr, handle);
+        zes_mem_properties_t properties = {};
+        zes_intel_mem_bandwidth_sample_properties_exp_t sampleProperties = {ZES_INTEL_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_PROPERTIES_EXP};
+        properties.pNext = &sampleProperties;
+        EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesMemoryGetProperties(handle, &properties));
+    }
 }
 
 } // namespace ult

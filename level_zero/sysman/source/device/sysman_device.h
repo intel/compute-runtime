@@ -138,8 +138,8 @@ struct SysmanDevice : _ze_device_handle_t {
     virtual ze_result_t memoryGetPageOfflineStateExp(zes_intel_mem_page_status_exp_t pageStatus, uint32_t *pCount, zes_intel_mem_page_info_exp_t *pPageOfflineInfo) = 0;
     static ze_result_t memoryGetPageOfflineStateExp(zes_device_handle_t hDevice, zes_intel_mem_page_status_exp_t pageStatus, uint32_t *pCount, zes_intel_mem_page_info_exp_t *pPageOfflineInfo);
 
-    virtual ze_result_t memoryGetPageOfflineStateExp2(uint32_t *pCount, zes_intel_mem_page_info_exp2_t *pPageOfflineInfo) = 0;
-    static ze_result_t memoryGetPageOfflineStateExp2(zes_device_handle_t hDevice, uint32_t *pCount, zes_intel_mem_page_info_exp2_t *pPageOfflineInfo);
+    virtual ze_result_t memoryGetPageOfflineStateExt(uint64_t *pCount, zes_device_page_info_ext_t *pPageInfo) = 0;
+    static ze_result_t memoryGetPageOfflineStateExt(zes_device_handle_t hDevice, uint64_t *pCount, zes_device_page_info_ext_t *pPageInfo);
 
     virtual ze_result_t getDeviceHealthStatus(zes_device_health_status_ext_t *pHealth) = 0;
     static ze_result_t getDeviceHealthStatus(zes_device_handle_t hDevice, zes_device_health_status_ext_t *pHealth);
@@ -150,11 +150,14 @@ struct SysmanDevice : _ze_device_handle_t {
     virtual ze_result_t getPowerOffReasonExp(zes_intel_device_power_off_reason_exp_t *pReason) = 0;
     static ze_result_t getPowerOffReasonExp(zes_device_handle_t hDevice, zes_intel_device_power_off_reason_exp_t *pReason);
 
-    virtual ze_result_t rasGetCperOnQueryExp(ze_bool_t *pEnabled) = 0;
-    static ze_result_t rasGetCperOnQueryExp(zes_device_handle_t hDevice, ze_bool_t *pEnabled);
+    virtual ze_result_t getPowerEventReasonExt(zes_device_power_event_reason_ext_t *pReason) = 0;
+    static ze_result_t getPowerEventReasonExt(zes_device_handle_t hDevice, zes_device_power_event_reason_ext_t *pReason);
 
-    virtual ze_result_t rasSetCperOnQueryExp(ze_bool_t enable) = 0;
-    static ze_result_t rasSetCperOnQueryExp(zes_device_handle_t hDevice, ze_bool_t enable);
+    virtual ze_result_t rasGetCperOnQueryExt(ze_bool_t *pEnabled) = 0;
+    static ze_result_t rasGetCperOnQueryExt(zes_device_handle_t hDevice, ze_bool_t *pEnabled);
+
+    virtual ze_result_t rasSetCperOnQueryExt(ze_bool_t enable) = 0;
+    static ze_result_t rasSetCperOnQueryExt(zes_device_handle_t hDevice, ze_bool_t enable);
 
     virtual OsSysman *deviceGetOsInterface() = 0;
     virtual void getDeviceUuids(std::vector<std::string> &deviceUuids) = 0;

@@ -61,6 +61,10 @@ zesGetDeviceProcAddrTable(
     fillDdiEntry(pDdiTable->pfnPciLinkSpeedUpdateExt, L0::globalDriverDispatch.sysmanDevice.pfnPciLinkSpeedUpdateExt, version, ZE_API_VERSION_1_15);
     fillDdiEntry(pDdiTable->pfnGetHealthStatusExt, L0::globalDriverDispatch.sysmanDevice.pfnGetHealthStatusExt, version, ZE_API_VERSION_1_18);
     fillDdiEntry(pDdiTable->pfnSetHealthStatusExt, L0::globalDriverDispatch.sysmanDevice.pfnSetHealthStatusExt, version, ZE_API_VERSION_1_18);
+    fillDdiEntry(pDdiTable->pfnGetPowerEventReasonExt, L0::globalDriverDispatch.sysmanDevice.pfnGetPowerEventReasonExt, version, ZE_API_VERSION_1_22);
+    fillDdiEntry(pDdiTable->pfnGetMemoryPageOfflineStateExt, L0::globalDriverDispatch.sysmanDevice.pfnGetMemoryPageOfflineStateExt, version, ZE_API_VERSION_1_22);
+    fillDdiEntry(pDdiTable->pfnRasGetCperOnQueryExt, L0::globalDriverDispatch.sysmanDevice.pfnRasGetCperOnQueryExt, version, ZE_API_VERSION_1_22);
+    fillDdiEntry(pDdiTable->pfnRasSetCperOnQueryExt, L0::globalDriverDispatch.sysmanDevice.pfnRasSetCperOnQueryExt, version, ZE_API_VERSION_1_22);
 
     return result;
 }
@@ -282,6 +286,8 @@ zesGetMemoryProcAddrTable(
     fillDdiEntry(pDdiTable->pfnGetProperties, L0::globalDriverDispatch.sysmanMemory.pfnGetProperties, version, ZE_API_VERSION_1_0);
     fillDdiEntry(pDdiTable->pfnGetState, L0::globalDriverDispatch.sysmanMemory.pfnGetState, version, ZE_API_VERSION_1_0);
     fillDdiEntry(pDdiTable->pfnGetBandwidth, L0::globalDriverDispatch.sysmanMemory.pfnGetBandwidth, version, ZE_API_VERSION_1_0);
+    fillDdiEntry(pDdiTable->pfnBandwidthSampleGet, L0::globalDriverDispatch.sysmanMemory.pfnBandwidthSampleGet, version, ZE_API_VERSION_1_22);
+    fillDdiEntry(pDdiTable->pfnBandwidthSampleCalculate, L0::globalDriverDispatch.sysmanMemory.pfnBandwidthSampleCalculate, version, ZE_API_VERSION_1_22);
 
     return result;
 }

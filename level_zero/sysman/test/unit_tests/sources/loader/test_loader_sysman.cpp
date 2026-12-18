@@ -63,6 +63,10 @@ constexpr DdiEntryExpectation entries[] = {
     DDI_ENTRY(pfnPciLinkSpeedUpdateExt, ZE_API_VERSION_1_15),
     DDI_ENTRY(pfnGetHealthStatusExt, ZE_API_VERSION_1_18),
     DDI_ENTRY(pfnSetHealthStatusExt, ZE_API_VERSION_1_18),
+    DDI_ENTRY(pfnGetPowerEventReasonExt, ZE_API_VERSION_1_22),
+    DDI_ENTRY(pfnGetMemoryPageOfflineStateExt, ZE_API_VERSION_1_22),
+    DDI_ENTRY(pfnRasGetCperOnQueryExt, ZE_API_VERSION_1_22),
+    DDI_ENTRY(pfnRasSetCperOnQueryExt, ZE_API_VERSION_1_22),
 };
 } // namespace zesDevice
 
@@ -183,6 +187,8 @@ constexpr DdiEntryExpectation entries[] = {
     DDI_ENTRY(pfnGetProperties, ZE_API_VERSION_1_0),
     DDI_ENTRY(pfnGetState, ZE_API_VERSION_1_0),
     DDI_ENTRY(pfnGetBandwidth, ZE_API_VERSION_1_0),
+    DDI_ENTRY(pfnBandwidthSampleGet, ZE_API_VERSION_1_22),
+    DDI_ENTRY(pfnBandwidthSampleCalculate, ZE_API_VERSION_1_22),
 };
 } // namespace zesMemory
 

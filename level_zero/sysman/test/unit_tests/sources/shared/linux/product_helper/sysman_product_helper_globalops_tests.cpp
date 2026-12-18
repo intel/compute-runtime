@@ -174,58 +174,58 @@ TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandle
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, result);
 }
 
-TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandleAndSysfsReadFailsWhenCallingGetMaxMemoryOfflinePagesThenErrorIsReturned) {
+TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandleAndSysfsReadFailsWhenCallingGetMaxMemoryOfflinePagesExpThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockGlobalOperationsSysfsAccess>();
     pSysfsAccess->mockReadError = ZE_RESULT_ERROR_NOT_AVAILABLE;
     uint32_t maxOfflinePages = 0;
-    ze_result_t result = pSysmanProductHelper->getMaxMemoryOfflinePages(pSysfsAccess.get(), &maxOfflinePages);
+    ze_result_t result = pSysmanProductHelper->getMaxMemoryOfflinePagesExp(pSysfsAccess.get(), &maxOfflinePages);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
 }
 
-TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandleWhenCallingGetMaxMemoryOfflinePagesThenProperValuesAndSuccessIsReturned) {
+TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandleWhenCallingGetMaxMemoryOfflinePagesExpThenProperValuesAndSuccessIsReturned) {
     uint32_t expectedMaxOfflinePages = 10000u;
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockGlobalOperationsSysfsAccess>();
     uint32_t maxOfflinePages = 0;
-    ze_result_t result = pSysmanProductHelper->getMaxMemoryOfflinePages(pSysfsAccess.get(), &maxOfflinePages);
+    ze_result_t result = pSysmanProductHelper->getMaxMemoryOfflinePagesExp(pSysfsAccess.get(), &maxOfflinePages);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
     EXPECT_EQ(expectedMaxOfflinePages, maxOfflinePages);
 }
 
-TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandleAndSysfsFileHasNoColonEntryWhenCallingGetMaxMemoryOfflinePagesThenErrorIsReturned) {
+TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandleAndSysfsFileHasNoColonEntryWhenCallingGetMaxMemoryOfflinePagesExpThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockGlobalOperationsSysfsAccess>();
     pSysfsAccess->mockFileWithNoColonEntry = true;
     uint32_t maxOfflinePages = 0;
-    ze_result_t result = pSysmanProductHelper->getMaxMemoryOfflinePages(pSysfsAccess.get(), &maxOfflinePages);
+    ze_result_t result = pSysmanProductHelper->getMaxMemoryOfflinePagesExp(pSysfsAccess.get(), &maxOfflinePages);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
 }
 
-TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandleAndSysfsFileHasNoMaxPagesLineWhenCallingGetMaxMemoryOfflinePagesThenErrorIsReturned) {
+TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandleAndSysfsFileHasNoMaxPagesLineWhenCallingGetMaxMemoryOfflinePagesExpThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockGlobalOperationsSysfsAccess>();
     pSysfsAccess->mockFileWithEmptyLines = true;
     uint32_t maxOfflinePages = 0;
-    ze_result_t result = pSysmanProductHelper->getMaxMemoryOfflinePages(pSysfsAccess.get(), &maxOfflinePages);
+    ze_result_t result = pSysmanProductHelper->getMaxMemoryOfflinePagesExp(pSysfsAccess.get(), &maxOfflinePages);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
 }
 
-TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandleAndSysfsFileHasInvalidMaxPageEntryWhenCallingGetMaxMemoryOfflinePagesThenErrorIsReturned) {
+TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandleAndSysfsFileHasInvalidMaxPageEntryWhenCallingGetMaxMemoryOfflinePagesExpThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockGlobalOperationsSysfsAccess>();
     pSysfsAccess->mockFileWithInvalidMaxPageEntry = true;
     uint32_t maxOfflinePages = 0;
-    ze_result_t result = pSysmanProductHelper->getMaxMemoryOfflinePages(pSysfsAccess.get(), &maxOfflinePages);
+    ze_result_t result = pSysmanProductHelper->getMaxMemoryOfflinePagesExp(pSysfsAccess.get(), &maxOfflinePages);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
 }
 
-TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandleAndSysfsFileHasMaxPagesWithNoValueWhenCallingGetMaxMemoryOfflinePagesThenErrorIsReturned) {
+TEST_F(SysmanProductHelperGlobalOperationsTestCri, GivenValidProductHelperHandleAndSysfsFileHasMaxPagesWithNoValueWhenCallingGetMaxMemoryOfflinePagesExpThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     auto pSysfsAccess = std::make_unique<MockGlobalOperationsSysfsAccess>();
     pSysfsAccess->mockFileWithMaxPagesNoValue = true;
     uint32_t maxOfflinePages = 0;
-    ze_result_t result = pSysmanProductHelper->getMaxMemoryOfflinePages(pSysfsAccess.get(), &maxOfflinePages);
+    ze_result_t result = pSysmanProductHelper->getMaxMemoryOfflinePagesExp(pSysfsAccess.get(), &maxOfflinePages);
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
 }
 
@@ -238,10 +238,10 @@ TEST_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleWhe
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pSysmanProductHelper->memoryGetPageOfflineStateExp(&pLinuxSysmanImp->getSysfsAccess(), pageStatus, &count, memPageInfoList, &pageOfflineInfo));
 }
 
-TEST_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleWhenCallingGetMaxMemoryOfflinePagesThenErrorIsReturned) {
+TEST_F(SysmanProductHelperGlobalOperationsTest, GivenValidProductHelperHandleWhenCallingGetMaxMemoryOfflinePagesExpThenErrorIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     uint32_t maxOfflinePages = 0;
-    ze_result_t result = pSysmanProductHelper->getMaxMemoryOfflinePages(&pLinuxSysmanImp->getSysfsAccess(), &maxOfflinePages);
+    ze_result_t result = pSysmanProductHelper->getMaxMemoryOfflinePagesExp(&pLinuxSysmanImp->getSysfsAccess(), &maxOfflinePages);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
 }
 

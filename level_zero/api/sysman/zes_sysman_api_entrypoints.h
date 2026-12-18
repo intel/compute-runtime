@@ -1528,6 +1528,59 @@ ze_result_t ZE_APICALL zesInfoLogDecoderContextDeleteExt(
         [&]() { return L0::Sysman::InfoLog::fromHandle(hInfoLog)->infoLogDeleteDecoderContext(hDecoderContext); });
 }
 
+ze_result_t ZE_APICALL zesMemoryBandwidthSampleGet(
+    zes_mem_handle_t hMemory,
+    size_t sampleSize,
+    void *pSample) {
+    return L0::Sysman::dispatchSysmanApi(
+        [&]() { return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE; },
+        [&]() { return L0::Sysman::Memory::fromHandle(hMemory)->memoryGetBandwidthSample(sampleSize, pSample); });
+}
+
+ze_result_t ZE_APICALL zesMemoryBandwidthSampleCalculate(
+    zes_mem_handle_t hMemory,
+    size_t sampleSize,
+    const void *pSampleStart,
+    const void *pSampleEnd,
+    zes_mem_bandwidth_sample_result_t *pBandwidth) {
+    return L0::Sysman::dispatchSysmanApi(
+        [&]() { return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE; },
+        [&]() { return L0::Sysman::Memory::fromHandle(hMemory)->memoryCalculateBandwidthFromSamples(sampleSize, pSampleStart, pSampleEnd, pBandwidth); });
+}
+
+ze_result_t ZE_APICALL zesDeviceGetPowerEventReasonExt(
+    zes_device_handle_t hDevice,
+    zes_device_power_event_reason_ext_t *pReason) {
+    return L0::Sysman::dispatchSysmanApi(
+        [&]() { return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE; },
+        [&]() { return L0::Sysman::SysmanDevice::getPowerEventReasonExt(hDevice, pReason); });
+}
+
+ze_result_t ZE_APICALL zesDeviceGetMemoryPageOfflineStateExt(
+    zes_device_handle_t hDevice,
+    uint64_t *pCount,
+    zes_device_page_info_ext_t *pPageInfo) {
+    return L0::Sysman::dispatchSysmanApi(
+        [&]() { return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE; },
+        [&]() { return L0::Sysman::SysmanDevice::memoryGetPageOfflineStateExt(hDevice, pCount, pPageInfo); });
+}
+
+ze_result_t ZE_APICALL zesDeviceRasGetCperOnQueryExt(
+    zes_device_handle_t hDevice,
+    ze_bool_t *pEnabled) {
+    return L0::Sysman::dispatchSysmanApi(
+        [&]() { return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE; },
+        [&]() { return L0::Sysman::SysmanDevice::rasGetCperOnQueryExt(hDevice, pEnabled); });
+}
+
+ze_result_t ZE_APICALL zesDeviceRasSetCperOnQueryExt(
+    zes_device_handle_t hDevice,
+    ze_bool_t enable) {
+    return L0::Sysman::dispatchSysmanApi(
+        [&]() { return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE; },
+        [&]() { return L0::Sysman::SysmanDevice::rasSetCperOnQueryExt(hDevice, enable); });
+}
+
 } // namespace L0
 
 extern "C" {
@@ -3107,5 +3160,63 @@ ZE_APIEXPORT ze_result_t ZE_APICALL zesInfoLogDecoderContextDeleteExt(
     return L0::zesInfoLogDecoderContextDeleteExt(
         hInfoLog,
         hDecoderContext);
+}
+
+ZE_APIEXPORT ze_result_t ZE_APICALL zesMemoryBandwidthSampleGet(
+    zes_mem_handle_t hMemory,
+    size_t sampleSize,
+    void *pSample) {
+    return L0::zesMemoryBandwidthSampleGet(
+        hMemory,
+        sampleSize,
+        pSample);
+}
+
+ZE_APIEXPORT ze_result_t ZE_APICALL zesMemoryBandwidthSampleCalculate(
+    zes_mem_handle_t hMemory,
+    size_t sampleSize,
+    const void *pSampleStart,
+    const void *pSampleEnd,
+    zes_mem_bandwidth_sample_result_t *pBandwidth) {
+    return L0::zesMemoryBandwidthSampleCalculate(
+        hMemory,
+        sampleSize,
+        pSampleStart,
+        pSampleEnd,
+        pBandwidth);
+}
+
+ZE_APIEXPORT ze_result_t ZE_APICALL zesDeviceGetPowerEventReasonExt(
+    zes_device_handle_t hDevice,
+    zes_device_power_event_reason_ext_t *pReason) {
+    return L0::zesDeviceGetPowerEventReasonExt(
+        hDevice,
+        pReason);
+}
+
+ZE_APIEXPORT ze_result_t ZE_APICALL zesDeviceGetMemoryPageOfflineStateExt(
+    zes_device_handle_t hDevice,
+    uint64_t *pCount,
+    zes_device_page_info_ext_t *pPageInfo) {
+    return L0::zesDeviceGetMemoryPageOfflineStateExt(
+        hDevice,
+        pCount,
+        pPageInfo);
+}
+
+ZE_APIEXPORT ze_result_t ZE_APICALL zesDeviceRasGetCperOnQueryExt(
+    zes_device_handle_t hDevice,
+    ze_bool_t *pEnabled) {
+    return L0::zesDeviceRasGetCperOnQueryExt(
+        hDevice,
+        pEnabled);
+}
+
+ZE_APIEXPORT ze_result_t ZE_APICALL zesDeviceRasSetCperOnQueryExt(
+    zes_device_handle_t hDevice,
+    ze_bool_t enable) {
+    return L0::zesDeviceRasSetCperOnQueryExt(
+        hDevice,
+        enable);
 }
 }

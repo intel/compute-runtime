@@ -68,12 +68,12 @@ ze_result_t RasHandleContext::rasGet(uint32_t *pCount,
     return ZE_RESULT_SUCCESS;
 }
 
-ze_result_t RasHandleContext::rasGetCperOnQueryExp(ze_bool_t *pEnabled) {
-    return OsRas::getCperOnQuery(pOsSysman, pEnabled);
+ze_result_t RasHandleContext::rasGetCperOnQueryExt(ze_bool_t *pEnabled) {
+    return OsRas::getCperOnQueryExt(pOsSysman, pEnabled);
 }
 
-ze_result_t RasHandleContext::rasSetCperOnQueryExp(ze_bool_t enable) {
-    return OsRas::setCperOnQuery(pOsSysman, enable);
+ze_result_t RasHandleContext::rasSetCperOnQueryExt(ze_bool_t enable) {
+    return OsRas::setCperOnQueryExt(pOsSysman, enable);
 }
 
 } // namespace Sysman

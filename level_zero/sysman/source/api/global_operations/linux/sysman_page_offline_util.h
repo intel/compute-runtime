@@ -24,7 +24,7 @@ class NetlinkPageOfflineUtil : public NEO::NonCopyableAndNonMovableClass {
   public:
     NetlinkPageOfflineUtil(LinuxSysmanImp *pLinuxSysmanImp) : pLinuxSysmanImp(pLinuxSysmanImp) {}
 
-    ze_result_t getPageOfflineState(uint32_t *pCount, zes_intel_mem_page_info_exp2_t *pPageOfflineInfo);
+    ze_result_t getPageOfflineState(uint64_t *pCount, zes_device_page_info_ext_t *pPageInfo);
     ze_result_t getMaxOfflinePages(uint64_t *pMaxOfflinePages);
 
     static std::unique_ptr<DrmNlApi> (*createDrmNlApi)();

@@ -228,19 +228,10 @@ TEST_F(SysmanGlobalOperationsFixture, GivenDebugApiUsedSetWhenGettingDevicePrope
     EXPECT_EQ(16u, properties.core.numSubslicesPerSlice);
 }
 
-TEST_F(SysmanGlobalOperationsFixture, GivenValidDeviceHandleWhenCallingZesIntelDeviceMemoryGetPageOfflineStateExpThenErrorIsReturned) {
+TEST_F(SysmanGlobalOperationsFixture, GivenValidDeviceHandleWhenCallingZesDeviceGetMemoryPageOfflineStateExtThenUnsupportedFeatureIsReturned) {
     init(true);
-    zes_intel_mem_page_status_exp_t pageStatus = ZES_INTEL_MEM_PAGE_STATUS_EXP_OFFLINE;
-    uint32_t count = 0;
-    zes_intel_mem_page_info_exp_t pageOfflineInfo = {};
-    ze_result_t result = zesIntelDeviceMemoryGetPageOfflineStateExp(pSysmanDevice->toHandle(), pageStatus, &count, &pageOfflineInfo);
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
-}
-
-TEST_F(SysmanGlobalOperationsFixture, GivenValidDeviceHandleWhenCallingZesIntelDeviceMemoryGetPageOfflineStateExp2ThenUnsupportedFeatureIsReturned) {
-    init(true);
-    uint32_t count = 0;
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesIntelDeviceMemoryGetPageOfflineStateExp2(pSysmanDevice->toHandle(), &count, nullptr));
+    uint64_t count = 0;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesDeviceGetMemoryPageOfflineStateExt(pSysmanDevice->toHandle(), &count, nullptr));
 }
 
 TEST_F(SysmanGlobalOperationsFixture, GivenValidDeviceHandleWhenCallingZesDeviceGetHealthStatusExtThenUnsupportedFeatureIsReturned) {
@@ -254,28 +245,18 @@ TEST_F(SysmanGlobalOperationsFixture, GivenValidDeviceHandleWhenCallingZesDevice
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesDeviceSetHealthStatusExt(pSysmanDevice->toHandle(), ZES_DEVICE_HEALTH_STATUS_EXT_OK));
 }
 
-TEST_F(SysmanGlobalOperationsFixture, GivenValidDeviceHandleWhenCallingZesIntelDeviceGetPowerOffReasonExpThenUnsupportedFeatureIsReturned) {
+TEST_F(SysmanGlobalOperationsFixture, GivenValidDeviceHandleWhenCallingZesDeviceGetPowerEventReasonExtThenUnsupportedFeatureIsReturned) {
     init(true);
-    zes_intel_device_power_off_reason_exp_t powerOffReason = {ZES_INTEL_STRUCTURE_TYPE_DEVICE_POWER_OFF_REASON_EXP, nullptr, 0};
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesIntelDeviceGetPowerOffReasonExp(pSysmanDevice->toHandle(), &powerOffReason));
+    zes_device_power_event_reason_ext_t powerEventReason = {ZES_STRUCTURE_TYPE_DEVICE_POWER_EVENT_REASON_EXT, nullptr, 0};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesDeviceGetPowerEventReasonExt(pSysmanDevice->toHandle(), &powerEventReason));
 }
 
-TEST_F(SysmanGlobalOperationsFixture, GivenValidExtensionStructureWhenCallingZesDeviceGetPropertiesThenProperValuesAndSuccessIsReturned) {
-    uint32_t expectedMaxOfflinePages = 0;
+TEST_F(SysmanGlobalOperationsFixture, GivenPageOfflineExtPropertiesStructureWhenCallingZesDeviceGetPropertiesThenMaxLimitOfflinePagesIsZero) {
     init(true);
-    zes_intel_mem_page_offline_properties_exp_t memPageOfflineProperties = {ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_OFFLINE_PROPERTIES_EXP, nullptr, 10};
-    zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES, &memPageOfflineProperties};
-    ze_result_t result = zesDeviceGetProperties(pSysmanDevice->toHandle(), &properties);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
-    EXPECT_EQ(expectedMaxOfflinePages, memPageOfflineProperties.maxOfflinePages);
-}
-
-TEST_F(SysmanGlobalOperationsFixture, GivenPageOfflinePropertiesExp2StructureWhenCallingZesDeviceGetPropertiesThenMaxOfflinePagesIsZero) {
-    init(true);
-    zes_intel_mem_page_offline_properties_exp2_t memPageOfflineProperties = {ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_OFFLINE_PROPERTIES_EXP2, nullptr, 10};
-    zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES, &memPageOfflineProperties};
+    zes_device_page_offline_ext_properties_t pageOfflineProperties = {ZES_STRUCTURE_TYPE_DEVICE_PAGE_OFFLINE_EXT_PROPERTIES, nullptr, 10};
+    zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES, &pageOfflineProperties};
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceGetProperties(pSysmanDevice->toHandle(), &properties));
-    EXPECT_EQ(0u, memPageOfflineProperties.maxOfflinePages);
+    EXPECT_EQ(0u, pageOfflineProperties.maxLimitOfflinePages);
 }
 
 class SysmanGlobalOperationsUuidFixture : public SysmanDeviceFixture {
@@ -780,6 +761,45 @@ TEST_F(SysmanDevicePropertiesFixture,
     ASSERT_NE(nullptr, pGlobalOperationsImp->pOsGlobalOperations);
     zes_uuid_t socUid = {};
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pGlobalOperationsImp->pOsGlobalOperations->getSocUid(&socUid));
+}
+
+TEST_F(SysmanGlobalOperationsFixture, GivenValidDeviceHandleWhenCallingZesIntelDeviceMemoryGetPageOfflineStateExpThenErrorIsReturned) {
+    init(true);
+    zes_intel_mem_page_status_exp_t pageStatus = ZES_INTEL_MEM_PAGE_STATUS_EXP_OFFLINE;
+    uint32_t count = 0;
+    zes_intel_mem_page_info_exp_t pageOfflineInfo = {};
+    ze_result_t result = zesIntelDeviceMemoryGetPageOfflineStateExp(pSysmanDevice->toHandle(), pageStatus, &count, &pageOfflineInfo);
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
+}
+
+TEST_F(SysmanGlobalOperationsFixture, GivenValidDeviceHandleWhenCallingZesIntelDeviceMemoryGetPageOfflineStateExp2ThenUnsupportedFeatureIsReturned) {
+    init(true);
+    uint32_t count = 0;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesIntelDeviceMemoryGetPageOfflineStateExp2(pSysmanDevice->toHandle(), &count, nullptr));
+}
+
+TEST_F(SysmanGlobalOperationsFixture, GivenValidDeviceHandleWhenCallingZesIntelDeviceGetPowerOffReasonExpThenUnsupportedFeatureIsReturned) {
+    init(true);
+    zes_intel_device_power_off_reason_exp_t powerOffReason = {ZES_INTEL_STRUCTURE_TYPE_DEVICE_POWER_OFF_REASON_EXP, nullptr, 0};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesIntelDeviceGetPowerOffReasonExp(pSysmanDevice->toHandle(), &powerOffReason));
+}
+
+TEST_F(SysmanGlobalOperationsFixture, GivenValidExtensionStructureWhenCallingZesDeviceGetPropertiesThenProperValuesAndSuccessIsReturned) {
+    uint32_t expectedMaxOfflinePages = 0;
+    init(true);
+    zes_intel_mem_page_offline_properties_exp_t memPageOfflineProperties = {ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_OFFLINE_PROPERTIES_EXP, nullptr, 10};
+    zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES, &memPageOfflineProperties};
+    ze_result_t result = zesDeviceGetProperties(pSysmanDevice->toHandle(), &properties);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_EQ(expectedMaxOfflinePages, memPageOfflineProperties.maxOfflinePages);
+}
+
+TEST_F(SysmanGlobalOperationsFixture, GivenPageOfflinePropertiesExp2StructureWhenCallingZesDeviceGetPropertiesThenMaxOfflinePagesIsZero) {
+    init(true);
+    zes_intel_mem_page_offline_properties_exp2_t memPageOfflineProperties = {ZES_INTEL_STRUCTURE_TYPE_MEMORY_PAGE_OFFLINE_PROPERTIES_EXP2, nullptr, 10};
+    zes_device_properties_t properties = {ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES, &memPageOfflineProperties};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, zesDeviceGetProperties(pSysmanDevice->toHandle(), &properties));
+    EXPECT_EQ(0u, memPageOfflineProperties.maxOfflinePages);
 }
 
 } // namespace ult

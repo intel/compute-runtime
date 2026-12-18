@@ -40,7 +40,7 @@ const std::string LinuxEventsUtil::bind("bind");
 constexpr zes_event_type_flags_t driverScopedAttachDetachEvents = ZES_EVENT_TYPE_FLAG_DEVICE_ATTACH | ZES_EVENT_TYPE_FLAG_DEVICE_DETACH;
 constexpr zes_event_type_flags_t udevDeviceEvents = ZES_EVENT_TYPE_FLAG_DEVICE_DETACH | ZES_EVENT_TYPE_FLAG_DEVICE_ATTACH | ZES_EVENT_TYPE_FLAG_SURVIVABILITY_MODE_DETECTED |
                                                     ZES_EVENT_TYPE_FLAG_DEVICE_RESET_REQUIRED | ZES_EVENT_TYPE_FLAG_MEM_HEALTH | ZES_EVENT_TYPE_FLAG_FABRIC_PORT_HEALTH |
-                                                    ZES_INTEL_EVENT_TYPE_EXP_FLAG_DEVICE_POWER_OFF_PENDING;
+                                                    ZES_EVENT_TYPE_FLAG_DEVICE_POWER_EVENT_PENDING_EXT;
 constexpr zes_event_type_flags_t netlinkDeviceEvents = ZES_EVENT_TYPE_FLAG_RAS_CORRECTABLE_ERRORS | ZES_EVENT_TYPE_FLAG_RAS_UNCORRECTABLE_ERRORS;
 
 static bool isDriverScopedAttachDetachEventSupported() {
@@ -61,7 +61,7 @@ bool LinuxEventsImp::eventListen(zes_event_type_flags_t &pEvent, uint64_t timeou
 }
 
 ze_result_t LinuxEventsImp::eventRegister(zes_event_type_flags_t events) {
-    constexpr zes_event_type_flags_t validEventMask = 0xFFFF | ZES_INTEL_EVENT_TYPE_EXP_FLAG_DEVICE_POWER_OFF_PENDING;
+    constexpr zes_event_type_flags_t validEventMask = 0xFFFF | ZES_EVENT_TYPE_FLAG_DEVICE_POWER_EVENT_PENDING_EXT;
     if (events & ~validEventMask) {
         return ZE_RESULT_ERROR_INVALID_ENUMERATION;
     }
@@ -146,7 +146,7 @@ void LinuxEventsUtil::eventRegister(zes_event_type_flags_t events, SysmanDeviceI
                                                         ZES_EVENT_TYPE_FLAG_MEM_HEALTH | ZES_EVENT_TYPE_FLAG_RAS_CORRECTABLE_ERRORS |
                                                         ZES_EVENT_TYPE_FLAG_RAS_UNCORRECTABLE_ERRORS |
                                                         ZES_EVENT_TYPE_FLAG_SURVIVABILITY_MODE_DETECTED |
-                                                        ZES_INTEL_EVENT_TYPE_EXP_FLAG_DEVICE_POWER_OFF_PENDING;
+                                                        ZES_EVENT_TYPE_FLAG_DEVICE_POWER_EVENT_PENDING_EXT;
             registeredEvents |= (events & supportedEventMask);
         }
 
@@ -490,7 +490,7 @@ bool LinuxEventsUtil::checkDeviceWedgedEvent(void *dev, zes_event_type_flags_t e
         return hasRecoveryMethod("cold-reset");
     case ZES_EVENT_TYPE_FLAG_SURVIVABILITY_MODE_DETECTED:
         return hasRecoveryMethod("vendor-specific");
-    case ZES_INTEL_EVENT_TYPE_EXP_FLAG_DEVICE_POWER_OFF_PENDING:
+    case ZES_EVENT_TYPE_FLAG_DEVICE_POWER_EVENT_PENDING_EXT:
         return hasRecoveryMethod("rebind") || hasRecoveryMethod("bus-reset") ||
                hasRecoveryMethod("vendor-specific") || hasRecoveryMethod("cold-reset");
     default:
@@ -606,12 +606,12 @@ bool LinuxEventsUtil::checkDeviceEvents(std::vector<zes_event_type_flags_t> &reg
                         retVal = true;
                     }
                 }
-                if (registeredEvents[it->first] & ZES_INTEL_EVENT_TYPE_EXP_FLAG_DEVICE_POWER_OFF_PENDING) {
+                if (registeredEvents[it->first] & ZES_EVENT_TYPE_FLAG_DEVICE_POWER_EVENT_PENDING_EXT) {
                     auto pSysmanDevice = static_cast<SysmanDeviceImp *>(L0::Sysman::SysmanDevice::fromHandle(phDevices[it->first]));
                     auto *pLinuxSysmanImp = static_cast<LinuxSysmanImp *>(pSysmanDevice->deviceGetOsInterface());
-                    if (pLinuxSysmanImp->isPowerOffPending() &&
-                        checkDeviceWedgedEvent(dev, ZES_INTEL_EVENT_TYPE_EXP_FLAG_DEVICE_POWER_OFF_PENDING)) {
-                        pEvents[it->first] |= ZES_INTEL_EVENT_TYPE_EXP_FLAG_DEVICE_POWER_OFF_PENDING;
+                    if (pLinuxSysmanImp->isPowerEventPending() &&
+                        checkDeviceWedgedEvent(dev, ZES_EVENT_TYPE_FLAG_DEVICE_POWER_EVENT_PENDING_EXT)) {
+                        pEvents[it->first] |= ZES_EVENT_TYPE_FLAG_DEVICE_POWER_EVENT_PENDING_EXT;
                         retVal = true;
                     }
                 }

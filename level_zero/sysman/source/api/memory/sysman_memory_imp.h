@@ -23,7 +23,7 @@ class MemoryImp : public Memory, NEO::NonCopyableAndNonMovableClass {
     ze_result_t memoryGetBandwidth(zes_mem_bandwidth_t *pBandwidth) override;
     ze_result_t memoryGetState(zes_mem_state_t *pState) override;
     ze_result_t memoryGetBandwidthSample(size_t sampleSize, void *pSample) override;
-    ze_result_t memoryCalculateBandwidthFromSamples(size_t sampleSize, const void *pSampleStart, const void *pSampleEnd, zes_intel_mem_bandwidth_exp_t *pBandwidth) override;
+    ze_result_t memoryCalculateBandwidthFromSamples(size_t sampleSize, const void *pSampleStart, const void *pSampleEnd, zes_mem_bandwidth_sample_result_t *pBandwidth) override;
 
     MemoryImp(OsSysman *pOsSysman, bool onSubdevice, uint32_t subDeviceId);
     ~MemoryImp() override;

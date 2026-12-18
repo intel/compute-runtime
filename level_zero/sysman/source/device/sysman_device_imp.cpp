@@ -250,8 +250,8 @@ ze_result_t SysmanDeviceImp::memoryGetPageOfflineStateExp(zes_intel_mem_page_sta
     return pGlobalOperations->memoryGetPageOfflineStateExp(pageStatus, pCount, pPageOfflineInfo);
 }
 
-ze_result_t SysmanDeviceImp::memoryGetPageOfflineStateExp2(uint32_t *pCount, zes_intel_mem_page_info_exp2_t *pPageOfflineInfo) {
-    return pGlobalOperations->memoryGetPageOfflineStateExp2(pCount, pPageOfflineInfo);
+ze_result_t SysmanDeviceImp::memoryGetPageOfflineStateExt(uint64_t *pCount, zes_device_page_info_ext_t *pPageInfo) {
+    return pGlobalOperations->memoryGetPageOfflineStateExt(pCount, pPageInfo);
 }
 
 ze_result_t SysmanDeviceImp::getDeviceHealthStatus(zes_device_health_status_ext_t *pHealth) {
@@ -266,12 +266,16 @@ ze_result_t SysmanDeviceImp::getPowerOffReasonExp(zes_intel_device_power_off_rea
     return pGlobalOperations->getPowerOffReasonExp(pReason);
 }
 
-ze_result_t SysmanDeviceImp::rasGetCperOnQueryExp(ze_bool_t *pEnabled) {
-    return pRasHandleContext->rasGetCperOnQueryExp(pEnabled);
+ze_result_t SysmanDeviceImp::getPowerEventReasonExt(zes_device_power_event_reason_ext_t *pReason) {
+    return pGlobalOperations->getPowerEventReasonExt(pReason);
 }
 
-ze_result_t SysmanDeviceImp::rasSetCperOnQueryExp(ze_bool_t enable) {
-    return pRasHandleContext->rasSetCperOnQueryExp(enable);
+ze_result_t SysmanDeviceImp::rasGetCperOnQueryExt(ze_bool_t *pEnabled) {
+    return pRasHandleContext->rasGetCperOnQueryExt(pEnabled);
+}
+
+ze_result_t SysmanDeviceImp::rasSetCperOnQueryExt(ze_bool_t enable) {
+    return pRasHandleContext->rasSetCperOnQueryExt(enable);
 }
 
 const NEO::HardwareInfo &SysmanDeviceImp::getHardwareInfo() const { return *getRootDeviceEnvironment().getHardwareInfo(); }

@@ -60,13 +60,14 @@ class LinuxGlobalOperationsImp : public OsGlobalOperations, NEO::NonCopyableAndN
     bool generateUuidFromPciAndSubDeviceInfo(uint32_t subDeviceID, const NEO::PhysicalDevicePciBusInfo &pciBusInfo, std::array<uint8_t, CommonConstants::uuidSize> &uuid);
     ze_result_t getSubDeviceProperties(uint32_t *pCount, zes_subdevice_exp_properties_t *pSubdeviceProps) override;
     ze_result_t memoryGetPageOfflineStateExp(zes_intel_mem_page_status_exp_t pageStatus, uint32_t *pCount, zes_intel_mem_page_info_exp_t *pPageOfflineInfo) override;
-    ze_result_t getMaxMemoryOfflinePages(uint32_t *pMaxOfflinePages) override;
-    ze_result_t memoryGetPageOfflineStateExp2(uint32_t *pCount, zes_intel_mem_page_info_exp2_t *pPageOfflineInfo) override;
-    ze_result_t getMaxMemoryOfflinePagesExp2(uint64_t *pMaxOfflinePages) override;
+    ze_result_t getMaxMemoryOfflinePagesExp(uint32_t *pMaxOfflinePages) override;
+    ze_result_t memoryGetPageOfflineStateExt(uint64_t *pCount, zes_device_page_info_ext_t *pPageInfo) override;
+    ze_result_t getMaxMemoryOfflinePagesExt(uint64_t *pMaxOfflinePages) override;
     ze_result_t getSocUid(zes_uuid_t *pSocUid) override;
     ze_result_t getDeviceHealthStatus(zes_device_health_status_ext_t *pHealth) override;
     ze_result_t setDeviceHealthStatus(zes_device_health_status_ext_t health) override;
     ze_result_t getPowerOffReasonExp(zes_intel_device_power_off_reason_exp_t *pReason) override;
+    ze_result_t getPowerEventReasonExt(zes_device_power_event_reason_ext_t *pReason) override;
     std::string getGpuGeneration() override;
     void clearUuidCache() override;
     LinuxGlobalOperationsImp() = default;

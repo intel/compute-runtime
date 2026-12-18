@@ -183,15 +183,15 @@ ze_result_t WddmGlobalOperationsImp::memoryGetPageOfflineStateExp(zes_intel_mem_
     return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
 }
 
-ze_result_t WddmGlobalOperationsImp::getMaxMemoryOfflinePages(uint32_t *pMaxOfflinePages) {
+ze_result_t WddmGlobalOperationsImp::getMaxMemoryOfflinePagesExp(uint32_t *pMaxOfflinePages) {
     return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
 }
 
-ze_result_t WddmGlobalOperationsImp::memoryGetPageOfflineStateExp2(uint32_t *pCount, zes_intel_mem_page_info_exp2_t *pPageOfflineInfo) {
+ze_result_t WddmGlobalOperationsImp::memoryGetPageOfflineStateExt(uint64_t *pCount, zes_device_page_info_ext_t *pPageInfo) {
     return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
 }
 
-ze_result_t WddmGlobalOperationsImp::getMaxMemoryOfflinePagesExp2(uint64_t *pMaxOfflinePages) {
+ze_result_t WddmGlobalOperationsImp::getMaxMemoryOfflinePagesExt(uint64_t *pMaxOfflinePages) {
     return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
 }
 
@@ -208,6 +208,10 @@ ze_result_t WddmGlobalOperationsImp::setDeviceHealthStatus(zes_device_health_sta
 }
 
 ze_result_t WddmGlobalOperationsImp::getPowerOffReasonExp(zes_intel_device_power_off_reason_exp_t *pReason) {
+    return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+}
+
+ze_result_t WddmGlobalOperationsImp::getPowerEventReasonExt(zes_device_power_event_reason_ext_t *pReason) {
     return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
 }
 

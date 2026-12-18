@@ -915,7 +915,7 @@ zes_device_state_ext_flags_t LinuxGlobalOperationsImp::getDeviceStateExtFlags() 
 
     // If the device PCI path cannot be accessed, the GPU is lost.
     if (!isDevicePciPathAccessible()) {
-        return ZES_INTEL_DEVICE_STATE_EXP_FLAG_GPU_LOST;
+        return ZES_DEVICE_STATE_EXT_FLAG_GPU_LOST;
     }
 
     if (pSysmanKmdInterface->isDeviceInFdoMode()) {
@@ -926,13 +926,13 @@ zes_device_state_ext_flags_t LinuxGlobalOperationsImp::getDeviceStateExtFlags() 
         return ZES_DEVICE_STATE_EXT_FLAG_WEDGED | ZES_DEVICE_STATE_EXT_FLAG_SURVIVABILITY;
     }
 
-    if (pLinuxSysmanImp->isPowerOffPending()) {
-        return ZES_DEVICE_STATE_EXT_FLAG_WEDGED | ZES_INTEL_DEVICE_STATE_EXP_FLAG_POWER_OFF_PENDING;
+    if (pLinuxSysmanImp->isPowerEventPending()) {
+        return ZES_DEVICE_STATE_EXT_FLAG_WEDGED | ZES_DEVICE_STATE_EXT_FLAG_POWER_EVENT_PENDING;
     }
 
     // The PCI path exists but no kernel driver is bound to the device.
     if (!pSysmanKmdInterface->isDriverLoaded()) {
-        return ZES_INTEL_DEVICE_STATE_EXP_FLAG_DRIVER_NOT_LOADED;
+        return ZES_DEVICE_STATE_EXT_FLAG_DRIVER_NOT_LOADED;
     }
 
     if (pLinuxSysmanImp->isDeviceInWedgedState) {
@@ -958,14 +958,11 @@ zes_device_state_ext_flags_t LinuxGlobalOperationsImp::getDeviceStateExtFlags() 
 }
 
 ze_result_t LinuxGlobalOperationsImp::getPowerOffReasonExp(zes_intel_device_power_off_reason_exp_t *pReason) {
-    zes_intel_device_power_off_reason_exp_flags_t reasons = 0;
-    ze_result_t result = pLinuxSysmanImp->readPowerOffReasons(reasons);
-    if (result != ZE_RESULT_SUCCESS) {
-        return result;
-    }
+    return pLinuxSysmanImp->readPowerOffReasons(pReason->reasons);
+}
 
-    pReason->reasons = reasons;
-    return ZE_RESULT_SUCCESS;
+ze_result_t LinuxGlobalOperationsImp::getPowerEventReasonExt(zes_device_power_event_reason_ext_t *pReason) {
+    return pLinuxSysmanImp->readPowerEventReasons(pReason->reasons);
 }
 
 std::string LinuxGlobalOperationsImp::getGpuGeneration() {
@@ -976,15 +973,15 @@ ze_result_t LinuxGlobalOperationsImp::memoryGetPageOfflineStateExp(zes_intel_mem
     return pSysmanProductHelper->memoryGetPageOfflineStateExp(pSysfsAccess, pageStatus, pCount, memPageInfoList, pPageOfflineInfo);
 }
 
-ze_result_t LinuxGlobalOperationsImp::getMaxMemoryOfflinePages(uint32_t *pMaxOfflinePages) {
-    return pSysmanProductHelper->getMaxMemoryOfflinePages(pSysfsAccess, pMaxOfflinePages);
+ze_result_t LinuxGlobalOperationsImp::getMaxMemoryOfflinePagesExp(uint32_t *pMaxOfflinePages) {
+    return pSysmanProductHelper->getMaxMemoryOfflinePagesExp(pSysfsAccess, pMaxOfflinePages);
 }
 
-ze_result_t LinuxGlobalOperationsImp::memoryGetPageOfflineStateExp2(uint32_t *pCount, zes_intel_mem_page_info_exp2_t *pPageOfflineInfo) {
-    return pPageOfflineUtil->getPageOfflineState(pCount, pPageOfflineInfo);
+ze_result_t LinuxGlobalOperationsImp::memoryGetPageOfflineStateExt(uint64_t *pCount, zes_device_page_info_ext_t *pPageInfo) {
+    return pPageOfflineUtil->getPageOfflineState(pCount, pPageInfo);
 }
 
-ze_result_t LinuxGlobalOperationsImp::getMaxMemoryOfflinePagesExp2(uint64_t *pMaxOfflinePages) {
+ze_result_t LinuxGlobalOperationsImp::getMaxMemoryOfflinePagesExt(uint64_t *pMaxOfflinePages) {
     return pPageOfflineUtil->getMaxOfflinePages(pMaxOfflinePages);
 }
 
