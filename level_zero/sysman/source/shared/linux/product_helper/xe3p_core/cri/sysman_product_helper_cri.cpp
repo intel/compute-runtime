@@ -41,6 +41,8 @@ constexpr static uint32_t msuBitmaskMask = (1u << maxMemoryMsuCount) - 1;
 constexpr static uint32_t maxVrTemperatureSensorCount = 4;
 constexpr static uint32_t maxGpuBoardTemperatureSensorCount = 2;
 constexpr static uint32_t temperatureNotAvailable = 0xFFFFFFFF;
+// LPDDR_TELEM_CAPTURE_TIMESTAMP ticks at ~10 kHz, i.e. one tick is 100 us.
+constexpr static uint64_t lpddrTelemCaptureTimestampTickToMicroSecs = 100;
 const std::string throttleReasonPath = "freq0/throttle/";
 
 static const std::set<zes_ras_error_category_exp_t> rasNetlinkSupportedErrorCategories = {
@@ -807,8 +809,6 @@ static ze_result_t getPciStatsValues(zes_pci_stats_t *pStats, std::map<std::stri
     pStats->rxCounter = rxCounter;
     pStats->txCounter = txCounter;
     pStats->packetCounter = rxPacketCounter + txPacketCounter;
-    // on CRI LPDDR_TELEM_CAPTURE_TIMESTAMP ticks at ~10 kHz, i.e. one tick is 100 us.
-    constexpr uint64_t lpddrTelemCaptureTimestampTickToMicroSecs = 100;
     pStats->timestamp = timeStamp * lpddrTelemCaptureTimestampTickToMicroSecs;
 
     return ZE_RESULT_SUCCESS;
@@ -1568,6 +1568,7 @@ constexpr static uint32_t memoryBandwidthSampleMagic = 0x5357424Du;
 constexpr static uint32_t memoryBandwidthSampleLayoutVersion = 1u;
 constexpr static uint32_t memoryBandwidthCountersPerMemoryBridge = 2;
 constexpr static uint32_t memoryBandwidthCountersPerMsu = memoryBridgeCount * memoryBandwidthCountersPerMemoryBridge;
+constexpr static auto memoryBandwidthSnapshotSettleTime = std::chrono::milliseconds(10);
 
 #pragma pack(1)
 struct MemoryBandwidthSample {
@@ -1609,6 +1610,27 @@ static ze_result_t readMemoryBandwidthSampleCounters(const std::map<std::string,
     return ZE_RESULT_SUCCESS;
 }
 
+static ze_result_t readLpddrTelemCaptureTimestamp(const std::map<std::string, uint64_t> &keyOffsetMap, std::unordered_map<std::string, std::string> &keyTelemInfoMap,
+                                                  uint64_t &timestamp) {
+    uint64_t telemOffset = 0;
+    const std::string key("LPDDR_TELEM_CAPTURE_TIMESTAMP");
+    ze_result_t result = PlatformMonitoringTech::readValue(keyOffsetMap, keyTelemInfoMap[key], key, telemOffset, timestamp);
+    if (result != ZE_RESULT_SUCCESS) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Failed to read value for key: %s, returning error:0x%x \n", NEO_FUNCTION_NAME, key.c_str(), result);
+    }
+    return result;
+}
+
+static ze_result_t readMemoryBandwidthCountersAfterSettle(const std::map<std::string, uint64_t> &keyOffsetMap, std::unordered_map<std::string, std::string> &keyTelemInfoMap,
+                                                          uint32_t msuBitmask, uint32_t *pCounters) {
+    NEO::sleep(memoryBandwidthSnapshotSettleTime);
+    if (ZE_RESULT_SUCCESS != readMemoryBandwidthSampleCounters(keyOffsetMap, keyTelemInfoMap, msuBitmask, pCounters)) {
+        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Failed to get the Read and Write Counter Values, returning error 0x%x>\n", NEO_FUNCTION_NAME, ZE_RESULT_ERROR_NOT_AVAILABLE);
+        return ZE_RESULT_ERROR_NOT_AVAILABLE;
+    }
+    return ZE_RESULT_SUCCESS;
+}
+
 template <>
 void SysmanProductHelperHw<gfxProduct>::getMemoryBandwidthSampleProperties(zes_mem_bandwidth_sample_properties_t *pProperties) {
     pProperties->sampleSize = sizeof(MemoryBandwidthSample);
@@ -1639,11 +1661,27 @@ ze_result_t SysmanProductHelperHw<gfxProduct>::getMemoryBandwidthSample(LinuxSys
         return result;
     }
 
-    if (ZE_RESULT_SUCCESS != readMemoryBandwidthSampleCounters(keyOffsetMap, keyTelemInfoMap, sample.msuBitmask, sample.counters)) {
-        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Error@ %s(): Failed to get the Read and Write Counter Values, returning error 0x%x>\n", NEO_FUNCTION_NAME, ZE_RESULT_ERROR_NOT_AVAILABLE);
-        return ZE_RESULT_ERROR_NOT_AVAILABLE;
+    uint64_t timestampBefore = 0;
+    result = readLpddrTelemCaptureTimestamp(keyOffsetMap, keyTelemInfoMap, timestampBefore);
+    if (result != ZE_RESULT_SUCCESS) {
+        return result;
     }
-    sample.timestampUs = SysmanDevice::getSysmanTimestamp();
+    result = readMemoryBandwidthCountersAfterSettle(keyOffsetMap, keyTelemInfoMap, sample.msuBitmask, sample.counters);
+    if (result != ZE_RESULT_SUCCESS) {
+        return result;
+    }
+    uint64_t timestampAfter = 0;
+    result = readLpddrTelemCaptureTimestamp(keyOffsetMap, keyTelemInfoMap, timestampAfter);
+    if (result != ZE_RESULT_SUCCESS) {
+        return result;
+    }
+    if (timestampAfter != timestampBefore) {
+        result = readMemoryBandwidthCountersAfterSettle(keyOffsetMap, keyTelemInfoMap, sample.msuBitmask, sample.counters);
+        if (result != ZE_RESULT_SUCCESS) {
+            return result;
+        }
+    }
+    sample.timestampUs = timestampAfter * lpddrTelemCaptureTimestampTickToMicroSecs;
     sample.magic = memoryBandwidthSampleMagic;
     sample.layoutVersion = memoryBandwidthSampleLayoutVersion;
     sample.sourceId = getMemoryBandwidthSampleSourceId(pLinuxSysmanImp);

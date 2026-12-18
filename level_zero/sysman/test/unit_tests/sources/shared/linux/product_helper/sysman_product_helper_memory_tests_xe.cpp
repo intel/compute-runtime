@@ -1337,10 +1337,24 @@ constexpr off_t mockCriDisabledMsu3Mb0WriteOffset = 920;
 constexpr off_t mockCriDisabledMsu3Mb0ReadOffset = 928;
 constexpr uint64_t mockCriExpectedReadRequests = 0x200 + 0x300;
 constexpr uint64_t mockCriExpectedWriteRequests = 0x200 + 0x100;
+constexpr off_t mockCriLpddrTimestampOffset = 664;
+constexpr uint64_t mockCriLpddrTimestampTickToMicroSecs = 100;
 
 static uint32_t mockBandwidthSampleIndex = 0;
 static uint32_t mockBandwidthSampleMsuBitmask = mockCriMsuBitmask;
 static bool mockBandwidthSampleCounterReadFails = false;
+static std::vector<uint64_t> mockLpddrTimestamps = {};
+static uint32_t mockLpddrTimestampReadCount = 0;
+static uint32_t mockLpddrTimestampFailingRead = 0;
+static uint32_t mockMsu0Mb0ReadCounterReadCount = 0;
+
+static uint64_t getMockLpddrTimestamp() {
+    const uint32_t readIndex = mockLpddrTimestampReadCount++;
+    if (mockLpddrTimestamps.empty()) {
+        return 0u;
+    }
+    return mockLpddrTimestamps[std::min<size_t>(readIndex, mockLpddrTimestamps.size() - 1)];
+}
 
 static uint64_t getMockCriBandwidthCounterValue(off_t offset) {
     const bool isEndSample = mockBandwidthSampleIndex > 0;
@@ -1368,9 +1382,19 @@ static ssize_t mockCriBandwidthSamplePread(int fd, void *buf, size_t count, off_
         memcpy(buf, &telemOffset, count);
     } else if (fd == 5) {
         memcpy(buf, oobmsmGuid.data(), count);
+    } else if (fd == 6 && offset == mockCriLpddrTimestampOffset) {
+        if (mockLpddrTimestampReadCount + 1 == mockLpddrTimestampFailingRead) {
+            mockLpddrTimestampReadCount++;
+            return -1;
+        }
+        uint64_t timestamp = getMockLpddrTimestamp();
+        memcpy(buf, &timestamp, count);
     } else if (fd == 6) {
         if (mockBandwidthSampleCounterReadFails) {
             return -1;
+        }
+        if (offset == mockCriMsu0Mb0ReadOffset) {
+            mockMsu0Mb0ReadCounterReadCount++;
         }
         uint64_t counterValue = getMockCriBandwidthCounterValue(offset);
         memcpy(buf, &counterValue, count);
@@ -1390,6 +1414,10 @@ class SysmanProductHelperMemoryBandwidthSampleTest : public SysmanProductHelperM
     VariableBackup<uint32_t> backupSampleIndex{&mockBandwidthSampleIndex, 0u};
     VariableBackup<uint32_t> backupMsuBitmask{&mockBandwidthSampleMsuBitmask, uint32_t{mockCriMsuBitmask}};
     VariableBackup<bool> backupCounterReadFails{&mockBandwidthSampleCounterReadFails, false};
+    VariableBackup<std::vector<uint64_t>> backupLpddrTimestamps{&mockLpddrTimestamps, {}};
+    VariableBackup<uint32_t> backupLpddrTimestampReadCount{&mockLpddrTimestampReadCount, 0u};
+    VariableBackup<uint32_t> backupLpddrTimestampFailingRead{&mockLpddrTimestampFailingRead, 0u};
+    VariableBackup<uint32_t> backupMsu0Mb0ReadCounterReadCount{&mockMsu0Mb0ReadCounterReadCount, 0u};
     std::unique_ptr<SysmanProductHelper> pSysmanProductHelper;
     const uint32_t subdeviceId = 0;
 
@@ -1552,6 +1580,53 @@ TEST_F(SysmanProductHelperMemoryBandwidthSampleTestCri, GivenSamplesTakenMoreTha
 
     zes_mem_bandwidth_sample_result_t bandwidth = {ZES_STRUCTURE_TYPE_MEM_BANDWIDTH_SAMPLE_RESULT};
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, pSysmanProductHelper->calculateMemoryBandwidthFromSamples(pLinuxSysmanImp, subdeviceId, startSample.size(), startSample.data(), endSample.data(), &bandwidth));
+}
+
+TEST_F(SysmanProductHelperMemoryBandwidthSampleTestCri, GivenLpddrTimestampUnchangedWhileReadingCountersWhenGettingMemoryBandwidthSampleThenCountersAreReadOnceAndSampleTimestampIsLpddrTimestampInMicroseconds) {
+    constexpr uint64_t lpddrTimestamp = 123456u;
+    mockLpddrTimestamps = {lpddrTimestamp};
+    std::vector<uint8_t> sample(getSampleProperties().sampleSize);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanProductHelper->getMemoryBandwidthSample(pLinuxSysmanImp, subdeviceId, sample.size(), sample.data()));
+    EXPECT_EQ(lpddrTimestamp * mockCriLpddrTimestampTickToMicroSecs, getSampleTimestamp(sample));
+    EXPECT_EQ(2u, mockLpddrTimestampReadCount);
+    EXPECT_EQ(1u, mockMsu0Mb0ReadCounterReadCount);
+}
+
+TEST_F(SysmanProductHelperMemoryBandwidthSampleTestCri, GivenLpddrTimestampChangesWhileReadingCountersWhenGettingMemoryBandwidthSampleThenCountersAreReadAgainAndNewLpddrTimestampIsUsed) {
+    constexpr uint64_t oldLpddrTimestamp = 1000u;
+    constexpr uint64_t newLpddrTimestamp = 2031u;
+    mockLpddrTimestamps = {oldLpddrTimestamp, newLpddrTimestamp};
+    std::vector<uint8_t> sample(getSampleProperties().sampleSize);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, pSysmanProductHelper->getMemoryBandwidthSample(pLinuxSysmanImp, subdeviceId, sample.size(), sample.data()));
+    EXPECT_EQ(newLpddrTimestamp * mockCriLpddrTimestampTickToMicroSecs, getSampleTimestamp(sample));
+    EXPECT_EQ(2u, mockLpddrTimestampReadCount);
+    EXPECT_EQ(2u, mockMsu0Mb0ReadCounterReadCount);
+}
+
+TEST_F(SysmanProductHelperMemoryBandwidthSampleTestCri, GivenLpddrTimestampReadFailsBeforeReadingCountersWhenGettingMemoryBandwidthSampleThenErrorIsReturnedAndCountersAreNotRead) {
+    mockLpddrTimestampFailingRead = 1;
+    std::vector<uint8_t> sample(getSampleProperties().sampleSize);
+    EXPECT_NE(ZE_RESULT_SUCCESS, pSysmanProductHelper->getMemoryBandwidthSample(pLinuxSysmanImp, subdeviceId, sample.size(), sample.data()));
+    EXPECT_EQ(0u, mockMsu0Mb0ReadCounterReadCount);
+}
+
+TEST_F(SysmanProductHelperMemoryBandwidthSampleTestCri, GivenLpddrTimestampReadFailsAfterReadingCountersWhenGettingMemoryBandwidthSampleThenErrorIsReturned) {
+    mockLpddrTimestampFailingRead = 2;
+    std::vector<uint8_t> sample(getSampleProperties().sampleSize);
+    EXPECT_NE(ZE_RESULT_SUCCESS, pSysmanProductHelper->getMemoryBandwidthSample(pLinuxSysmanImp, subdeviceId, sample.size(), sample.data()));
+    EXPECT_EQ(1u, mockMsu0Mb0ReadCounterReadCount);
+}
+
+TEST_F(SysmanProductHelperMemoryBandwidthSampleTestCri, GivenCounterReadFailsAfterLpddrTimestampChangedWhenGettingMemoryBandwidthSampleThenNotAvailableIsReturned) {
+    mockLpddrTimestamps = {1000u, 2031u};
+    std::vector<uint8_t> sample(getSampleProperties().sampleSize);
+    VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> failSecondCounterRead(&NEO::SysCalls::sysCallsPread, [](int fd, void *buf, size_t count, off_t offset) -> ssize_t {
+        if (fd == 6 && offset == mockCriMsu0Mb0ReadOffset && mockMsu0Mb0ReadCounterReadCount == 1) {
+            return -1;
+        }
+        return mockCriBandwidthSamplePread(fd, buf, count, offset);
+    });
+    EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, pSysmanProductHelper->getMemoryBandwidthSample(pLinuxSysmanImp, subdeviceId, sample.size(), sample.data()));
 }
 
 TEST_F(SysmanProductHelperMemoryBandwidthSampleTestCri, GivenSamplesWithDifferentMsuBitmaskWhenCalculatingMemoryBandwidthThenInvalidArgumentIsReturned) {
