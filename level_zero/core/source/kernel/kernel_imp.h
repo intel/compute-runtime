@@ -277,7 +277,7 @@ struct KernelImp : Kernel {
     std::unique_ptr<KernelSharedState> ownedSharedState = nullptr;
     KernelSharedState *sharedState = nullptr;
     KernelMutableState privateState{};
-    const std::shared_lock<std::shared_mutex> *svmAllocsContainerReadLock = nullptr;
+    std::shared_lock<std::shared_mutex> *svmAllocsContainerReadLock = nullptr;
 };
 
 } // namespace L0

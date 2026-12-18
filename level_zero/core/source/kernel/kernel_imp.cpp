@@ -400,7 +400,7 @@ ze_result_t KernelImp::setArgumentValue(uint32_t argIndex, size_t argSize,
 }
 
 ze_result_t KernelImp::setArgumentValues(void **arguments) {
-    const auto lock = this->module->getDevice()->getDriverHandle()->getSvmAllocsManager()->obtainReadContainerLock();
+    auto lock = this->module->getDevice()->getDriverHandle()->getSvmAllocsManager()->obtainReadContainerLock();
     this->svmAllocsContainerReadLock = &lock;
 
     const auto &args = getImmutableData()->getDescriptor().payloadMappings.explicitArgs;
@@ -893,7 +893,13 @@ ze_result_t KernelImp::setArgBuffer(uint32_t argIndex, size_t argSize, const voi
     if (allocData && driverHandle->isRemoteResourceNeeded(*allocData, device)) {
         uint64_t pbase = allocData->gpuAllocations.getDefaultGraphicsAllocation()->getGpuAddress();
         uint64_t offset = castToUint64(requestedAddress) - pbase;
+        if (this->svmAllocsContainerReadLock) {
+            this->svmAllocsContainerReadLock->unlock();
+        }
         alloc = driverHandle->getPeerAllocation(device, allocData, reinterpret_cast<void *>(pbase), &gpuAddress, &peerAllocData, true);
+        if (this->svmAllocsContainerReadLock) {
+            this->svmAllocsContainerReadLock->lock();
+        }
         if (alloc == nullptr) {
             return setArgSystemPointer(argIndex, requestedAddress, allocData->getAllocId(), allocationsCounter);
         }

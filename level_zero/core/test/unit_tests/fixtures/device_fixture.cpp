@@ -127,7 +127,6 @@ void MultiDeviceFixture::setUp() {
         executionEnvironment->rootDeviceEnvironments[i]->memoryOperationsInterface = std::make_unique<MockMemoryOperations>();
     }
     auto devices = NEO::DeviceFactory::createDevices(*executionEnvironment);
-    driverHandle = std::make_unique<Mock<L0::DriverHandle>>();
     ze_result_t res = driverHandle->initialize(std::move(devices));
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 

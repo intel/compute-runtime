@@ -3462,6 +3462,100 @@ HWTEST_F(MultiDeviceModuleSetArgBufferTest,
     }
 }
 
+struct MockKernelSettingOnlyFirstArgument : Mock<::L0::KernelImp> {
+    using Mock<::L0::KernelImp>::Mock;
+
+    ze_result_t setArgumentValue(uint32_t argIndex, size_t argSize, const void *pArgValue) override {
+        if (argIndex != 0u) {
+            return ZE_RESULT_SUCCESS;
+        }
+        return KernelImp::setArgumentValue(argIndex, argSize, pArgValue);
+    }
+};
+
+struct DriverHandleImportingOnlyWithFreeSvmContainerLock : public Mock<L0::DriverHandle> {
+    void *importFdHandle(NEO::Device *neoDevice, ze_ipc_memory_flags_t flags, uint64_t handle, NEO::AllocationType allocationType, bool isHostIpcAllocation, void *basePointer, NEO::GraphicsAllocation **pAlloc, NEO::SvmAllocationData &importedAllocData, bool compressedMemory, uint64_t physicalOffset) override {
+        if (!isSvmContainerLockFree()) {
+            return nullptr;
+        }
+        return L0::DriverHandle::importFdHandle(neoDevice, flags, handle, allocationType, isHostIpcAllocation, basePointer, pAlloc, importedAllocData, compressedMemory, physicalOffset);
+    }
+
+    void *importFdHandles(NEO::Device *neoDevice, ze_ipc_memory_flags_t flags, const std::vector<NEO::osHandle> &handles, void *basePointer, NEO::GraphicsAllocation **pAlloc, NEO::SvmAllocationData &importedAllocData, bool compressedMemory, const std::vector<uint64_t> &physicalOffsets) override {
+        if (!isSvmContainerLockFree()) {
+            return nullptr;
+        }
+        return L0::DriverHandle::importFdHandles(neoDevice, flags, handles, basePointer, pAlloc, importedAllocData, compressedMemory, physicalOffsets);
+    }
+
+    bool isSvmContainerLockFree() {
+        importCalls++;
+        const bool lockFree = svmContainerMutex->try_lock();
+        if (lockFree) {
+            svmContainerMutex->unlock();
+        } else {
+            importsWithHeldSvmContainerLock++;
+        }
+        return lockFree;
+    }
+
+    std::shared_mutex *svmContainerMutex = nullptr;
+    uint32_t importCalls = 0u;
+    uint32_t importsWithHeldSvmContainerLock = 0u;
+};
+
+struct MultiDeviceModuleSetArgBufferPeerImportTest : public MultiDeviceModuleSetArgBufferTest {
+    void SetUp() override {
+        driverHandle = std::make_unique<DriverHandleImportingOnlyWithFreeSvmContainerLock>();
+        MultiDeviceModuleSetArgBufferTest::SetUp();
+        getProbingDriverHandle().svmContainerMutex = driverHandle->getSvmAllocsManager()->obtainReadContainerLock().mutex();
+    }
+
+    DriverHandleImportingOnlyWithFreeSvmContainerLock &getProbingDriverHandle() {
+        return static_cast<DriverHandleImportingOnlyWithFreeSvmContainerLock &>(*driverHandle);
+    }
+};
+
+TEST_F(MultiDeviceModuleSetArgBufferPeerImportTest,
+       givenReservedMemoryOfOtherDeviceWhenSetArgumentValuesImportsPeerAllocationThenSvmContainerLockIsNotHeldDuringImport) {
+    constexpr uint32_t allocationRootDeviceIndex = 0u;
+    constexpr uint32_t kernelRootDeviceIndex = 1u;
+    createModuleFromMockBinary(kernelRootDeviceIndex);
+    auto allocationDevice = driverHandle->devices[allocationRootDeviceIndex];
+    auto kernelDevice = driverHandle->devices[kernelRootDeviceIndex];
+
+    MockKernelSettingOnlyFirstArgument kernel(kernelDevice->getNEODevice()->getGmmHelper());
+    kernel.setModule(modules[kernelRootDeviceIndex].get());
+    ze_kernel_desc_t kernelDesc = {};
+    kernelDesc.pKernelName = kernelName.c_str();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, kernel.initialize(&kernelDesc));
+    const auto argCount = kernel.getImmutableData()->getDescriptor().payloadMappings.explicitArgs.size();
+    ASSERT_LT(0u, argCount);
+    ASSERT_TRUE(kernel.getImmutableData()->getDescriptor().payloadMappings.explicitArgs[0].is<NEO::ArgDescriptor::argTPointer>());
+
+    size_t pageSize = 0u;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->queryVirtualMemPageSize(allocationDevice, MemoryConstants::pageSize, &pageSize));
+    const size_t reservationSize = pageSize * 2;
+    void *ptr = nullptr;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->reserveVirtualMem(nullptr, reservationSize, &ptr));
+    ze_physical_mem_desc_t physicalDesc = {ZE_STRUCTURE_TYPE_PHYSICAL_MEM_DESC, nullptr, 0, pageSize};
+    ze_physical_mem_handle_t physicalMemory = {};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->createPhysicalMem(allocationDevice->toHandle(), &physicalDesc, &physicalMemory));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->mapVirtualMem(ptr, pageSize, physicalMemory, 0, ZE_MEMORY_ACCESS_ATTRIBUTE_READWRITE));
+
+    std::vector<void *> arguments(argCount, &ptr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, kernel.setArgumentValues(arguments.data()));
+
+    auto &probingDriverHandle = getProbingDriverHandle();
+    EXPECT_EQ(1u, probingDriverHandle.importCalls);
+    EXPECT_EQ(0u, probingDriverHandle.importsWithHeldSvmContainerLock);
+    EXPECT_TRUE(kernelDevice->peerAllocations.allocations.contains(ptr));
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->unMapVirtualMem(ptr, pageSize));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->destroyPhysicalMem(physicalMemory));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeVirtualMem(ptr, reservationSize));
+}
+
 using ContextModuleCreateTest = Test<DeviceFixture>;
 
 HWTEST_F(ContextModuleCreateTest, givenCallToCreateModuleThenModuleIsReturned) {
