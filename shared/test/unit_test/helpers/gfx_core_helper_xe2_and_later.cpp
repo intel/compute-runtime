@@ -6,6 +6,7 @@
  */
 
 #include "shared/source/command_container/command_encoder.h"
+#include "shared/source/command_stream/linear_stream.h"
 #include "shared/source/helpers/api_specific_config.h"
 #include "shared/source/helpers/engine_node_helper.h"
 #include "shared/source/helpers/fence_type.h"
@@ -270,4 +271,17 @@ HWTEST2_F(GfxCoreHelperXe2AndLaterDeviceTests, givenNoCcsAndNodeOrdinalSetToCccs
     EXPECT_EQ(EngineUsage::lowPriority, engines[1].second);
     EXPECT_EQ(aub_stream::ENGINE_CCCS, engines[2].first);
     EXPECT_EQ(EngineUsage::internal, engines[2].second);
+}
+
+HWTEST2_F(GfxCoreHelperXe2AndLaterTests, givenGfxCoreHelperWhenFlagSetAndCallGetAmountOfAllocationsToFillThenReturnCorrectValue, IsAtLeastXe2HpgCore) {
+    DebugManagerStateRestore restorer;
+    MockExecutionEnvironment mockExecutionEnvironment{};
+    auto &gfxCoreHelper = mockExecutionEnvironment.rootDeviceEnvironments[0]->getHelper<GfxCoreHelper>();
+    EXPECT_EQ(gfxCoreHelper.getAmountOfAllocationsToFill(), 2u);
+
+    debugManager.flags.SetAmountOfReusableAllocations.set(0);
+    EXPECT_EQ(gfxCoreHelper.getAmountOfAllocationsToFill(), 0u);
+
+    debugManager.flags.SetAmountOfReusableAllocations.set(1);
+    EXPECT_EQ(gfxCoreHelper.getAmountOfAllocationsToFill(), 1u);
 }

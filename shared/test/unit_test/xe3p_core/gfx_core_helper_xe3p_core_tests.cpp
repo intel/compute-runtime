@@ -593,74 +593,9 @@ XE3P_CORETEST_F(ProductHelperTestXe3pCore, givenNonMidThreadPreemptionWhenChecki
     }
 }
 
-using LriHelperTestsXe3pCore = ::testing::Test;
-
-XE3P_CORETEST_F(LriHelperTestsXe3pCore, whenProgrammingLriCommandThenExpectMmioRemapEnableCorrectlySet) {
-    using MI_LOAD_REGISTER_IMM = typename FamilyType::MI_LOAD_REGISTER_IMM;
-    auto buffer = std::make_unique<uint8_t[]>(128);
-
-    LinearStream stream(buffer.get(), 128);
-    uint32_t address = 0x8888;
-    uint32_t data = 0x1234;
-
-    auto expectedLri = FamilyType::cmdInitLoadRegisterImm;
-    EXPECT_FALSE(expectedLri.getMmioRemapEnable());
-    expectedLri.setRegisterOffset(address);
-    expectedLri.setDataDword(data);
-    expectedLri.setMmioRemapEnable(true);
-
-    LriHelper<FamilyType>::program(&stream, address, data, true, false);
-    MI_LOAD_REGISTER_IMM *lri = genCmdCast<MI_LOAD_REGISTER_IMM *>(buffer.get());
-    ASSERT_NE(nullptr, lri);
-
-    EXPECT_EQ(sizeof(MI_LOAD_REGISTER_IMM), stream.getUsed());
-    EXPECT_EQ(lri, stream.getCpuBase());
-    EXPECT_TRUE(memcmp(lri, &expectedLri, sizeof(MI_LOAD_REGISTER_IMM)) == 0);
-}
-
-XE3P_CORETEST_F(GfxCoreHelperTestsXe3pCore, whenAskingForImplicitScalingImmWriteOffsetThenAlwaysReturnTsSize) {
-    EXPECT_EQ(static_cast<uint32_t>(GfxCoreHelperHw<FamilyType>::getSingleTimestampPacketSizeHw()), ImplicitScalingDispatch<FamilyType>::getImmediateWritePostSyncOffset());
-}
-
 XE3P_CORETEST_F(GfxCoreHelperTestsXe3pCore, whenCheckingPlatformSupportsImplicitScalingThenFalseIsReturned) {
     EXPECT_FALSE(ImplicitScalingDispatch<FamilyType>::platformSupportsImplicitScaling(pDevice->getRootDeviceEnvironment()));
     EXPECT_FALSE(getHelper<GfxCoreHelper>().platformSupportsImplicitScaling(pDevice->getRootDeviceEnvironment()));
-}
-
-XE3P_CORETEST_F(GfxCoreHelperTestsXe3pCore, givenGfxCoreHelperWhenFlagSetAndCallGetAmountOfAllocationsToFillThenReturnCorrectValue) {
-    DebugManagerStateRestore restorer;
-    MockExecutionEnvironment mockExecutionEnvironment{};
-    auto &gfxCoreHelper = mockExecutionEnvironment.rootDeviceEnvironments[0]->getHelper<GfxCoreHelper>();
-    EXPECT_EQ(gfxCoreHelper.getAmountOfAllocationsToFill(), 2u);
-
-    debugManager.flags.SetAmountOfReusableAllocations.set(0);
-    EXPECT_EQ(gfxCoreHelper.getAmountOfAllocationsToFill(), 0u);
-
-    debugManager.flags.SetAmountOfReusableAllocations.set(1);
-    EXPECT_EQ(gfxCoreHelper.getAmountOfAllocationsToFill(), 1u);
-}
-
-XE3P_CORETEST_F(GfxCoreHelperTestsXe3pCore, whenAskingIf48bResourceNeededForCmdBufferThenReturnFalse) {
-    EXPECT_FALSE(getHelper<GfxCoreHelper>().is48ResourceNeededForCmdBuffer());
-}
-XE3P_CORETEST_F(GfxCoreHelperTestsXe3pCore, givenFlagForce48bResourcesForCmdBufferWhenAskingIf48bResourceNeededForCmdBufferThenReturnTrue) {
-    DebugManagerStateRestore restore;
-    debugManager.flags.Force48bResourcesForCmdBuffer.set(1);
-    EXPECT_TRUE(getHelper<GfxCoreHelper>().is48ResourceNeededForCmdBuffer());
-}
-
-XE3P_CORETEST_F(GfxCoreHelperTestsXe3pCore, givenCooperativeKernelWhenAskingForSingleTileDispatchThenReturnFalse) {
-    DebugManagerStateRestore restore;
-
-    auto &helper = getHelper<GfxCoreHelper>();
-
-    EXPECT_FALSE(helper.singleTileExecImplicitScalingRequired(true));
-    EXPECT_FALSE(helper.singleTileExecImplicitScalingRequired(false));
-
-    debugManager.flags.SingleTileExecutionForCooperativeKernels.set(1);
-
-    EXPECT_TRUE(helper.singleTileExecImplicitScalingRequired(true));
-    EXPECT_FALSE(helper.singleTileExecImplicitScalingRequired(false));
 }
 
 XE3P_CORETEST_F(GfxCoreHelperTestsXe3pCore, givenDebugVariableSetWhenAskingForDuplicatedInOrderHostStorageThenReturnCorrectValue) {
@@ -691,25 +626,6 @@ XE3P_CORETEST_F(GfxCoreHelperTestsXe3pCore, givenDebugVariableSetWhenAskingForIn
     EXPECT_FALSE(helper.inOrderAtomicSignallingEnabled());
 }
 
-XE3P_CORETEST_F(GfxCoreHelperTestsXe3pCore, givenDisabledFlagEnableExtendedScratchSurfaceSizeWhenCallGetMaxScratchSizeThenSizeIsCorrect) {
-    DebugManagerStateRestore restore;
-    debugManager.flags.EnableExtendedScratchSurfaceSize.set(0);
-
-    auto &gfxCoreHelper = getHelper<GfxCoreHelper>();
-    uint32_t maxScratchSize = 256 * MemoryConstants::kiloByte;
-    const auto &productHelper = getHelper<ProductHelper>();
-    EXPECT_EQ(maxScratchSize, gfxCoreHelper.getMaxScratchSize(productHelper));
-}
-
-XE3P_CORETEST_F(GfxCoreHelperTestsXe3pCore, whenCallGetDefaultSshSizeThenCorrectValue) {
-    DebugManagerStateRestore restore;
-    debugManager.flags.EnableExtendedScratchSurfaceSize.set(0);
-    auto &gfxCoreHelper = getHelper<GfxCoreHelper>();
-    const auto &productHelper = getHelper<ProductHelper>();
-    size_t expectedDefaultSshSize = HeapSize::getDefaultHeapSize(IndirectHeapType::surfaceState);
-    EXPECT_EQ(expectedDefaultSshSize, gfxCoreHelper.getDefaultSshSize(productHelper));
-}
-
 using ProductHelperTestXe3p = ::testing::Test;
 
 XE3P_CORETEST_F(ProductHelperTestXe3p, when64bAddressingIsEnabledForRTThenResourcesAreNot48b) {
@@ -737,20 +653,6 @@ XE3P_CORETEST_F(ProductHelperTestXe3pCore, givenGrfCount512WhenHeaplessModeDisab
     for (auto simt : values) {
         EXPECT_EQ(threadsPerThreadGroup, productHelper.adjustMaxThreadsPerThreadGroup(*defaultHwInfo, threadsPerThreadGroup, simt, 512));
     }
-}
-
-XE3P_CORETEST_F(GfxCoreHelperTestsXe3pCore, whenSetExtraPropertiesThenFlushLSC) {
-    using PIPE_CONTROL = typename FamilyType::PIPE_CONTROL;
-    MockExecutionEnvironment mockExecutionEnvironment{};
-
-    PIPE_CONTROL pipeControl = FamilyType::cmdInitPipeControl;
-    EXPECT_FALSE(pipeControl.getDataportFlush());
-    EXPECT_FALSE(pipeControl.getUnTypedDataPortCacheFlush());
-
-    PipeControlArgs args = {};
-    MemorySynchronizationCommands<FamilyType>::setSingleBarrier(&pipeControl, args);
-    EXPECT_TRUE(pipeControl.getDataportFlush());
-    EXPECT_TRUE(pipeControl.getUnTypedDataPortCacheFlush());
 }
 
 XE3P_CORETEST_F(GfxCoreHelperTestsXe3pCore, givenWalkerWithProfilingEnqueuedWhenSetExtraPropertiesThenGoSyncWithWalkerPostSyncIsEnsured) {

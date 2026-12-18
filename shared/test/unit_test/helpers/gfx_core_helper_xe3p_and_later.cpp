@@ -6,12 +6,17 @@
  */
 
 #include "shared/source/command_container/command_encoder.h"
+#include "shared/source/command_container/implicit_scaling.h"
+#include "shared/source/helpers/constants.h"
 #include "shared/source/helpers/engine_node_helper.h"
 #include "shared/source/helpers/gfx_core_helper.h"
+#include "shared/source/helpers/pipe_control_args.h"
+#include "shared/source/indirect_heap/heap_size.h"
 #include "shared/source/memory_manager/allocation_properties.h"
 #include "shared/source/os_interface/product_helper.h"
 #include "shared/test/common/cmd_parse/hw_parse.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
+#include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/helpers/gfx_core_helper_tests.h"
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/test_macros/hw_test.h"
@@ -24,6 +29,7 @@ extern uint32_t maxContextCount;
 
 using GfxCoreHelperXe3pAndLaterTests = GfxCoreHelperTest;
 using GfxCoreHelperXe3pAndLaterTestsWithEnginesCheck = GfxCoreHelperTestWithEnginesCheck;
+using GfxCoreHelperPlainTests = ::testing::Test;
 
 HWTEST2_F(GfxCoreHelperXe3pAndLaterTests, givenHwQueuesSupportFlagWhenInitializeFromProductHelperThenSecondaryContextsFollowIt, IsAtLeastXe3pCore) {
     DebugManagerStateRestore restore;
@@ -210,4 +216,64 @@ HWTEST2_F(GfxCoreHelperXe3pAndLaterTests, givenBcsDisabledWhenGetEnginesCalledTh
         EXPECT_EQ(enginePropertiesMap[i].isCcs, EngineHelpers::isCcs(enginePropertiesMap[i].engineType));
         EXPECT_EQ(enginePropertiesMap[i].isBcs, EngineHelpers::isBcs(enginePropertiesMap[i].engineType));
     }
+}
+
+HWTEST2_F(GfxCoreHelperPlainTests, whenAskingForImplicitScalingImmWriteOffsetThenAlwaysReturnTsSize, IsAtLeastXe3pCore) {
+    EXPECT_EQ(static_cast<uint32_t>(GfxCoreHelperHw<FamilyType>::getSingleTimestampPacketSizeHw()), ImplicitScalingDispatch<FamilyType>::getImmediateWritePostSyncOffset());
+}
+
+HWTEST2_F(GfxCoreHelperPlainTests, whenSetExtraPropertiesThenFlushLSC, IsAtLeastXe3pCore) {
+    using PIPE_CONTROL = typename FamilyType::PIPE_CONTROL;
+
+    PIPE_CONTROL pipeControl = FamilyType::cmdInitPipeControl;
+    EXPECT_FALSE(pipeControl.getDataportFlush());
+    EXPECT_FALSE(pipeControl.getUnTypedDataPortCacheFlush());
+
+    PipeControlArgs args = {};
+    MemorySynchronizationCommands<FamilyType>::setSingleBarrier(&pipeControl, args);
+    EXPECT_TRUE(pipeControl.getDataportFlush());
+    EXPECT_TRUE(pipeControl.getUnTypedDataPortCacheFlush());
+}
+
+HWTEST2_F(GfxCoreHelperTest, whenAskingIf48bResourceNeededForCmdBufferThenReturnFalse, IsAtLeastXe3pCore) {
+    EXPECT_FALSE(getHelper<GfxCoreHelper>().is48ResourceNeededForCmdBuffer());
+}
+
+HWTEST2_F(GfxCoreHelperTest, givenFlagForce48bResourcesForCmdBufferWhenAskingIf48bResourceNeededForCmdBufferThenReturnTrue, IsAtLeastXe3pCore) {
+    DebugManagerStateRestore restore;
+    debugManager.flags.Force48bResourcesForCmdBuffer.set(1);
+    EXPECT_TRUE(getHelper<GfxCoreHelper>().is48ResourceNeededForCmdBuffer());
+}
+
+HWTEST2_F(GfxCoreHelperTest, givenCooperativeKernelWhenAskingForSingleTileDispatchThenReturnFalse, IsAtLeastXe3pCore) {
+    DebugManagerStateRestore restore;
+
+    auto &helper = getHelper<GfxCoreHelper>();
+
+    EXPECT_FALSE(helper.singleTileExecImplicitScalingRequired(true));
+    EXPECT_FALSE(helper.singleTileExecImplicitScalingRequired(false));
+
+    debugManager.flags.SingleTileExecutionForCooperativeKernels.set(1);
+
+    EXPECT_TRUE(helper.singleTileExecImplicitScalingRequired(true));
+    EXPECT_FALSE(helper.singleTileExecImplicitScalingRequired(false));
+}
+
+HWTEST2_F(GfxCoreHelperTest, givenDisabledFlagEnableExtendedScratchSurfaceSizeWhenCallGetMaxScratchSizeThenSizeIsCorrect, IsAtLeastXe3pCore) {
+    DebugManagerStateRestore restore;
+    debugManager.flags.EnableExtendedScratchSurfaceSize.set(0);
+
+    auto &gfxCoreHelper = getHelper<GfxCoreHelper>();
+    uint32_t maxScratchSize = 256 * MemoryConstants::kiloByte;
+    const auto &productHelper = getHelper<ProductHelper>();
+    EXPECT_EQ(maxScratchSize, gfxCoreHelper.getMaxScratchSize(productHelper));
+}
+
+HWTEST2_F(GfxCoreHelperTest, whenCallGetDefaultSshSizeThenCorrectValue, IsAtLeastXe3pCore) {
+    DebugManagerStateRestore restore;
+    debugManager.flags.EnableExtendedScratchSurfaceSize.set(0);
+    auto &gfxCoreHelper = getHelper<GfxCoreHelper>();
+    const auto &productHelper = getHelper<ProductHelper>();
+    size_t expectedDefaultSshSize = HeapSize::getDefaultHeapSize(IndirectHeapType::surfaceState);
+    EXPECT_EQ(expectedDefaultSshSize, gfxCoreHelper.getDefaultSshSize(productHelper));
 }

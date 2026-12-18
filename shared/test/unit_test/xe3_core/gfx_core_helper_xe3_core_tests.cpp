@@ -508,31 +508,6 @@ XE3_CORETEST_F(ProductHelperTestXe3Core, givenProductHelperWhenAskingForIsIpSamp
     EXPECT_TRUE(productHelper.isIpSamplingSupported(*defaultHwInfo));
 }
 
-using LriHelperTestsXe3Core = ::testing::Test;
-
-XE3_CORETEST_F(LriHelperTestsXe3Core, whenProgrammingLriCommandThenExpectMmioRemapEnableCorrectlySet) {
-    using MI_LOAD_REGISTER_IMM = typename FamilyType::MI_LOAD_REGISTER_IMM;
-    auto buffer = std::make_unique<uint8_t[]>(128);
-
-    LinearStream stream(buffer.get(), 128);
-    uint32_t address = 0x8888;
-    uint32_t data = 0x1234;
-
-    auto expectedLri = FamilyType::cmdInitLoadRegisterImm;
-    EXPECT_FALSE(expectedLri.getMmioRemapEnable());
-    expectedLri.setRegisterOffset(address);
-    expectedLri.setDataDword(data);
-    expectedLri.setMmioRemapEnable(true);
-
-    LriHelper<FamilyType>::program(&stream, address, data, true, false);
-    MI_LOAD_REGISTER_IMM *lri = genCmdCast<MI_LOAD_REGISTER_IMM *>(buffer.get());
-    ASSERT_NE(nullptr, lri);
-
-    EXPECT_EQ(sizeof(MI_LOAD_REGISTER_IMM), stream.getUsed());
-    EXPECT_EQ(lri, stream.getCpuBase());
-    EXPECT_TRUE(memcmp(lri, &expectedLri, sizeof(MI_LOAD_REGISTER_IMM)) == 0);
-}
-
 XE3_CORETEST_F(GfxCoreHelperTestsXe3Core, givenNumGrfAndSimdSizeWhenAdjustingMaxWorkGroupSizeThenCorrectWorkGroupSizeIsReturned) {
     auto defaultMaxWorkGroupSize = 2048u;
     const auto &gfxCoreHelper = getHelper<GfxCoreHelper>();
@@ -585,19 +560,6 @@ XE3_CORETEST_F(GfxCoreHelperTestsXe3Core, givenParamsWhenCalculateNumThreadsPerT
     for (auto &[grfSize, simtSize, expectedNumThreadsPerThreadGroup] : values) {
         EXPECT_EQ(expectedNumThreadsPerThreadGroup, gfxCoreHelper.calculateNumThreadsPerThreadGroup(simtSize, totalWgSize, grfSize, rootDeviceEnvironment));
     }
-}
-
-XE3_CORETEST_F(GfxCoreHelperTestsXe3Core, givenGfxCoreHelperWhenFlagSetAndCallGetAmountOfAllocationsToFillThenReturnCorrectValue) {
-    DebugManagerStateRestore restorer;
-    MockExecutionEnvironment mockExecutionEnvironment{};
-    auto &gfxCoreHelper = mockExecutionEnvironment.rootDeviceEnvironments[0]->getHelper<GfxCoreHelper>();
-    EXPECT_EQ(gfxCoreHelper.getAmountOfAllocationsToFill(), 2u);
-
-    debugManager.flags.SetAmountOfReusableAllocations.set(0);
-    EXPECT_EQ(gfxCoreHelper.getAmountOfAllocationsToFill(), 0u);
-
-    debugManager.flags.SetAmountOfReusableAllocations.set(1);
-    EXPECT_EQ(gfxCoreHelper.getAmountOfAllocationsToFill(), 1u);
 }
 
 XE3_CORETEST_F(GfxCoreHelperTestsXe3Core, givenGfxCoreHelperWhenUsmCompressionSupportedCalledThenReturnTrue) {

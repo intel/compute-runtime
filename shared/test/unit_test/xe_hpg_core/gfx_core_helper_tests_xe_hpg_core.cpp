@@ -52,31 +52,6 @@ XE_HPG_CORETEST_F(ProductHelperTestXeHpgCore, givenProductHelperWhenCheckTimesta
     EXPECT_TRUE(productHelper.isTimestampWaitSupportedForQueues());
 }
 
-using LriHelperTestsXeHpgCore = ::testing::Test;
-
-XE_HPG_CORETEST_F(LriHelperTestsXeHpgCore, whenProgrammingLriCommandThenExpectMmioRemapEnableCorrectlySet) {
-    using MI_LOAD_REGISTER_IMM = typename FamilyType::MI_LOAD_REGISTER_IMM;
-    auto buffer = std::make_unique<uint8_t[]>(128);
-
-    LinearStream stream(buffer.get(), 128);
-    uint32_t address = 0x8888;
-    uint32_t data = 0x1234;
-
-    auto expectedLri = FamilyType::cmdInitLoadRegisterImm;
-    EXPECT_FALSE(expectedLri.getMmioRemapEnable());
-    expectedLri.setRegisterOffset(address);
-    expectedLri.setDataDword(data);
-    expectedLri.setMmioRemapEnable(true);
-
-    LriHelper<FamilyType>::program(&stream, address, data, true, false);
-    MI_LOAD_REGISTER_IMM *lri = genCmdCast<MI_LOAD_REGISTER_IMM *>(buffer.get());
-    ASSERT_NE(nullptr, lri);
-
-    EXPECT_EQ(sizeof(MI_LOAD_REGISTER_IMM), stream.getUsed());
-    EXPECT_EQ(lri, stream.getCpuBase());
-    EXPECT_TRUE(memcmp(lri, &expectedLri, sizeof(MI_LOAD_REGISTER_IMM)) == 0);
-}
-
 XE_HPG_CORETEST_F(GfxCoreHelperTestXeHpgCore, givenAllocDataWhenSetExtraAllocationDataThenSetLocalMemForProperTypes) {
     auto &gfxCoreHelper = getHelper<GfxCoreHelper>();
 
