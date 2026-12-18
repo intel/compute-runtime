@@ -36,15 +36,15 @@ Platforms at production quality expose OpenCL 3.1 and Level Zero 1.18, and are s
 
 ### Discrete
 
-* [DG1](https://ark.intel.com/content/www/us/en/ark/products/codename/195485/products-formerly-dg1.html)
-* [Alchemist](https://ark.intel.com/content/www/us/en/ark/products/codename/226095/products-formerly-alchemist.html)
+* [DG1](https://www.intel.com/content/www/us/en/ark/products/codename/195485/products-formerly-dg1.html)
+* [Alchemist](https://www.intel.com/content/www/us/en/ark/products/codename/226095/products-formerly-alchemist.html)
 * [Battlemage](https://www.intel.com/content/www/us/en/ark/products/series/240391/intel-arc-b-series-graphics.html)
 
 ### Integrated
 
-* [Tiger Lake](https://ark.intel.com/content/www/us/en/ark/products/codename/88759/tiger-lake.html) / [Rocket Lake](https://ark.intel.com/content/www/us/en/ark/products/codename/192985/rocket-lake.html) / [Alder Lake](https://ark.intel.com/content/www/us/en/ark/products/codename/147470/products-formerly-alder-lake.html) / [Raptor Lake](https://ark.intel.com/content/www/us/en/ark/products/codename/215599/products-formerly-raptor-lake.html)
-* [Meteor Lake](https://ark.intel.com/content/www/us/en/ark/products/codename/90353/products-formerly-meteor-lake.html) / [Arrow Lake](https://www.intel.com/content/www/us/en/ark/products/codename/225837/products-formerly-arrow-lake.html)
-* [Lunar Lake](https://ark.intel.com/content/www/us/en/ark/products/codename/213792/products-formerly-lunar-lake.html)
+* [Tiger Lake](https://www.intel.com/content/www/us/en/ark/products/codename/88759/products-formerly-tiger-lake.html) / [Rocket Lake](https://www.intel.com/content/www/us/en/ark/products/codename/192985/products-formerly-rocket-lake.html) / [Alder Lake](https://www.intel.com/content/www/us/en/ark/products/codename/147470/products-formerly-alder-lake.html) / [Raptor Lake](https://www.intel.com/content/www/us/en/ark/products/codename/215599/products-formerly-raptor-lake.html)
+* [Meteor Lake](https://www.intel.com/content/www/us/en/ark/products/codename/90353/products-formerly-meteor-lake.html) / [Arrow Lake](https://www.intel.com/content/www/us/en/ark/products/codename/225837/products-formerly-arrow-lake.html)
+* [Lunar Lake](https://www.intel.com/content/www/us/en/ark/products/codename/213792/products-formerly-lunar-lake.html)
 * [Panther Lake](https://www.intel.com/content/www/us/en/ark/products/codename/237132/products-formerly-panther-lake.html) / [Wildcat Lake](https://www.intel.com/content/www/us/en/ark/products/codename/241450/products-formerly-wildcat-lake.html)
 
 ## Pre-Release Platforms
