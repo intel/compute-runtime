@@ -1050,7 +1050,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendEventReset(ze_event_hand
     commandContainer.addToResidencyContainer(event->getAllocation(this->device));
 
     bool appendPipeControlWithPostSync = (!isCopyOnly(false)) && (event->isSignalScope() || event->isEventTimestampFlagSet());
-    dispatchEventPostSyncOperation(event, nullptr, nullptr, Event::STATE_CLEARED, false, appendPipeControlWithPostSync, false, isCopyOnly(false));
+    dispatchEventPostSyncOperation(event, nullptr, Event::STATE_CLEARED, false, appendPipeControlWithPostSync, false, isCopyOnly(false));
 
     if (!isCopyOnly(false)) {
         if (this->partitionCount > 1) {
@@ -3837,7 +3837,7 @@ void CommandListCoreFamily<gfxCoreFamily>::appendSignalEventPostWalker(Event *ev
         }
 
         event->setPacketsInUse(copyOperation ? 1 : this->partitionCount);
-        dispatchEventPostSyncOperation(event, syncCmdBuffer, nullptr, Event::STATE_SIGNALED, false, !copyOperation, false, copyOperation);
+        dispatchEventPostSyncOperation(event, syncCmdBuffer, Event::STATE_SIGNALED, false, !copyOperation, false, copyOperation);
     }
     if (event->isSignalWithUserInterrupt()) {
         NEO::EncodeUserInterrupt<GfxFamily>::encode(*commandContainer.getCommandStream());
@@ -3855,7 +3855,7 @@ void CommandListCoreFamily<gfxCoreFamily>::appendEventForProfilingCopyCommand(Ev
     } else {
         NEO::MiFlushArgs args{this->dummyBlitWa};
         encodeMiFlush(0, 0, args);
-        dispatchEventPostSyncOperation(event, nullptr, nullptr, Event::STATE_SIGNALED, true, false, false, true);
+        dispatchEventPostSyncOperation(event, nullptr, Event::STATE_SIGNALED, true, false, false, true);
     }
     appendWriteKernelTimestamp(event, nullptr, beforeWalker, false, false, true);
 }
@@ -4167,7 +4167,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendSignalEvent(ze_event_han
 
     event->setPacketsInUse(this->partitionCount);
     bool appendPipeControlWithPostSync = (!isCopyOnly(false)) && (event->isSignalScope() || event->isEventTimestampFlagSet());
-    dispatchEventPostSyncOperation(event, nullptr, nullptr, Event::STATE_SIGNALED, false, appendPipeControlWithPostSync, false, isCopyOnly(false));
+    dispatchEventPostSyncOperation(event, nullptr, Event::STATE_SIGNALED, false, appendPipeControlWithPostSync, false, isCopyOnly(false));
 
     if (event->isSignalWithUserInterrupt()) {
         NEO::EncodeUserInterrupt<GfxFamily>::encode(*commandContainer.getCommandStream());
@@ -4704,7 +4704,7 @@ void CommandListCoreFamily<gfxCoreFamily>::appendEventForProfiling(Event *event,
             bool workloadPartition = setupTimestampEventForMultiTile(event);
             appendWriteKernelTimestamp(event, outTimeStampSyncCmds, beforeWalker, true, workloadPartition, copyOperation);
         } else {
-            dispatchEventPostSyncOperation(event, nullptr, nullptr, Event::STATE_SIGNALED, true, false, true, copyOperation);
+            dispatchEventPostSyncOperation(event, nullptr, Event::STATE_SIGNALED, true, false, true, copyOperation);
 
             const auto &rootDeviceEnvironment = this->device->getNEODevice()->getRootDeviceEnvironment();
 
@@ -4894,7 +4894,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendQueryKernelTimestamps(
     for (uint32_t i = 0; i < numEvents; i++) {
         auto event = Event::fromHandle(phEvents[i]);
         if (event->isCounterBased()) {
-            appendWaitOnSingleEvent<PatchCbEventTimestampPostSyncSemaphoreWait>(event, nullptr, false, false);
+            appendWaitOnSingleEvent<PatchInvalidPatchType>(event, nullptr, false, false);
         }
     }
 
@@ -5800,7 +5800,7 @@ CmdListEventOperation CommandListCoreFamily<gfxCoreFamily>::estimateEventPostSyn
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
-void CommandListCoreFamily<gfxCoreFamily>::dispatchPostSyncCopy(uint64_t gpuAddress, uint32_t value, bool workloadPartition, void **outCmdBuffer) {
+void CommandListCoreFamily<gfxCoreFamily>::dispatchPostSyncCopy(uint64_t gpuAddress, uint32_t value, bool workloadPartition) {
 
     NEO::MiFlushArgs miFlushArgs{this->dummyBlitWa};
     miFlushArgs.commandWithPostSync = true;
@@ -5809,7 +5809,7 @@ void CommandListCoreFamily<gfxCoreFamily>::dispatchPostSyncCopy(uint64_t gpuAddr
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
-void CommandListCoreFamily<gfxCoreFamily>::dispatchPostSyncCompute(uint64_t gpuAddress, uint32_t value, bool workloadPartition, void **outCmdBuffer) {
+void CommandListCoreFamily<gfxCoreFamily>::dispatchPostSyncCompute(uint64_t gpuAddress, uint32_t value, bool workloadPartition) {
     NEO::EncodeStoreMemory<GfxFamily>::programStoreDataImm(
         *commandContainer.getCommandStream(),
         gpuAddress,
@@ -5817,11 +5817,11 @@ void CommandListCoreFamily<gfxCoreFamily>::dispatchPostSyncCompute(uint64_t gpuA
         0u,
         false,
         workloadPartition,
-        outCmdBuffer);
+        nullptr);
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
-void CommandListCoreFamily<gfxCoreFamily>::dispatchPostSyncCommands(const CmdListEventOperation &eventOperations, uint64_t gpuAddress, void **syncCmdBuffer, CommandToPatchContainer *outListCommands,
+void CommandListCoreFamily<gfxCoreFamily>::dispatchPostSyncCommands(const CmdListEventOperation &eventOperations, uint64_t gpuAddress, void **syncCmdBuffer,
                                                                     uint32_t value, bool useLastPipeControl, bool signalScope, bool skipPartitionOffsetProgramming, bool copyOperation) {
     decltype(&CommandListCoreFamily<gfxCoreFamily>::dispatchPostSyncCompute) dispatchFunction = &CommandListCoreFamily<gfxCoreFamily>::dispatchPostSyncCompute;
     if (copyOperation) {
@@ -5837,21 +5837,8 @@ void CommandListCoreFamily<gfxCoreFamily>::dispatchPostSyncCommands(const CmdLis
         appendDispatchOffsetRegister(eventOperations.workPartitionOperation, true);
     }
 
-    void **outCmdBuffer = nullptr;
-    void *outCmd = nullptr;
-    if (outListCommands != nullptr) {
-        outCmdBuffer = &outCmd;
-    }
-
     for (uint32_t i = 0; i < operationCount; i++) {
-        (this->*dispatchFunction)(gpuAddress, value, eventOperations.workPartitionOperation, outCmdBuffer);
-        if (outListCommands != nullptr) {
-            outListCommands->emplace_back(PatchCbEventTimestampClearStoreDataImm{
-                .pDestination = outCmd,
-                .offset = i * eventOperations.operationOffset + eventOperations.completionFieldOffset,
-            });
-        }
-
+        (this->*dispatchFunction)(gpuAddress, value, eventOperations.workPartitionOperation);
         gpuAddress += eventOperations.operationOffset;
     }
 
@@ -5889,7 +5876,7 @@ void CommandListCoreFamily<gfxCoreFamily>::dispatchPostSyncCommands(const CmdLis
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
-void CommandListCoreFamily<gfxCoreFamily>::dispatchEventPostSyncOperation(Event *event, void **syncCmdBuffer, CommandToPatchContainer *outListCommands, uint32_t value, bool omitFirstOperation,
+void CommandListCoreFamily<gfxCoreFamily>::dispatchEventPostSyncOperation(Event *event, void **syncCmdBuffer, uint32_t value, bool omitFirstOperation,
                                                                           bool useLastPipeControl, bool skipPartitionOffsetProgramming, bool copyOeration) {
     if (!event->getAllocation(this->device)) {
         return;
@@ -5903,7 +5890,7 @@ void CommandListCoreFamily<gfxCoreFamily>::dispatchEventPostSyncOperation(Event 
         eventPostSync.operationCount--;
     }
 
-    dispatchPostSyncCommands(eventPostSync, gpuAddress, syncCmdBuffer, outListCommands, value, useLastPipeControl, event->isSignalScope(), skipPartitionOffsetProgramming, copyOeration);
+    dispatchPostSyncCommands(eventPostSync, gpuAddress, syncCmdBuffer, value, useLastPipeControl, event->isSignalScope(), skipPartitionOffsetProgramming, copyOeration);
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
@@ -5916,7 +5903,7 @@ void CommandListCoreFamily<gfxCoreFamily>::dispatchEventRemainingPacketsPostSync
         eventAddress += event->getSinglePacketSize() * event->getPacketsInUse();
 
         constexpr bool appendLastPipeControl = false;
-        dispatchPostSyncCommands(remainingPacketsOperation, eventAddress, nullptr, nullptr, Event::STATE_SIGNALED, appendLastPipeControl, event->isSignalScope(), false, copyOperation);
+        dispatchPostSyncCommands(remainingPacketsOperation, eventAddress, nullptr, Event::STATE_SIGNALED, appendLastPipeControl, event->isSignalScope(), false, copyOperation);
     }
 }
 

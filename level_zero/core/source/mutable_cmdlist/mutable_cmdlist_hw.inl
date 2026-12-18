@@ -31,7 +31,6 @@
 #include "level_zero/core/source/mutable_cmdlist/mutable_load_register_imm_hw.h"
 #include "level_zero/core/source/mutable_cmdlist/mutable_pipe_control_hw.h"
 #include "level_zero/core/source/mutable_cmdlist/mutable_semaphore_wait_hw.h"
-#include "level_zero/core/source/mutable_cmdlist/mutable_store_data_imm_hw.h"
 #include "level_zero/core/source/mutable_cmdlist/mutable_store_register_mem_hw.h"
 #include "level_zero/core/source/mutable_cmdlist/variable.h"
 #include "level_zero/experimental/source/mutable_cmdlist/mutable_cmdlist_hw_experimental.inl"
@@ -214,26 +213,10 @@ inline ze_result_t MutableCommandListCoreFamily<gfxCoreFamily>::appendLaunchKern
             MutableComputeWalker *walker = nullptr;
             MutablePipeControl *signalPipeControl = nullptr;
             if (mutableEventParams.counterBasedEvent) {
-                // both TS and L3 flush events need additional clean Store Data Imm -> signal cmd (CW or PC or StoreRegMem) -> sync SemWait
-                if (mutableEventParams.counterBasedTimestampEvent) {
-                    auto &eventVariableSemaphoreWaitList = signalEventVariableDesc.eventVariable->getSemWaitList();
-                    auto &eventVariableStoreDataImmList = signalEventVariableDesc.eventVariable->getStoreDataImmList();
-
-                    captureCounterBasedTimestampSignalEventCommands(signalEventVariableDesc,
-                                                                    eventVariableSemaphoreWaitList, eventVariableStoreDataImmList);
-                    walker = this->appendKernelMutableComputeWalker;
-                }
-                if (mutableEventParams.inOrderIncrementEvent) {
+                if (mutableEventParams.counterBasedTimestampEvent || mutableEventParams.inOrderIncrementEvent) {
                     walker = this->appendKernelMutableComputeWalker;
                 }
             } else {
-                if (mutableEventParams.eventInsideInOrder) {
-                    auto &eventVariableSemaphoreWaitList = signalEventVariableDesc.eventVariable->getSemWaitList();
-                    auto &eventVariableStoreDataImmList = signalEventVariableDesc.eventVariable->getStoreDataImmList();
-
-                    captureCounterBasedTimestampSignalEventCommands(signalEventVariableDesc,
-                                                                    eventVariableSemaphoreWaitList, eventVariableStoreDataImmList);
-                }
                 if (mutableEventParams.l3FlushEventTimestampSyncCmds) {
                     auto &eventVariableStoreRegMemList = signalEventVariableDesc.eventVariable->getStoreRegMemList();
                     captureStandaloneTimestampSignalEventCommands(eventVariableStoreRegMemList);
@@ -597,7 +580,6 @@ ze_result_t MutableCommandListCoreFamily<gfxCoreFamily>::reset() {
     this->mutablePipeControlCmds.clear();
     this->mutableStoreRegMemCmds.clear();
     this->mutableSemaphoreWaitCmds.clear();
-    this->mutableStoreDataImmCmds.clear();
     this->mutableLoadRegisterImmCmds.clear();
     this->mutableKernelGroups.clear();
     this->cooperativeKernelVariableDispatches.clear();
@@ -762,42 +744,6 @@ void MutableCommandListCoreFamily<gfxCoreFamily>::captureRegularWaitEventCommand
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
-void MutableCommandListCoreFamily<gfxCoreFamily>::captureCounterBasedTimestampSignalEventCommands(SignalEventVariableDescriptor &currentMutableSignalEvent,
-                                                                                                  std::vector<MutableSemaphoreWait *> &variableSemaphoreWaitList,
-                                                                                                  std::vector<MutableStoreDataImm *> &variableStoreDataImmList) {
-    auto partitionCount = CommandListCoreFamily<gfxCoreFamily>::getPartitionCount();
-    uint32_t syncWaitEventPackets = currentMutableSignalEvent.event->getPacketsToWait();
-    uint32_t clearEventOps = syncWaitEventPackets / partitionCount;
-
-    variableSemaphoreWaitList.reserve(syncWaitEventPackets);
-    variableStoreDataImmList.reserve(clearEventOps);
-
-    auto cmdsBeginIterator = this->appendCmdsToPatch.begin();
-    for (; cmdsBeginIterator != this->appendCmdsToPatch.end(); ++cmdsBeginIterator) {
-        auto &cmdToPatch = *cmdsBeginIterator;
-        if (auto *storePatch = std::get_if<PatchCbEventTimestampClearStoreDataImm>(&cmdToPatch)) {
-            auto storeDataImmPtr = std::make_unique<MutableStoreDataImmHw<GfxFamily>>(storePatch->pDestination,
-                                                                                      storePatch->offset,
-                                                                                      partitionCount > 1);
-            mutableStoreDataImmCmds.emplace_back(std::move(storeDataImmPtr));
-            auto storeDataImm = (*mutableStoreDataImmCmds.rbegin()).get();
-            variableStoreDataImmList.emplace_back(storeDataImm);
-        } else if (auto *semaphoreWaitPatch = std::get_if<PatchCbEventTimestampPostSyncSemaphoreWait>(&cmdToPatch)) {
-            auto semWaitPtr = std::make_unique<MutableSemaphoreWaitHw<GfxFamily>>(semaphoreWaitPatch->gpuDestination,
-                                                                                  std::exchange(semaphoreWaitPatch->commandView, nullptr),
-                                                                                  semaphoreWaitPatch->pDestination,
-                                                                                  semaphoreWaitPatch->offset,
-                                                                                  MutableSemaphoreWait::cbEventTimestampSyncWait,
-                                                                                  false,
-                                                                                  this->semaphore64bCmdSupported);
-            mutableSemaphoreWaitCmds.emplace_back(std::move(semWaitPtr));
-            auto semWaitCmd = (*mutableSemaphoreWaitCmds.rbegin()).get();
-            variableSemaphoreWaitList.emplace_back(semWaitCmd);
-        }
-    }
-}
-
-template <GFXCORE_FAMILY gfxCoreFamily>
 void MutableCommandListCoreFamily<gfxCoreFamily>::captureStandaloneTimestampSignalEventCommands(std::vector<MutableStoreRegisterMem *> &variableStoreRegisterMem) {
     auto cmdsReverseBeginIterator = this->appendCmdsToPatch.rbegin();
     for (; cmdsReverseBeginIterator != this->appendCmdsToPatch.rend(); ++cmdsReverseBeginIterator) {
@@ -904,14 +850,12 @@ void MutableCommandListCoreFamily<gfxCoreFamily>::storeSignalEventVariable(Mutab
 
             mutableEventParams.l3FlushEvent = CommandListCoreFamily<gfxCoreFamily>::compactL3FlushEvent(CommandListCoreFamily<gfxCoreFamily>::getDcFlushRequired(event->isFlushRequiredForSignal()));
             if (CommandList::isInOrderExecutionEnabled()) {
-                mutableEventParams.eventInsideInOrder = true;
                 mutableEventParams.counterBasedEvent = event->isCounterBased();
                 mutableEventParams.inOrderIncrementEvent = event->getInOrderIncrementValue(this->partitionCount) > 0;
                 if (mutableEventParams.counterBasedEvent && CommandListCoreFamily<gfxCoreFamily>::duplicatedInOrderCounterStorageEnabled) {
                     mutableEventParams.counterBasedTimestampEvent = event->isEventTimestampFlagSet();
                 }
                 if (CommandListCoreFamily<gfxCoreFamily>::isInOrderNonWalkerSignalingRequired(event)) {
-                    // this command is internally sync by clean StoreDataImm and sync SemWait
                     if (launchParams.outListCommands == nullptr) {
                         this->appendCmdsToPatch.makeCommandView = CommandListCoreFamily<gfxCoreFamily>::isPatchPreambleEnabled();
                         launchParams.outListCommands = &this->appendCmdsToPatch;
@@ -1245,7 +1189,6 @@ inline void MutableCommandListCoreFamily<gfxCoreFamily>::clearMutableAppendData(
             }
         } else if constexpr (std::is_same_v<PatchCommandType, PatchCbWaitEventSemaphoreWait> ||
                              std::is_same_v<PatchCommandType, PatchExternalCbWaitEventPreambleCounterSemaphoreWait> ||
-                             std::is_same_v<PatchCommandType, PatchCbEventTimestampPostSyncSemaphoreWait> ||
                              std::is_same_v<PatchCommandType, PatchWaitEventSemaphoreWait>) {
             if (patchCommand.commandView != nullptr) {
                 NEO::EncodeSemaphore<GfxFamily>::deallocateSemaphoreWaitCommand(std::exchange(patchCommand.commandView, nullptr), semaphore64bCmdSupported);

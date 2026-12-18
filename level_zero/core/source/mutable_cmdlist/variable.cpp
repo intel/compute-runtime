@@ -35,7 +35,6 @@
 #include "level_zero/core/source/mutable_cmdlist/mutable_load_register_imm.h"
 #include "level_zero/core/source/mutable_cmdlist/mutable_pipe_control.h"
 #include "level_zero/core/source/mutable_cmdlist/mutable_semaphore_wait.h"
-#include "level_zero/core/source/mutable_cmdlist/mutable_store_data_imm.h"
 #include "level_zero/core/source/mutable_cmdlist/mutable_store_register_mem.h"
 #include "level_zero/core/source/mutable_cmdlist/mutable_variable_descriptor.h"
 #include "level_zero/core/source/mutable_cmdlist/usage.h"
@@ -697,9 +696,6 @@ ze_result_t Variable::setSignalEventVariable(size_t size, const void *argVal) {
     if (newEventAllocation != nullptr) {
         postSyncAddress = newEvent->getGpuAddress(device);
 
-        for (auto &mutableStoreDataImm : this->desc.eventValue.storeDataImmCmds) {
-            mutableStoreDataImm->setAddress(postSyncAddress);
-        }
         for (auto &mutableSemaphoreWait : this->desc.eventValue.semWaitCmds) {
             mutableSemaphoreWait->setSemaphoreAddress(postSyncAddress);
         }

@@ -33,7 +33,6 @@ struct MutableComputeWalker;
 struct MutablePipeControl;
 struct MutableLoadRegisterImm;
 struct MutableSemaphoreWait;
-struct MutableStoreDataImm;
 struct MutableStoreRegisterMem;
 struct Variable;
 struct VariableDispatch;
@@ -85,7 +84,6 @@ struct EventValueProperties {
     MutablePipeControl *postSyncCmd = nullptr;
     std::vector<MutableLoadRegisterImm *> loadRegImmCmds;
     std::vector<MutableSemaphoreWait *> semWaitCmds;
-    std::vector<MutableStoreDataImm *> storeDataImmCmds;
     std::vector<MutableStoreRegisterMem *> storeRegMemCmds;
 
     uint32_t packetCount = 0;
@@ -204,9 +202,6 @@ struct Variable : public VariableHandle {
     }
     inline std::vector<MutableSemaphoreWait *> &getSemWaitList() {
         return desc.eventValue.semWaitCmds;
-    }
-    inline std::vector<MutableStoreDataImm *> &getStoreDataImmList() {
-        return desc.eventValue.storeDataImmCmds;
     }
     inline std::vector<MutableLoadRegisterImm *> &getLoadRegImmList() {
         return desc.eventValue.loadRegImmCmds;

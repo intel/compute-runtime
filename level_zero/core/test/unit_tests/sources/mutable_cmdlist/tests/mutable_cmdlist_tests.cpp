@@ -33,7 +33,6 @@
 #include "level_zero/core/test/unit_tests/sources/mutable_cmdlist/fixtures/mutable_cmdlist_fixture.h"
 #include "level_zero/core/test/unit_tests/sources/mutable_cmdlist/mocks/mock_mutable_pipe_control_hw.h"
 #include "level_zero/core/test/unit_tests/sources/mutable_cmdlist/mocks/mock_mutable_semaphore_wait_hw.h"
-#include "level_zero/core/test/unit_tests/sources/mutable_cmdlist/mocks/mock_mutable_store_data_imm_hw.h"
 #include "level_zero/core/test/unit_tests/sources/mutable_cmdlist/mocks/mock_mutable_store_register_mem_hw.h"
 #include "level_zero/core/test/unit_tests/sources/mutable_cmdlist/mocks/mock_variable.h"
 #include "level_zero/core/test/unit_tests/sources/mutable_cmdlist/mocks/mock_variable_dispatch.h"
@@ -2856,7 +2855,6 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
     auto walkerPostSyncAddress = NEO::UnitTestHelper<FamilyType>::getWalkerActivePostSyncAddress(walkerCmd);
     EXPECT_EQ(baseGpuVa, walkerPostSyncAddress);
 
-    EXPECT_EQ(0u, signalEvents[0]->getStoreDataImmList().size());
     EXPECT_EQ(0u, signalEvents[0]->getSemWaitList().size());
 
     result = mutableCommandList->updateMutableCommandSignalEvent(commandId, this->eventHandles[1]);

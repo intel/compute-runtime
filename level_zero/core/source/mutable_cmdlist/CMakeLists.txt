@@ -38,9 +38,6 @@ target_sources(${L0_STATIC_LIB_NAME}
                ${CMAKE_CURRENT_SOURCE_DIR}/mutable_semaphore_wait.h
                ${CMAKE_CURRENT_SOURCE_DIR}/mutable_semaphore_wait_hw.h
                ${CMAKE_CURRENT_SOURCE_DIR}/mutable_semaphore_wait_hw.inl
-               ${CMAKE_CURRENT_SOURCE_DIR}/mutable_store_data_imm.h
-               ${CMAKE_CURRENT_SOURCE_DIR}/mutable_store_data_imm_hw.h
-               ${CMAKE_CURRENT_SOURCE_DIR}/mutable_store_data_imm_hw.inl
                ${CMAKE_CURRENT_SOURCE_DIR}/mutable_store_register_mem.h
                ${CMAKE_CURRENT_SOURCE_DIR}/mutable_store_register_mem_hw.h
                ${CMAKE_CURRENT_SOURCE_DIR}/mutable_store_register_mem_hw.inl

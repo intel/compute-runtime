@@ -48,7 +48,6 @@ struct MutableAppendEvents {
     bool counterBasedEvent = false;
     bool counterBasedTimestampEvent = false;
     bool l3FlushEvent = false;
-    bool eventInsideInOrder = false;
     bool inOrderIncrementEvent = false;
     bool omitWaitEventResidency = false;
     bool apiRequestGraphExternal = false;
@@ -184,9 +183,6 @@ struct MutableCommandListCoreFamily : public MutableCommandListImp, public Comma
                                                       MutableAppendEvents &mutableEventParams);
     void captureRegularWaitEventCommands(CommandToPatchContainer::iterator &cmdsIterator,
                                          std::vector<MutableSemaphoreWait *> &variableSemaphoreWaitList);
-    void captureCounterBasedTimestampSignalEventCommands(SignalEventVariableDescriptor &currentMutableSignalEvent,
-                                                         std::vector<MutableSemaphoreWait *> &variableSemaphoreWaitList,
-                                                         std::vector<MutableStoreDataImm *> &variableStoreDataImmList);
     void captureStandaloneTimestampSignalEventCommands(std::vector<MutableStoreRegisterMem *> &variableStoreRegisterMem);
 
     ze_result_t captureKernelGroupVariablesAndCommandView(MutableKernel *mutableKernel,

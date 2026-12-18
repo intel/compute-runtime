@@ -17,7 +17,6 @@ target_sources(${TARGET_NAME}
                ${CMAKE_CURRENT_SOURCE_DIR}/mutable_load_register_imm_tests.cpp
                ${CMAKE_CURRENT_SOURCE_DIR}/mutable_pipe_control_tests.cpp
                ${CMAKE_CURRENT_SOURCE_DIR}/mutable_semaphore_wait_tests.cpp
-               ${CMAKE_CURRENT_SOURCE_DIR}/mutable_store_data_imm_tests.cpp
                ${CMAKE_CURRENT_SOURCE_DIR}/mutable_store_register_mem_tests.cpp
                ${CMAKE_CURRENT_SOURCE_DIR}/variable_tests.cpp
 )

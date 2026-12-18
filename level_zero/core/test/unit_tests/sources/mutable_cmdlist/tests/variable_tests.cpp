@@ -1496,35 +1496,6 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
 
 HWCMDTEST_F(IGFX_XE_HP_CORE,
             VariableTest,
-            givenSignalEventRegularNoCounterBasedSignalScopeTimestampWhenMutatingVariableThenNewPostSyncAddressSet) {
-    using MI_STORE_REGISTER_MEM = typename FamilyType::MI_STORE_REGISTER_MEM;
-
-    auto event = this->createTestEvent(false, true, true, false, false);
-    ASSERT_NE(nullptr, event);
-    size_t offset = 0x10;
-    createMutableStoreRegisterMem<FamilyType>(offset);
-
-    createVariable(L0::MCL::VariableType::signalEvent, true, -1, -1);
-    auto ret = this->variable->setAsSignalEvent(event, nullptr, nullptr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, ret);
-    EXPECT_EQ(this->variable->desc.eventValue.event, event);
-    this->variable->getStoreRegMemList().push_back(this->mutableStoreRegisterMem.get());
-
-    auto newEvent = this->createTestEvent(false, true, true, false, false);
-    ASSERT_NE(nullptr, newEvent);
-    auto expectedPostSyncAddress = newEvent->getGpuAddress(device) + offset;
-
-    ret = this->variable->setValue(0, 0, newEvent);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, ret);
-    EXPECT_EQ(this->variable->desc.eventValue.event, newEvent);
-
-    auto storeRegisterMemCmd = reinterpret_cast<MI_STORE_REGISTER_MEM *>(this->storeRegisterMemBuffer);
-    auto testPostSyncAddress = storeRegisterMemCmd->getMemoryAddress();
-    EXPECT_EQ(expectedPostSyncAddress, testPostSyncAddress);
-}
-
-HWCMDTEST_F(IGFX_XE_HP_CORE,
-            VariableTest,
             givenWaitEventRegularNoCounterBasedWhenMutatingVariableThenNewWaitAddressSet) {
     using MI_SEMAPHORE_WAIT = typename FamilyType::MI_SEMAPHORE_WAIT;
 
@@ -1720,38 +1691,6 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
 
     this->variable->getDesc().state = L0::MCL::VariableDescriptor::State::initialized;
     EXPECT_FALSE(this->variable->isType(L0::MCL::VariableType::buffer));
-}
-
-HWCMDTEST_F(IGFX_XE_HP_CORE,
-            VariableInOrderTest,
-            givenSignalEventRegularNoCounterBasedSignalScopeTimestampWhenMutatingVariableThenNewPostSyncAddressSet) {
-    using MI_STORE_DATA_IMM = typename FamilyType::MI_STORE_DATA_IMM;
-
-    auto event = this->createTestEvent(false, true, true, false, false);
-    size_t offset = 0x10;
-    createMutableStoreDataImm<FamilyType>(offset, false);
-
-    createVariable(L0::MCL::VariableType::signalEvent, true, -1, -1);
-    auto ret = this->variable->setAsSignalEvent(event, nullptr, nullptr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, ret);
-    EXPECT_EQ(this->variable->desc.eventValue.event, event);
-    this->variable->getStoreDataImmList().push_back(this->mutableStoreDataImm.get());
-
-    auto newEvent = this->createTestEvent(false, true, true, false, false);
-    ASSERT_NE(nullptr, newEvent);
-    auto expectedPostSyncAddress = newEvent->getGpuAddress(device) + offset;
-
-    ret = this->variable->setValue(0, 0, newEvent);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, ret);
-    EXPECT_EQ(this->variable->desc.eventValue.event, newEvent);
-
-    auto storeDataImmCmd = reinterpret_cast<MI_STORE_DATA_IMM *>(this->storeDataImmBuffer);
-    auto testPostSyncAddress = storeDataImmCmd->getAddress();
-    EXPECT_EQ(expectedPostSyncAddress, testPostSyncAddress);
-
-    ret = this->variable->setValue(0, 0, newEvent);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, ret);
-    EXPECT_EQ(this->variable->desc.eventValue.event, newEvent);
 }
 
 HWCMDTEST_F(IGFX_XE_HP_CORE,

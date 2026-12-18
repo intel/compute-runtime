@@ -82,36 +82,6 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
 
 HWCMDTEST_F(IGFX_XE_HP_CORE,
             MutableSemaphoreWaitTest,
-            givenMutableSemaphoreWaitCbEventTimestampSyncCommandWhenCommandIsRestoredThenCommandIsProgrammed) {
-    using MI_SEMAPHORE_WAIT = typename FamilyType::MI_SEMAPHORE_WAIT;
-    using COMPARE_OPERATION = typename MI_SEMAPHORE_WAIT::COMPARE_OPERATION;
-
-    auto type = L0::MCL::MutableSemaphoreWait::Type::cbEventTimestampSyncWait;
-    size_t offset = 0x10;
-    uint64_t semaphoreAddress = 0x26000;
-    uint64_t data = Event::STATE_CLEARED;
-    bool qwordData = false;
-    bool useSemaphore64bCmd = HasSemaphore64bCmd<FamilyType>;
-
-    // prepare buffer for comparison
-    MI_SEMAPHORE_WAIT cmdSemaphore;
-    NEO::EncodeSemaphore<FamilyType>::programMiSemaphoreWait(&cmdSemaphore,
-                                                             semaphoreAddress + offset,
-                                                             data,
-                                                             COMPARE_OPERATION::COMPARE_OPERATION_SAD_NOT_EQUAL_SDD,
-                                                             false, true, false, false, false, useSemaphore64bCmd);
-
-    // noop command buffer and create mutable object
-    memset(this->cmdBufferGpuPtr, 0, sizeof(MI_SEMAPHORE_WAIT));
-    L0::MCL::MutableSemaphoreWaitHw<FamilyType> mutableSemaphoreWait(0, nullptr, this->cmdBufferGpuPtr, offset, type, qwordData, useSemaphore64bCmd);
-
-    mutableSemaphoreWait.restoreWithSemaphoreAddress(semaphoreAddress);
-
-    EXPECT_EQ(0, memcmp(&cmdSemaphore, this->cmdBufferGpuPtr, sizeof(MI_SEMAPHORE_WAIT)));
-}
-
-HWCMDTEST_F(IGFX_XE_HP_CORE,
-            MutableSemaphoreWaitTest,
             givenMutableSemaphoreWaitCbEventCommandWhenCommandIsRestoredThenCommandIsProgrammed) {
     using MI_SEMAPHORE_WAIT = typename FamilyType::MI_SEMAPHORE_WAIT;
     using COMPARE_OPERATION = typename MI_SEMAPHORE_WAIT::COMPARE_OPERATION;
@@ -271,38 +241,6 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
 
     // noop command buffer and create mutable object
     memset(this->cmdBufferGpuPtr, 0, sizeof(MI_SEMAPHORE_WAIT));
-    L0::MCL::MutableSemaphoreWaitHw<FamilyType> mutableSemaphoreWait(0, cmdView, this->cmdBufferGpuPtr, offset, type, qwordData, useSemaphore64bCmd);
-
-    mutableSemaphoreWait.restoreWithSemaphoreAddress(semaphoreAddress);
-
-    EXPECT_EQ(0, memcmp(&cmdSemaphore, cmdView, sizeof(MI_SEMAPHORE_WAIT)));
-}
-
-HWCMDTEST_F(IGFX_XE_HP_CORE,
-            MutableSemaphoreWaitTest,
-            givenMutableSemaphoreWaitCbEventTimestampSyncCommandWhenUsingCommandViewAndCommandIsRestoredThenCommandIsProgrammed) {
-    using MI_SEMAPHORE_WAIT = typename FamilyType::MI_SEMAPHORE_WAIT;
-    using COMPARE_OPERATION = typename MI_SEMAPHORE_WAIT::COMPARE_OPERATION;
-
-    auto type = L0::MCL::MutableSemaphoreWait::Type::cbEventTimestampSyncWait;
-    size_t offset = 0x10;
-    uint64_t semaphoreAddress = 0x26000;
-    uint64_t data = Event::STATE_CLEARED;
-    bool qwordData = false;
-    bool useSemaphore64bCmd = HasSemaphore64bCmd<FamilyType>;
-
-    void *cmdView = NEO::EncodeSemaphore<FamilyType>::allocateSemaphoreWaitCommand(useSemaphore64bCmd);
-
-    // prepare buffer for comparison
-    MI_SEMAPHORE_WAIT cmdSemaphore;
-    NEO::EncodeSemaphore<FamilyType>::programMiSemaphoreWait(&cmdSemaphore,
-                                                             semaphoreAddress + offset,
-                                                             data,
-                                                             COMPARE_OPERATION::COMPARE_OPERATION_SAD_NOT_EQUAL_SDD,
-                                                             false, true, false, false, false, useSemaphore64bCmd);
-
-    // noop command buffer and create mutable object
-    memset(cmdView, 0, sizeof(MI_SEMAPHORE_WAIT));
     L0::MCL::MutableSemaphoreWaitHw<FamilyType> mutableSemaphoreWait(0, cmdView, this->cmdBufferGpuPtr, offset, type, qwordData, useSemaphore64bCmd);
 
     mutableSemaphoreWait.restoreWithSemaphoreAddress(semaphoreAddress);

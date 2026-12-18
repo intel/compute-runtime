@@ -16,7 +16,6 @@
 #include "level_zero/core/source/mutable_cmdlist/mutable_load_register_imm_hw.h"
 #include "level_zero/core/source/mutable_cmdlist/mutable_pipe_control_hw.h"
 #include "level_zero/core/source/mutable_cmdlist/mutable_semaphore_wait_hw.h"
-#include "level_zero/core/source/mutable_cmdlist/mutable_store_data_imm_hw.h"
 #include "level_zero/core/source/mutable_cmdlist/mutable_store_register_mem_hw.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_cmdlist.h"
 #include "level_zero/core/test/unit_tests/sources/mutable_cmdlist/fixtures/mutable_cmdlist_fixture.h"
@@ -149,17 +148,6 @@ struct VariableFixture : public MutableCommandListFixtureInit {
     }
 
     template <typename FamilyType>
-    void createMutableStoreDataImm(size_t offset, bool workloadPartition) {
-        using MI_STORE_DATA_IMM = typename FamilyType::MI_STORE_DATA_IMM;
-        this->storeDataImmBuffer = this->cmdBuffer->getSpace(sizeof(MI_STORE_DATA_IMM));
-        *reinterpret_cast<MI_STORE_DATA_IMM *>(this->storeDataImmBuffer) = FamilyType::cmdInitStoreDataImm;
-
-        this->mutableStoreDataImm = std::make_unique<L0::MCL::MutableStoreDataImmHw<FamilyType>>(this->storeDataImmBuffer,
-                                                                                                 offset,
-                                                                                                 workloadPartition);
-    }
-
-    template <typename FamilyType>
     void createMutableStoreRegisterMem(size_t offset) {
         using MI_STORE_REGISTER_MEM = typename FamilyType::MI_STORE_REGISTER_MEM;
         this->storeRegisterMemBuffer = this->cmdBuffer->getSpace(sizeof(MI_STORE_REGISTER_MEM));
@@ -201,7 +189,6 @@ struct VariableFixture : public MutableCommandListFixtureInit {
     std::unique_ptr<L0::MCL::MutableComputeWalker> mutableComputeWalker;
     std::unique_ptr<L0::MCL::MutablePipeControl> mutablePipeControl;
     std::unique_ptr<L0::MCL::MutableSemaphoreWait> mutableSemaphoreWait;
-    std::unique_ptr<L0::MCL::MutableStoreDataImm> mutableStoreDataImm;
     std::unique_ptr<L0::MCL::MutableStoreRegisterMem> mutableStoreRegisterMem;
 
     uint64_t gpuDestAddress = 0xABC1000;
@@ -221,7 +208,6 @@ struct VariableFixture : public MutableCommandListFixtureInit {
     void *cmdListIndirectCpuBase = nullptr;
     void *pipeControlBuffer = nullptr;
     void *semaphoreWaitBuffer = nullptr;
-    void *storeDataImmBuffer = nullptr;
     void *storeRegisterMemBuffer = nullptr;
 
     uint32_t initialGroupCount[3] = {1, 1, 1};

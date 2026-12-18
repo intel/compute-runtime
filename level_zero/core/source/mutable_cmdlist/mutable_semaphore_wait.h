@@ -13,7 +13,6 @@ namespace L0::MCL {
 struct MutableSemaphoreWait {
     enum Type {
         regularEventWait,
-        cbEventTimestampSyncWait,
         cbEventWait,
         cbEventWaitPatchPreambleCounter,
     };

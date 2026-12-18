@@ -55,7 +55,7 @@ void MutableSemaphoreWaitHw<GfxFamily>::restoreWithSemaphoreAddress(GpuAddress s
 
     void *targetPointer = this->commandView ? this->commandView : this->semWait;
 
-    if (type == Type::regularEventWait || type == Type::cbEventTimestampSyncWait) {
+    if (type == Type::regularEventWait) {
         constexpr bool useQwordData = false;
         constexpr bool indirect = false;
         NEO::EncodeSemaphore<GfxFamily>::programMiSemaphoreWait(reinterpret_cast<SemaphoreWait *>(targetPointer),

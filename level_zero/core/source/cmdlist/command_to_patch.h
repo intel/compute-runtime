@@ -85,19 +85,6 @@ struct PatchTimestampEventPostSyncStoreRegMem {
     size_t offset = 0;
 };
 
-struct PatchCbEventTimestampPostSyncSemaphoreWait {
-    uint64_t gpuDestination = 0;
-    void *pDestination = nullptr;
-    void *commandView = nullptr;
-    size_t offset = 0;
-    size_t patchSize = 0;
-};
-
-struct PatchCbEventTimestampClearStoreDataImm {
-    void *pDestination = nullptr;
-    size_t offset = 0;
-};
-
 struct PatchCbWaitEventSemaphoreWait {
     uint64_t gpuDestination = 0;
     void *pDestination = nullptr;
@@ -153,8 +140,6 @@ using CommandToPatchInCmdList = std::variant<
     PatchSignalEventPostSyncPipeControl,
     PatchWaitEventSemaphoreWait,
     PatchTimestampEventPostSyncStoreRegMem,
-    PatchCbEventTimestampPostSyncSemaphoreWait,
-    PatchCbEventTimestampClearStoreDataImm,
     PatchCbWaitEventSemaphoreWait,
     PatchCbWaitEventLoadRegisterImm,
     PatchExternalCbWaitEventPreambleCounterSemaphoreWait,

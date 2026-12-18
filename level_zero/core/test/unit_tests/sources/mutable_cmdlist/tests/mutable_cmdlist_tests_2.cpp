@@ -34,7 +34,6 @@
 #include "level_zero/core/test/unit_tests/sources/mutable_cmdlist/mocks/mock_mutable_load_register_imm_hw.h"
 #include "level_zero/core/test/unit_tests/sources/mutable_cmdlist/mocks/mock_mutable_pipe_control_hw.h"
 #include "level_zero/core/test/unit_tests/sources/mutable_cmdlist/mocks/mock_mutable_semaphore_wait_hw.h"
-#include "level_zero/core/test/unit_tests/sources/mutable_cmdlist/mocks/mock_mutable_store_data_imm_hw.h"
 #include "level_zero/core/test/unit_tests/sources/mutable_cmdlist/mocks/mock_mutable_store_register_mem_hw.h"
 #include "level_zero/core/test/unit_tests/sources/mutable_cmdlist/mocks/mock_variable.h"
 #include "level_zero/experimental/source/mutable_cmdlist/program/mcl_decoder.h"
@@ -92,7 +91,6 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
     auto walkerPostSyncAddress = NEO::UnitTestHelper<FamilyType>::getWalkerActivePostSyncAddress(walkerCmd);
     EXPECT_EQ(baseGpuVa, walkerPostSyncAddress);
 
-    EXPECT_EQ(0u, signalEvents[0]->getStoreDataImmList().size());
     EXPECT_EQ(0u, signalEvents[0]->getSemWaitList().size());
 
     result = mutableCommandList->updateMutableCommandSignalEvent(commandId, this->eventHandles[1]);
@@ -157,7 +155,6 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
 
     PIPE_CONTROL *pipeControlCmd = nullptr;
 
-    EXPECT_EQ(0u, signalEvents[0]->getStoreDataImmList().size());
     EXPECT_EQ(0u, signalEvents[0]->getSemWaitList().size());
 
     ASSERT_EQ(1u, mutableCommandList->mutablePipeControlCmds.size());
@@ -230,7 +227,6 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
     MI_STORE_REGISTER_MEM *srmBaseCmd = nullptr;
     MI_STORE_REGISTER_MEM *srmComplCmd = nullptr;
 
-    EXPECT_EQ(0u, signalEvents[0]->getStoreDataImmList().size());
     EXPECT_EQ(0u, signalEvents[0]->getSemWaitList().size());
 
     for (auto &mutableStoreRegMem : signalEvents[0]->getStoreRegMemList()) {
@@ -2351,19 +2347,15 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
         PatchWaitEventSemaphoreWait semWait{};
         semWait.commandView = NEO::EncodeSemaphore<FamilyType>::allocateSemaphoreWaitCommand(semaphore64bCmdSupported);
         whiteBoxCmdList->appendCmdsToPatch.push_back(semWait);
-
-        PatchCbEventTimestampPostSyncSemaphoreWait timestampSemWait{};
-        timestampSemWait.commandView = NEO::EncodeSemaphore<FamilyType>::allocateSemaphoreWaitCommand(semaphore64bCmdSupported);
-        whiteBoxCmdList->appendCmdsToPatch.push_back(timestampSemWait);
     }
 
     // Add a non-owning variant to verify the lambda skips it and does not crash.
     {
-        PatchCbEventTimestampClearStoreDataImm timestampClearStore{};
-        whiteBoxCmdList->appendCmdsToPatch.push_back(timestampClearStore);
+        PatchSignalEventPostSyncPipeControl signalPipeControl{};
+        whiteBoxCmdList->appendCmdsToPatch.push_back(signalPipeControl);
     }
 
-    ASSERT_EQ(7u, whiteBoxCmdList->appendCmdsToPatch.size());
+    ASSERT_EQ(6u, whiteBoxCmdList->appendCmdsToPatch.size());
 
     whiteBoxCmdList->clearMutableAppendData();
 
@@ -2401,13 +2393,9 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
         PatchWaitEventSemaphoreWait semWait{};
         ASSERT_EQ(nullptr, semWait.commandView);
         whiteBoxCmdList->appendCmdsToPatch.push_back(semWait);
-
-        PatchCbEventTimestampPostSyncSemaphoreWait timestampSemWait{};
-        ASSERT_EQ(nullptr, timestampSemWait.commandView);
-        whiteBoxCmdList->appendCmdsToPatch.push_back(timestampSemWait);
     }
 
-    ASSERT_EQ(6u, whiteBoxCmdList->appendCmdsToPatch.size());
+    ASSERT_EQ(5u, whiteBoxCmdList->appendCmdsToPatch.size());
 
     // No commandView is allocated, so no deallocator must be invoked. The call must be safe
     // (no delete of nullptr) and must still clear the container.

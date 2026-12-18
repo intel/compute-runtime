@@ -58,7 +58,6 @@ struct WhiteBox<::L0::MCL::MutableCommandListCoreFamily<gfxCoreFamily>>
     using BaseClass::mutableLoadRegisterImmCmds;
     using BaseClass::mutablePipeControlCmds;
     using BaseClass::mutableSemaphoreWaitCmds;
-    using BaseClass::mutableStoreDataImmCmds;
     using BaseClass::mutableStoreRegMemCmds;
     using BaseClass::mutableWalkerCmds;
     using BaseClass::nextAppendKernelMutable;
@@ -103,7 +102,6 @@ struct WhiteBox<::L0::MCL::MutableCommandListImp> : public ::L0::MCL::MutableCom
     using BaseClass::mutableLoadRegisterImmCmds;
     using BaseClass::mutablePipeControlCmds;
     using BaseClass::mutableSemaphoreWaitCmds;
-    using BaseClass::mutableStoreDataImmCmds;
     using BaseClass::mutableStoreRegMemCmds;
     using BaseClass::mutableWalkerCmds;
     using BaseClass::nextAppendKernelMutable;

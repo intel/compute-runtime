@@ -17,7 +17,6 @@
 #include "level_zero/core/source/mutable_cmdlist/mutable_pipe_control_hw.inl"
 #include "level_zero/core/source/mutable_cmdlist/mutable_semaphore_wait_hw.inl"
 #include "level_zero/core/source/mutable_cmdlist/mutable_semaphore_wait_hw_xe3p_and_later.inl"
-#include "level_zero/core/source/mutable_cmdlist/mutable_store_data_imm_hw.inl"
 #include "level_zero/core/source/mutable_cmdlist/mutable_store_register_mem_hw.inl"
 
 namespace L0::MCL {
@@ -29,7 +28,6 @@ template struct MutableComputeWalkerHw<Family>;
 template struct MutableLoadRegisterImmHw<Family>;
 template struct MutablePipeControlHw<Family>;
 template struct MutableSemaphoreWaitHw<Family>;
-template struct MutableStoreDataImmHw<Family>;
 template struct MutableStoreRegisterMemHw<Family>;
 
 static MutableCommandListPopulateFactory<gfxCoreFamily, MutableCommandListCoreFamily<gfxCoreFamily>> populateMutableXe3pCore;

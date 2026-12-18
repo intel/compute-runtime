@@ -17,7 +17,6 @@
 #include "level_zero/core/source/mutable_cmdlist/mutable_load_register_imm.h"
 #include "level_zero/core/source/mutable_cmdlist/mutable_pipe_control.h"
 #include "level_zero/core/source/mutable_cmdlist/mutable_semaphore_wait.h"
-#include "level_zero/core/source/mutable_cmdlist/mutable_store_data_imm.h"
 #include "level_zero/core/source/mutable_cmdlist/mutable_store_register_mem.h"
 #include "level_zero/core/source/mutable_cmdlist/mutable_variable_descriptor.h"
 #include "level_zero/core/source/mutable_cmdlist/variable.h"
@@ -243,7 +242,6 @@ struct MutableCommandListImp : public MutableCommandList {
     std::vector<std::unique_ptr<MutablePipeControl>> mutablePipeControlCmds;
     std::vector<std::unique_ptr<MutableStoreRegisterMem>> mutableStoreRegMemCmds;
     std::vector<std::unique_ptr<MutableSemaphoreWait>> mutableSemaphoreWaitCmds;
-    std::vector<std::unique_ptr<MutableStoreDataImm>> mutableStoreDataImmCmds;
     std::vector<std::unique_ptr<MutableLoadRegisterImm>> mutableLoadRegisterImmCmds;
     std::vector<std::unique_ptr<MutableKernelGroup>> mutableKernelGroups;
     std::vector<Variable *> buffersVariables;
