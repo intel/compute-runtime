@@ -5,7 +5,9 @@
  *
  */
 
+#include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/helpers/constants.h"
+#include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/test_macros/mock_method_macros.h"
 #include "shared/test/common/test_macros/test.h"
 
@@ -81,6 +83,46 @@ struct QueryAndUpdateEventStatusFixture : public OclFixture {
 };
 
 using QueryAndUpdateEventStatusTests = Test<QueryAndUpdateEventStatusFixture>;
+
+struct QueryAndUpdateOutOfOrderEventStatusFixture : public OutOfOrderQueueFixtureT<QueryAndUpdateEventStatusFixture> {
+    DebugManagerStateRestore restorer;
+};
+
+using QueryAndUpdateOutOfOrderEventStatusTests = Test<QueryAndUpdateOutOfOrderEventStatusFixture>;
+
+TEST_F(QueryAndUpdateOutOfOrderEventStatusTests, givenNotReadyEventWithCacheFlushDeferredToHostSyncWhenQueryAndUpdateThenHostIsNotSynchronized) {
+    debugManager.flags.ExperimentalLeoDeferCacheFlushForOutOfOrderEvents.set(1);
+    debugManager.flags.AllowDcFlush.set(1);
+    MockEventWithWait event{CL_COMMAND_NDRANGE_KERNEL, commandQueue};
+    ASSERT_TRUE(event.getL0Object()->isCacheFlushDeferredToHostSync());
+
+    EXPECT_EQ(CL_SUBMITTED, event.queryAndUpdateEventStatus());
+    EXPECT_EQ(0u, event.waitCalled);
+}
+
+TEST_F(QueryAndUpdateOutOfOrderEventStatusTests, givenReadyEventWithCacheFlushDeferredToHostSyncWhenQueryAndUpdateThenStatusIsCompleteOnlyAfterHostSyncSucceeds) {
+    debugManager.flags.ExperimentalLeoDeferCacheFlushForOutOfOrderEvents.set(1);
+    debugManager.flags.AllowDcFlush.set(1);
+    MockEventWithWait event{CL_COMMAND_NDRANGE_KERNEL, commandQueue};
+    event.getL0Object()->hostSignal(false);
+
+    event.waitResult = ZE_RESULT_NOT_READY;
+    EXPECT_EQ(CL_SUBMITTED, event.queryAndUpdateEventStatus());
+    EXPECT_EQ(1u, event.waitCalled);
+
+    event.waitResult = ZE_RESULT_SUCCESS;
+    EXPECT_EQ(CL_COMPLETE, event.queryAndUpdateEventStatus());
+    EXPECT_EQ(2u, event.waitCalled);
+}
+
+TEST_F(QueryAndUpdateOutOfOrderEventStatusTests, givenReadyEventWithoutCacheFlushDeferralWhenQueryAndUpdateThenStatusIsCompleteWithoutHostSync) {
+    MockEventWithWait event{CL_COMMAND_NDRANGE_KERNEL, commandQueue};
+    ASSERT_FALSE(event.getL0Object()->isCacheFlushDeferredToHostSync());
+    event.getL0Object()->hostSignal(false);
+
+    EXPECT_EQ(CL_COMPLETE, event.queryAndUpdateEventStatus());
+    EXPECT_EQ(0u, event.waitCalled);
+}
 
 TEST_F(QueryAndUpdateEventStatusTests, givenEventNotReadyWhenQueryAndUpdateThenStatusRemainsSubmitted) {
     MockEventWithWait event{CL_COMMAND_NDRANGE_KERNEL, commandQueue};

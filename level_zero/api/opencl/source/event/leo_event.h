@@ -172,6 +172,7 @@ class Event : public BaseObject<_cl_event> {
     void updateCommandType(cl_command_type newType) { this->commandType = newType; }
     cl_command_type getCommandType() const { return this->commandType; }
     bool isUserEvent() const { return this->cmdQueue == nullptr; }
+    bool isPendingOutsideOf(const CommandQueue *commandQueue) const;
     Context *getContext() const { return this->context; }
 
     GlArbSyncEvent *getGlArbSyncEvent() const { return this->arbEvent.get(); }

@@ -24,6 +24,15 @@ struct ProfilingQueueFixtureT : public BaseFixture {
     }
 };
 
+inline constexpr cl_queue_properties outOfOrderQueueProperties[] = {CL_QUEUE_PROPERTIES, CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE, 0};
+
+template <typename BaseFixture>
+struct OutOfOrderQueueFixtureT : public BaseFixture {
+    OutOfOrderQueueFixtureT() {
+        this->queueProperties = outOfOrderQueueProperties;
+    }
+};
+
 struct OclFixture : public L0::ult::DeviceFixture {
     void setUp();
     void tearDown();

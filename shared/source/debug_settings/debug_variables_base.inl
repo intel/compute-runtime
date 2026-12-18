@@ -730,6 +730,7 @@ DECLARE_DEBUG_VARIABLE(int32_t, ExperimentalEnableCustomLocalMemoryAlignment, 0,
 DECLARE_DEBUG_VARIABLE(int32_t, ExperimentalEnableDeviceAllocationCache, -1, "Experimentally enable device usm allocation cache. Use X% of device memory.")
 DECLARE_DEBUG_VARIABLE(int32_t, RecycledDeviceMemoryReleaseTimeoutMs, -1, "-1: default (100 ms), >=0: time in ms a failed device allocation waits for pending work on recycled device memory before it returns out of memory")
 DECLARE_DEBUG_VARIABLE(int32_t, ExperimentalEnableImageAllocationCache, -1, "Reuse graphics allocations of destroyed Level Zero images for new images with identical layout. -1: default (enabled when device USM allocation reuse is supported and a reuse cleaner is available), 0: disabled, 1: enabled")
+DECLARE_DEBUG_VARIABLE(int32_t, ExperimentalLeoDeferCacheFlushForOutOfOrderEvents, -1, "-1: default - disabled, 0: disabled, 1: enabled, Events of LEO out-of-order queues are signaled without a cache flush and the cache flush is done when the host synchronizes with the event")
 DECLARE_DEBUG_VARIABLE(int32_t, ExperimentalEnableHostAllocationCache, -1, "Experimentally enable host usm allocation cache. Use X% of shared system memory.")
 DECLARE_DEBUG_VARIABLE(int32_t, ExperimentalEnableSharedAllocationCache, -1, "Experimentally enable shared usm allocation cache. Use X% of device memory.")
 DECLARE_DEBUG_VARIABLE(int32_t, ExperimentalUSMAllocationReuseCleaner, -1, "Enable usm allocation reuse cleaner. -1: default, 0: disable, 1:enable")

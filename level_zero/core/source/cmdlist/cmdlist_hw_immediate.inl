@@ -632,6 +632,10 @@ inline ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::executeCommand
     }
 
     auto lockCSR = outerLock != nullptr ? std::move(*outerLock) : csr->obtainUniqueOwnership();
+    if (this->flushTagUpdateBeforeNextSubmission) {
+        this->flushTagUpdateBeforeNextSubmission = false;
+        csr->flushTagUpdateIfRequired();
+    }
 
     std::unique_lock<std::mutex> lockForIndirect;
 
@@ -1016,22 +1020,6 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendBarrier(ze_even
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
-void CommandListCoreFamilyImmediate<gfxCoreFamily>::programCrossEngineTaskCountWait(NEO::CommandStreamReceiver *waitedCsr, TaskCountType taskCountToWait) {
-    using COMPARE_OPERATION = typename GfxFamily::MI_SEMAPHORE_WAIT::COMPARE_OPERATION;
-
-    waitedCsr->flushTagUpdateIfRequired(taskCountToWait);
-
-    this->commandContainer.addToResidencyContainer(waitedCsr->getTagAllocation());
-
-    const bool useSemaphore64bCmd = this->device->getDeviceInfo().semaphore64bCmdSupport;
-    NEO::EncodeSemaphore<GfxFamily>::addMiSemaphoreWaitCommand(*this->commandContainer.getCommandStream(),
-                                                               waitedCsr->getTagAllocation()->getGpuAddress(),
-                                                               taskCountToWait,
-                                                               COMPARE_OPERATION::COMPARE_OPERATION_SAD_GREATER_THAN_OR_EQUAL_SDD,
-                                                               false, false, false, false, useSemaphore64bCmd, nullptr);
-}
-
-template <GFXCORE_FAMILY gfxCoreFamily>
 ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendBarrierWithCopyOffloadSynchronization(ze_event_handle_t hSignalEvent, uint32_t numWaitEvents,
                                                                                                        ze_event_handle_t *phWaitEvents, CmdListWaitEventParameters &waitEventsParameters, bool isStallingOperation) {
     auto copyOffloadQueue = this->cmdQImmediateCopyOffload[DualStreamCopyOffload::copyOffloadReadIndex];
@@ -1039,7 +1027,7 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendBarrierWithCopy
     const auto copyOffloadTaskCount = copyOffloadQueue->getTaskCount();
 
     if (copyOffloadTaskCount > 0) {
-        programCrossEngineTaskCountWait(copyOffloadCsr, copyOffloadTaskCount);
+        this->programCrossEngineTaskCountWait(copyOffloadCsr, copyOffloadTaskCount);
     }
 
     CmdListSignalEventParameters signalEventParameters{
@@ -1060,7 +1048,7 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendBarrierWithCopy
     auto taskCount = this->cmdQImmediate->getTaskCount();
 
     if (taskCount > 0) {
-        programCrossEngineTaskCountWait(csr, taskCount);
+        this->programCrossEngineTaskCountWait(csr, taskCount);
     }
 
     this->dependenciesPresent = true;

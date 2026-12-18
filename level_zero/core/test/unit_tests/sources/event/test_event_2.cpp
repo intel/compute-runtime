@@ -560,6 +560,7 @@ HWTEST_F(EventContextGroupTests, givenKmdWaitStrategyAndInfiniteTimeoutWhenHostS
     EXPECT_EQ(1u, secondaryCsrPtr->waitForTaskCountWithKmdNotifyInputParams[0].flushStampToWait);
     EXPECT_FALSE(secondaryCsrPtr->waitForTaskCountWithKmdNotifyInputParams[0].useQuickKmdSleep);
     EXPECT_EQ(NEO::QueueThrottle::LOW, secondaryCsrPtr->waitForTaskCountWithKmdNotifyInputParams[0].throttle);
+    EXPECT_EQ(1u, secondaryCsrPtr->peekHostObservedCompletedTaskCount());
 }
 
 HWTEST_F(EventContextGroupTests, givenKmdWaitStrategyAndShortFiniteTimeoutWhenHostSynchronizeRequiresCacheFlushThenKmdWaitIsNotUsed) {
@@ -771,6 +772,109 @@ HWTEST_F(EventContextGroupTests, givenNullCsrForCacheFlushWhenHostSynchronizeReq
 
     EXPECT_TRUE(defaultCsr->flushTagUpdateCalled);
     EXPECT_FALSE(defaultCsr->waitForTaskCountCalled);
+}
+
+HWTEST_F(EventContextGroupTests, givenRegularEventWhenHostSynchronizeThenCacheFlushIsSubmittedOnlyWhenCacheFlushIsDeferredToHostSync) {
+    if (!event->isDcFlushAllowed) {
+        GTEST_SKIP();
+    }
+    ASSERT_FALSE(event->isCounterBased());
+
+    auto defaultCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(neoDevice->getDefaultEngine().commandStreamReceiver);
+    ASSERT_NE(nullptr, defaultCsr);
+    defaultCsr->callFlushTagUpdate = false;
+    event->setCsrForCacheFlush(nullptr);
+    *static_cast<uint32_t *>(event->getHostAddress()) = Event::STATE_SIGNALED;
+
+    for (const bool deferred : {false, true}) {
+        defaultCsr->taskCount = 1;
+        defaultCsr->latestFlushedTaskCount = 0;
+        defaultCsr->flushTagUpdateCalled = false;
+        event->setCleanupTaskCount(defaultCsr, 1);
+        event->setCacheFlushDeferredToHostSync(deferred);
+
+        EXPECT_EQ(ZE_RESULT_SUCCESS, event->hostSynchronize(0));
+        EXPECT_EQ(deferred, defaultCsr->flushTagUpdateCalled);
+    }
+}
+
+HWTEST_F(EventContextGroupTests, givenCacheFlushDeferredToHostSyncWhenHostSynchronizeWithFiniteTimeoutThenNotReadyIsReturnedWithoutBlockingUntilCacheFlushTaskCountIsReached) {
+    if (!event->isDcFlushAllowed) {
+        GTEST_SKIP();
+    }
+
+    auto defaultCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(neoDevice->getDefaultEngine().commandStreamReceiver);
+    ASSERT_NE(nullptr, defaultCsr);
+    constexpr TaskCountType flushedTaskCount = 3;
+    defaultCsr->taskCount = flushedTaskCount;
+    defaultCsr->latestFlushedTaskCount = flushedTaskCount;
+    defaultCsr->waitForTaskCountCalled = false;
+    event->setCsrForCacheFlush(nullptr);
+    event->setCleanupTaskCount(defaultCsr, flushedTaskCount);
+    event->setCacheFlushDeferredToHostSync(true);
+    *static_cast<uint32_t *>(event->getHostAddress()) = Event::STATE_SIGNALED;
+
+    defaultCsr->testTaskCountReadyReturnValue = false;
+    EXPECT_EQ(ZE_RESULT_NOT_READY, event->hostSynchronize(0));
+    EXPECT_FALSE(defaultCsr->waitForTaskCountCalled);
+    EXPECT_EQ(0u, defaultCsr->peekHostObservedCompletedTaskCount());
+
+    defaultCsr->testTaskCountReadyReturnValue = true;
+    defaultCsr->waitForTaskCountReturnValue = NEO::WaitStatus::notReady;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, event->hostSynchronize(0));
+    EXPECT_EQ(0u, defaultCsr->peekHostObservedCompletedTaskCount());
+
+    defaultCsr->waitForTaskCountReturnValue = NEO::WaitStatus::gpuHang;
+    EXPECT_EQ(ZE_RESULT_ERROR_DEVICE_LOST, event->hostSynchronize(0));
+    EXPECT_EQ(flushedTaskCount, defaultCsr->latestWaitForTaskCountValue);
+    EXPECT_EQ(0u, defaultCsr->peekHostObservedCompletedTaskCount());
+
+    defaultCsr->waitForTaskCountReturnValue = NEO::WaitStatus::ready;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, event->hostSynchronize(0));
+    EXPECT_EQ(flushedTaskCount, defaultCsr->peekHostObservedCompletedTaskCount());
+
+    defaultCsr->testTaskCountReadyReturnValue = false;
+    defaultCsr->waitForTaskCountCalled = false;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, event->hostSynchronize(std::numeric_limits<uint64_t>::max()));
+    EXPECT_TRUE(defaultCsr->waitForTaskCountCalled);
+}
+
+HWTEST_F(EventContextGroupTests, givenCacheFlushDeferredToHostSyncAndEventNotSignaledBySubmissionWhenHostSynchronizeThenTagUpdateIsFlushedOnlyIfAnotherCsrSignaledEvent) {
+    if (!event->isDcFlushAllowed) {
+        GTEST_SKIP();
+    }
+
+    auto defaultCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(neoDevice->getDefaultEngine().commandStreamReceiver);
+    ASSERT_NE(nullptr, defaultCsr);
+    MockCommandStreamReceiver otherCsr(*neoDevice->getExecutionEnvironment(), 0, neoDevice->getDeviceBitfield());
+    defaultCsr->callFlushTagUpdate = false;
+    event->setCsrForCacheFlush(nullptr);
+    event->setCacheFlushDeferredToHostSync(true);
+    *static_cast<uint32_t *>(event->getHostAddress()) = Event::STATE_SIGNALED;
+
+    for (auto signalingCsr : {static_cast<NEO::CommandStreamReceiver *>(nullptr), static_cast<NEO::CommandStreamReceiver *>(&otherCsr)}) {
+        defaultCsr->taskCount = 2;
+        defaultCsr->latestFlushedTaskCount = 1;
+        defaultCsr->flushTagUpdateCalled = false;
+        event->clearCleanupTaskCounts();
+        if (signalingCsr != nullptr) {
+            event->setCleanupTaskCount(signalingCsr, 1);
+        }
+
+        event->hostSynchronize(0);
+        EXPECT_EQ(signalingCsr != nullptr, defaultCsr->flushTagUpdateCalled);
+    }
+}
+
+TEST_F(EventTests, givenRegularEventWithSignalScopeWhenCacheFlushIsDeferredToHostSyncThenFlushIsNotRequiredForSignal) {
+    eventDesc.signal = ZE_EVENT_SCOPE_FLAG_HOST | ZE_EVENT_SCOPE_FLAG_DEVICE;
+    ze_result_t result;
+    auto event = zeUniquePtr(whiteboxCast(getHelper<L0GfxCoreHelper>().createEvent(eventPool.get(), &eventDesc, device, result)));
+    ASSERT_NE(nullptr, event);
+    EXPECT_TRUE(event->isFlushRequiredForSignal());
+
+    event->setCacheFlushDeferredToHostSync(true);
+    EXPECT_FALSE(event->isFlushRequiredForSignal());
 }
 
 HWTEST_F(EventTests, givenRegularEventWhenCallingResetAdditionalTimestampNodeMultipleTimesWithTagAllocatorThenTagAddedToAdditionalTimestampNodeVectorOnce) {

@@ -8,6 +8,7 @@
 #include "level_zero/api/opencl/source/event/leo_event.h"
 
 #include "shared/source/command_stream/command_stream_receiver.h"
+#include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/device/device.h"
 #include "shared/source/helpers/constants.h"
 #include "shared/source/helpers/debug_helpers.h"
@@ -16,6 +17,7 @@
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/os_interface/os_time.h"
 #include "shared/source/os_interface/performance_counters.h"
+#include "shared/source/os_interface/product_helper.h"
 #include "shared/source/utilities/perf_counter.h"
 #include "shared/source/utilities/tag_allocator.h"
 
@@ -46,7 +48,10 @@ Event::Event(cl_command_type commandType, NEO::LEO::CommandQueue *commandQueue) 
 
     if (commandQueue->isOutOfOrder()) {
         this->backing = profiling ? EventBacking::regularTimestamp : EventBacking::regular;
-        this->eventHandle = this->context->obtainRegularEvent(profiling);
+        const bool deferCacheFlushToHostSync = (NEO::debugManager.flags.ExperimentalLeoDeferCacheFlushForOutOfOrderEvents.get() == 1) &&
+                                               this->context->isSingleDeviceContext() &&
+                                               commandQueue->getDevice()->getDevice().getProductHelper().isDcFlushAllowed();
+        this->eventHandle = this->context->obtainRegularEvent(profiling, deferCacheFlushToHostSync);
     } else {
         auto l0CmdList = commandQueue->getL0Object();
         auto deviceHandle = l0CmdList->getDevice();
@@ -68,7 +73,7 @@ Event::Event(cl_command_type commandType, NEO::LEO::CommandQueue *commandQueue) 
 Event::Event(NEO::LEO::Context *context) : commandType(CL_COMMAND_USER), backing(EventBacking::regular), context(context) {
     UNRECOVERABLE_IF(!context);
     context->incRefInternal();
-    this->eventHandle = context->obtainRegularEvent(false);
+    this->eventHandle = context->obtainRegularEvent(false, false);
 }
 
 namespace {
@@ -216,6 +221,13 @@ ze_result_t Event::wait(uint64_t timeout) {
     return zeEventHostSynchronize(this->eventHandle, timeout);
 }
 
+bool Event::isPendingOutsideOf(const CommandQueue *commandQueue) const {
+    if ((this->cmdQueue == commandQueue) || (this->peekExecutionStatus() <= CL_COMPLETE)) {
+        return false;
+    }
+    return this->isUserEvent() || (zeEventQueryStatus(this->eventHandle) != ZE_RESULT_SUCCESS);
+}
+
 ze_result_t Event::signal(cl_int executionStatus) {
     auto ret = zeEventHostSignal(this->eventHandle);
     if (ret == ZE_RESULT_SUCCESS) {
@@ -301,6 +313,10 @@ cl_int Event::queryAndUpdateEventStatus() {
     }
 
     if (zeEventQueryStatus(this->eventHandle) != ZE_RESULT_SUCCESS) {
+        return this->eventStatus.load();
+    }
+
+    if (this->getL0Object()->isCacheFlushDeferredToHostSync() && (this->wait(0) != ZE_RESULT_SUCCESS)) {
         return this->eventStatus.load();
     }
 

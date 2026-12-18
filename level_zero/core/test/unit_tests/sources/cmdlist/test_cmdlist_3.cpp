@@ -716,6 +716,111 @@ HWTEST_F(CommandListCreateTests, givenCommandListWhenMemoryCopyRegionHasEmptyReg
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
 }
 
+HWTEST_F(CommandListCreateTests, givenFlushTagUpdateBeforeNextSubmissionWhenImmediateCommandListSubmitsThenTagUpdateIsFlushedOnlyForThatSubmission) {
+    const ze_command_queue_desc_t desc = {};
+    ze_result_t result = ZE_RESULT_SUCCESS;
+    std::unique_ptr<L0::CommandList> commandList(CommandList::createImmediate(device, &desc, false, NEO::EngineGroupType::renderCompute, result));
+    ASSERT_NE(nullptr, commandList);
+    auto whiteBoxCmdList = CommandList::whiteboxCast(commandList.get());
+    auto ultCsr = static_cast<NEO::UltCommandStreamReceiver<FamilyType> *>(whiteBoxCmdList->cmdQImmediate->getCsr());
+    ultCsr->callFlushTagUpdate = false;
+
+    void *srcBuffer = reinterpret_cast<void *>(0x1234);
+    void *dstBuffer = reinterpret_cast<void *>(0x2345);
+    ze_copy_region_t region = {0U, 0U, 0U, 16U, 16U, 0U};
+    for (const bool flushRequested : {false, true, false}) {
+        commandList->setFlushTagUpdateBeforeNextSubmission(flushRequested);
+        ultCsr->latestFlushedTaskCount = 0;
+        ultCsr->flushTagUpdateCalled = false;
+
+        EXPECT_EQ(ZE_RESULT_SUCCESS, commandList->appendMemoryCopyRegion(dstBuffer, &region, 16, 0, srcBuffer, &region, 16, 0, nullptr, 0, nullptr, copyParams));
+        EXPECT_EQ(flushRequested, ultCsr->flushTagUpdateCalled);
+        EXPECT_FALSE(whiteBoxCmdList->flushTagUpdateBeforeNextSubmission);
+    }
+}
+
+HWTEST_F(CommandListCreateTests, givenEventWithCacheFlushDeferredToHostSyncWhenImmediateCommandListOnAnotherCsrWaitsOnItThenCacheFlushOfSignalingCsrIsWaitedFor) {
+    using MI_SEMAPHORE_WAIT = typename FamilyType::MI_SEMAPHORE_WAIT;
+    if (!device->getProductHelper().isDcFlushAllowed()) {
+        GTEST_SKIP();
+    }
+
+    const ze_command_queue_desc_t desc = {};
+    ze_result_t result = ZE_RESULT_SUCCESS;
+    std::unique_ptr<L0::CommandList> commandList(CommandList::createImmediate(device, &desc, true, NEO::EngineGroupType::renderCompute, result));
+    ASSERT_NE(nullptr, commandList);
+    std::unique_ptr<L0::CommandList> regularCommandList(CommandList::create(device, NEO::EngineGroupType::renderCompute, 0u, result, false));
+    ASSERT_NE(nullptr, regularCommandList);
+    auto whiteBoxCmdList = CommandList::whiteboxCast(commandList.get());
+    auto waitingCsr = whiteBoxCmdList->cmdQImmediate->getCsr();
+    auto signalingCsr = static_cast<NEO::UltCommandStreamReceiver<FamilyType> *>(neoDevice->getDefaultEngine().commandStreamReceiver);
+    ASSERT_NE(waitingCsr, signalingCsr);
+    signalingCsr->callFlushTagUpdate = false;
+
+    ze_event_pool_desc_t eventPoolDesc = {};
+    eventPoolDesc.count = 1;
+    auto eventPool = std::unique_ptr<L0::EventPool>(L0::EventPool::create(driverHandle.get(), context, 0, nullptr, &eventPoolDesc, result));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, result);
+    ze_event_desc_t eventDesc = {};
+    auto event = std::unique_ptr<L0::Event>(L0::Event::create<typename FamilyType::TimestampPacketType>(eventPool.get(), &eventDesc, device, result));
+    ASSERT_NE(nullptr, event);
+    auto eventHandle = event->toHandle();
+    constexpr TaskCountType signalTaskCount = 5;
+
+    struct Case {
+        NEO::CommandStreamReceiver *csrForCacheFlush;
+        bool deferred;
+        bool completed;
+        bool hasCleanupTaskCount;
+        bool immediate;
+        bool expectedTagWait;
+    };
+    const Case cases[] = {
+        {signalingCsr, true, false, true, true, true},
+        {signalingCsr, true, true, true, true, true},
+        {signalingCsr, false, false, true, true, false},
+        {waitingCsr, true, false, true, true, false},
+        {signalingCsr, true, false, false, true, false},
+        {signalingCsr, true, false, true, false, false},
+    };
+    for (const auto &testCase : cases) {
+        event->resetCompletionStatus();
+        if (testCase.completed) {
+            event->setIsCompleted();
+        }
+        event->setCacheFlushDeferredToHostSync(testCase.deferred);
+        event->setCsrForCacheFlush(testCase.csrForCacheFlush);
+        event->clearCleanupTaskCounts();
+        if (testCase.hasCleanupTaskCount) {
+            event->setCleanupTaskCount(testCase.csrForCacheFlush, signalTaskCount);
+        }
+        signalingCsr->taskCount = signalTaskCount;
+        signalingCsr->latestFlushedTaskCount = 0;
+        signalingCsr->flushTagUpdateCalled = false;
+
+        auto waitingCommandList = testCase.immediate ? commandList.get() : regularCommandList.get();
+        auto commandStream = CommandList::whiteboxCast(waitingCommandList)->commandContainer.getCommandStream();
+        const auto usedBefore = commandStream->getUsed();
+        EXPECT_EQ(ZE_RESULT_SUCCESS, zeCommandListAppendWaitOnEvents(waitingCommandList->toHandle(), 1, &eventHandle));
+
+        GenCmdList cmdList;
+        ASSERT_TRUE(FamilyType::Parse::parseCommandBuffer(cmdList, ptrOffset(commandStream->getCpuBase(), usedBefore), commandStream->getUsed() - usedBefore));
+        const auto tagGpuAddress = signalingCsr->getTagAllocation()->getGpuAddress();
+        auto semaphores = findAll<MI_SEMAPHORE_WAIT *>(cmdList.begin(), cmdList.end());
+        const bool tagWaitFound = std::any_of(semaphores.begin(), semaphores.end(), [&](auto it) {
+            auto semaphore = genCmdCast<MI_SEMAPHORE_WAIT *>(*it);
+            return (semaphore->getSemaphoreGraphicsAddress() == tagGpuAddress) && (semaphore->getSemaphoreDataDword() == signalTaskCount);
+        });
+        EXPECT_EQ(testCase.expectedTagWait, tagWaitFound);
+        EXPECT_EQ(testCase.expectedTagWait, signalingCsr->flushTagUpdateCalled);
+        if (testCase.expectedTagWait) {
+            EXPECT_EQ(1u, semaphores.size());
+        } else {
+            EXPECT_NE(0u, semaphores.size());
+        }
+    }
+}
+
 HWTEST_F(CommandListCreateTests, givenImmediateCommandListWhenMemoryCopyRegionWithSignalAndWaitEventsUsingRenderEngineThenSuccessIsReturned) {
     const ze_command_queue_desc_t desc = {};
     bool internalEngine = true;

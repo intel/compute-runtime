@@ -288,6 +288,13 @@ struct Event : _ze_event_handle_t {
     NEO::CommandStreamReceiver *getCsrForCacheFlush() const {
         return this->csrForCacheFlush;
     }
+    NEO::CommandStreamReceiver *getCsrForCrossCsrCacheFlushWait(const NEO::CommandStreamReceiver *waitingCsr, TaskCountType &signalTaskCount) const {
+        if (!this->cacheFlushDeferredToHostSync || (this->csrForCacheFlush == nullptr) || (this->csrForCacheFlush == waitingCsr) ||
+            !this->getCleanupTaskCount(this->csrForCacheFlush, signalTaskCount)) {
+            return nullptr;
+        }
+        return this->csrForCacheFlush;
+    }
 
     void resetCompletionStatus() {
         if (this->isCompleted.load() != HOST_CACHING_DISABLED_PERMANENT) {
@@ -346,7 +353,7 @@ struct Event : _ze_event_handle_t {
     void updateInOrdeState(NEO::InOrderExecEventHelper &input);
     bool isCounterBased() const { return ((counterBasedMode == CounterBasedMode::explicitlyEnabled) || (counterBasedMode == CounterBasedMode::implicitlyEnabled)); }
     bool isCounterBasedExplicitlyEnabled() const { return (counterBasedMode == CounterBasedMode::explicitlyEnabled); }
-    bool isFlushRequiredForSignal() const { return !isCounterBased() && isSignalScope(); }
+    bool isFlushRequiredForSignal() const { return !isCounterBased() && isSignalScope() && !cacheFlushDeferredToHostSync; }
     void enableCounterBasedMode(bool apiRequest, uint32_t flags);
     void disableImplicitCounterBasedMode();
     uint64_t getInOrderExecBaseSignalValue() const;
@@ -418,6 +425,13 @@ struct Event : _ze_event_handle_t {
 
     void setDualCopyOffload(bool value) {
         this->isDualCopyOffloadEvent = value;
+    }
+
+    void setCacheFlushDeferredToHostSync(bool value) {
+        this->cacheFlushDeferredToHostSync = value;
+    }
+    bool isCacheFlushDeferredToHostSync() const {
+        return this->cacheFlushDeferredToHostSync;
     }
 
     ze_result_t getCounterBasedFlags(ze_event_counter_based_flags_t *pFlags) const;
@@ -560,6 +574,7 @@ struct Event : _ze_event_handle_t {
     bool cbEventWithProfiling = false;
     bool externalEvent = false;
     bool isDualCopyOffloadEvent = false;
+    bool cacheFlushDeferredToHostSync = false;
     bool isSignalledAsGraphInternalEvent = false;
     bool apiRequiredGraphExternalEvent = false;
     bool graphExternalSignalRecorded = false;

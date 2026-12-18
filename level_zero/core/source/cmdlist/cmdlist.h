@@ -690,6 +690,7 @@ struct CommandList : _ze_command_list_handle_t {
     }
 
     void setPatchingPreamble(bool patching);
+    void setFlushTagUpdateBeforeNextSubmission(bool value) { this->flushTagUpdateBeforeNextSubmission = value; }
 
     uint32_t getActiveScratchPatchElements() const {
         return activeScratchPatchElements;
@@ -981,6 +982,7 @@ struct CommandList : _ze_command_list_handle_t {
     uint8_t powerHint = 0u;
     bool isSyncModeQueue = false;
     bool isTbxMode = false;
+    bool flushTagUpdateBeforeNextSubmission = false;
     bool csrReassignmentAllowed = false;
     bool commandListSLMEnabled = false;
     bool requiresQueueUncachedMocs = false;

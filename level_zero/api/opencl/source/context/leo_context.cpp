@@ -27,6 +27,7 @@
 #include "level_zero/core/source/cmdlist/cmdlist.h"
 #include "level_zero/core/source/context/context.h"
 #include "level_zero/core/source/driver/driver_handle.h"
+#include "level_zero/core/source/event/event.h"
 #include "level_zero/core/source/image/image.h"
 #include <level_zero/ze_api.h>
 
@@ -455,8 +456,12 @@ cl_int Context::getSupportedImageFormats(
     return CL_SUCCESS;
 }
 
-ze_event_handle_t Context::obtainRegularEvent(bool timestamp) {
-    return this->regularEventsManager->obtainEvent(timestamp);
+ze_event_handle_t Context::obtainRegularEvent(bool timestamp, bool deferCacheFlushToHostSync) {
+    auto event = this->regularEventsManager->obtainEvent(timestamp);
+    if (event != nullptr) {
+        L0::Event::fromHandle(event)->setCacheFlushDeferredToHostSync(deferCacheFlushToHostSync);
+    }
+    return event;
 }
 
 void Context::returnRegularEvent(ze_event_handle_t event, bool timestamp) {

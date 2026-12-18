@@ -75,7 +75,7 @@ class Context : public BaseObject<_cl_context> {
         cl_image_format *imageFormats,
         cl_uint *numImageFormatsReturned);
 
-    ze_event_handle_t obtainRegularEvent(bool timestamp);
+    ze_event_handle_t obtainRegularEvent(bool timestamp, bool deferCacheFlushToHostSync);
     void returnRegularEvent(ze_event_handle_t event, bool timestamp);
     void returnUnsubmittedRegularEvent(ze_event_handle_t event, bool timestamp);
 

@@ -446,6 +446,7 @@ NEO::WaitStatus EventImp<TagSizeT>::tryKmdWaitForHostSynchronize(NEO::CommandStr
                                                                                              NEO::QueueThrottle::LOW,
                                                                                              timeoutNanoseconds);
     if ((waitStatus == NEO::WaitStatus::ready) && cacheFlushTaskCount) {
+        csrForTaskCountWait->updateHostObservedCompletedTaskCount(taskCountToWait);
         taskCountWaitedForCacheFlush = true;
         taskCountToWaitForCacheFlush = 0;
     }
@@ -1062,12 +1063,16 @@ ze_result_t EventImp<TagSizeT>::hostSynchronize(uint64_t timeout) {
                 ret = queryStatus(elapsedTimeSinceWaitStartUs, timeout != 0);
             }
         }
-        if (ret == ZE_RESULT_SUCCESS) {
-            if (cacheFlushRequiredForHostSync && !taskCountWaitedForCacheFlush) {
-                if (secondaryContextsSupported || !isUsableTaskCount(taskCountToWaitForCacheFlush)) {
-                    taskCountToWaitForCacheFlush = flushTagUpdateForHostSync(*csrForCacheFlush);
-                }
+        if ((ret == ZE_RESULT_SUCCESS) && cacheFlushRequiredForHostSync && !taskCountWaitedForCacheFlush) {
+            if (secondaryContextsSupported || !isUsableTaskCount(taskCountToWaitForCacheFlush)) {
+                taskCountToWaitForCacheFlush = flushTagUpdateForHostSync(*csrForCacheFlush);
             }
+        }
+        if ((ret == ZE_RESULT_SUCCESS) && this->cacheFlushDeferredToHostSync && (timeout != std::numeric_limits<uint64_t>::max()) &&
+            isUsableTaskCount(taskCountToWaitForCacheFlush) && !csrForCacheFlush->testTaskCountReady(csrForCacheFlush->getTagAddress(), taskCountToWaitForCacheFlush)) {
+            ret = ZE_RESULT_NOT_READY;
+        }
+        if (ret == ZE_RESULT_SUCCESS) {
             if (this->getKernelWithPrintfDeviceMutex() != nullptr) {
                 std::lock_guard<std::mutex> lock(*this->getKernelWithPrintfDeviceMutex());
                 if (!this->getKernelForPrintf().expired()) {
@@ -1086,7 +1091,13 @@ ze_result_t EventImp<TagSizeT>::hostSynchronize(uint64_t timeout) {
                 }
             }
             if (isUsableTaskCount(taskCountToWaitForCacheFlush)) {
-                csrForCacheFlush->waitForTaskCount(taskCountToWaitForCacheFlush);
+                const auto cacheFlushWaitStatus = csrForCacheFlush->waitForTaskCount(taskCountToWaitForCacheFlush);
+                if (cacheFlushWaitStatus == NEO::WaitStatus::gpuHang) {
+                    return ZE_RESULT_ERROR_DEVICE_LOST;
+                }
+                if (cacheFlushWaitStatus == NEO::WaitStatus::ready) {
+                    csrForCacheFlush->updateHostObservedCompletedTaskCount(taskCountToWaitForCacheFlush);
+                }
             }
             return ret;
         }
@@ -1493,6 +1504,9 @@ template <typename TagSizeT>
 TaskCountType EventImp<TagSizeT>::flushTagUpdateForHostSync(NEO::CommandStreamReceiver &csrForCacheFlush) const {
     TaskCountType signalTaskCount = 0;
     if (!this->getCleanupTaskCount(&csrForCacheFlush, signalTaskCount)) {
+        if (this->cacheFlushDeferredToHostSync && (this->cleanupCsr == nullptr)) {
+            return 0;
+        }
         return csrForCacheFlush.flushTagUpdateIfRequired();
     }
 
@@ -1516,7 +1530,7 @@ bool EventImp<TagSizeT>::isCacheFlushRequiredForHostSync() const {
     if (!isDcFlushAllowed) {
         return false;
     }
-    if (isDualCopyOffloadEvent) {
+    if (isDualCopyOffloadEvent || cacheFlushDeferredToHostSync) {
         return true;
     }
 

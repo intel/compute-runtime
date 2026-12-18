@@ -4429,6 +4429,15 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendWaitOnEvents(uint32_t nu
             return ZE_RESULT_ERROR_INVALID_ARGUMENT;
         }
 
+        if (event->isCacheFlushDeferredToHostSync() && isImmediateType()) {
+            TaskCountType signalTaskCount = 0;
+            if (auto deferredCacheFlushCsr = event->getCsrForCrossCsrCacheFlushWait(getCsr(dualStreamCopyOffload), signalTaskCount)) {
+                programCrossEngineTaskCountWait(deferredCacheFlushCsr, signalTaskCount);
+                this->externalDependencyProgrammed = true;
+                continue;
+            }
+        }
+
         bool noopSkippedData = false;
         if (event->isCounterBased()) {
             if (event->getInOrderExecEventHelper().is2WayIpcSharingEnabled()) {
@@ -5905,6 +5914,22 @@ void CommandListCoreFamily<gfxCoreFamily>::dispatchEventRemainingPacketsPostSync
         constexpr bool appendLastPipeControl = false;
         dispatchPostSyncCommands(remainingPacketsOperation, eventAddress, nullptr, Event::STATE_SIGNALED, appendLastPipeControl, event->isSignalScope(), false, copyOperation);
     }
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
+void CommandListCoreFamily<gfxCoreFamily>::programCrossEngineTaskCountWait(NEO::CommandStreamReceiver *waitedCsr, TaskCountType taskCountToWait) {
+    using COMPARE_OPERATION = typename GfxFamily::MI_SEMAPHORE_WAIT::COMPARE_OPERATION;
+
+    waitedCsr->flushTagUpdateIfRequired(taskCountToWait);
+
+    this->commandContainer.addToResidencyContainer(waitedCsr->getTagAllocation());
+
+    const bool useSemaphore64bCmd = this->device->getDeviceInfo().semaphore64bCmdSupport;
+    NEO::EncodeSemaphore<GfxFamily>::addMiSemaphoreWaitCommand(*this->commandContainer.getCommandStream(),
+                                                               waitedCsr->getTagAllocation()->getGpuAddress(),
+                                                               taskCountToWait,
+                                                               COMPARE_OPERATION::COMPARE_OPERATION_SAD_GREATER_THAN_OR_EQUAL_SDD,
+                                                               false, false, false, false, useSemaphore64bCmd, nullptr);
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>

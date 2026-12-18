@@ -334,6 +334,7 @@ struct AppendKernelTestInput {
     uint32_t packetOffsetMul = 1;
 
     bool useFirstEventPacketAddress = false;
+    bool cacheFlushDeferredToHostSync = false;
 };
 
 template <uint32_t multiTile>
@@ -384,6 +385,7 @@ struct CommandListAppendLaunchKernelCompactL3FlushEventFixture : public ModuleFi
         auto eventPool = std::unique_ptr<L0::EventPool>(L0::EventPool::create(input.driver, input.context, 0, nullptr, &eventPoolDesc, result));
         EXPECT_EQ(ZE_RESULT_SUCCESS, result);
         auto event = std::unique_ptr<L0::Event>(L0::Event::create<typename FamilyType::TimestampPacketType>(eventPool.get(), &eventDesc, input.device, result));
+        event->setCacheFlushDeferredToHostSync(input.cacheFlushDeferredToHostSync);
 
         uint64_t firstKernelEventAddress = arg.postSyncAddressZero ? 0 : event->getGpuAddress(input.device);
 
@@ -479,6 +481,25 @@ HWTEST2_F(CommandListAppendLaunchKernelCompactL3FlushEnabledTest,
 
     input.eventPoolFlags = 0;
     input.useFirstEventPacketAddress = true;
+
+    testAppendLaunchKernelAndL3Flush<FamilyType::gfxCoreFamily>(input, arg);
+}
+
+HWTEST2_F(CommandListAppendLaunchKernelCompactL3FlushEnabledTest,
+          givenAppendKernelWithSignalScopeImmediateEventWithCacheFlushDeferredToHostSyncThenExpectWalkerPostsyncAndNoDcFlushPipeControl,
+          IsAtLeastXeCore) {
+    if (!device->getProductHelper().isDcFlushAllowed()) {
+        GTEST_SKIP();
+    }
+    arg.expectedPacketsInUse = 1;
+    arg.expectedPostSyncPipeControls = 0;
+    arg.expectedWalkerPostSyncOp = 1;
+    arg.postSyncAddressZero = false;
+    arg.expectDcFlush = 0;
+
+    input.eventPoolFlags = 0;
+    input.useFirstEventPacketAddress = true;
+    input.cacheFlushDeferredToHostSync = true;
 
     testAppendLaunchKernelAndL3Flush<FamilyType::gfxCoreFamily>(input, arg);
 }

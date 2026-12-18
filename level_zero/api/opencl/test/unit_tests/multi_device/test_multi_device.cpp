@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/helpers/constants.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/variable_backup.h"
@@ -12,14 +13,18 @@
 
 #include "level_zero/api/opencl/source/api/leo_api.h"
 #include "level_zero/api/opencl/source/cl_device/leo_cl_device.h"
+#include "level_zero/api/opencl/source/command_queue/leo_command_queue.h"
 #include "level_zero/api/opencl/source/context/leo_context.h"
+#include "level_zero/api/opencl/source/event/leo_event.h"
 #include "level_zero/api/opencl/source/helpers/leo_base_object.h"
 #include "level_zero/api/opencl/source/helpers/leo_cl_memory_properties_helpers.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/api/opencl/source/platform/leo_platform.h"
 #include "level_zero/api/opencl/source/program/leo_program.h"
 #include "level_zero/api/opencl/test/common/fixtures/capturing_context.h"
+#include "level_zero/api/opencl/test/common/fixtures/white_box_event.h"
 #include "level_zero/core/source/context/context.h"
+#include "level_zero/core/source/event/event.h"
 #include "level_zero/core/test/unit_tests/fixtures/device_fixture_extended.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_module.h"
 
@@ -440,6 +445,30 @@ TEST_F(LeoMultiDevicePeerInfoTests, givenTwoDevicesWhenQueryingPeerInfoThroughAp
     EXPECT_EQ(1u, P2PPropertiesStub::calls);
     EXPECT_EQ(castToObject<ClDevice>(clDevices[1])->getL0Handle(), P2PPropertiesStub::device);
     EXPECT_EQ(castToObject<ClDevice>(clDevices[0])->getL0Handle(), P2PPropertiesStub::peerDevice);
+}
+
+TEST_F(LeoMultiDevicePlatformTests, givenDeferCacheFlushKeyWhenCreatingOutOfOrderQueueEventThenCacheFlushIsDeferredOnlyInSingleRootDeviceContext) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.ExperimentalLeoDeferCacheFlushForOutOfOrderEvents.set(1);
+    debugManager.flags.AllowDcFlush.set(1);
+    auto allDevices = getClDeviceIds();
+    ASSERT_GT(allDevices.size(), 1u);
+
+    for (const cl_uint numDevices : {1u, static_cast<cl_uint>(allDevices.size())}) {
+        cl_int errcode = CL_SUCCESS;
+        auto clContext = clCreateContext(nullptr, numDevices, allDevices.data(), nullptr, nullptr, &errcode);
+        ASSERT_EQ(CL_SUCCESS, errcode);
+        cl_queue_properties props[] = {CL_QUEUE_PROPERTIES, CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE, 0};
+        auto queue = clCreateCommandQueueWithProperties(clContext, allDevices[0], props, &errcode);
+        ASSERT_EQ(CL_SUCCESS, errcode);
+
+        auto event = new WhiteBoxEvent(CL_COMMAND_MARKER, castToObject<CommandQueue>(queue));
+        EXPECT_EQ(numDevices == 1u, L0::Event::fromHandle(event->getL0Handle())->isCacheFlushDeferredToHostSync());
+
+        clReleaseEvent(event);
+        clReleaseCommandQueue(queue);
+        clReleaseContext(clContext);
+    }
 }
 
 } // namespace ult

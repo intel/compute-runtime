@@ -15,6 +15,7 @@
 #include "level_zero/api/opencl/test/common/fixtures/command_list_create_immediate_hook.h"
 #include "level_zero/api/opencl/test/common/fixtures/ocl_fixture.h"
 #include "level_zero/core/source/context/context.h"
+#include "level_zero/core/source/event/event.h"
 
 #include "CL/cl.h"
 #include "CL/cl_ext.h"
@@ -446,7 +447,7 @@ TEST_F(ContextImplFixture, givenNoRegisteredCallbacksWhenContextIsDestroyedThenN
 TEST_F(ContextImplFixture, givenContextWhenObtainingRegularEventThenHandleIsProvidedAndCanBeReturned) {
     auto context = createContext();
 
-    auto event = context->obtainRegularEvent(false);
+    auto event = context->obtainRegularEvent(false, false);
     EXPECT_NE(nullptr, event);
     context->returnRegularEvent(event, false);
 }
@@ -454,8 +455,8 @@ TEST_F(ContextImplFixture, givenContextWhenObtainingRegularEventThenHandleIsProv
 TEST_F(ContextImplFixture, givenContextWhenObtainingSeveralEventsThenEachHandleIsDistinct) {
     auto context = createContext();
 
-    auto first = context->obtainRegularEvent(false);
-    auto second = context->obtainRegularEvent(false);
+    auto first = context->obtainRegularEvent(false, false);
+    auto second = context->obtainRegularEvent(false, false);
 
     EXPECT_NE(nullptr, first);
     EXPECT_NE(nullptr, second);
@@ -468,8 +469,8 @@ TEST_F(ContextImplFixture, givenContextWhenObtainingSeveralEventsThenEachHandleI
 TEST_F(ContextImplFixture, givenContextWhenObtainingTimestampEventThenItIsDistinctFromRegularPool) {
     auto context = createContext();
 
-    auto regularEvent = context->obtainRegularEvent(false);
-    auto timestampEvent = context->obtainRegularEvent(true);
+    auto regularEvent = context->obtainRegularEvent(false, false);
+    auto timestampEvent = context->obtainRegularEvent(true, false);
 
     EXPECT_NE(nullptr, regularEvent);
     EXPECT_NE(nullptr, timestampEvent);
@@ -477,6 +478,20 @@ TEST_F(ContextImplFixture, givenContextWhenObtainingTimestampEventThenItIsDistin
 
     context->returnRegularEvent(regularEvent, false);
     context->returnRegularEvent(timestampEvent, true);
+}
+
+TEST_F(ContextImplFixture, givenPooledEventWhenObtainedAgainWithoutCacheFlushDeferralThenDeferralOfPreviousOwnerIsCleared) {
+    auto context = createContext();
+
+    auto event = context->obtainRegularEvent(false, true);
+    ASSERT_NE(nullptr, event);
+    EXPECT_TRUE(L0::Event::fromHandle(event)->isCacheFlushDeferredToHostSync());
+    context->returnUnsubmittedRegularEvent(event, false);
+
+    auto reusedEvent = context->obtainRegularEvent(false, false);
+    ASSERT_EQ(event, reusedEvent);
+    EXPECT_FALSE(L0::Event::fromHandle(reusedEvent)->isCacheFlushDeferredToHostSync());
+    context->returnRegularEvent(reusedEvent, false);
 }
 
 TEST_F(ContextImplFixture, givenLastContextDestroyedThenUsmAllocCachesAreTrimmed) {

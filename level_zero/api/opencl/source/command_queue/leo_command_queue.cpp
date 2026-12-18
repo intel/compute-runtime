@@ -27,6 +27,7 @@
 #include "level_zero/api/opencl/source/mem_obj/leo_mem_obj.h"
 #include "level_zero/core/source/cmdlist/cmdlist.h"
 #include "level_zero/core/source/cmdqueue/internal_queue_throttle_ext.h"
+#include "level_zero/core/source/event/event.h"
 
 #include <algorithm>
 #include <limits>
@@ -399,12 +400,26 @@ EventHandleSpan CommandQueue::storeDependencies(cl_uint numEvents, const cl_even
     }
 
     waitEvents.reserve(numEvents);
+    const bool deferredCacheFlushEnabled = (NEO::debugManager.flags.ExperimentalLeoDeferCacheFlushForOutOfOrderEvents.get() == 1);
+    bool externalDependencyPending = false;
     auto lock = this->takeOwnership();
+    ze_result_t queueCsrResult = ZE_RESULT_SUCCESS;
+    const NEO::CommandStreamReceiver *queueCsr = deferredCacheFlushEnabled ? this->getL0Object()->getCsr(false, queueCsrResult) : nullptr;
     for (const auto clEvent : std::span{eventWaitList, numEvents}) {
         auto event = castToObject<Event>(clEvent);
         event->incRefInternal();
         this->dependencyEvents.push_back(event);
         waitEvents.append(event->getL0Handle());
+        if (deferredCacheFlushEnabled) {
+            externalDependencyPending = externalDependencyPending || event->isPendingOutsideOf(this);
+            TaskCountType signalTaskCount = 0;
+            if (auto deferredCacheFlushCsr = event->getL0Object()->getCsrForCrossCsrCacheFlushWait(queueCsr, signalTaskCount)) {
+                deferredCacheFlushCsr->flushTagUpdateIfRequired(signalTaskCount);
+            }
+        }
+    }
+    if (externalDependencyPending) {
+        this->getL0Object()->setFlushTagUpdateBeforeNextSubmission(true);
     }
     return waitEvents;
 }

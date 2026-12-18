@@ -409,6 +409,7 @@ struct WhiteBox<::L0::CommandList> : public ::L0::CommandList {
     using BaseClass::doubleSbaWa;
     using BaseClass::finalStreamState;
     using BaseClass::flatCapture;
+    using BaseClass::flushTagUpdateBeforeNextSubmission;
     using BaseClass::frontEndStateTracking;
     using BaseClass::getAllocationFromHostPtrMap;
     using BaseClass::getDcFlushRequired;
