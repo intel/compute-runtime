@@ -2768,13 +2768,13 @@ ze_result_t Context::mapVirtualMem(const void *ptr,
         if (!this->isVirtualMemoryGranularityAligned(offset)) {
             return ZE_RESULT_ERROR_UNSUPPORTED_ALIGNMENT;
         }
+    }
 
-        // offset + size must stay within the physical allocation, otherwise the bind
-        // would run past the physical BO. Checked overflow-safe against the size.
-        const size_t physicalSize = allocationNode->allocation->getUnderlyingBufferSize();
-        if ((offset > physicalSize) || ((physicalSize - offset) < size)) {
-            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-        }
+    // offset + size must stay within the physical allocation, otherwise the bind
+    // would run past the physical BO. Checked overflow-safe against the size.
+    const size_t physicalSize = allocationNode->allocation->getUnderlyingBufferSize();
+    if ((offset > physicalSize) || ((physicalSize - offset) < size)) {
+        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
     NEO::VirtualMemoryReservation *virtualMemoryReservation = nullptr;
