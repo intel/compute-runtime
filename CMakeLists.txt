@@ -270,6 +270,7 @@ if(NOT COMPILE_BUILT_INS AND NOT NEO_SKIP_UNIT_TESTS)
   message(WARNING "Unit tests are skipped because COMPILE_BUILT_INS is OFF")
   set(NEO_SKIP_UNIT_TESTS TRUE)
 endif()
+option(NEO_COMPRESS_BUILTINS "Embed the built-in kernel binaries as 1 pack of deduplicated chunks" ON)
 
 if(NEO_SKIP_UNIT_TESTS)
   set(NEO_SKIP_SHARED_UNIT_TESTS TRUE)

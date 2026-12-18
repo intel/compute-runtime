@@ -72,7 +72,45 @@ endif()
 add_subdirectory_unique(mocks)
 add_subdirectories()
 
+set(pack_test_dir "${CMAKE_CURRENT_BINARY_DIR}/built_ins")
+set(shared_chunk "")
+foreach(i RANGE 1 16)
+  string(APPEND shared_chunk "0123456789abcdef")
+endforeach()
+file(GENERATE OUTPUT "${pack_test_dir}/first.bin" CONTENT "${shared_chunk}abc")
+file(GENERATE OUTPUT "${pack_test_dir}/second.bin" CONTENT "${shared_chunk}${shared_chunk}de")
+
+add_executable(generate_test_elf built_ins/generate_test_elf.cpp)
+target_include_directories(generate_test_elf PRIVATE ${NEO_SOURCE_DIR})
+set_target_properties(generate_test_elf PROPERTIES FOLDER "${SHARED_TEST_PROJECTS_FOLDER}")
+
+string(CONCAT pack_test_inputs
+       "1_0_0 ${pack_test_dir}/first.bin\n"
+       "2_0_0 ${pack_test_dir}/second.bin\n"
+)
+set(pack_test_elf_files "${pack_test_dir}/secondElf.elf")
+foreach(name firstElf shortHeader badMagic wrongClass badEntrySize badTableOffset badSectionCount badSectionOffset badSectionSize)
+  list(APPEND pack_test_elf_files "${pack_test_dir}/${name}.elf")
+  string(APPEND pack_test_inputs "1_0_0 ${pack_test_dir}/${name}.elf\n")
+endforeach()
+string(APPEND pack_test_inputs "2_0_0 ${pack_test_dir}/secondElf.elf\n")
+file(GENERATE OUTPUT "${pack_test_dir}/pack.list" CONTENT "${pack_test_inputs}")
+add_custom_command(
+                   OUTPUT "${pack_test_dir}/test_pack.cpp"
+                   BYPRODUCTS ${pack_test_elf_files}
+                   WORKING_DIRECTORY "${pack_test_dir}"
+                   COMMAND generate_test_elf
+                   COMMAND cpp_generate_tool --pack --list "${pack_test_dir}/pack.list" --output "${pack_test_dir}/test_pack.cpp"
+                   DEPENDS generate_test_elf cpp_generate_tool "${pack_test_dir}/pack.list" "${pack_test_dir}/first.bin" "${pack_test_dir}/second.bin"
+                   VERBATIM
+)
+
+add_custom_target(generate_test_pack DEPENDS "${pack_test_dir}/test_pack.cpp")
+add_dependencies(builtins generate_test_pack)
+add_dependencies(neo_shared_tests generate_test_pack)
+
 target_sources(neo_shared_tests PRIVATE
+               "${pack_test_dir}/test_pack.cpp"
                $<TARGET_OBJECTS:neo_unit_tests_config>
                $<TARGET_OBJECTS:${BUILTINS_SOURCES_LIB_NAME}>
 )
