@@ -109,14 +109,6 @@ TEST(MemoryManagerTest, givenNameWhenCreatingAllocationFromSharedNameThenNullptr
     EXPECT_EQ(MemoryManager::AllocationStatus::InvalidName, status);
 }
 
-TEST(MemoryManagerTest, givenOsAgnosticMemoryManagerWhenCheckingIfCpuMappingIsCoherentThenTrueIsReturned) {
-    MockExecutionEnvironment executionEnvironment(defaultHwInfo.get());
-    OsAgnosticMemoryManager memoryManager(executionEnvironment);
-    MockGraphicsAllocation allocation{nullptr, MemoryConstants::pageSize};
-
-    EXPECT_TRUE(memoryManager.isCpuMappingCoherent(allocation));
-}
-
 TEST(MemoryManagerTest, givenOsAgnosticMemoryManagerWhenGettingLargeHostAllocationAlignmentThen2MbIsReturnedRegardlessOf64kbPages) {
     DebugManagerStateRestore restorer;
     MockExecutionEnvironment executionEnvironment(defaultHwInfo.get());

@@ -80,7 +80,6 @@ class DrmMemoryManager : public MemoryManager {
 
     static bool isGemCloseWorkerSupported();
     DrmGemCloseWorker *peekGemCloseWorker() const { return this->gemCloseWorker.get(); }
-    bool isCpuMappingCoherent(const GraphicsAllocation &graphicsAllocation) const override;
     bool isCachelineMisalignedHostMemoryMappable(uint32_t rootDeviceIndex) const override;
     bool copyMemoryToAllocation(GraphicsAllocation *graphicsAllocation, size_t destinationOffset, const void *memoryToCopy, size_t sizeToCopy) override;
     bool copyMemoryToAllocationBanks(GraphicsAllocation *graphicsAllocation, size_t destinationOffset, const void *memoryToCopy, size_t sizeToCopy, DeviceBitfield handleMask) override;

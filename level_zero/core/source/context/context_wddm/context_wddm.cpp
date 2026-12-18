@@ -6,7 +6,9 @@
  */
 
 #include "shared/source/debug_settings/debug_settings_manager.h"
+#include "shared/source/device/device.h"
 #include "shared/source/helpers/debug_helpers.h"
+#include "shared/source/helpers/hw_info.h"
 #include "shared/source/memory_manager/external_memory_type.h"
 
 #include "level_zero/core/source/context/context.h"
@@ -38,7 +40,7 @@ bool Context::isShareableMemory(const void *exportDesc, bool exportableMemory, N
 }
 
 bool Context::isLockableMemoryRequiredForHostMapping(NEO::Device *neoDevice) {
-    return true;
+    return !neoDevice->getHardwareInfo().capabilityTable.isIntegratedDevice;
 }
 
 void Context::closeExternalHandle(uint64_t) {

@@ -6,6 +6,7 @@
  */
 
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
+#include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/mocks/mock_memory_manager.h"
 #include "shared/test/common/test_macros/test.h"
 
@@ -115,8 +116,12 @@ TEST_F(ContextOpaqueHandleImportTest, whenImportingOpaqueHandleThenPeerHandleIsR
 }
 
 using ContextLockableMemoryForHostMapping = Test<DeviceFixture>;
-TEST_F(ContextLockableMemoryForHostMapping, whenCallingIsLockableMemoryRequiredForHostMappingThenTrueIsReturned) {
+TEST_F(ContextLockableMemoryForHostMapping, whenCallingIsLockableMemoryRequiredForHostMappingThenTrueIsReturnedOnlyForDiscreteDevice) {
+    VariableBackup<bool> isIntegratedDevice{&neoDevice->getRootDeviceEnvironmentRef().getMutableHardwareInfo()->capabilityTable.isIntegratedDevice, false};
     EXPECT_TRUE(context->isLockableMemoryRequiredForHostMapping(neoDevice));
+
+    isIntegratedDevice = true;
+    EXPECT_FALSE(context->isLockableMemoryRequiredForHostMapping(neoDevice));
 }
 
 } // namespace ult

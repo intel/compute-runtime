@@ -1022,28 +1022,23 @@ TEST(GmmTest, givenForceAllResourcesUncachedFlagSetWhenGettingUsageTypeThenRetur
     }
 }
 
-TEST(GmmTest, givenCpuMappedKmdAllocationWhenGettingUsageTypeThenSystemMemoryBufferAndUncachedOverridesAreHonored) {
+TEST(GmmTest, givenKmdMappedIsaWhenGettingUsageTypeThenSystemMemoryBufferAndUncachedOverridesAreHonored) {
     const auto &hwInfo = *defaultHwInfo;
     DebugManagerStateRestore restore;
     MockExecutionEnvironment mockExecutionEnvironment{};
     const auto &productHelper = mockExecutionEnvironment.rootDeviceEnvironments[0]->getHelper<ProductHelper>();
     const auto expectedUncachedUsage = hwInfo.caps.newCoherencyModelSupported ? GmmResourceUsageType::oclBufferCsrUc : GmmResourceUsageType::oclBufferCachelineMisaligned;
 
-    for (const auto allocationType : {AllocationType::kernelIsa, AllocationType::kernelIsaInternal, AllocationType::buffer}) {
+    for (const auto allocationType : {AllocationType::kernelIsa, AllocationType::kernelIsaInternal}) {
         EXPECT_EQ(GmmResourceUsageType::oclSystemMemoryBuffer,
-                  CacheSettingsHelper::getGmmUsageTypeForCpuMappedKmdAllocation(allocationType, false, productHelper, hwInfo));
+                  CacheSettingsHelper::getGmmUsageTypeForKmdMappedIsa(allocationType, false, productHelper, hwInfo));
         EXPECT_EQ(expectedUncachedUsage,
-                  CacheSettingsHelper::getGmmUsageTypeForCpuMappedKmdAllocation(allocationType, true, productHelper, hwInfo));
+                  CacheSettingsHelper::getGmmUsageTypeForKmdMappedIsa(allocationType, true, productHelper, hwInfo));
     }
 
     debugManager.flags.ForceAllResourcesUncached.set(true);
     EXPECT_EQ(expectedUncachedUsage,
-              CacheSettingsHelper::getGmmUsageTypeForCpuMappedKmdAllocation(AllocationType::kernelIsa, false, productHelper, hwInfo));
-    debugManager.flags.ForceAllResourcesUncached.set(false);
-
-    debugManager.flags.ForceUncachedGmmUsageType.set(1llu << (static_cast<int64_t>(AllocationType::buffer) - 1));
-    EXPECT_EQ(expectedUncachedUsage,
-              CacheSettingsHelper::getGmmUsageTypeForCpuMappedKmdAllocation(AllocationType::buffer, false, productHelper, hwInfo));
+              CacheSettingsHelper::getGmmUsageTypeForKmdMappedIsa(AllocationType::kernelIsa, false, productHelper, hwInfo));
 }
 
 TEST(GmmTest, givenUsageTypeWhenAskingIfUncacheableThenReturnCorrectValue) {

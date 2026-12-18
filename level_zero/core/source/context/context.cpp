@@ -2259,7 +2259,12 @@ ze_result_t Context::mapDeviceMemToHost(const void *ptr, void **pptr, void *pNex
     }
 
     auto gpuAllocation = allocData->gpuAllocations.getDefaultGraphicsAllocation();
-    if (gpuAllocation->isCompressionEnabled() || !this->driverHandle->memoryManager->isCpuMappingCoherent(*gpuAllocation)) {
+    auto &rootDeviceEnvironment = *this->driverHandle->memoryManager->peekExecutionEnvironment().rootDeviceEnvironments[gpuAllocation->getRootDeviceIndex()];
+    if (rootDeviceEnvironment.getHardwareInfo()->capabilityTable.isIntegratedDevice) {
+        return ZE_RESULT_ERROR_INCOMPATIBLE_RESOURCE;
+    }
+
+    if (gpuAllocation->isCompressionEnabled()) {
         return ZE_RESULT_ERROR_INCOMPATIBLE_RESOURCE;
     }
 

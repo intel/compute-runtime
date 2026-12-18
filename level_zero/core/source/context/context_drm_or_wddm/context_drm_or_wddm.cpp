@@ -19,7 +19,6 @@
 #include "shared/source/os_interface/linux/ioctl_helper.h"
 #include "shared/source/os_interface/linux/sys_calls.h"
 #include "shared/source/os_interface/os_interface.h"
-#include "shared/source/os_interface/product_helper.h"
 #include "shared/source/utilities/cpuintrinsics.h"
 
 #include "level_zero/core/source/context/context.h"
@@ -61,9 +60,9 @@ bool Context::isShareableMemory(const void *exportDesc, bool exportableMemory, N
 bool Context::isLockableMemoryRequiredForHostMapping(NEO::Device *neoDevice) {
     auto &osInterface = neoDevice->getRootDeviceEnvironment().osInterface;
     if (osInterface && osInterface->getDriverModel()->getDriverModelType() == NEO::DriverModelType::wddm) {
-        return true;
+        return !neoDevice->getHardwareInfo().capabilityTable.isIntegratedDevice;
     }
-    return neoDevice->getProductHelper().isL3FlushAfterPostSyncSupported();
+    return false;
 }
 
 void Context::closeExternalHandle(uint64_t handle) {

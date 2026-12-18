@@ -8125,6 +8125,8 @@ TEST_F(MemoryRelaxedSizeTests, givenMultipleExtensionsPassedToCreateSharedMemThe
 }
 
 TEST_F(MemoryTest, givenDeviceMemoryWhenCallingMapDeviceMemToHostThenReturnCpuPointer) {
+    VariableBackup<bool> isIntegratedDevice{&neoDevice->getRootDeviceEnvironmentRef().getMutableHardwareInfo()->capabilityTable.isIntegratedDevice, false};
+
     size_t size = 10u;
     size_t alignment = 1u;
     void *ptr = nullptr;
@@ -8146,6 +8148,7 @@ TEST_F(MemoryTest, givenDeviceMemoryWhenCallingMapDeviceMemToHostThenReturnCpuPo
 }
 
 TEST_F(MemoryTest, givenPointerInsideNotPooledDeviceMemoryWhenCallingMapDeviceMemToHostThenReturnCpuPointerWithSameOffset) {
+    VariableBackup<bool> isIntegratedDevice{&neoDevice->getRootDeviceEnvironmentRef().getMutableHardwareInfo()->capabilityTable.isIntegratedDevice, false};
     DebugManagerStateRestore restorer;
     NEO::debugManager.flags.EnableDeviceUsmAllocationPool.set(0);
 
@@ -8187,6 +8190,8 @@ TEST_F(MemoryTest, givenNotDeviceMemoryWhenCallingMapDeviceMemToHostThenReturnIn
 }
 
 TEST_F(MemoryTest, givenCompressedDeviceMemoryWhenCallingMapDeviceMemToHostThenReturnIncompatibleResource) {
+    VariableBackup<bool> isIntegratedDevice{&neoDevice->getRootDeviceEnvironmentRef().getMutableHardwareInfo()->capabilityTable.isIntegratedDevice, false};
+
     size_t size = 10u;
     size_t alignment = 1u;
     void *ptr = nullptr;
@@ -8217,6 +8222,8 @@ TEST_F(MemoryTest, givenCompressedDeviceMemoryWhenCallingMapDeviceMemToHostThenR
 }
 
 TEST_F(MemoryTest, givenDeviceMemoryAndFailedLockWhenCallingMapDeviceMemToHostThenReturnIncompatibleResource) {
+    VariableBackup<bool> isIntegratedDevice{&neoDevice->getRootDeviceEnvironmentRef().getMutableHardwareInfo()->capabilityTable.isIntegratedDevice, false};
+
     size_t size = 10u;
     size_t alignment = 1u;
     void *ptr = nullptr;
@@ -8229,17 +8236,21 @@ TEST_F(MemoryTest, givenDeviceMemoryAndFailedLockWhenCallingMapDeviceMemToHostTh
     EXPECT_NE(nullptr, ptr);
     auto mockMemoryManager = static_cast<MockMemoryManager *>(device->getDriverHandle()->getMemoryManager());
     mockMemoryManager->failLockResource = true;
+    auto lockCalls = mockMemoryManager->lockResourceCalled;
 
     void *cpuPtr = nullptr;
     result = context->mapDeviceMemToHost(ptr, &cpuPtr, nullptr);
     EXPECT_EQ(ZE_RESULT_ERROR_INCOMPATIBLE_RESOURCE, result);
     EXPECT_EQ(nullptr, cpuPtr);
+    EXPECT_EQ(lockCalls + 1, mockMemoryManager->lockResourceCalled);
 
     result = context->freeMem(ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
 }
 
-TEST_F(MemoryTest, givenDeviceMemoryNotCoherentForCpuMappingWhenCallingMapDeviceMemToHostThenReturnIncompatibleResourceAndDoNotLock) {
+TEST_F(MemoryTest, givenIntegratedDeviceWhenCallingMapDeviceMemToHostThenReturnIncompatibleResource) {
+    VariableBackup<bool> isIntegratedDevice{&neoDevice->getRootDeviceEnvironmentRef().getMutableHardwareInfo()->capabilityTable.isIntegratedDevice, true};
+
     size_t size = 10u;
     size_t alignment = 1u;
     void *ptr = nullptr;
@@ -8251,7 +8262,6 @@ TEST_F(MemoryTest, givenDeviceMemoryNotCoherentForCpuMappingWhenCallingMapDevice
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
     EXPECT_NE(nullptr, ptr);
     auto mockMemoryManager = static_cast<MockMemoryManager *>(device->getDriverHandle()->getMemoryManager());
-    mockMemoryManager->cpuMappingCoherent = false;
     auto lockCalls = mockMemoryManager->lockResourceCalled;
 
     void *cpuPtr = nullptr;
@@ -8259,11 +8269,6 @@ TEST_F(MemoryTest, givenDeviceMemoryNotCoherentForCpuMappingWhenCallingMapDevice
     EXPECT_EQ(ZE_RESULT_ERROR_INCOMPATIBLE_RESOURCE, result);
     EXPECT_EQ(nullptr, cpuPtr);
     EXPECT_EQ(lockCalls, mockMemoryManager->lockResourceCalled);
-
-    mockMemoryManager->cpuMappingCoherent = true;
-    result = context->mapDeviceMemToHost(ptr, &cpuPtr, nullptr);
-    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
-    EXPECT_NE(nullptr, cpuPtr);
 
     result = context->freeMem(ptr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
@@ -8384,6 +8389,7 @@ struct AllocUsmPoolMemoryTest : public MemoryTest {
 };
 
 TEST_F(AllocUsmPoolMemoryTest, givenChunkDeviceMemoryWhenCallingMapDeviceMemToHostThenReturnCpuPointerWithOffset) {
+    VariableBackup<bool> isIntegratedDevice{&neoDevice->getRootDeviceEnvironmentRef().getMutableHardwareInfo()->capabilityTable.isIntegratedDevice, false};
     size_t size = 10u;
     size_t alignment = 512u;
     void *ptr = nullptr;

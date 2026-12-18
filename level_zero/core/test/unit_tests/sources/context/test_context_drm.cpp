@@ -276,12 +276,10 @@ TEST_F(ContextIsShareable, givenDriverHandleWhenCallingStaticIsIPCHandleSharingS
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
 }
 using ContextLockableMemoryForHostMapping = Test<DeviceFixture>;
-TEST_F(ContextLockableMemoryForHostMapping, whenCallingIsLockableMemoryRequiredForHostMappingThenL3FlushAfterPostSyncSupportIsReturned) {
+TEST_F(ContextLockableMemoryForHostMapping, givenL3FlushAfterPostSyncSupportWhenCallingIsLockableMemoryRequiredForHostMappingThenFalseIsReturned) {
     RAIIProductHelperFactory<MockProductHelper> raii(*neoDevice->executionEnvironment->rootDeviceEnvironments[neoDevice->getRootDeviceIndex()]);
-    raii.mockProductHelper->isL3FlushAfterPostSyncSupportedResult = false;
-    EXPECT_FALSE(context->isLockableMemoryRequiredForHostMapping(neoDevice));
     raii.mockProductHelper->isL3FlushAfterPostSyncSupportedResult = true;
-    EXPECT_TRUE(context->isLockableMemoryRequiredForHostMapping(neoDevice));
+    EXPECT_FALSE(context->isLockableMemoryRequiredForHostMapping(neoDevice));
 }
 
 } // namespace ult

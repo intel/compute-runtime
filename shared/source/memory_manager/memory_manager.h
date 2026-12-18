@@ -237,7 +237,6 @@ class MemoryManager {
 
     void *lockResource(GraphicsAllocation *graphicsAllocation);
     void unlockResource(GraphicsAllocation *graphicsAllocation);
-    virtual bool isCpuMappingCoherent(const GraphicsAllocation &graphicsAllocation) const { return true; }
 
     void cleanGraphicsMemoryCreatedFromHostPtr(GraphicsAllocation *);
 
