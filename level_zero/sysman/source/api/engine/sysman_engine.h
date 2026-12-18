@@ -9,13 +9,14 @@
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 
 #include "level_zero/api/sysman/zes_handles_struct.h"
-#include "level_zero/sysman/source/device/sysman_device.h"
 #include <level_zero/zes_api.h>
 
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <set>
+#include <utility>
 #include <vector>
 
 namespace L0 {
