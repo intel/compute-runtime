@@ -126,7 +126,8 @@ struct PeerAllocationDeps {
                          void *basePointer, GraphicsAllocation **pAlloc,
                          SvmAllocationData &importedAllocData, bool compressedMemory)>
         importFds;
-    std::function<void(GraphicsAllocation *sourceAllocation)> decompressP2P;
+    // Returns false when the source allocation could not be decompressed.
+    std::function<bool(GraphicsAllocation *sourceAllocation)> decompressP2P;
     bool reservedHandleDataAvailable = false;
 };
 

@@ -122,7 +122,8 @@ ze_mutable_graph_node_exp_flags_t L0GfxCoreHelper::getMutableGraphCapabilities(c
     return l0GfxCoreHelper.getPlatformMutableGraphCapabilities();
 }
 
-void L0GfxCoreHelper::p2pDecompressBufferIfRequired(NEO::GraphicsAllocation *alloc, DriverHandle *driverHandle) const {
+bool L0GfxCoreHelper::p2pDecompressBufferIfRequired(NEO::GraphicsAllocation *alloc, DriverHandle *driverHandle) const {
+    return true;
 }
 
 } // namespace L0
