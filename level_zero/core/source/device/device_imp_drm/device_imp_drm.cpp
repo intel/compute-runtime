@@ -9,8 +9,8 @@
 
 namespace L0 {
 
-ze_result_t Device::queryDeviceLuid(ze_device_luid_ext_properties_t *deviceLuidProperties) {
-    return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+void Device::queryDeviceLuid(ze_device_luid_ext_properties_t *deviceLuidProperties) {
+    deviceLuidProperties->luid = {};
 }
 
 uint32_t Device::queryDeviceNodeMask() {

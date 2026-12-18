@@ -19,7 +19,8 @@
 
 namespace L0 {
 
-ze_result_t Device::queryDeviceLuid(ze_device_luid_ext_properties_t *deviceLuidProperties) {
+void Device::queryDeviceLuid(ze_device_luid_ext_properties_t *deviceLuidProperties) {
+    deviceLuidProperties->luid = {};
     NEO::Device *activeDevice = getActiveDevice();
     if (activeDevice->getRootDeviceEnvironment().osInterface) {
         NEO::DriverModelType driverType = neoDevice->getRootDeviceEnvironment().osInterface->getDriverModel()->getDriverModelType();
@@ -29,12 +30,8 @@ ze_result_t Device::queryDeviceLuid(ze_device_luid_ext_properties_t *deviceLuidP
             std::vector<uint8_t> luidData;
             context->getDeviceLuidArray(luidData, ZE_MAX_DEVICE_LUID_SIZE_EXT);
             std::copy_n(luidData.begin(), ZE_MAX_DEVICE_LUID_SIZE_EXT, std::begin(deviceLuidProperties->luid.id));
-            return ZE_RESULT_SUCCESS;
-        } else {
-            return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
         }
     }
-    return ZE_RESULT_ERROR_UNINITIALIZED;
 }
 
 uint32_t Device::queryDeviceNodeMask() {

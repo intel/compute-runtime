@@ -127,23 +127,33 @@ TEST_F(LuidDeviceTest, givenLuidDevicePropertiesStructureAndWDDMDriverTypeThenSu
     EXPECT_NE(deviceLuidProperties.nodeMask, (uint32_t)0);
 }
 
-TEST_F(LuidDeviceTest, givenLuidDevicePropertiesStructureAndDRMDriverTypeThenUnsupportedReturned) {
+TEST_F(LuidDeviceTest, givenLuidDevicePropertiesStructureAndDRMDriverTypeThenSuccessAndZeroLuidReturned) {
     neoDevice->executionEnvironment->rootDeviceEnvironments[0]->osInterface.reset(new NEO::OSInterface());
     neoDevice->executionEnvironment->rootDeviceEnvironments[0]->osInterface->setDriverModel(std::make_unique<NEO::MockDriverModelDRM>());
     ze_device_properties_t deviceProperties = {ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES};
     ze_device_luid_ext_properties_t deviceLuidProperties = {ZE_STRUCTURE_TYPE_DEVICE_LUID_EXT_PROPERTIES};
+    std::fill(std::begin(deviceLuidProperties.luid.id), std::end(deviceLuidProperties.luid.id), uint8_t{0xFF});
     deviceProperties.pNext = &deviceLuidProperties;
     ze_result_t result = device->getProperties(&deviceProperties);
-    EXPECT_EQ(result, ZE_RESULT_ERROR_UNSUPPORTED_FEATURE);
+    EXPECT_EQ(result, ZE_RESULT_SUCCESS);
+    EXPECT_EQ(1u, deviceLuidProperties.nodeMask);
+    for (const auto byte : deviceLuidProperties.luid.id) {
+        EXPECT_EQ(0u, byte);
+    }
 }
 
-TEST_F(LuidDeviceTest, givenLuidDevicePropertiesStructureAndAndNoOsInterfaceThenUninitReturned) {
+TEST_F(LuidDeviceTest, givenLuidDevicePropertiesStructureAndNoOsInterfaceThenSuccessAndZeroLuidReturned) {
     neoDevice->executionEnvironment->rootDeviceEnvironments[0]->osInterface.reset(nullptr);
     ze_device_properties_t deviceProperties = {ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES};
     ze_device_luid_ext_properties_t deviceLuidProperties = {ZE_STRUCTURE_TYPE_DEVICE_LUID_EXT_PROPERTIES};
+    std::fill(std::begin(deviceLuidProperties.luid.id), std::end(deviceLuidProperties.luid.id), uint8_t{0xFF});
     deviceProperties.pNext = &deviceLuidProperties;
     ze_result_t result = device->getProperties(&deviceProperties);
-    EXPECT_EQ(result, ZE_RESULT_ERROR_UNINITIALIZED);
+    EXPECT_EQ(result, ZE_RESULT_SUCCESS);
+    EXPECT_EQ(1u, deviceLuidProperties.nodeMask);
+    for (const auto byte : deviceLuidProperties.luid.id) {
+        EXPECT_EQ(0u, byte);
+    }
 }
 } // namespace ult
 } // namespace L0

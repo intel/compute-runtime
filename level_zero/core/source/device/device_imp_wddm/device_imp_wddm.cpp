@@ -21,17 +21,17 @@ static bool hasWddmDriverModel(NEO::Device *device) {
     return osInterface && osInterface->getDriverModel()->getDriverModelType() == NEO::DriverModelType::wddm;
 }
 
-ze_result_t Device::queryDeviceLuid(ze_device_luid_ext_properties_t *deviceLuidProperties) {
+void Device::queryDeviceLuid(ze_device_luid_ext_properties_t *deviceLuidProperties) {
     NEO::Device *activeDevice = getActiveDevice();
     if (!hasWddmDriverModel(activeDevice)) {
-        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+        deviceLuidProperties->luid = {};
+        return;
     }
     NEO::CommandStreamReceiver *csr = activeDevice->getDefaultEngine().commandStreamReceiver;
     NEO::OsContextWin *context = static_cast<NEO::OsContextWin *>(&csr->getOsContext());
     std::vector<uint8_t> luidData;
     context->getDeviceLuidArray(luidData, ZE_MAX_DEVICE_LUID_SIZE_EXT);
     std::copy_n(luidData.begin(), ZE_MAX_DEVICE_LUID_SIZE_EXT, std::begin(deviceLuidProperties->luid.id));
-    return ZE_RESULT_SUCCESS;
 }
 uint32_t Device::queryDeviceNodeMask() {
     NEO::Device *activeDevice = getActiveDevice();

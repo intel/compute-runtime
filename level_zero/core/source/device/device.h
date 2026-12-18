@@ -252,7 +252,7 @@ struct Device : _ze_device_handle_t, NEO::NonCopyableAndNonMovableClass {
     CmdListCreateFunPtrT getCmdListCreateFunc(const ze_base_desc_t *desc);
     void getAdditionalExtProperties(ze_base_properties_t *extendedProperties);
 
-    ze_result_t queryDeviceLuid(ze_device_luid_ext_properties_t *deviceLuidProperties);
+    void queryDeviceLuid(ze_device_luid_ext_properties_t *deviceLuidProperties);
     uint32_t queryDeviceNodeMask();
     NEO::EngineGroupType getInternalEngineGroupType();
     CommandList *getPageFaultCommandList();
