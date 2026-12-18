@@ -2348,6 +2348,12 @@ ze_result_t Context::createModule(ze_device_handle_t hDevice,
     return L0::Device::fromHandle(hDevice)->createModule(desc, phModule, phBuildLog, ModuleType::user);
 }
 
+ze_result_t Context::checkModuleCompatibility(ze_device_handle_t hDevice,
+                                              const ze_module_desc_t *desc,
+                                              ze_module_compatibility_properties_t *pCompatibilityProperties) {
+    return Module::checkCompatibility(L0::Device::fromHandle(hDevice), desc, pCompatibilityProperties);
+}
+
 ze_result_t Context::createSampler(ze_device_handle_t hDevice,
                                    const ze_sampler_desc_t *pDesc,
                                    ze_sampler_handle_t *phSampler) {

@@ -268,6 +268,9 @@ struct Context : _ze_context_handle_t, NEO::NonCopyableAndNonMovableClass {
                                               const ze_module_desc_t *desc,
                                               ze_module_handle_t *phModule,
                                               ze_module_build_log_handle_t *phBuildLog);
+    ze_result_t checkModuleCompatibility(ze_device_handle_t hDevice,
+                                         const ze_module_desc_t *desc,
+                                         ze_module_compatibility_properties_t *pCompatibilityProperties);
     MOCKABLE_VIRTUAL ze_result_t createSampler(ze_device_handle_t hDevice,
                                                const ze_sampler_desc_t *pDesc,
                                                ze_sampler_handle_t *phSampler);

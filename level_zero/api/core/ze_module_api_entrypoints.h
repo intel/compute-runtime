@@ -181,6 +181,13 @@ zeKernelGetModuleHandle(
     ze_kernel_handle_t hKernel,
     ze_module_handle_t *phModule);
 
+ze_result_t ZE_APICALL
+zeModuleCheckCompatibility(
+    ze_context_handle_t hContext,
+    ze_device_handle_t hDevice,
+    const ze_module_desc_t *desc,
+    ze_module_compatibility_properties_t *pCompatibilityProperties);
+
 } // namespace L0
 
 extern "C" {
@@ -349,5 +356,12 @@ ZE_APIEXPORT ze_result_t ZE_APICALL
 zeKernelGetModuleHandle(
     ze_kernel_handle_t hKernel,
     ze_module_handle_t *phModule);
+
+ZE_APIEXPORT ze_result_t ZE_APICALL
+zeModuleCheckCompatibility(
+    ze_context_handle_t hContext,
+    ze_device_handle_t hDevice,
+    const ze_module_desc_t *desc,
+    ze_module_compatibility_properties_t *pCompatibilityProperties);
 
 } // extern "C"

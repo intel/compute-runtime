@@ -174,6 +174,68 @@ ze_module_igca_target_ext_properties_t *getIgcaTargetProperties(ze_module_proper
     }
     return nullptr;
 }
+
+bool areModuleDescExtensionsSupported(const ze_module_desc_t *desc) {
+    L0::PNextRange extensions(desc->pNext);
+    return std::all_of(extensions.begin(), extensions.end(), [](const auto &extension) {
+        return (extension.stype == ZE_STRUCTURE_TYPE_MODULE_PROGRAM_EXP_DESC) ||
+               (extension.stype == ZE_STRUCTURE_TYPE_MODULE_PROGRAM_LLVMBC_EXT_DESC) ||
+               (extension.stype == ZE_STRUCTURE_TYPE_MODULE_PROGRAM_HEADERS_EXT_DESC) ||
+               (extension.stype == ZE_STRUCTURE_TYPE_MODULE_OCL_EXTENSIONS_EXT_DESC);
+    });
+}
+
+bool isSupportedModuleFormat(ze_module_format_t format) {
+    return (ZE_MODULE_FORMAT_NATIVE == format) || (ZE_MODULE_FORMAT_IL_SPIRV == format) ||
+           (ZE_MODULE_FORMAT_PISA == format) || (ZE_MODULE_FORMAT_OCLC == format);
+}
+
+bool isRecognizedIntermediateRepresentation(IGC::CodeType::CodeType_t intermediateType, std::span<const uint8_t> intermediateRepresentation) {
+    if (IGC::CodeType::spirV == intermediateType) {
+        return NEO::isSpirVBitcode(intermediateRepresentation);
+    }
+    if (IGC::CodeType::llvmBc == intermediateType) {
+        return NEO::isLlvmBitcode(intermediateRepresentation);
+    }
+    return true;
+}
+
+ze_result_t checkModuleUnitCompatibility(Device &device, ze_module_format_t format, std::span<const uint8_t> unit, bool &isCompatible) {
+    IgcaTarget moduleIgcaTarget{};
+    if (ZE_MODULE_FORMAT_NATIVE == format) {
+        if (false == NEO::isAnyDeviceBinaryFormat(unit)) {
+            return ZE_RESULT_ERROR_INVALID_NATIVE_BINARY;
+        }
+        auto neoDevice = device.getNEODevice();
+        auto productAbbreviation = NEO::hardwarePrefix[neoDevice->getHardwareInfo().platform.eProductFamily];
+        std::string decodeErrors;
+        std::string decodeWarnings;
+        auto singleDeviceBinary = NEO::unpackSingleDeviceBinary(unit, NEO::ConstStringRef(productAbbreviation, strlen(productAbbreviation)),
+                                                                NEO::getTargetDevice(neoDevice->getRootDeviceEnvironment()), decodeErrors, decodeWarnings);
+        if (false == singleDeviceBinary.deviceBinary.empty()) {
+            isCompatible = true;
+            return ZE_RESULT_SUCCESS;
+        }
+        if (singleDeviceBinary.intermediateRepresentation.empty()) {
+            isCompatible = false;
+            return ZE_RESULT_SUCCESS;
+        }
+        if (false == isRecognizedIntermediateRepresentation(singleDeviceBinary.intermediateRepresentationCodeType, singleDeviceBinary.intermediateRepresentation)) {
+            return ZE_RESULT_ERROR_INVALID_NATIVE_BINARY;
+        }
+        moduleIgcaTarget = getIgcaTarget(singleDeviceBinary.intermediateRepresentationCodeType, singleDeviceBinary.intermediateRepresentation);
+    } else if (ZE_MODULE_FORMAT_IL_SPIRV == format) {
+        const auto intermediateType = NEO::isLlvmBitcode(unit) ? IGC::CodeType::llvmBc : IGC::CodeType::spirV;
+        if (false == isRecognizedIntermediateRepresentation(intermediateType, unit)) {
+            return ZE_RESULT_ERROR_INVALID_NATIVE_BINARY;
+        }
+        moduleIgcaTarget = getIgcaTarget(intermediateType, unit);
+    } else if (ZE_MODULE_FORMAT_PISA == format) {
+        moduleIgcaTarget = getIgcaTarget(NEO::pisaCodeType, unit);
+    }
+    isCompatible = isIgcaTargetCompatibleWithDevice(device, moduleIgcaTarget);
+    return ZE_RESULT_SUCCESS;
+}
 } // namespace
 
 ModuleTranslationUnit::ModuleTranslationUnit(L0::Device *device)
@@ -1051,13 +1113,8 @@ inline ze_result_t ModuleImp::initializeTranslationUnit(const ze_module_desc_t *
     auto moduleProgExt = extensions.get<ze_module_program_exp_desc_t>(ZE_STRUCTURE_TYPE_MODULE_PROGRAM_EXP_DESC);
     auto headersProgExt = extensions.get<ze_module_program_headers_exp_desc_t>(ZE_STRUCTURE_TYPE_MODULE_PROGRAM_HEADERS_EXT_DESC);
     auto oclExtensionsExt = extensions.get<ze_module_ocl_extensions_exp_desc_t>(ZE_STRUCTURE_TYPE_MODULE_OCL_EXTENSIONS_EXT_DESC);
-    for (auto &ext : extensions) {
-        if (ext.stype != ZE_STRUCTURE_TYPE_MODULE_PROGRAM_EXP_DESC &&
-            ext.stype != ZE_STRUCTURE_TYPE_MODULE_PROGRAM_LLVMBC_EXT_DESC &&
-            ext.stype != ZE_STRUCTURE_TYPE_MODULE_PROGRAM_HEADERS_EXT_DESC &&
-            ext.stype != ZE_STRUCTURE_TYPE_MODULE_OCL_EXTENSIONS_EXT_DESC) {
-            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-        }
+    if (false == areModuleDescExtensionsSupported(desc)) {
+        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
     const char *oclExtensionsInternalOptions = (oclExtensionsExt != nullptr) ? oclExtensionsExt->pInternalBuildOptions : nullptr;
     if (moduleProgExt && (desc->format == ZE_MODULE_FORMAT_IL_SPIRV)) {
@@ -1660,6 +1717,63 @@ Module *Module::create(Device *device, const ze_module_desc_t *desc,
     return module;
 }
 
+ze_result_t Module::checkCompatibility(Device *device, const ze_module_desc_t *desc, ze_module_compatibility_properties_t *pCompatibilityProperties) {
+    if (nullptr != pCompatibilityProperties->pNext) {
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+    }
+    if (0u == desc->inputSize) {
+        return ZE_RESULT_ERROR_INVALID_SIZE;
+    }
+    if ((nullptr != desc->pConstants) || (false == areModuleDescExtensionsSupported(desc))) {
+        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+    }
+    if (false == isSupportedModuleFormat(desc->format)) {
+        return ZE_RESULT_ERROR_INVALID_ENUMERATION;
+    }
+
+    std::vector<std::span<const uint8_t>> units;
+    std::optional<ModulesPackageBinary> modulesPackage;
+    L0::PNextRange extensions(desc->pNext);
+    auto moduleProgramExt = extensions.get<ze_module_program_exp_desc_t>(ZE_STRUCTURE_TYPE_MODULE_PROGRAM_EXP_DESC);
+    if (nullptr != moduleProgramExt) {
+        auto llvmBcProgramExt = extensions.get<ze_module_program_llvmbc_exp_desc_t>(ZE_STRUCTURE_TYPE_MODULE_PROGRAM_LLVMBC_EXT_DESC);
+        if ((ZE_MODULE_FORMAT_IL_SPIRV == desc->format) && (nullptr != llvmBcProgramExt)) {
+            for (uint32_t i = 0; i < llvmBcProgramExt->count; ++i) {
+                if (false == NEO::isLlvmBitcode(std::span<const uint8_t>(llvmBcProgramExt->pInputModules[i], llvmBcProgramExt->inputSizes[i]))) {
+                    return ZE_RESULT_ERROR_INVALID_NATIVE_BINARY;
+                }
+            }
+        }
+        for (uint32_t i = 0; i < moduleProgramExt->count; ++i) {
+            units.emplace_back(moduleProgramExt->pInputModules[i], moduleProgramExt->inputSizes[i]);
+        }
+    } else if (ModulesPackage::isModulesPackageInput(desc)) {
+        std::string decodeErrors;
+        std::string decodeWarnings;
+        modulesPackage = ModulesPackageBinary::decode(std::span(desc->pInputModule, desc->inputSize), decodeErrors, decodeWarnings);
+        if (false == modulesPackage.has_value()) {
+            return ZE_RESULT_ERROR_INVALID_NATIVE_BINARY;
+        }
+        for (const auto &packageUnit : modulesPackage->units) {
+            units.push_back(packageUnit.data);
+        }
+    } else {
+        units.emplace_back(desc->pInputModule, desc->inputSize);
+    }
+
+    bool isModuleCompatible = true;
+    for (const auto &unit : units) {
+        bool isUnitCompatible = false;
+        auto result = checkModuleUnitCompatibility(*device, desc->format, unit, isUnitCompatible);
+        if (ZE_RESULT_SUCCESS != result) {
+            return result;
+        }
+        isModuleCompatible &= isUnitCompatible;
+    }
+    pCompatibilityProperties->result = isModuleCompatible ? ZE_MODULE_COMPATIBILITY_RESULT_COMPATIBLE : ZE_MODULE_COMPATIBILITY_RESULT_INCOMPATIBLE;
+    return ZE_RESULT_SUCCESS;
+}
+
 ze_result_t ModuleImp::getKernelNames(uint32_t *pCount, const char **pNames) {
     auto &kernelImmData = this->getKernelImmutableDataVector();
     if (*pCount == 0) {
@@ -2200,6 +2314,7 @@ FORCE_NOINLINE void ModuleImp::dumpKernelInfoToAubComments() {
 ze_result_t ModulesPackage::initialize(const ze_module_desc_t *desc, NEO::Device *neoDevice) {
     UNRECOVERABLE_IF(ZE_MODULE_FORMAT_NATIVE != desc->format && ZE_MODULE_FORMAT_PISA != desc->format);
     StackVec<ze_module_desc_t, 32> unitsInPackage;
+    std::optional<ModulesPackageBinary> package;
 
     L0::PNextRange exts{desc->pNext};
     auto moduleProgamExt = exts.get<ze_module_program_exp_desc_t>(ZE_STRUCTURE_TYPE_MODULE_PROGRAM_EXP_DESC);
@@ -2207,7 +2322,7 @@ ze_result_t ModulesPackage::initialize(const ze_module_desc_t *desc, NEO::Device
         // native modules package binary
         std::string decodeWarings;
         std::string decodeErrors;
-        auto package = ModulesPackageBinary::decode(std::span(desc->pInputModule, desc->inputSize), decodeErrors, decodeWarings);
+        package = ModulesPackageBinary::decode(std::span(desc->pInputModule, desc->inputSize), decodeErrors, decodeWarings);
         append(packageBuildLog, std::string_view(decodeWarings));
         append(packageBuildLog, std::string_view(decodeErrors));
         if (package.has_value() == false) {

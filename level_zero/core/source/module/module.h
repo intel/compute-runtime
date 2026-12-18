@@ -37,6 +37,7 @@ enum class ModuleType {
 struct Module : _ze_module_handle_t, NEO::NonCopyableAndNonMovableClass {
 
     static Module *create(Device *device, const ze_module_desc_t *desc, ModuleBuildLog *moduleBuildLog, ModuleType type, ze_result_t *result);
+    static ze_result_t checkCompatibility(Device *device, const ze_module_desc_t *desc, ze_module_compatibility_properties_t *pCompatibilityProperties);
 
     virtual ~Module() = default;
 

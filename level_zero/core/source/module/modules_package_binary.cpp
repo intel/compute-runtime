@@ -11,6 +11,8 @@
 #include "shared/source/device_binary_format/ar/ar_encoder.h"
 #include "shared/source/device_binary_format/device_binary_formats.h"
 #include "shared/source/device_binary_format/yaml/yaml_parser.h"
+#include "shared/source/helpers/aligned_memory.h"
+#include "shared/source/helpers/string.h"
 #include "shared/source/utilities/span_helper.h"
 
 #include <memory>
@@ -138,6 +140,11 @@ std::optional<ModulesPackageBinary> ModulesPackageBinary::decode(std::span<const
         }
 
         currentUnit.data = unitFileEntry->fileData;
+        if (false == isAligned<sizeof(uint64_t)>(currentUnit.data.data())) {
+            auto &alignedUnit = ret->alignedUnitsStorage.emplace_back(alignUp(currentUnit.data.size(), sizeof(uint64_t)) / sizeof(uint64_t));
+            memcpy_s(alignedUnit.data(), alignedUnit.size() * sizeof(uint64_t), currentUnit.data.data(), currentUnit.data.size());
+            currentUnit.data = std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(alignedUnit.data()), currentUnit.data.size());
+        }
     }
 
     return ret;

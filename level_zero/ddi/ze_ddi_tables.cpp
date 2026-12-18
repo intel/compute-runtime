@@ -25,7 +25,7 @@ DriverDispatch globalDriverDispatch;
 
 DriverDispatch::DriverDispatch() {
     this->core.isValidFlag = true;
-    this->core.version = ZE_API_VERSION_1_20;
+    this->core.version = ZE_API_VERSION_1_22;
     this->core.RTASBuilderExp = &this->coreRTASBuilderExp;
     this->core.RTASBuilder = &this->coreRTASBuilder;
     this->core.RTASParallelOperationExp = &this->coreRTASParallelOperationExp;
@@ -335,6 +335,7 @@ DriverDispatch::DriverDispatch() {
     this->coreModule.pfnGetFunctionPointer = L0::zeModuleGetFunctionPointer;
     this->coreModule.pfnInspectLinkageExt = L0::zeModuleInspectLinkageExt;
     this->coreModule.pfnGetDeviceHandle = L0::zeModuleGetDeviceHandle;
+    this->coreModule.pfnCheckCompatibility = L0::zeModuleCheckCompatibility;
     this->coreModuleBuildLog.pfnDestroy = L0::zeModuleBuildLogDestroy;
     this->coreModuleBuildLog.pfnGetString = L0::zeModuleBuildLogGetString;
     this->coreKernel.pfnCreate = L0::zeKernelCreate;

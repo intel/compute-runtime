@@ -515,6 +515,7 @@ zeGetModuleProcAddrTable(
     fillDdiEntry(pDdiTable->pfnGetProperties, L0::globalDriverDispatch.coreModule.pfnGetProperties, version, ZE_API_VERSION_1_0);
     fillDdiEntry(pDdiTable->pfnInspectLinkageExt, L0::globalDriverDispatch.coreModule.pfnInspectLinkageExt, version, ZE_API_VERSION_1_3);
     fillDdiEntry(pDdiTable->pfnGetDeviceHandle, L0::globalDriverDispatch.coreModule.pfnGetDeviceHandle, version, ZE_API_VERSION_1_18);
+    fillDdiEntry(pDdiTable->pfnCheckCompatibility, L0::globalDriverDispatch.coreModule.pfnCheckCompatibility, version, ZE_API_VERSION_1_22);
     return result;
 }
 

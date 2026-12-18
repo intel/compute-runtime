@@ -349,6 +349,7 @@ constexpr DdiEntryExpectation entries[] = {
     DDI_ENTRY(pfnGetFunctionPointer, ZE_API_VERSION_1_0),
     DDI_ENTRY(pfnInspectLinkageExt, ZE_API_VERSION_1_3),
     DDI_ENTRY(pfnGetDeviceHandle, ZE_API_VERSION_1_18),
+    DDI_ENTRY(pfnCheckCompatibility, ZE_API_VERSION_1_22),
 };
 } // namespace zeModule
 

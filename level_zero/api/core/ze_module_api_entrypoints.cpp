@@ -303,6 +303,15 @@ zeKernelGetModuleHandle(
     return ZE_RESULT_SUCCESS;
 }
 
+ze_result_t ZE_APICALL
+zeModuleCheckCompatibility(
+    ze_context_handle_t hContext,
+    ze_device_handle_t hDevice,
+    const ze_module_desc_t *desc,
+    ze_module_compatibility_properties_t *pCompatibilityProperties) {
+    return L0::Context::fromHandle(hContext)->checkModuleCompatibility(hDevice, desc, pCompatibilityProperties);
+}
+
 } // namespace L0
 
 extern "C" {
@@ -624,6 +633,15 @@ zeKernelGetModuleHandle(
     ze_kernel_handle_t hKernel,
     ze_module_handle_t *phModule) {
     return L0::zeKernelGetModuleHandle(hKernel, phModule);
+}
+
+ZE_APIEXPORT ze_result_t ZE_APICALL
+zeModuleCheckCompatibility(
+    ze_context_handle_t hContext,
+    ze_device_handle_t hDevice,
+    const ze_module_desc_t *desc,
+    ze_module_compatibility_properties_t *pCompatibilityProperties) {
+    return L0::zeModuleCheckCompatibility(hContext, hDevice, desc, pCompatibilityProperties);
 }
 
 } // extern "C"

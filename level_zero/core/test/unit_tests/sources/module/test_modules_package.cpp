@@ -8,6 +8,7 @@
 #include "shared/source/compiler_interface/compiler_options.h"
 #include "shared/source/device_binary_format/ar/ar_decoder.h"
 #include "shared/source/device_binary_format/ar/ar_encoder.h"
+#include "shared/source/helpers/aligned_memory.h"
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/utilities/span_helper.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
@@ -26,6 +27,7 @@
 #include "level_zero/core/test/unit_tests/mocks/mock_module.h"
 #include "level_zero/ze_intel_gpu.h"
 
+#include <algorithm>
 #include <span>
 #include <string>
 #include <string_view>
@@ -1016,6 +1018,52 @@ TEST(ModulesPackageBinaryDecode, GivenValidBinaryThenDecodeSucceeds) {
     ASSERT_EQ(data[1], package->units[0].data[1]);
     ASSERT_EQ(data[2], package->units[0].data[2]);
     ASSERT_EQ(data[3], package->units[0].data[3]);
+}
+
+TEST(ModulesPackageBinaryDecode, GivenUnitsAtUnalignedOffsetsThenDecodedUnitsAreCopiedToAlignedStorage) {
+    L0::ModulesPackageBinary binary;
+    const uint8_t unit0[5] = {2, 3, 5, 7, 11};
+    const uint8_t unit1[3] = {13, 17, 19};
+    binary.units.push_back(L0::ModulesPackageBinary::Unit(std::span(unit0)));
+    binary.units.push_back(L0::ModulesPackageBinary::Unit(std::span(unit1)));
+    const auto encodedPackage = binary.encode();
+
+    std::string error;
+    std::string warning;
+    const auto decodedPackage = ModulesPackageBinary::decode(encodedPackage, error, warning);
+    ASSERT_TRUE(decodedPackage.has_value());
+    ASSERT_EQ(2U, decodedPackage->units.size());
+    EXPECT_FALSE(decodedPackage->alignedUnitsStorage.empty());
+
+    const std::span<const uint8_t> expectedUnits[] = {std::span(unit0), std::span(unit1)};
+    for (size_t i = 0; i < decodedPackage->units.size(); ++i) {
+        const auto &decodedUnit = decodedPackage->units[i].data;
+        EXPECT_TRUE(isAligned<sizeof(uint64_t)>(decodedUnit.data()));
+        EXPECT_TRUE(std::ranges::equal(expectedUnits[i], decodedUnit));
+    }
+}
+
+TEST(ModulesPackageBinaryDecode, GivenUnitsAtAlignedOffsetsThenDecodedUnitsPointIntoThePackage) {
+    const uint8_t unitData[8] = {2, 3, 5, 7, 11, 13, 17, 19};
+    L0::ModulesPackageManifest manifest;
+    manifest.units.push_back({"unit.0"});
+    const auto manifestStr = manifest.dump();
+    NEO::Ar::ArEncoder arEncoder{true};
+    ASSERT_NE(nullptr, arEncoder.appendFileEntry(ConstStringRef("unit.0"), std::span<const uint8_t>(unitData)));
+    ASSERT_NE(nullptr, arEncoder.appendFileEntry(ConstStringRef(L0::ModulesPackageManifest::packageManifestFileName), std::span<const uint8_t>{reinterpret_cast<const uint8_t *>(manifestStr.data()), manifestStr.size()}));
+    const auto encodedPackage = arEncoder.encode();
+
+    std::string error;
+    std::string warning;
+    const auto decodedPackage = ModulesPackageBinary::decode(encodedPackage, error, warning);
+    ASSERT_TRUE(decodedPackage.has_value());
+    ASSERT_EQ(1U, decodedPackage->units.size());
+    EXPECT_TRUE(decodedPackage->alignedUnitsStorage.empty());
+
+    const auto &decodedUnit = decodedPackage->units[0].data;
+    EXPECT_GE(decodedUnit.data(), encodedPackage.data());
+    EXPECT_LT(decodedUnit.data(), encodedPackage.data() + encodedPackage.size());
+    EXPECT_TRUE(std::ranges::equal(std::span(unitData), decodedUnit));
 }
 
 TEST(ModulesPackageBinaryEncode, GivenValidBinaryThenEncodesItProperly) {

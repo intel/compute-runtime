@@ -24,10 +24,12 @@
 #include "shared/test/common/test_macros/hw_test.h"
 #include "shared/test/common/test_macros/test.h"
 
+#include "level_zero/core/source/context/context.h"
 #include "level_zero/core/source/driver/driver_handle.h"
 #include "level_zero/core/source/kernel/kernel.h"
 #include "level_zero/core/source/module/internal_core_program_ext.h"
 #include "level_zero/core/source/module/module_build_log.h"
+#include "level_zero/core/source/module/modules_package_binary.h"
 #include "level_zero/core/test/unit_tests/fixtures/device_fixture.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_device.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_module.h"
@@ -1221,6 +1223,287 @@ TEST_F(ModuleIgcaTargetTest, GivenDeviceWithoutIgcaTargetWhenCreatingModuleWithI
     auto module = createModule();
     EXPECT_EQ(ZE_RESULT_SUCCESS, initializeModule(*module, ZE_MODULE_FORMAT_IL_SPIRV, toBytes(spirv)));
     EXPECT_EQ(1u, getTranslationUnit(*module).compileGenBinaryCalled);
+}
+
+struct ModuleCheckCompatibilityTest : ModuleIgcaTargetTest {
+    void SetUp() override {
+        ModuleIgcaTargetTest::SetUp();
+        debugManager.flags.OverrideHwIpVersion.set(static_cast<int32_t>(AOT::PVC_XT_C0));
+        this->zebinForDevice.elfHeader->machine = this->machine;
+        this->zebinForOtherDevice.elfHeader->machine = static_cast<uint16_t>(IGFX_UNKNOWN);
+    }
+
+    static ze_module_desc_t createModuleDesc(ze_module_format_t format, std::span<const uint8_t> input) {
+        ze_module_desc_t desc = {ZE_STRUCTURE_TYPE_MODULE_DESC};
+        desc.format = format;
+        desc.pInputModule = input.data();
+        desc.inputSize = input.size();
+        return desc;
+    }
+
+    ze_result_t checkCompatibility(const ze_module_desc_t &desc) {
+        compatibilityProperties = {ZE_STRUCTURE_TYPE_MODULE_COMPATIBILITY_PROPERTIES};
+        compatibilityProperties.result = ZE_MODULE_COMPATIBILITY_RESULT_FORCE_UINT32;
+        return ::zeModuleCheckCompatibility(context->toHandle(), device->toHandle(), &desc, &compatibilityProperties);
+    }
+
+    ze_module_compatibility_properties_t compatibilityProperties = {};
+    const std::vector<uint32_t> spirv20ca = NEO::createSpirvWithIgcaTarget(20, 0x5);
+    const std::vector<uint32_t> spirv15c = NEO::createSpirvWithIgcaTarget(15, 0x4);
+    const std::vector<uint32_t> spirv15ra = NEO::createSpirvWithIgcaTarget(15, 0x3);
+    const std::vector<uint32_t> spirv60c = NEO::createSpirvWithIgcaTarget(60, 0x4);
+    const std::vector<uint32_t> spirvWithoutIgcaTarget = NEO::createSpirvWithIgcaTarget(15, 0x3, NEO::IgcaInstructionPlacement::insideFunction);
+    const uint8_t notAModule[16] = {2, 3, 5, 7};
+    ZebinTestData::ValidEmptyProgram<> zebinForDevice;
+    ZebinTestData::ValidEmptyProgram<> zebinForOtherDevice;
+};
+
+TEST_F(ModuleCheckCompatibilityTest, GivenCompatibilityPropertiesWithExtensionChainedWhenCheckingCompatibilityThenUnsupportedFeatureIsReturned) {
+    auto desc = createModuleDesc(ZE_MODULE_FORMAT_IL_SPIRV, toBytes(spirv20ca));
+    ze_base_properties_t extension = {ZE_STRUCTURE_TYPE_MODULE_PROPERTIES};
+    compatibilityProperties = {ZE_STRUCTURE_TYPE_MODULE_COMPATIBILITY_PROPERTIES, &extension};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, ::zeModuleCheckCompatibility(context->toHandle(), device->toHandle(), &desc, &compatibilityProperties));
+}
+
+TEST_F(ModuleCheckCompatibilityTest, GivenZeroInputSizeWhenCheckingCompatibilityThenInvalidSizeIsReturned) {
+    auto desc = createModuleDesc(ZE_MODULE_FORMAT_IL_SPIRV, toBytes(spirv20ca));
+    desc.inputSize = 0u;
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_SIZE, checkCompatibility(desc));
+}
+
+TEST_F(ModuleCheckCompatibilityTest, GivenSpecializationConstantsOrUnsupportedDescExtensionWhenCheckingCompatibilityThenInvalidArgumentIsReturned) {
+    auto desc = createModuleDesc(ZE_MODULE_FORMAT_IL_SPIRV, toBytes(spirv20ca));
+    ze_module_constants_t specConstants = {};
+    desc.pConstants = &specConstants;
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, checkCompatibility(desc));
+
+    desc.pConstants = nullptr;
+    ze_base_desc_t unsupportedExtension = {ZE_STRUCTURE_TYPE_MODULE_PROPERTIES};
+    desc.pNext = &unsupportedExtension;
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, checkCompatibility(desc));
+}
+
+TEST_F(ModuleCheckCompatibilityTest, GivenUnknownModuleFormatWhenCheckingCompatibilityThenInvalidEnumerationIsReturned) {
+    auto desc = createModuleDesc(static_cast<ze_module_format_t>(0x7f), toBytes(spirv20ca));
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ENUMERATION, checkCompatibility(desc));
+}
+
+TEST_F(ModuleCheckCompatibilityTest, GivenInputOfUnrecognizedFormatWhenCheckingCompatibilityThenInvalidNativeBinaryIsReturned) {
+    for (const auto format : {ZE_MODULE_FORMAT_IL_SPIRV, ZE_MODULE_FORMAT_NATIVE}) {
+        auto desc = createModuleDesc(format, std::span<const uint8_t>(notAModule));
+        EXPECT_EQ(ZE_RESULT_ERROR_INVALID_NATIVE_BINARY, checkCompatibility(desc));
+    }
+}
+
+TEST_F(ModuleCheckCompatibilityTest, GivenIntermediateInputsWhenCheckingCompatibilityThenResultDependsOnTheirIgcaTarget) {
+    const uint8_t llvmBc[] = {'B', 'C', 0xc0, 0xde};
+    const struct {
+        std::span<const uint8_t> input;
+        ze_module_format_t format;
+        ze_module_compatibility_result_t expectedResult;
+    } testCases[] = {
+        {toBytes(spirv20ca), ZE_MODULE_FORMAT_IL_SPIRV, ZE_MODULE_COMPATIBILITY_RESULT_COMPATIBLE},
+        {toBytes(spirv15c), ZE_MODULE_FORMAT_IL_SPIRV, ZE_MODULE_COMPATIBILITY_RESULT_COMPATIBLE},
+        {toBytes(spirvWithoutIgcaTarget), ZE_MODULE_FORMAT_IL_SPIRV, ZE_MODULE_COMPATIBILITY_RESULT_COMPATIBLE},
+        {toBytes(spirv15ra), ZE_MODULE_FORMAT_IL_SPIRV, ZE_MODULE_COMPATIBILITY_RESULT_INCOMPATIBLE},
+        {toBytes(spirv60c), ZE_MODULE_FORMAT_IL_SPIRV, ZE_MODULE_COMPATIBILITY_RESULT_INCOMPATIBLE},
+        {std::span<const uint8_t>(llvmBc), ZE_MODULE_FORMAT_IL_SPIRV, ZE_MODULE_COMPATIBILITY_RESULT_COMPATIBLE},
+        {toBytes(".version 1.0;\n.target 15c;\n"), ZE_MODULE_FORMAT_PISA, ZE_MODULE_COMPATIBILITY_RESULT_COMPATIBLE},
+        {toBytes(".version 1.0;\n.target 60c;\n"), ZE_MODULE_FORMAT_PISA, ZE_MODULE_COMPATIBILITY_RESULT_INCOMPATIBLE},
+        {toBytes(pisaSample), ZE_MODULE_FORMAT_PISA, ZE_MODULE_COMPATIBILITY_RESULT_COMPATIBLE},
+        {toBytes("kernel void k() {}"), ZE_MODULE_FORMAT_OCLC, ZE_MODULE_COMPATIBILITY_RESULT_COMPATIBLE},
+    };
+
+    for (const auto &testCase : testCases) {
+        EXPECT_EQ(ZE_RESULT_SUCCESS, checkCompatibility(createModuleDesc(testCase.format, testCase.input)));
+        EXPECT_EQ(testCase.expectedResult, compatibilityProperties.result);
+    }
+}
+
+TEST_F(ModuleCheckCompatibilityTest, GivenIgcaTargetPropertiesDisabledWhenCheckingCompatibilityOfIntermediateInputsThenIgcaTargetIsNotChecked) {
+    debugManager.flags.EnableIgcaTargetProperties.set(0);
+    const struct {
+        std::span<const uint8_t> input;
+        ze_module_format_t format;
+    } testCases[] = {
+        {toBytes(spirv15ra), ZE_MODULE_FORMAT_IL_SPIRV},
+        {toBytes(spirv60c), ZE_MODULE_FORMAT_IL_SPIRV},
+        {toBytes(".version 1.0;\n.target 60c;\n"), ZE_MODULE_FORMAT_PISA},
+    };
+
+    for (const auto &testCase : testCases) {
+        EXPECT_EQ(ZE_RESULT_SUCCESS, checkCompatibility(createModuleDesc(testCase.format, testCase.input)));
+        EXPECT_EQ(ZE_MODULE_COMPATIBILITY_RESULT_COMPATIBLE, compatibilityProperties.result);
+    }
+}
+
+TEST_F(ModuleCheckCompatibilityTest, GivenDeviceWithoutIgcaTargetWhenCheckingCompatibilityThenModuleIsCompatibleRegardlessOfItsIgcaTarget) {
+    NEO::HardwareIpVersion unknownIpVersion(AOT::TGL);
+    unknownIpVersion.architecture = 0x3ff;
+    debugManager.flags.OverrideHwIpVersion.set(static_cast<int32_t>(unknownIpVersion.value));
+
+    for (const auto &spirv : {spirvWithoutIgcaTarget, spirv15c, spirv60c}) {
+        EXPECT_EQ(ZE_RESULT_SUCCESS, checkCompatibility(createModuleDesc(ZE_MODULE_FORMAT_IL_SPIRV, toBytes(spirv))));
+        EXPECT_EQ(ZE_MODULE_COMPATIBILITY_RESULT_COMPATIBLE, compatibilityProperties.result);
+    }
+}
+
+TEST_F(ModuleCheckCompatibilityTest, GivenNativeBinaryWhenCheckingCompatibilityThenItIsCompatibleOnlyWithDeviceBinaryForTheDeviceOrCompatibleIntermediateRepresentation) {
+    auto createElfWithSpirv = [](const std::vector<uint32_t> &spirv) {
+        NEO::Elf::ElfEncoder<NEO::Elf::EI_CLASS_64> elfEncoder;
+        elfEncoder.getElfFileHeader().type = NEO::Elf::ET_OPENCL_OBJECTS;
+        elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, NEO::Elf::SectionNamesOpenCl::spirvObject, toBytes(spirv));
+        return elfEncoder.encode();
+    };
+    const auto elfWithCompatibleSpirv = createElfWithSpirv(spirv20ca);
+    const auto elfWithIncompatibleSpirv = createElfWithSpirv(spirv15ra);
+
+    const struct {
+        const std::vector<uint8_t> &binary;
+        ze_module_compatibility_result_t expectedResult;
+    } testCases[] = {
+        {zebinForDevice.storage, ZE_MODULE_COMPATIBILITY_RESULT_COMPATIBLE},
+        {zebinForOtherDevice.storage, ZE_MODULE_COMPATIBILITY_RESULT_INCOMPATIBLE},
+        {elfWithCompatibleSpirv, ZE_MODULE_COMPATIBILITY_RESULT_COMPATIBLE},
+        {elfWithIncompatibleSpirv, ZE_MODULE_COMPATIBILITY_RESULT_INCOMPATIBLE},
+    };
+
+    for (const auto &testCase : testCases) {
+        EXPECT_EQ(ZE_RESULT_SUCCESS, checkCompatibility(createModuleDesc(ZE_MODULE_FORMAT_NATIVE, std::span<const uint8_t>(testCase.binary))));
+        EXPECT_EQ(testCase.expectedResult, compatibilityProperties.result);
+    }
+}
+
+TEST_F(ModuleCheckCompatibilityTest, GivenModuleProgramDescWhenCheckingCompatibilityThenModuleIsCompatibleOnlyIfAllInputsAreCompatible) {
+    const struct {
+        std::vector<std::span<const uint8_t>> inputs;
+        ze_result_t expectedReturnValue;
+        ze_module_compatibility_result_t expectedResult;
+    } testCases[] = {
+        {{toBytes(spirv20ca), toBytes(spirvWithoutIgcaTarget)}, ZE_RESULT_SUCCESS, ZE_MODULE_COMPATIBILITY_RESULT_COMPATIBLE},
+        {{toBytes(spirv20ca), toBytes(spirv15ra)}, ZE_RESULT_SUCCESS, ZE_MODULE_COMPATIBILITY_RESULT_INCOMPATIBLE},
+        {{toBytes(spirv15ra), std::span<const uint8_t>(notAModule)}, ZE_RESULT_ERROR_INVALID_NATIVE_BINARY, ZE_MODULE_COMPATIBILITY_RESULT_FORCE_UINT32},
+    };
+
+    for (const auto &testCase : testCases) {
+        std::vector<const uint8_t *> inputModules;
+        std::vector<size_t> inputSizes;
+        for (const auto &input : testCase.inputs) {
+            inputModules.push_back(input.data());
+            inputSizes.push_back(input.size());
+        }
+        ze_module_program_exp_desc_t moduleProgramDesc = {ZE_STRUCTURE_TYPE_MODULE_PROGRAM_EXP_DESC};
+        moduleProgramDesc.count = static_cast<uint32_t>(inputModules.size());
+        moduleProgramDesc.pInputModules = inputModules.data();
+        moduleProgramDesc.inputSizes = inputSizes.data();
+        auto desc = createModuleDesc(ZE_MODULE_FORMAT_IL_SPIRV, toBytes(spirv20ca));
+        desc.pNext = &moduleProgramDesc;
+
+        EXPECT_EQ(testCase.expectedReturnValue, checkCompatibility(desc));
+        EXPECT_EQ(testCase.expectedResult, compatibilityProperties.result);
+    }
+}
+
+TEST_F(ModuleCheckCompatibilityTest, GivenNativeBinaryWithUnrecognizedIntermediateRepresentationWhenCheckingCompatibilityThenInvalidNativeBinaryIsReturned) {
+    NEO::Elf::ElfEncoder<NEO::Elf::EI_CLASS_64> elfEncoder;
+    elfEncoder.getElfFileHeader().type = NEO::Elf::ET_OPENCL_OBJECTS;
+    elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_SPIRV, NEO::Elf::SectionNamesOpenCl::spirvObject, std::span<const uint8_t>(notAModule));
+    const auto elfWithUnrecognizedSpirv = elfEncoder.encode();
+
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_NATIVE_BINARY, checkCompatibility(createModuleDesc(ZE_MODULE_FORMAT_NATIVE, std::span<const uint8_t>(elfWithUnrecognizedSpirv))));
+}
+
+TEST_F(ModuleCheckCompatibilityTest, GivenModuleProgramDescWithSpecializationConstantsWhenCheckingCompatibilityThenSpecializationConstantsAreIgnored) {
+    const ze_module_constants_t specConstants = {};
+    const ze_module_constants_t *specConstantsPerInput[] = {&specConstants};
+    const struct {
+        std::span<const uint8_t> input;
+        ze_module_format_t format;
+    } testCases[] = {
+        {std::span<const uint8_t>(zebinForDevice.storage), ZE_MODULE_FORMAT_NATIVE},
+        {toBytes(spirv20ca), ZE_MODULE_FORMAT_IL_SPIRV},
+    };
+
+    for (const auto &testCase : testCases) {
+        const uint8_t *inputModules[] = {testCase.input.data()};
+        const size_t inputSizes[] = {testCase.input.size()};
+        ze_module_program_exp_desc_t moduleProgramDesc = {ZE_STRUCTURE_TYPE_MODULE_PROGRAM_EXP_DESC};
+        moduleProgramDesc.count = 1u;
+        moduleProgramDesc.pInputModules = inputModules;
+        moduleProgramDesc.inputSizes = inputSizes;
+        moduleProgramDesc.pConstants = specConstantsPerInput;
+        auto desc = createModuleDesc(testCase.format, testCase.input);
+        desc.pNext = &moduleProgramDesc;
+
+        EXPECT_EQ(ZE_RESULT_SUCCESS, checkCompatibility(desc));
+        EXPECT_EQ(ZE_MODULE_COMPATIBILITY_RESULT_COMPATIBLE, compatibilityProperties.result);
+    }
+}
+
+TEST_F(ModuleCheckCompatibilityTest, GivenLlvmBitcodeProgramDescWhenCheckingCompatibilityOfSpirvProgramThenItsInputsMustBeLlvmBitcode) {
+    const uint8_t llvmBc[] = {'B', 'C', 0xc0, 0xde};
+    const struct {
+        std::span<const uint8_t> programInput;
+        std::span<const uint8_t> llvmBcInput;
+        ze_module_format_t format;
+        ze_result_t expectedReturnValue;
+    } testCases[] = {
+        {toBytes(spirv20ca), std::span<const uint8_t>(llvmBc), ZE_MODULE_FORMAT_IL_SPIRV, ZE_RESULT_SUCCESS},
+        {toBytes(spirv20ca), std::span<const uint8_t>(notAModule), ZE_MODULE_FORMAT_IL_SPIRV, ZE_RESULT_ERROR_INVALID_NATIVE_BINARY},
+        {std::span<const uint8_t>(zebinForDevice.storage), std::span<const uint8_t>(notAModule), ZE_MODULE_FORMAT_NATIVE, ZE_RESULT_SUCCESS},
+    };
+
+    for (const auto &testCase : testCases) {
+        const uint8_t *llvmBcInputModules[] = {testCase.llvmBcInput.data()};
+        const size_t llvmBcInputSizes[] = {testCase.llvmBcInput.size()};
+        ze_module_program_llvmbc_exp_desc_t llvmBcProgramDesc = {};
+        llvmBcProgramDesc.count = 1u;
+        llvmBcProgramDesc.pInputModules = llvmBcInputModules;
+        llvmBcProgramDesc.inputSizes = llvmBcInputSizes;
+
+        const uint8_t *inputModules[] = {testCase.programInput.data()};
+        const size_t inputSizes[] = {testCase.programInput.size()};
+        ze_module_program_exp_desc_t moduleProgramDesc = {ZE_STRUCTURE_TYPE_MODULE_PROGRAM_EXP_DESC, &llvmBcProgramDesc};
+        moduleProgramDesc.count = 1u;
+        moduleProgramDesc.pInputModules = inputModules;
+        moduleProgramDesc.inputSizes = inputSizes;
+        auto desc = createModuleDesc(testCase.format, testCase.programInput);
+        desc.pNext = &moduleProgramDesc;
+
+        EXPECT_EQ(testCase.expectedReturnValue, checkCompatibility(desc));
+        EXPECT_EQ((ZE_RESULT_SUCCESS == testCase.expectedReturnValue) ? ZE_MODULE_COMPATIBILITY_RESULT_COMPATIBLE : ZE_MODULE_COMPATIBILITY_RESULT_FORCE_UINT32, compatibilityProperties.result);
+    }
+}
+
+TEST_F(ModuleCheckCompatibilityTest, GivenNativeModulesPackageWhenCheckingCompatibilityThenModuleIsCompatibleOnlyIfAllUnitsAreCompatible) {
+    const struct {
+        std::vector<std::span<const uint8_t>> units;
+        ze_result_t expectedReturnValue;
+        ze_module_compatibility_result_t expectedResult;
+    } testCases[] = {
+        {{std::span(zebinForDevice.storage), std::span(zebinForDevice.storage)}, ZE_RESULT_SUCCESS, ZE_MODULE_COMPATIBILITY_RESULT_COMPATIBLE},
+        {{std::span(zebinForDevice.storage), std::span(zebinForOtherDevice.storage)}, ZE_RESULT_SUCCESS, ZE_MODULE_COMPATIBILITY_RESULT_INCOMPATIBLE},
+        {{std::span(zebinForOtherDevice.storage), std::span(notAModule)}, ZE_RESULT_ERROR_INVALID_NATIVE_BINARY, ZE_MODULE_COMPATIBILITY_RESULT_FORCE_UINT32},
+    };
+
+    for (const auto &testCase : testCases) {
+        L0::ModulesPackageBinary modulesPackage;
+        for (const auto &unit : testCase.units) {
+            modulesPackage.units.push_back(L0::ModulesPackageBinary::Unit(unit));
+        }
+        const auto packageBinary = modulesPackage.encode();
+
+        EXPECT_EQ(testCase.expectedReturnValue, checkCompatibility(createModuleDesc(ZE_MODULE_FORMAT_NATIVE, std::span<const uint8_t>(packageBinary))));
+        EXPECT_EQ(testCase.expectedResult, compatibilityProperties.result);
+    }
+}
+
+TEST_F(ModuleCheckCompatibilityTest, GivenNativeModulesPackageWithMalformedManifestWhenCheckingCompatibilityThenInvalidNativeBinaryIsReturned) {
+    NEO::Ar::ArEncoder arEncoder;
+    ASSERT_TRUE(arEncoder.appendFileEntry(ConstStringRef(L0::ModulesPackageManifest::packageManifestFileName), std::span<const uint8_t>(notAModule)));
+    const auto packageBinary = arEncoder.encode();
+
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_NATIVE_BINARY, checkCompatibility(createModuleDesc(ZE_MODULE_FORMAT_NATIVE, std::span<const uint8_t>(packageBinary))));
 }
 
 HWTEST2_F(ModuleTests, givenKernelExtendedPropertiesStructureWhenKernelPropertiesCalledThenPropertiesAreCorrectlySet, IsAtMostXe3Core) {

@@ -39,6 +39,12 @@ struct ModulesPackageManifest {
 };
 
 struct ModulesPackageBinary {
+    ModulesPackageBinary() = default;
+    ModulesPackageBinary(const ModulesPackageBinary &) = delete;
+    ModulesPackageBinary &operator=(const ModulesPackageBinary &) = delete;
+    ModulesPackageBinary(ModulesPackageBinary &&) = default;
+    ModulesPackageBinary &operator=(ModulesPackageBinary &&) = default;
+
     ModulesPackageManifest manifest;
 
     std::vector<uint8_t> encode();
@@ -52,6 +58,7 @@ struct ModulesPackageBinary {
     };
 
     std::vector<Unit> units;
+    std::vector<std::vector<uint64_t>> alignedUnitsStorage;
 };
 
 } // namespace L0
