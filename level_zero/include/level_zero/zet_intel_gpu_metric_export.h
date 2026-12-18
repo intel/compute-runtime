@@ -173,6 +173,8 @@ typedef enum _zet_intel_metric_df_gpu_equation_element_type_t {
     ZET_INTEL_METRIC_DF_EQUATION_ELEM_STD_NORM_GPU_DURATION,     // Action is $Self $GpuCoreClocks FDIV 100 FMUL
     ZET_INTEL_METRIC_DF_EQUATION_ELEM_STD_NORM_EU_AGGR_DURATION, // Action is $Self $GpuCoreClocks $EuCoresTotalCount UMUL FDIV 100 FMUL
     ZET_INTEL_METRIC_DF_EQUATION_ELEM_MASK,
+    ZET_INTEL_METRIC_DF_EQUATION_ELEM_PREV_METRIC_SYMBOL, // Defined by prev$$"SymbolName", refers to previous metric value in the local set
+
     ZET_INTEL_METRIC_DF_EQUATION_ELEM_FORCE_UINT32 = 0x7fffffff
 } zet_intel_metric_df_gpu_equation_element_type_t;
 

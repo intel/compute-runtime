@@ -17,9 +17,11 @@
 #include "level_zero/core/source/gfx_core_helpers/l0_gfx_core_helper.h"
 #include "level_zero/core/test/unit_tests/fixtures/device_fixture_extended.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_cmdlist.h"
+#include "level_zero/tools/source/metrics/metric_ip_sampling_source.h"
 #include "level_zero/tools/source/metrics/metric_oa_enumeration_imp.inl"
 #include "level_zero/tools/source/metrics/metric_oa_source.h"
 #include "level_zero/tools/test/unit_tests/sources/metrics/mock_metric_oa.h"
+#include "level_zero/tools/test/unit_tests/sources/metrics/mock_metric_oa_programmable.h"
 #include "level_zero/tools/test/unit_tests/sources/metrics/mock_metric_source.h"
 #include "level_zero/zet_intel_gpu_metric.h"
 #include <level_zero/zet_api.h>
@@ -971,6 +973,373 @@ TEST_F(MetricEnumerationTest, givenValidArgumentsWhenZetMetricGetPropertiesIsCal
     EXPECT_EQ(strcmp(metricProperties.description, oaConcurrentGroup.metricParams.LongName), 0);
     EXPECT_EQ(metricProperties.metricType, ZET_METRIC_TYPE_RATIO);
     EXPECT_EQ(metricProperties.resultType, ZET_VALUE_TYPE_UINT64);
+}
+
+TEST_F(MetricEnumerationTest, givenEuStallSamplingExpNotEnabledWhenGettingMetricGroupsThenEuStallSamplingMetricSetIsNotExposed) {
+
+    MockOaConcurrentGroup oaConcurrentGroup;
+    oaConcurrentGroup.metricSetParams.ApiMask = MetricsDiscovery::API_TYPE_OCL;
+    MockOaConcurrentGroup eussConcurrentGroup;
+    eussConcurrentGroup.concurrentGroupParams.SymbolName = "EUSS";
+    eussConcurrentGroup.metricSetParams.ApiMask = MetricsDiscovery::API_TYPE_IOSTREAM;
+
+    openMetricsAdapter();
+    setupDefaultMocksForMetricDevice(metricsDevice);
+    addConcurrentGroup(oaConcurrentGroup);
+    addConcurrentGroup(eussConcurrentGroup);
+
+    uint32_t metricGroupCount = 0;
+    EXPECT_EQ(zetMetricGroupGet(device->toHandle(), &metricGroupCount, nullptr), ZE_RESULT_SUCCESS);
+    EXPECT_EQ(metricGroupCount, 1u);
+}
+
+TEST_F(MetricEnumerationTest, givenEuStallSamplingMetricSetWhenGettingPropertiesThenGroupNameHasExpSuffixAndMetricsAreRenamed) {
+    NEO::debugManager.flags.EnableEuStallSamplingExp.set(true);
+
+    MockOaConcurrentGroup eussConcurrentGroup;
+    eussConcurrentGroup.concurrentGroupParams.SymbolName = "EUSS";
+    eussConcurrentGroup.metricSetParams.ApiMask = MetricsDiscovery::API_TYPE_IOSTREAM;
+    eussConcurrentGroup.metricSetParams.SymbolName = "EuStallSampling";
+    eussConcurrentGroup.metricSetParams.MetricsCount = 1;
+    eussConcurrentGroup.metricParams.SymbolName = "TDRCount";
+    eussConcurrentGroup.metricParams.MetricType = MetricsDiscovery::TMetricType::METRIC_TYPE_EVENT;
+    eussConcurrentGroup.metricParams.MetricResultUnits = "cycles";
+
+    openMetricsAdapter();
+    setupDefaultMocksForMetricDevice(metricsDevice);
+    addConcurrentGroup(eussConcurrentGroup);
+
+    uint32_t metricGroupCount = 0;
+    EXPECT_EQ(zetMetricGroupGet(device->toHandle(), &metricGroupCount, nullptr), ZE_RESULT_SUCCESS);
+    ASSERT_EQ(metricGroupCount, 1u);
+
+    zet_metric_group_handle_t metricGroupHandle = {};
+    EXPECT_EQ(zetMetricGroupGet(device->toHandle(), &metricGroupCount, &metricGroupHandle), ZE_RESULT_SUCCESS);
+    EXPECT_EQ(metricGroupCount, 1u);
+    ASSERT_NE(metricGroupHandle, nullptr);
+
+    zet_metric_group_properties_t metricGroupProperties = {ZET_STRUCTURE_TYPE_METRIC_GROUP_PROPERTIES, nullptr};
+    EXPECT_EQ(zetMetricGroupGetProperties(metricGroupHandle, &metricGroupProperties), ZE_RESULT_SUCCESS);
+    EXPECT_STREQ(metricGroupProperties.name, "EuStallSamplingExp");
+    EXPECT_EQ(metricGroupProperties.samplingType, ZET_METRIC_GROUP_SAMPLING_TYPE_FLAG_TIME_BASED);
+    EXPECT_EQ(metricGroupProperties.domain, 100u);
+
+    uint32_t metricCount = 1;
+    zet_metric_handle_t metricHandle = {};
+    EXPECT_EQ(zetMetricGet(metricGroupHandle, &metricCount, &metricHandle), ZE_RESULT_SUCCESS);
+    EXPECT_EQ(metricCount, 1u);
+    EXPECT_NE(metricHandle, nullptr);
+
+    zet_metric_properties_t metricProperties = {ZET_STRUCTURE_TYPE_METRIC_PROPERTIES, nullptr};
+    EXPECT_EQ(zetMetricGetProperties(metricHandle, &metricProperties), ZE_RESULT_SUCCESS);
+    EXPECT_STREQ(metricProperties.name, "PSDepStall");
+    EXPECT_STREQ(metricProperties.description, "Stall on Pixel Shader Order Dependency");
+    EXPECT_EQ(metricProperties.metricType, ZET_METRIC_TYPE_EVENT);
+    EXPECT_STREQ(metricProperties.resultUnits, "Events");
+}
+
+TEST_F(MetricEnumerationTest, givenEuStallSamplingMetricSetWithIpAddrMetricWhenGettingPropertiesThenMetricIsRenamedToIpWithIpMetricType) {
+    NEO::debugManager.flags.EnableEuStallSamplingExp.set(true);
+
+    MockOaConcurrentGroup eussConcurrentGroup;
+    eussConcurrentGroup.concurrentGroupParams.SymbolName = "EUSS";
+    eussConcurrentGroup.metricSetParams.ApiMask = MetricsDiscovery::API_TYPE_IOSTREAM;
+    eussConcurrentGroup.metricSetParams.SymbolName = "EuStallSampling";
+    eussConcurrentGroup.metricSetParams.MetricsCount = 1;
+    eussConcurrentGroup.metricParams.SymbolName = "IPAddr";
+    eussConcurrentGroup.metricParams.MetricType = MetricsDiscovery::TMetricType::METRIC_TYPE_RAW;
+    eussConcurrentGroup.metricParams.MetricResultUnits = "cycles";
+
+    openMetricsAdapter();
+    setupDefaultMocksForMetricDevice(metricsDevice);
+    addConcurrentGroup(eussConcurrentGroup);
+
+    uint32_t metricGroupCount = 1;
+    zet_metric_group_handle_t metricGroupHandle = {};
+    EXPECT_EQ(zetMetricGroupGet(device->toHandle(), &metricGroupCount, &metricGroupHandle), ZE_RESULT_SUCCESS);
+    ASSERT_EQ(metricGroupCount, 1u);
+    ASSERT_NE(metricGroupHandle, nullptr);
+
+    uint32_t metricCount = 1;
+    zet_metric_handle_t metricHandle = {};
+    EXPECT_EQ(zetMetricGet(metricGroupHandle, &metricCount, &metricHandle), ZE_RESULT_SUCCESS);
+    EXPECT_EQ(metricCount, 1u);
+    EXPECT_NE(metricHandle, nullptr);
+
+    zet_metric_properties_t metricProperties = {ZET_STRUCTURE_TYPE_METRIC_PROPERTIES, nullptr};
+    EXPECT_EQ(zetMetricGetProperties(metricHandle, &metricProperties), ZE_RESULT_SUCCESS);
+    EXPECT_STREQ(metricProperties.name, "IP");
+    EXPECT_STREQ(metricProperties.description, "IP address");
+    EXPECT_EQ(metricProperties.metricType, ZET_METRIC_TYPE_IP);
+    EXPECT_STREQ(metricProperties.resultUnits, "Address");
+}
+
+class MetricEnumerationTestEuStallNotCustomizedMetric : public MetricEnumerationTest,
+                                                        public ::testing::WithParamInterface<const char *> {};
+
+TEST_P(MetricEnumerationTestEuStallNotCustomizedMetric, givenEuStallSamplingMetricSetWithMetricNotInCustomizationListWhenGettingMetricsThenMetricIsNotExposed) {
+    NEO::debugManager.flags.EnableEuStallSamplingExp.set(true);
+
+    MockOaConcurrentGroup eussConcurrentGroup;
+    eussConcurrentGroup.concurrentGroupParams.SymbolName = "EUSS";
+    eussConcurrentGroup.metricSetParams.ApiMask = MetricsDiscovery::API_TYPE_IOSTREAM;
+    eussConcurrentGroup.metricSetParams.SymbolName = "EuStallSampling";
+    eussConcurrentGroup.metricSetParams.MetricsCount = 1;
+    eussConcurrentGroup.metricParams.SymbolName = GetParam();
+    eussConcurrentGroup.metricParams.MetricType = MetricsDiscovery::TMetricType::METRIC_TYPE_RAW;
+    eussConcurrentGroup.metricParams.MetricResultUnits = "cycles";
+
+    openMetricsAdapter();
+    setupDefaultMocksForMetricDevice(metricsDevice);
+    addConcurrentGroup(eussConcurrentGroup);
+
+    uint32_t metricGroupCount = 1;
+    zet_metric_group_handle_t metricGroupHandle = {};
+    EXPECT_EQ(zetMetricGroupGet(device->toHandle(), &metricGroupCount, &metricGroupHandle), ZE_RESULT_SUCCESS);
+    ASSERT_EQ(metricGroupCount, 1u);
+    ASSERT_NE(metricGroupHandle, nullptr);
+
+    zet_metric_group_properties_t metricGroupProperties = {ZET_STRUCTURE_TYPE_METRIC_GROUP_PROPERTIES, nullptr};
+    EXPECT_EQ(zetMetricGroupGetProperties(metricGroupHandle, &metricGroupProperties), ZE_RESULT_SUCCESS);
+    EXPECT_STREQ(metricGroupProperties.name, "EuStallSamplingExp");
+    EXPECT_EQ(metricGroupProperties.metricCount, 0u);
+
+    uint32_t metricCount = 0;
+    EXPECT_EQ(zetMetricGet(metricGroupHandle, &metricCount, nullptr), ZE_RESULT_SUCCESS);
+    EXPECT_EQ(metricCount, 0u);
+}
+
+INSTANTIATE_TEST_SUITE_P(parameterizedMetricEnumerationTestEuStallNotCustomizedMetric, MetricEnumerationTestEuStallNotCustomizedMetric,
+                         ::testing::Values("Flags", "SubsliceIndex", "EndFlag", "ExId", "UnknownCount"),
+                         [](const ::testing::TestParamInfo<const char *> &info) { return std::string(info.param); });
+
+class MockEuStallMetricSet : public Mock<IMetricSet_1_13> {
+  public:
+    static constexpr uint32_t metricCount = 7;
+    static constexpr uint32_t rawReportSize = 64;
+    static constexpr uint64_t reportValueStride = 100;
+    static constexpr uint64_t maxValueOffset = 1000;
+
+    // MDAPI metric order.
+    static constexpr const char *metricNames[metricCount] = {"TDRCount", "Flags", "IPAddr", "EndFlag", "ActiveCount", "SubsliceIndex", "ExId"};
+
+    MockEuStallMetricSet() {
+        for (uint32_t i = 0; i < metricCount; ++i) {
+            metricParams[i].SymbolName = metricNames[i];
+            metricParams[i].LongName = metricNames[i];
+            metricParams[i].GroupName = "EU";
+            metricParams[i].MetricResultUnits = "cycles";
+            metricParams[i].MetricType = MetricsDiscovery::TMetricType::METRIC_TYPE_RAW;
+            metrics[i].GetParamsResult = &metricParams[i];
+        }
+    }
+
+    IMetric_1_13 *GetMetric(uint32_t index) override {
+        return index < metricCount ? &metrics[index] : nullptr;
+    }
+
+    // Value of each metric is its MDAPI index, offset by report index.
+    TCompletionCode CalculateMetrics(const unsigned char *rawData, uint32_t rawDataSize, TTypedValue_1_0 *out, uint32_t outSize, uint32_t *outReportCount, TTypedValue_1_0 *outMaxValues, uint32_t outMaxValuesSize) override {
+        const uint32_t reportCount = rawDataSize / rawReportSize;
+        const uint32_t requiredOutSize = reportCount * metricCount * sizeof(TTypedValue_1_0);
+        if (outSize < requiredOutSize || outMaxValuesSize < requiredOutSize) {
+            return TCompletionCode::CC_ERROR_INVALID_PARAMETER;
+        }
+        for (uint32_t report = 0; report < reportCount; ++report) {
+            for (uint32_t i = 0; i < metricCount; ++i) {
+                const uint32_t valueIndex = report * metricCount + i;
+                out[valueIndex].ValueType = MetricsDiscovery::VALUE_TYPE_UINT64;
+                out[valueIndex].ValueUInt64 = report * reportValueStride + i;
+                outMaxValues[valueIndex].ValueType = MetricsDiscovery::VALUE_TYPE_UINT64;
+                outMaxValues[valueIndex].ValueUInt64 = report * reportValueStride + i + maxValueOffset;
+            }
+        }
+        *outReportCount = reportCount;
+        return TCompletionCode::CC_OK;
+    }
+
+    Mock<IMetric_1_13> metrics[metricCount];
+    TMetricParams_1_13 metricParams[metricCount] = {};
+};
+
+TEST_F(MetricEnumerationTest, givenEuStallSamplingMetricSetWhenGettingMetricsAndCalculatingThenOnlyCustomizedMetricsAreExposedInEuStallSamplingOrderAndValuesFollowMetricOrder) {
+    NEO::debugManager.flags.EnableEuStallSamplingExp.set(true);
+
+    MockOaConcurrentGroup eussConcurrentGroup;
+    MockEuStallMetricSet euStallMetricSet;
+    eussConcurrentGroup.concurrentGroupParams.SymbolName = "EUSS";
+    eussConcurrentGroup.metricSetParams.ApiMask = MetricsDiscovery::API_TYPE_IOSTREAM;
+    eussConcurrentGroup.metricSetParams.SymbolName = "EuStallSampling";
+    eussConcurrentGroup.metricSetParams.MetricsCount = MockEuStallMetricSet::metricCount;
+    eussConcurrentGroup.metricSetParams.RawReportSize = MockEuStallMetricSet::rawReportSize;
+    euStallMetricSet.GetParamsResult = &eussConcurrentGroup.metricSetParams;
+    eussConcurrentGroup.concurrentGroup.getMetricSetResult = &euStallMetricSet;
+
+    openMetricsAdapter();
+    setupDefaultMocksForMetricDevice(metricsDevice);
+    addConcurrentGroup(eussConcurrentGroup);
+
+    uint32_t metricGroupCount = 1;
+    zet_metric_group_handle_t metricGroupHandle = {};
+    EXPECT_EQ(zetMetricGroupGet(device->toHandle(), &metricGroupCount, &metricGroupHandle), ZE_RESULT_SUCCESS);
+    ASSERT_EQ(metricGroupCount, 1u);
+    ASSERT_NE(metricGroupHandle, nullptr);
+
+    const char *expectedMetricNames[] = {"IP", "Active", "PSDepStall"};
+    const uint64_t expectedMdapiIndices[] = {2, 4, 0};
+    constexpr uint32_t expectedMetricCount = static_cast<uint32_t>(std::size(expectedMetricNames));
+
+    zet_metric_group_properties_t metricGroupProperties = {ZET_STRUCTURE_TYPE_METRIC_GROUP_PROPERTIES, nullptr};
+    EXPECT_EQ(zetMetricGroupGetProperties(metricGroupHandle, &metricGroupProperties), ZE_RESULT_SUCCESS);
+    EXPECT_EQ(metricGroupProperties.metricCount, expectedMetricCount);
+
+    uint32_t metricCount = 0;
+    EXPECT_EQ(zetMetricGet(metricGroupHandle, &metricCount, nullptr), ZE_RESULT_SUCCESS);
+    ASSERT_EQ(metricCount, expectedMetricCount);
+    std::vector<zet_metric_handle_t> metricHandles(metricCount);
+    EXPECT_EQ(zetMetricGet(metricGroupHandle, &metricCount, metricHandles.data()), ZE_RESULT_SUCCESS);
+
+    for (uint32_t i = 0; i < metricCount; ++i) {
+        zet_metric_properties_t metricProperties = {ZET_STRUCTURE_TYPE_METRIC_PROPERTIES, nullptr};
+        EXPECT_EQ(zetMetricGetProperties(metricHandles[i], &metricProperties), ZE_RESULT_SUCCESS);
+        EXPECT_STREQ(metricProperties.name, expectedMetricNames[i]);
+    }
+
+    constexpr uint32_t reportCount = 2;
+    const size_t rawDataSize = reportCount * MockEuStallMetricSet::rawReportSize;
+    std::vector<uint8_t> rawData(rawDataSize);
+
+    for (const auto &[calculationType, valueOffset] : {std::make_pair(ZET_METRIC_GROUP_CALCULATION_TYPE_METRIC_VALUES, uint64_t{0}),
+                                                       std::make_pair(ZET_METRIC_GROUP_CALCULATION_TYPE_MAX_METRIC_VALUES, MockEuStallMetricSet::maxValueOffset)}) {
+        uint32_t valueCount = 0;
+        EXPECT_EQ(zetMetricGroupCalculateMetricValues(metricGroupHandle, calculationType, rawDataSize, rawData.data(), &valueCount, nullptr), ZE_RESULT_SUCCESS);
+        ASSERT_EQ(valueCount, reportCount * metricCount);
+
+        std::vector<zet_typed_value_t> values(valueCount);
+        EXPECT_EQ(zetMetricGroupCalculateMetricValues(metricGroupHandle, calculationType, rawDataSize, rawData.data(), &valueCount, values.data()), ZE_RESULT_SUCCESS);
+        ASSERT_EQ(valueCount, reportCount * metricCount);
+        for (uint32_t report = 0; report < reportCount; ++report) {
+            for (uint32_t i = 0; i < metricCount; ++i) {
+                const auto &value = values[report * metricCount + i];
+                EXPECT_EQ(value.type, ZET_VALUE_TYPE_UINT64);
+                EXPECT_EQ(value.value.ui64, report * MockEuStallMetricSet::reportValueStride + expectedMdapiIndices[i] + valueOffset);
+            }
+        }
+
+        constexpr uint32_t partialValueCount = 2;
+        valueCount = metricCount + partialValueCount;
+        std::vector<zet_typed_value_t> partialValues(valueCount);
+        EXPECT_EQ(zetMetricGroupCalculateMetricValues(metricGroupHandle, calculationType, rawDataSize, rawData.data(), &valueCount, partialValues.data()), ZE_RESULT_SUCCESS);
+        ASSERT_EQ(valueCount, metricCount + partialValueCount);
+        for (uint32_t i = 0; i < partialValueCount; ++i) {
+            EXPECT_EQ(partialValues[metricCount + i].value.ui64, MockEuStallMetricSet::reportValueStride + expectedMdapiIndices[i] + valueOffset);
+        }
+    }
+}
+
+TEST_F(MetricEnumerationTest, givenEuStallSamplingExpAndIpSamplingEuStallSamplingMetricGroupsWhenGettingConcurrentMetricGroupsThenTheyAreInDifferentConcurrentGroups) {
+    NEO::debugManager.flags.EnableEuStallSamplingExp.set(true);
+
+    MockOaConcurrentGroup eussConcurrentGroup;
+    eussConcurrentGroup.concurrentGroupParams.SymbolName = "EUSS";
+    eussConcurrentGroup.metricSetParams.ApiMask = MetricsDiscovery::API_TYPE_IOSTREAM;
+    eussConcurrentGroup.metricSetParams.SymbolName = "EuStallSampling";
+    eussConcurrentGroup.metricSetParams.MetricsCount = 1;
+    eussConcurrentGroup.metricParams.SymbolName = "IPAddr";
+    eussConcurrentGroup.metricParams.MetricResultUnits = "cycles";
+
+    openMetricsAdapter();
+    setupDefaultMocksForMetricDevice(metricsDevice);
+    addConcurrentGroup(eussConcurrentGroup);
+
+    uint32_t metricGroupCount = 1;
+    zet_metric_group_handle_t euStallSamplingExpHandle = {};
+    EXPECT_EQ(zetMetricGroupGet(device->toHandle(), &metricGroupCount, &euStallSamplingExpHandle), ZE_RESULT_SUCCESS);
+    ASSERT_EQ(metricGroupCount, 1u);
+
+    std::vector<IpSamplingMetricImp> ipSamplingMetrics{};
+    auto ipSamplingMetricGroup = IpSamplingMetricGroupImp::create(device->getMetricDeviceContext().getMetricSource<IpSamplingMetricSourceImp>(), ipSamplingMetrics);
+    std::vector<zet_metric_group_handle_t> metricGroupHandles = {euStallSamplingExpHandle, ipSamplingMetricGroup->toHandle()};
+
+    zet_metric_group_properties_t euStallSamplingExpProperties = {ZET_STRUCTURE_TYPE_METRIC_GROUP_PROPERTIES, nullptr};
+    EXPECT_EQ(zetMetricGroupGetProperties(metricGroupHandles[0], &euStallSamplingExpProperties), ZE_RESULT_SUCCESS);
+    EXPECT_STREQ(euStallSamplingExpProperties.name, "EuStallSamplingExp");
+    zet_metric_group_properties_t ipSamplingProperties = {ZET_STRUCTURE_TYPE_METRIC_GROUP_PROPERTIES, nullptr};
+    EXPECT_EQ(zetMetricGroupGetProperties(metricGroupHandles[1], &ipSamplingProperties), ZE_RESULT_SUCCESS);
+    EXPECT_STREQ(ipSamplingProperties.name, "EuStallSampling");
+    EXPECT_EQ(euStallSamplingExpProperties.domain, ipSamplingProperties.domain);
+
+    uint32_t concurrentGroupCount = 0;
+    EXPECT_EQ(zetDeviceGetConcurrentMetricGroupsExp(device->toHandle(), static_cast<uint32_t>(metricGroupHandles.size()), metricGroupHandles.data(), nullptr, &concurrentGroupCount), ZE_RESULT_SUCCESS);
+    ASSERT_EQ(concurrentGroupCount, 2u);
+    std::vector<uint32_t> countPerConcurrentGroup(concurrentGroupCount);
+    EXPECT_EQ(zetDeviceGetConcurrentMetricGroupsExp(device->toHandle(), static_cast<uint32_t>(metricGroupHandles.size()), metricGroupHandles.data(), countPerConcurrentGroup.data(), &concurrentGroupCount), ZE_RESULT_SUCCESS);
+    EXPECT_EQ(countPerConcurrentGroup[0], 1u);
+    EXPECT_EQ(countPerConcurrentGroup[1], 1u);
+}
+
+TEST_F(MetricEnumerationTest, givenOaAndEussConcurrentGroupsWithMetricPrototypesWhenGettingMetricProgrammablesThenOnlyOaPrototypesAreExposed) {
+    NEO::debugManager.flags.EnableEuStallSamplingExp.set(true);
+
+    device->getMetricDeviceContext().isProgrammableMetricsEnabled = true;
+    MockIMetricEnumerator1x13 metricEnumerator;
+
+    MockOaConcurrentGroup oaConcurrentGroup;
+    oaConcurrentGroup.concurrentGroup.GetMetricEnumeratorResult = &metricEnumerator;
+    MockOaConcurrentGroup eussConcurrentGroup;
+    eussConcurrentGroup.concurrentGroupParams.SymbolName = "EUSS";
+    eussConcurrentGroup.concurrentGroup.GetMetricEnumeratorResult = &metricEnumerator;
+
+    openMetricsAdapter();
+    setupDefaultMocksForMetricDevice(metricsDevice);
+    addConcurrentGroup(oaConcurrentGroup);
+    addConcurrentGroup(eussConcurrentGroup);
+
+    uint32_t programmableCount = 0;
+    EXPECT_EQ(zetMetricProgrammableGetExp(device->toHandle(), &programmableCount, nullptr), ZE_RESULT_SUCCESS);
+    ASSERT_EQ(programmableCount, 1u);
+
+    zet_metric_programmable_exp_handle_t programmableHandle = {};
+    EXPECT_EQ(zetMetricProgrammableGetExp(device->toHandle(), &programmableCount, &programmableHandle), ZE_RESULT_SUCCESS);
+    zet_metric_programmable_exp_properties_t programmableProperties = {};
+    EXPECT_EQ(zetMetricProgrammableGetPropertiesExp(programmableHandle, &programmableProperties), ZE_RESULT_SUCCESS);
+    EXPECT_EQ(programmableProperties.domain, 0u);
+}
+
+TEST_F(MetricEnumerationTest, givenNonEuStallSamplingMetricSetWhenGettingPropertiesThenGroupAndMetricNamesAreNotChanged) {
+
+    MockOaConcurrentGroup oaConcurrentGroup;
+    oaConcurrentGroup.metricSetParams.ApiMask = MetricsDiscovery::API_TYPE_OCL;
+    oaConcurrentGroup.metricSetParams.MetricsCount = 1;
+    oaConcurrentGroup.metricParams.SymbolName = "TDRCount";
+    oaConcurrentGroup.metricParams.MetricResultUnits = "cycles";
+
+    openMetricsAdapter();
+    setupDefaultMocksForMetricDevice(metricsDevice);
+    addConcurrentGroup(oaConcurrentGroup);
+
+    uint32_t metricGroupCount = 1;
+    zet_metric_group_handle_t metricGroupHandle = {};
+    EXPECT_EQ(zetMetricGroupGet(device->toHandle(), &metricGroupCount, &metricGroupHandle), ZE_RESULT_SUCCESS);
+    EXPECT_EQ(metricGroupCount, 1u);
+    EXPECT_NE(metricGroupHandle, nullptr);
+
+    zet_metric_group_properties_t metricGroupProperties = {ZET_STRUCTURE_TYPE_METRIC_GROUP_PROPERTIES, nullptr};
+    EXPECT_EQ(zetMetricGroupGetProperties(metricGroupHandle, &metricGroupProperties), ZE_RESULT_SUCCESS);
+    EXPECT_STREQ(metricGroupProperties.name, oaConcurrentGroup.metricSetParams.SymbolName);
+    EXPECT_EQ(metricGroupProperties.domain, 0u);
+
+    uint32_t metricCount = 1;
+    zet_metric_handle_t metricHandle = {};
+    EXPECT_EQ(zetMetricGet(metricGroupHandle, &metricCount, &metricHandle), ZE_RESULT_SUCCESS);
+    EXPECT_EQ(metricCount, 1u);
+    EXPECT_NE(metricHandle, nullptr);
+
+    zet_metric_properties_t metricProperties = {ZET_STRUCTURE_TYPE_METRIC_PROPERTIES, nullptr};
+    EXPECT_EQ(zetMetricGetProperties(metricHandle, &metricProperties), ZE_RESULT_SUCCESS);
+    EXPECT_STREQ(metricProperties.name, "TDRCount");
+    EXPECT_STREQ(metricProperties.description, oaConcurrentGroup.metricParams.LongName);
+    EXPECT_STREQ(metricProperties.resultUnits, oaConcurrentGroup.metricParams.MetricResultUnits);
 }
 
 TEST_F(MetricEnumerationTest, givenInvalidArgumentsWhenzetContextActivateMetricGroupsIsCalledThenReturnsFail) {

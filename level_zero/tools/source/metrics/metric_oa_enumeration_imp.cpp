@@ -7,6 +7,7 @@
 
 #include "level_zero/tools/source/metrics/metric_oa_enumeration_imp.h"
 
+#include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/helpers/constants.h"
 #include "shared/source/helpers/debug_helpers.h"
 #include "shared/source/helpers/string.h"
@@ -19,11 +20,13 @@
 #include "level_zero/tools/source/metrics/metric_oa_source.h"
 
 #include <algorithm>
+#include <iterator>
 
 namespace L0 {
 
 const char *MetricEnumeration::oaConcurrentGroupName = "OA";
 const char *MetricEnumeration::oaMConcurrentGroupPrefix = "OAM";
+const char *MetricEnumeration::eussConcurrentGroupName = "EUSS";
 const char *MetricEnumeration::oaMertConcurrentGroupName = "OAMERT";
 
 MetricEnumeration::MetricEnumeration(OaMetricSourceImp &metricSourceInput)
@@ -324,10 +327,13 @@ ze_result_t MetricEnumeration::cacheMetricInformation() {
             pConcurrentGroup->GetParams();
         DEBUG_BREAK_IF(pConcurrentGroupParams == nullptr);
         DEBUG_BREAK_IF(pConcurrentGroupParams->SymbolName == nullptr);
-
         const bool isOaConcurrentGroup = strcmp(pConcurrentGroupParams->SymbolName, oaConcurrentGroupName) == 0;
+        const bool isEussConcurrentGroup = strcmp(pConcurrentGroupParams->SymbolName, eussConcurrentGroupName) == 0;
+        if (isEussConcurrentGroup && !NEO::debugManager.flags.EnableEuStallSamplingExp.get()) {
+            continue;
+        }
 
-        if (isOaConcurrentGroup ||
+        if (isOaConcurrentGroup || isEussConcurrentGroup ||
             strncmp(pConcurrentGroupParams->SymbolName, oaMConcurrentGroupPrefix, strlen(oaMConcurrentGroupPrefix)) == 0) {
 
             // Find the oaBufferOverflowInformation of this concurrent group and store it under its mdapi index.
@@ -358,13 +364,14 @@ ze_result_t MetricEnumeration::cacheMetricInformation() {
 
                 cacheMetricGroup(*pMetricSet, *pConcurrentGroup, mdapiCGIndex,
                                  ZET_METRIC_GROUP_SAMPLING_TYPE_FLAG_TIME_BASED);
-
                 if (isOaConcurrentGroup) {
                     cacheMetricGroup(*pMetricSet, *pConcurrentGroup, mdapiCGIndex,
                                      ZET_METRIC_GROUP_SAMPLING_TYPE_FLAG_EVENT_BASED);
                 }
             }
-            cacheExtendedMetricInformation(*pConcurrentGroup, mdapiCGIndex);
+            if (!isEussConcurrentGroup) {
+                cacheExtendedMetricInformation(*pConcurrentGroup, mdapiCGIndex);
+            }
         }
     }
 
@@ -490,6 +497,84 @@ ze_result_t OaMetricGroupImp::createMetrics(MetricsDiscovery::IMetricSet_1_5 &me
         metrics.push_back(pMetric);
     }
     return ZE_RESULT_SUCCESS;
+}
+
+void OaMetricGroupImp::applyEuStallSamplingCustomization() {
+    if (strcmp(this->properties.name, "EuStallSampling") != 0) {
+        return;
+    }
+
+    snprintf(this->properties.name, sizeof(this->properties.name), "%s", "EuStallSamplingExp");
+
+    this->properties.domain = euStallSamplingDomainId;
+
+    struct EuStallMetricCustomization {
+        const char *mdapiName;
+        const char *l0Name;
+        const char *l0Description;
+        const char *l0ResultUnits;
+    };
+
+    // Order matches the EuStallSampling metric group: IP, then L0GfxCoreHelper::getStallSamplingReportMetrics().
+    static constexpr EuStallMetricCustomization metricCustomizationMap[] = {
+        {"IPAddr", "IP", "IP address", "Address"},
+        {"ActiveCount", "Active", "Active cycles", "Events"},
+        {"TDRCount", "PSDepStall", "Stall on Pixel Shader Order Dependency", "Events"},
+        {"ControlCount", "ControlStall", "Stall on control", "Events"},
+        {"PipestallCount", "PipeStall", "Stall on pipe", "Events"},
+        {"SendCount", "SendStall", "Stall on send", "Events"},
+        {"DistAccCount", "DistStall", "Stall on distance", "Events"},
+        {"SbidCount", "SbidStall", "Stall on scoreboard", "Events"},
+        {"SyncCount", "SyncStall", "Stall on sync", "Events"},
+        {"InstFetchCount", "InstrFetchStall", "Stall on instruction fetch", "Events"},
+        {"OtherCount", "OtherStall", "Stall on other condition", "Events"},
+    };
+
+    std::vector<std::pair<ptrdiff_t, uint32_t>> customizationAndMdapiIndices;
+    customizationAndMdapiIndices.reserve(std::size(metricCustomizationMap));
+
+    for (uint32_t metricIndex = 0; metricIndex < this->metrics.size(); ++metricIndex) {
+        auto metric = this->metrics[metricIndex];
+        zet_metric_properties_t metricProperties = {ZET_STRUCTURE_TYPE_METRIC_PROPERTIES, nullptr};
+        metric->getProperties(&metricProperties);
+        const auto customization = std::find_if(std::begin(metricCustomizationMap), std::end(metricCustomizationMap), [&metricProperties](const auto &entry) {
+            return strcmp(metricProperties.name, entry.mdapiName) == 0;
+        });
+        if (customization == std::end(metricCustomizationMap)) {
+            delete metric;
+            continue;
+        }
+
+        snprintf(metricProperties.name, sizeof(metricProperties.name), "%s", customization->l0Name);
+        snprintf(metricProperties.description, sizeof(metricProperties.description), "%s", customization->l0Description);
+        snprintf(metricProperties.resultUnits, sizeof(metricProperties.resultUnits), "%s", customization->l0ResultUnits);
+        if (strcmp(metricProperties.name, "IP") == 0) {
+            metricProperties.metricType = ZET_METRIC_TYPE_IP;
+        }
+        static_cast<OaMetricImp *>(metric)->initialize(metricProperties);
+        customizationAndMdapiIndices.emplace_back(std::distance(std::begin(metricCustomizationMap), customization), metricIndex);
+    }
+
+    std::sort(customizationAndMdapiIndices.begin(), customizationAndMdapiIndices.end());
+
+    std::vector<uint32_t> metricOrder;
+    std::vector<Metric *> exposedMetrics;
+    metricOrder.reserve(customizationAndMdapiIndices.size());
+    exposedMetrics.reserve(customizationAndMdapiIndices.size());
+    for (const auto &[customizationIndex, mdapiMetricIndex] : customizationAndMdapiIndices) {
+        metricOrder.push_back(mdapiMetricIndex);
+        exposedMetrics.push_back(this->metrics[mdapiMetricIndex]);
+    }
+    this->metrics = std::move(exposedMetrics);
+    this->mdapiMetricIndices = std::move(metricOrder);
+}
+
+size_t OaMetricGroupImp::getMdapiValueIndex(const size_t valueIndex, const uint32_t mdapiMetricCount) const {
+    if (this->mdapiMetricIndices.empty()) {
+        return valueIndex;
+    }
+    const size_t metricCount = this->mdapiMetricIndices.size();
+    return (valueIndex / metricCount) * mdapiMetricCount + this->mdapiMetricIndices[valueIndex % metricCount];
 }
 
 uint32_t MetricEnumeration::getMetricTierNumber(const uint32_t sourceUsageFlagsMask) {
@@ -1075,16 +1160,16 @@ ze_result_t OaMetricGroupImp::getMetricTimestampsExp(const ze_bool_t synchronize
     return result;
 }
 
-ze_result_t OaMetricGroupImp::getCalculatedMetricCount(const size_t rawDataSize,
-                                                       uint32_t &metricValueCount) {
-    metricValueCount = 0;
+ze_result_t OaMetricGroupImp::getRawReportCount(const size_t rawDataSize,
+                                                uint32_t &rawReportCount) {
+    rawReportCount = 0;
 
     if (rawDataSize == 0) {
         METRICS_LOG_ERR("%s", "Raw data size must be greater than zero");
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
-    const uint32_t rawReportSize = getRawReportSize();
+    const uint32_t rawReportSize = this->getRawReportSize();
 
     if (rawReportSize == 0 ||
         (rawDataSize % rawReportSize) != 0) {
@@ -1092,10 +1177,18 @@ ze_result_t OaMetricGroupImp::getCalculatedMetricCount(const size_t rawDataSize,
         return ZE_RESULT_ERROR_INVALID_SIZE;
     }
 
-    const uint32_t rawReportCount = static_cast<uint32_t>(rawDataSize) / rawReportSize;
-    metricValueCount = rawReportCount * properties.metricCount;
+    rawReportCount = static_cast<uint32_t>(rawDataSize) / rawReportSize;
 
     return ZE_RESULT_SUCCESS;
+}
+
+ze_result_t OaMetricGroupImp::getCalculatedMetricCount(const size_t rawDataSize,
+                                                       uint32_t &metricValueCount) {
+    uint32_t rawReportCount = 0;
+    const ze_result_t result = this->getRawReportCount(rawDataSize, rawReportCount);
+    metricValueCount = rawReportCount * this->properties.metricCount;
+
+    return result;
 }
 
 ze_result_t OaMetricGroupImp::getCalculatedMetricValues(const zet_metric_group_calculation_type_t type, const size_t rawDataSize, const uint8_t *pRawData,
@@ -1103,7 +1196,7 @@ ze_result_t OaMetricGroupImp::getCalculatedMetricValues(const zet_metric_group_c
                                                         zet_typed_value_t *pCalculatedData) {
 
     uint32_t calculatedReportCount = 0;
-    uint32_t expectedMetricValueCount = 0;
+    uint32_t rawReportCount = 0;
     const uint32_t maxMetricValueCount = metricValueCount;
     metricValueCount = 0;
 
@@ -1111,17 +1204,20 @@ ze_result_t OaMetricGroupImp::getCalculatedMetricValues(const zet_metric_group_c
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
-    ze_result_t result = getCalculatedMetricCount(rawDataSize, expectedMetricValueCount);
+    ze_result_t result = this->getRawReportCount(rawDataSize, rawReportCount);
     if (result != ZE_RESULT_SUCCESS) {
         return result;
     }
 
-    // Calculated metrics / maximum values container.
-    std::vector<MetricsDiscovery::TTypedValue_1_0> calculatedMetrics(expectedMetricValueCount);
-    std::vector<MetricsDiscovery::TTypedValue_1_0> maximumValues(expectedMetricValueCount);
-
     // Set filtering type.
     pReferenceMetricSet->SetApiFiltering(OaMetricGroupImp::getApiMask(properties.samplingType));
+
+    // Calculated metrics / maximum values container. MDAPI calculates all its metrics, also those not in the metric group.
+    const auto pMetricSetParams = this->pReferenceMetricSet->GetParams();
+    const uint32_t mdapiMetricCount = pMetricSetParams->MetricsCount + pMetricSetParams->InformationCount;
+    const uint32_t mdapiValueCount = rawReportCount * mdapiMetricCount;
+    std::vector<MetricsDiscovery::TTypedValue_1_0> calculatedMetrics(mdapiValueCount);
+    std::vector<MetricsDiscovery::TTypedValue_1_0> maximumValues(mdapiValueCount);
 
     // Calculate metrics.
     const uint32_t outMetricsSize = static_cast<uint32_t>(calculatedMetrics.size()) * sizeof(MetricsDiscovery::TTypedValue_1_0);
@@ -1142,13 +1238,13 @@ ze_result_t OaMetricGroupImp::getCalculatedMetricValues(const zet_metric_group_c
         switch (type) {
         case ZET_METRIC_GROUP_CALCULATION_TYPE_METRIC_VALUES:
             for (size_t i = 0; i < copiedMetricValueCount; ++i) {
-                copyValue(calculatedMetrics[i], pCalculatedData[i]);
+                copyValue(calculatedMetrics[getMdapiValueIndex(i, mdapiMetricCount)], pCalculatedData[i]);
             }
             break;
 
         case ZET_METRIC_GROUP_CALCULATION_TYPE_MAX_METRIC_VALUES:
             for (size_t i = 0; i < copiedMetricValueCount; ++i) {
-                copyValue(maximumValues[i], pCalculatedData[i]);
+                copyValue(maximumValues[getMdapiValueIndex(i, mdapiMetricCount)], pCalculatedData[i]);
             }
             break;
 
@@ -1293,6 +1389,8 @@ OaMetricGroupImp::OaMetricGroupImp(const zet_metric_group_properties_t &sourcePr
 
     if (isPredefined) {
         createMetrics(metricSet, this);
+        applyEuStallSamplingCustomization();
+        this->properties.metricCount = static_cast<uint32_t>(this->metrics.size());
     }
 }
 

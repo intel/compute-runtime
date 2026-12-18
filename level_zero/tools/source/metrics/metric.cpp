@@ -23,6 +23,7 @@
 #include "level_zero/tools/source/metrics/metric_ip_sampling_source.h"
 #include "level_zero/tools/source/metrics/metric_oa_source.h"
 
+#include <algorithm>
 #include <map>
 #include <unordered_set>
 #include <utility>
@@ -414,38 +415,18 @@ ze_result_t MetricDeviceContext::getConcurrentMetricGroups(uint32_t metricGroupC
         metricGroupsPerMetricSourceMap[&metricGroupSource].push_back(phMetricGroups[index]);
     }
 
-    // Calculate the maximum concurrent group count
-    uint32_t maxConcurrentGroupCount = 0;
+    // Metric groups of different sources with the same domain use the same hardware unit,
+    // so they cannot be in the same concurrent group.
+    struct ConcurrentGroup {
+        std::vector<zet_metric_group_handle_t> metricGroups{};
+        std::vector<MetricSource *> sources{};
+        std::vector<uint32_t> domains{};
+    };
+    std::vector<ConcurrentGroup> concurrentGroups{};
+
     for (auto &[source, metricGroups] : metricGroupsPerMetricSourceMap) {
-        uint32_t perSourceConcurrentCount = 0;
-        auto status = source->getConcurrentMetricGroups(metricGroups, &perSourceConcurrentCount, nullptr);
-        if (status != ZE_RESULT_SUCCESS) {
-            METRICS_LOG_ERR("Per source concurrent metric group query returned error status %d", status);
-            *pConcurrentGroupCount = 0;
-            return status;
-        }
-        maxConcurrentGroupCount = std::max(maxConcurrentGroupCount, perSourceConcurrentCount);
-    }
-
-    if (*pConcurrentGroupCount == 0) {
-        *pConcurrentGroupCount = maxConcurrentGroupCount;
-        return ZE_RESULT_SUCCESS;
-    }
-
-    if (*pConcurrentGroupCount != maxConcurrentGroupCount) {
-        METRICS_LOG_ERR("Input Concurrent Group Count %d is not same as expected %d", *pConcurrentGroupCount, maxConcurrentGroupCount);
-        *pConcurrentGroupCount = 0;
-        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-    }
-
-    std::vector<std::vector<zet_metric_group_handle_t>> concurrentGroups(maxConcurrentGroupCount);
-    for (auto &entry : metricGroupsPerMetricSourceMap) {
-
-        auto source = entry.first;
-        auto &metricGroups = entry.second;
-
         // Using maximum possible concurrent group count
-        uint32_t perSourceConcurrentCount = metricGroupCount;
+        uint32_t perSourceConcurrentCount = static_cast<uint32_t>(metricGroups.size());
         std::vector<uint32_t> countPerConcurrentGroup(perSourceConcurrentCount);
         auto status = source->getConcurrentMetricGroups(metricGroups, &perSourceConcurrentCount, countPerConcurrentGroup.data());
         if (status != ZE_RESULT_SUCCESS) {
@@ -454,34 +435,58 @@ ze_result_t MetricDeviceContext::getConcurrentMetricGroups(uint32_t metricGroupC
             return status;
         }
 
-        DEBUG_BREAK_IF(static_cast<uint32_t>(concurrentGroups.size() < perSourceConcurrentCount));
-
         auto metricGroupsStartOffset = metricGroups.begin();
-        [[maybe_unused]] uint32_t totalMetricGroupCount = 0;
-        // Copy the handles to appropriate groups
         for (uint32_t groupIndex = 0; groupIndex < perSourceConcurrentCount; groupIndex++) {
-            totalMetricGroupCount += countPerConcurrentGroup[groupIndex];
-            DEBUG_BREAK_IF(totalMetricGroupCount > static_cast<uint32_t>(metricGroups.size()));
-            concurrentGroups[groupIndex].insert(concurrentGroups[groupIndex].end(),
-                                                metricGroupsStartOffset,
-                                                metricGroupsStartOffset + countPerConcurrentGroup[groupIndex]);
-            metricGroupsStartOffset += countPerConcurrentGroup[groupIndex];
+            DEBUG_BREAK_IF(countPerConcurrentGroup[groupIndex] > static_cast<uint32_t>(metricGroups.end() - metricGroupsStartOffset));
+            const auto metricGroupsEndOffset = metricGroupsStartOffset + countPerConcurrentGroup[groupIndex];
+
+            std::vector<uint32_t> domains{};
+            for (auto metricGroupIterator = metricGroupsStartOffset; metricGroupIterator != metricGroupsEndOffset; ++metricGroupIterator) {
+                zet_metric_group_properties_t properties = {ZET_STRUCTURE_TYPE_METRIC_GROUP_PROPERTIES, nullptr};
+                MetricGroup::fromHandle(*metricGroupIterator)->getProperties(&properties);
+                domains.push_back(properties.domain);
+            }
+
+            auto concurrentGroup = std::find_if(concurrentGroups.begin(), concurrentGroups.end(), [&](const ConcurrentGroup &group) {
+                const auto hasSource = std::find(group.sources.begin(), group.sources.end(), source) != group.sources.end();
+                const auto hasDomain = std::any_of(domains.begin(), domains.end(), [&group](uint32_t domain) {
+                    return std::find(group.domains.begin(), group.domains.end(), domain) != group.domains.end();
+                });
+                return !hasSource && !hasDomain;
+            });
+            if (concurrentGroup == concurrentGroups.end()) {
+                concurrentGroup = concurrentGroups.emplace(concurrentGroups.end());
+            }
+            concurrentGroup->metricGroups.insert(concurrentGroup->metricGroups.end(), metricGroupsStartOffset, metricGroupsEndOffset);
+            concurrentGroup->sources.push_back(source);
+            concurrentGroup->domains.insert(concurrentGroup->domains.end(), domains.begin(), domains.end());
+            metricGroupsStartOffset = metricGroupsEndOffset;
         }
     }
 
-    // Update the concurrent Group count and count per concurrent group
-    *pConcurrentGroupCount = static_cast<uint32_t>(concurrentGroups.size());
+    if (*pConcurrentGroupCount == 0) {
+        *pConcurrentGroupCount = static_cast<uint32_t>(concurrentGroups.size());
+        return ZE_RESULT_SUCCESS;
+    }
+
+    if (*pConcurrentGroupCount != concurrentGroups.size()) {
+        METRICS_LOG_ERR("Input Concurrent Group Count %d is not same as expected %zu", *pConcurrentGroupCount, concurrentGroups.size());
+        *pConcurrentGroupCount = 0;
+        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+    }
+
+    // Update the count per concurrent group
     for (uint32_t index = 0u; index < *pConcurrentGroupCount; index++) {
-        pCountPerConcurrentGroup[index] = static_cast<uint32_t>(concurrentGroups[index].size());
+        pCountPerConcurrentGroup[index] = static_cast<uint32_t>(concurrentGroups[index].metricGroups.size());
     }
 
     // Update the output metric groups
     size_t availableSize = metricGroupCount;
     for (auto &concurrentGroup : concurrentGroups) {
-        memcpy_s(phMetricGroups, availableSize * sizeof(zet_metric_group_handle_t), concurrentGroup.data(), concurrentGroup.size() * sizeof(zet_metric_group_handle_t));
+        memcpy_s(phMetricGroups, availableSize * sizeof(zet_metric_group_handle_t), concurrentGroup.metricGroups.data(), concurrentGroup.metricGroups.size() * sizeof(zet_metric_group_handle_t));
 
-        availableSize -= concurrentGroup.size();
-        phMetricGroups += concurrentGroup.size();
+        availableSize -= concurrentGroup.metricGroups.size();
+        phMetricGroups += concurrentGroup.metricGroups.size();
     }
 
     DEBUG_BREAK_IF(availableSize != 0);

@@ -150,6 +150,7 @@ struct MetricEnumeration {
     static const char *oaConcurrentGroupName;
     static const char *oaMConcurrentGroupPrefix;
     static const char *oaMertConcurrentGroupName;
+    static const char *eussConcurrentGroupName;
 };
 
 struct OaMetricGroupImp : public MetricGroupImp {
@@ -243,6 +244,8 @@ struct OaMetricGroupImp : public MetricGroupImp {
     void copyValue(const MetricsDiscovery::TTypedValue_1_0 &source,
                    zet_typed_value_t &destination) const;
 
+    ze_result_t getRawReportCount(const size_t rawDataSize,
+                                  uint32_t &rawReportCount);
     ze_result_t getCalculatedMetricCount(const size_t rawDataSize,
                                          uint32_t &metricValueCount);
 
@@ -252,12 +255,16 @@ struct OaMetricGroupImp : public MetricGroupImp {
     ze_result_t getExportDataHeapSize(size_t &exportDataHeapSize);
     ze_result_t createMetrics(MetricsDiscovery::IMetricSet_1_5 &metricSet,
                               OaMetricGroupImp *metricGroup);
+    void applyEuStallSamplingCustomization();
+    size_t getMdapiValueIndex(const size_t valueIndex, const uint32_t mdapiMetricCount) const;
 
     void getL0MetricPropertiesFromMdapiMetric(zet_metric_properties_t &l0MetricProps, MetricsDiscovery::IMetric_1_0 *mdapiMetric);
     void getL0MetricPropertiesFromMdapiInformation(zet_metric_properties_t &l0MetricProps, MetricsDiscovery::IInformation_1_0 *mdapiInformation);
 
     // Cached metrics.
     std::vector<Metric *> metrics = {};
+    // MDAPI metric index for each entry in 'metrics'. Empty when 'metrics' keeps the MDAPI metrics and order.
+    std::vector<uint32_t> mdapiMetricIndices = {};
     zet_metric_group_properties_t properties = {ZET_STRUCTURE_TYPE_METRIC_GROUP_PROPERTIES, nullptr};
     MetricsDiscovery::IMetricSet_1_5 *pReferenceMetricSet = nullptr;
     MetricsDiscovery::IConcurrentGroup_1_13 *pReferenceConcurrentGroup = nullptr;

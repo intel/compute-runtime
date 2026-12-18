@@ -318,6 +318,10 @@ ze_result_t MetricOaExporter01::assignEquation(zet_intel_metric_df_gpu_equation_
             assignByteArray(&currElement.mask, &mdElement->Mask);
             break;
 
+        case MetricsDiscovery::EQUATION_ELEM_PREV_METRIC_SYMBOL:
+            type = ZET_INTEL_METRIC_DF_EQUATION_ELEM_PREV_METRIC_SYMBOL;
+            break;
+
         default:
             METRICS_LOG_ERR("Unknown Equation Element Type 0x%x returning 0x%x",
                             static_cast<uint32_t>(mdElement->Type),

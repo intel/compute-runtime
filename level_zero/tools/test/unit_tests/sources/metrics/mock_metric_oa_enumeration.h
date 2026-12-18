@@ -40,6 +40,7 @@ using MetricsDiscovery::IEquation_1_0;
 using MetricsDiscovery::IInformation_1_0;
 using MetricsDiscovery::IMetric_1_0;
 using MetricsDiscovery::IMetric_1_13;
+using MetricsDiscovery::IMetricEnumerator_1_13;
 using MetricsDiscovery::IMetricsDevice_1_11;
 using MetricsDiscovery::IMetricsDevice_1_13;
 using MetricsDiscovery::IMetricsDevice_1_5;
@@ -188,6 +189,7 @@ class Mock<IConcurrentGroup_1_13> : public IConcurrentGroup_1_13 {
     ADDMETHOD_NOBASE(SetIoStreamSamplingType, TCompletionCode, TCompletionCode::CC_OK, (TSamplingType type));
     ADDMETHOD_NOBASE(GetIoMeasurementInformation, IInformation_1_0 *, nullptr, (uint32_t index));
     ADDMETHOD_NOBASE(GetIoGpuContextInformation, IInformation_1_0 *, nullptr, (uint32_t index));
+    ADDMETHOD_NOBASE(GetMetricEnumerator, IMetricEnumerator_1_13 *, nullptr, ());
 
     IMetricSet_1_13 *GetMetricSet(uint32_t index) override {
         if (!getMetricSetResults.empty()) {

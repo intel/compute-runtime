@@ -26,7 +26,6 @@
 #include <cstring>
 
 namespace L0 {
-constexpr uint32_t ipSamplinDomainId = 100u;
 
 std::unique_ptr<IpSamplingMetricSourceImp> IpSamplingMetricSourceImp::create(const MetricDeviceContext &metricDeviceContext) {
     return std::unique_ptr<IpSamplingMetricSourceImp>(new (std::nothrow) IpSamplingMetricSourceImp(metricDeviceContext));
@@ -326,7 +325,7 @@ ze_result_t IpSamplingMetricSourceImp::handleMetricGroupExtendedProperties(zet_m
             retVal = ZE_RESULT_SUCCESS;
         } else if (static_cast<uint32_t>(extendedProperties->stype) == ZET_INTEL_STRUCTURE_TYPE_METRIC_GROUP_PARENT_EXP_PROPERTIES) {
             auto parentProperties = reinterpret_cast<zet_intel_metric_group_parent_properties_exp_t *>(extendedProperties);
-            parentProperties->id = ipSamplinDomainId;
+            parentProperties->id = euStallSamplingDomainId;
             strcpy_s(parentProperties->name, ZET_MAX_METRIC_GROUP_NAME, pBaseProperties->name);
             strcpy_s(parentProperties->description, ZET_MAX_METRIC_GROUP_DESCRIPTION, pBaseProperties->description);
             retVal = ZE_RESULT_SUCCESS;
@@ -384,7 +383,7 @@ IpSamplingMetricGroupImp::IpSamplingMetricGroupImp(IpSamplingMetricSourceImp &me
     strcpy_s(properties.name, ZET_MAX_METRIC_GROUP_NAME, "EuStallSampling");
     strcpy_s(properties.description, ZET_MAX_METRIC_GROUP_DESCRIPTION, "EU stall sampling");
     properties.samplingType = ZET_METRIC_GROUP_SAMPLING_TYPE_FLAG_TIME_BASED;
-    properties.domain = ipSamplinDomainId;
+    properties.domain = euStallSamplingDomainId;
     properties.metricCount = this->getMetricSource().metricCount;
 }
 

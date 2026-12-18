@@ -282,7 +282,7 @@ ze_result_t OaMetricGroupImp::openForDevice(Device *pDevice, zet_metric_streamer
 
     // Check whether metric group is activated.
     if (!metricSource.isMetricGroupActivated(toHandle())) {
-        METRICS_LOG_ERR("%s", "Metric group is not activated");
+        METRICS_LOG_ERR("Metric group is not activated: %s", metricGroupProperties.name);
         return ZE_RESULT_NOT_READY;
     }
 

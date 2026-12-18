@@ -47,6 +47,8 @@ static_assert(IsCompliantWithDdiHandlesExt<_zet_metric_programmable_exp_handle_t
 namespace L0 {
 struct Device;
 
+inline constexpr uint32_t euStallSamplingDomainId = 100u;
+
 struct METRICS_LOG_BITMASK {                    // NOLINT(readability-identifier-naming)
     constexpr static int32_t LOG_ERROR{1};      // NOLINT(readability-identifier-naming)
     constexpr static int32_t LOG_INFO{1 << 1};  // NOLINT(readability-identifier-naming)

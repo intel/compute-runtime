@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2020-2024 Intel Corporation
+ * Copyright (C) 2020-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -37,6 +37,7 @@ void ConcurrentMetricGroupFixture::SetUp() {
 }
 
 class MockMetricSourceType1 : public MockMetricSource {
+  public:
     ze_result_t getConcurrentMetricGroups(std::vector<zet_metric_group_handle_t> &hMetricGroups,
                                           uint32_t *pConcurrentGroupCount,
                                           uint32_t *pCountPerConcurrentGroup) override {
@@ -64,12 +65,13 @@ class MockMetricSourceType2 : public MockMetricSource {
         }
 
         // No overlap possible
+        const auto availableConcurrentGroupCount = static_cast<uint32_t>(hMetricGroups.size() / 2);
         if (*pConcurrentGroupCount == 0) {
-            *pConcurrentGroupCount = static_cast<uint32_t>(hMetricGroups.size());
+            *pConcurrentGroupCount = availableConcurrentGroupCount;
             return ZE_RESULT_SUCCESS;
         }
 
-        *pConcurrentGroupCount = std::min(*pConcurrentGroupCount, static_cast<uint32_t>(hMetricGroups.size() / 2));
+        *pConcurrentGroupCount = std::min(*pConcurrentGroupCount, availableConcurrentGroupCount);
         for (uint32_t index = 0; index < *pConcurrentGroupCount; index++) {
             pCountPerConcurrentGroup[index] = 2;
         }
@@ -86,6 +88,9 @@ TEST_F(ConcurrentMetricGroupFixture, WhenGetConcurrentMetricGroupsIsCalledForDif
     MockMetricSourceType2 sourceType2;
     sourceType2.setType(2);
     MockMetricGroup metricGroupType2[] = {MockMetricGroup(sourceType2), MockMetricGroup(sourceType2), MockMetricGroup(sourceType2), MockMetricGroup(sourceType2)};
+    for (auto &metricGroup : metricGroupType2) {
+        metricGroup.domain = 1;
+    }
 
     std::vector<zet_metric_group_handle_t> metricGroupHandles{};
 
@@ -101,7 +106,7 @@ TEST_F(ConcurrentMetricGroupFixture, WhenGetConcurrentMetricGroupsIsCalledForDif
 
     uint32_t concurrentGroupCount = 0;
     EXPECT_EQ(ZE_RESULT_SUCCESS, deviceContext->getConcurrentMetricGroups(static_cast<uint32_t>(metricGroupHandles.size()), metricGroupHandles.data(), &concurrentGroupCount, nullptr));
-    EXPECT_EQ(concurrentGroupCount, 4u);
+    EXPECT_EQ(concurrentGroupCount, 3u);
     std::vector<uint32_t> countPerConcurrentGroup(concurrentGroupCount);
     EXPECT_EQ(ZE_RESULT_SUCCESS, deviceContext->getConcurrentMetricGroups(static_cast<uint32_t>(metricGroupHandles.size()), metricGroupHandles.data(), &concurrentGroupCount, countPerConcurrentGroup.data()));
 
@@ -124,6 +129,9 @@ TEST_F(ConcurrentMetricGroupFixture, WhenGetConcurrentMetricGroupsIsCalledWithIn
     MockMetricSourceType2 sourceType2;
     sourceType2.setType(2);
     MockMetricGroup metricGroupType2[] = {MockMetricGroup(sourceType2), MockMetricGroup(sourceType2), MockMetricGroup(sourceType2), MockMetricGroup(sourceType2)};
+    for (auto &metricGroup : metricGroupType2) {
+        metricGroup.domain = 1;
+    }
 
     std::vector<zet_metric_group_handle_t> metricGroupHandles{};
 
@@ -137,14 +145,42 @@ TEST_F(ConcurrentMetricGroupFixture, WhenGetConcurrentMetricGroupsIsCalledWithIn
 
     uint32_t concurrentGroupCount = 0;
     EXPECT_EQ(ZE_RESULT_SUCCESS, deviceContext->getConcurrentMetricGroups(static_cast<uint32_t>(metricGroupHandles.size()), metricGroupHandles.data(), &concurrentGroupCount, nullptr));
-    EXPECT_EQ(concurrentGroupCount, 4u);
+    EXPECT_EQ(concurrentGroupCount, 3u);
     concurrentGroupCount -= 1;
     std::vector<uint32_t> countPerConcurrentGroup(concurrentGroupCount);
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, deviceContext->getConcurrentMetricGroups(static_cast<uint32_t>(metricGroupHandles.size()), metricGroupHandles.data(), &concurrentGroupCount, countPerConcurrentGroup.data()));
     EXPECT_EQ(concurrentGroupCount, 0u);
 }
 
-class MockMetricSourceError : public MockMetricSource {
+TEST_F(ConcurrentMetricGroupFixture, givenMetricGroupsOfDifferentSourcesWithSameDomainWhenGetConcurrentMetricGroupsIsCalledThenTheyAreInDifferentConcurrentGroups) {
+
+    MockMetricSourceType1 sourceA;
+    sourceA.setType(1);
+    MockMetricGroup metricGroupsA[] = {MockMetricGroup(sourceA), MockMetricGroup(sourceA)};
+    metricGroupsA[0].domain = 5;
+    metricGroupsA[1].domain = 6;
+
+    MockMetricSourceType1 sourceB;
+    sourceB.setType(2);
+    MockMetricGroup metricGroupB(sourceB);
+    metricGroupB.domain = 5;
+
+    std::vector<zet_metric_group_handle_t> metricGroupHandles = {metricGroupsA[0].toHandle(), metricGroupsA[1].toHandle(), metricGroupB.toHandle()};
+
+    uint32_t concurrentGroupCount = 0;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, deviceContext->getConcurrentMetricGroups(static_cast<uint32_t>(metricGroupHandles.size()), metricGroupHandles.data(), &concurrentGroupCount, nullptr));
+    ASSERT_EQ(concurrentGroupCount, 2u);
+    std::vector<uint32_t> countPerConcurrentGroup(concurrentGroupCount);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, deviceContext->getConcurrentMetricGroups(static_cast<uint32_t>(metricGroupHandles.size()), metricGroupHandles.data(), &concurrentGroupCount, countPerConcurrentGroup.data()));
+    EXPECT_EQ(countPerConcurrentGroup[0] + countPerConcurrentGroup[1], 3u);
+
+    const auto firstConcurrentGroupEnd = metricGroupHandles.begin() + countPerConcurrentGroup[0];
+    const bool isGroupAInFirstConcurrentGroup = std::find(metricGroupHandles.begin(), firstConcurrentGroupEnd, metricGroupsA[0].toHandle()) != firstConcurrentGroupEnd;
+    const bool isGroupBInFirstConcurrentGroup = std::find(metricGroupHandles.begin(), firstConcurrentGroupEnd, metricGroupB.toHandle()) != firstConcurrentGroupEnd;
+    EXPECT_NE(isGroupAInFirstConcurrentGroup, isGroupBInFirstConcurrentGroup);
+}
+
+class MockMetricSourceError : public MockMetricSourceType1 {
   public:
     static int32_t errorCallCount;
     ze_result_t getConcurrentMetricGroups(std::vector<zet_metric_group_handle_t> &hMetricGroups,
@@ -152,9 +188,8 @@ class MockMetricSourceError : public MockMetricSource {
                                           uint32_t *pCountPerConcurrentGroup) override {
         errorCallCount -= 1;
         errorCallCount = std::max(0, errorCallCount);
-        *pConcurrentGroupCount = 10;
         if (errorCallCount) {
-            return ZE_RESULT_SUCCESS;
+            return MockMetricSourceType1::getConcurrentMetricGroups(hMetricGroups, pConcurrentGroupCount, pCountPerConcurrentGroup);
         }
         return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
     }
@@ -181,10 +216,9 @@ TEST_F(ConcurrentMetricGroupFixture, WhenGetConcurrentMetricGroupsIsCalledAndSou
     metricGroupHandles.push_back(metricGroupError[1].toHandle());
 
     uint32_t concurrentGroupCount = 0;
-    MockMetricSourceError::errorCallCount = 3;
+    MockMetricSourceError::errorCallCount = 2;
     EXPECT_EQ(ZE_RESULT_SUCCESS, deviceContext->getConcurrentMetricGroups(static_cast<uint32_t>(metricGroupHandles.size()), metricGroupHandles.data(), &concurrentGroupCount, nullptr));
-    concurrentGroupCount = 10;
-    std::vector<uint32_t> countPerConcurrentGroup(10);
+    std::vector<uint32_t> countPerConcurrentGroup(concurrentGroupCount);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, deviceContext->getConcurrentMetricGroups(static_cast<uint32_t>(metricGroupHandles.size()), metricGroupHandles.data(), &concurrentGroupCount, countPerConcurrentGroup.data()));
     EXPECT_EQ(concurrentGroupCount, 0u);
 

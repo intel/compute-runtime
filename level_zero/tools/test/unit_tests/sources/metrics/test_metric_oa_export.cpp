@@ -298,6 +298,7 @@ class MetricExportDataOaTest : public Test<MetricMultiDeviceFixture> {
         case MetricsDiscovery::EQUATION_ELEM_INFORMATION_SYMBOL:
         case MetricsDiscovery::EQUATION_ELEM_STD_NORM_GPU_DURATION:
         case MetricsDiscovery::EQUATION_ELEM_STD_NORM_EU_AGGR_DURATION:
+        case MetricsDiscovery::EQUATION_ELEM_PREV_METRIC_SYMBOL:
             break;
         case MetricsDiscovery::EQUATION_ELEM_MASK:
             mdElement.Mask.Size = 3;
@@ -348,6 +349,7 @@ class MetricExportDataOaTest : public Test<MetricMultiDeviceFixture> {
         case ZET_INTEL_METRIC_DF_EQUATION_ELEM_INFORMATION_SYMBOL:
         case ZET_INTEL_METRIC_DF_EQUATION_ELEM_STD_NORM_GPU_DURATION:
         case ZET_INTEL_METRIC_DF_EQUATION_ELEM_STD_NORM_EU_AGGR_DURATION:
+        case ZET_INTEL_METRIC_DF_EQUATION_ELEM_PREV_METRIC_SYMBOL:
             break;
         case ZET_INTEL_METRIC_DF_EQUATION_ELEM_MASK: {
             EXPECT_EQ(readUnaligned(&element.mask.size), 3u);
@@ -701,6 +703,10 @@ TEST_F(MetricExportDataOaTest, givenEquationsWithSupportedElementTypesWhenMetric
         {
             MetricsDiscovery::EQUATION_ELEM_MASK,
             ZET_INTEL_METRIC_DF_EQUATION_ELEM_MASK,
+        },
+        {
+            MetricsDiscovery::EQUATION_ELEM_PREV_METRIC_SYMBOL,
+            ZET_INTEL_METRIC_DF_EQUATION_ELEM_PREV_METRIC_SYMBOL,
         },
     };
 
