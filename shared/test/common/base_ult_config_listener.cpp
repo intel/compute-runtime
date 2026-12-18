@@ -39,11 +39,12 @@ void BaseUltConfigListener::OnTestStart(const ::testing::TestInfo &testInfo) {
     UltWatchdogListener::OnTestStart(testInfo);
     WaitUtils::waitpkgUse = WaitUtils::WaitpkgUse::uninitialized;
     WaitUtils::waitPkgThresholdInMicroSeconds = WaitUtils::defaultWaitPkgThresholdInMicroSeconds;
-    WaitUtils::waitPkgThresholdForEventHostSyncInMicroSeconds = WaitUtils::defaultWaitPkgThresholdForEventHostSyncInMicroSeconds;
+    WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds = WaitUtils::defaultWaitPkgThresholdForHostSyncInMicroSeconds;
     WaitUtils::waitpkgCounterValue = WaitUtils::defaultCounterValue;
-    WaitUtils::counterValueForEventHostSync = WaitUtils::defaultCounterValueForEventHostSync;
+    WaitUtils::counterValueForHostSync = WaitUtils::defaultCounterValueForHostSync;
     WaitUtils::waitpkgControlValue = WaitUtils::defaultControlValue;
     WaitUtils::waitCount = WaitUtils::defaultWaitCount;
+    WaitUtils::ullsLightWaitpkgParamsActive = false;
 
     maxOsContextCountBackup = MemoryManager::maxOsContextCount;
 

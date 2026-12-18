@@ -363,8 +363,8 @@ ze_result_t EventImp<TagSizeT>::queryCounterBasedEventStatus(int64_t timeSinceWa
             const uint64_t *hostAddress = ptrOffset(inOrderExecHelper.getBaseHostCpuAddress(), inOrderExecHelper.getEventData()->counterOffset);
             for (uint32_t i = 0; i < inOrderExecHelper.getEventData()->hostPartitions; i++) {
                 if (!NEO::WaitUtils::pollFunctionWithPredicate<const uint64_t>(hostAddress, waitValue, std::greater_equal<uint64_t>(), timeSinceWait,
-                                                                               NEO::WaitUtils::counterValueForEventHostSync,
-                                                                               NEO::WaitUtils::waitPkgThresholdForEventHostSyncInMicroSeconds, blockOnMiss)) {
+                                                                               NEO::WaitUtils::counterValueForHostSync,
+                                                                               NEO::WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds, blockOnMiss)) {
                     signaled = false;
                     break;
                 }
@@ -624,8 +624,8 @@ ze_result_t EventImp<TagSizeT>::queryStatusEventPackets(int64_t timeSinceWait, b
             queryVal,
             std::not_equal_to<TagSizeT>(),
             timeSinceWait,
-            NEO::WaitUtils::counterValueForEventHostSync,
-            NEO::WaitUtils::waitPkgThresholdForEventHostSyncInMicroSeconds,
+            NEO::WaitUtils::counterValueForHostSync,
+            NEO::WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds,
             blockOnMiss);
         if (!ready) {
             return ZE_RESULT_NOT_READY;
@@ -642,8 +642,8 @@ ze_result_t EventImp<TagSizeT>::queryStatusEventPackets(int64_t timeSinceWait, b
                 queryVal,
                 std::not_equal_to<TagSizeT>(),
                 timeSinceWait,
-                NEO::WaitUtils::counterValueForEventHostSync,
-                NEO::WaitUtils::waitPkgThresholdForEventHostSyncInMicroSeconds,
+                NEO::WaitUtils::counterValueForHostSync,
+                NEO::WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds,
                 blockOnMiss);
             if (!ready) {
                 return ZE_RESULT_NOT_READY;
@@ -1546,8 +1546,8 @@ bool EventImp<TagSizeT>::isPatchPreambleCounterCompleted(int64_t timeSinceWait, 
 
     for (uint32_t partition = 0; partition < hostPartitions; partition++) {
         if (!NEO::WaitUtils::pollFunctionWithPredicate<const uint64_t>(hostAddress, counterValue, std::greater_equal<uint64_t>(), timeSinceWait,
-                                                                       NEO::WaitUtils::counterValueForEventHostSync,
-                                                                       NEO::WaitUtils::waitPkgThresholdForEventHostSyncInMicroSeconds, blockOnMiss)) {
+                                                                       NEO::WaitUtils::counterValueForHostSync,
+                                                                       NEO::WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds, blockOnMiss)) {
             return false;
         }
         hostAddress = ptrOffset(hostAddress, partitionOffset);

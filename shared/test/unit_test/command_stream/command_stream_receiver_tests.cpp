@@ -38,6 +38,7 @@
 #include "shared/source/utilities/pool_allocators.h"
 #include "shared/source/utilities/software_tags_manager.h"
 #include "shared/source/utilities/tag_allocator.h"
+#include "shared/source/utilities/wait_util.h"
 #include "shared/test/common/cmd_parse/gen_cmd_parse.h"
 #include "shared/test/common/cmd_parse/hw_parse.h"
 #include "shared/test/common/fixtures/command_stream_receiver_fixture.inl"
@@ -2526,7 +2527,38 @@ extern std::atomic<uint32_t> yieldCounter;
 extern volatile TagAddressType *pauseAddress;
 extern TaskCountType pauseValue;
 extern uint32_t pauseOffset;
+extern uint64_t rdtscRetValue;
+extern std::atomic<uint64_t> lastTpauseCounter;
+extern std::function<void()> controlTpause;
 } // namespace CpuIntrinsicsTests
+
+HWTEST_F(CommandStreamReceiverTest, givenTpauseWaitpkgWhenWaitingWithHostSyncWaitpkgParamsThenTpauseUsesHostSyncCounterValue) {
+    VariableBackup<WaitUtils::WaitpkgUse> waitpkgUseBackup(&WaitUtils::waitpkgUse, WaitUtils::WaitpkgUse::tpause);
+    VariableBackup<int64_t> waitpkgThresholdBackup(&WaitUtils::waitPkgThresholdInMicroSeconds, -1);
+    VariableBackup<int64_t> hostSyncThresholdBackup(&WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds, -1);
+    VariableBackup<uint64_t> waitpkgCounterValueBackup(&WaitUtils::waitpkgCounterValue, 100u);
+    VariableBackup<uint64_t> hostSyncCounterValueBackup(&WaitUtils::counterValueForHostSync, 200u);
+    VariableBackup<uint64_t> rdtscRetValueBackup(&CpuIntrinsicsTests::rdtscRetValue, 1000u);
+
+    auto &csr = pDevice->getUltCommandStreamReceiver<FamilyType>();
+    csr.activePartitions = 1;
+    constexpr TaskCountType taskCountToWait = 2u;
+
+    VariableBackup<std::function<void()>> controlTpauseBackup(&CpuIntrinsicsTests::controlTpause, [&]() {
+        *csr.tagAddress = taskCountToWait;
+    });
+
+    WaitParams waitParams{false, false, false, 0};
+
+    *csr.tagAddress = 1u;
+    EXPECT_EQ(WaitStatus::ready, csr.baseWaitFunction(csr.tagAddress, waitParams, taskCountToWait));
+    EXPECT_EQ(1100u, CpuIntrinsicsTests::lastTpauseCounter.load());
+
+    waitParams.useHostSyncWaitpkgParams = true;
+    *csr.tagAddress = 1u;
+    EXPECT_EQ(WaitStatus::ready, csr.baseWaitFunction(csr.tagAddress, waitParams, taskCountToWait));
+    EXPECT_EQ(1200u, CpuIntrinsicsTests::lastTpauseCounter.load());
+}
 
 HWTEST_F(CommandStreamReceiverTest, givenNotReadyTaskCountWhenTestingTaskCountReadyThenDoNotYieldTheCore) {
     auto &csr = pDevice->getUltCommandStreamReceiver<FamilyType>();

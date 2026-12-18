@@ -3298,10 +3298,10 @@ TEST_F(EventSynchronizeTest, GivenNoGpuHangAndOneNanosecondTimeoutWhenHostSynchr
 }
 
 TEST_F(EventSynchronizeTest, GivenShortTimeoutAndNotReadyEventWhenHostSynchronizeIsCalledThenTPauseIsNotCalled) {
-    int64_t eventHostSyncThreshold = WaitUtils::defaultWaitPkgThresholdForEventHostSyncInMicroSeconds;
+    int64_t eventHostSyncThreshold = WaitUtils::defaultWaitPkgThresholdForHostSyncInMicroSeconds;
     VariableBackup<WaitUtils::WaitpkgUse> backupWaitpkgUse(&WaitUtils::waitpkgUse, WaitUtils::WaitpkgUse::tpause);
-    VariableBackup<int64_t> backupWaitpkgThresholdForEventHostSync(
-        &WaitUtils::waitPkgThresholdForEventHostSyncInMicroSeconds,
+    VariableBackup<int64_t> backupWaitpkgThresholdForHostSync(
+        &WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds,
         eventHostSyncThreshold);
 
     const auto csr = std::make_unique<MockCommandStreamReceiver>(*neoDevice->getExecutionEnvironment(), 0, neoDevice->getDeviceBitfield());
@@ -3320,11 +3320,11 @@ TEST_F(EventSynchronizeTest, GivenShortTimeoutAndNotReadyEventWhenHostSynchroniz
 
 TEST_F(EventSynchronizeTest, GivenUllsLightThresholdAndShortTimeoutWhenHostSynchronizeIsCalledThenTPauseIsNotCalled) {
     int64_t ullsLightThreshold = WaitUtils::defaultWaitPkgThresholdForUllsLightInMicroSeconds;
-    int64_t eventHostSyncThreshold = WaitUtils::defaultWaitPkgThresholdForEventHostSyncInMicroSeconds;
+    int64_t eventHostSyncThreshold = WaitUtils::defaultWaitPkgThresholdForHostSyncInMicroSeconds;
     VariableBackup<WaitUtils::WaitpkgUse> backupWaitpkgUse(&WaitUtils::waitpkgUse, WaitUtils::WaitpkgUse::tpause);
     VariableBackup<int64_t> backupWaitpkgThreshold(&WaitUtils::waitPkgThresholdInMicroSeconds, ullsLightThreshold);
-    VariableBackup<int64_t> backupWaitpkgThresholdForEventHostSync(
-        &WaitUtils::waitPkgThresholdForEventHostSyncInMicroSeconds,
+    VariableBackup<int64_t> backupWaitpkgThresholdForHostSync(
+        &WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds,
         eventHostSyncThreshold);
 
     const auto csr = std::make_unique<MockCommandStreamReceiver>(*neoDevice->getExecutionEnvironment(), 0, neoDevice->getDeviceBitfield());
@@ -3343,7 +3343,7 @@ TEST_F(EventSynchronizeTest, GivenUllsLightThresholdAndShortTimeoutWhenHostSynch
 
 HWTEST_F(EventSynchronizeTest, GivenNotReadyEventAndInfiniteTimeoutWhenHostSynchronizeIsCalledThenTPauseIsCalled) {
     VariableBackup<WaitUtils::WaitpkgUse> backupWaitpkgUse(&WaitUtils::waitpkgUse, WaitUtils::WaitpkgUse::tpause);
-    VariableBackup<int64_t> backupWaitpkgThresholdForEventHostSync(&WaitUtils::waitPkgThresholdForEventHostSyncInMicroSeconds, 0);
+    VariableBackup<int64_t> backupWaitpkgThresholdForHostSync(&WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds, 0);
     VariableBackup<volatile TagAddressType *> backupPauseAddress(&CpuIntrinsicsTests::pauseAddress);
     VariableBackup<TaskCountType> backupPauseValue(&CpuIntrinsicsTests::pauseValue, Event::STATE_CLEARED);
     VariableBackup<uint32_t> backupPauseOffset(&CpuIntrinsicsTests::pauseOffset);
@@ -3379,7 +3379,7 @@ HWTEST_F(EventSynchronizeTest, GivenNotReadyEventAndInfiniteTimeoutWhenHostSynch
 
 HWTEST_F(EventSynchronizeTest, GivenNotReadyEventAndInfiniteTimeoutWhenHostSynchronizeIsCalledThenTPauseUsesEventHostSyncCounterValue) {
     VariableBackup<WaitUtils::WaitpkgUse> backupWaitpkgUse(&WaitUtils::waitpkgUse, WaitUtils::WaitpkgUse::tpause);
-    VariableBackup<int64_t> backupWaitpkgThresholdForEventHostSync(&WaitUtils::waitPkgThresholdForEventHostSyncInMicroSeconds, 0);
+    VariableBackup<int64_t> backupWaitpkgThresholdForHostSync(&WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds, 0);
     uint64_t ullsLightCounterValue = WaitUtils::defaultCounterValueForUllsLight;
     VariableBackup<uint64_t> backupWaitpkgCounterValue(&WaitUtils::waitpkgCounterValue, ullsLightCounterValue);
     VariableBackup<volatile TagAddressType *> backupPauseAddress(&CpuIntrinsicsTests::pauseAddress);
@@ -3408,7 +3408,7 @@ HWTEST_F(EventSynchronizeTest, GivenNotReadyEventAndInfiniteTimeoutWhenHostSynch
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
     EXPECT_NE(0u, CpuIntrinsicsTests::tpauseCounter.load());
-    EXPECT_EQ(CpuIntrinsicsTests::rdtscRetValue + WaitUtils::defaultCounterValueForEventHostSync, CpuIntrinsicsTests::lastTpauseCounter.load());
+    EXPECT_EQ(CpuIntrinsicsTests::rdtscRetValue + WaitUtils::defaultCounterValueForHostSync, CpuIntrinsicsTests::lastTpauseCounter.load());
     CpuIntrinsicsTests::tpauseCounter = 0u;
     CpuIntrinsicsTests::lastTpauseCounter = 0u;
 }

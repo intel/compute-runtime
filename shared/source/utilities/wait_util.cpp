@@ -18,11 +18,12 @@ namespace WaitUtils {
 WaitpkgUse waitpkgUse = WaitpkgUse::uninitialized;
 
 int64_t waitPkgThresholdInMicroSeconds = defaultWaitPkgThresholdInMicroSeconds;
-int64_t waitPkgThresholdForEventHostSyncInMicroSeconds = defaultWaitPkgThresholdForEventHostSyncInMicroSeconds;
+int64_t waitPkgThresholdForHostSyncInMicroSeconds = defaultWaitPkgThresholdForHostSyncInMicroSeconds;
 uint64_t waitpkgCounterValue = defaultCounterValue;
-uint64_t counterValueForEventHostSync = defaultCounterValueForEventHostSync;
+uint64_t counterValueForHostSync = defaultCounterValueForHostSync;
 uint32_t waitpkgControlValue = defaultControlValue;
 uint32_t waitCount = defaultWaitCount;
+bool ullsLightWaitpkgParamsActive = false;
 
 #ifdef SUPPORTS_WAITPKG
 bool waitpkgSupport = SUPPORTS_WAITPKG;
@@ -64,7 +65,7 @@ void init(WaitpkgUse inputWaitpkgUse, const HardwareInfo &hwInfo) {
 void overrideWaitpkgParams() {
     if (debugManager.flags.WaitpkgCounterValue.get() != -1) {
         waitpkgCounterValue = debugManager.flags.WaitpkgCounterValue.get();
-        counterValueForEventHostSync = debugManager.flags.WaitpkgCounterValue.get();
+        counterValueForHostSync = debugManager.flags.WaitpkgCounterValue.get();
     }
 
     if (debugManager.flags.WaitpkgControlValue.get() != -1) {
@@ -73,13 +74,14 @@ void overrideWaitpkgParams() {
 
     if (debugManager.flags.WaitpkgThreshold.get() != -1) {
         waitPkgThresholdInMicroSeconds = debugManager.flags.WaitpkgThreshold.get();
-        waitPkgThresholdForEventHostSyncInMicroSeconds = debugManager.flags.WaitpkgThreshold.get();
+        waitPkgThresholdForHostSyncInMicroSeconds = debugManager.flags.WaitpkgThreshold.get();
     }
 }
 
 void adjustWaitpkgParamsForUllsLight() {
     waitPkgThresholdInMicroSeconds = defaultWaitPkgThresholdForUllsLightInMicroSeconds;
     waitpkgCounterValue = defaultCounterValueForUllsLight;
+    ullsLightWaitpkgParamsActive = true;
     overrideWaitpkgParams();
 }
 

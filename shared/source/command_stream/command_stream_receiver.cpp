@@ -719,8 +719,14 @@ WaitStatus CommandStreamReceiver::baseWaitFunction(volatile TagAddressType *poll
             }
             this->downloadTagAllocation(taskCountToWait);
 
-            if (!params.indefinitelyPoll && WaitUtils::waitFunction(partitionAddress, taskCountToWait, timeDiff)) {
-                break;
+            if (!params.indefinitelyPoll) {
+                const bool tagReached = params.useHostSyncWaitpkgParams
+                                            ? WaitUtils::waitFunctionWithPredicate<TaskCountType>(partitionAddress, taskCountToWait, std::greater_equal<TaskCountType>(), timeDiff,
+                                                                                                  WaitUtils::counterValueForHostSync, WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds)
+                                            : WaitUtils::waitFunction(partitionAddress, taskCountToWait, timeDiff);
+                if (tagReached) {
+                    break;
+                }
             }
 
             const auto currentTime = HostClock::getCurrentTimeInNs();

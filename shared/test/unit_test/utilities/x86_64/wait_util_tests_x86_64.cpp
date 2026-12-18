@@ -36,9 +36,9 @@ struct WaitPkgFixture {
         backupCpuInfo = std::make_unique<VariableBackup<MockCpuInfo>>(mockCpuInfo);
         backupWaitpkgSupport = std::make_unique<VariableBackup<bool>>(&WaitUtils::waitpkgSupport);
         backupWaitpkgUse = std::make_unique<VariableBackup<WaitUtils::WaitpkgUse>>(&WaitUtils::waitpkgUse);
-        backupWaitPkgThresholdForEventHostSync = std::make_unique<VariableBackup<int64_t>>(&WaitUtils::waitPkgThresholdForEventHostSyncInMicroSeconds);
+        backupWaitPkgThresholdForHostSync = std::make_unique<VariableBackup<int64_t>>(&WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds);
         backupWaitpkgCounter = std::make_unique<VariableBackup<uint64_t>>(&WaitUtils::waitpkgCounterValue);
-        backupCounterValueForEventHostSync = std::make_unique<VariableBackup<uint64_t>>(&WaitUtils::counterValueForEventHostSync);
+        backupCounterValueForHostSync = std::make_unique<VariableBackup<uint64_t>>(&WaitUtils::counterValueForHostSync);
         backupWaitpkgControl = std::make_unique<VariableBackup<uint32_t>>(&WaitUtils::waitpkgControlValue);
         backupWaitCount = std::make_unique<VariableBackup<uint32_t>>(&WaitUtils::waitCount);
 
@@ -57,9 +57,9 @@ struct WaitPkgFixture {
     std::unique_ptr<VariableBackup<MockCpuInfo>> backupCpuInfo;
     std::unique_ptr<VariableBackup<bool>> backupWaitpkgSupport;
     std::unique_ptr<VariableBackup<WaitUtils::WaitpkgUse>> backupWaitpkgUse;
-    std::unique_ptr<VariableBackup<int64_t>> backupWaitPkgThresholdForEventHostSync;
+    std::unique_ptr<VariableBackup<int64_t>> backupWaitPkgThresholdForHostSync;
     std::unique_ptr<VariableBackup<uint64_t>> backupWaitpkgCounter;
-    std::unique_ptr<VariableBackup<uint64_t>> backupCounterValueForEventHostSync;
+    std::unique_ptr<VariableBackup<uint64_t>> backupCounterValueForHostSync;
     std::unique_ptr<VariableBackup<uint32_t>> backupWaitpkgControl;
     std::unique_ptr<VariableBackup<uint32_t>> backupWaitCount;
 
@@ -129,7 +129,7 @@ TEST_F(WaitPkgTest, givenDefaultSettingsAndWaitpkgSupportTrueWhenWaitInitialized
     EXPECT_EQ(0u, WaitUtils::waitpkgControlValue);
     EXPECT_EQ(WaitUtils::waitpkgUse, WaitUtils::WaitpkgUse::uninitialized);
     EXPECT_EQ(20, WaitUtils::waitPkgThresholdInMicroSeconds);
-    EXPECT_EQ(WaitUtils::defaultWaitPkgThresholdForEventHostSyncInMicroSeconds, WaitUtils::waitPkgThresholdForEventHostSyncInMicroSeconds);
+    EXPECT_EQ(WaitUtils::defaultWaitPkgThresholdForHostSyncInMicroSeconds, WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds);
 
     EXPECT_EQ(expectedWaitpkgSupport, WaitUtils::waitpkgSupport);
 
@@ -140,7 +140,7 @@ TEST_F(WaitPkgTest, givenDefaultSettingsAndWaitpkgSupportTrueWhenWaitInitialized
     EXPECT_EQ(12000u, WaitUtils::waitpkgCounterValue);
     EXPECT_EQ(0u, WaitUtils::waitpkgControlValue);
     EXPECT_EQ(WaitUtils::waitpkgUse, WaitUtils::WaitpkgUse::noUse);
-    EXPECT_EQ(WaitUtils::defaultWaitPkgThresholdForEventHostSyncInMicroSeconds, WaitUtils::waitPkgThresholdForEventHostSyncInMicroSeconds);
+    EXPECT_EQ(WaitUtils::defaultWaitPkgThresholdForHostSyncInMicroSeconds, WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds);
 }
 
 TEST_F(WaitPkgTest, givenEnabledWaitPkgSettingsAndWaitpkgSupportFalseWhenWaitInitializedThenWaitPkgNotEnabled) {
@@ -277,7 +277,7 @@ TEST_F(WaitPkgTest, givenEnabledWaitPkgSetToTpauseAndWaitpkgThresholdAndWaitpkgS
     EXPECT_EQ(0u, WaitUtils::waitpkgControlValue);
     EXPECT_EQ(WaitUtils::waitpkgUse, WaitUtils::WaitpkgUse::tpause);
     EXPECT_EQ(56789, WaitUtils::waitPkgThresholdInMicroSeconds);
-    EXPECT_EQ(56789, WaitUtils::waitPkgThresholdForEventHostSyncInMicroSeconds);
+    EXPECT_EQ(56789, WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds);
 }
 
 TEST_F(WaitPkgTest, givenEnabledSetToTrueAndWaitpkgSupportTrueWhenWaitInitializedAndCpuSupportsOperandThenWaitPkgEnabled) {
@@ -319,7 +319,7 @@ TEST_F(WaitPkgTest, givenFullyEnabledWaitPkgAndOverrideCounterValueWhenWaitIniti
     WaitUtils::init(WaitUtils::WaitpkgUse::noUse, *defaultHwInfo);
     EXPECT_EQ(0u, WaitUtils::waitCount);
     EXPECT_EQ(1234u, WaitUtils::waitpkgCounterValue);
-    EXPECT_EQ(1234u, WaitUtils::counterValueForEventHostSync);
+    EXPECT_EQ(1234u, WaitUtils::counterValueForHostSync);
     EXPECT_EQ(0u, WaitUtils::waitpkgControlValue);
     EXPECT_EQ(WaitUtils::waitpkgUse, WaitUtils::WaitpkgUse::umonitorAndUmwait);
     EXPECT_EQ(defaultHwInfo->capabilityTable.isIntegratedDevice ? 20 : 28, WaitUtils::waitPkgThresholdInMicroSeconds);

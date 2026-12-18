@@ -25,6 +25,7 @@ struct WaitParams {
     bool indefinitelyPoll = false;
     bool enableTimeout = false;
     bool skipTbxDownload = false;
+    bool useHostSyncWaitpkgParams = false;
     int64_t waitTimeout = 0;
 };
 

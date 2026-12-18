@@ -21,9 +21,9 @@ using namespace NEO;
 HWTEST2_TEMPLATED_F(DrmCommandStreamUllsLightTest, givenDirectSubmissionLightWhenInitThenUseTpauseWaitpkg, IsXeLpg) {
     VariableBackup<WaitUtils::WaitpkgUse> backupWaitpkgUse(&WaitUtils::waitpkgUse);
     VariableBackup<uint64_t> backupWaitpkgCounterValue(&WaitUtils::waitpkgCounterValue);
-    VariableBackup<uint64_t> backupCounterValueForEventHostSync(&WaitUtils::counterValueForEventHostSync);
+    VariableBackup<uint64_t> backupCounterValueForHostSync(&WaitUtils::counterValueForHostSync);
     VariableBackup<int64_t> backupWaitPkgThreshold(&WaitUtils::waitPkgThresholdInMicroSeconds);
-    VariableBackup<int64_t> backupWaitPkgThresholdForEventHostSync(&WaitUtils::waitPkgThresholdForEventHostSyncInMicroSeconds);
+    VariableBackup<int64_t> backupWaitPkgThresholdForHostSync(&WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds);
     VariableBackup<bool> backupWaitpkgSupport(&WaitUtils::waitpkgSupport, true);
     VariableBackup<void (*)(int *, int)> backupCpuidFunc(&CpuInfo::cpuidFunc, mockCpuidEnableAll);
     VariableBackup<uint64_t (*)(uint32_t)> backupXgetbvFunc(&CpuInfo::xgetbvFunc, mockXgetbvEnableAll);
@@ -39,10 +39,11 @@ HWTEST2_TEMPLATED_F(DrmCommandStreamUllsLightTest, givenDirectSubmissionLightWhe
     csr->initDirectSubmission();
 
     EXPECT_EQ(WaitUtils::waitpkgUse, WaitUtils::WaitpkgUse::tpause);
+    EXPECT_TRUE(WaitUtils::ullsLightWaitpkgParamsActive);
     EXPECT_EQ(WaitUtils::waitpkgCounterValue, WaitUtils::defaultCounterValueForUllsLight);
-    EXPECT_EQ(WaitUtils::counterValueForEventHostSync, WaitUtils::defaultCounterValueForEventHostSync);
+    EXPECT_EQ(WaitUtils::counterValueForHostSync, WaitUtils::defaultCounterValueForHostSync);
     EXPECT_EQ(WaitUtils::waitPkgThresholdInMicroSeconds, WaitUtils::defaultWaitPkgThresholdForUllsLightInMicroSeconds);
-    EXPECT_EQ(WaitUtils::waitPkgThresholdForEventHostSyncInMicroSeconds, WaitUtils::defaultWaitPkgThresholdForEventHostSyncInMicroSeconds);
+    EXPECT_EQ(WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds, WaitUtils::defaultWaitPkgThresholdForHostSyncInMicroSeconds);
 }
 
 HWTEST2_TEMPLATED_F(DrmCommandStreamUllsLightTest, givenWaitpkgParamsSetByDebugVariablesAndDirectSubmissionLightWhenInitThenUseTpauseWaitpkg, IsXeLpg) {
@@ -52,9 +53,9 @@ HWTEST2_TEMPLATED_F(DrmCommandStreamUllsLightTest, givenWaitpkgParamsSetByDebugV
 
     VariableBackup<WaitUtils::WaitpkgUse> backupWaitpkgUse(&WaitUtils::waitpkgUse);
     VariableBackup<uint64_t> backupWaitpkgCounterValue(&WaitUtils::waitpkgCounterValue);
-    VariableBackup<uint64_t> backupCounterValueForEventHostSync(&WaitUtils::counterValueForEventHostSync);
+    VariableBackup<uint64_t> backupCounterValueForHostSync(&WaitUtils::counterValueForHostSync);
     VariableBackup<int64_t> backupWaitPkgThreshold(&WaitUtils::waitPkgThresholdInMicroSeconds);
-    VariableBackup<int64_t> backupWaitPkgThresholdForEventHostSync(&WaitUtils::waitPkgThresholdForEventHostSyncInMicroSeconds);
+    VariableBackup<int64_t> backupWaitPkgThresholdForHostSync(&WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds);
     VariableBackup<bool> backupWaitpkgSupport(&WaitUtils::waitpkgSupport, true);
     VariableBackup<void (*)(int *, int)> backupCpuidFunc(&CpuInfo::cpuidFunc, mockCpuidEnableAll);
     VariableBackup<uint64_t (*)(uint32_t)> backupXgetbvFunc(&CpuInfo::xgetbvFunc, mockXgetbvEnableAll);
@@ -71,9 +72,9 @@ HWTEST2_TEMPLATED_F(DrmCommandStreamUllsLightTest, givenWaitpkgParamsSetByDebugV
 
     EXPECT_EQ(WaitUtils::waitpkgUse, WaitUtils::WaitpkgUse::tpause);
     EXPECT_EQ(WaitUtils::waitpkgCounterValue, 1000u);
-    EXPECT_EQ(WaitUtils::counterValueForEventHostSync, 1000u);
+    EXPECT_EQ(WaitUtils::counterValueForHostSync, 1000u);
     EXPECT_EQ(WaitUtils::waitPkgThresholdInMicroSeconds, 35);
-    EXPECT_EQ(WaitUtils::waitPkgThresholdForEventHostSyncInMicroSeconds, 35);
+    EXPECT_EQ(WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds, 35);
 }
 
 TEST(DrmTest, Given57BitCpuWithoutLa57And48BitGpuWhenAdjustingThenRangeIsClampedTo47Bits) {

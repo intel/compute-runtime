@@ -2825,6 +2825,7 @@ HWTEST_F(ImmediateCommandListHostSynchronize, givenTimeoutOtherThanMaxIsProvided
     auto waitParams = csr->latestWaitForCompletionWithTimeoutWaitParams;
     EXPECT_TRUE(waitParams.enableTimeout);
     EXPECT_FALSE(waitParams.indefinitelyPoll);
+    EXPECT_TRUE(waitParams.useHostSyncWaitpkgParams);
     EXPECT_EQ(waitParams.waitTimeout, 1);
 }
 
@@ -2843,8 +2844,25 @@ HWTEST_F(ImmediateCommandListHostSynchronize, givenMaxTimeoutIsProvidedWaitParam
     auto waitParams = csr->latestWaitForCompletionWithTimeoutWaitParams;
     EXPECT_FALSE(waitParams.enableTimeout);
     EXPECT_FALSE(waitParams.indefinitelyPoll);
+    EXPECT_TRUE(waitParams.useHostSyncWaitpkgParams);
 
     EXPECT_EQ(0u, csr->waitForTaskCountWithKmdNotifyInputParams.size());
+}
+
+HWTEST_F(ImmediateCommandListHostSynchronize, givenUllsLightWaitpkgParamsActiveWhenHostSynchronizeIsCalledThenHostSyncWaitpkgParamsAreNotUsed) {
+    VariableBackup<bool> ullsLightWaitpkgParamsActiveBackup(&NEO::WaitUtils::ullsLightWaitpkgParamsActive, true);
+    auto csr = static_cast<NEO::UltCommandStreamReceiver<FamilyType> *>(device->getNEODevice()->getInternalEngine().commandStreamReceiver);
+
+    auto cmdList = createCmdList<FamilyType::gfxCoreFamily>(csr);
+
+    csr->callBaseWaitForCompletionWithTimeout = false;
+    csr->returnWaitForCompletionWithTimeout = WaitStatus::ready;
+
+    EXPECT_EQ(cmdList->hostSynchronize(std::numeric_limits<uint64_t>::max()), ZE_RESULT_SUCCESS);
+    EXPECT_FALSE(csr->latestWaitForCompletionWithTimeoutWaitParams.useHostSyncWaitpkgParams);
+
+    EXPECT_EQ(cmdList->hostSynchronize(1000), ZE_RESULT_SUCCESS);
+    EXPECT_FALSE(csr->latestWaitForCompletionWithTimeoutWaitParams.useHostSyncWaitpkgParams);
 }
 
 HWTEST_F(ImmediateCommandListHostSynchronize, givenOverrideUseKmdWaitFunctionAndMaxTimeoutIsProvidedThenWaitWithKmdNotifyIsCalled) {

@@ -133,10 +133,16 @@ bool InOrderExecInfo::isCounterDone(uint64_t waitValue, uint32_t allocationOffse
 }
 
 bool InOrderExecInfo::pollCounterCompletion(uint64_t waitValue, uint32_t allocationOffset, uint32_t hostCounterSlot, int64_t timeSinceWaitStartedInMicroSeconds, bool blockOnMiss) const {
+    return pollCounterCompletion(waitValue, allocationOffset, hostCounterSlot, timeSinceWaitStartedInMicroSeconds, blockOnMiss,
+                                 WaitUtils::waitpkgCounterValue, WaitUtils::waitPkgThresholdInMicroSeconds);
+}
+
+bool InOrderExecInfo::pollCounterCompletion(uint64_t waitValue, uint32_t allocationOffset, uint32_t hostCounterSlot, int64_t timeSinceWaitStartedInMicroSeconds, bool blockOnMiss,
+                                            uint64_t waitpkgCounterValue, int64_t waitpkgThresholdInMicroSeconds) const {
     const uint64_t *pollAddress = ptrOffset(getBaseHostAddress(hostCounterSlot), allocationOffset);
     for (uint32_t i = 0; i < this->numHostPartitionsToWait; i++) {
         if (!WaitUtils::pollFunctionWithPredicate<const uint64_t>(pollAddress, waitValue, std::greater_equal<uint64_t>(), timeSinceWaitStartedInMicroSeconds,
-                                                                  WaitUtils::waitpkgCounterValue, WaitUtils::waitPkgThresholdInMicroSeconds, blockOnMiss)) {
+                                                                  waitpkgCounterValue, waitpkgThresholdInMicroSeconds, blockOnMiss)) {
             return false;
         }
         pollAddress = ptrOffset(pollAddress, this->immWritePostSyncWriteOffset);

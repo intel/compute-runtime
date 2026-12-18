@@ -1852,7 +1852,9 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::hostSynchronize(uint6
 
             const int64_t timeoutInMicroSeconds = indefiniteWait ? 0 : static_cast<int64_t>(timeoutNs / 1000);
             const bool pollWithoutWaitFunction = indefiniteWait && (this->queueThrottle == NEO::QueueThrottle::HIGH);
-            return csrToWait->waitForCompletionWithTimeout(NEO::WaitParams{pollWithoutWaitFunction, !indefiniteWait, false, timeoutInMicroSeconds}, taskCountToWait);
+            NEO::WaitParams waitParams{pollWithoutWaitFunction, !indefiniteWait, false, timeoutInMicroSeconds};
+            waitParams.useHostSyncWaitpkgParams = !NEO::WaitUtils::ullsLightWaitpkgParamsActive;
+            return csrToWait->waitForCompletionWithTimeout(waitParams, taskCountToWait);
         };
 
         auto waitStatus = NEO::WaitStatus::ready;
@@ -2544,6 +2546,10 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::synchronizeInOrderExe
     auto csr = copyOffloadSync ? this->cmdQImmediateCopyOffload[this->latestCopyOffloadQueueIndex]->getCsr() : getCsr(false);
     std::vector<NEO::CommandStreamReceiver::TimeType> previousCsrsLastHangCheckTimes(this->previousCsrsAwaitingCompletion.size(), lastHangCheckTime);
 
+    const bool useHostSyncWaitpkgParams = !NEO::WaitUtils::ullsLightWaitpkgParamsActive;
+    const uint64_t waitpkgCounterValue = useHostSyncWaitpkgParams ? NEO::WaitUtils::counterValueForHostSync : NEO::WaitUtils::waitpkgCounterValue;
+    const int64_t waitpkgThresholdInMicroSeconds = useHostSyncWaitpkgParams ? NEO::WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds : NEO::WaitUtils::waitPkgThresholdInMicroSeconds;
+
     do {
         if (auto hostCounterAllocation = inOrderExecInfo->getHostCounterAllocation(hostCounterSlot)) {
             csr->downloadAllocation(*hostCounterAllocation);
@@ -2556,7 +2562,8 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::synchronizeInOrderExe
 
         if (csr->getType() != NEO::CommandStreamReceiverType::aub) {
             const auto waitTimeInMicroSeconds = (this->queueThrottle == NEO::QueueThrottle::HIGH) ? 0u : timeDiff / 1000;
-            signaled = inOrderExecInfo->pollCounterCompletion(waitValue, inOrderExecInfo->getAllocationOffset(), hostCounterSlot, waitTimeInMicroSeconds, true);
+            signaled = inOrderExecInfo->pollCounterCompletion(waitValue, inOrderExecInfo->getAllocationOffset(), hostCounterSlot, waitTimeInMicroSeconds, true,
+                                                              waitpkgCounterValue, waitpkgThresholdInMicroSeconds);
         }
 
         if (signaled) {

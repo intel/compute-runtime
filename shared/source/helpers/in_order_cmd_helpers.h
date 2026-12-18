@@ -137,6 +137,8 @@ class InOrderExecInfo : public NEO::NonCopyableClass {
 
     bool isCounterDone(uint64_t waitValue, uint32_t allocationOffset, uint32_t hostCounterSlot) const;
     bool pollCounterCompletion(uint64_t waitValue, uint32_t allocationOffset, uint32_t hostCounterSlot, int64_t timeSinceWaitStartedInMicroSeconds, bool blockOnMiss) const;
+    bool pollCounterCompletion(uint64_t waitValue, uint32_t allocationOffset, uint32_t hostCounterSlot, int64_t timeSinceWaitStartedInMicroSeconds, bool blockOnMiss,
+                               uint64_t waitpkgCounterValue, int64_t waitpkgThresholdInMicroSeconds) const;
 
     void pushTempTimestampNode(TagNodeBase *node, uint64_t value, uint32_t allocationOffset);
     void releaseNotUsedTempTimestampNodes(bool forceReturn);

@@ -35,16 +35,17 @@ constexpr uint32_t defaultWaitCount = 1u;
 constexpr int64_t defaultWaitPkgThresholdForUllsLightInMicroSeconds = 1;
 constexpr uint64_t defaultCounterValueForUllsLight = 16000;
 
-constexpr int64_t defaultWaitPkgThresholdForEventHostSyncInMicroSeconds = 50;
-constexpr uint64_t defaultCounterValueForEventHostSync = 2000;
+constexpr int64_t defaultWaitPkgThresholdForHostSyncInMicroSeconds = 50;
+constexpr uint64_t defaultCounterValueForHostSync = 2000;
 
 extern WaitpkgUse waitpkgUse;
 extern int64_t waitPkgThresholdInMicroSeconds;
-extern int64_t waitPkgThresholdForEventHostSyncInMicroSeconds;
+extern int64_t waitPkgThresholdForHostSyncInMicroSeconds;
 extern uint64_t waitpkgCounterValue;
-extern uint64_t counterValueForEventHostSync;
+extern uint64_t counterValueForHostSync;
 extern uint32_t waitpkgControlValue;
 extern uint32_t waitCount;
+extern bool ullsLightWaitpkgParamsActive;
 extern bool waitpkgSupport;
 
 inline void tpause(uint64_t counterValue) {
