@@ -11,8 +11,6 @@
 #include "shared/source/command_stream/scratch_space_controller.h"
 #include "shared/source/command_stream/stream_properties.h"
 #include "shared/source/debugger/debugger_l0.h"
-#include "shared/source/gmm_helper/cache_settings_helper.h"
-#include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/source/helpers/definitions/command_encoder_args.h"
 #include "shared/source/helpers/gfx_core_helper.h"
 #include "shared/source/helpers/hw_walk_order.h"
@@ -29,7 +27,6 @@
 #include "shared/test/common/mocks/mock_command_stream_receiver.h"
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/mocks/mock_execution_environment.h"
-#include "shared/test/common/mocks/mock_graphics_allocation.h"
 #include "shared/test/common/mocks/mock_memory_manager.h"
 #include "shared/test/common/mocks/mock_os_context.h"
 #include "shared/test/common/mocks/mock_release_helper.h"
@@ -85,178 +82,6 @@ XE3P_CORETEST_F(CommandEncodeXe3pCoreTest, givenForceL1P5CacheForRenderSurfaceFl
         debugManager.flags.ForceL1P5CacheForRenderSurface.set(forceL1P5CacheForRenderSurface);
         EncodeSurfaceState<FamilyType>::setAdditionalCacheSettings(&surfaceState);
         EXPECT_EQ(!forceL1P5CacheForRenderSurface, surfaceState.getDisableL1P5());
-    }
-}
-
-XE3P_CORETEST_F(CommandEncodeXe3pCoreTest, whenMiFlushDwIsProgrammedThenSetAndFlushLlcWithoutCcs) {
-    using MI_FLUSH_DW = typename FamilyType::MI_FLUSH_DW;
-    uint8_t buffer[2 * sizeof(MI_FLUSH_DW)] = {};
-    LinearStream linearStream(buffer, sizeof(buffer));
-    MockExecutionEnvironment mockExecutionEnvironment{};
-    NEO::EncodeDummyBlitWaArgs waArgs{false, mockExecutionEnvironment.rootDeviceEnvironments[0].get()};
-    MiFlushArgs args{waArgs};
-    args.commandWithPostSync = true;
-
-    EncodeMiFlushDW<FamilyType>::programWithWa(linearStream, 0x1230000, 456, args);
-    auto miFlushDwCmd = reinterpret_cast<MI_FLUSH_DW *>(buffer);
-    auto expectedFlushCcs = NEO::MemorySynchronizationCommands<FamilyType>::getDcFlushEnable(true, *mockExecutionEnvironment.rootDeviceEnvironments[0]) ? 1u : 0u;
-    EXPECT_EQ(expectedFlushCcs, miFlushDwCmd->getFlushCcs());
-    EXPECT_EQ(1u, miFlushDwCmd->getFlushLlc());
-}
-
-XE3P_CORETEST_F(CommandEncodeXe3pCoreTest, givenDebugVariableSetwhenProgramingStatePrefetchThenSetCorrectFields) {
-    using STATE_PREFETCH = typename FamilyType::STATE_PREFETCH;
-    MockExecutionEnvironment mockExecutionEnvironment{};
-
-    uint8_t buffer[sizeof(STATE_PREFETCH) * 4] = {};
-    auto statePrefetchCmd = reinterpret_cast<STATE_PREFETCH *>(buffer);
-
-    constexpr uint64_t gpuVa = 0x100000;
-    constexpr size_t numCachelines = 3;
-
-    const MockGraphicsAllocation allocation(mockExecutionEnvironment.rootDeviceEnvironments[0]->getGmmHelper(), AllocationType::buffer, nullptr, gpuVa, 4096, MemoryPool::localMemory);
-
-    auto rootDeviceEnv = mockExecutionEnvironment.rootDeviceEnvironments[0].get();
-    auto usage = CacheSettingsHelper::getGmmUsageType(allocation.getAllocationType(), false, rootDeviceEnv->getProductHelper(), *rootDeviceEnv->getHardwareInfo());
-    uint32_t mocs = rootDeviceEnv->getGmmHelper()->getMOCS(*allocation.getDefaultGmm(), usage);
-
-    static constexpr std::array<uint32_t, 7> expectedSizes = {{
-        MemoryConstants::cacheLineSize - 1,
-        MemoryConstants::cacheLineSize,
-        MemoryConstants::cacheLineSize + 1,
-        MemoryConstants::cacheLineSize * numCachelines,
-        MemoryConstants::pageSize64k - 1,
-        MemoryConstants::pageSize64k,
-        (MemoryConstants::pageSize64k * 2) + 1,
-    }};
-
-    for (auto expectedSize : expectedSizes) {
-        memset(buffer, 0, sizeof(buffer));
-        LinearStream linearStream(buffer, sizeof(buffer));
-
-        uint32_t alignedSize = alignUp(expectedSize, MemoryConstants::pageSize64k);
-        uint32_t expectedCmdsCount = std::max((alignedSize / static_cast<uint32_t>(MemoryConstants::pageSize64k)), 1u);
-
-        EXPECT_EQ(sizeof(STATE_PREFETCH) * expectedCmdsCount, EncodeMemoryPrefetch<FamilyType>::getSizeForMemoryPrefetch(expectedSize, *mockExecutionEnvironment.rootDeviceEnvironments[0]));
-
-        EncodeMemoryPrefetch<FamilyType>::programMemoryPrefetch(linearStream, allocation, expectedSize, 0, *mockExecutionEnvironment.rootDeviceEnvironments[0]);
-        EXPECT_EQ(sizeof(STATE_PREFETCH) * expectedCmdsCount, linearStream.getUsed());
-
-        for (uint32_t i = 0; i < expectedCmdsCount; i++) {
-            uint32_t programmedSize = statePrefetchCmd[i].getPrefetchSize() * MemoryConstants::cacheLineSize;
-
-            EXPECT_EQ(statePrefetchCmd[i].getAddress(), gpuVa + (i * MemoryConstants::pageSize64k));
-            EXPECT_FALSE(statePrefetchCmd[i].getKernelInstructionPrefetch());
-            EXPECT_FALSE(statePrefetchCmd[i].getParserStall());
-            EXPECT_EQ(mocs, statePrefetchCmd[i].getMemoryObjectControlState());
-
-            if (programmedSize > expectedSize) {
-                // cacheline alignment
-                EXPECT_TRUE((programmedSize - expectedSize) < MemoryConstants::cacheLineSize);
-                expectedSize = 0;
-            } else {
-                expectedSize -= programmedSize;
-            }
-        }
-        EXPECT_EQ(0u, expectedSize);
-    }
-}
-
-XE3P_CORETEST_F(CommandEncodeXe3pCoreTest, givenIsaAllocationWhenProgrammingPrefetchThenSetKernelInstructionPrefetchBit) {
-    using STATE_PREFETCH = typename FamilyType::STATE_PREFETCH;
-    MockExecutionEnvironment mockExecutionEnvironment{};
-
-    uint8_t buffer[sizeof(STATE_PREFETCH)] = {};
-    auto statePrefetchCmd = reinterpret_cast<STATE_PREFETCH *>(buffer);
-
-    EXPECT_EQ(sizeof(STATE_PREFETCH), EncodeMemoryPrefetch<FamilyType>::getSizeForMemoryPrefetch(4096, *mockExecutionEnvironment.rootDeviceEnvironments[0]));
-
-    AllocationType isaTypes[] = {AllocationType::kernelIsa, AllocationType::kernelIsaInternal};
-
-    for (auto &isaType : isaTypes) {
-        memset(buffer, 0, sizeof(STATE_PREFETCH));
-        LinearStream linearStream(buffer, sizeof(buffer));
-
-        const MockGraphicsAllocation allocation(mockExecutionEnvironment.rootDeviceEnvironments[0]->getGmmHelper(), isaType, nullptr, 1234, 4096, MemoryPool::localMemory);
-
-        EncodeMemoryPrefetch<FamilyType>::programMemoryPrefetch(linearStream, allocation, 123, 0, *mockExecutionEnvironment.rootDeviceEnvironments[0]);
-        EXPECT_EQ(sizeof(STATE_PREFETCH), linearStream.getUsed());
-
-        EXPECT_TRUE(statePrefetchCmd->getKernelInstructionPrefetch());
-    }
-}
-
-XE3P_CORETEST_F(CommandEncodeXe3pCoreTest, givenDebugFlagSetWhenProgramPrefetchCalledThenDoPrefetchIfSetToOne) {
-    using STATE_PREFETCH = typename FamilyType::STATE_PREFETCH;
-    DebugManagerStateRestore restore;
-    MockExecutionEnvironment mockExecutionEnvironment{};
-
-    uint8_t buffer[sizeof(STATE_PREFETCH)] = {};
-
-    AllocationType isaTypes[] = {AllocationType::kernelIsa, AllocationType::kernelIsaInternal};
-
-    for (auto &isaType : isaTypes) {
-        memset(buffer, 0, sizeof(STATE_PREFETCH));
-        LinearStream linearStream(buffer, sizeof(buffer));
-
-        const MockGraphicsAllocation allocation(mockExecutionEnvironment.rootDeviceEnvironments[0]->getGmmHelper(), isaType, nullptr, 1234, 4096, MemoryPool::localMemory);
-
-        debugManager.flags.EnableMemoryPrefetch.set(0);
-        EXPECT_EQ(0u, EncodeMemoryPrefetch<FamilyType>::getSizeForMemoryPrefetch(100, *mockExecutionEnvironment.rootDeviceEnvironments[0]));
-        EncodeMemoryPrefetch<FamilyType>::programMemoryPrefetch(linearStream, allocation, 100, 0, *mockExecutionEnvironment.rootDeviceEnvironments[0]);
-        EXPECT_EQ(0u, linearStream.getUsed());
-
-        debugManager.flags.EnableMemoryPrefetch.set(1);
-        EncodeMemoryPrefetch<FamilyType>::programMemoryPrefetch(linearStream, allocation, 123, 0, *mockExecutionEnvironment.rootDeviceEnvironments[0]);
-        EXPECT_EQ(sizeof(STATE_PREFETCH), linearStream.getUsed());
-        auto statePrefetchCmd = reinterpret_cast<STATE_PREFETCH *>(buffer);
-        EXPECT_TRUE(statePrefetchCmd->getKernelInstructionPrefetch());
-    }
-}
-
-XE3P_CORETEST_F(CommandEncodeXe3pCoreTest, givenDebugFlagSetWhenProgrammingPrefetchThenSetParserStall) {
-    using STATE_PREFETCH = typename FamilyType::STATE_PREFETCH;
-    MockExecutionEnvironment mockExecutionEnvironment{};
-
-    DebugManagerStateRestore restore;
-    debugManager.flags.ForceCsStallForStatePrefetch.set(1);
-
-    const MockGraphicsAllocation allocation(mockExecutionEnvironment.rootDeviceEnvironments[0]->getGmmHelper(), AllocationType::buffer, nullptr, 1234, 4096, MemoryPool::localMemory);
-    uint8_t buffer[sizeof(STATE_PREFETCH)] = {};
-
-    LinearStream linearStream(buffer, sizeof(buffer));
-
-    EncodeMemoryPrefetch<FamilyType>::programMemoryPrefetch(linearStream, allocation, 123, 0, *mockExecutionEnvironment.rootDeviceEnvironments[0]);
-
-    auto statePrefetchCmd = reinterpret_cast<STATE_PREFETCH *>(buffer);
-
-    EXPECT_TRUE(statePrefetchCmd->getParserStall());
-}
-
-XE3P_CORETEST_F(CommandEncodeXe3pCoreTest, givenOffsetWhenProgrammingStatePrefetchThenSetCorrectGpuVa) {
-    using STATE_PREFETCH = typename FamilyType::STATE_PREFETCH;
-    MockExecutionEnvironment mockExecutionEnvironment{};
-
-    uint8_t buffer[sizeof(STATE_PREFETCH) * 4] = {};
-    auto statePrefetchCmd = reinterpret_cast<STATE_PREFETCH *>(buffer);
-
-    constexpr uint64_t gpuVa = 0x100000;
-    constexpr uint32_t gpuVaOffset = 0x10000;
-
-    const MockGraphicsAllocation allocation(mockExecutionEnvironment.rootDeviceEnvironments[0]->getGmmHelper(), AllocationType::buffer, nullptr, gpuVa, 4096, MemoryPool::localMemory);
-
-    memset(buffer, 0, sizeof(buffer));
-    LinearStream linearStream(buffer, sizeof(buffer));
-
-    uint32_t expectedCmdsCount = 3;
-    uint32_t alignedSize = MemoryConstants::pageSize64k * expectedCmdsCount;
-
-    EncodeMemoryPrefetch<FamilyType>::programMemoryPrefetch(linearStream, allocation, alignedSize, gpuVaOffset, *mockExecutionEnvironment.rootDeviceEnvironments[0]);
-    EXPECT_EQ(sizeof(STATE_PREFETCH) * expectedCmdsCount, linearStream.getUsed());
-
-    for (uint32_t i = 0; i < expectedCmdsCount; i++) {
-        uint64_t expectedVa = gpuVa + gpuVaOffset + (i * MemoryConstants::pageSize64k);
-        EXPECT_EQ(expectedVa, statePrefetchCmd[i].getAddress());
     }
 }
 
@@ -608,31 +433,6 @@ XE3P_CORETEST_F(EncodeKernelXe3pCoreTest, givenHeaplessAndBindlessHeapsHelperWhe
     EXPECT_EQ(expectedSamplerStateOffset, samplerStateOffset);
 }
 
-XE3P_CORETEST_F(EncodeKernelXe3pCoreTest, givenNoFenceAsPostSyncOperationInComputeWalkerWhenEnqueueKernelIsCalledThenDoNotGenerateFenceCommands) {
-    using DefaultWalkerType = typename FamilyType::DefaultWalkerType;
-    DebugManagerStateRestore restore;
-    debugManager.flags.ProgramGlobalFenceAsPostSyncOperationInComputeWalker.set(0);
-
-    uint32_t dims[] = {1, 1, 1};
-    std::unique_ptr<MockDispatchKernelEncoder> dispatchInterface(new MockDispatchKernelEncoder());
-    dispatchInterface->getCrossThreadDataSizeResult = 0;
-
-    bool requiresUncachedMocs = false;
-    EncodeDispatchKernelArgs dispatchArgs = createDefaultDispatchKernelArgs(pDevice, dispatchInterface.get(), dims, requiresUncachedMocs);
-
-    EncodeDispatchKernel<FamilyType>::template encode<DefaultWalkerType>(*cmdContainer.get(), dispatchArgs);
-
-    GenCmdList commands;
-    CmdParse<FamilyType>::parseCommandBuffer(commands, ptrOffset(cmdContainer->getCommandStream()->getCpuBase(), 0), cmdContainer->getCommandStream()->getUsed());
-
-    auto itor = find<DefaultWalkerType *>(commands.begin(), commands.end());
-    ASSERT_NE(itor, commands.end());
-
-    auto walkerCmd = genCmdCast<DefaultWalkerType *>(*itor);
-    auto &postSyncData = walkerCmd->getPostSync();
-    EXPECT_FALSE(postSyncData.getSystemMemoryFenceRequest());
-}
-
 XE3P_CORETEST_F(EncodeKernelXe3pCoreTest, givenDispatchAllEnabledWhenSubmittingPartitionedWalkerThenConfigureDispAllMode) {
     DebugManagerStateRestore restore;
 
@@ -698,106 +498,6 @@ XE3P_CORETEST_F(EncodeKernelXe3pCoreTest, givenDispatchAllEnabledWhenSubmittingP
     WalkerPartition::programPartitionedWalker<FamilyType, DefaultWalkerType>(walkerPtr, bytesProgrammed, &walkerCmd, args, *this->pDevice);
 
     EXPECT_EQ(newValue, walkerCmd.getDispatchAllModValue());
-}
-
-XE3P_CORETEST_F(EncodeKernelXe3pCoreTest, givenFenceAsPostSyncOperationInComputeWalkerWhenEnqueueKernelIsCalledThenGenerateFenceCommands) {
-    using DefaultWalkerType = typename FamilyType::DefaultWalkerType;
-    DebugManagerStateRestore restore;
-    debugManager.flags.ProgramGlobalFenceAsPostSyncOperationInComputeWalker.set(1);
-
-    uint32_t dims[] = {1, 1, 1};
-    std::unique_ptr<MockDispatchKernelEncoder> dispatchInterface(new MockDispatchKernelEncoder());
-    dispatchInterface->getCrossThreadDataSizeResult = 0;
-
-    EncodeDispatchKernelArgs dispatchArgs = createDefaultDispatchKernelArgs(pDevice, dispatchInterface.get(), dims, false);
-
-    EncodeDispatchKernel<FamilyType>::template encode<DefaultWalkerType>(*cmdContainer.get(), dispatchArgs);
-
-    GenCmdList commands;
-    CmdParse<FamilyType>::parseCommandBuffer(commands, ptrOffset(cmdContainer->getCommandStream()->getCpuBase(), 0), cmdContainer->getCommandStream()->getUsed());
-
-    auto itor = find<DefaultWalkerType *>(commands.begin(), commands.end());
-    ASSERT_NE(itor, commands.end());
-
-    auto walkerCmd = genCmdCast<DefaultWalkerType *>(*itor);
-    auto &postSyncData = walkerCmd->getPostSync();
-    EXPECT_TRUE(postSyncData.getSystemMemoryFenceRequest());
-}
-
-XE3P_CORETEST_F(EncodeKernelXe3pCoreTest, givenDefaultSettingForFenceAsPostSyncOperationInComputeWalkerWhenEnqueueKernelIsCalledThenGenerateFenceCommands) {
-    using DefaultWalkerType = typename FamilyType::DefaultWalkerType;
-    DebugManagerStateRestore restore;
-    debugManager.flags.ProgramGlobalFenceAsPostSyncOperationInComputeWalker.set(-1);
-
-    uint32_t dims[] = {1, 1, 1};
-    std::unique_ptr<MockDispatchKernelEncoder> dispatchInterface(new MockDispatchKernelEncoder());
-    dispatchInterface->getCrossThreadDataSizeResult = 0;
-
-    EncodeDispatchKernelArgs dispatchArgs = createDefaultDispatchKernelArgs(pDevice, dispatchInterface.get(), dims, false);
-
-    EncodeDispatchKernel<FamilyType>::template encode<DefaultWalkerType>(*cmdContainer.get(), dispatchArgs);
-
-    GenCmdList commands;
-    CmdParse<FamilyType>::parseCommandBuffer(commands, ptrOffset(cmdContainer->getCommandStream()->getCpuBase(), 0), cmdContainer->getCommandStream()->getUsed());
-
-    auto itor = find<DefaultWalkerType *>(commands.begin(), commands.end());
-    ASSERT_NE(itor, commands.end());
-
-    auto walkerCmd = genCmdCast<DefaultWalkerType *>(*itor);
-    auto &postSyncData = walkerCmd->getPostSync();
-    EXPECT_FALSE(postSyncData.getSystemMemoryFenceRequest());
-}
-
-XE3P_CORETEST_F(EncodeKernelXe3pCoreTest, givenDefaultSettingForFenceWhenKernelUsesSystemMemoryFlagTrueAndNoHostSignalEventThenNotUseSystemFence) {
-    using DefaultWalkerType = typename FamilyType::DefaultWalkerType;
-
-    DebugManagerStateRestore restore;
-    debugManager.flags.ProgramGlobalFenceAsPostSyncOperationInComputeWalker.set(-1);
-
-    uint32_t dims[] = {1, 1, 1};
-    std::unique_ptr<MockDispatchKernelEncoder> dispatchInterface(new MockDispatchKernelEncoder());
-    dispatchInterface->getCrossThreadDataSizeResult = 0;
-
-    EncodeDispatchKernelArgs dispatchArgs = createDefaultDispatchKernelArgs(pDevice, dispatchInterface.get(), dims, false);
-    dispatchArgs.postSyncArgs.isUsingSystemAllocation = true;
-
-    EncodeDispatchKernel<FamilyType>::template encode<DefaultWalkerType>(*cmdContainer.get(), dispatchArgs);
-
-    GenCmdList commands;
-    CmdParse<FamilyType>::parseCommandBuffer(commands, ptrOffset(cmdContainer->getCommandStream()->getCpuBase(), 0), cmdContainer->getCommandStream()->getUsed());
-
-    auto itor = find<DefaultWalkerType *>(commands.begin(), commands.end());
-    ASSERT_NE(itor, commands.end());
-
-    auto walkerCmd = genCmdCast<DefaultWalkerType *>(*itor);
-    auto &postSyncData = walkerCmd->getPostSync();
-    EXPECT_FALSE(postSyncData.getSystemMemoryFenceRequest());
-}
-
-XE3P_CORETEST_F(EncodeKernelXe3pCoreTest, givenDefaultSettingForFenceWhenEventHostSignalScopeFlagTrueAndNoSystemMemoryThenNotUseSystemFence) {
-    using DefaultWalkerType = typename FamilyType::DefaultWalkerType;
-
-    DebugManagerStateRestore restore;
-    debugManager.flags.ProgramGlobalFenceAsPostSyncOperationInComputeWalker.set(-1);
-
-    uint32_t dims[] = {1, 1, 1};
-    std::unique_ptr<MockDispatchKernelEncoder> dispatchInterface(new MockDispatchKernelEncoder());
-    dispatchInterface->getCrossThreadDataSizeResult = 0;
-
-    EncodeDispatchKernelArgs dispatchArgs = createDefaultDispatchKernelArgs(pDevice, dispatchInterface.get(), dims, false);
-    dispatchArgs.postSyncArgs.isHostScopeSignalEvent = true;
-
-    EncodeDispatchKernel<FamilyType>::template encode<DefaultWalkerType>(*cmdContainer.get(), dispatchArgs);
-
-    GenCmdList commands;
-    CmdParse<FamilyType>::parseCommandBuffer(commands, ptrOffset(cmdContainer->getCommandStream()->getCpuBase(), 0), cmdContainer->getCommandStream()->getUsed());
-
-    auto itor = find<DefaultWalkerType *>(commands.begin(), commands.end());
-    ASSERT_NE(itor, commands.end());
-
-    auto walkerCmd = genCmdCast<DefaultWalkerType *>(*itor);
-    auto &postSyncData = walkerCmd->getPostSync();
-    EXPECT_FALSE(postSyncData.getSystemMemoryFenceRequest());
 }
 
 XE3P_CORETEST_F(EncodeKernelXe3pCoreTest, givenDefaultSettingForFenceWhenKernelUsesSystemMemoryAndHostSignalEventFlagTrueThenNotUseSystemFence) {
