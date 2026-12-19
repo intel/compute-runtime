@@ -232,9 +232,9 @@ size_t CommandListCoreFamilyImmediate<gfxCoreFamily>::estimateCommandSizeForImag
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
-size_t CommandListCoreFamilyImmediate<gfxCoreFamily>::estimateCopyBlitCommandsSize(size_t nBlits, size_t sizePerBlit, bool isDstRemoteMemory) const {
+size_t CommandListCoreFamilyImmediate<gfxCoreFamily>::estimateCopyBlitCommandsSize(size_t nBlits, size_t sizePerBlit, bool isWriteSplitCandidate) const {
     auto &rootDeviceEnvironment = this->device->getNEODevice()->getRootDeviceEnvironment();
-    auto nBlitsWithFlush = NEO::BlitCommandsHelper<GfxFamily>::isFlushBetweenBlitsRequired(rootDeviceEnvironment, isDstRemoteMemory) ? nBlits : std::min<size_t>(nBlits, 1u);
+    auto nBlitsWithFlush = NEO::BlitCommandsHelper<GfxFamily>::isFlushBetweenBlitsRequired(rootDeviceEnvironment, isWriteSplitCandidate) ? nBlits : std::min<size_t>(nBlits, 1u);
     auto estimatedSize = sizePerBlit * nBlits + NEO::BlitCommandsHelper<GfxFamily>::estimatePostBlitsCommandsSize(nBlitsWithFlush, nBlits - nBlitsWithFlush, NEO::BlitHelper::isQueueSwitchPointAfterBlitRequired(rootDeviceEnvironment));
     if (this->arePostBlitWACmdsRequired()) {
         estimatedSize += NEO::BlitCommandsHelper<GfxFamily>::estimatePostBlitWaCommandsSize();
@@ -1384,8 +1384,9 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendPageFaultCopy(N
     if (isCopyOnly(false)) {
         auto &rootDeviceEnvironment = this->device->getNEODevice()->getRootDeviceEnvironment();
         auto isSystemMemoryPoolUsed = NEO::MemoryPoolHelper::isSystemMemoryPool(dstAllocation->getMemoryPool(), srcAllocation->getMemoryPool());
-        auto nBlits = NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForCopyPerRow({size, 1, 1}, rootDeviceEnvironment, isSystemMemoryPoolUsed, false, this->areBlitQueueSwitchPointsPossible());
-        estimatedSize += estimateCopyBlitCommandsSize(nBlits, sizeof(typename GfxFamily::XY_COPY_BLT), false);
+        auto writeSplitCandidate = this->isWriteSplitCandidate(dstAllocation, nullptr, false);
+        auto nBlits = NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForCopyPerRow({size, 1, 1}, rootDeviceEnvironment, isSystemMemoryPoolUsed, writeSplitCandidate, this->areBlitQueueSwitchPointsPossible());
+        estimatedSize += estimateCopyBlitCommandsSize(nBlits, sizeof(typename GfxFamily::XY_COPY_BLT), writeSplitCandidate);
     }
     auto spaceCheckStatus = checkAvailableSpace(0, false, estimatedSize, false);
     if (spaceCheckStatus != ZE_RESULT_SUCCESS) {

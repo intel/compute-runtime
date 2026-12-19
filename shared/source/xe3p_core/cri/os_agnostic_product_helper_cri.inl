@@ -197,14 +197,14 @@ bool ProductHelperHw<gfxProduct>::isDualStreamCopyOffloadForRegularCmdListSuppor
 }
 
 template <>
-bool ProductHelperHw<gfxProduct>::isWriteSplitRequired(bool isDstRemoteMemory) const {
+bool ProductHelperHw<gfxProduct>::isWriteSplitRequired(bool isWriteSplitCandidate) const {
     switch (debugManager.flags.OverrideBcsWriteSplit.get()) {
     case 0:
         return false;
     case 2:
         return true;
     default:
-        return isDstRemoteMemory;
+        return isWriteSplitCandidate;
     }
 }
 

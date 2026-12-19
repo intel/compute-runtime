@@ -2165,7 +2165,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopyBlit(uintptr_t
         dstPtrAlloc, dstPtr,
         srcPtrAlloc, srcPtr,
         {dstOffset, 0, 0}, {srcOffset, 0, 0}, {size, 0, 0},
-        0, 0, 0, 0, clearColorAllocation, memoryCopyParams.isDstRemote);
+        0, 0, 0, 0, clearColorAllocation, memoryCopyParams.isWriteSplitCandidate);
     blitProperties.computeStreamPartitionCount = this->partitionCount;
     blitProperties.highPriority = isHighPriorityImmediateCmdList();
     setupBlitQueueSwitchPoints(blitProperties);
@@ -2175,7 +2175,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopyBlit(uintptr_t
     addResidency(dstPtrAlloc, srcPtrAlloc, clearColorAllocation);
 
     if (useAdditionalBlitProperties) {
-        size_t nBlitsPerRow = NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForCopyPerRow(blitProperties.copySize, device->getNEODevice()->getRootDeviceEnvironmentRef(), blitProperties.isSystemMemoryPoolUsed, blitProperties.isDstRemoteMemory, blitProperties.queueSwitchPointsRequired);
+        size_t nBlitsPerRow = NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForCopyPerRow(blitProperties.copySize, device->getNEODevice()->getRootDeviceEnvironmentRef(), blitProperties.isSystemMemoryPoolUsed, blitProperties.isWriteSplitCandidate, blitProperties.queueSwitchPointsRequired);
         bool useAdditionalTimestamp = nBlitsPerRow > 1;
         setAdditionalBlitProperties(blitProperties, signalEvent, memoryCopyParams.forceAggregatedEventIncValue, useAdditionalTimestamp);
     }
@@ -2233,7 +2233,8 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopyBlitRegion(Ali
         dstAllocationData->alloc, dstPtr,
         srcAllocationData->alloc, srcPtr,
         dstPtrOffset, srcPtrOffset, copySizeModified,
-        srcRowPitch, srcSlicePitch, dstRowPitch, dstSlicePitch, clearColorAllocation, isRemoteAlloc(dstAllocationData->svmAllocData));
+        srcRowPitch, srcSlicePitch, dstRowPitch, dstSlicePitch, clearColorAllocation,
+        isWriteSplitCandidate(dstAllocationData->alloc, dstAllocationData->svmAllocData, memoryCopyParams.copyOffloadAllowed));
 
     this->addResidency(dstAllocationData->alloc, srcAllocationData->alloc, clearColorAllocation);
 
@@ -2255,8 +2256,8 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopyBlitRegion(Ali
 
     auto &rootDeviceEnvironment = device->getNEODevice()->getRootDeviceEnvironmentRef();
     bool copyRegionPreferred = NEO::BlitCommandsHelper<GfxFamily>::validatePitchesForCopyRegion(srcRowPitch, dstRowPitch) &&
-                               NEO::BlitCommandsHelper<GfxFamily>::isCopyRegionPreferred(blitProperties.copySize, rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, blitProperties.isDstRemoteMemory, blitProperties.queueSwitchPointsRequired);
-    size_t nBlits = copyRegionPreferred ? NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForCopyRegion(blitProperties.copySize, rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, blitProperties.isDstRemoteMemory, blitProperties.queueSwitchPointsRequired) : NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForCopyPerRow(blitProperties.copySize, rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, blitProperties.isDstRemoteMemory, blitProperties.queueSwitchPointsRequired);
+                               NEO::BlitCommandsHelper<GfxFamily>::isCopyRegionPreferred(blitProperties.copySize, rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, blitProperties.isWriteSplitCandidate, blitProperties.queueSwitchPointsRequired);
+    size_t nBlits = copyRegionPreferred ? NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForCopyRegion(blitProperties.copySize, rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, blitProperties.isWriteSplitCandidate, blitProperties.queueSwitchPointsRequired) : NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForCopyPerRow(blitProperties.copySize, rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, blitProperties.isWriteSplitCandidate, blitProperties.queueSwitchPointsRequired);
     bool useAdditionalTimestamp = nBlits > 1;
     if (useAdditionalBlitProperties) {
         setAdditionalBlitProperties(blitProperties, signalEvent, memoryCopyParams.forceAggregatedEventIncValue, useAdditionalTimestamp);
@@ -2392,6 +2393,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendPageFaultCopy(NEO::Graph
     ze_result_t ret = ZE_RESULT_ERROR_UNKNOWN;
     if (isCopyOnly(false)) {
         CmdListMemoryCopyParams memoryCopyParams{};
+        memoryCopyParams.isWriteSplitCandidate = isWriteSplitCandidate(dstAllocation, nullptr, false);
         return appendMemoryCopyBlit(dstAddress, dstAllocation, offset,
                                     srcAddress, srcAllocation, offset,
                                     size, nullptr, memoryCopyParams);
@@ -2735,8 +2737,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopy(void *dstptr,
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
-    memoryCopyParams.isDstRemote = isRemoteAlloc(dstAllocationStruct.svmAllocData);
-    bool remoteCopy = isRemoteAlloc(srcAllocationStruct.svmAllocData) || memoryCopyParams.isDstRemote;
+    bool remoteCopy = isRemoteAlloc(srcAllocationStruct.svmAllocData) || isRemoteAlloc(dstAllocationStruct.svmAllocData);
 
     if (memoryCopyParams.bscSplitEnabled) {
         dstAllocationStruct.offset += ptrDiff(dstptr, memoryCopyParams.bcsSplitBaseDstPtr);
@@ -2770,6 +2771,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopy(void *dstptr,
         memoryCopyParams.copyOffloadAllowed = isCopyOffloadAllowed(srcAllocationStruct.alloc, dstAllocationStruct.alloc, remoteCopy, size <= BlitterConstants::maxD2DBcsCopySize, 0) && shouldUseCopyOffload;
     }
 
+    memoryCopyParams.isWriteSplitCandidate = isWriteSplitCandidate(dstAllocationStruct.alloc, dstAllocationStruct.svmAllocData, memoryCopyParams.copyOffloadAllowed);
     const bool isCopyOnlyEnabled = isCopyOnly(memoryCopyParams.copyOffloadAllowed);
     CopyOffloadStreamScope copyOffloadStreamScope(*this, memoryCopyParams, this->copyOffloadWriteStreamAllowed && isCopyOffloadWriteOutsideOfDevice(dstAllocInfo ? dstAllocInfo->explicitAlloc : nullptr, dstAllocationStruct.svmAllocData));
     const bool inOrderCopyOnlySignalingAllowed = this->isInOrderExecutionEnabled() && !memoryCopyParams.forceDisableCopyOnlyInOrderSignaling && isCopyOnlyEnabled;
@@ -3049,7 +3051,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopyRegion(void *d
     emitMemAdviseForSystemCopy(dstAllocationStruct, dstSize);
     emitMemAdviseForSystemCopy(srcAllocationStruct, srcSize);
 
-    if (!memoryCopyParams.keepCopyOffloadDecision) {
+    if (!memoryCopyParams.copyOffloadAllowed && !memoryCopyParams.keepCopyOffloadDecision) {
         bool imageToBuffer = false;
         bool shouldUseCopyOffload = this->isCopyOffloadForFillOrStagingPreferred(imageToBuffer);
         memoryCopyParams.copyOffloadAllowed = isCopyOffloadAllowed(srcAllocationStruct.alloc, dstAllocationStruct.alloc, remoteCopy, std::max(srcSize, dstSize) <= BlitterConstants::maxD2DBcsCopySize, 0) && shouldUseCopyOffload;
@@ -5237,6 +5239,14 @@ template <GFXCORE_FAMILY gfxCoreFamily>
 bool CommandListCoreFamily<gfxCoreFamily>::isDstSystemOrRemoteAlloc(NEO::SvmAllocationData *allocData) const {
     const bool isHostUsm = allocData && allocData->memoryType == InternalMemoryType::hostUnifiedMemory;
     return isHostUsm || isRemoteAlloc(allocData);
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
+bool CommandListCoreFamily<gfxCoreFamily>::isWriteSplitCandidate(const NEO::GraphicsAllocation *dstAlloc, NEO::SvmAllocationData *dstAllocData, bool copyOffloadOperation) const {
+    if (copyOffloadOperation || !isCopyOnly(false)) {
+        return isRemoteAlloc(dstAllocData);
+    }
+    return !dstAlloc || NEO::MemoryPoolHelper::isSystemMemoryPool(dstAlloc->getMemoryPool()) || isDstSystemOrRemoteAlloc(dstAllocData);
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>

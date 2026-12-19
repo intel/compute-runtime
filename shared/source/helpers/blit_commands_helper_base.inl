@@ -63,17 +63,17 @@ uint64_t BlitCommandsHelper<GfxFamily>::getQueueSwitchChunkSize(bool queueSwitch
 }
 
 template <typename GfxFamily>
-uint64_t BlitCommandsHelper<GfxFamily>::getCopyChunkSize(const RootDeviceEnvironment &rootDeviceEnvironment, bool isDstRemoteMemory, bool queueSwitchPointsRequired) {
+uint64_t BlitCommandsHelper<GfxFamily>::getCopyChunkSize(const RootDeviceEnvironment &rootDeviceEnvironment, bool isWriteSplitCandidate, bool queueSwitchPointsRequired) {
     const auto queueSwitchChunkSize = getQueueSwitchChunkSize(queueSwitchPointsRequired);
-    if (!rootDeviceEnvironment.getProductHelper().isWriteSplitRequired(isDstRemoteMemory)) {
+    if (!rootDeviceEnvironment.getProductHelper().isWriteSplitRequired(isWriteSplitCandidate)) {
         return queueSwitchChunkSize;
     }
     return queueSwitchChunkSize == 0 ? BlitterConstants::writeSplitChunkSize : std::min(queueSwitchChunkSize, BlitterConstants::writeSplitChunkSize);
 }
 
 template <typename GfxFamily>
-uint64_t BlitCommandsHelper<GfxFamily>::getMaxBlitHeightForCopy(const RootDeviceEnvironment &rootDeviceEnvironment, bool isSystemMemoryPoolUsed, bool isDstRemoteMemory, bool queueSwitchPointsRequired, uint64_t blitWidth) {
-    return limitBlitHeightToChunkSize(getMaxBlitHeight(rootDeviceEnvironment, isSystemMemoryPoolUsed), getCopyChunkSize(rootDeviceEnvironment, isDstRemoteMemory, queueSwitchPointsRequired), blitWidth);
+uint64_t BlitCommandsHelper<GfxFamily>::getMaxBlitHeightForCopy(const RootDeviceEnvironment &rootDeviceEnvironment, bool isSystemMemoryPoolUsed, bool isWriteSplitCandidate, bool queueSwitchPointsRequired, uint64_t blitWidth) {
+    return limitBlitHeightToChunkSize(getMaxBlitHeight(rootDeviceEnvironment, isSystemMemoryPoolUsed), getCopyChunkSize(rootDeviceEnvironment, isWriteSplitCandidate, queueSwitchPointsRequired), blitWidth);
 }
 
 template <typename GfxFamily>
@@ -117,9 +117,9 @@ size_t BlitCommandsHelper<GfxFamily>::estimatePreBlitCommandSize() {
 }
 
 template <typename GfxFamily>
-bool BlitCommandsHelper<GfxFamily>::isFlushBetweenBlitsRequired(const RootDeviceEnvironment &rootDeviceEnvironment, bool isDstRemoteMemory) {
+bool BlitCommandsHelper<GfxFamily>::isFlushBetweenBlitsRequired(const RootDeviceEnvironment &rootDeviceEnvironment, bool isWriteSplitCandidate) {
     const auto &productHelper = rootDeviceEnvironment.getProductHelper();
-    return productHelper.isFlushBetweenBlitsRequired() || productHelper.isWriteSplitRequired(isDstRemoteMemory);
+    return productHelper.isFlushBetweenBlitsRequired() || productHelper.isWriteSplitRequired(isWriteSplitCandidate);
 }
 
 template <typename GfxFamily>
@@ -229,7 +229,7 @@ size_t BlitCommandsHelper<GfxFamily>::estimatePostBlitsCommandsSize(size_t nBlit
 
 template <typename GfxFamily>
 size_t BlitCommandsHelper<GfxFamily>::estimateBlitCommandSize(const Vec3<size_t> &copySize, const CsrDependencies &csrDependencies, bool updateTimestampPacket, bool profilingEnabled,
-                                                              bool isImage, const RootDeviceEnvironment &rootDeviceEnvironment, bool isSystemMemoryPoolUsed, bool relaxedOrderingEnabled, bool validPitches, bool isDstRemoteMemory, bool queueSwitchPointsRequired) {
+                                                              bool isImage, const RootDeviceEnvironment &rootDeviceEnvironment, bool isSystemMemoryPoolUsed, bool relaxedOrderingEnabled, bool validPitches, bool isWriteSplitCandidate, bool queueSwitchPointsRequired) {
     size_t timestampCmdSize = 0;
     if (updateTimestampPacket) {
         EncodeDummyBlitWaArgs waArgs{true, const_cast<RootDeviceEnvironment *>(&rootDeviceEnvironment)};
@@ -243,18 +243,18 @@ size_t BlitCommandsHelper<GfxFamily>::estimateBlitCommandSize(const Vec3<size_t>
     size_t sizePerBlit = 0u;
 
     if (isImage) {
-        nBlits = getNumberOfBlitsForCopyRegion(copySize, rootDeviceEnvironment, isSystemMemoryPoolUsed, isDstRemoteMemory, queueSwitchPointsRequired);
+        nBlits = getNumberOfBlitsForCopyRegion(copySize, rootDeviceEnvironment, isSystemMemoryPoolUsed, isWriteSplitCandidate, queueSwitchPointsRequired);
         sizePerBlit = sizeof(typename GfxFamily::XY_BLOCK_COPY_BLT);
     } else {
         if (validPitches) {
-            nBlits = std::min(getNumberOfBlitsForCopyRegion(copySize, rootDeviceEnvironment, isSystemMemoryPoolUsed, isDstRemoteMemory, queueSwitchPointsRequired),
-                              getNumberOfBlitsForCopyPerRow(copySize, rootDeviceEnvironment, isSystemMemoryPoolUsed, isDstRemoteMemory, queueSwitchPointsRequired));
+            nBlits = std::min(getNumberOfBlitsForCopyRegion(copySize, rootDeviceEnvironment, isSystemMemoryPoolUsed, isWriteSplitCandidate, queueSwitchPointsRequired),
+                              getNumberOfBlitsForCopyPerRow(copySize, rootDeviceEnvironment, isSystemMemoryPoolUsed, isWriteSplitCandidate, queueSwitchPointsRequired));
         } else {
-            nBlits = getNumberOfBlitsForCopyPerRow(copySize, rootDeviceEnvironment, isSystemMemoryPoolUsed, isDstRemoteMemory, queueSwitchPointsRequired);
+            nBlits = getNumberOfBlitsForCopyPerRow(copySize, rootDeviceEnvironment, isSystemMemoryPoolUsed, isWriteSplitCandidate, queueSwitchPointsRequired);
         }
         sizePerBlit = sizeof(typename GfxFamily::XY_COPY_BLT);
     }
-    auto nBlitsWithFlush = isFlushBetweenBlitsRequired(rootDeviceEnvironment, isDstRemoteMemory) ? nBlits : 1u;
+    auto nBlitsWithFlush = isFlushBetweenBlitsRequired(rootDeviceEnvironment, isWriteSplitCandidate) ? nBlits : 1u;
     auto postBlitsCmdsSize = nBlits ? NEO::BlitCommandsHelper<GfxFamily>::estimatePostBlitsCommandsSize(nBlitsWithFlush, nBlits - nBlitsWithFlush, queueSwitchPointsRequired) : 0u;
     return TimestampPacketHelper::getRequiredCmdStreamSize<GfxFamily>(csrDependencies, relaxedOrderingEnabled) +
            TimestampPacketHelper::getRequiredCmdStreamSizeForMultiRootDeviceSyncNodesContainer<GfxFamily>(csrDependencies) +
@@ -276,7 +276,7 @@ size_t BlitCommandsHelper<GfxFamily>::estimateBlitCommandsSize(const BlitPropert
         auto validPitches = BlitCommandsHelper<GfxFamily>::validatePitchesForCopyRegion(blitProperties.srcRowPitch, blitProperties.dstRowPitch);
         size += BlitCommandsHelper<GfxFamily>::estimateBlitCommandSize(blitProperties.copySize, blitProperties.csrDependencies, updateTimestampPacket,
                                                                        profilingEnabled, isImage, rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed,
-                                                                       relaxedOrderingEnabled, validPitches, !isImage && blitProperties.isDstRemoteMemory, blitProperties.queueSwitchPointsRequired);
+                                                                       relaxedOrderingEnabled, validPitches, !isImage && blitProperties.isWriteSplitCandidate, blitProperties.queueSwitchPointsRequired);
         if (blitProperties.multiRootDeviceEventSync != nullptr) {
             size += EncodeMiFlushDW<GfxFamily>::getCommandSizeWithWa(waArgs);
         }
@@ -340,7 +340,7 @@ BlitCommandsResult BlitCommandsHelper<GfxFamily>::dispatchBlitCommandsForBufferP
     dispatchPreBlitCommand(linearStream, rootDeviceEnvironment);
     auto bltCmd = GfxFamily::cmdInitXyCopyBlt;
     const auto maxWidth = getMaxBlitWidth(rootDeviceEnvironment);
-    const auto maxHeight = getMaxBlitHeightForCopy(rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, blitProperties.isDstRemoteMemory, blitProperties.queueSwitchPointsRequired, maxWidth);
+    const auto maxHeight = getMaxBlitHeightForCopy(rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, blitProperties.isWriteSplitCandidate, blitProperties.queueSwitchPointsRequired, maxWidth);
 
     appendColorDepth(blitProperties, bltCmd);
 
@@ -350,8 +350,8 @@ BlitCommandsResult BlitCommandsHelper<GfxFamily>::dispatchBlitCommandsForBufferP
     if (programQueueSwitchPoint) {
         initQueueSwitchPointSemaphoreForBlit(queueSwitchPointSemaphore, rootDeviceEnvironment, blitProperties);
     }
-    const bool writeSplitRequired = rootDeviceEnvironment.getProductHelper().isWriteSplitRequired(blitProperties.isDstRemoteMemory);
-    const auto writeSplitHeight = getMaxBlitHeightForCopy(rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, blitProperties.isDstRemoteMemory, false, maxWidth);
+    const bool writeSplitRequired = rootDeviceEnvironment.getProductHelper().isWriteSplitRequired(blitProperties.isWriteSplitCandidate);
+    const auto writeSplitHeight = getMaxBlitHeightForCopy(rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, blitProperties.isWriteSplitCandidate, false, maxWidth);
     const uint64_t blitsPerFlush = std::max<uint64_t>(writeSplitHeight / maxHeight, 1u);
     uint64_t blitsSinceLastFlush = 0;
 
@@ -546,7 +546,7 @@ void BlitCommandsHelper<GfxFamily>::dispatchBlitCommands(const BlitProperties &b
             dispatchBlitMemoryFill(blitProperties, linearStream, rootDeviceEnvironment);
         } else {
             bool preferCopyBufferRegion = validatePitchesForCopyRegion(blitProperties.srcRowPitch, blitProperties.dstRowPitch) &&
-                                          isCopyRegionPreferred(blitProperties.copySize, rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, blitProperties.isDstRemoteMemory, blitProperties.queueSwitchPointsRequired);
+                                          isCopyRegionPreferred(blitProperties.copySize, rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, blitProperties.isWriteSplitCandidate, blitProperties.queueSwitchPointsRequired);
             preferCopyBufferRegion ? dispatchBlitCommandsForBufferRegion(blitProperties, linearStream, rootDeviceEnvironment)
                                    : dispatchBlitCommandsForBufferPerRow(blitProperties, linearStream, rootDeviceEnvironment);
         }
@@ -583,7 +583,7 @@ BlitCommandsResult BlitCommandsHelper<GfxFamily>::dispatchBlitCommandsForBufferR
 
     const auto maxWidthToCopy = getMaxBlitWidth(rootDeviceEnvironment);
     const auto blitWidth = std::min(static_cast<uint64_t>(blitProperties.copySize.x), maxWidthToCopy);
-    const auto maxHeightToCopy = getMaxBlitHeightForCopy(rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, blitProperties.isDstRemoteMemory, blitProperties.queueSwitchPointsRequired, blitWidth);
+    const auto maxHeightToCopy = getMaxBlitHeightForCopy(rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, blitProperties.isWriteSplitCandidate, blitProperties.queueSwitchPointsRequired, blitWidth);
 
     dispatchPreBlitCommand(linearStream, rootDeviceEnvironment);
 
@@ -598,8 +598,8 @@ BlitCommandsResult BlitCommandsHelper<GfxFamily>::dispatchBlitCommandsForBufferR
     if (programQueueSwitchPoint) {
         initQueueSwitchPointSemaphoreForBlit(queueSwitchPointSemaphore, rootDeviceEnvironment, blitProperties);
     }
-    const bool writeSplitRequired = rootDeviceEnvironment.getProductHelper().isWriteSplitRequired(blitProperties.isDstRemoteMemory);
-    const auto writeSplitHeight = getMaxBlitHeightForCopy(rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, blitProperties.isDstRemoteMemory, false, blitWidth);
+    const bool writeSplitRequired = rootDeviceEnvironment.getProductHelper().isWriteSplitRequired(blitProperties.isWriteSplitCandidate);
+    const auto writeSplitHeight = getMaxBlitHeightForCopy(rootDeviceEnvironment, blitProperties.isSystemMemoryPoolUsed, blitProperties.isWriteSplitCandidate, false, blitWidth);
     const uint64_t blitsPerFlush = std::max<uint64_t>(writeSplitHeight / maxHeightToCopy, 1u);
     uint64_t blitsSinceLastFlush = 0;
 
@@ -667,16 +667,16 @@ bool BlitCommandsHelper<GfxFamily>::validatePitchesForCopyRegion(size_t srcRowPi
 }
 
 template <typename GfxFamily>
-bool BlitCommandsHelper<GfxFamily>::isCopyRegionPreferred(const Vec3<size_t> &copySize, const RootDeviceEnvironment &rootDeviceEnvironment, bool isSystemMemoryPoolUsed, bool isDstRemoteMemory, bool queueSwitchPointsRequired) {
-    bool preferCopyRegion = getNumberOfBlitsForCopyRegion(copySize, rootDeviceEnvironment, isSystemMemoryPoolUsed, isDstRemoteMemory, queueSwitchPointsRequired) < getNumberOfBlitsForCopyPerRow(copySize, rootDeviceEnvironment, isSystemMemoryPoolUsed, isDstRemoteMemory, queueSwitchPointsRequired);
+bool BlitCommandsHelper<GfxFamily>::isCopyRegionPreferred(const Vec3<size_t> &copySize, const RootDeviceEnvironment &rootDeviceEnvironment, bool isSystemMemoryPoolUsed, bool isWriteSplitCandidate, bool queueSwitchPointsRequired) {
+    bool preferCopyRegion = getNumberOfBlitsForCopyRegion(copySize, rootDeviceEnvironment, isSystemMemoryPoolUsed, isWriteSplitCandidate, queueSwitchPointsRequired) < getNumberOfBlitsForCopyPerRow(copySize, rootDeviceEnvironment, isSystemMemoryPoolUsed, isWriteSplitCandidate, queueSwitchPointsRequired);
     return preferCopyRegion;
 }
 
 template <typename GfxFamily>
-size_t BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForCopyRegion(const Vec3<size_t> &copySize, const RootDeviceEnvironment &rootDeviceEnvironment, bool isSystemMemoryPoolUsed, bool isDstRemoteMemory, bool queueSwitchPointsRequired) {
+size_t BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForCopyRegion(const Vec3<size_t> &copySize, const RootDeviceEnvironment &rootDeviceEnvironment, bool isSystemMemoryPoolUsed, bool isWriteSplitCandidate, bool queueSwitchPointsRequired) {
     auto maxWidthToCopy = getMaxBlitWidth(rootDeviceEnvironment);
     auto blitWidth = std::min(static_cast<uint64_t>(copySize.x), maxWidthToCopy);
-    auto maxHeightToCopy = getMaxBlitHeightForCopy(rootDeviceEnvironment, isSystemMemoryPoolUsed, isDstRemoteMemory, queueSwitchPointsRequired, blitWidth);
+    auto maxHeightToCopy = getMaxBlitHeightForCopy(rootDeviceEnvironment, isSystemMemoryPoolUsed, isWriteSplitCandidate, queueSwitchPointsRequired, blitWidth);
     auto xBlits = static_cast<size_t>(std::ceil(copySize.x / static_cast<double>(maxWidthToCopy)));
     auto yBlits = static_cast<size_t>(std::ceil(copySize.y / static_cast<double>(maxHeightToCopy)));
     auto zBlits = static_cast<size_t>(copySize.z);
@@ -686,11 +686,11 @@ size_t BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForCopyRegion(const Vec3<s
 }
 
 template <typename GfxFamily>
-size_t BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForCopyPerRow(const Vec3<size_t> &copySize, const RootDeviceEnvironment &rootDeviceEnvironment, bool isSystemMemoryPoolUsed, bool isDstRemoteMemory, bool queueSwitchPointsRequired) {
+size_t BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForCopyPerRow(const Vec3<size_t> &copySize, const RootDeviceEnvironment &rootDeviceEnvironment, bool isSystemMemoryPoolUsed, bool isWriteSplitCandidate, bool queueSwitchPointsRequired) {
     uint64_t width = 1;
     uint64_t height = 1;
     const auto maxWidth = getMaxBlitWidth(rootDeviceEnvironment);
-    const auto maxHeight = getMaxBlitHeightForCopy(rootDeviceEnvironment, isSystemMemoryPoolUsed, isDstRemoteMemory, queueSwitchPointsRequired, maxWidth);
+    const auto maxHeight = getMaxBlitHeightForCopy(rootDeviceEnvironment, isSystemMemoryPoolUsed, isWriteSplitCandidate, queueSwitchPointsRequired, maxWidth);
     const auto maxBlitSize = maxWidth * maxHeight;
     auto xBlits = static_cast<size_t>(copySize.x / maxBlitSize);
     uint64_t sizeToBlit = copySize.x % maxBlitSize;

@@ -115,7 +115,7 @@ BlitProperties BlitProperties::constructPropertiesForCopy(
     const Vec3<size_t> &dstOffset, const Vec3<size_t> &srcOffset, Vec3<size_t> copySize,
     size_t srcRowPitch, size_t srcSlicePitch,
     size_t dstRowPitch, size_t dstSlicePitch,
-    GraphicsAllocation *clearColorAllocation, bool isDstRemote) {
+    GraphicsAllocation *clearColorAllocation, bool writeSplitCandidate) {
 
     copySize.y = copySize.y ? copySize.y : 1;
     copySize.z = copySize.z ? copySize.z : 1;
@@ -148,7 +148,7 @@ BlitProperties BlitProperties::constructPropertiesForCopy(
         .srcRowPitch = srcRowPitch,
         .srcSlicePitch = srcSlicePitch,
         .isSystemMemoryPoolUsed = sysMem,
-        .isDstRemoteMemory = isDstRemote};
+        .isWriteSplitCandidate = writeSplitCandidate};
 }
 
 BlitProperties BlitProperties::constructPropertiesForAuxTranslation(AuxTranslationDirection auxTranslationDirection,

@@ -293,7 +293,7 @@ HWTEST2_F(BlitTests, givenCopyWithQueueSwitchPointsToRemoteMemoryWhenDispatchBli
     auto blitProperties = BlitProperties::constructPropertiesForCopy(&dstAlloc, 0, &srcAlloc, 0,
                                                                      0, 0, {2 * BlitterConstants::writeSplitChunkSize, 1, 1}, 0, 0, 0, 0, nullptr, true);
     blitProperties.queueSwitchPointsRequired = true;
-    ASSERT_TRUE(blitProperties.isDstRemoteMemory);
+    ASSERT_TRUE(blitProperties.isWriteSplitCandidate);
 
     uint32_t streamBuffer[1024] = {};
     LinearStream stream(streamBuffer, sizeof(streamBuffer));
@@ -319,9 +319,9 @@ HWTEST2_F(BlitTests, whenGettingMaxBlitHeightForCopyThenCopyWithQueueSwitchPoint
     auto &rootDeviceEnvironment = pDevice->getRootDeviceEnvironment();
     const auto defaultHeight = BlitCommandsHelper<FamilyType>::getMaxBlitHeight(rootDeviceEnvironment, false);
 
-    for (bool isDstRemoteMemory : {false, true}) {
-        EXPECT_EQ(32u, BlitCommandsHelper<FamilyType>::getMaxBlitHeightForCopy(rootDeviceEnvironment, false, isDstRemoteMemory, true, BlitterConstants::maxBlitWidth));
-        EXPECT_EQ(128u, BlitCommandsHelper<FamilyType>::getMaxBlitHeightForCopy(rootDeviceEnvironment, false, isDstRemoteMemory, true, 4096u));
+    for (bool isWriteSplitCandidate : {false, true}) {
+        EXPECT_EQ(32u, BlitCommandsHelper<FamilyType>::getMaxBlitHeightForCopy(rootDeviceEnvironment, false, isWriteSplitCandidate, true, BlitterConstants::maxBlitWidth));
+        EXPECT_EQ(128u, BlitCommandsHelper<FamilyType>::getMaxBlitHeightForCopy(rootDeviceEnvironment, false, isWriteSplitCandidate, true, 4096u));
     }
     EXPECT_EQ(defaultHeight, BlitCommandsHelper<FamilyType>::getMaxBlitHeightForCopy(rootDeviceEnvironment, false, false, false, BlitterConstants::maxBlitWidth));
     EXPECT_EQ(128u, BlitCommandsHelper<FamilyType>::getMaxBlitHeightForCopy(rootDeviceEnvironment, false, true, false, BlitterConstants::maxBlitWidth));

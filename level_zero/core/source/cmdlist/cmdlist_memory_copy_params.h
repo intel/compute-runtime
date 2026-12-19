@@ -44,7 +44,7 @@ struct CmdListMemoryCopyParams {
     bool keepCopyOffloadDecision = false;
     bool taskCountUpdateRequired = false;
     bool bscSplitEnabled = false;
-    bool isDstRemote = false;
+    bool isWriteSplitCandidate = false;
     CmdListMemoryCopyParamsExt paramsExt{};
     CmdListWaitEventParameters waitEventsParameters{};
     MemAllocInfo dstAllocInfo{};

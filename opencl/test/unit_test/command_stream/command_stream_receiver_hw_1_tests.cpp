@@ -1290,7 +1290,7 @@ HWTEST_F(BcsTests, givenBltSizeWithLeftoverWhenDispatchedThenProgramAllRequiredC
         EXPECT_EQ(expectedWidth, bltCmd->getDestinationPitch());
         EXPECT_EQ(expectedWidth, bltCmd->getSourcePitch());
         const bool isLastBlit = i == numberOfBlts - 1;
-        if (isLastBlit || BlitCommandsHelper<FamilyType>::isFlushBetweenBlitsRequired(pDevice->getRootDeviceEnvironment(), blitProperties.isDstRemoteMemory)) {
+        if (isLastBlit || BlitCommandsHelper<FamilyType>::isFlushBetweenBlitsRequired(pDevice->getRootDeviceEnvironment(), blitProperties.isWriteSplitCandidate)) {
             auto miFlush = genCmdCast<typename FamilyType::MI_FLUSH_DW *>(*(cmdIterator++));
             EXPECT_NE(nullptr, miFlush);
             EncodeDummyBlitWaArgs waArgs{true, &(pDevice->getRootDeviceEnvironmentRef())};
@@ -1519,7 +1519,7 @@ HWTEST_F(BcsTests, givenBltSizeWithLeftoverWhenDispatchedThenProgramAddresseForW
 
                 offset += (expectedWidth * expectedHeight);
                 const bool isLastBlit = i == totalNumberOfBlits - 1;
-                if (isLastBlit || BlitCommandsHelper<FamilyType>::isFlushBetweenBlitsRequired(pDevice->getRootDeviceEnvironment(), blitProperties.isDstRemoteMemory)) {
+                if (isLastBlit || BlitCommandsHelper<FamilyType>::isFlushBetweenBlitsRequired(pDevice->getRootDeviceEnvironment(), blitProperties.isWriteSplitCandidate)) {
                     auto miFlush = genCmdCast<typename FamilyType::MI_FLUSH_DW *>(*(cmdIterator++));
                     EXPECT_NE(nullptr, miFlush);
                     EncodeDummyBlitWaArgs waArgs{true, &(pDevice->getRootDeviceEnvironmentRef())};
@@ -1627,7 +1627,7 @@ HWTEST_F(BcsTests, givenBltSizeWithLeftoverWhenDispatchedThenProgramAllRequiredC
 
                 offset += (expectedWidth * expectedHeight);
                 const bool isLastBlit = i == totalNumberOfBlits - 1;
-                if (isLastBlit || BlitCommandsHelper<FamilyType>::isFlushBetweenBlitsRequired(pDevice->getRootDeviceEnvironment(), blitProperties.isDstRemoteMemory)) {
+                if (isLastBlit || BlitCommandsHelper<FamilyType>::isFlushBetweenBlitsRequired(pDevice->getRootDeviceEnvironment(), blitProperties.isWriteSplitCandidate)) {
                     auto miFlush = genCmdCast<typename FamilyType::MI_FLUSH_DW *>(*(cmdIterator++));
                     EXPECT_NE(nullptr, miFlush);
                     EncodeDummyBlitWaArgs waArgs{true, &(pDevice->getRootDeviceEnvironmentRef())};
@@ -1718,7 +1718,7 @@ HWTEST_F(BcsTests, givenBltSizeWithLeftoverWhenDispatchedThenProgramAllRequiredC
 
             offset += (expectedWidth * expectedHeight);
             const bool isLastBlit = i == totalNumberOfBlits - 1;
-            if (isLastBlit || BlitCommandsHelper<FamilyType>::isFlushBetweenBlitsRequired(pDevice->getRootDeviceEnvironment(), blitProperties.isDstRemoteMemory)) {
+            if (isLastBlit || BlitCommandsHelper<FamilyType>::isFlushBetweenBlitsRequired(pDevice->getRootDeviceEnvironment(), blitProperties.isWriteSplitCandidate)) {
                 auto miFlush = genCmdCast<typename FamilyType::MI_FLUSH_DW *>(*(cmdIterator++));
                 EXPECT_NE(nullptr, miFlush);
                 EncodeDummyBlitWaArgs waArgs{true, &(pDevice->getRootDeviceEnvironmentRef())};
