@@ -5,8 +5,10 @@
  *
  */
 
+#include "shared/offline_compiler/source/decoder/source_annotation.h"
 #include "shared/offline_compiler/source/decoder/zebin_manipulator.h"
 #include "shared/offline_compiler/source/ocloc_api.h"
+#include "shared/source/device_binary_format/elf/dwarf.h"
 #include "shared/source/device_binary_format/elf/elf.h"
 #include "shared/source/device_binary_format/elf/elf_encoder.h"
 #include "shared/source/helpers/product_config_helper.h"
@@ -186,6 +188,8 @@ TEST_F(ZebinManipulatorValidateInputTests, GivenValidInputWhenValidatingInputThe
                                      "dg2",
                                      "-dump",
                                      "./dump/",
+                                     "-source-dir",
+                                     "src",
                                      "-q",
                                      "-skip-asm-translation"};
 
@@ -194,6 +198,7 @@ TEST_F(ZebinManipulatorValidateInputTests, GivenValidInputWhenValidatingInputThe
 
     EXPECT_EQ("zebin.bin", arguments.binaryFile);
     EXPECT_EQ("./dump/", arguments.pathToDump);
+    EXPECT_EQ("src", arguments.sourceDir);
     EXPECT_TRUE(iga.setProductFamilyWasCalled);
     EXPECT_TRUE(argHelper.getPrinterRef().isSuppressed());
     EXPECT_TRUE(arguments.skipIGAdisassembly);
@@ -241,7 +246,7 @@ TEST_F(ZebinManipulatorValidateInputTests, GivenMissingSecondPartOfTheArgumentWh
     std::vector<std::string> args = {"ocloc",
                                      "asm/disasm",
                                      "-arg"};
-    for (const auto halfArg : {"-file", "-device", "-dump"}) {
+    for (const auto halfArg : {"-file", "-device", "-dump", "-source-dir"}) {
         args[2] = halfArg;
 
         StreamCapture capture;
@@ -500,9 +505,41 @@ TEST_F(ZebinDecoderTests, GivenSuccessfulDissasembleGenIsaWhenDumpKernelDataThen
     const uint8_t kernel[16] = {0};
     decoder.dumpKernelData(".text.kernel", {kernel, 16});
     EXPECT_TRUE(decoder.mockIga->disasmWasCalled);
+    EXPECT_FALSE(decoder.mockIga->receivedPrintInstructionOffsets);
     auto dump = argHelper.interceptedFiles.find(".text.kernel.asm");
     ASSERT_NE(dump, argHelper.interceptedFiles.end());
     EXPECT_EQ(asmToReturn, dump->second);
+}
+
+TEST_F(ZebinDecoderTests, GivenLineTableForKernelWhenDumpKernelDataThenAssemblyIsDisassembledWithInstructionOffsetsAndAnnotatedWithSource) {
+    argHelper.interceptOutput = true;
+    filesMap["k.cl"] = "int x = 1;\n";
+    decoder.lineTables[".text.kernel"] = {{0x0, "k.cl", 1, false}};
+    decoder.sourceReader = std::make_unique<NEO::Zebin::Manipulator::SourceReader>(&argHelper, "");
+    decoder.mockIga->asmToReturn = "/* [0000]  */ mov\n";
+    const uint8_t kernel[16] = {0};
+    decoder.dumpKernelData(".text.kernel", {kernel, 16});
+    EXPECT_TRUE(decoder.mockIga->receivedPrintInstructionOffsets);
+    auto dump = argHelper.interceptedFiles.find(".text.kernel.asm");
+    ASSERT_NE(dump, argHelper.interceptedFiles.end());
+    EXPECT_EQ("// File: k.cl\n// Line 1:  int x = 1;\nmov\n", dump->second);
+}
+
+TEST_F(ZebinDecoderTests, GivenZebinWithMalformedDebugLineWhenDecodeThenWarningIsPrinted) {
+    NEO::Elf::ElfEncoder<NEO::Elf::EI_CLASS_64> encoder;
+    const uint8_t debugLine[12] = {0xff, 0xff, 0xff, 0xff};
+    encoder.appendSection(NEO::Elf::SHT_PROGBITS, NEO::ConstStringRef(NEO::Dwarf::SectionNames::debugLine), {debugLine, sizeof(debugLine)});
+    const auto zebin = encoder.encode();
+    filesMap["zebin.bin"] = std::string(reinterpret_cast<const char *>(zebin.data()), zebin.size());
+    decoder.arguments.binaryFile = "zebin.bin";
+    decoder.callBaseDecodeZebin = true;
+    decoder.returnValueGetIntelGTNotes.resize(1);
+    const PRODUCT_FAMILY productFamily = PRODUCT_FAMILY::IGFX_DG2;
+    decoder.returnValueGetIntelGTNotes[0].type = NEO::Zebin::Elf::IntelGTSectionType::productFamily;
+    decoder.returnValueGetIntelGTNotes[0].data = reinterpretSpan<const uint8_t>(&productFamily, 1U);
+
+    EXPECT_EQ(OCLOC_SUCCESS, decoder.decode());
+    EXPECT_EQ("Warning: unsupported or malformed .debug_line - source annotation may be incomplete.\n", getOutput());
 }
 
 TEST_F(ZebinDecoderTests, WhenPrintHelpIsCalledThenHelpIsPrinted) {

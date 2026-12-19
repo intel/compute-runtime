@@ -12,6 +12,8 @@ target_sources(neo_shared_tests PRIVATE
                ${CMAKE_CURRENT_SOURCE_DIR}/device_binary_format_ocl_elf_tests.cpp
                ${CMAKE_CURRENT_SOURCE_DIR}/device_binary_format_zebin_tests.cpp
                ${CMAKE_CURRENT_SOURCE_DIR}/device_binary_formats_tests.cpp
+               ${CMAKE_CURRENT_SOURCE_DIR}/elf/dwarf_decoder_tests.cpp
+               ${CMAKE_CURRENT_SOURCE_DIR}/elf/dwarf_test_data.h
                ${CMAKE_CURRENT_SOURCE_DIR}/elf/elf_decoder_tests.cpp
                ${CMAKE_CURRENT_SOURCE_DIR}/elf/elf_encoder_tests.cpp
                ${CMAKE_CURRENT_SOURCE_DIR}/elf/elf_rewriter_tests.cpp

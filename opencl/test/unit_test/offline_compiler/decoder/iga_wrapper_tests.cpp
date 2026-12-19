@@ -28,7 +28,7 @@ TEST_F(IgaWrapperTest, GivenInvalidPathToIgaLibraryWhenDisassemblingGenIsaThenFa
     std::string out;
 
     StdoutCapturer capturer{};
-    const auto result = testedIgaWrapper.tryDisassembleGenISA(kernel.c_str(), static_cast<uint32_t>(kernel.size()), out);
+    const auto result = testedIgaWrapper.tryDisassembleGenISA(kernel.c_str(), static_cast<uint32_t>(kernel.size()), false, out);
     const auto output{capturer.acquireOutput()};
 
     EXPECT_FALSE(result);
@@ -45,7 +45,7 @@ TEST_F(IgaWrapperTest, GivenContextCreationFailureWhenDisassemblingGenIsaThenFal
     std::string out;
 
     StdoutCapturer capturer{};
-    const auto result = testedIgaWrapper.tryDisassembleGenISA(kernel.c_str(), static_cast<uint32_t>(kernel.size()), out);
+    const auto result = testedIgaWrapper.tryDisassembleGenISA(kernel.c_str(), static_cast<uint32_t>(kernel.size()), false, out);
     const auto output{capturer.acquireOutput()};
 
     EXPECT_FALSE(result);
@@ -76,7 +76,7 @@ TEST_F(IgaWrapperTest, GivenContextCreationSuccessAndDisassemblationFailureAndNo
         std::string out;
 
         StdoutCapturer capturer{};
-        const auto result = testedIgaWrapper.tryDisassembleGenISA(kernel.c_str(), static_cast<uint32_t>(kernel.size()), out);
+        const auto result = testedIgaWrapper.tryDisassembleGenISA(kernel.c_str(), static_cast<uint32_t>(kernel.size()), false, out);
         const auto output{capturer.acquireOutput()};
 
         EXPECT_FALSE(result);
@@ -102,7 +102,7 @@ TEST_F(IgaWrapperTest, GivenContextCreationSuccessAndDisassemblationFailureAndCo
     std::string out;
 
     StdoutCapturer capturer{};
-    const auto result = testedIgaWrapper.tryDisassembleGenISA(kernel.c_str(), static_cast<uint32_t>(kernel.size()), out);
+    const auto result = testedIgaWrapper.tryDisassembleGenISA(kernel.c_str(), static_cast<uint32_t>(kernel.size()), false, out);
     const auto output{capturer.acquireOutput()};
 
     EXPECT_FALSE(result);
@@ -138,7 +138,7 @@ TEST_F(IgaWrapperTest, GivenContextCreationSuccessAndDisassemblationSuccessAndNo
         std::string out;
 
         StdoutCapturer capturer{};
-        const auto result = testedIgaWrapper.tryDisassembleGenISA(kernel.c_str(), static_cast<uint32_t>(kernel.size()), out);
+        const auto result = testedIgaWrapper.tryDisassembleGenISA(kernel.c_str(), static_cast<uint32_t>(kernel.size()), false, out);
         const auto output{capturer.acquireOutput()};
 
         EXPECT_TRUE(result);
@@ -167,7 +167,7 @@ TEST_F(IgaWrapperTest, GivenContextCreationSuccessAndDisassemblationSuccessAndWa
     std::string out;
 
     StdoutCapturer capturer{};
-    const auto result = testedIgaWrapper.tryDisassembleGenISA(kernel.c_str(), static_cast<uint32_t>(kernel.size()), out);
+    const auto result = testedIgaWrapper.tryDisassembleGenISA(kernel.c_str(), static_cast<uint32_t>(kernel.size()), false, out);
     const auto output{capturer.acquireOutput()};
 
     EXPECT_TRUE(result);
@@ -181,6 +181,21 @@ TEST_F(IgaWrapperTest, GivenContextCreationSuccessAndDisassemblationSuccessAndWa
     EXPECT_EQ(1, igaDllMock->contextReleaseCalledCount);
 
     EXPECT_EQ("Some kernel text!", out);
+}
+
+TEST_F(IgaWrapperTest, GivenPrintInstructionOffsetsFlagWhenDisassemblingGenIsaThenPrintPcFormattingOptionFollowsTheFlag) {
+    igaDllMock->contextCreateReturnValue = igaStatusSuccess;
+    igaDllMock->disassembleReturnValue = igaStatusSuccess;
+    igaDllMock->contextGetWarningsReturnValue = igaStatusSuccess;
+    igaDllMock->contextReleaseReturnValue = igaStatusSuccess;
+    igaDllMock->disassembleOutputKernelText = "Some kernel text!";
+
+    const std::string kernel{"INPUT TO DISASM"};
+    for (const bool printInstructionOffsets : {false, true}) {
+        std::string out;
+        EXPECT_TRUE(testedIgaWrapper.tryDisassembleGenISA(kernel.c_str(), static_cast<uint32_t>(kernel.size()), printInstructionOffsets, out));
+        EXPECT_EQ(printInstructionOffsets, 0U != (igaDllMock->disassembleFormattingOpts & IGA_FORMATTING_OPT_PRINT_PC));
+    }
 }
 
 TEST_F(IgaWrapperTest, GivenInvalidPathToIgaLibraryWhenAssemblingGenIsaThenFalseIsReturnedAndErrorMessageIsPrinted) {

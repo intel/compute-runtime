@@ -90,6 +90,7 @@ class IgaDllMock {
 
     int disassembleCalledCount{0};
     int disassembleReturnValue{0};
+    uint32_t disassembleFormattingOpts{0};
     std::optional<std::string> disassembleOutputKernelText{};
 
     int statusToStringCalledCount{0};

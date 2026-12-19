@@ -8,6 +8,7 @@
 #include "zebin_manipulator.h"
 
 #include "shared/offline_compiler/source/decoder/iga_wrapper.h"
+#include "shared/offline_compiler/source/decoder/source_annotation.h"
 #include "shared/offline_compiler/source/ocloc_api.h"
 #include "shared/offline_compiler/source/ocloc_arg_helper.h"
 #include "shared/source/device_binary_format/device_binary_formats.h"
@@ -81,6 +82,8 @@ ErrorCode validateInput(const std::vector<std::string> &args, IgaWrapper *iga, O
         } else if ("-dump" == currArg && hasMoreArgs) {
             outArguments.pathToDump = args[++argIndex];
             addSlash(outArguments.pathToDump);
+        } else if ("-source-dir" == currArg && hasMoreArgs) {
+            outArguments.sourceDir = args[++argIndex];
         } else if ("--help" == currArg || "-h" == currArg) {
             outArguments.showHelp = true;
             return OCLOC_SUCCESS;
@@ -185,6 +188,13 @@ ErrorCode ZebinDecoder<numBits>::decode() {
             argHelper->printf("Error while parsing Intel GT Notes section for device.\n");
             return retVal;
         }
+
+        std::string warnings;
+        lineTables = Dwarf::decodeLineTables(getDebugSections(elf), arguments.sourceDir, warnings);
+        sourceReader = std::make_unique<SourceReader>(argHelper, arguments.sourceDir);
+        if (false == warnings.empty()) {
+            argHelper->printf("%s", warnings.c_str());
+        }
     }
 
     // Create dump directory if we are not using virtual filesystem
@@ -212,14 +222,18 @@ void ZebinDecoder<numBits>::printHelp() {
     argHelper->printf(R"===(Disassembles Zebin.
 Output of such operation is a set of files that can be later used to reassemble back.
 Symbols and relocations are translated into human readable format. Kernels are translated
-into assembly. File named "sections.txt" is created which describes zebin sections.
+into assembly. If the binary has line information (.debug_line), the assembly is interleaved
+with source lines. File named "sections.txt" is created which describes zebin sections.
 
-Usage: ocloc disasm -file <file> [-dump <dump_dir>] [-device <device_type>] [-skip-asm-translation]
+Usage: ocloc disasm -file <file> [-dump <dump_dir>] [-device <device_type>] [-source-dir <source_dir>] [-skip-asm-translation]
   -file <file>               Input file to be disassembled.
 
   -dump <dump_dir>           Optional. Path for files representing decoded binary. Default is './dump'.
 
   -device <device_type>      Optional. Target device of input binary.
+
+  -source-dir <source_dir>   Optional. Directory with source files, used instead of
+                             the compilation directory recorded in debug info.
 
   -skip-asm-translation      Optional. Skips parsing intelGTNotes for device and skips kernel
                              translation to assembly.
@@ -236,13 +250,19 @@ void ZebinDecoder<numBits>::dump(ConstStringRef name, std::span<const uint8_t> d
 
 template <Elf::ElfIdentifierClass numBits>
 void ZebinDecoder<numBits>::dumpKernelData(ConstStringRef name, std::span<const uint8_t> data) {
-    std::string disassembledKernel;
-    if (false == arguments.skipIGAdisassembly &&
-        iga->tryDisassembleGenISA(data.data(), static_cast<uint32_t>(data.size()), disassembledKernel)) {
-        dump(name.str() + ".asm", {reinterpret_cast<const uint8_t *>(disassembledKernel.data()), disassembledKernel.length()});
-    } else {
-        dump(name, data);
+    if (false == arguments.skipIGAdisassembly) {
+        auto lineTable = lineTables.find(name.str());
+        const bool annotateWithSource = lineTable != lineTables.end();
+        std::string disassembledKernel;
+        if (iga->tryDisassembleGenISA(data.data(), static_cast<uint32_t>(data.size()), annotateWithSource, disassembledKernel)) {
+            if (annotateWithSource) {
+                disassembledKernel = annotateDisassembly(disassembledKernel, lineTable->second, *sourceReader);
+            }
+            dump(name.str() + ".asm", {reinterpret_cast<const uint8_t *>(disassembledKernel.data()), disassembledKernel.length()});
+            return;
+        }
     }
+    dump(name, data);
 }
 
 template <Elf::ElfIdentifierClass numBits>

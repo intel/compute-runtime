@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include "shared/source/device_binary_format/elf/dwarf_decoder.h"
 #include "shared/source/device_binary_format/zebin/zebin_elf.h"
 #include "shared/source/utilities/const_stringref.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
@@ -33,6 +34,8 @@ struct ElfEncoder;
 
 namespace Zebin::Manipulator {
 
+class SourceReader;
+
 struct SectionInfo {
     std::string name;
     uint32_t type;
@@ -41,6 +44,7 @@ struct SectionInfo {
 struct Arguments {
     std::string pathToDump = "";
     std::string binaryFile = "";
+    std::string sourceDir = "";
     bool showHelp = false;
     bool skipIGAdisassembly = false;
 };
@@ -93,6 +97,8 @@ class ZebinDecoder {
     Arguments arguments;
     OclocArgHelper *argHelper;
     std::unique_ptr<IgaWrapper> iga;
+    Dwarf::SectionLineTables lineTables;
+    std::unique_ptr<SourceReader> sourceReader;
 };
 
 template <Elf::ElfIdentifierClass numBits>

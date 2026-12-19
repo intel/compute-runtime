@@ -24,7 +24,9 @@ struct MockZebinDecoder : public NEO::Zebin::Manipulator::ZebinDecoder<numBits> 
     using Base::dumpKernelData;
     using Base::dumpSectionInfo;
     using Base::iga;
+    using Base::lineTables;
     using Base::printHelp;
+    using Base::sourceReader;
 
     MockZebinDecoder(OclocArgHelper *argHelper) : Base::ZebinDecoder(argHelper) {
         auto iga = std::make_unique<MockIgaWrapper>();

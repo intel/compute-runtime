@@ -193,6 +193,7 @@ iga_status_t IgaDllMock::disassemble(
     void *fmtLabelCtx,
     char **kernelText) {
     ++disassembleCalledCount;
+    disassembleFormattingOpts = opts->formatting_opts;
 
     if (disassembleOutputKernelText.has_value()) {
         REQUIRE_NOT_NULL(kernelText);

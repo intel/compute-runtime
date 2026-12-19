@@ -38,6 +38,9 @@ set(CLOC_LIB_SRCS_LIB
     ${NEO_SHARED_DIRECTORY}/device_binary_format/ar/ar_decoder.h
     ${NEO_SHARED_DIRECTORY}/device_binary_format/ar/ar_encoder.cpp
     ${NEO_SHARED_DIRECTORY}/device_binary_format/ar/ar_encoder.h
+    ${NEO_SHARED_DIRECTORY}/device_binary_format/elf/dwarf.h
+    ${NEO_SHARED_DIRECTORY}/device_binary_format/elf/dwarf_decoder.cpp
+    ${NEO_SHARED_DIRECTORY}/device_binary_format/elf/dwarf_decoder.h
     ${NEO_SHARED_DIRECTORY}/device_binary_format/elf/elf.h
     ${NEO_SHARED_DIRECTORY}/device_binary_format/elf/elf_decoder.cpp
     ${NEO_SHARED_DIRECTORY}/device_binary_format/elf/elf_decoder.h
@@ -90,6 +93,8 @@ set(CLOC_LIB_SRCS_LIB
     ${OCLOC_DIRECTORY}/source/decoder/helper.cpp
     ${OCLOC_DIRECTORY}/source/decoder/helper.h
     ${OCLOC_DIRECTORY}/source/decoder/iga_wrapper.h
+    ${OCLOC_DIRECTORY}/source/decoder/source_annotation.cpp
+    ${OCLOC_DIRECTORY}/source/decoder/source_annotation.h
     ${OCLOC_DIRECTORY}/source/decoder/translate_platform_base.h
     ${OCLOC_DIRECTORY}/source/decoder/zebin_manipulator.cpp
     ${OCLOC_DIRECTORY}/source/decoder/zebin_manipulator.h

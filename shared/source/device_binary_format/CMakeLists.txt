@@ -17,6 +17,9 @@ set(NEO_DEVICE_BINARY_FORMAT
     ${CMAKE_CURRENT_SOURCE_DIR}/device_binary_format_zebin.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/device_binary_formats.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/device_binary_formats.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/elf/dwarf.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/elf/dwarf_decoder.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/elf/dwarf_decoder.h
     ${CMAKE_CURRENT_SOURCE_DIR}/elf/elf.h
     ${CMAKE_CURRENT_SOURCE_DIR}/elf/elf_decoder.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/elf/elf_decoder.h

@@ -96,7 +96,7 @@ IgaWrapper::IgaWrapper()
 
 IgaWrapper::~IgaWrapper() = default;
 
-bool IgaWrapper::tryDisassembleGenISA(const void *kernelPtr, uint32_t kernelSize, std::string &out) {
+bool IgaWrapper::tryDisassembleGenISA(const void *kernelPtr, uint32_t kernelSize, bool printInstructionOffsets, std::string &out) {
     if (false == tryLoadIga()) {
         messagePrinter->printf("Warning: couldn't load iga - kernel binaries won't be disassembled.\n");
         return false;
@@ -104,6 +104,9 @@ bool IgaWrapper::tryDisassembleGenISA(const void *kernelPtr, uint32_t kernelSize
 
     iga_context_t context;
     iga_disassemble_options_t disassembleOptions = IGA_DISASSEMBLE_OPTIONS_INIT();
+    if (printInstructionOffsets) {
+        disassembleOptions.formatting_opts |= IGA_FORMATTING_OPT_PRINT_PC;
+    }
     iga_status_t stat;
 
     stat = pimpl->igaLib.contextCreate(&pimpl->igaLib.optsContext, &context);

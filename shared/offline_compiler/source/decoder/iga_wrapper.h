@@ -22,7 +22,7 @@ struct IgaWrapper : NEO::NonCopyableAndNonMovableClass {
     IgaWrapper();
     MOCKABLE_VIRTUAL ~IgaWrapper();
 
-    MOCKABLE_VIRTUAL bool tryDisassembleGenISA(const void *kernelPtr, uint32_t kernelSize, std::string &out);
+    MOCKABLE_VIRTUAL bool tryDisassembleGenISA(const void *kernelPtr, uint32_t kernelSize, bool printInstructionOffsets, std::string &out);
     MOCKABLE_VIRTUAL bool tryAssembleGenISA(const std::string &inAsm, std::string &outBinary);
 
     MOCKABLE_VIRTUAL void setGfxCore(GFXCORE_FAMILY core);

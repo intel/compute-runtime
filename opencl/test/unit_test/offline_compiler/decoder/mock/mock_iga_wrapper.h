@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2019-2022 Intel Corporation
+ * Copyright (C) 2019-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -14,9 +14,10 @@
 extern PRODUCT_FAMILY productFamily;
 
 struct MockIgaWrapper : public IgaWrapper {
-    bool tryDisassembleGenISA(const void *kernelPtr, uint32_t kernelSize, std::string &out) override {
+    bool tryDisassembleGenISA(const void *kernelPtr, uint32_t kernelSize, bool printInstructionOffsets, std::string &out) override {
         out = asmToReturn;
         disasmWasCalled = true;
+        receivedPrintInstructionOffsets = printInstructionOffsets;
         receivedBinary.assign(reinterpret_cast<const char *>(kernelPtr), kernelSize);
         return asmToReturn.size() != 0;
     }
@@ -52,6 +53,7 @@ struct MockIgaWrapper : public IgaWrapper {
     std::string receivedBinary;
 
     bool disasmWasCalled = false;
+    bool receivedPrintInstructionOffsets = false;
     bool asmWasCalled = false;
     bool setProductFamilyWasCalled = false;
     bool setGfxCoreWasCalled = false;
