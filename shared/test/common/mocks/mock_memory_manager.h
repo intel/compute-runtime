@@ -137,6 +137,8 @@ class MockMemoryManager : public MemoryManagerCreate<OsAgnosticMemoryManager> {
 
     void unlockResourceImpl(GraphicsAllocation &gfxAllocation) override;
 
+    bool isCpuMappingCoherent(const GraphicsAllocation &graphicsAllocation) const override { return cpuMappingCoherent; }
+
     bool allocInUse(GraphicsAllocation &graphicsAllocation) override;
     uint64_t getCurrentUsedLocalMemorySize(uint32_t rootDeviceIndex, uint32_t deviceBitfield) override {
         return currentUsedMemorySize;
@@ -315,6 +317,7 @@ class MockMemoryManager : public MemoryManagerCreate<OsAgnosticMemoryManager> {
     bool memoryBackingGuaranteed = true;
     bool failAllocate32Bit = false;
     bool failLockResource = false;
+    bool cpuMappingCoherent = true;
     bool failSetMemAdvise = false;
     bool failSetAtomicAccess = false;
     bool failSetSharedSystemMemAdvise = false;

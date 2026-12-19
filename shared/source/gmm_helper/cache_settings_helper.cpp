@@ -34,10 +34,10 @@ GmmResourceUsageType CacheSettingsHelper::getGmmUsageType(AllocationType allocat
     }
 }
 
-// The CPU fills ISA through a persistent mmap, so unlike the generic ISA usage type this one
-// has to guarantee a cacheable resource on a coherent PAT index.
-GmmResourceUsageType CacheSettingsHelper::getGmmUsageTypeForKmdMappedIsa(AllocationType allocationType, bool forceUncached, const ProductHelper &productHelper, const HardwareInfo &hwInfo) {
-    DEBUG_BREAK_IF(allocationType != AllocationType::kernelIsa && allocationType != AllocationType::kernelIsaInternal);
+// The CPU accesses these allocations directly (ISA through a persistent mmap, a lockable buffer through
+// a lock), so unlike the generic usage types this one has to guarantee a cacheable resource on a coherent PAT index.
+GmmResourceUsageType CacheSettingsHelper::getGmmUsageTypeForCpuMappedKmdAllocation(AllocationType allocationType, bool forceUncached, const ProductHelper &productHelper, const HardwareInfo &hwInfo) {
+    DEBUG_BREAK_IF(allocationType != AllocationType::kernelIsa && allocationType != AllocationType::kernelIsaInternal && allocationType != AllocationType::buffer);
 
     const auto usageType = getGmmUsageType(allocationType, forceUncached, productHelper, hwInfo);
     if (isUncachedType(usageType)) {

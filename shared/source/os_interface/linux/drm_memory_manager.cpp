@@ -1548,8 +1548,11 @@ GraphicsAllocation *DrmMemoryManager::allocateMemoryByKMD(const AllocationData &
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = allocationData.flags.preferCompressed;
     auto gmmHelper = executionEnvironment.rootDeviceEnvironments[allocationData.rootDeviceIndex]->getGmmHelper();
+    const bool cpuCoherentBuffer = allocationData.type == AllocationType::buffer && allocationData.storageInfo.isLockable && productHelper.isL3FlushAfterPostSyncSupported();
+    const auto usageType = cpuCoherentBuffer ? CacheSettingsHelper::getGmmUsageTypeForCpuMappedKmdAllocation(allocationData.type, allocationData.flags.uncacheable, productHelper, *gmmHelper->getHardwareInfo())
+                                             : CacheSettingsHelper::getGmmUsageType(allocationData.type, allocationData.flags.uncacheable, productHelper, *gmmHelper->getHardwareInfo());
     auto gmm = std::make_unique<Gmm>(gmmHelper, allocationData.hostPtr,
-                                     allocationData.size, allocationData.alignment, CacheSettingsHelper::getGmmUsageType(allocationData.type, allocationData.flags.uncacheable, productHelper, *gmmHelper->getHardwareInfo()), systemMemoryStorageInfo, gmmRequirements);
+                                     allocationData.size, allocationData.alignment, usageType, systemMemoryStorageInfo, gmmRequirements);
     size_t bufferSize = allocationData.size;
     auto &drm = getDrm(allocationData.rootDeviceIndex);
     auto alignment = allocationData.alignment;
@@ -1565,7 +1568,7 @@ GraphicsAllocation *DrmMemoryManager::allocateMemoryByKMD(const AllocationData &
 
     int ret = -1;
     uint32_t handle;
-    auto patIndex = drm.getPatIndex(*gmm, allocationData.type, CachePolicy::writeBack, MemoryPoolHelper::isSystemMemoryPool(memoryPool));
+    auto patIndex = drm.getPatIndex(*gmm, allocationData.type, CachePolicy::writeBack, cpuCoherentBuffer);
     bool tryToUseGemCreateExt = productHelper.useGemCreateExtInAllocateMemoryByKMD();
     if (debugManager.flags.UseGemCreateExtInAllocateMemoryByKMD.get() != -1) {
         tryToUseGemCreateExt = debugManager.flags.UseGemCreateExtInAllocateMemoryByKMD.get() == 1;
@@ -1662,7 +1665,7 @@ DrmAllocation *DrmMemoryManager::allocateKmdMappedIsaIn32BitHeap(const Allocatio
                                      nullptr,
                                      allocationSize,
                                      0u,
-                                     CacheSettingsHelper::getGmmUsageTypeForKmdMappedIsa(allocationData.type, allocationData.flags.uncacheable, productHelper, *gmmHelper->getHardwareInfo()),
+                                     CacheSettingsHelper::getGmmUsageTypeForCpuMappedKmdAllocation(allocationData.type, allocationData.flags.uncacheable, productHelper, *gmmHelper->getHardwareInfo()),
                                      storageInfo,
                                      gmmRequirements);
 
@@ -2950,6 +2953,15 @@ void *DrmMemoryManager::lockResourceImpl(GraphicsAllocation &graphicsAllocation)
 
 void DrmMemoryManager::unlockResourceImpl(GraphicsAllocation &graphicsAllocation) {
     return unlockBufferObject(static_cast<DrmAllocation &>(graphicsAllocation).getBO());
+}
+
+bool DrmMemoryManager::isCpuMappingCoherent(const GraphicsAllocation &graphicsAllocation) const {
+    auto &productHelper = executionEnvironment.rootDeviceEnvironments[graphicsAllocation.getRootDeviceIndex()]->getHelper<ProductHelper>();
+    if (!productHelper.isL3FlushAfterPostSyncSupported()) {
+        return true;
+    }
+    auto bo = static_cast<const DrmAllocation &>(graphicsAllocation).getBO();
+    return bo != nullptr && productHelper.isCoherentAllocation(bo->peekPatIndex()).value_or(false);
 }
 
 bool DrmMemoryManager::isCachelineMisalignedHostMemoryMappable(uint32_t rootDeviceIndex) const {

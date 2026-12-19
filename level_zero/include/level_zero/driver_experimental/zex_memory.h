@@ -106,9 +106,8 @@ zexMemOpenIpcHandles(
 ///    - The application is responsible for properly flushing/sequencing host
 ///       writes towards the device memory.
 ///    - Intended only for discrete devices, where device memory is mapped through the PCI BAR.
-///       On integrated devices, where device memory is system memory, the call returns
-///       ::ZE_RESULT_ERROR_INCOMPATIBLE_RESOURCE and the application should use host USM
-///       (::zeMemAllocHost) instead.
+///       It is not intended for integrated devices, where device memory is system memory and
+///       the application should use host USM (::zeMemAllocHost) instead.
 ///    - Allocating with ::ze_memory_compression_hints_ext_desc_t set to
 ///       ::ZE_MEMORY_COMPRESSION_HINTS_EXT_FLAG_UNCOMPRESSED and without
 ///       ::ze_external_memory_export_desc_t is another mechanism to make the allocation
