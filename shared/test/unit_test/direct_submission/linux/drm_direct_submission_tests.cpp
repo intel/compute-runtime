@@ -15,6 +15,7 @@
 #include "shared/source/helpers/flush_stamp.h"
 #include "shared/source/os_interface/linux/drm_gem_close_worker.h"
 #include "shared/source/os_interface/linux/drm_memory_operations_handler.h"
+#include "shared/source/os_interface/linux/drm_memory_operations_handler_default.h"
 #include "shared/source/os_interface/linux/os_context_linux.h"
 #include "shared/source/os_interface/linux/sys_calls.h"
 #include "shared/source/release_helpers/release_helper/release_helper.h"
@@ -27,6 +28,7 @@
 #include "shared/test/common/libult/linux/drm_mock.h"
 #include "shared/test/common/libult/ult_command_stream_receiver.h"
 #include "shared/test/common/mocks/linux/mock_buffer_object.h"
+#include "shared/test/common/mocks/linux/mock_drm_allocation.h"
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/mocks/mock_graphics_allocation.h"
 #include "shared/test/common/os_interface/linux/drm_memory_manager_fixture.h"
@@ -221,6 +223,39 @@ HWTEST2_F(DrmDirectSubmissionTest, givenUllsLightWhenSwitchRingBufferNeedsToAllo
     EXPECT_FALSE(drmDirectSubmission.ringStart);
 
     drmDirectSubmission.ringBuffers[1].completionFence = 0u;
+}
+
+HWTEST_F(DrmDirectSubmissionTest, givenResidencyListWhenSubmittingThenEachAllocationOfHandlerResidencyIsMadeResidentOnce) {
+    ASSERT_EQ(1u, osContext->getDeviceBitfield().count());
+
+    auto &rootDeviceEnvironment = *executionEnvironment.rootDeviceEnvironments[device->getRootDeviceIndex()];
+    auto oldMemoryOperationsInterface = rootDeviceEnvironment.memoryOperationsInterface.release();
+    auto handler = new DrmMemoryOperationsHandlerDefault(rootDeviceEnvironment, device->getRootDeviceIndex());
+    rootDeviceEnvironment.memoryOperationsInterface.reset(handler);
+
+    {
+        MockDrmDirectSubmission<FamilyType, RenderDispatcher<FamilyType>> drmDirectSubmission(*device->getDefaultEngine().commandStreamReceiver);
+        EXPECT_TRUE(drmDirectSubmission.allocateResources());
+
+        MockDrmAllocation allocation(device->getRootDeviceIndex(), AllocationType::buffer, MemoryPool::system4KBPages);
+        GraphicsAllocation *allocationPtr = &allocation;
+        EXPECT_EQ(MemoryOperationsStatus::success, handler->makeResident(device.get(), std::span<GraphicsAllocation *>(&allocationPtr, 1), false, false));
+        handler->obtainAndResetNewResourcesSinceLastRingSubmit();
+
+        auto ringBuffer = drmDirectSubmission.ringCommandStream.getGraphicsAllocation();
+        ResidencyContainer residencyContainer{&allocation};
+        EXPECT_TRUE(drmDirectSubmission.submit(ringBuffer->getGpuAddress(), 0x40, &residencyContainer));
+        EXPECT_EQ(1u, allocation.makeBOsResidentCalled);
+
+        residencyContainer.clear();
+        EXPECT_TRUE(drmDirectSubmission.submit(ringBuffer->getGpuAddress(), 0x40, &residencyContainer));
+        EXPECT_EQ(2u, allocation.makeBOsResidentCalled);
+        EXPECT_TRUE(residencyContainer.empty());
+
+        EXPECT_EQ(MemoryOperationsStatus::success, handler->evictWithinOsContext(nullptr, allocation));
+    }
+
+    rootDeviceEnvironment.memoryOperationsInterface.reset(oldMemoryOperationsInterface);
 }
 
 HWTEST_F(DrmDirectSubmissionTest, givenDrmDirectSubmissionWhenCallingIsCompletedThenProperValueReturned) {
