@@ -31,6 +31,9 @@ class GlSharingTextureTests : public ::testing::Test {
       public:
         using MockMemoryManager::MockMemoryManager;
         GraphicsAllocation *createGraphicsAllocationFromSharedHandle(const OsHandleData &osHandleData, const AllocationProperties &properties, bool requireSpecificBitness, bool isHostIpcAllocation, bool reuseSharedAllocation, void *mapPointer) override {
+            if (failMcsImport && properties.allocationType == AllocationType::mcs) {
+                return nullptr;
+            }
             auto alloc = OsAgnosticMemoryManager::createGraphicsAllocationFromSharedHandle(osHandleData, properties, requireSpecificBitness, isHostIpcAllocation, reuseSharedAllocation, mapPointer);
             if (useForcedGmm) {
                 alloc->setDefaultGmm(std::move(forceGmm));
@@ -45,6 +48,7 @@ class GlSharingTextureTests : public ::testing::Test {
         size_t forceAllocationSize;
         std::unique_ptr<Gmm> forceGmm;
         bool useForcedGmm = true;
+        bool failMcsImport = false;
     };
 
     void SetUp() override {
@@ -134,6 +138,19 @@ TEST_F(GlSharingTextureTests, givenMockGlWhenGlTextureIsCreatedFromWrongHandleTh
     EXPECT_EQ(CL_INVALID_GL_OBJECT, retVal);
 
     clContext->memoryManager = tempMemoryManager;
+}
+
+TEST_F(GlSharingTextureTests, givenMcsHandleWhenMcsAllocationCannotBeCreatedThenErrorAndNoTextureIsReturned) {
+    constexpr unsigned int mcsHandle = 0x2000u;
+    this->tempMM->failMcsImport = true;
+    glSharing->textureInfoOutput.globalShareHandleMCS = mcsHandle;
+    glSharing->uploadDataToTextureInfo();
+
+    auto retVal = CL_SUCCESS;
+    auto glTexture = GlTexture::createSharedGlTexture(clContext.get(), (cl_mem_flags)0, GL_TEXTURE_1D, 0, textureId, &retVal);
+
+    EXPECT_EQ(nullptr, glTexture);
+    EXPECT_EQ(CL_INVALID_GL_OBJECT, retVal);
 }
 
 GLboolean OSAPI mockGLAcquireSharedTexture(GLDisplay, GLContext, GLContext, GLvoid *pResourceInfo) {

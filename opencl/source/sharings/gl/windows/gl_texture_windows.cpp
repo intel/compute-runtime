@@ -134,6 +134,11 @@ Image *GlTexture::createSharedGlTexture(Context *context, cl_mem_flags flags, cl
         AllocationProperties allocProperties(context->getDevice(0)->getRootDeviceIndex(), 0, AllocationType::mcs, context->getDeviceBitfieldForAllocation(context->getDevice(0)->getRootDeviceIndex()));
         MemoryManager::OsHandleData osHandleData{texInfo.globalShareHandleMCS};
         mcsAlloc = memoryManager->createGraphicsAllocationFromSharedHandle(osHandleData, allocProperties, false, false, true, nullptr);
+        if (mcsAlloc == nullptr) {
+            memoryManager->freeGraphicsMemory(alloc);
+            errorCode.set(CL_INVALID_GL_OBJECT);
+            return nullptr;
+        }
         if (texInfo.pGmmResInfoMCS) {
             auto gmmResInfoMcs = gmmHelper->getClientContext()->getGmmResInfoFromExternalResourceHandle(texInfo.pGmmResInfoMCS);
             auto gmmResourceInfo = std::unique_ptr<GmmResourceInfo>(GmmResourceInfo::create(gmmHelper->getClientContext(), gmmResInfoMcs));
