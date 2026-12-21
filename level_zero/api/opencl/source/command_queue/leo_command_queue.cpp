@@ -9,11 +9,13 @@
 
 #include "shared/source/command_stream/command_stream_receiver.h"
 #include "shared/source/debug_settings/debug_settings_manager.h"
+#include "shared/source/device/device.h"
 #include "shared/source/gmm_helper/gmm.h"
 #include "shared/source/gmm_helper/resource_info.h"
 #include "shared/source/helpers/engine_node_helper.h"
 #include "shared/source/os_interface/os_context.h"
 #include "shared/source/os_interface/performance_counters.h"
+#include "shared/source/os_interface/product_helper.h"
 
 #include "level_zero/api/internal/l0_cmdlist.h"
 #include "level_zero/api/opencl/extensions/public/cl_ext_private.h"
@@ -126,6 +128,9 @@ CommandQueue::CommandQueue(Context *context, ClDevice *device, const cl_queue_pr
       context(context),
       externalHandle(externalHandle),
       profilingEnabled((getQueueFlags(properties) & static_cast<cl_command_queue_properties>(CL_QUEUE_PROFILING_ENABLE)) != 0),
+      eventCacheFlushDeferralEnabled((NEO::debugManager.flags.ExperimentalLeoDeferCacheFlushForOutOfOrderEvents.get() != 0) &&
+                                     context->isSingleDeviceContext() &&
+                                     device->getDevice().getProductHelper().isDcFlushAllowed()),
       cmdListHandle(cmdListHandle) {
     this->context->incRefInternal();
 }
@@ -400,11 +405,10 @@ EventHandleSpan CommandQueue::storeDependencies(cl_uint numEvents, const cl_even
     }
 
     waitEvents.reserve(numEvents);
-    const bool deferredCacheFlushEnabled = (NEO::debugManager.flags.ExperimentalLeoDeferCacheFlushForOutOfOrderEvents.get() == 1);
+    const bool deferredCacheFlushEnabled = this->isEventCacheFlushDeferralEnabled();
     bool externalDependencyPending = false;
     auto lock = this->takeOwnership();
-    ze_result_t queueCsrResult = ZE_RESULT_SUCCESS;
-    const NEO::CommandStreamReceiver *queueCsr = deferredCacheFlushEnabled ? this->getL0Object()->getCsr(false, queueCsrResult) : nullptr;
+    const NEO::CommandStreamReceiver *queueCsr = nullptr;
     for (const auto clEvent : std::span{eventWaitList, numEvents}) {
         auto event = castToObject<Event>(clEvent);
         event->incRefInternal();
@@ -412,8 +416,16 @@ EventHandleSpan CommandQueue::storeDependencies(cl_uint numEvents, const cl_even
         waitEvents.append(event->getL0Handle());
         if (deferredCacheFlushEnabled) {
             externalDependencyPending = externalDependencyPending || event->isPendingOutsideOf(this);
+            auto l0Event = event->getL0Object();
+            if (!l0Event->isCacheFlushDeferredToHostSync() || (l0Event->getCsrForCacheFlush() == nullptr)) {
+                continue;
+            }
+            if (queueCsr == nullptr) {
+                ze_result_t queueCsrResult = ZE_RESULT_SUCCESS;
+                queueCsr = this->getL0Object()->getCsr(false, queueCsrResult);
+            }
             TaskCountType signalTaskCount = 0;
-            if (auto deferredCacheFlushCsr = event->getL0Object()->getCsrForCrossCsrCacheFlushWait(queueCsr, signalTaskCount)) {
+            if (auto deferredCacheFlushCsr = l0Event->getCsrForCrossCsrCacheFlushWait(queueCsr, signalTaskCount)) {
                 deferredCacheFlushCsr->flushTagUpdateIfRequired(signalTaskCount);
             }
         }

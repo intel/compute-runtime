@@ -2820,6 +2820,7 @@ HWTEST_F(ImmediateCommandListHostSynchronize, givenTimeoutOtherThanMaxIsProvided
 
     csr->callBaseWaitForCompletionWithTimeout = false;
     csr->returnWaitForCompletionWithTimeout = WaitStatus::ready;
+    VariableBackup<bool> ullsLightWaitpkgParamsActiveBackup(&NEO::WaitUtils::ullsLightWaitpkgParamsActive, false);
 
     EXPECT_EQ(cmdList->hostSynchronize(1000), ZE_RESULT_SUCCESS);
     auto waitParams = csr->latestWaitForCompletionWithTimeoutWaitParams;
@@ -2838,6 +2839,7 @@ HWTEST_F(ImmediateCommandListHostSynchronize, givenMaxTimeoutIsProvidedWaitParam
 
     csr->callBaseWaitForCompletionWithTimeout = false;
     csr->returnWaitForCompletionWithTimeout = WaitStatus::ready;
+    VariableBackup<bool> ullsLightWaitpkgParamsActiveBackup(&NEO::WaitUtils::ullsLightWaitpkgParamsActive, false);
 
     EXPECT_EQ(cmdList->hostSynchronize(std::numeric_limits<uint64_t>::max()), ZE_RESULT_SUCCESS);
 

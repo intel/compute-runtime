@@ -8,7 +8,6 @@
 #include "level_zero/api/opencl/source/event/leo_event.h"
 
 #include "shared/source/command_stream/command_stream_receiver.h"
-#include "shared/source/debug_settings/debug_settings_manager.h"
 #include "shared/source/device/device.h"
 #include "shared/source/helpers/constants.h"
 #include "shared/source/helpers/debug_helpers.h"
@@ -17,7 +16,6 @@
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/os_interface/os_time.h"
 #include "shared/source/os_interface/performance_counters.h"
-#include "shared/source/os_interface/product_helper.h"
 #include "shared/source/utilities/perf_counter.h"
 #include "shared/source/utilities/tag_allocator.h"
 
@@ -48,10 +46,7 @@ Event::Event(cl_command_type commandType, NEO::LEO::CommandQueue *commandQueue) 
 
     if (commandQueue->isOutOfOrder()) {
         this->backing = profiling ? EventBacking::regularTimestamp : EventBacking::regular;
-        const bool deferCacheFlushToHostSync = (NEO::debugManager.flags.ExperimentalLeoDeferCacheFlushForOutOfOrderEvents.get() == 1) &&
-                                               this->context->isSingleDeviceContext() &&
-                                               commandQueue->getDevice()->getDevice().getProductHelper().isDcFlushAllowed();
-        this->eventHandle = this->context->obtainRegularEvent(profiling, deferCacheFlushToHostSync);
+        this->eventHandle = this->context->obtainRegularEvent(profiling, commandQueue->isEventCacheFlushDeferralEnabled());
     } else {
         auto l0CmdList = commandQueue->getL0Object();
         auto deviceHandle = l0CmdList->getDevice();
@@ -316,7 +311,7 @@ cl_int Event::queryAndUpdateEventStatus() {
         return this->eventStatus.load();
     }
 
-    if (this->getL0Object()->isCacheFlushDeferredToHostSync() && (this->wait(0) != ZE_RESULT_SUCCESS)) {
+    if (this->getL0Object()->isCacheFlushDeferredToHostSync() && (this->wait(0) == ZE_RESULT_NOT_READY)) {
         return this->eventStatus.load();
     }
 

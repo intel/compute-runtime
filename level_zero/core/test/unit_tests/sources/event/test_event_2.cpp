@@ -798,6 +798,47 @@ HWTEST_F(EventContextGroupTests, givenRegularEventWhenHostSynchronizeThenCacheFl
     }
 }
 
+TEST_F(EventContextGroupTests, givenEventWhenGettingCsrForCrossCsrCacheFlushWaitThenSignalingCsrIsReturnedOnlyForDeferredEventSubmittedOnOtherCsr) {
+    auto signalingCsr = neoDevice->getDefaultEngine().commandStreamReceiver;
+    NEO::CommandStreamReceiver *waitingCsr = nullptr;
+    for (const auto &engine : neoDevice->getAllEngines()) {
+        if (engine.commandStreamReceiver != signalingCsr) {
+            waitingCsr = engine.commandStreamReceiver;
+            break;
+        }
+    }
+    ASSERT_NE(nullptr, waitingCsr);
+    constexpr TaskCountType signalTaskCount = 5;
+
+    struct Case {
+        NEO::CommandStreamReceiver *csrForCacheFlush;
+        bool deferred;
+        bool expectedSignalingCsr;
+    };
+    const Case cases[] = {
+        {signalingCsr, true, true},
+        {signalingCsr, false, false},
+        {nullptr, true, false},
+        {waitingCsr, true, false},
+    };
+    for (const auto &testCase : cases) {
+        event->setCacheFlushDeferredToHostSync(testCase.deferred);
+        event->setCsrForCacheFlush(testCase.csrForCacheFlush);
+        event->clearCleanupTaskCounts();
+        if (testCase.csrForCacheFlush != nullptr) {
+            event->setCleanupTaskCount(testCase.csrForCacheFlush, signalTaskCount);
+        }
+
+        TaskCountType taskCount = 0;
+        EXPECT_EQ(testCase.expectedSignalingCsr ? signalingCsr : nullptr, event->getCsrForCrossCsrCacheFlushWait(waitingCsr, taskCount));
+        EXPECT_EQ(testCase.expectedSignalingCsr ? signalTaskCount : 0u, taskCount);
+    }
+
+    event->setCacheFlushDeferredToHostSync(false);
+    event->setCsrForCacheFlush(nullptr);
+    event->clearCleanupTaskCounts();
+}
+
 HWTEST_F(EventContextGroupTests, givenCacheFlushDeferredToHostSyncWhenHostSynchronizeWithFiniteTimeoutThenNotReadyIsReturnedWithoutBlockingUntilCacheFlushTaskCountIsReached) {
     if (!event->isDcFlushAllowed) {
         GTEST_SKIP();

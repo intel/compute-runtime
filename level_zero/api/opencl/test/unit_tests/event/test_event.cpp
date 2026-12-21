@@ -85,14 +85,27 @@ struct QueryAndUpdateEventStatusFixture : public OclFixture {
 using QueryAndUpdateEventStatusTests = Test<QueryAndUpdateEventStatusFixture>;
 
 struct QueryAndUpdateOutOfOrderEventStatusFixture : public OutOfOrderQueueFixtureT<QueryAndUpdateEventStatusFixture> {
+    void setUp() {
+        debugManager.flags.ExperimentalLeoDeferCacheFlushForOutOfOrderEvents.set(this->deferCacheFlushKey);
+        debugManager.flags.AllowDcFlush.set(1);
+        OutOfOrderQueueFixtureT<QueryAndUpdateEventStatusFixture>::setUp();
+    }
+
     DebugManagerStateRestore restorer;
+    int32_t deferCacheFlushKey = 1;
 };
 
 using QueryAndUpdateOutOfOrderEventStatusTests = Test<QueryAndUpdateOutOfOrderEventStatusFixture>;
 
+struct QueryAndUpdateOutOfOrderEventStatusWithoutDeferralFixture : public QueryAndUpdateOutOfOrderEventStatusFixture {
+    QueryAndUpdateOutOfOrderEventStatusWithoutDeferralFixture() {
+        this->deferCacheFlushKey = 0;
+    }
+};
+
+using QueryAndUpdateOutOfOrderEventStatusWithoutDeferralTests = Test<QueryAndUpdateOutOfOrderEventStatusWithoutDeferralFixture>;
+
 TEST_F(QueryAndUpdateOutOfOrderEventStatusTests, givenNotReadyEventWithCacheFlushDeferredToHostSyncWhenQueryAndUpdateThenHostIsNotSynchronized) {
-    debugManager.flags.ExperimentalLeoDeferCacheFlushForOutOfOrderEvents.set(1);
-    debugManager.flags.AllowDcFlush.set(1);
     MockEventWithWait event{CL_COMMAND_NDRANGE_KERNEL, commandQueue};
     ASSERT_TRUE(event.getL0Object()->isCacheFlushDeferredToHostSync());
 
@@ -101,8 +114,6 @@ TEST_F(QueryAndUpdateOutOfOrderEventStatusTests, givenNotReadyEventWithCacheFlus
 }
 
 TEST_F(QueryAndUpdateOutOfOrderEventStatusTests, givenReadyEventWithCacheFlushDeferredToHostSyncWhenQueryAndUpdateThenStatusIsCompleteOnlyAfterHostSyncSucceeds) {
-    debugManager.flags.ExperimentalLeoDeferCacheFlushForOutOfOrderEvents.set(1);
-    debugManager.flags.AllowDcFlush.set(1);
     MockEventWithWait event{CL_COMMAND_NDRANGE_KERNEL, commandQueue};
     event.getL0Object()->hostSignal(false);
 
@@ -115,7 +126,19 @@ TEST_F(QueryAndUpdateOutOfOrderEventStatusTests, givenReadyEventWithCacheFlushDe
     EXPECT_EQ(2u, event.waitCalled);
 }
 
-TEST_F(QueryAndUpdateOutOfOrderEventStatusTests, givenReadyEventWithoutCacheFlushDeferralWhenQueryAndUpdateThenStatusIsCompleteWithoutHostSync) {
+TEST_F(QueryAndUpdateOutOfOrderEventStatusTests, givenReadyEventWithCacheFlushDeferredToHostSyncWhenHostSyncReportsDeviceLostThenStatusIsCompleteAndPrintfIsHandledWithHang) {
+    MockEventWithWait event{CL_COMMAND_NDRANGE_KERNEL, commandQueue};
+    ASSERT_TRUE(event.getL0Object()->isCacheFlushDeferredToHostSync());
+    event.getL0Object()->hostSignal(false);
+    event.waitResult = ZE_RESULT_ERROR_DEVICE_LOST;
+    mockCmdList.getPrintfKernelContainer().push_back({});
+
+    EXPECT_EQ(CL_COMPLETE, event.queryAndUpdateEventStatus());
+    EXPECT_EQ(1u, mockCmdList.handlePostSyncPrintfAndAssertCalled);
+    EXPECT_TRUE(mockCmdList.lastHangDetected);
+}
+
+TEST_F(QueryAndUpdateOutOfOrderEventStatusWithoutDeferralTests, givenReadyEventWhenQueryAndUpdateThenStatusIsCompleteWithoutHostSync) {
     MockEventWithWait event{CL_COMMAND_NDRANGE_KERNEL, commandQueue};
     ASSERT_FALSE(event.getL0Object()->isCacheFlushDeferredToHostSync());
     event.getL0Object()->hostSignal(false);

@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/test_macros/mock_method_macros.h"
 #include "shared/test/common/test_macros/test.h"
@@ -17,7 +18,16 @@ namespace NEO {
 namespace LEO {
 namespace ult {
 
-using EventCallbacksTests = Test<EventCallbacksFixture>;
+struct EventCallbacksWithoutCacheFlushDeferralFixture : public EventCallbacksFixture {
+    void setUp() {
+        debugManager.flags.ExperimentalLeoDeferCacheFlushForOutOfOrderEvents.set(0);
+        EventCallbacksFixture::setUp();
+    }
+
+    DebugManagerStateRestore restorer;
+};
+
+using EventCallbacksTests = Test<EventCallbacksWithoutCacheFlushDeferralFixture>;
 
 TEST_F(EventCallbacksTests, givenNewEventWhenQueriedForCallbacksThenNoneAreRegistered) {
     auto event = new WhiteBoxEvent(CL_COMMAND_MARKER, commandQueue);

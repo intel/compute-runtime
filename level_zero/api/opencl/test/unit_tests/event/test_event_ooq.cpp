@@ -134,7 +134,7 @@ TEST_F(EventOoqTests, givenDeferCacheFlushKeyWhenCreatingCommandEventThenCacheFl
         bool expectedDeferred;
     };
     const Case cases[] = {
-        {CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE, -1, 1, false},
+        {CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE, -1, 1, true},
         {CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE, 0, 1, false},
         {CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE, 1, 1, true},
         {CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE, 1, 0, false},
@@ -168,18 +168,21 @@ TEST_F(EventOoqTests, givenDeferCacheFlushKeyWhenStoringDependenciesThenTagUpdat
     struct Case {
         cl_command_queue_properties queueProperties;
         int32_t keyValue;
+        int32_t allowDcFlush;
         Dependency dependency;
         bool expectedFlush;
     };
     const Case cases[] = {
-        {CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE, 1, Dependency::pendingUserEvent, true},
-        {CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE, 1, Dependency::completedUserEvent, false},
-        {CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE, 1, Dependency::pendingEventOfOtherQueue, true},
-        {CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE, 1, Dependency::signaledEventOfOtherQueue, false},
-        {CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE, 1, Dependency::pendingEventOfSameQueue, false},
-        {CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE, 0, Dependency::pendingUserEvent, false},
-        {0, 1, Dependency::pendingUserEvent, true},
-        {0, 1, Dependency::pendingEventOfSameQueue, false},
+        {CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE, 1, 1, Dependency::pendingUserEvent, true},
+        {CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE, 1, 1, Dependency::completedUserEvent, false},
+        {CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE, 1, 1, Dependency::pendingEventOfOtherQueue, true},
+        {CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE, 1, 1, Dependency::signaledEventOfOtherQueue, false},
+        {CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE, 1, 1, Dependency::pendingEventOfSameQueue, false},
+        {CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE, -1, 1, Dependency::pendingUserEvent, true},
+        {CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE, 0, 1, Dependency::pendingUserEvent, false},
+        {CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE, 1, 0, Dependency::pendingUserEvent, false},
+        {0, 1, 1, Dependency::pendingUserEvent, true},
+        {0, 1, 1, Dependency::pendingEventOfSameQueue, false},
     };
 
     DebugManagerStateRestore restorer;
@@ -188,6 +191,7 @@ TEST_F(EventOoqTests, givenDeferCacheFlushKeyWhenStoringDependenciesThenTagUpdat
     ASSERT_NE(nullptr, otherQueue);
     for (const auto &testCase : cases) {
         debugManager.flags.ExperimentalLeoDeferCacheFlushForOutOfOrderEvents.set(testCase.keyValue);
+        debugManager.flags.AllowDcFlush.set(testCase.allowDcFlush);
         auto queue = createQueue(testCase.queueProperties);
         ASSERT_NE(nullptr, queue);
         auto leoQueue = castToObject<CommandQueue>(queue);
@@ -226,9 +230,10 @@ TEST_F(EventOoqTests, givenDeferCacheFlushKeyWhenStoringDependenciesThenTagUpdat
     clReleaseCommandQueue(otherQueue);
 }
 
-TEST_F(EventOoqTests, givenDeferCacheFlushKeyAndDeferredImmediateCmdListInitializationWhenStoringDependenciesThenImmediateResourcesAreInitialized) {
+TEST_F(EventOoqTests, givenDeferCacheFlushKeyAndDeferredImmediateCmdListInitializationWhenStoringDependenciesThenImmediateResourcesAreInitializedOnlyForSubmittedDeferredDependency) {
     DebugManagerStateRestore restorer;
     debugManager.flags.ExperimentalLeoDeferCacheFlushForOutOfOrderEvents.set(1);
+    debugManager.flags.AllowDcFlush.set(1);
     debugManager.flags.DeferCmdQGpgpuInitialization.set(1);
     debugManager.flags.DeferCmdQBcsInitialization.set(1);
     castToObject<ClDevice>(clDeviceId)->getL0Object()->setFirstImmCmdlistCreated();
@@ -239,21 +244,35 @@ TEST_F(EventOoqTests, givenDeferCacheFlushKeyAndDeferredImmediateCmdListInitiali
     ASSERT_EQ(nullptr, l0CmdList->cmdQImmediate);
 
     cl_int errcode = CL_SUCCESS;
-    cl_event dependency = clCreateUserEvent(clContext, &errcode);
+    cl_event userEvent = clCreateUserEvent(clContext, &errcode);
     ASSERT_EQ(CL_SUCCESS, errcode);
-    leoQueue->storeDependencies(1, &dependency);
+    leoQueue->storeDependencies(1, &userEvent);
+    EXPECT_EQ(nullptr, l0CmdList->cmdQImmediate);
+
+    auto otherQueue = createQueue(CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE);
+    ASSERT_NE(nullptr, otherQueue);
+    cl_event deferredEvent = new WhiteBoxEvent(CL_COMMAND_MARKER, castToObject<CommandQueue>(otherQueue));
+    auto l0Event = L0::Event::fromHandle(castToObject<Event>(deferredEvent)->getL0Handle());
+    EXPECT_TRUE(l0Event->isCacheFlushDeferredToHostSync());
+    l0Event->setCsrForCacheFlush(neoDevice->getInternalEngine().commandStreamReceiver);
+    cl_event deferredDependencies[] = {deferredEvent, deferredEvent};
+    leoQueue->storeDependencies(2, deferredDependencies);
     EXPECT_NE(nullptr, l0CmdList->cmdQImmediate);
 
     l0CmdList->setFlushTagUpdateBeforeNextSubmission(false);
-    EXPECT_EQ(CL_SUCCESS, clSetUserEventStatus(dependency, CL_COMPLETE));
+    EXPECT_EQ(CL_SUCCESS, clSetUserEventStatus(userEvent, CL_COMPLETE));
+    l0Event->setCsrForCacheFlush(nullptr);
     leoQueue->releaseDependenciesUpTo(leoQueue->getDependenciesEnd());
-    clReleaseEvent(dependency);
+    clReleaseEvent(userEvent);
+    clReleaseEvent(deferredEvent);
+    clReleaseCommandQueue(otherQueue);
     clReleaseCommandQueue(queue);
 }
 
 TEST_F(EventOoqTests, givenDeferCacheFlushKeyAndTwoPendingUserEventDependenciesWhenStoringDependenciesThenTagUpdateFlushBeforeNextSubmissionIsRequested) {
     DebugManagerStateRestore restorer;
     debugManager.flags.ExperimentalLeoDeferCacheFlushForOutOfOrderEvents.set(1);
+    debugManager.flags.AllowDcFlush.set(1);
     auto queue = createQueue(CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE);
     ASSERT_NE(nullptr, queue);
     auto leoQueue = castToObject<CommandQueue>(queue);

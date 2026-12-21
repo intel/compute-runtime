@@ -694,6 +694,7 @@ HWTEST_F(InOrderCmdListTests, givenTpauseWaitpkgWhenHostSynchronizeWithInfiniteT
     });
     CpuIntrinsicsTests::pauseCounter = 0u;
     CpuIntrinsicsTests::tpauseCounter = 0u;
+    VariableBackup<bool> ullsLightWaitpkgParamsActiveBackup(&NEO::WaitUtils::ullsLightWaitpkgParamsActive, false);
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, immCmdList->hostSynchronize(std::numeric_limits<uint64_t>::max(), false));
 

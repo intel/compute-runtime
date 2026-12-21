@@ -53,6 +53,7 @@ class CommandQueue : public BaseObject<_cl_command_queue> {
 
     bool isProfilingEnabled() const { return this->profilingEnabled; }
     bool isOutOfOrder() const;
+    bool isEventCacheFlushDeferralEnabled() const { return this->eventCacheFlushDeferralEnabled; }
     bool isPerfCountersEnabled() const { return this->perfCountersEnabled; }
     bool setPerfCountersEnabled();
     PerformanceCounters *getPerfCounters();
@@ -144,6 +145,7 @@ class CommandQueue : public BaseObject<_cl_command_queue> {
     const bool externalHandle;
     bool perfCountersEnabled = false;
     const bool profilingEnabled;
+    const bool eventCacheFlushDeferralEnabled;
 
     ze_command_list_handle_t cmdListHandle = nullptr;
 };
