@@ -71,6 +71,7 @@ struct CapsCri : CapsXe3pCore {
 };
 struct CapsNvlP : CapsXe3pCore {
     static constexpr uint64_t forcedSharedSystemPatIndex = 19u;
+    static constexpr uint64_t forcedSystemMemoryPatIndex = 19u;
 
     static constexpr uint32_t maxNumSamplers = 16u;
     static constexpr uint32_t rtasFormat = 3u;
@@ -79,7 +80,9 @@ struct CapsNvlP : CapsXe3pCore {
     static constexpr bool preImageReadFlushRequired = true;
     static constexpr bool rayTracingSupported = true;
 };
-struct CapsNvlPA0 : CapsNvlP {};
+struct CapsNvlPA0 : CapsNvlP {
+    static constexpr bool appTransientCoherentPatRequired = true;
+};
 struct CapsNvlPB0 : CapsNvlP {
     static constexpr uint64_t forcedSharedSystemPatIndex = 2u;
 

@@ -16,6 +16,7 @@ namespace NEO {
 
 #define NEO_CAP_FIELDS(NEO_COPY_CAP_FUNC)                                        \
     NEO_COPY_CAP_FUNC(forcedSharedSystemPatIndex)                                \
+    NEO_COPY_CAP_FUNC(forcedSystemMemoryPatIndex)                                \
                                                                                  \
     NEO_COPY_CAP_FUNC(blockScaledSystolicDotProductInputTypes)                   \
     NEO_COPY_CAP_FUNC(blockScaledSystolicDotProductOutputTypes)                  \
@@ -43,6 +44,7 @@ namespace NEO {
     NEO_COPY_CAP_FUNC(svmCpuAlignment)                                           \
                                                                                  \
     NEO_COPY_CAP_FUNC(adjustWalkOrderAvailable)                                  \
+    NEO_COPY_CAP_FUNC(appTransientCoherentPatRequired)                           \
     NEO_COPY_CAP_FUNC(auxSurfaceModeOverrideRequired)                            \
     NEO_COPY_CAP_FUNC(availableSemaphore64)                                      \
     NEO_COPY_CAP_FUNC(bcsSplitAggregatedModeEnabled)                             \

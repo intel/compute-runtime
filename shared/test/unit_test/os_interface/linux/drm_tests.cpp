@@ -39,7 +39,6 @@
 #include "shared/test/common/mocks/linux/mock_os_context_linux.h"
 #include "shared/test/common/mocks/mock_execution_environment.h"
 #include "shared/test/common/mocks/mock_product_helper.h"
-#include "shared/test/common/mocks/mock_release_helper.h"
 #include "shared/test/common/os_interface/linux/drm_mock_memory_info.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
 #include "shared/test/common/test_macros/hw_test.h"
@@ -3087,10 +3086,6 @@ struct DrmSharedSystemUsmByDefaultTest : public ::testing::Test {
         productHelper->useSharedSystemUsmResult = true;
         rootDeviceEnvironment.productHelper = std::move(productHelper);
 
-        auto releaseHelper = std::make_unique<MockReleaseHelper>();
-        mockReleaseHelper = releaseHelper.get();
-        rootDeviceEnvironment.releaseHelper = std::move(releaseHelper);
-
         hardwareInfo = rootDeviceEnvironment.getMutableHardwareInfo();
         hardwareInfo->capabilityTable.gpuAddressSpace = maxNBitValue(48);
         hardwareInfo->capabilityTable.sharedSystemMemCapabilities = sharedSystemMemCapabilities;
@@ -3102,12 +3097,11 @@ struct DrmSharedSystemUsmByDefaultTest : public ::testing::Test {
     DebugManagerStateRestore restore;
     std::unique_ptr<MockExecutionEnvironment> executionEnvironment;
     std::unique_ptr<DrmMock> drm;
-    MockReleaseHelper *mockReleaseHelper = nullptr;
     HardwareInfo *hardwareInfo = nullptr;
 };
 
 TEST_F(DrmSharedSystemUsmByDefaultTest, givenProductUsingSharedSystemUsmWhenAppTransientCoherentPatIsNotRequiredThenSharedSystemUsmIsEnabled) {
-    mockReleaseHelper->isAppTransientCoherentPatRequiredResult = false;
+    hardwareInfo->caps.appTransientCoherentPatRequired = false;
 
     drm->adjustSharedSystemMemCapabilities();
 
@@ -3118,7 +3112,7 @@ TEST_F(DrmSharedSystemUsmByDefaultTest, givenProductUsingSharedSystemUsmWhenAppT
 
 TEST_F(DrmSharedSystemUsmByDefaultTest, givenProductUsingSharedSystemUsmWhenAppTransientCoherentPatIsRequiredThenSharedSystemUsmIsDisabledAndDebugMessageIsPrinted) {
     debugManager.flags.PrintDebugMessages.set(1);
-    mockReleaseHelper->isAppTransientCoherentPatRequiredResult = true;
+    hardwareInfo->caps.appTransientCoherentPatRequired = true;
 
     StreamCapture capture;
     capture.captureStderr();
@@ -3133,7 +3127,7 @@ TEST_F(DrmSharedSystemUsmByDefaultTest, givenProductUsingSharedSystemUsmWhenAppT
 
 TEST_F(DrmSharedSystemUsmByDefaultTest, givenAppTransientCoherentPatRequiredWhenEnableSharedSystemUsmSupportIsSetThenSharedSystemUsmIsEnabled) {
     debugManager.flags.EnableSharedSystemUsmSupport.set(1);
-    mockReleaseHelper->isAppTransientCoherentPatRequiredResult = true;
+    hardwareInfo->caps.appTransientCoherentPatRequired = true;
 
     drm->adjustSharedSystemMemCapabilities();
 
@@ -3150,27 +3144,21 @@ TEST_F(DrmUserptrPatIndexTest, givenSharedSystemPatIndexUsedForUserptrWhenOverri
     EXPECT_EQ(2u, drm->overrideUserptrPatIndex(5u));
 }
 
-TEST_F(DrmUserptrPatIndexTest, givenSharedSystemPatIndexNotUsedForUserptrWhenOverridingUserptrPatIndexThenSystemMemoryPatIndexOverrideIsReturned) {
+TEST_F(DrmUserptrPatIndexTest, givenSharedSystemPatIndexNotUsedForUserptrWhenOverridingUserptrPatIndexThenForcedSystemMemoryPatIndexIsReturned) {
     hardwareInfo->caps.forcedSharedSystemPatIndex = 2u;
+    hardwareInfo->caps.forcedSystemMemoryPatIndex = 19u;
     hardwareInfo->caps.sharedSystemPatIndexUsedForUserptr = false;
-
-    EXPECT_EQ(mockReleaseHelper->overrideSystemMemoryPatIndex(5u), drm->overrideUserptrPatIndex(5u));
-}
-
-TEST_F(DrmUserptrPatIndexTest, givenSharedSystemPatIndexUsedForUserptrAndEnableOverrideToPat19ForSystemMemorySetWhenOverridingUserptrPatIndexThenSystemMemoryPatIndexOverrideIsReturned) {
-    debugManager.flags.EnableOverrideToPat19ForSystemMemory.set(1);
-    hardwareInfo->caps.forcedSharedSystemPatIndex = 2u;
-    hardwareInfo->caps.sharedSystemPatIndexUsedForUserptr = true;
 
     EXPECT_EQ(19u, drm->overrideUserptrPatIndex(5u));
 }
 
-TEST_F(DrmUserptrPatIndexTest, givenSharedSystemPatIndexUsedForUserptrAndDisable2WayCoherencyOverrideSetWhenOverridingUserptrPatIndexThenSystemMemoryPatIndexOverrideIsReturned) {
+TEST_F(DrmUserptrPatIndexTest, givenSharedSystemPatIndexUsedForUserptrAndSystemMemoryPatDebugFlagsSetWhenOverridingUserptrPatIndexThenForcedSharedSystemPatIndexIsReturned) {
+    debugManager.flags.EnableOverrideToPat19ForSystemMemory.set(1);
     debugManager.flags.Disable2WayCoherencyOverride.set(true);
     hardwareInfo->caps.forcedSharedSystemPatIndex = 2u;
     hardwareInfo->caps.sharedSystemPatIndexUsedForUserptr = true;
 
-    EXPECT_EQ(mockReleaseHelper->overrideSystemMemoryPatIndex(5u), drm->overrideUserptrPatIndex(5u));
+    EXPECT_EQ(2u, drm->overrideUserptrPatIndex(5u));
 }
 
 TEST_F(DrmUserptrPatIndexTest, givenSharedSystemPatIndexUsedForUserptrAndOverrideSharedSystemPatIndexSetWhenOverridingUserptrPatIndexThenOverriddenSharedSystemPatIndexIsReturned) {
@@ -3181,12 +3169,31 @@ TEST_F(DrmUserptrPatIndexTest, givenSharedSystemPatIndexUsedForUserptrAndOverrid
     EXPECT_EQ(9u, drm->overrideUserptrPatIndex(5u));
 }
 
-TEST_F(DrmUserptrPatIndexTest, givenSharedSystemPatIndexNotUsedForUserptrAndOverrideSharedSystemPatIndexSetWhenOverridingUserptrPatIndexThenSystemMemoryPatIndexOverrideIsReturned) {
+TEST_F(DrmUserptrPatIndexTest, givenSharedSystemPatIndexNotUsedForUserptrAndOverrideSharedSystemPatIndexSetWhenOverridingUserptrPatIndexThenPatIndexIsNotChanged) {
     debugManager.flags.OverrideSharedSystemPatIndex.set(9);
     hardwareInfo->caps.forcedSharedSystemPatIndex = 2u;
+    hardwareInfo->caps.forcedSystemMemoryPatIndex = std::nullopt;
     hardwareInfo->caps.sharedSystemPatIndexUsedForUserptr = false;
 
-    EXPECT_EQ(mockReleaseHelper->overrideSystemMemoryPatIndex(5u), drm->overrideUserptrPatIndex(5u));
+    EXPECT_EQ(5u, drm->overrideUserptrPatIndex(5u));
+}
+
+TEST_F(DrmUserptrPatIndexTest, givenForcedSystemMemoryPatIndexInCapsWhenOverridingSystemMemoryPatIndexThenForcedPatIndexIsReturned) {
+    hardwareInfo->caps.forcedSystemMemoryPatIndex = 19u;
+    EXPECT_EQ(19u, drm->overrideSystemMemoryPatIndex(5u));
+
+    hardwareInfo->caps.forcedSystemMemoryPatIndex = std::nullopt;
+    EXPECT_EQ(5u, drm->overrideSystemMemoryPatIndex(5u));
+}
+
+TEST_F(DrmUserptrPatIndexTest, givenEnableOverrideToPat19ForSystemMemorySetWhenOverridingSystemMemoryPatIndexThenDebugFlagTakesPrecedenceOverCaps) {
+    hardwareInfo->caps.forcedSystemMemoryPatIndex = 7u;
+
+    debugManager.flags.EnableOverrideToPat19ForSystemMemory.set(1);
+    EXPECT_EQ(19u, drm->overrideSystemMemoryPatIndex(5u));
+
+    debugManager.flags.EnableOverrideToPat19ForSystemMemory.set(0);
+    EXPECT_EQ(5u, drm->overrideSystemMemoryPatIndex(5u));
 }
 
 using DrmHwTest = ::testing::Test;

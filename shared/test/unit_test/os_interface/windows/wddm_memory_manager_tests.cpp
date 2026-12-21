@@ -40,7 +40,6 @@
 #include "shared/test/common/mocks/mock_memory_operations_handler.h"
 #include "shared/test/common/mocks/mock_os_context_win.h"
 #include "shared/test/common/mocks/mock_product_helper.h"
-#include "shared/test/common/mocks/mock_release_helper.h"
 #include "shared/test/common/mocks/windows/mock_shared_section.h"
 #include "shared/test/common/mocks/windows/mock_wddm_allocation.h"
 #include "shared/test/common/os_interface/windows/mock_pdh_interface.h"
@@ -1479,9 +1478,8 @@ TEST_F(WddmMemoryManagerSimpleTest, givenAllocateGraphicsMemoryForNonSvmHostPtrI
     EXPECT_EQ(1u, allocation->getAllocationOffset());
 
     const auto &hwInfo = *rootDeviceEnvironment->getHardwareInfo();
-    const auto &releaseHelper = rootDeviceEnvironment->getReleaseHelper();
     auto expectedUsage = GmmResourceUsageType::oclSystemMemoryBuffer;
-    if (releaseHelper.isAppTransientCoherentPatRequired()) {
+    if (CacheSettingsHelper::isAppTransientCoherentPatRequired(hwInfo)) {
         expectedUsage = GmmResourceUsageType::oclSystemMemoryBufferCachelineMisaligned;
     } else if (hwInfo.caps.misalignedUserPtr2WayCoherent) {
         expectedUsage = GmmResourceUsageType::hwContext;
@@ -1492,9 +1490,7 @@ TEST_F(WddmMemoryManagerSimpleTest, givenAllocateGraphicsMemoryForNonSvmHostPtrI
 }
 
 TEST_F(WddmMemoryManagerSimpleTest, givenAppTransientCoherentPatRequiredWhenImportedMisalignedHostPtrSpansMoreThanTwoPagesThenOnlyFirstAndLastPageAreUncachedAndGpuVaIsInStandardHeap) {
-    auto releaseHelper = std::make_unique<MockReleaseHelper>();
-    releaseHelper->isAppTransientCoherentPatRequiredResult = true;
-    rootDeviceEnvironment->releaseHelper = std::move(releaseHelper);
+    rootDeviceEnvironment->getMutableHardwareInfo()->caps.appTransientCoherentPatRequired = true;
     memoryManager.reset(new MockWddmMemoryManager(false, false, executionEnvironment));
 
     auto alignedPtr = reinterpret_cast<uint8_t *>(0x100000);
@@ -1524,9 +1520,7 @@ TEST_F(WddmMemoryManagerSimpleTest, givenAppTransientCoherentPatRequiredWhenImpo
 }
 
 TEST_F(WddmMemoryManagerSimpleTest, givenImportedMisalignedHostPtrSplitIntoPagesWhenGpuVaReservationFailsThenNullptrIsReturned) {
-    auto releaseHelper = std::make_unique<MockReleaseHelper>();
-    releaseHelper->isAppTransientCoherentPatRequiredResult = true;
-    rootDeviceEnvironment->releaseHelper = std::move(releaseHelper);
+    rootDeviceEnvironment->getMutableHardwareInfo()->caps.appTransientCoherentPatRequired = true;
     memoryManager.reset(new MockWddmMemoryManager(false, false, executionEnvironment));
     wddm->failReserveGpuVirtualAddress = true;
 
@@ -1541,9 +1535,7 @@ TEST_F(WddmMemoryManagerSimpleTest, givenImportedMisalignedHostPtrSplitIntoPages
 }
 
 TEST_F(WddmMemoryManagerSimpleTest, givenAppTransientCoherentPatRequiredWhenImportedMisalignedHostPtrSpansTwoPagesThenWholeAllocationIsUncached) {
-    auto releaseHelper = std::make_unique<MockReleaseHelper>();
-    releaseHelper->isAppTransientCoherentPatRequiredResult = true;
-    rootDeviceEnvironment->releaseHelper = std::move(releaseHelper);
+    rootDeviceEnvironment->getMutableHardwareInfo()->caps.appTransientCoherentPatRequired = true;
     memoryManager.reset(new MockWddmMemoryManager(false, false, executionEnvironment));
 
     AllocationData allocationData;
@@ -1560,9 +1552,7 @@ TEST_F(WddmMemoryManagerSimpleTest, givenAppTransientCoherentPatRequiredWhenImpo
 }
 
 TEST_F(WddmMemoryManagerSimpleTest, givenAppTransientCoherentPatRequiredWhenImportedHostPtrIsCachelineAlignedThenWholeAllocationIsCached) {
-    auto releaseHelper = std::make_unique<MockReleaseHelper>();
-    releaseHelper->isAppTransientCoherentPatRequiredResult = true;
-    rootDeviceEnvironment->releaseHelper = std::move(releaseHelper);
+    rootDeviceEnvironment->getMutableHardwareInfo()->caps.appTransientCoherentPatRequired = true;
     memoryManager.reset(new MockWddmMemoryManager(false, false, executionEnvironment));
 
     AllocationData allocationData;
@@ -1579,9 +1569,7 @@ TEST_F(WddmMemoryManagerSimpleTest, givenAppTransientCoherentPatRequiredWhenImpo
 }
 
 TEST_F(WddmMemoryManagerSimpleTest, givenAppTransientCoherentPatRequiredWhenMisalignedHostPtrDestinationIsNotImportedThenWholeAllocationIsUncached) {
-    auto releaseHelper = std::make_unique<MockReleaseHelper>();
-    releaseHelper->isAppTransientCoherentPatRequiredResult = true;
-    rootDeviceEnvironment->releaseHelper = std::move(releaseHelper);
+    rootDeviceEnvironment->getMutableHardwareInfo()->caps.appTransientCoherentPatRequired = true;
     memoryManager.reset(new MockWddmMemoryManager(false, false, executionEnvironment));
 
     AllocationData allocationData;

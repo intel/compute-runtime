@@ -15,6 +15,7 @@ namespace NEO {
 
 struct Caps {
     std::optional<uint64_t> forcedSharedSystemPatIndex;
+    std::optional<uint64_t> forcedSystemMemoryPatIndex;
 
     uint32_t blockScaledSystolicDotProductInputTypes = 0u;
     uint32_t blockScaledSystolicDotProductOutputTypes = 0u;
@@ -42,6 +43,7 @@ struct Caps {
     size_t svmCpuAlignment = 0u;
 
     bool adjustWalkOrderAvailable = false;
+    bool appTransientCoherentPatRequired = false;
     bool auxSurfaceModeOverrideRequired = false;
     bool availableSemaphore64 = false;
     bool bcsSplitAggregatedModeEnabled = false;

@@ -225,7 +225,7 @@ GraphicsAllocation *OsAgnosticMemoryManager::allocateGraphicsMemoryForNonSvmHost
     memoryAllocation->sizeToFree = gpuRangeSize;
     memoryAllocation->setAllocationOffset(offsetInPage);
     const auto &rootDeviceEnvironment = *this->executionEnvironment.rootDeviceEnvironments[allocationData.rootDeviceIndex];
-    const auto usageType = CacheSettingsHelper::getGmmUsageTypeForUserPtr(allocationData.flags.flushL3, allocationData.hostPtr, allocationData.size, *rootDeviceEnvironment.getHardwareInfo(), rootDeviceEnvironment.getReleaseHelper());
+    const auto usageType = CacheSettingsHelper::getGmmUsageTypeForUserPtr(allocationData.flags.flushL3, allocationData.hostPtr, allocationData.size, *rootDeviceEnvironment.getHardwareInfo());
     memoryAllocation->setDefaultGmm(rootDeviceEnvironment.getGmmHelper()->createBufferGmm(usageType, userPtrCpuCacheable, systemMemoryPlacement, allocationData.size));
 
     return memoryAllocation;

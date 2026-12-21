@@ -25,6 +25,7 @@ TEST(CapsGen12LpTest, givenTglReleaseWhenMaterializingCapsThenCapabilitiesAreCor
     constexpr auto capsTgl = materializeCaps<CapsTgl>();
 
     EXPECT_FALSE(capsTgl.forcedSharedSystemPatIndex.has_value());
+    EXPECT_FALSE(capsTgl.forcedSystemMemoryPatIndex.has_value());
     EXPECT_EQ(0u, capsTgl.blockScaledSystolicDotProductInputTypes);
     EXPECT_EQ(0u, capsTgl.blockScaledSystolicDotProductOutputTypes);
     EXPECT_EQ(64u, capsTgl.cacheLineSize);
@@ -49,6 +50,7 @@ TEST(CapsGen12LpTest, givenTglReleaseWhenMaterializingCapsThenCapabilitiesAreCor
     EXPECT_EQ(2048u, capsTgl.max3dImageWidthOrHeight);
     EXPECT_EQ(MemoryConstants::pageSize2M, capsTgl.svmCpuAlignment);
     EXPECT_FALSE(capsTgl.adjustWalkOrderAvailable);
+    EXPECT_FALSE(capsTgl.appTransientCoherentPatRequired);
     EXPECT_FALSE(capsTgl.auxSurfaceModeOverrideRequired);
     EXPECT_FALSE(capsTgl.availableSemaphore64);
     EXPECT_FALSE(capsTgl.bcsSplitAggregatedModeEnabled);
@@ -110,6 +112,7 @@ TEST(CapsGen12LpTest, givenRklReleaseWhenMaterializingCapsThenCapabilitiesAreCor
     constexpr auto capsRkl = materializeCaps<CapsRkl>();
 
     EXPECT_FALSE(capsRkl.forcedSharedSystemPatIndex.has_value());
+    EXPECT_FALSE(capsRkl.forcedSystemMemoryPatIndex.has_value());
     EXPECT_EQ(0u, capsRkl.blockScaledSystolicDotProductInputTypes);
     EXPECT_EQ(0u, capsRkl.blockScaledSystolicDotProductOutputTypes);
     EXPECT_EQ(64u, capsRkl.cacheLineSize);
@@ -134,6 +137,7 @@ TEST(CapsGen12LpTest, givenRklReleaseWhenMaterializingCapsThenCapabilitiesAreCor
     EXPECT_EQ(2048u, capsRkl.max3dImageWidthOrHeight);
     EXPECT_EQ(MemoryConstants::pageSize2M, capsRkl.svmCpuAlignment);
     EXPECT_FALSE(capsRkl.adjustWalkOrderAvailable);
+    EXPECT_FALSE(capsRkl.appTransientCoherentPatRequired);
     EXPECT_FALSE(capsRkl.auxSurfaceModeOverrideRequired);
     EXPECT_FALSE(capsRkl.availableSemaphore64);
     EXPECT_FALSE(capsRkl.bcsSplitAggregatedModeEnabled);
@@ -195,6 +199,7 @@ TEST(CapsGen12LpTest, givenAdlSReleaseWhenMaterializingCapsThenCapabilitiesAreCo
     constexpr auto capsAdlS = materializeCaps<CapsAdlS>();
 
     EXPECT_FALSE(capsAdlS.forcedSharedSystemPatIndex.has_value());
+    EXPECT_FALSE(capsAdlS.forcedSystemMemoryPatIndex.has_value());
     EXPECT_EQ(0u, capsAdlS.blockScaledSystolicDotProductInputTypes);
     EXPECT_EQ(0u, capsAdlS.blockScaledSystolicDotProductOutputTypes);
     EXPECT_EQ(64u, capsAdlS.cacheLineSize);
@@ -219,6 +224,7 @@ TEST(CapsGen12LpTest, givenAdlSReleaseWhenMaterializingCapsThenCapabilitiesAreCo
     EXPECT_EQ(2048u, capsAdlS.max3dImageWidthOrHeight);
     EXPECT_EQ(MemoryConstants::pageSize2M, capsAdlS.svmCpuAlignment);
     EXPECT_FALSE(capsAdlS.adjustWalkOrderAvailable);
+    EXPECT_FALSE(capsAdlS.appTransientCoherentPatRequired);
     EXPECT_FALSE(capsAdlS.auxSurfaceModeOverrideRequired);
     EXPECT_FALSE(capsAdlS.availableSemaphore64);
     EXPECT_FALSE(capsAdlS.bcsSplitAggregatedModeEnabled);
@@ -280,6 +286,7 @@ TEST(CapsGen12LpTest, givenAdlPReleaseWhenMaterializingCapsThenCapabilitiesAreCo
     constexpr auto capsAdlP = materializeCaps<CapsAdlP>();
 
     EXPECT_FALSE(capsAdlP.forcedSharedSystemPatIndex.has_value());
+    EXPECT_FALSE(capsAdlP.forcedSystemMemoryPatIndex.has_value());
     EXPECT_EQ(0u, capsAdlP.blockScaledSystolicDotProductInputTypes);
     EXPECT_EQ(0u, capsAdlP.blockScaledSystolicDotProductOutputTypes);
     EXPECT_EQ(64u, capsAdlP.cacheLineSize);
@@ -304,6 +311,7 @@ TEST(CapsGen12LpTest, givenAdlPReleaseWhenMaterializingCapsThenCapabilitiesAreCo
     EXPECT_EQ(2048u, capsAdlP.max3dImageWidthOrHeight);
     EXPECT_EQ(MemoryConstants::pageSize2M, capsAdlP.svmCpuAlignment);
     EXPECT_FALSE(capsAdlP.adjustWalkOrderAvailable);
+    EXPECT_FALSE(capsAdlP.appTransientCoherentPatRequired);
     EXPECT_FALSE(capsAdlP.auxSurfaceModeOverrideRequired);
     EXPECT_FALSE(capsAdlP.availableSemaphore64);
     EXPECT_FALSE(capsAdlP.bcsSplitAggregatedModeEnabled);
@@ -365,6 +373,7 @@ TEST(CapsGen12LpTest, givenAdlNReleaseWhenMaterializingCapsThenCapabilitiesAreCo
     constexpr auto capsAdlN = materializeCaps<CapsAdlN>();
 
     EXPECT_FALSE(capsAdlN.forcedSharedSystemPatIndex.has_value());
+    EXPECT_FALSE(capsAdlN.forcedSystemMemoryPatIndex.has_value());
     EXPECT_EQ(0u, capsAdlN.blockScaledSystolicDotProductInputTypes);
     EXPECT_EQ(0u, capsAdlN.blockScaledSystolicDotProductOutputTypes);
     EXPECT_EQ(64u, capsAdlN.cacheLineSize);
@@ -389,6 +398,7 @@ TEST(CapsGen12LpTest, givenAdlNReleaseWhenMaterializingCapsThenCapabilitiesAreCo
     EXPECT_EQ(2048u, capsAdlN.max3dImageWidthOrHeight);
     EXPECT_EQ(MemoryConstants::pageSize2M, capsAdlN.svmCpuAlignment);
     EXPECT_FALSE(capsAdlN.adjustWalkOrderAvailable);
+    EXPECT_FALSE(capsAdlN.appTransientCoherentPatRequired);
     EXPECT_FALSE(capsAdlN.auxSurfaceModeOverrideRequired);
     EXPECT_FALSE(capsAdlN.availableSemaphore64);
     EXPECT_FALSE(capsAdlN.bcsSplitAggregatedModeEnabled);
@@ -450,6 +460,7 @@ TEST(CapsGen12LpTest, givenDg1ReleaseWhenMaterializingCapsThenCapabilitiesAreCor
     constexpr auto capsDg1 = materializeCaps<CapsDg1>();
 
     EXPECT_FALSE(capsDg1.forcedSharedSystemPatIndex.has_value());
+    EXPECT_FALSE(capsDg1.forcedSystemMemoryPatIndex.has_value());
     EXPECT_EQ(0u, capsDg1.blockScaledSystolicDotProductInputTypes);
     EXPECT_EQ(0u, capsDg1.blockScaledSystolicDotProductOutputTypes);
     EXPECT_EQ(64u, capsDg1.cacheLineSize);
@@ -474,6 +485,7 @@ TEST(CapsGen12LpTest, givenDg1ReleaseWhenMaterializingCapsThenCapabilitiesAreCor
     EXPECT_EQ(2048u, capsDg1.max3dImageWidthOrHeight);
     EXPECT_EQ(MemoryConstants::pageSize2M, capsDg1.svmCpuAlignment);
     EXPECT_FALSE(capsDg1.adjustWalkOrderAvailable);
+    EXPECT_FALSE(capsDg1.appTransientCoherentPatRequired);
     EXPECT_FALSE(capsDg1.auxSurfaceModeOverrideRequired);
     EXPECT_FALSE(capsDg1.availableSemaphore64);
     EXPECT_FALSE(capsDg1.bcsSplitAggregatedModeEnabled);

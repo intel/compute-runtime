@@ -715,11 +715,10 @@ GraphicsAllocation *WddmMemoryManager::allocateGraphicsMemoryForNonSvmHostPtr(co
 
     auto &rootDeviceEnvironment = *executionEnvironment.rootDeviceEnvironments[allocationData.rootDeviceIndex];
     auto &productHelper = rootDeviceEnvironment.getHelper<ProductHelper>();
-    auto &releaseHelper = rootDeviceEnvironment.getReleaseHelper();
     const auto &hwInfo = *rootDeviceEnvironment.getHardwareInfo();
 
     auto alignedPtr = alignDown(allocationData.hostPtr, MemoryConstants::pageSize);
-    auto usageType = CacheSettingsHelper::getGmmUsageTypeForUserPtr(allocationData.flags.flushL3, allocationData.hostPtr, allocationData.size, hwInfo, releaseHelper);
+    auto usageType = CacheSettingsHelper::getGmmUsageTypeForUserPtr(allocationData.flags.flushL3, allocationData.hostPtr, allocationData.size, hwInfo);
     // Only the first and last page can share a cacheline with memory outside the buffer.
     // Imported host pointers are mapped once, so only they can afford the extra mappings.
     const bool mapInnerPagesCached = allocationData.flags.isImportedHostPtr && CacheSettingsHelper::isUncachedType(usageType) && alignedSize > 2 * MemoryConstants::pageSize;
@@ -749,7 +748,7 @@ GraphicsAllocation *WddmMemoryManager::allocateGraphicsMemoryForNonSvmHostPtr(co
     if (mapInnerPagesCached) {
         auto innerPtr = ptrOffset(alignedPtr, MemoryConstants::pageSize);
         auto innerSize = alignedSize - 2 * MemoryConstants::pageSize;
-        auto innerUsageType = CacheSettingsHelper::getGmmUsageTypeForUserPtr(allocationData.flags.flushL3, innerPtr, innerSize, hwInfo, releaseHelper);
+        auto innerUsageType = CacheSettingsHelper::getGmmUsageTypeForUserPtr(allocationData.flags.flushL3, innerPtr, innerSize, hwInfo);
         wddmAllocation->setGmm(createGmm(alignedPtr, MemoryConstants::pageSize, usageType), 0u);
         wddmAllocation->setGmm(createGmm(innerPtr, innerSize, innerUsageType), 1u);
         wddmAllocation->setGmm(createGmm(ptrOffset(innerPtr, innerSize), MemoryConstants::pageSize, usageType), 2u);

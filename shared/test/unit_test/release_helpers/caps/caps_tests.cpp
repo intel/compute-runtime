@@ -38,6 +38,7 @@ TEST(CapsSetupTest, givenEveryEnabledProductConfigWhenSettingUpCapsThenHwInfoIsI
         auto expectedCaps = resolveCaps(deviceAotInfo.aotConfig);
         ASSERT_TRUE(expectedCaps.has_value());
         EXPECT_EQ(expectedCaps->forcedSharedSystemPatIndex, hwInfo.caps.forcedSharedSystemPatIndex);
+        EXPECT_EQ(expectedCaps->forcedSystemMemoryPatIndex, hwInfo.caps.forcedSystemMemoryPatIndex);
         EXPECT_EQ(expectedCaps->blockScaledSystolicDotProductInputTypes, hwInfo.caps.blockScaledSystolicDotProductInputTypes);
         EXPECT_EQ(expectedCaps->blockScaledSystolicDotProductOutputTypes, hwInfo.caps.blockScaledSystolicDotProductOutputTypes);
         EXPECT_EQ(expectedCaps->cacheLineSize, hwInfo.caps.cacheLineSize);
@@ -62,6 +63,7 @@ TEST(CapsSetupTest, givenEveryEnabledProductConfigWhenSettingUpCapsThenHwInfoIsI
         EXPECT_EQ(expectedCaps->max3dImageWidthOrHeight, hwInfo.caps.max3dImageWidthOrHeight);
         EXPECT_EQ(expectedCaps->svmCpuAlignment, hwInfo.caps.svmCpuAlignment);
         EXPECT_EQ(expectedCaps->adjustWalkOrderAvailable, hwInfo.caps.adjustWalkOrderAvailable);
+        EXPECT_EQ(expectedCaps->appTransientCoherentPatRequired, hwInfo.caps.appTransientCoherentPatRequired);
         EXPECT_EQ(expectedCaps->auxSurfaceModeOverrideRequired, hwInfo.caps.auxSurfaceModeOverrideRequired);
         EXPECT_EQ(expectedCaps->availableSemaphore64, hwInfo.caps.availableSemaphore64);
         EXPECT_EQ(expectedCaps->bcsSplitAggregatedModeEnabled, hwInfo.caps.bcsSplitAggregatedModeEnabled);
@@ -134,6 +136,7 @@ TEST(CapsTest, givenDefaultCapsThenValuesAreCorrect) {
     constexpr Caps caps{};
 
     EXPECT_FALSE(caps.forcedSharedSystemPatIndex.has_value());
+    EXPECT_FALSE(caps.forcedSystemMemoryPatIndex.has_value());
     EXPECT_EQ(0u, caps.blockScaledSystolicDotProductInputTypes);
     EXPECT_EQ(0u, caps.blockScaledSystolicDotProductOutputTypes);
     EXPECT_EQ(0u, caps.cacheLineSize);
@@ -158,6 +161,7 @@ TEST(CapsTest, givenDefaultCapsThenValuesAreCorrect) {
     EXPECT_EQ(0u, caps.max3dImageWidthOrHeight);
     EXPECT_EQ(0u, caps.svmCpuAlignment);
     EXPECT_FALSE(caps.adjustWalkOrderAvailable);
+    EXPECT_FALSE(caps.appTransientCoherentPatRequired);
     EXPECT_FALSE(caps.auxSurfaceModeOverrideRequired);
     EXPECT_FALSE(caps.availableSemaphore64);
     EXPECT_FALSE(caps.bcsSplitAggregatedModeEnabled);

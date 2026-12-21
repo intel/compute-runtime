@@ -50,7 +50,6 @@
 #include "shared/source/os_interface/linux/xe/ioctl_helper_xe.h"
 #include "shared/source/os_interface/os_interface.h"
 #include "shared/source/os_interface/product_helper.h"
-#include "shared/source/release_helpers/release_helper/release_helper.h"
 #include "shared/source/utilities/logger.h"
 
 #include <algorithm>
@@ -745,7 +744,7 @@ GraphicsAllocation *DrmMemoryManager::allocateUSMHostGraphicsMemory(const Alloca
     }
     if (usmHostPtrFragmentsEnabled) {
         const auto &rootDeviceEnvironment = *executionEnvironment.rootDeviceEnvironments[allocationData.rootDeviceIndex];
-        const auto usageType = CacheSettingsHelper::getGmmUsageTypeForUserPtr(true, allocationData.hostPtr, allocationData.size, *rootDeviceEnvironment.getHardwareInfo(), rootDeviceEnvironment.getReleaseHelper());
+        const auto usageType = CacheSettingsHelper::getGmmUsageTypeForUserPtr(true, allocationData.hostPtr, allocationData.size, *rootDeviceEnvironment.getHardwareInfo());
         if (auto userPtrGmm = overrideUserPtrPatIndex(getDrm(allocationData.rootDeviceIndex), usageType, *bo)) {
             gmm = std::move(userPtrGmm);
         }
@@ -946,7 +945,6 @@ GraphicsAllocation *DrmMemoryManager::allocateGraphicsMemoryForNonSvmHostPtr(con
         return nullptr;
     }
     auto rootDeviceEnvironment = executionEnvironment.rootDeviceEnvironments[allocationData.rootDeviceIndex].get();
-    auto &releaseHelper = rootDeviceEnvironment->getReleaseHelper();
     const auto &hwInfo = *rootDeviceEnvironment->getHardwareInfo();
     auto alignedPtr = alignDown(allocationData.hostPtr, MemoryConstants::pageSize);
     auto alignedSize = alignSizeWholePage(allocationData.hostPtr, allocationData.size);
@@ -959,7 +957,7 @@ GraphicsAllocation *DrmMemoryManager::allocateGraphicsMemoryForNonSvmHostPtr(con
         return nullptr;
     }
 
-    const auto usageType = CacheSettingsHelper::getGmmUsageTypeForUserPtr(allocationData.flags.flushL3, allocationData.hostPtr, allocationData.size, hwInfo, releaseHelper);
+    const auto usageType = CacheSettingsHelper::getGmmUsageTypeForUserPtr(allocationData.flags.flushL3, allocationData.hostPtr, allocationData.size, hwInfo);
     auto gmm = getDrm(rootDeviceIndex).createBufferGmm(usageType, userPtrCpuCacheable, userPtrSystemMemory, realAllocationSize);
     const auto patIndex = static_cast<uint32_t>(getUserPtrPatIndex(getDrm(rootDeviceIndex), *gmm));
 
@@ -2860,7 +2858,7 @@ AllocationStatus DrmMemoryManager::populateOsHandles(OsHandleStorage &handleStor
             osHandle->bo->setAsReadOnly(handleStorage.fragmentStorageData[i].readOnly);
             if (usmHostPtrFragmentsEnabled && handleStorage.fragmentStorageData[i].partiallyCoveredByAllocation) {
                 const auto &rootDeviceEnvironment = *executionEnvironment.rootDeviceEnvironments[rootDeviceIndex];
-                const auto usageType = CacheSettingsHelper::getGmmUsageTypeForCachelineMisalignedUserPtr(*rootDeviceEnvironment.getHardwareInfo(), rootDeviceEnvironment.getReleaseHelper());
+                const auto usageType = CacheSettingsHelper::getGmmUsageTypeForCachelineMisalignedUserPtr(*rootDeviceEnvironment.getHardwareInfo());
                 overrideUserPtrPatIndex(getDrm(rootDeviceIndex), usageType, *osHandle->bo);
             }
 

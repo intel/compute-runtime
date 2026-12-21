@@ -9,6 +9,7 @@
 #include "shared/source/direct_submission/linux/drm_direct_submission.h"
 #include "shared/source/execution_environment/execution_environment.h"
 #include "shared/source/execution_environment/root_device_environment.h"
+#include "shared/source/gmm_helper/cache_settings_helper.h"
 #include "shared/source/gmm_helper/gmm.h"
 #include "shared/source/gmm_helper/gmm_resource_usage_type.h"
 #include "shared/source/gmm_helper/resource_info.h"
@@ -21,7 +22,6 @@
 #include "shared/source/os_interface/linux/os_context_linux.h"
 #include "shared/source/os_interface/os_interface.h"
 #include "shared/source/os_interface/product_helper.h"
-#include "shared/source/release_helpers/release_helper/release_helper.h"
 #include "shared/source/utilities/tag_allocator.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/engine_descriptor_helper.h"
@@ -1344,10 +1344,9 @@ HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenPatIndexProgrammingEnabledWhen
     csr->setupContext(*osContext);
 
     auto &productHelper = executionEnvironment->rootDeviceEnvironments[0]->getHelper<ProductHelper>();
-    auto &releaseHelper = executionEnvironment->rootDeviceEnvironments[0]->getReleaseHelper();
     const bool usesTwoWayCoherentPat = productHelper.isL3FlushAfterPostSyncSupported() &&
                                        !debugManager.flags.Disable2WayCoherencyOverride.get() &&
-                                       !releaseHelper.isAppTransientCoherentPatRequired();
+                                       !CacheSettingsHelper::isAppTransientCoherentPatRequired(*executionEnvironment->rootDeviceEnvironments[0]->getHardwareInfo());
     const auto expectedGmmPatIndex = usesTwoWayCoherentPat ? MockGmmClientContextBase::MockPatIndex::twoWayCoherent
                                                            : MockGmmClientContextBase::MockPatIndex::cached;
 
@@ -1375,7 +1374,7 @@ HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenPatIndexProgrammingEnabledWhen
     }
 
     auto expectedIndex = productHelper.overridePatIndex(false, static_cast<uint64_t>(expectedGmmPatIndex), allocation.getAllocationType());
-    expectedIndex = releaseHelper.overrideSystemMemoryPatIndex(expectedIndex);
+    expectedIndex = mock->overrideSystemMemoryPatIndex(expectedIndex);
 
     EXPECT_EQ(expectedIndex, mock->getMockIoctlHelper()->receivedVmBindPatIndex.value());
 

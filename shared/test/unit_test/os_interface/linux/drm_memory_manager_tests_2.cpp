@@ -26,7 +26,6 @@
 #include "shared/source/os_interface/linux/drm_memory_operations_handler_bind.h"
 #include "shared/source/os_interface/linux/i915.h"
 #include "shared/source/os_interface/linux/os_context_linux.h"
-#include "shared/source/release_helpers/release_helper/release_helper.h"
 #include "shared/test/common/helpers/engine_descriptor_helper.h"
 #include "shared/test/common/helpers/gtest_helpers.h"
 #include "shared/test/common/helpers/stream_capture.h"
@@ -45,7 +44,6 @@
 #include "shared/test/common/mocks/mock_gmm_resource_info.h"
 #include "shared/test/common/mocks/mock_host_ptr_manager.h"
 #include "shared/test/common/mocks/mock_product_helper.h"
-#include "shared/test/common/mocks/mock_release_helper.h"
 #include "shared/test/common/os_interface/linux/drm_memory_manager_fixture.h"
 #include "shared/test/common/os_interface/linux/drm_mock_cache_info.h"
 #include "shared/test/common/os_interface/linux/drm_mock_memory_info.h"
@@ -146,8 +144,7 @@ uint64_t getDefaultUserPtrPatIndex(DrmMemoryManager &memoryManager, uint32_t roo
 
 uint64_t getCachelineMisalignedUserPtrPatIndex(DrmMemoryManager &memoryManager, uint32_t rootDeviceIndex, AllocationType allocationType) {
     const auto &rootDeviceEnvironment = memoryManager.getDrm(rootDeviceIndex).getRootDeviceEnvironment();
-    const auto &releaseHelper = rootDeviceEnvironment.getReleaseHelper();
-    const auto usageType = CacheSettingsHelper::getGmmUsageTypeForCachelineMisalignedUserPtr(*rootDeviceEnvironment.getHardwareInfo(), releaseHelper);
+    const auto usageType = CacheSettingsHelper::getGmmUsageTypeForCachelineMisalignedUserPtr(*rootDeviceEnvironment.getHardwareInfo());
     if (usageType == GmmResourceUsageType::oclSystemMemoryBuffer) {
         return getDefaultUserPtrPatIndex(memoryManager, rootDeviceIndex, allocationType);
     }
@@ -485,7 +482,7 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerUsmHostPtrFragmentsTests, givenSvmCpuUsmHostA
     ASSERT_NE(nullptr, alloc);
 
     const auto &rootDeviceEnvironment = memoryManager->getDrm(rootDeviceIndex).getRootDeviceEnvironment();
-    const auto expectedUsage = CacheSettingsHelper::getGmmUsageTypeForUserPtr(true, allocationData.hostPtr, allocationData.size, *rootDeviceEnvironment.getHardwareInfo(), rootDeviceEnvironment.getReleaseHelper());
+    const auto expectedUsage = CacheSettingsHelper::getGmmUsageTypeForUserPtr(true, allocationData.hostPtr, allocationData.size, *rootDeviceEnvironment.getHardwareInfo());
     EXPECT_NE(CacheSettingsHelper::getGmmUsageType(AllocationType::svmCpu, false, rootDeviceEnvironment.getProductHelper(), *rootDeviceEnvironment.getHardwareInfo()), expectedUsage);
     ASSERT_NE(nullptr, alloc->getDefaultGmm());
     EXPECT_EQ(expectedUsage, alloc->getDefaultGmm()->getResourceUsageType());
@@ -503,7 +500,7 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerUsmHostPtrFragmentsTests, givenPartiallyCover
         rootDeviceEnvironment->getMutableHardwareInfo()->caps.misalignedUserPtr2WayCoherent = true;
     }
     const auto &rootDeviceEnvironment = memoryManager->getDrm(rootDeviceIndex).getRootDeviceEnvironment();
-    const auto usageType = CacheSettingsHelper::getGmmUsageTypeForCachelineMisalignedUserPtr(*rootDeviceEnvironment.getHardwareInfo(), rootDeviceEnvironment.getReleaseHelper());
+    const auto usageType = CacheSettingsHelper::getGmmUsageTypeForCachelineMisalignedUserPtr(*rootDeviceEnvironment.getHardwareInfo());
     ASSERT_NE(GmmResourceUsageType::oclSystemMemoryBuffer, usageType);
     auto mockClientContext = static_cast<MockGmmClientContextBase *>(rootDeviceEnvironment.getGmmClientContext());
 
@@ -2327,10 +2324,9 @@ TEST_F(DrmMemoryManagerBasic, givenUnalignedHostPtrWithFlushL3RequiredWhenAlloca
     EXPECT_EQ(13u, allocation->getUnderlyingBufferSize());
     EXPECT_EQ(1u, allocation->getAllocationOffset());
     const auto &hwInfo = *executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->getHardwareInfo();
-    auto &releaseHelper = executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->getReleaseHelper();
 
     auto expectedUsage = GmmResourceUsageType::oclSystemMemoryBuffer;
-    if (releaseHelper.isAppTransientCoherentPatRequired()) {
+    if (CacheSettingsHelper::isAppTransientCoherentPatRequired(hwInfo)) {
         expectedUsage = GmmResourceUsageType::oclSystemMemoryBufferCachelineMisaligned;
     } else if (hwInfo.caps.misalignedUserPtr2WayCoherent) {
         expectedUsage = GmmResourceUsageType::hwContext;
@@ -5102,9 +5098,8 @@ TEST_F(DrmAllocationTests, givenL3FlushAfterPostSyncSupportAndAppTransientUsageW
     mockProductHelper->isL3FlushAfterPostSyncSupportedResult = true;
     rootDeviceEnvironment.productHelper = std::move(mockProductHelper);
 
-    auto mockReleaseHelper = std::make_unique<MockReleaseHelper>();
-    mockReleaseHelper->is2WayCoherentPatSupportedResult = true;
-    rootDeviceEnvironment.releaseHelper = std::move(mockReleaseHelper);
+    rootDeviceEnvironment.getMutableHardwareInfo()->caps.appTransientCoherentPatRequired = false;
+    rootDeviceEnvironment.getMutableHardwareInfo()->caps.forcedSystemMemoryPatIndex = std::nullopt;
 
     DrmMock drm(rootDeviceEnvironment);
     drm.vmBindPatIndexProgrammingSupported = true;
@@ -5124,7 +5119,6 @@ HWTEST2_F(DrmAllocationTests, givenPat19OverrideWhenGettingPatThenOnlyCacheableS
     DebugManagerStateRestore restorer;
     auto &rootDeviceEnvironment = *executionEnvironment->rootDeviceEnvironments[0];
     rootDeviceEnvironment.productHelper = std::make_unique<MockProductHelper>();
-    rootDeviceEnvironment.releaseHelper = std::make_unique<MockReleaseHelper>();
 
     DrmMock drm(rootDeviceEnvironment);
     drm.vmBindPatIndexProgrammingSupported = true;
@@ -5180,9 +5174,8 @@ TEST_F(DrmAllocationTests, givenGmmAndMemoryPropertiesWhenGettingPatThenPreserve
     productHelper->isL3FlushAfterPostSyncSupportedResult = true;
     rootDeviceEnvironment.productHelper = std::move(productHelper);
 
-    auto releaseHelper = std::make_unique<MockReleaseHelper>();
-    auto releaseHelperPtr = releaseHelper.get();
-    rootDeviceEnvironment.releaseHelper = std::move(releaseHelper);
+    auto hwInfo = rootDeviceEnvironment.getMutableHardwareInfo();
+    hwInfo->caps.forcedSystemMemoryPatIndex = std::nullopt;
 
     DrmMock drm(rootDeviceEnvironment);
     drm.vmBindPatIndexProgrammingSupported = true;
@@ -5194,7 +5187,7 @@ TEST_F(DrmAllocationTests, givenGmmAndMemoryPropertiesWhenGettingPatThenPreserve
                                      GmmResourceUsageType::oclBuffer, StorageInfo{}, gmmRequirements);
 
     for (const bool supports2WayCoherency : {false, true}) {
-        releaseHelperPtr->isAppTransientCoherentPatRequiredResult = !supports2WayCoherency;
+        hwInfo->caps.appTransientCoherentPatRequired = !supports2WayCoherency;
         for (const bool gmmCacheable : {false, true}) {
             static_cast<MockGmmResourceInfo *>(gmm->gmmResourceInfo.get())->mockResourceCreateParams.Flags.Info.Cacheable = gmmCacheable;
             for (const bool isSystemMemory : {false, true}) {

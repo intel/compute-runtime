@@ -84,7 +84,7 @@ TEST_F(OsAgnosticMemoryManagerBufferGmmTests, givenCachelineMisalignedNonSvmHost
     allocationData.flags.flushL3 = true;
     allocationData.hostPtr = hostMemory;
     allocationData.size = MemoryConstants::cacheLineSize + 1;
-    const auto expectedUsage = CacheSettingsHelper::getGmmUsageTypeForCachelineMisalignedUserPtr(*rootDeviceEnvironment.getHardwareInfo(), rootDeviceEnvironment.getReleaseHelper());
+    const auto expectedUsage = CacheSettingsHelper::getGmmUsageTypeForCachelineMisalignedUserPtr(*rootDeviceEnvironment.getHardwareInfo());
     auto allocation = memoryManager->allocateGraphicsMemoryForNonSvmHostPtr(allocationData);
     expectBufferGmmWithUsage(allocation, true, expectedUsage);
     memoryManager->freeGraphicsMemory(allocation);

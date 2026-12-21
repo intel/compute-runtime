@@ -19,7 +19,6 @@
 #include "shared/test/common/mocks/mock_gfx_partition.h"
 #include "shared/test/common/mocks/mock_gmm_client_context.h"
 #include "shared/test/common/mocks/mock_product_helper.h"
-#include "shared/test/common/mocks/mock_release_helper.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
 #include "shared/test/common/test_macros/hw_test.h"
 #include "shared/test/unit_test/os_interface/linux/drm_memory_manager_local_memory_fixture.h"
@@ -906,9 +905,8 @@ TEST_F(DrmMemoryManagerUsmHostImportGmmTest, givenL3FlushAfterPostSyncSupportedW
     auto mockProductHelper = std::make_unique<MockProductHelper>();
     mockProductHelper->isL3FlushAfterPostSyncSupportedResult = true;
     rootDeviceEnvironment.productHelper = std::move(mockProductHelper);
-    auto mockReleaseHelper = std::make_unique<MockReleaseHelper>();
-    mockReleaseHelper->isAppTransientCoherentPatRequiredResult = false;
-    rootDeviceEnvironment.releaseHelper = std::move(mockReleaseHelper);
+    rootDeviceEnvironment.getMutableHardwareInfo()->caps.appTransientCoherentPatRequired = false;
+    rootDeviceEnvironment.getMutableHardwareInfo()->caps.forcedSystemMemoryPatIndex = std::nullopt;
 
     for (const auto &[mappedPtr, useMmapObject] : importCases) {
         AllocationProperties properties(rootDeviceIndex, MemoryConstants::pageSize, AllocationType::buffer, 1);

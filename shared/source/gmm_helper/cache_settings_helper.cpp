@@ -15,7 +15,6 @@
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/memory_manager/allocation_type.h"
 #include "shared/source/os_interface/product_helper.h"
-#include "shared/source/release_helpers/release_helper/release_helper.h"
 
 namespace NEO {
 
@@ -147,19 +146,19 @@ GmmResourceUsageType CacheSettingsHelper::getDefaultUsageTypeWithCachingDisabled
 }
 
 // A GPU-written cacheline shared with CPU-owned data needs 2-way coherency, or must bypass GPU caches
-// when the release has only the app-transient coherent PAT.
-GmmResourceUsageType CacheSettingsHelper::getGmmUsageTypeForUserPtr(bool isCacheFlushRequired, const void *userPtr, size_t size, const HardwareInfo &hwInfo, const ReleaseHelper &releaseHelper) {
+// when only the app-transient coherent PAT is available.
+GmmResourceUsageType CacheSettingsHelper::getGmmUsageTypeForUserPtr(bool isCacheFlushRequired, const void *userPtr, size_t size, const HardwareInfo &hwInfo) {
     if (isCacheFlushRequired && !isL3Capable(userPtr, size)) {
-        return getGmmUsageTypeForCachelineMisalignedUserPtr(hwInfo, releaseHelper);
+        return getGmmUsageTypeForCachelineMisalignedUserPtr(hwInfo);
     }
     return GmmResourceUsageType::oclSystemMemoryBuffer;
 }
 
-GmmResourceUsageType CacheSettingsHelper::getGmmUsageTypeForCachelineMisalignedUserPtr(const HardwareInfo &hwInfo, const ReleaseHelper &releaseHelper) {
+GmmResourceUsageType CacheSettingsHelper::getGmmUsageTypeForCachelineMisalignedUserPtr(const HardwareInfo &hwInfo) {
     if (debugManager.flags.Disable2WayCoherencyOverride.get()) {
         return GmmResourceUsageType::oclSystemMemoryBuffer;
     }
-    if (releaseHelper.isAppTransientCoherentPatRequired()) {
+    if (isAppTransientCoherentPatRequired(hwInfo)) {
         return GmmResourceUsageType::oclSystemMemoryBufferCachelineMisaligned;
     }
     if (hwInfo.caps.misalignedUserPtr2WayCoherent) {
@@ -168,18 +167,25 @@ GmmResourceUsageType CacheSettingsHelper::getGmmUsageTypeForCachelineMisalignedU
     return GmmResourceUsageType::oclSystemMemoryBuffer;
 }
 
+bool CacheSettingsHelper::isAppTransientCoherentPatRequired(const HardwareInfo &hwInfo) {
+    if (debugManager.flags.EnableOverrideToPat19ForSystemMemory.get() != -1) {
+        return debugManager.flags.EnableOverrideToPat19ForSystemMemory.get() == 1;
+    }
+    return hwInfo.caps.appTransientCoherentPatRequired;
+}
+
 GmmResourceUsageType CacheSettingsHelper::getGmmUsageTypeForImage() {
     return GmmResourceUsageType::oclImage;
 }
 
-GmmResourceUsageType CacheSettingsHelper::getGmmUsageTypeForCoherentSystemMemory(GmmResourceUsageType preferredUsageType, const ProductHelper &productHelper, const ReleaseHelper &releaseHelper) {
+GmmResourceUsageType CacheSettingsHelper::getGmmUsageTypeForCoherentSystemMemory(GmmResourceUsageType preferredUsageType, const ProductHelper &productHelper, const HardwareInfo &hwInfo) {
 
     if (!productHelper.isL3FlushAfterPostSyncSupported()) {
         return preferredUsageType;
     }
 
     // Use system memory buffer for App-transient coherent PAT if 2-way coherent PAT is not supported
-    if (debugManager.flags.Disable2WayCoherencyOverride.get() || releaseHelper.isAppTransientCoherentPatRequired()) {
+    if (debugManager.flags.Disable2WayCoherencyOverride.get() || isAppTransientCoherentPatRequired(hwInfo)) {
         return GmmResourceUsageType::oclSystemMemoryBuffer;
     }
 
