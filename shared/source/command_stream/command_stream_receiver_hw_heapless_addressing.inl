@@ -374,9 +374,7 @@ size_t CommandStreamReceiverHw<GfxFamily>::getCmdSizeForHeaplessPrologue(Device 
 
     size_t size = 0u;
     size += getCmdSizeForPrologue();
-    if (isStateBaseAddressProgrammingEnabled<GfxFamily>()) {
-        size += StateBaseAddressHelper<GfxFamily>::getSbaCmdSize();
-    }
+    size += StateBaseAddressHelper<GfxFamily>::getSbaCmdSize();
     size += EncodeComputeMode<GfxFamily>::getSizeForComputeMode();
 
     bool debuggingEnabled = device.getDebugger() != nullptr;
