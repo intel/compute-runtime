@@ -131,8 +131,12 @@ class InOrderExecInfo : public NEO::NonCopyableClass {
         }
     }
 
+    uint64_t getLastWaitedCounterValue(uint32_t allocationOffset) const {
+        return lastWaitedCounterValue[allocationOffset != 0];
+    }
+
     bool isCounterAlreadyDone(uint64_t waitValue, uint32_t allocationOffset) const {
-        return lastWaitedCounterValue[allocationOffset != 0] >= waitValue;
+        return getLastWaitedCounterValue(allocationOffset) >= waitValue;
     }
 
     bool isCounterDone(uint64_t waitValue, uint32_t allocationOffset, uint32_t hostCounterSlot) const;

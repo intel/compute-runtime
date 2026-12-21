@@ -790,6 +790,7 @@ class UltCommandStreamReceiver : public CommandStreamReceiverHw<GfxFamily> {
     }
     using BaseClass::isTagReached;
     bool isTagReached(volatile TagAddressType *pollAddress, TaskCountType taskCountToWait, bool blockOnMiss) override {
+        isTagReachedCalled++;
         if (isTagReachedReturnValue.has_value()) {
             return *isTagReachedReturnValue;
         }
@@ -880,6 +881,7 @@ class UltCommandStreamReceiver : public CommandStreamReceiverHw<GfxFamily> {
     std::optional<bool> isGpuHangDetectedReturnValue{};
     std::optional<bool> testTaskCountReadyReturnValue{};
     std::optional<bool> isTagReachedReturnValue{};
+    std::atomic<uint32_t> isTagReachedCalled = 0;
     CommandStreamReceiverType commandStreamReceiverType = CommandStreamReceiverType::hardware;
     std::atomic<uint32_t> downloadAllocationsCalledCount = 0;
     std::atomic<bool> latestDownloadAllocationsBlocking = false;

@@ -1819,9 +1819,13 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::hostSynchronize(uint6
     const bool batteryAwareWait = (NEO::debugManager.flags.ExperimentalBatteryAwareHostSynchronize.get() != 0) &&
                                   (timeout == std::numeric_limits<uint64_t>::max()) &&
                                   (this->queueThrottle == NEO::QueueThrottle::MEDIUM);
-    auto isOnBattery = [](NEO::CommandStreamReceiver *csrToCheck, TaskCountType taskCountToWait) {
-        const TagAddressType currentTag = *csrToCheck->getTagAddress();
-        const bool refreshAcLineStatus = (currentTag < taskCountToWait) && ((taskCountToWait - currentTag) > NEO::KmdNotifyConstants::minimumTaskCountDiffToCheckAcLine);
+    auto isLagAboveAcLineCheckThreshold = [](uint64_t valueToWait, uint64_t completedValue) {
+        return (completedValue < valueToWait) && ((valueToWait - completedValue) > NEO::KmdNotifyConstants::minimumTaskCountDiffToCheckAcLine);
+    };
+    auto isOnBattery = [&](NEO::CommandStreamReceiver *csrToCheck, TaskCountType taskCountToWait) {
+        const bool refreshAcLineStatus = isInOrderExecutionEnabled()
+                                             ? isLagAboveAcLineCheckThreshold(inOrderExecInfo->getCounterValue(), inOrderExecInfo->getLastWaitedCounterValue(inOrderExecInfo->getAllocationOffset()))
+                                             : isLagAboveAcLineCheckThreshold(taskCountToWait, *csrToCheck->getTagAddress());
         return !csrToCheck->getAcLineConnected(refreshAcLineStatus);
     };
 
@@ -1834,10 +1838,7 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::hostSynchronize(uint6
         const auto indefinitelyPoll = timeout == std::numeric_limits<uint64_t>::max();
 
         auto isKmdWaitOnBatteryRequired = [&](NEO::CommandStreamReceiver *csrToWait, TaskCountType taskCountToWait) {
-            if (!batteryAwareWait || csrToWait->isTagReached(csrToWait->getTagAddress(), taskCountToWait, false)) {
-                return false;
-            }
-            return isOnBattery(csrToWait, taskCountToWait);
+            return batteryAwareWait && isOnBattery(csrToWait, taskCountToWait) && !csrToWait->isTagReached(csrToWait->getTagAddress(), taskCountToWait, false);
         };
 
         auto waitOnQueue = [&](CommandQueue *queueToWait, TaskCountType taskCountToWait, NEO::CommandStreamReceiver *csrToWait, uint64_t timeoutNs) -> NEO::WaitStatus {
