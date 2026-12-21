@@ -235,7 +235,7 @@ uint64_t ProductHelperHw<gfxProduct>::getDeviceMemoryMaxBandWidthInBytesPerSecon
 }
 
 template <PRODUCT_FAMILY gfxProduct>
-uint32_t ProductHelperHw<gfxProduct>::getDeviceMemoryMaxBusWidthInBits(const HardwareInfo &hwInfo) const {
+uint32_t ProductHelperHw<gfxProduct>::getDeviceMemoryMaxBusWidthInBits(const HardwareInfo &hwInfo, const OSInterface *osIface) const {
     return 0u;
 }
 

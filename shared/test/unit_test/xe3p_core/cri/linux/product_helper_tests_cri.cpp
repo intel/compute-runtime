@@ -5,12 +5,14 @@
  *
  */
 
+#include "shared/source/os_interface/linux/system_info.h"
 #include "shared/source/os_interface/os_interface.h"
 #include "shared/source/xe3p_core/hw_cmds_cri.h"
 #include "shared/source/xe3p_core/hw_info_xe3p_core.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/helpers/gtest_helpers.h"
+#include "shared/test/common/mocks/mock_driver_model.h"
 #include "shared/test/common/os_interface/linux/drm_mock_extended.h"
 #include "shared/test/unit_test/os_interface/linux/product_helper_linux_tests.h"
 
@@ -103,4 +105,23 @@ CRITEST_F(CriHwInfoLinux, WhenGtIsSetupThenGtSystemInfoIsCorrect) {
     EXPECT_TRUE(gtSystemInfo.IsDynamicallyPopulated);
     EXPECT_GT(gtSystemInfo.DualSubSliceCount, 0u);
     EXPECT_GT(gtSystemInfo.MaxDualSubSlicesSupported, 0u);
+}
+
+CRITEST_F(CriProductHelperLinux, givenMemoryChannelsInSystemInfoWhenGettingDeviceMemoryMaxBusWidthThenChannelCountTimesChannelWidthIsReturned) {
+    std::vector<uint32_t> blob = {DeviceBlobConstants::maxMemoryChannels, 1, 20u};
+    drm->systemInfo.reset(new SystemInfo(blob));
+
+    EXPECT_EQ(1280u, productHelper->getDeviceMemoryMaxBusWidthInBits(pInHwInfo, osInterface));
+}
+
+CRITEST_F(CriProductHelperLinux, givenNoSystemInfoWhenGettingDeviceMemoryMaxBusWidthThenZeroIsReturned) {
+    drm->systemInfo.reset(nullptr);
+
+    EXPECT_EQ(0u, productHelper->getDeviceMemoryMaxBusWidthInBits(pInHwInfo, osInterface));
+}
+
+CRITEST_F(CriProductHelperLinux, givenNonDrmDriverModelWhenGettingDeviceMemoryMaxBusWidthThenZeroIsReturned) {
+    osInterface->setDriverModel(std::make_unique<MockDriverModel>());
+
+    EXPECT_EQ(0u, productHelper->getDeviceMemoryMaxBusWidthInBits(pInHwInfo, osInterface));
 }

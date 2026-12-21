@@ -129,7 +129,7 @@ BmgPublicSkuMemoryConfig getBmgPublicSkuMemoryConfig(unsigned short deviceId) {
 } // namespace
 
 template <>
-uint32_t ProductHelperHw<gfxProduct>::getDeviceMemoryMaxBusWidthInBits(const HardwareInfo &hwInfo) const {
+uint32_t ProductHelperHw<gfxProduct>::getDeviceMemoryMaxBusWidthInBits(const HardwareInfo &hwInfo, const OSInterface *osIface) const {
     return getBmgPublicSkuMemoryConfig(hwInfo.platform.usDeviceID).memoryBusWidthInBits;
 }
 } // namespace NEO

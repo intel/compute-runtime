@@ -6,6 +6,8 @@
  */
 
 #include "shared/source/helpers/hw_info.h"
+#include "shared/source/os_interface/linux/drm_neo.h"
+#include "shared/source/os_interface/linux/system_info.h"
 #include "shared/source/os_interface/product_helper_hw.h"
 #include "shared/source/xe3p_core/hw_cmds_cri.h"
 #include "shared/source/xe3p_core/hw_info_cri.h"
@@ -52,6 +54,23 @@ bool ProductHelperHw<gfxProduct>::useSharedSystemUsm() const {
 
 template <>
 void ProductHelperHw<gfxProduct>::overrideDirectSubmissionTimeouts(uint64_t &timeoutUs) const {
+}
+
+template <>
+uint32_t ProductHelperHw<gfxProduct>::getDeviceMemoryMaxBusWidthInBits(const HardwareInfo &hwInfo, const OSInterface *osIface) const {
+    if (osIface == nullptr) {
+        return 0u;
+    }
+    auto driverModel = osIface->getDriverModel();
+    if (driverModel->getDriverModelType() != DriverModelType::drm) {
+        return 0u;
+    }
+    auto systemInfo = driverModel->as<Drm>()->getSystemInfo();
+    if (systemInfo == nullptr) {
+        return 0u;
+    }
+    constexpr uint32_t memoryChannelWidthInBits = 64u;
+    return systemInfo->getMaxMemoryChannels() * memoryChannelWidthInBits;
 }
 
 template class ProductHelperHw<gfxProduct>;

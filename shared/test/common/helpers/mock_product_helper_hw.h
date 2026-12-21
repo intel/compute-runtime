@@ -22,7 +22,7 @@ struct MockProductHelperHw : NEO::ProductHelperHw<productFamily> {
     uint32_t getSteppingFromHwRevId(const HardwareInfo &hwInfo) const override;
     int configureHardwareCustom(HardwareInfo *hwInfo, OSInterface *osIface) const override;
     uint32_t getDeviceMemoryMaxClkRate(const HardwareInfo &hwInfo, const OSInterface *osIface, uint32_t subDeviceIndex) const override;
-    uint32_t getDeviceMemoryMaxBusWidthInBits(const HardwareInfo &hwInfo) const override {
+    uint32_t getDeviceMemoryMaxBusWidthInBits(const HardwareInfo &hwInfo, const OSInterface *osIface) const override {
         return returnedDeviceMemoryMaxBusWidthInBits;
     }
     uint32_t getL1CachePolicy(bool isDebuggerActive) const override;

@@ -78,7 +78,7 @@ uint64_t ProductHelperHw<IGFX_UNKNOWN>::getDeviceMemoryMaxBandWidthInBytesPerSec
 }
 
 template <>
-uint32_t ProductHelperHw<IGFX_UNKNOWN>::getDeviceMemoryMaxBusWidthInBits(const HardwareInfo &hwInfo) const {
+uint32_t ProductHelperHw<IGFX_UNKNOWN>::getDeviceMemoryMaxBusWidthInBits(const HardwareInfo &hwInfo, const OSInterface *osIface) const {
     return 0;
 }
 

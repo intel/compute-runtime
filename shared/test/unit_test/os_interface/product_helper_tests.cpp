@@ -378,7 +378,7 @@ HWTEST_F(ProductHelperTest, givenVariousDebugKeyValuesWhenGettingLocalMemoryAcce
 }
 
 HWTEST2_F(ProductHelperTest, givenProductHelperWhenGetDeviceMemoryMaxBusWidthInBitsIsCalledThenZeroIsReturned, IsNotBMG) {
-    EXPECT_EQ(0u, productHelper->getDeviceMemoryMaxBusWidthInBits(pInHwInfo));
+    EXPECT_EQ(0u, productHelper->getDeviceMemoryMaxBusWidthInBits(pInHwInfo, nullptr));
 }
 
 HWTEST2_F(ProductHelperTest, givenProductHelperWhenIsSkippingStatefulInformationRequiredThenFalseIsReturned, IsNotPVC) {
