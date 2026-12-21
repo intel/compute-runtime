@@ -7,6 +7,7 @@
 
 #include "shared/source/helpers/constants.h"
 #include "shared/source/memory_manager/unified_memory_manager.h"
+#include "shared/source/os_interface/linux/drm_memory_operations_handler_default.h"
 #include "shared/test/common/mocks/linux/mock_buffer_object.h"
 #include "shared/test/common/mocks/linux/mock_drm_allocation.h"
 #include "shared/test/common/mocks/linux/mock_ioctl_helper.h"
@@ -69,6 +70,7 @@ class CacheReservationFixture : public DeviceFixture {
         mockDrm->cacheInfo = std::make_unique<MockCacheInfo>(*mockDrm->ioctlHelper, l2CacheParameters, l3CacheParameters);
         rootDeviceEnvironment.osInterface = std::make_unique<NEO::OSInterface>();
         rootDeviceEnvironment.osInterface->setDriverModel(std::move(drm));
+        rootDeviceEnvironment.memoryOperationsInterface = std::make_unique<DrmMemoryOperationsHandlerDefault>(rootDeviceEnvironment, 0u);
         rootDeviceEnvironment.initGmm();
 
         device->cacheReservation = CacheReservation::create(*device);
@@ -333,6 +335,7 @@ class L2CacheReservationFixture : public DeviceFixture {
         mockDrm->cacheInfo = std::make_unique<MockCacheInfo>(*mockDrm->ioctlHelper, l2CacheParameters, l3CacheParameters);
         rootDeviceEnvironment.osInterface = std::make_unique<NEO::OSInterface>();
         rootDeviceEnvironment.osInterface->setDriverModel(std::move(drm));
+        rootDeviceEnvironment.memoryOperationsInterface = std::make_unique<DrmMemoryOperationsHandlerDefault>(rootDeviceEnvironment, 0u);
 
         device->cacheReservation = CacheReservation::create(*device);
         cache = static_cast<MockCacheReservationImpl *>(device->cacheReservation.get());

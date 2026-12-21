@@ -11,10 +11,10 @@
 #include "shared/source/execution_environment/root_device_environment.h"
 #include "shared/source/gmm_helper/gmm.h"
 #include "shared/source/helpers/basic_math.h"
-#include "shared/source/helpers/hw_info.h"
 #include "shared/source/os_interface/linux/cache_info.h"
 #include "shared/source/os_interface/linux/drm_buffer_object.h"
 #include "shared/source/os_interface/linux/drm_memory_manager.h"
+#include "shared/source/os_interface/linux/drm_memory_operations_handler.h"
 #include "shared/source/os_interface/linux/drm_neo.h"
 #include "shared/source/os_interface/linux/i915_prelim.h"
 #include "shared/source/os_interface/linux/ioctl_helper.h"
@@ -245,10 +245,61 @@ bool DrmAllocation::setCacheRegion(Drm *drm, CacheRegion regionIndex) {
         return false;
     }
 
-    return setCacheAdvice(drm, regionSize, regionIndex, !isAllocatedInLocalMemoryPool());
+    const auto patIndex = getClosPatIndexForRegion(drm, regionSize, regionIndex, !isAllocatedInLocalMemoryPool());
+    if (false == patIndex.has_value()) {
+        return false;
+    }
+    for (auto bo : getCacheAdviceBOs()) {
+        bo->setCacheRegion(regionIndex);
+        bo->setPatIndex(patIndex.value());
+    }
+    return true;
 }
 
 bool DrmAllocation::setCacheAdvice(Drm *drm, size_t regionSize, CacheRegion regionIndex, bool isSystemMemoryPool) {
+    const auto advisedBos = getCacheAdviceBOs();
+    const auto isInDefaultRegion = [](auto bo) { return bo->peekCacheRegion() == CacheRegion::defaultRegion; };
+    if (regionIndex == CacheRegion::defaultRegion && std::all_of(advisedBos.begin(), advisedBos.end(), isInDefaultRegion)) {
+        return true;
+    }
+
+    const auto patIndex = getClosPatIndexForRegion(drm, regionSize, regionIndex, isSystemMemoryPool);
+    if (false == patIndex.has_value()) {
+        return false;
+    }
+
+    struct BoCacheAdvice {
+        BufferObject *bo;
+        CacheRegion region;
+        uint64_t patIndex;
+    };
+    StackVec<BoCacheAdvice, EngineLimits::maxHandleCount> previousAdvice;
+    for (auto bo : advisedBos) {
+        if (bo->peekCacheRegion() != regionIndex || bo->peekPatIndex() != patIndex.value()) {
+            previousAdvice.push_back({bo, bo->peekCacheRegion(), bo->peekPatIndex()});
+        }
+    }
+    if (previousAdvice.empty()) {
+        return true;
+    }
+
+    const auto applyAdvice = [&] {
+        for (const auto &advice : previousAdvice) {
+            advice.bo->setCacheRegion(regionIndex);
+            advice.bo->setPatIndex(patIndex.value());
+        }
+    };
+    const auto restorePreviousAdvice = [&previousAdvice] {
+        for (const auto &advice : previousAdvice) {
+            advice.bo->setCacheRegion(advice.region);
+            advice.bo->setPatIndex(advice.patIndex);
+        }
+    };
+    auto memoryOperationsHandler = static_cast<DrmMemoryOperationsHandler *>(drm->getRootDeviceEnvironment().memoryOperationsInterface.get());
+    return memoryOperationsHandler->changeBindingAttributes(*this, applyAdvice, restorePreviousAdvice) == MemoryOperationsStatus::success;
+}
+
+BufferObjects DrmAllocation::getCacheAdviceBOs() const {
     BufferObjects advisedBos{};
     if (getFragmentCount() > 0) {
         for (uint32_t i = 0; i < getFragmentCount(); i++) {
@@ -257,22 +308,14 @@ bool DrmAllocation::setCacheAdvice(Drm *drm, size_t regionSize, CacheRegion regi
     } else {
         std::copy_if(bufferObjects.begin(), bufferObjects.end(), std::back_inserter(advisedBos), [](auto bo) { return bo != nullptr; });
     }
+    return advisedBos;
+}
 
-    const auto isInDefaultRegion = [](auto bo) { return bo->peekCacheRegion() == CacheRegion::defaultRegion; };
-    if (regionIndex == CacheRegion::defaultRegion && std::all_of(advisedBos.begin(), advisedBos.end(), isInDefaultRegion)) {
-        return true;
-    }
-
+std::optional<uint64_t> DrmAllocation::getClosPatIndexForRegion(Drm *drm, size_t regionSize, CacheRegion regionIndex, bool isSystemMemoryPool) const {
     if (!drm->getCacheInfo()->getCacheRegion(regionSize, regionIndex)) {
-        return false;
+        return std::nullopt;
     }
-
-    auto patIndex = drm->getClosPatIndex(allocationType, regionIndex, CachePolicy::writeBack, isSystemMemoryPool);
-    for (auto bo : advisedBos) {
-        bo->setCacheRegion(regionIndex);
-        bo->setPatIndex(patIndex);
-    }
-    return true;
+    return drm->getClosPatIndex(allocationType, regionIndex, CachePolicy::writeBack, isSystemMemoryPool);
 }
 
 bool DrmAllocation::prefetchBOWithChunking(Drm *drm) {

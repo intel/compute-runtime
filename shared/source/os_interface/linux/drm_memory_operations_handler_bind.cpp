@@ -143,6 +143,15 @@ static bool isBoundInVm(BufferObject &bo, OsContext *osContext, uint32_t vmHandl
 }
 
 MemoryOperationsStatus DrmMemoryOperationsHandlerBind::changeVirtualMemoryAccess(DrmAllocation &drmAllocation, bool readOnly, bool accessDenied) {
+    const bool previousReadOnly = drmAllocation.isVirtualMemoryReadOnly();
+    const bool previousAccessDenied = drmAllocation.isGpuAccessDenied();
+    return changeBindingAttributes(
+        drmAllocation,
+        [&] { drmAllocation.setVirtualMemoryAccess(readOnly, accessDenied); },
+        [&] { drmAllocation.setVirtualMemoryAccess(previousReadOnly, previousAccessDenied); });
+}
+
+MemoryOperationsStatus DrmMemoryOperationsHandlerBind::changeBindingAttributes(DrmAllocation &drmAllocation, const std::function<void()> &applyChange, const std::function<void()> &revertChange) {
     std::lock_guard<std::mutex> lock(this->mutex);
 
     struct ResidentVm {
@@ -175,17 +184,15 @@ MemoryOperationsStatus DrmMemoryOperationsHandlerBind::changeVirtualMemoryAccess
         return success;
     };
 
-    // A VM binding keeps the access it was bound with, so the range is unbound before the access changes.
-    const bool previousReadOnly = drmAllocation.isVirtualMemoryReadOnly();
-    const bool previousAccessDenied = drmAllocation.isGpuAccessDenied();
+    // A VM binding keeps the attributes it was bound with, so the range is unbound before they change.
     if (!changeBindings(false)) {
         changeBindings(true);
         return MemoryOperationsStatus::failed;
     }
-    drmAllocation.setVirtualMemoryAccess(readOnly, accessDenied);
+    applyChange();
     if (!changeBindings(true)) {
         changeBindings(false);
-        drmAllocation.setVirtualMemoryAccess(previousReadOnly, previousAccessDenied);
+        revertChange();
         changeBindings(true);
         return MemoryOperationsStatus::failed;
     }

@@ -36,6 +36,7 @@ class DrmMemoryOperationsHandlerBind : public DrmMemoryOperationsHandler {
 
     MemoryOperationsStatus makeResidentAsync(OsContext *osContext, GraphicsAllocation *gfxAllocation) override;
     MemoryOperationsStatus waitForAsyncResidency(OsContext *osContext, GraphicsAllocation *gfxAllocation) override;
+    MemoryOperationsStatus changeBindingAttributes(DrmAllocation &drmAllocation, const std::function<void()> &applyChange, const std::function<void()> &revertChange) override;
 
     void setKeepDriverAllocationsResidentByDefault(bool keepResident);
     MemoryOperationsStatus changeVirtualMemoryAccess(DrmAllocation &drmAllocation, bool readOnly, bool accessDenied);

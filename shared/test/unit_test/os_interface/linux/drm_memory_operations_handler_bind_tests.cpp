@@ -1560,38 +1560,72 @@ HWTEST_F(DrmMemoryOperationsHandlerBindTest, givenDebugFlagSetWhenVmBindCalledTh
     EXPECT_NE(7u, mock->getPatIndex(gmm, AllocationType::buffer, CachePolicy::writeBack, false));
 }
 
-TEST_F(DrmMemoryOperationsHandlerBindTest, givenClosEnabledAndAllocationToBeCachedInCacheRegionWhenVmBindIsCalledThenSetPatIndexCorrespondingToRequestedRegion) {
-    debugManager.flags.UseVmBind.set(1);
-    mock->bindAvailable = true;
+template <uint32_t numRootDevices, bool perContextVms>
+struct DrmMemoryOperationsHandlerBindClosFixture : public DrmMemoryOperationsHandlerBindFixture<numRootDevices> {
+    void SetUp() override {
+        DrmMemoryOperationsHandlerBindFixture<numRootDevices>::setUp(perContextVms);
+        if (this->executionEnvironment->rootDeviceEnvironments[0]->getHardwareInfo()->caps.numCacheRegions == 0) {
+            GTEST_SKIP();
+        }
+        debugManager.flags.UseVmBind.set(1);
+        this->mock->bindAvailable = true;
 
+        CacheReservationParameters l2CacheParameters{};
+        CacheReservationParameters l3CacheParameters{};
+        l3CacheParameters.maxSize = 64 * MemoryConstants::kiloByte;
+        l3CacheParameters.maxNumRegions = 2;
+        l3CacheParameters.maxNumWays = 32;
+        this->mock->getMockIoctlHelper()->closSupported = true;
+        this->mock->cacheInfo.reset(new CacheInfo(*this->mock->getIoctlHelper(), l2CacheParameters, l3CacheParameters));
+    }
+
+    DrmAllocation *allocateResidentAllocation() {
+        auto allocation = this->memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{this->device->getRootDeviceIndex(), MemoryConstants::pageSize});
+        EXPECT_EQ(MemoryOperationsStatus::success, this->operationHandler->makeResident(this->device, std::span<GraphicsAllocation *>(&allocation, 1), false, false));
+        return static_cast<DrmAllocation *>(allocation);
+    }
+
+    uint64_t getClosPatIndex(CacheRegion cacheRegion) const {
+        return this->executionEnvironment->rootDeviceEnvironments[0]->template getHelper<ProductHelper>().getPatIndex(cacheRegion, CachePolicy::writeBack);
+    }
+
+    uint32_t countBindings(DrmAllocation &allocation) const {
+        std::set<std::pair<uint32_t, uint32_t>> bindings;
+        for (const auto &engine : this->memoryManager->getRegisteredEngines(allocation.getRootDeviceIndex())) {
+            const auto &deviceBitfield = engine.osContext->getDeviceBitfield();
+            for (uint32_t vmHandleId = 0u; vmHandleId < deviceBitfield.size(); vmHandleId++) {
+                if (!deviceBitfield.test(vmHandleId)) {
+                    continue;
+                }
+                auto bo = allocation.getBOForVmHandle(vmHandleId);
+                const auto bindInfoContextId = bo->getOsContextId(engine.osContext);
+                if (bo->getBindInfo()[bindInfoContextId][vmHandleId]) {
+                    bindings.insert({bindInfoContextId, vmHandleId});
+                }
+            }
+        }
+        return static_cast<uint32_t>(bindings.size());
+    }
+
+    static constexpr size_t cacheRegionSize = 32 * MemoryConstants::kiloByte;
+};
+
+using DrmMemoryOperationsHandlerBindClosTest = DrmMemoryOperationsHandlerBindClosFixture<1u, false>;
+
+TEST_F(DrmMemoryOperationsHandlerBindClosTest, givenClosEnabledAndAllocationToBeCachedInCacheRegionWhenVmBindIsCalledThenSetPatIndexCorrespondingToRequestedRegion) {
     auto csr = std::make_unique<MockCommandStreamReceiver>(*executionEnvironment, 0, 1);
     auto osContext = memoryManager->createAndRegisterOsContext(csr.get(), EngineDescriptorHelper::getDefaultDescriptor());
     csr->setupContext(*osContext);
 
-    CacheReservationParameters l2CacheParameters{};
-    CacheReservationParameters l3CacheParameters{};
-    l3CacheParameters.maxSize = 64 * MemoryConstants::kiloByte;
-    l3CacheParameters.maxNumRegions = 2;
-    l3CacheParameters.maxNumWays = 32;
-    mock->getMockIoctlHelper()->closSupported = true;
-    mock->cacheInfo.reset(new CacheInfo(*mock->getIoctlHelper(), l2CacheParameters, l3CacheParameters));
-
-    auto &productHelper = executionEnvironment->rootDeviceEnvironments[0]->getHelper<ProductHelper>();
-    const auto &hwInfo = *executionEnvironment->rootDeviceEnvironments[0]->getHardwareInfo();
-
-    if (hwInfo.caps.numCacheRegions == 0) {
-        GTEST_SKIP();
-    }
-
     auto allocation = memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{device->getRootDeviceIndex(), MemoryConstants::pageSize});
 
     for (auto cacheRegion : {CacheRegion::region1, CacheRegion::region2}) {
-        EXPECT_TRUE(static_cast<DrmAllocation *>(allocation)->setCacheAdvice(mock, 32 * MemoryConstants::kiloByte, cacheRegion, false));
+        EXPECT_TRUE(static_cast<DrmAllocation *>(allocation)->setCacheAdvice(mock, cacheRegionSize, cacheRegion, false));
 
         mock->getMockIoctlHelper()->receivedVmBindPatIndex.reset();
         operationHandler->makeResident(device, std::span<GraphicsAllocation *>(&allocation, 1), false, false);
 
-        auto patIndex = productHelper.getPatIndex(cacheRegion, CachePolicy::writeBack);
+        auto patIndex = getClosPatIndex(cacheRegion);
 
         EXPECT_EQ(patIndex, mock->getMockIoctlHelper()->receivedVmBindPatIndex.value());
 
@@ -1600,6 +1634,55 @@ TEST_F(DrmMemoryOperationsHandlerBindTest, givenClosEnabledAndAllocationToBeCach
 
         EXPECT_EQ(patIndex, mock->getMockIoctlHelper()->receivedVmUnbindPatIndex.value());
     }
+
+    memoryManager->freeGraphicsMemory(allocation);
+}
+
+TEST_F(DrmMemoryOperationsHandlerBindClosTest, givenResidentAllocationWhenCacheAdviceIsSetThenAllocationIsBoundAgainWithClosPatIndex) {
+    auto allocation = allocateResidentAllocation();
+    const auto bindings = countBindings(*allocation);
+    ASSERT_NE(0u, bindings);
+    auto ioctlHelper = mock->getMockIoctlHelper();
+    ioctlHelper->receivedVmBindPatIndex.reset();
+
+    EXPECT_TRUE(allocation->setCacheAdvice(mock, cacheRegionSize, CacheRegion::region1, false));
+
+    EXPECT_EQ(getClosPatIndex(CacheRegion::region1), ioctlHelper->receivedVmBindPatIndex.value());
+    EXPECT_EQ(bindings, countBindings(*allocation));
+
+    memoryManager->freeGraphicsMemory(allocation);
+}
+
+TEST_F(DrmMemoryOperationsHandlerBindClosTest, givenAdvisedResidentAllocationWhenSameCacheAdviceIsSetAgainThenAllocationIsNotBoundAgain) {
+    auto allocation = allocateResidentAllocation();
+    EXPECT_TRUE(allocation->setCacheAdvice(mock, cacheRegionSize, CacheRegion::region1, false));
+    auto ioctlHelper = mock->getMockIoctlHelper();
+    const auto vmBindCalledBefore = ioctlHelper->vmBindCalled;
+    const auto vmUnbindCalledBefore = ioctlHelper->vmUnbindCalled;
+
+    EXPECT_TRUE(allocation->setCacheAdvice(mock, cacheRegionSize, CacheRegion::region1, false));
+
+    EXPECT_EQ(vmBindCalledBefore, ioctlHelper->vmBindCalled);
+    EXPECT_EQ(vmUnbindCalledBefore, ioctlHelper->vmUnbindCalled);
+
+    memoryManager->freeGraphicsMemory(allocation);
+}
+
+TEST_F(DrmMemoryOperationsHandlerBindClosTest, givenResidentAllocationWhenBindWithClosPatIndexFailsThenCacheAdviceFailsAndAllocationIsBoundWithPreviousPatIndex) {
+    constexpr uint32_t bindAttemptsPerFailedBind = 2u;
+    auto allocation = allocateResidentAllocation();
+    auto bo = allocation->getBO();
+    const auto creationPatIndex = bo->peekPatIndex();
+    const auto bindings = countBindings(*allocation);
+    auto ioctlHelper = mock->getMockIoctlHelper();
+    ioctlHelper->vmBindFailuresToInject = bindAttemptsPerFailedBind;
+
+    EXPECT_FALSE(allocation->setCacheAdvice(mock, cacheRegionSize, CacheRegion::region1, false));
+
+    EXPECT_EQ(creationPatIndex, bo->peekPatIndex());
+    EXPECT_EQ(CacheRegion::defaultRegion, bo->peekCacheRegion());
+    EXPECT_EQ(creationPatIndex, ioctlHelper->receivedVmBindPatIndex.value());
+    EXPECT_EQ(bindings, countBindings(*allocation));
 
     memoryManager->freeGraphicsMemory(allocation);
 }
@@ -1845,6 +1928,26 @@ HWTEST_F(DrmMemoryOperationsHandlerBindPerContextVmDecompressTest, givenPerConte
     EXPECT_EQ(MemoryOperationsStatus::success, status);
 
     EXPECT_EQ(vmBindCalledBefore + expectedVmIds.size(), mock->getMockIoctlHelper()->vmBindCalled);
+
+    memoryManager->freeGraphicsMemory(allocation);
+}
+
+using DrmMemoryOperationsHandlerBindPerContextVmClosTest = DrmMemoryOperationsHandlerBindClosFixture<2u, true>;
+
+TEST_F(DrmMemoryOperationsHandlerBindPerContextVmClosTest, givenAllocationResidentInEveryContextAndTileWhenCacheAdviceIsSetThenItIsBoundAgainInEachOfThem) {
+    auto allocation = allocateResidentAllocation();
+    const auto bindings = countBindings(*allocation);
+    ASSERT_LT(1u, device->getNumSubDevices());
+    ASSERT_LT(device->getNumSubDevices(), bindings);
+    auto ioctlHelper = mock->getMockIoctlHelper();
+    const auto vmBindCalledBefore = ioctlHelper->vmBindCalled;
+    const auto vmUnbindCalledBefore = ioctlHelper->vmUnbindCalled;
+
+    EXPECT_TRUE(allocation->setCacheAdvice(mock, cacheRegionSize, CacheRegion::region1, false));
+
+    EXPECT_EQ(vmUnbindCalledBefore + bindings, ioctlHelper->vmUnbindCalled);
+    EXPECT_EQ(vmBindCalledBefore + bindings, ioctlHelper->vmBindCalled);
+    EXPECT_EQ(bindings, countBindings(*allocation));
 
     memoryManager->freeGraphicsMemory(allocation);
 }

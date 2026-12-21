@@ -10,11 +10,13 @@
 #include "shared/source/memory_manager/memory_operations_handler.h"
 #include "shared/source/memory_manager/residency_container.h"
 
+#include <functional>
 #include <memory>
 #include <mutex>
 
 namespace NEO {
 class Drm;
+class DrmAllocation;
 class OsContext;
 class DrmMemoryOperationsHandler : public MemoryOperationsHandler {
   public:
@@ -36,6 +38,11 @@ class DrmMemoryOperationsHandler : public MemoryOperationsHandler {
     }
 
     virtual bool obtainAndResetNewResourcesSinceLastRingSubmit() { return false; }
+
+    virtual MemoryOperationsStatus changeBindingAttributes(DrmAllocation &drmAllocation, const std::function<void()> &applyChange, const std::function<void()> &revertChange) {
+        applyChange();
+        return MemoryOperationsStatus::success;
+    }
 
   protected:
     virtual int evictImpl(OsContext *osContext, GraphicsAllocation &gfxAllocation, DeviceBitfield deviceBitfield) = 0;

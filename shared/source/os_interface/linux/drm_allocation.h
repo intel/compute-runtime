@@ -14,6 +14,8 @@
 #include "shared/source/os_interface/linux/memory_unmap_function.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 
+#include <optional>
+
 namespace NEO {
 class BufferObject;
 class MemoryManager;
@@ -168,6 +170,9 @@ class DrmAllocation : public GraphicsAllocation {
     bool isVirtualMemoryAccessRestricted() const override { return this->virtualMemoryReadOnly || this->gpuAccessDenied; }
 
   protected:
+    BufferObjects getCacheAdviceBOs() const;
+    std::optional<uint64_t> getClosPatIndexForRegion(Drm *drm, size_t regionSize, CacheRegion regionIndex, bool isSystemMemoryPool) const;
+
     OsContextLinux *osContext = nullptr;
     BufferObjects bufferObjects{};
     StackVec<uint32_t, 1> registeredBoBindHandles;
