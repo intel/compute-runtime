@@ -140,9 +140,9 @@ struct WhiteBox<::L0::CommandListCoreFamily<gfxCoreFamily>>
     using BaseClass::isWalkerPostSyncSkipEnabled;
     using BaseClass::l3FlushAfterPostSyncEnabled;
     using BaseClass::latestFlushIsDualCopyOffload;
-    using BaseClass::latestOperationHasCbEventWithProfiling;
     using BaseClass::latestOperationIsUserKernel;
     using BaseClass::latestOperationRequiredNonWalkerInOrderCmdsChaining;
+    using BaseClass::latestOperationSignaledOutsideInOrderCounter;
     using BaseClass::maxFillPatternSizeForCopyEngine;
     using BaseClass::midThreadPreemptionKernelAppended;
     using BaseClass::minimalSizeForBcsSplit;
@@ -314,9 +314,9 @@ struct WhiteBox<L0::CommandListCoreFamilyImmediate<gfxCoreFamily>>
     using BaseClass::latestCopyOffloadQueueIndex;
     using BaseClass::latestFlushIsDualCopyOffload;
     using BaseClass::latestFlushIsHostVisible;
-    using BaseClass::latestOperationHasCbEventWithProfiling;
     using BaseClass::latestOperationIsUserKernel;
     using BaseClass::latestOperationRequiredNonWalkerInOrderCmdsChaining;
+    using BaseClass::latestOperationSignaledOutsideInOrderCounter;
     using BaseClass::maxFillPatternSizeForCopyEngine;
     using BaseClass::minimalSizeForBcsSplit;
     using BaseClass::openMetricQueryCount;

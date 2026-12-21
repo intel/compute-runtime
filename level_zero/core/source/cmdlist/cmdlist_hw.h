@@ -588,7 +588,7 @@ struct CommandListCoreFamily : public CommandList {
 
     NEO::PauseOnGpuProperties::PendingSubmissionPauses pendingSubmissionPauses{};
     std::vector<EventData> queryKernelTimestampsHostData;
-    bool latestOperationHasCbEventWithProfiling = false;
+    bool latestOperationSignaledOutsideInOrderCounter = false;
     bool latestOperationRequiredNonWalkerInOrderCmdsChaining = false;
     bool latestOperationIsUserKernel = false;
     bool duplicatedInOrderCounterStorageEnabled = false;

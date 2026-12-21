@@ -484,7 +484,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelWithParams(K
 
     if (inOrderExecSignalRequired) {
         if (inOrderNonWalkerSignalling) {
-            this->latestOperationHasCbEventWithProfiling = true;
+            this->latestOperationSignaledOutsideInOrderCounter = true;
             if (event->isCounterBased()) {
                 event->setCbEventWithProfiling(true);
             }

@@ -116,7 +116,7 @@ void CommandListCoreFamilyImmediate<gfxCoreFamily>::releasePreviousCsrCompletion
 template <GFXCORE_FAMILY gfxCoreFamily>
 bool CommandListCoreFamilyImmediate<gfxCoreFamily>::isCsrReassignmentSafe() const {
     if (this->isInOrderExecutionEnabled()) {
-        return !this->isInOrderCounterSignalPending() && !this->latestOperationHasCbEventWithProfiling && (this->csrBeforeReassignment == nullptr);
+        return !this->isInOrderCounterSignalPending() && !this->latestOperationSignaledOutsideInOrderCounter && (this->csrBeforeReassignment == nullptr);
     }
 
     if (!this->cmdQImmediate->isSubmittedWorkCompleted()) {
@@ -2254,7 +2254,7 @@ bool CommandListCoreFamilyImmediate<gfxCoreFamily>::preferCopyThroughLockedPtr(C
 template <GFXCORE_FAMILY gfxCoreFamily>
 ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::flushInOrderCounterSignal() {
     ze_result_t ret = ZE_RESULT_SUCCESS;
-    if (this->latestOperationHasCbEventWithProfiling || this->isInOrderCounterSignalPending()) {
+    if (this->latestOperationSignaledOutsideInOrderCounter || this->isInOrderCounterSignalPending()) {
         this->appendSignalInOrderDependencyCounter(nullptr, false, true, false, false);
         this->inOrderExecInfo->addCounterValue(this->getInOrderIncrementValue());
         this->inOrderExecInfo->setLastSignalHostSlot(DualStreamCopyOffload::mainStreamHostCounterSlot);

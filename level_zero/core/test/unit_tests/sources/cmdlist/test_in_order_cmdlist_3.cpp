@@ -2266,13 +2266,13 @@ HWTEST2_F(InOrderImplicitDependencySkipTests, givenImplicitDependencySkippedWhen
                          static_cast<WhiteBox<L0::CommandListCoreFamily<FamilyType::gfxCoreFamily>> *>(skippingCmdList.get())}) {
         EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList->appendLaunchKernel(kernel->toHandle(), groupCount, nullptr, 0, nullptr, launchParams));
         cmdList->setTextureCacheFlushPending(false);
-        cmdList->latestOperationHasCbEventWithProfiling = true;
+        cmdList->latestOperationSignaledOutsideInOrderCounter = true;
         syncCommands[i++] = appendKernelAndCountSyncCommands<FamilyType>(*cmdList, 0, nullptr);
     }
 
     EXPECT_LT(syncCommands[1].semaphores + syncCommands[1].barriers, syncCommands[0].semaphores + syncCommands[0].barriers);
     EXPECT_EQ(0u, syncCommands[1].semaphores);
-    EXPECT_FALSE(skippingCmdList->latestOperationHasCbEventWithProfiling);
+    EXPECT_FALSE(skippingCmdList->latestOperationSignaledOutsideInOrderCounter);
 }
 
 HWTEST2_F(InOrderImplicitDependencySkipTests, givenImplicitDependencySkippedWhenAppendingKernelWaitingOnCounterBasedEventFromSameCmdListThenEventWaitIsProgrammed, IsAtLeastXeCore) {

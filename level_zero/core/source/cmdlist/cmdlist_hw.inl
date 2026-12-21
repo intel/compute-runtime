@@ -640,7 +640,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernel(ze_kernel_h
 
     const bool skipImplicitDependency = canSkipImplicitInOrderDependency(launchParams, *kernel);
     if (skipImplicitDependency) {
-        this->latestOperationHasCbEventWithProfiling = false;
+        this->latestOperationSignaledOutsideInOrderCounter = false;
     }
 
     CmdListWaitEventParameters waitEventsParameters = {
@@ -680,7 +680,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernel(ze_kernel_h
     auto res = appendLaunchKernelWithParams(kernel, threadGroupDimensions, event, launchParams);
 
     CmdListHandleInOrderDependencyParams inOrderDependencyParams{
-        .nonWalkerInOrderCmdsChaining = launchParams.inOrderNonWalkerSignalingRequired && event && !event->isCounterBased() && !this->latestOperationHasCbEventWithProfiling,
+        .nonWalkerInOrderCmdsChaining = launchParams.inOrderNonWalkerSignalingRequired && event && !event->isCounterBased() && !this->latestOperationSignaledOutsideInOrderCounter,
         .copyOffloadOperation = false,
         .apiRequiredExternalGraphEvent = false,
         .userKernelOperation = !launchParams.isBuiltInKernel};
@@ -751,7 +751,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelIndirect(ze_
     appendSignalEventPostWalker(event, nullptr, nullptr, false, false, false);
 
     CmdListHandleInOrderDependencyParams inOrderDependencyParams{
-        .nonWalkerInOrderCmdsChaining = isInOrderNonWalkerSignalingRequired(event) && !this->latestOperationHasCbEventWithProfiling,
+        .nonWalkerInOrderCmdsChaining = isInOrderNonWalkerSignalingRequired(event) && !this->latestOperationSignaledOutsideInOrderCounter,
         .copyOffloadOperation = false,
         .apiRequiredExternalGraphEvent = false};
 
@@ -2451,7 +2451,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendPageFaultCopy(NEO::Graph
 template <GFXCORE_FAMILY gfxCoreFamily>
 void CommandListCoreFamily<gfxCoreFamily>::signalInOrderCounterForCrossEngineWait(bool forceSignal) {
     // Work recorded for another engine can start only when this stream reaches current point, so in-order counter has to be signaled from this stream.
-    if (forceSignal || !hasInOrderDependencies() || this->latestOperationHasCbEventWithProfiling || isInOrderCounterSignalPending()) {
+    if (forceSignal || !hasInOrderDependencies() || this->latestOperationSignaledOutsideInOrderCounter || isInOrderCounterSignalPending()) {
         appendSignalInOrderDependencyCounter(nullptr, false, true, false, false);
         handleInOrderCounterOverflow(false);
         inOrderExecInfo->addCounterValue(getInOrderIncrementValue());
@@ -2957,7 +2957,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopy(void *dstptr,
         }
 
         if (!isCopyOnlyEnabled || inOrderCopyOnlySignalingAllowed) {
-            bool nonWalkerInOrderCmdChaining = !isCopyOnlyEnabled && isInOrderNonWalkerSignalingRequired(signalEvent) && !emitPipeControl && !this->latestOperationHasCbEventWithProfiling;
+            bool nonWalkerInOrderCmdChaining = !isCopyOnlyEnabled && isInOrderNonWalkerSignalingRequired(signalEvent) && !emitPipeControl && !this->latestOperationSignaledOutsideInOrderCounter;
             CmdListHandleInOrderDependencyParams inOrderDependencyParams{
                 .nonWalkerInOrderCmdsChaining = nonWalkerInOrderCmdChaining,
                 .copyOffloadOperation = isCopyOnlyEnabled,
@@ -3671,7 +3671,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryFill(void *ptr,
             dispatchInOrderPostOperationBarrier(signalEvent, dcFlush, isCopyOnly(false));
             appendSignalInOrderDependencyCounter(signalEvent, false, false, false, false);
         } else {
-            nonWalkerInOrderCmdChaining = isInOrderNonWalkerSignalingRequired(signalEvent) && !this->latestOperationHasCbEventWithProfiling;
+            nonWalkerInOrderCmdChaining = isInOrderNonWalkerSignalingRequired(signalEvent) && !this->latestOperationSignaledOutsideInOrderCounter;
         }
     }
     CmdListHandleInOrderDependencyParams inOrderDependencyParams{
@@ -4071,7 +4071,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::handleInOrderImplicitDependenc
 
     if (hasInOrderDependencies()) {
         if (inOrderExecInfo->isCounterAlreadyDone(inOrderExecInfo->getCounterValue(), inOrderExecInfo->getAllocationOffset())) {
-            this->latestOperationHasCbEventWithProfiling = false;
+            this->latestOperationSignaledOutsideInOrderCounter = false;
             this->implicitDependencyOnPreviousCsrPending = false;
             return ZE_RESULT_SUCCESS;
         }
@@ -4088,13 +4088,13 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::handleInOrderImplicitDependenc
             this->latestFlushIsDualCopyOffload = dualStreamCopyOffloadOperation;
         }
 
-        this->latestOperationHasCbEventWithProfiling = false;
+        this->latestOperationSignaledOutsideInOrderCounter = false;
         this->implicitDependencyOnPreviousCsrPending = false;
         inOrderDependenciesSent = true;
         return ZE_RESULT_SUCCESS;
     }
 
-    this->latestOperationHasCbEventWithProfiling = false;
+    this->latestOperationSignaledOutsideInOrderCounter = false;
     this->implicitDependencyOnPreviousCsrPending = false;
     return ZE_RESULT_SUCCESS;
 }
@@ -4214,8 +4214,7 @@ bool CommandListCoreFamily<gfxCoreFamily>::isResolveIoqDependencyWithBarrier(boo
         return false;
     }
 
-    const bool cbProfilingEvent = this->latestOperationHasCbEventWithProfiling;
-    const auto isBarrierRequired = (this->isInOrderCounterSignalPending() || cbProfilingEvent);
+    const auto isBarrierRequired = (this->isInOrderCounterSignalPending() || this->latestOperationSignaledOutsideInOrderCounter);
     auto resolveIoqDependencyWithBarrier = !(this->partitionCount > 1);
     if (this->isImmediateType() && !isBarrierRequired) {
         // Use semaphore to avoid serialization if different cmd list submitted workload between previous and current submission.
@@ -4336,7 +4335,7 @@ void CommandListCoreFamily<gfxCoreFamily>::appendWaitOnInOrderDependency(NEO::Gr
                 } else {
                     args.csStallOnly = true;
                     // Pending counter signal caused by skipped walker post sync means that kernel writes were not flushed yet
-                    if (this->isInOrderCounterSignalPending() && !this->latestOperationHasCbEventWithProfiling) {
+                    if (this->isInOrderCounterSignalPending() && !this->latestOperationSignaledOutsideInOrderCounter) {
                         args.isL1FlushRequired = true;
                     }
                 }
@@ -5360,7 +5359,7 @@ bool CommandListCoreFamily<gfxCoreFamily>::isSkippingInOrderBarrierAllowed(ze_ev
         return false;
     }
 
-    if (signalEvent && this->latestOperationHasCbEventWithProfiling) {
+    if (signalEvent && this->latestOperationSignaledOutsideInOrderCounter) {
         return false;
     }
 
@@ -5381,7 +5380,7 @@ void CommandListCoreFamily<gfxCoreFamily>::setupEventParamsForInOrderBarrierSkip
     if (hSignalEvent) {
         auto event = Event::fromHandle(hSignalEvent);
         assignInOrderExecInfoToEvent(event, apiRequiredExternalGraphEvent);
-        event->setCbEventWithProfiling(this->latestOperationHasCbEventWithProfiling);
+        event->setCbEventWithProfiling(this->latestOperationSignaledOutsideInOrderCounter);
         if (isImmediateType()) {
             event->setLatestUsedCmdQueue(this->cmdQImmediate);
         }

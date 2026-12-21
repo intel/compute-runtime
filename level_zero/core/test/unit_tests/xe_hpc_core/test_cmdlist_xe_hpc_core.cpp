@@ -60,16 +60,16 @@ HWTEST2_F(CommandListInOrderDependencyXeHpcCore, givenImplicitInOrderDependencyW
     ASSERT_FALSE(commandList->dcFlushSupport);
     ASSERT_FALSE(commandList->isInOrderCounterSignalPending());
 
-    commandList->latestOperationHasCbEventWithProfiling = false;
+    commandList->latestOperationSignaledOutsideInOrderCounter = false;
     EXPECT_FALSE(commandList->isResolveIoqDependencyWithBarrier(true, false, false));
 
     EXPECT_FALSE(commandList->isResolveIoqDependencyWithBarrier(false, false, false));
     EXPECT_FALSE(commandList->isResolveIoqDependencyWithBarrier(true, true, false));
 
-    commandList->latestOperationHasCbEventWithProfiling = true;
+    commandList->latestOperationSignaledOutsideInOrderCounter = true;
     EXPECT_TRUE(commandList->isResolveIoqDependencyWithBarrier(true, false, false));
 
-    commandList->latestOperationHasCbEventWithProfiling = false;
+    commandList->latestOperationSignaledOutsideInOrderCounter = false;
     NEO::debugManager.flags.ResolveDependenciesViaPipeControls.set(1);
     EXPECT_TRUE(commandList->isResolveIoqDependencyWithBarrier(true, false, false));
 

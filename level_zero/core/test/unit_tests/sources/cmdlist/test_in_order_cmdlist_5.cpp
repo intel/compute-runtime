@@ -56,7 +56,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenCbEventWithProfilingWhenA
 
     auto offset = cmdStream->getUsed();
 
-    immCmdList->latestOperationHasCbEventWithProfiling = true;
+    immCmdList->latestOperationSignaledOutsideInOrderCounter = true;
 
     CmdListWaitEventParameters waitEventsParametersForBarrier = {
         .outWaitCmds = nullptr,
@@ -143,7 +143,7 @@ HWTEST_F(InOrderCmdListTests, givenRegularCmdListWhenProgrammingAppendBarrierWit
     CmdListSignalEventParameters signalEventParameters = {
         .relaxedOrderingDispatch = false};
     cmdList->appendBarrier(nullptr, 0, nullptr, waitEventsParametersForBarrier, signalEventParameters);
-    cmdList->latestOperationHasCbEventWithProfiling = true;
+    cmdList->latestOperationSignaledOutsideInOrderCounter = true;
     EXPECT_FALSE(events[1]->cbEventWithProfiling);
     cmdList->appendBarrier(eventHandle, 0, nullptr, waitEventsParametersForBarrier, signalEventParameters);
     EXPECT_EQ(reinterpret_cast<void *>(0x1234), events[1]->getLatestUsedCmdQueue());
@@ -832,7 +832,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenAubModeWhenSyncCalledAlwa
 
     immCmdList->hostSynchronize(0, false);
 
-    auto expectPollForCompletion = immCmdList->latestFlushIsHostVisible && !immCmdList->latestOperationHasCbEventWithProfiling ? 1u : 0u;
+    auto expectPollForCompletion = immCmdList->latestFlushIsHostVisible && !immCmdList->latestOperationSignaledOutsideInOrderCounter ? 1u : 0u;
     EXPECT_EQ(expectPollForCompletion++, ultCsr->pollForAubCompletionCalled);
 
     events[0]->hostSynchronize(std::numeric_limits<uint64_t>::max());

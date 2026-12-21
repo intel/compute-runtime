@@ -3179,7 +3179,7 @@ HWTEST_F(CommandListCsrReassignmentTests, givenResolveDependenciesViaPipeControl
     auto commandList = createInitializedImmediateCommandList(desc);
     auto immediateCommandList = static_cast<WhiteBox<L0::CommandListCoreFamilyImmediate<FamilyType::gfxCoreFamily>> *>(static_cast<L0::CommandList *>(commandList));
     ASSERT_FALSE(immediateCommandList->isInOrderCounterSignalPending());
-    ASSERT_FALSE(immediateCommandList->latestOperationHasCbEventWithProfiling);
+    ASSERT_FALSE(immediateCommandList->latestOperationSignaledOutsideInOrderCounter);
 
     immediateCommandList->implicitDependencyOnPreviousCsrPending = true;
     EXPECT_FALSE(immediateCommandList->isResolveIoqDependencyWithBarrier(true, false, false));
@@ -3738,13 +3738,13 @@ HWTEST_F(CommandListCsrReassignmentTests, givenInOrderCommandListWithLatestOpera
 
     initialCsr->retainQueueOwnership();
     setCsrProgress<FamilyType>(initialCsr, loadedCsrSubmittedTaskCount, 0u);
-    immediateCommandList->latestOperationHasCbEventWithProfiling = true;
+    immediateCommandList->latestOperationSignaledOutsideInOrderCounter = true;
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, appendBarrier(commandList));
     EXPECT_EQ(initialCsr, commandList->getCsr(false));
     EXPECT_FALSE(immediateCommandList->implicitDependencyOnPreviousCsrPending);
 
-    immediateCommandList->latestOperationHasCbEventWithProfiling = false;
+    immediateCommandList->latestOperationSignaledOutsideInOrderCounter = false;
     initialCsr->releaseQueueOwnership();
     markCsrIdle(initialCsr);
     commandList->destroy();

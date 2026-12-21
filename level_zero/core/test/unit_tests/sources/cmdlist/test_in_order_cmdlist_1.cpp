@@ -353,17 +353,17 @@ HWTEST_F(InOrderCmdListTests, givenCmdListsWhenDispatchingThenUseInternalTaskCou
         CmdListMemoryCopyParams copyParams = {};
         immCmdList0->appendMemoryCopy(deviceAlloc, &hostCopyData, 1, nullptr, 0, nullptr, copyParams);
 
-        auto expectedLatestTaskCount = immCmdList0->dcFlushSupport || (!heapless && immCmdList0->latestOperationHasCbEventWithProfiling) ? 1u : 2u;
+        auto expectedLatestTaskCount = immCmdList0->dcFlushSupport || (!heapless && immCmdList0->latestOperationSignaledOutsideInOrderCounter) ? 1u : 2u;
         expectedLatestTaskCount += (heapless ? 1u : 0u);
         EXPECT_EQ(expectedLatestTaskCount, ultCsr->latestWaitForCompletionWithTimeoutTaskCount.load());
-        EXPECT_EQ(immCmdList0->dcFlushSupport || (!heapless && immCmdList0->latestOperationHasCbEventWithProfiling) ? 3u : 2u, ultCsr->waitForCompletionWithTimeoutTaskCountCalled.load());
+        EXPECT_EQ(immCmdList0->dcFlushSupport || (!heapless && immCmdList0->latestOperationSignaledOutsideInOrderCounter) ? 3u : 2u, ultCsr->waitForCompletionWithTimeoutTaskCountCalled.load());
 
         immCmdList1->appendMemoryCopy(deviceAlloc, &hostCopyData, 1, nullptr, 0, nullptr, copyParams);
 
         expectedLatestTaskCount = 2u;
         expectedLatestTaskCount += (heapless ? 1u : 0u);
         EXPECT_EQ(expectedLatestTaskCount, ultCsr->latestWaitForCompletionWithTimeoutTaskCount.load());
-        EXPECT_EQ(immCmdList0->dcFlushSupport || (!heapless && immCmdList0->latestOperationHasCbEventWithProfiling) ? 4u : 2u, ultCsr->waitForCompletionWithTimeoutTaskCountCalled.load());
+        EXPECT_EQ(immCmdList0->dcFlushSupport || (!heapless && immCmdList0->latestOperationSignaledOutsideInOrderCounter) ? 4u : 2u, ultCsr->waitForCompletionWithTimeoutTaskCountCalled.load());
 
         context->freeMem(deviceAlloc);
     }
@@ -392,7 +392,7 @@ HWTEST2_F(InOrderCmdListTests, givenCmdListsWhenDispatchingFillThenMarkCmdChaini
     CmdListMemoryCopyParams copyParams = {};
     immCmdList0->appendMemoryFill(deviceAlloc, &hostCopyData, 4, 4, events[0].get(), 0, nullptr, copyParams);
 
-    EXPECT_TRUE(immCmdList0->latestOperationHasCbEventWithProfiling);
+    EXPECT_TRUE(immCmdList0->latestOperationSignaledOutsideInOrderCounter);
     EXPECT_FALSE(immCmdList0->latestOperationRequiredNonWalkerInOrderCmdsChaining);
 
     context->freeMem(deviceAlloc);
@@ -411,7 +411,7 @@ HWTEST2_F(InOrderCmdListTests, givenCmdListsWhenDispatchingMemcpyThenMarkCmdChai
     CmdListMemoryCopyParams copyParams = {};
     immCmdList0->appendMemoryCopy(deviceAlloc, &hostCopyData, 1, events[0].get(), 0, nullptr, copyParams);
 
-    EXPECT_TRUE(immCmdList0->latestOperationHasCbEventWithProfiling);
+    EXPECT_TRUE(immCmdList0->latestOperationSignaledOutsideInOrderCounter);
     EXPECT_FALSE(immCmdList0->latestOperationRequiredNonWalkerInOrderCmdsChaining);
 
     context->freeMem(deviceAlloc);
@@ -809,9 +809,9 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenRegularCmdListWhenAppendQ
     regularCmdList->appendLaunchKernel(kernel->toHandle(), groupCount, events[1]->toHandle(), 0, nullptr, launchParams);
 
     bool chainingRequired = regularCmdList->latestOperationRequiredNonWalkerInOrderCmdsChaining;
-    const bool cbProfilingEvent = regularCmdList->latestOperationHasCbEventWithProfiling;
+    const bool signaledOutsideCounter = regularCmdList->latestOperationSignaledOutsideInOrderCounter;
     const bool counterSignalPending = regularCmdList->isInOrderCounterSignalPending();
-    const bool barrierRequired = counterSignalPending || cbProfilingEvent;
+    const bool barrierRequired = counterSignalPending || signaledOutsideCounter;
 
     auto cmdStream = regularCmdList->getCmdContainer().getCommandStream();
     auto offset = cmdStream->getUsed();
@@ -831,7 +831,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenRegularCmdListWhenAppendQ
     auto semaphores = findAll<MI_SEMAPHORE_WAIT *>(cmdList.begin(), cmdList.end());
     ASSERT_EQ((chainingRequired || barrierRequired) ? 1u : 2u, semaphores.size());
 
-    if (counterSignalPending && !cbProfilingEvent) {
+    if (counterSignalPending && !signaledOutsideCounter) {
         auto barrier = find<typename FamilyType::StallingBarrierType *>(cmdList.begin(), cmdList.end());
         EXPECT_NE(cmdList.end(), barrier);
     }
@@ -1720,7 +1720,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenCbEventWithProfilingWhenS
     immCmdList->appendLaunchKernel(kernel->toHandle(), groupCount, nullptr, 0, nullptr, launchParams);
 
     auto offset = cmdStream->getUsed();
-    immCmdList->latestOperationHasCbEventWithProfiling = true;
+    immCmdList->latestOperationSignaledOutsideInOrderCounter = true;
 
     immCmdList->appendLaunchKernel(kernel->toHandle(), groupCount, nullptr, 0, nullptr, launchParams);
 
@@ -1750,7 +1750,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenInOrderCmdListWhenSubmitt
     immCmdList->appendLaunchKernel(kernel->toHandle(), groupCount, nullptr, 0, nullptr, launchParams);
 
     auto offset = cmdStream->getUsed();
-    immCmdList->latestOperationHasCbEventWithProfiling = false;
+    immCmdList->latestOperationSignaledOutsideInOrderCounter = false;
 
     immCmdList->appendLaunchKernel(kernel->toHandle(), groupCount, nullptr, 0, nullptr, launchParams);
 
@@ -1865,7 +1865,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenCbEventWithProfilingAndIn
 
     ultCsr->taskCount = immCmdList->cmdQImmediate->getTaskCount() + 1;
 
-    immCmdList->latestOperationHasCbEventWithProfiling = true;
+    immCmdList->latestOperationSignaledOutsideInOrderCounter = true;
 
     immCmdList->appendLaunchKernel(kernel->toHandle(), groupCount, nullptr, 0, nullptr, launchParams);
 

@@ -3405,7 +3405,7 @@ HWTEST2_F(CopyOffloadWriteEngineInOrderTests, givenPendingInOrderCounterSignalWh
     auto mainCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(immCmdList->getCsr(false));
     auto readCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(readQueue->getCsr());
     auto writeCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(writeQueue->getCsr());
-    immCmdList->latestOperationHasCbEventWithProfiling = true;
+    immCmdList->latestOperationSignaledOutsideInOrderCounter = true;
     const auto mainTaskCount = mainCsr->taskCount.load();
     const auto readTaskCount = readCsr->taskCount.load();
     const auto writeTaskCount = writeCsr->taskCount.load();

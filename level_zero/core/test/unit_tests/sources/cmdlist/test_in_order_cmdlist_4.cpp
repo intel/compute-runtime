@@ -718,7 +718,7 @@ HWTEST2_F(InOrderCmdListTests, givenCbEventWithProfilingWhenAppendNeedsRelaxedOr
     auto eventPool = createEvents<FamilyType>(1, false);
 
     immCmdList->appendLaunchKernel(kernel->toHandle(), groupCount, events[0]->toHandle(), 0, nullptr, launchParams);
-    immCmdList->latestOperationHasCbEventWithProfiling = true;
+    immCmdList->latestOperationSignaledOutsideInOrderCounter = true;
 
     auto value = immCmdList->inOrderExecInfo->getCounterValue();
     immCmdList->appendLaunchKernel(kernel->toHandle(), groupCount, events[0]->toHandle(), 0, nullptr, launchParams);
@@ -1070,7 +1070,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenInOrderModeWhenProgrammin
         EXPECT_NE(immCmdList->inOrderExecInfo->getBaseDeviceAddress(), genCmdCast<MI_STORE_DATA_IMM *>(*sdiAfterWalkerItor)->getAddress());
     }
 
-    EXPECT_TRUE(immCmdList->latestOperationHasCbEventWithProfiling);
+    EXPECT_TRUE(immCmdList->latestOperationSignaledOutsideInOrderCounter);
     EXPECT_TRUE(immCmdList->isInOrderCounterSignalPending());
     EXPECT_FALSE(immCmdList->latestOperationRequiredNonWalkerInOrderCmdsChaining);
     EXPECT_FALSE(events[0]->getInOrderExecEventHelper().isDataAssigned());
@@ -1099,7 +1099,7 @@ HWTEST_F(InOrderCmdListTests, givenHostVisibleEventOnLatestFlushWhenCallingSynch
 
     immCmdList->hostSynchronize(0, false);
 
-    if (immCmdList->dcFlushSupport || immCmdList->latestOperationHasCbEventWithProfiling) {
+    if (immCmdList->dcFlushSupport || immCmdList->latestOperationSignaledOutsideInOrderCounter) {
         EXPECT_EQ(0u, immCmdList->synchronizeInOrderExecutionCalled);
         EXPECT_EQ(1u, ultCsr->waitForCompletionWithTimeoutTaskCountCalled);
     } else {
@@ -1117,7 +1117,7 @@ HWTEST_F(InOrderCmdListTests, givenHostVisibleEventOnLatestFlushWhenCallingSynch
 
     immCmdList->hostSynchronize(0, false);
 
-    if (!immCmdList->latestFlushIsHostVisible || immCmdList->latestOperationHasCbEventWithProfiling) {
+    if (!immCmdList->latestFlushIsHostVisible || immCmdList->latestOperationSignaledOutsideInOrderCounter) {
         EXPECT_EQ(0u, immCmdList->synchronizeInOrderExecutionCalled);
         EXPECT_EQ(3u, ultCsr->waitForCompletionWithTimeoutTaskCountCalled);
     } else if (immCmdList->dcFlushSupport) {
@@ -1131,7 +1131,7 @@ HWTEST_F(InOrderCmdListTests, givenHostVisibleEventOnLatestFlushWhenCallingSynch
     // handle post sync operations
     immCmdList->hostSynchronize(0, true);
 
-    if (!immCmdList->latestFlushIsHostVisible || immCmdList->latestOperationHasCbEventWithProfiling) {
+    if (!immCmdList->latestFlushIsHostVisible || immCmdList->latestOperationSignaledOutsideInOrderCounter) {
         EXPECT_EQ(0u, immCmdList->synchronizeInOrderExecutionCalled);
         EXPECT_EQ(4u, ultCsr->waitForCompletionWithTimeoutTaskCountCalled);
     } else if (immCmdList->dcFlushSupport) {
@@ -1175,7 +1175,7 @@ HWTEST_F(InOrderCmdListTests, givenEmptyTempAllocationsStorageWhenCallingSynchro
 
     immCmdList->hostSynchronize(0, true);
 
-    if (!immCmdList->latestFlushIsHostVisible || immCmdList->latestOperationHasCbEventWithProfiling) {
+    if (!immCmdList->latestFlushIsHostVisible || immCmdList->latestOperationSignaledOutsideInOrderCounter) {
         EXPECT_EQ(0u, immCmdList->synchronizeInOrderExecutionCalled);
         EXPECT_EQ(1u, ultCsr->waitForCompletionWithTimeoutTaskCountCalled);
     } else {
@@ -1187,7 +1187,7 @@ HWTEST_F(InOrderCmdListTests, givenEmptyTempAllocationsStorageWhenCallingSynchro
 
     immCmdList->hostSynchronize(0, true);
 
-    if (!immCmdList->latestFlushIsHostVisible || immCmdList->latestOperationHasCbEventWithProfiling) {
+    if (!immCmdList->latestFlushIsHostVisible || immCmdList->latestOperationSignaledOutsideInOrderCounter) {
         EXPECT_EQ(0u, immCmdList->synchronizeInOrderExecutionCalled);
         EXPECT_EQ(2u, ultCsr->waitForCompletionWithTimeoutTaskCountCalled);
     } else {
@@ -2807,7 +2807,7 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenInOrderModeWhenProgrammin
         .relaxedOrderingDispatch = false};
     immCmdList->appendBarrier(nullptr, 0, nullptr, waitEventsParametersForBarrier, signalEventParameters);
     EXPECT_EQ(nullptr, events[1]->getLatestUsedCmdQueue());
-    immCmdList->latestOperationHasCbEventWithProfiling = true;
+    immCmdList->latestOperationSignaledOutsideInOrderCounter = true;
     EXPECT_FALSE(events[1]->cbEventWithProfiling);
     immCmdList->appendBarrier(eventHandle, 0, nullptr, waitEventsParametersForBarrier, signalEventParameters);
     EXPECT_EQ(immCmdList->cmdQImmediate, events[1]->getLatestUsedCmdQueue());
