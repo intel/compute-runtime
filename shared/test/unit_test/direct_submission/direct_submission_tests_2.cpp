@@ -966,6 +966,9 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, DirectSubmissionDispatchBufferTest,
 
     size_t expectedAllocationsCount = 5;
 
+    if (directSubmission.globalFenceAllocation != nullptr) {
+        expectedAllocationsCount += 1;
+    }
     if (directSubmission.isRelaxedOrderingEnabled()) {
         expectedAllocationsCount += 2;
 

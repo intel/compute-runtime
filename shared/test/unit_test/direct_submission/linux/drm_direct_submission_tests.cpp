@@ -91,6 +91,7 @@ struct MockDrmDirectSubmission : public DrmDirectSubmission<GfxFamily, Dispatche
     using BaseClass::getSizeSemaphoreSection;
     using BaseClass::getSizeSwitchRingBufferSection;
     using BaseClass::getTagAddressValue;
+    using BaseClass::globalFenceAllocation;
     using BaseClass::gpuHangCheckPeriod;
     using BaseClass::handleNewResourcesSubmission;
     using BaseClass::handleResidency;
@@ -948,6 +949,32 @@ HWTEST2_F(DrmDirectSubmissionTest, givenDirectSubmissionLightWhenNoRegisteredRes
 
     drmDirectSubmission.ringStart = false;
     executionEnvironment.memoryManager->freeGraphicsMemory(commandBuffer);
+}
+
+HWTEST_F(DrmDirectSubmissionTest, givenGlobalFenceAllocationWhenAllocatingResourcesThenFenceIsMadeResident) {
+    MockDrmDirectSubmission<FamilyType, RenderDispatcher<FamilyType>> drmDirectSubmission(*device->getDefaultEngine().commandStreamReceiver);
+    MockGraphicsAllocation fenceAllocation;
+    drmDirectSubmission.globalFenceAllocation = &fenceAllocation;
+    auto handler = static_cast<DrmMemoryOperationsHandler *>(executionEnvironment.rootDeviceEnvironments[device->getRootDeviceIndex()]->memoryOperationsInterface.get());
+
+    EXPECT_TRUE(drmDirectSubmission.allocateResources());
+
+    ResidencyContainer residencyContainer{};
+    handler->mergeWithResidencyContainer(&drmDirectSubmission.osContext, residencyContainer);
+    EXPECT_NE(residencyContainer.end(), std::find(residencyContainer.begin(), residencyContainer.end(), &fenceAllocation));
+
+    handler->evictWithinOsContext(&drmDirectSubmission.osContext, fenceAllocation);
+}
+
+HWTEST_F(DrmDirectSubmissionTest, givenNoGlobalFenceAllocationWhenAllocatingResourcesThenNullAllocationIsNotMadeResident) {
+    MockDrmDirectSubmission<FamilyType, RenderDispatcher<FamilyType>> drmDirectSubmission(*device->getDefaultEngine().commandStreamReceiver);
+    drmDirectSubmission.globalFenceAllocation = nullptr;
+
+    EXPECT_TRUE(drmDirectSubmission.allocateResources());
+
+    ResidencyContainer residencyContainer{};
+    static_cast<DrmMemoryOperationsHandler *>(executionEnvironment.rootDeviceEnvironments[device->getRootDeviceIndex()]->memoryOperationsInterface.get())->mergeWithResidencyContainer(&drmDirectSubmission.osContext, residencyContainer);
+    EXPECT_EQ(residencyContainer.end(), std::find(residencyContainer.begin(), residencyContainer.end(), nullptr));
 }
 
 HWTEST_F(DrmDirectSubmissionTest, givenNewResourceBoundWhenDispatchCommandBufferThenTlbIsFlushed) {

@@ -210,8 +210,6 @@ class DirectSubmissionHw {
     void handleSemaphoreDataOverflow();
     void updateMemoryFenceOverPciBarrier();
 
-    virtual void makeGlobalFenceAlwaysResident() {};
-
     MOCKABLE_VIRTUAL GraphicsAllocation *fetchAsyncRingBuffer(bool blockingWait);
 
     struct RingBufferUse {

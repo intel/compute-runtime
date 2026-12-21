@@ -154,7 +154,9 @@ HWTEST_F(WddmDirectSubmissionGlobalFenceTest, givenWddmWhenDirectIsInitializedWi
     auto &compilerProductHelper = device->getCompilerProductHelper();
     auto heaplessModeEnabled = compilerProductHelper.isHeaplessModeEnabled(*defaultHwInfo);
     if (isFenceRequired && !heaplessModeEnabled) {
-        EXPECT_EQ(1u, wddm->makeResidentResult.handleCount);
+        auto fenceHandle = static_cast<WddmAllocation *>(device->getDefaultEngine().commandStreamReceiver->getGlobalFenceAllocation())->getDefaultHandle();
+        auto &handlePack = wddm->makeResidentResult.handlePack;
+        EXPECT_NE(handlePack.end(), std::find(handlePack.begin(), handlePack.end(), fenceHandle));
         EXPECT_TRUE(device->getDefaultEngine().commandStreamReceiver->getGlobalFenceAllocation()->isExplicitlyMadeResident());
     }
     *wddmDirectSubmission->ringFence.cpuAddress = 1ull;
@@ -183,6 +185,9 @@ HWTEST_F(WddmDirectSubmissionNoPreemptionTest, givenWddmWhenDirectIsInitializedA
     size_t expectedAllocationsCnt = 4;
     if (gfxCoreHelper.isRelaxedOrderingSupported()) {
         expectedAllocationsCnt += 2;
+    }
+    if (wddmDirectSubmission->globalFenceAllocation != nullptr) {
+        expectedAllocationsCnt += 1;
     }
     EXPECT_EQ(expectedAllocationsCnt, wddm->makeResidentResult.handleCount);
 
@@ -240,6 +245,9 @@ HWTEST_F(WddmDirectSubmissionTest, givenWddmWhenAllocateOsResourcesThenExpectRin
     if (gfxCoreHelper.isRelaxedOrderingSupported()) {
         expectedAllocationsCnt += 2;
     }
+    if (wddmDirectSubmission.globalFenceAllocation != nullptr) {
+        expectedAllocationsCnt += 1;
+    }
 
     EXPECT_EQ(1u, wddmMockInterface->createMonitoredFenceCalled);
     EXPECT_EQ(expectedAllocationsCnt, wddm->makeResidentResult.handleCount);
@@ -290,6 +298,9 @@ HWTEST_F(WddmDirectSubmissionTest, givenWddmWhenAllocateOsResourcesResidencyFail
     size_t expectedAllocationsCnt = 4;
     if (gfxCoreHelper.isRelaxedOrderingSupported()) {
         expectedAllocationsCnt += 2;
+    }
+    if (wddmDirectSubmission.globalFenceAllocation != nullptr) {
+        expectedAllocationsCnt += 1;
     }
 
     EXPECT_EQ(0u, wddmMockInterface->createMonitoredFenceCalled);

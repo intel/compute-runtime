@@ -515,6 +515,9 @@ HWTEST_F(DirectSubmissionTest, givenDirectSubmissionWithCompletionFenceAllocatio
 
     size_t expectedAllocationsCnt = 4;
     auto &gfxCoreHelper = pDevice->getGfxCoreHelper();
+    if (directSubmission.globalFenceAllocation != nullptr) {
+        expectedAllocationsCnt += 1;
+    }
     if (gfxCoreHelper.isRelaxedOrderingSupported()) {
         expectedAllocationsCnt += 2;
     }
