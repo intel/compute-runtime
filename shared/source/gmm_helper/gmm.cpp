@@ -74,11 +74,8 @@ Gmm::Gmm(GmmHelper *gmmHelper, const void *alignedPtr, size_t alignedSize, size_
     applyPhysicalAdapterIndex(storageInfo);
 }
 
-Gmm::Gmm(GmmHelper *gmmHelper, GmmResourceInfo *inputGmm) : Gmm(gmmHelper, inputGmm, false) {}
-
-Gmm::Gmm(GmmHelper *gmmHelper, GmmResourceInfo *inputGmm, bool openingHandle) : gmmHelper(gmmHelper) {
-    gmmResourceInfo.reset(GmmResourceInfo::create(gmmHelper->getClientContext(), *inputGmm, openingHandle));
-    applyDebugOverrides();
+Gmm::Gmm(GmmHelper *gmmHelper, std::unique_ptr<GmmResourceInfo> resourceInfo) : gmmResourceInfo(std::move(resourceInfo)), gmmHelper(gmmHelper) {
+    this->applyDebugOverrides();
 }
 
 Gmm::~Gmm() = default;

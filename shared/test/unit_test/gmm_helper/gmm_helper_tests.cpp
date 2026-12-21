@@ -156,8 +156,8 @@ TEST_F(GmmHelperTests, givenGmmCreatedFromExistingGmmThenHelperDoesNotReleasePar
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
     auto gmmRes = new Gmm(getGmmHelper(), incomingPtr, size, 0, GmmResourceUsageType::oclBuffer, {}, gmmRequirements);
-    auto gmmRes2 = new Gmm(getGmmHelper(), gmmRes->gmmResourceInfo.get());
-    auto gmmRes3 = new Gmm(getGmmHelper(), gmmRes2->gmmResourceInfo.get(), false);
+    auto gmmRes2 = new Gmm(getGmmHelper(), std::unique_ptr<GmmResourceInfo>(GmmResourceInfo::create(getGmmHelper()->getClientContext(), *gmmRes->gmmResourceInfo, false)));
+    auto gmmRes3 = new Gmm(getGmmHelper(), std::unique_ptr<GmmResourceInfo>(GmmResourceInfo::create(getGmmHelper()->getClientContext(), *gmmRes2->gmmResourceInfo, false)));
 
     // copy is being made
     EXPECT_NE(gmmRes2->gmmResourceInfo->peekHandle(), gmmRes->gmmResourceInfo->peekGmmResourceInfo());
@@ -176,6 +176,16 @@ TEST_F(GmmHelperTests, givenGmmCreatedFromExistingGmmThenHelperDoesNotReleasePar
     EXPECT_EQ(allocationSize, gmmRes3->gmmResourceInfo->getSizeAllocation());
 
     delete gmmRes3;
+}
+
+TEST_F(GmmHelperTests, givenResourceInfoWhenGmmIsCreatedWithItsOwnershipThenGmmUsesThisResourceInfo) {
+    MockGmm sourceGmm(getGmmHelper());
+    auto resourceInfo = std::unique_ptr<GmmResourceInfo>(GmmResourceInfo::create(getGmmHelper()->getClientContext(), *sourceGmm.gmmResourceInfo, false));
+    auto expectedResourceInfo = resourceInfo.get();
+
+    Gmm gmm(getGmmHelper(), std::move(resourceInfo));
+
+    EXPECT_EQ(expectedResourceInfo, gmm.gmmResourceInfo.get());
 }
 
 TEST_F(GmmHelperTests, GivenInvalidImageSizeWhenQueryingImgParamsThenImageInfoReturnsSizeZero) {
@@ -1187,7 +1197,7 @@ TEST_F(GmmHelperTests, whenGmmIsCreatedAndForceAllResourcesUncachedIsSetThenReso
     auto gmm2 = MockGmm::queryImgParams(getGmmHelper(), imgInfo, false);
     EXPECT_EQ(GmmResourceUsageType::surfaceUncached, gmm2->getResourceUsageType());
 
-    auto gmm3 = std::make_unique<Gmm>(getGmmHelper(), gmm1->gmmResourceInfo.get());
+    auto gmm3 = std::make_unique<Gmm>(getGmmHelper(), std::unique_ptr<GmmResourceInfo>(GmmResourceInfo::create(getGmmHelper()->getClientContext(), *gmm1->gmmResourceInfo, false)));
     EXPECT_EQ(GmmResourceUsageType::surfaceUncached, gmm3->getResourceUsageType());
 }
 
@@ -1627,7 +1637,7 @@ HWTEST2_F(GmmCompressionTests, givenGmmCreatedFromExistingGmmWithRenderCompressi
 
     EXPECT_TRUE(gmm.isCompressionEnabled());
 
-    auto gmmRes2 = std::make_unique<Gmm>(getGmmHelper(), gmm.gmmResourceInfo.get(), false);
+    auto gmmRes2 = std::make_unique<Gmm>(getGmmHelper(), std::unique_ptr<GmmResourceInfo>(GmmResourceInfo::create(getGmmHelper()->getClientContext(), *gmm.gmmResourceInfo, false)));
     EXPECT_FALSE(gmmRes2->isCompressionEnabled());
 }
 
@@ -1644,7 +1654,7 @@ HWTEST2_F(GmmCompressionTests, givenGmmCreatedFromExistingGmmWithCompressionDisa
 
     EXPECT_FALSE(gmm.isCompressionEnabled());
 
-    auto gmmRes2 = std::make_unique<Gmm>(getGmmHelper(), gmm.gmmResourceInfo.get(), false);
+    auto gmmRes2 = std::make_unique<Gmm>(getGmmHelper(), std::unique_ptr<GmmResourceInfo>(GmmResourceInfo::create(getGmmHelper()->getClientContext(), *gmm.gmmResourceInfo, false)));
     EXPECT_FALSE(gmmRes2->isCompressionEnabled());
 }
 

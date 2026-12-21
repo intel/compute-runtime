@@ -8,6 +8,8 @@
 #pragma once
 
 #include "level_zero/api/opencl/test/common/fixtures/captured_api.h"
+#include "level_zero/core/source/helpers/pnext.h"
+#include "level_zero/core/source/image/internal_core_image_ext.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_context.h"
 #include <level_zero/ze_api.h>
 
@@ -90,10 +92,14 @@ struct ImageDescCapturingContext : public CapturingContext {
 
     ze_result_t createImage(ze_device_handle_t hDevice, const ze_image_desc_t *desc, ze_image_handle_t *phImage) override {
         capturedImageDescs.push_back(*desc);
+        if (auto glTextureExtDesc = L0::PNextRange{desc->pNext}.get<L0::ze_external_gl_texture_ext_desc_t>(L0::ZE_STRUCTURE_TYPE_EXTERNAL_GL_TEXTURE_EXT_DESC)) {
+            capturedGlTextureExtDescs.push_back(*glTextureExtDesc);
+        }
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
     std::vector<ze_image_desc_t> capturedImageDescs;
+    std::vector<L0::ze_external_gl_texture_ext_desc_t> capturedGlTextureExtDescs;
 };
 
 } // namespace ult

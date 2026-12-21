@@ -233,9 +233,7 @@ GraphicsAllocation *GlBuffer::createGraphicsAllocation(Context *context, unsigne
         sharingFunctions->graphicsAllocationsForGlBufferReuse.push_back(std::make_pair(bufferId, graphicsAllocation));
         auto helper = context->getDevice(0)->getRootDeviceEnvironment().getGmmHelper();
         if (bufferInfo.pGmmResInfo) {
-            auto gmmResInfo = helper->getClientContext()->getGmmResInfoFromExternalResourceHandle(bufferInfo.pGmmResInfo);
-            auto gmmResourceInfo = std::unique_ptr<GmmResourceInfo>(GmmResourceInfo::create(helper->getClientContext(), gmmResInfo));
-            graphicsAllocation->setDefaultGmm(std::make_unique<Gmm>(helper, gmmResourceInfo.get()));
+            graphicsAllocation->setDefaultGmm(std::make_unique<Gmm>(helper, helper->getClientContext()->createResInfoFromExternalResourceHandle(bufferInfo.pGmmResInfo)));
         } else {
             StorageInfo storageInfo = {};
             GmmRequirements gmmRequirements{};

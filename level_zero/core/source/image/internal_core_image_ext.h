@@ -29,7 +29,7 @@ constexpr ze_structure_type_t ZE_STRUCTURE_TYPE_EXTERNAL_GL_TEXTURE_EXT_DESC = s
 struct ze_external_gl_texture_ext_desc_t {
     ze_structure_type_t stype = ZE_STRUCTURE_TYPE_EXTERNAL_GL_TEXTURE_EXT_DESC;
     const void *pNext = nullptr;
-    void *pGmmResInfo = nullptr;      // GMM_RESOURCE_INFO* obtained from the GL driver
+    void *pGmmResInfo = nullptr;      // external resource handle obtained from the GL driver
     uint64_t textureBufferOffset = 0; // byte offset of the texture data within the shared allocation
     uint32_t glHWFormat = 0;          // genx surface-state format override (0 means no override)
     uint32_t cubeFaceIndex = 0;       // GMM cube face index (gmmNoCubeMap for non-cube targets)
@@ -38,7 +38,7 @@ struct ze_external_gl_texture_ext_desc_t {
     // Multisample / MCS sharing (cl_khr_gl_msaa_sharing)
     uint32_t numberOfSamples = 0;      // GL texture sample count (>1 for MSAA)
     void *mcsNtHandle = nullptr;       // NT handle of the MCS / auxiliary surface (nullptr if unified)
-    void *pGmmResInfoMcs = nullptr;    // GMM_RESOURCE_INFO* of the MCS surface
+    void *pGmmResInfoMcs = nullptr;    // external resource handle of the MCS surface
     bool hasUnifiedMcsSurface = false; // MCS lives inside the main allocation (unified aux)
 };
 

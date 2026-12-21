@@ -5,63 +5,20 @@
  *
  */
 
-#include "shared/source/os_interface/windows/windows_wrapper.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/test_macros/test.h"
 
-#include "level_zero/api/opencl/extensions/public/cl_gl_private_intel.h"
-#include "level_zero/api/opencl/source/cl_device/leo_cl_device.h"
-#include "level_zero/api/opencl/source/context/leo_context.h"
 #include "level_zero/api/opencl/source/sharings/gl/leo_gl_texture.h"
-#include "level_zero/api/opencl/source/sharings/gl/windows/leo_gl_sharing_windows.h"
-#include "level_zero/api/opencl/test/common/fixtures/capturing_context.h"
-#include "level_zero/api/opencl/test/common/fixtures/ocl_fixture.h"
+#include "level_zero/api/opencl/test/unit_tests/sharings/gl/windows/gl_sharing_windows_fixture.h"
 
 #include "CL/cl.h"
 #include "CL/cl_gl.h"
-
-#include <memory>
 
 namespace NEO {
 namespace LEO {
 namespace ult {
 
-struct StubGlTextureSharingFunctionsWindows : public GLSharingFunctionsWindows {
-    StubGlTextureSharingFunctionsWindows() {
-        glAcquireSharedTexture = &acquireSharedTextureStub;
-    }
-
-    static GLboolean OSAPI acquireSharedTextureStub(GLDisplay, GLContext, GLContext, GLvoid *pResourceInfo) {
-        auto resourceInfo = static_cast<CL_GL_RESOURCE_INFO *>(pResourceInfo);
-        resourceInfo->globalShareHandle = 0x400;
-        resourceInfo->glInternalFormat = glInternalFormat;
-        resourceInfo->textureBufferWidth = textureBufferWidth;
-        return GL_TRUE;
-    }
-
-    static constexpr GLint textureBufferWidth = 10;
-    inline static GLint glInternalFormat = GL_RGBA8;
-};
-
-struct LeoGlTextureWindowsTest : public Test<OclFixture> {
-    void SetUp() override {
-        Test<OclFixture>::SetUp();
-        cl_device_id clDeviceId = platform->getDevices()[0].get();
-        capturingContext = std::make_unique<ImageDescCapturingContext>(driverHandle.get(), platform->getDevices()[0]->getL0Handle());
-        leoContext = std::make_unique<Context>(nullptr, capturingContext->toHandle(), 1, &clDeviceId, true);
-        ASSERT_EQ(CL_SUCCESS, leoContext->initialize());
-        leoContext->registerSharing(new StubGlTextureSharingFunctionsWindows());
-    }
-
-    void TearDown() override {
-        leoContext.reset();
-        capturingContext.reset();
-        Test<OclFixture>::TearDown();
-    }
-
-    std::unique_ptr<ImageDescCapturingContext> capturingContext;
-    std::unique_ptr<Context> leoContext;
-};
+using LeoGlTextureWindowsTest = LeoGlTextureWindowsFixture;
 
 TEST(LeoGlTextureObjectTypeWindowsTest, givenGlTextureBufferTargetWhenGettingClObjectTypesThenImage1dBufferAndTextureBufferAreReturned) {
     EXPECT_EQ(static_cast<cl_mem_object_type>(CL_MEM_OBJECT_IMAGE1D_BUFFER), GlTexture::getClMemObjectType(GL_TEXTURE_BUFFER));

@@ -48,8 +48,7 @@ class Gmm {
     Gmm(GmmHelper *gmmHelper, ImageInfo &inputOutputImgInfo, const StorageInfo &storageInfo, bool preferCompressed);
     Gmm(GmmHelper *gmmHelper, const void *alignedPtr, size_t alignedSize, size_t alignment,
         GmmResourceUsageType gmmResourceUsage, const StorageInfo &storageInfo, const GmmRequirements &gmmRequirements);
-    Gmm(GmmHelper *gmmHelper, GmmResourceInfo *inputGmm);
-    Gmm(GmmHelper *gmmHelper, GmmResourceInfo *inputGmm, bool openingHandle);
+    Gmm(GmmHelper *gmmHelper, std::unique_ptr<GmmResourceInfo> resourceInfo);
 
     void queryImageParams(ImageInfo &inputOutputImgInfo);
 

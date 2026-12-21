@@ -42,8 +42,6 @@ class GmmResourceInfo : NonCopyableAndNonMovableClass {
 
     static GmmResourceInfo *create(GmmClientContext *clientContext, const GmmResourceCreateDesc &resourceDesc);
 
-    static GmmResourceInfo *create(GmmClientContext *clientContext, GMM_RESOURCE_INFO *inputGmmResourceInfo);
-
     static GmmResourceInfo *create(GmmClientContext *clientContext, const GmmResourceInfo &sourceResourceInfo, bool openingHandle);
 
     MOCKABLE_VIRTUAL ~GmmResourceInfo();
@@ -134,6 +132,8 @@ class GmmResourceInfo : NonCopyableAndNonMovableClass {
 
   protected:
     friend class GmmClientContext;
+
+    static GmmResourceInfo *create(GmmClientContext *clientContext, GMM_RESOURCE_INFO *inputGmmResourceInfo);
 
     MOCKABLE_VIRTUAL GMM_RESOURCE_FLAG *getResourceFlags() { return &resourceInfo->GetResFlags(); }
     MOCKABLE_VIRTUAL GMM_RESOURCE_FORMAT getResourceFormat() const { return this->resourceInfo->GetResourceFormat(); }

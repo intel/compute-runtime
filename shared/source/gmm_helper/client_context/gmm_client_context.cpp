@@ -78,12 +78,15 @@ void GmmClientContext::destroyResInfoObject(GMM_RESOURCE_INFO *pResInfo) {
     clientContext->DestroyResInfoObject(pResInfo);
 }
 
-GMM_RESOURCE_INFO *GmmClientContext::getGmmResInfoFromExternalResourceHandle(const void *externalResourceHandle) {
-    return static_cast<GMM_RESOURCE_INFO *>(const_cast<void *>(externalResourceHandle));
+std::unique_ptr<GmmResourceInfo> GmmClientContext::createResInfoFromExternalResourceHandle(const void *externalResourceHandle) {
+    if (externalResourceHandle == nullptr) {
+        return nullptr;
+    }
+    return std::unique_ptr<GmmResourceInfo>(GmmResourceInfo::create(this, static_cast<GMM_RESOURCE_INFO *>(const_cast<void *>(externalResourceHandle))));
 }
 
-GmmResourceInfo *GmmClientContext::createResInfoFromWddmPrivateData(const void *pPrivateDriverData, uint32_t privateDriverDataSize) {
-    return GmmResourceInfo::create(this, static_cast<GMM_RESOURCE_INFO *>(const_cast<void *>(pPrivateDriverData)));
+std::unique_ptr<GmmResourceInfo> GmmClientContext::createResInfoFromWddmPrivateData(const void *pPrivateDriverData, uint32_t privateDriverDataSize) {
+    return std::unique_ptr<GmmResourceInfo>(GmmResourceInfo::create(this, static_cast<GMM_RESOURCE_INFO *>(const_cast<void *>(pPrivateDriverData))));
 }
 
 MEMORY_OBJECT_CONTROL_STATE GmmClientContext::cachePolicyGetMemoryObject(GmmResourceInfo &resourceInfo, GmmResourceUsageType usage) {

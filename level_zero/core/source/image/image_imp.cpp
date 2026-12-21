@@ -555,11 +555,7 @@ void ImageImp::applyGlTextureExtOverrides(NEO::GraphicsAllocation *allocation,
     auto gmmHelper = rootDeviceEnvironment.getGmmHelper();
 
     if (pGmmResInfo) {
-        auto gmmResInfo = gmmHelper->getClientContext()->getGmmResInfoFromExternalResourceHandle(pGmmResInfo);
-        auto importedGmmResInfo = std::unique_ptr<NEO::GmmResourceInfo>(NEO::GmmResourceInfo::create(gmmHelper->getClientContext(), gmmResInfo));
-        if (importedGmmResInfo) {
-            allocation->setDefaultGmm(std::make_unique<NEO::Gmm>(gmmHelper, importedGmmResInfo.get()));
-        }
+        allocation->setDefaultGmm(std::make_unique<NEO::Gmm>(gmmHelper, gmmHelper->getClientContext()->createResInfoFromExternalResourceHandle(pGmmResInfo)));
     }
 
     if (textureBufferOffset != 0) {
@@ -619,11 +615,7 @@ void ImageImp::applyGlTextureExtOverrides(NEO::GraphicsAllocation *allocation,
         this->mcsAllocation = memoryManager->createGraphicsAllocationFromSharedHandle(osHandleData, properties, false, false, true, nullptr);
 
         if (this->mcsAllocation != nullptr && pGmmResInfoMcs != nullptr) {
-            auto gmmResInfoMcs = gmmHelper->getClientContext()->getGmmResInfoFromExternalResourceHandle(pGmmResInfoMcs);
-            auto mcsGmmResInfo = std::unique_ptr<NEO::GmmResourceInfo>(NEO::GmmResourceInfo::create(gmmHelper->getClientContext(), gmmResInfoMcs));
-            if (mcsGmmResInfo) {
-                this->mcsAllocation->setDefaultGmm(std::make_unique<NEO::Gmm>(gmmHelper, mcsGmmResInfo.get()));
-            }
+            this->mcsAllocation->setDefaultGmm(std::make_unique<NEO::Gmm>(gmmHelper, gmmHelper->getClientContext()->createResInfoFromExternalResourceHandle(pGmmResInfoMcs)));
         }
 
         if (this->mcsAllocation != nullptr && this->mcsAllocation->getDefaultGmm() != nullptr) {

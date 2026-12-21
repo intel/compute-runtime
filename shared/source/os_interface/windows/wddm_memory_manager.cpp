@@ -1025,8 +1025,7 @@ GraphicsAllocation *WddmMemoryManager::createImageAllocationFromSection(const Sh
 
     auto view = section.getView();
     auto gmmHelper = getGmmHelper(properties.rootDeviceIndex);
-    std::unique_ptr<GmmResourceInfo> resourceInfo(GmmResourceInfo::create(gmmHelper->getClientContext(), section));
-    auto gmm = std::make_unique<Gmm>(gmmHelper, resourceInfo.get());
+    auto gmm = std::make_unique<Gmm>(gmmHelper, std::unique_ptr<GmmResourceInfo>(GmmResourceInfo::create(gmmHelper->getClientContext(), section)));
 
     auto size = gmm->gmmResourceInfo->getSizeAllocation();
     if (size > section.getUsableSize()) {

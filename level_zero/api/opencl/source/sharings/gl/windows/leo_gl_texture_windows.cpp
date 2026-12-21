@@ -48,13 +48,9 @@ Image *GlTexture::createSharedGlTexture(Context *context, cl_mem_flags flags, cl
     l0imageHandleDesc.handle = reinterpret_cast<void *>(static_cast<uintptr_t>(texInfo.globalShareHandle));
     l0imageHandleDesc.flags = ZE_EXTERNAL_MEMORY_TYPE_FLAG_OPAQUE_WIN32;
 
-    auto gmmHelper = context->getClDevice()->getDevice().getRootDeviceEnvironment().getGmmHelper();
-    auto gmmResInfo = gmmHelper->getClientContext()->getGmmResInfoFromExternalResourceHandle(texInfo.pGmmResInfo);
-    auto gmmResInfoMcs = gmmHelper->getClientContext()->getGmmResInfoFromExternalResourceHandle(texInfo.pGmmResInfoMCS);
-
     L0::ze_external_gl_texture_ext_desc_t l0glTextureExtDesc{};
     l0glTextureExtDesc.pNext = &l0imageHandleDesc;
-    l0glTextureExtDesc.pGmmResInfo = gmmResInfo;
+    l0glTextureExtDesc.pGmmResInfo = texInfo.pGmmResInfo;
     l0glTextureExtDesc.textureBufferOffset = isRenderBuffer ? 0u : static_cast<uint64_t>(texInfo.textureBufferOffset);
     l0glTextureExtDesc.glHWFormat = static_cast<uint32_t>(texInfo.glHWFormat);
     l0glTextureExtDesc.cubeFaceIndex = static_cast<uint32_t>(GmmTypesConverter::getCubeFaceIndex(target));
@@ -62,7 +58,7 @@ Image *GlTexture::createSharedGlTexture(Context *context, cl_mem_flags flags, cl
 
     l0glTextureExtDesc.numberOfSamples = static_cast<uint32_t>(texInfo.numberOfSamples);
     l0glTextureExtDesc.mcsNtHandle = reinterpret_cast<void *>(static_cast<uintptr_t>(texInfo.globalShareHandleMCS));
-    l0glTextureExtDesc.pGmmResInfoMcs = gmmResInfoMcs;
+    l0glTextureExtDesc.pGmmResInfoMcs = texInfo.pGmmResInfoMCS;
 
     ze_image_desc_t l0imageDesc{ZE_STRUCTURE_TYPE_IMAGE_DESC};
     l0imageDesc.pNext = &l0glTextureExtDesc;
@@ -86,8 +82,9 @@ Image *GlTexture::createSharedGlTexture(Context *context, cl_mem_flags flags, cl
     l0imageDesc.arraylevels = 0u;
     if (target == GL_TEXTURE_BUFFER) {
         l0imageDesc.width = static_cast<uint64_t>(texInfo.textureBufferWidth) * surfaceFormat->surfaceFormat.imageElementSizeInBytes;
-    } else if (gmmResInfo) {
-        auto gmmResourceInfo = std::unique_ptr<NEO::GmmResourceInfo>(NEO::GmmResourceInfo::create(gmmHelper->getClientContext(), gmmResInfo));
+    } else if (texInfo.pGmmResInfo) {
+        auto gmmHelper = context->getClDevice()->getDevice().getRootDeviceEnvironment().getGmmHelper();
+        auto gmmResourceInfo = gmmHelper->getClientContext()->createResInfoFromExternalResourceHandle(texInfo.pGmmResInfo);
         l0imageDesc.width = gmmResourceInfo->getBaseWidth();
         l0imageDesc.height = static_cast<uint32_t>(gmmResourceInfo->getBaseHeight());
         l0imageDesc.depth = static_cast<uint32_t>(gmmResourceInfo->getBaseDepth());

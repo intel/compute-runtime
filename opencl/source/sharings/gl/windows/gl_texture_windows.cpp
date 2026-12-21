@@ -68,9 +68,7 @@ Image *GlTexture::createSharedGlTexture(Context *context, cl_mem_flags flags, cl
         return nullptr;
     }
     if (texInfo.pGmmResInfo) {
-        auto gmmResInfo = gmmHelper->getClientContext()->getGmmResInfoFromExternalResourceHandle(texInfo.pGmmResInfo);
-        auto gmmResourceInfo = std::unique_ptr<GmmResourceInfo>(GmmResourceInfo::create(gmmHelper->getClientContext(), gmmResInfo));
-        alloc->setDefaultGmm(std::make_unique<Gmm>(gmmHelper, gmmResourceInfo.get()));
+        alloc->setDefaultGmm(std::make_unique<Gmm>(gmmHelper, gmmHelper->getClientContext()->createResInfoFromExternalResourceHandle(texInfo.pGmmResInfo)));
     }
 
     auto gmm = alloc->getDefaultGmm();
@@ -140,9 +138,7 @@ Image *GlTexture::createSharedGlTexture(Context *context, cl_mem_flags flags, cl
             return nullptr;
         }
         if (texInfo.pGmmResInfoMCS) {
-            auto gmmResInfoMcs = gmmHelper->getClientContext()->getGmmResInfoFromExternalResourceHandle(texInfo.pGmmResInfoMCS);
-            auto gmmResourceInfo = std::unique_ptr<GmmResourceInfo>(GmmResourceInfo::create(gmmHelper->getClientContext(), gmmResInfoMcs));
-            mcsAlloc->setDefaultGmm(std::make_unique<Gmm>(gmmHelper, gmmResourceInfo.get()));
+            mcsAlloc->setDefaultGmm(std::make_unique<Gmm>(gmmHelper, gmmHelper->getClientContext()->createResInfoFromExternalResourceHandle(texInfo.pGmmResInfoMCS)));
         }
         mcsSurfaceInfo.pitch = getValidParam(static_cast<uint32_t>(mcsAlloc->getDefaultGmm()->gmmResourceInfo->getRenderPitch() / 128));
         mcsSurfaceInfo.qPitch = mcsAlloc->getDefaultGmm()->gmmResourceInfo->getQPitch();

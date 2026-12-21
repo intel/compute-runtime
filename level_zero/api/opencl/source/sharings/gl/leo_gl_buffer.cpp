@@ -112,9 +112,7 @@ GraphicsAllocation *GlBuffer::createGraphicsAllocation(Context *context, unsigne
 }
 
 void GlBuffer::setGmmFromExternalResource(GraphicsAllocation &graphicsAllocation, GmmHelper &gmmHelper, const void *pGmmResInfo) {
-    auto gmmResInfo = gmmHelper.getClientContext()->getGmmResInfoFromExternalResourceHandle(pGmmResInfo);
-    auto gmmResourceInfo = std::unique_ptr<GmmResourceInfo>(GmmResourceInfo::create(gmmHelper.getClientContext(), gmmResInfo));
-    graphicsAllocation.setDefaultGmm(std::make_unique<Gmm>(&gmmHelper, gmmResourceInfo.get()));
+    graphicsAllocation.setDefaultGmm(std::make_unique<Gmm>(&gmmHelper, gmmHelper.getClientContext()->createResInfoFromExternalResourceHandle(pGmmResInfo)));
 }
 
 } // namespace LEO

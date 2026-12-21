@@ -6,6 +6,9 @@
  */
 
 #include "shared/source/gmm_helper/client_context/gmm_client_context.h"
+#include "shared/source/gmm_helper/gmm_format.h"
+#include "shared/source/gmm_helper/gmm_resource_create_desc.h"
+#include "shared/source/gmm_helper/resource_info.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/sku_info/operations/sku_info_transfer.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
@@ -27,21 +30,28 @@ extern bool copyInputArgs;
 
 } // namespace NEO
 
-TEST(GmmClientContextTest, givenNullHandleWhenGetGmmResInfoFromExternalResourceHandleIsCalledThenNullIsReturned) {
+TEST(GmmClientContextTest, givenNullHandleWhenCreateResInfoFromExternalResourceHandleIsCalledThenNullIsReturned) {
     MockExecutionEnvironment executionEnvironment{defaultHwInfo.get()};
     GmmClientContext clientContext{};
     clientContext.initialize(*executionEnvironment.rootDeviceEnvironments[0]);
 
-    EXPECT_EQ(nullptr, clientContext.getGmmResInfoFromExternalResourceHandle(nullptr));
+    EXPECT_EQ(nullptr, clientContext.createResInfoFromExternalResourceHandle(nullptr));
 }
 
-TEST(GmmClientContextTest, givenExternalResourceHandleWhenGetGmmResInfoFromExternalResourceHandleIsCalledThenSamePointerIsReturned) {
+TEST(GmmClientContextTest, givenExternalResourceHandleWhenCreateResInfoFromExternalResourceHandleIsCalledThenResourceInfoIsCreatedFromHandle) {
     MockExecutionEnvironment executionEnvironment{defaultHwInfo.get()};
     GmmClientContext clientContext{};
     clientContext.initialize(*executionEnvironment.rootDeviceEnvironments[0]);
+    GmmResourceCreateDesc resourceDesc{};
+    resourceDesc.type = GmmResourceType::buffer;
+    resourceDesc.format = GmmFormat::r8g8b8a8Sint;
+    resourceDesc.width = 0x123;
+    std::unique_ptr<GmmResourceInfo> externalResourceInfo(GmmResourceInfo::create(nullptr, resourceDesc));
 
-    auto *handle = reinterpret_cast<void *>(0x1230);
-    EXPECT_EQ(reinterpret_cast<GMM_RESOURCE_INFO *>(handle), clientContext.getGmmResInfoFromExternalResourceHandle(handle));
+    auto resourceInfo = clientContext.createResInfoFromExternalResourceHandle(externalResourceInfo->peekGmmResourceInfo());
+
+    ASSERT_NE(nullptr, resourceInfo);
+    EXPECT_EQ(0x123u, resourceInfo->getBaseWidth());
 }
 
 TEST(GmmClientContextTest, whenInitializeIsCalledThenClientContextHandleIsSet) {

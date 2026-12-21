@@ -170,9 +170,7 @@ GraphicsAllocation *GlBuffer::createGraphicsAllocation(Context *context, unsigne
         sharingFunctions->graphicsAllocationsForGlBufferReuse.push_back(std::make_pair(bufferId, graphicsAllocation));
         if (bufferInfo.pGmmResInfo) {
             auto gmmHelper = context->getDevice(0)->getRootDeviceEnvironment().getGmmHelper();
-            auto gmmResInfo = gmmHelper->getClientContext()->getGmmResInfoFromExternalResourceHandle(bufferInfo.pGmmResInfo);
-            auto gmmResourceInfo = std::unique_ptr<GmmResourceInfo>(GmmResourceInfo::create(gmmHelper->getClientContext(), gmmResInfo));
-            graphicsAllocation->setDefaultGmm(std::make_unique<Gmm>(gmmHelper, gmmResourceInfo.get()));
+            graphicsAllocation->setDefaultGmm(std::make_unique<Gmm>(gmmHelper, gmmHelper->getClientContext()->createResInfoFromExternalResourceHandle(bufferInfo.pGmmResInfo)));
         }
     }
 
