@@ -746,6 +746,47 @@ HWTEST_F(InOrderCmdListTests, givenUllsLightWaitpkgParamsActiveAndTpauseWaitpkgW
     EXPECT_LT(CpuIntrinsicsTests::pauseCounter.exchange(0u), maxPausesBeforeCompletion);
 }
 
+HWTEST_F(InOrderCmdListTests, givenTpauseWaitpkgWhenHostSynchronizeWaitsLongerThanLongWaitThresholdThenTpauseSwitchesFromHostSyncCounterValueToDefaultCounterValue) {
+    VariableBackup<NEO::WaitUtils::WaitpkgUse> waitpkgUseBackup(&NEO::WaitUtils::waitpkgUse, NEO::WaitUtils::WaitpkgUse::tpause);
+    VariableBackup<int64_t> waitpkgThresholdBackup(&NEO::WaitUtils::waitPkgThresholdInMicroSeconds, std::numeric_limits<int64_t>::max());
+    VariableBackup<int64_t> hostSyncThresholdBackup(&NEO::WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds, -1);
+    VariableBackup<uint64_t> waitpkgCounterValueBackup(&NEO::WaitUtils::waitpkgCounterValue, 100u);
+    VariableBackup<uint64_t> hostSyncCounterValueBackup(&NEO::WaitUtils::counterValueForHostSync, 200u);
+    VariableBackup<uint64_t> rdtscRetValueBackup(&CpuIntrinsicsTests::rdtscRetValue, 1000u);
+    VariableBackup<uint32_t> waitCountBackup(&NEO::WaitUtils::waitCount, 1u);
+    VariableBackup<bool> ullsLightWaitpkgParamsActiveBackup(&NEO::WaitUtils::ullsLightWaitpkgParamsActive, false);
+
+    auto immCmdList = createImmCmdList<FamilyType::gfxCoreFamily>();
+    auto eventPool = createEvents<FamilyType>(1, false);
+
+    immCmdList->appendLaunchKernel(kernel->toHandle(), groupCount, events[0]->toHandle(), 0, nullptr, launchParams);
+    immCmdList->latestFlushIsHostVisible = true;
+
+    auto &inOrderExecInfo = immCmdList->inOrderExecInfo;
+    auto counterAddress = ptrOffset(inOrderExecInfo->getBaseHostAddress(0), inOrderExecInfo->getAllocationOffset());
+    *counterAddress = 0;
+    const uint64_t waitValue = inOrderExecInfo->getCounterValue();
+
+    ASSERT_FALSE(inOrderExecInfo->isCounterAlreadyDone(waitValue, inOrderExecInfo->getAllocationOffset()));
+
+    uint64_t firstTpauseCounter = 0u;
+    VariableBackup<std::function<void()>> controlTpauseBackup(&CpuIntrinsicsTests::controlTpause, [&]() {
+        if (firstTpauseCounter == 0u) {
+            firstTpauseCounter = CpuIntrinsicsTests::lastTpauseCounter;
+        }
+        if (CpuIntrinsicsTests::lastTpauseCounter == 1100u) {
+            *counterAddress = waitValue;
+        }
+    });
+
+    constexpr uint64_t timeoutInNanoSeconds = 100'000'000u;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, immCmdList->hostSynchronize(timeoutInNanoSeconds, false));
+
+    EXPECT_EQ(1200u, firstTpauseCounter);
+    EXPECT_EQ(1100u, CpuIntrinsicsTests::lastTpauseCounter.load());
+    *counterAddress = waitValue;
+}
+
 HWTEST_F(InOrderCmdListTests, givenHighQueueThrottleAndTpauseWaitpkgWhenHostSynchronizeWithInfiniteTimeoutWaitsLongerThanThresholdThenTpauseIsNotUsed) {
     VariableBackup<NEO::WaitUtils::WaitpkgUse> waitpkgUseBackup(&NEO::WaitUtils::waitpkgUse, NEO::WaitUtils::WaitpkgUse::tpause);
     VariableBackup<int64_t> waitpkgThresholdBackup(&NEO::WaitUtils::waitPkgThresholdInMicroSeconds, 0);

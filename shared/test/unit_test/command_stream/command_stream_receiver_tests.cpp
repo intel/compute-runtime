@@ -2560,6 +2560,38 @@ HWTEST_F(CommandStreamReceiverTest, givenTpauseWaitpkgWhenWaitingWithHostSyncWai
     EXPECT_EQ(1200u, CpuIntrinsicsTests::lastTpauseCounter.load());
 }
 
+HWTEST_F(CommandStreamReceiverTest, givenTpauseWaitpkgWhenWaitWithHostSyncWaitpkgParamsExceedsLongWaitThresholdThenTpauseSwitchesToDefaultCounterValue) {
+    VariableBackup<WaitUtils::WaitpkgUse> waitpkgUseBackup(&WaitUtils::waitpkgUse, WaitUtils::WaitpkgUse::tpause);
+    VariableBackup<int64_t> waitpkgThresholdBackup(&WaitUtils::waitPkgThresholdInMicroSeconds, -1);
+    VariableBackup<int64_t> hostSyncThresholdBackup(&WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds, -1);
+    VariableBackup<uint64_t> waitpkgCounterValueBackup(&WaitUtils::waitpkgCounterValue, 100u);
+    VariableBackup<uint64_t> hostSyncCounterValueBackup(&WaitUtils::counterValueForHostSync, 200u);
+    VariableBackup<uint64_t> rdtscRetValueBackup(&CpuIntrinsicsTests::rdtscRetValue, 1000u);
+
+    auto &csr = pDevice->getUltCommandStreamReceiver<FamilyType>();
+    csr.activePartitions = 1;
+    constexpr TaskCountType taskCountToWait = 2u;
+
+    uint64_t firstTpauseCounter = 0u;
+    VariableBackup<std::function<void()>> controlTpauseBackup(&CpuIntrinsicsTests::controlTpause, [&]() {
+        if (firstTpauseCounter == 0u) {
+            firstTpauseCounter = CpuIntrinsicsTests::lastTpauseCounter;
+        }
+        if (CpuIntrinsicsTests::lastTpauseCounter == 1100u) {
+            *csr.tagAddress = taskCountToWait;
+        }
+    });
+
+    constexpr int64_t waitTimeoutInMicroSeconds = 100'000;
+    WaitParams waitParams{false, true, false, waitTimeoutInMicroSeconds};
+    waitParams.useHostSyncWaitpkgParams = true;
+
+    *csr.tagAddress = 1u;
+    EXPECT_EQ(WaitStatus::ready, csr.baseWaitFunction(csr.tagAddress, waitParams, taskCountToWait));
+    EXPECT_EQ(1200u, firstTpauseCounter);
+    EXPECT_EQ(1100u, CpuIntrinsicsTests::lastTpauseCounter.load());
+}
+
 HWTEST_F(CommandStreamReceiverTest, givenNotReadyTaskCountWhenTestingTaskCountReadyThenDoNotYieldTheCore) {
     auto &csr = pDevice->getUltCommandStreamReceiver<FamilyType>();
     csr.activePartitions = 1;

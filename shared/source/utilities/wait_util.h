@@ -37,6 +37,7 @@ constexpr uint64_t defaultCounterValueForUllsLight = 16000;
 
 constexpr int64_t defaultWaitPkgThresholdForHostSyncInMicroSeconds = 50;
 constexpr uint64_t defaultCounterValueForHostSync = 2000;
+constexpr int64_t longWaitThresholdForHostSyncInMicroSeconds = 200;
 
 extern WaitpkgUse waitpkgUse;
 extern int64_t waitPkgThresholdInMicroSeconds;
@@ -47,6 +48,10 @@ extern uint32_t waitpkgControlValue;
 extern uint32_t waitCount;
 extern bool ullsLightWaitpkgParamsActive;
 extern bool waitpkgSupport;
+
+inline uint64_t getCounterValueForHostSync(int64_t timeElapsedSinceWaitStarted) {
+    return timeElapsedSinceWaitStarted > longWaitThresholdForHostSyncInMicroSeconds ? waitpkgCounterValue : counterValueForHostSync;
+}
 
 inline void tpause(uint64_t counterValue) {
     uint64_t currentCounter = CpuIntrinsics::rdtsc() + counterValue;

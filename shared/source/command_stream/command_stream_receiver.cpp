@@ -722,7 +722,7 @@ WaitStatus CommandStreamReceiver::baseWaitFunction(volatile TagAddressType *poll
             if (!params.indefinitelyPoll) {
                 const bool tagReached = params.useHostSyncWaitpkgParams
                                             ? WaitUtils::waitFunctionWithPredicate<TaskCountType>(partitionAddress, taskCountToWait, std::greater_equal<TaskCountType>(), timeDiff,
-                                                                                                  WaitUtils::counterValueForHostSync, WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds)
+                                                                                                  WaitUtils::getCounterValueForHostSync(timeDiff), WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds)
                                             : WaitUtils::waitFunction(partitionAddress, taskCountToWait, timeDiff);
                 if (tagReached) {
                     break;

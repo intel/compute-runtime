@@ -2547,7 +2547,6 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::synchronizeInOrderExe
     std::vector<NEO::CommandStreamReceiver::TimeType> previousCsrsLastHangCheckTimes(this->previousCsrsAwaitingCompletion.size(), lastHangCheckTime);
 
     const bool useHostSyncWaitpkgParams = !NEO::WaitUtils::ullsLightWaitpkgParamsActive;
-    const uint64_t waitpkgCounterValue = useHostSyncWaitpkgParams ? NEO::WaitUtils::counterValueForHostSync : NEO::WaitUtils::waitpkgCounterValue;
     const int64_t waitpkgThresholdInMicroSeconds = useHostSyncWaitpkgParams ? NEO::WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds : NEO::WaitUtils::waitPkgThresholdInMicroSeconds;
 
     do {
@@ -2562,6 +2561,7 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::synchronizeInOrderExe
 
         if (csr->getType() != NEO::CommandStreamReceiverType::aub) {
             const auto waitTimeInMicroSeconds = (this->queueThrottle == NEO::QueueThrottle::HIGH) ? 0u : timeDiff / 1000;
+            const uint64_t waitpkgCounterValue = useHostSyncWaitpkgParams ? NEO::WaitUtils::getCounterValueForHostSync(waitTimeInMicroSeconds) : NEO::WaitUtils::waitpkgCounterValue;
             signaled = inOrderExecInfo->pollCounterCompletion(waitValue, inOrderExecInfo->getAllocationOffset(), hostCounterSlot, waitTimeInMicroSeconds, true,
                                                               waitpkgCounterValue, waitpkgThresholdInMicroSeconds);
         }
