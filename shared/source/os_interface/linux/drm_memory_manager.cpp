@@ -3297,11 +3297,16 @@ void DrmMemoryManager::registerAllocationInOs(GraphicsAllocation *allocation) {
     if (allocation) {
         auto drmAllocation = static_cast<DrmAllocation *>(allocation);
         auto drm = &getDrm(drmAllocation->getRootDeviceIndex());
-        if (drm->getRootDeviceEnvironment().executionEnvironment.isDebuggingEnabled()) {
+        const bool debuggingEnabled = drm->getRootDeviceEnvironment().executionEnvironment.isDebuggingEnabled();
+        if (debuggingEnabled) {
             drmAllocation->registerBOBindExtHandle(drm);
-            if (isAllocationTypeToCapture(drmAllocation->getAllocationType())) {
-                drmAllocation->markForCapture();
-            }
+        }
+        const auto type = drmAllocation->getAllocationType();
+        const bool captureForDebugger = debuggingEnabled && this->isAllocationTypeToCapture(type);
+        const bool captureForHangDump = debugManager.flags.EnableDrmBufferCapture.get() &&
+                                        (GraphicsAllocation::isAccessedFromCommandStreamer(type) || type == AllocationType::internalHeap || type == AllocationType::linearStream);
+        if (captureForDebugger || captureForHangDump) {
+            drmAllocation->markForCapture();
         }
     }
 }

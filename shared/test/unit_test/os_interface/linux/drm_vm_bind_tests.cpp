@@ -14,9 +14,11 @@
 #include "shared/test/common/mocks/linux/mock_buffer_object.h"
 #include "shared/test/common/mocks/linux/mock_drm_allocation.h"
 #include "shared/test/common/mocks/linux/mock_drm_memory_manager.h"
+#include "shared/test/common/mocks/linux/mock_drm_wrappers.h"
 #include "shared/test/common/mocks/linux/mock_ioctl_helper_with_capture.h"
 #include "shared/test/common/mocks/linux/mock_os_context_linux.h"
 #include "shared/test/common/mocks/mock_execution_environment.h"
+#include "shared/test/common/os_interface/linux/drm_buffer_object_fixture.h"
 
 #include "gtest/gtest.h"
 
@@ -393,6 +395,53 @@ TEST(DrmVmBindTest, givenBufferObjectSetToColourWithBindWhenBindingThenSetProper
     EXPECT_EQ(drm.getMockIoctlHelper()->receivedVmBind->start, 0xffeeffee);
 }
 
+TEST(DrmVmBindTest, givenDebuggingDisabledWhenEnablingDrmBufferCaptureThenOnlySelectedAllocationsGetCaptureFlagsWithoutDebuggerRegistration) {
+    DebugManagerStateRestore restorer;
+    MockExecutionEnvironment executionEnvironment;
+    auto &rootDeviceEnvironment = *executionEnvironment.rootDeviceEnvironments[0];
+    rootDeviceEnvironment.initGmm();
+    rootDeviceEnvironment.osInterface = std::make_unique<OSInterface>();
+    rootDeviceEnvironment.osInterface->setDriverModel(std::make_unique<DrmMockWithCaptureHelper>(rootDeviceEnvironment));
+    auto drm = rootDeviceEnvironment.osInterface->getDriverModel()->as<DrmMockWithCaptureHelper>();
+    auto ioctlHelper = drm->getMockIoctlHelper();
+    ioctlHelper->userFenceSetupRequired = true;
+    executionEnvironment.memoryManager = std::make_unique<TestedDrmMemoryManager>(false, false, false, executionEnvironment);
+    auto &memoryManager = static_cast<TestedDrmMemoryManager &>(*executionEnvironment.memoryManager);
+    OsContextLinux osContext(*drm, 0, 0u, EngineDescriptorHelper::getDefaultDescriptor());
+    osContext.ensureContextInitialized();
+
+    auto checkCapture = [&](AllocationType type, bool expectCapture) {
+        TestedBufferObject bo(0, drm);
+        MockDrmAllocation allocation(0, type, MemoryPool::system4KBPages);
+        allocation.bufferObjects[0] = &bo;
+        memoryManager.registerAllocationInOs(&allocation);
+        EXPECT_FALSE(allocation.registerBOBindExtHandleCalled);
+
+        MockExecObject execObject{};
+        bo.fillExecObject(execObject, &osContext, 0, 1);
+        EXPECT_EQ(expectCapture, execObject.hasCaptureFlag()) << static_cast<int>(type);
+
+        ioctlHelper->receivedVmBind.reset();
+        bo.bind(&osContext, 0, false);
+        ASSERT_TRUE(ioctlHelper->receivedVmBind);
+        EXPECT_EQ(expectCapture, (ioctlHelper->receivedVmBind->flags & MockIoctlHelperWithCapture::vmBindFlagCapture) != 0) << static_cast<int>(type);
+    };
+
+    checkCapture(AllocationType::internalHeap, false);
+    checkCapture(AllocationType::commandBuffer, false);
+    checkCapture(AllocationType::scratchSurface, false);
+    debugManager.flags.EnableDrmBufferCapture.set(true);
+    checkCapture(AllocationType::commandBuffer, true);
+    checkCapture(AllocationType::ringBuffer, true);
+    checkCapture(AllocationType::semaphoreBuffer, true);
+    checkCapture(AllocationType::internalHeap, true);
+    checkCapture(AllocationType::linearStream, true);
+    checkCapture(AllocationType::scratchSurface, false);
+    checkCapture(AllocationType::privateSurface, false);
+    checkCapture(AllocationType::kernelIsa, false);
+    checkCapture(AllocationType::buffer, false);
+}
+
 TEST(DrmVmBindTest, givenBufferObjectMarkedForCaptureAndDebuggerEnabledWhenBindingThenCaptureFlagIsSet) {
     auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
     executionEnvironment->rootDeviceEnvironments[0]->initGmm();
@@ -408,22 +457,6 @@ TEST(DrmVmBindTest, givenBufferObjectMarkedForCaptureAndDebuggerEnabledWhenBindi
     bo.bind(&osContext, 0, false);
     ASSERT_TRUE(drm.getMockIoctlHelper()->receivedVmBind);
     EXPECT_TRUE(drm.getMockIoctlHelper()->receivedVmBind->flags & MockIoctlHelperWithCapture::vmBindFlagCapture);
-}
-
-TEST(DrmVmBindTest, givenBufferObjectMarkedForCaptureAndDebuggerNotEnabledWhenBindingThenCaptureFlagIsNotSet) {
-    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
-    executionEnvironment->rootDeviceEnvironments[0]->initGmm();
-    executionEnvironment->initializeMemoryManager();
-    DrmMockWithCaptureHelper drm{*executionEnvironment->rootDeviceEnvironments[0]};
-    drm.getMockIoctlHelper()->userFenceSetupRequired = true;
-    MockBufferObject bo(0, &drm, 3, 1, 0, 1);
-    OsContextLinux osContext(drm, 0, 0u, EngineDescriptorHelper::getDefaultDescriptor());
-    osContext.ensureContextInitialized();
-    bo.markForCapture();
-
-    bo.bind(&osContext, 0, false);
-    ASSERT_TRUE(drm.getMockIoctlHelper()->receivedVmBind);
-    EXPECT_FALSE(drm.getMockIoctlHelper()->receivedVmBind->flags & MockIoctlHelperWithCapture::vmBindFlagCapture);
 }
 
 TEST(DrmVmBindTest, givenNoActiveDirectSubmissionAndForceUseImmediateExtensionWhenBindingThenImmediateFlagIsSetAndExtensionListIsNotNull) {
