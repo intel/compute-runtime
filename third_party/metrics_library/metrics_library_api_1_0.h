@@ -207,6 +207,7 @@ enum class GpuCommandBufferType : uint32_t
     Posh,
     Tile,
     Compute,
+    Copy,
     // ...
     Last
 };
@@ -743,6 +744,6 @@ using ContextDeleteFunction_1_0 = StatusCode ( ML_STDCALL* ) ( const ContextHand
 //////////////////////////////////////////////////////////////////////////
 #define METRICS_LIBRARY_MAJOR_NUMBER 1
 #define METRICS_LIBRARY_MINOR_NUMBER 0
-#define METRICS_LIBRARY_BUILD_NUMBER 249
+#define METRICS_LIBRARY_BUILD_NUMBER 257
 
 } // namespace MetricsLibraryApi
