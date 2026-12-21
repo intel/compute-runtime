@@ -13,10 +13,7 @@ namespace L0 {
 namespace Sysman {
 namespace ult {
 
-using HasUpstreamPort = IsAnyProducts<IGFX_PVC,
-                                      IGFX_BMG,
-                                      IGFX_DG1,
-                                      IGFX_DG2>;
+using HasUpstreamPort = IsAnyProducts<IGFX_PVC, IGFX_BMG, IGFX_DG1, IGFX_DG2, IGFX_CRI>;
 
 using SysmanProductHelperDeviceTest = SysmanDeviceFixture;
 using SysmanProductHelperDeviceTestHasUpstreamPort = SysmanPlatformParamFixture<SysmanProductHelperDeviceTest>;

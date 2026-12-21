@@ -11,6 +11,7 @@
 
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/pci/linux/mock_sysfs_pci.h"
 
@@ -23,7 +24,7 @@ const std::string telem2NodePath("/sys/class/intel_pmt/telem2");
 const std::string telem3NodePath("/sys/class/intel_pmt/telem3");
 const std::string telem4NodePath("/sys/class/intel_pmt/telem4");
 
-std::string mockValidGuid("0x5e2f8210");
+const std::unordered_map<PRODUCT_FAMILY, std::string> pciTelemGuids = {{IGFX_BMG, "0x5e2f8210"}, {IGFX_CRI, "0x5e2fa230"}};
 const std::string telem3OffsetString = "10";
 const std::string telem3GuidFile = "/sys/class/intel_pmt/telem3/guid";
 const std::string telem3OffsetFile = "/sys/class/intel_pmt/telem3/offset";
@@ -93,7 +94,7 @@ static int mockOpenSuccess(const char *pathname, int flags) {
 
 static ssize_t mockPreadSuccess(int fd, void *buf, size_t count, off_t offset) {
     if (fd == telem3FileAndFdMap.at(telem3GuidFile)) {
-        memcpy(buf, mockValidGuid.data(), count);
+        memcpy(buf, pciTelemGuids.at(activeSysmanTestProduct).data(), count);
     } else if (fd == telem3FileAndFdMap.at(telem3OffsetFile)) {
         memcpy(buf, telem3OffsetString.data(), count);
     } else if (fd == telem3FileAndFdMap.at(telem3TelemFile)) {
@@ -170,29 +171,23 @@ static ssize_t mockPreadSuccess(int fd, void *buf, size_t count, off_t offset) {
 
 using SysmanProductHelperPciTestBmg = SysmanPlatformFixture<SysmanProductHelperPciTest, IGFX_BMG>;
 
-TEST_F(SysmanProductHelperPciTestBmg, GivenSysmanProductHelperInstanceWhenGetPciStatsIsCalledAndTelemNodesAreNotAvailableThenCallFails) {
+using SysmanProductHelperPciTestCri = SysmanPlatformFixture<SysmanProductHelperPciTest, IGFX_CRI>;
+
+using SysmanProductHelperPciTestBmgOrCri = SysmanPlatformParamFixture<SysmanProductHelperPciTest>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperPciTestBmgOrCri, IsBmgOrCri);
+
+TEST_P(SysmanProductHelperPciTestBmgOrCri, GivenSysmanProductHelperInstanceWhenGetPciStatsIsCalledAndTelemNodesAreNotAvailableThenCallFails) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_pci_stats_t stats = {};
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pSysmanProductHelper->getPciStats(&stats, pLinuxSysmanImp));
 }
-
-class SysmanProductHelperPciTestCri : public SysmanPlatformFixture<SysmanProductHelperPciTest, IGFX_CRI> {
-  protected:
-    VariableBackup<std::string> mockValidGuidBackup{&mockValidGuid, std::string("0x5e2fa230")};
-};
 
 TEST_F(SysmanProductHelperPciTestCri, GivenSysmanProductHelperInstanceWhenQueryingMaxPcieGenSupportedThenGen5IsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     EXPECT_EQ(5, pSysmanProductHelper->maxPcieGenSupported());
 }
 
-TEST_F(SysmanProductHelperPciTestCri, GivenSysmanProductHelperInstanceWhenGetPciStatsIsCalledAndTelemNodesAreNotAvailableThenCallFails) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
-    zes_pci_stats_t stats = {};
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pSysmanProductHelper->getPciStats(&stats, pLinuxSysmanImp));
-}
-
-TEST_F(SysmanProductHelperPciTestBmg, GivenSysmanProductHelperInstanceWhenGetPciStatsIsCalledAndReadGuidFromPmtUtilFailsThenCallFails) {
+TEST_P(SysmanProductHelperPciTestBmgOrCri, GivenSysmanProductHelperInstanceWhenGetPciStatsIsCalledAndReadGuidFromPmtUtilFailsThenCallFails) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
 
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
@@ -200,15 +195,7 @@ TEST_F(SysmanProductHelperPciTestBmg, GivenSysmanProductHelperInstanceWhenGetPci
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pSysmanProductHelper->getPciStats(&stats, pLinuxSysmanImp));
 }
 
-TEST_F(SysmanProductHelperPciTestCri, GivenSysmanProductHelperInstanceWhenGetPciStatsIsCalledAndReadGuidFromPmtUtilFailsThenCallFails) {
-    VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
-
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
-    zes_pci_stats_t stats = {};
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pSysmanProductHelper->getPciStats(&stats, pLinuxSysmanImp));
-}
-
-TEST_F(SysmanProductHelperPciTestBmg, GivenSysmanProductHelperInstanceWhenGetPciStatsIsCalledAndGuidIsNotPresentInGuidToKeyOffsetMapThenCallFails) {
+TEST_P(SysmanProductHelperPciTestBmgOrCri, GivenSysmanProductHelperInstanceWhenGetPciStatsIsCalledAndGuidIsNotPresentInGuidToKeyOffsetMapThenCallFails) {
     static std::string dummyGuid("dummyGuid");
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
@@ -223,41 +210,7 @@ TEST_F(SysmanProductHelperPciTestBmg, GivenSysmanProductHelperInstanceWhenGetPci
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pSysmanProductHelper->getPciStats(&stats, pLinuxSysmanImp));
 }
 
-TEST_F(SysmanProductHelperPciTestCri, GivenSysmanProductHelperInstanceWhenGetPciStatsIsCalledAndGuidIsNotPresentInGuidToKeyOffsetMapThenCallFails) {
-    static std::string dummyGuid("dummyGuid");
-    VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
-    VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
-    VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, [](int fd, void *buf, size_t count, off_t offset) -> ssize_t {
-        if (fd == telem3FileAndFdMap.at(telem3GuidFile)) {
-            memcpy(buf, dummyGuid.data(), count);
-        }
-        return count;
-    });
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
-    zes_pci_stats_t stats = {};
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, pSysmanProductHelper->getPciStats(&stats, pLinuxSysmanImp));
-}
-
-TEST_F(SysmanProductHelperPciTestBmg, GivenSysmanProductHelperInstanceWhenGetPciStatsIsCalledAndTelemFileIsNotAvailableThenCallFails) {
-    VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
-    VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, &mockPreadSuccess);
-    VariableBackup<int> mockErrno(&errno);
-    VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, [](const char *pathname, int flags) -> int {
-        std::string strPathName(pathname);
-        if (strPathName == telem3TelemFile) {
-            errno = ENOENT;
-            return -1;
-        }
-        auto it = telem3FileAndFdMap.find(strPathName);
-        return it != telem3FileAndFdMap.end() ? it->second : -1;
-    });
-
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
-    zes_pci_stats_t stats = {};
-    EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, pSysmanProductHelper->getPciStats(&stats, pLinuxSysmanImp));
-}
-
-TEST_F(SysmanProductHelperPciTestCri, GivenSysmanProductHelperInstanceWhenGetPciStatsIsCalledAndTelemFileIsNotAvailableThenCallFails) {
+TEST_P(SysmanProductHelperPciTestBmgOrCri, GivenSysmanProductHelperInstanceWhenGetPciStatsIsCalledAndTelemFileIsNotAvailableThenCallFails) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, &mockPreadSuccess);
     VariableBackup<int> mockErrno(&errno);
@@ -283,7 +236,7 @@ TEST_F(SysmanProductHelperPciTestBmg, GivenSysmanProductHelperInstanceWhenGetPci
     VariableBackup<int> mockErrno(&errno);
     VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, [](int fd, void *buf, size_t count, off_t offset) -> ssize_t {
         if (fd == telem3FileAndFdMap.at(telem3GuidFile)) {
-            memcpy(buf, mockValidGuid.data(), count);
+            memcpy(buf, pciTelemGuids.at(activeSysmanTestProduct).data(), count);
         } else if (fd == telem3FileAndFdMap.at(telem3OffsetFile)) {
             memcpy(buf, telem3OffsetString.data(), count);
         } else if (fd == telem3FileAndFdMap.at(telem3TelemFile)) {
@@ -408,7 +361,7 @@ TEST_F(SysmanProductHelperPciTestBmg, GivenValidSysmanDeviceHandleWhenDeviceGetP
     EXPECT_GE(stats.timestamp, initialTimestamp);
 }
 
-TEST_F(SysmanProductHelperPciTestBmg, GivenValidDeviceHandleWhenDeviceGetPciPropertiesIsCalledThenCallSucceeds) {
+TEST_P(SysmanProductHelperPciTestBmgOrCri, GivenValidDeviceHandleWhenDeviceGetPciPropertiesIsCalledThenCallSucceeds) {
     zes_pci_properties_t properties = {};
     EXPECT_EQ(ZE_RESULT_SUCCESS, zesDevicePciGetProperties(pSysmanDevice->toHandle(), &properties));
     EXPECT_TRUE(properties.haveBandwidthCounters);
@@ -423,7 +376,7 @@ TEST_F(SysmanProductHelperPciTestCri, GivenSysmanProductHelperInstanceWhenGetPci
     VariableBackup<int> mockErrno(&errno);
     VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, [](int fd, void *buf, size_t count, off_t offset) -> ssize_t {
         if (fd == telem3FileAndFdMap.at(telem3GuidFile)) {
-            memcpy(buf, mockValidGuid.data(), count);
+            memcpy(buf, pciTelemGuids.at(activeSysmanTestProduct).data(), count);
         } else if (fd == telem3FileAndFdMap.at(telem3OffsetFile)) {
             memcpy(buf, telem3OffsetString.data(), count);
         } else if (fd == telem3FileAndFdMap.at(telem3TelemFile)) {
@@ -504,14 +457,6 @@ TEST_F(SysmanProductHelperPciTestCri, GivenValidSysmanDeviceHandleWhenDeviceGetP
     EXPECT_EQ(mockFinalTimestamp, stats.timestamp);
 }
 
-TEST_F(SysmanProductHelperPciTestCri, GivenValidDeviceHandleWhenDeviceGetPciPropertiesIsCalledThenCallSucceeds) {
-    zes_pci_properties_t properties = {};
-    EXPECT_EQ(ZE_RESULT_SUCCESS, zesDevicePciGetProperties(pSysmanDevice->toHandle(), &properties));
-    EXPECT_TRUE(properties.haveBandwidthCounters);
-    EXPECT_TRUE(properties.havePacketCounters);
-    EXPECT_FALSE(properties.haveReplayCounters);
-}
-
 TEST_F(SysmanProductHelperPciTestCri, GivenSysmanProductHelperInstanceWhenGetPciConfigStateIsCalledAndTelemNodesAreNotAvailableThenCallFails) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     zes_intel_pci_config_exp_state_t configState = {};
@@ -540,7 +485,7 @@ TEST_F(SysmanProductHelperPciTestCri, GivenSysmanProductHelperInstanceWhenGetPci
     VariableBackup<int> mockErrno(&errno);
     VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, [](int fd, void *buf, size_t count, off_t offset) -> ssize_t {
         if (fd == telem3FileAndFdMap.at(telem3GuidFile)) {
-            memcpy(buf, mockValidGuid.data(), count);
+            memcpy(buf, pciTelemGuids.at(activeSysmanTestProduct).data(), count);
         } else if (fd == telem3FileAndFdMap.at(telem3OffsetFile)) {
             memcpy(buf, telem3OffsetString.data(), count);
         } else if (fd == telem3FileAndFdMap.at(telem3TelemFile)) {

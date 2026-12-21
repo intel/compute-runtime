@@ -891,6 +891,14 @@ TEST_F(SysmanProductHelperRasTest, GivenProductWithoutCperOnQuerySupportWhenCall
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, SysmanDevice::rasSetCperOnQueryExt(pSysmanDevice->toHandle(), true));
 }
 
+TEST_F(SysmanProductHelperRasTest, GivenNetlinkRasUtilInterfaceWhenCallingRasGetCategoryCountThenValidCategoryCountIsReturned) {
+
+    uint32_t subDeviceId = 0;
+    zes_ras_error_type_t errorType = ZES_RAS_ERROR_TYPE_CORRECTABLE;
+    auto pNetlinkRasUtil = std::make_unique<NetlinkRasUtil>(errorType, pLinuxSysmanImp, subDeviceId);
+    EXPECT_EQ(pNetlinkRasUtil->rasGetCategoryCount(), 0u);
+}
+
 } // namespace ult
 } // namespace Sysman
 } // namespace L0

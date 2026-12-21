@@ -1168,25 +1168,6 @@ TEST_F(SysmanGlobalOperationsFixture, GivenDeviceInUseWhenCallingResetThenZeResu
     EXPECT_EQ(ZE_RESULT_ERROR_HANDLE_OBJECT_IN_USE, result);
 }
 
-TEST_F(SysmanGlobalOperationsIntegratedFixture,
-       GivenPermissionDeniedWhenCallingGetDeviceStateThenZeResultErrorInsufficientPermissionsIsReturned) {
-
-    pSysfsAccess->isRootSet = false;
-    ze_result_t result = zesDeviceReset(device, true);
-    EXPECT_EQ(ZE_RESULT_ERROR_INSUFFICIENT_PERMISSIONS, result);
-}
-
-TEST_F(SysmanGlobalOperationsIntegratedFixture, GivenDeviceInUseWhenCallingResetThenZeResultErrorHandleObjectInUseIsReturned) {
-
-    pProcfsAccess->ourDevicePid = pProcfsAccess->extraPid;
-    pProcfsAccess->ourDeviceFd = pProcfsAccess->extraFd;
-
-    pProcfsAccess->mockListProcessCall.push_back(DEVICE_IN_USE);
-    pProcfsAccess->isRepeated.push_back(true);
-    ze_result_t result = zesDeviceReset(device, false);
-    EXPECT_EQ(ZE_RESULT_ERROR_HANDLE_OBJECT_IN_USE, result);
-}
-
 TEST_F(SysmanGlobalOperationsIntegratedFixture, GivenDeviceInUseAndBindingFailsDuringResetWhenCallingResetThenErrorIsReturned) {
 
     initGlobalOps();

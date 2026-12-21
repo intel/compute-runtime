@@ -31,16 +31,11 @@ TEST_P(SysmanProductHelperAllProductsTest, GivenValidLinuxSysmanImpObjectWhenCal
     EXPECT_NE(nullptr, pSysmanProductHelper);
 }
 
-using SysmanProductHelperSysmanInitTestLnl = SysmanPlatformFixture<SysmanProductHelperSysmanInitTest, IGFX_LUNARLAKE>;
+using IsZesInitSupportedProduct = IsAnyProducts<IGFX_LUNARLAKE, IGFX_BMG, IGFX_PTL, IGFX_NVL_XE3G, IGFX_CRI, IGFX_NVL>;
+using SysmanProductHelperSysmanInitTestZesInitSupported = SysmanPlatformParamFixture<SysmanProductHelperSysmanInitTest>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperSysmanInitTestZesInitSupported, IsZesInitSupportedProduct);
 
-TEST_F(SysmanProductHelperSysmanInitTestLnl, GivenValidProductHelperHandleWhenQueryingForZesInitSupportThenTrueIsReturned) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
-    EXPECT_TRUE(pSysmanProductHelper->isZesInitSupported());
-}
-
-using SysmanProductHelperSysmanInitTestBmg = SysmanPlatformFixture<SysmanProductHelperSysmanInitTest, IGFX_BMG>;
-
-TEST_F(SysmanProductHelperSysmanInitTestBmg, GivenValidProductHelperHandleWhenQueryingForZesInitSupportThenTrueIsReturned) {
+TEST_P(SysmanProductHelperSysmanInitTestZesInitSupported, GivenValidProductHelperHandleWhenQueryingForZesInitSupportThenTrueIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     EXPECT_TRUE(pSysmanProductHelper->isZesInitSupported());
 }
@@ -50,13 +45,6 @@ using SysmanProductHelperSysmanInitTestPvc = SysmanPlatformFixture<SysmanProduct
 TEST_F(SysmanProductHelperSysmanInitTestPvc, GivenValidProductHelperHandleWhenQueryingForZesInitSupportThenFalseIsReturned) {
     auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
     EXPECT_FALSE(pSysmanProductHelper->isZesInitSupported());
-}
-
-using SysmanProductHelperSysmanInitTestPtl = SysmanPlatformFixture<SysmanProductHelperSysmanInitTest, IGFX_PTL>;
-
-TEST_F(SysmanProductHelperSysmanInitTestPtl, GivenValidProductHelperHandleWhenQueryingForZesInitSupportThenTrueIsReturned) {
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
-    EXPECT_TRUE(pSysmanProductHelper->isZesInitSupported());
 }
 
 class SysmanNewPlatformInitTest : public SysmanHwInfoTest {

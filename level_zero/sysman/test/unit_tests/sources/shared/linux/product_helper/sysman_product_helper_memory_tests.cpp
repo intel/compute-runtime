@@ -14,6 +14,7 @@
 
 #include "level_zero/sysman/source/shared/linux/product_helper/sysman_product_helper.h"
 #include "level_zero/sysman/test/unit_tests/common/sysman_platform_fixture.h"
+#include "level_zero/sysman/test/unit_tests/common/sysman_platform_param_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/linux/mock_sysman_fixture.h"
 #include "level_zero/sysman/test/unit_tests/sources/memory/linux/mock_memory.h"
 #include "level_zero/sysman/test/unit_tests/sources/shared/linux/kmd_interface/mock_sysman_kmd_interface_i915.h"
@@ -240,7 +241,11 @@ TEST_F(SysmanProductHelperMemoryTestPvc, GivenFirmwareInterfaceIsNotAvailableWhe
     EXPECT_EQ(ZES_MEM_HEALTH_UNKNOWN, health);
 }
 
-TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWhenCallingGetMemoryBandwidthAndReadGuidFailsThenErrorIsReturned) {
+using HasTelemDataMemoryBandwidth = IsAnyProducts<IGFX_PVC, IGFX_DG2>;
+using SysmanProductHelperMemoryTestTelemData = SysmanPlatformParamFixture<SysmanProductHelperMemoryTest>;
+SYSMAN_INSTANTIATE_FOR_PRODUCTS(SysmanProductHelperMemoryTestTelemData, HasTelemDataMemoryBandwidth);
+
+TEST_P(SysmanProductHelperMemoryTestTelemData, GivenSysmanProductHelperInstanceWhenCallingGetMemoryBandwidthAndReadGuidFailsThenErrorIsReturned) {
     VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
     VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
     VariableBackup<int> mockErrno(&errno);
@@ -257,6 +262,32 @@ TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWhenCal
     uint32_t subDeviceId = 0;
     zes_mem_bandwidth_t bandwidth = {};
     EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, pSysmanProductHelper->getMemoryBandwidth(&bandwidth, pLinuxSysmanImp, subDeviceId));
+}
+
+TEST_P(SysmanProductHelperMemoryTestTelemData, GivenInvalidGuidWhenCallingGetBandwidthThenFailureIsReturned) {
+    VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
+    VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
+
+    VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, [](int fd, void *buf, size_t count, off_t offset) -> ssize_t {
+        std::ostringstream oStream;
+        if (fd == 4) {
+            oStream << "0";
+        } else if (fd == 5) {
+            oStream << "0xABCDEF";
+        } else {
+            oStream << "-1";
+        }
+        std::string value = oStream.str();
+        memcpy(buf, value.data(), count);
+        return count;
+    });
+
+    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
+    uint32_t subDeviceId = 0;
+
+    zes_mem_bandwidth_t bandwidth{};
+    ze_result_t result = pSysmanProductHelper->getMemoryBandwidth(&bandwidth, pLinuxSysmanImp, subDeviceId);
+    EXPECT_EQ(result, ZE_RESULT_ERROR_UNSUPPORTED_FEATURE);
 }
 
 TEST_F(SysmanProductHelperMemoryTestPvc, GivenSysmanProductHelperInstanceWhenCallingGetMemoryBandwidthAndVfid0IsActiveThenVerifyBandWidthIsValid) {
@@ -769,78 +800,7 @@ TEST_F(SysmanProductHelperMemoryTestPvc, GivenVfid0WriteHFailsWhenCallingGetBand
     EXPECT_EQ(result, ZE_RESULT_ERROR_NOT_AVAILABLE);
 }
 
-TEST_F(SysmanProductHelperMemoryTestPvc, GivenInvalidGuidWhenCallingGetBandwidthThenFailureIsReturned) {
-    VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
-    VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
-
-    VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, [](int fd, void *buf, size_t count, off_t offset) -> ssize_t {
-        std::ostringstream oStream;
-        if (fd == 4) {
-            oStream << "0";
-        } else if (fd == 5) {
-            oStream << "0xABCDEF";
-        } else {
-            oStream << "-1";
-        }
-        std::string value = oStream.str();
-        memcpy(buf, value.data(), count);
-        return count;
-    });
-
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
-    uint32_t subDeviceId = 0;
-
-    zes_mem_bandwidth_t bandwidth{};
-    ze_result_t result = pSysmanProductHelper->getMemoryBandwidth(&bandwidth, pLinuxSysmanImp, subDeviceId);
-    EXPECT_EQ(result, ZE_RESULT_ERROR_UNSUPPORTED_FEATURE);
-}
-
 using SysmanProductHelperMemoryTestDg2 = SysmanPlatformFixture<SysmanProductHelperMemoryTest, IGFX_DG2>;
-
-TEST_F(SysmanProductHelperMemoryTestDg2, GivenSysmanProductHelperInstanceWhenCallingGetMemoryBandwidthAndReadGuidFailsThenErrorIsReturned) {
-    VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSuccess);
-    VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSuccess);
-    VariableBackup<int> mockErrno(&errno);
-
-    VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, [](int fd, void *buf, size_t count, off_t offset) -> ssize_t {
-        if (fd == 5) {
-            errno = ENOENT;
-            return -1;
-        }
-        return count;
-    });
-
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
-    uint32_t subDeviceId = 0;
-    zes_mem_bandwidth_t bandwidth = {};
-    EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, pSysmanProductHelper->getMemoryBandwidth(&bandwidth, pLinuxSysmanImp, subDeviceId));
-}
-
-TEST_F(SysmanProductHelperMemoryTestDg2, GivenInvalidGuidWhenCallingGetBandwidthThenFailureIsReturned) {
-    VariableBackup<decltype(NEO::SysCalls::sysCallsReadlink)> mockReadLink(&NEO::SysCalls::sysCallsReadlink, &mockReadLinkSingleTelemetryNodeSuccess);
-    VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> mockOpen(&NEO::SysCalls::sysCallsOpen, &mockOpenSingleTelemetryNodeSuccess);
-
-    VariableBackup<decltype(NEO::SysCalls::sysCallsPread)> mockPread(&NEO::SysCalls::sysCallsPread, [](int fd, void *buf, size_t count, off_t offset) -> ssize_t {
-        std::ostringstream oStream;
-        if (fd == 4) {
-            oStream << "0";
-        } else if (fd == 5) {
-            oStream << "0xABCDEF";
-        } else {
-            oStream << "-1";
-        }
-        std::string value = oStream.str();
-        memcpy(buf, value.data(), count);
-        return count;
-    });
-
-    auto pSysmanProductHelper = L0::Sysman::SysmanProductHelper::create(sysmanHwInfo.platform.eProductFamily);
-    uint32_t subDeviceId = 0;
-
-    zes_mem_bandwidth_t bandwidth{};
-    ze_result_t result = pSysmanProductHelper->getMemoryBandwidth(&bandwidth, pLinuxSysmanImp, subDeviceId);
-    EXPECT_EQ(result, ZE_RESULT_ERROR_UNSUPPORTED_FEATURE);
-}
 
 using SysmanProductHelperMemoryTestDg1 = SysmanPlatformFixture<SysmanProductHelperMemoryTest, IGFX_DG1>;
 
