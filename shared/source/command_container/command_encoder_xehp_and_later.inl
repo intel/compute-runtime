@@ -139,6 +139,7 @@ bool EncodeDispatchKernel<Family>::encode(CommandContainer &container, EncodeDis
         sshProgrammingRequired = false;
     }
 
+    bool crossThreadDataPatched = false;
     if (sshProgrammingRequired && !args.makeCommandView) {
         bool isBindlessKernel = NEO::KernelDescriptor::isBindlessAddressingKernel(kernelDescriptor);
         if (isBindlessKernel) {
@@ -165,6 +166,7 @@ bool EncodeDispatchKernel<Family>::encode(CommandContainer &container, EncodeDis
                     memcpy_s(dstSurfaceState, sshHeapSize, args.dispatchInterface->getSurfaceStateHeapData(), sshHeapSize);
                 }
                 args.dispatchInterface->patchBindlessOffsetsInCrossThreadData(bindlessSshBaseOffset);
+                crossThreadDataPatched = true;
             }
 
         } else {
@@ -227,6 +229,7 @@ bool EncodeDispatchKernel<Family>::encode(CommandContainer &container, EncodeDis
                 }
 
                 args.dispatchInterface->patchSamplerBindlessOffsetsInCrossThreadData(samplerStateOffset);
+                crossThreadDataPatched = true;
                 if constexpr (!heaplessModeEnabled) {
                     idd.setSamplerStatePointer(static_cast<uint32_t>(samplerStateOffset));
                 }
@@ -279,7 +282,7 @@ bool EncodeDispatchKernel<Family>::encode(CommandContainer &container, EncodeDis
             uint64_t threadDataHash = 0ull;
             const bool isThreadDataMapAllowed = container.getIOHCacheEnabled() && (sizeThreadData != 0u) && !args.isIndirect && (pImplicitArgs == nullptr) && !scratchPointerInCrossThreadData;
             if (isThreadDataMapAllowed) {
-                threadDataHash = ThreadDataHash::computeThreadDataHash(crossThreadSpan, perThreadSpan);
+                threadDataHash = (args.isThreadDataHashValid && !crossThreadDataPatched) ? args.threadDataHash : ThreadDataHash::computeThreadDataHash(crossThreadSpan, perThreadSpan);
                 if (args.threadDataCacheHitOnPrefetch) {
                     cachedThreadDataOffset = container.getCachedIohOffset(threadDataHash, crossThreadSpan, perThreadSpan);
                 }

@@ -3451,7 +3451,9 @@ HWTEST2_F(IOHCacheCommandListTest,
     EXPECT_FALSE(commandList->commandContainer.getIOHCacheEnabled());
 
     bool threadDataCacheMiss = false;
-    auto [iohAllocation, iohOffset] = commandList->getIohAllocationAndOffsetForPrefetch(kernel, 0u, false, threadDataCacheMiss);
+    uint64_t threadDataHash = 0u;
+    bool isThreadDataHashValid = false;
+    auto [iohAllocation, iohOffset] = commandList->getIohAllocationAndOffsetForPrefetch(kernel, 0u, false, threadDataCacheMiss, threadDataHash, isThreadDataHashValid);
 
     auto regularIoh = commandList->commandContainer.getIndirectHeap(NEO::IndirectHeapType::indirectObject);
     ASSERT_NE(nullptr, regularIoh);
@@ -3472,7 +3474,9 @@ HWTEST2_F(IOHCacheCommandListTest,
     EXPECT_TRUE(commandList->commandContainer.getIOHCacheEnabled());
 
     bool threadDataCacheMiss = false;
-    auto [iohAllocation, iohOffset] = commandList->getIohAllocationAndOffsetForPrefetch(kernel, 0u, true, threadDataCacheMiss);
+    uint64_t threadDataHash = 0u;
+    bool isThreadDataHashValid = false;
+    auto [iohAllocation, iohOffset] = commandList->getIohAllocationAndOffsetForPrefetch(kernel, 0u, true, threadDataCacheMiss, threadDataHash, isThreadDataHashValid);
 
     auto regularIoh = commandList->commandContainer.getIndirectHeap(NEO::IndirectHeapType::indirectObject);
     ASSERT_NE(nullptr, regularIoh);
@@ -3501,7 +3505,9 @@ HWTEST2_F(IOHCacheCommandListTest,
     static_cast<MockContainerIOHCacheAccessor &>(commandList->commandContainer).extractCommonThreadData();
 
     bool threadDataCacheMiss = true;
-    auto [iohAllocation, iohOffset] = commandList->getIohAllocationAndOffsetForPrefetch(kernel, 0u, true, threadDataCacheMiss);
+    uint64_t threadDataHash = 0u;
+    bool isThreadDataHashValid = false;
+    auto [iohAllocation, iohOffset] = commandList->getIohAllocationAndOffsetForPrefetch(kernel, 0u, true, threadDataCacheMiss, threadDataHash, isThreadDataHashValid);
 
     auto cacheStorage = commandList->commandContainer.getThreadDataMapStorage();
     ASSERT_NE(nullptr, cacheStorage);
@@ -3539,7 +3545,9 @@ HWTEST2_F(IOHCacheCommandListTest,
     ASSERT_LT(originalIoh->getAvailableSpace(), kernel.getIndirectSize());
 
     bool threadDataCacheMiss = true;
-    auto [iohAllocation, iohOffset] = commandList->getIohAllocationAndOffsetForPrefetch(kernel, 0u, true, threadDataCacheMiss);
+    uint64_t threadDataHash = 0u;
+    bool isThreadDataHashValid = false;
+    auto [iohAllocation, iohOffset] = commandList->getIohAllocationAndOffsetForPrefetch(kernel, 0u, true, threadDataCacheMiss, threadDataHash, isThreadDataHashValid);
 
     auto cacheStorage = commandList->commandContainer.getThreadDataMapStorage();
     ASSERT_NE(nullptr, cacheStorage);
@@ -3759,7 +3767,7 @@ HWTEST2_F(IOHCacheCommandListTest,
     auto &containerAccessor = static_cast<MockContainerIOHCacheAccessor &>(commandList->commandContainer);
     commandList->commandContainer.registerThreadData(hash, crossThreadSpan, perThreadSpan);
     containerAccessor.extractCommonThreadData();
-    ASSERT_TRUE(commandList->commandContainer.getCachedIohOffset(crossThreadSpan, perThreadSpan).has_value());
+    ASSERT_TRUE(commandList->commandContainer.getCachedIohOffset(hash, crossThreadSpan, perThreadSpan).has_value());
     ASSERT_TRUE(containerAccessor.threadDataTracker->isEmpty());
 
     auto ioh = commandList->commandContainer.getIndirectHeap(NEO::IndirectHeapType::indirectObject);
@@ -3773,6 +3781,130 @@ HWTEST2_F(IOHCacheCommandListTest,
     ASSERT_EQ(ioh, commandList->commandContainer.getIndirectHeap(NEO::IndirectHeapType::indirectObject));
     EXPECT_GT(ioh->getUsed(), iohUsedBeforeAppend);
     EXPECT_FALSE(containerAccessor.threadDataTracker->isEmpty());
+}
+
+HWTEST2_F(IOHCacheCommandListTest,
+          givenThreadDataMapAllowedWhenGetIohAllocationAndOffsetForPrefetchCalledThenHashOfKernelThreadDataIsReturned,
+          IsAtLeastXeCore) {
+    auto commandList = std::make_unique<WhiteBox<::L0::CommandListCoreFamily<FamilyType::gfxCoreFamily>>>();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, commandList->initialize(device, NEO::EngineGroupType::compute, 0u));
+
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
+    auto mockModule = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
+    kernel.module = mockModule.get();
+    ASSERT_FALSE(NEO::EncodeDispatchKernel<FamilyType>::inlineDataProgrammingRequired(kernel.getKernelDescriptor()));
+
+    const std::span<const uint8_t> crossThreadSpan(kernel.getCrossThreadData(), kernel.getCrossThreadDataSize());
+    const std::span<const uint8_t> perThreadSpan(kernel.getPerThreadData(), kernel.getPerThreadDataSizeForWholeThreadGroup());
+
+    bool threadDataCacheHit = true;
+    uint64_t threadDataHash = 0u;
+    bool isThreadDataHashValid = false;
+    commandList->getIohAllocationAndOffsetForPrefetch(kernel, 0u, true, threadDataCacheHit, threadDataHash, isThreadDataHashValid);
+
+    ASSERT_TRUE(isThreadDataHashValid);
+    EXPECT_EQ(NEO::ThreadDataHash::computeThreadDataHash(crossThreadSpan, perThreadSpan), threadDataHash);
+}
+
+HWTEST2_F(IOHCacheCommandListTest,
+          givenThreadDataMapNotAllowedWhenGetIohAllocationAndOffsetForPrefetchCalledThenNoThreadDataHashIsReturned,
+          IsAtLeastXeCore) {
+    auto commandList = std::make_unique<WhiteBox<::L0::CommandListCoreFamily<FamilyType::gfxCoreFamily>>>();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, commandList->initialize(device, NEO::EngineGroupType::compute, 0u));
+
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
+    auto mockModule = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
+    kernel.module = mockModule.get();
+
+    bool threadDataCacheHit = true;
+    uint64_t threadDataHash = 1u;
+    bool isThreadDataHashValid = true;
+    commandList->getIohAllocationAndOffsetForPrefetch(kernel, 0u, false, threadDataCacheHit, threadDataHash, isThreadDataHashValid);
+
+    EXPECT_FALSE(isThreadDataHashValid);
+}
+
+HWTEST2_F(IOHCacheCommandListTest,
+          givenIOHCacheEnabledWhenAppendLaunchKernelThenThreadDataHashFromPrefetchIsPassedToAppendLaunchKernelWithParamsAndConsumed,
+          IsAtLeastXeCore) {
+    createKernel();
+    ASSERT_NE(0u, kernel->getIndirectSize());
+    ASSERT_EQ(nullptr, kernel->getImplicitArgs());
+
+    auto commandList = std::make_unique<WhiteBox<::L0::CommandListCoreFamily<FamilyType::gfxCoreFamily>>>();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, commandList->initialize(device, NEO::EngineGroupType::compute, 0u));
+    ASSERT_TRUE(commandList->commandContainer.getIOHCacheEnabled());
+
+    ze_group_count_t groupCount{1, 1, 1};
+    CmdListKernelLaunchParams launchParams = {};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, commandList->appendLaunchKernel(kernel->toHandle(), groupCount, nullptr, 0, nullptr, launchParams));
+
+    EXPECT_TRUE(commandList->usedKernelLaunchParams.isThreadDataHashValid);
+    EXPECT_FALSE(launchParams.isThreadDataHashValid);
+}
+
+HWTEST2_F(IOHCacheCommandListTest,
+          givenThreadDataHashInLaunchParamsAndCooperativeKernelUsingSyncBufferWhenAppendLaunchKernelWithParamsThenThreadDataHashIsRecomputed,
+          IsAtLeastXeCore) {
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
+    auto mockModule = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
+    kernel.module = mockModule.get();
+    kernel.setGroupSize(4, 1, 1);
+    auto &kernelAttributes = kernel.immutableData.kernelDescriptor->kernelAttributes;
+    kernelAttributes.flags.usesSyncBuffer = true;
+    kernelAttributes.numGrfRequired = GrfConfig::defaultGrfNumber;
+
+    auto engineGroupType = NEO::EngineGroupType::compute;
+    if (device->getProductHelper().isCooperativeEngineSupported(*defaultHwInfo)) {
+        engineGroupType = device->getGfxCoreHelper().getEngineGroupType(aub_stream::EngineType::ENGINE_CCS, EngineUsage::cooperative, *defaultHwInfo);
+    }
+    auto commandList = std::make_unique<WhiteBox<::L0::CommandListCoreFamily<FamilyType::gfxCoreFamily>>>();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, commandList->initialize(device, engineGroupType, 0u));
+    ASSERT_TRUE(commandList->commandContainer.getIOHCacheEnabled());
+
+    auto &containerAccessor = static_cast<MockContainerIOHCacheAccessor &>(commandList->commandContainer);
+    ASSERT_TRUE(containerAccessor.threadDataTracker->isEmpty());
+
+    constexpr uint64_t providedHash = 0x123456789abcdef1ull;
+    ze_group_count_t groupCount{1, 1, 1};
+    CmdListKernelLaunchParams launchParams = {};
+    launchParams.isCooperative = true;
+    launchParams.threadDataHash = providedHash;
+    launchParams.isThreadDataHashValid = true;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, commandList->appendLaunchKernelWithParams(&kernel, groupCount, nullptr, launchParams));
+    ASSERT_NE(nullptr, kernel.getSyncBufferAllocation());
+
+    auto [registeredHash, registeredThreadData] = containerAccessor.threadDataTracker->getCommonThreadData();
+    EXPECT_FALSE(registeredThreadData.empty());
+    EXPECT_NE(providedHash, registeredHash);
+}
+
+HWTEST2_F(IOHCacheCommandListTest,
+          givenThreadDataHashInLaunchParamsAndNonCooperativeKernelUsingSyncBufferWhenAppendLaunchKernelWithParamsThenThreadDataHashIsRecomputed,
+          IsAtLeastXeCore) {
+    Mock<::L0::KernelImp> kernel(device->getNEODevice()->getGmmHelper());
+    auto mockModule = std::unique_ptr<Module>(new Mock<Module>(device, nullptr));
+    kernel.module = mockModule.get();
+    kernel.setGroupSize(4, 1, 1);
+    kernel.immutableData.kernelDescriptor->kernelAttributes.flags.usesSyncBuffer = true;
+
+    auto commandList = std::make_unique<WhiteBox<::L0::CommandListCoreFamily<FamilyType::gfxCoreFamily>>>();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, commandList->initialize(device, NEO::EngineGroupType::compute, 0u));
+    ASSERT_TRUE(commandList->commandContainer.getIOHCacheEnabled());
+
+    auto &containerAccessor = static_cast<MockContainerIOHCacheAccessor &>(commandList->commandContainer);
+    ASSERT_TRUE(containerAccessor.threadDataTracker->isEmpty());
+
+    constexpr uint64_t providedHash = 0x123456789abcdef1ull;
+    ze_group_count_t groupCount{1, 1, 1};
+    CmdListKernelLaunchParams launchParams = {};
+    launchParams.threadDataHash = providedHash;
+    launchParams.isThreadDataHashValid = true;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, commandList->appendLaunchKernelWithParams(&kernel, groupCount, nullptr, launchParams));
+
+    auto [registeredHash, registeredThreadData] = containerAccessor.threadDataTracker->getCommonThreadData();
+    EXPECT_FALSE(registeredThreadData.empty());
+    EXPECT_NE(providedHash, registeredHash);
 }
 
 } // namespace ult

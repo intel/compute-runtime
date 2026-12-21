@@ -2103,3 +2103,82 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, IOHCacheCommandEncodeStatesTest, givenIOHCacheEnabl
 
     EXPECT_TRUE(iohCmdContainer->threadDataTracker->isEmpty());
 }
+
+HWCMDTEST_F(IGFX_XE_HP_CORE, IOHCacheCommandEncodeStatesTest, givenThreadDataHashInArgsWhenDispatchKernelThenThreadDataIsRegisteredWithProvidedHash) {
+    using DefaultWalkerType = typename FamilyType::DefaultWalkerType;
+    uint32_t dims[] = {2, 1, 1};
+    auto dispatchInterface = std::make_unique<MockDispatchKernelEncoder>();
+    auto dispatchArgs = CommandEncodeStatesFixture::createDefaultDispatchKernelArgs(pDevice, dispatchInterface.get(), dims, false);
+    dispatchArgs.isKernelDispatchedFromImmediateCmdList = true;
+    constexpr uint64_t providedHash = 0x123456789abcdef1ull;
+    dispatchArgs.threadDataHash = providedHash;
+    dispatchArgs.isThreadDataHashValid = true;
+
+    ASSERT_TRUE(iohCmdContainer->threadDataTracker->isEmpty());
+    EncodeDispatchKernel<FamilyType>::template encode<DefaultWalkerType>(*iohCmdContainer.get(), dispatchArgs);
+
+    auto [registeredHash, registeredThreadData] = iohCmdContainer->threadDataTracker->getCommonThreadData();
+    EXPECT_FALSE(registeredThreadData.empty());
+    EXPECT_EQ(providedHash, registeredHash);
+}
+
+HWTEST2_F(IOHCacheCommandEncodeStatesTest, givenThreadDataHashInArgsAndSamplerOffsetsPatchedByEncoderWhenDispatchKernelThenThreadDataHashIsRecomputed, SamplerSupportedMatcher) {
+    using SAMPLER_STATE = typename FamilyType::SAMPLER_STATE;
+    using DefaultWalkerType = typename FamilyType::DefaultWalkerType;
+
+    if (!pDevice->getDeviceInfo().imageSupport) {
+        GTEST_SKIP();
+    }
+
+    SAMPLER_STATE samplerState;
+    memset(&samplerState, 2, sizeof(SAMPLER_STATE));
+
+    uint32_t dims[] = {2, 1, 1};
+    auto dispatchInterface = std::make_unique<MockDispatchKernelEncoder>();
+    dispatchInterface->kernelDescriptor.payloadMappings.samplerTable.numSamplers = 1;
+    dispatchInterface->kernelDescriptor.payloadMappings.samplerTable.borderColor = 0;
+    dispatchInterface->kernelDescriptor.payloadMappings.samplerTable.tableOffset = 0;
+    dispatchInterface->getDynamicStateHeapDataResult = reinterpret_cast<unsigned char *>(&samplerState);
+
+    auto dispatchArgs = CommandEncodeStatesFixture::createDefaultDispatchKernelArgs(pDevice, dispatchInterface.get(), dims, false);
+    dispatchArgs.isKernelDispatchedFromImmediateCmdList = true;
+    dispatchArgs.dynamicStateHeap = iohCmdContainer->getIndirectHeap(HeapType::dynamicState);
+    constexpr uint64_t providedHash = 0x123456789abcdef1ull;
+    dispatchArgs.threadDataHash = providedHash;
+    dispatchArgs.isThreadDataHashValid = true;
+
+    EncodeDispatchKernel<FamilyType>::template encode<DefaultWalkerType>(*iohCmdContainer.get(), dispatchArgs);
+
+    auto [registeredHash, registeredThreadData] = iohCmdContainer->threadDataTracker->getCommonThreadData();
+    ASSERT_FALSE(registeredThreadData.empty());
+    EXPECT_NE(providedHash, registeredHash);
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE, IOHCacheCommandEncodeStatesTest, givenThreadDataHashInArgsAndBindlessOffsetsPatchedByEncoderWhenDispatchKernelThenThreadDataHashIsRecomputed) {
+    using RENDER_SURFACE_STATE = typename FamilyType::RENDER_SURFACE_STATE;
+    using DefaultWalkerType = typename FamilyType::DefaultWalkerType;
+    alignas(64) uint8_t sshData[sizeof(RENDER_SURFACE_STATE)];
+    RENDER_SURFACE_STATE state = FamilyType::cmdInitRenderSurfaceState;
+    memcpy(sshData, &state, sizeof(state));
+
+    uint32_t dims[] = {2, 1, 1};
+    auto dispatchInterface = std::make_unique<MockDispatchKernelEncoder>();
+    dispatchInterface->kernelDescriptor.payloadMappings.bindingTable.numEntries = 0;
+    dispatchInterface->kernelDescriptor.payloadMappings.bindingTable.tableOffset = undefined<SurfaceStateHeapOffset>;
+    dispatchInterface->kernelDescriptor.kernelAttributes.bufferAddressingMode = KernelDescriptor::BindlessAndStateless;
+    dispatchInterface->getSurfaceStateHeapDataResult = sshData;
+    dispatchInterface->getSurfaceStateHeapDataSizeResult = static_cast<uint32_t>(sizeof(sshData));
+    ASSERT_FALSE(pDevice->getProductHelper().isSkippingStatefulInformationRequired(dispatchInterface->kernelDescriptor));
+
+    auto dispatchArgs = CommandEncodeStatesFixture::createDefaultDispatchKernelArgs(pDevice, dispatchInterface.get(), dims, false);
+    dispatchArgs.isKernelDispatchedFromImmediateCmdList = true;
+    constexpr uint64_t providedHash = 0x123456789abcdef1ull;
+    dispatchArgs.threadDataHash = providedHash;
+    dispatchArgs.isThreadDataHashValid = true;
+
+    EncodeDispatchKernel<FamilyType>::template encode<DefaultWalkerType>(*iohCmdContainer.get(), dispatchArgs);
+
+    auto [registeredHash, registeredThreadData] = iohCmdContainer->threadDataTracker->getCommonThreadData();
+    ASSERT_FALSE(registeredThreadData.empty());
+    EXPECT_NE(providedHash, registeredHash);
+}

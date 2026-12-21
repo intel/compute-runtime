@@ -11,7 +11,6 @@
 #include "shared/source/helpers/heap_helper.h"
 #include "shared/source/indirect_heap/heap_size.h"
 #include "shared/source/indirect_heap/indirect_heap.h"
-#include "shared/source/utilities/thread_data_hash.h"
 
 namespace NEO {
 
@@ -132,10 +131,6 @@ std::optional<uint64_t> ThreadDataMap::find(uint64_t hash, std::span<const uint8
     };
     auto result = threadDataMap.findBy(hash, keyComparator);
     return result != nullptr ? std::optional<uint64_t>{*result} : std::nullopt;
-}
-
-std::optional<uint64_t> ThreadDataMap::find(std::span<const uint8_t> crossThreadData, std::span<const uint8_t> perThreadData) const {
-    return this->find(ThreadDataHash::computeThreadDataHash(crossThreadData, perThreadData), crossThreadData, perThreadData);
 }
 
 /**

@@ -56,6 +56,7 @@
 #include "shared/source/utilities/logger.h"
 #include "shared/source/utilities/stackvec.h"
 #include "shared/source/utilities/tag_allocator.h"
+#include "shared/source/utilities/thread_data_hash.h"
 
 #include "level_zero/core/source/builtin/builtin_functions_lib.h"
 #include "level_zero/core/source/cmdlist/cmdlist_host_function_parameters.h"
@@ -585,8 +586,10 @@ uint32_t CommandListCoreFamily<gfxCoreFamily>::getIohSizeForPrefetch(const Kerne
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
-std::pair<NEO::GraphicsAllocation *, size_t> CommandListCoreFamily<gfxCoreFamily>::getIohAllocationAndOffsetForPrefetch(const Kernel &kernel, uint32_t reserveExtraSpace, bool isThreadDataMapAllowed, bool &outThreadDataCacheHit) {
+std::pair<NEO::GraphicsAllocation *, size_t> CommandListCoreFamily<gfxCoreFamily>::getIohAllocationAndOffsetForPrefetch(const Kernel &kernel, uint32_t reserveExtraSpace, bool isThreadDataMapAllowed, bool &outThreadDataCacheHit, uint64_t &outThreadDataHash, bool &outIsThreadDataHashValid) {
     outThreadDataCacheHit = false;
+    outThreadDataHash = 0u;
+    outIsThreadDataHashValid = false;
     auto ioh = commandContainer.getHeapWithRequiredSizeAndAlignment(NEO::IndirectHeapType::indirectObject, getIohSizeForPrefetch(kernel, reserveExtraSpace), GfxFamily::indirectDataAlignment);
     if (isThreadDataMapAllowed) {
         uint32_t inlineDataProgrammingOffset = 0u;
@@ -596,7 +599,9 @@ std::pair<NEO::GraphicsAllocation *, size_t> CommandListCoreFamily<gfxCoreFamily
         }
         const std::span<const uint8_t> crossThreadSpan(kernel.getCrossThreadData() + inlineDataProgrammingOffset, kernel.getCrossThreadDataSize() - inlineDataProgrammingOffset);
         const std::span<const uint8_t> perThreadSpan(kernel.getPerThreadData(), kernel.getPerThreadDataSizeForWholeThreadGroup());
-        auto cachedIohOffset = commandContainer.getCachedIohOffset(crossThreadSpan, perThreadSpan);
+        outThreadDataHash = NEO::ThreadDataHash::computeThreadDataHash(crossThreadSpan, perThreadSpan);
+        outIsThreadDataHashValid = true;
+        auto cachedIohOffset = commandContainer.getCachedIohOffset(outThreadDataHash, crossThreadSpan, perThreadSpan);
         if (cachedIohOffset) {
             outThreadDataCacheHit = true;
             commandContainer.makeThreadDataMapResident();
@@ -633,7 +638,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernel(ze_kernel_h
             }
         }
         auto [iohAllocation, iohOffset] = getIohAllocationAndOffsetForPrefetch(*kernel, launchParams.reserveExtraPayloadSpace, isThreadDataMapAllowed,
-                                                                               launchParams.threadDataCacheHitOnPrefetch);
+                                                                               launchParams.threadDataCacheHitOnPrefetch, launchParams.threadDataHash, launchParams.isThreadDataHashValid);
         auto estimateSizeForPrefetch = ensureCmdBufferSpaceForPrefetch(*iohAllocation, iohOffset);
         prefetchKernelMemory(*commandContainer.getCommandStream(), *kernel, iohAllocation, iohOffset, launchParams.outListCommands, getPrefetchCmdId(), estimateSizeForPrefetch);
     }

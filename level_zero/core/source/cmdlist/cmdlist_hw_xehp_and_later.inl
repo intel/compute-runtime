@@ -275,6 +275,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelWithParams(K
             } else {
                 kernel->resetSyncBuffer();
             }
+            launchParams.isThreadDataHashValid = false;
         }
     }
 
@@ -371,6 +372,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelWithParams(K
         .outImplicitArgsPtr = nullptr,
         .outImplicitArgsGpuVa = 0,
         .extendedArgs = &dispatchKernelArgsExt,
+        .threadDataHash = launchParams.threadDataHash,
         .postSyncArgs = {
             .eventPacketSize = event ? event->getSinglePacketSize() : 0u,
             .eventPacketsCount = event ? 1u : 0u,
@@ -410,6 +412,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelWithParams(K
         .makeCommandView = launchParams.makeKernelCommandView,
         .kernelUsesRayTracing = kernelImp->usesRayTracing(),
         .threadDataCacheHitOnPrefetch = launchParams.threadDataCacheHitOnPrefetch,
+        .isThreadDataHashValid = std::exchange(launchParams.isThreadDataHashValid, false),
     };
     setAdditionalDispatchKernelArgsFromLaunchParams(dispatchKernelArgs, launchParams);
     setAdditionalDispatchKernelArgsFromKernel(dispatchKernelArgs, kernel);

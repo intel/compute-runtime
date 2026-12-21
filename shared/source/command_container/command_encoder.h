@@ -120,6 +120,7 @@ struct EncodeDispatchKernelArgs {
     void *outPauseBeforeWorkloadPtr = nullptr;
     void *outPauseAfterWorkloadPtr = nullptr;
     EncodeKernelArgsExt *extendedArgs = nullptr;
+    uint64_t threadDataHash = 0u;
     NEO::EncodePostSyncArgs postSyncArgs{};
     PauseOnGpuProperties::PauseSelection pauseOnEnqueue{};
     PreemptionMode preemptionMode = PreemptionMode::Initial;
@@ -140,6 +141,7 @@ struct EncodeDispatchKernelArgs {
     bool makeCommandView = false;
     bool kernelUsesRayTracing = false;
     bool threadDataCacheHitOnPrefetch = false;
+    bool isThreadDataHashValid = false;
 };
 
 inline const uint32_t *getWalkerThreadGroupDimensions(const EncodeDispatchKernelArgs &args, uint32_t (&threadGroupEnd)[3]) {

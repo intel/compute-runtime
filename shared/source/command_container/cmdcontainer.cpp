@@ -878,10 +878,6 @@ std::optional<uint64_t> CommandContainer::getCachedIohOffset(uint64_t threadData
     return threadDataMap->find(threadDataHash, crossThreadData, perThreadData);
 }
 
-std::optional<uint64_t> CommandContainer::getCachedIohOffset(std::span<const uint8_t> crossThreadData, std::span<const uint8_t> perThreadData) const {
-    return threadDataMap->find(crossThreadData, perThreadData);
-}
-
 void CommandContainer::makeThreadDataMapResident() {
     auto alloc = this->getThreadDataMapStorage()->getGraphicsAllocation();
     addToResidencyContainer(alloc);

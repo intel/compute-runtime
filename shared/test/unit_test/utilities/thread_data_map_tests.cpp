@@ -149,3 +149,50 @@ TEST_P(ComputeThreadDataHashTest, givenDataWhenHashComputedThenHashIsCorrect) {
 
 INSTANTIATE_TEST_SUITE_P(HashCalculationTest, ComputeThreadDataHashTest,
                          ::testing::Values(4u, 8u, 40u, 80u, 128u, 250u));
+
+class ThreadDataHashSizeTest : public ::testing::TestWithParam<size_t> {
+  public:
+    std::vector<uint8_t> createData() const {
+        std::vector<uint8_t> data(GetParam());
+        for (size_t i = 0; i < data.size(); i++) {
+            data[i] = static_cast<uint8_t>(i * 7 + 3);
+        }
+        return data;
+    }
+};
+
+TEST_P(ThreadDataHashSizeTest, givenCrossThreadDataDifferingInOneByteWhenHashComputedThenHashesDiffer) {
+    const auto data = createData();
+    const uint64_t referenceHash = ThreadDataHash::computeThreadDataHash(data, {});
+    EXPECT_EQ(referenceHash, ThreadDataHash::computeThreadDataHash(data, {}));
+
+    for (const size_t position : {size_t{0}, data.size() / 2, data.size() - 1}) {
+        auto modified = data;
+        modified[position] ^= 0x1;
+        EXPECT_NE(referenceHash, ThreadDataHash::computeThreadDataHash(modified, {}));
+    }
+}
+
+TEST_P(ThreadDataHashSizeTest, givenPerThreadDataDifferingInOneByteWhenHashComputedThenHashesDiffer) {
+    const std::vector<uint8_t> crossThreadData(40, 0xAB);
+    const auto data = createData();
+    const uint64_t referenceHash = ThreadDataHash::computeThreadDataHash(crossThreadData, data);
+    EXPECT_EQ(referenceHash, ThreadDataHash::computeThreadDataHash(crossThreadData, data));
+    EXPECT_NE(referenceHash, ThreadDataHash::computeThreadDataHash(crossThreadData, {}));
+
+    for (const size_t position : {size_t{0}, data.size() / 2, data.size() - 1}) {
+        auto modified = data;
+        modified[position] ^= 0x80;
+        EXPECT_NE(referenceHash, ThreadDataHash::computeThreadDataHash(crossThreadData, modified));
+    }
+}
+
+TEST_P(ThreadDataHashSizeTest, givenDataExtendedWithZeroByteWhenHashComputedThenHashesDiffer) {
+    const auto data = createData();
+    auto extended = data;
+    extended.push_back(0u);
+    EXPECT_NE(ThreadDataHash::computeThreadDataHash(data, {}), ThreadDataHash::computeThreadDataHash(extended, {}));
+}
+
+INSTANTIATE_TEST_SUITE_P(ThreadDataHashSizes, ThreadDataHashSizeTest,
+                         ::testing::Values(1u, 7u, 8u, 9u, 31u, 32u, 33u, 64u, 100u, 4608u));
