@@ -408,17 +408,6 @@ class KernelArgImmediateTest : public MultiRootDeviceWithSubDevicesFixture {
     }
 
     template <typename T>
-    void runGivenNoTypeSizeAndArgByValSizeSetWhenSettingArgWithSmallerArgSizeThenInvalidArgSizeIsReturned() {
-        this->template setupKernel<T>();
-        this->pKernelInfo->kernelDescriptor.explicitArgsExtendedMetadata[0].typeSize = 0u;
-        this->pKernelInfo->setArgByValSize(0, sizeof(T));
-        T val = (T)0xaaaaaaaaULL;
-        auto retVal = this->pMultiDeviceKernel->setArg(0, sizeof(T) - 1, &val);
-        EXPECT_EQ(CL_INVALID_ARG_SIZE, retVal);
-        this->resetKernel();
-    }
-
-    template <typename T>
     void runGivenMultipleElementsAndArgSizeSmallerThanRequiredWhenSettingArgThenInvalidArgSizeIsReturned() {
         this->template setupKernel<T>();
         struct ImmediateStruct {
@@ -561,13 +550,6 @@ TEST_F(KernelArgImmediateTest, GivenArgSizeSmallerThanRequiredWhenSettingArgThen
     KernelArgImmediateTypes::forEach([this](auto tag) {
         using T = typename decltype(tag)::type;
         this->template runGivenArgSizeSmallerThanRequiredWhenSettingArgThenInvalidArgSizeIsReturned<T>();
-    });
-}
-
-TEST_F(KernelArgImmediateTest, GivenNoTypeSizeAndArgByValSizeSetWhenSettingArgWithSmallerArgSizeThenInvalidArgSizeIsReturned) {
-    KernelArgImmediateTypes::forEach([this](auto tag) {
-        using T = typename decltype(tag)::type;
-        this->template runGivenNoTypeSizeAndArgByValSizeSetWhenSettingArgWithSmallerArgSizeThenInvalidArgSizeIsReturned<T>();
     });
 }
 

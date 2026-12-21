@@ -26,16 +26,6 @@ bool KernelDescriptor::isBindlessAddressingKernel(const KernelDescriptor &desc) 
     return bindlessBuffers || bindlessImages;
 }
 
-size_t KernelDescriptor::getRequiredByValueArgSize(uint32_t argIndex) const {
-    if (argIndex < explicitArgsExtendedMetadata.size() && explicitArgsExtendedMetadata[argIndex].typeSize != 0u) {
-        return explicitArgsExtendedMetadata[argIndex].typeSize;
-    }
-    if (argIndex < payloadMappings.explicitArgs.size()) {
-        return payloadMappings.explicitArgs[argIndex].getTraits().argByValSize;
-    }
-    return 0u;
-}
-
 void KernelDescriptor::initBindlessSamplerSlots() {
     std::call_once(initBindlessSamplerSlotsOnce, [this]() {
         StackVec<uint32_t, 8> usedIndices;
