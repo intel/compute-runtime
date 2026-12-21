@@ -10,7 +10,6 @@
 #include "shared/source/execution_environment/root_device_environment.h"
 #include "shared/source/gmm_helper/client_context/gmm_client_context.h"
 #include "shared/source/gmm_helper/gmm.h"
-#include "shared/source/gmm_helper/gmm_lib.h"
 #include "shared/source/gmm_helper/gmm_resource_usage_type.h"
 #include "shared/source/gmm_helper/resource_info.h"
 #include "shared/source/memory_manager/allocation_properties.h"
@@ -171,7 +170,7 @@ HWTEST2_F(ImageCreateGlTextureExtTest, givenGlTextureExtDescWithCubeFaceIndexWhe
 
     ze_external_gl_texture_ext_desc_t glTextureExtDesc = {};
     glTextureExtDesc.pNext = &importNTHandle;
-    glTextureExtDesc.cubeFaceIndex = static_cast<uint32_t>(__GMM_CUBE_FACE_POS_Y);
+    glTextureExtDesc.cubeFaceIndex = NEO::gmmCubeFacePosY;
 
     desc.type = ZE_IMAGE_TYPE_2D;
     desc.depth = 1;
@@ -181,9 +180,9 @@ HWTEST2_F(ImageCreateGlTextureExtTest, givenGlTextureExtDescWithCubeFaceIndexWhe
     auto ret = imageHW->initialize(device, &desc);
     ASSERT_EQ(ZE_RESULT_SUCCESS, ret);
 
-    EXPECT_EQ(static_cast<uint32_t>(__GMM_CUBE_FACE_POS_Y), imageHW->getSurfaceState().getMinimumArrayElement());
+    EXPECT_EQ(static_cast<uint32_t>(NEO::gmmCubeFacePosY), imageHW->getSurfaceState().getMinimumArrayElement());
     EXPECT_TRUE(imageHW->getSurfaceState().getSurfaceArray());
-    EXPECT_EQ(static_cast<uint32_t>(__GMM_CUBE_FACE_POS_Y), imageHW->getRedescribedSurfaceState().getMinimumArrayElement());
+    EXPECT_EQ(static_cast<uint32_t>(NEO::gmmCubeFacePosY), imageHW->getRedescribedSurfaceState().getMinimumArrayElement());
     EXPECT_TRUE(imageHW->getRedescribedSurfaceState().getSurfaceArray());
 
     imageHW.reset(nullptr);
@@ -197,7 +196,7 @@ HWTEST_F(ImageCreateGlTextureExtTest, givenGlTextureExtDescWithNoCubeMapWhenCrea
 
     ze_external_gl_texture_ext_desc_t glTextureExtDesc = {};
     glTextureExtDesc.pNext = &importNTHandle;
-    glTextureExtDesc.cubeFaceIndex = static_cast<uint32_t>(__GMM_NO_CUBE_MAP);
+    glTextureExtDesc.cubeFaceIndex = NEO::gmmNoCubeMap;
 
     desc.type = ZE_IMAGE_TYPE_2DARRAY;
     desc.depth = 1;

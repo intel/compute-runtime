@@ -388,7 +388,7 @@ HWTEST2_F(Nv12ImageTest, givenNv12ImageArrayAndImageArraySizeIsZeroWhenCallingSe
     imageFormat.image_channel_order = CL_NV12_INTEL;
     imageFormat.image_channel_data_type = CL_UNORM_INT8;
     std::unique_ptr<Image> image{Image2dHelperUlt<>::create(&context, &imageDesc, &imageFormat)};
-    image->setCubeFaceIndex(__GMM_NO_CUBE_MAP);
+    image->setCubeFaceIndex(gmmNoCubeMap);
 
     image->setImageArg(&surfaceState, false, 0, context.getDevice(0)->getRootDeviceIndex());
 

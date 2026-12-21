@@ -18,6 +18,8 @@
 
 namespace NEO {
 
+static_assert(ImageSurfaceStateInputs{}.cubeFaceIndex == static_cast<uint32_t>(gmmNoCubeMap));
+
 template <typename GfxFamily>
 void ImageSurfaceStateHelper<GfxFamily>::setImageSurfaceState(RENDER_SURFACE_STATE *surfaceState, const ImageInfo &imageInfo, const Gmm &gmm, GmmHelper &gmmHelper, uint32_t cubeFaceIndex, uint64_t gpuAddress, const SurfaceOffsets &surfaceOffsets, bool isNV12Format, uint32_t &minimumArrayElement, uint32_t &renderTargetViewExtent) {
 

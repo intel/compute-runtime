@@ -683,25 +683,25 @@ TEST_P(GetGlTextureInfoTests, givenApiTargetTypeWhenAskedForGmmCubeFaceIndexThen
 
     switch (apiTarget) {
     case GL_TEXTURE_CUBE_MAP_NEGATIVE_X:
-        EXPECT_EQ(gmmCubeFaceIndex, static_cast<unsigned int>(__GMM_CUBE_FACE_NEG_X));
+        EXPECT_EQ(gmmCubeFaceIndex, static_cast<unsigned int>(gmmCubeFaceNegX));
         break;
     case GL_TEXTURE_CUBE_MAP_POSITIVE_X:
-        EXPECT_EQ(gmmCubeFaceIndex, static_cast<unsigned int>(__GMM_CUBE_FACE_POS_X));
+        EXPECT_EQ(gmmCubeFaceIndex, static_cast<unsigned int>(gmmCubeFacePosX));
         break;
     case GL_TEXTURE_CUBE_MAP_NEGATIVE_Y:
-        EXPECT_EQ(gmmCubeFaceIndex, static_cast<unsigned int>(__GMM_CUBE_FACE_NEG_Y));
+        EXPECT_EQ(gmmCubeFaceIndex, static_cast<unsigned int>(gmmCubeFaceNegY));
         break;
     case GL_TEXTURE_CUBE_MAP_POSITIVE_Y:
-        EXPECT_EQ(gmmCubeFaceIndex, static_cast<unsigned int>(__GMM_CUBE_FACE_POS_Y));
+        EXPECT_EQ(gmmCubeFaceIndex, static_cast<unsigned int>(gmmCubeFacePosY));
         break;
     case GL_TEXTURE_CUBE_MAP_NEGATIVE_Z:
-        EXPECT_EQ(gmmCubeFaceIndex, static_cast<unsigned int>(__GMM_CUBE_FACE_NEG_Z));
+        EXPECT_EQ(gmmCubeFaceIndex, static_cast<unsigned int>(gmmCubeFaceNegZ));
         break;
     case GL_TEXTURE_CUBE_MAP_POSITIVE_Z:
-        EXPECT_EQ(gmmCubeFaceIndex, static_cast<unsigned int>(__GMM_CUBE_FACE_POS_Z));
+        EXPECT_EQ(gmmCubeFaceIndex, static_cast<unsigned int>(gmmCubeFacePosZ));
         break;
     default:
-        EXPECT_EQ(gmmCubeFaceIndex, static_cast<unsigned int>(__GMM_NO_CUBE_MAP));
+        EXPECT_EQ(gmmCubeFaceIndex, static_cast<unsigned int>(gmmNoCubeMap));
         break;
     }
 }

@@ -5,7 +5,6 @@
  *
  */
 
-#include "shared/source/gmm_helper/gmm_lib.h"
 #include "shared/source/helpers/image_plane.h"
 #include "shared/source/memory_manager/os_agnostic_memory_manager.h"
 #include "shared/test/common/mocks/mock_device.h"
@@ -158,7 +157,7 @@ TEST_F(ImageRedescribeTest, givenImageWhenItIsRedescribedThenCubeFaceIndexIsProp
             ASSERT_NE(nullptr, imageNew);
             ASSERT_EQ(imageNew->getCubeFaceIndex(), gmmNoCubeMap);
 
-            for (GmmCubeFace n = __GMM_CUBE_FACE_POS_X; n < __GMM_MAX_CUBE_FACE; n++) {
+            for (GmmCubeFace n = gmmCubeFacePosX; n < gmmMaxCubeFace; n++) {
                 image->setCubeFaceIndex(n);
                 imageNew.reset(image->redescribe());
                 ASSERT_NE(nullptr, imageNew);

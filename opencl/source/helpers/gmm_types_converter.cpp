@@ -7,7 +7,6 @@
 
 #include "opencl/source/helpers/gmm_types_converter.h"
 
-#include "shared/source/gmm_helper/gmm_lib.h"
 #include "shared/source/helpers/get_info.h"
 #include "shared/source/helpers/image_plane.h"
 #include "shared/source/helpers/surface_format_info.h"
@@ -53,17 +52,17 @@ ImagePlane GmmTypesConverter::convertPlane(ImagePlane imagePlane) {
 GmmCubeFace GmmTypesConverter::getCubeFaceIndex(uint32_t target) {
     switch (target) {
     case GL_TEXTURE_CUBE_MAP_NEGATIVE_X:
-        return __GMM_CUBE_FACE_NEG_X;
+        return gmmCubeFaceNegX;
     case GL_TEXTURE_CUBE_MAP_POSITIVE_X:
-        return __GMM_CUBE_FACE_POS_X;
+        return gmmCubeFacePosX;
     case GL_TEXTURE_CUBE_MAP_NEGATIVE_Y:
-        return __GMM_CUBE_FACE_NEG_Y;
+        return gmmCubeFaceNegY;
     case GL_TEXTURE_CUBE_MAP_POSITIVE_Y:
-        return __GMM_CUBE_FACE_POS_Y;
+        return gmmCubeFacePosY;
     case GL_TEXTURE_CUBE_MAP_NEGATIVE_Z:
-        return __GMM_CUBE_FACE_NEG_Z;
+        return gmmCubeFaceNegZ;
     case GL_TEXTURE_CUBE_MAP_POSITIVE_Z:
-        return __GMM_CUBE_FACE_POS_Z;
+        return gmmCubeFacePosZ;
     }
-    return __GMM_NO_CUBE_MAP;
+    return gmmNoCubeMap;
 }

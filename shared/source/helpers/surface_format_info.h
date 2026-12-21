@@ -294,6 +294,12 @@ struct SurfaceOffsets {
 };
 
 using GmmCubeFace = int32_t;
+constexpr GmmCubeFace gmmCubeFacePosX = 0;
+constexpr GmmCubeFace gmmCubeFaceNegX = 1;
+constexpr GmmCubeFace gmmCubeFacePosY = 2;
+constexpr GmmCubeFace gmmCubeFaceNegY = 3;
+constexpr GmmCubeFace gmmCubeFacePosZ = 4;
+constexpr GmmCubeFace gmmCubeFaceNegZ = 5;
 constexpr GmmCubeFace gmmMaxCubeFace = 6;
 constexpr GmmCubeFace gmmNoCubeMap = 7;
 

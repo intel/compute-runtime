@@ -52,12 +52,12 @@ struct GmmTests : public MockExecutionEnvironmentGmmFixtureTest {
 };
 
 TEST(GmmGlTests, givenGmmWhenAskedforCubeFaceIndexThenProperValueIsReturned) {
-    std::vector<std::pair<GmmCubeFace, uint32_t>> v = {{__GMM_CUBE_FACE_NEG_X, GL_TEXTURE_CUBE_MAP_NEGATIVE_X},
-                                                       {__GMM_CUBE_FACE_POS_X, GL_TEXTURE_CUBE_MAP_POSITIVE_X},
-                                                       {__GMM_CUBE_FACE_NEG_Y, GL_TEXTURE_CUBE_MAP_NEGATIVE_Y},
-                                                       {__GMM_CUBE_FACE_POS_Y, GL_TEXTURE_CUBE_MAP_POSITIVE_Y},
-                                                       {__GMM_CUBE_FACE_NEG_Z, GL_TEXTURE_CUBE_MAP_NEGATIVE_Z},
-                                                       {__GMM_CUBE_FACE_POS_Z, GL_TEXTURE_CUBE_MAP_POSITIVE_Z}};
+    std::vector<std::pair<GmmCubeFace, uint32_t>> v = {{gmmCubeFaceNegX, GL_TEXTURE_CUBE_MAP_NEGATIVE_X},
+                                                       {gmmCubeFacePosX, GL_TEXTURE_CUBE_MAP_POSITIVE_X},
+                                                       {gmmCubeFaceNegY, GL_TEXTURE_CUBE_MAP_NEGATIVE_Y},
+                                                       {gmmCubeFacePosY, GL_TEXTURE_CUBE_MAP_POSITIVE_Y},
+                                                       {gmmCubeFaceNegZ, GL_TEXTURE_CUBE_MAP_NEGATIVE_Z},
+                                                       {gmmCubeFacePosZ, GL_TEXTURE_CUBE_MAP_POSITIVE_Z}};
 
     uint32_t maxVal = 0;
     for (auto p : v) {
@@ -65,7 +65,7 @@ TEST(GmmGlTests, givenGmmWhenAskedforCubeFaceIndexThenProperValueIsReturned) {
         maxVal = std::max(maxVal, p.second);
     }
     maxVal++;
-    EXPECT_TRUE(__GMM_NO_CUBE_MAP == GmmTypesConverter::getCubeFaceIndex(maxVal));
+    EXPECT_EQ(gmmNoCubeMap, GmmTypesConverter::getCubeFaceIndex(maxVal));
 }
 
 TEST_F(GmmTests, givenZeroRowPitchWhenQueryImgFromBufferParamsThenCalculate) {

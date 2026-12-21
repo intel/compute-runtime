@@ -425,7 +425,7 @@ ze_result_t ImageCoreFamily<gfxCoreFamily>::initialize(Device *device, const ze_
 
     const uint32_t cubeFaceIndex = (lookupTable.isSharedHandle && lookupTable.glTextureExt.present)
                                        ? lookupTable.glTextureExt.cubeFaceIndex
-                                       : static_cast<uint32_t>(__GMM_NO_CUBE_MAP);
+                                       : static_cast<uint32_t>(NEO::gmmNoCubeMap);
 
     if (usesReducedSurfaceState && (this->getNumSamples() > 1u)) {
         const bool countTooLarge =

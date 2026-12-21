@@ -236,7 +236,7 @@ HWTEST_F(ImageSetArgTest, givenCubeMapIndexWhenSetKernelArgImageIsCalledThenModi
         EXPECT_TRUE(surfaceState->getSurfaceArray());
     }
     EXPECT_EQ(minimumArrayElement, cubeFaceIndex);
-    EXPECT_EQ(depth, (__GMM_MAX_CUBE_FACE - cubeFaceIndex));
+    EXPECT_EQ(depth, (gmmMaxCubeFace - cubeFaceIndex));
 
     delete src2dImage;
 }
@@ -251,7 +251,7 @@ struct ImageSetArgSurfaceArrayTest : ImageSetArgTest {
         imageDesc.image_array_size = imageArraySize;
         imageDesc.image_type = imageType;
         std::unique_ptr<Image> image{Image2dHelperUlt<>::create(context, &imageDesc)};
-        image->setCubeFaceIndex(__GMM_NO_CUBE_MAP);
+        image->setCubeFaceIndex(gmmNoCubeMap);
 
         image->setImageArg(&surfaceState, false, 0, pClDevice->getRootDeviceIndex());
         if constexpr (supportsLegacyRenderSurfaceState<FamilyType>()) {
@@ -316,7 +316,7 @@ HWTEST_F(ImageSetArgTest, givenImageArraySizeGreaterThanOneButTypeIsNotImageArra
         &surfaceFormatInfo,
         imageInfo,
         0, 0, 0, false, nullptr)};
-    image->setCubeFaceIndex(__GMM_NO_CUBE_MAP);
+    image->setCubeFaceIndex(gmmNoCubeMap);
 
     typename FamilyType::DefaultRenderSurfaceState surfaceState{};
     image->setImageArg(&surfaceState, false, 0, pClDevice->getRootDeviceIndex());
@@ -332,7 +332,7 @@ HWTEST_F(ImageSetArgTest, givenNonCubeMapIndexWhenSetKernelArgImageIsCalledThenD
         ptrOffset(pKernel->getSurfaceStateHeap(),
                   pKernelInfo->argAsImg(0).bindful));
 
-    EXPECT_EQ(srcImage->getCubeFaceIndex(), __GMM_NO_CUBE_MAP);
+    EXPECT_EQ(srcImage->getCubeFaceIndex(), gmmNoCubeMap);
     srcImage->setImageArg(const_cast<RENDER_SURFACE_STATE *>(surfaceState), false, 0, pClDevice->getRootDeviceIndex());
 
     auto minimumArrayElement = surfaceState->getMinimumArrayElement();

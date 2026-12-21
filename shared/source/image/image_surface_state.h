@@ -24,7 +24,7 @@ struct ImageSurfaceStateInputs {
     GmmHelper *gmmHelper = nullptr;
     const SurfaceOffsets *surfaceOffsets = nullptr;
     uint64_t gpuAddress = 0;
-    uint32_t cubeFaceIndex = 7u; // __GMM_NO_CUBE_MAP sentinel; every caller sets this explicitly.
+    uint32_t cubeFaceIndex = 7u; // gmmNoCubeMap sentinel; every caller sets this explicitly.
 
     // Caller-resolved surface-view parameters (raw HW-field values).
     uint32_t shaderChannelSelectRed = 0;

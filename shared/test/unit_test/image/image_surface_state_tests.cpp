@@ -116,7 +116,7 @@ HWTEST2_PRODUCT_F(ImageSurfaceStateTests, givenImageInfoWhenSetImageSurfaceState
 
     EXPECT_EQ(castSurfaceState->getWidth(), static_cast<uint32_t>(imageInfo.imgDesc.imageWidth));
     EXPECT_EQ(castSurfaceState->getHeight(), static_cast<uint32_t>(imageInfo.imgDesc.imageHeight));
-    EXPECT_EQ(castSurfaceState->getDepth(), __GMM_MAX_CUBE_FACE - cubeFaceIndex);
+    EXPECT_EQ(castSurfaceState->getDepth(), gmmMaxCubeFace - cubeFaceIndex);
     EXPECT_EQ(castSurfaceState->getSurfacePitch(), static_cast<uint32_t>(imageInfo.imgDesc.imageRowPitch));
     EXPECT_EQ(castSurfaceState->getSurfaceType(), surfaceType);
 }
@@ -162,7 +162,7 @@ HWTEST_F(ImageSurfaceStateTests, givenImage2DWhen2dImageWAIsEnabledThenArrayFlag
     imageInfo.imgDesc.imageArraySize = 1;
     imageInfo.qPitch = 0;
     SurfaceOffsets surfaceOffsets = {0, 0, 0, 0};
-    const uint32_t cubeFaceIndex = __GMM_NO_CUBE_MAP;
+    const uint32_t cubeFaceIndex = gmmNoCubeMap;
     SurfaceFormatInfo surfaceFormatInfo;
     surfaceFormatInfo.genxSurfaceFormat = SurfaceFormat::GFX3DSTATE_SURFACEFORMAT_A32_FLOAT;
     imageInfo.surfaceFormat = &surfaceFormatInfo;
@@ -186,7 +186,7 @@ HWTEST_F(ImageSurfaceStateTests, givenImage2DWhen2dImageWAIsDisabledThenArrayFla
     imageInfo.imgDesc.imageArraySize = 1;
     imageInfo.qPitch = 0;
     SurfaceOffsets surfaceOffsets = {0, 0, 0, 0};
-    const uint32_t cubeFaceIndex = __GMM_NO_CUBE_MAP;
+    const uint32_t cubeFaceIndex = gmmNoCubeMap;
     SurfaceFormatInfo surfaceFormatInfo;
     surfaceFormatInfo.genxSurfaceFormat = SurfaceFormat::GFX3DSTATE_SURFACEFORMAT_A32_FLOAT;
     imageInfo.surfaceFormat = &surfaceFormatInfo;
@@ -210,7 +210,7 @@ HWTEST_F(ImageSurfaceStateTests, givenImage2DArrayOfSize1When2dImageWAIsEnabledT
     imageInfo.imgDesc.imageArraySize = 1;
     imageInfo.qPitch = 0;
     SurfaceOffsets surfaceOffsets = {0, 0, 0, 0};
-    const uint32_t cubeFaceIndex = __GMM_NO_CUBE_MAP;
+    const uint32_t cubeFaceIndex = gmmNoCubeMap;
     SurfaceFormatInfo surfaceFormatInfo;
     surfaceFormatInfo.genxSurfaceFormat = SurfaceFormat::GFX3DSTATE_SURFACEFORMAT_A32_FLOAT;
     imageInfo.surfaceFormat = &surfaceFormatInfo;
@@ -234,7 +234,7 @@ HWTEST_F(ImageSurfaceStateTests, givenImage2DArrayOfSize1When2dImageWAIsDisabled
     imageInfo.imgDesc.imageArraySize = 1;
     imageInfo.qPitch = 0;
     SurfaceOffsets surfaceOffsets = {0, 0, 0, 0};
-    const uint32_t cubeFaceIndex = __GMM_NO_CUBE_MAP;
+    const uint32_t cubeFaceIndex = gmmNoCubeMap;
     SurfaceFormatInfo surfaceFormatInfo;
     surfaceFormatInfo.genxSurfaceFormat = SurfaceFormat::GFX3DSTATE_SURFACEFORMAT_A32_FLOAT;
     imageInfo.surfaceFormat = &surfaceFormatInfo;
@@ -263,7 +263,7 @@ HWTEST_F(ImageSurfaceStateTests, givenImage1DWhen2dImageWAIsEnabledThenArrayFlag
     imageInfo.imgDesc.imageArraySize = 1;
     imageInfo.qPitch = 0;
     SurfaceOffsets surfaceOffsets = {0, 0, 0, 0};
-    const uint32_t cubeFaceIndex = __GMM_NO_CUBE_MAP;
+    const uint32_t cubeFaceIndex = gmmNoCubeMap;
     SurfaceFormatInfo surfaceFormatInfo;
     surfaceFormatInfo.genxSurfaceFormat = SurfaceFormat::GFX3DSTATE_SURFACEFORMAT_A32_FLOAT;
     imageInfo.surfaceFormat = &surfaceFormatInfo;
@@ -412,7 +412,7 @@ HWTEST2_F(ImageSurfaceStateTests, givenImage1dBufferWithLargeWidthWhenSetImageSu
 
     uint32_t depth;
     ImageSurfaceStateHelper<FamilyType>::setImageSurfaceStateDimensions(
-        &surfaceState, imageInfo, __GMM_NO_CUBE_MAP,
+        &surfaceState, imageInfo, gmmNoCubeMap,
         RENDER_SURFACE_STATE::SURFACE_TYPE_SURFTYPE_1D, depth);
 
     EXPECT_EQ(surfaceState.getSurfaceType(), RENDER_SURFACE_STATE::SURFACE_TYPE_SURFTYPE_BUFFER);

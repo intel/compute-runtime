@@ -5,7 +5,6 @@
  *
  */
 
-#include "shared/source/gmm_helper/gmm_lib.h"
 #include "shared/source/helpers/image_plane.h"
 #include "shared/test/common/test_macros/test.h"
 
@@ -36,19 +35,19 @@ TEST(GmmTypesConverterConvertPlaneTests, givenAnyOtherPlaneWhenConvertPlaneThenR
 }
 
 TEST(GmmTypesConverterCubeFaceTests, givenCubeMapTargetsWhenGetCubeFaceIndexThenReturnsMatchingFace) {
-    EXPECT_EQ(__GMM_CUBE_FACE_NEG_X, GmmTypesConverter::getCubeFaceIndex(glTextureCubeMapNegativeX));
-    EXPECT_EQ(__GMM_CUBE_FACE_POS_X, GmmTypesConverter::getCubeFaceIndex(glTextureCubeMapPositiveX));
-    EXPECT_EQ(__GMM_CUBE_FACE_NEG_Y, GmmTypesConverter::getCubeFaceIndex(glTextureCubeMapNegativeY));
-    EXPECT_EQ(__GMM_CUBE_FACE_POS_Y, GmmTypesConverter::getCubeFaceIndex(glTextureCubeMapPositiveY));
-    EXPECT_EQ(__GMM_CUBE_FACE_NEG_Z, GmmTypesConverter::getCubeFaceIndex(glTextureCubeMapNegativeZ));
-    EXPECT_EQ(__GMM_CUBE_FACE_POS_Z, GmmTypesConverter::getCubeFaceIndex(glTextureCubeMapPositiveZ));
+    EXPECT_EQ(gmmCubeFaceNegX, GmmTypesConverter::getCubeFaceIndex(glTextureCubeMapNegativeX));
+    EXPECT_EQ(gmmCubeFacePosX, GmmTypesConverter::getCubeFaceIndex(glTextureCubeMapPositiveX));
+    EXPECT_EQ(gmmCubeFaceNegY, GmmTypesConverter::getCubeFaceIndex(glTextureCubeMapNegativeY));
+    EXPECT_EQ(gmmCubeFacePosY, GmmTypesConverter::getCubeFaceIndex(glTextureCubeMapPositiveY));
+    EXPECT_EQ(gmmCubeFaceNegZ, GmmTypesConverter::getCubeFaceIndex(glTextureCubeMapNegativeZ));
+    EXPECT_EQ(gmmCubeFacePosZ, GmmTypesConverter::getCubeFaceIndex(glTextureCubeMapPositiveZ));
 }
 
 TEST(GmmTypesConverterCubeFaceTests, givenNonCubeMapTargetWhenGetCubeFaceIndexThenReturnsNoCubeMap) {
-    EXPECT_EQ(__GMM_NO_CUBE_MAP, GmmTypesConverter::getCubeFaceIndex(glTexture2d));
-    EXPECT_EQ(__GMM_NO_CUBE_MAP, GmmTypesConverter::getCubeFaceIndex(glTexture3d));
-    EXPECT_EQ(__GMM_NO_CUBE_MAP, GmmTypesConverter::getCubeFaceIndex(0u));
-    EXPECT_EQ(__GMM_NO_CUBE_MAP, GmmTypesConverter::getCubeFaceIndex(glTextureCubeMapNegativeZ + 1u));
+    EXPECT_EQ(gmmNoCubeMap, GmmTypesConverter::getCubeFaceIndex(glTexture2d));
+    EXPECT_EQ(gmmNoCubeMap, GmmTypesConverter::getCubeFaceIndex(glTexture3d));
+    EXPECT_EQ(gmmNoCubeMap, GmmTypesConverter::getCubeFaceIndex(0u));
+    EXPECT_EQ(gmmNoCubeMap, GmmTypesConverter::getCubeFaceIndex(glTextureCubeMapNegativeZ + 1u));
 }
 
 } // namespace ult

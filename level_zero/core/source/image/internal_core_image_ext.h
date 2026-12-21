@@ -32,7 +32,7 @@ struct ze_external_gl_texture_ext_desc_t {
     void *pGmmResInfo = nullptr;      // GMM_RESOURCE_INFO* obtained from the GL driver
     uint64_t textureBufferOffset = 0; // byte offset of the texture data within the shared allocation
     uint32_t glHWFormat = 0;          // genx surface-state format override (0 means no override)
-    uint32_t cubeFaceIndex = 0;       // GMM cube face index (__GMM_NO_CUBE_MAP for non-cube targets)
+    uint32_t cubeFaceIndex = 0;       // GMM cube face index (gmmNoCubeMap for non-cube targets)
     bool isAuxEnabled = false;        // request aux/compression mapping
 
     // Multisample / MCS sharing (cl_khr_gl_msaa_sharing)

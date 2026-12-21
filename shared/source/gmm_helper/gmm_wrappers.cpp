@@ -18,6 +18,12 @@ static_assert(static_cast<GMM_YUV_PLANE>(ImagePlane::planeY) == GMM_PLANE_Y);
 static_assert(static_cast<GMM_YUV_PLANE>(ImagePlane::planeU) == GMM_PLANE_U);
 static_assert(static_cast<GMM_YUV_PLANE>(ImagePlane::planeV) == GMM_PLANE_V);
 
+static_assert(static_cast<GMM_CUBE_FACE_ENUM>(gmmCubeFacePosX) == __GMM_CUBE_FACE_POS_X);
+static_assert(static_cast<GMM_CUBE_FACE_ENUM>(gmmCubeFaceNegX) == __GMM_CUBE_FACE_NEG_X);
+static_assert(static_cast<GMM_CUBE_FACE_ENUM>(gmmCubeFacePosY) == __GMM_CUBE_FACE_POS_Y);
+static_assert(static_cast<GMM_CUBE_FACE_ENUM>(gmmCubeFaceNegY) == __GMM_CUBE_FACE_NEG_Y);
+static_assert(static_cast<GMM_CUBE_FACE_ENUM>(gmmCubeFacePosZ) == __GMM_CUBE_FACE_POS_Z);
+static_assert(static_cast<GMM_CUBE_FACE_ENUM>(gmmCubeFaceNegZ) == __GMM_CUBE_FACE_NEG_Z);
 static_assert(static_cast<GMM_CUBE_FACE_ENUM>(gmmMaxCubeFace) == __GMM_MAX_CUBE_FACE);
 static_assert(static_cast<GMM_CUBE_FACE_ENUM>(gmmNoCubeMap) == __GMM_NO_CUBE_MAP);
 
