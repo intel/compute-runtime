@@ -8,6 +8,7 @@
 #pragma once
 #include "shared/source/command_stream/preemption_mode.h"
 #include "shared/source/device/device_info.h"
+#include "shared/source/device/peer_access_disable_state.h"
 #include "shared/source/helpers/common_types.h"
 #include "shared/source/helpers/constants.h"
 #include "shared/source/helpers/engine_control.h"
@@ -327,6 +328,10 @@ class Device : public ReferenceTrackedObject<Device>, NEO::NonCopyableAndNonMova
         peerDevice->crossAccessEnabledDevices[this->getRootDeviceIndex()] = value;
     }
 
+    void setPeerAccess(Device &peerDevice, bool enabled);
+    bool isPeerAccessEnabled(uint32_t peerRootDeviceIndex) const;
+    bool isAnyPeerAccessDisabled() const;
+
     std::vector<uint32_t> getSpirvBaseCapabilities() const;
     void initializeSpirvQueries();
     MOCKABLE_VIRTUAL bool isDeferredImmediateCmdListEnabled() const {
@@ -439,6 +444,7 @@ class Device : public ReferenceTrackedObject<Device>, NEO::NonCopyableAndNonMova
     uint32_t microsecondResolution = 1000u;
 
     std::optional<bool> hasPeerAccess = std::nullopt;
+    PeerAccessDisableState peerAccessDisableState;
     bool deferredImmediateCmdListEnabled = true;
 
     struct {

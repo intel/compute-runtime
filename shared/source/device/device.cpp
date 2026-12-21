@@ -1776,6 +1776,25 @@ void Device::initializePeerAccessForDevices(const std::vector<NEO::Device *> &de
     }
 }
 
+void Device::setPeerAccess(Device &peerDevice, bool enabled) {
+    auto rootDevice = this->getRootDevice();
+    auto peerRootDevice = peerDevice.getRootDevice();
+    if (rootDevice == peerRootDevice) {
+        return;
+    }
+
+    PeerAccessDisableState::setPair(rootDevice->peerAccessDisableState, rootDevice->getRootDeviceIndex(),
+                                    peerRootDevice->peerAccessDisableState, peerRootDevice->getRootDeviceIndex(), !enabled);
+}
+
+bool Device::isPeerAccessEnabled(uint32_t peerRootDeviceIndex) const {
+    return !this->getRootDevice()->peerAccessDisableState.isDisabled(peerRootDeviceIndex);
+}
+
+bool Device::isAnyPeerAccessDisabled() const {
+    return this->getRootDevice()->peerAccessDisableState.isAnyDisabled();
+}
+
 void Device::setDebugger(Debugger *debugger) {
     this->debugger = debugger;
 

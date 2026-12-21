@@ -64,3 +64,39 @@ TEST(DeviceCanAccessPeerMtTests, givenTwoDevicesWhenCanAccessPeerIsCalledManyTim
 
     EXPECT_EQ(1u, queryCalled);
 }
+
+TEST(DevicePeerAccessDisabledMtTests, givenOverlappingPairsWhenPeerAccessIsDisabledAndEnabledFromMultipleThreadsThenMarksAreSymmetricAndSummaryMatchesMarks) {
+    UltDeviceFactory deviceFactory{3, 0};
+    auto device0 = deviceFactory.rootDevices[0];
+    auto device1 = deviceFactory.rootDevices[1];
+    auto device2 = deviceFactory.rootDevices[2];
+
+    std::atomic_bool started = false;
+    constexpr int iterationCount = 20;
+
+    auto threadBody = [&](Device *device, Device *peerDevice, bool disabledOnEven) {
+        while (!started.load(std::memory_order_acquire)) {
+            std::this_thread::yield();
+        }
+        for (auto i = 0; i < iterationCount; i++) {
+            device->setPeerAccess(*peerDevice, ((i & 1) == 0) != disabledOnEven);
+        }
+    };
+
+    std::thread thread1(threadBody, device0, device1, true);
+    std::thread thread2(threadBody, device1, device0, false);
+    std::thread thread3(threadBody, device0, device2, true);
+    started = true;
+    thread1.join();
+    thread2.join();
+    thread3.join();
+
+    for (auto device : deviceFactory.rootDevices) {
+        bool anyMarked = false;
+        for (auto peer : deviceFactory.rootDevices) {
+            EXPECT_EQ(device->isPeerAccessEnabled(peer->getRootDeviceIndex()), peer->isPeerAccessEnabled(device->getRootDeviceIndex()));
+            anyMarked |= !device->isPeerAccessEnabled(peer->getRootDeviceIndex());
+        }
+        EXPECT_EQ(anyMarked, device->isAnyPeerAccessDisabled());
+    }
+}

@@ -5125,6 +5125,87 @@ TEST(DeviceCanAccessPeerTest, givenMemoryAllocationWhenCanAccessPeerThenFreeAllo
     EXPECT_EQ(freeCalledBefore + 1u, memoryManager->freeGraphicsMemoryCalled.load());
 }
 
+TEST(DevicePeerAccessDisabledTest, givenTwoRootDevicesWhenNothingIsSetThenNoPeerAccessIsDisabled) {
+    UltDeviceFactory deviceFactory{2, 0};
+    auto rootDevice0 = deviceFactory.rootDevices[0];
+    auto rootDevice1 = deviceFactory.rootDevices[1];
+
+    EXPECT_TRUE(rootDevice0->isPeerAccessEnabled(rootDevice1->getRootDeviceIndex()));
+    EXPECT_TRUE(rootDevice1->isPeerAccessEnabled(rootDevice0->getRootDeviceIndex()));
+    EXPECT_FALSE(rootDevice0->isAnyPeerAccessDisabled());
+    EXPECT_FALSE(rootDevice1->isAnyPeerAccessDisabled());
+}
+
+TEST(DevicePeerAccessDisabledTest, givenTwoRootDevicesWhenPeerAccessIsDisabledAndEnabledThenBothDevicesAreUpdated) {
+    UltDeviceFactory deviceFactory{2, 0};
+    auto rootDevice0 = deviceFactory.rootDevices[0];
+    auto rootDevice1 = deviceFactory.rootDevices[1];
+
+    rootDevice0->setPeerAccess(*rootDevice1, false);
+    EXPECT_FALSE(rootDevice0->isPeerAccessEnabled(rootDevice1->getRootDeviceIndex()));
+    EXPECT_FALSE(rootDevice1->isPeerAccessEnabled(rootDevice0->getRootDeviceIndex()));
+    EXPECT_TRUE(rootDevice0->isAnyPeerAccessDisabled());
+    EXPECT_TRUE(rootDevice1->isAnyPeerAccessDisabled());
+
+    rootDevice1->setPeerAccess(*rootDevice0, true);
+    EXPECT_TRUE(rootDevice0->isPeerAccessEnabled(rootDevice1->getRootDeviceIndex()));
+    EXPECT_TRUE(rootDevice1->isPeerAccessEnabled(rootDevice0->getRootDeviceIndex()));
+    EXPECT_FALSE(rootDevice0->isAnyPeerAccessDisabled());
+    EXPECT_FALSE(rootDevice1->isAnyPeerAccessDisabled());
+}
+
+TEST(DevicePeerAccessDisabledTest, givenPeerAccessDisabledTwiceWhenEnabledOnceThenPeerAccessIsNotDisabled) {
+    UltDeviceFactory deviceFactory{2, 0};
+    auto rootDevice0 = deviceFactory.rootDevices[0];
+    auto rootDevice1 = deviceFactory.rootDevices[1];
+
+    rootDevice0->setPeerAccess(*rootDevice1, false);
+    rootDevice0->setPeerAccess(*rootDevice1, false);
+    rootDevice0->setPeerAccess(*rootDevice1, true);
+    EXPECT_TRUE(rootDevice0->isPeerAccessEnabled(rootDevice1->getRootDeviceIndex()));
+    EXPECT_FALSE(rootDevice0->isAnyPeerAccessDisabled());
+}
+
+TEST(DevicePeerAccessDisabledTest, givenThreeRootDevicesWhenOnePairIsEnabledThenOtherDisabledPairIsKept) {
+    UltDeviceFactory deviceFactory{3, 0};
+    auto rootDevice0 = deviceFactory.rootDevices[0];
+    auto rootDevice1 = deviceFactory.rootDevices[1];
+    auto rootDevice2 = deviceFactory.rootDevices[2];
+
+    rootDevice0->setPeerAccess(*rootDevice1, false);
+    rootDevice0->setPeerAccess(*rootDevice2, false);
+    rootDevice0->setPeerAccess(*rootDevice1, true);
+
+    EXPECT_TRUE(rootDevice0->isPeerAccessEnabled(rootDevice1->getRootDeviceIndex()));
+    EXPECT_FALSE(rootDevice0->isPeerAccessEnabled(rootDevice2->getRootDeviceIndex()));
+    EXPECT_TRUE(rootDevice0->isAnyPeerAccessDisabled());
+    EXPECT_FALSE(rootDevice1->isAnyPeerAccessDisabled());
+    EXPECT_TRUE(rootDevice2->isAnyPeerAccessDisabled());
+}
+
+TEST(DevicePeerAccessDisabledTest, givenSubDevicesWhenPeerAccessIsDisabledThenRootDevicesAreMarked) {
+    UltDeviceFactory deviceFactory{2, 2};
+    auto subDevice00 = deviceFactory.subDevices[0];
+    auto subDevice01 = deviceFactory.subDevices[1];
+    auto subDevice10 = deviceFactory.subDevices[2];
+
+    subDevice00->setPeerAccess(*subDevice10, false);
+    EXPECT_FALSE(deviceFactory.rootDevices[0]->isPeerAccessEnabled(1u));
+    EXPECT_FALSE(deviceFactory.rootDevices[1]->isPeerAccessEnabled(0u));
+    EXPECT_FALSE(subDevice01->isPeerAccessEnabled(1u));
+    EXPECT_TRUE(subDevice01->isAnyPeerAccessDisabled());
+}
+
+TEST(DevicePeerAccessDisabledTest, givenDevicesFromTheSameRootDeviceWhenPeerAccessIsDisabledThenNothingIsMarked) {
+    UltDeviceFactory deviceFactory{1, 2};
+    auto rootDevice = deviceFactory.rootDevices[0];
+
+    rootDevice->setPeerAccess(*rootDevice, false);
+    deviceFactory.subDevices[0]->setPeerAccess(*deviceFactory.subDevices[1], false);
+    EXPECT_TRUE(rootDevice->isPeerAccessEnabled(rootDevice->getRootDeviceIndex()));
+    EXPECT_FALSE(rootDevice->isAnyPeerAccessDisabled());
+}
+
 TEST(DevicePeerAccessInitializationTest, givenDeviceListWhenInitializePeerAccessThenQueryOnlyRelevantPeers) {
     UltDeviceFactory deviceFactory{3, 0};
     std::vector<NEO::Device *> rootDevices = {deviceFactory.rootDevices[0], deviceFactory.rootDevices[1], deviceFactory.rootDevices[2]};
