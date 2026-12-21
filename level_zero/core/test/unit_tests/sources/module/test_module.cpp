@@ -3618,6 +3618,38 @@ struct MockModuleTU : public L0::ModuleTranslationUnit {
     DebugManagerStateRestore restore;
 };
 
+HWTEST_F(ModuleTranslationUnitTest, GivenNativeBinaryWithIrWhenCreatingModuleWithSpecConstantsThenOnlyEmptySpecConstantsAreAccepted) {
+    auto hwInfo = device->getNEODevice()->getHardwareInfo();
+    device->getCompilerProductHelper().adjustHwInfoForIgc(hwInfo);
+    ZebinTestData::ValidEmptyProgram<> zebin;
+    zebin.elfHeader->machine = hwInfo.platform.eProductFamily;
+    const uint8_t spirvData[30] = {0xd};
+    zebin.appendSection(NEO::Zebin::Elf::SHT_ZEBIN_SPIRV, NEO::Zebin::Elf::SectionNames::spv, spirvData);
+
+    uint32_t specConstantId = 0u;
+    uint64_t specConstantValue = 42u;
+    const void *specConstantValues[1] = {&specConstantValue};
+
+    for (const uint32_t numConstants : {1u, 0u}) {
+        ze_module_constants_t specConstants = {numConstants, &specConstantId, specConstantValues};
+        ze_module_desc_t moduleDesc = {ZE_STRUCTURE_TYPE_MODULE_DESC};
+        moduleDesc.format = ZE_MODULE_FORMAT_NATIVE;
+        moduleDesc.pInputModule = zebin.storage.data();
+        moduleDesc.inputSize = zebin.storage.size();
+        moduleDesc.pConstants = &specConstants;
+
+        Module module(device, nullptr, ModuleType::user);
+        auto tu = new MockModuleTU(device);
+        tu->processUnpackedBinaryReturnSuccess = true;
+        module.translationUnit.reset(tu);
+
+        const bool hasSpecConstants = numConstants > 0;
+        EXPECT_EQ(hasSpecConstants ? ZE_RESULT_ERROR_INVALID_ARGUMENT : ZE_RESULT_SUCCESS, module.initialize(&moduleDesc, neoDevice));
+        EXPECT_NE(hasSpecConstants, tu->wasCreateFromNativeBinaryCalled);
+        EXPECT_EQ(hasSpecConstants, std::string::npos != tu->buildLog.find("Specialization constants are not supported for native modules"));
+    }
+}
+
 HWTEST_F(ModuleTranslationUnitTest, GivenRebuildPrecompiledKernelsFlagAndFileWithoutIntermediateCodeWhenCreatingModuleFromNativeBinaryThenModuleIsNotRecompiled) {
     DebugManagerStateRestore dgbRestorer;
     NEO::debugManager.flags.RebuildPrecompiledKernels.set(true);

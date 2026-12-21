@@ -96,6 +96,12 @@ NEO::ConstStringRef registerFileSize = "-ze-exp-register-file-size";
 } // namespace BuildOptions
 
 namespace {
+constexpr std::string_view specConstantsForNativeModuleError = "Specialization constants are not supported for native modules\n";
+
+bool hasSpecConstants(const ze_module_constants_t *specConstants) {
+    return (nullptr != specConstants) && (specConstants->numConstants > 0);
+}
+
 std::string getIgcaTargetName(IGC::CodeType::CodeType_t intermediateType, std::span<const uint8_t> intermediateRepresentation) {
     if (IGC::CodeType::spirV == intermediateType) {
         return NEO::getIgcaTargetFromSpirv(intermediateRepresentation);
@@ -1144,6 +1150,10 @@ inline ze_result_t ModuleImp::initializeTranslationUnit(const ze_module_desc_t *
         }
 
         if (desc->format == ZE_MODULE_FORMAT_NATIVE) {
+            if (hasSpecConstants(desc->pConstants)) {
+                this->translationUnit->updateBuildLog(std::string(specConstantsForNativeModuleError));
+                return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+            }
             // Assume Symbol Generation Given Prebuilt Binary
             this->isFunctionSymbolExportEnabled = true;
             this->isGlobalSymbolExportEnabled = true;
@@ -2338,10 +2348,6 @@ ze_result_t ModulesPackage::initialize(const ze_module_desc_t *desc, NEO::Device
         }
         this->setNativeBinary(std::span(desc->pInputModule, desc->inputSize));
     } else {
-        if (ZE_MODULE_FORMAT_NATIVE == desc->format && moduleProgamExt->pConstants) {
-            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-        }
-
         for (decltype(moduleProgamExt->count) i = 0, e = moduleProgamExt->count; i != e; ++i) {
             auto baseDesc = *desc;
             baseDesc.pBuildFlags = nullptr;
@@ -2353,6 +2359,12 @@ ze_result_t ModulesPackage::initialize(const ze_module_desc_t *desc, NEO::Device
             }
             unitsInPackage.push_back(baseDesc);
         }
+    }
+
+    if ((ZE_MODULE_FORMAT_NATIVE == desc->format) &&
+        std::any_of(unitsInPackage.begin(), unitsInPackage.end(), [](const auto &unitDesc) { return hasSpecConstants(unitDesc.pConstants); })) {
+        append(packageBuildLog, specConstantsForNativeModuleError);
+        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
     for (auto &moduleDesc : unitsInPackage) {

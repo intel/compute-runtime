@@ -64,36 +64,6 @@ TEST(ModulesPackageInit, WhenDestroyIsCalledThenDeletesThePackageAndReturnsSucce
     EXPECT_EQ(ZE_RESULT_SUCCESS, mp->destroy());
 }
 
-TEST(ModulesPackageInit, WhenSpecConstantsArePresentThenDetectAsIncompatibleAndFailToInitialize) {
-    uint64_t specConstantsData = {};
-    const void *specConstantsDataArray[1] = {&specConstantsData};
-    uint32_t specConstantsIds[1] = {0};
-    ze_module_constants_t specConstants = {};
-    specConstants.numConstants = 1;
-    specConstants.pConstantIds = specConstantsIds;
-    specConstants.pConstantValues = specConstantsDataArray;
-    MockDevice device;
-    ModulesPackage mp{&device};
-    ze_module_desc_t desc = {ZE_STRUCTURE_TYPE_MODULE_DESC};
-    desc.format = ZE_MODULE_FORMAT_NATIVE;
-
-    // base desc pConstants will be ignored - as per spec
-    desc.pConstants = &specConstants;
-
-    ze_module_program_exp_desc_t moduleProgramDesc = {ZE_STRUCTURE_TYPE_MODULE_PROGRAM_EXP_DESC};
-    desc.pNext = &moduleProgramDesc;
-
-    auto res = mp.initialize(&desc, device.getNEODevice());
-    EXPECT_EQ(ZE_RESULT_SUCCESS, res);
-
-    desc.pConstants = nullptr;
-    const ze_module_constants_t *modulesPackageConstants[1] = {&specConstants};
-    moduleProgramDesc.pConstants = modulesPackageConstants;
-
-    res = mp.initialize(&desc, device.getNEODevice());
-    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, res);
-}
-
 TEST(ModulesPackageInit, GivenEmptyInputThenCreatesEmptyModulesPackage) {
     MockDevice device;
     ModulesPackage mp{&device};
@@ -212,6 +182,99 @@ TEST_F(ModulesPackageInitWithDevice, GivenAListOfBinaryModulesThenCreatesAPackag
     auto res = mp.initialize(&desc, device->getNEODevice());
     EXPECT_EQ(ZE_RESULT_SUCCESS, res);
     EXPECT_EQ(2U, mp.modules.size());
+}
+
+struct UnitCountingModulesPackage : MockModulesPackage<> {
+    UnitCountingModulesPackage(L0::Device *device) : MockModulesPackage<>(device, ModuleBuildLog::create(), ModuleType::user) {
+        this->moduleUnitFactory = [this](L0::Device *device, ModuleBuildLog *buildLog, ModuleType type) {
+            ++this->createdUnits;
+            return std::make_unique<MockModule>(device, buildLog, type);
+        };
+    }
+
+    ~UnitCountingModulesPackage() override {
+        this->packageBuildLog->destroy();
+    }
+
+    std::string getBuildLog() {
+        size_t size = 0u;
+        this->packageBuildLog->getString(&size, nullptr);
+        std::string buildLog(size, '\0');
+        this->packageBuildLog->getString(&size, buildLog.data());
+        return buildLog;
+    }
+
+    uint32_t createdUnits = 0u;
+};
+
+constexpr std::string_view specConstantsForNativeModuleError = "Specialization constants are not supported for native modules";
+
+TEST_F(ModulesPackageInitWithDevice, GivenNativeModulesInModuleProgramDescWhenUnitSpecConstantsAreNotEmptyThenInitializationFailsWithInvalidArgumentBeforeAnyUnitIsCreated) {
+    ZebinTestData::ValidEmptyProgram<> emptyZebin;
+    uint32_t specConstantId = 0u;
+    uint64_t specConstantValue = 0u;
+    const void *specConstantValues[1] = {&specConstantValue};
+    ze_module_constants_t nonEmptySpecConstants = {1u, &specConstantId, specConstantValues};
+    ze_module_constants_t emptySpecConstants = {0u, nullptr, nullptr};
+
+    const struct {
+        const ze_module_constants_t *baseConstants;
+        const ze_module_constants_t *unitConstants[2];
+        bool passProgramConstants;
+        ze_result_t expectedResult;
+    } testCases[] = {
+        {&nonEmptySpecConstants, {nullptr, nullptr}, false, ZE_RESULT_SUCCESS},
+        {nullptr, {&emptySpecConstants, nullptr}, true, ZE_RESULT_SUCCESS},
+        {nullptr, {&emptySpecConstants, &nonEmptySpecConstants}, true, ZE_RESULT_ERROR_INVALID_ARGUMENT},
+    };
+
+    for (const auto &testCase : testCases) {
+        ze_module_desc_t desc = {ZE_STRUCTURE_TYPE_MODULE_DESC};
+        desc.format = ZE_MODULE_FORMAT_NATIVE;
+        desc.pConstants = testCase.baseConstants;
+
+        ze_module_program_exp_desc_t moduleProgramDesc = {ZE_STRUCTURE_TYPE_MODULE_PROGRAM_EXP_DESC};
+        desc.pNext = &moduleProgramDesc;
+        moduleProgramDesc.count = 2;
+        size_t inputSizes[2] = {emptyZebin.storage.size(), emptyZebin.storage.size()};
+        moduleProgramDesc.inputSizes = inputSizes;
+        const uint8_t *inputModules[2] = {emptyZebin.storage.data(), emptyZebin.storage.data()};
+        moduleProgramDesc.pInputModules = inputModules;
+        const ze_module_constants_t *unitConstants[2] = {testCase.unitConstants[0], testCase.unitConstants[1]};
+        moduleProgramDesc.pConstants = testCase.passProgramConstants ? unitConstants : nullptr;
+
+        UnitCountingModulesPackage mp{this->device};
+        EXPECT_EQ(testCase.expectedResult, mp.initialize(&desc, device->getNEODevice()));
+        const bool isRejected = ZE_RESULT_SUCCESS != testCase.expectedResult;
+        EXPECT_EQ(isRejected ? 0u : 2u, mp.createdUnits);
+        EXPECT_EQ(isRejected, std::string::npos != mp.getBuildLog().find(specConstantsForNativeModuleError));
+    }
+}
+
+TEST_F(ModulesPackageInitWithDevice, GivenModulesPackageBinaryWhenSpecConstantsAreNotEmptyThenInitializationFailsWithInvalidArgumentBeforeAnyUnitIsCreated) {
+    ZebinTestData::ValidEmptyProgram<> emptyZebin;
+    ModulesPackageBinary package;
+    package.units.push_back(ModulesPackageBinary::Unit(std::span<const uint8_t>(emptyZebin.storage)));
+    auto packageBinary = package.encode();
+
+    uint32_t specConstantId = 0u;
+    uint64_t specConstantValue = 0u;
+    const void *specConstantValues[1] = {&specConstantValue};
+
+    for (const uint32_t numConstants : {1u, 0u}) {
+        ze_module_constants_t specConstants = {numConstants, &specConstantId, specConstantValues};
+        ze_module_desc_t desc = {ZE_STRUCTURE_TYPE_MODULE_DESC};
+        desc.format = ZE_MODULE_FORMAT_NATIVE;
+        desc.pInputModule = packageBinary.data();
+        desc.inputSize = packageBinary.size();
+        desc.pConstants = &specConstants;
+
+        UnitCountingModulesPackage mp{this->device};
+        const bool isRejected = numConstants > 0;
+        EXPECT_EQ(isRejected ? ZE_RESULT_ERROR_INVALID_ARGUMENT : ZE_RESULT_SUCCESS, mp.initialize(&desc, device->getNEODevice()));
+        EXPECT_EQ(isRejected ? 0u : 1u, mp.createdUnits);
+        EXPECT_EQ(isRejected, std::string::npos != mp.getBuildLog().find(specConstantsForNativeModuleError));
+    }
 }
 
 TEST_F(ModulesPackageInitWithDevice, GivenAListOfPisaModulesThenEachUnitIsInitializedWithItsOwnInputAndPisaFormatAndUnitsAreDynamicallyLinked) {
