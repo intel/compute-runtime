@@ -1476,7 +1476,15 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendQueryKernelTime
     bool relaxedOrderingDispatch = isRelaxedOrderingDispatchAllowed(numWaitEvents, false);
     waitEventsParameters.relaxedOrderingAllowed = relaxedOrderingDispatch;
 
-    auto spaceCheckStatus = checkAvailableSpace(numWaitEvents, relaxedOrderingDispatch, commonImmediateCommandSize, false);
+    const bool copyEngineCommandsUsed = this->isCopyOnly(false);
+    auto commandSize = commonImmediateCommandSize;
+    auto numEventsToWait = numWaitEvents;
+    if (copyEngineCommandsUsed) {
+        commandSize += this->getQueryKernelTimestampsBlitCommandsSize(numEvents);
+        numEventsToWait += numEvents;
+    }
+
+    auto spaceCheckStatus = checkAvailableSpace(numEventsToWait, relaxedOrderingDispatch, commandSize, false);
     if (spaceCheckStatus != ZE_RESULT_SUCCESS) {
         return spaceCheckStatus;
     }
@@ -1487,7 +1495,7 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendQueryKernelTime
         return ret;
     }
 
-    const auto appendOperation = (numEvents > 0) ? NEO::AppendOperations::kernel : NEO::AppendOperations::nonKernel;
+    const auto appendOperation = (numEvents > 0 && !copyEngineCommandsUsed) ? NEO::AppendOperations::kernel : NEO::AppendOperations::nonKernel;
     return flushImmediate(ret, true, true, relaxedOrderingDispatch, appendOperation, false, hSignalEvent, false, nullptr, nullptr);
 }
 

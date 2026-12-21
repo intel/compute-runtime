@@ -234,6 +234,38 @@ HWTEST2_F(InOrderRegularCmdListTests, givenAppendQueryKernelTimestampsWhenHostSy
     context->freeMem(data);
 }
 
+HWTEST2_F(InOrderRegularCmdListTests, givenCopyOnlyInOrderCmdListAndCounterBasedEventsWhenAppendQueryKernelTimestampsThenWaitForQueriedEventAndSignalCounter, IsAtLeastXeCore) {
+    using MI_SEMAPHORE_WAIT = typename FamilyType::MI_SEMAPHORE_WAIT;
+    using XY_COPY_BLT = typename std::remove_const<decltype(FamilyType::cmdInitXyCopyBlt)>::type;
+
+    auto immCmdList = createImmCmdList<FamilyType::gfxCoreFamily>();
+    auto regularCopyOnlyCmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(true);
+    auto eventPool = createEvents<FamilyType>(2, true);
+    auto queriedEventHandle = events[0]->toHandle();
+    auto signalEventHandle = events[1]->toHandle();
+
+    immCmdList->appendLaunchKernel(kernel->toHandle(), groupCount, queriedEventHandle, 0, nullptr, launchParams);
+
+    auto data = allocDeviceMem(sizeof(ze_kernel_timestamp_result_t));
+    auto cmdStream = regularCopyOnlyCmdList->getCmdContainer().getCommandStream();
+    auto offset = cmdStream->getUsed();
+
+    CmdListWaitEventParameters waitEventsParameters{};
+    auto result = regularCopyOnlyCmdList->appendQueryKernelTimestamps(1, &queriedEventHandle, data, nullptr, signalEventHandle, 0, nullptr, waitEventsParameters);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_TRUE(regularCopyOnlyCmdList->queryKernelTimestampsDataAllocations.empty());
+    EXPECT_EQ(1u, regularCopyOnlyCmdList->inOrderExecInfo->getCounterValue());
+    EXPECT_EQ(1u, events[1]->getInOrderExecBaseSignalValue());
+
+    GenCmdList cmdList;
+    ASSERT_TRUE(FamilyType::Parse::parseCommandBuffer(cmdList, ptrOffset(cmdStream->getCpuBase(), offset), cmdStream->getUsed() - offset));
+    auto semaphoreItor = find<MI_SEMAPHORE_WAIT *>(cmdList.begin(), cmdList.end());
+    ASSERT_NE(cmdList.end(), semaphoreItor);
+    EXPECT_NE(cmdList.end(), find<XY_COPY_BLT *>(semaphoreItor, cmdList.end()));
+
+    context->freeMem(data);
+}
+
 HWTEST2_F(InOrderRegularCmdListTests, givenInOrderModeWhenDispatchingRegularCmdListThenUpdateCounterAllocation, IsAtLeastXeCore) {
     using MI_STORE_DATA_IMM = typename FamilyType::MI_STORE_DATA_IMM;
 

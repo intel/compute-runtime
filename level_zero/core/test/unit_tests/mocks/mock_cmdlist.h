@@ -174,6 +174,7 @@ struct WhiteBox<::L0::CommandListCoreFamily<gfxCoreFamily>>
     using BaseClass::unifiedMemoryControls;
     using BaseClass::updateStreamProperties;
     using BaseClass::useAdditionalBlitProperties;
+    using BaseClass::useOnlyGlobalTimestamps;
 
     WhiteBox() : ::L0::CommandListCoreFamily<gfxCoreFamily>(BaseClass::defaultNumIddsPerBlock) {}
 

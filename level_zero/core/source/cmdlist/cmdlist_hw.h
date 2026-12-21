@@ -413,6 +413,13 @@ struct CommandListCoreFamily : public CommandList {
     ze_result_t appendRecordedBcsSplit(void *dstptr, const void *srcptr, size_t size, ze_event_handle_t hSignalEvent, uint32_t numWaitEvents,
                                        ze_event_handle_t *phWaitEvents, CmdListMemoryCopyParams &memoryCopyParams);
 
+    ze_result_t appendQueryKernelTimestampsBlit(uint32_t numEvents, ze_event_handle_t *phEvents, void *dstptr,
+                                                const size_t *pOffsets, ze_event_handle_t hSignalEvent,
+                                                uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents,
+                                                CmdListWaitEventParameters &waitEventsParameters);
+    void appendCopyTimestampValueBlit(NEO::GraphicsAllocation *dstAllocation, uint64_t dstGpuAddress, NEO::GraphicsAllocation *srcAllocation, uint64_t srcGpuAddress, size_t timestampSizeInDw);
+    size_t getQueryKernelTimestampsBlitCommandsSize(uint32_t numEvents) const;
+
     template <typename PatchSemaphoreType>
     void appendWaitOnSingleEvent(Event *event, CommandToPatchContainer *outWaitCmds, bool relaxedOrderingAllowed, bool dualStreamCopyOffload);
     void programCrossEngineTaskCountWait(NEO::CommandStreamReceiver *waitedCsr, TaskCountType taskCountToWait);

@@ -4847,7 +4847,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendQueryKernelTimestamps(
     uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents,
     CmdListWaitEventParameters &waitEventsParameters) {
     if (isCopyOnly(false)) {
-        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+        return appendQueryKernelTimestampsBlit(numEvents, phEvents, dstptr, pOffsets, hSignalEvent, numWaitEvents, phWaitEvents, waitEventsParameters);
     }
     if (numEvents == 0) {
         ze_result_t ret = ZE_RESULT_SUCCESS;
@@ -4970,6 +4970,122 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendQueryKernelTimestamps(
     addToMappedEventList(Event::fromHandle(hSignalEvent));
 
     return ZE_RESULT_SUCCESS;
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
+ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendQueryKernelTimestampsBlit(
+    uint32_t numEvents, ze_event_handle_t *phEvents, void *dstptr,
+    const size_t *pOffsets, ze_event_handle_t hSignalEvent,
+    uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents,
+    CmdListWaitEventParameters &waitEventsParameters) {
+    if (numEvents > 0 && pOffsets != nullptr) {
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+    }
+
+    for (uint32_t i = 0; i < numEvents; i++) {
+        auto event = Event::fromHandle(phEvents[i]);
+        auto &inOrderExecEventHelper = event->getInOrderExecEventHelper();
+        if (event->getPacketsInUse() > 1 || inOrderExecEventHelper.getTimestampNodesCount() > 1 || inOrderExecEventHelper.getAdditionalTimestampNodesCount() > 0) {
+            return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+        }
+    }
+
+    AlignedAllocationData dstAllocationStruct = {};
+    if (numEvents > 0) {
+        dstAllocationStruct = this->resolveAlignedAllocation(this->device, dstptr, numEvents * sizeof(ze_kernel_timestamp_result_t), nullptr, {});
+        if (dstAllocationStruct.alloc == nullptr) {
+            return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
+        }
+    }
+
+    waitEventsParameters.waitForImplicitInOrderDependency = true;
+    ze_result_t ret = this->addEventsToCmdList(numWaitEvents, phWaitEvents, waitEventsParameters);
+    if (ret != ZE_RESULT_SUCCESS) {
+        return ret;
+    }
+
+    this->appendSynchronizedDispatchInitializationSection();
+
+    Event *signalEvent = nullptr;
+    if (hSignalEvent) {
+        signalEvent = Event::fromHandle(hSignalEvent);
+    }
+
+    if (!this->handleCounterBasedEventOperations(signalEvent, false)) {
+        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+    }
+
+    this->appendEventForProfiling(signalEvent, nullptr, true, false, false, true);
+
+    for (uint32_t i = 0; i < numEvents; i++) {
+        auto event = Event::fromHandle(phEvents[i]);
+        if (event->isCounterBased()) {
+            appendWaitOnSingleEvent<PatchInvalidPatchType>(event, nullptr, false, false);
+        }
+
+        auto eventAllocation = event->getAllocation(this->device);
+        auto eventGpuAddress = event->getGpuAddress(this->device);
+        auto resultGpuAddress = dstAllocationStruct.alignedAllocationPtr + dstAllocationStruct.offset + i * sizeof(ze_kernel_timestamp_result_t);
+        auto contextStartOffset = this->useOnlyGlobalTimestamps ? event->getGlobalStartOffset() : event->getContextStartOffset();
+        auto contextEndOffset = this->useOnlyGlobalTimestamps ? event->getGlobalEndOffset() : event->getContextEndOffset();
+
+        const std::array<std::pair<size_t, size_t>, 4> timestampCopies = {{{event->getGlobalStartOffset(), offsetof(ze_kernel_timestamp_result_t, global.kernelStart)},
+                                                                           {event->getGlobalEndOffset(), offsetof(ze_kernel_timestamp_result_t, global.kernelEnd)},
+                                                                           {contextStartOffset, offsetof(ze_kernel_timestamp_result_t, context.kernelStart)},
+                                                                           {contextEndOffset, offsetof(ze_kernel_timestamp_result_t, context.kernelEnd)}}};
+        for (const auto &[srcOffset, dstOffset] : timestampCopies) {
+            this->appendCopyTimestampValueBlit(dstAllocationStruct.alloc, resultGpuAddress + dstOffset, eventAllocation, eventGpuAddress + srcOffset, event->getTimestampSizeInDw());
+        }
+    }
+
+    this->appendSignalEventPostWalker(signalEvent, nullptr, nullptr, false, false, true);
+
+    if (this->isInOrderExecutionEnabled()) {
+        this->appendSignalInOrderDependencyCounter(signalEvent, false, false, false, false);
+    }
+    CmdListHandleInOrderDependencyParams inOrderDependencyParams{
+        .nonWalkerInOrderCmdsChaining = false,
+        .copyOffloadOperation = false,
+        .apiRequiredExternalGraphEvent = false};
+    this->handleInOrderDependencyCounter(signalEvent, inOrderDependencyParams);
+
+    this->appendSynchronizedDispatchCleanupSection();
+
+    this->addToMappedEventList(signalEvent);
+
+    return ZE_RESULT_SUCCESS;
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
+void CommandListCoreFamily<gfxCoreFamily>::appendCopyTimestampValueBlit(NEO::GraphicsAllocation *dstAllocation, uint64_t dstGpuAddress, NEO::GraphicsAllocation *srcAllocation, uint64_t srcGpuAddress, size_t timestampSizeInDw) {
+    auto clearColorAllocation = this->device->getNEODevice()->getDefaultEngine().commandStreamReceiver->getClearColorAllocation();
+    auto blitProperties = NEO::BlitProperties::constructPropertiesForCopy(
+        dstAllocation, dstAllocation->getGpuAddress(),
+        srcAllocation, srcAllocation->getGpuAddress(),
+        {dstGpuAddress - dstAllocation->getGpuAddress(), 0, 0}, {srcGpuAddress - srcAllocation->getGpuAddress(), 0, 0}, {timestampSizeInDw * sizeof(uint32_t), 0, 0},
+        0, 0, 0, 0, clearColorAllocation, false);
+    blitProperties.computeStreamPartitionCount = this->partitionCount;
+    blitProperties.highPriority = this->isHighPriorityImmediateCmdList();
+    this->setupBlitQueueSwitchPoints(blitProperties);
+
+    this->addResidency(dstAllocation, srcAllocation, clearColorAllocation);
+
+    auto &cmdStream = *this->commandContainer.getCommandStream();
+    NEO::BlitCommandsHelper<GfxFamily>::dispatchBlitCommandsForBufferPerRow(blitProperties, cmdStream, *this->dummyBlitWa.rootDeviceEnvironment);
+    this->dummyBlitWa.isWaRequired = true;
+
+    if (timestampSizeInDw == 1) {
+        NEO::EncodeStoreMemory<GfxFamily>::programStoreDataImm(cmdStream, dstGpuAddress + sizeof(uint32_t), 0u, 0u, false, false, nullptr);
+    }
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
+size_t CommandListCoreFamily<gfxCoreFamily>::getQueryKernelTimestampsBlitCommandsSize(uint32_t numEvents) const {
+    constexpr size_t timestampValuesPerEvent = 4;
+    const auto &rootDeviceEnvironment = this->device->getNEODevice()->getRootDeviceEnvironment();
+    const size_t sizePerTimestampValue = NEO::BlitCommandsHelper<GfxFamily>::estimateBlitCommandSize({sizeof(uint64_t), 1, 1}, {}, false, false, false, rootDeviceEnvironment, true, false, true, false, true) +
+                                         sizeof(typename GfxFamily::MI_STORE_DATA_IMM);
+    return numEvents * timestampValuesPerEvent * sizePerTimestampValue;
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>

@@ -534,6 +534,87 @@ void testAppendMemoryCopy3DRegion(ze_context_handle_t &context, ze_device_handle
     SUCCESS_OR_TERMINATE(zeCommandQueueDestroy(cmdQueue));
 }
 
+void testQueryKernelTimestampsOnCopyEngine(ze_context_handle_t &context, ze_device_handle_t &device, bool &validRet) {
+    validRet = true;
+    uint32_t copyOrdinal = LevelZeroBlackBoxTests::getCopyOnlyCommandQueueOrdinal(device);
+    if (copyOrdinal == LevelZeroBlackBoxTests::undefinedQueueOrdinal) {
+        std::cout << "No copy only command queue group, skipping" << std::endl;
+        return;
+    }
+
+    constexpr uint32_t numEvents = 4;
+    constexpr size_t allocSize = 4096;
+
+    ze_command_queue_handle_t cmdQueue = LevelZeroBlackBoxTests::createCommandQueueWithOrdinal(context, device, copyOrdinal, ZE_COMMAND_QUEUE_MODE_ASYNCHRONOUS, ZE_COMMAND_QUEUE_PRIORITY_NORMAL);
+    ze_command_list_handle_t cmdList = nullptr;
+    SUCCESS_OR_TERMINATE(LevelZeroBlackBoxTests::createCommandList(context, device, cmdList, copyOrdinal, 0));
+
+    ze_event_pool_desc_t eventPoolDesc = {ZE_STRUCTURE_TYPE_EVENT_POOL_DESC};
+    eventPoolDesc.flags = ZE_EVENT_POOL_FLAG_HOST_VISIBLE | ZE_EVENT_POOL_FLAG_KERNEL_TIMESTAMP;
+    eventPoolDesc.count = numEvents;
+    ze_event_pool_handle_t eventPool = nullptr;
+    SUCCESS_OR_TERMINATE(zeEventPoolCreate(context, &eventPoolDesc, 1, &device, &eventPool));
+
+    ze_event_handle_t events[numEvents] = {};
+    for (uint32_t i = 0; i < numEvents; i++) {
+        ze_event_desc_t eventDesc = {ZE_STRUCTURE_TYPE_EVENT_DESC};
+        eventDesc.index = i;
+        eventDesc.signal = ZE_EVENT_SCOPE_FLAG_HOST;
+        eventDesc.wait = ZE_EVENT_SCOPE_FLAG_HOST;
+        SUCCESS_OR_TERMINATE(zeEventCreate(eventPool, &eventDesc, &events[i]));
+    }
+
+    ze_host_mem_alloc_desc_t hostDesc = {ZE_STRUCTURE_TYPE_HOST_MEM_ALLOC_DESC};
+    ze_device_mem_alloc_desc_t deviceDesc = {ZE_STRUCTURE_TYPE_DEVICE_MEM_ALLOC_DESC};
+    void *srcBuffer = nullptr;
+    void *dstBuffer = nullptr;
+    void *results = nullptr;
+    const size_t resultsSize = numEvents * sizeof(ze_kernel_timestamp_result_t);
+    SUCCESS_OR_TERMINATE(zeMemAllocHost(context, &hostDesc, allocSize, 1, &srcBuffer));
+    SUCCESS_OR_TERMINATE(zeMemAllocDevice(context, &deviceDesc, allocSize, 1, device, &dstBuffer));
+    SUCCESS_OR_TERMINATE(zeMemAllocHost(context, &hostDesc, resultsSize, 1, &results));
+    memset(srcBuffer, 0x5a, allocSize);
+    memset(results, 0, resultsSize);
+
+    for (uint32_t i = 0; i < numEvents; i++) {
+        SUCCESS_OR_TERMINATE(zeCommandListAppendMemoryCopy(cmdList, dstBuffer, srcBuffer, allocSize, events[i], 0, nullptr));
+    }
+    SUCCESS_OR_TERMINATE(zeCommandListAppendQueryKernelTimestamps(cmdList, numEvents, events, results, nullptr, nullptr, numEvents, events));
+    SUCCESS_OR_TERMINATE(zeCommandListClose(cmdList));
+    SUCCESS_OR_TERMINATE(zeCommandQueueExecuteCommandLists(cmdQueue, 1, &cmdList, nullptr));
+    SUCCESS_OR_TERMINATE(zeCommandQueueSynchronize(cmdQueue, std::numeric_limits<uint64_t>::max()));
+
+    auto queriedTimestamps = static_cast<ze_kernel_timestamp_result_t *>(results);
+    for (uint32_t i = 0; i < numEvents; i++) {
+        ze_kernel_timestamp_result_t eventTimestamp = {};
+        SUCCESS_OR_TERMINATE(zeEventQueryKernelTimestamp(events[i], &eventTimestamp));
+        auto &queried = queriedTimestamps[i];
+
+        if (LevelZeroBlackBoxTests::verbose) {
+            std::cout << "event " << i << " global [" << queried.global.kernelStart << ", " << queried.global.kernelEnd << "] context ["
+                      << queried.context.kernelStart << ", " << queried.context.kernelEnd << "]" << std::endl;
+        }
+        if (memcmp(&queried, &eventTimestamp, sizeof(eventTimestamp)) != 0) {
+            std::cerr << "event " << i << ": queried timestamps differ from zeEventQueryKernelTimestamp" << std::endl;
+            validRet = false;
+        }
+        if (queried.global.kernelStart == 0) {
+            std::cerr << "event " << i << ": invalid global start timestamp" << std::endl;
+            validRet = false;
+        }
+    }
+
+    SUCCESS_OR_TERMINATE(zeMemFree(context, results));
+    SUCCESS_OR_TERMINATE(zeMemFree(context, dstBuffer));
+    SUCCESS_OR_TERMINATE(zeMemFree(context, srcBuffer));
+    for (auto event : events) {
+        SUCCESS_OR_TERMINATE(zeEventDestroy(event));
+    }
+    SUCCESS_OR_TERMINATE(zeEventPoolDestroy(eventPool));
+    SUCCESS_OR_TERMINATE(zeCommandListDestroy(cmdList));
+    SUCCESS_OR_TERMINATE(zeCommandQueueDestroy(cmdQueue));
+}
+
 struct CopyTestCase {
     const char *name;
     void (*run)(ze_context_handle_t &context, ze_device_handle_t &device, bool &validRet);
@@ -549,6 +630,7 @@ int main(int argc, char *argv[]) {
         {"Append Memory Fill With Some Pattern", testAppendMemoryFillWithSomePattern},
         {"Append Memory Copy 3D Region", testAppendMemoryCopy3DRegion},
         {"Memory Fill With Word Sized Pattern", testMemoryFillWithWordSizedPattern},
+        {"Query Kernel Timestamps On Copy Engine", testQueryKernelTimestampsOnCopyEngine},
     };
 
     if (LevelZeroBlackBoxTests::isParamEnabled(argc, argv, "-h", "--help")) {

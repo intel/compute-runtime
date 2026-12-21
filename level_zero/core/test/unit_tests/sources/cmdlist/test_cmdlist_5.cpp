@@ -4620,13 +4620,218 @@ HWTEST_F(AppendQueryKernelTimestamps, givenCommandListWhenAppendWaitEventReturnE
     context->freeMem(alloc);
 }
 
-HWTEST_F(AppendQueryKernelTimestamps, givenCopyOnlyCommandListWhenAppendQueryKernelTimestampsWithEventsThenUnsupportedFeatureIsReturnedAndNoCommandsAreProgrammed) {
+class MockEventWithTimestampLayout : public MockEvent {
+  public:
+    MockEventWithTimestampLayout(size_t timestampSize, uint32_t packetsUsed) : packetsUsed(packetsUsed) {
+        const size_t timestampSizeInBytes = timestampSize * sizeof(uint32_t);
+        this->timestampSizeInDw = timestampSize;
+        this->contextStartOffset = 0;
+        this->globalStartOffset = timestampSizeInBytes;
+        this->contextEndOffset = 2 * timestampSizeInBytes;
+        this->globalEndOffset = 3 * timestampSizeInBytes;
+        this->singlePacketSize = 4 * timestampSizeInBytes;
+        this->maxPacketCount = packetsUsed;
+    }
+    uint32_t getPacketsInUse() const override { return packetsUsed; }
+
+    uint32_t packetsUsed;
+};
+
+struct QueryKernelTimestampsBlitCommands {
+    std::vector<std::pair<uint64_t, uint64_t>> blitSrcDstAddresses;
+    std::vector<uint64_t> storeDataImmAddresses;
+};
+
+template <typename FamilyType>
+QueryKernelTimestampsBlitCommands parseQueryKernelTimestampsBlitCommands(LinearStream &cmdStream, size_t offset) {
+    using XY_COPY_BLT = typename std::remove_const<decltype(FamilyType::cmdInitXyCopyBlt)>::type;
+    using MI_STORE_DATA_IMM = typename FamilyType::MI_STORE_DATA_IMM;
+
+    GenCmdList cmdList;
+    EXPECT_TRUE(FamilyType::Parse::parseCommandBuffer(cmdList, ptrOffset(cmdStream.getCpuBase(), offset), cmdStream.getUsed() - offset));
+
+    QueryKernelTimestampsBlitCommands commands;
+    for (auto &itor : findAll<XY_COPY_BLT *>(cmdList.begin(), cmdList.end())) {
+        auto cmd = genCmdCast<XY_COPY_BLT *>(*itor);
+        commands.blitSrcDstAddresses.emplace_back(cmd->getSourceBaseAddress(), cmd->getDestinationBaseAddress());
+    }
+    for (auto &itor : findAll<MI_STORE_DATA_IMM *>(cmdList.begin(), cmdList.end())) {
+        auto cmd = genCmdCast<MI_STORE_DATA_IMM *>(*itor);
+        EXPECT_EQ(0u, cmd->getDataDword0());
+        commands.storeDataImmAddresses.push_back(cmd->getAddress());
+    }
+    return commands;
+}
+
+using AppendQueryKernelTimestampsCopyEngine = AppendQueryKernelTimestamps;
+
+HWTEST_F(AppendQueryKernelTimestampsCopyEngine, givenCopyOnlyCommandListAndEventsWith64BitTimestampsWhenAppendQueryKernelTimestampsThenTimestampsAreCopiedWithBlitCommands) {
+    MockCommandListForAppendLaunchKernel<FamilyType::gfxCoreFamily> commandList;
+    commandList.initialize(device, NEO::EngineGroupType::copy, 0u);
+    commandList.useOnlyGlobalTimestamps = false;
+
+    MockEventWithTimestampLayout event0(2u, 1u);
+    MockEventWithTimestampLayout event1(2u, 1u);
+    ze_event_handle_t events[2] = {event0.toHandle(), event1.toHandle()};
+
+    void *dstPtr = nullptr;
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    context->getDevices().insert(std::make_pair(device->getRootDeviceIndex(), device->toHandle()));
+    auto result = context->allocDeviceMem(device, &deviceDesc, 2 * sizeof(ze_kernel_timestamp_result_t), 1, &dstPtr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    auto dstAlloc = driverHandle->getSvmAllocsManager()->getSVMAlloc(dstPtr)->gpuAllocations.getDefaultGraphicsAllocation();
+    auto dstGpuAddress = reinterpret_cast<uint64_t>(dstPtr);
+
+    CmdListWaitEventParameters waitEventsParameters{};
+    auto cmdStream = commandList.commandContainer.getCommandStream();
+    auto usedSpaceBefore = cmdStream->getUsed();
+    result = commandList.appendQueryKernelTimestamps(2u, events, dstPtr, nullptr, nullptr, 0u, nullptr, waitEventsParameters);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_TRUE(commandList.queryKernelTimestampsDataAllocations.empty());
+    EXPECT_TRUE(waitEventsParameters.waitForImplicitInOrderDependency);
+
+    auto commands = parseQueryKernelTimestampsBlitCommands<FamilyType>(*cmdStream, usedSpaceBefore);
+    ASSERT_EQ(8u, commands.blitSrcDstAddresses.size());
+    EXPECT_TRUE(commands.storeDataImmAddresses.empty());
+
+    for (uint32_t eventIndex = 0; eventIndex < 2u; eventIndex++) {
+        auto event = Event::fromHandle(events[eventIndex]);
+        auto eventGpuAddress = event->getGpuAddress(device);
+        const size_t srcOffsets[4] = {event->getGlobalStartOffset(), event->getGlobalEndOffset(), event->getContextStartOffset(), event->getContextEndOffset()};
+        for (uint32_t valueIndex = 0; valueIndex < 4u; valueIndex++) {
+            auto cmdIndex = eventIndex * 4u + valueIndex;
+            EXPECT_EQ(eventGpuAddress + srcOffsets[valueIndex], commands.blitSrcDstAddresses[cmdIndex].first);
+            EXPECT_EQ(dstGpuAddress + eventIndex * sizeof(ze_kernel_timestamp_result_t) + valueIndex * sizeof(uint64_t), commands.blitSrcDstAddresses[cmdIndex].second);
+        }
+    }
+
+    auto &residencyContainer = commandList.commandContainer.getResidencyContainer();
+    EXPECT_NE(residencyContainer.end(), std::find(residencyContainer.begin(), residencyContainer.end(), dstAlloc));
+    EXPECT_NE(residencyContainer.end(), std::find(residencyContainer.begin(), residencyContainer.end(), event0.getAllocation(device)));
+
+    context->freeMem(dstPtr);
+}
+
+HWTEST_F(AppendQueryKernelTimestampsCopyEngine, givenCopyOnlyCommandListAndEventWith32BitTimestampsWhenAppendQueryKernelTimestampsThenLowerDwordsAreCopiedAndUpperDwordsAreCleared) {
+    MockCommandListForAppendLaunchKernel<FamilyType::gfxCoreFamily> commandList;
+    commandList.initialize(device, NEO::EngineGroupType::copy, 0u);
+    commandList.useOnlyGlobalTimestamps = false;
+
+    MockEventWithTimestampLayout event(1u, 1u);
+    ze_event_handle_t eventHandle = event.toHandle();
+
+    void *dstPtr = nullptr;
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    context->getDevices().insert(std::make_pair(device->getRootDeviceIndex(), device->toHandle()));
+    auto result = context->allocDeviceMem(device, &deviceDesc, sizeof(ze_kernel_timestamp_result_t), 1, &dstPtr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    auto dstGpuAddress = reinterpret_cast<uint64_t>(dstPtr);
+
+    CmdListWaitEventParameters waitEventsParameters{};
+    auto cmdStream = commandList.commandContainer.getCommandStream();
+    auto usedSpaceBefore = cmdStream->getUsed();
+    result = commandList.appendQueryKernelTimestamps(1u, &eventHandle, dstPtr, nullptr, nullptr, 0u, nullptr, waitEventsParameters);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    auto commands = parseQueryKernelTimestampsBlitCommands<FamilyType>(*cmdStream, usedSpaceBefore);
+    ASSERT_EQ(4u, commands.blitSrcDstAddresses.size());
+    ASSERT_EQ(4u, commands.storeDataImmAddresses.size());
+
+    auto eventGpuAddress = event.getGpuAddress(device);
+    const size_t srcOffsets[4] = {event.getGlobalStartOffset(), event.getGlobalEndOffset(), event.getContextStartOffset(), event.getContextEndOffset()};
+    for (uint32_t valueIndex = 0; valueIndex < 4u; valueIndex++) {
+        EXPECT_EQ(eventGpuAddress + srcOffsets[valueIndex], commands.blitSrcDstAddresses[valueIndex].first);
+        EXPECT_EQ(dstGpuAddress + valueIndex * sizeof(uint64_t), commands.blitSrcDstAddresses[valueIndex].second);
+        EXPECT_EQ(dstGpuAddress + valueIndex * sizeof(uint64_t) + sizeof(uint32_t), commands.storeDataImmAddresses[valueIndex]);
+    }
+
+    context->freeMem(dstPtr);
+}
+
+HWTEST_F(AppendQueryKernelTimestampsCopyEngine, givenCopyOnlyCommandListUsingOnlyGlobalTimestampsWhenAppendQueryKernelTimestampsThenGlobalTimestampsAreCopiedToContextFields) {
+    MockCommandListForAppendLaunchKernel<FamilyType::gfxCoreFamily> commandList;
+    commandList.initialize(device, NEO::EngineGroupType::copy, 0u);
+    commandList.useOnlyGlobalTimestamps = true;
+
+    MockEventWithTimestampLayout event(2u, 1u);
+    ze_event_handle_t eventHandle = event.toHandle();
+
+    void *dstPtr = nullptr;
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    context->getDevices().insert(std::make_pair(device->getRootDeviceIndex(), device->toHandle()));
+    auto result = context->allocDeviceMem(device, &deviceDesc, sizeof(ze_kernel_timestamp_result_t), 1, &dstPtr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    CmdListWaitEventParameters waitEventsParameters{};
+    auto cmdStream = commandList.commandContainer.getCommandStream();
+    auto usedSpaceBefore = cmdStream->getUsed();
+    result = commandList.appendQueryKernelTimestamps(1u, &eventHandle, dstPtr, nullptr, nullptr, 0u, nullptr, waitEventsParameters);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    auto commands = parseQueryKernelTimestampsBlitCommands<FamilyType>(*cmdStream, usedSpaceBefore);
+    ASSERT_EQ(4u, commands.blitSrcDstAddresses.size());
+
+    auto eventGpuAddress = event.getGpuAddress(device);
+    const size_t srcOffsets[4] = {event.getGlobalStartOffset(), event.getGlobalEndOffset(), event.getGlobalStartOffset(), event.getGlobalEndOffset()};
+    for (uint32_t valueIndex = 0; valueIndex < 4u; valueIndex++) {
+        EXPECT_EQ(eventGpuAddress + srcOffsets[valueIndex], commands.blitSrcDstAddresses[valueIndex].first);
+    }
+
+    context->freeMem(dstPtr);
+}
+
+HWTEST_F(AppendQueryKernelTimestampsCopyEngine, givenCopyOnlyCommandListAndOffsetsWhenAppendQueryKernelTimestampsThenUnsupportedFeatureIsReturnedAndNoCommandsAreProgrammed) {
     MockCommandListForAppendLaunchKernel<FamilyType::gfxCoreFamily> commandList;
     commandList.initialize(device, NEO::EngineGroupType::copy, 0u);
 
-    MockEvent event;
-    event.waitScope = ZE_EVENT_SCOPE_FLAG_HOST;
-    event.signalScope = ZE_EVENT_SCOPE_FLAG_HOST;
+    MockEventWithTimestampLayout event(2u, 1u);
+    ze_event_handle_t eventHandle = event.toHandle();
+
+    void *dstPtr = nullptr;
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    context->getDevices().insert(std::make_pair(device->getRootDeviceIndex(), device->toHandle()));
+    auto result = context->allocDeviceMem(device, &deviceDesc, sizeof(ze_kernel_timestamp_result_t), 1, &dstPtr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    const size_t offsets[1] = {0};
+
+    CmdListWaitEventParameters waitEventsParameters{};
+    auto usedSpaceBefore = commandList.commandContainer.getCommandStream()->getUsed();
+    result = commandList.appendQueryKernelTimestamps(1u, &eventHandle, dstPtr, offsets, nullptr, 0u, nullptr, waitEventsParameters);
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
+    EXPECT_EQ(usedSpaceBefore, commandList.commandContainer.getCommandStream()->getUsed());
+
+    context->freeMem(dstPtr);
+}
+
+HWTEST_F(AppendQueryKernelTimestampsCopyEngine, givenCopyOnlyCommandListAndOffsetsAndZeroEventsWhenAppendQueryKernelTimestampsThenOffsetsAreIgnoredAndSignalIsProgrammed) {
+    MockCommandListForAppendLaunchKernel<FamilyType::gfxCoreFamily> commandList;
+    commandList.initialize(device, NEO::EngineGroupType::copy, 0u);
+
+    void *offsetsPtr = nullptr;
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    context->getDevices().insert(std::make_pair(device->getRootDeviceIndex(), device->toHandle()));
+    auto result = context->allocDeviceMem(device, &deviceDesc, sizeof(size_t), 1, &offsetsPtr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    MockEvent signalEvent;
+    signalEvent.waitScope = ZE_EVENT_SCOPE_FLAG_HOST;
+    signalEvent.signalScope = ZE_EVENT_SCOPE_FLAG_HOST;
+
+    CmdListWaitEventParameters waitEventsParameters{};
+    auto usedSpaceBefore = commandList.commandContainer.getCommandStream()->getUsed();
+    result = commandList.appendQueryKernelTimestamps(0u, nullptr, nullptr, static_cast<size_t *>(offsetsPtr), signalEvent.toHandle(), 0u, nullptr, waitEventsParameters);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_LT(usedSpaceBefore, commandList.commandContainer.getCommandStream()->getUsed());
+
+    context->freeMem(offsetsPtr);
+}
+
+HWTEST_F(AppendQueryKernelTimestampsCopyEngine, givenCopyOnlyCommandListAndEventWithMultiplePacketsWhenAppendQueryKernelTimestampsThenUnsupportedFeatureIsReturnedAndNoCommandsAreProgrammed) {
+    MockCommandListForAppendLaunchKernel<FamilyType::gfxCoreFamily> commandList;
+    commandList.initialize(device, NEO::EngineGroupType::copy, 0u);
+
+    MockEventWithTimestampLayout event(2u, 2u);
     ze_event_handle_t eventHandle = event.toHandle();
 
     void *dstPtr = nullptr;
@@ -4640,12 +4845,152 @@ HWTEST_F(AppendQueryKernelTimestamps, givenCopyOnlyCommandListWhenAppendQueryKer
     result = commandList.appendQueryKernelTimestamps(1u, &eventHandle, dstPtr, nullptr, nullptr, 0u, nullptr, waitEventsParameters);
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
     EXPECT_EQ(usedSpaceBefore, commandList.commandContainer.getCommandStream()->getUsed());
-    EXPECT_TRUE(commandList.queryKernelTimestampsDataAllocations.empty());
 
     context->freeMem(dstPtr);
 }
 
-HWTEST_F(AppendQueryKernelTimestamps, givenCopyOnlyCommandListWhenAppendQueryKernelTimestampsWithZeroEventsAndSignalEventThenUnsupportedFeatureIsReturnedAndNoCommandsAreProgrammed) {
+HWTEST_F(AppendQueryKernelTimestampsCopyEngine, givenCopyOnlyCommandListAndEventWithMultipleTimestampNodesWhenAppendQueryKernelTimestampsThenUnsupportedFeatureIsReturnedAndNoCommandsAreProgrammed) {
+    MockCommandListForAppendLaunchKernel<FamilyType::gfxCoreFamily> commandList;
+    commandList.initialize(device, NEO::EngineGroupType::copy, 0u);
+
+    void *dstPtr = nullptr;
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    context->getDevices().insert(std::make_pair(device->getRootDeviceIndex(), device->toHandle()));
+    auto result = context->allocDeviceMem(device, &deviceDesc, sizeof(ze_kernel_timestamp_result_t), 1, &dstPtr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    auto timestampNode = reinterpret_cast<NEO::TagNodeBase *>(0x1000);
+    CmdListWaitEventParameters waitEventsParameters{};
+    auto usedSpaceBefore = commandList.commandContainer.getCommandStream()->getUsed();
+    {
+        MockEventWithTimestampLayout event(2u, 1u);
+        event.getInOrderExecEventHelper().addTimestampNode(timestampNode);
+        event.getInOrderExecEventHelper().addTimestampNode(timestampNode);
+        ze_event_handle_t eventHandle = event.toHandle();
+        result = commandList.appendQueryKernelTimestamps(1u, &eventHandle, dstPtr, nullptr, nullptr, 0u, nullptr, waitEventsParameters);
+        EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
+    }
+    {
+        MockEventWithTimestampLayout event(2u, 1u);
+        event.getInOrderExecEventHelper().addTimestampNode(timestampNode);
+        event.getInOrderExecEventHelper().addAdditionalTimestampNode(timestampNode);
+        ze_event_handle_t eventHandle = event.toHandle();
+        result = commandList.appendQueryKernelTimestamps(1u, &eventHandle, dstPtr, nullptr, nullptr, 0u, nullptr, waitEventsParameters);
+        EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
+    }
+    EXPECT_EQ(usedSpaceBefore, commandList.commandContainer.getCommandStream()->getUsed());
+
+    context->freeMem(dstPtr);
+}
+
+HWTEST_F(AppendQueryKernelTimestampsCopyEngine, givenCopyOnlyCommandListAndInvalidWaitEventWhenAppendQueryKernelTimestampsThenErrorIsReturnedAndNoTimestampsAreCopied) {
+    MockCommandListForAppendLaunchKernel<FamilyType::gfxCoreFamily> commandList;
+    commandList.initialize(device, NEO::EngineGroupType::copy, 0u);
+
+    MockEventWithTimestampLayout event(2u, 1u);
+    ze_event_handle_t eventHandle = event.toHandle();
+    ze_event_handle_t invalidWaitEventHandle = nullptr;
+
+    void *dstPtr = nullptr;
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    context->getDevices().insert(std::make_pair(device->getRootDeviceIndex(), device->toHandle()));
+    auto result = context->allocDeviceMem(device, &deviceDesc, sizeof(ze_kernel_timestamp_result_t), 1, &dstPtr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    CmdListWaitEventParameters waitEventsParameters{};
+    auto usedSpaceBefore = commandList.commandContainer.getCommandStream()->getUsed();
+    result = commandList.appendQueryKernelTimestamps(1u, &eventHandle, dstPtr, nullptr, nullptr, 1u, &invalidWaitEventHandle, waitEventsParameters);
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, result);
+    EXPECT_EQ(usedSpaceBefore, commandList.commandContainer.getCommandStream()->getUsed());
+
+    context->freeMem(dstPtr);
+}
+
+HWTEST_F(AppendQueryKernelTimestampsCopyEngine, givenCopyOnlyCommandListAndSignalEventWhenAppendQueryKernelTimestampsThenSignalIsProgrammedAfterTimestampsCopy) {
+    using XY_COPY_BLT = typename std::remove_const<decltype(FamilyType::cmdInitXyCopyBlt)>::type;
+    using MI_FLUSH_DW = typename FamilyType::MI_FLUSH_DW;
+
+    MockCommandListForAppendLaunchKernel<FamilyType::gfxCoreFamily> commandList;
+    commandList.initialize(device, NEO::EngineGroupType::copy, 0u);
+
+    MockEventWithTimestampLayout event(2u, 1u);
+    ze_event_handle_t eventHandle = event.toHandle();
+    MockEvent signalEvent;
+    signalEvent.waitScope = ZE_EVENT_SCOPE_FLAG_HOST;
+    signalEvent.signalScope = ZE_EVENT_SCOPE_FLAG_HOST;
+
+    void *dstPtr = nullptr;
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    context->getDevices().insert(std::make_pair(device->getRootDeviceIndex(), device->toHandle()));
+    auto result = context->allocDeviceMem(device, &deviceDesc, sizeof(ze_kernel_timestamp_result_t), 1, &dstPtr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    CmdListWaitEventParameters waitEventsParameters{};
+    auto cmdStream = commandList.commandContainer.getCommandStream();
+    auto usedSpaceBefore = cmdStream->getUsed();
+    result = commandList.appendQueryKernelTimestamps(1u, &eventHandle, dstPtr, nullptr, signalEvent.toHandle(), 0u, nullptr, waitEventsParameters);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    GenCmdList cmdList;
+    ASSERT_TRUE(FamilyType::Parse::parseCommandBuffer(cmdList, ptrOffset(cmdStream->getCpuBase(), usedSpaceBefore), cmdStream->getUsed() - usedSpaceBefore));
+    auto blitCmds = findAll<XY_COPY_BLT *>(cmdList.begin(), cmdList.end());
+    ASSERT_FALSE(blitCmds.empty());
+    bool signalAfterCopy = false;
+    for (auto &flushItor : findAll<MI_FLUSH_DW *>(blitCmds.back(), cmdList.end())) {
+        auto flush = genCmdCast<MI_FLUSH_DW *>(*flushItor);
+        signalAfterCopy |= (flush->getDestinationAddress() == signalEvent.getCompletionFieldGpuAddress(device));
+    }
+    EXPECT_TRUE(signalAfterCopy);
+
+    context->freeMem(dstPtr);
+}
+
+HWTEST_F(AppendQueryKernelTimestampsCopyEngine, givenCopyOnlyCommandListAndCounterBasedSignalEventWithoutInOrderExecutionWhenAppendQueryKernelTimestampsThenInvalidArgumentIsReturned) {
+    MockCommandListForAppendLaunchKernel<FamilyType::gfxCoreFamily> commandList;
+    commandList.initialize(device, NEO::EngineGroupType::copy, 0u);
+
+    MockEventWithTimestampLayout event(2u, 1u);
+    ze_event_handle_t eventHandle = event.toHandle();
+    MockEvent signalEvent;
+    signalEvent.enableCounterBasedMode(true, ZE_EVENT_POOL_COUNTER_BASED_EXP_FLAG_NON_IMMEDIATE);
+
+    void *dstPtr = nullptr;
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    context->getDevices().insert(std::make_pair(device->getRootDeviceIndex(), device->toHandle()));
+    auto result = context->allocDeviceMem(device, &deviceDesc, sizeof(ze_kernel_timestamp_result_t), 1, &dstPtr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    CmdListWaitEventParameters waitEventsParameters{};
+    result = commandList.appendQueryKernelTimestamps(1u, &eventHandle, dstPtr, nullptr, signalEvent.toHandle(), 0u, nullptr, waitEventsParameters);
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, result);
+
+    context->freeMem(dstPtr);
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
+class MockCommandListWithFailingAlignedAllocation : public MockCommandListCoreFamily<gfxCoreFamily> {
+  public:
+    AlignedAllocationData resolveAlignedAllocation(L0::Device *device, const void *buffer, uint64_t bufferSize, const L0::MemAllocInfo *bufferAllocInfo, const L0::ResolveAlignedAllocationFlags &flags) override {
+        return {nullptr, 0, 0, nullptr, false};
+    }
+};
+
+HWTEST_F(AppendQueryKernelTimestampsCopyEngine, givenCopyOnlyCommandListAndFailingDstAllocationWhenAppendQueryKernelTimestampsThenOutOfDeviceMemoryIsReturnedAndNoCommandsAreProgrammed) {
+    MockCommandListWithFailingAlignedAllocation<FamilyType::gfxCoreFamily> commandList;
+    commandList.initialize(device, NEO::EngineGroupType::copy, 0u);
+
+    MockEventWithTimestampLayout event(2u, 1u);
+    ze_event_handle_t eventHandle = event.toHandle();
+
+    CmdListWaitEventParameters waitEventsParameters{};
+    auto usedSpaceBefore = commandList.commandContainer.getCommandStream()->getUsed();
+    void *dstPtr = reinterpret_cast<void *>(0x1234);
+    auto result = commandList.appendQueryKernelTimestamps(1u, &eventHandle, dstPtr, nullptr, nullptr, 0u, nullptr, waitEventsParameters);
+    EXPECT_EQ(ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY, result);
+    EXPECT_EQ(usedSpaceBefore, commandList.commandContainer.getCommandStream()->getUsed());
+}
+
+HWTEST_F(AppendQueryKernelTimestamps, givenCopyOnlyCommandListWhenAppendQueryKernelTimestampsWithZeroEventsAndSignalEventThenSignalIsProgrammedAndSuccessIsReturned) {
     MockCommandListCoreFamily<FamilyType::gfxCoreFamily> commandList;
     commandList.initialize(device, NEO::EngineGroupType::copy, 0u);
 
@@ -4656,11 +5001,11 @@ HWTEST_F(AppendQueryKernelTimestamps, givenCopyOnlyCommandListWhenAppendQueryKer
     CmdListWaitEventParameters waitEventsParameters{};
     auto usedSpaceBefore = commandList.commandContainer.getCommandStream()->getUsed();
     auto result = commandList.appendQueryKernelTimestamps(0u, nullptr, nullptr, nullptr, signalEvent.toHandle(), 0u, nullptr, waitEventsParameters);
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, result);
-    EXPECT_EQ(usedSpaceBefore, commandList.commandContainer.getCommandStream()->getUsed());
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_LT(usedSpaceBefore, commandList.commandContainer.getCommandStream()->getUsed());
 }
 
-HWTEST_F(AppendQueryKernelTimestampsImmediate, givenCopyOnlyImmediateCommandListWhenAppendQueryKernelTimestampsWithEventsThenUnsupportedFeatureIsReturnedWithoutFlush) {
+HWTEST_F(AppendQueryKernelTimestampsImmediate, givenCopyOnlyImmediateCommandListWhenAppendQueryKernelTimestampsWithEventsThenTimestampsAreCopiedAndNonKernelOperationIsFlushed) {
     ze_command_queue_desc_t queueDesc = {};
     auto queue = std::make_unique<Mock<CommandQueue>>(device, device->getNEODevice()->getDefaultEngine().commandStreamReceiver, &queueDesc);
 
@@ -4669,9 +5014,34 @@ HWTEST_F(AppendQueryKernelTimestampsImmediate, givenCopyOnlyImmediateCommandList
     commandList.initialize(device, NEO::EngineGroupType::copy, 0u);
     commandList.commandContainer.setImmediateCmdListCsr(device->getNEODevice()->getDefaultEngine().commandStreamReceiver);
 
-    MockEvent event;
-    event.waitScope = ZE_EVENT_SCOPE_FLAG_HOST;
-    event.signalScope = ZE_EVENT_SCOPE_FLAG_HOST;
+    MockEventWithTimestampLayout event(2u, 1u);
+    ze_event_handle_t eventHandle = event.toHandle();
+
+    void *dstPtr = nullptr;
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    context->getDevices().insert(std::make_pair(device->getRootDeviceIndex(), device->toHandle()));
+    auto result = context->allocDeviceMem(device, &deviceDesc, sizeof(ze_kernel_timestamp_result_t), 1, &dstPtr);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    CmdListWaitEventParameters waitEventsParameters{};
+    result = commandList.appendQueryKernelTimestamps(1u, &eventHandle, dstPtr, nullptr, nullptr, 0u, nullptr, waitEventsParameters);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+    EXPECT_EQ(1u, commandList.executeCommandListImmediateWithFlushTaskCalledCount);
+    EXPECT_EQ(NEO::AppendOperations::nonKernel, commandList.capturedAppendOperation);
+
+    context->freeMem(dstPtr);
+}
+
+HWTEST_F(AppendQueryKernelTimestampsImmediate, givenCopyOnlyImmediateCommandListAndEventWithMultiplePacketsWhenAppendQueryKernelTimestampsThenUnsupportedFeatureIsReturnedWithoutFlush) {
+    ze_command_queue_desc_t queueDesc = {};
+    auto queue = std::make_unique<Mock<CommandQueue>>(device, device->getNEODevice()->getDefaultEngine().commandStreamReceiver, &queueDesc);
+
+    MockCommandListImmediateForAppendQueryKernelTimestamps<FamilyType::gfxCoreFamily> commandList;
+    commandList.cmdQImmediate = queue.get();
+    commandList.initialize(device, NEO::EngineGroupType::copy, 0u);
+    commandList.commandContainer.setImmediateCmdListCsr(device->getNEODevice()->getDefaultEngine().commandStreamReceiver);
+
+    MockEventWithTimestampLayout event(2u, 2u);
     ze_event_handle_t eventHandle = event.toHandle();
 
     void *dstPtr = nullptr;
