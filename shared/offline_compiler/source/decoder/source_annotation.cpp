@@ -120,7 +120,7 @@ Dwarf::DebugSections getDebugSections(const Elf::Elf<numBits> &elf) {
             sectionName = relocation.symbolName;
         }
         if (ConstStringRef(sectionName).startsWith(Zebin::Elf::SectionNames::textPrefix)) {
-            sections.debugLineAddresses[relocation.offset] = {sectionName, value};
+            sections.debugLineAddresses[relocation.offset] = {std::move(sectionName), value};
         } else {
             sections.debugLineRelocations[relocation.offset] = value;
         }

@@ -255,10 +255,13 @@ DecodeError extractZebinSections(NEO::Elf::Elf<numBits> &elf, ZebinSections<numB
         return DecodeError::invalidBinary;
     }
 
-    ConstStringRef sectionHeaderNamesString(asText(elf.sectionHeaders[elf.elfFileHeader->shStrNdx].data));
-
     for (auto &elfSectionHeader : elf.sectionHeaders) {
-        ConstStringRef sectionName = ConstStringRef(sectionHeaderNamesString.begin() + elfSectionHeader.header->name);
+        auto decodedSectionName = elf.findName(elfSectionHeader.header->name);
+        if (false == decodedSectionName.has_value()) {
+            outErrReason.append("DeviceBinaryFormat::zebin : Out of bounds section name offset : " + std::to_string(elfSectionHeader.header->name) + "\n");
+            return DecodeError::invalidBinary;
+        }
+        ConstStringRef sectionName(*decodedSectionName);
         switch (elfSectionHeader.header->type) {
         default:
             outErrReason.append("DeviceBinaryFormat::zebin : Unhandled ELF section header type : " + std::to_string(elfSectionHeader.header->type) + "\n");
@@ -510,10 +513,9 @@ template std::span<const uint8_t> getKernelHeap<Elf::EI_CLASS_32>(ConstStringRef
 template std::span<const uint8_t> getKernelHeap<Elf::EI_CLASS_64>(ConstStringRef &kernelName, Elf::Elf<Elf::EI_CLASS_64> &elf, const ZebinSections<Elf::EI_CLASS_64> &zebinSections);
 template <Elf::ElfIdentifierClass numBits>
 std::span<const uint8_t> getKernelHeap(ConstStringRef &kernelName, Elf::Elf<numBits> &elf, const ZebinSections<numBits> &zebinSections) {
-    ConstStringRef sectionHeaderNamesString(asText(elf.sectionHeaders[elf.elfFileHeader->shStrNdx].data));
     for (auto *textSection : zebinSections.textKernelSections) {
-        ConstStringRef sectionName = ConstStringRef(sectionHeaderNamesString.begin() + textSection->header->name);
-        if (getKernelNameFromSectionName(sectionName) == kernelName) {
+        auto sectionName = elf.findName(textSection->header->name);
+        if (sectionName.has_value() && getKernelNameFromSectionName(ConstStringRef(*sectionName)) == kernelName) {
             return textSection->data;
         }
     }

@@ -12,7 +12,9 @@
 #include "shared/source/utilities/stackvec.h"
 
 #include <cstdint>
+#include <optional>
 #include <span>
+#include <string_view>
 
 namespace NEO {
 
@@ -69,16 +71,20 @@ struct Elf {
         }
     }
 
-    std::string getName(uint32_t nameOffset) const {
+    std::optional<std::string_view> findName(uint32_t nameOffset) const {
         if (sectionHeaders.size() <= elfFileHeader->shStrNdx) {
-            return std::string("");
+            return std::nullopt;
         }
         auto sectionHeaderNamesData = sectionHeaders[elfFileHeader->shStrNdx].data;
         if (sectionHeaderNamesData.size() <= nameOffset) {
-            return std::string("");
+            return std::nullopt;
         }
         std::string_view namesFromOffset(reinterpret_cast<const char *>(sectionHeaderNamesData.data()) + nameOffset, sectionHeaderNamesData.size() - nameOffset);
-        return std::string(namesFromOffset.substr(0, namesFromOffset.find('\0')));
+        return namesFromOffset.substr(0, namesFromOffset.find('\0'));
+    }
+
+    std::string getName(uint32_t nameOffset) const {
+        return std::string(findName(nameOffset).value_or(std::string_view{}));
     }
 
     MOCKABLE_VIRTUAL std::string getSymbolName(uint32_t nameOffset) const {

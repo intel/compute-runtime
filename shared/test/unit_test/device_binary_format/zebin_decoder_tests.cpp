@@ -121,6 +121,73 @@ TEST(ExtractZebinSections, WhenElfDoesNotContainValidStringSectionThenFail) {
     EXPECT_STREQ("DeviceBinaryFormat::zebin : Invalid or missing shStrNdx in elf header\n", errors.c_str());
 }
 
+TEST(ExtractZebinSections, GivenSectionNameOffsetOutsideSectionNamesTableThenFail) {
+    NEO::Elf::ElfEncoder<> elfEncoder;
+    elfEncoder.appendSection(NEO::Elf::SHT_PROGBITS, NEO::Zebin::Elf::SectionNames::textPrefix.str() + "kernel", std::string{"\x01"});
+    auto encodedElf = elfEncoder.encode();
+    std::string elfErrors;
+    std::string elfWarnings;
+    auto decodedElf = NEO::Elf::decodeElf(encodedElf, elfErrors, elfWarnings);
+    ASSERT_NE(nullptr, decodedElf.elfFileHeader);
+    ASSERT_EQ(3U, decodedElf.sectionHeaders.size());
+
+    auto sectionNamesTableSize = static_cast<uint32_t>(decodedElf.sectionHeaders[decodedElf.elfFileHeader->shStrNdx].data.size());
+    auto &sectionHeader = const_cast<NEO::Elf::ElfSectionHeader<NEO::Elf::EI_CLASS_64> &>(*decodedElf.sectionHeaders[1].header);
+    for (uint32_t nameOffset : {sectionNamesTableSize, std::numeric_limits<uint32_t>::max()}) {
+        sectionHeader.name = nameOffset;
+        ZebinSections sections;
+        std::string errors;
+        std::string warnings;
+        auto decodeError = extractZebinSections(decodedElf, sections, errors, warnings);
+        EXPECT_EQ(NEO::DecodeError::invalidBinary, decodeError);
+        EXPECT_TRUE(warnings.empty()) << warnings;
+        auto expectedError = "DeviceBinaryFormat::zebin : Out of bounds section name offset : " + std::to_string(nameOffset) + "\n";
+        EXPECT_STREQ(expectedError.c_str(), errors.c_str());
+    }
+}
+
+TEST(ExtractZebinSections, GivenLastSectionNameNotTerminatedInsideSectionNamesTableThenNameEndsAtTableEnd) {
+    NEO::Elf::ElfEncoder<> elfEncoder;
+    elfEncoder.appendSection(NEO::Elf::SHT_PROGBITS, NEO::Zebin::Elf::SectionNames::textPrefix.str() + "kernel", std::string{"\x01"});
+    auto encodedElf = elfEncoder.encode();
+    std::string errors;
+    std::string warnings;
+    auto decodedElf = NEO::Elf::decodeElf(encodedElf, errors, warnings);
+    ASSERT_NE(nullptr, decodedElf.elfFileHeader);
+
+    auto &sectionNamesHeader = const_cast<NEO::Elf::ElfSectionHeader<NEO::Elf::EI_CLASS_64> &>(*decodedElf.sectionHeaders[decodedElf.elfFileHeader->shStrNdx].header);
+    ASSERT_EQ('\0', encodedElf[static_cast<size_t>(sectionNamesHeader.offset + sectionNamesHeader.size - 1)]);
+    sectionNamesHeader.size -= 1;
+    encodedElf[static_cast<size_t>(sectionNamesHeader.offset + sectionNamesHeader.size)] = 'X';
+
+    decodedElf = NEO::Elf::decodeElf(encodedElf, errors, warnings);
+    ZebinSections sections;
+    ASSERT_EQ(NEO::DecodeError::success, extractZebinSections(decodedElf, sections, errors, warnings));
+    ASSERT_EQ(1U, sections.textKernelSections.size());
+
+    ConstStringRef kernelName = "kernel";
+    EXPECT_FALSE(getKernelHeap(kernelName, decodedElf, sections).empty());
+}
+
+TEST(GetKernelHeap, GivenTextSectionWithNameOffsetOutsideSectionNamesTableThenReturnsEmptyHeap) {
+    NEO::Elf::ElfEncoder<> elfEncoder;
+    elfEncoder.appendSection(NEO::Elf::SHT_PROGBITS, NEO::Zebin::Elf::SectionNames::textPrefix.str() + "kernel", std::string{"\x01"});
+    auto encodedElf = elfEncoder.encode();
+    std::string errors;
+    std::string warnings;
+    auto decodedElf = NEO::Elf::decodeElf(encodedElf, errors, warnings);
+    ZebinSections sections;
+    ASSERT_EQ(NEO::DecodeError::success, extractZebinSections(decodedElf, sections, errors, warnings));
+    ASSERT_EQ(1U, sections.textKernelSections.size());
+
+    ConstStringRef kernelName = "kernel";
+    EXPECT_FALSE(getKernelHeap(kernelName, decodedElf, sections).empty());
+
+    auto &sectionHeader = const_cast<NEO::Elf::ElfSectionHeader<NEO::Elf::EI_CLASS_64> &>(*sections.textKernelSections[0]->header);
+    sectionHeader.name = std::numeric_limits<uint32_t>::max();
+    EXPECT_TRUE(getKernelHeap(kernelName, decodedElf, sections).empty());
+}
+
 TEST(ExtractZebinSections, GivenUnknownElfSectionThenFail) {
     NEO::Elf::ElfEncoder<> elfEncoder;
     elfEncoder.appendSection(NEO::Elf::SHT_OPENCL_RESERVED_START, "someSection", std::string{});

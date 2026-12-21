@@ -269,7 +269,7 @@ bool decodeCompileUnit(const DebugSections &sections, ByteReader &reader, uint16
         return false;
     }
     if (stmtList.has_value()) {
-        compilationDirectories[*stmtList] = compilationDirectory;
+        compilationDirectories[*stmtList] = std::move(compilationDirectory);
     }
     return true;
 }
@@ -426,8 +426,10 @@ bool decodeLineProgram(const DebugSections &sections, uint64_t programOffset, ui
         if (file.path.empty()) {
             return std::string{};
         }
-        auto directory = (file.directoryIndex > 0 && file.directoryIndex < directories.size()) ? directories[static_cast<size_t>(file.directoryIndex)].path : std::string{};
-        return resolveFilePath(baseDirectory, directory, file.path, sourceDir);
+        if (file.directoryIndex == 0 || file.directoryIndex >= directories.size()) {
+            return resolveFilePath(baseDirectory, "", file.path, sourceDir);
+        }
+        return resolveFilePath(baseDirectory, directories[static_cast<size_t>(file.directoryIndex)].path, file.path, sourceDir);
     };
     std::vector<std::string> filePaths;
     for (const auto &file : files) {
