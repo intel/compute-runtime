@@ -76,7 +76,9 @@ inline DrmCommandStreamReceiver<GfxFamily>::~DrmCommandStreamReceiver() {
     // Pending submissions still write the completion fence into the tag allocation, and unbind in fault mode VMs does not wait for them
     if (this->getTagAllocation() && !this->completionFenceValuePointer) {
         const auto osContextLinux = static_cast<OsContextLinux *>(this->osContext);
-        const int64_t timeout = osContextLinux->isHangDetected() ? 1 : -1;
+        const int64_t timeout = osContextLinux->isHangDetected()                  ? 1
+                                : this->executionEnvironment.isDebuggingEnabled() ? completionFenceDestroyWaitTimeoutNs
+                                                                                  : -1;
         for (uint32_t contextIndex = 0; contextIndex < this->execCompletionValues.size(); contextIndex++) {
             const auto completionValue = this->execCompletionValues[contextIndex];
             const auto completionAddress = this->getCompletionAddress() + contextIndex * this->immWritePostSyncWriteOffset;

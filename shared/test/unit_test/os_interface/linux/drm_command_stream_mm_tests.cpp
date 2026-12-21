@@ -286,7 +286,32 @@ HWTEST_TEMPLATED_F(DrmCommandStreamCompletionFenceOnDestroyTest, GivenSuccessful
     EXPECT_EQ(-1, mock->waitUserFenceCall.timeout);
 }
 
+HWTEST_TEMPLATED_F(DrmCommandStreamCompletionFenceOnDestroyTest, GivenDebuggingEnabledWhenCsrIsDestroyedAfterSubmissionThenItWaitsOnCompletionFenceWithBoundedTimeout) {
+    executionEnvironment->setDebuggingMode(DebuggingMode::online);
+    DrmCsrWithKmdSubmissions<FamilyType> testCsr(*executionEnvironment, *device, mock, 0b1);
+    EXPECT_EQ(SubmissionStatus::success, testCsr.flush(2));
+    mock->waitUserFenceCall.called = 0u;
+
+    testCsr.csr.reset();
+
+    EXPECT_EQ(1u, mock->waitUserFenceCall.called);
+    EXPECT_EQ(TestedDrmCommandStreamReceiver<FamilyType>::completionFenceDestroyWaitTimeoutNs, mock->waitUserFenceCall.timeout);
+}
+
 HWTEST_TEMPLATED_F(DrmCommandStreamCompletionFenceOnDestroyTest, GivenHangDetectedWhenCsrIsDestroyedAfterSubmissionThenItWaitsOnCompletionFenceWithMinimalTimeout) {
+    DrmCsrWithKmdSubmissions<FamilyType> testCsr(*executionEnvironment, *device, mock, 0b1);
+    EXPECT_EQ(SubmissionStatus::success, testCsr.flush(2));
+    testCsr.osContext->setHangDetected();
+    mock->waitUserFenceCall.called = 0u;
+
+    testCsr.csr.reset();
+
+    EXPECT_EQ(1u, mock->waitUserFenceCall.called);
+    EXPECT_EQ(1, mock->waitUserFenceCall.timeout);
+}
+
+HWTEST_TEMPLATED_F(DrmCommandStreamCompletionFenceOnDestroyTest, GivenDebuggingEnabledAndHangDetectedWhenCsrIsDestroyedAfterSubmissionThenItWaitsOnCompletionFenceWithMinimalTimeout) {
+    executionEnvironment->setDebuggingMode(DebuggingMode::online);
     DrmCsrWithKmdSubmissions<FamilyType> testCsr(*executionEnvironment, *device, mock, 0b1);
     EXPECT_EQ(SubmissionStatus::success, testCsr.flush(2));
     testCsr.osContext->setHangDetected();

@@ -18,6 +18,7 @@ template <typename GfxFamily>
 class TestedDrmCommandStreamReceiver : public DrmCommandStreamReceiver<GfxFamily> {
   public:
     using BaseClass = DrmCommandStreamReceiver<GfxFamily>;
+    using BaseClass::completionFenceDestroyWaitTimeoutNs;
     using BaseClass::drm;
     using BaseClass::exec;
     using BaseClass::execObjectsStorage;

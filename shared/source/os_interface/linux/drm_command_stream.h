@@ -7,6 +7,7 @@
 
 #pragma once
 #include "shared/source/command_stream/device_command_stream.h"
+#include "shared/source/helpers/constants.h"
 #include "shared/source/os_interface/linux/drm_wrappers.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 
@@ -71,6 +72,7 @@ class DrmCommandStreamReceiver : public DeviceCommandStreamReceiver<GfxFamily> {
     bool flushTagsOfSubmittedTasks(ResidencyContainer &allocationsForResidency);
 
     static constexpr size_t initialExecStorageSize = 512;
+    static constexpr int64_t completionFenceDestroyWaitTimeoutNs = static_cast<int64_t>(CommonConstants::nsecPerSec);
     static constexpr int64_t submittedTasksWaitTimeoutUs = 1'000'000;
 
     std::vector<BufferObject *> residency;
