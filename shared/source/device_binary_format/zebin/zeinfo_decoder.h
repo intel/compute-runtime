@@ -106,6 +106,7 @@ DecodeError populateKernelPerThreadPayloadArgument(KernelDescriptor &dst, const 
 
 using KernelPayloadArgBaseT = Types::Kernel::PayloadArgument::PayloadArgumentBaseT;
 using KernelPayloadArguments = StackVec<KernelPayloadArgBaseT, 32>;
+void warnOnInconsistentPayloadArguments(const KernelDescriptor &kernelDescriptor, const KernelPayloadArguments &payloadArguments, std::string &outWarning);
 DecodeError decodeZeInfoKernelPayloadArguments(KernelDescriptor &dst, Yaml::YamlParser &parser, const ZeInfoKernelSections &kernelSections, std::string &outErrReason, std::string &outWarning);
 DecodeError readZeInfoPayloadArguments(const Yaml::YamlParser &parser, const Yaml::Node &node, KernelPayloadArguments &outPayloadArguments, int32_t &outMaxPayloadArgumentIndex, ConstStringRef context, std::string &outErrReason, std::string &outWarning);
 DecodeError populateKernelPayloadArgument(NEO::KernelDescriptor &dst, const KernelPayloadArgBaseT &src, std::string &outErrReason, std::string &outWarning);

@@ -2123,6 +2123,72 @@ kernels:
     EXPECT_EQ(KernelDescriptor::BindfulAndStateless, kernelDescriptor->kernelAttributes.bufferAddressingMode);
 }
 
+TEST_F(decodeZeInfoKernelEntryTest, GivenConstantAddressSpaceWithWriteonlyAccessWhenDecodingZeInfoThenWarningReturned) {
+    ConstStringRef zeinfo = R"===(
+kernels:
+    - name : some_kernel
+      execution_env:
+        simd_size: 8
+      payload_arguments:
+        - arg_type:        arg_bypointer
+          offset:          0
+          size:            8
+          arg_index:       0
+          addrmode:        stateless
+          addrspace:       constant
+          access_type:     writeonly
+...
+)===";
+    auto err = decodeZeInfoKernelEntry(zeinfo);
+    EXPECT_EQ(NEO::DecodeError::success, err);
+    EXPECT_TRUE(errors.empty()) << errors;
+    EXPECT_STREQ("DeviceBinaryFormat::zebin : Argument idx : 0 has constant address space with writeonly access in context of : some_kernel.\n", warnings.c_str());
+}
+
+TEST_F(decodeZeInfoKernelEntryTest, GivenConstantAddressSpaceWithReadwriteAccessWhenDecodingZeInfoThenWarningReturned) {
+    ConstStringRef zeinfo = R"===(
+kernels:
+    - name : some_kernel
+      execution_env:
+        simd_size: 8
+      payload_arguments:
+        - arg_type:        arg_bypointer
+          offset:          0
+          size:            8
+          arg_index:       0
+          addrmode:        stateless
+          addrspace:       constant
+          access_type:     readwrite
+...
+)===";
+    auto err = decodeZeInfoKernelEntry(zeinfo);
+    EXPECT_EQ(NEO::DecodeError::success, err);
+    EXPECT_TRUE(errors.empty()) << errors;
+    EXPECT_STREQ("DeviceBinaryFormat::zebin : Argument idx : 0 has constant address space with readwrite access in context of : some_kernel.\n", warnings.c_str());
+}
+
+TEST_F(decodeZeInfoKernelEntryTest, GivenConstantAddressSpaceWithReadonlyAccessWhenDecodingZeInfoThenNoWarning) {
+    ConstStringRef zeinfo = R"===(
+kernels:
+    - name : some_kernel
+      execution_env:
+        simd_size: 8
+      payload_arguments:
+        - arg_type:        arg_bypointer
+          offset:          0
+          size:            8
+          arg_index:       0
+          addrmode:        stateless
+          addrspace:       constant
+          access_type:     readonly
+...
+)===";
+    auto err = decodeZeInfoKernelEntry(zeinfo);
+    EXPECT_EQ(NEO::DecodeError::success, err);
+    EXPECT_TRUE(errors.empty()) << errors;
+    EXPECT_TRUE(warnings.empty()) << warnings;
+}
+
 TEST_F(decodeZeInfoKernelEntryTest, GivenBindlessAndBindfulImageAddressingWhenDecodingZeInfoThenErrorReturned) {
     ConstStringRef zeinfo = R"===(
 kernels:
@@ -5448,6 +5514,7 @@ TEST_F(decodeZeInfoKernelEntryTest, GivenBufferPointerArgWhenAddressSpaceIsKnown
     };
 
     for (auto addressSpace : addressSpaces) {
+        const char *accessType = (addressSpace.second == AddressSpace::AddrConstant) ? "readonly" : "readwrite";
         std::string zeinfo = R"===(
         kernels:
             - name : 'some_kernel'
@@ -5461,7 +5528,9 @@ TEST_F(decodeZeInfoKernelEntryTest, GivenBufferPointerArgWhenAddressSpaceIsKnown
                   addrmode : stateless
                   )===" + (addressSpace.first.empty() ? "" : ("addrspace	: " + addressSpace.first.str())) +
                              R"===(
-                  access_type : readwrite
+                  access_type : )===" +
+                             accessType +
+                             R"===(
         )===";
         auto err = decodeZeInfoKernelEntry(zeinfo);
         EXPECT_EQ(NEO::DecodeError::success, err);

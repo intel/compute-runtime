@@ -1082,6 +1082,24 @@ DecodeError populateKernelPerThreadPayloadArgument(KernelDescriptor &dst, const 
     return DecodeError::success;
 }
 
+void warnOnInconsistentPayloadArguments(const KernelDescriptor &kernelDescriptor, const KernelPayloadArguments &payloadArguments, std::string &outWarning) {
+    namespace PayloadArgument = Types::Kernel::PayloadArgument;
+    const auto &kernelName = kernelDescriptor.kernelMetadata.kernelName;
+
+    for (const auto &arg : payloadArguments) {
+        if (arg.argType != Types::Kernel::argTypeArgBypointer) {
+            continue;
+        }
+        const bool writeAccess = (arg.accessType == PayloadArgument::accessTypeWriteonly || arg.accessType == PayloadArgument::accessTypeReadwrite);
+        if (writeAccess && arg.addrspace == PayloadArgument::addressSpaceConstant) {
+            const auto accessName = (arg.accessType == PayloadArgument::accessTypeWriteonly) ? Tags::Kernel::PayloadArgument::AccessType::writeonly : Tags::Kernel::PayloadArgument::AccessType::readwrite;
+            outWarning.append("DeviceBinaryFormat::zebin : Argument idx : " + std::to_string(arg.argIndex) + " has " + Tags::Kernel::PayloadArgument::AddrSpace::constant.str() + " address space with " +
+                              accessName.str() +
+                              " access in context of : " + kernelName + ".\n");
+        }
+    }
+}
+
 DecodeError decodeZeInfoKernelPayloadArguments(KernelDescriptor &dst, Yaml::YamlParser &parser, const ZeInfoKernelSections &kernelSections, std::string &outErrReason, std::string &outWarning) {
     if (false == kernelSections.payloadArgumentsNd.empty()) {
         int32_t maxArgumentIndex = -1;
@@ -1151,6 +1169,8 @@ DecodeError decodeZeInfoKernelPayloadArguments(KernelDescriptor &dst, Yaml::Yaml
             outErrReason.append("DeviceBinaryFormat::zebin::.ze_info : bindless and bindful addressing modes must not be mixed.\n");
             return DecodeError::invalidBinary;
         }
+
+        warnOnInconsistentPayloadArguments(dst, payloadArguments, outWarning);
 
         if (bindlessBufferAccess) {
             dst.kernelAttributes.bufferAddressingMode = KernelDescriptor::BindlessAndStateless;
