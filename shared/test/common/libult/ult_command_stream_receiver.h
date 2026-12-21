@@ -345,7 +345,21 @@ class UltCommandStreamReceiver : public CommandStreamReceiverHw<GfxFamily> {
 
     SubmissionStatus initializeDeviceWithFirstSubmission(Device &device) override {
         initializeDeviceWithFirstSubmissionCalled++;
+        initializeDeviceWithFirstSubmissionDevice = &device;
+        if (initializeDeviceWithFirstSubmissionResult) {
+            return *initializeDeviceWithFirstSubmissionResult;
+        }
         return BaseClass::initializeDeviceWithFirstSubmission(device);
+    }
+
+    SubmissionStatus flushPrimaryCsrStateInitWait(TaskCountType primaryStateInitTaskCount, uint32_t primaryPartitionCount) override {
+        flushPrimaryCsrStateInitWaitCalled++;
+        flushPrimaryCsrStateInitWaitTaskCount = primaryStateInitTaskCount;
+        flushPrimaryCsrStateInitWaitPartitionCount = primaryPartitionCount;
+        if (flushPrimaryCsrStateInitWaitResult) {
+            return *flushPrimaryCsrStateInitWaitResult;
+        }
+        return BaseClass::flushPrimaryCsrStateInitWait(primaryStateInitTaskCount, primaryPartitionCount);
     }
 
     void programHeaplessStateProlog(Device &device, LinearStream &commandStream) override {
@@ -860,6 +874,12 @@ class UltCommandStreamReceiver : public CommandStreamReceiverHw<GfxFamily> {
     std::atomic<uint32_t> pollForAubCompletionCalled = 0;
     uint32_t waitForFlushStampCalled = 0;
     uint32_t initializeDeviceWithFirstSubmissionCalled = 0;
+    Device *initializeDeviceWithFirstSubmissionDevice = nullptr;
+    std::optional<SubmissionStatus> initializeDeviceWithFirstSubmissionResult{};
+    uint32_t flushPrimaryCsrStateInitWaitCalled = 0;
+    TaskCountType flushPrimaryCsrStateInitWaitTaskCount = 0;
+    uint32_t flushPrimaryCsrStateInitWaitPartitionCount = 0;
+    std::optional<SubmissionStatus> flushPrimaryCsrStateInitWaitResult{};
     uint32_t drainPagingFenceQueueCalled = 0;
     uint32_t flushHandlerCalled = 0;
     uint32_t obtainUniqueOwnershipCalledTimes = 0;

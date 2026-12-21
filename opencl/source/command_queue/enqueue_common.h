@@ -158,8 +158,9 @@ cl_int CommandQueueHw<GfxFamily>::enqueueHandler(Surface **surfacesForResidency,
         return CL_OUT_OF_RESOURCES;
     }
 
-    if (NEO::debugManager.flags.DeferStateInitSubmissionToFirstRegularUsage.get() == 1) {
-        computeCommandStreamReceiver.ensurePrimaryCsrInitialized(this->device->getDevice());
+    auto stateInitStatus = ensureStateInitSubmitted(computeCommandStreamReceiver);
+    if (stateInitStatus != CL_SUCCESS) {
+        return stateInitStatus;
     }
 
     if (NEO::debugManager.flags.ForceMemoryPrefetchForKmdMigratedSharedAllocations.get()) {
@@ -1315,6 +1316,26 @@ size_t CommandQueueHw<GfxFamily>::getTotalSizeFromRectRegion(const size_t *regio
 }
 
 template <typename GfxFamily>
+cl_int CommandQueueHw<GfxFamily>::ensureGpgpuStateInitForBlit(cl_uint numEventsInWaitList, uint32_t cmdType) {
+    if (this->getPriority() != QueuePriority::low && debugManager.flags.DeferStateInitSubmissionToFirstRegularUsage.get() != 1) {
+        return CL_SUCCESS;
+    }
+
+    auto &csr = this->getGpgpuCommandStreamReceiver();
+    if (!csr.isStateInitSubmissionPending()) {
+        return CL_SUCCESS;
+    }
+
+    // A wait list can block the queue or introduce a cross-engine dependency after the CSR locks are taken.
+    TimestampPacketDependencies dependencies;
+    if (numEventsInWaitList || this->virtualEvent || this->isStallingCommandsOnNextFlushRequired() || (this->isOOQEnabled() && this->splitBarrierRequired) ||
+        this->isGpgpuSubmissionForBcsRequired(false, dependencies, false, this->isCacheFlushForImageRequired(cmdType))) {
+        return this->ensureStateInitSubmitted(csr);
+    }
+    return CL_SUCCESS;
+}
+
+template <typename GfxFamily>
 template <uint32_t cmdType>
 cl_int CommandQueueHw<GfxFamily>::enqueueBlitSplit(MultiDispatchInfo &dispatchInfo, cl_uint numEventsInWaitList, const cl_event *eventWaitList, cl_event *event, bool blocking, CommandStreamReceiver &csr) {
     auto ret = CL_SUCCESS;
@@ -1331,23 +1352,34 @@ cl_int CommandQueueHw<GfxFamily>::enqueueBlitSplit(MultiDispatchInfo &dispatchIn
     }
 
     TakeOwnershipWrapper<CommandQueueHw<GfxFamily>> queueOwnership(*this);
-    std::unique_lock<NEO::CommandStreamReceiver::MutexType> gpgpuLock;
-    if (debugManager.flags.ForceCsrLockInBcsEnqueueOnlyForGpgpuSubmission.get() != 0) {
-        gpgpuLock = getGpgpuCommandStreamReceiver().obtainUniqueOwnership();
+    ret = this->ensureGpgpuStateInitForBlit(numEventsInWaitList, cmdType);
+    if (ret != CL_SUCCESS) {
+        return ret;
     }
-
     for (uint32_t i = 0; i < bcsInfoMaskSize; i++) {
         if (splitEngines.test(i)) {
             auto engineType = EngineHelpers::mapBcsIndexToEngineType(i, true);
             auto bcs = getBcsCommandStreamReceiver(engineType);
             if (bcs) {
-                locks.push_back(std::move(bcs->obtainUniqueOwnership()));
+                ret = this->ensureStateInitSubmitted(*bcs);
+                if (ret != CL_SUCCESS) {
+                    return ret;
+                }
                 copyEngines.push_back(bcs);
             }
         }
     }
 
     DEBUG_BREAK_IF(copyEngines.size() == 0);
+
+    std::unique_lock<NEO::CommandStreamReceiver::MutexType> gpgpuLock;
+    if (debugManager.flags.ForceCsrLockInBcsEnqueueOnlyForGpgpuSubmission.get() != 0) {
+        gpgpuLock = getGpgpuCommandStreamReceiver().obtainUniqueOwnership();
+    }
+
+    for (auto bcs : copyEngines) {
+        locks.push_back(bcs->obtainUniqueOwnership());
+    }
 
     if (isOOQEnabled() && (isStallingCommandsOnNextFlushRequired() || this->splitBarrierRequired)) {
         this->setStallingCommandsOnNextFlush(true);
@@ -1429,11 +1461,16 @@ cl_int CommandQueueHw<GfxFamily>::enqueueBlitSplit(MultiDispatchInfo &dispatchIn
 template <typename GfxFamily>
 template <uint32_t cmdType>
 cl_int CommandQueueHw<GfxFamily>::enqueueBlit(const MultiDispatchInfo &multiDispatchInfo, cl_uint numEventsInWaitList, const cl_event *eventWaitList, cl_event *event, bool blocking, CommandStreamReceiver &bcsCsr, EventBuilder *pExternalEventBuilder) {
-    if (NEO::debugManager.flags.DeferStateInitSubmissionToFirstRegularUsage.get() == 1) {
-        bcsCsr.ensurePrimaryCsrInitialized(this->device->getDevice());
+    TakeOwnershipWrapper<CommandQueueHw<GfxFamily>> queueOwnership(*this);
+    auto stateInitStatus = this->ensureGpgpuStateInitForBlit(numEventsInWaitList, cmdType);
+    if (stateInitStatus != CL_SUCCESS) {
+        return stateInitStatus;
+    }
+    stateInitStatus = this->ensureStateInitSubmitted(bcsCsr);
+    if (stateInitStatus != CL_SUCCESS) {
+        return stateInitStatus;
     }
 
-    TakeOwnershipWrapper<CommandQueueHw<GfxFamily>> queueOwnership(*this);
     std::unique_lock<NEO::CommandStreamReceiver::MutexType> commandStreamReceiverOwnership;
     if (debugManager.flags.ForceCsrLockInBcsEnqueueOnlyForGpgpuSubmission.get() != 0) {
         commandStreamReceiverOwnership = getGpgpuCommandStreamReceiver().obtainUniqueOwnership();

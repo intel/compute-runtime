@@ -3174,6 +3174,84 @@ HWTEST_F(CommandQueueOnSpecificEngineTests, givenDebugFlagSetWhenSubmittingThenD
     EXPECT_EQ(1u, computePrimaryCsr->initializeDeviceWithFirstSubmissionCalled);
 }
 
+HWTEST_F(CommandQueueOnSpecificEngineTests, givenFailedDeferredStateInitWhenSubmittingThenErrorIsReturnedWithoutResubmission) {
+    DebugManagerStateRestore restore;
+    debugManager.flags.ContextGroupSize.set(8);
+    debugManager.flags.DeferStateInitSubmissionToFirstRegularUsage.set(1);
+
+    HardwareInfo hwInfo = *defaultHwInfo;
+    hwInfo.capabilityTable.blitterOperationsSupported = true;
+
+    MockExecutionEnvironment mockExecutionEnvironment{&hwInfo};
+    auto raiiGfxCoreHelper = overrideGfxCoreHelper<FamilyType, MockGfxCoreHelper<FamilyType, 0, 1, 1>>(*mockExecutionEnvironment.rootDeviceEnvironments[0]);
+
+    MockDevice *device = MockDevice::createWithNewExecutionEnvironment<MockDevice>(&hwInfo, 0);
+    MockClDevice clDevice{device};
+    MockContext context{&clDevice};
+    cl_command_queue_properties computeProperties[5] = {};
+    cl_command_queue_properties copyProperties[5] = {};
+
+    fillProperties(computeProperties, 1, 0);
+    fillProperties(copyProperties, 1, 0);
+
+    auto buffer = std::unique_ptr<Buffer>{BufferHelper<>::create(&context)};
+
+    MockCommandQueueHw<FamilyType> queueBcs0(&context, context.getDevice(0), copyProperties, false);
+    MockCommandQueueHw<FamilyType> queueBcs1(&context, context.getDevice(0), copyProperties, false);
+    MockCommandQueueHw<FamilyType> queueCompute0(&context, context.getDevice(0), computeProperties, false);
+    MockCommandQueueHw<FamilyType> queueCompute1(&context, context.getDevice(0), computeProperties, false);
+
+    auto computeCsr0 = &queueCompute0.getGpgpuCommandStreamReceiver();
+    ASSERT_NE(computeCsr0, &queueCompute1.getGpgpuCommandStreamReceiver());
+    auto copyCsr1 = static_cast<UltCommandStreamReceiver<FamilyType> *>(queueBcs1.bcsEngines[0]->commandStreamReceiver);
+    auto computeCsr1 = static_cast<UltCommandStreamReceiver<FamilyType> *>(&queueCompute1.getGpgpuCommandStreamReceiver());
+    auto copyPrimaryCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(copyCsr1->primaryCsr);
+    auto computePrimaryCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(computeCsr1->primaryCsr);
+    ASSERT_NE(nullptr, copyPrimaryCsr);
+    ASSERT_NE(nullptr, computePrimaryCsr);
+
+    MockKernelWithInternals mockKernelWithInternals(context);
+    size_t gws[3] = {1, 0, 0};
+
+    computePrimaryCsr->initializeDeviceWithFirstSubmissionResult = SubmissionStatus::failed;
+    EXPECT_EQ(CL_OUT_OF_RESOURCES, queueCompute1.enqueueKernel(mockKernelWithInternals.mockKernel, 1, nullptr, gws, nullptr, 0, nullptr, nullptr));
+    computePrimaryCsr->initializeDeviceWithFirstSubmissionResult.reset();
+    EXPECT_EQ(CL_OUT_OF_RESOURCES, queueCompute1.enqueueKernel(mockKernelWithInternals.mockKernel, 1, nullptr, gws, nullptr, 0, nullptr, nullptr));
+    EXPECT_EQ(1u, computePrimaryCsr->initializeDeviceWithFirstSubmissionCalled);
+    EXPECT_EQ(0u, computeCsr1->peekTaskCount());
+
+    UserEvent userEvent;
+    cl_event dependency = &userEvent;
+    cl_int error = CL_SUCCESS;
+    ASSERT_TRUE(buffer->mappingOnCpuAllowed());
+    auto ptr = queueCompute1.enqueueMapBuffer(buffer.get(), CL_FALSE, CL_MAP_READ, 0, 1, 1, &dependency, nullptr, error);
+    EXPECT_EQ(CL_OUT_OF_RESOURCES, error);
+    EXPECT_EQ(nullptr, ptr);
+    EXPECT_EQ(0u, buffer->getMapOperationsHandler().size());
+
+    ptr = queueCompute1.enqueueMapBuffer(buffer.get(), CL_FALSE, CL_MAP_READ, 0, 1, 0, nullptr, nullptr, error);
+    ASSERT_EQ(CL_SUCCESS, error);
+    ASSERT_NE(nullptr, ptr);
+    EXPECT_EQ(CL_OUT_OF_RESOURCES, queueCompute1.enqueueUnmapMemObject(buffer.get(), ptr, 1, &dependency, nullptr));
+    EXPECT_EQ(1u, buffer->getMapOperationsHandler().size());
+    userEvent.setStatus(CL_COMPLETE);
+    EXPECT_EQ(CL_SUCCESS, queueCompute1.enqueueUnmapMemObject(buffer.get(), ptr, 0, nullptr, nullptr));
+    EXPECT_EQ(0u, computeCsr1->peekTaskCount());
+
+    queueBcs1.forceGpgpuSubmissionForBcsRequired = true;
+    cl_event event = nullptr;
+    EXPECT_EQ(CL_OUT_OF_RESOURCES, queueBcs1.enqueueCopyBuffer(buffer.get(), buffer.get(), 0, 0, 1, 0, nullptr, &event));
+    EXPECT_EQ(nullptr, event);
+    EXPECT_EQ(0u, queueBcs1.getGpgpuCommandStreamReceiver().peekTaskCount());
+    EXPECT_EQ(0u, copyCsr1->peekTaskCount());
+
+    queueBcs1.forceGpgpuSubmissionForBcsRequired = false;
+    copyPrimaryCsr->initializeDeviceWithFirstSubmissionResult = SubmissionStatus::outOfHostMemory;
+    EXPECT_EQ(CL_OUT_OF_HOST_MEMORY, queueBcs1.enqueueCopyBuffer(buffer.get(), buffer.get(), 0, 0, 1, 0, nullptr, nullptr));
+    EXPECT_EQ(1u, copyPrimaryCsr->initializeDeviceWithFirstSubmissionCalled);
+    EXPECT_EQ(0u, copyCsr1->peekTaskCount());
+}
+
 HWTEST_F(CommandQueueOnSpecificEngineTests, givenRootDeviceAndMultipleFamiliesWhenCreatingQueueOnSpecificEngineThenUseDefaultEngine) {
     VariableBackup<HardwareInfo> backupHwInfo(defaultHwInfo.get());
     defaultHwInfo->capabilityTable.blitterOperationsSupported = true;

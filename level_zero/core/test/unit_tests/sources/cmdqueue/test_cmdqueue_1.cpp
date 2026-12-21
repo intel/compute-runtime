@@ -1193,7 +1193,7 @@ TEST_F(MultiDeviceWithContextGroupAndCopyEnginesTest, givenRootDeviceWithActiveS
     EXPECT_TRUE(isCsrOfSecondaryEngines(activeSubDevice->secondaryEngines, csr));
 }
 
-TEST_F(MultiDeviceWithContextGroupAndCopyEnginesTest, givenRootDeviceWithActiveSubDeviceWhenGettingCsrForLowPriorityCopyQueueThenSecondaryContextOfActiveSubDeviceLowPriorityContextGroupIsAssigned) {
+HWTEST_F(MultiDeviceWithContextGroupAndCopyEnginesTest, givenRootDeviceWhenInitializingLowPriorityCopyGroupThenPrimaryAndSecondaryUseTheActiveSubDevice) {
     ASSERT_TRUE(copyOrdinal.has_value());
     NEO::CommandStreamReceiver *lowPriorityCopyCsr = nullptr;
     if (!copySecondaryContextsAvailable || rootDevice->getCsrForLowPriority(&lowPriorityCopyCsr, copyEngineType) != ZE_RESULT_SUCCESS || !lowPriorityCopyCsr->getOsContext().isPartOfContextGroup()) {
@@ -1208,6 +1208,17 @@ TEST_F(MultiDeviceWithContextGroupAndCopyEnginesTest, givenRootDeviceWithActiveS
     ASSERT_NE(nullptr, csr);
     EXPECT_TRUE(csr->getOsContext().isLowPriority());
     EXPECT_TRUE(isCsrOfSecondaryEngines(activeSubDevice->lowPrioritySecondaryEngines, csr));
+
+    auto primary = static_cast<NEO::UltCommandStreamReceiver<FamilyType> *>(csr);
+    ASSERT_EQ(nullptr, primary->getPrimaryCsr());
+    ASSERT_EQ(ZE_RESULT_SUCCESS, rootDevice->getCsrForOrdinalAndIndex(&csr, copyOrdinal.value(), 0u, ZE_COMMAND_QUEUE_PRIORITY_PRIORITY_LOW, std::nullopt, 0u, &queueOwnershipTaken));
+    auto secondary = static_cast<NEO::UltCommandStreamReceiver<FamilyType> *>(csr);
+    ASSERT_NE(nullptr, secondary);
+    ASSERT_EQ(primary, secondary->getPrimaryCsr());
+
+    ASSERT_EQ(NEO::SubmissionStatus::success, secondary->ensureStateInitSubmitted());
+    EXPECT_EQ(activeSubDevice, primary->initializeDeviceWithFirstSubmissionDevice);
+    EXPECT_EQ(activeSubDevice, secondary->initializeDeviceWithFirstSubmissionDevice);
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>

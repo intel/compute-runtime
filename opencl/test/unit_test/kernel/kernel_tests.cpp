@@ -807,6 +807,7 @@ class CommandStreamReceiverMock : public CommandStreamReceiver {
     std::unique_ptr<TagAllocatorBase> createMultiRootDeviceTimestampPacketAllocator(const RootDeviceIndicesContainer &rootDeviceIndices) override { return std::unique_ptr<TagAllocatorBase>(nullptr); }
 
     SubmissionStatus flushTagUpdate() override { return SubmissionStatus::success; };
+    SubmissionStatus flushPrimaryCsrStateInitWait(TaskCountType primaryStateInitTaskCount, uint32_t primaryPartitionCount) override { return SubmissionStatus::success; }
     void updateTagFromWait() override {};
     bool isUpdateTagFromWaitEnabled() override { return false; };
 

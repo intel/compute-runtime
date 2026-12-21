@@ -1706,6 +1706,51 @@ HWTEST2_F(DeferredFirstSubmissionCmdQueueTests, givenDebugFlagSetWhenSubmittingT
     commandQueue2->destroy();
 }
 
+HWTEST2_F(DeferredFirstSubmissionCmdQueueTests, givenFailedPrimaryInitWhenExecutingOnSecondaryThenErrorIsReturnedAndNothingIsSubmitted, IsAtLeastXeCore) {
+    HardwareInfo hwInfo = *defaultHwInfo;
+    if (hwInfo.capabilityTable.defaultEngineType != aub_stream::EngineType::ENGINE_CCS) {
+        GTEST_SKIP();
+    }
+
+    hwInfo.featureTable.flags.ftrCCSNode = true;
+    hwInfo.capabilityTable.defaultEngineType = aub_stream::ENGINE_CCS;
+    hwInfo.gtSystemInfo.CCSInfo.NumberOfCCSEnabled = 1;
+
+    auto neoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
+    NEO::DeviceVector devices;
+    devices.push_back(std::unique_ptr<NEO::Device>(neoDevice));
+    auto driverHandle = std::make_unique<Mock<L0::DriverHandle>>();
+    driverHandle->initialize(std::move(devices));
+    auto device = driverHandle->devices[0];
+
+    ze_command_queue_desc_t desc = {};
+    ze_command_queue_handle_t commandQueueHandle1, commandQueueHandle2;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, device->createCommandQueue(&desc, &commandQueueHandle1));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, device->createCommandQueue(&desc, &commandQueueHandle2));
+    auto commandQueue1 = L0::CommandQueue::fromHandle(commandQueueHandle1);
+    auto commandQueue2 = L0::CommandQueue::fromHandle(commandQueueHandle2);
+
+    auto secondaryCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(commandQueue2->getCsr());
+    auto primaryCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(secondaryCsr->primaryCsr);
+    ASSERT_NE(nullptr, primaryCsr);
+    primaryCsr->initializeDeviceWithFirstSubmissionResult = NEO::SubmissionStatus::outOfMemory;
+
+    ze_command_list_desc_t cmdListDesc = {};
+    ze_command_list_handle_t commandListHandle;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, device->createCommandList(&cmdListDesc, &commandListHandle));
+    auto commandList = L0::CommandList::fromHandle(commandListHandle);
+    commandList->close();
+
+    CommandListExecutionInternalOptions internalOptions = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY, commandQueue2->executeCommandLists(1, &commandListHandle, nullptr, internalOptions));
+    EXPECT_EQ(0u, secondaryCsr->flushPrimaryCsrStateInitWaitCalled);
+    EXPECT_EQ(0u, secondaryCsr->peekTaskCount());
+
+    commandList->destroy();
+    commandQueue1->destroy();
+    commandQueue2->destroy();
+}
+
 HWTEST_F(CommandQueueTest, givenCommandQueueWhenRegisterCsrClientCalledMultipleTimesThenRegistersOnlyOnce) {
     MockCommandStreamReceiver csr(*neoDevice->getExecutionEnvironment(), 0, neoDevice->getDeviceBitfield());
     csr.setupContext(*neoDevice->getDefaultEngine().osContext);

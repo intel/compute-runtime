@@ -934,7 +934,8 @@ class MockCommandListImmediateHw : public WhiteBox<::L0::CommandListCoreFamilyIm
         return executeCommandListImmediateWithFlushTaskReturnValue;
     }
 
-    ze_result_t checkAvailableSpace(uint32_t numEvents, bool hasRelaxedOrderingDependencies, size_t commandSize, bool requestCommandBufferInLocalMem) override {
+    using BaseClass::checkAvailableSpace;
+    ze_result_t checkAvailableSpace(uint32_t numEvents, bool hasRelaxedOrderingDependencies, size_t commandSize, bool requestCommandBufferInLocalMem, bool copyOperation) override {
         ++checkAvailableSpaceCalledCount;
         if (hasRelaxedOrderingDependencies) {
             ++checkAvailableSpaceWithRelaxedOrderingCalledCount;
@@ -942,7 +943,7 @@ class MockCommandListImmediateHw : public WhiteBox<::L0::CommandListCoreFamilyIm
         if (checkAvailableSpaceFailFromCall != 0u && checkAvailableSpaceCalledCount >= checkAvailableSpaceFailFromCall) {
             return checkAvailableSpaceFailResult;
         }
-        return BaseClass::checkAvailableSpace(numEvents, hasRelaxedOrderingDependencies, commandSize, requestCommandBufferInLocalMem);
+        return BaseClass::checkAvailableSpace(numEvents, hasRelaxedOrderingDependencies, commandSize, requestCommandBufferInLocalMem, copyOperation);
     }
 
     ze_result_t appendWriteToMemory(void *desc, void *ptr,

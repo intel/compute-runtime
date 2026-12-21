@@ -68,6 +68,7 @@
 #include "level_zero/core/source/driver/driver_handle.h"
 #include "level_zero/core/source/event/event.h"
 #include "level_zero/core/source/gfx_core_helpers/l0_gfx_core_helper.h"
+#include "level_zero/core/source/helpers/error_code_helper_l0.h"
 #include "level_zero/core/source/helpers/sw_tag_scope.h"
 #include "level_zero/core/source/image/image.h"
 #include "level_zero/core/source/image/internal_core_image_ext.h"
@@ -88,6 +89,14 @@
 #include <vector>
 
 namespace L0 {
+
+template <GFXCORE_FAMILY gfxCoreFamily>
+ze_result_t CommandListCoreFamily<gfxCoreFamily>::ensureDualStreamCsrInitialized(bool copyOffload) const {
+    if (!this->isImmediateType() || !this->isDualStreamCopyOffloadOperation(true)) {
+        return ZE_RESULT_SUCCESS;
+    }
+    return getErrorCodeForSubmissionStatus(this->getCsr(copyOffload)->ensureStateInitSubmitted());
+}
 
 template <GFXCORE_FAMILY gfxCoreFamily>
 CommandListCoreFamily<gfxCoreFamily>::CopyOffloadStreamScope::CopyOffloadStreamScope(CommandListCoreFamily &cmdList, CmdListMemoryCopyParams &memoryCopyParams, bool writeOutsideOfDevice)
@@ -1274,6 +1283,9 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendImageCopyFromMemoryExt(z
     bool shouldUseCopyOffload = this->imageCopyOffloadAllowed && this->isCopyOffloadForFillOrStagingPreferred(imageToBuffer);
     auto canUseCopyEngine = this->canUseCopyEngineForImageTransfer(image);
     memoryCopyParams.copyOffloadAllowed = canUseCopyEngine && isCopyOffloadAllowed(allocationStruct.alloc, image->getAllocation(), remoteCopy, imageToBuffer, imgInfo.imgDesc.numMipLevels) && shouldUseCopyOffload;
+    if (auto status = this->ensureDualStreamCsrInitialized(memoryCopyParams.copyOffloadAllowed); status != ZE_RESULT_SUCCESS) {
+        return status;
+    }
     CopyOffloadStreamScope copyOffloadStreamScope(*this, memoryCopyParams, false);
 
     if (isCopyOnly(memoryCopyParams.copyOffloadAllowed)) {
@@ -1503,6 +1515,9 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendImageCopyToMemoryExt(voi
     bool shouldUseCopyOffload = this->imageCopyOffloadAllowed && this->isCopyOffloadForFillOrStagingPreferred(imageToBuffer);
     auto canUseCopyEngine = this->canUseCopyEngineForImageTransfer(image);
     memoryCopyParams.copyOffloadAllowed = canUseCopyEngine && isCopyOffloadAllowed(image->getAllocation(), allocationStruct.alloc, remoteCopy, false, imgInfo.imgDesc.numMipLevels) && shouldUseCopyOffload;
+    if (auto status = this->ensureDualStreamCsrInitialized(memoryCopyParams.copyOffloadAllowed); status != ZE_RESULT_SUCCESS) {
+        return status;
+    }
     CopyOffloadStreamScope copyOffloadStreamScope(*this, memoryCopyParams, false);
 
     if (isCopyOnly(memoryCopyParams.copyOffloadAllowed)) {
@@ -1755,6 +1770,9 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendImageCopyRegion(ze_image
                          (dstImgInfo.imgDesc.imageType == NEO::ImageType::image1DBuffer);
     bool shouldUseCopyOffload = this->isCopyOffloadForFillOrStagingPreferred(imageToBuffer);
     memoryCopyParams.copyOffloadAllowed = isCopyOffloadAllowed(srcImage->getAllocation(), dstImage->getAllocation(), remoteCopy, imageToBuffer, srcImgInfo.imgDesc.numMipLevels) && shouldUseCopyOffload;
+    if (auto status = this->ensureDualStreamCsrInitialized(memoryCopyParams.copyOffloadAllowed); status != ZE_RESULT_SUCCESS) {
+        return status;
+    }
     CopyOffloadStreamScope copyOffloadStreamScope(*this, memoryCopyParams, false);
 
     if (isCopyOnly(memoryCopyParams.copyOffloadAllowed)) {
@@ -2778,6 +2796,9 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopy(void *dstptr,
 
     memoryCopyParams.isWriteSplitCandidate = isWriteSplitCandidate(dstAllocationStruct.alloc, dstAllocationStruct.svmAllocData, memoryCopyParams.copyOffloadAllowed);
     const bool isCopyOnlyEnabled = isCopyOnly(memoryCopyParams.copyOffloadAllowed);
+    if (auto status = this->ensureDualStreamCsrInitialized(memoryCopyParams.copyOffloadAllowed); status != ZE_RESULT_SUCCESS) {
+        return status;
+    }
     CopyOffloadStreamScope copyOffloadStreamScope(*this, memoryCopyParams, this->copyOffloadWriteStreamAllowed && isCopyOffloadWriteOutsideOfDevice(dstAllocInfo ? dstAllocInfo->explicitAlloc : nullptr, dstAllocationStruct.svmAllocData));
     const bool inOrderCopyOnlySignalingAllowed = this->isInOrderExecutionEnabled() && !memoryCopyParams.forceDisableCopyOnlyInOrderSignaling && isCopyOnlyEnabled;
 
@@ -3062,6 +3083,9 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopyRegion(void *d
         memoryCopyParams.copyOffloadAllowed = isCopyOffloadAllowed(srcAllocationStruct.alloc, dstAllocationStruct.alloc, remoteCopy, std::max(srcSize, dstSize) <= BlitterConstants::maxD2DBcsCopySize, 0) && shouldUseCopyOffload;
     }
     const bool isCopyOnlyEnabled = isCopyOnly(memoryCopyParams.copyOffloadAllowed);
+    if (auto status = this->ensureDualStreamCsrInitialized(memoryCopyParams.copyOffloadAllowed); status != ZE_RESULT_SUCCESS) {
+        return status;
+    }
     CopyOffloadStreamScope copyOffloadStreamScope(*this, memoryCopyParams, this->copyOffloadWriteStreamAllowed && isCopyOffloadWriteOutsideOfDevice(nullptr, dstAllocationStruct.svmAllocData));
     const bool inOrderCopyOnlySignalingAllowed = this->isInOrderExecutionEnabled() && !memoryCopyParams.forceDisableCopyOnlyInOrderSignaling && isCopyOnlyEnabled;
 
@@ -3406,6 +3430,9 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryFill(void *ptr,
     const bool shouldUseCopyOffload = (isCopyOffloadForFillOrStagingPreferred(isWriteToImageFromBuffer) && isCopyOffloadForFillPreferred(size)) || doParamsRequireCopyOnly(memoryCopyParams);
     memoryCopyParams.waitEventsParameters.relaxedOrderingAllowed = memoryCopyParams.relaxedOrderingDispatch;
     memoryCopyParams.copyOffloadAllowed = isCopyOffloadEnabled() && (patternSize <= this->maxFillPatternSizeForCopyEngine) && shouldUseCopyOffload;
+    if (auto status = this->ensureDualStreamCsrInitialized(memoryCopyParams.copyOffloadAllowed); status != ZE_RESULT_SUCCESS) {
+        return status;
+    }
 
     NEO::Device *neoDevice = device->getNEODevice();
     bool sharedSystemEnabled = isSharedSystemEnabled();

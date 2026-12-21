@@ -9,5 +9,6 @@ if(TESTS_CRI)
                  ${CMAKE_CURRENT_SOURCE_DIR}/CMakeLists.txt
                  ${CMAKE_CURRENT_SOURCE_DIR}/test_device_cri.cpp
                  ${CMAKE_CURRENT_SOURCE_DIR}/test_excludes_cri.cpp
+                 ${CMAKE_CURRENT_SOURCE_DIR}/test_in_order_cmdlist_cri.cpp
   )
 endif()

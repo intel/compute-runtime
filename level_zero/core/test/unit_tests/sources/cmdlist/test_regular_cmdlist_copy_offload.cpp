@@ -733,6 +733,80 @@ HWTEST2_F(RegularCmdListCopyOffloadTests, givenSharedAllocationUsedByCopyOffload
     EXPECT_EQ(1, std::count(pageFaultManager->migratedPtrs.begin(), pageFaultManager->migratedPtrs.end(), sharedGpuVa));
 }
 
+struct DeferredStateInitRegularCmdListCopyOffloadTests : public RegularCmdListCopyOffloadTests {
+    void SetUp() override {
+        NEO::debugManager.flags.DeferStateInitSubmissionToFirstRegularUsage.set(1);
+        RegularCmdListCopyOffloadTests::SetUp();
+    }
+};
+
+HWTEST2_F(DeferredStateInitRegularCmdListCopyOffloadTests, givenFailedDeferredStateInitOfCopyOffloadQueueWhenAppendingRegularCmdListToImmCmdListThenErrorIsReturnedBeforeAnythingIsEncoded, IsAtLeastXeCore) {
+    std::vector<UltCommandStreamReceiver<FamilyType> *> copyCsrs;
+    for (auto &engine : device->getNEODevice()->getAllEngines()) {
+        if (NEO::EngineHelpers::isBcs(engine.getEngineType())) {
+            copyCsrs.push_back(static_cast<UltCommandStreamReceiver<FamilyType> *>(engine.commandStreamReceiver));
+            copyCsrs.back()->initializeDeviceWithFirstSubmissionResult = NEO::SubmissionStatus::outOfMemory;
+        }
+    }
+    auto copyInitCalls = [&copyCsrs]() {
+        uint32_t calls = 0;
+        for (auto csr : copyCsrs) {
+            calls += csr->initializeDeviceWithFirstSubmissionCalled;
+        }
+        return calls;
+    };
+
+    auto offloadCmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
+    ASSERT_EQ(ZE_RESULT_SUCCESS, appendCopy(*offloadCmdList, nullptr));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, offloadCmdList->close());
+    ASSERT_TRUE(offloadCmdList->isCopyOffloadStreamUsed());
+    auto offloadCmdListHandle = offloadCmdList->toHandle();
+
+    auto computeCmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
+    ASSERT_EQ(ZE_RESULT_SUCCESS, zeCommandListAppendBarrier(computeCmdList->toHandle(), nullptr, 0, nullptr));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, computeCmdList->close());
+    ASSERT_FALSE(computeCmdList->isCopyOffloadStreamUsed());
+    auto computeCmdListHandle = computeCmdList->toHandle();
+
+    NEO::debugManager.flags.ForceCopyOperationOffloadForComputeCmdList.set(0);
+    auto immCmdList = createImmCmdList<FamilyType::gfxCoreFamily>();
+    ASSERT_EQ(nullptr, immCmdList->cmdQImmediateCopyOffload[DualStreamCopyOffload::copyOffloadReadIndex]);
+    ze_command_queue_desc_t desc = {ZE_STRUCTURE_TYPE_COMMAND_QUEUE_DESC};
+    auto immCmdQueue = new MockCommandQueueHw<FamilyType::gfxCoreFamily>(device, device->getNEODevice()->getDefaultEngine().commandStreamReceiver, &desc);
+    immCmdQueue->initialize(false, false, true);
+    immCmdList->cmdQImmediate->destroy();
+    immCmdList->cmdQImmediate = immCmdQueue;
+
+    ze_event_pool_desc_t eventPoolDesc = {ZE_STRUCTURE_TYPE_EVENT_POOL_DESC};
+    eventPoolDesc.flags = ZE_EVENT_POOL_FLAG_HOST_VISIBLE;
+    eventPoolDesc.count = 1;
+    ze_result_t result = ZE_RESULT_SUCCESS;
+    auto eventPool = std::unique_ptr<L0::EventPool>(EventPool::create(driverHandle.get(), context, 0, nullptr, &eventPoolDesc, result));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, result);
+    ze_event_desc_t eventDesc = {ZE_STRUCTURE_TYPE_EVENT_DESC};
+    auto event = DestroyableZeUniquePtr<L0::Event>(Event::create<typename FamilyType::TimestampPacketType>(eventPool.get(), &eventDesc, device, result));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, result);
+    ASSERT_FALSE(event->isCounterBased());
+    auto waitEvent = event->toHandle();
+
+    CommandListExecutionInternalOptions internalOptions = {};
+    for (int i = 0; i < 2; i++) {
+        auto commandStream = immCmdList->getCmdContainer().getCommandStream();
+        auto usedBefore = commandStream->getUsed();
+        EXPECT_EQ(ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY, immCmdList->appendCommandLists(1, &offloadCmdListHandle, nullptr, 1, &waitEvent, internalOptions));
+        EXPECT_EQ(commandStream, immCmdList->getCmdContainer().getCommandStream());
+        EXPECT_EQ(usedBefore, commandStream->getUsed());
+        EXPECT_EQ(1u, copyInitCalls());
+        for (auto csr : copyCsrs) {
+            csr->initializeDeviceWithFirstSubmissionResult.reset();
+        }
+    }
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, immCmdList->appendCommandLists(1, &computeCmdListHandle, nullptr, 0, nullptr, internalOptions));
+    EXPECT_EQ(1u, copyInitCalls());
+    EXPECT_EQ(nullptr, immCmdQueue->copyOffloadQueues[DualStreamCopyOffload::copyOffloadReadIndex]);
+}
+
 HWTEST2_F(RegularCmdListCopyOffloadTests, givenTbxModeWhenSynchronizingQueueThenAllocationsAreDownloadedOnComputeAndCopyCsr, IsAtLeastXeCore) {
     auto cmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
     ASSERT_EQ(ZE_RESULT_SUCCESS, appendCopy(*cmdList, nullptr));

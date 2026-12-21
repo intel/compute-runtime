@@ -264,6 +264,7 @@ class CommandQueue : public BaseObject<_cl_command_queue> {
     void initializeGpgpu() const;
     void initializeGpgpuInternals() const;
     MOCKABLE_VIRTUAL CommandStreamReceiver &getGpgpuCommandStreamReceiver() const;
+    cl_int ensureStateInitSubmitted(CommandStreamReceiver &csr);
     MOCKABLE_VIRTUAL CommandStreamReceiver *getBcsCommandStreamReceiver(aub_stream::EngineType bcsEngineType);
     CommandStreamReceiver *getBcsForAuxTranslation();
     MOCKABLE_VIRTUAL CommandStreamReceiver &selectCsrForBuiltinOperation(const CsrSelectionArgs &args);

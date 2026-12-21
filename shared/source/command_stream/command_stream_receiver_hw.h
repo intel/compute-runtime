@@ -144,6 +144,7 @@ class CommandStreamReceiverHw : public CommandStreamReceiver {
     TaskCountType flushBcsTask(const BlitPropertiesContainer &blitPropertiesContainer, bool blocking, Device &device) override;
 
     SubmissionStatus flushTagUpdate() override;
+    SubmissionStatus flushPrimaryCsrStateInitWait(TaskCountType primaryStateInitTaskCount, uint32_t primaryPartitionCount) override;
     SubmissionStatus flushTagUpdateForSubmittedTasks();
     SubmissionStatus flushMiFlushDW(bool initializeProlog, bool newTaskCount);
     SubmissionStatus flushPipeControl(bool stateCacheFlush, bool newTaskCount);
@@ -253,6 +254,9 @@ class CommandStreamReceiverHw : public CommandStreamReceiver {
     size_t getCmdSizeForPrologue() const;
     size_t getCmdSizeForPageTableManagerRegisters() const;
     size_t getCmdSizeForTagUpdate(bool isBcs) const;
+    void programBcsTagUpdate(LinearStream &commandStream, TaskCountType tagValue);
+    void programPipeControlTagUpdate(LinearStream &commandStream, TaskCountType tagValue, PipeControlArgs &args);
+    SubmissionStatus flushTagUpdateBatch(LinearStream &commandStream, size_t commandStreamStart, bool newTaskCount);
     void programPageTableManagerRegisters();
     void handlePageTableManagerRegistersSubmission(SubmissionStatus status);
     void programExceptions(LinearStream &csr, Device &device);

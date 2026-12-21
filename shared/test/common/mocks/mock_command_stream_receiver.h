@@ -89,6 +89,7 @@ class MockCommandStreamReceiver : public CommandStreamReceiver {
     SubmissionStatus flush(BatchBuffer &batchBuffer, ResidencyContainer &allocationsForResidency) override;
 
     SubmissionStatus flushTagUpdate() override { return SubmissionStatus::success; };
+    SubmissionStatus flushPrimaryCsrStateInitWait(TaskCountType primaryStateInitTaskCount, uint32_t primaryPartitionCount) override { return SubmissionStatus::success; }
     void updateTagFromWait() override {};
     bool submitDependencyUpdate(TagNodeBase *tag) override {
         submitDependencyUpdateCalledTimes++;

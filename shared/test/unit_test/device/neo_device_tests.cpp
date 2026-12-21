@@ -22,6 +22,7 @@
 #include "shared/source/os_interface/os_interface.h"
 #include "shared/source/release_helpers/release_helper/release_helper.h"
 #include "shared/source/unified_memory/usm_memory_support.h"
+#include "shared/test/common/cmd_parse/hw_parse.h"
 #include "shared/test/common/compiler_interface/spirv_extensions_yaml_igc_sample.h"
 #include "shared/test/common/fixtures/device_fixture.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
@@ -2967,6 +2968,25 @@ HWTEST_F(LowPriorityContextGroupMaxOsContextCountTests, givenMultipleSubDevicesW
     }
 }
 
+HWTEST_F(LowPriorityContextGroupTests, givenLowPriorityContextGroupWhenDeviceIsCreatedThenFirstSubmissionIsDeferredOnlyForLowPriorityPrimary) {
+    auto device = createDevice();
+
+    auto lowPriorityEngine = device->tryGetEngine(aub_stream::EngineType::ENGINE_CCS, EngineUsage::lowPriority);
+    if (lowPriorityEngine == nullptr || !lowPriorityEngine->osContext->isPartOfContextGroup()) {
+        GTEST_SKIP();
+    }
+    auto regularEngine = device->tryGetEngine(aub_stream::EngineType::ENGINE_CCS, EngineUsage::regular);
+    ASSERT_NE(nullptr, regularEngine);
+
+    auto lowPriorityCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(lowPriorityEngine->commandStreamReceiver);
+    auto regularCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(regularEngine->commandStreamReceiver);
+    EXPECT_TRUE(lowPriorityCsr->isStateInitSubmissionDeferred());
+    EXPECT_FALSE(regularCsr->isStateInitSubmissionDeferred());
+    EXPECT_EQ(0u, lowPriorityCsr->initializeDeviceWithFirstSubmissionCalled);
+    EXPECT_EQ(0u, lowPriorityCsr->peekTaskCount());
+    EXPECT_NE(0u, regularCsr->initializeDeviceWithFirstSubmissionCalled);
+}
+
 template <typename GfxFamily>
 struct FirstSubmissionOrderRecordingCsr : public UltCommandStreamReceiver<GfxFamily> {
     using UltCommandStreamReceiver<GfxFamily>::UltCommandStreamReceiver;
@@ -2982,7 +3002,8 @@ struct FirstSubmissionOrderRecordingCsr : public UltCommandStreamReceiver<GfxFam
     static inline uint32_t firstSubmissionsCount = 0;
 };
 
-HWTEST_F(LowPriorityContextGroupTests, givenLowPriorityContextGroupWhenDeviceIsCreatedThenLowPriorityPrimaryIsInitializedBeforeRegularEngine) {
+HWTEST_F(LowPriorityContextGroupTests, givenDeferStateInitSubmissionDisabledWhenDeviceIsCreatedThenLowPriorityPrimaryIsInitializedBeforeRegularEngine) {
+    debugManager.flags.DeferStateInitSubmissionToFirstRegularUsage.set(0);
     using RecordingCsr = FirstSubmissionOrderRecordingCsr<FamilyType>;
     VariableBackup<uint32_t> firstSubmissionsCountBackup(&RecordingCsr::firstSubmissionsCount, 0u);
     EnvironmentWithCsrWrapper environment;
@@ -2991,7 +3012,7 @@ HWTEST_F(LowPriorityContextGroupTests, givenLowPriorityContextGroupWhenDeviceIsC
     auto device = createDevice();
 
     auto lowPriorityEngine = device->tryGetEngine(aub_stream::EngineType::ENGINE_CCS, EngineUsage::lowPriority);
-    if (lowPriorityEngine == nullptr || !device->getProductHelper().isLowPriorityContextGroupSupported()) {
+    if (lowPriorityEngine == nullptr || !lowPriorityEngine->osContext->isPartOfContextGroup()) {
         GTEST_SKIP();
     }
     auto regularEngine = device->tryGetEngine(aub_stream::EngineType::ENGINE_CCS, EngineUsage::regular);
@@ -2999,9 +3020,304 @@ HWTEST_F(LowPriorityContextGroupTests, givenLowPriorityContextGroupWhenDeviceIsC
 
     auto lowPriorityCsr = static_cast<RecordingCsr *>(lowPriorityEngine->commandStreamReceiver);
     auto regularCsr = static_cast<RecordingCsr *>(regularEngine->commandStreamReceiver);
+    EXPECT_FALSE(lowPriorityCsr->isStateInitSubmissionDeferred());
     EXPECT_NE(0u, lowPriorityCsr->firstSubmissionOrder);
     EXPECT_NE(0u, regularCsr->firstSubmissionOrder);
     EXPECT_LT(lowPriorityCsr->firstSubmissionOrder, regularCsr->firstSubmissionOrder);
+}
+
+HWTEST_F(LowPriorityContextGroupTests, givenLowPrioritySecondaryContextsWhenEnsuringPrimaryCsrInitializedThenPrimaryIsSubmittedOnceAndEachSecondaryWaitsForItOnce) {
+    auto device = createDevice();
+
+    auto lowPriorityEngine = device->tryGetEngine(aub_stream::EngineType::ENGINE_CCS, EngineUsage::lowPriority);
+    if (lowPriorityEngine == nullptr || !lowPriorityEngine->osContext->isPartOfContextGroup()) {
+        GTEST_SKIP();
+    }
+    auto &lowPrioritySecondaryEngines = device->lowPrioritySecondaryEngines[aub_stream::EngineType::ENGINE_CCS];
+    ASSERT_LE(3u, lowPrioritySecondaryEngines.engines.size());
+
+    auto primaryCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(lowPrioritySecondaryEngines.engines[0].commandStreamReceiver);
+    *primaryCsr->getTagAddress() = 0;
+    auto secondaryCsr1 = static_cast<UltCommandStreamReceiver<FamilyType> *>(lowPrioritySecondaryEngines.engines[1].commandStreamReceiver);
+    auto secondaryCsr2 = static_cast<UltCommandStreamReceiver<FamilyType> *>(lowPrioritySecondaryEngines.engines[2].commandStreamReceiver);
+    ASSERT_TRUE(device->initializeSecondaryEngine(lowPrioritySecondaryEngines.engines[1]));
+    ASSERT_TRUE(device->initializeSecondaryEngine(lowPrioritySecondaryEngines.engines[2]));
+    EXPECT_TRUE(secondaryCsr1->isStateInitSubmissionDeferred());
+
+    EXPECT_EQ(SubmissionStatus::success, secondaryCsr1->ensureStateInitSubmitted());
+    EXPECT_EQ(1u, primaryCsr->initializeDeviceWithFirstSubmissionCalled);
+    const auto stateInitTaskCount = primaryCsr->peekTaskCount();
+    EXPECT_NE(0u, stateInitTaskCount);
+    EXPECT_EQ(1u, secondaryCsr1->flushPrimaryCsrStateInitWaitCalled);
+    EXPECT_EQ(stateInitTaskCount, secondaryCsr1->flushPrimaryCsrStateInitWaitTaskCount);
+    EXPECT_EQ(primaryCsr->getActivePartitions(), secondaryCsr1->flushPrimaryCsrStateInitWaitPartitionCount);
+
+    EXPECT_EQ(SubmissionStatus::success, secondaryCsr2->ensureStateInitSubmitted());
+    EXPECT_EQ(1u, primaryCsr->initializeDeviceWithFirstSubmissionCalled);
+    EXPECT_EQ(1u, secondaryCsr2->flushPrimaryCsrStateInitWaitCalled);
+    EXPECT_EQ(stateInitTaskCount, secondaryCsr2->flushPrimaryCsrStateInitWaitTaskCount);
+
+    auto primaryLocks = primaryCsr->recursiveLockCounter.load();
+    EXPECT_EQ(SubmissionStatus::success, secondaryCsr1->ensureStateInitSubmitted());
+    EXPECT_EQ(SubmissionStatus::success, primaryCsr->ensureStateInitSubmitted());
+    EXPECT_EQ(primaryLocks, primaryCsr->recursiveLockCounter.load());
+    EXPECT_EQ(1u, secondaryCsr1->flushPrimaryCsrStateInitWaitCalled);
+    EXPECT_EQ(0u, primaryCsr->flushPrimaryCsrStateInitWaitCalled);
+    EXPECT_EQ(1u, secondaryCsr1->initializeDeviceWithFirstSubmissionCalled);
+    EXPECT_EQ(1u, secondaryCsr2->initializeDeviceWithFirstSubmissionCalled);
+}
+
+HWTEST_F(LowPriorityContextGroupTests, givenPrimaryStateInitCompletedAndLaterWorkPendingWhenSecondaryIsInitializedThenNoWaitIsSubmitted) {
+    auto device = createDevice();
+
+    auto lowPriorityEngine = device->tryGetEngine(aub_stream::EngineType::ENGINE_CCS, EngineUsage::lowPriority);
+    if (lowPriorityEngine == nullptr || !lowPriorityEngine->osContext->isPartOfContextGroup()) {
+        GTEST_SKIP();
+    }
+    auto &lowPrioritySecondaryEngines = device->lowPrioritySecondaryEngines[aub_stream::EngineType::ENGINE_CCS];
+    ASSERT_LE(3u, lowPrioritySecondaryEngines.engines.size());
+    auto primaryCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(lowPrioritySecondaryEngines.engines[0].commandStreamReceiver);
+    *primaryCsr->getTagAddress() = 0;
+    auto secondaryCsr1 = static_cast<UltCommandStreamReceiver<FamilyType> *>(lowPrioritySecondaryEngines.engines[1].commandStreamReceiver);
+    auto secondaryCsr2 = static_cast<UltCommandStreamReceiver<FamilyType> *>(lowPrioritySecondaryEngines.engines[2].commandStreamReceiver);
+    ASSERT_TRUE(device->initializeSecondaryEngine(lowPrioritySecondaryEngines.engines[1]));
+    ASSERT_TRUE(device->initializeSecondaryEngine(lowPrioritySecondaryEngines.engines[2]));
+
+    EXPECT_EQ(SubmissionStatus::success, secondaryCsr1->ensureStateInitSubmitted());
+    EXPECT_EQ(1u, secondaryCsr1->flushPrimaryCsrStateInitWaitCalled);
+
+    *primaryCsr->getTagAddress() = primaryCsr->peekTaskCount();
+    primaryCsr->taskCount++;
+    EXPECT_EQ(SubmissionStatus::success, secondaryCsr2->ensureStateInitSubmitted());
+    EXPECT_EQ(1u, primaryCsr->initializeDeviceWithFirstSubmissionCalled);
+    EXPECT_EQ(1u, secondaryCsr2->initializeDeviceWithFirstSubmissionCalled);
+    EXPECT_EQ(0u, secondaryCsr2->flushPrimaryCsrStateInitWaitCalled);
+}
+
+HWTEST_F(LowPriorityContextGroupTests, givenAggregatedProcessesWhenPrimaryInitIsPendingThenSecondaryWaitsBeforeItsOwnPrologue) {
+    using MI_SEMAPHORE_WAIT = typename FamilyType::MI_SEMAPHORE_WAIT;
+    auto device = createDeviceForProcessCount(2);
+    if (!device->getCompilerProductHelper().isHeaplessModeEnabled(device->getHardwareInfo())) {
+        GTEST_SKIP();
+    }
+
+    uint32_t testedGroups = 0;
+    for (auto &[engineType, group] : device->lowPrioritySecondaryEngines) {
+        if (group.engines.size() < 2) {
+            continue;
+        }
+        testedGroups++;
+        auto primaryCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(group.engines[0].commandStreamReceiver);
+        auto secondaryCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(group.engines[1].commandStreamReceiver);
+        ASSERT_TRUE(device->initializeSecondaryEngine(group.engines[1]));
+        *primaryCsr->getTagAddress() = 0;
+
+        auto &stream = secondaryCsr->getCS(0);
+        auto start = stream.getUsed();
+        ASSERT_EQ(SubmissionStatus::success, secondaryCsr->ensureStateInitSubmitted());
+        HardwareParse parser;
+        parser.parseCommands<FamilyType>(stream, start);
+        ASSERT_FALSE(parser.cmdList.empty());
+        auto wait = genCmdCast<MI_SEMAPHORE_WAIT *>(parser.cmdList.front());
+        ASSERT_NE(nullptr, wait) << EngineHelpers::engineTypeToString(engineType);
+        EXPECT_EQ(primaryCsr->getTagAllocation()->getGpuAddress(), UnitTestHelper<FamilyType>::getSemaphoreWaitAddress(wait));
+        if (EngineHelpers::isCcs(engineType)) {
+            EXPECT_NE(nullptr, secondaryCsr->commandStreamHeaplessProlog);
+        }
+        EXPECT_EQ(2u, secondaryCsr->peekTaskCount());
+        EXPECT_EQ(SubmissionStatus::success, secondaryCsr->ensureStateInitSubmitted());
+        EXPECT_EQ(2u, secondaryCsr->peekTaskCount());
+    }
+    if (testedGroups == 0) {
+        GTEST_SKIP();
+    }
+}
+
+HWTEST_F(LowPriorityContextGroupTests, givenAggregatedProcessesWhenSecondaryHasAlreadySubmittedWithoutDeferralThenNoExtraPrologueIsSent) {
+    auto device = createDeviceForProcessCount(2);
+    auto &group = device->secondaryEngines[aub_stream::EngineType::ENGINE_CCS];
+    if (group.engines.size() < 2 || !device->getCompilerProductHelper().isHeaplessModeEnabled(device->getHardwareInfo())) {
+        GTEST_SKIP();
+    }
+
+    auto csr = static_cast<UltCommandStreamReceiver<FamilyType> *>(group.engines[1].commandStreamReceiver);
+    ASSERT_TRUE(device->initializeSecondaryEngine(group.engines[1]));
+    ASSERT_FALSE(csr->isStateInitSubmissionDeferred());
+    ASSERT_EQ(SubmissionStatus::success, csr->flushTagUpdate());
+    const auto taskCount = csr->peekTaskCount();
+    EXPECT_EQ(SubmissionStatus::success, csr->initializeDeviceWithFirstSubmission(*device));
+    EXPECT_EQ(taskCount, csr->peekTaskCount());
+}
+
+HWTEST_F(LowPriorityContextGroupTests, givenFailedSecondaryPrologueWhenSubmittingAgainThenTheFailureIsReturnedWithoutRetrying) {
+    auto device = createDeviceForProcessCount(2);
+    auto &group = device->lowPrioritySecondaryEngines[aub_stream::EngineType::ENGINE_CCS];
+    if (group.engines.size() < 2 || !device->getCompilerProductHelper().isHeaplessModeEnabled(device->getHardwareInfo())) {
+        GTEST_SKIP();
+    }
+
+    auto primaryCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(group.engines[0].commandStreamReceiver);
+    auto secondaryCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(group.engines[1].commandStreamReceiver);
+    ASSERT_TRUE(device->initializeSecondaryEngine(group.engines[1]));
+    ASSERT_EQ(SubmissionStatus::success, primaryCsr->ensureStateInitSubmitted());
+    *primaryCsr->getTagAddress() = primaryCsr->peekTaskCount();
+    secondaryCsr->flushReturnValue = SubmissionStatus::outOfMemory;
+    EXPECT_EQ(SubmissionStatus::outOfMemory, secondaryCsr->ensureStateInitSubmitted());
+    secondaryCsr->flushReturnValue.reset();
+    EXPECT_EQ(SubmissionStatus::outOfMemory, secondaryCsr->ensureStateInitSubmitted());
+    EXPECT_EQ(1u, secondaryCsr->initializeDeviceWithFirstSubmissionCalled);
+    EXPECT_EQ(0u, secondaryCsr->peekTaskCount());
+}
+
+HWTEST_F(LowPriorityContextGroupTests, givenFailedSubmissionWhenEnsuringPrimaryCsrInitializedThenErrorIsReturnedAndOnlyTheSecondaryWaitIsRetried) {
+    auto device = createDevice();
+
+    auto lowPriorityEngine = device->tryGetEngine(aub_stream::EngineType::ENGINE_CCS, EngineUsage::lowPriority);
+    if (lowPriorityEngine == nullptr || !lowPriorityEngine->osContext->isPartOfContextGroup()) {
+        GTEST_SKIP();
+    }
+    auto &lowPrioritySecondaryEngines = device->lowPrioritySecondaryEngines[aub_stream::EngineType::ENGINE_CCS];
+    ASSERT_LE(2u, lowPrioritySecondaryEngines.engines.size());
+    auto primaryCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(lowPrioritySecondaryEngines.engines[0].commandStreamReceiver);
+    *primaryCsr->getTagAddress() = 0;
+    auto secondaryCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(lowPrioritySecondaryEngines.engines[1].commandStreamReceiver);
+    ASSERT_TRUE(device->initializeSecondaryEngine(lowPrioritySecondaryEngines.engines[1]));
+
+    secondaryCsr->flushPrimaryCsrStateInitWaitResult = SubmissionStatus::outOfMemory;
+    EXPECT_EQ(SubmissionStatus::outOfMemory, secondaryCsr->ensureStateInitSubmitted());
+    EXPECT_EQ(1u, secondaryCsr->flushPrimaryCsrStateInitWaitCalled);
+    secondaryCsr->flushPrimaryCsrStateInitWaitResult.reset();
+
+    EXPECT_EQ(SubmissionStatus::success, secondaryCsr->ensureStateInitSubmitted());
+    EXPECT_EQ(SubmissionStatus::success, secondaryCsr->ensureStateInitSubmitted());
+    EXPECT_EQ(1u, primaryCsr->initializeDeviceWithFirstSubmissionCalled);
+    EXPECT_EQ(2u, secondaryCsr->flushPrimaryCsrStateInitWaitCalled);
+}
+
+HWTEST_F(LowPriorityContextGroupTests, givenFailedPrimaryStateInitWhenEnsuringPrimaryCsrInitializedAgainThenSameErrorIsReturnedWithoutResubmission) {
+    auto device = createDevice();
+
+    auto lowPriorityEngine = device->tryGetEngine(aub_stream::EngineType::ENGINE_CCS, EngineUsage::lowPriority);
+    if (lowPriorityEngine == nullptr || !lowPriorityEngine->osContext->isPartOfContextGroup()) {
+        GTEST_SKIP();
+    }
+    auto &lowPrioritySecondaryEngines = device->lowPrioritySecondaryEngines[aub_stream::EngineType::ENGINE_CCS];
+    ASSERT_LE(2u, lowPrioritySecondaryEngines.engines.size());
+    auto primaryCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(lowPrioritySecondaryEngines.engines[0].commandStreamReceiver);
+    auto secondaryCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(lowPrioritySecondaryEngines.engines[1].commandStreamReceiver);
+    ASSERT_TRUE(device->initializeSecondaryEngine(lowPrioritySecondaryEngines.engines[1]));
+
+    primaryCsr->initializeDeviceWithFirstSubmissionResult = SubmissionStatus::failed;
+    EXPECT_EQ(SubmissionStatus::failed, secondaryCsr->ensureStateInitSubmitted());
+    primaryCsr->initializeDeviceWithFirstSubmissionResult.reset();
+
+    EXPECT_EQ(SubmissionStatus::failed, secondaryCsr->ensureStateInitSubmitted());
+    EXPECT_EQ(SubmissionStatus::failed, primaryCsr->ensureStateInitSubmitted());
+    EXPECT_EQ(1u, primaryCsr->initializeDeviceWithFirstSubmissionCalled);
+    EXPECT_EQ(0u, secondaryCsr->flushPrimaryCsrStateInitWaitCalled);
+    EXPECT_EQ(0u, secondaryCsr->peekTaskCount());
+}
+
+HWTEST_F(LowPriorityContextGroupTests, givenPrimaryStateInitWithoutSubmissionWhenEnsuringPrimaryCsrInitializedOnSecondaryThenNoWaitIsSubmitted) {
+    auto device = createDevice();
+
+    auto lowPriorityEngine = device->tryGetEngine(aub_stream::EngineType::ENGINE_CCS, EngineUsage::lowPriority);
+    if (lowPriorityEngine == nullptr || !lowPriorityEngine->osContext->isPartOfContextGroup()) {
+        GTEST_SKIP();
+    }
+    auto &lowPrioritySecondaryEngines = device->lowPrioritySecondaryEngines[aub_stream::EngineType::ENGINE_CCS];
+    ASSERT_LE(2u, lowPrioritySecondaryEngines.engines.size());
+    auto primaryCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(lowPrioritySecondaryEngines.engines[0].commandStreamReceiver);
+    auto secondaryCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(lowPrioritySecondaryEngines.engines[1].commandStreamReceiver);
+    ASSERT_TRUE(device->initializeSecondaryEngine(lowPrioritySecondaryEngines.engines[1]));
+
+    primaryCsr->initializeDeviceWithFirstSubmissionResult = SubmissionStatus::success;
+    EXPECT_EQ(SubmissionStatus::success, secondaryCsr->ensureStateInitSubmitted());
+    EXPECT_EQ(1u, primaryCsr->initializeDeviceWithFirstSubmissionCalled);
+    EXPECT_EQ(0u, secondaryCsr->flushPrimaryCsrStateInitWaitCalled);
+    EXPECT_EQ(1u, secondaryCsr->initializeDeviceWithFirstSubmissionCalled);
+
+    EXPECT_EQ(SubmissionStatus::success, secondaryCsr->ensureStateInitSubmitted());
+    EXPECT_EQ(1u, secondaryCsr->initializeDeviceWithFirstSubmissionCalled);
+    EXPECT_EQ(0u, secondaryCsr->flushPrimaryCsrStateInitWaitCalled);
+}
+
+HWTEST_F(LowPriorityContextGroupTests, givenLowPrioritySecondaryCsrWhenFlushingPrimaryCsrStateInitWaitThenWaitForPrimaryTagPrecedesTagUpdate) {
+    using MI_SEMAPHORE_WAIT = typename FamilyType::MI_SEMAPHORE_WAIT;
+    using PIPE_CONTROL = typename FamilyType::PIPE_CONTROL;
+    using MI_FLUSH_DW = typename FamilyType::MI_FLUSH_DW;
+
+    debugManager.flags.Enable64BitSemaphore.set(HasSemaphore64bCmd<FamilyType> ? 1 : 0);
+    auto device = createDevice();
+
+    uint32_t testedGroups = 0;
+    for (auto &[engineType, lowPrioritySecondaryEngines] : device->lowPrioritySecondaryEngines) {
+        if (lowPrioritySecondaryEngines.engines.size() < 2) {
+            continue;
+        }
+        testedGroups++;
+        auto primaryCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(lowPrioritySecondaryEngines.engines[0].commandStreamReceiver);
+        auto secondaryCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(lowPrioritySecondaryEngines.engines[1].commandStreamReceiver);
+        ASSERT_TRUE(device->initializeSecondaryEngine(lowPrioritySecondaryEngines.engines[1]));
+
+        secondaryCsr->storeMakeResidentAllocations = true;
+
+        auto &commandStream = secondaryCsr->getCS(0);
+        auto commandStreamOffset = commandStream.getUsed();
+        constexpr TaskCountType primaryStateInitTaskCount = 3;
+        EXPECT_EQ(SubmissionStatus::success, secondaryCsr->flushPrimaryCsrStateInitWait(primaryStateInitTaskCount, 1u));
+
+        EXPECT_EQ(1u, secondaryCsr->peekTaskCount());
+        EXPECT_EQ(1u, secondaryCsr->peekLatestFlushedTaskCount());
+        EXPECT_TRUE(secondaryCsr->isMadeResident(primaryCsr->getTagAllocation()));
+
+        HardwareParse hwParser;
+        hwParser.parseCommands<FamilyType>(commandStream, commandStreamOffset);
+        auto semaphoreIt = find<MI_SEMAPHORE_WAIT *>(hwParser.cmdList.begin(), hwParser.cmdList.end());
+        ASSERT_NE(hwParser.cmdList.end(), semaphoreIt);
+        auto semaphore = genCmdCast<MI_SEMAPHORE_WAIT *>(*semaphoreIt);
+        EXPECT_EQ(primaryCsr->getTagAllocation()->getGpuAddress(), UnitTestHelper<FamilyType>::getSemaphoreWaitAddress(semaphore));
+        EXPECT_EQ(primaryStateInitTaskCount, UnitTestHelper<FamilyType>::getSemaphoreWaitData(semaphore));
+        EXPECT_EQ(MI_SEMAPHORE_WAIT::COMPARE_OPERATION::COMPARE_OPERATION_SAD_GREATER_THAN_OR_EQUAL_SDD, semaphore->getCompareOperation());
+        if constexpr (HasSemaphore64bCmd<FamilyType>) {
+            EXPECT_FALSE(semaphore->get64BCompareDisable());
+        }
+
+        const auto tagAddress = secondaryCsr->getTagAllocation()->getGpuAddress();
+        bool tagUpdateFound = false;
+        for (auto it = semaphoreIt; it != hwParser.cmdList.end(); it++) {
+            if (auto pipeControl = genCmdCast<PIPE_CONTROL *>(*it)) {
+                tagUpdateFound |= UnitTestHelper<FamilyType>::getPipeControlPostSyncAddress(*pipeControl) == tagAddress && pipeControl->getImmediateData() == 1u;
+            }
+            if (auto miFlush = genCmdCast<MI_FLUSH_DW *>(*it)) {
+                tagUpdateFound |= miFlush->getDestinationAddress() == tagAddress && miFlush->getImmediateData() == 1u;
+            }
+        }
+        EXPECT_TRUE(tagUpdateFound) << EngineHelpers::engineTypeToString(engineType);
+    }
+    if (testedGroups == 0) {
+        GTEST_SKIP();
+    }
+}
+
+HWTEST_F(LowPriorityContextGroupTests, givenFailedFlushWhenFlushingPrimaryCsrStateInitWaitThenEnginePrologueStateIsRestored) {
+    auto device = createDevice();
+
+    auto lowPriorityEngine = device->tryGetEngine(aub_stream::EngineType::ENGINE_CCS, EngineUsage::lowPriority);
+    if (lowPriorityEngine == nullptr || !lowPriorityEngine->osContext->isPartOfContextGroup()) {
+        GTEST_SKIP();
+    }
+    auto &lowPrioritySecondaryEngines = device->lowPrioritySecondaryEngines[aub_stream::EngineType::ENGINE_CCS];
+    ASSERT_LE(2u, lowPrioritySecondaryEngines.engines.size());
+    auto secondaryCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(lowPrioritySecondaryEngines.engines[1].commandStreamReceiver);
+    ASSERT_TRUE(device->initializeSecondaryEngine(lowPrioritySecondaryEngines.engines[1]));
+
+    secondaryCsr->isEnginePrologueSent = false;
+    secondaryCsr->flushReturnValue = SubmissionStatus::outOfMemory;
+
+    EXPECT_EQ(SubmissionStatus::outOfMemory, secondaryCsr->flushPrimaryCsrStateInitWait(1u, 1u));
+    EXPECT_EQ(0u, secondaryCsr->peekTaskCount());
+    EXPECT_FALSE(secondaryCsr->isEnginePrologueSent);
 }
 
 HWTEST_F(LowPriorityContextGroupTests, givenExposeSingleDeviceModeWhenRootDeviceIsCreatedThenLowPriorityRootEngineIsPrimaryOfLowPriorityContextGroup) {

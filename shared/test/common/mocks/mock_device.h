@@ -55,6 +55,7 @@ class MockDevice : public RootDevice {
     using Device::hasPeerAccess;
     using Device::initializeCaps;
     using Device::initializePeerAccessForDevices;
+    using Device::initializeSecondaryEngine;
     using Device::initUsmReuseLimits;
     using Device::isaPoolAllocator;
     using Device::lowPrioritySecondaryEngines;

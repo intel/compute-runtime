@@ -412,6 +412,8 @@ class CommandQueueHw : public CommandQueue {
     template <uint32_t cmdType, size_t surfaceCount>
     cl_int dispatchBcsOrGpgpuEnqueue(MultiDispatchInfo &dispatchInfo, Surface *(&surfaces)[surfaceCount], const BuiltIn::BuiltInId &builtIn, cl_uint numEventsInWaitList, const cl_event *eventWaitList, cl_event *event, bool blocking, CommandStreamReceiver &csr);
 
+    cl_int ensureGpgpuStateInitForBlit(cl_uint numEventsInWaitList, uint32_t cmdType);
+
     template <uint32_t cmdType>
     cl_int enqueueBlit(const MultiDispatchInfo &multiDispatchInfo, cl_uint numEventsInWaitList, const cl_event *eventWaitList, cl_event *event, bool blocking, CommandStreamReceiver &bcsCsr, EventBuilder *pExternalEventBuilder);
 

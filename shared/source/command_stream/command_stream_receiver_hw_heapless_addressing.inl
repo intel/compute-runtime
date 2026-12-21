@@ -448,9 +448,9 @@ SubmissionStatus CommandStreamReceiverHw<GfxFamily>::initializeDeviceWithFirstSu
     bool aggregatedProcesses = this->executionEnvironment.rootDeviceEnvironments[getRootDeviceIndex()]->osInterface &&
                                this->executionEnvironment.rootDeviceEnvironments[getRootDeviceIndex()]->osInterface->getAggregatedProcessCount() > 1;
 
-    bool skipInitialization = !aggregatedProcesses && isSecondaryContext;
-
-    if (skipInitialization || this->latestFlushedTaskCount > 0) {
+    // A deferred secondary may have submitted a wait for the primary before its own prologue.
+    const bool initialized = isSecondaryContext && this->isStateInitSubmissionDeferred() ? this->heaplessPrologProgrammed : this->latestFlushedTaskCount > 0;
+    if ((isSecondaryContext && !aggregatedProcesses) || initialized) {
         return status;
     }
 
@@ -467,6 +467,8 @@ SubmissionStatus CommandStreamReceiverHw<GfxFamily>::initializeDeviceWithFirstSu
     heaplessPrologProgrammed = true;
 
     if (status == SubmissionStatus::success) {
+        this->stateInitTaskCount = this->taskCount;
+        this->stateInitPartitionCount = this->activePartitions;
         this->osContext->onFirstSubmission();
     }
 

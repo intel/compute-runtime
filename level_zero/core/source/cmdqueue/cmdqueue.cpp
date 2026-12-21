@@ -39,6 +39,7 @@
 #include "level_zero/core/source/device/device.h"
 #include "level_zero/core/source/driver/driver_handle.h"
 #include "level_zero/core/source/gfx_core_helpers/l0_gfx_core_helper.h"
+#include "level_zero/core/source/helpers/error_code_helper_l0.h"
 #include "level_zero/core/source/helpers/properties_parser.h"
 #include "level_zero/core/source/kernel/kernel.h"
 
@@ -212,6 +213,11 @@ ze_result_t CommandQueue::createCopyOffloadQueue(uint32_t queueIndex) {
     }
     if (queueOwnershipTaken) {
         newCopyOffloadQueue->takeCsrQueueOwnership(std::nullopt, 0u);
+    }
+    auto stateInitStatus = copyCsr->ensureStateInitSubmitted();
+    if (stateInitStatus != NEO::SubmissionStatus::success) {
+        newCopyOffloadQueue->destroy();
+        return getErrorCodeForSubmissionStatus(stateInitStatus);
     }
     this->copyOffloadQueues[queueIndex] = newCopyOffloadQueue;
     return ZE_RESULT_SUCCESS;

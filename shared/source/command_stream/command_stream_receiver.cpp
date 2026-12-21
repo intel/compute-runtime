@@ -284,6 +284,10 @@ void CommandStreamReceiver::setupContext(OsContext &osContext) {
                                                   !osContext.isPartOfContextGroup();
     this->externalSemaphoreGpuWaitAllowed = !debugManager.flags.ForceExternalSemaphoreHostFunctionWait.get() &&
                                             osContext.isExternalSemaphoreGpuWaitSupported();
+    this->stateInitSubmissionDeferred = osContext.isLowPriority() && osContext.isPartOfContextGroup();
+    if (debugManager.flags.DeferStateInitSubmissionToFirstRegularUsage.get() != -1) {
+        this->stateInitSubmissionDeferred = debugManager.flags.DeferStateInitSubmissionToFirstRegularUsage.get() == 1;
+    }
 }
 
 void CommandStreamReceiver::makeResidentPreemptionAllocation() {
@@ -1791,9 +1795,35 @@ void CommandStreamReceiver::unregisterClient(void *client) {
     }
 }
 
-void CommandStreamReceiver::ensurePrimaryCsrInitialized(Device &device) {
-    auto csrToInitialize = primaryCsr ? primaryCsr : this;
-    csrToInitialize->initializeDeviceWithFirstSubmission(device);
+SubmissionStatus CommandStreamReceiver::submitDeferredStateInit() {
+    if (this->primaryCsr) {
+        auto status = this->primaryCsr->ensureStateInitSubmitted();
+        if (status != SubmissionStatus::success) {
+            return status;
+        }
+    }
+
+    auto lock = this->obtainUniqueOwnership();
+    if (this->deferredStateInitDone.load(std::memory_order_relaxed) || this->deferredStateInitStatus != SubmissionStatus::success) {
+        return this->deferredStateInitStatus;
+    }
+
+    if (auto primary = this->primaryCsr; primary && primary->stateInitTaskCount > 0 &&
+                                         !TaskCountHelper::isReady(primary->getTagAddress(), primary->stateInitTaskCount, primary->stateInitPartitionCount, primary->getImmWritePostSyncWriteOffset())) {
+        auto status = this->flushPrimaryCsrStateInitWait(primary->stateInitTaskCount, primary->stateInitPartitionCount);
+        if (status != SubmissionStatus::success) {
+            return status;
+        }
+    }
+
+    auto groupPrimary = this->primaryCsr ? this->primaryCsr : this;
+    this->deferredStateInitStatus = this->initializeDeviceWithFirstSubmission(*groupPrimary->getDevice());
+    if (this->deferredStateInitStatus != SubmissionStatus::success) {
+        return this->deferredStateInitStatus;
+    }
+
+    this->deferredStateInitDone.store(true, std::memory_order_release);
+    return SubmissionStatus::success;
 }
 
 void CommandStreamReceiver::addToEvictionContainer(GraphicsAllocation &gfxAllocation) {}

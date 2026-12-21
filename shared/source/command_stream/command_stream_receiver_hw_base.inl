@@ -1368,14 +1368,42 @@ size_t CommandStreamReceiverHw<GfxFamily>::getCmdSizeForTagUpdate(bool isBcs) co
 }
 
 template <typename GfxFamily>
-inline SubmissionStatus CommandStreamReceiverHw<GfxFamily>::flushMiFlushDW(bool initializeProlog, bool newTaskCount) {
-    auto lock = obtainUniqueOwnership();
-    const TaskCountType tagValue = newTaskCount ? taskCount + 1 : taskCount.load();
-
+void CommandStreamReceiverHw<GfxFamily>::programBcsTagUpdate(LinearStream &commandStream, TaskCountType tagValue) {
     NEO::EncodeDummyBlitWaArgs waArgs{false, const_cast<RootDeviceEnvironment *>(&peekRootDeviceEnvironment())};
     MiFlushArgs args{waArgs};
     args.commandWithPostSync = true;
     args.notifyEnable = isUsedNotifyEnableForPostSync();
+
+    NEO::MemorySynchronizationCommands<GfxFamily>::addAdditionalSynchronization(commandStream, 0, NEO::FenceType::release, peekRootDeviceEnvironment());
+    EncodeMiFlushDW<GfxFamily>::programWithWa(commandStream, tagAllocation->getGpuAddress(), tagValue, args);
+}
+
+template <typename GfxFamily>
+void CommandStreamReceiverHw<GfxFamily>::programPipeControlTagUpdate(LinearStream &commandStream, TaskCountType tagValue, PipeControlArgs &args) {
+    args.dcFlushEnable = this->dcFlushSupport;
+    args.notifyEnable = isUsedNotifyEnableForPostSync();
+    args.workloadPartitionOffset = isMultiTileOperationEnabled();
+    MemorySynchronizationCommands<GfxFamily>::addBarrierWithPostSyncOperation(commandStream,
+                                                                              PostSyncMode::immediateData,
+                                                                              getTagAllocation()->getGpuAddress(),
+                                                                              tagValue,
+                                                                              peekRootDeviceEnvironment(),
+                                                                              args);
+}
+
+template <typename GfxFamily>
+SubmissionStatus CommandStreamReceiverHw<GfxFamily>::flushTagUpdateBatch(LinearStream &commandStream, size_t commandStreamStart, bool newTaskCount) {
+    makeResident(*tagAllocation);
+
+    auto submissionStatus = this->flushSmallTask(commandStream, commandStreamStart, newTaskCount);
+    this->latestFlushedTaskCount = taskCount.load();
+    return submissionStatus;
+}
+
+template <typename GfxFamily>
+inline SubmissionStatus CommandStreamReceiverHw<GfxFamily>::flushMiFlushDW(bool initializeProlog, bool newTaskCount) {
+    auto lock = obtainUniqueOwnership();
+    const TaskCountType tagValue = newTaskCount ? taskCount + 1 : taskCount.load();
 
     size_t requiredSize = this->getCmdSizeForTagUpdate(true);
 
@@ -1392,15 +1420,8 @@ inline SubmissionStatus CommandStreamReceiverHw<GfxFamily>::flushMiFlushDW(bool 
         programHardwareContext(commandStream);
     }
 
-    NEO::MemorySynchronizationCommands<GfxFamily>::addAdditionalSynchronization(commandStream, 0, NEO::FenceType::release, peekRootDeviceEnvironment());
-
-    EncodeMiFlushDW<GfxFamily>::programWithWa(commandStream, tagAllocation->getGpuAddress(), tagValue, args);
-
-    makeResident(*tagAllocation);
-
-    auto submissionStatus = this->flushSmallTask(commandStream, commandStreamStart, newTaskCount);
-    this->latestFlushedTaskCount = taskCount.load();
-    return submissionStatus;
+    this->programBcsTagUpdate(commandStream, tagValue);
+    return this->flushTagUpdateBatch(commandStream, commandStreamStart, newTaskCount);
 }
 
 template <typename GfxFamily>
@@ -1409,9 +1430,6 @@ SubmissionStatus CommandStreamReceiverHw<GfxFamily>::flushPipeControl(bool state
     const TaskCountType tagValue = newTaskCount ? taskCount + 1 : taskCount.load();
 
     PipeControlArgs args;
-    args.dcFlushEnable = this->dcFlushSupport;
-    args.notifyEnable = isUsedNotifyEnableForPostSync();
-    args.workloadPartitionOffset = isMultiTileOperationEnabled();
     args.isWalkerWithProfilingEnqueued = this->getAndClearIsWalkerWithProfilingEnqueued();
 
     if (stateCacheFlush) {
@@ -1430,17 +1448,47 @@ SubmissionStatus CommandStreamReceiverHw<GfxFamily>::flushPipeControl(bool state
 
     programPageTableManagerRegisters();
 
-    MemorySynchronizationCommands<GfxFamily>::addBarrierWithPostSyncOperation(commandStream,
-                                                                              PostSyncMode::immediateData,
-                                                                              getTagAllocation()->getGpuAddress(),
-                                                                              tagValue,
-                                                                              peekRootDeviceEnvironment(),
-                                                                              args);
+    this->programPipeControlTagUpdate(commandStream, tagValue, args);
+    return this->flushTagUpdateBatch(commandStream, commandStreamStart, newTaskCount);
+}
 
-    makeResident(*tagAllocation);
+template <typename GfxFamily>
+SubmissionStatus CommandStreamReceiverHw<GfxFamily>::flushPrimaryCsrStateInitWait(TaskCountType primaryStateInitTaskCount, uint32_t primaryPartitionCount) {
+    using COMPARE_OPERATION = typename GfxFamily::MI_SEMAPHORE_WAIT::COMPARE_OPERATION;
 
-    auto submissionStatus = this->flushSmallTask(commandStream, commandStreamStart, newTaskCount);
-    this->latestFlushedTaskCount = taskCount.load();
+    auto lock = obtainUniqueOwnership();
+    auto &rootDeviceEnvironment = this->peekRootDeviceEnvironment();
+    const bool isBcs = EngineHelpers::isBcs(this->osContext->getEngineType());
+    const auto &primaryCsr = *this->primaryCsr;
+    auto &primaryTagAllocation = *primaryCsr.getTagAllocation();
+    const bool useSemaphore64bCmd = rootDeviceEnvironment.template getHelper<CompilerProductHelper>().isAvailableSemaphore64(this->peekHwInfo());
+
+    auto &commandStream = getCS(primaryPartitionCount * EncodeSemaphore<GfxFamily>::getSizeMiSemaphoreWait() + (isBcs ? getCmdSizeForPrologue() : 0) + getCmdSizeForTagUpdate(isBcs));
+    auto commandStreamStart = commandStream.getUsed();
+
+    for (uint32_t partition = 0; partition < primaryPartitionCount; partition++) {
+        EncodeSemaphore<GfxFamily>::addMiSemaphoreWaitCommand(commandStream, primaryTagAllocation.getGpuAddress() + partition * primaryCsr.getImmWritePostSyncWriteOffset(),
+                                                              primaryStateInitTaskCount, COMPARE_OPERATION::COMPARE_OPERATION_SAD_GREATER_THAN_OR_EQUAL_SDD,
+                                                              false, useSemaphore64bCmd, false, false, useSemaphore64bCmd, nullptr);
+    }
+
+    const bool enginePrologueSentBefore = this->isEnginePrologueSent;
+    this->programEnginePrologue(commandStream);
+    programPageTableManagerRegisters();
+
+    const TaskCountType tagValue = taskCount + 1;
+    if (isBcs) {
+        this->programBcsTagUpdate(commandStream, tagValue);
+    } else {
+        PipeControlArgs args;
+        this->programPipeControlTagUpdate(commandStream, tagValue, args);
+    }
+
+    makeResident(primaryTagAllocation);
+    auto submissionStatus = this->flushTagUpdateBatch(commandStream, commandStreamStart, true);
+    if (submissionStatus != SubmissionStatus::success) {
+        this->isEnginePrologueSent = enginePrologueSentBefore;
+    }
     return submissionStatus;
 }
 

@@ -4033,6 +4033,123 @@ HWTEST2_F(DeferredFirstSubmissionCmdListTests, givenDebugFlagSetWhenSubmittingTo
     commandList2->destroy();
 }
 
+HWTEST2_F(DeferredFirstSubmissionCmdListTests, givenDefaultDeferSettingWhenSubmittingToLowPriorityImmediateCmdListThenLowPriorityPrimaryIsInitializedOnFirstSubmission, IsAtLeastXeCore) {
+    debugManager.flags.DeferStateInitSubmissionToFirstRegularUsage.set(-1);
+    HardwareInfo hwInfo = *defaultHwInfo;
+    if (hwInfo.capabilityTable.defaultEngineType != aub_stream::EngineType::ENGINE_CCS) {
+        GTEST_SKIP();
+    }
+
+    createKernel();
+    hwInfo.featureTable.flags.ftrCCSNode = true;
+    hwInfo.capabilityTable.defaultEngineType = aub_stream::ENGINE_CCS;
+    hwInfo.gtSystemInfo.CCSInfo.NumberOfCCSEnabled = 1;
+
+    auto neoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
+    NEO::DeviceVector devices;
+    devices.push_back(std::unique_ptr<NEO::Device>(neoDevice));
+    auto driverHandle = std::make_unique<Mock<L0::DriverHandle>>();
+    driverHandle->initialize(std::move(devices));
+    auto device = driverHandle->devices[0];
+
+    ze_command_queue_desc_t desc = {};
+    desc.priority = ZE_COMMAND_QUEUE_PRIORITY_PRIORITY_LOW;
+    ze_command_list_handle_t commandListHandle1, commandListHandle2;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, device->createCommandListImmediate(&desc, &commandListHandle1));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, device->createCommandListImmediate(&desc, &commandListHandle2));
+    auto commandList1 = L0::CommandList::fromHandle(commandListHandle1);
+    auto commandList2 = L0::CommandList::fromHandle(commandListHandle2);
+
+    auto secondaryCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(commandList2->getCsr(false));
+    if (!secondaryCsr->getOsContext().isLowPriority() || secondaryCsr->primaryCsr == nullptr) {
+        commandList1->destroy();
+        commandList2->destroy();
+        GTEST_SKIP();
+    }
+    auto primaryCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(secondaryCsr->primaryCsr);
+    EXPECT_EQ(commandList1->getCsr(false), primaryCsr);
+    *primaryCsr->getTagAddress() = 0;
+
+    EXPECT_EQ(0u, primaryCsr->peekTaskCount());
+    EXPECT_EQ(0u, primaryCsr->initializeDeviceWithFirstSubmissionCalled);
+
+    ze_group_count_t groupCount{1, 1, 1};
+    CmdListKernelLaunchParams launchParams = {};
+    commandList2->appendLaunchKernel(kernel->toHandle(), groupCount, nullptr, 0, nullptr, launchParams);
+
+    EXPECT_NE(0u, primaryCsr->peekTaskCount());
+    EXPECT_EQ(1u, primaryCsr->initializeDeviceWithFirstSubmissionCalled);
+    EXPECT_EQ(1u, secondaryCsr->flushPrimaryCsrStateInitWaitCalled);
+    EXPECT_EQ(primaryCsr->peekTaskCount(), secondaryCsr->flushPrimaryCsrStateInitWaitTaskCount);
+    *primaryCsr->getTagAddress() = primaryCsr->peekTaskCount();
+    EXPECT_NE(0u, secondaryCsr->peekTaskCount());
+
+    commandList1->destroy();
+    commandList2->destroy();
+}
+
+HWTEST2_F(DeferredFirstSubmissionCmdListTests, givenFailedLowPriorityPrimaryInitWhenSubmittingToLowPriorityImmediateCmdListThenErrorIsReturnedAndNothingIsSubmitted, IsAtLeastXeCore) {
+    debugManager.flags.DeferStateInitSubmissionToFirstRegularUsage.set(-1);
+    HardwareInfo hwInfo = *defaultHwInfo;
+    if (hwInfo.capabilityTable.defaultEngineType != aub_stream::EngineType::ENGINE_CCS) {
+        GTEST_SKIP();
+    }
+
+    createKernel();
+    hwInfo.featureTable.flags.ftrCCSNode = true;
+    hwInfo.capabilityTable.defaultEngineType = aub_stream::ENGINE_CCS;
+    hwInfo.gtSystemInfo.CCSInfo.NumberOfCCSEnabled = 1;
+
+    auto neoDevice = NEO::MockDevice::createWithNewExecutionEnvironment<NEO::MockDevice>(&hwInfo);
+    NEO::DeviceVector devices;
+    devices.push_back(std::unique_ptr<NEO::Device>(neoDevice));
+    auto driverHandle = std::make_unique<Mock<L0::DriverHandle>>();
+    driverHandle->initialize(std::move(devices));
+    auto device = driverHandle->devices[0];
+
+    ze_command_queue_desc_t desc = {};
+    desc.priority = ZE_COMMAND_QUEUE_PRIORITY_PRIORITY_LOW;
+    desc.flags = ZE_COMMAND_QUEUE_FLAG_IN_ORDER;
+    desc.mode = ZE_COMMAND_QUEUE_MODE_ASYNCHRONOUS;
+    ze_command_list_handle_t commandListHandle1, commandListHandle2;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, device->createCommandListImmediate(&desc, &commandListHandle1));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, device->createCommandListImmediate(&desc, &commandListHandle2));
+    auto commandList1 = L0::CommandList::fromHandle(commandListHandle1);
+    auto commandList2 = L0::CommandList::fromHandle(commandListHandle2);
+
+    auto secondaryCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(commandList2->getCsr(false));
+    if (!secondaryCsr->getOsContext().isLowPriority() || secondaryCsr->primaryCsr == nullptr) {
+        commandList1->destroy();
+        commandList2->destroy();
+        GTEST_SKIP();
+    }
+    auto primaryCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(secondaryCsr->primaryCsr);
+    primaryCsr->initializeDeviceWithFirstSubmissionResult = NEO::SubmissionStatus::failed;
+
+    ze_group_count_t groupCount{1, 1, 1};
+    CmdListKernelLaunchParams launchParams = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, commandList2->appendLaunchKernel(kernel->toHandle(), groupCount, nullptr, 0, nullptr, launchParams));
+
+    ze_command_list_desc_t regularDesc = {};
+    ze_command_list_handle_t regularCommandListHandle;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, device->createCommandList(&regularDesc, &regularCommandListHandle));
+    auto regularCommandList = L0::CommandList::fromHandle(regularCommandListHandle);
+    regularCommandList->close();
+    CommandListExecutionInternalOptions internalOptions = {};
+    EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, commandList2->appendCommandLists(1, &regularCommandListHandle, nullptr, 0, nullptr, internalOptions));
+
+    EXPECT_EQ(1u, primaryCsr->initializeDeviceWithFirstSubmissionCalled);
+    EXPECT_EQ(0u, secondaryCsr->flushPrimaryCsrStateInitWaitCalled);
+    EXPECT_EQ(0u, secondaryCsr->peekTaskCount());
+    ASSERT_TRUE(commandList2->isInOrderExecutionEnabled());
+    EXPECT_EQ(0u, commandList2->getInOrderExecInfo()->getCounterValue());
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandList2->hostSynchronize(0));
+
+    regularCommandList->destroy();
+    commandList1->destroy();
+    commandList2->destroy();
+}
+
 TEST(CommandList, givenCopyContextGroupEnabledWhenCreatingImmediateCommandListThenEachCmdListHasDifferentCsr) {
 
     HardwareInfo hwInfo = *defaultHwInfo;

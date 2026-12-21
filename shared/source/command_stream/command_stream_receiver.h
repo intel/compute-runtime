@@ -388,6 +388,7 @@ class CommandStreamReceiver : NEO::NonCopyableAndNonMovableClass {
     virtual TaskCountType flushBcsTask(const BlitPropertiesContainer &blitPropertiesContainer, bool blocking, Device &device) = 0;
 
     virtual SubmissionStatus flushTagUpdate() = 0;
+    virtual SubmissionStatus flushPrimaryCsrStateInitWait(TaskCountType primaryStateInitTaskCount, uint32_t primaryPartitionCount) = 0;
     virtual void updateTagFromWait() = 0;
     virtual bool isUpdateTagFromWaitEnabled() = 0;
     virtual void flushMonitorFence(bool notifyKmd) {};
@@ -680,7 +681,13 @@ class CommandStreamReceiver : NEO::NonCopyableAndNonMovableClass {
         return this->use4GbHeaps;
     }
 
-    void ensurePrimaryCsrInitialized(Device &device);
+    bool isStateInitSubmissionPending() const {
+        return this->stateInitSubmissionDeferred && !this->deferredStateInitDone.load(std::memory_order_acquire);
+    }
+    SubmissionStatus ensureStateInitSubmitted() {
+        return this->isStateInitSubmissionPending() ? this->submitDeferredStateInit() : SubmissionStatus::success;
+    }
+    bool isStateInitSubmissionDeferred() const { return this->stateInitSubmissionDeferred; }
 
     bool enqueueWaitForPagingFence(uint64_t pagingFenceValue);
     virtual void unblockPagingFenceSemaphore(uint64_t pagingFenceValue) {}
@@ -741,6 +748,7 @@ class CommandStreamReceiver : NEO::NonCopyableAndNonMovableClass {
     virtual bool submitExternalSemaphoreWaits(std::span<const ExternalSemaphoreOperation> waits);
 
   protected:
+    SubmissionStatus submitDeferredStateInit();
     MOCKABLE_VIRTUAL void startHostFunctionWorker(HostFunctionAllocator *allocator);
     virtual void dispatchLateMidThreadPreemptionStart(LinearStream &cmdStream) = 0;
 
@@ -843,9 +851,13 @@ class CommandStreamReceiver : NEO::NonCopyableAndNonMovableClass {
     std::atomic<TaskCountType> taskLevel{0};
     std::atomic<TaskCountType> latestSentTaskCount{0};
     std::atomic<TaskCountType> latestFlushedTaskCount{0};
+    std::atomic<bool> deferredStateInitDone{false};
     std::atomic<TaskCountType> hostObservedCompletedTaskCount{0};
     // taskCount - # of tasks submitted
     std::atomic<TaskCountType> taskCount{0};
+    TaskCountType stateInitTaskCount = 0;
+    uint32_t stateInitPartitionCount = 1;
+    SubmissionStatus deferredStateInitStatus = SubmissionStatus::success;
     TaskCountType latestTaskCountUpdateOnlyFlushTaskCount = 0;
 
     std::atomic<uint32_t> numClients = 0u;
@@ -877,6 +889,7 @@ class CommandStreamReceiver : NEO::NonCopyableAndNonMovableClass {
     bool isStateSipSent = false;
     bool skipPreemptionAllocation = false;
     bool midThreadPreemptionAllocationOnDemand = false;
+    bool stateInitSubmissionDeferred = false;
     bool lateMidThreadPreemptionStartSubmissionPending = false;
     bool isEnginePrologueSent = false;
     bool areExceptionsSent = false;

@@ -127,13 +127,21 @@ bool CommandListCoreFamilyImmediate<gfxCoreFamily>::isCsrReassignmentSafe() cons
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
-ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::checkAvailableSpace(uint32_t numEvents, bool hasRelaxedOrderingDependencies, size_t commandSize, bool requestCommandBufferInLocalMem) {
+ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::checkAvailableSpace(uint32_t numEvents, bool hasRelaxedOrderingDependencies, size_t commandSize, bool requestCommandBufferInLocalMem, bool copyOperation) {
     auto immediateInitStatus = this->ensureImmediateResourcesInitialized();
     if (immediateInitStatus != ZE_RESULT_SUCCESS) {
         return immediateInitStatus;
     }
 
     this->tryReassignCsrAtSafeTransitionPoint();
+
+    // Dual-stream copies select their CSR after resolving the allocations.
+    if (!copyOperation || !isDualStreamCopyOffloadOperation(true) || this->frontEndControllerEnabled) {
+        auto stateInitStatus = this->getCsr(false)->ensureStateInitSubmitted();
+        if (stateInitStatus != NEO::SubmissionStatus::success) {
+            return getErrorCodeForSubmissionStatus(stateInitStatus);
+        }
+    }
 
     this->commandContainer.fillReusableAllocationLists();
 
@@ -1022,6 +1030,10 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendBarrier(ze_even
 template <GFXCORE_FAMILY gfxCoreFamily>
 ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendBarrierWithCopyOffloadSynchronization(ze_event_handle_t hSignalEvent, uint32_t numWaitEvents,
                                                                                                        ze_event_handle_t *phWaitEvents, CmdListWaitEventParameters &waitEventsParameters, bool isStallingOperation) {
+    if (auto status = this->ensureDualStreamCsrInitialized(true); status != ZE_RESULT_SUCCESS) {
+        return status;
+    }
+
     auto copyOffloadQueue = this->cmdQImmediateCopyOffload[DualStreamCopyOffload::copyOffloadReadIndex];
     auto copyOffloadCsr = copyOffloadQueue->getCsr();
     const auto copyOffloadTaskCount = copyOffloadQueue->getTaskCount();
@@ -1080,7 +1092,7 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendMemoryCopy(
         auto nBlits = size / (maxBlitWidth * NEO::BlitCommandsHelper<GfxFamily>::getMaxBlitHeightForCopy(rootDeviceEnvironment, true, true, this->areBlitQueueSwitchPointsPossible(), maxBlitWidth));
         estimatedSize += estimateCopyBlitCommandsSize(nBlits, sizeof(typename GfxFamily::XY_COPY_BLT), true);
     }
-    auto spaceCheckStatus = checkAvailableSpace(numWaitEvents, memoryCopyParams.relaxedOrderingDispatch, estimatedSize, false);
+    auto spaceCheckStatus = checkAvailableSpace(numWaitEvents, memoryCopyParams.relaxedOrderingDispatch, estimatedSize, false, true);
     if (spaceCheckStatus != ZE_RESULT_SUCCESS) {
         return spaceCheckStatus;
     }
@@ -1114,6 +1126,9 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendMemoryCopy(
     NEO::TransferDirection direction;
     auto isSplitNeeded = !hasExplicitAllocs && this->isAppendSplitNeeded(dstptr, srcptr, size, direction);
     if (isSplitNeeded) {
+        if (auto status = this->ensureDualStreamCsrInitialized(this->isCopyOffloadEnabled()); status != ZE_RESULT_SUCCESS) {
+            return status;
+        }
         this->setupFlagsForBcsSplit(memoryCopyParams, hasStallingCmds, copyOffloadFlush, srcptr, dstptr, size, size);
 
         auto splitCall = [&](CommandListCoreFamily<gfxCoreFamily> *subCmdList, const BcsSplitParams::CopyParams &copyParams, size_t sizeParam, ze_event_handle_t hSignalEventParam, uint64_t aggregatedEventIncValue) {
@@ -1169,7 +1184,7 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendMemoryCopyRegio
         auto nBlits = xBlits * yBlits * zBlits;
         estimatedSize += estimateCopyBlitCommandsSize(nBlits, sizeof(typename GfxFamily::XY_COPY_BLT), true);
     }
-    auto spaceCheckStatus = checkAvailableSpace(numWaitEvents, memoryCopyParams.relaxedOrderingDispatch, estimatedSize, false);
+    auto spaceCheckStatus = checkAvailableSpace(numWaitEvents, memoryCopyParams.relaxedOrderingDispatch, estimatedSize, false, true);
     if (spaceCheckStatus != ZE_RESULT_SUCCESS) {
         return spaceCheckStatus;
     }
@@ -1182,6 +1197,9 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendMemoryCopyRegio
     NEO::TransferDirection direction;
     auto isSplitNeeded = this->isAppendSplitNeeded(dstPtr, srcPtr, this->getTotalSizeForCopyRegion(dstRegion, dstPitch, dstSlicePitch), direction);
     if (isSplitNeeded) {
+        if (auto status = this->ensureDualStreamCsrInitialized(this->isCopyOffloadEnabled()); status != ZE_RESULT_SUCCESS) {
+            return status;
+        }
         this->setupFlagsForBcsSplit(memoryCopyParams, hasStallingCmds, copyOffloadFlush, srcPtr, dstPtr,
                                     this->getTotalSizeForCopyRegion(srcRegion, srcPitch, srcSlicePitch),
                                     this->getTotalSizeForCopyRegion(dstRegion, dstPitch, dstSlicePitch));
@@ -1235,7 +1253,7 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendMemoryFill(void
         auto nBlits = NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForColorFill({size, 1, 1}, patternSize, rootDeviceEnvironment, true, this->areBlitQueueSwitchPointsPossible());
         estimatedSize += estimateCopyBlitCommandsSize(nBlits, sizeof(typename GfxFamily::XY_COLOR_BLT), false);
     }
-    auto spaceCheckStatus = checkAvailableSpace(numWaitEvents, memoryCopyParams.relaxedOrderingDispatch, estimatedSize, false);
+    auto spaceCheckStatus = checkAvailableSpace(numWaitEvents, memoryCopyParams.relaxedOrderingDispatch, estimatedSize, false, true);
     if (spaceCheckStatus != ZE_RESULT_SUCCESS) {
         return spaceCheckStatus;
     }
@@ -1500,7 +1518,7 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendImageCopyRegion
                                                                                  ze_event_handle_t *phWaitEvents, CmdListMemoryCopyParams &memoryCopyParams) {
     memoryCopyParams.relaxedOrderingDispatch = isRelaxedOrderingDispatchAllowed(numWaitEvents, false);
 
-    auto spaceCheckStatus = checkAvailableSpace(numWaitEvents, memoryCopyParams.relaxedOrderingDispatch, estimateCommandSizeForImageToImageCopyBlit(hDstImage, hSrcImage, pDstRegion, pSrcRegion), false);
+    auto spaceCheckStatus = checkAvailableSpace(numWaitEvents, memoryCopyParams.relaxedOrderingDispatch, estimateCommandSizeForImageToImageCopyBlit(hDstImage, hSrcImage, pDstRegion, pSrcRegion), false, true);
     if (spaceCheckStatus != ZE_RESULT_SUCCESS) {
         return spaceCheckStatus;
     }
@@ -1562,7 +1580,7 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendImageCopyFromMe
     ze_event_handle_t *phWaitEvents, CmdListMemoryCopyParams &memoryCopyParams) {
     memoryCopyParams.relaxedOrderingDispatch = isRelaxedOrderingDispatchAllowed(numWaitEvents, false);
 
-    auto spaceCheckStatus = checkAvailableSpace(numWaitEvents, memoryCopyParams.relaxedOrderingDispatch, estimateCommandSizeForImageCopyBlit(hDstImage, pDstRegion), false);
+    auto spaceCheckStatus = checkAvailableSpace(numWaitEvents, memoryCopyParams.relaxedOrderingDispatch, estimateCommandSizeForImageCopyBlit(hDstImage, pDstRegion), false, true);
     if (spaceCheckStatus != ZE_RESULT_SUCCESS) {
         return spaceCheckStatus;
     }
@@ -1592,7 +1610,7 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendImageCopyToMemo
     ze_event_handle_t *phWaitEvents, CmdListMemoryCopyParams &memoryCopyParams) {
     memoryCopyParams.relaxedOrderingDispatch = isRelaxedOrderingDispatchAllowed(numWaitEvents, false);
 
-    auto spaceCheckStatus = checkAvailableSpace(numWaitEvents, memoryCopyParams.relaxedOrderingDispatch, estimateCommandSizeForImageCopyBlit(hSrcImage, pSrcRegion), false);
+    auto spaceCheckStatus = checkAvailableSpace(numWaitEvents, memoryCopyParams.relaxedOrderingDispatch, estimateCommandSizeForImageCopyBlit(hSrcImage, pSrcRegion), false, true);
     if (spaceCheckStatus != ZE_RESULT_SUCCESS) {
         return spaceCheckStatus;
     }
@@ -2027,10 +2045,6 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::flushImmediate(ze_res
     }
     this->latestFlushIsHostVisible = !this->dcFlushSupport;
 
-    if (NEO::debugManager.flags.DeferStateInitSubmissionToFirstRegularUsage.get() == 1) {
-        queue->getCsr()->ensurePrimaryCsrInitialized(*this->device->getNEODevice());
-    }
-
     if (signalEvent) {
         signalEvent->setCsr(queue->getCsr(), isInOrderExecutionEnabled());
         signalEvent->setCsrForCacheFlush(this->getCsr(false));
@@ -2249,6 +2263,9 @@ template <GFXCORE_FAMILY gfxCoreFamily>
 ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::flushInOrderCounterSignal() {
     ze_result_t ret = ZE_RESULT_SUCCESS;
     if (this->latestOperationSignaledOutsideInOrderCounter || this->isInOrderCounterSignalPending()) {
+        if (auto status = this->ensureDualStreamCsrInitialized(false); status != ZE_RESULT_SUCCESS) {
+            return status;
+        }
         this->appendSignalInOrderDependencyCounter(nullptr, false, true, false, false);
         this->inOrderExecInfo->addCounterValue(this->getInOrderIncrementValue());
         this->inOrderExecInfo->setLastSignalHostSlot(DualStreamCopyOffload::mainStreamHostCounterSlot);
@@ -2322,6 +2339,9 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::performCpuMemcpy(cons
     }
 
     if (this->dependenciesPresent) {
+        if (auto status = this->ensureDualStreamCsrInitialized(false); status != ZE_RESULT_SUCCESS) {
+            return status;
+        }
         auto submissionStatus = getCsr(false)->flushTagUpdate();
         if (submissionStatus != NEO::SubmissionStatus::success) {
             return getErrorCodeForSubmissionStatus(submissionStatus);
@@ -2757,12 +2777,15 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendStagingMemoryCo
     bool hasStallingCmds = hasStallingCmdsForRelaxedOrdering(0, relaxedOrdering);
     bool isWriteToImageFromBuffer = false;
     memoryCopyParams.copyOffloadAllowed = this->isCopyOffloadEnabled() && this->isCopyOffloadForFillOrStagingPreferred(isWriteToImageFromBuffer);
+    if (auto status = this->ensureDualStreamCsrInitialized(memoryCopyParams.copyOffloadAllowed); status != ZE_RESULT_SUCCESS) {
+        return status;
+    }
 
     Event *event = Event::fromHandle(hSignalEvent);
     auto isRead = cpuMemCopyInfo.dstAllocInfo.svmAlloc == nullptr;
     auto isSingleTransfer = cpuMemCopyInfo.size <= NEO::getDefaultStagingBufferSize();
     NEO::ChunkCopyFunction chunkCopy = [&](void *stagingBuffer, void *usmBuffer, size_t chunkSize) -> int32_t {
-        auto spaceCheckStatus = checkAvailableSpace(0, relaxedOrdering, commonImmediateCommandSize, false);
+        auto spaceCheckStatus = checkAvailableSpace(0, relaxedOrdering, commonImmediateCommandSize, false, true);
         if (spaceCheckStatus != ZE_RESULT_SUCCESS) {
             return spaceCheckStatus;
         }
@@ -2925,6 +2948,9 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendStagingImageTra
     memoryCopyParams.copyOffloadAllowed = this->canUseCopyEngineForImageTransfer(image) && this->imageCopyOffloadAllowed &&
                                           this->isCopyOffloadAllowed(nullptr, image->getAllocation(), false, imageToBuffer, imgInfo.imgDesc.numMipLevels) &&
                                           this->isCopyOffloadForFillOrStagingPreferred(imageToBuffer);
+    if (auto status = this->ensureDualStreamCsrInitialized(memoryCopyParams.copyOffloadAllowed); status != ZE_RESULT_SUCCESS) {
+        return status;
+    }
 
     size_t globalOrigin[3] = {pRegion->originX, pRegion->originY, pRegion->originZ};
     size_t globalRegion[3] = {pRegion->width, pRegion->height, pRegion->depth};
@@ -2953,7 +2979,7 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendStagingImageTra
         fillRegion(chunkRegion, origin, region);
         chunkRegion.mipLevel = getRegionMipLevel(pRegion, imgInfo.imgDesc.numMipLevels);
 
-        auto spaceCheckStatus = checkAvailableSpace(0, relaxedOrdering, estimateCommandSizeForImageCopyBlit(hImage, &chunkRegion), false);
+        auto spaceCheckStatus = checkAvailableSpace(0, relaxedOrdering, estimateCommandSizeForImageCopyBlit(hImage, &chunkRegion), false, true);
         if (spaceCheckStatus != ZE_RESULT_SUCCESS) {
             return spaceCheckStatus;
         }

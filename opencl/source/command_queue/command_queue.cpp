@@ -1607,6 +1607,17 @@ void CommandQueue::handlePostCompletionOperations(bool checkQueueCompletion) {
     }
 }
 
+cl_int CommandQueue::ensureStateInitSubmitted(CommandStreamReceiver &csr) {
+    switch (csr.ensureStateInitSubmitted()) {
+    case SubmissionStatus::success:
+        return CL_SUCCESS;
+    case SubmissionStatus::outOfHostMemory:
+        return CL_OUT_OF_HOST_MEMORY;
+    default:
+        return CL_OUT_OF_RESOURCES;
+    }
+}
+
 void CommandQueue::registerGpgpuCsrClient() {
     if (!gpgpuCsrClientRegistered) {
         gpgpuCsrClientRegistered = true;

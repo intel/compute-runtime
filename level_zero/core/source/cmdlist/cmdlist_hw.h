@@ -563,6 +563,7 @@ struct CommandListCoreFamily : public CommandList {
 
     bool isCopyOffloadForFillOrStagingPreferred(bool isWriteToImageFromBuffer) const;
     bool isCopyOffloadForFillPreferred(size_t size) const;
+    ze_result_t ensureDualStreamCsrInitialized(bool copyOffload) const;
     bool canUseCopyEngineForImageTransfer(Image *image) const;
 
     void setupFlagsForBcsSplit(CmdListMemoryCopyParams &memoryCopyParams, bool &hasStallingCmds, bool &copyOffloadFlush, const void *srcPtr, void *dstPtr, size_t srcSize, size_t dstSize);

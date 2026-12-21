@@ -41,6 +41,21 @@ void *CommandQueue::cpuDataTransferHandler(TransferProperties &transferPropertie
 
     ErrorCodeHelper err(&retVal, CL_SUCCESS);
 
+    TakeOwnershipWrapper<CommandQueue> queueOwnership(*this);
+    auto &csr = this->getGpgpuCommandStreamReceiver();
+    const bool mapOrUnmap = mapOperation || transferProperties.cmdType == CL_COMMAND_UNMAP_MEM_OBJECT;
+    const bool needsMarker = !transferProperties.blocking && !transferProperties.finishRequired && !this->isOOQEnabled() && eventsRequest.outEvent;
+    if (mapOrUnmap && csr.isStateInitSubmissionPending()) {
+        const bool blocked = this->isQueueBlocked() || getTaskLevelFromWaitList(this->taskLevel, eventsRequest.numEventsInWaitList, eventsRequest.eventWaitList) == CompletionStamp::notReady;
+        if (blocked || needsMarker) {
+            auto status = this->ensureStateInitSubmitted(csr);
+            if (status != CL_SUCCESS) {
+                err.set(status);
+                return nullptr;
+            }
+        }
+    }
+
     if (mapOperation) {
         returnPtr = ptrOffset(transferProperties.memObj->getCpuAddressForMapping(),
                               transferProperties.memObj->calculateOffsetForMapping(transferProperties.offset, transferProperties.mipLevel) + transferProperties.mipPtrOffset);
@@ -60,14 +75,9 @@ void *CommandQueue::cpuDataTransferHandler(TransferProperties &transferPropertie
     }
     auto blockQueue = false;
     TaskCountType taskLevel = 0u;
-    TakeOwnershipWrapper<CommandQueue> queueOwnership(*this);
-    auto commandStreamReceiverOwnership = getGpgpuCommandStreamReceiver().obtainUniqueOwnership();
+    auto commandStreamReceiverOwnership = csr.obtainUniqueOwnership();
     obtainTaskLevelAndBlockedStatus(taskLevel, eventsRequest.numEventsInWaitList, eventsRequest.eventWaitList, blockQueue, transferProperties.cmdType);
-    bool isMarkerRequiredForEventSignal = !blockQueue &&
-                                          !transferProperties.blocking &&
-                                          !transferProperties.finishRequired &&
-                                          !isOOQEnabled() &&
-                                          eventsRequest.outEvent != nullptr;
+    const bool isMarkerRequiredForEventSignal = !blockQueue && needsMarker;
 
     if (eventsRequest.outEvent && !isMarkerRequiredForEventSignal) {
         eventBuilder.create<Event>(this, transferProperties.cmdType, CompletionStamp::notReady, CompletionStamp::notReady);
@@ -83,10 +93,7 @@ void *CommandQueue::cpuDataTransferHandler(TransferProperties &transferPropertie
         outEventObj->taskLevel = taskLevel;
     }
 
-    if (blockQueue &&
-        (transferProperties.cmdType == CL_COMMAND_MAP_BUFFER ||
-         transferProperties.cmdType == CL_COMMAND_MAP_IMAGE ||
-         transferProperties.cmdType == CL_COMMAND_UNMAP_MEM_OBJECT)) {
+    if (blockQueue && mapOrUnmap) {
         // Pass size and offset only. Unblocked command will call transferData(size, offset) method
         enqueueBlockedMapUnmapOperation(eventsRequest.eventWaitList,
                                         static_cast<size_t>(eventsRequest.numEventsInWaitList),

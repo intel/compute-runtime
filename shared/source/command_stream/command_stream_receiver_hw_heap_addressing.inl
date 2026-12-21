@@ -13,7 +13,7 @@ namespace NEO {
 
 template <typename GfxFamily>
 SubmissionStatus CommandStreamReceiverHw<GfxFamily>::initializeDeviceWithFirstSubmission(Device &device) {
-    if (this->latestFlushedTaskCount > 0) {
+    if (this->primaryCsr || this->latestFlushedTaskCount > 0) {
         return SubmissionStatus::success;
     }
 
@@ -24,6 +24,8 @@ SubmissionStatus CommandStreamReceiverHw<GfxFamily>::initializeDeviceWithFirstSu
     }
 
     if (status == SubmissionStatus::success) {
+        this->stateInitTaskCount = this->taskCount;
+        this->stateInitPartitionCount = this->activePartitions;
         this->osContext->onFirstSubmission();
     }
 

@@ -105,8 +105,9 @@ ze_result_t CommandQueueHw<gfxCoreFamily>::executeCommandLists(
         }
     }
 
-    if (NEO::debugManager.flags.DeferStateInitSubmissionToFirstRegularUsage.get() == 1) {
-        this->csr->ensurePrimaryCsrInitialized(*this->device->getNEODevice());
+    auto stateInitStatus = this->csr->ensureStateInitSubmitted();
+    if (stateInitStatus != NEO::SubmissionStatus::success) {
+        return getErrorCodeForSubmissionStatus(stateInitStatus);
     }
 
     ret = this->ensureCopyOffloadQueue(numCommandLists, phCommandLists);
