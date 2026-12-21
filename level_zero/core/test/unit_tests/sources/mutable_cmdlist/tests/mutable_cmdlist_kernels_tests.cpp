@@ -656,6 +656,19 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
 
 HWCMDTEST_F(IGFX_XE_HP_CORE,
             MutableCommandListKernelTest,
+            givenKernelGroupWithInvalidViewKernelWhenAppendingPrimaryKernelThenErrorIsReturned) {
+    this->mutableCommandIdDesc.flags = kernelIsaMutationFlags;
+
+    auto result = this->mutableCommandList->getNextCommandId(&this->mutableCommandIdDesc, 2, this->kernelMutationGroup, &this->commandId);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    this->mockKernelImmData2->kernelDescriptor->kernelAttributes.flags.isInvalid = true;
+    result = this->mutableCommandList->appendLaunchKernel(this->kernelHandle, this->testGroupCount, nullptr, 0, nullptr, this->testLaunchParams);
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, result);
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE,
+            MutableCommandListKernelTest,
             givenTwoKernelsWithCompatibleKernelFlagsWhenProvidingKernelsToGroupThenErrorReturned) {
     mutableCommandIdDesc.flags = kernelIsaMutationFlags;
 

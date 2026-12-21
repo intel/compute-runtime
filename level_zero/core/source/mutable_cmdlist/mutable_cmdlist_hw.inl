@@ -929,6 +929,7 @@ ze_result_t MutableCommandListCoreFamily<gfxCoreFamily>::captureKernelGroupVaria
 
     auto retVal = CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelWithParams(viewKernel, threadGroupDimensions, event, launchParams);
     if (retVal != ZE_RESULT_SUCCESS) {
+        MutableComputeWalkerHw<GfxFamily>::deleteCommandBuffer(launchParams.cmdWalkerBuffer);
         return retVal;
     }
 
