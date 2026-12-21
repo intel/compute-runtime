@@ -5957,6 +5957,7 @@ TEST_F(OfflineCompilerTests, GivenDebugFlagWhenBuildingFromSourceThenTemporarySo
     mockOfflineCompiler.uniqueHelper->interceptOutput = true;
     mockOfflineCompiler.uniqueHelper->callBaseFileExists = false;
     mockOfflineCompiler.uniqueHelper->callBaseLoadDataFromFile = false;
+    mockOfflineCompiler.interceptCreatedDirs = true;
 
     if (mockOfflineCompiler.cache == nullptr) {
         mockOfflineCompiler.cache = std::make_unique<CompilerCacheMock>();
@@ -5990,8 +5991,10 @@ TEST_F(OfflineCompilerTests, GivenDebugFlagWhenBuildingFromSourceThenTemporarySo
     mockOfflineCompiler.inputFile = inputFile;
 
     uint64_t sourceHash = NEO::Hash::hash(kernelSource, strlen(kernelSource));
-    std::string tempFileName = "main_" + std::to_string(sourceHash) + ".cl";
-    std::filesystem::path expectedTempFilePath = std::filesystem::absolute(tempFileName);
+    std::filesystem::path expectedTempDirectory = std::filesystem::absolute(std::filesystem::temp_directory_path() / ("ocloc_" + std::to_string(sourceHash)));
+    std::filesystem::path expectedTempFilePath = expectedTempDirectory / ("main_" + std::to_string(sourceHash) + ".cl");
+
+    mockOfflineCompiler.uniqueHelper->filesMap[expectedTempFilePath.string()] = kernelSource;
 
     StreamCapture capture;
     capture.captureStdout();
@@ -6000,6 +6003,7 @@ TEST_F(OfflineCompilerTests, GivenDebugFlagWhenBuildingFromSourceThenTemporarySo
 
     std::string capturedOutput = capture.getCapturedStdout();
     EXPECT_NE(capturedOutput.find("Temporary source file for debug info created: " + expectedTempFilePath.string()), std::string::npos);
+    EXPECT_EQ(std::vector<std::string>{expectedTempDirectory.string()}, mockOfflineCompiler.createdDirs);
 
     auto it = NEO::virtualFileList.find(expectedTempFilePath.string());
     ASSERT_NE(NEO::virtualFileList.end(), it);
@@ -6007,6 +6011,81 @@ TEST_F(OfflineCompilerTests, GivenDebugFlagWhenBuildingFromSourceThenTemporarySo
 
     std::string expectedSOption = "-s \"" + expectedTempFilePath.string() + "\"";
     EXPECT_TRUE(CompilerOptions::contains(mockOfflineCompiler.options, expectedSOption));
+}
+
+TEST_F(OfflineCompilerTests, GivenInMemoryOpenClSourceAndDebugFlagWhenBuildingThenTemporarySourceFileInTempDirectoryIsPassedAsSourcePathWithInputNameAsFallback) {
+    const char kernelSource[] = "__kernel void k() {}";
+    Source source{reinterpret_cast<const uint8_t *>(kernelSource), sizeof(kernelSource), "shaders/main.cl"};
+    const auto sourceHash = std::to_string(NEO::Hash::hash(kernelSource, strlen(kernelSource)));
+    const auto expectedTempDirectory = std::filesystem::absolute(std::filesystem::temp_directory_path() / ("ocloc_" + sourceHash));
+    const auto expectedTempFilePath = (expectedTempDirectory / ("main_" + sourceHash + ".cl")).string();
+    const std::string warning = "Warning: could not create temporary source file for debug info: " + expectedTempFilePath;
+
+    for (const bool tempFileCreated : {true, false}) {
+        MockOfflineCompiler mockOfflineCompiler;
+        mockOfflineCompiler.interceptCreatedDirs = true;
+        mockOfflineCompiler.uniqueHelper->interceptOutput = true;
+        mockOfflineCompiler.uniqueHelper->messagePrinter.setSuppressMessages(true);
+        mockOfflineCompiler.uniqueHelper->inputs.push_back(source);
+        if (tempFileCreated) {
+            mockOfflineCompiler.uniqueHelper->filesMap[expectedTempFilePath] = kernelSource;
+        }
+        mockOfflineCompiler.overrideBuildSourceCodeStatus = true;
+        mockOfflineCompiler.buildSourceCodeStatus = OCLOC_SUCCESS;
+
+        std::vector<std::string> argv = {
+            "ocloc",
+            "-q",
+            "-file",
+            source.name,
+            "-device",
+            gEnvironment->devicePrefix.c_str(),
+            "-options",
+            "-g -cl-std=CL3.0"};
+        ASSERT_EQ(OCLOC_SUCCESS, mockOfflineCompiler.initialize(argv.size(), argv));
+        EXPECT_FALSE(CompilerOptions::contains(mockOfflineCompiler.options, CompilerOptions::generateSourcePath));
+
+        EXPECT_EQ(OCLOC_SUCCESS, mockOfflineCompiler.build());
+
+        auto tempFile = NEO::virtualFileList.find(expectedTempFilePath);
+        ASSERT_NE(NEO::virtualFileList.end(), tempFile);
+        EXPECT_EQ(kernelSource, tempFile->second.str());
+        NEO::virtualFileList.erase(tempFile);
+        const auto expectedSourcePath = tempFileCreated ? expectedTempFilePath : std::string(source.name);
+        const auto optionsAfterBuild = mockOfflineCompiler.options;
+        EXPECT_TRUE(hasSubstr(optionsAfterBuild, "-s \"" + expectedSourcePath + "\""));
+        EXPECT_EQ(false == tempFileCreated, hasSubstr(mockOfflineCompiler.uniqueHelper->getLog(), warning));
+
+        mockOfflineCompiler.createTempSourceFileForDebug();
+        EXPECT_EQ(optionsAfterBuild, mockOfflineCompiler.options);
+        EXPECT_EQ(std::vector<std::string>{expectedTempDirectory.string()}, mockOfflineCompiler.createdDirs);
+    }
+}
+
+TEST_F(OfflineCompilerTests, GivenInMemoryLlvmInputAndDebugFlagWhenBuildingThenNoSourcePathIsAddedAndNoTemporaryFileIsCreated) {
+    const char llvmInput[] = "BC";
+    Source source{reinterpret_cast<const uint8_t *>(llvmInput), sizeof(llvmInput), "main.bc"};
+    MockOfflineCompiler mockOfflineCompiler;
+    mockOfflineCompiler.uniqueHelper->interceptOutput = true;
+    mockOfflineCompiler.uniqueHelper->inputs.push_back(source);
+    mockOfflineCompiler.overrideBuildSourceCodeStatus = true;
+    mockOfflineCompiler.buildSourceCodeStatus = OCLOC_SUCCESS;
+
+    std::vector<std::string> argv = {
+        "ocloc",
+        "-q",
+        "-llvm_input",
+        "-file",
+        source.name,
+        "-device",
+        gEnvironment->devicePrefix.c_str(),
+        "-options",
+        "-g"};
+    ASSERT_EQ(OCLOC_SUCCESS, mockOfflineCompiler.initialize(argv.size(), argv));
+    EXPECT_EQ(OCLOC_SUCCESS, mockOfflineCompiler.build());
+
+    EXPECT_EQ(0, mockOfflineCompiler.createTempSourceFileForDebugCalled);
+    EXPECT_FALSE(CompilerOptions::contains(mockOfflineCompiler.options, CompilerOptions::generateSourcePath));
 }
 
 TEST_F(OfflineCompilerTests, GivenSpirvInputAndSpecConstFileWhenFileExistsThenSpecializationConstantsAreLoaded) {

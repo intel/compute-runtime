@@ -1021,7 +1021,7 @@ int OfflineCompiler::build() {
         return igcInitializationResult;
     }
 
-    if (!inputFileSpirV()) {
+    if (this->inputCodeType == IGC::CodeType::oclC) {
         createTempSourceFileForDebug();
     }
 
@@ -1256,7 +1256,10 @@ int OfflineCompiler::initialize(size_t numArgs, const std::vector<std::string> &
         enforceFormat(formatToEnforce);
     }
     if (CompilerOptions::contains(options, CompilerOptions::generateDebugInfo.str())) {
-        if (false == inputFileSpirV() && false == CompilerOptions::contains(options, CompilerOptions::generateSourcePath) && false == CompilerOptions::contains(options, CompilerOptions::useCMCompiler)) {
+        const bool isInputInMemory = argHelper->sourceFileExists(inputFile);
+        const bool isSourcePathSet = CompilerOptions::contains(options, CompilerOptions::generateSourcePath);
+        const bool isCmCompilation = CompilerOptions::contains(options, CompilerOptions::useCMCompiler);
+        if (false == inputFileSpirV() && false == isInputInMemory && false == isSourcePathSet && false == isCmCompilation) {
             auto sourcePathStringOption = CompilerOptions::generateSourcePath.str();
             sourcePathStringOption.append(" ");
             sourcePathStringOption.append(CompilerOptions::wrapInQuotes(inputFile));
@@ -1916,27 +1919,29 @@ void OfflineCompiler::storeBinary(
 }
 
 void OfflineCompiler::createTempSourceFileForDebug() {
-    if (!CompilerOptions::contains(options, CompilerOptions::generateDebugInfo) || CompilerOptions::contains(options, CompilerOptions::useCMCompiler)) {
+    if (!CompilerOptions::contains(options, CompilerOptions::generateDebugInfo) || CompilerOptions::contains(options, CompilerOptions::useCMCompiler) ||
+        CompilerOptions::contains(options, CompilerOptions::generateSourcePath)) {
         return;
     }
 
-    std::string sourcePathOption = CompilerOptions::generateSourcePath.str();
-    size_t sourcePosInOpts = options.find(sourcePathOption);
+    auto sourceHash = std::to_string(NEO::Hash::hash(sourceCode.c_str(), sourceCode.size()));
+    std::error_code errorCode;
+    auto temporarySourceCodeDirectory = std::filesystem::absolute(std::filesystem::temp_directory_path(errorCode) / ("ocloc_" + sourceHash));
+    createDir(temporarySourceCodeDirectory.string());
+    auto temporarySourceCodeFile = (temporarySourceCodeDirectory / ("main_" + sourceHash + ".cl")).string();
 
-    if (sourcePosInOpts != std::string::npos) {
-        return;
+    NEO::writeDataToFile(temporarySourceCodeFile.c_str(), std::string_view(sourceCode.c_str(), sourceCode.size()), false);
+
+    auto sourcePathForDebugInfo = inputFile;
+    if (argHelper->fileExists(temporarySourceCodeFile)) {
+        sourcePathForDebugInfo = temporarySourceCodeFile;
+        if (!isQuiet()) {
+            argHelper->printf("Temporary source file for debug info created: %s\n", temporarySourceCodeFile.c_str());
+        }
+    } else {
+        argHelper->printf("Warning: could not create temporary source file for debug info: %s\n", temporarySourceCodeFile.c_str());
     }
-
-    uint64_t sourceHash = NEO::Hash::hash(sourceCode.c_str(), sourceCode.size());
-    std::string tempFilePath = "main_" + std::to_string(sourceHash) + ".cl";
-    std::filesystem::path absTempFilePath = std::filesystem::absolute(tempFilePath);
-
-    NEO::writeDataToFile(absTempFilePath.string().c_str(), std::string_view(sourceCode.c_str(), sourceCode.size()), false);
-
-    if (argHelper && !isQuiet()) {
-        argHelper->printf("Temporary source file for debug info created: %s\n", absTempFilePath.string().c_str());
-    }
-    std::string sourcePathWithFile = sourcePathOption + " " + CompilerOptions::wrapInQuotes(absTempFilePath.string());
+    std::string sourcePathWithFile = CompilerOptions::generateSourcePath.str() + " " + CompilerOptions::wrapInQuotes(sourcePathForDebugInfo);
     options = CompilerOptions::concatenate(options, sourcePathWithFile);
 }
 
