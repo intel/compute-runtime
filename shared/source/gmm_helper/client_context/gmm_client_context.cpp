@@ -86,13 +86,13 @@ GmmResourceInfo *GmmClientContext::createResInfoFromWddmPrivateData(const void *
     return GmmResourceInfo::create(this, static_cast<GMM_RESOURCE_INFO *>(const_cast<void *>(pPrivateDriverData)));
 }
 
-MEMORY_OBJECT_CONTROL_STATE GmmClientContext::cachePolicyGetMemoryObject(GMM_RESOURCE_INFO &gmmResourceInfo, GmmResourceUsageType usage) {
-    return clientContext->CachePolicyGetMemoryObject(&gmmResourceInfo, toGmmResourceUsage(usage));
+MEMORY_OBJECT_CONTROL_STATE GmmClientContext::cachePolicyGetMemoryObject(GmmResourceInfo &resourceInfo, GmmResourceUsageType usage) {
+    return clientContext->CachePolicyGetMemoryObject(resourceInfo.peekGmmResourceInfo(), toGmmResourceUsage(usage));
 }
 
-uint32_t GmmClientContext::cachePolicyGetPATIndex(GMM_RESOURCE_INFO &gmmResourceInfo, GmmResourceUsageType usage, bool compressed, bool cpuCacheable) {
+uint32_t GmmClientContext::cachePolicyGetPATIndex(GmmResourceInfo &resourceInfo, GmmResourceUsageType usage, bool compressed, bool cpuCacheable) {
     bool outValue = compressed;
-    uint32_t patIndex = clientContext->CachePolicyGetPATIndex(&gmmResourceInfo, toGmmResourceUsage(usage), &outValue, cpuCacheable);
+    uint32_t patIndex = clientContext->CachePolicyGetPATIndex(resourceInfo.peekGmmResourceInfo(), toGmmResourceUsage(usage), &outValue, cpuCacheable);
 
     DEBUG_BREAK_IF(outValue != compressed);
 

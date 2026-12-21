@@ -3548,7 +3548,7 @@ struct MockIoctlHelperXeIsVmBindDecompress : MockIoctlHelperXe {
         vmBindPatIndex = vmBindParams.patIndex;
         auto mockClientContext = static_cast<MockGmmClientContextBase *>(this->drm.getRootDeviceEnvironment().getGmmClientContext());
         if (mockClientContext->passedResourceInfoForGetPatIndexQuery != nullptr) {
-            this->vmBindPatResourceCreateParams = reinterpret_cast<MockGmmResourceInfo *>(mockClientContext->passedResourceInfoForGetPatIndexQuery)->mockResourceCreateParams;
+            this->vmBindPatResourceCreateParams = static_cast<MockGmmResourceInfo *>(mockClientContext->passedResourceInfoForGetPatIndexQuery)->mockResourceCreateParams;
         }
         return vmBindResult;
     }

@@ -11,8 +11,8 @@
 
 namespace NEO {
 
-MEMORY_OBJECT_CONTROL_STATE MockGmmClientContextBase::cachePolicyGetMemoryObject(GMM_RESOURCE_INFO &gmmResourceInfo, GmmResourceUsageType usage) {
-    passedResourceInfoForGetMemoryObjectQuery = &gmmResourceInfo;
+MEMORY_OBJECT_CONTROL_STATE MockGmmClientContextBase::cachePolicyGetMemoryObject(GmmResourceInfo &resourceInfo, GmmResourceUsageType usage) {
+    passedResourceInfoForGetMemoryObjectQuery = &resourceInfo;
     passedUsageTypeForGetMemoryObjectQuery = usage;
 
     MEMORY_OBJECT_CONTROL_STATE retVal = {};
@@ -37,9 +37,9 @@ MEMORY_OBJECT_CONTROL_STATE MockGmmClientContextBase::cachePolicyGetMemoryObject
     return retVal;
 }
 
-uint32_t MockGmmClientContextBase::cachePolicyGetPATIndex(GMM_RESOURCE_INFO &gmmResourceInfo, GmmResourceUsageType usage, bool compressed, bool cpuCacheable) {
+uint32_t MockGmmClientContextBase::cachePolicyGetPATIndex(GmmResourceInfo &resourceInfo, GmmResourceUsageType usage, bool compressed, bool cpuCacheable) {
     getPatIndexQueryCalled++;
-    passedResourceInfoForGetPatIndexQuery = &gmmResourceInfo;
+    passedResourceInfoForGetPatIndexQuery = &resourceInfo;
     passedCompressedSettingForGetPatIndexQuery = compressed;
     passedCpuCacheableSettingForGetPatIndexQuery = cpuCacheable;
     passedUsageTypeForGetPatIndexQuery = usage;

@@ -34,8 +34,8 @@ class GmmClientContext : public NonCopyableClass {
     MOCKABLE_VIRTUAL ~GmmClientContext();
     MOCKABLE_VIRTUAL void initialize(const RootDeviceEnvironment &rootDeviceEnvironment);
 
-    MOCKABLE_VIRTUAL MEMORY_OBJECT_CONTROL_STATE cachePolicyGetMemoryObject(GMM_RESOURCE_INFO &gmmResourceInfo, GmmResourceUsageType usage);
-    MOCKABLE_VIRTUAL uint32_t cachePolicyGetPATIndex(GMM_RESOURCE_INFO &gmmResourceInfo, GmmResourceUsageType usage, bool compressed, bool cpuCacheable);
+    MOCKABLE_VIRTUAL MEMORY_OBJECT_CONTROL_STATE cachePolicyGetMemoryObject(GmmResourceInfo &resourceInfo, GmmResourceUsageType usage);
+    MOCKABLE_VIRTUAL uint32_t cachePolicyGetPATIndex(GmmResourceInfo &resourceInfo, GmmResourceUsageType usage, bool compressed, bool cpuCacheable);
 
     MOCKABLE_VIRTUAL GMM_RESOURCE_INFO *createResInfoObject(GMM_RESCREATE_PARAMS *pCreateParams);
     MOCKABLE_VIRTUAL GMM_RESOURCE_INFO *createResInfoObject(const GmmResourceCreateDesc &resourceDesc);

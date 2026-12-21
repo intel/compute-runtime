@@ -1343,15 +1343,15 @@ TEST_F(MockExecutionEnvironmentGmmFixtureTest, givenGmmWhenGettingMocsThenResour
     const MockGmm gmm(getGmmHelper());
 
     getGmmHelper()->getMOCS(gmm, GmmResourceUsageType::oclImage);
-    EXPECT_EQ(gmm.gmmResourceInfo->peekGmmResourceInfo(), gmmClientContext->passedResourceInfoForGetMemoryObjectQuery.load());
+    EXPECT_EQ(gmm.gmmResourceInfo.get(), gmmClientContext->passedResourceInfoForGetMemoryObjectQuery.load());
     EXPECT_EQ(GmmResourceUsageType::oclImage, gmmClientContext->passedUsageTypeForGetMemoryObjectQuery.load());
 }
 
 struct MocsQueryCapturingGmmClientContext : MockGmmClientContext {
-    MEMORY_OBJECT_CONTROL_STATE cachePolicyGetMemoryObject(GMM_RESOURCE_INFO &gmmResourceInfo, GmmResourceUsageType usage) override {
-        auto resourceInfo = reinterpret_cast<MockGmmResourceInfo *>(&gmmResourceInfo);
-        mocsQueries.push_back({usage, resourceInfo->getResourceUsage(), resourceInfo->isCacheable()});
-        return MockGmmClientContext::cachePolicyGetMemoryObject(gmmResourceInfo, usage);
+    MEMORY_OBJECT_CONTROL_STATE cachePolicyGetMemoryObject(GmmResourceInfo &resourceInfo, GmmResourceUsageType usage) override {
+        auto &mockResourceInfo = static_cast<MockGmmResourceInfo &>(resourceInfo);
+        mocsQueries.push_back({usage, mockResourceInfo.getResourceUsage(), mockResourceInfo.isCacheable()});
+        return MockGmmClientContext::cachePolicyGetMemoryObject(resourceInfo, usage);
     }
 
     struct MocsQuery {

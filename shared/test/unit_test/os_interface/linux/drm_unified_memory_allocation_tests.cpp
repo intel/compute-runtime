@@ -657,7 +657,7 @@ TEST_F(DrmMemoryManagerLocalMemoryTest, givenCreateKmdMigratedSharedAllocationWi
     EXPECT_EQ(bos[0]->peekSize(), gmm->gmmResourceInfo->getSizeAllocation());
 
     const auto mockClientContext = static_cast<MockGmmClientContextBase *>(mock->getRootDeviceEnvironment().getGmmClientContext());
-    EXPECT_EQ(gmm->gmmResourceInfo->peekGmmResourceInfo(), mockClientContext->passedResourceInfoForGetPatIndexQuery);
+    EXPECT_EQ(gmm->gmmResourceInfo.get(), mockClientContext->passedResourceInfoForGetPatIndexQuery);
 }
 
 TEST_F(DrmMemoryManagerLocalMemoryTest, givenKMDSupportForCrossTileMigrationPolicyWhenCreateUnifiedMemoryAllocationWithMultiMemoryRegionsThenGemCreateExtIsUsedWithAllRegions) {

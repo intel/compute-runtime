@@ -691,7 +691,7 @@ constexpr bool userPtrSystemMemory = true;
 
 uint64_t getUserPtrPatIndex(const Drm &drm, Gmm &gmm) {
     const auto &rootDeviceEnvironment = drm.getRootDeviceEnvironment();
-    const auto patIndex = rootDeviceEnvironment.getGmmClientContext()->cachePolicyGetPATIndex(*gmm.gmmResourceInfo->peekGmmResourceInfo(), gmm.getResourceUsageType(), false, userPtrCpuCacheable);
+    const auto patIndex = rootDeviceEnvironment.getGmmClientContext()->cachePolicyGetPATIndex(*gmm.gmmResourceInfo, gmm.getResourceUsageType(), false, userPtrCpuCacheable);
     return drm.overrideUserptrPatIndex(patIndex);
 }
 

@@ -149,7 +149,7 @@ uint64_t getCachelineMisalignedUserPtrPatIndex(DrmMemoryManager &memoryManager, 
         return getDefaultUserPtrPatIndex(memoryManager, rootDeviceIndex, allocationType);
     }
     const auto gmm = memoryManager.createUserptrGmm(allocationType, MemoryConstants::pageSize, rootDeviceIndex);
-    return memoryManager.getDrm(rootDeviceIndex).overrideUserptrPatIndex(rootDeviceEnvironment.getGmmClientContext()->cachePolicyGetPATIndex(*gmm->gmmResourceInfo->peekGmmResourceInfo(), usageType, false, true));
+    return memoryManager.getDrm(rootDeviceIndex).overrideUserptrPatIndex(rootDeviceEnvironment.getGmmClientContext()->cachePolicyGetPATIndex(*gmm->gmmResourceInfo, usageType, false, true));
 }
 } // namespace
 
@@ -2335,7 +2335,7 @@ TEST_F(DrmMemoryManagerBasic, givenUnalignedHostPtrWithFlushL3RequiredWhenAlloca
     const auto passedUsage = mockClientContext->passedUsageTypeForGetPatIndexQuery;
     ASSERT_TRUE(passedUsage.has_value());
     EXPECT_EQ(expectedUsage, passedUsage.value());
-    const auto gmmPatIndex = mockClientContext->cachePolicyGetPATIndex(*allocation->getDefaultGmm()->gmmResourceInfo->peekGmmResourceInfo(), expectedUsage, false, true);
+    const auto gmmPatIndex = mockClientContext->cachePolicyGetPATIndex(*allocation->getDefaultGmm()->gmmResourceInfo, expectedUsage, false, true);
     EXPECT_EQ(memoryManager->getDrm(rootDeviceIndex).overrideUserptrPatIndex(gmmPatIndex),
               allocation->getBO()->peekPatIndex());
 
@@ -2376,7 +2376,7 @@ TEST_F(DrmMemoryManagerBasic, givenPatIndexProgrammingNotSupportedWhenAllocating
     static_cast<DrmMock &>(memoryManager->getDrm(rootDeviceIndex)).vmBindPatIndexProgrammingSupported = false;
 
     auto mockClientContext = static_cast<MockGmmClientContextBase *>(executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->getGmmClientContext());
-    mockClientContext->passedResourceInfoForGetPatIndexQuery = reinterpret_cast<GMM_RESOURCE_INFO *>(0x1234);
+    mockClientContext->passedResourceInfoForGetPatIndexQuery = reinterpret_cast<GmmResourceInfo *>(0x1234);
     const auto queriesBefore = mockClientContext->getPatIndexQueryCalled;
 
     allocationData.size = 13;
@@ -2387,7 +2387,7 @@ TEST_F(DrmMemoryManagerBasic, givenPatIndexProgrammingNotSupportedWhenAllocating
 
     EXPECT_EQ(queriesBefore + 1u, mockClientContext->getPatIndexQueryCalled);
     ASSERT_NE(nullptr, allocation->getDefaultGmm());
-    EXPECT_EQ(allocation->getDefaultGmm()->gmmResourceInfo->peekGmmResourceInfo(), mockClientContext->passedResourceInfoForGetPatIndexQuery);
+    EXPECT_EQ(allocation->getDefaultGmm()->gmmResourceInfo.get(), mockClientContext->passedResourceInfoForGetPatIndexQuery);
 
     memoryManager->freeGraphicsMemory(allocation);
 }
@@ -2420,7 +2420,7 @@ class DrmMemoryManagerUserptrGmmTests : public DrmMemoryManagerBasic {
     void expectBufferGmmUsedForPatIndex(GraphicsAllocation &allocation) const {
         expectBufferGmm(allocation);
         ASSERT_NE(nullptr, allocation.getDefaultGmm());
-        EXPECT_EQ(allocation.getDefaultGmm()->gmmResourceInfo->peekGmmResourceInfo(), mockClientContext->passedResourceInfoForGetPatIndexQuery);
+        EXPECT_EQ(allocation.getDefaultGmm()->gmmResourceInfo.get(), mockClientContext->passedResourceInfoForGetPatIndexQuery);
     }
 
     std::unique_ptr<TestedDrmMemoryManager> memoryManager;
@@ -3436,7 +3436,7 @@ TEST_F(DrmMemoryManagerMultipleSharedHandlesTest, givenPatIndexProgrammingSuppor
         EXPECT_EQ(chunkSize, gmm->gmmResourceInfo->getSizeAllocation());
     }
     EXPECT_EQ(handles.size(), mockClientContext->getPatIndexQueryCalled);
-    EXPECT_EQ(gfxAllocation->getGmm(1)->gmmResourceInfo->peekGmmResourceInfo(), mockClientContext->passedResourceInfoForGetPatIndexQuery);
+    EXPECT_EQ(gfxAllocation->getGmm(1)->gmmResourceInfo.get(), mockClientContext->passedResourceInfoForGetPatIndexQuery);
 
     memoryManager->freeGraphicsMemory(gfxAllocation);
 }
@@ -5162,7 +5162,7 @@ TEST_F(DrmAllocationTests, givenGmmWhenGettingPatIndexThenResourceInfoOfGmmIsPas
     drm.getPatIndex(*gmm, AllocationType::buffer, CachePolicy::writeBack, false);
 
     EXPECT_EQ(queriesBefore + 1u, mockClientContext->getPatIndexQueryCalled);
-    EXPECT_EQ(gmm->gmmResourceInfo->peekGmmResourceInfo(), mockClientContext->passedResourceInfoForGetPatIndexQuery);
+    EXPECT_EQ(gmm->gmmResourceInfo.get(), mockClientContext->passedResourceInfoForGetPatIndexQuery);
 }
 
 TEST_F(DrmAllocationTests, givenGmmAndMemoryPropertiesWhenGettingPatThenPreserveGmmCacheabilityAndSelectCoherentUsageForCacheableSystemMemory) {
@@ -5262,7 +5262,7 @@ TEST_F(DrmAllocationTests, givenPatIndexProgrammingSupportWhenGettingPatIndexIfS
 
     drm.vmBindPatIndexProgrammingSupported = true;
     EXPECT_EQ(drm.getPatIndex(gmm, AllocationType::buffer, CachePolicy::writeBack, false), drm.getPatIndexIfPatIndexProgrammingSupported(&gmm, AllocationType::buffer, CachePolicy::writeBack, false));
-    EXPECT_EQ(gmm.gmmResourceInfo->peekGmmResourceInfo(), mockClientContext->passedResourceInfoForGetPatIndexQuery);
+    EXPECT_EQ(gmm.gmmResourceInfo.get(), mockClientContext->passedResourceInfoForGetPatIndexQuery);
 }
 
 TEST_F(DrmAllocationTests, givenBoWhenMarkingForCaptureThenBosAreMarked) {

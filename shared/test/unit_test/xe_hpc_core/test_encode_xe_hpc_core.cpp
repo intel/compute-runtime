@@ -237,7 +237,7 @@ XE_HPC_CORETEST_F(CommandEncodeXeHpcCoreTest, givenAllocationWithGmmWhenProgramm
     EncodeMemoryPrefetch<FamilyType>::programMemoryPrefetch(linearStream, allocation, 123, 0, rootDeviceEnvironment);
 
     EXPECT_EQ(sizeof(STATE_PREFETCH), linearStream.getUsed());
-    EXPECT_EQ(allocation.getDefaultGmm()->gmmResourceInfo->peekGmmResourceInfo(), mockClientContext->passedResourceInfoForGetMemoryObjectQuery);
+    EXPECT_EQ(allocation.getDefaultGmm()->gmmResourceInfo.get(), mockClientContext->passedResourceInfoForGetMemoryObjectQuery);
 }
 
 XE_HPC_CORETEST_F(CommandEncodeXeHpcCoreTest, whenProgrammingStateComputeModeThenProperFieldsAreSet) {

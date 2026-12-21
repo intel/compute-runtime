@@ -2860,7 +2860,7 @@ TEST_F(DrmMemoryManagerWithExplicitExpectationsTest, givenMultipleRootDevicesWhe
         const auto expectedUsage = CacheSettingsHelper::getGmmUsageType(AllocationType::bufferHostMemory, false, rootDeviceEnvironment.getProductHelper(), *rootDeviceEnvironment.getHardwareInfo());
         EXPECT_EQ(expectedUsage, gmm->getResourceUsageType());
         auto mockClientContext = static_cast<MockGmmClientContextBase *>(rootDeviceEnvironment.getGmmClientContext());
-        EXPECT_EQ(gmm->gmmResourceInfo->peekGmmResourceInfo(), mockClientContext->passedResourceInfoForGetPatIndexQuery);
+        EXPECT_EQ(gmm->gmmResourceInfo.get(), mockClientContext->passedResourceInfoForGetPatIndexQuery);
     }
 }
 

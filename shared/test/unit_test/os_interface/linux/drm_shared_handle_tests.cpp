@@ -896,7 +896,7 @@ TEST_F(DrmMemoryManagerUsmHostImportGmmTest, givenPatIndexProgrammingSupportedWh
         ASSERT_NE(nullptr, gmm);
         expectNotCompressedBufferGmm(*gmm, allocation->getBO()->peekSize());
         EXPECT_EQ(1u, mockClientContext->getPatIndexQueryCalled);
-        EXPECT_EQ(gmm->gmmResourceInfo->peekGmmResourceInfo(), mockClientContext->passedResourceInfoForGetPatIndexQuery);
+        EXPECT_EQ(gmm->gmmResourceInfo.get(), mockClientContext->passedResourceInfoForGetPatIndexQuery);
     }
 }
 
@@ -1298,7 +1298,7 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTestImpl, givenMultipleSharedHandlesWhenCreat
         auto drmAllocation = static_cast<DrmAllocation *>(graphicsAllocation.get());
 
         EXPECT_EQ(2u, mockClientContext->getPatIndexQueryCalled);
-        EXPECT_EQ(drmAllocation->getGmm(1)->gmmResourceInfo->peekGmmResourceInfo(), mockClientContext->passedResourceInfoForGetPatIndexQuery);
+        EXPECT_EQ(drmAllocation->getGmm(1)->gmmResourceInfo.get(), mockClientContext->passedResourceInfoForGetPatIndexQuery);
         EXPECT_TRUE(mockClientContext->passedCpuCacheableSettingForGetPatIndexQuery);
         for (auto bo : drmAllocation->getBOs()) {
             EXPECT_NE(CommonConstants::unsupportedPatIndex, bo->peekPatIndex());

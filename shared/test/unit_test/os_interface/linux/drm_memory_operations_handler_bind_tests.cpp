@@ -2001,7 +2001,7 @@ TEST_F(DrmMemoryOperationsHandlerBindTest, givenPatIndexProgrammingSupportedWhen
 
     EXPECT_EQ(MemoryOperationsStatus::success, operationHandler->decompress(device, *allocation));
 
-    EXPECT_EQ(gmm->gmmResourceInfo->peekGmmResourceInfo(), mockClientContext->passedResourceInfoForGetPatIndexQuery);
+    EXPECT_EQ(gmm->gmmResourceInfo.get(), mockClientContext->passedResourceInfoForGetPatIndexQuery);
     EXPECT_FALSE(mockClientContext->passedCompressedSettingForGetPatIndexQuery);
     EXPECT_EQ(gmm->gmmResourceInfo->isCacheable(), mockClientContext->passedCpuCacheableSettingForGetPatIndexQuery);
     ASSERT_TRUE(mockClientContext->passedUsageTypeForGetPatIndexQuery.has_value());
@@ -2026,7 +2026,7 @@ TEST_F(DrmMemoryOperationsHandlerBindTest, givenCompressedPatWhenDecompressSucce
     auto allocation = memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{device->getRootDeviceIndex(), MemoryConstants::pageSize});
     ASSERT_NE(nullptr, allocation);
     auto bo = static_cast<DrmAllocation *>(allocation)->getBO();
-    const uint64_t noCompressionPat = device->getRootDeviceEnvironment().getGmmClientContext()->cachePolicyGetPATIndex(*allocation->getDefaultGmm()->gmmResourceInfo->peekGmmResourceInfo(), GmmResourceUsageType::oclBuffer, false, false);
+    const uint64_t noCompressionPat = device->getRootDeviceEnvironment().getGmmClientContext()->cachePolicyGetPATIndex(*allocation->getDefaultGmm()->gmmResourceInfo, GmmResourceUsageType::oclBuffer, false, false);
     const uint64_t compressedPat = noCompressionPat + 1;
     bo->setPatIndex(compressedPat);
     markCompressed(*allocation, device->getGmmHelper());

@@ -136,7 +136,7 @@ HWTEST_F(ImageSurfaceStateTests, givenGmmWhenSetImageSurfaceStateThenMocsIsQueri
 
     ImageSurfaceStateHelper<FamilyType>::setImageSurfaceState(&surfaceState, imageInfo, *mockGmm, *gmmHelper, gmmNoCubeMap, 0u, surfaceOffsets, false, minArrayElement, renderTargetViewExtent);
 
-    EXPECT_EQ(mockGmm->gmmResourceInfo->peekGmmResourceInfo(), gmmClientContext->passedResourceInfoForGetMemoryObjectQuery.load());
+    EXPECT_EQ(mockGmm->gmmResourceInfo.get(), gmmClientContext->passedResourceInfoForGetMemoryObjectQuery.load());
     EXPECT_EQ(CacheSettingsHelper::getGmmUsageTypeForImage(), gmmClientContext->passedUsageTypeForGetMemoryObjectQuery.load());
 }
 

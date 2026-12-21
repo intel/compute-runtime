@@ -23,8 +23,8 @@ class MockGmmClientContextBase : public GmmClientContext {
         static constexpr uint32_t error = GMM_PAT_ERROR;
     };
     void initialize(const RootDeviceEnvironment &rootDeviceEnvironment) override;
-    MEMORY_OBJECT_CONTROL_STATE cachePolicyGetMemoryObject(GMM_RESOURCE_INFO &gmmResourceInfo, GmmResourceUsageType usage) override;
-    uint32_t cachePolicyGetPATIndex(GMM_RESOURCE_INFO &gmmResourceInfo, GmmResourceUsageType usage, bool compressed, bool cpuCacheable) override;
+    MEMORY_OBJECT_CONTROL_STATE cachePolicyGetMemoryObject(GmmResourceInfo &resourceInfo, GmmResourceUsageType usage) override;
+    uint32_t cachePolicyGetPATIndex(GmmResourceInfo &resourceInfo, GmmResourceUsageType usage, bool compressed, bool cpuCacheable) override;
     GMM_RESOURCE_INFO *createResInfoObject(GMM_RESCREATE_PARAMS *pCreateParams) override;
     GMM_RESOURCE_INFO *createResInfoObject(const GmmResourceCreateDesc &resourceDesc) override;
     GMM_RESOURCE_INFO *copyResInfoObject(GMM_RESOURCE_INFO *pSrcRes) override;
@@ -57,11 +57,11 @@ class MockGmmClientContextBase : public GmmClientContext {
     bool passedCompressedSettingForGetPatIndexQuery = false;
     bool passedCpuCacheableSettingForGetPatIndexQuery = false;
     std::optional<GmmResourceUsageType> passedUsageTypeForGetPatIndexQuery;
-    GMM_RESOURCE_INFO *passedResourceInfoForGetPatIndexQuery = nullptr;
+    GmmResourceInfo *passedResourceInfoForGetPatIndexQuery = nullptr;
     uint32_t getPatIndexQueryCalled = 0u;
 
     std::atomic<GmmResourceUsageType> passedUsageTypeForGetMemoryObjectQuery = GmmResourceUsageType::unknown;
-    std::atomic<GMM_RESOURCE_INFO *> passedResourceInfoForGetMemoryObjectQuery = nullptr;
+    std::atomic<GmmResourceInfo *> passedResourceInfoForGetMemoryObjectQuery = nullptr;
 
   protected:
     using GmmClientContext::GmmClientContext;
