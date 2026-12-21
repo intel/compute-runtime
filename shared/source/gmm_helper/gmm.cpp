@@ -48,16 +48,9 @@ Gmm::Gmm(GmmHelper *gmmHelper, const void *alignedPtr, size_t alignedSize, size_
     desc.flags.linear = true;
 
     this->preferNoCpuAccess = CacheSettingsHelper::preferNoCpuAccess(gmmResourceUsage, gmmHelper->getRootDeviceEnvironment());
-    bool cpuCacheable = !this->preferNoCpuAccess && !this->isLocalMemoryPlacement(storageInfo) && !CacheSettingsHelper::isUncachedType(gmmResourceUsage);
-
     gmmRequirements.overriderPreferNoCpuAccess.doOverride(this->preferNoCpuAccess);
-    gmmRequirements.overriderCpuCacheable.doOverride(cpuCacheable);
 
-    if (NEO::debugManager.flags.OverrideGmmCacheableField.get() != -1) {
-        cpuCacheable = !!NEO::debugManager.flags.OverrideGmmCacheableField.get();
-    }
-
-    desc.flags.cpuCacheable = cpuCacheable;
+    desc.flags.cpuCacheable = isCpuCacheable(*this->gmmHelper, gmmResourceUsage, storageInfo, gmmRequirements);
 
     desc.flags.texture = true;
 
@@ -451,8 +444,19 @@ void Gmm::applyMemoryFlags(const StorageInfo &storageInfo) {
     }
 }
 
-bool Gmm::isLocalMemoryPlacement(const StorageInfo &storageInfo) const {
-    return this->gmmHelper->getRootDeviceEnvironment().getHelper<GfxCoreHelper>().getEnableLocalMemory(*this->gmmHelper->getHardwareInfo()) && !storageInfo.systemMemoryPlacement;
+bool Gmm::isLocalMemoryPlacement(const GmmHelper &gmmHelper, const StorageInfo &storageInfo) {
+    return gmmHelper.getRootDeviceEnvironment().getHelper<GfxCoreHelper>().getEnableLocalMemory(*gmmHelper.getRootDeviceEnvironment().getHardwareInfo()) && !storageInfo.systemMemoryPlacement;
+}
+
+bool Gmm::isCpuCacheable(const GmmHelper &gmmHelper, GmmResourceUsageType gmmResourceUsage, const StorageInfo &storageInfo, const GmmRequirements &gmmRequirements) {
+    const bool preferNoCpuAccess = CacheSettingsHelper::preferNoCpuAccess(gmmResourceUsage, gmmHelper.getRootDeviceEnvironment());
+    bool cpuCacheable = !preferNoCpuAccess && !isLocalMemoryPlacement(gmmHelper, storageInfo) && !CacheSettingsHelper::isUncachedType(gmmResourceUsage);
+    gmmRequirements.overriderCpuCacheable.doOverride(cpuCacheable);
+
+    if (debugManager.flags.OverrideGmmCacheableField.get() != -1) {
+        cpuCacheable = !!debugManager.flags.OverrideGmmCacheableField.get();
+    }
+    return cpuCacheable;
 }
 
 void Gmm::applyPhysicalAdapterIndex(const StorageInfo &storageInfo) {
@@ -461,7 +465,7 @@ void Gmm::applyPhysicalAdapterIndex(const StorageInfo &storageInfo) {
         return;
     }
     const auto &desc = this->resourceCreateDesc;
-    if (!this->isLocalMemoryPlacement(storageInfo) || desc.existingSysMem != nullptr || storageInfo.subDeviceBitfield.count() != 1u) {
+    if (!isLocalMemoryPlacement(*this->gmmHelper, storageInfo) || desc.existingSysMem != nullptr || storageInfo.subDeviceBitfield.count() != 1u) {
         return;
     }
     const auto physicalAdapterIndex = Math::getMinLsbSet(static_cast<uint32_t>(storageInfo.subDeviceBitfield.to_ulong()));

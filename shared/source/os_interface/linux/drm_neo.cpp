@@ -1777,6 +1777,13 @@ uint64_t Drm::overrideUserptrPatIndex(uint64_t patIndex) const {
     return this->overrideSystemMemoryPatIndex(patIndex);
 }
 
+GmmResourceUsageType Drm::getCoherentSystemMemoryUsageType(GmmResourceUsageType usageType, bool isSystemMemory, bool cpuCacheable) const {
+    if (!isSystemMemory || !cpuCacheable) {
+        return usageType;
+    }
+    return CacheSettingsHelper::getGmmUsageTypeForCoherentSystemMemory(usageType, this->rootDeviceEnvironment.getProductHelper(), *this->rootDeviceEnvironment.getHardwareInfo());
+}
+
 uint64_t Drm::computePatIndex(const Gmm &gmm, AllocationType allocationType, CachePolicy cachePolicy, bool isSystemMemory, bool isUserptr) const {
     if (auto overriddenPatIndex = this->getOverriddenPatIndex(allocationType, isSystemMemory)) {
         return *overriddenPatIndex;
@@ -1789,11 +1796,8 @@ uint64_t Drm::computePatIndex(const Gmm &gmm, AllocationType allocationType, Cac
 
     auto &productHelper = rootDeviceEnvironment.getProductHelper();
 
-    GmmResourceUsageType usageType = gmm.getResourceUsageType();
     const bool cpuCacheable = gmm.gmmResourceInfo->isCacheable();
-    if (isSystemMemory && cpuCacheable) {
-        usageType = CacheSettingsHelper::getGmmUsageTypeForCoherentSystemMemory(usageType, productHelper, *rootDeviceEnvironment.getHardwareInfo());
-    }
+    const auto usageType = this->getCoherentSystemMemoryUsageType(gmm.getResourceUsageType(), isSystemMemory, cpuCacheable);
 
     uint64_t patIndex = rootDeviceEnvironment.getGmmClientContext()->cachePolicyGetPATIndex(*gmm.gmmResourceInfo, usageType, gmm.isCompressionEnabled(), cpuCacheable);
     patIndex = productHelper.overridePatIndex(isUncachedType, patIndex, allocationType);

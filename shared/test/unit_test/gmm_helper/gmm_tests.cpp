@@ -265,6 +265,61 @@ TEST_F(GmmTests, givenLocalMemoryPlacementAndCacheableOverrideWhenCreateGmmThenO
     EXPECT_TRUE(resourceDesc2->flags.cpuCacheable);
 }
 
+TEST_F(GmmTests, givenLocalMemoryPlacementWhenCheckingIsCpuCacheableThenItIsCacheableOnlyWhenOverridden) {
+    DebugManagerStateRestore restore;
+    debugManager.flags.EnableCpuCacheForResources.set(1);
+    debugManager.flags.EnableLocalMemory.set(1);
+    this->getGmmHelper()->getRootDeviceEnvironment().getMutableHardwareInfo()->featureTable.flags.ftrLocalMemory = true;
+    StorageInfo storageInfo{};
+    storageInfo.systemMemoryPlacement = false;
+    GmmRequirements gmmRequirements{};
+
+    EXPECT_FALSE(Gmm::isCpuCacheable(*this->getGmmHelper(), GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements));
+
+    gmmRequirements.overriderCpuCacheable.enableOverride = true;
+    gmmRequirements.overriderCpuCacheable.value = true;
+    EXPECT_TRUE(Gmm::isCpuCacheable(*this->getGmmHelper(), GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements));
+
+    gmmRequirements.overriderCpuCacheable.enableOverride = false;
+    debugManager.flags.OverrideGmmCacheableField.set(1);
+    EXPECT_TRUE(Gmm::isCpuCacheable(*this->getGmmHelper(), GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements));
+}
+
+TEST_F(GmmTests, givenSystemMemoryPlacementWhenCheckingIsCpuCacheableThenUncachedUsageAndOverridesDisableCaching) {
+    DebugManagerStateRestore restore;
+    debugManager.flags.EnableCpuCacheForResources.set(1);
+    StorageInfo storageInfo{};
+    storageInfo.systemMemoryPlacement = true;
+    GmmRequirements gmmRequirements{};
+
+    EXPECT_TRUE(Gmm::isCpuCacheable(*this->getGmmHelper(), GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements));
+    EXPECT_FALSE(Gmm::isCpuCacheable(*this->getGmmHelper(), GmmResourceUsageType::oclBufferCsrUc, storageInfo, gmmRequirements));
+
+    gmmRequirements.overriderCpuCacheable.enableOverride = true;
+    gmmRequirements.overriderCpuCacheable.value = false;
+    EXPECT_FALSE(Gmm::isCpuCacheable(*this->getGmmHelper(), GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements));
+
+    gmmRequirements.overriderCpuCacheable.enableOverride = false;
+    debugManager.flags.OverrideGmmCacheableField.set(0);
+    EXPECT_FALSE(Gmm::isCpuCacheable(*this->getGmmHelper(), GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements));
+}
+
+TEST_F(GmmTests, givenCpuCachingOfDeviceBuffersNotAllowedWhenCheckingIsCpuCacheableThenOnlySystemMemoryBufferUsageIsCacheable) {
+    DebugManagerStateRestore restore;
+    debugManager.flags.EnableCpuCacheForResources.set(0);
+    auto hardwareInfo = this->getGmmHelper()->getRootDeviceEnvironment().getMutableHardwareInfo();
+    hardwareInfo->caps.newCoherencyModelSupported = true;
+    hardwareInfo->capabilityTable.isIntegratedDevice = true;
+    StorageInfo storageInfo{};
+    storageInfo.systemMemoryPlacement = true;
+    GmmRequirements gmmRequirements{};
+
+    EXPECT_FALSE(MockCacheSettingsHelper::isCpuCachingOfDeviceBuffersAllowed(this->getGmmHelper()->getRootDeviceEnvironment()));
+
+    EXPECT_TRUE(Gmm::isCpuCacheable(*this->getGmmHelper(), GmmResourceUsageType::oclSystemMemoryBuffer, storageInfo, gmmRequirements));
+    EXPECT_FALSE(Gmm::isCpuCacheable(*this->getGmmHelper(), GmmResourceUsageType::oclBuffer, storageInfo, gmmRequirements));
+}
+
 HWTEST_F(GmmTests, givenGmmHelperWhenLocalOnlyAllocationModeSetThenRespectiveFlagForGmmResourceIsSet) {
     auto *gmmHelper{getGmmHelper()};
     gmmHelper->getRootDeviceEnvironment().getMutableHardwareInfo()->featureTable.flags.ftrLocalMemory = true;

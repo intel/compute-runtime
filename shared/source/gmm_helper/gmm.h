@@ -87,13 +87,15 @@ class Gmm {
     bool isCompressionEnabled() const { return compressionEnabled; }
     GmmResourceUsageType getResourceUsageType() const;
 
+    static bool isCpuCacheable(const GmmHelper &gmmHelper, GmmResourceUsageType gmmResourceUsage, const StorageInfo &storageInfo, const GmmRequirements &gmmRequirements);
+
   protected:
     void applyAuxFlagsForImage(ImageInfo &imgInfo, bool preferCompressed);
     void setupImageResourceParams(ImageInfo &imgInfo, bool preferCompressed);
     MOCKABLE_VIRTUAL bool extraMemoryFlagsRequired();
     void applyExtraMemoryFlags(const StorageInfo &storageInfo);
     void applyDebugOverrides();
-    bool isLocalMemoryPlacement(const StorageInfo &storageInfo) const;
+    static bool isLocalMemoryPlacement(const GmmHelper &gmmHelper, const StorageInfo &storageInfo);
     void applyPhysicalAdapterIndex(const StorageInfo &storageInfo);
     GmmHelper *gmmHelper = nullptr;
 

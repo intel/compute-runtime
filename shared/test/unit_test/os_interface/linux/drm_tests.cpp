@@ -6,6 +6,7 @@
  */
 
 #include "shared/source/command_stream/submission_status.h"
+#include "shared/source/gmm_helper/gmm_resource_usage_type.h"
 #include "shared/source/helpers/gpu_page_fault_helper.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/helpers/string.h"
@@ -2957,6 +2958,20 @@ TEST(DrmTest, givenOverrideSharedSystemPatIndexWhenGettingSharedSystemPatIndexTh
 
     caps.forcedSharedSystemPatIndex = std::nullopt;
     EXPECT_EQ(9u, drm.getSharedSystemPatIndex());
+}
+
+TEST(DrmTest, givenL3FlushAfterPostSyncSupportedWhenGettingCoherentSystemMemoryUsageTypeThenOnlyCacheableSystemMemoryIsPromoted) {
+    auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
+    auto &rootDeviceEnvironment = *executionEnvironment->rootDeviceEnvironments[0];
+    auto mockProductHelper = std::make_unique<MockProductHelper>();
+    mockProductHelper->isL3FlushAfterPostSyncSupportedResult = true;
+    rootDeviceEnvironment.productHelper = std::move(mockProductHelper);
+    rootDeviceEnvironment.getMutableHardwareInfo()->caps.appTransientCoherentPatRequired = false;
+    DrmMock drm{rootDeviceEnvironment};
+
+    EXPECT_EQ(GmmResourceUsageType::fineGrainedCoherent, drm.getCoherentSystemMemoryUsageType(GmmResourceUsageType::oclBuffer, true, true));
+    EXPECT_EQ(GmmResourceUsageType::oclBuffer, drm.getCoherentSystemMemoryUsageType(GmmResourceUsageType::oclBuffer, false, true));
+    EXPECT_EQ(GmmResourceUsageType::oclBuffer, drm.getCoherentSystemMemoryUsageType(GmmResourceUsageType::oclBuffer, true, false));
 }
 
 TEST(DrmTest, GivenDefaultAndCallgetSharedSytemBindFlagsThenAutoresetIsSet) {

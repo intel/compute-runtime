@@ -285,6 +285,7 @@ class Drm : public DriverModel {
 
     uint64_t getPatIndex(const Gmm &gmm, AllocationType allocationType, CachePolicy cachePolicy, bool isSystemMemory) const;
     uint64_t getUserptrPatIndex(const Gmm &gmm, AllocationType allocationType) const;
+    GmmResourceUsageType getCoherentSystemMemoryUsageType(GmmResourceUsageType usageType, bool isSystemMemory, bool cpuCacheable) const;
     uint64_t overrideSystemMemoryPatIndex(uint64_t patIndex) const;
     uint64_t overrideUserptrPatIndex(uint64_t patIndex) const;
     uint64_t getPatIndexIfPatIndexProgrammingSupported(const Gmm *gmm, AllocationType allocationType, CachePolicy cachePolicy, bool isSystemMemory) const;
