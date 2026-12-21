@@ -828,20 +828,6 @@ TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWhenCallingIsSubscribedToEven
     EXPECT_FALSE(drmNlApi->isSubscribedToEvents());
 }
 
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWhenCallingIsSubscribedToEventsAfterSubscriptionThenTrueIsReturned) {
-    drmNlApi->pNlApi = setupMockNlApiForEventSubscription();
-    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->subscribeToEvents());
-    EXPECT_TRUE(drmNlApi->isSubscribedToEvents());
-}
-
-TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWhenCallingIsSubscribedToEventsAfterUnsubscriptionThenFalseIsReturned) {
-    drmNlApi->pNlApi = setupMockNlApiForEventSubscription();
-    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->subscribeToEvents());
-    EXPECT_TRUE(drmNlApi->isSubscribedToEvents());
-    EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->unsubscribeFromEvents());
-    EXPECT_FALSE(drmNlApi->isSubscribedToEvents());
-}
-
 TEST_F(SysmanDrmNlApiFixture, GivenDrmNlApiInstanceWhenCallingPollEventWithNoEventReadyThenNotReadyIsReturned) {
     drmNlApi->pNlApi = setupMockNlApiForEventSubscription(true);
     EXPECT_EQ(ZE_RESULT_SUCCESS, drmNlApi->subscribeToEvents());

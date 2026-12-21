@@ -298,12 +298,12 @@ TEST_F(ZesStandbyFixtureI915Pvc, GivenValidStandbyHandleWhenCallingZesStandbySet
     for (auto hSysmanStandby : handles) {
         ASSERT_NE(nullptr, hSysmanStandby);
         zes_standby_promo_mode_t mode;
-        pSysfsAccess->setVal(standbyModeFile, standbyModeNever);
-        EXPECT_EQ(ZE_RESULT_SUCCESS, zesStandbyGetMode(hSysmanStandby, &mode));
-        EXPECT_EQ(ZES_STANDBY_PROMO_MODE_NEVER, mode);
-        EXPECT_EQ(ZE_RESULT_SUCCESS, zesStandbySetMode(hSysmanStandby, ZES_STANDBY_PROMO_MODE_DEFAULT));
+        pSysfsAccess->setVal(standbyModeFile, standbyModeDefault);
         EXPECT_EQ(ZE_RESULT_SUCCESS, zesStandbyGetMode(hSysmanStandby, &mode));
         EXPECT_EQ(ZES_STANDBY_PROMO_MODE_DEFAULT, mode);
+        EXPECT_EQ(ZE_RESULT_SUCCESS, zesStandbySetMode(hSysmanStandby, ZES_STANDBY_PROMO_MODE_NEVER));
+        EXPECT_EQ(ZE_RESULT_SUCCESS, zesStandbyGetMode(hSysmanStandby, &mode));
+        EXPECT_EQ(ZES_STANDBY_PROMO_MODE_NEVER, mode);
     }
 }
 

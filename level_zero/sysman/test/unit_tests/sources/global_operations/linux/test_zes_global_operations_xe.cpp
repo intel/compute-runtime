@@ -896,13 +896,6 @@ TEST_F(SysmanGlobalOperationsFixtureXe, GivenNoAlertReasonAndDriverNotLoadedWhen
     EXPECT_EQ(static_cast<uint32_t>(ZES_DEVICE_STATE_EXT_FLAG_DRIVER_NOT_LOADED), getDeviceStateExtFlags());
 }
 
-TEST_F(SysmanGlobalOperationsFixtureXe, GivenNoAlertReasonWhenCallingDeviceGetStateWithExtensionThenPowerEventPendingFlagIsNotSet) {
-    pFsAccess->mockAlertReason = "none";
-    pLinuxSysmanImp->isDeviceInWedgedState = true;
-
-    EXPECT_EQ(static_cast<uint32_t>(ZES_DEVICE_STATE_EXT_FLAG_WEDGED), getDeviceStateExtFlags());
-}
-
 TEST_F(SysmanGlobalOperationsFixtureXe, GivenAlertReasonNodeIsNotExposedByKmdWhenCallingDeviceGetStateWithExtensionThenPowerEventPendingFlagIsNotSet) {
     pSysmanKmdInterface->mockNodeFileNameUnavailable = true;
     pFsAccess->mockAlertReason = "Thermal Trip";

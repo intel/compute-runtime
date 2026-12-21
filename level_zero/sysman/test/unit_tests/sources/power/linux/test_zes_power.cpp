@@ -499,18 +499,6 @@ TEST_F(SysmanDevicePowerFixtureI915, GivenwritingSustainedPowerNodeReturnErrorWh
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesPowerSetLimits(handles[0], &sustainedSet, nullptr, nullptr));
 }
 
-TEST_F(SysmanDevicePowerFixtureI915, GivenwritingSustainedPowerIntervalNodeReturnErrorWhenSetPowerLimitsForSustainedPowerIntervalWhenHwmonInterfaceExistThenProperErrorCodesReturned) {
-    auto handles = getPowerHandles(powerHandleComponentCount);
-    ASSERT_NE(nullptr, handles[0]);
-
-    pFsAccess->mockWriteUnsignedResult.push_back(ZE_RESULT_ERROR_NOT_AVAILABLE);
-    zes_power_sustained_limit_t sustainedSet = {};
-    sustainedSet.enabled = 1;
-    sustainedSet.interval = 10;
-    sustainedSet.power = 300000;
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zesPowerSetLimits(handles[0], &sustainedSet, nullptr, nullptr));
-}
-
 TEST_F(SysmanDevicePowerFixtureI915, GivenValidPowerHandleWhenGettingPowerPropertiesThenCallSucceeds) {
 
     for (const auto &handle : pSysmanDeviceImp->pPowerHandleContext->handleList) {

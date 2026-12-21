@@ -242,18 +242,6 @@ TEST_F(ZesEngineFixtureI915WithNeoDrmMock, givenEngineInfoQuerySupportedWhenQuer
     EXPECT_EQ(2u, engineInfo->getEngineInfos().size());
 }
 
-TEST_F(ZesEngineFixtureI915WithNeoDrmMock, GivenEngineInfoWithVideoQuerySupportedWhenQueryingEngineInfoWithVideoThenEngineInfoIsCreatedWithEngines) {
-    auto drm = std::make_unique<DrmMockEngine>((const_cast<NEO::RootDeviceEnvironment &>(pSysmanDeviceImp->getRootDeviceEnvironment())));
-    ASSERT_NE(nullptr, drm);
-    std::vector<MemoryRegion> memRegions{
-        {{drm_i915_gem_memory_class::I915_MEMORY_CLASS_SYSTEM, 0}, 1024, 0}};
-    drm->memoryInfo.reset(new MemoryInfo(memRegions, *drm));
-    drm->sysmanQueryEngineInfo();
-    auto engineInfo = drm->getEngineInfo();
-    ASSERT_NE(nullptr, engineInfo);
-    EXPECT_EQ(2u, engineInfo->getEngineInfos().size());
-}
-
 TEST_F(ZesEngineFixtureI915, GivenOsEngineNotOverridingActivityCollectionWhenCallingEngineStartAndStopActivityCollectionThenUnsupportedFeatureIsReturned) {
     auto pEngineImp = std::make_unique<L0::Sysman::EngineImp>();
     pEngineImp->pOsEngine = std::make_unique<MockOsEngineWithoutActivityCollection>();

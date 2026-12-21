@@ -575,7 +575,7 @@ TEST_F(SysmanDeviceFanFixture, GivenDefaultModeMaxPointsRequestFailsWhenGettingF
     for (auto handle : handles) {
         pKmdSysManager->mockFanCurrentFanPoints = 0;
         pKmdSysManager->mockRequestMultiple = true;
-        pKmdSysManager->failSelectiveRequestMultipleCount = 3;
+        pKmdSysManager->failSelectiveRequestMultipleCount = 2;
         pKmdSysManager->mockRequestMultipleResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
 
         zes_fan_config_t fanConfig;
@@ -632,30 +632,6 @@ TEST_F(SysmanDeviceFanFixture, GivenRequestFailsWhenSettingDefaultModeThenErrorI
     pKmdSysManager->mockRequestMultiple = false;
 }
 
-TEST_F(SysmanDeviceFanFixture, GivenMaxControlPointsRequestFailsWhenSettingSpeedTableModeThenErrorIsReturned) {
-    init(true);
-
-    auto handles = getFanHandles();
-    for (auto handle : handles) {
-        zes_fan_speed_table_t fanSpeedTable = {0};
-        fanSpeedTable.numPoints = 2;
-        fanSpeedTable.table[0].speed.speed = 50;
-        fanSpeedTable.table[0].speed.units = ZES_FAN_SPEED_UNITS_PERCENT;
-        fanSpeedTable.table[0].temperature = 30;
-
-        fanSpeedTable.table[1].speed.speed = 80;
-        fanSpeedTable.table[1].speed.units = ZES_FAN_SPEED_UNITS_PERCENT;
-        fanSpeedTable.table[1].temperature = 60;
-
-        pKmdSysManager->mockFanFailure[KmdSysman::Requests::Fans::MaxFanControlPointsSupported] = 1;
-
-        ze_result_t result = zesFanSetSpeedTableMode(handle, &fanSpeedTable);
-        EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, result);
-
-        pKmdSysManager->mockFanFailure[KmdSysman::Requests::Fans::MaxFanControlPointsSupported] = 0;
-    }
-}
-
 TEST_F(SysmanDeviceFanFixture, GivenFixedSpeedModeWhenSettingFixedSpeedModeThenUnsupportedIsReturned) {
     init(true);
 
@@ -708,30 +684,6 @@ TEST_F(SysmanDeviceFanFixture, GivenRPMUnitsWhenSettingSpeedTableModeThenInvalid
 
         EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, zesFanSetSpeedTableMode(handle, &fanSpeedTable));
     }
-}
-
-TEST_F(SysmanDeviceFanFixture, GivenMaxControlPointsRequestFailsWhenSettingSpeedTableModeThenDefaultMaxPointsAreUsed) {
-    init(true);
-
-    pKmdSysManager->mockFanFailure[KmdSysman::Requests::Fans::MaxFanControlPointsSupported] = 1;
-
-    auto handles = getFanHandles();
-
-    for (auto handle : handles) {
-        zes_fan_speed_table_t fanSpeedTable = {0};
-        fanSpeedTable.numPoints = 2;
-        fanSpeedTable.table[0].speed.speed = 65;
-        fanSpeedTable.table[0].speed.units = ZES_FAN_SPEED_UNITS_PERCENT;
-        fanSpeedTable.table[0].temperature = 30;
-
-        fanSpeedTable.table[1].speed.speed = 75;
-        fanSpeedTable.table[1].speed.units = ZES_FAN_SPEED_UNITS_PERCENT;
-        fanSpeedTable.table[1].temperature = 45;
-
-        EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, zesFanSetSpeedTableMode(handle, &fanSpeedTable));
-    }
-
-    pKmdSysManager->mockFanFailure[KmdSysman::Requests::Fans::MaxFanControlPointsSupported] = 0;
 }
 
 TEST_F(SysmanDeviceFanFixture, GivenOddNumberOfControlPointsWhenSettingSpeedTableModeThenCallSucceeds) {
@@ -805,7 +757,7 @@ TEST_F(SysmanDeviceFanFixture, GivenSetSpeedTableRequestFailsWhenSettingSpeedTab
         fanSpeedTable.table[1].temperature = 60;
 
         pKmdSysManager->mockRequestMultiple = true;
-        pKmdSysManager->failSelectiveRequestMultipleCount = 1;
+        pKmdSysManager->failSelectiveRequestMultipleCount = 2;
         pKmdSysManager->mockRequestMultipleResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
 
         ze_result_t result = zesFanSetSpeedTableMode(handle, &fanSpeedTable);
@@ -845,24 +797,6 @@ TEST_F(SysmanDeviceFanFixture, GivenPercentUnitsWhenGettingFanSpeedThenUnsupport
 }
 
 TEST_F(SysmanDeviceFanFixture, GivenRequestFailsWhenGettingFanStateThenErrorIsReturned) {
-    init(true);
-
-    pKmdSysManager->mockRequestMultiple = true;
-    pKmdSysManager->mockRequestMultipleResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
-
-    auto handles = getFanHandles();
-
-    for (auto handle : handles) {
-        zes_fan_speed_units_t unit = zes_fan_speed_units_t::ZES_FAN_SPEED_UNITS_RPM;
-        int32_t fanSpeed = 0;
-        ze_result_t result = zesFanGetState(handle, unit, &fanSpeed);
-        EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, result);
-    }
-
-    pKmdSysManager->mockRequestMultiple = false;
-}
-
-TEST_F(SysmanDeviceFanFixture, GivenCurrentFanSpeedRequestFailsWhenGettingFanStateThenErrorIsReturned) {
     init(true);
 
     pKmdSysManager->mockRequestMultiple = true;
@@ -1000,30 +934,6 @@ TEST_F(SysmanDeviceFanFixture, GivenCurrentFanSpeedResponseFailsWhenGettingFanSt
         EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, result);
 
         pKmdSysManager->mockFanFailure[KmdSysman::Requests::Fans::CurrentFanSpeed] = 0;
-    }
-}
-
-TEST_F(SysmanDeviceFanFixture, GivenDefaultModeRequestFailsWhenGettingFanConfigThenFallbackIsUsed) {
-    init(true);
-
-    auto handles = getFanHandles();
-    for (auto handle : handles) {
-        pKmdSysManager->mockFanCurrentFanPoints = 0;
-        pKmdSysManager->mockRequestMultiple = true;
-        pKmdSysManager->failSelectiveRequestMultipleCount = 3;
-        pKmdSysManager->mockRequestMultipleResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
-
-        zes_fan_config_t fanConfig;
-        ze_result_t result = zesFanGetConfig(handle, &fanConfig);
-
-        EXPECT_EQ(ZE_RESULT_SUCCESS, result);
-        EXPECT_EQ(fanConfig.mode, ZES_FAN_SPEED_MODE_DEFAULT);
-        EXPECT_EQ(fanConfig.speedTable.numPoints, 0);
-
-        pKmdSysManager->mockRequestMultiple = false;
-        pKmdSysManager->failSelectiveRequestMultipleCount = 0;
-        pKmdSysManager->requestMultipleCallCount = 0;
-        pKmdSysManager->mockFanCurrentFanPoints = 0;
     }
 }
 

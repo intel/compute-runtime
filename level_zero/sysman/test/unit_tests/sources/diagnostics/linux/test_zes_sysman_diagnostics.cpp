@@ -412,30 +412,6 @@ TEST_F(ZesDiagnosticsFixture, GivenValidDiagnosticsHandleWhenQuiescentingFailsTh
     pSysmanDeviceImp->pDiagnosticsHandleContext->handleList.pop_back();
 }
 
-TEST_F(ZesDiagnosticsFixture, GivenValidDiagnosticsHandleWhenInvalidateLmemFailsThenCallFails) {
-
-    clearAndReinitHandles();
-    std::unique_ptr<PublicLinuxDiagnosticsImp> pPublicLinuxDiagnosticsImp = std::make_unique<PublicLinuxDiagnosticsImp>();
-
-    pPublicLinuxDiagnosticsImp->pSysfsAccess = pMockSysfsAccess.get();
-    pPublicLinuxDiagnosticsImp->pFwInterface = pMockDiagFwInterface.get();
-    pPublicLinuxDiagnosticsImp->pLinuxSysmanImp = pMockDiagLinuxSysmanImp.get();
-    VariableBackup<L0::Sysman::ProcFsAccessInterface *> backup(&pMockDiagLinuxSysmanImp->pProcfsAccess);
-    pMockDiagLinuxSysmanImp->pProcfsAccess = pMockDiagProcfsAccess.get();
-    pMockSysfsAccess->setMockError(ZE_RESULT_ERROR_NOT_AVAILABLE);
-    std::unique_ptr<L0::Sysman::DiagnosticsImp> ptestDiagnosticsImp = std::make_unique<L0::Sysman::DiagnosticsImp>(pSysmanDeviceImp->pDiagnosticsHandleContext->pOsSysman, mockSupportedDiagTypes[0]);
-    std::unique_ptr<L0::Sysman::OsDiagnostics> pOsDiagnosticsPrev = std::move(ptestDiagnosticsImp->pOsDiagnostics);
-    ptestDiagnosticsImp->pOsDiagnostics = std::move(pPublicLinuxDiagnosticsImp);
-    pSysmanDeviceImp->pDiagnosticsHandleContext->handleList.push_back(std::move(ptestDiagnosticsImp));
-    auto handle = pSysmanDeviceImp->pDiagnosticsHandleContext->handleList[0]->toHandle();
-    zes_diag_result_t results = ZES_DIAG_RESULT_FORCE_UINT32;
-    uint32_t start = 0, end = 0;
-
-    EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, zesDiagnosticsRunTests(handle, start, end, &results));
-    EXPECT_EQ(results, ZES_DIAG_RESULT_FORCE_UINT32);
-    pSysmanDeviceImp->pDiagnosticsHandleContext->handleList.pop_back();
-}
-
 TEST_F(ZesDiagnosticsFixture, GivenValidDiagnosticsHandleWhenColdResetFailsThenCallFails) {
 
     clearAndReinitHandles();

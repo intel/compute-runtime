@@ -55,8 +55,10 @@ static int mockIgscDeviceInitByDevice(struct igsc_device_handle *handle, const c
     return IGSC_SUCCESS;
 }
 
+static int mockIgscDeviceIteratorCreateResult = IGSC_SUCCESS;
+
 static int mockIgscDeviceIteratorCreate(struct igsc_device_iterator **iter) {
-    return IGSC_SUCCESS;
+    return mockIgscDeviceIteratorCreateResult;
 }
 
 static int mockIgscDeviceIteratorNext(struct igsc_device_iterator *iter, struct igsc_device_info *info) {
@@ -114,6 +116,7 @@ class FwUtilLibraryNamesTest : public ::testing::Test {
     void SetUp() override {
         mockLoadedLibraryNames.clear();
         mockValidLibraryNames.clear();
+        mockIgscDeviceIteratorCreateResult = IGSC_SUCCESS;
     }
 
     void TearDown() override {
@@ -182,6 +185,14 @@ TEST_F(FwUtilLibraryNamesTest, GivenEmptyLibraryNamesListWhenCreatingFirmwareUti
     EXPECT_TRUE(mockLoadedLibraryNames.empty());
 }
 
+TEST_F(FwUtilLibraryNamesTest, GivenLibraryWasSetWhenCreatingFirmwareUtilInterfaceAndIgscDeviceIterCreateFailsThenFirmwareUtilInterfaceIsNotCreated) {
+    mockValidLibraryNames = {"libigsc_mock.so.1"};
+    mockIgscDeviceIteratorCreateResult = IGSC_ERROR_INTERNAL;
+    VariableBackup<decltype(NEO::OsLibrary::loadFunc)> funcBackup{&NEO::OsLibrary::loadFunc, mockLoadValidFwUtilLibraryByName};
+    L0::Sysman::FirmwareUtil *pFwUtil = L0::Sysman::FirmwareUtil::create(0, 0, 0, 0);
+    EXPECT_EQ(pFwUtil, nullptr);
+}
+
 TEST(FwUtilDeleteTest, GivenLibraryWasNotSetWhenFirmwareUtilInterfaceIsDeletedThenLibraryFunctionIsNotAccessed) {
 
     mockFwUtilDeviceCloseCallCount = 0;
@@ -237,12 +248,6 @@ class FwUtilTestFixture : public ::testing::Test {
 };
 
 TEST_F(FwUtilTestFixture, GivenLibraryWasSetWhenCreatingFirmwareUtilInterfaceAndGetProcAddressFailsThenFirmwareUtilInterfaceIsNotCreated) {
-    VariableBackup<decltype(NEO::OsLibrary::loadFunc)> funcBackup{&NEO::OsLibrary::loadFunc, MockFwUtilOsLibrary::load};
-    L0::Sysman::FirmwareUtil *pFwUtil = L0::Sysman::FirmwareUtil::create(0, 0, 0, 0);
-    EXPECT_EQ(pFwUtil, nullptr);
-}
-
-TEST_F(FwUtilTestFixture, GivenLibraryWasSetWhenCreatingFirmwareUtilInterfaceAndIgscDeviceIterCreateFailsThenFirmwareUtilInterfaceIsNotCreated) {
     VariableBackup<decltype(NEO::OsLibrary::loadFunc)> funcBackup{&NEO::OsLibrary::loadFunc, MockFwUtilOsLibrary::load};
     L0::Sysman::FirmwareUtil *pFwUtil = L0::Sysman::FirmwareUtil::create(0, 0, 0, 0);
     EXPECT_EQ(pFwUtil, nullptr);

@@ -167,25 +167,7 @@ TEST_F(ZesSysmanProductHelperFirmwareFixture, GivenFwVersionsUnsupportedWhenInit
     EXPECT_EQ(0u, pSysmanDeviceImp->pFirmwareHandleContext->handleList.size());
 }
 
-TEST_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleWhenFlashingGscFirmwareThenSuccessIsReturned) {
-    initFirmware();
-
-    auto handles = getFirmwareHandles(mockFwHandlesCount);
-    uint8_t testImage[ZES_STRING_PROPERTY_SIZE] = {};
-    memset(testImage, 0xA, ZES_STRING_PROPERTY_SIZE);
-    for (auto handle : handles) {
-        ASSERT_NE(nullptr, handle);
-        zes_firmware_properties_t properties = {};
-        EXPECT_EQ(ZE_RESULT_SUCCESS, zesFirmwareGetProperties(handle, &properties));
-        // Skip Flash_Override as it requires special /proc/mtd setup
-        if (std::string(properties.name) == "Flash_Override") {
-            continue;
-        }
-        EXPECT_EQ(ZE_RESULT_SUCCESS, zesFirmwareFlash(handle, (void *)testImage, ZES_STRING_PROPERTY_SIZE));
-    }
-}
-
-TEST_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandleWhenFlashingPscFirmwareThenSuccessIsReturned) {
+TEST_F(ZesSysmanProductHelperFirmwareFixture, GivenValidFirmwareHandlesWhenFlashingFirmwareThenSuccessIsReturned) {
     initFirmware();
 
     auto handles = getFirmwareHandles(mockFwHandlesCount);
