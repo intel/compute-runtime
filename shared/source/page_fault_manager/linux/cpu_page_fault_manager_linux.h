@@ -32,7 +32,7 @@ class PageFaultManagerLinux : public virtual CpuPageFaultManager {
     void registerFaultHandler() override;
 
     void callPreviousHandler(int signal, siginfo_t *info, void *context);
-    void invokePreviousHandler(struct sigaction previousPageFaultHandler, int signal, siginfo_t *info, void *context);
+    void invokePreviousHandler(const struct sigaction &previousPageFaultHandler, int signal, siginfo_t *info, void *context);
     bool previousHandlerRestored = false;
 
     static constinit std::atomic<PageFaultManagerLinux *> activePageFaultManager;

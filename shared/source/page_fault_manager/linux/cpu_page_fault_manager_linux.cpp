@@ -133,7 +133,7 @@ void PageFaultManagerLinux::callPreviousHandler(int signal, siginfo_t *info, voi
     handlerIndex--;
 }
 
-void PageFaultManagerLinux::invokePreviousHandler(struct sigaction previousPageFaultHandler, int signal, siginfo_t *info, void *context) {
+void PageFaultManagerLinux::invokePreviousHandler(const struct sigaction &previousPageFaultHandler, int signal, siginfo_t *info, void *context) {
     if (previousPageFaultHandler.sa_flags & SA_SIGINFO) {
         previousPageFaultHandler.sa_sigaction(signal, info, context);
     } else if (previousPageFaultHandler.sa_handler == SIG_DFL) {
